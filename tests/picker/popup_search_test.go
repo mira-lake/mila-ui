@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestSelectPlacementAboveClampsToViewportAndRespectsPopupSizing(t *testing.T) {
@@ -35,7 +36,7 @@ func TestSelectPlacementAboveClampsToViewportAndRespectsPopupSizing(t *testing.T
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Justify(s.End), s.Align(s.End)).Children(func() {
 					picker.Select(selected, choices, picker.SelectOptions{
-						Label:          "Model",
+						Label:          prop.Str("Model"),
 						Variant:        picker.SelectMinimal,
 						Placement:      tc.placement,
 						PopupWidth:     tc.width,
@@ -78,13 +79,13 @@ func TestSelectPopupSearchKeepsTriggerWidthAndNavigates(t *testing.T) {
 		ui.Row().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Gap(12), s.Align(s.End)).Children(func() {
 			ui.Button("First")
 			picker.Select(selected, choices, picker.SelectOptions{
-				Label:             "Model",
+				Label:             prop.Str("Model"),
 				Variant:           picker.SelectMinimal,
 				Placement:         picker.SelectAboveStart,
 				PopupWidth:        260,
 				Query:             query,
 				PopupSearch:       true,
-				SearchPlaceholder: "Filter models",
+				SearchPlaceholder: prop.Str("Filter models"),
 				OnChange:          func() { changes++ },
 			})
 			ui.Button("Next")
@@ -185,11 +186,11 @@ func TestMultiSelectPopupSearchKeepsPopupOpenAndToggles(t *testing.T) {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
 			picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
 				SelectOptions: picker.SelectOptions{
-					Label:             "Tags",
+					Label:             prop.Str("Tags"),
 					Variant:           picker.SelectMinimal,
 					Query:             query,
 					PopupSearch:       true,
-					SearchPlaceholder: "Filter tags",
+					SearchPlaceholder: prop.Str("Filter tags"),
 					OnChange:          func() { changes++ },
 				},
 			})
@@ -233,12 +234,12 @@ func TestSelectOptionMetaAndMinimalRowCenteringAndTabOrder(t *testing.T) {
 		ui.Row().Style(s.Width(s.Fill), s.Padding(16), s.Gap(12), s.Align(s.Center)).Children(func() {
 			ui.Button("Tall").Style(s.Height(48))
 			picker.Select(selected, choices, picker.SelectOptions{
-				Label:   "Model",
+				Label:   prop.Str("Model"),
 				Variant: picker.SelectMinimal,
 			})
 			picker.MultiSelect(multi, choices, picker.MultiSelectOptions{
 				SelectOptions: picker.SelectOptions{
-					Label:   "Tags",
+					Label:   prop.Str("Tags"),
 					Variant: picker.SelectMinimal,
 					Query:   query,
 				},
@@ -286,11 +287,11 @@ func TestPopupSearchHighlightFollowsIDAcrossCatalogRefresh(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
 			picker.Select(selected, choices, picker.SelectOptions{
-				Label:             "Model",
+				Label:             prop.Str("Model"),
 				Variant:           picker.SelectMinimal,
 				Query:             query,
 				PopupSearch:       true,
-				SearchPlaceholder: "Filter models",
+				SearchPlaceholder: prop.Str("Filter models"),
 			})
 		})
 	}, testkit.WithSize(480, 320))
@@ -340,11 +341,11 @@ func TestPopupSearchIMECompositionEnterDoesNotImmediatelySelect(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
 			picker.Select(selected, choices, picker.SelectOptions{
-				Label:             "Model",
+				Label:             prop.Str("Model"),
 				Variant:           picker.SelectMinimal,
 				Query:             query,
 				PopupSearch:       true,
-				SearchPlaceholder: "Filter models",
+				SearchPlaceholder: prop.Str("Filter models"),
 			})
 		})
 	}, testkit.WithSize(480, 320))
@@ -385,7 +386,7 @@ func TestSelectMinimalShrinksInRowAndCapsLongMeta(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Row().Style(s.Width(240), s.Padding(8), s.Gap(8), s.Align(s.Center)).Children(func() {
 				picker.Select(selected, choices, picker.SelectOptions{
-					Label:   "Model",
+					Label:   prop.Str("Model"),
 					Variant: picker.SelectMinimal,
 				})
 				ui.Button("Send").Style(s.Width(50), s.NoShrink(true))
@@ -419,7 +420,7 @@ func TestSelectMinimalShrinksInRowAndCapsLongMeta(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
 				picker.Select(selected, choices, picker.SelectOptions{
-					Label:      "Model",
+					Label:      prop.Str("Model"),
 					Variant:    picker.SelectMinimal,
 					PopupWidth: 240,
 				})
@@ -449,7 +450,7 @@ func TestPickerSearchComposition(t *testing.T) {
 			query := ui.NewSignal("")
 			ids := ui.NewSignalFunc([]string(nil), slices.Equal)
 			h := testkit.New(t, func() {
-				o := picker.SelectOptions{Label: "Choice", Query: query}
+				o := picker.SelectOptions{Label: prop.Str("Choice"), Query: query}
 				switch mode {
 				case "combo":
 					picker.Select(value, pickerChoices(), o)
@@ -460,7 +461,7 @@ func TestPickerSearchComposition(t *testing.T) {
 						{ID: "c", Label: "Gamma"},
 						{ID: "a", Label: "Alpha"},
 					}, picker.SearchOptions{
-						Label:    "Choice",
+						Label:    prop.Str("Choice"),
 						OnSelect: func(id string) { value.Set(id) },
 					})
 				}
@@ -497,7 +498,7 @@ func TestPickerChangeSeesClearedDraft(t *testing.T) {
 			observed := "<no change>"
 			h := testkit.New(t, func() {
 				picker.Select(value, pickerChoices(), picker.SelectOptions{
-					Label:       "Choice",
+					Label:       prop.Str("Choice"),
 					Query:       query,
 					PopupSearch: popup,
 					OnChange:    func() { observed = query.Peek() },
@@ -520,44 +521,35 @@ func TestPickerChangeSeesClearedDraft(t *testing.T) {
 
 func TestPickerDraftRetirement(t *testing.T) {
 	for _, popup := range []bool{false, true} {
-		for _, replace := range []bool{false, true} {
-			t.Run(fmt.Sprintf("popup-%t/replace-%t", popup, replace), func(t *testing.T) {
-				value := ui.NewSignal("")
-				oldQuery := ui.NewSignal("")
-				newQuery := ui.NewSignal("")
-				mounted := ui.NewSignal(true)
-				activeQuery := ui.NewSignal(oldQuery)
-				h := testkit.New(t, func() {
-					ui.Show(mounted, func() {
-						picker.Select(value, pickerChoices(), picker.SelectOptions{
-							Label:       "Choice",
-							Query:       oldQuery,
-							QueryFunc:   activeQuery.Get,
-							PopupSearch: popup,
-						})
+		t.Run(fmt.Sprintf("popup-%t", popup), func(t *testing.T) {
+			value := ui.NewSignal("")
+			query := ui.NewSignal("")
+			mounted := ui.NewSignal(true)
+			h := testkit.New(t, func() {
+				ui.Show(mounted, func() {
+					picker.Select(value, pickerChoices(), picker.SelectOptions{
+						Label:       prop.Str("Choice"),
+						Query:       query,
+						PopupSearch: popup,
 					})
-				}, testkit.WithSize(320, 400))
+				})
+			}, testkit.WithSize(320, 400))
 
-				role := ui.RoleComboBox
-				if popup {
-					role = ui.RolePopUpButton
-				}
-				pickerClickRole(t, h.Tester, role, "Choice")
-				h.Type("Gam")
-				if oldQuery.Peek() != "Gam" || !h.HasText("Gamma") {
-					t.Fatalf("draft not editing: query=%q", oldQuery.Peek())
-				}
-				if replace {
-					activeQuery.Set(newQuery)
-				} else {
-					mounted.Set(false)
-				}
-				h.Frame()
-				if oldQuery.Peek() != "" || newQuery.Peek() != "" || value.Peek() != "" || h.HasText("Gamma") {
-					t.Fatalf("retired draft or candidate survived: old=%q new=%q value=%q", oldQuery.Peek(), newQuery.Peek(), value.Peek())
-				}
-			})
-		}
+			role := ui.RoleComboBox
+			if popup {
+				role = ui.RolePopUpButton
+			}
+			pickerClickRole(t, h.Tester, role, "Choice")
+			h.Type("Gam")
+			if query.Peek() != "Gam" || !h.HasText("Gamma") {
+				t.Fatalf("draft not editing: query=%q", query.Peek())
+			}
+			mounted.Set(false)
+			h.Frame()
+			if query.Peek() != "" || value.Peek() != "" || h.HasText("Gamma") {
+				t.Fatalf("retired draft or candidate survived: query=%q value=%q", query.Peek(), value.Peek())
+			}
+		})
 	}
 }
 
@@ -573,7 +565,7 @@ func TestPopupSearchMovingAnchorKeepsKeyboardHighlight(t *testing.T) {
 			})).
 			Children(func() {
 				picker.Select(selected, choices, picker.SelectOptions{
-					Label:       "Model",
+					Label:       prop.Str("Model"),
 					Query:       query,
 					PopupSearch: true,
 					PopupWidth:  200,
@@ -620,7 +612,7 @@ func TestPopupSearchFractionalShiftAndOutsideStationaryPointerKeepKeyboardHighli
 					})).
 					Children(func() {
 						picker.Select(selected, choices, picker.SelectOptions{
-							Label:       "Model",
+							Label:       prop.Str("Model"),
 							Query:       query,
 							PopupSearch: true,
 							PopupWidth:  200,
@@ -660,11 +652,11 @@ func TestPopupSearchNonEmptyQueryTabShiftTabEscapeAndClear(t *testing.T) {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
 			ui.Button("Before")
 			picker.Select(selected, choices, picker.SelectOptions{
-				Label:             "Model",
+				Label:             prop.Str("Model"),
 				Variant:           picker.SelectMinimal,
 				Query:             query,
 				PopupSearch:       true,
-				SearchPlaceholder: "Filter models",
+				SearchPlaceholder: prop.Str("Filter models"),
 			})
 			ui.Button("After")
 		})

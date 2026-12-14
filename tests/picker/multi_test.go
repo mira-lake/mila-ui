@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -34,7 +35,7 @@ func TestMultiSelectHighlightedCheckboxContrast(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
 					picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
-						SelectOptions: picker.SelectOptions{Label: "Choices", OnChange: func() { changes++ }},
+						SelectOptions: picker.SelectOptions{Label: prop.Str("Choices"), OnChange: func() { changes++ }},
 					})
 				})
 			}, testkit.WithSize(320, 180), testkit.WithMode(tc.mode), testkit.WithHighContrast(tc.hc))

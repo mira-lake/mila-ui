@@ -26,14 +26,12 @@ func BenchmarkTaskChecklistFrame(b *testing.B) {
 				}
 				h := testkit.New(b, func() {
 					ui.Column().Style(s.Width(640)).Children(func() {
-						checklist.TaskChecklist(checklist.TaskChecklistOptions{
-							Items:        items,
-							ShowSummary:  true,
-							ReduceMotion: true,
-							OnAction:     func(string) {},
+						checklist.TaskChecklist(items, checklist.TaskChecklistOptions{
+							ShowSummary: true,
+							OnAction:    func(string) {},
 						})
 					})
-				}, testkit.WithSize(660, 500))
+				}, testkit.WithSize(660, 500), testkit.WithReduceMotion(true))
 				b.ReportAllocs()
 				b.ResetTimer()
 				for b.Loop() {

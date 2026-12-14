@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/taskmonitor"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -69,9 +70,7 @@ func sampleTasks() []taskmonitor.Task {
 
 func TestPopoverTriggerHideWhenEmptyAndToggle(t *testing.T) {
 	var state taskmonitor.State
-	tasks := []taskmonitor.Task{}
-	hideWhenEmpty := ui.NewSignal(true)
-	source := ui.NewSignalFunc(tasks, nil)
+	source := ui.NewSignalFunc([]taskmonitor.Task{}, nil)
 
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
@@ -79,14 +78,12 @@ func TestPopoverTriggerHideWhenEmptyAndToggle(t *testing.T) {
 			ui.Row().Style(s.Width(s.Fill)).Children(func() {
 				ui.Box().Style(s.Grow(1))
 
-				taskmonitor.Popover(&state, taskmonitor.Options{
-					TasksFunc:         source.Get,
-					HideWhenEmptyFunc: hideWhenEmpty.Get,
-					ReduceMotion:      true,
+				taskmonitor.Popover(&state, source, taskmonitor.Options{
+					HideWhenEmpty: true,
 				})
 			})
 		})
-	}, testkit.WithSize(640, 480))
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	// Hidden when empty and HideWhenEmpty is true.
@@ -94,21 +91,16 @@ func TestPopoverTriggerHideWhenEmptyAndToggle(t *testing.T) {
 		t.Fatal("trigger should not render when empty and HideWhenEmpty is true")
 	}
 
-	// Visible when HideWhenEmpty is false even with zero tasks.
-	hideWhenEmpty.Set(false)
+	// Populate tasks: trigger renders and displays running count "1".
+	source.Set(sampleTasks())
 	tt.Frame()
 	trigger, ok := tt.AccessByRole(ui.RoleButton, "Background tasks")
 	if !ok {
-		t.Fatal("trigger should render when HideWhenEmpty is false")
+		t.Fatal("trigger should render once tasks are present")
 	}
 	if trigger.Bounds.H < 24 || trigger.Bounds.H > 28 {
 		t.Fatalf("trigger height = %.1f, want 24..28 DIP", trigger.Bounds.H)
 	}
-
-	// Populate tasks: 1 running task shows count "1".
-	tasks = sampleTasks()
-	source.Set(tasks)
-	tt.Frame()
 	if !tt.HasText("1") {
 		t.Fatal("trigger should display running count 1")
 	}
@@ -144,6 +136,29 @@ func TestPopoverTriggerHideWhenEmptyAndToggle(t *testing.T) {
 	if state.Open() {
 		t.Fatal("close button should dismiss popover")
 	}
+
+	// Clearing all tasks hides the trigger and closes an open popover.
+	if err := tt.Click("Background tasks"); err != nil {
+		t.Fatal(err)
+	}
+	source.Set(nil)
+	tt.Frame()
+	if state.Open() {
+		t.Fatal("clearing tasks with HideWhenEmpty should close popover")
+	}
+	if _, ok := tt.AccessByRole(ui.RoleButton, "Background tasks"); ok {
+		t.Fatal("trigger should hide again when tasks become empty")
+	}
+
+	// Visible when HideWhenEmpty is false even with zero tasks.
+	var alwaysState taskmonitor.State
+	ttAlways := testkit.New(t, func() {
+		taskmonitor.Popover(&alwaysState, []taskmonitor.Task(nil), taskmonitor.Options{})
+	}, testkit.WithSize(400, 240), testkit.WithReduceMotion(true))
+	ttAlways.SetLocale("en")
+	if tr, ok := ttAlways.AccessByRole(ui.RoleButton, "Background tasks"); !ok || tr.Bounds.H < 24 || tr.Bounds.H > 28 {
+		t.Fatalf("always-visible empty trigger = %+v (ok=%v), want 24..28 DIP", tr.Bounds, ok)
+	}
 }
 
 func TestShortPopoverUsesResolvedSideForCompactAndScrollableLists(t *testing.T) {
@@ -155,9 +170,9 @@ func TestShortPopoverUsesResolvedSideForCompactAndScrollableLists(t *testing.T) 
 	source := ui.NewSignalFunc(tasks, nil)
 	tt := testkit.New(t, func() {
 		ui.Box().Style(s.Position(s.Absolute), s.Top(y.Get), s.Right(16)).Children(func() {
-			taskmonitor.Popover(&state, taskmonitor.Options{TasksFunc: source.Get, Title: "Jobs", ReduceMotion: true})
+			taskmonitor.Popover(&state, source, taskmonitor.Options{Title: prop.Str("Jobs")})
 		})
-	}, testkit.WithSize(width, height))
+	}, testkit.WithSize(width, height), testkit.WithReduceMotion(true))
 	// Open before changing layout so the same popover must rebudget if its
 	// trigger moves, even when its contents already fit on the old side.
 	if err := tt.Click("Jobs"); err != nil {
@@ -226,14 +241,11 @@ func TestTaskPopoverRetiresWithHiddenRoute(t *testing.T) {
 	hidden := ui.NewSignal(false)
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill)).Hidden(hidden).Children(func() {
-			taskmonitor.Popover(&state, taskmonitor.Options{
-				Title: "Tasks", ReduceMotion: true,
-				Tasks: []taskmonitor.Task{
-					{Title: "Anonymous"}, {ID: "task-0", Title: "Named"}, {ID: "task-0", Title: "Same ID"},
-				},
-			})
+			taskmonitor.Popover(&state, []taskmonitor.Task{
+				{Title: "Anonymous"}, {ID: "task-0", Title: "Named"}, {ID: "task-0", Title: "Same ID"},
+			}, taskmonitor.Options{Title: prop.Str("Tasks")})
 		})
-	}, testkit.WithSize(560, 480))
+	}, testkit.WithSize(560, 480), testkit.WithReduceMotion(true))
 	if err := tt.Click("Tasks"); err != nil {
 		t.Fatal(err)
 	}
@@ -257,18 +269,17 @@ func TestTaskPopoverDisabledDuringAction(t *testing.T) {
 			tt := testkit.New(t, func() {
 				parent := ui.Column().Style(s.Size(s.Fill))
 				parent.Children(func() {
-					taskmonitor.Popover(&state, taskmonitor.Options{
-						Title: "Tasks", ReduceMotion: true,
-						Tasks: []taskmonitor.Task{
-							{ID: "build", Title: "Build", CanStop: true},
-							{ID: "check", Title: "Check", Status: taskmonitor.TaskCompleted},
-						},
+					taskmonitor.Popover(&state, []taskmonitor.Task{
+						{ID: "build", Title: "Build", CanStop: true},
+						{ID: "check", Title: "Check", Status: taskmonitor.TaskCompleted},
+					}, taskmonitor.Options{
+						Title:           prop.Str("Tasks"),
 						OnStop:          func(string) { calls++ },
 						OnClearFinished: func() { calls++ },
 					})
 				})
 				parent.Disabled(disabled)
-			}, testkit.WithSize(600, 450))
+			}, testkit.WithSize(600, 450), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			if err := tt.Click("Tasks"); err != nil {
 				t.Fatal(err)
@@ -307,9 +318,7 @@ func TestPopoverStatusPriorityAndCallbacks(t *testing.T) {
 			ui.Row().Style(s.Width(s.Fill)).Children(func() {
 				ui.Box().Style(s.Grow(1))
 
-				taskmonitor.Popover(&state, taskmonitor.Options{
-					Tasks:           sampleTasks(),
-					ReduceMotion:    true,
+				taskmonitor.Popover(&state, sampleTasks(), taskmonitor.Options{
 					OnOpen:          func(id string) { opened = id },
 					OnStop:          func(id string) { stopped = id },
 					OnDismiss:       func(id string) { dismissed = id },
@@ -318,7 +327,7 @@ func TestPopoverStatusPriorityAndCallbacks(t *testing.T) {
 				})
 			})
 		})
-	}, testkit.WithSize(720, 560))
+	}, testkit.WithSize(720, 560), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	// Priority ordering: running row should appear above waiting, failed, and completed rows.
@@ -384,21 +393,17 @@ func TestPanelDefaultExpandedCollapseAndFlatVariants(t *testing.T) {
 	var cleared int
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
-			taskmonitor.Panel(&cardState, taskmonitor.Options{
-				Title:           "Active jobs",
-				Tasks:           sampleTasks(),
-				ReduceMotion:    true,
+			taskmonitor.Panel(&cardState, sampleTasks(), taskmonitor.Options{
+				Title:           prop.Str("Active jobs"),
 				OnClearFinished: func() { cleared++ },
 			})
 
-			taskmonitor.Panel(&flatState, taskmonitor.Options{
-				Title:        "Inspector tasks",
-				Tasks:        sampleTasks()[:2],
-				Flat:         true,
-				ReduceMotion: true,
+			taskmonitor.Panel(&flatState, sampleTasks()[:2], taskmonitor.Options{
+				Title: prop.Str("Inspector tasks"),
+				Flat:  true,
 			})
 		})
-	}, testkit.WithSize(420, 680))
+	}, testkit.WithSize(420, 680), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	if !cardState.Expanded() {
@@ -441,19 +446,17 @@ func TestNarrowAndAppearancesRenderCleanly(t *testing.T) {
 			tt := testkit.New(t, func() {
 				theme.AdoptAppearance(app)
 				ui.Column().Style(s.Size(s.Fill), s.Background(s.Hex("#ffffff")), s.Padding(12), s.Gap(12)).Children(func() {
-					taskmonitor.Panel(&panelState, taskmonitor.Options{
-						Title: "Inspector", Tasks: sampleTasks(), Flat: true, ReduceMotion: true,
+					taskmonitor.Panel(&panelState, sampleTasks(), taskmonitor.Options{
+						Title: prop.Str("Inspector"), Flat: true,
 					})
 					ui.Box().Style(s.Grow(1))
 					ui.Row().Style(s.Width(s.Fill)).Children(func() {
 						ui.Box().Style(s.Grow(1))
 
-						taskmonitor.Popover(&popState, taskmonitor.Options{
-							Tasks: sampleTasks(), ReduceMotion: true,
-						})
+						taskmonitor.Popover(&popState, sampleTasks(), taskmonitor.Options{})
 					})
 				})
-			}, testkit.WithSize(360, 640))
+			}, testkit.WithSize(360, 640), testkit.WithReduceMotion(true))
 			tt.SetLocale("zh-Hans")
 			list, ok := tt.AccessByRole(ui.RoleList, "后台任务")
 			if !ok || !tt.HasText("后台任务") {
@@ -468,32 +471,22 @@ func TestNarrowAndAppearancesRenderCleanly(t *testing.T) {
 	}
 }
 
-func TestUnmountClosesReplacementStateAtStableKey(t *testing.T) {
-	first := taskmonitor.State{}
-	first.SetOpen(true)
-	next := taskmonitor.State{}
-	next.SetOpen(true)
-	owner := ui.NewSignal(&first)
+func TestUnmountClosesPopoverState(t *testing.T) {
+	state := taskmonitor.State{}
+	state.SetOpen(true)
 	mounted := ui.NewSignal(true)
-	var trigger ui.Element
 	tt := testkit.New(t, func() {
 		ui.Show(mounted, func() {
-			trigger = taskmonitor.Popover(nil, taskmonitor.Options{StateFunc: owner.Get, ReduceMotion: true})
+			taskmonitor.Popover(&state, []taskmonitor.Task(nil), taskmonitor.Options{})
 		})
-	}, testkit.WithSize(640, 480))
-	firstID := trigger.ID()
-	owner.Set(&next)
-	tt.Frame()
-	if firstID == 0 || trigger.ID() != firstID || !next.Open() {
-		t.Fatal("replacement did not mount open at the original trigger identity")
-	}
-	if first.Open() {
-		t.Error("the replaced owner stayed open")
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
+	if !state.Open() {
+		t.Fatal("mounted popover should start open")
 	}
 	mounted.Set(false)
 	tt.Frame()
-	if next.Open() {
-		t.Fatal("the replacement owner stayed open after unmount")
+	if state.Open() {
+		t.Fatal("unmounted popover state stayed open")
 	}
 }
 
@@ -504,10 +497,10 @@ func TestDelayedExitCloserCannotCloseRemountedState(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.DynamicOn(key.Get, func(k string) {
 			ui.Column().Key(k).Style(s.Exit(s.Opacity(0)), ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 130 * time.Millisecond}})).Children(func() {
-				taskmonitor.Popover(&state, taskmonitor.Options{ReduceMotion: true})
+				taskmonitor.Popover(&state, []taskmonitor.Task(nil), taskmonitor.Options{})
 			})
 		})
-	}, testkit.WithSize(640, 480))
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	key.Set("new")
 	tt.Frame()
 	if !state.Open() {
@@ -525,10 +518,10 @@ func TestRestingTaskActionsReachableByTab(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(12)).Children(func() {
 			ui.Button("Before")
-			taskmonitor.Panel(&state, taskmonitor.Options{Tasks: sampleTasks()[:1], ReduceMotion: true, OnOpen: func(string) { calls++ }})
+			taskmonitor.Panel(&state, sampleTasks()[:1], taskmonitor.Options{OnOpen: func(string) { calls++ }})
 			ui.Button("After")
 		})
-	}, testkit.WithSize(540, 320))
+	}, testkit.WithSize(540, 320), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	const action = "View output: Format workspace"
 	actionPixels := func() []byte {
@@ -597,16 +590,14 @@ func TestPanelThreeStageHeightAndToggleDoesNotCollapse(t *testing.T) {
 			source := ui.NewSignalFunc(tasks, nil)
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Width(320), s.Height(560), s.Padding(8), s.Gap(8)).Children(func() {
-					panel = taskmonitor.Panel(&state, taskmonitor.Options{
-						Title:        "Inspector tasks",
-						TasksFunc:    source.Get,
-						Flat:         flat,
-						ReduceMotion: true,
+					panel = taskmonitor.Panel(&state, source, taskmonitor.Options{
+						Title: prop.Str("Inspector tasks"),
+						Flat:  flat,
 					})
 					ui.Box().Style(s.Grow(1), s.MinHeight(0))
 					footer = ui.Text("Footer slot").Style(s.NoShrink(true))
 				})
-			}, testkit.WithSize(360, 600))
+			}, testkit.WithSize(360, 600), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
 			initialFooterY := footer.Bounds().Y
@@ -742,9 +733,8 @@ func TestPanelCollapseFromOverflowingFullHeightIsMonotonic(t *testing.T) {
 	var panel, footer ui.Element
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(320), s.Height(360), s.Padding(8), s.Gap(8)).Children(func() {
-			panel = taskmonitor.Panel(&state, taskmonitor.Options{
-				Title: "Overflow jobs",
-				Tasks: tasks,
+			panel = taskmonitor.Panel(&state, tasks, taskmonitor.Options{
+				Title: prop.Str("Overflow jobs"),
 			})
 			ui.Box().Style(s.Grow(1), s.MinHeight(0))
 			footer = ui.Text("Pinned footer").Style(s.NoShrink(true))
@@ -776,11 +766,11 @@ func TestPanelExternalCollapseReturnsFocusFromFullHeightButton(t *testing.T) {
 	tasks := sampleTasks()[:2]
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(320), s.Height(500), s.Padding(8), s.Gap(8)).Children(func() {
-			taskmonitor.Panel(&first, taskmonitor.Options{Title: "First jobs", Tasks: tasks, ReduceMotion: true})
+			taskmonitor.Panel(&first, tasks, taskmonitor.Options{Title: prop.Str("First jobs")})
 
-			taskmonitor.Panel(&second, taskmonitor.Options{Title: "Second jobs", Tasks: tasks, ReduceMotion: true})
+			taskmonitor.Panel(&second, tasks, taskmonitor.Options{Title: prop.Str("Second jobs")})
 		})
-	}, testkit.WithSize(360, 520))
+	}, testkit.WithSize(360, 520), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -822,16 +812,14 @@ func TestRowRestingFullWidthAndHoverOverlayZeroShift(t *testing.T) {
 	var opened string
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(280), s.Height(320), s.Padding(8)).Children(func() {
-			taskmonitor.Panel(&state, taskmonitor.Options{
-				Title:        "Tasks",
-				Tasks:        tasks,
-				Flat:         true,
-				ReduceMotion: true,
-				OnOpen:       func(id string) { opened = id },
-				OnStop:       func(string) {},
+			taskmonitor.Panel(&state, tasks, taskmonitor.Options{
+				Title:  prop.Str("Tasks"),
+				Flat:   true,
+				OnOpen: func(id string) { opened = id },
+				OnStop: func(string) {},
 			})
 		})
-	}, testkit.WithSize(320, 360))
+	}, testkit.WithSize(320, 360), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -878,14 +866,12 @@ func TestKindIconsUniformWidthAndFailedTitleTint(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Current().SetTheme(theme.Theme(false))
 		ui.Column().Style(s.Width(320), s.Height(320), s.Padding(8)).Children(func() {
-			taskmonitor.Panel(&state, taskmonitor.Options{
-				Title:        "Jobs",
-				Tasks:        tasks,
-				Flat:         true,
-				ReduceMotion: true,
+			taskmonitor.Panel(&state, tasks, taskmonitor.Options{
+				Title: prop.Str("Jobs"),
+				Flat:  true,
 			})
 		})
-	}, testkit.WithSize(360, 360))
+	}, testkit.WithSize(360, 360), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -952,7 +938,7 @@ func TestKindIconsUniformWidthAndFailedTitleTint(t *testing.T) {
 func TestUnknownStatusUsesCanceledMarkLabel(t *testing.T) {
 	var state taskmonitor.State
 	tt := testkit.New(t, func() {
-		taskmonitor.Panel(&state, taskmonitor.Options{Tasks: []taskmonitor.Task{{ID: "task", Title: "Compile", Status: taskmonitor.TaskStatus(255)}}})
+		taskmonitor.Panel(&state, []taskmonitor.Task{{ID: "task", Title: "Compile", Status: taskmonitor.TaskStatus(255)}}, taskmonitor.Options{})
 	}, testkit.WithSize(320, 220))
 	tt.SetLocale("en")
 	if _, ok := tt.AccessByRole(ui.RoleListItem, "Compile, Command, Canceled"); !ok {
@@ -964,8 +950,8 @@ func TestTaskSummaryVisibleOnHover(t *testing.T) {
 	tasks := sampleTasks()[:1]
 	var state taskmonitor.State
 	tt := testkit.New(t, func() {
-		taskmonitor.Panel(&state, taskmonitor.Options{Tasks: tasks, Flat: true, ReduceMotion: true})
-	}, testkit.WithSize(420, 240))
+		taskmonitor.Panel(&state, tasks, taskmonitor.Options{Flat: true})
+	}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	row, ok := tt.AccessByRole(ui.RoleListItem, "Format workspace, Command, Completed")
 	if !ok || row.Description != tasks[0].Summary {

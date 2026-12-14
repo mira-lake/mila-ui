@@ -86,6 +86,7 @@ type navWorkbenchDemo struct {
 	Reduced               *ui.Signal[bool]
 
 	// Top-bar quick search, view menu, and temporary disclosure overrides.
+	Workspace sidebar.WorkspaceState
 	Filter    sidebar.WorkspaceFilterState
 	structure *ui.Signal[struct{}]
 
@@ -278,6 +279,7 @@ func (d *navWorkbenchDemo) buildHoverFields(locale string, values map[string]str
 func (d *navWorkbenchDemo) reveal(id string) {
 	d.RevealID = id
 	d.RevealSeq++
+	d.Workspace.Reveal(id)
 }
 
 func (d *navWorkbenchDemo) createProject(locale string) {

@@ -1,13 +1,11 @@
 package annotation
 
 import (
-	"math"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
@@ -88,17 +86,15 @@ func (st *State) ensureDiff(next *Document) []diffParagraph {
 
 func sourceChangedNotice(c *ui.Context) ui.Element {
 	return surface.Banner(surface.BannerOptions{
-		Tone: func() surface.BannerTone { return surface.BannerNeutral },
-		Message: func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationChanged", nil)
-		},
+		Tone:       func() surface.BannerTone { return surface.BannerNeutral },
+		Message:    i18n.Live(c, "annotationChanged"),
 		Borderless: true,
 		Wrap:       true,
 		Role:       ui.RoleStatus,
 	}).Style(s.Width(s.Fill), s.MinWidth(0))
 }
 
-func renderRevisionBar(c *ui.Context, st *State, reducedMemo ui.Reader[bool]) {
+func renderRevisionBar(c *ui.Context, st *State) {
 	diffSig := st.diffViewSignal()
 	segOpts := func() []segmented.SegmentOption {
 		loc := i18n.ResolveLocaleIn(c)
@@ -119,17 +115,13 @@ func renderRevisionBar(c *ui.Context, st *State, reducedMemo ui.Reader[bool]) {
 		).
 		Children(func() {
 			sourceChangedNotice(c).Key("notice").Style(s.Grow(1), s.MinWidth(180))
-			theme.WithReducedMotion(reducedMemo, func() {
-				segmented.Segmented(diffSig, segOpts, segmented.Options{
-					Label: func() string {
-						return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationViewMode", nil)
-					},
-					Size: theme.ControlSmall,
-					OnChange: func(mode string) {
-						st.setDiffView(mode)
-					},
-				}).Key("revision-view")
-			})
+			segmented.Segmented(diffSig, segOpts, segmented.Options{
+				Label: i18n.Live(c, "annotationViewMode"),
+				Size:  theme.ControlSmall,
+				OnChange: func(mode string) {
+					st.setDiffView(mode)
+				},
+			}).Key("revision-view")
 		})
 }
 
@@ -137,8 +129,7 @@ func renderRevisionDiff(
 	st *State,
 	docMemo *ui.Memo[*Document],
 	versionSig *ui.Signal[uint64],
-	sizeMemo *ui.Memo[float32],
-	heightMemo *ui.Memo[float32],
+	fontSize, lineHeight float32,
 	tokens ui.Reader[*theme.Tokens],
 ) {
 	type revisionRows struct {
@@ -162,36 +153,24 @@ func renderRevisionDiff(
 			return
 		}
 		row := snap.rows[i]
-		pSizeMemo := ui.NewMemo(func() float32 {
-			return annotationcore.HeadingFontSize(sizeMemo.Get(), row.heading)
-		})
+		pSize := annotationcore.HeadingFontSize(fontSize, row.heading)
 		if row.comparison != nil {
-			mount.Keyed(func() uint64 {
-				return uint64(math.Float32bits(pSizeMemo.Get()))<<32 | uint64(math.Float32bits(heightMemo.Get()))
-			}, func(bits uint64) {
-				v := textdiff.View(row.comparison, textdiff.Options{
-					FontSize:   math.Float32frombits(uint32(bits >> 32)),
-					LineHeight: math.Float32frombits(uint32(bits)),
-				}).Key(row.key)
-				if row.heading > 0 {
-					v.Style(s.FontWeight(600)).Role(ui.RoleHeading).Level(row.heading)
-				}
-			})
+			v := textdiff.View(row.comparison, textdiff.Options{
+				FontSize:   pSize,
+				LineHeight: lineHeight,
+			}).Key(row.key)
+			if row.heading > 0 {
+				v.Style(s.FontWeight(600)).Role(ui.RoleHeading).Level(row.heading)
+			}
 		} else {
-			spans := row.spans
-			v := ui.Spans(spans).
+			v := ui.Spans(row.spans).
 				Key(row.key).
 				Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(
-							s.FontSize(pSizeMemo.Get()),
-							s.LineHeight(heightMemo.Get()),
-							s.TextColor(tok.Text.Primary),
-						)
-					}),
+					s.FontSize(pSize),
+					s.LineHeight(lineHeight),
+					paintutil.PrimaryText(tokens),
 				).
 				Selectable()
 			if row.heading > 0 {

@@ -42,5 +42,5 @@ func (v *workspaceView) dragRanges(ranges []sidebarcore.RowRange, m *workspaceMo
 	if !d.lifted {
 		return ranges
 	}
-	return sidebarcore.AppendActiveVirtualRanges(ranges, m.src.projects, m.src.o.ShowWorktrees, m.plan.TotalRows, &d.slots, workspaceLayoutMetrics, d.from, d.to, d.y, top, bottom)
+	return sidebarcore.AppendActiveVirtualRanges(ranges, m.src.projects, v.o.ShowWorktrees, m.plan.TotalRows, &d.slots, workspaceLayoutMetrics, d.from, d.to, d.y, top, bottom)
 }

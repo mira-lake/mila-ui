@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/filtercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -37,7 +38,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 	stylePanel := func(panel ui.Element, width float32, submenu bool) {
 		surface.StylePopover(panel).
 			FocusRing(false).
-			Disabled(env.isDisabled)
+			Disabled(func() bool { return env.isDisabled() })
 		panel.Style(s.Dynamic(func() s.Attr {
 			tok := env.tokens.Get()
 			sz := winSize.Get()
@@ -75,9 +76,9 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 
 	m.Popup(func(panel ui.Element) {
 		stylePanel(panel, 248, false)
-		panel.Label(func() string { return env.resolvedLabels().Add })
+		panel.Label(func() string { return env.label(env.labels.Add, "filterAddCondition") })
 
-		facetMenuHeader(env.tokens, func() string { return env.resolvedLabels().Add })
+		facetMenuHeader(env.tokens, func() string { return env.label(env.labels.Add, "filterAddCondition") })
 
 		fieldIDs := func() []string {
 			_ = env.dataVer.Get()
@@ -143,17 +144,24 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 			styleFilterRow(sub.Trigger, env.tokens, readers.False, nil, itemDisabledMemo.Get, true)
 
 			sub.Trigger.Children(func() {
-				type rowSnap struct {
-					label    string
-					hint     string
-					icon     *ui.SVG
-					disabled bool
-				}
-				mount.Keyed(func() rowSnap {
+				var (
+					initRow    bool
+					curLabel   string
+					curHint    string
+					curIcon    *ui.SVG
+					curDis     bool
+					rowContent uint64
+				)
+				mount.KeyedUint64(func() uint64 {
 					l, h, ic, d, _ := readFieldInfo()
-					return rowSnap{label: l, hint: h, icon: ic, disabled: d}
-				}, func(rs rowSnap) {
-					facetRowChildren(env.tokens, env.rtl, rs.label, rs.hint, rs.icon, true, false, rs.disabled)
+					if !initRow || l != curLabel || h != curHint || ic != curIcon || d != curDis {
+						initRow = true
+						curLabel, curHint, curIcon, curDis = l, h, ic, d
+						rowContent++
+					}
+					return rowContent
+				}, func(_ uint64) {
+					facetRowChildren(env.tokens, env.rtl, curLabel, curHint, curIcon, true, false, curDis)
 				})
 			})
 
@@ -195,17 +203,14 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 						return i18n.TextFor(env.locale(), "filterNoValues", nil)
 					}).Style(
 						s.Padding(8),
-						s.Dynamic(func() s.Attr {
-							tok := env.tokens.Get()
-							return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Muted))
-						}),
+						paintutil.LabelSize(env.tokens),
+						paintutil.MutedText(env.tokens),
 					)
 				})
 
 				ui.For(optionIDs.Get, func(optionID string) string {
 					return "choice:" + fieldID + ":" + optionID
 				}, func(optionID string) {
-
 					readOpt := func() (filtercore.Row, *ui.SVG, bool) {
 						_ = env.dataVer.Get()
 						fc := fieldCatalog(env.fieldsSnap)
@@ -263,30 +268,31 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 					styleFilterRow(leaf, env.tokens, optSelected.Get, nil, optDisabled.Get, true)
 
 					leaf.Children(func() {
-						type leafSnap struct {
-							label    string
-							hint     string
-							icon     *ui.SVG
-							selected bool
-							disabled bool
-						}
-						mount.Keyed(func() leafSnap {
+						var (
+							initLeaf  bool
+							curLabel  string
+							curHint   string
+							curIcon   *ui.SVG
+							curSel    bool
+							curDis    bool
+							leafState uint64
+						)
+						mount.KeyedUint64(func() uint64 {
 							r, ic, _ := readOpt()
-							return leafSnap{
-								label:    r.Label,
-								hint:     r.Hint,
-								icon:     ic,
-								selected: r.Selected,
-								disabled: r.Disabled,
+							if !initLeaf || r.Label != curLabel || r.Hint != curHint || ic != curIcon || r.Selected != curSel || r.Disabled != curDis {
+								initLeaf = true
+								curLabel, curHint, curIcon, curSel, curDis = r.Label, r.Hint, ic, r.Selected, r.Disabled
+								leafState++
 							}
-						}, func(ls leafSnap) {
-							facetRowChildren(env.tokens, env.rtl, ls.label, ls.hint, ls.icon, false, ls.selected, ls.disabled)
+							return leafState
+						}, func(_ uint64) {
+							facetRowChildren(env.tokens, env.rtl, curLabel, curHint, curIcon, false, curSel, curDis)
 						})
 					})
 
-					leafBlocked := mount.GuardTargetRelease(leaf, env.probe, env.captureConditions)
+					leafBlocked := mount.GuardTargetRelease(leaf, nil, func() func() bool { return env.captureConditions() })
 					leaf.OnClick(func() {
-						if leafBlocked() || !env.addSlot.Peek().Valid() || env.isDisabledNow() || ui.Untrack(env.readHidden) || !ui.Untrack(env.canChange) {
+						if leafBlocked() || !env.addSlot.Peek().Valid() || env.isDisabledNow() || ui.Untrack(env.readHidden) || !env.canChange() {
 							return
 						}
 						env.chooseValueByID(fieldID, optionID, env.menuOpenStamp)

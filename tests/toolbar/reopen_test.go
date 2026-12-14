@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
@@ -26,12 +27,11 @@ func TestToolbarProgrammaticMoreAfterInlineCloseUsesLiveItem(t *testing.T) {
 			}}}
 		}, nil)
 		toolbar.Toolbar(&state, groups, toolbar.Options{
-			Width:        140,
-			MoreLabel:    "More",
-			ReduceMotion: true,
-			OnAction:     func(id string) { calls = append(calls, id) },
+			Width:     140,
+			MoreLabel: prop.Str("More"),
+			OnAction:  func(id string) { calls = append(calls, id) },
 		})
-	}, testkit.WithSize(440, 260))
+	}, testkit.WithSize(440, 260), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
 	mustClick(t, tt, "View")
@@ -69,8 +69,8 @@ func TestToolbarMoreReopensInOneCallback(t *testing.T) {
 				reopen()
 			}},
 			{ID: "save", Label: "Save", OnClick: func() { saves++ }},
-		}}}, toolbar.Options{Width: 40, MoreLabel: "More", ReduceMotion: true})
-	}, testkit.WithSize(640, 320))
+		}}}, toolbar.Options{Width: 40, MoreLabel: prop.Str("More")})
+	}, testkit.WithSize(640, 320), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
 	mustClick(t, tt, "More")
@@ -115,10 +115,10 @@ func TestToolbarFoldedSubmenuRetiresWhenParentUnavailable(t *testing.T) {
 						{ID: "other", Label: "Other", KeepOpen: true},
 					}}}
 				}, toolbar.Options{
-					Width: 40, MoreLabel: "More", ReduceMotion: true,
+					Width: 40, MoreLabel: prop.Str("More"),
 					OnAction: func(id string) { actions = append(actions, id) },
 				})
-			}, testkit.WithSize(720, 420))
+			}, testkit.WithSize(720, 420), testkit.WithReduceMotion(true))
 			tt := h.Tester
 
 			tt.Key(0, ui.KeyTab)

@@ -8,9 +8,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -20,33 +20,51 @@ type workspaceRow struct {
 	el           ui.Element
 	id           sidebarcore.NodeID
 	key          string
-	slot         ui.Reader[workspaceSlot]
+	slot         *ui.Memo[*workspaceSlot]
 	data         *ui.Memo[*workspaceData]
+	lastData     *workspaceData
 	hover, press *ui.Signal[bool]
 	offset       *ui.Animated
 	lifted       *ui.Signal[bool]
 }
 
 type workspaceData struct {
-	o                                                       WorkspaceTreeOptions
-	project                                                 WorkspaceProject
-	wt                                                      *WorkspaceWorktree
-	session                                                 WorkspaceSession
-	node                                                    string
-	mode                                                    workspaceSpotlightMode
-	stats, selected, contained, disabled, open, unread, dim bool
-	workers, running                                        int
+	project                                                              WorkspaceProject
+	wt                                                                   *WorkspaceWorktree
+	session                                                              WorkspaceSession
+	node                                                                 string
+	mode                                                                 workspaceSpotlightMode
+	stats, selected, contained, ownDisabled, disabled, open, unread, dim bool
+	workers, running                                                     int
+}
+
+func (r *workspaceRow) fallbackData() *workspaceData {
+	if r.lastData != nil {
+		return r.lastData
+	}
+	return &workspaceData{}
 }
 
 func (r *workspaceRow) read() *workspaceData {
 	slot := r.slot.Get()
+	if slot == nil || slot.model == nil {
+		return r.fallbackData()
+	}
 	ref, src := slot.ref, slot.model.src
-	d := &workspaceData{o: src.o, project: src.projects[ref.PI], mode: r.v.mode.Get()}
+	if ref.PI < 0 || ref.PI >= len(src.projects) {
+		return r.fallbackData()
+	}
+	o := r.v.o
+	selectedID := prop.ReadText(o.SelectedID)
+	d := &workspaceData{project: src.projects[ref.PI], mode: r.v.mode.Get()}
 	p := &d.project
-	d.disabled = ref.ParentDisabled || p.Disabled || d.o.Disabled
+	d.ownDisabled = ref.ParentDisabled || p.Disabled
 	if ref.WI >= 0 {
+		if ref.WI >= len(p.Worktrees) {
+			return r.fallbackData()
+		}
 		d.wt = &p.Worktrees[ref.WI]
-		d.disabled = d.disabled || d.wt.Disabled
+		d.ownDisabled = d.ownDisabled || d.wt.Disabled
 	}
 	switch ref.Kind {
 	case sidebarcore.NodeProject:
@@ -55,8 +73,8 @@ func (r *workspaceRow) read() *workspaceData {
 	case sidebarcore.NodeWorktree:
 		wt := d.wt
 		d.open = *workspaceWorktreeOpen(wt)
-		d.selected = d.o.SelectedID == wt.ID
-		d.contained = !d.selected && !d.open && sidebarcore.WorktreeContainsSelected(src.projects, ref.PI, ref.WI, d.o.SelectedID)
+		d.selected = selectedID == wt.ID
+		d.contained = !d.selected && !d.open && sidebarcore.WorktreeContainsSelected(src.projects, ref.PI, ref.WI, selectedID)
 		d.stats = len(wt.Sessions) > 0 && (!d.open || d.mode == workspaceSpotlightWorktree)
 		if d.stats {
 			d.running, d.workers = sidebarcore.WorktreeSummary(src.projects, ref.PI, ref.WI)
@@ -66,49 +84,109 @@ func (r *workspaceRow) read() *workspaceData {
 		}
 	case sidebarcore.NodeSession:
 		if d.wt != nil {
+			if ref.SI < 0 || ref.SI >= len(d.wt.Sessions) {
+				return r.fallbackData()
+			}
 			d.session = d.wt.Sessions[ref.SI]
 		} else {
+			if ref.SI < 0 || ref.SI >= len(p.Sessions) {
+				return r.fallbackData()
+			}
 			d.session = p.Sessions[ref.SI]
 		}
 		sess := &d.session
 		dot := &sess.Status
-		d.disabled = d.disabled || sess.Disabled || sess.Exiting
-		d.selected = d.o.SelectedID == sess.ID && !sess.Exiting
+		d.ownDisabled = d.ownDisabled || sess.Disabled || sess.Exiting
+		d.selected = selectedID == sess.ID && !sess.Exiting
 		dot.ReservePauseSlot = true
 		if dot.Semantics == status.SessionDotFull {
-			dot.Semantics = d.o.StatusDotSemantics
+			dot.Semantics = o.StatusDotSemantics
 		}
 		if dot.Saturation == status.SessionDotStandard {
-			dot.Saturation = d.o.StatusDotSaturation
+			dot.Saturation = o.StatusDotSaturation
 		}
 		d.unread = status.SessionHasUnread(dot.Tone, dot.Unread)
 		d.dim = d.mode == workspaceSpotlightWorktree && !workspaceSessionHighlightsInWorktreePeek(d.wt, *sess, d.unread)
 	}
+	d.disabled = d.ownDisabled
+	r.lastData = d
 	return d
 }
 
-func (v *workspaceView) mount(key string, slot ui.Reader[workspaceSlot]) {
+func (v *workspaceView) mount(key string, slot *ui.Memo[*workspaceSlot]) {
 	id := slot.Peek().id
+	if id.Kind == sidebarcore.NodeWorktree {
+		var restoreFocus bool
+		lastShape := -1
+		mount.KeyedInt(func() int {
+			next := 0
+			sl := slot.Get()
+			if sl != nil && sl.model != nil {
+				projs := sl.model.src.projects
+				if sl.ref.PI < len(projs) && sl.ref.WI >= 0 && sl.ref.WI < len(projs[sl.ref.PI].Worktrees) && len(projs[sl.ref.PI].Worktrees[sl.ref.WI].Sessions) > 0 {
+					next = 1
+				}
+			}
+			if lastShape >= 0 && next != lastShape {
+				if r := v.rows[id]; r != nil && r.el.Valid() && ui.Untrack(r.el.Focused) {
+					restoreFocus = true
+				}
+			}
+			lastShape = next
+			return next
+		}, func(expandable int) {
+			if restoreFocus {
+				restoreFocus = false
+				v.pendingFocus = id
+			}
+			v.mountRowElement(key, id, slot, expandable != 0)
+		})
+		return
+	}
+	v.mountRowElement(key, id, slot, id.Kind == sidebarcore.NodeProject)
+}
+
+func (v *workspaceView) mountRowElement(key string, id sidebarcore.NodeID, slot *ui.Memo[*workspaceSlot], expandable bool) {
 	el := ui.ButtonBase().Key(key).Role(ui.RoleTreeItem).DimDisabled(false).FocusRing(false)
-	r := &workspaceRow{v: v, id: id, key: key, el: el, slot: slot, hover: ui.NewSignal(false).OwnedWrite(), press: ui.NewSignal(false).OwnedWrite(), lifted: ui.NewSignal(false).OwnedWrite(), offset: ui.NewAnimated(0, workspaceNeighborSpring)}
-	r.data = ui.NewMemo(r.read)
+	r := &workspaceRow{
+		v:      v,
+		id:     id,
+		key:    key,
+		el:     el,
+		slot:   slot,
+		hover:  ui.NewSignal(false).OwnedWrite(),
+		press:  ui.NewSignal(false).OwnedWrite(),
+		lifted: ui.NewSignal(false).OwnedWrite(),
+		offset: ui.NewAnimated(0, workspaceNeighborSpring),
+	}
+	r.data = ui.NewMemo(func() *workspaceData { return r.read() })
 	v.rows[id] = r
 	ui.OnCleanup(func() {
 		if v.rows[id] == r {
 			delete(v.rows, id)
 		}
+		r.el = ui.Element{}
 	})
-	el.Label(r.label).Checked(func() bool { return r.data.Get().selected }).Disabled(func() bool { return r.data.Get().disabled })
-	if id.Kind == sidebarcore.NodeProject || id.Kind == sidebarcore.NodeWorktree && len(r.data.Peek().wt.Sessions) > 0 {
+	el.Label(func() string { return r.label() }).
+		Checked(func() bool { return r.data.Get().selected }).
+		Disabled(func() bool { return r.data.Get().ownDisabled })
+	if expandable {
 		el.Expanded(func() bool { return r.data.Get().open })
 	}
-	readers.WatchSnapshot(func() [3]int {
-		slot := slot.Get()
-		return [3]int{slot.ref.Level, slot.ref.NavPos, slot.model.plan.TotalNavigable}
-	}, func(pos, _ [3]int) {
-		el.Level(max(1, pos[0]))
-		if pos[1] > 0 {
-			el.PositionInSet(pos[1], pos[2])
+	type posKey struct {
+		level, navPos, totalNav int
+	}
+	readers.WatchChange(func() any {
+		sl := slot.Get()
+		return posKey{sl.ref.Level, sl.ref.NavPos, sl.model.plan.TotalNavigable}
+	}, func() {
+		if !el.Valid() {
+			return
+		}
+		sl := slot.Peek()
+		el.Level(max(1, sl.ref.Level))
+		if sl.ref.NavPos > 0 {
+			el.PositionInSet(sl.ref.NavPos, sl.model.plan.TotalNavigable)
 		}
 	})
 	el.OnHover(r.hover.Set).OnPress(r.press.Set).OnFocus(func(in bool) {
@@ -124,8 +202,8 @@ func (v *workspaceView) mount(key string, slot ui.Reader[workspaceSlot]) {
 	el.OnKey(func(k ui.KeyEvent) bool { return v.navigate(id, k) })
 	r.bindInput()
 	el.Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Start), s.Dynamic(func() s.Attr {
-		slot := slot.Get()
-		ref := slot.ref
+		sl := slot.Get()
+		ref := sl.ref
 		gap, start := float32(theme.SpaceInline), float32(theme.SpaceTight)
 		if id.Kind == sidebarcore.NodeWorktree {
 			gap = theme.SpaceMicro
@@ -134,7 +212,7 @@ func (v *workspaceView) mount(key string, slot ui.Reader[workspaceSlot]) {
 		if id.Kind == sidebarcore.NodeSession {
 			start = ref.Indent
 		}
-		return s.Of(s.Margin(slot.before, 0, slot.after, 0), s.Height(ref.Bottom-ref.Y), s.Padding(0, theme.SpaceTight), s.PaddingStart(start), s.Gap(gap), s.Radius(v.tokens.Get().Radius.Control))
+		return s.Of(s.Margin(sl.before, 0, sl.after, 0), s.Height(ref.Bottom-ref.Y), s.Padding(0, theme.SpaceTight), s.PaddingStart(start), s.Gap(gap), s.Radius(v.tokens.Get().Radius.Control))
 	}), s.Y(r.offset.Get), s.Dynamic(func() s.Attr {
 		if r.lifted.Get() {
 			return s.Of(s.ZIndex(20), s.Cursor(s.CursorGrabbing))
@@ -147,8 +225,8 @@ func (v *workspaceView) mount(key string, slot ui.Reader[workspaceSlot]) {
 		}
 		return s.Attr{}
 	}), rowMotion(func() bool {
-		slot := slot.Get()
-		return !slot.model.virtual && slot.model.src.o.AnimateChanges && !v.reduced.Get() && !v.drag.moving.Get() && !v.drag.dropping.Get()
+		sl := slot.Get()
+		return !sl.model.virtual && v.o.AnimateChanges && !v.reduced.Get() && !v.drag.moving.Get() && !v.drag.dropping.Get()
 	}))
 	r.paint()
 	d := r.data.Peek()
@@ -164,15 +242,15 @@ func (v *workspaceView) mount(key string, slot ui.Reader[workspaceSlot]) {
 	})
 	switch id.Kind {
 	case sidebarcore.NodeProject:
-		if cb := d.o.OnProjectRow; cb != nil {
+		if cb := v.o.OnProjectRow; cb != nil {
 			cb(d.project, el)
 		}
 	case sidebarcore.NodeWorktree:
-		if cb := d.o.OnWorktreeRow; cb != nil {
+		if cb := v.o.OnWorktreeRow; cb != nil {
 			cb(d.project, *d.wt, el)
 		}
 	case sidebarcore.NodeSession:
-		if cb := d.o.OnSessionRow; cb != nil {
+		if cb := v.o.OnSessionRow; cb != nil {
 			cb(d.project, d.wt, d.session, el)
 		}
 	}
@@ -192,7 +270,7 @@ func (r *workspaceRow) bindInput() {
 		} else {
 			return
 		}
-		v.notifyToggle(d.o, id, !d.open)
+		v.notifyToggle(id, !d.open)
 	}
 	r.el.OnPointer(func(ev ui.PointerEvent) {
 		if ev.Button != 0 || ev.Kind == ui.PointerCancel {
@@ -215,8 +293,8 @@ func (r *workspaceRow) bindInput() {
 				suppressed = true
 				toggled = time.Time{}
 				toggle(d)
-				if d.o.OnSelectWorktree != nil && v.source.Peek().o.SourceID == v.sourceID {
-					d.o.OnSelectWorktree(id.ProjectID, id.WorktreeID)
+				if v.o.OnSelectWorktree != nil {
+					v.o.OnSelectWorktree(id.ProjectID, id.WorktreeID)
 				}
 				return
 			}
@@ -251,7 +329,7 @@ func (r *workspaceRow) bindInput() {
 			return
 		}
 		if id.Kind == sidebarcore.NodeSession {
-			if cb := d.o.OnSelectSession; cb != nil {
+			if cb := v.o.OnSelectSession; cb != nil {
 				cb(id.ProjectID, id.WorktreeID, id.ItemID)
 			}
 		} else {
@@ -290,25 +368,26 @@ func (r *workspaceRow) project(init *workspaceData) {
 		}
 		return icons.Folder()
 	}, func(icon *ui.SVG) {
-		ui.Icon(icon).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.TextColor(func() s.Color {
+		ui.Icon(icon).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.Dynamic(func() s.Attr {
 			t := tok.Get()
+			c := t.Text.Secondary
 			if r.data.Get().disabled {
-				return t.Disabled.Icon
+				c = t.Disabled.Icon
+			} else if r.hot() {
+				c = t.Text.Primary
 			}
-			if r.hot() {
-				return t.Text.Primary
-			}
-			return t.Text.Secondary
+			return s.Of(s.TextColor(c), s.Disabled(s.TextColor(t.Disabled.Icon)))
 		})).AccessHidden(true)
 	})
-	ui.Text(func() string { return r.data.Get().project.Label }).Style(s.Grow(1), s.MinWidth(0), paintutil.LabelSize(tok), s.FontWeight(600), s.TextColor(func() s.Color {
+	ui.Text(func() string { return r.data.Get().project.Label }).Style(s.Grow(1), s.MinWidth(0), s.FontWeight(600), s.Dynamic(func() s.Attr {
 		t := tok.Get()
+		c := t.Text.Primary
 		if r.data.Get().disabled {
-			return t.Disabled.Text
+			c = t.Disabled.Text
 		}
-		return t.Text.Primary
+		return s.Of(s.FontSize(t.Typography.Label), s.TextColor(c), s.Disabled(s.TextColor(t.Disabled.Text)))
 	}), s.SingleLine(true), s.Ellipsis("…"))
-	if cb := init.o.OnProjectTail; cb != nil {
+	if cb := r.v.o.OnProjectTail; cb != nil {
 		r.tail(func() { cb(init.project, r.el) })
 	}
 }
@@ -336,13 +415,14 @@ func (r *workspaceRow) worktree(init *workspaceData) {
 		folded, hideWorkers, jump, fade bool
 		tint                            theme.Tint
 	}
-	mount.Keyed(func() stats {
+	mount.KeyedAny(func() any {
 		d := r.data.Get()
-		return stats{d.wt.ActiveShells, d.workers, d.running, d.stats, d.o.HideWorkerBadges, d.mode == workspaceSpotlightJump, d.o.OnWorktreeTail != nil && r.showTail() && d.mode != workspaceSpotlightWorktree, d.o.BadgeTint}
-	}, func(b stats) {
+		return stats{d.wt.ActiveShells, d.workers, d.running, d.stats, v.o.HideWorkerBadges, d.mode == workspaceSpotlightJump, v.o.OnWorktreeTail != nil && r.showTail() && d.mode != workspaceSpotlightWorktree, v.o.BadgeTint}
+	}, func(raw any) {
+		b := raw.(stats)
 		renderWorkspaceRollupBadges(b.shells, b.workers, b.running, b.folded, b.hideWorkers, b.tint, b.jump, b.fade)
 	})
-	if cb := init.o.OnWorktreeTail; cb != nil {
+	if cb := v.o.OnWorktreeTail; cb != nil {
 		r.tail(func() { cb(init.project, *init.wt, r.el) })
 	}
 }
@@ -356,13 +436,13 @@ func (r *workspaceRow) session(init *workspaceData) {
 		reserve, jump bool
 		tint          theme.Tint
 	}
-	mount.Keyed(func() badges {
+	mount.KeyedAny(func() any {
 		d := r.data.Get()
-		b := badges{tint: d.o.BadgeTint, jump: d.mode == workspaceSpotlightJump}
-		if d.o.RuntimeTagMode == RuntimeTagAlways || d.o.RuntimeTagMode == RuntimeTagHover && r.showTail() {
+		b := badges{tint: v.o.BadgeTint, jump: d.mode == workspaceSpotlightJump}
+		if v.o.RuntimeTagMode == RuntimeTagAlways || v.o.RuntimeTagMode == RuntimeTagHover && r.showTail() {
 			b.runtime = d.session.Runtime
 		}
-		if !d.o.HideWorkerBadges {
+		if !v.o.HideWorkerBadges {
 			b.workers = d.session.ActiveWorkers
 			b.reserve = b.workers > 0 || b.runtime != ""
 		}
@@ -370,7 +450,8 @@ func (r *workspaceRow) session(init *workspaceData) {
 			b.tint = theme.TintPercent(0)
 		}
 		return b
-	}, func(b badges) {
+	}, func(raw any) {
+		b := raw.(badges)
 		if b.runtime != "" {
 			tag := status.SessionRuntimeTag(func() status.SessionRuntimeKind { return b.runtime }, status.SessionRuntimeOptions{Tint: func() theme.Tint { return b.tint }})
 			if b.jump {
@@ -397,30 +478,28 @@ func (r *workspaceRow) session(init *workspaceData) {
 		dot := ui.Box().Style(layer)
 		dot.Children(func() {
 			opts := func() SessionStatus { return r.data.Get().session.Status }
-			theme.WithReducedMotion(v.reduced, func() {
-				ui.DynamicOn(func() uint16 {
-					o := opts()
-					return (uint16(o.Semantics) << 8) | uint16(o.Saturation)
-				}, func(bits uint16) {
-					status.SessionStatusDot(func() status.SessionTone { return opts().Tone }, status.SessionStatusOptions{
-						Unread:           func() bool { return opts().Unread },
-						QueuePaused:      func() bool { return opts().QueuePaused },
-						ReservePauseSlot: true,
-						Label:            func() string { return opts().Label },
-						Semantics:        status.SessionDotSemantics(bits >> 8),
-						Saturation:       status.SessionDotSaturation(bits & 0xFF),
-					})
+			ui.DynamicOn(func() uint16 {
+				o := opts()
+				return (uint16(o.Semantics) << 8) | uint16(o.Saturation)
+			}, func(bits uint16) {
+				status.SessionStatusDot(func() status.SessionTone { return opts().Tone }, status.SessionStatusOptions{
+					Unread:           func() bool { return opts().Unread },
+					QueuePaused:      func() bool { return opts().QueuePaused },
+					ReservePauseSlot: true,
+					Label:            func() string { return opts().Label },
+					Semantics:        status.SessionDotSemantics(bits >> 8),
+					Saturation:       status.SessionDotSaturation(bits & 0xFF),
 				})
-			}).Style(s.NoShrink(true))
+			})
 		})
 		active := false
 		tailActive := func() bool {
-			if fn := r.data.Get().o.SessionTailActive; fn != nil {
+			if fn := v.o.SessionTailActive; fn != nil {
 				return fn(r.id.ProjectID, r.id.WorktreeID, r.id.ItemID)
 			}
 			return active
 		}
-		if cb := init.o.OnSessionTail; cb != nil {
+		if cb := v.o.OnSessionTail; cb != nil {
 			tail := ui.Box().Style(layer)
 			tail.Children(func() { active = cb(init.project, init.wt, init.session, r.el) })
 			hide := func() bool { return (jump() || v.drag.moving.Get()) && !tailActive() }
@@ -436,7 +515,7 @@ func (r *workspaceRow) session(init *workspaceData) {
 				ui.DynamicOn(func() int { return r.slot.Get().ref.JumpSlot }, func(slot int) { revealAction(renderWorkspaceJumpKeycap(slot), v.reduced) })
 			})
 		})
-		hide := func() bool { return tailActive() || jump() || init.o.OnSessionTail != nil && r.showTail() }
+		hide := func() bool { return tailActive() || jump() || v.o.OnSessionTail != nil && r.showTail() }
 		dot.Style(s.Opacity(func() float32 {
 			if hide() {
 				return 0
@@ -460,18 +539,20 @@ func (r *workspaceRow) worktreeIdentity() {
 		return d.selected || d.contained || r.hot() || d.mode == workspaceSpotlightWorktree
 	}
 	ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceInline)).Children(func() {
-		ui.Icon(icons.GitBranch()).Style(s.Width(13), s.Height(13), s.NoShrink(true), s.TextColor(func() s.Color {
+		ui.Icon(icons.GitBranch()).Style(s.Width(13), s.Height(13), s.NoShrink(true), s.Dynamic(func() s.Attr {
 			t := tok.Get()
+			var c s.Color
 			switch {
 			case r.data.Get().disabled:
-				return t.Disabled.Icon
+				c = t.Disabled.Icon
 			case prominent():
-				return t.Text.Primary
+				c = t.Text.Primary
 			case spotlight():
-				return t.Disabled.Icon
+				c = t.Disabled.Icon
 			default:
-				return t.Text.Muted.Mix(t.Surface.Canvas, .20)
+				c = t.Text.Muted.Mix(t.Surface.Canvas, .20)
 			}
+			return s.Of(s.TextColor(c), s.Disabled(s.TextColor(t.Disabled.Icon)))
 		})).AccessHidden(true)
 		ui.Show(func() bool { return r.slot.Get().ref.ShowNodeColumn }, func() {
 			ui.Box().Style(s.Width(workspaceNodeSlotWidth), s.Height(18), s.NoShrink(true), s.Padding(0, 4), s.Align(s.Center), s.Justify(s.Center), s.Dynamic(func() s.Attr {
@@ -499,7 +580,7 @@ func (r *workspaceRow) worktreeIdentity() {
 					case spotlight():
 						ink = t.Text.Muted.Mix(t.Surface.Canvas, .35)
 					}
-					return s.Of(s.Font(t.Typography.MonoFont), s.FontSize(t.Typography.Micro), s.TextColor(ink))
+					return s.Of(s.Font(t.Typography.MonoFont), s.FontSize(t.Typography.Micro), s.TextColor(ink), s.Disabled(s.TextColor(t.Disabled.Text)))
 				}), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
 			})
 		})
@@ -519,7 +600,7 @@ func (r *workspaceRow) worktreeIdentity() {
 			if d.disabled {
 				ink = t.Disabled.Text
 			}
-			return s.Of(s.Font(t.Typography.MonoFont), s.FontSize(t.Typography.Caption), s.FontWeight(weight), s.TextColor(ink))
+			return s.Of(s.Font(t.Typography.MonoFont), s.FontSize(t.Typography.Caption), s.FontWeight(weight), s.TextColor(ink), s.Disabled(s.TextColor(t.Disabled.Text)))
 		}))
 	})
 }
@@ -546,26 +627,28 @@ func (r *workspaceRow) sessionLeading() {
 		if icon == nil {
 			return
 		}
-		ui.Icon(icon).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.TextColor(func() s.Color {
+		ui.Icon(icon).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.Dynamic(func() s.Attr {
 			d, t := r.data.Get(), tok.Get()
+			var c s.Color
 			switch {
 			case d.disabled:
-				return t.Disabled.Icon
+				c = t.Disabled.Icon
 			case d.dim:
-				return t.Text.Muted
+				c = t.Text.Muted
 			case d.unread:
-				return status.SessionUnreadInkForTokens(*t, d.session.Status.Saturation)
+				c = status.SessionUnreadInkForTokens(*t, d.session.Status.Saturation)
 			case d.selected || r.hot():
-				return t.Text.Primary
+				c = t.Text.Primary
 			default:
-				return t.Text.Secondary
+				c = t.Text.Secondary
 			}
+			return s.Of(s.TextColor(c), s.Disabled(s.TextColor(t.Disabled.Icon)))
 		})).AccessHidden(true)
 	})
 	// Flattened sessions keep the worktree badge only for standalone branches.
 	branch := func() string {
 		d := r.data.Get()
-		if d.o.ShowWorktrees || d.wt == nil || d.wt.Primary {
+		if r.v.o.ShowWorktrees || d.wt == nil || d.wt.Primary {
 			return ""
 		}
 		return d.wt.Branch
@@ -590,7 +673,7 @@ func (r *workspaceRow) sessionLeading() {
 		if d.disabled {
 			ink = t.Disabled.Text
 		}
-		return s.Of(s.FontSize(t.Typography.Label), s.FontWeight(weight), s.TextColor(ink))
+		return s.Of(s.FontSize(t.Typography.Label), s.FontWeight(weight), s.TextColor(ink), s.Disabled(s.TextColor(t.Disabled.Text)))
 	}))
 }
 

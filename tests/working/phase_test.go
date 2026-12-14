@@ -15,7 +15,7 @@ func TestWorkingActivityEquivalentPhases(t *testing.T) {
 	start := func(t *testing.T, at time.Time, variant working.ActivityVariant) *testkit.Harness {
 		t.Helper()
 		tt := newWindow(t, func() {
-			working.WorkingActivity(working.ActivityOptions{Variant: variant, Active: true})
+			working.WorkingActivity(true, working.ActivityOptions{Variant: variant})
 		}, 28, 28, testkit.WithNow(at.Add(-refresh)))
 		if !tt.Now().Equal(at) {
 			t.Fatalf("painter clock started at %v, want %v", tt.Now(), at)

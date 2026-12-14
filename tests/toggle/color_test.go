@@ -11,6 +11,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
@@ -19,24 +20,16 @@ import (
 func TestAutoSaveSwitchKeepsTransientStatesLegible(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		field := status.PreferenceField[bool]{Known: true}
-		rev := ui.NewSignal(0)
-		bump := func() { rev.Set(rev.Peek() + 1) }
 		disabled := ui.NewSignal(false)
 
 		h := testkit.New(t, func() {
 			toggle.AutoSaveSwitch(&field, toggle.AutoSaveSwitchOptions{
-				FieldFunc: func() *status.PreferenceField[bool] {
-					rev.Get()
-					return &field
-				},
-				Title:        "Notifications",
-				Card:         true,
-				DisabledFunc: disabled.Get,
-				ReduceMotion: true,
-				OnSave:       func(status.PreferenceChange) {},
-				OnCheck:      func(status.PreferenceRequest) {},
-			})
-		}, testkit.WithSize(240, 180), testkit.WithMode(mode))
+				Title:   prop.Str("Notifications"),
+				Card:    true,
+				OnSave:  func(status.PreferenceChange) {},
+				OnCheck: func(status.PreferenceRequest) {},
+			}).Disabled(disabled)
+		}, testkit.WithSize(240, 180), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 		tok := h.Tokens().Peek()
 		row := switchAccess(t, h, "Notifications").Bounds
@@ -62,7 +55,7 @@ func TestAutoSaveSwitchKeepsTransientStatesLegible(t *testing.T) {
 			{status.SaveFailed, "Save failed", "Retry save", false},
 		} {
 			field.State = tc.state
-			bump()
+			field.Refresh()
 			h.Frame()
 			info := switchAccess(t, h, "Notifications")
 			if info.Disabled != tc.locked || info.Busy != (tc.state == status.Saving) ||
@@ -89,7 +82,7 @@ func TestAutoSaveSwitchKeepsTransientStatesLegible(t *testing.T) {
 		}
 		field.State = status.Unchanged
 		disabled.Set(true)
-		bump()
+		field.Refresh()
 		h.Frame()
 		if !switchAccess(t, h, "Notifications").Disabled || bytes.Equal(titlePixels(), idleTitle) {
 			t.Fatalf("mode=%v: actual disabled state still looks active", mode)
@@ -107,9 +100,7 @@ func TestSwitchTrackColorsAreOpaque(t *testing.T) {
 					on := ui.NewSignal(false)
 					disabled := ui.NewSignal(false)
 					opts := toggle.SwitchOptions{
-						Label:        "Setting",
-						DisabledFunc: disabled.Get,
-						ReduceMotion: true,
+						Label: prop.Str("Setting"),
 					}
 					wantOff, wantOn := tok.Surface.Inset, tok.Action.Primary
 					wantOffThumb, wantOnThumb := tok.Border.Control, tok.Action.OnPrimary
@@ -118,9 +109,11 @@ func TestSwitchTrackColorsAreOpaque(t *testing.T) {
 						wantOffThumb, wantOnThumb = tok.Text.Muted, tok.Surface.Canvas
 					}
 					if custom {
-						opts.OffColor = s.RGBA(26, 92, 190, .35)
-						opts.OnColor = s.RGBA(196, 88, 43, .6)
-						wantOff, wantOn = opts.OffColor, opts.OnColor
+						offCol := s.RGBA(26, 92, 190, .35)
+						onCol := s.RGBA(196, 88, 43, .6)
+						opts.OffColor = func() s.Color { return offCol }
+						opts.OnColor = func() s.Color { return onCol }
+						wantOff, wantOn = offCol, onCol
 						wantOff.A, wantOn.A = 255, 255
 					}
 					h := testkit.New(t, func() {
@@ -131,9 +124,9 @@ func TestSwitchTrackColorsAreOpaque(t *testing.T) {
 							s.Padding(12),
 							s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 						).Children(func() {
-							toggle.Switch(on, opts)
+							toggle.Switch(on, opts).Disabled(disabled)
 						})
-					}, testkit.WithSize(100, 64), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast}), testkit.WithHighContrast(highContrast))
+					}, testkit.WithSize(100, 64), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast}), testkit.WithHighContrast(highContrast), testkit.WithReduceMotion(true))
 					r := switchAccess(t, h, "Setting").Bounds
 					check := func(x, y float32, want s.Color) {
 						t.Helper()
@@ -178,14 +171,14 @@ func TestOLEDSettingSwitchKeyboardRingStaysOnTrack(t *testing.T) {
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 						toggle.SwitchRow(on, toggle.SwitchRowOptions{
-							Title:       "Notifications",
-							Description: "Receive task updates",
+							Title:       prop.Str("Notifications"),
+							Description: prop.Str("Receive task updates"),
 							Card:        true,
-							Switch:      toggle.SwitchOptions{Invalid: invalid, ReduceMotion: true},
+							Switch:      toggle.SwitchOptions{Invalid: prop.Flag(invalid)},
 						}).OnChange(func() { changes++ })
 						ui.Button("Next")
 					})
-				}, testkit.WithSize(300, 140), testkit.WithMode(theme.AppearanceBlack))
+				}, testkit.WithSize(300, 140), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
 				if rtl {
 					h.SetDirection(ui.RightToLeft)
 				}

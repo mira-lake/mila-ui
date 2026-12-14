@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestPopupSearchPreeditInDialog(t *testing.T) {
@@ -35,10 +36,10 @@ func TestPopupSearchPreeditInDialog(t *testing.T) {
 				ui.DialogBase(dialog, func(_, panel ui.Element) {
 					panel.Style(s.Width(260))
 					picker.Select(value, choices, picker.SelectOptions{
-						Label:             "Choice",
+						Label:             prop.Str("Choice"),
 						Query:             query,
 						PopupSearch:       true,
-						SearchPlaceholder: "Find",
+						SearchPlaceholder: prop.Str("Find"),
 						OnChange:          func() { changes++ },
 					})
 				})
@@ -106,11 +107,11 @@ func testPopupSearchEnterAfterCandidateConfirmation(t *testing.T, rebuildBeforeE
 	choices := []picker.SelectOption{{ID: "alpha", Label: "Alpha"}, {ID: "beta", Label: "Beta"}}
 	h := testkit.New(t, func() {
 		picker.Select(value, choices, picker.SelectOptions{
-			Label:             "Model",
+			Label:             prop.Str("Model"),
 			Variant:           picker.SelectMinimal,
 			Query:             query,
 			PopupSearch:       true,
-			SearchPlaceholder: "Filter models",
+			SearchPlaceholder: prop.Str("Filter models"),
 			OnChange:          func() { changes++ },
 		})
 	}, testkit.WithSize(480, 320))
@@ -164,10 +165,10 @@ func TestPopupSearchCapturePhaseIMEGuard(t *testing.T) {
 				winCtx = ui.Current()
 				ui.Column().Children(func() {
 					picker.Select(value, choices, picker.SelectOptions{
-						Label:             "Choice",
+						Label:             prop.Str("Choice"),
 						Query:             query,
 						PopupSearch:       true,
-						SearchPlaceholder: "Find",
+						SearchPlaceholder: prop.Str("Find"),
 						OnChange:          func() { changes++ },
 					})
 				})

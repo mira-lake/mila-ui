@@ -112,9 +112,11 @@ func TestReaderFenceCopyReceiptAcrossStreamAndRemount(t *testing.T) {
 	copyCodeSig := ui.NewSignal(true)
 
 	h := testkit.New(t, func() {
-		markdown.MarkdownReader(&state, sourceSig, markdown.MarkdownReaderOptions{
-			CopyCodeFunc:  copyCodeSig.Get,
-			StreamingFunc: streamingSig.Get,
+		ui.DynamicOn(copyCodeSig.Get, func(copyCode bool) {
+			markdown.MarkdownReader(&state, sourceSig, markdown.MarkdownReaderOptions{
+				CopyCode:  copyCode,
+				Streaming: streamingSig.Get,
+			})
 		})
 	}, testkit.WithSize(540, 320))
 	h.SetLocale("ja")

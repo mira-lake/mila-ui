@@ -12,13 +12,13 @@ import (
 
 func (local *viewer) paintGutter(input ui.Element) {
 	s := local.d
-	readers.WatchSnapshot(func() *observation {
+	readers.WatchUint64(func() uint64 {
 		ob := local.observed.Get()
-		if !ob.comparing && (!local.config.Get().noBackground || local.controls() || !local.hideStatus()) {
+		if !ob.comparing && (!local.config.Get().noBackground || local.o.Controls || !local.o.HideStatus) {
 			local.statsNow()
 		}
-		return ob
-	}, func(_, _ *observation) { input.Repaint() })
+		return ob.gen
+	}, func(_, _ uint64) { input.Repaint() })
 	input.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		face := p.Theme()
 		tok := theme.TokensPtrFor(face)
@@ -75,6 +75,7 @@ func (local *viewer) paintGutter(input ui.Element) {
 		wordDelTint := diffWordOverlayTone(tok.Status.Danger, tok)
 		wordAddTint := diffWordOverlayTone(tok.Status.Success, tok)
 		font := codechrome.EditorFont(s.Font)
+		fontStyle := codechrome.EditorFontAttr(font)
 		hunks := local.stats.Hunks
 
 		if r.W <= 0 || r.H <= 0 || len(hunks) == 0 {
@@ -169,7 +170,7 @@ func (local *viewer) paintGutter(input ui.Element) {
 					return s.New.Line(line)
 				},
 				func(text string) float32 {
-					return p.ShapeText(text, fontAttr(font), 0).Width
+					return p.ShapeText(text, fontStyle, 0).Width
 				},
 			)
 			for _, hl := range local.wordHighlights {
@@ -234,7 +235,7 @@ func (local *viewer) paintGutter(input ui.Element) {
 				if side == diffviewercore.SideOld {
 					buf = s.Old
 				}
-				return wrappedLineRows(p, buf, line, font, wrapW, oneLineH)
+				return wrappedLineRows(p, buf, line, fontStyle, wrapW, oneLineH)
 			},
 		)
 		for _, band := range local.gutterBands {
@@ -256,7 +257,7 @@ func bufferLangTabSize(buf *editor.Buffer) int {
 	return 0
 }
 
-func wrappedLineRows(p *ui.Painter, buf *editor.Buffer, line int, font editor.Font, wrapW, oneH float32) int {
+func wrappedLineRows(p *ui.Painter, buf *editor.Buffer, line int, fontStyle st.Attr, wrapW, oneH float32) int {
 	if buf == nil || line < 0 || line >= buf.LineCount() || !(wrapW > 0) || !(oneH > 0) {
 		return 1
 	}
@@ -264,11 +265,7 @@ func wrappedLineRows(p *ui.Painter, buf *editor.Buffer, line int, font editor.Fo
 	if text == "" {
 		return 1
 	}
-	return diffviewercore.WrappedRowCount(p.ShapeText(text, fontAttr(font), wrapW).Height, oneH)
-}
-
-func fontAttr(font editor.Font) st.Attr {
-	return st.Of(st.Font(font.Family), st.FontSize(font.Size), st.FontWeight(st.Weight(font.Weight)), st.Italic(font.Italic), st.FontFeatures(font.Features))
+	return diffviewercore.WrappedRowCount(p.ShapeText(text, fontStyle, wrapW).Height, oneH)
 }
 
 func diffWordOverlayTone(tone theme.Tone, tok *theme.Tokens) st.Color {

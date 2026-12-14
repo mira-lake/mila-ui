@@ -23,7 +23,7 @@ func BenchmarkTurnChangesWarmFrame(b *testing.B) {
 				ID:   fmt.Sprintf("file-%02d", i),
 				Path: fmt.Sprintf("ui/module%02d/component_%02d.go", i/5, i),
 				Kind: kinds[i%len(kinds)],
-				Stats: diffviewer.DiffStatsOptions{
+				Stats: diffviewer.DiffCounts{
 					Added:   uint64(10 + i*3),
 					Deleted: uint64(2 + i),
 					Status:  diffviewer.StatsComplete,
@@ -34,12 +34,10 @@ func BenchmarkTurnChangesWarmFrame(b *testing.B) {
 			}
 		}
 		state := diffviewer.TurnChangesState{Expanded: true, ShowAll: true}
-		app := theme.NewAppearance(theme.AppearanceOptions{})
+		app := theme.NewAppearance(theme.AppearanceOptions{ReduceMotion: true})
 		tt := tester(b, func() {
 			theme.AdoptAppearance(app)
-			diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{
-				ReduceMotion: true,
-			})
+			diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{})
 		}, 680, 560)
 		tt.Frame()
 		b.ReportAllocs()

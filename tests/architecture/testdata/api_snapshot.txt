@@ -55,12 +55,14 @@ pkg ui/actioncluster
 pkg ui/annotation
   var ErrDocumentChanged error
   func NewDocument(id string, revision string, paragraphs []Paragraph) (*Document, error)
-  func Reader(state *State, d *Document, o ReaderOptions) ui.Element
-  func Review(state *State, current *Document, o ReviewOptions) ui.Element
+  func Reader[D DocumentValue](state *State, doc D, o ReaderOptions) ui.Element
+  func Review[D DocumentValue](state *State, current D, o ReviewOptions) ui.Element
   type Document struct
     method (*Document) ID() string
     method (*Document) Quote(r Range) (string, error)
     method (*Document) Revision() string
+  type DocumentValue interface
+    embed *Document | func() *Document
   type Feedback struct
     field DocumentID string
     field Revision string
@@ -84,41 +86,18 @@ pkg ui/annotation
     field Start Position
     field End Position
   type ReaderOptions struct
-    field StateFunc func() *State
-    field DocumentFunc func() *Document
-    field Label string
-    field LabelFunc func() string
+    field Label prop.Text
     field FontSize float32
-    field FontSizeFunc func() float32
     field LineHeight float32
-    field LineHeightFunc func() float32
     field Embedded bool
-    field EmbeddedFunc func() bool
-    field ReadOnly bool
-    field ReadOnlyFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
-    field Disabled bool
-    field DisabledFunc func() bool
+    field ReadOnly prop.Bool
     field OnLocate func(Note)
-    field OnLocateFunc func() func(Note)
   type ReviewOptions struct
-    field StateFunc func() *State
-    field DocumentFunc func() *Document
-    field Title string
-    field TitleFunc func() string
-    field Busy bool
-    field BusyFunc func() bool
-    field ReadOnly bool
-    field ReadOnlyFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
-    field Disabled bool
-    field DisabledFunc func() bool
+    field Title prop.Text
+    field Busy prop.Bool
+    field ReadOnly prop.Bool
     field OnSubmit func(Feedback)
-    field OnSubmitFunc func() func(Feedback)
     field OnLocate func(Note)
-    field OnLocateFunc func() func(Note)
   type State struct
     method (*State) Add(r Range, comment string) (Note, error)
     method (*State) Cancel()
@@ -385,16 +364,10 @@ pkg ui/breadcrumb
     field Disabled bool
     field Children []Item
   type Options struct
-    field Label string
-    field LabelFunc func() string
+    field Label prop.Text
     field Separator string
-    field SeparatorFunc func() string
     field MaxItems int
-    field MaxItemsFunc func() int
-    field Disabled bool
-    field DisabledFunc func() bool
     field Router *ui.Router
-    field RouterFunc func() *ui.Router
 
 pkg ui/button
   const Compact Size = 3
@@ -1098,10 +1071,10 @@ pkg ui/checklist
   const TodoInProgress TodoStatus = 1
   const TodoPending TodoStatus = 0
   func NewTodoState() *TodoState
-  func TaskChecklist(o TaskChecklistOptions) ui.Element
-  func TodoList(o TodoOptions) ui.Element
-  func TodoPopover(st *TodoState, o TodoOptions) ui.Element
-  func TodoRail(o TodoOptions) ui.Element
+  func TaskChecklist[V ui.ListValue[TaskChecklistItem]](items V, o TaskChecklistOptions) ui.Element
+  func TodoList[V ui.ListValue[TodoItem]](items V, o TodoOptions) ui.Element
+  func TodoPopover[V ui.ListValue[TodoItem]](st *TodoState, items V, o TodoOptions) ui.Element
+  func TodoRail[V ui.ListValue[TodoItem]](items V) ui.Element
   type TaskChecklistItem struct
     field ID string
     field Title string
@@ -1109,18 +1082,10 @@ pkg ui/checklist
     field ActionLabel string
     field State status.State
   type TaskChecklistOptions struct
-    field Title string
-    field TitleFunc func() string
-    field Description string
-    field DescriptionFunc func() string
-    field Items []TaskChecklistItem
-    field ItemsFunc func() []TaskChecklistItem
+    field Title prop.Text
+    field Description prop.Text
     field ShowSummary bool
-    field ShowSummaryFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
     field OnAction func(id string)
-    field OnActionFunc func() func(id string)
   type TodoItem struct
     field ID string
     field Title string
@@ -1128,19 +1093,9 @@ pkg ui/checklist
     field Detail string
     field Status TodoStatus
   type TodoOptions struct
-    field StateFunc func() *TodoState
-    field Title string
-    field TitleFunc func() string
-    field Items []TodoItem
-    field ItemsFunc func() []TodoItem
-    field Loading bool
-    field LoadingFunc func() bool
-    field Disabled bool
-    field DisabledFunc func() bool
+    field Title prop.Text
+    field Loading prop.Bool
     field HideCount bool
-    field HideCountFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
   type TodoState struct
     field Open *ui.Signal[bool]
     method (*TodoState) Close()
@@ -1967,16 +1922,18 @@ pkg ui/diffviewer
   const StatsPending StatsStatus = 3
   const StatsUncountable StatsStatus = 5
   const StatsUnknown StatsStatus = 0
-  func DiffStats(o DiffStatsOptions) ui.Element
-  func DiffStatsFunc(read func() DiffStatsOptions) ui.Element
+  func DiffStats[V CountsValue](counts V, o DiffStatsOptions) ui.Element
   func DiffViewer(d *ui/editor.DiffState, o Options) ui.Element
-  func TurnChanges(state *TurnChangesState, files []FileChange, o TurnChangesOptions) ui.Element
-  type DiffStatsOptions struct
+  func TurnChanges[L ui.ListValue[FileChange]](state *TurnChangesState, files L, o TurnChangesOptions) ui.Element
+  type CountsValue interface
+    embed DiffCounts | func() DiffCounts
+  type DiffCounts struct
     field Added uint64
     field Deleted uint64
     field Status StatsStatus
+  type DiffStatsOptions struct
     field Variant StatsVariant
-    field Label string
+    field Label prop.Text
     field CountWidth float32
     field OmitZero bool
   type FileChange struct
@@ -1984,13 +1941,13 @@ pkg ui/diffviewer
     field Path string
     field PreviousPath string
     field Kind FileChangeKind
-    field Stats DiffStatsOptions
+    field Stats DiffCounts
     field Diff *ui/editor.DiffState
   type FileChangeKind uint8
   type Options struct
-    field Title string
-    field OldTitle string
-    field NewTitle string
+    field Title prop.Text
+    field OldTitle prop.Text
+    field NewTitle prop.Text
     field Height float32
     field Style codeblock.CodeStyle
     field ColorMode codeblock.CodeColorMode
@@ -2001,33 +1958,16 @@ pkg ui/diffviewer
     field HideStatus bool
     field Frameless bool
     field ShowScopeContext bool
-    field ReduceMotion bool
-    field Disabled bool
     field Actions func()
-    field TitleFunc func() string
-    field OldTitleFunc func() string
-    field NewTitleFunc func() string
-    field HeightFunc func() float32
-    field StyleFunc func() codeblock.CodeStyle
-    field ColorModeFunc func() codeblock.CodeColorMode
-    field ThemeFunc func() *ui/editor.Theme
-    field ControlsFunc func() bool
-    field CopyNewFunc func() bool
-    field HideHeaderFunc func() bool
-    field HideStatusFunc func() bool
-    field FramelessFunc func() bool
-    field ShowScopeContextFunc func() bool
-    field ReduceMotionFunc func() bool
-    field DisabledFunc func() bool
-    field RevisionFunc func() uint64
-    field LayoutFunc func() ui/editor.DiffLayout
+    field Revision func() uint64
+    field Layout func() ui/editor.DiffLayout
     field OnLayoutChange func(ui/editor.DiffLayout)
-    field EditableFunc func() bool
+    field Editable prop.Bool
   type StatsStatus uint8
   type StatsVariant uint8
   type TurnChangesOptions struct
-    field Title string
-    field Total *DiffStatsOptions
+    field Title prop.Text
+    field Total func() *DiffCounts
     field VisibleLimit int
     field HideFileIcons bool
     field IconTint theme.Tint
@@ -2037,23 +1977,11 @@ pkg ui/diffviewer
     field Style codeblock.CodeStyle
     field ColorMode codeblock.CodeColorMode
     field Theme *ui/editor.Theme
-    field ReduceMotion bool
     field OnOpenDiff func(FileChange)
     field OnOpenFile func(FileChange)
     field OnOpenAll func()
     field RenderPreview func(FileChange)
-    field FilesFunc func() []FileChange
-    field TitleFunc func() string
-    field TotalFunc func() *DiffStatsOptions
-    field VisibleLimitFunc func() int
-    field PreviewHeightFunc func() float32
-    field StyleFunc func() codeblock.CodeStyle
-    field ColorModeFunc func() codeblock.CodeColorMode
-    field ThemeFunc func() *ui/editor.Theme
-    field ReduceMotionFunc func() bool
-    field DisabledFunc func() bool
-    field Disabled bool
-    field RevisionFunc func() uint64
+    field Revision func() uint64
     field OnStateChange func(TurnChangesState)
   type TurnChangesState struct
     field Expanded bool
@@ -2475,13 +2403,13 @@ pkg ui/filter
     field Options []Option
   type Kind uint8
   type Labels struct
-    field Add string
-    field Clear string
-    field Remove string
-    field Field string
-    field All string
-    field Empty string
-    field Invalid string
+    field Add prop.Text
+    field Clear prop.Text
+    field Remove prop.Text
+    field Field prop.Text
+    field All prop.Text
+    field Empty prop.Text
+    field Invalid prop.Text
   type MenuStyle uint8
   type Operator struct
     field ID string
@@ -2494,27 +2422,16 @@ pkg ui/filter
     field Icon *ui.SVG
     field Disabled bool
   type Options struct
-    field Scope string
-    field ScopeFunc func() string
-    field Revision uint64
-    field RevisionFunc func() uint64
     field Stacked bool
-    field StackedFunc func() bool
-    field Disabled bool
-    field DisabledFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
     field MenuStyle MenuStyle
-    field MenuStyleFunc func() MenuStyle
     field Labels Labels
-    field LabelsFunc func() Labels
-    field StateFunc func() *State
     field OnChange func([]Condition)
-    field OnChangeFunc func() func([]Condition)
   type Problem struct
     field Index int
     field Message string
   type State struct
+    method (*State) Dismiss()
+    method (*State) Open() bool
 
 pkg ui/floatingpanel
   const BackdropBlur BackdropStyle = 2
@@ -2665,44 +2582,23 @@ pkg ui/helptip
     field KeepOpen bool
   type Options struct
     field Variant Variant
-    field VariantFunc func() Variant
     field Trigger TriggerMode
-    field TriggerFunc func() TriggerMode
     field Placement Placement
-    field PlacementFunc func() Placement
     field Icon *ui.SVG
-    field IconFunc func() *ui.SVG
-    field Label string
-    field LabelFunc func() string
-    field Tooltip string
-    field TooltipFunc func() string
-    field Title string
-    field TitleFunc func() string
-    field Markdown string
-    field MarkdownFunc func() string
+    field Label prop.Text
+    field Tooltip prop.Text
+    field Title prop.Text
+    field Markdown prop.Text
     field Sections []Section
-    field SectionsFunc func() []Section
     field Footer *Action
-    field FooterFunc func() *Action
     field Width float32
-    field WidthFunc func() float32
     field MaxHeight float32
-    field MaxHeightFunc func() float32
     field TriggerSize float32
-    field TriggerSizeFunc func() float32
     field KeepFocus bool
-    field KeepFocusFunc func() bool
     field Open *ui.Signal[bool]
-    field OpenFunc func() *ui.Signal[bool]
     field OpenDelay time.Duration
-    field OpenDelayFunc func() time.Duration
     field Scope *hovercard.Scope
-    field Disabled bool
-    field DisabledFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
     field OnOpenChange func(open bool)
-    field OnOpenChangeFunc func() func(open bool)
   type Placement = surface.Placement
   type Section struct
     field Heading string
@@ -5226,7 +5122,7 @@ pkg ui/inlineedit
   const Review Phase = 3
   var ErrDocumentChanged error
   var ErrStaleRequest error
-  func View(state *State, o Options) ui.Element
+  func View[S ui.StringValue](state *State, text S, o Options) ui.Element
   type BarPlacement int
   type Change struct
     field Before string
@@ -5250,27 +5146,17 @@ pkg ui/inlineedit
     field Conflict string
     field Failure string
   type Options struct
-    field Text string
-    field Description string
+    field Description prop.Text
     field FontSize float32
     field LineHeight float32
     field Placement BarPlacement
     field Embedded bool
-    field ReadOnly bool
-    field ReduceMotion bool
+    field ReadOnly prop.Bool
     field Labels Labels
     field Presets []Preset
     field OnRequest func(Request)
     field OnCancel func(Request)
     field OnAccept func(Change)
-    field StateFunc func() *State
-    field TextFunc func() string
-    field DescriptionFunc func() string
-    field ReadOnlyFunc func() bool
-    field PresetsFunc func() []Preset
-    field OnRequestFunc func() func(Request)
-    field OnAcceptFunc func() func(Change)
-    field OnCancelFunc func() func(Request)
   type Phase int
   type Preset struct
     field Label string
@@ -5299,6 +5185,7 @@ pkg ui/inlineedit
     method (*State) Select(document string, selection Selection) error
     method (*State) Selection() (Selection, bool)
     method (*State) SetInstruction(text string)
+    method (*State) SetPresets(presets []Preset)
     method (*State) Stop() (Request, bool)
 
 pkg ui/input
@@ -5623,7 +5510,7 @@ pkg ui/machineview
   func RollupMachineIn(c *ui.Context, m Machine, statuses []status.BarStatus) RollupResult
   func Summarize(machines []Machine, statuses []status.BarStatus) Summary
   func SummarizeIn(c *ui.Context, machines []Machine, statuses []status.BarStatus) Summary
-  func View(state *State, o Options) ui.Element
+  func View[V ui.ListValue[Machine]](state *State, machines V, o Options) ui.Element
   type Machine struct
     field ID string
     field Name string
@@ -5632,34 +5519,17 @@ pkg ui/machineview
     field Services []Service
     field SummarySegments []status.BarSegment
   type Options struct
-    field Title string
-    field TitleFunc func() string
-    field Subtitle string
-    field SubtitleFunc func() string
-    field Machines []Machine
-    field MachinesFunc func() []Machine
-    field Statuses []status.BarStatus
-    field StatusesFunc func() []status.BarStatus
-    field StartLabel string
-    field StartLabelFunc func() string
-    field EndLabel string
-    field EndLabelFunc func() string
+    field Title prop.Text
+    field Subtitle prop.Text
+    field Statuses func() []status.BarStatus
+    field StartLabel prop.Text
+    field EndLabel prop.Text
     field BarStyle status.BarStyle
-    field BarStyleFunc func() status.BarStyle
     field DefaultCollapsed bool
-    field DefaultCollapsedFunc func() bool
     field HideHeader bool
-    field HideHeaderFunc func() bool
     field HideLegend bool
-    field HideLegendFunc func() bool
     field Flat bool
-    field FlatFunc func() bool
     field HeaderActions func()
-    field StateFunc func() *State
-    field Disabled bool
-    field DisabledFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
   type RollupResult struct
     field Segments []status.BarSegment
     field Aligned bool
@@ -5694,10 +5564,8 @@ pkg ui/markdown
   const MediaPartial MediaAvailability = 6
   const MediaReady MediaAvailability = 0
   const MediaUnsupported MediaAvailability = 5
-  func FindAvailable() bool
   func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *FocusRailScope)) ui.Element
   func FormatJSON(source string) (string, error)
-  func HeadingTrackingAvailable() bool
   func ImagePreviewSurface(p *ImagePreview, actions ...func()) ui.Element
   func MarkdownReader[S ui.StringValue](state *State, source S, o MarkdownReaderOptions) ui.Element
   func MediaCard(item MediaItem) ui.Element
@@ -5708,22 +5576,16 @@ pkg ui/markdown
     field Top float32
     field Bottom float32
   type FocusRailOptions struct
-    field StateFunc func() *FocusRailState
     field Height float32
-    field HeightFunc func() float32
-    field Enabled bool
-    field EnabledFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
-    field Disabled bool
-    field DisabledFunc func() bool
   type FocusRailScope struct
     method (*FocusRailScope) Track(key any, content func()) ui.Element
   type FocusRailState struct
     method (*FocusRailState) ActiveBlock() (FocusBlock, bool)
     method (*FocusRailState) Close()
+    method (*FocusRailState) Enabled() bool
     method (*FocusRailState) Range() (top float32, height float32, ok bool)
     method (*FocusRailState) Scroll() *ui.ScrollState
+    method (*FocusRailState) SetEnabled(enabled bool)
   type Heading struct
     field ID string
     field Label string
@@ -5738,43 +5600,22 @@ pkg ui/markdown
     method (*ImagePreview) Request() MediaRequest
     method (*ImagePreview) Scroll() *ui.ScrollState
   type MarkdownReaderOptions struct
-    field StateFunc func() *State
-    field Title string
-    field Label string
-    field TitleFunc func() string
-    field LabelFunc func() string
+    field Title prop.Text
+    field Label prop.Text
     field Height float32
     field BodySize float32
-    field HeightFunc func() float32
-    field BodySizeFunc func() float32
     field Style codeblock.CodeStyle
-    field StyleFunc func() codeblock.CodeStyle
     field ColorMode codeblock.CodeColorMode
-    field ColorModeFunc func() codeblock.CodeColorMode
     field Theme *ui/markdown.Theme
-    field ThemeFunc func() *ui/markdown.Theme
-    field Streaming bool
-    field StreamingFunc func() bool
-    field Paused bool
-    field PausedFunc func() bool
+    field Streaming prop.Bool
+    field Paused prop.Bool
     field Controls bool
-    field ControlsFunc func() bool
     field CopySource bool
-    field CopySourceFunc func() bool
     field CopyCode bool
-    field CopyCodeFunc func() bool
     field HideHeader bool
-    field HideHeaderFunc func() bool
     field TrackHeadings bool
-    field TrackHeadingsFunc func() bool
     field FocusRail bool
-    field FocusRailFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
-    field Disabled bool
-    field DisabledFunc func() bool
     field Find bool
-    field FindFunc func() bool
     field Actions func()
   type MediaAvailability int
   type MediaItem struct
@@ -5798,11 +5639,13 @@ pkg ui/markdown
   type State struct
     field Native ui/markdown.Options
     method (*State) Close()
+    method (*State) ColorMode() codeblock.CodeColorMode
     method (*State) FindColors() (matchColor style.Color, currentColor style.Color)
     method (*State) FindCount() int
     method (*State) FindCurrent() int
     method (*State) FindOpen() bool
     method (*State) FindQuery() string
+    method (*State) FocusRail() bool
     method (*State) FocusRailBlock() (FocusBlock, bool)
     method (*State) FocusRailRange() (top float32, height float32, ok bool)
     method (*State) Headings() []Heading
@@ -5813,9 +5656,13 @@ pkg ui/markdown
     method (*State) Scroll() *ui.ScrollState
     method (*State) ScrollToAnchor(name string) bool
     method (*State) ScrollToHeading(id string, offset float32) bool
+    method (*State) SetColorMode(mode codeblock.CodeColorMode)
     method (*State) SetFindOpen(open bool)
     method (*State) SetFindQuery(query string)
+    method (*State) SetFocusRail(enabled bool)
+    method (*State) SetStyle(style codeblock.CodeStyle)
     method (*State) SetWrapCode(wrap bool)
+    method (*State) Style() codeblock.CodeStyle
     method (*State) View() *ui/markdown.ViewElement
     method (*State) WrapCode() bool
 
@@ -6043,17 +5890,10 @@ pkg ui/menubar
     field Disabled bool
     field Groups []menu.MenuGroup
   type Options struct
-    field OpenIDFunc func() *ui.Signal[string]
-    field Label string
-    field LabelFunc func() string
-    field Disabled bool
-    field DisabledFunc func() bool
+    field Label prop.Text
     field Width float32
-    field WidthFunc func() float32
     field MaxHeight float32
-    field MaxHeightFunc func() float32
     field OnAction func(string)
-    field OnActionFunc func() func(string)
 
 pkg ui/messagenav
   const Chapter Kind = 1
@@ -6550,24 +6390,15 @@ pkg ui/notificationcenter
   const Neutral Tone = 0
   const Success Tone = 1
   const Warning Tone = 2
-  func BellButton(o BellButtonOptions) ui.Element
+  func BellButton[N prop.IntValue](count N, o BellButtonOptions) ui.Element
   func Center(state *State, o Options) ui.Element
   func NewState() *State
   type BellButtonOptions struct
-    field CountFunc func() int
-    field LabelFunc func() string
-    field TooltipFunc func() string
-    field ActiveFunc func() bool
-    field DisabledFunc func() bool
-    field ReduceMotionFunc func() bool
-    field Count int
-    field Active bool
-    field Label string
-    field Tooltip string
+    field Active prop.Bool
+    field Label prop.Text
+    field Tooltip prop.Text
     field Size theme.ControlSize
     field Variant button.Variant
-    field Disabled bool
-    field ReduceMotion bool
     field OnClick func()
   type Intent struct
     field IDs []string
@@ -6585,35 +6416,31 @@ pkg ui/notificationcenter
     field Read bool
     field Tone Tone
   type Labels struct
-    field Title string
-    field All string
-    field Unread string
-    field MarkRead string
-    field MarkUnread string
-    field MarkAll string
-    field Clear string
-    field Empty string
-    field CaughtUp string
-    field Close string
-    field Summary string
-    field ReadCount string
-    field Dismiss string
-    field View string
+    field Title prop.Text
+    field All prop.Text
+    field Unread prop.Text
+    field MarkRead prop.Text
+    field MarkUnread prop.Text
+    field MarkAll prop.Text
+    field Clear prop.Text
+    field Empty prop.Text
+    field CaughtUp prop.Text
+    field Close prop.Text
+    field Summary prop.Text
+    field ReadCount prop.Text
+    field Dismiss prop.Text
+    field View prop.Text
   type Options struct
-    field StateFunc func() *State
-    field LabelsFunc func() Labels
-    field DisabledFunc func() bool
-    field ReduceMotionFunc func() bool
     field Configure func(ui.Element)
     field Labels Labels
-    field Disabled bool
-    field ReduceMotion bool
     field OnIntent func(Intent)
     field OnAction func(string)
   type State struct
     field Open *ui.Signal[bool]
     field UnreadOnly *ui.Signal[bool]
     method (*State) SetItems(items []Item) error
+    method (*State) SetOpen(open bool)
+    method (*State) SetUnreadOnly(unread bool)
     method (*State) UnreadCount() int
   type Tone uint8
 
@@ -6805,35 +6632,21 @@ pkg ui/picker
   type MultiSelectOptions struct
     embedded SelectOptions SelectOptions
     field Removable bool
-    field RemovableFunc func() bool
   type SearchOption struct
     field ID string
     field Label string
     field Group string
   type SearchOptions struct
-    field Label string
-    field LabelFunc func() string
-    field Disabled bool
-    field DisabledFunc func() bool
-    field Loading bool
-    field LoadingFunc func() bool
-    field Error string
-    field ErrorFunc func() string
-    field Placeholder string
-    field PlaceholderFunc func() string
-    field LoadingText string
-    field LoadingTextFunc func() string
-    field ErrorPrefix string
-    field ErrorPrefixFunc func() string
-    field EmptyText string
-    field EmptyTextFunc func() string
+    field Label prop.Text
+    field Loading prop.Bool
+    field Error prop.Text
+    field Placeholder prop.Text
+    field LoadingText prop.Text
+    field ErrorPrefix prop.Text
+    field EmptyText prop.Text
     field RetainOptions bool
-    field RetainOptionsFunc func() bool
-    field Detail map[string]string
-    field DetailFunc func() map[string]string
-    field BlockedReason map[string]string
-    field BlockedReasonFunc func() map[string]string
-    field QueryFunc func() *ui.Signal[string]
+    field Detail func() map[string]string
+    field BlockedReason func() map[string]string
     field OnSelect func(id string)
   type SelectOption struct
     field ID string
@@ -6845,46 +6658,26 @@ pkg ui/picker
     field Disabled bool
   type SelectOptions struct
     field Variant SelectVariant
-    field VariantFunc func() SelectVariant
     field Placement SelectPlacement
-    field PlacementFunc func() SelectPlacement
     field FlushLeading bool
-    field FlushLeadingFunc func() bool
     field PopupWidth float32
-    field PopupWidthFunc func() float32
     field PopupMaxHeight float32
-    field PopupMaxHeightFunc func() float32
     field PopupSearch bool
-    field PopupSearchFunc func() bool
-    field SearchPlaceholder string
-    field SearchPlaceholderFunc func() string
+    field SearchPlaceholder prop.Text
     field OnChange func()
-    field Label string
-    field LabelFunc func() string
-    field Placeholder string
-    field PlaceholderFunc func() string
+    field Label prop.Text
+    field Placeholder prop.Text
     field Query *ui.Signal[string]
-    field QueryFunc func() *ui.Signal[string]
     field Clearable bool
-    field ClearableFunc func() bool
-    field Disabled bool
-    field DisabledFunc func() bool
-    field Invalid bool
-    field InvalidFunc func() bool
-    field Loading bool
-    field LoadingFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
-    field Error string
-    field ErrorFunc func() string
-    field MissingLabels map[string]string
-    field MissingLabelsFunc func() map[string]string
+    field Invalid prop.Bool
+    field Loading prop.Bool
+    field Error prop.Text
+    field MissingLabels func() map[string]string
   type SelectPlacement = surface.Placement
   type SelectVariant uint8
   type TreeMultiSelectOptions struct
     embedded TreeSelectOptions TreeSelectOptions
     field Cascade bool
-    field CascadeFunc func() bool
   type TreeSelectNode struct
     field ID string
     field Label string
@@ -6895,27 +6688,17 @@ pkg ui/picker
     field Children []TreeSelectNode
   type TreeSelectOptions struct
     field OnChange func()
-    field Label string
-    field LabelFunc func() string
-    field Placeholder string
-    field PlaceholderFunc func() string
+    field Label prop.Text
+    field Placeholder prop.Text
     field Clearable bool
-    field ClearableFunc func() bool
-    field Disabled bool
-    field DisabledFunc func() bool
-    field Invalid bool
-    field InvalidFunc func() bool
-    field Loading bool
-    field LoadingFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
-    field Error string
-    field ErrorFunc func() string
-    field MissingLabels map[string]string
-    field MissingLabelsFunc func() map[string]string
+    field Invalid prop.Bool
+    field Loading prop.Bool
+    field Error prop.Text
+    field MissingLabels func() map[string]string
   type TreeSelectState struct
     method (*TreeSelectState) Expanded(id string) bool
     method (*TreeSelectState) SetExpanded(id string, expanded bool)
+    method (*TreeSelectState) Toggle(id string) bool
 
 pkg ui/progressring
   const Large float32 = 28
@@ -7758,43 +7541,34 @@ pkg ui/sidebar
   const WorktreeActionRenameBranch WorktreeMenuActionID = "rename-branch"
   const WorktreeActionSyncBase WorktreeMenuActionID = "sync-base"
   const WorktreeActionViewDiff WorktreeMenuActionID = "view-diff"
-  func ActionRow(label string, icon *ui.SVG, o ActionRowOptions) ui.Element
-  func ArchivedSessionsView(s *ArchivedSessionsState, entries []ArchivedSession, o ArchivedSessionsOptions) ui.Element
-  func ArchivedSessionsViewFunc(s *ArchivedSessionsState, source func() ([]ArchivedSession, ArchivedSessionsOptions)) ui.Element
+  func ActionRow[L ui.StringValue](label L, icon *ui.SVG, o ActionRowOptions) ui.Element
+  func ArchivedSessionsView[V ui.ListValue[ArchivedSession]](state *ArchivedSessionsState, entries V, o ArchivedSessionsOptions) ui.Element
   func AttentionCount(projects []WorkspaceProject) int
   func Footer(o FooterOptions) ui.Element
   func HasUnreadSessions(projects []WorkspaceProject) bool
   func Header(o HeaderOptions) ui.Element
-  func NavRail(items []NavRailItem, o NavRailOptions) ui.Element
-  func RowAction(row ui.Element, label string, icon *ui.SVG) ui.Element
+  func NavRail[V ui.ListValue[NavRailItem]](items V, o NavRailOptions) ui.Element
+  func RowAction[L ui.StringValue](row ui.Element, label L, icon *ui.SVG) ui.Element
   func SessionActionMenu(state *menu.ActionMenuState, o SessionMenuOptions, contextTarget ui.Element) ui.Element
-  func SessionActionMenuFunc(state *menu.ActionMenuState, source func() SessionMenuOptions, contextTarget ui.Element) ui.Element
   func SessionHoverCard(anchor ui.Element, o SessionHoverCardOptions) ui.Reader[ui.Element]
   func SessionHoverCardContent(o SessionHoverCardOptions) ui.Element
   func SessionMenuItems(o SessionMenuOptions) []menu.ActionItem
   func SessionNeedsAttention(sess WorkspaceSession) bool
-  func Sidebar(nodes []SidebarNode, o Options) ui.Element
-  func SidebarFunc(source func() ([]SidebarNode, Options)) ui.Element
-  func StyleNavigationRow(row ui.Element, depth int, selected bool) ui.Element
+  func Sidebar[V ui.ListValue[SidebarNode]](state *State, nodes V, o Options) ui.Element
+  func StyleNavigationRow[B ui.BoolValue](row ui.Element, depth int, selected B) ui.Element
   func StyleRowAction[B ui.BoolValue](row ui.Element, action ui.Element, active B) ui.Element
   func WorkspaceEmptyFilterFooter(state *WorkspaceFilterState, o WorkspaceEmptyFilterOptions) ui.Element
-  func WorkspaceSectionBar(state *WorkspaceFilterState, projects []WorkspaceProject, o WorkspaceSectionBarOptions) ui.Element
-  func WorkspaceTree(projects []WorkspaceProject, o WorkspaceTreeOptions) ui.Element
-  func WorkspaceTreeFunc(source func() ([]WorkspaceProject, WorkspaceTreeOptions)) ui.Element
-  func WorktreeActionMenu(s *menu.ActionMenuState, o WorktreeMenuOptions, contextTarget ui.Element) ui.Element
-  func WorktreeActionMenuFunc(state *menu.ActionMenuState, source func() WorktreeMenuOptions, contextTarget ui.Element) ui.Element
+  func WorkspaceSectionBar[V ui.ListValue[WorkspaceProject]](state *WorkspaceFilterState, projects V, o WorkspaceSectionBarOptions) ui.Element
+  func WorkspaceTree[V ui.ListValue[WorkspaceProject]](state *WorkspaceState, projects V, o WorkspaceTreeOptions) ui.Element
+  func WorktreeActionMenu(state *menu.ActionMenuState, o WorktreeMenuOptions, contextTarget ui.Element) ui.Element
   func WorktreeHoverCard(anchor ui.Element, o WorktreeHoverCardOptions) ui.Reader[ui.Element]
   func WorktreeHoverCardContent(o WorktreeHoverCardOptions) ui.Element
   func WorktreeMenuHeaderDetail(o WorktreeMenuOptions) string
   func WorktreeMenuItems(o WorktreeMenuOptions) []menu.ActionItem
   type ActionRowOptions struct
-    field Selected bool
-    field SelectedFunc func() bool
-    field DisabledFunc func() bool
-    field Disabled bool
+    field Selected prop.Bool
     field Height float32
-    field Tooltip string
-    field Count int
+    field Count func() int
     field ShowCount bool
     field Trailing func()
     field OnClick func()
@@ -7810,13 +7584,10 @@ pkg ui/sidebar
     field ArchivedAtLabel string
     field ArchivedAtOrder int64
   type ArchivedSessionsOptions struct
-    field Title string
-    field SourceID string
+    field Title prop.Text
     field MaxWidth float32
     field RestoreUndo time.Duration
     field DeleteHold time.Duration
-    field Disabled bool
-    field ReduceMotion bool
     field OnRestore func(ids []string)
     field OnDelete func(ids []string)
     field OnClose func()
@@ -7831,7 +7602,6 @@ pkg ui/sidebar
     field Padding float32
     field HideTopDivider bool
     field Background style.Color
-    field Label string
     field Content func()
   type HeaderOptions struct
     field Height float32
@@ -7839,7 +7609,6 @@ pkg ui/sidebar
     field HideBottomBorder bool
     field NoDrag bool
     field Background style.Color
-    field Label string
     field Leading func()
     field Trailing func()
   type NavRailItem struct
@@ -7850,39 +7619,30 @@ pkg ui/sidebar
     field Disabled bool
     field OnClick func()
   type NavRailOptions struct
-    field Label string
-    field ActiveID string
-    field ActiveIDFunc func() string
-    field DisabledFunc func() bool
+    field ActiveID prop.Text
     field Width float32
     field HeaderHeight float32
     field FooterHeight float32
     field Background style.Color
-    field Disabled bool
-    field ReduceMotion bool
     field TopHeader func()
     field Middle func()
-    field LowerItems []NavRailItem
+    field LowerItems func() []NavRailItem
     field Lower func()
-    field FooterItems []NavRailItem
+    field FooterItems func() []NavRailItem
     field Footer func()
   type Options struct
-    field SourceID string
     field TreeGuides bool
     field GuideRowHeight float32
     field GuideGroupGap float32
     field AnimateChanges bool
-    field ReduceMotion bool
     field NeutralSelection bool
     field SeparateBranchDisclosure bool
     field HideDisclosure bool
-    field Label string
-    field SelectedID string
-    field Disabled bool
+    field Label prop.Text
+    field SelectedID prop.Text
     field Accordion bool
     field SelectOnFocus bool
     field RevealSelected bool
-    field RevealEpoch uint64
     field ContentPadding [4]float32
     field Scroll *ui.ScrollState
     field OnSelect func(string)
@@ -7899,21 +7659,19 @@ pkg ui/sidebar
     field MaxHeight float32
     field OpenDelay time.Duration
     field WarmDelay time.Duration
-    field Disabled bool
-    field DisabledFunc func() bool
-    field ReduceMotion bool
-    field Program string
-    field ProgramIcon *ui.SVG
-    field Title string
-    field Runtime status.SessionRuntimeKind
-    field Status SessionStatus
-    field StatusSummary string
-    field WorktreeBranch string
-    field Fields []SessionHoverField
-    field Workers []SessionHoverWorker
-    field ActiveWorkers int
-    field FamilyWorkers int
-    field OpenFamilyLabel string
+    field SuppressPreview prop.Bool
+    field Program prop.Text
+    field ProgramIcon func() *ui.SVG
+    field Title prop.Text
+    field Runtime func() status.SessionRuntimeKind
+    field Status func() SessionStatus
+    field StatusSummary prop.Text
+    field WorktreeBranch prop.Text
+    field Fields func() []SessionHoverField
+    field Workers func() []SessionHoverWorker
+    field ActiveWorkers func() int
+    field FamilyWorkers func() int
+    field OpenFamilyLabel prop.Text
     field OnOpenFamily func()
   type SessionHoverField struct
     field ID string
@@ -7931,19 +7689,18 @@ pkg ui/sidebar
   type SessionMenuActionID string
   type SessionMenuOptions struct
     field ObjectID string
-    field Title string
-    field Detail string
-    field HeaderIcon *ui.SVG
-    field Tone status.SessionTone
-    field Unread bool
-    field TriggerLabel string
-    field Outcome string
+    field Title prop.Text
+    field Detail prop.Text
+    field HeaderIcon func() *ui.SVG
+    field Tone func() status.SessionTone
+    field Unread prop.Bool
+    field TriggerLabel prop.Text
+    field Outcome prop.Text
     field ContextOnly bool
-    field Disabled bool
     field MaxHeight float32
     field TrailingIconMode menu.TrailingIconMode
     field HoldDuration time.Duration
-    field ExtraActions []menu.ActionItem
+    field ExtraActions func() []menu.ActionItem
     field OnAction func(objectID string, action SessionMenuActionID)
   type SessionStatus struct
     field Tone status.SessionTone
@@ -7972,6 +7729,8 @@ pkg ui/sidebar
     field Open *bool
     field Children []SidebarNode
     field OnActivate func()
+  type State struct
+    method (*State) RevealSelected()
   type WorkspaceDisplayControls struct
     field Worktrees bool
     field WorktreeGuides bool
@@ -7983,7 +7742,6 @@ pkg ui/sidebar
   type WorkspaceEmptyFilterOptions struct
     field Prefs *WorkspacePrefs
     field OnPrefsChange func(WorkspacePrefs)
-    field ReduceMotion bool
     field OnClear func()
   type WorkspaceFilterState struct
     field SearchOpen bool
@@ -7997,9 +7755,9 @@ pkg ui/sidebar
     method (*WorkspaceFilterState) Reset()
     method (*WorkspaceFilterState) Track()
   type WorkspaceJumpOptions struct
-    field Enabled bool
+    field Enabled prop.Bool
     field Modifier ui.Modifiers
-    field ForceActive bool
+    field ForceActive prop.Bool
   type WorkspacePrefs struct
     field Sort string
     field AttentionOnly bool
@@ -8052,8 +7810,8 @@ pkg ui/sidebar
     field Worktrees []WorkspaceWorktree
     field Sessions []WorkspaceSession
   type WorkspaceSectionBarOptions struct
-    field Title string
-    field AttentionCount *int
+    field Title prop.Text
+    field AttentionCount func() int
     field HideSearchButton bool
     field HideBottomBorder bool
     field Padding [4]float32
@@ -8061,9 +7819,8 @@ pkg ui/sidebar
     field OnPrefsChange func(WorkspacePrefs)
     field DisplayControls WorkspaceDisplayControls
     field Collapsible bool
-    field CollapsedCount *int
-    field ManageLabel string
-    field ReduceMotion bool
+    field CollapsedCount func() int
+    field ManageLabel prop.Text
     field OnManage func()
     field OnNewProject func()
     field OnNewSession func()
@@ -8082,10 +7839,11 @@ pkg ui/sidebar
     field ActiveWorkers int
     field Disabled bool
     field Exiting bool
+  type WorkspaceState struct
+    method (*WorkspaceState) Reveal(id string)
   type WorkspaceTreeOptions struct
-    field SourceID string
-    field Label string
-    field SelectedID string
+    field Label prop.Text
+    field SelectedID prop.Text
     field ShowWorktrees bool
     field RuntimeTagMode RuntimeTagMode
     field HideWorkerBadges bool
@@ -8097,14 +7855,10 @@ pkg ui/sidebar
     field HideWorktreeGuides bool
     field HideWorktreeNodes bool
     field AnimateChanges bool
-    field ReduceMotion bool
-    field Disabled bool
-    field DisableReorder bool
+    field DisableReorder prop.Bool
     field ContentPadding [4]float32
     field Scroll *ui.ScrollState
-    field RevealID string
-    field RevealSeq uint64
-    field RevealHighlight bool
+    field RevealHighlight prop.Bool
     field Header func()
     field Footer func()
     field OnSelectWorktree func(projectID string, worktreeID string)
@@ -8132,9 +7886,9 @@ pkg ui/sidebar
     field ActiveShells int
     field Sessions []WorkspaceSession
   type WorkspaceWorktreePeekOptions struct
-    field Enabled bool
+    field Enabled prop.Bool
     field Modifier ui.Modifiers
-    field ForceActive bool
+    field ForceActive prop.Bool
   type WorktreeExternalApp struct
     field ID string
     field Label string
@@ -8146,43 +7900,40 @@ pkg ui/sidebar
     field Width float32
     field OpenDelay time.Duration
     field WarmDelay time.Duration
-    field Disabled bool
-    field DisabledFunc func() bool
-    field ReduceMotion bool
-    field Branch string
-    field SyncSummary string
-    field ChangeSummary string
-    field Clean bool
-    field SessionCount int
-    field RunningCount int
-    field ActiveShells []string
-    field Node string
-    field Path string
+    field SuppressPreview prop.Bool
+    field Branch prop.Text
+    field SyncSummary prop.Text
+    field ChangeSummary prop.Text
+    field Clean prop.Bool
+    field SessionCount func() int
+    field RunningCount func() int
+    field ActiveShells func() []string
+    field Node prop.Text
+    field Path prop.Text
   type WorktreeMenuActionID string
   type WorktreeMenuOptions struct
     field ObjectID string
-    field Branch string
-    field BaseBranch string
-    field Primary bool
-    field Ahead int
-    field Behind int
-    field DirtyFiles int
-    field UnmergedCommits int
-    field RunningSessions int
-    field Locked bool
-    field HasRemote bool
-    field HasUpstream bool
-    field PullRequestLabel string
-    field SyncCommand string
-    field Detail string
-    field TriggerLabel string
-    field Outcome string
+    field Branch prop.Text
+    field BaseBranch prop.Text
+    field Primary prop.Bool
+    field Ahead func() int
+    field Behind func() int
+    field DirtyFiles func() int
+    field UnmergedCommits func() int
+    field RunningSessions func() int
+    field Locked prop.Bool
+    field HasRemote prop.Bool
+    field HasUpstream prop.Bool
+    field PullRequestLabel prop.Text
+    field SyncCommand prop.Text
+    field Detail prop.Text
+    field TriggerLabel prop.Text
+    field Outcome prop.Text
     field ContextOnly bool
-    field Disabled bool
     field MaxHeight float32
     field HoldDuration time.Duration
-    field ExternalApps []WorktreeExternalApp
-    field ExtraActions []menu.ActionItem
+    field ExternalApps func() []WorktreeExternalApp
+    field ExtraActions func() []menu.ActionItem
     field OnAction func(objectID string, action WorktreeMenuActionID)
     field OnOpenExternal func(objectID string, appID string)
 
@@ -8658,32 +8409,18 @@ pkg ui/stepper
   func NewState() *State
   func Stepper[V ui.ListValue[StepItem]](items V, o Options) ui.Element
   type Options struct
-    field Label string
-    field LabelFunc func() string
-    field CurrentID string
-    field CurrentIDFunc func() string
+    field Label prop.Text
+    field Current prop.Text
     field Style Style
-    field StyleFunc func() Style
     field Vertical bool
-    field VerticalFunc func() bool
     field LabelsBelow bool
-    field LabelsBelowFunc func() bool
-    field Disabled bool
-    field DisabledFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
     field OnSelect func(string)
-    field OnSelectFunc func() func(string)
   type State struct
-    field Items []StepItem
-    field CurrentID string
     method (*State) Current() string
-    method (*State) Notify()
     method (*State) Replace(items []StepItem, currentID string) error
     method (*State) SetCurrent(id string) bool
     method (*State) StepItems() []StepItem
     method (*State) Update(id string, state status.State, detail string) bool
-    method (*State) Version() uint64
   type StepItem struct
     field ID string
     field Title string
@@ -8905,35 +8642,18 @@ pkg ui/tabs
     field Attention string
     field Content func()
   type Options struct
-    field Label string
-    field LabelFunc func() string
+    field Label prop.Text
     field Variant Variant
-    field VariantFunc func() Variant
     field Overflow TabOverflowMode
-    field OverflowFunc func() TabOverflowMode
     field Search *TabSearchOptions
-    field SearchFunc func() *TabSearchOptions
     field Accent style.Color
-    field AccentFunc func() style.Color
     field MaxTabWidth float32
-    field MaxTabWidthFunc func() float32
     field MountActiveOnly bool
-    field MountActiveOnlyFunc func() bool
     field Compact bool
-    field CompactFunc func() bool
     field StripInset float32
-    field StripInsetFunc func() float32
     field FillContent bool
-    field FillContentFunc func() bool
     field Trailing func()
-    field TrailingFunc func() func()
-    field Disabled bool
-    field DisabledFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
     field HideAddButton bool
-    field HideAddButtonFunc func() bool
-    field SelectedIDFunc func() *ui.Signal[string]
     field OnSelect func(id string)
     field OnClose func(string)
     field OnAdd func()
@@ -8945,18 +8665,12 @@ pkg ui/tabs
     field Subtitle string
     field Icon *ui.SVG
   type TabSearchOptions struct
-    field Label string
-    field LabelFunc func() string
-    field Placeholder string
-    field PlaceholderFunc func() string
-    field ShortcutHint string
-    field ShortcutHintFunc func() string
+    field Label prop.Text
+    field Placeholder prop.Text
+    field ShortcutHint prop.Text
     field EnableShortcut bool
-    field EnableShortcutFunc func() bool
-    field RecentlyClosed []TabSearchEntry
-    field RecentlyClosedFunc func() []TabSearchEntry
+    field RecentlyClosed func() []TabSearchEntry
     field OnRestoreClosed func(id string)
-    field OnRestoreClosedFunc func() func(id string)
   type Variant uint8
 
 pkg ui/tag
@@ -9140,26 +8854,13 @@ pkg ui/taskmonitor
   const TaskRunning TaskStatus = 0
   const TaskSchedule TaskKind = 3
   const TaskWaiting TaskStatus = 1
-  func Panel(state *State, o Options) ui.Element
-  func Popover(state *State, o Options) ui.Element
+  func Panel[V ui.ListValue[Task]](state *State, tasks V, o Options) ui.Element
+  func Popover[V ui.ListValue[Task]](state *State, tasks V, o Options) ui.Element
   type Options struct
-    field StateFunc func() *State
-    field TitleFunc func() string
-    field TasksFunc func() []Task
-    field HideWhenEmptyFunc func() bool
-    field CompactMaxHeightFunc func() float32
-    field ReduceMotionFunc func() bool
-    field OnOpenFunc func() func(string)
-    field OnStopFunc func() func(string)
-    field OnDismissFunc func() func(string)
-    field OnClearFinishedFunc func() func()
-    field OnExpandAllFunc func() func()
-    field Title string
-    field Tasks []Task
+    field Title prop.Text
     field HideWhenEmpty bool
     field Flat bool
     field CompactMaxHeight float32
-    field ReduceMotion bool
     field OnOpen func(id string)
     field OnStop func(id string)
     field OnDismiss func(id string)
@@ -10638,116 +10339,62 @@ pkg ui/timer
   const Small Size = 1
   const Soft Variant = 0
   const Unknown Status = 6
-  func Controls(o Options, actions ControlOptions) ui.Element
+  func Controls(duration func() time.Duration, o Options, actions ControlOptions) ui.Element
   func FormatDuration(value time.Duration, format Format) string
   func FormatRelativeTime(event time.Time, now time.Time, language string) string
-  func RelativeTime(o RelativeTimeOptions) ui.Element
-  func Timer(o Options) ui.Element
+  func RelativeTime(event func() time.Time, now func() time.Time, o RelativeTimeOptions) ui.Element
+  func Timer(duration func() time.Duration, o Options) ui.Element
   type ControlOptions struct
     field OnStart func()
     field OnPause func()
     field OnReset func()
-    field StartLabel string
-    field PauseLabel string
-    field ResetLabel string
-    field StartLabelFunc func() string
-    field PauseLabelFunc func() string
-    field ResetLabelFunc func() string
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
+    field StartLabel prop.Text
+    field PauseLabel prop.Text
+    field ResetLabel prop.Text
   type Format uint8
   type Options struct
-    field Duration time.Duration
-    field DurationFunc func() time.Duration
     field Format Format
-    field FormatFunc func() Format
-    field Status Status
-    field StatusFunc func() Status
     field Variant Variant
-    field VariantFunc func() Variant
     field Size Size
-    field SizeFunc func() Size
-    field Label string
-    field LabelFunc func() string
-    field Caption string
-    field CaptionFunc func() string
     field Countdown bool
-    field CountdownFunc func() bool
     field HideIcon bool
-    field HideIconFunc func() bool
-    field Disabled bool
-    field DisabledFunc func() bool
+    field Label prop.Text
+    field Caption prop.Text
+    field Status func() Status
   type RelativeTimeOptions struct
-    field Time time.Time
-    field Now time.Time
-    field TimeFunc func() time.Time
-    field NowFunc func() time.Time
-    field Label string
-    field LabelFunc func() string
-    field Disabled bool
-    field DisabledFunc func() bool
+    field Label prop.Text
   type Size = theme.ControlSize
   type Status uint8
   type Variant uint8
 
 pkg ui/toggle
   func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions) ui.Element
-  func Switch(on ui.Reader[bool], o SwitchOptions) ui.Element
-  func SwitchRow(on ui.Reader[bool], o SwitchRowOptions) ui.Element
+  func Switch(on *ui.Signal[bool], o SwitchOptions) ui.Element
+  func SwitchRow(on *ui.Signal[bool], o SwitchRowOptions) ui.Element
   type AutoSaveSwitchOptions struct
-    field FieldFunc func() *status.PreferenceField[bool]
-    field Title string
-    field TitleFunc func() string
-    field Description string
-    field DescriptionFunc func() string
+    field Title prop.Text
+    field Description prop.Text
     field Card bool
-    field CardFunc func() bool
-    field Disabled bool
-    field DisabledFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
     field OnSave func(status.PreferenceChange)
-    field OnSaveFunc func() func(status.PreferenceChange)
     field OnCheck func(status.PreferenceRequest)
-    field OnCheckFunc func() func(status.PreferenceRequest)
   type SwitchOptions struct
-    field ValueFunc func() ui.Reader[bool]
-    field Label string
-    field LabelFunc func() string
-    field OnColor style.Color
-    field OnColorFunc func() style.Color
-    field OffColor style.Color
-    field OffColorFunc func() style.Color
-    field OnIcon *ui.SVG
-    field OnIconFunc func() *ui.SVG
-    field OffIcon *ui.SVG
-    field OffIconFunc func() *ui.SVG
-    field OnText string
-    field OnTextFunc func() string
-    field OffText string
-    field OffTextFunc func() string
+    field Label prop.Text
+    field OnColor func() style.Color
+    field OffColor func() style.Color
+    field OnIcon func() *ui.SVG
+    field OffIcon func() *ui.SVG
+    field OnText prop.Text
+    field OffText prop.Text
     field TrackIcon bool
-    field TrackIconFunc func() bool
-    field Disabled bool
-    field DisabledFunc func() bool
-    field Invalid bool
-    field InvalidFunc func() bool
-    field Busy bool
-    field BusyFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
+    field Invalid prop.Bool
+    field Busy prop.Bool
   type SwitchRowOptions struct
     field Switch SwitchOptions
-    field Icon *ui.SVG
-    field IconFunc func() *ui.SVG
-    field Title string
-    field TitleFunc func() string
-    field Description string
-    field DescriptionFunc func() string
-    field Error string
-    field ErrorFunc func() string
+    field Icon func() *ui.SVG
+    field Title prop.Text
+    field Description prop.Text
+    field Error prop.Text
     field Card bool
-    field CardFunc func() bool
 
 pkg ui/toolbar
   const AlignEnd Align = 1
@@ -10788,40 +10435,21 @@ pkg ui/toolbar
     field OnClick func()
   type ItemVariant uint8
   type Options struct
-    field StateFunc func() *State
     field FontSize float32
-    field FontSizeFunc func() float32
-    field Label string
-    field LabelFunc func() string
-    field MoreLabel string
-    field MoreLabelFunc func() string
+    field Label prop.Text
+    field MoreLabel prop.Text
     field MoreIcon *ui.SVG
-    field MoreIconFunc func() *ui.SVG
-    field MoreBadge *badge.Item
-    field MoreBadgeFunc func() *badge.Item
+    field MoreBadge func() *badge.Item
     field OverflowSummary OverflowSummary
-    field OverflowSummaryFunc func() OverflowSummary
     field Size theme.ControlSize
-    field SizeFunc func() theme.ControlSize
     field Align Align
-    field AlignFunc func() Align
     field Chrome bool
-    field ChromeFunc func() bool
-    field Disabled bool
-    field DisabledFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
     field Width float32
-    field WidthFunc func() float32
     field MenuWidth float32
-    field MenuWidthFunc func() float32
     field MenuMaxHeight float32
-    field MenuMaxHeightFunc func() float32
     field OnAction func(id string)
-    field OnActionFunc func() func(id string)
   type OverflowSummary uint8
   type State struct
-    field MoreOpen *ui.Signal[bool]
     method (*State) Close()
     method (*State) IsMoreOpen() bool
     method (*State) SetMoreOpen(open bool)
@@ -10957,38 +10585,33 @@ pkg ui/working
   const OrbResting internal/uikernel/workingcore.WorkingOrbPhase = 2
   const OrbThinking internal/uikernel/workingcore.WorkingOrbPhase = 1
   const OrbWorking internal/uikernel/workingcore.WorkingOrbPhase = 0
-  func MetricStrip[V StripValue](v V) ui.Element
-  func ParticleOrb[V ParticleValue](o V) ui.Element
-  func ParticleRing[V ParticleValue](o V) ui.Element
-  func RoundMetrics[V MetricsValue](v V) ui.Element
-  func WorkingActivity[V ActivityValue](o V) ui.Element
-  func WorkingBar[V BarValue](v V) ui.Element
+  func MetricStrip[V ui.ListValue[Metric]](metrics V, o MetricStripOptions) ui.Element
+  func ParticleOrb[B ui.BoolValue](active B, o ParticleOrbOptions) ui.Element
+  func ParticleRing[B ui.BoolValue](active B, o ParticleRingOptions) ui.Element
+  func RoundMetrics(snapshot func() MetricsSnapshot, slot func() MetricsRef, o MetricsOptions) ui.Element
+  func WorkingActivity[B ui.BoolValue](active B, o ActivityOptions) ui.Element
+  func WorkingBar(data func() BarData, o BarOptions) ui.Element
   type ActivityOptions struct
     field Variant ActivityVariant
-    field Active bool
-    field ReduceMotion bool
-    field OrbPhase WorkingOrbPhase
-  type ActivityValue interface
-    embed ActivityOptions | func() ActivityOptions | *ui.Signal[ActivityOptions] | *ui.Memo[ActivityOptions]
+    field OrbPhase func() WorkingOrbPhase
   type ActivityVariant uint8
-  type BarOptions struct
-    embedded MetricsOptions MetricsOptions
+  type BarData struct
+    field Snapshot MetricsSnapshot
+    field Slot MetricsRef
     field Visible bool
     field Status string
     field Execution ExecutionState
     field Disconnected bool
     field AnimateActivity bool
-    field Activity ActivityVariant
-    field ReduceMotion bool
     field OrbPhase WorkingOrbPhase
+  type BarOptions struct
+    embedded MetricsOptions MetricsOptions
+    field Activity ActivityVariant
     field Docked bool
     field ShoulderInset bool
     field Minimal bool
     field HideActivity bool
     field Trailing func()
-    field TrailingKey string
-  type BarValue interface
-    embed BarOptions | func() BarOptions | *ui.Signal[BarOptions] | *ui.Memo[BarOptions]
   type ExecutionState uint8
   type Metric struct
     field ID string
@@ -11007,18 +10630,13 @@ pkg ui/working
     field Tone MetricTone
     field AlertNote string
   type MetricStripOptions struct
-    field Metrics []Metric
     field IDs []string
     field Scroll *ui.ScrollState
   type MetricTone uint8
   type MetricsOptions struct
-    field Snapshot MetricsSnapshot
-    field Slot MetricsRef
     field IDs []string
     field DetailIDs []string
-    field Scroll *ui.ScrollState
     field Actions func()
-    field ActionsKey string
     field OnSettings func(MetricsRef, string)
   type MetricsRef struct
     field Session string
@@ -11035,16 +10653,8 @@ pkg ui/working
     field Coverage string
     field RequestCount string
     field SpeedBasis string
-  type MetricsValue interface
-    embed MetricsOptions | func() MetricsOptions | *ui.Signal[MetricsOptions] | *ui.Memo[MetricsOptions]
   type ParticleOrbOptions struct
     field Size float32
-    field Phase WorkingOrbPhase
-    field Active bool
-    field ReduceMotion bool
+    field Phase func() WorkingOrbPhase
   type ParticleRingOptions = ParticleOrbOptions
-  type ParticleValue interface
-    embed ParticleOrbOptions | func() ParticleOrbOptions | *ui.Signal[ParticleOrbOptions] | *ui.Memo[ParticleOrbOptions]
-  type StripValue interface
-    embed MetricStripOptions | func() MetricStripOptions | *ui.Signal[MetricStripOptions] | *ui.Memo[MetricStripOptions]
   type WorkingOrbPhase = internal/uikernel/workingcore.WorkingOrbPhase

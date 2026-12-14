@@ -27,13 +27,13 @@ func (f *actionFixture) tester(t *testing.T, embedded bool) *ui.Tester {
 	tt := testkit.New(t, func() {
 		f.ctx = ui.Current()
 		f.builds++
-		inlineedit.View(&f.state, inlineedit.Options{
-			TextFunc: f.source.Get, Embedded: embedded, ReduceMotion: true,
+		inlineedit.View(&f.state, f.source, inlineedit.Options{
+			Embedded:  embedded,
 			OnRequest: func(r inlineedit.Request) { f.requests = append(f.requests, r) },
 			OnCancel:  func(r inlineedit.Request) { f.canceled = append(f.canceled, r) },
 			OnAccept:  func(change inlineedit.Change) { f.changes = append(f.changes, change) },
 		})
-	}, testkit.WithSize(540, 480)).Tester
+	}, testkit.WithSize(540, 480), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
 	return tt
 }
@@ -202,7 +202,7 @@ func TestReviewFocusWhenAcceptIsUnavailable(t *testing.T) {
 	selectText(t, &s, actionDocument, 0, 5)
 	r := begin(t, &s)
 	tt := testkit.New(t, func() {
-		inlineedit.View(&s, inlineedit.Options{Text: actionDocument, Embedded: true})
+		inlineedit.View(&s, actionDocument, inlineedit.Options{Embedded: true})
 	}, testkit.WithSize(500, 400)).Tester
 	tt.SetLocale("en")
 	resolve(t, &s, r, "One")
@@ -284,7 +284,7 @@ func TestStreamUpdatesReuseMountedControls(t *testing.T) {
 	var state inlineedit.State
 	selectText(t, &state, actionDocument, 0, 5)
 	req := begin(t, &state)
-	h := testkit.New(t, func() { inlineedit.View(&state, inlineedit.Options{Text: actionDocument, ReduceMotion: true}) })
+	h := testkit.New(t, func() { inlineedit.View(&state, actionDocument, inlineedit.Options{}) }, testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	preview := func(value string) {
 		if err := state.Preview(req, comparison(t, req.Text, value)); err != nil {
@@ -319,14 +319,17 @@ func TestReentrantOwnerChangeRejectsReplies(t *testing.T) {
 	owner := ui.NewSignal(&original)
 	canceled := 0
 	h := testkit.New(t, func() {
-		inlineedit.View(nil, inlineedit.Options{StateFunc: owner.Get, Text: actionDocument,
-			OnCancel: func(inlineedit.Request) { canceled++ },
-			OnRequest: func(r inlineedit.Request) {
-				owner.Set(&replacement)
-				if original.Fail(r, "late") || original.Resolve(r, comparison(t, r.Text, "new")) != inlineedit.ErrStaleRequest {
-					t.Fatal("retired owner accepted reply")
-				}
-			}})
+		ui.DynamicOn(owner.Get, func(st *inlineedit.State) {
+			inlineedit.View(st, actionDocument, inlineedit.Options{
+				OnCancel: func(inlineedit.Request) { canceled++ },
+				OnRequest: func(r inlineedit.Request) {
+					owner.Set(&replacement)
+					if original.Fail(r, "late") || original.Resolve(r, comparison(t, r.Text, "new")) != inlineedit.ErrStaleRequest {
+						t.Fatal("retired owner accepted reply")
+					}
+				},
+			})
+		})
 	})
 	h.SetLocale("en")
 	h.MustClick("Make shorter")

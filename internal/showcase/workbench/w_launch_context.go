@@ -60,31 +60,32 @@ func (s *State) renderLaunchContextBar(f *launchForm, locale string, reduced boo
 func (s *State) renderLaunchLocation(f *launchForm, locale string, reduced bool) {
 	ns := &s.newSession
 	project := f.selection(s, &ns.projectID)
-	picker.Select(project, func() []picker.SelectOption {
-		s.observeWorkspace()
-		return s.launchProjectSelectOptions(locale)
-	}, picker.SelectOptions{
-		Variant: picker.SelectMinimal, PopupSearch: true, Query: f.query, PopupWidth: 260,
-		Label:             wbText(locale, "项目", "Project"),
-		Placeholder:       wbText(locale, "选择项目", "Select project"),
-		SearchPlaceholder: wbText(locale, "搜索项目…", "Search projects…"),
-		ReduceMotion:      reduced,
-		OnChange: func() {
-			if !f.editable(s) {
-				return
-			}
-			if project.Peek() == launchProjectActionNew {
-				project.Set(ns.projectID)
-				ns.selectCreatedProject = true
-				s.openNewProjectDialog(locale)
-				s.workspaceChanged()
-				return
-			}
-			ns.projectID = project.Peek()
-			s.onLaunchProjectChanged(locale)
-			f.changed()
-		},
-	}).Key("wb-launch-project")
+	wbWithReduced(reduced, func() {
+		picker.Select(project, func() []picker.SelectOption {
+			s.observeWorkspace()
+			return s.launchProjectSelectOptions(locale)
+		}, picker.SelectOptions{
+			Variant: picker.SelectMinimal, PopupSearch: true, Query: f.query, PopupWidth: 260,
+			Label:             wbProp(locale, "项目", "Project"),
+			Placeholder:       wbProp(locale, "选择项目", "Select project"),
+			SearchPlaceholder: wbProp(locale, "搜索项目…", "Search projects…"),
+			OnChange: func() {
+				if !f.editable(s) {
+					return
+				}
+				if project.Peek() == launchProjectActionNew {
+					project.Set(ns.projectID)
+					ns.selectCreatedProject = true
+					s.openNewProjectDialog(locale)
+					s.workspaceChanged()
+					return
+				}
+				ns.projectID = project.Peek()
+				s.onLaunchProjectChanged(locale)
+				f.changed()
+			},
+		}).Key("wb-launch-project")
+	})
 
 	readProject := func() *projectRecord {
 		f.observe(s)
@@ -116,23 +117,25 @@ func (s *State) renderLaunchLocation(f *launchForm, locale string, reduced bool)
 			})
 		default:
 			node := f.selection(s, &ns.nodeID)
-			picker.Select(node, func() []picker.SelectOption {
-				if proj := readProject(); proj != nil {
-					return s.launchNodeOptions(*proj, locale)
-				}
-				return nil
-			}, picker.SelectOptions{
-				Variant: picker.SelectMinimal, PopupWidth: 280, ReduceMotion: reduced,
-				Label:       wbText(locale, "服务器", "Node"),
-				Placeholder: wbText(locale, "选择节点", "Select node"),
-				OnChange: func() {
-					if f.editable(s) {
-						ns.nodeID = node.Peek()
-						s.onLaunchNodeChanged(locale)
-						f.changed()
+			wbWithReduced(reduced, func() {
+				picker.Select(node, func() []picker.SelectOption {
+					if proj := readProject(); proj != nil {
+						return s.launchNodeOptions(*proj, locale)
 					}
-				},
-			}).Key("wb-launch-node")
+					return nil
+				}, picker.SelectOptions{
+					Variant: picker.SelectMinimal, PopupWidth: 280,
+					Label:       wbProp(locale, "服务器", "Node"),
+					Placeholder: wbProp(locale, "选择节点", "Select node"),
+					OnChange: func() {
+						if f.editable(s) {
+							ns.nodeID = node.Peek()
+							s.onLaunchNodeChanged(locale)
+							f.changed()
+						}
+					},
+				}).Key("wb-launch-node")
+			})
 		}
 	})
 	ui.Show(func() bool {
@@ -140,25 +143,26 @@ func (s *State) renderLaunchLocation(f *launchForm, locale string, reduced bool)
 		return proj != nil && proj.Kind == projectKindGit
 	}, func() {
 		target := f.selection(s, &ns.worktreeTarget)
-		picker.Select(target, func() []picker.SelectOption {
-			if proj := readProject(); proj != nil {
-				return s.launchWorktreeOptions(*proj, locale)
-			}
-			return nil
-		}, picker.SelectOptions{
-			Variant: picker.SelectMinimal, PopupWidth: 280, Label: "Worktree", Placeholder: "Worktree", ReduceMotion: reduced,
-			DisabledFunc: func() bool {
+		wbWithReduced(reduced, func() {
+			picker.Select(target, func() []picker.SelectOption {
+				if proj := readProject(); proj != nil {
+					return s.launchWorktreeOptions(*proj, locale)
+				}
+				return nil
+			}, picker.SelectOptions{
+				Variant: picker.SelectMinimal, PopupWidth: 280, Label: prop.Str("Worktree"), Placeholder: prop.Str("Worktree"),
+				OnChange: func() {
+					if f.editable(s) {
+						ns.worktreeTarget = target.Peek()
+						s.onLaunchWorktreeChanged(locale)
+						f.changed()
+					}
+				},
+			}).Disabled(func() bool {
 				proj := readProject()
 				return proj == nil || proj.Kind != projectKindGit || projectNodeUnborn(*proj, ns.nodeID)
-			},
-			OnChange: func() {
-				if f.editable(s) {
-					ns.worktreeTarget = target.Peek()
-					s.onLaunchWorktreeChanged(locale)
-					f.changed()
-				}
-			},
-		}).Key("wb-launch-worktree")
+			}).Key("wb-launch-worktree")
+		})
 	})
 }
 
@@ -221,23 +225,25 @@ func (s *State) renderLaunchBranch(f *launchForm, owner launchBranchOwner, local
 		})
 		ui.Text(wbText(locale, "基准", "Base")).Style(caption, wbMutedText(tokens))
 		base := f.selection(s, &ns.newWorktreeBase)
-		picker.Select(base, func() []picker.SelectOption {
-			s.observeWorkspace()
-			if p, ok := findProjectRecord(s.projectRecords, owner.project); ok {
-				_, sources := p.versionDriftSummary(owner.node, locale)
-				return launchBaselineOptions(*p, owner.node, locale, sources)
-			}
-			return nil
-		}, picker.SelectOptions{
-			Variant: picker.SelectMinimal, PopupWidth: 260, ReduceMotion: reduced,
-			Label: wbText(locale, "Worktree 基准", "Worktree baseline"),
-			OnChange: func() {
-				if current() {
-					ns.newWorktreeBase = base.Peek()
-					f.changed()
+		wbWithReduced(reduced, func() {
+			picker.Select(base, func() []picker.SelectOption {
+				s.observeWorkspace()
+				if p, ok := findProjectRecord(s.projectRecords, owner.project); ok {
+					_, sources := p.versionDriftSummary(owner.node, locale)
+					return launchBaselineOptions(*p, owner.node, locale, sources)
 				}
-			},
-		}).Key("wb-launch-new-wt-base")
+				return nil
+			}, picker.SelectOptions{
+				Variant: picker.SelectMinimal, PopupWidth: 260,
+				Label: wbProp(locale, "Worktree 基准", "Worktree baseline"),
+				OnChange: func() {
+					if current() {
+						ns.newWorktreeBase = base.Peek()
+						f.changed()
+					}
+				},
+			}).Key("wb-launch-new-wt-base")
+		})
 		ui.Box().Style(style.Grow(1), style.MinWidth(0))
 		cancel := wbText(locale, "取消新建 Worktree", "Cancel new Worktree")
 		action := button.IconButton(cancel, icons.X(), button.Style{

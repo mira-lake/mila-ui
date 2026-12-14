@@ -81,9 +81,9 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 
 			surface.StylePopover(panel).
 				Role(ui.RoleDialog).
-				Label(func() string { return env.resolvedLabels().Add }).
+				Label(func() string { return env.label(env.labels.Add, "filterAddCondition") }).
 				FocusRing(false).
-				Disabled(env.isDisabled)
+				Disabled(func() bool { return env.isDisabled() })
 
 			panel.Style(s.Dynamic(func() s.Attr {
 				tok := env.tokens.Get()
@@ -134,7 +134,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 
 				// Header or Back button for current stage.
 				if stageField == "" {
-					facetMenuHeader(env.tokens, func() string { return env.resolvedLabels().Add })
+					facetMenuHeader(env.tokens, func() string { return env.label(env.labels.Add, "filterAddCondition") })
 				} else {
 					readStageField := func() (Field, bool) {
 						_ = env.dataVer.Get()
@@ -175,9 +175,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						s.Padding(0, 0, 4, 0),
 						s.Margin(0, 0, 2, 0),
 						s.BorderWidth(0, 0, 1, 0),
-						s.Dynamic(func() s.Attr {
-							return s.BorderColor(env.tokens.Get().Border.Hairline)
-						}),
+						paintutil.BorderHairline(env.tokens),
 					).Children(func() {
 						backBtn := button.Button(func() string {
 							return i18n.TextFor(env.locale(), "filterBackFields", nil)
@@ -216,7 +214,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 									paintutil.LabelSize(env.tokens),
 								)
 							},
-						}).Disabled(env.isDisabled).Style(
+						}).Disabled(func() bool { return env.isDisabled() }).Style(
 							s.Width(s.Fill),
 							s.Height(28),
 							s.Justify(s.Start),
@@ -224,7 +222,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 							s.Gap(5),
 							paintutil.ControlRadius(env.tokens),
 						)
-						backBlocked := mount.GuardSelfRelease(backBtn, env.probe)
+						backBlocked := mount.GuardSelfRelease(backBtn, nil)
 						backBtn.OnClick(func() {
 							if backBlocked() || !stageAlive || env.isDisabledNow() {
 								return
@@ -247,12 +245,12 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					var rows []filtercore.Row
 					activeFieldIdx := -1
 					if stageField == "" {
-						rows = filtercore.ProjectFieldRows(&fc, &cc, ui.Untrack(env.isDisabled), unavailableText, &scratch)
+						rows = filtercore.ProjectFieldRows(&fc, &cc, env.isDisabledNow(), unavailableText, &scratch)
 					} else {
 						activeFieldIdx = filtercore.FindFieldIndex(&fc, stageField)
 						if activeFieldIdx >= 0 {
 							hintInfo := filtercore.ComputeFieldHint(&fc, activeFieldIdx, &cc, unavailableText, &scratch)
-							rows = filtercore.ProjectValueRows(&fc, activeFieldIdx, &cc, hintInfo.Disabled || ui.Untrack(env.isDisabled) || !ui.Untrack(env.canChange), &scratch)
+							rows = filtercore.ProjectValueRows(&fc, activeFieldIdx, &cc, hintInfo.Disabled || env.isDisabledNow() || !env.canChange(), &scratch)
 						}
 					}
 					items := &clickSnapshot{ids: make([]string, len(rows)), byID: make(map[string]clickRowItem, len(rows))}
@@ -299,23 +297,21 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						return i18n.TextFor(env.locale(), "filterNoValues", nil)
 					}).Style(
 						s.Padding(8),
-						s.Dynamic(func() s.Attr {
-							tok := env.tokens.Get()
-							return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Muted))
-						}),
+						paintutil.LabelSize(env.tokens),
+						paintutil.MutedText(env.tokens),
 					)
 				})
 
 				titleFn := func() string {
 					if stageField == "" {
-						return env.resolvedLabels().Field
+						return env.label(env.labels.Field, "filterField")
 					}
 					_ = env.dataVer.Get()
 					fc := fieldCatalog(env.fieldsSnap)
 					if idx := filtercore.FindFieldIndex(&fc, stageField); idx >= 0 {
 						return env.fieldsSnap[idx].Label
 					}
-					return env.resolvedLabels().Field
+					return env.label(env.labels.Field, "filterField")
 				}
 
 				var list *ui.ListElement[string, string]
@@ -353,17 +349,33 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 						env.bumpMenu()
 						return
 					}
-					if !ui.Untrack(env.canChange) {
+					if !env.canChange() {
 						return
 					}
 					env.chooseValueByID(stageField, rowID, env.captureSource())
 				}
 
 				list = ui.List[string, string](ids, func(id string) string { return id }, func(rowID string, r ui.ListRow) {
-					mount.Keyed(func() clickRowItem { return itemsSig.Get().byID[rowID] }, func(it clickRowItem) {
-						if _, ok := itemsSig.Peek().byID[rowID]; !ok {
+					var (
+						initRow  bool
+						curItem  clickRowItem
+						hasCur   bool
+						rowState uint64
+					)
+					mount.KeyedUint64(func() uint64 {
+						next, ok := itemsSig.Get().byID[rowID]
+						if !initRow || ok != hasCur || next != curItem {
+							initRow = true
+							hasCur = ok
+							curItem = next
+							rowState++
+						}
+						return rowState
+					}, func(_ uint64) {
+						if !hasCur {
 							return
 						}
+						it := curItem
 						role := ui.RoleMenuItem
 						if it.isValues {
 							role = ui.RoleMenuItemRadio
@@ -405,7 +417,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 							})
 						}
 
-						rowBlocked := mount.GuardTargetRelease(rowEl, env.probe, env.captureConditions)
+						rowBlocked := mount.GuardTargetRelease(rowEl, nil, func() func() bool { return env.captureConditions() })
 						rowEl.OnPointer(func(ev ui.PointerEvent) {
 							if ev.Kind == ui.PointerMove && !it.data.Disabled && env.s.core.TrackPointer(ev.Window.X, ev.Window.Y, true) {
 								if idx := filtercore.IndexByEnabledID(rowsSnap, rowID); idx >= 0 && *activePtr != idx {
@@ -467,19 +479,31 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 					}
 				})
 
-				// Recompute rows reactively when host conditions/fields/disabled change.
-				firstData := true
-				readers.WatchSnapshot(func() [2]uint64 {
-					_ = env.isDisabled()
-					_ = env.canChange()
-					_ = env.locale()
-					return [2]uint64{env.dataVer.Get(), env.menuVer.Get()}
-				}, func(_, _ [2]uint64) {
+				// Recompute rows reactively when host conditions/fields/disabled/locale change.
+				var (
+					initData   bool
+					lastDataV  uint64
+					lastMenuV  uint64
+					lastDis    bool
+					lastLoc    string
+					refreshRev uint64
+				)
+				readers.WatchUint64(func() uint64 {
+					dis := env.isDisabled()
+					loc := env.locale()
+					dv := env.dataVer.Get()
+					mv := env.menuVer.Get()
+					if !initData || dv != lastDataV || mv != lastMenuV || dis != lastDis || loc != lastLoc {
+						lastDataV, lastMenuV, lastDis, lastLoc = dv, mv, dis, loc
+						refreshRev++
+					}
+					return refreshRev
+				}, func(_, _ uint64) {
 					if !stageAlive {
 						return
 					}
-					if firstData {
-						firstData = false
+					if !initData {
+						initData = true
 						return
 					}
 					nextRows, nextItems := computeRows()
@@ -596,17 +620,12 @@ func facetMenuHeader(tokens ui.Reader[*theme.Tokens], text func() string) {
 		s.Padding(4, 8, 6, 8),
 		s.Margin(0, 0, 2, 0),
 		s.BorderWidth(0, 0, 1, 0),
-		s.Dynamic(func() s.Attr {
-			return s.BorderColor(tokens.Get().Border.Hairline)
-		}),
+		paintutil.BorderHairline(tokens),
 	).Children(func() {
 		ui.Text(text).Style(
 			s.FontWeight(s.Medium),
 			s.SingleLine(true),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Secondary))
-			}),
+			paintutil.SecondaryCaption(tokens),
 		)
 	})
 }

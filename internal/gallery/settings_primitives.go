@@ -342,7 +342,7 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 				OnReset:      setFlag(d.autoSave, true),
 			}, func() {
 				toggle.Switch(d.autoSave, toggle.SwitchOptions{
-					LabelFunc: settingsLabel("settingsDemoAutoSave"),
+					Label: settingsLabel("settingsDemoAutoSave"),
 				}).Key("sw")
 			}).Key("auto-save")
 
@@ -407,7 +407,7 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 						OnReset:      setFlag(d.overrideTelemetry, false),
 					}, func() {
 						toggle.Switch(d.overrideTelemetry, toggle.SwitchOptions{
-							LabelFunc: settingsLabel("settingsDemoOverrideTelemetry"),
+							Label: settingsLabel("settingsDemoOverrideTelemetry"),
 						}).Key("sw-tele")
 					}).Key("ov-tele")
 					sub.Row(settings.RowOptions{
@@ -416,7 +416,7 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 						OnReset:      setFlag(d.overrideFormat, true),
 					}, func() {
 						toggle.Switch(d.overrideFormat, toggle.SwitchOptions{
-							LabelFunc: settingsLabel("settingsDemoOverrideFormat"),
+							Label: settingsLabel("settingsDemoOverrideFormat"),
 						}).Key("sw-fmt")
 					}).Key("ov-fmt")
 				}).Key("override-items")
@@ -644,7 +644,7 @@ func (d *settingsPrimitivesDemo) renderModelsPanel() {
 					OnReset:      setFlag(d.customEndpoint, false),
 				}, func() {
 					toggle.Switch(d.customEndpoint, toggle.SwitchOptions{
-						LabelFunc: settingsLabel("settingsDemoEndpointToggle"),
+						Label: settingsLabel("settingsDemoEndpointToggle"),
 					}).Key("ep-sw")
 				}).Key("ep-row")
 			}).Key("ep-items")
@@ -684,7 +684,7 @@ func (d *settingsPrimitivesDemo) renderModelsPanel() {
 			OnReset:         setFlag(d.streamKeepalive, true),
 		}, func() {
 			toggle.Switch(d.streamKeepalive, toggle.SwitchOptions{
-				LabelFunc: settingsLabel("settingsDemoStreamKeepalive"),
+				Label: settingsLabel("settingsDemoStreamKeepalive"),
 			}).Key("sw")
 		}).Key("keepalive")
 	}).Key("conn-sec")
@@ -750,7 +750,7 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel() {
 				OnReset:         setFlag(d.highContrast, false),
 			}, func() {
 				toggle.Switch(d.highContrast, toggle.SwitchOptions{
-					LabelFunc: settingsLabel("settingsDemoHighContrast"),
+					Label: settingsLabel("settingsDemoHighContrast"),
 				}).Key("sw")
 			}).Key("contrast")
 
@@ -761,7 +761,7 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel() {
 				OnReset:         setFlag(d.showLineNumbers, true),
 			}, func() {
 				toggle.Switch(d.showLineNumbers, toggle.SwitchOptions{
-					LabelFunc: settingsLabel("settingsDemoLineNumbers"),
+					Label: settingsLabel("settingsDemoLineNumbers"),
 				}).Key("sw")
 			}).Key("linenum")
 		}).Key("app-sec")
@@ -782,7 +782,7 @@ func (d *settingsPrimitivesDemo) renderCLIPanel() {
 			OnReset:         setFlag(d.cliAutoApprove, false),
 		}, func() {
 			toggle.Switch(d.cliAutoApprove, toggle.SwitchOptions{
-				LabelFunc: settingsLabel("settingsDemoCLIAutoApprove"),
+				Label: settingsLabel("settingsDemoCLIAutoApprove"),
 			}).Key("sw")
 		}).Key("auto-approve")
 		sc.Row(settings.RowOptions{
@@ -792,7 +792,7 @@ func (d *settingsPrimitivesDemo) renderCLIPanel() {
 			OnReset:         setFlag(d.cliShellHook, true),
 		}, func() {
 			toggle.Switch(d.cliShellHook, toggle.SwitchOptions{
-				LabelFunc: settingsLabel("settingsDemoCLIShellHook"),
+				Label: settingsLabel("settingsDemoCLIShellHook"),
 			}).Key("sw")
 		}).Key("shell-hook")
 	}).Key("cli-sec")

@@ -282,7 +282,7 @@ func TestZoomedShortViewportPopoversDialogsAndHoverCardsStayInBounds(t *testing.
 			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Justify(style.End), style.Padding(20)).Children(func() {
 				ui.Box().Style(style.Width(220)).Children(func() {
 					picker.Select(val, opts, picker.SelectOptions{
-						Label:      "Bottom picker",
+						Label:      prop.Str("Bottom picker"),
 						PopupWidth: 240,
 					})
 				})

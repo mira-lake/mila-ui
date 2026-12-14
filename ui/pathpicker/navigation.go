@@ -263,23 +263,22 @@ func renderPathPickerHelpTip(
 	triggerSize float32,
 ) ui.Element {
 	state.ensureHelpContent(c)
-	return helptip.HelpTip(helptip.Options{
-		Variant:     helptip.VariantHelp,
-		Trigger:     helptip.TriggerClick,
-		Placement:   helptip.PlacementBelowEnd,
-		Label:       state.helpTitle,
-		Tooltip:     state.helpTitle,
-		Title:       state.helpTitle,
-		Markdown:    state.helpSummary,
-		TriggerSize: triggerSize,
-		Width:       268,
-		KeepFocus:   true,
-		Open:        o.host.help,
-		Sections:    state.helpSections,
-
-		DisabledFunc: func() bool { return o.host.view.Get().Disabled },
-		ReduceMotion: reduced,
-		OnOpenChange: func(open bool) { state.helpOpen = open },
+	return theme.WithReducedMotion(ui.NewSignal(reduced), func() {
+		helptip.HelpTip(helptip.Options{
+			Variant:      helptip.VariantHelp,
+			Trigger:      helptip.TriggerClick,
+			Placement:    helptip.PlacementBelowEnd,
+			Label:        prop.Str(state.helpTitle),
+			Tooltip:      prop.Str(state.helpTitle),
+			Title:        prop.Str(state.helpTitle),
+			Markdown:     prop.Str(state.helpSummary),
+			TriggerSize:  triggerSize,
+			Width:        268,
+			KeepFocus:    true,
+			Open:         o.host.help,
+			Sections:     state.helpSections,
+			OnOpenChange: func(open bool) { state.helpOpen = open },
+		}).Disabled(func() bool { return o.host.view.Get().Disabled })
 	})
 }
 

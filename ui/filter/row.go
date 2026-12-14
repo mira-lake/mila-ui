@@ -3,6 +3,7 @@ package filter
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -21,18 +22,18 @@ func facetRowChildren(
 		ui.Icon(icon).Style(
 			s.Size(s.Px(14), s.Px(14)),
 			s.NoShrink(true),
-			s.Dynamic(func() s.Attr {
+			s.TextColor(func() s.Color {
 				tok := tokens.Get()
-				ink := tok.Text.Muted
 				switch {
 				case disabled:
-					ink = tok.Disabled.Icon
+					return tok.Disabled.Icon
 				case checked:
-					ink = tok.Text.Primary
+					return tok.Text.Primary
 				case activeBranch:
-					ink = tok.Text.Secondary
+					return tok.Text.Secondary
+				default:
+					return tok.Text.Muted
 				}
-				return s.TextColor(ink)
 			}),
 		).AccessHidden(true)
 	}
@@ -49,33 +50,32 @@ func facetRowChildren(
 	)
 	if hint != "" {
 		if activeBranch {
-			ui.Box().Style(
-				s.NoShrink(true),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					if tok.Traits.FlatRestingSurfaces {
-						return s.Attr{}
-					}
-					return s.Of(
-						s.Padding(1, 6),
-						s.Radius(tok.Radius.Small),
-						s.Background(tok.Surface.Raised),
-						s.BorderWidth(theme.BorderWidthBase),
-						s.BorderColor(tok.Border.Subtle),
+			mount.KeyedBool(func() bool { return tokens.Get().Traits.FlatRestingSurfaces }, func(flat bool) {
+				if flat {
+					ui.Text(hint).Style(
+						s.NoShrink(true),
+						s.MinWidth(0),
+						s.SingleLine(true),
+						s.MaxWidth(104),
+						paintutil.MutedCaption(tokens),
 					)
-				}),
-			).Children(func() {
-				ui.Text(hint).Style(
-					s.MinWidth(0),
-					s.SingleLine(true),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						if tok.Traits.FlatRestingSurfaces {
-							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.MaxWidth(104))
-						}
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Secondary), s.MaxWidth(96))
-					}),
-				)
+					return
+				}
+				ui.Box().Style(
+					s.NoShrink(true),
+					s.Padding(1, 6),
+					s.Radius(func() float32 { return tokens.Get().Radius.Small }),
+					paintutil.SurfaceRaised(tokens),
+					s.BorderWidth(theme.BorderWidthBase),
+					paintutil.BorderSubtle(tokens),
+				).Children(func() {
+					ui.Text(hint).Style(
+						s.MinWidth(0),
+						s.SingleLine(true),
+						s.MaxWidth(96),
+						paintutil.SecondaryCaption(tokens),
+					)
+				})
 			})
 		} else {
 			ui.Text(hint).Style(
@@ -102,9 +102,7 @@ func facetRowChildren(
 		ui.Icon(icons.Check()).Style(
 			s.Size(s.Px(14), s.Px(14)),
 			s.NoShrink(true),
-			s.Dynamic(func() s.Attr {
-				return s.TextColor(tokens.Get().Selection.Mark)
-			}),
+			s.TextColor(func() s.Color { return tokens.Get().Selection.Mark }),
 		).AccessHidden(true)
 	default:
 		ui.Box().Style(s.Size(s.Px(14), s.Px(14)), s.NoShrink(true))

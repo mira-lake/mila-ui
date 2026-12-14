@@ -42,9 +42,21 @@ func TestMarkdownReaderCopySourceFeedbackInvalidates(t *testing.T) {
 			stateSig := ui.NewSignal(&markdownui.State{})
 			copySourceSig := ui.NewSignal(true)
 			h := testkit.New(t, func() {
-				markdownui.MarkdownReader(nil, sourceSig, markdownui.MarkdownReaderOptions{
-					StateFunc:      stateSig.Get,
-					CopySourceFunc: copySourceSig.Get,
+				ui.DynamicOn(func() struct {
+					st   *markdownui.State
+					copy bool
+				} {
+					return struct {
+						st   *markdownui.State
+						copy bool
+					}{stateSig.Get(), copySourceSig.Get()}
+				}, func(cfg struct {
+					st   *markdownui.State
+					copy bool
+				}) {
+					markdownui.MarkdownReader(cfg.st, sourceSig, markdownui.MarkdownReaderOptions{
+						CopySource: cfg.copy,
+					})
 				})
 			}, testkit.WithSize(620, 420))
 			h.SetLocale("zh-Hans")
@@ -111,9 +123,10 @@ func TestMarkdownFenceReceiptDoesNotFollowReplacedReader(t *testing.T) {
 	var first, second markdownui.State
 	shownSig := ui.NewSignal(&first)
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(nil, source, markdownui.MarkdownReaderOptions{
-			StateFunc: shownSig.Get,
-			CopyCode:  true,
+		ui.DynamicOn(shownSig.Get, func(st *markdownui.State) {
+			markdownui.MarkdownReader(st, source, markdownui.MarkdownReaderOptions{
+				CopyCode: true,
+			})
 		})
 	}, testkit.WithSize(450, 300))
 	h.SetLocale("en")

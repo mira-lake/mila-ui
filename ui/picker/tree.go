@@ -11,8 +11,10 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -36,38 +38,28 @@ type TreeSelectNode struct {
 }
 
 // TreeSelectOptions styles a tree picker using the ordinary Select frame and
-// popup. MissingLabels supplies names for IDs temporarily absent from the tree data.
-// OnChange reports changed values from confirmation or explicit clear only.
-// Disabled, Loading and Error prevent confirmation without discarding the value.
-// ReduceMotion disables picker motion in addition to system settings.
-// Optional *Func fields override their static counterparts reactively when non-nil.
+// popup. MissingLabels supplies names for IDs temporarily absent from the tree
+// data. OnChange reports changed values from confirmation or explicit clear
+// only. Loading and Error prevent confirmation without discarding the value.
+// Disable a tree picker by chaining Disabled on the returned element or an
+// ancestor, and configure reduced motion via theme.WithReducedMotion or
+// motion.Adopt.
 type TreeSelectOptions struct {
-	OnChange          func()
-	Label             string
-	LabelFunc         func() string
-	Placeholder       string
-	PlaceholderFunc   func() string
-	Clearable         bool
-	ClearableFunc     func() bool
-	Disabled          bool
-	DisabledFunc      func() bool
-	Invalid           bool
-	InvalidFunc       func() bool
-	Loading           bool
-	LoadingFunc       func() bool
-	ReduceMotion      bool
-	ReduceMotionFunc  func() bool
-	Error             string
-	ErrorFunc         func() string
-	MissingLabels     map[string]string
-	MissingLabelsFunc func() map[string]string
+	OnChange      func()
+	Label         prop.Text
+	Placeholder   prop.Text
+	Clearable     bool
+	Invalid       prop.Bool
+	Loading       prop.Bool
+	Error         prop.Text
+	MissingLabels func() map[string]string
 }
 
 // TreeSelectState retains caller-owned branch expansion state across open/close
-// cycles. It is zero-value ready and nil-receiver safe; call Expanded and
-// SetExpanded on the UI thread (or sequentially outside a mounted window).
-// Popup-only catalogs, icons, and focus identity live on the mounted control
-// and are released automatically when the popup closes or unmounts.
+// cycles. It is zero-value ready and nil-receiver safe; call Expanded,
+// SetExpanded, and Toggle on the UI thread (or sequentially outside a mounted
+// window). Popup-only catalogs, icons, and focus identity live on the mounted
+// control and are released automatically when the popup closes or unmounts.
 type TreeSelectState struct {
 	expanded map[string]bool
 	ver      *ui.Signal[uint64]
@@ -128,6 +120,16 @@ func (st *TreeSelectState) SetExpanded(id string, expanded bool) {
 	}
 }
 
+// Toggle flips branch expansion for id and returns the resulting expanded state.
+func (st *TreeSelectState) Toggle(id string) bool {
+	if st == nil || id == "" {
+		return false
+	}
+	next := !st.expanded[id]
+	st.SetExpanded(id, next)
+	return next
+}
+
 func inspectTreeSelectNode(n *TreeSelectNode) (pickercore.TreeNodeMeta, []TreeSelectNode) {
 	return pickercore.TreeNodeMeta{
 		ID:          n.ID,
@@ -140,25 +142,14 @@ func inspectTreeSelectNode(n *TreeSelectNode) (pickercore.TreeNodeMeta, []TreeSe
 
 func treeSelectOptsToSelect(o TreeSelectOptions) SelectOptions {
 	return SelectOptions{
-		OnChange:          o.OnChange,
-		Label:             o.Label,
-		LabelFunc:         o.LabelFunc,
-		Placeholder:       o.Placeholder,
-		PlaceholderFunc:   o.PlaceholderFunc,
-		Clearable:         o.Clearable,
-		ClearableFunc:     o.ClearableFunc,
-		Disabled:          o.Disabled,
-		DisabledFunc:      o.DisabledFunc,
-		Invalid:           o.Invalid,
-		InvalidFunc:       o.InvalidFunc,
-		Loading:           o.Loading,
-		LoadingFunc:       o.LoadingFunc,
-		ReduceMotion:      o.ReduceMotion,
-		ReduceMotionFunc:  o.ReduceMotionFunc,
-		Error:             o.Error,
-		ErrorFunc:         o.ErrorFunc,
-		MissingLabels:     o.MissingLabels,
-		MissingLabelsFunc: o.MissingLabelsFunc,
+		OnChange:      o.OnChange,
+		Label:         o.Label,
+		Placeholder:   o.Placeholder,
+		Clearable:     o.Clearable,
+		Invalid:       o.Invalid,
+		Loading:       o.Loading,
+		Error:         o.Error,
+		MissingLabels: o.MissingLabels,
 	}
 }
 
@@ -178,9 +169,9 @@ func TreeSelect[V ui.ListValue[TreeSelectNode]](
 	if state == nil {
 		state = &TreeSelectState{}
 	}
-	snapMemo, readRaw := newTreeSnapshotMemo(nodes)
+	snapMemo, readRaw := newTreeSnapshotMemo(readers.ListOf[TreeSelectNode](nodes))
 	ro := resolveSelectOpts(treeSelectOptsToSelect(o))
-	return mountTreeSelect(selected, nil, state, snapMemo, readRaw, &ro, readers.False, selected != nil)
+	return mountTreeSelect(selected, nil, state, snapMemo, readRaw, &ro, false, selected != nil)
 }
 
 type treePopupSnap struct {
@@ -240,7 +231,7 @@ func mountTreeSelect(
 	snapMemo *ui.Memo[*treeSnapshot],
 	readRaw func() []TreeSelectNode,
 	ro *resolvedSelectOpts,
-	readCascade func() bool,
+	cascade bool,
 	writable bool,
 ) ui.Element {
 	c := ui.Current()
@@ -290,13 +281,11 @@ func mountTreeSelect(
 		return ""
 	}
 
-	return selectFieldMount(ro, writable, openSig, func(outer, frame ui.Element, probe *paintutil.ControlProbe, tokens ui.Reader[*theme.Tokens]) {
+	isExpandedPeek := func(id string) bool { return state.expandedPeek(id) }
+
+	return pickerField(ro, writable, openSig, func(frame ui.Element, dis *pickerDisabled, tokens ui.Reader[*theme.Tokens]) {
 		dirReader := mount.WatchDirection(c, frame)
-		disReader := readers.Pair[bool]{
-			Read:   func() bool { return !writable || ro.readDisabled() || probe.Get() },
-			Sample: func() bool { return !writable || ui.Untrack(ro.readDisabled) || probe.Peek() },
-		}
-		anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(frame), disReader)
+		anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(frame), dis)
 
 		closePopup := func(returnFocus bool) {
 			if !openSig.Peek() {
@@ -306,7 +295,7 @@ func mountTreeSelect(
 			inFrame := frame.Valid() && ui.Untrack(frame.FocusWithin)
 			openSig.Set(false)
 			releasePopup()
-			if returnFocus && triggerEl.Valid() && !disReader.Peek() {
+			if returnFocus && triggerEl.Valid() && !dis.Peek() {
 				triggerEl.Focus()
 			} else if !returnFocus {
 				releasePopupFocus(c, inPanel || inFrame)
@@ -326,7 +315,7 @@ func mountTreeSelect(
 				_ = v.Get()
 			}
 			ts := snapMemo.Get()
-			return buildTreePopupSnap(ts.nodes, state.expandedPeek)
+			return buildTreePopupSnap(ts.nodes, isExpandedPeek)
 		}, func(_, _ *treePopupSnap) bool {
 			return false
 		})
@@ -338,7 +327,7 @@ func mountTreeSelect(
 			glyph         *ui.SVG
 			hasSelection  bool
 		}
-		summaryMemo := readers.Memo(func() treeSummarySnap {
+		summaryMemo := ui.NewMemoFunc(func() *treeSummarySnap {
 			ts := snapMemo.Get()
 			missing := ro.readMissing()
 			first := readFirstSelected()
@@ -368,13 +357,15 @@ func mountTreeSelect(
 			} else if first != "" {
 				count = 1
 			}
-			return treeSummarySnap{
+			return &treeSummarySnap{
 				label:         lbl,
 				firstLabel:    firstLbl,
 				overflowBadge: badge,
 				glyph:         glyph,
 				hasSelection:  count > 0,
 			}
+		}, func(a, b *treeSummarySnap) bool {
+			return *a == *b
 		})
 
 		hasSelection := ui.NewMemo(func() bool {
@@ -382,7 +373,7 @@ func mountTreeSelect(
 		})
 
 		openPopup := func(byKey bool) {
-			if !alive || !writable || disReader.Peek() || probe.IsDisabledSync() || c.WindowHidden().Peek() {
+			if !alive || !writable || dis.Peek() || dis.syncNow() || c.WindowHidden().Peek() {
 				return
 			}
 			keyHighlightSig.Set(byKey)
@@ -402,8 +393,8 @@ func mountTreeSelect(
 				return
 			}
 			ui.Flush()
-			if !openSig.Peek() || c.WindowHidden().Peek() || disReader.Peek() || probe.IsDisabledSync() || ui.Untrack(ro.readLoading) || ui.Untrack(ro.readError) != "" {
-				if probe.IsDisabledSync() {
+			if !openSig.Peek() || c.WindowHidden().Peek() || dis.Peek() || dis.syncNow() || ro.hasStatusPeek() {
+				if dis.syncNow() {
 					closePopup(false)
 				}
 				return
@@ -413,7 +404,7 @@ func mountTreeSelect(
 			}
 			nodes := readers.UntrackValue(readRaw)
 			if multi {
-				if updated, changed := pickercore.ToggleLiveTree(nodes, multiple.Peek(), id, ui.Untrack(readCascade), inspectTreeSelectNode); changed {
+				if updated, changed := pickercore.ToggleLiveTree(nodes, multiple.Peek(), id, cascade, inspectTreeSelectNode); changed {
 					multiple.Set(updated)
 					ro.notifyChange()
 				}
@@ -442,8 +433,8 @@ func mountTreeSelect(
 		}
 
 		toggleExpand := func(id string, keepFocus bool) {
-			if !alive || !writable || disReader.Peek() || probe.IsDisabledSync() || (available != nil && !available()) {
-				if probe.IsDisabledSync() {
+			if !alive || !writable || dis.Peek() || dis.syncNow() || (available != nil && !available()) {
+				if dis.syncNow() {
 					closePopup(false)
 				}
 				return
@@ -453,7 +444,7 @@ func mountTreeSelect(
 			if !info.Found || info.Blocked || !info.HasChildren {
 				return
 			}
-			state.SetExpanded(id, !state.expandedPeek(id))
+			state.Toggle(id)
 			if keepFocus {
 				c.Post(func() {
 					if alive && openSig.Peek() {
@@ -462,16 +453,6 @@ func mountTreeSelect(
 				})
 			}
 		}
-
-		var pressedInFrame bool
-		frame.ObserveInput(func(ev ui.InputEvent) {
-			switch ev.Kind {
-			case ui.InputPointerDown:
-				pressedInFrame = true
-			case ui.InputPointerUp:
-				c.Post(func() { pressedInFrame = false })
-			}
-		})
 
 		ui.Watch(openSig.Get, func(open, prev bool) {
 			if !alive {
@@ -493,52 +474,48 @@ func mountTreeSelect(
 				ui.Text(func() string {
 					ss := summaryMemo.Get()
 					if !ss.hasSelection {
-						return ro.placeholder(c)
+						return ro.placeholderText(c)
 					}
 					if multi {
 						return ss.firstLabel
 					}
 					return ss.label
-				}).Style(s.Dynamic(func() s.Attr {
-					tok := *tokens.Get()
-					col := tok.Text.Primary
-					if !summaryMemo.Get().hasSelection {
-						col = tok.Text.Muted
-					}
-					return s.Of(
-						s.Grow(1),
-						s.MinWidth(0),
-						s.SingleLine(true),
-						s.Ellipsis("…"),
-						s.TextColor(col),
-						s.Disabled(s.TextColor(tok.Disabled.Text)),
-					)
-				})).AccessHidden(true)
+				}).Style(
+					s.Grow(1),
+					s.MinWidth(0),
+					s.SingleLine(true),
+					s.Ellipsis("…"),
+					s.TextColor(func() s.Color {
+						tok := tokens.Get()
+						if !writable || dis.Get() {
+							return tok.Disabled.Text
+						}
+						if !summaryMemo.Get().hasSelection {
+							return tok.Text.Muted
+						}
+						return tok.Text.Primary
+					}),
+				).AccessHidden(true)
 
 				ui.Show(func() bool { return summaryMemo.Get().overflowBadge != "" }, func() {
 					ui.Text(func() string { return summaryMemo.Get().overflowBadge }).
-						Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.FontFeatures("tnum"), s.TextColor(tokens.Get().Text.Secondary), s.NoShrink(true))
-						})).
+						Style(s.FontFeatures("tnum"), paintutil.SecondaryText(tokens), s.NoShrink(true)).
 						AccessHidden(true)
 				})
 			}
 
-			trigger := selectTrigger(ro, openSig, ui.PopupTree, tokens, func() {
+			trigger := selectTrigger(ro, writable, openSig, ui.PopupTree, tokens, func() {
 				ui.DynamicOn(func() bool { return multi && hasSelection.Get() }, func(hasChip bool) {
 					if hasChip {
-						chip := ui.Row().Style(s.Dynamic(func() s.Attr {
-							tok := *tokens.Get()
-							return s.Of(
-								s.MinWidth(0),
-								s.Grow(1),
-								s.Height(26),
-								s.Padding(0, 8),
-								s.Gap(8),
-								s.Align(s.Center),
-								s.Radius(tok.Radius.Small),
-							)
-						}))
+						chip := ui.Row().Style(
+							s.MinWidth(0),
+							s.Grow(1),
+							s.Height(26),
+							s.Padding(0, 8),
+							s.Gap(8),
+							s.Align(s.Center),
+							s.Radius(func() float32 { return tokens.Get().Radius.Small }),
+						)
 						styleSelectChip(chip, tokens).Children(renderValueContent)
 						return
 					}
@@ -548,36 +525,35 @@ func mountTreeSelect(
 
 			triggerEl = trigger
 			trigger.Value(func() string { return summaryMemo.Get().label })
-			trigger.Style(s.Dynamic(func() s.Attr {
-				tok := *tokens.Get()
-				hasChip := multi && hasSelection.Get()
-				base := s.Of(
-					s.Direction(s.Horizontal),
-					s.MinWidth(0),
-					s.Grow(1),
-					s.Height(button.Medium.Height()-2),
-					s.Align(s.Center),
-					s.TextColor(tok.Text.Primary),
-					s.Disabled(s.TextColor(tok.Disabled.Text)),
-				)
-				if hasChip {
-					return s.Of(base, s.Padding(3, 0, 3, 0), s.PaddingStart(4), s.PaddingEnd(2))
-				}
-				return s.Of(base, s.Padding(0, 12), s.Gap(8))
-			}))
+			trigger.Style(
+				s.Direction(s.Horizontal),
+				s.MinWidth(0),
+				s.Grow(1),
+				s.Height(button.Medium.Height()-2),
+				s.Align(s.Center),
+				s.TextColor(func() s.Color {
+					tok := tokens.Get()
+					if !writable || dis.Get() {
+						return tok.Disabled.Text
+					}
+					return tok.Text.Primary
+				}),
+				s.Dynamic(func() s.Attr {
+					if multi && hasSelection.Get() {
+						return s.Of(s.Padding(3, 0, 3, 0), s.PaddingStart(4), s.PaddingEnd(2))
+					}
+					return s.Of(s.Padding(0, 12), s.Gap(8))
+				}),
+			)
 
-			trigGuard := guardPickerPress(trigger, probe, disReader.Peek)
-			trigger.OnClick(func() {
-				if !trigGuard.AllowClick() {
-					return
-				}
+			bindPickerClick(trigger, dis, true, nil, func() {
 				togglePopup()
 				if trigger.Valid() && !openSig.Peek() {
 					trigger.Focus()
 				}
 			})
 			trigger.OnFocus(func(on bool) {
-				if !alive || on || !openSig.Peek() || pressedInFrame {
+				if !alive || on || !openSig.Peek() || dis.pressedIn() {
 					return
 				}
 				if panelEl.Valid() && ui.Untrack(panelEl.FocusWithin) {
@@ -588,7 +564,7 @@ func mountTreeSelect(
 			trigger.OnShortcut(0, ui.KeyDown, func() { openPopup(true) })
 			trigger.OnShortcut(0, ui.KeyUp, func() { openPopup(true) })
 
-			getClearEl = mountSelectClear(c, frame, ro, writable, probe, tokens, hasSelection, func() {
+			getClearEl = mountSelectClear(c, frame, ro, writable, dis, tokens, hasSelection, func() {
 				if multi {
 					updated, _ := pickercore.ClearIDs(multiple.Peek())
 					multiple.Set(updated)
@@ -598,13 +574,13 @@ func mountTreeSelect(
 				closePopup(true)
 			})
 
-			mountSelectDisclosure(ro, openSig, writable, tokens, probe, togglePopup)
+			mountSelectDisclosure(ro, openSig, writable, tokens, dis, togglePopup)
 		})
 
 		ui.Show(openSig, func() {
 			available = overlay.WatchAnchorWith(frame, overlay.WatchAnchorOptions{
 				Open:     openSig,
-				Disabled: disReader,
+				Disabled: dis,
 				Discard: func() {
 					closePopup(false)
 				},
@@ -627,30 +603,20 @@ func mountTreeSelect(
 				})
 
 				panel.Role(ui.RolePopup).KeepFocus()
-				panel.Direction(dirReader.Peek())
-				readers.WatchSnapshot(dirReader.Get, func(next, _ ui.Direction) {
-					if panel.Valid() {
-						panel.Direction(next)
-					}
-				})
-				panel.MaterialFunc(func() ui.Material {
-					return tokens.Get().FloatingMaterial()
-				})
-				panel.Style(s.Dynamic(func() s.Attr {
-					tok := *tokens.Get()
-					sz := winSize.Get()
-					r := anchorLayout.Bounds().Get()
-					if r.W == 0 && r.H == 0 && frame.Valid() {
-						r = frame.Bounds()
-					}
-					panelW := pickercore.PopupWidth(sz.Width, r.W, ro.readPopupWidth(), 160, selectPopupEdge)
-					return s.Of(
-						tok.FloatingStyle(),
-						s.MinWidth(0),
-						s.Width(panelW),
-						s.Padding(selectPopupPadding),
-					)
-				}))
+				mount.MirrorDirection(panel, dirReader)
+				paintutil.FloatingSurface(panel, tokens)
+				panel.Style(
+					s.MinWidth(0),
+					s.Padding(selectPopupPadding),
+					s.Width(func() float32 {
+						sz := winSize.Get()
+						r := anchorLayout.Bounds().Get()
+						if r.W == 0 && r.H == 0 && frame.Valid() {
+							r = frame.Bounds()
+						}
+						return pickercore.PopupWidth(sz.Width, r.W, ro.popupWidth, 160, selectPopupEdge)
+					}),
+				)
 
 				roomMemo := ui.NewMemo(func() float32 {
 					sz := winSize.Get()
@@ -678,7 +644,7 @@ func mountTreeSelect(
 						return true
 					}
 					if k.Mods == 0 && getClearEl != nil {
-						if clr := getClearEl(); clr.Valid() && !disReader.Peek() && !ui.Untrack(ro.readLoading) {
+						if clr := getClearEl(); clr.Valid() && !dis.Peek() && !readers.PeekBool(ro.loading) {
 							closePopup(false)
 							clr.Focus()
 							return true
@@ -688,17 +654,17 @@ func mountTreeSelect(
 				})
 
 				panel.OnPressOutside(func() {
-					if alive && openSig.Peek() && !pressedInFrame {
+					if alive && openSig.Peek() && !dis.pressedIn() {
 						closePopup(false)
 					}
 				})
 
 				panel.OnFocusLeave(func() {
-					if !alive || !openSig.Peek() || pressedInFrame {
+					if !alive || !openSig.Peek() || dis.pressedIn() {
 						return
 					}
 					// Keep popup open if focus moved to trigger while status/empty is shown.
-					if (ui.Untrack(ro.readLoading) || ui.Untrack(ro.readError) != "" || func() bool {
+					if (ro.hasStatusPeek() || func() bool {
 						sn := popupSnapMemo.Peek()
 						return sn == nil || len(sn.navigable) == 0
 					}()) && triggerEl.Valid() && ui.Untrack(triggerEl.Focused) {
@@ -710,31 +676,35 @@ func mountTreeSelect(
 
 				// Reconcile tree focus whenever the popup opens, status changes, or
 				// collapsing a branch hides the currently focused row.
-				type focusEnv struct {
-					showStatus bool
-					sn         *treePopupSnap
-					ver        uint64
-				}
-				focusInitialized := false
-				readers.WatchSnapshot(func() focusEnv {
+				var (
+					focusInitialized bool
+					lastShowStatus   bool
+					lastSnap         *treePopupSnap
+					lastVer          uint64
+					focusRev         uint64
+				)
+				ui.OnCleanup(func() { lastSnap = nil })
+				readers.WatchUint64(func() uint64 {
 					var ver uint64
 					if v := state.ensureVer(); v != nil {
 						ver = v.Get()
 					}
-					return focusEnv{
-						showStatus: ro.readLoading() || ro.readError() != "",
-						sn:         popupSnapMemo.Get(),
-						ver:        ver,
+					showStatus := ro.hasStatus()
+					sn := popupSnapMemo.Get()
+					if !focusInitialized || showStatus != lastShowStatus || sn != lastSnap || ver != lastVer {
+						lastShowStatus, lastSnap, lastVer = showStatus, sn, ver
+						focusRev++
 					}
-				}, func(env, _ focusEnv) {
+					return focusRev
+				}, func(_, _ uint64) {
 					if !alive || !openSig.Peek() {
 						return
 					}
 					wasInit := focusInitialized
 					focusInitialized = true
-					if env.showStatus || env.sn == nil || len(env.sn.navigable) == 0 {
+					if lastShowStatus || lastSnap == nil || len(lastSnap.navigable) == 0 {
 						// Keep popup readable while returning vanished row focus to trigger.
-						if wasInit && triggerEl.Valid() && !disReader.Peek() {
+						if wasInit && triggerEl.Valid() && !dis.Peek() {
 							c.Post(func() {
 								if alive && openSig.Peek() && triggerEl.Valid() {
 									triggerEl.Focus()
@@ -743,7 +713,7 @@ func mountTreeSelect(
 						}
 						return
 					}
-					target, visible := env.sn.index.ResolveFocus(state.expandedPeek, activeIDSig.Peek(), peekFirstSelected())
+					target, visible := lastSnap.index.ResolveFocus(isExpandedPeek, activeIDSig.Peek(), peekFirstSelected())
 					if target == "" {
 						return
 					}
@@ -760,7 +730,7 @@ func mountTreeSelect(
 				})
 
 				readShowStatus := func() bool {
-					return ro.readLoading() || ro.readError() != ""
+					return ro.hasStatus()
 				}
 
 				treeBody := func() {
@@ -768,11 +738,7 @@ func mountTreeSelect(
 						Role(ui.RoleTree).
 						Multiselectable(multi).
 						Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(2, 4, 6, 4))
-					if ro.labelDyn {
-						treeRoot.Label(ro.readLabel)
-					} else if ro.initLabel != "" {
-						treeRoot.Label(ro.initLabel)
-					}
+					mount.BindLabel(treeRoot, ro.label)
 					if triggerEl.Valid() {
 						triggerEl.Controls(treeRoot)
 					}
@@ -781,7 +747,7 @@ func mountTreeSelect(
 						if !alive || !openSig.Peek() || k.Mods != 0 {
 							return false
 						}
-						if probe.IsDisabledSync() || (available != nil && !available()) {
+						if dis.syncNow() || (available != nil && !available()) {
 							closePopup(false)
 							return true
 						}
@@ -887,7 +853,7 @@ func mountTreeSelect(
 						return false
 					})
 
-					visibleIDsMemo := readers.MemoFunc(func() []string {
+					visibleIDsMemo := ui.NewMemoFunc(func() []string {
 						sn := popupSnapMemo.Get()
 						if sn == nil {
 							return nil
@@ -899,13 +865,13 @@ func mountTreeSelect(
 					var branchCheckboxMemo *ui.Memo[bool]
 					var reduceChecks ui.Reader[bool]
 					if multi {
-						reduceChecks = treeCheckReduced(ro.reduced, snapMemo, readCascade)
-						countsMemo = readers.MemoFunc(func() []pickercore.TreeCounts {
+						reduceChecks = treeCheckReduced(ro.reduced, snapMemo)
+						countsMemo = ui.NewMemoFunc(func() []pickercore.TreeCounts {
 							sn := popupSnapMemo.Get()
 							if sn == nil {
 								return nil
 							}
-							return slices.Clone(sn.index.ComputeCounts(multiple.Get(), readCascade()))
+							return slices.Clone(sn.index.ComputeCounts(multiple.Get(), cascade))
 						}, slices.Equal)
 						branchCheckboxMemo = ui.NewMemo(func() bool {
 							sn := popupSnapMemo.Get()
@@ -917,7 +883,7 @@ func mountTreeSelect(
 					}
 
 					treeRoot.Children(func() {
-						ui.For(visibleIDsMemo.Get, func(id string) string { return id }, func(nodeID string) {
+						mount.ForStrings(visibleIDsMemo.Get, func(nodeID string) {
 							if !multi {
 								mountSingleTreeRow(
 									nodeID,
@@ -926,7 +892,7 @@ func mountTreeSelect(
 									readRaw,
 									single,
 									tokens,
-									probe,
+									dis,
 									dirReader,
 									rowEls,
 									activeIDSig,
@@ -947,7 +913,7 @@ func mountTreeSelect(
 								reduceChecks,
 								readRaw,
 								tokens,
-								probe,
+								dis,
 								dirReader,
 								rowEls,
 								activeIDSig,
@@ -963,18 +929,12 @@ func mountTreeSelect(
 							sn := popupSnapMemo.Get()
 							return sn == nil || len(sn.index.Nodes) == 0
 						}, func() {
-							ui.Text(func() string {
-								return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectEmpty", nil)
-							}).Style(s.Dynamic(func() s.Attr {
-								return s.Of(s.Padding(8, 12), s.TextColor(tokens.Get().Text.Muted))
-							}))
+							ui.Text(i18n.Live(c, "selectEmpty")).Style(s.Padding(8, 12), paintutil.MutedText(tokens))
 						})
 					})
 				}
 
-				ui.ScrollView().Style(s.Dynamic(func() s.Attr {
-					return s.Of(s.Width(s.Fill), s.MaxHeight(roomMemo.Get()))
-				})).Children(func() {
+				ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(roomMemo.Get)).Children(func() {
 					ui.DynamicOn(readShowStatus, func(hasStatus bool) {
 						if hasStatus {
 							mountSelectStatus(c, ro, tokens)
@@ -990,13 +950,13 @@ func mountTreeSelect(
 							popupSnapMemo,
 							ro,
 							tokens,
-							probe,
+							dis,
 							roomMemo,
 							func() bool {
 								if available != nil && !available() {
 									return false
 								}
-								if probe.IsDisabledSync() {
+								if dis.syncNow() {
 									closePopup(false)
 									return false
 								}
@@ -1006,7 +966,7 @@ func mountTreeSelect(
 								refocusTree = true
 								sn := popupSnapMemo.Peek()
 								if sn != nil {
-									if target, _ := sn.index.ResolveFocus(state.expandedPeek, activeIDSig.Peek(), peekFirstSelected()); target != "" {
+									if target, _ := sn.index.ResolveFocus(isExpandedPeek, activeIDSig.Peek(), peekFirstSelected()); target != "" {
 										c.Post(func() {
 											if alive && openSig.Peek() {
 												focusRow(target)
@@ -1031,7 +991,7 @@ func mountSingleTreeRow(
 	readRaw func() []TreeSelectNode,
 	single *ui.Signal[string],
 	tokens ui.Reader[*theme.Tokens],
-	probe *paintutil.ControlProbe,
+	dis *pickerDisabled,
 	dirReader ui.Reader[ui.Direction],
 	rowEls map[string]ui.Element,
 	activeIDSig *ui.Signal[string],
@@ -1136,17 +1096,16 @@ func mountSingleTreeRow(
 
 		row.Checked(readSelected).AccessSelected(readSelected)
 
-		rowGuard := styleSelectOptionRow(
+		allowClick := styleSelectOptionRow(
 			row,
 			readChoice,
 			readSelected,
 			false,
-			readers.False,
+			false,
 			readHighlighted,
 			readReserveIcon,
-			func() pickercore.Query { return pickercore.Query{} },
+			func() searchmatch.Query { return searchmatch.Query{} },
 			optionVisuals{Reader: tokens},
-			probe,
 			func() {
 				arrow := ui.Box().
 					Style(s.Size(20, 20), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).
@@ -1158,11 +1117,7 @@ func mountSingleTreeRow(
 				arrow.Children(func() {
 					ui.Show(hasKids, func() {
 						if !blocked {
-							arrowGuard := guardPickerPress(arrow, probe, nil)
-							arrow.OnClick(func() {
-								if !arrowGuard.AllowClick() {
-									return
-								}
+							bindPickerClick(arrow, dis, false, nil, func() {
 								toggleExpand(nodeID, true)
 							})
 						}
@@ -1181,17 +1136,18 @@ func mountSingleTreeRow(
 			nil,
 		)
 
-		row.Style(s.Dynamic(func() s.Attr {
+		row.Style(s.PaddingStart(func() float32 {
 			nd, _, _ := readNode()
-			return s.PaddingStart(pickercore.TreeRowIndent(nd.Depth, 12, treeIndent, treeMaxIndent))
+			return pickercore.TreeRowIndent(nd.Depth, 12, treeIndent, treeMaxIndent)
 		}))
 
 		if !blocked {
 			row.OnClick(func() {
-				if !rowGuard.AllowClick() {
-					if probe.IsDisabledSync() {
-						confirmID(nodeID)
-					}
+				if !allowClick() {
+					return
+				}
+				if dis.syncNow() {
+					confirmID(nodeID)
 					return
 				}
 				if available != nil && !available() {

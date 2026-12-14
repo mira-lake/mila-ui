@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 var busyShieldStyle = s.Of(
@@ -18,17 +19,15 @@ var busyShieldStyle = s.Of(
 	s.ZIndex(100),
 )
 
-func mountBusyShield(readBusy func() bool, busyDyn, staticBusy bool) {
-	if !staticBusy && !busyDyn {
+func mountBusyShield(busy prop.Bool) {
+	if busy == nil {
 		return
 	}
-	shield := ui.ButtonBase().
+	ui.ButtonBase().
 		Style(busyShieldStyle).
 		Disabled(true).
-		AccessHidden(true)
-	if !staticBusy {
-		shield.Hidden(func() bool { return !readBusy() })
-	}
+		AccessHidden(true).
+		Hidden(func() bool { return !busy() })
 }
 
 func busyArc(ink ui.Reader[s.Color], disabled ui.Reader[bool], reduced ui.Reader[bool]) ui.Element {
@@ -78,28 +77,48 @@ func busyArc(ink ui.Reader[s.Color], disabled ui.Reader[bool], reduced ui.Reader
 		cancelStep()
 	})
 
-	type arcEnv struct {
-		hidden   bool
-		active   bool
-		inView   bool
-		disabled bool
-		reduced  bool
-		ink      s.Color
-		pace     any
-	}
-	initEnv := false
-	readers.WatchSnapshot(func() arcEnv {
-		return arcEnv{
-			hidden:   hidden.Get(),
-			active:   active.Get(),
-			inView:   inView.Get(),
-			disabled: disabled.Get(),
-			reduced:  reduced.Get(),
-			ink:      ink.Get(),
-			pace:     pace.Get(),
+	var (
+		initEnv   bool
+		lastFlags uint8
+		lastInk   s.Color
+		lastPace  motion.FramePace
+		envRev    uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		hid := hidden.Get()
+		act := active.Get()
+		iv := inView.Get()
+		dis := disabled.Get()
+		red := reduced.Get()
+		col := ink.Get()
+		pc := pace.Get()
+		var flags uint8
+		if hid {
+			flags |= 1 << 0
 		}
-	}, func(next, _ arcEnv) {
-		if next.hidden || !next.active || !next.inView || next.disabled || next.reduced {
+		if act {
+			flags |= 1 << 1
+		}
+		if iv {
+			flags |= 1 << 2
+		}
+		if dis {
+			flags |= 1 << 3
+		}
+		if red {
+			flags |= 1 << 4
+		}
+		if !initEnv || flags != lastFlags || col != lastInk || pc != lastPace {
+			lastFlags, lastInk, lastPace = flags, col, pc
+			envRev++
+		}
+		paused := hid || !act || !iv || dis || red
+		if paused {
+			return (envRev << 1) | 1
+		}
+		return envRev << 1
+	}, func(next, _ uint64) {
+		if next&1 != 0 {
 			cancelStep()
 		}
 		if initEnv && arc.Valid() {

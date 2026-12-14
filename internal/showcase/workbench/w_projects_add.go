@@ -185,18 +185,20 @@ func (f *projectAddForm) destination(clone bool) {
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline)).Children(func() {
 		ui.Text(title).Style(ink.labelStyle, ink.primary)
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceTight)).Children(func() {
-			picker.Select(f.node, projectNodeSelectOptions(f.nodes, locale), picker.SelectOptions{
-				Label: nodeLabel, Placeholder: wbText(locale, "选择节点", "Select node"), PopupWidth: projectsNodePopupWidth,
-				InvalidFunc: f.invalid("node"), ReduceMotion: f.reduced,
-				OnChange: func() {
-					if !f.current() {
-						return
-					}
-					f.Draft.NodeID = f.node.Peek()
-					f.syncDraftNodeChange()
-					f.refreshSource()
-				},
-			}).Style(s.Width(projectsNodeSelectWidth), s.NoShrink(true))
+			wbWithReduced(f.reduced, func() {
+				picker.Select(f.node, projectNodeSelectOptions(f.nodes, locale), picker.SelectOptions{
+					Label: prop.Str(nodeLabel), Placeholder: wbProp(locale, "选择节点", "Select node"), PopupWidth: projectsNodePopupWidth,
+					Invalid: f.invalid("node"),
+					OnChange: func() {
+						if !f.current() {
+							return
+						}
+						f.Draft.NodeID = f.node.Peek()
+						f.syncDraftNodeChange()
+						f.refreshSource()
+					},
+				}).Style(s.Width(projectsNodeSelectWidth), s.NoShrink(true))
+			}, s.NoShrink(true))
 			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 				ui.DynamicOn(f.source.Get, func(st *pathpicker.State) {
 					id := f.node.Peek()

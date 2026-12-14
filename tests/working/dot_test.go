@@ -12,6 +12,7 @@ import (
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
@@ -19,26 +20,17 @@ import (
 func TestDotFootprintCycleAndNativeSamples(t *testing.T) {
 	for _, dark := range []bool{false, true} {
 		t.Run(fmt.Sprint(dark), func(t *testing.T) {
-			ref := working.MetricsRef{Round: "4", Window: "sample"}
-			o := working.BarOptions{Visible: true, Status: "Working", AnimateActivity: true, Activity: working.ActivityCodex,
-				MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{
-					{ID: "elapsed", Label: "Elapsed", Value: "1m 24s", Known: true},
-					{ID: "total", Label: "Total", Value: "24.8k Token", Known: true},
-				}}},
-			}
 			builds := 0
-
-			observe := func() working.ActivityOptions {
-				return working.ActivityOptions{Variant: o.Activity, Active: o.AnimateActivity, ReduceMotion: o.ReduceMotion}
-			}
-			data := ui.NewSignalFunc(observe(), nil)
+			active := ui.NewSignal(true)
+			policy := ui.NewSignal(motion.Policy{})
 			tt := newWindow(t, func() {
 				builds++
 				ui.Current().SetTheme(theme.Theme(dark))
+				motion.Adopt(policy)
 				ui.Column().Style(st.Size(st.Fill), st.Padding(16)).Children(func() {
 					ui.Row().Style(st.Width(st.Fill), st.Height(36)).Style(st.Padding(0, 10), st.Align(st.Center)).Style(st.Gap(7)).Children(func() {
-						working.WorkingActivity(data)
-						ui.Text(o.Status)
+						working.WorkingActivity(active, working.ActivityOptions{Variant: working.ActivityCodex})
+						ui.Text("Working")
 					})
 				})
 			}, 480, 72)
@@ -71,8 +63,7 @@ func TestDotFootprintCycleAndNativeSamples(t *testing.T) {
 			if !bytes.Equal(initial, tt.Image().Pix) {
 				t.Fatal("two-second cycle did not return to the original frame")
 			}
-			o.ReduceMotion = true
-			data.Set(observe())
+			policy.Set(motion.Policy{ReduceMotion: true})
 			tt.Frame()
 			saveDotSample(t, tt, fmt.Sprintf("dot-dark-%v-static", dark))
 			still := append([]byte(nil), tt.Image().Pix...)

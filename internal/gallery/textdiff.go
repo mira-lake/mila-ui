@@ -113,7 +113,7 @@ func renderTextDiff(d *textDiffDemo, preview bool) {
 			if !preview {
 				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
 					options := []picker.SelectOption{{ID: "combined", Label: galleryText(c.Locale(), "textDiffCombined")}, {ID: "original", Label: galleryText(c.Locale(), "textDiffOriginal")}, {ID: "replacement", Label: galleryText(c.Locale(), "textDiffReplacement")}}
-					picker.Select(d.Display, options, picker.SelectOptions{Label: galleryText(c.Locale(), "textDiffDisplay")}).Style(style.Width(140))
+					picker.Select(d.Display, options, picker.SelectOptions{Label: prop.Str(galleryText(c.Locale(), "textDiffDisplay"))}).Style(style.Width(140))
 					ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
 						button.CopyButton(galleryText(c.Locale(), "textDiffCopyOriginal"), func() string {
 							if snap := d.Comparison.Get(); snap != nil {

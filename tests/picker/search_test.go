@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -27,10 +28,9 @@ func TestSearchSelectionConfirmationAndCancellation(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12), s.Gap(12)).Children(func() {
 			picker.SearchSelect(query, selected, options, picker.SearchOptions{
-				Label:        "搜索",
-				LoadingFunc:  loading.Get,
-				DisabledFunc: disabled.Get,
-				ErrorFunc: func() string {
+				Label:   prop.Str("搜索"),
+				Loading: loading.Get,
+				Error: func() string {
 					if failed.Get() {
 						return "合成错误"
 					}
@@ -40,7 +40,7 @@ func TestSearchSelectionConfirmationAndCancellation(t *testing.T) {
 					selected.Set(id)
 					count++
 				},
-			})
+			}).Disabled(disabled)
 			ui.Button("其它焦点")
 		})
 	}, testkit.WithSize(390, 500), testkit.WithMode(theme.AppearanceDark))
@@ -103,7 +103,7 @@ func TestSearchSelectRetainsRowsAcrossGroupAndAvailabilityChanges(t *testing.T) 
 	var selected string
 	h := testkit.New(t, func() {
 		picker.SearchSelect(ui.NewSignal(""), "", options, picker.SearchOptions{
-			Label: "Directory", BlockedReasonFunc: blocked.Get,
+			Label: prop.Str("Directory"), BlockedReason: blocked.Get,
 			OnSelect: func(id string) { selected = id },
 		})
 	}, testkit.WithSize(480, 640))
@@ -142,13 +142,13 @@ func TestSearchSelectFollowsLocaleAndHonorsExplicitCopy(t *testing.T) {
 	emptyText := ui.NewSignal("")
 	h := testkit.New(t, func() {
 		picker.SearchSelect(query, "", []picker.SearchOption(nil), picker.SearchOptions{
-			Label:           "Directory",
-			LoadingFunc:     loading.Get,
-			ErrorFunc:       errText.Get,
-			PlaceholderFunc: ph.Get,
-			LoadingTextFunc: loadText.Get,
-			ErrorPrefixFunc: errPrefix.Get,
-			EmptyTextFunc:   emptyText.Get,
+			Label:       prop.Str("Directory"),
+			Loading:     loading.Get,
+			Error:       errText.Get,
+			Placeholder: ph.Get,
+			LoadingText: loadText.Get,
+			ErrorPrefix: errPrefix.Get,
+			EmptyText:   emptyText.Get,
 		})
 	}, testkit.WithSize(450, 320))
 
@@ -224,29 +224,5 @@ func TestChoicesInNarrowContainer(t *testing.T) {
 	h.MustClick(long)
 	if mode.Peek() != 1 {
 		t.Fatal("wrapped segment not selectable")
-	}
-}
-
-func TestSearchSelectRebindRetainsOnlyCallerQuery(t *testing.T) {
-	oldQuery := ui.NewSignal("")
-	newQuery := ui.NewSignal("")
-	activeQuery := ui.NewSignal(oldQuery)
-	selected := ui.NewSignal("")
-	options := []picker.SearchOption{{ID: "a", Label: "Alpha"}}
-	h := testkit.New(t, func() {
-		picker.SearchSelect(oldQuery, selected, options, picker.SearchOptions{
-			Label:     "Choice",
-			QueryFunc: activeQuery.Get,
-			OnSelect:  func(id string) { selected.Set(id) },
-		})
-	}, testkit.WithSize(320, 400))
-
-	pickerClickRole(t, h.Tester, ui.RoleComboBox, "Choice")
-	h.Type("Al")
-	activeQuery.Set(newQuery)
-	h.Frame()
-	h.Key(0, ui.KeyEnter)
-	if oldQuery.Peek() != "Al" || newQuery.Peek() != "" || selected.Peek() != "" || h.HasText("Alpha") {
-		t.Fatalf("replacement inherited an open search: old=%q new=%q selected=%q", oldQuery.Peek(), newQuery.Peek(), selected.Peek())
 	}
 }

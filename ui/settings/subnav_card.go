@@ -124,44 +124,18 @@ func renderCardSubNav(
 			}),
 		)
 
-	// Rotate across a fixed pool of mirror signals per host-binding transition
-	// so tabs.Tabs detects ActiveIDFunc swaps (including A -> B and A -> nil -> A)
-	// through SelectedIDFunc without mutating an explicit missing/disabled caller ID
-	// or allocating signals inside reactive bindings.
-	initID := resolvedIDMemo.Peek()
-	var proxyPool [8]*ui.Signal[string]
-	for i := range proxyPool {
-		proxyPool[i] = ui.NewSignal(initID)
-	}
-	var mirrorHost *ui.Signal[string]
-	proxyIdx := -1
-	selectedProxyMemo := ui.NewMemo(func() *ui.Signal[string] {
-		host := activeSigMemo.Get()
-		if proxyIdx < 0 || host != mirrorHost {
-			mirrorHost = host
-			proxyIdx = (proxyIdx + 1) % len(proxyPool)
-		}
-		return proxyPool[proxyIdx]
-	})
+	selectedProxy := ui.NewSignal(resolvedIDMemo.Peek())
 
-	lastTabID := initID
-	type selection struct {
-		proxy *ui.Signal[string]
-		id    string
-	}
-	readers.WatchSnapshot(func() selection {
-		return selection{selectedProxyMemo.Get(), resolvedIDMemo.Get()}
-	}, func(cur, _ selection) {
-		if cur.id != "" && lastTabID != "" && lastTabID != cur.id && o.Scroll == nil {
+	lastTabID := resolvedIDMemo.Peek()
+	readers.WatchSnapshot(resolvedIDMemo.Get, func(curID, _ string) {
+		if curID != "" && lastTabID != "" && lastTabID != curID && o.Scroll == nil {
 			panelScroll.ScrollTo(0, 0)
 		}
-		if cur.id != "" {
-			lastTabID = cur.id
+		if curID != "" {
+			lastTabID = curID
 		}
-		for _, p := range proxyPool {
-			if p.Peek() != cur.id {
-				p.Set(cur.id)
-			}
+		if selectedProxy.Peek() != curID {
+			selectedProxy.Set(curID)
 		}
 	})
 
@@ -196,34 +170,46 @@ func renderCardSubNav(
 	}
 
 	layout.Children(func() {
-		t := tabs.Tabs(selectedProxyMemo.Peek(), tabItems, tabs.Options{
-			SelectedIDFunc:   selectedProxyMemo.Get,
-			LabelFunc:        readLabel,
-			Variant:          tabs.Plucked,
-			StripInset:       cardSubNavStripInset,
-			MountActiveOnly:  true,
-			FillContent:      false,
-			DisabledFunc:     ownDisabled,
-			ReduceMotionFunc: reduced.Get,
-			OnSelect: func(next string) {
-				if probe.IsDisabledSync() || hostDisabled.Peek() {
-					return
-				}
-				activeSig := activeSigMemo.Peek()
-				if activeSig.Peek() != next {
-					if o.Scroll == nil {
-						panelScroll.ScrollTo(0, 0)
-					}
-					lastTabID = next
-					activeSig.Set(next)
-					if o.OnChange != nil {
-						o.OnChange(next)
-					}
-				}
-			},
-		})
-		t.Style(
-			s.Gap(0),
+		theme.WithReducedMotion(reduced, func() {
+			ui.DynamicOn(activeSigMemo.Get, func(host *ui.Signal[string]) {
+				t := tabs.Tabs(selectedProxy, tabItems, tabs.Options{
+					Label:           readLabel,
+					Variant:         tabs.Plucked,
+					StripInset:      cardSubNavStripInset,
+					MountActiveOnly: true,
+					FillContent:     false,
+					OnSelect: func(next string) {
+						if probe.IsDisabledSync() || hostDisabled.Peek() || activeSigMemo.Peek() != host {
+							if cur := resolvedIDMemo.Peek(); selectedProxy.Peek() != cur {
+								selectedProxy.Set(cur)
+							}
+							return
+						}
+						if host.Peek() != next {
+							if o.Scroll == nil {
+								panelScroll.ScrollTo(0, 0)
+							}
+							lastTabID = next
+							host.Set(next)
+							if o.OnChange != nil {
+								o.OnChange(next)
+							}
+						}
+					},
+				}).Disabled(ownDisabled)
+				t.Style(
+					s.Gap(0),
+					s.Dynamic(func() s.Attr {
+						if boundedMemo.Get() {
+							return s.Of(s.Shrink(1), s.MinHeight(0))
+						}
+						return s.Of(s.Shrink(0), s.MinHeight(s.Auto))
+					}),
+				)
+			})
+		}).Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
 			s.Dynamic(func() s.Attr {
 				if boundedMemo.Get() {
 					return s.Of(s.Shrink(1), s.MinHeight(0))

@@ -589,7 +589,7 @@ func (s *State) composerAttachmentsSections() documentDetail {
 
 				ui.Row().Key("inline-anchors-toggle").Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(8)).Children(func() {
 					toggle.Switch(d.InlineAnchors, toggle.SwitchOptions{
-						Label: composerAttachmentsCopy(locale, "AnchorToggle"),
+						Label: prop.Str(composerAttachmentsCopy(locale, "AnchorToggle")),
 					})
 
 					ui.Text(composerAttachmentsCopy(locale, "AnchorToggle")).

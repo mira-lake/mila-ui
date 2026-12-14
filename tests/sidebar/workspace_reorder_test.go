@@ -171,19 +171,20 @@ func TestWorkspaceTreeThreeLevelDragReorderAndIsolation(t *testing.T) {
 	var data hostChanges
 	tt := testkit.New(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
-			data.track()
-			return projects, sidebar.WorkspaceTreeOptions{
-				Label:             "Workspace",
-				ShowWorktrees:     showWorktrees,
-				ReduceMotion:      true,
+		ui.DynamicOn(func() bool { data.track(); return showWorktrees }, func(sw bool) {
+			sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
+				data.track()
+				return projects
+			}, sidebar.WorkspaceTreeOptions{
+				Label:             prop.Str("Workspace"),
+				ShowWorktrees:     sw,
 				OnSelectWorktree:  func(_, wtID string) { defer data.refresh(); selectedWorktrees = append(selectedWorktrees, wtID) },
 				OnSelectSession:   func(_, _, sessID string) { defer data.refresh(); selectedSessions = append(selectedSessions, sessID) },
 				OnReorderProject:  applyProjectMove,
 				OnReorderWorktree: applyWorktreeMove,
 				OnReorderSession:  applySessionMove,
-			}
-		}).Style(s.Width(280)).Style(s.Height(720))
+			}).Style(s.Width(280)).Style(s.Height(720))
+		})
 	}, testkit.WithoutTheme(), testkit.WithSize(320, 760), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
 
@@ -313,42 +314,40 @@ func TestWorkspaceTreeDragGuardsCancelAndInteractions(t *testing.T) {
 	var data hostChanges
 	tt := testkit.New(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+		sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
 			data.track()
-			return projects, sidebar.WorkspaceTreeOptions{
-				Label:             "Workspace",
-				ShowWorktrees:     true,
-				Disabled:          treeDisabled,
-				DisableReorder:    disableReorder,
-				ReduceMotion:      true,
-				OnSelectWorktree:  func(_, wtID string) { defer data.refresh(); selectedWT = wtID },
-				OnSelectSession:   func(_, _, sessID string) { defer data.refresh(); selectedSess = sessID },
-				OnReorderProject:  func(string, int) { reorderCount++ },
-				OnReorderWorktree: func(string, string, int) { reorderCount++ },
-				OnReorderSession:  func(string, string, string, int) { reorderCount++ },
-				OnProjectTail: func(project sidebar.WorkspaceProject, row ui.Element) {
+			return projects
+		}, sidebar.WorkspaceTreeOptions{
+			Label:             prop.Str("Workspace"),
+			ShowWorktrees:     true,
+			DisableReorder:    func() bool { data.track(); return disableReorder },
+			OnSelectWorktree:  func(_, wtID string) { defer data.refresh(); selectedWT = wtID },
+			OnSelectSession:   func(_, _, sessID string) { defer data.refresh(); selectedSess = sessID },
+			OnReorderProject:  func(string, int) { reorderCount++ },
+			OnReorderWorktree: func(string, string, int) { reorderCount++ },
+			OnReorderSession:  func(string, string, string, int) { reorderCount++ },
+			OnProjectTail: func(project sidebar.WorkspaceProject, row ui.Element) {
 
-					sidebar.RowAction(row, "New · "+project.Label, icons.Plus()).OnClick(func() {
-						tailClicks++
-					})
-				},
-				OnSessionRow: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) {
-					if sess.ID != "s-a1" {
-						return
-					}
+				sidebar.RowAction(row, "New · "+project.Label, icons.Plus()).OnClick(func() {
+					tailClicks++
+				})
+			},
+			OnSessionRow: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) {
+				if sess.ID != "s-a1" {
+					return
+				}
 
-					menu.ActionMenu(&ctxMenu, menu.ActionMenuOptions{
-						ObjectID:    prop.Str(sess.ID),
-						ContextOnly: true,
-						Actions: func() []menu.ActionItem {
-							return []menu.ActionItem{
-								{ID: "rename", Label: "Rename"},
-							}
-						},
-					}, row)
-				},
-			}
-		}).Style(s.Width(280)).Style(s.Height(720))
+				menu.ActionMenu(&ctxMenu, menu.ActionMenuOptions{
+					ObjectID:    prop.Str(sess.ID),
+					ContextOnly: true,
+					Actions: func() []menu.ActionItem {
+						return []menu.ActionItem{
+							{ID: "rename", Label: "Rename"},
+						}
+					},
+				}, row)
+			},
+		}).Disabled(func() bool { data.track(); return treeDisabled }).Style(s.Width(280)).Style(s.Height(720))
 	}, testkit.WithoutTheme(), testkit.WithSize(320, 760), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
 
@@ -486,10 +485,9 @@ func TestWorkspaceTreeNilCallbacksIsolateDraggableLevels(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
-			Label:            "Workspace",
+		sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+			Label:            prop.Str("Workspace"),
 			ShowWorktrees:    true,
-			ReduceMotion:     true,
 			OnReorderProject: func(string, int) { projectMoves++ },
 			// OnReorderWorktree and OnReorderSession intentionally nil.
 		}).Style(s.Width(280)).Style(s.Height(720))
@@ -529,10 +527,9 @@ func TestWorkspaceTreeDragRecessedWellAndLiftedChromeModes(t *testing.T) {
 			tt := testkit.New(t, func() {
 				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
 				capturedTok = *theme.TokensOf().Peek()
-				sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
-					Label:            "Workspace",
+				sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+					Label:            prop.Str("Workspace"),
 					ShowWorktrees:    true,
-					ReduceMotion:     true,
 					OnReorderSession: func(string, string, string, int) {},
 				}).Style(s.Width(260)).Style(s.Height(420))
 			}, testkit.WithoutTheme(), testkit.WithSize(280, 440), testkit.WithReduceMotion(true)).Tester
@@ -628,10 +625,9 @@ func TestWorkspaceTreeTactileLiftNeighborShiftAndGroupTranslation(t *testing.T) 
 	projects := reorderSampleProjects()
 	tt := testkit.New(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
-			Label:             "Workspace",
+		sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+			Label:             prop.Str("Workspace"),
 			ShowWorktrees:     true,
-			ReduceMotion:      true,
 			OnReorderProject:  func(string, int) {},
 			OnReorderWorktree: func(string, string, int) {},
 			OnReorderSession:  func(string, string, string, int) {},
@@ -777,67 +773,66 @@ func TestWorkspaceTreeSpringSettleDropGlowDeclineAndPreLift(t *testing.T) {
 				ui.Box().Style(s.Width(280), s.Height(520))
 				return
 			}
-			sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+			sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
 				data.track()
-				return projects, sidebar.WorkspaceTreeOptions{
-					Label:           "Animated Workspace",
-					ShowWorktrees:   true,
-					AnimateChanges:  true,
-					Disabled:        disabled,
-					OnSelectSession: func(_, _, sessID string) { defer data.refresh(); selected = append(selected, sessID) },
-					OnReorderProject: func(projID string, to int) {
-						reorderEvents = append(reorderEvents, fmt.Sprintf("P:%s->%d", projID, to))
-						if !acceptMove {
+				return projects
+			}, sidebar.WorkspaceTreeOptions{
+				Label:           prop.Str("Animated Workspace"),
+				ShowWorktrees:   true,
+				AnimateChanges:  true,
+				OnSelectSession: func(_, _, sessID string) { defer data.refresh(); selected = append(selected, sessID) },
+				OnReorderProject: func(projID string, to int) {
+					reorderEvents = append(reorderEvents, fmt.Sprintf("P:%s->%d", projID, to))
+					if !acceptMove {
+						return
+					}
+					for i := range projects {
+						if projects[i].ID == projID {
+							projects = moveSliceAt(projects, i, to)
 							return
 						}
-						for i := range projects {
-							if projects[i].ID == projID {
-								projects = moveSliceAt(projects, i, to)
+					}
+				},
+				OnReorderWorktree: func(projID, wtID string, to int) {
+					reorderEvents = append(reorderEvents, fmt.Sprintf("W:%s->%d", wtID, to))
+					if !acceptMove {
+						return
+					}
+					for pi := range projects {
+						if projects[pi].ID != projID {
+							continue
+						}
+						for wi := range projects[pi].Worktrees {
+							if projects[pi].Worktrees[wi].ID == wtID {
+								projects[pi].Worktrees = moveSliceAt(projects[pi].Worktrees, wi, to)
 								return
 							}
 						}
-					},
-					OnReorderWorktree: func(projID, wtID string, to int) {
-						reorderEvents = append(reorderEvents, fmt.Sprintf("W:%s->%d", wtID, to))
-						if !acceptMove {
-							return
+					}
+				},
+				OnReorderSession: func(projID, wtID, sessID string, to int) {
+					reorderEvents = append(reorderEvents, fmt.Sprintf("%s->%d", sessID, to))
+					if !acceptMove {
+						return
+					}
+					for pi := range projects {
+						if projects[pi].ID != projID {
+							continue
 						}
-						for pi := range projects {
-							if projects[pi].ID != projID {
+						for wi := range projects[pi].Worktrees {
+							if projects[pi].Worktrees[wi].ID != wtID {
 								continue
 							}
-							for wi := range projects[pi].Worktrees {
-								if projects[pi].Worktrees[wi].ID == wtID {
-									projects[pi].Worktrees = moveSliceAt(projects[pi].Worktrees, wi, to)
+							for si := range projects[pi].Worktrees[wi].Sessions {
+								if projects[pi].Worktrees[wi].Sessions[si].ID == sessID {
+									projects[pi].Worktrees[wi].Sessions = moveSliceAt(projects[pi].Worktrees[wi].Sessions, si, to)
 									return
 								}
 							}
 						}
-					},
-					OnReorderSession: func(projID, wtID, sessID string, to int) {
-						reorderEvents = append(reorderEvents, fmt.Sprintf("%s->%d", sessID, to))
-						if !acceptMove {
-							return
-						}
-						for pi := range projects {
-							if projects[pi].ID != projID {
-								continue
-							}
-							for wi := range projects[pi].Worktrees {
-								if projects[pi].Worktrees[wi].ID != wtID {
-									continue
-								}
-								for si := range projects[pi].Worktrees[wi].Sessions {
-									if projects[pi].Worktrees[wi].Sessions[si].ID == sessID {
-										projects[pi].Worktrees[wi].Sessions = moveSliceAt(projects[pi].Worktrees[wi].Sessions, si, to)
-										return
-									}
-								}
-							}
-						}
-					},
-				}
-			}).Style(s.Width(280)).Style(s.Height(520))
+					}
+				},
+			}).Disabled(func() bool { data.track(); return disabled }).Style(s.Width(280)).Style(s.Height(520))
 		})
 	}, testkit.WithoutTheme(), testkit.WithSize(320, 560)).Tester
 	tt.Frame()
@@ -1048,40 +1043,37 @@ func TestWorkspaceTreeVirtualizedDragSafety(t *testing.T) {
 	scroll := ui.NewScrollState()
 	var movedID string
 	var movedTo int
-	reduceMotion := true
-
 	var data hostChanges
 	tt := testkit.New(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+		sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
 			data.track()
-			return projects, sidebar.WorkspaceTreeOptions{
-				Label:        "Virtual Workspace",
-				ReduceMotion: reduceMotion,
-				Scroll:       scroll,
-				OnReorderProject: func(projID string, to int) {
-					movedID, movedTo = projID, to
-					for i := range projects {
-						if projects[i].ID == projID {
-							projects = moveSliceAt(projects, i, to)
+			return projects
+		}, sidebar.WorkspaceTreeOptions{
+			Label:  prop.Str("Virtual Workspace"),
+			Scroll: scroll,
+			OnReorderProject: func(projID string, to int) {
+				movedID, movedTo = projID, to
+				for i := range projects {
+					if projects[i].ID == projID {
+						projects = moveSliceAt(projects, i, to)
+						break
+					}
+				}
+			},
+			OnReorderSession: func(projID, wtID, sessID string, to int) {
+				if projID == "vp-1" && wtID == "" {
+					movedID, movedTo = sessID, to
+					for i := range projects[0].Sessions {
+						if projects[0].Sessions[i].ID == sessID {
+							projects[0].Sessions = moveSliceAt(projects[0].Sessions, i, to)
 							break
 						}
 					}
-				},
-				OnReorderSession: func(projID, wtID, sessID string, to int) {
-					if projID == "vp-1" && wtID == "" {
-						movedID, movedTo = sessID, to
-						for i := range projects[0].Sessions {
-							if projects[0].Sessions[i].ID == sessID {
-								projects[0].Sessions = moveSliceAt(projects[0].Sessions, i, to)
-								break
-							}
-						}
-					}
-				},
-			}
+				}
+			},
 		}).Style(s.Width(260)).Style(s.Height(360))
-	}, testkit.WithoutTheme(), testkit.WithSize(280, 380)).Tester
+	}, testkit.WithoutTheme(), testkit.WithSize(280, 380), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
 
 	s0 := treeItemBoundsByPrefix(t, tt, "Virtual Session 00")
@@ -1117,8 +1109,7 @@ func TestWorkspaceTreeVirtualizedDragSafety(t *testing.T) {
 	}
 
 	// Animated virtualized drag + Escape cancel restores resting positions cleanly.
-	reduceMotion = false
-	data.publish()
+	tt.SetPreferences(ui.Preferences{ReduceMotion: false})
 	tt.Frame()
 	movedID, movedTo = "", -1
 	s1 := treeItemBoundsByPrefix(t, tt, "Virtual Session 01")
@@ -1141,8 +1132,7 @@ func TestWorkspaceTreeVirtualizedDragSafety(t *testing.T) {
 	}
 
 	// Virtualized expanded project drag moves the header and mounted child sessions together.
-	reduceMotion = true
-	data.publish()
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 	tt.Frame()
 	p1Rest := treeItemBoundsByPrefix(t, tt, "Large Repo")
 	vs1Rest := treeItemBoundsByPrefix(t, tt, "Virtual Session 01")
@@ -1169,8 +1159,8 @@ func TestWorkspaceTreeDragAnimatedAndRTL(t *testing.T) {
 	moves := 0
 	tt := testkit.New(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
-			Label:            "RTL Workspace",
+		sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+			Label:            prop.Str("RTL Workspace"),
 			ShowWorktrees:    true,
 			AnimateChanges:   true,
 			OnReorderSession: func(string, string, string, int) { moves++ },
@@ -1259,10 +1249,9 @@ func TestWorkspaceTreeVirtualizedWholeGroupLongDistanceAutoScroll(t *testing.T) 
 
 	tt := testkit.New(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
-			Label:        "Large Virtual Groups",
-			ReduceMotion: true,
-			Scroll:       scroll,
+		sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+			Label:  prop.Str("Large Virtual Groups"),
+			Scroll: scroll,
 			OnReorderProject: func(projID string, to int) {
 				movedID, movedTo = projID, to
 				for i := range projects {
@@ -1355,10 +1344,9 @@ func TestWorkspaceTreeReleaseCommitRevalidationGuards(t *testing.T) {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 			route := ui.Column().Style(s.Width(s.Fill))
 			route.Children(func() {
-				sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
-					Label:            "Mutate Guard",
+				sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+					Label:            prop.Str("Mutate Guard"),
 					ShowWorktrees:    true,
-					ReduceMotion:     true,
 					OnReorderSession: func(string, string, string, int) { moves++ },
 				}).Style(s.Width(260)).Style(s.Height(420))
 			})
@@ -1393,10 +1381,9 @@ func TestWorkspaceTreeReleaseCommitRevalidationGuards(t *testing.T) {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 			route := ui.Column().Style(s.Width(s.Fill))
 			route.Children(func() {
-				sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
-					Label:            "Collapse Guard",
+				sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+					Label:            prop.Str("Collapse Guard"),
 					ShowWorktrees:    true,
-					ReduceMotion:     true,
 					OnReorderSession: func(string, string, string, int) { moves++ },
 				}).Style(s.Width(260)).Style(s.Height(420))
 			})
@@ -1431,14 +1418,13 @@ func TestWorkspaceTreeReleaseCommitRevalidationGuards(t *testing.T) {
 		tt := testkit.New(t, func() {
 			builds++
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			tree := sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+			tree := sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
 				data.track()
-				return projects, sidebar.WorkspaceTreeOptions{
-					Label:            "Hidden Guard",
-					ShowWorktrees:    true,
-					ReduceMotion:     true,
-					OnReorderSession: func(string, string, string, int) { moves++ },
-				}
+				return projects
+			}, sidebar.WorkspaceTreeOptions{
+				Label:            prop.Str("Hidden Guard"),
+				ShowWorktrees:    true,
+				OnReorderSession: func(string, string, string, int) { moves++ },
 			}).Style(s.Width(260)).Style(s.Height(420))
 			tree.Hidden(func() bool { data.track(); return hideTree })
 		}, testkit.WithoutTheme(), testkit.WithSize(280, 440), testkit.WithReduceMotion(true)).Tester
@@ -1476,10 +1462,9 @@ func TestWorkspaceTreeReleaseCommitRevalidationGuards(t *testing.T) {
 					mutated = true
 					projects[0].Worktrees[0].Sessions[1].ID = "s-swapped"
 				})
-				sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
-					Label:            "OnChange Mutate Guard",
+				sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+					Label:            prop.Str("OnChange Mutate Guard"),
 					ShowWorktrees:    true,
-					ReduceMotion:     true,
 					OnReorderSession: func(string, string, string, int) { moves++ },
 				}).Style(s.Width(260)).Style(s.Height(420))
 			})
@@ -1530,8 +1515,8 @@ func TestWorkspaceTreeReleaseCommitRevalidationGuards(t *testing.T) {
 				tt := testkit.New(t, func() {
 					theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 					capturedTok = *theme.TokensOf().Peek()
-					sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
-						Label:         "Replace Guard",
+					sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+						Label:         prop.Str("Replace Guard"),
 						ShowWorktrees: true,
 						OnReorderSession: func(_, _, _ string, _ int) {
 							moves++
@@ -1634,10 +1619,9 @@ func TestWorkspaceTreeDragIdentityScopedByParentContainer(t *testing.T) {
 			var events []string
 			tt := testkit.New(t, func() {
 				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-				sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
-					Label:         "Container Scoped",
+				sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+					Label:         prop.Str("Container Scoped"),
 					ShowWorktrees: tc.showWorktrees,
-					ReduceMotion:  true,
 					OnReorderSession: func(projID, wtID, sessID string, to int) {
 						events = append(events, fmt.Sprintf("%s/%s/%s->%d", projID, wtID, sessID, to))
 						for pi := range projects {
@@ -1734,10 +1718,9 @@ func TestWorkspaceTreeLargeSiblingDragBoundedAllocations(t *testing.T) {
 
 		tt := testkit.New(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
-				Label:         "Huge Virtual Tree",
+			sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+				Label:         prop.Str("Huge Virtual Tree"),
 				ShowWorktrees: true,
-				ReduceMotion:  true,
 				Scroll:        scroll,
 				OnReorderSession: func(projID, wtID, sessID string, to int) {
 					movedID, movedTo = sessID, to
@@ -1822,10 +1805,9 @@ func TestWorkspaceTreeReorderCallbackDispatchesAfterBuildOutsidePaintAndHandlesR
 		inBuild = true
 		defer func() { inBuild = false }()
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		tree := sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
-			Label:         "Action Phase Dispatch",
+		tree := sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+			Label:         prop.Str("Action Phase Dispatch"),
 			ShowWorktrees: true,
-			ReduceMotion:  true,
 			OnReorderSession: func(projID, wtID, sessID string, to int) {
 				if inBuild {
 					ranInBuild = true
@@ -1944,14 +1926,13 @@ func TestWorkspaceTreeDispatchFrameLateDisableAbortsAndDoesNotReplayOnRecovery(t
 				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 				host := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill))
 				host.Children(func() {
-					tree := sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+					tree := sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
 						data.track()
-						return projects, sidebar.WorkspaceTreeOptions{
-							Label:            "Dispatch Disable Guard",
-							ShowWorktrees:    true,
-							ReduceMotion:     true,
-							OnReorderSession: func(string, string, string, int) { moves++ },
-						}
+						return projects
+					}, sidebar.WorkspaceTreeOptions{
+						Label:            prop.Str("Dispatch Disable Guard"),
+						ShowWorktrees:    true,
+						OnReorderSession: func(string, string, string, int) { moves++ },
 					}).Style(s.Width(280)).Style(s.Height(520))
 					if !disableAncestor {
 						tree.Disabled(disabled)

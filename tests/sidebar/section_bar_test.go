@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -29,9 +30,8 @@ func TestTopSectionBrandBarRestrictedToActiveExpandedGroup(t *testing.T) {
 	tt := testkit.New(t, func() {
 		theme.AdoptAppearance(app)
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)).Children(func() {
-			sidebar.Sidebar(nodes, sidebar.Options{
-				SelectedID:   "item-1",
-				ReduceMotion: true,
+			sidebar.Sidebar(nil, nodes, sidebar.Options{
+				SelectedID: prop.Str("item-1"),
 			})
 		})
 	}, testkit.WithoutTheme(), testkit.WithSize(260, 320), testkit.WithReduceMotion(true)).Tester

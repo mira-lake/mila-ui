@@ -2,6 +2,7 @@ package inlineedit
 
 import (
 	"errors"
+	"slices"
 	"strings"
 	"unicode/utf8"
 
@@ -61,22 +62,25 @@ var ErrDocumentChanged = errors.New("inlineedit: document changed")
 // windows. All methods run on the original UI thread; publish worker replies
 // through Window.Update. Prepare textdiff comparisons outside rendering.
 type State struct {
-	draft     *ui.Signal[string]
-	changed   *ui.Signal[uint64]
-	view      *documentView
-	phase     Phase
-	source    string
-	before    string
-	selected  string
-	after     string
-	selection Selection
-	serial    uint64
-	attempt   int
-	pending   Request
-	cancelJob func(Request)
-	proposal  *textdiff.Comparison
-	preview   *textdiff.Comparison
-	problem   string
+	draft      *ui.Signal[string]
+	changed    *ui.Signal[uint64]
+	presetsRev *ui.Signal[uint64]
+	presets    []Preset
+	hasPresets bool
+	view       *documentView
+	phase      Phase
+	source     string
+	before     string
+	selected   string
+	after      string
+	selection  Selection
+	serial     uint64
+	attempt    int
+	pending    Request
+	cancelJob  func(Request)
+	proposal   *textdiff.Comparison
+	preview    *textdiff.Comparison
+	problem    string
 
 	conflict bool
 	focusBar bool
@@ -87,6 +91,13 @@ func (s *State) revision() *ui.Signal[uint64] {
 		s.changed = ui.NewSignal(uint64(0))
 	}
 	return s.changed
+}
+
+func (s *State) presetsRevision() *ui.Signal[uint64] {
+	if s.presetsRev == nil {
+		s.presetsRev = ui.NewSignal(uint64(0))
+	}
+	return s.presetsRev
 }
 
 func (s *State) notify() {
@@ -100,6 +111,23 @@ func (s *State) instruction() *ui.Signal[string] {
 		s.draft = ui.NewSignal("")
 	}
 	return s.draft
+}
+
+// SetPresets updates the quick-action presets dynamically without remounting
+// the view. Passing a non-nil slice overrides Options.Presets (an empty slice
+// hides presets); passing nil restores Options.Presets (or the default
+// localized actions when Options.Presets is nil).
+func (s *State) SetPresets(presets []Preset) {
+	if presets == nil {
+		s.presets = nil
+		s.hasPresets = false
+	} else {
+		s.presets = slices.Clone(presets)
+		s.hasPresets = true
+	}
+	if s.presetsRev != nil {
+		s.presetsRev.Set(s.presetsRev.Peek() + 1)
+	}
 }
 
 // Instruction returns the current draft and tracks edits in bindings.
@@ -178,7 +206,7 @@ func (s *State) Begin() (Request, error) {
 	s.attempt++
 	r := Request{ID: s.serial, Text: s.selected, Instruction: s.instruction().Peek(), Selection: s.selection, Attempt: s.attempt, owner: s}
 	s.pending, s.phase, s.preview, s.problem = r, Generating, nil, ""
-	s.focusBar = s.focusBar || s.view != nil && ui.Untrack(s.view.panel.FocusWithin)
+	s.focusBar = s.focusBar || s.view != nil && s.view.panel.Valid() && ui.Untrack(s.view.panel.FocusWithin)
 	s.notify()
 	return r, nil
 }
@@ -191,6 +219,10 @@ func (s *State) current(r Request) bool {
 		return true
 	}
 	if s.cancelJob != nil {
+		ui.Flush()
+		if s.phase != Generating || r.ID != s.pending.ID || s.view == nil {
+			return false
+		}
 		return s.view.interactive() && s.view.visible.Peek()
 	}
 	return s.view.current() && !s.view.readOnly()
@@ -236,7 +268,7 @@ func (s *State) Resolve(r Request, comparison *textdiff.Comparison) error {
 	}
 	s.proposal, s.preview, s.pending, s.phase = comparison, nil, Request{}, Review
 	s.cancelJob = nil
-	s.focusBar = s.focusBar || s.view != nil && ui.Untrack(s.view.panel.FocusWithin)
+	s.focusBar = s.focusBar || s.view != nil && s.view.panel.Valid() && ui.Untrack(s.view.panel.FocusWithin)
 	s.notify()
 	return nil
 }
@@ -249,7 +281,7 @@ func (s *State) Fail(r Request, message string) bool {
 	}
 	s.preview, s.pending, s.phase, s.problem = nil, Request{}, Failed, message
 	s.cancelJob = nil
-	s.focusBar = s.focusBar || s.view != nil && ui.Untrack(s.view.panel.FocusWithin)
+	s.focusBar = s.focusBar || s.view != nil && s.view.panel.Valid() && ui.Untrack(s.view.panel.FocusWithin)
 	s.notify()
 	return true
 }

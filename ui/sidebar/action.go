@@ -5,10 +5,12 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -16,23 +18,18 @@ const actionRowDefaultHeight float32 = 32
 
 // ActionRowOptions configures a full-width sidebar command row aligned with
 // Sidebar and WorkspaceTree rows (such as "New session" or "Open folder").
+// Chain Element.Disabled and Element.Tooltip directly on the returned element.
 type ActionRowOptions struct {
 	// Selected highlights the row using sidebar selection styling.
-	Selected     bool
-	SelectedFunc func() bool
-	DisabledFunc func() bool
-	// Disabled prevents activation and dims the row text and icon.
-	Disabled bool
+	Selected prop.Bool
 	// Height overrides the row height in DIPs. Values <= 0 default to 32 DIP.
 	Height float32
-	// Tooltip optionally attaches a hover tooltip.
-	Tooltip string
 	// Count optionally renders a tabular-numeral trailing count (such as an
-	// archived item count) when Count > 0 or ShowCount is true and Trailing is
-	// nil. Negative values never render a count.
-	Count int
-	// ShowCount forces rendering Count when it is 0 (ignored if Count < 0 or
-	// Trailing is non-nil).
+	// archived item count) when positive or when ShowCount is true and Count
+	// returns 0, provided Trailing is nil. Negative values never render a count.
+	Count func() int
+	// ShowCount forces rendering Count when it returns 0 (ignored if Count < 0
+	// or Trailing is non-nil).
 	ShowCount bool
 	// Trailing optionally renders compact trailing content after the label.
 	// When non-nil, Trailing takes precedence over Count.
@@ -43,92 +40,121 @@ type ActionRowOptions struct {
 
 // ActionRow builds a left-aligned full-width sidebar command button that shares
 // hover, press, selection, OLED, and focus styling with sidebar navigation rows.
-func ActionRow(label string, icon *ui.SVG, o ActionRowOptions) ui.Element {
-	tok := theme.TokensOf()
+func ActionRow[L ui.StringValue](label L, icon *ui.SVG, o ActionRowOptions) ui.Element {
+	return mountActionRow(readers.StringGetter(label), icon, o)
+}
+
+func mountActionRow(label func() string, icon *ui.SVG, o ActionRowOptions) ui.Element {
 	height := o.Height
 	if height <= 0 {
 		height = actionRowDefaultHeight
 	}
-
-	selected := func() bool { return readers.Resolve(o.Selected, o.SelectedFunc) }
-	disabled := func() bool { return readers.Resolve(o.Disabled, o.DisabledFunc) }
-	var count string
-	if o.Trailing == nil && (o.Count > 0 || o.ShowCount && o.Count == 0) {
-		count = strconv.Itoa(o.Count)
+	var countText *ui.Memo[string]
+	if o.Trailing == nil && o.Count != nil {
+		countText = ui.NewMemo(func() string {
+			n := o.Count()
+			if n > 0 || (o.ShowCount && n == 0) {
+				return strconv.Itoa(n)
+			}
+			return ""
+		})
 	}
+
+	tokSig := ui.NewSignal(theme.TokensOf().Peek()).OwnedWrite()
+
 	var content ui.Element
 	renderContent := func() {
-		content = ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceTight)).Disabled(disabled).Children(func() {
+		content = ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceTight)).Children(func() {
 			if icon != nil {
-				ui.Icon(icon).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.NoShrink(true), s.TextColor(func() s.Color {
-					t := tok.Get()
-					if disabled() {
-						return t.Disabled.Icon
-					}
-					if selected() {
-						return t.Selection.Text
-					}
-					return t.Text.Secondary
-				})).AccessHidden(true)
+				ui.Icon(icon).Style(
+					s.Width(theme.IconSmall),
+					s.Height(theme.IconSmall),
+					s.NoShrink(true),
+					s.Dynamic(func() s.Attr {
+						t := tokSig.Get()
+						c := t.Text.Secondary
+						if prop.ReadBool(o.Selected) {
+							c = t.Selection.Text
+						}
+						return s.Of(s.TextColor(c), s.Disabled(s.TextColor(t.Disabled.Icon)))
+					}),
+				).AccessHidden(true)
 			}
-			ui.Text(label).Style(s.Grow(1), s.MinWidth(0), paintutil.LabelSize(tok), s.FontWeight(500), s.TextColor(func() s.Color {
-				t := tok.Get()
-				if disabled() {
-					return t.Disabled.Text
-				}
-				if selected() {
-					return t.Selection.Text
-				}
-				return t.Text.Primary
-			}), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
+			ui.Text(label).Style(
+				s.Grow(1),
+				s.MinWidth(0),
+				s.FontWeight(500),
+				s.Dynamic(func() s.Attr {
+					t := tokSig.Get()
+					c := t.Text.Primary
+					if prop.ReadBool(o.Selected) {
+						c = t.Selection.Text
+					}
+					return s.Of(s.FontSize(t.Typography.Label), s.TextColor(c), s.Disabled(s.TextColor(t.Disabled.Text)))
+				}),
+				s.SingleLine(true),
+				s.Ellipsis("…"),
+			).AccessHidden(true)
 			if o.Trailing != nil {
 				o.Trailing()
-			} else if count != "" {
-				ui.Text(count).Style(paintutil.CaptionSize(tok), s.FontFeatures("tnum"), s.TextColor(func() s.Color {
-					t := tok.Get()
-					if disabled() {
-						return t.Disabled.Text
-					}
-					if selected() {
-						return t.Selection.Text
-					}
-					return t.Text.Muted
-				}), s.SingleLine(true), s.NoShrink(true)).AccessHidden(true)
+			} else if countText != nil {
+				ui.Show(func() bool { return countText.Get() != "" }, func() {
+					ui.Text(countText.Get).Style(
+						s.FontFeatures("tnum"),
+						s.Dynamic(func() s.Attr {
+							t := tokSig.Get()
+							c := t.Text.Muted
+							if prop.ReadBool(o.Selected) {
+								c = t.Selection.Text
+							}
+							return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(c), s.Disabled(s.TextColor(t.Disabled.Text)))
+						}),
+						s.SingleLine(true),
+						s.NoShrink(true),
+					).AccessHidden(true)
+				})
 			}
 		})
 	}
+
 	row := button.Button(label, button.Options{
 		Style:   button.Style{Variant: button.Quiet},
 		Content: renderContent,
 	}).Style(s.BorderWidth(0), s.FontWeight(s.Regular))
-	if count != "" {
-		row.Value(count)
+
+	if countText != nil {
+		row.Value(countText.Get)
 	}
-	navrow.StyleIndented(row, 0, func() bool { return selected() && !disabled() })
+	if o.Selected != nil {
+		rowDis, _ := observeHostDisabled(row)
+		navrow.StyleIndented(row, 0, func() bool { return prop.ReadBool(o.Selected) && !rowDis.Get() })
+	} else {
+		navrow.StyleIndented(row, 0, false)
+	}
+
 	// The navigation overlay owns the focus outline even when a theme
 	// change refreshes the button's native ring.
-	hideRing := func() {
+	observed := paintutil.ObserveTheme(content)
+	ui.Watch(observed.Get, func(t, _ *theme.Tokens) {
+		tokSig.Set(t)
 		if row.Valid() {
 			row.FocusRing(false)
 		}
-	}
-	observed := paintutil.ObserveTheme(content)
-	ui.Watch(observed.Get, func(_, _ *theme.Tokens) { hideRing() })
-
-	// Keep the caller's chained Disabled binding independent. IgnoreInput
-	// takes the row out of focus and hit testing, AccessDisabled also
-	// prevents assistive activation.
-	row.IgnoreInput(disabled).AccessDisabled(disabled)
-	row.Style(s.Height(height), s.Padding(0, theme.SpaceTight), s.Gap(theme.SpaceTight))
-	if o.Tooltip != "" {
-		row.Tooltip(o.Tooltip)
-	}
-	if o.OnClick != nil {
-		guardClick(row, func() {
-			if !disabled() {
-				o.OnClick()
+	})
+	row.Style(
+		s.Height(height),
+		s.Padding(0, theme.SpaceTight),
+		s.Gap(theme.SpaceTight),
+		s.Dynamic(func() s.Attr {
+			t := tokSig.Get()
+			if !prop.ReadBool(o.Selected) {
+				return s.Attr{}
 			}
-		})
+			return s.Disabled(s.Background(navrow.Fill(*t, false, false, false)))
+		}),
+	)
+	if o.OnClick != nil {
+		mount.BindRootGuardedClick(row, nil, o.OnClick)
 	}
 	return row
 }
@@ -139,7 +165,7 @@ func ActionRow(label string, icon *ui.SVG, o ActionRowOptions) ui.Element {
 // Tab visits actions in reading order from the focused row. Shift+Tab
 // retraces that order, preserving the tree's other navigation keys.
 // Attach the host's OnClick to the result.
-func RowAction(row ui.Element, label string, icon *ui.SVG) ui.Element {
+func RowAction[L ui.StringValue](row ui.Element, label L, icon *ui.SVG) ui.Element {
 	return navrow.RowAction(row, label, icon)
 }
 

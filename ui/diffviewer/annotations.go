@@ -54,15 +54,23 @@ func (v *viewer) fileNotes(input ui.Element) {
 				}
 			})
 		})
-		type metrics struct {
-			config viewConfig
-			app    *appearance
-			digits int
-		}
-		readers.WatchSnapshot(func() metrics {
+		var (
+			lastCfgGen uint64
+			lastAppGen uint64
+			lastDigits int
+			watchGen   uint64
+		)
+		readers.WatchUint64(func() uint64 {
+			cfgGen := v.config.Get().gen
+			appGen := v.app.Get().gen
 			ob := v.observed.Get()
-			return metrics{v.config.Get(), v.app.Get(), diffviewercore.GutterDigits(max(ob.old.LineCount(), ob.new.LineCount()))}
-		}, func(_, _ metrics) { host.Relayout() })
+			digits := diffviewercore.GutterDigits(max(ob.old.LineCount(), ob.new.LineCount()))
+			if cfgGen != lastCfgGen || appGen != lastAppGen || digits != lastDigits {
+				lastCfgGen, lastAppGen, lastDigits = cfgGen, appGen, digits
+				watchGen++
+			}
+			return watchGen
+		}, func(_, _ uint64) { host.Relayout() })
 	})
 }
 
@@ -81,7 +89,7 @@ func (p *fileNoteLayout) ContentSize() (float32, float32) { return 0, p.height }
 // Place aligns the note column with the physical pane of its editor.
 func (p *fileNoteLayout) Place(w, h float32) {
 	d := p.d
-	char := p.c.ShapeText("0", fontAttr(codechrome.EditorFont(d.Font)), 0).Width
+	char := p.c.ShapeText("0", codechrome.EditorFontAttr(d.Font), 0).Width
 	pane := p.splitPanes(w, char, d.SplitPercent, p.app.Peek().face.Theme.ScrollbarStyle.TrackWidth)
 	// The native split is computed before its editors measure the gutter.
 	// If the minimum applies, let them share the width once more with the

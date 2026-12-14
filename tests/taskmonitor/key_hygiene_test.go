@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/taskmonitor"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -46,10 +47,8 @@ func TestTaskMonitorAdversarialKeysAndBoundedPopoverHeight(t *testing.T) {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 			ui.Box().Style(s.Grow(1))
 			ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
-				taskmonitor.Popover(&popState, taskmonitor.Options{
-					Title:           "Jobs",
-					Tasks:           tasks,
-					ReduceMotion:    true,
+				taskmonitor.Popover(&popState, tasks, taskmonitor.Options{
+					Title:           prop.Str("Jobs"),
 					OnOpen:          func(string) {},
 					OnStop:          func(string) {},
 					OnDismiss:       func(string) {},
@@ -57,10 +56,8 @@ func TestTaskMonitorAdversarialKeysAndBoundedPopoverHeight(t *testing.T) {
 				})
 			})
 
-			taskmonitor.Panel(&panelState, taskmonitor.Options{
-				Title:        "Panel jobs",
-				Tasks:        tasks,
-				ReduceMotion: true,
+			taskmonitor.Panel(&panelState, tasks, taskmonitor.Options{
+				Title: prop.Str("Panel jobs"),
 			})
 		})
 	}, testkit.WithSize(640, 800), testkit.WithReduceMotion(true))

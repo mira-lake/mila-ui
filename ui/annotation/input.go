@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/textarea"
@@ -23,13 +24,33 @@ func attachDraftGuardedClick(btn ui.Element, available func() bool, draftGen fun
 	if !btn.Valid() || action == nil {
 		return
 	}
-	guard := mount.GuardPress(btn, nil, draftGen, func() bool {
-		return available != nil && !available()
-	})
-	btn.OnClick(func() {
-		if guard.AllowClick() {
-			action()
+	capture := func() func() bool {
+		if available != nil && !available() {
+			return readers.False
 		}
+		var startGen uint64
+		if draftGen != nil {
+			startGen = draftGen()
+		}
+		return func() bool {
+			if available != nil && !available() {
+				return false
+			}
+			if draftGen != nil && draftGen() != startGen {
+				return false
+			}
+			return true
+		}
+	}
+	blocked := mount.GuardTargetRelease(btn, nil, capture)
+	btn.OnClick(func() {
+		if blocked() {
+			return
+		}
+		if available != nil && !available() {
+			return
+		}
+		action()
 	})
 }
 
@@ -86,7 +107,6 @@ func renderSelectionInput(
 	c *ui.Context,
 	st *State,
 	tokens ui.Reader[*theme.Tokens],
-	reducedMemo ui.Reader[bool],
 	available func() bool,
 ) {
 	draftSig := st.draftSignal()
@@ -95,16 +115,12 @@ func renderSelectionInput(
 	ui.Row().
 		Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8)).
 		Children(func() {
-			ui.Text(func() string {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationSelection", nil)
-			}).Style(
+			ui.Text(i18n.Live(c, "annotationSelection")).Style(
 				s.Grow(1),
 				s.FontWeight(600),
 				paintutil.PrimaryLabel(tokens),
 			)
-			ui.Text(func() string {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationShortcut", nil)
-			}).Style(
+			ui.Text(i18n.Live(c, "annotationShortcut")).Style(
 				paintutil.MicroCaption(tokens),
 			)
 		})
@@ -113,14 +129,10 @@ func renderSelectionInput(
 	var ta *ui.TextAreaElement
 	wrap := hub.Wrap(func() {
 		ta = textarea.TextArea(draftSig, textarea.Options{
-			Label: func() string {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationComment", nil)
-			},
-			Placeholder: func() string {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationPlaceholder", nil)
-			},
-			MinLines: 2,
-			MaxLines: 4,
+			Label:       i18n.Live(c, "annotationComment"),
+			Placeholder: i18n.Live(c, "annotationPlaceholder"),
+			MinLines:    2,
+			MaxLines:    4,
 		})
 		ta.Element.Key("draft")
 	})
@@ -177,9 +189,7 @@ func renderSelectionInput(
 		Style(s.Width(s.Fill), s.Justify(s.End), s.Gap(6)).
 		Children(func() {
 			currentDraftGen := func() uint64 { return st.draftGen }
-			cancelBtn := button.Button(func() string {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationCancel", nil)
-			}, button.Options{
+			cancelBtn := button.Button(i18n.Live(c, "annotationCancel"), button.Options{
 				Style: button.Style{
 					Size:    button.Small,
 					Variant: button.Quiet,
@@ -188,9 +198,7 @@ func renderSelectionInput(
 			}).Key("cancel")
 			attachDraftGuardedClick(cancelBtn, available, currentDraftGen, cancel)
 
-			addBtn := button.Button(func() string {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationAdd", nil)
-			}, button.Options{
+			addBtn := button.Button(i18n.Live(c, "annotationAdd"), button.Options{
 				Style: button.Style{
 					Size:    button.Small,
 					Variant: button.Primary,

@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -41,12 +42,6 @@ func glowRate(active bool, glow float32) paintRate {
 	return quiet
 }
 
-func bindStatePaint[T comparable](el ui.Element, state ui.Reader[T], pause func(), draw func(*ui.Painter, ui.Rect, *theme.Tokens, T, bool) paintRate) {
-	bindPaint(el, func() { state.Get() }, pause, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens, allowed bool) paintRate {
-		return draw(p, r, tok, state.Peek(), allowed)
-	})
-}
-
 // bindPaint owns one cancellable deadline per drawing. A clipped drawing may
 // vanish without another Draw, so visibility and teardown also cancel it.
 func bindPaint(el ui.Element, track, pause func(), draw func(*ui.Painter, ui.Rect, *theme.Tokens, bool) paintRate) {
@@ -56,22 +51,16 @@ func bindPaint(el ui.Element, track, pause func(), draw func(*ui.Painter, ui.Rec
 	ambientPace := motion.PaceOf(motion.CadenceAmbient)
 	enterPace := motion.PaceOf(motion.CadenceInteractive)
 	inView := el.InView(ui.InViewOptions{})
-	var cancel func()
-	var due time.Time
-	var interval time.Duration
+	pacer := mount.NewFramePacer(c, el)
 	var disposed bool
-	stop := func() {
-		if cancel != nil {
-			cancel()
-			cancel = nil
-		}
-	}
+	var lastAmbient, lastEnter motion.FramePace
+	var havePace bool
 	// Instant is cleared between layout and paint and sends no notification.
 	// Drive finite transitions before layout so even an interruption with no
 	// input change can settle the very next frame. Only repaint when due.
 	var transitionDue time.Time
 	transition := ui.OnFrame(func(f ui.Frame) bool {
-		if transitionDue.IsZero() {
+		if disposed || !el.Valid() || transitionDue.IsZero() {
 			return false
 		}
 		if c.Instant() {
@@ -83,33 +72,38 @@ func bindPaint(el ui.Element, track, pause func(), draw func(*ui.Painter, ui.Rec
 		return false
 	})
 	transition.Stop()
-	ui.OnCleanup(func() { disposed = true; stop() })
+	ui.OnCleanup(func() {
+		disposed = true
+		transition.Stop()
+		pacer.Cancel()
+		el = ui.Element{}
+	})
 	ui.Watch(inView.Get, func(in, was bool) {
 		if !in && was {
 			transition.Stop()
-			stop()
+			pacer.Cancel()
 			pause()
 		}
 	})
 	ui.Effect(func() {
 		track()
 		_ = tokens.Get()
-		_ = ambientPace.Get()
-		_ = enterPace.Get()
+		amb := ambientPace.Get()
+		ent := enterPace.Get()
 		active, hidden, reduce := c.WindowActive().Get(), c.WindowHidden().Get(), reduced.Get()
 		transition.Stop()
+		if !havePace || amb != lastAmbient || ent != lastEnter {
+			lastAmbient, lastEnter, havePace = amb, ent, true
+			pacer.Cancel()
+		}
 		if hidden || !active || reduce || c.Instant() {
-			stop()
+			pacer.Cancel()
 			pause()
 		}
-		el.Repaint()
-	})
-	wake := func() {
-		cancel = nil
 		if !disposed && el.Valid() {
 			el.Repaint()
 		}
-	}
+	})
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
 		if disposed {
 			return
@@ -117,7 +111,7 @@ func bindPaint(el ui.Element, track, pause func(), draw func(*ui.Painter, ui.Rec
 		transitionDue = time.Time{}
 		disabled := p.Disabled()
 		if c.WindowHidden().Peek() || !paintutil.VisibleOverlap(r, p.Visible()) {
-			stop()
+			pacer.Cancel()
 			pause()
 			return
 		}
@@ -127,7 +121,7 @@ func bindPaint(el ui.Element, track, pause func(), draw func(*ui.Painter, ui.Rec
 		pace := ambientPace.Peek()
 		switch rate {
 		case quiet:
-			stop()
+			pacer.Cancel()
 			return
 		case interactive:
 			pace = enterPace.Peek()
@@ -136,34 +130,23 @@ func bindPaint(el ui.Element, track, pause func(), draw func(*ui.Painter, ui.Rec
 		case starRate:
 			pace = pace.Cap(5)
 		}
-		fps := pace.EffectiveFPS(p.Accelerated())
-		var d time.Duration
-		if fps > 0 && !(rate == interactive && pace.FPS == motion.FPSAuto) {
-			delay := float64(time.Second) / float64(fps)
-			if delay >= 1<<63 {
-				stop()
-				return
-			}
-			d = max(time.Nanosecond, time.Duration(delay))
-		}
-		at := p.Now().Add(d)
 		if rate == interactive || rate == fading {
-			stop()
-			transitionDue = at
+			fps := pace.EffectiveFPS(p.Accelerated())
+			var d time.Duration
+			if fps > 0 && !(rate == interactive && pace.FPS == motion.FPSAuto) {
+				delay, ok := motion.FrameInterval(float64(fps))
+				if !ok {
+					pacer.Cancel()
+					return
+				}
+				d = max(time.Nanosecond, delay)
+			}
+			pacer.Cancel()
+			transitionDue = p.Now().Add(d)
 			transition.Start()
 			return
 		}
-		// Continuous effects only need the painter or a cancellable deadline.
-		if d == 0 {
-			stop()
-			p.AnimationFrame()
-			return
-		}
-		if cancel != nil && d == interval && !at.Before(due) {
-			return
-		}
-		stop()
-		due, interval, cancel = at, d, c.After(d, wake)
+		pacer.Request(p, pace)
 	})
 }
 

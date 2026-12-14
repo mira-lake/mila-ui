@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
@@ -20,13 +21,15 @@ func TestWorkspaceTreeCaptureAndSourceReplacement(t *testing.T) {
 			var selected, reordered int
 			owner := "one"
 			tt := testkit.New(t, func() {
-				sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
-					data.track()
-					return projects, sidebar.WorkspaceTreeOptions{SourceID: owner, ShowWorktrees: true,
+				ui.DynamicOn(func() string { data.track(); return owner }, func(_ string) {
+					sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
+						data.track()
+						return projects
+					}, sidebar.WorkspaceTreeOptions{ShowWorktrees: true,
 						OnSelectSession:  func(string, string, string) { selected++ },
 						OnReorderSession: func(string, string, string, int) { reordered++ },
-					}
-				}).Style(s.Width(290), s.Height(520))
+					}).Style(s.Width(290), s.Height(520))
+				})
 			}, testkit.WithoutTheme(), testkit.WithSize(320, 560)).Tester
 			center := func(label string) ui.Point {
 				b := treeItemBoundsByPrefix(t, tt, label)
@@ -73,23 +76,27 @@ func TestWorkspaceVirtualRowsStayBoundToTheirOriginalSession(t *testing.T) {
 	allocations := 0
 	reads := 0
 	selected := ""
+	var ws sidebar.WorkspaceState
+	ws.Reveal("item-0001")
 	tt := testkit.New(t, func() {
-		sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+		sidebar.WorkspaceTree(&ws, func() []sidebar.WorkspaceProject {
 			data.track()
 			reads++
-			return projects, sidebar.WorkspaceTreeOptions{Scroll: scroll, SelectedID: selected, AnimateChanges: true, RevealID: "item-0001", RevealSeq: 1, RevealHighlight: true,
-				OnSelectSession: func(_, _, id string) { selected = id; data.refresh() },
-				OnSessionRow: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, session sidebar.WorkspaceSession, row ui.Element) {
-					allocations++
-					id := session.ID
-					live[id] = row
-					ui.OnCleanup(func() {
-						if live[id] == row {
-							delete(live, id)
-						}
-					})
-				},
-			}
+			return projects
+		}, sidebar.WorkspaceTreeOptions{
+			Scroll: scroll, SelectedID: func() string { data.track(); return selected },
+			AnimateChanges: true, RevealHighlight: prop.True,
+			OnSelectSession: func(_, _, id string) { selected = id; data.refresh() },
+			OnSessionRow: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, session sidebar.WorkspaceSession, row ui.Element) {
+				allocations++
+				id := session.ID
+				live[id] = row
+				ui.OnCleanup(func() {
+					if live[id] == row {
+						delete(live, id)
+					}
+				})
+			},
 		}).Style(s.Width(290), s.Height(250))
 	}, testkit.WithoutTheme(), testkit.WithSize(320, 300)).Tester
 	tt.Frame()
@@ -124,15 +131,22 @@ func TestWorkspaceVirtualRowsStayBoundToTheirOriginalSession(t *testing.T) {
 func TestArchivePendingRestoreDoesNotFollowReusedIDs(t *testing.T) {
 	entries := []sidebar.ArchivedSession{{ID: "row", Title: "Archived", ProjectID: "p", ProjectLabel: "Project"}}
 	owner := "one"
-	var st sidebar.ArchivedSessionsState
-	t.Cleanup(st.Close)
+	states := map[string]*sidebar.ArchivedSessionsState{"one": {}, "two": {}}
+	t.Cleanup(func() {
+		states["one"].Close()
+		states["two"].Close()
+	})
 	var data hostChanges
 	var callbacks []string
 	tt := testkit.New(t, func() {
-		sidebar.ArchivedSessionsViewFunc(&st, func() ([]sidebar.ArchivedSession, sidebar.ArchivedSessionsOptions) {
-			data.track()
-			id := owner
-			return entries, sidebar.ArchivedSessionsOptions{SourceID: id, RestoreUndo: 300 * time.Millisecond, OnRestore: func([]string) { callbacks = append(callbacks, id) }}
+		ui.DynamicOn(func() string { data.track(); return owner }, func(id string) {
+			sidebar.ArchivedSessionsView(states[id], func() []sidebar.ArchivedSession {
+				data.track()
+				return entries
+			}, sidebar.ArchivedSessionsOptions{
+				RestoreUndo: 300 * time.Millisecond,
+				OnRestore:   func([]string) { callbacks = append(callbacks, id) },
+			})
 		})
 	}, testkit.WithoutTheme(), testkit.WithSize(1000, 600)).Tester
 	if err := tt.Click("恢复"); err != nil {

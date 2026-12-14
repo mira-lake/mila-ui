@@ -9,34 +9,30 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type conditionHost struct {
-	state    *ui.Signal[*filter.State]
-	scope    *ui.Signal[string]
-	revision *ui.Signal[uint64]
-	values   *ui.Signal[[]filter.Condition]
-	changes  int
+	state   *ui.Signal[*filter.State]
+	values  *ui.Signal[[]filter.Condition]
+	changes int
 }
 
 func newConditionHost(t *testing.T, style filter.MenuStyle) (*conditionHost, *testkit.Harness) {
 	t.Helper()
 	host := &conditionHost{
-		state:    ui.NewSignal(new(filter.State)),
-		scope:    ui.NewSignal("first"),
-		revision: ui.NewSignal[uint64](0),
-		values:   ui.NewSignalFunc([]filter.Condition{{ID: "same", Field: "project", Operator: "eq", Values: []string{"p1"}}}, nil),
+		state:  ui.NewSignal(new(filter.State)),
+		values: ui.NewSignalFunc([]filter.Condition{{ID: "same", Field: "project", Operator: "eq", Values: []string{"p1"}}}, nil),
 	}
 	fs := fields()
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(600)).Children(func() {
-			filter.Editor(nil, host.values, fs, filter.Options{
-				StateFunc:    host.state.Get,
-				MenuStyle:    style,
-				ScopeFunc:    host.scope.Get,
-				RevisionFunc: host.revision.Get,
-				OnChange:     func(next []filter.Condition) { host.values.Set(next); host.changes++ },
+			ui.DynamicOn(host.state.Get, func(st *filter.State) {
+				filter.Editor(st, host.values, fs, filter.Options{
+					MenuStyle: style,
+					OnChange:  func(next []filter.Condition) { host.values.Set(next); host.changes++ },
+				})
 			})
 		})
 	}, testkit.WithSize(1000, 550))
@@ -53,14 +49,8 @@ func (ch *conditionHost) update(h *testkit.Harness, change string) {
 		ch.state.Set(new(filter.State))
 		h.Frame()
 		ch.state.Set(original)
-	case "scope", "reopen":
-		ch.scope.Set("second")
-	case "scope round trip":
-		ch.scope.Set("second")
-		h.Frame()
-		ch.scope.Set("first")
-	case "revision":
-		ch.revision.Set(ch.revision.Peek() + 1)
+	case "dismiss", "reopen":
+		ch.state.Peek().Dismiss()
 	case "values":
 		cur := ch.values.Peek()
 		cur[0].Values[0] = "p2" // Same option label and button bounds.
@@ -75,7 +65,7 @@ func (ch *conditionHost) update(h *testkit.Harness, change string) {
 
 func TestDestructivePressStaysWithConditionSource(t *testing.T) {
 	for _, name := range []string{"Clear all", "Remove Project: Atlas"} {
-		for _, change := range []string{"state", "state round trip", "scope", "scope round trip", "revision", "values", "equal snapshot"} {
+		for _, change := range []string{"state", "state round trip", "dismiss", "values", "equal snapshot"} {
 			t.Run(name+"/"+change, func(t *testing.T) {
 				host, h := newConditionHost(t, filter.ClickMenu)
 				b := access(t, h.Tester, ui.RoleButton, name).Bounds
@@ -110,14 +100,14 @@ func TestFilterPressSurvivesUnrelatedKeyButNotOwnerChange(t *testing.T) {
 			host, h := newConditionHost(t, filter.ClickMenu)
 			h.MustFocus(name)
 			h.KeyPress(0, ui.KeySpace)
-			host.update(h, "scope")
+			host.update(h, "dismiss")
 			h.KeyRelease(0, ui.KeySpace)
 			if host.changes != 0 || len(host.values.Peek()) != 1 {
 				t.Fatalf("Space changed a replacement source: changes=%d", host.changes)
 			}
 			pt := access(t, h.Tester, ui.RoleButton, name).Bounds.Center()
 			h.Press(pt, 0)
-			host.update(h, "revision")
+			host.update(h, "dismiss")
 			h.Key(0, ui.KeyF7)
 			h.Release(pt)
 			if host.changes != 0 || len(host.values.Peek()) != 1 {
@@ -135,7 +125,7 @@ func TestFilterPressSurvivesUnrelatedKeyButNotOwnerChange(t *testing.T) {
 
 func TestMenuPressStaysWithConditionSource(t *testing.T) {
 	for _, menu := range menuVariants {
-		for _, change := range []string{"scope", "revision", "values", "state", "reopen", "equal snapshot"} {
+		for _, change := range []string{"dismiss", "values", "state", "reopen", "equal snapshot"} {
 			t.Run(menu.name+"/"+change, func(t *testing.T) {
 				host, h := newConditionHost(t, menu.style)
 				click(t, h.Tester, menu.trigger, "Add filter")
@@ -187,12 +177,11 @@ func TestFilterSecondaryButtonHijackBlocksClearChipAndCascade(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(600)).Children(func() {
 				filter.Editor(&st, conds, fields(), filter.Options{
-					MenuStyle:    filter.ClickMenu,
-					ReduceMotion: true,
-					OnChange:     func(next []filter.Condition) { changes++; conds.Set(next) },
+					MenuStyle: filter.ClickMenu,
+					OnChange:  func(next []filter.Condition) { changes++; conds.Set(next) },
 				})
 			})
-		}, testkit.WithSize(900, 400))
+		}, testkit.WithSize(900, 400), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		rmBtn := access(t, h.Tester, ui.RoleButton, "Remove Project: Atlas")
@@ -232,12 +221,11 @@ func TestFilterSecondaryButtonHijackBlocksClearChipAndCascade(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(700)).Children(func() {
 				filter.Editor(&st, conds, fields(), filter.Options{
-					MenuStyle:    filter.ClickMenu,
-					ReduceMotion: true,
-					OnChange:     func(next []filter.Condition) { changes++; conds.Set(next) },
+					MenuStyle: filter.ClickMenu,
+					OnChange:  func(next []filter.Condition) { changes++; conds.Set(next) },
 				})
 			})
-		}, testkit.WithSize(900, 400))
+		}, testkit.WithSize(900, 400), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		rmA := access(t, h.Tester, ui.RoleButton, "Remove Project: Atlas")
@@ -272,12 +260,11 @@ func TestFilterSecondaryButtonHijackBlocksClearChipAndCascade(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(600)).Children(func() {
 				filter.Editor(&st, conds, fields(), filter.Options{
-					MenuStyle:    filter.CascadingMenu,
-					ReduceMotion: true,
-					OnChange:     func(next []filter.Condition) { changes++; conds.Set(next) },
+					MenuStyle: filter.CascadingMenu,
+					OnChange:  func(next []filter.Condition) { changes++; conds.Set(next) },
 				})
 			})
-		}, testkit.WithSize(1000, 520))
+		}, testkit.WithSize(1000, 520), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		click(t, h.Tester, ui.RoleMenuButton, "Add filter")
@@ -310,48 +297,40 @@ func TestFilterSecondaryButtonHijackBlocksClearChipAndCascade(t *testing.T) {
 	})
 }
 
-func TestFilterChainedDisabledSurvivesInternalToggle(t *testing.T) {
-	var st filter.State
-	innerDis := ui.NewSignal(false)
-	conds := ui.NewSignalFunc([]filter.Condition{
-		{ID: "c1", Field: "project", Operator: "eq", Values: []string{"p1"}},
-	}, nil)
-	changes := 0
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(600)).Children(func() {
-			filter.Editor(&st, conds, fields(), filter.Options{
-				MenuStyle:    filter.ClickMenu,
-				DisabledFunc: innerDis.Get,
-				ReduceMotion: true,
-				OnChange:     func(next []filter.Condition) { changes++; conds.Set(next) },
-			}).Disabled(true)
+func TestFilterDisabledContract(t *testing.T) {
+	for _, menu := range menuVariants {
+		t.Run(menu.name, func(t *testing.T) {
+			var states [2]filter.State
+			idx := 0
+			fieldsSig := ui.NewSignalFunc(fields(), nil)
+			changes := 0
+			testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+				Build: func() ui.Element {
+					st := &states[idx]
+					idx++
+					conds := ui.NewSignalFunc([]filter.Condition{
+						{ID: "c1", Field: "project", Operator: "eq", Values: []string{"p1"}},
+					}, nil)
+					return filter.Editor(st, conds, fieldsSig, filter.Options{
+						MenuStyle: menu.style,
+						Labels:    filter.Labels{Clear: prop.Str("ClearContract")},
+						OnChange:  func(next []filter.Condition) { changes++; conds.Set(next) },
+					})
+				},
+				ChurnInternal: func(h *testkit.Harness) {
+					fieldsSig.Set(nil)
+					h.Frame()
+					fieldsSig.Set(fields())
+					h.Frame()
+				},
+				Trigger: func(h *testkit.Harness) {
+					if clearBtn, ok := h.AccessByRole(ui.RoleButton, "ClearContract"); ok && clearBtn.Bounds.W > 0 {
+						h.ClickAt(testkit.AccessCenter(clearBtn))
+					}
+				},
+				Fires: func() int { return changes },
+			})
 		})
-	}, testkit.WithSize(900, 400))
-	h.SetLocale("en")
-
-	innerDis.Set(true)
-	h.Frame()
-	innerDis.Set(false)
-	h.Frame()
-	innerDis.Set(true)
-	h.Frame()
-	innerDis.Set(false)
-	h.Frame()
-
-	addBtn := access(t, h.Tester, ui.RoleButton, "Add filter")
-	rmBtn := access(t, h.Tester, ui.RoleButton, "Remove Project: Atlas")
-	clearBtn := access(t, h.Tester, ui.RoleButton, "Clear all")
-	if !addBtn.Disabled || !rmBtn.Disabled || !clearBtn.Disabled {
-		t.Fatalf("chained Disabled(true) lost after internal DisabledFunc toggle: add=%v rm=%v clear=%v",
-			addBtn.Disabled, rmBtn.Disabled, clearBtn.Disabled)
-	}
-	h.ClickAt(addBtn.Bounds.Center())
-	h.ClickAt(rmBtn.Bounds.Center())
-	h.ClickAt(clearBtn.Bounds.Center())
-	h.Key(0, ui.KeyEnter)
-	h.Key(0, ui.KeyDown)
-	if changes != 0 || len(conds.Peek()) != 1 {
-		t.Fatalf("chained Disabled(true) filter accepted interaction: changes=%d conds=%+v", changes, conds.Peek())
 	}
 }
 
@@ -359,19 +338,10 @@ func TestFilterSameBatchSourceSwitchDropsStaleRelease(t *testing.T) {
 	for _, target := range []string{"clear", "remove", "menu"} {
 		t.Run(target, func(t *testing.T) {
 			var st filter.State
-			scope := ui.NewSignal("source-a")
-			rev := ui.NewSignal[uint64](1)
 			conds := ui.NewSignalFunc([]filter.Condition{
 				{ID: "same-id", Field: "project", Operator: "eq", Values: []string{"p1"}},
 			}, nil)
-			var callsA, callsB int
-			makeHandler := func(dst *int) func([]filter.Condition) {
-				return func(next []filter.Condition) {
-					*dst++
-					conds.Set(next)
-				}
-			}
-			onChange := ui.NewSignalFunc(makeHandler(&callsA), nil)
+			var calls int
 
 			var pt ui.Point
 			swapped := false
@@ -379,26 +349,24 @@ func TestFilterSameBatchSourceSwitchDropsStaleRelease(t *testing.T) {
 			h = testkit.New(t, func() {
 				ui.Shortcut(0, ui.KeyF2, func() {
 					swapped = true
-					scope.Set("source-b")
-					rev.Set(2)
-					// Same condition ID and same handler factory as A!
+					st.Dismiss()
+					// Same condition ID as A!
 					conds.Set([]filter.Condition{
 						{ID: "same-id", Field: "project", Operator: "eq", Values: []string{"p2"}},
 					})
-					onChange.Set(makeHandler(&callsB))
 					// Dispatch pointer release BEFORE this handler's reactive batch flushes Watches.
 					h.ReleaseButton(pt, 0)
 				})
 				ui.Column().Style(s.Width(650)).Children(func() {
 					filter.Editor(&st, conds, fields(), filter.Options{
-						MenuStyle:    filter.ClickMenu,
-						ScopeFunc:    scope.Get,
-						RevisionFunc: rev.Get,
-						OnChangeFunc: onChange.Get,
-						ReduceMotion: true,
+						MenuStyle: filter.ClickMenu,
+						OnChange: func(next []filter.Condition) {
+							calls++
+							conds.Set(next)
+						},
 					})
 				})
-			}, testkit.WithSize(1000, 500))
+			}, testkit.WithSize(1000, 500), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 
 			switch target {
@@ -417,9 +385,9 @@ func TestFilterSameBatchSourceSwitchDropsStaleRelease(t *testing.T) {
 			if !swapped {
 				t.Fatalf("%s: test setup failed to run same-batch swap shortcut", target)
 			}
-			if callsA != 0 || callsB != 0 {
-				t.Fatalf("%s: same-batch source switch fired stale release: callsA=%d callsB=%d conds=%+v",
-					target, callsA, callsB, conds.Peek())
+			if calls != 0 {
+				t.Fatalf("%s: same-batch source switch fired stale release: calls=%d conds=%+v",
+					target, calls, conds.Peek())
 			}
 			if got := conds.Peek(); len(got) != 1 || got[0].Values[0] != "p2" {
 				t.Fatalf("%s: source B conditions mutated: %+v", target, got)
@@ -437,11 +405,10 @@ func TestFilterThemeProbeCoalescesBounceBeforePostDrain(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Themed(scopedTheme).Style(s.Size(s.Fill, s.Fill)).Children(func() {
 			filter.Editor(&st, []filter.Condition(nil), fields(), filter.Options{
-				Labels:       filter.Labels{All: "Scoped filters"},
-				ReduceMotion: true,
+				Labels: filter.Labels{All: prop.Str("Scoped filters")},
 			})
 		})
-	}, testkit.WithSize(600, 200), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(600, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	scopedTheme.Set(darkApp.Theme)
@@ -467,12 +434,11 @@ func TestFilterDeferredBackAndTriggerFocusIgnoreReopenedSession(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(600)).Children(func() {
 				filter.Editor(&st, []filter.Condition(nil), fieldsSig, filter.Options{
-					MenuStyle:    filter.ClickMenu,
-					ReduceMotion: true,
-					OnChange:     func([]filter.Condition) {},
+					MenuStyle: filter.ClickMenu,
+					OnChange:  func([]filter.Condition) {},
 				})
 			})
-		}, testkit.WithSize(900, 480))
+		}, testkit.WithSize(900, 480), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		// Open ClickMenu into "status" values stage.
@@ -496,12 +462,11 @@ func TestFilterDeferredBackAndTriggerFocusIgnoreReopenedSession(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(600)).Children(func() {
 				filter.Editor(&st, []filter.Condition(nil), fields(), filter.Options{
-					MenuStyle:    filter.CascadingMenu,
-					ReduceMotion: true,
-					OnChange:     func([]filter.Condition) {},
+					MenuStyle: filter.CascadingMenu,
+					OnChange:  func([]filter.Condition) {},
 				})
 			})
-		}, testkit.WithSize(960, 480))
+		}, testkit.WithSize(960, 480), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		// Open cascading menu at wide width, then shrink below 800 DIP to trigger

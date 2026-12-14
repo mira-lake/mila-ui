@@ -1001,7 +1001,7 @@ func TestProjectNavigationExampleGroupSpacing(t *testing.T) {
 		if strings.Count(source, "GuideGroupGap: 6") != 1 || strings.Contains(source, "style.Margin(6, 0, 0, 0)") {
 			t.Fatalf("copied %s project list lost the tree group gap", locale)
 		}
-		if !strings.Contains(source, "Disabled: false") || !strings.Contains(projectNavigationUsage(locale, true), "Disabled: true") {
+		if !strings.Contains(source, "disabled := false") || !strings.Contains(projectNavigationUsage(locale, true), "disabled := true") || !strings.Contains(source, ".Disabled(disabled)") {
 			t.Fatalf("copied %s project list lost its disabled setting", locale)
 		}
 	}
@@ -1239,6 +1239,7 @@ func TestCopiedProjectActions(t *testing.T) {
 		var model struct {
 			SelectedID string
 			Scroll *ui.ScrollState
+			Workspace sidebar.WorkspaceState
 			Filter sidebar.WorkspaceFilterState
 			Prefs sidebar.WorkspacePrefs
 		}
@@ -1257,10 +1258,10 @@ func TestCopiedProjectActions(t *testing.T) {
 			sidebar.WorkspaceSectionBar(&model.Filter, projects, sidebar.WorkspaceSectionBarOptions{Prefs:&model.Prefs})
 		}
 		attachWorktreeHoverAndMenu := func(_ sidebar.WorkspaceProject, w sidebar.WorkspaceWorktree, r ui.Element) {
-			sidebar.WorktreeHoverCard(r, sidebar.WorktreeHoverCardOptions{ID:w.ID, Branch:w.Branch})
+			sidebar.WorktreeHoverCard(r, sidebar.WorktreeHoverCardOptions{ID:w.ID, Branch:prop.Str(w.Branch)})
 		}
 		attachSessionHoverAndMenu := func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, s sidebar.WorkspaceSession, r ui.Element) {
-			sidebar.SessionHoverCard(r, sidebar.SessionHoverCardOptions{ID:s.ID, Title:s.Title})
+			sidebar.SessionHoverCard(r, sidebar.SessionHoverCardOptions{ID:s.ID, Title:prop.Str(s.Title)})
 		}
 		tt := ui.NewTesterWith(func() {
 ` + navWorkbenchSource(&demo) + `

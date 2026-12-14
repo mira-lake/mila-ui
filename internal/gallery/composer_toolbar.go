@@ -1221,7 +1221,7 @@ func (s *State) composerToolbarSections() documentDetail {
 							Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 
 						toggle.Switch(d.PlanCardTint, toggle.SwitchOptions{
-							Label: composerSettingsCopy(locale, "PlanTintTitle"),
+							Label: prop.Str(composerSettingsCopy(locale, "PlanTintTitle")),
 						}).Key("toolbar-plan-tint-switch")
 					})
 				})

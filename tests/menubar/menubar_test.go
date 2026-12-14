@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/menubar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -36,10 +37,9 @@ func TestMenuBarSwitchFocusAndNativeSubmenus(t *testing.T) {
 		ui.Current().SetTheme(theme.Theme(true))
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
 			menubar.MenuBar(open, menus, menubar.Options{
-				Label:        "Application",
-				DisabledFunc: disabled.Get,
-				OnAction:     func(id string) { action = id },
-			})
+				Label:    prop.Str("Application"),
+				OnAction: func(id string) { action = id },
+			}).Disabled(disabled)
 			ui.Box().Style(s.Height(260))
 			ui.Button("Outside")
 		})
@@ -123,7 +123,7 @@ func TestMenuBarHoverKeyboardTakeoverAndRemovedMenus(t *testing.T) {
 	menus := ui.NewSignalFunc(barMenus(checked), nil)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
-			menubar.MenuBar(open, menus, menubar.Options{Label: "Application", OnAction: func(string) {}})
+			menubar.MenuBar(open, menus, menubar.Options{Label: prop.Str("Application"), OnAction: func(string) {}})
 			ui.Box().Style(s.Height(200))
 			ui.Button("Outside")
 		})
@@ -182,7 +182,7 @@ func TestMenuBarNarrowRTLAndTabExit(t *testing.T) {
 		menus := barMenus(checked)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12)).Children(func() {
-				menubar.MenuBar(open, menus, menubar.Options{Label: "Application", OnAction: func(string) {}})
+				menubar.MenuBar(open, menus, menubar.Options{Label: prop.Str("Application"), OnAction: func(string) {}})
 				ui.Button("After")
 			})
 		}, testkit.WithSize(180, 360))
@@ -229,7 +229,7 @@ func TestMenuBarNoHoverDynamicIdentityAndOpenIdle(t *testing.T) {
 	menus := ui.NewSignalFunc(barMenus(checked), nil)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
-			menubar.MenuBar(open, menus, menubar.Options{Label: "Application", OnAction: func(string) {}})
+			menubar.MenuBar(open, menus, menubar.Options{Label: prop.Str("Application"), OnAction: func(string) {}})
 		})
 	}, testkit.WithSize(500, 400), testkit.WithPreferences(ui.Preferences{NoHover: true, NoAnyHover: true}))
 	tt := h.Tester
@@ -282,7 +282,7 @@ func TestMenuBarStationaryPointerDoesNotSwitchAfterReorder(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
 			menubar.MenuBar(open, menus, menubar.Options{
-				Label: "Application", OnAction: func(id string) { action = id },
+				Label: prop.Str("Application"), OnAction: func(id string) { action = id },
 			})
 		})
 	}, testkit.WithSize(600, 400))
@@ -331,7 +331,7 @@ func TestMenuBarKeyboardSwitchRevealsTriggerWithoutHoverTakeover(t *testing.T) {
 			}
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12)).Children(func() {
-					menubar.MenuBar(open, menus, menubar.Options{Label: "Application", OnAction: func(string) {}})
+					menubar.MenuBar(open, menus, menubar.Options{Label: prop.Str("Application"), OnAction: func(string) {}})
 				})
 			}, testkit.WithSize(160, 320))
 			tt := h.Tester
@@ -366,40 +366,47 @@ func TestMenuBarUsesCurrentCheckedValueAndAction(t *testing.T) {
 	replacement := ui.NewSignal(false)
 	menus := barMenus(checked)
 	rev := ui.NewSignal(0)
-	oldCalls, action := 0, ""
-	onAction := ui.NewSignalFunc[func(string)](func(string) { oldCalls++ }, nil)
+	action := ""
+	hasAction := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
-			menubar.MenuBar(open, func() []menubar.MenuBarMenu {
-				_ = rev.Get()
-				return menus
-			}, menubar.Options{
-				Label:        "Application",
-				OnActionFunc: onAction.Get,
+			ui.DynamicOn(hasAction.Get, func(withAction bool) {
+				var onAction func(string)
+				if withAction {
+					onAction = func(id string) { action = id }
+				}
+				menubar.MenuBar(open, func() []menubar.MenuBarMenu {
+					_ = rev.Get()
+					return menus
+				}, menubar.Options{
+					Label:    prop.Str("Application"),
+					OnAction: onAction,
+				})
 			})
 		})
 	}, testkit.WithSize(500, 400))
 	tt := h.Tester
 	menuClick(t, tt, "Edit")
-	// Keep every ID and slice length unchanged; neither callback nor bool
-	// ownership may be cached from the preceding build.
+	// Keep every ID and slice length unchanged; checked signal ownership
+	// must not be cached from the preceding build.
 	menus[2].Groups[0].Items[1].Checked = replacement
 	rev.Set(1)
-	onAction.Set(func(id string) { action = id })
 	tt.Frame()
 	tt.Key(0, ui.KeyEnd)
 	tt.Key(0, ui.KeySpace)
-	if checked.Peek() || !replacement.Peek() || oldCalls != 0 || action != "check" || open.Peek() != "edit" {
-		t.Fatalf("current leaf ownership: old=%t replacement=%t oldCalls=%d action=%q open=%q",
-			checked.Peek(), replacement.Peek(), oldCalls, action, open.Peek())
+	if checked.Peek() || !replacement.Peek() || action != "check" || open.Peek() != "edit" {
+		t.Fatalf("current leaf ownership: old=%t replacement=%t action=%q open=%q",
+			checked.Peek(), replacement.Peek(), action, open.Peek())
 	}
-	onAction.Set(nil)
+	hasAction.Set(false)
 	tt.Frame()
+	menuClick(t, tt, "Edit")
 	if !menuAccess(t, tt, ui.RoleMenuItem, "Copy").Disabled {
-		t.Fatal("ordinary leaf without a current command handler remains enabled")
+		t.Fatal("ordinary leaf without a command handler remains enabled")
 	}
+	tt.Key(0, ui.KeyEnd)
 	tt.Key(0, ui.KeySpace)
-	if replacement.Peek() || checked.Peek() || oldCalls != 0 {
+	if replacement.Peek() || checked.Peek() {
 		t.Fatal("native checked activation lost current caller ownership without an action handler")
 	}
 }
@@ -412,7 +419,7 @@ func TestMenuBarHostSwitchReturnsFocusToCurrentTrigger(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
 			menubar.MenuBar(open, menus, menubar.Options{
-				Label: "Application", OnAction: func(id string) { actions = append(actions, id) },
+				Label: prop.Str("Application"), OnAction: func(id string) { actions = append(actions, id) },
 			})
 		})
 	}, testkit.WithSize(500, 400))
@@ -442,7 +449,7 @@ func TestMenuBarRootArrowsKeepFocusWithOnlyOneEnabledMenu(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
 			menubar.MenuBar(open, menus, menubar.Options{
-				Label: "Application", OnAction: func(id string) { action = id },
+				Label: prop.Str("Application"), OnAction: func(id string) { action = id },
 			})
 		})
 	}, testkit.WithSize(500, 400))
@@ -470,7 +477,7 @@ func TestMenuBarRootAndNestedPanelsStayInWindow(t *testing.T) {
 		menus = append([]menubar.MenuBarMenu{{ID: "before", Label: "Before", Groups: menus[2].Groups}}, menus...)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Justify(s.End), s.Padding(12)).Children(func() {
-				menubar.MenuBar(open, menus, menubar.Options{Label: "Application", OnAction: func(id string) { action = id }})
+				menubar.MenuBar(open, menus, menubar.Options{Label: prop.Str("Application"), OnAction: func(id string) { action = id }})
 			})
 		}, testkit.WithSize(float32(width), 400))
 		tt := h.Tester
@@ -568,10 +575,11 @@ func TestMenuBarRetiresOpeningWithItsMount(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Hidden(hidden).Children(func() {
 					ui.Show(mounted, func() {
-						menubar.MenuBar(nil, menus, menubar.Options{
-							OpenIDFunc: owner.Get,
-							Label:      "Application",
-							OnAction:   func(string) {},
+						ui.DynamicOn(owner.Get, func(sig *ui.Signal[string]) {
+							menubar.MenuBar(sig, menus, menubar.Options{
+								Label:    prop.Str("Application"),
+								OnAction: func(string) {},
+							})
 						})
 					})
 				})
@@ -623,7 +631,7 @@ func TestMenuBarFractionalShiftDoesNotSwitchOpenMenuUnderStationaryPointer(t *te
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Dynamic(func() s.Attr {
 			return s.Padding(12, inset.Get())
 		})).Children(func() {
-			menubar.MenuBar(open, menus, menubar.Options{Label: "App", OnAction: func(string) {}})
+			menubar.MenuBar(open, menus, menubar.Options{Label: prop.Str("App"), OnAction: func(string) {}})
 		})
 	}, testkit.WithSize(500, 320))
 	tt := h.Tester

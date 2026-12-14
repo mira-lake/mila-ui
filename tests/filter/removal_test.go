@@ -198,17 +198,23 @@ func TestRemoveRequiresEditableConditions(t *testing.T) {
 			values := []filter.Condition{{ID: "status", Field: "status", Operator: "in", Values: []string{"running"}}}
 			locked := ui.NewSignal(false)
 			h := testkit.New(t, func() {
-				opts := filter.Options{
-					DisabledFunc: func() bool { return locked.Get() && mode == "disabled" },
-					OnChangeFunc: func() func([]filter.Condition) {
-						if locked.Get() && mode == "no callback" {
-							return nil
-						}
-						return func([]filter.Condition) { t.Fatal("disabled removal emitted") }
-					},
-				}
 				ui.Column().Disabled(func() bool { return locked.Get() && mode == "disabled ancestor" }).Children(func() {
-					filter.Editor(&state, values, fs, opts)
+					if mode == "no callback" {
+						ui.DynamicOn(locked.Get, func(isLocked bool) {
+							var onChange func([]filter.Condition)
+							if !isLocked {
+								onChange = func([]filter.Condition) { t.Fatal("disabled removal emitted") }
+							}
+							filter.Editor(&state, values, fs, filter.Options{OnChange: onChange})
+						})
+						return
+					}
+					el := filter.Editor(&state, values, fs, filter.Options{
+						OnChange: func([]filter.Condition) { t.Fatal("disabled removal emitted") },
+					})
+					if mode == "disabled" {
+						el.Disabled(locked)
+					}
 				})
 			}, testkit.WithSize(1000, 480))
 			h.SetLocale("en")
@@ -247,7 +253,6 @@ func TestKeyboardClearAllRestoresFocusAndVisibleRingToAddTrigger(t *testing.T) {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(24), s.Gap(12)).Children(func() {
 					ui.Button("Before")
 					filter.Editor(&state, values, fields(), filter.Options{
-						Scope:     "sessions",
 						MenuStyle: tc.style,
 						OnChange:  func(next []filter.Condition) { values.Set(next) },
 					})
@@ -328,7 +333,6 @@ func TestClearAllFocusDoesNotStealAcrossExternalFocusHideOrLateDisable(t *testin
 			ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
 				ui.Button("Outside")
 				filter.Editor(&state, values, fields(), filter.Options{
-					Scope:     "sessions",
 					MenuStyle: filter.CascadingMenu,
 					OnChange:  func(next []filter.Condition) { values.Set(next) },
 				})
@@ -361,7 +365,6 @@ func TestClearAllFocusDoesNotStealAcrossExternalFocusHideOrLateDisable(t *testin
 					}
 					box.Children(func() {
 						filter.Editor(&state, values, fields(), filter.Options{
-							Scope:     "sessions",
 							MenuStyle: filter.CascadingMenu,
 							OnChange: func(next []filter.Condition) {
 								values.Set(next)

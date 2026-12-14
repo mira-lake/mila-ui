@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
@@ -47,24 +48,96 @@ func (d *navWorkbenchDemo) navObjects() *navObjects {
 
 func (d *navWorkbenchDemo) worktreeOverlays(row ui.Element, objects ui.Reader[*navObjects], pid, id, locale string) {
 	m := d.worktreeMenuState(id)
-	sidebar.WorktreeActionMenuFunc(m, func() sidebar.WorktreeMenuOptions {
+	worktreeMeta := ui.NewMemo(func() *navWorkbenchWorktreeMeta {
+		if w := objects.Get().worktrees[id]; w != nil {
+			return d.ensureWorktreeMeta(*w)
+		}
+		return nil
+	})
+	sidebar.WorktreeActionMenu(m, sidebar.WorktreeMenuOptions{
+		ObjectID: id,
+		Branch: func() string {
+			if w := objects.Get().worktrees[id]; w != nil {
+				return w.Branch
+			}
+			return ""
+		},
+		BaseBranch: func() string {
+			if meta := worktreeMeta.Get(); meta != nil {
+				return meta.BaseRef
+			}
+			return ""
+		},
+		Primary: func() bool {
+			if w := objects.Get().worktrees[id]; w != nil {
+				return w.Primary
+			}
+			return false
+		},
+		Ahead: func() int {
+			if meta := worktreeMeta.Get(); meta != nil {
+				return meta.Ahead
+			}
+			return 0
+		},
+		Behind: func() int {
+			if meta := worktreeMeta.Get(); meta != nil {
+				return meta.Behind
+			}
+			return 0
+		},
+		DirtyFiles: func() int {
+			if meta := worktreeMeta.Get(); meta != nil {
+				return meta.DirtyFiles
+			}
+			return 0
+		},
+		UnmergedCommits: func() int {
+			if meta := worktreeMeta.Get(); meta != nil {
+				return meta.UnmergedCommits
+			}
+			return 0
+		},
+		RunningSessions: func() int {
+			if w := objects.Get().worktrees[id]; w != nil {
+				return workbenchWorktreeRunningCount(*w)
+			}
+			return 0
+		},
+		HasRemote: func() bool {
+			if meta := worktreeMeta.Get(); meta != nil {
+				return meta.HasRemote
+			}
+			return false
+		},
+		HasUpstream: func() bool {
+			if meta := worktreeMeta.Get(); meta != nil {
+				return meta.HasUpstream
+			}
+			return false
+		},
+		PullRequestLabel: func() string {
+			if meta := worktreeMeta.Get(); meta != nil {
+				return meta.PRURL
+			}
+			return ""
+		},
+		Locked: func() bool {
+			if meta := worktreeMeta.Get(); meta != nil {
+				return meta.Locked
+			}
+			return false
+		},
+		ContextOnly: true,
+		OnAction: func(_ string, action sidebar.WorktreeMenuActionID) {
+			if w := objects.Peek().worktrees[id]; row.Valid() && d.WorktreeMenus[id] == m && w != nil && !w.Disabled {
+				d.handleWorktreeAction(locale, pid, *w, action)
+			}
+		},
+	}, row).Disabled(func() bool {
 		w := objects.Get().worktrees[id]
-		if w == nil {
-			return sidebar.WorktreeMenuOptions{ObjectID: id, ContextOnly: true, Disabled: true}
-		}
-		meta := d.ensureWorktreeMeta(*w)
-		return sidebar.WorktreeMenuOptions{
-			ObjectID: id, Branch: w.Branch, BaseBranch: meta.BaseRef, Primary: w.Primary,
-			Ahead: meta.Ahead, Behind: meta.Behind, DirtyFiles: meta.DirtyFiles, UnmergedCommits: meta.UnmergedCommits,
-			RunningSessions: workbenchWorktreeRunningCount(*w), HasRemote: meta.HasRemote, HasUpstream: meta.HasUpstream,
-			PullRequestLabel: meta.PRURL, Locked: meta.Locked, ContextOnly: true, Disabled: w.Disabled,
-			OnAction: func(_ string, action sidebar.WorktreeMenuActionID) {
-				if w := objects.Peek().worktrees[id]; row.Valid() && d.WorktreeMenus[id] == m && w != nil && !w.Disabled {
-					d.handleWorktreeAction(locale, pid, *w, action)
-				}
-			},
-		}
-	}, row)
+		return w == nil || w.Disabled
+	})
 	galleryWithReducedOverlay(d.Reduced, func() {
 		ui.DynamicOn(d.hoverWarmDelay, func(warm time.Duration) {
 			hovercard.HoverCard(row, hovercard.Options{
@@ -97,8 +170,8 @@ func (d *navWorkbenchDemo) worktreeOverlays(row ui.Element, objects ui.Reader[*n
 						return
 					}
 					sidebar.WorktreeHoverCardContent(sidebar.WorktreeHoverCardOptions{
-						Branch: s.branch, SyncSummary: s.sync, ChangeSummary: s.changes, Clean: s.clean,
-						SessionCount: s.count, RunningCount: s.running, ActiveShells: meta.ActiveShellNames, Node: meta.Node, Path: meta.Path,
+						Branch: prop.Str(s.branch), SyncSummary: prop.Str(s.sync), ChangeSummary: prop.Str(s.changes), Clean: prop.Flag(s.clean),
+						SessionCount: func() int { return s.count }, RunningCount: func() int { return s.running }, ActiveShells: func() []string { return meta.ActiveShellNames }, Node: prop.Str(meta.Node), Path: prop.Str(meta.Path),
 					})
 				})
 			})
@@ -115,21 +188,42 @@ func (d *navWorkbenchDemo) sessionOverlays(row ui.Element, objects ui.Reader[*na
 		}
 		return s
 	}
-	sidebar.SessionActionMenuFunc(m, func() sidebar.SessionMenuOptions {
+	sidebar.SessionActionMenu(m, sidebar.SessionMenuOptions{
+		ObjectID: id,
+		Title: func() string {
+			if s := objects.Get().sessions[id]; s != nil {
+				return s.Title
+			}
+			return ""
+		},
+		HeaderIcon: func() *ui.SVG {
+			if s := objects.Get().sessions[id]; s != nil {
+				return s.ProviderIcon
+			}
+			return nil
+		},
+		Tone: func() status.SessionTone {
+			if s := objects.Get().sessions[id]; s != nil {
+				return s.Status.Tone
+			}
+			return status.SessionIdle
+		},
+		Unread: func() bool {
+			if s := objects.Get().sessions[id]; s != nil {
+				return s.Status.Unread
+			}
+			return false
+		},
+		ContextOnly: true,
+		OnAction: func(_ string, action sidebar.SessionMenuActionID) {
+			if s := current(); s != nil {
+				d.handleSessionAction(locale, pid, wid, *s, action)
+			}
+		},
+	}, row).Disabled(func() bool {
 		s := objects.Get().sessions[id]
-		if s == nil {
-			return sidebar.SessionMenuOptions{ObjectID: id, ContextOnly: true, Disabled: true}
-		}
-		return sidebar.SessionMenuOptions{
-			ObjectID: id, Title: s.Title, HeaderIcon: s.ProviderIcon, Tone: s.Status.Tone, Unread: s.Status.Unread,
-			ContextOnly: true, Disabled: s.Disabled || s.Exiting,
-			OnAction: func(_ string, action sidebar.SessionMenuActionID) {
-				if s := current(); s != nil {
-					d.handleSessionAction(locale, pid, wid, *s, action)
-				}
-			},
-		}
-	}, row)
+		return s == nil || s.Disabled || s.Exiting
+	})
 	galleryWithReducedOverlay(d.Reduced, func() {
 		ui.DynamicOn(d.hoverWarmDelay, func(warm time.Duration) {
 			hovercard.HoverCard(row, hovercard.Options{
@@ -177,9 +271,9 @@ func (d *navWorkbenchDemo) sessionOverlays(row ui.Element, objects ui.Reader[*na
 					dot := s.Status
 					dot.Semantics, dot.Saturation = v.semantics, v.saturation
 					sidebar.SessionHoverCardContent(sidebar.SessionHoverCardOptions{
-						ID: id, Scope: &d.HoverScope, Title: v.title, ProgramIcon: v.icon, Program: meta.Program, Runtime: v.runtime,
-						Status: dot, WorktreeBranch: v.branch, ActiveWorkers: v.active, ReduceMotion: v.reduced,
-						Fields: buildSessionHoverFields(locale, v.fields, meta.Values), Workers: meta.Workers, FamilyWorkers: meta.FamilyWorkers,
+						ID: id, Scope: &d.HoverScope, Title: prop.Str(v.title), ProgramIcon: func() *ui.SVG { return v.icon }, Program: prop.Str(meta.Program), Runtime: func() status.SessionRuntimeKind { return v.runtime },
+						Status: func() sidebar.SessionStatus { return dot }, WorktreeBranch: prop.Str(v.branch), ActiveWorkers: func() int { return v.active },
+						Fields: func() []sidebar.SessionHoverField { return buildSessionHoverFields(locale, v.fields, meta.Values) }, Workers: func() []sidebar.SessionHoverWorker { return meta.Workers }, FamilyWorkers: func() int { return meta.FamilyWorkers },
 						OnOpenFamily: func() {
 							if s := current(); s != nil {
 								d.LastEvent.Set(fmt.Sprintf("%s · %s", navHoverCopy(locale, "FamilyOpenedPrefix"), s.Title))

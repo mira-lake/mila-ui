@@ -12,23 +12,20 @@ import (
 
 type optionVisuals struct {
 	ui.Reader[*theme.Tokens]
-	checks ui.Reader[checkEnvironment]
-}
-
-type checkEnvironment struct {
-	generation uint64
-	enabled    bool
+	// checks encodes (generation << 1) | enabledBit without a named struct memo.
+	checks *ui.Memo[uint64]
 }
 
 func newOptionVisuals(tokens ui.Reader[*theme.Tokens], ro *resolvedSelectOpts, disabled ui.Reader[bool], choices *ui.Memo[*selectSnapshot], multi bool) optionVisuals {
 	v := optionVisuals{Reader: tokens}
 	if multi {
 		c := ui.Current()
-		v.checks = readers.Memo(func() checkEnvironment {
-			return checkEnvironment{
-				generation: choices.Get().gen,
-				enabled:    c.WindowActive().Get() && !c.WindowHidden().Get() && !disabled.Get() && !ro.reduced.Get(),
+		v.checks = ui.NewMemo(func() uint64 {
+			bits := choices.Get().gen << 1
+			if c.WindowActive().Get() && !c.WindowHidden().Get() && !disabled.Get() && !ro.reduced.Get() {
+				bits |= 1
 			}
+			return bits
 		})
 	}
 	return v
@@ -50,10 +47,6 @@ func mountSelectionMark(v optionVisuals, selected, highlighted, disabled func() 
 	}))
 
 	visible := mark.InView(ui.InViewOptions{})
-	type state struct {
-		checkEnvironment
-		on bool
-	}
 	var on bool
 	var progress float32
 	set := func(next float32) {
@@ -64,23 +57,35 @@ func mountSelectionMark(v optionVisuals, selected, highlighted, disabled func() 
 	}
 	// Watch owns the spring only for a changed, visible choice. Leaving the
 	// viewport, replacing the source or retiring the row drops it entirely.
-	readers.WatchSnapshot(func() state {
+	// Encode (gen << 2) | (enabled << 1) | onBit on a scalar uint64 watch.
+	readers.WatchUint64(func() uint64 {
 		env := v.checks.Get()
-		env.enabled = env.enabled && visible.Get() && !disabled()
-		return state{env, selected()}
-	}, func(next, prev state) {
-		on = next.on
+		gen := env >> 1
+		enabled := (env&1 != 0) && visible.Get() && !disabled()
+		bits := gen << 2
+		if enabled {
+			bits |= 2
+		}
+		if selected() {
+			bits |= 1
+		}
+		return bits
+	}, func(next, prev uint64) {
+		nextOn := next&1 != 0
+		prevOn := prev&1 != 0
+		nextEnabled := next&2 != 0
+		on = nextOn
 		target, spring := float32(0), choiceface.MarkStrokeExitSpring
-		if next.on {
+		if nextOn {
 			target, spring = 1, choiceface.MarkStrokeEnterSpring
 		}
-		if !next.enabled || next.checkEnvironment != prev.checkEnvironment || next.on == prev.on {
+		if !nextEnabled || (next>>1) != (prev>>1) || nextOn == prevOn {
 			set(target)
 			return
 		}
 		// Give immediate confirmation through the short leg, then trace
 		// the longer upstroke. A reversal keeps the current stroke length.
-		if next.on && progress == 0 {
+		if nextOn && progress == 0 {
 			set(1.0 / 3)
 		}
 		stroke := ui.NewAnimated(progress, spring)
@@ -117,17 +122,13 @@ func mountSelectionMark(v optionVisuals, selected, highlighted, disabled func() 
 
 // A replacement subtree can change a parent's derived check without a
 // toggle. All rows share one gate until the new counts have propagated.
-func treeCheckReduced(reduced ui.Reader[bool], nodes *ui.Memo[*treeSnapshot], cascade func() bool) ui.Reader[bool] {
-	type source struct {
-		generation uint64
-		cascade    bool
-	}
-	current := readers.Memo(func() source { return source{nodes.Get().gen, cascade()} })
+func treeCheckReduced(reduced ui.Reader[bool], nodes *ui.Memo[*treeSnapshot]) ui.Reader[bool] {
+	current := ui.NewMemo(func() uint64 { return nodes.Get().gen })
 	stable := ui.NewSignal(current.Peek()).OwnedWrite()
 	c := ui.Current()
 	alive, queued := true, false
 	ui.OnCleanup(func() { alive = false })
-	readers.WatchSnapshot(current.Get, func(next, _ source) {
+	readers.WatchUint64(current.Get, func(next, _ uint64) {
 		if queued || next == stable.Peek() {
 			return
 		}

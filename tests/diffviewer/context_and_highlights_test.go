@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -27,7 +28,7 @@ func TestDiffViewerUnifiedContextExpansionClearsStaleSeparator(t *testing.T) {
 		ExpansionLines: 10,
 	}
 	tt := tester(t, func() {
-		diffviewer.DiffViewer(d, diffviewer.Options{Title: "config.go", Controls: true, Height: 320})
+		diffviewer.DiffViewer(d, diffviewer.Options{Title: prop.Str("config.go"), Controls: true, Height: 320})
 	}, 720, 420)
 	tt.SetLocale("en")
 	tt.Frame()
@@ -94,7 +95,7 @@ func TestDiffViewerReadOnlySuppressesMatchingBracket(t *testing.T) {
 	}
 	rev := ui.NewSignal(uint64(0))
 	tt := tester(t, func() {
-		diffviewer.DiffViewer(d, diffviewer.Options{RevisionFunc: rev.Get, Height: 120, HideHeader: true, HideStatus: true})
+		diffviewer.DiffViewer(d, diffviewer.Options{Revision: rev.Get, Height: 120, HideHeader: true, HideStatus: true})
 	}, 480, 140)
 	if d.Theme.MatchingBracket.A != 0 || d.Theme.MatchingBracket == (st.Color{}) {
 		t.Fatalf("read-only diff MatchingBracket = %v, want transparent non-zero sentinel", d.Theme.MatchingBracket)
@@ -155,11 +156,11 @@ func TestDiffViewerClassicSplitWordHighlightAlignsAfterCJKAndEmojiTabs(t *testin
 	rev := ui.NewSignal(uint64(0))
 	ttTab := tester(t, func() {
 		theme.AdoptAppearance(app)
-		diffviewer.DiffViewer(dTab, diffviewer.Options{RevisionFunc: rev.Get, Height: 140, HideHeader: true, HideStatus: true})
+		diffviewer.DiffViewer(dTab, diffviewer.Options{Revision: rev.Get, Height: 140, HideHeader: true, HideStatus: true})
 	}, 760, 160)
 	ttSpace := tester(t, func() {
 		theme.AdoptAppearance(app)
-		diffviewer.DiffViewer(dSpace, diffviewer.Options{RevisionFunc: rev.Get, Height: 140, HideHeader: true, HideStatus: true})
+		diffviewer.DiffViewer(dSpace, diffviewer.Options{Revision: rev.Get, Height: 140, HideHeader: true, HideStatus: true})
 	}, 760, 160)
 
 	assertImagesMatch := func(label string) {

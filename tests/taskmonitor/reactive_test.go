@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/taskmonitor"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -16,7 +17,7 @@ func TestPanelAndPopoverRejectStolenRelease(t *testing.T) {
 	for _, surface := range taskSurfaces {
 		t.Run(surface.name, func(t *testing.T) {
 			h := taskActionHost{}
-			h.Tasks = []taskmonitor.Task{{ID: "a", Title: "One", Status: taskmonitor.TaskCompleted, CanOpen: true}, {ID: "b", Title: "Two", Status: taskmonitor.TaskCompleted, CanOpen: true}}
+			h.rawTasks = []taskmonitor.Task{{ID: "a", Title: "One", Status: taskmonitor.TaskCompleted, CanOpen: true}, {ID: "b", Title: "Two", Status: taskmonitor.TaskCompleted, CanOpen: true}}
 			var calls []string
 			h.recordActions(&calls)
 			tt := h.mount(t, surface)
@@ -50,13 +51,13 @@ func TestPopupKeyboardAndLiveTriggerAvailability(t *testing.T) {
 	calls := 0
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill)).Children(func() {
-			trigger = taskmonitor.Popover(&st, taskmonitor.Options{
-				Title: "Jobs", ReduceMotion: true, Tasks: []taskmonitor.Task{{ID: "job", Title: "Build", Status: taskmonitor.TaskCompleted, CanOpen: true}},
+			trigger = taskmonitor.Popover(&st, []taskmonitor.Task{{ID: "job", Title: "Build", Status: taskmonitor.TaskCompleted, CanOpen: true}}, taskmonitor.Options{
+				Title:  prop.Str("Jobs"),
 				OnOpen: func(string) { calls++ },
 			}).Disabled(disabled)
 			ui.Button("After")
 		})
-	}, testkit.WithSize(640, 480))
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Key(0, ui.KeyTab)
 	h.Key(0, ui.KeyEnter)
@@ -90,30 +91,21 @@ func TestPopupKeyboardAndLiveTriggerAvailability(t *testing.T) {
 	}
 }
 
-func TestMonitorChangesDoNotMoveActionToNewOwner(t *testing.T) {
+func TestMonitorStatusUpdatePreservesRowActionFocusAndIdle(t *testing.T) {
 	for _, surface := range taskSurfaces {
 		t.Run(surface.name, func(t *testing.T) {
-			first, next := &taskmonitor.State{}, &taskmonitor.State{}
-			owner := ui.NewSignal(first)
+			var st taskmonitor.State
 			if surface.name == "Popover" {
-				first.SetOpen(true)
-				next.SetOpen(true)
+				st.SetOpen(true)
 			}
 			tasks := ui.NewSignalFunc([]taskmonitor.Task{{ID: "x", Title: "Build", CanOpen: true}}, nil)
 			calls := 0
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill)).Children(func() {
-					surface.view(nil, taskmonitor.Options{Title: "Jobs", StateFunc: owner.Get, TasksFunc: tasks.Get, ReduceMotion: true, OnOpen: func(string) { calls++ }})
+					surface.view(&st, tasks.Get, taskmonitor.Options{Title: prop.Str("Jobs"), OnOpen: func(string) { calls++ }})
 				})
-			}, testkit.WithSize(600, 420))
+			}, testkit.WithSize(600, 420), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
-			h.Advance(time.Second)
-			release := pressTaskAction(t, h.Tester, "View output: Build")
-			owner.Set(next)
-			release()
-			if calls != 0 || first.Open() {
-				t.Fatalf("retired owner activated: calls=%d open=%v", calls, first.Open())
-			}
 			h.Advance(time.Second)
 			for range 8 {
 				if h.Focused("View output: Build") {
@@ -140,7 +132,7 @@ func TestMonitorChangesDoNotMoveActionToNewOwner(t *testing.T) {
 			}
 			if surface.name == "Panel" {
 				h.Key(0, ui.KeyEscape)
-				if next.Expanded() || !h.Focused("Jobs") {
+				if st.Expanded() || !h.Focused("Jobs") {
 					t.Fatal("Escape left focus inside the collapsed panel")
 				}
 			}
@@ -153,9 +145,9 @@ func TestPopoverChoosesRoomierSideAndKeepsFocus(t *testing.T) {
 	top := ui.NewSignal(float32(250))
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Position(s.Absolute), s.Top(top.Get), s.Right(16)).Children(func() {
-			taskmonitor.Popover(&st, taskmonitor.Options{Title: "Jobs", ReduceMotion: true})
+			taskmonitor.Popover(&st, []taskmonitor.Task(nil), taskmonitor.Options{Title: prop.Str("Jobs")})
 		})
-	}, testkit.WithSize(500, 440))
+	}, testkit.WithSize(500, 440), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.MustClick("Jobs")
 	h.MustFocus("Close background tasks")
@@ -178,8 +170,8 @@ func TestRunningTaskRetiresTimersImmediately(t *testing.T) {
 			st.SetOpen(surface.name == "Popover")
 			tasks := ui.NewSignalFunc([]taskmonitor.Task{{ID: "a", Title: "Build"}}, nil)
 			h := testkit.New(t, func() {
-				surface.view(&st, taskmonitor.Options{Title: "Jobs", TasksFunc: tasks.Get, ReduceMotion: true})
-			}, testkit.WithSize(520, 440))
+				surface.view(&st, tasks.Get, taskmonitor.Options{Title: prop.Str("Jobs")})
+			}, testkit.WithSize(520, 440), testkit.WithReduceMotion(true))
 			h.Advance(time.Second)
 			if !h.HasText("Build") {
 				t.Fatal("missing task row")
@@ -206,10 +198,10 @@ func TestPanelEscapeAndExternalFocus(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Shortcut(0, ui.KeyEscape, func() { hostEscapes++ })
 		ui.Column().Style(s.Size(s.Fill)).Children(func() {
-			taskmonitor.Panel(&st, taskmonitor.Options{Title: "Jobs", ReduceMotion: true})
+			taskmonitor.Panel(&st, []taskmonitor.Task(nil), taskmonitor.Options{Title: prop.Str("Jobs")})
 			ui.Button("After")
 		})
-	}, testkit.WithSize(500, 440))
+	}, testkit.WithSize(500, 440), testkit.WithReduceMotion(true))
 	h.MustFocus("After")
 	st.SetExpanded(false)
 	h.Frame()
@@ -233,14 +225,14 @@ func TestPopoverHostCanReopenFromExpandAll(t *testing.T) {
 	var st taskmonitor.State
 	calls := 0
 	h := testkit.New(t, func() {
-		taskmonitor.Popover(&st, taskmonitor.Options{Title: "Jobs", ReduceMotion: true, OnExpandAll: func() {
+		taskmonitor.Popover(&st, []taskmonitor.Task(nil), taskmonitor.Options{Title: prop.Str("Jobs"), OnExpandAll: func() {
 			calls++
 			if st.Open() {
 				t.Error("host received expand before close")
 			}
 			st.SetOpen(true)
 		}})
-	}, testkit.WithSize(500, 440))
+	}, testkit.WithSize(500, 440), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.MustClick("Jobs")
 	h.MustClick("View all in sidebar")
@@ -260,11 +252,11 @@ func TestPanelEscapeFollowsFocusBetweenPanels(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Shortcut(0, ui.KeyEscape, func() { hostEscapes++ })
 		ui.Column().Style(s.Size(s.Fill)).Children(func() {
-			taskmonitor.Panel(&first, taskmonitor.Options{Title: "First jobs", ReduceMotion: true})
-			taskmonitor.Panel(&second, taskmonitor.Options{Title: "Second jobs", Flat: true, ReduceMotion: true})
+			taskmonitor.Panel(&first, []taskmonitor.Task(nil), taskmonitor.Options{Title: prop.Str("First jobs")})
+			taskmonitor.Panel(&second, []taskmonitor.Task(nil), taskmonitor.Options{Title: prop.Str("Second jobs"), Flat: true})
 			ui.Button("After")
 		})
-	}, testkit.WithSize(480, 540))
+	}, testkit.WithSize(480, 540), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	for _, tc := range []struct {
 		title           string
@@ -301,9 +293,9 @@ func TestPanelHeaderLiveFocusRing(t *testing.T) {
 			var st taskmonitor.State
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
-					taskmonitor.Panel(&st, taskmonitor.Options{Title: "Jobs", ReduceMotion: true, Flat: tc.flat})
+					taskmonitor.Panel(&st, []taskmonitor.Task(nil), taskmonitor.Options{Title: prop.Str("Jobs"), Flat: tc.flat})
 				})
-			}, testkit.WithSize(440, 240), testkit.WithAppearanceOptions(theme.AppearanceOptions{}))
+			}, testkit.WithSize(440, 240), testkit.WithReduceMotion(true), testkit.WithAppearanceOptions(theme.AppearanceOptions{}))
 			h.Key(0, ui.KeyTab)
 			for _, opts := range []theme.AppearanceOptions{
 				{Mode: theme.AppearanceLight}, {Mode: theme.AppearanceDark, Radius: theme.RadiusSoft},
@@ -338,4 +330,80 @@ func TestPanelHeaderLiveFocusRing(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTaskMonitorDisabledContract(t *testing.T) {
+	t.Run("Panel", func(t *testing.T) {
+		var st *taskmonitor.State
+		tasks := ui.NewSignalFunc([]taskmonitor.Task{
+			{ID: "job-1", Title: "Build", Status: taskmonitor.TaskCompleted, Elapsed: "1.2s", CanOpen: true, CanDismiss: true},
+		}, nil)
+		toggles := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				st = &taskmonitor.State{}
+				return taskmonitor.Panel(st, tasks, taskmonitor.Options{
+					Title:           prop.Str("Jobs"),
+					OnOpen:          func(string) {},
+					OnDismiss:       func(string) {},
+					OnClearFinished: func() {},
+				})
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				tasks.Set([]taskmonitor.Task{
+					{ID: "job-1", Title: "Build", Status: taskmonitor.TaskCompleted, Elapsed: "2.4s", CanOpen: true, CanDismiss: true},
+				})
+				h.Frame()
+				tasks.Set([]taskmonitor.Task{
+					{ID: "job-1", Title: "Build", Status: taskmonitor.TaskCompleted, Elapsed: "1.2s", CanOpen: true, CanDismiss: true},
+				})
+				h.Frame()
+			},
+			Trigger: func(h *testkit.Harness) {
+				before := st.Expanded()
+				_ = h.Click("Jobs")
+				h.Frame()
+				if st.Expanded() != before {
+					toggles++
+				}
+			},
+			Fires: func() int { return toggles },
+		})
+	})
+
+	t.Run("Popover", func(t *testing.T) {
+		var st *taskmonitor.State
+		tasks := ui.NewSignalFunc([]taskmonitor.Task{
+			{ID: "job-1", Title: "Build", Status: taskmonitor.TaskCompleted, Elapsed: "1.2s", CanOpen: true},
+		}, nil)
+		toggles := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				st = &taskmonitor.State{}
+				return taskmonitor.Popover(st, tasks, taskmonitor.Options{
+					Title:  prop.Str("Jobs"),
+					OnOpen: func(string) {},
+				})
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				tasks.Set([]taskmonitor.Task{
+					{ID: "job-1", Title: "Build", Status: taskmonitor.TaskCompleted, Elapsed: "2.4s", CanOpen: true},
+				})
+				h.Frame()
+				tasks.Set([]taskmonitor.Task{
+					{ID: "job-1", Title: "Build", Status: taskmonitor.TaskCompleted, Elapsed: "1.2s", CanOpen: true},
+				})
+				h.Frame()
+			},
+			Trigger: func(h *testkit.Harness) {
+				before := st.Open()
+				_ = h.Click("Jobs")
+				h.Frame()
+				if st.Open() != before {
+					toggles++
+				}
+			},
+			Fires: func() int { return toggles },
+		})
+	})
 }

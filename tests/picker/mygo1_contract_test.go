@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -21,38 +22,34 @@ func TestPickerNilTypedNilAndConstantClosures(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300), s.Gap(8)).Children(func() {
 			picker.Select(nil, nilChoices, picker.SelectOptions{
-				Label:                 "Static",
-				LabelFunc:             func() string { return "ConstLabel" },
-				Placeholder:           "StaticPH",
-				PlaceholderFunc:       func() string { return "ConstPH" },
-				DisabledFunc:          func() bool { return false },
-				LoadingFunc:           func() bool { return false },
-				ErrorFunc:             func() string { return "" },
-				ClearableFunc:         func() bool { return true },
-				PopupWidthFunc:        func() float32 { return 240 },
-				PopupMaxHeightFunc:    func() float32 { return 200 },
-				ReduceMotionFunc:      func() bool { return true },
-				SearchPlaceholderFunc: func() string { return "Search..." },
+				Label:             func() string { return "ConstLabel" },
+				Placeholder:       func() string { return "ConstPH" },
+				Loading:           func() bool { return false },
+				Error:             func() string { return "" },
+				Clearable:         true,
+				PopupWidth:        240,
+				PopupMaxHeight:    200,
+				SearchPlaceholder: func() string { return "Search..." },
 			})
 			picker.MultiSelect(nil, nilChoices, picker.MultiSelectOptions{
 				SelectOptions: picker.SelectOptions{
-					LabelFunc: func() string { return "MultiNil" },
+					Label: func() string { return "MultiNil" },
 				},
-				RemovableFunc: func() bool { return true },
+				Removable: true,
 			})
 			picker.SearchSelect(nil, nilStr, nilSearch, picker.SearchOptions{
-				LabelFunc:       func() string { return "SearchNil" },
-				PlaceholderFunc: func() string { return "Find..." },
-				EmptyTextFunc:   func() string { return "None" },
+				Label:       func() string { return "SearchNil" },
+				Placeholder: func() string { return "Find..." },
+				EmptyText:   func() string { return "None" },
 			})
 			picker.TreeSelect(nil, nil, nilTree, picker.TreeSelectOptions{
-				LabelFunc: func() string { return "TreeNil" },
+				Label: func() string { return "TreeNil" },
 			})
 			picker.TreeMultiSelect(nil, nil, nilTree, picker.TreeMultiSelectOptions{
 				TreeSelectOptions: picker.TreeSelectOptions{
-					LabelFunc: func() string { return "TreeMultiNil" },
+					Label: func() string { return "TreeMultiNil" },
 				},
-				CascadeFunc: func() bool { return true },
+				Cascade: true,
 			})
 		})
 	}, testkit.WithSize(360, 420))
@@ -83,7 +80,7 @@ func TestPickerCallerDisabledOwnershipPreserved(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(280)).Children(func() {
 			picker.Select(selected, pickerChoices(), picker.SelectOptions{
-				Label:     "Owned",
+				Label:     prop.Str("Owned"),
 				Clearable: true,
 				OnChange:  func() { changes++ },
 			}).Disabled(callerDis)
@@ -113,25 +110,21 @@ func TestPickerCallerDisabledOwnershipPreserved(t *testing.T) {
 	}
 }
 
-func TestPickerFuncPrecedenceOverStaticFields(t *testing.T) {
+func TestPickerReactiveTextAndDisabledUpdates(t *testing.T) {
 	selected := ui.NewSignal("")
 	labelSig := ui.NewSignal("DynamicLabel")
 	phSig := ui.NewSignal("DynamicPH")
 	disSig := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		picker.Select(selected, pickerChoices(), picker.SelectOptions{
-			Label:           "StaticLabel",
-			LabelFunc:       labelSig.Get,
-			Placeholder:     "StaticPH",
-			PlaceholderFunc: phSig.Get,
-			Disabled:        false,
-			DisabledFunc:    disSig.Get,
-		})
+			Label:       labelSig.Get,
+			Placeholder: phSig.Get,
+		}).Disabled(disSig)
 	}, testkit.WithSize(320, 200))
 
 	btn := h.MustAccessByRole(ui.RolePopUpButton, "DynamicLabel")
 	if !btn.Disabled || !h.HasText("DynamicPH") {
-		t.Fatalf("*Func did not override static fields: btn=%+v texts=%v", btn, h.Texts())
+		t.Fatalf("reactive options did not apply: btn=%+v texts=%v", btn, h.Texts())
 	}
 	disSig.Set(false)
 	labelSig.Set("RenamedLabel")
@@ -139,7 +132,7 @@ func TestPickerFuncPrecedenceOverStaticFields(t *testing.T) {
 	h.Frame()
 	btn = h.MustAccessByRole(ui.RolePopUpButton, "RenamedLabel")
 	if btn.Disabled || !h.HasText("RenamedPH") {
-		t.Fatalf("reactive *Func updates did not apply: btn=%+v texts=%v", btn, h.Texts())
+		t.Fatalf("reactive updates did not apply: btn=%+v texts=%v", btn, h.Texts())
 	}
 }
 
@@ -153,7 +146,7 @@ func TestPickerDynamicThemedSubtreeUpdatesPaint(t *testing.T) {
 		ui.Themed(curTheme).Children(func() {
 			ui.Column().Style(s.Width(280), s.Padding(12)).Children(func() {
 				picker.Select(selected, pickerChoices(), picker.SelectOptions{
-					Label: "ThemedChoice",
+					Label: prop.Str("ThemedChoice"),
 				})
 			})
 		})
@@ -175,7 +168,7 @@ func TestPickerSecondaryPressDoesNotTriggerClear(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(280)).Children(func() {
 			picker.Select(selected, pickerChoices(), picker.SelectOptions{
-				Label:     "Choice",
+				Label:     prop.Str("Choice"),
 				Clearable: true,
 				OnChange:  func() { changes++ },
 			})
@@ -205,7 +198,7 @@ func TestPickerMultiSelectInPlaceSliceMutationPropagates(t *testing.T) {
 	ids := ui.NewSignalFunc([]string{"a"}, slices.Equal)
 	h := testkit.New(t, func() {
 		picker.MultiSelect(ids, choicesSig, picker.MultiSelectOptions{
-			SelectOptions: picker.SelectOptions{Label: "Tags"},
+			SelectOptions: picker.SelectOptions{Label: prop.Str("Tags")},
 			Removable:     true,
 		})
 	}, testkit.WithSize(360, 240))
@@ -218,5 +211,270 @@ func TestPickerMultiSelectInPlaceSliceMutationPropagates(t *testing.T) {
 	h.Frame()
 	if !h.HasText("Alpha Renamed") {
 		t.Fatalf("in-place slice mutation did not propagate: %v", h.Texts())
+	}
+}
+
+func TestPickerDisabledContractWithAllConstructors(t *testing.T) {
+	choices := []picker.SelectOption{
+		{ID: "a", Label: "Alpha"},
+		{ID: "b", Label: "Beta"},
+	}
+	searchChoices := []picker.SearchOption{
+		{ID: "a", Label: "Alpha"},
+		{ID: "b", Label: "Beta"},
+	}
+	treeNodes := []picker.TreeSelectNode{
+		{ID: "a", Label: "Alpha", Selectable: true},
+		{ID: "b", Label: "Beta", Selectable: true},
+	}
+
+	kinds := []string{
+		"select_native",
+		"select_inline_search",
+		"select_popup_search",
+		"multi_inline",
+		"multi_popup_search",
+		"search_select",
+		"tree_select",
+		"tree_multi_select",
+	}
+	for _, kind := range kinds {
+		t.Run(kind, func(t *testing.T) {
+			var fires int
+			loading := ui.NewSignal(false)
+
+			role := ui.RolePopUpButton
+			if kind == "select_inline_search" || kind == "multi_inline" || kind == "search_select" {
+				role = ui.RoleComboBox
+			}
+
+			testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+				Build: func() ui.Element {
+					val := ui.NewSignal("a")
+					ids := ui.NewSignalFunc([]string{"a"}, slices.Equal)
+					q := ui.NewSignal("")
+					onChange := func() { fires++ }
+					switch kind {
+					case "select_native":
+						return picker.Select(val, choices, picker.SelectOptions{
+							Label:    prop.Str("Field"),
+							Loading:  loading.Get,
+							OnChange: onChange,
+						})
+					case "select_inline_search":
+						return picker.Select(val, choices, picker.SelectOptions{
+							Label:    prop.Str("Field"),
+							Query:    q,
+							Loading:  loading.Get,
+							OnChange: onChange,
+						})
+					case "select_popup_search":
+						return picker.Select(val, choices, picker.SelectOptions{
+							Label:       prop.Str("Field"),
+							Query:       q,
+							PopupSearch: true,
+							Loading:     loading.Get,
+							OnChange:    onChange,
+						})
+					case "multi_inline":
+						return picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
+							SelectOptions: picker.SelectOptions{
+								Label:    prop.Str("Field"),
+								Query:    q,
+								Loading:  loading.Get,
+								OnChange: onChange,
+							},
+						})
+					case "multi_popup_search":
+						return picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
+							SelectOptions: picker.SelectOptions{
+								Label:       prop.Str("Field"),
+								Query:       q,
+								PopupSearch: true,
+								Loading:     loading.Get,
+								OnChange:    onChange,
+							},
+						})
+					case "search_select":
+						return picker.SearchSelect(q, val, searchChoices, picker.SearchOptions{
+							Label:   prop.Str("Field"),
+							Loading: loading.Get,
+							OnSelect: func(id string) {
+								val.Set(id)
+								fires++
+							},
+						}).Element
+					case "tree_select":
+						return picker.TreeSelect(val, nil, treeNodes, picker.TreeSelectOptions{
+							Label:    prop.Str("Field"),
+							Loading:  loading.Get,
+							OnChange: onChange,
+						})
+					case "tree_multi_select":
+						return picker.TreeMultiSelect(ids, nil, treeNodes, picker.TreeMultiSelectOptions{
+							TreeSelectOptions: picker.TreeSelectOptions{
+								Label:    prop.Str("Field"),
+								Loading:  loading.Get,
+								OnChange: onChange,
+							},
+						})
+					}
+					return ui.Element{}
+				},
+				ChurnInternal: func(h *testkit.Harness) {
+					loading.Set(true)
+					h.Frame()
+					loading.Set(false)
+					h.Frame()
+				},
+				Trigger: func(h *testkit.Harness) {
+					if a, ok := h.AccessByRole(role, "Field"); ok && a.Bounds.W > 0 && a.Bounds.H > 0 {
+						h.ClickAt(testkit.AccessCenter(a))
+					}
+					switch kind {
+					case "search_select":
+						h.Type("Bet")
+						h.Key(0, ui.KeyEnter)
+					case "tree_select", "tree_multi_select":
+						if row, ok := h.AccessByRole(ui.RoleTreeItem, "Beta"); ok {
+							h.ClickAt(testkit.AccessCenter(row))
+						}
+					default:
+						if row, ok := h.AccessByRole(ui.RoleListItem, "Beta"); ok {
+							h.ClickAt(testkit.AccessCenter(row))
+						}
+					}
+				},
+				Fires: func() int { return fires },
+			})
+		})
+	}
+}
+
+func TestPickerCallerRootObserveInputPreserved(t *testing.T) {
+	choices := []picker.SelectOption{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
+	searchChoices := []picker.SearchOption{{ID: "a", Label: "Alpha"}}
+	treeNodes := []picker.TreeSelectNode{{ID: "a", Label: "Alpha", Selectable: true}}
+
+	for _, kind := range []string{"select", "popup_search", "multi", "search", "tree", "tree_multi"} {
+		t.Run(kind, func(t *testing.T) {
+			seen := 0
+			val := ui.NewSignal("a")
+			ids := ui.NewSignalFunc([]string{"a"}, slices.Equal)
+			q := ui.NewSignal("")
+			role := ui.RolePopUpButton
+			if kind == "multi" || kind == "search" {
+				role = ui.RoleComboBox
+			}
+
+			h := testkit.New(t, func() {
+				var root ui.Element
+				switch kind {
+				case "select":
+					root = picker.Select(val, choices, picker.SelectOptions{Label: prop.Str("Field")})
+				case "popup_search":
+					root = picker.Select(val, choices, picker.SelectOptions{Label: prop.Str("Field"), Query: q, PopupSearch: true})
+				case "multi":
+					root = picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
+						SelectOptions: picker.SelectOptions{Label: prop.Str("Field"), Query: q},
+					})
+				case "search":
+					root = picker.SearchSelect(q, val, searchChoices, picker.SearchOptions{Label: prop.Str("Field")}).Element
+				case "tree":
+					root = picker.TreeSelect(val, nil, treeNodes, picker.TreeSelectOptions{Label: prop.Str("Field")})
+				case "tree_multi":
+					root = picker.TreeMultiSelect(ids, nil, treeNodes, picker.TreeMultiSelectOptions{
+						TreeSelectOptions: picker.TreeSelectOptions{Label: prop.Str("Field")},
+					})
+				}
+				root.ObserveInput(func(ev ui.InputEvent) {
+					if ev.Kind == ui.InputPointerDown {
+						seen++
+					}
+				})
+			}, testkit.WithSize(360, 260))
+
+			pickerClickRole(t, h.Tester, role, "Field")
+			if seen == 0 {
+				t.Fatalf("%s clobbered caller root ObserveInput", kind)
+			}
+		})
+	}
+}
+
+func TestPickerMidPressDisableReenableDoesNotResurrectClick(t *testing.T) {
+	choices := []picker.SelectOption{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
+	val := ui.NewSignal("a")
+	ancDis := ui.NewSignal(false)
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(16)).KeepFocus().Disabled(ancDis).Children(func() {
+			picker.Select(val, choices, picker.SelectOptions{
+				Label:     prop.Str("Choice"),
+				Clearable: true,
+			})
+		})
+	}, testkit.WithSize(320, 200), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	clearInfo := h.MustAccessByRole(ui.RoleButton, "Clear selection")
+	clearPt := testkit.AccessCenter(clearInfo)
+
+	// Press clear -> disable -> frame -> re-enable -> frame -> release must NOT clear selection.
+	h.Press(clearPt, 0)
+	ancDis.Set(true)
+	h.Frame()
+	ancDis.Set(false)
+	h.Frame()
+	h.Release(clearPt)
+	h.Frame()
+
+	if val.Peek() != "a" {
+		t.Fatalf("mid-press disable/re-enable resurrected Clear click: val=%q, want \"a\"", val.Peek())
+	}
+
+	// Subsequent normal click on Clear works cleanly.
+	h.ClickAt(clearPt)
+	h.Frame()
+	if val.Peek() != "" {
+		t.Fatalf("normal Clear click after canceled press failed: val=%q, want empty", val.Peek())
+	}
+}
+
+func TestPickerDragOutReleaseClearsPressedInFrameForOutsideDismiss(t *testing.T) {
+	choices := []picker.SelectOption{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
+	val := ui.NewSignal("a")
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(24), s.Gap(24)).Children(func() {
+			picker.Select(val, choices, picker.SelectOptions{Label: prop.Str("Pick")})
+			ui.Button("Outside")
+		})
+	}, testkit.WithSize(360, 260), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	trig := h.MustAccessByRole(ui.RolePopUpButton, "Pick")
+	outside := h.MustAccessByRole(ui.RoleButton, "Outside")
+	trigPt := testkit.AccessCenter(trig)
+	outsidePt := testkit.AccessCenter(outside)
+
+	// Press trigger -> drag outside -> release outside.
+	h.Press(trigPt, 0)
+	h.MoveTo(outsidePt)
+	h.Release(outsidePt)
+	h.Frame()
+
+	// Trigger keeps focus from the initial press; open via keyboard, then click outside -> popup MUST dismiss.
+	h.Key(0, ui.KeyDown)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleListItem, "Beta"); !ok {
+		t.Fatal("keyboard Down did not open picker popup")
+	}
+
+	h.ClickAt(outsidePt)
+	h.Frame()
+	if _, ok := h.AccessByRole(ui.RoleListItem, "Beta"); ok {
+		t.Fatal("drag-out release left pressedInFrame stuck true, blocking outside-click dismissal")
 	}
 }

@@ -151,15 +151,14 @@ func (d *sessionHoverCardsDemo) ensureSample(locale string) (sessionHoverSample,
 		}
 		d.cachedWorktree = sidebar.WorktreeHoverCardOptions{
 			ID:            "wt-session-nav",
-			Branch:        "feat/session-nav",
-			SyncSummary:   navHoverCopy(locale, "FeatSync"),
-			ChangeSummary: navHoverCopy(locale, "FeatChanges"),
-			Clean:         false,
-			SessionCount:  2,
-			RunningCount:  1,
-			ActiveShells:  []string{"zsh"},
-			Node:          "node-west-01",
-			Path:          "/srv/worktrees/mila-ui/session-nav",
+			Branch:        prop.Str("feat/session-nav"),
+			SyncSummary:   prop.Str(navHoverCopy(locale, "FeatSync")),
+			ChangeSummary: prop.Str(navHoverCopy(locale, "FeatChanges")),
+			SessionCount:  func() int { return 2 },
+			RunningCount:  func() int { return 1 },
+			ActiveShells:  func() []string { return []string{"zsh"} },
+			Node:          prop.Str("node-west-01"),
+			Path:          prop.Str("/srv/worktrees/mila-ui/session-nav"),
 		}
 		d.cachedFieldLocale = ""
 	}
@@ -219,20 +218,18 @@ func (d *sessionHoverCardsDemo) sessionCardOptions(locale string) sidebar.Sessio
 	}
 	title := navHoverCopy(locale, sample.titleKey)
 	return sidebar.SessionHoverCardOptions{
-		ID:           sample.id,
-		Scope:        &d.Scope,
-		ReduceMotion: d.Reduced.Get(),
-
-		Program:        sample.program,
-		ProgramIcon:    sample.icon,
-		Title:          title,
-		Runtime:        sample.runtime,
-		Status:         sample.statusOpts,
-		WorktreeBranch: sample.worktreeBranch,
-		Fields:         d.cachedFields,
-		Workers:        sample.workers,
-		ActiveWorkers:  sample.activeWorkers,
-		FamilyWorkers:  sample.familyWorkers,
+		ID:             sample.id,
+		Scope:          &d.Scope,
+		Program:        prop.Str(sample.program),
+		ProgramIcon:    func() *ui.SVG { return sample.icon },
+		Title:          prop.Str(title),
+		Runtime:        func() status.SessionRuntimeKind { return sample.runtime },
+		Status:         func() sidebar.SessionStatus { return sample.statusOpts },
+		WorktreeBranch: prop.Str(sample.worktreeBranch),
+		Fields:         func() []sidebar.SessionHoverField { return d.cachedFields },
+		Workers:        func() []sidebar.SessionHoverWorker { return sample.workers },
+		ActiveWorkers:  func() int { return sample.activeWorkers },
+		FamilyWorkers:  func() int { return sample.familyWorkers },
 		OnOpenFamily: func() {
 			d.OpenCount++
 			d.LastEvent.Set(fmt.Sprintf("%s · %s (#%d)", navHoverCopy(locale, "FamilyOpenedPrefix"), title, d.OpenCount))
@@ -242,8 +239,6 @@ func (d *sessionHoverCardsDemo) sessionCardOptions(locale string) sidebar.Sessio
 
 func (d *sessionHoverCardsDemo) worktreeCardOptions(locale string) sidebar.WorktreeHoverCardOptions {
 	_, wt := d.ensureSample(locale)
-	wt.ReduceMotion = d.Reduced.Get()
-
 	return wt
 }
 
@@ -306,23 +301,27 @@ func sessionHoverSource(d *sessionHoverCardsDemo) string {
 				visibleIDs = append(visibleIDs, fmt.Sprintf("%q", f.id))
 			}
 		}
-		return fmt.Sprintf(`// Shared scope coordinates 380ms slow dwell and warm handoff across triggers.
+		body := fmt.Sprintf(`// Shared scope coordinates 380ms slow dwell and warm handoff across triggers.
 sidebar.SessionHoverCard(sessionTrigger, sidebar.SessionHoverCardOptions{
     ID: "session-routing", Scope: &navScope,
     OpenDelay: hovercard.SlowOpenDelay, WarmDelay: %s,
-    Disabled: %t, ReduceMotion: %t,
-    Title: title, Runtime: status.RuntimeAgent,
-    Status: sidebar.SessionStatus{Tone: status.SessionRunning, QueuePaused: true},
-    Fields: orderedFields([]string{%s}),
-    ActiveWorkers: 3, FamilyWorkers: 12,
+    SuppressPreview: prop.Flag(%t),
+    Title: prop.Str(title), Runtime: func() status.SessionRuntimeKind { return status.RuntimeAgent },
+    Status: func() sidebar.SessionStatus { return sidebar.SessionStatus{Tone: status.SessionRunning, QueuePaused: true} },
+    Fields: func() []sidebar.SessionHoverField { return orderedFields([]string{%s}) },
+    ActiveWorkers: func() int { return 3 }, FamilyWorkers: func() int { return 12 },
     OnOpenFamily: openFamilyPanel,
 })
 sidebar.WorktreeHoverCard(worktreeTrigger, sidebar.WorktreeHoverCardOptions{
     ID: "wt-session-nav", Scope: &navScope,
     OpenDelay: hovercard.SlowOpenDelay, WarmDelay: %[1]s,
-    Disabled: %[2]t, ReduceMotion: %[3]t,
-    Branch: "feat/session-nav", ActiveShells: []string{"zsh"},
-})`, warmExpr, !key.enabled, key.reduced, strings.Join(visibleIDs, ", "))
+    SuppressPreview: prop.Flag(%[2]t),
+    Branch: prop.Str("feat/session-nav"), ActiveShells: func() []string { return []string{"zsh"} },
+})`, warmExpr, !key.enabled, strings.Join(visibleIDs, ", "))
+		if key.reduced {
+			return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n})"
+		}
+		return body
 	})
 }
 
@@ -358,7 +357,9 @@ func (s *State) projectNavigationHoverDetail() documentDetail {
 						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 							label := navHoverCopy(locale, "EnableSlowHover")
 							ui.Text(label).Style(paintutil.LabelSize(theme.TokensOf()), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
-							toggle.Switch(d.Enabled, toggle.SwitchOptions{Label: label, ReduceMotionFunc: d.Reduced.Get})
+							galleryWithReduced(d.Reduced, func() {
+								toggle.Switch(d.Enabled, toggle.SwitchOptions{Label: prop.Str(label)})
+							})
 						})
 						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 							label := navHoverCopy(locale, "WarmLabel")
@@ -442,7 +443,7 @@ func renderNavFieldOrder(order *reorderlist.State, fields *ui.Signal[*navFieldSe
 					}
 					return false
 				}, func(on, _ bool) { visible.Set(on) })
-				toggle.Switch(visible, toggle.SwitchOptions{Label: label + " · " + title, DisabledFunc: disabled, ReduceMotionFunc: reduced.Get}).OnChange(func() {
+				sw := toggle.Switch(visible, toggle.SwitchOptions{Label: prop.Str(label + " · " + title)}).OnChange(func() {
 					next := *fields.Peek()
 					for j, entry := range next {
 						if entry.id == f.id {
@@ -452,6 +453,9 @@ func renderNavFieldOrder(order *reorderlist.State, fields *ui.Signal[*navFieldSe
 						}
 					}
 				})
+				if disabled != nil {
+					sw.Disabled(disabled)
+				}
 			}}
 		}
 		return list

@@ -8,19 +8,19 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
 func TestBusyPaintAvailability(t *testing.T) {
-	reasons := []string{"inactive", "hidden", "past right", "past bottom", "explicit", "ancestor", "chained", "late ancestor"}
+	reasons := []string{"inactive", "hidden", "past right", "past bottom", "ancestor", "chained", "late ancestor"}
 	for _, kind := range []string{"switch", "row", "autosave"} {
 		t.Run(kind, func(t *testing.T) {
 			for _, reason := range reasons {
 				t.Run(reason, func(t *testing.T) {
 					on := ui.NewSignal(false)
 					field := status.PreferenceField[bool]{Known: true, State: status.Saving}
-					rev := ui.NewSignal(0)
 					paused := ui.NewSignal(false)
 					left := ui.NewSignal[float32](0)
 					top := ui.NewSignal[float32](0)
@@ -38,28 +38,19 @@ func TestBusyPaintAvailability(t *testing.T) {
 								scroll.Disabled(paused)
 							}
 							scroll.Children(func() {
-								var disFn func() bool
-								if reason == "explicit" {
-									disFn = paused.Get
-								}
 								var el ui.Element
 								switch kind {
 								case "switch":
-									el = toggle.Switch(on, toggle.SwitchOptions{Busy: true, DisabledFunc: disFn})
+									el = toggle.Switch(on, toggle.SwitchOptions{Busy: prop.True})
 								case "row":
 									el = toggle.SwitchRow(on, toggle.SwitchRowOptions{
-										Title:  "Setting",
-										Switch: toggle.SwitchOptions{Busy: true, DisabledFunc: disFn},
+										Title:  prop.Str("Setting"),
+										Switch: toggle.SwitchOptions{Busy: prop.True},
 									})
 								default:
 									el = toggle.AutoSaveSwitch(&field, toggle.AutoSaveSwitchOptions{
-										FieldFunc: func() *status.PreferenceField[bool] {
-											rev.Get()
-											return &field
-										},
-										Title:        "Setting",
-										DisabledFunc: disFn,
-										OnSave:       func(status.PreferenceChange) { t.Fatal("paint dispatched a save") },
+										Title:  prop.Str("Setting"),
+										OnSave: func(status.PreferenceChange) { t.Fatal("paint dispatched a save") },
 									})
 								}
 								el.Style(
@@ -90,7 +81,7 @@ func TestBusyPaintAvailability(t *testing.T) {
 					next := !on.Peek()
 					on.Set(next)
 					field.Value = next
-					rev.Set(rev.Peek() + 1)
+					field.Refresh()
 					h.Frame()
 					h.Frame()
 					before := paints
@@ -123,7 +114,7 @@ func TestPaintWakeupsRespectWindowPace(t *testing.T) {
 		h := testkit.New(t, func() {
 			motion.Adopt(motion.Policy{MaxFPS: fps})
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-				toggle.Switch(on, toggle.SwitchOptions{Busy: true})
+				toggle.Switch(on, toggle.SwitchOptions{Busy: prop.True})
 			}).DrawOver(func(_ *ui.Painter, _ ui.Rect) {
 				paints++
 			})

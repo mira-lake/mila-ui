@@ -85,10 +85,10 @@ func metadataChoices(language string) []picker.SelectOption {
 func metadataSelectOptions(d *metadataDemo, search bool) picker.SelectOptions {
 	c := ui.Current()
 	o := picker.SelectOptions{
-		LabelFunc: func() string { return metadataText(c.Locale(), "Channel") },
-		Variant:   picker.SelectMinimal, FlushLeading: true, Clearable: true,
-		DisabledFunc: d.Disabled.Get, LoadingFunc: d.Loading.Get,
-		ErrorFunc: func() string {
+		Label:   func() string { return metadataText(c.Locale(), "Channel") },
+		Variant: picker.SelectMinimal, FlushLeading: true, Clearable: true,
+		Loading: d.Loading.Get,
+		Error: func() string {
 			if d.Failed.Get() {
 				return metadataText(c.Locale(), "Failure")
 			}
@@ -124,7 +124,7 @@ func renderMetadata(index int, d *metadataDemo) {
 			language := ui.Untrack(c.Locale)
 			descriptions.Descriptions([]descriptions.DescriptionItem{
 				{ID: "channel", Label: func() string { return t("Channel") }, Icon: icons.GitBranch, SingleLine: true, Content: func() {
-					picker.Select(d.Selected, func() []picker.SelectOption { return metadataChoices(c.Locale()) }, metadataSelectOptions(d, index == 3))
+					picker.Select(d.Selected, func() []picker.SelectOption { return metadataChoices(c.Locale()) }, metadataSelectOptions(d, index == 3)).Disabled(d.Disabled.Get)
 				}},
 			}, descriptions.Options{Compact: true, LabelWidth: metadataLabelWidth(language)}).Label(func() string { return t("Profile") })
 			return

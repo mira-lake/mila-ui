@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func pickerCenter(b ui.Rect) ui.Point {
@@ -107,11 +108,13 @@ func TestTreeSelectCyclicSharedDeepAndDuplicateTrees(t *testing.T) {
 				h := testkit.New(t, func() {
 					if !multi {
 						picker.TreeSelect(single, state, nodesSig, picker.TreeSelectOptions{
-							Label: "Tree",
+							Label: prop.Str("Tree"),
 						})
 					} else {
 						picker.TreeMultiSelect(multiple, state, nodesSig, picker.TreeMultiSelectOptions{
-							Label: "Tree",
+							TreeSelectOptions: picker.TreeSelectOptions{
+								Label: prop.Str("Tree"),
+							},
 						})
 					}
 				}, testkit.WithSize(420, 360))
@@ -139,7 +142,7 @@ func TestTreeSelectCyclicSharedDeepAndDuplicateTrees(t *testing.T) {
 	}
 }
 
-func TestPickersIndependentHostAndInternalDisabled(t *testing.T) {
+func TestPickersIndependentAncestorAndSelfDisabled(t *testing.T) {
 	choices := []picker.SelectOption{
 		{ID: "a", Label: "Alpha"},
 		{ID: "b", Label: "Beta"},
@@ -157,55 +160,51 @@ func TestPickersIndependentHostAndInternalDisabled(t *testing.T) {
 	for _, kind := range kinds {
 		t.Run(kind, func(t *testing.T) {
 			hostDis := ui.NewSignal(true)
-			ownDis := ui.NewSignal(true)
+			ancDis := ui.NewSignal(true)
 			single := ui.NewSignal("a")
 			multiple := ui.NewSignalFunc([]string{"a"}, slices.Equal)
 			qSig := ui.NewSignal("")
-			activeQ := ui.NewSignal[*ui.Signal[string]](nil)
-			if kind != "search_query_nil" {
-				activeQ.Set(qSig)
-			}
 			changes := 0
 
 			h := testkit.New(t, func() {
-				switch kind {
-				case "select":
-					picker.Select(single, choices, picker.SelectOptions{
-						Label:        "Field",
-						DisabledFunc: ownDis.Get,
-						OnChange:     func() { changes++ },
-					}).Disabled(hostDis.Get)
-				case "multi":
-					picker.MultiSelect(multiple, choices, picker.MultiSelectOptions{
-						Label:        "Field",
-						DisabledFunc: ownDis.Get,
-						OnChange:     func() { changes++ },
-					}).Disabled(hostDis.Get)
-				case "search":
-					picker.SearchSelect(qSig, single, searchChoices, picker.SearchOptions{
-						Label:        "Field",
-						DisabledFunc: ownDis.Get,
-						OnSelect:     func(id string) { changes++; single.Set(id) },
-					}).Disabled(hostDis.Get)
-				case "search_query_nil":
-					picker.SearchSelect(nil, single, searchChoices, picker.SearchOptions{
-						Label:     "Field",
-						QueryFunc: activeQ.Get,
-						OnSelect:  func(id string) { changes++; single.Set(id) },
-					}).Disabled(hostDis.Get)
-				case "tree":
-					picker.TreeSelect(single, nil, treeNodes, picker.TreeSelectOptions{
-						Label:        "Field",
-						DisabledFunc: ownDis.Get,
-						OnChange:     func() { changes++ },
-					}).Disabled(hostDis.Get)
-				case "tree_multi":
-					picker.TreeMultiSelect(multiple, nil, treeNodes, picker.TreeMultiSelectOptions{
-						Label:        "Field",
-						DisabledFunc: ownDis.Get,
-						OnChange:     func() { changes++ },
-					}).Disabled(hostDis.Get)
-				}
+				ui.Column().Disabled(ancDis.Get).Children(func() {
+					switch kind {
+					case "select":
+						picker.Select(single, choices, picker.SelectOptions{
+							Label:    prop.Str("Field"),
+							OnChange: func() { changes++ },
+						}).Disabled(hostDis.Get)
+					case "multi":
+						picker.MultiSelect(multiple, choices, picker.MultiSelectOptions{
+							SelectOptions: picker.SelectOptions{
+								Label:    prop.Str("Field"),
+								OnChange: func() { changes++ },
+							},
+						}).Disabled(hostDis.Get)
+					case "search":
+						picker.SearchSelect(qSig, single, searchChoices, picker.SearchOptions{
+							Label:    prop.Str("Field"),
+							OnSelect: func(id string) { changes++; single.Set(id) },
+						}).Disabled(hostDis.Get)
+					case "search_query_nil":
+						picker.SearchSelect(nil, single, searchChoices, picker.SearchOptions{
+							Label:    prop.Str("Field"),
+							OnSelect: func(id string) { changes++; single.Set(id) },
+						}).Disabled(hostDis.Get)
+					case "tree":
+						picker.TreeSelect(single, nil, treeNodes, picker.TreeSelectOptions{
+							Label:    prop.Str("Field"),
+							OnChange: func() { changes++ },
+						}).Disabled(hostDis.Get)
+					case "tree_multi":
+						picker.TreeMultiSelect(multiple, nil, treeNodes, picker.TreeMultiSelectOptions{
+							TreeSelectOptions: picker.TreeSelectOptions{
+								Label:    prop.Str("Field"),
+								OnChange: func() { changes++ },
+							},
+						}).Disabled(hostDis.Get)
+					}
+				})
 			}, testkit.WithSize(420, 320))
 
 			role := ui.RolePopUpButton
@@ -235,38 +234,30 @@ func TestPickersIndependentHostAndInternalDisabled(t *testing.T) {
 				}
 			}
 
-			// 1. Both host and internal disabled -> disabled.
-			checkDisabled(true, "host=true own=true")
+			// 1. Both host and ancestor disabled -> disabled.
+			checkDisabled(true, "host=true anc=true")
 
-			// 2. Internal clears (or QueryFunc transitions nil -> writable) while host stays true -> MUST stay disabled!
-			if kind == "search_query_nil" {
-				activeQ.Set(qSig)
-			} else {
-				ownDis.Set(false)
-			}
-			checkDisabled(true, "host=true own=false")
+			// 2. Ancestor clears while host stays true -> MUST stay disabled!
+			ancDis.Set(false)
+			checkDisabled(true, "host=true anc=false")
 
-			// 3. Host clears while internal is true -> MUST stay disabled!
-			if kind == "search_query_nil" {
-				activeQ.Set(nil)
-			} else {
-				ownDis.Set(true)
-			}
+			// 3. Host clears while ancestor is true -> MUST stay disabled!
+			ancDis.Set(true)
 			hostDis.Set(false)
-			checkDisabled(true, "host=false own=true")
+			checkDisabled(true, "host=false anc=true")
 
-			// 4. Both clear -> enabled and interactive!
+			// 4. Both clear -> nil-query search stays disabled; all others re-enable!
+			ancDis.Set(false)
 			if kind == "search_query_nil" {
-				activeQ.Set(qSig)
-			} else {
-				ownDis.Set(false)
+				checkDisabled(true, "nil-query always disabled")
+				return
 			}
-			checkDisabled(false, "host=false own=false")
+			checkDisabled(false, "host=false anc=false")
 
 			acc, _ := h.AccessByRole(role, "Field")
 			h.ClickAt(pickerCenter(acc.Bounds))
 			h.Frame()
-			if kind == "search" || kind == "search_query_nil" {
+			if kind == "search" {
 				h.Type("Bet")
 				h.Key(0, ui.KeyEnter)
 			} else if kind == "multi" {
@@ -306,7 +297,7 @@ func TestPickersZeroFrameAncestorDisabledBlocksCrossTreeAndClear(t *testing.T) {
 				h := testkit.New(t, func() {
 					ui.Column().Disabled(ancDis.Get).Children(func() {
 						picker.Select(val, choices, picker.SelectOptions{
-							Label:    "Choice",
+							Label:    prop.Str("Choice"),
 							OnChange: func() { changes++ },
 						})
 					})
@@ -351,14 +342,16 @@ func TestPickersZeroFrameAncestorDisabledBlocksCrossTreeAndClear(t *testing.T) {
 					ui.Column().Disabled(ancDis.Get).Children(func() {
 						if mode == "multi_release" || mode == "multi_enter" {
 							picker.MultiSelect(multiple, choices, picker.MultiSelectOptions{
-								Label:       "Choice",
-								Query:       query,
-								PopupSearch: true,
-								OnChange:    func() { changes++ },
+								SelectOptions: picker.SelectOptions{
+									Label:       prop.Str("Choice"),
+									Query:       query,
+									PopupSearch: true,
+									OnChange:    func() { changes++ },
+								},
 							})
 						} else {
 							picker.Select(single, choices, picker.SelectOptions{
-								Label:       "Choice",
+								Label:       prop.Str("Choice"),
 								Query:       query,
 								PopupSearch: true,
 								OnChange:    func() { changes++ },
@@ -439,12 +432,14 @@ func TestPickersZeroFrameAncestorDisabledBlocksCrossTreeAndClear(t *testing.T) {
 					ui.Column().Disabled(ancDis.Get).Children(func() {
 						if mode == "multi_release" || mode == "multi_enter" {
 							picker.TreeMultiSelect(multiple, state, nodes, picker.TreeMultiSelectOptions{
-								Label:    "Tree",
-								OnChange: func() { changes++ },
+								TreeSelectOptions: picker.TreeSelectOptions{
+									Label:    prop.Str("Tree"),
+									OnChange: func() { changes++ },
+								},
 							})
 						} else {
 							picker.TreeSelect(single, state, nodes, picker.TreeSelectOptions{
-								Label:    "Tree",
+								Label:    prop.Str("Tree"),
 								OnChange: func() { changes++ },
 							})
 						}
@@ -498,15 +493,17 @@ func TestPickersZeroFrameAncestorDisabledBlocksCrossTreeAndClear(t *testing.T) {
 				}
 			}).Children(func() {
 				picker.Select(val, choices, picker.SelectOptions{
-					Label:     "Single",
+					Label:     prop.Str("Single"),
 					Clearable: true,
 					OnChange:  func() { changes++ },
 				})
 				picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
-					Label:       "Multi",
-					PopupSearch: true,
-					Removable:   true,
-					OnChange:    func() { changes++ },
+					SelectOptions: picker.SelectOptions{
+						Label:       prop.Str("Multi"),
+						PopupSearch: true,
+						OnChange:    func() { changes++ },
+					},
+					Removable: true,
 				})
 			})
 		}, testkit.WithSize(460, 320))
@@ -586,27 +583,27 @@ func TestPickersNoSpuriousFocusOrCallbackClobber(t *testing.T) {
 							picker.Select(val, []picker.SelectOption{
 								{ID: "a", Label: "Alpha"},
 								{ID: "b", Label: "Beta"},
-							}, picker.SelectOptions{Label: "Field", OnChange: moveFocus})
+							}, picker.SelectOptions{Label: prop.Str("Field"), OnChange: moveFocus})
 						case "popup_search":
 							picker.Select(val, []picker.SelectOption{
 								{ID: "a", Label: "Alpha"},
 								{ID: "b", Label: "Beta"},
-							}, picker.SelectOptions{Label: "Field", Query: q, PopupSearch: true, OnChange: moveFocus})
+							}, picker.SelectOptions{Label: prop.Str("Field"), Query: q, PopupSearch: true, OnChange: moveFocus})
 						case "tree":
 							picker.TreeSelect(val, nil, []picker.TreeSelectNode{
 								{ID: "a", Label: "Alpha", Selectable: true},
 								{ID: "b", Label: "Beta", Selectable: true},
-							}, picker.TreeSelectOptions{Label: "Field", OnChange: moveFocus})
+							}, picker.TreeSelectOptions{Label: prop.Str("Field"), OnChange: moveFocus})
 						case "tree_multi":
 							picker.TreeMultiSelect(ids, nil, []picker.TreeSelectNode{
 								{ID: "a", Label: "Alpha", Selectable: true},
 								{ID: "b", Label: "Beta", Selectable: true},
-							}, picker.TreeMultiSelectOptions{Label: "Field", OnChange: moveFocus})
+							}, picker.TreeMultiSelectOptions{TreeSelectOptions: picker.TreeSelectOptions{Label: prop.Str("Field"), OnChange: moveFocus}})
 						case "search":
 							picker.SearchSelect(q, val, []picker.SearchOption{
 								{ID: "a", Label: "Alpha"},
 								{ID: "b", Label: "Beta"},
-							}, picker.SearchOptions{Label: "Field", OnSelect: func(id string) { val.Set(id); moveFocus() }})
+							}, picker.SearchOptions{Label: prop.Str("Field"), OnSelect: func(id string) { val.Set(id); moveFocus() }})
 						}
 						target = button.Button("Next Target", button.Options{})
 					})
@@ -644,7 +641,7 @@ func TestPickersNoSpuriousFocusOrCallbackClobber(t *testing.T) {
 					{ID: "b", Label: "Beta", Selectable: true},
 				}, picker.TreeMultiSelectOptions{
 					TreeSelectOptions: picker.TreeSelectOptions{
-						Label: "Tags",
+						Label: prop.Str("Tags"),
 					},
 				})
 				hostBtn = button.Button("Host Button", button.Options{})
@@ -674,194 +671,6 @@ func TestPickersNoSpuriousFocusOrCallbackClobber(t *testing.T) {
 	})
 }
 
-func TestPickerQueryOwnerSwapBatchingSelectionAndModeSwitch(t *testing.T) {
-	t.Run("SearchSelect same-batch swap and edit in both orders plus selection collapse", func(t *testing.T) {
-		for _, order := range []string{"swap_then_edit", "edit_then_swap"} {
-			t.Run(order, func(t *testing.T) {
-				qA := ui.NewSignal("alpha")
-				qB := ui.NewSignal("bravo")
-				activeQ := ui.NewSignal(qA)
-				sel := ui.NewSignal("")
-				selects := 0
-				var in *ui.TextInputElement
-
-				h := testkit.New(t, func() {
-					in = picker.SearchSelect(nil, sel, []picker.SearchOption{
-						{ID: "a", Label: "alpha"},
-						{ID: "b", Label: "bravo"},
-						{ID: "x", Label: "Xalpha"},
-					}, picker.SearchOptions{
-						Label:     "Search",
-						QueryFunc: activeQ.Get,
-						OnSelect:  func(id string) { selects++; sel.Set(id) },
-					})
-				}, testkit.WithSize(420, 320))
-
-				pickerClickRole(t, h.Tester, ui.RoleComboBox, "Search")
-				h.Frame()
-				// Select all of A's 5-rune text ("alpha") so non-empty selection exists before swap.
-				in.SetTextSelection(0, 5)
-				if s0, e0 := in.TextSelection(); s0 != 0 || e0 != 5 {
-					t.Fatalf("pre-swap selection=(%d,%d), want (0,5)", s0, e0)
-				}
-
-				batch := ui.NewStore(0)
-				batch.Update(func(*int) {
-					if order == "swap_then_edit" {
-						activeQ.Set(qB)
-						in.ReplaceText(0, 0, "X")
-					} else {
-						in.ReplaceText(0, 0, "X")
-						activeQ.Set(qB)
-					}
-				})
-				h.Frame()
-
-				if qB.Peek() != "bravo" {
-					t.Fatalf("%s leaked old buffer into B: qB=%q", order, qB.Peek())
-				}
-				if order == "swap_then_edit" && qA.Peek() != "alpha" {
-					t.Fatalf("swap_then_edit mutated A: qA=%q", qA.Peek())
-				}
-				if order == "edit_then_swap" && qA.Peek() != "Xalpha" {
-					t.Fatalf("edit_then_swap lost pre-swap edit on A: qA=%q", qA.Peek())
-				}
-				if selects != 0 {
-					t.Fatalf("unexpected OnSelect during owner swap: %d", selects)
-				}
-				if cb, ok := h.AccessByRole(ui.RoleComboBox, "Search"); !ok || cb.Expanded {
-					t.Fatalf("popup stayed open after owner swap: %+v", cb)
-				}
-
-				// Selection must be collapsed to end of B ("bravo", rune 5) and undo cleared.
-				s1, e1 := in.TextSelection()
-				if s1 != e1 || s1 != 5 {
-					t.Fatalf("stale non-empty selection survived swap: (%d,%d), want (5,5)", s1, e1)
-				}
-				in.Focus()
-				h.Frame()
-				h.Command("undo")
-				h.Frame()
-				if qB.Peek() != "bravo" {
-					t.Fatalf("undo restored stale text into B: qB=%q", qB.Peek())
-				}
-				h.Type("!")
-				h.Frame()
-				if qB.Peek() != "bravo!" {
-					t.Fatalf("typing after refocus replaced stale selection: qB=%q, want %q", qB.Peek(), "bravo!")
-				}
-			})
-		}
-	})
-
-	t.Run("SearchSelect A to nil to A separate vs same batch", func(t *testing.T) {
-		qA := ui.NewSignal("alpha")
-		activeQ := ui.NewSignal(qA)
-		sel := ui.NewSignal("")
-		h := testkit.New(t, func() {
-			picker.SearchSelect(nil, sel, []picker.SearchOption{
-				{ID: "a", Label: "alpha"},
-			}, picker.SearchOptions{
-				Label:     "Search",
-				QueryFunc: activeQ.Get,
-			})
-		}, testkit.WithSize(420, 320))
-
-		pickerClickRole(t, h.Tester, ui.RoleComboBox, "Search")
-		h.Frame()
-
-		// Same batch A -> nil -> A coalesces cleanly without spurious swap/blur.
-		batch := ui.NewStore(0)
-		batch.Update(func(*int) {
-			activeQ.Set(nil)
-			activeQ.Set(qA)
-		})
-		h.Frame()
-		if !h.Focused("Search") || qA.Peek() != "alpha" {
-			t.Fatalf("same-batch A->nil->A lost focus or query: focused=%t qA=%q", h.Focused("Search"), qA.Peek())
-		}
-
-		// Separate turns A -> nil (flush) -> A retires focus/popup cleanly.
-		activeQ.Set(nil)
-		h.Frame()
-		if cb, ok := h.AccessByRole(ui.RoleComboBox, "Search"); !ok || !cb.Disabled || cb.Expanded {
-			t.Fatalf("A->nil did not disable/close combobox: %+v", cb)
-		}
-		activeQ.Set(qA)
-		h.Frame()
-		if cb, ok := h.AccessByRole(ui.RoleComboBox, "Search"); !ok || cb.Disabled || qA.Peek() != "alpha" {
-			t.Fatalf("nil->A did not restore editable owner: %+v qA=%q", cb, qA.Peek())
-		}
-	})
-
-	t.Run("inline and popup mode switch batched with query owner swap preserves B", func(t *testing.T) {
-		for _, tc := range []struct {
-			name      string
-			startPop  bool
-			swapFirst bool
-		}{
-			{"inline_to_popup_swap_first", false, true},
-			{"inline_to_popup_mode_first", false, false},
-			{"popup_to_inline_swap_first", true, true},
-			{"popup_to_inline_mode_first", true, false},
-		} {
-			t.Run(tc.name, func(t *testing.T) {
-				qA := ui.NewSignal("")
-				qB := ui.NewSignal("keepB")
-				activeQ := ui.NewSignal(qA)
-				popupMode := ui.NewSignal(tc.startPop)
-				val := ui.NewSignal("")
-				changes := 0
-
-				h := testkit.New(t, func() {
-					picker.Select(val, []picker.SelectOption{
-						{ID: "a", Label: "Alpha"},
-						{ID: "b", Label: "Beta"},
-					}, picker.SelectOptions{
-						Label:           "ModeField",
-						QueryFunc:       activeQ.Get,
-						PopupSearchFunc: popupMode.Get,
-						OnChange:        func() { changes++ },
-					})
-				}, testkit.WithSize(420, 340))
-
-				role := ui.RoleComboBox
-				if tc.startPop {
-					role = ui.RolePopUpButton
-				}
-				pickerClickRole(t, h.Tester, role, "ModeField")
-				h.Type("Alp")
-				h.Frame()
-				if qA.Peek() != "Alp" {
-					t.Fatalf("draft not recorded in A: qA=%q", qA.Peek())
-				}
-
-				batch := ui.NewStore(0)
-				batch.Update(func(*int) {
-					if tc.swapFirst {
-						activeQ.Set(qB)
-						popupMode.Set(!tc.startPop)
-					} else {
-						popupMode.Set(!tc.startPop)
-						activeQ.Set(qB)
-					}
-				})
-				h.Frame()
-
-				if qA.Peek() != "" {
-					t.Fatalf("%s did not retire old draft A: qA=%q", tc.name, qA.Peek())
-				}
-				if qB.Peek() != "keepB" {
-					t.Fatalf("%s corrupted/cleared new owner B: qB=%q", tc.name, qB.Peek())
-				}
-				if val.Peek() != "" || changes != 0 {
-					t.Fatalf("%s unexpectedly confirmed: val=%q changes=%d", tc.name, val.Peek(), changes)
-				}
-			})
-		}
-	})
-}
-
 func TestSelectSecondaryButtonCaptureStealDoesNotActivateOption(t *testing.T) {
 	choices := []picker.SelectOption{
 		{ID: "a", Label: "Alpha"},
@@ -878,12 +687,12 @@ func TestSelectSecondaryButtonCaptureStealDoesNotActivateOption(t *testing.T) {
 				switch kind {
 				case "native_select":
 					picker.Select(val, choices, picker.SelectOptions{
-						Label:    "Choice",
+						Label:    prop.Str("Choice"),
 						OnChange: func() { changes++ },
 					})
 				case "popup_search":
 					picker.Select(val, choices, picker.SelectOptions{
-						Label:       "Choice",
+						Label:       prop.Str("Choice"),
 						Query:       q,
 						PopupSearch: true,
 						OnChange:    func() { changes++ },
@@ -894,7 +703,7 @@ func TestSelectSecondaryButtonCaptureStealDoesNotActivateOption(t *testing.T) {
 						{ID: "b", Label: "Beta", Selectable: true},
 						{ID: "c", Label: "Gamma", Selectable: true},
 					}, picker.TreeSelectOptions{
-						Label:    "Choice",
+						Label:    prop.Str("Choice"),
 						OnChange: func() { changes++ },
 					})
 				}
@@ -952,6 +761,9 @@ func TestTreeSelectStateZeroValueReactivityAndLifecycle(t *testing.T) {
 			t.Fatal("nil TreeSelectState.Expanded returned true")
 		}
 		nilState.SetExpanded("a", true)
+		if nilState.Toggle("a") {
+			t.Fatal("nil TreeSelectState.Toggle returned true")
+		}
 	})
 
 	t.Run("read before first write subscribes memo", func(t *testing.T) {
@@ -994,7 +806,7 @@ func TestTreeSelectStateZeroValueReactivityAndLifecycle(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Show(mounted, func() {
 				picker.TreeSelect(val, &state, nodes, picker.TreeSelectOptions{
-					Label: "Tree",
+					Label: prop.Str("Tree"),
 				})
 			})
 		}, testkit.WithSize(360, 280))
@@ -1015,6 +827,12 @@ func TestTreeSelectStateZeroValueReactivityAndLifecycle(t *testing.T) {
 		state.SetExpanded("folder", true)
 		if !state.Expanded("folder") {
 			t.Fatal("Expanded stayed false after post-unmount SetExpanded(true)")
+		}
+		if state.Toggle("folder") {
+			t.Fatal("Toggle returned true when collapsing expanded folder")
+		}
+		if !state.Toggle("folder") {
+			t.Fatal("Toggle returned false when expanding collapsed folder")
 		}
 
 		mounted.Set(true)

@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
@@ -15,15 +16,16 @@ func BenchmarkTimerRebuild(b *testing.B) {
 			name = "Controls"
 		}
 		b.Run(name, func(b *testing.B) {
-			o := timer.Options{Label: "Remaining", Duration: 12850 * time.Millisecond, Countdown: true, Status: timer.Running}
-			actions := timer.ControlOptions{OnStart: func() {}, OnPause: func() {}, OnReset: func() {}, ReduceMotion: true}
+			dur := constDuration(12850 * time.Millisecond)
+			o := timer.Options{Label: prop.Str("Remaining"), Countdown: true, Status: constStatus(timer.Running)}
+			actions := timer.ControlOptions{OnStart: func() {}, OnPause: func() {}, OnReset: func() {}}
 			tt := testkit.New(b, func() {
 				if controls {
-					timer.Controls(o, actions)
+					timer.Controls(dur, o, actions)
 				} else {
-					timer.Timer(o)
+					timer.Timer(dur, o)
 				}
-			}, testkit.WithSize(390, 100))
+			}, testkit.WithSize(390, 100), testkit.WithReduceMotion(true))
 			tt.Advance(time.Second)
 			b.ReportAllocs()
 			b.ResetTimer()

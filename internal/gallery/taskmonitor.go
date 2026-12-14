@@ -108,12 +108,10 @@ func (d *taskMonitorDemo) snapshots(language string) []taskmonitor.Task {
 	return list
 }
 
-func (d *taskMonitorDemo) options(language string) taskmonitor.Options {
+func (d *taskMonitorDemo) options() taskmonitor.Options {
 	d.init()
 	return taskmonitor.Options{
-		TasksFunc:         func() []taskmonitor.Task { return d.snapshots(language) },
-		HideWhenEmptyFunc: d.hideWhenEmpty.Get,
-		OnOpen:            func(id string) { d.lastAction.Set(&monitorReceipt{action: "Open", id: id}) },
+		OnOpen: func(id string) { d.lastAction.Set(&monitorReceipt{action: "Open", id: id}) },
 		OnStop: func(id string) {
 			tasks := *d.tasks.Peek()
 			for i, t := range tasks {
@@ -195,22 +193,22 @@ func (d *taskMonitorDemo) snippet(_ string) string {
 		b.WriteString("// Retain one taskmonitor.State per surface; host owns tasks and callbacks.\n")
 		b.WriteString("opts := taskmonitor.Options{\n")
 		fmt.Fprintf(&b, "    HideWhenEmpty: %t,\n    Flat:          %t,\n", key[0], key[1])
-		b.WriteString("    TasksFunc:       tasks.Get,\n")
 		b.WriteString("    OnOpen:          openLog,\n")
 		b.WriteString("    OnStop:          stopJob,\n")
 		b.WriteString("    OnDismiss:       dismissJob,\n")
 		b.WriteString("    OnClearFinished: clearFinished,\n")
 		b.WriteString("    OnExpandAll:     focusSidebar,\n")
 		b.WriteString("}\n")
-		b.WriteString("taskmonitor.Popover(&popoverState, opts)\n")
-		b.WriteString("taskmonitor.Panel(&panelState, opts)")
+		b.WriteString("taskmonitor.Popover(&popoverState, tasks.Get, opts)\n")
+		b.WriteString("taskmonitor.Panel(&panelState, tasks.Get, opts)")
 		return b.String()
 	})
 }
 
 func (d *taskMonitorDemo) preview(width float32) {
 	c := ui.Current()
-	opts := d.options(c.Locale())
+	opts := d.options()
+	tasks := func() []taskmonitor.Task { return d.snapshots(c.Locale()) }
 	stage := ui.Row().Style(style.Width(style.Fill), style.MaxWidth(760), style.MinWidth(0), style.Gap(16), style.Align(style.Start))
 	size := stage.Size()
 	narrow := ui.NewMemo(func() bool {
@@ -242,7 +240,11 @@ func (d *taskMonitorDemo) preview(width float32) {
 
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(8), style.Padding(6, 10), paintutil.ControlRadius(theme.TokensOf()), style.Background(style.Palette.Surface), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.5))).Children(func() {
 				ui.Text(galleryText(c.Locale(), "taskMonitorBarLabel")).Style(chatCaption(), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
-				taskmonitor.Popover(&d.popover, opts)
+				ui.DynamicOn(d.hideWhenEmpty.Get, func(hide bool) {
+					popOpts := opts
+					popOpts.HideWhenEmpty = hide
+					taskmonitor.Popover(&d.popover, tasks, popOpts)
+				})
 			})
 		})
 		// The fixed-height sidebar owns an independent disclosure and scroll position.
@@ -258,10 +260,11 @@ func (d *taskMonitorDemo) preview(width float32) {
 		sidebar.Children(func() {
 			ui.Text(galleryText(c.Locale(), "taskMonitorSidebarStageTitle")).
 				Style(chatCaption(), style.FontWeight(500), style.Padding(0, 4), style.NoShrink(true))
-			ui.DynamicOn(d.flat.Get, func(flat bool) {
+			ui.DynamicOn(func() [2]bool { return [2]bool{d.flat.Get(), d.hideWhenEmpty.Get()} }, func(cfg [2]bool) {
 				panel := opts
-				panel.Flat = flat
-				taskmonitor.Panel(&d.panel, panel)
+				panel.Flat = cfg[0]
+				panel.HideWhenEmpty = cfg[1]
+				taskmonitor.Panel(&d.panel, tasks, panel)
 			})
 			ui.Box().Style(style.Grow(1), style.MinHeight(0))
 

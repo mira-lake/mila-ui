@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestMultiSelectRepeatedKeyboardAndTagIdentity(t *testing.T) {
@@ -15,7 +16,7 @@ func TestMultiSelectRepeatedKeyboardAndTagIdentity(t *testing.T) {
 		query := ui.NewSignal("")
 		changes := 0
 		h := testkit.New(t, func() {
-			o := picker.SelectOptions{Label: "Choice", OnChange: func() { changes++ }}
+			o := picker.SelectOptions{Label: prop.Str("Choice"), OnChange: func() { changes++ }}
 			if search {
 				o.Query = query
 			}

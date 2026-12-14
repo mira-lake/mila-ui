@@ -7,7 +7,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/draggeom"
 	"github.com/mira-lake/mila-ui/internal/uishared/dragmotion"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -58,7 +60,7 @@ type workspaceDrag struct {
 	lastTime                        time.Time
 	lifted, pre, pending, posted    bool
 	moving, dropping                *ui.Signal[bool]
-	revision                        *ui.Signal[struct{}]
+	revision                        *ui.Signal[uint64]
 	preTimer, glowTimer             func()
 	scrollLoop                      *ui.FrameLoop
 	ticket                          uint64
@@ -81,12 +83,13 @@ func (d *workspaceDrag) stopGlow() {
 }
 
 func (v *workspaceView) bindDrag() {
+	c := ui.Current()
 	d := &v.drag
 	d.moving = ui.NewSignal(false).OwnedWrite()
 	d.dropping = ui.NewSignal(false).OwnedWrite()
-	d.revision = ui.NewSignal(struct{}{}).OwnedWrite()
+	d.revision = ui.NewSignal[uint64](0).OwnedWrite()
 	d.scrollLoop = ui.OnFrame(func(f ui.Frame) bool {
-		if !d.lifted || d.pending || !v.dragAvailable() {
+		if !d.lifted || d.pending || !v.dragAvailable() || !c.WindowActive().Peek() {
 			v.cancelDrag(false)
 			return false
 		}
@@ -111,9 +114,10 @@ func (v *workspaceView) bindDrag() {
 	})
 	d.scrollLoop.Stop()
 	ui.OnCleanup(func() { d.stopHold(); d.stopGlow(); d.scrollLoop.Stop(); d.ticket++ })
-	c := ui.Current()
-	ui.Watch(func() bool { return c.WindowHidden().Get() || !v.visible.Get() }, func(hidden, _ bool) {
-		if hidden {
+	ui.Watch(func() bool {
+		return c.WindowHidden().Get() || !c.WindowActive().Get() || !v.visible.Get() || v.disReader.Get() || prop.ReadBool(v.o.DisableReorder)
+	}, func(stop, _ bool) {
+		if stop {
 			v.cancelDrag(false)
 			d.stopGlow()
 		}
@@ -170,7 +174,7 @@ func (v *workspaceView) bindDrag() {
 func (v *workspaceView) dragAvailable() bool {
 	d := &v.drag
 	return d.active() && !v.blocked() && v.visible.Peek() && v.source.Peek() == d.src &&
-		!d.src.o.DisableReorder && workspaceDragCallbackActive(d.src.o, d.id.Kind)
+		!readers.PeekBool(v.o.DisableReorder) && workspaceDragCallbackActive(v.o, d.id.Kind)
 }
 
 func (v *workspaceView) validDrag() bool {
@@ -178,7 +182,7 @@ func (v *workspaceView) validDrag() bool {
 	if !v.dragAvailable() {
 		return false
 	}
-	i, ok := sidebarcore.VerifySiblings(d.src.projects, false, d.src.o.ShowWorktrees, d.scope, d.id.ItemID, d.snapshot)
+	i, ok := sidebarcore.VerifySiblings(d.src.projects, false, v.o.ShowWorktrees, d.scope, d.id.ItemID, d.snapshot)
 	return ok && i == d.from
 }
 
@@ -186,7 +190,7 @@ func (v *workspaceView) checkDrag() {
 	if v.drag.active() && !v.validDrag() {
 		v.cancelDrag(false)
 	}
-	if v.source.Peek().o.Disabled {
+	if v.disReader.Peek() {
 		v.drag.stopGlow()
 	}
 }
@@ -195,9 +199,8 @@ func (v *workspaceView) startDrag(row *workspaceRow, ev ui.PointerEvent) {
 	d := &v.drag
 	v.cancelDrag(false)
 	src := v.source.Peek()
-	o := src.o
 	id := row.id
-	if o.DisableReorder || !workspaceDragCallbackActive(o, id.Kind) || id.ItemID == "" || id.ProjectID == "" || id.HasWorktree && id.WorktreeID == "" {
+	if readers.PeekBool(v.o.DisableReorder) || !workspaceDragCallbackActive(v.o, id.Kind) || id.ItemID == "" || id.ProjectID == "" || id.HasWorktree && id.WorktreeID == "" {
 		return
 	}
 	_, y, ok := v.tree.WindowToLocal(ev.Window.X, ev.Window.Y)
@@ -205,11 +208,11 @@ func (v *workspaceView) startDrag(row *workspaceRow, ev ui.PointerEvent) {
 		return
 	}
 	scope := sidebarcore.DragScope{Kind: id.Kind, ProjectID: id.ProjectID, WorktreeID: id.WorktreeID, HasWorktree: id.HasWorktree}
-	snap, from, ok := sidebarcore.CaptureSiblingSnapshot(d.snapshot, src.projects, o.Disabled, o.ShowWorktrees, scope, id.ItemID)
+	snap, from, ok := sidebarcore.CaptureSiblingSnapshot(d.snapshot, src.projects, false, v.o.ShowWorktrees, scope, id.ItemID)
 	if !ok || from < 0 || len(snap) < 2 {
 		return
 	}
-	slots := sidebarcore.ComputeAnalyticalSlots(&d.scratch, src.projects, o.ShowWorktrees, scope, workspaceLayoutMetrics, v.tree.LayoutBounds().W)
+	slots := sidebarcore.ComputeAnalyticalSlots(&d.scratch, src.projects, v.o.ShowWorktrees, scope, workspaceLayoutMetrics, v.tree.LayoutBounds().W)
 	if slots.Len() != len(snap) {
 		return
 	}
@@ -240,7 +243,8 @@ func (v *workspaceView) moveDrag(row *workspaceRow, ev ui.PointerEvent) bool {
 	if row.id != d.id || d.pending {
 		return false
 	}
-	if !v.dragAvailable() {
+	c := v.ctx.Value()
+	if !v.dragAvailable() || c == nil || !c.WindowActive().Peek() {
 		v.cancelDrag(false)
 		return true
 	}
@@ -272,7 +276,7 @@ func (v *workspaceView) moveDrag(row *workspaceRow, ev ui.PointerEvent) bool {
 		d.moving.Set(true)
 	}
 	v.updateLanding(y)
-	if v.scrollSpeed() != 0 {
+	if v.scrollSpeed() != 0 && c.WindowActive().Peek() {
 		d.scrollLoop.Start()
 	} else {
 		d.scrollLoop.Stop()
@@ -286,7 +290,7 @@ func (v *workspaceView) updateLanding(y float32) {
 	d.to = d.slots.NearestLanding(d.from, d.to, d.y)
 	v.updateRows()
 	if d.scope.Kind != sidebarcore.NodeSession {
-		d.revision.Notify()
+		bumpRev(d.revision)
 	}
 }
 
@@ -340,26 +344,26 @@ func (v *workspaceView) cancelDrag(spring bool) {
 
 func (v *workspaceView) commitDrag() {
 	d := &v.drag
-	id, src, from, to := d.id, d.src, d.from, d.to
+	id, from, to := d.id, d.from, d.to
 	ticket := d.ticket
 	d.pending = false
 	switch id.Kind {
 	case sidebarcore.NodeProject:
-		src.o.OnReorderProject(id.ProjectID, to)
+		v.o.OnReorderProject(id.ProjectID, to)
 	case sidebarcore.NodeWorktree:
-		src.o.OnReorderWorktree(id.ProjectID, id.WorktreeID, to)
+		v.o.OnReorderWorktree(id.ProjectID, id.WorktreeID, to)
 	case sidebarcore.NodeSession:
-		src.o.OnReorderSession(id.ProjectID, id.WorktreeID, id.ItemID, to)
+		v.o.OnReorderSession(id.ProjectID, id.WorktreeID, id.ItemID, to)
 	}
 	if !v.alive || d.ticket != ticket {
 		return
 	}
-	v.changed.Notify()
+	bumpRev(v.changed)
 	current := v.source.Peek()
-	if current.o.SourceID != v.sourceID || current.o.ShowWorktrees != src.o.ShowWorktrees || current.o.DisableReorder || current.o.Disabled {
+	if readers.PeekBool(v.o.DisableReorder) || v.disabledSync() {
 		v.cancelDrag(false)
 		return
 	}
-	outcome := sidebarcore.MatchPostCommitSiblings(current.projects, false, current.o.ShowWorktrees, d.scope, d.snapshot, from, to)
+	outcome := sidebarcore.MatchPostCommitSiblings(current.projects, false, v.o.ShowWorktrees, d.scope, d.snapshot, from, to)
 	v.finishDrag(outcome)
 }

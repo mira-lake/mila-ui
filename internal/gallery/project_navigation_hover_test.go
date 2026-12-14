@@ -135,7 +135,7 @@ func TestProjectNavigationHoverCardsRegistrationAndOwnership(t *testing.T) {
 	}
 
 	source := sessionHoverSource(&s.SessionHoverCards.Form)
-	if !strings.Contains(source, "Disabled: true") || !strings.Contains(source, "hovercard.SlowOpenDelay") ||
+	if !strings.Contains(source, "SuppressPreview: prop.Flag(true)") || !strings.Contains(source, "hovercard.SlowOpenDelay") ||
 		!strings.Contains(source, `orderedFields([]string{"node", "worktree", "git", "queue"})`) {
 		t.Fatalf("unexpected generated hover source: %s", source)
 	}

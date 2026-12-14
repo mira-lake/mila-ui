@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func fields() []filter.Field {
@@ -171,8 +172,6 @@ func TestSessionVocabularyDynamicOptionsAndExternalOwnership(t *testing.T) {
 	var state filter.State
 	fs := fields()
 	fsSig := ui.NewSignalFunc(fs, nil)
-	revision := ui.NewSignal[uint64](0)
-	scope := ui.NewSignal("one")
 	changes := 0
 	values := ui.NewSignalFunc([]filter.Condition{
 		{ID: "a", Field: "status", Operator: "in", Values: []string{"running"}},
@@ -181,9 +180,7 @@ func TestSessionVocabularyDynamicOptionsAndExternalOwnership(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(320)).Children(func() {
 			filter.Editor(&state, values, fsSig, filter.Options{
-				ScopeFunc:    scope.Get,
-				RevisionFunc: revision.Get,
-				OnChange:     func(v []filter.Condition) { values.Set(v); changes++ },
+				OnChange: func(v []filter.Condition) { values.Set(v); changes++ },
 			})
 		})
 	}, testkit.WithSize(360, 800))
@@ -212,14 +209,20 @@ func TestSessionVocabularyDynamicOptionsAndExternalOwnership(t *testing.T) {
 		if stage == "values" {
 			click(t, h.Tester, ui.RoleMenuItem, "Project")
 		}
-		revision.Set(revision.Peek() + 1)
+		if !state.Open() {
+			t.Fatalf("%s: expected state.Open() == true", stage)
+		}
+		state.Dismiss()
 		h.Frame()
+		if state.Open() {
+			t.Fatalf("%s: expected state.Open() == false after Dismiss", stage)
+		}
 		absent(t, h.Tester, ui.RoleMenuItem, "Project")
 		absent(t, h.Tester, ui.RoleMenuItemRadio, "Atlas")
 	}
 	click(t, h.Tester, ui.RoleButton, "Add filter")
 	click(t, h.Tester, ui.RoleMenuItem, "Run status")
-	scope.Set("two")
+	state.Dismiss()
 	h.Frame()
 	absent(t, h.Tester, ui.RoleMenuItemRadio, "Running")
 	click(t, h.Tester, ui.RoleButton, "Add filter")
@@ -292,10 +295,9 @@ func TestInstancesRemovalFocusAndReadOnly(t *testing.T) {
 			for i := range states {
 				idx := i
 				filter.Editor(&states[idx], values[idx], fields(), filter.Options{
-					DisabledFunc: disabled.Get,
-					Labels:       filter.Labels{Add: []string{"First", "Second"}[idx]},
-					OnChange:     func(v []filter.Condition) { values[idx].Set(v) },
-				})
+					Labels:   filter.Labels{Add: prop.Str([]string{"First", "Second"}[idx])},
+					OnChange: func(v []filter.Condition) { values[idx].Set(v) },
+				}).Disabled(disabled)
 			}
 		})
 	}, testkit.WithSize(540, 850))
@@ -364,13 +366,14 @@ func TestDefaultPredicateReadOnlyAndFieldRefresh(t *testing.T) {
 	readOnly := ui.NewSignal(false)
 	changes := 0
 	h := testkit.New(t, func() {
-		filter.Editor(&state, values, fsSig, filter.Options{
-			OnChangeFunc: func() func([]filter.Condition) {
-				if readOnly.Get() {
-					return nil
-				}
-				return func(v []filter.Condition) { values.Set(v); changes++ }
-			},
+		ui.DynamicOn(readOnly.Get, func(ro bool) {
+			var onChange func([]filter.Condition)
+			if !ro {
+				onChange = func(v []filter.Condition) { values.Set(v); changes++ }
+			}
+			filter.Editor(&state, values, fsSig, filter.Options{
+				OnChange: onChange,
+			})
 		})
 	}, testkit.WithSize(640, 650))
 	h.SetLocale("en")
@@ -514,13 +517,11 @@ func TestCascadingKeyboardInvalidOptionsAndOwnership(t *testing.T) {
 	values := ui.NewSignalFunc([]filter.Condition(nil), nil)
 	fs := fields()
 	fsSig := ui.NewSignalFunc(fs, nil)
-	revision := ui.NewSignal[uint64](0)
 	changes := 0
 	h := testkit.New(t, func() {
 		filter.Editor(&state, values, fsSig, filter.Options{
-			MenuStyle:    filter.CascadingMenu,
-			RevisionFunc: revision.Get,
-			OnChange:     func(v []filter.Condition) { values.Set(v); changes++ },
+			MenuStyle: filter.CascadingMenu,
+			OnChange:  func(v []filter.Condition) { values.Set(v); changes++ },
 		})
 	}, testkit.WithSize(1000, 800))
 	h.SetLocale("en")
@@ -543,7 +544,7 @@ func TestCascadingKeyboardInvalidOptionsAndOwnership(t *testing.T) {
 	access(t, h.Tester, ui.RoleMenuItem, "Project")
 	h.Key(0, ui.KeyRight)
 	access(t, h.Tester, ui.RoleMenuItemRadio, "Atlas")
-	revision.Set(revision.Peek() + 1)
+	state.Dismiss()
 	h.Frame()
 	h.Advance(time.Second)
 	absent(t, h.Tester, ui.RoleMenu, "Add filter")
@@ -629,7 +630,7 @@ func TestCascadingResizeAndIndependentClickInstance(t *testing.T) {
 				}
 				filter.Editor(&states[idx], values[idx], fields(), filter.Options{
 					MenuStyle: style,
-					Labels:    filter.Labels{Add: []string{"Click filters", "Cascade filters"}[idx]},
+					Labels:    filter.Labels{Add: prop.Str([]string{"Click filters", "Cascade filters"}[idx])},
 					OnChange:  func(v []filter.Condition) { values[idx].Set(v); changes[idx]++ },
 				})
 			}
@@ -770,9 +771,8 @@ func TestClickMenuClosesWhenDisabled(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill)).Disabled(ancestorDisabled).Children(func() {
 					filter.Editor(&state, []filter.Condition(nil), fsSig, filter.Options{
-						DisabledFunc: disabled.Get,
-						OnChange:     func([]filter.Condition) { t.Fatal("dismissal emitted a selection") },
-					})
+						OnChange: func([]filter.Condition) { t.Fatal("dismissal emitted a selection") },
+					}).Disabled(disabled)
 				})
 			}, testkit.WithSize(900, 800))
 			h.SetLocale("en")
@@ -999,10 +999,9 @@ func TestUnmountDropsPaintedFilterMenus(t *testing.T) {
 
 func TestFilterHostResetReturnsFocusFromMenu(t *testing.T) {
 	var state filter.State
-	revision := ui.NewSignal[uint64](0)
 	h := testkit.New(t, func() {
 		filter.Editor(&state, []filter.Condition(nil), fields(), filter.Options{
-			RevisionFunc: revision.Get, OnChange: func([]filter.Condition) {},
+			OnChange: func([]filter.Condition) {},
 		})
 	}, testkit.WithSize(640, 480))
 	h.SetLocale("en")
@@ -1011,11 +1010,11 @@ func TestFilterHostResetReturnsFocusFromMenu(t *testing.T) {
 	if h.Focused("Add filter") {
 		t.Fatal("menu did not take focus")
 	}
-	revision.Set(revision.Peek() + 1)
+	state.Dismiss()
 	h.Frame()
 	absent(t, h.Tester, ui.RoleMenuItem, "Project")
 	if !h.Focused("Add filter") {
-		t.Fatal("revision reset lost focus from the closing menu")
+		t.Fatal("Dismiss lost focus from the closing menu")
 	}
 }
 
@@ -1125,11 +1124,9 @@ func TestFilterWindowHideDismissesOpenMenu(t *testing.T) {
 func TestFilterChipToggleReduceMotionMidRunNoGhostExit(t *testing.T) {
 	var state filter.State
 	conds := ui.NewSignalFunc([]filter.Condition{{Field: "project", Operator: "eq", Values: []string{"p1"}}}, nil)
-	reduceMotion := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		filter.Editor(&state, conds, fields(), filter.Options{
-			ReduceMotionFunc: reduceMotion.Get,
-			OnChange:         func(next []filter.Condition) { conds.Set(next) },
+			OnChange: func(next []filter.Condition) { conds.Set(next) },
 		})
 	}, testkit.WithSize(960, 240))
 	h.SetLocale("en")
@@ -1138,7 +1135,7 @@ func TestFilterChipToggleReduceMotionMidRunNoGhostExit(t *testing.T) {
 
 	// Toggle ReduceMotion on while the chip stays mounted: it must override the
 	// transition with instant completion rather than leaving an exit ghost.
-	reduceMotion.Set(true)
+	h.SetPreferences(ui.Preferences{ReduceMotion: true})
 	h.Frame()
 	if h.Animating() || h.FrameRequested() {
 		t.Fatal("toggling ReduceMotion=true mid-run scheduled unexpected chip exit animation")

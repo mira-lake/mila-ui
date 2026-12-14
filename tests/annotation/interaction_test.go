@@ -23,7 +23,7 @@ func TestPointerCollectionIMEAndFeedback(t *testing.T) {
 		}
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Width(360), s.Padding(12)).Children(func() {
-				annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: embedded, ReduceMotion: true}).Key("reader")
+				annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: embedded}).Key("reader")
 				annotation.Review(&st, d, annotation.ReviewOptions{OnSubmit: func(f annotation.Feedback) {
 					submissions++
 					if len(f.Notes) != 1 || f.Notes[0].Comment != "Keep the meaning." {
@@ -31,7 +31,7 @@ func TestPointerCollectionIMEAndFeedback(t *testing.T) {
 					}
 				}}).Key("review")
 			})
-		}, testkit.WithSize(390, 850), testkit.WithMode(mode))
+		}, testkit.WithSize(390, 850), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		r, ok := tt.Find("Same text.")
 		if !ok {
@@ -72,16 +72,12 @@ func TestNumbersDoNotChangeCopyAndSourceConflictKeepsNotes(t *testing.T) {
 	var st annotation.State
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(380)).Children(func() {
-			annotation.Reader(&st, nil, annotation.ReaderOptions{
-				DocumentFunc: docSig.Get,
-				ReduceMotion: true,
-			}).Key("reader")
-			annotation.Review(&st, nil, annotation.ReviewOptions{
-				DocumentFunc: docSig.Get,
-				OnSubmit:     func(annotation.Feedback) { t.Fatal("stale feedback submitted") },
+			annotation.Reader(&st, docSig.Get, annotation.ReaderOptions{}).Key("reader")
+			annotation.Review(&st, docSig.Get, annotation.ReviewOptions{
+				OnSubmit: func(annotation.Feedback) { t.Fatal("stale feedback submitted") },
 			}).Key("review")
 		})
-	}, testkit.WithSize(420, 850))
+	}, testkit.WithSize(420, 850), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	if err := tt.Click("Same text."); err != nil {
 		t.Fatal(err)
@@ -141,7 +137,7 @@ func TestBidirectionalLocationEditingRemovalAndReturn(t *testing.T) {
 		ui.Column().Style(s.Width(380)).Children(func() {
 			ui.Show(showReader.Get, func() {
 				ui.ScrollView().Key("reading").Style(s.Height(150)).Children(func() {
-					annotation.Reader(&st, d, annotation.ReaderOptions{ReduceMotion: true}).Key("reader")
+					annotation.Reader(&st, d, annotation.ReaderOptions{}).Key("reader")
 				})
 			})
 			ui.ScrollView().Key("reviewing").Style(s.Height(500)).Children(func() {
@@ -195,10 +191,10 @@ func TestKeyboardSelectionTabAndEscape(t *testing.T) {
 		var st annotation.State
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Width(360)).Children(func() {
-				annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: embedded, ReduceMotion: true}).Key("reader")
+				annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: embedded}).Key("reader")
 				annotation.Review(&st, d, annotation.ReviewOptions{}).Key("review")
 			})
-		}, testkit.WithSize(390, 850))
+		}, testkit.WithSize(390, 850), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		if err := tt.Click("Same text."); err != nil {
 			t.Fatal(err)
@@ -228,12 +224,10 @@ func TestSourceReplacementPreservesUncollectedDraft(t *testing.T) {
 	}
 	st.SetDraft("Current uncollected opinion")
 	tt := testkit.New(t, func() {
-		annotation.Reader(&st, nil, annotation.ReaderOptions{
-			DocumentFunc: shown.Get,
-			Embedded:     true,
-			ReduceMotion: true,
+		annotation.Reader(&st, shown.Get, annotation.ReaderOptions{
+			Embedded: true,
 		})
-	}, testkit.WithSize(420, 600))
+	}, testkit.WithSize(420, 600), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	shown.Set(document(t, "v2"))
 	tt.Frame()
@@ -261,9 +255,9 @@ func TestPreparedSelectionHasUsableFloatingInputOnFirstMount(t *testing.T) {
 	}
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(350), s.Padding(12)).Children(func() {
-			annotation.Reader(&st, d, annotation.ReaderOptions{ReduceMotion: true})
+			annotation.Reader(&st, d, annotation.ReaderOptions{})
 		})
-	}, testkit.WithSize(390, 620))
+	}, testkit.WithSize(390, 620), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	r, ok := tt.Find("Annotation comment")
 	if !ok || r.W < 180 || r.X < 0 || r.X+r.W > 390 || r.Y < 0 || r.Y+r.H > 620 {
@@ -286,8 +280,8 @@ func TestMarkerTabWhileSelectionDraftIsOpen(t *testing.T) {
 	_ = st.Select(d, annotation.Range{Start: annotation.Position{Paragraph: "a", Offset: 0}, End: annotation.Position{Paragraph: "a", Offset: 5}})
 	st.SetDraft("Uncollected current opinion")
 	tt := testkit.New(t, func() {
-		annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true, ReduceMotion: true})
-	}, testkit.WithSize(420, 900))
+		annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true})
+	}, testkit.WithSize(420, 900), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	st.LocateSource(first.ID)
 	tt.Frame()
@@ -313,13 +307,11 @@ func TestChangedSourceShortcutsLeaveHiddenDraftIntact(t *testing.T) {
 	st.SetDraft("Uncollected current opinion")
 	tt := testkit.New(t, func() {
 		ui.Shortcut(ui.Ctrl, ui.KeyK, func() { hostShortcuts++ })
-		annotation.Reader(&st, nil, annotation.ReaderOptions{
-			DocumentFunc: shown.Get,
-			Embedded:     true,
-			ReadOnlyFunc: readOnly.Get,
-			ReduceMotion: true,
+		annotation.Reader(&st, shown.Get, annotation.ReaderOptions{
+			Embedded: true,
+			ReadOnly: readOnly.Get,
 		})
-	}, testkit.WithSize(420, 900))
+	}, testkit.WithSize(420, 900), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	shown.Set(document(t, "v2"))
 	tt.Frame()
@@ -362,11 +354,11 @@ func TestReviewBeforeReaderKeepsOverallFeedbackOnFirstBinding(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
 			ui.Show(showReader.Get, func() {
-				annotation.Reader(&st, d, annotation.ReaderOptions{ReduceMotion: true}).Key("reader")
+				annotation.Reader(&st, d, annotation.ReaderOptions{}).Key("reader")
 			})
-			annotation.Review(&st, d, annotation.ReviewOptions{ReduceMotion: true}).Key("review")
+			annotation.Review(&st, d, annotation.ReviewOptions{}).Key("review")
 		})
-	}, testkit.WithSize(420, 900))
+	}, testkit.WithSize(420, 900), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Key(0, ui.KeyTab)
 	tt.Type("Overall feedback written before reading")
@@ -393,12 +385,9 @@ func TestReviewLocationWaitsForOriginalSource(t *testing.T) {
 	showReview := ui.NewSignal(false)
 	tt := testkit.New(t, func() {
 		ui.Show(showReview.Get, func() {
-			annotation.Review(&st, nil, annotation.ReviewOptions{
-				DocumentFunc: shown.Get,
-				ReduceMotion: true,
-			}).Key("review")
+			annotation.Review(&st, shown.Get, annotation.ReviewOptions{}).Key("review")
 		})
-	}, testkit.WithSize(420, 900))
+	}, testkit.WithSize(420, 900), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	if !st.LocateNote(note.ID) {
 		t.Fatal("location request missing")
@@ -423,8 +412,8 @@ func TestSelectionEscapeDuringIME(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt := testkit.New(t, func() {
-			annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: embedded, ReduceMotion: true})
-		}, testkit.WithSize(420, 900))
+			annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: embedded})
+		}, testkit.WithSize(420, 900), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		if err := tt.Click("Annotation comment"); err != nil {
 			t.Fatal(err)
@@ -442,8 +431,8 @@ func TestSelectionDragCanEndInParagraphGap(t *testing.T) {
 	d := document(t, "v1")
 	var st annotation.State
 	tt := testkit.New(t, func() {
-		annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true, ReduceMotion: true})
-	}, testkit.WithSize(420, 900))
+		annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true})
+	}, testkit.WithSize(420, 900), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	first, ok := tt.Find("Same text.")
 	if !ok {
@@ -462,8 +451,8 @@ func TestCopyContextMenuDoesNotOpenSelectionDraft(t *testing.T) {
 	d := document(t, "v1")
 	var st annotation.State
 	tt := testkit.New(t, func() {
-		annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true, ReduceMotion: true})
-	}, testkit.WithSize(420, 900))
+		annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true})
+	}, testkit.WithSize(420, 900), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	if err := tt.Click("Same text."); err != nil {
 		t.Fatal(err)
@@ -482,12 +471,10 @@ func TestNativeUnicodeSelectionSurvivesFormattingSnapshot(t *testing.T) {
 	docSig := ui.NewSignal(d1)
 	var st annotation.State
 	tt := testkit.New(t, func() {
-		annotation.Reader(&st, nil, annotation.ReaderOptions{
-			DocumentFunc: docSig.Get,
-			Embedded:     true,
-			ReduceMotion: true,
+		annotation.Reader(&st, docSig.Get, annotation.ReaderOptions{
+			Embedded: true,
 		})
-	}, testkit.WithSize(420, 900))
+	}, testkit.WithSize(420, 900), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	if err := tt.Click("Same text."); err != nil {
 		t.Fatal(err)
@@ -584,9 +571,9 @@ func TestReviewOwnerReplacementDoesNotCarryNativeFocus(t *testing.T) {
 	}
 	shown := ui.NewSignal(&second)
 	tt := testkit.New(t, func() {
-		annotation.Review(nil, d, annotation.ReviewOptions{
-			StateFunc: shown.Get,
-		}).Key("review")
+		ui.DynamicOn(shown.Get, func(st *annotation.State) {
+			annotation.Review(st, d, annotation.ReviewOptions{}).Key("review")
+		})
 	}, testkit.WithSize(420, 450))
 	tt.SetLocale("en")
 	if err := tt.Click("Annotation 1"); err != nil {
@@ -682,9 +669,7 @@ func TestReviewSourceReplacementFinishesActiveComposition(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt := testkit.New(t, func() {
-		annotation.Review(&state, nil, annotation.ReviewOptions{
-			DocumentFunc: current.Get,
-		})
+		annotation.Review(&state, current.Get, annotation.ReviewOptions{})
 	}, testkit.WithSize(420, 450))
 	tt.SetLocale("en")
 	if err := tt.Click("Annotation 1"); err != nil {
@@ -751,9 +736,9 @@ func TestFloatingDraftSuspendsWhileReaderIsUnavailable(t *testing.T) {
 				Disabled(func() bool { return unavailable.Get() && !hide }).
 				Hidden(func() bool { return unavailable.Get() && hide }).
 				Children(func() {
-					annotation.Reader(&st, d, annotation.ReaderOptions{ReduceMotion: true})
+					annotation.Reader(&st, d, annotation.ReaderOptions{})
 				})
-		}, testkit.WithSize(400, 400))
+		}, testkit.WithSize(400, 400), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		if err := st.Select(d, selected("first", 0, 9)); err != nil {
 			t.Fatal(err)
@@ -788,21 +773,22 @@ func TestFloatingDraftSuspendsWhileReaderIsUnavailable(t *testing.T) {
 func TestAnnotationInvalidTypographyUsesDefaults(t *testing.T) {
 	d := document(t, "v1")
 	var st annotation.State
-	size := ui.NewSignal(float32(0))
 	tt := testkit.New(t, func() {
-		annotation.Reader(&st, d, annotation.ReaderOptions{
-			FontSizeFunc:   size.Get,
-			LineHeightFunc: size.Get,
-		})
+		annotation.Reader(&st, d, annotation.ReaderOptions{})
 	}, testkit.WithSize(400, 400))
 	baseline, ok := tt.Find("Same text.")
 	if !ok {
 		t.Fatal("default source text missing")
 	}
 	for _, bad := range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
-		size.Set(bad)
-		tt.Frame()
-		got, ok := tt.Find("Same text.")
+		var badState annotation.State
+		btt := testkit.New(t, func() {
+			annotation.Reader(&badState, d, annotation.ReaderOptions{
+				FontSize:   bad,
+				LineHeight: bad,
+			})
+		}, testkit.WithSize(400, 400))
+		got, ok := btt.Find("Same text.")
 		if !ok || got != baseline {
 			t.Fatalf("measurement %v produced %+v, default bounds %+v", bad, got, baseline)
 		}
@@ -835,13 +821,12 @@ func TestHighlightClickLocatesAndCyclesWithoutBlockingDrag(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(420), s.Padding(12), s.Gap(16)).Children(func() {
 			annotation.Reader(&st, d, annotation.ReaderOptions{
-				Embedded:     true,
-				ReduceMotion: true,
-				OnLocate:     func(n annotation.Note) { located = append(located, n.ID) },
+				Embedded: true,
+				OnLocate: func(n annotation.Note) { located = append(located, n.ID) },
 			}).Key("reader")
-			annotation.Review(&st, d, annotation.ReviewOptions{ReduceMotion: true}).Key("review")
+			annotation.Review(&st, d, annotation.ReviewOptions{}).Key("review")
 		})
-	}, testkit.WithSize(460, 900))
+	}, testkit.WithSize(460, 900), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	// Single annotated run click locates that note directly.
@@ -913,16 +898,10 @@ func TestChangedSourceDiffToggleAndMergedNotice(t *testing.T) {
 	shown := ui.NewSignal(v1)
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(420), s.Padding(12), s.Gap(16)).Children(func() {
-			annotation.Reader(&st, nil, annotation.ReaderOptions{
-				DocumentFunc: shown.Get,
-				ReduceMotion: true,
-			}).Key("reader")
-			annotation.Review(&st, nil, annotation.ReviewOptions{
-				DocumentFunc: shown.Get,
-				ReduceMotion: true,
-			}).Key("review")
+			annotation.Reader(&st, shown.Get, annotation.ReaderOptions{}).Key("reader")
+			annotation.Review(&st, shown.Get, annotation.ReviewOptions{}).Key("review")
 		})
-	}, testkit.WithSize(460, 900))
+	}, testkit.WithSize(460, 900), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	shown.Set(v2)
@@ -981,10 +960,10 @@ func TestFloatingMidParagraphSelectionAutoFocusesInScrollContainer(t *testing.T)
 	tt := testkit.New(t, func() {
 		ui.ScrollView().Key("page").Style(s.Width(s.Fill), s.Height(400)).Children(func() {
 			ui.Column().Style(s.Width(360), s.Padding(12)).Children(func() {
-				annotation.Reader(&st, d, annotation.ReaderOptions{ReduceMotion: true}).Key("reader")
+				annotation.Reader(&st, d, annotation.ReaderOptions{}).Key("reader")
 			})
 		})
-	}, testkit.WithSize(420, 480))
+	}, testkit.WithSize(420, 480), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	if err := st.Select(d, selected("first", 6, 10)); err != nil {
 		t.Fatal(err)
@@ -1016,13 +995,12 @@ func TestHighlightClickSafeOnSyncResetAndPostDisable(t *testing.T) {
 	located := 0
 	tt := testkit.New(t, func() {
 		annotation.Reader(&st, d, annotation.ReaderOptions{
-			ReduceMotion: true,
 			OnLocate: func(annotation.Note) {
 				located++
 				st.Reset(nil)
 			},
 		}).Key("reader").Disabled(disabledAfter)
-	}, testkit.WithSize(420, 400))
+	}, testkit.WithSize(420, 400), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	first, ok := tt.Find("Alpha beta gamma")
 	if !ok {
@@ -1063,11 +1041,10 @@ func TestWrappedHighlightPrefixDoesNotFalseHit(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(240), s.Padding(12)).Children(func() {
 			annotation.Reader(&st, d, annotation.ReaderOptions{
-				ReduceMotion: true,
-				OnLocate:     func(annotation.Note) { located++ },
+				OnLocate: func(annotation.Note) { located++ },
 			})
 		})
-	}, testkit.WithSize(280, 480))
+	}, testkit.WithSize(280, 480), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	p, ok := tt.Find(wrappedText)
 	if !ok {
@@ -1094,14 +1071,11 @@ func TestHiddenOrNilReaderKeepsReviewSourceChangeNotice(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(420)).Children(func() {
 			ui.Column().Key("reader-wrap").Hidden(hideReader).Children(func() {
-				annotation.Reader(&st, nil, annotation.ReaderOptions{
-					DocumentFunc: readerDoc.Get,
-					ReduceMotion: true,
-				}).Key("reader")
+				annotation.Reader(&st, readerDoc.Get, annotation.ReaderOptions{}).Key("reader")
 			})
-			annotation.Review(&st, v2, annotation.ReviewOptions{ReduceMotion: true}).Key("review")
+			annotation.Review(&st, v2, annotation.ReviewOptions{}).Key("review")
 		})
-	}, testkit.WithSize(460, 800))
+	}, testkit.WithSize(460, 800), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	noticeText := "The document changed. Notes still belong to their original version."
 	if !tt.HasText(noticeText) {

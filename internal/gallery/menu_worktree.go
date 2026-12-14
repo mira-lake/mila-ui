@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -93,51 +92,69 @@ func (d *worktreeMenuDemo) applyPreset(p worktreeMenuPreset) {
 	d.Unmerged.Set(unmerged)
 }
 
-func (d *worktreeMenuDemo) menuOptions(locale string) sidebar.WorktreeMenuOptions {
-	opts := sidebar.WorktreeMenuOptions{
-		ObjectID:        "wt-" + string(worktreeMenuPreset(d.Preset.Get())),
-		Branch:          "feat/session-nav",
-		BaseBranch:      "main",
-		Primary:         worktreeMenuPreset(d.Preset.Get()) == wtPresetPrimary,
-		Ahead:           d.Unmerged.Get(),
-		Behind:          1,
-		DirtyFiles:      d.DirtyFiles.Get(),
-		UnmergedCommits: d.Unmerged.Get(),
-
-		Locked:      d.Locked.Get(),
-		HasRemote:   d.HasRemote.Get(),
-		HasUpstream: d.HasUpstream.Get(),
-		Outcome:     d.Outcome.Get(),
-	}
-	switch worktreeMenuPreset(d.Preset.Get()) {
+func (d *worktreeMenuDemo) presetMeta(p worktreeMenuPreset, unmerged int) (branch, baseBranch, syncCmd string, ahead, behind, running int, primary bool) {
+	branch = "feat/session-nav"
+	baseBranch = "main"
+	ahead = unmerged
+	behind = 1
+	switch p {
 	case wtPresetNoUpstream:
-		opts.Branch = "feat/git-menu"
-		opts.Behind = 0
+		branch = "feat/git-menu"
+		behind = 0
 	case wtPresetDirty:
-		opts.Branch = "feat/routing-pass"
-		opts.Behind = 2
+		branch = "feat/routing-pass"
+		behind = 2
 	case wtPresetRunning:
-		opts.RunningSessions = 2
-		opts.Branch = "feat/batch-01"
-		opts.Behind = 0
+		running = 2
+		branch = "feat/batch-01"
+		behind = 0
 	case wtPresetPrimary:
-		opts.Branch = "main"
-		opts.BaseBranch = "origin/main"
-		opts.Ahead = 1
-		opts.Behind = 0
-		opts.SyncCommand = "git pull"
+		branch = "main"
+		baseBranch = "origin/main"
+		primary = true
+		ahead = 1
+		behind = 0
+		syncCmd = "git pull"
 	}
-	if d.ExternalApps.Get() {
-		opts.ExternalApps = []sidebar.WorktreeExternalApp{
-			{ID: "files", Label: worktreeMenuCopy(locale, "ExtFiles"), Icon: icons.FolderOpen()},
-			{ID: "editor", Label: worktreeMenuCopy(locale, "ExtEditor"), Icon: icons.AppWindow()},
-		}
+	return
+}
+
+func (d *worktreeMenuDemo) menuOptions(locale string, preset worktreeMenuPreset) sidebar.WorktreeMenuOptions {
+	branch, baseBranch, syncCmd, _, behind, running, primary := d.presetMeta(preset, 0)
+	aheadFn := d.Unmerged.Get
+	if primary {
+		aheadFn = func() int { return 1 }
+	}
+	opts := sidebar.WorktreeMenuOptions{
+		ObjectID:        "wt-" + string(preset),
+		Branch:          prop.Str(branch),
+		BaseBranch:      prop.Str(baseBranch),
+		Primary:         prop.Flag(primary),
+		Ahead:           aheadFn,
+		Behind:          func() int { return behind },
+		DirtyFiles:      d.DirtyFiles.Get,
+		UnmergedCommits: d.Unmerged.Get,
+		RunningSessions: func() int { return running },
+		Locked:          d.Locked.Get,
+		HasRemote:       d.HasRemote.Get,
+		HasUpstream:     d.HasUpstream.Get,
+		SyncCommand:     prop.Str(syncCmd),
+		Outcome:         d.Outcome.Get,
+		ExternalApps: func() []sidebar.WorktreeExternalApp {
+			if !d.ExternalApps.Get() {
+				return nil
+			}
+			return []sidebar.WorktreeExternalApp{
+				{ID: "files", Label: worktreeMenuCopy(locale, "ExtFiles"), Icon: icons.FolderOpen()},
+				{ID: "editor", Label: worktreeMenuCopy(locale, "ExtEditor"), Icon: icons.AppWindow()},
+			}
+		},
 	}
 	opts.OnAction = func(original string, action sidebar.WorktreeMenuActionID) {
 		if original != "wt-"+string(worktreeMenuPreset(d.Preset.Peek())) {
 			return
 		}
-		d.Last.Set(worktreeMenuActionFeedback(locale, opts.Branch, action))
+		d.Last.Set(worktreeMenuActionFeedback(locale, branch, action))
 		switch action {
 		case sidebar.WorktreeActionPublishBranch:
 			d.HasUpstream.Set(true)
@@ -162,7 +179,7 @@ func (d *worktreeMenuDemo) menuOptions(locale string) sidebar.WorktreeMenuOption
 		if appID == "editor" {
 			label = worktreeMenuCopy(locale, "ExtEditor")
 		}
-		d.Last.Set(fmt.Sprintf("%s · %s (%s)", worktreeMenuCopy(locale, "ActionOpenExternal"), label, opts.Branch))
+		d.Last.Set(fmt.Sprintf("%s · %s (%s)", worktreeMenuCopy(locale, "ActionOpenExternal"), label, branch))
 	}
 	return opts
 }
@@ -207,26 +224,28 @@ func worktreeMenuActionFeedback(locale, branch string, action sidebar.WorktreeMe
 func renderWorktreeMenu(d *worktreeMenuDemo, compact bool) {
 	c := ui.Current()
 	locale := c.Locale()
-	opts := readers.MemoFunc(func() sidebar.WorktreeMenuOptions { return d.menuOptions(locale) }, nil)
 	tok := theme.TokensOf()
-	detail := func() string { return sidebar.WorktreeMenuHeaderDetail(opts.Get()) }
-	row := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(480), style.MinHeight(52), style.Padding(8, 12), style.Align(style.Center), style.Gap(12), theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Panel) }), style.Background(func() style.Color { return tok.Get().Surface.Base }), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(func() style.Color { return tok.Get().Border.Subtle }))
-	if compact {
-		row.Style(style.MaxWidth(280), style.MinHeight(46), style.Padding(6, 10))
-	}
-	row.Children(func() {
-		ui.Box().Style(style.Width(34), style.Height(34), style.NoShrink(true), theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Card) }), style.Background(func() style.Color { return tok.Get().Surface.Subtle }), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(func() style.Color { return tok.Get().Border.Subtle }), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-			ui.Icon(icons.GitBranch()).Style(style.Width(17), style.Height(17), paintutil.SecondaryText(tok)).AccessHidden(true)
-		})
-		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-			ui.Text(func() string { return opts.Get().Branch }).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.Font(tok.Typography.MonoFont) }), paintutil.BodySize(theme.TokensOf()), style.FontWeight(600), paintutil.PrimaryText(tok), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
-			ui.Text(detail).Style(paintutil.CaptionSize(theme.TokensOf()), paintutil.SecondaryText(tok), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
-		})
+	ui.DynamicOn(d.Preset.Get, func(p string) {
+		opts := d.menuOptions(locale, worktreeMenuPreset(p))
+		detail := func() string { return sidebar.WorktreeMenuHeaderDetail(opts) }
+		row := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(480), style.MinHeight(52), style.Padding(8, 12), style.Align(style.Center), style.Gap(12), theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Panel) }), style.Background(func() style.Color { return tok.Get().Surface.Base }), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(func() style.Color { return tok.Get().Border.Subtle }))
 		if compact {
-			ui.Icon(icons.Ellipsis()).Style(style.Width(16), style.Height(16), paintutil.MutedText(tok)).AccessHidden(true)
-			return
+			row.Style(style.MaxWidth(280), style.MinHeight(46), style.Padding(6, 10))
 		}
-		sidebar.WorktreeActionMenuFunc(&d.Menu, opts.Get, row)
+		row.Children(func() {
+			ui.Box().Style(style.Width(34), style.Height(34), style.NoShrink(true), theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Card) }), style.Background(func() style.Color { return tok.Get().Surface.Subtle }), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(func() style.Color { return tok.Get().Border.Subtle }), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				ui.Icon(icons.GitBranch()).Style(style.Width(17), style.Height(17), paintutil.SecondaryText(tok)).AccessHidden(true)
+			})
+			ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+				ui.Text(opts.Branch).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.Font(tok.Typography.MonoFont) }), paintutil.BodySize(theme.TokensOf()), style.FontWeight(600), paintutil.PrimaryText(tok), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+				ui.Text(detail).Style(paintutil.CaptionSize(theme.TokensOf()), paintutil.SecondaryText(tok), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+			})
+			if compact {
+				ui.Icon(icons.Ellipsis()).Style(style.Width(16), style.Height(16), paintutil.MutedText(tok)).AccessHidden(true)
+				return
+			}
+			sidebar.WorktreeActionMenu(&d.Menu, opts, row)
+		})
 	})
 }
 
@@ -243,39 +262,39 @@ func (d *worktreeMenuDemo) source() string {
 		return d.code.text
 	}
 	return d.code.build(key, func() string {
-		opts := d.menuOptions("en")
+		branch, baseBranch, syncCmd, ahead, behind, running, primary := d.presetMeta(key.preset, key.unmerged)
 		var b strings.Builder
 		b.WriteString("// Retain one *menu.ActionMenuState per worktree ID and window.\n")
 
 		b.WriteString("sidebar.WorktreeActionMenu(model.worktreeMenuState(wt.ID), sidebar.WorktreeMenuOptions{\n")
 		b.WriteString("    ObjectID:        wt.ID,\n")
-		fmt.Fprintf(&b, "    Branch:          %q,\n", opts.Branch)
-		fmt.Fprintf(&b, "    BaseBranch:      %q,\n", opts.BaseBranch)
-		if opts.Primary {
-			b.WriteString("    Primary:         true,\n")
+		fmt.Fprintf(&b, "    Branch:          prop.Str(%q),\n", branch)
+		fmt.Fprintf(&b, "    BaseBranch:      prop.Str(%q),\n", baseBranch)
+		if primary {
+			b.WriteString("    Primary:         prop.True,\n")
 		}
-		if opts.Ahead > 0 || opts.Behind > 0 {
-			fmt.Fprintf(&b, "    Ahead: %d, Behind: %d,\n", opts.Ahead, opts.Behind)
+		if ahead > 0 || behind > 0 {
+			fmt.Fprintf(&b, "    Ahead: func() int { return %d }, Behind: func() int { return %d },\n", ahead, behind)
 		}
-		if opts.DirtyFiles > 0 {
-			fmt.Fprintf(&b, "    DirtyFiles:      %d,\n", opts.DirtyFiles)
+		if key.dirtyFiles > 0 {
+			fmt.Fprintf(&b, "    DirtyFiles:      func() int { return %d },\n", key.dirtyFiles)
 		}
-		if opts.UnmergedCommits > 0 {
-			fmt.Fprintf(&b, "    UnmergedCommits: %d,\n", opts.UnmergedCommits)
+		if key.unmerged > 0 {
+			fmt.Fprintf(&b, "    UnmergedCommits: func() int { return %d },\n", key.unmerged)
 		}
-		if opts.RunningSessions > 0 {
-			fmt.Fprintf(&b, "    RunningSessions: %d,\n", opts.RunningSessions)
+		if running > 0 {
+			fmt.Fprintf(&b, "    RunningSessions: func() int { return %d },\n", running)
 		}
-		if opts.Locked {
-			b.WriteString("    Locked:          true,\n")
+		if key.locked {
+			b.WriteString("    Locked:          prop.True,\n")
 		}
-		if opts.SyncCommand != "" {
-			fmt.Fprintf(&b, "    SyncCommand:     %q,\n", opts.SyncCommand)
+		if syncCmd != "" {
+			fmt.Fprintf(&b, "    SyncCommand:     prop.Str(%q),\n", syncCmd)
 		}
-		fmt.Fprintf(&b, "    HasRemote:       %t,\n", opts.HasRemote)
-		fmt.Fprintf(&b, "    HasUpstream:     %t,\n", opts.HasUpstream)
-		if d.ExternalApps.Get() {
-			b.WriteString("    ExternalApps:    externalTargets,\n")
+		fmt.Fprintf(&b, "    HasRemote:       prop.Flag(%t),\n", key.hasRemote)
+		fmt.Fprintf(&b, "    HasUpstream:     prop.Flag(%t),\n", key.hasUpstream)
+		if key.external {
+			b.WriteString("    ExternalApps:    func() []sidebar.WorktreeExternalApp { return externalTargets },\n")
 			b.WriteString("    OnOpenExternal:  openExternalTarget,\n")
 		}
 		b.WriteString("    OnAction:        dispatchWorktreeAction,\n")

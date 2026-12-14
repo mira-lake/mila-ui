@@ -426,7 +426,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 				mountToolGroupFilters(
 					stateReader, readFilters, readFilterLabel, readMoreLabel,
 					compactGroupMemo, tokens, syncUnavailable,
-					reduced.Get, readOwnDisabled, disOptDyn, staticDisabled,
+					reduced, readOwnDisabled, disOptDyn, staticDisabled,
 				)
 			}
 		}

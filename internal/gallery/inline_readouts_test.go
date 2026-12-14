@@ -520,12 +520,10 @@ func TestInlineReadoutDataStateVisuals(t *testing.T) {
 			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(20), style.Gap(14), style.Background(style.Palette.Background)).Children(func() {
 				for i, o := range inlineStatsSamples {
 					ui.Column().Key(i).Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(4)).Children(func() {
-						diffviewer.DiffStats(o)
+						diffviewer.DiffStats(o, diffviewer.DiffStatsOptions{})
 						ui.Row().Style(style.Gap(8)).Children(func() {
-							o.Variant = diffviewer.StatsBar
-							diffviewer.DiffStats(o)
-							o.Variant = diffviewer.StatsCompact
-							diffviewer.DiffStats(o)
+							diffviewer.DiffStats(o, diffviewer.DiffStatsOptions{Variant: diffviewer.StatsBar})
+							diffviewer.DiffStats(o, diffviewer.DiffStatsOptions{Variant: diffviewer.StatsCompact})
 						})
 					})
 				}

@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -24,8 +25,8 @@ func TestPickerTriggerCaptureAndAvailability(t *testing.T) {
 			changed := func() { changes++ }
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(340), s.Gap(10)).Disabled(disabled).Children(func() {
-					picker.Select(ui.NewSignal(""), pickerChoices(), picker.SelectOptions{Label: "Other"})
-					o := picker.SelectOptions{LabelFunc: label.Get, Clearable: true, OnChange: changed}
+					picker.Select(ui.NewSignal(""), pickerChoices(), picker.SelectOptions{Label: prop.Str("Other")})
+					o := picker.SelectOptions{Label: label.Get, Clearable: true, OnChange: changed}
 					switch kind {
 					case "single":
 						picker.Select(selected, pickerChoices(), o)
@@ -38,7 +39,7 @@ func TestPickerTriggerCaptureAndAvailability(t *testing.T) {
 					case "tree":
 						popup = ui.PopupTree
 						picker.TreeSelect(selected, nil, treeChoices(), picker.TreeSelectOptions{
-							LabelFunc: label.Get, Clearable: true, OnChange: changed,
+							Label: label.Get, Clearable: true, OnChange: changed,
 						})
 					}
 				})
@@ -93,7 +94,7 @@ func TestPickerTriggerFocusSurvivesThemeRoundTrip(t *testing.T) {
 		ui.Themed(current).Children(func() {
 			ui.Column().Style(s.Width(280), s.Padding(12)).Children(func() {
 				picker.Select(ui.NewSignal("c"), pickerChoices(), picker.SelectOptions{
-					Label: "Choice", Clearable: true,
+					Label: prop.Str("Choice"), Clearable: true,
 				})
 			})
 		})

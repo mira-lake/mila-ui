@@ -2,6 +2,7 @@ package notificationcenter
 
 import (
 	"fmt"
+	"hash/maphash"
 
 	"github.com/egoist/mygo/ui"
 )
@@ -43,7 +44,8 @@ type Intent struct {
 }
 
 // State owns one window's presentation and a copied, validated host snapshot.
-// The zero value initializes on mount or SetItems. Do not share a State between instances.
+// The zero value initializes on mount, SetItems, or command methods. Do not
+// share a State between instances.
 type State struct {
 	Open, UnreadOnly *ui.Signal[bool]
 	snapshot         *ui.Signal[*snapshot]
@@ -62,7 +64,22 @@ type entry struct {
 
 type rowState struct {
 	id       string
+	key      string
 	expanded *ui.Signal[bool]
+}
+
+type rowKey struct{ row *rowState }
+
+// Keep the automation token stable for the row's lifetime, even when
+// different centers use the same host ID.
+var rowKeySeed = maphash.MakeSeed()
+
+// String returns the compact key shown in the automation tree.
+func (k rowKey) String() string {
+	if k.row != nil && k.row.key != "" {
+		return k.row.key
+	}
+	return fmt.Sprintf("notification-%016x", maphash.Comparable(rowKeySeed, k.row))
 }
 
 // NewState initializes the signals for use before mount.
@@ -82,6 +99,26 @@ func (st *State) init() {
 	if st.snapshot == nil {
 		st.snapshot = ui.NewSignal(&snapshot{})
 	}
+}
+
+// SetOpen changes whether the notification center popover is open.
+// Calling SetOpen on a nil receiver is a no-op.
+func (st *State) SetOpen(open bool) {
+	if st == nil {
+		return
+	}
+	st.init()
+	st.Open.Set(open)
+}
+
+// SetUnreadOnly switches between showing all items and showing only unread items.
+// Calling SetUnreadOnly on a nil receiver is a no-op.
+func (st *State) SetUnreadOnly(unread bool) {
+	if st == nil {
+		return
+	}
+	st.init()
+	st.UnreadOnly.Set(unread)
 }
 
 // SetItems atomically adopts a snapshot, preserving expansion by stable ID.
@@ -107,6 +144,7 @@ func (st *State) SetItems(items []Item) error {
 		row := prev.rows[it.ID].row
 		if row == nil {
 			row = &rowState{id: it.ID, expanded: ui.NewSignal(false)}
+			row.key = fmt.Sprintf("notification-%016x", maphash.Comparable(rowKeySeed, row))
 		}
 		next.rows[it.ID] = entry{it, row}
 		next.order = append(next.order, row)

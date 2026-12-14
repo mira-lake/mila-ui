@@ -3,7 +3,6 @@ package annotation
 import (
 	"slices"
 	"strconv"
-	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -11,13 +10,14 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type annotatedRunSpan struct {
-	startRune int
-	endRune   int
+	startByte int
+	endByte   int
 	notes     []uint64
 }
 
@@ -56,36 +56,6 @@ func (p *draftAnchorPlacer) ContentSize() (float32, float32) {
 	return 0, 0
 }
 
-func shapeSelectionFn(c *ui.Context, rtl bool, spans []ui.Span, attr s.Attr, width float32) func(start, end int) []ui.Rect {
-	w := max(width, 0.01)
-	if rtl {
-		lay := ui.ShapeRichTextWith(spans, attr, ui.TextShape{Width: w, RTL: true})
-		return func(start, end int) []ui.Rect {
-			raw := lay.Selection(start, end)
-			if len(raw) == 0 {
-				return nil
-			}
-			out := make([]ui.Rect, len(raw))
-			for i, r := range raw {
-				out[i] = ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
-			}
-			return out
-		}
-	}
-	lay := c.ShapeRichText(spans, attr, w)
-	return func(start, end int) []ui.Rect {
-		raw := lay.Selection(start, end)
-		if len(raw) == 0 {
-			return nil
-		}
-		out := make([]ui.Rect, len(raw))
-		for i, r := range raw {
-			out[i] = ui.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H}
-		}
-		return out
-	}
-}
-
 // Place aligns the draft anchor with the selected text.
 func (p *draftAnchorPlacer) Place(w, _ float32) {
 	if !p.anchorEl.Valid() {
@@ -99,7 +69,8 @@ func (p *draftAnchorPlacer) Place(w, _ float32) {
 		p.anchorEl.Place(0, 0, 1, 1)
 		return
 	}
-	rects := shapeSelectionFn(p.c, st.key.rtl, st.spans, st.paraAttr, w)(st.draftStart, st.draftEnd)
+	shaped := textmeasure.ShapeRichSelection(p.c, st.spans, st.paraAttr, max(w, 0.01), st.key.rtl)
+	rects := shaped.Rects(st.draftStart, st.draftEnd)
 	if len(rects) == 0 {
 		p.anchorEl.Place(0, 0, 1, 1)
 		return
@@ -154,7 +125,7 @@ func buildParagraphRuns(
 	if tok.Traits.FlatRestingSurfaces {
 		baseWash = tok.Accent.Blue.SurfaceHover
 	}
-	runePos := 0
+	bytePos := 0
 	for _, run := range runs {
 		span := sourceSpans[run.SpanIndex]
 		span.Text = run.Text
@@ -194,20 +165,20 @@ func buildParagraphRuns(
 			span.Style = s.Of(span.Style, deco)
 		}
 		spans = append(spans, span)
-		n := utf8.RuneCountInString(run.Text)
+		n := len(run.Text)
 		if len(run.Notes) > 0 && n > 0 {
 			annotated = append(annotated, annotatedRunSpan{
-				startRune: runePos,
-				endRune:   runePos + n,
+				startByte: bytePos,
+				endByte:   bytePos + n,
 				notes:     run.Notes,
 			})
 		}
 		if run.Draft && n > 0 {
 			hasDraft = true
-			draftStart = runePos
-			draftEnd = runePos + n
+			draftStart = bytePos
+			draftEnd = bytePos + n
 		}
-		runePos += n
+		bytePos += n
 	}
 	return spans, annotated, hasDraft, draftStart, draftEnd
 }
@@ -220,15 +191,14 @@ type readerParaDeps struct {
 	versionSig     *ui.Signal[uint64]
 	locSeqSig      *ui.Signal[uint64]
 	compactMemo    *ui.Memo[bool]
-	sizeMemo       *ui.Memo[float32]
-	heightMemo     *ui.Memo[float32]
+	fontSize       float32
+	lineHeight     float32
 	tokens         ui.Reader[*theme.Tokens]
 	dirReader      ui.Reader[ui.Direction]
-	reducedMemo    ui.Reader[bool]
-	effectiveDis   *ui.Memo[bool]
+	effectiveDis   ui.Reader[bool]
 	winHidden      ui.Reader[bool]
 	disabledNow    func() bool
-	readOnLocate   func() func(Note)
+	onLocate       func(Note)
 	onTabAvailable func() bool
 	onTab          func()
 	onPointerUp    func()
@@ -240,7 +210,6 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 	c := d.c
 	st := d.st
 	alive := true
-	ui.OnCleanup(func() { alive = false })
 
 	headingMemo := ui.NewMemo(func() int {
 		doc := d.docMemo.Get()
@@ -259,10 +228,8 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 		doc := d.docMemo.Get()
 		cur := d.currentMemo.Get()
 		tok := d.tokens.Get()
-		baseSize := d.sizeMemo.Get()
-		lh := d.heightMemo.Get()
 		heading := headingMemo.Get()
-		pSize := annotationcore.HeadingFontSize(baseSize, heading)
+		pSize := annotationcore.HeadingFontSize(d.fontSize, heading)
 		font := tok.Typography.UIFont
 		if font == "" {
 			font = c.Theme().Font
@@ -272,7 +239,7 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 		return &paraRenderState{
 			current:    cur,
 			spans:      spans,
-			paraAttr:   buildParagraphAttr(font, pSize, lh, heading),
+			paraAttr:   buildParagraphAttr(font, pSize, d.lineHeight, heading),
 			annotated:  annotated,
 			hasDraft:   hasDraft,
 			draftStart: dStart,
@@ -280,7 +247,7 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 			key: paraLayoutKey{
 				font:       font,
 				fontSize:   pSize,
-				lineHeight: lh,
+				lineHeight: d.lineHeight,
 				heading:    heading,
 				locale:     c.Locale(),
 				zoom:       c.Zoom(),
@@ -309,7 +276,17 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 		textEl        ui.Element
 		anchorOverlay ui.Element
 		draftAnchorEl ui.Element
+		placer        *draftAnchorPlacer
 	)
+	ui.OnCleanup(func() {
+		alive = false
+		textEl = ui.Element{}
+		anchorOverlay = ui.Element{}
+		draftAnchorEl = ui.Element{}
+		if placer != nil {
+			placer.anchorEl = ui.Element{}
+		}
+	})
 
 	row.Children(func() {
 		textWrap := ui.Box().Style(
@@ -355,7 +332,7 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 				}
 			})
 
-			placer := &draftAnchorPlacer{c: c, state: paraMemo}
+			placer = &draftAnchorPlacer{c: c, state: paraMemo}
 			anchorOverlay = ui.Box().
 				Style(paintutil.CanvasStyle).
 				PassThrough(true).
@@ -396,7 +373,7 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 			type layoutCache struct {
 				key   paraLayoutKey
 				width float32
-				selFn func(start, end int) []ui.Rect
+				sel   textmeasure.RichSelection
 			}
 			var cached layoutCache
 			hitNotes := func(x, y float32) []uint64 {
@@ -408,13 +385,13 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 				if w <= 0 {
 					return nil
 				}
-				if cached.selFn == nil || cached.key != ps.key || cached.width != w {
-					cached.selFn = shapeSelectionFn(c, ps.key.rtl, ps.spans, ps.paraAttr, w)
+				if !cached.sel.Valid || cached.key != ps.key || cached.width != w {
+					cached.sel = textmeasure.ShapeRichSelection(c, ps.spans, ps.paraAttr, max(w, 0.01), ps.key.rtl)
 					cached.key = ps.key
 					cached.width = w
 				}
 				for _, ar := range ps.annotated {
-					for _, r := range cached.selFn(ar.startRune, ar.endRune) {
+					for _, r := range cached.sel.Rects(ar.startByte, ar.endByte) {
 						if x >= r.X && x < r.X+r.W && y >= r.Y && y < r.Y+r.H {
 							return ar.notes
 						}
@@ -453,22 +430,26 @@ func mountReaderParagraph(d readerParaDeps, paraID string, index int) {
 					d.registerAnchor(index, ui.Element{})
 				}
 			})
-			type draftPlaceKey struct {
+			var lastPlace struct {
 				has   bool
 				start int
 				end   int
 				key   paraLayoutKey
 			}
+			var placeRev uint64
 			placeInit := false
-			readers.WatchSnapshot(func() draftPlaceKey {
+			readers.WatchUint64(func() uint64 {
 				ps := paraMemo.Get()
-				return draftPlaceKey{
-					has:   ps.hasDraft && ps.current,
-					start: ps.draftStart,
-					end:   ps.draftEnd,
-					key:   ps.key,
+				has := ps.hasDraft && ps.current
+				if !placeInit || has != lastPlace.has || ps.draftStart != lastPlace.start || ps.draftEnd != lastPlace.end || ps.key != lastPlace.key {
+					lastPlace.has = has
+					lastPlace.start = ps.draftStart
+					lastPlace.end = ps.draftEnd
+					lastPlace.key = ps.key
+					placeRev++
 				}
-			}, func(_, _ draftPlaceKey) {
+				return placeRev
+			}, func(_, _ uint64) {
 				if !alive {
 					return
 				}
@@ -589,9 +570,9 @@ func mountParagraphMarker(d readerParaDeps, noteID uint64) {
 		return !d.winHidden.Peek() && !d.disabledNow() && d.currentMemo.Peek()
 	}, func() {
 		if st.LocateNote(noteID) {
-			if fn := peekLocate(d.readOnLocate); fn != nil {
+			if d.onLocate != nil {
 				if live, ok := st.core.NoteByID(noteID); ok {
-					fn(fromCoreNote(live))
+					d.onLocate(fromCoreNote(live))
 				}
 			}
 		}
@@ -608,7 +589,7 @@ func attachLocationReveal(
 	source bool,
 	locSeqSig *ui.Signal[uint64],
 	winHidden ui.Reader[bool],
-	effectiveDis *ui.Memo[bool],
+	effectiveDis ui.Reader[bool],
 	disabledNow func() bool,
 	validReader ui.Reader[bool],
 ) {
@@ -620,6 +601,7 @@ func attachLocationReveal(
 	ui.OnCleanup(func() {
 		alive = false
 		postGen++
+		target = ui.Element{}
 	})
 
 	isValidPeek := func() bool {
@@ -657,25 +639,20 @@ func attachLocationReveal(
 	tryReveal(true)
 
 	// React whenever a new LocateSource/LocateNote arrives or visibility/disabled changes.
-	type revealEnv struct {
-		locSeq uint64
-		hidden bool
-		dis    bool
-		valid  bool
-	}
 	watchInit := false
-	readers.WatchSnapshot(func() revealEnv {
-		v := true
-		if validReader != nil {
-			v = validReader.Get()
+	readers.WatchUint64(func() uint64 {
+		var bits uint64
+		if winHidden.Get() {
+			bits |= 1
 		}
-		return revealEnv{
-			locSeq: locSeqSig.Get(),
-			hidden: winHidden.Get(),
-			dis:    effectiveDis.Get(),
-			valid:  v,
+		if effectiveDis.Get() {
+			bits |= 2
 		}
-	}, func(_, _ revealEnv) {
+		if validReader == nil || validReader.Get() {
+			bits |= 4
+		}
+		return (locSeqSig.Get() << 3) | bits
+	}, func(_, _ uint64) {
 		if !watchInit {
 			watchInit = true
 			return

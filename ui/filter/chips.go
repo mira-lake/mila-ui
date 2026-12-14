@@ -70,15 +70,15 @@ func renderFilterChips(env *filterEnv) {
 					paintutil.MutedText(env.tokens),
 				).AccessHidden(true)
 				ui.Text(func() string {
-					return env.resolvedLabels().Empty
-				}).Style(s.Dynamic(func() s.Attr {
-					tok := env.tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Muted))
-				}))
+					return env.label(env.labels.Empty, "filterNoConditions")
+				}).Style(
+					paintutil.LabelSize(env.tokens),
+					paintutil.MutedText(env.tokens),
+				)
 			})
 		})
 
-		ui.For(keys, func(k string) string { return k }, func(k string) {
+		mount.ForStrings(keys, func(k string) {
 			key := projected.Peek().byKey[k].Key
 			readChip := func() (filtercore.Chip, *ui.SVG, bool) {
 				chip, ok := projected.Get().byKey[k]
@@ -148,32 +148,32 @@ func renderFilterChips(env *filterEnv) {
 			).Tooltip(chipDescription)
 
 			chip.Children(func() {
-				type leadingGlyph struct {
-					invalid bool
-					icon    *ui.SVG
-				}
-				mount.Keyed(func() leadingGlyph {
-					cd, icon, ok := readChip()
-					if !ok {
-						return leadingGlyph{}
-					}
-					return leadingGlyph{invalid: cd.Issue != nil, icon: icon}
-				}, func(g leadingGlyph) {
-					if g.invalid {
-						ui.Icon(icons.CircleAlert()).Style(
-							s.Size(s.Px(13), s.Px(13)),
-							s.NoShrink(true),
-							s.Dynamic(func() s.Attr {
-								return s.TextColor(env.tokens.Get().Status.Danger.Mark)
-							}),
-						).AccessHidden(true)
-					} else if g.icon != nil {
-						ui.Icon(g.icon).Style(
+				ui.Show(func() bool {
+					cd, _, ok := readChip()
+					return ok && cd.Issue != nil
+				}, func() {
+					ui.Icon(icons.CircleAlert()).Style(
+						s.Size(s.Px(13), s.Px(13)),
+						s.NoShrink(true),
+						s.TextColor(func() s.Color { return env.tokens.Get().Status.Danger.Mark }),
+					).AccessHidden(true)
+				}, func() {
+					ui.DynamicOn(func() *ui.SVG {
+						cd, icon, ok := readChip()
+						if !ok || cd.Issue != nil {
+							return nil
+						}
+						return icon
+					}, func(ic *ui.SVG) {
+						if ic == nil {
+							return
+						}
+						ui.Icon(ic).Style(
 							s.Size(s.Px(13), s.Px(13)),
 							s.NoShrink(true),
 							paintutil.MutedText(env.tokens),
 						).AccessHidden(true)
-					}
+					})
 				})
 
 				ui.Spans(func() []ui.Span {
@@ -201,22 +201,26 @@ func renderFilterChips(env *filterEnv) {
 
 				removeLabel := func() string {
 					cd, _, ok := readChip()
+					rm := env.label(env.labels.Remove, "filterRemove")
 					if !ok {
-						return env.resolvedLabels().Remove
+						return rm
 					}
-					return env.resolvedLabels().Remove + " " + cd.FieldLabel + ": " + cd.DisplaySummary
+					return rm + " " + cd.FieldLabel + ": " + cd.DisplaySummary
 				}
 				removeBtn := button.IconButton(removeLabel, icons.X(), button.Style{
 					Variant: button.Quiet,
 					Size:    button.Mini,
-				}).Disabled(func() bool { return env.isDisabled() || !env.canChange() }).Description(chipDescription)
+				}).Description(chipDescription)
+				if !env.canChange() {
+					removeBtn.Disabled(true)
+				}
 
 				env.registerRemoveButton(key, removeBtn)
 				ui.OnCleanup(func() {
 					env.unregisterRemoveButton(key, removeBtn)
 				})
 
-				releaseBlocked := mount.GuardTargetRelease(removeBtn, env.probe, func() func() bool {
+				releaseBlocked := mount.GuardTargetRelease(removeBtn, nil, func() func() bool {
 					stamp := env.captureSource()
 					want, found := conditionByKey(readers.UntrackValue(env.readConditions), key)
 					// Reordering or editing the value preserves the same chip.
@@ -230,7 +234,7 @@ func renderFilterChips(env *filterEnv) {
 					}
 				})
 				removeBtn.OnClick(func() {
-					if releaseBlocked() || env.isDisabledNow() || !ui.Untrack(env.canChange) {
+					if releaseBlocked() || env.isDisabledNow() || !env.canChange() {
 						return
 					}
 					stamp := env.captureSource()

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
@@ -18,13 +19,11 @@ func TestParticleRingDimensionalBandThicknessAcrossAppearances(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			tt := newWindow(t, func() {
 				ui.Current().SetTheme(app.Theme)
-				working.ParticleRing(working.ParticleRingOptions{
-					Size:         size,
-					Phase:        working.OrbWorking,
-					Active:       true,
-					ReduceMotion: true,
+				working.ParticleRing(true, working.ParticleRingOptions{
+					Size:  size,
+					Phase: phaseOf(working.OrbWorking),
 				})
-			}, size, size)
+			}, size, size, testkit.WithReduceMotion(true))
 			tt.Frame()
 			img := tt.Image()
 			bg := img.RGBAAt(0, 0)

@@ -7,6 +7,9 @@ func (v *documentView) canCapture() bool {
 }
 
 func (v *documentView) capture() {
+	if !v.scope.Valid() {
+		return
+	}
 	parts := v.scope.SelectedTexts()
 	if len(parts) == 1 && parts[0].Text == v.text() {
 		_ = v.state.Select(parts[0].Text, Selection{parts[0].Start, parts[0].End})

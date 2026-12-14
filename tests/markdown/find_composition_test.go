@@ -94,9 +94,9 @@ func TestFindCloseRetiresPendingNavigation(t *testing.T) {
 				ui.Show(mountedSig.Get, func() {
 					ui.Column().Style(s.Width(s.Fill)).Disabled(disabledSig).Children(func() {
 						markdown.MarkdownReader(&state, compositionDocument, markdown.MarkdownReaderOptions{
-							Height:     120,
-							Find:       true,
-							PausedFunc: pausedSig.Get,
+							Height: 120,
+							Find:   true,
+							Paused: pausedSig.Get,
 						})
 					})
 				})

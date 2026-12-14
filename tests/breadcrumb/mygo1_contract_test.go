@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/breadcrumb"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -203,28 +204,29 @@ func TestBreadcrumbCycleDeepChainAndSharedSubtreeNavigation(t *testing.T) {
 	})
 }
 
-func TestBreadcrumbRouterFuncAndDynamicThemedSubtree(t *testing.T) {
+func TestBreadcrumbRouterSwapAndDynamicThemedSubtree(t *testing.T) {
 	rA := ui.NewRouter("/a")
 	rA.Transition = ui.PageNone
 	rB := ui.NewRouter("/b")
 	rB.Transition = ui.PageNone
 	curRouter := ui.NewSignal(rA)
+	labelSig := ui.NewSignal("Path")
 	subTheme := ui.NewSignal(theme.Theme(false))
 
 	h := testkit.New(t, func() {
 		ui.Themed(subTheme).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
-				breadcrumb.Breadcrumb(func() []breadcrumb.Item {
-					return []breadcrumb.Item{
-						{ID: "home", Label: "Home", URL: "/target"},
-						{ID: "cur", Label: "Current"},
-					}
-				}, breadcrumb.Options{
-					LabelFunc:     func() string { return "Path" },
-					SeparatorFunc: func() string { return "/" },
-					MaxItemsFunc:  func() int { return 0 },
-					DisabledFunc:  func() bool { return false },
-					RouterFunc:    curRouter.Get,
+				ui.DynamicOn(curRouter.Get, func(r *ui.Router) {
+					breadcrumb.Breadcrumb(func() []breadcrumb.Item {
+						return []breadcrumb.Item{
+							{ID: "home", Label: "Home", URL: "/target"},
+							{ID: "cur", Label: "Current"},
+						}
+					}, breadcrumb.Options{
+						Label:     labelSig.Get,
+						Separator: "/",
+						Router:    r,
+					})
 				})
 			})
 		})
@@ -242,8 +244,12 @@ func TestBreadcrumbRouterFuncAndDynamicThemedSubtree(t *testing.T) {
 		t.Fatal(err)
 	}
 	if rB.Path() != "/target" {
-		t.Fatalf("swapped RouterFunc did not route to rB: rB=%q", rB.Path())
+		t.Fatalf("swapped Router did not route to rB: rB=%q", rB.Path())
 	}
+
+	labelSig.Set("Updated Path")
+	h.Frame()
+	h.MustAccessByRole(ui.RoleNavigation, "Updated Path")
 
 	curInfo := h.MustAccessByRole(ui.RoleGroup, "Current")
 	beforeRegion := captureRectPixels(h, curInfo.Bounds)
@@ -261,7 +267,7 @@ func TestBreadcrumbRouterFuncAndDynamicThemedSubtree(t *testing.T) {
 			breadcrumb.Breadcrumb([]breadcrumb.Item{
 				{ID: "home", Label: "Home", URL: "/target"},
 				{ID: "cur", Label: "Current"},
-			}, breadcrumb.Options{Label: "Path", Separator: "/"})
+			}, breadcrumb.Options{Label: prop.Str("Path"), Separator: "/"})
 		})
 	}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceDark))
 	refCur := ref.MustAccessByRole(ui.RoleGroup, "Current")
@@ -273,6 +279,29 @@ func TestBreadcrumbRouterFuncAndDynamicThemedSubtree(t *testing.T) {
 	if motionPending(h) {
 		t.Fatal("settled breadcrumb left frames/timers pending")
 	}
+}
+
+func TestBreadcrumbDisabledContract(t *testing.T) {
+	var opened int
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			return breadcrumb.Breadcrumb([]breadcrumb.Item{
+				{ID: "home", Label: "Home", URL: "https://example.com/home"},
+				{ID: "docs", Label: "Docs", Children: []breadcrumb.Item{
+					{ID: "guide", Label: "Guide", URL: "https://example.com/guide"},
+				}},
+				{ID: "cur", Label: "Current"},
+			}, breadcrumb.Options{Label: prop.Str("Path")})
+		},
+		Trigger: func(h *testkit.Harness) {
+			before := len(h.OpenedURLs())
+			_ = h.Click("Home")
+			if len(h.OpenedURLs()) > before {
+				opened++
+			}
+		},
+		Fires: func() int { return opened },
+	})
 }
 
 func captureRectPixels(h *testkit.Harness, r ui.Rect) []byte {

@@ -18,13 +18,13 @@ func TestWorkingPaintBudgetAndCancellation(t *testing.T) {
 	for variant := working.ActivityCodex; variant <= working.ActivityParticleRing; variant++ {
 		t.Run(fmt.Sprint(variant), func(t *testing.T) {
 			ref := working.MetricsRef{Round: "8"}
-			o := working.BarOptions{Visible: true, Activity: variant, Execution: working.ExecutionWorking, AnimateActivity: true,
-				MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: working.MetricIDTotal, Label: "Total", Known: true, Value: "200"}}}}}
-			data := ui.NewSignalFunc(o, nil)
+			d := working.BarData{Visible: true, Execution: working.ExecutionWorking, AnimateActivity: true,
+				Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: working.MetricIDTotal, Label: "Total", Known: true, Value: "200"}}}}
+			data := ui.NewSignalFunc(d, nil)
 			policy := ui.NewSignal(motion.Policy{MaxFPS: 30})
 			tt := testkit.New(t, func() {
 				motion.Adopt(policy)
-				working.WorkingBar(data)
+				working.WorkingBar(data.Get, working.BarOptions{Activity: variant})
 			}, testkit.WithMode(theme.AppearanceBlack), testkit.WithSize(520, 68))
 			tt.Advance(time.Second - refresh)
 			if !pending(tt) {
@@ -47,12 +47,10 @@ func TestWorkingPaintBudgetAndCancellation(t *testing.T) {
 				t.Fatalf("allocations per active step %.1f, budget %.0f", allocs, budget)
 			}
 			t.Logf("allocations per active step %.1f", allocs)
-			o.ReduceMotion = true
-			data.Set(o)
+			policy.Set(motion.Policy{MaxFPS: 30, ReduceMotion: true})
 			tt.Frame()
 			assertStopped(t, tt)
-			o.ReduceMotion = false
-			data.Set(o)
+			policy.Set(motion.Policy{MaxFPS: 30, ReduceMotion: false})
 			tt.Frame()
 			if !pending(tt) {
 				t.Fatal("motion did not resume")
@@ -60,8 +58,8 @@ func TestWorkingPaintBudgetAndCancellation(t *testing.T) {
 			policy.Set(motion.Policy{MaxFPS: 2})
 			tt.Frame()
 			tt.Advance(time.Second - refresh)
-			o.Visible = false
-			data.Set(o)
+			d.Visible = false
+			data.Set(d)
 			tt.Frame()
 			assertStopped(t, tt)
 		})
@@ -80,21 +78,26 @@ func TestWorkingSettingsDispatchUsesCurrentOwner(t *testing.T) {
 	for _, location := range []string{"working", "round"} {
 		t.Run(location, func(t *testing.T) {
 			ref := working.MetricsRef{Round: "12", Window: "test"}
-			stale, delivered := 0, 0
+			delivered := 0
 			disabled := ui.NewSignal(false)
-			opts := working.MetricsOptions{
-				Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Terminal: true, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "128", Known: true}}},
-				OnSettings: func(working.MetricsRef, string) { stale++ },
+			snap := working.MetricsSnapshot{Ref: ref, Terminal: true, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "128", Known: true}}}
+			snapSig := ui.NewSignalFunc(snap, nil)
+			slotSig := ui.NewSignal(ref)
+			onSettings := func(got working.MetricsRef, place string) {
+				if got != ref || place != location {
+					t.Fatalf("wrong settings target %v, %q", got, place)
+				}
+				delivered++
+				slotSig.Set(working.MetricsRef{Round: "other", Window: "test"})
 			}
-			data := ui.NewSignalFunc(opts, nil)
 			tt := newWindow(t, func() {
 				ui.Column().Style(st.Width(st.Fill), st.Pose(st.Transform{X: 8, Y: 5})).Disabled(disabled).Children(func() {
 					if location == "round" {
-						working.RoundMetrics(data)
+						working.RoundMetrics(snapSig.Get, slotSig.Get, working.MetricsOptions{OnSettings: onSettings})
 					} else {
-						working.WorkingBar(func() working.BarOptions {
-							return working.BarOptions{MetricsOptions: data.Get(), Visible: true, Status: "Finished"}
-						})
+						working.WorkingBar(func() working.BarData {
+							return working.BarData{Snapshot: snapSig.Get(), Slot: slotSig.Get(), Visible: true, Status: "Finished"}
+						}, working.BarOptions{MetricsOptions: working.MetricsOptions{OnSettings: onSettings}})
 					}
 				})
 			}, 580, 450)
@@ -103,26 +106,17 @@ func TestWorkingSettingsDispatchUsesCurrentOwner(t *testing.T) {
 			tt.Key(0, ui.KeyEnter)
 			const label = "Displayed metrics"
 			tt.MustFocus(label)
-			opts.OnSettings = func(got working.MetricsRef, place string) {
-				if got != ref || place != location {
-					t.Fatalf("wrong settings target %v, %q", got, place)
-				}
-				delivered++
-				opts.Slot.Round = "other"
-				data.Set(opts)
-			}
-			opts.Snapshot.Metrics = []working.Metric{{ID: "total", Label: "Total", Value: "129", Known: true}}
-			data.Set(opts)
+			snap.Metrics = []working.Metric{{ID: "total", Label: "Total", Value: "129", Known: true}}
+			snapSig.Set(snap)
 			tt.Frame()
 			if !tt.Focused(label) || !tt.HasText("129") {
 				t.Fatal("updated readings replaced the focused settings action")
 			}
 			tt.Key(0, ui.KeySpace)
-			if stale != 0 || delivered != 1 || tt.HasText(label) {
-				t.Fatalf("stale=%d current=%d open=%t", stale, delivered, tt.HasText(label))
+			if delivered != 1 || tt.HasText(label) {
+				t.Fatalf("current=%d open=%t", delivered, tt.HasText(label))
 			}
-			opts.Slot = ref
-			data.Set(opts)
+			slotSig.Set(ref)
 			tt.Frame()
 			tt.Frame()
 			tt.MustClick("Details")
@@ -134,8 +128,8 @@ func TestWorkingSettingsDispatchUsesCurrentOwner(t *testing.T) {
 			tt.Frame()
 			disabled.Set(false)
 			tt.Frame()
-			if stale != 0 || delivered != 1 || tt.HasText(label) {
-				t.Fatalf("disabled anchor accepted or kept its panel: stale=%d current=%d open=%t", stale, delivered, tt.HasText(label))
+			if delivered != 1 || tt.HasText(label) {
+				t.Fatalf("disabled anchor accepted or kept its panel: current=%d open=%t", delivered, tt.HasText(label))
 			}
 		})
 	}
@@ -146,10 +140,15 @@ func TestDetailsRequiresMatchingPrimaryPress(t *testing.T) {
 		t.Run(fmt.Sprint(secondary), func(t *testing.T) {
 			calls := 0
 			tt := newWindow(t, func() {
-				working.WorkingBar(working.BarOptions{Visible: true, Status: "Ready", MetricsOptions: working.MetricsOptions{
-					Snapshot:   working.MetricsSnapshot{Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "24", Known: true}}},
-					OnSettings: func(working.MetricsRef, string) { calls++ },
-				}})
+				working.WorkingBar(barData(working.BarData{
+					Visible:  true,
+					Status:   "Ready",
+					Snapshot: working.MetricsSnapshot{Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "24", Known: true}}},
+				}), working.BarOptions{
+					MetricsOptions: working.MetricsOptions{
+						OnSettings: func(working.MetricsRef, string) { calls++ },
+					},
+				})
 				ui.Button("Outside")
 			}, 520, 420)
 			tt.SetLocale("en")
@@ -185,17 +184,19 @@ func TestWorkingSwitchesObservationsAndRetainsControls(t *testing.T) {
 	key := ui.NewSignal("a")
 	mounts, removed, reads := 0, 0, 0
 	tt := newWindow(t, func() {
-		working.WorkingBar(func() working.BarOptions {
+		working.WorkingBar(func() working.BarData {
 			reads++
-			name := key.Get()
-			return working.BarOptions{Visible: true, ReduceMotion: true, Status: selected.Get().Get(), TrailingKey: name,
-				Trailing: func() {
+			return working.BarData{Visible: true, Status: selected.Get().Get()}
+		}, working.BarOptions{
+			Trailing: func() {
+				ui.DynamicOn(key.Get, func(name string) {
 					mounts++
 					ui.OnCleanup(func() { removed++ })
 					ui.Button(name)
-				}}
+				})
+			},
 		})
-	}, 420, 64)
+	}, 420, 64, testkit.WithReduceMotion(true))
 	tt.MustFocus("a")
 	selected.Set(second)
 	tt.Frame()
@@ -223,13 +224,15 @@ func TestWorkingSwitchesObservationsAndRetainsControls(t *testing.T) {
 func TestMetricStripSwitchesScrollOwner(t *testing.T) {
 	a, b := ui.NewScrollState(), ui.NewScrollState()
 	owner := ui.NewSignal(a)
-	strip := working.MetricStripOptions{
-		Metrics: []working.Metric{{ID: "elapsed", Label: "Elapsed", Value: "12m", Known: true}, {ID: "total", Label: "Total", Value: "321", Known: true}},
-		IDs:     []string{"elapsed", "total"},
-	}
+	metrics := []working.Metric{{ID: "elapsed", Label: "Elapsed", Value: "12m", Known: true}, {ID: "total", Label: "Total", Value: "321", Known: true}}
 	tt := newWindow(t, func() {
 		ui.Row().Style(st.Width(st.Fill)).Children(func() {
-			working.MetricStrip(func() working.MetricStripOptions { o := strip; o.Scroll = owner.Get(); return o })
+			ui.DynamicOn(owner.Get, func(sc *ui.ScrollState) {
+				working.MetricStrip(metrics, working.MetricStripOptions{
+					IDs:    []string{"elapsed", "total"},
+					Scroll: sc,
+				})
+			})
 		})
 	}, 106, 48)
 	point := ui.Point{X: 60, Y: 16}
@@ -256,11 +259,11 @@ func TestWorkingSubtreePalette(t *testing.T) {
 	render := func(palette *ui.Signal[*ui.Theme]) *testkit.Harness {
 		return testkit.New(t, func() {
 			ui.Themed(palette).Style(st.Width(st.Fill)).Children(func() {
-				working.WorkingBar(working.BarOptions{Visible: true, Execution: working.ExecutionWorking, AnimateActivity: true, ReduceMotion: true,
-					MetricsOptions: working.MetricsOptions{Snapshot: working.MetricsSnapshot{Metrics: rows}}})
-				working.RoundMetrics(working.MetricsOptions{Snapshot: working.MetricsSnapshot{Metrics: rows, Terminal: true}})
+				working.WorkingBar(barData(working.BarData{Visible: true, Execution: working.ExecutionWorking, AnimateActivity: true,
+					Snapshot: working.MetricsSnapshot{Metrics: rows}}), working.BarOptions{})
+				working.RoundMetrics(snapOf(working.MetricsSnapshot{Metrics: rows, Terminal: true}), nil, working.MetricsOptions{})
 				ui.Row().Style(st.Width(st.Fill)).Children(func() {
-					working.MetricStrip(working.MetricStripOptions{Metrics: rows, IDs: []string{"total"}})
+					working.MetricStrip(rows, working.MetricStripOptions{IDs: []string{"total"}})
 				})
 			})
 		}, testkit.WithSize(480, 128), testkit.WithReduceMotion(true))
@@ -302,12 +305,12 @@ func TestWorkingSubtreeTypography(t *testing.T) {
 	render := func(palette *ui.Signal[*ui.Theme]) *testkit.Harness {
 		tt := testkit.New(t, func() {
 			ui.Themed(palette).Style(st.Width(st.Fill)).Children(func() {
-				working.WorkingBar(working.BarOptions{
-					Visible: true, Status: status, HideActivity: true, ReduceMotion: true,
-					MetricsOptions: working.MetricsOptions{Snapshot: working.MetricsSnapshot{
+				working.WorkingBar(barData(working.BarData{
+					Visible: true, Status: status,
+					Snapshot: working.MetricsSnapshot{
 						Metrics: []working.Metric{{ID: working.MetricIDTotal, Label: "Total", Known: true, Value: "42"}},
-					}},
-				})
+					},
+				}), working.BarOptions{HideActivity: true})
 			})
 		}, testkit.WithSize(640, 64), testkit.WithReduceMotion(true))
 		tt.Frame()
@@ -363,21 +366,21 @@ func TestMetricUpdatesKeepMountedRows(t *testing.T) {
 			tt := newWindow(t, func() {
 				if view == "strip" {
 					ui.Row().Style(st.Width(st.Fill)).Children(func() {
-						working.MetricStrip(func() working.MetricStripOptions {
+						working.MetricStrip(func() []working.Metric {
 							rev.Get()
-							return working.MetricStripOptions{IDs: ids, Metrics: metrics}
-						})
+							return metrics
+						}, working.MetricStripOptions{IDs: ids})
 					})
 					return
 				}
-				working.RoundMetrics(func() working.MetricsOptions {
+				opts := working.MetricsOptions{IDs: []string{}}
+				if view == "grouped" {
+					opts.DetailIDs = ids
+				}
+				working.RoundMetrics(func() working.MetricsSnapshot {
 					rev.Get()
-					o := working.MetricsOptions{Snapshot: working.MetricsSnapshot{Terminal: true, Metrics: metrics}, IDs: []string{}}
-					if view == "grouped" {
-						o.DetailIDs = ids
-					}
-					return o
-				})
+					return working.MetricsSnapshot{Terminal: true, Metrics: metrics}
+				}, nil, opts)
 			}, 780, 520, testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			if view != "strip" {

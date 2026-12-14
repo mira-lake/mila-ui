@@ -152,10 +152,10 @@ func TestReadingPackagesRuntimeKeysCleanAndCollisionFree(t *testing.T) {
 		}
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Gap(8)).Children(func() {
-				annotation.Reader(&st, doc, annotation.ReaderOptions{Embedded: true, ReduceMotion: true}).Key("reader")
-				annotation.Review(&st, doc, annotation.ReviewOptions{ReduceMotion: true}).Key("review")
+				annotation.Reader(&st, doc, annotation.ReaderOptions{Embedded: true}).Key("reader")
+				annotation.Review(&st, doc, annotation.ReviewOptions{}).Key("review")
 			})
-		}, testkit.WithSize(720, 680))
+		}, testkit.WithSize(720, 680), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 		if !tt.HasText("First note") || !tt.HasText("Second note") {

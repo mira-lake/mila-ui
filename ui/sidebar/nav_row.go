@@ -12,7 +12,7 @@ import (
 
 // StyleNavigationRow gives sidebar destinations and tree rows a shared 34-DIP
 // full-width hit/hover/selection geometry. Apply before adding row content.
-func StyleNavigationRow(row ui.Element, depth int, selected bool) ui.Element {
+func StyleNavigationRow[B ui.BoolValue](row ui.Element, depth int, selected B) ui.Element {
 	return navrow.StyleNavigationRow(row, depth, selected)
 }
 

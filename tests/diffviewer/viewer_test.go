@@ -25,7 +25,9 @@ func TestDiffViewerNativeEditingLayoutAndCopy(t *testing.T) {
 	style := ui.NewSignal(codeblock.CodeStyleMila)
 	rev := ui.NewSignal(uint64(0))
 	tt := tester(t, func() {
-		diffviewer.DiffViewer(&d, diffviewer.Options{RevisionFunc: rev.Get, Controls: true, CopyNew: true, StyleFunc: style.Get, Height: 240})
+		ui.DynamicOn(style.Get, func(cs codeblock.CodeStyle) {
+			diffviewer.DiffViewer(&d, diffviewer.Options{Revision: rev.Get, Controls: true, CopyNew: true, Style: cs, Height: 240})
+		})
 	}, 620, 420)
 	old, new := d.Old, d.New
 	focusNativeCode(t, tt, "Old text")
@@ -581,7 +583,7 @@ func TestDiffViewerEditableToggleRefreshesStatsHunksAndActions(t *testing.T) {
 		}
 		rev := ui.NewSignal(uint64(0))
 		tt := tester(t, func() {
-			diffviewer.DiffViewer(&d, diffviewer.Options{RevisionFunc: rev.Get, Controls: true, Height: 220})
+			diffviewer.DiffViewer(&d, diffviewer.Options{Revision: rev.Get, Controls: true, Height: 220})
 		}, 600, 320)
 		tt.SetLocale("en")
 
@@ -643,7 +645,7 @@ func TestDiffViewerEditableToggleRefreshesStatsHunksAndActions(t *testing.T) {
 		}
 		rev := ui.NewSignal(uint64(0))
 		tt := tester(t, func() {
-			diffviewer.DiffViewer(&d, diffviewer.Options{RevisionFunc: rev.Get, Controls: true, Height: 240})
+			diffviewer.DiffViewer(&d, diffviewer.Options{Revision: rev.Get, Controls: true, Height: 240})
 		}, 640, 340)
 		tt.SetLocale("en")
 
@@ -754,7 +756,7 @@ func TestDiffViewerWrappedGutterAnnotationReuseAndOwnerSwap(t *testing.T) {
 	rev := ui.NewSignal(uint64(0))
 	tt := tester(t, func() {
 		ui.DynamicOn(active.Get, func(d *editor.DiffState) {
-			diffviewer.DiffViewer(d, diffviewer.Options{RevisionFunc: rev.Get, Height: 260, HideHeader: true, HideStatus: true})
+			diffviewer.DiffViewer(d, diffviewer.Options{Revision: rev.Get, Height: 260, HideHeader: true, HideStatus: true})
 		})
 	}, 520, 320)
 	tt.SetLocale("en")

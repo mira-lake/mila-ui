@@ -26,7 +26,7 @@ func newActionCenter(t *testing.T, a, b notificationcenter.Item) *actionCenter {
 	f.tester = tester(t, func() {
 		ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(24)).Children(func() {
 			notificationcenter.Center(&f.state, notificationcenter.Options{
-				ReduceMotion: true, Configure: func(panel ui.Element) {
+				Configure: func(panel ui.Element) {
 					panel.ObserveInput(func(ev ui.InputEvent) {
 						if update := f.onRelease; update != nil && ev.Kind == ui.InputPointerUp {
 							f.onRelease = nil
@@ -38,7 +38,7 @@ func newActionCenter(t *testing.T, a, b notificationcenter.Item) *actionCenter {
 				OnIntent: func(i notificationcenter.Intent) { f.intents = append(f.intents, i) },
 			})
 		})
-	}, 640, 720)
+	}, 640, 720, true)
 	click(t, f.tester, "通知，1 条未读")
 	return f
 }

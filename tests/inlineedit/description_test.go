@@ -19,8 +19,8 @@ func TestLiveAccessibleDescription(t *testing.T) {
 			mounts := 0
 			tt := testkit.New(t, func() {
 				mounts++
-				inlineedit.View(state, inlineedit.Options{
-					Text: "Paragraph", Description: "static fallback", DescriptionFunc: description.Get,
+				inlineedit.View(state, "Paragraph", inlineedit.Options{
+					Description: description.Get,
 				})
 			}).Tester
 			for _, want := range []string{"First description", "Second description", "", "Restored"} {

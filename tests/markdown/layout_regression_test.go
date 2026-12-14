@@ -55,14 +55,13 @@ func TestMarkdownReaderWideTableWrapsAndPreservesNativeContracts(t *testing.T) {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(containerW)).Children(func() {
 				markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{
-					Height:       360,
-					BodySize:     16,
-					HideHeader:   true,
-					ReduceMotion: true,
+					Height:     360,
+					BodySize:   16,
+					HideHeader: true,
 				})
 			})
 		})
-	}, testkit.WithSize(840, 420))
+	}, testkit.WithSize(840, 420), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 	h.Frame()
@@ -113,12 +112,11 @@ func TestMarkdownReaderHiddenAndZeroWidthHostsNeverSpin(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Hidden(true).Style(s.Width(s.Fill)).Children(func() {
 				markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{
-					Height:       240,
-					HideHeader:   true,
-					ReduceMotion: true,
+					Height:     240,
+					HideHeader: true,
 				})
 			})
-		}, testkit.WithSize(480, 320))
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 		h.Frame()
 		if h.FrameRequested() || h.Timers() != 0 {
@@ -134,12 +132,11 @@ func TestMarkdownReaderHiddenAndZeroWidthHostsNeverSpin(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(0), s.Height(240)).Children(func() {
 				markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{
-					Height:       240,
-					HideHeader:   true,
-					ReduceMotion: true,
+					Height:     240,
+					HideHeader: true,
 				})
 			})
-		}, testkit.WithSize(480, 320))
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 		h.Frame()
 		if h.FrameRequested() || h.Timers() != 0 {

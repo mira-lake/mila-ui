@@ -28,9 +28,10 @@ func TestBreadcrumbOpenKeyInvalidation(t *testing.T) {
 
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Disabled(parentDisabled).Children(func() {
-					breadcrumb.Breadcrumb(items, breadcrumb.Options{
-						MaxItemsFunc: maxItems.Get,
-						DisabledFunc: pathDisabled.Get,
+					ui.DynamicOn(maxItems.Get, func(limit int) {
+						breadcrumb.Breadcrumb(items, breadcrumb.Options{
+							MaxItems: limit,
+						}).Disabled(pathDisabled)
 					})
 				})
 			}, testkit.WithSize(640, 360))
@@ -114,7 +115,9 @@ func TestBreadcrumbUnfoldDropsNestedMenuAndFocus(t *testing.T) {
 			}
 			maxItems := ui.NewSignal(3)
 			h := testkit.New(t, func() {
-				breadcrumb.Breadcrumb(items, breadcrumb.Options{MaxItemsFunc: maxItems.Get})
+				ui.DynamicOn(maxItems.Get, func(limit int) {
+					breadcrumb.Breadcrumb(items, breadcrumb.Options{MaxItems: limit})
+				})
 			}, testkit.WithSize(640, 360))
 			h.SetDirection(direction)
 			h.Key(0, ui.KeyTab)

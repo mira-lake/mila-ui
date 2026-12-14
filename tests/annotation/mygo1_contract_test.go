@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/annotation"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -89,35 +90,24 @@ func TestAnnotationConstantFuncClosuresZeroStaticEffects(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(420), s.Gap(12)).Children(func() {
-			annotation.Reader(nil, nil, annotation.ReaderOptions{
-				StateFunc:        func() *annotation.State { return &st },
-				DocumentFunc:     func() *annotation.Document { return d },
-				LabelFunc:        func() string { return "Doc" },
-				FontSizeFunc:     func() float32 { return 14 },
-				LineHeightFunc:   func() float32 { return 1.6 },
-				EmbeddedFunc:     func() bool { return true },
-				ReadOnlyFunc:     func() bool { return false },
-				ReduceMotionFunc: func() bool { return true },
-				DisabledFunc:     func() bool { return false },
-				OnLocateFunc:     func() func(annotation.Note) { return nil },
+			annotation.Reader(&st, func() *annotation.Document { return d }, annotation.ReaderOptions{
+				Label:      prop.Str("Doc"),
+				FontSize:   14,
+				LineHeight: 1.6,
+				Embedded:   true,
+				ReadOnly:   prop.False,
 			})
-			annotation.Review(nil, nil, annotation.ReviewOptions{
-				StateFunc:        func() *annotation.State { return &st },
-				DocumentFunc:     func() *annotation.Document { return d },
-				TitleFunc:        func() string { return "Review" },
-				BusyFunc:         func() bool { return false },
-				ReadOnlyFunc:     func() bool { return false },
-				ReduceMotionFunc: func() bool { return true },
-				DisabledFunc:     func() bool { return false },
-				OnSubmitFunc:     func() func(annotation.Feedback) { return nil },
-				OnLocateFunc:     func() func(annotation.Note) { return nil },
+			annotation.Review(&st, func() *annotation.Document { return d }, annotation.ReviewOptions{
+				Title:    prop.Str("Review"),
+				Busy:     prop.False,
+				ReadOnly: prop.False,
 			})
 		})
-	}, testkit.WithSize(460, 640))
+	}, testkit.WithSize(460, 640), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 	if !tt.HasText("Static note") {
-		t.Fatal("constant *Func options did not render annotation review")
+		t.Fatal("constant options did not render annotation review")
 	}
 }
 
@@ -127,27 +117,28 @@ func TestAnnotationOuterDisabledLayerPreservedAcrossInternalToggle(t *testing.T)
 	st.Reset(d)
 	_, _ = st.Add(selected("first", 0, 4), "Locked note")
 
-	ownDis := ui.NewSignal(true)
+	readOnly := ui.NewSignal(true)
+	busy := ui.NewSignal(true)
 	submits := 0
 	locates := 0
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(420), s.Gap(12)).Children(func() {
 			annotation.Reader(&st, d, annotation.ReaderOptions{
-				DisabledFunc: ownDis.Get,
-				ReduceMotion: true,
-				OnLocate:     func(annotation.Note) { locates++ },
+				ReadOnly: readOnly.Get,
+				OnLocate: func(annotation.Note) { locates++ },
 			}).Disabled(true)
 			annotation.Review(&st, d, annotation.ReviewOptions{
-				DisabledFunc: ownDis.Get,
-				ReduceMotion: true,
-				OnSubmit:     func(annotation.Feedback) { submits++ },
+				ReadOnly: readOnly.Get,
+				Busy:     busy.Get,
+				OnSubmit: func(annotation.Feedback) { submits++ },
 			}).Disabled(true)
 		})
-	}, testkit.WithSize(460, 640))
+	}, testkit.WithSize(460, 640), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
-	// Flipping internal DisabledFunc true -> false must NOT overwrite caller .Disabled(true).
-	ownDis.Set(false)
+	// Flipping internal ReadOnly/Busy true -> false must NOT overwrite caller .Disabled(true).
+	readOnly.Set(false)
+	busy.Set(false)
 	tt.Frame()
 	if r, ok := tt.Find("Open annotation 1"); ok {
 		tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
@@ -156,8 +147,91 @@ func TestAnnotationOuterDisabledLayerPreservedAcrossInternalToggle(t *testing.T)
 		tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
 	}
 	if locates != 0 || submits != 0 {
-		t.Fatalf("internal DisabledFunc(false) clobbered caller .Disabled(true): locates=%d submits=%d", locates, submits)
+		t.Fatalf("internal toggle clobbered caller .Disabled(true): locates=%d submits=%d", locates, submits)
 	}
+}
+
+func TestAnnotationDisabledContract(t *testing.T) {
+	t.Run("Reader", func(t *testing.T) {
+		d := document(t, "v1")
+		var states [2]annotation.State
+		for i := range states {
+			states[i].Reset(d)
+			if _, err := states[i].Add(selected("first", 0, 4), "Contract note"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		readOnly := ui.NewSignal(false)
+		phase := 0
+		locates := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				st := &states[phase]
+				phase++
+				return annotation.Reader(st, d, annotation.ReaderOptions{
+					Embedded: true,
+					ReadOnly: readOnly.Get,
+					OnLocate: func(annotation.Note) { locates++ },
+				})
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				readOnly.Set(true)
+				h.Frame()
+				readOnly.Set(false)
+				h.Frame()
+			},
+			Trigger: func(h *testkit.Harness) {
+				for _, n := range h.Access().Nodes {
+					if n.Role == ui.RoleButton && n.Bounds.W > 0 && n.Bounds.H > 0 {
+						h.ClickAt(ui.Point{X: float32(n.Bounds.X + n.Bounds.W/2), Y: float32(n.Bounds.Y + n.Bounds.H/2)})
+						h.Frame()
+						return
+					}
+				}
+			},
+			Fires: func() int { return locates },
+		})
+	})
+
+	t.Run("Review", func(t *testing.T) {
+		d := document(t, "v1")
+		var states [2]annotation.State
+		for i := range states {
+			states[i].Reset(d)
+			if _, err := states[i].Add(selected("first", 0, 4), "Contract comment"); err != nil {
+				t.Fatal(err)
+			}
+		}
+		busy := ui.NewSignal(false)
+		phase := 0
+		locates := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				st := &states[phase]
+				phase++
+				return annotation.Review(st, d, annotation.ReviewOptions{
+					Busy:     busy.Get,
+					OnLocate: func(annotation.Note) { locates++ },
+				})
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				busy.Set(true)
+				h.Frame()
+				busy.Set(false)
+				h.Frame()
+			},
+			Trigger: func(h *testkit.Harness) {
+				for _, n := range h.Access().Nodes {
+					if n.Role == ui.RoleButton && n.Bounds.W > 0 && n.Bounds.H > 0 {
+						h.ClickAt(ui.Point{X: float32(n.Bounds.X + n.Bounds.W/2), Y: float32(n.Bounds.Y + n.Bounds.H/2)})
+						h.Frame()
+						return
+					}
+				}
+			},
+			Fires: func() int { return locates },
+		})
+	})
 }
 
 func TestAnnotationZeroFrameAncestorDisableBlocksHeldSubmit(t *testing.T) {
@@ -171,11 +245,10 @@ func TestAnnotationZeroFrameAncestorDisableBlocksHeldSubmit(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(420)).Disabled(ancestorDis).Children(func() {
 			annotation.Review(&st, d, annotation.ReviewOptions{
-				ReduceMotion: true,
-				OnSubmit:     func(annotation.Feedback) { submits++ },
+				OnSubmit: func(annotation.Feedback) { submits++ },
 			})
 		})
-	}, testkit.WithSize(460, 520))
+	}, testkit.WithSize(460, 520), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	r, ok := tt.Find("Submit feedback")
@@ -377,17 +450,15 @@ func TestAnnotationSiblingSecondaryPressDoesNotTriggerSubmit(t *testing.T) {
 					tt := testkit.New(t, func() {
 						ui.Column().Style(s.Width(480), s.Gap(12)).Children(func() {
 							annotation.Reader(&st, d, annotation.ReaderOptions{
-								Embedded:     true,
-								ReduceMotion: true,
-								OnLocate:     func(annotation.Note) { locates++ },
+								Embedded: true,
+								OnLocate: func(annotation.Note) { locates++ },
 							})
 							annotation.Review(&st, d, annotation.ReviewOptions{
-								ReduceMotion: true,
-								OnLocate:     func(annotation.Note) { locates++ },
-								OnSubmit:     func(annotation.Feedback) { submits++ },
+								OnLocate: func(annotation.Note) { locates++ },
+								OnSubmit: func(annotation.Feedback) { submits++ },
 							})
 						})
-					}, testkit.WithSize(520, 860))
+					}, testkit.WithSize(520, 860), testkit.WithReduceMotion(true))
 					tt.SetLocale("en")
 					if tc.setup != nil {
 						tc.setup(t, tt, &st, d)
@@ -420,13 +491,12 @@ func TestAnnotationEmbeddedCommentFocusDoesNotRecaptureOrSwallowHostShortcut(t *
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(480), s.Gap(12)).Children(func() {
 			annotation.Reader(&st, d, annotation.ReaderOptions{
-				Embedded:     true,
-				ReduceMotion: true,
+				Embedded: true,
 			})
 		})
 		ui.Shortcut(ui.Ctrl, ui.KeyK, func() { hostHits++ })
 		ui.Shortcut(ui.Super, ui.KeyK, func() { hostHits++ })
-	}, testkit.WithSize(520, 620))
+	}, testkit.WithSize(520, 620), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	firstBox, ok := tt.Find("First paragraph text.")
@@ -529,10 +599,9 @@ func TestAnnotationHeldCollectAndCancelDoNotActOnReplacedSelection(t *testing.T)
 
 			tt := testkit.New(t, func() {
 				annotation.Reader(&st, d, annotation.ReaderOptions{
-					Embedded:     true,
-					ReduceMotion: true,
+					Embedded: true,
 				})
-			}, testkit.WithSize(460, 520))
+			}, testkit.WithSize(460, 520), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 
 			btn, ok := tt.AccessByRole(ui.RoleButton, action.button)
@@ -679,15 +748,12 @@ func TestAnnotationSameIDClosureUpdatePreservesFocusedEditor(t *testing.T) {
 	var seen []int
 	tt := testkit.New(t, func() {
 		annotation.Review(&st, d, annotation.ReviewOptions{
-			ReduceMotion: true,
-			OnSubmitFunc: func() func(annotation.Feedback) {
-				v := version.Get()
-				return func(annotation.Feedback) {
-					seen = append(seen, v)
-				}
+			Title: func() string { return fmt.Sprintf("Review v%d", version.Get()) },
+			OnSubmit: func(annotation.Feedback) {
+				seen = append(seen, version.Peek())
 			},
 		})
-	}, testkit.WithSize(420, 720))
+	}, testkit.WithSize(420, 720), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	if err := tt.Click("Annotation 1"); err != nil {
@@ -697,13 +763,13 @@ func TestAnnotationSameIDClosureUpdatePreservesFocusedEditor(t *testing.T) {
 	version.Set(2)
 	tt.Frame()
 	if !tt.Focused("Annotation 1") {
-		t.Fatal("updating OnSubmitFunc remounted focused sibling inline editor")
+		t.Fatal("updating reactive title remounted focused sibling inline editor")
 	}
 	if err := tt.Click("Submit feedback"); err != nil {
 		t.Fatal(err)
 	}
 	if len(seen) != 1 || seen[0] != 2 {
-		t.Fatalf("OnSubmitFunc did not invoke latest closure: seen=%v, want [2]", seen)
+		t.Fatalf("OnSubmit did not observe latest version: seen=%v, want [2]", seen)
 	}
 }
 
@@ -725,10 +791,10 @@ func TestAnnotationDynamicThemedAndRTLOLEDCardBorder(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Themed(themeSig).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
-				annotation.Review(&st, d, annotation.ReviewOptions{ReduceMotion: true})
+				annotation.Review(&st, d, annotation.ReviewOptions{})
 			})
 		})
-	}, testkit.WithSize(460, 420), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(460, 420), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.SetDirection(ui.RightToLeft)
 
@@ -768,10 +834,10 @@ func TestAnnotationIdleZeroFrames(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(420), s.Gap(12)).Children(func() {
-			annotation.Reader(&st, d, annotation.ReaderOptions{ReduceMotion: true})
-			annotation.Review(&st, d, annotation.ReviewOptions{ReduceMotion: true})
+			annotation.Reader(&st, d, annotation.ReaderOptions{})
+			annotation.Review(&st, d, annotation.ReviewOptions{})
 		})
-	}, testkit.WithSize(460, 640))
+	}, testkit.WithSize(460, 640), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 	tt.Advance(250 * time.Millisecond)
@@ -804,19 +870,14 @@ func TestAnnotationStateFuncSwapNilIsolationAndZeroLeak(t *testing.T) {
 	curDoc := ui.NewSignal(docA)
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(420), s.Gap(12)).Children(func() {
-			annotation.Reader(&stA, docA, annotation.ReaderOptions{
-				StateFunc:    curState.Get,
-				DocumentFunc: curDoc.Get,
-				Embedded:     true,
-				ReduceMotion: true,
-			})
-			annotation.Review(&stA, docA, annotation.ReviewOptions{
-				StateFunc:    curState.Get,
-				DocumentFunc: curDoc.Get,
-				ReduceMotion: true,
+			ui.DynamicOn(curState.Get, func(st *annotation.State) {
+				annotation.Reader(st, curDoc.Get, annotation.ReaderOptions{
+					Embedded: true,
+				})
+				annotation.Review(st, curDoc.Get, annotation.ReviewOptions{})
 			})
 		})
-	}, testkit.WithSize(460, 680))
+	}, testkit.WithSize(460, 680), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	if err := tt.Click("Annotation comment"); err != nil {
 		t.Fatal(err)

@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -56,10 +57,8 @@ func TestWorkspaceTreeRevealSweepExpandsPaintsAndSettles(t *testing.T) {
 			},
 		}},
 	}}
-	var revealID string
-	var revealSeq uint64
+	var ws sidebar.WorkspaceState
 	revealHighlight := true
-	reduceMotion := false
 	treeDisabled := false
 	builds := 0
 
@@ -67,18 +66,14 @@ func TestWorkspaceTreeRevealSweepExpandsPaintsAndSettles(t *testing.T) {
 	tt := testkit.New(t, func() {
 		builds++
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+		sidebar.WorkspaceTree(&ws, func() []sidebar.WorkspaceProject {
 			data.track()
-			return projects, sidebar.WorkspaceTreeOptions{
-				Label:           "Workspace",
-				ShowWorktrees:   true,
-				RevealID:        revealID,
-				RevealSeq:       revealSeq,
-				RevealHighlight: revealHighlight,
-				ReduceMotion:    reduceMotion,
-				Disabled:        treeDisabled,
-			}
-		}).Style(s.Width(320)).Style(s.Height(260))
+			return projects
+		}, sidebar.WorkspaceTreeOptions{
+			Label:           prop.Str("Workspace"),
+			ShowWorktrees:   true,
+			RevealHighlight: func() bool { data.track(); return revealHighlight },
+		}).Disabled(func() bool { data.track(); return treeDisabled }).Style(s.Width(320)).Style(s.Height(260))
 	}, testkit.WithoutTheme(), testkit.WithSize(340, 280)).Tester
 	tt.SetLocale("en")
 	tt.Frame()
@@ -87,8 +82,7 @@ func TestWorkspaceTreeRevealSweepExpandsPaintsAndSettles(t *testing.T) {
 	}
 
 	// Trigger reveal on collapsed session inside collapsed project + worktree.
-	revealID, revealSeq = "s1", 1
-	data.publish()
+	ws.Reveal("s1")
 	tt.Frame()
 	if !projects[0].Expanded || !projects[0].Worktrees[0].Expanded {
 		t.Fatalf("collapsed ancestors did not open: proj=%t wt=%t", projects[0].Expanded, projects[0].Worktrees[0].Expanded)
@@ -130,8 +124,7 @@ func TestWorkspaceTreeRevealSweepExpandsPaintsAndSettles(t *testing.T) {
 	projects[0].Expanded = false
 	data.publish()
 	tt.Frame()
-	revealID, revealSeq = "wt1", 2
-	data.publish()
+	ws.Reveal("wt1")
 	tt.Frame()
 	if !projects[0].Expanded {
 		t.Fatal("revealing worktree did not expand collapsed project")
@@ -159,26 +152,19 @@ func TestWorkspaceTreeRevealSweepRespectsGuardsAndCancelsImmediately(t *testing.
 			{ID: "s2", Title: "Two", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 		},
 	}}
-	var revealID string
-	var revealSeq uint64
+	var ws sidebar.WorkspaceState
 	revealHighlight := false
-	reduceMotion := false
-	treeDisabled := false
 	lateDisabled := false
 
 	var data hostChanges
 	tt := testkit.New(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
-		el := sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+		el := sidebar.WorkspaceTree(&ws, func() []sidebar.WorkspaceProject {
 			data.track()
-			return projects, sidebar.WorkspaceTreeOptions{
-				Label:           "Workspace",
-				RevealID:        revealID,
-				RevealSeq:       revealSeq,
-				RevealHighlight: revealHighlight,
-				ReduceMotion:    reduceMotion,
-				Disabled:        treeDisabled,
-			}
+			return projects
+		}, sidebar.WorkspaceTreeOptions{
+			Label:           prop.Str("Workspace"),
+			RevealHighlight: func() bool { data.track(); return revealHighlight },
 		}).Style(s.Width(300)).Style(s.Height(200))
 		el.Disabled(func() bool { data.track(); return lateDisabled })
 	}, testkit.WithoutTheme(), testkit.WithSize(320, 220)).Tester
@@ -186,8 +172,7 @@ func TestWorkspaceTreeRevealSweepRespectsGuardsAndCancelsImmediately(t *testing.
 	tt.Frame()
 
 	// RevealHighlight: false expands without sweeping or scheduling frames.
-	revealID, revealSeq = "s1", 1
-	data.publish()
+	ws.Reveal("s1")
 	tt.Frame()
 	if !projects[0].Expanded {
 		t.Fatal("RevealHighlight: false should still expand collapsed ancestor")
@@ -195,43 +180,39 @@ func TestWorkspaceTreeRevealSweepRespectsGuardsAndCancelsImmediately(t *testing.
 	if tt.FrameRequested() {
 		t.Fatal("RevealHighlight: false scheduled animation frame")
 	}
-	// Enabling RevealHighlight without advancing RevealSeq must not retroactively flash.
+	// Enabling RevealHighlight without a new Reveal command must not retroactively flash.
 	revealHighlight = true
 	data.publish()
 	tt.Frame()
 	if tt.FrameRequested() {
-		t.Fatal("toggling RevealHighlight on without RevealSeq advance flashed retroactively")
+		t.Fatal("toggling RevealHighlight on without a new Reveal command flashed retroactively")
 	}
 
-	// Filtered-out / missing RevealID must not spin animation frames.
+	// Filtered-out / missing target must not spin animation frames.
 	projects[0].Expanded = false
 	data.publish()
 	tt.Frame()
-	revealID, revealSeq = "missing-id", 2
-	data.publish()
+	ws.Reveal("missing-id")
 	tt.Frame()
 	if projects[0].Expanded {
-		t.Fatal("missing RevealID unexpectedly expanded collapsed project")
+		t.Fatal("missing Reveal target unexpectedly expanded collapsed project")
 	}
 	if tt.FrameRequested() {
-		t.Fatal("missing RevealID scheduled animation frames")
+		t.Fatal("missing Reveal target scheduled animation frames")
 	}
 
 	// ReduceMotion suppresses reveal sweep completely.
-	reduceMotion = true
-	revealID, revealSeq = "s1", 3
-	data.publish()
+	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	ws.Reveal("s1")
 	tt.Frame()
 	if tt.FrameRequested() {
 		t.Fatal("ReduceMotion: true scheduled reveal sweep frames")
 	}
-	reduceMotion = false
-	data.publish()
+	tt.SetPreferences(ui.Preferences{ReduceMotion: false})
 	tt.Frame()
 
 	// Flipping RevealHighlight to false mid-sweep cancels immediately.
-	revealID, revealSeq = "s1", 4
-	data.publish()
+	ws.Reveal("s1")
 	tt.Frame()
 	if !tt.FrameRequested() {
 		t.Fatal("expected pending frame for active sweep")
@@ -243,21 +224,20 @@ func TestWorkspaceTreeRevealSweepRespectsGuardsAndCancelsImmediately(t *testing.
 		t.Fatal("disabling RevealHighlight mid-sweep left pending frame")
 	}
 
-	// Changing target mid-sweep without advancing RevealSeq cancels immediately.
+	// Issuing a missing reveal mid-sweep cancels immediately without lingering.
 	revealHighlight = true
-	revealID, revealSeq = "s1", 5
 	data.publish()
 	tt.Frame()
-	revealID = "s2"
-	data.publish()
+	ws.Reveal("s1")
+	tt.Frame()
+	ws.Reveal("missing-id")
 	tt.Frame()
 	if tt.FrameRequested() {
-		t.Fatal("changing RevealID mid-sweep left pending frame")
+		t.Fatal("missing Reveal mid-sweep left pending frame")
 	}
 
 	// Late ancestor Disabled stops sweep with zero pending frames.
-	revealID, revealSeq = "s1", 6
-	data.publish()
+	ws.Reveal("s1")
 	tt.Frame()
 	lateDisabled = true
 	data.publish()
@@ -270,8 +250,7 @@ func TestWorkspaceTreeRevealSweepRespectsGuardsAndCancelsImmediately(t *testing.
 	tt.Advance(600 * time.Millisecond)
 
 	// Window hidden / inactive stops scheduling frames.
-	revealID, revealSeq = "s1", 7
-	data.publish()
+	ws.Reveal("s1")
 	tt.Frame()
 	tt.SetWindowActive(false)
 	tt.Frame()
@@ -319,29 +298,25 @@ func TestWorkspaceTreeVirtualRevealSweepExpandsScrollsAndSettles(t *testing.T) {
 		},
 	}
 	scroll := ui.NewScrollState()
-	var revealID string
-	var revealSeq uint64
+	var ws sidebar.WorkspaceState
 
 	var data hostChanges
 	tt := testkit.New(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+		sidebar.WorkspaceTree(&ws, func() []sidebar.WorkspaceProject {
 			data.track()
-			return projects, sidebar.WorkspaceTreeOptions{
-				Label:           "VirtualWorkspace",
-				ShowWorktrees:   true,
-				Scroll:          scroll,
-				RevealID:        revealID,
-				RevealSeq:       revealSeq,
-				RevealHighlight: true,
-			}
+			return projects
+		}, sidebar.WorkspaceTreeOptions{
+			Label:           prop.Str("VirtualWorkspace"),
+			ShowWorktrees:   true,
+			Scroll:          scroll,
+			RevealHighlight: prop.True,
 		}).Style(s.Width(320)).Style(s.Height(260))
 	}, testkit.WithoutTheme(), testkit.WithSize(340, 280)).Tester
 	tt.SetLocale("en")
 	tt.Frame()
 
-	revealID, revealSeq = "sess-deep", 1
-	data.publish()
+	ws.Reveal("sess-deep")
 	tt.Frame()
 	if !projects[1].Expanded || !projects[1].Worktrees[0].Expanded {
 		t.Fatalf("virtual reveal did not expand collapsed ancestors: proj=%t wt=%t", projects[1].Expanded, projects[1].Worktrees[0].Expanded)

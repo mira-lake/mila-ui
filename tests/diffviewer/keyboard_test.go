@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestEscapeFromToolPanelPadding(t *testing.T) {
@@ -63,9 +64,10 @@ func TestStatisticsEnterOwnsActivationInsideNativeList(t *testing.T) {
 	focus := true
 	tt := tester(t, func() {
 		ui.List(func() []int { return []int{0} }, func(i int) int { return i }, func(int, ui.ListRow) {
-			action := diffviewer.DiffStats(diffviewer.DiffStatsOptions{
+			action := diffviewer.DiffStats(diffviewer.DiffCounts{
 				Added: 12, Deleted: 3, Status: diffviewer.StatsComplete,
-				Variant: diffviewer.StatsCompact, Label: "File statistics",
+			}, diffviewer.DiffStatsOptions{
+				Variant: diffviewer.StatsCompact, Label: prop.Str("File statistics"),
 			})
 			if focus {
 				action.AutoFocus()

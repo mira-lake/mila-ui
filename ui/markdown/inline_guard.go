@@ -1,58 +1,128 @@
 package markdown
 
-import (
-	"strings"
-	"unicode"
-	"unicode/utf8"
-)
+import "strings"
 
 // maxInlineNestingDepth bounds concurrent active inline emphasis and bracket
 // openers passed to the native Markdown parser so pathological deeply nested
 // input cannot overflow the recursive inline parser or span renderer stack.
 // Normal Markdown up to this nesting depth is passed through verbatim.
-const maxInlineNestingDepth = 64
+const (
+	maxInlineNestingDepth = 64
+	maxGuardBackticks     = 1000
+	maxGuardBlockDepth    = 64
+	guardTabStop          = 4
+	guardCodeIndent       = 4
+)
 
-type guardDelim struct {
-	ch       byte
-	n        int
-	orig     int
-	canOpen  bool
-	canClose bool
+type guardOpener struct {
+	ch   byte
+	n    int
+	orig int
 }
 
-// guardInlineDepth linearly scans Markdown source in O(N) time and escapes
-// excess opening inline delimiters (*, _, ~, [) once concurrent active nesting
-// within a block exceeds maxInlineNestingDepth. Normal documents return source
-// unchanged with zero allocations. Fenced code blocks, indented code blocks,
-// inline code spans, backslash escapes, and thematic breaks are preserved
-// verbatim.
-func guardInlineDepth(source string) string {
-	if len(source) <= maxInlineNestingDepth {
-		return source
+type guardContainerKind uint8
+
+const (
+	gcQuote guardContainerKind = iota + 1
+	gcItem
+	gcFootnote
+)
+
+type guardContainer struct {
+	kind  guardContainerKind
+	width int
+}
+
+type guardLeafKind uint8
+
+const (
+	glNone guardLeafKind = iota
+	glParagraph
+	glIndentedCode
+	glFencedCode
+)
+
+type guardLine struct {
+	line       string
+	offset     int
+	col        int
+	partialTab bool
+}
+
+func (ls *guardLine) findNonspace() (first, indent int, blank bool) {
+	i := ls.offset
+	c := ls.col
+	if ls.partialTab {
+		i++
+		c += guardTabStop - c%guardTabStop
 	}
-	if !strings.ContainsAny(source, "*_~[") {
+	for i < len(ls.line) {
+		switch ls.line[i] {
+		case ' ':
+			i++
+			c++
+		case '\t':
+			i++
+			c += guardTabStop - c%guardTabStop
+		default:
+			return i, c - ls.col, false
+		}
+	}
+	return i, c - ls.col, true
+}
+
+func (ls *guardLine) advance(count int, columns bool) {
+	for count > 0 && ls.offset < len(ls.line) {
+		if ls.line[ls.offset] == '\t' {
+			toTab := guardTabStop - ls.col%guardTabStop
+			if columns {
+				ls.partialTab = toTab > count
+				adv := min(count, toTab)
+				ls.col += adv
+				if !ls.partialTab {
+					ls.offset++
+				}
+				count -= adv
+			} else {
+				ls.partialTab = false
+				ls.col += toTab
+				ls.offset++
+				count--
+			}
+		} else {
+			ls.partialTab = false
+			ls.offset++
+			ls.col++
+			count--
+		}
+	}
+}
+
+// guardInlineDepth scans Markdown source in O(N) time and escapes excess
+// opening inline delimiters (*, _, ~, [) once concurrent active nesting within
+// a block exceeds maxInlineNestingDepth. Normal documents return source
+// unchanged with zero allocations. Fenced code blocks, indented code blocks,
+// inline code spans, and backslash escapes are preserved verbatim.
+func guardInlineDepth(source string) string {
+	if len(source) <= maxInlineNestingDepth || !strings.ContainsAny(source, "*_~[") {
 		return source
 	}
 
 	var (
-		out             strings.Builder
-		copied          int
-		stack           []guardDelim
-		activeDepth     int
-		inParagraph     bool
-		inList          bool
-		inFence         bool
-		fenceChar       byte
-		fenceLen        int
-		atLineStart     = true
-		noCloseBacktick [33]int
+		out        strings.Builder
+		copied     int
+		stack      []guardOpener
+		depth      int
+		containers []guardContainer
+		leaf       guardLeafKind
+		fenceCh    byte
+		fenceLen   int
+		backticks  [maxGuardBackticks + 1]int
 	)
 
-	resetBlock := func() {
+	resetInline := func() {
 		stack = stack[:0]
-		activeDepth = 0
-		inParagraph = false
-		clear(noCloseBacktick[:])
+		depth = 0
 	}
 
 	escapeAt := func(pos int) {
@@ -65,93 +135,307 @@ func guardInlineDepth(source string) string {
 		copied = pos + 1
 	}
 
-	n := len(source)
-	i := 0
-	for i < n {
-		if atLineStart {
-			lineEnd := strings.IndexByte(source[i:], '\n')
-			if lineEnd < 0 {
-				lineEnd = n
-			} else {
-				lineEnd += i
-			}
-			line := source[i:lineEnd]
-			trimmed := stripQuotePrefix(line)
-
-			if inFence {
-				if isClosingFence(trimmed, fenceChar, fenceLen) {
-					inFence = false
-					fenceChar = 0
-					fenceLen = 0
-				}
-				i = advanceLine(lineEnd, n)
-				atLineStart = true
-				continue
-			}
-
-			if isBlankLine(trimmed) {
-				resetBlock()
-				i = advanceLine(lineEnd, n)
-				atLineStart = true
-				continue
-			}
-
-			if ch, flen, ok := isOpeningFence(trimmed); ok {
-				resetBlock()
-				inList = false
-				inFence = true
-				fenceChar = ch
-				fenceLen = flen
-				i = advanceLine(lineEnd, n)
-				atLineStart = true
-				continue
-			}
-
-			if !inParagraph && !inList && isIndentedCodeLine(trimmed) {
-				i = advanceLine(lineEnd, n)
-				atLineStart = true
-				continue
-			}
-
-			if isThematicBreakLine(trimmed) {
-				resetBlock()
-				inList = false
-				i = advanceLine(lineEnd, n)
-				atLineStart = true
-				continue
-			}
-
-			if isListMarkerLine(trimmed) {
-				inList = true
-			} else if !isIndentedCodeLine(trimmed) && len(trimmed) > 0 && trimmed[0] != ' ' && trimmed[0] != '\t' {
-				inList = false
-			}
-
-			if isATXHeadingLine(trimmed) {
-				resetBlock()
-				inList = false
-				// Scan this single heading line with fresh stack, then reset after '\n'.
-				guardInlineLine(source, i, lineEnd, &stack, &activeDepth, &noCloseBacktick, escapeAt)
-				resetBlock()
-				i = advanceLine(lineEnd, n)
-				atLineStart = true
-				continue
-			}
-
-			inParagraph = true
-			atLineStart = false
-		}
-
-		// Scan up to end of current line.
-		lineEnd := strings.IndexByte(source[i:], '\n')
+	for lineStart := 0; lineStart < len(source); {
+		lineEnd := strings.IndexByte(source[lineStart:], '\n')
 		if lineEnd < 0 {
-			lineEnd = n
+			lineEnd = len(source)
 		} else {
-			lineEnd += i
+			lineEnd += lineStart
 		}
-		guardInlineLine(source, i, lineEnd, &stack, &activeDepth, &noCloseBacktick, escapeAt)
-		i = advanceLine(lineEnd, n)
-		atLineStart = true
+		contentEnd := lineEnd
+		if contentEnd > lineStart && source[contentEnd-1] == '\r' {
+			contentEnd--
+		}
+		ls := guardLine{line: source[lineStart:contentEnd]}
+
+		// Phase 1: match open block containers (quotes, list items, footnotes).
+		matched := 0
+		for matched < len(containers) {
+			first, indent, blank := ls.findNonspace()
+			gc := containers[matched]
+			ok := false
+			switch gc.kind {
+			case gcQuote:
+				if !blank && indent <= 3 && ls.line[first] == '>' {
+					ls.advance(indent+1, true)
+					if ls.offset < len(ls.line) && (ls.line[ls.offset] == ' ' || ls.line[ls.offset] == '\t') {
+						ls.advance(1, true)
+					}
+					ok = true
+				}
+			case gcItem, gcFootnote:
+				if indent >= gc.width {
+					ls.advance(gc.width, true)
+					ok = true
+				} else if blank {
+					ls.advance(first-ls.offset, false)
+					ok = true
+				}
+			}
+			if !ok {
+				break
+			}
+			matched++
+		}
+		allMatched := matched == len(containers)
+
+		// Phase 2: check active leaf block continuation.
+		if !allMatched {
+			if leaf == glFencedCode || leaf == glIndentedCode {
+				leaf = glNone
+				containers = containers[:matched]
+				allMatched = true
+				resetInline()
+			}
+		} else {
+			switch leaf {
+			case glFencedCode:
+				first, indent, blank := ls.findNonspace()
+				if !blank && indent <= 3 && isGuardClosingFence(ls.line[first:], fenceCh, fenceLen) {
+					leaf = glNone
+				}
+				lineStart = min(lineEnd+1, len(source))
+				continue
+			case glIndentedCode:
+				_, indent, blank := ls.findNonspace()
+				if indent >= guardCodeIndent || blank {
+					lineStart = min(lineEnd+1, len(source))
+					continue
+				}
+				leaf = glNone
+			case glParagraph:
+				_, _, blank := ls.findNonspace()
+				if blank {
+					leaf = glNone
+					resetInline()
+					lineStart = min(lineEnd+1, len(source))
+					continue
+				}
+			}
+		}
+
+		// Phase 3: open new container or leaf blocks.
+		maybeLazy := leaf == glParagraph
+		scanInline := false
+		scanFrom := 0
+		singleLineHeading := false
+
+		for {
+			first, indent, blank := ls.findNonspace()
+			if blank {
+				if !allMatched {
+					containers = containers[:matched]
+				}
+				leaf = glNone
+				resetInline()
+				break
+			}
+			indented := indent >= guardCodeIndent
+			rest := ls.line[first:]
+			c := rest[0]
+
+			if !indented && c == '>' && len(containers) < maxGuardBlockDepth {
+				containers = containers[:matched]
+				leaf = glNone
+				resetInline()
+				ls.advance(first+1-ls.offset, false)
+				if ls.offset < len(ls.line) && (ls.line[ls.offset] == ' ' || ls.line[ls.offset] == '\t') {
+					ls.advance(1, true)
+				}
+				containers = append(containers, guardContainer{kind: gcQuote})
+				matched = len(containers)
+				allMatched = true
+				maybeLazy = false
+				continue
+			}
+			if !indented && c == '#' {
+				if n := scanGuardATXStart(rest); n > 0 {
+					containers = containers[:matched]
+					leaf = glNone
+					resetInline()
+					scanInline = true
+					scanFrom = lineStart + first + n
+					singleLineHeading = true
+					break
+				}
+			}
+			if !indented && (c == '`' || c == '~') {
+				if ch, flen, ok := isGuardOpeningFence(rest); ok {
+					containers = containers[:matched]
+					leaf = glFencedCode
+					fenceCh, fenceLen = ch, flen
+					resetInline()
+					break
+				}
+			}
+			if !indented && allMatched && maybeLazy && (c == '=' || c == '-') && isGuardSetextUnderline(rest) {
+				leaf = glNone
+				resetInline()
+				break
+			}
+			if !indented && (c == '*' || c == '-' || c == '_') && isGuardThematicBreak(rest) {
+				containers = containers[:matched]
+				leaf = glNone
+				resetInline()
+				break
+			}
+			if !indented && c == '[' && len(containers) < maxGuardBlockDepth {
+				if n := scanGuardFootnoteDef(rest); n > 0 {
+					containers = containers[:matched]
+					leaf = glNone
+					resetInline()
+					ls.advance(first+n-ls.offset, false)
+					containers = append(containers, guardContainer{kind: gcFootnote, width: 4})
+					matched = len(containers)
+					allMatched = true
+					maybeLazy = false
+					continue
+				}
+			}
+			if !indented && len(containers) < maxGuardBlockDepth {
+				if width, ok := consumeGuardListItem(&ls, first, indent, maybeLazy); ok {
+					containers = containers[:matched]
+					leaf = glNone
+					resetInline()
+					containers = append(containers, guardContainer{kind: gcItem, width: width})
+					matched = len(containers)
+					allMatched = true
+					maybeLazy = false
+					continue
+				}
+			}
+			if indented && !maybeLazy {
+				containers = containers[:matched]
+				leaf = glIndentedCode
+				resetInline()
+				break
+			}
+			if !maybeLazy {
+				containers = containers[:matched]
+				leaf = glParagraph
+				resetInline()
+			}
+			scanInline = true
+			scanFrom = lineStart + first
+			break
+		}
+
+		if scanInline {
+			scannedBackticks := false
+			for i := scanFrom; i < contentEnd; {
+				c := source[i]
+				switch c {
+				case '\\':
+					if i+1 < contentEnd {
+						i += 2
+						continue
+					}
+					i++
+				case '`':
+					runStart := i
+					for i < contentEnd && source[i] == '`' {
+						i++
+					}
+					runLen := i - runStart
+					if closePos := findLineBackticks(source, i, contentEnd, runLen, &backticks, &scannedBackticks); closePos > 0 {
+						i = closePos
+					}
+				case '[':
+					if depth >= maxInlineNestingDepth {
+						escapeAt(i)
+					} else {
+						stack = append(stack, guardOpener{ch: '[', n: 1, orig: 1})
+						depth++
+					}
+					i++
+				case ']':
+					for j := len(stack) - 1; j >= 0; j-- {
+						if stack[j].ch == '[' {
+							for k := j; k < len(stack); k++ {
+								depth -= stack[k].n
+							}
+							stack = stack[:j]
+							break
+						}
+					}
+					i++
+				case '*', '_', '~':
+					runStart := i
+					for i < contentEnd && source[i] == c {
+						i++
+					}
+					runLen := i - runStart
+					if c == '~' && runLen > 2 {
+						continue
+					}
+					prev := byte(' ')
+					if runStart > scanFrom {
+						prev = source[runStart-1]
+					}
+					next := byte(' ')
+					if i < contentEnd {
+						next = source[i]
+					}
+					if c == '_' && isASCIIAlnum(prev) && isASCIIAlnum(next) {
+						continue
+					}
+					canClose := prev != ' ' && prev != '\t' && prev != '\r'
+					canOpen := next != ' ' && next != '\t' && next != '\r'
+					if !canOpen && !canClose {
+						continue
+					}
+					rem := runLen
+					if canClose {
+						for rem > 0 && len(stack) > 0 {
+							matchedIdx := -1
+							for j := len(stack) - 1; j >= 0; j-- {
+								if stack[j].ch == '[' {
+									break
+								}
+								if stack[j].ch == c && (!canOpen || stack[j].orig == runLen) {
+									matchedIdx = j
+									break
+								}
+							}
+							if matchedIdx < 0 {
+								break
+							}
+							for k := matchedIdx + 1; k < len(stack); k++ {
+								depth -= stack[k].n
+							}
+							stack = stack[:matchedIdx+1]
+							use := 1
+							if stack[matchedIdx].n >= 2 && rem >= 2 {
+								use = 2
+							}
+							stack[matchedIdx].n -= use
+							depth -= use
+							rem -= use
+							if stack[matchedIdx].n <= 0 {
+								stack = stack[:matchedIdx]
+							}
+						}
+					}
+					if rem > 0 && canOpen {
+						keep := min(rem, max(0, maxInlineNestingDepth-depth))
+						if keep > 0 {
+							stack = append(stack, guardOpener{ch: c, n: keep, orig: runLen})
+							depth += keep
+						}
+						for pos := i - (rem - keep); pos < i; pos++ {
+							escapeAt(pos)
+						}
+					}
+				default:
+					i++
+				}
+			}
+			if singleLineHeading {
+				resetInline()
+			}
+		}
+
+		lineStart = min(lineEnd+1, len(source))
 	}
 
 	if copied == 0 && out.Len() == 0 {
@@ -161,336 +445,49 @@ func guardInlineDepth(source string) string {
 	return out.String()
 }
 
-func guardInlineLine(
-	source string,
-	start, end int,
-	stack *[]guardDelim,
-	activeDepth *int,
-	noCloseBacktick *[33]int,
-	escapeAt func(pos int),
-) {
-	i := start
-	for i < end {
-		c := source[i]
-		switch c {
-		case '\\':
-			if i+1 < end && isGuardEscapable(source[i+1]) {
-				i += 2
-				continue
-			}
-			i++
-		case '`':
-			runStart := i
-			for i < end && source[i] == '`' {
-				i++
-			}
-			runLen := i - runStart
-			if closePos, ok := findClosingBackticks(source, i, runLen, noCloseBacktick); ok {
-				if closePos > end {
-					// Span crosses lines inside this paragraph; skip only to end of line
-					// is unsafe because the next line would think it's outside code.
-					// Handle multi-line code span safely by leaving it verbatim only on same line.
-					i = runStart + runLen
-				} else {
-					i = closePos
-				}
-			}
-		case '<':
-			if adv := scanGuardAngle(source, i, end); adv > 0 {
-				i += adv
-				continue
-			}
-			i++
-		case '[':
-			if *activeDepth >= maxInlineNestingDepth {
-				escapeAt(i)
-			} else {
-				*stack = append(*stack, guardDelim{ch: '[', n: 1, orig: 1, canOpen: true})
-				*activeDepth++
-			}
-			i++
-		case ']':
-			s := *stack
-			for j := len(s) - 1; j >= 0; j-- {
-				if s[j].ch == '[' {
-					for k := j; k < len(s); k++ {
-						*activeDepth -= s[k].n
-					}
-					*stack = s[:j]
-					break
-				}
-			}
-			i++
-		case '*', '_', '~':
-			runStart := i
-			for i < end && source[i] == c {
-				i++
-			}
-			runLen := i - runStart
-			if c == '~' && runLen > 2 {
-				continue
-			}
-			canOpen, canClose := scanGuardDelimFlank(source, runStart, i, c, runLen)
-			if !canOpen && !canClose {
-				continue
-			}
-			rem := runLen
-			if canClose {
-				rem = closeGuardDelims(stack, activeDepth, c, runLen, canOpen)
-			}
-			if rem > 0 && canOpen {
-				avail := maxInlineNestingDepth - *activeDepth
-				if avail < 0 {
-					avail = 0
-				}
-				keep := min(rem, avail)
-				// Escape trailing excess delimiters in the run so any kept openers
-				// remain contiguous and excess delimiters render as literal text.
-				if keep > 0 {
-					*stack = append(*stack, guardDelim{
-						ch:       c,
-						n:        keep,
-						orig:     runLen,
-						canOpen:  true,
-						canClose: canClose,
-					})
-					*activeDepth += keep
-				}
-				escapeFrom := runStart + (runLen - (rem - keep))
-				for pos := escapeFrom; pos < i; pos++ {
-					escapeAt(pos)
-				}
-			}
-		default:
-			i++
-		}
+func scanGuardATXStart(rest string) int {
+	n := 0
+	for n < len(rest) && n < 7 && rest[n] == '#' {
+		n++
 	}
-}
-
-func closeGuardDelims(stack *[]guardDelim, activeDepth *int, c byte, orig int, closerCanOpen bool) int {
-	rem := orig
-	s := *stack
-	for rem > 0 {
-		matched := -1
-		for j := len(s) - 1; j >= 0; j-- {
-			if s[j].ch == '[' {
-				break
-			}
-			od := &s[j]
-			odd := (closerCanOpen || od.canClose) && orig%3 != 0 && (od.orig+orig)%3 == 0
-			if od.ch == c && od.canOpen && !odd {
-				matched = j
-				break
-			}
-		}
-		if matched < 0 {
-			break
-		}
-		// Discard any unclosed emphasis openers nested inside the matched opener.
-		for k := matched + 1; k < len(s); k++ {
-			*activeDepth -= s[k].n
-		}
-		s = s[:matched+1]
-		use := 1
-		if s[matched].n >= 2 && rem >= 2 {
-			use = 2
-		}
-		s[matched].n -= use
-		*activeDepth -= use
-		rem -= use
-		if s[matched].n <= 0 {
-			s = s[:matched]
-		}
-	}
-	*stack = s
-	return rem
-}
-
-func findClosingBackticks(source string, from, runLen int, noClose *[33]int) (int, bool) {
-	if runLen <= 0 || runLen >= len(noClose) {
-		return 0, false
-	}
-	if from < noClose[runLen] {
-		return 0, false
-	}
-	// Search to end of current line so multi-line code spans do not disrupt line scanning.
-	limit := strings.IndexByte(source[from:], '\n')
-	if limit < 0 {
-		limit = len(source)
-	} else {
-		limit += from
-	}
-	j := from
-	for j < limit {
-		if source[j] == '`' {
-			k := j
-			for k < limit && source[k] == '`' {
-				k++
-			}
-			if k-j == runLen {
-				return k, true
-			}
-			j = k
-			continue
-		}
-		j++
-	}
-	noClose[runLen] = limit
-	return 0, false
-}
-
-func scanGuardAngle(source string, start, end int) int {
-	// Skip autolinks (<scheme:...>) or simple inline HTML tags (<...>) on the same line.
-	if start+2 >= end {
+	if n == 0 || n > 6 {
 		return 0
 	}
-	next := source[start+1]
-	if !(isGuardASCIILetter(next) || next == '/' || next == '!') {
-		return 0
+	if n == len(rest) {
+		return n
 	}
-	for j := start + 1; j < end; j++ {
-		if source[j] == '>' {
-			return j + 1 - start
-		}
-		if source[j] == '<' || source[j] == '\n' {
-			return 0
-		}
+	if rest[n] == ' ' || rest[n] == '\t' {
+		return n + 1
 	}
 	return 0
 }
 
-func scanGuardDelimFlank(s string, start, end int, c byte, n int) (canOpen, canClose bool) {
-	before, after := '\n', '\n'
-	if start > 0 {
-		before, _ = utf8.DecodeLastRuneInString(s[:start])
-	}
-	if end < len(s) {
-		after, _ = utf8.DecodeRuneInString(s[end:])
-	}
-	afterSpace, afterPunct := isGuardSpace(after), isGuardPunct(after)
-	beforeSpace, beforePunct := isGuardSpace(before), isGuardPunct(before)
-	left := !afterSpace && (!afterPunct || beforeSpace || beforePunct)
-	right := !beforeSpace && (!beforePunct || afterSpace || afterPunct)
-	if (c == '*' || (c == '~' && n > 1)) && (isGuardCJK(before) || isGuardCJK(after)) {
-		left, right = !afterSpace, !beforeSpace
-	}
-	switch c {
-	case '_':
-		return left && (!right || beforePunct), right && (!left || afterPunct)
-	case '~':
-		if n == 1 && isGuardAlnum(before) && isGuardAlnum(after) {
-			return false, false
-		}
-		return left, right
-	default:
-		return left, right
-	}
-}
-
-func stripQuotePrefix(line string) string {
+func isGuardSetextUnderline(rest string) bool {
+	ch := rest[0]
 	i := 0
-	for i < len(line) {
-		sp := 0
-		for i < len(line) && line[i] == ' ' && sp < 3 {
-			i++
-			sp++
-		}
-		if i < len(line) && line[i] == '>' {
-			i++
-			if i < len(line) && (line[i] == ' ' || line[i] == '\t') {
-				i++
-			}
-			continue
-		}
-		return line[i-sp:]
+	for i < len(rest) && rest[i] == ch {
+		i++
 	}
-	return ""
-}
-
-func isBlankLine(line string) bool {
-	for i := 0; i < len(line); i++ {
-		if line[i] != ' ' && line[i] != '\t' && line[i] != '\r' {
+	if i == 0 {
+		return false
+	}
+	for i < len(rest) {
+		if rest[i] != ' ' && rest[i] != '\t' {
 			return false
 		}
+		i++
 	}
 	return true
 }
 
-func isIndentedCodeLine(line string) bool {
-	if len(line) == 0 {
-		return false
-	}
-	if line[0] == '\t' {
-		return true
-	}
-	sp := 0
-	for sp < len(line) && line[sp] == ' ' {
-		sp++
-	}
-	return sp >= 4
-}
-
-func isOpeningFence(line string) (byte, int, bool) {
-	i := 0
-	for i < len(line) && line[i] == ' ' && i < 3 {
-		i++
-	}
-	if i >= len(line) || (line[i] != '`' && line[i] != '~') {
-		return 0, 0, false
-	}
-	ch := line[i]
-	j := i
-	for j < len(line) && line[j] == ch {
-		j++
-	}
-	flen := j - i
-	if flen < 3 {
-		return 0, 0, false
-	}
-	if ch == '`' && strings.IndexByte(line[j:], '`') >= 0 {
-		return 0, 0, false
-	}
-	return ch, flen, true
-}
-
-func isClosingFence(line string, ch byte, openLen int) bool {
-	i := 0
-	for i < len(line) && line[i] == ' ' && i < 3 {
-		i++
-	}
-	j := i
-	for j < len(line) && line[j] == ch {
-		j++
-	}
-	if j-i < openLen {
-		return false
-	}
-	for k := j; k < len(line); k++ {
-		if line[k] != ' ' && line[k] != '\t' && line[k] != '\r' {
-			return false
-		}
-	}
-	return true
-}
-
-func isThematicBreakLine(line string) bool {
-	i := 0
-	for i < len(line) && line[i] == ' ' && i < 3 {
-		i++
-	}
-	if i >= len(line) {
-		return false
-	}
-	ch := line[i]
-	if ch != '*' && ch != '-' && ch != '_' {
-		return false
-	}
+func isGuardThematicBreak(rest string) bool {
+	ch := rest[0]
 	count := 0
-	for ; i < len(line); i++ {
-		switch line[i] {
+	for i := 0; i < len(rest); i++ {
+		switch rest[i] {
 		case ch:
 			count++
-		case ' ', '\t', '\r':
+		case ' ', '\t':
 		default:
 			return false
 		}
@@ -498,78 +495,135 @@ func isThematicBreakLine(line string) bool {
 	return count >= 3
 }
 
-func isListMarkerLine(line string) bool {
-	i := 0
-	for i < len(line) && line[i] == ' ' && i < 3 {
+func scanGuardFootnoteDef(rest string) int {
+	if len(rest) < 5 || rest[0] != '[' || rest[1] != '^' {
+		return 0
+	}
+	i := 2
+	for i < len(rest) {
+		b := rest[i]
+		if b == ']' {
+			break
+		}
+		if b == ' ' || b == '\t' || b == '[' {
+			return 0
+		}
 		i++
 	}
-	if i >= len(line) {
-		return false
+	if i == 2 || i+1 >= len(rest) || rest[i] != ']' || rest[i+1] != ':' {
+		return 0
 	}
-	if line[i] == '-' || line[i] == '+' || line[i] == '*' {
-		return i+1 == len(line) || line[i+1] == ' ' || line[i+1] == '\t'
+	n := i + 2
+	if n < len(rest) && (rest[n] == ' ' || rest[n] == '\t') {
+		n++
 	}
-	j := i
-	for j < len(line) && line[j] >= '0' && line[j] <= '9' && j-i < 9 {
-		j++
-	}
-	if j > i && j < len(line) && (line[j] == '.' || line[j] == ')') {
-		return j+1 == len(line) || line[j+1] == ' ' || line[j+1] == '\t'
-	}
-	return false
+	return n
 }
 
-func isATXHeadingLine(line string) bool {
-	i := 0
-	for i < len(line) && line[i] == ' ' && i < 3 {
+func consumeGuardListItem(ls *guardLine, first, indent int, inParagraph bool) (int, bool) {
+	rest := ls.line[first:]
+	var matched int
+	switch rest[0] {
+	case '-', '+', '*':
+		matched = 1
+		if len(rest) > 1 && rest[1] != ' ' && rest[1] != '\t' {
+			return 0, false
+		}
+		if inParagraph && strings.Trim(rest[1:], " \t") == "" {
+			return 0, false
+		}
+	case '0', '1', '2', '3', '4', '5', '6', '7', '8', '9':
+		i := 0
+		num := 0
+		for i < len(rest) && i < 9 && rest[i] >= '0' && rest[i] <= '9' {
+			num = num*10 + int(rest[i]-'0')
+			i++
+		}
+		if i == 0 || i >= len(rest) || (rest[i] != '.' && rest[i] != ')') {
+			return 0, false
+		}
 		i++
+		if i < len(rest) && rest[i] != ' ' && rest[i] != '\t' {
+			return 0, false
+		}
+		if inParagraph && (num != 1 || strings.Trim(rest[i:], " \t") == "") {
+			return 0, false
+		}
+		matched = i
+	default:
+		return 0, false
 	}
-	j := i
-	for j < len(line) && line[j] == '#' && j-i < 6 {
-		j++
+
+	ls.advance(first+matched-ls.offset, false)
+	savedTab, savedOffset, savedCol := ls.partialTab, ls.offset, ls.col
+	for ls.col-savedCol <= 5 && ls.offset < len(ls.line) && (ls.line[ls.offset] == ' ' || ls.line[ls.offset] == '\t') {
+		ls.advance(1, true)
 	}
-	if j == i {
-		return false
+	spaces := ls.col - savedCol
+	padding := matched + spaces
+	if spaces >= 5 || spaces < 1 || ls.offset >= len(ls.line) {
+		padding = matched + 1
+		ls.partialTab, ls.offset, ls.col = savedTab, savedOffset, savedCol
+		if spaces > 0 {
+			ls.advance(1, true)
+		}
 	}
-	if j == len(line) {
-		return true
-	}
-	return line[j] == ' ' || line[j] == '\t' || line[j] == '\r'
+	return indent + padding, true
 }
 
-func advanceLine(lineEnd, total int) int {
-	if lineEnd < total {
-		return lineEnd + 1
+func isGuardOpeningFence(trimmed string) (byte, int, bool) {
+	if len(trimmed) < 3 || (trimmed[0] != '`' && trimmed[0] != '~') {
+		return 0, 0, false
 	}
-	return total
-}
-
-func isGuardASCIILetter(b byte) bool {
-	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z')
-}
-
-func isGuardEscapable(b byte) bool {
-	return b >= '!' && b <= '~' && !isGuardASCIILetter(b) && !(b >= '0' && b <= '9')
-}
-
-func isGuardAlnum(r rune) bool { return unicode.IsLetter(r) || unicode.IsDigit(r) }
-
-func isGuardSpace(r rune) bool {
-	return r == ' ' || r == '\t' || r == '\n' || r == '\r' || r == '\f' || unicode.Is(unicode.Zs, r)
-}
-
-func isGuardPunct(r rune) bool {
-	if r < utf8.RuneSelf {
-		return isGuardEscapable(byte(r))
+	ch := trimmed[0]
+	n := 0
+	for n < len(trimmed) && trimmed[n] == ch {
+		n++
 	}
-	return unicode.IsPunct(r) || unicode.IsSymbol(r)
+	if n < 3 || (ch == '`' && strings.IndexByte(trimmed[n:], '`') >= 0) {
+		return 0, 0, false
+	}
+	return ch, n, true
 }
 
-func isGuardCJK(r rune) bool {
-	if r < 0x2E80 {
-		return r >= 0x2018 && r <= 0x201F
+func isGuardClosingFence(trimmed string, ch byte, minLen int) bool {
+	n := 0
+	for n < len(trimmed) && trimmed[n] == ch {
+		n++
 	}
-	return unicode.In(r, unicode.Han, unicode.Hiragana, unicode.Katakana, unicode.Hangul) ||
-		(r >= 0x3000 && r <= 0x303F) ||
-		(r >= 0xFF00 && r <= 0xFFEF)
+	return n >= minLen && strings.Trim(trimmed[n:], " \t") == ""
+}
+
+func findLineBackticks(source string, from, end, runLen int, backticks *[maxGuardBackticks + 1]int, scanned *bool) int {
+	if runLen > maxGuardBackticks {
+		return 0
+	}
+	if *scanned && backticks[runLen] < from {
+		return 0
+	}
+	for j := from; j < end; {
+		rel := strings.IndexByte(source[j:end], '`')
+		if rel < 0 {
+			break
+		}
+		j += rel
+		k := j
+		for k < end && source[k] == '`' {
+			k++
+		}
+		m := k - j
+		if m <= maxGuardBackticks && !*scanned {
+			backticks[m] = j
+		}
+		if m == runLen {
+			return k
+		}
+		j = k
+	}
+	*scanned = true
+	return 0
+}
+
+func isASCIIAlnum(b byte) bool {
+	return (b >= 'a' && b <= 'z') || (b >= 'A' && b <= 'Z') || (b >= '0' && b <= '9')
 }

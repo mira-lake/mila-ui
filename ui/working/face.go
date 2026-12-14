@@ -33,21 +33,21 @@ func (f *workingFaceTransition) sample(now time.Time, mode theme.AppearanceMode,
 	}
 }
 
-func (f *workingFaceTransition) paint(p *ui.Painter, r ui.Rect, tok *theme.Tokens, b barState, allowed bool) paintRate {
-	f.sample(p.Now(), tok.Mode, workingFacePaletteFor(tok, b.kind), allowed && !b.reduced && !b.minimal)
-	if b.minimal {
+func (f *workingFaceTransition) paint(p *ui.Painter, r ui.Rect, tok *theme.Tokens, b *barState, docked, minimal, allowed bool) paintRate {
+	f.sample(p.Now(), tok.Mode, workingFacePaletteFor(tok, b.kind), allowed && !minimal)
+	if minimal {
 		return quiet
 	}
+	radius := tok.Radius.Card
 	draw := func() {
-		radius := tok.Radius.Card
 		box := r
-		if b.docked {
+		if docked {
 			box.H += radius + 1
 		}
 		p.Fill(box, f.displayed.surface, radius)
 		p.Border(box, f.displayed.border, 1, radius)
 	}
-	if b.docked {
+	if docked {
 		p.Clip(r, 0, draw)
 	} else {
 		draw()

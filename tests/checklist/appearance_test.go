@@ -26,9 +26,9 @@ func TestTodoPopoverSemanticSurface(t *testing.T) {
 						s.Padding(16),
 						s.Justify(s.End),
 					).Children(func() {
-						checklist.TodoPopover(&state, checklist.TodoOptions{ReduceMotion: true})
+						checklist.TodoPopover(&state, []checklist.TodoItem(nil), checklist.TodoOptions{})
 					})
-				}, testkit.WithSize(440, 440), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast}), testkit.WithHighContrast(highContrast))
+				}, testkit.WithSize(440, 440), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast}), testkit.WithHighContrast(highContrast), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 				tok := h.Tokens().Peek()
 				panel := h.MustAccessByRole(ui.RolePopup, "Todos")

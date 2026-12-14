@@ -62,7 +62,7 @@ func TestExpandableCardGalleryContracts(t *testing.T) {
 	tt.Frame()
 	mustClick(t, tt, cardCopy("zh-Hans", "Advance"))
 	s.ExpandableCards.Previews[2].init(2)
-	if !s.ExpandableCards.Forms[2].More.Peek() || s.ExpandableCards.Previews[2].More.Peek() || cardPlan(&s.ExpandableCards.Forms[2], "zh-Hans").Items[4].Status != checklist.TodoCompleted {
+	if !s.ExpandableCards.Forms[2].More.Peek() || s.ExpandableCards.Previews[2].More.Peek() || cardPlanItems(&s.ExpandableCards.Forms[2], "zh-Hans")[4].Status != checklist.TodoCompleted {
 		t.Fatal("summary update disagreed with the plan or crossed instances")
 	}
 

@@ -5,9 +5,11 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -16,10 +18,11 @@ import (
 
 func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 	c := st.c
+	minimal := st.ro.variant == SelectMinimal
 	ui.Show(st.openSig, func() {
 		st.available = overlay.WatchAnchorWith(st.frame, overlay.WatchAnchorOptions{
 			Open:     st.openSig,
-			Disabled: st.disReader,
+			Disabled: st.dis,
 			Discard: func() {
 				st.closePopup(false)
 			},
@@ -58,21 +61,21 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 			})
 
 			panel.OnPressOutside(func() {
-				if st.alive && st.openSig.Peek() && !st.pressedIn {
+				if st.alive && st.openSig.Peek() && !st.dis.pressedIn() {
 					st.closePopup(false)
 				}
 			})
 
 			panel.OnFocusLeave(func() {
-				if !st.alive || !st.openSig.Peek() || st.pressedIn {
+				if !st.alive || !st.openSig.Peek() || st.dis.pressedIn() {
 					return
 				}
 				st.closePopup(false)
 			})
 
 			readQueryText := func() string {
-				if q := st.activeQueryTracked(); q != nil {
-					return q.Get()
+				if st.ro.query != nil {
+					return st.ro.query.Get()
 				}
 				return ""
 			}
@@ -90,7 +93,7 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 				q := st.ps.queryCache.Compile(qt)
 				filtered := pickercore.FilterOptions(cat, unique, q, &st.ps.scratch)
 				return &popupFilteredSnap{
-					popupSnapshot: buildPopupSnapshot(cat, filtered, q),
+					popupSnapshot: buildPopupSnapshot(cat, filtered, q, qt),
 					filtered:      filtered,
 					queryText:     qt,
 				}
@@ -115,10 +118,7 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 
 			panel.Children(func() {
 				placeholder := func() string {
-					if ph := st.ro.readSearchPlaceholder(); ph != "" {
-						return ph
-					}
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "searchResultsSearch", nil)
+					return st.ro.searchPlaceholderText(c)
 				}
 
 				searchRow := overlay.SearchRow(32, 6).Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(0, 8))
@@ -126,109 +126,97 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 				searchRow.Children(func() {
 					hub := overlay.NewInputHub()
 					hub.Wrap(func() {
-						mountSearchIn := func(sig *ui.Signal[string]) {
-							searchIn := input.Input(sig, input.Options{
-								Size:        button.Small,
-								Appearance:  input.Borderless,
-								Icon:        icons.Search,
-								Label:       placeholder,
-								Placeholder: placeholder,
-							})
-							searchIn.Disabled(st.ro.readDisabled)
-							st.searchIn = searchIn
-							ui.OnCleanup(func() {
-								if st.searchIn == searchIn {
-									st.searchIn = nil
-								}
-							})
-							searchIn.AutoFocus()
-							searchIn.Style(paintutil.LabelSize(st.tokens))
+						searchIn := input.Input(st.ro.query, input.Options{
+							Size:        button.Small,
+							Appearance:  input.Borderless,
+							Icon:        icons.Search,
+							Label:       placeholder,
+							Placeholder: placeholder,
+						})
+						searchIn.Disabled(func() bool { return st.dis.Get() })
+						st.searchIn = searchIn
+						ui.OnCleanup(func() {
+							if st.searchIn == searchIn {
+								st.searchIn = nil
+							}
+						})
+						searchIn.AutoFocus()
+						searchIn.Style(paintutil.LabelSize(st.tokens))
 
-							keys = overlay.TrackPreedit(searchIn, hub)
+						keys = overlay.TrackPreedit(searchIn, hub)
 
-							searchIn.OnTextKey(func(k ui.TextKey) bool {
-								if keys.Composing(k) {
-									return k.Key == ui.KeyEnter || k.Key == ui.KeyEscape || k.Key == ui.KeyDown || k.Key == ui.KeyUp
-								}
-								return false
-							})
+						searchIn.OnTextKey(func(k ui.TextKey) bool {
+							if keys.Composing(k) {
+								return k.Key == ui.KeyEnter || k.Key == ui.KeyEscape || k.Key == ui.KeyDown || k.Key == ui.KeyUp
+							}
+							return false
+						})
 
-							keys.OnShortcut(searchIn.Element, 0, ui.KeyEscape, func() {
-								if st.alive && st.openSig.Peek() {
-									ret := st.available == nil || st.available()
-									st.closePopup(ret)
-								}
-							})
+						keys.OnShortcut(searchIn.Element, 0, ui.KeyEscape, func() {
+							if st.alive && st.openSig.Peek() {
+								ret := st.available == nil || st.available()
+								st.closePopup(ret)
+							}
+						})
 
-							stepNav := func(action pickercore.NavAction) {
-								if !st.alive || !st.openSig.Peek() || ui.Untrack(st.ro.readLoading) || ui.Untrack(st.ro.readError) != "" {
-									return
-								}
-								st.ptrMoved = false
-								fs := filteredMemo.Peek()
-								snap := st.snapMemo.Peek()
-								cat := selectOptionCatalog(snap.list)
-								curIdx := st.core.SyncFilter(cat, fs.filtered, fs.queryText)
-								nextIdx := st.core.Step(cat, fs.filtered, curIdx, action, 1)
-								nextID := st.core.ActiveID()
-								st.activeID.Set(nextID)
-								if nextIdx >= 0 && nextIdx < len(fs.filtered) {
-									if row, ok := st.rowEls[nextID]; ok && row.Valid() {
-										row.ScrollIntoView(ui.ScrollIntoViewOptions{})
-									}
+						stepNav := func(action pickercore.NavAction) {
+							if !st.alive || !st.openSig.Peek() || st.ro.hasStatusPeek() {
+								return
+							}
+							st.ptrMoved = false
+							fs := filteredMemo.Peek()
+							snap := st.snapMemo.Peek()
+							cat := selectOptionCatalog(snap.list)
+							curIdx := st.core.SyncFilter(cat, fs.filtered, fs.queryText)
+							nextIdx := st.core.Step(cat, fs.filtered, curIdx, action, 1)
+							nextID := st.core.ActiveID()
+							st.activeID.Set(nextID)
+							if nextIdx >= 0 && nextIdx < len(fs.filtered) {
+								if row, ok := st.rowEls[nextID]; ok && row.Valid() {
+									row.ScrollIntoView(ui.ScrollIntoViewOptions{})
 								}
 							}
-
-							keys.OnShortcut(searchIn.Element, 0, ui.KeyDown, func() {
-								stepNav(pickercore.NavNext)
-							})
-							keys.OnShortcut(searchIn.Element, 0, ui.KeyUp, func() {
-								stepNav(pickercore.NavPrev)
-							})
-
-							searchIn.OnSubmit(func() {
-								if !st.alive || !st.openSig.Peek() || keys.Marked() || ui.Untrack(searchIn.Composing) {
-									return
-								}
-								if st.probe.IsDisabledSync() {
-									st.closePopupKeepQuery()
-									return
-								}
-								if id := st.activeID.Peek(); id != "" {
-									st.confirmID(id)
-								}
-							})
 						}
-						if st.ro.queryDyn {
-							ui.DynamicOn(st.activeQueryTracked, mountSearchIn)
-						} else {
-							mountSearchIn(st.activeQuery())
-						}
+
+						keys.OnShortcut(searchIn.Element, 0, ui.KeyDown, func() {
+							stepNav(pickercore.NavNext)
+						})
+						keys.OnShortcut(searchIn.Element, 0, ui.KeyUp, func() {
+							stepNav(pickercore.NavPrev)
+						})
+
+						searchIn.OnSubmit(func() {
+							if !st.alive || !st.openSig.Peek() || keys.Marked() || ui.Untrack(searchIn.Composing) {
+								return
+							}
+							if st.dis.syncNow() {
+								st.closePopupKeepQuery()
+								return
+							}
+							if id := st.activeID.Peek(); id != "" {
+								st.confirmID(id)
+							}
+						})
 					}).Style(s.Grow(1), s.MinWidth(0))
 
 					hasQueryText := ui.NewMemo(func() bool { return readQueryText() != "" })
 					ui.Show(hasQueryText, func() {
 						clearBtn := button.IconButton(
-							func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectClear", nil) },
+							i18n.Live(c, "selectClear"),
 							icons.X(),
 							button.Style{
 								Variant: button.Quiet,
 								Size:    button.Mini,
 							},
-						).Disabled(st.ro.readDisabled).TabStop(false).KeepFocus()
-						clearGuard := guardPickerPress(clearBtn, st.probe, st.disReader.Peek)
-						clearBtn.OnClick(func() {
-							if st.probe.IsDisabledSync() {
+						).Disabled(func() bool { return st.dis.Get() }).TabStop(false).KeepFocus()
+						bindPickerClick(clearBtn, st.dis, false, func() bool {
+							if st.dis.syncNow() {
 								st.closePopupKeepQuery()
-								return
+								return false
 							}
-							if !clearGuard.AllowClick() || !st.openSig.Peek() {
-								return
-							}
-							if st.available != nil && !st.available() {
-								return
-							}
-							st.clearQuery(st.activeQuery())
+							return st.openSig.Peek() && (st.available == nil || st.available())
+						}, func() {
+							st.clearQuery()
 							st.ps.queryCache.Clear()
 							snap := st.snapMemo.Peek()
 							cat := selectOptionCatalog(snap.list)
@@ -258,22 +246,20 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 				listBox := ui.ScrollView().
 					Role(ui.RoleListBox).
 					Multiselectable(st.multi)
-				if st.ro.labelDyn {
-					listBox.Label(st.ro.readLabel)
-				} else if st.ro.initLabel != "" {
-					listBox.Label(st.ro.initLabel)
-				}
+				mount.BindLabel(listBox, st.ro.label)
 				if st.searchIn != nil && st.searchIn.Valid() {
 					st.searchIn.Controls(listBox)
 				}
-				listBox.Style(s.Dynamic(func() s.Attr {
-					listRoom := max(float32(1), st.maxHeight.Get()-popupSearchHeaderHeight)
-					return s.Of(s.Width(s.Fill), s.MaxHeight(listRoom))
-				}))
+				listBox.Style(
+					s.Width(s.Fill),
+					s.MaxHeight(func() float32 {
+						return max(float32(1), st.maxHeight.Get()-popupSearchHeaderHeight)
+					}),
+				)
 
 				listBox.Children(func() {
 					ui.DynamicOn(func() bool {
-						return st.ro.readLoading() || st.ro.readError() != ""
+						return st.ro.hasStatus()
 					}, func(hasStatus bool) {
 						if hasStatus {
 							mountSelectStatus(c, st.ro, st.tokens)
@@ -287,15 +273,15 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 								st.snapMemo,
 								st.ro,
 								st.tokens,
-								st.probe,
+								st.dis,
 								func() bool {
-									if !st.alive || !st.writable || !st.openSig.Peek() || c.WindowHidden().Peek() || st.disReader.Peek() || ui.Untrack(st.ro.readLoading) || ui.Untrack(st.ro.readError) != "" {
+									if !st.alive || !st.writable || !st.openSig.Peek() || c.WindowHidden().Peek() || st.dis.Peek() || st.ro.hasStatusPeek() {
 										return false
 									}
 									if st.available != nil && !st.available() {
 										return false
 									}
-									if st.probe.IsDisabledSync() {
+									if st.dis.syncNow() {
 										st.closePopupKeepQuery()
 										return false
 									}
@@ -336,17 +322,16 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 								}
 							})
 
-							rowGuard := styleSelectOptionRow(
+							allowClick := styleSelectOptionRow(
 								item,
 								readChoice,
 								readSelected,
 								st.multi,
-								func() bool { return st.ro.readVariant() == SelectMinimal },
+								minimal,
 								readHighlighted,
 								func() bool { return st.snapMemo.Get().index.ReserveIcon },
-								func() pickercore.Query { return filteredMemo.Get().query },
+								func() searchmatch.Query { return filteredMemo.Get().smQuery },
 								st.tokens,
-								st.probe,
 								nil,
 								nil,
 							)
@@ -366,14 +351,11 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 							})
 
 							item.OnClick(func() {
-								if !st.alive || readers.UntrackValue(readChoice).Disabled {
+								if !st.alive || readers.UntrackValue(readChoice).Disabled || !allowClick() {
 									return
 								}
-								if st.probe.IsDisabledSync() {
+								if st.dis.syncNow() {
 									st.closePopupKeepQuery()
-									return
-								}
-								if !rowGuard.AllowClick() {
 									return
 								}
 								st.confirmID(optID)
@@ -381,11 +363,7 @@ func mountPopupSearchOverlay(st *popupSearchCtrl, pl SelectPlacement) {
 						})
 
 						ui.Show(func() bool { return len(filteredMemo.Get().keys) == 0 }, func() {
-							ui.Text(func() string {
-								return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectEmpty", nil)
-							}).Style(s.Dynamic(func() s.Attr {
-								return s.Of(s.Padding(8, 12), s.TextColor(st.tokens.Get().Text.Muted))
-							}))
+							ui.Text(i18n.Live(c, "selectEmpty")).Style(s.Padding(8, 12), paintutil.MutedText(st.tokens))
 						})
 					})
 				})

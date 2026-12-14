@@ -314,10 +314,10 @@ func renderBadgeVisibility(d *badgeDemo, locale string, surfaceCutout style.Colo
 				}
 			})
 
-			toggle.Switch(d.ShowUnread, toggle.SwitchOptions{
-				Label:            badgeCopy(locale, "VisShowUnread"),
-				DisabledFunc:     d.Disabled.Get,
-				ReduceMotionFunc: d.Reduced.Get,
+			galleryWithReduced(d.Reduced, func() {
+				toggle.Switch(d.ShowUnread, toggle.SwitchOptions{
+					Label: prop.Str(badgeCopy(locale, "VisShowUnread")),
+				}).Disabled(d.Disabled.Get)
 			})
 		})
 
@@ -532,7 +532,7 @@ func renderBadgeNavigation(d *badgeDemo, locale string, compact bool) {
 	muted := style.Palette.TextMuted
 	folders := func(label string) {
 		galleryWithReduced(d.Reduced, func() {
-			sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+			sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
 				inboxBadge := &badge.Item{
 					Count:    d.InboxUnread.Get(),
 					Tone:     badge.BadgeAccent,
@@ -560,18 +560,17 @@ func renderBadgeNavigation(d *badgeDemo, locale string, compact bool) {
 				} else {
 					sidebarNodes[0].IconBadge = inboxBadge
 				}
-
-				return sidebarNodes, sidebar.Options{
-					Label: label, SelectedID: d.SelectedNav.Get(), Disabled: d.Disabled.Get(),
-					ContentPadding: [4]float32{8, 8, 8, 8},
-					OnSelect: func(id string) {
-						d.SelectedNav.Set(id)
-						if !compact {
-							d.LastNav.Set("sidebar:" + id)
-						}
-					},
-				}
-			}).Style(style.Width(style.Fill), style.Height(style.Fill))
+				return sidebarNodes
+			}, sidebar.Options{
+				Label: prop.Str(label), SelectedID: d.SelectedNav.Get,
+				ContentPadding: [4]float32{8, 8, 8, 8},
+				OnSelect: func(id string) {
+					d.SelectedNav.Set(id)
+					if !compact {
+						d.LastNav.Set("sidebar:" + id)
+					}
+				},
+			}).Disabled(d.Disabled.Get).Style(style.Width(style.Fill), style.Height(style.Fill))
 		}, style.Width(style.Fill), style.Height(style.Fill))
 	}
 	if compact {
@@ -665,10 +664,9 @@ func renderBadgeNavigation(d *badgeDemo, locale string, compact bool) {
 		}
 		galleryWithReduced(d.Reduced, func() {
 			menubar.MenuBar(ui.NewSignal(""), menus, menubar.Options{
-				Label:        "Mail and nodes bar",
-				DisabledFunc: d.Disabled.Get,
-				OnAction:     d.LastNav.Set,
-			})
+				Label:    prop.Str("Mail and nodes bar"),
+				OnAction: d.LastNav.Set,
+			}).Disabled(d.Disabled.Get)
 		})
 
 		ui.Text(badgeCopy(locale, "NavSidebarHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
@@ -753,13 +751,13 @@ func badgeCode(index int, d *badgeDemo, language string) string {
         ID: "mail", Label: %q, Icon: icons.Mail(), Groups: mailGroups,
         Badge: &badge.Item{Count: state.Unread.Get(), Tone: badge.BadgeAccent},
     }}
-}, menubar.Options{Disabled: %t, OnAction: handleMailAction})
-sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+}, menubar.Options{OnAction: handleMailAction}).Disabled(%t)
+sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
     return []sidebar.SidebarNode{{
         ID: "inbox", Label: "Inbox", Icon: icons.Inbox(),
         %s: &badge.Item{Count: state.Unread.Get(), Tone: badge.BadgeAccent, NoCutout: %t},
-    }}, sidebar.Options{SelectedID: state.Folder.Get(), OnSelect: state.Folder.Set, Disabled: %t}
-}).Style(style.Width(248), style.Height(156))`,
+    }}
+}, sidebar.Options{SelectedID: state.Folder.Get, OnSelect: state.Folder.Set}).Disabled(%t).Style(style.Width(248), style.Height(156))`,
 				badgeCopy(language, "NavMenuMail"), key.disabled, field, key.noCutout, key.disabled)
 		}
 	})

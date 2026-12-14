@@ -10,6 +10,7 @@ import (
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
@@ -20,7 +21,7 @@ func TestParticleSphereLightAcrossTurns(t *testing.T) {
 			t.Run(fmt.Sprintf("%d/phase-%d", size, phase), func(t *testing.T) {
 				view := func() {
 					ui.Current().SetTheme(theme.Theme(true))
-					working.ParticleOrb(working.ParticleOrbOptions{Size: float32(size), Phase: phase, Active: true})
+					working.ParticleOrb(true, working.ParticleOrbOptions{Size: float32(size), Phase: phaseOf(phase)})
 				}
 				speed := 2.8
 				if phase == working.OrbThinking {
@@ -64,9 +65,8 @@ func TestParticleSphereKeyedMountsAndDensityChanges(t *testing.T) {
 				if id == "resting" {
 					phase = working.OrbResting
 				}
-				working.ParticleOrb(func() working.ParticleOrbOptions {
-					return working.ParticleOrbOptions{Size: sizeValue.Get(), Phase: phase, Active: true}
-				})
+				working.ParticleOrb(true, working.ParticleOrbOptions{Size: 71, Phase: phaseOf(phase)}).
+					Style(st.Width(sizeValue), st.Height(sizeValue))
 			})
 		})
 	}, 144, 72)
@@ -75,7 +75,7 @@ func TestParticleSphereKeyedMountsAndDensityChanges(t *testing.T) {
 	}
 	reference := newWindow(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
-		working.ParticleOrb(working.ParticleOrbOptions{Size: 71, Phase: working.OrbWorking, Active: true})
+		working.ParticleOrb(true, working.ParticleOrbOptions{Size: 71, Phase: phaseOf(working.OrbWorking)})
 	}, 144, 72)
 	initial := capture(0)
 	still := capture(1)
@@ -120,14 +120,18 @@ func TestParticleSphereKeyedMountsAndDensityChanges(t *testing.T) {
 func TestParticleSphereSchedulingAndLongHiddenResume(t *testing.T) {
 	for _, reason := range []string{"resting", "paused", "inactive", "instance-reduced", "system-reduced", "denied", "hidden", "window-hidden"} {
 		t.Run(reason, func(t *testing.T) {
-			o := working.ParticleOrbOptions{Size: 144, Active: true}
+			active := ui.NewSignal(true)
+			phase := ui.NewSignal(working.OrbWorking)
+			policy := ui.NewSignal(motion.Policy{})
 			hidden, builds := false, 0
 			hiddenValue := ui.NewSignal(hidden)
-			data := ui.NewSignalFunc(o, nil)
 			tt := newWindow(t, func() {
 				builds++
 				ui.Current().SetTheme(theme.Theme(true))
-				ui.Column().Hidden(hiddenValue).Children(func() { working.ParticleOrb(data) })
+				motion.Adopt(policy)
+				ui.Column().Hidden(hiddenValue).Children(func() {
+					working.ParticleOrb(active, working.ParticleOrbOptions{Size: 144, Phase: phase.Get})
+				})
 			}, 144, 144)
 			before := append([]byte(nil), tt.Image().Pix...)
 			count := builds
@@ -140,23 +144,22 @@ func TestParticleSphereSchedulingAndLongHiddenResume(t *testing.T) {
 			held := append([]byte(nil), tt.Image().Pix...)
 			switch reason {
 			case "resting":
-				o.Phase = working.OrbResting
+				phase.Set(working.OrbResting)
 			case "paused":
-				o.Phase = working.OrbPaused
+				phase.Set(working.OrbPaused)
 			case "inactive":
 				tt.SetWindowActive(false)
 			case "instance-reduced":
-				o.ReduceMotion = true
+				policy.Set(motion.Policy{ReduceMotion: true})
 			case "system-reduced":
 				tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			case "denied":
-				o.Active = false
+				active.Set(false)
 			case "hidden":
 				hidden = true
 			case "window-hidden":
 				tt.SetWindowHidden(true)
 			}
-			data.Set(o)
 			hiddenValue.Set(hidden)
 			tt.Frame()
 			tt.Advance(350*time.Millisecond - refresh)
@@ -187,8 +190,8 @@ func TestParticleSphereFitsLayoutAtDeviceScale(t *testing.T) {
 				tt := newWindow(t, func() {
 					ui.Current().SetTheme(theme.Theme(true))
 					ui.Column().Style(st.Padding(padding)).Children(func() {
-						working.ParticleOrb(working.ParticleOrbOptions{
-							Size: float32(min(width, height)), Phase: working.OrbThinking,
+						working.ParticleOrb(false, working.ParticleOrbOptions{
+							Size: float32(min(width, height)), Phase: phaseOf(working.OrbThinking),
 						}).Style(st.Size(float32(width), st.Px(float32(height))))
 					})
 				}, width+2*padding, height+2*padding)
@@ -238,12 +241,12 @@ func TestParticleSphereStopsJustOutsideClipAndResumesHeldPose(t *testing.T) {
 		builds++
 		ui.Current().SetTheme(theme.Theme(true))
 		ui.Box().Style(st.Size(size, size), st.Overflow(st.Clip)).Children(func() {
-			working.ParticleOrb(working.ParticleOrbOptions{Size: size, Phase: working.OrbThinking, Active: true}).Style(st.Position(st.Absolute), st.Left(offsetValue), st.Top(0))
+			working.ParticleOrb(true, working.ParticleOrbOptions{Size: size, Phase: phaseOf(working.OrbThinking)}).Style(st.Position(st.Absolute), st.Left(offsetValue), st.Top(0))
 		})
 	}, 180, size)
 	reference := newWindow(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
-		working.ParticleOrb(working.ParticleOrbOptions{Size: size, Phase: working.OrbThinking, Active: true})
+		working.ParticleOrb(true, working.ParticleOrbOptions{Size: size, Phase: phaseOf(working.OrbThinking)})
 	}, 180, size)
 	tt.Advance(time.Second - refresh)
 	offset = size / 2
@@ -284,20 +287,15 @@ func TestParticleSphereRetainsLightWhenRunningResumes(t *testing.T) {
 	for _, quietPhase := range []working.WorkingOrbPhase{working.OrbResting, working.OrbPaused} {
 		for _, quiet := range []time.Duration{150 * time.Millisecond, 600 * time.Millisecond} {
 			t.Run(fmt.Sprintf("phase-%d/%s", quietPhase, quiet), func(t *testing.T) {
-				phase := working.OrbWorking
-				observe := func() working.ParticleOrbOptions {
-					return working.ParticleOrbOptions{Size: 28, Phase: phase, Active: true}
-				}
-				data := ui.NewSignalFunc(observe(), nil)
+				phase := ui.NewSignal(working.OrbWorking)
 				tt := newWindow(t, func() {
 					ui.Current().SetTheme(theme.Theme(true))
-					working.ParticleOrb(data)
+					working.ParticleOrb(true, working.ParticleOrbOptions{Size: 28, Phase: phase.Get})
 				}, 28, 28)
 				capture := func() []byte { return append([]byte(nil), tt.Image().Pix...) }
 				setPhase := func(next working.WorkingOrbPhase, before []byte) {
 					t.Helper()
-					phase = next
-					data.Set(observe())
+					phase.Set(next)
 					tt.Frame()
 					delta := 0
 					for i, v := range tt.Image().Pix {

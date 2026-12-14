@@ -54,19 +54,15 @@ func TestParticleOrbNativeSamplesAndLifecycle(t *testing.T) {
 										variant = working.ActivityParticleRing
 									}
 									ui.Row().Style(st.Width(st.Fill), st.Height(36)).Style(st.Padding(0, 10), st.Align(st.Center)).Style(st.Gap(7)).Children(func() {
-										working.WorkingActivity(func() working.ActivityOptions {
-											return working.ActivityOptions{Variant: variant, OrbPhase: phase, Active: activeValue.Get()}
-										})
+										working.WorkingActivity(activeValue, working.ActivityOptions{Variant: variant, OrbPhase: phaseOf(phase)})
 										ui.Text(status)
 									})
 								} else {
-									opts := func() working.ParticleOrbOptions {
-										return working.ParticleOrbOptions{Size: 144, Phase: phase, Active: activeValue.Get()}
-									}
+									opts := working.ParticleOrbOptions{Size: 144, Phase: phaseOf(phase)}
 									if ring {
-										working.ParticleRing(opts)
+										working.ParticleRing(activeValue, opts)
 									} else {
-										working.ParticleOrb(opts)
+										working.ParticleOrb(activeValue, opts)
 									}
 									ui.Text(status).Style(st.FontSize(theme.TokensOf().Peek().Typography.Body)).Role(ui.RoleStatus)
 								}
@@ -133,7 +129,7 @@ func TestParticleRingKeepsAnOpenCenter(t *testing.T) {
 		tt := newWindow(t, func() {
 			ui.Current().SetTheme(theme.Theme(true))
 			ui.Column().Style(st.Size(st.Fill), st.Padding(16)).Children(func() {
-				working.ParticleRing(working.ParticleRingOptions{Size: 144, Phase: phase, Active: true})
+				working.ParticleRing(true, working.ParticleRingOptions{Size: 144, Phase: phaseOf(phase)})
 			})
 		}, 176, 176)
 		for range 10 {
@@ -156,7 +152,7 @@ func BenchmarkParticleOrbPaint(b *testing.B) {
 		b.Run(fmt.Sprint(size), func(b *testing.B) {
 			tt := newWindow(b, func() {
 				ui.Current().SetTheme(theme.Theme(true))
-				working.ParticleOrb(working.ParticleOrbOptions{Size: float32(size), Active: true})
+				working.ParticleOrb(true, working.ParticleOrbOptions{Size: float32(size)})
 			}, size, size)
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -170,22 +166,17 @@ func BenchmarkParticleOrbPaint(b *testing.B) {
 func TestParticleOrbRestingStopsAndResumes(t *testing.T) {
 	for _, size := range []int{28, 144} {
 		t.Run(fmt.Sprint(size), func(t *testing.T) {
-			phase := working.OrbResting
-			observe := func() working.ParticleOrbOptions {
-				return working.ParticleOrbOptions{Size: float32(size), Phase: phase, Active: true}
-			}
-			data := ui.NewSignalFunc(observe(), nil)
+			phase := ui.NewSignal(working.OrbResting)
 			tt := newWindow(t, func() {
 				ui.Current().SetTheme(theme.Theme(true))
-				working.ParticleOrb(data)
+				working.ParticleOrb(true, working.ParticleOrbOptions{Size: float32(size), Phase: phase.Get})
 			}, size, size)
 			held := append([]byte(nil), tt.Image().Pix...)
 			tt.Advance(time.Second - refresh)
 			if !bytes.Equal(held, tt.Image().Pix) || pending(tt) {
 				t.Fatal("resting sphere requested animation")
 			}
-			phase = working.OrbWorking
-			data.Set(observe())
+			phase.Set(working.OrbWorking)
 			tt.Frame()
 			for range 10 {
 				tt.Advance(50*time.Millisecond - refresh)
@@ -193,8 +184,7 @@ func TestParticleOrbRestingStopsAndResumes(t *testing.T) {
 			if bytes.Equal(held, tt.Image().Pix) {
 				t.Fatal("working sphere did not restart")
 			}
-			phase = working.OrbResting
-			data.Set(observe())
+			phase.Set(working.OrbResting)
 			tt.Frame()
 			tt.Advance(350*time.Millisecond - refresh)
 			held = append(held[:0], tt.Image().Pix...)
@@ -212,7 +202,7 @@ func TestParticleOrbWholeFieldGrayBlueBreath(t *testing.T) {
 			t.Run(fmt.Sprintf("%d-dark-%v", size, dark), func(t *testing.T) {
 				tt := newWindow(t, func() {
 					ui.Current().SetTheme(theme.Theme(dark))
-					working.ParticleOrb(working.ParticleOrbOptions{Size: float32(size), Phase: working.OrbWorking, Active: true})
+					working.ParticleOrb(true, working.ParticleOrbOptions{Size: float32(size), Phase: phaseOf(working.OrbWorking)})
 				}, size, size)
 				blueEnergy := func() int {
 					img := tt.Image()

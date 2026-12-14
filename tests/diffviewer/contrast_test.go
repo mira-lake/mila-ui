@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -37,11 +38,13 @@ func TestDiffViewerGutterAndOpenStatisticsContrast(t *testing.T) {
 				}
 			}
 			for _, host := range []st.Color{tok.Surface.Canvas, tok.Surface.Base, theme.Composite(tok.Surface.Overlay, tok.Surface.Canvas)} {
-				stats := diffviewer.DiffStatsOptions{Label: "Changes", Added: 888, Deleted: 444, Status: diffviewer.StatsPartial, Variant: diffviewer.StatsCompact}
+				stats := diffviewer.DiffCounts{Added: 888, Deleted: 444, Status: diffviewer.StatsPartial}
 				snapshot := ui.NewSignal(stats)
 				tt := tester(t, func() {
 					theme.AdoptAppearance(app)
-					ui.Column().Style(st.Size(st.Fill)).Style(st.Background(host)).Style(st.Padding(14)).Children(func() { diffviewer.DiffStatsFunc(snapshot.Get) })
+					ui.Column().Style(st.Size(st.Fill)).Style(st.Background(host)).Style(st.Padding(14)).Children(func() {
+						diffviewer.DiffStats(snapshot.Get, diffviewer.DiffStatsOptions{Label: prop.Str("Changes"), Variant: diffviewer.StatsCompact})
+					})
 				}, 300, 150)
 				tt.SetLocale("en")
 				tt.SetScale(3)

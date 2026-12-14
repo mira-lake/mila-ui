@@ -70,7 +70,7 @@ func TestBreadcrumbGalleryFormsSettingsAndUsage(t *testing.T) {
 			for _, disabled := range []bool{false, true} {
 				d.disabled().Set(disabled)
 				code := breadcrumbCode(index, &d, language, "main")
-				if !strings.Contains(code, "Disabled: "+strconv.FormatBool(disabled)) {
+				if !strings.Contains(code, ").Disabled("+strconv.FormatBool(disabled)+")") {
 					t.Fatal("usage does not match preview")
 				}
 				if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {

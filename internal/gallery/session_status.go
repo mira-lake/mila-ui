@@ -170,7 +170,7 @@ func (s *State) sessionStatusDetail() documentDetail {
 					for _, tone := range sessionStatusTones {
 						options = append(options, picker.SelectOption{ID: string(tone), Label: status.SessionStatusText(tone)})
 					}
-					picker.Select(d.Tone, options, picker.SelectOptions{Label: sessionStatusCopy(locale, "State"), OnChange: func() {
+					picker.Select(d.Tone, options, picker.SelectOptions{Label: prop.Str(sessionStatusCopy(locale, "State")), OnChange: func() {
 						if d.Tone.Peek() == string(status.SessionUnread) {
 							d.Unread.Set(true)
 						}

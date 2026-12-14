@@ -41,14 +41,12 @@ func openComment(t *testing.T, surface string) *commentEditor {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 			if f.review {
 				annotation.Review(&f.state, d, annotation.ReviewOptions{
-					ReadOnlyFunc: f.readOnly.Get,
-					ReduceMotion: true,
+					ReadOnly: f.readOnly.Get,
 				})
 			} else {
 				annotation.Reader(&f.state, d, annotation.ReaderOptions{
-					Embedded:     surface == "embedded",
-					ReadOnlyFunc: f.readOnly.Get,
-					ReduceMotion: true,
+					Embedded: surface == "embedded",
+					ReadOnly: f.readOnly.Get,
 				})
 			}
 			handle := ui.Box().Style(s.Width(80), s.Height(30)).KeepFocus().Label("Drag item").Drag("item").OnClick(func() {})
@@ -64,7 +62,7 @@ func openComment(t *testing.T, surface string) *commentEditor {
 		ui.Shortcut(ui.Ctrl, ui.KeyEnter, unhandled)
 		ui.Shortcut(ui.Super, ui.KeyEnter, unhandled)
 		ui.Shortcut(0, ui.KeyEscape, unhandled)
-	}, testkit.WithSize(460, 720))
+	}, testkit.WithSize(460, 720), testkit.WithReduceMotion(true))
 	f.SetLocale("en")
 	if err := f.Click(f.field); err != nil {
 		t.Fatal(err)
@@ -304,15 +302,14 @@ func TestCommentContentLayerCandidateKeysWithArrivalCount(t *testing.T) {
 					}
 				}).Children(func() {
 					if review {
-						annotation.Review(&st, d, annotation.ReviewOptions{ReduceMotion: true})
+						annotation.Review(&st, d, annotation.ReviewOptions{})
 					} else {
 						annotation.Reader(&st, d, annotation.ReaderOptions{
-							Embedded:     surface == "embedded",
-							ReduceMotion: true,
+							Embedded: surface == "embedded",
 						})
 					}
 				})
-			}, testkit.WithSize(460, 720))
+			}, testkit.WithSize(460, 720), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			if err := tt.Click(field); err != nil {
 				t.Fatal(err)
@@ -398,8 +395,7 @@ func TestCommentSingleHandlerNoFrameCompositionSequencing(t *testing.T) {
 					}
 				}).Children(func() {
 					annotation.Reader(&st, d, annotation.ReaderOptions{
-						Embedded:     true,
-						ReduceMotion: true,
+						Embedded: true,
 					})
 					ui.Button("Drive").KeepFocus().OnClick(func() {
 						if tc.startBeforeKey {
@@ -411,7 +407,7 @@ func TestCommentSingleHandlerNoFrameCompositionSequencing(t *testing.T) {
 						tt.KeyRelease(0, ui.KeyEscape)
 					})
 				})
-			}, testkit.WithSize(460, 720))
+			}, testkit.WithSize(460, 720), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			if err := tt.Click("Annotation comment"); err != nil {
 				t.Fatal(err)

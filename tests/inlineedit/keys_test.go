@@ -117,7 +117,7 @@ func TestEmbeddedFieldOwnsEnclosingShortcuts(t *testing.T) {
 			outer, accepted := 0, 0
 			tt := testkit.New(t, func() {
 				ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).OnShortcut(key.mods, key.key, func() { outer++ }).Children(func() {
-					inlineedit.View(&s, inlineedit.Options{Text: actionDocument, Embedded: true,
+					inlineedit.View(&s, actionDocument, inlineedit.Options{Embedded: true,
 						OnAccept: func(inlineedit.Change) { accepted++ },
 					})
 				})
@@ -152,11 +152,11 @@ func TestReviewShortcutKeepsProposalReplacedBeforeView(t *testing.T) {
 				replace := func() { selectText(t, &s, actionDocument, 6, 12); resolve(t, &s, begin(t, &s), "Two") }
 				tt := testkit.New(t, func() {
 					ctx = ui.Current()
-					inlineedit.View(&s, inlineedit.Options{
-						Text: actionDocument, Embedded: layout == "embedded", ReduceMotion: true,
+					inlineedit.View(&s, actionDocument, inlineedit.Options{
+						Embedded: layout == "embedded",
 						OnAccept: func(inlineedit.Change) { accepted++ },
 					})
-				}, testkit.WithSize(540, 480)).Tester
+				}, testkit.WithSize(540, 480), testkit.WithReduceMotion(true)).Tester
 				tt.SetLocale("en")
 				ctx.Post(func() { replace(); tt.Key(key.mods, key.key) })
 				tt.Frame()
@@ -214,13 +214,13 @@ func TestInstructionKeyBeforeBlurKeepsHostFocus(t *testing.T) {
 					ui.Column().Style(st.Width(st.Fill)).Children(func() {
 						other = ui.TextInput(host).Label("Other field")
 
-						inlineedit.View(&s, inlineedit.Options{
-							Text: actionDocument, Embedded: layout == "embedded", ReduceMotion: true,
+						inlineedit.View(&s, actionDocument, inlineedit.Options{
+							Embedded:  layout == "embedded",
 							OnRequest: func(inlineedit.Request) { requests++; other.Focus() },
 							OnAccept:  func(inlineedit.Change) { changes++; other.Focus() },
 						})
 					})
-				}, testkit.WithSize(540, 480)).Tester
+				}, testkit.WithSize(540, 480), testkit.WithReduceMotion(true)).Tester
 				tt.SetLocale("en")
 
 				tt.Key(mods, ui.KeyEnter)

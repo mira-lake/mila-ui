@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/machineview"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -127,22 +128,134 @@ func TestRollupWorstSeverityAndAlignment(t *testing.T) {
 	}
 }
 
+func TestRollupTopThreeStableSeverityOrdering(t *testing.T) {
+	machine := machineview.Machine{
+		ID:   "node-many",
+		Name: "Node Many",
+		Services: []machineview.Service{
+			{ID: "s1", Name: "Deg First", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarDegraded}}},
+			{ID: "s2", Name: "Out First", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOutage}}},
+			{ID: "s3", Name: "Maint", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarMaintenance}}},
+			{ID: "s4", Name: "Out Second", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOutage}}},
+			{ID: "s5", Name: "Deg Second", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarDegraded}}},
+		},
+	}
+	var res machineview.RollupResult
+	h := testkit.New(t, func() {
+		c := ui.Current()
+		ui.Effect(func() {
+			_ = c.Locale()
+			res = machineview.RollupMachine(machine, nil)
+		})
+	}, testkit.WithSize(400, 100))
+	h.SetLocale("en")
+	h.Frame()
+	if !res.Aligned || len(res.Segments) != 1 {
+		t.Fatalf("expected 1 aligned segment, got %+v", res)
+	}
+	desc := res.Segments[0].Description
+	// Top 3 must be Out First, Out Second, Deg First (preserving first occurrence on ties) plus "+2 more".
+	idx1 := strings.Index(desc, "Out First")
+	idx2 := strings.Index(desc, "Out Second")
+	idx3 := strings.Index(desc, "Deg First")
+	if idx1 < 0 || idx2 <= idx1 || idx3 <= idx2 || strings.Contains(desc, "Deg Second") || strings.Contains(desc, "Maint") || !strings.Contains(desc, "+2") {
+		t.Fatalf("unexpected top-3 rollup description: %q", desc)
+	}
+}
+
+func TestMachineViewRowKeyCollisionAndRollupCacheBoundary(t *testing.T) {
+	// Duplicate IDs ("x", "x") alongside an ID containing NUL+ordinal ("x\x001"),
+	// literal fallback-looking IDs ("machine#0"), and empty IDs must all render
+	// as distinct machine groups without overwriting entries.
+	machines := []machineview.Machine{
+		{ID: "", Name: "Empty At Zero", Services: []machineview.Service{{ID: "s", Name: "Svc Zero", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOperational}}}}},
+		{ID: "machine#0", Name: "Literal Fallback ID", Services: []machineview.Service{{ID: "s", Name: "Svc Literal", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOperational}}}}},
+		{ID: "x", Name: "First X", Services: []machineview.Service{{ID: "s", Name: "Svc First X", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOperational}}}}},
+		{ID: "x", Name: "Second X", Services: []machineview.Service{{ID: "s", Name: "Svc Second X", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOperational}}}}},
+		{ID: "x\x001", Name: "Nul Ordinal X", Services: []machineview.Service{{ID: "s", Name: "Svc Nul X", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOperational}}}}},
+		{ID: "bad\n{ctrl}", Name: "Control Bytes", Services: []machineview.Service{{ID: "s", Name: "Svc Ctrl", Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOperational}}}}},
+	}
+	var state machineview.State
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(8)).Children(func() {
+			machineview.View(&state, machines, machineview.Options{
+				Title:      prop.Str("Collision Fleet"),
+				HideLegend: true,
+			})
+		})
+	}, testkit.WithSize(640, 800), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+	h.Frame()
+
+	for _, want := range []string{
+		"Empty At Zero", "Svc Zero",
+		"Literal Fallback ID", "Svc Literal",
+		"First X", "Svc First X",
+		"Second X", "Svc Second X",
+		"Nul Ordinal X", "Svc Nul X",
+		"Control Bytes", "Svc Ctrl",
+	} {
+		if !h.HasText(want) {
+			t.Fatalf("missing row text %q after key construction; texts=%v", want, h.Texts())
+		}
+	}
+
+	// Rollup cache must distinguish a NUL byte moved across adjacent Service.ID / Service.Name fields
+	// ("a\x00b" + NUL + "c" vs "a" + NUL + "b\x00c").
+	boundaryMachines := ui.NewSignalFunc([]machineview.Machine{{
+		ID:   "m1",
+		Name: "Boundary Node",
+		Services: []machineview.Service{{
+			ID:       "a\x00b",
+			Name:     "c",
+			Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOutage, Description: "Down"}},
+		}},
+	}}, nil)
+	var bState machineview.State
+	hb := testkit.New(t, func() {
+		machineview.View(&bState, boundaryMachines, machineview.Options{
+			DefaultCollapsed: true,
+			HideHeader:       true,
+			HideLegend:       true,
+		})
+	}, testkit.WithSize(640, 320), testkit.WithReduceMotion(true))
+	hb.SetLocale("en")
+	hb.Frame()
+	hb.Key(0, ui.KeyTab)
+	hb.Key(0, ui.KeyTab)
+	hb.Frame()
+	if !hb.HasText("c · Down") {
+		t.Fatalf("expected initial rollup detail with name 'c'; texts=%v", hb.Texts())
+	}
+	boundaryMachines.Set([]machineview.Machine{{
+		ID:   "m1",
+		Name: "Boundary Node",
+		Services: []machineview.Service{{
+			ID:       "a",
+			Name:     "b\x00c",
+			Segments: []status.BarSegment{{ID: "t1", Label: "10:00", Status: status.BarOutage, Description: "Down"}},
+		}},
+	}})
+	hb.Frame()
+	if !hb.HasText("b\x00c · Down") {
+		t.Fatalf("rollup cache failed to invalidate on NUL boundary shift; texts=%v", hb.Texts())
+	}
+}
+
 func TestMachineViewCollapseRollupAndSharedLegend(t *testing.T) {
 	machines := sampleMachines()
 	var state machineview.State
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
-			machineview.View(&state, machineview.Options{
-				Title:        "Cluster Fleet",
-				Subtitle:     "Last 30 minutes",
-				Machines:     machines,
-				StartLabel:   "30m ago",
-				EndLabel:     "Now",
-				ReduceMotion: true,
+			machineview.View(&state, machines, machineview.Options{
+				Title:      prop.Str("Cluster Fleet"),
+				Subtitle:   prop.Str("Last 30 minutes"),
+				StartLabel: prop.Str("30m ago"),
+				EndLabel:   prop.Str("Now"),
 			})
 		})
-	}, testkit.WithSize(760, 560))
+	}, testkit.WithSize(760, 560), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 
@@ -191,14 +304,12 @@ func TestCollapsedMachineUsesCurrentSummaryOverride(t *testing.T) {
 	var state machineview.State
 
 	h := testkit.New(t, func() {
-		machineview.View(&state, machineview.Options{
-			MachinesFunc:     machinesSig.Get,
+		machineview.View(&state, machinesSig, machineview.Options{
 			DefaultCollapsed: true,
 			HideHeader:       true,
 			HideLegend:       true,
-			ReduceMotion:     true,
 		})
-	}, testkit.WithSize(760, 480))
+	}, testkit.WithSize(760, 480), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 	h.Key(0, ui.KeyTab)
@@ -236,16 +347,14 @@ func TestMachineViewEmptyFlatAndOLEDAppearances(t *testing.T) {
 		var state machineview.State
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(12)).Children(func() {
-				machineview.View(nil, machineview.Options{})
-				machineview.View(&state, machineview.Options{
-					Machines:         machines,
+				machineview.View(nil, []machineview.Machine(nil), machineview.Options{})
+				machineview.View(&state, machines, machineview.Options{
 					DefaultCollapsed: true,
 					Flat:             true,
 					HideHeader:       true,
-					ReduceMotion:     true,
 				})
 			})
-		}, testkit.WithSize(420, 480), testkit.WithAppearanceOptions(mode))
+		}, testkit.WithSize(420, 480), testkit.WithReduceMotion(true), testkit.WithAppearanceOptions(mode))
 		h.SetLocale("en")
 		h.Frame()
 		if !h.HasText("No machines available") || !h.HasText("Node Alpha") {
@@ -342,15 +451,13 @@ func TestMachineViewBidirectionalFocusTransferAndStableServiceKeys(t *testing.T)
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
-			machineview.View(&state, machineview.Options{
-				Title:            "Focus Fleet",
-				MachinesFunc:     machinesSig.Get,
+			machineview.View(&state, machinesSig, machineview.Options{
+				Title:            prop.Str("Focus Fleet"),
 				DefaultCollapsed: true,
 				HideLegend:       true,
-				ReduceMotion:     true,
 			})
 		})
-	}, testkit.WithSize(760, 480))
+	}, testkit.WithSize(760, 480), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.MoveTo(ui.Point{X: 2, Y: 2})
 	h.Frame()
@@ -433,20 +540,16 @@ func TestMachineViewSiblingEscapeIsolationAndHostPassthrough(t *testing.T) {
 			}
 			return false
 		}).Children(func() {
-			machineview.View(&stateA, machineview.Options{
-				Title:            "Fleet A",
-				Machines:         machines,
+			machineview.View(&stateA, machines, machineview.Options{
+				Title:            prop.Str("Fleet A"),
 				DefaultCollapsed: true,
-				ReduceMotion:     true,
 			})
-			machineview.View(&stateB, machineview.Options{
-				Title:            "Fleet B",
-				Machines:         machines,
+			machineview.View(&stateB, machines, machineview.Options{
+				Title:            prop.Str("Fleet B"),
 				DefaultCollapsed: true,
-				ReduceMotion:     true,
 			})
 		})
-	}, testkit.WithSize(760, 560))
+	}, testkit.WithSize(760, 560), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.MoveTo(ui.Point{X: 2, Y: 2})
 	h.Frame()
@@ -498,15 +601,13 @@ func TestMachineViewServiceRowRTLIndentation(t *testing.T) {
 		var state machineview.State
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
-				machineview.View(&state, machineview.Options{
-					Title:            "RTL Fleet",
-					Machines:         machines,
+				machineview.View(&state, machines, machineview.Options{
+					Title:            prop.Str("RTL Fleet"),
 					DefaultCollapsed: false,
 					HideLegend:       true,
-					ReduceMotion:     true,
 				})
 			})
-		}, testkit.WithSize(640, 360))
+		}, testkit.WithSize(640, 360), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 		h.SetDirection(dir)
 		h.MoveTo(ui.Point{X: 2, Y: 2})

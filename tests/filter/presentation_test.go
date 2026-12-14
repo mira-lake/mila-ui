@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/filter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -64,7 +65,7 @@ func TestFilterRespondsToParentLayoutWidth(t *testing.T) {
 			return s.Of(s.Width(width.Get()), s.Pose(s.Transform{ScaleX: sc, ScaleY: sc}))
 		})).Children(func() {
 			filter.Editor(&state, []filter.Condition(nil), fields(), filter.Options{
-				Labels: filter.Labels{Add: "Add condition", Empty: "No conditions"},
+				Labels: filter.Labels{Add: prop.Str("Add condition"), Empty: prop.Str("No conditions")},
 			})
 		})
 	}, testkit.WithSize(900, 320), testkit.WithReduceMotion(true))
@@ -106,7 +107,7 @@ func TestUnavailableValuePresentationPreservesHostCondition(t *testing.T) {
 			changes := 0
 			h := testkit.New(t, func() {
 				filter.Editor(&state, values, fsSig, filter.Options{
-					Labels:   filter.Labels{Add: "Add filter", Remove: "Remove item"},
+					Labels:   filter.Labels{Add: prop.Str("Add filter"), Remove: prop.Str("Remove item")},
 					OnChange: func(next []filter.Condition) { values.Set(next); changes++ },
 				})
 			}, testkit.WithSize(680, 650))
@@ -147,7 +148,7 @@ func TestInvalidConditionIDDiagnosticsAreLocalized(t *testing.T) {
 				changes := 0
 				h := testkit.New(t, func() {
 					filter.Editor(&state, values, fields(), filter.Options{
-						Labels:   filter.Labels{Remove: "Remove"},
+						Labels:   filter.Labels{Remove: prop.Str("Remove")},
 						OnChange: func(next []filter.Condition) { values.Set(next); changes++ },
 					})
 				}, testkit.WithSize(760, 600))
@@ -215,7 +216,7 @@ func checkDiagnostic(t *testing.T, fs []filter.Field, values []filter.Condition,
 	var state filter.State
 	h := testkit.New(t, func() {
 		filter.Editor(&state, values, fs, filter.Options{
-			Labels:   filter.Labels{Remove: "Remove"},
+			Labels:   filter.Labels{Remove: prop.Str("Remove")},
 			OnChange: func([]filter.Condition) { t.Fatal("rendering emitted a condition change") },
 		})
 	}, testkit.WithSize(760, 600))
@@ -252,7 +253,7 @@ func TestFilterControlAndValidationColors(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
 					filter.Editor(&state, values, fields(), filter.Options{
-						Labels:   filter.Labels{Add: "Add filter", Remove: "Remove item", All: "Conditions"},
+						Labels:   filter.Labels{Add: prop.Str("Add filter"), Remove: prop.Str("Remove item"), All: prop.Str("Conditions")},
 						OnChange: func(next []filter.Condition) { values.Set(next) },
 					})
 				})
@@ -299,8 +300,7 @@ func TestCascadingSubmenuAlignment(t *testing.T) {
 		ui.Row().Style(s.Size(s.Fill, s.Fill), s.Padding(24)).Children(func() {
 			ui.Column().Style(s.Width(320)).Children(func() {
 				filter.Editor(&state, []filter.Condition(nil), fields(), filter.Options{
-					MenuStyle:    filter.CascadingMenu,
-					ReduceMotion: true,
+					MenuStyle: filter.CascadingMenu,
 				})
 			})
 		})
@@ -335,11 +335,10 @@ func TestFilterDynamicThemedSignal(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Themed(scoped).Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
 			filter.Editor(&state, []filter.Condition(nil), fields(), filter.Options{
-				Labels:       filter.Labels{All: "Scoped filters"},
-				ReduceMotion: true,
+				Labels: filter.Labels{All: prop.Str("Scoped filters")},
 			})
 		})
-	}, testkit.WithSize(640, 200), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(640, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	bar := access(t, h.Tester, ui.RoleGroup, "Scoped filters").Bounds
 	before := h.Image().RGBAAt(int(bar.X+4), int(bar.Y+4))
@@ -362,7 +361,6 @@ func TestFilterZeroFrameAncestorDisableReleaseGuard(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Disabled(ancestorDis).Children(func() {
 					filter.Editor(&state, values, fields(), filter.Options{
-						ReduceMotion: true,
 						OnChange: func(next []filter.Condition) {
 							values.Set(next)
 							changes++
@@ -393,8 +391,7 @@ func TestFilterReactiveSourcesAndRTL(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Direction(ui.RightToLeft).Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
 			filter.Editor(&state, func() []filter.Condition { return condsSig.Get() }, fieldsMemo, filter.Options{
-				ReduceMotion: true,
-				OnChange:     func(next []filter.Condition) { condsSig.Set(next) },
+				OnChange: func(next []filter.Condition) { condsSig.Set(next) },
 			})
 		})
 	}, testkit.WithSize(680, 400), testkit.WithReduceMotion(true))

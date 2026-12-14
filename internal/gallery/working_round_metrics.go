@@ -126,10 +126,11 @@ func renderWorkingRoundMetrics(d *workingRoundMetricsDemo, compactPreview bool) 
 				d.Feedback.Set(d.ForkCount)
 			})
 		}
-		working.RoundMetrics(func() working.MetricsOptions {
-			snap := d.snapshot(locale)
-			return working.MetricsOptions{Snapshot: snap, Slot: snap.Ref, Actions: actions}
-		})
+		working.RoundMetrics(
+			func() working.MetricsSnapshot { return d.snapshot(locale) },
+			func() working.MetricsRef { return d.snapshot(locale).Ref },
+			working.MetricsOptions{Actions: actions},
+		)
 		if !compactPreview {
 			ui.Show(func() bool { return d.Feedback.Get() != 0 }, func() {
 				ui.Text(func() string {
@@ -193,14 +194,15 @@ func (d *workingRoundMetricsDemo) source(locale string) string {
 		b.WriteString("    },\n}\n\n")
 		fmt.Fprintf(&b, "replyText := %q\n", roundMetricsCopy(locale, "ReplyLead")+"\n"+roundMetricsCopy(locale, "ReplyBody"))
 		b.WriteString("forks := ui.NewSignal(0)\n")
-		b.WriteString("working.RoundMetrics(working.MetricsOptions{\n")
-		b.WriteString("    Snapshot: snapshot,\n")
-		b.WriteString("    Slot:     ref,\n")
-		b.WriteString("    Actions: func() {\n")
-		b.WriteString("        style := button.Style{Size: button.Small, Variant: button.Quiet}\n")
-		fmt.Fprintf(&b, "        button.CopyButton(%q, replyText, button.CopyButtonOptions{Style: style, ExpandLabel: true}).Key(\"round-copy\")\n", roundMetricsCopy(locale, "ActionCopy"))
-		fmt.Fprintf(&b, "        button.ExpandingIconButton(%q, icons.GitFork(), style).Key(\"round-fork\").OnClick(func() {\n", roundMetricsCopy(locale, "ActionFork"))
-		b.WriteString("            forks.Update(func(n int) int { return n + 1 })\n        })\n    },\n})\n")
+		b.WriteString("working.RoundMetrics(\n")
+		b.WriteString("    func() working.MetricsSnapshot { return snapshot },\n")
+		b.WriteString("    func() working.MetricsRef { return ref },\n")
+		b.WriteString("    working.MetricsOptions{\n")
+		b.WriteString("        Actions: func() {\n")
+		b.WriteString("            style := button.Style{Size: button.Small, Variant: button.Quiet}\n")
+		fmt.Fprintf(&b, "            button.CopyButton(%q, replyText, button.CopyButtonOptions{Style: style, ExpandLabel: true}).Key(\"round-copy\")\n", roundMetricsCopy(locale, "ActionCopy"))
+		fmt.Fprintf(&b, "            button.ExpandingIconButton(%q, icons.GitFork(), style).Key(\"round-fork\").OnClick(func() {\n", roundMetricsCopy(locale, "ActionFork"))
+		b.WriteString("                forks.Update(func(n int) int { return n + 1 })\n            })\n        },\n    },\n)\n")
 		b.WriteString("ui.Show(func() bool { return forks.Get() > 0 }, func() {\n")
 		fmt.Fprintf(&b, "    ui.Textf(\"%%s (#%%d)\", %q, forks).Role(ui.RoleStatus)\n})", roundMetricsCopy(locale, "FeedbackForked"))
 		return b.String()

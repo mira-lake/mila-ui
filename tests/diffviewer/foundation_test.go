@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -144,11 +145,12 @@ func TestDiffStatsOmitZero(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			tt := tester(t, func() {
-				diffviewer.DiffStats(diffviewer.DiffStatsOptions{
-					Label:    "File delta",
-					Added:    tc.added,
-					Deleted:  tc.deleted,
-					Status:   diffviewer.StatsComplete,
+				diffviewer.DiffStats(diffviewer.DiffCounts{
+					Added:   tc.added,
+					Deleted: tc.deleted,
+					Status:  diffviewer.StatsComplete,
+				}, diffviewer.DiffStatsOptions{
+					Label:    prop.Str("File delta"),
 					Variant:  tc.variant,
 					OmitZero: tc.omitZero,
 				})
@@ -223,10 +225,13 @@ func TestDiffViewerShowScopeContext(t *testing.T) {
 		showScope := ui.NewSignal(true)
 		rev := ui.NewSignal(uint64(0))
 		tt := tester(t, func() {
-			diffviewer.DiffViewer(&d, diffviewer.Options{RevisionFunc: rev.Get,
-				HideHeader:           true,
-				HideStatus:           true,
-				ShowScopeContextFunc: showScope.Get,
+			ui.DynamicOn(showScope.Get, func(show bool) {
+				diffviewer.DiffViewer(&d, diffviewer.Options{
+					Revision:         rev.Get,
+					HideHeader:       true,
+					HideStatus:       true,
+					ShowScopeContext: show,
+				})
 			})
 		}, 680, 600)
 		tt.SetLocale("en")

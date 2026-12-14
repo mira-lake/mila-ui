@@ -17,53 +17,64 @@ import (
 	"github.com/mira-lake/mila-ui/ui/tabs"
 )
 
-func TestTabAddVisibilityRetainsContentAndCancelsPress(t *testing.T) {
-	selected := ui.NewSignal("a")
-	hide := ui.NewSignal(false)
-	var builds, added int
+func TestTabHideAddButtonStaticOmitsAddButton(t *testing.T) {
 	items := []tabs.Item{
-		{ID: "a", Label: "Alpha", Content: func() { builds++; ui.Text("Draft") }},
+		{ID: "a", Label: "Alpha", Content: func() { ui.Text("Draft") }},
 		{ID: "b", Label: "Beta"},
 		{ID: "c", Label: "Gamma"},
 	}
-	h := testkit.New(t, func() {
-		tabs.Tabs(selected, items, tabs.Options{
-			Variant:           tabs.Deck,
-			Overflow:          tabs.TabOverflowCompress,
-			Compact:           true,
-			HideAddButton:     true,
-			HideAddButtonFunc: hide.Get,
-			OnAdd:             func() { added++ },
-			ReduceMotion:      true,
-		})
-	}, testkit.WithSize(480, 200))
-	h.SetLocale("en")
-	layout := func(visible bool) (float32, ui.Point) {
-		t.Helper()
+
+	// HideAddButton: true omits the add button even when OnAdd is provided.
+	var hiddenW float32
+	{
+		selected := ui.NewSignal("a")
+		h := testkit.New(t, func() {
+			tabs.Tabs(selected, items, tabs.Options{
+				Variant:       tabs.Deck,
+				Overflow:      tabs.TabOverflowCompress,
+				Compact:       true,
+				HideAddButton: true,
+				OnAdd:         func() { t.Fatal("hidden add button fired") },
+			})
+		}, testkit.WithSize(480, 200), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.SettleFrames(3)
+		if _, found := h.AccessByRole(ui.RoleButton, "Add tab"); found {
+			t.Fatal("add button rendered despite HideAddButton: true")
+		}
+		tab, ok := h.AccessByRole(ui.RoleTab, "Alpha")
+		if !ok || tab.Bounds.W <= 0 || !h.HasText("Draft") {
+			t.Fatalf("tab bounds=%v missing content", tab.Bounds)
+		}
+		hiddenW = tab.Bounds.W
+	}
+
+	// HideAddButton: false shows the add button, shrinks compressed tabs accordingly, and fires OnAdd.
+	{
+		selected := ui.NewSignal("a")
+		added := 0
+		h := testkit.New(t, func() {
+			tabs.Tabs(selected, items, tabs.Options{
+				Variant:  tabs.Deck,
+				Overflow: tabs.TabOverflowCompress,
+				Compact:  true,
+				OnAdd:    func() { added++ },
+			})
+		}, testkit.WithSize(480, 200), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
 		h.SettleFrames(3)
 		add, found := h.AccessByRole(ui.RoleButton, "Add tab")
 		tab, ok := h.AccessByRole(ui.RoleTab, "Alpha")
-		if !ok || tab.Bounds.W <= 0 || found != visible || found && (add.Disabled || add.Offscreen) {
-			t.Fatalf("tab bounds=%v, add present=%v want %v", tab.Bounds, found, visible)
+		if !ok || !found || add.Disabled || add.Offscreen {
+			t.Fatalf("expected visible add button: found=%v add=%+v", found, add)
 		}
-		if selected.Peek() != "a" || builds != 1 || !h.HasText("Draft") {
-			t.Fatalf("lost active content, selection=%q builds=%d", selected.Peek(), builds)
+		if hiddenW <= tab.Bounds.W {
+			t.Fatalf("expected hidden-add tab width (%.1f) > shown-add width (%.1f)", hiddenW, tab.Bounds.W)
 		}
-		return tab.Bounds.W, add.Bounds.Center()
-	}
-	shownWidth, target := layout(true)
-	h.Press(target, 0)
-	hide.Set(true)
-	hiddenWidth, _ := layout(false)
-	hide.Set(false)
-	restoredWidth, restored := layout(true)
-	h.Release(restored)
-	if hiddenWidth <= shownWidth || restoredWidth != shownWidth || added != 0 {
-		t.Fatalf("widths %.1f, %.1f, %.1f, stale presses=%d", shownWidth, hiddenWidth, restoredWidth, added)
-	}
-	h.ClickAt(restored)
-	if added != 1 {
-		t.Fatalf("expected one fresh add request, got %d", added)
+		h.ClickAt(add.Bounds.Center())
+		if added != 1 {
+			t.Fatalf("expected one add request, got %d", added)
+		}
 	}
 }
 
@@ -87,12 +98,11 @@ func TestTabOverflowCompressTwoTabsAddButtonHugsLastTab(t *testing.T) {
 							}
 							return items
 						}, tabs.Options{
-							Variant:      variant,
-							Overflow:     tabs.TabOverflowCompress,
-							Compact:      compact,
-							ReduceMotion: true,
-							OnAdd:        func() {},
-							OnClose:      func(string) {},
+							Variant:  variant,
+							Overflow: tabs.TabOverflowCompress,
+							Compact:  compact,
+							OnAdd:    func() {},
+							OnClose:  func(string) {},
 							Trailing: func() {
 								button.IconButton("Strip action", icons.Settings(), button.Style{
 									Variant: button.Quiet,
@@ -192,15 +202,14 @@ func TestTabOverflowCompressProgressiveSheddingAndExtremeOverflow(t *testing.T) 
 		tabs.Tabs(selected, func() []tabs.Item {
 			return makeItems(count.Get())
 		}, tabs.Options{
-			Variant:      tabs.Deck,
-			Overflow:     tabs.TabOverflowCompress,
-			Compact:      true,
-			ReduceMotion: true,
-			OnAdd:        func() {},
-			OnClose:      func(id string) { closed = append(closed, id) },
-			Search:       &tabs.TabSearchOptions{Label: "Search tabs"},
+			Variant:  tabs.Deck,
+			Overflow: tabs.TabOverflowCompress,
+			Compact:  true,
+			OnAdd:    func() {},
+			OnClose:  func(id string) { closed = append(closed, id) },
+			Search:   &tabs.TabSearchOptions{Label: prop.Str("Search tabs")},
 		})
-	}, testkit.WithSize(hostW, 240))
+	}, testkit.WithSize(hostW, 240), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	setCount := func(n int) {
@@ -393,26 +402,24 @@ func TestTabOverflowCompressDynamicTrailingAndEmptyItemsSettle(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		tabs.Tabs(selected, items, tabs.Options{
-			Variant:      tabs.Line,
-			Overflow:     tabs.TabOverflowCompress,
-			Compact:      true,
-			ReduceMotion: true,
-			OnAdd:        func() {},
-			TrailingFunc: func() func() {
-				if showTrailing.Get() {
-					return trailBuilder
-				}
-				return nil
+			Variant:  tabs.Line,
+			Overflow: tabs.TabOverflowCompress,
+			Compact:  true,
+			OnAdd:    func() {},
+			Trailing: func() {
+				ui.Show(showTrailing, trailBuilder)
 			},
 			Search: &tabs.TabSearchOptions{
-				Label: "Search tabs",
-				RecentlyClosed: []tabs.TabSearchEntry{
-					{ID: "closed-1", Label: "Archived Doc", Subtitle: "docs/archive.md"},
+				Label: prop.Str("Search tabs"),
+				RecentlyClosed: func() []tabs.TabSearchEntry {
+					return []tabs.TabSearchEntry{
+						{ID: "closed-1", Label: "Archived Doc", Subtitle: "docs/archive.md"},
+					}
 				},
 				OnRestoreClosed: func(id string) { restored = id },
 			},
 		})
-	}, testkit.WithSize(720, 240))
+	}, testkit.WithSize(720, 240), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Advance(200 * time.Millisecond)
 
@@ -502,9 +509,8 @@ func TestTabSearchPopoverFilterSelectCloseDisabledAndRecent(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		tabs.Tabs(selected, items, tabs.Options{
-			Overflow:     tabs.TabOverflowCompress,
-			Compact:      true,
-			ReduceMotion: true,
+			Overflow: tabs.TabOverflowCompress,
+			Compact:  true,
 			OnClose: func(id string) {
 				closedIDs = append(closedIDs, id)
 				if !allowClose {
@@ -520,15 +526,15 @@ func TestTabSearchPopoverFilterSelectCloseDisabledAndRecent(t *testing.T) {
 				items.Set(cur)
 			},
 			Search: &tabs.TabSearchOptions{
-				Label:              "Search tabs",
-				Placeholder:        "Filter open tabs…",
-				ShortcutHint:       "Ctrl+Shift+A",
-				EnableShortcut:     true,
-				RecentlyClosedFunc: recent.Get,
-				OnRestoreClosed:    func(id string) { restoredID = id },
+				Label:           prop.Str("Search tabs"),
+				Placeholder:     prop.Str("Filter open tabs…"),
+				ShortcutHint:    prop.Str("Ctrl+Shift+A"),
+				EnableShortcut:  true,
+				RecentlyClosed:  recent.Get,
+				OnRestoreClosed: func(id string) { restoredID = id },
 			},
 		})
-	}, testkit.WithSize(900, 560))
+	}, testkit.WithSize(900, 560), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Advance(200 * time.Millisecond)
 
@@ -767,33 +773,30 @@ func TestTabSearchShortcutScopingAndEscapeRestore(t *testing.T) {
 				}},
 				{ID: "a2", Label: "Alpha Two"},
 			}, tabs.Options{
-				Overflow:     tabs.TabOverflowCompress,
-				ReduceMotion: true,
+				Overflow: tabs.TabOverflowCompress,
 				Search: &tabs.TabSearchOptions{
-					Label:          "Search strip A",
+					Label:          prop.Str("Search strip A"),
 					EnableShortcut: true,
-					ShortcutHint:   "Ctrl+Shift+A",
+					ShortcutHint:   prop.Str("Ctrl+Shift+A"),
 				},
 			})
 			tabs.Tabs(selB, []tabs.Item{
 				{ID: "b1", Label: "Beta One"},
 			}, tabs.Options{
-				Overflow:     tabs.TabOverflowCompress,
-				ReduceMotion: true,
+				Overflow: tabs.TabOverflowCompress,
 				Search: &tabs.TabSearchOptions{
-					Label:          "Search strip B",
+					Label:          prop.Str("Search strip B"),
 					EnableShortcut: true,
 				},
 			})
 			tabs.Tabs(selHintOnly, []tabs.Item{
 				{ID: "h1", Label: "Hint Only Tab"},
 			}, tabs.Options{
-				Overflow:     tabs.TabOverflowCompress,
-				ReduceMotion: true,
+				Overflow: tabs.TabOverflowCompress,
 				Search: &tabs.TabSearchOptions{
-					Label:          "Search hint only",
+					Label:          prop.Str("Search hint only"),
 					EnableShortcut: false,
-					ShortcutHint:   "Ctrl+Shift+A",
+					ShortcutHint:   prop.Str("Ctrl+Shift+A"),
 				},
 			})
 			surface.Surface(showModal, surface.Options{Label: prop.Str("Blocking modal")}, nil, func() {
@@ -894,71 +897,81 @@ func TestTabSearchShortcutScopingAndEscapeRestore(t *testing.T) {
 }
 
 func TestTabSearchNilDisabledAndKeyboardCloseFocus(t *testing.T) {
-	selected := ui.NewSignal("one")
-	items := ui.NewSignalFunc([]tabs.Item{
-		{ID: "one", Label: "One", Closable: true},
-		{ID: "two", Label: "Two", Closable: true},
-	}, nil)
-	search := ui.NewSignal[*tabs.TabSearchOptions](nil)
+	t.Run("nil search omits trigger", func(t *testing.T) {
+		selected := ui.NewSignal("one")
+		h := testkit.New(t, func() {
+			tabs.Tabs(selected, []tabs.Item{
+				{ID: "one", Label: "One", Closable: true},
+				{ID: "two", Label: "Two", Closable: true},
+			}, tabs.Options{
+				Overflow: tabs.TabOverflowCompress,
+			})
+		}, testkit.WithSize(600, 360), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Advance(100 * time.Millisecond)
 
-	h := testkit.New(t, func() {
-		tabs.Tabs(selected, items, tabs.Options{
-			Overflow:     tabs.TabOverflowCompress,
-			ReduceMotion: true,
-			SearchFunc:   search.Get,
-			OnClose: func(id string) {
-				cur := slices.Clone(items.Peek())
-				for i := range cur {
-					if cur[i].ID == id {
-						cur = append(cur[:i], cur[i+1:]...)
-						break
-					}
-				}
-				items.Set(cur)
-			},
-		})
-	}, testkit.WithSize(600, 360))
-	h.SetLocale("en")
-	h.Advance(100 * time.Millisecond)
-
-	if _, ok := h.AccessByRole(ui.RoleButton, "Search tabs"); ok {
-		t.Fatal("search trigger rendered when Options.Search is nil")
-	}
-
-	// Enable search, open popover, Tab to Close Two, press Enter: popover stays open and focus stays inside popover.
-	search.Set(&tabs.TabSearchOptions{Label: "Search tabs"})
-	h.Frame()
-	h.Advance(100 * time.Millisecond)
-	trigger, _ := h.AccessByRole(ui.RoleButton, "Search tabs")
-	clickAccess(h, trigger)
-	h.Frame()
-
-	// Tab forward until "Close Two" inside popover has focus.
-	dlg, _ := h.AccessByRole(ui.RoleDialog, "Search tabs")
-	focusedClose := false
-	for range 10 {
-		h.Key(0, ui.KeyTab)
-		if cBtn, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Close Two"); ok && cBtn.Focused {
-			focusedClose = true
-			break
+		if _, ok := h.AccessByRole(ui.RoleButton, "Search tabs"); ok {
+			t.Fatal("search trigger rendered when Options.Search is nil")
 		}
-	}
-	if !focusedClose {
-		t.Fatal("could not Tab to Close Two button inside popover")
-	}
-	h.Key(0, ui.KeyEnter)
-	h.Frame()
-	dlg, ok := h.AccessByRole(ui.RoleDialog, "Search tabs")
-	if !ok {
-		t.Fatal("keyboard close dismissed popover")
-	}
-	if cur := items.Peek(); len(cur) != 1 || cur[0].ID != "one" {
-		t.Fatalf("unexpected items after keyboard close: %+v", cur)
-	}
-	searchBox, ok := accessInRect(h, dlg.Bounds, ui.RoleTextField, "Search tabs")
-	if !ok || !searchBox.Focused {
-		t.Fatalf("focus not recovered to search input after keyboard close: ok=%t info=%+v", ok, searchBox)
-	}
+	})
+
+	t.Run("keyboard close inside popover retains popover and focus", func(t *testing.T) {
+		selected := ui.NewSignal("one")
+		items := ui.NewSignalFunc([]tabs.Item{
+			{ID: "one", Label: "One", Closable: true},
+			{ID: "two", Label: "Two", Closable: true},
+		}, nil)
+
+		h := testkit.New(t, func() {
+			tabs.Tabs(selected, items, tabs.Options{
+				Overflow: tabs.TabOverflowCompress,
+				Search:   &tabs.TabSearchOptions{Label: prop.Str("Search tabs")},
+				OnClose: func(id string) {
+					cur := slices.Clone(items.Peek())
+					for i := range cur {
+						if cur[i].ID == id {
+							cur = append(cur[:i], cur[i+1:]...)
+							break
+						}
+					}
+					items.Set(cur)
+				},
+			})
+		}, testkit.WithSize(600, 360), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Advance(100 * time.Millisecond)
+
+		trigger, _ := h.AccessByRole(ui.RoleButton, "Search tabs")
+		clickAccess(h, trigger)
+		h.Frame()
+
+		// Tab forward until "Close Two" inside popover has focus.
+		dlg, _ := h.AccessByRole(ui.RoleDialog, "Search tabs")
+		focusedClose := false
+		for range 10 {
+			h.Key(0, ui.KeyTab)
+			if cBtn, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Close Two"); ok && cBtn.Focused {
+				focusedClose = true
+				break
+			}
+		}
+		if !focusedClose {
+			t.Fatal("could not Tab to Close Two button inside popover")
+		}
+		h.Key(0, ui.KeyEnter)
+		h.Frame()
+		dlg, ok := h.AccessByRole(ui.RoleDialog, "Search tabs")
+		if !ok {
+			t.Fatal("keyboard close dismissed popover")
+		}
+		if cur := items.Peek(); len(cur) != 1 || cur[0].ID != "one" {
+			t.Fatalf("unexpected items after keyboard close: %+v", cur)
+		}
+		searchBox, ok := accessInRect(h, dlg.Bounds, ui.RoleTextField, "Search tabs")
+		if !ok || !searchBox.Focused {
+			t.Fatalf("focus not recovered to search input after keyboard close: ok=%t info=%+v", ok, searchBox)
+		}
+	})
 }
 
 func TestTabSearchSelectRevealsExtremeOverflowTab(t *testing.T) {
@@ -973,13 +986,12 @@ func TestTabSearchSelectRevealsExtremeOverflowTab(t *testing.T) {
 	selected := ui.NewSignal("0")
 	h := testkit.New(t, func() {
 		tabs.Tabs(selected, items, tabs.Options{
-			Overflow:     tabs.TabOverflowCompress,
-			Compact:      true,
-			ReduceMotion: true,
-			OnAdd:        func() {},
-			Search:       &tabs.TabSearchOptions{Label: "Search tabs"},
+			Overflow: tabs.TabOverflowCompress,
+			Compact:  true,
+			OnAdd:    func() {},
+			Search:   &tabs.TabSearchOptions{Label: prop.Str("Search tabs")},
 		})
-	}, testkit.WithSize(640, 420))
+	}, testkit.WithSize(640, 420), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Advance(200 * time.Millisecond)
 
@@ -1009,13 +1021,14 @@ func TestTabSearchLeadingTriggerRTLAndChineseLocale(t *testing.T) {
 	selected := ui.NewSignal("a")
 	h := testkit.New(t, func() {
 		tabs.Tabs(selected, []tabs.Item{{ID: "a", Label: "首页"}}, tabs.Options{
-			Overflow:     tabs.TabOverflowCompress,
-			ReduceMotion: true,
+			Overflow: tabs.TabOverflowCompress,
 			Search: &tabs.TabSearchOptions{
-				RecentlyClosed: []tabs.TabSearchEntry{{ID: "r1", Label: "历史记录"}},
+				RecentlyClosed: func() []tabs.TabSearchEntry {
+					return []tabs.TabSearchEntry{{ID: "r1", Label: "历史记录"}}
+				},
 			},
 		})
-	}, testkit.WithSize(640, 400))
+	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 	h.SetLocale("zh-Hans")
 	h.SetDirection(ui.RightToLeft)
 	h.Advance(200 * time.Millisecond)
@@ -1065,12 +1078,11 @@ func TestTabOverflowCompressDragReorderRelaxedAndCompressed(t *testing.T) {
 			var gotTo, calls int
 			h := testkit.New(t, func() {
 				tabs.Tabs(selected, items, tabs.Options{
-					Variant:      tabs.Deck,
-					Overflow:     tabs.TabOverflowCompress,
-					Compact:      true,
-					ReduceMotion: true,
-					OnAdd:        func() {},
-					Search:       &tabs.TabSearchOptions{Label: "Search tabs"},
+					Variant:  tabs.Deck,
+					Overflow: tabs.TabOverflowCompress,
+					Compact:  true,
+					OnAdd:    func() {},
+					Search:   &tabs.TabSearchOptions{Label: prop.Str("Search tabs")},
 					OnReorder: func(id string, to int) {
 						gotID, gotTo = id, to
 						calls++
@@ -1083,7 +1095,7 @@ func TestTabOverflowCompressDragReorderRelaxedAndCompressed(t *testing.T) {
 						}
 					},
 				})
-			}, testkit.WithSize(tc.hostW, 180))
+			}, testkit.WithSize(tc.hostW, 180), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			h.Advance(200 * time.Millisecond)
 
@@ -1127,15 +1139,14 @@ func TestTabsOnSelectAndSubtitleTooltip(t *testing.T) {
 	}
 	h := testkit.New(t, func() {
 		tabs.Tabs(selected, items, tabs.Options{
-			Variant:      tabs.Deck,
-			Overflow:     tabs.TabOverflowCompress,
-			Compact:      true,
-			ReduceMotion: true,
-			Search:       &tabs.TabSearchOptions{Label: "Search tabs"},
-			OnSelect:     func(id string) { activations = append(activations, id) },
-			OnClose:      func(string) {},
+			Variant:  tabs.Deck,
+			Overflow: tabs.TabOverflowCompress,
+			Compact:  true,
+			Search:   &tabs.TabSearchOptions{Label: prop.Str("Search tabs")},
+			OnSelect: func(id string) { activations = append(activations, id) },
+			OnClose:  func(string) {},
 		})
-	}, testkit.WithSize(640, 200))
+	}, testkit.WithSize(640, 200), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 	h.Frame()

@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/breadcrumb"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 var breadcrumbIDs = []string{"breadcrumb-basic", "breadcrumb-separator", "breadcrumb-icons", "breadcrumb-dropdown", "breadcrumb-collapsed"}
@@ -69,8 +70,8 @@ func breadcrumbItems(index int, language, ref string) []breadcrumb.Item {
 	return items
 }
 
-func breadcrumbOptions(index int, d *breadcrumbDemo, language string) breadcrumb.Options {
-	o := breadcrumb.Options{Label: breadcrumbCopy(language, "Navigation"), DisabledFunc: d.disabled().Get}
+func breadcrumbOptions(index int, language string) breadcrumb.Options {
+	o := breadcrumb.Options{Label: prop.Str(breadcrumbCopy(language, "Navigation"))}
 	if index == 1 {
 		o.Separator = "·"
 	}
@@ -82,7 +83,7 @@ func breadcrumbOptions(index int, d *breadcrumbDemo, language string) breadcrumb
 
 func renderBreadcrumb(index int, d *breadcrumbDemo, ref string) {
 	c := ui.Current()
-	breadcrumb.Breadcrumb(breadcrumbItems(index, c.Locale(), ref), breadcrumbOptions(index, d, c.Locale()))
+	breadcrumb.Breadcrumb(breadcrumbItems(index, c.Locale(), ref), breadcrumbOptions(index, c.Locale())).Disabled(d.disabled().Get)
 }
 
 func breadcrumbCode(index int, d *breadcrumbDemo, language, ref string) string {
@@ -94,8 +95,8 @@ func breadcrumbCode(index int, d *breadcrumbDemo, language, ref string) string {
 		var b strings.Builder
 		b.WriteString("items := []breadcrumb.Item{\n")
 		writeBreadcrumbItems(&b, breadcrumbItems(index, language, ref), "    ")
-		o := breadcrumbOptions(index, d, language)
-		fmt.Fprintf(&b, "}\nbreadcrumb.Breadcrumb(items, breadcrumb.Options{Label: %q, Disabled: %t, Separator: %q, MaxItems: %d})", o.Label, key.disabled, o.Separator, o.MaxItems)
+		o := breadcrumbOptions(index, language)
+		fmt.Fprintf(&b, "}\nbreadcrumb.Breadcrumb(items, breadcrumb.Options{Label: prop.Str(%q), Separator: %q, MaxItems: %d}).Disabled(%t)", breadcrumbCopy(language, "Navigation"), o.Separator, o.MaxItems, key.disabled)
 		return b.String()
 	})
 }

@@ -27,7 +27,7 @@ func TestToolbarOLEDToggleContrast(t *testing.T) {
 					{ID: "folder", Label: "Folder", Icon: icons.Folder()},
 					{ID: "extra", Label: "Extra", Icon: icons.Play()},
 				}},
-			}, toolbar.Options{Width: 112, ReduceMotion: true})
+			}, toolbar.Options{Width: 112})
 		})
 	}, testkit.WithSize(240, 80), testkit.WithAppearanceOptions(opt), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
 	tt := h.Tester

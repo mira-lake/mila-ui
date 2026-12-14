@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,12 +23,11 @@ func TestTabsLineOLEDSelectedUsesCanvasWithoutGrayFill(t *testing.T) {
 				{ID: "metrics", Label: "Metrics"},
 				{ID: "logs", Label: "Logs"},
 			}, tabs.Options{
-				Label:        "Workspace",
-				Variant:      tabs.Line,
-				ReduceMotion: true,
+				Label:   prop.Str("Workspace"),
+				Variant: tabs.Line,
 			})
 		})
-	}, testkit.WithSize(420, 140), testkit.WithMode(theme.AppearanceBlack))
+	}, testkit.WithSize(420, 140), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
 	h.Frame()
 	img := h.Image()
 

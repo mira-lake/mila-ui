@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -33,7 +34,7 @@ func TestPickerSearchMatchHighlightAcrossAppearances(t *testing.T) {
 					})).
 					Children(func() {
 						picker.Select(selected, choices, picker.SelectOptions{
-							Label:       "Model",
+							Label:       prop.Str("Model"),
 							Query:       query,
 							PopupSearch: true,
 						})
@@ -76,7 +77,7 @@ func TestMultiSelectEnterPreservesHighlightIndex(t *testing.T) {
 			ids := ui.NewSignalFunc([]string(nil), slices.Equal)
 			query := ui.NewSignal("")
 			h := testkit.New(t, func() {
-				o := picker.SelectOptions{Label: "Tags", PopupSearch: tc.popupSearch}
+				o := picker.SelectOptions{Label: prop.Str("Tags"), PopupSearch: tc.popupSearch}
 				if tc.withQuery {
 					o.Query = query
 				}
@@ -114,7 +115,7 @@ func TestPickerIconlessAndTreeMultiLabelAlignment(t *testing.T) {
 		}
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
-				picker.Select(selected, choices, picker.SelectOptions{Label: "Items"})
+				picker.Select(selected, choices, picker.SelectOptions{Label: prop.Str("Items")})
 			})
 		}, testkit.WithSize(360, 320))
 		pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Items")
@@ -144,7 +145,7 @@ func TestPickerIconlessAndTreeMultiLabelAlignment(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
 				picker.TreeMultiSelect(selected, &state, nodes, picker.TreeMultiSelectOptions{
-					TreeSelectOptions: picker.TreeSelectOptions{Label: "Scope"},
+					TreeSelectOptions: picker.TreeSelectOptions{Label: prop.Str("Scope")},
 				})
 			})
 		}, testkit.WithSize(360, 320))
@@ -191,7 +192,7 @@ func TestFilteredInlineMultiSelectTwoEntersToggleSameOption(t *testing.T) {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
 			picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
 				SelectOptions: picker.SelectOptions{
-					Label: "Tags",
+					Label: prop.Str("Tags"),
 					Query: query,
 				},
 			})
@@ -232,7 +233,7 @@ func TestPickerAdversarialOptionKeys(t *testing.T) {
 	}
 	kit := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
-			picker.Select(selected, choices, picker.SelectOptions{Label: "Safe", Query: query, PopupSearch: true})
+			picker.Select(selected, choices, picker.SelectOptions{Label: prop.Str("Safe"), Query: query, PopupSearch: true})
 		})
 	}, testkit.WithSize(360, 320))
 	pickerClickRole(t, kit.Tester, ui.RolePopUpButton, "Safe")

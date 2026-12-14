@@ -189,42 +189,46 @@ func (s *State) renderNavRail(locale string, chrome ChromeStyle, bg style.Color,
 		s.observeWorkspace()
 		return s.activeRailID
 	})
-	sidebar.NavRail(items, sidebar.NavRailOptions{
-		Label:        wbText(locale, "导航轨", "Navigation Rail"),
-		ActiveIDFunc: active.Get,
-		Width:        shellRailWidth,
-		HeaderHeight: shellHeaderHeight,
-		FooterHeight: shellFooterHeight,
-		ReduceMotion: reduced,
-		TopHeader:    topHeader,
-		Middle: func() {
-			ui.Box().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(80)).Children(func() {
-				mode := ui.NewSignal(uint8(s.quotaDisplayMode))
-				pools := s.quotaRefresh.bind(locale, s.quotaPools)
-				quotapool.Rail(&s.quotaRail, pools, quotapool.RailOptions{
-					Width:           shellRailWidth,
-					PoolSize:        railQuotaPoolSize,
-					Variant:         quotapool.VariantSubmergedLogo,
-					AlignBottom:     true,
-					ReduceMotion:    reduced,
-					DisplayModeFunc: func() quotapool.DisplayMode { return quotapool.DisplayMode(mode.Get()) },
-					OnDisplayModeChange: func(next quotapool.DisplayMode) {
-						s.quotaDisplayMode = next
-						mode.Set(uint8(next))
-					},
-					OnRefresh: func(pool quotapool.Pool) {
-						if !s.closed {
-							s.quotaRefresh.start(pool.ID)
-						}
-					},
-				}).Key("wb-rail-quotapool")
-			})
-		},
-		LowerItems: []sidebar.NavRailItem{
-			item(railIDUsage, wbText(locale, "用量", "Usage"), icons.Gauge()),
-		},
-		FooterItems: []sidebar.NavRailItem{
-			item(railIDSettings, wbText(locale, "设置", "Settings"), icons.Settings()),
-		},
-	}).Key("wb-nav-rail").Style(navSurface(bg))
+	wbWithReduced(reduced, func() {
+		sidebar.NavRail(items, sidebar.NavRailOptions{
+			ActiveID:     active.Get,
+			Width:        shellRailWidth,
+			HeaderHeight: shellHeaderHeight,
+			FooterHeight: shellFooterHeight,
+			TopHeader:    topHeader,
+			Middle: func() {
+				ui.Box().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(80)).Children(func() {
+					mode := ui.NewSignal(uint8(s.quotaDisplayMode))
+					pools := s.quotaRefresh.bind(locale, s.quotaPools)
+					quotapool.Rail(&s.quotaRail, pools, quotapool.RailOptions{
+						Width:           shellRailWidth,
+						PoolSize:        railQuotaPoolSize,
+						Variant:         quotapool.VariantSubmergedLogo,
+						AlignBottom:     true,
+						ReduceMotion:    reduced,
+						DisplayModeFunc: func() quotapool.DisplayMode { return quotapool.DisplayMode(mode.Get()) },
+						OnDisplayModeChange: func(next quotapool.DisplayMode) {
+							s.quotaDisplayMode = next
+							mode.Set(uint8(next))
+						},
+						OnRefresh: func(pool quotapool.Pool) {
+							if !s.closed {
+								s.quotaRefresh.start(pool.ID)
+							}
+						},
+					}).Key("wb-rail-quotapool")
+				})
+			},
+			LowerItems: func() []sidebar.NavRailItem {
+				return []sidebar.NavRailItem{
+					item(railIDUsage, wbText(locale, "用量", "Usage"), icons.Gauge()),
+				}
+			},
+			FooterItems: func() []sidebar.NavRailItem {
+				return []sidebar.NavRailItem{
+					item(railIDSettings, wbText(locale, "设置", "Settings"), icons.Settings()),
+				}
+			},
+		}).Label(wbText(locale, "导航轨", "Navigation Rail")).Key("wb-nav-rail").Style(navSurface(bg))
+	}, style.Height(style.Fill), style.MinHeight(0), style.NoShrink(true))
 }

@@ -353,32 +353,58 @@ func mountToolbar(index int, d *toolbarDemo, locale string, width func() float32
 	if index == 1 {
 		align = toolbar.AlignEnd
 	}
-	o := toolbar.Options{
-		Label: toolbarCopy(locale, fmt.Sprintf("BarLabel%02d", index+1)), Align: align, WidthFunc: width,
-		OverflowSummaryFunc: func() toolbar.OverflowSummary {
-			if d.HideSummary.Get() {
-				return toolbar.OverflowSummaryNone
-			}
-			return toolbar.OverflowSummaryDot
-		},
-		SizeFunc: d.sizeOpt, ChromeFunc: d.Chrome.Get, DisabledFunc: d.Disabled.Get,
-		ReduceMotionFunc: d.Reduced.Get, OnAction: d.recordAction,
+	type barCfg struct {
+		width   float32
+		summary toolbar.OverflowSummary
+		size    theme.ControlSize
+		chrome  bool
 	}
-	if preview {
-		o.ReduceMotionFunc = nil
-		o.ReduceMotion = true
-		if index == 1 {
-			o.Width = 224
+	readCfg := func() barCfg {
+		var w float32
+		if preview {
+			if index == 1 {
+				w = 224
+			}
+		} else if width != nil {
+			w = width()
+		}
+		sum := toolbar.OverflowSummaryDot
+		if d.HideSummary.Get() {
+			sum = toolbar.OverflowSummaryNone
+		}
+		return barCfg{
+			width:   w,
+			summary: sum,
+			size:    d.sizeOpt(),
+			chrome:  d.Chrome.Get(),
 		}
 	}
 	groups := func() []toolbar.Group { return toolbarBuildGroups(locale, index, d) }
-	bar := toolbar.Toolbar(d.Bar, groups, o)
-	if index == 1 {
-		bar.OnShortcut(ui.Ctrl, ui.KeySemicolon, func() {
-			if !d.Disabled.Peek() {
-				d.recordAction("side-chat")
+	mount := func() {
+		ui.DynamicOn(readCfg, func(cfg barCfg) {
+			o := toolbar.Options{
+				Label:           prop.Str(toolbarCopy(locale, fmt.Sprintf("BarLabel%02d", index+1))),
+				Align:           align,
+				Width:           cfg.width,
+				OverflowSummary: cfg.summary,
+				Size:            cfg.size,
+				Chrome:          cfg.chrome,
+				OnAction:        d.recordAction,
+			}
+			bar := toolbar.Toolbar(d.Bar, groups, o).Disabled(d.Disabled.Get)
+			if index == 1 {
+				bar.OnShortcut(ui.Ctrl, ui.KeySemicolon, func() {
+					if !d.Disabled.Peek() {
+						d.recordAction("side-chat")
+					}
+				})
 			}
 		})
+	}
+	if preview {
+		galleryReduced(true, mount)
+	} else {
+		galleryWithReduced(d.Reduced, mount)
 	}
 }
 
@@ -580,10 +606,20 @@ func toolbarCode(index int, d *toolbarDemo, language string) string {
 		if d.Small.Get() {
 			sz = "button.Small"
 		}
+		disabledSuffix := ""
+		if d.Disabled.Get() {
+			disabledSuffix = ".Disabled(true)"
+		}
+		wrapReduced := func(body string) string {
+			if d.Reduced.Get() {
+				return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + body + "\n})"
+			}
+			return body
+		}
 		switch index {
 		case 1:
-			return fmt.Sprintf(
-				"// host.Overview, host.TerminalOpen and host.KeepAwake are boolean signals.\nvar state toolbar.State\ngroups := []toolbar.Group{\n    {ID: \"view\", Items: []toolbar.Item{\n        {ID: \"overview\", Label: %q, Icon: icons.TableProperties(), Variant: toolbar.VariantSubtle, Checked: host.Overview},\n    }},\n    {ID: \"tools\", Items: []toolbar.Item{\n        {ID: \"terminal\", Label: %q, Icon: icons.Terminal(), Checked: host.TerminalOpen},\n        {ID: \"new-terminal\", Label: %q, Icon: icons.SquarePlus()},\n        {ID: \"run-task\", Label: %q, Icon: icons.Play()},\n        {ID: \"open-folder\", Label: %q, Icon: icons.Folder()},\n    }},\n    {ID: \"chat\", Items: []toolbar.Item{\n        {ID: \"side-chat\", Label: %q, Icon: icons.MessageSquare(), Shortcut: &menu.MenuShortcut{Hint: \"Ctrl+;\", Modifiers: ui.Ctrl, Key: ui.KeySemicolon}},\n    }},\n    {ID: \"power\", Items: []toolbar.Item{\n        {ID: \"keep-awake\", Label: %q, Description: %q, Checked: host.KeepAwake, Switch: true},\n    }},\n}\nbar := toolbar.Toolbar(&state, groups, toolbar.Options{\n    Label: %q, Size: %s, Align: toolbar.AlignEnd, Chrome: %t, Disabled: %t, ReduceMotion: %t,\n    OnAction: host.Dispatch,\n})\nif !%t { bar.OnShortcut(ui.Ctrl, ui.KeySemicolon, func() { host.Dispatch(\"side-chat\") }) }",
+			return wrapReduced(fmt.Sprintf(
+				"// host.Overview, host.TerminalOpen and host.KeepAwake are boolean signals.\nvar state toolbar.State\ngroups := []toolbar.Group{\n    {ID: \"view\", Items: []toolbar.Item{\n        {ID: \"overview\", Label: %q, Icon: icons.TableProperties(), Variant: toolbar.VariantSubtle, Checked: host.Overview},\n    }},\n    {ID: \"tools\", Items: []toolbar.Item{\n        {ID: \"terminal\", Label: %q, Icon: icons.Terminal(), Checked: host.TerminalOpen},\n        {ID: \"new-terminal\", Label: %q, Icon: icons.SquarePlus()},\n        {ID: \"run-task\", Label: %q, Icon: icons.Play()},\n        {ID: \"open-folder\", Label: %q, Icon: icons.Folder()},\n    }},\n    {ID: \"chat\", Items: []toolbar.Item{\n        {ID: \"side-chat\", Label: %q, Icon: icons.MessageSquare(), Shortcut: &menu.MenuShortcut{Hint: \"Ctrl+;\", Modifiers: ui.Ctrl, Key: ui.KeySemicolon}},\n    }},\n    {ID: \"power\", Items: []toolbar.Item{\n        {ID: \"keep-awake\", Label: %q, Description: %q, Checked: host.KeepAwake, Switch: true},\n    }},\n}\nbar := toolbar.Toolbar(&state, groups, toolbar.Options{\n    Label: prop.Str(%q), Size: %s, Align: toolbar.AlignEnd, Chrome: %t,\n    OnAction: host.Dispatch,\n})%s\nif !%t { bar.OnShortcut(ui.Ctrl, ui.KeySemicolon, func() { host.Dispatch(\"side-chat\") }) }",
 				toolbarCopy(language, "ActOverview"),
 				toolbarCopy(language, "ActTerminal"),
 				toolbarCopy(language, "ActNewTerminal"),
@@ -593,43 +629,43 @@ func toolbarCode(index int, d *toolbarDemo, language string) string {
 				toolbarCopy(language, "ActKeepAwake"),
 				toolbarCopy(language, "ActKeepAwakeDesc"),
 				toolbarCopy(language, "BarLabel02"),
-				sz, d.Chrome.Get(), d.Disabled.Get(), d.Reduced.Get(), d.Disabled.Get(),
-			)
+				sz, d.Chrome.Get(), disabledSuffix, d.Disabled.Get(),
+			))
 		case 2:
 			sum := "toolbar.OverflowSummaryDot"
 			if d.HideSummary.Get() {
 				sum = "toolbar.OverflowSummaryNone"
 			}
-			return fmt.Sprintf(
-				"var state toolbar.State\nreviewBadge := badge.Item{Count: %d, Tone: badge.BadgeBrand, Label: %q}\nrunnerBadge := badge.Item{Presence: host.RunnerPresence, Dot: host.RunnerPresence != badge.PresenceNone, Anchor: badge.BadgeBottomEnd, Overlap: badge.BadgeCircular}\nalertBadge := badge.Item{Dot: true, Invisible: !host.AlertUnread, Tone: badge.BadgeDanger}\ngroups := []toolbar.Group{\n    {ID: \"triage\", Items: []toolbar.Item{\n        {ID: \"reviews\", Label: %q, Icon: icons.MessageSquare(), ShowLabel: true, Badge: &reviewBadge},\n        {ID: \"runner\", Label: %q, Icon: icons.Server(), ShowLabel: true, IconBadge: &runnerBadge},\n    }},\n    {ID: \"signals\", Items: []toolbar.Item{\n        {ID: \"alerts\", Label: %q, Icon: icons.Bell(), IconBadge: &alertBadge},\n    }},\n}\ntoolbar.Toolbar(&state, groups, toolbar.Options{\n    Label: %q, OverflowSummary: %s, Size: %s, Chrome: %t, Disabled: %t, ReduceMotion: %t, OnAction: host.Dispatch,\n})",
+			return wrapReduced(fmt.Sprintf(
+				"var state toolbar.State\nreviewBadge := badge.Item{Count: %d, Tone: badge.BadgeBrand, Label: %q}\nrunnerBadge := badge.Item{Presence: host.RunnerPresence, Dot: host.RunnerPresence != badge.PresenceNone, Anchor: badge.BadgeBottomEnd, Overlap: badge.BadgeCircular}\nalertBadge := badge.Item{Dot: true, Invisible: !host.AlertUnread, Tone: badge.BadgeDanger}\ngroups := []toolbar.Group{\n    {ID: \"triage\", Items: []toolbar.Item{\n        {ID: \"reviews\", Label: %q, Icon: icons.MessageSquare(), ShowLabel: true, Badge: &reviewBadge},\n        {ID: \"runner\", Label: %q, Icon: icons.Server(), ShowLabel: true, IconBadge: &runnerBadge},\n    }},\n    {ID: \"signals\", Items: []toolbar.Item{\n        {ID: \"alerts\", Label: %q, Icon: icons.Bell(), IconBadge: &alertBadge},\n    }},\n}\ntoolbar.Toolbar(&state, groups, toolbar.Options{\n    Label: prop.Str(%q), OverflowSummary: %s, Size: %s, Chrome: %t, OnAction: host.Dispatch,\n})%s",
 				d.ReviewCount.Get(),
 				toolbarCopy(language, "BadgeReviewsLabel"),
 				toolbarCopy(language, "ActReviews"),
 				toolbarCopy(language, "ActRunnerHealth"),
 				toolbarCopy(language, "ActAlerts"),
 				toolbarCopy(language, "BarLabel03"),
-				sum, sz, d.Chrome.Get(), d.Disabled.Get(), d.Reduced.Get(),
-			)
+				sum, sz, d.Chrome.Get(), disabledSuffix,
+			))
 		case 3:
-			return fmt.Sprintf(
-				"var state toolbar.State\ngroups := []toolbar.Group{\n    {ID: \"prepare\", Items: []toolbar.Item{\n        {ID: \"format\", Label: %q, Icon: icons.SlidersHorizontal(), ShowLabel: true},\n        {ID: \"target\", Label: %q, Icon: icons.Folder(), ShowLabel: true, Children: targetMenuGroups},\n    }},\n    {ID: \"execute\", Items: []toolbar.Item{\n        {ID: \"run-pipeline\", Label: %q, Icon: icons.Play(), ShowLabel: true, Pinned: true, Variant: toolbar.VariantPrimary},\n    }},\n}\ntoolbar.Toolbar(&state, groups, toolbar.Options{\n    Label: %q, Size: %s, Chrome: %t, Disabled: %t, ReduceMotion: %t, OnAction: host.Dispatch,\n})",
+			return wrapReduced(fmt.Sprintf(
+				"var state toolbar.State\ngroups := []toolbar.Group{\n    {ID: \"prepare\", Items: []toolbar.Item{\n        {ID: \"format\", Label: %q, Icon: icons.SlidersHorizontal(), ShowLabel: true},\n        {ID: \"target\", Label: %q, Icon: icons.Folder(), ShowLabel: true, Children: targetMenuGroups},\n    }},\n    {ID: \"execute\", Items: []toolbar.Item{\n        {ID: \"run-pipeline\", Label: %q, Icon: icons.Play(), ShowLabel: true, Pinned: true, Variant: toolbar.VariantPrimary},\n    }},\n}\ntoolbar.Toolbar(&state, groups, toolbar.Options{\n    Label: prop.Str(%q), Size: %s, Chrome: %t, OnAction: host.Dispatch,\n})%s",
 				toolbarCopy(language, "ActFormat"),
 				toolbarCopy(language, "ActTarget", map[string]any{"env": toolbarEnvLabel(language, d.TargetEnv.Get())}),
 				toolbarCopy(language, "ActRunPipeline"),
 				toolbarCopy(language, "BarLabel04"),
-				sz, d.Chrome.Get(), d.Disabled.Get(), d.Reduced.Get(),
-			)
+				sz, d.Chrome.Get(), disabledSuffix,
+			))
 		default:
-			return fmt.Sprintf(
-				"var state toolbar.State\ngroups := []toolbar.Group{\n    {ID: \"session\", Items: []toolbar.Item{\n        {ID: \"overview\", Label: %q, Icon: icons.TableProperties(), Variant: toolbar.VariantSubtle},\n        {ID: \"run-checks\", Label: %q, Icon: icons.Play(), ShowLabel: true},\n    }},\n    {ID: \"workspace\", Items: []toolbar.Item{\n        {ID: \"switch-branch\", Label: %q, Icon: icons.GitBranch(), ShowLabel: true},\n        {ID: \"audit-policy\", Label: %q, Icon: icons.Lock(), Disabled: true},\n    }},\n    {ID: \"danger\", Items: []toolbar.Item{\n        {ID: \"clear-cache\", Label: %q, Icon: icons.Trash2(), ShowLabel: true, Danger: true},\n    }},\n}\ntoolbar.Toolbar(&state, groups, toolbar.Options{\n    Label: %q, Size: %s, Chrome: %t, Disabled: %t, ReduceMotion: %t,\n    OnAction: host.Dispatch,\n})",
+			return wrapReduced(fmt.Sprintf(
+				"var state toolbar.State\ngroups := []toolbar.Group{\n    {ID: \"session\", Items: []toolbar.Item{\n        {ID: \"overview\", Label: %q, Icon: icons.TableProperties(), Variant: toolbar.VariantSubtle},\n        {ID: \"run-checks\", Label: %q, Icon: icons.Play(), ShowLabel: true},\n    }},\n    {ID: \"workspace\", Items: []toolbar.Item{\n        {ID: \"switch-branch\", Label: %q, Icon: icons.GitBranch(), ShowLabel: true},\n        {ID: \"audit-policy\", Label: %q, Icon: icons.Lock(), Disabled: true},\n    }},\n    {ID: \"danger\", Items: []toolbar.Item{\n        {ID: \"clear-cache\", Label: %q, Icon: icons.Trash2(), ShowLabel: true, Danger: true},\n    }},\n}\ntoolbar.Toolbar(&state, groups, toolbar.Options{\n    Label: prop.Str(%q), Size: %s, Chrome: %t,\n    OnAction: host.Dispatch,\n})%s",
 				toolbarCopy(language, "ActOverview"),
 				toolbarCopy(language, "ActRunChecks"),
 				toolbarCopy(language, "ActSwitchBranch"),
 				toolbarCopy(language, "ActAuditPolicy"),
 				toolbarCopy(language, "ActClearCache"),
 				toolbarCopy(language, "BarLabel01"),
-				sz, d.Chrome.Get(), d.Disabled.Get(), d.Reduced.Get(),
-			)
+				sz, d.Chrome.Get(), disabledSuffix,
+			))
 		}
 	})
 }

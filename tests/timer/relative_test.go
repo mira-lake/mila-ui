@@ -15,16 +15,15 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
 func TestRelativeTimeCopyReceiptFollowsDateSnapshot(t *testing.T) {
 	event := ui.NewSignalFunc(time.Date(2032, 6, 18, 12, 0, 0, 0, time.UTC), nil)
 	tt := testkit.New(t, func() {
-		timer.RelativeTime(timer.RelativeTimeOptions{
-			TimeFunc: event.Get,
-			NowFunc:  event.Get,
-			Label:    "Updated",
+		timer.RelativeTime(event.Get, event.Get, timer.RelativeTimeOptions{
+			Label: prop.Str("Updated"),
 		})
 	}, testkit.WithSize(360, 200))
 	tt.SetLocale("en")
@@ -163,10 +162,8 @@ func TestRelativeTimeLiveDetailReplacement(t *testing.T) {
 	labelSig := ui.NewSignal("Updated")
 
 	tt := testkit.New(t, func() {
-		timer.RelativeTime(timer.RelativeTimeOptions{
-			LabelFunc: labelSig.Get,
-			TimeFunc:  timeSig.Get,
-			NowFunc:   nowSig.Get,
+		timer.RelativeTime(timeSig.Get, nowSig.Get, timer.RelativeTimeOptions{
+			Label: labelSig.Get,
 		})
 	}, testkit.WithSize(340, 240))
 	tt.SetLocale("en")
@@ -240,10 +237,8 @@ func TestRelativeTimeSelectableDSTDetails(t *testing.T) {
 	timeSig := ui.NewSignalFunc(first, nil)
 	nowSig := ui.NewSignalFunc(first.Add(2*time.Hour), nil)
 	tt := testkit.New(t, func() {
-		timer.RelativeTime(timer.RelativeTimeOptions{
-			TimeFunc: timeSig.Get,
-			NowFunc:  nowSig.Get,
-			Label:    "Updated",
+		timer.RelativeTime(timeSig.Get, nowSig.Get, timer.RelativeTimeOptions{
+			Label: prop.Str("Updated"),
 		})
 	}, testkit.WithSize(340, 240))
 	tt.SetLocale("en")
@@ -285,13 +280,11 @@ func TestRelativeTimeKeyedOwnersAndIdle(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Children(func() {
 			ui.For(order, func(k string) string { return k }, func(key string) {
-				timer.RelativeTime(timer.RelativeTimeOptions{
-					Label: key,
-					TimeFunc: func() time.Time {
-						idx := max(0, slices.Index(order.Get(), key))
-						return event.Add(time.Duration(idx) * time.Hour)
-					},
-					Now: event,
+				timer.RelativeTime(func() time.Time {
+					idx := max(0, slices.Index(order.Get(), key))
+					return event.Add(time.Duration(idx) * time.Hour)
+				}, constTime(event), timer.RelativeTimeOptions{
+					Label: prop.Str(key),
 				}).Disabled(disabled)
 			})
 		})
@@ -301,7 +294,7 @@ func TestRelativeTimeKeyedOwnersAndIdle(t *testing.T) {
 		t.Fatal(err)
 	}
 	other := testkit.New(t, func() {
-		timer.RelativeTime(timer.RelativeTimeOptions{Label: "second", Time: event, Now: event})
+		timer.RelativeTime(constTime(event), constTime(event), timer.RelativeTimeOptions{Label: prop.Str("second")})
 	}, testkit.WithSize(340, 240))
 	if a, _ := other.AccessByRole(ui.RoleButton, "second"); a.Expanded {
 		t.Fatal("open state crossed windows")
@@ -342,8 +335,8 @@ func TestRelativeTimeEscapeDismissesFocusedDetail(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Gap(100)).Children(func() {
 			for i, label := range []string{"First event", "Second event"} {
-				timer.RelativeTime(timer.RelativeTimeOptions{
-					Label: label, Time: firstEvent.Add(time.Duration(i) * time.Hour), Now: firstEvent,
+				timer.RelativeTime(constTime(firstEvent.Add(time.Duration(i)*time.Hour)), constTime(firstEvent), timer.RelativeTimeOptions{
+					Label: prop.Str(label),
 				})
 			}
 			ui.Button("Destination")
@@ -432,7 +425,7 @@ func TestRelativeTimeHostOverrides(t *testing.T) {
 		}
 	}
 	tt := testkit.New(t, func() {
-		timer.RelativeTime(timer.RelativeTimeOptions{Time: now.Add(-time.Minute), Now: now})
+		timer.RelativeTime(constTime(now.Add(-time.Minute)), constTime(now), timer.RelativeTimeOptions{})
 	}, testkit.WithSize(340, 240))
 	a, ok := tt.AccessByRole(ui.RoleButton, "事件时间")
 	if !ok || a.Value != "1m" {
@@ -460,10 +453,8 @@ func TestRelativeTimeCallerClockNativeDetailsAndLifetime(t *testing.T) {
 	shown := ui.NewSignal(true)
 	tt := testkit.New(t, func() {
 		ui.Show(shown, func() {
-			timer.RelativeTime(timer.RelativeTimeOptions{
-				Label:   "Updated",
-				Time:    event,
-				NowFunc: nowSig.Get,
+			timer.RelativeTime(constTime(event), nowSig.Get, timer.RelativeTimeOptions{
+				Label: prop.Str("Updated"),
 			})
 		})
 	}, testkit.WithSize(280, 180))
@@ -533,10 +524,8 @@ func TestRelativeTimeDetailSeparatesAnnotationAndCopiesDate(t *testing.T) {
 	event := time.Date(2032, 6, 18, 14, 0, 0, 0, time.UTC)
 	observed := ui.NewSignalFunc(event.Add(-2*time.Hour), nil)
 	tt := testkit.New(t, func() {
-		timer.RelativeTime(timer.RelativeTimeOptions{
-			Label:   "Updated",
-			Time:    event,
-			NowFunc: observed.Get,
+		timer.RelativeTime(constTime(event), observed.Get, timer.RelativeTimeOptions{
+			Label: prop.Str("Updated"),
 		})
 	}, testkit.WithSize(360, 260))
 	tt.SetLocale("en")

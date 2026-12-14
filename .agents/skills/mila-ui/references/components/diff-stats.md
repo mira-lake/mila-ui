@@ -15,17 +15,17 @@ Standalone inline change-statistics readouts (`StatsNumbers`, `StatsBar` five-ce
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/diffviewer`.
-- Primary calls: `diffviewer.DiffStats(o)` for static snapshots and `diffviewer.DiffStatsFunc(read)` (e.g., bound to `Get` on a `ui.Signal[diffviewer.DiffStatsOptions]`) for reactive live counts, both returning `ui.Element`.
+- Import `github.com/mira-lake/mila-ui/ui/diffviewer` (and `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text`).
+- Primary call: `diffviewer.DiffStats(counts, o)` (`func DiffStats[V CountsValue](counts V, o DiffStatsOptions) ui.Element`), where `diffviewer.CountsValue` accepts a static `diffviewer.DiffCounts` snapshot (`Added`, `Deleted`, `Status`) or a `func() diffviewer.DiffCounts` getter (such as a signal or memo getter) for reactive live counts. `DiffStatsOptions.Label` is a `prop.Text` (`prop.Str` or `func() string`), while `Variant`, `CountWidth`, and `OmitZero` are mount-time static options.
 - Status & variant enums: `diffviewer.StatsStatus` (`diffviewer.StatsUnknown`, `diffviewer.StatsComplete`, `diffviewer.StatsPartial`, `diffviewer.StatsPending`, `diffviewer.StatsBinary`, `diffviewer.StatsUncountable`) and `diffviewer.StatsVariant` (`diffviewer.StatsNumbers`, `diffviewer.StatsBar`, `diffviewer.StatsCompact`).
 - Forms: `DiffStats-01..03` (exact numeric counts, five-cell bar overview with popover details, compact abbreviated statistics).
 
 ## State, Identity & Host Ownership
 
 - Chain `.Key(...)` on the returned `ui.Element` inside dynamic lists (or use the original item ID as the `ui.For` key in reorderable collections) so each mount's disclosure state follows its row; retain no returned `ui.Element`.
-- In `DiffStatsFunc`, switching between `StatsBar` and `StatsCompact` preserves an open detail popover while switching to `StatsNumbers` retires it.
+- Pass a `func() diffviewer.DiffCounts` getter to `DiffStats` to update counts, status, open detail popover, and copy output live in place; wrap `DiffStats` in `ui.DynamicOn` if `Variant`, `CountWidth`, or `OmitZero` must switch dynamically, and chain native `.Disabled(...)` on the returned `ui.Element` to disable the trigger.
 - No caller-retained state struct or public `Close()` method exists on `ui/diffviewer`; `DiffStats` creates no `DiffState`, document, or clock.
-- The host owns line counting and `DiffStatsOptions.Status`.
+- The host owns line counting and `DiffCounts.Status`.
 
 ## Key Contracts & Pitfalls
 

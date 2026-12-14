@@ -38,7 +38,7 @@ func TestTimerGalleryRegistrationSourceAndLayout(t *testing.T) {
 				t.Fatalf("cached source allocated: %g", allocs)
 			}
 			d.Disabled.Set(true)
-			if !strings.Contains(d.source(index, language), "Disabled: true") {
+			if !strings.Contains(d.source(index, language), ".Disabled(true)") {
 				t.Fatal("disabled setting not reflected")
 			}
 			if index == 5 {
@@ -260,7 +260,7 @@ func TestTimerStateCaptionsAndCountdownPresets(t *testing.T) {
 			t.Fatal("state sample removed")
 		}
 		for i, sample := range samples {
-			if sample.Status != statuses[i] || sample.Caption != captions[i] {
+			if sample.status != statuses[i] || sample.caption != captions[i] {
 				t.Fatalf("state order/caption changed: %+v", sample)
 			}
 		}

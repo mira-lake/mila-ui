@@ -106,12 +106,12 @@ func TestTaskChecklistStepperProjectionUsesCurrentFactsAndDisabledActions(t *tes
 		ui.Column().Style(style.Width(360)).Children(func() { renderStepper(7, &d) })
 	}, 390, 650)
 	tt.SetLocale("en")
-	first := d.Model.Items[0]
+	first := d.Model.StepItems()[0]
 	label := stepCopy("en", "Inspect") + ": " + first.Title
 	if err := tt.Click(label); err != nil {
 		t.Fatal(err)
 	}
-	if d.InspectedID.Peek() != first.ID || d.Model.Items[0].State != first.State || !tt.HasText("This list: 1 of 4 completed") {
+	if d.InspectedID.Peek() != first.ID || d.Model.StepItems()[0].State != first.State || !tt.HasText("This list: 1 of 4 completed") {
 		t.Fatal("projected action changed host state or lost the original task ID")
 	}
 	d.Disabled.Set(true)
@@ -133,7 +133,7 @@ func TestTaskChecklistStepperProjectionUsesCurrentFactsAndDisabledActions(t *tes
 	if !tt.HasText("This list: 2 of 4 completed") {
 		t.Fatal("explicit host advance was not reflected in the checklist projection")
 	}
-	current := d.Model.Items[2]
+	current := d.Model.StepItems()[2]
 	marker, ok := tt.AccessByRole(ui.RoleStatus, current.Title+", In progress")
 	if !ok || marker.Description != "" {
 		t.Fatalf("hidden projection detail was retained: %+v", marker)
@@ -141,7 +141,7 @@ func TestTaskChecklistStepperProjectionUsesCurrentFactsAndDisabledActions(t *tes
 	if err := tt.Click(stepCopy("en", "Inspect") + ": " + current.Title); err != nil {
 		t.Fatal(err)
 	}
-	if d.InspectedID.Peek() != current.ID || d.Model.Items[2].State != status.StatusRunning {
+	if d.InspectedID.Peek() != current.ID || d.Model.StepItems()[2].State != status.StatusRunning {
 		t.Fatal("updated projection activated another task or completed it")
 	}
 }
@@ -166,12 +166,13 @@ func TestTaskChecklistGalleryCopiedUsage(t *testing.T) {
 	clickChecklistSetting(t, tt, s, "Show descriptions")
 	clickChecklistSetting(t, tt, s, "Simulate current failure")
 	d := &s.Steppers.Forms[7]
-	if d.Details.Peek() || d.Model.Items[1].State != status.StatusFailed {
+	items := d.Model.StepItems()
+	if d.Details.Peek() || items[1].State != status.StatusFailed {
 		t.Fatal("live checklist did not adopt the current settings or failure")
 	}
-	label := stepCopy("en", "Inspect") + ": " + d.Model.Items[0].Title
+	label := stepCopy("en", "Inspect") + ": " + items[0].Title
 	clickChecklistSetting(t, tt, s, label)
-	if d.InspectedID.Peek() != d.Model.Items[0].ID {
+	if d.InspectedID.Peek() != items[0].ID {
 		t.Fatal("actual live checklist inspected a different row")
 	}
 	clickChecklistSetting(t, tt, s, "Copy: TaskChecklist-02 · Go")
@@ -216,13 +217,13 @@ func TestCopiedTaskChecklists(t *testing.T) {
 		if !tt.HasText("This list: 1 of 4 completed") {
 			t.Fatal("copied live summary differs from the preview")
 		}
-		title := model.Items[1].Title
+		title := model.StepItems()[1].Title
 		if !model.Update("build", status.StatusRunning, "Latest host detail") {
 			t.Fatal("copied model lost the original build row")
 		}
 		tt.Frame()
 		row, ok := tt.AccessByRole(ui.RoleStatus, title+", In progress")
-		if !ok || row.Description != "" || model.Items[1].Detail != "Latest host detail" {
+		if !ok || row.Description != "" || model.StepItems()[1].Detail != "Latest host detail" {
 			t.Fatalf("copied view leaked hidden detail or changed host facts: %+v", row)
 		}
 		if err := tt.Click("View: " + title); err != nil {
@@ -235,7 +236,7 @@ func TestCopiedTaskChecklists(t *testing.T) {
 			t.Fatal(err)
 		}
 		tt.Frame()
-		if !tt.HasText("No checklist items supplied") || len(model.Items) != 0 {
+		if !tt.HasText("No checklist items supplied") || len(model.StepItems()) != 0 {
 			t.Fatal("copied view resurrected its sample after an empty host snapshot")
 		}
 	})

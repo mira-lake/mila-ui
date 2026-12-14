@@ -19,49 +19,33 @@ func TestTabsPendingFirstSnapshot(t *testing.T) {
 	pages := []tabs.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}
 	for _, tc := range []struct {
 		name  string
-		swap  bool
 		items []tabs.Item
 		want  string
 	}{
-		{"preselected", false, pages, "b"},
-		{"empty", false, nil, ""},
-		{"new owner", true, pages, "b"},
-		{"new owner empty", true, nil, ""},
+		{"preselected", pages, "b"},
+		{"empty", nil, ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			synctest.Test(t, func(t *testing.T) {
-				initialID := "b"
-				if tc.swap {
-					initialID = "a"
-				}
-				initial := ui.NewSignal(initialID)
-				next := ui.NewSignal("b")
-				owner := ui.NewSignal(initial)
+				initial := ui.NewSignal("b")
 				ready := make(chan struct{})
 				h := testkit.New(t, func() {
 					items := ui.NewAsync(nil, func(_ context.Context, _ int) ([]tabs.Item, error) {
 						<-ready
 						return tc.items, nil
 					})
-					tabs.Tabs(nil, items, tabs.Options{SelectedIDFunc: owner.Get})
+					tabs.Tabs(initial, items, tabs.Options{})
 				}, testkit.WithSize(480, 160))
 				synctest.Wait()
 				h.SettleFrames(3)
-				if tc.swap {
-					owner.Set(next)
-					h.SettleFrames(2)
-				}
-				if initial.Peek() != initialID || next.Peek() != "b" {
-					t.Errorf("selection changed while pending: initial=%q next=%q", initial.Peek(), next.Peek())
+				if initial.Peek() != "b" {
+					t.Errorf("selection changed while pending: initial=%q", initial.Peek())
 				}
 				close(ready)
 				synctest.Wait()
 				h.SettleFrames(4)
-				if got := owner.Peek().Peek(); got != tc.want {
+				if got := initial.Peek(); got != tc.want {
 					t.Errorf("after first snapshot selected=%q, want %q", got, tc.want)
-				}
-				if tc.swap && initial.Peek() != initialID {
-					t.Errorf("updated previous owner to %q", initial.Peek())
 				}
 				if tc.want == "b" && !h.MustAccessByRole(ui.RoleTab, "Beta").Selected {
 					t.Error("preselected tab not active after first snapshot")
@@ -127,13 +111,13 @@ func TestTabsDismissLateFocusTipOnPointerDown(t *testing.T) {
 	for _, reorder := range []bool{false, true} {
 		t.Run(fmt.Sprint(reorder), func(t *testing.T) {
 			items := ui.NewSignalFunc([]tabs.Item{{ID: "a", Label: "Alpha"}}, nil)
-			o := tabs.Options{ReduceMotion: true}
+			o := tabs.Options{}
 			if reorder {
 				o.OnReorder = func(string, int) {}
 			}
 			h := testkit.New(t, func() {
 				tabs.Tabs(ui.NewSignal("a"), items, o)
-			}, testkit.WithSize(460, 160))
+			}, testkit.WithSize(460, 160), testkit.WithReduceMotion(true))
 			h.Key(0, ui.KeyTab)
 			items.Set([]tabs.Item{{ID: "a", Label: "Alpha", Attention: "Updated"}})
 			h.Frame()

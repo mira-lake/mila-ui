@@ -78,30 +78,16 @@ func toolbarBadgeOptionsFrom(k toolbarBadgeStaticKey, read func() badge.Item) ba
 	}
 }
 
-func mountToolbarBadge(read func() badge.Item, readDisabled func() bool, reduced ui.Reader[bool]) {
-	mount := func() {
-		mount.KeyedAny(func() any { return toolbarBadgeStaticKeyOf(read()) }, func(v any) {
-			badge.Count(func() int { return read().Count }, toolbarBadgeOptionsFrom(v.(toolbarBadgeStaticKey), read)).Disabled(readDisabled)
-		})
-	}
-	if !readers.IsNil(reduced) {
-		theme.WithReducedMotion(reduced, mount).Style(s.NoShrink(true))
-		return
-	}
-	mount()
+func mountToolbarBadge(read func() badge.Item, readDisabled func() bool) {
+	mount.KeyedAny(func() any { return toolbarBadgeStaticKeyOf(read()) }, func(v any) {
+		badge.Count(func() int { return read().Count }, toolbarBadgeOptionsFrom(v.(toolbarBadgeStaticKey), read)).Disabled(readDisabled)
+	})
 }
 
-func mountToolbarBadgeBox(read func() badge.Item, readDisabled func() bool, reduced ui.Reader[bool], target func()) {
-	mount := func() {
-		mount.KeyedAny(func() any { return toolbarBadgeStaticKeyOf(read()) }, func(v any) {
-			badge.BadgeBox(func() int { return read().Count }, toolbarBadgeOptionsFrom(v.(toolbarBadgeStaticKey), read), target).Disabled(readDisabled)
-		})
-	}
-	if !readers.IsNil(reduced) {
-		theme.WithReducedMotion(reduced, mount).Style(s.NoShrink(true))
-		return
-	}
-	mount()
+func mountToolbarBadgeBox(read func() badge.Item, readDisabled func() bool, target func()) {
+	mount.KeyedAny(func() any { return toolbarBadgeStaticKeyOf(read()) }, func(v any) {
+		badge.BadgeBox(func() int { return read().Count }, toolbarBadgeOptionsFrom(v.(toolbarBadgeStaticKey), read), target).Disabled(readDisabled)
+	})
 }
 
 func invokeItemCallbacks(id string, onClick func(), onAction func(string)) {
@@ -151,18 +137,69 @@ func localChecked(readItem func() Item) *ui.Signal[bool] {
 	return checked
 }
 
-func bindItemClick(elem ui.Element, readItem func() Item, readOnAction func() func(string), disabled func() bool, pressed, checked *ui.Signal[bool]) {
-	guard := mount.GuardPress(elem, nil, nil, disabled)
+func bindItemClick(c *ui.Context, alive *bool, elem ui.Element, readItem func() Item, onAction func(string), disabled func() bool, pressed, checked *ui.Signal[bool]) {
+	var primary, awaitingRelease, pressCanceled, blockClick bool
+	elem.ObserveInput(func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			if ev.Button == 0 {
+				pressCanceled = false
+				awaitingRelease = true
+			}
+		case ui.InputPointerUp:
+			if ev.Button == 0 && !ev.Canceled {
+				awaitingRelease = false
+			}
+		case ui.InputKeyDown:
+			pressCanceled = false
+			blockClick = false
+		}
+	})
+	elem.OnPress(func(down bool) {
+		if !down && awaitingRelease {
+			pressCanceled = true
+			primary = false
+			awaitingRelease = false
+			pressed.Set(false)
+		}
+	})
 	elem.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
-			pressed.Set(ev.Button == 0 && !disabled())
-		case ui.PointerRelease, ui.PointerCancel:
+			blockClick = false
+			pressCanceled = false
+			primary = ev.Button == 0 && !disabled()
+			pressed.Set(primary)
+		case ui.PointerRelease:
+			if ev.Button == 0 {
+				if !primary || pressCanceled || awaitingRelease || disabled() {
+					blockClick = true
+					c.Post(func() {
+						if *alive {
+							blockClick = false
+						}
+					})
+				}
+				primary = false
+				pressCanceled = false
+				awaitingRelease = false
+			}
+			pressed.Set(false)
+		case ui.PointerCancel:
+			primary = false
+			awaitingRelease = false
+			pressCanceled = false
+			blockClick = false
 			pressed.Set(false)
 		}
 	})
 	elem.OnClick(func() {
-		if !guard.AllowClick() {
+		if blockClick || pressCanceled {
+			blockClick = false
+			pressCanceled = false
+			return
+		}
+		if disabled() {
 			return
 		}
 		it := readers.UntrackValue(readItem)
@@ -179,24 +216,62 @@ func bindItemClick(elem ui.Element, readItem func() Item, readOnAction func() fu
 			checked.Set(next)
 			elem.SetChanged()
 		}
-		invokeItemCallbacks(it.ID, it.OnClick, readers.UntrackValue(readOnAction))
+		invokeItemCallbacks(it.ID, it.OnClick, onAction)
 	})
 }
 
 // A menu trigger opens in the SDK. Veto the gesture before the popup's
 // open signal is consumed, including a release captured from another trigger.
 func guardMenuTrigger(trig ui.Element, canOpen func() bool, block func()) {
+	var primary, awaitingRelease, pressCanceled bool
+	trig.ObserveInput(func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			if ev.Button == 0 {
+				pressCanceled = false
+				awaitingRelease = true
+			}
+		case ui.InputPointerUp:
+			if ev.Button == 0 && !ev.Canceled {
+				awaitingRelease = false
+			}
+		case ui.InputKeyDown:
+			pressCanceled = false
+		}
+	})
+	trig.OnPress(func(down bool) {
+		if !down && awaitingRelease {
+			pressCanceled = true
+			primary = false
+			awaitingRelease = false
+		}
+	})
 	trig.OnKey(func(k ui.KeyEvent) bool {
 		return k.Mods == 0 && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace || k.Key == ui.KeyDown || k.Key == ui.KeyUp) && !canOpen()
 	})
-	var guard *mount.PressGuard
 	trig.OnPointer(func(ev ui.PointerEvent) {
-		if ev.Button == 0 && (ev.Kind == ui.PointerPress && !canOpen() || ev.Kind == ui.PointerRelease && !guard.AllowClick()) {
-			block()
+		switch ev.Kind {
+		case ui.PointerPress:
+			pressCanceled = false
+			primary = ev.Button == 0 && canOpen()
+			if ev.Button == 0 && !primary {
+				block()
+			}
+		case ui.PointerRelease:
+			if ev.Button == 0 {
+				if !primary || pressCanceled || awaitingRelease || !canOpen() {
+					block()
+				}
+				primary = false
+				pressCanceled = false
+				awaitingRelease = false
+			}
+		case ui.PointerCancel:
+			primary = false
+			awaitingRelease = false
+			pressCanceled = false
 		}
 	})
-	// MyGo calls the most recently attached pointer handler first.
-	guard = mount.GuardPress(trig, nil, nil, func() bool { return !canOpen() })
 }
 
 func decorateAccessibility(c *ui.Context, elem ui.Element, readItem func() Item, readIconOnly func() bool) {
@@ -240,14 +315,14 @@ func renderInlineItemBody(
 	elem ui.Element,
 	readItem func() Item,
 	cutout ui.Reader[s.Color],
-	readSize func() theme.ControlSize,
+	size theme.ControlSize,
 	readDisabled func() bool,
 	readPressed func() bool,
 	reduced ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 ) {
 	readIcon := func() *ui.SVG { return readItem().Icon }
-	iconMode := func() uint8 {
+	iconMode := func() int {
 		it := readItem()
 		if it.Icon == nil {
 			return 0
@@ -263,12 +338,13 @@ func renderInlineItemBody(
 	filterValMemo := ui.NewMemo(func() string { return readItem().filterValue() })
 	hasFilterVal := ui.NewMemo(func() bool { return filterValMemo.Get() != "" })
 
+	iconSz := size.IconSize()
 	renderGlyph := func() {
-		toolbarGlyph(readIcon, func() float32 { return readSize().IconSize() })
+		toolbarGlyph(readIcon, func() float32 { return iconSz })
 	}
 
 	elem.Children(func() {
-		mount.Keyed(iconMode, func(mode uint8) {
+		mount.KeyedInt(iconMode, func(mode int) {
 			if mode == 0 {
 				return
 			}
@@ -284,7 +360,7 @@ func renderInlineItemBody(
 				}
 				co := cutout.Get()
 				return compactBadge(*corner, &co)
-			}, readDisabled, reduced, renderGlyph)
+			}, readDisabled, renderGlyph)
 		})
 
 		ui.Show(func() bool {
@@ -307,7 +383,7 @@ func renderInlineItemBody(
 					return badge.Item{Invisible: true}
 				}
 				return compactBadge(*fb, nil)
-			}, readDisabled, reduced)
+			}, readDisabled)
 		})
 		ui.Show(hasFilterVal, func() {
 			filterCounter(filterValMemo.Get, readDisabled, tokens)
@@ -327,7 +403,7 @@ func renderInlineItemBody(
 					return badge.Item{Invisible: true}
 				}
 				return compactBadge(*tr, nil)
-			}, readDisabled, reduced)
+			}, readDisabled)
 		})
 		ui.Show(func() bool { return itemMeta(readItem()).HasSubmenu() }, func() {
 			ui.Icon(icons.ChevronDown()).Style(
@@ -340,9 +416,7 @@ func renderInlineItemBody(
 			checkedReader := readers.Func[bool](func() bool { return readers.Flag(readItem().Checked) })
 			pressedReader := readers.Func[bool](readPressed)
 			disReader := readers.Func[bool](readDisabled)
-			ui.DynamicOn(readSize, func(sz theme.ControlSize) {
-				renderCompactSwitchTrack(elem, cutout, checkedReader, pressedReader, sz, disReader, reduced, tokens)
-			})
+			renderCompactSwitchTrack(elem, cutout, checkedReader, pressedReader, size, disReader, reduced, tokens)
 		})
 	})
 }
@@ -355,10 +429,10 @@ func renderInlineActionOrToggle(
 	readNativeDisabled func() bool,
 	readVisualDisabled func() bool,
 	readBusy func() bool,
-	readChrome func() bool,
-	readSize func() theme.ControlSize,
+	chrome bool,
+	size theme.ControlSize,
 	readFontSize func() float32,
-	readOnAction func() func(string),
+	onAction func(string),
 	reduced ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 	canActivate func() bool,
@@ -380,7 +454,7 @@ func renderInlineActionOrToggle(
 	} else {
 		elem = ui.ButtonBase()
 	}
-	bindItemClick(elem, readItem, readOnAction, func() bool {
+	bindItemClick(c, alive, elem, readItem, onAction, func() bool {
 		return !*alive || !canActivate() || ui.Untrack(unavailable)
 	}, pressedSig, checked)
 	elem.OnHover(hoveredSig.Set)
@@ -397,28 +471,26 @@ func renderInlineActionOrToggle(
 		readNativeDisabled,
 		readVisualDisabled,
 		readBusy,
-		readChrome,
-		readSize,
+		chrome,
+		size,
 		readFontSize,
-		reduced,
 		tokens,
 	)
 	decorateAccessibility(c, elem, readItem, iconOnlyMemo.Get)
-	renderInlineItemBody(elem, readItem, cutout, readSize, func() bool { return readVisualDisabled() || readBusy() }, pressedSig.Get, reduced, tokens)
+	renderInlineItemBody(elem, readItem, cutout, size, func() bool { return readVisualDisabled() || readBusy() }, pressedSig.Get, reduced, tokens)
 	return elem
 }
 
 func renderInlineMenuTrigger(
 	c *ui.Context,
-	alive *bool,
 	openSig *ui.Signal[bool],
 	readItem func() Item,
 	readWidth func() float32,
 	readNativeDisabled func() bool,
 	readVisualDisabled func() bool,
 	readBusy func() bool,
-	readChrome func() bool,
-	readSize func() theme.ControlSize,
+	chrome bool,
+	size theme.ControlSize,
 	readFontSize func() float32,
 	reduced ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
@@ -445,14 +517,13 @@ func renderInlineMenuTrigger(
 		readNativeDisabled,
 		readVisualDisabled,
 		readBusy,
-		readChrome,
-		readSize,
+		chrome,
+		size,
 		readFontSize,
-		reduced,
 		tokens,
 	)
 	decorateAccessibility(c, trig, readItem, iconOnlyMemo.Get)
-	renderInlineItemBody(trig, readItem, cutout, readSize, func() bool { return readVisualDisabled() || readBusy() }, readers.False, reduced, tokens)
+	renderInlineItemBody(trig, readItem, cutout, size, func() bool { return readVisualDisabled() || readBusy() }, readers.False, reduced, tokens)
 	return parts
 }
 
@@ -464,10 +535,10 @@ func renderInlineSwitch(
 	readNativeDisabled func() bool,
 	readVisualDisabled func() bool,
 	readBusy func() bool,
-	readChrome func() bool,
-	readSize func() theme.ControlSize,
+	chrome bool,
+	size theme.ControlSize,
 	readFontSize func() float32,
-	readOnAction func() func(string),
+	onAction func(string),
 	reduced ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 	canActivate func() bool,
@@ -483,7 +554,7 @@ func renderInlineSwitch(
 		return readVisualDisabled() || readBusy() || !readers.Writable(readItem().Checked)
 	})
 	elem := choiceinput.Switch(localSig, nil)
-	bindItemClick(elem, readItem, readOnAction, func() bool {
+	bindItemClick(c, alive, elem, readItem, onAction, func() bool {
 		return !*alive || !canActivate() || nativeUnavail.Peek()
 	}, pressedSig, localSig)
 	elem.OnHover(hoveredSig.Set)
@@ -504,7 +575,7 @@ func renderInlineSwitch(
 			Unavailable: visualUnavail.Get(),
 			Hovered:     hoveredSig.Get(),
 			Pressed:     pressedSig.Get(),
-			Chrome:      readChrome(),
+			Chrome:      chrome,
 			DarkMode:    tok.Mode == theme.AppearanceDark,
 		})
 		return &snapshot
@@ -512,14 +583,13 @@ func renderInlineSwitch(
 
 	elem.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
-		sz := readSize()
-		pad, gap := toolbarSizeSpacing(tok, sz)
+		pad, gap := toolbarSizeSpacing(tok, size)
 		face := faceMemo.Get()
 		bg := fromRGBA8(face.Background)
 		fg := fromRGBA8(face.Text)
 		attrs := []s.Attr{
 			s.Width(readWidth()),
-			s.Height(sz.Height()),
+			s.Height(size.Height()),
 			s.Padding(0, pad),
 			s.Gap(gap),
 			s.NoShrink(true),
@@ -544,7 +614,7 @@ func renderInlineSwitch(
 
 	cutout := readers.Func[s.Color](func() s.Color { return fromRGBA8(faceMemo.Get().Cutout) })
 	decorateAccessibility(c, elem, readItem, readers.False)
-	renderInlineItemBody(elem, readItem, cutout, readSize, visualUnavail.Get, pressedSig.Get, reduced, tokens)
+	renderInlineItemBody(elem, readItem, cutout, size, visualUnavail.Get, pressedSig.Get, reduced, tokens)
 	return elem
 }
 

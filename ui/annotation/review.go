@@ -13,14 +13,10 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-type reviewMountOwner struct {
-	state *State
-}
 
 // ReviewOptions configures the collected-note list and one explicit submission.
 // Busy prevents another submission while leaving current comments editable.
@@ -28,26 +24,14 @@ type reviewMountOwner struct {
 // this component never clears feedback on its own or interprets a save receipt.
 // OnLocate lets a host reveal its reader before the requested marker is built.
 //
-// Optional *Func fields reactively override their static counterparts when
-// non-nil. When StateFunc returns nil, any previously mounted State finishes
-// inline editing immediately and the review hides without adding flex gap.
+// Disable a review panel by chaining Disabled on the returned element or an
+// ancestor container. Swap State inside ui.DynamicOn.
 type ReviewOptions struct {
-	StateFunc        func() *State
-	DocumentFunc     func() *Document
-	Title            string
-	TitleFunc        func() string
-	Busy             bool
-	BusyFunc         func() bool
-	ReadOnly         bool
-	ReadOnlyFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-	Disabled         bool
-	DisabledFunc     func() bool
-	OnSubmit         func(Feedback)
-	OnSubmitFunc     func() func(Feedback)
-	OnLocate         func(Note)
-	OnLocateFunc     func() func(Note)
+	Title    prop.Text
+	Busy     prop.Bool
+	ReadOnly prop.Bool
+	OnSubmit func(Feedback)
+	OnLocate func(Note)
 }
 
 // Review builds compact quotes/comments, single-note inline editing, removal
@@ -57,103 +41,72 @@ type ReviewOptions struct {
 // Share the same retained State with Reader in this window, including when one
 // surface is hidden. A different document keeps notes readable but disables
 // source location and submission. Source text and host chat drafts never change.
-// Passing a nil state without StateFunc returns an empty element.
-func Review(state *State, current *Document, o ReviewOptions) ui.Element {
-	if state == nil && o.StateFunc == nil {
+// Passing a nil state returns an empty element.
+func Review[D DocumentValue](state *State, current D, o ReviewOptions) ui.Element {
+	if state == nil {
 		return ui.Element{}
 	}
-	c := ui.Current()
+	return mountReview(state, docReader(current), o)
+}
 
-	// Outer root carries caller layout/Disabled without internal Disabled
-	// overrides so caller-chained .Disabled(true) is never clobbered.
+func mountReview(state *State, readDoc func() *Document, o ReviewOptions) ui.Element {
+	c := ui.Current()
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12))
-	probe := paintutil.ObserveHost(root)
-	tokens := probe.Tokens().WithPreferences(c)
+	tokens := observePreferredTokens(c, root)
+	effectiveDis := paintutil.EffectiveDisabled(root)
+	disSentinel := paintutil.DisabledProbe(root)
+	disabledNow := func() bool {
+		return !root.Valid() || paintutil.DisabledNow(root, disSentinel)
+	}
+	ui.OnCleanup(func() {
+		disSentinel = ui.Element{}
+		root = ui.Element{}
+	})
+
 	rootShown := root.InView(ui.InViewOptions{
 		Margin: s.Edges{Top: 1e6, Right: 1e6, Bottom: 1e6, Left: 1e6},
 	})
 	winHidden := c.WindowHidden()
-
 	dirReader := mount.WatchDirection(c, root)
-	docMemo := ui.NewMemo(readers.Live(current, o.DocumentFunc))
-	readTitle := readers.Value(o.Title, o.TitleFunc)
-	readBusy := readers.Value(o.Busy, o.BusyFunc)
-	readReadOnly := readers.Value(o.ReadOnly, o.ReadOnlyFunc)
-	readOwnReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
-	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
-	readOnSubmit := readers.Live(o.OnSubmit, o.OnSubmitFunc)
-	readOnLocate := readers.Live(o.OnLocate, o.OnLocateFunc)
+	docMemo := ui.NewMemo(readDoc)
 
-	reducedMemo := motion.Reduced(readOwnReduce)
-	effectiveDis := ui.NewMemo(func() bool {
-		return readOwnDis() || probe.Get()
+	root.Children(func() {
+		mountReviewState(reviewStateDeps{
+			c:            c,
+			rootShown:    rootShown,
+			winHidden:    winHidden,
+			tokens:       tokens,
+			dirReader:    dirReader,
+			effectiveDis: effectiveDis,
+			disabledNow:  disabledNow,
+			st:           state,
+			docMemo:      docMemo,
+			title:        o.Title,
+			busy:         o.Busy,
+			readOnly:     o.ReadOnly,
+			onSubmit:     o.OnSubmit,
+			onLocate:     o.OnLocate,
+		})
 	})
-	disabledNow := func() bool {
-		return ui.Untrack(readOwnDis) || probe.Peek() || probe.IsDisabledSync()
-	}
-
-	mountInner := func(st *State) {
-		if st == nil {
-			return
-		}
-		inner := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12))
-		if o.DisabledFunc != nil {
-			inner.Disabled(readOwnDis)
-		} else if o.Disabled {
-			inner.Disabled(true)
-		}
-		inner.Children(func() {
-			mountReviewState(reviewStateDeps{
-				c:            c,
-				root:         root,
-				rootShown:    rootShown,
-				winHidden:    winHidden,
-				tokens:       tokens,
-				dirReader:    dirReader,
-				reducedMemo:  reducedMemo,
-				effectiveDis: effectiveDis,
-				disabledNow:  disabledNow,
-				st:           st,
-				docMemo:      docMemo,
-				readTitle:    readTitle,
-				readBusy:     readBusy,
-				readReadOnly: readReadOnly,
-				readOnSubmit: readOnSubmit,
-				readOnLocate: readOnLocate,
-			})
-		})
-	}
-
-	if o.StateFunc != nil {
-		source := ui.NewMemo(o.StateFunc)
-		root.Hidden(func() bool { return source.Get() == nil })
-		mount.StateChildren(root, source.Get, func(st *State, _ uint64) { mountInner(st) })
-	} else {
-		root.Children(func() {
-			mountInner(state)
-		})
-	}
 
 	return root
 }
 
 type reviewStateDeps struct {
 	c            *ui.Context
-	root         ui.Element
 	rootShown    ui.Reader[bool]
 	winHidden    ui.Reader[bool]
 	tokens       ui.Reader[*theme.Tokens]
 	dirReader    ui.Reader[ui.Direction]
-	reducedMemo  ui.Reader[bool]
-	effectiveDis *ui.Memo[bool]
+	effectiveDis ui.Reader[bool]
 	disabledNow  func() bool
 	st           *State
 	docMemo      *ui.Memo[*Document]
-	readTitle    func() string
-	readBusy     func() bool
-	readReadOnly func() bool
-	readOnSubmit func() func(Feedback)
-	readOnLocate func() func(Note)
+	title        prop.Text
+	busy         prop.Bool
+	readOnly     prop.Bool
+	onSubmit     func(Feedback)
+	onLocate     func(Note)
 }
 
 func mountReviewState(d reviewStateDeps) {
@@ -166,54 +119,67 @@ func mountReviewState(d reviewStateDeps) {
 	commentVerSig := st.commentVerSignal()
 	messageSig := st.messageSignal()
 
-	// Finish inline editing cleanly on unmount or StateFunc swap using a
-	// review-specific owner type so Reader and Review never supersede each other.
-	mount.Bind(reviewMountOwner{state: st}, func(old reviewMountOwner) {
-		if old.state != nil {
-			old.state.finishEditing()
+	st.reviewMount++
+	mountID := st.reviewMount
+	ui.OnCleanup(func() {
+		alive = false
+		if st.reviewMount == mountID {
+			st.finishEditing()
 		}
 	})
-	ui.OnCleanup(func() { alive = false })
 
 	// Retire active inline editing whenever window hides, route hides/disables,
 	// ReadOnly activates, or the supplied source document changes.
-	type editGuardEnv struct {
-		hidden   bool
-		dis      bool
-		readOnly bool
-		doc      *Document
-		hiddenRt bool
-	}
 	seenShown := d.rootShown.Peek()
-	var lastDoc *Document
+	var lastDoc, curDoc *Document
+	var lastMask uint64
+	var guardRev uint64
+	var curHidden, curDis, curReadOnly, curHiddenRt bool
 	guardInit := false
-	readers.WatchSnapshot(func() editGuardEnv {
+	readers.WatchUint64(func() uint64 {
 		shown := d.rootShown.Get()
 		if shown {
 			seenShown = true
 		}
-		return editGuardEnv{
-			hidden:   d.winHidden.Get(),
-			dis:      d.effectiveDis.Get(),
-			readOnly: d.readReadOnly(),
-			doc:      d.docMemo.Get(),
-			hiddenRt: seenShown && !shown,
+		hidden := d.winHidden.Get()
+		dis := d.effectiveDis.Get()
+		ro := prop.ReadBool(d.readOnly)
+		doc := d.docMemo.Get()
+		hiddenRt := seenShown && !shown
+		var mask uint64
+		if hidden {
+			mask |= 1
 		}
-	}, func(next, _ editGuardEnv) {
+		if dis {
+			mask |= 2
+		}
+		if ro {
+			mask |= 4
+		}
+		if hiddenRt {
+			mask |= 8
+		}
+		if !guardInit || mask != lastMask || doc != curDoc {
+			lastMask = mask
+			curHidden, curDis, curReadOnly, curHiddenRt, curDoc = hidden, dis, ro, hiddenRt, doc
+			guardRev++
+		}
+		return guardRev
+	}, func(_, _ uint64) {
 		if !alive {
 			return
 		}
 		if !guardInit {
 			guardInit = true
-			lastDoc = next.doc
-			if next.hidden || next.dis || next.readOnly {
+			lastDoc = curDoc
+			if curHidden || curDis || curReadOnly {
 				st.finishEditing()
 			}
 			return
 		}
-		docChanged := lastDoc != next.doc && !lastDoc.same(next.doc)
-		lastDoc = next.doc
-		if next.hidden || next.dis || next.readOnly || docChanged || next.hiddenRt {
+		docChanged := lastDoc != curDoc && !lastDoc.same(curDoc)
+		lastDoc = curDoc
+		if curHidden || curDis || curReadOnly || docChanged || curHiddenRt {
 			st.finishEditing()
 		}
 	})
@@ -244,13 +210,13 @@ func mountReviewState(d reviewStateDeps) {
 		return strconv.Itoa(len(noteIDsMemo.Get().keys))
 	}
 	titleText := func() string {
-		if t := d.readTitle(); t != "" {
+		if t := prop.ReadText(d.title); t != "" {
 			return t
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationReview", nil)
 	}
 	notReadOnlyMemo := ui.NewMemo(func() bool {
-		return !d.readReadOnly()
+		return !prop.ReadBool(d.readOnly)
 	})
 
 	// Header row.
@@ -265,10 +231,8 @@ func mountReviewState(d reviewStateDeps) {
 			ui.Text(titleText).Style(
 				s.Grow(1),
 				s.FontWeight(600),
-				s.Dynamic(func() s.Attr {
-					tok := d.tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Subheading-1), s.TextColor(tok.Text.Primary))
-				}),
+				s.FontSize(func() float32 { return d.tokens.Get().Typography.Subheading - 1 }),
+				paintutil.PrimaryText(d.tokens),
 			)
 			ui.Text(countText).Style(
 				paintutil.Caption(d.tokens),
@@ -282,15 +246,11 @@ func mountReviewState(d reviewStateDeps) {
 
 	// Empty state message.
 	ui.Show(isEmptyMemo, func() {
-		ui.Text(func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationEmpty", nil)
-		}).Style(
+		ui.Text(i18n.Live(c, "annotationEmpty")).Style(
 			s.Padding(8, 0),
 			s.LineHeight(1.6),
-			s.Dynamic(func() s.Attr {
-				tok := d.tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Text.Muted))
-			}),
+			paintutil.LabelSize(d.tokens),
+			paintutil.MutedText(d.tokens),
 		)
 	})
 
@@ -305,22 +265,16 @@ func mountReviewState(d reviewStateDeps) {
 		Key("overall-section").
 		Style(s.Width(s.Fill), s.MinWidth(0), s.Margin(8, 0), s.Gap(8)).
 		Children(func() {
-			ui.Text(func() string {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationOverall", nil)
-			}).Style(
+			ui.Text(i18n.Live(c, "annotationOverall")).Style(
 				s.FontWeight(600),
 				paintutil.PrimaryLabel(d.tokens),
 			)
 			overallTA := textarea.TextArea(messageSig, textarea.Options{
-				Label: func() string {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationOverall", nil)
-				},
-				Placeholder: func() string {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationOverallPlaceholder", nil)
-				},
-				ReadOnly: d.readReadOnly,
-				MinLines: 2,
-				MaxLines: 5,
+				Label:       i18n.Live(c, "annotationOverall"),
+				Placeholder: i18n.Live(c, "annotationOverallPlaceholder"),
+				ReadOnly:    d.readOnly,
+				MinLines:    2,
+				MaxLines:    5,
 			})
 			overallTA.Element.Key("ann-overall-" + st.stateID())
 			msgInit := false
@@ -344,34 +298,27 @@ func mountReviewState(d reviewStateDeps) {
 		msg := messageSig.Get()
 		return st.core.HasSubmittableFeedback(msg)
 	})
-	hasOnSubmitMemo := ui.NewMemo(func() bool {
-		return d.readOnSubmit() != nil
-	})
 	submitDisMemo := ui.NewMemo(func() bool {
-		return !validMemo.Get() || !eligibleMemo.Get() || !hasOnSubmitMemo.Get()
+		return d.onSubmit == nil || !validMemo.Get() || !eligibleMemo.Get()
 	})
 	ui.Show(notReadOnlyMemo, func() {
-		submitBtn := button.Button(func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationSubmit", nil)
-		}, button.Options{
+		submitBtn := button.Button(i18n.Live(c, "annotationSubmit"), button.Options{
 			Style: button.Style{
 				Variant: button.Primary,
 				Size:    button.Small,
-				Busy:    d.readBusy,
+				Busy:    d.busy,
 			},
 			Icon: icons.Send,
 		}).Disabled(submitDisMemo.Get).Key("submit").Style(s.AlignSelf(s.End))
 
 		attachGuardedClick(submitBtn, func() bool {
-			return alive && !d.winHidden.Peek() && !d.disabledNow() && !ui.Untrack(d.readReadOnly) && !ui.Untrack(d.readBusy)
+			return alive && !d.winHidden.Peek() && !d.disabledNow() && !peekBool(d.readOnly) && !peekBool(d.busy)
 		}, func() {
-			var fn func(Feedback)
-			readers.Untrack(func() { fn = d.readOnSubmit() })
-			if fn == nil {
+			if d.onSubmit == nil {
 				return
 			}
 			if feedback, err := st.Feedback(d.docMemo.Peek()); err == nil {
-				fn(feedback)
+				d.onSubmit(feedback)
 			}
 		})
 	})
@@ -446,7 +393,7 @@ func mountReviewCard(
 	})
 	editingMemo := ui.NewMemo(func() bool {
 		_ = versionSig.Get()
-		return st.core.EditingID() == noteID && !d.readReadOnly()
+		return st.core.EditingID() == noteID && !prop.ReadBool(d.readOnly)
 	})
 	notEditingMemo := ui.NewMemo(func() bool {
 		return !editingMemo.Get()
@@ -523,48 +470,47 @@ func mountReviewCard(
 							ui.Text(numText).Style(
 								s.LineHeight(1.5),
 								s.Shrink(0),
-								s.Dynamic(func() s.Attr {
-									tok := d.tokens.Get()
-									return s.Of(s.FontSize(tok.Typography.Label), s.TextColor(tok.Action.InlineText))
-								}),
+								s.FontWeight(400),
+								paintutil.LabelSize(d.tokens),
+								s.TextColor(func() s.Color { return d.tokens.Get().Action.InlineText }),
 							)
 							ui.Text(quoteDisplayText).Style(
 								s.Grow(1),
 								s.MinWidth(0),
 								s.LineHeight(1.5),
+								s.FontWeight(400),
+								paintutil.LabelSize(d.tokens),
+								paintutil.MutedText(d.tokens),
 								s.Dynamic(func() s.Attr {
-									tok := d.tokens.Get()
 									if expandedMemo.Get() {
-										return s.Of(
-											s.FontSize(tok.Typography.Label),
-											s.TextColor(tok.Text.Muted),
-											s.MaxLines(0),
-										)
+										return s.MaxLines(0)
 									}
-									return s.Of(
-										s.FontSize(tok.Typography.Label),
-										s.TextColor(tok.Text.Muted),
-										s.MaxLines(2),
-									)
+									return s.MaxLines(2)
 								}),
 							)
 						})
 				}
 
 				ui.Show(validMemo, func() {
-					quoteBtn := ui.ButtonBase().
+					quoteBtn := button.Button(sourceLabel, button.Options{
+						Style: button.Style{
+							Size:    button.Small,
+							Variant: button.Quiet,
+						},
+						Content: renderQuoteInner,
+					}).
 						Key("quote-valid").
-						Label(sourceLabel).
 						Tooltip(sourceLabel).
 						Description(quoteFullText).
 						Style(
 							s.Grow(1),
 							s.MinWidth(0),
+							s.Height(s.Auto),
+							s.MinHeight(0),
 							s.Padding(2, 0),
-							paintutil.ControlRadius(d.tokens),
+							s.Justify(s.Start),
+							s.Align(s.Start),
 						)
-					styleReviewAction(quoteBtn, d.tokens)
-					quoteBtn.Children(renderQuoteInner)
 					attachGuardedClick(quoteBtn, func() bool {
 						return alive && !d.winHidden.Peek() && !d.disabledNow() && st.core.SameDocument(d.docMemo.Peek().coreDoc())
 					}, func() {
@@ -572,9 +518,9 @@ func mountReviewCard(
 							return
 						}
 						if st.LocateSource(noteID) {
-							if fn := peekLocate(d.readOnLocate); fn != nil {
+							if d.onLocate != nil {
 								if live, ok := st.core.NoteByID(noteID); ok {
-									fn(fromCoreNote(live))
+									d.onLocate(fromCoreNote(live))
 								}
 							}
 						}
@@ -588,9 +534,7 @@ func mountReviewCard(
 					ui.Column().
 						Key("quote-historical").
 						Role(ui.RoleGroup).
-						Label(func() string {
-							return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationQuote", nil)
-						}).
+						Label(i18n.Live(c, "annotationQuote")).
 						Description(quoteFullText).
 						Style(
 							s.Grow(1),
@@ -628,14 +572,12 @@ func mountReviewCard(
 				})
 
 				ui.Show(notReadOnlyMemo, func() {
-					removeBtn := button.IconButton(func() string {
-						return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationRemove", nil)
-					}, icons.X(), button.Style{
+					removeBtn := button.IconButton(i18n.Live(c, "annotationRemove"), icons.X(), button.Style{
 						Size:    button.Small,
 						Variant: button.Quiet,
 					}).Key("remove")
 					attachGuardedClick(removeBtn, func() bool {
-						return alive && !d.winHidden.Peek() && !d.disabledNow() && !ui.Untrack(d.readReadOnly)
+						return alive && !d.winHidden.Peek() && !d.disabledNow() && !peekBool(d.readOnly)
 					}, func() {
 						st.Remove(noteID)
 					})
@@ -649,7 +591,7 @@ func mountReviewCard(
 		editWrap := hub.Wrap(func() {
 			ta = textarea.TextArea(commentSig, textarea.Options{
 				Label:    noteLabel,
-				ReadOnly: d.readReadOnly,
+				ReadOnly: d.readOnly,
 				MinLines: 2,
 				MaxLines: 5,
 			})
@@ -672,9 +614,7 @@ func mountReviewCard(
 			})
 		}
 
-		doneBtn := button.Button(func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationDone", nil)
-		}, button.Options{
+		doneBtn := button.Button(i18n.Live(c, "annotationDone"), button.Options{
 			Style: button.Style{
 				Size:    button.Small,
 				Variant: button.Quiet,
@@ -683,7 +623,7 @@ func mountReviewCard(
 		}).Key("done").Style(s.AlignSelf(s.End)).Hidden(notEditingMemo.Get)
 
 		editAvailable := func() bool {
-			return alive && !d.winHidden.Peek() && !d.disabledNow() && !ui.Untrack(d.readReadOnly) && st.core.EditingID() == noteID
+			return alive && !d.winHidden.Peek() && !d.disabledNow() && !peekBool(d.readOnly) && st.core.EditingID() == noteID
 		}
 		done := func() {
 			if st.core.EditingID() == noteID {
@@ -707,10 +647,10 @@ func mountReviewCard(
 		}
 
 		showReadOnlyText := ui.NewMemo(func() bool {
-			return notEditingMemo.Get() && d.readReadOnly()
+			return notEditingMemo.Get() && prop.ReadBool(d.readOnly)
 		})
 		showReadButton := ui.NewMemo(func() bool {
-			return notEditingMemo.Get() && !d.readReadOnly()
+			return notEditingMemo.Get() && !prop.ReadBool(d.readOnly)
 		})
 
 		ui.Show(showReadOnlyText, func() {
@@ -718,41 +658,40 @@ func mountReviewCard(
 				Selectable().
 				Style(
 					s.LineHeight(1.5),
-					s.Dynamic(func() s.Attr {
-						tok := d.tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Primary))
-					}),
+					paintutil.PrimaryBody(d.tokens),
 				)
 		})
 
 		ui.Show(showReadButton, func() {
-			reading := ui.ButtonBase().
+			reading := button.Button(noteLabel, button.Options{
+				Style: button.Style{
+					Size:    button.Small,
+					Variant: button.Quiet,
+				},
+				Content: func() {
+					ui.Text(displayComment).Style(
+						s.Width(s.Fill),
+						s.LineHeight(1.5),
+						s.FontWeight(400),
+						paintutil.PrimaryBody(d.tokens),
+					)
+				},
+			}).
 				Key("read-comment").
-				Label(noteLabel).
 				Description(displayComment).
-				Tooltip(func() string {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationEdit", nil)
-				}).
+				Tooltip(i18n.Live(c, "annotationEdit")).
 				Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
+					s.Height(s.Auto),
+					s.MinHeight(0),
 					s.Padding(4, 0),
-					paintutil.ControlRadius(d.tokens),
+					s.Justify(s.Start),
+					s.Align(s.Start),
 				)
-			styleReviewAction(reading, d.tokens)
 			u.reading.Bind(reading)
-			reading.Children(func() {
-				ui.Text(displayComment).Style(
-					s.Width(s.Fill),
-					s.LineHeight(1.5),
-					s.Dynamic(func() s.Attr {
-						tok := d.tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Primary))
-					}),
-				)
-			})
 			attachGuardedClick(reading, func() bool {
-				return alive && !d.winHidden.Peek() && !d.disabledNow() && !ui.Untrack(d.readReadOnly)
+				return alive && !d.winHidden.Peek() && !d.disabledNow() && !peekBool(d.readOnly)
 			}, func() {
 				if st.beginEditing(noteID) {
 					ui.Flush()
@@ -763,20 +702,6 @@ func mountReviewCard(
 			})
 		})
 	})
-}
-
-func styleReviewAction(action ui.Element, tokens ui.Reader[*theme.Tokens]) {
-	if !action.Valid() {
-		return
-	}
-	action.Style(s.Dynamic(func() s.Attr {
-		hover := tokens.Get().Action.GhostHover
-		return s.Of(
-			s.Background(s.Transparent),
-			s.Hover(s.Background(hover)),
-			s.FocusVisible(s.Background(hover)),
-		)
-	}))
 }
 
 type noteIndex struct {

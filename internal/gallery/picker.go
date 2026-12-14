@@ -105,9 +105,9 @@ func renderSelect(index int, d *selectDemo) {
 	}
 	c := ui.Current()
 	o := picker.SelectOptions{
-		LabelFunc: pickerText("selectLabel"), PlaceholderFunc: pickerText("selectPlaceholder"),
-		DisabledFunc: d.Disabled.Get, LoadingFunc: d.Loading.Get,
-		ErrorFunc: func() string { return d.failure(c.Locale()) },
+		Label: pickerText("selectLabel"), Placeholder: pickerText("selectPlaceholder"),
+		Loading:   d.Loading.Get,
+		Error:     func() string { return d.failure(c.Locale()) },
 		Clearable: selectClearable(index),
 	}
 	if selectSearchable(index) {
@@ -115,9 +115,9 @@ func renderSelect(index int, d *selectDemo) {
 	}
 	choices := selectChoices(index)
 	if index == 2 || index >= 5 {
-		picker.MultiSelect(d.Multiple, choices, picker.MultiSelectOptions{SelectOptions: o, Removable: index == 5 || index == 6})
+		picker.MultiSelect(d.Multiple, choices, picker.MultiSelectOptions{SelectOptions: o, Removable: index == 5 || index == 6}).Disabled(d.Disabled.Get)
 	} else {
-		picker.Select(d.Single, choices, o)
+		picker.Select(d.Single, choices, o).Disabled(d.Disabled.Get)
 	}
 }
 
@@ -155,15 +155,15 @@ func buildSelectCode(index int, d *selectDemo, language string) string {
 		b.WriteString("},\n")
 	}
 	b.WriteString("}\n")
-	fmt.Fprintf(&b, "options := picker.SelectOptions{Label: %q, Placeholder: %q,\n    Disabled: %t, Loading: %t, Error: %q, Clearable: %t,\n", galleryText(language, "selectLabel"), galleryText(language, "selectPlaceholder"), d.Disabled.Get(), d.Loading.Get(), d.failure(language), selectClearable(index))
+	fmt.Fprintf(&b, "options := picker.SelectOptions{Label: prop.Str(%q), Placeholder: prop.Str(%q),\n    Loading: prop.Flag(%t), Error: prop.Str(%q), Clearable: %t,\n", galleryText(language, "selectLabel"), galleryText(language, "selectPlaceholder"), d.Loading.Get(), d.failure(language), selectClearable(index))
 	if selectSearchable(index) {
 		b.WriteString("    Query: query,\n")
 	}
 	b.WriteString("}\n")
 	if multi {
-		fmt.Fprintf(&b, "picker.MultiSelect(selected, choices, picker.MultiSelectOptions{\n    SelectOptions: options, Removable: %t,\n})", index == 5 || index == 6)
+		fmt.Fprintf(&b, "picker.MultiSelect(selected, choices, picker.MultiSelectOptions{\n    SelectOptions: options, Removable: %t,\n}).Disabled(%t)", index == 5 || index == 6, d.Disabled.Get())
 	} else {
-		b.WriteString("picker.Select(selected, choices, options)")
+		fmt.Fprintf(&b, "picker.Select(selected, choices, options).Disabled(%t)", d.Disabled.Get())
 	}
 	return b.String()
 }

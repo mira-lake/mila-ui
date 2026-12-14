@@ -243,8 +243,7 @@ func (d *reorderListDemo) commands(language string, compact bool) func() []reord
 			}
 			it.Actions = func() {
 				toggle.Switch(d.Enabled[slot], toggle.SwitchOptions{
-					Label:            reorderListCopy(language, "ToggleAction", map[string]any{"name": title}),
-					ReduceMotionFunc: d.ReduceMotion.Get,
+					Label: prop.Str(reorderListCopy(language, "ToggleAction", map[string]any{"name": title})),
 				}).Style(style.AlignSelf(style.Center))
 
 				removeBtn := button.IconButton(

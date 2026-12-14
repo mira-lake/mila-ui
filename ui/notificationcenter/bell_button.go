@@ -6,9 +6,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -59,22 +59,15 @@ func bellMetricsFor(size theme.ControlSize) bellMetrics {
 
 // BellButtonOptions configures a standalone animated bell button with a rolling
 // numeric count badge and no attached inbox popover.
-// Optional *Func fields override their static counterparts reactively.
 type BellButtonOptions struct {
-	CountFunc                                  func() int
-	LabelFunc, TooltipFunc                     func() string
-	ActiveFunc, DisabledFunc, ReduceMotionFunc func() bool
-	// Count is the host-owned unread or attention count. Values <= 0 hide the
-	// numeric badge; positive increases ring the vector bell and pop the badge.
-	Count int
 	// Active reports whether the bell's associated view or filter is active.
 	// It tilts the bell and applies active button styling.
-	Active bool
-	// Label is the accessible name for the trigger. Empty falls back to the
-	// localized notifications title.
-	Label string
-	// Tooltip overrides the hover tooltip. Empty uses Label.
-	Tooltip string
+	Active prop.Bool
+	// Label is the accessible name for the trigger. Nil or empty falls back to
+	// the localized notifications title.
+	Label prop.Text
+	// Tooltip overrides the hover tooltip. Nil or empty uses Label.
+	Tooltip prop.Text
 	// Size selects trigger and badge density. Zero (theme.ControlMedium) renders the
 	// standard 40-DIP trigger; theme.ControlSmall renders a compact 28-DIP header
 	// trigger; theme.ControlLarge renders a 44-DIP trigger.
@@ -82,64 +75,54 @@ type BellButtonOptions struct {
 	// Variant selects button emphasis (button.Neutral bordered by default, or
 	// button.Quiet for compact headers and toolbars).
 	Variant button.Variant
-	// Disabled disables activation and suppresses bell/badge motion.
-	Disabled bool
-	// ReduceMotion disables bell and badge motion in addition to system
-	// preferences.
-	ReduceMotion bool
 	// OnClick runs when the user activates the visible bell trigger.
 	OnClick func()
 }
 
 // BellButton renders the animated vector bell and rolling numeric count badge
 // as a reusable standalone trigger without mounting a notification inbox panel.
-// Pass Label, Tooltip, and OnClick via BellButtonOptions so they bind directly
-// to the inner button element rather than the outer badge wrapper.
-func BellButton(o BellButtonOptions) ui.Element {
-	wrap := bellWrap(o.Size)
-	wrap.Children(func() { renderBellTrigger(o, nil) })
-	return wrap
-}
-
-func bellWrap(size theme.ControlSize) ui.Element {
-	m := bellMetricsFor(size)
-	return ui.Row().Style(s.Size(m.triggerSize), s.NoShrink(true), s.Justify(s.Center), s.Align(s.Center))
+// The count parameter accepts either a static int or a live func() int reader;
+// values <= 0 hide the numeric badge and positive increases ring the bell.
+func BellButton[N prop.IntValue](count N, o BellButtonOptions) ui.Element {
+	var readCount func() int
+	switch v := any(count).(type) {
+	case int:
+		readCount = func() int { return v }
+	case func() int:
+		readCount = v
+	}
+	return renderBellTrigger(readCount, o, nil).anchor
 }
 
 type trigger struct {
 	anchor   ui.Element
 	probe    ui.Element
 	disabled func() bool
+	reduced  ui.Reader[bool]
 }
 
-func renderBellTrigger(o BellButtonOptions, open *ui.Signal[bool]) trigger {
+func renderBellTrigger(readCount func() int, o BellButtonOptions, open *ui.Signal[bool]) trigger {
 	c := ui.Current()
 	t := theme.TokensOf()
 	m := bellMetricsFor(o.Size)
 	label := func() string {
-		if v := readers.Resolve(o.Label, o.LabelFunc); v != "" {
+		if v := prop.ReadText(o.Label); v != "" {
 			return v
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "notificationCenterTitle", nil)
 	}
-	active := func() bool { return readers.Resolve(o.Active, o.ActiveFunc) }
-	disabled := func() bool { return readers.Resolve(o.Disabled, o.DisabledFunc) }
-	reduce := motion.Reduced(func() bool { return readers.Resolve(o.ReduceMotion, o.ReduceMotionFunc) })
+	active := func() bool { return prop.ReadBool(o.Active) }
+	reduce := motion.Reduced(false)
 	face := button.Style{Variant: o.Variant, Size: o.Size, IconOnly: true}
 	if open == nil {
 		face.Selected = active
 	}
 	anchor := button.StyleButton(ui.ButtonBase(), face).Label(label).Tooltip(func() string {
-		if v := readers.Resolve(o.Tooltip, o.TooltipFunc); v != "" {
+		if v := prop.ReadText(o.Tooltip); v != "" {
 			return v
 		}
 		return label()
-	}).Style(s.Size(m.triggerSize), paintutil.ControlRadius(t))
-	if o.DisabledFunc != nil {
-		anchor.Disabled(o.DisabledFunc)
-	} else if o.Disabled {
-		anchor.Disabled(true)
-	}
+	}).Style(s.Size(m.triggerSize), s.NoShrink(true), paintutil.ControlRadius(t))
 	if o.Variant == button.Neutral {
 		anchor.Style(s.Dynamic(func() s.Attr {
 			tok := t.Get()
@@ -153,34 +136,81 @@ func renderBellTrigger(o BellButtonOptions, open *ui.Signal[bool]) trigger {
 		}))
 	}
 	var icon ui.Element
-	anchor.Children(func() {
-		icon = ui.Box().Style(s.Size(m.iconSize), s.NoShrink(true)).AccessHidden(true)
-	})
 	// Panel retirement must see inherited changes in the layout pass.
 	probe, _ := paintutil.PassiveCanvas(anchor, paintutil.WatchDisabledStyle)
+	ui.OnCleanup(func() {
+		probe = ui.Element{}
+		icon = ui.Element{}
+	})
 	unavailable := func() bool {
-		return !anchor.Valid() || ui.Untrack(disabled) || c.WindowHidden().Peek() || paintutil.DisabledNow(anchor, probe)
+		return !anchor.Valid() || c.WindowHidden().Peek() || paintutil.DisabledNow(anchor, probe)
 	}
 	inView := anchor.InView(ui.InViewOptions{})
-	onActivate(anchor, func() bool { return !unavailable() && inView.Peek() }, func() {
+	anchor.Children(func() {
+		icon = ui.Box().Style(s.Size(m.iconSize), s.NoShrink(true)).AccessHidden(true)
+		renderMotion(icon, m, readCount, o.Variant, t, active, reduce, inView, unavailable, open != nil)
+	})
+	bindActivate(anchor, true, func() bool { return !unavailable() && inView.Peek() }, func() {
 		if o.OnClick != nil {
 			o.OnClick()
 		}
 	})
-	renderMotion(icon, m, o, t, active, reduce, inView, unavailable, open != nil)
-	return trigger{anchor, probe, unavailable}
+	return trigger{anchor: anchor, probe: probe, disabled: unavailable, reduced: reduce}
 }
 
 // A release sent to the latest capture target belongs only to its own
-// primary press. A keyboard activation has no pointer prerequisite.
-func onActivate(el ui.Element, available func() bool, action func()) {
-	// Keyboard activation consumes a concurrent pointer press.
-	var generation uint64
-	guard := mount.GuardPress(el, nil, func() uint64 { return generation }, func() bool { return !available() })
-	el.OnClick(func() {
-		if guard.AllowClick() {
-			generation++
-			action()
+// primary press. Keyboard activation consumes a concurrent pointer press.
+func bindActivate(el ui.Element, isRoot bool, available func() bool, action func()) {
+	c := ui.Current()
+	alive := mount.Alive()
+	var (
+		primaryPressed bool
+		staleRelease   bool
+	)
+	allow := func() bool {
+		if staleRelease {
+			staleRelease = false
+			return false
 		}
+		return el.Valid() && (available == nil || available())
+	}
+	fire := func() {
+		primaryPressed = false
+		action()
+	}
+	if isRoot {
+		mount.BindRootGuardedClick(el, allow, fire)
+	} else {
+		mount.BindGuardedClick(el, allow, fire)
+	}
+	el.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button == 0 {
+				primaryPressed = true
+				staleRelease = false
+			}
+		case ui.PointerCancel:
+			primaryPressed = false
+			staleRelease = false
+		case ui.PointerRelease:
+			if ev.Button != 0 {
+				return
+			}
+			wasPrimary := primaryPressed
+			primaryPressed = false
+			if !wasPrimary {
+				staleRelease = true
+				c.Post(func() {
+					if *alive {
+						staleRelease = false
+					}
+				})
+			}
+		}
+	})
+	el.OnKey(func(ui.KeyEvent) bool {
+		staleRelease = false
+		return false
 	})
 }

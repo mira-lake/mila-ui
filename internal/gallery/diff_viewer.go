@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -277,15 +278,21 @@ func renderDiffViewerWithStyle(i int, d *diffViewerDemo, globalStyle codeblock.C
 			}
 		})
 	}
-	o := diffviewer.Options{Title: "config.go", OldTitle: "base", NewTitle: "working", Height: 340, Controls: true, CopyNew: true,
-		RevisionFunc: d.revision.Get,
-		StyleFunc: func() codeblock.CodeStyle {
-			if i != 11 && globalStyle != codeblock.CodeStyleAuto {
-				return globalStyle
-			}
-			return codeblock.CodeStyle(d.Style.Get())
-		},
-		ColorModeFunc: func() codeblock.CodeColorMode { return codeblock.CodeColorMode(d.ColorMode.Get()) }}
+	styleFn := func() codeblock.CodeStyle {
+		if i != 11 && globalStyle != codeblock.CodeStyleAuto {
+			return globalStyle
+		}
+		return codeblock.CodeStyle(d.Style.Get())
+	}
+	colorModeFn := func() codeblock.CodeColorMode { return codeblock.CodeColorMode(d.ColorMode.Get()) }
+	type diffAppearanceKey struct {
+		style codeblock.CodeStyle
+		mode  codeblock.CodeColorMode
+	}
+	baseOpts := diffviewer.Options{
+		Title: prop.Str("config.go"), OldTitle: prop.Str("base"), NewTitle: prop.Str("working"),
+		Height: 340, Controls: true, CopyNew: true, Revision: d.revision.Get,
+	}
 	frame := ui.Column().Style(style.Width(style.Fill), style.Gap(16))
 	last := d.preferences()
 	observeCodeToolbar(frame, func() {
@@ -298,42 +305,49 @@ func renderDiffViewerWithStyle(i int, d *diffViewerDemo, globalStyle codeblock.C
 		d.watchReview(frame)
 	}
 	frame.Children(func() {
-		if i == 12 {
-			// Keep the real diff mounted under its own key when an unavailable
-			// source notice is selected; switching back retains native reading state.
-			ui.Column().Key("patch").Style(style.Width(style.Fill)).Hidden(textDiffers(d.PatchMode, "text")).Children(func() {
-				o.OldTitle, o.NewTitle = "a/config.go", "b/config.go"
-				o.Actions = func() {
-					button.Button(diffCopy(c.Locale(), "CopyPatch"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Style(style.Height(24)).OnClick(func() { c.WriteClipboard(diffPatch) })
-				}
-				diffviewer.DiffViewer(v, o)
-			})
-			ui.Text(func() string {
-				if d.PatchMode.Get() == "invalid" {
-					return diffCopy(c.Locale(), "Invalid")
-				}
-				return diffCopy(c.Locale(), "Binary")
-			}).Hidden(textEquals(d.PatchMode, "text")).Style(theme.TextRoleStyle(theme.TextBody), style.TextColor(style.Palette.TextMuted))
-			return
-		}
-		if i == 13 || i == 14 {
-			for j, view := range d.Views {
-				local := o
-				local.Height = 200
-				local.Title = []string{"added.go", "deleted.go"}[j]
-				if i == 14 {
-					local.Title = []string{"unchanged.go", "empty.go"}[j]
-				}
-				diffviewer.DiffViewer(view, local)
+		ui.DynamicOn(func() diffAppearanceKey {
+			return diffAppearanceKey{styleFn(), colorModeFn()}
+		}, func(ak diffAppearanceKey) {
+			o := baseOpts
+			o.Style = ak.style
+			o.ColorMode = ak.mode
+			if i == 12 {
+				// Keep the real diff mounted under its own key when an unavailable
+				// source notice is selected; switching back retains native reading state.
+				ui.Column().Key("patch").Style(style.Width(style.Fill)).Hidden(textDiffers(d.PatchMode, "text")).Children(func() {
+					o.OldTitle, o.NewTitle = prop.Str("a/config.go"), prop.Str("b/config.go")
+					o.Actions = func() {
+						button.Button(diffCopy(c.Locale(), "CopyPatch"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Style(style.Height(24)).OnClick(func() { c.WriteClipboard(diffPatch) })
+					}
+					diffviewer.DiffViewer(v, o)
+				})
+				ui.Text(func() string {
+					if d.PatchMode.Get() == "invalid" {
+						return diffCopy(c.Locale(), "Invalid")
+					}
+					return diffCopy(c.Locale(), "Binary")
+				}).Hidden(textEquals(d.PatchMode, "text")).Style(theme.TextRoleStyle(theme.TextBody), style.TextColor(style.Palette.TextMuted))
+				return
 			}
-			return
-		}
+			if i == 13 || i == 14 {
+				for j, view := range d.Views {
+					local := o
+					local.Height = 200
+					local.Title = prop.Str([]string{"added.go", "deleted.go"}[j])
+					if i == 14 {
+						local.Title = prop.Str([]string{"unchanged.go", "empty.go"}[j])
+					}
+					diffviewer.DiffViewer(view, local)
+				}
+				return
+			}
+			if i == 10 {
+				o.Height = 240
+			}
+			diffviewer.DiffViewer(v, o)
+		})
 		if i == 10 {
-			o.Height = 240
-		}
-		diffviewer.DiffViewer(v, o)
-		if i == 10 {
-			codeeditor.CodeEditor(d.Editor, codeeditor.Options{Title: "config.go", Height: 200, Controls: true, Copy: true, StyleFunc: o.StyleFunc, ColorModeFunc: o.ColorModeFunc})
+			codeeditor.CodeEditor(d.Editor, codeeditor.Options{Title: "config.go", Height: 200, Controls: true, Copy: true, StyleFunc: styleFn, ColorModeFunc: colorModeFn})
 		}
 	})
 }
@@ -386,8 +400,8 @@ for _, v := range []*editor.DiffState{&first,&second} {
 }
 // In View:
 ui.Column().Style(style.Width(style.Fill),style.Gap(16)).Children(func() {
-    diffviewer.DiffViewer(&first, diffviewer.Options{Title:%s, Height:200, Controls:true, CopyNew:true})
-    diffviewer.DiffViewer(&second, diffviewer.Options{Title:%s, Height:200, Controls:true, CopyNew:true})
+    diffviewer.DiffViewer(&first, diffviewer.Options{Title:prop.Str(%s), Height:200, Controls:true, CopyNew:true})
+    diffviewer.DiffViewer(&second, diffviewer.Options{Title:prop.Str(%s), Height:200, Controls:true, CopyNew:true})
 })`, strconv.Quote(firstOld), strconv.Quote(firstNew), v.Layout, v.Wrap, v.NoLineNumbers, v.ExpandUnchanged, strconv.Quote(secondOld), strconv.Quote(secondNew), d.Views[1].Layout, d.Views[1].Wrap, d.Views[1].NoLineNumbers, d.Views[1].ExpandUnchanged, strconv.Quote(titles[0]), strconv.Quote(titles[1]))
 		}
 		intro := fmt.Sprintf(`// Outside View: retain buffers and one DiffState per mounted view.
@@ -496,11 +510,11 @@ comparison.New.SetLanguage(editor.LanguageNamed("go"))
 		}
 		revision := ""
 		if i == 8 {
-			revision = "    RevisionFunc: revision.Get,\n"
+			revision = "    Revision: revision.Get,\n"
 		}
 		return intro + extra + fmt.Sprintf(`// In View:
 diffviewer.DiffViewer(&comparison, diffviewer.Options{
-    Title: "config.go", OldTitle: "base", NewTitle: "working",
+    Title: prop.Str("config.go"), OldTitle: prop.Str("base"), NewTitle: prop.Str("working"),
 %s    Controls: true, CopyNew: true, Height: 340,
     Style: %s, ColorMode: %s,
 })`, revision, codeStyleConstant(codeblock.CodeStyle(d.Style.Get())), codeColorConstant(codeblock.CodeColorMode(d.ColorMode.Get())))
@@ -520,7 +534,7 @@ func (s *State) diffViewerSections(i int) documentDetail {
 			switch i {
 			case 2:
 				options := []picker.SelectOption{{ID: "word", Label: diffCopy(c.Locale(), "Word")}, {ID: "char", Label: diffCopy(c.Locale(), "Char")}, {ID: "none", Label: diffCopy(c.Locale(), "None")}}
-				picker.Select(d.Inline, options, picker.SelectOptions{Label: diffCopy(c.Locale(), "Inline")}).Style(style.Width(220))
+				picker.Select(d.Inline, options, picker.SelectOptions{Label: prop.Str(diffCopy(c.Locale(), "Inline"))}).Style(style.Width(220))
 			case 11:
 				locale := c.Locale()
 				themeLabel := codeBlockCopy(locale, "Theme")
@@ -528,17 +542,17 @@ func (s *State) diffViewerSections(i int) documentDetail {
 				ui.Row().Key("theme-settings").Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
 					ui.Column().Key("style").Style(style.Width(220), style.Gap(theme.SpaceMicro)).Children(func() {
 						ui.Text(themeLabel).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).AccessHidden(true)
-						picker.Select(d.Style, codeBlockStyles, picker.SelectOptions{Label: themeLabel}).Style(style.Width(style.Fill))
+						picker.Select(d.Style, codeBlockStyles, picker.SelectOptions{Label: prop.Str(themeLabel)}).Style(style.Width(style.Fill))
 					})
 					ui.Column().Key("color-mode").Style(style.Width(220), style.Gap(theme.SpaceMicro)).Children(func() {
 						ui.Text(modeLabel).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted), style.SingleLine(true)).AccessHidden(true)
 						modes := []picker.SelectOption{{ID: "auto", Label: codeBlockCopy(locale, "ModeAuto")}, {ID: "light", Label: codeBlockCopy(locale, "ModeLight")}, {ID: "dark", Label: codeBlockCopy(locale, "ModeDark")}}
-						picker.Select(d.ColorMode, modes, picker.SelectOptions{Label: modeLabel}).Style(style.Width(style.Fill))
+						picker.Select(d.ColorMode, modes, picker.SelectOptions{Label: prop.Str(modeLabel)}).Style(style.Width(style.Fill))
 					})
 				})
 			case 12:
 				modes := []picker.SelectOption{{ID: "text", Label: diffCopy(c.Locale(), "TextPatch")}, {ID: "binary", Label: diffCopy(c.Locale(), "BinaryPatch")}, {ID: "invalid", Label: diffCopy(c.Locale(), "InvalidPatch")}}
-				picker.Select(d.PatchMode, modes, picker.SelectOptions{Label: diffCopy(c.Locale(), "PatchInput")}).Style(style.Width(220))
+				picker.Select(d.PatchMode, modes, picker.SelectOptions{Label: prop.Str(diffCopy(c.Locale(), "PatchInput"))}).Style(style.Width(220))
 			case 15:
 				button.Button(codeBlockCopy(c.Locale(), "LastLine"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(func() { d.Views[0].GoToHunk(len(d.Views[0].Hunks()) - 1) })
 			}

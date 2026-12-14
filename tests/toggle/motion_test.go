@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
@@ -25,7 +26,7 @@ func TestSwitchPressSwellAndSpringSettlePreserveLayout(t *testing.T) {
 					s.Padding(20),
 					s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 				).Children(func() {
-					toggle.Switch(on, toggle.SwitchOptions{Label: "Tactile"})
+					toggle.Switch(on, toggle.SwitchOptions{Label: prop.Str("Tactile")})
 				})
 			}, testkit.WithSize(160, 96), testkit.WithMode(mode))
 
@@ -67,7 +68,7 @@ func TestSwitchDragAcrossMidpointCommitsOnceInsideAndOutside(t *testing.T) {
 			changes := 0
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
-					toggle.Switch(on, toggle.SwitchOptions{Label: "Power"}).OnChange(func() { changes++ })
+					toggle.Switch(on, toggle.SwitchOptions{Label: prop.Str("Power")}).OnChange(func() { changes++ })
 				})
 			}, testkit.WithSize(200, 96))
 
@@ -113,7 +114,7 @@ func TestSwitchDragBelowMidpointOrReturnedCancelsWithoutChange(t *testing.T) {
 	changes := 0
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
-			toggle.Switch(on, toggle.SwitchOptions{Label: "Cancel"}).OnChange(func() { changes++ })
+			toggle.Switch(on, toggle.SwitchOptions{Label: prop.Str("Cancel")}).OnChange(func() { changes++ })
 		})
 	}, testkit.WithSize(200, 96))
 
@@ -154,7 +155,7 @@ func TestSwitchDragWorksInRTLAndSwitchRowRestrictsDragToTrack(t *testing.T) {
 	rtlChanges := 0
 	hRTL := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
-			toggle.Switch(rtlOn, toggle.SwitchOptions{Label: "RTL"}).OnChange(func() { rtlChanges++ })
+			toggle.Switch(rtlOn, toggle.SwitchOptions{Label: prop.Str("RTL")}).OnChange(func() { rtlChanges++ })
 		})
 	}, testkit.WithSize(200, 96))
 	hRTL.SetDirection(ui.RightToLeft)
@@ -172,8 +173,8 @@ func TestSwitchDragWorksInRTLAndSwitchRowRestrictsDragToTrack(t *testing.T) {
 	hRow := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300), s.Padding(16)).Children(func() {
 			toggle.SwitchRow(rowOn, toggle.SwitchRowOptions{
-				Title:       "Sync settings",
-				Description: "Keep configuration synchronized.",
+				Title:       prop.Str("Sync settings"),
+				Description: prop.Str("Keep configuration synchronized."),
 			}).OnChange(func() { rowChanges++ })
 		})
 	}, testkit.WithSize(340, 120))
@@ -217,11 +218,13 @@ func TestSwitchBusyDisabledLockDragAndReduceMotionKeepsDragFunctional(t *testing
 		changes := 0
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
-				toggle.Switch(on, toggle.SwitchOptions{
-					Label:    "Locked",
-					Busy:     kind == "busy",
-					Disabled: kind == "disabled",
+				sw := toggle.Switch(on, toggle.SwitchOptions{
+					Label: prop.Str("Locked"),
+					Busy:  prop.Flag(kind == "busy"),
 				}).OnChange(func() { changes++ })
+				if kind == "disabled" {
+					sw.Disabled(true)
+				}
 			})
 		}, testkit.WithSize(160, 96))
 		r := switchAccess(t, h, "Locked").Bounds
@@ -238,9 +241,9 @@ func TestSwitchBusyDisabledLockDragAndReduceMotionKeepsDragFunctional(t *testing
 	changes := 0
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
-			toggle.Switch(on, toggle.SwitchOptions{Label: "Instant", ReduceMotion: true}).OnChange(func() { changes++ })
+			toggle.Switch(on, toggle.SwitchOptions{Label: prop.Str("Instant")}).OnChange(func() { changes++ })
 		})
-	}, testkit.WithSize(160, 96))
+	}, testkit.WithSize(160, 96), testkit.WithReduceMotion(true))
 	r := switchAccess(t, h, "Instant").Bounds
 	h.Press(ui.Point{X: r.X + 12, Y: r.Y + r.H/2}, 0)
 	h.MoveTo(ui.Point{X: r.X + 34, Y: r.Y + r.H/2})
@@ -251,18 +254,18 @@ func TestSwitchBusyDisabledLockDragAndReduceMotionKeepsDragFunctional(t *testing
 }
 
 func TestSwitchDragSourceSwapAndHostMutationAbortUntilRelease(t *testing.T) {
-	// Case A: swapping the bound signal mid-drag must abort the entire press
-	// until release so continuing to drag cannot mutate the new binding.
+	// Case A: remounting onto a different signal mid-drag aborts the press cleanly.
 	a := ui.NewSignal(false)
 	b := ui.NewSignal(false)
-	target := ui.NewSignal[ui.Reader[bool]](a)
+	target := ui.NewSignal(a)
 	changes := 0
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
-			toggle.Switch(nil, toggle.SwitchOptions{
-				ValueFunc: target.Get,
-				Label:     "Swap",
-			}).OnChange(func() { changes++ })
+			ui.DynamicOn(target.Get, func(sig *ui.Signal[bool]) {
+				toggle.Switch(sig, toggle.SwitchOptions{
+					Label: prop.Str("Swap"),
+				}).OnChange(func() { changes++ })
+			})
 		})
 	}, testkit.WithSize(200, 96))
 
@@ -291,7 +294,7 @@ func TestSwitchDragSourceSwapAndHostMutationAbortUntilRelease(t *testing.T) {
 	cChanges := 0
 	hMut := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
-			toggle.Switch(cVal, toggle.SwitchOptions{Label: "HostMut"}).OnChange(func() { cChanges++ })
+			toggle.Switch(cVal, toggle.SwitchOptions{Label: prop.Str("HostMut")}).OnChange(func() { cChanges++ })
 		})
 	}, testkit.WithSize(200, 96))
 	rm := switchAccess(t, hMut, "HostMut").Bounds
@@ -315,7 +318,7 @@ func TestSwitchDragLateDisabledDoesNotMutateOrNotify(t *testing.T) {
 			h := testkit.New(t, func() {
 				box := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24))
 				box.Children(func() {
-					sw := toggle.Switch(on, toggle.SwitchOptions{Label: "LateDisable"})
+					sw := toggle.Switch(on, toggle.SwitchOptions{Label: prop.Str("LateDisable")})
 					if kind == "chained" {
 						sw.Disabled(late)
 					}
@@ -350,7 +353,7 @@ func TestSwitchDragAbortsWhenMovedOffscreen(t *testing.T) {
 	left := ui.NewSignal[float32](0)
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			toggle.Switch(on, toggle.SwitchOptions{Label: "Offscreen"}).
+			toggle.Switch(on, toggle.SwitchOptions{Label: prop.Str("Offscreen")}).
 				Style(
 					s.Position(s.Absolute),
 					s.Top(20),
@@ -380,9 +383,9 @@ func TestSwitchRepeatedRemountStaysFunctionalAndIdle(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300), s.Padding(16), s.Gap(8)).Children(func() {
 			ui.DynamicOn(generation.Get, func(_ int) {
-				toggle.Switch(on, toggle.SwitchOptions{Label: "Plain"})
+				toggle.Switch(on, toggle.SwitchOptions{Label: prop.Str("Plain")})
 				toggle.SwitchRow(on, toggle.SwitchRowOptions{
-					Title: "RowSetting",
+					Title: prop.Str("RowSetting"),
 				}).OnChange(func() { changes++ })
 			})
 		})

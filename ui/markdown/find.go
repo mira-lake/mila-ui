@@ -1,9 +1,6 @@
 package markdown
 
 import (
-	"cmp"
-	"fmt"
-	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -14,11 +11,8 @@ import (
 	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
-	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -78,7 +72,7 @@ type findTableGeo struct {
 	totalH float32
 	padX   float32
 	padY   float32
-	cells  []findShapedLayout
+	cells  []textmeasure.RichSelection
 }
 
 type findBlockEntry struct {
@@ -112,14 +106,7 @@ type findBlockEntry struct {
 	cachedPlain     string
 	cachedSpansHash uint64
 	cachedWrapCode  bool
-	cachedLayout    findShapedLayout
-}
-
-type findShapedLayout struct {
-	valid  bool
-	width  float32
-	height float32
-	rects  func(runeStart, runeEnd int) []ui.Rect
+	cachedLayout    textmeasure.RichSelection
 }
 
 type readerFind struct {
@@ -732,11 +719,12 @@ func (f *readerFind) ensureSortedEntries() []*findBlockEntry {
 			f.sorted = append(f.sorted, e)
 		}
 	}
-	slices.SortFunc(f.sorted, func(a, b *findBlockEntry) int {
-		if c := cmp.Compare(a.start, b.start); c != 0 {
-			return c
+	sort.Slice(f.sorted, func(i, j int) bool {
+		a, b := f.sorted[i], f.sorted[j]
+		if a.start != b.start {
+			return a.start < b.start
 		}
-		return cmp.Compare(a.id, b.id)
+		return a.id < b.id
 	})
 	f.entriesDirty = false
 	return f.sorted
@@ -810,7 +798,7 @@ func thCodeBlockPad(th *nativemd.Theme) float32 {
 	return base * 0.85
 }
 
-func (e *findBlockEntry) ensureLayout(width float32, th *nativemd.Theme, rtl, wrapCode bool) findShapedLayout {
+func (e *findBlockEntry) ensureLayout(width float32, th *nativemd.Theme, rtl, wrapCode bool) textmeasure.RichSelection {
 	font := ""
 	size := thFontSize(th)
 	lineH := thLineHeight(th)
@@ -858,7 +846,7 @@ func (e *findBlockEntry) ensureLayout(width float32, th *nativemd.Theme, rtl, wr
 	if e.kind == findBlockCode && !wrapCode {
 		shapeW = 0
 	}
-	if e.cachedLayout.valid &&
+	if e.cachedLayout.Valid &&
 		e.cachedWidth == shapeW &&
 		e.cachedFont == font &&
 		e.cachedSize == size &&
@@ -873,25 +861,7 @@ func (e *findBlockEntry) ensureLayout(width float32, th *nativemd.Theme, rtl, wr
 	if len(spans) == 0 {
 		spans = []ui.Span{{Text: e.plain}}
 	}
-	layout := ui.ShapeRichTextWith(spans, baseStyle, ui.TextShape{Width: shapeW, RTL: rtl})
-	res := findShapedLayout{
-		valid: layout != nil,
-	}
-	if layout != nil {
-		res.width = layout.Width
-		res.height = layout.Height
-		res.rects = func(rs, re int) []ui.Rect {
-			raw := layout.Selection(rs, re)
-			if len(raw) == 0 {
-				return nil
-			}
-			out := make([]ui.Rect, len(raw))
-			for idx, rr := range raw {
-				out[idx] = ui.Rect{X: rr.X, Y: rr.Y, W: rr.W, H: rr.H}
-			}
-			return out
-		}
-	}
+	res := textmeasure.ShapeRichSelection(nil, spans, baseStyle, shapeW, rtl)
 	e.cachedWidth = shapeW
 	e.cachedFont = font
 	e.cachedSize = size
@@ -995,7 +965,7 @@ func (e *findBlockEntry) ensureTableGeo(th *nativemd.Theme, rtl bool) *findTable
 	}
 
 	rowH := make([]float32, max(1, numRows))
-	cellLayouts := make([]findShapedLayout, len(e.tableCells))
+	cellLayouts := make([]textmeasure.RichSelection, len(e.tableCells))
 	for i := range e.tableCells {
 		cell := &e.tableCells[i]
 		if cell.col < 0 || cell.col >= cols || cell.row < 0 || cell.row >= len(rowH) {
@@ -1017,24 +987,9 @@ func (e *findBlockEntry) ensureTableGeo(th *nativemd.Theme, rtl bool) *findTable
 		if cell.hdr {
 			base = s.Of(base, s.FontWeight(strongW))
 		}
-		lay := ui.ShapeRichTextWith(spans, base, ui.TextShape{Width: textW, RTL: rtl})
-		var sh findShapedLayout
-		if lay != nil {
-			sh.valid = true
-			sh.width = lay.Width
-			sh.height = lay.Height
-			sh.rects = func(rs, re int) []ui.Rect {
-				raw := lay.Selection(rs, re)
-				if len(raw) == 0 {
-					return nil
-				}
-				out := make([]ui.Rect, len(raw))
-				for idx, rr := range raw {
-					out[idx] = ui.Rect{X: rr.X, Y: rr.Y, W: rr.W, H: rr.H}
-				}
-				return out
-			}
-			rowH[cell.row] = max(rowH[cell.row], lay.Height+2*padY)
+		sh := textmeasure.ShapeRichSelection(nil, spans, base, textW, rtl)
+		if sh.Valid {
+			rowH[cell.row] = max(rowH[cell.row], sh.Height+2*padY)
 		} else {
 			rowH[cell.row] = max(rowH[cell.row], size*lineH+2*padY)
 		}
@@ -1083,18 +1038,18 @@ func (e *findBlockEntry) paintBlockMatches(
 	rtl, wrapCode bool,
 ) {
 	sh := e.ensureLayout(rect.W, th, rtl, wrapCode)
-	if !sh.valid || sh.rects == nil {
+	if !sh.Valid {
 		return
 	}
-	originY := e.contentOriginY(rect, sh.height, th)
-	otherCol := resolvePaintColor(p, colors.match)
-	curCol := resolvePaintColor(p, colors.current)
+	originY := e.contentOriginY(rect, sh.Height, th)
+	otherCol := paintutil.PainterColor(p, nil, colors.match)
+	curCol := paintutil.PainterColor(p, nil, colors.current)
 	for _, em := range matches {
 		col := otherCol
 		if em.ordinal == currentOrdinal {
 			col = curCol
 		}
-		for _, rr := range sh.rects(em.match.runeStart, em.match.runeEnd) {
+		for _, rr := range sh.Rects(em.match.byteStart, em.match.byteEnd) {
 			if rr.W <= 0 || rr.H <= 0 {
 				continue
 			}
@@ -1123,8 +1078,8 @@ func (f *readerFind) codeMatchRects(e *findBlockEntry, m findMatch, th *nativemd
 			padTop := baseFS * 0.25
 			contentW := max(float32(1), br.W-2*pad)
 			sh := e.ensureLayout(contentW, th, false, wrapCode)
-			if sh.valid && sh.rects != nil {
-				raw := sh.rects(m.runeStart, m.runeEnd)
+			if sh.Valid {
+				raw := sh.Rects(m.byteStart, m.byteEnd)
 				if len(raw) > 0 {
 					out := make([]ui.Rect, 0, len(raw))
 					for _, rr := range raw {
@@ -1162,10 +1117,10 @@ func (f *readerFind) codeMatchRects(e *findBlockEntry, m findMatch, th *nativemd
 		return nil, ui.Rect{}, false
 	}
 	sh := e.ensureLayout(r.W, th, false, wrapCode)
-	if sh.valid && sh.rects != nil {
-		raw := sh.rects(m.runeStart, m.runeEnd)
+	if sh.Valid {
+		raw := sh.Rects(m.byteStart, m.byteEnd)
 		if len(raw) > 0 {
-			originY := e.contentOriginY(r, sh.height, th)
+			originY := e.contentOriginY(r, sh.Height, th)
 			out := make([]ui.Rect, 0, len(raw))
 			for _, rr := range raw {
 				cr := clipRect(ui.Rect{X: r.X + rr.X, Y: originY + rr.Y, W: rr.W, H: rr.H}, r)
@@ -1205,8 +1160,8 @@ func (e *findBlockEntry) tableMatchRects(m findMatch, th *nativemd.Theme, rtl bo
 			cellX := gridX + geo.colX[cell.col]
 			cellY := gridY + geo.rowY[cell.row]
 			cg := geo.cells[m.cellIdx]
-			if cg.valid && cg.rects != nil {
-				raw := cg.rects(m.runeStart, m.runeEnd)
+			if cg.Valid {
+				raw := cg.Rects(m.byteStart, m.byteEnd)
 				if len(raw) > 0 {
 					out := make([]ui.Rect, 0, len(raw))
 					for _, rr := range raw {
@@ -1268,9 +1223,9 @@ func (f *readerFind) matchTopY(e *findBlockEntry, m findMatch, viewTopY float32,
 		return 0, 0, false
 	}
 	sh := e.ensureLayout(rect.W, th, rtl, wrapCode)
-	if sh.valid && sh.rects != nil {
-		if rects := sh.rects(m.runeStart, m.runeEnd); len(rects) > 0 {
-			originY := e.contentOriginY(rect, sh.height, th)
+	if sh.Valid {
+		if rects := sh.Rects(m.byteStart, m.byteEnd); len(rects) > 0 {
+			originY := e.contentOriginY(rect, sh.Height, th)
 			return (originY - viewTopY) + rects[0].Y, rects[0].H, true
 		}
 	}
@@ -1334,8 +1289,8 @@ func (f *readerFind) paintOverlayBlocks(
 	if len(f.overlayEntries) == 0 || !isFiniteRect(viewRect) {
 		return
 	}
-	otherCol := resolvePaintColor(p, colors.match)
-	curCol := resolvePaintColor(p, colors.current)
+	otherCol := paintutil.PainterColor(p, nil, colors.match)
+	curCol := paintutil.PainterColor(p, nil, colors.current)
 	for _, e := range f.overlayEntries {
 		if e == nil || !e.el.Valid() {
 			continue
@@ -1388,27 +1343,20 @@ func (f *readerFind) repaintEntries(viewEl ui.Element) {
 }
 
 type findBarDeps struct {
-	c              *ui.Context
 	st             *State
-	ownerGen       uint64
+	mountGen       uint64
 	sessionGen     uint64
 	querySig       *ui.Signal[string]
 	countSig       *ui.Signal[int]
 	currentSig     *ui.Signal[int]
-	tokens         ui.Reader[*theme.Tokens]
-	reduced        ui.Reader[bool]
 	isDisabledNow  func() bool
 	isCurrentOwner func() bool
-	navToken       func() any
-	closeToken     func() any
 	onMove         func(delta int)
 	onClose        func(restoreFocus bool)
 	onFieldMount   func(field *ui.TextInputElement)
 }
 
 func buildReaderFindBar(d findBarDeps) {
-	c := d.c
-	inputHub := overlay.NewInputHub()
 	barAlive := true
 	var field *ui.TextInputElement
 
@@ -1446,95 +1394,62 @@ func buildReaderFindBar(d findBarDeps) {
 		}
 	})
 
+	c := ui.Current()
+	var slotHijacked bool
+	allowAction := func() bool {
+		if !barAlive || slotHijacked {
+			return false
+		}
+		if d.isCurrentOwner != nil && !d.isCurrentOwner() {
+			return false
+		}
+		return d.isDisabledNow == nil || !d.isDisabledNow()
+	}
+
 	slot := ui.Column().
-		Key("md-find-bar-"+strconv.FormatUint(d.ownerGen, 16)+"-"+strconv.FormatUint(d.sessionGen, 16)).
+		Key("md-find-bar-"+strconv.FormatUint(d.mountGen, 16)+"-"+strconv.FormatUint(d.sessionGen, 16)).
 		Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(0, 0, 8, 0))
+	slot.ObserveInput(func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			slotHijacked = ev.Button != 0
+		case ui.InputPointerUp:
+			if ev.Canceled {
+				slotHijacked = false
+			} else if ev.Button != 0 && slotHijacked {
+				c.Post(func() { slotHijacked = false })
+			}
+		case ui.InputKeyDown:
+			slotHijacked = false
+		}
+	})
 	slot.Children(func() {
-		codechrome.FindSurface(ui.Column()).Style(s.Width(s.Fill)).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4), s.Align(s.Center)).Children(func() {
-				querySlot := ui.Column().Style(s.Grow(1), s.MinWidth(0))
-				querySlot.ObserveInput(inputHub.Dispatch)
-				querySlot.Children(func() {
-					field = input.Input(localQuery, input.Options{
-						Size:  theme.ControlSmall,
-						Label: localized(c, "codeBlockQuery"),
-					})
-					field.Style(
-						s.Grow(1),
-						s.Padding(0, 6),
-						paintutil.LabelSize(d.tokens),
-					)
-				})
-				preedit := overlay.TrackPreedit(field, inputHub)
-				if d.onFieldMount != nil {
-					d.onFieldMount(field)
+		codechrome.SearchFindBar(codechrome.SearchFindBarOptions{
+			Query:     localQuery,
+			Count:     d.countSig.Get,
+			Active:    d.currentSig.Get,
+			AutoFocus: true,
+			OnNext: func() {
+				if allowAction() {
+					d.onMove(1)
 				}
-				field.Focus()
-
-				field.OnKey(func(k ui.KeyEvent) bool {
-					if !barAlive || (d.isCurrentOwner != nil && !d.isCurrentOwner()) {
-						return false
-					}
-					composing := preedit.Marked() || ui.Untrack(field.Composing)
-					if k.Key == ui.KeyEscape && k.Mods == 0 {
-						if composing {
-							return true
-						}
-						d.onClose(true)
-						return true
-					}
-					if k.Key == ui.KeyEnter && (k.Mods == 0 || k.Mods == ui.Shift) {
-						if composing {
-							return true
-						}
-						delta := 1
-						if k.Mods == ui.Shift {
-							delta = -1
-						}
-						d.onMove(delta)
-						return true
-					}
-					return false
-				})
-
-				closeBtn := button.IconButton(
-					localized(c, "codeBlockCloseFind"),
-					icons.X(),
-					button.Style{Variant: button.Quiet, Size: button.Small},
-				).Style(s.Width(24), s.Height(24)).KeepFocus()
-				attachClickGuard(closeBtn, d.isDisabledNow, d.closeToken, func() {
+			},
+			OnPrev: func() {
+				if allowAction() {
+					d.onMove(-1)
+				}
+			},
+			OnClose: func() {
+				if allowAction() {
 					d.onClose(true)
-				})
-			})
-
-			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2), s.Align(s.Center)).Children(func() {
-				statusText := ui.NewMemo(func() string {
-					return fmt.Sprintf("%d/%d", d.currentSig.Get(), d.countSig.Get())
-				})
-				ui.Text(statusText).
-					Role(ui.RoleStatus).
-					Label(statusText).
-					Style(
-						s.Grow(1),
-						paintutil.Caption(d.tokens),
-					)
-
-				noHits := func() bool { return d.countSig.Get() == 0 }
-				blocked := func() bool {
-					return d.countSig.Peek() == 0 || (d.isDisabledNow != nil && d.isDisabledNow())
 				}
-				moveButton := func(key string, icon *ui.SVG, delta int) {
-					ui.Box().Style(s.Shrink(0)).DimDisabled(false).Disabled(noHits).Children(func() {
-						btn := button.IconButton(
-							localized(c, key), icon,
-							button.Style{Variant: button.Quiet, Size: button.Small},
-						).Style(s.Width(24), s.Height(24)).KeepFocus()
-						attachClickGuard(btn, blocked, d.navToken, func() { d.onMove(delta) })
-					})
+			},
+			OnFieldMount: func(f *ui.TextInputElement) {
+				field = f
+				if d.onFieldMount != nil {
+					d.onFieldMount(f)
 				}
-				moveButton("codeBlockPrevious", icons.ArrowUp(), -1)
-				moveButton("codeBlockNext", icons.ArrowDown(), 1)
-			})
+			},
 		})
 	})
 }

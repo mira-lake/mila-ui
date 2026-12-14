@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -26,28 +27,28 @@ const (
 type WorkspaceJumpOptions struct {
 	// Enabled turns on Modifier+1..9 immediate jump and the 200ms keycap
 	// spotlight.
-	Enabled bool
+	Enabled prop.Bool
 	// Modifier selects the held modifier key (default ui.Alt; host-customizable).
 	Modifier ui.Modifiers
 	// ForceActive programmatically engages the jump keycap spotlight (useful
 	// for touch or preview simulation controls).
-	ForceActive bool
+	ForceActive prop.Bool
 }
 
 // WorkspaceWorktreePeekOptions configures the hold-modifier worktree summary
 // perspective spotlight on a [WorkspaceTree]. Holding Modifier for ~200ms
-// surfaces folded-style [>_ N][• N][● N] summaries on every worktree row while
-// dimming and desaturating child sessions into a quiet background without
-// collapsing the tree. Project headers remain free of rollup counts.
+// surfaces folded-style summaries on every worktree row while dimming and
+// desaturating child sessions into a quiet background without collapsing the
+// tree. Project headers remain free of rollup counts.
 type WorkspaceWorktreePeekOptions struct {
 	// Enabled turns on the 200ms worktree perspective spotlight.
-	Enabled bool
+	Enabled prop.Bool
 	// Modifier selects the held modifier chord (default ui.Alt|ui.Shift;
 	// host-customizable).
 	Modifier ui.Modifiers
 	// ForceActive programmatically engages the worktree perspective spotlight
 	// (useful for touch or preview simulation controls).
-	ForceActive bool
+	ForceActive prop.Bool
 }
 
 type workspaceSpotlightMode uint8
@@ -65,73 +66,77 @@ var workspaceJumpKeys = [9]ui.Key{
 
 func (v *workspaceView) bindSpotlight() {
 	c := ui.Current()
-	type chord struct {
-		mode  workspaceSpotlightMode
-		force bool
+	jumpMod := v.o.Jump.Modifier
+	if jumpMod == 0 {
+		jumpMod = ui.Alt
 	}
-	readers.WatchSnapshot(func() chord {
-		o := v.source.Get().o
-		if o.Disabled || !v.visible.Get() || c.WindowHidden().Get() {
-			return chord{}
+	peekMod := v.o.WorktreePeek.Modifier
+	if peekMod == 0 {
+		peekMod = ui.Alt | ui.Shift
+	}
+
+	var holdCancel func()
+	stopHold := func() {
+		if holdCancel != nil {
+			holdCancel()
+			holdCancel = nil
 		}
-		jump, peek := o.Jump.Modifier, o.WorktreePeek.Modifier
-		if jump == 0 {
-			jump = ui.Alt
+	}
+	ui.OnCleanup(stopHold)
+
+	readers.WatchInt(func() int {
+		if v.disReader.Get() || !v.visible.Get() || c.WindowHidden().Get() {
+			return 0
 		}
-		if peek == 0 {
-			peek = ui.Alt | ui.Shift
-		}
+		jumpEnabled := prop.ReadBool(v.o.Jump.Enabled)
+		peekEnabled := prop.ReadBool(v.o.WorktreePeek.Enabled) && v.o.ShowWorktrees
 		held := c.Modifiers() & (ui.Ctrl | ui.Shift | ui.Alt | ui.Super)
 		switch {
-		case o.Jump.Enabled && o.Jump.ForceActive:
-			return chord{workspaceSpotlightJump, true}
-		case o.WorktreePeek.Enabled && o.ShowWorktrees && o.WorktreePeek.ForceActive:
-			return chord{workspaceSpotlightWorktree, true}
-		case o.WorktreePeek.Enabled && o.ShowWorktrees && held == peek:
-			return chord{mode: workspaceSpotlightWorktree}
-		case o.Jump.Enabled && held == jump:
-			return chord{mode: workspaceSpotlightJump}
+		case jumpEnabled && prop.ReadBool(v.o.Jump.ForceActive):
+			return int(workspaceSpotlightJump)<<1 | 1
+		case peekEnabled && prop.ReadBool(v.o.WorktreePeek.ForceActive):
+			return int(workspaceSpotlightWorktree)<<1 | 1
+		case peekEnabled && held == peekMod:
+			return int(workspaceSpotlightWorktree) << 1
+		case jumpEnabled && held == jumpMod:
+			return int(workspaceSpotlightJump) << 1
 		}
-		return chord{}
-	}, func(next, _ chord) {
+		return 0
+	}, func(next, _ int) {
+		stopHold()
+		mode := workspaceSpotlightMode(next >> 1)
+		force := next&1 != 0
+		if force {
+			v.mode.Set(mode)
+			return
+		}
 		v.mode.Set(workspaceSpotlightNone)
-		if next.force {
-			v.mode.Set(next.mode)
-		} else if next.mode != workspaceSpotlightNone {
-			cancel := c.After(theme.DurationNormal, func() {
+		if mode != workspaceSpotlightNone {
+			holdCancel = c.After(theme.DurationNormal, func() {
+				holdCancel = nil
 				if !v.blocked() {
-					v.mode.Set(next.mode)
+					v.mode.Set(mode)
 				}
 			})
-			ui.OnCleanup(cancel)
 		}
 	})
-	type keys struct {
-		mod   ui.Modifiers
-		count int
-	}
-	mount.Keyed(func() keys {
-		o := v.source.Get().o
+
+	mount.KeyedInt(func() int {
 		m := v.model.Get()
-		if m == nil || !o.Jump.Enabled || !v.visible.Get() || c.WindowHidden().Get() || o.Disabled || o.OnSelectSession == nil {
-			return keys{}
+		if m == nil || !prop.ReadBool(v.o.Jump.Enabled) || !v.visible.Get() || c.WindowHidden().Get() || v.disReader.Get() || v.o.OnSelectSession == nil {
+			return 0
 		}
-		mod := o.Jump.Modifier
-		if mod == 0 {
-			mod = ui.Alt
-		}
-		return keys{mod, m.plan.JumpCount}
-	}, func(k keys) {
-		for i := range k.count {
-			ui.Shortcut(k.mod, workspaceJumpKeys[i], func() {
-				if v.blocked() || !v.visible.Peek() {
+		return m.plan.JumpCount
+	}, func(count int) {
+		for i := range count {
+			ui.Shortcut(jumpMod, workspaceJumpKeys[i], func() {
+				if v.blocked() || !v.visible.Peek() || !readers.PeekBool(v.o.Jump.Enabled) {
 					return
 				}
 				m := v.model.Peek()
-				o := m.src.o
-				if i < m.plan.JumpCount && o.Jump.Enabled && o.OnSelectSession != nil {
+				if i < m.plan.JumpCount && v.o.OnSelectSession != nil {
 					target := m.plan.JumpTargets[i]
-					o.OnSelectSession(target.ProjectID, target.WorktreeID, target.SessionID)
+					v.o.OnSelectSession(target.ProjectID, target.WorktreeID, target.SessionID)
 				}
 			})
 		}

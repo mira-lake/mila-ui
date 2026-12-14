@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
@@ -38,14 +39,19 @@ func (sw settingsSwitch) mount(sc *settings.Scope, reduced bool) ui.Element {
 		ModifiedFunc: func() bool { return value.Get() != sw.defaultOn },
 		DisabledFunc: sw.disabled, ReduceMotion: reduced,
 	}, func() {
-		toggle.Switch(value, toggle.SwitchOptions{
-			Label: label, DisabledFunc: sw.disabled, ReduceMotion: reduced,
-		}).Key("sw-" + sw.key).OnChange(func() {
-			sw.change(value.Peek())
-			// A synchronous host callback may restore the previous preference.
-			// The projection then compares equal and the watch will not fire.
-			if committed := sw.read(); committed != value.Peek() {
-				value.Set(committed)
+		wbWithReduced(reduced, func() {
+			el := toggle.Switch(value, toggle.SwitchOptions{
+				Label: prop.Str(label),
+			}).Key("sw-" + sw.key).OnChange(func() {
+				sw.change(value.Peek())
+				// A synchronous host callback may restore the previous preference.
+				// The projection then compares equal and the watch will not fire.
+				if committed := sw.read(); committed != value.Peek() {
+					value.Set(committed)
+				}
+			})
+			if sw.disabled != nil {
+				el.Disabled(sw.disabled)
 			}
 		})
 	}).Key("row-" + sw.key)

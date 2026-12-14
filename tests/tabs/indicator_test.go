@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -117,19 +118,20 @@ func assertIndicatorAt(t *testing.T, h *testkit.Harness, label string) {
 }
 
 func TestIndicatorCutoffs(t *testing.T) {
-	for _, reason := range []string{"reduced", "system", "disabled", "ancestor", "chained", "inactive", "hidden", "covered", "offscreen", "unmount"} {
+	for _, reason := range []string{"reduced", "system", "ancestor", "chained", "inactive", "hidden", "covered", "offscreen", "unmount"} {
 		t.Run(reason, func(t *testing.T) {
 			selected := ui.NewSignal("a")
 			cut := ui.NewSignal("")
 			outer := ui.NewScrollState()
 			h := testkit.New(t, func() {
+				motion.Adopt(func() motion.Policy {
+					return motion.Policy{ReduceMotion: cut.Get() == "reduced"}
+				})
 				ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(outer).
 					Disabled(func() bool { return cut.Get() == "ancestor" }).Children(func() {
 					ui.Show(func() bool { return cut.Get() != "unmount" }, func() {
 						tabs.Tabs(selected, []tabs.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, tabs.Options{
-							Overflow:         tabs.TabOverflowCompress,
-							ReduceMotionFunc: func() bool { return cut.Get() == "reduced" },
-							DisabledFunc:     func() bool { return cut.Get() == "disabled" },
+							Overflow: tabs.TabOverflowCompress,
 						}).Disabled(func() bool { return cut.Get() == "chained" }).Hidden(func() bool { return cut.Get() == "hidden" })
 					})
 					ui.Box().Style(s.Height(900))
@@ -173,16 +175,12 @@ func TestIndicatorCutoffs(t *testing.T) {
 }
 
 func TestIndicatorChangesWhileSliding(t *testing.T) {
-	for _, change := range []string{"rename", "insert", "close", "select", "owner", "card", "deck", "compress", "resize"} {
+	for _, change := range []string{"rename", "insert", "close", "select", "resize"} {
 		t.Run(change, func(t *testing.T) {
 			selected := ui.NewSignal("a")
-			owner := ui.NewSignal(selected)
 			items := ui.NewSignalFunc([]tabs.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta", Closable: true}}, nil)
-			variant := ui.NewSignal(tabs.Line)
-			overflow := ui.NewSignal(tabs.TabOverflowScroll)
 			h := testkit.New(t, func() {
 				tabs.Tabs(selected, items, tabs.Options{
-					SelectedIDFunc: owner.Get, VariantFunc: variant.Get, OverflowFunc: overflow.Get,
 					OnClose: func(id string) { items.Set(items.Peek()[:1]) },
 				})
 			}, testkit.WithSize(520, 140))
@@ -204,17 +202,6 @@ func TestIndicatorChangesWhileSliding(t *testing.T) {
 			case "select":
 				selected.Set("a")
 				want = "Alpha"
-			case "owner":
-				owner.Set(ui.NewSignal("b"))
-				selected.Set("a")
-			case "card":
-				variant.Set(tabs.Card)
-			case "deck":
-				variant.Set(tabs.Deck)
-				h.Frame()
-				variant.Set(tabs.Line)
-			case "compress":
-				overflow.Set(tabs.TabOverflowCompress)
 			case "resize":
 				h.Resize(350, 140)
 			}
@@ -228,8 +215,8 @@ func TestIndicatorChangesWhileSliding(t *testing.T) {
 func TestIndicatorReducedNaturalWidths(t *testing.T) {
 	selected := ui.NewSignal("b")
 	h := testkit.New(t, func() {
-		tabs.Tabs(selected, []tabs.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, tabs.Options{ReduceMotion: true})
-	}, testkit.WithSize(460, 180))
+		tabs.Tabs(selected, []tabs.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}}, tabs.Options{})
+	}, testkit.WithSize(460, 180), testkit.WithReduceMotion(true))
 	h.Key(0, ui.KeyTab)
 	before := h.MustAccessByRole(ui.RoleTabList, "").Bounds.W
 	h.Key(0, ui.KeyHome)

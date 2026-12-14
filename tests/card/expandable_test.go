@@ -235,7 +235,7 @@ func TestExpandableCardFoldStopsHiddenBodySpinner(t *testing.T) {
 	}
 	h := testkit.New(t, func() {
 		card.ExpandableCard(open, card.ExpandableCardOptions{Title: "Plan"}, func() {
-			checklist.TodoList(checklist.TodoOptions{Title: "Steps", Items: items})
+			checklist.TodoList(items, checklist.TodoOptions{Title: prop.Str("Steps")})
 		})
 	}, testkit.WithSize(360, 220), testkit.WithMode(theme.AppearanceDark))
 	tt := h.Tester

@@ -1,6 +1,7 @@
 package helptip
 
 import (
+	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
@@ -29,47 +30,47 @@ const (
 // groups, shortcut rows, and optional footer inside the current container.
 // Use [HelpTip] for the complete anchored trigger-and-bubble control.
 func RenderContent(o Options) ui.Element {
-	readTrigger, triggerDyn := readers.Live(o.Trigger, o.TriggerFunc), o.TriggerFunc != nil
-	readTitle, titleDyn, _ := readers.InitialString(o.Title, o.TitleFunc)
-	readMarkdown, mdDyn, _ := readers.InitialString(o.Markdown, o.MarkdownFunc)
-	readSections, sectionsDyn := sectionSource(o)
-	readFooter, footerDyn := readers.Replace(o.Footer, o.FooterFunc)
-	readDisabled, disabledDyn, initDisabled := readers.InitialBool(o.Disabled, o.DisabledFunc)
-
-	probe := paintutil.NewHostProbe(false, nil, nil)
-	tokens := probe.Tokens()
-	el := renderCardBody(resolvedBodyOpts{
-		readTrigger:  readTrigger,
-		triggerDyn:   triggerDyn,
-		readTitle:    readTitle,
-		titleDyn:     titleDyn,
-		readMarkdown: readMarkdown,
-		mdDyn:        mdDyn,
-		readSections: readSections,
-		sectionsDyn:  sectionsDyn,
-		readFooter:   readFooter,
-		footerDyn:    footerDyn,
-		readDisabled: readDisabled,
-		disabledDyn:  disabledDyn,
-		initDisabled: initDisabled,
-	}, nil, nil, nil, tokens)
-	probe.Attach(el)
-	return el
+	return renderCardBody(bodyConfig{
+		readOnlyHover: o.Trigger == TriggerHover,
+		title:         o.Title,
+		markdown:      o.Markdown,
+		sections:      slices.Clone(o.Sections),
+		footer:        o.Footer,
+	}, nil, nil, nil, nil)
 }
 
 func renderCardBody(
-	o resolvedBodyOpts,
+	cfg bodyConfig,
 	beginClose func() func(),
 	available func() bool,
 	maxContentHeight ui.Reader[float32],
 	tokens ui.Reader[*theme.Tokens],
 ) ui.Element {
 	c := ui.Current()
+
+	host := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true)).DimDisabled(false)
+	if tokens == nil {
+		tokens = paintutil.ObserveTheme(host)
+	}
+	hostSentinel := paintutil.DisabledProbe(host)
+	ui.OnCleanup(func() { hostSentinel = ui.Element{} })
+
+	isBodyAvailable := func() bool {
+		ui.Flush()
+		if !host.Valid() || paintutil.DisabledNow(host, hostSentinel) {
+			return false
+		}
+		if available != nil && !available() {
+			return false
+		}
+		return true
+	}
+
 	readHighContrast := func() bool {
 		return tokens.Get().HighContrast || c.Preferences().HighContrast
 	}
 
-	buildUpperContent := func(title, md string, sections []Section, readOnlyHover bool) {
+	buildUpperContent := func(title, md string) {
 		hasHeader := strings.TrimSpace(title) != "" || strings.TrimSpace(md) != ""
 		hasContentAbove := false
 
@@ -78,15 +79,11 @@ func renderCardBody(
 			hasContentAbove = true
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(5)).Children(func() {
 				if strings.TrimSpace(title) != "" {
-					ui.Text(title).Style(s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(
-							s.FontSize(tok.Typography.Label),
-							s.FontWeight(s.Semibold),
-							s.TextColor(tok.Text.Primary),
-							s.LineHeight(theme.LineHeightCompact),
-						)
-					}))
+					ui.Text(title).Style(
+						paintutil.PrimaryLabel(tokens),
+						s.FontWeight(s.Semibold),
+						s.LineHeight(theme.LineHeightCompact),
+					)
 				}
 				if strings.TrimSpace(md) != "" {
 					renderMarkdownBlocks(tokens, readHighContrast, md)
@@ -95,7 +92,7 @@ func renderCardBody(
 		}
 
 		// 2. Grouped sections separated automatically by crisp hairline dividers.
-		for _, sec := range sections {
+		for _, sec := range cfg.sections {
 			if sec.empty() {
 				continue
 			}
@@ -105,15 +102,12 @@ func renderCardBody(
 			hasContentAbove = true
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
 				if strings.TrimSpace(sec.Heading) != "" {
-					ui.Text(sec.Heading).Style(s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(
-							s.FontSize(tok.Typography.Micro),
-							s.FontWeight(s.Semibold),
-							s.TextColor(tok.Text.Muted),
-							s.SingleLine(true),
-						)
-					}))
+					ui.Text(sec.Heading).Style(
+						paintutil.MicroSize(tokens),
+						paintutil.MutedText(tokens),
+						s.FontWeight(s.Semibold),
+						s.SingleLine(true),
+					)
 				}
 				if strings.TrimSpace(sec.Markdown) != "" {
 					renderMarkdownBlocks(tokens, readHighContrast, sec.Markdown)
@@ -122,7 +116,7 @@ func renderCardBody(
 					renderShortcutRows(tokens, readHighContrast, sec.Shortcuts)
 				}
 				if sec.Body != nil {
-					if readOnlyHover {
+					if cfg.readOnlyHover {
 						// Enforce read-only semantics for custom slots inside
 						// TriggerHover while keeping static legend colors intact.
 						ui.Box().Style(s.Width(s.Fill), s.MinWidth(0)).
@@ -135,35 +129,19 @@ func renderCardBody(
 		}
 	}
 
-	host := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true)).DimDisabled(false)
-	if o.disabledDyn {
-		host.Disabled(o.readDisabled)
-	} else if o.initDisabled {
-		host.Disabled(true)
-	}
-	hostProbe := paintutil.NewHostProbe(false, nil, nil)
-	hostProbe.Attach(host)
-
-	renderBodyInner := func() {
-		var readOnlyHover bool
-		var title, md string
-		var sections []Section
-		var footer *Action
-		readers.Untrack(func() {
-			readOnlyHover = o.readTrigger() == TriggerHover
-			title, md, sections, footer = o.readTitle(), o.readMarkdown(), o.readSections(), o.readFooter()
-		})
-		hasFooter := actionHasLabel(footer)
-		hasHeader := strings.TrimSpace(title) != "" || strings.TrimSpace(md) != ""
-		hasSections := false
-		for _, sec := range sections {
-			if !sec.empty() {
-				hasSections = true
-				break
-			}
+	hasFooter := actionHasLabel(cfg.footer)
+	hasSections := false
+	for _, sec := range cfg.sections {
+		if !sec.empty() {
+			hasSections = true
+			break
 		}
+	}
+
+	renderBodyInner := func(title, md string, canPin bool) {
+		hasHeader := strings.TrimSpace(title) != "" || strings.TrimSpace(md) != ""
 		hasUpper := hasHeader || hasSections
-		pinned := hasFooter && hasUpper && maxContentHeight != nil && maxContentHeight.Peek() >= minPinnedFooterContentH
+		pinned := hasFooter && hasUpper && canPin
 
 		if pinned {
 			col := ui.Column().Style(
@@ -177,58 +155,50 @@ func renderCardBody(
 			col.Children(func() {
 				ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1)).Children(func() {
 					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(12, 14, 10, 14), s.Gap(10)).Children(func() {
-						buildUpperContent(title, md, sections, readOnlyHover)
+						buildUpperContent(title, md)
 					})
 				})
 				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(0, 14, 12, 14), s.Gap(10)).Children(func() {
 					renderHairlineDivider(tokens, readHighContrast)
-					renderFooterAction(c, tokens, footer, readOnlyHover, o.readDisabled, o.disabledDyn, o.initDisabled, hostProbe, beginClose, available)
+					renderFooterAction(c, tokens, cfg.footer, cfg.readOnlyHover, beginClose, isBodyAvailable)
 				})
 			})
 			return
 		}
 
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(12, 14), s.Gap(10)).DimDisabled(false).Children(func() {
-			buildUpperContent(title, md, sections, readOnlyHover)
+			buildUpperContent(title, md)
 			if hasFooter {
 				if hasUpper {
 					renderHairlineDivider(tokens, readHighContrast)
 				}
-				renderFooterAction(c, tokens, footer, readOnlyHover, o.readDisabled, o.disabledDyn, o.initDisabled, hostProbe, beginClose, available)
+				renderFooterAction(c, tokens, cfg.footer, cfg.readOnlyHover, beginClose, isBodyAvailable)
 			}
 		})
 	}
 
-	isDynamicBody := o.triggerDyn || o.titleDyn || o.mdDyn || o.sectionsDyn || o.footerDyn || maxContentHeight != nil
+	isDynamicBody := cfg.title != nil || cfg.markdown != nil || (hasFooter && maxContentHeight != nil)
 	host.Children(func() {
 		if !isDynamicBody {
-			renderBodyInner()
+			renderBodyInner("", "", false)
 			return
 		}
-		var contentGen uint64
-		ui.DynamicOn(func() uint64 {
-			if o.triggerDyn {
-				_ = o.readTrigger()
+		var (
+			curTitle string
+			curMD    string
+			curPin   bool
+		)
+		mount.KeyedString(func() string {
+			curTitle = prop.ReadText(cfg.title)
+			curMD = prop.ReadText(cfg.markdown)
+			curPin = hasFooter && maxContentHeight != nil && maxContentHeight.Get() >= minPinnedFooterContentH
+			prefix := "0\x00"
+			if curPin {
+				prefix = "1\x00"
 			}
-			if o.titleDyn {
-				_ = o.readTitle()
-			}
-			if o.mdDyn {
-				_ = o.readMarkdown()
-			}
-			if o.sectionsDyn {
-				_ = o.readSections()
-			}
-			if o.footerDyn {
-				_ = o.readFooter()
-			}
-			if maxContentHeight != nil {
-				_ = maxContentHeight.Get() >= minPinnedFooterContentH
-			}
-			contentGen++
-			return contentGen
-		}, func(_ uint64) {
-			renderBodyInner()
+			return prefix + curTitle + "\x00" + curMD
+		}, func(_ string) {
+			renderBodyInner(curTitle, curMD, curPin)
 		})
 	})
 
@@ -265,9 +235,7 @@ func renderMarkdownBlocks(tokens ui.Reader[*theme.Tokens], readHighContrast func
 						s.Radius(theme.RadiusPill),
 						s.Margin(6, 0, 0, 0),
 						s.NoShrink(true),
-						s.Dynamic(func() s.Attr {
-							return s.Background(tokens.Get().Text.Tertiary)
-						}),
+						s.Background(func() s.Color { return tokens.Get().Text.Tertiary }),
 					).AccessHidden(true)
 					ui.Spans(func() []ui.Span {
 						return buildInlineSpans(*tokens.Get(), block.Runs)
@@ -353,13 +321,7 @@ func renderShortcutRows(tokens ui.Reader[*theme.Tokens], readHighContrast func()
 					s.MinWidth(72),
 					s.SingleLine(true),
 					s.Ellipsis("…"),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(
-							s.FontSize(tok.Typography.Caption),
-							s.TextColor(tok.Text.Secondary),
-						)
-					}),
+					paintutil.SecondaryCaption(tokens),
 				)
 				ui.Row().Style(
 					s.MaxWidth(s.Percent(100)),
@@ -408,14 +370,9 @@ func renderShortcutNote(tokens ui.Reader[*theme.Tokens], readHighContrast func()
 				s.SingleLine(true),
 				s.Ellipsis("…"),
 				s.FontWeight(s.Semibold),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(
-						s.Font(tok.Typography.MonoFont),
-						s.FontSize(tok.Typography.Micro),
-						s.TextColor(tok.Text.Primary),
-					)
-				}),
+				s.Font(func() string { return tokens.Get().Typography.MonoFont }),
+				paintutil.MicroSize(tokens),
+				paintutil.PrimaryText(tokens),
 			)
 		})
 		return
@@ -437,10 +394,6 @@ func renderFooterAction(
 	tokens ui.Reader[*theme.Tokens],
 	act *Action,
 	readOnlyHover bool,
-	readDisabled func() bool,
-	disabledDyn bool,
-	initDisabled bool,
-	probe *paintutil.HostProbe,
 	beginClose func() func(),
 	available func() bool,
 ) {
@@ -456,10 +409,6 @@ func renderFooterAction(
 		return
 	}
 
-	isDis := func() bool {
-		return (readDisabled != nil && ui.Untrack(readDisabled)) || (probe != nil && probe.Peek())
-	}
-
 	if act.URL != "" && act.OnClick == nil {
 		// Build a native link-role trigger so navigation is gated by the same
 		// anchor-availability check as callback actions while preserving Enter
@@ -467,16 +416,9 @@ func renderFooterAction(
 		linkEl := ui.Row().
 			Role(ui.RoleLink).
 			Label(act.Label).
-			Description(func() string {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "linkExternal", nil)
-			}).
+			Description(i18n.Live(c, "linkExternal")).
 			Focusable().
 			DimDisabled(false)
-		if disabledDyn {
-			linkEl.Disabled(readDisabled)
-		} else if initDisabled {
-			linkEl.Disabled(true)
-		}
 		syncLinkFocusRing := func(tok *theme.Tokens) {
 			if !linkEl.Valid() || tok == nil {
 				return
@@ -488,8 +430,10 @@ func renderFooterAction(
 			}
 		}
 		syncLinkFocusRing(tokens.Peek())
-		readers.WatchSnapshot(tokens.Get, func(next, _ *theme.Tokens) {
-			syncLinkFocusRing(next)
+		readers.WatchUint64(func() uint64 {
+			return paintutil.TokenStamp(tokens.Get())
+		}, func(_, _ uint64) {
+			syncLinkFocusRing(tokens.Peek())
 		})
 
 		linkEl.Style(s.Dynamic(func() s.Attr {
@@ -531,16 +475,9 @@ func renderFooterAction(
 			).AccessHidden(true)
 		})
 
-		guard := mount.GuardPress(linkEl, probe, nil, func() bool { return probe.Peek() || isDis() })
 		targetURL := act.URL
 		keepOpen := act.KeepOpen
-		linkEl.OnClick(func() {
-			if !guard.AllowClick() {
-				return
-			}
-			if available != nil && !available() {
-				return
-			}
+		mount.BindGuardedClick(linkEl, available, func() {
 			var closeIfSame func()
 			if !keepOpen && beginClose != nil {
 				closeIfSame = beginClose()
@@ -553,12 +490,11 @@ func renderFooterAction(
 		return
 	}
 
-	btnStyle := button.Style{
-		Size:    button.Compact,
-		Variant: button.Quiet,
-	}
 	btn := button.Button(act.Label, button.Options{
-		Style:   btnStyle,
+		Style: button.Style{
+			Size:    button.Compact,
+			Variant: button.Quiet,
+		},
 		EndIcon: icons.ChevronRight,
 	}).Style(
 		s.Width(s.Fill),
@@ -566,31 +502,12 @@ func renderFooterAction(
 		s.Height(26),
 		s.Justify(s.SpaceBetween),
 		s.LineHeight(theme.LineHeightCaption),
-		s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			return s.Of(
-				s.TextColor(tok.Selection.Mark),
-				s.Cursor(s.CursorPointer),
-				s.Disabled(s.TextColor(tok.Disabled.Text), s.Cursor(s.CursorDefault)),
-			)
-		}),
+		s.TextColor(func() s.Color { return tokens.Get().Selection.Mark }),
 	)
-	if disabledDyn {
-		btn.Disabled(readDisabled)
-	} else if initDisabled {
-		btn.Disabled(true)
-	}
 
-	guard := mount.GuardPress(btn, probe, nil, func() bool { return probe.Peek() || isDis() })
 	onClick := act.OnClick
 	keepOpen := act.KeepOpen
-	btn.OnClick(func() {
-		if !guard.AllowClick() {
-			return
-		}
-		if available != nil && !available() {
-			return
-		}
+	mount.BindGuardedClick(btn, available, func() {
 		var closeIfSame func()
 		if !keepOpen && beginClose != nil {
 			closeIfSame = beginClose()

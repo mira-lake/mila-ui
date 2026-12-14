@@ -1,201 +1,18 @@
 package machineview
 
 import (
-	"hash/fnv"
-	"slices"
-	"strconv"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-type dictCache struct {
-	ready  bool
-	locale string
-	custom []status.BarStatus
-	dict   rollupDict
-}
-
-func (l *dictCache) get(c *ui.Context, custom []status.BarStatus) rollupDict {
-	locale := i18n.ResolveLocaleIn(c)
-	if l.ready && l.locale == locale && slices.Equal(l.custom, custom) {
-		return l.dict
-	}
-	l.ready = true
-	l.locale = locale
-	if len(custom) == 0 {
-		l.custom = l.custom[:0]
-	} else {
-		l.custom = append(l.custom[:0], custom...)
-	}
-	l.dict = buildRollupDict(c, custom)
-	return l.dict
-}
-
-type rollupCache struct {
-	ready    bool
-	override bool
-	locale   string
-	hash     uint64
-	rollup   RollupResult
-}
-
-func machineRollupFingerprint(m Machine, custom []status.BarStatus) uint64 {
-	h := fnv.New64a()
-	writeStr := func(str string) {
-		_, _ = h.Write([]byte(str))
-		_, _ = h.Write([]byte{0})
-	}
-	writeInt := func(v int) {
-		var buf [8]byte
-		u := uint64(v)
-		for i := range 8 {
-			buf[i] = byte(u >> (i * 8))
-		}
-		_, _ = h.Write(buf[:])
-	}
-	writeStr(m.ID)
-	writeStr(m.Name)
-	writeInt(len(custom))
-	for _, st := range custom {
-		writeStr(string(st.ID))
-		writeStr(st.Label)
-		writeInt(int(st.Tone))
-		writeInt(st.Severity)
-	}
-	writeInt(len(m.Services))
-	for _, svc := range m.Services {
-		writeStr(svc.ID)
-		writeStr(svc.Name)
-		writeInt(len(svc.Segments))
-		for _, seg := range svc.Segments {
-			writeStr(seg.ID)
-			writeStr(seg.Label)
-			writeStr(string(seg.Status))
-			writeStr(seg.Description)
-		}
-	}
-	return h.Sum64()
-}
-
-func (l *rollupCache) get(c *ui.Context, m Machine, custom []status.BarStatus, dict rollupDict) RollupResult {
-	if len(m.SummarySegments) > 0 {
-		if !l.override || !slices.Equal(l.rollup.Segments, m.SummarySegments) {
-			l.rollup = rollupMachineWithDict(c, m, dict)
-			l.override = true
-		}
-		return l.rollup
-	}
-	locale := i18n.ResolveLocaleIn(c)
-	fp := machineRollupFingerprint(m, custom)
-	if l.ready && !l.override && l.locale == locale && l.hash == fp {
-		return l.rollup
-	}
-	l.ready = true
-	l.override = false
-	l.locale = locale
-	l.hash = fp
-	l.rollup = rollupMachineWithDict(c, m, dict)
-	return l.rollup
-}
-
-type machineEntry struct {
-	id      string
-	index   int
-	machine Machine
-}
-
-type machineTable struct {
-	keys  []string
-	byKey map[string]machineEntry
-}
-
-func buildMachineTable(machines []Machine) machineTable {
-	if len(machines) == 0 {
-		return machineTable{}
-	}
-	keys := make([]string, len(machines))
-
-	byKey := make(map[string]machineEntry, len(machines))
-	seen := make(map[string]int, len(machines))
-	for i, m := range machines {
-		id := machineIdentity(m, i)
-		occ := seen[id]
-		seen[id] = occ + 1
-		key := id
-		if occ > 0 {
-			key = id + "\x00" + strconv.Itoa(occ)
-		}
-		entry := machineEntry{
-
-			id:      id,
-			index:   i,
-			machine: m,
-		}
-		keys[i] = key
-
-		byKey[key] = entry
-	}
-	return machineTable{
-		keys:  keys,
-		byKey: byKey,
-	}
-}
-
-type serviceRowKey struct {
-	id         string
-	occurrence int
-	positional bool
-}
-
-func (k serviceRowKey) keyString() string {
-	if k.positional {
-		return "svc-pos:" + strconv.Itoa(k.occurrence) + ":" + k.id
-	}
-	return "svc:" + strconv.Itoa(k.occurrence) + ":" + k.id
-}
-
-type serviceEntry struct {
-	index   int
-	service Service
-}
-
-type serviceTable struct {
-	keys  []string
-	byKey map[string]serviceEntry
-}
-
-func buildServiceTable(services []Service) serviceTable {
-	if len(services) == 0 {
-		return serviceTable{}
-	}
-	keys := make([]string, len(services))
-	byKey := make(map[string]serviceEntry, len(services))
-	seenIDs := make(map[string]int, len(services))
-	for sIdx, svc := range services {
-		var rk serviceRowKey
-		if svc.ID != "" {
-			occ := seenIDs[svc.ID]
-			seenIDs[svc.ID] = occ + 1
-			rk = serviceRowKey{id: svc.ID, occurrence: occ}
-		} else {
-			rk = serviceRowKey{id: serviceDisplayName(svc, sIdx), occurrence: sIdx, positional: true}
-		}
-		k := rk.keyString()
-		keys[sIdx] = k
-		byKey[k] = serviceEntry{index: sIdx, service: svc}
-	}
-	return serviceTable{keys: keys, byKey: byKey}
-}
 
 // View renders a collapsible multi-machine service status overview backed by
 // [status.Bar] strips and a shared interactive [status.BarLegend].
@@ -210,116 +27,45 @@ func buildServiceTable(services []Service) serviceTable {
 // rolled-up status bar (when services align or SummarySegments is supplied).
 // Hovering or pinning a status in the shared legend spotlights matching
 // intervals across both collapsed and expanded machines simultaneously.
-func View(state *State, o Options) ui.Element {
+func View[V ui.ListValue[Machine]](state *State, machines V, o Options) ui.Element {
+	return mountView(state, readers.SplitList[Machine](machines), o)
+}
+
+func mountView(state *State, split readers.List[Machine], o Options) ui.Element {
 	c := ui.Current()
-	readTitle, _, _ := readers.InitialString(o.Title, o.TitleFunc)
-	readSubtitle, _, _ := readers.InitialString(o.Subtitle, o.SubtitleFunc)
-	readMachines := machineSource(o.Machines, o.MachinesFunc)
-	readStatuses, _, _ := readers.InitialSlice(o.Statuses, o.StatusesFunc)
-	readStartLabel, _, _ := readers.InitialString(o.StartLabel, o.StartLabelFunc)
-	readEndLabel, _, _ := readers.InitialString(o.EndLabel, o.EndLabelFunc)
-	readBarStyle := readers.Live(o.BarStyle, o.BarStyleFunc)
-	readDefaultCollapsed, _, _ := readers.InitialBool(o.DefaultCollapsed, o.DefaultCollapsedFunc)
-	readHideHeader, _, _ := readers.InitialBool(o.HideHeader, o.HideHeaderFunc)
-	readHideLegend, _, _ := readers.InitialBool(o.HideLegend, o.HideLegendFunc)
-	readFlat, _, _ := readers.InitialBool(o.Flat, o.FlatFunc)
-	readOwnDisabled, disabledDyn, initDisabled := readers.InitialBool(o.Disabled, o.DisabledFunc)
-	readState, stateDyn, _ := readers.Initial(state, o.StateFunc)
-	localReducedOpt, _, _ := readers.InitialBool(o.ReduceMotion, o.ReduceMotionFunc)
-	reducedReader := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
-
-	var localState State
-	curState := func() *State {
-		if st := readState(); st != nil {
-			return st
-		}
-		return &localState
+	if state == nil {
+		state = &State{}
 	}
-	// liveState and liveDisabled read StateFunc/DisabledFunc directly without
-	// waiting for a reactive batch's deferred Watch flush.
-	liveState := func() *State {
-		var st *State
-		if o.StateFunc != nil {
-			readers.Untrack(func() { st = o.StateFunc() })
-		} else {
-			st = state
-		}
-		if st != nil {
-			return st
-		}
-		return &localState
-	}
-	liveDisabled := func() bool {
-		if o.DisabledFunc != nil {
-			return ui.Untrack(o.DisabledFunc)
-		}
-		return o.Disabled
-	}
-
+	readMachines := machineSource(split)
+	readStatuses := statusSource(o.Statuses)
 	titleMemo := ui.NewMemo(func() string {
-		if t := readTitle(); t != "" {
+		if t := prop.ReadText(o.Title); t != "" {
 			return t
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "machineViewTitle", nil)
 	})
 
-	// Keep caller-owned Disabled on root completely separate from internal
-	// Options.Disabled/DisabledFunc so dynamic DisabledFunc updates never clear
-	// a caller's chained root.Disabled(true).
 	root := ui.Column().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
+		s.Gap(theme.SpaceControl),
 	).Role(ui.RoleGroup).Label(titleMemo.Get)
 
-	probe := paintutil.ObserveHost(root)
-	var actionsGuard *headerActionsGuard
-	if o.HeaderActions != nil {
-		actionsGuard = &headerActionsGuard{
-			ver: ui.NewSignal[uint64](0).OwnedWrite(),
-		}
-		root.ObserveInput(func(ev ui.InputEvent) {
-			switch ev.Kind {
-			case ui.InputPointerDown:
-				actionsGuard.pressed = false
-			case ui.InputPointerUp:
-				if ev.Canceled {
-					actionsGuard.pressed = false
-					return
-				}
-				if ev.Button == 0 && actionsGuard.pressed &&
-					(liveDisabled() || probe.IsDisabledSync() || liveState() != actionsGuard.pressState) {
-					actionsGuard.pressed = false
-					actionsGuard.ver.Set(actionsGuard.ver.Peek() + 1)
-				}
-			}
-		})
+	tokens := paintutil.ObserveTheme(root)
+	effDisabled := paintutil.EffectiveDisabled(root)
+	disSentinel := paintutil.DisabledProbe(root)
+	ui.OnCleanup(func() { disSentinel = ui.Element{} })
+	disabledNow := func() bool {
+		ui.Flush()
+		return !root.Valid() || paintutil.DisabledNow(root, disSentinel)
 	}
-	tokens := probe.Tokens()
+
 	rtlReader := mount.WatchRTL(c, root)
 	inView := root.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
+	reducedReader := motion.Reduced(false)
 
-	var stateGen uint64
-	var stateGenSig *ui.Signal[uint64]
-	if stateDyn {
-		stateGenSig = ui.NewSignal[uint64](0).OwnedWrite()
-		readers.WatchSnapshot(func() *State {
-			_ = winHidden.Get()
-			return curState()
-		}, func(next, prev *State) {
-			if next != prev {
-				stateGen++
-				stateGenSig.Set(stateGen)
-			}
-		})
-	}
-
-	effDisabled := ui.NewMemo(func() bool {
-		own := readOwnDisabled()
-		anc := probe.Get()
-		return own || anc
-	})
 	availableMemo := ui.NewMemo(func() bool {
 		dis := effDisabled.Get()
 		wh := winHidden.Get()
@@ -345,30 +91,45 @@ func View(state *State, o Options) ui.Element {
 	}, nil)
 
 	summaryMemo := ui.NewMemoFunc(func() *Summary {
-		hideHeader := readHideHeader()
-		hideLegend := readHideLegend()
 		dict := *dictMemo.Get()
 		machines := readMachines()
-		if hideHeader && hideLegend {
+		if o.HideHeader && o.HideLegend {
 			return &Summary{TotalMachines: len(machines)}
 		}
-		value := summarizeWithDict(machines, dict, !hideLegend)
+		value := summarizeWithDict(machines, dict, !o.HideLegend)
 		return &value
 	}, nil)
+
+	padH := theme.SpaceGroup
+	if o.Flat {
+		padH = theme.SpaceMicro
+	}
+	v := &viewEnv{
+		c:           c,
+		opts:        o,
+		state:       state,
+		tokens:      tokens,
+		rtl:         rtlReader,
+		statuses:    readStatuses,
+		dictMemo:    dictMemo,
+		tableMemo:   tableMemo,
+		summaryMemo: summaryMemo,
+		effDisabled: effDisabled,
+		disabledNow: disabledNow,
+		reducedMemo: reducedMemo,
+		padH:        padH,
+	}
 
 	// Scope Escape strictly inside this view's root and only while a shared
 	// legend pin is active, so sibling fleets and host overlays never collide.
 	root.OnKey(func(ev ui.KeyEvent) bool {
-		if ev.Key != ui.KeyEscape || ev.Mods != 0 {
+		if ev.Key != ui.KeyEscape || ev.Mods != 0 || c.FocusTakesText() {
 			return false
 		}
-		if c.FocusTakesText() {
+		if !availableMemo.Peek() || disabledNow() {
 			return false
 		}
-		if !availableMemo.Peek() || probe.IsDisabledSync() || liveDisabled() {
-			return false
-		}
-		insp := liveState().Inspection()
+		insp := state.Inspection()
 		if insp == nil || insp.Pinned() == "" {
 			return false
 		}
@@ -381,160 +142,91 @@ func View(state *State, o Options) ui.Element {
 	})
 
 	root.Children(func() {
-		body := ui.Column().Style(
-			s.Width(s.Fill),
-			s.MinWidth(0),
-			s.Gap(theme.SpaceControl),
-		)
-		ui.Watch(probe.Get, func(ancDis, _ bool) {
-			if body.Valid() {
-				body.DimDisabled(!ancDis)
-			}
-		})
-		if disabledDyn {
-			body.Disabled(readOwnDisabled)
-		} else if initDisabled {
-			body.Disabled(true)
+		if !o.HideHeader {
+			v.renderFleetHeader(titleMemo)
 		}
-
-		body.Children(func() {
-			ui.Show(func() bool {
-				return !readHideHeader()
-			}, func() {
-				renderFleetHeader(c, tokens, titleMemo, readSubtitle, summaryMemo, dictMemo, o.HeaderActions, stateGenSig, actionsGuard, liveState, liveDisabled, probe)
-			})
-
-			ui.Show(func() bool {
-				return !readHideLegend() && hasMachinesMemo.Get()
-			}, func() {
-				theme.WithReducedMotion(readers.Func[bool](localReducedOpt), func() {
-					ui.DynamicOn(readBarStyle, func(barStyle status.BarStyle) {
-						ui.DynamicOn(func() *status.BarInspection { return curState().Inspection() }, func(insp *status.BarInspection) {
-							status.BarLegend(readStatuses, status.BarLegendOptions{
-								Counts:     func() map[status.BarStatusID]int { return summaryMemo.Get().SegmentCounts },
-								Style:      barStyle,
-								ShowCounts: true,
-								Inspection: insp,
-							}).Disabled(effDisabled.Get)
-						})
-					})
+		if !o.HideLegend {
+			ui.Show(hasMachinesMemo, func() {
+				status.BarLegend(readStatuses, status.BarLegendOptions{
+					Counts:     func() map[status.BarStatusID]int { return summaryMemo.Get().SegmentCounts },
+					Style:      o.BarStyle,
+					ShowCounts: true,
+					Inspection: state.Inspection(),
 				}).Style(s.Width(s.Fill), s.MinWidth(0))
 			})
-
-			ui.Show(func() bool {
-				return !hasMachinesMemo.Get()
-			}, func() {
-				ui.Row().Style(
-					s.Width(s.Fill),
-					s.MinWidth(0),
-					s.Padding(theme.SpaceControl, theme.SpaceGroup),
-					s.Align(s.Center),
-					s.Dynamic(func() s.Attr {
-						return tokens.Get().InsetStyle()
-					}),
-				).Children(func() {
-					ui.Text(func() string {
-						return i18n.TextFor(i18n.ResolveLocaleIn(c), "machineViewEmpty", nil)
-					}).Style(s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Tertiary))
-					}))
-				})
-			})
-
-			ui.Show(hasMachinesMemo, func() {
-				ui.Column().Style(
-					s.Width(s.Fill),
-					s.MinWidth(0),
-					s.Gap(0),
-					s.Overflow(s.Clip),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						if readFlat() {
-							return s.Attr{}
-						}
-						return tok.PanelStyle()
-					}),
-				).Children(func() {
-					ui.For[string, string](func() []string { return tableMemo.Get().keys }, func(key string) string { return key }, func(key string) {
-						renderMachineGroup(
-							c,
-							key,
-							tableMemo,
-							tokens,
-							rtlReader,
-							curState,
-							liveState,
-							&stateGen,
-							readStatuses,
-							readBarStyle,
-							readDefaultCollapsed,
-							readFlat,
-							dictMemo,
-							probe,
-							liveDisabled,
-							effDisabled,
-							reducedMemo,
-							localReducedOpt,
-						)
-					})
-				})
-			})
-
-			ui.Show(func() bool {
-				return hasMachinesMemo.Get() && (readStartLabel() != "" || readEndLabel() != "")
-			}, func() {
-				ui.Row().Style(
-					s.Width(s.Fill),
-					s.MinWidth(0),
-					s.Gap(theme.SpaceInline),
-					s.Justify(s.SpaceBetween),
-					s.Align(s.Center),
-					s.Padding(0, theme.SpaceMicro),
-				).Children(func() {
-					captionStyle := s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(
-							s.FontSize(tok.Typography.Micro),
-							s.FontFeatures("tnum"),
-							s.TextColor(tok.Text.Tertiary),
-							s.SingleLine(true),
-							s.Ellipsis("…"),
-						)
-					})
-					ui.Text(readStartLabel).Style(captionStyle)
-					ui.Text(readEndLabel).Style(captionStyle)
-				})
-			})
-		})
+		}
+		v.renderMachineList(hasMachinesMemo)
+		v.renderRangeFooter(hasMachinesMemo)
 	})
 
 	return root
 }
 
-type headerActionsGuard struct {
-	ver        *ui.Signal[uint64]
-	pressed    bool
-	pressState *State
+func (v *viewEnv) renderMachineList(hasMachinesMemo *ui.Memo[bool]) {
+	ui.Show(func() bool {
+		return !hasMachinesMemo.Get()
+	}, func() {
+		ui.Row().Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Padding(theme.SpaceControl, theme.SpaceGroup),
+			s.Align(s.Center),
+			paintutil.Inset(v.tokens),
+		).Children(func() {
+			ui.Text(func() string {
+				return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "machineViewEmpty", nil)
+			}).Style(paintutil.BodySize(v.tokens), paintutil.TertiaryText(v.tokens))
+		})
+	})
+
+	ui.Show(hasMachinesMemo, func() {
+		col := ui.Column().Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Gap(0),
+			s.Overflow(s.Clip),
+		)
+		if !v.opts.Flat {
+			col.Style(paintutil.Panel(v.tokens))
+		}
+		col.Children(func() {
+			mount.ForStrings(func() []string { return v.tableMemo.Get().keys }, func(key string) {
+				v.renderMachineGroup(key)
+			})
+		})
+	})
 }
 
-func renderFleetHeader(
-	c *ui.Context,
-	tokens ui.Reader[*theme.Tokens],
-	titleMemo *ui.Memo[string],
-	readSubtitle func() string,
-	summaryMemo *ui.Memo[*Summary],
-	dictMemo *ui.Memo[*rollupDict],
-	headerActions func(),
-	stateGenSig *ui.Signal[uint64],
-	actionsGuard *headerActionsGuard,
-	liveState func() *State,
-	liveDisabled func() bool,
-	probe *paintutil.HostProbe,
-) {
+func (v *viewEnv) renderRangeFooter(hasMachinesMemo *ui.Memo[bool]) {
+	if v.opts.StartLabel == nil && v.opts.EndLabel == nil {
+		return
+	}
+	ui.Show(func() bool {
+		return hasMachinesMemo.Get() && (prop.ReadText(v.opts.StartLabel) != "" || prop.ReadText(v.opts.EndLabel) != "")
+	}, func() {
+		ui.Row().Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Gap(theme.SpaceInline),
+			s.Justify(s.SpaceBetween),
+			s.Align(s.Center),
+			s.Padding(0, theme.SpaceMicro),
+		).Children(func() {
+			captionStyle := s.Of(
+				paintutil.MicroCaption(v.tokens),
+				s.FontFeatures("tnum"),
+				s.SingleLine(true),
+				s.Ellipsis("…"),
+			)
+			mount.Text(v.opts.StartLabel, captionStyle)
+			mount.Text(v.opts.EndLabel, captionStyle)
+		})
+	})
+}
 
+func (v *viewEnv) renderFleetHeader(titleMemo *ui.Memo[string]) {
 	hasMachinesMemo := ui.NewMemo(func() bool {
-		return summaryMemo.Get().TotalMachines > 0
+		return v.summaryMemo.Get().TotalMachines > 0
 	})
 
 	ui.Row().Style(
@@ -554,20 +246,14 @@ func renderFleetHeader(
 				s.SingleLine(true),
 				s.Ellipsis("…"),
 				s.FontWeight(s.Semibold),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Section), s.TextColor(tok.Text.Primary))
-				}),
+				s.FontSize(func() float32 { return v.tokens.Get().Typography.Section }),
+				paintutil.PrimaryText(v.tokens),
 			)
-			ui.Show(func() bool {
-				return readSubtitle() != ""
-			}, func() {
-				ui.Text(readSubtitle).Style(
-					s.SingleLine(true),
-					s.Ellipsis("…"),
-					paintutil.Caption(tokens),
-				)
-			})
+			mount.OptionalText(v.opts.Subtitle,
+				s.SingleLine(true),
+				s.Ellipsis("…"),
+				paintutil.Caption(v.tokens),
+			)
 		})
 
 		ui.Row().Style(
@@ -577,62 +263,14 @@ func renderFleetHeader(
 			s.Align(s.Center),
 		).Children(func() {
 			ui.Show(hasMachinesMemo, func() {
-				renderFleetHealthPill(c, summaryMemo, dictMemo)
+				v.renderFleetHealthPill()
 			})
-			if headerActions != nil {
-				type actionSlotKey struct {
-					stateGen uint64
-					guardVer uint64
-				}
-				wrap := ui.Row().Style(
+			if v.opts.HeaderActions != nil {
+				ui.Row().Style(
 					s.NoShrink(true),
 					s.Gap(theme.SpaceMicro),
 					s.Align(s.Center),
-				)
-				if actionsGuard != nil {
-					wrap.ObserveInput(func(ev ui.InputEvent) {
-						switch ev.Kind {
-						case ui.InputPointerDown:
-							if ev.Button == 0 && !liveDisabled() && !probe.IsDisabledSync() {
-								actionsGuard.pressed = true
-								actionsGuard.pressState = liveState()
-							} else {
-								actionsGuard.pressed = false
-							}
-						case ui.InputPointerUp:
-							if ev.Button == 0 && !ev.Canceled {
-								valid := actionsGuard.pressed &&
-									!liveDisabled() &&
-									!probe.IsDisabledSync() &&
-									liveState() == actionsGuard.pressState
-								actionsGuard.pressed = false
-								if !valid {
-									actionsGuard.ver.Set(actionsGuard.ver.Peek() + 1)
-								}
-							} else {
-								actionsGuard.pressed = false
-							}
-						}
-					})
-				}
-				wrap.Children(func() {
-					mount.Keyed(func() actionSlotKey {
-						var k actionSlotKey
-						if stateGenSig != nil {
-							k.stateGen = stateGenSig.Get()
-						}
-						if actionsGuard != nil {
-							k.guardVer = actionsGuard.ver.Get()
-						}
-						return k
-					}, func(_ actionSlotKey) {
-						ui.Row().Style(
-							s.NoShrink(true),
-							s.Gap(theme.SpaceMicro),
-							s.Align(s.Center),
-						).Children(headerActions)
-					})
-				})
+				).Children(v.opts.HeaderActions)
 			}
 		})
 	})
@@ -644,11 +282,11 @@ type healthPillSpec struct {
 	color s.Color
 }
 
-func renderFleetHealthPill(c *ui.Context, summaryMemo *ui.Memo[*Summary], dictMemo *ui.Memo[*rollupDict]) {
+func (v *viewEnv) renderFleetHealthPill() {
 	pillMemo := ui.NewMemoFunc(func() *healthPillSpec {
-		summary := summaryMemo.Get()
-		dict := *dictMemo.Get()
-		locale := i18n.ResolveLocaleIn(c)
+		summary := v.summaryMemo.Get()
+		dict := *v.dictMemo.Get()
+		locale := i18n.ResolveLocaleIn(v.c)
 		spec := healthPillSpec{
 			tone: tag.TagSuccess,
 			text: i18n.TextFor(locale, "machineViewAllHealthy", nil),
@@ -683,645 +321,4 @@ func renderFleetHealthPill(c *ui.Context, summaryMemo *ui.Memo[*Summary], dictMe
 		Pill:  true,
 		Dot:   true,
 	}).Style(s.FontFeatures("tnum")).Role(ui.RoleStatus).Label(func() string { return pillMemo.Get().text })
-}
-
-type machineHealthSnap struct {
-	worst    resolvedRollupStatus
-	affected int
-}
-
-func renderMachineGroup(
-	c *ui.Context,
-	key string,
-	tableMemo *ui.Memo[*machineTable],
-	tokens ui.Reader[*theme.Tokens],
-	rtlReader ui.Reader[bool],
-	curState func() *State,
-	liveState func() *State,
-	stateGen *uint64,
-	readStatuses func() []status.BarStatus,
-	readBarStyle func() status.BarStyle,
-	readDefaultCollapsed func() bool,
-	readFlat func() bool,
-	dictMemo *ui.Memo[*rollupDict],
-	probe *paintutil.HostProbe,
-	liveDisabled func() bool,
-	effDisabled *ui.Memo[bool],
-	reducedMemo *ui.Memo[bool],
-	localReducedOpt func() bool,
-) {
-	entryMemo := ui.NewMemoFunc(func() *machineEntry {
-		value := tableMemo.Get().byKey[key]
-		return &value
-	}, nil)
-
-	openMemo := ui.NewMemo(func() bool {
-		entry := entryMemo.Get()
-		return curState().Expanded(entry.id, !readDefaultCollapsed())
-	})
-
-	healthMemo := ui.NewMemoFunc(func() *machineHealthSnap {
-		entry := entryMemo.Get()
-		dict := *dictMemo.Get()
-		w, aff := machineLiveHealth(entry.machine, dict)
-		return &machineHealthSnap{worst: w, affected: aff}
-	}, nil)
-
-	toneMemo := ui.NewMemoFunc(func() *theme.Tone {
-		tok := *tokens.Get()
-		value := status.ResolveBarTone(tok, healthMemo.Get().worst.status)
-		return &value
-	}, func(a, b *theme.Tone) bool { return *a == *b })
-
-	var rollups rollupCache
-	rollupMemo := ui.NewMemoFunc(func() *RollupResult {
-		open := openMemo.Get()
-		entry := entryMemo.Get()
-		statuses := readStatuses()
-		dict := *dictMemo.Get()
-		if open {
-			return &RollupResult{}
-		}
-		value := rollups.get(c, entry.machine, statuses, dict)
-		return &value
-	}, nil)
-
-	initOpen := openMemo.Peek()
-	initRTL := rtlReader.Peek()
-	initProgress := float32(0)
-	initAngle := float32(0)
-	initOpacity := float32(0.7)
-	if initOpen {
-		initProgress = 1
-		initOpacity = 1
-		if initRTL {
-			initAngle = -90
-		} else {
-			initAngle = 90
-		}
-	}
-
-	openAnim := ui.NewAnimated(initProgress, ui.Animation{
-		Duration: theme.DurationNormal,
-		Ease:     ui.EaseOut,
-	})
-	chevronAnim := ui.NewAnimated(initAngle, ui.Animation{
-		Duration: theme.DurationNormal,
-		Ease:     ui.EaseOut,
-	})
-	opacityAnim := ui.NewAnimated(initOpacity, ui.Animation{
-		Duration:  theme.DurationNormal,
-		Ease:      ui.EaseOut,
-		NonMotion: true,
-	})
-
-	settledSig := ui.NewSignal(true).OwnedWrite()
-	ui.Watch(openAnim.Settled, func(settled, _ bool) {
-		if settledSig.Peek() != settled {
-			settledSig.Set(settled)
-		}
-	})
-
-	type animSnap struct {
-		open    bool
-		rtl     bool
-		reduced bool
-	}
-	readers.WatchSnapshot(func() animSnap {
-		o := openMemo.Get()
-		r := rtlReader.Get()
-		red := reducedMemo.Get()
-		return animSnap{open: o, rtl: r, reduced: red}
-	}, func(next, prev animSnap) {
-		target := float32(0)
-		angle := float32(0)
-		opacity := float32(0.7)
-		if next.open {
-			target = 1
-			opacity = 1
-			if next.rtl {
-				angle = -90
-			} else {
-				angle = 90
-			}
-		}
-		if next.reduced {
-			paintutil.Snap(openAnim, target)
-			paintutil.Snap(chevronAnim, angle)
-			paintutil.Snap(opacityAnim, opacity)
-			if !settledSig.Peek() {
-				settledSig.Set(true)
-			}
-			return
-		}
-		if next.open != prev.open {
-			if settledSig.Peek() {
-				settledSig.Set(false)
-			}
-			openAnim.Set(target)
-			chevronAnim.Set(angle)
-			opacityAnim.Set(opacity)
-		} else if next.rtl != prev.rtl {
-			paintutil.Snap(chevronAnim, angle)
-		}
-	})
-
-	var (
-		triggerEl  ui.Element
-		rollupWrap ui.Element
-		panelWrap  ui.Element
-	)
-
-	// Register focus transfer before mounting rollupWrap and panelWrap so
-	// programmatic expand/collapse moves focus cleanly to the disclosure
-	// trigger before the outgoing region is disabled or unmounted.
-	ui.Watch(openMemo.Get, func(nextOpen, prevOpen bool) {
-		if nextOpen == prevOpen {
-			return
-		}
-		if effDisabled.Peek() || probe.IsDisabledSync() || liveDisabled() || !triggerEl.Valid() {
-			return
-		}
-		if nextOpen && rollupWrap.Valid() && ui.Untrack(rollupWrap.FocusWithin) {
-			triggerEl.Focus()
-		} else if !nextOpen && panelWrap.Valid() && ui.Untrack(panelWrap.FocusWithin) {
-			triggerEl.Focus()
-		}
-	})
-
-	cardBox := ui.Column().Style(
-		s.Width(s.Fill),
-		s.MinWidth(0),
-		s.Gap(0),
-		s.Overflow(s.Clip),
-		s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			if entryMemo.Get().index > 0 {
-				return s.Of(
-					s.BorderWidth(theme.BorderWidthBase, 0, 0, 0),
-					s.BorderColor(tok.Border.Subtle),
-				)
-			}
-			return s.Attr{}
-		}),
-	).Role(ui.RoleGroup).Label(func() string { return entryMemo.Get().machine.Name })
-
-	cardBox.Children(func() {
-		ui.Column().Style(
-			s.Width(s.Fill),
-			s.MinWidth(0),
-			s.Gap(theme.SpaceHairline),
-			s.Dynamic(func() s.Attr {
-				padH := theme.SpaceGroup
-				if readFlat() {
-					padH = theme.SpaceMicro
-				}
-				return s.Padding(theme.SpaceTight, padH)
-			}),
-		).Children(func() {
-			disclosureLabelMemo := ui.NewMemo(func() string {
-				name := entryMemo.Get().machine.Name
-				locale := i18n.ResolveLocaleIn(c)
-				if openMemo.Get() {
-					return i18n.TextFor(locale, "machineViewCollapse", map[string]any{"name": name})
-				}
-				return i18n.TextFor(locale, "machineViewExpand", map[string]any{"name": name})
-			})
-
-			hasRoleMemo := ui.NewMemo(func() bool {
-				return entryMemo.Get().machine.Role != ""
-			})
-			countTextMemo := ui.NewMemo(func() string {
-				n := len(entryMemo.Get().machine.Services)
-				locale := i18n.ResolveLocaleIn(c)
-				if n > 0 {
-					return i18n.TextFor(locale, "machineViewServiceCount", map[string]any{"count": n})
-				}
-				return i18n.TextFor(locale, "machineViewNoServices", nil)
-			})
-
-			trigger := button.Button(disclosureLabelMemo.Get, button.Options{
-				Style: button.Style{
-					Size:    button.Compact,
-					Variant: button.Quiet,
-				},
-				Content: func() {
-					ui.Box().Style(
-						s.Size(8, 8),
-						s.Radius(theme.RadiusPill),
-						s.NoShrink(true),
-						s.Background(func() s.Color { return toneMemo.Get().Mark }),
-					).AccessHidden(true)
-
-					ui.Text(func() string { return entryMemo.Get().machine.Name }).Style(
-						s.FontWeight(s.Semibold),
-						s.SingleLine(true),
-						s.Ellipsis("…"),
-						s.MinWidth(48),
-						s.Shrink(1),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Primary))
-						}),
-					)
-
-					ui.Show(hasRoleMemo, func() {
-						ui.Text(func() string { return entryMemo.Get().machine.Role }).Style(
-							s.SingleLine(true),
-							s.Ellipsis("…"),
-							s.MinWidth(0),
-							s.Shrink(3),
-							paintutil.Caption(tokens),
-						).AccessHidden(true)
-					})
-
-					ui.Row().Style(
-						s.NoShrink(true),
-						s.Gap(theme.SpaceHairline),
-						s.Align(s.Center),
-					).AccessHidden(true).Children(func() {
-						ui.Text(countTextMemo.Get).Style(
-							s.FontFeatures("tnum"),
-							s.NoWrap(true),
-							paintutil.Caption(tokens),
-						)
-						ui.Icon(func() *ui.SVG {
-							if rtlReader.Get() {
-								return icons.ChevronLeft()
-							}
-							return icons.ChevronRight()
-						}).Style(
-							s.Size(12, 12),
-							s.NoShrink(true),
-							paintutil.TertiaryText(tokens),
-							ui.LivePose(ui.AnimatedPose{Rotate: chevronAnim}),
-						)
-					})
-
-					ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
-
-					ui.Row().Style(
-						s.MinWidth(0),
-						s.Shrink(2),
-						s.Gap(theme.SpaceTight),
-						s.Align(s.Center),
-					).AccessHidden(true).Children(func() {
-						ui.Show(func() bool {
-							return healthMemo.Get().affected > 0
-						}, func() {
-							ui.Text(func() string {
-								return i18n.TextFor(i18n.ResolveLocaleIn(c), "machineViewIssueCount", map[string]any{
-									"count": healthMemo.Get().affected,
-								})
-							}).Style(
-								s.FontWeight(s.Medium),
-								s.FontFeatures("tnum"),
-								s.NoWrap(true),
-								s.NoShrink(true),
-								s.Dynamic(func() s.Attr {
-									tok := tokens.Get()
-									return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(toneMemo.Get().Text))
-								}),
-							)
-						})
-
-						ui.Show(func() bool {
-							return entryMemo.Get().machine.Detail != ""
-						}, func() {
-							ui.Text(func() string { return entryMemo.Get().machine.Detail }).Style(
-								s.FontFeatures("tnum"),
-								s.SingleLine(true),
-								s.Ellipsis("…"),
-								s.MinWidth(0),
-								s.Shrink(2),
-								s.Dynamic(func() s.Attr {
-									tok := tokens.Get()
-									ink := tok.Text.Tertiary
-									if healthMemo.Get().affected > 0 {
-										ink = tok.Text.Secondary
-									}
-									return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(ink))
-								}),
-							)
-						})
-					})
-				},
-			}).Disabled(effDisabled.Get)
-
-			triggerEl = trigger
-			trigger.
-				Role(ui.RoleDisclosure).
-				Expanded(openMemo.Get).
-				Style(
-					s.Width(s.Fill),
-					s.MinWidth(0),
-					s.MinHeight(theme.ControlHeightCompact),
-					s.Padding(theme.SpaceHairline, theme.SpaceMicro),
-					s.Gap(theme.SpaceTight),
-					s.Justify(s.Start),
-				)
-
-			blocked := mount.GuardTargetRelease(trigger, probe, func() func() bool {
-				state, gen := liveState(), *stateGen
-				return func() bool { return state != nil && state == liveState() && gen == *stateGen }
-			})
-			trigger.OnClick(func() {
-				if blocked() || effDisabled.Peek() || probe.IsDisabledSync() || liveDisabled() {
-					return
-				}
-				st := liveState()
-				entry := entryMemo.Peek()
-				nextOpen := !st.expandedPeek(entry.id, !ui.Untrack(readDefaultCollapsed))
-				st.SetExpanded(entry.id, nextOpen)
-			})
-
-			// When collapsed and services align (or SummarySegments was provided),
-			// render a full-width slim synthesized worst-case rollup bar directly
-			// beneath the header row so every time slot spans 100% width.
-			ui.Show(func() bool {
-				return !openMemo.Get() && rollupMemo.Get().Aligned
-			}, func() {
-				rollupWrap = ui.Box().Style(
-					s.Width(s.Fill),
-					s.MinWidth(0),
-					s.Padding(0, theme.SpaceMicro),
-				)
-				ui.OnCleanup(func() {
-					rollupWrap = ui.Element{}
-				})
-				rollupWrap.Children(func() {
-					theme.WithReducedMotion(readers.Func[bool](localReducedOpt), func() {
-						ui.DynamicOn(readBarStyle, func(barStyle status.BarStyle) {
-							h := float32(18)
-							if barStyle == status.BarStyleBlock {
-								h = 12
-							}
-							ui.DynamicOn(func() *status.BarInspection { return curState().Inspection() }, func(insp *status.BarInspection) {
-								status.Bar(func() []status.BarSegment { return rollupMemo.Get().Segments }, status.BarOptions{
-									Label:      func() string { return entryMemo.Get().machine.Name },
-									Statuses:   readStatuses,
-									Style:      barStyle,
-									Height:     h,
-									Compact:    true,
-									Inspection: insp,
-								}).Disabled(effDisabled.Get)
-							})
-						})
-					}).Style(s.Width(s.Fill), s.MinWidth(0))
-				})
-			})
-		})
-
-		ui.Show(func() bool {
-			open := openMemo.Get()
-			settled := settledSig.Get()
-			if open {
-				return true
-			}
-			return !settled
-		}, func() {
-			bodyDisabledMemo := ui.NewMemo(func() bool {
-				return !openMemo.Get() || effDisabled.Get()
-			})
-			svcTableMemo := ui.NewMemoFunc(func() *serviceTable {
-				value := buildServiceTable(entryMemo.Get().machine.Services)
-				return &value
-			}, nil)
-			hasServicesMemo := ui.NewMemo(func() bool {
-				return len(svcTableMemo.Get().keys) > 0
-			})
-
-			clip := ui.Column().
-				Disabled(bodyDisabledMemo.Get).
-				DimDisabled(false).
-				AccessHidden(func() bool { return !openMemo.Get() })
-			panelWrap = clip
-			ui.OnCleanup(func() {
-				panelWrap = ui.Element{}
-			})
-
-			var innerSize ui.Reader[ui.Size]
-			clip.Children(func() {
-				inner := ui.Column().Style(
-					s.Width(s.Fill),
-					s.MinWidth(0),
-					s.NoShrink(true),
-					ui.LiveOpacity(opacityAnim),
-				)
-				innerSize = inner.Size()
-				inner.Children(func() {
-					ui.Show(func() bool {
-						return !hasServicesMemo.Get()
-					}, func() {
-						ui.Row().Style(
-							s.Width(s.Fill),
-							s.MinWidth(0),
-							s.Dynamic(func() s.Attr {
-								tok := tokens.Get()
-								padH := theme.SpaceGroup
-								if readFlat() {
-									padH = theme.SpaceMicro
-								}
-								return s.Of(
-									s.BorderWidth(theme.BorderWidthBase, 0, 0, 0),
-									s.BorderColor(tok.Border.Hairline),
-									s.Padding(theme.SpaceTight, padH),
-								)
-							}),
-						).Children(func() {
-							ui.Text(func() string {
-								return i18n.TextFor(i18n.ResolveLocaleIn(c), "machineViewNoServices", nil)
-							}).Style(paintutil.Caption(tokens))
-						})
-					})
-
-					ui.Show(hasServicesMemo, func() {
-						ui.For[string, string](func() []string { return svcTableMemo.Get().keys }, func(sk string) string { return sk }, func(sk string) {
-							renderServiceRow(
-								sk,
-								svcTableMemo,
-								tokens,
-								curState,
-								readStatuses,
-								readBarStyle,
-								readFlat,
-								dictMemo,
-								bodyDisabledMemo,
-								localReducedOpt,
-							)
-						})
-					})
-				})
-			})
-
-			clip.Style(
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.NoShrink(true),
-				s.Overflow(s.Clip),
-				s.Dynamic(func() s.Attr {
-					open := openMemo.Get()
-					settled := settledSig.Get()
-					if open && settled {
-						return s.Attr{}
-					}
-					p := openAnim.Get()
-					if open && p >= 1 {
-						return s.Attr{}
-					}
-					if innerSize == nil {
-						return s.Height(0)
-					}
-					h := innerSize.Get().Height
-					if h <= 0 {
-						return s.Height(0)
-					}
-					return s.Height(p * h)
-				}),
-			)
-		})
-	})
-}
-
-func renderServiceRow(
-	svcKey string,
-	svcTableMemo *ui.Memo[*serviceTable],
-	tokens ui.Reader[*theme.Tokens],
-	curState func() *State,
-	readStatuses func() []status.BarStatus,
-	readBarStyle func() status.BarStyle,
-	readFlat func() bool,
-	dictMemo *ui.Memo[*rollupDict],
-	disabledMemo *ui.Memo[bool],
-	localReducedOpt func() bool,
-) {
-	entryMemo := ui.NewMemoFunc(func() *serviceEntry {
-		value := svcTableMemo.Get().byKey[svcKey]
-		return &value
-	}, nil)
-
-	nameMemo := ui.NewMemo(func() string {
-		e := entryMemo.Get()
-		return serviceDisplayName(e.service, e.index)
-	})
-
-	type svcStatusSnap struct {
-		resolved resolvedRollupStatus
-		healthy  bool
-	}
-	statusMemo := ui.NewMemoFunc(func() *svcStatusSnap {
-		e := entryMemo.Get()
-		dict := *dictMemo.Get()
-		res := dict.lookup(serviceCurrentStatus(e.service))
-		return &svcStatusSnap{resolved: res, healthy: dict.isHealthy(res)}
-	}, nil)
-
-	toneMemo := ui.NewMemoFunc(func() *theme.Tone {
-		tok := *tokens.Get()
-		value := status.ResolveBarTone(tok, statusMemo.Get().resolved.status)
-		return &value
-	}, func(a, b *theme.Tone) bool { return *a == *b })
-
-	hasRoleMemo := ui.NewMemo(func() bool {
-		return entryMemo.Get().service.Role != ""
-	})
-
-	ui.Column().Style(
-		s.Width(s.Fill),
-		s.MinWidth(0),
-		s.Gap(theme.SpaceHairline),
-		s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			padH := theme.SpaceGroup
-			if readFlat() {
-				padH = theme.SpaceMicro
-			}
-			return s.Of(
-				s.BorderWidth(theme.BorderWidthBase, 0, 0, 0),
-				s.BorderColor(tok.Border.Hairline),
-				s.Padding(theme.SpaceTight, padH),
-				s.PaddingStart(padH+theme.SpaceControl),
-			)
-		}),
-	).Children(func() {
-		ui.Row().Style(
-			s.Width(s.Fill),
-			s.MinWidth(0),
-			s.Gap(theme.SpaceInline),
-			s.Align(s.Center),
-		).Children(func() {
-			ui.Box().Style(
-				s.Size(6, 6),
-				s.Radius(theme.RadiusPill),
-				s.NoShrink(true),
-				s.Background(func() s.Color { return toneMemo.Get().Mark }),
-			).AccessHidden(true)
-
-			ui.Text(nameMemo.Get).Style(
-				s.FontWeight(s.Medium),
-				s.SingleLine(true),
-				s.Ellipsis("…"),
-				s.MinWidth(48),
-				s.Shrink(1),
-				paintutil.PrimaryLabel(tokens),
-			)
-
-			ui.Show(hasRoleMemo, func() {
-				ui.Text(func() string { return entryMemo.Get().service.Role }).Style(
-					s.SingleLine(true),
-					s.Ellipsis("…"),
-					s.MinWidth(0),
-					s.Shrink(3),
-					paintutil.Caption(tokens),
-				).AccessHidden(true)
-			})
-
-			ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
-
-			ui.Show(func() bool {
-				return entryMemo.Get().service.Uptime != ""
-			}, func() {
-				ui.Text(func() string { return entryMemo.Get().service.Uptime }).Style(
-					s.FontFeatures("tnum"),
-					s.SingleLine(true),
-					s.Ellipsis("…"),
-					s.MinWidth(0),
-					s.Shrink(2),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						ink := tok.Text.Tertiary
-						if !statusMemo.Get().healthy {
-							ink = toneMemo.Get().Text
-						}
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(ink))
-					}),
-				)
-			})
-		})
-
-		ui.Box().Style(
-			s.Width(s.Fill),
-			s.MinWidth(0),
-			s.Padding(0, theme.SpaceMicro),
-		).Children(func() {
-			theme.WithReducedMotion(readers.Func[bool](localReducedOpt), func() {
-				ui.DynamicOn(readBarStyle, func(barStyle status.BarStyle) {
-					h := float32(16)
-					if barStyle == status.BarStyleBlock {
-						h = 10
-					}
-					ui.DynamicOn(func() *status.BarInspection { return curState().Inspection() }, func(insp *status.BarInspection) {
-						status.Bar(func() []status.BarSegment { return entryMemo.Get().service.Segments }, status.BarOptions{
-							Label:      nameMemo.Get,
-							Statuses:   readStatuses,
-							Style:      barStyle,
-							Height:     h,
-							Compact:    true,
-							Inspection: insp,
-						}).Disabled(disabledMemo.Get)
-					})
-				})
-			}).Style(s.Width(s.Fill), s.MinWidth(0))
-		})
-	})
 }

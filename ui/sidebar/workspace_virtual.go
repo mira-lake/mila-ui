@@ -1,9 +1,13 @@
 package sidebar
 
 import (
+	"slices"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 const workspaceVirtualFallbackViewport float32 = 600
@@ -15,6 +19,7 @@ type workspaceModel struct {
 }
 
 type windowSnap struct {
+	model *workspaceModel
 	keys  []string
 	byKey map[string]int
 	slots []workspaceSlot
@@ -29,7 +34,10 @@ type workspaceSlot struct {
 
 func (v *workspaceView) bindModel() {
 	c := ui.Current()
-	var seq uint64
+	cmdSig := v.state.ensureSig()
+	var pendingModel *workspaceModel
+	var pendingRevealY, pendingRevealBottom float32
+
 	v.sweepLoop = ui.OnFrame(func(f ui.Frame) bool {
 		row := v.rows[v.sweepID]
 		if v.sweepStart {
@@ -40,21 +48,43 @@ func (v *workspaceView) bindModel() {
 			row.el.Repaint()
 		}
 		_, ok := v.sweep.ActiveFor(v.sweepID.ItemID, c.Now(), paintutil.RevealSweepDuration)
-		if !ok || row == nil || v.blocked() || v.reduced.Peek() || !c.WindowActive().Peek() {
+		if !ok || row == nil || v.blocked() || v.reduced.Peek() || !c.WindowActive().Peek() || !v.visible.Peek() || !readers.PeekBool(v.o.RevealHighlight) {
 			v.sweep.Clear()
+			v.sweepID = sidebarcore.NodeID{}
 			return false
 		}
 		return true
 	})
 	v.sweepLoop.Stop()
-	ui.Watch(v.source.Get, func(src, _ *workspaceSource) {
-		if src.o.SourceID != v.sourceID {
+	ui.OnCleanup(func() {
+		v.sweepLoop.Stop()
+		pendingModel = nil
+	})
+
+	// Single mount-scope watcher for deferred reveal once initial viewport height commits.
+	ui.Watch(func() bool { return v.viewport.Get().Height > 0 }, func(ready, previous bool) {
+		if ready && !previous && v.alive && pendingModel != nil && v.model.Peek() == pendingModel {
+			m := pendingModel
+			pendingModel = nil
+			v.scrollNearest(m, pendingRevealY, pendingRevealBottom)
+		}
+	})
+
+	var tick uint64
+	readers.WatchUint64(func() uint64 {
+		_ = v.source.Get()
+		_ = cmdSig.Get()
+		tick++
+		return tick
+	}, func(_, _ uint64) {
+		if !v.alive {
 			return
 		}
-		o, tree := src.o, src.projects
+		src := v.source.Peek()
+		o, tree := v.o, src.projects
 		focus := v.focused.Peek()
-		if focus.Valid() && v.tree.FocusWithin() {
-			next, ok := sidebarcore.ResolveFocusKey(tree, o.Disabled, o.ShowWorktrees, focus, v.lastIndex)
+		if focus.Valid() && v.tree.Valid() && ui.Untrack(v.tree.FocusWithin) {
+			next, ok := sidebarcore.ResolveFocusKey(tree, false, o.ShowWorktrees, focus, v.lastIndex)
 			if ok && next != focus {
 				v.pendingFocus = next
 				v.focused.Set(next)
@@ -62,14 +92,18 @@ func (v *workspaceView) bindModel() {
 		}
 		reveal := ""
 		canSweep := false
-		if o.RevealID != "" && o.RevealSeq != 0 && seq != o.RevealSeq {
-			seq = o.RevealSeq
-			if found, allowed := sidebarcore.RevealTarget(tree, o.ShowWorktrees, o.RevealID); found {
-				reveal = o.RevealID
-				canSweep = allowed
+		hadRevealCmd := v.state.revealSeq > v.state.consumedSeq
+		if hadRevealCmd {
+			v.state.consumedSeq = v.state.revealSeq
+			targetID := v.state.revealID
+			if targetID != "" {
+				if found, allowed := sidebarcore.RevealTarget(tree, o.ShowWorktrees, targetID); found {
+					reveal = targetID
+					canSweep = allowed
+				}
 			}
 		}
-		plan := sidebarcore.InspectVirtualTree(tree, o.Disabled, o.ShowWorktrees, workspaceLayoutMetrics, nil, reveal, sidebarcore.NodeID{}, sidebarcore.NodeID{})
+		plan := sidebarcore.InspectVirtualTree(tree, false, o.ShowWorktrees, workspaceLayoutMetrics, nil, reveal, sidebarcore.NodeID{}, sidebarcore.NodeID{})
 		model := &workspaceModel{src: src, plan: plan, virtual: plan.TotalRows > workspaceVirtualThreshold}
 		v.model.Set(model)
 		if v.pendingFocus.Valid() {
@@ -78,18 +112,21 @@ func (v *workspaceView) bindModel() {
 		if plan.RevealFound {
 			v.scrollNearest(model, plan.RevealY, plan.RevealBottom)
 			if v.viewport.Peek().Height == 0 {
-				ui.Watch(func() bool { return v.viewport.Get().Height > 0 }, func(ready, previous bool) {
-					if ready && !previous && v.alive && v.model.Peek() == model {
-						v.scrollNearest(model, plan.RevealY, plan.RevealBottom)
-					}
-				})
+				pendingModel = model
+				pendingRevealY = plan.RevealY
+				pendingRevealBottom = plan.RevealBottom
+			} else {
+				pendingModel = nil
 			}
+		} else {
+			pendingModel = nil
 		}
-		if !o.RevealHighlight || o.RevealSeq == 0 || o.RevealID != v.sweepID.ItemID || reveal != "" || o.Disabled {
+		highlight := readers.PeekBool(o.RevealHighlight)
+		if !highlight || hadRevealCmd || v.disReader.Peek() {
 			v.stopSweep()
 		}
-		if canSweep && plan.RevealFound && o.RevealHighlight && !v.reduced.Peek() && !o.Disabled && !c.WindowHidden().Peek() {
-			refs := sidebarcore.CollectVirtualRows(nil, tree, o.Disabled, o.ShowWorktrees, o.HideWorktreeNodes, o.HideWorktreeGuides, workspaceLayoutMetrics, &plan, []sidebarcore.RowRange{{Start: plan.RevealRowIdx, End: plan.RevealRowIdx + 1}})
+		if canSweep && plan.RevealFound && highlight && !v.reduced.Peek() && !v.disabledSync() && !c.WindowHidden().Peek() && c.WindowActive().Peek() {
+			refs := sidebarcore.CollectVirtualRows(nil, tree, false, o.ShowWorktrees, o.HideWorktreeNodes, o.HideWorktreeGuides, workspaceLayoutMetrics, &plan, []sidebarcore.RowRange{{Start: plan.RevealRowIdx, End: plan.RevealRowIdx + 1}})
 			if len(refs) > 0 {
 				v.sweepID = workspaceID(tree, refs[0])
 				v.sweep.Trigger(reveal, c.Now())
@@ -99,7 +136,10 @@ func (v *workspaceView) bindModel() {
 		}
 		v.checkDrag()
 	})
-	ui.Watch(func() bool { return c.WindowHidden().Get() || !c.WindowActive().Get() || v.reduced.Get() }, func(stop, _ bool) {
+
+	ui.Watch(func() bool {
+		return c.WindowHidden().Get() || !c.WindowActive().Get() || !v.visible.Get() || v.reduced.Get() || v.disReader.Get() || !prop.ReadBool(v.o.RevealHighlight)
+	}, func(stop, _ bool) {
 		if stop {
 			v.stopSweep()
 		}
@@ -109,10 +149,12 @@ func (v *workspaceView) bindModel() {
 func (v *workspaceView) stopSweep() {
 	v.sweepLoop.Stop()
 	v.sweep.Clear()
-	if row := v.rows[v.sweepID]; row != nil {
-		row.el.Repaint()
+	if v.sweepID.Valid() {
+		if row := v.rows[v.sweepID]; row != nil && row.el.Valid() {
+			row.el.Repaint()
+		}
+		v.sweepID = sidebarcore.NodeID{}
 	}
-	v.sweepID = sidebarcore.NodeID{}
 }
 
 func (v *workspaceView) scrollNearest(model *workspaceModel, y, bottom float32) {
@@ -120,7 +162,7 @@ func (v *workspaceView) scrollNearest(model *workspaceModel, y, bottom float32) 
 	if h <= 0 {
 		h = workspaceVirtualFallbackViewport
 	}
-	pad := workspacePadding(model.src.o)
+	pad := workspacePadding(v.o)
 	next := sidebarcore.PredictScrollNearest(v.scroll.Y(), pad[0]+y, pad[0]+bottom, h, max(0, pad[0]+model.plan.TotalH+pad[2]-h))
 	if next != v.scroll.Y() {
 		if model.virtual {
@@ -152,7 +194,7 @@ func (v *workspaceView) window() *windowSnap {
 	if model == nil {
 		return &windowSnap{}
 	}
-	tree, o, plan := model.src.projects, model.src.o, &model.plan
+	tree, o, plan := model.src.projects, v.o, &model.plan
 	var buf [16]sidebarcore.RowRange
 	ranges := buf[:1]
 	ranges[0] = sidebarcore.RowRange{End: plan.TotalRows}
@@ -178,8 +220,37 @@ func (v *workspaceView) window() *windowSnap {
 		ranges = v.dragRanges(ranges, model, top, bottom)
 	}
 	var scratch [64]sidebarcore.VirtualRowRef
-	refs := sidebarcore.CollectVirtualRows(scratch[:0], tree, o.Disabled, o.ShowWorktrees, o.HideWorktreeNodes, o.HideWorktreeGuides, workspaceLayoutMetrics, plan, ranges)
-	snap := &windowSnap{keys: make([]string, len(refs)), byKey: make(map[string]int, len(refs)), slots: make([]workspaceSlot, len(refs))}
+	refs := sidebarcore.CollectVirtualRows(scratch[:0], tree, false, o.ShowWorktrees, o.HideWorktreeNodes, o.HideWorktreeGuides, workspaceLayoutMetrics, plan, ranges)
+
+	// Reuse the previous immutable snapshot when the model, visible row set,
+	// and spacer bounds did not change (avoids churn on sub-row scroll ticks).
+	if prev := v.lastWindow; prev != nil && prev.model == model && len(prev.slots) == len(refs) {
+		same := true
+		var y float32
+		for i, r := range refs {
+			id := workspaceID(tree, r)
+			after := float32(0)
+			if i == len(refs)-1 {
+				after = max(0, plan.TotalH-r.Bottom)
+			}
+			want := workspaceSlot{id: id, ref: r, before: r.Y - y, after: after, model: model}
+			if prev.slots[i] != want {
+				same = false
+				break
+			}
+			y = r.Bottom
+		}
+		if same {
+			return prev
+		}
+	}
+
+	snap := &windowSnap{
+		model: model,
+		keys:  make([]string, len(refs)),
+		byKey: make(map[string]int, len(refs)),
+		slots: make([]workspaceSlot, len(refs)),
+	}
 	slots := snap.slots
 	var y float32
 	for i, r := range refs {
@@ -196,5 +267,9 @@ func (v *workspaceView) window() *windowSnap {
 	if len(slots) > 0 {
 		slots[len(slots)-1].after = max(0, plan.TotalH-y)
 	}
+	if prev := v.lastWindow; prev != nil && slices.Equal(prev.keys, snap.keys) {
+		snap.keys = prev.keys
+	}
+	v.lastWindow = snap
 	return snap
 }

@@ -261,11 +261,11 @@ func selectCatalogPreview(e CatalogEntry) catalogCardRenderer {
 		return func(s *State) {
 			if index == 10 || index == 12 {
 				ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
-					opts := working.ParticleOrbOptions{Size: 72, Phase: working.OrbResting}
+					opts := working.ParticleOrbOptions{Size: 72, Phase: func() working.WorkingOrbPhase { return working.OrbResting }}
 					if index == 12 {
-						working.ParticleRing(opts)
+						working.ParticleRing(false, opts)
 					} else {
-						working.ParticleOrb(opts)
+						working.ParticleOrb(false, opts)
 					}
 				})
 				return
@@ -717,26 +717,22 @@ func (s *State) renderNamedPreview(id string) {
 		c := ui.Current()
 		ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(12)).Children(func() {
 			ui.Text(browserLabel("aiTodoPlanLabel")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
-			options := s.AITodoPreview.options(ui.Untrack(c.Locale))
-			options.ItemsFunc = func() []checklist.TodoItem { return s.AITodoPreview.items(c.Locale()) }
-			checklist.TodoPopover(&s.AITodoPreview.popup, options)
+			checklist.TodoPopover(&s.AITodoPreview.popup, func() []checklist.TodoItem { return s.AITodoPreview.items(c.Locale()) }, s.AITodoPreview.options())
 		})
 	case "task-monitor":
 		c := ui.Current()
 		ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(10)).Children(func() {
 			ui.Text(browserLabel("taskMonitorBarLabel")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
-			options := s.TaskMonitorPreview.options(ui.Untrack(c.Locale))
-			options.TasksFunc = func() []taskmonitor.Task { return s.TaskMonitorPreview.snapshots(c.Locale()) }
-			taskmonitor.Popover(&s.TaskMonitorPreview.popover, options)
+			taskmonitor.Popover(&s.TaskMonitorPreview.popover, func() []taskmonitor.Task { return s.TaskMonitorPreview.snapshots(c.Locale()) }, s.TaskMonitorPreview.options())
 		})
 	case "task-checklist":
 		c := ui.Current()
-		checklist.TaskChecklist(checklist.TaskChecklistOptions{TitleFunc: browserLabel("checklistPreviewTitle"), ItemsFunc: func() []checklist.TaskChecklistItem {
+		checklist.TaskChecklist(func() []checklist.TaskChecklistItem {
 			return []checklist.TaskChecklistItem{
 				{ID: "first", Title: galleryText(c.Locale(), "checklistTaskcopy"), State: status.StatusDone},
 				{ID: "second", Title: galleryText(c.Locale(), "checklistTaskspacing"), State: status.StatusPending},
 			}
-		}})
+		}, checklist.TaskChecklistOptions{Title: browserLabel("checklistPreviewTitle")})
 	case "status-indicator":
 		status.StatusIndicator(func() status.State { return status.StatusDone }, status.StatusIndicatorOptions{Label: browserLabel("indicatorPreview")})
 	case "foundation":

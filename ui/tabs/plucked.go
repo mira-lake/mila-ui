@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -84,14 +83,7 @@ func (p *tabsPluckedHost) dispose() {
 }
 
 func (p *tabsPluckedHost) markDirty(st *tabsState) {
-	if st == nil || !st.alive {
-		return
-	}
-	if readers.UntrackValue(st.readVariant) != Plucked {
-		if p.core.HasState() {
-			p.cancelStep()
-			p.core.Reset()
-		}
+	if st == nil || !st.alive || st.variant != Plucked {
 		return
 	}
 	p.dirty = true
@@ -100,22 +92,10 @@ func (p *tabsPluckedHost) markDirty(st *tabsState) {
 	}
 }
 
-func (p *tabsPluckedHost) seedReenter() {
+func (p *tabsPluckedHost) handleCutoff(st *tabsState, hide, disabled bool) {
+	hadStep := p.stepCancel != nil
 	p.cancelStep()
-	p.core.Reset()
-	p.core.BeginDisabledFrame()
-	p.dirty = true
-}
-
-func (p *tabsPluckedHost) handleCutoff(st *tabsState, hide bool) {
-	p.cancelStep()
-	if st == nil || !st.alive {
-		return
-	}
-	if readers.UntrackValue(st.readVariant) != Plucked {
-		if p.core.HasState() {
-			p.core.Reset()
-		}
+	if st == nil || !st.alive || st.variant != Plucked {
 		return
 	}
 	if hide {
@@ -126,6 +106,8 @@ func (p *tabsPluckedHost) handleCutoff(st *tabsState, hide bool) {
 			p.core.SnapItemHidden(it.ID, selIdx >= 0 && selIdx == i)
 		}
 		p.core.Prune(len(items))
+	} else if disabled && p.lastPaintedDisabled && !hadStep {
+		return
 	}
 	p.dirty = true
 	if st.pluckedCanvas.Valid() {
@@ -167,7 +149,7 @@ func (p *tabsPluckedHost) onStripPointerMove(st *tabsState, x, y float32) {
 	if !st.c.Now().Equal(p.lastUpAt) {
 		p.upPendingTouchCheck = false
 	}
-	if readers.UntrackValue(st.readVariant) != Plucked || st.reduced.Peek() || st.isDisabledPeek() || st.c.WindowHidden().Peek() {
+	if st.variant != Plucked || st.reduced.Peek() || st.isDisabledPeek() || st.c.WindowHidden().Peek() {
 		return
 	}
 	p.pendingReEnableRehover = false
@@ -179,7 +161,7 @@ func (p *tabsPluckedHost) onStripPointerMove(st *tabsState, x, y float32) {
 
 func (p *tabsPluckedHost) onTabHover(st *tabsState, h bool) {
 	if h && !p.reEnableAt.IsZero() && st != nil && st.alive && st.c.Now().Equal(p.reEnableAt) {
-		// MyGo runs e.rehover() after paint at the end of the re-enable frame.
+		// MyGo runs rehover after paint at the end of the re-enable frame.
 		// Record this synthetic hover so a stationary pointer parked over a tab
 		// while disabled seeds hover without plucking, while a real PointerMove
 		// clears pendingReEnableRehover before the next paint.
@@ -192,8 +174,8 @@ func (p *tabsPluckedHost) onTabHover(st *tabsState, h bool) {
 func (p *tabsPluckedHost) onStripHover(st *tabsState, h bool) {
 	p.stripHovered = h
 	if !h && p.upPendingTouchCheck && st != nil && st.alive && st.c.Now().Equal(p.lastUpAt) {
-		// MyGo clears hover synchronously at the end of a touch PointerUp
-		// (ev.Touch == true), whereas mouse releases retain hover.
+		// MyGo clears hover synchronously at the end of a touch PointerUp,
+		// whereas mouse releases retain hover.
 		p.upPendingTouchCheck = false
 		p.core.OnPointerDown(p.lastUpX, p.lastUpY, tabscore.PointerTouch)
 		p.core.OnPointerUp(p.lastUpX, p.lastUpY, p.lastUpAt)
@@ -202,10 +184,7 @@ func (p *tabsPluckedHost) onStripHover(st *tabsState, h bool) {
 }
 
 func (p *tabsPluckedHost) onStripObserveInput(st *tabsState, ev ui.InputEvent) {
-	if st == nil || !st.alive {
-		return
-	}
-	if readers.UntrackValue(st.readVariant) != Plucked {
+	if st == nil || !st.alive || st.variant != Plucked {
 		return
 	}
 	switch ev.Kind {
@@ -268,6 +247,9 @@ type pluckedDrawSpec struct {
 }
 
 func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
+	if st.variant != Plucked {
+		return ui.Element{}
+	}
 	canvas, ok := paintutil.PassiveCanvas(list, s.Of(s.Position(s.Absolute), s.Insets(0), s.ZIndex(5)))
 	if !ok {
 		return ui.Element{}
@@ -278,13 +260,6 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 		p := &st.plucked
 		if !st.alive || !list.Valid() {
 			p.cancelStep()
-			return
-		}
-		if readers.UntrackValue(st.readVariant) != Plucked {
-			p.cancelStep()
-			if p.core.HasState() {
-				p.core.Reset()
-			}
 			return
 		}
 		items := st.liveItemsPeek()
@@ -303,14 +278,12 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 		}
 
 		now := painter.Now()
-		compact := ui.Untrack(st.readCompact)
-		swingRoom := tabscore.PluckedSwingRoom(compact)
+		swingRoom := tabscore.PluckedSwingRoom(st.compact)
 		rtl := st.dirReader.Peek() == ui.RightToLeft
 		selIdx := st.selectedIndexPeek()
 		tok := paintutil.PaintTokens(st.tokens.Peek(), painter.Theme())
-		accent := readers.UntrackValue(st.readAccent)
-		mark := tabMark(*tok, paintutil.Color(painter.Theme(), accent))
-		colors := resolvePluckedColors(painter.Theme(), accent, *tok, mark)
+		mark := tabMark(*tok, paintutil.Color(painter.Theme(), st.accent))
+		colors := resolvePluckedColors(painter.Theme(), st.accent, *tok, mark)
 
 		if st.c.WindowHidden().Peek() {
 			p.cancelStep()
@@ -323,7 +296,7 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 			return
 		}
 
-		disabled := painter.Disabled() || st.isDisabledPeek()
+		disabled := painter.Disabled()
 		reduced := st.reduced.Peek() || painter.ReduceMotion()
 		inView := st.stripInView == nil || st.stripInView.Peek()
 		vis := painter.Visible()
@@ -444,7 +417,7 @@ func attachPluckedCanvas(st *tabsState, list ui.Element) ui.Element {
 		p.dirty = false
 
 		needFrame := p.paintSpecs(st, painter, listRect, lb, vis, specs, swingRoom, rtl, reduced, inView)
-		if needFrame && !reduced {
+		if needFrame && !reduced && inView && st.c.WindowActive().Peek() && !st.c.WindowHidden().Peek() {
 			p.scheduleStep(st, now, st.pace.Peek(), painter.Accelerated())
 		} else {
 			p.cancelStep()

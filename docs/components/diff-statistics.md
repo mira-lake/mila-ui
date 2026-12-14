@@ -7,15 +7,19 @@ slot. The application owns original item IDs, counting and completeness.
 ```go
 package example
 
-import "github.com/mira-lake/mila-ui/ui/diffviewer"
+import (
+	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
+)
 
 func ChangeCount() {
-	diffviewer.DiffStats(diffviewer.DiffStatsOptions{
+	diffviewer.DiffStats(diffviewer.DiffCounts{
 		Added:   12480,
 		Deleted: 37,
 		Status:  diffviewer.StatsComplete,
+	}, diffviewer.DiffStatsOptions{
 		Variant: diffviewer.StatsCompact,
-		Label:   "Document changes",
+		Label:   prop.Str("Document changes"),
 	}).Key("change-a")
 }
 ```
@@ -79,11 +83,11 @@ survives outside the interface. Missing/non-countable readings disable count
 copy. Opening a detail adds a quiet background to its trigger without changing
 the facts.
 
-Use `DiffStats` for a fixed snapshot. For live counts, create a signal with
-`counts := ui.NewSignal(options)` and mount
-`diffviewer.DiffStatsFunc(counts.Get)`. Updating the signal refreshes the
-readout, open detail and copy target together. Switching between bar and
-compact preserves an open detail. Switching to numbers closes it.
+Use `DiffStats` with a `diffviewer.DiffCounts` value for a fixed snapshot. For
+live counts, create a signal with `counts := ui.NewSignal(diffviewer.DiffCounts{...})`
+and mount `diffviewer.DiffStats(counts.Get, opts)`. Updating the signal refreshes
+the readout, open detail, and copy target together. Wrap `DiffStats` in
+`ui.DynamicOn` when switching `Variant` or `OmitZero` dynamically.
 
 Each mount owns its disclosure state. The returned element stays valid until
 unmount. The optional `.Key("change-a")` names it for automation. In a

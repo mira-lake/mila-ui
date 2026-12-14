@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/annotation"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -40,10 +41,10 @@ func TestAnnotationOLEDVisibilityForInactiveSpanSelectedCardAndReaderBorder(t *t
 	tok := blackApp.Tokens()
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(16)).Children(func() {
-			annotation.Reader(&state, doc, annotation.ReaderOptions{Label: "Document", ReduceMotion: true}).Key("reader")
-			annotation.Review(&state, doc, annotation.ReviewOptions{ReduceMotion: true}).Key("review")
+			annotation.Reader(&state, doc, annotation.ReaderOptions{Label: prop.Str("Document")}).Key("reader")
+			annotation.Review(&state, doc, annotation.ReviewOptions{}).Key("review")
 		})
-	}, testkit.WithSize(640, 560), testkit.WithMode(theme.AppearanceBlack))
+	}, testkit.WithSize(640, 560), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 	img := tt.Image()

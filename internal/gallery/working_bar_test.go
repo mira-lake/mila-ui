@@ -87,7 +87,7 @@ func TestWorkingGalleryFormsAndMatchedUsage(t *testing.T) {
 				if _, err := parser.ParseFile(token.NewFileSet(), "usage.go", "package example\nfunc view() {\n"+source+"\n}", 0); err != nil {
 					t.Fatal(err)
 				}
-				if !strings.Contains(source, fmt.Sprintf("ReduceMotion: %t", changed)) {
+				if strings.Contains(source, "theme.WithReducedMotion(ui.NewSignal(true)") != changed {
 					t.Fatal("usage ignored motion setting")
 				}
 				if n := testing.AllocsPerRun(20, func() { d.source(i, language) }); n != 0 {

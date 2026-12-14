@@ -15,6 +15,10 @@ type interaction struct {
 
 func (s *State) interaction() interaction { return interaction{s, s.serial, s.phase} }
 
+func (s *State) interactionKey() uint64 {
+	return (s.serial << 4) | uint64(s.phase&0xf)
+}
+
 type controls struct {
 	*documentView
 	target           interaction
@@ -27,18 +31,13 @@ func (a *controls) live() bool {
 }
 
 func (a *controls) click(b ui.Element, fn func()) {
-	guard := mount.GuardPress(b, a.probe, nil, func() bool { return !a.live() })
-	b.OnClick(func() {
-		if guard.AllowClick() {
-			fn()
-		}
-	})
+	mount.BindGuardedClick(b, func() bool { return a.live() }, fn)
 }
 
 func ignoreCancellation(Request) {}
 
 func (a *controls) submit(instruction string) {
-	fn := a.request()
+	fn := a.OnRequest
 	if !a.live() || fn == nil || strings.TrimSpace(instruction) == "" {
 		return
 	}
@@ -48,13 +47,13 @@ func (a *controls) submit(instruction string) {
 		return
 	}
 	if r, err := s.Begin(); err == nil {
-		s.focusBar = a.panel.FocusWithin()
-		s.cancelJob = a.cancel()
+		s.focusBar = a.panel.Valid() && a.panel.FocusWithin()
+		s.cancelJob = a.OnCancel
 		if s.cancelJob == nil {
 			s.cancelJob = ignoreCancellation
 		}
 		fn(r)
-		if s.pending == r && !a.panel.FocusWithin() {
+		if s.pending == r && a.panel.Valid() && !a.panel.FocusWithin() {
 			s.focusBar = false
 		}
 	}
@@ -63,17 +62,17 @@ func (a *controls) submit(instruction string) {
 func (a *controls) stop() {
 	if a.live() {
 		s := a.state
-		s.cancellation(a.cancel())(s.Stop())
+		s.cancellation(a.OnCancel)(s.Stop())
 	}
 }
 
 func (a *controls) adopt() {
-	fn := a.accept()
+	fn := a.OnAccept
 	if fn == nil || !a.live() {
 		return
 	}
 	if change, err := a.state.Accept(a.text()); err == nil {
-		if a.panel.FocusWithin() {
+		if a.panel.Valid() && a.panel.FocusWithin() && a.body.Valid() {
 			a.body.Focus()
 		}
 		fn(change)
@@ -85,14 +84,14 @@ func (a *controls) dismiss(outside bool) {
 		return
 	}
 	s := a.state
-	notify := s.cancellation(a.cancel())
+	notify := s.cancellation(a.OnCancel)
 	r, pending := s.Discard()
 	if outside {
 		// The same pointer press may already be selecting a fresh passage.
 		if a.drag == a.target {
 			a.drag = s.interaction()
 		}
-	} else if a.panel.FocusWithin() {
+	} else if a.panel.Valid() && a.panel.FocusWithin() && a.body.Valid() {
 		a.body.Focus()
 	}
 	notify(r, pending)

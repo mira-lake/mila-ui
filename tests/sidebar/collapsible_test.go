@@ -27,11 +27,13 @@ func TestCollapsibleMenuRepeatedPointerFoldsKeepSelectedChild(t *testing.T) {
 					var data hostChanges
 					tt := testkit.New(t, func() {
 						ui.Current().SetTheme(theme.Theme(dark))
-						sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+						sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
 							data.track()
-							return nodes, sidebar.Options{
-								TreeGuides: true, SelectedID: selected, OnSelect: func(id string) { defer data.refresh(); selected = id; changes++ },
-							}
+							return nodes
+						}, sidebar.Options{
+							TreeGuides: true,
+							SelectedID: func() string { data.track(); return selected },
+							OnSelect:   func(id string) { defer data.refresh(); selected = id; changes++ },
 						}).Style(style.Width(float32(width))).Style(style.Height(340))
 					}, testkit.WithoutTheme(), testkit.WithSize(float32(width), 360)).Tester
 					if rtl {
@@ -87,10 +89,13 @@ func TestCollapsibleMenuKeyboardAndDisabledDisclosure(t *testing.T) {
 	selected, disabled := "child", false
 	var data hostChanges
 	tt := testkit.New(t, func() {
-		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+		sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
 			data.track()
-			return nodes, sidebar.Options{TreeGuides: true, SelectedID: selected, Disabled: disabled}
-		}).Style(style.Width(280)).Style(style.Height(240))
+			return nodes
+		}, sidebar.Options{
+			TreeGuides: true,
+			SelectedID: func() string { data.track(); return selected },
+		}).Disabled(func() bool { data.track(); return disabled }).Style(style.Width(280)).Style(style.Height(240))
 	}, testkit.WithoutTheme(), testkit.WithSize(300, 260)).Tester
 	if err := tt.Click("Child"); err != nil {
 		t.Fatal(err)

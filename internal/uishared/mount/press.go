@@ -18,9 +18,9 @@ type PressGuard struct {
 }
 
 type press struct {
-	active, focused, released bool
-	edges, generation         uint64
-	valid                     func() bool
+	started, active, focused, released bool
+	edges, generation                  uint64
+	valid                              func() bool
 }
 
 // GuardPress tracks pointer and Space gestures independently. Both can be
@@ -32,8 +32,21 @@ func GuardPress(btn ui.Element, host *paintutil.HostProbe, generation func() uin
 		return g
 	}
 	ui.OnCleanup(func() { g.alive = false })
+	if leaf, ok := paintutil.PassiveLeaf(btn, paintutil.WatchDisabledStyle); ok {
+		sz := leaf.Size()
+		ui.Watch(func() bool { return sz.Get().Width > 0 }, func(dis, _ bool) {
+			if g.alive && dis {
+				g.pointer.active = false
+				g.space.active = false
+			}
+		})
+	}
 	observeInput(c, btn, func(ev ui.InputEvent) {
 		switch ev.Kind {
+		case ui.InputPointerDown:
+			if ev.Button == 0 {
+				g.blocked = false
+			}
 		case ui.InputPointerUp:
 			if ev.Button == 0 && !ev.Canceled {
 				g.pointer.released = true
@@ -47,7 +60,7 @@ func GuardPress(btn ui.Element, host *paintutil.HostProbe, generation func() uin
 			if ev.Key == ui.KeySpace {
 				// Space activates on release, even after a canceled pointer click.
 				g.blocked = false
-				if g.space.active {
+				if g.space.started {
 					g.finish(c, btn, g.space, true)
 				}
 				g.space = press{}
@@ -65,8 +78,10 @@ func GuardPress(btn ui.Element, host *paintutil.HostProbe, generation func() uin
 		case ui.PointerRelease:
 			if ev.Button == 0 {
 				g.finish(c, btn, g.pointer, g.pointer.released)
+				g.pointer = press{}
+			} else {
+				g.pointer.active = false
 			}
-			g.pointer = press{}
 		case ui.PointerCancel:
 			g.pointer = press{}
 			g.blocked = false
@@ -78,7 +93,7 @@ func GuardPress(btn ui.Element, host *paintutil.HostProbe, generation func() uin
 func (g *PressGuard) begin(btn ui.Element) press {
 	owner := g.current()
 	p := press{
-		active: !g.unavailable(), focused: ui.Untrack(btn.Focused),
+		started: true, active: !g.unavailable(), focused: ui.Untrack(btn.Focused),
 		edges: g.host.DisabledEdges(), generation: owner,
 	}
 	if p.active && g.capture != nil {

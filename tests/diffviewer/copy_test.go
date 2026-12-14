@@ -15,7 +15,9 @@ func TestDiffViewerCopyFeedbackTracksNewBufferIdentity(t *testing.T) {
 	copyNew := ui.NewSignal(true)
 	rev := ui.NewSignal(uint64(0))
 	tt := tester(t, func() {
-		diffviewer.DiffViewer(&state, diffviewer.Options{RevisionFunc: rev.Get, Controls: true, CopyNewFunc: copyNew.Get})
+		ui.DynamicOn(copyNew.Get, func(showCopy bool) {
+			diffviewer.DiffViewer(&state, diffviewer.Options{Revision: rev.Get, Controls: true, CopyNew: showCopy})
+		})
 	}, 620, 420)
 	tt.SetClipboard("previous")
 	tt.FailClipboard(errors.New("write refused"))
@@ -93,7 +95,7 @@ func TestDiffViewerCopyPressDoesNotCrossBufferSwap(t *testing.T) {
 	state := editor.DiffState{Old: editor.NewBuffer("base"), New: editor.NewBuffer("original")}
 	rev := ui.NewSignal(uint64(0))
 	tt := tester(t, func() {
-		diffviewer.DiffViewer(&state, diffviewer.Options{RevisionFunc: rev.Get, Controls: true, CopyNew: true})
+		diffviewer.DiffViewer(&state, diffviewer.Options{Revision: rev.Get, Controls: true, CopyNew: true})
 	}, 480, 420)
 	const label = "复制新版本文本"
 	button, ok := tt.Find(label)

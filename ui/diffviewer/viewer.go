@@ -9,73 +9,98 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// Options configures a retained comparison. Each non-nil Func supplies the
-// corresponding live value. CopyNew exports the current normalized New text.
-// Actions builds a slot for host commands in the header.
+// Options configures a retained comparison. CopyNew exports the current
+// normalized New text. Actions builds a slot for host commands in the header.
+// Disable the viewer using native Element.Disabled on the returned element or
+// an ancestor container, and configure reduced motion via theme.WithReducedMotion
+// or motion.Adopt.
 type Options struct {
-	Title, OldTitle, NewTitle                 string
-	Height                                    float32
-	Style                                     codeblock.CodeStyle
-	ColorMode                                 codeblock.CodeColorMode
-	Theme                                     *editor.Theme
-	Controls, CopyNew, HideHeader, HideStatus bool
+	// Title sets the header title text. Nil uses the localized default.
+	Title prop.Text
+	// OldTitle sets the old-side label in the header version caption.
+	OldTitle prop.Text
+	// NewTitle sets the new-side label in the header version caption.
+	NewTitle prop.Text
+	// Height sets the diff viewport height in DIPs when positive.
+	Height float32
+	// Style selects the syntax color scheme for code panes.
+	Style codeblock.CodeStyle
+	// ColorMode pins light or dark mode for the comparison surface.
+	ColorMode codeblock.CodeColorMode
+	// Theme optionally overrides the native syntax palette.
+	Theme *editor.Theme
+	// Controls shows the toolbar with hunk navigation, layout, wrap, find, and go-to-line controls.
+	Controls bool
+	// CopyNew adds a toolbar button that exports the normalized New buffer text.
+	CopyNew bool
+	// HideHeader hides the header bar and version caption.
+	HideHeader bool
+	// HideStatus hides the bottom status bar.
+	HideStatus bool
 	// Frameless omits the card border and rounding in continuous file streams.
 	Frameless bool
 	// ShowScopeContext shows the enclosing scope of a uniquely identified
 	// collapsed gap. Partly expanded and ambiguous gaps omit the hint.
 	ShowScopeContext bool
-	// ReduceMotion suppresses optional transitions in addition to window preferences.
-	ReduceMotion bool
-	Disabled     bool
-	Actions      func()
-
-	TitleFunc, OldTitleFunc, NewTitleFunc func() string
-	HeightFunc                            func() float32
-	StyleFunc                             func() codeblock.CodeStyle
-	ColorModeFunc                         func() codeblock.CodeColorMode
-	ThemeFunc                             func() *editor.Theme
-	ControlsFunc, CopyNewFunc             func() bool
-	HideHeaderFunc, HideStatusFunc        func() bool
-	FramelessFunc, ShowScopeContextFunc   func() bool
-	ReduceMotionFunc, DisabledFunc        func() bool
-
-	// Advance RevisionFunc after changing native fields, annotations or buffer
+	// Actions builds optional host commands in the header.
+	Actions func()
+	// Revision signals changes to native DiffState fields, annotations, or buffer
 	// pointers. Ordinary edits through either Buffer are observed directly.
-	RevisionFunc func() uint64
-	// LayoutFunc controls the split/unified choice. With it, the toolbar
+	Revision func() uint64
+	// Layout controls the split/unified choice. When non-nil, the toolbar
 	// proposes changes to OnLayoutChange and reads back the host's decision.
-	// Without it, the toolbar writes DiffState.Layout before notifying the host.
-	LayoutFunc     func() editor.DiffLayout
+	// When nil, the toolbar writes DiffState.Layout before notifying the host.
+	Layout func() editor.DiffLayout
+	// OnLayoutChange runs when the user toggles split/unified layout from the toolbar.
 	OnLayoutChange func(editor.DiffLayout)
-	EditableFunc   func() bool
+	// Editable optionally controls whether the New buffer is editable; nil
+	// preserves DiffState.Editable.
+	Editable prop.Bool
 }
 
 type panes struct {
 	old, new *editor.Buffer
 	layout   editor.DiffLayout
 }
+
 type viewConfig struct {
 	panes
+	gen, paneGen                                           uint64
 	revision                                               uint64
 	editable, wrap, noNumbers, expanded, fit, noBackground bool
 	indicators                                             editor.DiffIndicators
 }
+
+func sameViewConfig(a, b *viewConfig) bool {
+	return a == b || (a != nil && b != nil && *a == *b)
+}
+
+func sameHunkNav(a, b *diffviewercore.HunkNav) bool {
+	return a == b || (a != nil && b != nil && *a == *b)
+}
+
 type observation struct {
+	gen                        uint64
 	old, new                   *editor.Buffer
 	oldVersion, newVersion     uint64
 	comparing, editable, empty bool
 }
+
 type viewer struct {
 	c              *ui.Context
 	d              *editor.DiffState
 	o              Options
 	root, stage    ui.Element
 	notes          ui.Element
-	host           *paintutil.HostProbe
-	config         *ui.Signal[viewConfig]
+	tokens         ui.Reader[*theme.Tokens]
+	dis            *disabledTracker
+	config         *ui.Signal[*viewConfig]
+	cfgGen         uint64
+	paneGen        uint64
 	changes        *ui.Signal[uint64]
 	app            *ui.Memo[*appearance]
 	observed       *ui.Memo[*observation]
@@ -88,27 +113,32 @@ type viewer struct {
 	gutterBands    []diffviewercore.GutterBand
 	fillerStripes  [][2][2]float32
 	wordHighlights []diffviewercore.SplitWordHighlight
-	nav            *ui.Signal[diffviewercore.HunkNav]
+	nav            *ui.Signal[*diffviewercore.HunkNav]
 	panels         panels
 	composing      bool
 	hunk           hunkOverlay
 	release        func()
 }
 
-func (v *viewer) controls() bool   { return readers.Resolve(v.o.Controls, v.o.ControlsFunc) }
-func (v *viewer) hideStatus() bool { return readers.Resolve(v.o.HideStatus, v.o.HideStatusFunc) }
-func (v *viewer) reduced() bool    { return readers.Resolve(v.o.ReduceMotion, v.o.ReduceMotionFunc) }
 func (v *viewer) height() float32 {
-	return diffviewercore.ResolveViewerHeight(readers.Resolve(v.o.Height, v.o.HeightFunc))
+	return diffviewercore.ResolveViewerHeight(v.o.Height)
 }
 
 func (v *viewer) snapshot() viewConfig {
 	v.changes.Get()
 	d, o := v.d, v.o
-	rev := readers.Resolve(0, o.RevisionFunc)
+	var rev uint64
+	if o.Revision != nil {
+		rev = o.Revision()
+	}
+	layout := d.Layout
+	if o.Layout != nil {
+		layout = o.Layout()
+	}
+	editable := prop.BoolOr(o.Editable, d.Editable)
 	return viewConfig{
-		panes: panes{d.Old, d.New, readers.Resolve(d.Layout, o.LayoutFunc)}, revision: rev,
-		editable: readers.Resolve(d.Editable, o.EditableFunc), wrap: d.Wrap, noNumbers: d.NoLineNumbers,
+		panes: panes{d.Old, d.New, layout}, revision: rev,
+		editable: editable, wrap: d.Wrap, noNumbers: d.NoLineNumbers,
 		expanded: d.ExpandUnchanged, fit: d.FitContent, noBackground: d.NoBackground, indicators: d.Indicators,
 	}
 }
@@ -141,7 +171,13 @@ func (v *viewer) configure(next viewConfig, refresh bool) {
 			d.SetScrollY(0)
 		}
 	}
-	v.config.Set(next)
+	if prev.old == nil || prev.panes != next.panes {
+		v.paneGen++
+	}
+	v.cfgGen++
+	next.gen = v.cfgGen
+	next.paneGen = v.paneGen
+	v.config.Set(&next)
 	if prev.old != nil && refresh {
 		d.Refresh()
 	}
@@ -152,7 +188,12 @@ func (v *viewer) observe() observation {
 	cfg := v.config.Get()
 	d := v.d
 	comparing := d.Comparing()
-	return observation{d.Old, d.New, d.Old.Version(), d.New.Version(), comparing, cfg.editable, d.Old.Len() == 0 && d.New.Len() == 0 && !comparing}
+	return observation{
+		old: d.Old, new: d.New,
+		oldVersion: d.Old.Version(), newVersion: d.New.Version(),
+		comparing: comparing, editable: cfg.editable,
+		empty: d.Old.Len() == 0 && d.New.Len() == 0 && !comparing,
+	}
 }
 
 func (v *viewer) statsNow() diffviewercore.StatsCache {
@@ -184,15 +225,38 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 	c := ui.Current()
 	v := &viewer{
 		c: c, d: d, o: o,
-		config: ui.NewSignal(viewConfig{}), changes: ui.NewSignal(uint64(0)),
-		expansion: ui.NewSignal(uint64(0)), nav: ui.NewSignal(diffviewercore.HunkNav{}),
+		config:    ui.NewSignalFunc(&viewConfig{}, sameViewConfig),
+		changes:   ui.NewSignal(uint64(0)),
+		expansion: ui.NewSignal(uint64(0)),
+		nav:       ui.NewSignalFunc(&diffviewercore.HunkNav{}, sameHunkNav),
 	}
 	v.root = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
 	hidden := c.WindowHidden()
 	v.panels.init()
-	v.host = paintutil.NewHostProbe(false, nil, nil)
-	v.host.Attach(v.root)
-	readers.WatchSnapshot(v.snapshot, func(n, _ viewConfig) {
+	v.tokens = paintutil.ObserveTheme(v.root)
+	v.dis = trackDisabled(v.root)
+
+	var (
+		snapInit bool
+		snapGen  uint64
+		pending  viewConfig
+	)
+	readers.WatchUint64(func() uint64 {
+		next := v.snapshot()
+		cur := v.config.Peek()
+		if !snapInit || cur.old == nil || next.panes != cur.panes ||
+			next.revision != cur.revision || next.editable != cur.editable ||
+			next.wrap != cur.wrap || next.noNumbers != cur.noNumbers ||
+			next.expanded != cur.expanded || next.fit != cur.fit ||
+			next.noBackground != cur.noBackground || next.indicators != cur.indicators {
+			snapInit = true
+			pending = next
+			snapGen++
+		}
+		return snapGen
+	}, func(_, _ uint64) {
+		next := pending
+		pending = viewConfig{}
 		// A preview knows exactly which native fields it copied. Keep
 		// the new revision for input ownership even when only a renderer
 		// changed and the native parts need no new layout.
@@ -200,20 +264,33 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 		if preview != nil {
 			refresh, preview.dirty = preview.dirty, false
 		}
-		v.configure(n, refresh)
+		v.configure(next, refresh)
 	})
-	v.observed = ui.NewMemoFunc(func() *observation { return new(v.observe()) }, func(a, b *observation) bool { return *a == *b })
+
+	var obsGen uint64
+	v.observed = ui.NewMemoFunc(func() *observation {
+		ob := v.observe()
+		obsGen++
+		ob.gen = obsGen
+		return &ob
+	}, func(a, b *observation) bool {
+		return a.old == b.old && a.new == b.new &&
+			a.oldVersion == b.oldVersion && a.newVersion == b.newVersion &&
+			a.comparing == b.comparing && a.editable == b.editable && a.empty == b.empty
+	})
 	v.app = v.appearance()
 	v.root.Children(func() {
 		theme.WithAppearance(func() *theme.Appearance { return &v.app.Get().face }, func() {
-			frame := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip), theme.Style(func(tok *theme.Tokens) s.Attr {
-				if readers.Resolve(o.Frameless, o.FramelessFunc) {
-					return s.Attr{}
-				}
-				return s.Of(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Base), s.Radius(tok.Radius.Card))
-			})).Disabled(func() bool { return hidden.Get() || readers.Resolve(o.Disabled, o.DisabledFunc) })
+			frame := ui.Column().Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.Overflow(s.Clip),
+				paintutil.CodeFrame(theme.TokensOf(), o.Frameless, false),
+			).Disabled(hidden.Get)
 			frame.Children(func() {
-				ui.Show(func() bool { return !readers.Resolve(o.HideHeader, o.HideHeaderFunc) }, v.header)
+				if !o.HideHeader {
+					v.header()
+				}
 				// Mount the native comparison before the toolbar reads its stats.
 				tools := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
 				v.install()
@@ -234,7 +311,7 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 					}
 				})
 				v.stage.Children(func() {
-					mount.Keyed(func() panes { return v.config.Get().panes }, func(_ panes) {
+					mount.KeyedUint64(func() uint64 { return v.config.Get().paneGen }, func(uint64) {
 						var input ui.Element
 						readers.Untrack(func() { input = editor.DiffView(d) })
 						input.Style(s.Width(s.Fill), s.MinWidth(0), s.Dynamic(func() s.Attr {
@@ -250,11 +327,15 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 							v.fileNotes(input)
 						}
 					})
-					ui.Show(func() bool { return v.observed.Get().empty }, v.empty)
+					ui.Show(func() bool { return v.observed.Get().empty }, func() { v.empty() })
 					v.hunkBar()
 				})
-				tools.Children(func() { ui.Show(v.controls, v.toolbar) })
-				ui.Show(func() bool { return !v.hideStatus() }, v.status)
+				if o.Controls {
+					tools.Children(func() { v.toolbar() })
+				}
+				if !o.HideStatus {
+					v.status()
+				}
 			})
 		}).Style(s.Width(s.Fill), s.MinWidth(0))
 	})

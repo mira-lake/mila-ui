@@ -80,10 +80,10 @@ func (m *coreModel) view() {
 						checkbox.Checkbox(m.checked, checkbox.Options{
 							Label: prop.Str("Include metadata"),
 						})
-						toggle.Switch(m.enabled, toggle.SwitchOptions{Label: "Active"})
+						toggle.Switch(m.enabled, toggle.SwitchOptions{Label: prop.Str("Active")})
 						badge.Count(m.count.Peek(), badge.Options{Label: prop.Str("Pending")})
 					})
-					picker.Select(m.choice, choices, picker.SelectOptions{Label: "Density"})
+					picker.Select(m.choice, choices, picker.SelectOptions{Label: prop.Str("Density")})
 				})
 			},
 		},
@@ -112,7 +112,7 @@ func (m *coreModel) view() {
 			menu.DropdownMenu(m.menuOpen, menuGroups, menu.Options{Label: prop.Str("More")})
 		})
 		divider.Divider(divider.Options{})
-		tabs.Tabs(m.activeTab, tabItems, tabs.Options{Label: "Sections"})
+		tabs.Tabs(m.activeTab, tabItems, tabs.Options{Label: prop.Str("Sections")})
 	})
 }
 

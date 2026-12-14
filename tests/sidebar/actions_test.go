@@ -27,34 +27,35 @@ func TestSidebarHiddenDisclosureComposesIndependentRowActions(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 					ui.Button("Before")
-					sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+					sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
 						data.track()
-						return nodes, sidebar.Options{
-							TreeGuides: true, HideDisclosure: true, SelectedID: selected, Disabled: disabled,
-							OnSelect: func(id string) { defer data.refresh(); selected = id },
-							Trailing: func(id string, row ui.Element) {
-								label, icon := "New Project", icons.Plus()
+						return nodes
+					}, sidebar.Options{
+						TreeGuides: true, HideDisclosure: true,
+						SelectedID: func() string { data.track(); return selected },
+						OnSelect:   func(id string) { defer data.refresh(); selected = id },
+						Trailing: func(id string, row ui.Element) {
+							label, icon := "New Project", icons.Plus()
+							if id != "project" {
+								label, icon = "Archive "+id, icons.Archive()
+								name := map[string]string{"a": "Conversation A", "b": "Conversation B"}[id]
+								row.Label(name + " · Running")
+							}
+							ui.Row().Style(s.Width(48), s.Height(28), s.NoShrink(true), s.Gap(8), s.Align(s.Center), s.Justify(s.End)).Children(func() {
 								if id != "project" {
-									label, icon = "Archive "+id, icons.Archive()
-									name := map[string]string{"a": "Conversation A", "b": "Conversation B"}[id]
-									row.Label(name + " · Running")
+									status.SessionStatusDot(func() status.SessionTone { return status.SessionRunning }, status.SessionStatusOptions{Label: prop.Str("Status " + id)})
 								}
-								ui.Row().Style(s.Width(48), s.Height(28), s.NoShrink(true), s.Gap(8), s.Align(s.Center), s.Justify(s.End)).Children(func() {
-									if id != "project" {
-										status.SessionStatusDot(func() status.SessionTone { return status.SessionRunning }, status.SessionStatusOptions{Label: prop.Str("Status " + id)})
-									}
 
-									sidebar.RowAction(row, label, icon).OnClick(func() { calls = append(calls, id) })
-								})
+								sidebar.RowAction(row, label, icon).OnClick(func() { calls = append(calls, id) })
+							})
 
-								menu.ActionMenu(menus[id], menu.ActionMenuOptions{ObjectID: prop.Str(id), ContextOnly: true,
-									Actions: func() []menu.ActionItem {
-										return []menu.ActionItem{{ID: "rename", Label: "Rename " + id, OnInvoke: func(original string) { calls = append(calls, "rename:"+original) }}}
-									},
-								}, row)
-							},
-						}
-					}).Style(s.Width(320)).Style(s.Height(310))
+							menu.ActionMenu(menus[id], menu.ActionMenuOptions{ObjectID: prop.Str(id), ContextOnly: true,
+								Actions: func() []menu.ActionItem {
+									return []menu.ActionItem{{ID: "rename", Label: "Rename " + id, OnInvoke: func(original string) { calls = append(calls, "rename:"+original) }}}
+								},
+							}, row)
+						},
+					}).Disabled(func() bool { data.track(); return disabled }).Style(s.Width(320)).Style(s.Height(310))
 					ui.Button("After")
 				})
 			}, testkit.WithoutTheme(), testkit.WithSize(340, 410), testkit.WithReduceMotion(true)).Tester

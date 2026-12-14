@@ -6,7 +6,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -36,9 +35,7 @@ func renderTabScrollButton(st *tabsState, forward bool) {
 	if forward {
 		labelKey = "tabsScrollForward"
 	}
-	labelFn := func() string {
-		return i18n.TextFor(i18n.ResolveLocaleIn(st.c), labelKey, nil)
-	}
+	labelFn := i18n.Live(st.c, labelKey)
 	iconFn := func() *ui.SVG {
 		rtl := st.dirReader.Get() == ui.RightToLeft
 		if forward != rtl {
@@ -47,45 +44,30 @@ func renderTabScrollButton(st *tabsState, forward bool) {
 		return icons.ChevronLeft()
 	}
 	disFn := func() bool {
-		if st.isDisabled() {
-			return true
-		}
 		return tabscore.ScrollButtonAtEdge(st.scrollState.X(), st.scrollState.MaxX(), forward)
 	}
 
-	mountBtn := func(compact bool) {
-		size := button.Small
-		if compact {
-			size = button.Compact
-		}
-		btn := button.Button(labelFn, button.Options{
-			Icon: iconFn,
-			Style: button.Style{
-				Variant:  button.Quiet,
-				Size:     size,
-				IconOnly: true,
-			},
-		}).Disabled(disFn).TabStop(false)
-		guard := st.guardButton(btn, nil, func() bool {
-			return ui.Untrack(disFn)
-		})
-		btn.OnClick(func() {
-			if !guard.AllowClick() {
-				return
-			}
-			sx := ui.Untrack(st.scrollState.X)
-			mx := ui.Untrack(st.scrollState.MaxX)
-			vpW := st.scrollEl.LayoutBounds().W
-			next := tabscore.StepScrollX(sx, mx, vpW, forward)
-			st.scrollState.ScrollTo(next, 0)
-		})
+	size := button.Small
+	if st.compact {
+		size = button.Compact
 	}
-
-	if st.compactDyn {
-		ui.DynamicOn(st.readCompact, mountBtn)
-	} else {
-		mountBtn(st.initCompact)
-	}
+	btn := button.Button(labelFn, button.Options{
+		Icon: iconFn,
+		Style: button.Style{
+			Variant:  button.Quiet,
+			Size:     size,
+			IconOnly: true,
+		},
+	}).Disabled(disFn).TabStop(false)
+	st.bindButtonClick(btn, func() bool {
+		return ui.Untrack(disFn)
+	}, func() {
+		sx := ui.Untrack(st.scrollState.X)
+		mx := ui.Untrack(st.scrollState.MaxX)
+		vpW := st.scrollEl.LayoutBounds().W
+		next := tabscore.StepScrollX(sx, mx, vpW, forward)
+		st.scrollState.ScrollTo(next, 0)
+	})
 }
 
 func attachTabOverflowPaint(st *tabsState, viewport ui.Element) {
@@ -93,18 +75,15 @@ func attachTabOverflowPaint(st *tabsState, viewport ui.Element) {
 		if !st.alive || !st.listEl.Valid() {
 			return
 		}
-		variant := readers.UntrackValue(st.readVariant)
-		compact := ui.Untrack(st.readCompact)
 		tok := paintutil.PaintTokens(st.tokens.Peek(), p.Theme())
 		listBounds := st.listEl.LayoutBounds()
 
-		if variant == Deck {
-			hasLeading := readers.UntrackValue(st.readSearch) != nil
-			hasAdd := ui.Untrack(st.hasAdd)
-			hasTrailing := readers.UntrackValue(st.readTrailing).fn != nil
+		if st.variant == Deck {
+			hasLeading := st.searchOpts != nil
+			hasTrailing := st.trailing != nil
 			rtl := st.dirReader.Peek() == ui.RightToLeft
 			baseRadius := theme.OuterRadius(tok.Radius.Control, 2)
-			leftRadius, rightRadius := tabscore.DeckOverflowRadii(baseRadius, compact, hasLeading, hasAdd, hasTrailing, rtl)
+			leftRadius, rightRadius := tabscore.DeckOverflowRadii(baseRadius, st.compact, hasLeading, st.hasAdd, hasTrailing, rtl)
 			showLeft, showRight, width, inset := tabscore.OverflowFadeGeometry(toCoreRect(r), toCoreRect(listBounds), true)
 			if !showLeft && !showRight {
 				return
@@ -125,14 +104,14 @@ func attachTabOverflowPaint(st *tabsState, viewport ui.Element) {
 		}
 
 		seamH := float32(0)
-		if variant == Plucked {
-			seamH = tabscore.RowHeight(st.peekStripOptions())
+		if st.variant == Plucked {
+			seamH = tabscore.RowHeight(st.stripOpts)
 		}
 		showLeft, showRight, y, h := tabscore.OverflowSeamGeometry(toCoreRect(r), toCoreRect(listBounds), seamH)
 		if !showLeft && !showRight {
 			return
 		}
-		seam := paintutil.Color(p.Theme(), pluckedOverflowSeamColor(variant, compact, *tok))
+		seam := paintutil.Color(p.Theme(), pluckedOverflowSeamColor(st.variant, st.compact, *tok))
 		if showLeft {
 			p.Fill(ui.Rect{X: r.X, Y: y, W: 1, H: h}, seam, 0)
 		}

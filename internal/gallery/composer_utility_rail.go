@@ -317,7 +317,6 @@ func (d *composerTopTray) runUtility(locale, token, args string) bool {
 
 func (d *composerTopTray) taskMonitorOptions(locale string, flat bool) taskmonitor.Options {
 	opts := taskmonitor.Options{
-		TasksFunc:     func() []taskmonitor.Task { d.changed.Get(); return d.Tasks },
 		HideWhenEmpty: false,
 		Flat:          flat,
 		OnOpen: func(id string) {
@@ -551,180 +550,205 @@ func (d *composerTopTray) renderExecutionControls() {
 func (d *composerTopTray) renderTopTray(locale, session string, compactPreview bool) {
 	tray := ui.Column().Key("utility-top-tray").Style(style.Width(style.Fill), style.MinWidth(0), style.PaddingX(12))
 	narrow := ui.NewMemo(func() bool { w := tray.Size().Get().Width; return compactPreview || w > 0 && w < 520 })
-	tray.Children(func() {
-		working.WorkingBar(func() working.BarOptions {
+	reduced := func() bool { d.changed.Get(); return compactPreview || d.WorkingSettings.data.Reduced }
+	type trayBarCfg struct {
+		minimal      bool
+		hideActivity bool
+		activity     working.ActivityVariant
+		hasUtility   bool
+		idsKey       string
+		detailIDsKey string
+	}
+	readBarCfg := func() trayBarCfg {
+		d.changed.Get()
+		settings := d.WorkingSettings
+		m := settings.metricsForTurn(locale, working.MetricsRef{}, false, "", compactPreview, false, 0)
+		return trayBarCfg{
+			minimal:      settings.mode == "minimal",
+			hideActivity: !settings.showActivity,
+			activity:     working.ActivityVariant(settings.data.activityIndex(5)),
+			hasUtility:   d.hasVisibleUtility(),
+			idsKey:       strings.Join(m.IDs, ","),
+			detailIDsKey: strings.Join(m.DetailIDs, ","),
+		}
+	}
+	readBarData := func() working.BarData {
+		d.changed.Get()
+		d.tick.Get()
+		exec, isRunning := d.workingExecution()
+		ref := working.MetricsRef{
+			Session: session,
+			Thread:  "utility-rail",
+			Round:   strconv.Itoa(d.Round),
+			Window:  fmt.Sprintf("%s-%p", session, d),
+		}
+		terminal := exec == working.ExecutionStopped || exec == working.ExecutionFailed || exec == working.ExecutionCompleted
+		outcome := ""
+		if exec == working.ExecutionStopped {
+			outcome = stateCopy(locale, "Stopped")
+		} else if exec == working.ExecutionFailed {
+			outcome = stateCopy(locale, "Failed")
+		} else if exec == working.ExecutionCompleted {
+			outcome = stateCopy(locale, "Completed")
+		}
+		m := d.WorkingSettings.metricsForTurn(locale, ref, terminal, outcome, compactPreview, d.TurnFresh, d.TurnTick)
+		return working.BarData{
+			Snapshot:        m.Snapshot,
+			Slot:            m.Slot,
+			Visible:         d.WorkingExecKey != "idle",
+			Execution:       exec,
+			AnimateActivity: isRunning,
+		}
+	}
+	buildTrailing := func() {
+		ui.DynamicOn(func() string {
 			d.changed.Get()
-			d.tick.Get()
-			exec, isRunning := d.workingExecution()
-			ref := working.MetricsRef{
-				Session: session,
-				Thread:  "utility-rail",
-				Round:   strconv.Itoa(d.Round),
-				Window:  fmt.Sprintf("%s-%p", session, d),
+			var ids strings.Builder
+			for _, item := range d.RailItems {
+				if item.Mode == "off" || item.Mode == "auto" && (item.ID == "todo" && len(d.Todos) == 0 || item.ID == "goal" && d.goalStatus() == composer.GoalInactive) {
+					continue
+				}
+				ids.WriteString(item.ID + ":" + item.Mode + ",")
 			}
-			terminal := exec == working.ExecutionStopped || exec == working.ExecutionFailed || exec == working.ExecutionCompleted
-			outcome := ""
-			if exec == working.ExecutionStopped {
-				outcome = stateCopy(locale, "Stopped")
-			} else if exec == working.ExecutionFailed {
-				outcome = stateCopy(locale, "Failed")
-			} else if exec == working.ExecutionCompleted {
-				outcome = stateCopy(locale, "Completed")
+			if narrow.Get() {
+				ids.WriteString("narrow")
 			}
-			settings := d.WorkingSettings
-			motionReduced := compactPreview || settings.data.Reduced
-
-			var trailing func()
-
-			if d.hasVisibleUtility() {
-				trailing = func() {
-					ui.DynamicOn(func() string {
+			return ids.String()
+		}, func(_ string) {
+			narrowRail := narrow.Peek()
+			var overflowCmds []string
+			for _, item := range d.RailItems {
+				if item.Mode == "off" {
+					continue
+				}
+				switch item.ID {
+				case "todo":
+					if item.Mode == "auto" && len(d.Todos) == 0 {
+						continue
+					}
+					galleryWithReduced(func() bool { _, running := d.workingExecution(); return reduced() || !running }, func() {
+						checklist.TodoPopover(&d.Todo, func() []checklist.TodoItem { d.changed.Get(); return d.Todos }, checklist.TodoOptions{
+							HideCount: true,
+						}).Key("rail-todo")
+					})
+				case "goal":
+					composer.GoalPopover(&d.Goal, composer.GoalOptions{OptionsFunc: func() composer.GoalOptions {
 						d.changed.Get()
-						var ids strings.Builder
-						for _, item := range d.RailItems {
-							if item.Mode == "off" || item.Mode == "auto" && (item.ID == "todo" && len(d.Todos) == 0 || item.ID == "goal" && d.goalStatus() == composer.GoalInactive) {
-								continue
-							}
-							ids.WriteString(item.ID + ":" + item.Mode + ",")
+						return composer.GoalOptions{
+							Status:           d.goalStatus(),
+							ShowWhenInactive: item.Mode == "always",
+							Title:            d.GoalTitle,
+							Summary:          composerRailCopy(locale, "SeedGoalSummary"),
+							Elapsed:          "4m 18s",
+							Rounds:           "6 / 12",
+							Usage:            "42.8k tokens",
+							BudgetRatio:      0.48,
+							ReduceMotion:     reduced(),
+							OnPause: func() {
+								defer d.changed.Notify()
+								d.GoalStatusKey = "paused"
+								d.LastAction = "goal:pause"
+								d.LastDetail = composerRailCopy(locale, "FeedbackGoalPaused")
+							},
+							OnResume: func() {
+								defer d.changed.Notify()
+								d.GoalStatusKey = "active"
+								d.LastAction = "goal:resume"
+								d.LastDetail = composerRailCopy(locale, "FeedbackGoalResumed")
+							},
+							OnCancel: func() {
+								defer d.changed.Notify()
+								d.GoalStatusKey = "inactive"
+								d.LastAction = "goal:cancel"
+								d.LastDetail = composerRailCopy(locale, "FeedbackGoalCanceled")
+							},
+							OnClear: func() {
+								defer d.changed.Notify()
+								d.GoalStatusKey = "inactive"
+								d.LastAction = "goal:clear"
+								d.LastDetail = composerRailCopy(locale, "FeedbackGoalCleared")
+							},
 						}
-						if narrow.Get() {
-							ids.WriteString("narrow")
-						}
-						return ids.String()
-					}, func(_ string) {
-						narrowRail := narrow.Peek()
-						reduced := func() bool { d.changed.Get(); return compactPreview || d.WorkingSettings.data.Reduced }
-						var overflowCmds []string
-						for _, item := range d.RailItems {
-							if item.Mode == "off" {
-								continue
+					}}).Key("rail-goal")
+				case "tasks":
+					opts := d.taskMonitorOptions(locale, false)
+					opts.HideWhenEmpty = item.Mode == "auto"
+					galleryWithReduced(reduced, func() {
+						taskmonitor.Popover(&d.TasksPopover, func() []taskmonitor.Task { d.changed.Get(); return d.Tasks }, opts).Key("rail-tasks")
+					})
+				case "side", "recap":
+					if narrowRail {
+						overflowCmds = append(overflowCmds, item.ID)
+					} else {
+						d.renderShortcutButton(locale, item.ID, compactPreview)
+					}
+				}
+			}
+
+			if len(overflowCmds) > 0 && !compactPreview {
+				moreLabel := galleryText(locale, "menuBarMore")
+
+				moreBtn := button.StyleButton(ui.Button(""), button.Style{
+					Variant: button.Quiet,
+					Size:    button.Small,
+				}).Key("rail-overflow-btn").Style(style.Size(24), style.Padding(0)).HasPopup(ui.PopupMenu).Expanded(d.OverflowOpen).
+					Label(moreLabel).Tooltip(moreLabel)
+				moreBtn.Children(func() {
+					ui.Icon(icons.Ellipsis()).Style(style.Width(12.5), style.Height(12.5), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
+				})
+				composerAction(moreBtn, toggleFlag(d.OverflowOpen))
+				surface.PopoverWith(moreBtn, d.OverflowOpen, surface.PopoverOptions{
+					Placement: surface.PlacementBelowEnd,
+					Width:     152,
+					Padding:   4,
+					Gap:       4,
+				}, func() {
+					ui.Column().Style(style.Width(style.Fill), style.Gap(2)).Children(func() {
+						for _, cmdID := range overflowCmds {
+							cmdID := cmdID
+							label := "/side"
+							icon := icons.MessageSquare()
+							if cmdID == "recap" {
+								label = "/recap"
+								icon = icons.History()
 							}
-							switch item.ID {
-							case "todo":
-								if item.Mode == "auto" && len(d.Todos) == 0 {
-									continue
-								}
 
-								checklist.TodoPopover(&d.Todo, checklist.TodoOptions{
-									ItemsFunc:        func() []checklist.TodoItem { d.changed.Get(); return d.Todos },
-									HideCount:        true,
-									ReduceMotionFunc: func() bool { _, running := d.workingExecution(); return reduced() || !running },
-								}).Key("rail-todo")
-							case "goal":
+							row := button.StyleButton(ui.Button(""), button.Style{Variant: button.Quiet, Size: button.Small}).Key("rail-overflow-"+cmdID).Style(style.Width(style.Fill), style.Height(28), style.Padding(0, 8), paintutil.ControlRadius(theme.TokensOf()), style.Align(style.Center), style.Gap(7), style.Cursor(style.CursorPointer)).Label(label)
 
-								composer.GoalPopover(&d.Goal, composer.GoalOptions{OptionsFunc: func() composer.GoalOptions {
-									d.changed.Get()
-									return composer.GoalOptions{
-										Status:           d.goalStatus(),
-										ShowWhenInactive: item.Mode == "always",
-										Title:            d.GoalTitle,
-										Summary:          composerRailCopy(locale, "SeedGoalSummary"),
-										Elapsed:          "4m 18s",
-										Rounds:           "6 / 12",
-										Usage:            "42.8k tokens",
-										BudgetRatio:      0.48,
-										ReduceMotion:     reduced(),
-										OnPause: func() {
-											defer d.changed.Notify()
-											d.GoalStatusKey = "paused"
-											d.LastAction = "goal:pause"
-											d.LastDetail = composerRailCopy(locale, "FeedbackGoalPaused")
-										},
-										OnResume: func() {
-											defer d.changed.Notify()
-											d.GoalStatusKey = "active"
-											d.LastAction = "goal:resume"
-											d.LastDetail = composerRailCopy(locale, "FeedbackGoalResumed")
-										},
-										OnCancel: func() {
-											defer d.changed.Notify()
-											d.GoalStatusKey = "inactive"
-											d.LastAction = "goal:cancel"
-											d.LastDetail = composerRailCopy(locale, "FeedbackGoalCanceled")
-										},
-										OnClear: func() {
-											defer d.changed.Notify()
-											d.GoalStatusKey = "inactive"
-											d.LastAction = "goal:clear"
-											d.LastDetail = composerRailCopy(locale, "FeedbackGoalCleared")
-										},
-									}
-								}}).Key("rail-goal")
-							case "tasks":
-
-								opts := d.taskMonitorOptions(locale, false)
-								opts.HideWhenEmpty = item.Mode == "auto"
-								opts.ReduceMotionFunc = reduced
-								taskmonitor.Popover(&d.TasksPopover, opts).Key("rail-tasks")
-							case "side", "recap":
-								if narrowRail {
-									overflowCmds = append(overflowCmds, item.ID)
-								} else {
-									d.renderShortcutButton(locale, item.ID, compactPreview)
-								}
-							}
-						}
-
-						if len(overflowCmds) > 0 && !compactPreview {
-							moreLabel := galleryText(locale, "menuBarMore")
-
-							moreBtn := button.StyleButton(ui.Button(""), button.Style{
-								Variant: button.Quiet,
-								Size:    button.Small,
-							}).Key("rail-overflow-btn").Style(style.Size(24), style.Padding(0)).HasPopup(ui.PopupMenu).Expanded(d.OverflowOpen).
-								Label(moreLabel).Tooltip(moreLabel)
-							moreBtn.Children(func() {
-								ui.Icon(icons.Ellipsis()).Style(style.Width(12.5), style.Height(12.5), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
+							row.Style(style.Hover(style.Background(style.Palette.SurfaceHover)), style.Focused(style.Background(style.Palette.SurfaceHover)))
+							row.Children(func() {
+								ui.Icon(icon).Style(style.Width(12), style.Height(12), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
+								ui.Text(label).Style(style.FontSize(12), style.TextColor(style.Palette.Text), style.SingleLine(true))
 							})
-							composerAction(moreBtn, toggleFlag(d.OverflowOpen))
-							surface.PopoverWith(moreBtn, d.OverflowOpen, surface.PopoverOptions{
-								Placement: surface.PlacementBelowEnd,
-								Width:     152,
-								Padding:   4,
-								Gap:       4,
-							}, func() {
-								ui.Column().Style(style.Width(style.Fill), style.Gap(2)).Children(func() {
-									for _, cmdID := range overflowCmds {
-										cmdID := cmdID
-										label := "/side"
-										icon := icons.MessageSquare()
-										if cmdID == "recap" {
-											label = "/recap"
-											icon = icons.History()
-										}
-
-										row := button.StyleButton(ui.Button(""), button.Style{Variant: button.Quiet, Size: button.Small}).Key("rail-overflow-"+cmdID).Style(style.Width(style.Fill), style.Height(28), style.Padding(0, 8), paintutil.ControlRadius(theme.TokensOf()), style.Align(style.Center), style.Gap(7), style.Cursor(style.CursorPointer)).Label(label)
-
-										row.Style(style.Hover(style.Background(style.Palette.SurfaceHover)), style.Focused(style.Background(style.Palette.SurfaceHover)))
-										row.Children(func() {
-											ui.Icon(icon).Style(style.Width(12), style.Height(12), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
-											ui.Text(label).Style(style.FontSize(12), style.TextColor(style.Palette.Text), style.SingleLine(true))
-										})
-										composerAction(row, func() {
-											defer d.changed.Notify()
-											d.OverflowOpen.Set(false)
-											d.runUtility(locale, label, "")
-										})
-									}
-								})
+							composerAction(row, func() {
+								defer d.changed.Notify()
+								d.OverflowOpen.Set(false)
+								d.runUtility(locale, label, "")
 							})
 						}
 					})
+				})
+			}
+		})
+	}
+	tray.Children(func() {
+		galleryWithReduced(reduced, func() {
+			ui.DynamicOn(readBarCfg, func(cfg trayBarCfg) {
+				m := d.WorkingSettings.metricsForTurn(locale, working.MetricsRef{}, false, "", compactPreview, false, 0)
+				var trailing func()
+				if cfg.hasUtility {
+					trailing = buildTrailing
 				}
-			}
-			return working.BarOptions{
-				Visible:         d.WorkingExecKey != "idle",
-				Docked:          true,
-				Minimal:         settings.mode == "minimal",
-				HideActivity:    !settings.showActivity,
-				Execution:       exec,
-				Activity:        working.ActivityVariant(settings.data.activityIndex(5)),
-				AnimateActivity: isRunning,
-				ReduceMotion:    motionReduced,
-				Trailing:        trailing,
-				MetricsOptions:  settings.metricsForTurn(locale, ref, terminal, outcome, compactPreview, d.TurnFresh, d.TurnTick),
-			}
-		}).Key("working-bar")
+				working.WorkingBar(readBarData, working.BarOptions{
+					MetricsOptions: m.MetricsOptions,
+					Activity:       cfg.activity,
+					Docked:         true,
+					Minimal:        cfg.minimal,
+					HideActivity:   cfg.hideActivity,
+					Trailing:       trailing,
+				}).Key("working-bar")
+			})
+		}, style.Width(style.Fill), style.MinWidth(0))
 	})
 }
 
@@ -787,7 +811,7 @@ func (d *composerTopTray) renderUtilitySettings(locale string) {
 									}
 								}
 							},
-							Label:   title + " · " + composerRailCopy(locale, "Visibility"),
+							Label:   prop.Str(title + " · " + composerRailCopy(locale, "Visibility")),
 							Variant: picker.SelectMinimal,
 						}).Key("rail-mode-" + entry.ID).Style(style.Width(112))
 					},
@@ -936,7 +960,7 @@ func renderComposerUtilityRailControls(d *composerUtilityRailDemo) {
 			ui.Text(composerRailCopy(locale, "SidebarMirrorHeading")).
 				Style(composerCaptionSize(), style.FontWeight(600), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 
-			taskmonitor.Panel(&d.TasksSidebar, d.taskMonitorOptions(locale, true)).Key("rail-sidebar-panel")
+			taskmonitor.Panel(&d.TasksSidebar, func() []taskmonitor.Task { d.changed.Get(); return d.Tasks }, d.taskMonitorOptions(locale, true)).Key("rail-sidebar-panel")
 		})
 
 		ui.Text(func() string { d.changed.Get(); return d.feedback(locale) }).Role(ui.RoleStatus).
@@ -950,11 +974,10 @@ composer.Composer(&m.Composer, composer.Options{
     OptionsFunc: func() composer.Options {
         return composer.Options{
             TopTray: func() {
-                working.WorkingBar(func() working.BarOptions {
-                    bar := m.workingOptions()
-                    bar.Docked = true
-                    bar.Trailing = func() {
-                        checklist.TodoPopover(&m.Todo, checklist.TodoOptions{ItemsFunc: m.Todos.Get})
+                working.WorkingBar(m.workingData, working.BarOptions{
+                    Docked: true,
+                    Trailing: func() {
+                        checklist.TodoPopover(&m.Todo, m.Todos.Get, checklist.TodoOptions{})
                         composer.GoalPopover(&m.Goal, composer.GoalOptions{OptionsFunc: func() composer.GoalOptions {
                             return composer.GoalOptions{
                                 Status:   m.GoalStatus.Get(),
@@ -964,13 +987,11 @@ composer.Composer(&m.Composer, composer.Options{
                                 OnCancel: m.cancelGoal,
                             }
                         }})
-                        taskmonitor.Popover(&m.TasksPopover, taskmonitor.Options{
-                            TasksFunc: m.Tasks.Get,
+                        taskmonitor.Popover(&m.TasksPopover, m.Tasks.Get, taskmonitor.Options{
                             OnOpen: m.openTaskLog,
                             OnStop: m.stopTask,
                         })
-                    }
-                    return bar
+                    },
                 })
             },
             Toolbar: composer.ToolbarOptions{

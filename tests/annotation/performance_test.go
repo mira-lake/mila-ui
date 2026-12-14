@@ -61,8 +61,8 @@ func BenchmarkAnnotationReading(b *testing.B) {
 	d, st, _ := workload(b, 30, 30)
 	tt := ui.NewTester(func() {
 		ui.Column().Style(s.Width(720)).Children(func() {
-			annotation.Reader(st, d, annotation.ReaderOptions{ReduceMotion: true}).Key("reader")
-			annotation.Review(st, d, annotation.ReviewOptions{ReduceMotion: true}).Key("review")
+			annotation.Reader(st, d, annotation.ReaderOptions{}).Key("reader")
+			annotation.Review(st, d, annotation.ReviewOptions{}).Key("review")
 		})
 	}, 760, 960)
 	tt.SetLocale("en")

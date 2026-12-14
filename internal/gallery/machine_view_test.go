@@ -87,7 +87,7 @@ func TestMachineViewUsageCodeCacheAndInvalidation(t *testing.T) {
 	d.Flat.Set(true)
 	d.ReduceMotion.Set(true)
 	second := machineViewUsageCode(&d)
-	if second == first || !strings.Contains(second, "status.BarStyleBlock") || !strings.Contains(second, "Flat:       true") || !strings.Contains(second, "ReduceMotion: true") {
+	if second == first || !strings.Contains(second, "status.BarStyleBlock") || !strings.Contains(second, "Flat:       true") || !strings.Contains(second, "theme.WithReducedMotion(ui.NewSignal(true)") {
 		t.Fatalf("machineViewUsageCode did not invalidate on toggles:\n%s", second)
 	}
 }

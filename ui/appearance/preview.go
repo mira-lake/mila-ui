@@ -160,9 +160,15 @@ func (u controls) sampleTools(st *ThemePickerState, v ui.Reader[*SettingsValue])
 }
 
 func (u controls) sampleReading(v ui.Reader[*SettingsValue]) {
-	markdown.MarkdownReader(nil, u.label("appearanceSandboxMarkdown"), markdown.MarkdownReaderOptions{
-		StyleFunc: func() codeblock.CodeStyle { return v.Get().CodeStyle }, HideHeader: true, ReduceMotionFunc: u.reduced, DisabledFunc: u.disabled,
+	var mdState markdown.State
+	readers.WatchString(func() string { return string(v.Get().CodeStyle) }, func(next, _ string) {
+		mdState.SetStyle(codeblock.CodeStyle(next))
 	})
+	theme.WithReducedMotion(readers.Func[bool](u.reduced), func() {
+		markdown.MarkdownReader(&mdState, u.label("appearanceSandboxMarkdown"), markdown.MarkdownReaderOptions{
+			Style: v.Peek().CodeStyle, HideHeader: true,
+		}).Disabled(u.disabled)
+	}).Style(s.Width(s.Fill), s.MinWidth(0))
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(6, 10), s.Gap(8), s.Align(s.Center), s.Justify(s.SpaceBetween),
 		theme.Style(func(t *theme.Tokens) s.Attr {
 			return s.Of(s.Radius(t.Radius.Panel), s.Background(t.Surface.Inset), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(t.Border.Control))

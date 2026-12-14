@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/stepper"
 )
@@ -23,12 +24,11 @@ func TestHorizontalInlineStepperLastStepDetailStaysWithinViewport(t *testing.T) 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 			stepperEl = stepper.Stepper(items, stepper.Options{
-				Label:        "Release steps",
-				Style:        stepper.StepperNumbers,
-				ReduceMotion: true,
+				Label: prop.Str("Release steps"),
+				Style: stepper.StepperNumbers,
 			})
 		})
-	}, testkit.WithSize(720, 220))
+	}, testkit.WithSize(720, 220), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
 	if h.FrameRequested() {
 		t.Fatal("initial mount left pending frame after settling")
@@ -66,13 +66,11 @@ func TestHorizontalInlineStepperWidthCalibrationResizeHideAndIdle(t *testing.T) 
 			s.Padding(20),
 		).Children(func() {
 			stepperEl = stepper.Stepper(items, stepper.Options{
-				Label:        "Release steps",
-				Style:        stepper.StepperNumbers,
-				DisabledFunc: disabled.Get,
-				ReduceMotion: true,
-			})
+				Label: prop.Str("Release steps"),
+				Style: stepper.StepperNumbers,
+			}).Disabled(disabled)
 		})
-	}, testkit.WithSize(800, 220))
+	}, testkit.WithSize(800, 220), testkit.WithReduceMotion(true))
 
 	// Hidden mount must not spin.
 	if h.FrameRequested() {
@@ -153,13 +151,11 @@ func TestHorizontalInlineStepperDisabledSameFrameNarrowCalibratesWidth(t *testin
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(func() s.Length { return s.Px(hostW.Get()) })).Children(func() {
 			stepperEl = stepper.Stepper(items, stepper.Options{
-				Label:        "Release steps",
-				Style:        stepper.StepperNumbers,
-				DisabledFunc: disabled.Get,
-				ReduceMotion: true,
-			})
+				Label: prop.Str("Release steps"),
+				Style: stepper.StepperNumbers,
+			}).Disabled(disabled)
 		})
-	}, testkit.WithSize(800, 220))
+	}, testkit.WithSize(800, 220), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
 	if h.FrameRequested() {
 		t.Fatal("initial 750 DIP mount left a pending frame")

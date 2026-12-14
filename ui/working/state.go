@@ -9,15 +9,23 @@ import (
 type ExecutionState uint8
 
 const (
+	// ExecutionUnspecified preserves caller-supplied status text and activity flags.
 	ExecutionUnspecified ExecutionState = iota
+	// ExecutionWorking indicates active task execution.
 	ExecutionWorking
+	// ExecutionThinking indicates active reasoning or planning.
 	ExecutionThinking
+	// ExecutionWaiting indicates waiting for an external response.
 	ExecutionWaiting
-	// ExecutionPaused requires a real resumable suspension.
+	// ExecutionPaused indicates a real resumable suspension.
 	ExecutionPaused
+	// ExecutionReady indicates an idle ready state.
 	ExecutionReady
+	// ExecutionCompleted indicates a completed round.
 	ExecutionCompleted
+	// ExecutionStopped indicates an interrupted or stopped round.
 	ExecutionStopped
+	// ExecutionFailed indicates a failed round.
 	ExecutionFailed
 )
 
@@ -47,14 +55,14 @@ func executionLabel(locale string, state ExecutionState) string {
 	return i18n.TextFor(locale, key, nil)
 }
 
-func (o BarOptions) presentation() (WorkingOrbPhase, bool) {
-	phase := o.OrbPhase
-	phased := o.Activity == ActivityOrb || o.Activity == ActivityParticles || o.Activity == ActivityParticleRing
-	active := o.AnimateActivity && (!phased || phase < OrbResting)
-	if o.Execution != ExecutionUnspecified {
-		active = o.Execution == ExecutionWorking || o.Execution == ExecutionThinking
+func (d BarData) presentation(activity ActivityVariant) (WorkingOrbPhase, bool) {
+	phase := d.OrbPhase
+	phased := activity == ActivityOrb || activity == ActivityParticles || activity == ActivityParticleRing
+	active := d.AnimateActivity && (!phased || phase < OrbResting)
+	if d.Execution != ExecutionUnspecified {
+		active = d.Execution == ExecutionWorking || d.Execution == ExecutionThinking
 		phase = OrbResting
-		switch o.Execution {
+		switch d.Execution {
 		case ExecutionWorking:
 			phase = OrbWorking
 		case ExecutionThinking:
@@ -63,7 +71,7 @@ func (o BarOptions) presentation() (WorkingOrbPhase, bool) {
 			phase = OrbPaused
 		}
 	}
-	active = active && !o.Disconnected && !o.Snapshot.Terminal
+	active = active && !d.Disconnected && !d.Snapshot.Terminal
 	if !active && phase < OrbResting {
 		phase = OrbResting
 	}

@@ -2,7 +2,6 @@ package taskmonitor
 
 import (
 	"fmt"
-	"math"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -10,83 +9,69 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func resolveCompactMaxHeight(h float32) float32 {
-	if h <= 0 || math.IsNaN(float64(h)) || math.IsInf(float64(h), 0) {
-		return 212
-	}
-	return h
-}
-
 // Panel renders a framed card or Flat sidebar section. It starts expanded
 // with a compact scrolling list. Full height lifts that cap while respecting
-// the parent height. A nil state without StateFunc renders nothing.
-func Panel(state *State, o Options) ui.Element {
-	if state == nil && o.StateFunc == nil {
+// the parent height. A nil state renders nothing.
+func Panel[V ui.ListValue[Task]](state *State, tasks V, o Options) ui.Element {
+	if state == nil {
 		return ui.Element{}
 	}
-	m := newMonitor(state, o)
+	return mountPanel(state, readers.SplitList[Task](tasks), o)
+}
+
+func mountPanel(state *State, split readers.List[Task], o Options) ui.Element {
+	m := newMonitor(state, split, o)
+	st := m.state
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Gap(0), s.Overflow(s.Clip), theme.Style(func(t *theme.Tokens) s.Attr {
 		if o.Flat {
 			return s.Of(s.Padding(6, 0), s.BorderWidth(0, 0, 1, 0), s.BorderColor(t.Border.Subtle))
 		}
 		return s.Of(t.PanelStyle(), t.Shadow.Subtle.Attr())
-	}), s.NoShrink(func() bool { return !m.owner.Get().FullHeight() })).Role(ui.RoleGroup).Hidden(func() bool { return m.owner.Get() == nil })
-	disabled := paintutil.ObserveHost(root).IsDisabledSync
+	}), s.NoShrink(func() bool { return !st.FullHeight() })).Role(ui.RoleGroup)
+	disabledNow, disReader := attachDisabledProbe(root)
+	current := func() bool { return !disabledNow() }
+	available := func() bool { return current() && st.expanded.Peek() }
+	var trigger ui.Element
+	ui.OnCleanup(func() { trigger = ui.Element{} })
 	root.Children(func() {
-		ui.DynamicOn(m.owner.Get, func(st *State) {
-			if st == nil {
-				return
-			}
-			st.init()
-			current := func() bool { return m.owner.Peek() == st && !disabled() }
-			available := func() bool { return current() && st.expanded.Peek() }
-			var trigger ui.Element
-			ui.Watch(st.expanded.Get, func(open, prev bool) {
-				if !open && prev && current() && root.FocusWithin() {
-					trigger.Focus()
-				}
-			})
-			header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Gap(0), s.Align(s.Center))
-			if o.Flat {
-				header.Style(s.Padding(0, 4), s.Gap(2))
-			}
-			header.Children(func() {
-				trigger = ui.CollapsibleBase(st.expanded).Trigger.Label(m.title.Get)
-				m.click(trigger, current, func() { st.SetExpanded(!st.expanded.Peek()) })
-				m.header(trigger, st)
-				ui.Show(st.expanded, func() {
-					label := func() string {
-						if st.FullHeight() {
-							return i18n.TextFor(m.locale(), "taskMonitorFullHeightCollapse", nil)
-						}
-						return i18n.TextFor(m.locale(), "taskMonitorFullHeightExpand", nil)
-					}
-					b := button.Button(label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: func() *ui.SVG {
-						if st.FullHeight() {
-							return icons.Minimize2()
-						}
-						return icons.Maximize2()
-					}}).Style(s.Size(24), s.MarginEnd(theme.SpaceInline))
-					if o.Flat {
-						b.Style(s.MarginEnd(4))
-					}
-					m.click(b, available, func() { st.SetFullHeight(!st.fullHeight.Peek()) })
-				})
-			})
-			m.details(st, available)
-		})
-	})
-	root.OnKey(func(k ui.KeyEvent) bool {
-		if k.Key != ui.KeyEscape || k.Mods != 0 || disabled() {
-			return false
+		header := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Gap(0), s.Align(s.Center))
+		if o.Flat {
+			header.Style(s.Padding(0, 4), s.Gap(2))
 		}
-		st := m.owner.Peek()
-		if st == nil || !st.expanded.Peek() {
+		header.Children(func() {
+			trigger = ui.CollapsibleBase(st.expanded).Trigger.Label(m.title.Get)
+			m.click(trigger, current, func() { st.SetExpanded(!st.expanded.Peek()) })
+			m.header(trigger, st)
+			ui.Show(st.expanded, func() {
+				label := func() string {
+					if st.FullHeight() {
+						return i18n.TextFor(m.locale(), "taskMonitorFullHeightCollapse", nil)
+					}
+					return i18n.TextFor(m.locale(), "taskMonitorFullHeightExpand", nil)
+				}
+				b := button.Button(label, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}, Icon: func() *ui.SVG {
+					if st.FullHeight() {
+						return icons.Minimize2()
+					}
+					return icons.Maximize2()
+				}}).Style(s.Size(24), s.MarginEnd(theme.SpaceInline))
+				if o.Flat {
+					b.Style(s.MarginEnd(4))
+				}
+				m.click(b, available, func() { st.SetFullHeight(!st.fullHeight.Peek()) })
+			})
+		})
+		m.details(st, available)
+	})
+	mount.RestoreDisclosureFocus(st.expanded, root, trigger, disReader)
+	root.OnKey(func(k ui.KeyEvent) bool {
+		if k.Key != ui.KeyEscape || k.Mods != 0 || disabledNow() || !st.expanded.Peek() {
 			return false
 		}
 		st.SetExpanded(false)
@@ -96,6 +81,7 @@ func Panel(state *State, o Options) ui.Element {
 }
 
 func (m *monitor) details(st *State, available func() bool) {
+	compactMaxH := uimath.FinitePositiveOr(m.CompactMaxHeight, float32(212))
 	ui.Show(st.expanded, func() {
 		clip := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0), s.MinHeight(0), s.Overflow(s.ClipY), s.NoShrink(func() bool { return !st.FullHeight() }))
 		pose := s.Of(s.Collapse(true), s.Opacity(0))
@@ -111,7 +97,7 @@ func (m *monitor) details(st *State, available func() bool) {
 			if m.Flat {
 				inner.Style(s.Padding(2, theme.SpaceControl, 8))
 			} else {
-				inner.Style(s.Padding(theme.SpaceControl), s.Background(theme.Color(func(t *theme.Tokens) s.Color { return t.Surface.Subtle })))
+				inner.Style(s.Padding(theme.SpaceControl), paintutil.SurfaceSubtle(m.tokens))
 				inner.DrawOver(func(p *ui.Painter, r ui.Rect) { r.H = 1; p.Fill(r, theme.TokensPtrFor(p.Theme()).Border.Subtle, 0) })
 			}
 			inner.Children(func() {
@@ -119,7 +105,7 @@ func (m *monitor) details(st *State, available func() bool) {
 					if st.FullHeight() {
 						return s.Attr{}
 					}
-					return s.MaxHeight(resolveCompactMaxHeight(readers.Resolve(m.CompactMaxHeight, m.CompactMaxHeightFunc)))
+					return s.MaxHeight(compactMaxH)
 				})).TrackScroll(st.panelScroll).Scrollbars(true).Children(func() { m.list(false, available) })
 				m.footer(false, available)
 			})
@@ -132,11 +118,11 @@ func (m *monitor) header(trigger ui.Element, st *State) {
 	trigger.Style(s.Cursor(s.CursorPointer), s.Grow(1), s.MinWidth(0), s.MinHeight(40), s.Padding(8, theme.SpaceControl), s.Gap(theme.SpaceInline), s.Align(s.Center), m.transition(), theme.Style(func(t *theme.Tokens) s.Attr {
 		return s.Of(s.Hover(s.Background(t.Surface.Hover)), s.Pressed(s.Background(t.Action.SecondaryPressed)))
 	}))
-	tokens := theme.TokensOf()
-	readers.WatchSnapshot(tokens.Get, func(tok, _ *theme.Tokens) {
+	readers.WatchUint64(func() uint64 { return paintutil.TokenStamp(m.tokens.Get()) }, func(_, _ uint64) {
 		if !trigger.Valid() {
 			return
 		}
+		tok := m.tokens.Peek()
 		tok.ConfigureFocusRing(trigger, false)
 		if !m.Flat {
 			// Keep the ring inside the clipped card as its width changes.
@@ -144,7 +130,7 @@ func (m *monitor) header(trigger ui.Element, st *State) {
 		}
 	})
 	if m.Flat {
-		trigger.Group().Style(s.MinHeight(32), s.Padding(4, 8), paintutil.ControlRadius(tokens), s.PaddingEnd(func() float32 {
+		trigger.Group().Style(s.MinHeight(32), s.Padding(4, 8), paintutil.ControlRadius(m.tokens), s.PaddingEnd(func() float32 {
 			if st.Expanded() {
 				return 6
 			}
@@ -184,8 +170,8 @@ func (m *monitor) header(trigger ui.Element, st *State) {
 			ui.Box().Style(s.Size(14), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true).Children(arrow)
 		} else {
 			ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.MarginEnd(theme.SpaceInline)).AccessHidden(true).Children(func() {
-				ui.Show(func() bool { return m.counts.Get().running > 0 }, m.spinner, func() {
-					ui.Icon(icons.Activity()).Style(s.Size(theme.IconDefault), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Text.Tertiary })))
+				ui.Show(func() bool { return m.counts.Get().running > 0 }, func() { m.spinner() }, func() {
+					ui.Icon(icons.Activity()).Style(s.Size(theme.IconDefault), paintutil.TertiaryText(m.tokens))
 				})
 			})
 		}
@@ -208,8 +194,8 @@ func (m *monitor) summary() {
 		r.Style(s.MaxWidth(s.Percent(35)), s.NoShrink(true))
 	}
 	r.Children(func() {
-		mount.Keyed(func() TaskStatus { status, _ := m.counts.Get().badge(); return status }, func(status TaskStatus) {
-			switch status {
+		mount.KeyedInt(func() int { status, _ := m.counts.Get().badge(); return int(status) }, func(raw int) {
+			switch TaskStatus(raw) {
 			case TaskRunning:
 				if m.Flat {
 					m.spinner()

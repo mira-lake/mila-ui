@@ -6,6 +6,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
 
@@ -20,13 +21,13 @@ func TestParticleOrbAndRingNonFiniteSizeFallback(t *testing.T) {
 		render := func(size float32) (ui.Rect, []byte) {
 			var element ui.Element
 			tt := newWindow(t, func() {
-				opts := working.ParticleOrbOptions{Size: size, Phase: working.OrbResting, Active: false, ReduceMotion: true}
+				opts := working.ParticleOrbOptions{Size: size, Phase: phaseOf(working.OrbResting)}
 				if ring {
-					element = working.ParticleRing(opts)
+					element = working.ParticleRing(false, opts)
 				} else {
-					element = working.ParticleOrb(opts)
+					element = working.ParticleOrb(false, opts)
 				}
-			}, 200, 200)
+			}, 200, 200, testkit.WithReduceMotion(true))
 			tt.Frame()
 			return element.Bounds(), bytes.Clone(tt.Image().Pix)
 		}

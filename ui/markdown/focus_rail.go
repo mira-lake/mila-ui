@@ -1,10 +1,9 @@
 package markdown
 
 import (
-	"cmp"
 	"fmt"
 	"math"
-	"slices"
+	"sort"
 	"strconv"
 	"time"
 
@@ -17,7 +16,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const (
@@ -58,8 +56,11 @@ func focusRailBaseKey(key any) string {
 // FocusBlock describes the active top-level block tracked by FocusRail in
 // the reader's content coordinates.
 type FocusBlock struct {
-	Index  int
-	Top    float32
+	// Index is the zero-based visible block ordinal.
+	Index int
+	// Top is the block's top offset in content DIPs.
+	Top float32
+	// Bottom is the block's bottom offset in content DIPs.
 	Bottom float32
 }
 
@@ -99,10 +100,83 @@ func isFiniteRect(r ui.Rect) bool {
 	return uimath.IsFinite(r.X) && uimath.IsFinite(r.Y) && uimath.IsFinite(r.W) && uimath.IsFinite(r.H)
 }
 
+// bindLoop creates one mount-scoped animation loop (initially stopped) so
+// syncGeometry only starts or stops the existing loop without allocating
+// ui.OnFrame loops from watch callbacks.
+func (f *focusRailState) bindLoop(
+	shouldStop func() bool,
+	blockSig *ui.Signal[*focusBlockSnap],
+	rangeSig *ui.Signal[*focusRangeSnap],
+) {
+	if f.loop != nil {
+		f.loop.Stop()
+	}
+	var loop *ui.FrameLoop
+	loop = ui.OnFrame(func(fr ui.Frame) bool {
+		if f.loop != loop || !f.animating {
+			return false
+		}
+		if !f.tracking || !f.hasActive || !f.initialized {
+			f.animating = false
+			return false
+		}
+		if shouldStop != nil && shouldStop() {
+			f.animating = false
+			f.animTop = f.goalTop
+			f.animBottom = f.goalBottom
+			f.stamp = fr.Now
+			if f.overlayEl.Valid() {
+				f.overlayEl.Repaint()
+			}
+			f.publishSignals(blockSig, rangeSig)
+			return false
+		}
+		elapsed := fr.Now.Sub(f.stamp)
+		f.stamp = fr.Now
+		if elapsed < 0 || elapsed >= time.Second {
+			f.animTop = f.goalTop
+			f.animBottom = f.goalBottom
+			f.animating = false
+			if f.overlayEl.Valid() {
+				f.overlayEl.Repaint()
+			}
+			f.publishSignals(blockSig, rangeSig)
+			return false
+		}
+		if elapsed > 0 {
+			alpha := -math.Expm1(-focusRailDecayRate * elapsed.Seconds())
+			f.animTop += (f.goalTop - f.animTop) * alpha
+			f.animBottom += (f.goalBottom - f.animBottom) * alpha
+		}
+		if math.Abs(f.goalTop-f.animTop) < focusRailSnapEpsilon && math.Abs(f.goalBottom-f.animBottom) < focusRailSnapEpsilon {
+			f.animTop = f.goalTop
+			f.animBottom = f.goalBottom
+			f.animating = false
+			if f.overlayEl.Valid() {
+				f.overlayEl.Repaint()
+			}
+			f.publishSignals(blockSig, rangeSig)
+			return false
+		}
+		if f.overlayEl.Valid() {
+			f.overlayEl.Repaint()
+		}
+		return true
+	})
+	loop.Stop()
+	f.loop = loop
+	ui.OnCleanup(func() {
+		loop.Stop()
+		if f.loop == loop {
+			f.loop = nil
+			f.animating = false
+		}
+	})
+}
+
 func (f *focusRailState) stopLoop() {
 	if f.loop != nil {
 		f.loop.Stop()
-		f.loop = nil
 	}
 	f.animating = false
 }
@@ -136,6 +210,10 @@ func (f *focusRailState) retire(blockSig *ui.Signal[*focusBlockSnap], rangeSig *
 	f.markersDirty = false
 	f.allHasStart = false
 	f.overlayEl = ui.Element{}
+	if f.loop != nil {
+		f.loop.Stop()
+		f.loop = nil
+	}
 	f.resetAnimation(blockSig, rangeSig)
 	if cap(f.measured) > 64 {
 		f.measured = nil
@@ -275,21 +353,22 @@ func (f *focusRailState) ensureSortedMarkers() []*focusBlockMarker {
 			f.sortedMarkers = append(f.sortedMarkers, m)
 		}
 	}
-	slices.SortFunc(f.sortedMarkers, func(a, b *focusBlockMarker) int {
+	sort.Slice(f.sortedMarkers, func(i, j int) bool {
+		a, b := f.sortedMarkers[i], f.sortedMarkers[j]
 		if a.hasStart && b.hasStart {
-			if c := cmp.Compare(a.start, b.start); c != 0 {
-				return c
+			if a.start != b.start {
+				return a.start < b.start
 			}
 		} else {
 			ab, bb := a.el.Bounds(), b.el.Bounds()
 			if ab.Y != bb.Y {
-				return cmp.Compare(ab.Y, bb.Y)
+				return ab.Y < bb.Y
 			}
 		}
-		if c := cmp.Compare(a.order, b.order); c != 0 {
-			return c
+		if a.order != b.order {
+			return a.order < b.order
 		}
-		return cmp.Compare(a.id, b.id)
+		return a.id < b.id
 	})
 	f.allHasStart = allStart
 	f.markersDirty = false
@@ -390,7 +469,7 @@ func (f *focusRailState) selectBlock(scrollY, maxY, vpH float32) int {
 }
 
 // syncGeometry measures blocks, picks the active target, and either snaps
-// immediately or starts the pure-paint animation loop.
+// immediately or starts the mount-scoped pure-paint animation loop.
 func (f *focusRailState) syncGeometry(
 	c *ui.Context,
 	root ui.Rect,
@@ -414,7 +493,7 @@ func (f *focusRailState) syncGeometry(
 	f.goalBottom = goalBottom
 	now := c.Now()
 
-	if !f.initialized || instant || (shouldStop != nil && shouldStop()) {
+	if !f.initialized || instant || (shouldStop != nil && shouldStop()) || f.loop == nil {
 		f.stopLoop()
 		f.animTop = goalTop
 		f.animBottom = goalBottom
@@ -434,72 +513,16 @@ func (f *focusRailState) syncGeometry(
 	}
 	// Publish updated active block immediately; keep animation frames pure-paint.
 	f.publishBlock(blockSig, true)
-	if f.loop != nil {
+	if f.animating {
 		return
 	}
 	f.animating = true
 	f.stamp = now
-	var loop *ui.FrameLoop
-	loop = ui.OnFrame(func(fr ui.Frame) bool {
-		if f.loop != loop {
-			return false
-		}
-		if !f.tracking || !f.hasActive || !f.initialized {
-			f.loop = nil
-			f.animating = false
-			return false
-		}
-		if shouldStop != nil && shouldStop() {
-			f.loop = nil
-			f.animating = false
-			f.animTop = f.goalTop
-			f.animBottom = f.goalBottom
-			f.stamp = fr.Now
-			if f.overlayEl.Valid() {
-				f.overlayEl.Repaint()
-			}
-			f.publishSignals(blockSig, rangeSig)
-			return false
-		}
-		elapsed := fr.Now.Sub(f.stamp)
-		f.stamp = fr.Now
-		if elapsed < 0 || elapsed >= time.Second {
-			f.animTop = f.goalTop
-			f.animBottom = f.goalBottom
-			f.loop = nil
-			f.animating = false
-			if f.overlayEl.Valid() {
-				f.overlayEl.Repaint()
-			}
-			f.publishSignals(blockSig, rangeSig)
-			return false
-		}
-		if elapsed > 0 {
-			alpha := -math.Expm1(-focusRailDecayRate * elapsed.Seconds())
-			f.animTop += (f.goalTop - f.animTop) * alpha
-			f.animBottom += (f.goalBottom - f.animBottom) * alpha
-		}
-		if math.Abs(f.goalTop-f.animTop) < focusRailSnapEpsilon && math.Abs(f.goalBottom-f.animBottom) < focusRailSnapEpsilon {
-			f.animTop = f.goalTop
-			f.animBottom = f.goalBottom
-			f.loop = nil
-			f.animating = false
-			if f.overlayEl.Valid() {
-				f.overlayEl.Repaint()
-			}
-			f.publishSignals(blockSig, rangeSig)
-			return false
-		}
-		if f.overlayEl.Valid() {
-			f.overlayEl.Repaint()
-		}
-		return true
-	})
-	f.loop = loop
+	f.loop.Start()
 }
 
 func (f *focusRailState) snapIfStopped(blockSig *ui.Signal[*focusBlockSnap], rangeSig *ui.Signal[*focusRangeSnap]) {
-	if f.loop != nil {
+	if f.animating {
 		f.stopLoop()
 		if f.initialized && f.hasActive {
 			f.animTop = f.goalTop
@@ -557,7 +580,7 @@ func paintFocusRail(p *ui.Painter, box ui.Rect, rtl bool, scrollY float32, animT
 	if !isFiniteRect(box) || !paintutil.VisibleOverlap(box, p.Visible()) {
 		return
 	}
-	col := resolvePaintColor(p, activeColor)
+	col := paintutil.PainterColor(p, nil, activeColor)
 	railX := box.X + focusRailInset
 	if rtl {
 		railX = box.X + box.W - focusRailInset - focusRailWidth
@@ -593,13 +616,15 @@ func (st *State) FocusRailRange() (top, height float32, ok bool) {
 	return st.focusRail.renderedRange(st.focusRangeSignal())
 }
 
-// FocusRailState retains scroll state, committed block geometry, and indicator
-// animation state for a standalone FocusRail container across frames. Its zero
-// value is ready to use and safe to inspect outside a window. Do not copy
-// FocusRailState after first use.
+// FocusRailState retains scroll state, committed block geometry, enabled state,
+// and indicator animation state for a standalone FocusRail container across
+// frames. Its zero value is enabled and ready to use, and safe to inspect
+// outside a window. Do not copy FocusRailState after first use.
 type FocusRailState struct {
 	scroll        *ui.ScrollState
 	rail          focusRailState
+	disabled      bool
+	disabledSig   *ui.Signal[bool]
 	blockSig      *ui.Signal[*focusBlockSnap]
 	rangeSig      *ui.Signal[*focusRangeSnap]
 	activeCleanup func()
@@ -615,6 +640,36 @@ func (st *FocusRailState) Scroll() *ui.ScrollState {
 		st.scroll = ui.NewScrollState()
 	}
 	return st.scroll
+}
+
+func (st *FocusRailState) disabledSignal() *ui.Signal[bool] {
+	if st.disabledSig == nil {
+		st.disabledSig = ui.NewSignal(st.disabled)
+	}
+	return st.disabledSig
+}
+
+// Enabled reports whether the standalone FocusRail indicator is active.
+// Zero-value FocusRailState starts enabled; nil receivers return false.
+// Reading Enabled inside a reactive binding subscribes to changes.
+func (st *FocusRailState) Enabled() bool {
+	if st == nil {
+		return false
+	}
+	return !st.disabledSignal().Get()
+}
+
+// SetEnabled enables or disables the standalone FocusRail indicator without
+// remounting its content or losing scroll position.
+func (st *FocusRailState) SetEnabled(enabled bool) {
+	if st == nil {
+		return
+	}
+	st.disabled = !enabled
+	sig := st.disabledSignal()
+	if sig.Peek() != st.disabled {
+		sig.Set(st.disabled)
+	}
 }
 
 func (st *FocusRailState) blockSignal() *ui.Signal[*focusBlockSnap] {
@@ -664,19 +719,12 @@ func (st *FocusRailState) Range() (top, height float32, ok bool) {
 }
 
 // FocusRailOptions configures a standalone FocusRail container.
-// Optional *Func fields reactively override their static counterparts when
-// non-nil. When StateFunc returns nil, an independent local FocusRailState is
-// allocated instead of falling back to the static state parameter.
+// Toggle tracking live via FocusRailState.SetEnabled, disable the widget with
+// native .Disabled(...) on the returned ui.Element, and configure reduced
+// motion via ui/motion.
 type FocusRailOptions struct {
-	StateFunc        func() *FocusRailState
-	Height           float32
-	HeightFunc       func() float32
-	Enabled          bool
-	EnabledFunc      func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-	Disabled         bool
-	DisabledFunc     func() bool
+	// Height sets a fixed bounded scroll viewport height in DIPs. Zero flows with content.
+	Height float32
 }
 
 // FocusRailScope registers focusable blocks inside a FocusRail container.
@@ -734,91 +782,35 @@ func (sc *FocusRailScope) Track(key any, content func()) ui.Element {
 
 // FocusRail renders a container with an optional leading margin rail that
 // smoothly glides and resizes to frame the active tracked block while skipping
-// untracked rows. Passing a nil state (with nil StateFunc) uses an element-local
-// fallback state.
+// untracked rows. Passing a nil state uses an element-local fallback state.
 func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *FocusRailScope)) ui.Element {
 	c := ui.Current()
-	readHeight := readers.Live(o.Height, o.HeightFunc)
-	readEnabled := readers.Live(o.Enabled, o.EnabledFunc)
-	readOwnReduce := readers.Live(o.ReduceMotion, o.ReduceMotionFunc)
-	readOwnDis := readers.Live(o.Disabled, o.DisabledFunc)
+	st := state
+	if st == nil {
+		st = &FocusRailState{}
+	}
+	height := uimath.FiniteNonNegative(o.Height)
 
-	// Keep outer frame free of internal Disabled(...) so caller-chained
-	// .Disabled(true) is never overwritten.
 	frame := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
-	probe := paintutil.ObserveHost(frame)
-	tokens := probe.Tokens().WithPreferences(c)
+	tokens := paintutil.ObserveTheme(frame)
+	dis := watchDisabled(frame)
 	dirReader := mount.WatchDirection(c, frame)
-	reducedReader := motion.Reduced(readOwnReduce)
-	effectiveDisabled := ui.NewMemo(func() bool {
-		probeDis := probe.Get()
-		return readOwnDis() || probeDis
-	})
+	reducedReader := motion.Reduced(false)
 	inView := frame.InView(ui.InViewOptions{})
 
-	mountBody := func(st *FocusRailState, ownerGen uint64) {
-		mountFocusRailBody(c, st, ownerGen, tokens, dirReader, reducedReader, effectiveDisabled, inView,
-			readHeight, o.HeightFunc != nil, o.Height,
-			readEnabled, o.Disabled, o.DisabledFunc, content)
-	}
-
-	if o.StateFunc != nil {
-		mount.StateChildren(frame, o.StateFunc, func(st *FocusRailState, gen uint64) {
-			if st == nil {
-				st = &FocusRailState{}
-			}
-			mountBody(st, gen)
-		})
-	} else {
-		st := state
-		if st == nil {
-			st = &FocusRailState{}
-		}
-		frame.Children(func() {
-			mountBody(st, 1)
-		})
-	}
-	return frame
-}
-
-func mountFocusRailBody(
-	c *ui.Context,
-	st *FocusRailState,
-	ownerGen uint64,
-	tokens ui.Reader[*theme.Tokens],
-	dirReader ui.Reader[ui.Direction],
-	reducedReader ui.Reader[bool],
-	effectiveDisabled *ui.Memo[bool],
-	inView ui.Reader[bool],
-	readHeight func() float32,
-	heightDyn bool,
-	staticHeight float32,
-	readEnabled func() bool,
-	staticDisabled bool,
-	disabledFunc func() bool,
-	content func(sc *FocusRailScope),
-) {
 	alive := true
 	scroll := st.Scroll()
 	blockSig := st.blockSignal()
 	rangeSig := st.rangeSignal()
+	disabledSig := st.disabledSignal()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 	seenInView := false
 
-	mount.Bind(st, (*FocusRailState).Close)
+	mount.Bind(st, func(s *FocusRailState) { s.Close() })
 	if st.activeCleanup != nil {
 		st.rail.postGen++
 		st.rail.dirtyPost = false
-	}
-
-	inner := ui.Column().
-		Key("fr-owner-"+strconv.FormatUint(ownerGen, 16)).
-		Style(s.Width(s.Fill), s.MinWidth(0))
-	if disabledFunc != nil {
-		inner.Disabled(disabledFunc)
-	} else if staticDisabled {
-		inner.Disabled(true)
 	}
 
 	var (
@@ -832,10 +824,10 @@ func mountFocusRailBody(
 	)
 
 	shouldStopPeek := func() bool {
-		if !alive || !ui.Untrack(readEnabled) {
+		if !alive || disabledSig.Peek() {
 			return true
 		}
-		if ui.Untrack(reducedReader.Get) || c.Instant() || winHidden.Peek() || !winActive.Peek() || effectiveDisabled.Peek() {
+		if reducedReader.Peek() || c.Instant() || winHidden.Peek() || !winActive.Peek() || dis.peek() {
 			return true
 		}
 		if seenInView && !inView.Peek() {
@@ -844,11 +836,13 @@ func mountFocusRailBody(
 		return false
 	}
 
+	st.rail.bindLoop(shouldStopPeek, blockSig, rangeSig)
+
 	syncNow := func() {
 		if !alive {
 			return
 		}
-		en := ui.Untrack(readEnabled)
+		en := !disabledSig.Peek()
 		hidden := winHidden.Peek()
 		if !en || hidden {
 			st.rail.disable(blockSig, rangeSig)
@@ -860,8 +854,7 @@ func mountFocusRailBody(
 			return
 		}
 		rootRect := bodyEl.Bounds()
-		h := uimath.FiniteNonNegative(ui.Untrack(readHeight))
-		scrollY, maxY, vpH := normalizeRailScroll(scroll, viewportEl, h)
+		scrollY, maxY, vpH := normalizeRailScroll(scroll, viewportEl, height)
 		lastRoot = rootRect
 		lastScrollY, lastMaxY, lastVpH = scrollY, maxY, vpH
 		hasSnap = true
@@ -885,8 +878,11 @@ func mountFocusRailBody(
 		})
 	}
 
-	// The last binding owns the rail. Superseded trees only stop their callbacks.
-	detach := func() { alive = false }
+	detach := func() {
+		alive = false
+		bodyEl = ui.Element{}
+		viewportEl = ui.Element{}
+	}
 	st.activeCleanup = detach
 	ui.OnCleanup(detach)
 
@@ -898,7 +894,7 @@ func mountFocusRailBody(
 			s.MinWidth(0),
 			s.Dynamic(func() s.Attr {
 				dir := dirReader.Get()
-				if !readEnabled() {
+				if disabledSig.Get() {
 					return s.Padding(0)
 				}
 				if dir == ui.RightToLeft {
@@ -908,12 +904,11 @@ func mountFocusRailBody(
 			}),
 		)
 		bodyEl.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
-			if !alive || !bodyEl.Valid() || !ui.Untrack(readEnabled) || winHidden.Peek() {
+			if !alive || !bodyEl.Valid() || disabledSig.Peek() || winHidden.Peek() {
 				return
 			}
 			r := bodyEl.Bounds()
-			h := uimath.FiniteNonNegative(ui.Untrack(readHeight))
-			sy, my, vh := normalizeRailScroll(scroll, viewportEl, h)
+			sy, my, vh := normalizeRailScroll(scroll, viewportEl, height)
 			if !hasSnap || r != lastRoot || sy != lastScrollY || my != lastMaxY || math.Abs(float64(vh-lastVpH)) > 0.5 || st.rail.geometryDrifted(r) {
 				scheduleSync()
 			}
@@ -923,38 +918,21 @@ func mountFocusRailBody(
 		}
 	}
 
-	mountViewport := func(bounded bool) {
-		if bounded {
+	frame.Children(func() {
+		if height > 0 {
 			vp := ui.ScrollView().
 				TrackScroll(scroll).
-				Style(s.Width(s.Fill), s.MinWidth(0))
+				Style(s.Width(s.Fill), s.MinWidth(0), s.Height(height))
 			ui.Watch(scrollOverflow(scroll), func(overflow, _ bool) {
 				if vp.Valid() {
 					vp.KeepScrollbars(overflow)
 				}
 			})
-			if heightDyn {
-				vp.Style(s.Dynamic(func() s.Attr {
-					return s.Height(uimath.FiniteNonNegative(readHeight()))
-				}))
-			} else {
-				vp.Style(s.Height(uimath.FiniteNonNegative(staticHeight)))
-			}
 			viewportEl = vp
 			vp.Children(buildBody)
 		} else {
 			viewportEl = ui.Element{}
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Children(buildBody)
-		}
-	}
-
-	inner.Children(func() {
-		if heightDyn {
-			ui.DynamicOn(func() bool {
-				return uimath.FiniteNonNegative(readHeight()) > 0
-			}, mountViewport)
-		} else {
-			mountViewport(uimath.FiniteNonNegative(staticHeight) > 0)
 		}
 
 		overlayEl := ui.Box().
@@ -969,12 +947,11 @@ func mountFocusRailBody(
 			}
 			tok := paintutil.WindowTokens(p, tokens.Peek(), winActive.Peek())
 			col := tok.Text.Primary
-			if effectiveDisabled.Peek() || p.Disabled() {
+			if dis.peek() || p.Disabled() {
 				col = tok.Disabled.Icon
 			}
 			rtl := dirReader.Peek() == ui.RightToLeft
-			h := uimath.FiniteNonNegative(ui.Untrack(readHeight))
-			sy, _, _ := normalizeRailScroll(scroll, viewportEl, h)
+			sy, _, _ := normalizeRailScroll(scroll, viewportEl, height)
 			paintFocusRail(p, r, rtl, sy, float32(st.rail.animTop), float32(st.rail.animBottom), col)
 		})
 	})
@@ -986,30 +963,40 @@ func mountFocusRailBody(
 		inView   bool
 		disabled bool
 		reduced  bool
-		height   float32
 		scrollY  float32
 		maxY     float32
 	}
-	readers.WatchSnapshot(func() railWatchSnap {
+	var (
+		lastSnap railWatchSnap
+		snapGen  uint64
+		hasPrev  bool
+	)
+	readers.WatchUint64(func() uint64 {
 		iv := inView.Get()
 		if iv {
 			seenInView = true
 		}
-		return railWatchSnap{
-			enabled:  readEnabled(),
+		cur := railWatchSnap{
+			enabled:  !disabledSig.Get(),
 			hidden:   winHidden.Get(),
 			active:   winActive.Get(),
 			inView:   iv,
-			disabled: effectiveDisabled.Get(),
+			disabled: dis.get(),
 			reduced:  reducedReader.Get(),
-			height:   uimath.FiniteNonNegative(readHeight()),
 			scrollY:  scroll.Y(),
 			maxY:     scroll.MaxY(),
 		}
-	}, func(next, _ railWatchSnap) {
+		if !hasPrev || cur != lastSnap {
+			lastSnap = cur
+			hasPrev = true
+			snapGen++
+		}
+		return snapGen
+	}, func(_, _ uint64) {
 		if !alive {
 			return
 		}
+		next := lastSnap
 		if !next.enabled || next.hidden {
 			st.rail.disable(blockSig, rangeSig)
 			if !next.hidden && !(seenInView && !next.inView) && st.rail.overlayEl.Valid() {
@@ -1025,4 +1012,5 @@ func mountFocusRailBody(
 			st.rail.overlayEl.Repaint()
 		}
 	})
+	return frame
 }

@@ -357,33 +357,35 @@ func renderSessionTranscript(
 				FullWidth:    true,
 				PreviewLines: -1,
 				Content: func() {
-					markdown.MarkdownReader(&t.t1Prose, prose1, markdown.MarkdownReaderOptions{
-						HideHeader:   true,
-						CopyCode:     true,
-						ReduceMotion: reduced,
-					}).Key("turn-1-md")
+					wbWithReduced(reduced, func() {
+						markdown.MarkdownReader(&t.t1Prose, prose1, markdown.MarkdownReaderOptions{
+							HideHeader: true,
+							CopyCode:   true,
+						}).Key("turn-1-md")
+					}, s.Width(s.Fill), s.MinWidth(0))
 				},
 			}).Key("turn-1-assistant")
 
 			// Compact TurnChanges summary bar (starts collapsed, opens on click).
-			t1Changes := diffviewer.TurnChanges(&t.t1Changes, []diffviewer.FileChange{
-				{ID: "tc-review-view", Path: "internal/review/view.go", Kind: diffviewer.FileModified, Stats: diffviewer.DiffStatsOptions{Added: 88, Deleted: 20, Status: diffviewer.StatsComplete}},
-				{ID: "tc-review-store", Path: "internal/review/state/store.go", Kind: diffviewer.FileModified, Stats: diffviewer.DiffStatsOptions{Added: 46, Deleted: 8, Status: diffviewer.StatsComplete}},
-				{ID: "tc-review-doc", Path: "docs/review.md", Kind: diffviewer.FileModified, Stats: diffviewer.DiffStatsOptions{Added: 18, Deleted: 4, Status: diffviewer.StatsComplete}},
-			}, diffviewer.TurnChangesOptions{
-				ReduceMotion: reduced,
-				OnOpenDiff: func(fc diffviewer.FileChange) {
-					if act.OnOpenChanges != nil {
-						act.OnOpenChanges(fc.Path)
-					}
-				},
-				OnOpenAll: func() {
-					if act.OnOpenChanges != nil {
-						act.OnOpenChanges("")
-					}
-				},
-			}).Key("turn-1-changes")
-			t.bindAnchor(t1Changes, "turn-1-changes")
+			wbWithReduced(reduced, func() {
+				t1Changes := diffviewer.TurnChanges(&t.t1Changes, []diffviewer.FileChange{
+					{ID: "tc-review-view", Path: "internal/review/view.go", Kind: diffviewer.FileModified, Stats: diffviewer.DiffCounts{Added: 88, Deleted: 20, Status: diffviewer.StatsComplete}},
+					{ID: "tc-review-store", Path: "internal/review/state/store.go", Kind: diffviewer.FileModified, Stats: diffviewer.DiffCounts{Added: 46, Deleted: 8, Status: diffviewer.StatsComplete}},
+					{ID: "tc-review-doc", Path: "docs/review.md", Kind: diffviewer.FileModified, Stats: diffviewer.DiffCounts{Added: 18, Deleted: 4, Status: diffviewer.StatsComplete}},
+				}, diffviewer.TurnChangesOptions{
+					OnOpenDiff: func(fc diffviewer.FileChange) {
+						if act.OnOpenChanges != nil {
+							act.OnOpenChanges(fc.Path)
+						}
+					},
+					OnOpenAll: func() {
+						if act.OnOpenChanges != nil {
+							act.OnOpenChanges("")
+						}
+					},
+				}).Key("turn-1-changes")
+				t.bindAnchor(t1Changes, "turn-1-changes")
+			}, s.Width(s.Fill), s.MinWidth(0))
 		})
 
 		// ---- Turn 2: Follow-up -> Interactive Q&A Card ("一问一答") -> Standalone ToolCall -> Concise answer ----
@@ -509,11 +511,12 @@ func renderSessionTranscript(
 				FullWidth:    true,
 				PreviewLines: -1,
 				Content: func() {
-					markdown.MarkdownReader(&t.t2Prose, prose2, markdown.MarkdownReaderOptions{
-						HideHeader:   true,
-						CopyCode:     true,
-						ReduceMotion: reduced,
-					}).Key("turn-2-md")
+					wbWithReduced(reduced, func() {
+						markdown.MarkdownReader(&t.t2Prose, prose2, markdown.MarkdownReaderOptions{
+							HideHeader: true,
+							CopyCode:   true,
+						}).Key("turn-2-md")
+					}, s.Width(s.Fill), s.MinWidth(0))
 				},
 			}).Key("turn-2-assistant")
 		})

@@ -11,6 +11,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -258,11 +259,14 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		selected := ui.NewSignal("a")
 		reduce := ui.NewSignal(false)
 		h := testkit.New(t, func() {
+			motion.Adopt(func() motion.Policy {
+				return motion.Policy{ReduceMotion: reduce.Get()}
+			})
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(host), s.Padding(16)).Children(func() {
 				tabs.Tabs(selected, []tabs.Item{
 					{ID: "a", Label: "Alpha"},
 					{ID: "b", Label: "Architecture Overview"},
-				}, tabs.Options{Variant: tabs.Plucked, ReduceMotionFunc: reduce.Get})
+				}, tabs.Options{Variant: tabs.Plucked})
 			})
 		}, testkit.WithSize(500, 160), testkit.WithMode(theme.AppearanceLight))
 		h.Advance(20 * time.Millisecond)
@@ -350,24 +354,24 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		}
 	})
 
-	t.Run("disabled option and ancestor keep muted selected mark and seed hover on re-enable", func(t *testing.T) {
-		for _, modeName := range []string{"option", "ancestor"} {
+	t.Run("chained disabled and ancestor keep muted selected mark and seed hover on re-enable", func(t *testing.T) {
+		for _, modeName := range []string{"chained", "ancestor"} {
 			t.Run(modeName, func(t *testing.T) {
 				selected := ui.NewSignal("a")
 				disabled := ui.NewSignal(false)
 				h := testkit.New(t, func() {
 					col := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(host), s.Padding(16))
-					opts := tabs.Options{Variant: tabs.Plucked}
 					if modeName == "ancestor" {
 						col.Disabled(disabled)
-					} else {
-						opts.DisabledFunc = disabled.Get
 					}
 					col.Children(func() {
-						tabs.Tabs(selected, []tabs.Item{
+						el := tabs.Tabs(selected, []tabs.Item{
 							{ID: "a", Label: "Alpha"},
 							{ID: "b", Label: "Long Tab Title"},
-						}, opts)
+						}, tabs.Options{Variant: tabs.Plucked})
+						if modeName == "chained" {
+							el.Disabled(disabled)
+						}
 					})
 				}, testkit.WithSize(480, 160), testkit.WithMode(theme.AppearanceLight))
 				h.Advance(20 * time.Millisecond)
@@ -559,9 +563,9 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		}
 	})
 
-	t.Run("keyboard switch touch cancel variant switch and close while ringing", func(t *testing.T) {
+	t.Run("keyboard switch touch cancel unmount and close while ringing", func(t *testing.T) {
 		selected := ui.NewSignal("a")
-		variant := ui.NewSignal(tabs.Plucked)
+		mounted := ui.NewSignal(true)
 		items := ui.NewSignalFunc([]tabs.Item{
 			{ID: "a", Label: "Alpha", Closable: true},
 			{ID: "b", Label: "Longer Release Notes", Closable: true},
@@ -570,13 +574,15 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		var closedIDs []string
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(host), s.Padding(16)).Children(func() {
-				tabs.Tabs(selected, items, tabs.Options{
-					VariantFunc: variant.Get,
-					OnClose: func(id string) {
-						closedIDs = append(closedIDs, id)
-						cur := slices.Clone(items.Peek())
-						items.Set(slices.DeleteFunc(cur, func(it tabs.Item) bool { return it.ID == id }))
-					},
+				ui.Show(mounted, func() {
+					tabs.Tabs(selected, items, tabs.Options{
+						Variant: tabs.Plucked,
+						OnClose: func(id string) {
+							closedIDs = append(closedIDs, id)
+							cur := slices.Clone(items.Peek())
+							items.Set(slices.DeleteFunc(cur, func(it tabs.Item) bool { return it.ID == id }))
+						},
+					})
 				})
 			})
 		}, testkit.WithSize(560, 160), testkit.WithMode(theme.AppearanceLight))
@@ -625,23 +631,25 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 			t.Fatal("canceled touch left stray underline pixels")
 		}
 
-		// Switching variant away from TabsPlucked mid-ring immediately clears state and stops frames.
+		// Unmounting TabsPlucked mid-ring immediately clears state and stops frames.
 		h.MoveTo(pt(cTab.Bounds.X+cTab.Bounds.W*0.5, cTab.Bounds.Y+cTab.Bounds.H*0.4))
 		h.Advance(30 * time.Millisecond)
 		_ = h.Image()
 		if !framePending(h) {
-			t.Fatal("expected active pluck before switching variant")
+			t.Fatal("expected active pluck before unmount")
 		}
-		variant.Set(tabs.Line)
+		mounted.Set(false)
 		h.Frame()
 		_ = h.Image()
 		if framePending(h) {
-			t.Fatal("switching from TabsPlucked to TabsLine left pending animation frames")
+			t.Fatal("unmounting TabsPlucked left pending animation frames")
 		}
 
-		// Switching back and closing an actively ringing tab via its real close button
+		// Remounting and closing an actively ringing tab via its real close button
 		// delivers the original ID and cleans up immediately (far below 1100ms).
-		variant.Set(tabs.Plucked)
+		mounted.Set(true)
+		h.Frame()
+		h.MoveTo(pt(4, 4))
 		h.Frame()
 		h.MoveTo(pt(cTab.Bounds.X+cTab.Bounds.W*0.4, cTab.Bounds.Y+cTab.Bounds.H*0.4))
 		h.Advance(30 * time.Millisecond)
@@ -821,12 +829,15 @@ func TestTabsPluckedReduceMotionHiddenDragAndScrollGuard(t *testing.T) {
 		selected := ui.NewSignal("a")
 		reduce := ui.NewSignal(false)
 		h := testkit.New(t, func() {
+			motion.Adopt(func() motion.Policy {
+				return motion.Policy{ReduceMotion: reduce.Get()}
+			})
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(host), s.Padding(16)).Children(func() {
 				tabs.Tabs(selected, []tabs.Item{
 					{ID: "a", Label: "Alpha"},
 					{ID: "b", Label: "Longer Release Notes"},
 					{ID: "c", Label: "History"},
-				}, tabs.Options{Variant: tabs.Plucked, ReduceMotionFunc: reduce.Get})
+				}, tabs.Options{Variant: tabs.Plucked})
 			})
 		}, testkit.WithSize(560, 160), testkit.WithMode(theme.AppearanceLight))
 		h.Advance(20 * time.Millisecond)

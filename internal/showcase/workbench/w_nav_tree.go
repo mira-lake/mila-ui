@@ -24,7 +24,7 @@ func sameNavSection(a, b *navSection) bool {
 		})
 }
 
-func (d *navState) renderProjectsHeader(list ui.Reader[*navListing], o sidebar.WorkspaceSectionBarOptions, changed func()) {
+func (d *navState) renderProjectsHeader(list ui.Reader[*navListing], o sidebar.WorkspaceSectionBarOptions, reduced bool, changed func()) {
 	section := ui.NewMemoFunc(func() *navSection {
 		l := list.Get()
 		return &navSection{
@@ -54,15 +54,17 @@ func (d *navState) renderProjectsHeader(list ui.Reader[*navListing], o sidebar.W
 		changed()
 	}
 	ui.Column().Key("wb-nav-projects-header").Style(style.Width(style.Fill), style.MinWidth(0), style.NoShrink(true)).Children(func() {
-		ui.DynamicOn(section.Get, func(data *navSection) {
-			o.AttentionCount = &data.attention
-			o.CollapsedCount = &data.count
-			sidebar.WorkspaceSectionBar(&d.filter, data.projects, o)
-		})
+		wbWithReduced(reduced, func() {
+			ui.DynamicOn(section.Get, func(data *navSection) {
+				o.AttentionCount = func() int { return data.attention }
+				o.CollapsedCount = func() int { return data.count }
+				sidebar.WorkspaceSectionBar(&d.filter, data.projects, o)
+			})
+		}, style.Width(style.Fill), style.MinWidth(0))
 	})
 }
 
-func (d *navState) renderWorkspaceTree(list ui.Reader[*navListing], o sidebar.WorkspaceTreeOptions, changed func()) {
+func (d *navState) renderWorkspaceTree(list ui.Reader[*navListing], o sidebar.WorkspaceTreeOptions, reduced bool, changed func()) {
 	o.Scroll = d.scroll
 	o.AnimateChanges = true
 	o.Footer = func() {
@@ -70,13 +72,15 @@ func (d *navState) renderWorkspaceTree(list ui.Reader[*navListing], o sidebar.Wo
 			l := list.Get()
 			return l.filtering && len(l.displayed) == 0
 		}, func() {
-			sidebar.WorkspaceEmptyFilterFooter(&d.filter, sidebar.WorkspaceEmptyFilterOptions{
-				Prefs: &d.prefs, ReduceMotion: o.ReduceMotion,
-				OnPrefsChange: func(next sidebar.WorkspacePrefs) {
-					d.applyPrefsChange(next)
-					changed()
-				},
-			})
+			wbWithReduced(reduced, func() {
+				sidebar.WorkspaceEmptyFilterFooter(&d.filter, sidebar.WorkspaceEmptyFilterOptions{
+					Prefs: &d.prefs,
+					OnPrefsChange: func(next sidebar.WorkspacePrefs) {
+						d.applyPrefsChange(next)
+						changed()
+					},
+				})
+			}, style.Width(style.Fill), style.MinWidth(0))
 		})
 	}
 	o.OnProjectToggle = func(id string, expanded bool) {
@@ -100,7 +104,7 @@ func (d *navState) renderWorkspaceTree(list ui.Reader[*navListing], o sidebar.Wo
 		changed()
 	}
 	o.OnSessionTail = func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) bool {
-		d.archiveAction(row, sess.ID, list, o.ReduceMotion, changed)
+		d.archiveAction(row, sess.ID, list, reduced, changed)
 		return false
 	}
 	o.SessionTailActive = d.sessionTailActive
@@ -111,30 +115,54 @@ func (d *navState) renderWorkspaceTree(list ui.Reader[*navListing], o sidebar.Wo
 	}, func() {
 		// A fresh tree has no record of earlier jumps. Do not replay one
 		// over the scroll position the user left when closing the tree.
+		var ws sidebar.WorkspaceState
 		previous := d.revealedSeq
+		if d.revealSeq != previous && d.revealID != "" {
+			d.revealedSeq = d.revealSeq
+			ws.Reveal(d.revealID)
+		}
 		ui.Watch(func() uint64 {
 			list.Get()
 			return d.revealSeq
-		}, func(seq, _ uint64) { d.revealedSeq = seq })
-		sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
-			l := list.Get()
-			opts := o
-			opts.SelectedID = d.selectedID
-			opts.ShowWorktrees = d.prefs.ShowWorktrees()
-			opts.RuntimeTagMode = d.runtimeTagMode()
-			opts.HideWorkerBadges = !d.prefs.ShowWorkerBadges()
-			opts.HideWorktreeGuides = !d.prefs.ShowWorktreeGuides()
-			opts.HideWorktreeNodes = !d.prefs.ShowWorktreeNodes()
-			opts.Jump = sidebar.WorkspaceJumpOptions{Enabled: !l.jumpDisabled, Modifier: ui.Alt}
-			opts.WorktreePeek = sidebar.WorkspaceWorktreePeekOptions{Enabled: !l.peekDisabled, Modifier: ui.Alt | ui.Shift}
-			opts.DisableReorder = l.filtering
-			if d.revealSeq != previous {
-				opts.RevealID = d.revealID
-				opts.RevealSeq = d.revealSeq
+		}, func(seq, _ uint64) {
+			d.revealedSeq = seq
+			if seq != previous && d.revealID != "" {
+				ws.Reveal(d.revealID)
 			}
-			opts.RevealHighlight = d.prefs.RevealHighlight()
-			return l.displayed, opts
-		}).Key("wb-nav-tree").Style(style.Grow(1), style.MinHeight(0))
+		})
+		type treeDisplayKey struct {
+			showWorktrees      bool
+			runtimeTagMode     sidebar.RuntimeTagMode
+			hideWorkerBadges   bool
+			hideWorktreeGuides bool
+			hideWorktreeNodes  bool
+		}
+		wbWithReduced(reduced, func() {
+			ui.DynamicOn(func() treeDisplayKey {
+				list.Get()
+				return treeDisplayKey{
+					showWorktrees:      d.prefs.ShowWorktrees(),
+					runtimeTagMode:     d.runtimeTagMode(),
+					hideWorkerBadges:   !d.prefs.ShowWorkerBadges(),
+					hideWorktreeGuides: !d.prefs.ShowWorktreeGuides(),
+					hideWorktreeNodes:  !d.prefs.ShowWorktreeNodes(),
+				}
+			}, func(cfg treeDisplayKey) {
+				opts := o
+				opts.SelectedID = func() string { list.Get(); return d.selectedID }
+				opts.ShowWorktrees = cfg.showWorktrees
+				opts.RuntimeTagMode = cfg.runtimeTagMode
+				opts.HideWorkerBadges = cfg.hideWorkerBadges
+				opts.HideWorktreeGuides = cfg.hideWorktreeGuides
+				opts.HideWorktreeNodes = cfg.hideWorktreeNodes
+				opts.Jump = sidebar.WorkspaceJumpOptions{Enabled: func() bool { return !list.Get().jumpDisabled }, Modifier: ui.Alt}
+				opts.WorktreePeek = sidebar.WorkspaceWorktreePeekOptions{Enabled: func() bool { return !list.Get().peekDisabled }, Modifier: ui.Alt | ui.Shift}
+				opts.DisableReorder = func() bool { return list.Get().filtering }
+				opts.RevealHighlight = func() bool { list.Get(); return d.prefs.RevealHighlight() }
+				sidebar.WorkspaceTree(&ws, func() []sidebar.WorkspaceProject { return list.Get().displayed }, opts).
+					Key("wb-nav-tree").Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
+			})
+		}, style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
 	}, func() {
 		ui.Spacer().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
 	})

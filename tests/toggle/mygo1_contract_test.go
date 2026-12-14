@@ -9,166 +9,117 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
-type funcBoolReader struct {
-	get  func() bool
-	peek func() bool
-}
-
-func (r funcBoolReader) Get() bool  { return r.get() }
-func (r funcBoolReader) Peek() bool { return r.peek() }
-
-func TestSwitchReadOnlyAndNilBindingsStaySafe(t *testing.T) {
+func TestSwitchNilBindingsStaySafe(t *testing.T) {
 	var typedNil *ui.Signal[bool]
-	src := ui.NewSignal(true)
-	derived := ui.NewMemo(func() bool { return src.Get() })
 	changes := 0
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(12), s.Gap(8)).Children(func() {
-			toggle.Switch(nil, toggle.SwitchOptions{Label: "NilSwitch"}).OnChange(func() { changes++ })
-			toggle.Switch(typedNil, toggle.SwitchOptions{Label: "TypedNilSwitch"}).OnChange(func() { changes++ })
-			toggle.Switch(derived, toggle.SwitchOptions{Label: "DerivedSwitch"}).OnChange(func() { changes++ })
+			toggle.Switch(nil, toggle.SwitchOptions{Label: prop.Str("NilSwitch")}).OnChange(func() { changes++ })
+			toggle.Switch(typedNil, toggle.SwitchOptions{Label: prop.Str("TypedNilSwitch")}).OnChange(func() { changes++ })
+			toggle.SwitchRow(nil, toggle.SwitchRowOptions{Title: prop.Str("NilRow")}).OnChange(func() { changes++ })
 		})
-	}, testkit.WithSize(200, 180))
+	}, testkit.WithSize(240, 180))
 
-	if a := switchAccess(t, h, "NilSwitch"); !a.Disabled || a.Checked {
-		t.Fatalf("nil switch: %+v", a)
+	for _, name := range []string{"NilSwitch", "TypedNilSwitch", "NilRow"} {
+		if a := switchAccess(t, h, name); !a.Disabled || a.Checked {
+			t.Fatalf("%s: %+v", name, a)
+		}
+		switchClick(t, h, name)
 	}
-	if a := switchAccess(t, h, "TypedNilSwitch"); !a.Disabled || a.Checked {
-		t.Fatalf("typed-nil switch: %+v", a)
-	}
-	if a := switchAccess(t, h, "DerivedSwitch"); !a.Disabled || !a.Checked {
-		t.Fatalf("derived switch: %+v", a)
-	}
-	switchClick(t, h, "NilSwitch")
-	switchClick(t, h, "TypedNilSwitch")
-	switchClick(t, h, "DerivedSwitch")
-	if changes != 0 || !src.Peek() {
-		t.Fatalf("read-only switches mutated or fired OnChange: changes=%d src=%v", changes, src.Peek())
-	}
-	src.Set(false)
-	h.Frame()
-	if a := switchAccess(t, h, "DerivedSwitch"); a.Checked {
-		t.Fatalf("derived switch did not follow reader update: %+v", a)
+	if changes != 0 {
+		t.Fatalf("nil switches fired OnChange: changes=%d", changes)
 	}
 }
 
-func TestSwitchNonComparableValueReaderDoesNotPanic(t *testing.T) {
-	val := ui.NewSignal(false)
-	useDyn := ui.NewSignal(true)
-	visible := ui.NewSignal(true)
-
-	makeReader := func() ui.Reader[bool] {
-		return funcBoolReader{get: val.Get, peek: val.Peek}
-	}
-
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Padding(12), s.Gap(8)).Hidden(func() bool { return !visible.Get() }).Children(func() {
-			toggle.Switch(makeReader(), toggle.SwitchOptions{Label: "StaticFuncReader", ReduceMotion: true})
-			toggle.Switch(nil, toggle.SwitchOptions{
-				Label:        "DynFuncReader",
-				ReduceMotion: true,
-				ValueFunc: func() ui.Reader[bool] {
-					if useDyn.Get() {
-						return makeReader()
-					}
-					return funcBoolReader{get: func() bool { return !val.Get() }, peek: func() bool { return !val.Peek() }}
-				},
-			})
+func TestToggleDisabledContract(t *testing.T) {
+	t.Run("Switch", func(t *testing.T) {
+		on := ui.NewSignal(false)
+		busy := ui.NewSignal(false)
+		changes := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return toggle.Switch(on, toggle.SwitchOptions{
+					Label: prop.Str("SwitchContract"),
+					Busy:  busy.Get,
+				}).OnChange(func() { changes++ })
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				busy.Set(true)
+				h.Frame()
+				busy.Set(false)
+				h.Frame()
+			},
+			Trigger: func(h *testkit.Harness) {
+				info := h.MustAccessByRole(ui.RoleSwitch, "SwitchContract")
+				h.ClickAt(testkit.AccessCenter(info))
+			},
+			Fires: func() int { return changes },
 		})
-	}, testkit.WithSize(220, 160))
+	})
 
-	if a := switchAccess(t, h, "StaticFuncReader"); !a.Disabled || a.Checked {
-		t.Fatalf("static func reader initial: %+v", a)
-	}
-	if a := switchAccess(t, h, "DynFuncReader"); !a.Disabled || a.Checked {
-		t.Fatalf("dyn func reader initial: %+v", a)
-	}
+	t.Run("SwitchRow", func(t *testing.T) {
+		on := ui.NewSignal(false)
+		busy := ui.NewSignal(false)
+		changes := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return toggle.SwitchRow(on, toggle.SwitchRowOptions{
+					Title:       prop.Str("RowContract"),
+					Description: prop.Str("Contract description"),
+					Card:        true,
+					Switch:      toggle.SwitchOptions{Busy: busy.Get},
+				}).OnChange(func() { changes++ })
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				busy.Set(true)
+				h.Frame()
+				busy.Set(false)
+				h.Frame()
+			},
+			Trigger: func(h *testkit.Harness) {
+				info := h.MustAccessByRole(ui.RoleSwitch, "RowContract")
+				h.ClickAt(testkit.AccessCenter(info))
+			},
+			Fires: func() int { return changes },
+		})
+	})
 
-	val.Set(true)
-	h.Frame()
-	if !switchAccess(t, h, "StaticFuncReader").Checked || !switchAccess(t, h, "DynFuncReader").Checked {
-		t.Fatal("non-comparable value readers did not update display state")
-	}
-
-	useDyn.Set(false)
-	h.Frame()
-	if switchAccess(t, h, "DynFuncReader").Checked {
-		t.Fatal("swapped non-comparable ValueFunc reader did not update display state")
-	}
-
-	visible.Set(false)
-	h.Frame()
-	visible.Set(true)
-	h.Frame()
-	val.Set(false)
-	h.Frame()
-	if switchAccess(t, h, "StaticFuncReader").Checked || !switchAccess(t, h, "DynFuncReader").Checked {
-		t.Fatal("non-comparable readers diverged after hide/show")
-	}
-}
-
-func TestSwitchAndSwitchRowInternalDisabledNeverClobbersChainedDisabled(t *testing.T) {
-	for _, kind := range []string{"Switch", "SwitchRow"} {
-		t.Run(kind, func(t *testing.T) {
-			sig := ui.NewSignal(false)
-			optDis := ui.NewSignal(true)
-			useWritable := ui.NewSignal(false)
-			changes := 0
-
-			h := testkit.New(t, func() {
-				ui.Column().Style(s.Padding(12), s.Gap(8)).Children(func() {
-					ui.Button("Anchor")
-					opts := toggle.SwitchOptions{
-						Label:        "Locked",
-						DisabledFunc: optDis.Get,
-						ReduceMotion: true,
-						ValueFunc: func() ui.Reader[bool] {
-							if useWritable.Get() {
-								return sig
-							}
-							return funcBoolReader{get: sig.Get, peek: sig.Peek}
-						},
-					}
-					if kind == "Switch" {
-						toggle.Switch(nil, opts).Disabled(true).OnChange(func() { changes++ })
-					} else {
-						toggle.SwitchRow(nil, toggle.SwitchRowOptions{
-							Title:  "Locked",
-							Switch: opts,
-						}).Disabled(true).OnChange(func() { changes++ })
-					}
+	t.Run("AutoSaveSwitch", func(t *testing.T) {
+		field := status.PreferenceField[bool]{Known: true}
+		saves := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return toggle.AutoSaveSwitch(&field, toggle.AutoSaveSwitchOptions{
+					Title: prop.Str("AutoSaveContract"),
+					Card:  true,
+					OnSave: func(ch status.PreferenceChange) {
+						saves++
+						field.Receive(ch.PreferenceRequest, status.Confirmed, "", "")
+					},
 				})
-			}, testkit.WithSize(280, 140))
-
-			// Toggle internal DisabledFunc true -> false AND read-only -> writable.
-			optDis.Set(false)
-			useWritable.Set(true)
-			h.Frame()
-
-			info := switchAccess(t, h, "Locked")
-			if !info.Disabled {
-				t.Fatalf("%s: internal DisabledFunc/ValueFunc clobbered caller-chained .Disabled(true)", kind)
-			}
-			for range 3 {
-				h.Key(0, ui.KeyTab)
-				if h.Focused("Locked") {
-					t.Fatalf("%s: caller-disabled switch took Tab focus", kind)
-				}
-			}
-			h.Key(0, ui.KeySpace)
-			r := info.Bounds
-			h.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
-			if sig.Peek() || changes != 0 {
-				t.Fatalf("%s: caller-disabled switch mutated or fired OnChange: on=%v changes=%d", kind, sig.Peek(), changes)
-			}
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				field.State = status.SaveUnknown
+				field.Refresh()
+				h.Frame()
+				field.State = status.Unchanged
+				field.Refresh()
+				h.Frame()
+			},
+			Trigger: func(h *testkit.Harness) {
+				info := h.MustAccessByRole(ui.RoleSwitch, "AutoSaveContract")
+				h.ClickAt(testkit.AccessCenter(info))
+			},
+			Fires: func() int { return saves },
 		})
-	}
+	})
 }
 
 func TestSwitchAbortedDragReleaseDoesNotFallbackToClick(t *testing.T) {
@@ -179,12 +130,11 @@ func TestSwitchAbortedDragReleaseDoesNotFallbackToClick(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Padding(16)).Children(func() {
 				toggle.Switch(on, toggle.SwitchOptions{
-					Label:        "AbortBusy",
-					BusyFunc:     busy.Get,
-					ReduceMotion: true,
+					Label: prop.Str("AbortBusy"),
+					Busy:  busy.Get,
 				}).OnChange(func() { changes++ })
 			})
-		}, testkit.WithSize(160, 80))
+		}, testkit.WithSize(160, 80), testkit.WithReduceMotion(true))
 
 		r := switchAccess(t, h, "AbortBusy").Bounds
 		p0 := ui.Point{X: r.X + 8, Y: r.Y + r.H/2}
@@ -213,11 +163,10 @@ func TestSwitchAbortedDragReleaseDoesNotFallbackToClick(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Padding(16)).Children(func() {
 				toggle.Switch(on, toggle.SwitchOptions{
-					Label:        "AbortBounce",
-					ReduceMotion: true,
+					Label: prop.Str("AbortBounce"),
 				}).OnChange(func() { changes++ })
 			})
-		}, testkit.WithSize(160, 80))
+		}, testkit.WithSize(160, 80), testkit.WithReduceMotion(true))
 
 		r := switchAccess(t, h, "AbortBounce").Bounds
 		p0 := ui.Point{X: r.X + 8, Y: r.Y + r.H/2}
@@ -241,28 +190,31 @@ func TestSwitchAbortedDragReleaseDoesNotFallbackToClick(t *testing.T) {
 	})
 }
 
-func TestSwitchValueFuncNilGapAndConstantClosureZeroStaticEffects(t *testing.T) {
+func TestSwitchDynamicRemountAndConstantClosuresZeroStaticEffects(t *testing.T) {
 	sigA := ui.NewSignal(false)
-	active := ui.NewSignal[ui.Reader[bool]](sigA)
+	active := ui.NewSignal(sigA)
 	changes := 0
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16), s.Gap(8)).Children(func() {
-			toggle.Switch(nil, toggle.SwitchOptions{
-				ValueFunc: active.Get,
-				LabelFunc: func() string { return "Swappable" },
-				BusyFunc:  func() bool { return false },
-			}).OnChange(func() { changes++ })
+			ui.DynamicOn(active.Get, func(sig *ui.Signal[bool]) {
+				toggle.Switch(sig, toggle.SwitchOptions{
+					Label: prop.Str("Swappable"),
+					Busy:  prop.False,
+				}).OnChange(func() { changes++ })
+			})
 		})
 	}, testkit.WithSize(220, 120))
 
 	r := switchAccess(t, h, "Swappable").Bounds
 	pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
 
-	// Press on A, swap A -> nil -> A, then release: stale gesture must retire.
+	// Press on A, remount through nil -> A, then release: stale gesture must retire.
 	h.Press(pt, 0)
 	active.Set(nil)
+	h.Frame()
 	active.Set(sigA)
+	h.Frame()
 	h.Release(pt)
 	if sigA.Peek() || changes != 0 {
 		t.Fatalf("A->nil->A mid-press toggled stale gesture: a=%v changes=%d", sigA.Peek(), changes)
@@ -284,7 +236,7 @@ func TestSwitchZeroFrameAncestorDisableUnderKeepFocus(t *testing.T) {
 		ui.Column().Style(s.Padding(16), s.Gap(8)).Children(func() {
 			ui.Button("FocusHost")
 			ui.Column().KeepFocus().Disabled(ancDis).Children(func() {
-				toggle.Switch(on, toggle.SwitchOptions{Label: "Kept"}).OnChange(func() { changes++ })
+				toggle.Switch(on, toggle.SwitchOptions{Label: prop.Str("Kept")}).OnChange(func() { changes++ })
 			})
 		})
 	}, testkit.WithSize(220, 140))
@@ -315,10 +267,10 @@ func TestSwitchSecondaryButtonCaptureDoesNotActivateSibling(t *testing.T) {
 
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Padding(16), s.Gap(12)).Children(func() {
-					toggle.Switch(a, toggle.SwitchOptions{Label: "Alpha", ReduceMotion: true}).OnChange(func() { changesA++ })
-					toggle.Switch(b, toggle.SwitchOptions{Label: "Beta", ReduceMotion: true}).OnChange(func() { changesB++ })
+					toggle.Switch(a, toggle.SwitchOptions{Label: prop.Str("Alpha")}).OnChange(func() { changesA++ })
+					toggle.Switch(b, toggle.SwitchOptions{Label: prop.Str("Beta")}).OnChange(func() { changesB++ })
 				})
-			}, testkit.WithSize(200, 140))
+			}, testkit.WithSize(200, 140), testkit.WithReduceMotion(true))
 
 			ra := switchAccess(t, h, "Alpha").Bounds
 			rb := switchAccess(t, h, "Beta").Bounds
@@ -349,6 +301,55 @@ func TestSwitchSecondaryButtonCaptureDoesNotActivateSibling(t *testing.T) {
 				t.Fatalf("normal click on Beta after button=%d press failed: b=%v changesB=%d", btn, b.Peek(), changesB)
 			}
 		})
+
+		t.Run(fmt.Sprintf("mid-drag-button=%d", btn), func(t *testing.T) {
+			a := ui.NewSignal(false)
+			b := ui.NewSignal(false)
+			changesA, changesB := 0, 0
+
+			h := testkit.New(t, func() {
+				ui.Column().Style(s.Padding(16), s.Gap(12)).Children(func() {
+					toggle.Switch(a, toggle.SwitchOptions{Label: prop.Str("Alpha")}).OnChange(func() { changesA++ })
+					toggle.Switch(b, toggle.SwitchOptions{Label: prop.Str("Beta")}).OnChange(func() { changesB++ })
+				})
+			}, testkit.WithSize(200, 140), testkit.WithReduceMotion(true))
+
+			ra := switchAccess(t, h, "Alpha").Bounds
+			rb := switchAccess(t, h, "Beta").Bounds
+			paStart := ui.Point{X: ra.X + 8, Y: ra.Y + ra.H/2}
+			paDragged := ui.Point{X: ra.X + ra.W - 4, Y: ra.Y + ra.H/2}
+			pb := ui.Point{X: rb.X + rb.W/2, Y: rb.Y + rb.H/2}
+			restAlpha := captureSwitchRect(h, ra)
+
+			// Press Alpha, drag past drag threshold so preview moves toward On, then
+			// press secondary/middle button on Beta and release primary over Beta.
+			h.Press(paStart, 0)
+			h.MoveTo(paDragged)
+			h.Frame()
+			draggedAlpha := captureSwitchRect(h, ra)
+			if bytes.Equal(restAlpha, draggedAlpha) {
+				t.Fatalf("expected Alpha drag preview to differ from resting appearance before hijack")
+			}
+
+			h.PressButton(pb, btn, 0)
+			h.Release(pb)
+			h.ReleaseButton(pb, btn)
+			h.Frame()
+
+			if a.Peek() || b.Peek() || changesA != 0 || changesB != 0 {
+				t.Fatalf("mid-drag button=%d capture activated switch: a=%v b=%v changesA=%d changesB=%d", btn, a.Peek(), b.Peek(), changesA, changesB)
+			}
+			afterAlpha := captureSwitchRect(h, ra)
+			if !bytes.Equal(restAlpha, afterAlpha) {
+				t.Fatalf("mid-drag button=%d capture left Alpha stuck in dragged preview", btn)
+			}
+
+			// Normal click on Alpha still works cleanly after reverted drag hijack.
+			h.ClickAt(paStart)
+			if !a.Peek() || changesA != 1 {
+				t.Fatalf("normal click on Alpha after mid-drag hijack failed: a=%v changesA=%d", a.Peek(), changesA)
+			}
+		})
 	}
 }
 
@@ -364,13 +365,12 @@ func TestSwitchDynamicThemedSubtreeFirstFrameSymbolicAccentMatchesReference(t *t
 		ui.Themed(sub).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 				toggle.Switch(on, toggle.SwitchOptions{
-					Label:        "Symbolic",
-					OnColor:      s.Palette.Accent,
-					ReduceMotion: true,
+					Label:   prop.Str("Symbolic"),
+					OnColor: func() s.Color { return s.Palette.Accent },
 				})
 			})
 		})
-	}, testkit.WithSize(160, 80), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(160, 80), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	// Reference switch rendered directly under customTheme from frame 1.
 	refOn := ui.NewSignal(true)
@@ -378,13 +378,12 @@ func TestSwitchDynamicThemedSubtreeFirstFrameSymbolicAccentMatchesReference(t *t
 		ui.Themed(customTheme).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 				toggle.Switch(refOn, toggle.SwitchOptions{
-					Label:        "Symbolic",
-					OnColor:      s.Palette.Accent,
-					ReduceMotion: true,
+					Label:   prop.Str("Symbolic"),
+					OnColor: func() s.Color { return s.Palette.Accent },
 				})
 			})
 		})
-	}, testkit.WithSize(160, 80), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(160, 80), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	r := switchAccess(t, h, "Symbolic").Bounds
 	refR := switchAccess(t, ref, "Symbolic").Bounds
@@ -404,10 +403,9 @@ func TestSwitchDynamicThemedSubtreeFirstFrameSymbolicAccentMatchesReference(t *t
 }
 
 func TestAutoSaveSwitchRetryAndCheckGestureIdentityGuards(t *testing.T) {
-	t.Run("retry press on A then swap to B blocks both and fresh click on B saves once", func(t *testing.T) {
+	t.Run("retry press on A then remount onto B blocks stale save and fresh click on B saves once", func(t *testing.T) {
 		fieldA := status.PreferenceField[bool]{Ref: status.PreferenceRef{Target: "a"}, Known: true}
 		fieldB := status.PreferenceField[bool]{Ref: status.PreferenceRef{Target: "b"}, Known: true}
-		// Put both A and B into SaveFailed so the Retry button stays mounted across swap.
 		fieldA.Edit(true)
 		reqA := fieldA.Begin("save").PreferenceRequest
 		fieldA.Receive(reqA, status.SaveFailed, "fail A", "")
@@ -416,85 +414,66 @@ func TestAutoSaveSwitchRetryAndCheckGestureIdentityGuards(t *testing.T) {
 		fieldB.Receive(reqB, status.SaveFailed, "fail B", "")
 
 		cur := ui.NewSignal(&fieldA)
-		rev := ui.NewSignal(0)
 		var saved []string
 		h := testkit.New(t, func() {
-			toggle.AutoSaveSwitch(nil, toggle.AutoSaveSwitchOptions{
-				FieldFunc: func() *status.PreferenceField[bool] {
-					_ = rev.Get()
-					return cur.Get()
-				},
-				Title:        "AutoSave",
-				ReduceMotion: true,
-				OnSave:       func(ch status.PreferenceChange) { saved = append(saved, ch.Ref.Target) },
+			ui.DynamicOn(cur.Get, func(f *status.PreferenceField[bool]) {
+				toggle.AutoSaveSwitch(f, toggle.AutoSaveSwitchOptions{
+					Title:  prop.Str("AutoSave"),
+					OnSave: func(ch status.PreferenceChange) { saved = append(saved, ch.Ref.Target) },
+				})
 			})
-		}, testkit.WithSize(300, 180))
+		}, testkit.WithSize(300, 180), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 		h.Frame()
 
 		retryBounds := h.MustAccessByRole(ui.RoleButton, "Retry save").Bounds
 		pt := ui.Point{X: retryBounds.X + retryBounds.W/2, Y: retryBounds.Y + retryBounds.H/2}
 
-		// Press Retry on A, swap FieldFunc directly to B, release: zero saves on A or B.
 		h.Press(pt, 0)
 		cur.Set(&fieldB)
+		h.Frame()
 		h.Release(pt)
 		if len(saved) != 0 || fieldA.State != status.SaveFailed || fieldB.State != status.SaveFailed {
 			t.Fatalf("retry swap A->B dispatched stale save: saved=%v A=%v B=%v", saved, fieldA.State, fieldB.State)
 		}
 
-		// Fresh click on B dispatches B exactly once.
 		h.ClickAt(pt)
 		if len(saved) != 1 || saved[0] != "b" {
 			t.Fatalf("fresh retry on B saved=%v, want [b]", saved)
 		}
 	})
 
-	t.Run("retry same request swaps OnSaveFunc callback and blocks closed/nil/new-request", func(t *testing.T) {
+	t.Run("retry blocks replaced request and closed field mid-press", func(t *testing.T) {
 		fieldA := status.PreferenceField[bool]{Ref: status.PreferenceRef{Target: "a"}, Known: true}
 		fieldA.Edit(true)
 		req1 := fieldA.Begin("save").PreferenceRequest
 		fieldA.Receive(req1, status.SaveFailed, "err1", "")
 
-		cur := ui.NewSignal(&fieldA)
-		rev := ui.NewSignal(0)
 		var cbLog []string
-		cbSig := ui.NewSignalFunc(func(ch status.PreferenceChange) { cbLog = append(cbLog, "cb1:"+ch.Ref.Target) }, nil)
-
 		h := testkit.New(t, func() {
-			toggle.AutoSaveSwitch(nil, toggle.AutoSaveSwitchOptions{
-				FieldFunc: func() *status.PreferenceField[bool] {
-					_ = rev.Get()
-					return cur.Get()
-				},
-				Title:        "AutoSave",
-				ReduceMotion: true,
-				OnSaveFunc:   cbSig.Get,
+			toggle.AutoSaveSwitch(&fieldA, toggle.AutoSaveSwitchOptions{
+				Title:  prop.Str("AutoSave"),
+				OnSave: func(ch status.PreferenceChange) { cbLog = append(cbLog, ch.Ref.Target) },
 			})
-		}, testkit.WithSize(300, 180))
+		}, testkit.WithSize(300, 180), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 		h.Frame()
 
 		retryBounds := h.MustAccessByRole(ui.RoleButton, "Retry save").Bounds
 		pt := ui.Point{X: retryBounds.X + retryBounds.W/2, Y: retryBounds.Y + retryBounds.H/2}
 
-		// Same request, swapped OnSaveFunc mid-press -> invokes new callback once.
-		h.Press(pt, 0)
-		cbSig.Set(func(ch status.PreferenceChange) { cbLog = append(cbLog, "cb2:"+ch.Ref.Target) })
-		h.Release(pt)
-		if len(cbLog) != 1 || cbLog[0] != "cb2:a" {
-			t.Fatalf("same-request callback swap: cbLog=%v, want [cb2:a]", cbLog)
+		h.ClickAt(pt)
+		if len(cbLog) != 1 || cbLog[0] != "a" {
+			t.Fatalf("initial retry: cbLog=%v, want [a]", cbLog)
 		}
 
 		// Fail the new request (Request #2), press Retry, replace with Request #3 failure mid-press -> blocked.
 		req2 := fieldA.PendingRequest()
 		fieldA.Receive(req2, status.SaveFailed, "err2", "")
-		rev.Set(rev.Peek() + 1)
 		h.Frame()
 		h.Press(pt, 0)
 		req3 := fieldA.Begin("save").PreferenceRequest
 		fieldA.Receive(req3, status.SaveFailed, "err3", "")
-		rev.Set(rev.Peek() + 1)
 		h.Release(pt)
 		if len(cbLog) != 1 {
 			t.Fatalf("request replacement mid-press dispatched retry: %v", cbLog)
@@ -503,14 +482,13 @@ func TestAutoSaveSwitchRetryAndCheckGestureIdentityGuards(t *testing.T) {
 		// Close field mid-press -> blocked.
 		h.Press(pt, 0)
 		fieldA.Close()
-		rev.Set(rev.Peek() + 1)
 		h.Release(pt)
 		if len(cbLog) != 1 {
 			t.Fatalf("closed field mid-press dispatched retry: %v", cbLog)
 		}
 	})
 
-	t.Run("check press on A then swap to B blocks both and same-request callback swap works", func(t *testing.T) {
+	t.Run("check press on A then remount onto B blocks stale check and fresh click on B checks once", func(t *testing.T) {
 		fieldA := status.PreferenceField[bool]{Ref: status.PreferenceRef{Target: "a"}, Known: true}
 		fieldB := status.PreferenceField[bool]{Ref: status.PreferenceRef{Target: "b"}, Known: true}
 		fieldA.Edit(true)
@@ -521,47 +499,40 @@ func TestAutoSaveSwitchRetryAndCheckGestureIdentityGuards(t *testing.T) {
 		fieldB.Receive(reqB, status.SaveUnknown, "unk B", "")
 
 		cur := ui.NewSignal(&fieldA)
-		rev := ui.NewSignal(0)
 		var checked []string
-		checkCb := ui.NewSignalFunc(func(r status.PreferenceRequest) { checked = append(checked, "c1:"+r.Ref.Target) }, nil)
 
 		h := testkit.New(t, func() {
-			toggle.AutoSaveSwitch(nil, toggle.AutoSaveSwitchOptions{
-				FieldFunc: func() *status.PreferenceField[bool] {
-					_ = rev.Get()
-					return cur.Get()
-				},
-				Title:        "AutoSave",
-				ReduceMotion: true,
-				OnSave:       func(status.PreferenceChange) {},
-				OnCheckFunc:  checkCb.Get,
+			ui.DynamicOn(cur.Get, func(f *status.PreferenceField[bool]) {
+				toggle.AutoSaveSwitch(f, toggle.AutoSaveSwitchOptions{
+					Title:   prop.Str("AutoSave"),
+					OnSave:  func(status.PreferenceChange) {},
+					OnCheck: func(r status.PreferenceRequest) { checked = append(checked, r.Ref.Target) },
+				})
 			})
-		}, testkit.WithSize(300, 180))
+		}, testkit.WithSize(300, 180), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 		h.Frame()
 
 		checkBounds := h.MustAccessByRole(ui.RoleButton, "Check save result").Bounds
 		pt := ui.Point{X: checkBounds.X + checkBounds.W/2, Y: checkBounds.Y + checkBounds.H/2}
 
-		// Press Check on A, swap directly to B, release -> zero checks on A or B.
 		h.Press(pt, 0)
 		cur.Set(&fieldB)
+		h.Frame()
 		h.Release(pt)
 		if len(checked) != 0 {
 			t.Fatalf("check swap A->B dispatched stale check: %v", checked)
 		}
 
-		// Press Check on B, swap OnCheckFunc mid-press (same request) -> calls new callback once for B.
-		h.Press(pt, 0)
-		checkCb.Set(func(r status.PreferenceRequest) { checked = append(checked, "c2:"+r.Ref.Target) })
-		h.Release(pt)
-		if len(checked) != 1 || checked[0] != "c2:b" {
-			t.Fatalf("same-request check callback swap: checked=%v, want [c2:b]", checked)
+		h.ClickAt(pt)
+		if len(checked) != 1 || checked[0] != "b" {
+			t.Fatalf("fresh check on B: checked=%v, want [b]", checked)
 		}
 
-		// Press Check on B, swap to nil mid-press -> blocked.
+		// Remount to nil mid-press -> blocked.
 		h.Press(pt, 0)
 		cur.Set(nil)
+		h.Frame()
 		h.Release(pt)
 		if len(checked) != 1 {
 			t.Fatalf("nil swap mid-press dispatched check: %v", checked)
@@ -572,10 +543,9 @@ func TestAutoSaveSwitchRetryAndCheckGestureIdentityGuards(t *testing.T) {
 func TestAutoSaveSwitchNilFieldAndZeroIdleTimers(t *testing.T) {
 	h := testkit.New(t, func() {
 		toggle.AutoSaveSwitch(nil, toggle.AutoSaveSwitchOptions{
-			Title:        "Missing",
-			ReduceMotion: true,
+			Title: prop.Str("Missing"),
 		})
-	}, testkit.WithSize(260, 120))
+	}, testkit.WithSize(260, 120), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	if !h.HasText("Current setting has not been loaded") {
 		t.Fatalf("nil AutoSaveSwitch did not show unloaded state: %v", h.Texts())
@@ -585,18 +555,19 @@ func TestAutoSaveSwitchNilFieldAndZeroIdleTimers(t *testing.T) {
 		t.Fatalf("nil AutoSaveSwitch left motion/timers pending: timers=%d", h.Timers())
 	}
 
-	// FieldFunc swapping from nil -> known -> nil stays clean and idle.
+	// DynamicOn swapping from nil -> known -> nil stays clean and idle.
 	f := status.PreferenceField[bool]{Known: true}
 	cur := ui.NewSignal[*status.PreferenceField[bool]](nil)
 	h2 := testkit.New(t, func() {
-		toggle.AutoSaveSwitch(nil, toggle.AutoSaveSwitchOptions{
-			FieldFunc: cur.Get,
-			Title:     "Dynamic",
-			OnSave:    func(status.PreferenceChange) {},
+		ui.DynamicOn(cur.Get, func(field *status.PreferenceField[bool]) {
+			toggle.AutoSaveSwitch(field, toggle.AutoSaveSwitchOptions{
+				Title:  prop.Str("Dynamic"),
+				OnSave: func(status.PreferenceChange) {},
+			})
 		})
 	}, testkit.WithSize(260, 140))
 	if _, ok := h2.AccessByRole(ui.RoleSwitch, "Dynamic"); ok {
-		t.Fatal("nil FieldFunc mounted switch")
+		t.Fatal("nil field mounted switch")
 	}
 	cur.Set(&f)
 	h2.Frame()
@@ -604,11 +575,72 @@ func TestAutoSaveSwitchNilFieldAndZeroIdleTimers(t *testing.T) {
 	cur.Set(nil)
 	h2.Frame()
 	if _, ok := h2.AccessByRole(ui.RoleSwitch, "Dynamic"); ok {
-		t.Fatal("nil FieldFunc left switch mounted")
+		t.Fatal("nil field left switch mounted")
 	}
 	h2.Advance(time.Second)
 	if motionPending(h2) {
 		t.Fatalf("swapped AutoSaveSwitch left timers pending: %d", h2.Timers())
+	}
+}
+
+func TestAutoSaveSwitchRetryRejectsMouseAndSpaceVersionChange(t *testing.T) {
+	for _, input := range []string{"mouse", "space"} {
+		t.Run(input, func(t *testing.T) {
+			field := status.PreferenceField[bool]{Ref: status.PreferenceRef{Target: "pref"}, Known: true}
+			field.Edit(true)
+			req1 := field.Begin("save").PreferenceRequest
+			field.Receive(req1, status.SaveFailed, "save failed", "")
+
+			var saves []status.PreferenceChange
+			h := testkit.New(t, func() {
+				toggle.AutoSaveSwitch(&field, toggle.AutoSaveSwitchOptions{
+					Title:  prop.Str("AutoSave"),
+					OnSave: func(ch status.PreferenceChange) { saves = append(saves, ch) },
+				})
+			}, testkit.WithSize(320, 180), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+
+			retryBounds := h.MustAccessByRole(ui.RoleButton, "Retry save").Bounds
+			pt := ui.Point{X: retryBounds.X + retryBounds.W/2, Y: retryBounds.Y + retryBounds.H/2}
+
+			if input == "mouse" {
+				h.Press(pt, 0)
+			} else {
+				if err := h.Focus("Retry save"); err != nil {
+					t.Fatal(err)
+				}
+				h.KeyPress(0, ui.KeySpace)
+			}
+
+			// Edit the failed draft to a new version while Retry is held down.
+			field.Edit(false)
+			field.Refresh()
+			h.Frame()
+
+			if input == "mouse" {
+				h.Release(pt)
+			} else {
+				h.KeyRelease(0, ui.KeySpace)
+			}
+			h.Frame()
+
+			if len(saves) != 0 {
+				t.Fatalf("%s hold across draft version edit dispatched stale save: %+v", input, saves)
+			}
+
+			// A fresh activation on the new unsaved version saves once cleanly.
+			if input == "mouse" {
+				h.ClickAt(pt)
+			} else {
+				h.KeyPress(0, ui.KeySpace)
+				h.KeyRelease(0, ui.KeySpace)
+			}
+			h.Frame()
+			if len(saves) != 1 {
+				t.Fatalf("%s fresh retry after version change = %d saves, want 1", input, len(saves))
+			}
+		})
 	}
 }
 

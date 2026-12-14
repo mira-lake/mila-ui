@@ -336,7 +336,7 @@ func TestWorkingSimulationDeadlinesAndSettings(t *testing.T) {
 	}
 	tt.Advance(550 * time.Millisecond)
 	click("ReduceMotion")
-	if !strings.Contains(usage, "ReduceMotion: true") {
+	if !strings.Contains(usage, "theme.WithReducedMotion(ui.NewSignal(true)") {
 		t.Fatal("usage lost the local motion choice")
 	}
 	before := builds

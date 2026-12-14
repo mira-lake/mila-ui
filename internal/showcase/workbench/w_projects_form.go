@@ -243,17 +243,19 @@ func renderProjectRelinkDialog(
 			fs := state.ensureFS()
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceTight)).Children(func() {
-					picker.Select(node, projectNodeSelectOptions(nodes, locale), picker.SelectOptions{
-						Label: wbText(locale, "目标节点", "Target node"), Placeholder: wbText(locale, "选择节点", "Select node"),
-						PopupWidth: projectsNodePopupWidth, Disabled: !state.relinkAllowNodePick, ReduceMotion: reduced,
-						OnChange: func() {
-							if !current() {
-								return
-							}
-							state.switchRelinkNode(node.Peek(), projectList(projects))
-							message.Set("")
-						},
-					}).Style(s.Width(projectsNodeSelectWidth), s.NoShrink(true))
+					wbWithReduced(reduced, func() {
+						picker.Select(node, projectNodeSelectOptions(nodes, locale), picker.SelectOptions{
+							Label: wbProp(locale, "目标节点", "Target node"), Placeholder: wbProp(locale, "选择节点", "Select node"),
+							PopupWidth: projectsNodePopupWidth,
+							OnChange: func() {
+								if !current() {
+									return
+								}
+								state.switchRelinkNode(node.Peek(), projectList(projects))
+								message.Set("")
+							},
+						}).Disabled(!state.relinkAllowNodePick).Style(s.Width(projectsNodeSelectWidth), s.NoShrink(true))
+					}, s.NoShrink(true))
 					ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 						ui.DynamicOn(func() *pathpicker.State {
 							state.observe()

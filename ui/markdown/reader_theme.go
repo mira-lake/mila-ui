@@ -58,7 +58,13 @@ func (d *readerBodyDeps) presentation(alive *bool) *ui.Memo[*resolvedReaderPrese
 	var current *resolvedReaderPresentation
 	return ui.NewMemo(func() *resolvedReaderPresentation {
 		if *alive {
-			p := d.st.resolvePresentation(d.parentTokens.Get(), d.readStyle(), d.readColorMode(), d.readBodySize(), d.readTheme())
+			p := d.st.resolvePresentation(
+				d.parentTokens.Get(),
+				d.st.effectiveStyle(d.o.Style),
+				d.st.effectiveColorMode(d.o.ColorMode),
+				d.o.BodySize,
+				d.o.Theme,
+			)
 			current = &p
 		}
 		return current

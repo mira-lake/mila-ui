@@ -1,14 +1,11 @@
 package filter
 
 import (
-	"strconv"
-	"sync/atomic"
+	"slices"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/filtercore"
 )
-
-var filterStateSeq atomic.Uint64
 
 // Kind describes stored values. Editor offers finite Choice facets; other kinds
 // are validated and preserved for host-owned editing.
@@ -60,17 +57,38 @@ type Condition struct {
 }
 
 // State owns one transient editor. Use one State per mounted instance; never share
-// it concurrently. External scope/revision/value changes dismiss the menu.
+// it concurrently. Call Dismiss when switching datasets or explicitly resetting
+// filters to close any open menu and retire held interactions cleanly.
 type State struct {
-	id   uint64
-	core filtercore.State
+	core       filtercore.State
+	dismissGen uint64
+	env        *filterEnv
 }
 
-func (s *State) keyID() string {
-	if s.id == 0 {
-		s.id = filterStateSeq.Add(1)
+// Dismiss closes any open filter menu, returns focus to the add trigger when
+// appropriate, and invalidates in-flight pointer or keyboard presses against
+// prior dataset snapshots. Safe to call on a nil or unmounted State.
+func (s *State) Dismiss() {
+	if s == nil {
+		return
 	}
-	return strconv.FormatUint(s.id, 10)
+	s.dismissGen++
+	if s.env != nil && s.env.alive {
+		s.env.handleDismiss()
+	}
+}
+
+// Open reports whether the filter menu owned by this State is currently open.
+// When called inside a reactive scope on a mounted State, Open tracks menu
+// open/close transitions reactively.
+func (s *State) Open() bool {
+	if s == nil {
+		return false
+	}
+	if s.env != nil && s.env.openSig != nil {
+		return s.env.openSig.Get()
+	}
+	return s.core.Open
 }
 
 type fieldCatalog []Field
@@ -140,6 +158,31 @@ func fromCoreConditions(src []filtercore.Condition) []Condition {
 			Text:     v.Text,
 			Values:   v.Values,
 		}
+	}
+	return out
+}
+
+func cloneConditions(src []Condition) []Condition {
+	if src == nil {
+		return nil
+	}
+	out := make([]Condition, len(src))
+	for i, v := range src {
+		v.Values = slices.Clone(v.Values)
+		out[i] = v
+	}
+	return out
+}
+
+func cloneFields(src []Field) []Field {
+	if src == nil {
+		return nil
+	}
+	out := make([]Field, len(src))
+	for i, f := range src {
+		f.Operators = slices.Clone(f.Operators)
+		f.Options = slices.Clone(f.Options)
+		out[i] = f
 	}
 	return out
 }

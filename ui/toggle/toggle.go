@@ -3,13 +3,13 @@ package toggle
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/checkbox"
-	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,62 +20,42 @@ const (
 	switchDragSlop    float32 = 4
 )
 
-var (
-	switchStaticRowStyle = s.Of(
-		s.Direction(s.Horizontal),
-		s.Align(s.Center),
-		s.NoShrink(true),
-	)
+var switchStaticRowStyle = s.Of(
+	s.Direction(s.Horizontal),
+	s.Align(s.Center),
+	s.NoShrink(true),
 )
 
-// SwitchOptions styles a native immediate-setting switch. Label (or LabelFunc)
-// is its caller-localized accessible name and standalone tooltip. Text and
-// icons are decoration, never the value. Fully transparent OnColor and OffColor
-// select the theme accent and inset surface, respectively; custom track colors
-// draw opaque. Icons normally sit in the thumb; TrackIcon puts them beside it
-// in the track. Busy blocks input and shows progress in the thumb without
-// asserting success. Optional *Func fields override their static counterparts
-// reactively when non-nil; ValueFunc dynamically selects the bound bool reader.
+// SwitchOptions styles a native immediate-setting switch. Label is its
+// caller-localized accessible name and standalone tooltip. Text and icons are
+// decoration, never the value. Nil or transparent OnColor and OffColor select
+// the theme accent and inset surface, respectively; custom track colors draw
+// opaque. Icons normally sit in the thumb; TrackIcon puts them beside it in the
+// track. Busy blocks input and shows progress in the thumb without asserting
+// success.
+//
+// Chain .Disabled(...) directly on the returned Element or an ancestor to
+// disable the switch, and wrap in theme.WithReducedMotion or motion.Adopt to
+// configure reduced motion.
 type SwitchOptions struct {
-	ValueFunc        func() ui.Reader[bool]
-	Label            string
-	LabelFunc        func() string
-	OnColor          s.Color
-	OnColorFunc      func() s.Color
-	OffColor         s.Color
-	OffColorFunc     func() s.Color
-	OnIcon           *ui.SVG
-	OnIconFunc       func() *ui.SVG
-	OffIcon          *ui.SVG
-	OffIconFunc      func() *ui.SVG
-	OnText           string
-	OnTextFunc       func() string
-	OffText          string
-	OffTextFunc      func() string
-	TrackIcon        bool
-	TrackIconFunc    func() bool
-	Disabled         bool
-	DisabledFunc     func() bool
-	Invalid          bool
-	InvalidFunc      func() bool
-	Busy             bool
-	BusyFunc         func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	Label     prop.Text
+	OnColor   func() s.Color
+	OffColor  func() s.Color
+	OnIcon    func() *ui.SVG
+	OffIcon   func() *ui.SVG
+	OnText    prop.Text
+	OffText   prop.Text
+	TrackIcon bool
+	Invalid   prop.Bool
+	Busy      prop.Bool
 }
 
 type switchCore struct {
-	root              ui.Element
 	el                ui.Element
-	probe             *paintutil.HostProbe
 	tokens            ui.Reader[*theme.Tokens]
+	hasSignal         bool
 	readOn            func() bool
-	readLabel         func() string
-	labelDyn          bool
-	readBusy          func() bool
-	busyDyn           bool
-	staticBusy        bool
-	readInvalid       func() bool
+	readInvalid       prop.Bool
 	effectiveDisabled ui.Reader[bool]
 	reduced           ui.Reader[bool]
 	widthMemo         *ui.Memo[float32]
@@ -83,29 +63,18 @@ type switchCore struct {
 	draggingSig       *ui.Signal[bool]
 	dragPosSig        *ui.Signal[float32]
 	trackEl           *ui.Element
-	hoveredSig        *ui.Signal[bool]
 	o                 SwitchOptions
-	readOnColor       func() s.Color
-	readOffColor      func() s.Color
-	readOnIcon        func() *ui.SVG
-	readOffIcon       func() *ui.SVG
-	readOnText        func() string
-	readOffText       func() string
-	readTrackIcon     func() bool
 }
 
 // Switch edits caller-owned signal state through native click/Space, drag,
 // focus, and switch accessibility. Pass a writable *ui.Signal[bool] to allow
-// user edits, or a read-only ui.Reader[bool] (or nil) for a live-synced
-// disabled display. Observe OnChange; do not invert the signal again in
-// OnClick. An immediate value change is an intent, not a receipt of persistence.
-func Switch(on ui.Reader[bool], o SwitchOptions) ui.Element {
-	core := buildSwitchCore(on, o, true, true, nil, nil, false)
-	core.root.Style(
-		s.AlignSelf(s.Start),
-		s.NoShrink(true),
-	)
+// user edits, or nil for an unavailable non-focusable Off display. Observe
+// OnChange; do not invert the signal again in OnClick. An immediate value
+// change is an intent, not a receipt of persistence.
+func Switch(on *ui.Signal[bool], o SwitchOptions) ui.Element {
+	core := buildSwitchCore(on, o, true, true, nil, nil)
 	core.el.Style(
+		s.AlignSelf(s.Start),
 		s.MinHeight(36),
 		s.Align(s.Center),
 		s.Justify(s.Center),
@@ -115,227 +84,132 @@ func Switch(on ui.Reader[bool], o SwitchOptions) ui.Element {
 	core.el.Children(func() {
 		mountSwitchFace(core, false)
 	})
-	return core.root
+	return core.el
 }
 
 func buildSwitchCore(
-	on ui.Reader[bool],
+	on *ui.Signal[bool],
 	o SwitchOptions,
 	allowDragEverywhere bool,
 	withTooltip bool,
-	overrideLabel func() string,
-	overrideInvalid func() bool,
-	fillRoot bool,
+	overrideLabel prop.Text,
+	overrideInvalid prop.Bool,
 ) *switchCore {
 	c := ui.Current()
 	alive := true
-	ui.OnCleanup(func() { alive = false })
 
-	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
+	labelProp := o.Label
 	if overrideLabel != nil {
-		m := ui.NewMemo(overrideLabel)
-		readLabel, labelDyn = m.Get, true
+		labelProp = overrideLabel
 	}
-	readOnColor := readers.Live(o.OnColor, o.OnColorFunc)
-	readOffColor := readers.Live(o.OffColor, o.OffColorFunc)
-	readOnIcon, _ := readers.Option(o.OnIcon, o.OnIconFunc)
-	readOffIcon, _ := readers.Option(o.OffIcon, o.OffIconFunc)
-	readOnText, _ := readers.Option(o.OnText, o.OnTextFunc)
-	readOffText, _ := readers.Option(o.OffText, o.OffTextFunc)
-	readTrackIcon, _ := readers.Option(o.TrackIcon, o.TrackIconFunc)
-	readDisOpt, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
-	readInvalid, invalidDyn := readers.Option(o.Invalid, o.InvalidFunc)
+	invalidProp := o.Invalid
 	if overrideInvalid != nil {
-		m := ui.NewMemo(overrideInvalid)
-		readInvalid, invalidDyn = m.Get, true
-	}
-	readBusy, busyDyn := readers.Option(o.Busy, o.BusyFunc)
-	staticBusy := o.Busy && !busyDyn
-	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
-
-	readSource := readers.Fixed(on)
-	peekSource := readSource
-	sourceDyn := o.ValueFunc != nil
-	if sourceDyn {
-		m := ui.NewMemoFunc(func() *ui.Reader[bool] {
-			v := o.ValueFunc()
-			return &v
-		}, nil)
-		readSource = func() ui.Reader[bool] { return *m.Get() }
-		peekSource = func() ui.Reader[bool] { return *m.Peek() }
+		invalidProp = overrideInvalid
 	}
 
-	readOn := func() bool {
-		return readers.Flag(readSource())
+	reduced := motion.Reduced(false)
+	readOn := readers.False
+	if on != nil {
+		readOn = on.Get
 	}
 
-	sourceGen := uint64(0)
-	if sourceDyn {
-		var lastSig *ui.Signal[bool]
-		hasLast := false
-		readWritableSig := func() *ui.Signal[bool] {
-			return writableBoolSignal(readSource())
+	var (
+		e                 ui.Element
+		elSentinel        ui.Element
+		effectiveDisabled ui.Reader[bool]
+		handledByDrag     bool
+		releaseBlocked    bool
+	)
+
+	isDisabledSync := func() bool {
+		if on == nil {
+			return true
 		}
-		readers.WatchSnapshot(readWritableSig, func(next, _ *ui.Signal[bool]) {
-			if !hasLast {
-				hasLast = true
-				lastSig = next
-				return
-			}
-			if next != lastSig {
-				lastSig = next
-				sourceGen++
-			}
-		})
+		ui.Flush()
+		return paintutil.DisabledNow(e, elSentinel)
 	}
 
-	staticReadOnly := !sourceDyn && !readers.Writable(on)
-
-	// Separate the returned outer container from the inner interactive switch so
-	// internal Disabled bindings (DisabledFunc, ValueFunc read-only transitions,
-	// or transient release guards) never overwrite caller-chained .Disabled(true).
-	root := ui.Box().DimDisabled(false)
-	if fillRoot {
-		root.Style(s.Width(s.Fill), s.MinWidth(0))
-	}
-	probe := paintutil.ObserveHost(root)
-	tokens := probe.Tokens()
-
-	var e ui.Element
-	root.Children(func() {
-		switch {
-		case staticBusy:
-			e = ui.Row().BaseStyle(switchStaticRowStyle).Role(ui.RoleSwitch).Checked(readOn)
-		case staticReadOnly:
-			e = ui.Row().BaseStyle(switchStaticRowStyle).Focusable().Role(ui.RoleSwitch).Checked(readOn)
-		default:
-			if sig := writableBoolSignal(on); sig != nil && !sourceDyn {
-				e = ui.SwitchBase(sig)
-			} else {
-				dummy := ui.NewSignal(false)
-				e = ui.SwitchBase(dummy).Checked(readOn)
-			}
+	if on == nil {
+		e = ui.Row().BaseStyle(switchStaticRowStyle).Role(ui.RoleSwitch).Checked(false).AccessDisabled(true)
+		effectiveDisabled = choiceinput.Static(true)
+	} else {
+		unavailable := readers.Pair[bool]{
+			Read: func() bool {
+				return (effectiveDisabled != nil && effectiveDisabled.Get()) || prop.ReadBool(o.Busy)
+			},
+			Sample: func() bool {
+				if handledByDrag {
+					handledByDrag = false
+					return true
+				}
+				if releaseBlocked {
+					releaseBlocked = false
+					return true
+				}
+				return readers.PeekBool(o.Busy) || isDisabledSync()
+			},
 		}
-	})
-
-	if labelDyn || o.Label != "" {
-		e.Label(readLabel)
-	}
-	if invalidDyn || o.Invalid {
-		e.Invalid(readInvalid)
+		e = choiceinput.Switch(on, unavailable)
+		effectiveDisabled = paintutil.EffectiveDisabled(e)
+		elSentinel = paintutil.DisabledProbe(e)
 	}
 
+	tokens := paintutil.ObserveTheme(e)
+	mount.BindLabel(e, labelProp)
+	if invalidProp != nil {
+		e.Invalid(invalidProp)
+	}
 	e.DimDisabled(false).Style(s.Radius(theme.RadiusPill))
 
-	readExplicitDisabled := func() bool {
-		return readDisOpt() || !readers.Writable(readSource())
-	}
-
-	// Configure native focus ring for standalone switches (SwitchRow overrides FocusRing(false)).
-	readers.WatchSnapshot(func() [2]any {
-		return [2]any{tokens.Get(), readInvalid()}
-	}, func(v [2]any, _ [2]any) {
-		if !e.Valid() {
-			return
-		}
-		tok := v[0].(*theme.Tokens)
-		inv := v[1].(bool)
-		ring := tok.Focus.Ring
-		if inv {
-			ring = tok.Focus.InvalidRing
-		}
-		e.FocusRingColor(ring).FocusRingOffset(tok.Focus.Offset)
-	})
-	e.FocusRing(true)
-
-	// Internal Disabled lives exclusively on inner element e while caller-chained
-	// .Disabled(...) lives on returned root and inherits cleanly via SDK.
-	suppressClickSig := ui.NewSignal(false).OwnedWrite()
-	switch {
-	case staticReadOnly:
-		e.Disabled(true).TabStop(false)
-	case disOptDyn || sourceDyn:
-		e.Disabled(func() bool {
-			return readDisOpt() || !readers.Writable(readSource()) || suppressClickSig.Get()
-		})
-		if sourceDyn {
-			roMemo := ui.NewMemo(func() bool { return !readers.Writable(readSource()) })
-			ui.Watch(roMemo.Get, func(ro, _ bool) {
-				if e.Valid() {
-					e.TabStop(!ro && !ui.Untrack(readBusy))
-				}
-			})
-		}
-	case o.Disabled:
-		e.Disabled(true)
-	default:
-		e.Disabled(suppressClickSig.Get)
+	if on != nil {
+		paintutil.BindFocusRing(e, tokens, invalidProp)
 	}
 
 	// Busy accessibility, focus release, keyboard lock, and click-through shield.
-	switch {
-	case staticBusy:
-		e.Busy(true).AccessDisabled(true)
-	case busyDyn:
-		e.Busy(readBusy).AccessDisabled(func() bool {
-			return readBusy() || readDisOpt() || !readers.Writable(readSource())
-		})
-		hidden := c.WindowHidden()
-		ui.Watch(func() bool {
-			_ = hidden.Get()
-			return readBusy()
-		}, func(busy, _ bool) {
-			if !e.Valid() {
-				return
+	if o.Busy != nil {
+		e.Busy(o.Busy)
+		if on != nil {
+			e.AccessDisabled(o.Busy)
+			if ui.Untrack(o.Busy) {
+				e.TabStop(false)
 			}
-			ro := !readers.Writable(peekSource())
-			e.TabStop(!busy && !ro)
-			if busy {
-				mount.Blur(e)
-			}
-		})
-		e.OnFocus(func(in bool) {
-			if in && ui.Untrack(readBusy) {
-				mount.Blur(e)
-			}
-		})
-		e.OnKey(func(ev ui.KeyEvent) bool {
-			if !ui.Untrack(readBusy) {
-				return false
-			}
-			return ev.Mods == 0 && (ev.Key == ui.KeySpace || ev.Key == ui.KeyEnter)
-		})
-	default:
+			hidden := c.WindowHidden()
+			readers.WatchBool(func() bool {
+				_ = hidden.Get()
+				return o.Busy()
+			}, func(busy, _ bool) {
+				if !e.Valid() {
+					return
+				}
+				e.TabStop(!busy)
+				if busy {
+					mount.Blur(e)
+				}
+			})
+			e.OnFocus(func(in bool) {
+				if in && readers.PeekBool(o.Busy) {
+					mount.Blur(e)
+				}
+			})
+		}
+	} else {
 		e.Busy(false)
 	}
 
-	var hoveredSig *ui.Signal[bool]
-	if withTooltip {
-		hoveredSig = ui.NewSignal(false).OwnedWrite()
-	}
-
 	e.Children(func() {
-		mountBusyShield(readBusy, busyDyn, staticBusy)
-		if hoveredSig != nil {
-			ui.Box().
-				Style(paintutil.UnderlayStyle).
-				AccessHidden(true).
-				DimDisabled(false).
-				OnHover(func(in bool) { hoveredSig.Set(in) })
-		}
+		mountBusyShield(o.Busy)
 	})
 
-	if hoveredSig != nil {
+	if withTooltip && labelProp != nil {
+		hoveredSig := ui.NewSignal(false).OwnedWrite()
+		paintutil.HoverLayer(e, 0, hoveredSig.Set, nil)
 		overlay.LabelTip{
-			Text: readLabel, Dynamic: labelDyn,
-			Blocked: func() bool { return readBusy() || readLabel() == "" },
+			Text:    labelProp,
+			Dynamic: true,
+			Blocked: func() bool { return prop.ReadBool(o.Busy) || labelProp() == "" },
 			Style:   paintutil.LabelTipStyle(tokens),
 		}.Mount(e, hoveredSig)
 	}
-
-	effectiveDisabled := ui.NewMemo(func() bool {
-		return readExplicitDisabled() || probe.Get()
-	})
 
 	widthMemo := ui.NewMemo(func() float32 {
 		tok := tokens.Get()
@@ -344,7 +218,16 @@ func buildSwitchCore(
 		if tok.Native != nil {
 			font = tok.Native.Font
 		}
-		return switchWidth(c, font, tok.Typography.Caption, readOnText(), readOffText(), readTrackIcon(), readOnIcon(), readOffIcon())
+		return switchWidth(
+			c,
+			font,
+			tok.Typography.Caption,
+			prop.ReadText(o.OnText),
+			prop.ReadText(o.OffText),
+			o.TrackIcon,
+			readIconProp(o.OnIcon),
+			readIconProp(o.OffIcon),
+		)
 	})
 
 	pressedSig := ui.NewSignal(false).OwnedWrite()
@@ -352,8 +235,71 @@ func buildSwitchCore(
 	dragPosSig := ui.NewSignal[float32](0).OwnedWrite()
 	var trackEl ui.Element
 
-	// Gesture, drag, secondary-button isolation, ValueFunc swap ticket,
-	// and zero-frame ancestor/busy release protection.
+	ui.OnCleanup(func() {
+		alive = false
+		elSentinel = ui.Element{}
+		trackEl = ui.Element{}
+	})
+
+	if on != nil {
+		bindSwitchGesture(
+			c,
+			e,
+			on,
+			o.Busy,
+			effectiveDisabled,
+			isDisabledSync,
+			widthMemo,
+			pressedSig,
+			draggingSig,
+			dragPosSig,
+			&trackEl,
+			allowDragEverywhere,
+			&alive,
+			&handledByDrag,
+			&releaseBlocked,
+		)
+	}
+
+	return &switchCore{
+		el:                e,
+		tokens:            tokens,
+		hasSignal:         on != nil,
+		readOn:            readOn,
+		readInvalid:       invalidProp,
+		effectiveDisabled: effectiveDisabled,
+		reduced:           reduced,
+		widthMemo:         widthMemo,
+		pressedSig:        pressedSig,
+		draggingSig:       draggingSig,
+		dragPosSig:        dragPosSig,
+		trackEl:           &trackEl,
+		o:                 o,
+	}
+}
+
+var switchPressWatchStyle = s.Of(
+	s.Position(s.Absolute),
+	s.Size(0),
+)
+
+func bindSwitchGesture(
+	c *ui.Context,
+	e ui.Element,
+	on *ui.Signal[bool],
+	busyProp prop.Bool,
+	effectiveDisabled ui.Reader[bool],
+	isDisabledSync func() bool,
+	widthMemo *ui.Memo[float32],
+	pressedSig *ui.Signal[bool],
+	draggingSig *ui.Signal[bool],
+	dragPosSig *ui.Signal[float32],
+	trackEl *ui.Element,
+	allowDragEverywhere bool,
+	alive *bool,
+	handledByDrag *bool,
+	releaseBlocked *bool,
+) {
 	inView := e.InView(ui.InViewOptions{})
 	hidden := c.WindowHidden()
 	active := c.WindowActive()
@@ -370,13 +316,10 @@ func buildSwitchCore(
 		dragEligible    bool
 		dragCanceled    bool
 		gestureAborted  bool
+		selfPressEvent  bool
 		dragStartLocalX float32
 		dragStartPos    float32
-		pressSig        *ui.Signal[bool]
-		pressSrcGen     uint64
 		pressStartVal   bool
-		releaseBlocked  bool
-		handledByDrag   bool
 	)
 
 	abortDrag := func() {
@@ -390,6 +333,33 @@ func buildSwitchCore(
 		}
 	}
 
+	// Detect cross-control capture theft (for example, pressing a middle or
+	// secondary button on a sibling while dragging this switch) without touching
+	// the returned root element's OnPressOutside slot.
+	if pressWatch, ok := paintutil.PassiveLeaf(e, switchPressWatchStyle); ok {
+		pressWatch.OnPressOutside(func() {
+			if !*alive {
+				return
+			}
+			if selfPressEvent {
+				selfPressEvent = false
+				return
+			}
+			if primaryDown || draggingSig.Peek() || pressedSig.Peek() {
+				primaryDown = false
+				dragEligible = false
+				dragCanceled = true
+				gestureAborted = false
+				if draggingSig.Peek() {
+					draggingSig.Set(false)
+				}
+				if pressedSig.Peek() {
+					pressedSig.Set(false)
+				}
+			}
+		})
+	}
+
 	// Roll back visual pressed emphasis if the pointer leaves the switch without
 	// dragging (for example, when a secondary button steals capture on a sibling).
 	e.OnHover(func(in bool) {
@@ -398,36 +368,40 @@ func buildSwitchCore(
 		}
 	})
 
-	// Abort active drag or press reactively if writable signal identity, host
-	// value, disabled, busy, or visibility changes mid-gesture. Only comparable
-	// *ui.Signal[bool] pointers are stored so arbitrary value-type ui.Reader[bool]
-	// implementations containing funcs or slices never panic on equality checks.
-	type gestureGuardEnv struct {
-		sig      *ui.Signal[bool]
-		val      bool
-		busy     bool
-		disabled bool
-		hidden   bool
-		active   bool
-		inView   bool
-	}
-	readers.WatchSnapshot(func() gestureGuardEnv {
-		src := readSource()
-		return gestureGuardEnv{
-			sig:      writableBoolSignal(src),
-			val:      readers.Flag(src),
-			busy:     readBusy(),
-			disabled: effectiveDisabled.Get(),
-			hidden:   hidden.Get(),
-			active:   active.Get(),
-			inView:   inView.Get(),
+	// Abort active drag or press reactively if host value, disabled, busy, or
+	// visibility changes mid-gesture.
+	readers.WatchInt(func() int {
+		bits := 0
+		if on.Get() {
+			bits |= 1 << 0
 		}
-	}, func(next, _ gestureGuardEnv) {
+		if prop.ReadBool(busyProp) {
+			bits |= 1 << 1
+		}
+		if effectiveDisabled.Get() {
+			bits |= 1 << 2
+		}
+		if hidden.Get() {
+			bits |= 1 << 3
+		}
+		if active.Get() {
+			bits |= 1 << 4
+		}
+		if inView.Get() {
+			bits |= 1 << 5
+		}
+		return bits
+	}, func(next, _ int) {
 		if !primaryDown {
 			return
 		}
-		if next.busy || next.disabled || next.hidden || !next.active || !next.inView ||
-			next.sig != pressSig || sourceGen != pressSrcGen || next.val != pressStartVal {
+		val := next&(1<<0) != 0
+		busy := next&(1<<1) != 0
+		dis := next&(1<<2) != 0
+		hid := next&(1<<3) != 0
+		act := next&(1<<4) != 0
+		iv := next&(1<<5) != 0
+		if busy || dis || hid || !act || !iv || val != pressStartVal {
 			abortDrag()
 		}
 	})
@@ -449,8 +423,11 @@ func buildSwitchCore(
 	}
 
 	e.OnKey(func(ev ui.KeyEvent) bool {
-		releaseBlocked = false
-		handledByDrag = false
+		if readers.PeekBool(busyProp) {
+			return ev.Mods == 0 && (ev.Key == ui.KeySpace || ev.Key == ui.KeyEnter)
+		}
+		*releaseBlocked = false
+		*handledByDrag = false
 		gestureAborted = false
 		return false
 	})
@@ -458,9 +435,13 @@ func buildSwitchCore(
 	e.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
+			selfPressEvent = true
+			c.Post(func() {
+				if *alive {
+					selfPressEvent = false
+				}
+			})
 			if ev.Button != 0 {
-				// Non-primary button press steals SDK pressed capture without
-				// authorizing a primary release on this control.
 				primaryDown = false
 				gestureAborted = false
 				dragEligible = false
@@ -471,12 +452,10 @@ func buildSwitchCore(
 				pressedSig.Set(false)
 				return
 			}
-			releaseBlocked = false
-			handledByDrag = false
+			*releaseBlocked = false
+			*handledByDrag = false
 			gestureAborted = false
-			curSrc := peekSource()
-			curSig := writableBoolSignal(curSrc)
-			if ui.Untrack(readBusy) || ui.Untrack(readExplicitDisabled) || probe.IsDisabledSync() || curSig == nil {
+			if readers.PeekBool(busyProp) || isDisabledSync() {
 				primaryDown = false
 				dragEligible = false
 				dragCanceled = true
@@ -487,9 +466,7 @@ func buildSwitchCore(
 				return
 			}
 			primaryDown = true
-			pressSig = curSig
-			pressSrcGen = sourceGen
-			pressStartVal = curSig.Peek()
+			pressStartVal = on.Peek()
 			pressedSig.Set(true)
 
 			lx, _, ok := e.WindowToLocal(ev.Window.X, ev.Window.Y)
@@ -509,12 +486,11 @@ func buildSwitchCore(
 			}
 
 		case ui.PointerMove:
+			selfPressEvent = false
 			if !primaryDown || !dragEligible || dragCanceled {
 				return
 			}
-			curSig := writableBoolSignal(peekSource())
-			if ui.Untrack(readBusy) || ui.Untrack(readExplicitDisabled) || probe.IsDisabledSync() || !visibleForDrag() ||
-				curSig != pressSig || sourceGen != pressSrcGen || curSig == nil || curSig.Peek() != pressStartVal {
+			if readers.PeekBool(busyProp) || isDisabledSync() || !visibleForDrag() || on.Peek() != pressStartVal {
 				abortDrag()
 				return
 			}
@@ -539,6 +515,7 @@ func buildSwitchCore(
 			dragPosSig.Set(max(float32(0), min(float32(1), p)))
 
 		case ui.PointerRelease:
+			selfPressEvent = false
 			if ev.Button != 0 {
 				return
 			}
@@ -546,8 +523,6 @@ func buildSwitchCore(
 			wasDragging := draggingSig.Peek()
 			wasCanceled := dragCanceled
 			wasAborted := gestureAborted
-			startSig := pressSig
-			startGen := pressSrcGen
 			startVal := pressStartVal
 			finalDragPos := dragPosSig.Peek()
 
@@ -560,48 +535,31 @@ func buildSwitchCore(
 				draggingSig.Set(false)
 			}
 
-			curSig := writableBoolSignal(peekSource())
-			nowBusy := ui.Untrack(readBusy)
-			nowDis := ui.Untrack(readExplicitDisabled) || probe.IsDisabledSync()
+			nowBusy := readers.PeekBool(busyProp)
+			nowDis := isDisabledSync()
 
-			// Block native click when release did not originate from a primary
-			// press on this control, when an active gesture/drag was aborted
-			// mid-press, or when state became busy/disabled or swapped mid-press.
-			srcChanged := !wasPrimary || curSig == nil || curSig != startSig || sourceGen != startGen || curSig.Peek() != startVal
-			if !wasPrimary || wasAborted || nowBusy || nowDis || srcChanged {
-				releaseBlocked = true
+			if !wasPrimary || wasAborted || nowBusy || nowDis || on.Peek() != startVal {
+				*releaseBlocked = true
 				c.Post(func() {
-					if alive {
-						releaseBlocked = false
+					if *alive {
+						*releaseBlocked = false
 					}
 				})
-				// Transiently guard inner element e against native click/OnClick
-				// without ever touching the caller-owned returned root.
-				if wasPrimary && nowBusy && !nowDis {
-					suppressClickSig.Set(true)
-					c.Post(func() {
-						if alive {
-							suppressClickSig.Set(false)
-						}
-					})
-				}
 				return
 			}
 
 			if wasDragging {
-				handledByDrag = true
+				*handledByDrag = true
 				c.Post(func() {
-					if alive {
-						handledByDrag = false
+					if *alive {
+						*handledByDrag = false
 					}
 				})
-				if !wasCanceled && visibleForDrag() {
-					if curSig != nil && curSig.Peek() == startVal {
-						wantOn := finalDragPos >= 0.5
-						if wantOn != startVal {
-							curSig.Set(wantOn)
-							root.SetChanged()
-						}
+				if !wasCanceled && visibleForDrag() && on.Peek() == startVal {
+					wantOn := finalDragPos >= 0.5
+					if wantOn != startVal {
+						on.Set(wantOn)
+						e.SetChanged()
 					}
 				}
 			}
@@ -611,417 +569,12 @@ func buildSwitchCore(
 			dragEligible = false
 			dragCanceled = false
 			gestureAborted = false
-			releaseBlocked = false
-			handledByDrag = false
+			*releaseBlocked = false
+			*handledByDrag = false
 			pressedSig.Set(false)
 			if draggingSig.Peek() {
 				draggingSig.Set(false)
 			}
 		}
 	})
-
-	if !staticBusy && !staticReadOnly {
-		e.OnClick(func() {
-			if handledByDrag {
-				handledByDrag = false
-				return
-			}
-			if releaseBlocked {
-				releaseBlocked = false
-				return
-			}
-			if ui.Untrack(readBusy) || ui.Untrack(readExplicitDisabled) || probe.IsDisabledSync() {
-				return
-			}
-			sig := writableBoolSignal(peekSource())
-			if sig == nil {
-				return
-			}
-			sig.Set(!sig.Peek())
-			root.SetChanged()
-		})
-	}
-
-	return &switchCore{
-		root:              root,
-		el:                e,
-		probe:             probe,
-		tokens:            tokens,
-		readOn:            readOn,
-		readLabel:         readLabel,
-		labelDyn:          labelDyn,
-		readBusy:          readBusy,
-		busyDyn:           busyDyn,
-		staticBusy:        staticBusy,
-		readInvalid:       readInvalid,
-		effectiveDisabled: effectiveDisabled,
-		reduced:           reduced,
-		widthMemo:         widthMemo,
-		pressedSig:        pressedSig,
-		draggingSig:       draggingSig,
-		dragPosSig:        dragPosSig,
-		trackEl:           &trackEl,
-		hoveredSig:        hoveredSig,
-		o:                 o,
-		readOnColor:       readOnColor,
-		readOffColor:      readOffColor,
-		readOnIcon:        readOnIcon,
-		readOffIcon:       readOffIcon,
-		readOnText:        readOnText,
-		readOffText:       readOffText,
-		readTrackIcon:     readTrackIcon,
-	}
-}
-
-func mountSwitchFace(core *switchCore, paintTrackFocusRing bool) {
-	onReader := readers.Pair[bool]{
-		Read:   core.readOn,
-		Sample: func() bool { return ui.Untrack(core.readOn) },
-	}
-	busyReader := readers.Pair[bool]{
-		Read:   core.readBusy,
-		Sample: func() bool { return ui.Untrack(core.readBusy) },
-	}
-	displayOn := ui.NewMemo(func() bool {
-		if core.draggingSig.Get() && !core.effectiveDisabled.Get() && !core.readBusy() {
-			return core.dragPosSig.Get() >= 0.5
-		}
-		return core.readOn()
-	})
-
-	currentGlyph := ui.NewMemo(func() *ui.SVG {
-		if displayOn.Get() {
-			return core.readOnIcon()
-		}
-		return core.readOffIcon()
-	})
-	currentText := ui.NewMemo(func() string {
-		if displayOn.Get() {
-			return core.readOnText()
-		}
-		return core.readOffText()
-	})
-
-	var (
-		lastPos float32
-		isRTL   bool
-	)
-	ui.DynamicOn(core.widthMemo.Get, func(width float32) {
-		track := choiceface.SwitchTrack(core.el, choiceface.SwitchTrackOptions{
-			Width:              width,
-			Height:             switchTrackHeight,
-			ThumbSize:          switchThumbSize,
-			OnReader:           onReader,
-			PressedReader:      core.pressedSig,
-			DraggingReader:     core.draggingSig,
-			DragPosReader:      core.dragPosSig,
-			BusyReader:         busyReader,
-			DisabledReader:     core.effectiveDisabled,
-			ReduceMotionReader: core.reduced,
-			Colors: func(pos float32, disabled bool) choiceface.SwitchColors {
-				lastPos = pos
-				tok := core.tokens.Get()
-				return computeSwitchColors(
-					tok,
-					tok.Native,
-					pos,
-					disabled,
-					core.readInvalid(),
-					core.readOnColor(),
-					core.readOffColor(),
-				)
-			},
-			TrackContent: func(ink ui.Reader[s.Color]) {
-				ui.Show(func() bool {
-					on := displayOn.Get()
-					text, glyph := core.readOffText(), core.readOffIcon()
-					if on {
-						text, glyph = core.readOnText(), core.readOnIcon()
-					}
-					return text != "" || (core.readTrackIcon() && glyph != nil)
-				}, func() {
-					ui.Row().Style(
-						s.Position(s.Absolute),
-						s.Top(0),
-						s.Height(switchTrackHeight),
-						s.Gap(4),
-						s.Align(s.Center),
-						s.Dynamic(func() s.Attr {
-							if displayOn.Get() {
-								return s.InsetStart(6)
-							}
-							return s.InsetStart(26)
-						}),
-					).AccessHidden(true).Children(func() {
-
-						ui.Show(func() bool {
-							return core.readTrackIcon() && currentGlyph.Get() != nil
-						}, func() {
-							ui.DynamicOn(currentGlyph.Get, func(g *ui.SVG) {
-								if g == nil {
-									return
-								}
-								ui.Icon(g).Style(
-									s.Width(14),
-									s.Height(14),
-									s.Dynamic(func() s.Attr { return s.TextColor(ink.Get()) }),
-								).AccessHidden(true)
-							})
-						})
-
-						ui.Show(func() bool { return currentText.Get() != "" }, func() {
-							ui.Text(currentText.Get).Style(
-								s.SingleLine(true),
-								s.Dynamic(func() s.Attr {
-									return s.Of(
-										s.FontSize(core.tokens.Get().Typography.Caption),
-										s.TextColor(ink.Get()),
-									)
-								}),
-							).AccessHidden(true)
-						})
-					})
-				})
-			},
-			ThumbContent: func(ink ui.Reader[s.Color]) {
-				ui.Show(core.readBusy, func() {
-					ui.Show(core.reduced.Get, func() {
-						ui.Icon(icons.LoaderCircle()).Style(
-							s.Width(14),
-							s.Height(14),
-							s.Dynamic(func() s.Attr { return s.TextColor(ink.Get()) }),
-						).AccessHidden(true)
-					})
-
-					ui.Show(func() bool { return !core.reduced.Get() }, func() {
-						busyArc(ink, core.effectiveDisabled, core.reduced)
-					})
-				})
-				ui.Show(func() bool {
-					if core.readBusy() || core.readTrackIcon() {
-						return false
-					}
-					if displayOn.Get() {
-						return core.readOnIcon() != nil
-					}
-					return core.readOffIcon() != nil
-				}, func() {
-					ui.DynamicOn(currentGlyph.Get, func(g *ui.SVG) {
-						if g == nil {
-							return
-						}
-						ui.Icon(g).Style(
-							s.Width(14),
-							s.Height(14),
-							s.Dynamic(func() s.Attr { return s.TextColor(ink.Get()) }),
-						).AccessHidden(true)
-					})
-				})
-			},
-		})
-		*core.trackEl = track
-
-		c := ui.Current()
-		isRTL = ui.Untrack(func() bool { return mount.Direction(c, track) == ui.RightToLeft })
-		readers.WatchSnapshot(func() ui.Direction { return mount.Direction(c, track) }, func(next, _ ui.Direction) {
-			isRTL = next == ui.RightToLeft
-		})
-
-		// Resolve symbolic colors and theme tokens against the live painter theme
-		// on the very first frame after a dynamic ui.Themed subtree update, before
-		// hostProbe's coalesced Post commits tokens.
-		track.DrawOver(func(p *ui.Painter, r ui.Rect) {
-			pt := p.Theme()
-			if pt == nil || r.W <= 0 || r.H <= 0 || paintutil.MatchesNativeTheme(pt, core.tokens.Peek()) {
-				return
-			}
-			liveTok := theme.TokensPtrFor(pt)
-			dis := p.Disabled() || core.effectiveDisabled.Peek()
-			inv := ui.Untrack(core.readInvalid)
-			cols := computeSwitchColors(
-				liveTok,
-				pt,
-				lastPos,
-				dis,
-				inv,
-				sampleColor(core.readOnColor),
-				sampleColor(core.readOffColor),
-			)
-			if cols.Track.A != 0 {
-				p.Fill(r, cols.Track, switchTrackRadius)
-			}
-			if cols.Edge.A != 0 {
-				p.Border(r, cols.Edge, theme.BorderWidthBase, switchTrackRadius)
-			}
-			inset := (switchTrackHeight - switchThumbSize) / 2
-			travel := max(float32(0), r.W-switchThumbSize-2*inset)
-			thumbStart := inset + lastPos*travel
-			thumbX := r.X + thumbStart
-			if isRTL {
-				thumbX = r.X + r.W - thumbStart - switchThumbSize
-			}
-			thumbRect := ui.Rect{
-				X: thumbX,
-				Y: r.Y + inset,
-				W: switchThumbSize,
-				H: switchThumbSize,
-			}
-			if cols.Thumb.A != 0 {
-				p.Fill(thumbRect, cols.Thumb, switchThumbSize/2)
-			}
-			if paintTrackFocusRing && !p.Disabled() && !dis && !ui.Untrack(core.readBusy) && core.el.Valid() && ui.Untrack(core.el.FocusVisible) {
-				liveTok.PaintFocusRing(p, r, switchTrackRadius, inv)
-			}
-		})
-
-		if paintTrackFocusRing {
-			var ringBox ui.Element
-			track.Children(func() {
-				ringBox = ui.Box().
-					Style(paintutil.CanvasStyle).
-					PassThrough(true).
-					IgnoreInput(true).
-					AccessHidden(true).
-					DimDisabled(false).
-					Draw(func(p *ui.Painter, r ui.Rect) {
-						if p.Disabled() || !ui.Untrack(core.el.FocusVisible) || ui.Untrack(core.readBusy) || core.effectiveDisabled.Peek() {
-							return
-						}
-						tok := core.tokens.Peek()
-						if pt := p.Theme(); pt != nil && !paintutil.MatchesNativeTheme(pt, tok) {
-							tok = theme.TokensPtrFor(pt)
-						}
-						tok.PaintFocusRing(p, r, switchTrackRadius, ui.Untrack(core.readInvalid))
-					})
-			})
-			ringInit := false
-			readers.WatchSnapshot(func() [4]any {
-				return [4]any{
-					core.el.FocusVisible(),
-					core.effectiveDisabled.Get(),
-					core.readBusy(),
-					[2]any{core.readInvalid(), core.tokens.Get()},
-				}
-			}, func(_ [4]any, _ [4]any) {
-				if ringInit && ringBox.Valid() {
-					ringBox.Repaint()
-				}
-				ringInit = true
-			})
-		}
-	})
-}
-
-func computeSwitchColors(
-	tok *theme.Tokens,
-	pt *ui.Theme,
-	pos float32,
-	disabled, invalid bool,
-	rawOn, rawOff s.Color,
-) choiceface.SwitchColors {
-	if disabled {
-		return choiceface.SwitchColors{
-			Track:           tok.Disabled.Surface,
-			Thumb:           tok.Disabled.Icon,
-			Edge:            tok.Disabled.Border,
-			ContentInk:      tok.Disabled.Text,
-			ThumbContentInk: tok.Disabled.Surface,
-		}
-	}
-	onColor := resolveColorWithTheme(pt, tok, rawOn)
-	offColor := resolveColorWithTheme(pt, tok, rawOff)
-	active, onInk := tok.Action.Primary, tok.Action.OnPrimary
-	onThumb := onInk
-	inactive, offInk, offThumb := tok.Surface.Inset, tok.Text.Primary, tok.Border.Control
-	if tok.Traits.FlatRestingSurfaces {
-		if onColor.A == 0 {
-			active, onInk, onThumb = tok.Text.Primary, tok.Surface.Canvas, tok.Surface.Canvas
-		}
-		if offColor.A == 0 {
-			inactive, offThumb = tok.Surface.Canvas, tok.Text.Muted
-		}
-	}
-	if onColor.A != 0 || active.A != 255 {
-		if onColor.A != 0 {
-			active = onColor
-		}
-		active, onInk = checkbox.StateColorsFor(tok, active)
-		onThumb = switchOnThumbColor(*tok, active, onInk)
-	}
-	if offColor.A != 0 {
-		inactive, offInk = checkbox.StateColorsFor(tok, offColor)
-		offThumb = switchOnThumbColor(*tok, inactive, offInk)
-	}
-	trackColor := inactive.Mix(active, pos)
-	backdrop := theme.Composite(trackColor, tok.Surface.Canvas)
-	ink, thumb := switchInks(backdrop, offInk, offThumb, onInk, onThumb, pos)
-	edge := tok.Border.Control.Alpha(1 - pos)
-	if offColor.A != 0 {
-		edge = s.Transparent
-	}
-	if invalid {
-		edge = tok.Status.Danger.Mark
-	}
-	thumbRim := tok.Border.Control
-	if tok.Traits.StrokeElevation {
-		thumbRim = tok.Text.Primary
-	}
-	var glow s.Color
-	var thumbShadow theme.ShadowSpec
-	if !tok.Traits.SuppressShadows {
-		thumbShadow = tok.Shadow.Subtle
-		if invalid {
-			glow = tok.Status.Danger.Mark
-		} else {
-			glow = tok.Border.Strong.Mix(active, pos)
-		}
-	}
-	return choiceface.SwitchColors{
-		Track:           trackColor,
-		Thumb:           thumb,
-		Edge:            edge,
-		ContentInk:      ink,
-		ThumbContentInk: backdrop,
-		ThumbRim:        thumbRim,
-		ThumbShadow:     thumbShadow,
-		PressGlow:       glow,
-	}
-}
-
-func switchOnThumbColor(tok theme.Tokens, track, fallbackInk s.Color) s.Color {
-	white := tok.Status.Neutral.OnFill
-	if theme.ContrastRatio(white, track) >= theme.ContrastNonText {
-		return white
-	}
-	return fallbackInk
-}
-
-func switchInks(backdrop, offInk, offThumb, onInk, onThumb s.Color, pos float32) (ink, thumb s.Color) {
-	switch pos {
-	case 0:
-		return offInk, paintutil.FitInk(offThumb, backdrop, theme.ContrastNonText, offInk)
-	case 1:
-		return onInk, paintutil.FitInk(onThumb, backdrop, theme.ContrastNonText, onInk)
-	default:
-		return theme.ContrastInk(backdrop, offInk, onInk), paintutil.FitAnimatedInk(backdrop, offThumb, onThumb, theme.ContrastNonText)
-	}
-}
-
-func switchWidth(c *ui.Context, font string, captionSize float32, onText, offText string, trackIcon bool, onIcon, offIcon *ui.SVG) float32 {
-	textWidth := float32(0)
-	for _, label := range [2]string{onText, offText} {
-		if label == "" {
-			continue
-		}
-		w := measureTextIn(c, label, font, captionSize)
-		textWidth = max(textWidth, w)
-	}
-	contentWidth := textWidth
-	if trackIcon && (onIcon != nil || offIcon != nil) {
-		contentWidth += 14
-		if textWidth > 0 {
-			contentWidth += 4
-		}
-	}
-	return max(float32(44), 24+contentWidth+12)
 }

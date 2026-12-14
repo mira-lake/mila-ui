@@ -14,12 +14,12 @@ import (
 // Items can also be passed directly to Stepper without adopting this helper.
 //
 // A zero-value State is ready to use and safe outside an active window;
-// StepItems, Current, and Version initialize their reactive version signal on
-// first read so reactive bindings created before the first mutation observe
-// subsequent Replace, Update, SetCurrent, and Notify calls.
+// StepItems and Current initialize their reactive version signal on first read
+// so reactive bindings created before the first mutation observe subsequent
+// Replace, Update, and SetCurrent calls.
 type State struct {
-	Items     []StepItem
-	CurrentID string
+	items     []StepItem
+	currentID string
 
 	ver *ui.Signal[uint64]
 }
@@ -42,17 +42,7 @@ func (s *State) bump() {
 	sig.Set(sig.Peek() + 1)
 }
 
-// Version returns the monotonic mutation revision of s and registers a reactive
-// dependency when read inside a tracked scope. Safe to call on nil or outside
-// an active window.
-func (s *State) Version() uint64 {
-	if s == nil {
-		return 0
-	}
-	return s.ensureVer().Get()
-}
-
-// StepItems returns a cloned snapshot of s.Items and registers a reactive
+// StepItems returns a cloned snapshot of the steps and registers a reactive
 // dependency on first tracked read. Pass model.StepItems directly to Stepper
 // to drive reactive updates. Safe to call on nil or outside an active window.
 func (s *State) StepItems() []StepItem {
@@ -60,27 +50,18 @@ func (s *State) StepItems() []StepItem {
 		return nil
 	}
 	_ = s.ensureVer().Get()
-	return slices.Clone(s.Items)
+	return slices.Clone(s.items)
 }
 
-// Current returns s.CurrentID and registers a reactive dependency on first
-// tracked read. Pass model.Current to Options.CurrentIDFunc to drive reactive
+// Current returns the current step ID and registers a reactive dependency on
+// first tracked read. Pass model.Current to Options.Current to drive reactive
 // highlight updates. Safe to call on nil or outside an active window.
 func (s *State) Current() string {
 	if s == nil {
 		return ""
 	}
 	_ = s.ensureVer().Get()
-	return s.CurrentID
-}
-
-// Notify publishes direct edits to Items or CurrentID to reactive subscribers.
-// Safe to call on nil or outside an active window.
-func (s *State) Notify() {
-	if s == nil {
-		return
-	}
-	s.bump()
+	return s.currentID
 }
 
 // Replace adopts a complete snapshot after validating unique, nonempty IDs and
@@ -101,24 +82,24 @@ func (s *State) Replace(items []StepItem, currentID string) error {
 	if currentID != "" && !seen[currentID] {
 		return fmt.Errorf("current step %q is not in the supplied plan", currentID)
 	}
-	s.Items = slices.Clone(items)
-	s.CurrentID = currentID
+	s.items = slices.Clone(items)
+	s.currentID = currentID
 	s.bump()
 	return nil
 }
 
 // Update replaces one original step's supplied state and detail. An empty detail
 // explicitly clears it. Missing IDs return false without changing another step.
-// This does not move CurrentID or infer other steps' completion; unknown states
-// retain the StatusIndicator unknown presentation. It executes no task.
+// This does not move the current step or infer other steps' completion; unknown
+// states retain the StatusIndicator unknown presentation. It executes no task.
 func (s *State) Update(id string, state status.State, detail string) bool {
 	if s == nil {
 		return false
 	}
-	for i := range s.Items {
-		if s.Items[i].ID == id {
-			s.Items[i].State = state
-			s.Items[i].Detail = detail
+	for i := range s.items {
+		if s.items[i].ID == id {
+			s.items[i].State = state
+			s.items[i].Detail = detail
 			s.bump()
 			return true
 		}
@@ -134,13 +115,13 @@ func (s *State) SetCurrent(id string) bool {
 		return false
 	}
 	if id == "" {
-		s.CurrentID = ""
+		s.currentID = ""
 		s.bump()
 		return true
 	}
-	for _, item := range s.Items {
+	for _, item := range s.items {
 		if item.ID == id {
-			s.CurrentID = id
+			s.currentID = id
 			s.bump()
 			return true
 		}

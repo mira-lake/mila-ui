@@ -11,7 +11,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -22,33 +24,19 @@ type SearchOption struct{ ID, Label, Group string }
 // SearchOptions describes availability independently from the current value.
 // Loading and Error suppress candidates unless RetainOptions is explicit;
 // neither changes the selection. OnSelect receives the confirmed option ID on
-// explicit confirmation; query remains owned by the host.
-// Optional *Func fields override their static counterparts reactively when non-nil.
+// explicit confirmation; query remains owned by the host. Disable a search
+// picker by chaining Disabled on the returned *ui.TextInputElement or an ancestor.
 type SearchOptions struct {
-	Label             string
-	LabelFunc         func() string
-	Disabled          bool
-	DisabledFunc      func() bool
-	Loading           bool
-	LoadingFunc       func() bool
-	Error             string
-	ErrorFunc         func() string
-	Placeholder       string
-	PlaceholderFunc   func() string
-	LoadingText       string
-	LoadingTextFunc   func() string
-	ErrorPrefix       string
-	ErrorPrefixFunc   func() string
-	EmptyText         string
-	EmptyTextFunc     func() string
-	RetainOptions     bool
-	RetainOptionsFunc func() bool
-	Detail            map[string]string
-	DetailFunc        func() map[string]string
-	BlockedReason     map[string]string
-	BlockedReasonFunc func() map[string]string
-	// QueryFunc optionally swaps the bound query *ui.Signal[string] reactively.
-	QueryFunc func() *ui.Signal[string]
+	Label         prop.Text
+	Loading       prop.Bool
+	Error         prop.Text
+	Placeholder   prop.Text
+	LoadingText   prop.Text
+	ErrorPrefix   prop.Text
+	EmptyText     prop.Text
+	RetainOptions bool
+	Detail        func() map[string]string
+	BlockedReason func() map[string]string
 	// OnSelect runs when the user explicitly confirms an enabled option.
 	OnSelect func(id string)
 }
@@ -92,24 +80,14 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 	c := ui.Current()
 	winSize := c.Size()
 	alive := true
+	writable := query != nil
 
-	readQuerySig, queryDyn, _ := readers.Initial(query, o.QueryFunc)
 	snapMemo, readRaw := newOptionSnapshot(options, func(items []SearchOption) pickercore.OptionCatalog { return searchOptionCatalog{options: items} })
+	readDetail := mapOpt(o.Detail)
+	readBlocked := mapOpt(o.BlockedReason)
 
-	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
-	readDisabled, disDyn, initDis := readers.InitialBool(o.Disabled, o.DisabledFunc)
-	readLoading, _, _ := readers.InitialBool(o.Loading, o.LoadingFunc)
-	readError, _, _ := readers.InitialString(o.Error, o.ErrorFunc)
-	readPlaceholder, _, _ := readers.InitialString(o.Placeholder, o.PlaceholderFunc)
-	readLoadingText, _, _ := readers.InitialString(o.LoadingText, o.LoadingTextFunc)
-	readErrorPrefix, _, _ := readers.InitialString(o.ErrorPrefix, o.ErrorPrefixFunc)
-	readEmptyText, _, _ := readers.InitialString(o.EmptyText, o.EmptyTextFunc)
-	readRetain, _, _ := readers.InitialBool(o.RetainOptions, o.RetainOptionsFunc)
-	readDetail, _ := mapOpt(o.Detail, o.DetailFunc)
-	readBlocked, _ := mapOpt(o.BlockedReason, o.BlockedReasonFunc)
-
-	copyOr := func(read func() string, key string) string {
-		if txt := read(); txt != "" {
+	copyOr := func(read prop.Text, key string) string {
+		if txt := prop.ReadText(read); txt != "" {
 			return txt
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
@@ -120,11 +98,11 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 	activeIDSig := ui.NewSignal("").OwnedWrite()
 	ss := &pickerScratch{}
 
-	var editor *swappableQueryEditor
+	var in *ui.TextInputElement
+	var preedit *overlay.PreeditTracker
+	var dis *pickerDisabled
 	var rowEls map[string]ui.Element
-	var ptrMoved bool
-	var lastPtrX, lastPtrY float32
-	var hasPtrSample bool
+	var ptrGate overlay.PointerMotionGate
 
 	closePopup := func() {
 		openSig.Set(false)
@@ -139,78 +117,51 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 		rowEls = nil
 	})
 
-	isWritable := func() bool {
-		return readQuerySig() != nil
-	}
-	isWritablePeek := func() bool {
-		return ui.Untrack(readQuerySig) != nil
-	}
-
-	var in *ui.TextInputElement
-	var probe *paintutil.ControlProbe
-	var tokens ui.Reader[*theme.Tokens]
-	var disReader readers.Pair[bool]
-
-	editor = mountSwappableQueryEditor(
-		readQuerySig,
-		queryDyn,
-		func(_ string) {
-			if !alive || !isWritablePeek() || disReader.Peek() || probe.IsDisabledSync() {
+	ownerBox, in := input.QueryEditor(query, input.QueryOptions{
+		OnEdit: func(_ string) {
+			if !alive || !writable || dis.Peek() || dis.syncNow() {
 				return
 			}
 			if in != nil && in.Valid() && ui.Untrack(in.Element.Focused) {
 				filterActiveSig.Set(true)
-				ptrMoved = false
-				hasPtrSample = false
+				ptrGate.Reset()
 				openSig.Set(true)
 			}
 		},
-		func(_ *ui.Signal[string]) {
-			closePopup()
-		},
-		nil,
-	)
+	})
+	hub := overlay.NewInputHub()
+	ownerBox.ObserveInput(func(ev ui.InputEvent) {
+		hub.Dispatch(ev)
+	})
+	preedit = overlay.TrackPreeditOn(in, hub, nil)
+	composingNow := func() bool {
+		return (preedit != nil && preedit.Marked()) || (in != nil && in.Valid() && ui.Untrack(in.Composing))
+	}
 
-	in = editor.input
 	input.StyleInput(in)
 
-	// Place internal disabling on editor.ownerBox so caller-chained
-	// in.Disabled(...) stays completely independent of internal DisabledFunc
-	// and QueryFunc nil transitions.
-	editor.ownerBox.DimDisabled(false)
-	if o.QueryFunc == nil && query == nil {
-		editor.ownerBox.Disabled(true)
-	} else if o.QueryFunc != nil || disDyn {
-		editor.ownerBox.Disabled(func() bool {
-			return !isWritable() || readDisabled()
-		})
-	} else if initDis {
-		editor.ownerBox.Disabled(true)
+	// Place nil-query fallback disabling on ownerBox (an ancestor of returned in)
+	// so caller-chained in.Disabled(...) stays completely independent.
+	ownerBox.DimDisabled(false)
+	if !writable {
+		ownerBox.Disabled(true)
 	}
 
 	in.AutoComplete(ui.AutoCompleteList)
 	in.Placeholder(func() string {
-		return copyOr(readPlaceholder, "searchSelectPlaceholder")
+		return copyOr(o.Placeholder, "searchSelectPlaceholder")
 	})
 	in.Role(ui.RoleComboBox).
 		Expanded(openSig).
-		Busy(readLoading).
 		DimDisabled(false)
-	if labelDyn {
-		in.Label(readLabel)
-	} else if initLabel != "" {
-		in.Label(initLabel)
+	if o.Loading != nil {
+		in.Busy(o.Loading)
 	}
+	mount.BindLabel(in.Element, o.Label)
 
-	probe = paintutil.ObserveControl(in.Element, in.Element, true, func() bool {
-		return !isWritable() || readDisabled()
-	})
-	tokens = probe.Tokens()
+	tokens := paintutil.ObserveTheme(in.Element)
+	dis = newPickerDisabled(in.Element, writable)
 	dirReader := mount.WatchDirection(c, in.Element)
-	disReader = readers.Pair[bool]{
-		Read:   func() bool { return !isWritable() || readDisabled() || probe.Get() },
-		Sample: func() bool { return !isWritablePeek() || ui.Untrack(readDisabled) || probe.Peek() },
-	}
 
 	var available func() bool
 
@@ -218,10 +169,9 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 		if !openSig.Get() {
 			return &popupSnapshot{}
 		}
-		loading := readLoading()
-		errText := readError()
-		retain := readRetain()
-		if (loading || errText != "") && !retain {
+		loading := prop.ReadBool(o.Loading)
+		errText := prop.ReadText(o.Error)
+		if (loading || errText != "") && !o.RetainOptions {
 			return &popupSnapshot{suppressed: true}
 		}
 		snap := snapMemo.Get()
@@ -230,22 +180,23 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 		cat := searchOptionCatalog{options: snap.list, detail: detail, blocked: blocked}
 		unique := snap.popupIndices(ss)
 		var q pickercore.Query
-		if filterActiveSig.Get() {
-			q = ss.queryCache.Compile(editor.Text())
+		var qt string
+		if filterActiveSig.Get() && query != nil {
+			qt = query.Get()
+			q = ss.queryCache.Compile(qt)
 		} else {
 			ss.queryCache.Clear()
 		}
 		filtered := pickercore.FilterOptions(&cat, unique, q, &ss.scratch)
-		return buildPopupSnapshot(&cat, filtered, q)
+		return buildPopupSnapshot(&cat, filtered, q, qt)
 	}, samePopupSnapshot)
 
 	openWith := func(filtering bool, dir int) {
-		if !alive || !isWritablePeek() || disReader.Peek() || c.WindowHidden().Peek() {
+		if !alive || !writable || dis.Peek() || c.WindowHidden().Peek() {
 			return
 		}
 		filterActiveSig.Set(filtering)
-		ptrMoved = false
-		hasPtrSample = false
+		ptrGate.Reset()
 		openSig.Set(true)
 		fs := filteredMemo.Peek()
 		if len(fs.enabledIDs) == 0 || dir == 0 {
@@ -288,8 +239,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 			next = min(max(at+dir, 0), len(fs.enabledIDs)-1)
 		}
 		id := fs.enabledIDs[next]
-		ptrMoved = false
-		hasPtrSample = false
+		ptrGate.Reset()
 		activeIDSig.Set(id)
 		if row, ok := rowEls[id]; ok && row.Valid() {
 			row.ScrollIntoView(ui.ScrollIntoViewOptions{})
@@ -297,12 +247,12 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 	}
 
 	confirmID := func(id string) {
-		if !alive || !isWritablePeek() || id == "" {
+		if !alive || !writable || id == "" {
 			return
 		}
 		ui.Flush()
-		if !openSig.Peek() || c.WindowHidden().Peek() || disReader.Peek() || probe.IsDisabledSync() {
-			if probe.IsDisabledSync() {
+		if !openSig.Peek() || c.WindowHidden().Peek() || dis.Peek() || dis.syncNow() {
+			if dis.syncNow() {
 				closePopup()
 			}
 			return
@@ -313,14 +263,11 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 		if in.Valid() && !in.InView(ui.InViewOptions{}).Peek() {
 			return
 		}
-		if !mount.FocusedEnabled(in.Element, probe) {
+		if !mount.FocusedEnabled(in.Element, dis) {
 			closePopup()
 			return
 		}
-		loading := ui.Untrack(readLoading)
-		errText := ui.Untrack(readError)
-		retain := ui.Untrack(readRetain)
-		if (loading || errText != "") && !retain {
+		if (readers.PeekBool(o.Loading) || readers.PeekText(o.Error) != "") && !o.RetainOptions {
 			return
 		}
 		live := readers.UntrackValue(readRaw)
@@ -363,7 +310,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 	}, slices.Equal)
 
 	in.Element.OnClick(func() {
-		if !alive || !isWritablePeek() || disReader.Peek() || probe.IsDisabledSync() {
+		if !alive || !writable || dis.Peek() || dis.syncNow() {
 			return
 		}
 		if !openSig.Peek() {
@@ -381,10 +328,10 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 	})
 
 	in.Element.OnKey(func(k ui.KeyEvent) bool {
-		if !alive || !isWritablePeek() || disReader.Peek() {
+		if !alive || !writable || dis.Peek() {
 			return false
 		}
-		composing := editor.ComposingNow()
+		composing := composingNow()
 		switch k.Key {
 		case ui.KeyDown:
 			if k.Mods != 0 || composing {
@@ -451,7 +398,7 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 	ui.Show(openSig, func() {
 		available = overlay.WatchAnchorWith(in.Element, overlay.WatchAnchorOptions{
 			Open:     openSig,
-			Disabled: disReader,
+			Disabled: dis,
 			Discard: func() {
 				closePopup()
 				releasePopupFocus(c, in != nil && in.Valid() && ui.Untrack(in.Element.Focused))
@@ -475,41 +422,19 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 			})
 
 			panel.Role(ui.RoleListBox).KeepFocus()
-			if labelDyn {
-				panel.Label(readLabel)
-			} else if initLabel != "" {
-				panel.Label(initLabel)
-			}
-			panel.Direction(dirReader.Peek())
-			readers.WatchSnapshot(dirReader.Get, func(next, _ ui.Direction) {
-				if panel.Valid() {
-					panel.Direction(next)
-				}
-			})
-			panel.MaterialFunc(func() ui.Material {
-				return tokens.Get().FloatingMaterial()
-			})
-			panel.Style(s.Dynamic(func() s.Attr {
-				tok := *tokens.Get()
-				sz := winSize.Get()
-				return s.Of(
-					tok.FloatingStyle(),
-					s.MinWidth(0),
-					s.Width(min(float32(480), max(float32(0), sz.Width-40))),
-					s.Padding(4),
-				)
-			}))
+			mount.BindLabel(panel, o.Label)
+			mount.MirrorDirection(panel, dirReader)
+			paintutil.FloatingSurface(panel, tokens)
+			panel.Style(
+				s.MinWidth(0),
+				s.Width(func() float32 {
+					return min(float32(480), max(float32(0), winSize.Get().Width-40))
+				}),
+				s.Padding(4),
+			)
 
 			panel.OnPointerMove(func(x, y float32) {
-				if !hasPtrSample {
-					lastPtrX, lastPtrY = x, y
-					hasPtrSample = true
-					return
-				}
-				if overlay.PointerMoved(x, y, lastPtrX, lastPtrY, 0) {
-					lastPtrX, lastPtrY = x, y
-					ptrMoved = true
-				}
+				ptrGate.MoveWithin(x, y, 0)
 			})
 
 			panel.OnPressOutside(func() {
@@ -519,45 +444,44 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 			})
 
 			panel.OverlayShortcut(0, ui.KeyEscape, func() {
-				if !alive || !openSig.Peek() || editor.ComposingNow() {
+				if !alive || !openSig.Peek() || composingNow() {
 					return
 				}
 				closePopup()
 			})
 
-			ui.ScrollView().Style(s.Dynamic(func() s.Attr {
-				sz := winSize.Get()
-				return s.Of(s.Width(s.Fill), s.MaxHeight(min(float32(280), max(float32(0), sz.Height-24))))
-			})).Children(func() {
-				ui.Show(readLoading, func() {
-					ui.Text(func() string {
-						return copyOr(readLoadingText, "searchSelectLoading")
-					}).Style(s.Dynamic(func() s.Attr {
-						return s.Of(s.Padding(8, 12), s.TextColor(tokens.Get().Text.Muted))
-					}))
-				})
+			ui.ScrollView().Style(
+				s.Width(s.Fill),
+				s.MaxHeight(func() float32 {
+					return min(float32(280), max(float32(0), winSize.Get().Height-24))
+				}),
+			).Children(func() {
+				if o.Loading != nil {
+					ui.Show(o.Loading, func() {
+						ui.Text(func() string {
+							return copyOr(o.LoadingText, "searchSelectLoading")
+						}).Style(s.Padding(8, 12), paintutil.MutedText(tokens))
+					})
+				}
 
-				hasErr := ui.NewMemo(func() bool { return readError() != "" })
-				ui.Show(hasErr, func() {
-					ui.Text(func() string {
-						errText := readError()
-						if pref := readErrorPrefix(); pref != "" {
-							return pref + errText
-						}
-						return i18n.TextFor(i18n.ResolveLocaleIn(c), "searchSelectError", map[string]any{"error": errText})
-					}).Style(s.Dynamic(func() s.Attr {
-						return s.Of(s.Padding(8, 12), s.TextColor(tokens.Get().Status.Danger.Text))
-					}))
-				})
+				if o.Error != nil {
+					hasErr := ui.NewMemo(func() bool { return o.Error() != "" })
+					ui.Show(hasErr, func() {
+						ui.Text(func() string {
+							errText := o.Error()
+							if pref := prop.ReadText(o.ErrorPrefix); pref != "" {
+								return pref + errText
+							}
+							return i18n.TextFor(i18n.ResolveLocaleIn(c), "searchSelectError", map[string]any{"error": errText})
+						}).Style(s.Padding(8, 12), paintutil.DangerText(tokens))
+					})
+				}
 
 				ui.Show(func() bool { return !filteredMemo.Get().suppressed }, func() {
 					selected := ui.NewSelector(ui.NewMemo(readSelectedID))
 					forPopupRows(filteredMemo.Get, func(r popupDisplayRow) {
 						if r.heading != "" {
-							ui.Text(r.heading).Style(s.Dynamic(func() s.Attr {
-								tok := *tokens.Get()
-								return s.Of(s.Padding(6, 12), s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-							}))
+							ui.Text(r.heading).Style(s.Padding(6, 12), paintutil.MutedCaption(tokens))
 							return
 						}
 						optID := r.id
@@ -580,10 +504,10 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 									mountMatchText(
 										tokens,
 										func() string { return readOpt().Label },
-										func() pickercore.Query { return filteredMemo.Get().query },
-										func(tok theme.Tokens) float32 { return tok.Typography.Body },
-										func(tok theme.Tokens) s.Color { return tok.Text.Muted },
-										func(tok theme.Tokens) s.Color { return tok.Text.Primary },
+										func() searchmatch.Query { return filteredMemo.Get().smQuery },
+										func(tok *theme.Tokens) float32 { return tok.Typography.Body },
+										func(tok *theme.Tokens) s.Color { return tok.Text.Muted },
+										func(tok *theme.Tokens) s.Color { return tok.Text.Primary },
 										readers.True,
 										true,
 										0,
@@ -593,19 +517,16 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 										mountMatchText(
 											tokens,
 											readOptDetail,
-											func() pickercore.Query { return filteredMemo.Get().query },
-											func(tok theme.Tokens) float32 { return tok.Typography.Caption },
-											func(tok theme.Tokens) s.Color { return tok.Text.Muted },
-											func(tok theme.Tokens) s.Color { return tok.Text.Primary },
+											func() searchmatch.Query { return filteredMemo.Get().smQuery },
+											func(tok *theme.Tokens) float32 { return tok.Typography.Caption },
+											func(tok *theme.Tokens) s.Color { return tok.Text.Muted },
+											func(tok *theme.Tokens) s.Color { return tok.Text.Primary },
 											readers.True,
 											true,
 											0,
 										)
 									})
-									ui.Text(readReason).Style(s.Dynamic(func() s.Attr {
-										tok := *tokens.Get()
-										return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-									}))
+									ui.Text(readReason).Style(paintutil.MutedCaption(tokens))
 								})
 								return
 							}
@@ -627,36 +548,60 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 								}
 							})
 
-							item.Style(s.Dynamic(func() s.Attr {
-								tok := *tokens.Get()
-								sel := readSelected()
-								hl := readHighlighted()
-								return s.Of(
-									s.Direction(s.Horizontal),
-									s.Padding(8, 12),
-									s.Radius(tok.Radius.Control),
-									s.Width(s.Fill),
-									s.MinWidth(0),
-									s.Align(s.Center),
-									s.Gap(theme.SpaceControl),
-									s.Background(tok.InteractiveSurface(sel, hl, false)),
-									s.TextColor(tok.Text.Primary),
-									s.Pressed(s.Background(tok.InteractiveSurface(sel, hl, true))),
-								)
-							}))
-
-							attachStrongHighlightBorder(
-								item,
-								tokens,
-								readHighlighted,
-								readers.False,
-								func() float32 { return tokens.Get().Radius.Control },
+							item.Style(
+								s.Direction(s.Horizontal),
+								s.Padding(8, 12),
+								s.Width(s.Fill),
+								s.MinWidth(0),
+								s.Align(s.Center),
+								s.Gap(theme.SpaceControl),
+								s.Dynamic(func() s.Attr {
+									tok := tokens.Get()
+									sel := readSelected()
+									hl := readHighlighted()
+									return s.Of(
+										s.Radius(tok.Radius.Control),
+										s.Background(tok.InteractiveSurface(sel, hl, false)),
+										s.TextColor(tok.Text.Primary),
+										s.Pressed(s.Background(tok.InteractiveSurface(sel, hl, true))),
+									)
+								}),
 							)
 
-							rowGuard := guardPickerPress(item, probe, disReader.Peek)
+							attachStrongHighlightBorder(item, tokens, readHighlighted, readers.False)
 
-							item.OnHover(func(in bool) {
-								if !in || !alive || !ptrMoved {
+							var (
+								primaryPressed bool
+								blockClick     bool
+							)
+							rowAlive := mount.Alive()
+							item.OnPointer(func(ev ui.PointerEvent) {
+								switch ev.Kind {
+								case ui.PointerPress:
+									if ev.Button == 0 {
+										primaryPressed = true
+										blockClick = false
+									}
+								case ui.PointerRelease:
+									if ev.Button == 0 {
+										if !primaryPressed {
+											blockClick = true
+											c.Post(func() {
+												if *rowAlive {
+													blockClick = false
+												}
+											})
+										}
+										primaryPressed = false
+									}
+								case ui.PointerCancel:
+									primaryPressed = false
+									blockClick = false
+								}
+							})
+
+							item.OnHover(func(inHover bool) {
+								if !inHover || !alive || !ptrGate.Moved() {
 									return
 								}
 								if activeIDSig.Peek() != optID {
@@ -668,29 +613,31 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 								if !alive {
 									return
 								}
-								if !rowGuard.AllowClick() {
-									if probe.IsDisabledSync() {
-										closePopup()
-									}
+								if blockClick {
+									blockClick = false
+									return
+								}
+								if dis.syncNow() {
+									closePopup()
 									return
 								}
 								confirmID(optID)
 							})
 
 							weightOnly := func() bool { return readSelected() || readHighlighted() }
-							supporting := func(tok theme.Tokens) s.Color {
+							supporting := func(tok *theme.Tokens) s.Color {
 								fill := tok.InteractiveSurface(readSelected(), readHighlighted(), false)
 								return selectRowSupportingInk(tok, fill)
 							}
-							primary := func(tok theme.Tokens) s.Color { return tok.Text.Primary }
+							primary := func(tok *theme.Tokens) s.Color { return tok.Text.Primary }
 
 							item.Children(func() {
 								ui.Column().Style(s.MinWidth(0), s.Grow(1), s.Gap(theme.SpaceMicro)).Children(func() {
 									mountMatchText(
 										tokens,
 										func() string { return readOpt().Label },
-										func() pickercore.Query { return filteredMemo.Get().query },
-										func(tok theme.Tokens) float32 { return tok.Typography.Body },
+										func() searchmatch.Query { return filteredMemo.Get().smQuery },
+										func(tok *theme.Tokens) float32 { return tok.Typography.Body },
 										primary,
 										primary,
 										weightOnly,
@@ -702,8 +649,8 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 										mountMatchText(
 											tokens,
 											readOptDetail,
-											func() pickercore.Query { return filteredMemo.Get().query },
-											func(tok theme.Tokens) float32 { return tok.Typography.Caption },
+											func() searchmatch.Query { return filteredMemo.Get().smQuery },
+											func(tok *theme.Tokens) float32 { return tok.Typography.Caption },
 											supporting,
 											primary,
 											weightOnly,
@@ -713,9 +660,10 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 									})
 								})
 								ui.Show(readSelected, func() {
-									ui.Text("✓").Style(s.Dynamic(func() s.Attr {
-										return s.Of(s.TextColor(tokens.Get().Selection.Mark), s.NoShrink(true))
-									}))
+									ui.Text("✓").Style(
+										s.TextColor(func() s.Color { return tokens.Get().Selection.Mark }),
+										s.NoShrink(true),
+									)
 								})
 							})
 						})
@@ -723,10 +671,8 @@ func mountSearchSelect(query *ui.Signal[string], readSelectedID func() string, o
 
 					ui.Show(func() bool { return len(filteredMemo.Get().keys) == 0 }, func() {
 						ui.Text(func() string {
-							return copyOr(readEmptyText, "searchSelectEmpty")
-						}).Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.Padding(8, 12), s.TextColor(tokens.Get().Text.Muted))
-						}))
+							return copyOr(o.EmptyText, "searchSelectEmpty")
+						}).Style(s.Padding(8, 12), paintutil.MutedText(tokens))
 					})
 				})
 			})

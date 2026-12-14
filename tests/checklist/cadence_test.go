@@ -21,10 +21,8 @@ func TestTodoRailCadence(t *testing.T) {
 		motion.Adopt(policy)
 		ui.Column().Style(s.Width(200)).Hidden(hidden).Children(func() {
 			ui.Show(mounted, func() {
-				checklist.TodoRail(checklist.TodoOptions{
-					ItemsFunc: func() []checklist.TodoItem {
-						return []checklist.TodoItem{{ID: "item", Status: status.Get()}}
-					},
+				checklist.TodoRail(func() []checklist.TodoItem {
+					return []checklist.TodoItem{{ID: "item", Status: status.Get()}}
 				})
 			})
 		})

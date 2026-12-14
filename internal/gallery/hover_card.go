@@ -241,11 +241,11 @@ func renderHoverCardInline(d *hoverCardDemo) {
 							Subtitle:  prop.Str("internal/http/router.go"),
 							Monospace: true,
 							Status: func() {
-								diffviewer.DiffStats(diffviewer.DiffStatsOptions{
+								diffviewer.DiffStats(diffviewer.DiffCounts{
 									Added:   48,
 									Deleted: 11,
 									Status:  diffviewer.StatsComplete,
-								})
+								}, diffviewer.DiffStatsOptions{})
 							},
 							Body: prop.Str(hoverCardCopy(locale, "RefFileBody")),
 							Metrics: []hovercard.Metric{

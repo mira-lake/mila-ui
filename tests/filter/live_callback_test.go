@@ -23,11 +23,10 @@ func TestMenuChoiceResolvesImmutableIDAcrossOptionMutation(t *testing.T) {
 			fsSig := ui.NewSignalFunc(fs, nil)
 			h := testkit.New(t, func() {
 				filter.Editor(&state, values, fsSig, filter.Options{
-					MenuStyle:    menu.style,
-					ReduceMotion: true,
-					OnChange:     func(next []filter.Condition) { values.Set(next) },
+					MenuStyle: menu.style,
+					OnChange:  func(next []filter.Condition) { values.Set(next) },
 				})
-			}, testkit.WithSize(1000, 520))
+			}, testkit.WithSize(1000, 520), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 
 			click(t, h.Tester, menu.trigger, "Add filter")
@@ -53,11 +52,10 @@ func TestMenuChoiceResolvesImmutableIDAcrossOptionMutation(t *testing.T) {
 			fsSig := ui.NewSignalFunc(fs, nil)
 			h := testkit.New(t, func() {
 				filter.Editor(&state, values, fsSig, filter.Options{
-					MenuStyle:    menu.style,
-					ReduceMotion: true,
-					OnChange:     func(next []filter.Condition) { values.Set(next) },
+					MenuStyle: menu.style,
+					OnChange:  func(next []filter.Condition) { values.Set(next) },
 				})
-			}, testkit.WithSize(1000, 520))
+			}, testkit.WithSize(1000, 520), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 
 			click(t, h.Tester, menu.trigger, "Add filter")
@@ -83,11 +81,10 @@ func TestMenuChoiceResolvesImmutableIDAcrossOptionMutation(t *testing.T) {
 			changes := 0
 			h := testkit.New(t, func() {
 				filter.Editor(&state, values, fsSig, filter.Options{
-					MenuStyle:    menu.style,
-					ReduceMotion: true,
-					OnChange:     func(next []filter.Condition) { values.Set(next); changes++ },
+					MenuStyle: menu.style,
+					OnChange:  func(next []filter.Condition) { values.Set(next); changes++ },
 				})
-			}, testkit.WithSize(1000, 520))
+			}, testkit.WithSize(1000, 520), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 
 			click(t, h.Tester, menu.trigger, "Add filter")
@@ -114,11 +111,10 @@ func TestMenuChoiceResolvesImmutableIDAcrossOptionMutation(t *testing.T) {
 			changes := 0
 			h := testkit.New(t, func() {
 				filter.Editor(&state, values, fsSig, filter.Options{
-					MenuStyle:    menu.style,
-					ReduceMotion: true,
-					OnChange:     func(next []filter.Condition) { values.Set(next); changes++ },
+					MenuStyle: menu.style,
+					OnChange:  func(next []filter.Condition) { values.Set(next); changes++ },
 				})
-			}, testkit.WithSize(1000, 520))
+			}, testkit.WithSize(1000, 520), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 
 			click(t, h.Tester, menu.trigger, "Add filter")
@@ -149,11 +145,10 @@ func TestMenuChoiceResolvesImmutableIDAcrossOptionMutation(t *testing.T) {
 			changes := 0
 			h := testkit.New(t, func() {
 				filter.Editor(&state, values, fsSig, filter.Options{
-					MenuStyle:    menu.style,
-					ReduceMotion: true,
-					OnChange:     func(next []filter.Condition) { values.Set(next); changes++ },
+					MenuStyle: menu.style,
+					OnChange:  func(next []filter.Condition) { values.Set(next); changes++ },
 				})
-			}, testkit.WithSize(1000, 520))
+			}, testkit.WithSize(1000, 520), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 
 			click(t, h.Tester, menu.trigger, "Add filter")

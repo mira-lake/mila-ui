@@ -241,13 +241,15 @@ func TestSidebarCodeConfigurationAndCache(t *testing.T) {
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package main\nfunc example(){\n"+code+"\n}", parser.AllErrors); err != nil {
 				t.Fatal(err)
 			}
-			wantSelection := "SelectedID: selectedID.Get(),"
-			wantNodes := "return model.Nodes, sidebar.Options{"
+			wantCall := "sidebar.Sidebar(nil, model.Nodes, sidebar.Options{"
+			wantSelection := "SelectedID: selectedID.Get"
+			wantDisabled := "}).Disabled(true)"
 			if index == projectNavigationFormIndex {
-				wantSelection = "SelectedID: selectedID,"
-				wantNodes = "return window.Get().nodes, o"
+				wantCall = "sidebar.Sidebar(nil, func() []sidebar.SidebarNode { return window.Get().nodes }, options)"
+				wantSelection = "SelectedID: func() string { changed.Get(); return selectedID }"
+				wantDisabled = "disabled := true"
 			}
-			for _, want := range []string{"sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {", wantNodes, wantSelection, "OnSelect: navigateOriginalDestination,"} {
+			for _, want := range []string{wantCall, wantSelection, "OnSelect: navigateOriginalDestination,"} {
 				if !strings.Contains(code, want) {
 					t.Fatalf("sidebar %d (%s) missing %q", index, language, want)
 				}
@@ -262,7 +264,7 @@ func TestSidebarCodeConfigurationAndCache(t *testing.T) {
 				t.Fatalf("unchanged source allocates: %v", allocs)
 			}
 			d.Disabled = true
-			if !strings.Contains(sidebarFormCode(index, &d, language), "Disabled: true") {
+			if !strings.Contains(sidebarFormCode(index, &d, language), wantDisabled) {
 				t.Fatal("source settings stale")
 			}
 			d.Disabled = false

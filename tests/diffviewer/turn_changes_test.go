@@ -13,9 +13,16 @@ import (
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func reducedTester(t testing.TB, view func(), w, h float32) *ui.Tester {
+	t.Helper()
+	return testkit.New(t, view, testkit.WithSize(w, h), testkit.WithoutTheme(), testkit.WithReduceMotion(true)).Tester
+}
 
 func sampleUnifiedDiff(oldSrc, newSrc string) *editor.DiffState {
 	d := &editor.DiffState{
@@ -37,26 +44,26 @@ func TestTurnChangesDefaultCollapsedTotalsAndIdle(t *testing.T) {
 			ID:    "a",
 			Path:  "ui/diffviewer/viewer.go",
 			Kind:  diffviewer.FileModified,
-			Stats: diffviewer.DiffStatsOptions{Added: 14, Deleted: 4, Status: diffviewer.StatsComplete},
+			Stats: diffviewer.DiffCounts{Added: 14, Deleted: 4, Status: diffviewer.StatsComplete},
 		},
 		{
 			ID:    "b",
 			Path:  "ui/diffviewer/turn_changes.go",
 			Kind:  diffviewer.FileAdded,
-			Stats: diffviewer.DiffStatsOptions{Added: 5, Deleted: 2, Status: diffviewer.StatsComplete},
+			Stats: diffviewer.DiffCounts{Added: 5, Deleted: 2, Status: diffviewer.StatsComplete},
 		},
 		{
 			ID:    "c",
 			Path:  "assets/preview.png",
 			Kind:  diffviewer.FileAdded,
-			Stats: diffviewer.DiffStatsOptions{Status: diffviewer.StatsBinary},
+			Stats: diffviewer.DiffCounts{Status: diffviewer.StatsBinary},
 		},
 	}
 
 	builds := 0
-	tt := tester(t, func() {
+	tt := reducedTester(t, func() {
 		builds++
-		diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{ReduceMotion: true})
+		diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{})
 	}, 620, 260)
 	tt.SetLocale("en")
 
@@ -90,38 +97,38 @@ func TestTurnChangesTotalHonestyAndSaturation(t *testing.T) {
 		{
 			name: "partial lowers bound",
 			files: []diffviewer.FileChange{
-				{Path: "a.go", Stats: diffviewer.DiffStatsOptions{Added: 10, Deleted: 1, Status: diffviewer.StatsComplete}},
-				{Path: "b.go", Stats: diffviewer.DiffStatsOptions{Added: 5, Deleted: 2, Status: diffviewer.StatsPartial}},
+				{Path: "a.go", Stats: diffviewer.DiffCounts{Added: 10, Deleted: 1, Status: diffviewer.StatsComplete}},
+				{Path: "b.go", Stats: diffviewer.DiffCounts{Added: 5, Deleted: 2, Status: diffviewer.StatsPartial}},
 			},
 			want: "≥ +15 −3",
 		},
 		{
 			name: "pending with counted becomes partial",
 			files: []diffviewer.FileChange{
-				{Path: "a.go", Stats: diffviewer.DiffStatsOptions{Added: 8, Deleted: 0, Status: diffviewer.StatsComplete}},
-				{Path: "b.go", Stats: diffviewer.DiffStatsOptions{Status: diffviewer.StatsPending}},
+				{Path: "a.go", Stats: diffviewer.DiffCounts{Added: 8, Deleted: 0, Status: diffviewer.StatsComplete}},
+				{Path: "b.go", Stats: diffviewer.DiffCounts{Status: diffviewer.StatsPending}},
 			},
 			want: "≥ +8 −0",
 		},
 		{
 			name: "binary only",
 			files: []diffviewer.FileChange{
-				{Path: "logo.png", Stats: diffviewer.DiffStatsOptions{Status: diffviewer.StatsBinary}},
+				{Path: "logo.png", Stats: diffviewer.DiffCounts{Status: diffviewer.StatsBinary}},
 			},
 			want: "Binary",
 		},
 		{
 			name: "pending only",
 			files: []diffviewer.FileChange{
-				{Path: "a.go", Stats: diffviewer.DiffStatsOptions{Status: diffviewer.StatsPending}},
+				{Path: "a.go", Stats: diffviewer.DiffCounts{Status: diffviewer.StatsPending}},
 			},
 			want: "Counting",
 		},
 		{
 			name: "uint64 saturates as partial lower bound",
 			files: []diffviewer.FileChange{
-				{Path: "a.go", Stats: diffviewer.DiffStatsOptions{Added: math.MaxUint64 - 2, Deleted: 1, Status: diffviewer.StatsComplete}},
-				{Path: "b.go", Stats: diffviewer.DiffStatsOptions{Added: 10, Deleted: 2, Status: diffviewer.StatsComplete}},
+				{Path: "a.go", Stats: diffviewer.DiffCounts{Added: math.MaxUint64 - 2, Deleted: 1, Status: diffviewer.StatsComplete}},
+				{Path: "b.go", Stats: diffviewer.DiffCounts{Added: 10, Deleted: 2, Status: diffviewer.StatsComplete}},
 			},
 			want: fmt.Sprintf("≥ +%d −3", uint64(math.MaxUint64)),
 		},
@@ -130,10 +137,9 @@ func TestTurnChangesTotalHonestyAndSaturation(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var state diffviewer.TurnChangesState
-			tt := tester(t, func() {
+			tt := reducedTester(t, func() {
 				diffviewer.TurnChanges(&state, tc.files, diffviewer.TurnChangesOptions{
-					Title:        "Summary",
-					ReduceMotion: true,
+					Title: prop.Str("Summary"),
 				})
 			}, 480, 120)
 			tt.SetLocale("en")
@@ -159,7 +165,7 @@ func TestTurnChangesExpandRowPreviewTrailingActionsAndFallback(t *testing.T) {
 			ID:    "viewer",
 			Path:  "ui/diffviewer/viewer.go",
 			Kind:  diffviewer.FileModified,
-			Stats: diffviewer.DiffStatsOptions{Added: 2, Deleted: 1, Status: diffviewer.StatsComplete},
+			Stats: diffviewer.DiffCounts{Added: 2, Deleted: 1, Status: diffviewer.StatsComplete},
 			Diff:  viewerDiff,
 		},
 		{
@@ -167,31 +173,30 @@ func TestTurnChangesExpandRowPreviewTrailingActionsAndFallback(t *testing.T) {
 			Path:         "ui/diffviewer/turn_changes.go",
 			PreviousPath: "ui/diffviewer/summary.go",
 			Kind:         diffviewer.FileRenamed,
-			Stats:        diffviewer.DiffStatsOptions{Added: 18, Deleted: 0, Status: diffviewer.StatsComplete},
+			Stats:        diffviewer.DiffCounts{Added: 18, Deleted: 0, Status: diffviewer.StatsComplete},
 		},
 		{
 			ID:    "deleted",
 			Path:  "ui/diffviewer/legacy.go",
 			Kind:  diffviewer.FileDeleted,
-			Stats: diffviewer.DiffStatsOptions{Added: 0, Deleted: 12, Status: diffviewer.StatsComplete},
+			Stats: diffviewer.DiffCounts{Added: 0, Deleted: 12, Status: diffviewer.StatsComplete},
 		},
 		{
 			ID:    "binary",
 			Path:  "assets/icon.png",
 			Kind:  diffviewer.FileAdded,
-			Stats: diffviewer.DiffStatsOptions{Status: diffviewer.StatsBinary},
+			Stats: diffviewer.DiffCounts{Status: diffviewer.StatsBinary},
 		},
 	}
 
 	var openedDiff, openedFile []string
 	openAllCount := 0
 
-	tt := tester(t, func() {
+	tt := reducedTester(t, func() {
 		diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{
-			ReduceMotion: true,
-			OnOpenDiff:   func(f diffviewer.FileChange) { openedDiff = append(openedDiff, f.Path) },
-			OnOpenFile:   func(f diffviewer.FileChange) { openedFile = append(openedFile, f.Path) },
-			OnOpenAll:    func() { openAllCount++ },
+			OnOpenDiff: func(f diffviewer.FileChange) { openedDiff = append(openedDiff, f.Path) },
+			OnOpenFile: func(f diffviewer.FileChange) { openedFile = append(openedFile, f.Path) },
+			OnOpenAll:  func() { openAllCount++ },
 		})
 	}, 680, 680)
 	tt.SetLocale("en")
@@ -288,14 +293,13 @@ func TestTurnChangesVisibleLimitFolding(t *testing.T) {
 		files[i] = diffviewer.FileChange{
 			ID:    fmt.Sprintf("f-%d", i),
 			Path:  fmt.Sprintf("internal/mod/file_%02d.go", i+1),
-			Stats: diffviewer.DiffStatsOptions{Added: uint64(i + 1), Deleted: 1, Status: diffviewer.StatsComplete},
+			Stats: diffviewer.DiffCounts{Added: uint64(i + 1), Deleted: 1, Status: diffviewer.StatsComplete},
 		}
 	}
 
-	tt := tester(t, func() {
+	tt := reducedTester(t, func() {
 		diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{
 			VisibleLimit: 5,
-			ReduceMotion: true,
 		})
 	}, 620, 760)
 	tt.SetLocale("en")
@@ -327,13 +331,12 @@ func TestTurnChangesKeyboardLayeredEscape(t *testing.T) {
 		{
 			ID:    "one",
 			Path:  "ui/diffviewer/turn_changes.go",
-			Stats: diffviewer.DiffStatsOptions{Added: 12, Deleted: 3, Status: diffviewer.StatsComplete},
+			Stats: diffviewer.DiffCounts{Added: 12, Deleted: 3, Status: diffviewer.StatsComplete},
 		},
 	}
 
-	tt := tester(t, func() {
+	tt := reducedTester(t, func() {
 		diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{
-			ReduceMotion: true,
 			RenderPreview: func(f diffviewer.FileChange) {
 				ui.Button("Inspect snippet").OnClick(func() { previewClicked = true })
 			},
@@ -389,13 +392,13 @@ func TestTurnChangesAppearancesDisabledHiddenAndNarrow(t *testing.T) {
 		{
 			Path:  "internal\\gallery\\nested\\very\\deep\\component_controller.go",
 			Kind:  diffviewer.FileAdded,
-			Stats: diffviewer.DiffStatsOptions{Added: 120, Deleted: 0, Status: diffviewer.StatsComplete},
+			Stats: diffviewer.DiffCounts{Added: 120, Deleted: 0, Status: diffviewer.StatsComplete},
 			Diff:  sampleUnifiedDiff("", "package nested\n\nfunc Ready() bool { return true }\n"),
 		},
 		{
 			Path:  "README.md",
 			Kind:  diffviewer.FileModified,
-			Stats: diffviewer.DiffStatsOptions{Added: 3, Deleted: 1, Status: diffviewer.StatsComplete},
+			Stats: diffviewer.DiffCounts{Added: 3, Deleted: 1, Status: diffviewer.StatsComplete},
 		},
 	}
 
@@ -412,12 +415,11 @@ func TestTurnChangesAppearancesDisabledHiddenAndNarrow(t *testing.T) {
 				state := diffviewer.TurnChangesState{Expanded: true}
 				app := theme.NewAppearance(opt)
 				builds := 0
-				tt := tester(t, func() {
+				tt := reducedTester(t, func() {
 					builds++
 					ui.Themed(app.Theme).Style(st.Width(st.Fill)).Children(func() {
 						diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{
 							HideFileIcons: hideIcons,
-							ReduceMotion:  true,
 							OnOpenDiff:    func(diffviewer.FileChange) {},
 							OnOpenFile:    func(diffviewer.FileChange) {},
 						})
@@ -441,9 +443,9 @@ func TestTurnChangesAppearancesDisabledHiddenAndNarrow(t *testing.T) {
 
 	t.Run("disabled ancestor blocks clicks", func(t *testing.T) {
 		var state diffviewer.TurnChangesState
-		tt := tester(t, func() {
+		tt := reducedTester(t, func() {
 			ui.Column().Disabled(true).Children(func() {
-				diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{ReduceMotion: true})
+				diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{})
 			})
 		}, 480, 200)
 		tt.SetLocale("en")
@@ -464,14 +466,13 @@ func TestTurnChangesAppearancesDisabledHiddenAndNarrow(t *testing.T) {
 		threeFiles := append(append([]diffviewer.FileChange(nil), files...), diffviewer.FileChange{
 			ID:    "third",
 			Path:  "ui/diffviewer/third.go",
-			Stats: diffviewer.DiffStatsOptions{Added: 4, Deleted: 0, Status: diffviewer.StatsComplete},
+			Stats: diffviewer.DiffCounts{Added: 4, Deleted: 0, Status: diffviewer.StatsComplete},
 		})
-		tt := tester(t, func() {
+		tt := reducedTester(t, func() {
 			ui.Column().Style(st.Width(st.Fill)).Style(st.Gap(8)).Children(func() {
-				diffviewer.TurnChanges(&diffviewer.TurnChangesState{}, nil, diffviewer.TurnChangesOptions{})
+				diffviewer.TurnChanges(&diffviewer.TurnChangesState{}, []diffviewer.FileChange(nil), diffviewer.TurnChangesOptions{})
 				diffviewer.TurnChanges(nil, threeFiles, diffviewer.TurnChangesOptions{
 					VisibleLimit: 1,
-					ReduceMotion: true,
 				})
 			})
 		}, 520, 360)
@@ -492,7 +493,7 @@ func TestTurnChangesFullBleedRowHoverAndConditionalTooltip(t *testing.T) {
 			ID:    "complete",
 			Path:  "ui/diffviewer/viewer.go",
 			Kind:  diffviewer.FileModified,
-			Stats: diffviewer.DiffStatsOptions{Added: 12, Deleted: 5, Status: diffviewer.StatsComplete},
+			Stats: diffviewer.DiffCounts{Added: 12, Deleted: 5, Status: diffviewer.StatsComplete},
 			Diff:  sampleUnifiedDiff("a\n", "b\n"),
 		},
 		{
@@ -500,18 +501,17 @@ func TestTurnChangesFullBleedRowHoverAndConditionalTooltip(t *testing.T) {
 			Path:         "ui/diffviewer/turn_changes.go",
 			PreviousPath: "ui/diffviewer/summary.go",
 			Kind:         diffviewer.FileRenamed,
-			Stats:        diffviewer.DiffStatsOptions{Added: 42, Deleted: 0, Status: diffviewer.StatsComplete},
+			Stats:        diffviewer.DiffCounts{Added: 42, Deleted: 0, Status: diffviewer.StatsComplete},
 		},
 	}
 
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 	tok := app.Tokens()
-	tt := tester(t, func() {
+	tt := reducedTester(t, func() {
 		ui.Themed(app.Theme).Style(st.Width(st.Fill)).Children(func() {
 			diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{
-				ReduceMotion: true,
-				OnOpenDiff:   func(diffviewer.FileChange) {},
-				OnOpenFile:   func(diffviewer.FileChange) {},
+				OnOpenDiff: func(diffviewer.FileChange) {},
+				OnOpenFile: func(diffviewer.FileChange) {},
 			})
 		})
 	}, 620, 260)
@@ -551,14 +551,14 @@ func TestTurnChangesBadgePlacementAndTintConcentration(t *testing.T) {
 			ID:    "added",
 			Path:  "ui/diffviewer/turn_changes_row.go",
 			Kind:  diffviewer.FileAdded,
-			Stats: diffviewer.DiffStatsOptions{Added: 128, Deleted: 0, Status: diffviewer.StatsComplete},
+			Stats: diffviewer.DiffCounts{Added: 128, Deleted: 0, Status: diffviewer.StatsComplete},
 		},
 		{
 			ID:           "renamed",
 			Path:         "internal/panels/diff_summary_card.go",
 			PreviousPath: "internal/panels/changes_box.go",
 			Kind:         diffviewer.FileRenamed,
-			Stats:        diffviewer.DiffStatsOptions{Added: 19, Deleted: 7, Status: diffviewer.StatsComplete},
+			Stats:        diffviewer.DiffCounts{Added: 19, Deleted: 7, Status: diffviewer.StatsComplete},
 		},
 	}
 
@@ -566,10 +566,9 @@ func TestTurnChangesBadgePlacementAndTintConcentration(t *testing.T) {
 	// strictly between the line statistics and trailing icon actions, keeping
 	// the left filename + directory reading flow uninterrupted.
 	state := diffviewer.TurnChangesState{Expanded: true}
-	tt := tester(t, func() {
+	tt := reducedTester(t, func() {
 		diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{
-			ReduceMotion: true,
-			OnOpenDiff:   func(diffviewer.FileChange) {},
+			OnOpenDiff: func(diffviewer.FileChange) {},
 		})
 	}, 680, 220)
 	tt.SetLocale("en")
@@ -614,12 +613,11 @@ func TestTurnChangesBadgePlacementAndTintConcentration(t *testing.T) {
 	for _, tint := range []theme.Tint{theme.TintPercent(0), {}, theme.TintPercent(100)} {
 		builds := 0
 		s := diffviewer.TurnChangesState{Expanded: true}
-		ttTint := tester(t, func() {
+		ttTint := reducedTester(t, func() {
 			builds++
 			ui.Themed(app.Theme).Style(st.Width(st.Fill)).Children(func() {
 				diffviewer.TurnChanges(&s, files, diffviewer.TurnChangesOptions{
-					BadgeTint:    tint,
-					ReduceMotion: true,
+					BadgeTint: tint,
 				})
 			})
 		}, 620, 200)
@@ -643,10 +641,9 @@ func TestTurnChangesBadgePlacementAndTintConcentration(t *testing.T) {
 	// HideKindBadges omits markers and collapses the fixed status column so
 	// statistics reclaim that width.
 	sHidden := diffviewer.TurnChangesState{Expanded: true}
-	ttHidden := tester(t, func() {
+	ttHidden := reducedTester(t, func() {
 		diffviewer.TurnChanges(&sHidden, files, diffviewer.TurnChangesOptions{
 			HideKindBadges: true,
-			ReduceMotion:   true,
 			OnOpenDiff:     func(diffviewer.FileChange) {},
 		})
 	}, 680, 220)
@@ -666,14 +663,13 @@ func TestTurnChangesBadgePlacementAndTintConcentration(t *testing.T) {
 			ID:    "mod",
 			Path:  "ui/diffviewer/turn_changes_row.go",
 			Kind:  diffviewer.FileModified,
-			Stats: diffviewer.DiffStatsOptions{Added: 128, Deleted: 0, Status: diffviewer.StatsComplete},
+			Stats: diffviewer.DiffCounts{Added: 128, Deleted: 0, Status: diffviewer.StatsComplete},
 		},
 	}
 	sMod := diffviewer.TurnChangesState{Expanded: true}
-	ttMod := tester(t, func() {
+	ttMod := reducedTester(t, func() {
 		diffviewer.TurnChanges(&sMod, modOnly, diffviewer.TurnChangesOptions{
-			ReduceMotion: true,
-			OnOpenDiff:   func(diffviewer.FileChange) {},
+			OnOpenDiff: func(diffviewer.FileChange) {},
 		})
 	}, 680, 220)
 	ttMod.SetLocale("en")
@@ -714,15 +710,14 @@ func TestTurnChangesInlinePreviewStrictlyReadOnly(t *testing.T) {
 			ID:    "editable",
 			Path:  "ui/diffviewer/sample.go",
 			Kind:  diffviewer.FileModified,
-			Stats: diffviewer.DiffStatsOptions{Added: 2, Deleted: 1, Status: diffviewer.StatsComplete},
+			Stats: diffviewer.DiffCounts{Added: 2, Deleted: 1, Status: diffviewer.StatsComplete},
 			Diff:  callerDiff,
 		},
 	}
 
-	tt := tester(t, func() {
+	tt := reducedTester(t, func() {
 		diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{
 			PreviewHeight: 200,
-			ReduceMotion:  true,
 		})
 	}, 640, 420)
 	tt.SetLocale("en")
@@ -767,8 +762,8 @@ func TestTurnChangesMissingDiffSideKeepsReadingPosition(t *testing.T) {
 			files := []diffviewer.FileChange{{ID: "first", Diff: diff}, {ID: "second", Diff: diff}}
 			s := diffviewer.TurnChangesState{Expanded: true, ExpandedFile: map[string]bool{"first": true}}
 			rev := ui.NewSignal(uint64(0))
-			tt := tester(t, func() {
-				diffviewer.TurnChanges(&s, files, diffviewer.TurnChangesOptions{RevisionFunc: rev.Get, ReduceMotion: true, PreviewHeight: 120})
+			tt := reducedTester(t, func() {
+				diffviewer.TurnChanges(&s, files, diffviewer.TurnChangesOptions{Revision: rev.Get, PreviewHeight: 120})
 			}, 680, 600)
 			scrollAway := func() ui.AccessInfo {
 				t.Helper()
@@ -818,8 +813,8 @@ func TestTurnChangesClearsIdentitiesAndRestoresExpandedFile(t *testing.T) {
 	files := []diffviewer.FileChange{{ID: "source", Path: "source.go", PreviousPath: oldPath}}
 	s := diffviewer.TurnChangesState{Expanded: true, ExpandedFile: map[string]bool{"source": true}}
 	snapshot := ui.NewSignalFunc(files, nil)
-	tt := tester(t, func() {
-		diffviewer.TurnChanges(&s, nil, diffviewer.TurnChangesOptions{FilesFunc: snapshot.Get, ReduceMotion: true,
+	tt := reducedTester(t, func() {
+		diffviewer.TurnChanges(&s, snapshot.Get, diffviewer.TurnChangesOptions{
 			RenderPreview: func(f diffviewer.FileChange) { ui.Text("preview " + f.Path) },
 		})
 	}, 520, 300)
@@ -848,39 +843,38 @@ func TestTurnChangesDuplicateIdentityReorderAndMidPressSwap(t *testing.T) {
 		{
 			ID:    "dup",
 			Path:  "pkg/a.go",
-			Stats: diffviewer.DiffStatsOptions{Added: 5, Deleted: 0, Status: diffviewer.StatsComplete},
+			Stats: diffviewer.DiffCounts{Added: 5, Deleted: 0, Status: diffviewer.StatsComplete},
 		},
 		{
 			ID:    "dup",
 			Path:  "pkg/b.go",
-			Stats: diffviewer.DiffStatsOptions{Added: 3, Deleted: 1, Status: diffviewer.StatsComplete},
+			Stats: diffviewer.DiffCounts{Added: 3, Deleted: 1, Status: diffviewer.StatsComplete},
 		},
 		{
 			ID:    "#0",
 			Path:  "pkg/hash.go",
-			Stats: diffviewer.DiffStatsOptions{Added: 1, Deleted: 0, Status: diffviewer.StatsComplete},
+			Stats: diffviewer.DiffCounts{Added: 1, Deleted: 0, Status: diffviewer.StatsComplete},
 		},
 		{
 			ID:    "",
 			Path:  "",
-			Stats: diffviewer.DiffStatsOptions{Added: 2, Deleted: 0, Status: diffviewer.StatsComplete},
+			Stats: diffviewer.DiffCounts{Added: 2, Deleted: 0, Status: diffviewer.StatsComplete},
 		},
 		{
 			ID:    "same",
 			Path:  "pkg/same.go",
-			Stats: diffviewer.DiffStatsOptions{Added: 1, Deleted: 1, Status: diffviewer.StatsComplete},
+			Stats: diffviewer.DiffCounts{Added: 1, Deleted: 1, Status: diffviewer.StatsComplete},
 		},
 		{
 			ID:    "same",
 			Path:  "pkg/same.go",
-			Stats: diffviewer.DiffStatsOptions{Added: 1, Deleted: 1, Status: diffviewer.StatsComplete},
+			Stats: diffviewer.DiffCounts{Added: 1, Deleted: 1, Status: diffviewer.StatsComplete},
 		},
 	}
 
 	snapshot := ui.NewSignalFunc(files, nil)
-	tt := tester(t, func() {
-		diffviewer.TurnChanges(&state, nil, diffviewer.TurnChangesOptions{FilesFunc: snapshot.Get,
-			ReduceMotion: true,
+	tt := reducedTester(t, func() {
+		diffviewer.TurnChanges(&state, snapshot.Get, diffviewer.TurnChangesOptions{
 			RenderPreview: func(f diffviewer.FileChange) {
 				ui.Text("preview:" + f.Path + "|" + f.ID)
 			},
@@ -953,13 +947,12 @@ func TestTurnChangesFocusRecoveryOnDeleteAndFold(t *testing.T) {
 	t.Run("delete focused preview row recovers to header", func(t *testing.T) {
 		state := diffviewer.TurnChangesState{Expanded: true}
 		files := []diffviewer.FileChange{
-			{ID: "a", Path: "pkg/a.go", Stats: diffviewer.DiffStatsOptions{Added: 1, Status: diffviewer.StatsComplete}},
-			{ID: "b", Path: "pkg/b.go", Stats: diffviewer.DiffStatsOptions{Added: 2, Status: diffviewer.StatsComplete}},
+			{ID: "a", Path: "pkg/a.go", Stats: diffviewer.DiffCounts{Added: 1, Status: diffviewer.StatsComplete}},
+			{ID: "b", Path: "pkg/b.go", Stats: diffviewer.DiffCounts{Added: 2, Status: diffviewer.StatsComplete}},
 		}
 		snapshot := ui.NewSignalFunc(files, nil)
-		tt := tester(t, func() {
-			diffviewer.TurnChanges(&state, nil, diffviewer.TurnChangesOptions{FilesFunc: snapshot.Get,
-				ReduceMotion: true,
+		tt := reducedTester(t, func() {
+			diffviewer.TurnChanges(&state, snapshot.Get, diffviewer.TurnChangesOptions{
 				RenderPreview: func(f diffviewer.FileChange) {
 					ui.Button("Inside " + f.ID)
 				},
@@ -1001,13 +994,12 @@ func TestTurnChangesFocusRecoveryOnDeleteAndFold(t *testing.T) {
 			files[i] = diffviewer.FileChange{
 				ID:    fmt.Sprintf("f-%d", i+1),
 				Path:  fmt.Sprintf("pkg/file_%02d.go", i+1),
-				Stats: diffviewer.DiffStatsOptions{Added: 1, Status: diffviewer.StatsComplete},
+				Stats: diffviewer.DiffCounts{Added: 1, Status: diffviewer.StatsComplete},
 			}
 		}
-		tt := tester(t, func() {
+		tt := reducedTester(t, func() {
 			diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{
 				VisibleLimit: 2,
-				ReduceMotion: true,
 				OnOpenDiff:   func(diffviewer.FileChange) {},
 			})
 		}, 600, 480)
@@ -1047,16 +1039,15 @@ func TestTurnChangesFocusRecoveryOnDeleteAndFold(t *testing.T) {
 	t.Run("deleting unfocused row does not steal external focus", func(t *testing.T) {
 		state := diffviewer.TurnChangesState{Expanded: true}
 		files := []diffviewer.FileChange{
-			{ID: "a", Path: "pkg/a.go", Stats: diffviewer.DiffStatsOptions{Added: 1, Status: diffviewer.StatsComplete}},
-			{ID: "b", Path: "pkg/b.go", Stats: diffviewer.DiffStatsOptions{Added: 2, Status: diffviewer.StatsComplete}},
+			{ID: "a", Path: "pkg/a.go", Stats: diffviewer.DiffCounts{Added: 1, Status: diffviewer.StatsComplete}},
+			{ID: "b", Path: "pkg/b.go", Stats: diffviewer.DiffCounts{Added: 2, Status: diffviewer.StatsComplete}},
 		}
 		snapshot := ui.NewSignalFunc(files, nil)
-		tt := tester(t, func() {
+		tt := reducedTester(t, func() {
 			ui.Column().Style(st.Width(st.Fill)).Style(st.Gap(8)).Children(func() {
 				ui.Button("Outside action")
-				diffviewer.TurnChanges(&state, nil, diffviewer.TurnChangesOptions{FilesFunc: snapshot.Get,
-					ReduceMotion: true,
-					OnOpenDiff:   func(diffviewer.FileChange) {},
+				diffviewer.TurnChanges(&state, snapshot.Get, diffviewer.TurnChangesOptions{
+					OnOpenDiff: func(diffviewer.FileChange) {},
 				})
 			})
 		}, 600, 320)
@@ -1091,15 +1082,14 @@ func TestTurnChangesTruncatedSingleSegmentDirTooltipAndRTL(t *testing.T) {
 			ID:    "long-dir",
 			Path:  longPath,
 			Kind:  diffviewer.FileAdded,
-			Stats: diffviewer.DiffStatsOptions{Added: 12, Deleted: 0, Status: diffviewer.StatsComplete},
+			Stats: diffviewer.DiffCounts{Added: 12, Deleted: 0, Status: diffviewer.StatsComplete},
 			Diff:  sampleUnifiedDiff("", "package item\n"),
 		},
 	}
 
-	tt := tester(t, func() {
+	tt := reducedTester(t, func() {
 		diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{
-			ReduceMotion: true,
-			OnOpenDiff:   func(diffviewer.FileChange) {},
+			OnOpenDiff: func(diffviewer.FileChange) {},
 		})
 	}, 360, 220)
 	tt.SetLocale("en")
@@ -1118,13 +1108,12 @@ func TestTurnChangesTruncatedSingleSegmentDirTooltipAndRTL(t *testing.T) {
 	// Verify RTL direction across expanded header + inline preview with zero idle frames.
 	rtlState := diffviewer.TurnChangesState{Expanded: true}
 	builds := 0
-	ttRTL := tester(t, func() {
+	ttRTL := reducedTester(t, func() {
 		builds++
 		ui.Column().Direction(ui.RightToLeft).Style(st.Width(st.Fill)).Children(func() {
 			diffviewer.TurnChanges(&rtlState, files, diffviewer.TurnChangesOptions{
-				ReduceMotion: true,
-				OnOpenDiff:   func(diffviewer.FileChange) {},
-				OnOpenFile:   func(diffviewer.FileChange) {},
+				OnOpenDiff: func(diffviewer.FileChange) {},
+				OnOpenFile: func(diffviewer.FileChange) {},
 			})
 		})
 	}, 480, 380)
@@ -1178,8 +1167,8 @@ func TestTurnPreviewRebindsVisibleRenderers(t *testing.T) {
 				}
 			}
 			set("first renderer")
-			tt := tester(t, func() {
-				diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{RevisionFunc: rev.Get, ReduceMotion: true, PreviewHeight: 240})
+			tt := reducedTester(t, func() {
+				diffviewer.TurnChanges(&state, files, diffviewer.TurnChangesOptions{Revision: rev.Get, PreviewHeight: 240})
 			}, 800, 520)
 			old, ok := tt.AccessByRole(ui.RoleTextField, "Old text")
 			if !ok {
@@ -1250,13 +1239,13 @@ func TestTurnPreviewUsesCurrentMountedSourceHooks(t *testing.T) {
 	main := ui.NewSignal(true)
 	rev := ui.NewSignal(uint64(0))
 	state := diffviewer.TurnChangesState{Expanded: true, ExpandedFile: map[string]bool{"file": true}}
-	tt := tester(t, func() {
+	tt := reducedTester(t, func() {
 		ui.Column().Style(st.Width(st.Fill)).Children(func() {
 			ui.Show(main, func() {
 				diffviewer.DiffViewer(d, diffviewer.Options{Height: 140})
 			})
 			diffviewer.TurnChanges(&state, []diffviewer.FileChange{{ID: "file", Path: "file", Diff: d}},
-				diffviewer.TurnChangesOptions{PreviewHeight: 160, RevisionFunc: rev.Get, ReduceMotion: true})
+				diffviewer.TurnChangesOptions{PreviewHeight: 160, Revision: rev.Get})
 		})
 	}, 770, 600)
 	var preview ui.Rect

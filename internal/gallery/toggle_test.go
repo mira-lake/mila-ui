@@ -34,7 +34,7 @@ func TestSwitchCatalogFormsCodeAndIsolation(t *testing.T) {
 				t.Fatal("settings leaked or reset values")
 			}
 			code := switchCode(index, d, "zh-Hans")
-			if !strings.Contains(code, "Disabled: true") {
+			if !strings.Contains(code, ".Disabled(true)") {
 				t.Fatal("code missed current option")
 			}
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {
@@ -65,7 +65,7 @@ func TestSwitchLeadingIconExample(t *testing.T) {
 		t.Fatal("leading-icon example is not scoped to Switch-04")
 	}
 	code := switchIconCode(&s.Switches.Forms[3], "zh-Hans")
-	if !strings.Contains(code, "Icon: icons.Bell()") || !strings.Contains(code, "Card: true") {
+	if !strings.Contains(code, "Icon: icons.Bell") || !strings.Contains(code, "Card: true") {
 		t.Fatalf("leading-icon code missed its contract:\n%s", code)
 	}
 	if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {

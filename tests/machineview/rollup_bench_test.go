@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/machineview"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
 
@@ -61,15 +62,13 @@ func BenchmarkCollapsedFleetFrame(b *testing.B) {
 	var state machineview.State
 	h := testkit.New(b, func() {
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
-			machineview.View(&state, machineview.Options{
-				Title:            "Fleet",
-				Machines:         machines,
+			machineview.View(&state, machines, machineview.Options{
+				Title:            prop.Str("Fleet"),
 				DefaultCollapsed: true,
 				HideLegend:       true,
-				ReduceMotion:     true,
 			})
 		})
-	}, testkit.WithSize(960, 1400))
+	}, testkit.WithSize(960, 1400), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 

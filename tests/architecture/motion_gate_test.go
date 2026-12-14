@@ -110,7 +110,7 @@ var motionOwners = map[string]int{
 	"ui/backdrop/hexagon.go paintExitingGrid Painter.ReduceMotion":             1,
 	"ui/backdrop/hexagon.go paintActiveTrail Painter.ReduceMotion":             1,
 	"ui/card/tool_call_activity.go mountBusyStatusArc Painter.ReduceMotion":    1,
-	"ui/checklist/todo.go TodoRail Painter.ReduceMotion":                       1,
+	"ui/checklist/todo_rail.go mountTodoRailSegment Painter.ReduceMotion":      1,
 	"ui/gauge/gauge.go mountGauge Painter.ReduceMotion":                        1,
 	"ui/icons/morph.go Morph Painter.ReduceMotion":                             1,
 	"ui/menu/hold.go bindHoldMenuItem Painter.ReduceMotion":                    1,
@@ -141,12 +141,10 @@ var motionOwners = map[string]int{
 	// display-paced draws may directly request the next paint.
 	"internal/uishared/paintutil/repaint.go (*RepaintTimer).Request AnimationFrame at zero delay": 1,
 	"internal/uishared/mount/frame.go (*FramePacer).Request AnimationFrame":                       1,
-	"ui/checklist/todo.go TodoRail AnimationFrame":                                                1,
 	"ui/progressring/ring.go mountRing AnimationFrame":                                            1,
 	"ui/quotapool/motion.go (*paintClock).request AnimationFrame":                                 1,
 	"ui/spinner/spinner.go Spinner AnimationFrame":                                                1,
 	"ui/table/valuebar.go mountValueBarCell AnimationFrame":                                       1,
-	"ui/working/motion.go bindPaint AnimationFrame at zero delay":                                 1,
 
 	// Layout confirmation, anchor retirement and pending input feedback.
 	"internal/uishared/overlay/timing.go (*HoverDwell).ConfirmAnchorWith OnFrame": 2,
@@ -155,14 +153,13 @@ var motionOwners = map[string]int{
 	"ui/editabletext/editor.go mountText OnFrame":                                 1,
 	"ui/inlineedit/view.go (*documentView).mount OnFrame":                         1,
 	"ui/markdowneditor/overlays.go (*view).overlays OnFrame":                      1,
-	"ui/menubar/menubar.go mountMenuBar OnFrame":                                  1,
 	"ui/quotapool/rail_popover.go (*railItem).popover OnFrame":                    1,
 
 	// Pre-layout updates while disabled-state probes, scroll or motion run.
 	"ui/card/reactive.go (*syncDisableWatcher).Start OnFrame":             1,
 	"ui/codeblock/codeblock.go mountBlockBody OnFrame":                    1,
 	"ui/composer/orchestration.go renderOrchestrationRail OnFrame":        1,
-	"ui/markdown/focus_rail.go (*focusRailState).syncGeometry OnFrame":    1,
+	"ui/markdown/focus_rail.go (*focusRailState).bindLoop OnFrame":        1,
 	"ui/meter/reactive.go (*syncDisableWatcher).Start OnFrame":            1,
 	"ui/motion/numeric.go mountNumericText OnFrame":                       1,
 	"ui/notificationcenter/counter.go renderMotion OnFrame":               1,
@@ -177,7 +174,10 @@ var motionOwners = map[string]int{
 	"ui/working/motion.go bindPaint OnFrame":                              1,
 
 	// A restart has its own caller and must retain a matching Stop.
+	"internal/uishared/overlay/watch.go WatchAnchorWith FrameLoop.Start":                      1,
 	"ui/card/reactive.go (*syncDisableWatcher).Start FrameLoop.Start":                         1,
+	"ui/inlineedit/view.go (*documentView).mount FrameLoop.Start":                             1,
+	"ui/markdown/focus_rail.go (*focusRailState).syncGeometry FrameLoop.Start":                1,
 	"ui/meter/reactive.go (*syncDisableWatcher).Start FrameLoop.Start":                        1,
 	"ui/motion/numeric.go mountNumericText FrameLoop.Start":                                   1,
 	"ui/notificationcenter/counter.go renderMotion FrameLoop.Start":                           1,

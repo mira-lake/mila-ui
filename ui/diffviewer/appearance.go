@@ -5,12 +5,12 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type appearance struct {
+	gen    uint64
 	face   theme.Appearance
 	syntax *editor.Theme
 	font   string
@@ -21,23 +21,23 @@ type appearance struct {
 // Sample raw Themed scopes outside the local code palette. Only the last
 // sample is published if several paints precede the next dispatch.
 func (v *viewer) appearance() *ui.Memo[*appearance] {
-	base := v.host.Tokens()
+	base := v.tokens
 	var cache codeblock.AppearanceState
-	type mode struct {
-		editable   bool
-		layout     editor.DiffLayout
-		indicators editor.DiffIndicators
-	}
-	native := ui.NewMemoFunc(func() *mode {
+	var gen uint64
+	nativeMode := ui.NewMemo(func() int {
 		cfg := v.config.Get()
-		return &mode{cfg.editable, cfg.layout, cfg.indicators}
-	}, func(a, b *mode) bool { return *a == *b })
+		bits := int(cfg.layout)<<2 | int(cfg.indicators)<<4
+		if cfg.editable {
+			bits |= 1
+		}
+		return bits
+	})
 	return ui.NewMemo(func() *appearance {
 		parent := base.Get()
 		o := v.o
-		custom := readers.Resolve(o.Theme, o.ThemeFunc)
-		style := readers.Resolve(o.Style, o.StyleFunc)
-		app, syntax := cache.ResolveFor(parent, style, readers.Resolve(o.ColorMode, o.ColorModeFunc), custom)
+		custom := o.Theme
+		style := o.Style
+		app, syntax := cache.ResolveFor(parent, style, o.ColorMode, custom)
 		tok := app.Tokens()
 		muted := tok.Text.Muted
 		if custom != nil || codeblock.ResolveStyleFor(style, tok.Preset) != codeblock.CodeStyleMila {
@@ -47,13 +47,16 @@ func (v *viewer) appearance() *ui.Memo[*appearance] {
 		if custom != nil {
 			diff = theme.DiffTokensFor(tok.Surface.Canvas, tok.Mode, syntax)
 		} else {
-			m := native.Get()
+			bits := nativeMode.Get()
+			editable := bits&1 != 0
+			layout := editor.DiffLayout((bits >> 2) & 0x3)
+			indicators := editor.DiffIndicators(bits >> 4)
 			resolved := *syntax
 			resolved.Added, resolved.Deleted, resolved.Modified = diff.AddedText, diff.DeletedText, diff.ModifiedText
-			if !m.editable {
+			if !editable {
 				resolved.MatchingBracket = theme.WithAlpha8(tok.Text.Primary, 0)
 			}
-			if diffviewercore.NeedUnifiedWordTint(toCoreLayout(m.layout), toCoreIndicators(m.indicators)) {
+			if diffviewercore.NeedUnifiedWordTint(toCoreLayout(layout), toCoreIndicators(indicators)) {
 				tone := tok.Status.Success
 				resolved.Occurrence = tone.SurfacePressed
 				if tok.Traits.FlatRestingSurfaces {
@@ -62,6 +65,7 @@ func (v *viewer) appearance() *ui.Memo[*appearance] {
 			}
 			syntax = &resolved
 		}
-		return &appearance{app, syntax, parent.Typography.MonoFont, diff, muted}
+		gen++
+		return &appearance{gen, app, syntax, parent.Typography.MonoFont, diff, muted}
 	})
 }

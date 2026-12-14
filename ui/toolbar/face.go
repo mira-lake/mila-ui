@@ -61,18 +61,16 @@ func applyInlineToolbarFace(
 	readNativeDisabled func() bool,
 	readVisualDisabled func() bool,
 	readBusy func() bool,
-	readChrome func() bool,
-	readSize func() theme.ControlSize,
+	chrome bool,
+	size theme.ControlSize,
 	readFontSize func() float32,
-	reduced ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 ) ui.Reader[s.Color] {
-	initSize := readers.UntrackValue(readSize)
 	initIconOnly := ui.Untrack(readIconOnly)
 	initVariant := mapButtonVariant(itemMeta(readers.UntrackValue(readItem)).ButtonVariant())
 	button.StyleButton(elem, button.Style{
 		Variant:  initVariant,
-		Size:     initSize,
+		Size:     size,
 		IconOnly: initIconOnly,
 		Selected: readToggled,
 		Busy:     readBusy,
@@ -95,7 +93,7 @@ func applyInlineToolbarFace(
 			Open:            readOpen(),
 			Hovered:         readHovered(),
 			Pressed:         readPressed(),
-			Chrome:          readChrome(),
+			Chrome:          chrome,
 			DarkMode:        tok.Mode == theme.AppearanceDark,
 			StrokeElevation: tok.Traits.StrokeElevation,
 		})
@@ -108,7 +106,6 @@ func applyInlineToolbarFace(
 	elem.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		res := faceMemo.Get()
-		sz := readSize()
 		w := readWidth()
 		fs := readFontSize()
 		iconOnly := readIconOnly()
@@ -117,12 +114,12 @@ func applyInlineToolbarFace(
 		if iconOnly {
 			padAttr = s.Of(s.Padding(0), s.Gap(0))
 		} else {
-			pad, gap := toolbarSizeSpacing(tok, sz)
+			pad, gap := toolbarSizeSpacing(tok, size)
 			padAttr = s.Of(s.Padding(0, pad), s.Gap(gap))
 		}
 		attrs := []s.Attr{
 			s.Width(w),
-			s.Height(sz.Height()),
+			s.Height(size.Height()),
 			s.NoShrink(true),
 			s.FontSize(fs),
 			padAttr,
@@ -149,7 +146,11 @@ func applyInlineToolbarFace(
 		}
 		if len(stateOverrides) > 0 {
 			ov := s.Of(stateOverrides...)
-			attrs = append(attrs, s.Hover(ov), s.Pressed(ov), s.Disabled(ov))
+			if readVisualDisabled() {
+				attrs = append(attrs, s.Hover(ov), s.Pressed(ov), s.Disabled(ov))
+			} else {
+				attrs = append(attrs, s.Hover(ov), s.Pressed(ov))
+			}
 		}
 		return s.Of(attrs...)
 	}))
@@ -168,7 +169,7 @@ func applyInlineToolbarFace(
 		}
 	})
 
-	return readers.Memo(func() s.Color {
+	return ui.NewMemo(func() s.Color {
 		return fromRGBA8(faceMemo.Get().Cutout)
 	})
 }

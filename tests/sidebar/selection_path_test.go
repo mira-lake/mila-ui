@@ -29,9 +29,12 @@ func TestSidebarSelectedPathFollowsHiddenDestinations(t *testing.T) {
 			var data hostChanges
 			tt := testkit.New(t, func() {
 				ui.Current().SetTheme(appearance)
-				sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+				sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
 					data.track()
-					return nodes, sidebar.Options{SelectedID: selected, TreeGuides: style.guides}
+					return nodes
+				}, sidebar.Options{
+					SelectedID: func() string { data.track(); return selected },
+					TreeGuides: style.guides,
 				}).Style(s.Width(320)).Style(s.Height(260))
 			}, testkit.WithoutTheme(), testkit.WithSize(320, 260), testkit.WithReduceMotion(true)).Tester
 			check := func(change, activeID string) {

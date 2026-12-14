@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -25,10 +26,7 @@ func (v *viewer) header() {
 	o := v.o
 	fallback := label("diffTitle")
 	title := func() string {
-		if t := readers.Resolve(o.Title, o.TitleFunc); t != "" {
-			return t
-		}
-		return fallback()
+		return prop.TextOr(o.Title, fallback())
 	}
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(36), s.Padding(4, 8), s.Gap(6), s.Align(s.Center)).Children(func() {
 		ui.Icon(icons.FileDiff()).Style(s.Size(14), s.Shrink(0), v.caption()).AccessHidden(true)
@@ -38,7 +36,7 @@ func (v *viewer) header() {
 		}
 	})
 	caption := ui.NewMemo(func() string {
-		text, _ := diffviewercore.FormatVersionCaption(readers.Resolve(o.OldTitle, o.OldTitleFunc), readers.Resolve(o.NewTitle, o.NewTitleFunc))
+		text, _ := diffviewercore.FormatVersionCaption(prop.ReadText(o.OldTitle), prop.ReadText(o.NewTitle))
 		return text
 	})
 	ui.Show(func() bool { return caption.Get() != "" }, func() {
@@ -64,7 +62,7 @@ func (v *viewer) status() {
 				if stats.Comparing {
 					status = StatsPending
 				}
-				return reading(DiffStatsOptions{Added: uint64(stats.Added), Deleted: uint64(stats.Deleted), Status: status}, i18n.ResolveLocaleIn(v.c))
+				return reading(DiffCounts{Added: uint64(stats.Added), Deleted: uint64(stats.Deleted), Status: status}, DiffStatsOptions{}, "", i18n.ResolveLocaleIn(v.c))
 			})
 			statsView(r, false, func() theme.DiffTokens { return v.app.Get().diff })
 		})
@@ -102,10 +100,22 @@ func (v *viewer) navigation() diffviewercore.HunkNav {
 
 func (v *viewer) live() bool {
 	cfg := v.config.Peek()
-	return mounted[v.d] == v && !v.host.IsDisabledSync() && !v.c.WindowHidden().Peek() &&
-		!readers.Resolve(v.o.Disabled, v.o.DisabledFunc) && cfg.revision == readers.Resolve(0, v.o.RevisionFunc) &&
-		cfg.old == v.d.Old && cfg.new == v.d.New && cfg.layout == readers.Resolve(v.d.Layout, v.o.LayoutFunc) &&
-		cfg.editable == readers.Resolve(v.d.Editable, v.o.EditableFunc)
+	var rev uint64
+	if v.o.Revision != nil {
+		rev = ui.Untrack(v.o.Revision)
+	}
+	layout := v.d.Layout
+	if v.o.Layout != nil {
+		layout = ui.Untrack(v.o.Layout)
+	}
+	editable := v.d.Editable
+	if v.o.Editable != nil {
+		editable = ui.Untrack(v.o.Editable)
+	}
+	return mounted[v.d] == v && !v.dis.now() && !v.c.WindowHidden().Peek() &&
+		cfg.revision == rev &&
+		cfg.old == v.d.Old && cfg.new == v.d.New &&
+		cfg.layout == layout && cfg.editable == editable
 }
 
 func (v *viewer) toolbar() {
@@ -116,7 +126,7 @@ func (v *viewer) toolbar() {
 			b.Checked(on)
 			codechrome.StyleActiveToolWhen(b, on, .1)
 		}
-		bindAction(b, v.config.Peek, func() {
+		bindAction(b, v.dis, v.config.Peek, func() {
 			if v.live() {
 				run()
 			}
@@ -125,7 +135,23 @@ func (v *viewer) toolbar() {
 	}
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(32), s.Padding(3, 8), s.Gap(4), s.Wrap(true), s.Align(s.Center)).Children(func() {
 		ui.Row().Style(s.Gap(2), s.Align(s.Center)).Children(func() {
-			readers.WatchSnapshot(v.navigation, func(nav, _ diffviewercore.HunkNav) { v.nav.Set(nav) })
+			var (
+				lastNav diffviewercore.HunkNav
+				navGen  uint64
+				navInit bool
+			)
+			readers.WatchUint64(func() uint64 {
+				nav := v.navigation()
+				if !navInit || nav != lastNav {
+					navInit = true
+					lastNav = nav
+					navGen++
+				}
+				return navGen
+			}, func(_, _ uint64) {
+				nav := lastNav
+				v.nav.Set(&nav)
+			})
 			move := func(next bool) {
 				nav := v.navigation()
 				if next && !nav.DisableNext {
@@ -133,7 +159,8 @@ func (v *viewer) toolbar() {
 				} else if !next && !nav.DisablePrevious {
 					d.GoToHunk(nav.Previous)
 				}
-				v.nav.Set(v.navigation())
+				updated := v.navigation()
+				v.nav.Set(&updated)
 			}
 			tool("diffPrevious", icons.ArrowUp(), nil, func() { move(false) }).Disabled(func() bool { return v.nav.Get().DisablePrevious })
 			tool("diffNext", icons.ArrowDown(), nil, func() { move(true) }).Disabled(func() bool { return v.nav.Get().DisableNext })
@@ -148,14 +175,14 @@ func (v *viewer) toolbar() {
 				if d.Layout == next {
 					next = editor.DiffSplit
 				}
-				if o.LayoutFunc == nil {
+				if o.Layout == nil {
 					d.Layout = next
 				}
 				if o.OnLayoutChange != nil {
 					o.OnLayoutChange(next)
 				}
 				v.publish()
-			}).Disabled(o.LayoutFunc != nil && o.OnLayoutChange == nil)
+			}).Disabled(o.Layout != nil && o.OnLayoutChange == nil)
 			tool("codeBlockWrap", icons.WrapText(), func() bool { return v.config.Get().wrap }, func() { d.Wrap = !d.Wrap; v.publish() })
 			tool("codeBlockNumbers", icons.ListOrdered(), func() bool { return !v.config.Get().noNumbers }, func() { d.NoLineNumbers = !d.NoLineNumbers; v.publish() })
 			tool("diffExpand", icons.UnfoldVertical(), func() bool { return v.config.Get().expanded }, func() {
@@ -172,7 +199,9 @@ func (v *viewer) toolbar() {
 			line := func() bool { return len(v.panels.line.Get()) > 0 }
 			tool("codeBlockFind", icons.Search(), find, func() { v.togglePanel(editor.Find) }).Expanded(find)
 			tool("codeEditorGoToLine", icons.ListStart(), line, func() { v.togglePanel(editor.GoToLine) }).Expanded(line)
-			ui.Show(func() bool { return readers.Resolve(o.CopyNew, o.CopyNewFunc) }, v.copyNew)
+			if o.CopyNew {
+				v.copyNew()
+			}
 		})
 	})
 }
@@ -200,7 +229,11 @@ func (v *viewer) copyNew() {
 		return idle()
 	}
 	b := codechrome.QuietTool(idle, icons.Copy())
-	allow := activation(b, src.Peek)
-	status = clipboard.Bind(b, func() string { return v.d.New.String() }, clipboard.Options[*source]{Source: src, Duration: 2 * time.Second, Allow: func() bool { return allow() && v.live() && src.Peek().version == v.d.New.Version() }})
+	allow := allowAction(b, v.dis, src.Peek)
+	status = clipboard.Bind(b, func() string { return v.d.New.String() }, clipboard.Options[*source]{
+		Source:   src,
+		Duration: 2 * time.Second,
+		Allow:    func() bool { return allow() && v.live() && src.Peek().version == v.d.New.Version() },
+	})
 	b.Label(feedback).Tooltip(feedback).Checked(func() bool { return status.Get() == clipboard.Succeeded })
 }

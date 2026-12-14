@@ -12,16 +12,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
-)
-
-type selectMode uint8
-
-const (
-	selectModeNative selectMode = iota
-	selectModeInlineCombo
-	selectModePopupSearch
 )
 
 // Select edits a single caller-owned ID signal. Without Query it opens a
@@ -39,32 +32,13 @@ func mountSelect(selected *ui.Signal[string], choices readers.List[SelectOption]
 	snapMemo, readRaw := newSelectSnapshotMemo(choices)
 	writable := selected != nil
 
-	modeOf := func() selectMode {
-		if ro.readQuery() == nil {
-			return selectModeNative
-		}
-		if ro.readPopupSearch() {
-			return selectModePopupSearch
-		}
-		return selectModeInlineCombo
+	if ro.query == nil {
+		return selectNative(selected, snapMemo, readRaw, &ro, writable)
 	}
-
-	build := func(m selectMode) ui.Element {
-		switch m {
-		case selectModePopupSearch:
-			return selectPopupSearch(selected, nil, snapMemo, readRaw, &ro, readers.False, writable)
-		case selectModeInlineCombo:
-			return selectCombo(selected, nil, snapMemo, readRaw, &ro, readers.False, writable)
-		default:
-			return selectNative(selected, snapMemo, readRaw, &ro, writable)
-		}
+	if ro.popupSearch {
+		return selectPopupSearch(selected, nil, snapMemo, readRaw, &ro, false, writable)
 	}
-	if o.QueryFunc == nil && o.PopupSearchFunc == nil {
-		return build(modeOf())
-	}
-	host := ui.Box().Style(s.MinWidth(0), s.Width(s.Fill))
-	host.Children(func() { mount.Keyed(modeOf, func(m selectMode) { build(m) }) })
-	return host
+	return selectCombo(selected, nil, snapMemo, readRaw, &ro, false, writable)
 }
 
 func selectNative(
@@ -93,32 +67,18 @@ func selectNative(
 		ps.releasePopup()
 	})
 
-	return selectFieldMount(ro, writable, openSig, func(outer, frame ui.Element, probe *paintutil.ControlProbe, tokens ui.Reader[*theme.Tokens]) {
+	return pickerField(ro, writable, openSig, func(frame ui.Element, dis *pickerDisabled, tokens ui.Reader[*theme.Tokens]) {
 		dirReader := mount.WatchDirection(c, frame)
-		disReader := readers.Pair[bool]{
-			Read:   func() bool { return !writable || ro.readDisabled() || probe.Get() },
-			Sample: func() bool { return !writable || ui.Untrack(ro.readDisabled) || probe.Peek() },
-		}
-		anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(frame), disReader)
+		anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(frame), dis)
 
 		var trigger ui.Element
 		var panelEl ui.Element
 		var rowEls map[string]ui.Element
-		var pressedIn bool
 		var hoveredOptID string
 		var lastPtrX, lastPtrY float32
 		var hasPtr, ptrMoved bool
 		var typeahead motion.Typeahead
 		var available func() bool
-
-		frame.ObserveInput(func(ev ui.InputEvent) {
-			switch ev.Kind {
-			case ui.InputPointerDown:
-				pressedIn = true
-			case ui.InputPointerUp:
-				c.Post(func() { pressedIn = false })
-			}
-		})
 
 		closePopup := func(returnFocus bool) {
 			wasOpen := openSig.Peek()
@@ -131,27 +91,26 @@ func selectNative(
 				activeIDSig.Set("")
 				ps.releasePopup()
 				if !returnFocus {
-					retiring := frame.Valid() && ui.Untrack(frame.FocusWithin) && (disReader.Peek() || !frame.InView(ui.InViewOptions{}).Peek())
+					retiring := frame.Valid() && ui.Untrack(frame.FocusWithin) && (dis.Peek() || !frame.InView(ui.InViewOptions{}).Peek())
 					panelFocus := panelEl.Valid() && ui.Untrack(panelEl.FocusWithin)
 					releasePopupFocus(c, panelFocus || retiring)
 				}
 			}
-			if returnFocus && trigger.Valid() && !disReader.Peek() {
+			if returnFocus && trigger.Valid() && !dis.Peek() {
 				trigger.Focus()
 			}
 		}
 
 		openPopup := func() {
-			if !alive || !writable || disReader.Peek() || probe.IsDisabledSync() || c.WindowHidden().Peek() {
+			if !alive || !writable || dis.Peek() || dis.syncNow() || c.WindowHidden().Peek() {
 				return
 			}
 			hoveredOptID = ""
 			ptrMoved = false
 			hasPtr = false
 			typeahead = motion.Typeahead{}
-			if !ui.Untrack(ro.readLoading) && ui.Untrack(ro.readError) == "" {
+			if !ro.hasStatusPeek() {
 				snap := snapMemo.Peek()
-
 				unique := snap.popupIndices(ps)
 				cur := peekSelected()
 				initID := ""
@@ -178,7 +137,7 @@ func selectNative(
 				return
 			}
 			ui.Flush()
-			if c.WindowHidden().Peek() || disReader.Peek() || probe.IsDisabledSync() || ui.Untrack(ro.readLoading) || ui.Untrack(ro.readError) != "" {
+			if c.WindowHidden().Peek() || dis.Peek() || dis.syncNow() || ro.hasStatusPeek() {
 				closePopup(false)
 				return
 			}
@@ -197,8 +156,11 @@ func selectNative(
 			}
 		}
 
-		valueMemo := readers.Memo(func() selectValueLabel {
-			return selectLabel(snapMemo.Get(), readSelected(), ro.readMissing(), false)
+		valueMemo := ui.NewMemoFunc(func() *selectValueLabel {
+			v := selectLabel(snapMemo.Get(), readSelected(), ro.readMissing(), false)
+			return &v
+		}, func(a, b *selectValueLabel) bool {
+			return *a == *b
 		})
 
 		hasSelection := ui.NewMemo(func() bool {
@@ -206,10 +168,11 @@ func selectNative(
 		})
 
 		frame.Children(func() {
-			trigger = selectValueTrigger(ro, openSig, tokens, hasSelection, valueMemo.Get)
-			triggerGuard := guardPickerPress(trigger, probe, disReader.Peek)
+			trigger = selectValueTrigger(ro, writable, dis, openSig, tokens, hasSelection, func() selectValueLabel {
+				return *valueMemo.Get()
+			})
 			togglePopup := func() {
-				if !alive || disReader.Peek() {
+				if !alive || dis.Peek() {
 					return
 				}
 				if openSig.Peek() {
@@ -218,14 +181,9 @@ func selectNative(
 					openPopup()
 				}
 			}
-			trigger.OnClick(func() {
-				if !triggerGuard.AllowClick() {
-					return
-				}
-				togglePopup()
-			})
+			bindPickerClick(trigger, dis, true, nil, togglePopup)
 			trigger.OnKey(func(k ui.KeyEvent) bool {
-				if !alive || disReader.Peek() || k.Mods != 0 {
+				if !alive || dis.Peek() || k.Mods != 0 {
 					return false
 				}
 				if k.Key == ui.KeyDown || k.Key == ui.KeyUp {
@@ -237,314 +195,297 @@ func selectNative(
 				return false
 			})
 
-			mountSelectClear(c, frame, ro, writable, probe, tokens, hasSelection, func() {
+			mountSelectClear(c, frame, ro, writable, dis, tokens, hasSelection, func() {
 				if writable {
 					selected.Set("")
 				}
 				closePopup(false)
 			})
 
-			mountSelectDisclosure(ro, openSig, writable, tokens, probe, togglePopup)
+			mountSelectDisclosure(ro, openSig, writable, tokens, dis, togglePopup)
 		})
 
 		maxHeightMemo := selectPopupMaxHeightMemo(frame, ro, anchorLayout, winSize)
 
-		mountPopup := func(pl SelectPlacement) {
-			ui.Show(openSig, func() {
-				available = overlay.WatchAnchorWith(frame, overlay.WatchAnchorOptions{
-					Open:     openSig,
-					Disabled: disReader,
-					Discard: func() {
-						closePopup(false)
-					},
+		ui.Show(openSig, func() {
+			available = overlay.WatchAnchorWith(frame, overlay.WatchAnchorOptions{
+				Open:     openSig,
+				Disabled: dis,
+				Discard: func() {
+					closePopup(false)
+				},
+			})
+			ui.OnCleanup(func() { available = nil })
+
+			ui.AttachTo(frame, selectPlacementToUI(ro.placement), func(panel ui.Element) {
+				panelEl = panel
+				rowEls = make(map[string]ui.Element)
+				ui.OnCleanup(func() {
+					if panelEl == panel {
+						panelEl = ui.Element{}
+					}
+					rowEls = nil
 				})
-				ui.OnCleanup(func() { available = nil })
 
-				ui.AttachTo(frame, selectPlacementToUI(pl), func(panel ui.Element) {
-					panelEl = panel
-					rowEls = make(map[string]ui.Element)
-					ui.OnCleanup(func() {
-						if panelEl == panel {
-							panelEl = ui.Element{}
-						}
-						rowEls = nil
-					})
+				panel.Role(ui.RoleListBox).Focusable().TabStop(false)
+				mount.BindLabel(panel, ro.label)
+				styleSelectPopupPanel(panel, frame, ro, tokens, dirReader, anchorLayout, winSize)
 
-					panel.Role(ui.RoleListBox).Focusable().TabStop(false)
-					if ro.labelDyn {
-						panel.Label(ro.readLabel)
-					} else if ro.initLabel != "" {
-						panel.Label(ro.initLabel)
+				rowsSnapMemo := ui.NewMemoFunc(func() *popupSnapshot {
+					if ro.hasStatus() {
+						return &popupSnapshot{}
 					}
-					styleSelectPopupPanel(panel, frame, ro, tokens, dirReader, anchorLayout, winSize)
+					snap := snapMemo.Get()
+					return buildPopupSnapshot(snap.index.Catalog, snap.popupIndices(ps), pickercore.Query{}, "")
+				}, samePopupSnapshot)
 
-					rowsSnapMemo := ui.NewMemoFunc(func() *popupSnapshot {
-						if ro.readLoading() || ro.readError() != "" {
-							return &popupSnapshot{}
-						}
-						snap := snapMemo.Get()
-						return buildPopupSnapshot(snap.index.Catalog, snap.popupIndices(ps), pickercore.Query{})
-					}, samePopupSnapshot)
-
-					focusRow := func(id string) {
-						if id == "" || rowEls == nil {
-							return
-						}
-						if row, ok := rowEls[id]; ok && row.Valid() {
-							row.Focus()
-							row.ScrollIntoView(ui.ScrollIntoViewOptions{})
-						}
+				focusRow := func(id string) {
+					if id == "" || rowEls == nil {
+						return
 					}
-
-					moveActive := func(nextID string) {
-						if nextID == "" {
-							return
-						}
-						activeIDSig.Set(nextID)
-						focusRow(nextID)
+					if row, ok := rowEls[id]; ok && row.Valid() {
+						row.Focus()
+						row.ScrollIntoView(ui.ScrollIntoViewOptions{})
 					}
+				}
 
-					panel.OnPointerMove(func(x, y float32) {
-						moved := !hasPtr || overlay.PointerMoved(x, y, lastPtrX, lastPtrY, 0)
-						lastPtrX, lastPtrY = x, y
-						hasPtr = true
-						if moved {
-							ptrMoved = true
-							if id := hoveredOptID; id != "" && alive {
-								snap := snapMemo.Peek()
-								if idx, ok := snap.index.Position(id, true); ok && !snap.list[idx].Disabled {
-									if activeIDSig.Peek() != id {
-										moveActive(id)
-									}
+				moveActive := func(nextID string) {
+					if nextID == "" {
+						return
+					}
+					activeIDSig.Set(nextID)
+					focusRow(nextID)
+				}
+
+				panel.OnPointerMove(func(x, y float32) {
+					moved := !hasPtr || overlay.PointerMoved(x, y, lastPtrX, lastPtrY, 0)
+					lastPtrX, lastPtrY = x, y
+					hasPtr = true
+					if moved {
+						ptrMoved = true
+						if id := hoveredOptID; id != "" && alive {
+							snap := snapMemo.Peek()
+							if idx, ok := snap.index.Position(id, true); ok && !snap.list[idx].Disabled {
+								if activeIDSig.Peek() != id {
+									moveActive(id)
 								}
 							}
 						}
-					})
+					}
+				})
 
-					panel.OnPressOutside(func() {
-						if alive && openSig.Peek() && !pressedIn {
-							closePopup(false)
-						}
-					})
+				panel.OnPressOutside(func() {
+					if alive && openSig.Peek() && !dis.pressedIn() {
+						closePopup(false)
+					}
+				})
 
-					panel.OnFocusLeave(func() {
-						if alive && openSig.Peek() && !pressedIn {
-							closePopup(false)
-						}
-					})
+				panel.OnFocusLeave(func() {
+					if alive && openSig.Peek() && !dis.pressedIn() {
+						closePopup(false)
+					}
+				})
 
-					panel.OverlayShortcut(0, ui.KeyEscape, func() {
-						if alive && openSig.Peek() {
-							ret := available == nil || available()
-							closePopup(ret)
-						}
-					})
-					panel.OverlayShortcut(0, ui.KeyEnter, func() {
-						if alive && openSig.Peek() && (ui.Untrack(ro.readLoading) || ui.Untrack(ro.readError) != "") {
+				panel.OverlayShortcut(0, ui.KeyEscape, func() {
+					if alive && openSig.Peek() {
+						ret := available == nil || available()
+						closePopup(ret)
+					}
+				})
+				panel.OverlayShortcut(0, ui.KeyEnter, func() {
+					if alive && openSig.Peek() && ro.hasStatusPeek() {
+						closePopup(true)
+					}
+				})
+
+				panel.OnKey(func(k ui.KeyEvent) bool {
+					if !alive || !openSig.Peek() {
+						return false
+					}
+					if k.Key == ui.KeyTab {
+						closePopup(false)
+						return false
+					}
+					if ro.hasStatusPeek() {
+						if k.Mods == 0 && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace) {
 							closePopup(true)
-						}
-					})
-
-					panel.OnKey(func(k ui.KeyEvent) bool {
-						if !alive || !openSig.Peek() {
-							return false
-						}
-						if k.Key == ui.KeyTab {
-							closePopup(false)
-							return false
-						}
-						if ui.Untrack(ro.readLoading) || ui.Untrack(ro.readError) != "" {
-							if k.Mods == 0 && (k.Key == ui.KeyEnter || k.Key == ui.KeySpace) {
-								closePopup(true)
-								return true
-							}
-							return false
-						}
-						if k.Mods != 0 {
-							return false
-						}
-						rs := rowsSnapMemo.Peek()
-						if len(rs.enabledIDs) == 0 {
-							return false
-						}
-						cur := activeIDSig.Peek()
-						curPos := slices.Index(rs.enabledIDs, cur)
-						switch k.Key {
-						case ui.KeyDown:
-							ptrMoved = false
-							next := 0
-							if curPos >= 0 {
-								next = min(curPos+1, len(rs.enabledIDs)-1)
-							}
-							moveActive(rs.enabledIDs[next])
 							return true
-						case ui.KeyUp:
-							ptrMoved = false
-							next := len(rs.enabledIDs) - 1
-							if curPos >= 0 {
-								next = max(curPos-1, 0)
-							}
-							moveActive(rs.enabledIDs[next])
-							return true
-						case ui.KeyHome:
-							ptrMoved = false
-							moveActive(rs.enabledIDs[0])
-							return true
-						case ui.KeyEnd:
-							ptrMoved = false
-							moveActive(rs.enabledIDs[len(rs.enabledIDs)-1])
-							return true
-						case ui.KeyEnter, ui.KeySpace:
-							if cur != "" {
-								confirmID(cur)
-								return true
-							}
-						default:
-							if r := typeaheadRune(k.Key); r != 0 {
-								typePrefix := typeahead.Append(c.Now(), r)
-								snap := snapMemo.Peek()
-								start := 0
-								if curPos >= 0 && len(typePrefix) == 1 {
-									start = (curPos + 1) % len(rs.enabledIDs)
-								}
-								for off := range rs.enabledIDs {
-									id := rs.enabledIDs[(start+off)%len(rs.enabledIDs)]
-									if idx, ok := snap.index.Position(id, true); ok && strings.HasPrefix(strings.ToLower(snap.list[idx].Label), typePrefix) {
-										ptrMoved = false
-										moveActive(id)
-										return true
-									}
-								}
-							}
 						}
 						return false
-					})
+					}
+					if k.Mods != 0 {
+						return false
+					}
+					rs := rowsSnapMemo.Peek()
+					if len(rs.enabledIDs) == 0 {
+						return false
+					}
+					cur := activeIDSig.Peek()
+					curPos := slices.Index(rs.enabledIDs, cur)
+					switch k.Key {
+					case ui.KeyDown:
+						ptrMoved = false
+						next := 0
+						if curPos >= 0 {
+							next = min(curPos+1, len(rs.enabledIDs)-1)
+						}
+						moveActive(rs.enabledIDs[next])
+						return true
+					case ui.KeyUp:
+						ptrMoved = false
+						next := len(rs.enabledIDs) - 1
+						if curPos >= 0 {
+							next = max(curPos-1, 0)
+						}
+						moveActive(rs.enabledIDs[next])
+						return true
+					case ui.KeyHome:
+						ptrMoved = false
+						moveActive(rs.enabledIDs[0])
+						return true
+					case ui.KeyEnd:
+						ptrMoved = false
+						moveActive(rs.enabledIDs[len(rs.enabledIDs)-1])
+						return true
+					case ui.KeyEnter, ui.KeySpace:
+						if cur != "" {
+							confirmID(cur)
+							return true
+						}
+					default:
+						if r := typeaheadRune(k.Key); r != 0 {
+							typePrefix := typeahead.Append(c.Now(), r)
+							snap := snapMemo.Peek()
+							start := 0
+							if curPos >= 0 && len(typePrefix) == 1 {
+								start = (curPos + 1) % len(rs.enabledIDs)
+							}
+							for off := range rs.enabledIDs {
+								id := rs.enabledIDs[(start+off)%len(rs.enabledIDs)]
+								if idx, ok := snap.index.Position(id, true); ok && strings.HasPrefix(strings.ToLower(snap.list[idx].Label), typePrefix) {
+									ptrMoved = false
+									moveActive(id)
+									return true
+								}
+							}
+						}
+					}
+					return false
+				})
 
-					panel.Children(func() {
-						ui.ScrollView().Style(s.Dynamic(func() s.Attr {
-							return s.Of(s.Width(s.Fill), s.MaxHeight(maxHeightMemo.Get()))
-						})).Children(func() {
-							ui.DynamicOn(func() bool {
-								return ro.readLoading() || ro.readError() != ""
-							}, func(hasStatus bool) {
-								if hasStatus {
-									mountSelectStatus(c, ro, tokens)
-									if panel.Valid() {
-										panel.Focus()
-									}
+				panel.Children(func() {
+					ui.ScrollView().Style(s.Width(s.Fill), s.MaxHeight(maxHeightMemo.Get)).Children(func() {
+						ui.DynamicOn(func() bool {
+							return ro.hasStatus()
+						}, func(hasStatus bool) {
+							if hasStatus {
+								mountSelectStatus(c, ro, tokens)
+								if panel.Valid() {
+									panel.Focus()
+								}
+								return
+							}
+							selectedRow := selectionReader(selected, nil)
+							minimal := ro.variant == SelectMinimal
+							forPopupRows(rowsSnapMemo.Get, func(r popupDisplayRow) {
+								if r.heading != "" {
+									mountSelectHeading(r.heading, tokens)
 									return
 								}
-								selectedRow := selectionReader(selected, nil)
-								forPopupRows(rowsSnapMemo.Get, func(r popupDisplayRow) {
-									if r.heading != "" {
-										mountSelectHeading(r.heading, tokens)
-										return
+								optID := r.id
+								readChoice := selectRowChoice(snapMemo, optID)
+								ui.DynamicOn(func() bool { return readChoice().Disabled }, func(optDis bool) {
+									var item ui.Element
+									if optDis {
+										item = ui.Row().Role(ui.RoleOption)
+									} else {
+										item = ui.ButtonBase().Role(ui.RoleOption)
 									}
-									optID := r.id
-									readChoice := selectRowChoice(snapMemo, optID)
-									ui.DynamicOn(func() bool { return readChoice().Disabled }, func(dis bool) {
-										var item ui.Element
-										if dis {
-											item = ui.Row().Role(ui.RoleOption)
-										} else {
-											item = ui.ButtonBase().Role(ui.RoleOption)
-										}
-										isSelected := selectedRow(optID)
-										isHighlighted := func() bool { return !dis && activeIDSig.Get() == optID }
-										item.Checked(isSelected).AccessSelected(isSelected)
+									isSelected := selectedRow(optID)
+									isHighlighted := func() bool { return !optDis && activeIDSig.Get() == optID }
+									item.Checked(isSelected).AccessSelected(isSelected)
 
-										rowGuard := styleSelectOptionRow(
-											item,
-											readChoice,
-											isSelected,
-											false,
-											func() bool { return ro.readVariant() == SelectMinimal },
-											isHighlighted,
-											func() bool { return snapMemo.Get().index.ReserveIcon },
-											func() pickercore.Query { return pickercore.Query{} },
-											optionVisuals{Reader: tokens},
-											probe,
-											nil,
-											nil,
-										)
+									allowClick := styleSelectOptionRow(
+										item,
+										readChoice,
+										isSelected,
+										false,
+										minimal,
+										isHighlighted,
+										func() bool { return snapMemo.Get().index.ReserveIcon },
+										func() searchmatch.Query { return searchmatch.Query{} },
+										optionVisuals{Reader: tokens},
+										nil,
+										nil,
+									)
 
-										if !dis {
-											item.TabStop(activeIDSig.Peek() == optID)
-											ui.Watch(activeIDSig.Get, func(cur, _ string) {
-												if item.Valid() {
-													item.TabStop(cur == optID)
-												}
-											})
-											rowEls[optID] = item
-											ui.OnCleanup(func() {
-												if rowEls != nil && rowEls[optID] == item {
-													delete(rowEls, optID)
-												}
-											})
-											item.OnFocus(func(on bool) {
-												if on && activeIDSig.Peek() != optID {
-													activeIDSig.Set(optID)
-												}
-											})
-											item.OnHover(func(in bool) {
-												if in {
-													hoveredOptID = optID
-												} else if hoveredOptID == optID {
-													hoveredOptID = ""
-												}
-												if !in || !alive || !ptrMoved {
-													return
-												}
-												if activeIDSig.Peek() != optID {
-													moveActive(optID)
-												}
-											})
-											item.OnClick(func() {
-												if !rowGuard.AllowClick() {
-													if probe.IsDisabledSync() {
-														closePopup(false)
-													}
-													return
-												}
-												confirmID(optID)
-											})
-										}
-									})
+									if !optDis {
+										item.TabStop(activeIDSig.Peek() == optID)
+										ui.Watch(activeIDSig.Get, func(cur, _ string) {
+											if item.Valid() {
+												item.TabStop(cur == optID)
+											}
+										})
+										rowEls[optID] = item
+										ui.OnCleanup(func() {
+											if rowEls != nil && rowEls[optID] == item {
+												delete(rowEls, optID)
+											}
+										})
+										item.OnFocus(func(on bool) {
+											if on && activeIDSig.Peek() != optID {
+												activeIDSig.Set(optID)
+											}
+										})
+										item.OnHover(func(in bool) {
+											if in {
+												hoveredOptID = optID
+											} else if hoveredOptID == optID {
+												hoveredOptID = ""
+											}
+											if !in || !alive || !ptrMoved {
+												return
+											}
+											if activeIDSig.Peek() != optID {
+												moveActive(optID)
+											}
+										})
+										item.OnClick(func() {
+											if !allowClick() {
+												return
+											}
+											if dis.syncNow() {
+												closePopup(false)
+												return
+											}
+											confirmID(optID)
+										})
+									}
 								})
+							})
 
-								ui.Show(func() bool { return len(rowsSnapMemo.Get().keys) == 0 }, func() {
-									ui.Text(func() string {
-										return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectEmpty", nil)
-									}).Style(s.Dynamic(func() s.Attr {
-										return s.Of(s.Padding(8, 12), s.TextColor(tokens.Get().Text.Muted))
-									}))
-								})
+							ui.Show(func() bool { return len(rowsSnapMemo.Get().keys) == 0 }, func() {
+								ui.Text(i18n.Live(c, "selectEmpty")).Style(s.Padding(8, 12), paintutil.MutedText(tokens))
 							})
 						})
 					})
+				})
 
-					c.Post(func() {
-						if !alive || !openSig.Peek() || !panel.Valid() {
+				c.Post(func() {
+					if !alive || !openSig.Peek() || !panel.Valid() {
+						return
+					}
+					if id := activeIDSig.Peek(); id != "" {
+						if row, ok := rowEls[id]; ok && row.Valid() {
+							row.Focus()
+							row.ScrollIntoView(ui.ScrollIntoViewOptions{})
 							return
 						}
-						if id := activeIDSig.Peek(); id != "" {
-							if row, ok := rowEls[id]; ok && row.Valid() {
-								row.Focus()
-								row.ScrollIntoView(ui.ScrollIntoViewOptions{})
-								return
-							}
-						}
-						panel.Focus()
-					})
+					}
+					panel.Focus()
 				})
 			})
-		}
-
-		if ro.placeDyn {
-			ui.DynamicOn(ro.readPlacement, mountPopup)
-		} else {
-			mountPopup(readers.UntrackValue(ro.readPlacement))
-		}
+		})
 	})
 }
 

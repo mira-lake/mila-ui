@@ -115,7 +115,7 @@ func TestWorktreeMenu01RegistrationAndScenarios(t *testing.T) {
 
 	// 5. Generated source stays allocation-free on steady frames.
 	src := s.WorktreeMenus.Form.source()
-	if !strings.Contains(src, "sidebar.WorktreeActionMenu") || !strings.Contains(src, "Primary:         true") {
+	if !strings.Contains(src, "sidebar.WorktreeActionMenu") || !strings.Contains(src, "Primary:         prop.True") {
 		t.Fatalf("unexpected generated source: %s", src)
 	}
 	if allocs := testing.AllocsPerRun(20, func() { s.WorktreeMenus.Form.source() }); allocs != 0 {

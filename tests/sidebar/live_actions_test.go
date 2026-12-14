@@ -19,20 +19,30 @@ func TestSidebarLiveSlots(t *testing.T) {
 			refresh := ui.NewSignal(false)
 			mounts := 0
 			h := testkit.New(t, func() {
-				sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
-					o := sidebar.Options{ReduceMotion: true, AnimateChanges: refresh.Get()}
-					if show.Get() {
-						o.Header = func() { mounts++; ui.Text("Workspace") }
-						o.Footer = func() { mounts++; ui.Text("Account") }
-						o.Trailing = func(_ string, row ui.Element) {
+				sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
+					_ = refresh.Get()
+					return []sidebar.SidebarNode{{ID: "inbox", Label: "Inbox"}}
+				}, sidebar.Options{
+					Header: func() {
+						ui.Show(show, func() { mounts++; ui.Text("Workspace") })
+					},
+					Footer: func() {
+						ui.Show(show, func() { mounts++; ui.Text("Account") })
+					},
+					Trailing: func(_ string, row ui.Element) {
+						row.Label(func() string {
+							if show.Get() {
+								return "Inbox with actions"
+							}
+							return "Inbox"
+						})
+						ui.Show(show, func() {
 							mounts++
-							row.Label("Inbox with actions")
 							sidebar.RowAction(row, "Create", icons.Plus())
-						}
-					}
-					return []sidebar.SidebarNode{{ID: "inbox", Label: "Inbox"}}, o
+						})
+					},
 				}).Style(s.Width(280), s.Height(220))
-			}, testkit.WithSize(300, 240))
+			}, testkit.WithSize(300, 240), testkit.WithReduceMotion(true))
 			h.Key(0, ui.KeyTab)
 			for _, on := range []bool{initial, !initial, initial} {
 				show.Set(on)
@@ -73,17 +83,17 @@ func TestSidebarLiveSelectable(t *testing.T) {
 			open := false
 			selected, toggled := 0, 0
 			h := testkit.New(t, func() {
-				sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+				sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
 					return []sidebar.SidebarNode{{
 						ID: "group", Label: "Group", Open: &open, Selectable: selectable.Get(),
 						Children: []sidebar.SidebarNode{{ID: "doc", Label: "Document"}},
-					}}, sidebar.Options{
-						SeparateBranchDisclosure: true, ReduceMotion: true,
-						OnSelect: func(string) { selected++ },
-						OnToggle: func(string, bool) { toggled++ },
-					}
+					}}
+				}, sidebar.Options{
+					SeparateBranchDisclosure: true,
+					OnSelect:                 func(string) { selected++ },
+					OnToggle:                 func(string, bool) { toggled++ },
 				}).Style(s.Width(280), s.Height(220))
-			}, testkit.WithSize(300, 240))
+			}, testkit.WithSize(300, 240), testkit.WithReduceMotion(true))
 			h.Key(0, ui.KeyTab)
 			for _, on := range []bool{initial, !initial, initial} {
 				selectable.Set(on)
@@ -115,11 +125,11 @@ func TestSidebarActionRowDisabledInput(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(260), s.Gap(12)).Children(func() {
 			ui.Button("Before")
-			sidebar.ActionRow("Fixed", nil, sidebar.ActionRowOptions{Disabled: true, OnClick: click})
+			sidebar.ActionRow("Fixed", nil, sidebar.ActionRowOptions{OnClick: click}).Disabled(true)
 			ui.Column().Style(s.Width(s.Fill)).Disabled(parent).Children(func() {
 				open = sidebar.ActionRow("Open", nil, sidebar.ActionRowOptions{
-					DisabledFunc: local.Get, OnClick: click,
-				}).Disabled(chained)
+					OnClick: click,
+				}).Disabled(func() bool { return local.Get() || chained.Get() })
 			})
 			ui.Button("After")
 		})
@@ -216,7 +226,7 @@ func TestSidebarRowActionsTabOrder(t *testing.T) {
 					ui.Column().Style(s.Width(280)).Children(func() {
 						ui.Button("Before")
 						if tree {
-							sidebar.Sidebar([]sidebar.SidebarNode{{ID: "group", Label: "Group"}}, sidebar.Options{Trailing: actions}).Style(s.Height(100))
+							sidebar.Sidebar(nil, []sidebar.SidebarNode{{ID: "group", Label: "Group"}}, sidebar.Options{Trailing: actions}).Style(s.Height(100))
 						} else {
 							row := ui.Row().Style(s.Width(s.Fill), s.Height(36)).Focusable().Label("Group")
 							row.Children(func() { actions("", row) })

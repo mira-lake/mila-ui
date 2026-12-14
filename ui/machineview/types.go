@@ -2,6 +2,7 @@ package machineview
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
 
@@ -34,10 +35,12 @@ type Service struct {
 // verbatim; otherwise [RollupMachine] synthesizes a worst-case summary bar
 // whenever the machine's services share aligned time buckets.
 type Machine struct {
-	// ID uniquely identifies this machine across [Options.Machines] for both
+	// ID uniquely identifies this machine across the machines list for both
 	// element keying and [State] disclosure overrides. Keep ID non-empty and
 	// unique when machine order can change; when empty, View falls back to
-	// Name+"#"+index or "machine#"+index.
+	// Name+"#"+index or "machine#"+index. Duplicate IDs render distinct rows,
+	// though [State.SetExpanded] addresses machines by identity so duplicate
+	// IDs share disclosure overrides.
 	ID string
 	// Name is the primary visible heading for the machine header and accessible
 	// group label.
@@ -251,73 +254,43 @@ func (s *State) Inspection() *status.BarInspection {
 	return &s.inspection
 }
 
-// Options configures a multi-machine service status [View]. Optional *Func
-// fields override their static counterparts reactively when non-nil.
+// Options configures a multi-machine service status [View].
 type Options struct {
-	// Title sets the fleet header title and accessible group label. When empty,
-	// a localized default title is used.
-	Title     string
-	TitleFunc func() string
+	// Title sets the fleet header title and accessible group label. When nil or
+	// empty, a localized default title is used.
+	Title prop.Text
 	// Subtitle optionally renders secondary context text beneath Title.
-	Subtitle     string
-	SubtitleFunc func() string
-	// Machines lists the machine groups to render in caller-supplied order.
-	Machines     []Machine
-	MachinesFunc func() []Machine
+	Subtitle prop.Text
 	// Statuses optionally supplies a custom status dictionary. The supplied
 	// slice order is preserved for legend display, while
 	// [status.BarStatus.Severity] is used for health evaluation and worst-case
 	// rollup comparisons (the lowest Severity among valid entries defines the
 	// healthy baseline; higher Severity values represent more severe states).
-	// If empty, [status.DefaultBarStatuses] is used.
-	Statuses     []status.BarStatus
-	StatusesFunc func() []status.BarStatus
+	// If nil or empty, [status.DefaultBarStatuses] is used.
+	Statuses func() []status.BarStatus
 	// StartLabel optionally renders the leading time-range caption below the
 	// machine list.
-	StartLabel     string
-	StartLabelFunc func() string
+	StartLabel prop.Text
 	// EndLabel optionally renders the trailing time-range caption below the
 	// machine list.
-	EndLabel     string
-	EndLabelFunc func() string
+	EndLabel prop.Text
 	// BarStyle selects [status.BarStyleStrip] (default) or
 	// [status.BarStyleBlock] for the shared legend, collapsed rollups, and
 	// expanded service rows.
-	BarStyle     status.BarStyle
-	BarStyleFunc func() status.BarStyle
+	BarStyle status.BarStyle
 	// DefaultCollapsed sets the fallback disclosure state for machines without a
 	// sticky override in [State].
-	DefaultCollapsed     bool
-	DefaultCollapsedFunc func() bool
+	DefaultCollapsed bool
 	// HideHeader omits the fleet header row (title, subtitle, health pill, and
 	// HeaderActions).
-	HideHeader     bool
-	HideHeaderFunc func() bool
+	HideHeader bool
 	// HideLegend omits the shared interactive [status.BarLegend].
-	HideLegend     bool
-	HideLegendFunc func() bool
+	HideLegend bool
 	// Flat omits the surrounding panel frame and reduces horizontal row padding
 	// for embedding inside existing cards or tabbed layouts.
-	Flat     bool
-	FlatFunc func() bool
+	Flat bool
 	// HeaderActions optionally renders custom trailing controls beside the fleet
-	// health pill when HideHeader is false. When StateFunc swaps the bound state,
-	// HeaderActions remounts cleanly to isolate per-state controls, and the slot
-	// guards caller buttons against secondary/middle capture steal, StateFunc
-	// swaps, and zero-frame Options.DisabledFunc flips. If an external ancestor
-	// above View toggles Disabled(true) with zero intervening frames between
-	// PointerPress and PointerRelease, verify host authority inside the button
-	// callback because MyGo suppresses descendant input observers beneath a
-	// disabled ancestor.
+	// health pill when HideHeader is false. Embedded controls inherit effective
+	// availability from the view.
 	HeaderActions func()
-	// StateFunc optionally swaps the bound *State reactively while mounted.
-	StateFunc func() *State
-	// Disabled makes disclosure triggers, shared legend items, and status bars
-	// non-interactive.
-	Disabled     bool
-	DisabledFunc func() bool
-	// ReduceMotion skips disclosure height/chevron animations and forwards
-	// reduced motion to child bars and the shared legend.
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 )
 
@@ -32,7 +33,7 @@ func TestMountActiveOnlyBuildsSelectedTabOnly(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		tabs.Tabs(selected, items, tabs.Options{
-			Label:           "Workspace tabs",
+			Label:           prop.Str("Workspace tabs"),
 			MountActiveOnly: true,
 		})
 	}, testkit.WithSize(480, 240))
@@ -97,7 +98,7 @@ func TestCompactFillContentAndTrailingControls(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			tabs.Tabs(selected, items, tabs.Options{
-				Label:           "Main workspace tabs",
+				Label:           prop.Str("Main workspace tabs"),
 				Variant:         tabs.Deck,
 				Compact:         true,
 				FillContent:     true,

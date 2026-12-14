@@ -123,12 +123,13 @@ func renderArtifactView(state *ArtifactViewState, artifact *Artifact, o Artifact
 			ui.Column().Key("artifact-view-content").Style(s.Width(s.Fill), s.MaxWidth(maxW), s.MinWidth(0), s.Padding(theme.SpacePanel, theme.SpaceSection), s.Gap(theme.SpaceControl), s.AlignSelf(s.Center)).Children(func() {
 				switch artifact.Kind {
 				case ArtifactKindDoc:
-					markdown.MarkdownReader(&state.Markdown, rev.Content, markdown.MarkdownReaderOptions{
-						Label:        artifact.Title,
-						HideHeader:   true,
-						CopyCode:     true,
-						ReduceMotion: reduced,
-					}).Key("artifact-view-md")
+					withPanelReduced(reduced, func() {
+						markdown.MarkdownReader(&state.Markdown, rev.Content, markdown.MarkdownReaderOptions{
+							Label:      prop.Str(artifact.Title),
+							HideHeader: true,
+							CopyCode:   true,
+						}).Key("artifact-view-md")
+					}, s.Width(s.Fill), s.MinWidth(0))
 				case ArtifactKindData:
 					codeblock.CodeBlock(&state.Code, rev.Content, codeblock.Options{
 						Title:    prop.Str(path.Base(rev.Path)),

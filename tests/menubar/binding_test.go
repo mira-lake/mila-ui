@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/menubar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestMenuBarMemoReplacesSubmenuWhileOpen(t *testing.T) {
@@ -72,7 +73,9 @@ func TestMenuBarRebindWhileMenusPending(t *testing.T) {
 						}
 					})
 					ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
-						menubar.MenuBar(nil, menus, menubar.Options{OpenIDFunc: owner.Get, OnAction: func(string) {}})
+						ui.DynamicOn(owner.Get, func(sig *ui.Signal[string]) {
+							menubar.MenuBar(sig, menus, menubar.Options{OnAction: func(string) {}})
+						})
 						ui.Button("Outside")
 					})
 				}, testkit.WithSize(500, 320))
@@ -139,9 +142,10 @@ func TestRemovingBindingRemovesLayoutSlot(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Gap(10)).Children(func() {
 			ui.Text("Before")
-			menubar.MenuBar(nil, []menubar.MenuBarMenu(nil), menubar.Options{
-				OpenIDFunc: binding.Get,
-				Label:      "Commands",
+			ui.DynamicOn(binding.Get, func(sig *ui.Signal[string]) {
+				menubar.MenuBar(sig, []menubar.MenuBarMenu(nil), menubar.Options{
+					Label: prop.Str("Commands"),
+				})
 			})
 			ui.Text("After")
 		})

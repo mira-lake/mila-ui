@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -49,14 +50,13 @@ func newTreeFixture(t testing.TB) *treeFixture {
 	f.h = testkit.New(t, func() {
 		ui.Column().Style(s.Width(280)).Children(func() {
 			picker.TreeSelect(f.value, &f.state, f.nodes, picker.TreeSelectOptions{
-				Label:             "Choice",
-				Clearable:         true,
-				DisabledFunc:      f.disabled.Get,
-				LoadingFunc:       f.loading.Get,
-				ErrorFunc:         f.errText.Get,
-				MissingLabelsFunc: f.missing.Get,
-				OnChange:          func() { f.changes++ },
-			})
+				Label:         prop.Str("Choice"),
+				Clearable:     true,
+				Loading:       f.loading.Get,
+				Error:         f.errText.Get,
+				MissingLabels: f.missing.Get,
+				OnChange:      func() { f.changes++ },
+			}).Disabled(f.disabled)
 			ui.Button("Next")
 		})
 	}, testkit.WithSize(320, 500))
@@ -300,7 +300,7 @@ func TestTreeSelectNarrowRowsKeepWholeHitArea(t *testing.T) {
 		}
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(220)).Children(func() {
-				picker.TreeSelect(selected, &state, nodes, picker.TreeSelectOptions{Label: "Choice", Clearable: true})
+				picker.TreeSelect(selected, &state, nodes, picker.TreeSelectOptions{Label: prop.Str("Choice"), Clearable: true})
 			})
 		}, testkit.WithSize(260, 500), testkit.WithMode(mode))
 
@@ -380,7 +380,7 @@ func TestTreeSelectPopupKeepsFieldAlignment(t *testing.T) {
 					pane.Style(s.Padding(220, 0, 0, 0))
 				}
 				pane.Children(func() {
-					picker.TreeSelect(value, &state, treeChoices(), picker.TreeSelectOptions{Label: "Choice", Clearable: true})
+					picker.TreeSelect(value, &state, treeChoices(), picker.TreeSelectOptions{Label: prop.Str("Choice"), Clearable: true})
 				})
 			}, testkit.WithSize(320, 320))
 			pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choice")
@@ -408,7 +408,7 @@ func TestTreeSelectOutsidePressKeepsTargetFocus(t *testing.T) {
 		ui.Row().Style(s.Gap(16)).Children(func() {
 			ui.Column().Style(s.Width(280)).Children(func() {
 				picker.TreeSelect(selected, &state, treeChoices(), picker.TreeSelectOptions{
-					Label:     "Choice",
+					Label:     prop.Str("Choice"),
 					Clearable: true,
 					OnChange:  func() { changes++ },
 				})
@@ -448,7 +448,7 @@ func TestTreeSelectFocusSurvivesUnrelatedOverlay(t *testing.T) {
 			})
 		})
 		ui.Column().Style(s.Width(280)).Children(func() {
-			picker.TreeSelect(selected, &state, treeChoices(), picker.TreeSelectOptions{Label: "Choice", Clearable: true})
+			picker.TreeSelect(selected, &state, treeChoices(), picker.TreeSelectOptions{Label: prop.Str("Choice"), Clearable: true})
 		})
 	}, testkit.WithSize(320, 420))
 

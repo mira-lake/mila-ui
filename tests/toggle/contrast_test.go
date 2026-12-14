@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
@@ -32,7 +33,7 @@ func TestSwitchThumbContrastDuringTravel(t *testing.T) {
 							s.Justify(s.Center),
 							s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 						).Children(func() {
-							toggle.Switch(on, toggle.SwitchOptions{Label: label})
+							toggle.Switch(on, toggle.SwitchOptions{Label: prop.Str(label)})
 						})
 					}, testkit.WithSize(120, 80), testkit.WithAppearanceOptions(o), testkit.WithHighContrast(highContrast))
 					tok := h.Tokens().Peek()

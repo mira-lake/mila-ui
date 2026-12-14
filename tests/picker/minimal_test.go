@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -23,7 +24,6 @@ func TestMinimalSelectPreservesNativeBehaviorAndIdentity(t *testing.T) {
 					other := ui.NewSignal("b")
 					query := ui.NewSignal("")
 					changes := 0
-					variant := ui.NewSignal(picker.SelectMinimal)
 					loading := ui.NewSignal(false)
 					failed := ui.NewSignal(false)
 					disabled := ui.NewSignal(false)
@@ -34,12 +34,11 @@ func TestMinimalSelectPreservesNativeBehaviorAndIdentity(t *testing.T) {
 					h := testkit.New(t, func() {
 						ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(8), s.Gap(16)).Children(func() {
 							o := picker.SelectOptions{
-								Label:        "Channel",
-								VariantFunc:  variant.Get,
-								Clearable:    true,
-								LoadingFunc:  loading.Get,
-								DisabledFunc: disabled.Get,
-								ErrorFunc: func() string {
+								Label:     prop.Str("Channel"),
+								Variant:   picker.SelectMinimal,
+								Clearable: true,
+								Loading:   loading.Get,
+								Error: func() string {
 									if failed.Get() {
 										return "Choices unavailable"
 									}
@@ -54,8 +53,8 @@ func TestMinimalSelectPreservesNativeBehaviorAndIdentity(t *testing.T) {
 								{ID: "a", Label: "很长的中文名称 and an extended English selected label", Group: "Published"},
 								{ID: "locked", Label: "Locked", Group: "Drafts", Disabled: true},
 								{ID: "b", Label: "Beta", Group: "Drafts"},
-							}, o)
-							picker.Select(other, pickerChoices(), picker.SelectOptions{Label: "Other", Variant: picker.SelectMinimal})
+							}, o).Disabled(disabled)
+							picker.Select(other, pickerChoices(), picker.SelectOptions{Label: prop.Str("Other"), Variant: picker.SelectMinimal})
 						})
 					}, testkit.WithSize(float32(width), 500), testkit.WithMode(mode))
 
@@ -70,12 +69,8 @@ func TestMinimalSelectPreservesNativeBehaviorAndIdentity(t *testing.T) {
 					pickerClickRole(t, h.Tester, role, "Channel")
 					if search {
 						h.Type("Beta")
-						variant.Set(picker.SelectDefault)
-						h.Frame()
-						variant.Set(picker.SelectMinimal)
-						h.Frame()
 						if query.Peek() != "Beta" || changes != 0 || selected.Peek() != "a" {
-							t.Fatalf("appearance reset editor or confirmed a value: query=%q selected=%q changes=%d", query.Peek(), selected.Peek(), changes)
+							t.Fatalf("typing reset editor or confirmed a value: query=%q selected=%q changes=%d", query.Peek(), selected.Peek(), changes)
 						}
 					} else {
 						h.Key(0, ui.KeyDown)
@@ -137,11 +132,11 @@ func TestMinimalMultiSelectRetainsChipsSearchAndClear(t *testing.T) {
 		ui.Column().Style(s.Width(220)).Children(func() {
 			picker.MultiSelect(ids, pickerChoices(), picker.MultiSelectOptions{
 				SelectOptions: picker.SelectOptions{
-					Label:         "Choices",
+					Label:         prop.Str("Choices"),
 					Variant:       picker.SelectMinimal,
 					Query:         query,
 					Clearable:     true,
-					MissingLabels: map[string]string{"missing": "Original unavailable choice"},
+					MissingLabels: func() map[string]string { return map[string]string{"missing": "Original unavailable choice"} },
 					OnChange:      func() { changes++ },
 				},
 				Removable: true,
@@ -179,7 +174,7 @@ func TestMinimalPopupKeepsLongChoicesReadable(t *testing.T) {
 			long := "Preview — extended seasonal observations and reference appendices"
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12)).Children(func() {
-					o := picker.SelectOptions{Label: "Channel", Variant: picker.SelectMinimal}
+					o := picker.SelectOptions{Label: prop.Str("Channel"), Variant: picker.SelectMinimal}
 					if search {
 						o.Query = query
 					}
@@ -211,7 +206,7 @@ func TestMinimalSearchCollapsesWithoutReplacingItsEditor(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12), s.Gap(20)).Children(func() {
 			picker.Select(selected, []picker.SelectOption{{ID: "stable", Label: "Stable"}}, picker.SelectOptions{
-				Label:     "Channel",
+				Label:     prop.Str("Channel"),
 				Variant:   picker.SelectMinimal,
 				Query:     query,
 				Clearable: true,
@@ -249,7 +244,7 @@ func TestMinimalSingleSearchWithoutClearKeepsLongValueOnOneRow(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(8)).Children(func() {
 				picker.Select(selected, []picker.SelectOption{{ID: "long", Label: "很长的父会话标题 — Improve the change review workflow"}}, picker.SelectOptions{
-					Label:   "Parent",
+					Label:   prop.Str("Parent"),
 					Variant: picker.SelectMinimal,
 					Query:   query,
 				})
@@ -286,7 +281,7 @@ func TestMinimalSearchFocusPreservesCompactWidthAndBreathingRoom(t *testing.T) {
 					picker.Select(selected, []picker.SelectOption{
 						{ID: "stable", Label: "Stable"},
 						{ID: "preview", Label: "Preview — extended seasonal observations and reference appendices"},
-					}, picker.SelectOptions{Label: "Channel", Variant: picker.SelectMinimal, Query: query, Clearable: true})
+					}, picker.SelectOptions{Label: prop.Str("Channel"), Variant: picker.SelectMinimal, Query: query, Clearable: true})
 				})
 			}, testkit.WithSize(float32(width), 240), testkit.WithMode(theme.AppearanceDark))
 
@@ -342,14 +337,14 @@ func TestMinimalDisabledDoesNotHighlightOnHover(t *testing.T) {
 						col.Disabled(disabled)
 					}
 					col.Children(func() {
-						o := picker.SelectOptions{Label: "Channel", Variant: picker.SelectMinimal}
-						if !inherited {
-							o.DisabledFunc = disabled.Get
-						}
+						o := picker.SelectOptions{Label: prop.Str("Channel"), Variant: picker.SelectMinimal}
 						if search {
 							o.Query = query
 						}
-						picker.Select(selected, []picker.SelectOption{{ID: "stable", Label: "Stable"}}, o)
+						el := picker.Select(selected, []picker.SelectOption{{ID: "stable", Label: "Stable"}}, o)
+						if !inherited {
+							el.Disabled(disabled)
+						}
 					})
 				}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceDark))
 
@@ -388,7 +383,7 @@ func TestMinimalSearchReservesEditorSpaceDuringComposition(t *testing.T) {
 							{ID: "long", Label: "A long selected label that fills the available row"},
 							{ID: "preview", Label: "预览"},
 						}, picker.SelectOptions{
-							Label:     "Channel",
+							Label:     prop.Str("Channel"),
 							Variant:   picker.SelectMinimal,
 							Query:     query,
 							Clearable: true,
@@ -430,10 +425,10 @@ func TestSelectFlushLeadingAndReduceMotion(t *testing.T) {
 		choices := []picker.SelectOption{{ID: "a", Label: "Alpha"}}
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
-				picker.Select(s1, choices, picker.SelectOptions{Label: "MinDefault", Variant: picker.SelectMinimal})
-				picker.Select(s2, choices, picker.SelectOptions{Label: "MinFlush", Variant: picker.SelectMinimal, FlushLeading: true})
-				picker.Select(s3, choices, picker.SelectOptions{Label: "PopDefault", Variant: picker.SelectMinimal, Query: q1, PopupSearch: true})
-				picker.Select(s4, choices, picker.SelectOptions{Label: "PopFlush", Variant: picker.SelectMinimal, Query: q2, PopupSearch: true, FlushLeading: true})
+				picker.Select(s1, choices, picker.SelectOptions{Label: prop.Str("MinDefault"), Variant: picker.SelectMinimal})
+				picker.Select(s2, choices, picker.SelectOptions{Label: prop.Str("MinFlush"), Variant: picker.SelectMinimal, FlushLeading: true})
+				picker.Select(s3, choices, picker.SelectOptions{Label: prop.Str("PopDefault"), Variant: picker.SelectMinimal, Query: q1, PopupSearch: true})
+				picker.Select(s4, choices, picker.SelectOptions{Label: prop.Str("PopFlush"), Variant: picker.SelectMinimal, Query: q2, PopupSearch: true, FlushLeading: true})
 			})
 		}, testkit.WithSize(300, 240))
 
@@ -456,12 +451,11 @@ func TestSelectFlushLeadingAndReduceMotion(t *testing.T) {
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12)).Children(func() {
 						picker.Select(sel, []picker.SelectOption(nil), picker.SelectOptions{
-							Label:        "Choices",
-							Loading:      true,
-							ReduceMotion: reduced,
+							Label:   prop.Str("Choices"),
+							Loading: prop.True,
 						})
 					})
-				}, testkit.WithSize(300, 240))
+				}, testkit.WithSize(300, 240), testkit.WithReduceMotion(reduced))
 				pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Choices")
 				h.Frame()
 				if !h.HasText("正在读取选项…") {
@@ -481,12 +475,11 @@ func TestSelectFlushLeadingAndReduceMotion(t *testing.T) {
 				h2 := testkit.New(t, func() {
 					ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12)).Children(func() {
 						picker.TreeSelect(treeVal, &treeState, []picker.TreeSelectNode(nil), picker.TreeSelectOptions{
-							Label:        "Tree",
-							Loading:      true,
-							ReduceMotion: reduced,
+							Label:   prop.Str("Tree"),
+							Loading: prop.True,
 						})
 					})
-				}, testkit.WithSize(300, 240))
+				}, testkit.WithSize(300, 240), testkit.WithReduceMotion(reduced))
 				pickerClickRole(t, h2.Tester, ui.RolePopUpButton, "Tree")
 				h2.Frame()
 				if !h2.HasText("正在读取选项…") {

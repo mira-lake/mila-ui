@@ -25,7 +25,7 @@ func TestBreadcrumbFacesShareHoverPressAndOpenFeedback(t *testing.T) {
 							{ID: "menu", Label: "Locations", Children: []breadcrumb.Item{{ID: "docs", Label: "Docs", URL: "/docs"}}},
 							{ID: "plain", Label: "Plain"},
 							{ID: "current", Label: "Current"},
-						}, breadcrumb.Options{DisabledFunc: disabled.Get})
+						}, breadcrumb.Options{}).Disabled(disabled)
 					})
 				}, testkit.WithSize(640, 300), testkit.WithMode(mode))
 				h.SetDirection(direction)

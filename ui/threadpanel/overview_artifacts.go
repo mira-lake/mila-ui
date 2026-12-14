@@ -64,7 +64,7 @@ func renderOverviewArtifactDetails(state *OverviewState, data OverviewData, art 
 			ID: "version", Label: func() string { return panelText("threadPanelArtifactsVersion", nil) }, SingleLine: true,
 			Content: func() {
 				picker.Select(versionID, options, picker.SelectOptions{
-					Label:        panelText("threadPanelArtifactsVersion", nil),
+					Label:        prop.Str(panelText("threadPanelArtifactsVersion", nil)),
 					Variant:      picker.SelectMinimal,
 					FlushLeading: true,
 					OnChange: func() {

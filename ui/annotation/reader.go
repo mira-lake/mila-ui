@@ -10,7 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -19,36 +19,34 @@ import (
 // selection input in flow. ReadOnly keeps highlights, markers and native copying
 // but prevents new comments. Selecting focuses the comment input so typing can
 // begin immediately; press Escape to return focus to the reader, or Tab from
-// the reader to re-enter an open draft. ReduceMotion also respects the system
-// preference. OnLocate requests a host-owned review surface when a source
-// marker or highlighted span is activated.
+// the reader to re-enter an open draft. OnLocate requests a host-owned review
+// surface when a source marker or highlighted span is activated.
 //
-// Optional *Func fields reactively override their static counterparts when
-// non-nil. When StateFunc returns nil, any previously mounted State is retired
-// immediately and the reader hides without adding flex gap.
+// Disable a reader by chaining Disabled on the returned element or an ancestor
+// container. Swap State or mount-time typography/layout options inside
+// ui.DynamicOn.
 type ReaderOptions struct {
-	StateFunc        func() *State
-	DocumentFunc     func() *Document
-	Label            string
-	LabelFunc        func() string
-	FontSize         float32
-	FontSizeFunc     func() float32
-	LineHeight       float32
-	LineHeightFunc   func() float32
-	Embedded         bool
-	EmbeddedFunc     func() bool
-	ReadOnly         bool
-	ReadOnlyFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-	Disabled         bool
-	DisabledFunc     func() bool
-	OnLocate         func(Note)
-	OnLocateFunc     func() func(Note)
+	Label      prop.Text
+	FontSize   float32
+	LineHeight float32
+	Embedded   bool
+	ReadOnly   prop.Bool
+	OnLocate   func(Note)
 }
 
-type readerMountOwner struct {
-	state *State
+func observePreferredTokens(c *ui.Context, root ui.Element) ui.Reader[*theme.Tokens] {
+	tokens := paintutil.ObserveTheme(root)
+	if scoped, ok := tokens.(paintutil.ScopedTokens); ok {
+		return scoped.WithPreferences(c)
+	}
+	return tokens
+}
+
+func peekBool(p prop.Bool) bool {
+	if p == nil {
+		return false
+	}
+	return ui.Untrack(p)
 }
 
 // Reader renders native selectable rich paragraphs, persistent range highlights
@@ -56,18 +54,28 @@ type readerMountOwner struct {
 // characters. Select with the pointer or Ctrl/Super+K after keyboard selection.
 // A changed document leaves prior notes intact, disables capture and displays a
 // source-change notice; Reset explicitly adopts a new source.
-// Passing a nil state without StateFunc returns an empty element.
-func Reader(state *State, d *Document, o ReaderOptions) ui.Element {
-	if state == nil && o.StateFunc == nil {
+// Passing a nil state returns an empty element.
+func Reader[D DocumentValue](state *State, doc D, o ReaderOptions) ui.Element {
+	if state == nil {
 		return ui.Element{}
 	}
-	c := ui.Current()
+	return mountReader(state, docReader(doc), o)
+}
 
-	// Outer root carries caller layout/Disabled without internal Disabled
-	// overrides so caller-chained .Disabled(true) is never clobbered.
+func mountReader(state *State, readDoc func() *Document, o ReaderOptions) ui.Element {
+	c := ui.Current()
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12))
-	probe := paintutil.ObserveHost(root)
-	tokens := probe.Tokens().WithPreferences(c)
+	tokens := observePreferredTokens(c, root)
+	effectiveDis := paintutil.EffectiveDisabled(root)
+	disSentinel := paintutil.DisabledProbe(root)
+	disabledNow := func() bool {
+		return !root.Valid() || paintutil.DisabledNow(root, disSentinel)
+	}
+	ui.OnCleanup(func() {
+		disSentinel = ui.Element{}
+		root = ui.Element{}
+	})
+
 	rootInView := root.InView(ui.InViewOptions{})
 	rootShown := root.InView(ui.InViewOptions{
 		Margin: s.Edges{Top: 1e6, Right: 1e6, Bottom: 1e6, Left: 1e6},
@@ -77,38 +85,17 @@ func Reader(state *State, d *Document, o ReaderOptions) ui.Element {
 	winHidden := c.WindowHidden()
 
 	dirReader := mount.WatchDirection(c, root)
-	docMemo := ui.NewMemo(readers.Live(d, o.DocumentFunc))
-	readLabel := readers.Value(o.Label, o.LabelFunc)
-	readFontSize := readers.Value(o.FontSize, o.FontSizeFunc)
-	readLineHeight := readers.Value(o.LineHeight, o.LineHeightFunc)
-	readEmbedded := readers.Value(o.Embedded, o.EmbeddedFunc)
-	readReadOnly := readers.Value(o.ReadOnly, o.ReadOnlyFunc)
-	readOwnReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
-	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
-	readOnLocate := readers.Live(o.OnLocate, o.OnLocateFunc)
+	docMemo := ui.NewMemo(readDoc)
+	fontSize, lineHeight := annotationcore.NormalizeTypography(o.FontSize, o.LineHeight)
 
-	reducedMemo := motion.Reduced(readOwnReduce)
-	effectiveDis := ui.NewMemo(func() bool {
-		return readOwnDis() || probe.Get()
-	})
-	disabledNow := func() bool {
-		return ui.Untrack(readOwnDis) || probe.Peek() || probe.IsDisabledSync()
-	}
-
-	sizeMemo := ui.NewMemo(func() float32 {
-		sz, _ := annotationcore.NormalizeTypography(readFontSize(), readLineHeight())
-		return sz
-	})
-	heightMemo := ui.NewMemo(func() float32 {
-		_, lh := annotationcore.NormalizeTypography(readFontSize(), readLineHeight())
-		return lh
-	})
 	readerWidth := func(fallbackMargin float32) float32 {
 		if w := rootSize.Peek().Width; w > 0 {
 			return w
 		}
-		if w := root.Bounds().W; w > 0 {
-			return w
+		if root.Valid() {
+			if w := root.Bounds().W; w > 0 {
+				return w
+			}
 		}
 		return max(0, winSize.Peek().Width-fallbackMargin)
 	}
@@ -120,83 +107,51 @@ func Reader(state *State, d *Document, o ReaderOptions) ui.Element {
 		return w < 480
 	})
 
-	mountInner := func(st *State) {
-		if st == nil {
-			return
-		}
-		// Keep internal Disabled/DisabledFunc on a dedicated inner container so
-		// outer caller-chained .Disabled(true) remains intact.
-		inner := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(12))
-		if o.DisabledFunc != nil {
-			inner.Disabled(readOwnDis)
-		} else if o.Disabled {
-			inner.Disabled(true)
-		}
-		inner.Children(func() {
-			mountReaderState(readerStateDeps{
-				c:            c,
-				root:         root,
-				rootInView:   rootInView,
-				rootShown:    rootShown,
-				winHidden:    winHidden,
-				tokens:       tokens,
-				dirReader:    dirReader,
-				reducedMemo:  reducedMemo,
-				effectiveDis: effectiveDis,
-				disabledNow:  disabledNow,
-				st:           st,
-				docMemo:      docMemo,
-				sizeMemo:     sizeMemo,
-				heightMemo:   heightMemo,
-				compactMemo:  compactMemo,
-				readerWidth:  readerWidth,
-				readLabel:    readLabel,
-				readEmbedded: readEmbedded,
-				readReadOnly: readReadOnly,
-				readOnLocate: readOnLocate,
-			})
+	root.Children(func() {
+		mountReaderState(readerStateDeps{
+			c:            c,
+			rootInView:   rootInView,
+			rootShown:    rootShown,
+			winHidden:    winHidden,
+			tokens:       tokens,
+			dirReader:    dirReader,
+			effectiveDis: effectiveDis,
+			disabledNow:  disabledNow,
+			st:           state,
+			docMemo:      docMemo,
+			fontSize:     fontSize,
+			lineHeight:   lineHeight,
+			compactMemo:  compactMemo,
+			readerWidth:  readerWidth,
+			label:        o.Label,
+			embedded:     o.Embedded,
+			readOnly:     o.ReadOnly,
+			onLocate:     o.OnLocate,
 		})
-	}
-
-	if o.StateFunc != nil {
-		source := ui.NewMemo(o.StateFunc)
-		root.Hidden(func() bool { return source.Get() == nil })
-		mount.StateChildren(root, source.Get, func(st *State, _ uint64) { mountInner(st) })
-	} else {
-		root.Children(func() {
-			mountInner(state)
-		})
-	}
+	})
 
 	return root
 }
 
 type readerStateDeps struct {
 	c            *ui.Context
-	root         ui.Element
 	rootInView   ui.Reader[bool]
 	rootShown    ui.Reader[bool]
 	winHidden    ui.Reader[bool]
 	tokens       ui.Reader[*theme.Tokens]
 	dirReader    ui.Reader[ui.Direction]
-	reducedMemo  ui.Reader[bool]
-	effectiveDis *ui.Memo[bool]
+	effectiveDis ui.Reader[bool]
 	disabledNow  func() bool
 	st           *State
 	docMemo      *ui.Memo[*Document]
-	sizeMemo     *ui.Memo[float32]
-	heightMemo   *ui.Memo[float32]
+	fontSize     float32
+	lineHeight   float32
 	compactMemo  *ui.Memo[bool]
 	readerWidth  func(fallbackMargin float32) float32
-	readLabel    func() string
-	readEmbedded func() bool
-	readReadOnly func() bool
-	readOnLocate func() func(Note)
-}
-
-func peekLocate(read func() func(Note)) (fn func(Note)) {
-	readers.Untrack(func() { fn = read() })
-	return fn
+	label        prop.Text
+	embedded     bool
+	readOnly     prop.Bool
+	onLocate     func(Note)
 }
 
 type paragraphIndex struct {
@@ -241,27 +196,29 @@ func mountReaderState(d readerStateDeps) {
 	versionSig := st.versionSignal()
 	locSeqSig := st.locSeqSignal()
 
-	// Retire reader-owned state cleanly on unmount or StateFunc swap using a
-	// reader-specific owner type so Review mounts never supersede Reader teardown.
-	mount.Bind(readerMountOwner{state: st}, func(old readerMountOwner) {
-		if old.state != nil {
-			old.state.unmountReader()
-		}
-	})
+	st.readerMount++
+	mountID := st.readerMount
 
 	var (
 		releasePending bool
 		releasePostGen uint64
+		scope          ui.Element
+		embeddedBox    ui.Element
 	)
 	ui.OnCleanup(func() {
 		alive = false
 		releasePending = false
 		releasePostGen++
+		scope = ui.Element{}
+		embeddedBox = ui.Element{}
+		if st.readerMount == mountID {
+			st.unmountReader()
+		}
 	})
 
-	// React to DocumentFunc changes after mount.
+	// React to document changes after mount.
 	docInit := false
-	readers.WatchSnapshot(d.docMemo.Get, func(next, _ *Document) {
+	ui.Watch(d.docMemo.Get, func(next, _ *Document) {
 		if !alive {
 			return
 		}
@@ -300,41 +257,20 @@ func mountReaderState(d readerStateDeps) {
 	})
 
 	// Keep merged source-change notice ownership synchronized with Review.
-	type noticeEnv struct {
-		hasDoc  bool
-		current bool
-		hidden  bool
-		inView  bool
-	}
-	syncNotice := func(env noticeEnv) {
-		visible := env.hasDoc && !env.current && !env.hidden && env.inView
-		prev := !st.core.ShouldShowReviewNotice(d.docMemo.Peek().coreDoc())
-		_ = prev
-		became := st.core.SetReaderNoticeVisible(visible)
-		if became || !visible {
+	var lastNoticeVis bool
+	readers.WatchBool(func() bool {
+		return hasDocMemo.Get() && !currentMemo.Get() && !d.winHidden.Get() && d.rootInView.Get()
+	}, func(vis, _ bool) {
+		if !alive || vis == lastNoticeVis {
+			return
+		}
+		lastNoticeVis = vis
+		became := st.core.SetReaderNoticeVisible(vis)
+		if became || !vis {
 			// Notify Review whenever notice visibility flips so duplicate notices
 			// stay suppressed while Reader is visible and reappear when hidden.
 			st.bumpVersion()
 		}
-	}
-	var lastNoticeVis bool
-	readers.WatchSnapshot(func() noticeEnv {
-		return noticeEnv{
-			hasDoc:  hasDocMemo.Get(),
-			current: currentMemo.Get(),
-			hidden:  d.winHidden.Get(),
-			inView:  d.rootInView.Get(),
-		}
-	}, func(next, _ noticeEnv) {
-		if !alive {
-			return
-		}
-		vis := next.hasDoc && !next.current && !next.hidden && next.inView
-		if vis == lastNoticeVis {
-			return
-		}
-		lastNoticeVis = vis
-		syncNotice(next)
 	})
 
 	seenShown := d.rootShown.Peek()
@@ -347,14 +283,14 @@ func mountReaderState(d readerStateDeps) {
 		return seenShown
 	})
 	availableMemo := ui.NewMemo(func() bool {
-		return hasDocMemo.Get() && currentMemo.Get() && !d.readReadOnly() && !d.effectiveDis.Get() && !d.winHidden.Get() && !routeHiddenMemo.Get()
+		return hasDocMemo.Get() && currentMemo.Get() && !prop.ReadBool(d.readOnly) && !d.effectiveDis.Get() && !d.winHidden.Get() && !routeHiddenMemo.Get()
 	})
 	availableNow := func() bool {
 		if !alive {
 			return false
 		}
 		doc := d.docMemo.Peek()
-		return doc != nil && st.core.SameDocument(doc.coreDoc()) && !ui.Untrack(d.readReadOnly) && !d.disabledNow() && !d.winHidden.Peek() && !(seenShown && !d.rootShown.Peek())
+		return doc != nil && st.core.SameDocument(doc.coreDoc()) && !peekBool(d.readOnly) && !d.disabledNow() && !d.winHidden.Peek() && !(seenShown && !d.rootShown.Peek())
 	}
 
 	hasOpenSelMemo := ui.NewMemo(func() bool {
@@ -386,8 +322,6 @@ func mountReaderState(d readerStateDeps) {
 
 	readerIDs := make(map[uint64]string)
 
-	var scope ui.Element
-	var embeddedBox ui.Element
 	var embeddedPress bool
 	var captureDoc *Document
 	var captureDraftGen uint64
@@ -515,8 +449,8 @@ func mountReaderState(d readerStateDeps) {
 			st.core.SameDocument(doc.coreDoc()) && !d.disabledNow() && !d.winHidden.Peek() {
 			if id := st.core.PickNoteClick(clickNotes); id != 0 {
 				if note, ok := st.core.NoteByID(id); ok && st.LocateNote(id) {
-					if fn := peekLocate(d.readOnLocate); fn != nil {
-						fn(fromCoreNote(note))
+					if d.onLocate != nil {
+						d.onLocate(fromCoreNote(note))
 					}
 				}
 			}
@@ -541,37 +475,46 @@ func mountReaderState(d readerStateDeps) {
 
 	ui.Show(hasDocMemo, func() {
 		ui.Show(showRevisionBarMemo, func() {
-			renderRevisionBar(c, st, d.reducedMemo)
+			renderRevisionBar(c, st)
 		})
 
 		scope = ui.Column().
 			Key("ann-scope-"+st.stateID()).
 			Selectable().
-			Description(d.readLabel).
 			Style(
 				s.Width(s.Fill),
 				s.MinWidth(0),
 				s.Gap(14),
-				s.Dynamic(func() s.Attr {
-					tok := d.tokens.Get()
-					if tok.Traits.StrokeElevation {
-						return s.Of(
-							s.Padding(14),
-							s.Radius(tok.Radius.Card),
-							s.BorderWidth(theme.BorderWidthBase),
-							s.BorderColor(tok.Border.Hairline),
-						)
+				s.Padding(func() float32 {
+					if d.tokens.Get().Traits.StrokeElevation {
+						return 14
 					}
-					return s.Attr{}
+					return 0
 				}),
+				s.Radius(func() float32 {
+					if tok := d.tokens.Get(); tok.Traits.StrokeElevation {
+						return tok.Radius.Card
+					}
+					return 0
+				}),
+				s.BorderWidth(func() float32 {
+					if d.tokens.Get().Traits.StrokeElevation {
+						return theme.BorderWidthBase
+					}
+					return 0
+				}),
+				paintutil.BorderHairline(d.tokens),
 			)
+		if d.label != nil {
+			scope.Description(d.label)
+		}
 		st.readerSlot.Bind(scope)
 
 		editorAvailableNow := func() bool {
 			if !availableNow() {
 				return false
 			}
-			if ui.Untrack(d.readEmbedded) {
+			if d.embedded {
 				return true
 			}
 			a := pickDraftAnchor()
@@ -659,15 +602,14 @@ func mountReaderState(d readerStateDeps) {
 			versionSig:     versionSig,
 			locSeqSig:      locSeqSig,
 			compactMemo:    d.compactMemo,
-			sizeMemo:       d.sizeMemo,
-			heightMemo:     d.heightMemo,
+			fontSize:       d.fontSize,
+			lineHeight:     d.lineHeight,
 			tokens:         d.tokens,
 			dirReader:      d.dirReader,
-			reducedMemo:    d.reducedMemo,
 			effectiveDis:   d.effectiveDis,
 			winHidden:      d.winHidden,
 			disabledNow:    d.disabledNow,
-			readOnLocate:   d.readOnLocate,
+			onLocate:       d.onLocate,
 			onTabAvailable: onTabAvailable,
 			onTab:          enterInput,
 			onPointerUp:    scheduleRelease,
@@ -677,7 +619,7 @@ func mountReaderState(d readerStateDeps) {
 
 		scope.Children(func() {
 			ui.Show(isDiffViewMemo, func() {
-				renderRevisionDiff(st, d.docMemo, versionSig, d.sizeMemo, d.heightMemo, d.tokens)
+				renderRevisionDiff(st, d.docMemo, versionSig, d.fontSize, d.lineHeight, d.tokens)
 			})
 			ui.For(func() []string { return paragraphs.Get().keys }, func(k string) string { return k }, func(key string) {
 				rows := paragraphs.Peek()
@@ -686,106 +628,104 @@ func mountReaderState(d readerStateDeps) {
 				}
 			})
 
-			// Embedded selection input stays in flow below paragraphs.
-			showEmbedded := ui.NewMemo(func() bool {
-				return availableMemo.Get() && d.readEmbedded() && hasOpenSelMemo.Get()
-			})
-			ui.Show(showEmbedded, func() {
-				col := ui.Column().
-					Key("comment").
-					Style(
-						s.Width(s.Fill),
-						s.MinWidth(0),
-						s.Gap(8),
-						s.Padding(12),
-						s.Dynamic(func() s.Attr {
-							tok := d.tokens.Get()
-							return s.Of(
-								s.Background(tok.Surface.Base),
-								s.BorderWidth(theme.BorderWidthBase),
-								s.BorderColor(tok.Border.Base),
-								s.Radius(tok.Radius.Card),
-							)
-						}),
-					)
-				embeddedBox = col
-				col.ObserveInput(func(ev ui.InputEvent) {
-					if ev.Kind == ui.InputPointerDown {
-						embeddedPress = true
-					}
+			if d.embedded {
+				// Embedded selection input stays in flow below paragraphs.
+				showEmbedded := ui.NewMemo(func() bool {
+					return availableMemo.Get() && hasOpenSelMemo.Get()
 				})
-				ui.OnCleanup(func() {
-					if embeddedBox == col {
-						embeddedBox = ui.Element{}
-						embeddedPress = false
-					}
+				ui.Show(showEmbedded, func() {
+					col := ui.Column().
+						Key("comment").
+						Style(
+							s.Width(s.Fill),
+							s.MinWidth(0),
+							s.Gap(8),
+							s.Padding(12),
+							paintutil.SurfaceBase(d.tokens),
+							paintutil.HairlineBorder(d.tokens),
+							paintutil.CardRadius(d.tokens),
+						)
+					embeddedBox = col
+					col.ObserveInput(func(ev ui.InputEvent) {
+						if ev.Kind == ui.InputPointerDown {
+							embeddedPress = true
+						}
+					})
+					ui.OnCleanup(func() {
+						if embeddedBox == col {
+							embeddedBox = ui.Element{}
+							embeddedPress = false
+						}
+					})
+					col.Children(func() {
+						renderSelectionInput(c, st, d.tokens, availableNow)
+					})
 				})
-				col.Children(func() {
-					renderSelectionInput(c, st, d.tokens, d.reducedMemo, availableNow)
-				})
-			})
-		})
-
-		// Floating selection popover anchored to the shaped draft span.
-		activeDraftAnchor := readers.Func[ui.Element](func() ui.Element {
-			_ = versionSig.Get()
-			_ = paragraphs.Get()
-			if !hasOpenSelMemo.Get() || !currentMemo.Get() {
-				return ui.Element{}
-			}
-			return pickDraftAnchor()
-		})
-		floatingOpenMemo := ui.NewMemo(func() bool {
-			return availableMemo.Get() && !d.readEmbedded() && hasOpenSelMemo.Get()
-		})
-		popOpenSig := ui.NewSignal(floatingOpenMemo.Peek())
-		popWatchInit := false
-		ui.Watch(floatingOpenMemo.Get, func(want, _ bool) {
-			if !alive {
-				return
-			}
-			if !popWatchInit {
-				popWatchInit = true
-				return
-			}
-			if popOpenSig.Peek() != want {
-				popOpenSig.Set(want)
 			}
 		})
 
-		surface.PopoverWith(ui.Element{}, popOpenSig, surface.PopoverOptions{
-			AnchorReader: activeDraftAnchor,
-			Width:        360,
-			MaxHeight:    226,
-			Padding:      12,
-			Gap:          8,
-			Configure: func(panel ui.Element) {
-				panel.Style(s.Dynamic(func() s.Attr {
-					sz := c.Size().Get()
-					w := min(float32(360), d.readerWidth(24))
-					if sz.Width > 0 {
-						edge := min(float32(12), max(0, min(sz.Width, sz.Height)/4))
-						w = min(w, max(0, sz.Width-2*edge))
-					}
-					return s.Width(w)
-				}))
-				panel.OnKey(func(k ui.KeyEvent) bool {
-					if k.Key == ui.KeyEscape && k.Mods == 0 && availableNow() && st.core.HasOpenSelection() {
+		if !d.embedded {
+			// Floating selection popover anchored to the shaped draft span.
+			activeDraftAnchor := readers.Func[ui.Element](func() ui.Element {
+				_ = versionSig.Get()
+				_ = paragraphs.Get()
+				if !hasOpenSelMemo.Get() || !currentMemo.Get() {
+					return ui.Element{}
+				}
+				return pickDraftAnchor()
+			})
+			floatingOpenMemo := ui.NewMemo(func() bool {
+				return availableMemo.Get() && hasOpenSelMemo.Get()
+			})
+			popOpenSig := ui.NewSignal(floatingOpenMemo.Peek())
+			popWatchInit := false
+			ui.Watch(floatingOpenMemo.Get, func(want, _ bool) {
+				if !alive {
+					return
+				}
+				if !popWatchInit {
+					popWatchInit = true
+					return
+				}
+				if popOpenSig.Peek() != want {
+					popOpenSig.Set(want)
+				}
+			})
+
+			surface.PopoverWith(ui.Element{}, popOpenSig, surface.PopoverOptions{
+				AnchorReader: activeDraftAnchor,
+				Width:        360,
+				MaxHeight:    226,
+				Padding:      12,
+				Gap:          8,
+				Configure: func(panel ui.Element) {
+					panel.Style(s.Dynamic(func() s.Attr {
+						sz := c.Size().Get()
+						w := min(float32(360), d.readerWidth(24))
+						if sz.Width > 0 {
+							edge := min(float32(12), max(0, min(sz.Width, sz.Height)/4))
+							w = min(w, max(0, sz.Width-2*edge))
+						}
+						return s.Width(w)
+					}))
+					panel.OnKey(func(k ui.KeyEvent) bool {
+						if k.Key == ui.KeyEscape && k.Mods == 0 && availableNow() && st.core.HasOpenSelection() {
+							st.Cancel()
+							st.readerSlot.Focus()
+							return true
+						}
+						return false
+					})
+				},
+				OnDismiss: func() {
+					if availableNow() && editorAvailableNow() && st.core.HasOpenSelection() {
 						st.Cancel()
 						st.readerSlot.Focus()
-						return true
 					}
-					return false
-				})
-			},
-			OnDismiss: func() {
-				if availableNow() && editorAvailableNow() && st.core.HasOpenSelection() {
-					st.Cancel()
-					st.readerSlot.Focus()
-				}
-			},
-		}, func() {
-			renderSelectionInput(c, st, d.tokens, d.reducedMemo, availableNow)
-		})
+				},
+			}, func() {
+				renderSelectionInput(c, st, d.tokens, availableNow)
+			})
+		}
 	})
 }

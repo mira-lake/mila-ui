@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -45,7 +46,12 @@ func (v *inbox) renderRow(r *rowState) {
 		return &value
 	}, func(a, b *Item) bool { return *a == *b })}
 	v.rows[r] = row
-	ui.OnCleanup(func() { delete(v.rows, r) })
+	ui.OnCleanup(func() {
+		delete(v.rows, r)
+		row.root = ui.Element{}
+		row.disclosure = ui.Element{}
+		row.view = ui.Element{}
+	})
 	item := row.item.Get
 	title := func() string { return item().Title }
 	hover := ui.NewSignal(false)
@@ -77,12 +83,12 @@ func (v *inbox) renderRow(r *rowState) {
 				Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(38), s.Padding(0), s.Gap(12), s.Align(s.Center), s.Background(s.Transparent), s.BorderWidth(0)).
 				Label(title).Description(func() string {
 				if item().Read {
-					return v.labels.Get().MarkUnread
+					return v.labels.Get().markUnread
 				}
-				return v.labels.Get().Unread
+				return v.labels.Get().unread
 			}).Expanded(r.expanded)
 			row.disclosure = b
-			onActivate(b, available, func() {
+			bindActivate(b, false, available, func() {
 				expand := !r.expanded.Peek()
 				v.reveal = nil
 				r.expanded.Set(expand)
@@ -147,9 +153,7 @@ func (v *inbox) renderHeader(item func() *Item, expanded ui.Reader[bool]) {
 	})
 	ui.Box().Style(s.Size(84, 24), s.NoShrink(true)).Hidden(func() bool { return !expanded.Get() }).AccessHidden(true)
 	ui.Text(func() string { return item().Time }).Hidden(func() bool { return item().Time == "" }).
-		Style(s.Width(48), s.NoShrink(true), s.SingleLine(true), s.TextAlign(s.End), theme.Style(func(t *theme.Tokens) s.Attr {
-			return s.Of(s.FontSize(t.Typography.Micro), s.TextColor(t.Text.Muted))
-		}))
+		Style(s.Width(48), s.NoShrink(true), s.SingleLine(true), s.TextAlign(s.End), paintutil.MicroSize(v.tokens), paintutil.MutedText(v.tokens))
 }
 
 func (v *inbox) renderActions(r *rowState, row *rowView, available func() bool) {
@@ -165,25 +169,13 @@ func (v *inbox) renderActions(r *rowState, row *rowView, available func() bool) 
 	noIntent := func() bool { return v.opts.OnIntent == nil }
 	mark := icon(func() string {
 		if item().Read {
-			return v.labels.Get().MarkUnread
+			return v.labels.Get().markUnread
 		}
-		return v.labels.Get().MarkRead
+		return v.labels.Get().markRead
 	}, func() *ui.SVG { return readIcon(item().Read) }, noIntent)
 	// Hold the requested direction across pointer and Space presses.
 	var armed, read bool
-	mark.OnPress(func(down bool) {
-		if down {
-			armed = true
-			read = item().Read
-		}
-	})
-	mark.OnKey(func(k ui.KeyEvent) bool {
-		if k.Key == ui.KeyEnter {
-			armed = false
-		}
-		return false
-	})
-	onActivate(mark, available, func() {
+	bindActivate(mark, false, available, func() {
 		current, _ := v.state.visible(r)
 		stale := armed && current.Read != read
 		armed = false
@@ -191,8 +183,29 @@ func (v *inbox) renderActions(r *rowState, row *rowView, available func() bool) 
 			v.opts.OnIntent(Intent{IDs: []string{r.id}, Read: !current.Read})
 		}
 	})
-	dismiss := icon(func() string { return v.labels.Get().Dismiss }, icons.X, noIntent)
-	onActivate(dismiss, available, func() {
+	mark.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button == 0 {
+				armed = true
+				read = ui.Untrack(item).Read
+			}
+		case ui.PointerCancel:
+			armed = false
+		}
+	})
+	mark.OnKey(func(k ui.KeyEvent) bool {
+		if k.Key == ui.KeyEnter {
+			armed = false
+		} else if k.Key == ui.KeySpace {
+			armed = true
+			read = ui.Untrack(item).Read
+		}
+		return false
+	})
+	mark.OnFocusLeave(func() { armed = false })
+	dismiss := icon(func() string { return v.labels.Get().dismiss }, icons.X, noIntent)
+	bindActivate(dismiss, false, available, func() {
 		if !noIntent() {
 			v.opts.OnIntent(Intent{IDs: []string{r.id}, Remove: true})
 		}
@@ -201,9 +214,9 @@ func (v *inbox) renderActions(r *rowState, row *rowView, available func() bool) 
 		if action := item().Action; action != "" {
 			return action
 		}
-		return v.labels.Get().View
+		return v.labels.Get().view
 	}, icons.ArrowUpRight, func() bool { return v.opts.OnAction == nil || item().Action == "" })
-	onActivate(row.view, available, func() {
+	bindActivate(row.view, false, available, func() {
 		if it, ok := v.state.visible(r); ok && it.Action != "" && v.opts.OnAction != nil {
 			v.opts.OnAction(r.id)
 		}
@@ -229,19 +242,28 @@ func (v *inbox) renderDetail(r *rowState, item func() *Item) {
 		v.moving.Set(v.moving.Peek() + delta)
 	}
 	ui.OnCleanup(func() { setMoving(false); progress.Stop() })
-	readers.WatchSnapshot(func() [2]bool { return [2]bool{r.expanded.Get(), v.reduced.Get()} }, func(next, _ [2]bool) {
+	readers.WatchInt(func() int {
+		bits := 0
+		if r.expanded.Get() {
+			bits |= 1
+		}
+		if v.reduced.Get() {
+			bits |= 2
+		}
+		return bits
+	}, func(next, _ int) {
 		target := float32(0)
-		if next[0] {
+		if next&1 != 0 {
 			target = 1
 		}
-		if next[1] {
+		if next&2 != 0 {
 			progress.Jump(target)
 		} else {
 			progress.Set(target)
 		}
 		setMoving(!progress.Settled())
 	})
-	ui.Watch(progress.Settled, func(done, _ bool) { setMoving(!done) })
+	readers.WatchBool(progress.Settled, func(done, _ bool) { setMoving(!done) })
 	hidden := func() bool { return !r.expanded.Get() }
 	ui.Show(func() bool { return r.expanded.Get() || progress.Get() > 0 }, func() {
 		clip := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip), s.NoShrink(true)).Disabled(hidden).DimDisabled(false).AccessHidden(hidden)
@@ -251,9 +273,7 @@ func (v *inbox) renderDetail(r *rowState, item func() *Item) {
 			inner.Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(1, 0), s.PaddingStart(10),
 					s.BorderWidth(s.Pad(0, 0, 0, 2).Logical()), s.BorderColor(func() s.Color { return itemTone(&v.tokens.Get().Status, item().Tone).Border })).Children(func() {
-					ui.Text(func() string { return item().Detail }).Style(s.LineHeight(1.6), theme.Style(func(t *theme.Tokens) s.Attr {
-						return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Secondary))
-					})).Selectable()
+					ui.Text(func() string { return item().Detail }).Style(s.LineHeight(1.6), paintutil.SecondaryCaption(v.tokens)).Selectable()
 				})
 			})
 			clip.Style(s.Dynamic(func() s.Attr {

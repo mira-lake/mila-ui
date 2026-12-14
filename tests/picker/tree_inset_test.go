@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -32,7 +33,7 @@ func TestTreeMultiChipInsetFromFrameAndPopupRowInset(t *testing.T) {
 				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
 					frameEl = picker.TreeMultiSelect(ids, &st, nodes, picker.TreeMultiSelectOptions{
 						TreeSelectOptions: picker.TreeSelectOptions{
-							Label:     "Scope",
+							Label:     prop.Str("Scope"),
 							Clearable: true,
 						},
 						Cascade: true,
@@ -78,7 +79,7 @@ func TestTreeMultiSelectChipUsesLogicalPaddingUnderChainedRTL(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
 			frameEl = picker.TreeMultiSelect(ids, &st, nodes, picker.TreeMultiSelectOptions{
-				TreeSelectOptions: picker.TreeSelectOptions{Label: "Scope"},
+				TreeSelectOptions: picker.TreeSelectOptions{Label: prop.Str("Scope")},
 			}).Direction(ui.RightToLeft)
 		})
 	}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceLight))

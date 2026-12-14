@@ -7,36 +7,315 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var (
-	passiveOutlineStyle = s.Of(
-		s.Position(s.Absolute),
-		s.Insets(0),
-		s.ZIndex(10),
-	)
+var passiveOutlineStyle = s.Of(
+	s.Position(s.Absolute),
+	s.Insets(0),
+	s.ZIndex(10),
 )
 
-func mapOpt(static map[string]string, fn func() map[string]string) (read func() map[string]string, dyn bool) {
-	if fn != nil {
-		m := readers.MemoFunc(func() map[string]string {
-			raw := fn()
-			if len(raw) == 0 {
-				return nil
+func nilStringMap() map[string]string { return nil }
+
+func mapOpt(fn func() map[string]string) func() map[string]string {
+	if fn == nil {
+		return nilStringMap
+	}
+	m := ui.NewMemoFunc(func() map[string]string {
+		raw := fn()
+		if len(raw) == 0 {
+			return nil
+		}
+		return maps.Clone(raw)
+	}, maps.Equal)
+	return m.Get
+}
+
+var disabledLayoutStyle = s.Of(
+	s.Position(s.Absolute),
+	s.Size(0),
+	s.Disabled(s.Width(1)),
+)
+
+// pickerDisabled mirrors effective disabled state (including ancestor chains)
+// on a picker host without modifying the returned root's Disabled binding, and
+// coordinates capture-phase press tracking on internal child controls.
+type pickerDisabled struct {
+	c              *ui.Context
+	host           ui.Element
+	leaf           ui.Element
+	size           ui.Reader[ui.Size]
+	eff            ui.Reader[bool]
+	sentinel       ui.Element
+	writable       bool
+	alive          bool
+	pressedInFrame bool
+	pressGen       uint64
+}
+
+func newPickerDisabled(host ui.Element, writable bool) *pickerDisabled {
+	c := ui.Current()
+	d := &pickerDisabled{
+		c:        c,
+		host:     host,
+		sentinel: paintutil.DisabledProbe(host),
+		writable: writable,
+		alive:    true,
+	}
+	if leaf, ok := paintutil.PassiveCanvas(host, disabledLayoutStyle); ok {
+		d.leaf = leaf
+		d.size = leaf.Size()
+	} else {
+		d.eff = paintutil.EffectiveDisabled(host)
+	}
+	ui.OnCleanup(func() {
+		d.alive = false
+		d.host = ui.Element{}
+		d.leaf = ui.Element{}
+		d.sentinel = ui.Element{}
+	})
+	return d
+}
+
+// Get subscribes to the effective disabled state (true = disabled).
+func (d *pickerDisabled) Get() bool {
+	if d == nil || !d.writable {
+		return true
+	}
+	if d.size != nil {
+		sz := d.size.Get()
+		return !d.alive || !d.host.Valid() || !d.leaf.Valid() || sz.Width > 0
+	}
+	return !d.alive || !d.host.Valid() || d.eff.Get()
+}
+
+// Peek samples the effective disabled state without subscribing.
+func (d *pickerDisabled) Peek() bool {
+	if d == nil || !d.writable {
+		return true
+	}
+	if d.size != nil {
+		return !d.alive || !d.host.Valid() || !d.leaf.Valid() || d.size.Peek().Width > 0
+	}
+	return !d.alive || !d.host.Valid() || d.eff.Peek()
+}
+
+// syncNow flushes pending reactive disabled bindings and checks the synchronous
+// transform probe so zero-frame ancestor disables block clicks and keys immediately.
+func (d *pickerDisabled) syncNow() bool {
+	if d == nil || !d.writable {
+		return true
+	}
+	ui.Flush()
+	if !d.alive || !d.host.Valid() {
+		return true
+	}
+	if !d.sentinel.Valid() {
+		return d.Peek()
+	}
+	if !paintutil.DisabledNow(d.host, d.sentinel) {
+		return false
+	}
+	// If the host itself has a singular transform, fall back to layout state.
+	_, _, ok := d.host.WindowToLocal(0, 0)
+	return ok || d.Peek()
+}
+
+func (d *pickerDisabled) beginFramePress() uint64 {
+	if d == nil {
+		return 0
+	}
+	d.pressGen++
+	d.pressedInFrame = true
+	return d.pressGen
+}
+
+func (d *pickerDisabled) endFramePress(gen uint64) {
+	if d == nil || gen == 0 || gen != d.pressGen {
+		return
+	}
+	if d.c != nil {
+		d.c.Post(func() {
+			if d.alive && d.pressGen == gen {
+				d.pressedInFrame = false
 			}
-			return maps.Clone(raw)
-		}, maps.Equal)
-		return m.Get, true
+		})
+	} else {
+		d.pressedInFrame = false
 	}
-	if len(static) == 0 {
-		return func() map[string]string { return nil }, false
+}
+
+func (d *pickerDisabled) cancelFramePress(gen uint64) {
+	if d == nil || gen == 0 || gen != d.pressGen {
+		return
 	}
-	cp := maps.Clone(static)
-	return func() map[string]string { return cp }, false
+	d.pressedInFrame = false
+}
+
+func (d *pickerDisabled) trackPress(el ui.Element) {
+	if d == nil || !el.Valid() {
+		return
+	}
+	var lastGen uint64
+	el.ObserveInput(func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			lastGen = d.beginFramePress()
+			// Non-clickable container space does not capture PointerRelease, so
+			// post a generation-guarded clear; any clickable descendant inside el
+			// advances pressGen synchronously after this outermost observer.
+			d.endFramePress(lastGen)
+		case ui.InputPointerUp:
+			d.endFramePress(lastGen)
+		}
+	})
+}
+
+func (d *pickerDisabled) pressedIn() bool {
+	return d != nil && d.pressedInFrame
+}
+
+// bindPickerClick guards clicks on an internal picker button against
+// secondary-button capture steal, mid-press ancestor disabling (zero-frame,
+// re-enable resurrection, or same-release outer ObserveInput), and optional
+// frame-press tracking without touching the returned picker root's ObserveInput
+// slot.
+func bindPickerClick(el ui.Element, dis *pickerDisabled, trackInFrame bool, extraAllow func() bool, onClick func()) {
+	if !el.Valid() || onClick == nil {
+		return
+	}
+	c := ui.Current()
+	alive := true
+
+	var (
+		pointerActive   bool
+		primaryDown     bool
+		awaitingRelease bool
+		pressCanceled   bool
+		clearPosted     bool
+		framePressGen   uint64
+	)
+	ui.OnCleanup(func() {
+		alive = false
+		if trackInFrame && dis != nil && framePressGen != 0 {
+			dis.cancelFramePress(framePressGen)
+			framePressGen = 0
+		}
+	})
+	scheduleClear := func(clearCanceled bool) {
+		if clearPosted {
+			if clearCanceled {
+				c.Post(func() {
+					if alive && !awaitingRelease {
+						pressCanceled = false
+					}
+				})
+			}
+			return
+		}
+		clearPosted = true
+		c.Post(func() {
+			clearPosted = false
+			if alive && !awaitingRelease {
+				pointerActive = false
+				primaryDown = false
+				if clearCanceled {
+					pressCanceled = false
+				}
+			}
+		})
+	}
+	el.ObserveInput(func(ev ui.InputEvent) {
+		if trackInFrame && dis != nil {
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				framePressGen = dis.beginFramePress()
+			case ui.InputPointerUp:
+				dis.endFramePress(framePressGen)
+			}
+		}
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			if ev.Button == 0 {
+				pressCanceled = false
+				awaitingRelease = true
+			}
+		case ui.InputPointerUp:
+			if ev.Button == 0 && !ev.Canceled {
+				awaitingRelease = false
+			}
+		case ui.InputKeyDown:
+			pressCanceled = false
+		}
+	})
+	el.OnPress(func(down bool) {
+		if !down && awaitingRelease {
+			pressCanceled = true
+			primaryDown = false
+			awaitingRelease = false
+			scheduleClear(false)
+		}
+	})
+	el.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			pointerActive = true
+			primaryDown = ev.Button == 0
+			pressCanceled = false
+			if trackInFrame && dis != nil && framePressGen == 0 {
+				framePressGen = dis.beginFramePress()
+			}
+		case ui.PointerCancel:
+			pointerActive = false
+			primaryDown = false
+			awaitingRelease = false
+			pressCanceled = false
+			if trackInFrame && dis != nil && framePressGen != 0 {
+				gen := framePressGen
+				framePressGen = 0
+				dis.cancelFramePress(gen)
+			}
+		case ui.PointerRelease:
+			if trackInFrame && dis != nil && framePressGen != 0 {
+				gen := framePressGen
+				framePressGen = 0
+				dis.endFramePress(gen)
+			}
+			if ev.Button != 0 {
+				primaryDown = false
+			} else {
+				scheduleClear(true)
+			}
+		}
+	})
+	el.OnClick(func() {
+		if pressCanceled {
+			pressCanceled = false
+			pointerActive = false
+			primaryDown = false
+			awaitingRelease = false
+			return
+		}
+		if pointerActive {
+			pointerActive = false
+			ok := primaryDown && !awaitingRelease
+			primaryDown = false
+			awaitingRelease = false
+			if !ok {
+				return
+			}
+		}
+		if extraAllow != nil && !extraAllow() {
+			return
+		}
+		if dis != nil && dis.syncNow() {
+			return
+		}
+		onClick()
+	})
 }
 
 // cloneTreeNodes copies a caller-owned tree iteratively in preorder, tracking
@@ -175,8 +454,8 @@ type treeSnapshot struct {
 	gen   uint64
 }
 
-func newTreeSnapshotMemo[V ui.ListValue[TreeSelectNode]](nodes V) (*ui.Memo[*treeSnapshot], func() []TreeSelectNode) {
-	readRaw := readers.ListOf[TreeSelectNode](nodes).Getter()
+func newTreeSnapshotMemo(nodes readers.List[TreeSelectNode]) (*ui.Memo[*treeSnapshot], func() []TreeSelectNode) {
+	readRaw := nodes.Getter()
 	var gen uint64
 	m := ui.NewMemoFunc(func() *treeSnapshot {
 		raw := readRaw()
@@ -191,33 +470,21 @@ func newTreeSnapshotMemo[V ui.ListValue[TreeSelectNode]](nodes V) (*ui.Memo[*tre
 	return m, readRaw
 }
 
-// The host tracks inherited edges. Its interactive child may also be
-// disabled independently between the last paint and this activation.
-func guardPickerPress(btn ui.Element, probe *paintutil.ControlProbe, disabled func() bool) *mount.PressGuard {
-	return mount.GuardPress(btn, probe.HostProbe, nil, func() bool {
-		return probe.IsDisabledSync() || disabled != nil && disabled()
-	})
-}
-
 func attachMinimalOutline(
 	host ui.Element,
 	tokens ui.Reader[*theme.Tokens],
-	readVariant func() SelectVariant,
-	readInvalid func() bool,
+	ro *resolvedSelectOpts,
 	readFocused func() bool,
-	readDisabled func() bool,
+	dis *pickerDisabled,
 ) {
 	canvas, ok := paintutil.PassiveCanvas(host, passiveOutlineStyle)
 	if !ok {
 		return
 	}
 	canvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if readers.UntrackValue(readVariant) != SelectMinimal {
-			return
-		}
-		dis := p.Disabled() || ui.Untrack(readDisabled)
-		inv := ui.Untrack(readInvalid)
-		foc := ui.Untrack(readFocused) && !dis
+		disNow := p.Disabled() || dis.Peek()
+		inv := ui.Untrack(func() bool { return ro.isInvalid() })
+		foc := ui.Untrack(readFocused) && !disNow
 		if !inv && !foc {
 			return
 		}
@@ -231,27 +498,37 @@ func attachMinimalOutline(
 		p.Border(r, edge, w, tok.Radius.Control)
 	})
 
-	type outlineKey struct {
-		tok     *theme.Tokens
-		variant SelectVariant
-		invalid bool
-		focused bool
-		dis     bool
-	}
-	initialized := false
-	readers.WatchSnapshot(func() outlineKey {
-		return outlineKey{
-			tok:     tokens.Get(),
-			variant: readVariant(),
-			invalid: readInvalid(),
-			focused: readFocused(),
-			dis:     readDisabled(),
+	var (
+		initialized bool
+		lastStamp   uint64
+		lastBits    uint8
+		rev         uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		stamp := paintutil.TokenStamp(tokens.Get())
+		var bits uint8
+		if ro.isInvalid() {
+			bits |= 1
 		}
-	}, func(_, _ outlineKey) {
-		if initialized && canvas.Valid() {
+		if readFocused() {
+			bits |= 2
+		}
+		if dis.Get() {
+			bits |= 4
+		}
+		if !initialized || stamp != lastStamp || bits != lastBits {
+			lastStamp, lastBits = stamp, bits
+			rev++
+		}
+		return rev
+	}, func(_, _ uint64) {
+		if !initialized {
+			initialized = true
+			return
+		}
+		if canvas.Valid() {
 			canvas.Repaint()
 		}
-		initialized = true
 	})
 }
 
@@ -260,7 +537,6 @@ func attachStrongHighlightBorder(
 	tokens ui.Reader[*theme.Tokens],
 	readHighlighted func() bool,
 	readDisabled func() bool,
-	readRadius func() float32,
 ) {
 	canvas, ok := paintutil.PassiveCanvas(row, passiveOutlineStyle)
 	if !ok {
@@ -275,28 +551,37 @@ func attachStrongHighlightBorder(
 			return
 		}
 		edge := paintutil.Color(p.Theme(), tok.Focus.Ring)
-		p.Border(r, edge, theme.BorderWidthBase, ui.Untrack(readRadius))
+		p.Border(r, edge, theme.BorderWidthBase, tok.Radius.Control)
 	})
 
-	type hlKey struct {
-		tok    *theme.Tokens
-		hl     bool
-		dis    bool
-		radius float32
-	}
-	initialized := false
-	readers.WatchSnapshot(func() hlKey {
-		return hlKey{
-			tok:    tokens.Get(),
-			hl:     readHighlighted(),
-			dis:    readDisabled(),
-			radius: readRadius(),
+	var (
+		initialized bool
+		lastStamp   uint64
+		lastBits    uint8
+		rev         uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		stamp := paintutil.TokenStamp(tokens.Get())
+		var bits uint8
+		if readHighlighted() {
+			bits |= 1
 		}
-	}, func(_, _ hlKey) {
-		if initialized && canvas.Valid() {
+		if readDisabled() {
+			bits |= 2
+		}
+		if !initialized || stamp != lastStamp || bits != lastBits {
+			lastStamp, lastBits = stamp, bits
+			rev++
+		}
+		return rev
+	}, func(_, _ uint64) {
+		if !initialized {
+			initialized = true
+			return
+		}
+		if canvas.Valid() {
 			canvas.Repaint()
 		}
-		initialized = true
 	})
 }
 
@@ -314,7 +599,9 @@ func attachOLEDChipBorder(chip ui.Element, tokens ui.Reader[*theme.Tokens]) {
 		p.Border(r, edge, theme.BorderWidthBase, 4)
 	})
 	initialized := false
-	ui.Watch(tokens.Get, func(_, _ *theme.Tokens) {
+	readers.WatchUint64(func() uint64 {
+		return paintutil.TokenStamp(tokens.Get())
+	}, func(_, _ uint64) {
 		if initialized && canvas.Valid() {
 			canvas.Repaint()
 		}

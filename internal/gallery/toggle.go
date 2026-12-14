@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
@@ -98,7 +99,6 @@ func (d *switchDemo) stopReply() {
 // A hidden example keeps its original request and deadline without running a timer.
 func renderAutoSaveSwitch(d *switchDemo) {
 	c := ui.Current()
-	field := ui.NewSignal(&d.Field)
 	var visible ui.Reader[bool]
 	schedule := func() {
 		d.stopReply()
@@ -116,36 +116,37 @@ func renderAutoSaveSwitch(d *switchDemo) {
 				// The write applied, but its acknowledgement was lost.
 				d.unacknowledged = request
 			}
-			field.Notify()
 		})
 	}
-	row := toggle.AutoSaveSwitch(&d.Field, toggle.AutoSaveSwitchOptions{
-		FieldFunc: field.Get,
-		TitleFunc: browserLabel("switchNotifications"), DescriptionFunc: browserLabel("switchAutoDescription"),
-		Card: true, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get,
-		OnSave: func(change status.PreferenceChange) {
-			d.pending = change.PreferenceRequest
-			d.due = c.Now().Add(700 * time.Millisecond)
-			d.outcome = status.Confirmed
-			if d.Fail.Peek() {
-				d.outcome = status.SaveFailed
-			}
-			if d.Unknown.Peek() {
-				d.outcome = status.SaveUnknown
-			}
-			d.Fail.Set(false)
-			d.Unknown.Set(false)
-			schedule()
-		},
-		OnCheck: func(request status.PreferenceRequest) {
-			if request.Request == 0 || request != d.unacknowledged {
-				return
-			}
-			if d.Field.Receive(request, status.Confirmed, galleryText(c.Locale(), "switchMockChecked"), "") {
-				d.unacknowledged = status.PreferenceRequest{}
-			}
-		},
-	})
+	var row ui.Element
+	galleryWithReduced(d.Reduced, func() {
+		row = toggle.AutoSaveSwitch(&d.Field, toggle.AutoSaveSwitchOptions{
+			Title: browserLabel("switchNotifications"), Description: browserLabel("switchAutoDescription"),
+			Card: true,
+			OnSave: func(change status.PreferenceChange) {
+				d.pending = change.PreferenceRequest
+				d.due = c.Now().Add(700 * time.Millisecond)
+				d.outcome = status.Confirmed
+				if d.Fail.Peek() {
+					d.outcome = status.SaveFailed
+				}
+				if d.Unknown.Peek() {
+					d.outcome = status.SaveUnknown
+				}
+				d.Fail.Set(false)
+				d.Unknown.Set(false)
+				schedule()
+			},
+			OnCheck: func(request status.PreferenceRequest) {
+				if request.Request == 0 || request != d.unacknowledged {
+					return
+				}
+				if d.Field.Receive(request, status.Confirmed, galleryText(c.Locale(), "switchMockChecked"), "") {
+					d.unacknowledged = status.PreferenceRequest{}
+				}
+			},
+		}).Disabled(d.Disabled.Get)
+	}, style.Width(style.Fill), style.MinWidth(0))
 	inView, hidden := row.InView(ui.InViewOptions{}), c.WindowHidden()
 	visible = ui.NewMemo(func() bool { return inView.Get() && !hidden.Get() })
 	ui.Watch(visible.Get, func(shown, _ bool) {
@@ -163,22 +164,22 @@ func switchLabelKey(index int) string {
 	return "switchLabel"
 }
 
-func switchOptions(index int, d *switchDemo) toggle.SwitchOptions {
-	o := toggle.SwitchOptions{DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get}
+func switchOptions(index int) toggle.SwitchOptions {
+	var o toggle.SwitchOptions
 	switch index {
 	case 2:
-		o.OnIcon = icons.Check()
-		o.OffIcon = icons.Minus()
+		o.OnIcon = icons.Check
+		o.OffIcon = icons.Minus
 		o.TrackIcon = true
 	case 3:
-		o.OnIcon = icons.Moon()
-		o.OffIcon = icons.Sun()
+		o.OnIcon = icons.Moon
+		o.OffIcon = icons.Sun
 	case 4:
-		o.OnText = "On"
-		o.OffText = "Off"
+		o.OnText = prop.Str("On")
+		o.OffText = prop.Str("Off")
 	case 5:
-		o.OnIcon = icons.Smile()
-		o.OffIcon = icons.Frown()
+		o.OnIcon = icons.Smile
+		o.OffIcon = icons.Frown
 		o.TrackIcon = true
 	}
 	return o
@@ -188,61 +189,71 @@ var switchDemoColors = []string{"#2d74a8", "#7d51a0", "#327c55", "#ab6b1b", "#be
 
 func renderSwitch(index int, d *switchDemo, preview bool) {
 	c := ui.Current()
-	o := switchOptions(index, d)
-	o.LabelFunc = browserLabel(switchLabelKey(index))
+	o := switchOptions(index)
+	o.Label = browserLabel(switchLabelKey(index))
 	if index == 5 {
-		o.OnTextFunc = browserLabel("switchHappy")
-		o.OffTextFunc = browserLabel("switchSad")
+		o.OnText = browserLabel("switchHappy")
+		o.OffText = browserLabel("switchSad")
 	}
 	switch index {
 	case 1:
-		ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
-			for i, color := range switchDemoColors {
-				colored := o
-				colored.OnColor = style.Hex(color)
-				colored.LabelFunc = browserLabel(fmt.Sprint("checkColor", i))
-				toggle.Switch(d.Values[i], colored)
-			}
+		galleryWithReduced(d.Reduced, func() {
+			ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
+				for i, color := range switchDemoColors {
+					hex := color
+					colored := o
+					colored.OnColor = func() style.Color { return style.Hex(hex) }
+					colored.Label = browserLabel(fmt.Sprint("checkColor", i))
+					toggle.Switch(d.Values[i], colored).Disabled(d.Disabled.Get)
+				}
+			})
 		})
 	case 2, 3, 5:
-		toggle.Switch(d.Values[0], o)
+		galleryWithReduced(d.Reduced, func() {
+			toggle.Switch(d.Values[0], o).Disabled(d.Disabled.Get)
+		})
 	case 4:
-		ui.Column().Style(style.Gap(theme.SpaceControl)).Children(func() {
-			toggle.Switch(d.Values[0], o)
-			o.LabelFunc = browserLabel("switchNumeric")
-			o.OnText = "1"
-			o.OffText = "0"
-
-			toggle.Switch(d.Values[1], o)
+		galleryWithReduced(d.Reduced, func() {
+			ui.Column().Style(style.Gap(theme.SpaceControl)).Children(func() {
+				toggle.Switch(d.Values[0], o).Disabled(d.Disabled.Get)
+				o.Label = browserLabel("switchNumeric")
+				o.OnText = prop.Str("1")
+				o.OffText = prop.Str("0")
+				toggle.Switch(d.Values[1], o).Disabled(d.Disabled.Get)
+			})
 		})
 	case 7:
 		if preview {
 			// The bounded catalog specimen shows the same busy thumb; the full entry owns receipts.
-			o.Busy = true
-			toggle.SwitchRow(d.Values[0], toggle.SwitchRowOptions{TitleFunc: browserLabel("switchNotifications"), Switch: o})
+			o.Busy = prop.True
+			galleryWithReduced(d.Reduced, func() {
+				toggle.SwitchRow(d.Values[0], toggle.SwitchRowOptions{Title: browserLabel("switchNotifications"), Switch: o}).Disabled(d.Disabled.Get)
+			}, style.Width(style.Fill), style.MinWidth(0))
 		} else {
 			renderAutoSaveSwitch(d)
 		}
 	default:
-		row := toggle.SwitchRowOptions{TitleFunc: browserLabel("switchLabel"), Switch: o}
+		row := toggle.SwitchRowOptions{Title: browserLabel("switchLabel"), Switch: o}
 		switch index {
 		case 6:
-			row.TitleFunc = browserLabel("switchNotifications")
-			row.DescriptionFunc = browserLabel("switchDescription")
+			row.Title = browserLabel("switchNotifications")
+			row.Description = browserLabel("switchDescription")
 		case 8:
-			row.TitleFunc = browserLabel("switchAcrossDevices")
-			row.DescriptionFunc = browserLabel("switchAcrossDescription")
+			row.Title = browserLabel("switchAcrossDevices")
+			row.Description = browserLabel("switchAcrossDescription")
 			row.Card = true
 		case 9:
-			row.TitleFunc = browserLabel("switchRequired")
-			row.ErrorFunc = func() string {
+			row.Title = browserLabel("switchRequired")
+			row.Error = func() string {
 				if d.Values[0].Get() {
 					return ""
 				}
 				return galleryText(c.Locale(), "switchRequiredError")
 			}
 		}
-		toggle.SwitchRow(d.Values[0], row)
+		galleryWithReduced(d.Reduced, func() {
+			toggle.SwitchRow(d.Values[0], row).Disabled(d.Disabled.Get)
+		}, style.Width(style.Fill), style.MinWidth(0))
 	}
 }
 
@@ -254,29 +265,35 @@ func switchCode(index int, d *switchDemo, language string) string {
 	return d.code.store(key, buildSwitchCode(index, d, language))
 }
 
+func wrapSwitchReduced(code string, reduced bool) string {
+	if !reduced {
+		return code
+	}
+	return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + code + "\n})"
+}
+
 func buildSwitchCode(index int, d *switchDemo, language string) string {
+	disabled := d.Disabled.Get()
+	reduced := d.Reduced.Get()
 	var b strings.Builder
 	if index == 7 {
-		fmt.Fprintf(&b, `// Keep model.Preference as a signal holding the original *status.PreferenceField[bool].
-// Initialize the field with its owner, ID and known value. Close it on window disposal.
-toggle.AutoSaveSwitch(model.Preference.Peek(), toggle.AutoSaveSwitchOptions{
-    FieldFunc: model.Preference.Get,
-    Title: %q, Description: %q, Card: true,
-    Disabled: %t, ReduceMotion: %t,
+		fmt.Fprintf(&b, `// Initialize model.Preference (status.PreferenceField[bool]) with its owner, ID and known value. Close it on window disposal.
+toggle.AutoSaveSwitch(&model.Preference, toggle.AutoSaveSwitchOptions{
+    Title: prop.Str(%q), Description: prop.Str(%q), Card: true,
     OnSave: host.SavePreference,
     OnCheck: host.CheckPreference,
-})
+}).Disabled(%t)
 // On the original UI thread, reconcile the request without replaying the write.
-// field.Receive(originalRequest, receipt.State, receipt.Detail, receipt.Applied)
-// model.Preference.Notify()`, galleryText(language, "switchNotifications"), galleryText(language, "switchAutoDescription"), d.Disabled.Get(), d.Reduced.Get())
-		return b.String()
+// model.Preference.Receive(originalRequest, receipt.State, receipt.Detail, receipt.Applied)`, galleryText(language, "switchNotifications"), galleryText(language, "switchAutoDescription"), disabled)
+		return wrapSwitchReduced(b.String(), reduced)
 	}
 	b.WriteString("// Initialize each model.Values entry with ui.NewSignal on the window model.\n")
-	o := switchOptions(index, d)
-	o.Label = galleryText(language, switchLabelKey(index))
+	o := switchOptions(index)
+	label := galleryText(language, switchLabelKey(index))
+	onText, offText := prop.ReadText(o.OnText), prop.ReadText(o.OffText)
 	if index == 5 {
-		o.OnText = galleryText(language, "switchHappy")
-		o.OffText = galleryText(language, "switchSad")
+		onText = galleryText(language, "switchHappy")
+		offText = galleryText(language, "switchSad")
 	}
 	if index == 0 || index >= 6 {
 		title, description, errorExpr := galleryText(language, "switchLabel"), "", "nil"
@@ -293,38 +310,34 @@ toggle.AutoSaveSwitch(model.Preference.Peek(), toggle.AutoSaveSwitchOptions{
 			fmt.Fprintf(&b, "validationError := func() string {\n    if model.Values[0].Get() { return \"\" }\n    return %q\n}\n", galleryText(language, "switchRequiredError"))
 			errorExpr = "validationError"
 		}
-		fmt.Fprintf(&b, "toggle.SwitchRow(model.Values[0], toggle.SwitchRowOptions{\n    Title: %q, Description: %q, ErrorFunc: %s, Card: %t,\n    Switch: toggle.SwitchOptions{Disabled: %t, ReduceMotion: %t},\n})", title, description, errorExpr, index == 8, d.Disabled.Get(), d.Reduced.Get())
-		return b.String()
+		fmt.Fprintf(&b, "toggle.SwitchRow(model.Values[0], toggle.SwitchRowOptions{\n    Title: prop.Str(%q), Description: prop.Str(%q), Error: %s, Card: %t,\n}).Disabled(%t)", title, description, errorExpr, index == 8, disabled)
+		return wrapSwitchReduced(b.String(), reduced)
 	}
-	write := func(i int, color string, opts toggle.SwitchOptions) {
-		fmt.Fprintf(&b, "toggle.Switch(model.Values[%d], toggle.SwitchOptions{\n    Label: %q, OnText: %q, OffText: %q,\n    Disabled: %t, ReduceMotion: %t, TrackIcon: %t,\n", i, opts.Label, opts.OnText, opts.OffText, d.Disabled.Get(), d.Reduced.Get(), opts.TrackIcon)
+	write := func(i int, color, lbl, onStr, offStr string, opts toggle.SwitchOptions) {
+		fmt.Fprintf(&b, "toggle.Switch(model.Values[%d], toggle.SwitchOptions{\n    Label: prop.Str(%q), OnText: prop.Str(%q), OffText: prop.Str(%q),\n    TrackIcon: %t,\n", i, lbl, onStr, offStr, opts.TrackIcon)
 		if color != "" {
-			fmt.Fprintf(&b, "    OnColor: style.Hex(%q),\n", color)
+			fmt.Fprintf(&b, "    OnColor: func() style.Color { return style.Hex(%q) },\n", color)
 		}
 		if opts.OnIcon != nil || opts.OffIcon != nil {
-			fmt.Fprintf(&b, "    OnIcon: %s, OffIcon: %s,\n", iconSource(opts.OnIcon), iconSource(opts.OffIcon))
+			fmt.Fprintf(&b, "    OnIcon: %s, OffIcon: %s,\n", iconFnSource(opts.OnIcon), iconFnSource(opts.OffIcon))
 		}
-		b.WriteString("})\n")
+		fmt.Fprintf(&b, "}).Disabled(%t)\n", disabled)
 	}
 	if index == 1 {
 		b.WriteString("ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {\n")
 		for i, color := range switchDemoColors {
-			o.Label = galleryText(language, fmt.Sprint("checkColor", i))
-			write(i, color, o)
+			write(i, color, galleryText(language, fmt.Sprint("checkColor", i)), onText, offText, o)
 		}
 		b.WriteString("})")
 	} else if index == 4 {
 		b.WriteString("ui.Column().Style(style.Gap(theme.SpaceControl)).Children(func() {\n")
-		write(0, "", o)
-		o.Label = galleryText(language, "switchNumeric")
-		o.OnText = "1"
-		o.OffText = "0"
-		write(1, "", o)
+		write(0, "", label, onText, offText, o)
+		write(1, "", galleryText(language, "switchNumeric"), "1", "0", o)
 		b.WriteString("})")
 	} else {
-		write(0, "", o)
+		write(0, "", label, onText, offText, o)
 	}
-	return b.String()
+	return wrapSwitchReduced(b.String(), reduced)
 }
 
 func switchIconCode(d *switchDemo, language string) string {
@@ -332,14 +345,14 @@ func switchIconCode(d *switchDemo, language string) string {
 	if d.iconCode.matches(key) {
 		return d.iconCode.text
 	}
-	return d.iconCode.store(key, fmt.Sprintf(`// Initialize each model.Values entry with ui.NewSignal on the window model.
+	code := fmt.Sprintf(`// Initialize each model.Values entry with ui.NewSignal on the window model.
 toggle.SwitchRow(model.Values[1], toggle.SwitchRowOptions{
-    Icon: icons.Bell(),
-    Title: %q,
-    Description: %q,
+    Icon: icons.Bell,
+    Title: prop.Str(%q),
+    Description: prop.Str(%q),
     Card: true,
-    Switch: toggle.SwitchOptions{Disabled: %t, ReduceMotion: %t},
-})`, galleryText(language, "switchIconRowTitle"), galleryText(language, "switchIconRowDescription"), d.Disabled.Get(), d.Reduced.Get()))
+}).Disabled(%t)`, galleryText(language, "switchIconRowTitle"), galleryText(language, "switchIconRowDescription"), key.disabled)
+	return d.iconCode.store(key, wrapSwitchReduced(code, key.reduced))
 }
 
 func (s *State) switchDetail(index int) documentDetail {
@@ -379,13 +392,15 @@ func (s *State) switchDetail(index int) documentDetail {
 			Title: galleryText(s.locale, "switchIconSectionTitle"),
 			Preview: func(_ float32) {
 				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(480), style.MinWidth(0)).Children(func() {
-					toggle.SwitchRow(d.Values[1], toggle.SwitchRowOptions{
-						Icon:            icons.Bell(),
-						TitleFunc:       browserLabel("switchIconRowTitle"),
-						DescriptionFunc: browserLabel("switchIconRowDescription"),
-						Card:            true,
-						Switch:          toggle.SwitchOptions{LabelFunc: browserLabel("switchIconRowTitle"), DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get},
-					})
+					galleryWithReduced(d.Reduced, func() {
+						toggle.SwitchRow(d.Values[1], toggle.SwitchRowOptions{
+							Icon:        icons.Bell,
+							Title:       browserLabel("switchIconRowTitle"),
+							Description: browserLabel("switchIconRowDescription"),
+							Card:        true,
+							Switch:      toggle.SwitchOptions{Label: browserLabel("switchIconRowTitle")},
+						}).Disabled(d.Disabled.Get)
+					}, style.Width(style.Fill), style.MinWidth(0))
 				})
 			},
 		})

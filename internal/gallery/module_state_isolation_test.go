@@ -80,7 +80,7 @@ func TestGalleryModuleStagesIsolateDetailState(t *testing.T) {
 			id: "stepper-basic", settings: true,
 			edit: stepCopy(locale, "Fail"), restore: stepCopy(locale, "Retry"),
 			values: func(s *State) (any, any) {
-				return s.Steppers.Forms[0].Model.Items[1].State, s.Steppers.Modules[0].Model.Items[1].State
+				return s.Steppers.Forms[0].Model.StepItems()[1].State, s.Steppers.Modules[0].Model.StepItems()[1].State
 			},
 			initial: status.StatusRunning, set: status.StatusFailed,
 		},

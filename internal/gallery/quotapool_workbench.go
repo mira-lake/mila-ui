@@ -197,9 +197,8 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 							OnReset:      setFlag(d.ShowPercent, false),
 						}, func() {
 							toggle.Switch(d.ShowPercent, toggle.SwitchOptions{
-								Label:        quotaPoolCopy(locale, "FieldCornerPercent"),
-								DisabledFunc: func() bool { return d.variant() != quotapool.VariantCornerBadge },
-							})
+								Label: prop.Str(quotaPoolCopy(locale, "FieldCornerPercent")),
+							}).Disabled(func() bool { return d.variant() != quotapool.VariantCornerBadge })
 						})
 
 						sc.Row(settings.RowOptions{
@@ -208,7 +207,7 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 							ModifiedFunc: d.OpenOnHover.Get,
 							OnReset:      setFlag(d.OpenOnHover, false),
 						}, func() {
-							toggle.Switch(d.OpenOnHover, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldHoverOpen")})
+							toggle.Switch(d.OpenOnHover, toggle.SwitchOptions{Label: prop.Str(quotaPoolCopy(locale, "FieldHoverOpen"))})
 						})
 
 						sc.Row(settings.RowOptions{
@@ -248,7 +247,7 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 							ModifiedFunc: d.SplitAGYSecondary.Get,
 							OnReset:      setFlag(d.SplitAGYSecondary, false),
 						}, func() {
-							toggle.Switch(d.SplitAGYSecondary, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldSplitAGY")})
+							toggle.Switch(d.SplitAGYSecondary, toggle.SwitchOptions{Label: prop.Str(quotaPoolCopy(locale, "FieldSplitAGY"))})
 						})
 
 						sc.Row(settings.RowOptions{
@@ -257,7 +256,7 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 							ModifiedFunc: d.ExpandTwelve.Get,
 							OnReset:      setFlag(d.ExpandTwelve, false),
 						}, func() {
-							toggle.Switch(d.ExpandTwelve, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldDenseList")})
+							toggle.Switch(d.ExpandTwelve, toggle.SwitchOptions{Label: prop.Str(quotaPoolCopy(locale, "FieldDenseList"))})
 						})
 
 						sc.Block(settings.BlockOptions{}, func() {
@@ -266,7 +265,7 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 								ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(14), style.Align(style.Center)).Children(func() {
 									providerSwitch := func(key, title string, ptr *ui.Signal[bool]) {
 										ui.Row().Key("prov-"+key).Style(style.Gap(6), style.Align(style.Center)).Children(func() {
-											toggle.Switch(ptr, toggle.SwitchOptions{Label: title})
+											toggle.Switch(ptr, toggle.SwitchOptions{Label: prop.Str(title)})
 											ui.Text(title).Style(paintutil.CaptionSize(theme.TokensOf()))
 										})
 									}

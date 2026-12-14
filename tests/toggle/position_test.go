@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
@@ -28,12 +29,11 @@ func TestSwitchInvalidDecorationKeepsThumbPosition(t *testing.T) {
 						s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 					).Children(func() {
 						toggle.Switch(on, toggle.SwitchOptions{
-							Label:        "Setting",
-							InvalidFunc:  invalid.Get,
-							ReduceMotion: true,
+							Label:   prop.Str("Setting"),
+							Invalid: invalid.Get,
 						})
 					})
-				}, testkit.WithSize(180, 100), testkit.WithMode(mode))
+				}, testkit.WithSize(180, 100), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 				if rtl {
 					h.SetDirection(ui.RightToLeft)
 				}

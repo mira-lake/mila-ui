@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -189,7 +188,7 @@ func (d *tabDragHost) canReorderNow(st *tabsState) bool {
 	if st == nil || !st.alive {
 		return false
 	}
-	if st.onReorder == nil || st.isDisabledPeek() || st.c.WindowHidden().Peek() {
+	if st.onReorder == nil || st.isDisabledPeek() || st.dis.syncNow() || st.c.WindowHidden().Peek() {
 		return false
 	}
 	return len(st.liveItemsPeek()) > 1
@@ -390,7 +389,7 @@ func (d *tabDragHost) onTabPointer(st *tabsState, id string, ev ui.PointerEvent)
 
 		if shouldCommit {
 			liveItems := st.liveItemsPeek()
-			to, valid := tabscore.ValidateCommitDrag(&d.core, tabItemList(liveItems), commitID, st.isDisabledPeek(), st.onReorder != nil)
+			to, valid := tabscore.ValidateCommitDrag(&d.core, tabItemList(liveItems), commitID, st.isDisabledPeek() || st.dis.syncNow(), st.onReorder != nil)
 			if valid {
 				st.stripState.SuppressRevealOnce = commitID != st.activeIDPeek()
 				st.onReorder(commitID, to)
@@ -481,7 +480,6 @@ func (d *tabDragHost) onItemsChanged(st *tabsState, items []Item) {
 	// Check whether host changed the ID sequence (reordered/replaced/inserted/removed).
 	// Label/subtitle/attention edits keep identical IDs and stay valid.
 	if !tabscore.BeginDragTrack(&d.core, tabItemList(items), cur, lb, 0, true) && d.core.PressID() != "" {
-		// If BeginDragTrack canceled the press because the ID list changed, reflect it cleanly.
 		if !d.core.IsLifted() && d.activeIDSig.Peek() != "" {
 			d.setActiveDragID("")
 			d.activeIdx = -1
@@ -505,7 +503,7 @@ func (d *tabDragHost) applyActiveDragPoses(st *tabsState, items []Item, cur int,
 		return
 	}
 	liftY := float32(0)
-	if readers.UntrackValue(st.readVariant) == Deck {
+	if st.variant == Deck {
 		liftY = -1.5
 	}
 	activeRow := st.rowByID(items[activeIdx].ID)
@@ -572,10 +570,8 @@ func (d *tabDragHost) applyIdleSettle(st *tabsState, reduced bool) {
 		case tabscore.SettleSeed:
 			row.animX.Jump(residual)
 			row.animX.Stop()
-			if row.animY != nil {
-				if row.animY.Peek() != 0 {
-					row.animY.Animate(0, tabSettleSpring)
-				}
+			if row.animY != nil && row.animY.Peek() != 0 {
+				row.animY.Animate(0, tabSettleSpring)
 			}
 			seededRow = row
 			seededID = it.ID
@@ -705,14 +701,13 @@ func attachDragWellPaint(st *tabsState, list ui.Element) {
 			return
 		}
 		rtl := st.dirReader.Peek() == ui.RightToLeft
-		variant := readers.UntrackValue(st.readVariant)
-		isDeck := variant == Deck
+		isDeck := st.variant == Deck
 		spec := tabscore.DragWellGeometry(toCoreRect(r), d.activeSlots, d.activeIdx, d.targetIdx, rtl, isDeck)
 		if !spec.Show {
 			return
 		}
 		tok := paintutil.PaintTokens(st.tokens.Peek(), p.Theme())
-		accent := paintutil.Color(p.Theme(), readers.UntrackValue(st.readAccent))
+		accent := paintutil.Color(p.Theme(), st.accent)
 		mark := paintutil.Color(p.Theme(), tabMark(*tok, accent))
 		fill := paintutil.Color(p.Theme(), tok.Surface.Inset)
 		rim := paintutil.Color(p.Theme(), tok.Border.Subtle)

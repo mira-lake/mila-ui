@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/stepper"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -40,7 +41,6 @@ func TestStepperHorizontalKeyboardRevealKeepsFocusRingVisible(t *testing.T) {
 				look := *theme.Theme(false)
 				look.Focus = s.RGB(0, 160, 0)
 				options := layout.options
-				options.ReduceMotion = true
 				options.OnSelect = func(id string) { selected = append(selected, id) }
 				const width = 200
 				h := testkit.New(t, func() {
@@ -50,7 +50,7 @@ func TestStepperHorizontalKeyboardRevealKeepsFocusRingVisible(t *testing.T) {
 						stepper.Stepper(items, options)
 						ui.Button("After")
 					})
-				}, testkit.WithSize(width, 200), testkit.WithoutTheme())
+				}, testkit.WithSize(width, 200), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 				h.SetDirection(direction.value)
 				h.SettleFrames(2)
 				h.Key(0, ui.KeyTab)
@@ -139,8 +139,8 @@ func TestStepperFocusedIDSurvivesHostReplacement(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Show(visible, func() {
 			stepper.Stepper(model.StepItems, stepper.Options{
-				CurrentIDFunc: model.Current,
-				OnSelect:      func(id string) { selected = append(selected, id) },
+				Current:  model.Current,
+				OnSelect: func(id string) { selected = append(selected, id) },
 			})
 		})
 	}, testkit.WithSize(540, 180))
@@ -164,8 +164,8 @@ func TestStepperFocusedIDSurvivesHostReplacement(t *testing.T) {
 	h.Frame()
 	h.Key(0, ui.KeyEnter)
 	current, ok := h.AccessByRole(ui.RoleButton, "Second")
-	if !slices.Equal(selected, []string{"a"}) || model.CurrentID != "b" || !ok || current.Current != ui.CurrentStep {
-		t.Fatalf("selected = %v, current = %q, metadata = %v", selected, model.CurrentID, current.Current)
+	if !slices.Equal(selected, []string{"a"}) || model.Current() != "b" || !ok || current.Current != ui.CurrentStep {
+		t.Fatalf("selected = %v, current = %q, metadata = %v", selected, model.Current(), current.Current)
 	}
 	visible.Set(false)
 	h.Frame()
@@ -187,10 +187,9 @@ func TestStepperHorizontalScrollReachesOriginalStep(t *testing.T) {
 	var selected []string
 	h := testkit.New(t, func() {
 		stepper.Stepper(items, stepper.Options{
-			OnSelect:     func(id string) { selected = append(selected, id) },
-			ReduceMotion: true,
+			OnSelect: func(id string) { selected = append(selected, id) },
 		})
-	}, testkit.WithSize(240, 180))
+	}, testkit.WithSize(240, 180), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
 	before, ok := h.Find("Last")
 	if !ok || before.X < 240 {
@@ -214,7 +213,7 @@ func TestStepperLongInlineTitleStaysInItsButton(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Current().SetTheme(&look)
 		stepper.Stepper([]stepper.StepItem{{ID: "check", Title: title, Caption: "Account ownership"}},
-			stepper.Options{CurrentID: "check", OnSelect: func(string) {}})
+			stepper.Options{Current: prop.Str("check"), OnSelect: func(string) {}})
 	}, testkit.WithSize(220, 180), testkit.WithoutTheme())
 	h.SettleFrames(2)
 	btn, ok := h.AccessByRole(ui.RoleButton, title)

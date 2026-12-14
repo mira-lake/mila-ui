@@ -16,7 +16,7 @@ func TestEarlierFamilySourceSnippetsDoNotAllocateWhenUnchanged(t *testing.T) {
 		t.Fatalf("selectCode allocated on interactive query/selection change: %g", allocs)
 	}
 	sel.Disabled.Set(true)
-	if after := selectCode(1, &sel, "zh-Hans"); after == beforeSelect || !strings.Contains(after, "Disabled: true") {
+	if after := selectCode(1, &sel, "zh-Hans"); after == beforeSelect || !strings.Contains(after, ".Disabled(true)") {
 		t.Fatal("selectCode did not invalidate on setting change")
 	}
 
@@ -27,7 +27,7 @@ func TestEarlierFamilySourceSnippetsDoNotAllocateWhenUnchanged(t *testing.T) {
 		t.Fatalf("switchCode allocated on interactive value toggle: %g", allocs)
 	}
 	sw.Reduced.Set(true)
-	if after := switchCode(9, &sw, "zh-Hans"); after == beforeSwitch || !strings.Contains(after, "ReduceMotion: true") {
+	if after := switchCode(9, &sw, "zh-Hans"); after == beforeSwitch || !strings.Contains(after, "theme.WithReducedMotion(") {
 		t.Fatal("switchCode did not invalidate on setting change")
 	}
 

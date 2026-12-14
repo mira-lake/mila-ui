@@ -277,7 +277,7 @@ func renderIndexCollection(
 func renderIndexTrailing(file ChangeFile, viewed bool) {
 	tok := *theme.TokensOf().Peek()
 	ui.Row().Key("trailing").Style(s.Align(s.Center), s.Justify(s.End), s.Gap(theme.SpaceHairline)).Children(func() {
-		diffviewer.DiffStats(changeFileStatsOptions(file)).Key("stats").Style(s.NoShrink(true))
+		diffviewer.DiffStats(changeFileDiffCounts(file), changeFileStatsOptions()).Key("stats").Style(s.NoShrink(true))
 		if viewed {
 			ui.Icon(icons.Check()).Style(s.Width(theme.IconSmall-2), s.Height(theme.IconSmall-2), s.TextColor(tok.Status.Success.Text), s.NoShrink(true)).AccessHidden(true)
 		}

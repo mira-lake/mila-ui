@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	uimarkdown "github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -278,7 +279,16 @@ func (s *State) designFoundationSections() []documentReadingSection {
 				owner := ui.Column().Style(style.Width(style.Fill), style.MaxWidth(760), style.MinWidth(0), style.AlignSelf(style.Center), style.Padding(20), style.Background(style.Palette.Background), style.Radius(8))
 				tokens := uitheme.TokensOf()
 				owner.Children(func() {
-					uimarkdown.MarkdownReader(nil, foundationCopy(locale, "ReadingSource"), uimarkdown.MarkdownReaderOptions{BodySizeFunc: func() float32 { return tokens.Get().Typography.ReadingSize }, StyleFunc: s.effectiveCodeStyle, HideHeader: true}).Key("reading")
+					type readingCfg struct {
+						bodySize  float32
+						codeStyle codeblock.CodeStyle
+					}
+					ui.DynamicOn(func() readingCfg {
+						return readingCfg{bodySize: tokens.Get().Typography.ReadingSize, codeStyle: s.effectiveCodeStyle()}
+					}, func(cfg readingCfg) {
+						var md uimarkdown.State
+						uimarkdown.MarkdownReader(&md, foundationCopy(locale, "ReadingSource"), uimarkdown.MarkdownReaderOptions{BodySize: cfg.bodySize, Style: cfg.codeStyle, HideHeader: true}).Key("reading")
+					})
 				})
 			}})
 		}},
@@ -574,11 +584,11 @@ const foundationReadingCode = `// Keep one reader per document and window. The h
 // to 760 DIP and supplies 20 DIP of inner padding.
 tokens := theme.TokensOf()
 markdown.MarkdownReader(&reader, source, markdown.MarkdownReaderOptions{
-    BodySizeFunc: func() float32 { return tokens.Get().Typography.ReadingSize },
+    BodySize: tokens.Peek().Typography.ReadingSize,
     HideHeader: true,
 })
 // Body 16 / line height 1.7. Heading and spacing ratios scale together.
-// Omit BodySizeFunc for the compact 14 DIP reader baseline.`
+// Omit BodySize for the compact 14 DIP reader baseline.`
 
 const foundationEmphasisCode = `for _, action := range []struct {
     label string

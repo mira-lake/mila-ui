@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -17,44 +18,44 @@ var disclosureSpring = ui.Animation{Spring: ui.SpringOptions{
 	Precision: 0.8,
 }}
 
-func mountSelectDisclosure(ro *resolvedSelectOpts, open ui.Reader[bool], writable bool, tokens ui.Reader[*theme.Tokens], probe *paintutil.ControlProbe, toggle func()) {
+func mountSelectDisclosure(ro *resolvedSelectOpts, open ui.Reader[bool], writable bool, tokens ui.Reader[*theme.Tokens], dis *pickerDisabled, toggle func()) {
 	c := ui.Current()
-	disabled := func() bool { return !writable || ro.readDisabled() }
+	var ownDis func() bool
+	if !writable {
+		ownDis = prop.True
+	}
 	selectAction(
-		func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectOpen", nil) },
+		i18n.Live(c, "selectOpen"),
 		func() ui.Element {
-			return selectDiscloseIcon(ro, open, tokens, func() bool { return disabled() || probe.Get() })
+			return selectDiscloseIcon(ro, open, tokens, dis)
 		},
-		disabled, ro.readVariant, tokens, probe, toggle,
+		ownDis, ro.variant, tokens, dis, toggle,
 	).TabStop(false)
 }
 
-func selectDiscloseIcon(ro *resolvedSelectOpts, open ui.Reader[bool], tokens ui.Reader[*theme.Tokens], disabled func() bool) ui.Element {
+func selectDiscloseIcon(ro *resolvedSelectOpts, open ui.Reader[bool], tokens ui.Reader[*theme.Tokens], dis *pickerDisabled) ui.Element {
 	c := ui.Current()
 	icon := ui.Box().IgnoreInput(true)
 	inView := icon.InView(ui.InViewOptions{})
 	angle := ui.NewAnimated(0, disclosureSpring)
-	type target struct {
-		degrees float32
-		snap    bool
-		query   *ui.Signal[string]
-	}
-	readers.WatchSnapshot(func() target {
-		var degrees float32
+	readers.WatchInt(func() int {
+		bits := 0
 		if open.Get() {
+			bits |= 1
+		}
+		if !inView.Get() || c.WindowHidden().Get() || !c.WindowActive().Get() || ro.reduced.Get() || dis.Get() {
+			bits |= 2
+		}
+		return bits
+	}, func(next, prev int) {
+		var degrees float32
+		if next&1 != 0 {
 			degrees = 180
 		}
-		return target{
-			degrees: degrees,
-			snap:    !inView.Get() || c.WindowHidden().Get() || !c.WindowActive().Get() || ro.reduced.Get() || disabled(),
-			query:   ro.readQuery(),
-		}
-	}, func(next, prev target) {
-		if next.snap || next.query != prev.query {
-			angle.Jump(next.degrees)
-			angle.Stop()
-		} else if next.degrees != prev.degrees {
-			angle.Set(next.degrees)
+		if next&2 != 0 {
+			paintutil.Snap(angle, degrees)
+		} else if next&1 != prev&1 {
+			angle.Set(degrees)
 		}
 	})
 

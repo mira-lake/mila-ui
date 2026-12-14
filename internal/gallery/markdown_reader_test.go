@@ -16,7 +16,6 @@ import (
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
-	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -483,14 +482,12 @@ func TestMarkdownFindGalleryRefreshesLanguage(t *testing.T) {
 	if !tt.HasText("上下文压缩指南") {
 		t.Fatal("Chinese find document missing")
 	}
-	if markdown.FindAvailable() {
-		if err := tt.Click("文内查找"); err != nil {
-			t.Fatal(err)
-		}
-		tt.Type("压缩")
-		if !tt.HasText("1/7") {
-			t.Fatal("find did not index the displayed Chinese document")
-		}
+	if err := tt.Click("文内查找"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Type("压缩")
+	if !tt.HasText("1/7") {
+		t.Fatal("find did not index the displayed Chinese document")
 	}
 	tt.SetLocale("en")
 	tt.Frame()
@@ -504,9 +501,6 @@ func TestMarkdownFindGalleryRefreshesLanguage(t *testing.T) {
 		t.Fatal("English find document did not replace Chinese copy")
 	}
 	shot(t, tt, "markdown-13-en")
-	if !markdown.FindAvailable() {
-		return
-	}
 	if !tt.Focused("Find text") {
 		d := s.MarkdownReaders.Forms[16]
 		t.Fatalf("language refresh dropped find input focus: same reader=%t, open=%t, query=%q", initial == d.Handles[0], d.Reader.FindOpen(), d.Reader.FindQuery())
@@ -723,15 +717,18 @@ func TestMarkdownStreamUpwardWheelCancelsLatestOutputGlide(t *testing.T) {
 func TestMarkdownReaderFocusRailUsageCacheRoundTrip(t *testing.T) {
 	d := newMarkdownReaderDemo(17)
 	convFirst := markdownReaderUsage(17, d)
-	for _, want := range []string{"markdown.FocusRail(", "sc.Track(", "Enabled:      true", "ReduceMotion: false"} {
+	for _, want := range []string{"markdown.FocusRail(", "sc.Track(", "Height: 520"} {
 		if !strings.Contains(convFirst, want) {
 			t.Fatalf("conversation mode snippet missing %q:\n%s", want, convFirst)
 		}
 	}
+	if strings.Contains(convFirst, "rail.SetEnabled(false)") || strings.Contains(convFirst, "theme.WithReducedMotion(") {
+		t.Fatalf("conversation mode default snippet unexpectedly disabled rail or reduced motion:\n%s", convFirst)
+	}
 
 	d.FocusMode.Set("document")
 	docSrc := markdownReaderUsage(17, d)
-	if strings.Contains(docSrc, "markdown.FocusRail(") || !strings.Contains(docSrc, "FocusRail:true, ReduceMotion:false, TrackHeadings:true") {
+	if strings.Contains(docSrc, "markdown.FocusRail(") || !strings.Contains(docSrc, "FocusRail:true, TrackHeadings:true, Controls:true") || strings.Contains(docSrc, "theme.WithReducedMotion(") {
 		t.Fatalf("document mode snippet did not switch cleanly:\n%s", docSrc)
 	}
 
@@ -744,7 +741,7 @@ func TestMarkdownReaderFocusRailUsageCacheRoundTrip(t *testing.T) {
 	d.FocusRail.Set(false)
 	d.ReduceMotion.Set(true)
 	convToggled := markdownReaderUsage(17, d)
-	if !strings.Contains(convToggled, "Enabled:      false") || !strings.Contains(convToggled, "ReduceMotion: true") {
+	if !strings.Contains(convToggled, "rail.SetEnabled(false)") || !strings.Contains(convToggled, "theme.WithReducedMotion(ui.NewSignal(true)") {
 		t.Fatalf("conversation snippet did not reflect FocusRail/ReduceMotion toggles:\n%s", convToggled)
 	}
 }

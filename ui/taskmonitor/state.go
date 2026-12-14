@@ -3,7 +3,7 @@ package taskmonitor
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // TaskStatus describes the caller-reported lifecycle phase of a background task.
@@ -144,32 +144,17 @@ func (s *State) SetFullHeight(full bool) {
 	}
 }
 
-// Options configures both Popover and Panel presentations over the same task list.
+// Options configures both Popover and Panel presentations over a task list.
 // All task facts, ordering stability within status groups, and action execution
-// remain host-owned. CompactMaxHeight bounds the Panel task list in standard
-// expanded mode (defaulting to 212 DIPs, roughly six rows, when zero or non-finite).
-// Non-nil Func fields override their corresponding values. StateFunc replaces
-// the owner passed to Panel or Popover. Publish task changes through TasksFunc.
-// Action getters supply the current callback, including nil to revoke it.
+// remain host-owned. HideWhenEmpty applies only to Popover; Flat and
+// CompactMaxHeight apply only to Panel. CompactMaxHeight bounds the Panel task
+// list in standard expanded mode (defaulting to 212 DIPs, roughly six rows,
+// when zero or non-finite).
 type Options struct {
-	StateFunc            func() *State
-	TitleFunc            func() string
-	TasksFunc            func() []Task
-	HideWhenEmptyFunc    func() bool
-	CompactMaxHeightFunc func() float32
-	ReduceMotionFunc     func() bool
-	OnOpenFunc           func() func(string)
-	OnStopFunc           func() func(string)
-	OnDismissFunc        func() func(string)
-	OnClearFinishedFunc  func() func()
-	OnExpandAllFunc      func() func()
-
-	Title            string
-	Tasks            []Task
+	Title            prop.Text
 	HideWhenEmpty    bool
 	Flat             bool
 	CompactMaxHeight float32
-	ReduceMotion     bool
 	OnOpen           func(id string)
 	OnStop           func(id string)
 	OnDismiss        func(id string)
@@ -343,7 +328,7 @@ func (target taskActionTarget) lookup(tasks []Task) (Task, bool) {
 }
 
 func (m *monitor) resolveTitle(o Options) string {
-	if title := readers.Resolve(o.Title, o.TitleFunc); title != "" {
+	if title := prop.ReadText(o.Title); title != "" {
 		return title
 	}
 	return i18n.TextFor(m.locale(), "taskMonitorTitle", nil)

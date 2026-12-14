@@ -96,10 +96,8 @@ func (d *reorderListDemo) visibilityItem(language, id string) reorderlist.Item {
 	item.Actions = func() {
 		label := reorderListCopy(language, "VisibilityShowAction", map[string]any{"name": title})
 		toggle.Switch(d.Visible[slot], toggle.SwitchOptions{
-			Label:            label,
-			DisabledFunc:     d.Disabled.Get,
-			ReduceMotionFunc: d.ReduceMotion.Get,
-		}).Style(s.AlignSelf(s.Center)).OnChange(func() {
+			Label: prop.Str(label),
+		}).Disabled(d.Disabled.Get).Style(s.AlignSelf(s.Center)).OnChange(func() {
 			d.toggleVisibility(language, slot)
 		})
 	}

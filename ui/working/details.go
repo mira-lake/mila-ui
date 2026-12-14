@@ -11,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -38,8 +37,9 @@ func metricProvenance(m Metric, includeDetail bool) string {
 }
 
 type detailGroups struct {
-	titles  []string
-	byTitle map[string][]Metric
+	titles       []string
+	byTitle      map[string][]Metric
+	byTitleIndex map[string]map[string]Metric
 }
 
 func parseMetricPercent(m Metric) (float32, bool) {
@@ -78,11 +78,11 @@ const (
 	workingMinFullDetailStatusWidth float32 = 120
 )
 
-func detailInk(open *ui.Signal[bool], alert ui.Reader[MetricTone]) s.Attr {
+func detailInk(open *ui.Signal[bool], alert ui.Reader[int]) s.Attr {
 	return theme.Style(func(t *theme.Tokens) s.Attr {
 		ink, selected := t.Text.Muted, t.Text.Primary
 		if alert != nil {
-			if tone, ok := metricTonePalette(t, alert.Get()); ok {
+			if tone, ok := metricTonePalette(t, MetricTone(alert.Get())); ok {
 				ink, selected = tone.Mark, tone.Text
 			}
 		}
@@ -98,7 +98,7 @@ func metricsDetailButtonWidth(c *ui.Context, label string, font theme.Typography
 	return max(float32(52), float32(math.Ceil(float64(w)))+14)
 }
 
-func metricsDetailButton(open *ui.Signal[bool], label *ui.Memo[string], fit ui.Reader[barFit], reduce func() bool) ui.Element {
+func metricsDetailButton(open *ui.Signal[bool], label *ui.Memo[string], fit *ui.Memo[*barFit]) ui.Element {
 	return button.Button(label, button.Options{
 		Style: button.Style{Size: button.Small, Variant: button.Quiet},
 		Content: func() {
@@ -120,29 +120,72 @@ func metricsDetailButton(open *ui.Signal[bool], label *ui.Memo[string], fit ui.R
 }
 
 // A secondary press can transfer capture to this button while the primary
-// button is still down elsewhere. Accept only a matching primary release.
-func detailAction(b ui.Element, action func()) {
-	guard := mount.GuardPress(b, nil, nil, nil)
-	b.OnClick(func() {
-		if guard.AllowClick() {
-			action()
+// button is still down elsewhere. Accept only a matching primary release or
+// keyboard activation.
+func detailAction(b ui.Element, allow func() bool, action func()) {
+	c := ui.Current()
+	alive := mount.Alive()
+	var (
+		primaryPressed bool
+		staleRelease   bool
+	)
+	mount.BindGuardedClick(b, func() bool {
+		if staleRelease {
+			staleRelease = false
+			return false
 		}
+		return b.Valid() && (allow == nil || allow())
+	}, func() {
+		primaryPressed = false
+		action()
+	})
+	b.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button == 0 {
+				primaryPressed = true
+				staleRelease = false
+			}
+		case ui.PointerCancel:
+			primaryPressed = false
+			staleRelease = false
+		case ui.PointerRelease:
+			if ev.Button != 0 {
+				return
+			}
+			wasPrimary := primaryPressed
+			primaryPressed = false
+			if !wasPrimary {
+				staleRelease = true
+				c.Post(func() {
+					if *alive {
+						staleRelease = false
+					}
+				})
+			}
+		}
+	})
+	b.OnKey(func(ui.KeyEvent) bool {
+		staleRelease = false
+		return false
 	})
 }
 
-func metricDetails(anchor ui.Element, open *ui.Signal[bool], opts ui.Reader[MetricsOptions], location string) {
+func metricDetails(anchor ui.Element, open *ui.Signal[bool], src metricsSource, location string) {
 	c := ui.Current()
 	probe := paintutil.DisabledProbe(anchor)
+	ui.OnCleanup(func() {
+		anchor = ui.Element{}
+		probe = ui.Element{}
+	})
 	available := overlay.WatchAnchor(anchor, open, nil)
-	ref := opts.Peek().Snapshot.Ref
+	ref := src.peekSnapshot().Ref
 	current := func() bool {
-		o := opts.Peek()
-		return probe.Valid() && !paintutil.DisabledNow(anchor, probe) && o.Slot == ref && o.Snapshot.Ref == ref && (location != "round" || o.Snapshot.Terminal)
+		snap := src.peekSnapshot()
+		return probe.Valid() && !paintutil.DisabledNow(anchor, probe) && src.peekSlot() == ref && snap.Ref == ref && (location != "round" || snap.Terminal)
 	}
-	detailAction(anchor, func() {
-		if current() {
-			open.Set(!open.Peek())
-		}
+	detailAction(anchor, current, func() {
+		open.Set(!open.Peek())
 	})
 	basisOpen := ui.NewSignal(false)
 	ui.Show(open, func() {
@@ -152,24 +195,19 @@ func metricDetails(anchor ui.Element, open *ui.Signal[bool], opts ui.Reader[Metr
 				return max(theme.SpaceControl, c.Theme().ScrollbarWidth+theme.SpaceInline)
 			}), s.Gap(theme.SpaceControl)).Children(func() {
 				ui.DynamicOn(func() string { return i18n.ResolveLocaleIn(c) }, func(locale string) {
-					ui.Show(func() bool { return location == "round" && opts.Get().DetailIDs == nil }, func() {
-						structuredDetails(opts, locale, open, basisOpen)
-					}, func() {
-						groupedDetails(opts, locale, basisOpen)
-					})
-					ui.Show(func() bool { return opts.Get().OnSettings != nil }, func() {
+					if location == "round" && src.o.DetailIDs == nil {
+						structuredDetails(src, locale, open, basisOpen)
+					} else {
+						groupedDetails(src, locale, basisOpen)
+					}
+					if src.o.OnSettings != nil {
 						ui.Row().Style(detailDivider(), s.Justify(s.End)).Children(func() {
 							b := button.Button(i18n.TextFor(locale, "metricsSettings", nil), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}})
-							detailAction(b, func() {
-								if !open.Peek() || !current() || !available() {
-									return
-								}
-								if fn := opts.Peek().OnSettings; fn != nil {
-									fn(ref, location)
-								}
+							detailAction(b, func() bool { return open.Peek() && current() && available() }, func() {
+								src.o.OnSettings(ref, location)
 							})
 						})
-					})
+					}
 				})
 			})
 		})
@@ -180,23 +218,23 @@ func detailDivider() s.Attr {
 	return s.Of(s.Width(s.Fill), s.MinWidth(0), s.Padding(8, 0, 0, 0), s.BorderWidth(1, 0, 0, 0), s.BorderColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Border.Hairline })))
 }
 
-func basisMetadata(opts ui.Reader[MetricsOptions], locale string, basisOpen *ui.Signal[bool]) {
+func basisMetadata(src metricsSource, locale string, basisOpen *ui.Signal[bool]) {
 	label := theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted)) })
-	ui.Show(func() bool { return opts.Get().Snapshot.RequestCount != "" }, func() {
+	ui.Show(func() bool { return src.snapshot().RequestCount != "" }, func() {
 		ui.Text(func() string {
-			return i18n.TextFor(locale, "metricsRequests", map[string]any{"count": opts.Get().Snapshot.RequestCount})
+			return i18n.TextFor(locale, "metricsRequests", map[string]any{"count": src.snapshot().RequestCount})
 		}).Style(label).Selectable()
 	})
-	ui.Show(func() bool { return opts.Get().Snapshot.SpeedBasis != "" }, func() {
+	ui.Show(func() bool { return src.snapshot().SpeedBasis != "" }, func() {
 		ui.Collapsible(i18n.TextFor(locale, "metricsSpeedBasis", nil), basisOpen, func() {
-			ui.Text(func() string { return opts.Get().Snapshot.SpeedBasis }).Style(label).Selectable()
+			ui.Text(func() string { return src.snapshot().SpeedBasis }).Style(label).Selectable()
 		})
 	})
 }
 
-func groupedDetails(opts ui.Reader[MetricsOptions], locale string, basisOpen *ui.Signal[bool]) {
+func groupedDetails(src metricsSource, locale string, basisOpen *ui.Signal[bool]) {
 	title := ui.NewMemo(func() string {
-		snap := opts.Get().Snapshot
+		snap := src.snapshot()
 		if snap.Outcome != "" {
 			return i18n.TextFor(locale, "metricsRoundOutcome", map[string]any{"round": snap.Ref.Round, "outcome": snap.Outcome})
 		}
@@ -206,22 +244,30 @@ func groupedDetails(opts ui.Reader[MetricsOptions], locale string, basisOpen *ui
 		ui.Text(title).Style(s.FontWeight(600), theme.Style(func(t *theme.Tokens) s.Attr { return s.FontSize(t.Typography.Body) }))
 	})
 	groups := ui.NewMemo(func() *detailGroups {
-		o := opts.Get()
-		metrics := o.Snapshot.Metrics
-		if o.DetailIDs != nil {
-			metrics = selectedMetrics(metrics, o.DetailIDs)
+		metrics := src.snapshot().Metrics
+		if src.o.DetailIDs != nil {
+			metrics = selectedMetrics(metrics, src.o.DetailIDs)
 		}
-		g := &detailGroups{byTitle: make(map[string][]Metric)}
+		g := &detailGroups{
+			byTitle:      make(map[string][]Metric),
+			byTitleIndex: make(map[string]map[string]Metric),
+		}
 		for _, m := range metrics {
-			if _, ok := g.byTitle[m.Group]; !ok {
+			idx, ok := g.byTitleIndex[m.Group]
+			if !ok {
 				g.titles = append(g.titles, m.Group)
+				idx = make(map[string]Metric)
+				g.byTitleIndex[m.Group] = idx
 			}
 			g.byTitle[m.Group] = append(g.byTitle[m.Group], m)
+			if _, exists := idx[m.ID]; !exists {
+				idx[m.ID] = m
+			}
 		}
 		return g
 	})
 	titles := func() []string { return groups.Get().titles }
-	ui.For(titles, func(name string) string { return name }, func(name string) {
+	mount.ForStrings(titles, func(name string) {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(2), theme.Style(func(t *theme.Tokens) s.Attr {
 			if all := titles(); len(all) > 1 && all[0] != name {
 				return s.Of(s.Padding(6, 0, 0, 0), s.BorderWidth(1, 0, 0, 0), s.BorderColor(t.Border.Hairline))
@@ -231,7 +277,7 @@ func groupedDetails(opts ui.Reader[MetricsOptions], locale string, basisOpen *ui
 			if name != "" {
 				ui.Text(name).Style(s.FontWeight(500), s.Padding(2, 0), theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Micro), s.TextColor(t.Text.Muted)) }))
 			}
-			items := readers.MemoFunc(func() []descriptions.DescriptionItem {
+			items := ui.NewMemoFunc(func() []descriptions.DescriptionItem {
 				metrics := groups.Get().byTitle[name]
 				list := make([]descriptions.DescriptionItem, len(metrics))
 				for i, m := range metrics {
@@ -241,29 +287,27 @@ func groupedDetails(opts ui.Reader[MetricsOptions], locale string, basisOpen *ui
 					if toned {
 						id := m.ID
 						list[i].Content = func() {
-							item := readers.Memo(func() Metric {
-								lookup := metricLookup{metrics: groups.Get().byTitle[name]}
-								if it := lookup.find(id); it != nil {
-									return *it
-								}
-								return Metric{}
-							})
+							item := ui.NewMemoFunc(func() *Metric {
+								it := groups.Get().byTitleIndex[name][id]
+								return &it
+							}, func(a, b *Metric) bool { return *a == *b })
+							read := func() Metric { return *item.Get() }
 							ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
-								detailValue(item.Get, false, true)
-								metricCallout(item.Get)
+								detailValue(read, false, true)
+								metricCallout(read)
 							})
 						}
 					}
 				}
 				return list
 			}, nil)
-			list := descriptions.Descriptions(items.Get, descriptions.Options{Label: prop.Str(name), Compact: true, ValueEnd: true, LabelWidth: 104})
+			list := descriptions.Descriptions(items, descriptions.Options{Label: prop.Str(name), Compact: true, ValueEnd: true, LabelWidth: 104})
 			if name == "" {
 				list.Label(title)
 			}
 		})
 	})
-	ui.Show(func() bool { snap := opts.Get().Snapshot; return snap.RequestCount != "" || snap.SpeedBasis != "" }, func() {
-		ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceInline)).Children(func() { basisMetadata(opts, locale, basisOpen) })
+	ui.Show(func() bool { snap := src.snapshot(); return snap.RequestCount != "" || snap.SpeedBasis != "" }, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceInline)).Children(func() { basisMetadata(src, locale, basisOpen) })
 	})
 }

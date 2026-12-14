@@ -210,18 +210,18 @@ func renderAddDialog(env *panelEnv, st *State) {
 							return s.Of(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(tok.Text.Primary))
 						}),
 					)
-					picker.Select(groupPickerSig, groupChoices, picker.SelectOptions{
-						LabelFunc:        func() string { return kbTextIn(c, "FieldGroup") },
-						DisabledFunc:     env.hostDisabled.Get,
-						ReduceMotionFunc: env.reduced.Get,
-						OnChange: func() {
-							if env.probe.IsDisabledSync() || env.hostDisabled.Peek() || env.activeState.Peek() != st {
-								groupPickerSig.Set(effectiveAddGroup(st.AddGroupSignal().Peek(), env.data.Peek().Groups))
-								return
-							}
-							st.SetAddGroup(groupPickerSig.Peek())
-						},
-					})
+					theme.WithReducedMotion(env.reduced, func() {
+						picker.Select(groupPickerSig, groupChoices, picker.SelectOptions{
+							Label: func() string { return kbTextIn(c, "FieldGroup") },
+							OnChange: func() {
+								if env.probe.IsDisabledSync() || env.hostDisabled.Peek() || env.activeState.Peek() != st {
+									groupPickerSig.Set(effectiveAddGroup(st.AddGroupSignal().Peek(), env.data.Peek().Groups))
+									return
+								}
+								st.SetAddGroup(groupPickerSig.Peek())
+							},
+						}).Disabled(env.hostDisabled.Get).Style(s.Width(s.Fill), s.MinWidth(0))
+					}).Style(s.Width(s.Fill), s.MinWidth(0))
 				})
 			})
 
@@ -235,20 +235,20 @@ func renderAddDialog(env *panelEnv, st *State) {
 							return s.Of(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(tok.Text.Primary))
 						}),
 					)
-					picker.Select(scopePickerSig, whenChoices, picker.SelectOptions{
-						LabelFunc:        func() string { return kbTextIn(c, "WhenLabel") },
-						DisabledFunc:     env.hostDisabled.Get,
-						ReduceMotionFunc: env.reduced.Get,
-						OnChange: func() {
-							if env.probe.IsDisabledSync() || env.hostDisabled.Peek() || env.activeState.Peek() != st {
-								scopePickerSig.Set(effectiveAddScope(st.AddScopeSignal().Peek(), env.data.Peek().Scopes))
-								return
-							}
-							if !st.changeAddScopeIn(c, *env.data.Peek(), env.o, scopePickerSig.Peek()) {
-								scopePickerSig.Set(effectiveAddScope(st.AddScopeSignal().Peek(), env.data.Peek().Scopes))
-							}
-						},
-					})
+					theme.WithReducedMotion(env.reduced, func() {
+						picker.Select(scopePickerSig, whenChoices, picker.SelectOptions{
+							Label: func() string { return kbTextIn(c, "WhenLabel") },
+							OnChange: func() {
+								if env.probe.IsDisabledSync() || env.hostDisabled.Peek() || env.activeState.Peek() != st {
+									scopePickerSig.Set(effectiveAddScope(st.AddScopeSignal().Peek(), env.data.Peek().Scopes))
+									return
+								}
+								if !st.changeAddScopeIn(c, *env.data.Peek(), env.o, scopePickerSig.Peek()) {
+									scopePickerSig.Set(effectiveAddScope(st.AddScopeSignal().Peek(), env.data.Peek().Scopes))
+								}
+							},
+						}).Disabled(env.hostDisabled.Get).Style(s.Width(s.Fill), s.MinWidth(0))
+					}).Style(s.Width(s.Fill), s.MinWidth(0))
 				})
 			})
 

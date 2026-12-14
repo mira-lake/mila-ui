@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
@@ -20,11 +21,10 @@ func TestTimerSemanticStatusSurface(t *testing.T) {
 				disabledSig := ui.NewSignal(false)
 				tt := testkit.New(t, func() {
 					ui.Column().Style(s.Padding(16)).Children(func() {
-						timer.Timer(timer.Options{
-							Label:        "Countdown",
-							StatusFunc:   statusSig.Get,
-							DisabledFunc: disabledSig.Get,
-						}).Style(s.AlignSelf(s.Start))
+						timer.Timer(nil, timer.Options{
+							Label:  prop.Str("Countdown"),
+							Status: statusSig.Get,
+						}).Style(s.AlignSelf(s.Start)).Disabled(disabledSig)
 					})
 				}, testkit.WithSize(220, 90), testkit.WithAppearanceOptions(theme.AppearanceOptions{
 					Mode:         mode,
@@ -77,9 +77,9 @@ func TestTimerDynamicThemedSubtree(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		ui.Themed(subTheme).Style(s.Padding(16)).Children(func() {
-			timer.Timer(timer.Options{
-				Label:  "ThemedTimer",
-				Status: timer.Ending,
+			timer.Timer(nil, timer.Options{
+				Label:  prop.Str("ThemedTimer"),
+				Status: constStatus(timer.Ending),
 			}).Style(s.AlignSelf(s.Start))
 		})
 	}, testkit.WithSize(220, 90), testkit.WithMode(theme.AppearanceLight))
@@ -102,7 +102,7 @@ func TestTimerDynamicThemedSubtree(t *testing.T) {
 func TestRelativeTimeHighContrastDetailPerimeter(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
-			timer.RelativeTime(timer.RelativeTimeOptions{Label: "Event"})
+			timer.RelativeTime(nil, nil, timer.RelativeTimeOptions{Label: prop.Str("Event")})
 		})
 	}, testkit.WithSize(360, 260), testkit.WithAppearanceOptions(theme.AppearanceOptions{HighContrast: true}))
 	if err := tt.Click("Event"); err != nil {

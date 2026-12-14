@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -16,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -36,30 +36,25 @@ type TabSearchEntry struct {
 
 // TabSearchOptions configures the leading tab search trigger and anchored
 // search popover on Tabs. A nil Options.Search omits the trigger and shortcut.
-// Optional *Func fields override their static counterparts reactively when non-nil.
 type TabSearchOptions struct {
-	Label               string
-	LabelFunc           func() string
-	Placeholder         string
-	PlaceholderFunc     func() string
-	ShortcutHint        string
-	ShortcutHintFunc    func() string
-	EnableShortcut      bool
-	EnableShortcutFunc  func() bool
-	RecentlyClosed      []TabSearchEntry
-	RecentlyClosedFunc  func() []TabSearchEntry
-	OnRestoreClosed     func(id string)
-	OnRestoreClosedFunc func() func(id string)
+	// Label overrides the search button and dialog accessible label.
+	Label prop.Text
+	// Placeholder overrides the search input placeholder copy.
+	Placeholder prop.Text
+	// ShortcutHint renders a decorative keyboard shortcut badge beside the input.
+	ShortcutHint prop.Text
+	// EnableShortcut binds Ctrl/Super+Shift+A inside the tabs subtree.
+	EnableShortcut bool
+	// RecentlyClosed supplies live recently closed entries shown below open tabs.
+	RecentlyClosed func() []TabSearchEntry
+	// OnRestoreClosed runs when the user selects a recently closed entry.
+	OnRestoreClosed func(id string)
 }
 
 func resolveSearchLabel(c *ui.Context, so *TabSearchOptions) string {
 	if so != nil {
-		if so.LabelFunc != nil {
-			if v := so.LabelFunc(); v != "" {
-				return v
-			}
-		} else if so.Label != "" {
-			return so.Label
+		if v := prop.ReadText(so.Label); v != "" {
+			return v
 		}
 	}
 	return i18n.TextFor(i18n.ResolveLocaleIn(c), "tabsSearchLabel", nil)
@@ -67,12 +62,8 @@ func resolveSearchLabel(c *ui.Context, so *TabSearchOptions) string {
 
 func resolveSearchPlaceholder(c *ui.Context, so *TabSearchOptions) string {
 	if so != nil {
-		if so.PlaceholderFunc != nil {
-			if v := so.PlaceholderFunc(); v != "" {
-				return v
-			}
-		} else if so.Placeholder != "" {
-			return so.Placeholder
+		if v := prop.ReadText(so.Placeholder); v != "" {
+			return v
 		}
 	}
 	return i18n.TextFor(i18n.ResolveLocaleIn(c), "tabsSearchPlaceholder", nil)
@@ -82,40 +73,14 @@ func resolveSearchShortcutHint(so *TabSearchOptions) string {
 	if so == nil {
 		return ""
 	}
-	if so.ShortcutHintFunc != nil {
-		return so.ShortcutHintFunc()
-	}
-	return so.ShortcutHint
-}
-
-func resolveSearchEnableShortcut(so *TabSearchOptions) bool {
-	if so == nil {
-		return false
-	}
-	if so.EnableShortcutFunc != nil {
-		return so.EnableShortcutFunc()
-	}
-	return so.EnableShortcut
+	return prop.ReadText(so.ShortcutHint)
 }
 
 func resolveSearchRecent(so *TabSearchOptions) []TabSearchEntry {
-	if so == nil {
+	if so == nil || so.RecentlyClosed == nil {
 		return nil
 	}
-	if so.RecentlyClosedFunc != nil {
-		return so.RecentlyClosedFunc()
-	}
-	return so.RecentlyClosed
-}
-
-func resolveSearchRestore(so *TabSearchOptions) func(id string) {
-	if so == nil {
-		return nil
-	}
-	if so.OnRestoreClosedFunc != nil {
-		return so.OnRestoreClosedFunc()
-	}
-	return so.OnRestoreClosed
+	return so.RecentlyClosed()
 }
 
 type recentEntryList []TabSearchEntry
@@ -166,10 +131,7 @@ func (h *tabSearchHost) syncCoreOpenQuery() {
 }
 
 func (h *tabSearchHost) open(st *tabsState) {
-	if st == nil || !st.alive || st.isDisabledPeek() || st.c.WindowHidden().Peek() {
-		return
-	}
-	if readers.UntrackValue(st.readSearch) == nil {
+	if st == nil || !st.alive || st.searchOpts == nil || st.isDisabledPeek() || st.dis.syncNow() || st.c.WindowHidden().Peek() {
 		return
 	}
 	h.core.OpenPopover()
@@ -223,7 +185,7 @@ func (h *tabSearchHost) selectOpen(st *tabsState, id string) {
 	if st == nil || !st.alive {
 		return
 	}
-	if st.probe.IsDisabledSync() {
+	if st.dis.syncNow() {
 		h.reset()
 		return
 	}
@@ -242,7 +204,7 @@ func (h *tabSearchHost) closeOpen(st *tabsState, id string, refocus bool) {
 	if st == nil || !st.alive {
 		return
 	}
-	if st.probe.IsDisabledSync() {
+	if st.dis.syncNow() {
 		h.reset()
 		return
 	}
@@ -270,19 +232,15 @@ func (h *tabSearchHost) reconcileCloseFocus(st *tabsState) {
 }
 
 func (h *tabSearchHost) restoreRecent(st *tabsState, id string) {
-	if st == nil || !st.alive {
+	if st == nil || !st.alive || st.searchOpts == nil {
 		return
 	}
-	if st.probe.IsDisabledSync() {
+	if st.dis.syncNow() {
 		h.reset()
 		return
 	}
-	so := readers.UntrackValue(st.readSearch)
-	if so == nil {
-		return
-	}
-	recent := readers.UntrackValue(func() []TabSearchEntry { return resolveSearchRecent(so) })
-	restore := readers.UntrackValue(func() func(string) { return resolveSearchRestore(so) })
+	recent := readers.UntrackValue(func() []TabSearchEntry { return resolveSearchRecent(st.searchOpts) })
+	restore := st.searchOpts.OnRestoreClosed
 	h.syncCoreOpenQuery()
 	if !tabscore.CanRestoreSearchRecent(&h.core, recentEntryList(recent), id, st.isDisabledPeek(), restore != nil) {
 		return
@@ -295,16 +253,15 @@ func (h *tabSearchHost) submit(st *tabsState) {
 	if st == nil || !st.alive {
 		return
 	}
-	if st.probe.IsDisabledSync() {
+	if st.dis.syncNow() {
 		h.reset()
 		return
 	}
-	so := readers.UntrackValue(st.readSearch)
 	var recent []TabSearchEntry
 	hasRestore := false
-	if so != nil {
-		recent = readers.UntrackValue(func() []TabSearchEntry { return resolveSearchRecent(so) })
-		hasRestore = readers.UntrackValue(func() func(string) { return resolveSearchRestore(so) }) != nil
+	if st.searchOpts != nil {
+		recent = readers.UntrackValue(func() []TabSearchEntry { return resolveSearchRecent(st.searchOpts) })
+		hasRestore = st.searchOpts.OnRestoreClosed != nil
 	}
 	h.syncCoreOpenQuery()
 	items := st.liveItemsPeek()
@@ -319,93 +276,54 @@ func (h *tabSearchHost) submit(st *tabsState) {
 
 func renderTabSearchTrigger(st *tabsState) {
 	labelFn := func() string {
-		return resolveSearchLabel(st.c, st.readSearch())
+		return resolveSearchLabel(st.c, st.searchOpts)
 	}
+	size := button.Small
+	if st.compact {
+		size = button.Compact
+	}
+	btn := button.Button(labelFn, button.Options{
+		Icon: icons.ChevronDown,
+		Style: button.Style{
+			Variant:  button.Quiet,
+			Size:     size,
+			IconOnly: true,
+			Selected: st.search.openSig.Get,
+		},
+	}).HasPopup(ui.PopupDialog).Expanded(st.search.openSig)
 
-	mountTrigger := func(compact, shortcut bool) {
-		size := button.Small
-		if compact {
-			size = button.Compact
-		}
-		btn := button.Button(labelFn, button.Options{
-			Icon: icons.ChevronDown,
-			Style: button.Style{
-				Variant:  button.Quiet,
-				Size:     size,
-				IconOnly: true,
-				Selected: st.search.openSig.Get,
-			},
-		}).Disabled(st.isDisabled).HasPopup(ui.PopupDialog).Expanded(st.search.openSig)
-
+	if st.compact {
+		btn.Style(s.NoShrink(true), s.Margin(0))
+	} else {
 		btn.Style(s.NoShrink(true), s.Dynamic(func() s.Attr {
-			if st.readCompact() {
-				return s.Margin(0)
-			}
 			if st.dirReader.Get() == ui.RightToLeft {
 				return s.Margin(0, 4, 0, 0)
 			}
 			return s.Margin(0, 0, 0, 4)
 		}))
-
-		applyFocusRing := func(v Variant) {
-			if !btn.Valid() {
-				return
-			}
-			if v != Deck {
-				btn.FocusRingOffset(-2)
-			} else {
-				btn.FocusRingOffset(st.tokens.Peek().Focus.Offset)
-			}
-		}
-		applyFocusRing(readers.UntrackValue(st.readVariant))
-		if st.variantDyn {
-			readers.WatchSnapshot(st.readVariant, func(next, _ Variant) {
-				applyFocusRing(next)
-			})
-		}
-
-		if shortcut && btn.Valid() {
-			btn.KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyA)
-		}
-
-		guard := st.guardButton(btn, nil, st.isDisabledPeek)
-		btn.OnClick(func() {
-			if !guard.AllowClick() {
-				return
-			}
-			st.search.toggle(st)
-		})
-
-		st.searchTriggerEl = btn
-		st.search.triggerSig.Set(btn)
-		ui.OnCleanup(func() {
-			if st.searchTriggerEl == btn {
-				st.searchTriggerEl = ui.Element{}
-			}
-			if st.search.triggerSig.Peek() == btn {
-				st.search.triggerSig.Set(ui.Element{})
-			}
-		})
 	}
 
-	soInit := readers.UntrackValue(st.readSearch)
-	shortcutDyn := st.searchDyn || (soInit != nil && soInit.EnableShortcutFunc != nil)
-	if st.compactDyn || shortcutDyn {
-		type triggerKey struct {
-			compact  bool
-			shortcut bool
-		}
-		mount.Keyed(func() triggerKey {
-			return triggerKey{
-				compact:  st.readCompact(),
-				shortcut: resolveSearchEnableShortcut(st.readSearch()),
-			}
-		}, func(k triggerKey) {
-			mountTrigger(k.compact, k.shortcut)
-		})
-	} else {
-		mountTrigger(st.initCompact, resolveSearchEnableShortcut(soInit))
+	if st.variant != Deck {
+		btn.FocusRingOffset(-2)
 	}
+	if st.searchOpts != nil && st.searchOpts.EnableShortcut && btn.Valid() {
+		btn.KeyShortcuts(ui.Cmd|ui.Shift, ui.KeyA)
+	}
+
+	st.bindButtonClick(btn, func() bool { return st.isDisabledPeek() }, func() {
+		st.search.toggle(st)
+	})
+
+	st.searchTriggerEl = btn
+	st.search.triggerSig.Set(btn)
+	ui.OnCleanup(func() {
+		if st.searchTriggerEl == btn {
+			st.searchTriggerEl = ui.Element{}
+		}
+		if st.search.triggerSig.Peek() == btn {
+			st.search.triggerSig.Set(ui.Element{})
+		}
+	})
 }
 
 type searchFilteredSnap struct {
@@ -430,14 +348,14 @@ func searchFilteredEqual(a, b *searchFilteredSnap) bool {
 
 func mountTabSearchPopover(st *tabsState) {
 	labelFn := func() string {
-		return resolveSearchLabel(st.c, st.readSearch())
+		return resolveSearchLabel(st.c, st.searchOpts)
 	}
 	placeholderFn := func() string {
-		return resolveSearchPlaceholder(st.c, st.readSearch())
+		return resolveSearchPlaceholder(st.c, st.searchOpts)
 	}
 
 	paintutil.InertOwner().Disabled(func() bool {
-		return st.isDisabled() || st.readSearch() == nil || st.c.WindowHidden().Get()
+		return st.isDisabled() || st.c.WindowHidden().Get()
 	}).Children(func() {
 		surface.PopoverWith(ui.Element{}, st.search.openSig, surface.PopoverOptions{
 			Placement:    surface.PlacementAuto,
@@ -455,16 +373,11 @@ func mountTabSearchPopover(st *tabsState) {
 			},
 		}, func() {
 			filteredMemo := ui.NewMemoFunc(func() *searchFilteredSnap {
-				so := st.readSearch()
 				snap := st.snapMemo.Get()
 				q := st.search.querySig.Get()
 				dis := st.isDisabled()
-				var recent []TabSearchEntry
-				var hasRestore bool
-				if so != nil {
-					recent = resolveSearchRecent(so)
-					hasRestore = resolveSearchRestore(so) != nil
-				}
+				recent := resolveSearchRecent(st.searchOpts)
+				hasRestore := st.searchOpts != nil && st.searchOpts.OnRestoreClosed != nil
 				st.search.core.Open = true
 				st.search.core.Query = q
 				st.search.openView = snap.list
@@ -505,7 +418,9 @@ func mountTabSearchPopover(st *tabsState) {
 			}, searchFilteredEqual)
 
 			if st.itemsDyn {
-				readers.WatchSnapshot(st.snapMemo.Get, func(_, _ *tabSnapshot) {
+				readers.WatchUint64(func() uint64 {
+					return st.snapMemo.Get().gen
+				}, func(_, _ uint64) {
 					st.search.reconcileCloseFocus(st)
 				})
 			}
@@ -533,8 +448,7 @@ func mountTabSearchPopover(st *tabsState) {
 					if st.c.FocusTakesText() {
 						return false
 					}
-					so := readers.UntrackValue(st.readSearch)
-					if so != nil && ui.Untrack(func() bool { return resolveSearchEnableShortcut(so) }) {
+					if st.searchOpts != nil && st.searchOpts.EnableShortcut {
 						st.search.close(st, true)
 						return true
 					}
@@ -554,7 +468,7 @@ func mountTabSearchPopover(st *tabsState) {
 								Size:               button.Small,
 								DisableEscapeClear: true,
 							})
-							ed.Disabled(st.isDisabled)
+							ed.Disabled(func() bool { return st.isDisabled() })
 							st.search.inputEl = ed
 							ui.OnCleanup(func() {
 								if st.search.inputEl == ed {
@@ -581,29 +495,25 @@ func mountTabSearchPopover(st *tabsState) {
 						})
 					})
 
-					hintMemo := ui.NewMemo(func() string {
-						return resolveSearchShortcutHint(st.readSearch())
-					})
-					ui.Show(func() bool { return hintMemo.Get() != "" }, func() {
-						ui.Box().Style(
-							s.NoShrink(true),
-							s.Padding(theme.SpaceHairline, theme.SpaceInline),
-							s.BorderWidth(theme.BorderWidthBase),
-							s.Dynamic(func() s.Attr {
-								tok := st.tokens.Get()
-								return s.Of(
-									s.Radius(tok.Radius.Small),
-									s.Background(tok.Surface.Inset),
-									s.BorderColor(tok.Border.Subtle),
+					if st.searchOpts != nil && st.searchOpts.ShortcutHint != nil {
+						ui.Show(func() bool { return resolveSearchShortcutHint(st.searchOpts) != "" }, func() {
+							ui.Box().Style(
+								s.NoShrink(true),
+								s.Padding(theme.SpaceHairline, theme.SpaceInline),
+								s.BorderWidth(theme.BorderWidthBase),
+								s.Radius(func() float32 { return st.tokens.Get().Radius.Small }),
+								paintutil.SurfaceInset(st.tokens),
+								paintutil.BorderSubtle(st.tokens),
+							).AccessHidden(true).Children(func() {
+								ui.Text(func() string {
+									return resolveSearchShortcutHint(st.searchOpts)
+								}).Style(
+									s.SingleLine(true),
+									paintutil.MicroCaption(st.tokens),
 								)
-							}),
-						).AccessHidden(true).Children(func() {
-							ui.Text(hintMemo).Style(
-								s.SingleLine(true),
-								paintutil.MicroCaption(st.tokens),
-							)
+							})
 						})
-					})
+					}
 				})
 
 				// Empty state when neither open tabs nor recently closed entries match.
@@ -617,9 +527,9 @@ func mountTabSearchPopover(st *tabsState) {
 						s.Align(s.Center),
 						s.Justify(s.Center),
 					).Children(func() {
-						ui.Text(func() string {
-							return i18n.TextFor(i18n.ResolveLocaleIn(st.c), "tabsSearchNoMatches", nil)
-						}).Role(ui.RoleStatus).Style(paintutil.Caption(st.tokens))
+						ui.Text(i18n.Live(st.c, "tabsSearchNoMatches")).
+							Role(ui.RoleStatus).
+							Style(paintutil.Caption(st.tokens))
 					})
 				})
 
@@ -647,9 +557,7 @@ func mountTabSearchPopover(st *tabsState) {
 							s.Padding(theme.SpaceHairline, theme.SpaceInline),
 							s.Gap(theme.SpaceInline),
 						).Children(func() {
-							ui.Text(func() string {
-								return i18n.TextFor(i18n.ResolveLocaleIn(st.c), "tabsSearchOpen", nil)
-							}).Style(
+							ui.Text(i18n.Live(st.c, "tabsSearchOpen")).Style(
 								s.Grow(1),
 								s.MinWidth(0),
 								s.SingleLine(true),
@@ -700,23 +608,28 @@ func mountTabSearchPopover(st *tabsState) {
 					return len(filteredMemo.Get().recentRows) > 0
 				}, func() {
 					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
-						recentTitleFn := func() string {
-							return i18n.TextFor(i18n.ResolveLocaleIn(st.c), "tabsSearchRecentlyClosed", nil)
-						}
+						recentTitleFn := i18n.Live(st.c, "tabsSearchRecentlyClosed")
 						toggleBtn := button.Button(recentTitleFn, button.Options{
 							Style: button.Style{
 								Variant: button.Quiet,
 								Size:    button.Compact,
 							},
 							Content: func() {
-								ui.DynamicOn(func() [2]bool {
-									return [2]bool{st.search.recentExpSig.Get(), st.dirReader.Get() == ui.RightToLeft}
-								}, func(k [2]bool) {
+								ui.DynamicOn(func() uint8 {
+									var k uint8
+									if st.search.recentExpSig.Get() {
+										k |= 1
+									}
+									if st.dirReader.Get() == ui.RightToLeft {
+										k |= 2
+									}
+									return k
+								}, func(k uint8) {
 									chevron := icons.ChevronRight()
-									if k[1] {
+									if k&2 != 0 {
 										chevron = icons.ChevronLeft()
 									}
-									if k[0] {
+									if k&1 != 0 {
 										chevron = icons.ChevronDown()
 									}
 									ui.Icon(chevron).Style(
@@ -787,10 +700,12 @@ func findRecentSearchRow(rows []searchRecentRow, key string) (TabSearchEntry, bo
 }
 
 func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFilteredSnap], id string) {
-	itemMemo := readers.MemoFunc(func() Item {
+	itemMemo := ui.NewMemoFunc(func() *Item {
 		it, _ := findOpenSearchItem(filteredMemo.Get().openRows, id)
-		return it
-	}, sameTabMetadata)
+		return &it
+	}, func(a, b *Item) bool {
+		return sameTabMetadata(*a, *b)
+	})
 
 	isActiveMemo := ui.NewMemo(func() bool {
 		it := itemMemo.Get()
@@ -813,13 +728,13 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 				Selected: isActiveMemo.Get,
 			},
 			Content: func() {
-				renderTabSearchLeadingIcon(st, func() *ui.SVG { return itemMemo.Get().Icon }, reserveIcon, func() s.Color {
+				renderTabSearchLeadingIcon(func() *ui.SVG { return itemMemo.Get().Icon }, reserveIcon, func() s.Color {
 					tok := st.tokens.Get()
 					if isDisMemo.Get() {
 						return tok.Disabled.Icon
 					}
 					if isActiveMemo.Get() {
-						return tabMark(*tok, st.readAccent())
+						return tabMark(*tok, st.accent)
 					}
 					return tok.Text.Secondary
 				})
@@ -827,26 +742,25 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 					ui.Text(labelFn).Style(
 						s.SingleLine(true),
 						s.Ellipsis("…"),
+						paintutil.LabelSize(st.tokens),
 						s.Dynamic(func() s.Attr {
-							tok := st.tokens.Get()
-							w := s.Medium
 							if isActiveMemo.Get() {
-								w = s.Semibold
+								return s.FontWeight(s.Semibold)
 							}
-							return s.Of(s.FontSize(tok.Typography.Label), s.FontWeight(w))
+							return s.FontWeight(s.Medium)
 						}),
 					)
 					ui.Show(func() bool { return itemMemo.Get().Subtitle != "" }, func() {
 						ui.Text(func() string { return itemMemo.Get().Subtitle }).Style(
 							s.SingleLine(true),
 							s.Ellipsis("…"),
-							s.Dynamic(func() s.Attr {
+							paintutil.CaptionSize(st.tokens),
+							s.TextColor(func() s.Color {
 								tok := st.tokens.Get()
-								ink := tok.Text.Muted
 								if isDisMemo.Get() {
-									ink = tok.Disabled.Text
+									return tok.Disabled.Text
 								}
-								return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(ink))
+								return tok.Text.Muted
 							}),
 						)
 					})
@@ -856,9 +770,8 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 						s.Width(theme.IconSmall),
 						s.Height(theme.IconSmall),
 						s.NoShrink(true),
-						s.Dynamic(func() s.Attr {
-							tok := st.tokens.Get()
-							return s.TextColor(tabMark(*tok, st.readAccent()))
+						s.TextColor(func() s.Color {
+							return tabMark(*st.tokens.Get(), st.accent)
 						}),
 					).AccessHidden(true)
 				})
@@ -869,22 +782,18 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 			s.MinWidth(0),
 			s.Justify(s.Start),
 			s.Padding(theme.SpaceMicro, theme.SpaceTight),
-			s.Dynamic(func() s.Attr {
+			s.Height(func() float32 {
 				if itemMemo.Get().Subtitle != "" {
-					return s.Height(tabSearchRowDetailHeight)
+					return tabSearchRowDetailHeight
 				}
-				return s.Height(tabSearchRowHeight)
+				return tabSearchRowHeight
 			}),
 		).Description(func() string {
 			it := itemMemo.Get()
 			return tabscore.RowDescription(it.Subtitle, it.Attention)
 		})
 
-		rowGuard := st.guardButton(rowBtn, nil, isDisMemo.Peek)
-		rowBtn.OnClick(func() {
-			if !rowGuard.AllowClick() {
-				return
-			}
+		st.bindButtonClick(rowBtn, func() bool { return isDisMemo.Peek() }, func() {
 			st.search.selectOpen(st, id)
 		})
 
@@ -898,11 +807,7 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 				Variant: button.Quiet,
 				Size:    button.Compact,
 			}).Disabled(isDisMemo.Get).KeepFocus()
-			closeGuard := st.guardButton(closeBtn, nil, isDisMemo.Peek)
-			closeBtn.OnClick(func() {
-				if !closeGuard.AllowClick() {
-					return
-				}
+			st.bindButtonClick(closeBtn, func() bool { return isDisMemo.Peek() }, func() {
 				refocus := (closeBtn.Valid() && ui.Untrack(closeBtn.Focused)) ||
 					(rowBtn.Valid() && ui.Untrack(rowBtn.Focused))
 				st.search.closeOpen(st, id, refocus)
@@ -912,9 +817,11 @@ func renderTabSearchOpenRow(st *tabsState, filteredMemo ui.Reader[*searchFiltere
 }
 
 func renderTabSearchRecentRow(st *tabsState, filteredMemo ui.Reader[*searchFilteredSnap], rowKey string) {
-	entryMemo := readers.Memo(func() TabSearchEntry {
+	entryMemo := ui.NewMemoFunc(func() *TabSearchEntry {
 		e, _ := findRecentSearchRow(filteredMemo.Get().recentRows, rowKey)
-		return e
+		return &e
+	}, func(a, b *TabSearchEntry) bool {
+		return *a == *b
 	})
 	isDisMemo := ui.NewMemo(func() bool {
 		return filteredMemo.Get().recentDisabled
@@ -928,7 +835,7 @@ func renderTabSearchRecentRow(st *tabsState, filteredMemo ui.Reader[*searchFilte
 			Size:    button.Small,
 		},
 		Content: func() {
-			renderTabSearchLeadingIcon(st, func() *ui.SVG { return entryMemo.Get().Icon }, reserveIcon, func() s.Color {
+			renderTabSearchLeadingIcon(func() *ui.SVG { return entryMemo.Get().Icon }, reserveIcon, func() s.Color {
 				tok := st.tokens.Get()
 				if isDisMemo.Get() {
 					return tok.Disabled.Icon
@@ -946,13 +853,13 @@ func renderTabSearchRecentRow(st *tabsState, filteredMemo ui.Reader[*searchFilte
 					ui.Text(func() string { return entryMemo.Get().Subtitle }).Style(
 						s.SingleLine(true),
 						s.Ellipsis("…"),
-						s.Dynamic(func() s.Attr {
+						paintutil.CaptionSize(st.tokens),
+						s.TextColor(func() s.Color {
 							tok := st.tokens.Get()
-							ink := tok.Text.Muted
 							if isDisMemo.Get() {
-								ink = tok.Disabled.Text
+								return tok.Disabled.Text
 							}
-							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(ink))
+							return tok.Text.Muted
 						}),
 					)
 				})
@@ -963,26 +870,22 @@ func renderTabSearchRecentRow(st *tabsState, filteredMemo ui.Reader[*searchFilte
 		s.MinWidth(0),
 		s.Justify(s.Start),
 		s.Padding(theme.SpaceMicro, theme.SpaceTight),
-		s.Dynamic(func() s.Attr {
+		s.Height(func() float32 {
 			if entryMemo.Get().Subtitle != "" {
-				return s.Height(tabSearchRowDetailHeight)
+				return tabSearchRowDetailHeight
 			}
-			return s.Height(tabSearchRowHeight)
+			return tabSearchRowHeight
 		}),
 	).Description(func() string {
 		return entryMemo.Get().Subtitle
 	})
 
-	rowGuard := st.guardButton(rowBtn, nil, isDisMemo.Peek)
-	rowBtn.OnClick(func() {
-		if !rowGuard.AllowClick() {
-			return
-		}
+	st.bindButtonClick(rowBtn, func() bool { return isDisMemo.Peek() }, func() {
 		st.search.restoreRecent(st, entryMemo.Peek().ID)
 	})
 }
 
-func renderTabSearchLeadingIcon(st *tabsState, readIcon func() *ui.SVG, readReserve func() bool, readInk func() s.Color) {
+func renderTabSearchLeadingIcon(readIcon func() *ui.SVG, readReserve func() bool, readInk func() s.Color) {
 	ui.Show(func() bool {
 		return readIcon() != nil || readReserve()
 	}, func() {
@@ -1000,9 +903,7 @@ func renderTabSearchLeadingIcon(st *tabsState, readIcon func() *ui.SVG, readRese
 				ui.Icon(svg).Style(
 					s.Width(theme.IconSmall),
 					s.Height(theme.IconSmall),
-					s.Dynamic(func() s.Attr {
-						return s.TextColor(readInk())
-					}),
+					s.TextColor(readInk),
 				).AccessHidden(true)
 			})
 		})

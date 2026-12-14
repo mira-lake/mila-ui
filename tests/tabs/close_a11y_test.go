@@ -30,8 +30,7 @@ func TestClosableTabCloseButtonsExposedInAccessTreeAndSteadyEmptyHeight(t *testi
 					s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 				).Children(func() {
 					rootEl = tabs.Tabs(active, items, tabs.Options{
-						Variant:      variant,
-						ReduceMotion: true,
+						Variant: variant,
 						OnClose: func(id string) {
 							cur := slices.Clone(items.Peek())
 							for i, it := range cur {

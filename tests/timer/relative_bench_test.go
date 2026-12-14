@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
@@ -34,12 +35,13 @@ func BenchmarkRelativeTimeRebuild(b *testing.B) {
 	for _, mode := range []string{"Closed", "Open", "Unknown", "Disabled"} {
 		b.Run(mode, func(b *testing.B) {
 			now := time.Date(2032, 6, 18, 12, 0, 0, 0, time.UTC)
-			o := timer.RelativeTimeOptions{Time: now.Add(-5 * time.Minute), Now: now, Label: "Updated"}
+			evFn := constTime(now.Add(-5 * time.Minute))
 			if mode == "Unknown" {
-				o.Time = time.Time{}
+				evFn = nil
 			}
+			o := timer.RelativeTimeOptions{Label: prop.Str("Updated")}
 			tt := testkit.New(b, func() {
-				el := timer.RelativeTime(o)
+				el := timer.RelativeTime(evFn, constTime(now), o)
 				if mode == "Disabled" {
 					el.Disabled(true)
 				}

@@ -14,22 +14,22 @@ import (
 	"github.com/mira-lake/mila-ui/ui/tabs"
 )
 
-func TestTabsIndependentHostAndInternalDisabled(t *testing.T) {
+func TestTabsIndependentAncestorAndChainedDisabled(t *testing.T) {
+	ancDis := ui.NewSignal(true)
 	hostDis := ui.NewSignal(true)
-	ownDis := ui.NewSignal(true)
 	selected := ui.NewSignal("a")
 	selects := 0
 
 	h := testkit.New(t, func() {
-		tabs.Tabs(selected, []tabs.Item{
-			{ID: "a", Label: "Alpha"},
-			{ID: "b", Label: "Beta"},
-		}, tabs.Options{
-			DisabledFunc: ownDis.Get,
-			ReduceMotion: true,
-			OnSelect:     func(string) { selects++ },
-		}).Disabled(hostDis.Get)
-	}, testkit.WithSize(440, 180))
+		ui.Column().Disabled(ancDis.Get).Children(func() {
+			tabs.Tabs(selected, []tabs.Item{
+				{ID: "a", Label: "Alpha"},
+				{ID: "b", Label: "Beta"},
+			}, tabs.Options{
+				OnSelect: func(string) { selects++ },
+			}).Disabled(hostDis.Get)
+		})
+	}, testkit.WithSize(440, 180), testkit.WithReduceMotion(true))
 
 	check := func(wantDis bool, phase string) {
 		t.Helper()
@@ -50,14 +50,14 @@ func TestTabsIndependentHostAndInternalDisabled(t *testing.T) {
 		}
 	}
 
-	check(true, "host=true own=true")
-	ownDis.Set(false)
-	check(true, "host=true own=false")
-	ownDis.Set(true)
+	check(true, "anc=true host=true")
 	hostDis.Set(false)
-	check(true, "host=false own=true")
-	ownDis.Set(false)
-	check(false, "host=false own=false")
+	check(true, "anc=true host=false")
+	hostDis.Set(true)
+	ancDis.Set(false)
+	check(true, "anc=false host=true")
+	hostDis.Set(false)
+	check(false, "anc=false host=false")
 
 	bTab, _ := h.AccessByRole(ui.RoleTab, "Beta")
 	clickAccess(h, bTab)
@@ -84,13 +84,14 @@ func TestTabSearchZeroFrameAncestorDisableAndFocusHygiene(t *testing.T) {
 								{ID: "a", Label: "Alpha", Closable: true},
 								{ID: "b", Label: "Beta", Closable: true},
 							}, tabs.Options{
-								ReduceMotion: true,
-								OnSelect:     func(string) { selects++ },
-								OnClose:      func(string) { closes++ },
+								OnSelect: func(string) { selects++ },
+								OnClose:  func(string) { closes++ },
 								Search: &tabs.TabSearchOptions{
-									Label: "Search tabs",
-									RecentlyClosed: []tabs.TabSearchEntry{
-										{ID: "old", Label: "Archived Tab"},
+									Label: prop.Str("Search tabs"),
+									RecentlyClosed: func() []tabs.TabSearchEntry {
+										return []tabs.TabSearchEntry{
+											{ID: "old", Label: "Archived Tab"},
+										}
 									},
 									OnRestoreClosed: func(string) { restores++ },
 								},
@@ -161,55 +162,45 @@ func TestTabSearchZeroFrameAncestorDisableAndFocusHygiene(t *testing.T) {
 		}
 	})
 
-	t.Run("held recent row revalidates removed entry and cleared OnRestoreClosedFunc", func(t *testing.T) {
-		for _, mode := range []string{"removed_recent", "nil_callback"} {
-			t.Run(mode, func(t *testing.T) {
-				selected := ui.NewSignal("a")
-				restores := 0
-				recent := ui.NewSignalFunc([]tabs.TabSearchEntry{
-					{ID: "old", Label: "Archived Tab"},
-				}, nil)
-				restoreFn := ui.NewSignalFunc(func(string) { restores++ }, nil)
+	t.Run("held recent row revalidates removed entry", func(t *testing.T) {
+		selected := ui.NewSignal("a")
+		restores := 0
+		recent := ui.NewSignalFunc([]tabs.TabSearchEntry{
+			{ID: "old", Label: "Archived Tab"},
+		}, nil)
 
-				h := testkit.New(t, func() {
-					tabs.Tabs(selected, []tabs.Item{
-						{ID: "a", Label: "Alpha"},
-					}, tabs.Options{
-						ReduceMotion: true,
-						Search: &tabs.TabSearchOptions{
-							Label:               "Search tabs",
-							RecentlyClosedFunc:  recent.Get,
-							OnRestoreClosedFunc: restoreFn.Get,
-						},
-					})
-				}, testkit.WithSize(520, 340))
-				h.SetLocale("en")
-				h.Frame()
-
-				trig, _ := h.AccessByRole(ui.RoleButton, "Search tabs")
-				clickAccess(h, trig)
-				h.Frame()
-				dlg, ok := h.AccessByRole(ui.RoleDialog, "Search tabs")
-				if !ok {
-					t.Fatal("missing search dialog")
-				}
-				row, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Archived Tab")
-				if !ok {
-					t.Fatal("missing Archived Tab row")
-				}
-				p := pt(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
-				h.Press(p, 0)
-				if mode == "removed_recent" {
-					recent.Set([]tabs.TabSearchEntry{{ID: "other", Label: "Other Closed"}})
-				} else {
-					restoreFn.Set(nil)
-				}
-				h.Release(p)
-				h.Frame()
-				if restores != 0 {
-					t.Fatalf("%s restored stale entry: restores=%d", mode, restores)
-				}
+		h := testkit.New(t, func() {
+			tabs.Tabs(selected, []tabs.Item{
+				{ID: "a", Label: "Alpha"},
+			}, tabs.Options{
+				Search: &tabs.TabSearchOptions{
+					Label:           prop.Str("Search tabs"),
+					RecentlyClosed:  recent.Get,
+					OnRestoreClosed: func(string) { restores++ },
+				},
 			})
+		}, testkit.WithSize(520, 340), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
+
+		trig, _ := h.AccessByRole(ui.RoleButton, "Search tabs")
+		clickAccess(h, trig)
+		h.Frame()
+		dlg, ok := h.AccessByRole(ui.RoleDialog, "Search tabs")
+		if !ok {
+			t.Fatal("missing search dialog")
+		}
+		row, ok := accessInRect(h, dlg.Bounds, ui.RoleButton, "Archived Tab")
+		if !ok {
+			t.Fatal("missing Archived Tab row")
+		}
+		p := pt(row.Bounds.X+row.Bounds.W/2, row.Bounds.Y+row.Bounds.H/2)
+		h.Press(p, 0)
+		recent.Set([]tabs.TabSearchEntry{{ID: "other", Label: "Other Closed"}})
+		h.Release(p)
+		h.Frame()
+		if restores != 0 {
+			t.Fatalf("removed_recent restored stale entry: restores=%d", restores)
 		}
 	})
 
@@ -221,11 +212,10 @@ func TestTabSearchZeroFrameAncestorDisableAndFocusHygiene(t *testing.T) {
 				{ID: "a", Label: "Alpha"},
 				{ID: "b", Label: "Beta"},
 			}, tabs.Options{
-				ReduceMotion: true,
-				OnSelect:     func(string) { selects++ },
-				Search:       &tabs.TabSearchOptions{Label: "Search tabs"},
+				OnSelect: func(string) { selects++ },
+				Search:   &tabs.TabSearchOptions{Label: prop.Str("Search tabs")},
 			})
-		}, testkit.WithSize(560, 360))
+		}, testkit.WithSize(560, 360), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 		h.Frame()
 
@@ -264,8 +254,7 @@ func TestTabSearchZeroFrameAncestorDisableAndFocusHygiene(t *testing.T) {
 						{ID: "b", Label: "Beta"},
 					}
 				}, tabs.Options{
-					ReduceMotion: true,
-					OnSelect:     func(string) { selects++ },
+					OnSelect: func(string) { selects++ },
 				})
 				b := button.Button("Outside", button.Options{})
 				b.OnFocus(func(bool) { outsideFocusEvents++ })
@@ -315,8 +304,7 @@ func TestTabSearchZeroFrameAncestorDisableAndFocusHygiene(t *testing.T) {
 							{ID: "a", Label: "Alpha"},
 							{ID: "b", Label: "Beta"},
 						}, tabs.Options{
-							ReduceMotion: true,
-							Search:       &tabs.TabSearchOptions{Label: "Search tabs"},
+							Search: &tabs.TabSearchOptions{Label: prop.Str("Search tabs")},
 							OnSelect: func(string) {
 								if target.Valid() {
 									target.Focus()
@@ -364,13 +352,12 @@ func TestTabSearchZeroFrameAncestorDisableAndFocusHygiene(t *testing.T) {
 					{ID: "a", Label: "Alpha", Closable: true},
 					{ID: "b", Label: "Beta", Closable: true},
 				}, tabs.Options{
-					ReduceMotion: true,
-					OnSelect:     func(string) { selects++ },
-					OnClose:      func(string) { closes++ },
-					OnAdd:        func() { adds++ },
+					OnSelect: func(string) { selects++ },
+					OnClose:  func(string) { closes++ },
+					OnAdd:    func() { adds++ },
 				})
 			})
-		}, testkit.WithSize(460, 180))
+		}, testkit.WithSize(460, 180), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 		h.Frame()
 
@@ -420,18 +407,7 @@ func TestTabSearchZeroFrameAncestorDisableAndFocusHygiene(t *testing.T) {
 	})
 }
 
-func TestTabsSameFactoryContentAndTrailingUpdatesKeepSiblingInput(t *testing.T) {
-	makePanel := func(label string) func() {
-		return func() {
-			ui.Text(label)
-		}
-	}
-	makeTrailing := func(label string) func() {
-		return func() {
-			ui.Text(label)
-		}
-	}
-
+func TestTabsItemAndTrailingReactiveUpdatesKeepSiblingInput(t *testing.T) {
 	for _, activeOnly := range []bool{false, true} {
 		name := "persistent"
 		if activeOnly {
@@ -440,23 +416,28 @@ func TestTabsSameFactoryContentAndTrailingUpdatesKeepSiblingInput(t *testing.T) 
 		t.Run(name, func(t *testing.T) {
 			selected := ui.NewSignal("a")
 			draftA := ui.NewSignal("hello world")
+			bodyB := ui.NewSignal("Body V1")
+			trailText := ui.NewSignal("Trail V1")
 			var inA *ui.TextInputElement
 			panelA := func() {
 				inA = input.Input(draftA, input.Options{Label: prop.Str("Draft A")})
 			}
+			panelB := func() {
+				ui.Text(bodyB)
+			}
 			items := ui.NewSignalFunc([]tabs.Item{
 				{ID: "a", Label: "Alpha", Content: panelA},
-				{ID: "b", Label: "Beta", Content: makePanel("Body V1")},
+				{ID: "b", Label: "Beta", Content: panelB},
 			}, nil)
-			trailing := ui.NewSignalFunc(makeTrailing("Trail V1"), nil)
 
 			h := testkit.New(t, func() {
 				tabs.Tabs(selected, items, tabs.Options{
 					MountActiveOnly: activeOnly,
-					TrailingFunc:    trailing.Get,
-					ReduceMotion:    true,
+					Trailing: func() {
+						ui.Text(trailText)
+					},
 				})
-			}, testkit.WithSize(460, 220))
+			}, testkit.WithSize(460, 220), testkit.WithReduceMotion(true))
 
 			if !h.HasText("Trail V1") {
 				t.Fatal("initial trailing missing")
@@ -470,17 +451,17 @@ func TestTabsSameFactoryContentAndTrailingUpdatesKeepSiblingInput(t *testing.T) 
 			h.Frame()
 			origInA := inA
 
-			// Replace ONLY tab "b"'s Content with a new closure from the SAME factory
-			// (same ID, identical Label/fields) AND replace TrailingFunc from the SAME factory!
+			// Update tab B metadata and reactive panel/trailing signals.
 			items.Set([]tabs.Item{
 				{ID: "a", Label: "Alpha", Content: panelA},
-				{ID: "b", Label: "Beta", Content: makePanel("Body V2")},
+				{ID: "b", Label: "Beta Updated", Content: panelB},
 			})
-			trailing.Set(makeTrailing("Trail V2"))
+			bodyB.Set("Body V2")
+			trailText.Set("Trail V2")
 			h.Frame()
 
 			if !h.HasText("Trail V2") || h.HasText("Trail V1") {
-				t.Fatal("same-factory TrailingFunc replacement stayed stale")
+				t.Fatal("reactive Trailing content stayed stale")
 			}
 			// Sibling panel A input identity, focus, and text selection MUST survive!
 			if inA != origInA || !h.Focused("Draft A") {
@@ -490,105 +471,17 @@ func TestTabsSameFactoryContentAndTrailingUpdatesKeepSiblingInput(t *testing.T) 
 				t.Fatalf("sibling panel A selection lost: (%d,%d), want (1,5)", s0, e0)
 			}
 
-			// Switching to tab B must show the NEW same-factory content "Body V2".
+			// Switching to tab B must show the updated content "Body V2".
 			selected.Set("b")
 			h.Frame()
 			if !h.HasText("Body V2") || h.HasText("Body V1") {
-				t.Fatal("same-factory Content replacement on tab B stayed stale")
+				t.Fatal("reactive Content on tab B stayed stale")
 			}
 
-			// Replacing tab B's Content AGAIN while tab B is active also updates immediately!
-			items.Set([]tabs.Item{
-				{ID: "a", Label: "Alpha", Content: panelA},
-				{ID: "b", Label: "Beta", Content: makePanel("Body V3")},
-			})
+			bodyB.Set("Body V3")
 			h.Frame()
 			if !h.HasText("Body V3") || h.HasText("Body V2") {
-				t.Fatal("active same-factory Content replacement stayed stale")
-			}
-		})
-	}
-}
-
-func TestTabsPressAndSpaceBlockedAcrossSelectedIDOwnerSwap(t *testing.T) {
-	for _, tc := range []struct {
-		name      string
-		reorder   bool
-		bySpace   bool
-		swapBackA bool
-	}{
-		{"no_reorder_A_to_B", false, false, false},
-		{"no_reorder_A_to_B_to_A", false, false, true},
-		{"with_reorder_below_threshold_A_to_B", true, false, false},
-		{"with_reorder_below_threshold_A_to_B_to_A", true, false, true},
-		{"space_held_A_to_B", false, true, false},
-		{"space_held_A_to_B_to_A", false, true, true},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			selA := ui.NewSignal("a")
-			selB := ui.NewSignal("c")
-			owner := ui.NewSignal(selA)
-			selects := 0
-			opts := tabs.Options{
-				SelectedIDFunc: owner.Get,
-				ReduceMotion:   true,
-				OnSelect:       func(string) { selects++ },
-			}
-			if tc.reorder {
-				opts.OnReorder = func(string, int) {}
-			}
-
-			h := testkit.New(t, func() {
-				tabs.Tabs(nil, []tabs.Item{
-					{ID: "a", Label: "Tab a"},
-					{ID: "b", Label: "Tab b"},
-					{ID: "c", Label: "Tab c"},
-				}, opts)
-			}, testkit.WithSize(460, 180))
-
-			bx, by, _ := tabCenter(t, h, "Tab b")
-			if tc.bySpace {
-				// Focus Tab a via keyboard, hold Space on Tab a, swap owner, release Space!
-				h.Key(0, ui.KeyTab)
-				h.Frame()
-				h.KeyPress(0, ui.KeySpace)
-				owner.Set(selB)
-				if tc.swapBackA {
-					h.Frame()
-					owner.Set(selA)
-					h.Frame()
-				}
-				h.KeyRelease(0, ui.KeySpace)
-				h.Frame()
-			} else {
-				h.Press(pt(bx, by), 0)
-				if tc.reorder {
-					// Small move strictly below drag threshold.
-					h.MoveTo(pt(bx+2, by))
-				}
-				owner.Set(selB)
-				if tc.swapBackA {
-					h.Frame()
-					owner.Set(selA)
-					h.Frame()
-				}
-				h.Release(pt(bx, by))
-				h.Frame()
-			}
-
-			if selA.Peek() != "a" || selB.Peek() != "c" || selects != 0 {
-				t.Fatalf("%s wrote host across owner swap: selA=%q selB=%q selects=%d", tc.name, selA.Peek(), selB.Peek(), selects)
-			}
-
-			// Subsequent legitimate click on Tab b works cleanly on whichever owner is active!
-			h.ClickAt(pt(bx, by))
-			h.Frame()
-			wantOwner := selB
-			if tc.swapBackA {
-				wantOwner = selA
-			}
-			if wantOwner.Peek() != "b" || selects != 1 {
-				t.Fatalf("%s subsequent valid click failed: activeOwner=%q selects=%d", tc.name, wantOwner.Peek(), selects)
+				t.Fatal("active reactive Content update stayed stale")
 			}
 		})
 	}
@@ -615,90 +508,12 @@ func TestTabsInitialDeferredNormalizationRespectsPreFrameUpdates(t *testing.T) {
 					{ID: "x", Label: "Xray"},
 				})
 			})
-			tabs.Tabs(selA, items, tabs.Options{ReduceMotion: true})
-		}, testkit.WithSize(400, 160))
+			tabs.Tabs(selA, items, tabs.Options{})
+		}, testkit.WithSize(400, 160), testkit.WithReduceMotion(true))
 
 		h.Frame()
 		if selA.Peek() != "x" || len(writesA) != 0 {
 			t.Fatalf("stale initial normalization clobbered newly valid x: selA=%q writes=%v", selA.Peek(), writesA)
-		}
-	})
-
-	t.Run("swapping owner before Frame 1 never overwrites old owner", func(t *testing.T) {
-		selA := ui.NewSignal("x")
-		selB := ui.NewSignal("b")
-		owner := ui.NewSignal(selA)
-		var writesA, writesB []string
-		items := ui.NewSignalFunc([]tabs.Item{
-			{ID: "a", Label: "Alpha"},
-			{ID: "b", Label: "Beta"},
-		}, nil)
-
-		h := testkit.New(t, func() {
-			ui.Watch(selA.Get, func(next, prev string) {
-				if prev != "" {
-					writesA = append(writesA, next)
-				}
-			})
-			ui.Watch(selB.Get, func(next, prev string) {
-				if prev != "" {
-					writesB = append(writesB, next)
-				}
-			})
-			ui.Current().Post(func() {
-				owner.Set(selB)
-			})
-			tabs.Tabs(nil, items, tabs.Options{
-				SelectedIDFunc: owner.Get,
-				ReduceMotion:   true,
-			})
-		}, testkit.WithSize(400, 160))
-
-		h.Frame()
-		if selA.Peek() != "x" || selB.Peek() != "b" || len(writesA) != 0 || len(writesB) != 0 {
-			t.Fatalf("owner swap before Frame 1 wrote unexpectedly: selA=%q writesA=%v selB=%q writesB=%v",
-				selA.Peek(), writesA, selB.Peek(), writesB)
-		}
-	})
-
-	t.Run("swap A to B to A while adding x before Frame 1 keeps x untouched", func(t *testing.T) {
-		selA := ui.NewSignal("x")
-		selB := ui.NewSignal("a")
-		owner := ui.NewSignal(selA)
-		var writesA, writesB []string
-		items := ui.NewSignalFunc([]tabs.Item{
-			{ID: "a", Label: "Alpha"},
-		}, nil)
-
-		h := testkit.New(t, func() {
-			ui.Watch(selA.Get, func(next, prev string) {
-				if prev != "" {
-					writesA = append(writesA, next)
-				}
-			})
-			ui.Watch(selB.Get, func(next, prev string) {
-				if prev != "" {
-					writesB = append(writesB, next)
-				}
-			})
-			ui.Current().Post(func() {
-				owner.Set(selB)
-				owner.Set(selA)
-				items.Set([]tabs.Item{
-					{ID: "a", Label: "Alpha"},
-					{ID: "x", Label: "Xray"},
-				})
-			})
-			tabs.Tabs(nil, items, tabs.Options{
-				SelectedIDFunc: owner.Get,
-				ReduceMotion:   true,
-			})
-		}, testkit.WithSize(400, 160))
-
-		h.Frame()
-		if selA.Peek() != "x" || selB.Peek() != "a" || len(writesA) != 0 || len(writesB) != 0 {
-			t.Fatalf("A->B->A before Frame 1 wrote unexpectedly: selA=%q writesA=%v selB=%q writesB=%v",
-				selA.Peek(), writesA, selB.Peek(), writesB)
 		}
 	})
 
@@ -717,9 +532,9 @@ func TestTabsInitialDeferredNormalizationRespectsPreFrameUpdates(t *testing.T) {
 				mounted.Set(false)
 			})
 			ui.Show(mounted, func() {
-				tabs.Tabs(selA, []tabs.Item{{ID: "a", Label: "Alpha"}}, tabs.Options{ReduceMotion: true})
+				tabs.Tabs(selA, []tabs.Item{{ID: "a", Label: "Alpha"}}, tabs.Options{})
 			})
-		}, testkit.WithSize(400, 160))
+		}, testkit.WithSize(400, 160), testkit.WithReduceMotion(true))
 
 		h.Frame()
 		if selA.Peek() != "x" || len(writesA) != 0 {
@@ -741,15 +556,14 @@ func TestTabsShortcutsDoNotStealFromPanelOrSearchTextInputs(t *testing.T) {
 			{ID: "a", Label: "Alpha", Closable: true, Content: panelA},
 			{ID: "b", Label: "Beta", Closable: true},
 		}, tabs.Options{
-			ReduceMotion: true,
-			OnClose:      func(string) { closes++ },
-			OnReorder:    func(string, int) { reorders++ },
+			OnClose:   func(string) { closes++ },
+			OnReorder: func(string, int) { reorders++ },
 			Search: &tabs.TabSearchOptions{
-				Label:          "Search tabs",
+				Label:          prop.Str("Search tabs"),
 				EnableShortcut: true,
 			},
 		})
-	}, testkit.WithSize(560, 340))
+	}, testkit.WithSize(560, 340), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 
@@ -820,137 +634,69 @@ func TestTabsShortcutsDoNotStealFromPanelOrSearchTextInputs(t *testing.T) {
 	}
 }
 
-func TestTabsMountActiveOnlyDynamicTogglePreservesActivePanel(t *testing.T) {
-	selected := ui.NewSignal("a")
-	activeOnly := ui.NewSignal(false)
-	draftA := ui.NewSignal("")
-	var inA *ui.TextInputElement
-	bMounts, bCleanups := 0, 0
+func TestTabSearchEnableShortcutStaticSyncsAccessAndKeys(t *testing.T) {
+	t.Run("disabled shortcut", func(t *testing.T) {
+		selected := ui.NewSignal("a")
+		h := testkit.New(t, func() {
+			tabs.Tabs(selected, []tabs.Item{
+				{ID: "a", Label: "Alpha"},
+				{ID: "b", Label: "Beta"},
+			}, tabs.Options{
+				Search: &tabs.TabSearchOptions{
+					Label:          prop.Str("Search tabs"),
+					EnableShortcut: false,
+				},
+			})
+		}, testkit.WithSize(480, 260), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
 
-	panelA := func() {
-		inA = input.Input(draftA, input.Options{Label: prop.Str("Active Draft")})
-	}
-	panelB := func() {
-		bMounts++
-		ui.OnCleanup(func() { bCleanups++ })
-		ui.Text("Inactive Panel B")
-	}
+		trig, ok := h.AccessByRole(ui.RoleButton, "Search tabs")
+		if !ok {
+			t.Fatal("missing Search tabs trigger")
+		}
+		if trig.KeyShortcuts != "" {
+			t.Fatalf("unexpected KeyShortcuts when EnableShortcut=false: %q", trig.KeyShortcuts)
+		}
+		aTab, _ := h.AccessByRole(ui.RoleTab, "Alpha")
+		clickAccess(h, aTab)
+		h.Key(ui.Ctrl|ui.Shift, ui.KeyA)
+		h.Frame()
+		if _, open := h.AccessByRole(ui.RoleDialog, "Search tabs"); open {
+			t.Fatal("shortcut opened search when EnableShortcut=false")
+		}
+	})
 
-	h := testkit.New(t, func() {
-		tabs.Tabs(selected, []tabs.Item{
-			{ID: "a", Label: "Alpha", Content: panelA},
-			{ID: "b", Label: "Beta", Content: panelB},
-		}, tabs.Options{
-			MountActiveOnlyFunc: activeOnly.Get,
-			ReduceMotion:        true,
-		})
-	}, testkit.WithSize(460, 220))
+	t.Run("enabled shortcut", func(t *testing.T) {
+		selected := ui.NewSignal("a")
+		h := testkit.New(t, func() {
+			tabs.Tabs(selected, []tabs.Item{
+				{ID: "a", Label: "Alpha"},
+				{ID: "b", Label: "Beta"},
+			}, tabs.Options{
+				Search: &tabs.TabSearchOptions{
+					Label:          prop.Str("Search tabs"),
+					EnableShortcut: true,
+				},
+			})
+		}, testkit.WithSize(480, 260), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		h.Frame()
 
-	if bMounts != 1 || bCleanups != 0 {
-		t.Fatalf("initial persistent mount: bMounts=%d bCleanups=%d", bMounts, bCleanups)
-	}
-
-	if err := h.Click("Active Draft"); err != nil {
-		t.Fatal(err)
-	}
-	h.Type("draft text")
-	inA.SetTextSelection(2, 6)
-	h.Frame()
-	origInA := inA
-
-	// Toggle persistent -> active-only: inactive B unmounts, active A input/focus/selection/undo survive!
-	activeOnly.Set(true)
-	h.Frame()
-	if bCleanups != 1 {
-		t.Fatalf("switching to MountActiveOnly did not unmount inactive panel B: cleanups=%d", bCleanups)
-	}
-	if inA != origInA || !h.Focused("Active Draft") || draftA.Peek() != "draft text" {
-		t.Fatalf("active panel A lost identity/focus/draft on false->true: same=%t focused=%t draft=%q",
-			inA == origInA, h.Focused("Active Draft"), draftA.Peek())
-	}
-	if s0, e0 := inA.TextSelection(); s0 != 2 || e0 != 6 {
-		t.Fatalf("active panel A lost selection on false->true: (%d,%d), want (2,6)", s0, e0)
-	}
-
-	// Toggle active-only -> persistent: inactive B remounts, active A still untouched!
-	activeOnly.Set(false)
-	h.Frame()
-	if bMounts != 2 {
-		t.Fatalf("switching back to persistent did not mount inactive panel B: mounts=%d", bMounts)
-	}
-	if inA != origInA || !h.Focused("Active Draft") || draftA.Peek() != "draft text" {
-		t.Fatalf("active panel A lost identity/focus/draft on true->false: same=%t focused=%t draft=%q",
-			inA == origInA, h.Focused("Active Draft"), draftA.Peek())
-	}
-	if s0, e0 := inA.TextSelection(); s0 != 2 || e0 != 6 {
-		t.Fatalf("active panel A lost selection on true->false: (%d,%d), want (2,6)", s0, e0)
-	}
-}
-
-func TestTabSearchEnableShortcutDynamicToggleSyncsAccessAndKeys(t *testing.T) {
-	selected := ui.NewSignal("a")
-	enableShortcut := ui.NewSignal(false)
-
-	h := testkit.New(t, func() {
-		tabs.Tabs(selected, []tabs.Item{
-			{ID: "a", Label: "Alpha"},
-			{ID: "b", Label: "Beta"},
-		}, tabs.Options{
-			ReduceMotion: true,
-			Search: &tabs.TabSearchOptions{
-				Label:              "Search tabs",
-				EnableShortcutFunc: enableShortcut.Get,
-			},
-		})
-	}, testkit.WithSize(480, 260))
-	h.SetLocale("en")
-	h.Frame()
-
-	// 1. Initially disabled: no KeyShortcuts metadata and Ctrl+Shift+A does NOT open search.
-	trig, ok := h.AccessByRole(ui.RoleButton, "Search tabs")
-	if !ok {
-		t.Fatal("missing Search tabs trigger")
-	}
-	if trig.KeyShortcuts != "" {
-		t.Fatalf("unexpected KeyShortcuts when EnableShortcutFunc=false: %q", trig.KeyShortcuts)
-	}
-	aTab, _ := h.AccessByRole(ui.RoleTab, "Alpha")
-	clickAccess(h, aTab)
-	h.Key(ui.Ctrl|ui.Shift, ui.KeyA)
-	h.Frame()
-	if _, open := h.AccessByRole(ui.RoleDialog, "Search tabs"); open {
-		t.Fatal("shortcut opened search when EnableShortcutFunc=false")
-	}
-
-	// 2. Flip false -> true: KeyShortcuts appears AND Ctrl+Shift+A opens search.
-	enableShortcut.Set(true)
-	h.Frame()
-	trig, _ = h.AccessByRole(ui.RoleButton, "Search tabs")
-	if trig.KeyShortcuts == "" {
-		t.Fatal("missing KeyShortcuts after EnableShortcutFunc flipped true")
-	}
-	clickAccess(h, aTab)
-	h.Key(ui.Ctrl|ui.Shift, ui.KeyA)
-	h.Frame()
-	if _, open := h.AccessByRole(ui.RoleDialog, "Search tabs"); !open {
-		t.Fatal("Ctrl+Shift+A did not open search after EnableShortcutFunc flipped true")
-	}
-	h.Key(0, ui.KeyEscape)
-	h.Frame()
-
-	// 3. Flip true -> false: KeyShortcuts clears AND Ctrl+Shift+A no longer opens search.
-	enableShortcut.Set(false)
-	h.Frame()
-	trig, _ = h.AccessByRole(ui.RoleButton, "Search tabs")
-	if trig.KeyShortcuts != "" {
-		t.Fatalf("stale KeyShortcuts remained after EnableShortcutFunc flipped false: %q", trig.KeyShortcuts)
-	}
-	clickAccess(h, aTab)
-	h.Key(ui.Ctrl|ui.Shift, ui.KeyA)
-	h.Frame()
-	if _, open := h.AccessByRole(ui.RoleDialog, "Search tabs"); open {
-		t.Fatal("shortcut still opened search after EnableShortcutFunc flipped false")
-	}
+		trig, ok := h.AccessByRole(ui.RoleButton, "Search tabs")
+		if !ok || trig.KeyShortcuts == "" {
+			t.Fatalf("missing KeyShortcuts when EnableShortcut=true: ok=%v %+v", ok, trig)
+		}
+		aTab, _ := h.AccessByRole(ui.RoleTab, "Alpha")
+		clickAccess(h, aTab)
+		h.Key(ui.Ctrl|ui.Shift, ui.KeyA)
+		h.Frame()
+		if _, open := h.AccessByRole(ui.RoleDialog, "Search tabs"); !open {
+			t.Fatal("Ctrl+Shift+A did not open search when EnableShortcut=true")
+		}
+		h.Key(0, ui.KeyEscape)
+		h.Frame()
+	})
 }
 
 func TestTabsZeroTimerAndIdleFramesAcrossPacesAndStates(t *testing.T) {
@@ -993,7 +739,7 @@ func TestTabsZeroTimerAndIdleFramesAcrossPacesAndStates(t *testing.T) {
 				{ID: "b", Label: "Beta"},
 			}, tabs.Options{
 				Variant: tabs.Plucked,
-				Search:  &tabs.TabSearchOptions{Label: "Search tabs"},
+				Search:  &tabs.TabSearchOptions{Label: prop.Str("Search tabs")},
 			})
 		}, testkit.WithSize(480, 320))
 		h.SetLocale("en")

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -28,9 +29,8 @@ func BenchmarkTabsWarmFrame(b *testing.B) {
 		mode := ui.NewSignal(theme.AppearanceLight)
 		tt := ui.NewTester(func() {
 			theme.Adopt(mode)
-			tabs.Tabs(selected, items, tabs.Options{
-				ReduceMotion: true,
-			})
+			motion.Adopt(motion.Policy{ReduceMotion: true})
+			tabs.Tabs(selected, items, tabs.Options{})
 		}, 900, 260)
 		tt.Frame()
 		b.ReportAllocs()

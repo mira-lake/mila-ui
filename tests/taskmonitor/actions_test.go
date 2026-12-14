@@ -8,27 +8,28 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/taskmonitor"
 )
 
 type taskSurface struct {
 	name string
-	view func(*taskmonitor.State, taskmonitor.Options) ui.Element
+	view func(*taskmonitor.State, func() []taskmonitor.Task, taskmonitor.Options) ui.Element
 }
 
 var taskSurfaces = []taskSurface{
-	{"Panel", taskmonitor.Panel},
-	{"Popover", taskmonitor.Popover},
+	{"Panel", taskmonitor.Panel[func() []taskmonitor.Task]},
+	{"Popover", taskmonitor.Popover[func() []taskmonitor.Task]},
 }
 
 type taskActionHost struct {
 	taskmonitor.Options
-	state taskmonitor.State
+	state    taskmonitor.State
+	rawTasks []taskmonitor.Task
 
 	disabled *ui.Signal[bool]
 	hidden   *ui.Signal[bool]
 	tasks    *ui.Signal[[]taskmonitor.Task]
-	stop     *ui.Signal[func(string)]
 }
 
 func (h *taskActionHost) recordActions(calls *[]string) {
@@ -40,22 +41,15 @@ func (h *taskActionHost) recordActions(calls *[]string) {
 
 func (h *taskActionHost) mount(t *testing.T, surface taskSurface) *ui.Tester {
 	t.Helper()
-	h.Title = "Jobs"
-	h.ReduceMotion = true
+	h.Title = prop.Str("Jobs")
 	h.disabled = ui.NewSignal(false)
 	h.hidden = ui.NewSignal(false)
-	h.tasks = ui.NewSignalFunc(h.Tasks, nil)
-	h.TasksFunc = h.tasks.Get
-	h.OnOpenFunc = func() func(string) { return h.OnOpen }
-	h.stop = ui.NewSignalFunc(h.OnStop, nil)
-	h.OnStopFunc = h.stop.Get
-	h.OnDismissFunc = func() func(string) { return h.OnDismiss }
-	h.OnClearFinishedFunc = func() func() { return h.OnClearFinished }
+	h.tasks = ui.NewSignalFunc(h.rawTasks, nil)
 	tt := testkit.New(t, func() {
 		parent := ui.Column().Style(s.Size(s.Fill))
-		parent.Children(func() { surface.view(&h.state, h.Options) })
+		parent.Children(func() { surface.view(&h.state, h.tasks.Get, h.Options) })
 		parent.Disabled(h.disabled).Hidden(h.hidden)
-	}, testkit.WithSize(640, 500))
+	}, testkit.WithSize(640, 500), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	if surface.name == "Popover" {
 		if err := tt.Click("Jobs"); err != nil {
@@ -106,22 +100,22 @@ func TestTaskActionChecksCurrentTask(t *testing.T) {
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					h := taskActionHost{}
-					h.Tasks = []taskmonitor.Task{
+					h.rawTasks = []taskmonitor.Task{
 						{ID: "other", Title: "Other", Status: taskmonitor.TaskRunning, CanStop: true},
 						{ID: "build", Title: "Build", Status: tc.status, CanOpen: true, CanStop: true, CanDismiss: true},
 						{ID: "lint", Title: "Lint", Status: taskmonitor.TaskRunning, CanStop: true},
 					}
 					var calls []string
 					h.recordActions(&calls)
-					expectedTasks := slices.Clone(h.Tasks)
+					expectedTasks := slices.Clone(h.rawTasks)
 					tt := h.mount(t, surface)
 					release := pressTaskAction(t, tt, tc.button)
 					if tc.edit != nil {
 						tc.edit(expectedTasks)
-						tc.edit(h.Tasks)
+						tc.edit(h.rawTasks)
 					}
 					if tc.rebuild {
-						h.tasks.Set(h.Tasks)
+						h.tasks.Set(h.rawTasks)
 						tt.Frame()
 						tt.Frame()
 						if _, ok := tt.AccessByRole(ui.RoleButton, tc.button); ok {
@@ -136,8 +130,8 @@ func TestTaskActionChecksCurrentTask(t *testing.T) {
 					if !slices.Equal(calls, want) {
 						t.Errorf("calls = %v, want %v", calls, want)
 					}
-					if !slices.Equal(h.Tasks, expectedTasks) {
-						t.Errorf("host tasks = %+v, want %+v", h.Tasks, expectedTasks)
+					if !slices.Equal(h.rawTasks, expectedTasks) {
+						t.Errorf("host tasks = %+v, want %+v", h.rawTasks, expectedTasks)
 					}
 				})
 			}
@@ -145,43 +139,42 @@ func TestTaskActionChecksCurrentTask(t *testing.T) {
 	}
 }
 
-func TestOpenUsesSelectedOccurrenceAndCurrentCallback(t *testing.T) {
+func TestOpenUsesSelectedOccurrence(t *testing.T) {
 	for _, surface := range taskSurfaces {
 		t.Run(surface.name, func(t *testing.T) {
 			h := taskActionHost{}
-			h.Tasks = []taskmonitor.Task{
+			h.rawTasks = []taskmonitor.Task{
 				{Title: "Archive", Status: taskmonitor.TaskCompleted, CanOpen: true},
 				{Title: "Build", Status: taskmonitor.TaskRunning, CanOpen: true},
 			}
 			var calls []string
-			h.OnOpen = func(id string) { calls = append(calls, "old/"+id) }
+			h.OnOpen = func(id string) { calls = append(calls, "open/"+id) }
 			tt := h.mount(t, surface)
 			release := pressTaskAction(t, tt, "View output: Archive")
-			h.OnOpen = func(id string) { calls = append(calls, "current/"+id) }
-			h.Tasks[1].CanOpen = false
-			h.tasks.Set(h.Tasks)
+			h.rawTasks[1].CanOpen = false
+			h.tasks.Set(h.rawTasks)
 			release()
-			if !slices.Equal(calls, []string{"current/"}) {
+			if !slices.Equal(calls, []string{"open/"}) {
 				t.Fatalf("opening the second anonymous row used %v", calls)
 			}
 			release = pressTaskAction(t, tt, "View output: Archive")
 
-			h.Tasks[0].CanOpen = false
-			h.Tasks[1].CanOpen = true
-			h.tasks.Set(h.Tasks)
+			h.rawTasks[0].CanOpen = false
+			h.rawTasks[1].CanOpen = true
+			h.tasks.Set(h.rawTasks)
 			release()
 			if len(calls) != 1 {
 				t.Fatalf("opening the unavailable occurrence used %v", calls)
 			}
 
-			h.Tasks[1].Status = taskmonitor.TaskCompleted
-			h.tasks.Set(h.Tasks)
+			h.rawTasks[1].Status = taskmonitor.TaskCompleted
+			h.tasks.Set(h.rawTasks)
 			tt.Frame()
 			release = pressTaskAction(t, tt, "View output: Build")
-			h.Tasks[0], h.Tasks[1] = h.Tasks[1], h.Tasks[0]
-			h.tasks.Set(h.Tasks)
+			h.rawTasks[0], h.rawTasks[1] = h.rawTasks[1], h.rawTasks[0]
+			h.tasks.Set(h.rawTasks)
 			release()
-			if h.Tasks[1].Title != "Archive" || len(calls) != 1 {
+			if h.rawTasks[1].Title != "Archive" || len(calls) != 1 {
 				t.Fatalf("opening the second occurrence after a same-status swap used %v", calls)
 			}
 		})
@@ -194,7 +187,7 @@ func TestHeldStopDoesNotFollowAnotherTaskWithTheSameID(t *testing.T) {
 			for _, timing := range []string{"on release", "already rebuilt"} {
 				t.Run(timing, func(t *testing.T) {
 					h := taskActionHost{}
-					h.Tasks = []taskmonitor.Task{
+					h.rawTasks = []taskmonitor.Task{
 						{ID: "build", Title: "Build", CanStop: true},
 						{ID: "build", Title: "Build docs", CanStop: true},
 					}
@@ -206,8 +199,8 @@ func TestHeldStopDoesNotFollowAnotherTaskWithTheSameID(t *testing.T) {
 						t.Fatal("missing first running row")
 					}
 					release := pressTaskAction(t, tt, "Stop task: Build")
-					h.Tasks[0].Status = taskmonitor.TaskCompleted
-					h.tasks.Set(h.Tasks)
+					h.rawTasks[0].Status = taskmonitor.TaskCompleted
+					h.tasks.Set(h.rawTasks)
 					if timing == "already rebuilt" {
 						tt.Frame()
 						tt.Frame()
@@ -253,13 +246,13 @@ func TestHeldTaskActionRejectsSameStatusSwap(t *testing.T) {
 							}
 							second := first
 							second.Title = "Docs"
-							h.Tasks = []taskmonitor.Task{first, second}
+							h.rawTasks = []taskmonitor.Task{first, second}
 							var calls []string
 							h.recordActions(&calls)
 							tt := h.mount(t, surface)
 							release := pressTaskAction(t, tt, action.label+first.Title)
-							h.Tasks[0], h.Tasks[1] = h.Tasks[1], h.Tasks[0]
-							h.tasks.Set(h.Tasks)
+							h.rawTasks[0], h.rawTasks[1] = h.rawTasks[1], h.rawTasks[0]
+							h.tasks.Set(h.rawTasks)
 							tt.Frame()
 							release()
 							if len(calls) != 0 {
@@ -281,7 +274,7 @@ func TestAnonymousTaskActionsDistinguishEligibility(t *testing.T) {
 	for _, surface := range taskSurfaces {
 		t.Run(surface.name, func(t *testing.T) {
 			h := taskActionHost{}
-			h.Tasks = []taskmonitor.Task{
+			h.rawTasks = []taskmonitor.Task{
 				{Title: "Build", Elapsed: "12s", CanOpen: true, CanStop: true},
 				{Title: "Build", Elapsed: "3s", CanOpen: true},
 			}
@@ -289,8 +282,8 @@ func TestAnonymousTaskActionsDistinguishEligibility(t *testing.T) {
 			h.recordActions(&calls)
 			tt := h.mount(t, surface)
 			release := pressTaskAction(t, tt, "Stop task: Build")
-			h.Tasks[0].Elapsed = "13s"
-			h.tasks.Set(h.Tasks)
+			h.rawTasks[0].Elapsed = "13s"
+			h.tasks.Set(h.rawTasks)
 			tt.Frame()
 			release()
 			if !slices.Equal(calls, []string{"stop/"}) {
@@ -314,9 +307,9 @@ func TestIndistinguishableTasksOmitRowActions(t *testing.T) {
 					}
 					failed := running
 					failed.Status = taskmonitor.TaskFailed
-					h.Tasks = []taskmonitor.Task{running, running, failed, failed}
-					h.Tasks[1].Elapsed = "3s"
-					h.Tasks[3].Elapsed = "3s"
+					h.rawTasks = []taskmonitor.Task{running, running, failed, failed}
+					h.rawTasks[1].Elapsed = "3s"
+					h.rawTasks[3].Elapsed = "3s"
 					var calls []string
 					h.recordActions(&calls)
 					tt := h.mount(t, surface)
@@ -350,19 +343,18 @@ func TestClearChecksCurrentFinishedTasks(t *testing.T) {
 			} {
 				t.Run(tc.name, func(t *testing.T) {
 					h := taskActionHost{}
-					h.Tasks = []taskmonitor.Task{
+					h.rawTasks = []taskmonitor.Task{
 						{ID: "docs", Title: "Docs", Status: taskmonitor.TaskCompleted},
 						{ID: "build", Title: "Build", Status: taskmonitor.TaskRunning},
 					}
-					h.OnClearFinished = func() { t.Error("used previous clear callback") }
-					tt := h.mount(t, surface)
-					release := pressTaskAction(t, tt, "Clear finished")
 					calls := 0
 					h.OnClearFinished = func() { calls++ }
+					tt := h.mount(t, surface)
+					release := pressTaskAction(t, tt, "Clear finished")
 
-					h.Tasks[0].Status = taskmonitor.TaskRunning
-					h.Tasks[1].Status = tc.status
-					h.tasks.Set(h.Tasks)
+					h.rawTasks[0].Status = taskmonitor.TaskRunning
+					h.rawTasks[1].Status = tc.status
+					h.tasks.Set(h.rawTasks)
 					release()
 					if calls != tc.want {
 						t.Errorf("clear calls = %d, want %d", calls, tc.want)
@@ -376,10 +368,10 @@ func TestClearChecksCurrentFinishedTasks(t *testing.T) {
 func TestTaskActionWithUnavailableOwner(t *testing.T) {
 	for _, surface := range taskSurfaces {
 		t.Run(surface.name, func(t *testing.T) {
-			for _, change := range []string{"closed", "disabled", "hidden", "callback removed"} {
+			for _, change := range []string{"closed", "disabled", "hidden", "eligibility revoked"} {
 				t.Run(change, func(t *testing.T) {
 					h := taskActionHost{}
-					h.Tasks = []taskmonitor.Task{{ID: "build", Title: "Build", CanStop: true}}
+					h.rawTasks = []taskmonitor.Task{{ID: "build", Title: "Build", CanStop: true}}
 					var calls []string
 					h.OnStop = func(id string) { calls = append(calls, id) }
 					tt := h.mount(t, surface)
@@ -402,9 +394,10 @@ func TestTaskActionWithUnavailableOwner(t *testing.T) {
 					case "hidden":
 						h.hidden.Set(true)
 						tt.Frame()
-					case "callback removed":
-						h.OnStop = nil
-						h.stop.Set(nil)
+					case "eligibility revoked":
+						h.rawTasks[0].CanStop = false
+						h.tasks.Set(h.rawTasks)
+						tt.Frame()
 					}
 					release()
 					if change == "closed" && ((surface.name == "Popover" && h.state.Open()) || (surface.name == "Panel" && h.state.Expanded())) {
@@ -422,7 +415,7 @@ func TestTaskActionWithUnavailableOwner(t *testing.T) {
 	}
 }
 
-func TestKeyboardTaskActionChecksCurrentOptions(t *testing.T) {
+func TestKeyboardTaskActionChecksCurrentTask(t *testing.T) {
 	for _, surface := range taskSurfaces {
 		t.Run(surface.name, func(t *testing.T) {
 			for _, tc := range []struct {
@@ -438,9 +431,9 @@ func TestKeyboardTaskActionChecksCurrentOptions(t *testing.T) {
 			} {
 				t.Run(tc.label, func(t *testing.T) {
 					h := taskActionHost{}
-					h.Tasks = []taskmonitor.Task{{ID: "build", Title: "Build", Status: tc.status, CanOpen: true, CanStop: true, CanDismiss: true}}
-					var previous, current []string
-					h.recordActions(&previous)
+					h.rawTasks = []taskmonitor.Task{{ID: "build", Title: "Build", Status: tc.status, CanOpen: true, CanStop: true, CanDismiss: true}}
+					var calls []string
+					h.recordActions(&calls)
 					tt := h.mount(t, surface)
 					for i := 0; i < 8 && !tt.Focused(tc.label); i++ {
 						tt.Key(0, ui.KeyTab)
@@ -448,18 +441,16 @@ func TestKeyboardTaskActionChecksCurrentOptions(t *testing.T) {
 					if !tt.Focused(tc.label) {
 						t.Fatal("Tab did not reach the action")
 					}
-					h.recordActions(&current)
-					h.stop.Set(h.OnStop)
 					tt.Key(0, tc.key)
-					if !tt.Focused(tc.label) || !slices.Equal(current, []string{tc.want}) || len(previous) != 0 {
-						t.Fatalf("focused activation used previous=%v current=%v", previous, current)
+					if !tt.Focused(tc.label) || !slices.Equal(calls, []string{tc.want}) {
+						t.Fatalf("focused activation used calls=%v", calls)
 					}
 
-					h.Tasks[0] = taskmonitor.Task{ID: "build", Title: "Build", Status: taskmonitor.TaskWaiting}
-					h.tasks.Set(h.Tasks)
+					h.rawTasks[0] = taskmonitor.Task{ID: "build", Title: "Build", Status: taskmonitor.TaskWaiting}
+					h.tasks.Set(h.rawTasks)
 					tt.Key(0, tc.key)
-					if len(previous) != 0 || len(current) != 1 {
-						t.Fatalf("activation after revocation used previous=%v current=%v", previous, current)
+					if len(calls) != 1 {
+						t.Fatalf("activation after revocation used calls=%v", calls)
 					}
 				})
 			}

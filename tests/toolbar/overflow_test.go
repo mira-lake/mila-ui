@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
@@ -34,10 +35,10 @@ func TestToolbarFoldedMenuFollowsGroupEdits(t *testing.T) {
 		toolbar.Toolbar(nil, func() []toolbar.Group {
 			_ = rev.Get()
 			return groups
-		}, toolbar.Options{Width: 76, MoreLabel: "More", ReduceMotion: true,
+		}, toolbar.Options{Width: 76, MoreLabel: prop.Str("More"),
 			OnAction: func(id string) { calls = append(calls, id) },
 		})
-	}, testkit.WithSize(440, 440))
+	}, testkit.WithSize(440, 440), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	mustAccess(t, tt, ui.RoleButton, "Pin")
 	mustClick(t, tt, "More")
@@ -103,12 +104,12 @@ func TestToolbarFoldedCallbackUsesBuiltItem(t *testing.T) {
 	groups := []toolbar.Group{{Items: make([]toolbar.Item, 1)}}
 	h := testkit.New(t, func() {
 		groups[0].Items[0] = toolbar.Item{ID: "open", Label: "Open document", OnClick: func() { calls = append(calls, "built") }}
-		toolbar.Toolbar(nil, groups, toolbar.Options{Width: 28, MoreLabel: "More", ReduceMotion: true,
+		toolbar.Toolbar(nil, groups, toolbar.Options{Width: 28, MoreLabel: prop.Str("More"),
 			OnAction: func(id string) { calls = append(calls, id) },
 		})
 		// Overwrite the caller slice immediately after Toolbar returns.
 		groups[0].Items[0] = toolbar.Item{ID: "other", OnClick: func() { calls = append(calls, "overwritten") }}
-	}, testkit.WithSize(400, 240))
+	}, testkit.WithSize(400, 240), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	mustClick(t, tt, "More")
 	mustClick(t, tt, "Open document")
@@ -126,17 +127,17 @@ func TestToolbarFoldedActivationAfterHostReplacement(t *testing.T) {
 	}}}
 	rev := ui.NewSignal(0)
 	h := testkit.New(t, func() {
-		toolbar.Toolbar(nil, func() []toolbar.Group {
-			_ = rev.Get()
-			return groups
-		}, toolbar.Options{
-			StateFunc:    owner.Get,
-			Width:        28,
-			MoreLabel:    "More",
-			ReduceMotion: true,
-			OnAction:     func(id string) { calls = append(calls, id) },
+		ui.DynamicOn(owner.Get, func(st *toolbar.State) {
+			toolbar.Toolbar(st, func() []toolbar.Group {
+				_ = rev.Get()
+				return groups
+			}, toolbar.Options{
+				Width:     28,
+				MoreLabel: prop.Str("More"),
+				OnAction:  func(id string) { calls = append(calls, id) },
+			})
 		})
-	}, testkit.WithSize(400, 240))
+	}, testkit.WithSize(400, 240), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	mustClick(t, tt, "More")
 	r := mustAccess(t, tt, ui.RoleMenuItem, "Open document").Bounds
@@ -170,10 +171,10 @@ func TestToolbarScrolledMenuActivatesUpdatedItemByKey(t *testing.T) {
 			_ = rev.Get()
 			return []toolbar.Group{{ID: "commands", Items: items}}
 		}, toolbar.Options{
-			Width: 32, MenuMaxHeight: 124, MoreLabel: "More", ReduceMotion: true,
+			Width: 32, MenuMaxHeight: 124, MoreLabel: prop.Str("More"),
 			OnAction: func(id string) { calls = append(calls, id) },
 		})
-	}, testkit.WithSize(360, 240))
+	}, testkit.WithSize(360, 240), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyEnter)
@@ -211,14 +212,15 @@ func TestToolbarFoldedBadgePriorityAndManualOverride(t *testing.T) {
 	moreBadge := ui.NewSignal[*badge.Item](nil)
 	summary := ui.NewSignal(toolbar.OverflowSummaryDot)
 	h := testkit.New(t, func() {
-		toolbar.Toolbar(nil, groups, toolbar.Options{
-			Width:               76,
-			MoreLabel:           "More",
-			MoreBadgeFunc:       moreBadge.Get,
-			OverflowSummaryFunc: summary.Get,
-			ReduceMotion:        true,
+		ui.DynamicOn(summary.Get, func(sum toolbar.OverflowSummary) {
+			toolbar.Toolbar(nil, groups, toolbar.Options{
+				Width:           76,
+				MoreLabel:       prop.Str("More"),
+				MoreBadge:       moreBadge.Get,
+				OverflowSummary: sum,
+			})
 		})
-	}, testkit.WithSize(400, 280))
+	}, testkit.WithSize(400, 280), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	auto := bytes.Clone(tt.Image().Pix)
 	moreBadge.Set(&warning)

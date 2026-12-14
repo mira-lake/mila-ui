@@ -76,9 +76,9 @@ func (m *workspaceModel) view() {
 	ui.Column().Style(s.Size(s.Fill)).Children(func() {
 		split.SplitLayout(split.Options{}, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Gap(theme.SpaceControl)).Children(func() {
-				sidebar.Sidebar(navNodes, sidebar.Options{
-					Label:      "Navigation",
-					SelectedID: m.selectedNav,
+				sidebar.Sidebar(nil, navNodes, sidebar.Options{
+					Label:      prop.Str("Navigation"),
+					SelectedID: prop.Str(m.selectedNav),
 				})
 				filetree.FileTree(m.files, filetree.Options{Label: prop.Str("Explorer")})
 				treetable.TreeTable(m.tree, columns, func(id string, _ int) {
@@ -87,9 +87,9 @@ func (m *workspaceModel) view() {
 			})
 		}, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Gap(theme.SpaceControl)).Children(func() {
-				markdown.MarkdownReader(m.mdState, m.mdSource, markdown.MarkdownReaderOptions{Label: "Notes"})
+				markdown.MarkdownReader(m.mdState, m.mdSource, markdown.MarkdownReaderOptions{Label: prop.Str("Notes")})
 				codeeditor.CodeEditor(&m.editorState, codeeditor.Options{Title: "main.go", Height: 180})
-				diffviewer.DiffViewer(&m.diffState, diffviewer.Options{Title: "Changes", Height: 160})
+				diffviewer.DiffViewer(&m.diffState, diffviewer.Options{Title: prop.Str("Changes"), Height: 160})
 				composer.Composer(m.compState, composer.Options{Placeholder: "Write a prompt"})
 				settings.Page(settings.PageOptions{}, func() {
 					settings.Section(settings.SectionOptions{Title: "Workspace"}, func(sc *settings.Scope) {

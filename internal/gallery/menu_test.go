@@ -38,13 +38,10 @@ func TestMenuCatalogFormsAndUsage(t *testing.T) {
 				t.Fatal("disabled settings leaked")
 			}
 			code := s.menuSections(index).resolveCode()
-			if index < 8 && !strings.Contains(code, ".Disabled(true)") {
+			if (index < 8 || index >= 11) && !strings.Contains(code, ".Disabled(true)") {
 				t.Fatal("usage disabled mismatch")
 			}
 			if index == 9 && !strings.Contains(code, "Disabled: prop.True") {
-				t.Fatal("usage disabled mismatch")
-			}
-			if index >= 11 && !strings.Contains(code, "Disabled: true") {
 				t.Fatal("usage disabled mismatch")
 			}
 			if (index == 8 || index == 10) && strings.Contains(code, "Hint: \"F2\"") {

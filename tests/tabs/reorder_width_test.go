@@ -37,8 +37,7 @@ func TestTabsDragAcrossResizedNeighbor(t *testing.T) {
 			var calls int
 			h := testkit.New(t, func() {
 				tabs.Tabs(selected, items, tabs.Options{
-					Variant:      tabs.Deck,
-					ReduceMotion: true,
+					Variant: tabs.Deck,
 					OnReorder: func(id string, to int) {
 						if id != "notes" || to != 1 {
 							t.Errorf("reorder = (%q, %d), want (notes, 1)", id, to)
@@ -46,7 +45,7 @@ func TestTabsDragAcrossResizedNeighbor(t *testing.T) {
 						calls++
 					},
 				})
-			}, testkit.WithSize(800, 160))
+			}, testkit.WithSize(800, 160), testkit.WithReduceMotion(true))
 			x, y, source := tabCenter(t, h, "Notes")
 			_, _, before := tabCenter(t, h, tc.before)
 			h.Press(pt(x, y), 0)
@@ -91,8 +90,7 @@ func TestTabsReleaseAfterNeighborShrinksAtRest(t *testing.T) {
 	requests := 0
 	h := testkit.New(t, func() {
 		tabs.Tabs(selected, items, tabs.Options{
-			Variant:      tabs.Deck,
-			ReduceMotion: true,
+			Variant: tabs.Deck,
 			OnReorder: func(id string, to int) {
 				requests++
 				if id != "notes" || to != 1 {
@@ -101,7 +99,7 @@ func TestTabsReleaseAfterNeighborShrinksAtRest(t *testing.T) {
 				items.Set(moveSliceItem(items.Peek(), 0, to))
 			},
 		})
-	}, testkit.WithSize(800, 160))
+	}, testkit.WithSize(800, 160), testkit.WithReduceMotion(true))
 	x, y, source := tabCenter(t, h, "Notes")
 	_, _, narrow := tabCenter(t, h, "Plan")
 	dropX := narrow.X + narrow.W - source.W/2
@@ -237,12 +235,11 @@ func TestTabsZeroWidthAutoScrollDoesNotProduceNaN(t *testing.T) {
 			return s.Width(stripW.Get())
 		})).Children(func() {
 			tabs.Tabs(selected, items, tabs.Options{
-				Variant:      tabs.Deck,
-				ReduceMotion: true,
-				OnReorder:    func(string, int) {},
+				Variant:   tabs.Deck,
+				OnReorder: func(string, int) {},
 			})
 		})
-	}, testkit.WithSize(320, 120))
+	}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
 
 	x, y, _ := tabCenter(t, h, "Long Tab 0")
 	h.Press(pt(x, y), 0)

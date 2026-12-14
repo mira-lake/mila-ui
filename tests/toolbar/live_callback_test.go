@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
@@ -44,9 +45,8 @@ func TestToolbarInlineSubmenuCyclicSearchTerminatesAndPreservesDAG(t *testing.T)
 					ID:    "main",
 					Items: []toolbar.Item{{ID: "view", Label: "View", Children: children}},
 				}}, toolbar.Options{
-					Width:        260,
-					ReduceMotion: true,
-					OnAction:     func(id string) { actions = append(actions, id) },
+					Width:    260,
+					OnAction: func(id string) { actions = append(actions, id) },
 				})
 			})
 		}, testkit.WithSize(640, 360), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
@@ -98,9 +98,8 @@ func TestToolbarInlineSubmenuCyclicSearchTerminatesAndPreservesDAG(t *testing.T)
 					ID:    "main",
 					Items: []toolbar.Item{{ID: "view", Label: "View", Children: children}},
 				}}, toolbar.Options{
-					Width:        260,
-					ReduceMotion: true,
-					OnAction:     func(id string) { actions = append(actions, id) },
+					Width:    260,
+					OnAction: func(id string) { actions = append(actions, id) },
 				})
 			})
 		}, testkit.WithSize(640, 360), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
@@ -187,9 +186,8 @@ func TestToolbarInlineSubmenuClonedGroupRevalidatesLiveAncestorsAndLeaves(t *tes
 						ID:    "main",
 						Items: []toolbar.Item{{ID: "view", Label: "View", Children: children}},
 					}}, toolbar.Options{
-						Width:        260,
-						ReduceMotion: true,
-						OnAction:     func(id string) { actions = append(actions, id) },
+						Width:    260,
+						OnAction: func(id string) { actions = append(actions, id) },
 					})
 				})
 			}, testkit.WithSize(640, 360), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
@@ -280,9 +278,8 @@ func TestToolbarInlineSubmenuGroupHeaderActionEnforcesEpochAndLiveSource(t *test
 						ID:    "main",
 						Items: []toolbar.Item{{ID: "view", Label: "View", Children: children}},
 					}}, toolbar.Options{
-						Width:        260,
-						ReduceMotion: true,
-						OnAction:     func(string) {},
+						Width:    260,
+						OnAction: func(string) {},
 					})
 				})
 			}, testkit.WithSize(640, 360), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
@@ -348,10 +345,9 @@ func TestToolbarOverflowCascadedSubmenuValidatesLiveAncestorsAndDuplicateIDs(t *
 			toolbar.Toolbar(nil, []toolbar.Group{{
 				Items: []toolbar.Item{{ID: "target", Label: "Target options", Children: children}},
 			}}, toolbar.Options{
-				Width:        40,
-				MoreLabel:    "More",
-				ReduceMotion: true,
-				OnAction:     func(id string) { actions = append(actions, id) },
+				Width:     40,
+				MoreLabel: prop.Str("More"),
+				OnAction:  func(id string) { actions = append(actions, id) },
 			})
 		}, testkit.WithSize(640, 360), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
 		tt := h.Tester
@@ -394,10 +390,9 @@ func TestToolbarOverflowCascadedSubmenuValidatesLiveAncestorsAndDuplicateIDs(t *
 				toolbar.Toolbar(&state, []toolbar.Group{{
 					Items: []toolbar.Item{{ID: "target", Label: "Target options", Children: children}},
 				}}, toolbar.Options{
-					Width:        40,
-					MoreLabel:    "More",
-					ReduceMotion: true,
-					OnAction:     func(id string) { actions = append(actions, id) },
+					Width:     40,
+					MoreLabel: prop.Str("More"),
+					OnAction:  func(id string) { actions = append(actions, id) },
 				})
 			}, testkit.WithSize(720, 420), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
 			tt := h.Tester
@@ -452,12 +447,11 @@ func TestToolbarOverflowRootStateCloseBlocksPendingDispatch(t *testing.T) {
 				OnClick: func() { clicks++ },
 			}},
 		}}, toolbar.Options{
-			Width:        36,
-			MoreLabel:    "More",
-			ReduceMotion: true,
-			OnAction:     func(id string) { actions = append(actions, id) },
+			Width:     36,
+			MoreLabel: prop.Str("More"),
+			OnAction:  func(id string) { actions = append(actions, id) },
 		})
-	}, testkit.WithSize(420, 260))
+	}, testkit.WithSize(420, 260), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
 	mustClick(t, tt, "More")
@@ -486,11 +480,10 @@ func TestToolbarInlinePressToReleaseMutationsRevalidateLiveItems(t *testing.T) {
 					_ = rev.Get()
 					return []toolbar.Group{{ID: "ops", Items: items}}
 				}, toolbar.Options{
-					Width:        320,
-					ReduceMotion: true,
-					OnAction:     func(id string) { calls = append(calls, "act:"+id) },
+					Width:    320,
+					OnAction: func(id string) { calls = append(calls, "act:"+id) },
 				})
-			}, testkit.WithSize(400, 160))
+			}, testkit.WithSize(400, 160), testkit.WithReduceMotion(true))
 			tt := h.Tester
 
 			btn := mustAccess(t, tt, ui.RoleButton, "Run").Bounds
@@ -531,9 +524,9 @@ func TestToolbarNonFiniteOptionsGracefulFallback(t *testing.T) {
 		name string
 		opts toolbar.Options
 	}{
-		{"NaN", toolbar.Options{Width: nan, FontSize: nan, MenuWidth: nan, MenuMaxHeight: nan, MoreLabel: "More", ReduceMotion: true}},
-		{"PosInf", toolbar.Options{Width: posInf, FontSize: posInf, MenuWidth: posInf, MenuMaxHeight: posInf, MoreLabel: "More", ReduceMotion: true}},
-		{"NegInf", toolbar.Options{Width: negInf, FontSize: negInf, MenuWidth: negInf, MenuMaxHeight: negInf, MoreLabel: "More", ReduceMotion: true}},
+		{"NaN", toolbar.Options{Width: nan, FontSize: nan, MenuWidth: nan, MenuMaxHeight: nan, MoreLabel: prop.Str("More")}},
+		{"PosInf", toolbar.Options{Width: posInf, FontSize: posInf, MenuWidth: posInf, MenuMaxHeight: posInf, MoreLabel: prop.Str("More")}},
+		{"NegInf", toolbar.Options{Width: negInf, FontSize: negInf, MenuWidth: negInf, MenuMaxHeight: negInf, MoreLabel: prop.Str("More")}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var actions []string
@@ -560,7 +553,7 @@ func TestToolbarNonFiniteOptionsGracefulFallback(t *testing.T) {
 						},
 					}}, opts)
 				})
-			}, testkit.WithSize(420, 260))
+			}, testkit.WithSize(420, 260), testkit.WithReduceMotion(true))
 			tt := h.Tester
 			tt.Frame()
 			if tt.Timers() != 0 {

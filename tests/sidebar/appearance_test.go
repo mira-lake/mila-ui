@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -26,10 +27,9 @@ func TestNeutralSelectionRetainsSurfaceAndSemanticIcon(t *testing.T) {
 			var data hostChanges
 			tt := testkit.New(t, func() {
 				ui.Current().SetTheme(themeValue)
-				sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
-					data.track()
-					return nodes, sidebar.Options{TreeGuides: true, SelectedID: "current", NeutralSelection: neutral}
-				}).Style(s.Width(320)).Style(s.Height(200))
+				ui.DynamicOn(func() bool { data.track(); return neutral }, func(neutral bool) {
+					sidebar.Sidebar(nil, nodes, sidebar.Options{TreeGuides: true, SelectedID: prop.Str("current"), NeutralSelection: neutral}).Style(s.Width(320)).Style(s.Height(200))
+				})
 			}, testkit.WithoutTheme(), testkit.WithSize(340, 220)).Tester
 			row, ok := tt.AccessByRole(ui.RoleTreeItem, "Current conversation")
 			if !ok || !row.Selected {
@@ -95,7 +95,7 @@ func TestPlainSelectedTitleContrastAndIndependentFocus(t *testing.T) {
 				}
 				tt := testkit.New(t, func() {
 					ui.Current().SetTheme(appearance)
-					sidebar.Sidebar(nodes, sidebar.Options{SelectedID: "current", SeparateBranchDisclosure: true}).Style(s.Width(320)).Style(s.Height(160)).Style(s.Background(appearance.Background))
+					sidebar.Sidebar(nil, nodes, sidebar.Options{SelectedID: prop.Str("current"), SeparateBranchDisclosure: true}).Style(s.Width(320)).Style(s.Height(160)).Style(s.Background(appearance.Background))
 				}, testkit.WithoutTheme(), testkit.WithSize(340, 180)).Tester
 				row, ok := tt.AccessByRole(ui.RoleTreeItem, nodes[0].Label)
 				title, found := tt.Find(nodes[0].Label)
@@ -209,7 +209,7 @@ func TestBlackNestedSelectionSurfaceAndOutlinedStatusChip(t *testing.T) {
 	}
 	tt := testkit.New(t, func() {
 		ui.Current().SetTheme(appearance)
-		sidebar.Sidebar(nodes, sidebar.Options{SelectedID: "buttons"}).Style(s.Width(320)).Style(s.Height(280)).Style(s.Background(appearance.Background))
+		sidebar.Sidebar(nil, nodes, sidebar.Options{SelectedID: prop.Str("buttons")}).Style(s.Width(320)).Style(s.Height(280)).Style(s.Background(appearance.Background))
 	}, testkit.WithoutTheme(), testkit.WithSize(340, 300)).Tester
 
 	selectedRow, ok := tt.AccessByRole(ui.RoleTreeItem, "Buttons")

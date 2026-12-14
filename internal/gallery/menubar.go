@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	uimenu "github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/menubar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func menuBarDemoMenus(language string, index int, d *menuDemo) []menubar.MenuBarMenu {
@@ -66,7 +67,7 @@ func renderMenuBar(index int, d *menuDemo) {
 			}
 		}
 	}
-	bar := menubar.MenuBar(d.BarOpen, menus, menubar.Options{Label: menuCopy(c.Locale(), "BarLabel"), DisabledFunc: d.Disabled.Get, Width: 224, OnAction: invoke})
+	bar := menubar.MenuBar(d.BarOpen, menus, menubar.Options{Label: prop.Str(menuCopy(c.Locale(), "BarLabel")), Width: 224, OnAction: invoke}).Disabled(d.Disabled.Get)
 	for _, m := range menus {
 		if !m.Disabled {
 			menuBindHints(bar, m.Groups, d, invoke)
@@ -87,7 +88,7 @@ func buildMenuBarCode(language string, index int, d *menuDemo) string {
 	if index != 14 {
 		b.WriteString("bar := ")
 	}
-	fmt.Fprintf(&b, "menubar.MenuBar(model.BarOpen, menus, menubar.Options{\n Label: %q, Disabled: %t, Width: 224, OnAction: requestedAction,\n})", menuCopy(language, "BarLabel"), d.Disabled.Get())
+	fmt.Fprintf(&b, "menubar.MenuBar(model.BarOpen, menus, menubar.Options{\n Label: prop.Str(%q), Width: 224, OnAction: requestedAction,\n}).Disabled(%t)", menuCopy(language, "BarLabel"), d.Disabled.Get())
 	if index != 14 {
 		fmt.Fprintf(&b, "\nif !%t {\n bar.OnShortcut(0, ui.KeyF2, func() { requestedAction(\"rename\") })\n bar.OnShortcut(ui.Alt, ui.KeyE, func() { requestedAction(\"export\") })\n}", d.Disabled.Get())
 	}

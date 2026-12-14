@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
 
@@ -37,31 +38,30 @@ const (
 
 // SessionMenuOptions describes host-supplied session identity, status, and
 // action callbacks for [SessionActionMenu]. Zero values produce a standard
-// three-section session context menu.
+// three-section session context menu. Chain Element.Disabled on the returned
+// element to disable both the inline trigger and row context menu.
 type SessionMenuOptions struct {
-	// ObjectID identifies this session across rebuilds and is passed unchanged
-	// to OnAction.
+	// ObjectID identifies this session for the lifetime of the mount and is
+	// passed unchanged to OnAction.
 	ObjectID string
 	// Title is the session heading rendered in the menu header.
-	Title string
+	Title prop.Text
 	// Detail optionally overrides the localized status subtitle in the header.
 	// When empty, it derives from Tone via [status.SessionStatusText].
-	Detail string
+	Detail prop.Text
 	// HeaderIcon optionally displays the session provider glyph in the header.
-	HeaderIcon *ui.SVG
+	HeaderIcon func() *ui.SVG
 	// Tone reports the session's current lifecycle state. Hibernated sessions
 	// switch the hibernate action label and icon to resume.
-	Tone status.SessionTone
+	Tone func() status.SessionTone
 	// Unread reports whether the session currently has unread activity.
-	Unread bool
+	Unread prop.Bool
 	// TriggerLabel optionally overrides the accessible menu trigger label.
-	TriggerLabel string
+	TriggerLabel prop.Text
 	// Outcome optionally displays a host-reported status message in the menu.
-	Outcome string
+	Outcome prop.Text
 	// ContextOnly omits the inline trigger button when contextTarget is valid.
 	ContextOnly bool
-	// Disabled disables both the inline trigger and the row context menu.
-	Disabled bool
 	// MaxHeight optionally caps the menu popup height in DIPs.
 	MaxHeight float32
 	// TrailingIconMode configures how trailing source icons appear on rows.
@@ -71,9 +71,16 @@ type SessionMenuOptions struct {
 	HoldDuration time.Duration
 	// ExtraActions optionally appends additional caller actions into their
 	// declared menu sections.
-	ExtraActions []menu.ActionItem
+	ExtraActions func() []menu.ActionItem
 	// OnAction handles canonical session menu actions with the original ObjectID.
 	OnAction func(objectID string, action SessionMenuActionID)
+}
+
+func readSessionTone(fn func() status.SessionTone) status.SessionTone {
+	if fn == nil {
+		return ""
+	}
+	return fn()
 }
 
 // SessionMenuItems builds the canonical localized action list for a persistent
@@ -96,14 +103,21 @@ func sessionMenuItemsIn(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
 		holdDur = DefaultSessionDeleteHoldDuration
 	}
 
+	tone := readSessionTone(o.Tone)
+	unread := prop.ReadBool(o.Unread)
+	var extra []menu.ActionItem
+	if o.ExtraActions != nil {
+		extra = o.ExtraActions()
+	}
+
 	hibLabel := i18n.TextFor(loc, "sessionMenuHibernate", nil)
 	hibIcon := icons.Moon()
-	if o.Tone == status.SessionHibernated {
+	if tone == status.SessionHibernated {
 		hibLabel = i18n.TextFor(loc, "sessionMenuResume", nil)
 		hibIcon = icons.Play()
 	}
 
-	items := make([]menu.ActionItem, 0, 6+len(o.ExtraActions))
+	items := make([]menu.ActionItem, 0, 6+len(extra))
 	items = append(items,
 		menu.ActionItem{
 			ID:       string(SessionActionOpen),
@@ -132,7 +146,7 @@ func sessionMenuItemsIn(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
 			Label:    i18n.TextFor(loc, "sessionMenuMarkRead", nil),
 			Section:  1,
 			Icon:     icons.Check(),
-			Disabled: !status.SessionHasUnread(o.Tone, o.Unread),
+			Disabled: !status.SessionHasUnread(tone, unread),
 			OnInvoke: invoke(SessionActionMarkRead),
 		},
 		menu.ActionItem{
@@ -154,53 +168,45 @@ func sessionMenuItemsIn(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
 			OnInvoke:     invoke(SessionActionDelete),
 		},
 	)
-	if len(o.ExtraActions) > 0 {
-		items = append(items, o.ExtraActions...)
+	if len(extra) > 0 {
+		items = append(items, extra...)
 	}
 	return items
 }
 
 // SessionActionMenu attaches a canonical three-section contextual menu to a
 // persistent session row using [menu.ActionMenu]. Callers retain one
-// *menu.ActionMenuState per session ID in each window.
+// *menu.ActionMenuState per session ID in each window. Even with ContextOnly,
+// SessionActionMenu returns a valid chainable host element so chaining
+// Element.Disabled disables both the inline trigger and row context menu.
 func SessionActionMenu(state *menu.ActionMenuState, o SessionMenuOptions, contextTarget ui.Element) ui.Element {
-	return SessionActionMenuFunc(state, func() SessionMenuOptions { return o }, contextTarget)
-}
-
-// SessionActionMenuFunc updates a mounted menu from the host's reactive source.
-func SessionActionMenuFunc(state *menu.ActionMenuState, source func() SessionMenuOptions, contextTarget ui.Element) ui.Element {
 	c := ui.Current()
-	read := ui.NewMemo(func() *SessionMenuOptions { o := source(); return &o })
 	detail := func() string {
-		o := read.Get()
-		if t := strings.TrimSpace(o.Detail); t != "" {
+		if t := strings.TrimSpace(prop.ReadText(o.Detail)); t != "" {
 			return t
 		}
-		return status.SessionStatusTextIn(c, o.Tone)
+		return status.SessionStatusTextIn(c, readSessionTone(o.Tone))
 	}
 	trigger := func() string {
-		o := read.Get()
-		if t := strings.TrimSpace(o.TriggerLabel); t != "" {
+		if t := strings.TrimSpace(prop.ReadText(o.TriggerLabel)); t != "" {
 			return t
 		}
 		loc := i18n.ResolveLocaleIn(c)
-		if strings.TrimSpace(o.Title) != "" {
-			return i18n.TextFor(loc, "sessionMenuTrigger", map[string]any{"title": o.Title})
+		if title := strings.TrimSpace(prop.ReadText(o.Title)); title != "" {
+			return i18n.TextFor(loc, "sessionMenuTrigger", map[string]any{"title": title})
 		}
 		return i18n.TextFor(loc, "sessionMenuTriggerFallback", nil)
 	}
-	init := read.Peek()
-	return menu.ActionMenu(state, menu.ActionMenuOptions{
-		ObjectID:         func() string { return read.Get().ObjectID },
+	return mountActionMenuHost(state, menu.ActionMenuOptions{
+		ObjectID:         prop.Str(o.ObjectID),
 		TriggerLabel:     trigger,
-		Outcome:          func() string { return read.Get().Outcome },
-		ContextOnly:      init.ContextOnly,
-		Disabled:         func() bool { return read.Get().Disabled },
-		MaxHeight:        init.MaxHeight,
-		Actions:          func() []menu.ActionItem { return sessionMenuItemsIn(c, *read.Get()) },
-		Title:            func() string { return read.Get().Title },
+		Outcome:          o.Outcome,
+		ContextOnly:      o.ContextOnly,
+		MaxHeight:        o.MaxHeight,
+		Actions:          func() []menu.ActionItem { return sessionMenuItemsIn(c, o) },
+		Title:            o.Title,
 		Detail:           detail,
-		HeaderIcon:       func() *ui.SVG { return read.Get().HeaderIcon },
-		TrailingIconMode: init.TrailingIconMode,
+		HeaderIcon:       o.HeaderIcon,
+		TrailingIconMode: o.TrailingIconMode,
 	}, contextTarget)
 }

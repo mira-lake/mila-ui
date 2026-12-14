@@ -9,7 +9,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -210,28 +209,22 @@ func (m *workingStatusMotion) pause() {
 	m.fade = workingAfterglow{}
 }
 
-func workingStatusText(host ui.Element, state ui.Reader[barState], clock *workingBarClock, tokens ui.Reader[*theme.Tokens]) ui.Reader[float32] {
+func workingStatusText(host ui.Element, state *ui.Memo[*barState], clock *workingBarClock, tokens ui.Reader[*theme.Tokens]) ui.Reader[float32] {
 	c := ui.Current()
 	text := func() string { return state.Get().status }
-	type statusState struct {
-		barState
-		font wordStyle
-	}
 	// Use one font for measurement and painting, including the frame before
 	// a queued subtree palette update is applied.
-	font := readers.Memo(func() wordStyle {
+	font := ui.NewMemoFunc(func() *wordStyle {
 		t := tokens.Get().Typography
-		return wordStyle{t.UIFont, c.Locale(), t.Body, mount.Direction(c, host) == ui.RightToLeft}
-	})
-	snap := readers.Memo(func() statusState {
-		return statusState{state.Get(), font.Get()}
-	})
+		f := wordStyle{t.UIFont, c.Locale(), t.Body, mount.Direction(c, host) == ui.RightToLeft}
+		return &f
+	}, func(a, b *wordStyle) bool { return *a == *b })
 	preferred := ui.NewMemo(func() float32 {
-		b := snap.Get()
+		b, f := state.Get(), *font.Get()
 		if b.status == "" {
 			return 0
 		}
-		attr := b.font.attrs()
+		attr := f.attrs()
 		w := c.ShapeText(b.status, attr, 0).Width + 1
 		if b.active && extraDots(b.status) {
 			w += workingDotLeadSpace + c.ShapeText("...", attr, 0).Width
@@ -240,17 +233,18 @@ func workingStatusText(host ui.Element, state ui.Reader[barState], clock *workin
 	})
 	// Keep a single native label for layout, truncation, tooltip and access.
 	leaf := ui.Text(text).Role(ui.RoleStatus).Tooltip(text).Style(s.TextColor(s.Transparent), s.MinWidth(0), s.Shrink(1), s.Overflow(s.ClipX), s.Dynamic(func() s.Attr {
-		b := snap.Get()
+		b, f := state.Get(), *font.Get()
 		if b.hasMetrics {
-			return s.Of(b.font.attrs(), s.Width(preferred.Get()))
+			return s.Of(f.attrs(), s.Width(preferred.Get()))
 		}
-		return s.Of(b.font.attrs(), s.Grow(1))
+		return s.Of(f.attrs(), s.Grow(1))
 	}))
 	var m workingStatusMotion
-	bindStatePaint(leaf, snap, m.pause, func(p *ui.Painter, r ui.Rect, t *theme.Tokens, b statusState, allowed bool) paintRate {
-		animate := allowed && !b.reduced && b.animate
+	bindPaint(leaf, func() { _ = state.Get(); _ = font.Get() }, func() { m.pause() }, func(p *ui.Painter, r ui.Rect, t *theme.Tokens, allowed bool) paintRate {
+		b, f := state.Peek(), *font.Peek()
+		animate := allowed && b.animate
 		now := p.Now()
-		sameStyle := m.current != nil && m.current.font == b.font
+		sameStyle := m.current != nil && m.current.font == f
 		if !animate || !sameStyle || b.status == "" {
 			m.previous, m.entering = nil, false
 		}
@@ -264,7 +258,7 @@ func workingStatusText(host ui.Element, state ui.Reader[barState], clock *workin
 					m.previous.dotExit = m.previous.dotPoses
 				}
 			}
-			m.current = newWorkingWord(c, b.status, b.font)
+			m.current = newWorkingWord(c, b.status, f)
 		}
 		m.current.ink = b.statusInk(t)
 		m.current.reshape(c, r.W)

@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
@@ -33,14 +34,17 @@ func TestInlineSubmenuWidthUsesBodySize(t *testing.T) {
 		if lay := c.ShapeText(label, s.Of(s.Font(ui.Untrack(c.Theme).Font), s.FontSize(body), s.FontWeight(s.Semibold)), 0); lay != nil {
 			labelWidth = lay.Width
 		}
-		toolbar.Toolbar(nil, groups, toolbar.Options{Width: 480, FontSizeFunc: toolbarSize.Get, ReduceMotion: true})
-	}, testkit.WithSize(800, 260), testkit.WithAppearanceOptions(opt))
+		ui.DynamicOn(toolbarSize.Get, func(sz float32) {
+			toolbar.Toolbar(nil, groups, toolbar.Options{Width: 480, FontSize: sz})
+		})
+	}, testkit.WithSize(800, 260), testkit.WithAppearanceOptions(opt), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	mustClick(t, tt, "Review")
 	reference := mustAccess(t, tt, ui.RoleMenu, "Review").Bounds.W
 	for _, size := range []float32{app.Tokens().Typography.Caption, body + 8} {
 		toolbarSize.Set(size)
 		tt.Frame()
+		mustClick(t, tt, "Review")
 		panel := mustAccess(t, tt, ui.RoleMenu, "Review").Bounds
 		if panel.W != reference {
 			t.Errorf("toolbar size %.1f changed submenu width to %.1f, want %.1f", size, panel.W, reference)
@@ -59,10 +63,10 @@ func TestInlineMenuRetiresWhenScrolledOutOfView(t *testing.T) {
 		ui.Box().Style(s.Overflow(s.Scroll), s.Width(320), s.Height(100)).TrackScroll(scroll).Children(func() {
 			toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{
 				{ID: "run", Label: "Run", Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "job", Label: "Job"}}}}},
-			}}}, toolbar.Options{Width: 250, ReduceMotion: true})
+			}}}, toolbar.Options{Width: 250})
 			ui.Box().Style(s.Height(400), s.NoShrink(true))
 		})
-	}, testkit.WithSize(440, 300))
+	}, testkit.WithSize(440, 300), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	mustClick(t, tt, "Run")
 	scroll.ScrollTo(0, 12)
@@ -112,7 +116,7 @@ func TestInlineMenuLateAncestorDisable(t *testing.T) {
 			h := testkit.New(t, func() {
 				parent := ui.Column()
 				parent.Children(func() {
-					o := toolbar.Options{Width: 250, ReduceMotion: true}
+					o := toolbar.Options{Width: 250}
 					if tc.withAction {
 						o.OnAction = func(id string) {
 							if id != "grid" || !checked.Peek() {
@@ -124,7 +128,7 @@ func TestInlineMenuLateAncestorDisable(t *testing.T) {
 					toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{{ID: "view", Label: "View", Children: children}}}}, o)
 				})
 				parent.Disabled(disabled)
-			}, testkit.WithSize(500, 240))
+			}, testkit.WithSize(500, 240), testkit.WithReduceMotion(true))
 			tt := h.Tester
 			open := func() {
 				t.Helper()
@@ -170,9 +174,9 @@ func TestAnonymousInlineMenusRetainSeparateOpenState(t *testing.T) {
 	}
 	h := testkit.New(t, func() {
 		toolbar.Toolbar(nil, []toolbar.Group{{Items: items}}, toolbar.Options{
-			Width: 350, ReduceMotion: true, OnAction: func(id string) { called = id },
+			Width: 350, OnAction: func(id string) { called = id },
 		})
-	}, testkit.WithSize(440, 300))
+	}, testkit.WithSize(440, 300), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	for _, pair := range [][2]string{{"Import", "Text file"}, {"Export", "PDF"}} {
 		mustClick(t, tt, pair[0])
@@ -250,13 +254,17 @@ func TestInlineMenuKeysAcrossFolding(t *testing.T) {
 				{ID: tc.id, Label: "Import", Pinned: true, Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "text", Label: "Text file"}}}}},
 			}
 			h := testkit.New(t, func() {
-				toolbar.Toolbar(nil, []toolbar.Group{{Items: items}}, toolbar.Options{WidthFunc: width.Get, MoreLabel: "More", ReduceMotion: true})
-			}, testkit.WithSize(720, 300))
+				ui.Column().Style(s.Dynamic(func() s.Attr { return s.Width(width.Get()) })).Children(func() {
+					toolbar.Toolbar(nil, []toolbar.Group{{Items: items}}, toolbar.Options{MoreLabel: prop.Str("More")})
+				})
+			}, testkit.WithSize(720, 300), testkit.WithReduceMotion(true))
 			tt := h.Tester
+			settleLayout(t, tt)
 			mustClick(t, tt, "Export documents")
 			mustAccess(t, tt, ui.RoleMenuItem, "PDF")
 			width.Set(160)
 			tt.Frame()
+			settleLayout(t, tt)
 			mustAccess(t, tt, ui.RoleMenuButton, "More")
 			if _, ok := tt.AccessByRole(ui.RoleMenu, "Import"); ok {
 				t.Fatal("pinned trigger adopted the folded trigger's popup")
@@ -265,9 +273,11 @@ func TestInlineMenuKeysAcrossFolding(t *testing.T) {
 			mustAccess(t, tt, ui.RoleMenuItem, "Text file")
 			width.Set(620)
 			tt.Frame()
+			settleLayout(t, tt)
 			mustAccess(t, tt, ui.RoleMenuItem, "Text file")
 			width.Set(40)
 			tt.Frame()
+			settleLayout(t, tt)
 			if !tt.Focused("More") {
 				t.Fatal("folding the remaining trigger did not return focus to More")
 			}
@@ -289,9 +299,9 @@ func TestOverflowMenuGapAfterFlip(t *testing.T) {
 			}),
 		).Children(func() {
 			toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{{ID: "run", Label: "Run checks"}}}},
-				toolbar.Options{Width: 35, MoreLabel: "More", ReduceMotion: true})
+				toolbar.Options{Width: 35, MoreLabel: prop.Str("More")})
 		})
-	}, testkit.WithSize(440, 280))
+	}, testkit.WithSize(440, 280), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	mustClick(t, tt, "More")
 	for _, b := range []bool{false, true, true, false} {
@@ -320,8 +330,8 @@ func TestOverflowSubmenuKeepsRichEntry(t *testing.T) {
 			return []toolbar.Group{{Items: []toolbar.Item{{ID: "target", Label: "Switch target",
 				Children: []menu.MenuGroup{{Items: []menu.Entry{entry.Get()}}},
 			}}}}
-		}, toolbar.Options{Width: 36, MenuWidth: 280, MoreLabel: "More", ReduceMotion: true, OnAction: func(string) {}})
-	}, testkit.WithSize(720, 360))
+		}, toolbar.Options{Width: 36, MenuWidth: 280, MoreLabel: prop.Str("More"), OnAction: func(string) {}})
+	}, testkit.WithSize(720, 360), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyEnter)
@@ -426,7 +436,7 @@ func TestInlineMenuSearchDrillDownRespectsSubmenuSourceGuardAndDuplicateIDs(t *t
 			toolbar.Toolbar(nil, []toolbar.Group{{
 				Items: []toolbar.Item{{ID: "view", Label: "View", Children: children}},
 			}}, toolbar.Options{
-				Width: 260, ReduceMotion: true,
+				Width:    260,
 				OnAction: func(id string) { actions = append(actions, id) },
 			})
 		})
@@ -496,8 +506,8 @@ func TestInlineSubmenuWidthFitsIconLabelShortcutAndSelected(t *testing.T) {
 				measuredHint[e.ID] = float32(math.Ceil(float64(sw.Width)))
 			}
 		}
-		toolbar.Toolbar(nil, groups, toolbar.Options{Width: 480, ReduceMotion: true, OnAction: func(string) {}})
-	}, testkit.WithSize(800, 320), testkit.WithAppearanceOptions(opt))
+		toolbar.Toolbar(nil, groups, toolbar.Options{Width: 480, OnAction: func(string) {}})
+	}, testkit.WithSize(800, 320), testkit.WithAppearanceOptions(opt), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	mustClick(t, tt, "H1")
 	const (
@@ -527,11 +537,10 @@ func TestToolbarStateCloseDismissesMountedInlineMenu(t *testing.T) {
 	}}}}
 	h := testkit.New(t, func() {
 		toolbar.Toolbar(&state, groups, toolbar.Options{
-			Width:        420,
-			ReduceMotion: true,
-			OnAction:     func(id string) { called = id },
+			Width:    420,
+			OnAction: func(id string) { called = id },
 		})
-	}, testkit.WithSize(640, 260))
+	}, testkit.WithSize(640, 260), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
 	mustClick(t, tt, "Heading")
@@ -563,11 +572,10 @@ func TestInlineSubmenuIconWithCheckedWidth(t *testing.T) {
 		}}}}
 		h := testkit.New(t, func() {
 			toolbar.Toolbar(nil, groups, toolbar.Options{
-				Width:        480,
-				ReduceMotion: true,
-				OnAction:     func(string) {},
+				Width:    480,
+				OnAction: func(string) {},
 			})
-		}, testkit.WithSize(720, 260))
+		}, testkit.WithSize(720, 260), testkit.WithReduceMotion(true))
 		mustClick(t, h.Tester, "View")
 		return mustAccess(t, h.Tester, ui.RoleMenu, "View").Bounds.W
 	}

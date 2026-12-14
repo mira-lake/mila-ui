@@ -169,8 +169,8 @@ func TestCrossEmptyParagraphsAndSpanBoundariesPreserveQuoteAndCopy(t *testing.T)
 	}
 	var st annotation.State
 	tt := testkit.New(t, func() {
-		annotation.Reader(&st, d, annotation.ReaderOptions{ReduceMotion: true})
-	}, testkit.WithSize(420, 900))
+		annotation.Reader(&st, d, annotation.ReaderOptions{})
+	}, testkit.WithSize(420, 900), testkit.WithReduceMotion(true))
 	copySource := func() string {
 		t.Helper()
 		if err := tt.Click("A👩‍💻"); err != nil {
@@ -223,10 +223,10 @@ func TestRepeatedNoteReplacementKeepsBindingsBounded(t *testing.T) {
 	note := addNote("Initial comment")
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
-			annotation.Reader(&state, d, annotation.ReaderOptions{ReduceMotion: true}).Key("reader")
-			annotation.Review(&state, d, annotation.ReviewOptions{ReduceMotion: true}).Key("review")
+			annotation.Reader(&state, d, annotation.ReaderOptions{}).Key("reader")
+			annotation.Review(&state, d, annotation.ReviewOptions{}).Key("review")
 		})
-	}, testkit.WithSize(640, 580))
+	}, testkit.WithSize(640, 580), testkit.WithReduceMotion(true))
 	tt.Frame()
 	baseNodes := len(tt.Access().Nodes)
 	var firstDelta int
@@ -277,16 +277,15 @@ func TestNilStateRetiresCleanlyAndAvoidsFlexGap(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
 				colEl = ui.Column().Key("host-col").Style(s.Width(s.Fill), s.Gap(20))
 				colEl.Children(func() {
-					annotation.Reader(nil, d2, annotation.ReaderOptions{
-						StateFunc:    active.Get,
-						ReduceMotion: true,
-					}).Key("reader")
+					ui.DynamicOn(active.Get, func(st *annotation.State) {
+						annotation.Reader(st, d2, annotation.ReaderOptions{}).Key("reader")
+					})
 					sibMounts++
 					sibEl = ui.Box().Style(s.Width(s.Fill), s.Height(24))
 				})
-				annotation.Review(&state, d2, annotation.ReviewOptions{ReduceMotion: true}).Key("review")
+				annotation.Review(&state, d2, annotation.ReviewOptions{}).Key("review")
 			})
-		}, testkit.WithSize(640, 520))
+		}, testkit.WithSize(640, 520), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 		tt.Frame()
@@ -329,14 +328,13 @@ func TestNilStateRetiresCleanlyAndAvoidsFlexGap(t *testing.T) {
 		tt := testkit.New(t, func() {
 			colEl = ui.Column().Key("host-col").Style(s.Width(s.Fill), s.Gap(20))
 			colEl.Children(func() {
-				annotation.Review(nil, d, annotation.ReviewOptions{
-					StateFunc:    active.Get,
-					ReduceMotion: true,
-				}).Key("review")
+				ui.DynamicOn(active.Get, func(st *annotation.State) {
+					annotation.Review(st, d, annotation.ReviewOptions{}).Key("review")
+				})
 				sibMounts++
 				sibEl = ui.Box().Style(s.Width(s.Fill), s.Height(24))
 			})
-		}, testkit.WithSize(640, 480))
+		}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 		if err := tt.Click("Annotation 1"); err != nil {

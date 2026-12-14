@@ -2,7 +2,6 @@ package machineview
 
 import (
 	"fmt"
-	"sort"
 	"strconv"
 	"strings"
 
@@ -192,29 +191,28 @@ func RollupMachineIn(c *ui.Context, m Machine, statuses []status.BarStatus) Roll
 	return rollupMachineWithDict(c, m, dict)
 }
 
-func rollupMachineWithDict(c *ui.Context, m Machine, dict rollupDict) RollupResult {
-	if len(m.SummarySegments) > 0 {
-		return RollupResult{
-			Segments: append([]status.BarSegment(nil), m.SummarySegments...),
-			Aligned:  true,
-		}
+type affectedEntry struct {
+	name     string
+	resolved resolvedRollupStatus
+	detail   string
+}
+
+func alignedSegmentCount(services []Service) (int, bool) {
+	if len(services) == 0 {
+		return 0, false
 	}
-	if len(m.Services) == 0 {
-		return RollupResult{}
-	}
-	n := len(m.Services[0].Segments)
+	n := len(services[0].Segments)
 	if n == 0 {
-		return RollupResult{}
+		return 0, false
 	}
-	for _, svc := range m.Services[1:] {
+	for _, svc := range services[1:] {
 		if len(svc.Segments) != n {
-			return RollupResult{}
+			return 0, false
 		}
 	}
-	// Verify that non-empty period labels align across services before merging.
-	for i := 0; i < n; i++ {
+	for i := range n {
 		expectedLabel := ""
-		for _, svc := range m.Services {
+		for _, svc := range services {
 			lbl := svc.Segments[i].Label
 			if lbl == "" {
 				continue
@@ -222,27 +220,77 @@ func rollupMachineWithDict(c *ui.Context, m Machine, dict rollupDict) RollupResu
 			if expectedLabel == "" {
 				expectedLabel = lbl
 			} else if expectedLabel != lbl {
-				return RollupResult{}
+				return 0, false
 			}
 		}
+	}
+	return n, true
+}
+
+func insertTopAffected(dict rollupDict, top *[3]affectedEntry, topLen *int, entry affectedEntry) {
+	pos := *topLen
+	for pos > 0 && dict.moreSevere(entry.resolved, top[pos-1].resolved) {
+		if pos < len(top) {
+			top[pos] = top[pos-1]
+		}
+		pos--
+	}
+	if pos < len(top) {
+		top[pos] = entry
+		if *topLen < len(top) {
+			*topLen++
+		}
+	}
+}
+
+func formatRollupDescription(locale string, services []Service, segIdx int, top []affectedEntry, affectedCount int) string {
+	switch affectedCount {
+	case 0:
+		if len(services) > 1 {
+			return i18n.TextFor(locale, "machineViewAllServicesOperational", map[string]any{"count": len(services)})
+		}
+		return services[0].Segments[segIdx].Description
+	case 1:
+		a := top[0]
+		if a.detail != "" {
+			return a.name + " · " + a.detail
+		}
+		return a.name
+	default:
+		parts := make([]string, 0, len(top)+1)
+		for _, a := range top {
+			parts = append(parts, fmt.Sprintf("%s (%s)", a.name, a.resolved.status.Label))
+		}
+		if affectedCount > len(top) {
+			parts = append(parts, i18n.TextFor(locale, "machineViewMoreAffected", map[string]any{"count": affectedCount - len(top)}))
+		}
+		return strings.Join(parts, " · ")
+	}
+}
+
+func rollupMachineWithDict(c *ui.Context, m Machine, dict rollupDict) RollupResult {
+	if len(m.SummarySegments) > 0 {
+		return RollupResult{
+			Segments: append([]status.BarSegment(nil), m.SummarySegments...),
+			Aligned:  true,
+		}
+	}
+	n, ok := alignedSegmentCount(m.Services)
+	if !ok {
+		return RollupResult{}
 	}
 
 	out := make([]status.BarSegment, n)
 	locale := i18n.ResolveLocaleIn(c)
-
-	type affectedEntry struct {
-		name     string
-		resolved resolvedRollupStatus
-		detail   string
-	}
-	affected := make([]affectedEntry, 0, len(m.Services))
 	machineKey := m.ID
 	if machineKey == "" {
 		machineKey = m.Name
 	}
 
-	for i := 0; i < n; i++ {
-		affected = affected[:0]
+	for i := range n {
+		var top [3]affectedEntry
+		topLen := 0
+		affectedCount := 0
 		worst := dict.lookup(m.Services[0].Segments[i].Status)
 		sharedID := m.Services[0].Segments[i].ID
 		sameID := sharedID != ""
@@ -261,7 +309,8 @@ func rollupMachineWithDict(c *ui.Context, m Machine, dict rollupDict) RollupResu
 				worst = st
 			}
 			if !dict.isHealthy(st) {
-				affected = append(affected, affectedEntry{
+				affectedCount++
+				insertTopAffected(dict, &top, &topLen, affectedEntry{
 					name:     serviceDisplayName(svc, sIdx),
 					resolved: st,
 					detail:   seg.Description,
@@ -273,42 +322,11 @@ func rollupMachineWithDict(c *ui.Context, m Machine, dict rollupDict) RollupResu
 		if !sameID {
 			segID = machineKey + "#" + strconv.Itoa(i)
 		}
-
-		desc := ""
-		switch len(affected) {
-		case 0:
-			if len(m.Services) > 1 {
-				desc = i18n.TextFor(locale, "machineViewAllServicesOperational", map[string]any{"count": len(m.Services)})
-			} else if m.Services[0].Segments[i].Description != "" {
-				desc = m.Services[0].Segments[i].Description
-			}
-		case 1:
-			a := affected[0]
-			if a.detail != "" {
-				desc = a.name + " · " + a.detail
-			} else {
-				desc = a.name
-			}
-		default:
-			sort.SliceStable(affected, func(a, b int) bool {
-				return dict.moreSevere(affected[a].resolved, affected[b].resolved)
-			})
-			limit := min(3, len(affected))
-			parts := make([]string, 0, limit+1)
-			for _, a := range affected[:limit] {
-				parts = append(parts, fmt.Sprintf("%s (%s)", a.name, a.resolved.status.Label))
-			}
-			if len(affected) > limit {
-				parts = append(parts, i18n.TextFor(locale, "machineViewMoreAffected", map[string]any{"count": len(affected) - limit}))
-			}
-			desc = strings.Join(parts, " · ")
-		}
-
 		out[i] = status.BarSegment{
 			ID:          segID,
 			Label:       label,
 			Status:      worst.status.ID,
-			Description: desc,
+			Description: formatRollupDescription(locale, m.Services, i, top[:topLen], affectedCount),
 		}
 	}
 

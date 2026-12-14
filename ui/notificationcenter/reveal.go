@@ -33,4 +33,8 @@ func (v *inbox) trackReveal() {
 		return true
 	})
 	v.follow.Stop()
+	ui.OnCleanup(func() {
+		v.follow.Stop()
+		v.reveal = nil
+	})
 }

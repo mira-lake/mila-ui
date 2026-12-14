@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestEmptySelectionWhileChoicesPending(t *testing.T) {
@@ -31,7 +32,7 @@ func TestEmptySelectionWhileChoicesPending(t *testing.T) {
 				}
 			})
 			picker.MultiSelect(ids, options, picker.MultiSelectOptions{SelectOptions: picker.SelectOptions{
-				Label: "Choices", Placeholder: "Choose",
+				Label: prop.Str("Choices"), Placeholder: prop.Str("Choose"),
 			}})
 		})
 		if got := h.MustAccessByRole(ui.RoleComboBox, "Choices").Placeholder; got != "Choose" {
@@ -71,16 +72,15 @@ func TestMultiSelectLabelsFollowHostEdits(t *testing.T) {
 			h := testkit.New(t, func() {
 				picker.MultiSelect(ids, choicesSig, picker.MultiSelectOptions{
 					SelectOptions: picker.SelectOptions{
-						Label:             "Choices",
-						Placeholder:       "Choose items",
-						Query:             query,
-						PopupSearch:       tc.popup,
-						MissingLabelsFunc: missing.Get,
-						DisabledFunc:      disabled.Get,
-						OnChange:          func() { changes++ },
+						Label:         prop.Str("Choices"),
+						Placeholder:   prop.Str("Choose items"),
+						Query:         query,
+						PopupSearch:   tc.popup,
+						MissingLabels: missing.Get,
+						OnChange:      func() { changes++ },
 					},
 					Removable: tc.removable,
-				})
+				}).Disabled(disabled)
 			}, testkit.WithSize(960, 240))
 			h.SetLocale("en")
 			h.Frame()
@@ -216,10 +216,10 @@ func TestSearchableSelectSelectedIcon(t *testing.T) {
 			query := ui.NewSignal("")
 			h := testkit.New(t, func() {
 				picker.Select(selected, choices, picker.SelectOptions{
-					Label:       "Choice",
+					Label:       prop.Str("Choice"),
 					Query:       query,
 					PopupSearch: tc.popup,
-					Placeholder: "Choose an item",
+					Placeholder: prop.Str("Choose an item"),
 				})
 			}, testkit.WithSize(320, 100))
 			h.Frame()
@@ -253,10 +253,10 @@ func TestMultiSelectPopupSearchKeepsFullSelectionDuringFiltering(t *testing.T) {
 	query := ui.NewSignal("")
 	h := testkit.New(t, func() {
 		picker.MultiSelect(ids, choices, picker.MultiSelectOptions{SelectOptions: picker.SelectOptions{
-			Label:             "Choices",
+			Label:             prop.Str("Choices"),
 			Query:             query,
 			PopupSearch:       true,
-			SearchPlaceholder: "Filter choices",
+			SearchPlaceholder: prop.Str("Filter choices"),
 		}})
 	}, testkit.WithSize(400, 320))
 
@@ -288,7 +288,7 @@ func TestPopupSearchChipTracksEmptyIDWhileOpen(t *testing.T) {
 	h := testkit.New(t, func() {
 		picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
 			SelectOptions: picker.SelectOptions{
-				Label: "Choices", Query: query, PopupSearch: true, MissingLabelsFunc: missing.Get,
+				Label: prop.Str("Choices"), Query: query, PopupSearch: true, MissingLabels: missing.Get,
 			},
 			Removable: true,
 		})
@@ -332,11 +332,11 @@ func TestMultiSelectPopupRemovesUnavailableAndDisabledSelections(t *testing.T) {
 				ui.Column().Style(s.Width(320)).Disabled(disabled).Children(func() {
 					picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
 						SelectOptions: picker.SelectOptions{
-							Label:         "Choices",
+							Label:         prop.Str("Choices"),
 							Query:         query,
 							PopupSearch:   tc.popup,
 							Clearable:     false,
-							MissingLabels: map[string]string{"missing": "Archived"},
+							MissingLabels: func() map[string]string { return map[string]string{"missing": "Archived"} },
 							OnChange:      func() { changes++ },
 						},
 						Removable: true,
@@ -418,7 +418,7 @@ func TestMultiSelectSummaryPreservesRepeatedValues(t *testing.T) {
 	ids := ui.NewSignalFunc(base, slices.Equal)
 	h := testkit.New(t, func() {
 		picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
-			SelectOptions: picker.SelectOptions{Label: "Choices"},
+			SelectOptions: picker.SelectOptions{Label: prop.Str("Choices")},
 		})
 	}, testkit.WithSize(360, 120))
 	for _, count := range []int{100, 8, 1, 100} {
@@ -448,7 +448,7 @@ func BenchmarkMultiSelectTailSelection(b *testing.B) {
 			ids := ui.NewSignalFunc(idsSlice, slices.Equal)
 			h := testkit.New(b, func() {
 				picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
-					SelectOptions: picker.SelectOptions{Label: "Choices"},
+					SelectOptions: picker.SelectOptions{Label: prop.Str("Choices")},
 				})
 			}, testkit.WithSize(640, 240))
 			h.Frame()
@@ -537,10 +537,10 @@ func TestMultiSelectPopupThresholdDuplicatesAndOrder(t *testing.T) {
 			h := testkit.New(t, func() {
 				picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
 					SelectOptions: picker.SelectOptions{
-						Label:         "Choices",
+						Label:         prop.Str("Choices"),
 						Query:         query,
 						PopupSearch:   mode.popup,
-						MissingLabels: missing,
+						MissingLabels: func() map[string]string { return missing },
 					},
 				})
 			}, testkit.WithSize(480, 560))
@@ -605,7 +605,7 @@ func BenchmarkMultiSelectOpenPopupSelection(b *testing.B) {
 				h := testkit.New(b, func() {
 					picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
 						SelectOptions: picker.SelectOptions{
-							Label:       "Choices",
+							Label:       prop.Str("Choices"),
 							Query:       query,
 							PopupSearch: popup,
 						},

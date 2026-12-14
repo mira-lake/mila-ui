@@ -42,10 +42,9 @@ func (v *workspaceView) navigate(id sidebarcore.NodeID, k ui.KeyEvent) bool {
 		return false
 	}
 	model := v.model.Peek()
-	o := model.src.o
-	key, moved, toggled := sidebarcore.ApplyVirtualNavMove(model.src.projects, o.Disabled, o.ShowWorktrees, id, move)
+	key, moved, toggled := sidebarcore.ApplyVirtualNavMove(model.src.projects, false, v.o.ShowWorktrees, id, move)
 	if toggled {
-		v.notifyToggle(o, key, move == sidebarcore.NavForth)
+		v.notifyToggle(key, move == sidebarcore.NavForth)
 	} else if moved {
 		v.pendingFocus = key
 		v.focused.Set(key)
@@ -59,13 +58,13 @@ func (v *workspaceView) navigate(id sidebarcore.NodeID, k ui.KeyEvent) bool {
 	return true
 }
 
-func (v *workspaceView) notifyToggle(o WorkspaceTreeOptions, key sidebarcore.NodeID, open bool) {
-	v.changed.Notify()
+func (v *workspaceView) notifyToggle(key sidebarcore.NodeID, open bool) {
+	bumpRev(v.changed)
 	if key.Kind == sidebarcore.NodeProject {
-		if o.OnProjectToggle != nil {
-			o.OnProjectToggle(key.ProjectID, open)
+		if v.o.OnProjectToggle != nil {
+			v.o.OnProjectToggle(key.ProjectID, open)
 		}
-	} else if o.OnWorktreeToggle != nil {
-		o.OnWorktreeToggle(key.ProjectID, key.WorktreeID, open)
+	} else if v.o.OnWorktreeToggle != nil {
+		v.o.OnWorktreeToggle(key.ProjectID, key.WorktreeID, open)
 	}
 }

@@ -17,10 +17,12 @@ func TestActionRowRetainsFocusAndInputGuards(t *testing.T) {
 	subtree := ui.NewSignal[*ui.Theme](nil)
 	h := testkit.New(t, func() {
 		ui.Themed(subtree).Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
-			sidebar.ActionRow("Open", nil, sidebar.ActionRowOptions{
-				Height: 38, Count: 7, DisabledFunc: disabled.Get,
-				OnClick: func() { hits++ },
-			}).Disabled(chained)
+			ui.Box().Style(s.Width(s.Fill)).Disabled(disabled).Children(func() {
+				sidebar.ActionRow("Open", nil, sidebar.ActionRowOptions{
+					Height: 38, Count: func() int { return 7 },
+					OnClick: func() { hits++ },
+				}).Disabled(chained)
+			})
 			sidebar.ActionRow("Browse", nil, sidebar.ActionRowOptions{OnClick: func() { hits++ }})
 		})
 	}, testkit.WithSize(264, 110))

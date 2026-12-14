@@ -44,11 +44,9 @@ func (w *centerWindow) open(t *testing.T) *ui.Tester {
 			})
 		}
 		ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(24)).Style(st.Align(st.End)).Style(st.Background(st.RGB(48, 96, 160))).Children(func() {
-			notificationcenter.Center(&s, notificationcenter.Options{
-				ReduceMotion: true,
-			})
+			notificationcenter.Center(&s, notificationcenter.Options{})
 		})
-	}, 520, 440)
+	}, 520, 440, true)
 }
 
 func panelBounds(t *testing.T, tt *ui.Tester) ui.Rect {

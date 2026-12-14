@@ -354,8 +354,8 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 			t.Fatal("stepper update failed")
 		}
 		tt.Frame()
-		if model.CurrentID != "pay" || !tt.HasText("校验通过") {
-			t.Fatalf("copied stepper snippet reset host state on rebuild: current=%q", model.CurrentID)
+		if model.Current() != "pay" || !tt.HasText("校验通过") {
+			t.Fatalf("copied stepper snippet reset host state on rebuild: current=%q", model.Current())
 		}
 		_ = strings.TrimSpace
 		_ = icons.Plus

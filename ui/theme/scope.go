@@ -468,13 +468,24 @@ func WithOptions(opts ui.Reader[AppearanceOptions], build func()) ui.Element {
 		return WithTokens(nil, build)
 	}
 	c := ui.Current()
+	parent := TokensOf()
+	parentReduced := ui.NewMemo(func() bool {
+		t := parent.Get()
+		return t != nil && t.ReduceMotion
+	})
 	memo := ui.NewMemo(func() *Tokens {
 		o := opts.Get()
 		prefs := c.Preferences()
 		if prefs.HighContrast {
 			o.HighContrast = true
 		}
-		return ResolveOptions(o, prefs.ReduceTransparency)
+		tok := ResolveOptions(o, prefs.ReduceTransparency)
+		if parentReduced.Get() && !tok.ReduceMotion {
+			next := *tok
+			next.ReduceMotion = true
+			return &next
+		}
+		return tok
 	})
 	return WithTokens(memo, build)
 }
@@ -697,6 +708,13 @@ func appearanceMemo(c *ui.Context, src any, parent ui.Reader[*Tokens]) *ui.Memo[
 			read = x.Get
 		}
 	}
+	var parentReduced *ui.Memo[bool]
+	if parent != nil {
+		parentReduced = ui.NewMemo(func() bool {
+			t := parent.Get()
+			return t != nil && t.ReduceMotion
+		})
+	}
 	return ui.NewMemo(func() *Tokens {
 		var a *Appearance
 		if read != nil {
@@ -710,6 +728,12 @@ func appearanceMemo(c *ui.Context, src any, parent ui.Reader[*Tokens]) *ui.Memo[
 			return fallbackTokensPtr
 		}
 		key := a.snapshotKey(rt)
-		return &appearanceSnapshots.snapshot(&key, (*appearanceKey).resolve).value
+		tok := &appearanceSnapshots.snapshot(&key, (*appearanceKey).resolve).value
+		if parentReduced != nil && parentReduced.Get() && !tok.ReduceMotion {
+			next := *tok
+			next.ReduceMotion = true
+			return &next
+		}
+		return tok
 	})
 }

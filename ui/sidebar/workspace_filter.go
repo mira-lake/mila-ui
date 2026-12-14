@@ -89,7 +89,7 @@ type WorkspaceFilterState struct {
 	ViewMenuOpen        bool
 	FilterOpenOverrides map[string]*bool
 
-	revision      *ui.Signal[struct{}]
+	revision      *ui.Signal[uint64]
 	fallbackPrefs WorkspacePrefs
 	lastFilterSig sidebarcore.FilterSignature
 	treeAdapter   workspaceTreeAdapter
@@ -97,8 +97,8 @@ type WorkspaceFilterState struct {
 
 // Invalidate publishes direct edits to the search, menu or preference fields.
 func (s *WorkspaceFilterState) Invalidate() {
-	if s != nil && s.revision != nil {
-		s.revision.Notify()
+	if s != nil {
+		bumpRev(s.revision)
 	}
 }
 
@@ -108,7 +108,7 @@ func (s *WorkspaceFilterState) Track() {
 		return
 	}
 	if s.revision == nil {
-		s.revision = ui.NewSignal(struct{}{}).OwnedWrite()
+		s.revision = ui.NewSignal[uint64](0).OwnedWrite()
 	}
 	s.revision.Get()
 }

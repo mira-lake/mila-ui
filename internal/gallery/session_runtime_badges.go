@@ -159,7 +159,7 @@ func (s *State) sessionRuntimeBadgesDetail() documentDetail {
 								for _, kind := range sessionRuntimeKinds {
 									kindOptions = append(kindOptions, picker.SelectOption{ID: string(kind), Label: status.SessionRuntimeText(kind, "")})
 								}
-								picker.Select(d.Kind, kindOptions, picker.SelectOptions{Label: label})
+								picker.Select(d.Kind, kindOptions, picker.SelectOptions{Label: prop.Str(label)})
 							})
 
 							ui.Show(func() bool { return status.SessionRuntimeKind(d.Kind.Get()) == status.RuntimeShell }, func() {
@@ -170,7 +170,7 @@ func (s *State) sessionRuntimeBadgesDetail() documentDetail {
 									for _, profile := range sessionShellProfiles {
 										profileOptions = append(profileOptions, picker.SelectOption{ID: profile, Label: profile})
 									}
-									picker.Select(d.Profile, profileOptions, picker.SelectOptions{Label: label})
+									picker.Select(d.Profile, profileOptions, picker.SelectOptions{Label: prop.Str(label)})
 								})
 							})
 							ui.Column().Style(style.Grow(1), style.MinWidth(140), style.Gap(theme.SpaceMicro)).Children(func() {
@@ -179,7 +179,7 @@ func (s *State) sessionRuntimeBadgesDetail() documentDetail {
 								picker.Select(d.WorkerTone, []picker.SelectOption{
 									{ID: string(status.SessionWorkerActive), Label: sessionRuntimeCopy(locale, "WorkerActiveOption")},
 									{ID: string(status.SessionWorkerFamily), Label: sessionRuntimeCopy(locale, "WorkerFamilyOption")},
-								}, picker.SelectOptions{Label: label})
+								}, picker.SelectOptions{Label: prop.Str(label)})
 							})
 							ui.Column().Style(style.Grow(1), style.MinWidth(140), style.Gap(theme.SpaceMicro)).Children(func() {
 								label := sessionRuntimeCopy(locale, "WorkerCountLabel")
@@ -189,7 +189,7 @@ func (s *State) sessionRuntimeBadgesDetail() documentDetail {
 									{ID: "3", Label: "3"},
 									{ID: "12", Label: "12"},
 									{ID: "120", Label: "120 (99+)"},
-								}, picker.SelectOptions{Label: label})
+								}, picker.SelectOptions{Label: prop.Str(label)})
 							})
 						})
 						checkbox.Checkbox(d.Worktree, checkbox.Options{Label: prop.Str(sessionRuntimeCopy(locale, "WorktreeToggle"))})

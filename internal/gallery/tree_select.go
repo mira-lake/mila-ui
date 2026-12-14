@@ -26,22 +26,22 @@ func treeSelectChoices(language string) []picker.TreeSelectNode {
 func treeSelectOptions(d *selectDemo) picker.TreeSelectOptions {
 	c := ui.Current()
 	return picker.TreeSelectOptions{
-		LabelFunc: pickerText("treeSelectLabel"), PlaceholderFunc: pickerText("treeSelectPlaceholder"), Clearable: true,
-		DisabledFunc: d.Disabled.Get, LoadingFunc: d.Loading.Get,
-		ErrorFunc: func() string { return d.failure(c.Locale()) },
+		Label: pickerText("treeSelectLabel"), Placeholder: pickerText("treeSelectPlaceholder"), Clearable: true,
+		Loading: d.Loading.Get,
+		Error:   func() string { return d.failure(c.Locale()) },
 	}
 }
 
 func renderTreeSelect(d *selectDemo) {
 	c := ui.Current()
-	picker.TreeSelect(d.Single, &d.Tree, func() []picker.TreeSelectNode { return treeSelectChoices(c.Locale()) }, treeSelectOptions(d))
+	picker.TreeSelect(d.Single, &d.Tree, func() []picker.TreeSelectNode { return treeSelectChoices(c.Locale()) }, treeSelectOptions(d)).Disabled(d.Disabled.Get)
 }
 
 func renderTreeMultiSelect(index int, d *selectDemo) {
 	c := ui.Current()
 	picker.TreeMultiSelect(d.Multiple, &d.Tree, func() []picker.TreeSelectNode { return treeSelectChoices(c.Locale()) }, picker.TreeMultiSelectOptions{
 		TreeSelectOptions: treeSelectOptions(d), Cascade: index == 10,
-	})
+	}).Disabled(d.Disabled.Get)
 }
 
 func treeSelectSource(d *selectDemo, language string) string {
@@ -61,16 +61,16 @@ nodes := []picker.TreeSelectNode{
     {ID: "shared", Label: %q, Selectable: true},
 }
 options := picker.TreeSelectOptions{
-    Label: %q, Placeholder: %q, Clearable: true,
-    Disabled: %t, Loading: %t, Error: %q,
+    Label: prop.Str(%q), Placeholder: prop.Str(%q), Clearable: true,
+    Loading: prop.Flag(%t), Error: prop.Str(%q),
 }
-`, nodes[0].Label, nodes[0].Children[0].Label, nodes[0].Children[0].Children[0].Label, nodes[0].Children[0].Children[1].Label, nodes[0].Children[1].Label, nodes[0].Children[1].Children[0].Label, nodes[0].Children[1].Children[1].Label, nodes[1].Label, galleryText(language, "treeSelectLabel"), galleryText(language, "treeSelectPlaceholder"), d.Disabled.Get(), d.Loading.Get(), d.failure(language))
+`, nodes[0].Label, nodes[0].Children[0].Label, nodes[0].Children[0].Children[0].Label, nodes[0].Children[0].Children[1].Label, nodes[0].Children[1].Label, nodes[0].Children[1].Children[0].Label, nodes[0].Children[1].Children[1].Label, nodes[1].Label, galleryText(language, "treeSelectLabel"), galleryText(language, "treeSelectPlaceholder"), d.Loading.Get(), d.failure(language))
 }
 
 func treeSelectCode(d *selectDemo, language string) string {
-	return treeSelectSource(d, language) + `// Category labels disclose. Only selectable nodes confirm.
+	return treeSelectSource(d, language) + fmt.Sprintf(`// Category labels disclose. Only selectable nodes confirm.
 selected := ui.NewSignal("")
-picker.TreeSelect(selected, &tree, nodes, options)`
+picker.TreeSelect(selected, &tree, nodes, options).Disabled(%t)`, d.Disabled.Get())
 }
 
 func treeMultiSelectCode(index int, d *selectDemo, language string) string {
@@ -80,5 +80,5 @@ tree.SetExpanded("resources", true)
 tree.SetExpanded("design", true)
 picker.TreeMultiSelect(selected, &tree, nodes, picker.TreeMultiSelectOptions{
     TreeSelectOptions: options, Cascade: %t,
-})`, index == 10)
+}).Disabled(%t)`, index == 10, d.Disabled.Get())
 }

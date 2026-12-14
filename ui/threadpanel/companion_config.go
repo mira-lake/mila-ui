@@ -110,23 +110,24 @@ func renderCompanionConfigPopover(
 					Icon:  cardIcon,
 					Actions: func() {
 						value := ui.NewSignal(slot.val)
-						toggle.Switch(value, toggle.SwitchOptions{
-							Label:        cardTitle,
-							ReduceMotion: reduced,
-						}).Key(threadPanelSafeKey("companion-cfg-sw-", cardID)).OnChange(func() {
-							if !available() {
-								slot.reset()
-								return
-							}
-							defer state.content.Refresh()
-							slot.val = value.Peek()
-							if slot.val != prefs.IsVisible(cardID) {
-								prefs.SetVisible(cardID, slot.val)
-								slot.lastHost = slot.val
-								if onPrefsChange != nil {
-									onPrefsChange(prefs.Clone())
+						withPanelReduced(reduced, func() {
+							toggle.Switch(value, toggle.SwitchOptions{
+								Label: prop.Str(cardTitle),
+							}).Key(threadPanelSafeKey("companion-cfg-sw-", cardID)).OnChange(func() {
+								if !available() {
+									slot.reset()
+									return
 								}
-							}
+								defer state.content.Refresh()
+								slot.val = value.Peek()
+								if slot.val != prefs.IsVisible(cardID) {
+									prefs.SetVisible(cardID, slot.val)
+									slot.lastHost = slot.val
+									if onPrefsChange != nil {
+										onPrefsChange(prefs.Clone())
+									}
+								}
+							})
 						})
 					},
 				})
@@ -166,26 +167,27 @@ func renderCompanionConfigPopover(
 					ui.Icon(icons.EyeOff()).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), style.TextColor(mutedInk), style.NoShrink(true)).AccessHidden(true)
 					ui.Text(labels.GlobalDisable).Style(style.FontSize(labelSize), style.TextColor(primaryInk), style.SingleLine(true), style.Ellipsis("…"), style.Grow(1), style.MinWidth(0))
 					value := ui.NewSignal(state.globalSwitch.val)
-					toggle.Switch(value, toggle.SwitchOptions{
-						Label:        labels.GlobalDisable,
-						ReduceMotion: reduced,
-					}).Key("companion-cfg-sw-global").OnChange(func() {
-						if !available() {
-							state.globalSwitch.reset()
-							return
-						}
-						defer state.content.Refresh()
-						state.globalSwitch.val = value.Peek()
-						if state.globalSwitch.val != prefs.GlobalDisabled {
-							prefs.GlobalDisabled = state.globalSwitch.val
-							state.globalSwitch.lastHost = state.globalSwitch.val
-							if prefs.GlobalDisabled {
-								state.OverlayOpen = false
+					withPanelReduced(reduced, func() {
+						toggle.Switch(value, toggle.SwitchOptions{
+							Label: prop.Str(labels.GlobalDisable),
+						}).Key("companion-cfg-sw-global").OnChange(func() {
+							if !available() {
+								state.globalSwitch.reset()
+								return
 							}
-							if onPrefsChange != nil {
-								onPrefsChange(prefs.Clone())
+							defer state.content.Refresh()
+							state.globalSwitch.val = value.Peek()
+							if state.globalSwitch.val != prefs.GlobalDisabled {
+								prefs.GlobalDisabled = state.globalSwitch.val
+								state.globalSwitch.lastHost = state.globalSwitch.val
+								if prefs.GlobalDisabled {
+									state.OverlayOpen = false
+								}
+								if onPrefsChange != nil {
+									onPrefsChange(prefs.Clone())
+								}
 							}
-						}
+						})
 					})
 				})
 		})

@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/checklist"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -27,12 +28,9 @@ func TestTodoSegmentRailUsesEachItemStateAndOrder(t *testing.T) {
 	var rail ui.Element
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(360), s.Padding(20)).Children(func() {
-			rail = checklist.TodoRail(checklist.TodoOptions{
-				ItemsFunc:    func() []checklist.TodoItem { rev.Get(); return items },
-				ReduceMotion: true,
-			})
+			rail = checklist.TodoRail(func() []checklist.TodoItem { rev.Get(); return items })
 		})
-	}, testkit.WithSize(400, 80), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(400, 80), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.Frame()
 	railBounds := rail.Bounds()
 	// Locate the decorative rail by its pixel pattern: three equal slots and
@@ -66,13 +64,10 @@ func TestTodoPopoverExternalReadOnlyUpdatesAndDismissal(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Justify(s.End)).Children(func() {
-			checklist.TodoPopover(&popup, checklist.TodoOptions{
-				ItemsFunc:    func() []checklist.TodoItem { rev.Get(); return items },
-				ReduceMotion: true,
-			})
+			checklist.TodoPopover(&popup, func() []checklist.TodoItem { rev.Get(); return items }, checklist.TodoOptions{})
 			ui.Button("Outside")
 		})
-	}, testkit.WithSize(500, 500))
+	}, testkit.WithSize(500, 500), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	if _, found := h.AccessByRole(ui.RoleListItem, "Editing, In progress"); found {
 		t.Fatal("closed external popup mounted task rows")
@@ -128,12 +123,10 @@ func TestTodoPopoverEmptyLoadingUnknownAndCompleted(t *testing.T) {
 	items := ui.NewSignalFunc([]checklist.TodoItem(nil), nil)
 	loading := ui.NewSignal(true)
 	h := testkit.New(t, func() {
-		checklist.TodoPopover(&state, checklist.TodoOptions{
-			ItemsFunc:    items.Get,
-			LoadingFunc:  loading.Get,
-			ReduceMotion: true,
+		checklist.TodoPopover(&state, items, checklist.TodoOptions{
+			Loading: loading.Get,
 		})
-	}, testkit.WithSize(420, 500))
+	}, testkit.WithSize(420, 500), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	if !h.HasText("Updating plan…") || h.HasText("0 / 0") || h.HasText("All done") {
 		t.Fatal("empty loading plan claimed completion or rendered a zero denominator")
@@ -171,9 +164,9 @@ func TestTodoPopoverBoundsAndLongListScrolling(t *testing.T) {
 				}
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Justify(s.End)).Children(func() {
-						checklist.TodoPopover(&state, checklist.TodoOptions{Items: items, ReduceMotion: true})
+						checklist.TodoPopover(&state, items, checklist.TodoOptions{})
 					})
-				}, testkit.WithSize(size[0], size[1]), testkit.WithMode(mode))
+				}, testkit.WithSize(size[0], size[1]), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 				panel := h.MustAccessByRole(ui.RolePopup, "Todos")
 				if panel.Bounds.X < 0 || panel.Bounds.Y < 0 || panel.Bounds.X+panel.Bounds.W > size[0] || panel.Bounds.Y+panel.Bounds.H > size[1] {
@@ -204,10 +197,10 @@ func TestTodoPopoverDisabledUnmountAndSeparateOwners(t *testing.T) {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Show(show, func() {
 				ui.Column().Disabled(disabled).Hidden(hidden).Children(func() {
-					checklist.TodoPopover(&first, checklist.TodoOptions{Title: "First"})
+					checklist.TodoPopover(&first, []checklist.TodoItem(nil), checklist.TodoOptions{Title: prop.Str("First")})
 				})
 			})
-			checklist.TodoPopover(&second, checklist.TodoOptions{Title: "Second"})
+			checklist.TodoPopover(&second, []checklist.TodoItem(nil), checklist.TodoOptions{Title: prop.Str("Second")})
 		})
 	}, testkit.WithSize(500, 600))
 	if err := h.Click("First"); err != nil {
@@ -252,9 +245,7 @@ func TestTodoPopoverClosedAndSettledMotionIdle(t *testing.T) {
 	bump := func() { rev.Set(rev.Peek() + 1) }
 
 	h := testkit.New(t, func() {
-		checklist.TodoPopover(&state, checklist.TodoOptions{
-			ItemsFunc: func() []checklist.TodoItem { rev.Get(); return items },
-		})
+		checklist.TodoPopover(&state, func() []checklist.TodoItem { rev.Get(); return items }, checklist.TodoOptions{})
 	}, testkit.WithSize(420, 500))
 	h.Advance(time.Second)
 	if motionPending(h) {
@@ -286,7 +277,7 @@ func TestTodoPopoverClosedAndSettledMotionIdle(t *testing.T) {
 	offH := testkit.New(t, func() {
 		ui.ScrollView().Style(s.Size(200, 60)).Children(func() {
 			ui.Box().Style(s.Height(200), s.NoShrink(true))
-			checklist.TodoPopover(&offState, checklist.TodoOptions{Items: offItems})
+			checklist.TodoPopover(&offState, offItems, checklist.TodoOptions{})
 		})
 	}, testkit.WithSize(200, 60))
 	offState.SetOpen(false)
@@ -304,9 +295,7 @@ func TestTodoRailBreathingWindowActiveAndTroughCompletion(t *testing.T) {
 	var rail ui.Element
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(200), s.Padding(16)).Children(func() {
-			rail = checklist.TodoRail(checklist.TodoOptions{
-				ItemsFunc: func() []checklist.TodoItem { rev.Get(); return items },
-			})
+			rail = checklist.TodoRail(func() []checklist.TodoItem { rev.Get(); return items })
 		})
 	}, testkit.WithSize(240, 80), testkit.WithMode(theme.AppearanceDark))
 	if !motionPending(h) {
@@ -364,18 +353,13 @@ func TestTodoRailAndTodoListInlineComposition(t *testing.T) {
 	var rail ui.Element
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(360), s.Padding(16), s.Gap(12)).Children(func() {
-			rail = checklist.TodoRail(checklist.TodoOptions{
-				ItemsFunc:    func() []checklist.TodoItem { rev.Get(); return items },
-				ReduceMotion: true,
-			})
-			checklist.TodoList(checklist.TodoOptions{
-				Title:        "Plan",
-				ItemsFunc:    func() []checklist.TodoItem { rev.Get(); return items },
-				LoadingFunc:  loading.Get,
-				ReduceMotion: true,
+			rail = checklist.TodoRail(func() []checklist.TodoItem { rev.Get(); return items })
+			checklist.TodoList(func() []checklist.TodoItem { rev.Get(); return items }, checklist.TodoOptions{
+				Title:   prop.Str("Plan"),
+				Loading: loading.Get,
 			})
 		})
-	}, testkit.WithSize(400, 420), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(400, 420), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	railBounds := rail.Bounds()
 	if railBounds.W <= 0 || railBounds.H != 2 {
@@ -419,7 +403,7 @@ func TestTodoPopoverProgressRingTriggerAndHeader(t *testing.T) {
 	items := ui.NewSignalFunc([]checklist.TodoItem(nil), nil)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Justify(s.End)).Children(func() {
-			checklist.TodoPopover(&state, checklist.TodoOptions{ItemsFunc: items.Get})
+			checklist.TodoPopover(&state, items, checklist.TodoOptions{})
 		})
 	}, testkit.WithSize(440, 500), testkit.WithMode(theme.AppearanceDark))
 	h.SetLocale("en")
@@ -481,25 +465,22 @@ func TestTodoPopoverProgressRingTriggerAndHeader(t *testing.T) {
 	}
 }
 
-func TestUnmountClosesReplacementStateAtStableTrigger(t *testing.T) {
+func TestUnmountClosesOwnerOnKeyedReplacement(t *testing.T) {
 	first := checklist.TodoState{Open: ui.NewSignal(true)}
 	next := checklist.TodoState{Open: ui.NewSignal(true)}
 	owner := ui.NewSignal(&first)
 	mounted := ui.NewSignal(true)
-	var trigger ui.Element
 	h := testkit.New(t, func() {
 		ui.Show(mounted, func() {
-			trigger = checklist.TodoPopover(nil, checklist.TodoOptions{
-				StateFunc:    owner.Get,
-				ReduceMotion: true,
+			ui.DynamicOn(owner.Get, func(st *checklist.TodoState) {
+				checklist.TodoPopover(st, []checklist.TodoItem(nil), checklist.TodoOptions{})
 			})
 		})
-	}, testkit.WithSize(640, 480))
-	firstID := trigger.ID()
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	owner.Set(&next)
 	h.Frame()
-	if firstID == 0 || trigger.ID() != firstID || !next.IsOpen() {
-		t.Fatal("replacement did not mount open at the original trigger identity")
+	if !next.IsOpen() {
+		t.Fatal("replacement did not mount open")
 	}
 	if first.IsOpen() {
 		t.Error("the replaced owner stayed open")
@@ -512,17 +493,17 @@ func TestUnmountClosesReplacementStateAtStableTrigger(t *testing.T) {
 }
 
 func TestTodoRailPaintEligibility(t *testing.T) {
-	for _, mode := range []string{"option", "ancestor", "touching", "inactive"} {
+	for _, mode := range []string{"chained", "ancestor", "touching", "inactive"} {
 		t.Run(mode, func(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(200, 32), s.Overflow(s.Clip)).Disabled(mode == "ancestor").Children(func() {
 					if mode == "touching" {
 						ui.Box().Style(s.Height(32), s.NoShrink(true))
 					}
-					checklist.TodoRail(checklist.TodoOptions{
-						Disabled: mode == "option",
-						Items:    []checklist.TodoItem{{ID: "a", Status: checklist.TodoInProgress}},
-					})
+					el := checklist.TodoRail([]checklist.TodoItem{{ID: "a", Status: checklist.TodoInProgress}})
+					if mode == "chained" {
+						el.Disabled(true)
+					}
 				})
 			}, testkit.WithSize(200, 64))
 			if mode == "inactive" {
@@ -545,9 +526,9 @@ func TestTodoPopoverOpensBelowWhenMidViewportAvoidingTopHeading(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 			ui.Box().Style(s.Height(420), s.NoShrink(true))
-			checklist.TodoPopover(&state, checklist.TodoOptions{Items: items, ReduceMotion: true})
+			checklist.TodoPopover(&state, items, checklist.TodoOptions{})
 		})
-	}, testkit.WithSize(900, 900))
+	}, testkit.WithSize(900, 900), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	trigger := h.MustAccessByRole(ui.RoleButton, "Todos")
 	panel := h.MustAccessByRole(ui.RolePopup, "Todos")
@@ -563,9 +544,9 @@ func TestTodoLabelTipYieldsToPopup(t *testing.T) {
 	state := checklist.TodoState{Open: ui.NewSignal(false)}
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			checklist.TodoPopover(&state, checklist.TodoOptions{Title: "Plan", Items: []checklist.TodoItem{{ID: "a", Title: "Task"}}, ReduceMotion: true})
+			checklist.TodoPopover(&state, []checklist.TodoItem{{ID: "a", Title: "Task"}}, checklist.TodoOptions{Title: prop.Str("Plan")})
 		})
-	}, testkit.WithSize(480, 400))
+	}, testkit.WithSize(480, 400), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	b := h.MustAccessByRole(ui.RoleButton, "Plan").Bounds
 	h.MoveTo(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})

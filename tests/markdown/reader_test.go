@@ -96,19 +96,13 @@ func TestMarkdownReaderSourceAndNativeCopy(t *testing.T) {
 func TestMarkdownReaderAppendThemeAndStreamCompletion(t *testing.T) {
 	sourceSig := ui.NewSignal("甲乙丙丁 English text.\n\n")
 	streamingSig := ui.NewSignal(true)
-	styleSig := ui.NewSignal(codeblock.CodeStyleAuto)
-	colorModeSig := ui.NewSignal(codeblock.CodeColorAuto)
-	bodySizeSig := ui.NewSignal[float32](0)
 
 	var state markdownui.State
 	state.Native.Reveal = &nativemd.Reveal{Unit: nativemd.AtOnce, Fade: -1}
 
 	h := testkit.New(t, func() {
 		markdownui.MarkdownReader(&state, sourceSig, markdownui.MarkdownReaderOptions{
-			StreamingFunc: streamingSig.Get,
-			StyleFunc:     styleSig.Get,
-			ColorModeFunc: colorModeSig.Get,
-			BodySizeFunc:  bodySizeSig.Get,
+			Streaming: streamingSig.Get,
 		})
 	}, testkit.WithSize(620, 460))
 	h.Frame()
@@ -131,9 +125,8 @@ func TestMarkdownReaderAppendThemeAndStreamCompletion(t *testing.T) {
 		t.Fatal("visible stream append lost original selection")
 	}
 
-	styleSig.Set(codeblock.CodeStyleCatppuccin)
-	colorModeSig.Set(codeblock.CodeColorDark)
-	bodySizeSig.Set(16)
+	state.SetStyle(codeblock.CodeStyleCatppuccin)
+	state.SetColorMode(codeblock.CodeColorDark)
 	h.Frame()
 	h.SetClipboard("")
 	h.Key(ui.Cmd, ui.KeyC)
@@ -163,8 +156,8 @@ func TestMarkdownReaderPacingPauseAndHiddenSettling(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill)).Hidden(hiddenSig).Children(func() {
 			markdownui.MarkdownReader(&state, sourceSig, markdownui.MarkdownReaderOptions{
-				StreamingFunc: func() bool { return !doneSig.Get() },
-				PausedFunc:    hiddenSig.Get,
+				Streaming: func() bool { return !doneSig.Get() },
+				Paused:    hiddenSig.Get,
 			})
 			ui.Show(func() bool { return doneSig.Get() && state.Revealed() }, func() {
 				ui.Text("visually delivered")
@@ -238,8 +231,8 @@ func TestMarkdownReaderFenceCopyWaitsForClose(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		markdownui.MarkdownReader(&state, sourceSig, markdownui.MarkdownReaderOptions{
-			CopyCode:      true,
-			StreamingFunc: streamingSig.Get,
+			CopyCode:  true,
+			Streaming: streamingSig.Get,
 		})
 	}, testkit.WithSize(620, 400))
 	h.SetLocale("en")
@@ -307,8 +300,10 @@ func TestMarkdownFenceRadiusDefaultsAcrossAppearances(t *testing.T) {
 			var state markdownui.State
 			customSig := ui.NewSignal[*nativemd.Theme](nil)
 			h := testkit.New(t, func() {
-				markdownui.MarkdownReader(&state, "~~~text\ncode block\n~~~", markdownui.MarkdownReaderOptions{
-					ThemeFunc: customSig.Get,
+				ui.DynamicOn(customSig.Get, func(custom *nativemd.Theme) {
+					markdownui.MarkdownReader(&state, "~~~text\ncode block\n~~~", markdownui.MarkdownReaderOptions{
+						Theme: custom,
+					})
 				})
 			}, testkit.WithMode(mode), testkit.WithSize(360, 160))
 			h.Frame()

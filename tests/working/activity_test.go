@@ -12,6 +12,8 @@ import (
 
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
@@ -19,14 +21,17 @@ import (
 func TestWorkingActivityPaintClockAndStoppedStates(t *testing.T) {
 	for variant := working.ActivityCodex; variant <= working.ActivityParticleRing; variant++ {
 		t.Run(fmt.Sprint(variant), func(t *testing.T) {
-			o := working.ActivityOptions{Variant: variant, Active: true}
+			active := ui.NewSignal(true)
+			policy := ui.NewSignal(motion.Policy{})
 			builds, hidden := 0, false
 			hiddenValue := ui.NewSignal(hidden)
-			data := ui.NewSignalFunc(o, nil)
 			tt := newWindow(t, func() {
 				builds++
 				ui.Current().SetTheme(theme.Theme(true))
-				ui.Column().Style(st.Size(st.Fill), st.Padding(8)).Hidden(hiddenValue).Children(func() { working.WorkingActivity(data) })
+				motion.Adopt(policy)
+				ui.Column().Style(st.Size(st.Fill), st.Padding(8)).Hidden(hiddenValue).Children(func() {
+					working.WorkingActivity(active, working.ActivityOptions{Variant: variant})
+				})
 			}, 80, 50)
 			region := ui.Rect{X: 8, Y: 8, W: 28, H: 20}
 			if variant == working.ActivityOrb || variant == working.ActivityParticles || variant == working.ActivityParticleRing {
@@ -46,14 +51,16 @@ func TestWorkingActivityPaintClockAndStoppedStates(t *testing.T) {
 				t.Fatalf("paint animation rebuilt the view: before=%d after=%d", count, builds)
 			}
 			for _, reason := range []string{"paused", "instance-reduced", "system-reduced", "inactive", "hidden"} {
-				o.Active, o.ReduceMotion, hidden = true, false, false
+				active.Set(true)
+				policy.Set(motion.Policy{})
+				hidden = false
 				tt.SetWindowActive(true)
 				tt.SetPreferences(ui.Preferences{})
 				switch reason {
 				case "paused":
-					o.Active = false
+					active.Set(false)
 				case "instance-reduced":
-					o.ReduceMotion = true
+					policy.Set(motion.Policy{ReduceMotion: true})
 				case "system-reduced":
 					tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 				case "inactive":
@@ -61,7 +68,6 @@ func TestWorkingActivityPaintClockAndStoppedStates(t *testing.T) {
 				case "hidden":
 					hidden = true
 				}
-				data.Set(o)
 				hiddenValue.Set(hidden)
 				tt.Frame()
 				if reason == "paused" {
@@ -96,8 +102,8 @@ func TestActivityBrailleAndStarUseAppearanceAccents(t *testing.T) {
 			tt := newWindow(t, func() {
 				ui.Current().SetTheme(app.Theme)
 				ui.Row().Children(func() {
-					working.WorkingActivity(working.ActivityOptions{Variant: working.ActivityClaude})
-					working.WorkingActivity(working.ActivityOptions{Variant: working.ActivityGemini, Active: true})
+					working.WorkingActivity(false, working.ActivityOptions{Variant: working.ActivityClaude})
+					working.WorkingActivity(true, working.ActivityOptions{Variant: working.ActivityGemini})
 				})
 			}, 56, 20)
 			assertInk := func(x0, x1 int, ink st.Color) {
@@ -127,15 +133,15 @@ func TestActivityBrailleAndStarUseAppearanceAccents(t *testing.T) {
 
 func TestWorkingBarDetailUpdateHideAndOriginalScope(t *testing.T) {
 	ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "w"}
-	o := working.BarOptions{Visible: true, Status: "Working", AnimateActivity: true, MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "999", Known: true}}}}}
+	d := working.BarData{Visible: true, Status: "Working", AnimateActivity: true, Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "999", Known: true}}}}
 	for _, width := range []int{240, 390, 1280} {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			var bar ui.Element
-			data := ui.NewSignalFunc(o, nil)
+			data := ui.NewSignalFunc(d, nil)
 			tt := newWindow(t, func() {
 				ui.Current().SetTheme(theme.Theme(false))
 				ui.Column().Style(st.Size(st.Fill)).Children(func() {
-					working.WorkingBar(data).Ref(&bar)
+					working.WorkingBar(data.Get, working.BarOptions{}).Ref(&bar)
 					ui.Button("Host action")
 				})
 			}, width, 500)
@@ -147,8 +153,8 @@ func TestWorkingBarDetailUpdateHideAndOriginalScope(t *testing.T) {
 			if err := tt.Click("详情"); err != nil {
 				t.Fatal(err)
 			}
-			o.Snapshot.Metrics[0].Value = "1000"
-			data.Set(o)
+			d.Snapshot.Metrics[0].Value = "1000"
+			data.Set(d)
 			tt.Frame()
 			if !tt.HasText("1000") {
 				t.Fatal("value update closed original detail")
@@ -157,22 +163,22 @@ func TestWorkingBarDetailUpdateHideAndOriginalScope(t *testing.T) {
 			if next != detail {
 				t.Fatal("value update moved detail")
 			}
-			o.Visible = false
-			data.Set(o)
+			d.Visible = false
+			data.Set(d)
 			tt.Frame()
 			next, _ = tt.Find("Host action")
 			if next != host || tt.HasText("详情") || tt.HasText("第 4 轮") {
 				t.Fatal("hidden bar moved surrounding content or retained detail")
 			}
-			o.Visible = true
-			o.Slot.Round = "other"
-			data.Set(o)
+			d.Visible = true
+			d.Slot.Round = "other"
+			data.Set(d)
 			tt.Frame()
 			if tt.HasText("Working") || tt.HasText("详情") {
 				t.Fatal("wrong round showed original readings")
 			}
-			o.Slot = ref
-			data.Set(o)
+			d.Slot = ref
+			data.Set(d)
 			tt.Frame()
 			if !tt.HasText("Working") {
 				t.Fatal("restored original scope did not show bar")
@@ -187,16 +193,16 @@ func TestWorkingBarDetailUpdateHideAndOriginalScope(t *testing.T) {
 func TestWorkingDetailsCloseWhenWindowHides(t *testing.T) {
 	for _, round := range []bool{false, true} {
 		ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "w"}
-		o := working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{
+		snap := working.MetricsSnapshot{
 			Ref: ref, Terminal: true, Metrics: []working.Metric{{ID: "total", Label: "Detail reading", Value: "999", Known: true}},
-		}}
+		}
 		tt := newWindow(t, func() {
 			if round {
-				working.RoundMetrics(o)
+				working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{})
 			} else {
-				working.WorkingBar(working.BarOptions{Visible: true, ReduceMotion: true, MetricsOptions: o})
+				working.WorkingBar(barData(working.BarData{Visible: true, Slot: ref, Snapshot: snap}), working.BarOptions{})
 			}
-		}, 390, 350)
+		}, 390, 350, testkit.WithReduceMotion(true))
 		if err := tt.Click("详情"); err != nil {
 			t.Fatal(err)
 		}
@@ -217,12 +223,12 @@ func TestWorkingDetailsCloseWhenWindowHides(t *testing.T) {
 func TestWorkingBarHiddenRouteSkipsFaceTransition(t *testing.T) {
 	for _, hiddenByWindow := range []bool{false, true} {
 		hidden, builds := false, 0
-		o := working.BarOptions{Visible: true, Execution: working.ExecutionWorking, AnimateActivity: true}
+		d := working.BarData{Visible: true, Execution: working.ExecutionWorking, AnimateActivity: true}
 		hiddenValue := ui.NewSignal(hidden)
-		data := ui.NewSignalFunc(o, nil)
+		data := ui.NewSignalFunc(d, nil)
 		tt := newWindow(t, func() {
 			builds++
-			ui.Column().Hidden(hiddenValue).Children(func() { working.WorkingBar(data) })
+			ui.Column().Hidden(hiddenValue).Children(func() { working.WorkingBar(data.Get, working.BarOptions{}) })
 		}, 240, 100)
 		if hiddenByWindow {
 			tt.SetWindowHidden(true)
@@ -231,8 +237,8 @@ func TestWorkingBarHiddenRouteSkipsFaceTransition(t *testing.T) {
 			hiddenValue.Set(hidden)
 			tt.Frame()
 		}
-		o.Execution = working.ExecutionFailed
-		data.Set(o)
+		d.Execution = working.ExecutionFailed
+		data.Set(d)
 		tt.Frame()
 		if hiddenByWindow {
 			tt.SetWindowHidden(false)
@@ -275,7 +281,7 @@ func TestWorkingClassicAndFluidMarkersStopJustOutsideClip(t *testing.T) {
 				builds++
 				ui.Current().SetTheme(theme.Theme(true))
 				ui.Box().Style(st.Size(clipWidth, 40), st.Overflow(st.Clip)).Children(func() {
-					working.WorkingActivity(working.ActivityOptions{Variant: variant, Active: true}).Style(st.Position(st.Absolute), st.Left(offsetValue), st.Top(0))
+					working.WorkingActivity(true, working.ActivityOptions{Variant: variant}).Style(st.Position(st.Absolute), st.Left(offsetValue), st.Top(0))
 				})
 			}, 160, 40)
 			// Two samples on opposite sides of a breath can have identical

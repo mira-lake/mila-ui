@@ -105,7 +105,7 @@ func (d *workingBarDemo) settings(index int) {
 				ui.Column().Style(s.Width(s.Fill), s.MaxWidth(300), s.MinWidth(0)).Children(func() {
 					activity := ui.NewSignal(d.Activity)
 					picker.Select(activity, workingAppearanceOptions(locale), picker.SelectOptions{
-						Label: label,
+						Label: prop.Str(label),
 						OnChange: func() {
 							d.Activity = activity.Peek()
 							edits.Notify()

@@ -43,8 +43,8 @@ func TestCompactEditingRetainsUndoAcrossReorderAndReadMode(t *testing.T) {
 	st.Reset(d)
 	last, _ := st.Add(selected("second", 0, 4), "Original")
 	tt := testkit.New(t, func() {
-		annotation.Review(&st, d, annotation.ReviewOptions{ReduceMotion: true}).Key("review")
-	}, testkit.WithSize(420, 900))
+		annotation.Review(&st, d, annotation.ReviewOptions{}).Key("review")
+	}, testkit.WithSize(420, 900), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	if a, ok := tt.AccessNamed("Annotation 1"); !ok || a.Role != ui.RoleButton || !strings.Contains(a.Description, "Original") {
 		t.Fatalf("collected comment did not start in reading mode: ok=%v a=%+v", ok, a)
@@ -92,13 +92,13 @@ func TestMarkerLayoutsKeepSourceWidthAndCopy(t *testing.T) {
 				d := document(t, "v1")
 				var st annotation.State
 				var testOpts []testkit.Option
-				testOpts = append(testOpts, testkit.WithSize(float32(width), 900), testkit.WithMode(options.Mode))
+				testOpts = append(testOpts, testkit.WithSize(float32(width), 900), testkit.WithMode(options.Mode), testkit.WithReduceMotion(true))
 				if options.HighContrast {
 					testOpts = append(testOpts, testkit.WithPreferences(ui.Preferences{HighContrast: true}))
 				}
 				tt := testkit.New(t, func() {
 					ui.Column().Style(s.Width(float32(width - 24))).Children(func() {
-						annotation.Reader(&st, d, annotation.ReaderOptions{ReduceMotion: true})
+						annotation.Reader(&st, d, annotation.ReaderOptions{})
 					})
 				}, testOpts...)
 				tt.SetLocale("en")
@@ -136,11 +136,8 @@ func TestChangedSourceKeepsQuoteExpansionAndCommentEditing(t *testing.T) {
 	st.Reset(d1)
 	_, _ = st.Add(annotation.Range{Start: annotation.Position{Paragraph: "first", Offset: 0}, End: annotation.Position{Paragraph: "second", Offset: 14}}, "Still useful")
 	tt := testkit.New(t, func() {
-		annotation.Review(&st, nil, annotation.ReviewOptions{
-			DocumentFunc: docSig.Get,
-			ReduceMotion: true,
-		})
-	}, testkit.WithSize(390, 900))
+		annotation.Review(&st, docSig.Get, annotation.ReviewOptions{})
+	}, testkit.WithSize(390, 900), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	docSig.Set(d2)
 	tt.Frame()
@@ -211,8 +208,8 @@ func TestChangedSourceNoticePrecedesRetainedNotes(t *testing.T) {
 	_, _ = st.Add(selected("first", 0, 4), "Keep the original meaning")
 	current := document(t, "v2")
 	tt := testkit.New(t, func() {
-		annotation.Review(&st, current, annotation.ReviewOptions{ReduceMotion: true})
-	}, testkit.WithSize(420, 900))
+		annotation.Review(&st, current, annotation.ReviewOptions{})
+	}, testkit.WithSize(420, 900), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	notice, ok := tt.Find("The document changed. Notes still belong to their original version.")
 	card, ok2 := tt.Find("Annotation card 1")
@@ -234,15 +231,14 @@ func TestBusyReviewKeepsEditingAndDetachedSubmission(t *testing.T) {
 	var submitted []annotation.Feedback
 	tt := testkit.New(t, func() {
 		annotation.Review(&st, d, annotation.ReviewOptions{
-			BusyFunc:     busy.Get,
-			ReadOnlyFunc: readOnly.Get,
-			ReduceMotion: true,
+			Busy:     busy.Get,
+			ReadOnly: readOnly.Get,
 			OnSubmit: func(f annotation.Feedback) {
 				submitted = append(submitted, f)
 				busy.Set(true)
 			},
 		})
-	}, testkit.WithSize(420, 900))
+	}, testkit.WithSize(420, 900), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	if err := tt.Click("Submit feedback"); err != nil {
 		t.Fatal(err)

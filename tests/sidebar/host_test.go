@@ -21,11 +21,11 @@ func TestSidebarFixedGroupKeyIsIndependentOfDestinationID(t *testing.T) {
 	selected := ""
 	var data hostChanges
 	tt := testkit.New(t, func() {
-		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+		sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
 			data.track()
-			return nodes, sidebar.Options{
-				TreeGuides: true, SelectedID: selected, OnSelect: func(id string) { defer data.refresh(); selected = id },
-			}
+			return nodes
+		}, sidebar.Options{
+			TreeGuides: true, SelectedID: func() string { data.track(); return selected }, OnSelect: func(id string) { defer data.refresh(); selected = id },
 		}).Style(style.Width(250)).Style(style.Height(260))
 	}, testkit.WithoutTheme(), testkit.WithSize(280, 270)).Tester
 	if err := tt.Click("Child"); err != nil {
@@ -67,12 +67,12 @@ func TestSidebarKeyboardSkipsDisabledSubtree(t *testing.T) {
 			var calls []string
 			var data hostChanges
 			tt := testkit.New(t, func() {
-				sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+				sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
 					data.track()
-					return nodes, sidebar.Options{
-						TreeGuides: guides, SelectedID: selected, SelectOnFocus: true,
-						OnSelect: func(id string) { defer data.refresh(); selected = id; calls = append(calls, id) },
-					}
+					return nodes
+				}, sidebar.Options{
+					TreeGuides: guides, SelectedID: func() string { data.track(); return selected }, SelectOnFocus: true,
+					OnSelect: func(id string) { defer data.refresh(); selected = id; calls = append(calls, id) },
 				}).Style(style.Width(250)).Style(style.Height(300))
 				ui.Button("After sidebar")
 			}, testkit.WithoutTheme(), testkit.WithSize(280, 350)).Tester

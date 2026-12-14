@@ -42,7 +42,7 @@ func (s *State) fallbackCategorySelect() {
 	choice := ui.NewSignal(ui.Untrack(selected))
 	ui.Watch(selected, func(id, _ string) { choice.Set(id) })
 	picker.Select(choice, options, picker.SelectOptions{
-		Label: galleryText(s.locale, "shellCategoryFilter"),
+		Label: prop.Str(galleryText(s.locale, "shellCategoryFilter")),
 		OnChange: func() {
 			s.Category = choice.Peek()
 			s.routeChanged()
@@ -68,7 +68,7 @@ func (s *State) fallbackDirectory(narrow bool) {
 			route := s.window.route
 			page := ui.NewSignal(strconv.Itoa(route.Peek().page))
 			ui.Watch(func() int { return route.Get().page }, func(index, _ int) { page.Set(strconv.Itoa(index)) })
-			picker.Select(page, choices, picker.SelectOptions{Label: label, OnChange: func() {
+			picker.Select(page, choices, picker.SelectOptions{Label: prop.Str(label), OnChange: func() {
 				if i, err := strconv.Atoi(page.Peek()); err == nil {
 					s.fallbackPage(i)
 				}

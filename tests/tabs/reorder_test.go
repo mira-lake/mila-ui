@@ -430,14 +430,12 @@ func TestTabsDragOverflowAutoScrollRTLDisabledAndReduceMotion(t *testing.T) {
 				}
 				return items
 			}, tabs.Options{
-				Variant:      tabs.Deck,
-				DisabledFunc: stripDisabled.Get,
-				ReduceMotion: true,
+				Variant: tabs.Deck,
 				OnReorder: func(id string, toIndex int) {
 					cur := rtlOrder.Peek()
 					rtlOrder.Set(moveSliceItem(cur, indexOfString(cur, id), toIndex))
 				},
-			})
+			}).Disabled(stripDisabled)
 		})
 	}, testkit.WithSize(520, 220), testkit.WithReduceMotion(true))
 	hRTL.SetDirection(ui.RightToLeft)
@@ -564,11 +562,10 @@ func TestTabsDragCancelsWhenHostReordersDuringPress(t *testing.T) {
 			}
 			return items
 		}, tabs.Options{
-			Variant:      tabs.Deck,
-			ReduceMotion: true,
-			OnReorder:    func(string, int) { reorders++ },
+			Variant:   tabs.Deck,
+			OnReorder: func(string, int) { reorders++ },
 		})
-	}, testkit.WithSize(540, 200))
+	}, testkit.WithSize(540, 200), testkit.WithReduceMotion(true))
 
 	x, y, _ := tabCenter(t, h, "Document b")
 	_, _, last := tabCenter(t, h, "Document d")
@@ -608,11 +605,10 @@ func TestTabsHostMoveRevealsSelectionAfterDeclinedDrag(t *testing.T) {
 			}
 			return items
 		}, tabs.Options{
-			Variant:      tabs.Deck,
-			ReduceMotion: true,
-			OnReorder:    func(string, int) { requests++ },
+			Variant:   tabs.Deck,
+			OnReorder: func(string, int) { requests++ },
 		})
-	}, testkit.WithSize(width, 200))
+	}, testkit.WithSize(width, 200), testkit.WithReduceMotion(true))
 
 	x, y, _ := tabCenter(t, h, "Document b")
 	_, _, last := tabCenter(t, h, "Document c")
@@ -646,12 +642,11 @@ func TestTabsDragDoesNotDropOutsideTheStrip(t *testing.T) {
 						{ID: "middle", Label: "Middle page"},
 						{ID: "last", Label: "Last page"},
 					}, tabs.Options{
-						Variant:      tabs.Deck,
-						ReduceMotion: true,
-						OnReorder:    func(string, int) { reorders++ },
+						Variant:   tabs.Deck,
+						OnReorder: func(string, int) { reorders++ },
 					})
 				})
-			}, testkit.WithSize(480, 200))
+			}, testkit.WithSize(480, 200), testkit.WithReduceMotion(true))
 
 			x, y, _ := tabCenter(t, h, "Middle page")
 			_, _, last := tabCenter(t, h, "Last page")
@@ -689,11 +684,10 @@ func TestTabsDragAutoScrollStopsWhenPointerLeavesStrip(t *testing.T) {
 	}
 	h := testkit.New(t, func() {
 		tabs.Tabs(selected, items, tabs.Options{
-			Variant:      tabs.Deck,
-			ReduceMotion: true,
-			OnReorder:    func(string, int) {},
+			Variant:   tabs.Deck,
+			OnReorder: func(string, int) {},
 		})
-	}, testkit.WithSize(320, 200))
+	}, testkit.WithSize(320, 200), testkit.WithReduceMotion(true))
 
 	x, y, _ := tabCenter(t, h, items[0].Label)
 	h.Press(pt(x, y), 0)
@@ -728,12 +722,11 @@ func TestTabsDragUsesLayoutCoordinatesInScaledStrip(t *testing.T) {
 				{ID: "b", Label: "Page B"},
 				{ID: "c", Label: "Page C"},
 			}, tabs.Options{
-				Variant:      tabs.Deck,
-				ReduceMotion: true,
-				OnReorder:    func(id string, to int) { movedID, movedTo = id, to },
+				Variant:   tabs.Deck,
+				OnReorder: func(id string, to int) { movedID, movedTo = id, to },
 			})
 		})
-	}, testkit.WithSize(620, 220))
+	}, testkit.WithSize(620, 220), testkit.WithReduceMotion(true))
 	x, y, _ := tabCenter(t, h, "Page A")
 	drop, _, _ := tabCenter(t, h, "Page B")
 	h.Press(pt(x, y), 0)
@@ -756,8 +749,7 @@ func TestTabsRevalidateOrderAtReorderDelivery(t *testing.T) {
 			calls := 0
 			h := testkit.New(t, func() {
 				tabs.Tabs(selected, items, tabs.Options{
-					Variant:      tabs.Deck,
-					ReduceMotion: true,
+					Variant: tabs.Deck,
 					OnReorder: func(id string, to int) {
 						calls++
 						if id != "a" || to != 2 {
@@ -765,7 +757,7 @@ func TestTabsRevalidateOrderAtReorderDelivery(t *testing.T) {
 						}
 					},
 				})
-			}, testkit.WithSize(600, 240))
+			}, testkit.WithSize(600, 240), testkit.WithReduceMotion(true))
 			drag := func(interrupt bool) {
 				x, y, source := tabCenter(t, h, "Alpha")
 				_, _, target := tabCenter(t, h, "Gamma")

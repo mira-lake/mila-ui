@@ -206,7 +206,7 @@ func TestNavRowOverlaysUseCurrentSessionAndWorktree(t *testing.T) {
 						changed.Notify()
 					})
 				},
-			}, changed.Notify)
+			}, true, changed.Notify)
 		})
 	}, 960, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
@@ -297,7 +297,7 @@ func TestNavJumpRetainsScrollAndReselects(t *testing.T) {
 			return d.listing()
 		})
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-			d.renderWorkspaceTree(list, sidebar.WorkspaceTreeOptions{}, changed.Notify)
+			d.renderWorkspaceTree(list, sidebar.WorkspaceTreeOptions{}, true, changed.Notify)
 		})
 	}, 320, 200, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func pickerChoices() []picker.SelectOption {
@@ -35,11 +36,10 @@ func TestSelectNativeSingleGroupsAndClear(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(280)).Children(func() {
 			picker.Select(selected, pickerChoices(), picker.SelectOptions{
-				Label:        "Choice",
-				Clearable:    true,
-				DisabledFunc: disabled.Get,
-				OnChange:     func() { changes++ },
-			})
+				Label:     prop.Str("Choice"),
+				Clearable: true,
+				OnChange:  func() { changes++ },
+			}).Disabled(disabled)
 			ui.Button("Next")
 		})
 	}, testkit.WithSize(320, 400))
@@ -82,7 +82,7 @@ func TestSelectSearchDraftAndMultiConfirmation(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(280)).Children(func() {
 				o := picker.SelectOptions{
-					Label:     "Choice",
+					Label:     prop.Str("Choice"),
 					Query:     query,
 					Clearable: true,
 					OnChange:  func() { changes++ },
@@ -138,7 +138,7 @@ func TestSearchableSelectClearsQueryOnDismiss(t *testing.T) {
 					ui.Button("Outside")
 					picker.MultiSelect(ids, pickerChoices(), picker.MultiSelectOptions{
 						SelectOptions: picker.SelectOptions{
-							Label:     "Choice",
+							Label:     prop.Str("Choice"),
 							Query:     query,
 							Clearable: true,
 							OnChange:  func() { changes++ },
@@ -181,10 +181,10 @@ func TestSelectRetainsUnknownAndUnavailableSelections(t *testing.T) {
 	h := testkit.New(t, func() {
 		picker.MultiSelect(ids, pickerChoices(), picker.MultiSelectOptions{
 			SelectOptions: picker.SelectOptions{
-				Label:         "Choice",
+				Label:         prop.Str("Choice"),
 				Query:         query,
-				LoadingFunc:   loading.Get,
-				MissingLabels: map[string]string{"missing": "Original name"},
+				Loading:       loading.Get,
+				MissingLabels: func() map[string]string { return map[string]string{"missing": "Original name"} },
 			},
 			Removable: true,
 		})
@@ -221,7 +221,7 @@ func TestSelectClearAndSearchShareValueAnchor(t *testing.T) {
 		query := ui.NewSignal("")
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12)).Children(func() {
-				o := picker.SelectOptions{Label: "Choice", Clearable: true}
+				o := picker.SelectOptions{Label: prop.Str("Choice"), Clearable: true}
 				if search {
 					o.Query = query
 				}
@@ -255,10 +255,10 @@ func TestSelectRejectsStaleKeyboardConfirmation(t *testing.T) {
 			errText := ui.NewSignal("")
 			h := testkit.New(t, func() {
 				picker.Select(selected, func() []picker.SelectOption { return choices }, picker.SelectOptions{
-					Label:       "Choice",
-					LoadingFunc: loading.Get,
-					ErrorFunc:   errText.Get,
-					OnChange:    func() { changes++ },
+					Label:    prop.Str("Choice"),
+					Loading:  loading.Get,
+					Error:    errText.Get,
+					OnChange: func() { changes++ },
 				})
 			}, testkit.WithSize(320, 400))
 

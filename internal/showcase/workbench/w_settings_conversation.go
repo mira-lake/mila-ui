@@ -202,34 +202,37 @@ func (s *State) renderSettingsWorkingBar(locale string, reduced bool) {
 		s.observeWorkspace()
 		return &barPrefs{s.uiPrefs.workingMinimal, s.uiPrefs.workingHideActivity}
 	}, func(a, b *barPrefs) bool { return *a == *b })
-	working.WorkingBar(func() working.BarOptions {
-		p := prefs.Get()
-		pulsing := st.convDemo.run.Get() != nil
-		execState := working.ExecutionCompleted
-		demoSnap := snapshot
-		demoSnap.Terminal = !pulsing
-		if pulsing {
-			execState = working.ExecutionWorking
-			demoSnap.Outcome = ""
-		}
-		return working.BarOptions{
-			Visible:         true,
-			Docked:          true,
-			ShoulderInset:   true,
-			Minimal:         p.minimal,
-			HideActivity:    p.hideActivity,
-			Execution:       execState,
-			AnimateActivity: pulsing,
-			ReduceMotion:    reduced,
-			MetricsOptions: working.MetricsOptions{
-				Snapshot: demoSnap,
-				Slot:     demoRef,
-				IDs: []string{
-					working.MetricIDElapsed,
-					working.MetricIDTotal,
-					working.MetricIDSpeed,
+	wbWithReduced(reduced, func() {
+		ui.DynamicOn(prefs.Get, func(p *barPrefs) {
+			working.WorkingBar(func() working.BarData {
+				pulsing := st.convDemo.run.Get() != nil
+				execState := working.ExecutionCompleted
+				demoSnap := snapshot
+				demoSnap.Terminal = !pulsing
+				if pulsing {
+					execState = working.ExecutionWorking
+					demoSnap.Outcome = ""
+				}
+				return working.BarData{
+					Snapshot:        demoSnap,
+					Slot:            demoRef,
+					Visible:         true,
+					Execution:       execState,
+					AnimateActivity: pulsing,
+				}
+			}, working.BarOptions{
+				Docked:        true,
+				ShoulderInset: true,
+				Minimal:       p.minimal,
+				HideActivity:  p.hideActivity,
+				MetricsOptions: working.MetricsOptions{
+					IDs: []string{
+						working.MetricIDElapsed,
+						working.MetricIDTotal,
+						working.MetricIDSpeed,
+					},
 				},
-			},
-		}
-	}).Key("conv-stage-working-bar")
+			}).Key("conv-stage-working-bar")
+		})
+	}, style.Width(style.Fill), style.MinWidth(0))
 }

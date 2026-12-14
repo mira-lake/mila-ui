@@ -15,7 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/working"
 )
 
-func metricStripView(scroll *ui.ScrollState, dark bool) func() {
+func metricStripView(dark bool) func() {
 	ref := working.MetricsRef{Round: "4", Window: "w"}
 	snapshot := working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{
 		{ID: "elapsed", Label: "Elapsed", Known: true, Value: "83.333", Compact: "1m 23s"},
@@ -25,11 +25,11 @@ func metricStripView(scroll *ui.ScrollState, dark bool) func() {
 	return func() {
 		ui.Current().SetTheme(appearance)
 		ui.Column().Style(st.Size(st.Fill)).Children(func() {
-			working.WorkingBar(working.BarOptions{
-				MetricsOptions: working.MetricsOptions{
-					Snapshot: snapshot, Slot: ref, IDs: []string{"elapsed", "hit"}, Scroll: scroll,
-				},
-				Visible: true, Execution: working.ExecutionWorking, ReduceMotion: true,
+			working.WorkingBar(barData(working.BarData{
+				Snapshot: snapshot, Slot: ref,
+				Visible: true, Execution: working.ExecutionWorking,
+			}), working.BarOptions{
+				MetricsOptions: working.MetricsOptions{IDs: []string{"elapsed", "hit"}},
 			})
 		})
 	}
@@ -38,8 +38,7 @@ func metricStripView(scroll *ui.ScrollState, dark bool) func() {
 func TestWorkingMetricStripWholeReadings(t *testing.T) {
 	for _, name := range []string{"dark", "light"} {
 		t.Run(name, func(t *testing.T) {
-			scroll := ui.NewScrollState()
-			view := metricStripView(scroll, name == "dark")
+			view := metricStripView(name == "dark")
 			builds := 0
 			tt := newWindow(t, func() {
 				builds++
@@ -95,8 +94,7 @@ func TestWorkingMetricStripWholeReadings(t *testing.T) {
 }
 
 func TestWorkingMetricStripWarmFrameAllocations(t *testing.T) {
-	scroll := ui.NewScrollState()
-	tt := newWindow(t, metricStripView(scroll, true), 370, 36)
+	tt := newWindow(t, metricStripView(true), 370, 36, testkit.WithReduceMotion(true))
 	tt.Frame()
 	const budget = 32
 	if allocs := testing.AllocsPerRun(100, tt.Frame); allocs > budget {

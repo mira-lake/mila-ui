@@ -314,8 +314,10 @@ func renderMessageImagesWithStyle(d *messageImagesDemo, codeStyle codeblock.Code
 		ui.Column().Key("assistant-reply").Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(640), style.AlignSelf(style.Start), style.Gap(8)).Children(func() {
 			body := messageCopy(locale, "Body1")
 			tok := theme.TokensOf()
-			markdown.MarkdownReader(&d.ReplyReader, body, markdown.MarkdownReaderOptions{
-				HideHeader: true, BodySizeFunc: func() float32 { return tok.Get().Typography.Body }, Style: codeStyle,
+			ui.DynamicOn(func() float32 { return tok.Get().Typography.Body }, func(bodySize float32) {
+				markdown.MarkdownReader(&d.ReplyReader, body, markdown.MarkdownReaderOptions{
+					HideHeader: true, BodySize: bodySize, Style: codeStyle,
+				})
 			})
 			ui.Row().Style(style.MinWidth(0), style.Gap(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
 				ui.Text(messageCopy(locale, "Meta1")).Style(mediaCaption())

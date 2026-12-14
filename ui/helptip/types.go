@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 )
 
@@ -128,57 +129,39 @@ func actionHasLabel(act *Action) bool {
 // Zero values select sensible defaults (circled "?" icon, click popover,
 // 264 DIP width, 360 DIP max height or 480 DIP when a footer action is present,
 // 24 DIP trigger hit target).
-// Optional *Func fields override their static counterparts reactively when non-nil.
+//
+// Chain .Disabled(...) directly on the returned Element to disable the trigger
+// or standalone content, and wrap in theme.WithReducedMotion for scoped reduced
+// motion.
 type Options struct {
-	Variant         Variant
-	VariantFunc     func() Variant
-	Trigger         TriggerMode
-	TriggerFunc     func() TriggerMode
-	Placement       Placement
-	PlacementFunc   func() Placement
-	Icon            *ui.SVG
-	IconFunc        func() *ui.SVG
-	Label           string
-	LabelFunc       func() string
-	Tooltip         string
-	TooltipFunc     func() string
-	Title           string
-	TitleFunc       func() string
-	Markdown        string
-	MarkdownFunc    func() string
-	Sections        []Section
-	SectionsFunc    func() []Section
-	Footer          *Action
-	FooterFunc      func() *Action
-	Width           float32
-	WidthFunc       func() float32
-	MaxHeight       float32
-	MaxHeightFunc   func() float32
-	TriggerSize     float32
-	TriggerSizeFunc func() float32
+	Variant     Variant
+	Trigger     TriggerMode
+	Placement   Placement
+	Icon        *ui.SVG
+	Label       prop.Text
+	Tooltip     prop.Text
+	Title       prop.Text
+	Markdown    prop.Text
+	Sections    []Section
+	Footer      *Action
+	Width       float32
+	MaxHeight   float32
+	TriggerSize float32
 	// KeepFocus prevents pointer activation from stealing keyboard focus from
 	// an active editor while preserving keyboard Tab reachability to the trigger.
-	KeepFocus     bool
-	KeepFocusFunc func() bool
+	KeepFocus bool
 	// Open optionally binds [TriggerClick] open state to a caller-owned signal.
 	// Ignored in [TriggerHover] mode (which is coordinated via [Scope]).
-	Open     *ui.Signal[bool]
-	OpenFunc func() *ui.Signal[bool]
+	Open *ui.Signal[bool]
 	// OpenDelay sets the pointer dwell for [TriggerHover]. Zero uses
 	// [hovercard.DefaultOpenDelay]. A negative duration opens immediately.
-	OpenDelay     time.Duration
-	OpenDelayFunc func() time.Duration
+	OpenDelay time.Duration
 	// Scope optionally coordinates [TriggerHover] previews across sibling
 	// triggers for shared warm handoff and single-open exclusion.
-	Scope            *hovercard.Scope
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	Scope *hovercard.Scope
 	// OnOpenChange reports user- or component-initiated open-state transitions
-	// (click toggle, Escape/outside dismissal, disable/hide retirement,
-	// mode/binding switch, or unmount). Direct host writes to Open sync state
-	// silently without emitting OnOpenChange.
-	OnOpenChange     func(open bool)
-	OnOpenChangeFunc func() func(open bool)
+	// (click toggle, Escape/outside dismissal, disable/hide retirement, or
+	// unmount). Direct host writes to Open sync state silently without emitting
+	// OnOpenChange.
+	OnOpenChange func(open bool)
 }

@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
@@ -38,14 +39,11 @@ func TestSwitchNativeRowInputAndNarrowHelp(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(width)).Children(func() {
 				toggle.SwitchRow(on, toggle.SwitchRowOptions{
-					Title:       "Notifications",
-					Description: "Receive task updates across your devices.",
-					Error:       "Choose an option to continue",
+					Title:       prop.Str("Notifications"),
+					Description: prop.Str("Receive task updates across your devices."),
+					Error:       prop.Str("Choose an option to continue"),
 					Card:        true,
-					Switch: toggle.SwitchOptions{
-						DisabledFunc: disabled.Get,
-					},
-				}).OnChange(func() { changes++ })
+				}).Disabled(disabled).OnChange(func() { changes++ })
 				ui.Button("Next")
 			})
 		}, testkit.WithSize(width, 300), testkit.WithMode(theme.AppearanceDark))
@@ -85,9 +83,9 @@ func TestSwitchRowLeadingIconStaysInsideSingleInput(t *testing.T) {
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(width)).Children(func() {
 						toggle.SwitchRow(on, toggle.SwitchRowOptions{
-							Icon:        icons.Bell(),
-							Title:       "Push notifications",
-							Description: "Get notified when something needs your attention.",
+							Icon:        icons.Bell,
+							Title:       prop.Str("Push notifications"),
+							Description: prop.Str("Get notified when something needs your attention."),
 							Card:        card,
 						})
 						ui.Button("Next")
@@ -124,15 +122,14 @@ func TestSwitchTextWidthDirectionAndReducedMotion(t *testing.T) {
 		on := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			toggle.Switch(on, toggle.SwitchOptions{
-				Label:        "Power",
-				OnText:       "On",
-				OffText:      "Quite long Off",
-				OnIcon:       icons.Check(),
-				OffIcon:      icons.Minus(),
-				TrackIcon:    true,
-				ReduceMotion: true,
+				Label:     prop.Str("Power"),
+				OnText:    prop.Str("On"),
+				OffText:   prop.Str("Quite long Off"),
+				OnIcon:    icons.Check,
+				OffIcon:   icons.Minus,
+				TrackIcon: true,
 			})
-		}, testkit.WithSize(240, 80))
+		}, testkit.WithSize(240, 80), testkit.WithReduceMotion(true))
 		if rtl {
 			h.SetDirection(ui.RightToLeft)
 		}
@@ -151,7 +148,7 @@ func TestSwitchTextWidthDirectionAndReducedMotion(t *testing.T) {
 	busy := ui.NewSignal(false)
 	on := ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		toggle.Switch(on, toggle.SwitchOptions{Label: "Saving", BusyFunc: busy.Get})
+		toggle.Switch(on, toggle.SwitchOptions{Label: prop.Str("Saving"), Busy: busy.Get})
 	}, testkit.WithSize(100, 80))
 	a := switchAccess(t, h, "Saving")
 	pt := ui.Point{X: a.Bounds.X + a.Bounds.W/2, Y: a.Bounds.Y + a.Bounds.H/2}
@@ -181,24 +178,17 @@ func TestAutoSaveSwitchReceiptsRetryUnknownAndClose(t *testing.T) {
 		Known:       true,
 		StoredKnown: true,
 	}
-	rev := ui.NewSignal(0)
-	bump := func() { rev.Set(rev.Peek() + 1) }
-
 	var requests []status.PreferenceChange
 	var checks []status.PreferenceRequest
 	h := testkit.New(t, func() {
 		toggle.AutoSaveSwitch(&f, toggle.AutoSaveSwitchOptions{
-			FieldFunc: func() *status.PreferenceField[bool] {
-				rev.Get()
-				return &f
-			},
-			Title:   "Notify",
+			Title:   prop.Str("Notify"),
 			OnSave:  func(r status.PreferenceChange) { requests = append(requests, r) },
 			OnCheck: func(r status.PreferenceRequest) { checks = append(checks, r) },
 		})
 	}, testkit.WithSize(360, 300))
 	f.Detail = "Old receipt detail"
-	bump()
+	f.Refresh()
 	h.Frame()
 	if len(requests) != 0 {
 		t.Fatal("render dispatched a write")
@@ -223,7 +213,6 @@ func TestAutoSaveSwitchReceiptsRetryUnknownAndClose(t *testing.T) {
 	if !f.Receive(first.PreferenceRequest, status.SaveFailed, "Offline", "") {
 		t.Fatal("failure not accepted")
 	}
-	bump()
 	h.Frame()
 	if !f.Value || f.Stored {
 		t.Fatal("failure lost attempted or stored value")
@@ -239,7 +228,6 @@ func TestAutoSaveSwitchReceiptsRetryUnknownAndClose(t *testing.T) {
 	}
 	second := requests[1].PreferenceRequest
 	f.Receive(second, status.SaveUnknown, "Timeout", "")
-	bump()
 	h.Frame()
 	switchClick(t, h, "Notify")
 	if len(requests) != 2 {
@@ -254,7 +242,6 @@ func TestAutoSaveSwitchReceiptsRetryUnknownAndClose(t *testing.T) {
 	if !f.Receive(second, status.Confirmed, "Checked", "") || !f.Stored {
 		t.Fatal("reconciliation failed")
 	}
-	bump()
 	h.Frame()
 	switchClick(t, h, "Notify")
 	third := requests[2].PreferenceRequest
@@ -263,19 +250,17 @@ func TestAutoSaveSwitchReceiptsRetryUnknownAndClose(t *testing.T) {
 	if f.Receive(third, status.Confirmed, "old", "") || f.State != status.Unsaved || f.Stored || !f.Value {
 		t.Fatal("old version certified current draft")
 	}
-	bump()
 	h.SetLocale("en")
 	if !h.HasText("The previous version’s save result was checked. Your current changes are unsaved. · old") {
 		t.Fatalf("English receipt lost the host detail or draft state: %v", h.Texts())
 	}
 	f.Detail = "The host supplied a replacement"
-	bump()
+	f.Refresh()
 	h.Frame()
 	if !h.HasText(f.Detail) {
 		t.Fatal("built-in copy masked an explicitly supplied detail")
 	}
 	f.Close()
-	bump()
 	h.Frame()
 	if !switchAccess(t, h, "Notify").Disabled || f.Receive(third, status.Confirmed, "late", "") {
 		t.Fatal("closed field accepted work")
@@ -284,16 +269,10 @@ func TestAutoSaveSwitchReceiptsRetryUnknownAndClose(t *testing.T) {
 
 func TestAutoSaveSwitchUnknownReadOnlyAndEnglish(t *testing.T) {
 	f := status.PreferenceField[bool]{}
-	rev := ui.NewSignal(0)
-	bump := func() { rev.Set(rev.Peek() + 1) }
 	writes := 0
 	h := testkit.New(t, func() {
 		toggle.AutoSaveSwitch(&f, toggle.AutoSaveSwitchOptions{
-			FieldFunc: func() *status.PreferenceField[bool] {
-				rev.Get()
-				return &f
-			},
-			Title:  "Setting",
+			Title:  prop.Str("Setting"),
 			OnSave: func(status.PreferenceChange) { writes++ },
 		})
 	}, testkit.WithSize(300, 220))
@@ -306,7 +285,7 @@ func TestAutoSaveSwitchUnknownReadOnlyAndEnglish(t *testing.T) {
 	}
 	f.Known = true
 	f.ReadOnly = true
-	bump()
+	f.Refresh()
 	h.Frame()
 	switchClick(t, h, "Setting")
 	if writes != 0 {
@@ -314,7 +293,7 @@ func TestAutoSaveSwitchUnknownReadOnlyAndEnglish(t *testing.T) {
 	}
 	f.ReadOnly = false
 	f.State = status.SaveFailed
-	bump()
+	f.Refresh()
 	h.Frame()
 	if !h.HasText("Save failed · changes retained") || !h.HasText("Retry save") {
 		t.Fatal("save feedback not localized")
@@ -326,28 +305,20 @@ func TestAutoSaveSwitchRecoveryActionsKeepTheirIdentity(t *testing.T) {
 	f.Edit(true)
 	first := f.Begin("save")
 	f.Receive(first.PreferenceRequest, status.SaveFailed, "", "")
-	rev := ui.NewSignal(0)
-	bump := func() { rev.Set(rev.Peek() + 1) }
 	saves, checks := 0, 0
 	h := testkit.New(t, func() {
 		toggle.AutoSaveSwitch(&f, toggle.AutoSaveSwitchOptions{
-			FieldFunc: func() *status.PreferenceField[bool] {
-				rev.Get()
-				return &f
-			},
-			Title:        "Setting",
-			ReduceMotion: true,
-			OnSave:       func(status.PreferenceChange) { saves++ },
-			OnCheck:      func(status.PreferenceRequest) { checks++ },
+			Title:   prop.Str("Setting"),
+			OnSave:  func(status.PreferenceChange) { saves++ },
+			OnCheck: func(status.PreferenceRequest) { checks++ },
 		})
-	}, testkit.WithSize(300, 220))
+	}, testkit.WithSize(300, 220), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	retry := h.MustAccessByRole(ui.RoleButton, "Retry save")
 	pt := ui.Point{X: retry.Bounds.X + 10, Y: retry.Bounds.Y + retry.Bounds.H/2}
 	h.Press(pt, 0)
 	second := f.Begin("save")
 	f.Receive(second.PreferenceRequest, status.SaveUnknown, "", "")
-	bump()
 	h.Frame()
 	h.Release(pt)
 	if saves != 0 || checks != 0 {
@@ -362,7 +333,7 @@ func TestSwitchLabelTipFollowsAvailability(t *testing.T) {
 	on, busy, label := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal("Sync")
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			toggle.Switch(on, toggle.SwitchOptions{LabelFunc: label.Get, BusyFunc: busy.Get})
+			toggle.Switch(on, toggle.SwitchOptions{Label: label.Get, Busy: busy.Get})
 		})
 	}, testkit.WithSize(240, 160))
 	box := switchAccess(t, h, "Sync").Bounds

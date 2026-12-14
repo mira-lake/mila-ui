@@ -22,7 +22,7 @@ func renderCompactReorder(index int, d *reorderListDemo, preview bool) {
 			title = reorderListCopy(lang, "LongCommand")
 		}
 		items[reorderCommandSpecs[slot].id] = reorderlist.Item{ID: reorderCommandSpecs[slot].id, Revision: 1, Title: title, Disabled: reorderCommandSpecs[slot].locked, Actions: func() {
-			toggle.Switch(d.Enabled[slot], toggle.SwitchOptions{Label: reorderListCopy(lang, "ToggleAction", map[string]any{"name": title}), ReduceMotionFunc: d.ReduceMotion.Get})
+			toggle.Switch(d.Enabled[slot], toggle.SwitchOptions{Label: prop.Str(reorderListCopy(lang, "ToggleAction", map[string]any{"name": title}))})
 		}}
 	}
 	frame := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))

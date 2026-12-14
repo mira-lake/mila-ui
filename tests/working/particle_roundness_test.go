@@ -18,7 +18,7 @@ func TestParticleOrbSphericalSilhouetteAndSilentHold(t *testing.T) {
 			tt := newWindow(t, func() {
 				ui.Current().SetTheme(theme.Theme(true))
 				ui.Column().Style(st.Size(st.Fill), st.Padding(16)).Children(func() {
-					working.ParticleOrb(working.ParticleOrbOptions{Size: 144, Phase: phase, Active: true})
+					working.ParticleOrb(true, working.ParticleOrbOptions{Size: 144, Phase: phaseOf(phase)})
 				})
 			}, 176, 176)
 			before := append([]byte(nil), tt.Image().Pix...)

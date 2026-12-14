@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/notificationcenter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -90,14 +91,21 @@ func (d *notificationCenterDemo) renderHeader(onAction func(string)) {
 		})
 
 		notificationcenter.Center(&d.center, notificationcenter.Options{
-			LabelsFunc: func() notificationcenter.Labels {
-				return notificationcenter.Labels{
-					Title: ncText("Title"), All: ncText("All"), Unread: ncText("Unread"),
-					MarkRead: ncText("MarkRead"), MarkUnread: ncText("MarkUnread"), MarkAll: ncText("MarkAll"),
-					Clear: ncText("Clear"), Empty: ncText("Empty"), CaughtUp: ncText("CaughtUp"),
-					Close: ncText("Close"), Summary: summary(), ReadCount: ncText("ReadCount"),
-					Dismiss: ncText("Dismiss"), View: ncText("View"),
-				}
+			Labels: notificationcenter.Labels{
+				Title:      prop.Str(ncText("Title")),
+				All:        prop.Str(ncText("All")),
+				Unread:     prop.Str(ncText("Unread")),
+				MarkRead:   prop.Str(ncText("MarkRead")),
+				MarkUnread: prop.Str(ncText("MarkUnread")),
+				MarkAll:    prop.Str(ncText("MarkAll")),
+				Clear:      prop.Str(ncText("Clear")),
+				Empty:      prop.Str(ncText("Empty")),
+				CaughtUp:   prop.Str(ncText("CaughtUp")),
+				Close:      prop.Str(ncText("Close")),
+				Summary:    summary,
+				ReadCount:  prop.Str(ncText("ReadCount")),
+				Dismiss:    prop.Str(ncText("Dismiss")),
+				View:       prop.Str(ncText("View")),
 			},
 			OnIntent: func(intent notificationcenter.Intent) {
 				if d.reject.Peek() {

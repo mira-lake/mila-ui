@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/notificationcenter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,19 +21,17 @@ func TestBellButtonStandaloneToggleAndRollingNumericCount(t *testing.T) {
 	tt := tester(t, func() {
 		ui.Current().SetTheme(theme.Theme(false))
 		ui.Row().Style(st.Padding(16)).Children(func() {
-			notificationcenter.BellButton(notificationcenter.BellButtonOptions{
-				CountFunc:    count.Get,
-				ActiveFunc:   active.Get,
-				Label:        "待关注",
-				Tooltip:      "待关注会话",
-				Size:         button.Small,
-				Variant:      button.Quiet,
-				DisabledFunc: disabled.Get,
+			notificationcenter.BellButton(count.Get, notificationcenter.BellButtonOptions{
+				Active:  active.Get,
+				Label:   prop.Str("待关注"),
+				Tooltip: prop.Str("待关注会话"),
+				Size:    button.Small,
+				Variant: button.Quiet,
 				OnClick: func() {
 					clicks++
 					active.Set(!active.Peek())
 				},
-			})
+			}).Disabled(disabled)
 		})
 	}, 240, 120)
 
@@ -123,22 +122,18 @@ func TestBellButtonSizesAndAppearances(t *testing.T) {
 			tt := tester(t, func() {
 				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
 				ui.Row().Style(st.Padding(20)).Style(st.Gap(16)).Children(func() {
-					notificationcenter.BellButton(notificationcenter.BellButtonOptions{
-						Count:        5,
-						Active:       active,
-						Label:        "Default bell",
-						ReduceMotion: true,
+					notificationcenter.BellButton(5, notificationcenter.BellButtonOptions{
+						Active: prop.Flag(active),
+						Label:  prop.Str("Default bell"),
 					})
-					notificationcenter.BellButton(notificationcenter.BellButtonOptions{
-						Count:        12,
-						Active:       active,
-						Label:        "Compact bell",
-						Size:         button.Small,
-						Variant:      button.Quiet,
-						ReduceMotion: true,
+					notificationcenter.BellButton(12, notificationcenter.BellButtonOptions{
+						Active:  prop.Flag(active),
+						Label:   prop.Str("Compact bell"),
+						Size:    button.Small,
+						Variant: button.Quiet,
 					})
 				})
-			}, 320, 120)
+			}, 320, 120, true)
 
 			def, ok := tt.AccessByRole(ui.RoleButton, "Default bell")
 			if !ok || def.Bounds.W != 40 || def.Bounds.H != 40 {
@@ -159,20 +154,18 @@ func TestBellButtonPrimaryAndDangerVariantsPreserveSemanticInkAndBorder(t *testi
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
 			tok = (*theme.TokensOf().Peek())
 			ui.Row().Style(st.Padding(20)).Style(st.Gap(16)).Style(st.Background(tok.Surface.Canvas)).Children(func() {
-				notificationcenter.BellButton(notificationcenter.BellButtonOptions{
-					Label:        "Primary bell",
-					Variant:      button.Primary,
-					Size:         button.Small,
-					ReduceMotion: true,
+				notificationcenter.BellButton(0, notificationcenter.BellButtonOptions{
+					Label:   prop.Str("Primary bell"),
+					Variant: button.Primary,
+					Size:    button.Small,
 				})
-				notificationcenter.BellButton(notificationcenter.BellButtonOptions{
-					Label:        "Danger bell",
-					Variant:      button.Danger,
-					Size:         button.Small,
-					ReduceMotion: true,
+				notificationcenter.BellButton(0, notificationcenter.BellButtonOptions{
+					Label:   prop.Str("Danger bell"),
+					Variant: button.Danger,
+					Size:    button.Small,
 				})
 			})
-		}, 240, 120)
+		}, 240, 120, true)
 
 		img := tt.Image()
 		// Primary BellButton retains its Primary fill and paints bright OnPrimary icon ink rather than OnSecondary.

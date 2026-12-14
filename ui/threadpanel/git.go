@@ -217,7 +217,7 @@ func renderGitSummary(state *GitState, data GitData, o GitOptions, reduced bool)
 						choice := ui.NewSignal(currentBase)
 						picker.Select(choice, choices, picker.SelectOptions{
 							Variant: picker.SelectMinimal,
-							Label:   baseLabel,
+							Label:   prop.Str(baseLabel),
 							Query:   fieldSignal(&state.BaseQuery),
 							OnChange: func() {
 								defer state.Refresh()
@@ -440,12 +440,13 @@ func renderGitPickFiles(state *GitState, data GitData, o GitOptions) {
 						} else {
 							ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
 						}
-						diffviewer.DiffStats(diffviewer.DiffStatsOptions{
-							Added:    file.Added,
-							Deleted:  file.Deleted,
-							Status:   diffviewer.StatsComplete,
+						diffviewer.DiffStats(diffviewer.DiffCounts{
+							Added:   file.Added,
+							Deleted: file.Deleted,
+							Status:  diffviewer.StatsComplete,
+						}, diffviewer.DiffStatsOptions{
 							Variant:  diffviewer.StatsNumbers,
-							Label:    file.Path,
+							Label:    prop.Str(file.Path),
 							OmitZero: true,
 						}).Key("stats").Style(s.NoShrink(true))
 					})
@@ -517,12 +518,13 @@ func renderGitChangesBridge(state *GitState, data GitData, o GitOptions) {
 					Icon:  icons.FileDiff(),
 					Trailing: func() {
 						ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
-							diffviewer.DiffStats(diffviewer.DiffStatsOptions{
-								Added:    data.AddedLines,
-								Deleted:  data.DeletedLines,
-								Status:   diffviewer.StatsComplete,
+							diffviewer.DiffStats(diffviewer.DiffCounts{
+								Added:   data.AddedLines,
+								Deleted: data.DeletedLines,
+								Status:  diffviewer.StatsComplete,
+							}, diffviewer.DiffStatsOptions{
 								Variant:  diffviewer.StatsNumbers,
-								Label:    changesLabel,
+								Label:    prop.Str(changesLabel),
 								OmitZero: true,
 							}).Key("changes-stats")
 							chevron := icons.ChevronRight()
@@ -607,11 +609,13 @@ func renderGitCommits(state *GitState, data GitData, o GitOptions, content ui.El
 					ID:    itemID,
 					Title: subject,
 					Trailing: func() {
-						timer.RelativeTime(timer.RelativeTimeOptions{
-							Time:  ts,
-							Now:   now,
-							Label: dateLabel,
-						}).Key("time")
+						timer.RelativeTime(
+							func() time.Time { return ts },
+							func() time.Time { return now },
+							timer.RelativeTimeOptions{
+								Label: prop.Str(dateLabel),
+							},
+						).Key("time")
 					},
 					Actions: actionsFn,
 				})

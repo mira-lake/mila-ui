@@ -8,16 +8,78 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
-// TestToolbarExplicitParentWidth checks the host-controlled budget.
+// TestToolbarExplicitParentWidth checks the host-controlled static budget.
 func TestToolbarExplicitParentWidth(t *testing.T) {
-	testToolbarParentWidth(t, true, 0)
+	for _, chrome := range []bool{false, true} {
+		for _, align := range []toolbar.Align{toolbar.AlignStart, toolbar.AlignEnd} {
+			t.Run(fmt.Sprintf("chrome=%v/align=%d", chrome, align), func(t *testing.T) {
+				width := ui.NewSignal[float32](700)
+				var state toolbar.State
+				h := testkit.New(t, func() {
+					ui.Current().SetTheme(theme.Theme(true))
+					ui.DynamicOn(width.Get, func(w float32) {
+						ui.Column().Style(s.Width(w)).Children(func() {
+							toolbar.Toolbar(&state, []toolbar.Group{{ID: "actions", Items: []toolbar.Item{
+								{ID: "first", Label: "First long action"},
+								{ID: "second", Label: "Second long action"},
+								{ID: "third", Label: "Third long action"},
+							}}}, toolbar.Options{
+								Label:  prop.Str("Parent actions"),
+								Width:  w,
+								Chrome: chrome,
+								Align:  align,
+							})
+						})
+					})
+				}, testkit.WithSize(800, 400), testkit.WithReduceMotion(true))
+				tt := h.Tester
+				tt.SetLocale("en")
+				check := func(wantMore bool) {
+					t.Helper()
+					settleLayout(t, tt)
+					_, more := tt.AccessByRole(ui.RoleMenuButton, "More actions")
+					if more != wantMore {
+						t.Fatalf("explicit width=%g More=%v, want %v", width.Peek(), more, wantMore)
+					}
+					bar := mustAccess(t, tt, ui.RoleToolbar, "Parent actions")
+					for _, label := range []string{"First long action", "Second long action", "Third long action", "More actions"} {
+						role := ui.RoleButton
+						if label == "More actions" {
+							role = ui.RoleMenuButton
+						}
+						if a, ok := tt.AccessByRole(role, label); ok && (a.Bounds.X < bar.Bounds.X-.1 || a.Bounds.X+a.Bounds.W > bar.Bounds.X+bar.Bounds.W+.1) {
+							t.Fatalf("%q outside toolbar: %+v versus %+v", label, a.Bounds, bar.Bounds)
+						}
+					}
+				}
+				check(false)
+				first := mustAccess(t, tt, ui.RoleButton, "First long action")
+				last := mustAccess(t, tt, ui.RoleButton, "Third long action")
+				threshold := last.Bounds.X + last.Bounds.W - first.Bounds.X
+				if chrome {
+					threshold += 8
+				}
+				for _, w := range []float32{130, 160, 210, 300, 480, 700, 130} {
+					width.Set(w)
+					tt.Frame()
+					check(w < 480)
+				}
+				for _, delta := range []float32{-.25, 0, .25, -.125, .125} {
+					width.Set(threshold + delta)
+					tt.Frame()
+					check(delta < 0)
+				}
+			})
+		}
+	}
 }
 
-func testToolbarParentWidth(t *testing.T, explicit bool, defaultWidth float32) {
+func testToolbarParentWidth(t *testing.T, _ bool, defaultWidth float32) {
 	for _, chrome := range []bool{false, true} {
 		for _, align := range []toolbar.Align{toolbar.AlignStart, toolbar.AlignEnd} {
 			t.Run(fmt.Sprintf("chrome=%v/align=%d", chrome, align), func(t *testing.T) {
@@ -31,19 +93,13 @@ func testToolbarParentWidth(t *testing.T, explicit bool, defaultWidth float32) {
 							{ID: "second", Label: "Second long action"},
 							{ID: "third", Label: "Third long action"},
 						}}}, toolbar.Options{
-							Label: "Parent actions",
-							WidthFunc: func() float32 {
-								if explicit {
-									return width.Get()
-								}
-								return defaultWidth
-							},
-							Chrome:       chrome,
-							Align:        align,
-							ReduceMotion: true,
+							Label:  prop.Str("Parent actions"),
+							Width:  defaultWidth,
+							Chrome: chrome,
+							Align:  align,
 						})
 					})
-				}, testkit.WithSize(800, 400))
+				}, testkit.WithSize(800, 400), testkit.WithReduceMotion(true))
 				tt := h.Tester
 				tt.SetLocale("en")
 				settle := func() {
@@ -134,9 +190,9 @@ func TestToolbarImplicitWidthUsesLayoutBeforeAncestorScale(t *testing.T) {
 			toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{
 				{ID: "first", Label: "First action"},
 				{ID: "second", Label: "Second action"},
-			}}}, toolbar.Options{MoreLabel: "More", ReduceMotion: true})
+			}}}, toolbar.Options{MoreLabel: prop.Str("More")})
 		})
-	}, testkit.WithSize(520, 200))
+	}, testkit.WithSize(520, 200), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	for _, sc := range []float32{.9, .4, 1, .9} {
 		scale.Set(sc)

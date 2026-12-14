@@ -84,7 +84,7 @@ func TestSectionRowsInlineResetAndGroupReset(t *testing.T) {
 						enabled.Set(true)
 					},
 				}, func() {
-					toggle.Switch(enabled, toggle.SwitchOptions{Label: "Auto save", ReduceMotion: true})
+					toggle.Switch(enabled, toggle.SwitchOptions{Label: prop.Str("Auto save")})
 				})
 				sc.StackedRow(settings.StackedRowOptions{
 					Title:        "Tint strength",
@@ -416,7 +416,7 @@ func TestZeroLayoutShiftOnModifyAndReset(t *testing.T) {
 						ReduceMotion: true,
 						OnReset:      func() { enabled.Set(true) },
 					}, func() {
-						toggle.Switch(enabled, toggle.SwitchOptions{Label: "Auto save", ReduceMotion: true})
+						toggle.Switch(enabled, toggle.SwitchOptions{Label: prop.Str("Auto save")})
 					})
 					sc.StackedRow(settings.StackedRowOptions{
 						Title:        "Tint strength",
@@ -1017,7 +1017,7 @@ func TestBoundedSubNavContextSlotNestedAndSemanticTones(t *testing.T) {
 									ReduceMotion: true,
 									OnReset:      func() { subFlag.Set(false) },
 								}, func() {
-									toggle.Switch(subFlag, toggle.SwitchOptions{Label: "Enable custom gateway", ReduceMotion: true})
+									toggle.Switch(subFlag, toggle.SwitchOptions{Label: prop.Str("Enable custom gateway")})
 								})
 							})
 						})

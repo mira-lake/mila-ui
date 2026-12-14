@@ -27,9 +27,9 @@ func TestParticleRingLightIsContinuousAcrossATurn(t *testing.T) {
 			view := func() {
 				ui.Current().SetTheme(theme.Theme(true))
 				if sample.bar {
-					working.WorkingBar(working.BarOptions{Visible: true, Activity: working.ActivityParticleRing, Execution: working.ExecutionWorking, AnimateActivity: true})
+					working.WorkingBar(barData(working.BarData{Visible: true, Execution: working.ExecutionWorking, AnimateActivity: true}), working.BarOptions{Activity: working.ActivityParticleRing})
 				} else {
-					working.ParticleRing(working.ParticleRingOptions{Size: float32(sample.size), Phase: working.OrbWorking, Active: true})
+					working.ParticleRing(true, working.ParticleRingOptions{Size: float32(sample.size), Phase: phaseOf(working.OrbWorking)})
 				}
 			}
 			// Working starts at .35 rad and moves at .7 rad/s. Sample the
@@ -70,7 +70,7 @@ func TestParticleRingKeyedMountsKeepIndependentPoses(t *testing.T) {
 					} else if key == "paused" {
 						phase = working.OrbPaused
 					}
-					working.ParticleRing(working.ParticleRingOptions{Size: 72, Phase: phase, Active: true})
+					working.ParticleRing(true, working.ParticleRingOptions{Size: 72, Phase: phaseOf(phase)})
 				})
 			})
 		}
@@ -120,7 +120,7 @@ func TestParticleRingKeyedMountsKeepIndependentPoses(t *testing.T) {
 	tt.Frame()
 	fresh := newWindow(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
-		working.ParticleRing(working.ParticleRingOptions{Size: 72, Phase: working.OrbWorking, Active: true})
+		working.ParticleRing(true, working.ParticleRingOptions{Size: 72, Phase: phaseOf(working.OrbWorking)})
 	}, 72, 72)
 	if !bytes.Equal(encodeSubImage(t, tt.Image(), ui.Rect{W: 72, H: 72}), encodeSubImage(t, fresh.Image(), ui.Rect{W: 72, H: 72})) {
 		t.Fatal("a new mount reused the removed ring's pose")
@@ -133,14 +133,10 @@ func TestParticleRingResizeKeepsPoseAcrossPointDensities(t *testing.T) {
 	view := func(resizing bool) func() {
 		return func() {
 			ui.Current().SetTheme(theme.Theme(true))
-			working.ParticleRing(func() working.ParticleOrbOptions {
-				current := float32(144)
-				if resizing {
-					current = sizeValue.Get()
-				}
-
-				return working.ParticleRingOptions{Size: current, Phase: working.OrbThinking, Active: true}
-			})
+			ring := working.ParticleRing(true, working.ParticleRingOptions{Size: 144, Phase: phaseOf(working.OrbThinking)})
+			if resizing {
+				ring.Style(st.Width(sizeValue), st.Height(sizeValue))
+			}
 		}
 	}
 	resized, reference := newWindow(t, view(true), 144, 144), newWindow(t, view(false), 144, 144)
@@ -167,7 +163,7 @@ func TestParticleRingFitsSmallAndWideBoundsAtDeviceScale(t *testing.T) {
 			tt := newWindow(t, func() {
 				ui.Current().SetTheme(theme.Theme(true))
 				ui.Column().Style(st.Padding(padding)).Children(func() {
-					working.ParticleRing(working.ParticleRingOptions{Size: float32(size.height), Phase: working.OrbThinking}).
+					working.ParticleRing(false, working.ParticleRingOptions{Size: float32(size.height), Phase: phaseOf(working.OrbThinking)}).
 						Style(st.Width(float32(size.width)))
 				})
 			}, size.width+2*padding, size.height+2*padding)
@@ -207,13 +203,13 @@ func TestParticleRingStopsJustOutsideClipAndResumesHeldPose(t *testing.T) {
 		builds++
 		ui.Current().SetTheme(theme.Theme(true))
 		ui.Box().Style(st.Size(size, size), st.Overflow(st.Clip)).Children(func() {
-			working.ParticleRing(working.ParticleRingOptions{Size: size, Phase: working.OrbThinking, Active: true}).Style(st.Position(st.Absolute), st.Left(offsetValue), st.Top(0))
+			working.ParticleRing(true, working.ParticleRingOptions{Size: size, Phase: phaseOf(working.OrbThinking)}).Style(st.Position(st.Absolute), st.Left(offsetValue), st.Top(0))
 		})
 	}, 180, size)
 	region := ui.Rect{W: size, H: size}
 	reference := newWindow(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
-		working.ParticleRing(working.ParticleOrbOptions{Size: size, Phase: working.OrbThinking, Active: true})
+		working.ParticleRing(true, working.ParticleOrbOptions{Size: size, Phase: phaseOf(working.OrbThinking)})
 	}, 180, size)
 	tt.Advance(time.Second - refresh)
 	offset = size / 2
@@ -253,7 +249,7 @@ func TestParticleRingRemainsCircularAndOpenInEveryPhase(t *testing.T) {
 			t.Run(fmt.Sprintf("%d/%d", size, phase), func(t *testing.T) {
 				tt := newWindow(t, func() {
 					ui.Current().SetTheme(theme.Theme(true))
-					working.ParticleRing(working.ParticleRingOptions{Size: float32(size), Phase: phase, Active: true})
+					working.ParticleRing(true, working.ParticleRingOptions{Size: float32(size), Phase: phaseOf(phase)})
 				}, size, size)
 				for range 12 {
 					img := tt.Image()

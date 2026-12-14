@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -117,10 +118,11 @@ func renderDiffView(state *DiffViewState, file *ChangeFile, o DiffViewOptions) u
 		ui.Row().Key("diff-view-bar").Style(s.Width(s.Fill), s.Height(fileViewSubHeaderHeight), s.NoShrink(true), s.MinWidth(0), s.Padding(0, theme.SpaceControl), s.Gap(theme.SpaceMicro), s.Align(s.Center), s.Background(tok.Surface.Subtle), s.BorderColor(seamColor(tok)), s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
 			palette.DrawFile(file.Path, theme.IconSmall, theme.Tint{})
 			ui.Text(file.Path).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Secondary), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0)).Tooltip(file.Path)
-			diffviewer.DiffStats(diffviewer.DiffStatsOptions{
-				Added:    file.Added,
-				Deleted:  file.Deleted,
-				Status:   diffviewer.StatsComplete,
+			diffviewer.DiffStats(diffviewer.DiffCounts{
+				Added:   file.Added,
+				Deleted: file.Deleted,
+				Status:  diffviewer.StatsComplete,
+			}, diffviewer.DiffStatsOptions{
 				Variant:  diffviewer.StatsNumbers,
 				OmitZero: true,
 			}).Key("stats").Style(s.NoShrink(true))
@@ -167,15 +169,16 @@ func renderDiffView(state *DiffViewState, file *ChangeFile, o DiffViewOptions) u
 		}
 		reduced := motion.Reduced(o.ReduceMotion).Peek()
 		body.Children(func() {
-			diffviewer.DiffViewer(&state.Diff, diffviewer.Options{
-				Title:            file.Path,
-				Height:           max(fileViewMinBodyH, bodyH),
-				HideHeader:       true,
-				HideStatus:       true,
-				Frameless:        true,
-				ShowScopeContext: true,
-				ReduceMotion:     reduced,
-			}).Key("diff-viewer")
+			withPanelReduced(reduced, func() {
+				diffviewer.DiffViewer(&state.Diff, diffviewer.Options{
+					Title:            prop.Str(file.Path),
+					Height:           max(fileViewMinBodyH, bodyH),
+					HideHeader:       true,
+					HideStatus:       true,
+					Frameless:        true,
+					ShowScopeContext: true,
+				}).Key("diff-viewer")
+			}, s.Width(s.Fill), s.MinWidth(0))
 		})
 	})
 }

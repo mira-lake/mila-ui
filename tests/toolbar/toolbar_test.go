@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
@@ -72,12 +73,11 @@ func TestToolbarAdaptiveFitOverflowRestoreAndThresholdStability(t *testing.T) {
 		ui.Current().SetTheme(theme.Theme(true))
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
 			toolbar.Toolbar(&state, makeGroups(), toolbar.Options{
-				Label:        "Workspace actions",
-				ReduceMotion: true,
-				OnAction:     func(id string) { actions = append(actions, id) },
+				Label:    prop.Str("Workspace actions"),
+				OnAction: func(id string) { actions = append(actions, id) },
 			})
 		})
-	}, testkit.WithSize(760, 320))
+	}, testkit.WithSize(760, 320), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	tt.SetLocale("en")
 	settleLayout(t, tt)
@@ -145,46 +145,47 @@ func TestToolbarBadgesInlineGrowthOverflowPreservationAndSummaryNonConflation(t 
 	h := testkit.New(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
-			toolbar.Toolbar(&state, func() []toolbar.Group {
-				reviewBadge := badge.Item{
-					Count: reviewCount.Get(),
-					Tone:  badge.BadgeBrand,
-					Label: "Pending reviews",
-				}
-				runnerPresence := badge.PresenceOnline
-				if degraded.Get() {
-					runnerPresence = badge.PresenceDegraded
-				}
-				runnerBadge := badge.Item{
-					Presence: runnerPresence,
-					Dot:      true,
-					Anchor:   badge.BadgeBottomEnd,
-					Overlap:  badge.BadgeCircular,
-				}
-				releaseBadge := badge.Item{
-					Text:  "NEW",
-					Tone:  badge.BadgeAccent,
-					Label: "New release ready",
-				}
-				dis := disabledAlert.Get()
-				return []toolbar.Group{
-					{
-						ID: "ops",
-						Items: []toolbar.Item{
-							{ID: "overview", Label: "Overview", Icon: icons.TableProperties()},
-							{ID: "reviews", Label: "Reviews", Icon: icons.MessageSquare(), ShowLabel: true, Badge: &reviewBadge},
-							{ID: "runner", Label: "Runner health", Icon: icons.Terminal(), IconBadge: &runnerBadge, Busy: dis},
-							{ID: "release", Label: "Release notes", Icon: icons.Sparkles(), Badge: &releaseBadge, Disabled: dis},
+			ui.DynamicOn(summaryMode.Get, func(sum toolbar.OverflowSummary) {
+				toolbar.Toolbar(&state, func() []toolbar.Group {
+					reviewBadge := badge.Item{
+						Count: reviewCount.Get(),
+						Tone:  badge.BadgeBrand,
+						Label: "Pending reviews",
+					}
+					runnerPresence := badge.PresenceOnline
+					if degraded.Get() {
+						runnerPresence = badge.PresenceDegraded
+					}
+					runnerBadge := badge.Item{
+						Presence: runnerPresence,
+						Dot:      true,
+						Anchor:   badge.BadgeBottomEnd,
+						Overlap:  badge.BadgeCircular,
+					}
+					releaseBadge := badge.Item{
+						Text:  "NEW",
+						Tone:  badge.BadgeAccent,
+						Label: "New release ready",
+					}
+					dis := disabledAlert.Get()
+					return []toolbar.Group{
+						{
+							ID: "ops",
+							Items: []toolbar.Item{
+								{ID: "overview", Label: "Overview", Icon: icons.TableProperties()},
+								{ID: "reviews", Label: "Reviews", Icon: icons.MessageSquare(), ShowLabel: true, Badge: &reviewBadge},
+								{ID: "runner", Label: "Runner health", Icon: icons.Terminal(), IconBadge: &runnerBadge, Busy: dis},
+								{ID: "release", Label: "Release notes", Icon: icons.Sparkles(), Badge: &releaseBadge, Disabled: dis},
+							},
 						},
-					},
-				}
-			}, toolbar.Options{
-				Label:               "Operations",
-				OverflowSummaryFunc: summaryMode.Get,
-				ReduceMotion:        true,
+					}
+				}, toolbar.Options{
+					Label:           prop.Str("Operations"),
+					OverflowSummary: sum,
+				})
 			})
 		})
-	}, testkit.WithSize(640, 320))
+	}, testkit.WithSize(640, 320), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	tt.SetLocale("en")
 	settleLayout(t, tt)
@@ -323,12 +324,11 @@ func TestToolbarSharedStateSingleActivationSwitchAndDynamicOpenUpdates(t *testin
 					},
 				}
 			}, toolbar.Options{
-				Label:        "Session controls",
-				ReduceMotion: true,
-				OnAction:     func(id string) { actionCounts[id]++ },
+				Label:    prop.Str("Session controls"),
+				OnAction: func(id string) { actionCounts[id]++ },
 			})
 		})
-	}, testkit.WithSize(520, 340))
+	}, testkit.WithSize(520, 340), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	tt.SetLocale("en")
 	settleLayout(t, tt)
@@ -422,12 +422,11 @@ func TestToolbarPinnedRetentionSubmenuCascadeKeyboardAndFocusRecovery(t *testing
 				},
 			}
 			toolbar.Toolbar(&state, groups, toolbar.Options{
-				Label:        "Pipeline toolbar",
-				ReduceMotion: true,
-				OnAction:     func(id string) { dispatched = append(dispatched, id) },
+				Label:    prop.Str("Pipeline toolbar"),
+				OnAction: func(id string) { dispatched = append(dispatched, id) },
 			})
 		})
-	}, testkit.WithSize(620, 340))
+	}, testkit.WithSize(620, 340), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	tt.SetLocale("en")
 	settleLayout(t, tt)
@@ -478,11 +477,13 @@ func TestToolbarPinnedCompactFallbackAndChromeBudget(t *testing.T) {
 	calls := 0
 	h := testkit.New(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
-		toolbar.Toolbar(&state, []toolbar.Group{{ID: "actions", Items: []toolbar.Item{
-			{ID: "run", Label: "Run pipeline", Icon: icons.Play(), ShowLabel: true, Pinned: true, OnClick: func() { calls++ }},
-			{ID: "other", Label: "Secondary command", ShowLabel: true},
-		}}}, toolbar.Options{Label: "Actions", WidthFunc: width.Get, Chrome: true, ReduceMotion: true})
-	}, testkit.WithSize(640, 320))
+		ui.DynamicOn(width.Get, func(w float32) {
+			toolbar.Toolbar(&state, []toolbar.Group{{ID: "actions", Items: []toolbar.Item{
+				{ID: "run", Label: "Run pipeline", Icon: icons.Play(), ShowLabel: true, Pinned: true, OnClick: func() { calls++ }},
+				{ID: "other", Label: "Secondary command", ShowLabel: true},
+			}}}, toolbar.Options{Label: prop.Str("Actions"), Width: w, Chrome: true})
+		})
+	}, testkit.WithSize(640, 320), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	tt.SetLocale("en")
 	full := mustAccess(t, tt, ui.RoleButton, "Run pipeline").Bounds.W
@@ -527,8 +528,8 @@ func TestToolbarChildMenuContentWidthAndOverride(t *testing.T) {
 				}
 				h := testkit.New(t, func() {
 					ui.Current().SetTheme(theme.Theme(false))
-					toolbar.Toolbar(nil, []toolbar.Group{{ID: "targets", Items: []toolbar.Item{{ID: "target", Label: "Target", Icon: icons.Folder(), ShowLabel: true, Children: []menu.MenuGroup{{ID: "env", Label: "Environment", Items: []menu.Entry{{ID: "stage", Label: "Staging", Checked: checked}}}}}}}}, toolbar.Options{Width: w, MenuWidth: requested, ReduceMotion: true, OnAction: func(string) {}})
-				}, testkit.WithSize(720, 400))
+					toolbar.Toolbar(nil, []toolbar.Group{{ID: "targets", Items: []toolbar.Item{{ID: "target", Label: "Target", Icon: icons.Folder(), ShowLabel: true, Children: []menu.MenuGroup{{ID: "env", Label: "Environment", Items: []menu.Entry{{ID: "stage", Label: "Staging", Checked: checked}}}}}}}}, toolbar.Options{Width: w, MenuWidth: requested, OnAction: func(string) {}})
+				}, testkit.WithSize(720, 400), testkit.WithReduceMotion(true))
 				tt := h.Tester
 				tt.SetLocale("en")
 				if overflow {
@@ -563,7 +564,7 @@ func TestToolbarFilterSelectionStaysInsideTheHitTarget(t *testing.T) {
 				toolbar.Toolbar(nil, []toolbar.Group{{ID: "events", Items: []toolbar.Item{{
 					ID: "thought", Label: "Thinking", Checked: active, Variant: toolbar.VariantFilter,
 					Badge: &badge.Item{Count: 117, Max: badge.BadgeNoMax},
-				}}}}, toolbar.Options{Label: "Categories"})
+				}}}}, toolbar.Options{Label: prop.Str("Categories")})
 			}, testkit.WithSize(360, 120), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
 			tt := h.Tester
 			tt.MoveTo(ui.Point{X: 340, Y: 95})
@@ -600,17 +601,21 @@ func TestToolbarSubmenuFitUsesItsRenderedChevron(t *testing.T) {
 	// Children take precedence over switch behavior in both placements.
 	switchFlag := ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		toolbar.Toolbar(nil, func() []toolbar.Group {
-			return []toolbar.Group{{Items: []toolbar.Item{
-				{ID: "target", Label: "Execution target", Checked: checked, Switch: switchFlag.Get(),
-					Children: []menu.MenuGroup{{ID: "env", Items: []menu.Entry{{ID: "prod", Label: "Production"}}}}},
-			}}}
-		}, toolbar.Options{WidthFunc: width.Get, MoreLabel: "More", ReduceMotion: true})
-	}, testkit.WithSize(400, 240))
+		ui.Column().Style(s.Dynamic(func() s.Attr { return s.Width(width.Get()) })).Children(func() {
+			toolbar.Toolbar(nil, func() []toolbar.Group {
+				return []toolbar.Group{{Items: []toolbar.Item{
+					{ID: "target", Label: "Execution target", Checked: checked, Switch: switchFlag.Get(),
+						Children: []menu.MenuGroup{{ID: "env", Items: []menu.Entry{{ID: "prod", Label: "Production"}}}}},
+				}}}
+			}, toolbar.Options{MoreLabel: prop.Str("More")})
+		})
+	}, testkit.WithSize(400, 240), testkit.WithReduceMotion(true))
 	tt := h.Tester
+	settleLayout(t, tt)
 	width.Set(mustAccess(t, tt, ui.RoleMenuButton, "Execution target").Bounds.W)
 	switchFlag.Set(true)
 	tt.Frame()
+	settleLayout(t, tt)
 	mustAccess(t, tt, ui.RoleMenuButton, "Execution target")
 	if _, ok := tt.AccessByRole(ui.RoleMenuButton, "More"); ok {
 		t.Fatal("submenu overflowed because its unused switch track was measured")

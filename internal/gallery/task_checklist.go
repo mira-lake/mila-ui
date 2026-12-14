@@ -59,15 +59,30 @@ func (d *taskChecklistDemo) setCurrent(phase status.State) {
 	d.States.Set(new(states))
 }
 
-func checklistHeader(language string, narrow bool) checklist.TaskChecklistOptions {
-	o := checklist.TaskChecklistOptions{Title: galleryText(language, "checklistTitle"), Description: galleryText(language, "checklistDescription"), ShowSummary: true}
-	if narrow {
-		o.Title, o.Description = galleryText(language, "checklistNarrowTitle"), ""
-	}
-	return o
+type taskChecklistSpec struct {
+	checklist.TaskChecklistOptions
+	TitleText, DescText string
+	Items               []checklist.TaskChecklistItem
+	ReduceMotion        bool
 }
 
-func checklistOptions(d *taskChecklistDemo, language string, narrow bool) checklist.TaskChecklistOptions {
+func checklistHeader(language string, narrow bool) taskChecklistSpec {
+	title, desc := galleryText(language, "checklistTitle"), galleryText(language, "checklistDescription")
+	if narrow {
+		title, desc = galleryText(language, "checklistNarrowTitle"), ""
+	}
+	return taskChecklistSpec{
+		TaskChecklistOptions: checklist.TaskChecklistOptions{
+			Title:       prop.Str(title),
+			Description: prop.Str(desc),
+			ShowSummary: true,
+		},
+		TitleText: title,
+		DescText:  desc,
+	}
+}
+
+func checklistOptions(d *taskChecklistDemo, language string, narrow bool) taskChecklistSpec {
 	o := checklistHeader(language, narrow)
 	o.ReduceMotion = d.Reduced.Get()
 	states, details, actions := *d.States.Get(), d.Details.Get(), d.Actions.Get()
@@ -104,9 +119,9 @@ func checklistDemoCode(d *taskChecklistDemo, language string, narrow bool) strin
 	})
 }
 
-func checklistCode(o checklist.TaskChecklistOptions) string {
+func checklistCode(o taskChecklistSpec) string {
 	var b strings.Builder
-	fmt.Fprintf(&b, "checklist.TaskChecklist(checklist.TaskChecklistOptions{\n    Title: %q, Description: %q,\n    ShowSummary: %t, ReduceMotion: %t,\n    Items: []checklist.TaskChecklistItem{\n", o.Title, o.Description, o.ShowSummary, o.ReduceMotion)
+	b.WriteString("checklist.TaskChecklist([]checklist.TaskChecklistItem{\n")
 	for _, item := range o.Items {
 		symbol := "status.StatusUnknown"
 		for _, spec := range indicatorSpecs {
@@ -114,13 +129,16 @@ func checklistCode(o checklist.TaskChecklistOptions) string {
 				symbol = spec.Symbol
 			}
 		}
-		fmt.Fprintf(&b, "        {ID: %q, Title: %q,\n            Detail: %q, State: %s, ActionLabel: %q},\n", item.ID, item.Title, item.Detail, symbol, item.ActionLabel)
+		fmt.Fprintf(&b, "    {ID: %q, Title: %q,\n        Detail: %q, State: %s, ActionLabel: %q},\n", item.ID, item.Title, item.Detail, symbol, item.ActionLabel)
 	}
-	b.WriteString("    },\n")
+	fmt.Fprintf(&b, "}, checklist.TaskChecklistOptions{\n    Title: prop.Str(%q), Description: prop.Str(%q),\n    ShowSummary: %t,\n", o.TitleText, o.DescText, o.ShowSummary)
 	if o.OnAction != nil {
 		b.WriteString("    OnAction: inspectOriginalTask, // receives the original item ID; does not complete it\n")
 	}
 	b.WriteString("}).Key(taskGroupWindowKey)")
+	if o.ReduceMotion {
+		return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(b.String(), "\n", "\n    ") + "\n})"
+	}
 	return b.String()
 }
 
@@ -144,11 +162,15 @@ func (f *taskChecklistFamily) detail(locale string, module bool) documentDetail 
 			Title: galleryText(locale, titleKey),
 			Preview: func(_ float32) {
 				language := ui.Current().Locale()
-				o := checklistHeader(language, narrow)
-				o.ItemsFunc = func() []checklist.TaskChecklistItem { return checklistOptions(d, language, narrow).Items }
-				o.ReduceMotionFunc = d.Reduced.Get
-				o.OnAction = func(id string) { d.LastID.Set(id) }
-				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(limit), style.MinWidth(0)).Children(func() { checklist.TaskChecklist(o) })
+				spec := checklistHeader(language, narrow)
+				opts := spec.TaskChecklistOptions
+				opts.OnAction = func(id string) { d.LastID.Set(id) }
+				items := func() []checklist.TaskChecklistItem { return checklistOptions(d, language, narrow).Items }
+				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(limit), style.MinWidth(0)).Children(func() {
+					galleryWithReduced(d.Reduced, func() {
+						checklist.TaskChecklist(items, opts)
+					}, style.Width(style.Fill), style.MinWidth(0))
+				})
 			},
 			Settings: func() {
 				c := ui.Current()

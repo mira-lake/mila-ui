@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -110,7 +111,7 @@ func (d *fileHistoryReader) render(prefs *toolCallIconSettings) {
 	text := func(key string, args ...map[string]any) string { return galleryText(c.Locale(), key, args...) }
 	ui.Column().Style(s.Width(s.Fill), s.MaxWidth(780), s.MinWidth(0), s.Gap(8)).Children(func() {
 		ui.Text(text("callFileScope", map[string]any{"files": len(menuFiles.paths), "reads": menuFiles.readCalls, "edits": menuFiles.editCalls})).Style(s.FontSize(12), s.TextColor(s.Palette.TextMuted))
-		picker.Select(d.path, menuFiles.paths, picker.SelectOptions{Label: text("callFileSelect"), Query: d.query})
+		picker.Select(d.path, menuFiles.paths, picker.SelectOptions{Label: prop.Str(text("callFileSelect")), Query: d.query})
 		ui.DynamicOn(d.path.Get, func(path string) {
 			indices := menuFiles.byPath[path]
 			var totals groupCounts

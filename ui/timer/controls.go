@@ -1,14 +1,16 @@
 package timer
 
 import (
+	"time"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -16,13 +18,10 @@ import (
 // their actions. Start resumes Paused and starts/restarts Idle/Finished/Overdue;
 // Pause is offered for Running/Ending. Unknown disables Start/Pause. Labels
 // optionally override localized action names. The host owns all state changes.
-// Optional *Func fields override their static counterparts reactively when non-nil.
+// Configure reduced motion via theme.WithReducedMotion or motion.Adopt.
 type ControlOptions struct {
-	OnStart, OnPause, OnReset                      func()
-	StartLabel, PauseLabel, ResetLabel             string
-	StartLabelFunc, PauseLabelFunc, ResetLabelFunc func() string
-	ReduceMotion                                   bool
-	ReduceMotionFunc                               func() bool
+	OnStart, OnPause, OnReset          func()
+	StartLabel, PauseLabel, ResetLabel prop.Text
 }
 
 func controlButtonSize(sz Size) button.Size {
@@ -39,25 +38,17 @@ func controlButtonSize(sz Size) button.Size {
 // Controls composes a Timer with stable native start/pause and reset buttons.
 // Tab, Enter and Space retain native behavior. The timer itself is not focusable.
 // The row wraps on narrow hosts; each readout keeps its intrinsic width.
-func Controls(o Options, actions ControlOptions) ui.Element {
+func Controls(duration func() time.Duration, o Options, actions ControlOptions) ui.Element {
 	c := ui.Current()
-	readStatus, _, _ := readers.Initial(o.Status, o.StatusFunc)
-	readSize, sizeDyn, initSize := readers.Initial(o.Size, o.SizeFunc)
-	readDisabled, _, _ := readers.InitialBool(o.Disabled, o.DisabledFunc)
-	readStartLabel, _, _ := readers.InitialString(actions.StartLabel, actions.StartLabelFunc)
-	readPauseLabel, _, _ := readers.InitialString(actions.PauseLabel, actions.PauseLabelFunc)
-	readResetLabel, _, _ := readers.InitialString(actions.ResetLabel, actions.ResetLabelFunc)
-	reduced := mount.Reduced(actions.ReduceMotion, actions.ReduceMotionFunc)
+	readStatus := statusReader(o.Status)
 
 	activeMemo := ui.NewMemo(func() bool {
 		st := readStatus()
 		return st == Running || st == Ending
 	})
 	var phaseGen uint64
-	ui.Watch(activeMemo.Get, func(cur, prev bool) {
-		if cur != prev {
-			phaseGen++
-		}
+	ui.Watch(activeMemo.Get, func(_, _ bool) {
+		phaseGen++
 	})
 
 	row := ui.Row().Style(
@@ -65,13 +56,37 @@ func Controls(o Options, actions ControlOptions) ui.Element {
 		s.Gap(theme.SpaceInline),
 		s.Align(s.Center),
 	)
-	rowProbe := paintutil.NewHostProbe(false, nil, nil)
-	rowProbe.AttachLeaf(row)
+	rowDis := paintutil.DisabledProbe(row)
+	btnSize := controlButtonSize(o.Size)
 
-	buildButtons := func(btnSize button.Size) {
+	bindActionButton := func(btn ui.Element, checkPhase bool, disabled func() bool, onActivate func()) {
+		var capture func() func() bool
+		if checkPhase {
+			capture = func() func() bool {
+				ui.Flush()
+				startGen := phaseGen
+				startActive := activeMemo.Peek()
+				return func() bool {
+					ui.Flush()
+					return phaseGen == startGen && activeMemo.Peek() == startActive
+				}
+			}
+		}
+		blocked := mount.GuardTargetRelease(btn, nil, capture)
+		btn.OnClick(func() {
+			if blocked() || paintutil.DisabledNow(row, rowDis) || (disabled != nil && ui.Untrack(disabled)) {
+				return
+			}
+			onActivate()
+		})
+	}
+
+	row.Children(func() {
+		Timer(duration, o)
+
 		toggleDisabled := func() bool {
 			st := readStatus()
-			if readDisabled() || st >= Unknown {
+			if st >= Unknown {
 				return true
 			}
 			if st == Running || st == Ending {
@@ -82,12 +97,12 @@ func Controls(o Options, actions ControlOptions) ui.Element {
 		toggleLabel := func() string {
 			st := readStatus()
 			if st == Running || st == Ending {
-				if l := readPauseLabel(); l != "" {
+				if l := prop.ReadText(actions.PauseLabel); l != "" {
 					return l
 				}
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "timerPause", nil)
 			}
-			if l := readStartLabel(); l != "" {
+			if l := prop.ReadText(actions.StartLabel); l != "" {
 				return l
 			}
 			if st == Paused {
@@ -102,27 +117,18 @@ func Controls(o Options, actions ControlOptions) ui.Element {
 			return icons.Play()
 		}
 
-		toggleStyle := button.Style{
-			Size:     btnSize,
-			IconOnly: true,
-		}
 		toggle := button.Button(toggleLabel, button.Options{
-			Icon:  toggleIcon,
-			Style: toggleStyle,
+			Icon: toggleIcon,
+			Style: button.Style{
+				Size:     btnSize,
+				IconOnly: true,
+			},
 		}).Disabled(toggleDisabled)
+
 		// Keep focus on the same button across phase changes. A pointer release
-		// must not turn a press on Pause into Start if the countdown expired, nor
-		// fire after same-turn ancestor disable or sibling capture theft.
-		toggleGuard := mount.GuardPress(toggle, rowProbe, func() uint64 { return phaseGen }, func() bool {
-			if rowProbe.Peek() {
-				return true
-			}
-			return ui.Untrack(toggleDisabled)
-		})
-		toggle.OnClick(func() {
-			if !toggleGuard.AllowClick() {
-				return
-			}
+		// must not turn a press on Pause into Start if the countdown expired
+		// mid-press, nor fire after same-turn ancestor disable or capture theft.
+		bindActionButton(toggle, true, toggleDisabled, func() {
 			if activeMemo.Peek() {
 				if actions.OnPause != nil {
 					actions.OnPause()
@@ -132,49 +138,23 @@ func Controls(o Options, actions ControlOptions) ui.Element {
 			}
 		})
 
-		resetDisabled := func() bool {
-			return readDisabled() || actions.OnReset == nil
-		}
 		resetLabel := func() string {
-			if l := readResetLabel(); l != "" {
+			if l := prop.ReadText(actions.ResetLabel); l != "" {
 				return l
 			}
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "timerReset", nil)
 		}
-		resetStyle := button.Style{
+		resetBtn := button.IconButton(resetLabel, icons.RotateCcw(), button.Style{
 			Size: btnSize,
-		}
-		resetBtn := button.IconButton(resetLabel, icons.RotateCcw(), resetStyle).Disabled(resetDisabled)
-		resetGuard := mount.GuardPress(resetBtn, rowProbe, nil, func() bool {
-			if rowProbe.Peek() {
-				return true
-			}
-			return ui.Untrack(resetDisabled)
 		})
-		resetBtn.OnClick(func() {
-			if !resetGuard.AllowClick() {
-				return
-			}
+		if actions.OnReset == nil {
+			resetBtn.Disabled(true)
+		}
+		bindActionButton(resetBtn, false, func() bool { return actions.OnReset == nil }, func() {
 			if actions.OnReset != nil {
 				actions.OnReset()
 			}
 		})
-	}
-
-	row.Children(func() {
-		Timer(o)
-		mountActions := func() {
-			if sizeDyn {
-				mount.Keyed(func() button.Size { return controlButtonSize(readSize()) }, buildButtons)
-			} else {
-				buildButtons(controlButtonSize(initSize))
-			}
-		}
-		if actions.ReduceMotion || actions.ReduceMotionFunc != nil {
-			theme.WithReducedMotion(reduced, mountActions).Style(s.Direction(s.Horizontal), s.Gap(theme.SpaceInline), s.Align(s.Center))
-		} else {
-			mountActions()
-		}
 	})
 
 	return row

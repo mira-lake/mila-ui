@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -40,41 +41,41 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 				ui.Text("feat/session-nav")
 			})
 			sidebar.WorktreeHoverCard(wtRow, sidebar.WorktreeHoverCardOptions{
-				ID:            "wt-1",
-				Scope:         &scope,
-				DisabledFunc:  disabled.Get,
-				ReduceMotion:  true,
-				Branch:        "feat/session-nav",
-				SyncSummary:   "3 commits ahead",
-				ChangeSummary: "4 uncommitted files",
-				SessionCount:  2,
-				RunningCount:  1,
-				ActiveShells:  []string{"zsh"},
-				Node:          "node-west-01",
-				Path:          "/srv/worktrees/session-nav",
+				ID:              "wt-1",
+				Scope:           &scope,
+				SuppressPreview: disabled.Get,
+				Branch:          prop.Str("feat/session-nav"),
+				SyncSummary:     prop.Str("3 commits ahead"),
+				ChangeSummary:   prop.Str("4 uncommitted files"),
+				SessionCount:    func() int { return 2 },
+				RunningCount:    func() int { return 1 },
+				ActiveShells:    func() []string { return []string{"zsh"} },
+				Node:            prop.Str("node-west-01"),
+				Path:            prop.Str("/srv/worktrees/session-nav"),
 			})
 
 			sessRow := ui.ButtonBase().Style(s.Width(240), s.Height(34)).Label("Routing session").Children(func() {
 				ui.Text("Routing session")
 			})
 			sidebar.SessionHoverCard(sessRow, sidebar.SessionHoverCardOptions{
-				ID:             "sess-1",
-				Scope:          &scope,
-				DisabledFunc:   disabled.Get,
-				ReduceMotion:   true,
-				Program:        "Agent",
-				Title:          "Routing session",
-				Runtime:        status.RuntimeAgent,
-				Status:         sidebar.SessionStatus{Tone: status.SessionRunning, Unread: true, QueuePaused: true},
-				WorktreeBranch: "feat/session-nav",
-				Fields:         fields,
-				Workers:        workers,
-				ActiveWorkers:  3,
-				FamilyWorkers:  12,
+				ID:              "sess-1",
+				Scope:           &scope,
+				SuppressPreview: disabled.Get,
+				Program:         prop.Str("Agent"),
+				Title:           prop.Str("Routing session"),
+				Runtime:         func() status.SessionRuntimeKind { return status.RuntimeAgent },
+				Status: func() sidebar.SessionStatus {
+					return sidebar.SessionStatus{Tone: status.SessionRunning, Unread: true, QueuePaused: true}
+				},
+				WorktreeBranch: prop.Str("feat/session-nav"),
+				Fields:         func() []sidebar.SessionHoverField { return fields },
+				Workers:        func() []sidebar.SessionHoverWorker { return workers },
+				ActiveWorkers:  func() int { return 3 },
+				FamilyWorkers:  func() int { return 12 },
 				OnOpenFamily:   func() { familyClicks++ },
 			})
 		})
-	}, testkit.WithoutTheme(), testkit.WithSize(760, 520)).Tester
+	}, testkit.WithoutTheme(), testkit.WithSize(760, 520), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
 
 	// 1. Hover Worktree row for slow dwell (380ms) and verify all 4 intelligence facts + Shell tag.
@@ -159,20 +160,23 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 					ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(12), s.Background(tok.Surface.Canvas)).Children(func() {
 						ui.Box().Style(s.Width(340)).Children(func() {
 							sidebar.SessionHoverCardContent(sidebar.SessionHoverCardOptions{
-								Program: "Agent", Title: "Session", Runtime: status.RuntimeAgent,
-								Status: sidebar.SessionStatus{Tone: status.SessionRunning, QueuePaused: true},
-								Fields: fields, Workers: workers[:2], ActiveWorkers: 2, FamilyWorkers: 8,
-								ReduceMotion: true, OnOpenFamily: func() {},
+								Program: prop.Str("Agent"), Title: prop.Str("Session"), Runtime: func() status.SessionRuntimeKind { return status.RuntimeAgent },
+								Status: func() sidebar.SessionStatus {
+									return sidebar.SessionStatus{Tone: status.SessionRunning, QueuePaused: true}
+								},
+								Fields: func() []sidebar.SessionHoverField { return fields }, Workers: func() []sidebar.SessionHoverWorker { return workers[:2] },
+								ActiveWorkers: func() int { return 2 }, FamilyWorkers: func() int { return 8 },
+								OnOpenFamily: func() {},
 							})
 						})
 						ui.Box().Style(s.Width(320)).Children(func() {
 							sidebar.WorktreeHoverCardContent(sidebar.WorktreeHoverCardOptions{
-								Branch: "main", SyncSummary: "Up to date", Clean: true,
-								SessionCount: 1, Node: "node-1", Path: "/srv/app",
+								Branch: prop.Str("main"), SyncSummary: prop.Str("Up to date"), Clean: prop.True,
+								SessionCount: func() int { return 1 }, Node: prop.Str("node-1"), Path: prop.Str("/srv/app"),
 							})
 						})
 					})
-				}, testkit.WithoutTheme(), testkit.WithSize(720, 420)).Tester
+				}, testkit.WithoutTheme(), testkit.WithSize(720, 420), testkit.WithReduceMotion(true)).Tester
 				snap.SetLocale("en")
 				if !snap.HasText("Open related tasks panel") || !snap.HasText("Working tree clean") {
 					t.Fatal("static hover card content failed to render")
@@ -198,13 +202,13 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 				ui.Text("Read-only row")
 			})
 			sidebar.SessionHoverCard(row, sidebar.SessionHoverCardOptions{
-				ID: "ro-1", Scope: &roScope, ReduceMotion: true,
-				Program: "Agent", Title: "Read-only session", Runtime: status.RuntimeAgent,
-				Status: sidebar.SessionStatus{Tone: status.SessionIdle},
-				Fields: fields,
+				ID: "ro-1", Scope: &roScope,
+				Program: prop.Str("Agent"), Title: prop.Str("Read-only session"), Runtime: func() status.SessionRuntimeKind { return status.RuntimeAgent },
+				Status: func() sidebar.SessionStatus { return sidebar.SessionStatus{Tone: status.SessionIdle} },
+				Fields: func() []sidebar.SessionHoverField { return fields },
 			})
 		})
-	}, testkit.WithoutTheme(), testkit.WithSize(720, 320)).Tester
+	}, testkit.WithoutTheme(), testkit.WithSize(720, 320), testkit.WithReduceMotion(true)).Tester
 	roTT.SetLocale("en")
 	if b, ok := roTT.Find("Read-only row"); ok {
 		roTT.MoveTo(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
@@ -274,30 +278,28 @@ func TestSidebarHoverCardsTooltipDelayScalingAndFloor(t *testing.T) {
 						ui.Text("wt/delay")
 					})
 					sidebar.WorktreeHoverCard(wtRow, sidebar.WorktreeHoverCardOptions{
-						ID:           "wt-delay",
-						Scope:        &scope,
-						OpenDelay:    tc.openDelay,
-						ReduceMotion: true,
-						Branch:       "wt/delay",
-						SyncSummary:  "Up to date",
-						Clean:        true,
+						ID:          "wt-delay",
+						Scope:       &scope,
+						OpenDelay:   tc.openDelay,
+						Branch:      prop.Str("wt/delay"),
+						SyncSummary: prop.Str("Up to date"),
+						Clean:       prop.True,
 					})
 
 					sessRow := ui.ButtonBase().Style(s.Width(240), s.Height(34)).Label("Delayed session").Children(func() {
 						ui.Text("Delayed session")
 					})
 					sidebar.SessionHoverCard(sessRow, sidebar.SessionHoverCardOptions{
-						ID:           "sess-delay",
-						Scope:        &scope,
-						OpenDelay:    tc.openDelay,
-						ReduceMotion: true,
-						Program:      "Agent",
-						Title:        "Delayed session",
-						Runtime:      status.RuntimeAgent,
-						Status:       sidebar.SessionStatus{Tone: status.SessionRunning},
+						ID:        "sess-delay",
+						Scope:     &scope,
+						OpenDelay: tc.openDelay,
+						Program:   prop.Str("Agent"),
+						Title:     prop.Str("Delayed session"),
+						Runtime:   func() status.SessionRuntimeKind { return status.RuntimeAgent },
+						Status:    func() sidebar.SessionStatus { return sidebar.SessionStatus{Tone: status.SessionRunning} },
 					})
 				})
-			}, testkit.WithoutTheme(), testkit.WithSize(720, 420)).Tester
+			}, testkit.WithoutTheme(), testkit.WithSize(720, 420), testkit.WithReduceMotion(true)).Tester
 			tt.SetLocale("en")
 
 			wtBounds, ok := tt.Find("wt/delay")
@@ -350,18 +352,17 @@ func TestSidebarHoverCardZeroPlacementDefaultsToEndStart(t *testing.T) {
 					ui.Text("Session Row")
 				})
 				el := sidebar.SessionHoverCard(row, sidebar.SessionHoverCardOptions{
-					ID:           "sess-default-placement",
-					Scope:        &scope,
-					Placement:    placement,
-					ReduceMotion: true,
-					Program:      "Agent",
-					Title:        "Session Row",
-					Runtime:      status.RuntimeAgent,
-					Status:       sidebar.SessionStatus{Tone: status.SessionRunning},
+					ID:        "sess-default-placement",
+					Scope:     &scope,
+					Placement: placement,
+					Program:   prop.Str("Agent"),
+					Title:     prop.Str("Session Row"),
+					Runtime:   func() status.SessionRuntimeKind { return status.RuntimeAgent },
+					Status:    func() sidebar.SessionStatus { return sidebar.SessionStatus{Tone: status.SessionRunning} },
 				})
 				cardReader = el
 			})
-		}, testkit.WithoutTheme(), testkit.WithSize(800, 420)).Tester
+		}, testkit.WithoutTheme(), testkit.WithSize(800, 420), testkit.WithReduceMotion(true)).Tester
 		tt.SetLocale("en")
 		row, ok := tt.AccessByRole(ui.RoleButton, "Session Row")
 		if !ok {

@@ -315,10 +315,9 @@ func TestTabsDisabledMissingSelectionAndOverflow(t *testing.T) {
 					}
 					return items
 				}, tabs.Options{
-					MaxTabWidth:  width - 24,
-					DisabledFunc: disabled.Get,
-					OnClose:      func(string) { closes++ },
-				})
+					MaxTabWidth: width - 24,
+					OnClose:     func(string) { closes++ },
+				}).Disabled(disabled)
 			})
 		}, testkit.WithSize(width, 300))
 
@@ -468,9 +467,9 @@ func TestTabsTooltipOnlyForClippedLabelOrAttention(t *testing.T) {
 				{ID: "short", Label: "Overview"},
 				{ID: "attention", Label: "Plan", Attention: notice},
 				{ID: "long", Label: title},
-			}, tabs.Options{MaxTabWidth: 110, ReduceMotion: true})
+			}, tabs.Options{MaxTabWidth: 110})
 		})
-	}, testkit.WithSize(390, 300))
+	}, testkit.WithSize(390, 300), testkit.WithReduceMotion(true))
 
 	h.Key(0, ui.KeyTab)
 	if !h.Focused("Overview") {

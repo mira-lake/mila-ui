@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -30,13 +31,15 @@ func TestSelectionMotionTracesAndReverses(t *testing.T) {
 			reduced := ui.NewSignal(false)
 			role := ui.RoleComboBox
 			h := testkit.New(t, func() {
-				o := picker.SelectOptions{Label: "Tags", ReduceMotionFunc: reduced.Get}
+				o := picker.SelectOptions{Label: prop.Str("Tags")}
 				if tc.popup {
 					role = ui.RolePopUpButton
 					o.Query, o.PopupSearch = ui.NewSignal(""), true
 				}
-				ui.Column().Style(s.Width(280)).Children(func() {
-					picker.MultiSelect(ids, choices, picker.MultiSelectOptions{SelectOptions: o})
+				theme.WithReducedMotion(reduced, func() {
+					ui.Column().Style(s.Width(280)).Children(func() {
+						picker.MultiSelect(ids, choices, picker.MultiSelectOptions{SelectOptions: o})
+					})
 				})
 			}, testkit.WithMode(tc.mode), testkit.WithSize(300, 300))
 			patch := func(label string) []color.RGBA {
@@ -101,7 +104,7 @@ func TestSelectionMotionOnlyRunsOnVisibleStableRows(t *testing.T) {
 	choices := ui.NewSignalFunc(rows, nil)
 	ids := ui.NewSignalFunc([]string(nil), slices.Equal)
 	h := testkit.New(t, func() {
-		picker.MultiSelect(ids, choices, picker.MultiSelectOptions{SelectOptions: picker.SelectOptions{Label: "Tags"}})
+		picker.MultiSelect(ids, choices, picker.MultiSelectOptions{SelectOptions: picker.SelectOptions{Label: prop.Str("Tags")}})
 	}, testkit.WithSize(320, 230))
 	pickerClickRole(t, h.Tester, ui.RoleComboBox, "Tags")
 	h.SettleMotion(240 * time.Millisecond)
@@ -142,8 +145,10 @@ func TestTreeSelectionMotionCascadeAndReduced(t *testing.T) {
 	var state picker.TreeSelectState
 	state.SetExpanded("group", true)
 	h := testkit.New(t, func() {
-		picker.TreeMultiSelect(ids, &state, nodes, picker.TreeMultiSelectOptions{
-			TreeSelectOptions: picker.TreeSelectOptions{Label: "Tree", ReduceMotionFunc: reduced.Get}, Cascade: true,
+		theme.WithReducedMotion(reduced, func() {
+			picker.TreeMultiSelect(ids, &state, nodes, picker.TreeMultiSelectOptions{
+				TreeSelectOptions: picker.TreeSelectOptions{Label: prop.Str("Tree")}, Cascade: true,
+			})
 		})
 	}, testkit.WithSize(360, 420), testkit.WithMode(theme.AppearanceBlack))
 	pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Tree")
@@ -206,7 +211,7 @@ func TestTreeSelectionMotionWorkFollowsViewport(t *testing.T) {
 	state.SetExpanded("group", true)
 	h := testkit.New(t, func() {
 		picker.TreeMultiSelect(ids, state, nodes, picker.TreeMultiSelectOptions{
-			TreeSelectOptions: picker.TreeSelectOptions{Label: "Tree"}, Cascade: true,
+			TreeSelectOptions: picker.TreeSelectOptions{Label: prop.Str("Tree")}, Cascade: true,
 		})
 	}, testkit.WithSize(360, 420))
 	pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Tree")

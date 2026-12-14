@@ -331,14 +331,14 @@ func (s *State) codeBlockSections(index int) documentDetail {
 						}
 						choices = append(choices, picker.SelectOption{ID: language, Label: name})
 					}
-					picker.Select(d.Language, choices, picker.SelectOptions{Label: codeBlockCopy(c.Locale(), "Language")}).Style(style.Width(220), style.AlignSelf(style.Start))
+					picker.Select(d.Language, choices, picker.SelectOptions{Label: prop.Str(codeBlockCopy(c.Locale(), "Language"))}).Style(style.Width(220), style.AlignSelf(style.Start))
 				}
 				if index >= 9 {
 					if index == 9 {
-						picker.Select(d.Style, codeBlockStyles, picker.SelectOptions{Label: codeBlockCopy(c.Locale(), "Theme")}).Style(style.Width(220), style.AlignSelf(style.Start))
+						picker.Select(d.Style, codeBlockStyles, picker.SelectOptions{Label: prop.Str(codeBlockCopy(c.Locale(), "Theme"))}).Style(style.Width(220), style.AlignSelf(style.Start))
 					}
 					modes := []picker.SelectOption{{ID: "auto", Label: codeBlockCopy(c.Locale(), "ModeAuto")}, {ID: "light", Label: codeBlockCopy(c.Locale(), "ModeLight")}, {ID: "dark", Label: codeBlockCopy(c.Locale(), "ModeDark")}}
-					picker.Select(d.ColorMode, modes, picker.SelectOptions{Label: codeBlockCopy(c.Locale(), "ColorMode")}).Style(style.Width(220), style.AlignSelf(style.Start))
+					picker.Select(d.ColorMode, modes, picker.SelectOptions{Label: prop.Str(codeBlockCopy(c.Locale(), "ColorMode"))}).Style(style.Width(220), style.AlignSelf(style.Start))
 				}
 				if index == 7 {
 					ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {

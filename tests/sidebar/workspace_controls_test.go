@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -408,7 +409,7 @@ func TestWorkspaceSectionBarCollapsibleAndManageHover(t *testing.T) {
 				HideSearchButton: true,
 				Prefs:            &zeroPrefs,
 				Collapsible:      true,
-				CollapsedCount:   &zeroCount,
+				CollapsedCount:   func() int { return zeroCount },
 			})
 		})
 	}, testkit.WithoutTheme(), testkit.WithSize(320, 160), testkit.WithReduceMotion(true)).Tester
@@ -431,19 +432,16 @@ func TestSessionActionMenuItemsAndDispatch(t *testing.T) {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		row := ui.Box().Style(style.Width(220), style.Height(34)).Label("Session Row")
 
-		sidebar.SessionActionMenuFunc(&state, func() sidebar.SessionMenuOptions {
-			data.track()
-			return sidebar.SessionMenuOptions{
-				ObjectID:    "s-1",
-				Title:       "Refactor layout",
-				Tone:        tone,
-				Unread:      unread,
-				ContextOnly: true,
-				OnAction: func(id string, action sidebar.SessionMenuActionID) {
-					gotID = id
-					gotAction = action
-				},
-			}
+		sidebar.SessionActionMenu(&state, sidebar.SessionMenuOptions{
+			ObjectID:    "s-1",
+			Title:       prop.Str("Refactor layout"),
+			Tone:        func() status.SessionTone { data.track(); return tone },
+			Unread:      func() bool { data.track(); return unread },
+			ContextOnly: true,
+			OnAction: func(id string, action sidebar.SessionMenuActionID) {
+				gotID = id
+				gotAction = action
+			},
 		}, row)
 	}, testkit.WithoutTheme(), testkit.WithSize(400, 420), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("zh-Hans")
@@ -511,13 +509,13 @@ func TestNilWorkspaceControlsConsumePendingKeyAndAvoidFlexGap(t *testing.T) {
 		{
 			name: "WorkspaceSectionBar",
 			build: func(s *sidebar.WorkspaceFilterState) ui.Element {
-				return sidebar.WorkspaceSectionBar(s, projects, sidebar.WorkspaceSectionBarOptions{ReduceMotion: true})
+				return sidebar.WorkspaceSectionBar(s, projects, sidebar.WorkspaceSectionBarOptions{})
 			},
 		},
 		{
 			name: "WorkspaceEmptyFilterFooter",
 			build: func(s *sidebar.WorkspaceFilterState) ui.Element {
-				return sidebar.WorkspaceEmptyFilterFooter(s, sidebar.WorkspaceEmptyFilterOptions{ReduceMotion: true})
+				return sidebar.WorkspaceEmptyFilterFooter(s, sidebar.WorkspaceEmptyFilterOptions{})
 			},
 		},
 	} {

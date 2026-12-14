@@ -374,11 +374,13 @@ func renderOverviewCollaboratorHoverCard(
 }
 
 func overviewTimestamp(ts, now time.Time) {
-	timer.RelativeTime(timer.RelativeTimeOptions{
-		Time:  ts,
-		Now:   now,
-		Label: panelText("threadPanelOverviewUpdated", nil),
-	})
+	timer.RelativeTime(
+		func() time.Time { return ts },
+		func() time.Time { return now },
+		timer.RelativeTimeOptions{
+			Label: prop.Str(panelText("threadPanelOverviewUpdated", nil)),
+		},
+	)
 }
 
 func overviewTimestampWidth(state *OverviewState, ts, now time.Time) float32 {
@@ -502,12 +504,13 @@ func overviewFileStats(added, deleted uint64, label string, interactive bool) {
 	if interactive {
 		variant = diffviewer.StatsCompact
 	}
-	stats := diffviewer.DiffStats(diffviewer.DiffStatsOptions{
-		Added:      added,
-		Deleted:    deleted,
-		Status:     diffviewer.StatsComplete,
+	stats := diffviewer.DiffStats(diffviewer.DiffCounts{
+		Added:   added,
+		Deleted: deleted,
+		Status:  diffviewer.StatsComplete,
+	}, diffviewer.DiffStatsOptions{
 		Variant:    variant,
-		Label:      label,
+		Label:      prop.Str(label),
 		CountWidth: 32,
 	}).Style(s.Padding(0, theme.SpaceMicro)).Style(s.BorderWidth(0))
 	if interactive {

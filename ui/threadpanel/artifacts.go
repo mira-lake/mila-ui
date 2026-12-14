@@ -229,11 +229,13 @@ func renderArtifactsListPane(state *ArtifactsState, ordered []Artifact, now time
 							renderVersionBadge(verTag, reduced)
 						}
 						if hasTime {
-							timer.RelativeTime(timer.RelativeTimeOptions{
-								Time:  revTime,
-								Now:   now,
-								Label: updatedLabel + ": " + itemTitle,
-							}).Key("reltime").Style(s.AlignSelf(s.Center)).Style(s.NoShrink(true))
+							timer.RelativeTime(
+								func() time.Time { return revTime },
+								func() time.Time { return now },
+								timer.RelativeTimeOptions{
+									Label: prop.Str(updatedLabel + ": " + itemTitle),
+								},
+							).Key("reltime").Style(s.AlignSelf(s.Center)).Style(s.NoShrink(true))
 						}
 					})
 				}
@@ -429,7 +431,7 @@ func renderVersionPicker(state *ArtifactsState, item Artifact, activeID string, 
 		Variant:    picker.SelectMinimal,
 		Placement:  picker.SelectBelowEnd,
 		PopupWidth: artifactsVersionPopupWidth,
-		Label:      versionLabel,
+		Label:      prop.Str(versionLabel),
 		OnChange: func() {
 			defer state.Refresh()
 			chosen := selection.Peek()
@@ -502,12 +504,13 @@ func renderArtifactsPreviewBody(state *ArtifactsState, item Artifact, rev Artifa
 		}
 		source := truncatePreviewContent(rev.Content)
 		ui.Column().Key("doc-preview").Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
-			markdown.MarkdownReader(&state.markdownState, source, markdown.MarkdownReaderOptions{
-				Label:        item.Title,
-				HideHeader:   true,
-				CopyCode:     true,
-				ReduceMotion: reduced,
-			}).Key("markdown-preview")
+			withPanelReduced(reduced, func() {
+				markdown.MarkdownReader(&state.markdownState, source, markdown.MarkdownReaderOptions{
+					Label:      prop.Str(item.Title),
+					HideHeader: true,
+					CopyCode:   true,
+				}).Key("markdown-preview")
+			}, s.Width(s.Fill), s.MinWidth(0))
 		})
 	case ArtifactKindData:
 		if rev.Content == "" {
@@ -616,11 +619,13 @@ func renderArtifactsProvenance(state *ArtifactsState, item Artifact, rev Artifac
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(theme.SpaceInline)).Children(func() {
 					ui.Text(updatedAt.Format("2006-01-02 15:04")).Style(s.FontSize(tok.Typography.Label), s.FontFeatures("tnum"), s.TextColor(tok.Text.Primary), s.SingleLine(true))
 					if !now.IsZero() {
-						timer.RelativeTime(timer.RelativeTimeOptions{
-							Time:  updatedAt,
-							Now:   now,
-							Label: updatedLabel,
-						}).Key("prov-reltime").Style(s.AlignSelf(s.Center))
+						timer.RelativeTime(
+							func() time.Time { return updatedAt },
+							func() time.Time { return now },
+							timer.RelativeTimeOptions{
+								Label: prop.Str(updatedLabel),
+							},
+						).Key("prov-reltime").Style(s.AlignSelf(s.Center))
 					}
 				})
 			},

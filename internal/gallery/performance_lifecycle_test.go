@@ -129,10 +129,16 @@ func TestBrowserIdleDoesNotRebuild(t *testing.T) {
 				// This fixture checks a quiescent presentation. Reduced-motion
 				// task arcs still orbit; active/hidden paint is checked separately.
 				for i := range s.Steppers.Forms {
-					for j := range s.Steppers.Forms[i].Model.Items {
-						if s.Steppers.Forms[i].Model.Items[j].State == status.StatusRunning {
-							s.Steppers.Forms[i].Model.Items[j].State = status.StatusPending
+					items := s.Steppers.Forms[i].Model.StepItems()
+					changed := false
+					for j := range items {
+						if items[j].State == status.StatusRunning {
+							items[j].State = status.StatusPending
+							changed = true
 						}
+					}
+					if changed {
+						_ = s.Steppers.Forms[i].replace(items, s.Steppers.Forms[i].Model.Current())
 					}
 				}
 				for _, d := range []*taskChecklistDemo{&s.TaskChecklist.Standard, &s.TaskChecklist.Narrow} {

@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 )
 ```
@@ -24,20 +25,20 @@ items := []tabs.Item{
 		ui.Text("Project overview")
 	}},
 	{ID: "plan", Label: "Plan", Icon: icons.ListChecks(), Content: func() {
-		input.Input(planNotes, input.Options{Label: "Plan notes"})
+		input.Input(planNotes, input.Options{Label: prop.Str("Plan notes")})
 	}},
 }
-tabs.Tabs(selectedID, items, tabs.Options{Label: "Project pages"})
+tabs.Tabs(selectedID, items, tabs.Options{Label: prop.Str("Project pages")})
 ```
 
 Create the signals once per window. For changing pages, pass a signal of
-`[]tabs.Item` or a function that reads the current items. Use
-`Options.SelectedIDFunc` if the selection signal itself can change.
+`[]tabs.Item` or a function that reads the current items. Wrap in `ui.DynamicOn`
+or sync through a persistent proxy signal if the selection signal itself can change.
 
 Click or native arrows select a page. Home/End select the first/last enabled
 page; RTL follows native direction. The tab list is one Tab stop. Disabled pages
-remain readable and are skipped. `Disabled` disables the entire component,
-including content, reordering, and add/close controls. The last known position
+remain readable and are skipped. Chaining `.Disabled(...)` on the returned element
+disables the entire component, including content, reordering, and add/close controls. The last known position
 supplies an enabled neighbor when an empty, removed or disabled selected ID is
 normalized: try that position, then right, then left. No enabled pages clears the
 ID and shows no panel. A host's valid explicit selection takes priority.
@@ -56,7 +57,8 @@ from the pointer entry position on hover, press, or keyboard focus, bending alon
 direction and settling with width-tuned damped oscillation (shorter labels settle briskly; wider
 labels bend slightly further and ring longer) while the active tab keeps a persistent full-width
 selection string that also responds lightly when swept. Horizontal scrolling beneath a stationary
-pointer does not trigger false motion; `ReduceMotion` switches the indicator to an immediate flat
+pointer does not trigger false motion; ambient reduced motion (`theme.WithReducedMotion`
+or `motion.Adopt`) switches the indicator to an immediate flat
 underline with zero animation frames, and all active rings stop scheduling frames once settled.
 `Accent` optionally changes selected text and selection marker
 together (and the selected card/deck edge, or softened hover string in `Plucked`); a transparent value uses the current theme (brighter focus emphasis in
@@ -105,9 +107,8 @@ below 48 DIP the active close button also hides.
 
 Set `Options.Search` (`*TabSearchOptions`) to mount a leading chevron button that
 opens an anchored search popover listing open tabs and optional
-`RecentlyClosed` entries (`[]TabSearchEntry`, each carrying `ID`, `Label`,
-`Subtitle`, and `Icon`) with `OnRestoreClosed(id)`. Set `RecentlyClosedFunc`
-to update the list from a signal. `EnableShortcut: true` binds
+`RecentlyClosed` entries (`func() []TabSearchEntry`, each carrying `ID`, `Label`,
+`Subtitle`, and `Icon`) with `OnRestoreClosed(id)`. `EnableShortcut: true` binds
 `Ctrl+Shift+A` / `Cmd+Shift+A` (displayed via optional `ShortcutHint`). Supply
 `Item.Subtitle` for secondary disambiguating metadata (such as owning session
 or file path): it matches case-insensitive search queries and appears in the
@@ -135,6 +136,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 )
 
@@ -162,7 +164,7 @@ func newWorkspace(pages []pageDoc) *workspaceModel {
 			Icon:     glyph,
 			Closable: true,
 			Content: func() {
-				input.Input(page.Draft, input.Options{Label: "Notes"}).Style(s.Width(s.Fill))
+				input.Input(page.Draft, input.Options{Label: prop.Str("Notes")}).Style(s.Width(s.Fill))
 			},
 		}
 	}
@@ -185,7 +187,7 @@ func (m *workspaceModel) MovePage(id string, toIndex int) {
 
 func renderWorkspaceTabs(model *workspaceModel) {
 	tabs.Tabs(model.SelectedID, model.Pages, tabs.Options{
-		Label:     "Workspace documents",
+		Label:     prop.Str("Workspace documents"),
 		Variant:   tabs.Deck,
 		OnReorder: model.MovePage,
 	})
@@ -193,9 +195,9 @@ func renderWorkspaceTabs(model *workspaceModel) {
 ```
 
 Initialize each `pageDoc.Draft` with `ui.NewSignal(initialText)`. Call
-`newWorkspace` once and pass its result to `renderWorkspaceTabs`. Moving a page
-copies its existing `Content` callback with it. Replacing the callback with a
-fresh closure remounts the panel's children and can reset editor undo history.
+`newWorkspace` once and pass its result to `renderWorkspaceTabs`. Panel mounts
+are keyed by tab `ID` and whether `Content` is non-nil; bind reactive signals
+inside `Content` to update panel UI without remounting editor undo history.
 
 - **Click versus drag**: pointer releases within the 5 DIP drag threshold behave
   as ordinary clicks to select a page. Crossing the horizontal threshold lifts
@@ -215,9 +217,9 @@ fresh closure remounts the panel's children and can reset editor undo history.
   (`+`) never initiates a drag. Keyboard `Alt+Shift+Left` and `Alt+Shift+Right`
   on a focused enabled tab emit one-step reorder intents along visual direction
   (including `RightToLeft`) without conflicting with bare arrow selection or
-  text editing inside panels. `tabs.Options.ReduceMotion` and the system
-  reduced motion preference switch displacement and drop settling to immediate
-  updates with zero lingering frame requests.
+  text editing inside panels. Ambient reduced motion (`theme.WithReducedMotion`,
+  `motion.Adopt`, or the system preference) switches displacement and drop
+  settling to immediate updates with zero lingering frame requests.
 - **Scope boundary**: `OnReorder` covers horizontal reordering within one tab
   strip only. Multi-pane splitting and workbench layouts belong to `ui/split`
   (`SplitLayout`, `ShellLayout`).
@@ -250,7 +252,7 @@ provides the keyboard action. Delete within a page editor remains editing.
 Mouse and keyboard close requests both call `OnClose`. The host can set
 its preferred selection in that handler.
 A missing `OnClose` disables close buttons. The add button requires `OnAdd`.
-Use `HideAddButton` or its reactive override `HideAddButtonFunc` to hide it
+Use `HideAddButton` (or wrap in `ui.DynamicOn` if toggling dynamically) to hide it
 while keeping the pages and their native editing history mounted. The host
 creates each new page with a fresh ID.
 

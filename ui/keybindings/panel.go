@@ -909,43 +909,43 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 		ui.Show(func() bool {
 			return len(whenChoices()) > 0
 		}, func() {
-			sel := picker.Select(scopeSig, whenChoices, picker.SelectOptions{
-				Variant:          picker.SelectMinimal,
-				LabelFunc:        func() string { return entryMemo.Get().item.Title + " " + kbTextIn(c, "WhenLabel") },
-				DisabledFunc:     scopeDisabledMemo.Get,
-				ReduceMotionFunc: env.reduced.Get,
-				OnChange: func() {
-					handleScopeChange(scopeSig.Peek())
-				},
+			theme.WithReducedMotion(env.reduced, func() {
+				sel := picker.Select(scopeSig, whenChoices, picker.SelectOptions{
+					Variant: picker.SelectMinimal,
+					Label:   func() string { return entryMemo.Get().item.Title + " " + kbTextIn(c, "WhenLabel") },
+					OnChange: func() {
+						handleScopeChange(scopeSig.Peek())
+					},
+				}).Disabled(scopeDisabledMemo.Get)
+				sel.Tooltip(func() string {
+					return kbTextIn(c, "WhenLabel") + ": " + entryMemo.Get().item.Scope
+				}).Style(
+					s.Dynamic(func() s.Attr {
+						tok := env.tokens.Get()
+						return s.Of(
+							s.Font(tok.Typography.MonoFont),
+							s.FontSize(tok.Typography.Micro),
+							s.Radius(tok.Radius.Small),
+							s.Background(tok.Surface.Inset),
+							s.BorderWidth(theme.BorderWidthBase),
+							s.BorderColor(tok.Border.Hairline),
+							s.TextColor(tok.Text.Muted),
+							s.Hover(
+								s.Background(tok.Surface.Hover),
+								s.BorderWidth(theme.BorderWidthBase),
+								s.BorderColor(tok.Border.Control),
+								s.TextColor(tok.Text.Primary),
+							),
+							s.FocusWithin(
+								s.Background(tok.Surface.Hover),
+								s.BorderWidth(theme.BorderWidthBase),
+								s.BorderColor(tok.Border.Control),
+								s.TextColor(tok.Text.Primary),
+							),
+						)
+					}),
+				)
 			})
-			sel.Tooltip(func() string {
-				return kbTextIn(c, "WhenLabel") + ": " + entryMemo.Get().item.Scope
-			}).Style(
-				s.Dynamic(func() s.Attr {
-					tok := env.tokens.Get()
-					return s.Of(
-						s.Font(tok.Typography.MonoFont),
-						s.FontSize(tok.Typography.Micro),
-						s.Radius(tok.Radius.Small),
-						s.Background(tok.Surface.Inset),
-						s.BorderWidth(theme.BorderWidthBase),
-						s.BorderColor(tok.Border.Hairline),
-						s.TextColor(tok.Text.Muted),
-						s.Hover(
-							s.Background(tok.Surface.Hover),
-							s.BorderWidth(theme.BorderWidthBase),
-							s.BorderColor(tok.Border.Control),
-							s.TextColor(tok.Text.Primary),
-						),
-						s.FocusWithin(
-							s.Background(tok.Surface.Hover),
-							s.BorderWidth(theme.BorderWidthBase),
-							s.BorderColor(tok.Border.Control),
-							s.TextColor(tok.Text.Primary),
-						),
-					)
-				}),
-			)
 		}, func() {
 			ui.Show(func() bool {
 				return entryMemo.Get().item.Scope != ""

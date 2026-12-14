@@ -3,38 +3,40 @@ package working
 import (
 	"cmp"
 	"math"
-	"slices"
+	"sort"
 	"sync"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/workingcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // ParticleOrbOptions describes a decorative point field with a host status label.
 type ParticleOrbOptions struct {
-	// Size is the square's edge in DIP. Zero selects 144; small sizes use fewer dots.
-	Size  float32
-	Phase WorkingOrbPhase
-	// Active permits motion. Resting spheres stay still; resting rings rotate slowly.
-	Active       bool
-	ReduceMotion bool
+	// Size is the square's edge in DIP. Non-positive or non-finite values default
+	// to 144; small sizes use fewer dots.
+	Size float32
+	// Phase supplies the live decorative phase. Nil defaults to OrbWorking.
+	Phase func() WorkingOrbPhase
 }
 
 // ParticleOrb retains a round sphere in every phase. Resting stays still;
 // working accelerates with whole-sphere breathing between gray and the accent.
-func ParticleOrb[V ParticleValue](o V) ui.Element {
-	return particleFigureView(source[ParticleOrbOptions](o), particleSphere)
+func ParticleOrb[B ui.BoolValue](active B, o ParticleOrbOptions) ui.Element {
+	readActive, _, _ := readers.Bool(active)
+	return particleFigureView(readActive, o, particleSphere)
 }
 
-// ParticleRingOptions shares size, phase and motion permission with the sphere.
+// ParticleRingOptions shares size and phase configuration with ParticleOrb.
 type ParticleRingOptions = ParticleOrbOptions
 
 // ParticleRing draws an independent circular particle orbit with an open center.
 // Its shape never changes into a sphere when the phase changes.
-func ParticleRing[V ParticleValue](o V) ui.Element {
-	return particleFigureView(source[ParticleOrbOptions](o), particleCircle)
+func ParticleRing[B ui.BoolValue](active B, o ParticleRingOptions) ui.Element {
+	readActive, _, _ := readers.Bool(active)
+	return particleFigureView(readActive, o, particleCircle)
 }
 
 type particleFigure = workingcore.ParticleFigure
@@ -51,12 +53,22 @@ func particleSize(size float32) float32 {
 	return size
 }
 
-func particleFigureView(opts ui.Reader[ParticleOrbOptions], figure particleFigure) ui.Element {
-	size := func() s.Length { return s.Length(particleSize(opts.Get().Size)) }
+func particleFigureView(readActive func() bool, o ParticleOrbOptions, figure particleFigure) ui.Element {
+	size := particleSize(o.Size)
 	root := ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true)
+	activeMemo := ui.NewMemo(readActive)
+	phaseMemo := ui.NewMemo(func() int {
+		if o.Phase == nil {
+			return int(OrbWorking)
+		}
+		return int(o.Phase())
+	})
 	var animation particleOrbMotion
-	bindStatePaint(root, opts, animation.pause, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens, o ParticleOrbOptions, allowed bool) paintRate {
-		return animation.paint(p, r, tok, o, figure, allowed)
+	bindPaint(root, func() {
+		_ = activeMemo.Get()
+		_ = phaseMemo.Get()
+	}, func() { animation.pause() }, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens, allowed bool) paintRate {
+		return animation.paint(p, r, tok, size, WorkingOrbPhase(phaseMemo.Peek()), activeMemo.Peek(), figure, allowed)
 	})
 	return root
 }
@@ -65,13 +77,16 @@ func (a *particleOrbMotion) pause() {
 	a.Afterglow, a.Moving = workingAfterglow{}, false
 }
 
-func (a *particleOrbMotion) paint(p *ui.Painter, r ui.Rect, tok *theme.Tokens, o ParticleOrbOptions, figure particleFigure, allowed bool) paintRate {
-	animate := allowed && !o.ReduceMotion
-	if !animate {
+func (a *particleOrbMotion) paint(p *ui.Painter, r ui.Rect, tok *theme.Tokens, size float32, phase WorkingOrbPhase, active bool, figure particleFigure, allowed bool) paintRate {
+	if !allowed {
 		a.pause()
 	}
-	a.SpeedScale = 1 - .7*float64(min(max((particleSize(o.Size)-28)/116, 0), 1))
-	drawParticleOrb(p, r, tok.Text.Primary, tok.Action.Primary, workingSpecular(tok), o.Phase, o.Active && animate, figure, a)
+	dim := min(r.W, r.H)
+	if dim <= 0 {
+		dim = size
+	}
+	a.SpeedScale = 1 - .7*float64(min(max((dim-28)/116, 0), 1))
+	drawParticleOrb(p, r, tok.Text.Primary, tok.Action.Primary, workingSpecular(tok), phase, active && allowed, figure, a)
 	return glowRate(a.Moving, a.Glow)
 }
 
@@ -81,6 +96,19 @@ type orbProjection struct {
 	alpha           float32
 	color           s.Color
 }
+
+type orbProjectionSorter struct {
+	items []orbProjection
+}
+
+// Len returns the number of projected orb particles to sort.
+func (s *orbProjectionSorter) Len() int { return len(s.items) }
+
+// Less orders projected orb particles back-to-front by depth.
+func (s *orbProjectionSorter) Less(i, j int) bool { return cmp.Compare(s.items[i].z, s.items[j].z) < 0 }
+
+// Swap exchanges two projected orb particles in place.
+func (s *orbProjectionSorter) Swap(i, j int) { s.items[i], s.items[j] = s.items[j], s.items[i] }
 
 var particleOrbPoints = sync.OnceValue(func() [2][]orbPoint {
 	var sets [2][]orbPoint
@@ -99,6 +127,7 @@ var particleOrbPoints = sync.OnceValue(func() [2][]orbPoint {
 type particleOrbMotion struct {
 	workingcore.ParticleOrbMotion
 	projected [256]orbProjection
+	sortBuf   orbProjectionSorter
 }
 
 func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent, specular s.Color, phase WorkingOrbPhase, active bool, figure particleFigure, animation *particleOrbMotion) {
@@ -206,7 +235,9 @@ func drawParticleOrb(p *ui.Painter, r ui.Rect, ink, accent, specular s.Color, ph
 		}
 	}
 	projected := animation.projected[:len(points)]
-	slices.SortFunc(projected, func(a, b orbProjection) int { return cmp.Compare(a.z, b.z) })
+	animation.sortBuf.items = projected
+	sort.Sort(&animation.sortBuf)
+	animation.sortBuf.items = nil
 	for _, point := range projected {
 		dot := ui.Rect{X: point.x - point.radius, Y: point.y - point.radius, W: 2 * point.radius, H: 2 * point.radius}
 		if figure == particleCircle {

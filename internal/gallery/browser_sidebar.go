@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -194,16 +195,35 @@ func (s *State) syncNavigationForRoute() {
 func (s *State) browserSidebar(horizontalInset float32) ui.Element {
 	b := &s.Browser
 	w := s.window
-	return sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+	var st sidebar.State
+	type navSnap struct {
+		nodes       []sidebar.SidebarNode
+		selected    string
+		locale      string
+		revealEpoch uint64
+	}
+	snap := ui.NewMemo(func() *navSnap {
 		w.route.Get()
 		s.currentFilter()
 		b.catalogTarget.Get()
 		b.navRevision.Get()
-		return s.navigationTree(horizontalInset)
-	}).Key("component-sidebar").Style(style.Background(uitheme.Color(navigationBackground)))
+		nodes, selected, locale := s.navigationTreeNodes()
+		return &navSnap{nodes: nodes, selected: selected, locale: locale, revealEpoch: b.navRevealEpoch}
+	})
+	ui.Watch(func() uint64 { return snap.Get().revealEpoch }, func(next, prev uint64) {
+		if next != prev {
+			st.RevealSelected()
+		}
+	})
+	opts := s.navigationTreeOptions(horizontalInset,
+		func() string { return galleryText(snap.Get().locale, "shellBrowse") },
+		func() string { return snap.Get().selected },
+	)
+	return sidebar.Sidebar(&st, func() []sidebar.SidebarNode { return snap.Get().nodes }, opts).
+		Key("component-sidebar").Style(style.Background(uitheme.Color(navigationBackground)))
 }
 
-func (s *State) navigationTree(horizontalInset float32) ([]sidebar.SidebarNode, sidebar.Options) {
+func (s *State) navigationTreeNodes() ([]sidebar.SidebarNode, string, string) {
 	b := &s.Browser
 	locale := s.currentLocale()
 	if locale == "" {
@@ -366,14 +386,17 @@ func (s *State) navigationTree(horizontalInset float32) ([]sidebar.SidebarNode, 
 	}
 
 	b.NavigationSelected = displayTarget
+	return b.navNodes, displayTarget, locale
+}
 
-	return b.navNodes, sidebar.Options{
-		Label:                    galleryText(locale, "shellBrowse"),
-		SelectedID:               displayTarget,
+func (s *State) navigationTreeOptions(horizontalInset float32, label, selectedID prop.Text) sidebar.Options {
+	b := &s.Browser
+	return sidebar.Options{
+		Label:                    label,
+		SelectedID:               selectedID,
 		SelectOnFocus:            true,
 		SeparateBranchDisclosure: true,
 		RevealSelected:           true,
-		RevealEpoch:              b.navRevealEpoch,
 		ContentPadding:           [4]float32{16, horizontalInset, 16, horizontalInset},
 		Scroll:                   s.NavScroll,
 		OnToggle: func(id string, _ bool) {
@@ -382,6 +405,7 @@ func (s *State) navigationTree(horizontalInset float32) ([]sidebar.SidebarNode, 
 			}
 		},
 		OnSelect: func(id string) {
+			routeTarget := s.browserRouteTarget()
 			b.NavigationSelected = id
 			defer func() {
 				b.catalogTarget.Set(b.CatalogActiveTarget)

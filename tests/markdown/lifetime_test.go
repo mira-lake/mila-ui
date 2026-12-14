@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	markdownui "github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestMarkdownReaderWarmFramesKeepNativeCaches(t *testing.T) {
@@ -59,9 +60,11 @@ func TestMarkdownReaderRendererOwnershipAndCurrentSource(t *testing.T) {
 	copyCodeSig := ui.NewSignal(true)
 
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, sourceSig, markdownui.MarkdownReaderOptions{
-			CopySource:   true,
-			CopyCodeFunc: copyCodeSig.Get,
+		ui.DynamicOn(copyCodeSig.Get, func(copyCode bool) {
+			markdownui.MarkdownReader(&state, sourceSig, markdownui.MarkdownReaderOptions{
+				CopySource: true,
+				CopyCode:   copyCode,
+			})
 		})
 	}, testkit.WithSize(620, 500))
 	h.SetLocale("en")
@@ -130,7 +133,7 @@ func TestMarkdownReaderWindowHiddenFlushKeepsStreamingSyntax(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		markdownui.MarkdownReader(&state, sourceSig, markdownui.MarkdownReaderOptions{
-			StreamingFunc: streamingSig.Get,
+			Streaming: streamingSig.Get,
 		})
 	}, testkit.WithSize(620, 400))
 	h.Frame()
@@ -168,7 +171,7 @@ func TestMarkdownReaderReducedMotionSkipsFadeAndSettles(t *testing.T) {
 	state.Native.Reveal = reveal
 
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, "First second.", markdownui.MarkdownReaderOptions{Streaming: true})
+		markdownui.MarkdownReader(&state, "First second.", markdownui.MarkdownReaderOptions{Streaming: prop.True})
 	}, testkit.WithSize(620, 400), testkit.WithReduceMotion(true))
 	h.Advance(time.Second)
 

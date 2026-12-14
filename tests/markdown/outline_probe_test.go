@@ -31,8 +31,7 @@ func TestOutlineProbe(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{
-			Height:       180,
-			ReduceMotion: true,
+			Height: 180,
 		})
 	}, testkit.WithSize(420, 260), testkit.WithReduceMotion(true))
 	h.Frame()

@@ -17,23 +17,24 @@ func TestProjectionChangeReturnsFocusToAll(t *testing.T) {
 	if err := s.SetItems(items); err != nil {
 		t.Fatal(err)
 	}
-	labels := ui.NewSignal(notificationcenter.Labels{})
+	allLabel := ui.NewSignal("")
+	unreadLabel := ui.NewSignal("")
 	tt := tester(t, func() {
 		ui.Current().SetTheme(theme.Theme(false))
-		notificationcenter.Center(&s, notificationcenter.Options{LabelsFunc: labels.Get, ReduceMotion: true})
-	}, 640, 720)
+		notificationcenter.Center(&s, notificationcenter.Options{Labels: notificationcenter.Labels{All: allLabel.Get, Unread: unreadLabel.Get}})
+	}, 640, 720, true)
 	click(t, tt, "Read item")
-	s.UnreadOnly.Set(true)
+	s.SetUnreadOnly(true)
 	tt.Frame()
 	if all, _ := tt.AccessByRole(ui.RoleButton, "全部"); !all.Focused {
 		t.Fatal("externally filtered row lost focus without a fallback")
 	}
-	labels.Set(notificationcenter.Labels{All: "Everything"})
+	allLabel.Set("Everything")
 	tt.Frame()
-	if all, _ := tt.AccessByRole(ui.RoleButton, labels.Peek().All); !all.Focused {
+	if all, _ := tt.AccessByRole(ui.RoleButton, allLabel.Peek()); !all.Focused {
 		t.Fatal("renaming the filter lost its focus")
 	}
-	labels.Set(notificationcenter.Labels{All: "Everything", Unread: "Everything"})
+	unreadLabel.Set("Everything")
 	tt.Frame()
 }
 
@@ -45,8 +46,8 @@ func TestRefreshReturnsFocusFromDisabledRowAction(t *testing.T) {
 	}
 	tt := tester(t, func() {
 		ui.Current().SetTheme(theme.Theme(false))
-		notificationcenter.Center(&s, notificationcenter.Options{ReduceMotion: true, OnAction: func(string) {}})
-	}, 640, 720)
+		notificationcenter.Center(&s, notificationcenter.Options{OnAction: func(string) {}})
+	}, 640, 720, true)
 	row, _ := tt.AccessByRole(ui.RoleButton, item.Title)
 	tt.MoveTo(ui.Point{X: row.Bounds.X + 12, Y: row.Bounds.Y + row.Bounds.H/2})
 	click(t, tt, item.Action)
@@ -75,10 +76,10 @@ func TestOutsidePressAndTriggerRemountPreserveHostFocus(t *testing.T) {
 				ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(24)).Children(func() {
 					ui.TextInput(value).Label("Host input").Style(st.Size(200, 32))
 					ui.Show(mounted, func() {
-						notificationcenter.Center(&s, notificationcenter.Options{ReduceMotion: true})
+						notificationcenter.Center(&s, notificationcenter.Options{})
 					})
 				})
-			}, 640, 720)
+			}, 640, 720, true)
 			if dismiss == "unmount" {
 				mounted.Set(false)
 				tt.Frame()
@@ -107,7 +108,9 @@ func TestDetailStaysSettledAfterEnablingMotion(t *testing.T) {
 	reduced := ui.NewSignal(false)
 	tt := tester(t, func() {
 		ui.Current().SetTheme(theme.Theme(false))
-		notificationcenter.Center(&s, notificationcenter.Options{ReduceMotionFunc: reduced.Get})
+		theme.WithReducedMotion(reduced, func() {
+			notificationcenter.Center(&s, notificationcenter.Options{})
+		})
 	}, 640, 720)
 	reduced.Set(true)
 	tt.Frame()
@@ -153,8 +156,8 @@ func TestNotificationRowsRetireAcrossItemTurnover(t *testing.T) {
 	setItems(0)
 
 	tt := tester(t, func() {
-		notificationcenter.Center(&s, notificationcenter.Options{ReduceMotion: true})
-	}, 640, 720)
+		notificationcenter.Center(&s, notificationcenter.Options{})
+	}, 640, 720, true)
 	tt.Frame()
 	registered := func() int { return len(tt.AccessAll()) }
 	want := registered()
@@ -178,30 +181,22 @@ func TestNotificationRowsRetireAcrossItemTurnover(t *testing.T) {
 	}
 }
 
-func TestUnmountClosesReplacementStateAtStableKey(t *testing.T) {
+func TestUnmountClosesState(t *testing.T) {
 	first := notificationcenter.State{Open: ui.NewSignal(true)}
-	next := notificationcenter.State{Open: ui.NewSignal(true)}
-	owner := ui.NewSignal(&first)
 	mounted := ui.NewSignal(true)
 	var triggerID uint64
 	tt := tester(t, func() {
 		ui.Show(mounted, func() {
-			triggerID = notificationcenter.Center(nil, notificationcenter.Options{StateFunc: owner.Get, ReduceMotion: true}).ID()
+			triggerID = notificationcenter.Center(&first, notificationcenter.Options{}).ID()
 		})
-	}, 640, 480)
-	firstID := triggerID
-	owner.Set(&next)
-	tt.Frame()
-	if firstID == 0 || triggerID != firstID || !next.Open.Peek() {
-		t.Fatal("replacement did not mount open at the original trigger identity")
-	}
-	if first.Open.Peek() {
-		t.Error("the replaced owner stayed open")
+	}, 640, 480, true)
+	if triggerID == 0 || !first.Open.Peek() {
+		t.Fatal("mounted center did not open")
 	}
 	mounted.Set(false)
 	tt.Frame()
-	if next.Open.Peek() {
-		t.Fatal("the replacement owner stayed open after unmount")
+	if first.Open.Peek() {
+		t.Fatal("state stayed open after unmount")
 	}
 }
 
@@ -214,14 +209,15 @@ func TestCenterRetiresUnavailableTrigger(t *testing.T) {
 				route := ui.Column().Style(st.Size(200, 70)).Disabled(func() bool { return unavailable.Get() && cause == "ancestor" }).
 					Hidden(func() bool { return unavailable.Get() && cause == "hidden" })
 				route.Children(func() {
-					notificationcenter.Center(&s, notificationcenter.Options{
-						DisabledFunc: func() bool { return unavailable.Get() && cause == "direct" }, ReduceMotion: true,
-					})
+					el := notificationcenter.Center(&s, notificationcenter.Options{})
+					if cause == "direct" {
+						el.Disabled(unavailable)
+					}
 				})
 				if cause == "late ancestor" {
 					route.Disabled(unavailable)
 				}
-			}, 640, 720)
+			}, 640, 720, true)
 			if !s.Open.Peek() {
 				t.Fatal("initial panel did not open")
 			}

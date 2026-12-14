@@ -541,6 +541,44 @@ func TestWatchAnchorAndLayoutLeafAnchorFailClosedAndSameEventDisable(t *testing.
 				open.Peek(), discards)
 		}
 	})
+
+	t.Run("switching reactive Source between offscreen anchors restarts first-frame check", func(t *testing.T) {
+		ui.TakeTurn(t)
+		source := ui.NewSignal(ui.Element{})
+		open := ui.NewSignal(false)
+		discards := 0
+		var offA, offB ui.Element
+
+		tt := ui.NewTester(func() {
+			ui.Column().Style(s.Width(160), s.Height(80), s.Overflow(s.Clip)).Children(func() {
+				ui.Box().Style(s.Height(240))
+				offA = ui.Button("OffA").Style(s.Width(60), s.Height(24))
+				offB = ui.Button("OffB").Style(s.Width(60), s.Height(24))
+			})
+			WatchAnchorWith(ui.Element{}, WatchAnchorOptions{
+				Source:  source,
+				Open:    open,
+				Discard: func() { discards++ },
+			})
+		}, 160, 80)
+		t.Cleanup(func() {
+			assertClean(t, tt)
+			tt.Close()
+		})
+
+		source.Set(offA)
+		open.Set(true)
+		// Switch to another off-screen anchor before the first-frame check settles,
+		// causing Watch's apply callback to re-run while checkLoop is active.
+		source.Set(offB)
+		tt.Frame()
+		tt.Frame()
+		tt.Frame()
+		if open.Peek() || discards != 1 {
+			t.Fatalf("overlay stayed open after switching Source between off-screen anchors: open=%v discards=%d",
+				open.Peek(), discards)
+		}
+	})
 }
 
 func TestGlobalWinTablesReleaseUnclosedWindowOnGC(t *testing.T) {

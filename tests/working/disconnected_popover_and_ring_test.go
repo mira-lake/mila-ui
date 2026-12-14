@@ -7,6 +7,7 @@ import (
 
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
@@ -21,13 +22,13 @@ func TestWorkingBarDisconnectedReplacesStatusAndMutesReadings(t *testing.T) {
 		},
 	}
 	var disconnected bool
-	observe := func() working.BarOptions {
-		return working.BarOptions{
-			MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref},
-			Visible:        true,
-			Execution:      working.ExecutionThinking,
-			Disconnected:   disconnected,
-			ReduceMotion:   true,
+	observe := func() working.BarData {
+		return working.BarData{
+			Snapshot:     snap,
+			Slot:         ref,
+			Visible:      true,
+			Execution:    working.ExecutionThinking,
+			Disconnected: disconnected,
 		}
 	}
 	data := ui.NewSignalFunc(observe(), nil)
@@ -35,9 +36,9 @@ func TestWorkingBarDisconnectedReplacesStatusAndMutesReadings(t *testing.T) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		theme.AdoptAppearance(app)
 		ui.Column().Style(st.Size(st.Fill), st.Background(app.Tokens().Surface.Canvas)).Style(st.Padding(16)).Children(func() {
-			working.WorkingBar(data)
+			working.WorkingBar(data.Get, working.BarOptions{})
 		})
-	}, 640, 120)
+	}, 640, 120, testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 	if !tt.HasText("Thinking") {
@@ -72,14 +73,14 @@ func TestWorkingDetailPopoverCapsHeightWithScroll(t *testing.T) {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		theme.AdoptAppearance(app)
 		ui.Column().Style(st.Size(st.Fill), st.Background(app.Tokens().Surface.Canvas)).Style(st.Padding(24)).Children(func() {
-			working.WorkingBar(working.BarOptions{
-				MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref},
-				Visible:        true,
-				Execution:      working.ExecutionWorking,
-				ReduceMotion:   true,
-			})
+			working.WorkingBar(barData(working.BarData{
+				Snapshot:  snap,
+				Slot:      ref,
+				Visible:   true,
+				Execution: working.ExecutionWorking,
+			}), working.BarOptions{})
 		})
-	}, 900, 900)
+	}, 900, 900, testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -114,14 +115,12 @@ func TestParticleRingRestingSubtleDimBelowActive(t *testing.T) {
 				tt := newWindow(t, func() {
 					theme.AdoptAppearance(app)
 					ui.Column().Style(st.Size(st.Fill), st.Background(bg)).Style(st.Align(st.Center), st.Justify(st.Center)).Children(func() {
-						working.ParticleRing(working.ParticleRingOptions{
-							Size:         144,
-							Phase:        phase,
-							Active:       true,
-							ReduceMotion: true,
+						working.ParticleRing(true, working.ParticleRingOptions{
+							Size:  144,
+							Phase: phaseOf(phase),
 						})
 					})
-				}, 180, 180)
+				}, 180, 180, testkit.WithReduceMotion(true))
 				tt.Frame()
 				img := tt.Image()
 				var sum float64

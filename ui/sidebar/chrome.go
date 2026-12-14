@@ -35,8 +35,6 @@ type HeaderOptions struct {
 	// Background optionally fills the header background. Zero alpha leaves it
 	// transparent so the enclosing sidebar surface shows through.
 	Background s.Color
-	// Label optionally names the header group for assistive technology.
-	Label string
 	// Leading renders optional reading-start content (such as a brand control).
 	Leading func()
 	// Trailing renders optional reading-end action controls.
@@ -64,9 +62,6 @@ func Header(o HeaderOptions) ui.Element {
 	}
 	if o.Background.IsSet() {
 		row.Style(s.Background(o.Background))
-	}
-	if o.Label != "" {
-		row.Label(o.Label)
 	}
 
 	row.Children(func() {
@@ -105,8 +100,6 @@ type FooterOptions struct {
 	// Background optionally fills the footer container background. Zero alpha
 	// leaves it transparent so the enclosing sidebar surface shows through.
 	Background s.Color
-	// Label optionally names the footer container for assistive technology.
-	Label string
 	// Content renders children inside the vertically centered footer band.
 	Content func()
 }
@@ -128,9 +121,6 @@ func Footer(o FooterOptions) ui.Element {
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true))
 	if o.Background.IsSet() {
 		root.Style(s.Background(o.Background))
-	}
-	if o.Label != "" {
-		root.Label(o.Label)
 	}
 	root.Children(func() {
 		if !o.HideTopDivider {

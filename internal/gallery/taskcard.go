@@ -326,7 +326,7 @@ func (h *dispatchHost) controls() {
 				}
 				if len(tasks) > 1 {
 					picker.Select(h.selection, tasks, picker.SelectOptions{
-						Label:    text("TaskSelection"),
+						Label:    prop.Str(text("TaskSelection")),
 						OnChange: func() { h.Selected = h.selection.Peek() },
 					})
 				}
@@ -363,7 +363,7 @@ func (h *dispatchHost) controls() {
 		ui.Column().Key("observation-group").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
 			ui.Text(text("GroupObservation")).Style(chatCaption(), style.FontWeight(500))
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
-				picker.Select(phase, choices, picker.SelectOptions{Label: text("Status"), OnChange: func() {
+				picker.Select(phase, choices, picker.SelectOptions{Label: prop.Str(text("Status")), OnChange: func() {
 					if value, err := strconv.Atoi(phase.Peek()); err == nil {
 						publish(func(f *taskcard.Observation) { f.Phase = taskcard.Phase(value) })
 					}

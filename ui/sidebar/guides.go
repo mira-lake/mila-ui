@@ -65,7 +65,7 @@ func (v *navView) paintRow(r *navRow, item func() navItem, hover, press *ui.Sign
 		}
 		it := readers.UntrackValue(item)
 		n := it.node()
-		o := v.source.Peek().o
+		o := v.o
 		tok := theme.TokensPtrFor(p.Theme())
 		rtl := c.Direction() == ui.RightToLeft
 		selected := it.selected
@@ -126,7 +126,7 @@ func (v *navView) paintRow(r *navRow, item func() navItem, hover, press *ui.Sign
 		}
 		it := readers.UntrackValue(item)
 		tok := theme.TokensPtrFor(p.Theme())
-		if v.source.Peek().o.TreeGuides {
+		if v.o.TreeGuides {
 			rect = connectedRowPillRect(rect, it.depth, c.Direction() == ui.RightToLeft)
 		} else if tok.Traits.StrokeElevation {
 			navrow.PaintBlack(p, rect, *tok, tok.Radius.Control, row.FocusVisible(), it.selected)

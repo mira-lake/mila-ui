@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -42,7 +43,7 @@ func TestAutomaticBlackDiffRetainsNativeChangeCues(t *testing.T) {
 			rev := ui.NewSignal(uint64(0))
 			tt := tester(t, func() {
 				ui.Current().SetTheme(parent)
-				diffviewer.DiffViewer(&d, diffviewer.Options{RevisionFunc: rev.Get, Height: 130, HideHeader: true, HideStatus: true})
+				diffviewer.DiffViewer(&d, diffviewer.Options{Revision: rev.Get, Height: 130, HideHeader: true, HideStatus: true})
 			}, 600, 150)
 			img := tt.Image()
 			// Unchanged row 0 and blank panel area remain pure black (#000000) on OLED.
@@ -127,15 +128,19 @@ func TestDiffTintFollowsAppearanceAndIndicatorMode(t *testing.T) {
 	d := &editor.DiffState{}
 	var o diffviewer.Options
 	rev := ui.NewSignal(uint64(0))
+	styleVer := ui.NewSignal(0)
 	var ctx *ui.Context
 	tt := tester(t, func() {
 		ctx = ui.Current()
 		ui.Current().SetTheme(parent)
-		diffviewer.DiffViewer(d, diffviewer.Options{RevisionFunc: rev.Get, ThemeFunc: func() *editor.Theme { rev.Get(); return o.Theme }, StyleFunc: func() codeblock.CodeStyle { rev.Get(); return o.Style }, ColorModeFunc: func() codeblock.CodeColorMode { rev.Get(); return o.ColorMode }})
+		ui.DynamicOn(styleVer.Get, func(int) {
+			diffviewer.DiffViewer(d, diffviewer.Options{Revision: rev.Get, Theme: o.Theme, Style: o.Style, ColorMode: o.ColorMode})
+		})
 	}, 440, 400)
 	check := func(name string, want bool) {
 		t.Helper()
 		rev.Set(rev.Peek() + 1)
+		styleVer.Set(styleVer.Peek() + 1)
 		tt.Frame()
 		if d.NoBackground != want {
 			t.Errorf("%s: native NoBackground = %t, want %t", name, d.NoBackground, want)
@@ -261,7 +266,7 @@ func TestDiffViewerAsyncLargeEditUpdatesStatsAndGutter(t *testing.T) {
 		New: editor.NewBuffer(newBuf.String()),
 	}
 	tt := tester(t, func() {
-		diffviewer.DiffViewer(d, diffviewer.Options{Title: "large.ts", Controls: true, Height: 220})
+		diffviewer.DiffViewer(d, diffviewer.Options{Title: prop.Str("large.ts"), Controls: true, Height: 220})
 	}, 640, 320)
 	waitReady := func() {
 		t.Helper()
@@ -304,7 +309,7 @@ func TestDiffViewerEmptyFilesCenteredNotice(t *testing.T) {
 			d := &editor.DiffState{Old: editor.NewBuffer(""), New: editor.NewBuffer("")}
 			rev := ui.NewSignal(uint64(0))
 			tt := tester(t, func() {
-				diffviewer.DiffViewer(d, diffviewer.Options{RevisionFunc: rev.Get, Title: "empty.txt", Height: 180})
+				diffviewer.DiffViewer(d, diffviewer.Options{Revision: rev.Get, Title: prop.Str("empty.txt"), Height: 180})
 			}, 560, 260)
 			tt.SetLocale(tc.locale)
 			tt.Frame()
@@ -331,7 +336,9 @@ func TestDiffViewerSemanticMarkersAndExplicitHighContrastDiff(t *testing.T) {
 			custom := ui.NewSignal[*editor.Theme](nil)
 			tt := tester(t, func() {
 				ui.Current().SetTheme(app.Theme)
-				diffviewer.DiffViewer(d, diffviewer.Options{ThemeFunc: custom.Get})
+				ui.DynamicOn(custom.Get, func(th *editor.Theme) {
+					diffviewer.DiffViewer(d, diffviewer.Options{Theme: th})
+				})
 			}, 440, 400)
 			diff := theme.DiffTokensFor(d.Theme.Background, mode, nil)
 			if d.Theme.Added != diff.AddedText || d.Theme.Deleted != diff.DeletedText || d.Theme.Modified != diff.ModifiedText {

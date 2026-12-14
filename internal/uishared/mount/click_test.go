@@ -102,3 +102,101 @@ func TestBindGuardedClickPreservesCallerObserveInputAndSharesReleaseLeaf(t *test
 		t.Fatalf("clicks=%d callerSeen=%d extraObsSeen=%d, want 1, 1, 1", clicks, callerSeen, extraObsSeen)
 	}
 }
+
+func TestClickGuardsRejectSecondaryHijackAndMidPressDisableResurrection(t *testing.T) {
+	for _, mode := range []string{"BindGuardedClick", "BindRootGuardedClick", "GuardSelfRelease", "GuardTargetRelease"} {
+		t.Run(mode, func(t *testing.T) {
+			ui.TakeTurn(t)
+			var btnA, btnB ui.Element
+			ancDis := ui.NewSignal(false)
+			targetGen := 1
+			clicksA, clicksB := 0, 0
+			tt := ui.NewTester(func() {
+				ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+					btnA = ui.ButtonBase().Style(s.Width(100), s.Height(30)).Label("Alpha").OnClick(func() { clicksA++ })
+					ui.Column().KeepFocus().Disabled(ancDis).Children(func() {
+						btnB = ui.ButtonBase().Style(s.Width(100), s.Height(30)).Label("Beta")
+						switch mode {
+						case "BindGuardedClick":
+							BindGuardedClick(btnB, nil, func() { clicksB++ })
+						case "BindRootGuardedClick":
+							BindRootGuardedClick(btnB, nil, func() { clicksB++ })
+						case "GuardSelfRelease":
+							blocked := GuardSelfRelease(btnB, nil)
+							btnB.OnClick(func() {
+								if !blocked() {
+									clicksB++
+								}
+							})
+						case "GuardTargetRelease":
+							blocked := GuardTargetRelease(btnB, nil, func() func() bool {
+								gen := targetGen
+								return func() bool { return targetGen == gen }
+							})
+							btnB.OnClick(func() {
+								if !blocked() {
+									clicksB++
+								}
+							})
+						}
+					})
+				})
+			}, 240, 140)
+			defer tt.Close()
+
+			pa := btnA.Bounds().Center()
+			pb := btnB.Bounds().Center()
+
+			// 1. Secondary/middle hijack from Alpha onto Beta must never click Beta.
+			for _, secBtn := range []int{1, 2} {
+				tt.Press(pa, 0)
+				tt.PressButton(pb, secBtn, 0)
+				tt.Release(pb)
+				tt.ReleaseButton(pb, secBtn)
+				if clicksB != 0 {
+					t.Fatalf("%s: button=%d hijack clicked Beta (%d)", mode, secBtn, clicksB)
+				}
+			}
+
+			// 2. Mid-press disable -> frame -> re-enable -> release must never resurrect click.
+			tt.Press(pb, 0)
+			ancDis.Set(true)
+			tt.Frame()
+			ancDis.Set(false)
+			tt.Frame()
+			tt.Release(pb)
+			if clicksB != 0 {
+				t.Fatalf("%s: mid-press disable/re-enable resurrected click (%d)", mode, clicksB)
+			}
+
+			// 3. Space target change on GuardTargetRelease rejects stale activation.
+			if mode == "GuardTargetRelease" {
+				btnB.Focus()
+				tt.Frame()
+				tt.KeyPress(0, ui.KeySpace)
+				targetGen++
+				tt.KeyRelease(0, ui.KeySpace)
+				if clicksB != 0 {
+					t.Fatalf("%s: Space target change still clicked (%d)", mode, clicksB)
+				}
+			}
+
+			// 4. Subsequent normal click, Enter, and Space all work cleanly.
+			tt.ClickAt(pb)
+			if clicksB != 1 {
+				t.Fatalf("%s: normal click = %d, want 1", mode, clicksB)
+			}
+			btnB.Focus()
+			tt.Frame()
+			tt.Key(0, ui.KeyEnter)
+			if clicksB != 2 {
+				t.Fatalf("%s: Enter click = %d, want 2", mode, clicksB)
+			}
+			tt.KeyPress(0, ui.KeySpace)
+			tt.KeyRelease(0, ui.KeySpace)
+			if clicksB != 3 {
+				t.Fatalf("%s: Space click = %d, want 3", mode, clicksB)
+			}
+		})
+	}
+}

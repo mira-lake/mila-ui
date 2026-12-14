@@ -100,8 +100,8 @@ motion removes the row immediately after feedback. Failure keeps its row and
 allows retry; elapsed time alone never represents success.
 
 The gallery records successful receipts in `Archived` and applies removals
-outside row traversal. Use a signal read by `sidebar.SidebarFunc` to publish
-the resulting list.
+outside row traversal. Pass a reactive signal or getter to `sidebar.Sidebar` to
+publish the resulting list.
 The reset control restores the example. On an accepted success for the currently
 open conversation, clear the selected ID and invoke the host's `requestHome()`.
 Pending, canceled, failed and stale results do not navigate. Archiving another
@@ -129,8 +129,8 @@ then updates the original observation after accepting its read receipt. Merely
 assigning SelectedID, hovering, folding, opening More/Less or undoing an archive
 does not call this hook. An unavailable or rejected read keeps unread.
 
-Capture `tokens := theme.TokensOf()` at mount. In the `sidebar.SidebarFunc`
-source, read the unread observation and set `SidebarNode.IconColor` to
+Capture `tokens := theme.TokensOf()` at mount. In the nodes getter passed to
+`sidebar.Sidebar`, read the unread observation and set `SidebarNode.IconColor` to
 `status.SessionUnreadColorForTokens(*tokens.Get())` for unread conversations.
 Leave `IconColor` at its zero value for ordinary row ink. This follows theme
 changes and keeps shared SVGs read-only.
@@ -210,12 +210,12 @@ do not flash heavy overlays.
 
 ## Worktree and session tree
 
-Use `sidebar.WorkspaceTree` for fixed inputs. For live projects and selection,
-mount `sidebar.WorkspaceTreeFunc` once and read their signals in its source.
-Create the model with `NewModel(projects)`. Publish replacements with
-`Projects.Set(next)` or call `Projects.Notify()` after editing the retained
-slice in place. Keep the same `SourceID` for updates to one workspace.
-Change it when switching to an independent workspace that may reuse row IDs.
+Use `sidebar.WorkspaceTree` for both fixed and live project trees (pass a slice,
+getter function, signal, or memo for `projects`, and a `prop.Text` getter for
+`SelectedID`). Create the model with `NewModel(projects)`. Publish replacements
+with `Projects.Set(next)` or call `Projects.Notify()` after editing the retained
+slice in place. Wrap `WorkspaceTree` in `ui.DynamicOn` when switching to an
+independent workspace that may reuse row IDs.
 
 ```go
 package workspace
@@ -223,10 +223,12 @@ package workspace
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 )
 
 type Model struct {
+	State    sidebar.WorkspaceState
 	Projects *ui.Signal[[]sidebar.WorkspaceProject]
 	Selected *ui.Signal[string]
 }
@@ -239,13 +241,11 @@ func NewModel(projects []sidebar.WorkspaceProject) *Model {
 }
 
 func (m *Model) View() {
-	sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
-		return m.Projects.Get(), sidebar.WorkspaceTreeOptions{
-			Label:           "Projects",
-			ShowWorktrees:   true,
-			SelectedID:      m.Selected.Get(),
-			OnSelectSession: func(_, _, id string) { m.Selected.Set(id) },
-		}
+	sidebar.WorkspaceTree(&m.State, m.Projects, sidebar.WorkspaceTreeOptions{
+		Label:           prop.Str("Projects"),
+		ShowWorktrees:   true,
+		SelectedID:      m.Selected.Get,
+		OnSelectSession: func(_, _, id string) { m.Selected.Set(id) },
 	}).Style(s.Height(360))
 }
 ```
@@ -255,12 +255,12 @@ Project and worktree disclosures write through `Open` when supplied or update
 and `OnWorktreeToggle` to persist pointer and keyboard changes immediately.
 
 The tree prefixes row keys with `p:`, `w:` and `s:`. Keep raw worktree and
-session IDs unique across the tree because `SelectedID` and `RevealID` match
-them directly. Once the target row exists, set `RevealID` and advance a
-nonzero `RevealSeq` to expand collapsed ancestors and scroll once.
-`RevealHighlight: true` adds a 520 ms paint-only sweep to the target row.
-Reduced motion, disabled state, an inactive or hidden window, and missing or
-filtered targets suppress the sweep.
+session IDs unique across the tree because `SelectedID` and `WorkspaceState.Reveal`
+match them directly. Once the target row exists, call `WorkspaceState.Reveal(id)`
+to expand collapsed ancestors and scroll once.
+`RevealHighlight` (`prop.True` or a `func() bool` getter) adds a 520 ms
+paint-only sweep to the target row. Reduced motion, disabled state, an inactive
+or hidden window, and missing or filtered targets suppress the sweep.
 
 Store sort, filter, visibility, display and collapse settings in
 `sidebar.WorkspacePrefs`. Its zero value includes all statuses, runtimes and
@@ -285,10 +285,10 @@ header reveals its chevron on hover. The collapsed header shows the chevron
 and item count. Set `OnManage` and `ManageLabel` for a management action on
 hover. Resting toolbar icons use `Text.Faint`.
 
-`AttentionCount` and `CollapsedCount` are optional `*int` values. A nil
-pointer computes the count automatically. A negative value hides the count.
+`AttentionCount` and `CollapsedCount` are optional `func() int` getters. A nil
+getter computes the count automatically. A negative return value hides the count.
 Only positive attention counts add a numeric suffix. For `CollapsedCount`,
-`new(int)` displays zero and `&n` displays the supplied positive count.
+returning `0` displays zero and positive values display the supplied count.
 
 Row and tail callbacks mount once per row. Bind changing overlay data by
 object ID and attach each menu or hover card to the supplied row element.
@@ -444,16 +444,17 @@ preview and status-dot legend to organize every orthogonal navigation setting:
 Keep a map of worktree IDs to `*menu.ActionMenuState` per window. The example’s
 host helper `model.worktreeMenuState(wt.ID)` allocates a missing entry and
 returns the retained pointer directly. For changing branch details or
-capabilities, use `sidebar.WorktreeActionMenuFunc` with a source that reads
-the current options. Pass the row element as the context target. Call
+capabilities, pass reactive getters in `WorktreeMenuOptions` to
+`sidebar.WorktreeActionMenu`. Pass the row element as the context target. Call
 `state.Close()` before retiring a menu to dismiss it and clear pending
 confirmations.
 
 `WorktreeMenu-01` (`menu-worktree`, `-page 797`) showcases
 `sidebar.WorktreeActionMenu`, building on `menu.ActionMenu` with the same
 header identity bar, aligned monospace command column, inline disabled reasons,
-`Disabled` trigger/context-menu guard (shared with `SessionMenuOptions.Disabled`),
-and `600ms` continuous hold-to-confirm danger fill as `SessionMenu-01`:
+chained `.Disabled(...)` trigger/context-menu guard (shared with
+`sidebar.SessionActionMenu`), and `600ms` continuous hold-to-confirm danger fill
+as `SessionMenu-01`:
 
 - **Comparison-base header identity**: `sidebar.WorktreeMenuHeaderDetail`
   summarizes primary checkout status, comparison base (`BaseBranch`),

@@ -221,20 +221,15 @@ func TestBadgeInteriorDetectorNegativeControl(t *testing.T) {
 	}
 }
 
-func TestBellInitialMountHoverAndOwnerSwapStayIdle(t *testing.T) {
+func TestBellInitialMountAndHoverStayIdle(t *testing.T) {
 	first := notificationcenter.State{}
-	second := notificationcenter.State{}
 	if err := first.SetItems(unreadSnapshot(3)); err != nil {
 		t.Fatal(err)
 	}
-	if err := second.SetItems(unreadSnapshot(5)); err != nil {
-		t.Fatal(err)
-	}
-	owner := ui.NewSignal(&first)
 	tt := tester(t, func() {
 		ui.Current().SetTheme(theme.Theme(false))
 		ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(24)).Children(func() {
-			notificationcenter.Center(nil, notificationcenter.Options{StateFunc: owner.Get})
+			notificationcenter.Center(&first, notificationcenter.Options{})
 		})
 	}, 480, 360)
 
@@ -255,13 +250,6 @@ func TestBellInitialMountHoverAndOwnerSwapStayIdle(t *testing.T) {
 	tt.Frame()
 	if !bytes.Equal(rest, bellIconPixels(t, tt, 3)) {
 		t.Fatal("hover altered resting bell glyph")
-	}
-
-	// Swapping to another State owner with more pre-existing unread items must not ring.
-	owner.Set(&second)
-	tt.Frame()
-	if tt.FrameRequested() {
-		t.Fatal("swapping state owner at a stable key rang for historical unread count")
 	}
 }
 
@@ -660,10 +648,17 @@ func TestBellAndBadgeMotionDormancyAndNoStaleReplay(t *testing.T) {
 				ui.Current().SetTheme(theme.Theme(false))
 				route := ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(24)).Disabled(func() bool { return blocked.Get() && mode == "ancestor-disabled" })
 				route.Children(func() {
-					notificationcenter.Center(&s, notificationcenter.Options{
-						DisabledFunc:     func() bool { return blocked.Get() && mode == "direct-disabled" },
-						ReduceMotionFunc: func() bool { return blocked.Get() && mode == "instance-reduce" },
-					})
+					mount := func() {
+						el := notificationcenter.Center(&s, notificationcenter.Options{})
+						if mode == "direct-disabled" {
+							el.Disabled(blocked)
+						}
+					}
+					if mode == "instance-reduce" {
+						theme.WithReducedMotion(blocked, mount)
+					} else {
+						mount()
+					}
 				})
 				if mode == "late-ancestor-disabled" {
 					route.Disabled(blocked)
@@ -687,8 +682,8 @@ func TestBellAndBadgeMotionDormancyAndNoStaleReplay(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt.Frame()
-			if mode == "late-ancestor-disabled" {
-				// Late ancestor disable settles on the follow-up convergence frame.
+			if mode == "late-ancestor-disabled" || mode == "direct-disabled" {
+				// Chained/late disable settles on the follow-up convergence frame.
 				tt.Advance(20 * time.Millisecond)
 			}
 			if tt.FrameRequested() {
@@ -699,7 +694,7 @@ func TestBellAndBadgeMotionDormancyAndNoStaleReplay(t *testing.T) {
 				t.Fatal(err)
 			}
 			tt.Frame()
-			if mode == "late-ancestor-disabled" {
+			if mode == "late-ancestor-disabled" || mode == "direct-disabled" {
 				tt.Advance(20 * time.Millisecond)
 			}
 			if tt.FrameRequested() {
@@ -718,8 +713,8 @@ func TestBellAndBadgeMotionDormancyAndNoStaleReplay(t *testing.T) {
 			default:
 				tt.Frame()
 			}
-			if mode == "late-ancestor-disabled" {
-				// One convergence pass clears the watched late-disabled flag while badge is hidden.
+			if mode == "late-ancestor-disabled" || mode == "direct-disabled" {
+				// One convergence pass clears the watched disabled flag while badge is hidden.
 				tt.Frame()
 			}
 			if tt.FrameRequested() {

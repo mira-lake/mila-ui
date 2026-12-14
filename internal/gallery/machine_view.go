@@ -194,28 +194,30 @@ func machineViewUsageCode(d *machineViewDemo) string {
 	return d.code.build(key, func() string {
 		var b strings.Builder
 		b.WriteString("// Retain one machineview.State per view to preserve collapse state and shared legend pinning.\n")
-		b.WriteString("machineview.View(&fleetState, machineview.Options{\n")
-		b.WriteString("    Title:      \"Compute Fleet\",\n")
-		b.WriteString("    Subtitle:   \"Last 90 days\",\n")
-		b.WriteString("    Machines:   machines,\n")
-		b.WriteString("    StartLabel: \"90d ago\",\n")
-		b.WriteString("    EndLabel:   \"Today\",\n")
+		var call strings.Builder
+		call.WriteString("machineview.View(&fleetState, machines, machineview.Options{\n")
+		call.WriteString("    Title:      prop.Str(\"Compute Fleet\"),\n")
+		call.WriteString("    Subtitle:   prop.Str(\"Last 90 days\"),\n")
+		call.WriteString("    StartLabel: prop.Str(\"90d ago\"),\n")
+		call.WriteString("    EndLabel:   prop.Str(\"Today\"),\n")
 		if key.blockStyle {
-			b.WriteString("    BarStyle:   status.BarStyleBlock,\n")
+			call.WriteString("    BarStyle:   status.BarStyleBlock,\n")
 		}
 		if key.flat {
-			b.WriteString("    Flat:       true,\n")
+			call.WriteString("    Flat:       true,\n")
 		}
 		if key.hideHeader {
-			b.WriteString("    HideHeader: true,\n")
+			call.WriteString("    HideHeader: true,\n")
 		}
 		if key.hideLegend {
-			b.WriteString("    HideLegend: true,\n")
+			call.WriteString("    HideLegend: true,\n")
 		}
+		call.WriteString("})")
 		if key.reduceMotion {
-			b.WriteString("    ReduceMotion: true,\n")
+			b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call.String(), "\n", "\n    ") + "\n})")
+		} else {
+			b.WriteString(call.String())
 		}
-		b.WriteString("})")
 		return b.String()
 	})
 }
@@ -226,8 +228,7 @@ func renderMachineViewPreviewCard(d *machineViewDemo) {
 	d.init(locale)
 	previewMachines := d.fleet.Peek().machines[:2]
 
-	machineview.View(&d.embeddedState, machineview.Options{
-		Machines:         previewMachines,
+	machineview.View(&d.embeddedState, previewMachines, machineview.Options{
 		DefaultCollapsed: true,
 		HideHeader:       true,
 		HideLegend:       true,
@@ -240,31 +241,47 @@ func renderMachineViewShowcase(d *machineViewDemo) {
 	locale := c.Locale()
 	d.init(locale)
 
-	machineview.View(&d.state, machineview.Options{
-		Title:            machineViewCopy(locale, "FleetTitle"),
-		Subtitle:         machineViewCopy(locale, "FleetSubtitle"),
-		MachinesFunc:     d.machines,
-		StartLabel:       machineViewCopy(locale, "StartLabel"),
-		EndLabel:         machineViewCopy(locale, "EndLabel"),
-		BarStyleFunc:     func() status.BarStyle { return demoBarStyle(d.BlockStyle.Get()) },
-		FlatFunc:         d.Flat.Get,
-		HideHeaderFunc:   d.HideHeader.Get,
-		HideLegendFunc:   d.HideLegend.Get,
-		ReduceMotionFunc: d.ReduceMotion.Get,
+	type viewCfg struct {
+		blockStyle bool
+		flat       bool
+		hideHeader bool
+		hideLegend bool
+	}
+	readCfg := func() viewCfg {
+		return viewCfg{
+			blockStyle: d.BlockStyle.Get(),
+			flat:       d.Flat.Get(),
+			hideHeader: d.HideHeader.Get(),
+			hideLegend: d.HideLegend.Get(),
+		}
+	}
+	galleryWithReduced(d.ReduceMotion, func() {
+		ui.DynamicOn(readCfg, func(cfg viewCfg) {
+			machineview.View(&d.state, d.machines, machineview.Options{
+				Title:      prop.Str(machineViewCopy(locale, "FleetTitle")),
+				Subtitle:   prop.Str(machineViewCopy(locale, "FleetSubtitle")),
+				StartLabel: prop.Str(machineViewCopy(locale, "StartLabel")),
+				EndLabel:   prop.Str(machineViewCopy(locale, "EndLabel")),
+				BarStyle:   demoBarStyle(cfg.blockStyle),
+				Flat:       cfg.flat,
+				HideHeader: cfg.hideHeader,
+				HideLegend: cfg.hideLegend,
 
-		HeaderActions: func() {
-			button.Button(machineViewCopy(locale, "BtnCollapseHealthy"), button.Options{
-				Style: button.Style{Variant: button.Quiet, Size: button.Small},
-			}).OnClick(func() {
-				d.state.CollapseHealthy(d.machines(), nil)
+				HeaderActions: func() {
+					button.Button(machineViewCopy(locale, "BtnCollapseHealthy"), button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					}).OnClick(func() {
+						d.state.CollapseHealthy(d.machines(), nil)
+					})
+					button.Button(machineViewCopy(locale, "BtnExpandAll"), button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					}).OnClick(func() {
+						d.state.ExpandAll(d.machines())
+					})
+				},
 			})
-			button.Button(machineViewCopy(locale, "BtnExpandAll"), button.Options{
-				Style: button.Style{Variant: button.Quiet, Size: button.Small},
-			}).OnClick(func() {
-				d.state.ExpandAll(d.machines())
-			})
-		},
-	})
+		})
+	}, style.Width(style.Fill), style.MinWidth(0))
 }
 
 func renderMachineViewEmbeddedTab(d *machineViewDemo) {
@@ -276,16 +293,18 @@ func renderMachineViewEmbeddedTab(d *machineViewDemo) {
 	frame.Style(style.Dynamic(func() style.Attr { return tok.Get().PanelStyle() })).Children(func() {
 		ui.Text(machineViewCopy(locale, "EmbeddedDesc")).Style(paintutil.Caption(tok))
 
-		machineview.View(&d.embeddedState, machineview.Options{
-			MachinesFunc:     d.machines,
-			StartLabel:       machineViewCopy(locale, "StartLabel"),
-			EndLabel:         machineViewCopy(locale, "EndLabel"),
-			BarStyleFunc:     func() status.BarStyle { return demoBarStyle(d.BlockStyle.Get()) },
-			DefaultCollapsed: true,
-			Flat:             true,
-			HideHeader:       true,
-			ReduceMotionFunc: d.ReduceMotion.Get,
-		})
+		galleryWithReduced(d.ReduceMotion, func() {
+			ui.DynamicOn(d.BlockStyle.Get, func(blockStyle bool) {
+				machineview.View(&d.embeddedState, d.machines, machineview.Options{
+					StartLabel:       prop.Str(machineViewCopy(locale, "StartLabel")),
+					EndLabel:         prop.Str(machineViewCopy(locale, "EndLabel")),
+					BarStyle:         demoBarStyle(blockStyle),
+					DefaultCollapsed: true,
+					Flat:             true,
+					HideHeader:       true,
+				})
+			})
+		}, style.Width(style.Fill), style.MinWidth(0))
 	})
 }
 

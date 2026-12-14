@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
@@ -76,38 +77,60 @@ func (clock timerClock) reading(now time.Time, countdown bool, total time.Durati
 	return timerReading{remaining, clock.Phase}
 }
 
-func timerSamples(index int, language string) []timer.Options {
-	base := timer.Options{Duration: 12800 * time.Millisecond, Format: timer.Decimal, Label: timerCopy(language, "Label")}
+type timerSample struct {
+	duration time.Duration
+	format   timer.Format
+	variant  timer.Variant
+	size     timer.Size
+	status   timer.Status
+	label    string
+	caption  string
+}
+
+func (s timerSample) options() timer.Options {
+	st := s.status
+	return timer.Options{
+		Format:  s.format,
+		Variant: s.variant,
+		Size:    s.size,
+		Label:   prop.Str(s.label),
+		Caption: prop.Str(s.caption),
+		Status:  func() timer.Status { return st },
+	}
+}
+
+func timerSamples(index int, language string) []timerSample {
+	base := timerSample{duration: 12800 * time.Millisecond, format: timer.Decimal, label: timerCopy(language, "Label")}
 	switch index {
 	case 1:
 		a, b, c := base, base, base
-		a.Variant, b.Variant, c.Variant = timer.Soft, timer.Outline, timer.Plain
-		return []timer.Options{a, b, c}
+		a.variant, b.variant, c.variant = timer.Soft, timer.Outline, timer.Plain
+		return []timerSample{a, b, c}
 	case 2:
 		a, b, c := base, base, base
-		a.Size, b.Size, c.Size = timer.Small, timer.Medium, timer.Large
-		return []timer.Options{a, b, c}
+		a.size, b.size, c.size = timer.Small, timer.Medium, timer.Large
+		return []timerSample{a, b, c}
 	case 3:
 		a, b, c := base, base, base
-		a.Duration, b.Duration, c.Duration = 3723*time.Second, 3723*time.Second, 3723*time.Second
-		a.Format, b.Format, c.Format = timer.Clock, timer.Decimal, timer.Hours
-		return []timer.Options{a, b, c}
+		a.duration, b.duration, c.duration = 3723*time.Second, 3723*time.Second, 3723*time.Second
+		a.format, b.format, c.format = timer.Clock, timer.Decimal, timer.Hours
+		return []timerSample{a, b, c}
 	case 4:
-		out := make([]timer.Options, len(timerStates))
+		out := make([]timerSample, len(timerStates))
 		for i, sample := range timerStates {
 			out[i] = base
-			out[i].Status = sample.status
-			out[i].Caption = timerCopy(language, sample.captionKey)
+			out[i].status = sample.status
+			out[i].caption = timerCopy(language, sample.captionKey)
 			switch sample.status {
 			case timer.Ending:
-				out[i].Duration = 4 * time.Second
+				out[i].duration = 4 * time.Second
 			case timer.Finished:
-				out[i].Duration = 0
+				out[i].duration = 0
 			}
 		}
 		return out
 	default:
-		return []timer.Options{base}
+		return []timerSample{base}
 	}
 }
 
@@ -133,9 +156,9 @@ func renderTimer(index int, d *timerDemo, compact, visible bool) {
 			samples = samples[1:4]
 		}
 		ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
-			for _, o := range samples {
-				o.DisabledFunc = d.Disabled.Get
-				timer.Timer(o)
+			for _, s := range samples {
+				dur := s.duration
+				timer.Timer(func() time.Duration { return dur }, s.options()).Disabled(d.Disabled.Get)
 			}
 		})
 		return
@@ -144,18 +167,17 @@ func renderTimer(index int, d *timerDemo, compact, visible bool) {
 	countdown := index == 5
 	reading := ui.NewSignalFunc(new(d.clock.Peek().reading(c.Now(), countdown, d.Total.Peek())), func(a, b *timerReading) bool { return *a == *b })
 	o := timer.Options{
-		Label: timerCopy(c.Locale(), "Label"), Variant: timer.Outline,
-		DisabledFunc: d.Disabled.Get,
-		DurationFunc: func() time.Duration { return reading.Get().Duration },
-		StatusFunc:   func() timer.Status { return reading.Get().Status },
+		Label:   prop.Str(timerCopy(c.Locale(), "Label")),
+		Variant: timer.Outline,
+		Status:  func() timer.Status { return reading.Get().Status },
 	}
 	if countdown {
 		o.Countdown = true
-		o.Caption = timerCopy(c.Locale(), "Remaining")
+		o.Caption = prop.Str(timerCopy(c.Locale(), "Remaining"))
 	} else {
 		o.Format = timer.Decimal
 	}
-	controls := timer.Controls(o, timer.ControlOptions{
+	controls := timer.Controls(func() time.Duration { return reading.Get().Duration }, o, timer.ControlOptions{
 		OnStart: func() {
 			now := c.Now()
 			clock := *d.clock.Peek()
@@ -169,7 +191,7 @@ func renderTimer(index int, d *timerDemo, compact, visible bool) {
 			d.clock.Set(&timerClock{Elapsed: d.clock.Peek().elapsed(c.Now()), Phase: timer.Paused})
 		},
 		OnReset: func() { d.clock.Set(&timerClock{}) },
-	})
+	}).Disabled(d.Disabled.Get)
 
 	inView, hidden, active := controls.InView(ui.InViewOptions{}), c.WindowHidden(), c.WindowActive()
 	type schedule struct {
@@ -203,10 +225,11 @@ func renderTimer(index int, d *timerDemo, compact, visible bool) {
 	})
 }
 
-func timerOptionsSource(o timer.Options) string {
-	return fmt.Sprintf("timer.Options{\n    Label: %q, Duration: %d*time.Millisecond,\n    Format: timer.%s, Variant: timer.%s, Size: timer.%s,\n    Status: timer.%s, Caption: %q, Disabled: %t,\n}", o.Label, o.Duration/time.Millisecond,
-		[...]string{"Clock", "Decimal", "Hours"}[o.Format], [...]string{"Soft", "Outline", "Plain"}[o.Variant], [...]string{"Medium", "Small", "Large"}[o.Size],
-		[...]string{"Idle", "Running", "Paused", "Ending", "Finished", "Overdue", "Unknown"}[o.Status], o.Caption, o.Disabled)
+func timerSampleSource(s timerSample, disabled bool) string {
+	return fmt.Sprintf("timer.Timer(func() time.Duration { return %d * time.Millisecond }, timer.Options{\n    Label: prop.Str(%q),\n    Format: timer.%s, Variant: timer.%s, Size: timer.%s,\n    Status: func() timer.Status { return timer.%s }, Caption: prop.Str(%q),\n}).Disabled(%t)",
+		s.duration/time.Millisecond, s.label,
+		[...]string{"Clock", "Decimal", "Hours"}[s.format], [...]string{"Soft", "Outline", "Plain"}[s.variant], [...]string{"Medium", "Small", "Large"}[s.size],
+		[...]string{"Idle", "Running", "Paused", "Ending", "Finished", "Overdue", "Unknown"}[s.status], s.caption, disabled)
 }
 func (d *timerDemo) source(index int, language string) string {
 	d.ensure()
@@ -220,9 +243,8 @@ func (d *timerDemo) source(index int, language string) string {
 		}
 		var b strings.Builder
 		b.WriteString("ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {\n")
-		for _, o := range timerSamples(index, language) {
-			o.Disabled = key.Disabled
-			fmt.Fprintf(&b, "    timer.Timer(%s)\n", strings.ReplaceAll(timerOptionsSource(o), "\n", "\n    "))
+		for _, s := range timerSamples(index, language) {
+			fmt.Fprintf(&b, "    %s\n", strings.ReplaceAll(timerSampleSource(s, key.Disabled), "\n", "\n    "))
 		}
 		b.WriteString("})")
 		return b.String()
@@ -275,7 +297,7 @@ func timerControlSource(index int, language string, total time.Duration, disable
 	adjust := "duration, phase := elapsed, clock.Phase"
 	delay := "50*time.Millisecond"
 	if index == 5 {
-		setup = fmt.Sprintf("Countdown: true, Caption: %q,", timerCopy(language, "Remaining"))
+		setup = fmt.Sprintf("Countdown: true, Caption: prop.Str(%q),", timerCopy(language, "Remaining"))
 		totalDecl = fmt.Sprintf("total := %d*time.Second\n    ", total/time.Second)
 		restart = "if clock.elapsed(now) >= total { clock.Elapsed = 0 }\n            "
 		adjust = `duration, phase := max(0, total-elapsed), clock.Phase
@@ -287,7 +309,7 @@ func timerControlSource(index int, language string, total time.Duration, disable
 		delay = "(duration-1)%time.Second + 1"
 	}
 	return fmt.Sprintf(`// Retain one TimerExample per instance/window.
-// Imports: time, MyGo ui, and Mila ui/timer.
+// Imports: time, MyGo ui, and Mila ui/prop, ui/timer.
 type TimerExample struct { clock *ui.Signal[timerClock] }
 
 type timerClock struct {
@@ -308,9 +330,9 @@ func (m *TimerExample) View() {
     if m.clock == nil { m.clock = ui.NewSignal(timerClock{}) }
     %svalue := ui.NewSignal(time.Duration(0))
     status := ui.NewSignal(timer.Idle)
-    controls := timer.Controls(timer.Options{
-        Label: %q, Variant: timer.Outline, Disabled: %t,
-        DurationFunc: value.Get, StatusFunc: status.Get,
+    controls := timer.Controls(value.Get, timer.Options{
+        Label: prop.Str(%q), Variant: timer.Outline,
+        Status: status.Get,
         %s
     }, timer.ControlOptions{
         OnStart: func() {
@@ -323,7 +345,7 @@ func (m *TimerExample) View() {
             m.clock.Set(timerClock{Elapsed: m.clock.Peek().elapsed(c.Now()), Phase: timer.Paused})
         },
         OnReset: func() { m.clock.Set(timerClock{}) },
-    })
+    }).Disabled(%t)
     inView, hidden, active := controls.InView(ui.InViewOptions{}), c.WindowHidden(), c.WindowActive()
     type schedule struct { clock timerClock; visible bool }
     ui.Watch(func() schedule {
@@ -343,5 +365,5 @@ func (m *TimerExample) View() {
         refresh()
         ui.OnCleanup(func() { if cancel != nil { cancel() } })
     })
-}`, totalDecl, timerCopy(language, "Label"), disabled, setup, restart, adjust, delay)
+}`, totalDecl, timerCopy(language, "Label"), setup, restart, disabled, adjust, delay)
 }

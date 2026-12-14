@@ -117,16 +117,18 @@ func (s *State) renderLaunchDriftActions(f *launchForm, notice ui.Reader[*launch
 	})
 	ui.Show(func() bool { return len(notice.Get().baselines) > 1 }, func() {
 		base := f.selection(s, &ns.driftBaselineID)
-		picker.Select(base, func() []picker.SelectOption { return notice.Get().baselines }, picker.SelectOptions{
-			Variant: picker.SelectMinimal, Placement: picker.SelectBelowEnd, PopupWidth: 260,
-			Label: wbText(locale, "拉取基准", "Launch baseline"), ReduceMotion: reduced,
-			OnChange: func() {
-				if f.editable(s) {
-					ns.driftBaselineID = base.Peek()
-					ns.newWorktreeBase = ns.driftBaselineID
-					f.changed()
-				}
-			},
-		}).Key("wb-launch-drift-baseline")
+		wbWithReduced(reduced, func() {
+			picker.Select(base, func() []picker.SelectOption { return notice.Get().baselines }, picker.SelectOptions{
+				Variant: picker.SelectMinimal, Placement: picker.SelectBelowEnd, PopupWidth: 260,
+				Label: wbProp(locale, "拉取基准", "Launch baseline"),
+				OnChange: func() {
+					if f.editable(s) {
+						ns.driftBaselineID = base.Peek()
+						ns.newWorktreeBase = ns.driftBaselineID
+						f.changed()
+					}
+				},
+			}).Key("wb-launch-drift-baseline")
+		})
 	})
 }

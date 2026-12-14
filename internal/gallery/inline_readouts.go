@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
@@ -46,7 +47,7 @@ type inlineReadoutFamily struct{ Forms, Modules, Previews [5]inlineReadoutDemo }
 
 func inlineCopy(language, key string) string { return galleryText(language, "inlineReadout"+key) }
 
-var inlineStatsSamples = []diffviewer.DiffStatsOptions{
+var inlineStatsSamples = []diffviewer.DiffCounts{
 	{Added: 1280, Deleted: 340, Status: diffviewer.StatsComplete},
 	{Added: 12480, Deleted: 392, Status: diffviewer.StatsComplete},
 	{Status: diffviewer.StatsComplete},
@@ -63,7 +64,7 @@ var inlineStatsSamples = []diffviewer.DiffStatsOptions{
 
 var inlineStatsSampleIDs = []string{"mixed", "large", "zero", "partial", "partial-zero", "pending", "unknown", "binary", "uncountable", "added", "deleted", "extreme"}
 
-func (d *inlineReadoutDemo) statistics() diffviewer.DiffStatsOptions {
+func (d *inlineReadoutDemo) statistics() diffviewer.DiffCounts {
 	index := slices.Index(inlineStatsSampleIDs, d.Sample.Get())
 	if index < 0 {
 		index = 0
@@ -157,18 +158,20 @@ func renderInlineReadout(index int, d *inlineReadoutDemo, compact, active bool) 
 	root.Children(func() {
 		readout := func() ui.Element {
 			if index < 3 {
-				return diffviewer.DiffStatsFunc(func() diffviewer.DiffStatsOptions {
-					o := d.statistics()
-					o.Variant = diffviewer.StatsVariant(index)
-					return o
+				return diffviewer.DiffStats(func() diffviewer.DiffCounts { return d.statistics() }, diffviewer.DiffStatsOptions{
+					Variant: diffviewer.StatsVariant(index),
 				})
 			}
-			return timer.RelativeTime(timer.RelativeTimeOptions{TimeFunc: d.eventTime, NowFunc: func() time.Time {
-				if d.TimeSample.Get() == "unknown-now" {
-					return time.Time{}
-				}
-				return now()
-			}})
+			return timer.RelativeTime(
+				func() time.Time { return d.eventTime() },
+				func() time.Time {
+					if d.TimeSample.Get() == "unknown-now" {
+						return time.Time{}
+					}
+					return now()
+				},
+				timer.RelativeTimeOptions{},
+			)
 		}
 		standalone := ui.Row().Key("standalone").Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(12))
 		if !compact {
@@ -199,9 +202,15 @@ func renderInlineReadout(index int, d *inlineReadoutDemo, compact, active bool) 
 					if delta < 0 {
 						name = "After"
 					}
-					r := timer.RelativeTimeOptions{TimeFunc: func() time.Time { return d.eventTime().Add(delta) }, NowFunc: now}
-					r.Label = inlineCopy(c.Locale(), "ReferenceTime")
-					inlineReadoutRow(inlineCopy(c.Locale(), name), nil, func() { timer.RelativeTime(r).Style(style.AlignSelf(style.Center)) })
+					delta := delta
+					label := prop.Str(inlineCopy(c.Locale(), "ReferenceTime"))
+					inlineReadoutRow(inlineCopy(c.Locale(), name), nil, func() {
+						timer.RelativeTime(
+							func() time.Time { return d.eventTime().Add(delta) },
+							now,
+							timer.RelativeTimeOptions{Label: label},
+						).Style(style.AlignSelf(style.Center))
+					})
 				}
 				return
 			}
@@ -210,23 +219,30 @@ func renderInlineReadout(index int, d *inlineReadoutDemo, compact, active bool) 
 				inlineReadoutRow(name, nil, func() {
 					c := ui.Current()
 					if index < 3 {
-						o := diffviewer.DiffStatsOptions{Added: 2480, Deleted: 1120, Status: diffviewer.StatsComplete, Variant: diffviewer.StatsVariant(index), Label: inlineCopy(c.Locale(), "ReferenceStats")}
+						counts := diffviewer.DiffCounts{Added: 2480, Deleted: 1120, Status: diffviewer.StatsComplete}
 						if i == 1 {
-							o.Added, o.Deleted = 0, 0
+							counts.Added, counts.Deleted = 0, 0
 						}
 						if i == 2 {
-							o.Status = diffviewer.StatsBinary
+							counts.Status = diffviewer.StatsBinary
 						}
-						diffviewer.DiffStats(o).Style(style.AlignSelf(style.Center))
+						diffviewer.DiffStats(counts, diffviewer.DiffStatsOptions{
+							Variant: diffviewer.StatsVariant(index),
+							Label:   prop.Str(inlineCopy(c.Locale(), "ReferenceStats")),
+						}).Style(style.AlignSelf(style.Center))
 					} else {
-						o := timer.RelativeTimeOptions{Time: inlineEpoch().Add(-3 * time.Hour), NowFunc: now, Label: inlineCopy(c.Locale(), "ReferenceTime")}
+						ev := inlineEpoch().Add(-3 * time.Hour)
 						if i == 1 {
-							o.Time = inlineEpoch().Add(-40 * 24 * time.Hour)
+							ev = inlineEpoch().Add(-40 * 24 * time.Hour)
 						}
 						if i == 2 {
-							o.Time = time.Time{}
+							ev = time.Time{}
 						}
-						timer.RelativeTime(o).Style(style.AlignSelf(style.Center))
+						timer.RelativeTime(
+							func() time.Time { return ev },
+							now,
+							timer.RelativeTimeOptions{Label: prop.Str(inlineCopy(c.Locale(), "ReferenceTime"))},
+						).Style(style.AlignSelf(style.Center))
 					}
 				})
 			}
@@ -289,7 +305,7 @@ func renderInlineReadoutSettings(index int, d *inlineReadoutDemo) {
 func (d *inlineReadoutDemo) source(index int) string {
 	if index < 3 {
 		o := d.statistics()
-		return fmt.Sprintf("diffviewer.DiffStats(diffviewer.DiffStatsOptions{\n    Added: %d, Deleted: %d,\n    Status: diffviewer.%s, Variant: diffviewer.%s,\n})", o.Added, o.Deleted, [...]string{"StatsUnknown", "StatsComplete", "StatsPartial", "StatsPending", "StatsBinary", "StatsUncountable"}[o.Status], [...]string{"StatsNumbers", "StatsBar", "StatsCompact"}[index])
+		return fmt.Sprintf("diffviewer.DiffStats(diffviewer.DiffCounts{\n    Added: %d, Deleted: %d,\n    Status: diffviewer.%s,\n}, diffviewer.DiffStatsOptions{\n    Variant: diffviewer.%s,\n})", o.Added, o.Deleted, [...]string{"StatsUnknown", "StatsComplete", "StatsPartial", "StatsPending", "StatsBinary", "StatsUncountable"}[o.Status], [...]string{"StatsNumbers", "StatsBar", "StatsCompact"}[index])
 	}
 	stamp := func(v time.Time) string {
 		if v.IsZero() {
@@ -307,10 +323,10 @@ now := ui.NewSignal(%s)
 `, stamp(d.eventTime()), stamp(observed))
 	if index == 4 {
 		return code + `for _, delta := range []time.Duration{time.Second, 0, -time.Second} {
-    timer.RelativeTime(timer.RelativeTimeOptions{Time: event.Add(delta), NowFunc: now.Get})
+    timer.RelativeTime(func() time.Time { return event.Add(delta) }, now.Get, timer.RelativeTimeOptions{})
 }`
 	}
-	return code + "timer.RelativeTime(timer.RelativeTimeOptions{Time: event, NowFunc: now.Get})"
+	return code + "timer.RelativeTime(func() time.Time { return event }, now.Get, timer.RelativeTimeOptions{})"
 }
 
 func (s *State) inlineReadoutSections(index int) documentDetail {

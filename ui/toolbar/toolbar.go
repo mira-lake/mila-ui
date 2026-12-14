@@ -1,7 +1,7 @@
 package toolbar
 
 import (
-	"sync"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -12,8 +12,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/badge"
-	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -62,36 +63,30 @@ const (
 // State retains per-instance interaction state for one mounted Toolbar,
 // including whether its overflow menu is currently open. Callers may pass nil
 // when external observation or programmatic dismissal is unnecessary. A zero
-// State is safe to use and initializes its internal signals lazily.
+// State is safe to use and initializes its internal signals lazily on the UI thread.
 type State struct {
-	MoreOpen *ui.Signal[bool]
-
-	mu       sync.Mutex
+	moreOpen *ui.Signal[bool]
 	closeSig *ui.Signal[uint64]
 	closeGen uint64
 }
 
-// NewState constructs a ready-to-use State with an initialized MoreOpen signal.
+// NewState constructs a ready-to-use State with initialized internal signals.
 // Safe to call outside an active window.
 func NewState() *State {
 	return &State{
-		MoreOpen: ui.NewSignal(false),
+		moreOpen: ui.NewSignal(false),
 		closeSig: ui.NewSignal[uint64](0),
 	}
 }
 
 func (st *State) ensureMoreOpen() *ui.Signal[bool] {
-	st.mu.Lock()
-	defer st.mu.Unlock()
-	if st.MoreOpen == nil {
-		st.MoreOpen = ui.NewSignal(false)
+	if st.moreOpen == nil {
+		st.moreOpen = ui.NewSignal(false)
 	}
-	return st.MoreOpen
+	return st.moreOpen
 }
 
 func (st *State) ensureCloseSig() *ui.Signal[uint64] {
-	st.mu.Lock()
-	defer st.mu.Unlock()
 	if st.closeSig == nil {
 		st.closeSig = ui.NewSignal(st.closeGen)
 	}
@@ -102,8 +97,6 @@ func (st *State) peekCloseGen() uint64 {
 	if st == nil {
 		return 0
 	}
-	st.mu.Lock()
-	defer st.mu.Unlock()
 	return st.closeGen
 }
 
@@ -133,15 +126,10 @@ func (st *State) Close() {
 	if st == nil {
 		return
 	}
-	st.mu.Lock()
-	if st.MoreOpen == nil {
-		st.MoreOpen = ui.NewSignal(false)
-	}
-	moreSig := st.MoreOpen
+	moreSig := st.ensureMoreOpen()
 	st.closeGen++
 	gen := st.closeGen
 	cs := st.closeSig
-	st.mu.Unlock()
 
 	if moreSig.Peek() {
 		moreSig.Set(false)
@@ -189,100 +177,29 @@ type Group struct {
 }
 
 // Options configures layout, sizing, overflow summarization, and shared
-// action dispatch for a Toolbar. Optional *Func fields override their static
-// counterparts reactively when non-nil.
+// action dispatch for a Toolbar. Disable the toolbar by chaining native
+// Element.Disabled on the returned element or an ancestor, and configure
+// reduced motion via theme.WithReducedMotion or motion.Adopt.
 type Options struct {
-	// StateFunc optionally supplies the active *State reactively when non-nil,
-	// overriding the state argument passed to Toolbar.
-	StateFunc func() *State
 	// FontSize sets the label size used for layout and rendering. Zero uses the body size.
-	FontSize            float32
-	FontSizeFunc        func() float32
-	Label               string
-	LabelFunc           func() string
-	MoreLabel           string
-	MoreLabelFunc       func() string
-	MoreIcon            *ui.SVG
-	MoreIconFunc        func() *ui.SVG
-	MoreBadge           *badge.Item
-	MoreBadgeFunc       func() *badge.Item
-	OverflowSummary     OverflowSummary
-	OverflowSummaryFunc func() OverflowSummary
-	Size                theme.ControlSize
-	SizeFunc            func() theme.ControlSize
-	Align               Align
-	AlignFunc           func() Align
-	Chrome              bool // Chrome adds a padded frame around the toolbar.
-	ChromeFunc          func() bool
-	Disabled            bool
-	DisabledFunc        func() bool
-	ReduceMotion        bool
-	ReduceMotionFunc    func() bool
+	FontSize        float32
+	Label           prop.Text
+	MoreLabel       prop.Text
+	MoreIcon        *ui.SVG
+	MoreBadge       func() *badge.Item
+	OverflowSummary OverflowSummary
+	Size            theme.ControlSize
+	Align           Align
+	Chrome          bool // Chrome adds a padded frame around the toolbar.
 	// Width sets the overflow budget in DIP when positive. With Chrome,
 	// AlignStart wraps the frame within that budget and AlignEnd keeps its full width.
 	// A nonpositive Width uses FillWidth and adapts reactively to the toolbar's
 	// pre-transform layout box width. In a horizontal ui.Row with siblings,
 	// wrap the toolbar in a Grow(1).MinWidth(0) slot or pass a positive Width.
-	Width             float32
-	WidthFunc         func() float32
-	MenuWidth         float32
-	MenuWidthFunc     func() float32
-	MenuMaxHeight     float32
-	MenuMaxHeightFunc func() float32
-	OnAction          func(id string)
-	OnActionFunc      func() func(id string)
-}
-
-type inlineNodeKind uint8
-
-const (
-	inlineNodeDivider inlineNodeKind = iota
-	inlineNodeItem
-)
-
-type inlineNodeSnap struct {
-	key        string
-	kind       inlineNodeKind
-	itemKey    toolbarcore.ItemKey
-	flatIdx    int
-	groupIdx   int
-	itemIdx    int
-	width      float32
-	compact    bool
-	item       Item
-	inlineKind toolbarcore.InlineItemKind
-}
-
-type foldedItemSnap struct {
-	key      string
-	itemKey  toolbarcore.ItemKey
-	flatIdx  int
-	groupIdx int
-	itemIdx  int
-	item     Item
-}
-
-type foldedGroupSnap struct {
-	key       string
-	label     string
-	separator bool
-	leadSlot  bool
-	items     []foldedItemSnap
-}
-
-type layoutSnapshot struct {
-	budget           float32
-	moreW            float32
-	collapseChrome   bool
-	hasMore          bool
-	nodes            []inlineNodeSnap
-	nodeKeys         []string
-	nodeByKey        map[string]inlineNodeSnap
-	inlineByItemKey  map[toolbarcore.ItemKey]inlineNodeSnap
-	foldedGroups     []foldedGroupSnap
-	foldedGroupByKey map[string]foldedGroupSnap
-	foldedItemByKey  map[string]foldedItemSnap
-	foldedByItemKey  map[toolbarcore.ItemKey]foldedItemSnap
+	Width         float32
+	MenuWidth     float32
+	MenuMaxHeight float32
+	OnAction      func(id string)
 }
 
 type inlineSlotHandle struct {
@@ -292,17 +209,15 @@ type inlineSlotHandle struct {
 
 // A trigger survives State.Close. Each popup takes a fresh epoch when it opens.
 type popupEpoch struct {
-	host     *State
 	closeGen uint64
 }
 
 func (e *popupEpoch) capture(host *State) {
-	e.host = host
 	e.closeGen = host.peekCloseGen()
 }
 
-func (e popupEpoch) generationsMatch(core *toolbarcore.State, hostGen uint64) bool {
-	return core.CheckEpoch(hostGen, e.closeGen, e.host != nil, e.host.peekCloseGen())
+func (e popupEpoch) generationsMatch(core *toolbarcore.State, host *State) bool {
+	return core.CheckEpoch(0, e.closeGen, host != nil, host.peekCloseGen())
 }
 
 // Toolbar renders a single-line native RoleToolbar with horizontal roving
@@ -315,18 +230,77 @@ func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Elemen
 	return mountToolbar(state, read, dynamic, o)
 }
 
+type toolbarMount struct {
+	c                 weak.Pointer[ui.Context]
+	state             *State
+	opts              Options
+	readGroups        func() []Group
+	root              ui.Element
+	disProbe          ui.Element
+	tokens            ui.Reader[*theme.Tokens]
+	reduced           ui.Reader[bool]
+	dirReader         ui.Reader[ui.Direction]
+	winHidden         ui.Reader[bool]
+	winSize           ui.Reader[ui.Size]
+	rootSize          ui.Reader[ui.Size]
+	rootInView        ui.Reader[bool]
+	barDisabled       ui.Reader[bool]
+	layoutHiddenMemo  *ui.Memo[bool]
+	nativeBarDisabled *ui.Memo[bool]
+	effDisabled       *ui.Memo[bool]
+	readFontSize      *ui.Memo[float32]
+	moreSig           *ui.Signal[bool]
+	layoutMemo        *ui.Memo[*layoutSnapshot]
+	nodeKeysMemo      ui.Reader[[]string]
+	moreSlotKeyMemo   *ui.Memo[string]
+
+	core           toolbarcore.State
+	measureTable   textmeasure.Table
+	moreGenSig     *ui.Signal[uint64]
+	activeInline   *ui.Signal[toolbarcore.ItemKey]
+	laidOutSig     *ui.Signal[bool]
+	alive          bool
+	syncingPopups  bool
+	hadFocusWithin bool
+	prevMoreOpen   bool
+	prevMoreFocus  bool
+	prevInlineKey  toolbarcore.ItemKey
+	inlineHandles  map[string]*inlineSlotHandle
+	moreHandle     *ui.MenuParts
+}
+
+func (m *toolbarMount) syncUnavailable() bool {
+	if !m.alive || m.winHidden.Peek() || m.layoutHiddenMemo.Peek() {
+		return true
+	}
+	ui.Flush()
+	if !m.root.Valid() || !m.disProbe.Valid() {
+		return true
+	}
+	return paintutil.DisabledNow(m.root, m.disProbe)
+}
+
+func (m *toolbarMount) blockTrigger(blocked *bool) {
+	*blocked = true
+	if c := m.c.Value(); c != nil {
+		c.Post(func() {
+			if m.alive {
+				*blocked = false
+			}
+		})
+	}
+}
+
+func (m *toolbarMount) closeInlineMenusExcept(keepKey string) {
+	for k, h := range m.inlineHandles {
+		if k != keepKey && h.openSig != nil && h.openSig.Peek() {
+			h.openSig.Set(false)
+		}
+	}
+}
+
 func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Options) ui.Element {
 	c := ui.Current()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-
-	var stateReader ui.Reader[*State]
-	if o.StateFunc != nil {
-		stateReader = ui.NewMemo(o.StateFunc)
-	} else {
-		stateReader = ui.NewSignal(state)
-	}
-
 	if dynamic {
 		source := readGroups
 		groups := ui.NewMemoFunc(func() *[]Group {
@@ -335,910 +309,253 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 		}, nil)
 		readGroups = func() []Group { return *groups.Get() }
 	}
-	readFontSizeOpt, _ := readers.Option(o.FontSize, o.FontSizeFunc)
-	readLabelRaw, _ := readers.Option(o.Label, o.LabelFunc)
-	readMoreLabel, _ := readers.Option(o.MoreLabel, o.MoreLabelFunc)
-	readMoreIcon, _ := readers.Option(o.MoreIcon, o.MoreIconFunc)
-	readMoreBadge, _ := readers.Pointer(o.MoreBadge, o.MoreBadgeFunc)
-	readSummary, _ := readers.Option(o.OverflowSummary, o.OverflowSummaryFunc)
-	readSize, _ := readers.Option(o.Size, o.SizeFunc)
-	readAlign, _ := readers.Option(o.Align, o.AlignFunc)
-	readChrome, _ := readers.Option(o.Chrome, o.ChromeFunc)
-	readDisOpt, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
-	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
-	readWidthOpt, _ := readers.Option(o.Width, o.WidthFunc)
-	readMenuWidth, _ := readers.Option(o.MenuWidth, o.MenuWidthFunc)
-	readMenuMaxHeight, _ := readers.Option(o.MenuMaxHeight, o.MenuMaxHeightFunc)
-	readOnAction := readers.Replacement(o.OnAction, o.OnActionFunc)
 
 	root := ui.Row().Style(
 		s.MinWidth(0),
 		s.Align(s.Center),
 		s.Gap(toolbarcore.ItemGap),
 	).Role(ui.RoleToolbar).FocusGroup(ui.Horizontal)
-	if o.LabelFunc == nil && o.Label != "" {
-		root.Label(o.Label)
-	} else {
+	if o.Label != nil {
 		root.Label(func() string {
-			if label := readLabelRaw(); label != "" {
+			if label := o.Label(); label != "" {
 				return label
 			}
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "toolbarLabel", nil)
 		})
-	}
-	if disOptDyn {
-		root.AccessDisabled(readDisOpt)
-	} else if o.Disabled {
-		root.AccessDisabled(true)
-	}
-
-	rootProbe := paintutil.ObserveHost(root)
-	tokens := rootProbe.Tokens()
-	dirReader := mount.WatchDirection(c, root)
-	winHidden := c.WindowHidden()
-	winSize := c.Size()
-	rootSize := root.Size()
-	rootInView := root.InView(ui.InViewOptions{})
-
-	var (
-		core           toolbarcore.State
-		measureTable   textmeasure.Table
-		curHost        = stateReader.Peek()
-		localMoreOpen  = ui.NewSignal(false).OwnedWrite()
-		hostGenSig     = ui.NewSignal[uint64](0).OwnedWrite()
-		moreGenSig     = ui.NewSignal[uint64](0).OwnedWrite()
-		activeInline   = ui.NewSignal(toolbarcore.ItemKey{}).OwnedWrite()
-		laidOutSig     = ui.NewSignal(false).OwnedWrite()
-		syncingPopups  bool
-		hadFocusWithin bool
-		prevMoreOpen   bool
-		prevMoreFocus  bool
-		prevInlineKey  toolbarcore.ItemKey
-		inlineHandles  = map[string]*inlineSlotHandle{}
-		moreHandle     *ui.MenuParts
-	)
-
-	if curHost != nil {
-		curHost.ensureMoreOpen()
-		curHost.ensureCloseSig()
-		core.CloseGen = curHost.peekCloseGen()
+	} else {
+		root.Label(func() string {
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "toolbarLabel", nil)
+		})
 	}
 
-	// Retire host State on unmount or StateFunc swap.
-	if o.StateFunc != nil {
-		mount.BindReader(stateReader, (*State).Close)
-	} else if state != nil {
-		mount.Bind(state, (*State).Close)
+	tokens := paintutil.ObserveTheme(root)
+	disProbe, _ := paintutil.PassiveLeaf(root, paintutil.WatchDisabledStyle)
+	disSize := disProbe.Size()
+	barDisabled := ui.NewMemo(func() bool {
+		return disSize.Get().Width > 0
+	})
+
+	moreSig := ui.NewSignal(false).OwnedWrite()
+	if state != nil {
+		moreSig = state.ensureMoreOpen()
+		state.ensureCloseSig()
 	}
+
+	m := &toolbarMount{
+		c:             weak.Make(c),
+		state:         state,
+		opts:          o,
+		readGroups:    readGroups,
+		root:          root,
+		disProbe:      disProbe,
+		tokens:        tokens,
+		reduced:       motion.Reduced(false),
+		dirReader:     mount.WatchDirection(c, root),
+		winHidden:     c.WindowHidden(),
+		winSize:       c.Size(),
+		rootSize:      root.Size(),
+		rootInView:    root.InView(ui.InViewOptions{}),
+		barDisabled:   barDisabled,
+		moreSig:       moreSig,
+		moreGenSig:    ui.NewSignal[uint64](0).OwnedWrite(),
+		activeInline:  ui.NewSignal(toolbarcore.ItemKey{}).OwnedWrite(),
+		laidOutSig:    ui.NewSignal(false).OwnedWrite(),
+		alive:         true,
+		inlineHandles: map[string]*inlineSlotHandle{},
+	}
+	if state != nil {
+		m.core.CloseGen = state.peekCloseGen()
+	}
+
+	ui.OnCleanup(func() {
+		m.alive = false
+		m.c = weak.Pointer[ui.Context]{}
+		if m.state != nil {
+			m.state.Close()
+		}
+		m.root = ui.Element{}
+		m.disProbe = ui.Element{}
+		m.moreHandle = nil
+		clear(m.inlineHandles)
+	})
 
 	// After the first layout commit, if the toolbar mounted inside a hidden
 	// ancestor (zero layout height), retire any initial MoreOpen intent without
 	// disabling normal visible first frames.
 	c.Post(func() {
-		if !alive {
+		if !m.alive {
 			return
 		}
 		c.Post(func() {
-			if !alive {
+			if !m.alive {
 				return
 			}
-			if !laidOutSig.Peek() && rootSize.Peek().Height <= 0 {
-				if st := stateReader.Peek(); st != nil {
-					st.SetMoreOpen(false)
+			if !m.laidOutSig.Peek() && m.rootSize.Peek().Height <= 0 {
+				if m.state != nil {
+					m.state.SetMoreOpen(false)
+				} else {
+					m.moreSig.Set(false)
 				}
-				localMoreOpen.Set(false)
 			}
 		})
 	})
 
-	readers.WatchSnapshot(rootSize.Get, func(sz, _ ui.Size) {
-		if !alive {
-			return
-		}
-		if sz.Height > 0 && !laidOutSig.Peek() {
-			laidOutSig.Set(true)
+	readers.WatchBool(func() bool {
+		return m.rootSize.Get().Height > 0
+	}, func(laidOut, _ bool) {
+		if m.alive && laidOut && !m.laidOutSig.Peek() {
+			m.laidOutSig.Set(true)
 		}
 	})
 
-	layoutHiddenMemo := ui.NewMemo(func() bool {
-		h := rootSize.Get().Height
-		iv := rootInView.Get()
-		if laidOutSig.Get() {
+	m.layoutHiddenMemo = ui.NewMemo(func() bool {
+		h := m.rootSize.Get().Height
+		iv := m.rootInView.Get()
+		if m.laidOutSig.Get() {
 			return h <= 0 || !iv
 		}
 		return false
 	})
 
-	nativeBarDisabled := ui.NewMemo(func() bool {
-		return readDisOpt() || winHidden.Get() || layoutHiddenMemo.Get()
+	m.nativeBarDisabled = ui.NewMemo(func() bool {
+		return m.winHidden.Get() || m.layoutHiddenMemo.Get()
 	})
-	effDisabled := ui.NewMemo(func() bool {
-		return nativeBarDisabled.Get() || rootProbe.Get()
+	m.effDisabled = ui.NewMemo(func() bool {
+		return m.nativeBarDisabled.Get() || m.barDisabled.Get()
 	})
-	syncUnavailable := func() bool {
-		return ui.Untrack(readDisOpt) || winHidden.Peek() || layoutHiddenMemo.Peek() || rootProbe.IsDisabledSync()
-	}
-	hostMatches := func(host *State, gen uint64) bool {
-		return alive && core.HostGen == gen && stateReader.Peek() == host
-	}
-
-	readFontSize := ui.NewMemo(func() float32 {
-		return toolbarcore.NormalizeFontSize(readFontSizeOpt(), tokens.Get().Typography.Body)
+	m.readFontSize = ui.NewMemo(func() float32 {
+		return toolbarcore.NormalizeFontSize(m.opts.FontSize, m.tokens.Get().Typography.Body)
 	})
 
-	activeMoreSig := ui.NewMemo(func() *ui.Signal[bool] {
-		if st := stateReader.Get(); st != nil {
-			return st.ensureMoreOpen()
-		}
-		return localMoreOpen
-	})
-
-	blockTrigger := func(blocked *bool) {
-		*blocked = true
-		c.Post(func() {
-			if alive {
-				*blocked = false
+	if state != nil {
+		closeSig := state.ensureCloseSig()
+		readers.WatchUint64(closeSig.Get, func(_, _ uint64) {
+			if !m.alive {
+				return
+			}
+			liveCloseGen := state.peekCloseGen()
+			reopenMore := liveCloseGen != m.core.CloseGen && m.moreSig.Peek()
+			m.core.SyncHost(false, true, true, liveCloseGen)
+			// Close and reopen in one event can leave both open signals true.
+			// Replace the old popup and its pending presses without remounting inline items.
+			if reopenMore {
+				m.moreGenSig.Set(m.moreGenSig.Peek() + 1)
+			}
+			if m.activeInline.Peek() != (toolbarcore.ItemKey{}) {
+				m.syncingPopups = true
+				m.activeInline.Set(toolbarcore.ItemKey{})
+				m.closeInlineMenusExcept("")
+				m.syncingPopups = false
 			}
 		})
 	}
 
-	closeInlineMenusExcept := func(keepKey string) {
-		for k, h := range inlineHandles {
-			if k != keepKey && h.openSig != nil && h.openSig.Peek() {
-				h.openSig.Set(false)
-			}
-		}
-	}
+	m.layoutMemo = ui.NewMemoFunc(func() *layoutSnapshot { return m.computeLayoutSnapshot() }, nil)
+	m.applyRootStyle()
+	m.bindDismissWatch()
+	m.bindFocusWithinWatch()
 
-	// Reconcile StateFunc swaps and State.Close() generation bumps.
-	readers.WatchSnapshot(func() [2]any {
-		st := stateReader.Get()
-		var cg uint64
-		if st != nil {
-			cg = st.ensureCloseSig().Get()
+	m.nodeKeysMemo = readers.MemoFunc(func() []string {
+		return m.layoutMemo.Get().nodeKeys
+	}, equalStringSlices)
+
+	m.moreSlotKeyMemo = ui.NewMemo(func() string {
+		if !m.layoutMemo.Get().hasMore {
+			return ""
 		}
-		return [2]any{st, cg}
-	}, func(_ [2]any, _ [2]any) {
-		if !alive {
-			return
-		}
-		st := stateReader.Peek()
-		hostChanged := st != curHost
-		hadHost := curHost != nil
-		var liveCloseGen uint64
-		var reopenMore bool
-		if st != nil {
-			more := st.ensureMoreOpen()
-			liveCloseGen = st.peekCloseGen()
-			reopenMore = liveCloseGen != core.CloseGen && more.Peek()
-		}
-		core.SyncHost(hostChanged, hadHost, st != nil, liveCloseGen)
-		curHost = st
-		if hostChanged {
-			hostGenSig.Set(core.HostGen)
-		}
-		// Close and reopen in one event can leave both open signals true.
-		// Replace the old popup and its pending presses without remounting inline items.
-		if hostChanged || reopenMore {
-			moreGenSig.Set(moreGenSig.Peek() + 1)
-		}
-		if hostChanged || activeInline.Peek() != (toolbarcore.ItemKey{}) {
-			syncingPopups = true
-			activeInline.Set(toolbarcore.ItemKey{})
-			closeInlineMenusExcept("")
-			syncingPopups = false
-		}
-		if st == nil {
-			localMoreOpen.Set(false)
-		}
+		return toolbarcore.MoreElementKey(m.moreGenSig.Get())
 	})
 
-	// Compute partition layout snapshot reactively via toolbarcore.Layout.
-	layoutMemo := ui.NewMemoFunc(func() *layoutSnapshot {
-		tok := tokens.Get()
-		grps := readGroups()
-		hGen := hostGenSig.Get()
-		explicitW := toolbarcore.SanitizePositiveWidth(readWidthOpt())
-		var boundsW float32
-		if explicitW <= 0 {
-			boundsW = rootSize.Get().Width
-		}
-		wW := winSize.Get().Width
-		sz := readSize()
-		chrome := readChrome()
-		fs := readFontSize.Get()
+	root.Children(func() {
+		mount.ForStrings(m.nodeKeysMemo.Get, func(k string) { m.mountInlineNode(k) })
+		ui.DynamicOn(m.moreSlotKeyMemo.Get, func(k string) { m.mountMoreSlot(k) })
+		m.bindFocusRecovery()
+	})
 
-		budgetRes := core.ResolveBudget(toolbarcore.BudgetInput{
-			ExplicitWidth: explicitW,
-			BoundsW:       boundsW,
-			WindowW:       wW,
-			ControlHeight: sz.Height(),
-			Chrome:        chrome,
-		})
-		partitionToolbar(c, &measureTable, tok, &core.Layout, grps, budgetRes.Budget, budgetRes.MoreW, fs, sz)
-		layout := &core.Layout
+	return root
+}
 
-		focusID := core.FocusKey.ID
-		if ik := activeInline.Peek(); ik.ID != "" {
-			focusID = ik.ID
-		}
-		core.SlotIndex.IndexInlineSlots(layout, focusID, func(gi, ii int) string {
-			return grps[gi].Items[ii].ID
-		})
-		defer core.SlotIndex.Reset()
-
-		nodes := make([]inlineNodeSnap, 0, len(grps)*2)
-		nodeKeys := make([]string, 0, len(grps)*2)
-		nodeByKey := make(map[string]inlineNodeSnap, len(grps)*2)
-		inlineByItemKey := make(map[toolbarcore.ItemKey]inlineNodeSnap, len(grps)*2)
-
-		var sepTracker toolbarcore.GroupSeparatorTracker
-		for gi := range layout.GroupCount() {
-			span := layout.Group(gi)
-			grp := &grps[gi]
-			if _, sep, seq := sepTracker.Next(span.Kept() > 0); sep {
-				k := toolbarcore.ScopedKey("sep", grp.ID, seq)
-				sn := inlineNodeSnap{key: k, kind: inlineNodeDivider}
-				nodes = append(nodes, sn)
-				nodeKeys = append(nodeKeys, k)
-				nodeByKey[k] = sn
-			}
-			for ii := range span.Count {
-				flatIdx := span.Start + ii
-				fit := layout.Item(flatIdx)
-				if !fit.Kept {
-					continue
-				}
-				src := grp.Items[ii]
-				ik := toolbarcore.InlineItemKey(hGen, src.ID, src.Label, flatIdx, core.SlotIndex.FirstSlot(src.ID))
-				if fit.Compact {
-					src.ShowLabel = false
-				}
-				k := ik.ElementKey()
-				sn := inlineNodeSnap{
-					key:        k,
-					kind:       inlineNodeItem,
-					itemKey:    ik,
-					flatIdx:    flatIdx,
-					groupIdx:   gi,
-					itemIdx:    ii,
-					width:      fit.Width,
-					compact:    fit.Compact,
-					item:       src,
-					inlineKind: itemMeta(src).InlineKind(),
-				}
-				nodes = append(nodes, sn)
-				nodeKeys = append(nodeKeys, k)
-				nodeByKey[k] = sn
-				inlineByItemKey[ik] = sn
-			}
-		}
-
-		hasMore := layout.HasOverflow()
-		var foldedGroups []foldedGroupSnap
-		var foldedGroupByKey map[string]foldedGroupSnap
-		var foldedItemByKey map[string]foldedItemSnap
-		var foldedByItemKey map[toolbarcore.ItemKey]foldedItemSnap
-
-		if hasMore {
-			core.OverflowGroups.Reset()
-			core.OverflowItems.Reset()
-			defer core.OverflowGroups.Reset()
-			defer core.OverflowItems.Reset()
-
-			foldedGroups = make([]foldedGroupSnap, 0, layout.GroupCount())
-			foldedGroupByKey = make(map[string]foldedGroupSnap, layout.GroupCount())
-			foldedItemByKey = make(map[string]foldedItemSnap, 8)
-			foldedByItemKey = make(map[toolbarcore.ItemKey]foldedItemSnap, 8)
-
-			var ovfSep toolbarcore.GroupSeparatorTracker
-			for gi := range layout.GroupCount() {
-				span := layout.Group(gi)
-				show, sep, _ := ovfSep.Next(span.Folded > 0)
-				if !show {
-					continue
-				}
-				grp := &grps[gi]
-				gKey := toolbarcore.EncodeScopedKey("ovf-grp", core.OverflowGroups.Next(grp.ID))
-				leadSlot := toolbarcore.GroupUsesLeadingSlot(layout, gi, func(ii int) bool {
-					return itemMeta(grp.Items[ii]).UsesLeadingSlot()
-				})
-				fItems := make([]foldedItemSnap, 0, span.Folded)
-				for ii := range span.Count {
-					flatIdx := span.Start + ii
-					if layout.Item(flatIdx).Kept {
-						continue
-					}
-					src := grp.Items[ii]
-					ik := toolbarcore.InlineItemKey(hGen, src.ID, src.Label, flatIdx, core.SlotIndex.FirstSlot(src.ID))
-					iKey := toolbarcore.EncodeScopedKey("ovf-item", core.OverflowItems.Next(src.ID))
-					fi := foldedItemSnap{
-						key:      iKey,
-						itemKey:  ik,
-						flatIdx:  flatIdx,
-						groupIdx: gi,
-						itemIdx:  ii,
-						item:     src,
-					}
-					fItems = append(fItems, fi)
-					foldedItemByKey[iKey] = fi
-					foldedByItemKey[ik] = fi
-				}
-				fg := foldedGroupSnap{
-					key:       gKey,
-					label:     grp.Label,
-					separator: sep,
-					leadSlot:  leadSlot,
-					items:     fItems,
-				}
-				foldedGroups = append(foldedGroups, fg)
-				foldedGroupByKey[gKey] = fg
-			}
-		}
-
-		return &layoutSnapshot{
-			budget:           budgetRes.Budget,
-			moreW:            budgetRes.MoreW,
-			collapseChrome:   budgetRes.CollapseChrome,
-			hasMore:          hasMore,
-			nodes:            nodes,
-			nodeKeys:         nodeKeys,
-			nodeByKey:        nodeByKey,
-			inlineByItemKey:  inlineByItemKey,
-			foldedGroups:     foldedGroups,
-			foldedGroupByKey: foldedGroupByKey,
-			foldedItemByKey:  foldedItemByKey,
-			foldedByItemKey:  foldedByItemKey,
-		}
-	}, nil)
-
-	root.Style(s.Dynamic(func() s.Attr {
-		tok := tokens.Get()
-		sn := layoutMemo.Get()
-		fs := readFontSize.Get()
-		explicitW := toolbarcore.SanitizePositiveWidth(readWidthOpt())
-		align := readAlign()
-		chrome := readChrome()
-
-		attrs := []s.Attr{s.FontSize(fs)}
-		if explicitW > 0 {
-			if chrome && align == AlignStart {
-				attrs = append(attrs, s.MaxWidth(explicitW), s.AlignSelf(s.Start), s.NoShrink(true))
-			} else {
-				attrs = append(attrs, s.Width(explicitW), s.NoShrink(true))
-			}
-		} else {
-			attrs = append(attrs, s.Width(s.Fill))
-		}
-		if align == AlignEnd {
-			attrs = append(attrs, s.Justify(s.End))
-		}
-		if chrome {
-			attrs = append(attrs,
-				s.Radius(theme.OuterRadius(tok.Radius.Control, 2)),
-				s.Background(tok.Surface.Base),
-			)
-			if sn.collapseChrome {
-				attrs = append(attrs, s.Padding(0), s.BorderWidth(0), s.BorderColor(tok.Border.Subtle))
-			} else {
-				attrs = append(attrs, s.Padding(3), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Subtle))
-			}
-		}
-		return s.Of(attrs...)
-	}))
-
-	// Dismiss open popups when disabled, hidden, overflow disappears, or active inline folds/disables.
-	type dismissEnv struct {
+func (m *toolbarMount) bindDismissWatch() {
+	type dismissKey struct {
 		dis          bool
 		hasMore      bool
 		moreOpen     bool
 		inlineKey    toolbarcore.ItemKey
 		inlineActive bool
 	}
-	readers.WatchSnapshot(func() dismissEnv {
-		dis := effDisabled.Get()
-		sn := layoutMemo.Get()
-		moreOpen := activeMoreSig.Get().Get()
-		curInline := activeInline.Get()
+	readers.WatchChange(func() any {
+		dis := m.effDisabled.Get()
+		sn := m.layoutMemo.Get()
+		moreOpen := m.moreSig.Get()
+		curInline := m.activeInline.Get()
 		inlineOK := false
 		if curInline != (toolbarcore.ItemKey{}) {
 			if node, kept := sn.inlineByItemKey[curInline]; kept && node.inlineKind == toolbarcore.InlineSubmenu && !itemMeta(node.item).Unavailable() {
 				inlineOK = true
 			}
 		}
-		return dismissEnv{
+		return dismissKey{
 			dis:          dis,
 			hasMore:      sn.hasMore,
 			moreOpen:     moreOpen,
 			inlineKey:    curInline,
 			inlineActive: inlineOK,
 		}
-	}, func(next, _ dismissEnv) {
-		if !alive || syncingPopups {
+	}, func() {
+		if !m.alive || m.syncingPopups {
 			return
 		}
-		disNow := next.dis && syncUnavailable()
-		if disNow || !next.hasMore {
-			if moreSig := activeMoreSig.Peek(); moreSig.Peek() {
-				moreSig.Set(false)
+		sn := m.layoutMemo.Peek()
+		curInline := m.activeInline.Peek()
+		disNow := m.effDisabled.Peek() && m.syncUnavailable()
+		if disNow || !sn.hasMore {
+			if m.moreSig.Peek() {
+				m.moreSig.Set(false)
 			}
 		}
 		if disNow {
-			if next.inlineKey != (toolbarcore.ItemKey{}) {
-				syncingPopups = true
-				activeInline.Set(toolbarcore.ItemKey{})
-				closeInlineMenusExcept("")
-				syncingPopups = false
+			if curInline != (toolbarcore.ItemKey{}) {
+				m.syncingPopups = true
+				m.activeInline.Set(toolbarcore.ItemKey{})
+				m.closeInlineMenusExcept("")
+				m.syncingPopups = false
 			}
 			return
 		}
-		if next.inlineKey != (toolbarcore.ItemKey{}) && !next.inlineActive {
-			syncingPopups = true
-			activeInline.Set(toolbarcore.ItemKey{})
-			if h := inlineHandles[next.inlineKey.ElementKey()]; h != nil && h.openSig != nil && h.openSig.Peek() {
-				h.openSig.Set(false)
+		if curInline != (toolbarcore.ItemKey{}) {
+			node, kept := sn.inlineByItemKey[curInline]
+			if !kept || node.inlineKind != toolbarcore.InlineSubmenu || itemMeta(node.item).Unavailable() {
+				m.syncingPopups = true
+				m.activeInline.Set(toolbarcore.ItemKey{})
+				if h := m.inlineHandles[curInline.ElementKey()]; h != nil && h.openSig != nil && h.openSig.Peek() {
+					h.openSig.Set(false)
+				}
+				m.syncingPopups = false
 			}
-			syncingPopups = false
 		}
 	})
+}
 
-	// Track live focus inside the toolbar so layout/disable changes recover focus
-	// while explicit focus exit (Tab/outside click) never steals focus back.
-	ui.Watch(root.FocusWithin, func(in, _ bool) {
-		if !alive {
+func (m *toolbarMount) bindFocusWithinWatch() {
+	ui.Watch(m.root.FocusWithin, func(in, _ bool) {
+		if !m.alive {
 			return
 		}
 		if in {
-			hadFocusWithin = true
+			m.hadFocusWithin = true
 			return
 		}
 		// Defer clearing hadFocusWithin so a synchronous unmount/disable inside
 		// the current flush still sees hadFocusWithin == true for recovery.
-		c.Post(func() {
-			if !alive || !root.Valid() {
-				return
-			}
-			if !ui.Untrack(root.FocusWithin) && !activeMoreSig.Peek().Peek() && activeInline.Peek() == (toolbarcore.ItemKey{}) {
-				hadFocusWithin = false
-			}
-		})
-	})
-
-	nodeKeysMemo := readers.MemoFunc(func() []string {
-		return layoutMemo.Get().nodeKeys
-	}, equalStringSlices)
-
-	moreSlotKeyMemo := ui.NewMemo(func() string {
-		sn := layoutMemo.Get()
-		if !sn.hasMore {
-			return ""
+		if c := m.c.Value(); c != nil {
+			c.Post(func() {
+				if !m.alive || !m.root.Valid() {
+					return
+				}
+				if !ui.Untrack(m.root.FocusWithin) && !m.moreSig.Peek() && m.activeInline.Peek() == (toolbarcore.ItemKey{}) {
+					m.hadFocusWithin = false
+				}
+			})
 		}
-		return toolbarcore.MoreElementKey(moreGenSig.Get())
 	})
-
-	root.Children(func() {
-		ui.For(nodeKeysMemo.Get, func(k string) string { return k }, func(nodeKey string) {
-			readNode := func() inlineNodeSnap { return layoutMemo.Get().nodeByKey[nodeKey] }
-			if layoutMemo.Peek().nodeByKey[nodeKey].kind == inlineNodeDivider {
-				ui.DynamicOn(readSize, func(sz theme.ControlSize) {
-					divider.Divider(divider.Options{
-						Orientation: ui.Vertical,
-						Hairline:    true,
-						Length:      toolbarcore.DividerLength(coreSize(sz)),
-						Decorative:  true,
-					}).Style(s.Margin(0, 2))
-				})
-				return
-			}
-
-			readItem := func() Item { return readNode().item }
-			readItemW := func() float32 { return readNode().width }
-			readItemNativeDis := ui.NewMemo(func() bool {
-				return nativeBarDisabled.Get() || itemMeta(readItem()).Disabled
-			})
-			readItemVisualDis := ui.NewMemo(func() bool {
-				return effDisabled.Get() || itemMeta(readItem()).Disabled
-			})
-			readItemBusy := func() bool { return readItem().Busy }
-			mount.Keyed(func() int {
-				node := readNode()
-				return int(node.inlineKind)<<4 | int(mapButtonVariant(itemMeta(node.item).ButtonVariant()))
-			}, func(mountKey int) {
-				ik := toolbarcore.InlineItemKind(mountKey >> 4)
-				builtHostGen := core.HostGen
-				builtHost := stateReader.Peek()
-				itemHostValid := func() bool {
-					return hostMatches(builtHost, builtHostGen) && !winHidden.Peek() && !syncUnavailable()
-				}
-
-				handle := &inlineSlotHandle{}
-				inlineHandles[nodeKey] = handle
-				ui.OnCleanup(func() {
-					if inlineHandles[nodeKey] == handle {
-						delete(inlineHandles, nodeKey)
-					}
-					if handle.openSig != nil && handle.openSig.Peek() {
-						handle.openSig.Set(false)
-					}
-				})
-
-				var elem ui.Element
-				switch ik {
-				case toolbarcore.InlineSubmenu:
-					epoch := popupEpoch{host: builtHost, closeGen: core.CloseGen}
-					canOpenInline := func() bool {
-						return hostMatches(builtHost, builtHostGen) && !syncUnavailable() && !itemMeta(layoutMemo.Peek().nodeByKey[nodeKey].item).Unavailable()
-					}
-					openSig := ui.NewSignal(false).OwnedWrite()
-					handle.openSig = openSig
-					var trigBlock bool
-					parts := renderInlineMenuTrigger(
-						c,
-						&alive,
-						openSig,
-						readItem,
-						readItemW,
-						readItemNativeDis.Get,
-						readItemVisualDis.Get,
-						readItemBusy,
-						readChrome,
-						readSize,
-						readFontSize.Get,
-						reduced,
-						tokens,
-						canOpenInline,
-						func() { blockTrigger(&trigBlock) },
-					)
-					elem = parts.Trigger
-
-					// Track trigger visibility & dismiss inline popup if scrolled out of view.
-					trigInView := elem.InView(ui.InViewOptions{})
-					seenTrigInView := trigInView.Peek()
-					ui.Watch(trigInView.Get, func(iv, _ bool) {
-						if iv {
-							seenTrigInView = true
-							return
-						}
-						if seenTrigInView && openSig.Peek() {
-							openSig.Set(false)
-						}
-					})
-
-					ui.Watch(openSig.Get, func(open, prev bool) {
-						if !alive || syncingPopups || open == prev {
-							return
-						}
-						if open {
-							if trigBlock || !canOpenInline() || (seenTrigInView && !trigInView.Peek()) {
-								syncingPopups = true
-								openSig.Set(false)
-								syncingPopups = false
-								return
-							}
-							epoch.capture(stateReader.Peek())
-							syncingPopups = true
-							closeInlineMenusExcept(nodeKey)
-							if ms := activeMoreSig.Peek(); ms.Peek() {
-								ms.Set(false)
-							}
-							key := layoutMemo.Peek().nodeByKey[nodeKey].itemKey
-							activeInline.Set(key)
-							core.InlineKey = key
-							hadFocusWithin = true
-							syncingPopups = false
-							return
-						}
-						if activeInline.Peek() == layoutMemo.Peek().nodeByKey[nodeKey].itemKey {
-							syncingPopups = true
-							activeInline.Set(toolbarcore.ItemKey{})
-							core.InlineKey = toolbarcore.ItemKey{}
-							syncingPopups = false
-						}
-					})
-
-					buildInlinePopup(
-						c,
-						&measureTable,
-						parts,
-						openSig,
-						readItem,
-						readMenuWidth,
-						readMenuMaxHeight,
-						readOnAction,
-						reduced,
-						tokens,
-						func() bool {
-							st := stateReader.Peek()
-							if !alive || st != epoch.host || !epoch.generationsMatch(&core, builtHostGen) || syncUnavailable() {
-								return false
-							}
-							if !elem.Valid() || (seenTrigInView && !trigInView.Peek()) {
-								return false
-							}
-							return !itemMeta(layoutMemo.Peek().nodeByKey[nodeKey].item).Unavailable()
-						},
-					)
-				case toolbarcore.InlineSwitch:
-					elem = renderInlineSwitch(
-						c,
-						&alive,
-						readItem,
-						readItemW,
-						readItemNativeDis.Get,
-						readItemVisualDis.Get,
-						readItemBusy,
-						readChrome,
-						readSize,
-						readFontSize.Get,
-						readOnAction,
-						reduced,
-						tokens,
-						itemHostValid,
-					)
-				default:
-					elem = renderInlineActionOrToggle(
-						c,
-						&alive,
-						readItem,
-						readItemW,
-						readItemNativeDis.Get,
-						readItemVisualDis.Get,
-						readItemBusy,
-						readChrome,
-						readSize,
-						readFontSize.Get,
-						readOnAction,
-						reduced,
-						tokens,
-						itemHostValid,
-						ik == toolbarcore.InlineToggle,
-					)
-				}
-
-				handle.elem = elem
-				elem.OnFocus(func(in bool) {
-					if !alive || !in {
-						return
-					}
-					sn := layoutMemo.Peek().nodeByKey[nodeKey]
-					core.FocusIndex = sn.flatIdx
-					core.FocusKey = sn.itemKey
-					core.MoreFocused = false
-					prevMoreFocus = false
-					hadFocusWithin = true
-				})
-			})
-		})
-
-		// More has its own mount generation. Dispatch still checks the host epoch.
-		ui.DynamicOn(moreSlotKeyMemo.Get, func(moreKey string) {
-			if moreKey == "" {
-				moreHandle = nil
-				return
-			}
-			builtHostGen := core.HostGen
-			builtHost := stateReader.Peek()
-			epoch := popupEpoch{host: builtHost, closeGen: core.CloseGen}
-			moreOpenSig := ui.NewSignal(false).OwnedWrite()
-
-			readers.WatchSnapshot(func() [3]bool {
-				hostSig := activeMoreSig.Get()
-				return [3]bool{hostSig.Get(), effDisabled.Get(), layoutMemo.Get().hasMore}
-			}, func(_ [3]bool, _ [3]bool) {
-				if !alive || syncingPopups {
-					return
-				}
-				want := activeMoreSig.Peek().Peek() && !syncUnavailable() && layoutMemo.Peek().hasMore
-				if moreOpenSig.Peek() != want {
-					syncingPopups = true
-					if want {
-						epoch.capture(stateReader.Peek())
-						closeInlineMenusExcept("")
-						activeInline.Set(toolbarcore.ItemKey{})
-						core.InlineKey = toolbarcore.ItemKey{}
-						hadFocusWithin = true
-					}
-					moreOpenSig.Set(want)
-					syncingPopups = false
-				}
-			})
-
-			var trigBlock bool
-			canOpenMore := func() bool {
-				return hostMatches(builtHost, builtHostGen) && !syncUnavailable() && layoutMemo.Peek().hasMore
-			}
-
-			parts := renderMoreTrigger(
-				c,
-				&alive,
-				moreOpenSig,
-				layoutMemo.Get,
-				readMoreLabel,
-				readMoreIcon,
-				readMoreBadge,
-				readSummary,
-				readSize,
-				readChrome,
-				nativeBarDisabled.Get,
-				effDisabled.Get,
-				reduced,
-				tokens,
-				canOpenMore,
-				func() { blockTrigger(&trigBlock) },
-			)
-			moreHandle = parts
-			ui.OnCleanup(func() {
-				if moreHandle == parts {
-					moreHandle = nil
-				}
-				if moreOpenSig.Peek() {
-					moreOpenSig.Set(false)
-				}
-			})
-
-			parts.Trigger.OnFocus(func(in bool) {
-				if !alive || !in {
-					return
-				}
-				core.MoreFocused = true
-				prevMoreFocus = true
-				hadFocusWithin = true
-			})
-
-			moreInView := parts.Trigger.InView(ui.InViewOptions{})
-			seenMoreInView := moreInView.Peek()
-			ui.Watch(moreInView.Get, func(iv, _ bool) {
-				if iv {
-					seenMoreInView = true
-					return
-				}
-				if seenMoreInView && moreOpenSig.Peek() {
-					moreOpenSig.Set(false)
-					activeMoreSig.Peek().Set(false)
-				}
-			})
-
-			ui.Watch(moreOpenSig.Get, func(open, prev bool) {
-				if !alive || syncingPopups || open == prev {
-					return
-				}
-				if open {
-					if trigBlock || !canOpenMore() || (seenMoreInView && !moreInView.Peek()) {
-						syncingPopups = true
-						moreOpenSig.Set(false)
-						syncingPopups = false
-						return
-					}
-					epoch.capture(stateReader.Peek())
-					syncingPopups = true
-					closeInlineMenusExcept("")
-					activeInline.Set(toolbarcore.ItemKey{})
-					core.InlineKey = toolbarcore.ItemKey{}
-					activeMoreSig.Peek().Set(true)
-					hadFocusWithin = true
-					syncingPopups = false
-					return
-				}
-				syncingPopups = true
-				if hostSig := activeMoreSig.Peek(); hostSig.Peek() {
-					hostSig.Set(false)
-				}
-				syncingPopups = false
-			})
-
-			ovf := &overflowMenu{
-				c:                 c,
-				mt:                &measureTable,
-				alive:             &alive,
-				dirReader:         dirReader,
-				readFontSize:      readFontSize.Get,
-				readMenuWidth:     readMenuWidth,
-				readMenuMaxHeight: readMenuMaxHeight,
-				readDisabled:      effDisabled.Get,
-				readOnAction:      readOnAction,
-				reduced:           reduced,
-				available: func() bool {
-					st := stateReader.Peek()
-					if !alive || st != epoch.host || syncUnavailable() || !layoutMemo.Peek().hasMore {
-						return false
-					}
-					return epoch.generationsMatch(&core, builtHostGen) && parts.Trigger.Valid() && (!seenMoreInView || moreInView.Peek())
-				},
-			}
-			buildOverflowPopup(ovf, parts, layoutMemo.Get, readMoreLabel)
-		})
-
-		// Synchronous post-update focus recovery using toolbarcore.FocusPass.
-		// Layered two memos past nodeKeysMemo/moreSlotKeyMemo so ui.For and
-		// DynamicOn always mount/unmount children BEFORE this Watch runs in the
-		// same reactive flush, with zero OwnedWrites on .Focus().
-		var focusTick uint64
-		focusStage1 := ui.NewMemoFunc(func() uint64 {
-			_ = nodeKeysMemo.Get()
-			_ = moreSlotKeyMemo.Get()
-			sn := layoutMemo.Get()
-			_ = nativeBarDisabled.Get()
-			_ = effDisabled.Get()
-			_ = activeMoreSig.Get().Get()
-			_ = activeInline.Get()
-			for _, nd := range sn.nodes {
-				if nd.kind == inlineNodeItem {
-					_ = itemMeta(nd.item).Unavailable()
-				}
-			}
-			focusTick++
-			return focusTick
-		}, nil)
-		focusStage2 := ui.NewMemo(func() uint64 {
-			return focusStage1.Get()
-		})
-		ui.Watch(focusStage2.Get, func(_, _ uint64) {
-			if !alive {
-				return
-			}
-			sn := layoutMemo.Peek()
-			dis := nativeBarDisabled.Peek() || rootProbe.IsDisabledSync()
-			moreOpen := activeMoreSig.Peek().Peek() && sn.hasMore && !dis
-			curInline := activeInline.Peek()
-
-			focusPass := core.BeginFocusPass(prevInlineKey)
-			if fi, folded := sn.foldedByItemKey[focusPass.PrevFocusKey]; folded {
-				focusPass.ObserveFolded(fi.itemKey, itemMeta(fi.item).Unavailable())
-			}
-
-			var nearInline, lastInline ui.Element
-			prevInlineAvail := false
-			for _, nd := range sn.nodes {
-				if nd.kind != inlineNodeItem {
-					continue
-				}
-				h := inlineHandles[nd.key]
-				if h == nil || !h.elem.Valid() {
-					continue
-				}
-				itemUnavail := dis || itemMeta(nd.item).Unavailable()
-				if nd.itemKey == prevInlineKey && !itemUnavail && nd.inlineKind == toolbarcore.InlineSubmenu {
-					prevInlineAvail = true
-				}
-				focused := ui.Untrack(h.elem.Focused)
-				becameNear, becameLast := focusPass.ObserveInline(nd.flatIdx, nd.itemKey, itemUnavail, focused, &core)
-				if becameNear {
-					nearInline = h.elem
-				}
-				if becameLast {
-					lastInline = h.elem
-				}
-			}
-			if sn.hasMore && moreHandle != nil && moreHandle.Trigger.Valid() {
-				focusPass.ObserveMore(ui.Untrack(moreHandle.Trigger.Focused), &core)
-			}
-
-			switch target := focusPass.ResolveRecovery(
-				dis, moreOpen, curInline != (toolbarcore.ItemKey{}),
-				hadFocusWithin, prevMoreOpen, prevMoreFocus, sn.hasMore,
-				prevInlineKey, prevInlineAvail,
-			); target.Kind {
-			case toolbarcore.FocusMore:
-				if moreHandle != nil && moreHandle.Trigger.Valid() {
-					moreHandle.Trigger.Focus()
-					core.MoreFocused = true
-					hadFocusWithin = true
-				}
-			case toolbarcore.FocusInline:
-				if target.UseLast && lastInline.Valid() {
-					lastInline.Focus()
-					hadFocusWithin = true
-				} else if nearInline.Valid() {
-					nearInline.Focus()
-					hadFocusWithin = true
-				}
-			}
-
-			prevMoreOpen = moreOpen
-			prevMoreFocus = core.MoreFocused
-			prevInlineKey = curInline
-		})
-	})
-
-	return root
 }

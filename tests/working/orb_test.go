@@ -11,6 +11,7 @@ import (
 
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
 )
@@ -25,7 +26,7 @@ func TestWorkingOrbNativeStatesAndFootprint(t *testing.T) {
 					ui.Current().SetTheme(theme.Theme(dark))
 					ui.Column().Style(st.Size(st.Fill), st.Padding(16)).Children(func() {
 						ui.Row().Style(st.Width(st.Fill), st.Height(36)).Style(st.Padding(0, 10), st.Align(st.Center)).Style(st.Gap(7)).Children(func() {
-							working.WorkingActivity(working.ActivityOptions{Variant: working.ActivityOrb, OrbPhase: phase, Active: true})
+							working.WorkingActivity(true, working.ActivityOptions{Variant: working.ActivityOrb, OrbPhase: phaseOf(phase)})
 							ui.Text([...]string{"Working", "Thinking", "Ready", "Paused"}[phase])
 						})
 					})
@@ -97,7 +98,7 @@ func BenchmarkWorkingActivityPaint(b *testing.B) {
 		b.Run(fmt.Sprint(variant), func(b *testing.B) {
 			tt := newWindow(b, func() {
 				ui.Current().SetTheme(theme.Theme(true))
-				working.WorkingActivity(working.ActivityOptions{Variant: variant, Active: true})
+				working.WorkingActivity(true, working.ActivityOptions{Variant: variant})
 			}, 28, 28)
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -115,10 +116,10 @@ func TestWorkingOrbPaintIsContinuousAcrossFrontFoldTurn(t *testing.T) {
 	tt := newWindow(t, func() {
 		builds++
 		ui.Current().SetTheme(theme.Theme(true))
-		working.WorkingBar(working.BarOptions{
+		working.WorkingBar(barData(working.BarData{
 			Visible: true, Status: "Working", Execution: working.ExecutionWorking,
-			Activity: working.ActivityOrb, AnimateActivity: true,
-		})
+			AnimateActivity: true,
+		}), working.BarOptions{Activity: working.ActivityOrb})
 	}, 320, 72)
 	// The orb starts at -28 degrees and reaches 360 at 8.435 seconds.
 	tt.Advance(8350*time.Millisecond - refresh)
@@ -155,9 +156,9 @@ func TestOLEDWorkingHighlights(t *testing.T) {
 		tt := newWindow(t, func() {
 			theme.AdoptAppearance(app)
 			ui.Box().Style(st.Size(st.Fill), st.Background(app.Theme.Background)).Style(st.Align(st.Center), st.Justify(st.Center)).Children(func() {
-				working.WorkingActivity(working.ActivityOptions{Variant: variant, ReduceMotion: true})
+				working.WorkingActivity(false, working.ActivityOptions{Variant: variant})
 			})
-		}, 40, 40)
+		}, 40, 40, testkit.WithReduceMotion(true))
 		img := tt.Image()
 		if variant == working.ActivityCodex {
 			// Symmetric core samples isolate the upper-left sheen from the base ink.

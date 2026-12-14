@@ -37,14 +37,12 @@ func TestInlineEditReviewAcceptFocusRingSymmetrical(t *testing.T) {
 			ring := color.RGBA{R: tok.Focus.Ring.R, G: tok.Focus.Ring.G, B: tok.Focus.Ring.B, A: 255}
 			tt := testkit.New(t, func() {
 				ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(24)).Children(func() {
-					inlineedit.View(&state, inlineedit.Options{
-						Text:         doc,
-						ReduceMotion: true,
-						OnRequest:    func(inlineedit.Request) {},
-						OnAccept:     func(inlineedit.Change) {},
+					inlineedit.View(&state, doc, inlineedit.Options{
+						OnRequest: func(inlineedit.Request) {},
+						OnAccept:  func(inlineedit.Change) {},
 					})
 				})
-			}, testkit.WithSize(640, 420), testkit.WithMode(mode)).Tester
+			}, testkit.WithSize(640, 420), testkit.WithMode(mode), testkit.WithReduceMotion(true)).Tester
 			tt.SetLocale("en")
 			tt.Frame()
 			tt.Frame()

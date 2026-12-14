@@ -11,6 +11,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -509,23 +510,22 @@ func TestWorkspaceTreeOnProjectAndWorktreeTogglePointerAndKeyboard(t *testing.T)
 		var data hostChanges
 		tt := testkit.New(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+			sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
 				data.track()
-				return projects, sidebar.WorkspaceTreeOptions{
-					Label:         "Workspace",
-					ShowWorktrees: true,
-					ReduceMotion:  true,
-					OnSelectWorktree: func(_, _ string) {
-						defer data.refresh()
-						selectWT++
-					},
-					OnProjectToggle: func(projectID string, expanded bool) {
-						projEvents = append(projEvents, projEv{id: projectID, expanded: expanded})
-					},
-					OnWorktreeToggle: func(projectID, worktreeID string, expanded bool) {
-						wtEvents = append(wtEvents, wtEv{projID: projectID, wtID: worktreeID, expanded: expanded})
-					},
-				}
+				return projects
+			}, sidebar.WorkspaceTreeOptions{
+				Label:         prop.Str("Workspace"),
+				ShowWorktrees: true,
+				OnSelectWorktree: func(_, _ string) {
+					defer data.refresh()
+					selectWT++
+				},
+				OnProjectToggle: func(projectID string, expanded bool) {
+					projEvents = append(projEvents, projEv{id: projectID, expanded: expanded})
+				},
+				OnWorktreeToggle: func(projectID, worktreeID string, expanded bool) {
+					wtEvents = append(wtEvents, wtEv{projID: projectID, wtID: worktreeID, expanded: expanded})
+				},
 			}).Style(s.Width(300)).Style(s.Height(320))
 		}, testkit.WithoutTheme(), testkit.WithSize(320, 340), testkit.WithReduceMotion(true)).Tester
 		tt.SetLocale("en")
@@ -665,10 +665,9 @@ func TestWorkspaceTreeOnProjectAndWorktreeTogglePointerAndKeyboard(t *testing.T)
 
 		tt := testkit.New(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
-				Label:         "VirtualWorkspace",
+			sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+				Label:         prop.Str("VirtualWorkspace"),
 				ShowWorktrees: true,
-				ReduceMotion:  true,
 				OnProjectToggle: func(projectID string, expanded bool) {
 					projEvents = append(projEvents, fmt.Sprintf("%s:%t", projectID, expanded))
 				},

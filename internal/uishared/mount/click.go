@@ -6,71 +6,100 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
-// BindGuardedClick guards a child click when an ancestor disables the target during a press.
+func disabledSync(el, sentinel ui.Element) bool {
+	if !el.Valid() {
+		return true
+	}
+	if !sentinel.Valid() || !paintutil.DisabledNow(el, sentinel) {
+		return false
+	}
+	_, _, ok := el.WindowToLocal(0, 0)
+	return ok
+}
+
+// BindGuardedClick guards a child click against secondary-button capture steal,
+// mid-press disable/re-enable resurrection, and ancestor disabling.
 func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 	if !el.Valid() || onClick == nil {
 		return
 	}
 	c := ui.Current()
 	alive := true
-	ui.OnCleanup(func() { alive = false })
+	disSentinel := paintutil.DisabledProbe(el)
+	ui.OnCleanup(func() {
+		alive = false
+		el = ui.Element{}
+		disSentinel = ui.Element{}
+	})
 
 	var (
-		pressLive      bool
-		pressRevoked   bool
+		primaryOwned   bool
+		pressCanceled  bool
 		releaseEnabled bool
 		blockClick     bool
 	)
 
 	el.ObserveInput(func(ev ui.InputEvent) {
 		switch ev.Kind {
+		case ui.InputPointerDown:
+			if ev.Button == 0 {
+				releaseEnabled = false
+				blockClick = false
+			}
 		case ui.InputPointerUp:
 			if ev.Button == 0 && !ev.Canceled {
 				releaseEnabled = true
 			}
-		case ui.InputKeyDown, ui.InputKeyUp, ui.InputPointerDown:
+		case ui.InputKeyDown, ui.InputKeyUp:
+			pressCanceled = false
 			blockClick = false
 		}
 	})
 
 	el.OnPress(func(down bool) {
 		if down {
-			pressLive = true
-			pressRevoked = false
 			blockClick = false
 			return
 		}
-		if pressLive && !releaseEnabled {
-			pressRevoked = true
+		if primaryOwned && !releaseEnabled {
+			pressCanceled = true
+			primaryOwned = false
 		}
-		pressLive = false
 	})
 
 	el.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
+			releaseEnabled = false
+			blockClick = false
 			if ev.Button == 0 {
-				pressLive = true
-				pressRevoked = false
-				releaseEnabled = false
-				blockClick = false
+				primaryOwned = !disabledSync(el, disSentinel)
+				pressCanceled = !primaryOwned
+			} else {
+				primaryOwned = false
+				pressCanceled = true
 			}
 		case ui.PointerCancel:
-			pressLive = false
-			pressRevoked = false
+			primaryOwned = false
+			pressCanceled = false
 			releaseEnabled = false
 			blockClick = false
 		case ui.PointerRelease:
 			if ev.Button != 0 {
+				primaryOwned = false
 				return
 			}
-			blocked := pressRevoked || !releaseEnabled
-			pressLive = false
-			pressRevoked = false
+			ui.Flush()
+			wasOwned := primaryOwned
+			wasCanceled := pressCanceled
+			wasEnabled := releaseEnabled
+			primaryOwned = false
+			pressCanceled = false
 			releaseEnabled = false
+			blocked := !wasOwned || wasCanceled || !wasEnabled || disabledSync(el, disSentinel)
 			r := el.LayoutBounds()
 			inBox := ev.X >= 0 && ev.Y >= 0 && ev.X < r.W && ev.Y < r.H
-			if blocked && inBox {
+			if blocked && (inBox || wasEnabled) {
 				blockClick = true
 				c.Post(func() {
 					if alive {
@@ -86,6 +115,10 @@ func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 	el.OnClick(func() {
 		if blockClick {
 			blockClick = false
+			return
+		}
+		ui.Flush()
+		if alive && el.Valid() && disabledSync(el, disSentinel) {
 			return
 		}
 		if allow != nil && !allow() {
@@ -108,56 +141,70 @@ func BindRootGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 	disSentinel := paintutil.DisabledProbe(el)
 	ui.OnCleanup(func() {
 		alive = false
+		el = ui.Element{}
 		disSentinel = ui.Element{}
 	})
 
 	var (
-		pressLive      bool
-		pressRevoked   bool
+		primaryOwned   bool
+		pressLost      bool
+		pressCanceled  bool
 		releaseEnabled bool
 		blockClick     bool
 	)
 
 	leaf, obsMounted := observeReleaseWithLeaf(el, func(ev ui.InputEvent) {
 		switch ev.Kind {
+		case ui.InputPointerDown:
+			if ev.Button == 0 {
+				releaseEnabled = false
+				blockClick = false
+			}
 		case ui.InputPointerUp:
 			if ev.Button == 0 && !ev.Canceled {
 				releaseEnabled = true
 			}
-		case ui.InputPointerDown:
-			blockClick = false
 		}
 	})
 
 	el.OnPress(func(down bool) {
 		if down {
-			pressLive = true
-			pressRevoked = false
 			blockClick = false
 			return
 		}
-		if pressLive && !releaseEnabled && paintutil.DisabledNow(el, disSentinel) {
-			pressRevoked = true
+		if primaryOwned && !releaseEnabled {
+			pressLost = true
+			c.Post(func() {
+				if alive && pressLost {
+					pressCanceled = true
+					primaryOwned = false
+				}
+			})
 		}
-		pressLive = false
 	})
 
 	el.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
+			pressLost = false
+			releaseEnabled = false
+			blockClick = false
 			if ev.Button == 0 {
-				pressLive = true
-				pressRevoked = false
-				releaseEnabled = false
-				blockClick = false
+				primaryOwned = !disabledSync(el, disSentinel)
+				pressCanceled = !primaryOwned
+			} else {
+				primaryOwned = false
+				pressCanceled = true
 			}
 		case ui.PointerCancel:
-			pressLive = false
-			pressRevoked = false
+			primaryOwned = false
+			pressLost = false
+			pressCanceled = false
 			releaseEnabled = false
 			blockClick = false
 		case ui.PointerRelease:
 			if ev.Button != 0 {
+				primaryOwned = false
 				return
 			}
 			r := el.LayoutBounds()
@@ -168,19 +215,25 @@ func BindRootGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 				lx, ly := r.X+ev.X, r.Y+ev.Y
 				inLeaf = lr.W > 0 && lr.H > 0 && lx >= lr.X && ly >= lr.Y && lx < lr.X+lr.W && ly < lr.Y+lr.H
 			}
-			blocked := pressRevoked
-			if !blocked && !releaseEnabled {
-				if inLeaf {
-					blocked = true
-				} else {
-					ui.Flush()
-					blocked = paintutil.DisabledNow(el, disSentinel)
-				}
-			}
-			pressLive = false
-			pressRevoked = false
+			ui.Flush()
+			wasOwned := primaryOwned
+			wasLost := pressLost
+			wasCanceled := pressCanceled
+			wasEnabled := releaseEnabled
+			primaryOwned = false
+			pressLost = false
+			pressCanceled = false
 			releaseEnabled = false
-			if blocked && inBox {
+
+			disNow := disabledSync(el, disSentinel)
+			blocked := !wasOwned || wasCanceled || disNow
+			if !blocked && wasLost && (wasEnabled || inLeaf) {
+				blocked = true
+			}
+			if !blocked && !wasEnabled && inLeaf {
+				blocked = true
+			}
+			if blocked && (inBox || wasEnabled) {
 				blockClick = true
 				c.Post(func() {
 					if alive {
@@ -196,6 +249,10 @@ func BindRootGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 	el.OnClick(func() {
 		if blockClick {
 			blockClick = false
+			return
+		}
+		ui.Flush()
+		if alive && el.Valid() && disabledSync(el, disSentinel) {
 			return
 		}
 		if allow != nil && !allow() {
@@ -218,13 +275,23 @@ func GuardTargetRelease(el ui.Element, probe *paintutil.HostProbe, capture func(
 		return readers.False
 	}
 	sentinel := paintutil.DisabledProbe(el)
+	ui.OnCleanup(func() {
+		el = ui.Element{}
+		sentinel = ui.Element{}
+	})
 	guard := GuardPress(el, probe, nil, func() bool {
-		return paintutil.DisabledNow(el, sentinel)
+		return disabledSync(el, sentinel)
 	})
 	if capture != nil {
 		guard.capture = capture
 		// After focus moves, Space is canceled and its key-up goes elsewhere.
 		el.OnFocusLeave(func() { guard.space = press{} })
 	}
-	return func() bool { return guard.consumeBlocked() }
+	return func() bool {
+		if guard.consumeBlocked() {
+			return true
+		}
+		ui.Flush()
+		return el.Valid() && disabledSync(el, sentinel)
+	}
 }

@@ -361,20 +361,22 @@ func (f *projectConfig) keepNode(sec *settings.Scope) {
 		Title:       wbText(locale, "保留节点", "Keep node"),
 		Description: wbText(locale, "仅保留所选节点，其余节点将移出此项目（不删磁盘文件）", "Only the selected node is kept; other nodes are detached without deleting disk files"),
 	}, func() {
-		picker.Select(f.keep, choices, picker.SelectOptions{
-			Label: wbText(locale, "保留节点", "Keep node"), PopupWidth: projectsConfigKeepNodePopW, ReduceMotion: f.reduced,
-			OnChange: func() {
-				if !f.current() {
-					return
-				}
-				id := f.keep.Peek()
-				f.Draft.KeepNodeID = id
-				f.Draft.NodeID = id
-				if b, ok := f.Draft.pendingBindingForNode(id); ok {
-					f.Draft.Path = b.Path
-				}
-			},
-		}).Style(s.Width(projectsConfigKeepNodeW), s.NoShrink(true))
+		wbWithReduced(f.reduced, func() {
+			picker.Select(f.keep, choices, picker.SelectOptions{
+				Label: wbProp(locale, "保留节点", "Keep node"), PopupWidth: projectsConfigKeepNodePopW,
+				OnChange: func() {
+					if !f.current() {
+						return
+					}
+					id := f.keep.Peek()
+					f.Draft.KeepNodeID = id
+					f.Draft.NodeID = id
+					if b, ok := f.Draft.pendingBindingForNode(id); ok {
+						f.Draft.Path = b.Path
+					}
+				},
+			}).Style(s.Width(projectsConfigKeepNodeW), s.NoShrink(true))
+		}, s.NoShrink(true))
 	})
 }
 

@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
@@ -28,15 +29,15 @@ func TestSwitchColoredTracksPreferWhiteThumbAndOLEDDefaultIsPureWhite(t *testing
 
 			for _, trackColor := range coloredTracks {
 				on := ui.NewSignal(true)
+				col := trackColor
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 						toggle.Switch(on, toggle.SwitchOptions{
-							Label:        "Accent",
-							OnColor:      trackColor,
-							ReduceMotion: true,
+							Label:   prop.Str("Accent"),
+							OnColor: func() s.Color { return col },
 						})
 					})
-				}, testkit.WithSize(220, 80), testkit.WithMode(mode))
+				}, testkit.WithSize(220, 80), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 				sw := h.MustAccessByRole(ui.RoleSwitch, "Accent")
 				img := h.Image()
 				// Sample thumb center on the right half of the 44x24 track.
@@ -51,12 +52,11 @@ func TestSwitchColoredTracksPreferWhiteThumbAndOLEDDefaultIsPureWhite(t *testing
 			hBright := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 					toggle.Switch(brightOn, toggle.SwitchOptions{
-						Label:        "Bright",
-						OnColor:      s.RGB(0xf2, 0xf2, 0xf2),
-						ReduceMotion: true,
+						Label:   prop.Str("Bright"),
+						OnColor: func() s.Color { return s.RGB(0xf2, 0xf2, 0xf2) },
 					})
 				})
-			}, testkit.WithSize(220, 80), testkit.WithMode(mode))
+			}, testkit.WithSize(220, 80), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 			swBright := hBright.MustAccessByRole(ui.RoleSwitch, "Bright")
 			pxBright := hBright.Image().RGBAAt(int(swBright.Bounds.X+32), int(swBright.Bounds.Y+swBright.Bounds.H/2))
 			if pxBright == white {
@@ -70,10 +70,10 @@ func TestSwitchColoredTracksPreferWhiteThumbAndOLEDDefaultIsPureWhite(t *testing
 	off := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
-			toggle.Switch(on, toggle.SwitchOptions{Label: "Enabled", ReduceMotion: true})
-			toggle.Switch(off, toggle.SwitchOptions{Label: "Disabled", ReduceMotion: true})
+			toggle.Switch(on, toggle.SwitchOptions{Label: prop.Str("Enabled")})
+			toggle.Switch(off, toggle.SwitchOptions{Label: prop.Str("Disabled")})
 		})
-	}, testkit.WithSize(240, 140), testkit.WithMode(theme.AppearanceBlack))
+	}, testkit.WithSize(240, 140), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
 	tok := h.Tokens().Peek()
 	img := h.Image()
 

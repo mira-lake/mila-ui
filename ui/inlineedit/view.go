@@ -6,9 +6,11 @@ import (
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -36,74 +38,50 @@ const (
 	PlacementAuto
 )
 
-// Options supplies the current document and host-owned effects. OnRequest must
-// schedule work, never block the UI. OnCancel cancels the supplied attempt;
+// Options configures presentation and host-owned callbacks for View. OnRequest
+// must schedule work, never block the UI. OnCancel cancels the supplied attempt;
 // OnAccept applies Change to its original document, checking Change.Before.
 // Embedded places the same controls in flow instead of a floating popover.
 // Placement chooses whether the floating bar opens below, above or automatically
 // on the side with more room; zero defaults to PlacementBelow.
-// A nil Presets uses three localized actions; an empty slice hides them.
-// ReduceMotion also disables motion for this instance, independently of the
-// system preference. Partial previews appear in the bar, keeping prose stable.
+// A nil Presets uses three localized actions; an empty slice hides them, and
+// State.SetPresets updates presets dynamically. Chain .Disabled(...) on the
+// returned element or an ancestor to disable editing, and configure reduced
+// motion via theme.WithReducedMotion or motion.Adopt. Partial previews appear
+// in the bar, keeping prose stable.
 type Options struct {
-	Text, Description    string
+	Description          prop.Text
 	FontSize, LineHeight float32
 	Placement            BarPlacement
-	Embedded, ReadOnly   bool
-	ReduceMotion         bool
+	Embedded             bool
+	ReadOnly             prop.Bool
 	Labels               Labels
 	Presets              []Preset
 	OnRequest            func(Request)
 	OnCancel             func(Request)
 	OnAccept             func(Change)
-	// Non-nil Func fields override the corresponding values reactively.
-	StateFunc       func() *State
-	TextFunc        func() string
-	DescriptionFunc func() string
-	ReadOnlyFunc    func() bool
-	PresetsFunc     func() []Preset
-	OnRequestFunc   func() func(Request)
-	OnAcceptFunc    func() func(Change)
-	OnCancelFunc    func() func(Request)
 }
 
 var full = st.Of(st.Width(st.Fill), st.MinWidth(0))
 
 type documentView struct {
 	Options
-	state                            *State
-	owner                            func() *State
-	locale                           func() string
-	root, body, scope, panel, anchor ui.Element
-	probe                            *paintutil.HostProbe
-	hidden, visible, reduced         ui.Reader[bool]
-	suspended                        *ui.Signal[bool]
-	drag                             interaction
-	dragSource                       string
+	state                                          *State
+	readText                                       func() string
+	locale                                         func() string
+	root, rootSentinel, body, scope, panel, anchor ui.Element
+	tokens                                         ui.Reader[*theme.Tokens]
+	effectiveDisabled, hidden, visible, reduced    ui.Reader[bool]
+	drag                                           interaction
+	dragSource                                     string
 }
 
-func (o Options) text() string {
-	return readers.Resolve(o.Text, o.TextFunc)
+func (v *documentView) text() string {
+	return v.readText()
 }
 
-func (o Options) description() string {
-	return readers.Resolve(o.Description, o.DescriptionFunc)
-}
-
-func (o Options) readOnly() bool {
-	return readers.Resolve(o.ReadOnly, o.ReadOnlyFunc)
-}
-
-func (o Options) request() func(Request) {
-	return readers.Resolve(o.OnRequest, o.OnRequestFunc)
-}
-
-func (o Options) accept() func(Change) {
-	return readers.Resolve(o.OnAccept, o.OnAcceptFunc)
-}
-
-func (o Options) cancel() func(Request) {
-	return readers.Resolve(o.OnCancel, o.OnCancelFunc)
+func (v *documentView) readOnly() bool {
+	return prop.ReadBool(v.ReadOnly)
 }
 
 func (v *documentView) label(override, key string) func() string {
@@ -116,15 +94,15 @@ func (v *documentView) label(override, key string) func() string {
 }
 
 func (v *documentView) current() bool {
-	return v.state.view == v && v.owner() == v.state && (v.state.phase == Idle || v.state.source == v.text())
+	return v.state.view == v && (v.state.phase == Idle || v.state.source == v.text())
 }
 
 func (v *documentView) disabled() bool {
-	return !v.root.Valid() || v.probe.IsDisabledSync()
+	return !v.root.Valid() || paintutil.DisabledNow(v.root, v.rootSentinel)
 }
 
 func (v *documentView) interactive() bool {
-	return v.current() && !v.readOnly() && !v.hidden.Peek() && !v.disabled()
+	return !v.disabled() && v.current() && !v.readOnly() && !v.hidden.Peek()
 }
 
 func (v *documentView) retire() {
@@ -137,123 +115,176 @@ func (v *documentView) retire() {
 	}
 }
 
-func (o Options) readingStyle(t *theme.Tokens) st.Attr {
-	size, height := o.FontSize, o.LineHeight
+func resolveReadingTypography(fontSize, lineHeight float32, t *theme.Tokens) (size, height float32) {
+	size, height = fontSize, lineHeight
 	if !(size > 0 && size <= math.MaxFloat32) {
 		size = t.Typography.ReadingSize
 	}
 	if !(height > 0 && height <= math.MaxFloat32) {
 		height = 1.7
 	}
+	return size, height
+}
+
+func readingStyleAttr(fontSize, lineHeight float32, t *theme.Tokens) st.Attr {
+	size, height := resolveReadingTypography(fontSize, lineHeight, t)
 	return st.Of(st.Font(t.Typography.ReadingFont), st.FontSize(size), st.LineHeight(height))
 }
 
-// View mounts selectable prose and rewrite controls. Select with the pointer,
-// or press Ctrl/Super+K after a keyboard selection. Use TextFunc to publish
-// document changes and one State per document/window. A nil State is read-only.
+// View mounts selectable prose and rewrite controls. Pass the document text as
+// a static string or reactive string reader (for example a *ui.Signal[string]
+// or sig.Get). Select with the pointer, or press Ctrl/Super+K after a keyboard
+// selection. Use one State per document/window; a nil State is read-only.
 // Only OnAccept receives a change to apply. The host schedules and cancels work.
-func View(state *State, o Options) ui.Element {
-	owner := o.StateFunc
-	if owner == nil {
-		owner = func() *State { return state }
-	}
+func View[S ui.StringValue](state *State, text S, o Options) ui.Element {
+	readText, _, _ := readers.String(text)
+	return mountView(state, readText, o)
+}
+
+func mountView(state *State, readText func() string, o Options) ui.Element {
 	root := ui.Column().Style(full, st.Gap(12))
-	c := ui.Current()
-	root.Children(func() {
-		ui.DynamicOn(owner, func(s *State) {
-			reading := theme.Style(o.readingStyle)
-			if s == nil {
-				ui.Text(o.text).Style(full, reading).Selectable().Description(o.description)
-				return
-			}
-			v := &documentView{Options: o, state: s, owner: owner, root: root, locale: c.Locale, hidden: c.WindowHidden(), suspended: ui.NewSignal(false), reduced: motion.Reduced(o.ReduceMotion)}
-			s.view = v
-			ui.OnCleanup(func() {
-				if s.view == v {
-					s.view = nil
-					s.retire()
-				}
-			})
-			v.mount(reading)
+	tokens := paintutil.ObserveTheme(root)
+	reading := theme.Style(func(t *theme.Tokens) st.Attr {
+		return readingStyleAttr(o.FontSize, o.LineHeight, t)
+	})
+	if state == nil {
+		root.Children(func() {
+			el := ui.Text(readText).Style(full, reading).Selectable()
+			mount.BindDescription(el, o.Description)
 		})
+		return root
+	}
+	c := ui.Current()
+	v := &documentView{
+		Options:           o,
+		state:             state,
+		readText:          readText,
+		root:              root,
+		tokens:            tokens,
+		effectiveDisabled: paintutil.EffectiveDisabled(root),
+		rootSentinel:      paintutil.DisabledProbe(root),
+		locale:            c.Locale,
+		hidden:            c.WindowHidden(),
+	}
+	state.view = v
+	ui.OnCleanup(func() {
+		if state.view == v {
+			state.view = nil
+			state.retire()
+		}
+		v.rootSentinel = ui.Element{}
+		v.panel = ui.Element{}
+		v.anchor = ui.Element{}
+		v.body = ui.Element{}
+		v.scope = ui.Element{}
+	})
+	root.Children(func() {
+		v.mount(reading)
 	})
 	return root
 }
 
 func (v *documentView) mount(reading st.Attr) {
 	s := v.state
-	v.probe = paintutil.NewHostProbe(false, nil, v.suspended.Set)
-	v.probe.Attach(v.root)
-	type snapshot struct {
-		text     string
-		serial   uint64
-		phase    Phase
-		readOnly bool
-	}
-	readers.WatchSnapshot(func() snapshot {
+	v.reduced = motion.Reduced(false)
+
+	var (
+		initSnap     bool
+		prevText     string
+		prevSerial   uint64
+		prevPhase    Phase
+		prevReadOnly bool
+		snapRev      uint64
+	)
+	readers.WatchUint64(func() uint64 {
 		s.revision().Get()
-		return snapshot{v.text(), s.serial, s.phase, v.readOnly()}
-	}, func(n, prev snapshot) {
-		if n.text != prev.text || n.readOnly {
+		txt := v.text()
+		ser := s.serial
+		ph := s.phase
+		ro := v.readOnly()
+		if !initSnap || txt != prevText || ser != prevSerial || ph != prevPhase || ro != prevReadOnly {
+			snapRev++
+		}
+		return snapRev
+	}, func(_, _ uint64) {
+		txt := v.text()
+		ro := v.readOnly()
+		if !initSnap {
+			initSnap = true
+			prevText, prevSerial, prevPhase, prevReadOnly = txt, s.serial, s.phase, ro
+			return
+		}
+		if txt != prevText || ro {
 			v.drag, v.dragSource = interaction{}, ""
 		}
-		if s.phase != Idle && s.source != n.text {
-			notify := s.cancellation(v.cancel())
+		if s.phase != Idle && s.source != txt {
+			notify := s.cancellation(v.OnCancel)
 			r, pending := s.clear()
 			s.conflict = true
 			s.notify()
 			notify(r, pending)
-		} else if n.readOnly && s.phase == Generating {
-			notify := s.cancellation(v.cancel())
+		} else if ro && s.phase == Generating {
+			notify := s.cancellation(v.OnCancel)
 			r, pending := s.Stop()
 			s.focusBar = false
 			notify(r, pending)
 		}
+		prevText, prevSerial, prevPhase, prevReadOnly = txt, s.serial, s.phase, ro
 	})
+
 	v.anchor = v.prose(reading).anchor
 	if v.Embedded {
 		v.visible = v.scope.InView(ui.InViewOptions{})
 	} else {
 		v.visible = v.anchor.InView(ui.InViewOptions{})
 	}
+
 	active := func() bool { return s.Phase() != Idle && s.source == v.text() && !v.readOnly() }
-	unavailable := func() bool { return v.hidden.Get() || v.suspended.Get() || !v.visible.Get() }
+	unavailable := func() bool { return v.hidden.Get() || v.effectiveDisabled.Get() || !v.visible.Get() }
+
+	var checkStep int
+	retireCheck := ui.OnFrame(func(ui.Frame) bool {
+		if checkStep == 0 {
+			checkStep = 1
+			return true
+		}
+		if !v.visible.Peek() {
+			v.retire()
+		}
+		return false
+	})
+	retireCheck.Stop()
+	ui.OnCleanup(func() { retireCheck.Stop() })
+
 	ui.Watch(func() bool { return active() && unavailable() }, func(off, _ bool) {
 		if !off {
+			retireCheck.Stop()
 			return
 		}
-		if v.hidden.Peek() || v.suspended.Peek() {
+		if v.hidden.Peek() || v.effectiveDisabled.Peek() {
+			retireCheck.Stop()
 			v.retire()
 			return
 		}
 		// A newly selected run acquires geometry at the next layout. A formerly
 		// visible anchor going offscreen can be retired immediately.
-		if v.anchor.LayoutBounds().H > 0 && v.scope.LayoutBounds().H > 0 {
+		if v.anchor.Valid() && v.scope.Valid() && v.anchor.LayoutBounds().H > 0 && v.scope.LayoutBounds().H > 0 {
+			retireCheck.Stop()
 			v.retire()
 			return
 		}
-		first := true
-		ui.OnFrame(func(ui.Frame) bool {
-			if first {
-				first = false
-				return true
-			}
-			if !v.visible.Peek() {
-				v.retire()
-			}
-			return false
-		})
+		checkStep = 0
+		retireCheck.Start()
 	})
+
 	ui.Show(func() bool { return s.Phase() == Idle }, func() {
 		ui.Show(func() bool { s.revision().Get(); return s.conflict }, func() {
-			ui.Text(v.label(v.Labels.Conflict, "Conflict")).Role(ui.RoleAlert).Style(st.TextColor(theme.Color(func(t *theme.Tokens) st.Color { return t.Status.Danger.Text })))
+			ui.Text(v.label(v.Labels.Conflict, "Conflict")).Role(ui.RoleAlert).Style(paintutil.DangerText(v.tokens))
 		}, func() {
 			ui.Show(func() bool { return !v.readOnly() }, func() {
-				ui.Text(v.label(v.Labels.Hint, "Hint")).Style(theme.Style(func(t *theme.Tokens) st.Attr {
-					return st.Of(st.FontSize(t.Typography.Caption), st.TextColor(t.Text.Muted))
-				}))
+				ui.Text(v.label(v.Labels.Hint, "Hint")).Style(paintutil.MutedCaption(v.tokens))
 			})
 		})
 	})
-	ui.Show(func() bool { return active() && !unavailable() }, v.bar)
+	ui.Show(func() bool { return active() && !unavailable() }, func() { v.bar() })
 }

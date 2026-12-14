@@ -194,7 +194,7 @@ func (h *binding) completionHelp() {
 	})
 	h.click(trigger, func() { h.help.Set(!h.help.Peek()) })
 	content := func() {
-		helptip.RenderContent(helptip.Options{Title: st.helpTitle, Markdown: st.helpSummary, Sections: st.helpSections})
+		helptip.RenderContent(helptip.Options{Title: prop.Str(st.helpTitle), Markdown: prop.Str(st.helpSummary), Sections: st.helpSections})
 	}
 	ui.Show(func() bool { return !h.help.Get() }, func() {
 		ui.PreviewCardBase(trigger, func(panel ui.Element) {

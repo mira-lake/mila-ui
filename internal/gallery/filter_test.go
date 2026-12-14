@@ -71,7 +71,7 @@ func TestFilterSourceTracksInteractiveEdits(t *testing.T) {
 	}
 	click(ui.RoleButton, "Replace conditions")
 	code := demo.source(0, "en")
-	if !strings.Contains(conditions(code), `Values: []string{"p1",}`) || !strings.Contains(code, "Revision: 1") {
+	if !strings.Contains(conditions(code), `Values: []string{"p1",}`) || demo.Revision.Peek() != 1 {
 		t.Fatal("host replacement/revision did not refresh source")
 	}
 	click(ui.RoleButton, "Refresh project options")

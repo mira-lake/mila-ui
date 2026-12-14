@@ -169,33 +169,33 @@ func (d *projectNavigationForm) render(compact bool) {
 		nodes, badges := d.projectNavigationWindow(c.Locale(), status.SessionUnreadColorForTokens(*tokens.Get()))
 		return &projection{nodes: nodes, badges: badges}
 	})
-	pane := sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
-		p := window.Get()
-		o := compactSidebarOptions(compact)
-		o.GuideGroupGap = compactSidebarGroupGap
-		o.Label = sidebarFormLabel(projectNavigationFormIndex, c.Locale())
-		o.SelectedID, o.Disabled, o.Scroll = d.Selected, d.Disabled, d.scroll
-		o.OnSelect = d.openSession
-		o.OnToggle = func(string, bool) { d.changed.Notify() }
-		o.Trailing = func(id string, row ui.Element) {
-			if strings.HasPrefix(id, "project-more:") {
-				label := func() string { return window.Get().badges[id].label }
-				row.Style(style.Margin(4, 0, 6, 0)).Label(label).Tooltip(label)
-				ui.Box().Style(projectTailStyle()).Children(func() {
-					ui.Show(func() bool { return window.Get().badges[id].count > 0 }, func() {
-						badge.Count(func() int { return window.Get().badges[id].count }, badge.Options{
-							Size:       badge.BadgeSmall,
-							Color:      func() style.Color { return window.Get().badges[id].color },
-							Decorative: true,
-						}).Disabled(d.Disabled)
-					})
+	o := compactSidebarOptions(compact)
+	o.GuideGroupGap = compactSidebarGroupGap
+	o.Label = prop.Str(sidebarFormLabel(projectNavigationFormIndex, c.Locale()))
+	o.SelectedID = func() string { d.changed.Get(); return d.Selected }
+	o.Scroll = d.scroll
+	o.OnSelect = d.openSession
+	o.OnToggle = func(string, bool) { d.changed.Notify() }
+	o.Trailing = func(id string, row ui.Element) {
+		if strings.HasPrefix(id, "project-more:") {
+			label := func() string { return window.Get().badges[id].label }
+			row.Style(style.Margin(4, 0, 6, 0)).Label(label).Tooltip(label)
+			ui.Box().Style(projectTailStyle()).Children(func() {
+				ui.Show(func() bool { return window.Get().badges[id].count > 0 }, func() {
+					badge.Count(func() int { return window.Get().badges[id].count }, badge.Options{
+						Size:       badge.BadgeSmall,
+						Color:      func() style.Color { return window.Get().badges[id].color },
+						Decorative: true,
+					}).Disabled(func() bool { d.changed.Get(); return d.Disabled })
 				})
-				return
-			}
-			d.projectNavigationTrailing(id, row, reduced)
+			})
+			return
 		}
-		return p.nodes, o
-	}).Key("sidebar").Style(style.Width(float32(sidebarFormWidth(projectNavigationFormIndex))), style.MaxWidth(style.Percent(100)), style.Height(sidebarFormHeight(projectNavigationFormIndex, compact)))
+		d.projectNavigationTrailing(id, row, reduced)
+	}
+	pane := sidebar.Sidebar(nil, func() []sidebar.SidebarNode { return window.Get().nodes }, o).
+		Disabled(func() bool { d.changed.Get(); return d.Disabled }).
+		Key("sidebar").Style(style.Width(float32(sidebarFormWidth(projectNavigationFormIndex))), style.MaxWidth(style.Percent(100)), style.Height(sidebarFormHeight(projectNavigationFormIndex, compact)))
 	if !compact {
 		pane.Style(style.Background(style.Palette.Background), theme.Style(func(t *theme.Tokens) style.Attr {
 			return style.Radius(theme.OuterRadius(t.Radius.Panel, theme.SpaceTight))

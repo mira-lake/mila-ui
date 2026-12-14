@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestPopupSearchDeferredConfirmValidatesLiveCatalog(t *testing.T) {
@@ -24,7 +25,7 @@ func TestPopupSearchDeferredConfirmValidatesLiveCatalog(t *testing.T) {
 				changes := 0
 				h := testkit.New(t, func() {
 					picker.Select(selected, func() []picker.SelectOption { return choices }, picker.SelectOptions{
-						Label:       "Choice",
+						Label:       prop.Str("Choice"),
 						Query:       query,
 						PopupSearch: true,
 						OnChange:    func() { changes++ },
@@ -93,7 +94,7 @@ func TestTreeSelectDeferredConfirmValidatesLiveNodes(t *testing.T) {
 			changes := 0
 			h := testkit.New(t, func() {
 				picker.TreeSelect(selected, &state, func() []picker.TreeSelectNode { return nodes }, picker.TreeSelectOptions{
-					Label:    "Tree",
+					Label:    prop.Str("Tree"),
 					OnChange: func() { changes++ },
 				})
 			}, testkit.WithSize(320, 420))
@@ -163,7 +164,7 @@ func TestTreeMultiDeferredConfirmValidatesLiveNodes(t *testing.T) {
 			h := testkit.New(t, func() {
 				picker.TreeMultiSelect(ids, &state, func() []picker.TreeSelectNode { return nodes }, picker.TreeMultiSelectOptions{
 					TreeSelectOptions: picker.TreeSelectOptions{
-						Label:    "Tree",
+						Label:    prop.Str("Tree"),
 						OnChange: func() { changes++ },
 					},
 					Cascade: true,
@@ -209,7 +210,7 @@ func TestClosedTreeSelectDeepEmptyIDChainPreservesLabelAndIcon(t *testing.T) {
 	var state picker.TreeSelectState
 	selected := ui.NewSignal("")
 	h := testkit.New(t, func() {
-		picker.TreeSelect(selected, &state, nodesSig, picker.TreeSelectOptions{Label: "Deep"})
+		picker.TreeSelect(selected, &state, nodesSig, picker.TreeSelectOptions{Label: prop.Str("Deep")})
 	}, testkit.WithSize(280, 120))
 	h.Frame()
 	emptyImg := bytes.Clone(h.Image().Pix)
@@ -247,10 +248,10 @@ func TestPopupSearchOpenEmptyIDSelectionUsesAddressableCatalog(t *testing.T) {
 	h := testkit.New(t, func() {
 		picker.MultiSelect(ids, choices, picker.MultiSelectOptions{
 			SelectOptions: picker.SelectOptions{
-				Label:         "Choices",
+				Label:         prop.Str("Choices"),
 				Query:         query,
 				PopupSearch:   true,
-				MissingLabels: map[string]string{"": "Blank Entry"},
+				MissingLabels: func() map[string]string { return map[string]string{"": "Blank Entry"} },
 				OnChange:      func() { changes++ },
 			},
 		})

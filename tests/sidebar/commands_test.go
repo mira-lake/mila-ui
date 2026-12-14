@@ -19,11 +19,13 @@ func TestSidebarCommandsAndNativeDisclosureMotion(t *testing.T) {
 	}}, {ID: "next", Label: "Next"}}
 	var data hostChanges
 	tt := testkit.New(t, func() {
-		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+		sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
 			data.track()
-			return nodes, sidebar.Options{SelectedID: selected, SelectOnFocus: true, TreeGuides: true, HideDisclosure: true, AnimateChanges: true,
-				OnSelect: func(id string) { defer data.refresh(); selected = id; calls++ },
-			}
+			return nodes
+		}, sidebar.Options{
+			SelectedID:    func() string { data.track(); return selected },
+			SelectOnFocus: true, TreeGuides: true, HideDisclosure: true, AnimateChanges: true,
+			OnSelect: func(id string) { defer data.refresh(); selected = id; calls++ },
 		}).Style(style.Width(320)).Style(style.Height(360))
 	}, testkit.WithoutTheme(), testkit.WithSize(340, 380)).Tester
 	if err := tt.Click("Alpha"); err != nil {

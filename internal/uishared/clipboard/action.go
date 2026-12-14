@@ -9,6 +9,31 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
+var (
+	clipboardDisabledProbeStyle = s.Of(
+		s.Position(s.Absolute),
+		s.Left(0),
+		s.Top(0),
+		s.Size(0),
+		s.Disabled(s.Pose(s.Transform{SkewX: 45, SkewY: 45})),
+	)
+	clipboardWatchDisabledStyle = s.Of(
+		s.Position(s.Absolute),
+		s.Size(0),
+		s.Disabled(s.Width(1)),
+	)
+)
+
+func mountClipboardProbe(host ui.Element, style s.Attr) (el ui.Element, ok bool) {
+	if !host.Valid() {
+		return ui.Element{}, false
+	}
+	host.Children(func() {
+		el = ui.Box().Style(style).AccessHidden(true).DimDisabled(false)
+	})
+	return el, el.Valid()
+}
+
 // Status is the current platform receipt for a mounted copy action.
 type Status uint8
 
@@ -147,10 +172,14 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 		})
 	}
 
+	disSentinel, _ := mountClipboardProbe(b, clipboardDisabledProbeStyle)
+	disLeaf, hasDisLeaf := mountClipboardProbe(b, clipboardWatchDisabledStyle)
 	ui.OnCleanup(func() {
 		unmounted = true
 		attempt++
 		cancelPendingTimer()
+		disSentinel = ui.Element{}
+		disLeaf = ui.Element{}
 	})
 
 	busy := func() bool {
@@ -159,9 +188,78 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 	blocked := func() bool {
 		return busy() || (opts.disabled != nil && opts.disabled.Get())
 	}
+	disabledNow := func() bool {
+		if !b.Valid() {
+			return true
+		}
+		if !disSentinel.Valid() {
+			return false
+		}
+		if _, _, ok := disSentinel.WindowToLocal(0, 0); ok {
+			return false
+		}
+		_, _, ok := b.WindowToLocal(0, 0)
+		return ok
+	}
+
+	var (
+		primaryPressed bool
+		pressCanceled  bool
+		blockClick     bool
+	)
+	b.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			blockClick = false
+			if ev.Button == 0 {
+				primaryPressed = !ui.Untrack(blocked) && !disabledNow()
+				pressCanceled = !primaryPressed
+			} else {
+				primaryPressed = false
+				pressCanceled = true
+			}
+		case ui.PointerCancel:
+			primaryPressed = false
+			pressCanceled = false
+			blockClick = false
+		case ui.PointerRelease:
+			if ev.Button != 0 {
+				primaryPressed = false
+				return
+			}
+			ui.Flush()
+			wasPrimary := primaryPressed
+			wasCanceled := pressCanceled
+			primaryPressed = false
+			pressCanceled = false
+			reject := !wasPrimary || wasCanceled || ui.Untrack(blocked) || disabledNow()
+			r := b.LayoutBounds()
+			inBox := ev.X >= 0 && ev.Y >= 0 && ev.X < r.W && ev.Y < r.H
+			if reject && inBox {
+				blockClick = true
+				c.Post(func() {
+					if !unmounted {
+						blockClick = false
+					}
+				})
+			} else {
+				blockClick = false
+			}
+		}
+	})
+	b.OnKey(func(ui.KeyEvent) bool {
+		pressCanceled = false
+		blockClick = false
+		return false
+	})
+
 	start := func(requireFocus bool) {
+		if !requireFocus && blockClick {
+			blockClick = false
+			return
+		}
 		ui.Flush()
-		if unmounted || !b.Valid() || ui.Untrack(blocked) || (requireFocus && !b.Focused()) {
+		if unmounted || !b.Valid() || ui.Untrack(blocked) || disabledNow() || (requireFocus && !b.Focused()) {
 			return
 		}
 		if opts.allow != nil && !opts.allow() {
@@ -222,6 +320,21 @@ func bind(b ui.Element, text func() string, watchSource func(func()), opts rawOp
 			return s.Cursor(s.CursorDefault)
 		})).
 			Disabled(true).AccessHidden(true).Hidden(func() bool { return !blocked() })
+	})
+	var disSize ui.Reader[ui.Size]
+	if hasDisLeaf {
+		disSize = disLeaf.Size()
+	}
+	ui.Watch(func() bool {
+		if blocked() {
+			return true
+		}
+		return disSize != nil && disSize.Get().Width > 0
+	}, func(off, _ bool) {
+		if !unmounted && off && primaryPressed {
+			pressCanceled = true
+			primaryPressed = false
+		}
 	})
 	// Keep focus for consecutive copies. A receipt cannot tell
 	// whether another control has taken focus, so it never requests it.

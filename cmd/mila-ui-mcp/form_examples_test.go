@@ -22,7 +22,7 @@ func TestFormExamplesComeFromGalleryDetails(t *testing.T) {
 		{"DateRangePicker-02", "DateRangePicker-02", "calendar", "calendar.DateRangePreset", "calendar.DatePicker("},
 		{"Composer-08", "Composer-08", "composer", "composer.Composer(", ""},
 		{"CodeBlock-11", "CodeBlock-11", "codeblock", "[3]codeblock.State", ""},
-		{"ProjectNavigation-01", "ProjectNavigation-01", "sidebar", "sidebar.SidebarFunc(", ""},
+		{"ProjectNavigation-01", "ProjectNavigation-01", "sidebar", "sidebar.Sidebar(", ""},
 		{"Sidebar-09", "Sidebar-09", "sidebar", "GuideRowHeight: 34", "status.SessionStatusDot"},
 	} {
 		t.Run(tc.target, func(t *testing.T) {

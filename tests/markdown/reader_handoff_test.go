@@ -11,10 +11,11 @@ import (
 	"github.com/mira-lake/mila-ui/ui/markdown"
 )
 
-func mountReaderPages(t *testing.T, state *markdown.State, sources []*ui.Signal[string], options []markdown.MarkdownReaderOptions) (*testkit.Harness, *ui.Signal[int]) {
+func mountReaderPages(t *testing.T, state *markdown.State, sources []*ui.Signal[string], options []markdown.MarkdownReaderOptions, extra ...testkit.Option) (*testkit.Harness, *ui.Signal[int]) {
 	t.Helper()
 	page := ui.NewSignal(0)
 	exit := &ui.Transition{Animation: ui.Animation{Duration: 250 * time.Millisecond}, Opacity: true}
+	cfg := append([]testkit.Option{testkit.WithSize(480, 320)}, extra...)
 	h := testkit.New(t, func() {
 		ui.For(func() []int {
 			if page.Get() < 0 {
@@ -24,7 +25,7 @@ func mountReaderPages(t *testing.T, state *markdown.State, sources []*ui.Signal[
 		}, func(i int) int { return i }, func(i int) {
 			markdown.MarkdownReader(state, sources[i], options[i]).Style(ui.Animate(exit), s.Exit(s.Opacity(0)))
 		})
-	}, testkit.WithSize(480, 320))
+	}, cfg...)
 	h.SetLocale("en")
 	h.SettleFrames(3)
 	return h, page
@@ -155,7 +156,7 @@ func TestReaderHandoffIgnoresPendingFindRefresh(t *testing.T) {
 		reads := 0
 		opts := markdown.MarkdownReaderOptions{Find: true, Height: 180}
 		next := opts
-		next.StateFunc = func() *markdown.State { reads++; return &state }
+		next.Paused = func() bool { reads++; return false }
 		src := []*ui.Signal[string]{ui.NewSignal("hit one"), ui.NewSignal("")}
 		h, page := mountReaderPages(t, &state, src, []markdown.MarkdownReaderOptions{opts, next})
 		h.MustClick("Find in document")
@@ -184,8 +185,8 @@ func TestReaderHandoffReleasesHeadingNavigation(t *testing.T) {
 		var state markdown.State
 		body := strings.Repeat("Paragraph.\n\n", 40)
 		src := []*ui.Signal[string]{ui.NewSignal("# First\n\n" + body + "## Last\n\n" + body), ui.NewSignal("# Second\n\n" + body)}
-		opts := markdown.MarkdownReaderOptions{TrackHeadings: true, Height: 180, ReduceMotion: settled}
-		h, page := mountReaderPages(t, &state, src, []markdown.MarkdownReaderOptions{opts, opts})
+		opts := markdown.MarkdownReaderOptions{TrackHeadings: true, Height: 180}
+		h, page := mountReaderPages(t, &state, src, []markdown.MarkdownReaderOptions{opts, opts}, testkit.WithReduceMotion(settled))
 		heads := state.Headings()
 		if len(heads) != 2 || !state.ScrollToHeading(heads[1].ID, 0) {
 			t.Fatal("could not start heading jump")

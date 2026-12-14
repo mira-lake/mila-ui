@@ -25,12 +25,21 @@ func chevron(open func() bool, reduced ui.Reader[bool], size float32, ink func()
 	c := ui.Current()
 	angle := ui.NewAnimated(0, motion.DisclosureTurn())
 	first := true
-	readers.WatchSnapshot(func() [2]bool { return [2]bool{open(), reduced.Get()} }, func(state, _ [2]bool) {
+	readers.WatchInt(func() int {
+		bits := 0
+		if open() {
+			bits |= 1
+		}
+		if reduced.Get() {
+			bits |= 2
+		}
+		return bits
+	}, func(state, _ int) {
 		target := float32(-90)
-		if state[0] {
+		if state&1 != 0 {
 			target = 0
 		}
-		if state[1] || first {
+		if state&2 != 0 || first {
 			angle.Jump(target)
 		} else {
 			angle.Set(target)
@@ -50,23 +59,24 @@ type guideTarget struct {
 	stop    float32
 }
 
+type guideAnimState struct {
+	trunk         guideTarget
+	elbow, marker float32
+	instant       bool
+}
+
 func (v *navView) animateGuides(row *navRow, item func() navItem) {
 	row.trunk = ui.NewAnimated(0, guideAnimation)
 	row.elbow = ui.NewAnimated(0, guideAnimation)
 	row.marker = ui.NewAnimated(0, guideAnimation)
-	type state struct {
-		trunk         guideTarget
-		elbow, marker float32
-		instant       bool
-	}
 	first := true
-	readers.WatchSnapshot(func() state {
+	readers.WatchAny(func() any {
 		i := item()
 		if i.guide < 0 {
-			return state{instant: true}
+			return guideAnimState{instant: true}
 		}
 		g := v.model.Get().guides[i.guide]
-		t := state{trunk: g.target, instant: v.reduced.Get()}
+		t := guideAnimState{trunk: g.target, instant: v.reduced.Get()}
 		if g.current {
 			t.elbow = 1
 		}
@@ -74,8 +84,10 @@ func (v *navView) animateGuides(row *navRow, item func() navItem) {
 			t.marker = 1
 		}
 		return t
-	}, func(t, prev state) {
-		if first || t.instant || t.trunk.childID == prev.trunk.childID && t.trunk.stop != prev.trunk.stop {
+	}, func(cur, prev any) {
+		t := cur.(guideAnimState)
+		prevSt, hasPrev := prev.(guideAnimState)
+		if first || t.instant || (hasPrev && t.trunk.childID == prevSt.trunk.childID && t.trunk.stop != prevSt.trunk.stop) {
 			row.trunk.Jump(t.trunk.stop)
 		} else {
 			row.trunk.Set(t.trunk.stop)

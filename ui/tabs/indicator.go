@@ -1,9 +1,10 @@
 package tabs
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/tabscore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -36,7 +37,7 @@ func (st *tabsState) markColor(p *ui.Painter, disabled bool) s.Color {
 	if disabled {
 		return paintutil.Color(p.Theme(), tok.Disabled.Icon)
 	}
-	accent := paintutil.Color(p.Theme(), readers.UntrackValue(st.readAccent))
+	accent := paintutil.Color(p.Theme(), st.accent)
 	return paintutil.Color(p.Theme(), tabMark(*tok, accent))
 }
 
@@ -55,8 +56,7 @@ func (st *tabsState) indicatorBounds(id string, vp ui.Rect) (ui.Rect, bool) {
 
 func (st *tabsState) startIndicator(id string) {
 	m := &st.indicator
-	v := readers.UntrackValue(st.readVariant)
-	if m.progress == nil || (v != Line && v != Card) || !m.inView.Peek() ||
+	if m.progress == nil || (st.variant != Line && st.variant != Card) || !m.inView.Peek() ||
 		!st.drag.isMotionAllowed(st) || st.drag.hasActiveWork() {
 		return
 	}
@@ -97,7 +97,7 @@ func (st *tabsState) stopIndicator() {
 }
 
 func (st *tabsState) attachIndicator(list ui.Element) {
-	if !st.variantDyn && st.initVariant != Line && st.initVariant != Card {
+	if st.variant != Line && st.variant != Card {
 		return
 	}
 	m := &st.indicator
@@ -106,30 +106,41 @@ func (st *tabsState) attachIndicator(list ui.Element) {
 	}})
 	ui.OnCleanup(func() { *m = tabIndicator{} })
 
-	type tick struct {
-		progress float32
-		settled  bool
-	}
-	readers.WatchSnapshot(func() tick { return tick{m.progress.Get(), m.progress.Settled()} }, func(next, _ tick) {
+	readers.WatchUint64(func() uint64 {
+		bits := uint64(math.Float32bits(m.progress.Get())) << 1
+		if m.progress.Settled() {
+			bits |= 1
+		}
+		return bits
+	}, func(next, _ uint64) {
 		if m.id == "" {
 			return
 		}
-		if next.settled || m.snap {
+		if next&1 != 0 || m.snap {
 			st.stopIndicator()
-		} else {
+		} else if list.Valid() {
 			list.Repaint()
 		}
 	})
 
-	type geometry struct {
-		options tabscore.StripOptions
-		inView  bool
-		dragID  string
-	}
 	m.inView = list.InView(ui.InViewOptions{})
-	readers.WatchSnapshot(func() geometry {
-		return geometry{st.stripOptions(), m.inView.Get(), st.drag.activeIDSig.Get()}
-	}, func(_, _ geometry) { st.stopIndicator() })
+	var (
+		geomInit   bool
+		lastInView bool
+		lastDragID string
+		geomRev    uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		inV := m.inView.Get()
+		dragID := st.drag.activeIDSig.Get()
+		if !geomInit || inV != lastInView || dragID != lastDragID {
+			geomInit = true
+			lastInView = inV
+			lastDragID = dragID
+			geomRev++
+		}
+		return geomRev
+	}, func(_, _ uint64) { st.stopIndicator() })
 
 	list.DrawOver(func(p *ui.Painter, r ui.Rect) {
 		if !st.alive || m.id == "" || !st.scrollEl.Valid() || !list.Valid() {

@@ -13,136 +13,68 @@
     },
     "no_component_reduce_motion_field": {
       "packages": {
-        "ui/annotation": 4,
         "ui/appearance": 4,
         "ui/card": 4,
-        "ui/checklist": 4,
         "ui/composer": 5,
-        "ui/diffviewer": 4,
-        "ui/filter": 2,
-        "ui/helptip": 2,
-        "ui/inlineedit": 1,
         "ui/keybindings": 2,
-        "ui/machineview": 2,
-        "ui/markdown": 4,
         "ui/markdowneditor": 2,
         "ui/meter": 10,
-        "ui/notificationcenter": 4,
         "ui/pathpicker": 2,
-        "ui/picker": 4,
         "ui/quotapool": 6,
         "ui/settings": 16,
-        "ui/sidebar": 8,
-        "ui/stepper": 2,
-        "ui/tabs": 2,
         "ui/taskcard": 2,
-        "ui/taskmonitor": 2,
-        "ui/threadpanel": 20,
-        "ui/timer": 2,
-        "ui/toggle": 4,
-        "ui/toolbar": 2,
-        "ui/working": 3
+        "ui/threadpanel": 20
       }
     },
     "no_defensive_tower_boilerplate": {
       "packages": {
         "internal/uishared/mount": 9,
         "internal/uishared/paintutil": 30,
-        "ui/annotation": 3,
         "ui/appearance": 3,
-        "ui/breadcrumb": 5,
         "ui/card": 3,
-        "ui/checklist": 5,
         "ui/codeeditor": 3,
         "ui/composer": 5,
-        "ui/diffviewer": 6,
-        "ui/filter": 4,
-        "ui/helptip": 7,
-        "ui/inlineedit": 3,
         "ui/keybindings": 14,
-        "ui/machineview": 3,
-        "ui/markdown": 49,
         "ui/markdowneditor": 4,
-        "ui/menubar": 2,
         "ui/meter": 3,
-        "ui/notificationcenter": 1,
         "ui/pathpicker": 2,
-        "ui/picker": 2,
         "ui/quotapool": 10,
         "ui/settings": 17,
-        "ui/sidebar": 2,
-        "ui/stepper": 3,
-        "ui/tabs": 4,
         "ui/taskcard": 7,
-        "ui/taskmonitor": 3,
-        "ui/threadpanel": 5,
-        "ui/timer": 7,
-        "ui/toggle": 3,
-        "ui/toolbar": 6,
-        "ui/working": 1
+        "ui/threadpanel": 5
       }
     },
     "no_direct_new_tester": {
       "packages": {
-        "tests/markdown": 2,
-        "tests/theme": 14,
-        "tests/toolbar": 1
+        "tests/theme": 14
       }
     },
     "no_empty_struct_signal": {
-      "packages": {
-        "ui/sidebar": 6
-      }
+      "locked_zero": true
     },
     "no_func_suffix_constructor": {
-      "packages": {
-        "ui/diffviewer": 1,
-        "ui/sidebar": 5
-      }
+      "locked_zero": true
     },
     "no_generic_slices_hot_ops": {
       "packages": {
         "internal/uishared/navrow": 2,
-        "ui/composer": 4,
-        "ui/diffviewer": 1,
-        "ui/markdown": 3,
-        "ui/working": 1
+        "ui/composer": 4
       }
     },
     "no_named_struct_reactive_helper": {
       "packages": {
-        "ui/annotation": 4,
         "ui/appearance": 7,
-        "ui/breadcrumb": 1,
         "ui/card": 19,
-        "ui/checklist": 1,
         "ui/codeeditor": 3,
         "ui/composer": 8,
-        "ui/diffviewer": 9,
-        "ui/filter": 5,
-        "ui/helptip": 1,
-        "ui/inlineedit": 2,
         "ui/keybindings": 3,
-        "ui/machineview": 2,
-        "ui/markdown": 8,
         "ui/markdowneditor": 8,
-        "ui/menubar": 1,
         "ui/meter": 49,
-        "ui/notificationcenter": 2,
         "ui/pathpicker": 4,
-        "ui/picker": 17,
         "ui/quotapool": 6,
-        "ui/settings": 11,
-        "ui/sidebar": 15,
-        "ui/stepper": 1,
-        "ui/tabs": 15,
+        "ui/settings": 10,
         "ui/taskcard": 3,
-        "ui/taskmonitor": 4,
-        "ui/threadpanel": 12,
-        "ui/timer": 1,
-        "ui/toggle": 6,
-        "ui/toolbar": 11,
-        "ui/working": 16
+        "ui/threadpanel": 12
       }
     },
     "no_non_scalar_collection_key": {
@@ -157,27 +89,14 @@
         "ui/card": 12,
         "ui/codeeditor": 14,
         "ui/composer": 20,
-        "ui/diffviewer": 35,
-        "ui/filter": 16,
-        "ui/helptip": 2,
-        "ui/inlineedit": 10,
         "ui/keybindings": 2,
-        "ui/machineview": 1,
-        "ui/markdown": 17,
         "ui/markdowneditor": 25,
         "ui/meter": 16,
-        "ui/notificationcenter": 2,
         "ui/pathpicker": 5,
-        "ui/picker": 11,
         "ui/quotapool": 18,
         "ui/settings": 3,
-        "ui/sidebar": 11,
-        "ui/tabs": 20,
         "ui/taskcard": 1,
-        "ui/taskmonitor": 5,
-        "ui/threadpanel": 32,
-        "ui/timer": 1,
-        "ui/working": 3
+        "ui/threadpanel": 32
       }
     },
     "no_options_value_union": {
@@ -185,70 +104,37 @@
     },
     "no_public_func_option_field": {
       "packages": {
-        "ui/annotation": 19,
         "ui/appearance": 27,
-        "ui/breadcrumb": 5,
         "ui/card": 67,
-        "ui/checklist": 13,
         "ui/codeeditor": 16,
         "ui/composer": 8,
-        "ui/diffviewer": 29,
-        "ui/filter": 9,
-        "ui/helptip": 19,
-        "ui/inlineedit": 8,
         "ui/keybindings": 10,
-        "ui/machineview": 14,
-        "ui/markdown": 24,
         "ui/markdowneditor": 16,
-        "ui/menubar": 6,
         "ui/meter": 59,
-        "ui/notificationcenter": 10,
         "ui/pathpicker": 30,
-        "ui/picker": 40,
         "ui/quotapool": 37,
         "ui/settings": 78,
-        "ui/sidebar": 6,
-        "ui/stepper": 8,
-        "ui/tabs": 21,
         "ui/taskcard": 15,
-        "ui/taskmonitor": 11,
-        "ui/threadpanel": 7,
-        "ui/timer": 18,
-        "ui/toggle": 26,
-        "ui/toolbar": 16
+        "ui/threadpanel": 7
       }
     },
     "no_root_disabled_call": {
       "packages": {
-        "ui/composer": 1,
-        "ui/helptip": 2,
-        "ui/timer": 4
+        "ui/composer": 1
       }
     },
     "no_token_only_style_dynamic": {
       "packages": {
-        "ui/annotation": 8,
-        "ui/breadcrumb": 2,
         "ui/card": 3,
-        "ui/checklist": 5,
         "ui/composer": 13,
-        "ui/filter": 11,
-        "ui/helptip": 6,
         "ui/keybindings": 20,
-        "ui/machineview": 5,
-        "ui/markdown": 3,
         "ui/markdowneditor": 5,
-        "ui/menubar": 1,
         "ui/meter": 2,
-        "ui/picker": 20,
         "ui/quotapool": 3,
         "ui/settings": 13,
-        "ui/tabs": 3,
         "ui/taskcard": 6,
         "ui/theme": 1,
-        "ui/threadpanel": 1,
-        "ui/timer": 3,
-        "ui/toggle": 2
+        "ui/threadpanel": 1
       }
     }
   }

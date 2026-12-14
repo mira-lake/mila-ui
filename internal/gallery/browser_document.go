@@ -658,16 +658,21 @@ func (s *State) renderSyntaxSnippet(id string, snippet func() string) {
 	syntax := &usageSyntax{}
 	syntax.Reader.Native.CodeBlock = func(b *markdown.CodeBlockView) { b.Body() }
 	box.Children(func() {
+		if w := s.window; w != nil {
+			ui.Watch(func() codeblock.CodeStyle { return w.settings.Get().CodeStyle }, func(next, _ codeblock.CodeStyle) {
+				syntax.Reader.SetStyle(next)
+			})
+		}
 		uimarkdown.MarkdownReader(&syntax.Reader, func() string { syntax.set(snippet()); return syntax.Markdown }, s.snippetOptions())
 	})
 }
 
 func (s *State) snippetOptions() uimarkdown.MarkdownReaderOptions {
-	opts := uimarkdown.MarkdownReaderOptions{Style: s.codeStyle, HideHeader: true}
+	st := s.codeStyle
 	if w := s.window; w != nil {
-		opts.StyleFunc = func() codeblock.CodeStyle { return w.settings.Get().CodeStyle }
+		st = w.settings.Peek().CodeStyle
 	}
-	return opts
+	return uimarkdown.MarkdownReaderOptions{Style: st, HideHeader: true}
 }
 
 func (s *State) documentCode(id, label, snippet string) {

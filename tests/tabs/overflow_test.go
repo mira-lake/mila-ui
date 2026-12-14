@@ -159,8 +159,8 @@ func TestDeckTabsRevealSelectionAfterNarrowing(t *testing.T) {
 	}
 	selected := ui.NewSignal(items[len(items)-1].ID)
 	h := testkit.New(t, func() {
-		tabs.Tabs(selected, items, tabs.Options{Variant: tabs.Deck, ReduceMotion: true})
-	}, testkit.WithSize(950, 220))
+		tabs.Tabs(selected, items, tabs.Options{Variant: tabs.Deck})
+	}, testkit.WithSize(950, 220), testkit.WithReduceMotion(true))
 	h.Advance(time.Second)
 	h.Resize(320, 220)
 	h.Advance(time.Second)
@@ -206,8 +206,8 @@ func TestDeckTabsUpdateTooltipAfterLabelGrows(t *testing.T) {
 	items := ui.NewSignalFunc([]tabs.Item{{ID: "doc", Label: "A"}}, nil)
 	selected := ui.NewSignal("doc")
 	h := testkit.New(t, func() {
-		tabs.Tabs(selected, items, tabs.Options{Variant: tabs.Deck, MaxTabWidth: 160, ReduceMotion: true})
-	}, testkit.WithSize(420, 180))
+		tabs.Tabs(selected, items, tabs.Options{Variant: tabs.Deck, MaxTabWidth: 160})
+	}, testkit.WithSize(420, 180), testkit.WithReduceMotion(true))
 	h.Key(0, ui.KeyTab)
 	h.Advance(time.Second)
 	for _, tc := range []struct {
@@ -315,9 +315,9 @@ func TestTabsTooltipUpdatesAcrossLocaleAndRuntimeFontRegistration(t *testing.T) 
 	customTheme.Font = liveFamily
 	measureH := testkit.New(t, func() {
 		ui.Themed(customTheme).Children(func() {
-			tabs.Tabs(selected, items, tabs.Options{Variant: tabs.Deck, MaxTabWidth: 400, ReduceMotion: true})
+			tabs.Tabs(selected, items, tabs.Options{Variant: tabs.Deck, MaxTabWidth: 400})
 		})
-	}, testkit.WithSize(480, 160), testkit.WithoutTheme())
+	}, testkit.WithSize(480, 160), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	measureH.Frame()
 	tabRect, ok := measureH.AccessByRole(ui.RoleTab, chosen)
 	if !ok {
@@ -334,9 +334,9 @@ func TestTabsTooltipUpdatesAcrossLocaleAndRuntimeFontRegistration(t *testing.T) 
 
 	h := testkit.New(t, func() {
 		ui.Themed(customTheme).Children(func() {
-			tabs.Tabs(selected, items, tabs.Options{Variant: tabs.Deck, MaxTabWidth: maxTabW, ReduceMotion: true})
+			tabs.Tabs(selected, items, tabs.Options{Variant: tabs.Deck, MaxTabWidth: maxTabW})
 		})
-	}, testkit.WithSize(480, 160), testkit.WithoutTheme())
+	}, testkit.WithSize(480, 160), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	h.SetLocale("ja")
 	h.Key(0, ui.KeyTab)
 	h.Advance(time.Second)

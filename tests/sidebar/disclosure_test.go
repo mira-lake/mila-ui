@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 )
 
@@ -32,11 +33,11 @@ func TestSidebarBranchDisclosureOptionDoesNotChangeLeafActivation(t *testing.T) 
 	calls := 0
 	var data hostChanges
 	tt := testkit.New(t, func() {
-		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+		sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
 			data.track()
-			return nodes, sidebar.Options{
-				SeparateBranchDisclosure: true, SelectedID: "items", OnSelect: func(string) { defer data.refresh(); calls++ },
-			}
+			return nodes
+		}, sidebar.Options{
+			SeparateBranchDisclosure: true, SelectedID: prop.Str("items"), OnSelect: func(string) { defer data.refresh(); calls++ },
 		}).Style(style.Width(260)).Style(style.Height(320))
 	}, testkit.WithoutTheme(), testkit.WithSize(300, 340)).Tester
 	if err := tt.Click("Items"); err != nil {
@@ -58,8 +59,8 @@ func TestSidebarBranchDisclosureOptionDoesNotChangeLeafActivation(t *testing.T) 
 
 func TestSidebarDisabledRowActionDoesNotTrapTab(t *testing.T) {
 	tt := testkit.New(t, func() {
-		sidebar.Sidebar([]sidebar.SidebarNode{{ID: "item", Label: "Item"}}, sidebar.Options{
-			Label: "Navigation", SelectedID: "item",
+		sidebar.Sidebar(nil, []sidebar.SidebarNode{{ID: "item", Label: "Item"}}, sidebar.Options{
+			Label: prop.Str("Navigation"), SelectedID: prop.Str("item"),
 			Trailing: func(_ string, row ui.Element) {
 				sidebar.StyleRowAction(row, ui.Button("Unavailable action").Disabled(true), false)
 			},
@@ -78,8 +79,8 @@ func TestSidebarDisabledRowActionDoesNotTrapTab(t *testing.T) {
 func TestSidebarTabRevealsActionAfterPointerLeavesFocusedRow(t *testing.T) {
 	var actionFocused bool
 	tt := testkit.New(t, func() {
-		sidebar.Sidebar([]sidebar.SidebarNode{{ID: "item", Label: "Item"}}, sidebar.Options{
-			Label: "Navigation", SelectedID: "item",
+		sidebar.Sidebar(nil, []sidebar.SidebarNode{{ID: "item", Label: "Item"}}, sidebar.Options{
+			Label: prop.Str("Navigation"), SelectedID: prop.Str("item"),
 			Trailing: func(_ string, row ui.Element) {
 				action := sidebar.StyleRowAction(row, ui.Button("Item action"), false)
 				action.OnFocus(func(in bool) { actionFocused = in })

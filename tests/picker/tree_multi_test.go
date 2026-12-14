@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type multiTreeFixture struct {
@@ -39,10 +40,9 @@ func newMultiTree(t testing.TB, cascade bool) *multiTreeFixture {
 		ui.Column().Style(s.Width(240)).Children(func() {
 			picker.TreeMultiSelect(f.ids, &f.state, f.nodes, picker.TreeMultiSelectOptions{
 				TreeSelectOptions: picker.TreeSelectOptions{
-					Label:             "Choices",
-					Clearable:         true,
-					DisabledFunc:      f.disabled.Get,
-					MissingLabelsFunc: f.missing.Get,
+					Label:         prop.Str("Choices"),
+					Clearable:     true,
+					MissingLabels: f.missing.Get,
 					OnChange: func() {
 						if f.onChange != nil {
 							f.onChange()
@@ -52,7 +52,7 @@ func newMultiTree(t testing.TB, cascade bool) *multiTreeFixture {
 					},
 				},
 				Cascade: cascade,
-			})
+			}).Disabled(f.disabled)
 			ui.Button("Next")
 		})
 	}, testkit.WithSize(320, 600))
@@ -219,7 +219,7 @@ func TestTreeMultiNarrowOverflowAndReorder(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(180)).Children(func() {
 			picker.TreeMultiSelect(ids, &state, nodesSig, picker.TreeMultiSelectOptions{
-				TreeSelectOptions: picker.TreeSelectOptions{Label: "Narrow", Clearable: true, OnChange: func() { changes++ }},
+				TreeSelectOptions: picker.TreeSelectOptions{Label: prop.Str("Narrow"), Clearable: true, OnChange: func() { changes++ }},
 			})
 		})
 	}, testkit.WithSize(220, 500))
@@ -430,7 +430,7 @@ func TestTreeMultiShortPopupKeepsFocusedRowsOnscreen(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(180)).Children(func() {
 			picker.TreeMultiSelect(ids, &state, treeChoices(), picker.TreeMultiSelectOptions{
-				TreeSelectOptions: picker.TreeSelectOptions{Label: "Choices", Clearable: true, OnChange: func() { changes++ }},
+				TreeSelectOptions: picker.TreeSelectOptions{Label: prop.Str("Choices"), Clearable: true, OnChange: func() { changes++ }},
 			})
 		})
 	}, testkit.WithSize(220, height))
@@ -480,7 +480,7 @@ func TestTreeMultiRemovalChecksAvailability(t *testing.T) {
 				ui.Column().Style(s.Width(240)).Disabled(disabled).Children(func() {
 					picker.TreeMultiSelect(ids, &state, treeChoices(), picker.TreeMultiSelectOptions{
 						TreeSelectOptions: picker.TreeSelectOptions{
-							Label:     "Choices",
+							Label:     prop.Str("Choices"),
 							Clearable: true,
 							OnChange:  func() { changes++ },
 						},
@@ -521,7 +521,7 @@ func TestTreeMultiWrappedTagHeightConvergesAndSupportsRTL(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(220)).Children(func() {
 			picker.TreeMultiSelect(ids, &state, nodes, picker.TreeMultiSelectOptions{
-				TreeSelectOptions: picker.TreeSelectOptions{Label: "Choices"},
+				TreeSelectOptions: picker.TreeSelectOptions{Label: prop.Str("Choices")},
 			})
 		})
 	}, testkit.WithSize(320, 420), testkit.WithReduceMotion(true))

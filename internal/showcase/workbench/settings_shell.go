@@ -467,13 +467,12 @@ func (s *State) renderSettingsNavSidebar(locale string, bg style.Color, reduced 
 	})
 	ui.Column().Key("wb-settings-nav").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), settingsBackground(bg, true)).
 		Label(wbText(locale, "设置导航", "Settings Navigation")).Children(func() {
-		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
-			return *nodes.Get(), sidebar.Options{
-				Label:          wbText(locale, "设置分类", "Settings categories"),
-				SelectedID:     selected.Get(),
+		wbWithReduced(reduced, func() {
+			sidebar.Sidebar(nil, func() []sidebar.SidebarNode { return *nodes.Get() }, sidebar.Options{
+				Label:          wbProp(locale, "设置分类", "Settings categories"),
+				SelectedID:     selected.Get,
 				SelectOnFocus:  true,
 				RevealSelected: true,
-				ReduceMotion:   reduced,
 				Scroll:         s.settings.navScroll,
 				ContentPadding: [4]float32{4, 8, 12, 8},
 				Header: func() {
@@ -532,7 +531,7 @@ func (s *State) renderSettingsNavSidebar(locale string, bg style.Color, reduced 
 						s.workspaceChanged()
 					}
 				},
-			}
-		}).Key("wb-settings-sidebar").Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
+			}).Key("wb-settings-sidebar").Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
+		}, style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0))
 	})
 }

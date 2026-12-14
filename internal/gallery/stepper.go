@@ -42,6 +42,9 @@ type stepChecklistKey struct {
 
 type stepperDemo struct {
 	Model                      stepper.State
+	items                      []stepper.StepItem
+	revision                   uint64
+	rev                        *ui.Signal[uint64]
 	Disabled, Details, Reduced *ui.Signal[bool]
 	InspectedID                *ui.Signal[string]
 	language                   string
@@ -51,10 +54,51 @@ type stepperDemo struct {
 	checklist                  []checklist.TaskChecklistItem
 }
 
+func (d *stepperDemo) bumpRev() {
+	d.revision++
+	if d.rev != nil {
+		d.rev.Set(d.revision)
+	}
+}
+
+func (d *stepperDemo) currentRev() uint64 {
+	if d.rev != nil {
+		return d.rev.Get()
+	}
+	return d.revision
+}
+
+func (d *stepperDemo) replace(items []stepper.StepItem, currentID string) error {
+	if err := d.Model.Replace(items, currentID); err != nil {
+		return err
+	}
+	d.items = d.Model.StepItems()
+	d.bumpRev()
+	return nil
+}
+
+func (d *stepperDemo) update(id string, state status.State, detail string) bool {
+	if !d.Model.Update(id, state, detail) {
+		return false
+	}
+	d.items = d.Model.StepItems()
+	d.bumpRev()
+	return true
+}
+
+func (d *stepperDemo) setCurrent(id string) bool {
+	if !d.Model.SetCurrent(id) {
+		return false
+	}
+	d.bumpRev()
+	return true
+}
+
 type stepperFamily struct{ Forms, Modules, Previews [8]stepperDemo }
 
 func newStepperDemo(index int) stepperDemo {
 	d := stepperDemo{
+		rev:         ui.NewSignal(uint64(0)),
 		Details:     ui.NewSignal(index == 2 || index == 3 || index == 4 || index == 7),
 		Disabled:    ui.NewSignal(false),
 		Reduced:     ui.NewSignal(false),
@@ -95,7 +139,7 @@ func newStepperDemo(index int) stepperDemo {
 	if index == 5 {
 		items[3].Disabled = true
 	}
-	if err := d.Model.Replace(items, current); err != nil {
+	if err := d.replace(items, current); err != nil {
 		panic(err)
 	}
 	return d
@@ -117,10 +161,13 @@ func (d *stepperDemo) localize(language string) {
 		return
 	}
 	d.language = language
-	for i := range d.Model.Items {
-		d.localizeItem(&d.Model.Items[i], language)
+	items := d.Model.StepItems()
+	for i := range items {
+		d.localizeItem(&items[i], language)
 	}
-	d.Model.Notify()
+	if err := d.replace(items, d.Model.Current()); err != nil {
+		panic(err)
+	}
 }
 
 func (d *stepperDemo) localizeItem(item *stepper.StepItem, language string) {
@@ -136,22 +183,23 @@ func (d *stepperDemo) updateCurrent(state status.State) {
 	if state == status.StatusFailed {
 		key = "Failure"
 	}
-	if d.Model.Update(d.Model.CurrentID, state, stepCopy(d.language, key)) {
-		d.detailKeys[d.Model.CurrentID] = key
+	current := d.Model.Current()
+	if d.update(current, state, stepCopy(d.language, key)) {
+		d.detailKeys[current] = key
 	}
 }
 
 func (d *stepperDemo) advance() {
-	current := d.Model.CurrentID
+	current := d.Model.Current()
 	if current == "" {
 		return
 	}
 	doneKey := "Detail" + current
-	d.Model.Update(current, status.StatusDone, stepCopy(d.language, doneKey))
+	d.update(current, status.StatusDone, stepCopy(d.language, doneKey))
 	d.detailKeys[current] = doneKey
 	next := ""
 	after := false
-	for _, item := range d.Model.Items {
+	for _, item := range d.items {
 		if after && item.State != status.StatusDone {
 			next = item.ID
 			break
@@ -160,19 +208,19 @@ func (d *stepperDemo) advance() {
 			after = true
 		}
 	}
-	d.Model.SetCurrent(next)
+	d.setCurrent(next)
 	if next != "" {
-		d.Model.Update(next, status.StatusRunning, stepCopy(d.language, "Updating"))
+		d.update(next, status.StatusRunning, stepCopy(d.language, "Updating"))
 		d.detailKeys[next] = "Updating"
 	}
 }
 
 func stepperItems(d *stepperDemo) []stepper.StepItem {
-	_ = d.Model.Version()
+	_ = d.currentRev()
 	if d.Details.Get() {
-		return d.Model.Items
+		return d.items
 	}
-	items := slices.Clone(d.Model.Items)
+	items := slices.Clone(d.items)
 	for i := range items {
 		items[i].Detail = ""
 	}
@@ -180,7 +228,7 @@ func stepperItems(d *stepperDemo) []stepper.StepItem {
 }
 
 func stepperOptions(index int, d *stepperDemo) stepper.Options {
-	o := stepper.Options{CurrentIDFunc: d.Model.Current, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get}
+	o := stepper.Options{Current: d.Model.Current}
 	if index == 1 {
 		o.Style = stepper.StepperIcons
 	}
@@ -200,13 +248,13 @@ func stepperOptions(index int, d *stepperDemo) stepper.Options {
 }
 
 func (d *stepperDemo) checklistItems() []checklist.TaskChecklistItem {
-	key := stepChecklistKey{d.language, d.Model.Version(), d.Details.Get()}
+	key := stepChecklistKey{d.language, d.currentRev(), d.Details.Get()}
 	if d.checklist != nil && d.checklistKey == key {
 		return d.checklist
 	}
-	d.checklist = make([]checklist.TaskChecklistItem, len(d.Model.Items))
+	d.checklist = make([]checklist.TaskChecklistItem, len(d.items))
 	d.checklistKey = key
-	for i, item := range d.Model.Items {
+	for i, item := range d.items {
 		detail := item.Detail
 		if !key.details {
 			detail = ""
@@ -218,20 +266,22 @@ func (d *stepperDemo) checklistItems() []checklist.TaskChecklistItem {
 
 func renderStepper(index int, d *stepperDemo) {
 	ui.Watch(ui.Current().Locale, func(locale, _ string) { d.localize(locale) })
-	if index == 7 {
-		checklist.TaskChecklist(checklist.TaskChecklistOptions{
-			TitleFunc: browserLabel("stepTodoTitle"), DescriptionFunc: browserLabel("stepTodoDescription"),
-			ItemsFunc: d.checklistItems, ShowSummary: true, ReduceMotionFunc: d.Reduced.Get, OnAction: d.InspectedID.Set,
-		}).Disabled(d.Disabled)
-	} else {
-		o := stepperOptions(index, d)
-		o.LabelFunc = browserLabel("stepFlowLabel")
-		stepper.Stepper(func() []stepper.StepItem { return stepperItems(d) }, o)
-	}
+	galleryWithReduced(d.Reduced, func() {
+		if index == 7 {
+			checklist.TaskChecklist(d.checklistItems, checklist.TaskChecklistOptions{
+				Title: browserLabel("stepTodoTitle"), Description: browserLabel("stepTodoDescription"),
+				ShowSummary: true, OnAction: d.InspectedID.Set,
+			}).Disabled(d.Disabled)
+		} else {
+			o := stepperOptions(index, d)
+			o.Label = browserLabel("stepFlowLabel")
+			stepper.Stepper(func() []stepper.StepItem { return stepperItems(d) }, o).Disabled(d.Disabled)
+		}
+	}, style.Width(style.Fill), style.MinWidth(0))
 }
 
 func stepperCode(index int, d *stepperDemo, language string) string {
-	key := stepCodeKey{index, language, d.Model.Version(), d.Disabled.Get(), d.Details.Get(), d.Reduced.Get()}
+	key := stepCodeKey{index, language, d.currentRev(), d.Disabled.Get(), d.Details.Get(), d.Reduced.Get()}
 	if d.code.matches(key) {
 		return d.code.text
 	}
@@ -240,10 +290,10 @@ func stepperCode(index int, d *stepperDemo, language string) string {
 		if index == 7 {
 			b.WriteString("// Retain model (stepper.State) and planInitialized (bool) with the original task group/window.\nif !planInitialized {\n")
 		} else {
-			b.WriteString("// Retain model (stepper.State) with the original task group/window; initialize once.\nif len(model.Items) == 0 {\n")
+			b.WriteString("// Retain model (stepper.State) with the original task group/window; initialize once.\nif len(model.StepItems()) == 0 {\n")
 		}
-		b.WriteString("    model.Items = []stepper.StepItem{\n")
-		for _, item := range d.Model.Items {
+		b.WriteString("    _ = model.Replace([]stepper.StepItem{\n")
+		for _, item := range d.items {
 			if d.language != language {
 				d.localizeItem(&item, language)
 			}
@@ -261,13 +311,13 @@ func stepperCode(index int, d *stepperDemo, language string) string {
 			case status.StatusFailed:
 				symbol = "status.StatusFailed"
 			}
-			fmt.Fprintf(&b, "    {ID: %q, Title: %q, Detail: %q, State: %s, Disabled: %t", item.ID, item.Title, item.Detail, symbol, item.Disabled)
+			fmt.Fprintf(&b, "        {ID: %q, Title: %q, Detail: %q, State: %s, Disabled: %t", item.ID, item.Title, item.Detail, symbol, item.Disabled)
 			if item.Icon != nil {
 				fmt.Fprintf(&b, ", Icon: %s", iconSource(item.Icon))
 			}
 			b.WriteString("},\n")
 		}
-		fmt.Fprintf(&b, "    }\n    model.CurrentID = %q\n", d.Model.CurrentID)
+		fmt.Fprintf(&b, "    }, %q)\n", d.Model.Current())
 		if index == 7 {
 			b.WriteString("    planInitialized = true\n")
 		}
@@ -280,14 +330,25 @@ func stepperCode(index int, d *stepperDemo, language string) string {
 			}
 			fmt.Fprintf(&b, "        items[i] = checklist.TaskChecklistItem{ID: step.ID, Title: step.Title, Detail: %s, State: step.State, ActionLabel: %q}\n    }\n    return items\n}\n", detail, stepCopy(language, "Inspect"))
 
-			fmt.Fprintf(&b, "checklist.TaskChecklist(checklist.TaskChecklistOptions{Title: %q, Description: %q, ItemsFunc: items,\n    ShowSummary: true, ReduceMotion: %t, OnAction: inspectOriginalTask}).Key(taskGroupWindowKey).Disabled(%t)\n", stepCopy(language, "TodoTitle"), stepCopy(language, "TodoDescription"), key.reduced, key.disabled)
-		} else {
-			style := []string{"stepper.StepperNumbers", "stepper.StepperIcons", "stepper.StepperDots"}[stepperOptions(index, d).Style]
-			fmt.Fprintf(&b, "stepper.Stepper(model.StepItems, stepper.Options{Label: %q, CurrentIDFunc: model.Current,\n    Style: %s, Vertical: %t, LabelsBelow: %t, Disabled: %t, ReduceMotion: %t", stepCopy(language, "FlowLabel"), style, index == 3, index == 2, key.disabled, key.reduced)
-			if index == 5 {
-				b.WriteString(", OnSelect: inspectOriginalStep")
+			call := fmt.Sprintf("checklist.TaskChecklist(items, checklist.TaskChecklistOptions{Title: prop.Str(%q), Description: prop.Str(%q),\n    ShowSummary: true, OnAction: inspectOriginalTask}).Key(taskGroupWindowKey).Disabled(%t)", stepCopy(language, "TodoTitle"), stepCopy(language, "TodoDescription"), key.disabled)
+			if key.reduced {
+				b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + call + "\n})\n")
+			} else {
+				b.WriteString(call + "\n")
 			}
-			b.WriteString("})\n")
+		} else {
+			styleName := []string{"stepper.StepperNumbers", "stepper.StepperIcons", "stepper.StepperDots"}[stepperOptions(index, d).Style]
+			var call strings.Builder
+			fmt.Fprintf(&call, "stepper.Stepper(model.StepItems, stepper.Options{Label: prop.Str(%q), Current: model.Current,\n    Style: %s, Vertical: %t, LabelsBelow: %t", stepCopy(language, "FlowLabel"), styleName, index == 3, index == 2)
+			if index == 5 {
+				call.WriteString(", OnSelect: inspectOriginalStep")
+			}
+			fmt.Fprintf(&call, "}).Disabled(%t)", key.disabled)
+			if key.reduced {
+				b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + call.String() + "\n})\n")
+			} else {
+				b.WriteString(call.String() + "\n")
+			}
 		}
 		id := flowStepIDs[1]
 		if index == 7 {
@@ -359,7 +420,7 @@ func (s *State) stepperSections(index int) documentDetail {
 							initial.localize(c.Locale())
 							d.detailKeys, d.language = initial.detailKeys, initial.language
 							d.InspectedID.Set("")
-							if err := d.Model.Replace(initial.Model.Items, initial.Model.CurrentID); err != nil {
+							if err := d.replace(initial.items, initial.Model.Current()); err != nil {
 								panic(err)
 							}
 						})

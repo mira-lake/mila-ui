@@ -138,7 +138,7 @@ func (s *State) settingsSectionCard() {
 			if s.cardExamples.autoSave == nil {
 				s.cardExamples.autoSave = ui.NewSignal(false)
 			}
-			toggle.Switch(s.cardExamples.autoSave, toggle.SwitchOptions{LabelFunc: label})
+			toggle.Switch(s.cardExamples.autoSave, toggle.SwitchOptions{Label: label})
 		})
 	})
 }

@@ -16,14 +16,6 @@ import (
 
 var nextMarkdownReaderID atomic.Uint64
 
-// FindAvailable reports whether in-document literal Markdown search is
-// available in this build.
-func FindAvailable() bool { return true }
-
-// HeadingTrackingAvailable reports whether native heading outline tracking is
-// available in this build.
-func HeadingTrackingAvailable() bool { return true }
-
 type tableFitState struct {
 	source     string
 	doc        *parser.Document
@@ -64,9 +56,16 @@ type State struct {
 	scroll           *ui.ScrollState
 	wrapSig          *ui.Signal[bool]
 	wrapInitialized  bool
+	styleSig         *ui.Signal[codeblock.CodeStyle]
+	styleSet         bool
+	colorModeSig     *ui.Signal[codeblock.CodeColorMode]
+	colorModeSet     bool
+	focusRailSig     *ui.Signal[bool]
+	focusRailSet     bool
 	viewSig          *ui.Signal[*nativemd.ViewElement]
 	resolvedThemeSig *ui.Signal[*ui.Theme]
 	nativeRevSig     *ui.Signal[uint64]
+	copyRetireSig    *ui.Signal[uint64]
 
 	headingsSig   *ui.Signal[*[]Heading]
 	navHeadingSig *ui.Signal[string]
@@ -99,8 +98,6 @@ type State struct {
 	focusRail focusRailState
 	find      readerFind
 
-	copyRetires   map[uint64]func()
-	nextCopyRetID uint64
 	activeCleanup func(*readerHandoff)
 	keyDispatches int
 }
@@ -123,31 +120,18 @@ func (st *State) renderSource(source string) string {
 	return st.displaySource
 }
 
-func (st *State) registerCopyRetire(fn func()) func() {
-	if st == nil || fn == nil {
-		return func() {}
+func (st *State) copyRetireSignal() *ui.Signal[uint64] {
+	if st.copyRetireSig == nil {
+		st.copyRetireSig = ui.NewSignal(uint64(0))
 	}
-	if st.copyRetires == nil {
-		st.copyRetires = make(map[uint64]func())
-	}
-	st.nextCopyRetID++
-	id := st.nextCopyRetID
-	st.copyRetires[id] = fn
-	return func() {
-		delete(st.copyRetires, id)
-	}
+	return st.copyRetireSig
 }
 
 func (st *State) retireAllCopyTools() {
-	if st == nil || len(st.copyRetires) == 0 {
+	if st == nil || st.copyRetireSig == nil {
 		return
 	}
-	for id, fn := range st.copyRetires {
-		delete(st.copyRetires, id)
-		if fn != nil {
-			fn()
-		}
-	}
+	st.copyRetireSig.Set(st.copyRetireSig.Peek() + 1)
 }
 
 // Scroll returns the reader's lazily allocated native scroll state.
@@ -176,8 +160,7 @@ func (st *State) WrapCode() bool {
 	if st == nil {
 		return false
 	}
-	sig := st.wrapSignal()
-	return sig.Get()
+	return st.wrapSignal().Get()
 }
 
 // SetWrapCode toggles soft wrapping for code fences and synchronizes Native.WrapCode.
@@ -189,6 +172,115 @@ func (st *State) SetWrapCode(wrap bool) {
 	sig := st.wrapSignal()
 	if sig.Peek() != wrap {
 		sig.Set(wrap)
+	}
+}
+
+func (st *State) styleSignal() *ui.Signal[codeblock.CodeStyle] {
+	if st.styleSig == nil {
+		st.styleSig = ui.NewSignal(codeblock.CodeStyleAuto)
+	}
+	return st.styleSig
+}
+
+func (st *State) effectiveStyle(fallback codeblock.CodeStyle) codeblock.CodeStyle {
+	v := st.styleSignal().Get()
+	if st.styleSet {
+		return v
+	}
+	return fallback
+}
+
+// Style returns the syntax style currently configured on State.
+// Reading Style inside a reactive binding subscribes to changes.
+func (st *State) Style() codeblock.CodeStyle {
+	if st == nil {
+		return codeblock.CodeStyleAuto
+	}
+	return st.styleSignal().Get()
+}
+
+// SetStyle updates the code fence syntax style for the mounted reader.
+func (st *State) SetStyle(style codeblock.CodeStyle) {
+	if st == nil {
+		return
+	}
+	sig := st.styleSignal()
+	st.styleSet = true
+	if sig.Peek() != style {
+		sig.Set(style)
+	}
+}
+
+func (st *State) colorModeSignal() *ui.Signal[codeblock.CodeColorMode] {
+	if st.colorModeSig == nil {
+		st.colorModeSig = ui.NewSignal(codeblock.CodeColorAuto)
+	}
+	return st.colorModeSig
+}
+
+func (st *State) effectiveColorMode(fallback codeblock.CodeColorMode) codeblock.CodeColorMode {
+	v := st.colorModeSignal().Get()
+	if st.colorModeSet {
+		return v
+	}
+	return fallback
+}
+
+// ColorMode returns the color mode override currently configured on State.
+// Reading ColorMode inside a reactive binding subscribes to changes.
+func (st *State) ColorMode() codeblock.CodeColorMode {
+	if st == nil {
+		return codeblock.CodeColorAuto
+	}
+	return st.colorModeSignal().Get()
+}
+
+// SetColorMode updates the color mode override for the mounted reader.
+func (st *State) SetColorMode(mode codeblock.CodeColorMode) {
+	if st == nil {
+		return
+	}
+	sig := st.colorModeSignal()
+	st.colorModeSet = true
+	if sig.Peek() != mode {
+		sig.Set(mode)
+	}
+}
+
+func (st *State) focusRailSignal() *ui.Signal[bool] {
+	if st.focusRailSig == nil {
+		st.focusRailSig = ui.NewSignal(false)
+	}
+	return st.focusRailSig
+}
+
+func (st *State) effectiveFocusRail(fallback bool) bool {
+	v := st.focusRailSignal().Get()
+	if st.focusRailSet {
+		return v
+	}
+	return fallback
+}
+
+// FocusRail reports whether the leading focus-rail reading indicator is enabled.
+// Reading FocusRail inside a reactive binding subscribes to changes.
+func (st *State) FocusRail() bool {
+	if st == nil {
+		return false
+	}
+	return st.focusRailSignal().Get()
+}
+
+// SetFocusRail enables or disables the leading focus-rail indicator without
+// remounting the reader or losing scroll position.
+func (st *State) SetFocusRail(enabled bool) {
+	if st == nil {
+		return
+	}
+	sig := st.focusRailSignal()
+	st.focusRailSet = true
+	if sig.Peek() != enabled {
+		sig.Set(enabled)
 	}
 }
 

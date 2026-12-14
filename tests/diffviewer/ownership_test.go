@@ -9,13 +9,14 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestDiffViewerStatisticsFollowBufferIdentityAndVersion(t *testing.T) {
 	d := editor.DiffState{Old: editor.NewBuffer("base"), New: editor.NewBuffer("first\nsecond")}
 	rev := ui.NewSignal(uint64(0))
 	tt := tester(t, func() {
-		diffviewer.DiffViewer(&d, diffviewer.Options{RevisionFunc: rev.Get, Controls: true, CopyNew: true})
+		diffviewer.DiffViewer(&d, diffviewer.Options{Revision: rev.Get, Controls: true, CopyNew: true})
 	}, 620, 440)
 	assertCounts := func(added, deleted int) {
 		t.Helper()
@@ -91,7 +92,7 @@ func TestDiffViewerIndependentToolOverlays(t *testing.T) {
 		ui.Column().Style(st.Width(st.Fill)).Children(func() {
 			ui.For(order, func(i int) int { return i }, func(i int) {
 				ui.Column().Style(st.Width(st.Fill)).Hidden(func() bool { return i == 0 && hidden.Get() }).Children(func() {
-					diffviewer.DiffViewer(&states[i], diffviewer.Options{Title: fmt.Sprint(i), Controls: true, Height: 140})
+					diffviewer.DiffViewer(&states[i], diffviewer.Options{Title: prop.Str(fmt.Sprint(i)), Controls: true, Height: 140})
 				})
 			})
 		})
@@ -196,7 +197,9 @@ func TestDiffViewerCustomRenderersSurviveToolbarRebuilds(t *testing.T) {
 	controls := ui.NewSignal(true)
 	rev := ui.NewSignal(uint64(0))
 	tt := tester(t, func() {
-		diffviewer.DiffViewer(&d, diffviewer.Options{RevisionFunc: rev.Get, ControlsFunc: controls.Get})
+		ui.DynamicOn(controls.Get, func(showControls bool) {
+			diffviewer.DiffViewer(&d, diffviewer.Options{Revision: rev.Get, Controls: showControls})
+		})
 	}, 700, 480)
 	for range 2 {
 		d.GoToHunk(0)
@@ -246,7 +249,7 @@ func TestDiffViewerReplacementResetsScrollAndLineSelection(t *testing.T) {
 			Layout: layout, ExpandUnchanged: true, LineSelection: true}
 		rev := ui.NewSignal(uint64(0))
 		tt := tester(t, func() {
-			diffviewer.DiffViewer(&d, diffviewer.Options{RevisionFunc: rev.Get, Height: 180, Controls: true})
+			diffviewer.DiffViewer(&d, diffviewer.Options{Revision: rev.Get, Height: 180, Controls: true})
 		}, 500, 320)
 		d.SetScrollY(800)
 		d.SetSelectedLines(editor.DiffLineRange{Side: editor.DiffOld, Start: 41, End: 42}, true)

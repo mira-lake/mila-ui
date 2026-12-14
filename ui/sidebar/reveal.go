@@ -22,7 +22,7 @@ var revealScrollAnimation = ui.Animation{
 func (v *navView) bindReveal(scroller ui.Element, scroll *ui.ScrollState) {
 	type request struct {
 		id      string
-		epoch   uint64
+		cmdSeq  uint64
 		visible bool
 	}
 	var seq uint64
@@ -44,6 +44,8 @@ func (v *navView) bindReveal(scroller ui.Element, scroll *ui.ScrollState) {
 	})
 	c := ui.Current()
 	first := true
+	lastSelectedID := ""
+	lastVisible := false
 	var pending func()
 	var pendingID string
 	scroller.DrawOver(func(_ *ui.Painter, _ ui.Rect) {
@@ -62,30 +64,46 @@ func (v *navView) bindReveal(scroller ui.Element, scroll *ui.ScrollState) {
 			c.Post(apply)
 		}
 	})
-	readers.WatchSnapshot(func() request {
+	cmdSig := v.state.ensureSig()
+	readers.WatchChange(func() any {
 		p := v.model.Get()
-		if !p.o.RevealSelected {
-			return request{}
+		cmdSeq := cmdSig.Get()
+		it, ok := p.items[p.selectedID]
+		return request{id: p.selectedID, cmdSeq: cmdSeq, visible: ok && it.selected}
+	}, func() {
+		p := v.model.Peek()
+		selID := p.selectedID
+		it, ok := p.items[selID]
+		visible := ok && it.selected
+		explicit := v.state.revealSeq > v.state.consumedSeq
+		if explicit {
+			v.state.consumedSeq = v.state.revealSeq
 		}
-		it, ok := p.items[p.o.SelectedID]
-		return request{p.o.SelectedID, p.o.RevealEpoch, ok && it.selected}
-	}, func(req, _ request) {
-		seq++
-		pending = nil
-		pendingID = req.id
-		ticket := seq
+		autoChanged := v.o.RevealSelected && (first || selID != lastSelectedID || (visible && !lastVisible))
 		instant := first
 		first = false
-		if !req.visible {
+		lastSelectedID = selID
+		lastVisible = visible
+		if !visible {
+			seq++
+			pending = nil
+			pendingID = ""
 			stop()
 			return
 		}
+		if !explicit && !autoChanged {
+			return
+		}
+		seq++
+		pending = nil
+		pendingID = selID
+		ticket := seq
 		y := scroll.Y()
 		pending = func() {
 			if ticket != seq || !scroller.Valid() {
 				return
 			}
-			r := v.rows[req.id]
+			r := v.rows[selID]
 			if r == nil || !r.el.Valid() {
 				return
 			}

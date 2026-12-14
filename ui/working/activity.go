@@ -38,53 +38,64 @@ const (
 	ActivityParticleRing
 )
 
-// ActivityOptions supplies animation permission, phase and visual choice.
-// Inactive, unfocused and reduced-animation instances retain a static marker.
+// ActivityOptions supplies visual variant and optional live orb phase for
+// WorkingActivity. Inactive, unfocused and reduced-motion instances retain a
+// static marker.
 type ActivityOptions struct {
-	Variant      ActivityVariant
-	Active       bool
-	ReduceMotion bool
-	// OrbPhase affects the orb and particle variants; Active independently gates animation.
-	OrbPhase WorkingOrbPhase
+	// Variant selects the decorative activity shape.
+	Variant ActivityVariant
+	// OrbPhase supplies the live phase for orb and particle variants. Nil
+	// defaults to OrbWorking.
+	OrbPhase func() WorkingOrbPhase
 }
 
 // WorkingActivity draws a 28-DIP-wide decorative mark: 28 DIP high for the orbs
 // and 20 for the other variants. Provide an adjacent truthful status label.
 // Enabled, visible markers request paint-only updates while animating.
-func WorkingActivity[V ActivityValue](o V) ui.Element {
-	return mountActivity(source[ActivityOptions](o))
+func WorkingActivity[B ui.BoolValue](active B, o ActivityOptions) ui.Element {
+	readActive, _, _ := readers.Bool(active)
+	return mountActivity(readActive, o)
 }
 
-func mountActivity(opts ui.Reader[ActivityOptions]) ui.Element {
-	return activity(readers.Memo(func() activityState {
-		return activityState{ActivityOptions: opts.Get()}
-	}), nil, nil)
+func mountActivity(readActive func() bool, o ActivityOptions) ui.Element {
+	activeMemo := ui.NewMemo(readActive)
+	phaseMemo := ui.NewMemo(func() int {
+		if o.OrbPhase == nil {
+			return int(OrbWorking)
+		}
+		return int(o.OrbPhase())
+	})
+	return activity(o.Variant, func() {
+		_ = activeMemo.Get()
+		_ = phaseMemo.Get()
+	}, func() activitySample {
+		return activitySample{active: activeMemo.Peek(), phase: WorkingOrbPhase(phaseMemo.Peek())}
+	}, nil, nil)
 }
 
 func workingActiveInk(tok *theme.Tokens) s.Color {
 	return tok.Status.Info.Mark.Mix(tok.Text.Primary, .65)
 }
 
-type activityState struct {
-	ActivityOptions
+type activitySample struct {
+	active   bool
+	phase    WorkingOrbPhase
 	thinking bool
-	// Face changes also repaint a stationary dot at the start of a fade.
-	kind    workingFaceKind
-	minimal bool
 }
 
-func activity(state ui.Reader[activityState], face *workingFaceTransition, clock *workingBarClock) ui.Element {
-	root := ui.Box().Style(s.Width(28), s.Height(func() s.Length {
-		switch state.Get().Variant {
-		case ActivityOrb, ActivityParticles, ActivityParticleRing:
-			return 28
-		}
-		return 20
-	}), s.NoShrink(true)).AccessHidden(true)
-	var variant ActivityVariant
+func activity(variant ActivityVariant, track func(), sample func() activitySample, face *workingFaceTransition, clock *workingBarClock) ui.Element {
+	h := float32(20)
+	switch variant {
+	case ActivityOrb, ActivityParticles, ActivityParticleRing:
+		h = 28
+	}
+	root := ui.Box().Style(s.Width(28), s.Height(h), s.NoShrink(true)).AccessHidden(true)
 	var dot workingDotMotion
 	var orb workingOrbMotion
 	var particles *particleOrbMotion
+	if variant == ActivityParticles || variant == ActivityParticleRing {
+		particles = new(particleOrbMotion)
+	}
 	pause := func() {
 		orb.Afterglow, orb.Moving = workingAfterglow{}, false
 		dot.fade = workingAfterglow{}
@@ -92,33 +103,27 @@ func activity(state ui.Reader[activityState], face *workingFaceTransition, clock
 			particles.pause()
 		}
 	}
-	bindStatePaint(root, state, pause, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens, o activityState, allowed bool) paintRate {
-		if variant != o.Variant {
-			variant, dot, orb, particles = o.Variant, workingDotMotion{}, workingOrbMotion{}, nil
-		}
-		animate := allowed && !o.ReduceMotion
-		if !animate {
+	bindPaint(root, track, pause, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens, allowed bool) paintRate {
+		o := sample()
+		if !allowed {
 			pause()
 		}
-		active := o.Active && animate
+		active := o.active && allowed
 		light, rim := workingSpecular(tok), tok.Border.Hairline
 		switch variant {
 		case ActivityParticles, ActivityParticleRing:
-			if particles == nil {
-				particles = new(particleOrbMotion)
-			}
 			figure := particleSphere
 			if variant == ActivityParticleRing {
 				figure = particleCircle
 			}
-			return particles.paint(p, r, tok, ParticleOrbOptions{Size: 28, Phase: o.OrbPhase, Active: active}, figure, animate)
+			return particles.paint(p, r, tok, 28, o.phase, active, figure, allowed)
 		case ActivityOrb:
 			ink := tok.Text.Primary.Mix(tok.Surface.Base, .24)
 			shade := tok.Surface.Inset
 			if tok.Mode == theme.AppearanceLight {
 				shade = tok.Surface.Inverse
 			}
-			drawWorkingOrb(p, r, ink, light, shade, rim, o.OrbPhase, active, &orb)
+			drawWorkingOrb(p, r, ink, light, shade, rim, o.phase, active, &orb)
 			return glowRate(orb.Moving, orb.Glow)
 		case ActivityCodex:
 			now := p.Now()
@@ -132,12 +137,12 @@ func activity(state ui.Reader[activityState], face *workingFaceTransition, clock
 				if o.thinking {
 					period = thinkingRipplePeriod
 				}
-				dot.phase = clock.step(now, period, active, animate)
+				dot.phase = clock.step(now, period, active, allowed)
 				ink = face.displayed.dot
 			} else if active {
 				dot.phase = paintutil.CyclePhase(now, 2*time.Second)
 			}
-			glow := dot.fade.Step(now, active, animate)
+			glow := dot.fade.Step(now, active, allowed)
 			drawWorkingDotFrame(p, r, ink, light, rim, workingcore.WorkingDotBreath(dot.phase)*glow)
 			if rate := glowRate(active, glow); rate != quiet {
 				return rate

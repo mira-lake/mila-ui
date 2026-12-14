@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -50,14 +51,14 @@ func TestSidebarRevealSelectedScrollsOwnPaneAndRespectsManualScroll(t *testing.T
 			ui.Box().Style(s.Height(120))
 			ui.Show(func() bool { data.track(); return mounted }, func() {
 
-				sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+				sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
 					data.track()
-					return nodes, sidebar.Options{
-						Label:          "Navigation",
-						SelectedID:     selected,
-						Scroll:         navScroll,
-						RevealSelected: true,
-					}
+					return nodes
+				}, sidebar.Options{
+					Label:          prop.Str("Navigation"),
+					SelectedID:     func() string { data.track(); return selected },
+					Scroll:         navScroll,
+					RevealSelected: true,
 				}).Style(s.Width(260)).Style(s.Height(260))
 			})
 			ui.Box().Style(s.Height(900))
@@ -141,13 +142,13 @@ func TestSidebarRevealWaitsQuietlyForFoldedBranchAndWorksWithoutHostScroll(t *te
 	tt := testkit.New(t, func() {
 		builds++
 		ui.Current().SetTheme(theme.Theme(false))
-		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+		sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
 			data.track()
-			return nodes, sidebar.Options{
-				Label:          "Navigation",
-				SelectedID:     selected,
-				RevealSelected: true,
-			}
+			return nodes
+		}, sidebar.Options{
+			Label:          prop.Str("Navigation"),
+			SelectedID:     func() string { data.track(); return selected },
+			RevealSelected: true,
 		}).Style(s.Width(260)).Style(s.Height(240))
 	}, testkit.WithoutTheme(), testkit.WithSize(320, 320), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
@@ -184,14 +185,14 @@ func TestSidebarRevealSmoothAnimationSettlesToIdle(t *testing.T) {
 	tt := testkit.New(t, func() {
 		builds++
 		ui.Current().SetTheme(theme.Theme(false))
-		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+		sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
 			data.track()
-			return nodes, sidebar.Options{
-				Label:          "Navigation",
-				SelectedID:     selected,
-				Scroll:         navScroll,
-				RevealSelected: true,
-			}
+			return nodes
+		}, sidebar.Options{
+			Label:          prop.Str("Navigation"),
+			SelectedID:     func() string { data.track(); return selected },
+			Scroll:         navScroll,
+			RevealSelected: true,
 		}).Style(s.Width(260)).Style(s.Height(220))
 	}, testkit.WithoutTheme(), testkit.WithSize(320, 300)).Tester
 	tt.Frame()
@@ -230,14 +231,14 @@ func TestSidebarRevealHaltsInFlightGlideOnReversalAndUnmount(t *testing.T) {
 		ui.Current().SetTheme(theme.Theme(false))
 		ui.Show(func() bool { data.track(); return mounted }, func() {
 
-			sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+			sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
 				data.track()
-				return nodes, sidebar.Options{
-					Label:          "Navigation",
-					SelectedID:     selected,
-					Scroll:         navScroll,
-					RevealSelected: true,
-				}
+				return nodes
+			}, sidebar.Options{
+				Label:          prop.Str("Navigation"),
+				SelectedID:     func() string { data.track(); return selected },
+				Scroll:         navScroll,
+				RevealSelected: true,
 			}).Style(s.Width(260)).Style(s.Height(220))
 		})
 	}, testkit.WithoutTheme(), testkit.WithSize(320, 300)).Tester
@@ -315,7 +316,7 @@ func TestSidebarRevealEpochAndOnToggle(t *testing.T) {
 	open := []bool{true, true, true}
 	nodes := makeLongSidebarNodes(3, 12, open)
 	selected := "item-2-10"
-	var epoch uint64
+	var state sidebar.State
 	navScroll := ui.NewScrollState()
 	type toggleEvent struct {
 		id   string
@@ -326,18 +327,17 @@ func TestSidebarRevealEpochAndOnToggle(t *testing.T) {
 	var data hostChanges
 	tt := testkit.New(t, func() {
 		ui.Current().SetTheme(theme.Theme(false))
-		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+		sidebar.Sidebar(&state, func() []sidebar.SidebarNode {
 			data.track()
-			return nodes, sidebar.Options{
-				Label:          "Navigation",
-				SelectedID:     selected,
-				RevealSelected: true,
-				RevealEpoch:    epoch,
-				Scroll:         navScroll,
-				OnToggle: func(id string, isOpen bool) {
-					toggles = append(toggles, toggleEvent{id: id, open: isOpen})
-				},
-			}
+			return nodes
+		}, sidebar.Options{
+			Label:          prop.Str("Navigation"),
+			SelectedID:     func() string { data.track(); return selected },
+			RevealSelected: true,
+			Scroll:         navScroll,
+			OnToggle: func(id string, isOpen bool) {
+				toggles = append(toggles, toggleEvent{id: id, open: isOpen})
+			},
 		}).Style(s.Width(260)).Style(s.Height(220))
 	}, testkit.WithoutTheme(), testkit.WithSize(320, 300), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
@@ -346,19 +346,18 @@ func TestSidebarRevealEpochAndOnToggle(t *testing.T) {
 		t.Fatalf("initial off-screen selection did not scroll: %g", navScroll.Y())
 	}
 
-	// Manual scroll away stays untouched on ordinary redraws, then RevealEpoch re-reveals same SelectedID.
+	// Manual scroll away stays untouched on ordinary redraws, then State.RevealSelected re-reveals same SelectedID.
 	navScroll.ScrollTo(0, 0)
 	tt.Frame()
 	tt.Frame()
 	if navScroll.Y() != 0 {
 		t.Fatalf("ordinary redraw overrode manual scroll: %g", navScroll.Y())
 	}
-	epoch++
-	data.publish()
+	state.RevealSelected()
 	tt.Frame()
 	tt.Frame()
 	if navScroll.Y() <= 0 {
-		t.Fatalf("RevealEpoch did not re-reveal same SelectedID: %g", navScroll.Y())
+		t.Fatalf("State.RevealSelected did not re-reveal same SelectedID: %g", navScroll.Y())
 	}
 
 	// Click a section header and use keyboard Left/Right to verify OnToggle fires accurately.
@@ -393,14 +392,14 @@ func TestSidebarRevealYieldsToManualWheelDuringWaitFrame(t *testing.T) {
 	var data hostChanges
 	tt := testkit.New(t, func() {
 		ui.Current().SetTheme(theme.Theme(false))
-		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+		sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
 			data.track()
-			return nodes, sidebar.Options{
-				Label:          "Navigation",
-				SelectedID:     selected,
-				Scroll:         navScroll,
-				RevealSelected: true,
-			}
+			return nodes
+		}, sidebar.Options{
+			Label:          prop.Str("Navigation"),
+			SelectedID:     func() string { data.track(); return selected },
+			Scroll:         navScroll,
+			RevealSelected: true,
 		}).Style(s.Width(260)).Style(s.Height(220))
 	}, testkit.WithoutTheme(), testkit.WithSize(320, 300), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
@@ -432,14 +431,14 @@ func TestSidebarRevealSnapsMidGlideWhenReduceMotionTurnsOn(t *testing.T) {
 	var data hostChanges
 	tt := testkit.New(t, func() {
 		ui.Current().SetTheme(theme.Theme(false))
-		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+		sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
 			data.track()
-			return nodes, sidebar.Options{
-				Label:          "Navigation",
-				SelectedID:     selected,
-				Scroll:         navScroll,
-				RevealSelected: true,
-			}
+			return nodes
+		}, sidebar.Options{
+			Label:          prop.Str("Navigation"),
+			SelectedID:     func() string { data.track(); return selected },
+			Scroll:         navScroll,
+			RevealSelected: true,
 		}).Style(s.Width(260)).Style(s.Height(220))
 	}, testkit.WithoutTheme(), testkit.WithSize(320, 300)).Tester
 	tt.Frame()
@@ -474,15 +473,17 @@ func TestSidebarRevealScrollStateSwapPreservesExternalGlide(t *testing.T) {
 	var data hostChanges
 	tt := testkit.New(t, func() {
 		ui.Current().SetTheme(theme.Theme(false))
-		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
-			data.track()
-			return nodes, sidebar.Options{
-				Label:          "Navigation",
-				SelectedID:     selected,
-				Scroll:         activeScroll,
+		ui.DynamicOn(func() *ui.ScrollState { data.track(); return activeScroll }, func(sc *ui.ScrollState) {
+			sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
+				data.track()
+				return nodes
+			}, sidebar.Options{
+				Label:          prop.Str("Navigation"),
+				SelectedID:     func() string { data.track(); return selected },
+				Scroll:         sc,
 				RevealSelected: true,
-			}
-		}).Style(s.Width(260)).Style(s.Height(220))
+			}).Style(s.Width(260)).Style(s.Height(220))
+		})
 	}, testkit.WithoutTheme(), testkit.WithSize(320, 300)).Tester
 	tt.Frame()
 
@@ -513,8 +514,8 @@ func TestSidebarAccordionOnToggleObservesFinalState(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		ui.Current().SetTheme(theme.Theme(false))
-		sidebar.Sidebar(nodes, sidebar.Options{
-			Label:     "Accordion",
+		sidebar.Sidebar(nil, nodes, sidebar.Options{
+			Label:     prop.Str("Accordion"),
 			Accordion: true,
 			OnToggle: func(_ string, _ bool) {
 				if open[0] && open[1] {
@@ -541,10 +542,8 @@ func TestVisibleSelectionNeedsNoFollowUpFrame(t *testing.T) {
 	selected := ui.NewSignal("item-0-0")
 	scroll := ui.NewScrollState()
 	tt := testkit.New(t, func() {
-		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
-			return nodes, sidebar.Options{
-				SelectedID: selected.Get(), RevealSelected: true, Scroll: scroll,
-			}
+		sidebar.Sidebar(nil, nodes, sidebar.Options{
+			SelectedID: selected.Get, RevealSelected: true, Scroll: scroll,
 		}).Style(s.Width(260), s.Height(220))
 	}, testkit.WithSize(320, 300), testkit.WithReduceMotion(true)).Tester
 	tt.Advance(time.Second)

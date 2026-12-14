@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/helptip"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -17,11 +18,10 @@ func TestHelpTipOLEDIconContrastBrighterThanMuted(t *testing.T) {
 			return s.Background(tok.Get().Surface.Canvas)
 		})).Children(func() {
 			helptip.HelpTip(helptip.Options{
-				Variant:      helptip.VariantHelp,
-				Label:        "Quota help",
-				Title:        "Quota",
-				Markdown:     "Details",
-				ReduceMotion: true,
+				Variant:  helptip.VariantHelp,
+				Label:    prop.Str("Quota help"),
+				Title:    prop.Str("Quota"),
+				Markdown: prop.Str("Details"),
 			})
 		})
 	}, testkit.WithSize(120, 80), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))

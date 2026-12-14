@@ -101,11 +101,13 @@ func renderGitCommitMeta(commit GitCommit, now time.Time, detailLabel string, re
 					ui.Text(commit.Timestamp.Format("2006-01-02 15:04")).
 						Style(s.FontSize(labelSize), s.LineHeight(theme.LineHeightCompact), s.FontFeatures("tnum"), s.TextColor(primaryInk)).Selectable()
 					if !now.IsZero() {
-						timer.RelativeTime(timer.RelativeTimeOptions{
-							Time:  commit.Timestamp,
-							Now:   now,
-							Label: dateLabel,
-						}).Key("detail-time")
+						timer.RelativeTime(
+							func() time.Time { return commit.Timestamp },
+							func() time.Time { return now },
+							timer.RelativeTimeOptions{
+								Label: prop.Str(dateLabel),
+							},
+						).Key("detail-time")
 					}
 				})
 			},
@@ -186,12 +188,13 @@ func renderGitCommitFiles(state *GitState, commit GitCommit, o GitOptions, reduc
 				}
 				ui.Spacer()
 				if len(commit.Files) > 0 {
-					stats := diffviewer.DiffStats(diffviewer.DiffStatsOptions{
-						Added:    totalAdded,
-						Deleted:  totalDeleted,
-						Status:   diffviewer.StatsComplete,
+					stats := diffviewer.DiffStats(diffviewer.DiffCounts{
+						Added:   totalAdded,
+						Deleted: totalDeleted,
+						Status:  diffviewer.StatsComplete,
+					}, diffviewer.DiffStatsOptions{
 						Variant:  diffviewer.StatsNumbers,
-						Label:    filesLabel,
+						Label:    prop.Str(filesLabel),
 						OmitZero: true,
 					}).Key("detail-total-stats")
 					if headerStatsPadEnd > 0 {
@@ -270,12 +273,13 @@ func renderGitCommitFiles(state *GitState, commit GitCommit, o GitOptions, reduc
 								palette.DrawFile(filePath, theme.IconSmall, theme.Tint{})
 							},
 							Trailing: func() {
-								diffviewer.DiffStats(diffviewer.DiffStatsOptions{
-									Added:    file.Added,
-									Deleted:  file.Deleted,
-									Status:   diffviewer.StatsComplete,
+								diffviewer.DiffStats(diffviewer.DiffCounts{
+									Added:   file.Added,
+									Deleted: file.Deleted,
+									Status:  diffviewer.StatsComplete,
+								}, diffviewer.DiffStatsOptions{
 									Variant:  diffviewer.StatsNumbers,
-									Label:    filePath,
+									Label:    prop.Str(filePath),
 									OmitZero: true,
 								}).Key("file-stats")
 							},
@@ -302,7 +306,7 @@ func renderGitCommitFilePreview(state *GitState, commitSHA string, file GitCommi
 	syncGitPreviewDiff(state, commitSHA, file)
 	ui.Column().Key("inline-preview").Style(s.Width(s.Fill), s.MinWidth(0), s.Margin(theme.SpaceHairline, theme.SpaceInline, theme.SpaceTight, theme.SpaceInline), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(seamColor(tok)), s.Radius(tok.Radius.Control), s.Overflow(s.Clip)).Children(func() {
 		diffviewer.DiffViewer(&state.previewDiff, diffviewer.Options{
-			Title:            file.Path,
+			Title:            prop.Str(file.Path),
 			Height:           gitPreviewDiffHeight,
 			HideHeader:       true,
 			HideStatus:       true,

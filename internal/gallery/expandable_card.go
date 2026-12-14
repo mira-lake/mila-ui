@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/progressring"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -60,25 +61,22 @@ func cardRows(index int, d *expandableCardDemo, locale string) [][2]string {
 	return [][2]string{{cardCopy(locale, "Model"), "gpt-6.1-sol"}, {cardCopy(locale, "Node"), "Codex node"}, {cardCopy(locale, "Directory"), path}}
 }
 
-func cardPlan(d *expandableCardDemo, locale string) checklist.TodoOptions {
+func cardPlanItems(d *expandableCardDemo, locale string) []checklist.TodoItem {
 	fourth, fifth := checklist.TodoInProgress, checklist.TodoPending
 	if d.More.Get() {
 		fourth, fifth = checklist.TodoCompleted, checklist.TodoCompleted
 	}
-	o := checklist.TodoOptions{
-		Title: cardCopy(locale, "Heading2"),
-		Items: []checklist.TodoItem{
-			{ID: "tokens", Title: cardCopy(locale, "TaskTokens"), Status: checklist.TodoCompleted},
-			{ID: "layout", Title: cardCopy(locale, "TaskLayout"), Status: checklist.TodoCompleted},
-			{ID: "states", Title: cardCopy(locale, "TaskStates"), Status: checklist.TodoCompleted},
-			{ID: "motion", Title: cardCopy(locale, "TaskMotion"), ActiveTitle: cardCopy(locale, "TaskMotionActive"), Status: fourth},
-			{ID: "review", Title: cardCopy(locale, "TaskReview"), Status: fifth},
-		},
+	items := []checklist.TodoItem{
+		{ID: "tokens", Title: cardCopy(locale, "TaskTokens"), Status: checklist.TodoCompleted},
+		{ID: "layout", Title: cardCopy(locale, "TaskLayout"), Status: checklist.TodoCompleted},
+		{ID: "states", Title: cardCopy(locale, "TaskStates"), Status: checklist.TodoCompleted},
+		{ID: "motion", Title: cardCopy(locale, "TaskMotion"), ActiveTitle: cardCopy(locale, "TaskMotionActive"), Status: fourth},
+		{ID: "review", Title: cardCopy(locale, "TaskReview"), Status: fifth},
 	}
 	if d.Long.Get() {
-		o.Items[3].Detail = cardCopy(locale, "LongPlan")
+		items[3].Detail = cardCopy(locale, "LongPlan")
 	}
-	return o
+	return items
 }
 
 func expandableCardIcon(index int) *ui.SVG {
@@ -168,7 +166,7 @@ func renderExpandableCard(index int, d *expandableCardDemo) {
 		card.ExpandableCard(d.Open, cardOptions(index, d), func() {
 			if index == 2 {
 				locale := c.Locale()
-				checklist.TodoList(checklist.TodoOptions{Title: cardCopy(locale, "Heading2"), ItemsFunc: func() []checklist.TodoItem { return cardPlan(d, locale).Items }})
+				checklist.TodoList(func() []checklist.TodoItem { return cardPlanItems(d, locale) }, checklist.TodoOptions{Title: prop.Str(cardCopy(locale, "Heading2"))})
 				return
 			}
 
@@ -214,9 +212,9 @@ active := func() int {
     return 1
 }
 `)
-			o := cardPlan(d, locale)
-			fmt.Fprintf(&b, "plan := checklist.TodoOptions{Title: %q, ItemsFunc: func() []checklist.TodoItem {\n    fourth, fifth := checklist.TodoInProgress, checklist.TodoPending\n    if model.More.Get() { fourth, fifth = checklist.TodoCompleted, checklist.TodoCompleted }\n    return []checklist.TodoItem{\n", o.Title)
-			for i, item := range o.Items {
+			items := cardPlanItems(d, locale)
+			fmt.Fprintf(&b, "planItems := func() []checklist.TodoItem {\n    fourth, fifth := checklist.TodoInProgress, checklist.TodoPending\n    if model.More.Get() { fourth, fifth = checklist.TodoCompleted, checklist.TodoCompleted }\n    return []checklist.TodoItem{\n")
+			for i, item := range items {
 				state := "checklist.TodoCompleted"
 				if i == 3 {
 					state = "fourth"
@@ -225,7 +223,7 @@ active := func() int {
 				}
 				fmt.Fprintf(&b, "        {ID: %q, Title: %q, ActiveTitle: %q, Detail: %q, Status: %s},\n", item.ID, item.Title, item.ActiveTitle, item.Detail, state)
 			}
-			b.WriteString("    }\n}}\n")
+			fmt.Fprintf(&b, "    }\n}\nplanOpts := checklist.TodoOptions{Title: prop.Str(%q)}\n", cardCopy(locale, "Heading2"))
 		}
 		fmt.Fprintf(&b, "card.ExpandableCard(model.Open, card.ExpandableCardOptions{\n    Title: %q,\n", cardCopy(locale, fmt.Sprintf("Heading%d", index)))
 		if index == 2 {
@@ -258,7 +256,7 @@ active := func() int {
 		}
 		b.WriteString("}, func() {\n")
 		if index == 2 {
-			b.WriteString("    checklist.TodoList(plan)\n")
+			b.WriteString("    checklist.TodoList(planItems, planOpts)\n")
 		} else {
 			for i, pair := range cardRows(index, d, locale) {
 				value := fmt.Sprintf("%q", pair[1])

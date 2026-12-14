@@ -164,8 +164,8 @@ func renderNavHierarchySettingsSection(d *navWorkbenchDemo) {
 			OnReset:      func() { d.Prefs.HideWorktrees = false; d.Filter.Invalidate() },
 		}, func() {
 			d.showSwitch(&d.Prefs.HideWorktrees, toggle.SwitchOptions{
-				Label: navSettingsCopy(locale, "ShowWorktreesTitle"), ReduceMotionFunc: d.Reduced.Get,
-			})
+				Label: prop.Str(navSettingsCopy(locale, "ShowWorktreesTitle")),
+			}, nil)
 		})
 
 		s.Row(settings.RowOptions{
@@ -177,8 +177,8 @@ func renderNavHierarchySettingsSection(d *navWorkbenchDemo) {
 			OnReset:      func() { d.Prefs.HideWorktreeGuides = false; d.Filter.Invalidate() },
 		}, func() {
 			d.showSwitch(&d.Prefs.HideWorktreeGuides, toggle.SwitchOptions{
-				Label: navSettingsCopy(locale, "GuidesTitle"), DisabledFunc: d.worktreesHidden, ReduceMotionFunc: d.Reduced.Get,
-			})
+				Label: prop.Str(navSettingsCopy(locale, "GuidesTitle")),
+			}, d.worktreesHidden)
 		})
 
 		s.Row(settings.RowOptions{
@@ -190,8 +190,8 @@ func renderNavHierarchySettingsSection(d *navWorkbenchDemo) {
 			OnReset:      func() { d.Prefs.HideWorktreeNodes = false; d.Filter.Invalidate() },
 		}, func() {
 			d.showSwitch(&d.Prefs.HideWorktreeNodes, toggle.SwitchOptions{
-				Label: navSettingsCopy(locale, "WorktreeNodesTitle"), DisabledFunc: d.worktreesHidden, ReduceMotionFunc: d.Reduced.Get,
-			})
+				Label: prop.Str(navSettingsCopy(locale, "WorktreeNodesTitle")),
+			}, d.worktreesHidden)
 		})
 
 		sortKey := ui.NewSignal("")
@@ -259,8 +259,8 @@ func renderNavBadgesSettingsSection(d *navWorkbenchDemo) {
 			OnReset:      func() { d.Prefs.HideWorkerBadges = false; d.Filter.Invalidate() },
 		}, func() {
 			d.showSwitch(&d.Prefs.HideWorkerBadges, toggle.SwitchOptions{
-				Label: navSettingsCopy(locale, "WorkerBadgesTitle"), ReduceMotionFunc: d.Reduced.Get,
-			})
+				Label: prop.Str(navSettingsCopy(locale, "WorkerBadgesTitle")),
+			}, nil)
 		})
 
 		s.Row(settings.RowOptions{
@@ -370,8 +370,8 @@ func renderNavHoverSettingsSection(d *navWorkbenchDemo) {
 			OnReset:      func() { d.Prefs.DisableHoverCard = false; d.Filter.Invalidate() },
 		}, func() {
 			d.showSwitch(&d.Prefs.DisableHoverCard, toggle.SwitchOptions{
-				Label: navSettingsCopy(locale, "HoverEnabledTitle"), ReduceMotionFunc: d.Reduced.Get,
-			})
+				Label: prop.Str(navSettingsCopy(locale, "HoverEnabledTitle")),
+			}, nil)
 		})
 
 		s.Row(settings.RowOptions{
@@ -423,8 +423,10 @@ func renderNavSpotlightSettingsSection(d *navWorkbenchDemo) {
 			ModifiedFunc: inverted(d.JumpEnabled),
 			OnReset:      setFlag(d.JumpEnabled, true),
 		}, func() {
-			toggle.Switch(d.JumpEnabled, toggle.SwitchOptions{
-				Label: navSettingsCopy(locale, "JumpTitle"), ReduceMotionFunc: d.Reduced.Get,
+			galleryWithReduced(d.Reduced, func() {
+				toggle.Switch(d.JumpEnabled, toggle.SwitchOptions{
+					Label: prop.Str(navSettingsCopy(locale, "JumpTitle")),
+				})
 			})
 		})
 
@@ -455,8 +457,10 @@ func renderNavSpotlightSettingsSection(d *navWorkbenchDemo) {
 			DisabledFunc: d.worktreesHidden,
 			OnReset:      setFlag(d.WorktreePeekEnabled, true),
 		}, func() {
-			toggle.Switch(d.WorktreePeekEnabled, toggle.SwitchOptions{
-				Label: navSettingsCopy(locale, "WorktreePeekTitle"), DisabledFunc: d.worktreesHidden, ReduceMotionFunc: d.Reduced.Get,
+			galleryWithReduced(d.Reduced, func() {
+				toggle.Switch(d.WorktreePeekEnabled, toggle.SwitchOptions{
+					Label: prop.Str(navSettingsCopy(locale, "WorktreePeekTitle")),
+				}).Disabled(d.worktreesHidden)
 			})
 		})
 

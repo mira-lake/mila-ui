@@ -175,18 +175,20 @@ func (v *view) formatTools(doc *richtext.Document, width ui.Reader[float32]) {
 			}},
 		}
 	}
-	toolbar.Toolbar(&v.tools, groups, toolbar.Options{
-		LabelFunc: v.label("ToolbarLabel"), Size: button.Compact, WidthFunc: width.Get, ReduceMotionFunc: v.reduced,
-		DisabledFunc: v.readOnly,
-		OnAction: func(id string) {
-			if v.doc != doc || !v.FormattingOpen() || v.Mode() != ModeRich || !v.available() || v.readOnly() {
-				return
-			}
-			if id == "link" {
-				v.openLink()
-			} else if fn := actions[id]; fn != nil {
-				v.edit(fn)
-			}
-		},
-	})
+	_ = width
+	theme.WithReducedMotion(readers.Func[bool](v.reduced), func() {
+		toolbar.Toolbar(&v.tools, groups, toolbar.Options{
+			Label: v.label("ToolbarLabel"), Size: button.Compact,
+			OnAction: func(id string) {
+				if v.doc != doc || !v.FormattingOpen() || v.Mode() != ModeRich || !v.available() || v.readOnly() {
+					return
+				}
+				if id == "link" {
+					v.openLink()
+				} else if fn := actions[id]; fn != nil {
+					v.edit(fn)
+				}
+			},
+		}).Disabled(v.readOnly)
+	}).Style(s.Width(s.Fill), s.MinWidth(0))
 }

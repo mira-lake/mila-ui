@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -31,7 +32,7 @@ func TestAddedFileEmptyOldSideFillerAlignsWithNewLines(t *testing.T) {
 
 					ui.Column().Style(st.Size(st.Fill)).Style(st.Padding(16)).Children(func() {
 						diffviewer.DiffViewer(state, diffviewer.Options{
-							Title:      "added.go",
+							Title:      prop.Str("added.go"),
 							Height:     240,
 							HideHeader: true,
 							HideStatus: true,
@@ -128,7 +129,7 @@ func TestAddedFileEmptyOldSidePreservesAnnotationWrapScrollAndDeletedControl(t *
 
 			ui.Column().Style(st.Size(st.Fill)).Style(st.Padding(16)).Children(func() {
 				diffviewer.DiffViewer(state, diffviewer.Options{
-					Title:      "added.go",
+					Title:      prop.Str("added.go"),
 					Height:     180,
 					HideHeader: true,
 					HideStatus: true,
@@ -219,7 +220,7 @@ func TestAddedFileEmptyOldSidePreservesAnnotationWrapScrollAndDeletedControl(t *
 
 			ui.Column().Style(st.Size(st.Fill)).Style(st.Padding(16)).Children(func() {
 				diffviewer.DiffViewer(state, diffviewer.Options{
-					Title:      "deleted.go",
+					Title:      prop.Str("deleted.go"),
 					Height:     220,
 					HideHeader: true,
 					HideStatus: true,
@@ -278,7 +279,7 @@ func TestEmptyFileNoteFollowsPhysicalPane(t *testing.T) {
 				rev := ui.NewSignal(uint64(0))
 				tt := tester(t, func() {
 					ui.Column().Direction(dir).Style(st.Width(st.Fill)).Children(func() {
-						diffviewer.DiffViewer(&d, diffviewer.Options{Height: 168, RevisionFunc: rev.Get})
+						diffviewer.DiffViewer(&d, diffviewer.Options{Height: 168, Revision: rev.Get})
 					})
 				}, 820, 280)
 				check := func(step string) {

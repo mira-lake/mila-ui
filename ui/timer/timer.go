@@ -8,9 +8,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -62,30 +62,19 @@ const (
 // accessibility; Caption optionally shows a caller-localized inline label.
 // Countdown rounds a positive Clock/Hours reading up to the next second so it
 // does not show zero prematurely. Decimal retains hundredth-second precision.
-// Status is never inferred from Duration. Unknown and invalid statuses show a
-// dash. Disabled dims the reading; it does not pause an application clock.
-// Optional *Func fields override their static counterparts reactively when non-nil.
+// Status is never inferred from Duration; nil defaults to Idle. Unknown and
+// invalid statuses show a dash. Disable the readout by chaining .Disabled(...)
+// on the returned element or an ancestor container; disabling dims the reading
+// without pausing an application clock.
 type Options struct {
-	Duration      time.Duration
-	DurationFunc  func() time.Duration
-	Format        Format
-	FormatFunc    func() Format
-	Status        Status
-	StatusFunc    func() Status
-	Variant       Variant
-	VariantFunc   func() Variant
-	Size          Size
-	SizeFunc      func() Size
-	Label         string
-	LabelFunc     func() string
-	Caption       string
-	CaptionFunc   func() string
-	Countdown     bool
-	CountdownFunc func() bool
-	HideIcon      bool
-	HideIconFunc  func() bool
-	Disabled      bool
-	DisabledFunc  func() bool
+	Format    Format
+	Variant   Variant
+	Size      Size
+	Countdown bool
+	HideIcon  bool
+	Label     prop.Text
+	Caption   prop.Text
+	Status    func() Status
 }
 
 func metrics(size Size, typography theme.TypographyTokens) (height, font, icon float32) {
@@ -99,23 +88,52 @@ func metrics(size Size, typography theme.TypographyTokens) (height, font, icon f
 	}
 }
 
-func presentation(tok theme.Tokens, status Status) (string, *ui.SVG, theme.Tone) {
-	switch status {
+func statusMeta(st Status) (string, *ui.SVG) {
+	switch st {
 	case Idle:
-		return "timerIdle", icons.Timer(), tok.Status.Neutral
+		return "timerIdle", icons.Timer()
 	case Running:
-		return "timerRunning", icons.Timer(), tok.Status.Info
+		return "timerRunning", icons.Timer()
 	case Paused:
-		return "timerPaused", icons.Pause(), tok.Status.Neutral
+		return "timerPaused", icons.Pause()
 	case Ending:
-		return "timerEnding", icons.Timer(), tok.Status.Warning
+		return "timerEnding", icons.Timer()
 	case Finished:
-		return "timerFinished", icons.Check(), tok.Status.Success
+		return "timerFinished", icons.Check()
 	case Overdue:
-		return "timerOverdue", icons.TimerOff(), tok.Status.Danger
+		return "timerOverdue", icons.TimerOff()
 	default:
-		return "timerUnknown", icons.CircleHelp(), tok.Status.Neutral
+		return "timerUnknown", icons.CircleHelp()
 	}
+}
+
+func statusTone(tok *theme.Tokens, st Status) theme.Tone {
+	switch st {
+	case Running:
+		return tok.Status.Info
+	case Ending:
+		return tok.Status.Warning
+	case Finished:
+		return tok.Status.Success
+	case Overdue:
+		return tok.Status.Danger
+	default:
+		return tok.Status.Neutral
+	}
+}
+
+func statusReader(fn func() Status) func() Status {
+	if fn != nil {
+		return fn
+	}
+	return func() Status { return Idle }
+}
+
+func durationReader(fn func() time.Duration) func() time.Duration {
+	if fn != nil {
+		return fn
+	}
+	return func() time.Duration { return 0 }
 }
 
 func readingFor(duration time.Duration, format Format, status Status, countdown bool) string {
@@ -145,23 +163,15 @@ func digitPattern(text string) string {
 }
 
 // Timer renders a noninteractive tabular duration with native timer semantics.
-// Changes are available on inspection rather than announced as a live status.
-// No clock, goroutine or animation is created.
-func Timer(o Options) ui.Element {
+// A nil duration reader yields zero. Changes are available on inspection rather
+// than announced as a live status. No clock, goroutine or animation is created.
+func Timer(duration func() time.Duration, o Options) ui.Element {
 	c := ui.Current()
-	readDuration, _, _ := readers.Initial(o.Duration, o.DurationFunc)
-	readFormat, _, _ := readers.Initial(o.Format, o.FormatFunc)
-	readStatus, statusDyn, initStatus := readers.Initial(o.Status, o.StatusFunc)
-	readVariant, _, _ := readers.Initial(o.Variant, o.VariantFunc)
-	readSize, _, _ := readers.Initial(o.Size, o.SizeFunc)
-	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
-	readCaption, captionDyn, initCaption := readers.InitialString(o.Caption, o.CaptionFunc)
-	readCountdown, _, _ := readers.InitialBool(o.Countdown, o.CountdownFunc)
-	readHideIcon, hideIconDyn, initHideIcon := readers.InitialBool(o.HideIcon, o.HideIconFunc)
-	readDisabled, disabledDyn, initDisabled := readers.InitialBool(o.Disabled, o.DisabledFunc)
+	readDuration := durationReader(duration)
+	readStatus := statusReader(o.Status)
 
 	textMemo := ui.NewMemo(func() string {
-		return readingFor(readDuration(), readFormat(), readStatus(), readCountdown())
+		return readingFor(readDuration(), o.Format, readStatus(), o.Countdown)
 	})
 	patternMemo := ui.NewMemo(func() string {
 		return digitPattern(textMemo.Get())
@@ -171,43 +181,29 @@ func Timer(o Options) ui.Element {
 		Role(ui.RoleTimer).
 		DimDisabled(false)
 
-	if disabledDyn {
-		row.Disabled(readDisabled)
-	} else if initDisabled {
-		row.Disabled(true)
-	}
+	tokens := paintutil.ObserveTheme(row)
 
-	probe := paintutil.NewHostProbe(false, nil, nil)
-	probe.AttachLeaf(row)
-	tokens := probe.Tokens()
-
-	if labelDyn {
+	if o.Label != nil {
 		row.Label(func() string {
-			if l := readLabel(); l != "" {
+			if l := o.Label(); l != "" {
 				return l
 			}
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "timerLabel", nil)
 		})
-	} else if initLabel != "" {
-		row.Label(initLabel)
 	} else {
-		row.Label(func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "timerLabel", nil)
-		})
+		row.Label(i18n.Live(c, "timerLabel"))
 	}
 
 	row.Value(textMemo.Get)
 	row.Description(func() string {
-		tok := tokens.Get()
-		stateKey, _, _ := presentation(*tok, readStatus())
+		stateKey, _ := statusMeta(readStatus())
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), stateKey, nil)
 	})
 
 	row.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
-		height, _, _ := metrics(readSize(), tok.Typography)
-		status := readStatus()
-		_, _, tone := presentation(*tok, status)
+		height, _, _ := metrics(o.Size, tok.Typography)
+		tone := statusTone(tok, readStatus())
 		bg, border := tone.Surface, tone.Border
 		outline := tok.Border.Base
 		if tok.Traits.FlatRestingSurfaces {
@@ -230,7 +226,7 @@ func Timer(o Options) ui.Element {
 			s.Radius(height/2),
 		)
 
-		switch readVariant() {
+		switch o.Variant {
 		case Outline:
 			return s.Of(
 				base,
@@ -274,7 +270,7 @@ func Timer(o Options) ui.Element {
 	var measureCache textmeasure.Single
 	minWidthMemo := ui.NewMemo(func() float32 {
 		tok := tokens.Get()
-		_, font, _ := metrics(readSize(), tok.Typography)
+		_, font, _ := metrics(o.Size, tok.Typography)
 		return measureCache.MeasureIn(c, textmeasure.Key{
 			Text:     patternMemo.Get(),
 			Font:     tok.Typography.UIFont,
@@ -285,22 +281,21 @@ func Timer(o Options) ui.Element {
 	})
 
 	row.Children(func() {
-		buildIcon := func() {
+		if !o.HideIcon {
 			var iconEl ui.Element
-			if statusDyn {
+			if o.Status != nil {
 				iconEl = ui.Icon(func() *ui.SVG {
-					tok := tokens.Get()
-					_, glyph, _ := presentation(*tok, readStatus())
+					_, glyph := statusMeta(readStatus())
 					return glyph
 				})
 			} else {
-				_, glyph, _ := presentation(*tokens.Peek(), initStatus)
+				_, glyph := statusMeta(Idle)
 				iconEl = ui.Icon(glyph)
 			}
 			iconEl.Style(s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
-				_, _, iconSize := metrics(readSize(), tok.Typography)
-				_, _, tone := presentation(*tok, readStatus())
+				_, _, iconSize := metrics(o.Size, tok.Typography)
+				tone := statusTone(tok, readStatus())
 				return s.Of(
 					s.Width(iconSize),
 					s.Height(iconSize),
@@ -310,39 +305,31 @@ func Timer(o Options) ui.Element {
 				)
 			})).AccessHidden(true).DimDisabled(false)
 		}
-		if hideIconDyn {
-			showIcon := ui.NewMemo(func() bool { return !readHideIcon() })
-			ui.Show(showIcon, buildIcon)
-		} else if !initHideIcon {
-			buildIcon()
-		}
 
-		captionStyle := s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			_, _, tone := presentation(*tok, readStatus())
-			return s.Of(
-				s.FontSize(tok.Typography.Caption),
-				s.TextColor(tone.Text),
-				s.SingleLine(true),
-				s.Disabled(s.TextColor(tok.Disabled.Icon)),
-			)
-		})
-		if captionDyn {
-			hasCaption := ui.NewMemo(func() bool { return readCaption() != "" })
-			ui.Show(hasCaption, func() {
-				ui.Text(readCaption).Style(captionStyle).AccessHidden(true).DimDisabled(false)
+		if o.Caption != nil {
+			captionStyle := s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				tone := statusTone(tok, readStatus())
+				return s.Of(
+					s.FontSize(tok.Typography.Caption),
+					s.TextColor(tone.Text),
+					s.SingleLine(true),
+					s.Disabled(s.TextColor(tok.Disabled.Icon)),
+				)
 			})
-		} else if initCaption != "" {
-			ui.Text(initCaption).Style(captionStyle).AccessHidden(true).DimDisabled(false)
+			hasCaption := ui.NewMemo(func() bool { return o.Caption() != "" })
+			ui.Show(hasCaption, func() {
+				ui.Text(o.Caption).Style(captionStyle).AccessHidden(true).DimDisabled(false)
+			})
 		}
 
 		ui.Text(textMemo.Get).Style(s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
-			_, font, _ := metrics(readSize(), tok.Typography)
-			status := readStatus()
-			_, _, tone := presentation(*tok, status)
+			_, font, _ := metrics(o.Size, tok.Typography)
+			st := readStatus()
+			tone := statusTone(tok, st)
 			foreground := tok.Text.Primary
-			if status == Ending || status == Finished || status == Overdue {
+			if st == Ending || st == Finished || st == Overdue {
 				foreground = tone.Text
 			}
 			return s.Of(

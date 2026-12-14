@@ -6,6 +6,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -14,86 +16,108 @@ import (
 
 // The field owns the surface and focus outline across the trigger, clear
 // action and disclosure. Pressing any part leaves the value at its full size.
-func selectTrigger(ro *resolvedSelectOpts, open *ui.Signal[bool], popup ui.Popup, tokens ui.Reader[*theme.Tokens], content func()) ui.Element {
+func selectTrigger(ro *resolvedSelectOpts, writable bool, open *ui.Signal[bool], popup ui.Popup, tokens ui.Reader[*theme.Tokens], content func()) ui.Element {
 	opts := button.Options{
 		Style:   button.Style{Variant: button.Quiet},
 		Content: content,
 	}
 	var trigger ui.Element
-	if ro.labelDyn {
-		trigger = button.Button(ro.readLabel, opts)
+	if ro.label != nil {
+		trigger = button.Button(ro.label, opts)
 	} else {
-		trigger = button.Button(ro.initLabel, opts)
+		trigger = button.Button("", opts)
 	}
-	trigger.Role(ui.RolePopUpButton).HasPopup(popup).Expanded(open).
-		Invalid(ro.effectiveInvalid).Busy(ro.readLoading).
-		Style(
-			s.MinWidth(0), s.Grow(1), s.Padding(0), s.Gap(0),
-			s.FontWeight(s.Regular), s.BorderWidth(0),
-			s.Background(s.Transparent),
-			s.Hover(s.Background(s.Transparent)),
-			s.Pressed(s.Background(s.Transparent)),
-			s.Disabled(s.Background(s.Transparent)),
-		)
+	trigger.Role(ui.RolePopUpButton).HasPopup(popup).Expanded(open)
+	if !writable {
+		trigger.Disabled(true)
+	}
+	if ro.invalid != nil || ro.errText != nil {
+		trigger.Invalid(func() bool { return ro.isInvalid() })
+	}
+	if ro.loading != nil {
+		trigger.Busy(ro.loading)
+	}
+	trigger.Style(
+		s.MinWidth(0), s.Grow(1), s.Padding(0), s.Gap(0),
+		s.FontWeight(s.Regular), s.BorderWidth(0),
+		s.Background(s.Transparent),
+		s.Hover(s.Background(s.Transparent)),
+		s.Pressed(s.Background(s.Transparent)),
+		s.Disabled(s.Background(s.Transparent)),
+	)
 	// Button refreshes its ring when the theme changes.
-	ui.Watch(tokens.Get, func(_, _ *theme.Tokens) {
+	c := ui.Current()
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+	trigger.FocusRing(false)
+	readers.WatchUint64(func() uint64 {
+		return paintutil.TokenStamp(tokens.Get())
+	}, func(_, _ uint64) {
 		if trigger.Valid() {
 			trigger.FocusRing(false)
 		}
+		c.Post(func() {
+			if alive && trigger.Valid() {
+				trigger.FocusRing(false)
+			}
+		})
 	})
 	return trigger
 }
 
-func selectValueTrigger(ro *resolvedSelectOpts, open *ui.Signal[bool], tokens ui.Reader[*theme.Tokens], hasSelection ui.Reader[bool], value func() selectValueLabel) ui.Element {
+func selectValueTrigger(ro *resolvedSelectOpts, writable bool, dis *pickerDisabled, open *ui.Signal[bool], tokens ui.Reader[*theme.Tokens], hasSelection ui.Reader[bool], value func() selectValueLabel) ui.Element {
 	c := ui.Current()
-	trigger := selectTrigger(ro, open, ui.PopupListBox, tokens, func() {
+	iconSz := float32(16)
+	height := button.Medium.Height() - 2
+	start, end := float32(12), float32(12)
+	if ro.variant == SelectMinimal {
+		iconSz = 14
+		height, start, end = 24, 8, 6
+		if ro.flushLeading {
+			start = 0
+		}
+	}
+	trigger := selectTrigger(ro, writable, open, ui.PopupListBox, tokens, func() {
 		ui.Show(func() bool { return value().icon != nil }, func() {
 			ui.Icon(func() *ui.SVG { return value().icon }).
-				Style(s.Dynamic(func() s.Attr {
-					sz := float32(16)
-					if ro.readVariant() == SelectMinimal {
-						sz = 14
-					}
-					return s.Of(s.Size(s.Px(sz), s.Px(sz)), s.NoShrink(true))
-				})).
+				Style(s.Size(s.Px(iconSz), s.Px(iconSz)), s.NoShrink(true)).
 				AccessHidden(true)
 		})
 		ui.Text(func() string {
 			if !hasSelection.Get() {
-				return ro.placeholder(c)
+				return ro.placeholderText(c)
 			}
 			return value().text
-		}).Style(s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			col := tok.Text.Primary
-			if !hasSelection.Get() {
-				col = tok.Text.Muted
-			}
-			return s.Of(
-				s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"),
-				s.TextColor(col), s.Disabled(s.TextColor(tok.Disabled.Text)),
-			)
-		})).AccessHidden(true)
+		}).Style(
+			s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"),
+			s.TextColor(func() s.Color {
+				tok := tokens.Get()
+				if !writable || dis.Get() {
+					return tok.Disabled.Text
+				}
+				if !hasSelection.Get() {
+					return tok.Text.Muted
+				}
+				return tok.Text.Primary
+			}),
+		).AccessHidden(true)
 	})
 	text := func() string { return value().text }
-	return trigger.Value(text).Tooltip(text).Style(s.Dynamic(func() s.Attr {
-		tok := tokens.Get()
-		height := button.Medium.Height() - 2
-		start, end := float32(12), float32(12)
-		fontSize := tok.Typography.Body
-		if ro.readVariant() == SelectMinimal {
-			height, start, end = 24, 8, 6
-			if ro.readFlushLeading() {
-				start = 0
+	fontSizeAttr := paintutil.BodySize(tokens)
+	if ro.variant == SelectMinimal {
+		fontSizeAttr = paintutil.LabelSize(tokens)
+	}
+	return trigger.Value(text).Tooltip(text).Style(
+		s.Height(height), s.PaddingStart(start), s.PaddingEnd(end), s.Gap(6),
+		fontSizeAttr,
+		s.TextColor(func() s.Color {
+			tok := tokens.Get()
+			if !writable || dis.Get() {
+				return tok.Disabled.Text
 			}
-			fontSize = tok.Typography.Label
-		}
-		return s.Of(
-			s.Height(height), s.PaddingStart(start), s.PaddingEnd(end), s.Gap(6),
-			s.FontSize(fontSize), s.TextColor(tok.Text.Primary),
-			s.Disabled(s.TextColor(tok.Disabled.Text)),
-		)
-	}))
+			return tok.Text.Primary
+		}),
+	)
 }
 
 func selectLabel(s *selectSnapshot, id string, missing map[string]string, popup bool) selectValueLabel {
@@ -149,43 +173,52 @@ type selectSummary struct {
 	tagIDs []string
 }
 
+func sameSelectSummary(a, b *selectSummary) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	return a.value == b.value && slices.Equal(a.tagIDs, b.tagIDs)
+}
+
 func newSelectSummary(
 	single *ui.Signal[string],
 	multiple *ui.Signal[[]string],
 	snapMemo *ui.Memo[*selectSnapshot],
 	ro *resolvedSelectOpts,
-	readRemovable func() bool,
+	removable bool,
 	popupOpen *ui.Signal[bool],
-) (ui.Reader[selectSummary], *ui.Memo[bool]) {
+) (*ui.Memo[*selectSummary], *ui.Memo[bool]) {
 	hasSelection := ui.NewMemo(func() bool {
 		return single != nil && single.Get() != "" || multiple != nil && len(multiple.Get()) > 0
 	})
-	summary := readers.MemoFunc(func() selectSummary {
+	summary := ui.NewMemoFunc(func() *selectSummary {
 		if !hasSelection.Get() {
 			// Only the closed single-choice popup can show an empty-ID icon.
 			if single != nil && popupOpen != nil && !popupOpen.Get() {
-				return selectSummary{value: selectValueLabel{icon: selectLabel(snapMemo.Get(), "", nil, false).icon}}
+				return &selectSummary{value: selectValueLabel{icon: selectLabel(snapMemo.Get(), "", nil, false).icon}}
 			}
-			return selectSummary{}
+			return &selectSummary{}
 		}
 		snap := snapMemo.Get()
 		missing := ro.readMissing()
 		if single != nil {
-			return selectSummary{value: selectLabel(snap, single.Get(), missing, false)}
+			return &selectSummary{value: selectLabel(snap, single.Get(), missing, false)}
 		}
 		ids := multiple.Get()
 		popup := popupOpen != nil && slices.Contains(ids, "") && popupOpen.Get()
-		text, visible := snap.index.Summary(ids, missing, popup, readRemovable())
-		return selectSummary{value: selectValueLabel{text: text}, tagIDs: visible}
-	}, func(a, b selectSummary) bool {
-		return a.value == b.value && slices.Equal(a.tagIDs, b.tagIDs)
-	})
+		text, visible := snap.index.Summary(ids, missing, popup, removable)
+		return &selectSummary{value: selectValueLabel{text: text}, tagIDs: visible}
+	}, sameSelectSummary)
 	return summary, hasSelection
 }
 
-func mountSelectedChips(summary ui.Reader[selectSummary], choices *ui.Memo[*selectSnapshot], ro *resolvedSelectOpts, tokens ui.Reader[*theme.Tokens], popup *popupSearchCtrl) {
-	ids := readers.MemoFunc(func() []string { return summary.Get().tagIDs }, slices.Equal)
-	ui.For(ids.Get, func(id string) string { return id }, func(id string) {
+func mountSelectedChips(summary *ui.Memo[*selectSummary], choices *ui.Memo[*selectSnapshot], ro *resolvedSelectOpts, tokens ui.Reader[*theme.Tokens], popup *popupSearchCtrl) {
+	ids := ui.NewMemoFunc(func() []string { return summary.Get().tagIDs }, slices.Equal)
+	chipH := float32(28)
+	if ro.variant == SelectMinimal {
+		chipH = 24
+	}
+	mount.ForStrings(ids.Get, func(id string) {
 		read := func() selectValueLabel {
 			open := id == "" && popup != nil && popup.openSig.Get()
 			return selectLabel(choices.Get(), id, ro.readMissing(), open)
@@ -194,19 +227,10 @@ func mountSelectedChips(summary ui.Reader[selectSummary], choices *ui.Memo[*sele
 			Icon:       func() *ui.SVG { return read().icon },
 			Borderless: true,
 		})
-		chip.Style(s.Dynamic(func() s.Attr {
-			h := float32(28)
-			if ro.readVariant() == SelectMinimal {
-				h = 24
-			}
-			return s.Of(s.MinHeight(h), s.Padding(0, 8))
-		}))
+		chip.Style(s.MinHeight(chipH), s.Padding(0, 8))
 		if popup != nil {
-			guard := guardPickerPress(chip, popup.probe, popup.disReader.Peek)
-			chip.OnClick(func() {
-				if guard.AllowClick() {
-					popup.togglePopup()
-				}
+			bindPickerClick(chip, popup.dis, true, nil, func() {
+				popup.togglePopup()
 			})
 		}
 		styleSelectChip(chip, tokens)

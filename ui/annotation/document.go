@@ -26,6 +26,26 @@ type Document struct {
 	spans [][]ui.Span
 }
 
+// DocumentValue accepts a static *Document or a reactive reader returning the
+// active *Document.
+type DocumentValue interface {
+	*Document | func() *Document
+}
+
+func docReader[D DocumentValue](doc D) func() *Document {
+	switch v := any(doc).(type) {
+	case *Document:
+		return func() *Document { return v }
+	case func() *Document:
+		if v == nil {
+			return func() *Document { return nil }
+		}
+		return v
+	default:
+		return func() *Document { return nil }
+	}
+}
+
 // NewDocument snapshots paragraphs with unique IDs and valid UTF-8 text, bounded
 // to 256 KiB and 512 paragraphs. It copies span slices. ID and revision must be
 // nonempty. Formatting changes alone do not invalidate textual annotation ranges.

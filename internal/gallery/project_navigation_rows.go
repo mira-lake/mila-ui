@@ -298,7 +298,9 @@ func (s *State) projectNavigationRowsDetail() documentDetail {
 						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 							label := navRowsCopy(locale, "ExpandedToggle")
 							ui.Text(label).Style(paintutil.LabelSize(theme.TokensOf()), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
-							toggle.Switch(d.Expanded, toggle.SwitchOptions{Label: label, ReduceMotionFunc: d.Reduced.Get})
+							galleryWithReduced(d.Reduced, func() {
+								toggle.Switch(d.Expanded, toggle.SwitchOptions{Label: prop.Str(label)})
+							})
 						})
 						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(theme.SpaceTight)).Children(func() {
 							ui.Column().Style(style.Grow(1), style.MinWidth(140), style.Gap(theme.SpaceMicro)).Children(func() {
@@ -309,7 +311,7 @@ func (s *State) projectNavigationRowsDetail() documentDetail {
 									{ID: "0", Label: "0"},
 									{ID: "1", Label: "1"},
 									{ID: "2", Label: "2"},
-								}, picker.SelectOptions{Label: label})
+								}, picker.SelectOptions{Label: prop.Str(label)})
 							})
 							ui.Column().Style(style.Grow(1), style.MinWidth(140), style.Gap(theme.SpaceMicro)).Children(func() {
 								label := navRowsCopy(locale, "WorkersLabel")
@@ -319,7 +321,7 @@ func (s *State) projectNavigationRowsDetail() documentDetail {
 									{ID: "0", Label: "0"},
 									{ID: "3", Label: "3"},
 									{ID: "8", Label: "8"},
-								}, picker.SelectOptions{Label: label})
+								}, picker.SelectOptions{Label: prop.Str(label)})
 							})
 							ui.Column().Style(style.Grow(1), style.MinWidth(140), style.Gap(theme.SpaceMicro)).Children(func() {
 								label := navRowsCopy(locale, "ShellsLabel")
@@ -329,7 +331,7 @@ func (s *State) projectNavigationRowsDetail() documentDetail {
 									{ID: "0", Label: "0"},
 									{ID: "1", Label: "1"},
 									{ID: "2", Label: "2"},
-								}, picker.SelectOptions{Label: label})
+								}, picker.SelectOptions{Label: prop.Str(label)})
 							})
 						})
 

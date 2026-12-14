@@ -2,11 +2,13 @@ package working
 
 import (
 	"math"
+	"slices"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -196,13 +198,13 @@ type MetricsSnapshot struct {
 	Outcome, Source, Observed, Coverage, RequestCount, SpeedBasis string
 }
 
-// MetricStripOptions selects caller IDs in caller order. nil selects the given
-// defaults in the containing component; an empty slice means all off.
+// MetricStripOptions selects caller IDs in caller order for MetricStrip.
 // Scroll is optional window-local state for standalone horizontal strips.
 type MetricStripOptions struct {
-	Metrics []Metric
-	IDs     []string
-	Scroll  *ui.ScrollState
+	// IDs selects and orders the metrics rendered in the strip.
+	IDs []string
+	// Scroll binds optional horizontal scroll state at mount.
+	Scroll *ui.ScrollState
 }
 
 func selectedMetrics(metrics []Metric, ids []string) []Metric {
@@ -259,25 +261,32 @@ func metricValueMinWidth(id string) float32 {
 	}
 }
 
-// MetricsOptions binds a snapshot to its original local slot. Mismatched slots
-// display nothing. OnSettings sends original identity and location intent only;
-// location is "working" for WorkingBar and "round" for RoundMetrics. A nil
-// callback hides the action. Actions builds caller controls immediately.
-// Details are local to this keyed component/ref and never fetch asynchronously.
+// MetricsOptions configures metric selection, details filtering, and host
+// actions for WorkingBar and RoundMetrics. OnSettings sends original identity
+// and location intent only; location is "working" for WorkingBar and "round"
+// for RoundMetrics. A nil callback hides the action. Actions is mounted only by
+// RoundMetrics and owns its own dynamic subtree. Details are local to this
+// keyed component/ref and never fetch asynchronously.
 type MetricsOptions struct {
-	Snapshot MetricsSnapshot
-	Slot     MetricsRef
-	IDs      []string
+	// IDs selects and orders inline readings. Nil uses component defaults; an
+	// empty slice hides inline readings.
+	IDs []string
 	// DetailIDs selects and orders the readings in Details independently of
 	// IDs. Nil uses snapshot order in WorkingBar and structured sections in
 	// RoundMetrics. An empty slice keeps only the heading and available metadata.
 	DetailIDs []string
-	Scroll    *ui.ScrollState
-	Actions   func()
-	// ActionsKey changes when a different set of controls should mount.
-	// Updates to existing controls belong in the controls' bindings.
-	ActionsKey string
+	// Actions builds optional host controls inside RoundMetrics.
+	Actions func()
+	// OnSettings runs when the user activates the Details settings action.
 	OnSettings func(MetricsRef, string)
+}
+
+type metricsSource struct {
+	snapshot     func() MetricsSnapshot
+	peekSnapshot func() MetricsSnapshot
+	slot         func() MetricsRef
+	peekSlot     func() MetricsRef
+	o            MetricsOptions
 }
 
 type reading struct {
@@ -378,22 +387,22 @@ func metricText[V ui.StringValue](text V) ui.Element {
 
 // Render only the prefix that fits. Stop measuring when the next group
 // overflows, even for very long selections.
-func renderWorkingReadings(opts ui.Reader[MetricsOptions], state ui.Reader[barState], fit ui.Reader[barFit]) {
+func renderWorkingReadings(src metricsSource, state *ui.Memo[*barState], fit *ui.Memo[*barFit]) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
+	ids := src.o.IDs
+	if ids == nil {
+		ids = []string{MetricIDElapsed, MetricIDTotal, MetricIDSpeed}
+	}
 	items := observeReadings(func() []reading {
 		f := fit.Get()
 		if f.compact || f.budget <= 0 {
 			return nil
 		}
-		o := opts.Get()
+		snap := src.snapshot()
 		t := tokens.Get().Typography
 		_ = c.Locale()
-		ids := o.IDs
-		if ids == nil {
-			ids = []string{MetricIDElapsed, MetricIDTotal, MetricIDSpeed}
-		}
-		lookup := metricLookup{metrics: o.Snapshot.Metrics}
+		lookup := metricLookup{metrics: snap.Metrics}
 		var items []reading
 		room := f.budget
 		for i, id := range ids {
@@ -422,8 +431,11 @@ func renderWorkingReadings(opts ui.Reader[MetricsOptions], state ui.Reader[barSt
 
 func renderReadings(items ui.Reader[*readingSnapshot], round bool, stale func() bool) {
 	tokens := theme.TokensOf()
-	ui.For(func() []string { return items.Get().keys }, func(k string) string { return k }, func(k string) {
-		item := readers.Memo(func() reading { return items.Get().lookup(k) })
+	mount.ForStrings(func() []string { return items.Get().keys }, func(k string) {
+		item := ui.NewMemoFunc(func() *reading {
+			r := items.Get().lookup(k)
+			return &r
+		}, func(a, b *reading) bool { return *a == *b })
 		if item.Peek().outcome {
 			metricText(func() string { return item.Get().metric.Value }).Style(s.FontWeight(500), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Text.Secondary })))
 			return
@@ -491,34 +503,32 @@ func renderReadings(items ui.Reader[*readingSnapshot], round bool, stale func() 
 }
 
 // MetricStrip draws one horizontally scrolling row of selected readings.
-// Changing the scroll owner mounts a new scroll container.
-func MetricStrip[V StripValue](v V) ui.Element {
-	return mountMetricStrip(source[MetricStripOptions](v))
+func MetricStrip[V ui.ListValue[Metric]](metrics V, o MetricStripOptions) ui.Element {
+	return mountMetricStrip(readers.SplitList[Metric](metrics), o)
 }
 
-func mountMetricStrip(opts ui.Reader[MetricStripOptions]) ui.Element {
+func mountMetricStrip(list readers.List[Metric], o MetricStripOptions) ui.Element {
+	ids := slices.Clone(o.IDs)
+	readMetrics := list.Getter()
 	c := ui.Current()
 	root := ui.Box().Style(s.Height(30), s.Grow(1), s.MinWidth(0))
 	tokens := paintutil.ObserveTheme(root)
 	return root.Children(func() {
-		ui.DynamicOn(func() *ui.ScrollState { return opts.Get().Scroll }, func(scroll *ui.ScrollState) {
-			row := theme.WithTokens(tokens, func() {
-				items := observeReadings(func() []reading {
-					o := opts.Get()
-					t := tokens.Get().Typography
-					_ = c.Locale()
-					selected := selectedMetrics(o.Metrics, o.IDs)
-					out := make([]reading, len(selected))
-					for i, m := range selected {
-						out[i] = reading{metric: m, index: i, width: metricWidth(c, t, m, false)}
-					}
-					return out
-				})
-				renderReadings(items, false, func() bool { return false })
-			}).Style(s.Background(s.Transparent), s.Direction(s.Horizontal), s.Size(s.Fill), s.Overflow(s.ScrollX), s.Gap(metricGroupGap), s.Align(s.Center))
-			if scroll != nil {
-				row.TrackScroll(scroll)
-			}
-		})
+		row := theme.WithTokens(tokens, func() {
+			items := observeReadings(func() []reading {
+				t := tokens.Get().Typography
+				_ = c.Locale()
+				selected := selectedMetrics(readMetrics(), ids)
+				out := make([]reading, len(selected))
+				for i, m := range selected {
+					out[i] = reading{metric: m, index: i, width: metricWidth(c, t, m, false)}
+				}
+				return out
+			})
+			renderReadings(items, false, func() bool { return false })
+		}).Style(s.Background(s.Transparent), s.Direction(s.Horizontal), s.Size(s.Fill), s.Overflow(s.ScrollX), s.Gap(metricGroupGap), s.Align(s.Center))
+		if o.Scroll != nil {
+			row.TrackScroll(o.Scroll)
+		}
 	})
 }

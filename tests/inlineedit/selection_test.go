@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/inlineedit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -32,7 +33,7 @@ func TestNativeSelectionAndFloatingEscape(t *testing.T) {
 		cancels := 0
 		tt := testkit.New(t, func() {
 			ui.Column().Style(st.Width(float32(size.w) - 48)).Style(st.Padding(20)).Children(func() {
-				inlineedit.View(&state, inlineedit.Options{Text: source,
+				inlineedit.View(&state, source, inlineedit.Options{
 					OnRequest: func(r inlineedit.Request) { requests = append(requests, r) },
 					OnCancel:  func(inlineedit.Request) { cancels++ },
 					OnAccept:  func(inlineedit.Change) {},
@@ -89,7 +90,7 @@ func TestPointerSelectionOpensPromptAndIMEEnterDoesNotSubmit(t *testing.T) {
 	requests := 0
 	tt := testkit.New(t, func() {
 		ui.Column().Style(st.Width(340)).Style(st.Padding(20)).Children(func() {
-			inlineedit.View(&state, inlineedit.Options{Text: text, Embedded: true, OnRequest: func(inlineedit.Request) { requests++ }})
+			inlineedit.View(&state, text, inlineedit.Options{Embedded: true, OnRequest: func(inlineedit.Request) { requests++ }})
 		})
 	}, testkit.WithSize(390, 500)).Tester
 	tt.SetLocale("en")
@@ -127,8 +128,8 @@ func TestTwoFloatingEditorsKeepSeparateIdentity(t *testing.T) {
 	selectText(t, &second, "Second document", 0, 6)
 	tt := testkit.New(t, func() {
 		ui.Column().Style(st.Width(400)).Style(st.Gap(200)).Children(func() {
-			inlineedit.View(&first, inlineedit.Options{Text: "First document", Labels: inlineedit.Labels{Instruction: "First instruction"}})
-			inlineedit.View(&second, inlineedit.Options{Text: "Second document", Labels: inlineedit.Labels{Instruction: "Second instruction"}})
+			inlineedit.View(&first, "First document", inlineedit.Options{Labels: inlineedit.Labels{Instruction: "First instruction"}})
+			inlineedit.View(&second, "Second document", inlineedit.Options{Labels: inlineedit.Labels{Instruction: "Second instruction"}})
 		})
 	}, testkit.WithSize(600, 800)).Tester
 	tt.Frame()
@@ -146,12 +147,12 @@ func TestEmbeddedKeyboardStopsAndRestoresFocus(t *testing.T) {
 	selectText(t, &state, source, 0, len(source))
 	var request, canceled inlineedit.Request
 	tt := testkit.New(t, func() {
-		inlineedit.View(&state, inlineedit.Options{
-			Text: source, Embedded: true, ReduceMotion: true,
+		inlineedit.View(&state, source, inlineedit.Options{
+			Embedded:  true,
 			OnRequest: func(r inlineedit.Request) { request = r },
 			OnCancel:  func(r inlineedit.Request) { canceled = r },
 		})
-	}, testkit.WithSize(450, 500)).Tester
+	}, testkit.WithSize(450, 500), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
 	tt.Key(0, ui.KeyEnter)
 	if state.Phase() != inlineedit.Generating || request.ID == 0 {
@@ -185,12 +186,12 @@ func TestFloatingOutsideDismissKeepsHostInputFocus(t *testing.T) {
 	var cancellations []inlineedit.Request
 	tt := testkit.New(t, func() {
 		ui.Column().Style(st.Width(st.Fill)).Style(st.Gap(240)).Children(func() {
-			inlineedit.View(&state, inlineedit.Options{Text: source, ReduceMotion: true, OnCancel: func(r inlineedit.Request) {
+			inlineedit.View(&state, source, inlineedit.Options{OnCancel: func(r inlineedit.Request) {
 				cancellations = append(cancellations, r)
 			}})
 			ui.TextInput(hostText).Label("Host input")
 		})
-	}, testkit.WithSize(450, 560)).Tester
+	}, testkit.WithSize(450, 560), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
 	if err := tt.Click("Host input"); err != nil {
 		t.Fatal(err)
@@ -210,7 +211,7 @@ func TestReadOnlySelectionLeavesRewriteShortcutToHost(t *testing.T) {
 	hostShortcuts := 0
 	tt := testkit.New(t, func() {
 		ui.Shortcut(ui.Ctrl, ui.KeyK, func() { hostShortcuts++ })
-		inlineedit.View(&state, inlineedit.Options{Text: source, ReadOnly: true})
+		inlineedit.View(&state, source, inlineedit.Options{ReadOnly: prop.True})
 	}, testkit.WithSize(450, 500)).Tester
 	if err := tt.Click(source); err != nil {
 		t.Fatal(err)
@@ -231,12 +232,12 @@ func TestEmbeddedProviderReplyKeepsHostInputFocus(t *testing.T) {
 		draft := ui.NewSignal("")
 		tt := testkit.New(t, func() {
 			ui.Column().Style(st.Width(st.Fill)).Style(st.Gap(12)).Children(func() {
-				inlineedit.View(&state, inlineedit.Options{
-					Text: source, Embedded: true, ReduceMotion: true, OnAccept: func(inlineedit.Change) {},
+				inlineedit.View(&state, source, inlineedit.Options{
+					Embedded: true, OnAccept: func(inlineedit.Change) {},
 				})
 				ui.TextInput(draft).Label("Host input")
 			})
-		}, testkit.WithSize(450, 560)).Tester
+		}, testkit.WithSize(450, 560), testkit.WithReduceMotion(true)).Tester
 		if err := tt.Click("Host input"); err != nil {
 			t.Fatal(err)
 		}
@@ -277,14 +278,16 @@ func TestRunningRewriteRetiresWhenViewBecomesUnavailable(t *testing.T) {
 				tt := testkit.New(t, func() {
 					ui.Column().Style(st.Width(390)).Hidden(hidden).Disabled(disabled).Children(func() {
 						ui.Show(func() bool { return !removed.Get() }, func() {
-							inlineedit.View(nil, inlineedit.Options{StateFunc: state.Get,
-								Text: source, Embedded: embedded, ReadOnlyFunc: readOnly.Get, ReduceMotion: true,
-								OnRequest: func(r inlineedit.Request) { request = r },
-								OnCancel:  func(r inlineedit.Request) { canceled = append(canceled, r) },
+							ui.DynamicOn(state.Get, func(st *inlineedit.State) {
+								inlineedit.View(st, source, inlineedit.Options{
+									Embedded: embedded, ReadOnly: readOnly.Get,
+									OnRequest: func(r inlineedit.Request) { request = r },
+									OnCancel:  func(r inlineedit.Request) { canceled = append(canceled, r) },
+								})
 							})
 						})
 					})
-				}, testkit.WithSize(420, 480)).Tester
+				}, testkit.WithSize(420, 480), testkit.WithReduceMotion(true)).Tester
 				tt.SetLocale("en")
 				if err := tt.Click("Make shorter"); err != nil {
 					t.Fatal(err)
@@ -327,10 +330,10 @@ func TestPendingSubmitPressCannotCrossSelectionReplacement(t *testing.T) {
 		selectText(t, &state, source, 0, 5)
 		var requests []inlineedit.Request
 		tt := testkit.New(t, func() {
-			inlineedit.View(&state, inlineedit.Options{Text: source, Embedded: embedded, ReduceMotion: true,
+			inlineedit.View(&state, source, inlineedit.Options{Embedded: embedded,
 				OnRequest: func(r inlineedit.Request) { requests = append(requests, r) },
 			})
-		}, testkit.WithSize(460, 500)).Tester
+		}, testkit.WithSize(460, 500), testkit.WithReduceMotion(true)).Tester
 		tt.SetLocale("en")
 		action, ok := tt.Find("Make shorter")
 		if !ok {
@@ -360,8 +363,8 @@ func TestInlineEditCompositionEscapeKeepsPrompt(t *testing.T) {
 			var state inlineedit.State
 			selectText(t, &state, source, 0, len(source))
 			tt := testkit.New(t, func() {
-				inlineedit.View(&state, inlineedit.Options{Text: source, Embedded: embedded, ReduceMotion: true})
-			}, testkit.WithSize(440, 460)).Tester
+				inlineedit.View(&state, source, inlineedit.Options{Embedded: embedded})
+			}, testkit.WithSize(440, 460), testkit.WithReduceMotion(true)).Tester
 			tt.SetLocale("en")
 			tt.Compose("zhong", 5)
 			tt.Key(0, ui.KeyEscape)
@@ -381,10 +384,10 @@ func TestInlineEditPresetPressDoesNotCrossPresetReplacement(t *testing.T) {
 	const source = "Rewrite this sentence."
 	var state inlineedit.State
 	selectText(t, &state, source, 0, len(source))
-	presets := ui.NewSignalFunc([]inlineedit.Preset{{Label: "Preset action", Instruction: "Shorten"}}, nil)
+	state.SetPresets([]inlineedit.Preset{{Label: "Preset action", Instruction: "Shorten"}})
 	var requests []inlineedit.Request
 	tt := testkit.New(t, func() {
-		inlineedit.View(&state, inlineedit.Options{Text: source, Embedded: true, PresetsFunc: presets.Get,
+		inlineedit.View(&state, source, inlineedit.Options{Embedded: true,
 			OnRequest: func(r inlineedit.Request) { requests = append(requests, r) },
 		})
 	}, testkit.WithSize(440, 460)).Tester
@@ -395,7 +398,7 @@ func TestInlineEditPresetPressDoesNotCrossPresetReplacement(t *testing.T) {
 	}
 	x, y := button.X+button.W/2, button.Y+button.H/2
 	tt.Press(ui.Point{X: x, Y: y}, 0)
-	presets.Set([]inlineedit.Preset{{Label: "Preset action", Instruction: "Expand"}})
+	state.SetPresets([]inlineedit.Preset{{Label: "Preset action", Instruction: "Expand"}})
 	tt.Frame()
 	tt.Release(ui.Point{X: x, Y: y})
 	if len(requests) != 0 {
@@ -409,22 +412,22 @@ func TestInlineEditPresetPressDoesNotCrossPresetReplacement(t *testing.T) {
 	}
 }
 
-func TestInlineEditCancelGoesToOriginalRequestHandler(t *testing.T) {
+func TestInlineEditCancelHandlesReentrantSelection(t *testing.T) {
 	const source = "Rewrite this sentence."
 	var state inlineedit.State
 	selectText(t, &state, source, 0, len(source))
 	var request inlineedit.Request
-	var original, replacement int
-	cancel := func(r inlineedit.Request) {
-		if r != request {
-			t.Fatalf("canceled wrong request: %+v", r)
-		}
-		original++
-		// Reenter with a new selection while retiring the old request.
-		selectText(t, &state, source, 8, 12)
-	}
+	var original int
 	tt := testkit.New(t, func() {
-		inlineedit.View(&state, inlineedit.Options{Text: source, Embedded: true, OnCancelFunc: func() func(inlineedit.Request) { return cancel },
+		inlineedit.View(&state, source, inlineedit.Options{Embedded: true,
+			OnCancel: func(r inlineedit.Request) {
+				if r != request {
+					t.Fatalf("canceled wrong request: %+v", r)
+				}
+				original++
+				// Reenter with a new selection while retiring the old request.
+				selectText(t, &state, source, 8, 12)
+			},
 			OnRequest: func(r inlineedit.Request) { request = r },
 		})
 	}, testkit.WithSize(440, 460)).Tester
@@ -432,12 +435,11 @@ func TestInlineEditCancelGoesToOriginalRequestHandler(t *testing.T) {
 	if err := tt.Click("Make shorter"); err != nil {
 		t.Fatal(err)
 	}
-	cancel = func(inlineedit.Request) { replacement++ }
 	tt.Frame()
 	tt.Key(0, ui.KeyEscape)
 	sel, ok := state.Selection()
-	if original != 1 || replacement != 0 || !ok || sel != (inlineedit.Selection{Start: 8, End: 12}) {
-		t.Fatalf("cancellation lost original handler or reentrant selection: original=%d replacement=%d selection=%+v", original, replacement, sel)
+	if original != 1 || !ok || sel != (inlineedit.Selection{Start: 8, End: 12}) {
+		t.Fatalf("cancellation lost handler or reentrant selection: original=%d selection=%+v", original, sel)
 	}
 	if state.Fail(request, "late reply") {
 		t.Fatal("reentrant selection accepted old reply")
@@ -451,7 +453,7 @@ func TestInlineEditInvalidTypographyUsesDefaultGeometry(t *testing.T) {
 	sizeKey := ui.NewSignal(0)
 	tt := testkit.New(t, func() {
 		ui.DynamicOn(sizeKey.Get, func(int) {
-			inlineedit.View(&state, inlineedit.Options{Text: source, FontSize: size, LineHeight: height})
+			inlineedit.View(&state, source, inlineedit.Options{FontSize: size, LineHeight: height})
 		})
 	}, testkit.WithSize(260, 300)).Tester
 	before, ok := tt.Find(source)
@@ -481,7 +483,7 @@ func TestInlineEditUnmountRemovesAnimatedOverlay(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Children(func() {
 			ui.Show(mounted, func() {
-				inlineedit.View(&state, inlineedit.Options{Text: source})
+				inlineedit.View(&state, source, inlineedit.Options{})
 			})
 			ui.Text("Host content")
 		})
@@ -509,8 +511,10 @@ func TestInlineEditSelectionDragDoesNotCrossOwnerSwap(t *testing.T) {
 	var first, second inlineedit.State
 	state := ui.NewSignal(&first)
 	tt := testkit.New(t, func() {
-		inlineedit.View(nil, inlineedit.Options{StateFunc: state.Get, Text: source, Embedded: true, ReduceMotion: true})
-	}, testkit.WithSize(450, 400)).Tester
+		ui.DynamicOn(state.Get, func(st *inlineedit.State) {
+			inlineedit.View(st, source, inlineedit.Options{Embedded: true})
+		})
+	}, testkit.WithSize(450, 400), testkit.WithReduceMotion(true)).Tester
 	text, ok := tt.Find(source)
 	if !ok {
 		t.Fatal("missing source")
@@ -548,12 +552,11 @@ func TestHostStartedRewriteSurvivesHiddenRoute(t *testing.T) {
 	var canceled []inlineedit.Request
 	tester := testkit.New(t, func() {
 		ui.Column().Style(st.Width(390)).Hidden(hidden).Children(func() {
-			inlineedit.View(&state, inlineedit.Options{
-				Text: source, ReduceMotion: true,
+			inlineedit.View(&state, source, inlineedit.Options{
 				OnCancel: func(r inlineedit.Request) { canceled = append(canceled, r) },
 			})
 		})
-	}, testkit.WithSize(420, 480)).Tester
+	}, testkit.WithSize(420, 480), testkit.WithReduceMotion(true)).Tester
 	tester.SetLocale("en")
 	if _, ok := tester.AccessNamed("Stop"); !ok {
 		t.Fatal("missing Stop action while visible")
@@ -589,7 +592,7 @@ func TestInitiallyHiddenFloatingSelectionRetires(t *testing.T) {
 		ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).OnShortcut(0, ui.KeyEscape, func() { escapes++ }).Children(func() {
 			ui.Button("Outside").AutoFocus()
 			ui.Box().Hidden(hidden).Children(func() {
-				inlineedit.View(&s, inlineedit.Options{Text: actionDocument})
+				inlineedit.View(&s, actionDocument, inlineedit.Options{})
 			})
 		})
 	}, testkit.WithSize(480, 240)).Tester
@@ -617,7 +620,7 @@ func TestInitiallyHiddenProposalKeepsHostFocus(t *testing.T) {
 		ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Children(func() {
 			ui.Button("Outside").AutoFocus()
 			ui.Box().Hidden(hidden).Children(func() {
-				inlineedit.View(&s, inlineedit.Options{Text: actionDocument})
+				inlineedit.View(&s, actionDocument, inlineedit.Options{})
 			})
 		})
 	}, testkit.WithSize(480, 300)).Tester
@@ -645,13 +648,13 @@ func TestFloatingBarFollowsSelectedTextClip(t *testing.T) {
 			ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).OnShortcut(0, ui.KeyEscape, func() { escapes++ }).Children(func() {
 				ui.Button("Outside")
 				ui.ScrollView().Style(st.Width(st.Fill), st.Height(st.Fill)).Scrollbars(false).TrackScroll(scroll).Children(func() {
-					inlineedit.View(&s, inlineedit.Options{Text: source, ReduceMotion: true,
+					inlineedit.View(&s, source, inlineedit.Options{
 						OnRequest: func(r inlineedit.Request) { started = r },
 						OnCancel:  func(r inlineedit.Request) { canceled = append(canceled, r) },
 					}).Style(st.Shrink(0))
 				})
 			})
-		}, testkit.WithSize(520, 400)).Tester
+		}, testkit.WithSize(520, 400), testkit.WithReduceMotion(true)).Tester
 		tt.SetLocale("en")
 		if !tt.Focused("Rewrite instruction") || scroll.MaxY() < 200 {
 			t.Fatalf("selection fixture: focus=%v scroll range=%g", tt.Focused("Rewrite instruction"), scroll.MaxY())
@@ -692,11 +695,11 @@ func TestRewriteActionRejectsLateDisabledOwner(t *testing.T) {
 		var requests int
 		tt := testkit.New(t, func() {
 			ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Children(func() {
-				inlineedit.View(&s, inlineedit.Options{Text: actionDocument, Embedded: embedded, ReduceMotion: true,
+				inlineedit.View(&s, actionDocument, inlineedit.Options{Embedded: embedded,
 					OnRequest: func(inlineedit.Request) { requests++ },
 				})
 			}).Disabled(disabled)
-		}, testkit.WithSize(500, 400)).Tester
+		}, testkit.WithSize(500, 400), testkit.WithReduceMotion(true)).Tester
 		tt.SetLocale("en")
 		releaseButton(t, tt, "Make shorter", func() { disabled.Set(true) })
 		if requests != 0 || !embedded && s.Phase() != inlineedit.Idle {
@@ -716,11 +719,11 @@ func TestDetachedFloatingBarKeepsProviderReply(t *testing.T) {
 			ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).OnShortcut(0, ui.KeyEscape, func() { escapes++ }).Children(func() {
 				ui.Button("Outside")
 				ui.ScrollView().Style(st.Width(st.Fill), st.Height(st.Fill)).Scrollbars(false).TrackScroll(scroll).Children(func() {
-					inlineedit.View(&s, inlineedit.Options{Text: actionDocument, ReduceMotion: true})
+					inlineedit.View(&s, actionDocument, inlineedit.Options{})
 					ui.Box().Style(st.Height(800)).Style(st.Shrink(0))
 				})
 			})
-		}, testkit.WithSize(540, 380)).Tester
+		}, testkit.WithSize(540, 380), testkit.WithReduceMotion(true)).Tester
 		tt.SetLocale("en")
 		scroll.ScrollTo(0, scroll.MaxY())
 		tt.Frame()
@@ -760,12 +763,11 @@ func TestFloatingBarFollowsTransformedProse(t *testing.T) {
 		requests := 0
 		h := testkit.New(t, func() {
 			ui.Column().Direction(direction).Style(st.Width(440), st.Dynamic(func() st.Attr { return st.Translate(0, offset.Get()) })).Children(func() {
-				inlineedit.View(&state, inlineedit.Options{
-					Text: actionDocument, ReduceMotion: true,
+				inlineedit.View(&state, actionDocument, inlineedit.Options{
 					OnRequest: func(inlineedit.Request) { requests++ },
 				})
 			})
-		})
+		}, testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 		before := h.MustAccessNamed("Rewrite instruction").Bounds
 		offset.Set(64)
@@ -779,4 +781,38 @@ func TestFloatingBarFollowsTransformedProse(t *testing.T) {
 			t.Fatal("translated panel did not receive its own click")
 		}
 	}
+}
+
+func TestInlineEditDisabledContract(t *testing.T) {
+	const doc = "Rewrite this sentence cleanly."
+	var states [2]inlineedit.State
+	selectText(t, &states[0], doc, 0, 7)
+	selectText(t, &states[1], doc, 0, 7)
+	idx := 0
+	requests := 0
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			s := &states[idx]
+			idx++
+			return inlineedit.View(s, doc, inlineedit.Options{
+				Embedded: true,
+				Labels:   inlineedit.Labels{Submit: "RunRewrite"},
+				Presets:  []inlineedit.Preset{{Label: "ShortenNow", Instruction: "Shorten"}},
+				OnRequest: func(r inlineedit.Request) {
+					requests++
+					s.Stop()
+				},
+			})
+		},
+		ChurnInternal: func(h *testkit.Harness) {
+			states[0].SetInstruction("Updated draft")
+			h.Frame()
+		},
+		Trigger: func(h *testkit.Harness) {
+			if b, ok := h.AccessByRole(ui.RoleButton, "ShortenNow"); ok && b.Bounds.W > 0 {
+				h.ClickAt(testkit.AccessCenter(b))
+			}
+		},
+		Fires: func() int { return requests },
+	})
 }

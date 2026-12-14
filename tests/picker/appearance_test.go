@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -28,7 +29,7 @@ func TestOLEDSelectKeepsCurrentMarkWhilePointingAtAnotherChoice(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(320), s.Padding(20)).Children(func() {
 					o := picker.SelectOptions{
-						Label:    "Channel",
+						Label:    prop.Str("Channel"),
 						Variant:  form.variant,
 						OnChange: func() { changes++ },
 					}
@@ -106,7 +107,7 @@ func TestOLEDTreeSelectShowsKeyboardFocusSeparatelyFromSelection(t *testing.T) {
 			picker.TreeSelect(selected, &state, []picker.TreeSelectNode{
 				{ID: "a", Label: "Alpha", Selectable: true},
 				{ID: "b", Label: "Beta", Selectable: true},
-			}, picker.TreeSelectOptions{Label: "Project"})
+			}, picker.TreeSelectOptions{Label: prop.Str("Project")})
 		}).Style(s.Width(320), s.Padding(20))
 	}, testkit.WithSize(400, 260), testkit.WithMode(theme.AppearanceBlack))
 	tok := h.Tokens().Peek()

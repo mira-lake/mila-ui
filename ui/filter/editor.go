@@ -13,11 +13,16 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// Labels localizes toolbar actions. Empty labels use library locale defaults.
-type Labels struct{ Add, Clear, Remove, Field, All, Empty, Invalid string }
+// Labels localizes toolbar actions. Nil or empty labels fall back to library
+// locale defaults.
+type Labels struct {
+	Add, Clear, Remove, Field, All, Empty, Invalid prop.Text
+}
 
 // MenuStyle selects field-to-value navigation without changing condition data.
 type MenuStyle uint8
@@ -30,44 +35,21 @@ const (
 	CascadingMenu
 )
 
-// Options configures a controlled, flat AND facet toolbar. Scope identifies the
-// dataset; Revision advances on explicit host replacement, even for equal data.
-// OnChange receives a detached full snapshot on value selection, removal or clear.
-// The host accepts it synchronously. Opening, navigation, dismissal and external
-// updates never emit. Stacked forces the narrow composition; width also adapts.
-// Optional *Func fields override their static counterparts reactively when non-nil.
+// Options configures a controlled, flat AND facet toolbar. OnChange receives a
+// detached full snapshot on value selection, removal or clear (a nil OnChange
+// renders a read-only toolbar). The host accepts it synchronously. Opening,
+// navigation, dismissal and external updates never emit. Stacked forces the
+// narrow composition; width also adapts.
+//
+// Chain .Disabled(...) directly on the returned Element or an ancestor to
+// disable editing, wrap in theme.WithReducedMotion or motion.Adopt to configure
+// reduced motion, and call State.Dismiss() when switching datasets or resetting
+// filters.
 type Options struct {
-	Scope            string
-	ScopeFunc        func() string
-	Revision         uint64
-	RevisionFunc     func() uint64
-	Stacked          bool
-	StackedFunc      func() bool
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-	MenuStyle        MenuStyle
-	MenuStyleFunc    func() MenuStyle
-	Labels           Labels
-	LabelsFunc       func() Labels
-	// StateFunc optionally swaps the bound *State reactively while mounted.
-	StateFunc func() *State
-	// OnChange receives detached condition snapshots; OnChangeFunc overrides
-	// OnChange reactively when non-nil (returning nil enters read-only mode).
-	OnChange     func([]Condition)
-	OnChangeFunc func() func([]Condition)
-}
-
-func resolveLabels(loc string, l Labels) Labels {
-	defaults := [7]string{"filterAddCondition", "filterClearAll", "filterRemove", "filterField", "filterMatchAllConditions", "filterNoConditions", "filterNeedsAttention"}
-	ptrs := [7]*string{&l.Add, &l.Clear, &l.Remove, &l.Field, &l.All, &l.Empty, &l.Invalid}
-	for i, p := range ptrs {
-		if *p == "" {
-			*p = i18n.TextFor(loc, defaults[i], nil)
-		}
-	}
-	return l
+	Stacked   bool
+	MenuStyle MenuStyle
+	Labels    Labels
+	OnChange  func([]Condition)
 }
 
 func localizedIssue(loc string, issue *filtercore.Issue) string {
@@ -89,38 +71,34 @@ func rowHintText(loc string, r filtercore.Row) string {
 }
 
 type sourceStamp struct {
-	st       *State
-	scope    string
-	revision uint64
-	epoch    uint64
+	st         *State
+	dismissGen uint64
+	epoch      uint64
 }
 
 type filterEnv struct {
-	c               *ui.Context
-	s               *State
-	root            ui.Element
-	addSlot         *overlay.AnchorSlot
-	probe           *paintutil.HostProbe
-	tokens          ui.Reader[*theme.Tokens]
-	rtl             ui.Reader[bool]
-	reduced         ui.Reader[bool]
-	openSig         *ui.Signal[bool]
-	suppressExitSig *ui.Signal[bool]
-	menuVer         *ui.Signal[uint64]
-	dataVer         *ui.Signal[uint64]
-	sourceEpochSig  *ui.Signal[uint64]
+	c                 *ui.Context
+	s                 *State
+	root              ui.Element
+	rootSentinel      ui.Element
+	addSlot           *overlay.AnchorSlot
+	tokens            ui.Reader[*theme.Tokens]
+	effectiveDisabled ui.Reader[bool]
+	rtl               ui.Reader[bool]
+	reduced           ui.Reader[bool]
+	openSig           *ui.Signal[bool]
+	suppressExitSig   *ui.Signal[bool]
+	menuVer           *ui.Signal[uint64]
+	dataVer           *ui.Signal[uint64]
 
-	readState       func() *State
-	readConditions  func() []Condition
-	readFields      func() []Field
-	readScope       func() string
-	readRevision    func() uint64
-	readLabels      func() Labels
-	readOnChange    func() func([]Condition)
-	readOwnDisabled func() bool
-	readNarrow      func() bool
-	readCascade     func() bool
-	readHidden      func() bool
+	readConditions func() []Condition
+	readFields     func() []Field
+	labels         Labels
+	onChange       func([]Condition)
+	menuStyle      MenuStyle
+	readNarrow     func() bool
+	readCascade    func() bool
+	readHidden     func() bool
 
 	condsSnap      []Condition
 	fieldsSnap     []Field
@@ -136,10 +114,9 @@ type filterEnv struct {
 
 func (env *filterEnv) captureSource() sourceStamp {
 	return sourceStamp{
-		st:       env.s,
-		scope:    ui.Untrack(env.readScope),
-		revision: ui.Untrack(env.readRevision),
-		epoch:    env.s.core.SourceEpoch,
+		st:         env.s,
+		dismissGen: env.s.dismissGen,
+		epoch:      env.s.core.SourceEpoch,
 	}
 }
 
@@ -152,13 +129,10 @@ func (env *filterEnv) captureConditions() func() bool {
 }
 
 func (env *filterEnv) sourceMatches(stamp sourceStamp) bool {
-	if !env.alive || env.s != stamp.st {
+	if !env.alive || env.s != stamp.st || env.s.env != env {
 		return false
 	}
-	if env.readState != nil && ui.Untrack(env.readState) != stamp.st {
-		return false
-	}
-	if ui.Untrack(env.readScope) != stamp.scope || ui.Untrack(env.readRevision) != stamp.revision {
+	if env.s.dismissGen != stamp.dismissGen {
 		return false
 	}
 	return env.s.core.SourceEpoch == stamp.epoch
@@ -168,16 +142,19 @@ func (env *filterEnv) locale() string {
 	return i18n.ResolveLocaleIn(env.c)
 }
 
-func (env *filterEnv) resolvedLabels() Labels {
-	return resolveLabels(env.locale(), env.readLabels())
+func (env *filterEnv) label(p prop.Text, key string) string {
+	if txt := prop.ReadText(p); txt != "" {
+		return txt
+	}
+	return i18n.TextFor(env.locale(), key, nil)
 }
 
 func (env *filterEnv) isDisabled() bool {
-	return env.readOwnDisabled() || env.probe.Get()
+	return env.effectiveDisabled.Get()
 }
 
 func (env *filterEnv) isDisabledNow() bool {
-	return ui.Untrack(env.readOwnDisabled) || env.probe.IsDisabledSync()
+	return !env.root.Valid() || paintutil.DisabledNow(env.root, env.rootSentinel)
 }
 
 func (env *filterEnv) isAddDisabled() bool {
@@ -190,7 +167,7 @@ func (env *filterEnv) isAddDisabledNow() bool {
 }
 
 func (env *filterEnv) canChange() bool {
-	return env.readOnChange() != nil
+	return env.onChange != nil
 }
 
 func (env *filterEnv) bumpMenu() {
@@ -211,6 +188,18 @@ func (env *filterEnv) registerRemoveButton(key filtercore.ConditionKey, el ui.El
 func (env *filterEnv) unregisterRemoveButton(key filtercore.ConditionKey, el ui.Element) {
 	if cur, ok := env.removeBtns[key]; ok && cur == el {
 		delete(env.removeBtns, key)
+	}
+}
+
+func (env *filterEnv) handleDismiss() {
+	wasOpen := env.openSig.Peek()
+	liveConds := readers.UntrackValue(env.readConditions)
+	cc := conditionCatalog(liveConds)
+	env.s.core.Sync("", env.s.dismissGen, &cc)
+	env.s.core.FocusAdd = false
+	env.s.core.FocusRemove = filtercore.ConditionKey{}
+	if wasOpen {
+		env.closeMenu(true, !env.isAddDisabledNow() && !ui.Untrack(env.readHidden))
 	}
 }
 
@@ -273,8 +262,7 @@ func (env *filterEnv) emit(next []Condition, announcement string, focusRemove fi
 	if !env.sourceMatches(stamp) {
 		return
 	}
-	onChange := readers.UntrackValue(env.readOnChange)
-	if onChange == nil || !env.s.core.CanEmit(stamp.epoch, env.isDisabledNow(), env.c.WindowHidden().Peek()) {
+	if env.onChange == nil || !env.s.core.CanEmit(stamp.epoch, env.isDisabledNow(), env.c.WindowHidden().Peek()) {
 		return
 	}
 	addFocusable := false
@@ -296,7 +284,7 @@ func (env *filterEnv) emit(next []Condition, announcement string, focusRemove fi
 		}
 		env.s.core.FocusAdd = false
 	}
-	onChange(next)
+	env.onChange(next)
 	// After synchronous host adoption, apply FocusRemove if the surviving
 	// neighbor remove button is mounted; otherwise fall back to Add trigger.
 	if env.alive && !env.isDisabledNow() && !ui.Untrack(env.readHidden) {
@@ -337,7 +325,7 @@ func (env *filterEnv) removeCondition(key filtercore.ConditionKey, fieldLabel st
 	if fieldLabel == "" {
 		fieldLabel = key.ID
 	}
-	env.emit(fromCoreConditions(next), env.resolvedLabels().Remove+": "+fieldLabel, neighbor, stamp)
+	env.emit(fromCoreConditions(next), env.label(env.labels.Remove, "filterRemove")+": "+fieldLabel, neighbor, stamp)
 }
 
 // Editor renders controlled finite facets with click-through or cascading menus.
@@ -347,10 +335,9 @@ func (env *filterEnv) removeCondition(key filtercore.ConditionKey, fieldLabel st
 // Back, Escape and outside dismissal never change conditions. Fields use finite
 // Choice options and a host-selected fixed operator. Legacy text, date and
 // multi-value conditions remain visible and removable without conversion.
-// Keep one stable *State per mounted instance. Passing a nil state (with nil
-// StateFunc) panics.
+// Keep one stable *State per mounted instance. Passing a nil state panics.
 func Editor[C ui.ListValue[Condition], F ui.ListValue[Field]](st *State, conditions C, fields F, o Options) ui.Element {
-	if st == nil && o.StateFunc == nil {
+	if st == nil {
 		panic("filter: Editor requires a non-nil *State")
 	}
 	readConds, condsDyn, _ := readers.InitialList[Condition](conditions)
@@ -358,61 +345,24 @@ func Editor[C ui.ListValue[Condition], F ui.ListValue[Field]](st *State, conditi
 	return mountEditor(st, readConds, condsDyn, readFields, fieldsDyn, o)
 }
 
-func mountEditor(st *State, readConds func() []Condition, condsDyn bool, readFields func() []Field, fieldsDyn bool, o Options) ui.Element {
-	// Keep the publicly returned outer shell free of internal Disabled bindings
-	// so a caller chaining outer.Disabled(true) is never cleared when internal
-	// DisabledFunc toggles back to false.
-	host := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0)).DimDisabled(false)
-	outerProbe := paintutil.ObserveHost(host)
-	if o.StateFunc == nil {
-		host.Children(func() {
-			buildEditor(st, nil, readConds, condsDyn, readFields, fieldsDyn, o, outerProbe)
-		})
-		return host
-	}
-
-	readState := o.StateFunc
-	host.Children(func() {
-		ui.DynamicOn(readState, func(active *State) {
-			if active == nil {
-				return
-			}
-			localOpts := o
-			localOpts.StateFunc = nil
-			buildEditor(active, readState, readConds, condsDyn, readFields, fieldsDyn, localOpts, outerProbe)
-		})
-	})
-	return host
-}
-
-func buildEditor(
+func mountEditor(
 	st *State,
-	readState func() *State,
 	readConds func() []Condition,
 	condsDyn bool,
 	readFields func() []Field,
 	fieldsDyn bool,
 	o Options,
-	outerProbe *paintutil.HostProbe,
 ) ui.Element {
 	c := ui.Current()
 	winSize := c.Size()
 	winHidden := c.WindowHidden()
-
-	readScope, scopeDyn, initScope := readers.InitialString(o.Scope, o.ScopeFunc)
-	readRevision, revDyn, initRev := readers.Initial(o.Revision, o.RevisionFunc)
-	readStacked, _, _ := readers.InitialBool(o.Stacked, o.StackedFunc)
-	readOwnDisabled, ownDisDyn, initOwnDis := readers.InitialBool(o.Disabled, o.DisabledFunc)
-	readMenuStyle, _, _ := readers.Initial(o.MenuStyle, o.MenuStyleFunc)
-	readLabels, _, _ := readers.Initial(o.Labels, o.LabelsFunc)
-	readOnChange, _ := onChangeOverride(o.OnChange, o.OnChangeFunc)
-	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := motion.Reduced(false)
 
 	initConds := readers.UntrackValue(readConds)
 	initFields := readers.UntrackValue(readFields)
 	initCC := conditionCatalog(initConds)
-	st.core.Sync(initScope, initRev, &initCC)
-	st.core.SyncMenuStyle(filtercore.MenuStyle(readers.UntrackValue(readMenuStyle)), winSize.Peek().Width, false)
+	st.core.Sync("", st.dismissGen, &initCC)
+	st.core.SyncMenuStyle(filtercore.MenuStyle(o.MenuStyle), winSize.Peek().Width, false)
 
 	env := &filterEnv{
 		c:               c,
@@ -423,45 +373,33 @@ func buildEditor(
 		suppressExitSig: ui.NewSignal(false).OwnedWrite(),
 		menuVer:         ui.NewSignal[uint64](0).OwnedWrite(),
 		dataVer:         ui.NewSignal[uint64](0).OwnedWrite(),
-		sourceEpochSig:  ui.NewSignal(st.core.SourceEpoch).OwnedWrite(),
-		readState:       readState,
 		readConditions:  readConds,
 		readFields:      readFields,
-		readScope:       readScope,
-		readRevision:    readRevision,
-		readLabels:      readLabels,
-		readOnChange:    readOnChange,
-		readOwnDisabled: readOwnDisabled,
+		labels:          o.Labels,
+		onChange:        o.OnChange,
+		menuStyle:       o.MenuStyle,
 		condsSnap:       cloneConditions(initConds),
 		fieldsSnap:      cloneFields(initFields),
 		alive:           true,
 	}
+	st.env = env
 
 	root := ui.Box().
 		Role(ui.RoleGroup).
-		Label(func() string { return env.resolvedLabels().All }).
+		Label(func() string { return env.label(env.labels.All, "filterMatchAllConditions") }).
 		Style(
 			s.Width(s.Fill),
 			s.MinWidth(0),
 			s.BorderWidth(theme.BorderWidthBase),
 			s.Overflow(s.Clip),
 		)
-	if ownDisDyn {
-		root.Disabled(readOwnDisabled)
-	} else if initOwnDis {
-		root.Disabled(true)
-	}
 	env.root = root
-
-	probe := outerProbe
-	if probe == nil {
-		probe = paintutil.NewHostProbe(true, readOwnDisabled, nil)
-		probe.Attach(root)
-	}
-	env.probe = probe
-	env.tokens = probe.Tokens()
+	env.tokens = paintutil.ObserveTheme(root)
+	env.effectiveDisabled = paintutil.EffectiveDisabled(root)
+	env.rootSentinel = paintutil.DisabledProbe(root)
 	env.rtl = mount.WatchRTL(c, root)
-	ui.Watch(probe.Get, func(disabled, prev bool) {
+
+	ui.Watch(env.effectiveDisabled.Get, func(disabled, prev bool) {
 		if !env.alive || !disabled || prev {
 			return
 		}
@@ -473,8 +411,7 @@ func buildEditor(
 	// Track layout width cleanly via native Element.Size() without DrawOver loops.
 	rootSize := root.Size()
 	narrowMemo := ui.NewMemo(func() bool {
-		stacked := readStacked()
-		return filtercore.IsNarrow(stacked, rootSize.Get().Width)
+		return filtercore.IsNarrow(o.Stacked, rootSize.Get().Width)
 	})
 	env.readNarrow = narrowMemo.Get
 
@@ -492,9 +429,8 @@ func buildEditor(
 
 	// Effective menu style switches between CascadingMenu (>= 800 DIP) and ClickMenu (< 800 DIP).
 	cascadeMemo := ui.NewMemo(func() bool {
-		req := filtercore.MenuStyle(readMenuStyle())
 		w := winSize.Get().Width
-		return req == filtercore.CascadingMenu && w >= 800
+		return filtercore.MenuStyle(o.MenuStyle) == filtercore.CascadingMenu && w >= 800
 	})
 	env.readCascade = cascadeMemo.Get
 
@@ -523,7 +459,7 @@ func buildEditor(
 		return s.Of(attrs...)
 	}))
 
-	// Sync menu style transitions (window resize across 800 DIP or MenuStyleFunc toggle).
+	// Sync menu style transitions (window resize across 800 DIP).
 	firstStyle := true
 	ui.Watch(cascadeMemo.Get, func(isCascade, _ bool) {
 		if !env.alive {
@@ -534,9 +470,8 @@ func buildEditor(
 			return
 		}
 		wasOpen := env.openSig.Peek()
-		req := filtercore.MenuStyle(readers.UntrackValue(readMenuStyle))
 		w := winSize.Peek().Width
-		env.s.core.SyncMenuStyle(req, w, wasOpen)
+		env.s.core.SyncMenuStyle(filtercore.MenuStyle(o.MenuStyle), w, wasOpen)
 		if wasOpen {
 			oldAdd := env.addSlot.Peek()
 			env.closeMenu(true, false)
@@ -593,24 +528,18 @@ func buildEditor(
 		}
 	})
 
-	// Synchronize host scope, revision, conditions, and fields.
-	hasReactiveSource := condsDyn || fieldsDyn || scopeDyn || revDyn
-	if hasReactiveSource {
-		type syncSnap struct {
-			scope    string
-			revision uint64
-			conds    []Condition
-			fields   []Field
-		}
-		firstSync := true
-		readers.WatchFunc(func() syncSnap {
-			return syncSnap{
-				scope:    readScope(),
-				revision: readRevision(),
-				conds:    readConds(),
-				fields:   readFields(),
-			}
-		}, func(next, _ syncSnap) {
+	// Synchronize reactive host conditions and fields.
+	if condsDyn || fieldsDyn {
+		var (
+			firstSync = true
+			syncRev   uint64
+		)
+		readers.WatchUint64(func() uint64 {
+			_ = readConds()
+			_ = readFields()
+			syncRev++
+			return syncRev
+		}, func(_, _ uint64) {
 			if !env.alive {
 				return
 			}
@@ -618,6 +547,9 @@ func buildEditor(
 				firstSync = false
 				return
 			}
+			nextConds := readers.UntrackValue(readConds)
+			nextFields := readers.UntrackValue(readFields)
+
 			wasOpen := env.openSig.Peek()
 			wasFocusInRoot := ui.Untrack(root.FocusWithin)
 			addEl := env.addSlot.Peek()
@@ -631,16 +563,13 @@ func buildEditor(
 				}
 			}
 
-			cc := conditionCatalog(next.conds)
-			conditionsEdited, sourceChanged := env.s.core.Sync(next.scope, next.revision, &cc)
-			env.condsSnap = cloneConditions(next.conds)
-			env.fieldsSnap = cloneFields(next.fields)
-			env.sourceEpochSig.Set(env.s.core.SourceEpoch)
+			cc := conditionCatalog(nextConds)
+			conditionsEdited, sourceChanged := env.s.core.Sync("", env.s.dismissGen, &cc)
+			env.condsSnap = cloneConditions(nextConds)
+			env.fieldsSnap = cloneFields(nextFields)
 
 			if sourceChanged || conditionsEdited {
 				if wasOpen {
-					// If host reset scope/revision while the menu held focus,
-					// return focus to the Add trigger after closing.
 					env.closeMenu(true, sourceChanged && !env.isAddDisabledNow() && !ui.Untrack(env.readHidden))
 				}
 			}
@@ -676,7 +605,7 @@ func buildEditor(
 				}
 				env.s.core.FocusAdd = false
 			}
-		}, nil)
+		})
 	}
 
 	// Render chips + trailing action buttons (Add trigger + optional Clear all).
@@ -760,31 +689,38 @@ func buildEditor(
 					},
 					Icon: icons.Plus,
 				}
-				addLabelFn := func() string { return env.resolvedLabels().Add }
+				addLabelFn := func() string { return env.label(env.labels.Add, "filterAddCondition") }
+				addNoFields := func() bool {
+					_ = env.dataVer.Get()
+					return len(env.fieldsSnap) == 0
+				}
+				addDisabledMemo := ui.NewMemo(func() bool { return env.isAddDisabled() })
 
-				addDisabled := func() bool { return env.isAddDisabled() }
 				if isCascade {
 					m := ui.MenuBase(env.openSig)
-					add := button.StyleButton(m.Trigger, addOpts.Style).Disabled(addDisabled).Label(addLabelFn)
+					add := button.StyleButton(m.Trigger, addOpts.Style).Disabled(addNoFields).Label(addLabelFn)
 					button.RenderContent(add, addLabelFn, addOpts)
 					addStyleFn(add)
 					env.addSlot.Bind(add)
 
 					overlay.WatchAnchorWith(add, overlay.WatchAnchorOptions{
 						Open:     env.openSig,
-						Disabled: ui.NewMemo(env.isAddDisabled),
+						Disabled: addDisabledMemo,
 						Discard:  func() { env.closeMenu(true, false) },
 					})
 					mountCascadingPopup(env, m)
 					return
 				}
 
-				add := button.Button(addLabelFn, addOpts).Disabled(addDisabled)
+				add := button.Button(addLabelFn, addOpts).Disabled(addNoFields)
 				addStyleFn(add)
 				add.HasPopup(ui.PopupMenu).Expanded(env.openSig.Get)
 				env.addSlot.Bind(add)
 
-				addBlocked := mount.GuardSelfRelease(add, env.probe)
+				addBlocked := mount.GuardTargetRelease(add, nil, func() func() bool {
+					stamp := env.captureSource()
+					return func() bool { return env.sourceMatches(stamp) }
+				})
 				add.OnClick(func() {
 					if addBlocked() || env.isAddDisabledNow() || ui.Untrack(env.readHidden) {
 						return
@@ -812,7 +748,7 @@ func buildEditor(
 
 				available := overlay.WatchAnchorWith(add, overlay.WatchAnchorOptions{
 					Open:     env.openSig,
-					Disabled: ui.NewMemo(env.isAddDisabled),
+					Disabled: addDisabledMemo,
 					Discard:  func() { env.closeMenu(true, false) },
 				})
 				mountClickMenu(env, add, available)
@@ -823,17 +759,14 @@ func buildEditor(
 				return len(env.condsSnap) > 0
 			})
 			ui.Show(hasCondsMemo, func() {
-				clearDisabled := func() bool {
-					return env.isDisabled() || !env.canChange()
-				}
 				clearBtn := button.Button(func() string {
-					return env.resolvedLabels().Clear
+					return env.label(env.labels.Clear, "filterClearAll")
 				}, button.Options{
 					Style: button.Style{
 						Size:    button.Small,
 						Variant: button.Quiet,
 					},
-				}).Disabled(clearDisabled).Style(
+				}).Style(
 					s.Height(filterControlHeight),
 					s.Padding(0, 8),
 					s.Dynamic(func() s.Attr {
@@ -843,12 +776,15 @@ func buildEditor(
 							s.FontSize(tok.Typography.Caption),
 							s.TextColor(tok.Text.Muted),
 						}
-						if !clearDisabled() {
+						if !env.isDisabled() && env.canChange() {
 							attrs = append(attrs, s.Hover(s.TextColor(tok.Text.Primary)))
 						}
 						return s.Of(attrs...)
 					}),
 				)
+				if !env.canChange() {
+					clearBtn.Disabled(true)
+				}
 				env.clearBtn = clearBtn
 				ui.OnCleanup(func() {
 					if env.clearBtn == clearBtn {
@@ -856,13 +792,13 @@ func buildEditor(
 					}
 				})
 
-				clearBlocked := mount.GuardTargetRelease(clearBtn, env.probe, env.captureConditions)
+				clearBlocked := mount.GuardTargetRelease(clearBtn, nil, func() func() bool { return env.captureConditions() })
 				clearBtn.OnClick(func() {
-					if clearBlocked() || env.isDisabledNow() || !ui.Untrack(env.canChange) {
+					if clearBlocked() || env.isDisabledNow() || !env.canChange() {
 						return
 					}
 					stamp := env.captureSource()
-					env.emit(nil, env.resolvedLabels().Clear, filtercore.ConditionKey{}, stamp)
+					env.emit(nil, env.label(env.labels.Clear, "filterClearAll"), filtercore.ConditionKey{}, stamp)
 				})
 			})
 		})
@@ -877,12 +813,15 @@ func buildEditor(
 			env.clickPanel.Style(ui.Animate(nil), s.Exit())
 		}
 		env.openSig.Set(false)
+		env.rootSentinel = ui.Element{}
 		env.clickPanel = ui.Element{}
 		env.clearBtn = ui.Element{}
 		env.condsSnap = nil
 		env.fieldsSnap = nil
 		env.removeBtns = nil
-		st.id = 0
+		if st.env == env {
+			st.env = nil
+		}
 		st.core.ResetOnUnmount()
 	})
 

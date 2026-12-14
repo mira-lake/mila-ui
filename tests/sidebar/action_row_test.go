@@ -23,9 +23,7 @@ func TestActionRowBehaviorAndModes(t *testing.T) {
 			ui.Column().Style(s.Width(240), s.Padding(8)).Children(func() {
 
 				sidebar.ActionRow("新会话", icons.SquarePen(), sidebar.ActionRowOptions{
-					SelectedFunc: func() bool { data.track(); return selected },
-					DisabledFunc: func() bool { data.track(); return disabled },
-					Tooltip:      "新建会话",
+					Selected: func() bool { data.track(); return selected },
 					Trailing: func() {
 						ui.Text("Ctrl+N").Style(s.SingleLine(true))
 					},
@@ -34,7 +32,7 @@ func TestActionRowBehaviorAndModes(t *testing.T) {
 						selected = !selected
 						data.refresh()
 					},
-				})
+				}).Tooltip("新建会话").Disabled(func() bool { data.track(); return disabled })
 			})
 		}, testkit.WithoutTheme(), testkit.WithSize(280, 120)).Tester
 

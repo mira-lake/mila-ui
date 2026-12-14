@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 )
 
@@ -17,7 +18,7 @@ func TestSidebarMovingGuides(t *testing.T) {
 			t.Run(fmt.Sprintf("rtl=%t/reduced=%t", rtl, reduced), func(t *testing.T) {
 				remove := ui.NewSignal(false)
 				h := testkit.New(t, func() {
-					sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+					sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
 						children := []sidebar.SidebarNode{{ID: "a", Label: "One"}, {ID: "b", Label: "Two"}}
 						if remove.Get() {
 							children = children[1:]
@@ -25,12 +26,12 @@ func TestSidebarMovingGuides(t *testing.T) {
 						return []sidebar.SidebarNode{
 							{ID: "first", Label: "First", Expanded: true, Children: children},
 							{ID: "next", Label: "Next", Children: []sidebar.SidebarNode{{ID: "c", Label: "Three"}}},
-						}, sidebar.Options{
-							TreeGuides: true, SelectedID: "b", AnimateChanges: true,
-							GuideRowHeight: 34, GuideGroupGap: 6, ReduceMotion: reduced,
 						}
+					}, sidebar.Options{
+						TreeGuides: true, SelectedID: prop.Str("b"), AnimateChanges: true,
+						GuideRowHeight: 34, GuideGroupGap: 6,
 					}).Style(s.Width(280), s.Height(310), s.Translate(8, 6))
-				}, testkit.WithSize(300, 330))
+				}, testkit.WithSize(300, 330), testkit.WithReduceMotion(reduced))
 				if rtl {
 					h.SetDirection(ui.RightToLeft)
 				}

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/badge"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
@@ -34,17 +35,16 @@ func TestToolbarInheritedDisabledFace(t *testing.T) {
 						{ID: "send", Label: "Send", Variant: toolbar.VariantPrimary, Pinned: true},
 						{ID: "read", Label: "Read recent updates", Badge: &badge.Item{Dot: true}},
 					}}}, toolbar.Options{
-						Width:        285,
-						MoreLabel:    "More",
-						DisabledFunc: func() bool { return !inherited.Get() },
-						ReduceMotion: true,
-					})
+						Width:     285,
+						MoreLabel: prop.Str("More"),
+					}).Disabled(func() bool { return !inherited.Get() })
 				})
 				if late {
 					parent.Disabled(inherited)
 				}
-			}, testkit.WithSize(440, 140))
+			}, testkit.WithSize(440, 140), testkit.WithReduceMotion(true))
 			tt := h.Tester
+			tt.Frame()
 			mustAccess(t, tt, ui.RoleToggleButton, "Pin")
 			mustAccess(t, tt, ui.RoleSwitch, "Sync")
 			mustAccess(t, tt, ui.RoleButton, "Send")
@@ -71,9 +71,9 @@ func TestToolbarControlsAvailableAfterHiddenLayout(t *testing.T) {
 		ui.Column().Hidden(hidden).Children(func() {
 			toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{
 				{ID: "pin", Label: "Pin", Checked: checked},
-			}}}, toolbar.Options{Width: 240, ReduceMotion: true})
+			}}}, toolbar.Options{Width: 240})
 		})
-	}, testkit.WithSize(320, 140))
+	}, testkit.WithSize(320, 140), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	hidden.Set(true)
 	tt.Frame()

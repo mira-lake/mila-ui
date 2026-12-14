@@ -15,12 +15,16 @@ func stateLineTop(d *editor.DiffState) func(diffviewercore.Side, int) float64 {
 	return func(side diffviewercore.Side, line int) float64 { return d.LineTop(fromCoreSide(side), line) }
 }
 
+func sameHunkBarGeometry(a, b *diffviewercore.HunkBarGeometry) bool {
+	return a == b || (a != nil && b != nil && *a == *b)
+}
+
 type hunkOverlay struct {
 	render         func(ui.Element, *editor.DiffHunkActions)
 	observed       *editor.DiffHunkActions
 	state          diffviewercore.HunkBarState
 	target         *ui.Signal[*editor.DiffHunkActions]
-	geometry       *ui.Signal[diffviewercore.HunkBarGeometry]
+	geometry       *ui.Signal[*diffviewercore.HunkBarGeometry]
 	grace          *overlay.LeaveGrace
 	bar            ui.Element
 	pending, hover bool
@@ -65,7 +69,7 @@ func (v *viewer) observeHunk(el ui.Element, a *editor.DiffHunkActions) {
 func (v *viewer) hunkBar() {
 	h := &v.hunk
 	h.target = ui.NewSignal[*editor.DiffHunkActions](nil)
-	h.geometry = ui.NewSignal(diffviewercore.HunkBarGeometry{})
+	h.geometry = ui.NewSignalFunc(&diffviewercore.HunkBarGeometry{}, sameHunkBarGeometry)
 	h.grace = overlay.NewLeaveGrace()
 	h.state.Clear()
 	hidden := v.c.WindowHidden()
@@ -76,15 +80,23 @@ func (v *viewer) hunkBar() {
 			h.clear()
 		}
 	})
-	type owner struct {
-		observation
-		revision uint64
-		layout   editor.DiffLayout
-	}
-	readers.WatchSnapshot(func() owner {
+	var (
+		lastObsGen uint64
+		lastRev    uint64
+		lastLayout editor.DiffLayout
+		revGen     uint64
+		revInit    bool
+	)
+	readers.WatchUint64(func() uint64 {
 		cfg := v.config.Get()
-		return owner{*v.observed.Get(), cfg.revision, cfg.layout}
-	}, func(_, _ owner) { h.clear() })
+		obsGen := v.observed.Get().gen
+		if !revInit || obsGen != lastObsGen || cfg.revision != lastRev || cfg.layout != lastLayout {
+			revInit = true
+			lastObsGen, lastRev, lastLayout = obsGen, cfg.revision, cfg.layout
+			revGen++
+		}
+		return revGen
+	}, func(_, _ uint64) { h.clear() })
 	ui.DynamicOn(h.target.Get, func(a *editor.DiffHunkActions) {
 		if a == nil {
 			return
@@ -132,7 +144,7 @@ func (v *viewer) hunkBar() {
 		// A completed comparison can have the same native notification key
 		// as the pending state. The native invalidation still paints this frame.
 		refresh := v.observed.Peek().comparing && !d.Comparing()
-		if ui.Untrack(v.controls) {
+		if v.o.Controls {
 			stats := &v.stats
 			idx, inside := -1, false
 			if stats.Count > 0 && !stats.Comparing {
@@ -142,7 +154,7 @@ func (v *viewer) hunkBar() {
 				}
 			}
 			nav := diffviewercore.ComputeHunkNav(true, stats.Comparing, stats.Count, idx, inside)
-			refresh = refresh || v.nav.Peek() != nav
+			refresh = refresh || *v.nav.Peek() != nav
 		}
 		if h.pending {
 			return
@@ -163,8 +175,9 @@ func (v *viewer) hunkBar() {
 			if v.observed.Peek().comparing && !d.Comparing() {
 				v.publish()
 			}
-			if v.controls() {
-				v.nav.Set(v.navigation())
+			if v.o.Controls {
+				nav := v.navigation()
+				v.nav.Set(&nav)
 			}
 			v.syncBar()
 		})
@@ -200,7 +213,7 @@ func (v *viewer) syncBar() {
 		h.clear()
 		return
 	}
-	h.geometry.Set(g)
+	h.geometry.Set(&g)
 	if a != nil {
 		h.grace.Reset()
 		if prev := h.target.Peek(); prev == nil || prev.Index != a.Index || prev.Hunk != a.Hunk {
@@ -209,7 +222,7 @@ func (v *viewer) syncBar() {
 	} else if h.bar.Valid() && (h.bar.FocusWithin() || h.hover) {
 		h.grace.Reset()
 	} else if !h.grace.Active() {
-		h.grace.Start(overlay.HoverPanelCloseDelay, h.clear)
+		h.grace.Start(overlay.HoverPanelCloseDelay, func() { h.clear() })
 	}
 }
 
@@ -221,7 +234,7 @@ func (v *viewer) defaultHunk(bar ui.Element, a *editor.DiffHunkActions) {
 		}{{"diffRevert", "diffRevertHint", a.Revert}, {"diffKeep", "diffKeepHint", a.Keep}} {
 			b := button.Button(label(item.text), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).
 				Style(s.Height(20), s.Padding(0, 6), theme.Style(func(tok *theme.Tokens) s.Attr { return s.FontSize(tok.Typography.Micro) })).KeepFocus().Tooltip(label(item.hint))
-			bindAction(b, v.config.Peek, func() {
+			bindAction(b, v.dis, v.config.Peek, func() {
 				d, h := v.d, &v.hunk
 				if !v.live() || h.target.Peek() != a || !d.HunkActions || h.state.OldVer != d.Old.Version() || h.state.NewVer != d.New.Version() {
 					return

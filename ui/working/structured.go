@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -195,38 +196,39 @@ func splitDetails(metrics []Metric) *detailSections {
 	return result
 }
 
-func structuredDetails(opts ui.Reader[MetricsOptions], locale string, open, basisOpen *ui.Signal[bool]) {
-	sections := ui.NewMemo(func() *detailSections { return splitDetails(opts.Get().Snapshot.Metrics) })
+func structuredDetails(src metricsSource, locale string, open, basisOpen *ui.Signal[bool]) {
+	sections := ui.NewMemo(func() *detailSections { return splitDetails(src.snapshot().Metrics) })
 	muted := theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted)) })
 	micro := theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Micro), s.TextColor(t.Text.Muted)) })
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Justify(s.SpaceBetween), s.Align(s.Start), s.Gap(theme.SpaceControl)).Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(theme.SpaceHairline)).Children(func() {
-			ui.Text(i18n.TextFor(locale, "metricsRound", map[string]any{"round": opts.Peek().Snapshot.Ref.Round})).Style(s.FontWeight(600), theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Body), s.TextColor(t.Text.Primary)) }))
+			ui.Text(i18n.TextFor(locale, "metricsRound", map[string]any{"round": src.peekSnapshot().Ref.Round})).Style(s.FontWeight(600), theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Body), s.TextColor(t.Text.Primary)) }))
 			ui.Show(func() bool { return sections.Get().subtitle != "" }, func() {
 				ui.Text(func() string { return sections.Get().subtitle }).Style(muted).Selectable()
 			})
 		})
 		ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceInline)).Children(func() {
-			ui.Show(func() bool { return opts.Get().Snapshot.Outcome != "" }, func() {
-				ui.Text(func() string { return opts.Get().Snapshot.Outcome }).Style(muted, s.SingleLine(true))
+			ui.Show(func() bool { return src.snapshot().Outcome != "" }, func() {
+				ui.Text(func() string { return src.snapshot().Outcome }).Style(muted, s.SingleLine(true))
 			})
 			closeButton := button.IconButton(i18n.TextFor(locale, "metricsClose", nil), icons.X(), button.Style{Size: button.Small, Variant: button.Quiet}).
 				Style(s.Size(22), s.MinHeight(22), muted, theme.Style(func(t *theme.Tokens) s.Attr {
 					return s.Of(s.Hover(s.TextColor(t.Text.Primary)), s.Pressed(s.TextColor(t.Text.Primary)))
 				}))
-			detailAction(closeButton, func() { open.Set(false) })
+			detailAction(closeButton, nil, func() { open.Set(false) })
 		})
 	})
 	forMetrics := func(ids func() []string, render func(func() Metric)) {
-		ui.For(ids, func(id string) string { return id }, func(id string) {
-			item := readers.Memo(func() Metric {
+		mount.ForStrings(ids, func(id string) {
+			item := ui.NewMemoFunc(func() *Metric {
 				s := sections.Get()
 				if i, ok := s.byID[id]; ok {
-					return s.metrics[i]
+					m := s.metrics[i]
+					return &m
 				}
-				return Metric{}
-			})
-			render(item.Get)
+				return &Metric{}
+			}, func(a, b *Metric) bool { return *a == *b })
+			render(func() Metric { return *item.Get() })
 		})
 	}
 	heroes := func() []string { return sections.Get().heroes }
@@ -250,15 +252,15 @@ func structuredDetails(opts ui.Reader[MetricsOptions], locale string, open, basi
 	render := func(read func() Metric) { detailRow(read, false) }
 	forMetrics(func() []string { return sections.Get().hit }, render)
 	ui.Show(func() bool {
-		snap := opts.Get().Snapshot
+		snap := src.snapshot()
 		return len(sections.Get().rest) > 0 || snap.RequestCount != "" || snap.SpeedBasis != ""
 	}, func() {
 		ui.Column().Style(detailDivider(), s.Gap(theme.SpaceInline)).Children(func() {
 			forMetrics(func() []string { return sections.Get().rest }, render)
-			basisMetadata(opts, locale, basisOpen)
+			basisMetadata(src, locale, basisOpen)
 		})
 	})
-	ui.Show(func() bool { snap := opts.Get().Snapshot; return snap.Source != "" || snap.Observed != "" }, func() {
+	ui.Show(func() bool { snap := src.snapshot(); return snap.Source != "" || snap.Observed != "" }, func() {
 		ui.Column().Style(detailDivider(), s.Gap(theme.SpaceMicro)).Children(func() {
 			field := func(name string, read func() string) {
 				ui.Show(func() bool { return read() != "" }, func() {
@@ -271,8 +273,8 @@ func structuredDetails(opts ui.Reader[MetricsOptions], locale string, open, basi
 					})
 				})
 			}
-			field("metricsSource", func() string { return opts.Get().Snapshot.Source })
-			field("metricsObserved", func() string { return opts.Get().Snapshot.Observed })
+			field("metricsSource", func() string { return src.snapshot().Source })
+			field("metricsObserved", func() string { return src.snapshot().Observed })
 		})
 	})
 }

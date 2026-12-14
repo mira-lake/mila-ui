@@ -132,16 +132,16 @@ func renderQuotaPoolIndicatorShowcase(d *quotaPoolIndicatorDemo, variant quotapo
 				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(16), s.Align(s.Center)).Children(func() {
 					if variant == quotapool.VariantCornerBadge {
 						ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-							toggle.Switch(d.ShowPercent, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldShowPercent")})
+							toggle.Switch(d.ShowPercent, toggle.SwitchOptions{Label: prop.Str(quotaPoolCopy(locale, "FieldShowPercent"))})
 							ui.Text(quotaPoolCopy(locale, "FieldShowPercent")).Style(paintutil.CaptionSize(theme.TokensOf()))
 						})
 					}
 					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-						toggle.Switch(d.HasSecondary, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldSecondaryRing")})
+						toggle.Switch(d.HasSecondary, toggle.SwitchOptions{Label: prop.Str(quotaPoolCopy(locale, "FieldSecondaryRing"))})
 						ui.Text(quotaPoolCopy(locale, "FieldSecondaryRing")).Style(paintutil.CaptionSize(theme.TokensOf()))
 					})
 					ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-						toggle.Switch(d.CustomTint, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldCustomTint")})
+						toggle.Switch(d.CustomTint, toggle.SwitchOptions{Label: prop.Str(quotaPoolCopy(locale, "FieldCustomTint"))})
 						ui.Text(quotaPoolCopy(locale, "FieldCustomTint")).Style(paintutil.CaptionSize(theme.TokensOf()))
 					})
 				})
@@ -239,13 +239,13 @@ func renderQuotaPoolRailDemo(d *quotaPoolRailDemo, compactPreview bool) {
 			})
 			ui.Show(func() bool { return d.variant() == quotapool.VariantCornerBadge }, func() {
 				ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-					toggle.Switch(d.ShowPercent, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldShowPercent")})
+					toggle.Switch(d.ShowPercent, toggle.SwitchOptions{Label: prop.Str(quotaPoolCopy(locale, "FieldShowPercent"))})
 					ui.Text(quotaPoolCopy(locale, "FieldShowPercent")).Style(paintutil.CaptionSize(theme.TokensOf()))
 				})
 			})
 
 			ui.Row().Style(s.Gap(6), s.Align(s.Center)).Children(func() {
-				toggle.Switch(d.OpenOnHover, toggle.SwitchOptions{Label: quotaPoolCopy(locale, "FieldHoverOpen")})
+				toggle.Switch(d.OpenOnHover, toggle.SwitchOptions{Label: prop.Str(quotaPoolCopy(locale, "FieldHoverOpen"))})
 				ui.Text(quotaPoolCopy(locale, "FieldHoverOpen")).Style(paintutil.CaptionSize(theme.TokensOf()))
 			})
 		})

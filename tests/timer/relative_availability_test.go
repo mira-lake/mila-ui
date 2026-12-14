@@ -7,12 +7,13 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
 func TestRelativeTimeDetailRetiresWhenUnavailable(t *testing.T) {
 	event := time.Date(2032, 11, 7, 1, 30, 0, 0, time.FixedZone("EST", -5*3600))
-	opts := timer.RelativeTimeOptions{Label: "Updated", Time: event, Now: event.Add(time.Hour)}
+	opts := timer.RelativeTimeOptions{Label: prop.Str("Updated")}
 
 	for _, mode := range []string{"ancestor-disabled", "chained-disabled", "window-hidden", "route-hidden"} {
 		t.Run(mode, func(t *testing.T) {
@@ -24,7 +25,7 @@ func TestRelativeTimeDetailRetiresWhenUnavailable(t *testing.T) {
 					Disabled(ancestorDisabled).
 					Hidden(routeHidden).
 					Children(func() {
-						timer.RelativeTime(opts).Disabled(chainedDisabled)
+						timer.RelativeTime(constTime(event), constTime(event.Add(time.Hour)), opts).Disabled(chainedDisabled)
 					})
 			}, testkit.WithSize(360, 260))
 			tt.SetLocale("en")
@@ -78,7 +79,7 @@ func TestRelativeTimeDetailRetiresWhenUnavailable(t *testing.T) {
 
 func TestRelativeTimeCopyBlockedOnSameBuildLateDisable(t *testing.T) {
 	event := time.Date(2032, 6, 18, 12, 0, 0, 0, time.UTC)
-	opts := timer.RelativeTimeOptions{Label: "Updated", Time: event, Now: event.Add(time.Hour)}
+	opts := timer.RelativeTimeOptions{Label: prop.Str("Updated")}
 
 	for _, tc := range []struct {
 		name    string
@@ -97,7 +98,7 @@ func TestRelativeTimeCopyBlockedOnSameBuildLateDisable(t *testing.T) {
 					route.Disabled(disableNow)
 				}
 				route.Children(func() {
-					el := timer.RelativeTime(opts)
+					el := timer.RelativeTime(constTime(event), constTime(event.Add(time.Hour)), opts)
 					if tc.chained {
 						el.Disabled(disableNow)
 					}
@@ -142,12 +143,12 @@ func TestRelativeTimeCopyBlockedOnSameBuildLateDisable(t *testing.T) {
 
 func TestRelativeTimeCopyPreservesFocusWithoutBlurChurn(t *testing.T) {
 	event := time.Date(2032, 6, 18, 12, 0, 0, 0, time.UTC)
-	opts := timer.RelativeTimeOptions{Label: "Updated", Time: event, Now: event.Add(time.Hour)}
+	opts := timer.RelativeTimeOptions{Label: prop.Str("Updated")}
 
 	var triggerFocusEvents []bool
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
-			el := timer.RelativeTime(opts)
+			el := timer.RelativeTime(constTime(event), constTime(event.Add(time.Hour)), opts)
 			el.OnFocus(func(focused bool) {
 				triggerFocusEvents = append(triggerFocusEvents, focused)
 			})
@@ -195,5 +196,62 @@ func TestRelativeTimeCopyPreservesFocusWithoutBlurChurn(t *testing.T) {
 	}
 	if len(triggerFocusEvents) != 0 {
 		t.Fatalf("copy activation bounced focus through trigger: %v", triggerFocusEvents)
+	}
+}
+
+func TestRelativeTimeTriggerAndCopyRejectSecondaryButtonHijack(t *testing.T) {
+	event := time.Date(2032, 6, 18, 12, 0, 0, 0, time.UTC)
+	opts := timer.RelativeTimeOptions{Label: prop.Str("Updated")}
+	var other ui.Element
+
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
+			other = ui.Button("Other")
+			timer.RelativeTime(constTime(event), constTime(event.Add(time.Hour)), opts)
+		})
+	}, testkit.WithSize(360, 280), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+	tt.Frame()
+
+	otherPt := other.Bounds().Center()
+	trigPt := testkit.AccessCenter(tt.MustAccessByRole(ui.RoleButton, "Updated"))
+
+	// 1. Secondary/middle hijack onto RelativeTime trigger must not open detail popover.
+	for _, secBtn := range []int{1, 2} {
+		tt.Press(otherPt, 0)
+		tt.PressButton(trigPt, secBtn, 0)
+		tt.Release(trigPt)
+		tt.ReleaseButton(trigPt, secBtn)
+		tt.Frame()
+		if tt.HasText("Copy full date") {
+			t.Fatalf("button=%d hijack opened RelativeTime popover", secBtn)
+		}
+	}
+
+	// 2. Normal click opens popover; secondary/middle hijack onto Copy button must not write clipboard.
+	tt.ClickAt(trigPt)
+	tt.Frame()
+	if !tt.HasText("Copy full date") {
+		t.Fatal("normal click did not open RelativeTime popover")
+	}
+	copyPt := testkit.AccessCenter(tt.MustAccessByRole(ui.RoleButton, "Copy full date"))
+	tt.SetClipboard("before")
+
+	for _, secBtn := range []int{1, 2} {
+		tt.Press(trigPt, 0)
+		tt.PressButton(copyPt, secBtn, 0)
+		tt.Release(copyPt)
+		tt.ReleaseButton(copyPt, secBtn)
+		tt.Frame()
+		if got := tt.Clipboard(); got != "before" {
+			t.Fatalf("button=%d hijack triggered RelativeTime copy: clipboard=%q", secBtn, got)
+		}
+	}
+
+	// 3. Normal click on Copy writes the full date.
+	tt.ClickAt(copyPt)
+	tt.Frame()
+	if got := tt.Clipboard(); got != "2032-06-18 12:00:00 +00:00 UTC" {
+		t.Fatalf("normal RelativeTime copy = %q", got)
 	}
 }

@@ -86,9 +86,11 @@ func (p *panel) switchRow(sc *settings.Scope, row settings.RowOptions, read func
 			}
 			v.Set(src.Peek())
 		}
-		toggle.Switch(v, toggle.SwitchOptions{
-			LabelFunc: row.TitleFunc, DisabledFunc: p.disabled, ReduceMotionFunc: p.reduced,
-		}).OnChange(change)
+		theme.WithReducedMotion(readers.Func[bool](p.reduced), func() {
+			toggle.Switch(v, toggle.SwitchOptions{
+				Label: row.TitleFunc,
+			}).Disabled(p.disabled).OnChange(change)
+		})
 	})
 }
 
@@ -99,10 +101,12 @@ func (p *panel) selectField(label func() string, read func() string, choices fun
 				apply(id)
 			}
 		})
-		picker.Select(v, choices, picker.SelectOptions{
-			LabelFunc: label, PopupWidth: 220, DisabledFunc: p.disabled, ReduceMotionFunc: p.reduced,
-			OnChange: change,
-		})
+		theme.WithReducedMotion(readers.Func[bool](p.reduced), func() {
+			picker.Select(v, choices, picker.SelectOptions{
+				Label: label, PopupWidth: 220,
+				OnChange: change,
+			}).Disabled(p.disabled).Style(s.Width(s.Fill), s.MinWidth(0))
+		}).Style(s.Width(s.Fill), s.MinWidth(0))
 		if extra != nil {
 			extra()
 		}

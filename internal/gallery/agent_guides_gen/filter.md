@@ -15,23 +15,23 @@ Controlled flat AND facet-filter toolbar (`Editor`) with finite-choice add/repla
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/filter`.
-- Primary calls: `filter.Editor(s, conditions, fields, o)` (`*State`, `C ui.ListValue[Condition]`, `F ui.ListValue[Field]`, `Options`) and `filter.Validate(fields, conditions)`. Non-nil `*Func` option fields (`ScopeFunc`, `RevisionFunc`, `StackedFunc`, `DisabledFunc`, `ReduceMotionFunc`, `MenuStyleFunc`, `LabelsFunc`, `StateFunc`, `OnChangeFunc`) override their static counterparts reactively.
-- Configuration & predicate types: `filter.State`, `filter.Options`, `filter.Condition`, `filter.Field`, `filter.Option`, `filter.Operator`, `filter.Labels`, `filter.Problem`, `filter.Kind` (`filter.Text`, `filter.Choice`, `filter.Multiple`, `filter.Date`), and `filter.MenuStyle` (`filter.ClickMenu`, `filter.CascadingMenu`).
+- Import `github.com/mira-lake/mila-ui/ui/filter` (and `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text` overrides in `filter.Labels`).
+- Primary calls: `filter.Editor(st, conditions, fields, o)` (`func Editor[C ui.ListValue[Condition], F ui.ListValue[Field]](st *State, conditions C, fields F, o Options) ui.Element`) and `filter.Validate(fields, conditions)`. `conditions` and `fields` accept slices, getter functions, signals, or memos (`ui.ListValue`); `Options.Stacked` and `Options.MenuStyle` are mount-time static options (wrap in `ui.DynamicOn` to switch dynamically), while each `filter.Labels` field is a `prop.Text` (`prop.Str` or `func() string`).
+- Configuration & predicate types: `filter.State` (`Dismiss()`, `Open()`), `filter.Options`, `filter.Condition`, `filter.Field`, `filter.Option`, `filter.Operator`, `filter.Labels`, `filter.Problem`, `filter.Kind` (`filter.Text`, `filter.Choice`, `filter.Multiple`, `filter.Date`), and `filter.MenuStyle` (`filter.ClickMenu`, `filter.CascadingMenu`).
 - Forms: `Filter-01..03` (condition filter toolbar, stacked sidebar condition filter, cascading condition filter).
 
 ## State, Identity & Host Ownership
 
-- Retain one `*filter.State` per mounted toolbar instance and never share a `State` concurrently across views; passing a `nil` `st` (with nil `Options.StateFunc`) panics on entry. Use a stable `.Key(...)` on the returned element when switching or listing distinct toolbars, or swap state via `Options.StateFunc`.
-- No public `Close()` method exists on `ui/filter`.
-- The host owns `conditions` (`[]filter.Condition` or reactive `ui.ListValue[Condition]`), `fields`, `Options.Scope`/`ScopeFunc`, `Options.Revision`/`RevisionFunc`, and persistence; `Options.OnChange` (or `OnChangeFunc`, where nil disables mutations) delivers a detached replacement slice on add/replace, remove, or clear.
+- Retain one `*filter.State` per mounted toolbar instance and never share a `State` concurrently across views; passing a `nil` `st` panics on entry. Use a stable `.Key(...)` on the returned element when switching or listing distinct toolbars, or wrap in `ui.DynamicOn` to swap `*filter.State` instances.
+- No public `Close()` method exists on `ui/filter`; call `State.Dismiss()` whenever the host switches datasets or explicitly replaces `conditions` to dismiss any open add/replace menu.
+- The host owns `conditions` (`[]filter.Condition` or reactive `ui.ListValue[Condition]`), `fields`, and persistence; `Options.OnChange` (nil disables mutations) delivers a detached replacement slice on add/replace, remove, or clear.
 
 ## Key Contracts & Pitfalls
 
 - `Options.OnChange` must be adopted synchronously into `conditions` by the host; opening, menu navigation, dismissal (`Escape` / outside click), and external updates never emit `OnChange`.
-- Bump `Options.Revision` whenever the host replaces `conditions` explicitly—even for equal values—and change `Options.Scope` across datasets; external scope, revision, or value changes dismiss any open menu.
+- Call `State.Dismiss()` whenever switching datasets or explicitly resetting `conditions` (even to equal values); external value changes also dismiss any open menu, and `State.Open()` reports whether a menu is currently open.
 - `filter.Editor` lets users add/replace `filter.Choice` facets using each field's `DefaultOperator` (or first operator); legacy `filter.Text`, `filter.Date`, and `filter.Multiple` conditions stay visible and removable without conversion.
-- `filter.CascadingMenu` automatically falls back to `filter.ClickMenu` in windows narrower than 800 DIP, `Options.Stacked` forces the compact stacked layout, and `Options.ReduceMotion` snaps anchored chip/menu transitions alongside system reduced motion.
+- `filter.CascadingMenu` automatically falls back to `filter.ClickMenu` in windows narrower than 800 DIP, `Options.Stacked` forces the compact stacked layout, chain native `.Disabled(...)` on the returned `ui.Element` to disable the toolbar, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 
 ## Related & Next Hop
 

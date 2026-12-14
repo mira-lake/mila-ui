@@ -78,14 +78,14 @@ window := ui.NewMemo(func() *projection {
 `)
 	b.WriteString(projectNavigationWindowCode(language))
 	b.WriteString("    return &projection{displayNodes, moreBadges}\n})\n\n")
-	fmt.Fprintf(&b, "options := func() sidebar.Options {\n    return sidebar.Options{\n        Label: %q, SelectedID: selectedID, Disabled: %t", sidebarFormLabel(projectNavigationFormIndex, language), disabled)
+	fmt.Fprintf(&b, "disabled := %t\noptions := sidebar.Options{\n    Label: prop.Str(%q), SelectedID: func() string { changed.Get(); return selectedID }", disabled, sidebarFormLabel(projectNavigationFormIndex, language))
 	o := compactSidebarOptions(false)
 	p := o.ContentPadding
-	fmt.Fprintf(&b, ",\n        TreeGuides: true, AnimateChanges: true, NeutralSelection: true, HideDisclosure: true,\n        ContentPadding: [4]float32{%g, %g, %g, %g}, GuideRowHeight: %g, GuideGroupGap: %d", p[0], p[1], p[2], p[3], o.GuideRowHeight, compactSidebarGroupGap)
-	b.WriteString(",\n        Scroll: scroll, OnSelect: navigateOriginalDestination,\n        OnToggle: func(string, bool) { changed.Notify() },\n    }\n}\n")
+	fmt.Fprintf(&b, ",\n    TreeGuides: true, AnimateChanges: true, NeutralSelection: true, HideDisclosure: true,\n    ContentPadding: [4]float32{%g, %g, %g, %g}, GuideRowHeight: %g, GuideGroupGap: %d", p[0], p[1], p[2], p[3], o.GuideRowHeight, compactSidebarGroupGap)
+	b.WriteString(",\n    Scroll: scroll, OnSelect: navigateOriginalDestination,\n    OnToggle: func(string, bool) { changed.Notify() },\n}\n")
 	b.WriteString(projectNavigationTrailingCode(language))
-	b.WriteString("sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {\n    o := options()\n    o.Trailing = buildTrailing\n    return window.Get().nodes, o\n")
-	fmt.Fprintf(&b, "}).Style(style.Width(%d), style.MaxWidth(style.Percent(100)), style.Height(%d))\n", sidebarFormWidth(projectNavigationFormIndex), int(sidebarFormHeight(projectNavigationFormIndex, false)))
+	b.WriteString("options.Trailing = buildTrailing\nsidebar.Sidebar(nil, func() []sidebar.SidebarNode { return window.Get().nodes }, options).\n")
+	fmt.Fprintf(&b, "    Disabled(disabled).Style(style.Width(%d), style.MaxWidth(style.Percent(100)), style.Height(%d))\n", sidebarFormWidth(projectNavigationFormIndex), int(sidebarFormHeight(projectNavigationFormIndex, false)))
 	return b.String()
 }
 
@@ -129,7 +129,7 @@ bindAction := func(row ui.Element, run func()) {
             style.Disabled(style.Skew(45, 45))).IgnoreInput(true).AccessHidden(true)
     })
     enabled := func() bool {
-        if options().Disabled || !probe.Valid() { return false }
+        if disabled || !probe.Valid() { return false }
         _, _, ok := probe.WindowToLocal(0, 0)
         return ok
     }
@@ -159,7 +159,7 @@ buildTrailing := func(id string, row ui.Element) {
                     Size:       badge.BadgeSmall,
                     Color:      func() style.Color { return window.Get().badges[id].Color },
                     Decorative: true,
-                }).Disabled(options().Disabled)
+                }).Disabled(disabled)
             })
         })
         return
@@ -174,7 +174,7 @@ buildTrailing := func(id string, row ui.Element) {
         // Reopening the current destination still requests a read receipt.
         bindAction(row, func() {
             if archived() { return }
-            if o := options(); o.SelectedID != id { o.OnSelect(id) }
+            if selectedID != id { options.OnSelect(id) }
             confirmOriginalRead(id)
             changed.Notify()
         })
@@ -233,7 +233,7 @@ buildTrailing := func(id string, row ui.Element) {
     }
     menu.ActionMenu(model.RowMenus[id], menu.ActionMenuOptions{
         ObjectID: prop.Str(id), Title: prop.Str(label), ContextOnly: true, TriggerLabel: prop.Str(ACTIONS_LABEL + " · " + label),
-        Disabled: func() bool { return options().Disabled || archived() }, Actions: func() []menu.ActionItem { return actions },
+        Disabled: func() bool { return disabled || archived() }, Actions: func() []menu.ActionItem { return actions },
     }, row)
 }
 

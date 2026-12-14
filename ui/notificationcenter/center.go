@@ -2,70 +2,72 @@ package notificationcenter
 
 import (
 	"fmt"
-	"hash/maphash"
 	"slices"
 	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// Labels supplies localized interface copy. Empty fields use the current locale.
+// Labels supplies localized interface copy. Nil or empty fields use the current locale.
 type Labels struct {
-	Title, All, Unread, MarkRead, MarkUnread, MarkAll, Clear, Empty, CaughtUp, Close string
+	Title, All, Unread, MarkRead, MarkUnread, MarkAll, Clear, Empty, CaughtUp, Close prop.Text
 	// Summary and ReadCount accept a {count} placeholder for accepted facts.
-	Summary, ReadCount string
+	Summary, ReadCount prop.Text
 	// Dismiss and View name the compact row actions.
-	Dismiss, View string
+	Dismiss, View prop.Text
+}
+
+type resolvedLabels struct {
+	title, all, unread, markRead, markUnread, markAll, clear, empty, caughtUp, close string
+	summary, readCount                                                               string
+	dismiss, view                                                                    string
 }
 
 // Options configures presentation and host intent handlers. Nil handlers disable
 // their actions. OnAction receives an ID, never an old Item snapshot.
 type Options struct {
-	// Optional reactive sources override their corresponding static inputs.
-	StateFunc                      func() *State
-	LabelsFunc                     func() Labels
-	DisabledFunc, ReduceMotionFunc func() bool
 	// Configure runs when the popover panel mounts.
-	Configure              func(ui.Element)
-	Labels                 Labels
-	Disabled, ReduceMotion bool
-	OnIntent               func(Intent)
-	OnAction               func(string)
+	Configure func(ui.Element)
+	Labels    Labels
+	OnIntent  func(Intent)
+	OnAction  func(string)
 }
 
-func labels(locale string, l Labels) Labels {
-	for _, field := range []struct {
-		value *string
-		key   string
-	}{
-		{&l.Title, "notificationCenterTitle"},
-		{&l.All, "notificationCenterAll"},
-		{&l.Unread, "notificationCenterUnread"},
-		{&l.MarkRead, "notificationCenterMarkRead"},
-		{&l.MarkUnread, "notificationCenterMarkUnread"},
-		{&l.MarkAll, "notificationCenterMarkAll"},
-		{&l.Clear, "notificationCenterClear"},
-		{&l.Empty, "notificationCenterEmpty"},
-		{&l.CaughtUp, "notificationCenterCaughtUp"},
-		{&l.Close, "notificationCenterClose"},
-		{&l.Dismiss, "notificationCenterDismiss"},
-		{&l.View, "notificationCenterView"},
-	} {
-		if *field.value == "" {
-			*field.value = i18n.TextFor(locale, field.key, nil)
+func resolveLabels(locale string, l Labels) resolvedLabels {
+	pick := func(src prop.Text, key string) string {
+		if v := prop.ReadText(src); v != "" {
+			return v
 		}
+		return i18n.TextFor(locale, key, nil)
 	}
-	return l
+	return resolvedLabels{
+		title:      pick(l.Title, "notificationCenterTitle"),
+		all:        pick(l.All, "notificationCenterAll"),
+		unread:     pick(l.Unread, "notificationCenterUnread"),
+		markRead:   pick(l.MarkRead, "notificationCenterMarkRead"),
+		markUnread: pick(l.MarkUnread, "notificationCenterMarkUnread"),
+		markAll:    pick(l.MarkAll, "notificationCenterMarkAll"),
+		clear:      pick(l.Clear, "notificationCenterClear"),
+		empty:      pick(l.Empty, "notificationCenterEmpty"),
+		caughtUp:   pick(l.CaughtUp, "notificationCenterCaughtUp"),
+		close:      pick(l.Close, "notificationCenterClose"),
+		summary:    prop.ReadText(l.Summary),
+		readCount:  prop.ReadText(l.ReadCount),
+		dismiss:    pick(l.Dismiss, "notificationCenterDismiss"),
+		view:       pick(l.View, "notificationCenterView"),
+	}
 }
 
 func countLabel(locale string, label, key string, count int) string {
@@ -77,94 +79,85 @@ func countLabel(locale string, label, key string, count int) string {
 
 // Center builds a bell with an unread badge and an internally scrolling
 // popover. Opening, filtering and expanding leave the accepted facts intact.
-// A nil state with no StateFunc renders nothing.
+// A nil state renders nothing.
 func Center(state *State, o Options) ui.Element {
-	if state == nil && o.StateFunc == nil {
+	if state == nil {
 		return ui.Element{}
 	}
-	wrap := bellWrap(button.Medium)
-	mount := func(st *State) {
-		if st == nil {
-			return
-		}
-		st.init()
-		ui.OnCleanup(func() { st.Open.Set(false) })
-		c := ui.Current()
-		words := ui.NewMemoFunc(func() *Labels {
-			value := labels(i18n.ResolveLocaleIn(c), readers.Resolve(o.Labels, o.LabelsFunc))
-			return &value
-		}, func(a, b *Labels) bool { return *a == *b })
-		current := func() bool { return o.StateFunc == nil || ui.Untrack(func() bool { return o.StateFunc() == st }) }
-		tr := renderBellTrigger(BellButtonOptions{
-			CountFunc: func() int { return st.UnreadCount() }, ActiveFunc: st.Open.Get,
-			Disabled: o.Disabled, DisabledFunc: o.DisabledFunc, ReduceMotion: o.ReduceMotion, ReduceMotionFunc: o.ReduceMotionFunc,
-			LabelFunc: func() string {
-				l := words.Get()
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "notificationCenterTrigger", map[string]any{"title": l.Title, "count": st.UnreadCount(), "unread": l.Unread})
-			},
-			OnClick: func() {
-				if current() {
-					st.Open.Set(!st.Open.Peek())
-				}
-			},
-		}, st.Open)
-		visible := tr.anchor.InView(ui.InViewOptions{})
-		size := tr.probe.Size()
+	state.init()
+	mount.Bind(state, func(st *State) { st.Open.Set(false) })
+	c := ui.Current()
+	words := ui.NewMemoFunc(func() *resolvedLabels {
+		value := resolveLabels(i18n.ResolveLocaleIn(c), o.Labels)
+		return &value
+	}, func(a, b *resolvedLabels) bool { return *a == *b })
+	tr := renderBellTrigger(func() int { return state.UnreadCount() }, BellButtonOptions{
+		Active: state.Open.Get,
+		Label: func() string {
+			l := words.Get()
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "notificationCenterTrigger", map[string]any{"title": l.title, "count": state.UnreadCount(), "unread": l.unread})
+		},
+		OnClick: func() {
+			state.Open.Set(!state.Open.Peek())
+		},
+	}, state.Open)
+	visible := tr.anchor.InView(ui.InViewOptions{})
+	size := tr.probe.Size()
 
-		live := func() bool {
-			if !current() || !st.Open.Peek() {
-				return false
-			}
-			if tr.disabled() || !visible.Peek() {
-				st.Open.Set(false)
-				return false
-			}
-			return true
+	live := func() bool {
+		if !state.Open.Peek() {
+			return false
 		}
-		ui.PopoverBase(tr.anchor, st.Open, func(panel ui.Element) {
-			// A panel with committed bounds can safely reject an anchor that
-			// never appeared, including a trigger clipped on its first frame.
-			laidOut := panel.Size()
-			ui.Watch(func() bool {
-				return readers.Resolve(o.Disabled, o.DisabledFunc) || c.WindowHidden().Get() || size.Get().Width > 0 || (!visible.Get() && laidOut.Get().Width > 0)
-			}, func(retire, _ bool) {
-				if retire {
-					st.Open.Set(false)
-				}
-			})
-			surface.StylePopover(panel).Style(s.Padding(0), s.Gap(0), s.Overflow(s.Clip),
-				s.Width(func() float32 { return min(428, max(0, c.Size().Get().Width-24)) }),
-				s.MaxHeight(func() float32 { return min(596, max(0, c.Size().Get().Height-24)) }),
-				theme.Style(func(t *theme.Tokens) s.Attr {
-					if !t.Traits.StrokeElevation && (t.HighContrast || c.Preferences().HighContrast) {
-						return s.BorderColor(t.Border.Strong)
-					}
-					return s.Attr{}
-				})).Label(func() string { return words.Get().Title })
-			panel.ObserveInput(func(ui.InputEvent) { live() })
-			if o.Configure != nil {
-				o.Configure(panel)
-			}
-			v := inbox{state: st, opts: o, labels: words, anchor: tr.anchor, scroll: ui.NewScrollState(), live: live,
-				reduced: motion.Reduced(func() bool { return readers.Resolve(o.ReduceMotion, o.ReduceMotionFunc) }),
-				tokens:  theme.TokensOf(), rows: make(map[*rowState]*rowView)}
-			v.render()
-		}, ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: 6, EdgeMargin: 12})
+		if tr.disabled() || !visible.Peek() {
+			state.Open.Set(false)
+			return false
+		}
+		return true
 	}
-	wrap.Children(func() {
-		if o.StateFunc == nil {
-			mount(state)
-		} else {
-			ui.DynamicOn(o.StateFunc, mount)
+	ui.PopoverBase(tr.anchor, state.Open, func(panel ui.Element) {
+		// A panel with committed bounds can safely reject an anchor that
+		// never appeared, including a trigger clipped on its first frame.
+		laidOut := panel.Size()
+		readers.WatchBool(func() bool {
+			return c.WindowHidden().Get() || size.Get().Width > 0 || (!visible.Get() && laidOut.Get().Width > 0)
+		}, func(retire, _ bool) {
+			if retire {
+				state.Open.Set(false)
+			}
+		})
+		surface.StylePopover(panel).Style(s.Padding(0), s.Gap(0), s.Overflow(s.Clip),
+			s.Width(func() float32 { return min(428, max(0, c.Size().Get().Width-24)) }),
+			s.MaxHeight(func() float32 { return min(596, max(0, c.Size().Get().Height-24)) }),
+			theme.Style(func(t *theme.Tokens) s.Attr {
+				if !t.Traits.StrokeElevation && (t.HighContrast || c.Preferences().HighContrast) {
+					return s.BorderColor(t.Border.Strong)
+				}
+				return s.Attr{}
+			})).Label(func() string { return words.Get().title })
+		panel.ObserveInput(func(ui.InputEvent) { live() })
+		if o.Configure != nil {
+			o.Configure(panel)
 		}
-	})
-	return wrap
+		v := inbox{
+			state:   state,
+			opts:    o,
+			labels:  words,
+			anchor:  tr.anchor,
+			scroll:  ui.NewScrollState(),
+			live:    live,
+			reduced: tr.reduced,
+			tokens:  theme.TokensOf(),
+			rows:    make(map[*rowState]*rowView),
+		}
+		v.render()
+	}, ui.Placement{Side: ui.SideBottom, Align: s.End, Offset: 6, EdgeMargin: 12})
+	return tr.anchor
 }
 
 type inbox struct {
 	state                    *State
 	opts                     Options
-	labels                   ui.Reader[*Labels]
+	labels                   ui.Reader[*resolvedLabels]
 	tokens                   ui.Reader[*theme.Tokens]
 	reduced                  ui.Reader[bool]
 	live                     func() bool
@@ -182,13 +175,18 @@ func (v *inbox) render() {
 	st, l := v.state, v.labels
 	v.moving = ui.NewSignal(0).OwnedWrite()
 	v.trackReveal()
-	title := func() string { return l.Get().Title }
-	caption := theme.Style(func(t *theme.Tokens) s.Attr {
-		return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted), s.SingleLine(true))
+	filterInit := false
+	readers.WatchBool(st.UnreadOnly.Get, func(_, _ bool) {
+		if !filterInit {
+			filterInit = true
+			return
+		}
+		v.reveal = nil
+		v.scroll.ScrollTo(0, 0)
 	})
-	chrome := theme.Style(func(t *theme.Tokens) s.Attr {
-		return s.Of(s.Width(s.Fill), s.NoShrink(true), s.BorderColor(t.Border.Hairline))
-	})
+	title := func() string { return l.Get().title }
+	caption := s.Of(paintutil.MutedCaption(v.tokens), s.SingleLine(true))
+	chrome := s.Of(s.Width(s.Fill), s.NoShrink(true), paintutil.BorderHairline(v.tokens))
 	ui.Column().Style(chrome, s.Padding(14, 16, 12, 16), s.Gap(10), s.BorderWidth(0, 0, 1, 0)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Start)).Children(func() {
 			ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
@@ -197,19 +195,17 @@ func (v *inbox) render() {
 				}))
 				ui.Text(func() string {
 					if n := st.UnreadCount(); n > 0 {
-						return countLabel(i18n.ResolveLocaleIn(c), l.Get().Summary, "notificationCenterSummary", n)
+						return countLabel(i18n.ResolveLocaleIn(c), l.Get().summary, "notificationCenterSummary", n)
 					}
-					return l.Get().CaughtUp
+					return l.Get().caughtUp
 				}).Style(caption)
 			})
-			closeBtn := button.IconButton(func() string { return l.Get().Close }, icons.X(), v.quiet()).
-				Style(s.Size(26), theme.Style(func(t *theme.Tokens) s.Attr {
-					return s.Of(s.Radius(t.Radius.Control), s.TextColor(t.Text.Muted))
-				}))
-			onActivate(closeBtn, v.live, func() { st.Open.Set(false); v.anchor.Focus() })
+			closeBtn := button.IconButton(func() string { return l.Get().close }, icons.X(), v.quiet()).
+				Style(s.Size(26), paintutil.ControlRadius(v.tokens), paintutil.MutedText(v.tokens))
+			bindActivate(closeBtn, false, v.live, func() { st.Open.Set(false); v.anchor.Focus() })
 		})
 		ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
-			ui.Row().Style(s.NoShrink(true), s.Padding(2), s.Gap(2), theme.Style(func(t *theme.Tokens) s.Attr { return t.InsetStyle() })).Children(func() {
+			ui.Row().Style(s.NoShrink(true), s.Padding(2), s.Gap(2), paintutil.Inset(v.tokens)).Children(func() {
 				v.filter = v.viewFilter(false)
 				v.viewFilter(true)
 			})
@@ -219,13 +215,18 @@ func (v *inbox) render() {
 	})
 	v.viewport = ui.ScrollView().Label(title).Scrollbars(true).KeepScrollbars(true).TrackScroll(v.scroll).Style(s.Width(s.Fill), s.MinHeight(0), s.MaxHeight(432), s.Shrink(1))
 	v.viewport.Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(8, 10), s.Gap(2)).Children(v.renderRows)
+		ui.Column().Style(s.Width(s.Fill), s.Padding(8, 10), s.Gap(2)).Children(func() { v.renderRows() })
 	})
 	ui.Row().Style(chrome, s.Padding(8, 14, 8, 16), s.Align(s.Center), s.BorderWidth(1, 0, 0, 0)).Children(func() {
 		ui.Text(func() string {
-			return countLabel(i18n.ResolveLocaleIn(c), l.Get().ReadCount, "notificationCenterReadCount", len(st.snapshot.Get().read))
+			return countLabel(i18n.ResolveLocaleIn(c), l.Get().readCount, "notificationCenterReadCount", len(st.snapshot.Get().read))
 		}).Style(caption, s.Grow(1))
 		v.batch(true)
+	})
+	ui.OnCleanup(func() {
+		v.anchor = ui.Element{}
+		v.filter = ui.Element{}
+		v.viewport = ui.Element{}
 	})
 }
 
@@ -248,7 +249,8 @@ func (v *inbox) batch(clear bool) {
 		opts.Icon = icons.CheckCheck
 	}
 	var b ui.Element
-	ui.Watch(disabled, func(off, _ bool) {
+	ui.OnCleanup(func() { b = ui.Element{} })
+	readers.WatchBool(disabled, func(off, _ bool) {
 		if off && b.Valid() && b.Focused() && v.live() {
 			v.filter.Focus()
 		}
@@ -256,9 +258,9 @@ func (v *inbox) batch(clear bool) {
 	opts.Style = face
 	b = button.Button(func() string {
 		if clear {
-			return v.labels.Get().Clear
+			return v.labels.Get().clear
 		}
-		return v.labels.Get().MarkAll
+		return v.labels.Get().markAll
 	}, opts).Disabled(disabled).Style(theme.Style(func(t *theme.Tokens) s.Attr {
 		a := s.Of(s.FontSize(t.Typography.Caption), s.Radius(t.Radius.Control))
 		if disabled() {
@@ -269,7 +271,7 @@ func (v *inbox) batch(clear bool) {
 		}
 		return s.Of(a, s.TextColor(t.Text.Secondary))
 	}))
-	onActivate(b, v.live, func() {
+	bindActivate(b, false, v.live, func() {
 		if !disabled() {
 			v.opts.OnIntent(Intent{IDs: slices.Clone(ids()), Read: !clear, Remove: clear})
 		}
@@ -283,9 +285,9 @@ func (v *inbox) viewFilter(unread bool) ui.Element {
 	face.Selected = selected
 	name := func() string {
 		if unread {
-			return v.labels.Get().Unread
+			return v.labels.Get().unread
 		}
-		return v.labels.Get().All
+		return v.labels.Get().all
 	}
 	b := button.Button(name, button.Options{Style: face, Content: func() {
 		ui.Text(name).Style(s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr {
@@ -295,18 +297,16 @@ func (v *inbox) viewFilter(unread bool) ui.Element {
 			return s.Of(s.FontSize(t.Typography.Caption), s.FontWeight(500), s.TextColor(t.Text.Muted))
 		}))
 		if unread {
-			theme.WithReducedMotion(v.reduced, func() {
-				badge.Count(func() int { return st.UnreadCount() }, badge.Options{
-					Subtle: true,
-					Tone: func() badge.Tone {
-						if selected() {
-							return badge.BadgeAccent
-						}
-						return badge.BadgeNeutral
-					},
-					Size:       badge.BadgeSmall,
-					Decorative: true,
-				})
+			badge.Count(func() int { return st.UnreadCount() }, badge.Options{
+				Subtle: true,
+				Tone: func() badge.Tone {
+					if selected() {
+						return badge.BadgeAccent
+					}
+					return badge.BadgeNeutral
+				},
+				Size:       badge.BadgeSmall,
+				Decorative: true,
 			}).Style(s.NoShrink(true))
 		}
 	}}).Style(s.Height(26), s.MinWidth(52), s.Padding(0, 10), s.Gap(5), theme.Style(func(t *theme.Tokens) s.Attr {
@@ -315,23 +315,12 @@ func (v *inbox) viewFilter(unread bool) ui.Element {
 		}
 		return s.Radius(t.Radius.Control)
 	})).AccessSelected(selected)
-	onActivate(b, v.live, func() {
+	bindActivate(b, false, v.live, func() {
 		v.reveal = nil
 		st.UnreadOnly.Set(unread)
 		v.scroll.ScrollTo(0, 0)
 	})
 	return b
-}
-
-type rowKey struct{ row *rowState }
-
-// Keep the automation token stable for the row's lifetime, even when
-// different centers use the same host ID.
-var rowKeySeed = maphash.MakeSeed()
-
-// String returns the compact key shown in the automation tree.
-func (k rowKey) String() string {
-	return fmt.Sprintf("notification-%016x", maphash.Comparable(rowKeySeed, k.row))
 }
 
 func (v *inbox) renderRows() {
@@ -354,14 +343,14 @@ func (v *inbox) renderRows() {
 				group = it.Group
 				p.headings[r] = group
 			}
-			key := rowKey{r}.String()
+			key := r.key
 			p.keys = append(p.keys, key)
 			p.rows[key] = r
 		}
 		return p
 	})
 	// Focus is still committed to the old controls before the keyed diff.
-	readers.WatchSnapshot(visible.Get, func(_, _ *projection) {
+	readers.WatchChange(func() any { return visible.Get() }, func() {
 		for r, row := range v.rows {
 			it, ok := st.visible(r)
 			if !ok && v.reveal == r {
@@ -377,7 +366,7 @@ func (v *inbox) renderRows() {
 			}
 		}
 	})
-	ui.For[string, string](func() []string { return visible.Get().keys }, func(k string) string { return k }, func(key string) {
+	mount.ForStrings(func() []string { return visible.Get().keys }, func(key string) {
 		r := visible.Peek().rows[key]
 		heading := func() string { return visible.Get().headings[r] }
 		ui.Show(func() bool { return heading() != "" }, func() {
@@ -387,15 +376,13 @@ func (v *inbox) renderRows() {
 				}
 				return 10
 			}), s.Align(s.Center), s.Gap(8)).Children(func() {
-				ui.Text(heading).Style(s.FontWeight(600), s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr {
-					return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Tertiary))
-				}))
+				ui.Text(heading).Style(s.FontWeight(600), s.SingleLine(true), paintutil.Caption(v.tokens))
 				divider.Divider(divider.Options{Hairline: true, Decorative: true}).Style(s.Width(0), s.Grow(1))
 			})
 		})
 		v.renderRow(r)
 	})
-	ui.Show(func() bool { return len(visible.Get().rows) == 0 }, v.empty)
+	ui.Show(func() bool { return len(visible.Get().rows) == 0 }, func() { v.empty() })
 }
 
 func (v *inbox) empty() {
@@ -420,11 +407,9 @@ func (v *inbox) empty() {
 		})
 		ui.Text(func() string {
 			if v.state.UnreadOnly.Get() {
-				return v.labels.Get().CaughtUp
+				return v.labels.Get().caughtUp
 			}
-			return v.labels.Get().Empty
-		}).Style(s.FontWeight(500), s.TextAlign(s.Center), theme.Style(func(t *theme.Tokens) s.Attr {
-			return s.Of(s.FontSize(t.Typography.Label), s.TextColor(t.Text.Secondary))
-		}))
+			return v.labels.Get().empty
+		}).Style(s.FontWeight(500), s.TextAlign(s.Center), paintutil.SecondaryLabel(v.tokens))
 	})
 }

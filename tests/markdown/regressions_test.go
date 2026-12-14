@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	markdownui "github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -50,12 +51,11 @@ func TestMarkdownDeepInlineNestingStaticStreamingHeadingAndFind(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		markdownui.MarkdownReader(&st, srcSig, markdownui.MarkdownReaderOptions{
-			StreamingFunc: streamingSig.Get,
+			Streaming:     streamingSig.Get,
 			Find:          true,
 			TrackHeadings: true,
 			CopySource:    true,
 			Height:        260,
-			ReduceMotion:  true,
 		})
 	}, testkit.WithSize(560, 360), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
@@ -361,16 +361,17 @@ func TestMarkdownPressHoldSourceAndOwnerSwitchGuards(t *testing.T) {
 		}
 	})
 
-	// 4. Same-dispatch StateFunc switch (no frame between switch and action) blocks stale owner writes.
-	t.Run("same-dispatch-statefunc-switch", func(t *testing.T) {
-		var staticSt, ownerA, ownerB markdownui.State
+	// 4. Same-dispatch owner switch via outer DynamicOn blocks stale owner writes.
+	t.Run("same-dispatch-owner-switch", func(t *testing.T) {
+		var ownerA, ownerB markdownui.State
 		ownerSig := ui.NewSignal[*markdownui.State](&ownerA)
 		h := testkit.New(t, func() {
-			markdownui.MarkdownReader(&staticSt, "# A\n\nAlpha.\n", markdownui.MarkdownReaderOptions{
-				StateFunc:  ownerSig.Get,
-				CopySource: true,
-				Controls:   true,
-				Find:       true,
+			ui.DynamicOn(ownerSig.Get, func(st *markdownui.State) {
+				markdownui.MarkdownReader(st, "# A\n\nAlpha.\n", markdownui.MarkdownReaderOptions{
+					CopySource: true,
+					Controls:   true,
+					Find:       true,
+				})
 			})
 		}, testkit.WithSize(520, 300))
 		h.SetLocale("en")
@@ -384,11 +385,11 @@ func TestMarkdownPressHoldSourceAndOwnerSwitchGuards(t *testing.T) {
 		ownerSig.Set(&ownerB)
 		h.Release(pt)
 		if ui.Untrack(ownerA.WrapCode) || ui.Untrack(ownerB.WrapCode) {
-			t.Fatalf("same-dispatch StateFunc switch mutated wrap state: A=%v B=%v",
+			t.Fatalf("same-dispatch owner switch mutated wrap state: A=%v B=%v",
 				ui.Untrack(ownerA.WrapCode), ui.Untrack(ownerB.WrapCode))
 		}
 
-		// Same-dispatch StateFunc switch while old find field is focused must not write to old or new state.
+		// Same-dispatch owner switch while old find field is focused must not write to old or new state.
 		ownerSig.Set(&ownerA)
 		h.Frame()
 		ownerA.SetFindOpen(true)
@@ -404,30 +405,19 @@ func TestMarkdownPressHoldSourceAndOwnerSwitchGuards(t *testing.T) {
 		if ui.Untrack(ownerB.FindQuery) != "" {
 			t.Fatalf("typing into old find field leaked into ownerB: got %q", ui.Untrack(ownerB.FindQuery))
 		}
-
-		// Same-dispatch StateFunc -> nil without intervening Frame keeps staticSt isolated.
-		h.Frame()
-		wrapBtn = h.MustAccessByRole(ui.RoleButton, "Wrap code lines")
-		pt = ui.Point{X: wrapBtn.Bounds.X + wrapBtn.Bounds.W/2, Y: wrapBtn.Bounds.Y + wrapBtn.Bounds.H/2}
-		h.Press(pt, 0)
-		ownerSig.Set(nil)
-		h.Release(pt)
-		if ui.Untrack(staticSt.WrapCode) || ui.Untrack(ownerB.WrapCode) {
-			t.Fatalf("same-dispatch StateFunc -> nil leaked into static/old state: static=%v B=%v",
-				ui.Untrack(staticSt.WrapCode), ui.Untrack(ownerB.WrapCode))
-		}
 	})
 }
 
-func TestMarkdownStateFuncRepeatedSwitchDoesNotAccumulateKeyHandlers(t *testing.T) {
+func TestMarkdownOwnerRepeatedSwitchDoesNotAccumulateKeyHandlers(t *testing.T) {
 	states := make([]markdownui.State, 60)
 	ownerSig := ui.NewSignal(&states[0])
 
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(nil, "Searchable alpha text.", markdownui.MarkdownReaderOptions{
-			StateFunc: ownerSig.Get,
-			Find:      true,
-			Height:    180,
+		ui.DynamicOn(ownerSig.Get, func(st *markdownui.State) {
+			markdownui.MarkdownReader(st, "Searchable alpha text.", markdownui.MarkdownReaderOptions{
+				Find:   true,
+				Height: 180,
+			})
 		})
 	}, testkit.WithSize(460, 240))
 	h.SetLocale("en")
@@ -447,11 +437,11 @@ func TestMarkdownStateFuncRepeatedSwitchDoesNotAccumulateKeyHandlers(t *testing.
 
 	last := len(states) - 1
 	if !ui.Untrack(states[last].FindOpen) {
-		t.Fatal("final StateFunc owner did not open Find on Cmd+F")
+		t.Fatal("final owner did not open Find on Cmd+F")
 	}
 	for i := 0; i < last; i++ {
 		if ui.Untrack(states[i].FindOpen) {
-			t.Fatalf("retired owner %d opened Find after StateFunc moved on", i)
+			t.Fatalf("retired owner %d opened Find after owner moved on", i)
 		}
 	}
 }
@@ -462,9 +452,11 @@ func TestMarkdownDynamicFindEnableIndexesExistingAndNewBlocks(t *testing.T) {
 	srcSig := ui.NewSignal("# Intro\n\nExisting alpha paragraph here.\n\n```go\nalpha := 1\n```\n")
 
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&st, srcSig, markdownui.MarkdownReaderOptions{
-			FindFunc: findSig.Get,
-			Height:   240,
+		ui.DynamicOn(findSig.Get, func(enabled bool) {
+			markdownui.MarkdownReader(&st, srcSig, markdownui.MarkdownReaderOptions{
+				Find:   enabled,
+				Height: 240,
+			})
 		})
 	}, testkit.WithSize(500, 320))
 	h.SetLocale("en")
@@ -482,11 +474,11 @@ func TestMarkdownDynamicFindEnableIndexesExistingAndNewBlocks(t *testing.T) {
 	h.Frame()
 
 	if ui.Untrack(st.FindCount) != 2 || ui.Untrack(st.FindCurrent) != 1 {
-		t.Fatalf("existing blocks were not indexed when FindFunc turned true: %d/%d",
+		t.Fatalf("existing blocks were not indexed when Find turned true: %d/%d",
 			ui.Untrack(st.FindCurrent), ui.Untrack(st.FindCount))
 	}
 	if countDiffPixels(beforeImg, h.Image(), proseRect) == 0 {
-		t.Fatal("existing paragraph did not paint highlight after FindFunc turned true")
+		t.Fatal("existing paragraph did not paint highlight after Find turned true")
 	}
 
 	// Append a new paragraph and verify it is indexed too.
@@ -553,7 +545,6 @@ func TestMarkdownStreamingRevealStopCancelsTimerImmediately(t *testing.T) {
 			var st markdownui.State
 			st.Native.Reveal = &nativemd.Reveal{Unit: nativemd.ByWord, CatchUp: time.Second, Fade: time.Second}
 			pausedSig := ui.NewSignal(false)
-			redSig := ui.NewSignal(false)
 			src := "Selectable historical sentence here.\n\n" +
 				strings.Repeat("Streaming word ", 25) +
 				"\n\n```go\nopenFence := true\n"
@@ -561,11 +552,10 @@ func TestMarkdownStreamingRevealStopCancelsTimerImmediately(t *testing.T) {
 
 			h := testkit.New(t, func() {
 				markdownui.MarkdownReader(&st, srcSig, markdownui.MarkdownReaderOptions{
-					Streaming:        true,
-					PausedFunc:       pausedSig.Get,
-					ReduceMotionFunc: redSig.Get,
-					CopyCode:         true,
-					Height:           260,
+					Streaming: prop.True,
+					Paused:    pausedSig.Get,
+					CopyCode:  true,
+					Height:    260,
 				})
 			}, testkit.WithSize(560, 340))
 			h.SetLocale("en")
@@ -592,7 +582,7 @@ func TestMarkdownStreamingRevealStopCancelsTimerImmediately(t *testing.T) {
 			case "paused":
 				pausedSig.Set(true)
 			case "reduce-motion":
-				redSig.Set(true)
+				h.SetReduceMotion(true)
 			case "window-hidden":
 				h.SetWindowHidden(true)
 			}
@@ -627,20 +617,25 @@ func TestMarkdownLiveThemeStyleAndBodySizeUpdatesNativeLayoutAndPixels(t *testin
 	var st markdownui.State
 	h1ScaleSig := ui.NewSignal[float32](1.6)
 	bodySizeSig := ui.NewSignal[float32](14)
-	styleSig := ui.NewSignal(codeblock.CodeStyleMila)
+	type layoutCfg struct {
+		h1   float32
+		body float32
+	}
 
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&st, "# Resizable Heading\n\nBody paragraph text.\n\n```go\nfunc main() { return }\n```\n", markdownui.MarkdownReaderOptions{
-			ThemeFunc: func() *nativemd.Theme {
-				th := &nativemd.Theme{}
-				th.Headings[0].Size = h1ScaleSig.Get()
-				th.Headings[0].Weight = 600
-				return th
-			},
-			BodySizeFunc: bodySizeSig.Get,
-			StyleFunc:    styleSig.Get,
-			Find:         true,
-			Height:       300,
+		ui.DynamicOn(func() layoutCfg {
+			return layoutCfg{h1: h1ScaleSig.Get(), body: bodySizeSig.Get()}
+		}, func(cfg layoutCfg) {
+			th := &nativemd.Theme{}
+			th.Headings[0].Size = cfg.h1
+			th.Headings[0].Weight = 600
+			markdownui.MarkdownReader(&st, "# Resizable Heading\n\nBody paragraph text.\n\n```go\nfunc main() { return }\n```\n", markdownui.MarkdownReaderOptions{
+				Theme:    th,
+				BodySize: cfg.body,
+				Style:    codeblock.CodeStyleMila,
+				Find:     true,
+				Height:   300,
+			})
 		})
 	}, testkit.WithMode(theme.AppearanceLight), testkit.WithSize(540, 380))
 	h.SetLocale("en")
@@ -651,33 +646,33 @@ func TestMarkdownLiveThemeStyleAndBodySizeUpdatesNativeLayoutAndPixels(t *testin
 	fenceBefore := h.MustAccessByRole(ui.RoleGroup, "Code, go").Bounds
 	codeImgBefore := cloneImage(h.Image())
 
-	// 1. ThemeFunc heading size change must update native heading layout height.
+	// 1. Theme heading size change must update native heading layout height.
 	h1ScaleSig.Set(3.2)
 	h.Frame()
 	h1After := h.MustFind("Resizable Heading")
 	if !(h1After.H > h1Before.H+8) {
-		t.Fatalf("ThemeFunc H1 size change did not grow native heading height: before=%g after=%g", h1Before.H, h1After.H)
+		t.Fatalf("Theme H1 size change did not grow native heading height: before=%g after=%g", h1Before.H, h1After.H)
 	}
 
-	// 2. BodySizeFunc change must update native body text height.
+	// 2. BodySize change must update native body text height.
 	bodySizeSig.Set(22)
 	h.Frame()
 	bodyAfter := h.MustFind("Body paragraph text.")
 	if !(bodyAfter.H > bodyBefore.H+4) {
-		t.Fatalf("BodySizeFunc change did not grow native body height: before=%g after=%g", bodyBefore.H, bodyAfter.H)
+		t.Fatalf("BodySize change did not grow native body height: before=%g after=%g", bodyBefore.H, bodyAfter.H)
 	}
 
-	// 3. Same-mode StyleFunc switch (Mila -> GitHub in Light mode) must change code block pixels.
+	// 3. Same-mode State.SetStyle switch (Mila -> GitHub in Light mode) must change code block pixels in place.
 	bodySizeSig.Set(14)
 	h1ScaleSig.Set(1.6)
 	h.Frame()
 	codeImgBefore = cloneImage(h.Image())
 	fenceBefore = h.MustAccessByRole(ui.RoleGroup, "Code, go").Bounds
 
-	styleSig.Set(codeblock.CodeStyleGitHub)
+	st.SetStyle(codeblock.CodeStyleGitHub)
 	h.Frame()
 	if countDiffPixels(codeImgBefore, h.Image(), fenceBefore) == 0 {
-		t.Fatal("same-mode StyleFunc switch did not update code fence pixels")
+		t.Fatal("same-mode SetStyle switch did not update code fence pixels")
 	}
 }
 
@@ -690,35 +685,31 @@ func TestMarkdownFrontmatterParityWithNativeView(t *testing.T) {
 			name = "enable-frontmatter"
 		}
 		t.Run(name, func(t *testing.T) {
-			// Reference native view (uses ui.NewTester directly because native frontmatter.go reads Direction directly).
 			var nativeOpts nativemd.Options
 			if enableUI {
 				nativeOpts.EnableFrontmatter()
 			} else {
 				nativeOpts.Extensions = parser.Default | parser.ExtFrontmatter
 			}
-			nativeTT := ui.NewTester(func() {
+			nativeH := testkit.New(t, func() {
 				nativemd.View(src, &nativeOpts)
-			}, 480, 300)
-			nativeTT.Frame()
-			_, nativeHasToggle := nativeTT.Find("Front matter")
-			nativeHasYAML := strings.Contains(strings.Join(nativeTT.Texts(), "\n"), "Spec")
-			nativeTT.Close()
+			}, testkit.WithSize(480, 300), testkit.WithoutTheme(), testkit.AllowIssues())
+			nativeH.Frame()
+			_, nativeHasToggle := nativeH.Find("Front matter")
+			nativeHasYAML := strings.Contains(strings.Join(nativeH.Texts(), "\n"), "Spec")
 
-			// MarkdownReader under test.
 			var st markdownui.State
 			if enableUI {
 				st.Native.EnableFrontmatter()
 			} else {
 				st.Native.Extensions = parser.Default | parser.ExtFrontmatter
 			}
-			readerTT := ui.NewTester(func() {
+			readerH := testkit.New(t, func() {
 				markdownui.MarkdownReader(&st, src, markdownui.MarkdownReaderOptions{HideHeader: true})
-			}, 480, 300)
-			defer readerTT.Close()
-			readerTT.Frame()
-			toggleRect, readerHasToggle := readerTT.Find("Front matter")
-			readerHasYAML := strings.Contains(strings.Join(readerTT.Texts(), "\n"), "Spec")
+			}, testkit.WithSize(480, 300), testkit.WithoutTheme(), testkit.AllowIssues())
+			readerH.Frame()
+			toggleRect, readerHasToggle := readerH.Find("Front matter")
+			readerHasYAML := strings.Contains(strings.Join(readerH.Texts(), "\n"), "Spec")
 
 			if readerHasToggle != nativeHasToggle || readerHasYAML != nativeHasYAML {
 				t.Fatalf("%s mismatch with native View: reader=(toggle:%v yaml:%v) native=(toggle:%v yaml:%v)",
@@ -726,12 +717,12 @@ func TestMarkdownFrontmatterParityWithNativeView(t *testing.T) {
 			}
 			if enableUI {
 				if !readerHasToggle {
-					t.Fatalf("EnableFrontmatter() did not render collapsible front matter toggle: texts=%v", readerTT.Texts())
+					t.Fatalf("EnableFrontmatter() did not render collapsible front matter toggle: texts=%v", readerH.Texts())
 				}
-				readerTT.ClickAt(toggleRect.Center())
-				readerTT.Frame()
-				if !strings.Contains(strings.Join(readerTT.Texts(), "\n"), "Spec") {
-					t.Fatalf("expanding EnableFrontmatter() did not reveal front matter body: texts=%v", readerTT.Texts())
+				readerH.ClickAt(toggleRect.Center())
+				readerH.Frame()
+				if !strings.Contains(strings.Join(readerH.Texts(), "\n"), "Spec") {
+					t.Fatalf("expanding EnableFrontmatter() did not reveal front matter body: texts=%v", readerH.Texts())
 				}
 			} else if readerHasToggle {
 				t.Fatal("ExtFrontmatter without EnableFrontmatter() unexpectedly rendered collapsible toggle")
@@ -808,9 +799,7 @@ func TestFocusRailTrackDistinctTypesUncomparableDuplicateAndReorder(t *testing.T
 	var st markdownui.FocusRailState
 	h := testkit.New(t, func() {
 		markdownui.FocusRail(&st, markdownui.FocusRailOptions{
-			Height:       180,
-			Enabled:      true,
-			ReduceMotion: true,
+			Height: 180,
 		}, func(sc *markdownui.FocusRailScope) {
 			ui.Dynamic(func() {
 				for _, it := range itemsSig.Get() {
@@ -977,10 +966,12 @@ func TestOutlineSameFrameJumpCancelWheelOverrideAndAnchorLifecycle(t *testing.T)
 			trackSig := ui.NewSignal(true)
 			srcSig := ui.NewSignal(docA)
 			h := testkit.New(t, func() {
-				markdownui.MarkdownReader(&st, srcSig, markdownui.MarkdownReaderOptions{
-					Height:            180,
-					TrackHeadingsFunc: trackSig.Get,
-					PausedFunc:        pausedSig.Get,
+				ui.DynamicOn(trackSig.Get, func(track bool) {
+					markdownui.MarkdownReader(&st, srcSig, markdownui.MarkdownReaderOptions{
+						Height:        180,
+						TrackHeadings: track,
+						Paused:        pausedSig.Get,
+					})
 				})
 			}, testkit.WithSize(460, 260))
 			h.Frame()
@@ -1056,9 +1047,8 @@ func TestOutlineSameFrameJumpCancelWheelOverrideAndAnchorLifecycle(t *testing.T)
 		streamingSig := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			markdownui.MarkdownReader(&st, srcSig, markdownui.MarkdownReaderOptions{
-				Height:        180,
-				StreamingFunc: streamingSig.Get,
-				ReduceMotion:  true,
+				Height:    180,
+				Streaming: streamingSig.Get,
 			})
 		}, testkit.WithSize(460, 260), testkit.WithReduceMotion(true))
 		h.Frame()
@@ -1110,16 +1100,14 @@ func TestFenceCopyReceiptCancelsImmediatelyOnInactive(t *testing.T) {
 		t.Run(stopCond, func(t *testing.T) {
 			var st markdownui.State
 			disSig := ui.NewSignal(false)
-			redSig := ui.NewSignal(false)
 			outerScroll := ui.NewScrollState()
 
 			h := testkit.New(t, func() {
 				ui.ScrollView().TrackScroll(outerScroll).Style(s.Width(s.Fill), s.Height(240)).Children(func() {
 					ui.Column().Disabled(disSig).Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
 						markdownui.MarkdownReader(&st, "```go\nwork()\n```\n", markdownui.MarkdownReaderOptions{
-							CopyCode:         true,
-							CopySource:       true,
-							ReduceMotionFunc: redSig.Get,
+							CopyCode:   true,
+							CopySource: true,
 						})
 					})
 					ui.Box().Style(s.Height(900), s.NoShrink(true))
@@ -1136,13 +1124,13 @@ func TestFenceCopyReceiptCancelsImmediatelyOnInactive(t *testing.T) {
 			switch stopCond {
 			case "ancestor-disabled":
 				disSig.Set(true)
-				h.Frame() // Paint samples disabled probe; next frame applies.
+				h.Frame()
 				h.Frame()
 			case "window-hidden":
 				h.SetWindowHidden(true)
 				h.Frame()
 			case "reduce-motion":
-				redSig.Set(true)
+				h.SetReduceMotion(true)
 				h.Frame()
 			case "not-in-view":
 				outerScroll.ScrollTo(0, 700)
@@ -1162,7 +1150,7 @@ func TestFenceCopyReceiptCancelsImmediatelyOnInactive(t *testing.T) {
 			case "window-hidden":
 				h.SetWindowHidden(false)
 			case "reduce-motion":
-				redSig.Set(false)
+				h.SetReduceMotion(false)
 			case "not-in-view":
 				outerScroll.ScrollTo(0, 0)
 			}

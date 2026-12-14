@@ -29,10 +29,10 @@ func TestNavArchiveFeedbackAndCollapse(t *testing.T) {
 					return d.listing()
 				})
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
-					d.renderProjectsHeader(list, sidebar.WorkspaceSectionBarOptions{}, changed.Notify)
+					d.renderProjectsHeader(list, sidebar.WorkspaceSectionBarOptions{}, true, changed.Notify)
 					d.renderWorkspaceTree(list, sidebar.WorkspaceTreeOptions{
 						OnSelectSession: func(_, _, id string) { d.selectID(id); changed.Notify() },
-					}, changed.Notify)
+					}, true, changed.Notify)
 				})
 			}, 320, 780, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale("en")
@@ -95,7 +95,7 @@ func TestNavArchiveAndRestoreInOneTurn(t *testing.T) {
 		post = ui.Current().Post
 		list := ui.NewMemo(func() *navListing { changed.Get(); return d.listing() })
 		ui.Column().Style(style.Width(320), style.Height(style.Fill)).Children(func() {
-			d.renderWorkspaceTree(list, sidebar.WorkspaceTreeOptions{}, changed.Notify)
+			d.renderWorkspaceTree(list, sidebar.WorkspaceTreeOptions{}, false, changed.Notify)
 		})
 	}, 460, 800)
 	const title = "OLED contrast verification"

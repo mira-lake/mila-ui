@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -379,7 +380,7 @@ func renderSidebarForm(index int, d *sidebarForm, compact bool) {
 			o.ContentPadding = [4]float32{16, 14, 16, 14}
 		}
 	}
-	o.Label = sidebarFormLabel(index, c.Locale())
+	o.Label = prop.Str(sidebarFormLabel(index, c.Locale()))
 	o.OnSelect = func(id string) { d.selectNode(id); d.changed.Notify() }
 	if index == 5 {
 		o.Scroll = &d.Scroll
@@ -413,12 +414,11 @@ func renderSidebarForm(index int, d *sidebarForm, compact bool) {
 			}
 		}
 	}
-	pane := styleSidebarPane(sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+	o.SelectedID = func() string { d.changed.Get(); return d.Selected }
+	pane := styleSidebarPane(sidebar.Sidebar(nil, func() []sidebar.SidebarNode {
 		d.changed.Get()
-		opts := o
-		opts.SelectedID, opts.Disabled = d.Selected, d.Disabled
-		return d.Nodes, opts
-	}), index, compact)
+		return d.Nodes
+	}, o).Disabled(func() bool { d.changed.Get(); return d.Disabled }), index, compact)
 	if !compact && (index == 6 || index == 7) {
 		pane.Style(style.Radius(16))
 	}
@@ -547,21 +547,20 @@ footer := func() {
 `, navCopy(language, "WorkspaceTitle"), navCopy(language, "ScrollSummary"))
 		}
 		fmt.Fprintf(&b, `// The navigation handler updates the window's selectedID signal.
-sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
-    return model.Nodes, sidebar.Options{
-        Label: %q, SelectedID: selectedID.Get(), Disabled: %t`, sidebarFormLabel(index, language), d.Disabled)
+sidebar.Sidebar(nil, model.Nodes, sidebar.Options{
+    Label: prop.Str(%q), SelectedID: selectedID.Get`, sidebarFormLabel(index, language))
 		if index == sidebarIconTreeFormIndex {
 			writeCompactSidebarOptionsCode(&b)
 			b.WriteString(`,
-        OnToggle: func(id string, open bool) {
-            for i := range model.Nodes {
-                if model.Nodes[i].ID == id {
-                    model.Nodes[i].Icon = icons.Folder()
-                    if open { model.Nodes[i].Icon = icons.FolderOpen() }
-                    break
-                }
+    OnToggle: func(id string, open bool) {
+        for i := range model.Nodes {
+            if model.Nodes[i].ID == id {
+                model.Nodes[i].Icon = icons.Folder()
+                if open { model.Nodes[i].Icon = icons.FolderOpen() }
+                break
             }
-        }`)
+        }
+    }`)
 		} else if index >= 6 {
 			b.WriteString(", TreeGuides: true, AnimateChanges: true, NeutralSelection: true, ContentPadding: [4]float32{26, 24, 26, 24}")
 		} else if index == 5 {
@@ -578,8 +577,8 @@ sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
 		if index <= 1 {
 			b.WriteString(", SelectOnFocus: true")
 		}
-		b.WriteString(",\n        OnSelect: navigateOriginalDestination,\n    }\n")
-		fmt.Fprintf(&b, "}).Style(style.Width(%d), style.MaxWidth(style.Percent(100)), style.Height(%d))\n", sidebarFormWidth(index), int(sidebarFormHeight(index, false)))
+		b.WriteString(",\n    OnSelect: navigateOriginalDestination,\n")
+		fmt.Fprintf(&b, "}).Disabled(%t).Style(style.Width(%d), style.MaxWidth(style.Percent(100)), style.Height(%d))\n", d.Disabled, sidebarFormWidth(index), int(sidebarFormHeight(index, false)))
 		return b.String()
 	})
 }

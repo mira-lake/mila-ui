@@ -382,7 +382,7 @@ func (s *State) menuSections(index int) documentDetail {
 							choices[i] = picker.SelectOption{ID: id, Label: menuCopy(c.Locale(), "Placement"+fmt.Sprint(i))}
 						}
 						ui.Box().Style(style.Width(220)).Children(func() {
-							picker.Select(d.Placement, choices, picker.SelectOptions{Label: menuCopy(c.Locale(), "Direction")})
+							picker.Select(d.Placement, choices, picker.SelectOptions{Label: prop.Str(menuCopy(c.Locale(), "Direction"))})
 						})
 					}
 					if index == 6 || index == 8 {

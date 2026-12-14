@@ -40,9 +40,9 @@ func TestSidebarScrollClipsInsideRoundedBorder(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
 		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Surface), style.Padding(24)).Children(func() {
-			sidebar.Sidebar(nodes, sidebar.Options{
-				Label:            "Projects",
-				SelectedID:       "s1",
+			sidebar.Sidebar(nil, nodes, sidebar.Options{
+				Label:            prop.Str("Projects"),
+				SelectedID:       prop.Str("s1"),
 				TreeGuides:       true,
 				HideDisclosure:   true,
 				NeutralSelection: true,
@@ -115,18 +115,27 @@ func TestWorkspaceTreeConservationAndShowWorktreesSwitch(t *testing.T) {
 
 	var data hostChanges
 	tt := testkit.New(t, func() {
-		sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+		ui.DynamicOn(func() int {
 			data.track()
-			return projects, sidebar.WorkspaceTreeOptions{
-				Label:            "Workspace",
-				SelectedID:       selectedID,
-				ShowWorktrees:    showWorktrees,
-				RuntimeTagMode:   runtimeMode,
+			k := int(runtimeMode)
+			if showWorktrees {
+				k |= 8
+			}
+			return k
+		}, func(k int) {
+			sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
+				data.track()
+				return projects
+			}, sidebar.WorkspaceTreeOptions{
+				Label:            prop.Str("Workspace"),
+				SelectedID:       func() string { data.track(); return selectedID },
+				ShowWorktrees:    k&8 != 0,
+				RuntimeTagMode:   sidebar.RuntimeTagMode(k & 7),
 				AnimateChanges:   true,
 				OnSelectWorktree: func(_, wtID string) { defer data.refresh(); selectedWt = wtID; selectedID = wtID },
 				OnSelectSession:  func(_, _, sID string) { defer data.refresh(); selectedSess = sID; selectedID = sID },
-			}
-		}).Style(style.Width(340)).Style(style.Height(420))
+			}).Style(style.Width(340)).Style(style.Height(420))
+		})
 	}, testkit.WithoutTheme(), testkit.WithSize(360, 440), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
 
@@ -255,25 +264,22 @@ func TestWorkspaceTreeConservationAndShowWorktreesSwitch(t *testing.T) {
 func TestWorkspaceTreeDynamicCreateBatchRemoveAndAppearances(t *testing.T) {
 	projects := sampleWorkspaceProjects()
 	projects[0].Worktrees[1].Expanded = true
-	var revealID string
-	var revealSeq uint64
+	var ws sidebar.WorkspaceState
 	scroll := ui.NewScrollState()
 	mode := theme.AppearanceDark
 
 	var data hostChanges
 	tt := testkit.New(t, func() {
 		theme.Adopt(ui.NewMemo(func() theme.AppearanceMode { data.track(); return mode }))
-		sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+		sidebar.WorkspaceTree(&ws, func() []sidebar.WorkspaceProject {
 			data.track()
-			return projects, sidebar.WorkspaceTreeOptions{
-				Label:          "Workspace",
-				SelectedID:     "s-agent",
-				ShowWorktrees:  true,
-				AnimateChanges: true,
-				Scroll:         scroll,
-				RevealID:       revealID,
-				RevealSeq:      revealSeq,
-			}
+			return projects
+		}, sidebar.WorkspaceTreeOptions{
+			Label:          prop.Str("Workspace"),
+			SelectedID:     prop.Str("s-agent"),
+			ShowWorktrees:  true,
+			AnimateChanges: true,
+			Scroll:         scroll,
 		}).Style(style.Width(340)).Style(style.Height(380))
 	}, testkit.WithoutTheme(), testkit.WithSize(360, 400)).Tester
 	tt.Advance(300 * time.Millisecond)
@@ -285,8 +291,8 @@ func TestWorkspaceTreeDynamicCreateBatchRemoveAndAppearances(t *testing.T) {
 			{ID: "s-atomic", Title: "Atomic session", ProviderIcon: icons.Terminal(), Runtime: status.RuntimeAgent, Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 		},
 	})
-	revealID, revealSeq = "s-atomic", 1
 	data.publish()
+	ws.Reveal("s-atomic")
 	tt.Frame()
 	tt.Advance(400 * time.Millisecond)
 	if !tt.HasText("feat/atomic") || !tt.HasText("Atomic session") {
@@ -336,36 +342,53 @@ func TestWorkspaceTreeAlignedAxisSlot3AndDualSpotlights(t *testing.T) {
 	projects[0].Worktrees[1].Expanded = true
 	hideWorkers := false
 	monoBadges := false
-	jump := sidebar.WorkspaceJumpOptions{Enabled: true, ForceActive: false}
-	wtPeek := sidebar.WorkspaceWorktreePeekOptions{Enabled: true, ForceActive: false}
+	jumpForce := false
+	wtPeekForce := false
 	selectedID := "s-main"
 	var jumpedID string
 
 	var data hostChanges
 	tt := testkit.New(t, func() {
-		sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+		ui.DynamicOn(func() int {
 			data.track()
-			var badgeTint theme.Tint
+			k := 0
+			if hideWorkers {
+				k |= 1
+			}
 			if monoBadges {
+				k |= 2
+			}
+			return k
+		}, func(k int) {
+			var badgeTint theme.Tint
+			if k&2 != 0 {
 				badgeTint = theme.TintPercent(0)
 			}
-
-			return projects, sidebar.WorkspaceTreeOptions{
-				Label:            "Workspace",
-				SelectedID:       selectedID,
+			sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
+				data.track()
+				return projects
+			}, sidebar.WorkspaceTreeOptions{
+				Label:            prop.Str("Workspace"),
+				SelectedID:       func() string { data.track(); return selectedID },
 				ShowWorktrees:    true,
 				RuntimeTagMode:   sidebar.RuntimeTagHover,
-				HideWorkerBadges: hideWorkers,
+				HideWorkerBadges: k&1 != 0,
 				BadgeTint:        badgeTint,
-				Jump:             jump,
-				WorktreePeek:     wtPeek,
+				Jump: sidebar.WorkspaceJumpOptions{
+					Enabled:     prop.True,
+					ForceActive: func() bool { data.track(); return jumpForce },
+				},
+				WorktreePeek: sidebar.WorkspaceWorktreePeekOptions{
+					Enabled:     prop.True,
+					ForceActive: func() bool { data.track(); return wtPeekForce },
+				},
 				OnSelectSession: func(_, _, sID string) {
 					defer data.refresh()
 					jumpedID = sID
 					selectedID = sID
 				},
-			}
-		}).Style(style.Width(340)).Style(style.Height(420))
+			}).Style(style.Width(340)).Style(style.Height(420))
+		})
 	}, testkit.WithoutTheme(), testkit.WithSize(360, 440), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
 
@@ -425,7 +448,7 @@ func TestWorkspaceTreeAlignedAxisSlot3AndDualSpotlights(t *testing.T) {
 	}
 	restPix := append([]byte(nil), tt.Image().Pix...)
 
-	jump.ForceActive = true
+	jumpForce = true
 	data.publish()
 	tt.Frame()
 	if _, okA := tt.Find("Runtime: Agent"); okA {
@@ -454,7 +477,7 @@ func TestWorkspaceTreeAlignedAxisSlot3AndDualSpotlights(t *testing.T) {
 	if jumpedID != "s-agent" {
 		t.Fatalf("Alt+2 jump target = %q, want s-agent", jumpedID)
 	}
-	jump.ForceActive = false
+	jumpForce = false
 	data.publish()
 	tt.Frame()
 	tt.Key(ui.Alt, ui.Key1)
@@ -465,7 +488,7 @@ func TestWorkspaceTreeAlignedAxisSlot3AndDualSpotlights(t *testing.T) {
 	// 5. Shortcut B (Worktree summary perspective): surfaces folded [• 3][● 1] on
 	// expanded feat/nav worktree, NEVER adds rollups to project rows, NEVER shows
 	// 1..4 keycaps or Agent/CLI tags, and visually dims session rows into the backdrop.
-	wtPeek.ForceActive = true
+	wtPeekForce = true
 	data.publish()
 	tt.Frame()
 	if _, okR := tt.Find("1 running sessions"); !okR {
@@ -480,7 +503,7 @@ func TestWorkspaceTreeAlignedAxisSlot3AndDualSpotlights(t *testing.T) {
 	if string(tt.Image().Pix) == string(restPix) {
 		t.Fatal("Worktree perspective produced no visual spotlight change")
 	}
-	wtPeek.ForceActive = false
+	wtPeekForce = false
 	monoBadges = true
 	data.publish()
 	tt.Frame()
@@ -516,16 +539,20 @@ func TestWorkspaceTreeIndependentStatusDotSettings(t *testing.T) {
 	var data hostChanges
 	tt := testkit.New(t, func() {
 		hibText = status.SessionStatusText(status.SessionHibernated)
-		sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+		ui.DynamicOn(func() [2]uint8 {
 			data.track()
-			return projects, sidebar.WorkspaceTreeOptions{
-				Label:               "Nav",
+			return [2]uint8{uint8(sem), uint8(sat)}
+		}, func(k [2]uint8) {
+			sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
+				data.track()
+				return projects
+			}, sidebar.WorkspaceTreeOptions{
+				Label:               prop.Str("Nav"),
 				ShowWorktrees:       true,
-				StatusDotSemantics:  sem,
-				StatusDotSaturation: sat,
-				ReduceMotion:        true,
-			}
-		}).Style(style.Width(320)).Style(style.Height(220))
+				StatusDotSemantics:  status.SessionDotSemantics(k[0]),
+				StatusDotSaturation: status.SessionDotSaturation(k[1]),
+			}).Style(style.Width(320)).Style(style.Height(220))
+		})
 	}, testkit.WithoutTheme(), testkit.WithSize(360, 240), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
 	basePix := append([]byte(nil), tt.Image().Pix...)
@@ -582,14 +609,13 @@ func TestWorkspaceTreeOfflineDotBareHoverAndDoubleClickGuard(t *testing.T) {
 	openedWT := ""
 	var data hostChanges
 	tt := testkit.New(t, func() {
-		sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+		sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
 			data.track()
-			return projects, sidebar.WorkspaceTreeOptions{
-				Label:            "Nav",
-				ShowWorktrees:    true,
-				ReduceMotion:     true,
-				OnSelectWorktree: func(_, wtID string) { defer data.refresh(); openedWT = wtID },
-			}
+			return projects
+		}, sidebar.WorkspaceTreeOptions{
+			Label:            prop.Str("Nav"),
+			ShowWorktrees:    true,
+			OnSelectWorktree: func(_, wtID string) { defer data.refresh(); openedWT = wtID },
 		}).Style(style.Width(320)).Style(style.Height(220))
 	}, testkit.WithoutTheme(), testkit.WithSize(360, 240), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
@@ -656,8 +682,8 @@ func TestWorkspaceTreeIdleZeroRebuildAndOffscreenRunningSilent(t *testing.T) {
 	builds := 0
 	tt := testkit.New(t, func() {
 		builds++
-		sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
-			Label:         "Nav",
+		sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+			Label:         prop.Str("Nav"),
 			ShowWorktrees: true,
 		}).Style(style.Width(320)).Style(style.Height(220))
 	}, testkit.WithoutTheme(), testkit.WithSize(360, 240)).Tester
@@ -676,9 +702,12 @@ func TestHiddenWorkspaceDoesNotCaptureJump(t *testing.T) {
 	var data hostChanges
 	tt := testkit.New(t, func() {
 		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Hidden(func() bool { data.track(); return hidden }).Children(func() {
-			sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+			sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
 				data.track()
-				return projects, sidebar.WorkspaceTreeOptions{Jump: sidebar.WorkspaceJumpOptions{Enabled: true, ForceActive: true}, OnSelectSession: func(_, _, _ string) { defer data.refresh(); jumps++ }}
+				return projects
+			}, sidebar.WorkspaceTreeOptions{
+				Jump:            sidebar.WorkspaceJumpOptions{Enabled: prop.True, ForceActive: prop.True},
+				OnSelectSession: func(_, _, _ string) { defer data.refresh(); jumps++ },
 			}).Style(style.Width(340)).Style(style.Height(420))
 		})
 	}, testkit.WithoutTheme(), testkit.WithSize(360, 440)).Tester
@@ -699,11 +728,11 @@ func TestWorkspaceJumpKeepsPendingUndoClickable(t *testing.T) {
 	var undo button.UndoButtonState
 	commits := 0
 	tt := testkit.New(t, func() {
-		sidebar.WorkspaceTree([]sidebar.WorkspaceProject{{
+		sidebar.WorkspaceTree(nil, []sidebar.WorkspaceProject{{
 			ID: "project", Label: "Project", Expanded: true,
 			Sessions: []sidebar.WorkspaceSession{{ID: "s-main", Title: "Main"}, {ID: "s-next", Title: "Next"}},
 		}}, sidebar.WorkspaceTreeOptions{
-			ShowWorktrees: true, ReduceMotion: true, Jump: sidebar.WorkspaceJumpOptions{Enabled: true},
+			ShowWorktrees: true, Jump: sidebar.WorkspaceJumpOptions{Enabled: prop.True},
 			OnSessionTail: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, sess sidebar.WorkspaceSession, row ui.Element) bool {
 				if sess.ID != "s-main" {
 					return false
@@ -743,22 +772,22 @@ func TestFocusedTailReplacesStatusDot(t *testing.T) {
 	force, focus := false, false
 	var data hostChanges
 	tt := testkit.New(t, func() {
-		sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+		sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
 			data.track()
-			return projects, sidebar.WorkspaceTreeOptions{ShowWorktrees: true, ReduceMotion: true, SessionTailActive: func(_, _, id string) bool { data.track(); return id == "s-main" && force }, OnSessionTail: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, s sidebar.WorkspaceSession, row ui.Element) bool {
-				if s.ID != "s-main" {
-					return false
-				}
-				action := ui.ButtonBase().Style(style.Width(8), style.Height(8)).Label("Tail")
-				ui.Watch(func() bool { data.track(); return focus }, func(f, _ bool) {
-					if f {
-						action.Focus()
-					}
-				})
+			return projects
+		}, sidebar.WorkspaceTreeOptions{ShowWorktrees: true, SessionTailActive: func(_, _, id string) bool { data.track(); return id == "s-main" && force }, OnSessionTail: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, s sidebar.WorkspaceSession, row ui.Element) bool {
+			if s.ID != "s-main" {
 				return false
-			}}
-		}).Style(style.Width(340)).Style(style.Height(420))
-	}, testkit.WithoutTheme(), testkit.WithSize(360, 440)).Tester
+			}
+			action := ui.ButtonBase().Style(style.Width(8), style.Height(8)).Label("Tail")
+			ui.Watch(func() bool { data.track(); return focus }, func(f, _ bool) {
+				if f {
+					action.Focus()
+				}
+			})
+			return false
+		}}).Style(style.Width(340)).Style(style.Height(420))
+	}, testkit.WithoutTheme(), testkit.WithSize(360, 440), testkit.WithReduceMotion(true)).Tester
 	idle := append([]byte(nil), tt.Image().Pix...)
 	force = true
 	data.publish()
@@ -818,25 +847,24 @@ func TestWorkspaceTreeCollapsedSelectedSessionKeepsBadgesAndWeakSelection(t *tes
 			var data hostChanges
 			tt := testkit.New(t, func() {
 				ui.Current().SetTheme(app.Theme)
-				sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+				sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
 					data.track()
-					return projects, sidebar.WorkspaceTreeOptions{
-						Label:         "Workspace",
-						SelectedID:    selectedID,
-						ShowWorktrees: true,
-						ReduceMotion:  true,
-						OnWorktreeTail: func(_ sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
+					return projects
+				}, sidebar.WorkspaceTreeOptions{
+					Label:         prop.Str("Workspace"),
+					SelectedID:    func() string { data.track(); return selectedID },
+					ShowWorktrees: true,
+					OnWorktreeTail: func(_ sidebar.WorkspaceProject, wt sidebar.WorkspaceWorktree, row ui.Element) {
 
-							sidebar.RowAction(row, "Open "+wt.Branch, icons.AppWindow())
+						sidebar.RowAction(row, "Open "+wt.Branch, icons.AppWindow())
 
-							sidebar.RowAction(row, "New "+wt.Branch, icons.MessageSquarePlus())
-						},
-						OnSessionTail: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, s sidebar.WorkspaceSession, row ui.Element) bool {
+						sidebar.RowAction(row, "New "+wt.Branch, icons.MessageSquarePlus())
+					},
+					OnSessionTail: func(_ sidebar.WorkspaceProject, _ *sidebar.WorkspaceWorktree, s sidebar.WorkspaceSession, row ui.Element) bool {
 
-							sidebar.RowAction(row, "Archive "+s.Title, icons.Archive())
-							return false
-						},
-					}
+						sidebar.RowAction(row, "Archive "+s.Title, icons.Archive())
+						return false
+					},
 				}).Style(style.Width(340)).Style(style.Height(320)).Style(style.Background(app.Theme.Background))
 			}, testkit.WithoutTheme(), testkit.WithSize(360, 340), testkit.WithReduceMotion(true)).Tester
 			tt.SetLocale("en")
@@ -958,14 +986,13 @@ func TestWorkspaceTreeWorktreeDoubleClickReleaseSuppression(t *testing.T) {
 		opened := 0
 		var data hostChanges
 		tt := testkit.New(t, func() {
-			sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+			sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
 				data.track()
-				return projects, sidebar.WorkspaceTreeOptions{
-					Label:            "Nav",
-					ShowWorktrees:    true,
-					ReduceMotion:     true,
-					OnSelectWorktree: func(_, _ string) { defer data.refresh(); opened++ },
-				}
+				return projects
+			}, sidebar.WorkspaceTreeOptions{
+				Label:            prop.Str("Nav"),
+				ShowWorktrees:    true,
+				OnSelectWorktree: func(_, _ string) { defer data.refresh(); opened++ },
 			}).Style(style.Width(320)).Style(style.Height(220))
 		}, testkit.WithoutTheme(), testkit.WithSize(360, 240), testkit.WithReduceMotion(true)).Tester
 		wtRow, ok := tt.Find("feat/dbl")
@@ -1104,14 +1131,36 @@ func TestWorkspaceTreeAccessibleLabelCacheInvalidation(t *testing.T) {
 			},
 		},
 	}
-	opts := sidebar.WorkspaceTreeOptions{
-		Label:         "Nav",
-		ShowWorktrees: true,
-		ReduceMotion:  true,
-	}
+	showWT := true
+	hideWorkers := false
+	peekEnabled := false
+	peekForce := false
 	var data hostChanges
 	tt := testkit.New(t, func() {
-		sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) { data.track(); return projects, opts }).Style(style.Width(320)).Style(style.Height(220))
+		ui.DynamicOn(func() int {
+			data.track()
+			k := 0
+			if showWT {
+				k |= 1
+			}
+			if hideWorkers {
+				k |= 2
+			}
+			return k
+		}, func(k int) {
+			sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
+				data.track()
+				return projects
+			}, sidebar.WorkspaceTreeOptions{
+				Label:            prop.Str("Nav"),
+				ShowWorktrees:    k&1 != 0,
+				HideWorkerBadges: k&2 != 0,
+				WorktreePeek: sidebar.WorkspaceWorktreePeekOptions{
+					Enabled:     func() bool { data.track(); return peekEnabled },
+					ForceActive: func() bool { data.track(); return peekForce },
+				},
+			}).Style(style.Width(320)).Style(style.Height(220))
+		})
 	}, testkit.WithoutTheme(), testkit.WithSize(360, 240), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
 
@@ -1120,7 +1169,7 @@ func TestWorkspaceTreeAccessibleLabelCacheInvalidation(t *testing.T) {
 	}
 
 	// HideWorkerBadges invalidates worktree label.
-	opts.HideWorkerBadges = true
+	hideWorkers = true
 	data.publish()
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 active shells · 1 running sessions"); !ok {
@@ -1134,15 +1183,15 @@ func TestWorkspaceTreeAccessibleLabelCacheInvalidation(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 active shells"); !ok {
 		t.Fatal("expanding worktree did not update worktree label")
 	}
-	opts.WorktreePeek.Enabled = true
-	opts.WorktreePeek.ForceActive = true
+	peekEnabled = true
+	peekForce = true
 	data.publish()
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "feat/cache · 1 active shells · 1 running sessions"); !ok {
 		t.Fatal("spotlight activation did not restore folded stats in worktree label")
 	}
-	opts.WorktreePeek.ForceActive = false
-	opts.HideWorkerBadges = false
+	peekForce = false
+	hideWorkers = false
 
 	// Locale switch invalidates both worktree and session labels.
 	data.publish()
@@ -1154,7 +1203,7 @@ func TestWorkspaceTreeAccessibleLabelCacheInvalidation(t *testing.T) {
 
 	// Flattened mode + QueuePaused + Unread uses localized sessionWithUnread and sessionWithQueuePaused templates in both EN and ZH.
 	tt.SetLocale("en")
-	opts.ShowWorktrees = false
+	showWT = false
 	projects[0].Worktrees[0].Sessions[0].Status = sidebar.SessionStatus{
 		Tone:        status.SessionIdle,
 		Unread:      true,
@@ -1173,9 +1222,9 @@ func TestWorkspaceTreeAccessibleLabelCacheInvalidation(t *testing.T) {
 	}
 
 	// Runtime i18n.Register override takes effect on the next frame without changing locale or remounting rows.
-	opts.ShowWorktrees = true
-	opts.WorktreePeek.Enabled = true
-	opts.WorktreePeek.ForceActive = true
+	showWT = true
+	peekEnabled = true
+	peekForce = true
 	projects[0].Worktrees[0].Expanded = true
 	data.publish()
 	tt.SetLocale("de")
@@ -1249,14 +1298,13 @@ func TestWorkspaceTreeOLEDSelectionAndWorktreeHierarchy(t *testing.T) {
 	var data hostChanges
 	tt := testkit.New(t, func() {
 		ui.Current().SetTheme(app.Theme)
-		sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+		sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
 			data.track()
-			return projects, sidebar.WorkspaceTreeOptions{
-				Label:         "Workspace",
-				SelectedID:    "s-sel",
-				ShowWorktrees: true,
-				ReduceMotion:  true,
-			}
+			return projects
+		}, sidebar.WorkspaceTreeOptions{
+			Label:         prop.Str("Workspace"),
+			SelectedID:    prop.Str("s-sel"),
+			ShowWorktrees: true,
 		}).Style(style.Width(340)).Style(style.Height(320)).Style(style.Background(app.Theme.Background))
 	}, testkit.WithoutTheme(), testkit.WithSize(360, 340), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
@@ -1339,15 +1387,16 @@ func TestWorkspaceTreeWorktreeNodeSlotAndToggle(t *testing.T) {
 	hideNodes := false
 	var data hostChanges
 	tt := testkit.New(t, func() {
-		sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
-			data.track()
-			return projects, sidebar.WorkspaceTreeOptions{
-				Label:             "Workspace",
+		ui.DynamicOn(func() bool { data.track(); return hideNodes }, func(hn bool) {
+			sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
+				data.track()
+				return projects
+			}, sidebar.WorkspaceTreeOptions{
+				Label:             prop.Str("Workspace"),
 				ShowWorktrees:     true,
-				HideWorktreeNodes: hideNodes,
-				ReduceMotion:      true,
-			}
-		}).Style(style.Width(340)).Style(style.Height(340))
+				HideWorktreeNodes: hn,
+			}).Style(style.Width(340)).Style(style.Height(340))
+		})
 	}, testkit.WithoutTheme(), testkit.WithSize(360, 360), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
 
@@ -1417,26 +1466,22 @@ func TestWorkspaceTreeViewportWindowingLargeList(t *testing.T) {
 	}
 
 	scroll := ui.NewScrollState()
+	var ws sidebar.WorkspaceState
 	selectedID := "sess-000"
-	revealID := ""
-	var revealSeq uint64
 	var jumpedID string
 
 	var data hostChanges
 	tt := testkit.New(t, func() {
-		sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+		sidebar.WorkspaceTree(&ws, func() []sidebar.WorkspaceProject {
 			data.track()
-			return projects, sidebar.WorkspaceTreeOptions{
-				Label:           "LargeWorkspace",
-				SelectedID:      selectedID,
-				ShowWorktrees:   true,
-				Scroll:          scroll,
-				RevealID:        revealID,
-				RevealSeq:       revealSeq,
-				ReduceMotion:    true,
-				Jump:            sidebar.WorkspaceJumpOptions{Enabled: true, Modifier: ui.Alt},
-				OnSelectSession: func(_, _, id string) { defer data.refresh(); jumpedID = id; selectedID = id },
-			}
+			return projects
+		}, sidebar.WorkspaceTreeOptions{
+			Label:           prop.Str("LargeWorkspace"),
+			SelectedID:      func() string { data.track(); return selectedID },
+			ShowWorktrees:   true,
+			Scroll:          scroll,
+			Jump:            sidebar.WorkspaceJumpOptions{Enabled: prop.True, Modifier: ui.Alt},
+			OnSelectSession: func(_, _, id string) { defer data.refresh(); jumpedID = id; selectedID = id },
 		}).Style(style.Width(340)).Style(style.Height(320))
 	}, testkit.WithoutTheme(), testkit.WithSize(360, 340), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
@@ -1478,9 +1523,7 @@ func TestWorkspaceTreeViewportWindowingLargeList(t *testing.T) {
 		}
 	}
 	wantLabel145 := "Session 145 · Running"
-	revealID = "sess-145"
-	revealSeq++
-	data.publish()
+	ws.Reveal("sess-145")
 	tt.Frame()
 	assertRowInViewport(t, tt, wantLabel145, "external-scroll reveal request frame")
 	tt.Frame()
@@ -1509,13 +1552,12 @@ func TestWorkspaceTreeViewportWindowingLargeList(t *testing.T) {
 	// and tall viewports must land the target strictly inside the visible viewport.
 	for _, viewH := range []float32{320, 1500} {
 		t.Run(fmt.Sprintf("internal-scroll-h%.0f", viewH), func(t *testing.T) {
+			var ws2 sidebar.WorkspaceState
+			ws2.Reveal("sess-150")
 			tt2 := testkit.New(t, func() {
-				sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
-					Label:         "LargeWorkspace",
+				sidebar.WorkspaceTree(&ws2, projects, sidebar.WorkspaceTreeOptions{
+					Label:         prop.Str("LargeWorkspace"),
 					ShowWorktrees: true,
-					RevealID:      "sess-150",
-					RevealSeq:     1,
-					ReduceMotion:  true,
 				}).Style(style.Width(340)).Style(style.Height(viewH))
 			}, testkit.WithoutTheme(), testkit.WithSize(360, float32(int(viewH)+20)), testkit.WithReduceMotion(true)).Tester
 			tt2.SetLocale("en")
@@ -1561,11 +1603,10 @@ func TestWorkspaceTreeVirtualKeyboardAndAccessibility(t *testing.T) {
 
 	scroll := ui.NewScrollState()
 	tt := testkit.New(t, func() {
-		sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
-			Label:         "NavTree",
+		sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+			Label:         prop.Str("NavTree"),
 			ShowWorktrees: true,
 			Scroll:        scroll,
-			ReduceMotion:  true,
 		}).Style(style.Width(340)).Style(style.Height(320))
 	}, testkit.WithoutTheme(), testkit.WithSize(360, 340), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
@@ -1652,10 +1693,9 @@ func TestWorkspaceTreeVirtualKeyboardAndAccessibility(t *testing.T) {
 	t.Run("RTL", func(t *testing.T) {
 		rtlProjects := makeScaleWorkspace(80)
 		ttRTL := testkit.New(t, func() {
-			sidebar.WorkspaceTree(rtlProjects, sidebar.WorkspaceTreeOptions{
-				Label:         "NavTreeRTL",
+			sidebar.WorkspaceTree(nil, rtlProjects, sidebar.WorkspaceTreeOptions{
+				Label:         prop.Str("NavTreeRTL"),
 				ShowWorktrees: true,
-				ReduceMotion:  true,
 			}).Style(style.Width(340)).Style(style.Height(320))
 		}, testkit.WithoutTheme(), testkit.WithSize(360, 340), testkit.WithReduceMotion(true)).Tester
 		ttRTL.SetLocale("en")
@@ -1690,11 +1730,10 @@ func TestWorkspaceTreeFocusRetentionAndFallback(t *testing.T) {
 		projects := makeScaleWorkspace(160)
 		scroll := ui.NewScrollState()
 		tt := testkit.New(t, func() {
-			sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
-				Label:         "ScrollFocusTree",
+			sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+				Label:         prop.Str("ScrollFocusTree"),
 				ShowWorktrees: true,
 				Scroll:        scroll,
-				ReduceMotion:  true,
 			}).Style(style.Width(340)).Style(style.Height(320))
 		}, testkit.WithoutTheme(), testkit.WithSize(360, 340), testkit.WithReduceMotion(true)).Tester
 		tt.SetLocale("en")
@@ -1739,14 +1778,13 @@ func TestWorkspaceTreeFocusRetentionAndFallback(t *testing.T) {
 		tt := testkit.New(t, func() {
 			ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
 				ui.Button("Outside")
-				sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+				sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
 					data.track()
-					return projects, sidebar.WorkspaceTreeOptions{
-						Label:         "ThresholdTree",
-						ShowWorktrees: true,
-						Scroll:        scroll,
-						ReduceMotion:  true,
-					}
+					return projects
+				}, sidebar.WorkspaceTreeOptions{
+					Label:         prop.Str("ThresholdTree"),
+					ShowWorktrees: true,
+					Scroll:        scroll,
 				}).Style(style.Width(340)).Style(style.Height(320))
 			})
 		}, testkit.WithoutTheme(), testkit.WithSize(360, 380), testkit.WithReduceMotion(true)).Tester
@@ -1820,13 +1858,12 @@ func TestWorkspaceTreeFocusRetentionAndFallback(t *testing.T) {
 		projects := makeScaleWorkspace(60)
 		var data hostChanges
 		tt := testkit.New(t, func() {
-			sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+			sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
 				data.track()
-				return projects, sidebar.WorkspaceTreeOptions{
-					Label:         "FallbackTree",
-					ShowWorktrees: true,
-					ReduceMotion:  true,
-				}
+				return projects
+			}, sidebar.WorkspaceTreeOptions{
+				Label:         prop.Str("FallbackTree"),
+				ShowWorktrees: true,
 			}).Style(style.Width(340)).Style(style.Height(320))
 		}, testkit.WithoutTheme(), testkit.WithSize(360, 340), testkit.WithReduceMotion(true)).Tester
 		tt.SetLocale("en")
@@ -1898,15 +1935,14 @@ func TestWorkspaceTreeFlattenedDisabledWorktree(t *testing.T) {
 				var selected string
 				var data hostChanges
 				tt := testkit.New(t, func() {
-					sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+					sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
 						data.track()
-						return projects, sidebar.WorkspaceTreeOptions{
-							Label:           "FlatDisabledTree",
-							ShowWorktrees:   showWT,
-							ReduceMotion:    true,
-							Jump:            sidebar.WorkspaceJumpOptions{Enabled: true, Modifier: ui.Alt},
-							OnSelectSession: func(_, _, id string) { defer data.refresh(); selected = id },
-						}
+						return projects
+					}, sidebar.WorkspaceTreeOptions{
+						Label:           prop.Str("FlatDisabledTree"),
+						ShowWorktrees:   showWT,
+						Jump:            sidebar.WorkspaceJumpOptions{Enabled: prop.True, Modifier: ui.Alt},
+						OnSelectSession: func(_, _, id string) { defer data.refresh(); selected = id },
 					}).Style(style.Width(340)).Style(style.Height(320))
 				}, testkit.WithoutTheme(), testkit.WithSize(360, 340), testkit.WithReduceMotion(true)).Tester
 				tt.SetLocale("en")
@@ -1942,8 +1978,8 @@ func TestWorkspaceTreeScaleAllocationAndIdle(t *testing.T) {
 		var builds int
 		tt := testkit.New(t, func() {
 			builds++
-			sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
-				Label:         "ScaleTree",
+			sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+				Label:         prop.Str("ScaleTree"),
 				ShowWorktrees: true,
 			}).Style(style.Width(340)).Style(style.Height(320))
 		}, testkit.WithoutTheme(), testkit.WithSize(360, 340)).Tester
@@ -1999,10 +2035,9 @@ func BenchmarkWorkspaceTreeWarmFrame(b *testing.B) {
 		},
 	}
 	tt := testkit.New(b, func() {
-		sidebar.WorkspaceTree(projects, sidebar.WorkspaceTreeOptions{
-			Label:         "Nav",
+		sidebar.WorkspaceTree(nil, projects, sidebar.WorkspaceTreeOptions{
+			Label:         prop.Str("Nav"),
 			ShowWorktrees: true,
-			ReduceMotion:  true,
 		}).Style(style.Width(320)).Style(style.Height(420))
 	}, testkit.WithoutTheme(), testkit.WithSize(360, 440), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
@@ -2050,17 +2085,16 @@ func TestWorkspaceTreePeekPreservesNonGitPendingAndSafeKeys(t *testing.T) {
 	var data hostChanges
 	tt := testkit.New(t, func() {
 		ui.Current().SetTheme(theme.Theme(false))
-		sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
+		sidebar.WorkspaceTree(nil, func() []sidebar.WorkspaceProject {
 			data.track()
-			return projects, sidebar.WorkspaceTreeOptions{
-				Label:         "Workspace",
-				ShowWorktrees: true,
-				ReduceMotion:  true,
-				WorktreePeek: sidebar.WorkspaceWorktreePeekOptions{
-					Enabled:     true,
-					ForceActive: peekActive,
-				},
-			}
+			return projects
+		}, sidebar.WorkspaceTreeOptions{
+			Label:         prop.Str("Workspace"),
+			ShowWorktrees: true,
+			WorktreePeek: sidebar.WorkspaceWorktreePeekOptions{
+				Enabled:     prop.True,
+				ForceActive: func() bool { data.track(); return peekActive },
+			},
 		}).Style(style.Width(340)).Style(style.Height(360))
 	}, testkit.WithoutTheme(), testkit.WithSize(360, 380), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")

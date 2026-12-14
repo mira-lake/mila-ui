@@ -128,16 +128,18 @@ func (f *projectConfig) scopeCard() {
 						f.automation.Notify()
 					})
 				})
-				picker.Select(f.nodeScope, choices, picker.SelectOptions{
-					Label: wbText(locale, "配置作用域", "Configuration scope"), PopupWidth: projectsConfigScopePopupW, ReduceMotion: f.reduced,
-					OnChange: func() {
-						if !f.current() {
-							return
-						}
-						f.Draft.ConfigNodeScope = f.nodeScope.Peek()
-						f.Draft.clearInlineInputs()
-					},
-				}).Style(s.Width(projectsConfigScopePickerW), s.NoShrink(true))
+				wbWithReduced(f.reduced, func() {
+					picker.Select(f.nodeScope, choices, picker.SelectOptions{
+						Label: wbProp(locale, "配置作用域", "Configuration scope"), PopupWidth: projectsConfigScopePopupW,
+						OnChange: func() {
+							if !f.current() {
+								return
+							}
+							f.Draft.ConfigNodeScope = f.nodeScope.Peek()
+							f.Draft.clearInlineInputs()
+						},
+					}).Style(s.Width(projectsConfigScopePickerW), s.NoShrink(true))
+				}, s.NoShrink(true))
 			})
 		})
 	})
@@ -183,22 +185,24 @@ func (e projectAutomationEditor) hookRow(sec *settings.Scope, setup bool) {
 	var trailing func()
 	if e.node != "" {
 		trailing = func() {
-			picker.Select(policy, []picker.SelectOption{
-				{ID: string(hookPolicyInherit), Label: wbText(locale, "继承通用", "Inherit")},
-				{ID: string(hookPolicyAppend), Label: wbText(locale, "追加执行", "Append")},
-				{ID: string(hookPolicyLocal), Label: wbText(locale, "仅此节点", "Local only")},
-				{ID: string(hookPolicyDisable), Label: wbText(locale, "跳过脚本", "Disable")},
-			}, picker.SelectOptions{
-				Label: label, PopupWidth: projectsConfigPolicyPopupW, ReduceMotion: e.reduced,
-				OnChange: func() {
-					*field = projectHookPolicy(policy.Peek())
-					if *field != hookPolicyInherit {
-						e.edited()
-					} else {
-						e.automation.Notify()
-					}
-				},
-			}).Style(s.Width(projectsConfigPolicyW), s.NoShrink(true))
+			wbWithReduced(e.reduced, func() {
+				picker.Select(policy, []picker.SelectOption{
+					{ID: string(hookPolicyInherit), Label: wbText(locale, "继承通用", "Inherit")},
+					{ID: string(hookPolicyAppend), Label: wbText(locale, "追加执行", "Append")},
+					{ID: string(hookPolicyLocal), Label: wbText(locale, "仅此节点", "Local only")},
+					{ID: string(hookPolicyDisable), Label: wbText(locale, "跳过脚本", "Disable")},
+				}, picker.SelectOptions{
+					Label: prop.Str(label), PopupWidth: projectsConfigPolicyPopupW,
+					OnChange: func() {
+						*field = projectHookPolicy(policy.Peek())
+						if *field != hookPolicyInherit {
+							e.edited()
+						} else {
+							e.automation.Notify()
+						}
+					},
+				}).Style(s.Width(projectsConfigPolicyW), s.NoShrink(true))
+			}, s.NoShrink(true))
 		}
 	}
 	sec.StackedRow(settings.StackedRowOptions{
@@ -272,16 +276,18 @@ func (e projectAutomationEditor) teardown() {
 				Label: wbProp(locale, "删树前脚本", "Teardown command"), Placeholder: prop.Str("docker compose down"), Size: button.Small,
 			}).Style(e.ink.mono)
 		})
-		picker.Select(timeout, []picker.SelectOption{{ID: "60", Label: "60s"}, {ID: "120", Label: "120s"}, {ID: "300", Label: "300s"}}, picker.SelectOptions{
-			Label: wbText(locale, "删树超时", "Teardown timeout"), PopupWidth: projectsConfigTimeoutPopupW, ReduceMotion: e.reduced,
-			OnChange: func() {
-				if n, err := strconv.Atoi(timeout.Peek()); err == nil && n > 0 {
-					e.Draft.TeardownTimeoutID = timeout.Peek()
-					h.TeardownTimeoutSec = n
-					e.edited()
-				}
-			},
-		}).Style(s.Width(projectsConfigTimeoutWidth), s.NoShrink(true))
+		wbWithReduced(e.reduced, func() {
+			picker.Select(timeout, []picker.SelectOption{{ID: "60", Label: "60s"}, {ID: "120", Label: "120s"}, {ID: "300", Label: "300s"}}, picker.SelectOptions{
+				Label: wbProp(locale, "删树超时", "Teardown timeout"), PopupWidth: projectsConfigTimeoutPopupW,
+				OnChange: func() {
+					if n, err := strconv.Atoi(timeout.Peek()); err == nil && n > 0 {
+						e.Draft.TeardownTimeoutID = timeout.Peek()
+						h.TeardownTimeoutSec = n
+						e.edited()
+					}
+				},
+			}).Style(s.Width(projectsConfigTimeoutWidth), s.NoShrink(true))
+		}, s.NoShrink(true))
 	})
 }
 

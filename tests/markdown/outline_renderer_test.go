@@ -101,7 +101,7 @@ func TestOutlineSettlesAfterZoomAndRemount(t *testing.T) {
 				markdownui.MarkdownReader(&state, "# First\n\nReading text.\n\n## Second", markdownui.MarkdownReaderOptions{
 					Height:        180,
 					TrackHeadings: true,
-					PausedFunc:    hiddenSig.Get,
+					Paused:        hiddenSig.Get,
 				}).Key("reader")
 			})
 		})
@@ -235,9 +235,11 @@ func TestOutlineTrackingOffRejectsPreviousHeadings(t *testing.T) {
 	var state markdownui.State
 	trackingSig := ui.NewSignal(true)
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, "# First\n\n## Second\n", markdownui.MarkdownReaderOptions{
-			Height:            180,
-			TrackHeadingsFunc: trackingSig.Get,
+		ui.DynamicOn(trackingSig.Get, func(track bool) {
+			markdownui.MarkdownReader(&state, "# First\n\n## Second\n", markdownui.MarkdownReaderOptions{
+				Height:        180,
+				TrackHeadings: track,
+			})
 		})
 	}, testkit.WithSize(450, 300))
 	h.Frame()

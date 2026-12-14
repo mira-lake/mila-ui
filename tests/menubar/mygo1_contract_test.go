@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/menubar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,7 +21,7 @@ func TestMenuBarZeroFrameAncestorDisableBlocksOpenUnderKeepFocus(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Disabled(parentDis).KeepFocus().Children(func() {
 			menubar.MenuBar(open, barMenus(nil), menubar.Options{
-				Label:    "App",
+				Label:    prop.Str("App"),
 				OnAction: func(id string) { actions = append(actions, id) },
 			})
 		})
@@ -55,7 +56,7 @@ func TestMenuBarSecondaryButtonPressDoesNotOpenSiblingTriggerOrDispatchItem(t *t
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
 					menubar.MenuBar(open, menus, menubar.Options{
-						Label:    "App",
+						Label:    prop.Str("App"),
 						OnAction: func(id string) { actions = append(actions, id) },
 					})
 				})
@@ -107,16 +108,17 @@ func TestMenuBarSecondaryButtonPressDoesNotOpenSiblingTriggerOrDispatchItem(t *t
 	}
 }
 
-func TestMenuBarOpenIDFuncSwapAndDetachRetiresOpen(t *testing.T) {
+func TestMenuBarDynamicOwnerSwapAndDetachRetiresOpen(t *testing.T) {
 	openA := ui.NewSignal("")
 	openB := ui.NewSignal("")
 	owner := ui.NewSignal(openA)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
-			menubar.MenuBar(nil, barMenus(nil), menubar.Options{
-				OpenIDFunc: owner.Get,
-				Label:      "App",
-				OnAction:   func(string) {},
+			ui.DynamicOn(owner.Get, func(sig *ui.Signal[string]) {
+				menubar.MenuBar(sig, barMenus(nil), menubar.Options{
+					Label:    prop.Str("App"),
+					OnAction: func(string) {},
+				})
 			})
 		})
 	}, testkit.WithSize(500, 320))
@@ -197,7 +199,7 @@ func TestMenuBarDynamicThemedSubtreeAndZeroStaticEffects(t *testing.T) {
 		ui.Themed(subTheme).Children(func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
 				menubar.MenuBar(open, barMenus(nil), menubar.Options{
-					Label:    "App",
+					Label:    prop.Str("App"),
 					OnAction: func(string) {},
 				})
 			})
@@ -259,7 +261,7 @@ func TestMenuBarDeepChainSharedDAGAndSelfLoopProjection(t *testing.T) {
 			menubar.MenuBar(open, []menubar.MenuBarMenu{
 				{ID: "stress", Label: "Stress", Groups: rootGroups},
 			}, menubar.Options{
-				Label:    "App",
+				Label:    prop.Str("App"),
 				OnAction: func(id string) { actions = append(actions, id) },
 			})
 		})
@@ -306,66 +308,114 @@ func TestMenuBarDeepChainSharedDAGAndSelfLoopProjection(t *testing.T) {
 }
 
 func TestMenuBarStaleHoverPostInvalidatedByEscapeAndHostReopen(t *testing.T) {
-	open := ui.NewSignal("")
-	menus := []menubar.MenuBarMenu{
-		{ID: "file", Label: "File", Groups: []menu.MenuGroup{{Items: []menu.Entry{{ID: "new", Label: "New file"}}}}},
-		{ID: "edit", Label: "Edit", Groups: []menu.MenuGroup{{Items: []menu.Entry{{ID: "undo", Label: "Undo"}}}}},
-		{ID: "view", Label: "View", Groups: []menu.MenuGroup{{Items: []menu.Entry{{ID: "zoom", Label: "Zoom in"}}}}},
-	}
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
-			menubar.MenuBar(open, menus, menubar.Options{
-				Label:    "App",
-				OnAction: func(string) {},
+	t.Run("host-reopen-before-post-fires", func(t *testing.T) {
+		open := ui.NewSignal("")
+		menus := []menubar.MenuBarMenu{
+			{ID: "file", Label: "File", Groups: []menu.MenuGroup{{Items: []menu.Entry{{ID: "new", Label: "New file"}}}}},
+			{ID: "edit", Label: "Edit", Groups: []menu.MenuGroup{{Items: []menu.Entry{{ID: "undo", Label: "Undo"}}}}},
+			{ID: "view", Label: "View", Groups: []menu.MenuGroup{{Items: []menu.Entry{{ID: "zoom", Label: "Zoom in"}}}}},
+		}
+		var ctx *ui.Context
+		h := testkit.New(t, func() {
+			ctx = ui.Current()
+			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
+				menubar.MenuBar(open, menus, menubar.Options{
+					Label:    prop.Str("App"),
+					OnAction: func(string) {},
+				})
 			})
+		}, testkit.WithSize(500, 320))
+		tt := h.Tester
+
+		menuClick(t, tt, "File")
+		edit := menuAccess(t, tt, ui.RoleMenuItem, "Edit").Bounds
+
+		// Pre-schedule a Post ahead of the hover-switch Post queued during MoveTo
+		// so host state switches to View BEFORE Edit's deferred hover Post runs.
+		ctx.Post(func() {
+			open.Set("")
+			open.Set("view")
 		})
-	}, testkit.WithSize(500, 320))
-	tt := h.Tester
+		tt.MoveTo(ui.Point{X: edit.X + edit.W/2, Y: edit.Y + edit.H/2})
+		tt.Frame()
 
-	// Open File, then move pointer onto Edit to queue a deferred hover-switch Post.
-	menuClick(t, tt, "File")
-	edit := menuAccess(t, tt, ui.RoleMenuItem, "Edit").Bounds
-	tt.MoveTo(ui.Point{X: edit.X + edit.W/2, Y: edit.Y + edit.H/2})
+		if open.Peek() != "view" {
+			t.Fatalf("stale hover Post overwrote host openID: got %q, want \"view\"", open.Peek())
+		}
+		if _, ok := tt.AccessByRole(ui.RoleMenu, "View"); !ok || !tt.HasText("Zoom in") {
+			t.Fatalf("View menu lost after draining stale hover Post: texts=%v", tt.Texts())
+		}
+		if _, ok := tt.AccessByRole(ui.RoleMenu, "Edit"); ok {
+			t.Fatal("stale hover Post opened Edit over View")
+		}
+	})
 
-	// Before the hover-switch Post runs, send Escape and immediately reopen View via host.
-	tt.Key(0, ui.KeyEscape)
-	open.Set("view")
-	tt.Frame()
-	tt.Frame()
+	t.Run("edit-disabled-or-closed-before-post-fires", func(t *testing.T) {
+		open := ui.NewSignal("")
+		editDisabled := ui.NewSignal(false)
+		var ctx *ui.Context
+		h := testkit.New(t, func() {
+			ctx = ui.Current()
+			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
+				menubar.MenuBar(open, func() []menubar.MenuBarMenu {
+					return []menubar.MenuBarMenu{
+						{ID: "file", Label: "File", Groups: []menu.MenuGroup{{Items: []menu.Entry{{ID: "new", Label: "New file"}}}}},
+						{ID: "edit", Label: "Edit", Disabled: editDisabled.Get(), Groups: []menu.MenuGroup{{Items: []menu.Entry{{ID: "undo", Label: "Undo"}}}}},
+					}
+				}, menubar.Options{
+					Label:    prop.Str("App"),
+					OnAction: func(string) {},
+				})
+			})
+		}, testkit.WithSize(500, 320))
+		tt := h.Tester
 
-	// Stale hover Post for Edit must NOT hijack View's popup, focus, or host openID.
-	if open.Peek() != "view" {
-		t.Fatalf("stale hover Post overwrote host openID: got %q, want \"view\"", open.Peek())
-	}
-	if _, ok := tt.AccessByRole(ui.RoleMenu, "View"); !ok || !tt.HasText("Zoom in") {
-		t.Fatalf("View menu lost after draining stale hover Post: texts=%v", tt.Texts())
-	}
-	if _, ok := tt.AccessByRole(ui.RoleMenu, "Edit"); ok {
-		t.Fatal("stale hover Post opened Edit over View")
-	}
+		menuClick(t, tt, "File")
+		edit := menuAccess(t, tt, ui.RoleMenuItem, "Edit").Bounds
+		// Disable Edit in a pre-scheduled Post BEFORE Edit's hover-switch Post executes.
+		ctx.Post(func() { editDisabled.Set(true) })
+		tt.MoveTo(ui.Point{X: edit.X + edit.W/2, Y: edit.Y + edit.H/2})
+		tt.Frame()
+
+		if open.Peek() != "file" {
+			t.Fatalf("disabled Edit opened via stale hover Post: open=%q, want \"file\"", open.Peek())
+		}
+		if _, ok := tt.AccessByRole(ui.RoleMenu, "Edit"); ok {
+			t.Fatal("stale hover Post opened newly disabled Edit")
+		}
+	})
 }
 
-func TestMenuBarDisabledFuncDoesNotClobberChainedDisabledAndConstClosuresZeroStaticEffects(t *testing.T) {
+func TestMenuBarDisabledContractAndConstPropsZeroStaticEffects(t *testing.T) {
+	fires := 0
 	open := ui.NewSignal("")
-	optDis := ui.NewSignal(true)
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
-			menubar.MenuBar(open, barMenus(nil), menubar.Options{
-				LabelFunc:     func() string { return "App" },
-				DisabledFunc:  optDis.Get,
-				WidthFunc:     func() float32 { return 240 },
-				MaxHeightFunc: func() float32 { return 300 },
-				OnActionFunc:  func() func(string) { return func(string) {} },
-			}).Disabled(true)
-		})
-	}, testkit.WithSize(500, 320))
-	tt := h.Tester
-
-	optDis.Set(false)
-	tt.Frame()
-	file := menuAccess(t, tt, ui.RoleMenuItem, "File").Bounds
-	tt.ClickAt(ui.Point{X: file.X + file.W/2, Y: file.Y + file.H/2})
-	if open.Peek() != "" {
-		t.Fatalf("DisabledFunc toggle clobbered caller-chained .Disabled(true): open=%q", open.Peek())
-	}
+	rev := ui.NewSignal(0)
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			return menubar.MenuBar(open, func() []menubar.MenuBarMenu {
+				_ = rev.Get()
+				return barMenus(nil)
+			}, menubar.Options{
+				Label:     prop.Str("App"),
+				Width:     240,
+				MaxHeight: 300,
+				OnAction:  func(string) { fires++ },
+			})
+		},
+		ChurnInternal: func(h *testkit.Harness) {
+			rev.Set(rev.Peek() + 1)
+			open.Set("file")
+		},
+		Trigger: func(h *testkit.Harness) {
+			file, ok := h.AccessByRole(ui.RoleMenuItem, "File")
+			if !ok {
+				return
+			}
+			h.ClickAt(testkit.AccessCenter(file))
+			if item, ok := h.AccessByRole(ui.RoleMenuItem, "New file"); ok {
+				h.ClickAt(testkit.AccessCenter(item))
+			}
+		},
+		Fires: func() int { return fires },
+	})
 }

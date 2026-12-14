@@ -10,36 +10,53 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestWorktreeActionMenuUpstreamDirtyRunningAndPrimaryGuards(t *testing.T) {
 	var state menu.ActionMenuState
-	opts := sidebar.WorktreeMenuOptions{
-		ObjectID:   "wt-feat",
-		Branch:     "feat/session-nav",
-		BaseBranch: "main",
-		Ahead:      2,
-		HasRemote:  true,
-	}
+	branch := "feat/session-nav"
+	baseBranch := "main"
+	ahead := 2
+	hasRemote := true
+	hasUpstream := false
+	dirtyFiles := 0
+	unmergedCommits := 0
+	runningSessions := 0
+	locked := false
+	primary := false
 	var gotObj string
 	var gotAction sidebar.WorktreeMenuActionID
 	var gotExt string
-	opts.OnAction = func(id string, action sidebar.WorktreeMenuActionID) {
-		gotObj, gotAction = id, action
-	}
-	opts.OnOpenExternal = func(id, appID string) {
-		gotObj, gotExt = id, appID
-	}
-	opts.ExternalApps = []sidebar.WorktreeExternalApp{
+	externalApps := []sidebar.WorktreeExternalApp{
 		{ID: "files", Label: "File Manager", Icon: icons.FolderOpen()},
 	}
 
 	var data hostChanges
 	tt := testkit.New(t, func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-			sidebar.WorktreeActionMenuFunc(&state, func() sidebar.WorktreeMenuOptions { data.track(); return opts }, ui.Element{})
+			sidebar.WorktreeActionMenu(&state, sidebar.WorktreeMenuOptions{
+				ObjectID:        "wt-feat",
+				Branch:          func() string { data.track(); return branch },
+				BaseBranch:      func() string { data.track(); return baseBranch },
+				Primary:         func() bool { data.track(); return primary },
+				Locked:          func() bool { data.track(); return locked },
+				HasRemote:       func() bool { data.track(); return hasRemote },
+				HasUpstream:     func() bool { data.track(); return hasUpstream },
+				Ahead:           func() int { data.track(); return ahead },
+				DirtyFiles:      func() int { data.track(); return dirtyFiles },
+				UnmergedCommits: func() int { data.track(); return unmergedCommits },
+				RunningSessions: func() int { data.track(); return runningSessions },
+				ExternalApps:    func() []sidebar.WorktreeExternalApp { data.track(); return externalApps },
+				OnAction: func(id string, action sidebar.WorktreeMenuActionID) {
+					gotObj, gotAction = id, action
+				},
+				OnOpenExternal: func(id, appID string) {
+					gotObj, gotExt = id, appID
+				},
+			}, ui.Element{})
 		})
 	}, testkit.WithoutTheme(), testkit.WithSize(560, 860), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
@@ -48,9 +65,9 @@ func TestWorktreeActionMenuUpstreamDirtyRunningAndPrimaryGuards(t *testing.T) {
 		data.publish()
 		state.Open.Set(false)
 		tt.Frame()
-		trig, ok := tt.Find("Worktree actions · " + opts.Branch)
+		trig, ok := tt.Find("Worktree actions · " + branch)
 		if !ok {
-			t.Fatalf("missing worktree menu trigger for %q", opts.Branch)
+			t.Fatalf("missing worktree menu trigger for %q", branch)
 		}
 		tt.ClickAt(ui.Point{X: trig.X + trig.W/2, Y: trig.Y + trig.H/2})
 		tt.Frame()
@@ -82,8 +99,8 @@ func TestWorktreeActionMenuUpstreamDirtyRunningAndPrimaryGuards(t *testing.T) {
 	}
 
 	// 2. Dirty working tree -> Commit changes appears, Merge/Sync/Remove disabled with dirty reasons, Ask AI stays enabled!
-	opts.HasUpstream = true
-	opts.DirtyFiles = 3
+	hasUpstream = true
+	dirtyFiles = 3
 	openMenu()
 	if !tt.HasText("Commit changes") || !tt.HasText("git commit") {
 		t.Fatal("dirty worktree missing Commit changes item")
@@ -108,15 +125,15 @@ func TestWorktreeActionMenuUpstreamDirtyRunningAndPrimaryGuards(t *testing.T) {
 	}
 
 	// 3. Running sessions guard takes precedence over unmerged commits; Locked takes precedence over running.
-	opts.DirtyFiles = 0
-	opts.UnmergedCommits = 2
-	opts.RunningSessions = 1
+	dirtyFiles = 0
+	unmergedCommits = 2
+	runningSessions = 1
 	openMenu()
 	remRun, okRR := tt.AccessByRole(ui.RoleMenuItem, "Hold to remove")
 	if !okRR || !remRun.Disabled || !tt.HasText("1 active session(s) running; stop them first") {
 		t.Fatalf("running session guard missing: ok=%v disabled=%v", okRR, remRun.Disabled)
 	}
-	opts.Locked = true
+	locked = true
 	data.publish()
 	tt.Frame()
 	if !tt.HasText("Worktree is locked; unlock before removing") {
@@ -124,9 +141,9 @@ func TestWorktreeActionMenuUpstreamDirtyRunningAndPrimaryGuards(t *testing.T) {
 	}
 
 	// 4. Clean, merged, idle, unlocked standalone worktree -> continuous 600ms hold confirms removal!
-	opts.Locked = false
-	opts.RunningSessions = 0
-	opts.UnmergedCommits = 0
+	locked = false
+	runningSessions = 0
+	unmergedCommits = 0
 	gotAction = ""
 	openMenu()
 	remClean, okRC := tt.AccessByRole(ui.RoleMenuItem, "Hold to remove")
@@ -148,9 +165,9 @@ func TestWorktreeActionMenuUpstreamDirtyRunningAndPrimaryGuards(t *testing.T) {
 	}
 
 	// 5. Primary checkout (main) omits Merge, Rename, and Remove completely.
-	opts.Primary = true
-	opts.Branch = "main"
-	opts.BaseBranch = "origin/main"
+	primary = true
+	branch = "main"
+	baseBranch = "origin/main"
 	openMenu()
 	for _, forbidden := range []string{"Merge into base", "Rename branch", "Hold to remove"} {
 		if _, ok := tt.AccessByRole(ui.RoleMenuItem, forbidden); ok {
@@ -178,10 +195,10 @@ func TestWorktreeActionMenuContextTargetAndLocalesAppearances(t *testing.T) {
 			})
 			sidebar.WorktreeActionMenu(&state, sidebar.WorktreeMenuOptions{
 				ObjectID:    "wt-ctx",
-				Branch:      "feat/nav",
-				BaseBranch:  "main",
-				HasRemote:   true,
-				HasUpstream: true,
+				Branch:      prop.Str("feat/nav"),
+				BaseBranch:  prop.Str("main"),
+				HasRemote:   prop.True,
+				HasUpstream: prop.True,
 				ContextOnly: true,
 				OnAction:    func(_ string, a sidebar.WorktreeMenuActionID) { gotAction = a },
 			}, row)
@@ -235,13 +252,15 @@ func TestWorktreeActionMenuFullCommandLeadingViewportShiftAndStickyHeader(t *tes
 			var state menu.ActionMenuState
 			opts := sidebar.WorktreeMenuOptions{
 				ObjectID:    "wt-shift",
-				Branch:      "feat/session-nav",
-				BaseBranch:  "main",
-				Behind:      1,
-				HasRemote:   true,
-				HasUpstream: true,
-				ExternalApps: []sidebar.WorktreeExternalApp{
-					{ID: "files", Label: "File Manager", Icon: icons.FolderOpen()},
+				Branch:      prop.Str("feat/session-nav"),
+				BaseBranch:  prop.Str("main"),
+				Behind:      func() int { return 1 },
+				HasRemote:   prop.True,
+				HasUpstream: prop.True,
+				ExternalApps: func() []sidebar.WorktreeExternalApp {
+					return []sidebar.WorktreeExternalApp{
+						{ID: "files", Label: "File Manager", Icon: icons.FolderOpen()},
+					}
 				},
 				OnAction: func(string, sidebar.WorktreeMenuActionID) {},
 			}
@@ -331,12 +350,14 @@ func TestWorktreeActionMenuFullCommandLeadingViewportShiftAndStickyHeader(t *tes
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 				sidebar.WorktreeActionMenu(&state, sidebar.WorktreeMenuOptions{
 					ObjectID:    "wt-narrow",
-					Branch:      "feat/session-nav",
-					BaseBranch:  "main",
-					HasRemote:   true,
-					HasUpstream: true,
-					ExternalApps: []sidebar.WorktreeExternalApp{
-						{ID: "files", Label: "File Manager", Icon: icons.FolderOpen()},
+					Branch:      prop.Str("feat/session-nav"),
+					BaseBranch:  prop.Str("main"),
+					HasRemote:   prop.True,
+					HasUpstream: prop.True,
+					ExternalApps: func() []sidebar.WorktreeExternalApp {
+						return []sidebar.WorktreeExternalApp{
+							{ID: "files", Label: "File Manager", Icon: icons.FolderOpen()},
+						}
 					},
 					OnAction: func(string, sidebar.WorktreeMenuActionID) {},
 				}, ui.Element{})
@@ -380,10 +401,10 @@ func TestWorktreeActionMenuFullCommandLeadingViewportShiftAndStickyHeader(t *tes
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 			sidebar.WorktreeActionMenu(&state, sidebar.WorktreeMenuOptions{
 				ObjectID:    "wt-scroll",
-				Branch:      "feat/session-nav",
-				BaseBranch:  "main",
-				HasRemote:   true,
-				HasUpstream: true,
+				Branch:      prop.Str("feat/session-nav"),
+				BaseBranch:  prop.Str("main"),
+				HasRemote:   prop.True,
+				HasUpstream: prop.True,
 				MaxHeight:   240,
 				OnAction:    func(string, sidebar.WorktreeMenuActionID) {},
 			}, ui.Element{})

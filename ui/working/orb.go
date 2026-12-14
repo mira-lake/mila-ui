@@ -14,10 +14,14 @@ import (
 type WorkingOrbPhase = workingcore.WorkingOrbPhase
 
 const (
-	OrbWorking  = workingcore.OrbWorking
+	// OrbWorking selects the active working orb material and cadence.
+	OrbWorking = workingcore.OrbWorking
+	// OrbThinking selects the calmer thinking orb material and cadence.
 	OrbThinking = workingcore.OrbThinking
-	OrbResting  = workingcore.OrbResting
-	OrbPaused   = workingcore.OrbPaused
+	// OrbResting selects the idle resting orb presentation.
+	OrbResting = workingcore.OrbResting
+	// OrbPaused selects the dimmed paused orb presentation.
+	OrbPaused = workingcore.OrbPaused
 )
 
 type workingOrbMotion = workingcore.WorkingOrbMotion

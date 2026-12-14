@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/notificationcenter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func tester(t testing.TB, view func(), width, height float32, reduced ...bool) *ui.Tester {
@@ -31,8 +32,8 @@ func TestBellCaptureAndDisableDuringPress(t *testing.T) {
 	var a, b int
 	tt := tester(t, func() {
 		ui.Row().Children(func() {
-			notificationcenter.BellButton(notificationcenter.BellButtonOptions{Label: "First", OnClick: func() { a++ }})
-			notificationcenter.BellButton(notificationcenter.BellButtonOptions{Label: "Second", DisabledFunc: disabled.Get, OnClick: func() { b++ }})
+			notificationcenter.BellButton(0, notificationcenter.BellButtonOptions{Label: prop.Str("First"), OnClick: func() { a++ }})
+			notificationcenter.BellButton(0, notificationcenter.BellButtonOptions{Label: prop.Str("Second"), OnClick: func() { b++ }}).Disabled(disabled)
 		})
 	}, 400, 320)
 	first, second := buttonPoint(t, tt, "First"), buttonPoint(t, tt, "Second")
@@ -62,7 +63,7 @@ func TestBellRingsWithoutRebuildingAndStopsOnExit(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	tt := tester(t, func() {
 		ui.Show(mounted, func() {
-			notificationcenter.BellButton(notificationcenter.BellButtonOptions{CountFunc: count.Get, Label: "Activity"})
+			notificationcenter.BellButton(count.Get, notificationcenter.BellButtonOptions{Label: prop.Str("Activity")})
 		})
 	}, 420, 360)
 	count.Set(2)
@@ -82,41 +83,26 @@ func TestBellRingsWithoutRebuildingAndStopsOnExit(t *testing.T) {
 	}
 }
 
-func TestCenterOwnerSwapAtReleaseAndRepeatedDismiss(t *testing.T) {
-	old, next := notificationcenter.NewState(), notificationcenter.NewState()
-	for _, s := range []*notificationcenter.State{old, next} {
-		if err := s.SetItems([]notificationcenter.Item{{ID: "one", Title: "First"}}); err != nil {
-			t.Fatal(err)
-		}
-		s.Open.Set(true)
+func TestCenterRepeatedEscapeDismissAndIdle(t *testing.T) {
+	stState := notificationcenter.NewState()
+	if err := stState.SetItems([]notificationcenter.Item{{ID: "one", Title: "First"}}); err != nil {
+		t.Fatal(err)
 	}
-	owner := ui.NewSignal(old)
+	stState.SetOpen(true)
 	var intents int
 	tt := tester(t, func() {
-		notificationcenter.Center(nil, notificationcenter.Options{StateFunc: owner.Get, OnIntent: func(notificationcenter.Intent) { intents++ }, Configure: func(p ui.Element) {
-			p.ObserveInput(func(ev ui.InputEvent) {
-				if ev.Kind == ui.InputPointerUp {
-					owner.Set(next)
-				}
-			})
-		}})
+		notificationcenter.Center(stState, notificationcenter.Options{OnIntent: func(notificationcenter.Intent) { intents++ }})
 	}, 640, 540)
-	pt := buttonPoint(t, tt, "全部标为已读")
-	tt.Press(pt, 0)
-	tt.Release(pt)
-	if intents != 0 || old.Open.Peek() || !next.Open.Peek() {
-		t.Fatal("retired owner consumed a release")
-	}
 	tt.ClickAt(buttonPoint(t, tt, "全部标为已读"))
 	if intents != 1 {
-		t.Fatalf("fresh owner got %d intents", intents)
+		t.Fatalf("mark-all got %d intents", intents)
 	}
 	for range 5 {
 		tt.Key(0, ui.KeyEscape)
-		if next.Open.Peek() {
+		if stState.Open.Peek() {
 			t.Fatal("Escape failed to dismiss")
 		}
-		next.Open.Set(true)
+		stState.SetOpen(true)
 		tt.Frame()
 	}
 	tt.Key(0, ui.KeyEscape)
@@ -169,7 +155,7 @@ func TestRetiredNotificationReleasesItsContent(t *testing.T) {
 	if err := s.SetItems([]notificationcenter.Item{{ID: "a", Title: "Previous", Icon: icon}}); err != nil {
 		t.Fatal(err)
 	}
-	tt := tester(t, func() { notificationcenter.Center(s, notificationcenter.Options{ReduceMotion: true}) }, 640, 540)
+	tt := tester(t, func() { notificationcenter.Center(s, notificationcenter.Options{}) }, 640, 540, true)
 	for _, id := range []string{"b", "c"} {
 		if err := s.SetItems([]notificationcenter.Item{{ID: id, Title: "Current"}}); err != nil {
 			t.Fatal(err)
@@ -197,4 +183,71 @@ func TestKeyboardActionConsumesHeldPress(t *testing.T) {
 	if len(f.intents) != 2 {
 		t.Fatalf("next primary click delivered %d intents in total", len(f.intents))
 	}
+}
+
+func TestNotificationCenterDisabledContract(t *testing.T) {
+	t.Run("BellButton", func(t *testing.T) {
+		count := ui.NewSignal(2)
+		clicks := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return notificationcenter.BellButton(count.Get, notificationcenter.BellButtonOptions{
+					Label:   prop.Str("Bell"),
+					OnClick: func() { clicks++ },
+				})
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				count.Set(3)
+				h.Frame()
+				count.Set(2)
+				h.Frame()
+			},
+			Trigger: func(h *testkit.Harness) {
+				_ = h.Click("Bell")
+				h.Frame()
+			},
+			Fires: func() int { return clicks },
+		})
+	})
+
+	t.Run("Center", func(t *testing.T) {
+		states := []*notificationcenter.State{notificationcenter.NewState(), notificationcenter.NewState()}
+		for _, st := range states {
+			if err := st.SetItems([]notificationcenter.Item{{ID: "a", Title: "Alpha"}}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		buildIdx := 0
+		var s *notificationcenter.State
+		toggles := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				s = states[buildIdx%len(states)]
+				buildIdx++
+				return notificationcenter.Center(s, notificationcenter.Options{
+					Labels: notificationcenter.Labels{Title: prop.Str("Inbox")},
+				})
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				_ = s.SetItems([]notificationcenter.Item{{ID: "a", Title: "Alpha", Preview: "Updated"}})
+				h.Frame()
+				_ = s.SetItems([]notificationcenter.Item{{ID: "a", Title: "Alpha"}})
+				h.Frame()
+			},
+			Trigger: func(h *testkit.Harness) {
+				before := s.Open.Peek()
+				for _, node := range h.AccessAll() {
+					if node.Role == ui.RoleButton {
+						h.ClickAt(node.Bounds.Center())
+						break
+					}
+				}
+				h.Frame()
+				if s.Open.Peek() != before {
+					toggles++
+				}
+			},
+			Fires: func() int { return toggles },
+		})
+	})
 }

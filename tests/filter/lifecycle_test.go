@@ -217,3 +217,67 @@ func TestFacetArrowSeedsFromCurrentRowsAfterTheyShrink(t *testing.T) {
 		}
 	}
 }
+
+func TestFilterAddHoldAcrossDismissDoesNotReopenOnNewData(t *testing.T) {
+	for _, input := range []string{"mouse", "space"} {
+		t.Run(input, func(t *testing.T) {
+			var state filter.State
+			values := ui.NewSignalFunc([]filter.Condition(nil), nil)
+			fsSig := ui.NewSignalFunc(fields(), nil)
+			h := testkit.New(t, func() {
+				filter.Editor(&state, values, fsSig, filter.Options{
+					MenuStyle: filter.ClickMenu,
+					OnChange:  func(next []filter.Condition) { values.Set(next) },
+				})
+			}, testkit.WithSize(580, 400), testkit.WithReduceMotion(true))
+			h.SetLocale("en")
+			h.Frame()
+
+			addInfo := access(t, h.Tester, ui.RoleButton, "Add filter")
+			pt := testkit.AccessCenter(addInfo)
+
+			if input == "mouse" {
+				h.Press(pt, 0)
+			} else {
+				if err := h.Focus("Add filter"); err != nil {
+					t.Fatal(err)
+				}
+				h.KeyPress(0, ui.KeySpace)
+			}
+
+			// Host switches dataset and calls Dismiss() while Add is held down.
+			fsSig.Set([]filter.Field{{
+				ID: "env", Label: "Environment", Kind: filter.Choice,
+				Operators: []filter.Operator{{ID: "eq", Label: "is"}},
+				Options:   []filter.Option{{ID: "prod", Label: "Production"}},
+			}})
+			state.Dismiss()
+			h.Frame()
+
+			if input == "mouse" {
+				h.Release(pt)
+			} else {
+				h.KeyRelease(0, ui.KeySpace)
+			}
+			h.Frame()
+
+			if state.Open() {
+				t.Fatalf("%s hold on Add across State.Dismiss() reopened menu on new dataset", input)
+			}
+			absent(t, h.Tester, ui.RoleMenuItem, "Environment")
+
+			// A fresh activation opens the new dataset's menu cleanly.
+			if input == "mouse" {
+				h.ClickAt(pt)
+			} else {
+				h.KeyPress(0, ui.KeySpace)
+				h.KeyRelease(0, ui.KeySpace)
+			}
+			h.Frame()
+			if !state.Open() {
+				t.Fatalf("%s fresh activation on Add after Dismiss did not open menu", input)
+			}
+			access(t, h.Tester, ui.RoleMenuItem, "Environment")
+		})
+	}
+}

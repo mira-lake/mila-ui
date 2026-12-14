@@ -6,6 +6,7 @@ import (
 
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -20,17 +21,16 @@ func TestWorkingReadingAlignmentAndDetailGutter(t *testing.T) {
 				{ID: "elapsed", Label: "Elapsed", Value: "3s", Known: true, Group: "Readings"},
 				{ID: "speed", Label: "Speed", Value: "9", Unit: "Token/s", Known: true, Group: "Readings"},
 			}}
-			observe := func() working.BarOptions {
-				return working.BarOptions{Visible: true, ReduceMotion: true, Status: "Ready",
-					MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref}}
+			observe := func() working.BarData {
+				return working.BarData{Visible: true, Status: "Ready", Snapshot: snap, Slot: ref}
 			}
 			data := ui.NewSignalFunc(observe(), nil)
 			tt := newWindow(t, func() {
 				th := theme.Theme(false)
 				th.ScrollbarWidth = 14
 				ui.Current().SetTheme(th)
-				working.WorkingBar(data)
-			}, 640, 144)
+				working.WorkingBar(data.Get, working.BarOptions{})
+			}, 640, 144, testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.SetDirection(dir)
 			rect := func(label string) ui.Rect {
@@ -82,15 +82,15 @@ func TestWorkingDetailsSelectionKeepsInlineReadings(t *testing.T) {
 		{ID: "total", Label: "Total", Value: "19", Known: true, Group: "Tokens"},
 		{ID: "speed", Label: "Speed", Value: "9", Known: true, Group: "Timing"},
 	}}
-	detailIDs := []string{"total", "speed", "unavailable"}
-	observe := func() working.BarOptions {
-		return working.BarOptions{Visible: true, ReduceMotion: true, Status: "Ready",
-			MetricsOptions: working.MetricsOptions{Snapshot: snapshot, Slot: ref, IDs: []string{"elapsed"}, DetailIDs: detailIDs}}
-	}
-	data := ui.NewSignalFunc(observe(), nil)
+	detailMode := ui.NewSignal(0)
+	detailChoices := [][]string{{"total", "speed", "unavailable"}, {}}
 	tt := newWindow(t, func() {
-		working.WorkingBar(data)
-	}, 640, 320)
+		ui.DynamicOn(detailMode.Get, func(idx int) {
+			working.WorkingBar(barData(working.BarData{Visible: true, Status: "Ready", Snapshot: snapshot, Slot: ref}), working.BarOptions{
+				MetricsOptions: working.MetricsOptions{IDs: []string{"elapsed"}, DetailIDs: detailChoices[idx]},
+			})
+		})
+	}, 640, 320, testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 	if err := tt.Click("Details"); err != nil {
@@ -102,9 +102,11 @@ func TestWorkingDetailsSelectionKeepsInlineReadings(t *testing.T) {
 	if !hasTokens || !hasTiming || tokens.Bounds.Y >= timing.Bounds.Y || hasElapsedDetail {
 		t.Fatal("Details did not filter and order the snapshot groups")
 	}
-	detailIDs = []string{}
-	data.Set(observe())
+	detailMode.Set(1)
 	tt.Frame()
+	if err := tt.Click("Details"); err != nil {
+		t.Fatal(err)
+	}
 	if _, ok := tt.AccessByRole(ui.RoleList, "Tokens"); ok || !tt.HasText("Round 4") {
 		t.Fatal("empty Details selection did not preserve only the round information")
 	}
@@ -119,14 +121,14 @@ func TestMetricsEndSlotAndOriginalIdentity(t *testing.T) {
 	s := working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Known: true, Value: "0"}}}
 	slot := ref
 	called := working.MetricsRef{}
-	observe := func() working.MetricsOptions {
-		return working.MetricsOptions{Snapshot: s, Slot: slot, OnSettings: func(r working.MetricsRef, _ string) { called = r }}
-	}
-	data := ui.NewSignalFunc(observe(), nil)
+	snapSig := ui.NewSignalFunc(s, nil)
+	slotSig := ui.NewSignal(slot)
 	view := func() {
 		ui.Current().SetTheme(theme.Theme(true))
 		ui.Column().Style(st.Size(st.Fill)).Children(func() {
-			working.RoundMetrics(data)
+			working.RoundMetrics(snapSig.Get, slotSig.Get, working.MetricsOptions{
+				OnSettings: func(r working.MetricsRef, _ string) { called = r },
+			})
 		})
 	}
 	tt := newWindow(t, view, 390, 844)
@@ -134,7 +136,7 @@ func TestMetricsEndSlotAndOriginalIdentity(t *testing.T) {
 		t.Fatal("intermediate response settled")
 	}
 	s.Terminal = true
-	data.Set(observe())
+	snapSig.Set(s)
 	tt.Frame()
 	if err := tt.Click("详情"); err != nil {
 		t.Fatal(err)
@@ -143,7 +145,7 @@ func TestMetricsEndSlotAndOriginalIdentity(t *testing.T) {
 		t.Fatal("true zero missing")
 	}
 	s.Metrics[0].Value = "1000"
-	data.Set(observe())
+	snapSig.Set(s)
 	tt.Frame()
 	if _, ok := tt.Find("1000"); !ok {
 		t.Fatal("update closed details")
@@ -155,14 +157,15 @@ func TestMetricsEndSlotAndOriginalIdentity(t *testing.T) {
 		t.Fatal("lost original identity")
 	}
 	slot.Window = "other"
-	data.Set(observe())
+	slotSig.Set(slot)
 	tt.Frame()
 	if _, ok := tt.Find("详情"); ok {
 		t.Fatal("wrong window displayed")
 	}
 	slot = ref
+	slotSig.Set(slot)
 	s.Ref.Round = "5"
-	data.Set(observe())
+	snapSig.Set(s)
 	tt.Frame()
 	if _, ok := tt.Find("详情"); ok {
 		t.Fatal("wrong round displayed")
@@ -180,16 +183,15 @@ func TestWorkingGeometryAndHorizontalScroll(t *testing.T) {
 			ids := []string{"elapsed", "total", "speed", "input", "read", "write", "output", "reasoning"}
 			visible := true
 			status := "Working"
-			scroll := ui.NewScrollState()
 			var bar ui.Element
-			observe := func() working.BarOptions {
-				return working.BarOptions{MetricsOptions: working.MetricsOptions{Snapshot: s, Slot: ref, IDs: ids, Scroll: scroll}, Visible: visible, Status: status}
+			observe := func() working.BarData {
+				return working.BarData{Snapshot: s, Slot: ref, Visible: visible, Status: status}
 			}
 			data := ui.NewSignalFunc(observe(), nil)
 			view := func() {
 				ui.Current().SetTheme(theme.Theme(dark))
 				ui.Column().Style(st.Size(st.Fill)).Children(func() {
-					working.WorkingBar(data).Ref(&bar)
+					working.WorkingBar(data.Get, working.BarOptions{MetricsOptions: working.MetricsOptions{IDs: ids}}).Ref(&bar)
 					button.StyleButton(ui.Button("Host"), button.Style{})
 				})
 			}
@@ -214,8 +216,8 @@ func TestWorkingGeometryAndHorizontalScroll(t *testing.T) {
 			host, _ := tt.Find("Host")
 			tt.Scroll(ui.Point{X: 190, Y: 18}, 500, 0)
 			tt.Frame()
-			if scroll.X() != 0 {
-				t.Fatalf("WorkingBar unexpectedly scrolled metrics horizontally: %v", scroll.X())
+			if _, hasScroll := tt.AccessByRole(ui.RoleScroll, ""); hasScroll {
+				t.Fatal("WorkingBar unexpectedly mounted a horizontal scroll container")
 			}
 			status = "断线 · 末次"
 			s.Metrics[1].Value = "1000"
@@ -244,14 +246,13 @@ func TestRoundFooterNeverScrollsOrWraps(t *testing.T) {
 	for _, width := range []int{390, 1280} {
 		ref := working.MetricsRef{Session: "s", Thread: "t", Round: "4", Window: "w"}
 		snapshot := working.MetricsSnapshot{Ref: ref, Terminal: true, Metrics: []working.Metric{{ID: "model", Label: "Model", Known: true, Value: strings.Repeat("Long model ", 50)}, {ID: "speed", Label: "Speed", Known: true, Value: "≈ 42.2 Token/s"}}}
-		observe := func() working.MetricsOptions {
-			return working.MetricsOptions{Snapshot: snapshot, Slot: ref, Actions: func() { button.StyleButton(ui.Button("Copy"), button.Style{Size: button.Small}) }}
-		}
-		data := ui.NewSignalFunc(observe(), nil)
+		snapSig := ui.NewSignalFunc(snapshot, nil)
 		view := func() {
 			ui.Current().SetTheme(theme.Theme(true))
 			ui.Column().Style(st.Size(st.Fill)).Children(func() {
-				working.RoundMetrics(data)
+				working.RoundMetrics(snapSig.Get, refOf(ref), working.MetricsOptions{
+					Actions: func() { button.StyleButton(ui.Button("Copy"), button.Style{Size: button.Small}) },
+				})
 				ui.Text("After footer")
 			})
 		}
@@ -269,7 +270,7 @@ func TestRoundFooterNeverScrollsOrWraps(t *testing.T) {
 			t.Fatal("footer scroll moved detail")
 		}
 		snapshot.Metrics[0].Value = "Short"
-		data.Set(observe())
+		snapSig.Set(snapshot)
 		tt.Frame()
 		next, _ = tt.Find("详情")
 		if detail != next {
@@ -288,7 +289,7 @@ func TestStandaloneMetricStripRemainsScrollable(t *testing.T) {
 	tt := newWindow(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
 		ui.Row().Style(st.Width(st.Fill)).Children(func() {
-			working.MetricStrip(working.MetricStripOptions{Metrics: metrics, IDs: ids, Scroll: scroll})
+			working.MetricStrip(metrics, working.MetricStripOptions{IDs: ids, Scroll: scroll})
 		})
 	}, 260, 60)
 	if scroll.MaxX() <= 0 {
@@ -336,9 +337,7 @@ func TestRoundMetricsToneHighlightAndPopoverDiagnostics(t *testing.T) {
 				tt := newWindow(t, func() {
 					ui.Current().SetTheme(app.Theme)
 					ui.Column().Style(st.Size(st.Fill)).Children(func() {
-						working.RoundMetrics(working.MetricsOptions{
-							Snapshot: snap,
-							Slot:     ref,
+						working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{
 							Actions: func() {
 								button.StyleButton(ui.Button("Copy"), button.Style{Size: button.Small, Variant: button.Quiet}).OnClick(func() { copied = true })
 							},
@@ -392,7 +391,7 @@ func TestRoundMetricsUnknownMetricNeverHighlights(t *testing.T) {
 	tt := newWindow(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
 		ui.Column().Style(st.Size(st.Fill)).Children(func() {
-			working.RoundMetrics(working.MetricsOptions{Snapshot: snap, Slot: ref})
+			working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{})
 		})
 	}, 780, 320)
 	tt.SetLocale("en")
@@ -439,9 +438,7 @@ func TestRoundMetricsNarrowPriorityKeepsAlertVisible(t *testing.T) {
 		builds++
 		ui.Current().SetTheme(theme.Theme(true))
 		ui.Column().Style(st.Size(st.Fill)).Children(func() {
-			working.RoundMetrics(working.MetricsOptions{
-				Snapshot: snap,
-				Slot:     ref,
+			working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{
 				Actions: func() {
 					button.StyleButton(ui.Button("Copy"), button.Style{Size: button.Small, Variant: button.Quiet})
 					button.StyleButton(ui.Button("Fork"), button.Style{Size: button.Small, Variant: button.Quiet})
@@ -499,7 +496,7 @@ func TestRoundMetricsStructuredPopoverHierarchyAndClose(t *testing.T) {
 	tt := newWindow(t, func() {
 		ui.Current().SetTheme(theme.Theme(false))
 		ui.Column().Style(st.Size(st.Fill)).Children(func() {
-			working.RoundMetrics(working.MetricsOptions{Snapshot: snap, Slot: ref})
+			working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{})
 		})
 	}, 780, 520)
 	tt.SetLocale("en")
@@ -539,9 +536,7 @@ func TestRoundMetricsExpandingActionDoesNotShiftRightReadings(t *testing.T) {
 	tt := newWindow(t, func() {
 		ui.Current().SetTheme(theme.Theme(false))
 		ui.Column().Style(st.Size(st.Fill)).Children(func() {
-			working.RoundMetrics(working.MetricsOptions{
-				Snapshot: snap,
-				Slot:     ref,
+			working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{
 				Actions: func() {
 					theme.WithReducedMotion(ui.NewSignal(true), func() {
 						ui.Row().Style(st.Gap(4)).Children(func() {
@@ -616,10 +611,8 @@ func TestRoundMetricsKeyCollisionAndOversizedAlertFallback(t *testing.T) {
 	tt := newWindow(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
 		ui.Column().Style(st.Size(st.Fill)).Children(func() {
-			working.RoundMetrics(working.MetricsOptions{
-				Snapshot: snap,
-				Slot:     ref,
-				IDs:      []string{"round-outcome", "round-outcome", "danger", "hit"},
+			working.RoundMetrics(snapOf(snap), refOf(ref), working.MetricsOptions{
+				IDs: []string{"round-outcome", "round-outcome", "danger", "hit"},
 			})
 		})
 	}, 260, 120)
@@ -638,7 +631,7 @@ func TestRoundMetricsReservesWiderRestingActions(t *testing.T) {
 	snap := working.MetricsSnapshot{Terminal: true, Outcome: "Completed"}
 	widthValue := ui.NewSignal(width)
 	tt := newWindow(t, func() {
-		working.RoundMetrics(working.MetricsOptions{Snapshot: snap, Actions: func() { ui.Box().Style(st.Width(widthValue), st.Height(24)) }})
+		working.RoundMetrics(snapOf(snap), nil, working.MetricsOptions{Actions: func() { ui.Box().Style(st.Width(widthValue), st.Height(24)) }})
 	}, 240, 80)
 	tt.MoveTo(ui.Point{X: 230, Y: 70})
 	for range 3 {

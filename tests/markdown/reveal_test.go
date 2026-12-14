@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	markdownui "github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestStreamSoftRevealSettlesWithoutReplayingHistory(t *testing.T) {
@@ -17,8 +18,8 @@ func TestStreamSoftRevealSettlesWithoutReplayingHistory(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		markdownui.MarkdownReader(&state, sourceSig, markdownui.MarkdownReaderOptions{
-			StreamingFunc: streamingSig.Get,
-			BodySize:      20,
+			Streaming: streamingSig.Get,
+			BodySize:  20,
 		})
 	}, testkit.WithSize(600, 300))
 	h.Frame()
@@ -86,7 +87,7 @@ func TestStreamReducedMotionPresentsAvailableTextImmediately(t *testing.T) {
 	var state markdownui.State
 	source := "中文与 English remain immediately readable."
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{Streaming: true})
+		markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{Streaming: prop.True})
 	}, testkit.WithSize(600, 200), testkit.WithReduceMotion(true))
 	h.Frame()
 

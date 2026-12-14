@@ -106,7 +106,7 @@ func (v *workspaceView) finishDrag(outcome sidebarcore.PostCommitOutcome) {
 	d.slots = sidebarcore.SlotModel{}
 	d.dropping.Set(accepted && !reduced)
 	d.moving.Set(false)
-	d.revision.Notify()
+	bumpRev(d.revision)
 	v.tree.Repaint()
 }
 
@@ -188,7 +188,7 @@ func (r *workspaceRow) paint() {
 		interactive := !p.Disabled() && !d.disabled && !v.drag.moving.Peek()
 		hovered, pressed := interactive && r.hover.Peek(), interactive && r.press.Peek()
 		fill := navrow.Fill(*tok, d.selected, hovered, pressed)
-		contained := d.contained && !d.disabled
+		contained := d.contained && !d.disabled && !p.Disabled()
 
 		if contained {
 			if tok.Traits.StrokeElevation {

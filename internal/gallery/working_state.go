@@ -69,21 +69,21 @@ func renderWorkingStateItem(item workingStateRow, wide func() bool, last bool) {
 	tok := theme.TokensOf()
 	ref := working.MetricsRef{Round: "4", Window: "working-state-" + item.key}
 	metrics, ids := workingStateRowMetrics(c.Locale(), item)
-	opts := working.BarOptions{
+	data := working.BarData{
 		Visible:         true,
 		Execution:       item.exec,
 		Disconnected:    item.disconnected,
 		AnimateActivity: true,
-		MetricsOptions: working.MetricsOptions{
-			Slot: ref,
-			IDs:  ids,
-			Snapshot: working.MetricsSnapshot{
-				Ref:      ref,
-				Terminal: item.terminal,
-				Outcome:  stateCopy(c.Locale(), item.key),
-				Metrics:  metrics,
-			},
+		Slot:            ref,
+		Snapshot: working.MetricsSnapshot{
+			Ref:      ref,
+			Terminal: item.terminal,
+			Outcome:  stateCopy(c.Locale(), item.key),
+			Metrics:  metrics,
 		},
+	}
+	opts := working.BarOptions{
+		MetricsOptions: working.MetricsOptions{IDs: ids},
 	}
 	bar := func() {
 		ui.Column().Style(style.MinWidth(0), style.Dynamic(func() style.Attr {
@@ -91,7 +91,7 @@ func renderWorkingStateItem(item workingStateRow, wide func() bool, last bool) {
 				return style.Of(style.Width(316), style.NoShrink(true))
 			}
 			return style.Width(style.Fill)
-		})).Children(func() { working.WorkingBar(opts) })
+		})).Children(func() { working.WorkingBar(func() working.BarData { return data }, opts) })
 	}
 	copyBlock := func() {
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(3)).Children(func() {
@@ -131,22 +131,25 @@ func renderWorkingStateDirectory(wide func() bool) {
 }
 
 func renderWorkingDefinitions() {
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
-		for _, item := range []workingStateRow{
-			workingExecutionRows[0], // Working
-			workingExecutionRows[2], // Waiting
-			workingExecutionRows[5], // Failed
-		} {
-			ref := working.MetricsRef{Round: "thumb", Window: "working-state-thumb-" + item.key}
-			working.WorkingBar(working.BarOptions{
-				Visible:         true,
-				Execution:       item.exec,
-				AnimateActivity: true,
-				ReduceMotion:    true,
-				MetricsOptions:  working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Terminal: item.terminal}},
-			}).Key(item.key)
-		}
-	})
+	galleryReduced(true, func() {
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
+			for _, item := range []workingStateRow{
+				workingExecutionRows[0], // Working
+				workingExecutionRows[2], // Waiting
+				workingExecutionRows[5], // Failed
+			} {
+				ref := working.MetricsRef{Round: "thumb", Window: "working-state-thumb-" + item.key}
+				data := working.BarData{
+					Visible:         true,
+					Execution:       item.exec,
+					AnimateActivity: true,
+					Slot:            ref,
+					Snapshot:        working.MetricsSnapshot{Ref: ref, Terminal: item.terminal},
+				}
+				working.WorkingBar(func() working.BarData { return data }, working.BarOptions{}).Key(item.key)
+			}
+		})
+	}, style.Width(style.Fill), style.MinWidth(0))
 }
 
 func (s *State) workingStateSections() documentDetail {
@@ -196,13 +199,13 @@ func (s *State) workingStateSections() documentDetail {
 		Stages: stages,
 		Code: `// WorkingBar derives the face, ink and cadence from the observed execution.
 observedExecution := ui.NewSignal(working.ExecutionWorking)
-working.WorkingBar(func() working.BarOptions {
-    return working.BarOptions{
+working.WorkingBar(func() working.BarData {
+    return working.BarData{
         Visible:         true,
         Execution:       observedExecution.Get(),
         AnimateActivity: true,
     }
-})`,
+}, working.BarOptions{})`,
 	}
 }
 

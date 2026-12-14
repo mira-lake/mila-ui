@@ -11,24 +11,17 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 )
 
-// RelativeTimeOptions describes an event observed at an explicit Now.
-// A zero Time or Now means unknown. Time's location controls absolute dates;
-// convert it with Time.In before calling to choose the viewer's time zone.
-// Optional *Func fields override their static counterparts reactively when non-nil.
+// RelativeTimeOptions configures a relative event timestamp readout.
+// Disable the trigger by chaining .Disabled(...) on the returned element or an
+// ancestor container.
 type RelativeTimeOptions struct {
-	Time, Now    time.Time
-	TimeFunc     func() time.Time
-	NowFunc      func() time.Time
-	Label        string
-	LabelFunc    func() string
-	Disabled     bool
-	DisabledFunc func() bool
+	Label prop.Text
 }
 
 // FormatRelativeTime formats an event using the requested locale and host catalog.
@@ -96,24 +89,32 @@ type relativeSnap struct {
 	timeZero    bool
 }
 
+func readTime(fn func() time.Time) time.Time {
+	if fn == nil {
+		return time.Time{}
+	}
+	return fn()
+}
+
 // RelativeTime renders a compact event timestamp independent of duration timers.
-// It exposes the full date, numeric UTC offset and zone in native semantics and
-// a tooltip. Its native button opens the same detail on Enter, Space or pointer;
-// Escape dismisses it. The application owns Now and refresh scheduling: this
-// function never reads a clock, schedules time refreshes or starts a ticker.
-// Detail text is selectable; its copy action writes the displayed full date
-// without future/observation annotations and is disabled for an unknown event.
-func RelativeTime(o RelativeTimeOptions) ui.Element {
+// Nil event or now getters yield zero time.Time values (rendered as unknown).
+// Event's location controls absolute dates; convert it with Time.In before
+// calling to choose the viewer's time zone. It exposes the full date, numeric
+// UTC offset and zone in native semantics and a tooltip. Its native button
+// opens the same detail on Enter, Space or pointer; Escape dismisses it. The
+// application owns now and refresh scheduling: this function never reads a
+// clock, schedules time refreshes or starts a ticker. Detail text is selectable;
+// its copy action writes the displayed full date without future/observation
+// annotations and is disabled for an unknown event.
+func RelativeTime(event, now func() time.Time, o RelativeTimeOptions) ui.Element {
 	c := ui.Current()
-	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
-	readDisabled, disabledDyn, initDisabled := readers.InitialBool(o.Disabled, o.DisabledFunc)
 
 	snapMemo := ui.NewMemoFunc(func() *relativeSnap {
 		loc := i18n.ResolveLocaleIn(c)
-		ev := readers.Resolve(o.Time, o.TimeFunc)
-		now := readers.Resolve(o.Now, o.NowFunc)
-		val := FormatRelativeTime(ev, now, loc)
-		label := readLabel()
+		ev := readTime(event)
+		obs := readTime(now)
+		val := FormatRelativeTime(ev, obs, loc)
+		label := prop.ReadText(o.Label)
 		if label == "" {
 			label = i18n.TextFor(loc, "inlineTimeLabel", nil)
 		}
@@ -123,9 +124,9 @@ func RelativeTime(o RelativeTimeOptions) ui.Element {
 		if !ev.IsZero() {
 			date = ev.Format("2006-01-02 15:04:05 -07:00 MST")
 			detail = date
-			if now.IsZero() {
+			if obs.IsZero() {
 				note = i18n.TextFor(loc, "inlineTimeUnknownNow", nil)
-			} else if ev.After(now) {
+			} else if ev.After(obs) {
 				note = i18n.TextFor(loc, "inlineTimeFutureDetail", nil)
 			}
 		}
@@ -146,42 +147,36 @@ func RelativeTime(o RelativeTimeOptions) ui.Element {
 
 	open := ui.NewSignal(false)
 	alive := true
+
+	btnStyle := button.Style{Variant: button.Quiet, Size: button.Compact}
+
+	var valText ui.Element
+	root := button.Button(func() string { return snapMemo.Get().label }, button.Options{
+		Style: btnStyle,
+		Content: func() {
+			valText = ui.Text(func() string { return snapMemo.Get().value }).Style(
+				s.FontFeatures("tnum"),
+				s.SingleLine(true),
+			).AccessHidden(true)
+		},
+	})
+	tokens := paintutil.ObserveTheme(root)
+	if valText.Valid() {
+		valText.Style(paintutil.CaptionSize(tokens))
+	}
+	effDis := paintutil.EffectiveDisabled(root)
+	disSentinel := paintutil.DisabledProbe(root)
+	overlay.BindAnchorLifecycle(root)
+
 	ui.OnCleanup(func() {
 		alive = false
 		if open.Peek() {
 			open.Set(false)
 		}
+		disSentinel = ui.Element{}
+		root = ui.Element{}
+		valText = ui.Element{}
 	})
-
-	btnStyle := button.Style{Variant: button.Quiet, Size: button.Compact}
-
-	probe := paintutil.NewHostProbe(true, nil, func(dis bool) {
-		if dis && open.Peek() {
-			open.Set(false)
-		}
-	})
-	tokens := probe.Tokens()
-
-	root := button.Button(func() string { return snapMemo.Get().label }, button.Options{
-		Style: btnStyle,
-		Content: func() {
-			ui.Text(func() string { return snapMemo.Get().value }).Style(s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(
-					s.FontSize(tok.Typography.Caption),
-					s.FontFeatures("tnum"),
-					s.SingleLine(true),
-				)
-			})).AccessHidden(true)
-		},
-	})
-	if disabledDyn {
-		root.Disabled(readDisabled)
-	} else if initDisabled {
-		root.Disabled(true)
-	}
-	overlay.BindAnchorLifecycle(root)
-	probe.AttachLeaf(root)
 
 	root.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
@@ -221,25 +216,18 @@ func RelativeTime(o RelativeTimeOptions) ui.Element {
 		}).
 		Expanded(open)
 
-	syncDisabled := readers.Pair[bool]{
-		Read:   func() bool { return readDisabled() || probe.Get() },
-		Sample: func() bool { return ui.Untrack(readDisabled) || probe.Peek() },
-	}
 	act := overlay.WatchAnchorWith(root, overlay.WatchAnchorOptions{
 		Open:     open,
-		Disabled: syncDisabled,
+		Disabled: effDis,
 	})
 
-	rootGuard := mount.GuardPress(root, probe, nil, func() bool {
-		if probe.Peek() {
-			return true
+	mount.BindRootGuardedClick(root, func() bool {
+		if !alive {
+			return false
 		}
-		return ui.Untrack(readDisabled)
-	})
-	root.OnClick(func() {
-		if !alive || !rootGuard.AllowClick() {
-			return
-		}
+		ui.Flush()
+		return !paintutil.DisabledNow(root, disSentinel)
+	}, func() {
 		open.Set(!open.Peek())
 	})
 	root.OnKey(func(ev ui.KeyEvent) bool {
@@ -277,44 +265,36 @@ func RelativeTime(o RelativeTimeOptions) ui.Element {
 		},
 	}
 
-	paintutil.InertOwner().Disabled(syncDisabled.Get).Children(func() {
+	paintutil.InertOwner().Disabled(effDis.Get).Children(func() {
 		surface.PopoverWith(root, open, popOpts, func() {
 			ui.Text(func() string { return snapMemo.Get().label }).Style(paintutil.Caption(tokens))
-			ui.Text(func() string { return snapMemo.Get().detail }).Style(s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.MinWidth(0), s.FontSize(tok.Typography.Body), s.FontFeatures("tnum"))
-			})).Selectable()
+			ui.Text(func() string { return snapMemo.Get().detail }).Style(
+				s.MinWidth(0),
+				paintutil.BodySize(tokens),
+				s.FontFeatures("tnum"),
+			).Selectable()
 			ui.Show(hasNoteMemo, func() {
-				ui.Text(noteMemo.Get).Style(s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.MinWidth(0), s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-				}))
+				ui.Text(noteMemo.Get).Style(
+					s.MinWidth(0),
+					paintutil.MutedCaption(tokens),
+				)
 			})
 
-			copyBtn := button.Button(func() string {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "inlineTimeCopy", nil)
-			}, button.Options{
+			copyBtn := button.Button(i18n.Live(c, "inlineTimeCopy"), button.Options{
 				Icon:  icons.Copy,
 				Style: button.Style{Variant: button.Neutral, Size: button.Small},
 			}).Style(s.Margin(2, 0, 0, 0), s.AlignSelf(s.Start))
 
-			copyGuard := mount.GuardPress(copyBtn, probe, nil, func() bool {
-				if probe.Peek() {
-					return true
-				}
-				return copyDisabledMemo.Peek() || syncDisabled.Peek()
-			})
-
 			allowCopy := func() bool {
-				if !alive || !copyGuard.AllowClick() {
+				if !alive {
 					return false
 				}
 				ui.Flush()
-				if probe.IsDisabledSync() {
+				if paintutil.DisabledNow(root, disSentinel) {
 					open.Set(false)
 					return false
 				}
-				if copyDisabledMemo.Peek() || syncDisabled.Peek() || !act() {
+				if copyDisabledMemo.Peek() || effDis.Peek() || !act() {
 					return false
 				}
 				return true

@@ -153,7 +153,7 @@ func renderComposerInputSettingsSection(d *composerInputPreferences, showOrchest
 			OnReset:      setFlag(d.CollapseOnSubmit, true),
 		}, func() {
 			toggle.Switch(d.CollapseOnSubmit, toggle.SwitchOptions{
-				Label: composerSettingsCopy(locale, "CollapseTitle"),
+				Label: prop.Str(composerSettingsCopy(locale, "CollapseTitle")),
 			}).Key("collapse-on-submit-switch")
 		}).Key("collapse-on-submit")
 
@@ -207,7 +207,7 @@ func renderComposerInputSettingsSection(d *composerInputPreferences, showOrchest
 			OnReset:      setFlag(d.PlanCardTint, false),
 		}, func() {
 			toggle.Switch(d.PlanCardTint, toggle.SwitchOptions{
-				Label: composerSettingsCopy(locale, "PlanTintTitle"),
+				Label: prop.Str(composerSettingsCopy(locale, "PlanTintTitle")),
 			}).Key("plan-card-tint-switch")
 		}).Key("plan-card-tint")
 	}).Key("composer-input-settings-card")
@@ -235,7 +235,7 @@ func renderComposerDraftBoxSettingsSection(d *composerInputPreferences) {
 			OnReset:      setFlag(d.DraftBoxEnabled, true),
 		}, func() {
 			toggle.Switch(d.DraftBoxEnabled, toggle.SwitchOptions{
-				Label: composerSettingsCopy(locale, "DraftBoxTitle"),
+				Label: prop.Str(composerSettingsCopy(locale, "DraftBoxTitle")),
 			}).Key("draft-box-switch")
 		}).Key("draft-box-enabled")
 
@@ -268,9 +268,8 @@ func renderComposerDraftBoxSettingsSection(d *composerInputPreferences) {
 			OnReset:      setFlag(d.DraftBoxPreview, true),
 		}, func() {
 			toggle.Switch(d.DraftBoxPreview, toggle.SwitchOptions{
-				Label:        composerSettingsCopy(locale, "DraftPreviewTitle"),
-				DisabledFunc: inverted(d.DraftBoxEnabled),
-			}).Key("draft-box-preview-switch")
+				Label: prop.Str(composerSettingsCopy(locale, "DraftPreviewTitle")),
+			}).Disabled(inverted(d.DraftBoxEnabled)).Key("draft-box-preview-switch")
 		}).Key("draft-box-preview")
 
 		draftBindings := func() []shortcut.Binding {
@@ -379,7 +378,7 @@ func renderComposerAttachmentsSettingsSection(d *composerInputPreferences) {
 			OnReset:      setFlag(d.InlineAnchors, true),
 		}, func() {
 			toggle.Switch(d.InlineAnchors, toggle.SwitchOptions{
-				Label: composerSettingsCopy(locale, "AnchorsTitle"),
+				Label: prop.Str(composerSettingsCopy(locale, "AnchorsTitle")),
 			}).Key("inline-anchors-switch")
 		}).Key("inline-anchors")
 	}).Key("composer-attachments-settings-card")
@@ -407,7 +406,7 @@ func renderComposerCompletionSettingsSection(d *composerInputPreferences) {
 			OnReset:      setFlag(d.ShortRefs, true),
 		}, func() {
 			toggle.Switch(d.ShortRefs, toggle.SwitchOptions{
-				Label: composerSettingsCopy(locale, "ShortRefsTitle"),
+				Label: prop.Str(composerSettingsCopy(locale, "ShortRefsTitle")),
 			}).Key("short-refs-switch")
 		}).Key("short-refs-toggle")
 
@@ -419,7 +418,7 @@ func renderComposerCompletionSettingsSection(d *composerInputPreferences) {
 			OnReset:      setFlag(d.ShowDockRefs, false),
 		}, func() {
 			toggle.Switch(d.ShowDockRefs, toggle.SwitchOptions{
-				Label: composerSettingsCopy(locale, "DockRefsTitle"),
+				Label: prop.Str(composerSettingsCopy(locale, "DockRefsTitle")),
 			}).Key("dock-refs-switch")
 		}).Key("dock-refs-toggle")
 
@@ -431,7 +430,7 @@ func renderComposerCompletionSettingsSection(d *composerInputPreferences) {
 			OnReset:      setFlag(d.DockCollapsed, false),
 		}, func() {
 			toggle.Switch(d.DockCollapsed, toggle.SwitchOptions{
-				Label: composerSettingsCopy(locale, "DockCollapsedTitle"),
+				Label: prop.Str(composerSettingsCopy(locale, "DockCollapsedTitle")),
 			}).Key("dock-collapsed-switch")
 		}).Key("dock-collapsed-toggle")
 
@@ -487,7 +486,7 @@ func renderComposerCompletionSettingsSection(d *composerInputPreferences) {
 			OnReset:      setFlag(d.PrioritizeRecent, true),
 		}, func() {
 			toggle.Switch(d.PrioritizeRecent, toggle.SwitchOptions{
-				Label: composerSettingsCopy(locale, "MRUTitle"),
+				Label: prop.Str(composerSettingsCopy(locale, "MRUTitle")),
 			}).Key("mru-switch")
 		}).Key("mru-toggle")
 
@@ -499,7 +498,7 @@ func renderComposerCompletionSettingsSection(d *composerInputPreferences) {
 			OnReset:      setFlag(d.FolderDrillDown, true),
 		}, func() {
 			toggle.Switch(d.FolderDrillDown, toggle.SwitchOptions{
-				Label: composerSettingsCopy(locale, "DrillDownTitle"),
+				Label: prop.Str(composerSettingsCopy(locale, "DrillDownTitle")),
 			}).Key("drill-down-switch")
 		}).Key("drill-down-toggle")
 
@@ -511,7 +510,7 @@ func renderComposerCompletionSettingsSection(d *composerInputPreferences) {
 			OnReset:      setFlag(d.IncludeHidden, false),
 		}, func() {
 			toggle.Switch(d.IncludeHidden, toggle.SwitchOptions{
-				Label: composerSettingsCopy(locale, "HiddenFilesTitle"),
+				Label: prop.Str(composerSettingsCopy(locale, "HiddenFilesTitle")),
 			}).Key("hidden-files-switch")
 		}).Key("hidden-files-toggle")
 
@@ -523,7 +522,7 @@ func renderComposerCompletionSettingsSection(d *composerInputPreferences) {
 			OnReset:      setFlag(d.IncludeSiblingWorkspace, true),
 		}, func() {
 			toggle.Switch(d.IncludeSiblingWorkspace, toggle.SwitchOptions{
-				Label: composerSettingsCopy(locale, "SiblingTitle"),
+				Label: prop.Str(composerSettingsCopy(locale, "SiblingTitle")),
 			}).Key("sibling-workspace-switch")
 		}).Key("sibling-workspace-toggle")
 	}).Key("composer-completion-settings-card")
@@ -585,7 +584,7 @@ func renderComposerQueueSettingsSection(q *composerQueuePreferences, submitShort
 			OnReset:      setFlag(q.QueueEnabled, true),
 		}, func() {
 			toggle.Switch(q.QueueEnabled, toggle.SwitchOptions{
-				Label: composerSettingsCopy(locale, "QueueEnabledTitle"),
+				Label: prop.Str(composerSettingsCopy(locale, "QueueEnabledTitle")),
 			}).Key("queue-enabled-switch")
 		}).Key("queue-enabled")
 
@@ -636,9 +635,8 @@ func renderComposerQueueSettingsSection(q *composerQueuePreferences, submitShort
 			OnReset:      setFlag(q.AutoMergeCallbacks, true),
 		}, func() {
 			toggle.Switch(q.AutoMergeCallbacks, toggle.SwitchOptions{
-				Label:        composerSettingsCopy(locale, "QueueAutoMergeTitle"),
-				DisabledFunc: inverted(q.QueueEnabled),
-			}).Key("queue-auto-merge-switch")
+				Label: prop.Str(composerSettingsCopy(locale, "QueueAutoMergeTitle")),
+			}).Disabled(inverted(q.QueueEnabled)).Key("queue-auto-merge-switch")
 		}).Key("queue-auto-merge")
 
 		s.Row(settings.RowOptions{
@@ -649,9 +647,8 @@ func renderComposerQueueSettingsSection(q *composerQueuePreferences, submitShort
 			OnReset:      setFlag(q.ShowBatchCards, true),
 		}, func() {
 			toggle.Switch(q.ShowBatchCards, toggle.SwitchOptions{
-				Label:        composerSettingsCopy(locale, "QueueBatchCardsTitle"),
-				DisabledFunc: inverted(q.QueueEnabled),
-			}).Key("queue-batch-cards-switch")
+				Label: prop.Str(composerSettingsCopy(locale, "QueueBatchCardsTitle")),
+			}).Disabled(inverted(q.QueueEnabled)).Key("queue-batch-cards-switch")
 		}).Key("queue-batch-cards")
 	}).Key("composer-queue-settings-card")
 }

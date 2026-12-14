@@ -158,7 +158,7 @@ func mountToolGroupFilters(
 	compactGroup ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 	syncUnavailable func() bool,
-	readReduce func() bool,
+	reduced ui.Reader[bool],
 	readOwnDisabled func() bool,
 	disOptDyn bool,
 	staticDisabled bool,
@@ -176,8 +176,6 @@ func mountToolGroupFilters(
 	).HitTest(filterStripHitTest).Hidden(func() bool {
 		return stateReader.Get() == nil || len(readFilters()) == 0
 	})
-
-	slotSize := slot.Size()
 
 	// Checked signals are reconciled by ToolGroup and OnAction.
 	groups := func() []toolbar.Group {
@@ -223,16 +221,12 @@ func mountToolGroupFilters(
 	}
 
 	opts := toolbar.Options{
-		StateFunc:        barStateFunc,
-		FontSizeFunc:     func() float32 { return tokens.Get().Typography.Caption },
-		WidthFunc:        func() float32 { return cardcore.FilterStripWidth(slotSize.Get().Width) },
-		LabelFunc:        readFilterLabel,
-		MoreLabelFunc:    readMoreLabel,
-		MoreIcon:         icons.Ellipsis(),
-		Size:             button.Small,
-		Align:            toolbar.AlignEnd,
-		OverflowSummary:  toolbar.OverflowSummaryNone,
-		ReduceMotionFunc: readReduce,
+		Label:           readFilterLabel,
+		MoreLabel:       readMoreLabel,
+		MoreIcon:        icons.Ellipsis(),
+		Size:            button.Small,
+		Align:           toolbar.AlignEnd,
+		OverflowSummary: toolbar.OverflowSummaryNone,
 		OnAction: func(id string) {
 			st := stateReader.Peek()
 			if st == nil {
@@ -263,14 +257,26 @@ func mountToolGroupFilters(
 			st.reconcileCheckedSigs()
 		},
 	}
-	if disOptDyn {
-		opts.DisabledFunc = readOwnDisabled
-	} else {
-		opts.Disabled = staticDisabled
-	}
 
 	slot.Children(func() {
-		toolbar.Toolbar(nil, groups, opts).HitTest(filterStripHitTest)
+		theme.WithReducedMotion(reduced, func() {
+			ui.DynamicOn(barStateFunc, func(barState *toolbar.State) {
+				ui.DynamicOn(func() float32 { return tokens.Get().Typography.Caption }, func(fontSize float32) {
+					tbOpts := opts
+					tbOpts.FontSize = fontSize
+					tb := toolbar.Toolbar(barState, groups, tbOpts).HitTest(filterStripHitTest)
+					if disOptDyn {
+						tb.Disabled(readOwnDisabled)
+					} else {
+						tb.Disabled(staticDisabled)
+					}
+				})
+			})
+		}).Style(
+			s.Width(s.Fill),
+			s.MaxWidth(cardcore.FilterStripWidth(1e6)),
+			s.MinWidth(0),
+		).HitTest(filterStripHitTest)
 	})
 }
 

@@ -30,10 +30,8 @@ func TestNavRailLayoutSelectionAndModes(t *testing.T) {
 					{ID: "tasks", Label: "Tasks", Icon: icons.ListChecks(), OnClick: func() { activeID.Set("tasks") }},
 					{ID: "locked", Label: "Locked", Icon: icons.Clock(), Disabled: true, OnClick: func() { activeID.Set("locked") }},
 				}, sidebar.NavRailOptions{
-					Label:        "Main Rail",
-					ActiveIDFunc: activeID.Get,
-					Background:   tok.Surface.Subtle,
-					ReduceMotion: true,
+					ActiveID:   activeID.Get,
+					Background: tok.Surface.Subtle,
 					TopHeader: func() {
 
 						button.IconButton("Toggle Sidebar", icons.PanelLeft(), button.Style{
@@ -60,12 +58,11 @@ func TestNavRailLayoutSelectionAndModes(t *testing.T) {
 							Size:    button.Small,
 						}).OnClick(func() { settingsClicks++ })
 					},
-				})
+				}).Label("Main Rail")
 
 				ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0)).Children(func() {
 
 					sidebar.Header(sidebar.HeaderOptions{
-						Label: "Sidebar Header",
 						Leading: func() {
 							ui.Text("Workspace").Style(s.SingleLine(true))
 						},
@@ -76,19 +73,18 @@ func TestNavRailLayoutSelectionAndModes(t *testing.T) {
 								Size:    button.Small,
 							})
 						},
-					})
+					}).Label("Sidebar Header")
 					ui.Box().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
 
 					sidebar.Footer(sidebar.FooterOptions{
-						Label: "Sidebar Footer",
 						Content: func() {
 
 							sidebar.ActionRow("Archived", icons.Archive(), sidebar.ActionRowOptions{
 								Height: 28,
-								Count:  7,
+								Count:  func() int { return 7 },
 							})
 						},
-					})
+					}).Label("Sidebar Footer")
 				})
 			})
 		}, testkit.WithoutTheme(), testkit.WithSize(320, 420), testkit.WithReduceMotion(true)).Tester
@@ -201,12 +197,15 @@ func TestHeaderFooterCustomGeometryAndActionRowCount(t *testing.T) {
 				if useTrailing {
 					trailing = func() { ui.Text("Custom").Style(s.SingleLine(true)) }
 				}
+				curCount := count
 				row := sidebar.ActionRow("Archived", icons.Archive(), sidebar.ActionRowOptions{
-					Count:     count,
+					Count:     func() int { return curCount },
 					ShowCount: showCount,
-					Tooltip:   tooltip,
 					Trailing:  trailing,
 				})
+				if tooltip != "" {
+					row.Tooltip(tooltip)
+				}
 				if customValue != "" {
 					row.Value(customValue)
 				}
@@ -309,10 +308,8 @@ func TestNavRailAnonymousFallbackKeyDisjointFromRealIDs(t *testing.T) {
 			{ID: "idx-0", Label: "Real Idx0", Icon: icons.Clock(), OnClick: func() { activeID.Set("idx-0"); clicks["idx-0"]++ }},
 			{ID: "anon-0", Label: "Real Anon0", Icon: icons.Settings(), OnClick: func() { activeID.Set("anon-0"); clicks["anon-0"]++ }},
 		}, sidebar.NavRailOptions{
-			Label:        "Disjoint Rail",
-			ActiveIDFunc: activeID.Get,
-			ReduceMotion: true,
-		})
+			ActiveID: activeID.Get,
+		}).Label("Disjoint Rail")
 	}, testkit.WithoutTheme(), testkit.WithSize(120, 320), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
 
@@ -347,17 +344,16 @@ func TestNavRailLegacyFooterKeepsFixedFooterHeight(t *testing.T) {
 	var railBounds, footerChildBounds ui.Rect
 	tt := testkit.New(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
-		rail := sidebar.NavRail(nil, sidebar.NavRailOptions{
+		rail := sidebar.NavRail([]sidebar.NavRailItem(nil), sidebar.NavRailOptions{
 			Width:        48,
 			FooterHeight: 36,
-			ReduceMotion: true,
 			Footer: func() {
 				b := ui.Box().Style(s.Width(s.Fill), s.Height(52))
 				b.DrawOver(func(_ *ui.Painter, _ ui.Rect) { footerChildBounds = b.LayoutBounds() })
 			},
 		})
 		rail.DrawOver(func(_ *ui.Painter, _ ui.Rect) { railBounds = rail.LayoutBounds() })
-	}, testkit.WithoutTheme(), testkit.WithSize(120, 320)).Tester
+	}, testkit.WithoutTheme(), testkit.WithSize(120, 320), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
 	// Legacy Footer band keeps exact FooterHeight (36 DIP) aligned at rail bottom
 	// even when custom Footer content exceeds 36 DIP.

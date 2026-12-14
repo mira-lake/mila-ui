@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
 func tester(t testing.TB, view func(), w, h float32) *ui.Tester {
@@ -35,7 +36,7 @@ func TestControlledLayoutAndReentrantReplacement(t *testing.T) {
 	title := ui.NewSignal("file")
 	builds, requests := 0, 0
 	tt := tester(t, func() {
-		diffviewer.DiffViewer(&d, diffviewer.Options{Height: 180, Controls: true, TitleFunc: title.Get, LayoutFunc: layout.Get, RevisionFunc: rev.Get, Actions: func() { builds++ },
+		diffviewer.DiffViewer(&d, diffviewer.Options{Height: 180, Controls: true, Title: title.Get, Layout: layout.Get, Revision: rev.Get, Actions: func() { builds++ },
 			OnLayoutChange: func(next editor.DiffLayout) {
 				requests++
 				if next != editor.DiffUnified || d.Layout != editor.DiffSplit {
@@ -74,7 +75,8 @@ func TestTurnChangesProposalsAndEquivalentSnapshots(t *testing.T) {
 	state := diffviewer.TurnChangesState{Expanded: true, ExpandedFile: map[string]bool{"other": true}}
 	requests, builds := 0, 0
 	tt := tester(t, func() {
-		diffviewer.TurnChanges(&state, nil, diffviewer.TurnChangesOptions{ReduceMotion: true, FilesFunc: snapshots.Get, RenderPreview: func(f diffviewer.FileChange) { builds++; ui.Text("preview " + f.Path) },
+		motion.Adopt(motion.Policy{ReduceMotion: true})
+		diffviewer.TurnChanges(&state, snapshots.Get, diffviewer.TurnChangesOptions{RenderPreview: func(f diffviewer.FileChange) { builds++; ui.Text("preview " + f.Path) },
 			OnStateChange: func(next diffviewer.TurnChangesState) {
 				requests++
 				if state.FileExpanded("src") || !next.FileExpanded("src") {
@@ -113,7 +115,7 @@ func TestNativeReadOnlyCompositionAndReplacement(t *testing.T) {
 	rev := ui.NewSignal(uint64(0))
 	d := editor.DiffState{Old: editor.NewBuffer("before"), New: editor.NewBuffer("after")}
 	tt := tester(t, func() {
-		diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 200, RevisionFunc: rev.Get, EditableFunc: editable.Get})
+		diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, Height: 200, Revision: rev.Get, Editable: editable.Get})
 	}, 720, 340)
 	focusNativeCode(t, tt, "New text")
 	tt.Key(ui.Ctrl, ui.KeyA)
@@ -158,7 +160,7 @@ func TestActionOwnerAndCaptureTransfer(t *testing.T) {
 	disabled, ancestor := ui.NewSignal(false), ui.NewSignal(false)
 	tt := tester(t, func() {
 		ui.Column().Style(st.Width(st.Fill)).Disabled(ancestor).Children(func() {
-			diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, CopyNew: true, Height: 180, RevisionFunc: rev.Get}).Disabled(disabled)
+			diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, CopyNew: true, Height: 180, Revision: rev.Get}).Disabled(disabled)
 		})
 	}, 680, 320)
 	tt.SetLocale("en")
@@ -200,8 +202,9 @@ func TestStableHunkBarAndFeedbackDisposal(t *testing.T) {
 	show := ui.NewSignal(true)
 	d := editor.DiffState{Old: editor.NewBuffer("before"), New: editor.NewBuffer("after"), HunkActions: true}
 	tt := tester(t, func() {
+		motion.Adopt(motion.Policy{ReduceMotion: true})
 		ui.Show(show, func() {
-			diffviewer.DiffViewer(&d, diffviewer.Options{Height: 180, ReduceMotion: true, Controls: true, CopyNew: true})
+			diffviewer.DiffViewer(&d, diffviewer.Options{Height: 180, Controls: true, CopyNew: true})
 		})
 	}, 690, 320)
 	tt.SetLocale("en")
@@ -279,7 +282,7 @@ func TestCopySpaceRetiresOnReplacementAndEditing(t *testing.T) {
 	d := editor.DiffState{Old: editor.NewBuffer("before"), New: editor.NewBuffer("after")}
 	rev := ui.NewSignal(uint64(0))
 	tt := tester(t, func() {
-		diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, CopyNew: true, Height: 180, RevisionFunc: rev.Get})
+		diffviewer.DiffViewer(&d, diffviewer.Options{Controls: true, CopyNew: true, Height: 180, Revision: rev.Get})
 	}, 700, 330)
 	tt.SetLocale("en")
 	for n := 0; n < 18 && !tt.Focused("Copy new text"); n++ {
@@ -340,7 +343,7 @@ func TestDiffBufferReleaseAfterAction(t *testing.T) {
 	rev := ui.NewSignal(uint64(0))
 	old, newBuf := weak.Make(d.Old), weak.Make(d.New)
 	tt := tester(t, func() {
-		diffviewer.DiffViewer(&d, diffviewer.Options{Height: 160, Controls: true, CopyNew: true, RevisionFunc: rev.Get})
+		diffviewer.DiffViewer(&d, diffviewer.Options{Height: 160, Controls: true, CopyNew: true, Revision: rev.Get})
 	}, 660, 330)
 	tt.SetLocale("en")
 	if err := tt.Click("Copy new text"); err != nil {
@@ -377,7 +380,7 @@ func TestCustomHunkReleaseUsesPressedDocument(t *testing.T) {
 				})
 			}
 			tt := tester(t, func() {
-				diffviewer.DiffViewer(&d, diffviewer.Options{Height: 180, RevisionFunc: revision.Get}).Disabled(disabled)
+				diffviewer.DiffViewer(&d, diffviewer.Options{Height: 180, Revision: revision.Get}).Disabled(disabled)
 			}, 700, 320)
 			focusNativeCode(t, tt, "New text")
 			pt := buttonCenter(t, tt, "Revert change")
@@ -423,7 +426,7 @@ func TestCustomNativeHunkControlsRetirePress(t *testing.T) {
 			}
 			revision := ui.NewSignal(uint64(0))
 			tt := tester(t, func() {
-				diffviewer.DiffViewer(&d, diffviewer.Options{Height: 180, RevisionFunc: revision.Get})
+				diffviewer.DiffViewer(&d, diffviewer.Options{Height: 180, Revision: revision.Get})
 			}, 700, 320)
 			focusNativeCode(t, tt, "New text")
 			a := buttonCenter(t, tt, "Revert change")

@@ -119,13 +119,16 @@ func TestReaderFitsMountedTableAfterChanges(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 					ui.Column().Style(s.Dynamic(func() s.Attr { return s.Width(width.Get()) })).Children(func() {
-						markdownui.MarkdownReader(nil, src, markdownui.MarkdownReaderOptions{
-							StateFunc: owner.Get, StreamingFunc: streaming.Get,
-							BodySize: 16, HideHeader: true, ReduceMotion: true,
+						ui.DynamicOn(owner.Get, func(st *markdownui.State) {
+							markdownui.MarkdownReader(st, src, markdownui.MarkdownReaderOptions{
+								Streaming:  streaming.Get,
+								BodySize:   16,
+								HideHeader: true,
+							})
 						})
 					})
 				})
-			}, testkit.WithSize(840, 680))
+			}, testkit.WithSize(840, 680), testkit.WithReduceMotion(true))
 			h.SettleFrames(3)
 			switch change {
 			case "owner":
@@ -167,13 +170,16 @@ func TestReaderFitsMountedTableAfterChanges(t *testing.T) {
 
 func TestReaderRetainsActiveThemeDuringExit(t *testing.T) {
 	var state markdownui.State
-	size := ui.NewSignal[float32](14)
+	paused := ui.NewSignal(false)
 	reads := 0
 	options := []markdownui.MarkdownReaderOptions{
-		{BodySizeFunc: func() float32 {
-			reads++
-			return size.Get()
-		}},
+		{
+			BodySize: 14,
+			Paused: func() bool {
+				reads++
+				return paused.Get()
+			},
+		},
 		{BodySize: 18},
 	}
 	h, page := mountReaderPages(t, &state, []*ui.Signal[string]{ui.NewSignal("first"), ui.NewSignal("second")}, options)
@@ -184,7 +190,8 @@ func TestReaderRetainsActiveThemeDuringExit(t *testing.T) {
 		t.Fatal("expected two readers during exit")
 	}
 	reads = 0
-	size.Set(20)
+	paused.Set(true)
+	state.SetStyle(codeblock.CodeStyleGitHub)
 	h.SettleFrames(2)
 	if reads != 0 || state.Native.Theme.FontSize != 18 {
 		t.Fatalf("retired presentation reread %d times, active font size %v", reads, state.Native.Theme.FontSize)
@@ -198,10 +205,10 @@ func TestReaderPreservesParentCanvasWithFixedCodeStyle(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Themed(parent).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			markdownui.MarkdownReader(&state, "Some text", markdownui.MarkdownReaderOptions{
-				Style: codeblock.CodeStyleGitHub, HideHeader: true, ReduceMotion: true,
+				Style: codeblock.CodeStyleGitHub, HideHeader: true,
 			})
 		})
-	}, testkit.WithoutTheme())
+	}, testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	h.SettleFrames(3)
 	next := *base
 	next.Background = base.Text
@@ -228,17 +235,17 @@ func TestReaderKeepsTableFitAtFixedHostWidth(t *testing.T) {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Column().Style(s.Dynamic(func() s.Attr { return s.Width(width.Get()) })).Children(func() {
 				markdownui.MarkdownReader(&state, src, markdownui.MarkdownReaderOptions{
-					HeightFunc: func() float32 {
+					Height: 220,
+					Paused: func() bool {
 						reads++
-						return 220
+						return false
 					},
-					BodySize:     16,
-					HideHeader:   true,
-					ReduceMotion: true,
+					BodySize:   16,
+					HideHeader: true,
 				})
 			})
 		})
-	}, testkit.WithSize(840, 380))
+	}, testkit.WithSize(840, 380), testkit.WithReduceMotion(true))
 	// Before the first layout only the window width is known.
 	initial := state.Native.Theme.TableMaxColumn
 	h.SettleFrames(3)
@@ -277,16 +284,17 @@ func TestMarkdownReaderCustomMaxColToAutoResyncsAndRefreshesCommittedWidth(t *te
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Column().Style(s.Dynamic(func() s.Attr { return s.Width(widthSig.Get()) })).Children(func() {
-				markdownui.MarkdownReader(&state, sourceSig, markdownui.MarkdownReaderOptions{
-					Height:       300,
-					BodySize:     16,
-					ThemeFunc:    themeSig.Get,
-					HideHeader:   true,
-					ReduceMotion: true,
+				ui.DynamicOn(themeSig.Get, func(th *nativeMD.Theme) {
+					markdownui.MarkdownReader(&state, sourceSig, markdownui.MarkdownReaderOptions{
+						Height:     300,
+						BodySize:   16,
+						Theme:      th,
+						HideHeader: true,
+					})
 				})
 			})
 		})
-	}, testkit.WithSize(840, 380))
+	}, testkit.WithSize(840, 380), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 	h.Frame()
@@ -342,16 +350,17 @@ func TestMarkdownReaderCustomMaxColToAutoShrinksTableBounds(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Column().Style(s.Dynamic(func() s.Attr { return s.Width(widthSig.Get()) })).Children(func() {
-				markdownui.MarkdownReader(&state, tableSource, markdownui.MarkdownReaderOptions{
-					Height:       340,
-					BodySize:     16,
-					ThemeFunc:    themeSig.Get,
-					HideHeader:   true,
-					ReduceMotion: true,
+				ui.DynamicOn(themeSig.Get, func(th *nativeMD.Theme) {
+					markdownui.MarkdownReader(&state, tableSource, markdownui.MarkdownReaderOptions{
+						Height:     340,
+						BodySize:   16,
+						Theme:      th,
+						HideHeader: true,
+					})
 				})
 			})
 		})
-	}, testkit.WithSize(840, 420))
+	}, testkit.WithSize(840, 420), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 	h.Frame()
@@ -411,14 +420,13 @@ func TestMarkdownReaderLargeTableReplacedByShortPipeTextSyncsAndSettles(t *testi
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Column().Style(s.Width(width)).Children(func() {
 				markdownui.MarkdownReader(&state, sourceSig, markdownui.MarkdownReaderOptions{
-					Height:       320,
-					BodySize:     16,
-					HideHeader:   true,
-					ReduceMotion: true,
+					Height:     320,
+					BodySize:   16,
+					HideHeader: true,
 				})
 			})
 		})
-	}, testkit.WithSize(520, 380))
+	}, testkit.WithSize(520, 380), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 	h.Frame()

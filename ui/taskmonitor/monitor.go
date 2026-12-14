@@ -18,101 +18,110 @@ import (
 )
 
 // Popover returns the compact task trigger. The list prefers the space above
-// the trigger. Hidden, disabled and unmounted triggers retire their popup.
-// A nil state without StateFunc renders nothing.
-func Popover(state *State, o Options) ui.Element {
-	if state == nil && o.StateFunc == nil {
+// the trigger. Hidden, disabled, and unmounted triggers retire their popup.
+// A nil state renders nothing.
+func Popover[V ui.ListValue[Task]](state *State, tasks V, o Options) ui.Element {
+	if state == nil {
 		return ui.Element{}
 	}
-	m := newMonitor(state, o)
-	mount.BindReader(m.owner, (*State).Close)
-	hide := ui.NewMemo(func() bool {
-		return m.owner.Get() == nil || m.counts.Get().total == 0 && readers.Resolve(o.HideWhenEmpty, o.HideWhenEmptyFunc)
+	return mountPopover(state, readers.SplitList[Task](tasks), o)
+}
+
+func mountPopover(state *State, split readers.List[Task], o Options) ui.Element {
+	m := newMonitor(state, split, o)
+	mount.Bind(state, func(st *State) { st.Close() })
+	if !o.HideWhenEmpty {
+		return m.mountPopoverTrigger(true)
+	}
+	ui.Watch(func() bool { return state.open.Get() && m.counts.Get().total == 0 }, func(closeNow, _ bool) {
+		if closeNow {
+			state.Close()
+		}
 	})
+	root := ui.Box().Style(s.NoShrink(true))
+	root.Children(func() {
+		ui.Show(func() bool { return m.counts.Get().total > 0 }, func() {
+			m.mountPopoverTrigger(false)
+		})
+	})
+	return root
+}
+
+func (m *monitor) mountPopoverTrigger(isRoot bool) ui.Element {
+	st := m.state
 	desc := func() string { return m.triggerDescription(*m.counts.Get()) }
 	trigger := button.Button(m.title.Get, button.Options{
 		Style:   button.Style{Variant: button.Quiet, Size: button.Compact},
-		Content: m.badge,
-	}).Style(s.Height(24), s.MinHeight(24), s.Padding(0, 6), s.Gap(4), s.FontFeatures("tnum")).Description(desc).HasPopup(ui.PopupDialog).Expanded(func() bool { return m.owner.Get().Open() }).Hidden(hide.Get)
-	disabled := paintutil.ObserveHost(trigger).IsDisabledSync
-	m.click(trigger, func() bool { return !hide.Peek() && !disabled() }, func() {
-		st := m.owner.Peek()
+		Content: func() { m.badge() },
+	}).Style(s.Height(24), s.MinHeight(24), s.Padding(0, 6), s.Gap(4), s.FontFeatures("tnum")).
+		Description(desc).
+		HasPopup(ui.PopupDialog).
+		Expanded(st.open.Get)
+	disabledNow, _ := attachDisabledProbe(trigger)
+	m.bindClick(trigger, isRoot, func() bool {
+		return (!m.HideWhenEmpty || m.counts.Peek().total > 0) && !disabledNow()
+	}, func() {
 		st.SetOpen(!st.open.Peek())
 	})
 	win := ui.Current().Size()
 	const edge, gap, maxH = 12, 6, 340
 	place := ui.Placement{Side: ui.SideTop, Align: s.End, Offset: gap, EdgeMargin: edge}
-	ui.DynamicOn(m.owner.Get, func(st *State) {
-		if st == nil {
-			return
-		}
-		st.init()
-		ui.Watch(func() bool { return st.open.Get() && hide.Get() }, func(closeNow, _ bool) {
-			if closeNow {
+	valid := overlay.WatchAnchor(trigger, st.open, nil)
+	available := func() bool {
+		return (!m.HideWhenEmpty || m.counts.Peek().total > 0) && !disabledNow() && valid()
+	}
+	// The same six-DIP gap applies on both sides, including native flips.
+	ui.PopoverBase(trigger, st.open, func(panel ui.Element) {
+		// The layer engine flips only on overflow. Ask it for the side
+		// of a full-height list too, so that short lists prefer the
+		// roomier side as the anchor moves, without replacing the popup.
+		var budget ui.Element
+		ui.AttachTo(trigger, place, func(guide ui.Element) {
+			budget = guide.IgnoreInput(true).AccessHidden(true).Style(s.Width(1), s.Height(maxH))
+		})
+		ui.OnCleanup(func() { budget = ui.Element{} })
+		surface.StylePopover(panel).Label(m.title.Get).Style(s.Gap(0), s.Padding(0), s.Overflow(s.Clip), s.Dynamic(func() s.Attr {
+			sz := win.Get()
+			var shift s.Attr
+			if budget.Valid() && budget.AttachedPlacement().Side == ui.SideBottom && panel.AttachedPlacement().Side == ui.SideTop {
+				shift = s.Translate(0, panel.Size().Get().Height+trigger.Bounds().H+2*gap)
+			}
+			return s.Of(s.Width(min(368, max(1, sz.Width-2*edge))), s.MaxHeight(maxH), shift)
+		}))
+		// An icon tooltip can otherwise take Escape before its owning popup.
+		panel.OnKey(func(k ui.KeyEvent) bool {
+			if k.Key != ui.KeyEscape || k.Mods != 0 || !available() {
+				return false
+			}
+			st.Close()
+			trigger.Focus()
+			return true
+		})
+		panel.ObserveInput(func(ui.InputEvent) {
+			if disabledNow() {
 				st.Close()
 			}
 		})
-		valid := overlay.WatchAnchor(trigger, st.open, nil)
-		available := func() bool { return m.owner.Peek() == st && !hide.Peek() && !disabled() && valid() }
-		// The same six-DIP gap applies on both sides, including native flips.
-		ui.PopoverBase(trigger, st.open, func(panel ui.Element) {
-			// The layer engine flips only on overflow. Ask it for the side
-			// of a full-height list too, so that short lists prefer the
-			// roomier side as the anchor moves, without replacing the popup.
-			var budget ui.Element
-			ui.AttachTo(trigger, place, func(guide ui.Element) {
-				budget = guide.IgnoreInput(true).AccessHidden(true).Style(s.Width(1), s.Height(maxH))
-			})
-			surface.StylePopover(panel).Label(m.title.Get).Style(s.Gap(0), s.Padding(0), s.Overflow(s.Clip), s.Dynamic(func() s.Attr {
-				sz := win.Get()
-				var shift s.Attr
-				if budget.AttachedPlacement().Side == ui.SideBottom && panel.AttachedPlacement().Side == ui.SideTop {
-					shift = s.Translate(0, panel.Size().Get().Height+trigger.Bounds().H+2*gap)
-				}
-				return s.Of(s.Width(min(368, max(1, sz.Width-2*edge))), s.MaxHeight(maxH), shift)
-			}))
-			// An icon tooltip can otherwise take Escape before its owning popup.
-			panel.OnKey(func(k ui.KeyEvent) bool {
-				if k.Key != ui.KeyEscape || k.Mods != 0 || !available() {
-					return false
-				}
-				st.Close()
-				trigger.Focus()
-				return true
-			})
-			panel.ObserveInput(func(ev ui.InputEvent) {
-				if disabled() && m.owner.Peek() == st {
-					st.Close()
-				}
-			})
-			m.popupHeader(st, trigger, desc, available)
-			ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.MaxHeight(248), s.Shrink(1)).TrackScroll(st.scroll).Scrollbars(true).Children(func() { m.list(true, available) })
-			m.footer(true, available)
-		}, place)
-	})
+		m.popupHeader(st, trigger, desc, available)
+		ui.ScrollView().Style(s.Width(s.Fill), s.MinHeight(0), s.MaxHeight(248), s.Shrink(1)).TrackScroll(st.scroll).Scrollbars(true).Children(func() { m.list(true, available) })
+		m.footer(true, available)
+	}, place)
 	return trigger
 }
 
 func (m *monitor) popupHeader(st *State, trigger ui.Element, desc func() string, available func() bool) {
-	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(10, 14), s.Gap(8), s.Align(s.Center), s.BorderWidth(0, 0, 1, 0), s.BorderColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Border.Hairline }))).Children(func() {
-		ui.Text(m.title.Get).Style(theme.Style(func(t *theme.Tokens) s.Attr { return s.FontSize(t.Typography.Body) }), s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
-		ui.Text(desc).Hidden(func() bool { return m.counts.Get().total == 0 }).Style(s.FontFeatures("tnum"), s.SingleLine(true), s.NoShrink(true), theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted)) }))
+	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Padding(10, 14), s.Gap(8), s.Align(s.Center), s.BorderWidth(0, 0, 1, 0), paintutil.BorderHairline(m.tokens)).Children(func() {
+		ui.Text(m.title.Get).Style(paintutil.BodySize(m.tokens), s.FontWeight(s.Semibold), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0))
+		ui.Text(desc).Hidden(func() bool { return m.counts.Get().total == 0 }).Style(s.FontFeatures("tnum"), s.SingleLine(true), s.NoShrink(true), paintutil.MutedCaption(m.tokens))
 		add := func(key string, icon *ui.SVG, run func()) {
 			b := button.IconButton(func() string { return i18n.TextFor(m.locale(), key, nil) }, icon, m.small()).Style(s.Size(24))
 			m.click(b, available, run)
 		}
-		expand := func() {
+		if m.OnExpandAll != nil {
 			add("taskMonitorExpandAll", icons.PanelRight(), func() {
-				if fn := readers.Resolve(m.OnExpandAll, m.OnExpandAllFunc); fn != nil {
-					st.Close()
-					fn()
-				}
+				st.Close()
+				m.OnExpandAll()
 			})
-		}
-		if m.OnExpandAllFunc != nil {
-			ui.Show(func() bool { return m.OnExpandAllFunc() != nil }, expand)
-		} else if m.OnExpandAll != nil {
-			expand()
 		}
 		add("taskMonitorClose", icons.X(), func() { st.Close(); trigger.Focus() })
 	})
@@ -134,7 +143,8 @@ func (n taskCounts) badge() (TaskStatus, int) {
 }
 
 func (m *monitor) badge() {
-	mount.Keyed(func() TaskStatus { status, _ := m.counts.Get().badge(); return status }, func(status TaskStatus) {
+	mount.KeyedInt(func() int { status, _ := m.counts.Get().badge(); return int(status) }, func(raw int) {
+		status := TaskStatus(raw)
 		tone := func(t *theme.Tokens) theme.Tone {
 			switch status {
 			case TaskRunning:
@@ -161,14 +171,12 @@ func (m *monitor) badge() {
 		}
 		count := func() int { _, n := m.counts.Get().badge(); return n }
 		number := func() {
-			theme.WithReducedMotion(m.reduced, func() {
-				motion.NumericText(func() string { return fmt.Sprint(count()) }, func() float64 { return float64(count()) }, motion.NumericOptions{Tempo: motion.NumericCompact}).Style(s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr {
-					if status == TaskCompleted {
-						return s.Of(s.FontSize(t.Typography.Micro), s.TextColor(t.Text.Muted))
-					}
-					return s.Of(s.FontSize(t.Typography.Micro), s.FontWeight(s.Semibold), s.LineHeight(1), s.TextColor(tone(t).Text))
-				}))
-			})
+			motion.NumericText(func() string { return fmt.Sprint(count()) }, func() float64 { return float64(count()) }, motion.NumericOptions{Tempo: motion.NumericCompact}).Style(s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr {
+				if status == TaskCompleted {
+					return s.Of(s.FontSize(t.Typography.Micro), s.TextColor(t.Text.Muted))
+				}
+				return s.Of(s.FontSize(t.Typography.Micro), s.FontWeight(s.Semibold), s.LineHeight(1), s.TextColor(tone(t).Text))
+			}))
 		}
 		if status == TaskCompleted {
 			number()

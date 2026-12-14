@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -27,10 +28,10 @@ func TestPopupSearchFocusAndSupportingTextContrast(t *testing.T) {
 					})).
 					Children(func() {
 						picker.Select(selected, choices, picker.SelectOptions{
-							Label:             "Model",
+							Label:             prop.Str("Model"),
 							Query:             query,
 							PopupSearch:       true,
-							SearchPlaceholder: "Filter models",
+							SearchPlaceholder: prop.Str("Filter models"),
 							PopupWidth:        260,
 						})
 					})

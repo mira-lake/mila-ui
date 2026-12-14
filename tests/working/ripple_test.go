@@ -16,9 +16,9 @@ import (
 
 func TestWorkingStatusRippleStopsAndResumes(t *testing.T) {
 	checkWorkingMotion(t, func() ui.Element {
-		return working.WorkingBar(working.BarOptions{
-			Visible: true, Status: "Working", AnimateActivity: true, HideActivity: true,
-		})
+		return working.WorkingBar(barData(working.BarData{
+			Visible: true, Status: "Working", AnimateActivity: true,
+		}), working.BarOptions{HideActivity: true})
 	})
 }
 
@@ -27,13 +27,13 @@ func TestWorkingMotionGeometryAndStop(t *testing.T) {
 	snap := working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Known: true, Label: "Token", Value: "100"}, {ID: "speed", Label: "速度", Missing: "未知"}}}
 	active := true
 	var detail ui.Rect
-	observe := func() working.BarOptions {
-		return working.BarOptions{MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref}, Visible: true, Status: "工作中", AnimateActivity: active}
+	observe := func() working.BarData {
+		return working.BarData{Snapshot: snap, Slot: ref, Visible: true, Status: "工作中", AnimateActivity: active}
 	}
 	data := ui.NewSignalFunc(observe(), nil)
 	tt := newWindow(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
-		working.WorkingBar(data)
+		working.WorkingBar(data.Get, working.BarOptions{})
 	}, 390, 100)
 	detail, _ = tt.Find("详情")
 	snap.Metrics[0].Value = "101"
@@ -80,7 +80,7 @@ func BenchmarkWorkingFrame13(b *testing.B) {
 				snap.Metrics = append(snap.Metrics, working.Metric{ID: id, Known: true, Label: id, Value: "12345"})
 			}
 			tt := newWindow(b, func() {
-				working.WorkingBar(working.BarOptions{MetricsOptions: working.MetricsOptions{Snapshot: snap, Slot: ref, IDs: ids}, Visible: true, Status: "Working", AnimateActivity: active})
+				working.WorkingBar(barData(working.BarData{Snapshot: snap, Slot: ref, Visible: true, Status: "Working", AnimateActivity: active}), working.BarOptions{MetricsOptions: working.MetricsOptions{IDs: ids}})
 			}, 1280, 100)
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -102,14 +102,14 @@ func TestWorkingAllVariantsRippleOnlyStatus(t *testing.T) {
 				if variant < working.ActivityOrb {
 					phase = working.OrbResting // Unused phases must not change non-orb presentations.
 				}
-				observe := func() working.BarOptions {
-					return working.BarOptions{Visible: true, Status: "Working", Activity: variant, OrbPhase: phase, AnimateActivity: active, MetricsOptions: working.MetricsOptions{Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "24.8k", Unit: "Token", Known: true}}}}}
+				observe := func() working.BarData {
+					return working.BarData{Visible: true, Status: "Working", OrbPhase: phase, AnimateActivity: active, Slot: ref, Snapshot: working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{{ID: "total", Label: "Total", Value: "24.8k", Unit: "Token", Known: true}}}}
 				}
 				data := ui.NewSignalFunc(observe(), nil)
 				tt := newWindow(t, func() {
 					builds++
 					ui.Current().SetTheme(theme.Theme(dark))
-					working.WorkingBar(data)
+					working.WorkingBar(data.Get, working.BarOptions{Activity: variant})
 				}, 640, 60)
 				status, ok := tt.Find("Working")
 				if !ok {
@@ -166,12 +166,12 @@ func TestWorkingAllVariantsRippleOnlyStatus(t *testing.T) {
 }
 
 func TestHiddenActivityMarkAllowsStatusHandoffAfterIdle(t *testing.T) {
-	o := working.BarOptions{Visible: true, Minimal: true, HideActivity: true, AnimateActivity: true, Execution: working.ExecutionWaiting, Status: "Waiting"}
-	data := ui.NewSignalFunc(o, nil)
-	tt := newWindow(t, func() { working.WorkingBar(data) }, 240, 46)
+	d := working.BarData{Visible: true, AnimateActivity: true, Execution: working.ExecutionWaiting, Status: "Waiting"}
+	data := ui.NewSignalFunc(d, nil)
+	tt := newWindow(t, func() { working.WorkingBar(data.Get, working.BarOptions{Minimal: true, HideActivity: true}) }, 240, 46)
 	tt.Advance(time.Second - refresh)
-	o.Status = "Ready"
-	data.Set(o)
+	d.Status = "Ready"
+	data.Set(d)
 	tt.Frame()
 	if !pending(tt) {
 		t.Fatal("new status omitted its handoff frames")

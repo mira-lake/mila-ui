@@ -443,3 +443,57 @@ func TestBindLeavesNewFocusOwnerAlone(t *testing.T) {
 		}
 	}
 }
+
+func TestBindRejectsSecondaryHijackAndMidPressDisableResurrection(t *testing.T) {
+	ui.TakeTurn(t)
+	ancDis := ui.NewSignal(false)
+	var other, copyBtn ui.Element
+	reads := 0
+	var status ui.Reader[Status]
+
+	tt := ui.NewTester(func() {
+		ui.Column().Children(func() {
+			other = ui.Button("Other")
+			ui.Column().KeepFocus().Disabled(ancDis).Children(func() {
+				copyBtn = ui.Button("Copy")
+				status = Bind(copyBtn, func() string {
+					reads++
+					return "copied-payload"
+				}, Options[struct{}]{Duration: time.Second})
+			})
+		})
+	}, 240, 140)
+	defer tt.Close()
+
+	tt.SetClipboard("initial")
+	pOther := other.Bounds().Center()
+	pCopy := copyBtn.Bounds().Center()
+
+	for _, secBtn := range []int{1, 2} {
+		tt.Press(pOther, 0)
+		tt.PressButton(pCopy, secBtn, 0)
+		tt.Release(pCopy)
+		tt.ReleaseButton(pCopy, secBtn)
+		if reads != 0 || status.Peek() != Idle || tt.Clipboard() != "initial" {
+			t.Fatalf("button=%d hijack triggered copy: reads=%d status=%v clip=%q", secBtn, reads, status.Peek(), tt.Clipboard())
+		}
+	}
+
+	tt.Press(pCopy, 0)
+	ancDis.Set(true)
+	tt.Frame()
+	ancDis.Set(false)
+	tt.Frame()
+	tt.Release(pCopy)
+	if reads != 0 || status.Peek() != Idle || tt.Clipboard() != "initial" {
+		t.Fatalf("mid-press disable/re-enable resurrected copy: reads=%d status=%v clip=%q", reads, status.Peek(), tt.Clipboard())
+	}
+
+	tt.ClickAt(pCopy)
+	if reads != 1 || status.Peek() != Succeeded || tt.Clipboard() != "copied-payload" {
+		t.Fatalf("normal click after blocked attempts failed: reads=%d status=%v clip=%q", reads, status.Peek(), tt.Clipboard())
+	}
+	if len(tt.Untracked())+len(tt.OwnedWrites())+len(tt.StaticEffects())+len(tt.StoreWrites()) != 0 {
+		t.Fatalf("reactivity issues: %v %v %v %v", tt.Untracked(), tt.OwnedWrites(), tt.StaticEffects(), tt.StoreWrites())
+	}
+}

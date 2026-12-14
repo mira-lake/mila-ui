@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/taskmonitor"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestTaskMonitorRowColorTransitionHonorsReduceMotion(t *testing.T) {
@@ -23,22 +24,27 @@ func TestTaskMonitorRowColorTransitionHonorsReduceMotion(t *testing.T) {
 	}
 	for _, tc := range []struct {
 		name   string
-		option bool
+		scoped bool
 		system bool
 	}{
-		{"option", true, false},
+		{"scoped", true, false},
 		{"system", false, true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var state taskmonitor.State
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(12)).Children(func() {
-					taskmonitor.Panel(&state, taskmonitor.Options{
-						Tasks:        tasks,
-						ReduceMotion: tc.option,
-						OnOpen:       func(string) {},
-						OnDismiss:    func(string) {},
-					})
+					mount := func() {
+						taskmonitor.Panel(&state, tasks, taskmonitor.Options{
+							OnOpen:    func(string) {},
+							OnDismiss: func(string) {},
+						})
+					}
+					if tc.scoped {
+						theme.WithReducedMotion(ui.NewSignal(true), mount)
+					} else {
+						mount()
+					}
 				})
 			}, testkit.WithSize(360, 200), testkit.WithReduceMotion(tc.system))
 			tt.SetLocale("en")

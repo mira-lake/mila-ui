@@ -63,25 +63,25 @@ func (d *navState) worktreeRow(row ui.Element, list ui.Reader[*navListing], pid,
 				changes = fmt.Sprintf(wbText(d.locale, "%d 处未提交改动", "%d uncommitted"), meta.dirtyFiles)
 			}
 			sidebar.WorktreeHoverCardContent(sidebar.WorktreeHoverCardOptions{
-				Branch: wt.Branch, SyncSummary: fmt.Sprintf("↑%d · ↓%d · %s", meta.ahead, meta.behind, meta.baseRef),
-				ChangeSummary: changes, Clean: meta.dirtyFiles == 0,
-				SessionCount: len(wt.Sessions), RunningCount: worktreeRunningCount(*wt),
-				ActiveShells: meta.activeShells, Node: meta.node, Path: meta.path,
+				Branch: prop.Str(wt.Branch), SyncSummary: prop.Str(fmt.Sprintf("↑%d · ↓%d · %s", meta.ahead, meta.behind, meta.baseRef)),
+				ChangeSummary: prop.Str(changes), Clean: prop.Flag(meta.dirtyFiles == 0),
+				SessionCount: func() int { return len(wt.Sessions) }, RunningCount: func() int { return worktreeRunningCount(*wt) },
+				ActiveShells: func() []string { return meta.activeShells }, Node: prop.Str(meta.node), Path: prop.Str(meta.path),
 			})
 		})
 	})
 	opts := ui.NewMemo(func() *sidebar.WorktreeMenuOptions {
 		wt := list.Get().entries[id].wt
 		if wt == nil {
-			return &sidebar.WorktreeMenuOptions{ObjectID: id, Disabled: true}
+			return &sidebar.WorktreeMenuOptions{ObjectID: id}
 		}
 		meta := d.ensureWorktreeMeta(*wt)
 		return &sidebar.WorktreeMenuOptions{
-			ObjectID: id, Branch: wt.Branch, BaseBranch: meta.baseRef, Primary: wt.Primary,
-			Ahead: meta.ahead, Behind: meta.behind, DirtyFiles: meta.dirtyFiles,
-			UnmergedCommits: meta.unmergedCommits, RunningSessions: worktreeRunningCount(*wt),
-			HasRemote: meta.hasRemote, HasUpstream: meta.hasUpstream, PullRequestLabel: meta.prURL,
-			Locked: meta.locked, ContextOnly: true,
+			ObjectID: id, Branch: prop.Str(wt.Branch), BaseBranch: prop.Str(meta.baseRef), Primary: prop.Flag(wt.Primary),
+			Ahead: func() int { return meta.ahead }, Behind: func() int { return meta.behind }, DirtyFiles: func() int { return meta.dirtyFiles },
+			UnmergedCommits: func() int { return meta.unmergedCommits }, RunningSessions: func() int { return worktreeRunningCount(*wt) },
+			HasRemote: prop.Flag(meta.hasRemote), HasUpstream: prop.Flag(meta.hasUpstream), PullRequestLabel: prop.Str(meta.prURL),
+			Locked: prop.Flag(meta.locked), ContextOnly: true,
 			OnAction: func(objectID string, action sidebar.WorktreeMenuActionID) {
 				if objectID == id && !ui.Untrack(disabled) {
 					invoke(action)
@@ -93,8 +93,13 @@ func (d *navState) worktreeRow(row ui.Element, list ui.Reader[*navListing], pid,
 		menu.ActionMenu(state, menu.ActionMenuOptions{
 			ObjectID: prop.Str(id), HeaderIcon: icons.GitBranch, ContextOnly: true,
 			Disabled: disabled,
-			Title:    func() string { return opts.Get().Branch },
-			Detail:   func() string { return sidebar.WorktreeMenuHeaderDetail(*opts.Get()) },
+			Title: func() string {
+				if b := opts.Get().Branch; b != nil {
+					return b()
+				}
+				return ""
+			},
+			Detail: func() string { return sidebar.WorktreeMenuHeaderDetail(*opts.Get()) },
 			Actions: func() []menu.ActionItem {
 				if !state.IsContextOpen() {
 					return nil
@@ -131,12 +136,12 @@ func (d *navState) sessionRow(row ui.Element, list ui.Reader[*navListing], pid, 
 			}
 			meta := d.ensureSessionMeta(d.locale, *sess, e.wt)
 			opts := sidebar.SessionHoverCardOptions{
-				Program: meta.program, ProgramIcon: sess.ProviderIcon, Title: sess.Title,
-				Runtime: sess.Runtime, Status: sess.Status, ActiveWorkers: sess.ActiveWorkers,
-				Fields: meta.fields, Workers: meta.workers, FamilyWorkers: meta.familyWorkers,
+				Program: prop.Str(meta.program), ProgramIcon: func() *ui.SVG { return sess.ProviderIcon }, Title: prop.Str(sess.Title),
+				Runtime: func() status.SessionRuntimeKind { return sess.Runtime }, Status: func() sidebar.SessionStatus { return sess.Status }, ActiveWorkers: func() int { return sess.ActiveWorkers },
+				Fields: func() []sidebar.SessionHoverField { return meta.fields }, Workers: func() []sidebar.SessionHoverWorker { return meta.workers }, FamilyWorkers: func() int { return meta.familyWorkers },
 			}
 			if e.wt != nil {
-				opts.WorktreeBranch = e.wt.Branch
+				opts.WorktreeBranch = prop.Str(e.wt.Branch)
 			}
 			sidebar.SessionHoverCardContent(opts)
 		})
@@ -153,16 +158,19 @@ func (d *navState) sessionRow(row ui.Element, list ui.Reader[*navListing], pid, 
 		}
 		return &sessionInfo{disabled: true}
 	}, func(a, b *sessionInfo) bool { return *a == *b })
-	sidebar.SessionActionMenuFunc(state, func() sidebar.SessionMenuOptions {
-		m := info.Get()
-		return sidebar.SessionMenuOptions{
-			ObjectID: id, Title: m.title, HeaderIcon: m.icon, Tone: m.tone, Unread: m.unread,
-			ContextOnly: true, Disabled: m.disabled,
+	wbWithReducedOverlay(reduced, func() {
+		sidebar.SessionActionMenu(state, sidebar.SessionMenuOptions{
+			ObjectID:    id,
+			Title:       func() string { return info.Get().title },
+			HeaderIcon:  func() *ui.SVG { return info.Get().icon },
+			Tone:        func() status.SessionTone { return info.Get().tone },
+			Unread:      func() bool { return info.Get().unread },
+			ContextOnly: true,
 			OnAction: func(objectID string, action sidebar.SessionMenuActionID) {
 				if objectID == id && !ui.Untrack(disabled) {
 					invoke(*list.Peek().entries[id].session, action)
 				}
 			},
-		}
-	}, row)
+		}, row).Disabled(func() bool { return info.Get().disabled })
+	})
 }

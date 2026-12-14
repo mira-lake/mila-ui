@@ -8,17 +8,17 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type comboSubmitTest struct {
 	*testkit.Harness
-	query        *ui.Signal[string]
-	value        *ui.Signal[string]
-	queryBinding *ui.Signal[*ui.Signal[string]]
-	ids          *ui.Signal[[]string]
-	changes      int
-	disabled     *ui.Signal[bool]
-	onEnter      func()
+	query    *ui.Signal[string]
+	value    *ui.Signal[string]
+	ids      *ui.Signal[[]string]
+	changes  int
+	disabled *ui.Signal[bool]
+	onEnter  func()
 }
 
 func newComboSubmitTest(t *testing.T, kind string) *comboSubmitTest {
@@ -29,7 +29,6 @@ func newComboSubmitTest(t *testing.T, kind string) *comboSubmitTest {
 		ids:      ui.NewSignalFunc([]string(nil), slices.Equal),
 		disabled: ui.NewSignal(false),
 	}
-	f.queryBinding = ui.NewSignal(f.query)
 	choices := []picker.SelectOption{
 		{ID: "alpha", Label: "Alpha"},
 		{ID: "legacy", Label: "Beta Legacy", Disabled: true},
@@ -52,10 +51,9 @@ func newComboSubmitTest(t *testing.T, kind string) *comboSubmitTest {
 			}).
 			Children(func() {
 				o := picker.SelectOptions{
-					Label:     "Choice",
-					Query:     f.query,
-					QueryFunc: f.queryBinding.Get,
-					OnChange:  func() { f.changes++ },
+					Label:    prop.Str("Choice"),
+					Query:    f.query,
+					OnChange: func() { f.changes++ },
 				}
 				switch kind {
 				case "Select":
@@ -65,8 +63,7 @@ func newComboSubmitTest(t *testing.T, kind string) *comboSubmitTest {
 				case "SearchSelect":
 					picker.SearchSelect(f.query, f.value, options, picker.SearchOptions{
 						Label:         o.Label,
-						BlockedReason: blocked,
-						QueryFunc:     f.queryBinding.Get,
+						BlockedReason: func() map[string]string { return blocked },
 						OnSelect: func(id string) {
 							f.value.Set(id)
 							f.changes++
@@ -250,27 +247,6 @@ func TestComboSubmitAfterCandidateEnter(t *testing.T) {
 				f.checkChoice(t, kind, "Be", "beta")
 			})
 		}
-	}
-}
-
-func TestComboRebindDropsPendingDraft(t *testing.T) {
-	for _, kind := range []string{"SearchSelect", "MultiSelect", "Select"} {
-		t.Run(kind, func(t *testing.T) {
-			f := newComboSubmitTest(t, kind)
-			replacement := ui.NewSignal("")
-			f.Type("Be")
-			f.queryBinding.Set(replacement)
-			f.Frame()
-			f.Key(0, ui.KeyEnter)
-			f.checkSelection(t)
-			if field, ok := f.AccessByRole(ui.RoleComboBox, "Choice"); !ok || field.Expanded || replacement.Peek() != "" {
-				t.Fatalf("rebound field expanded=%t query=%q, want closed with an empty query", ok && field.Expanded, replacement.Peek())
-			}
-			pickerClickRole(t, f.Tester, ui.RoleComboBox, "Choice")
-			f.Type("Al")
-			f.Key(0, ui.KeyEnter)
-			f.checkSelection(t, "alpha")
-		})
 	}
 }
 

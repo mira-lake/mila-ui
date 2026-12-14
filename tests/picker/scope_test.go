@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestPickerHostDisableDismissesOpenPopup(t *testing.T) {
@@ -29,18 +30,18 @@ func TestPickerHostDisableDismissesOpenPopup(t *testing.T) {
 				ui.Column().Style(s.Width(280)).Disabled(disabled).Children(func() {
 					switch mode {
 					case "flat":
-						picker.Select(value, pickerChoices(), picker.SelectOptions{Label: "Choice"})
+						picker.Select(value, pickerChoices(), picker.SelectOptions{Label: prop.Str("Choice")})
 					case "combo":
-						picker.Select(value, pickerChoices(), picker.SelectOptions{Label: "Choice", Query: query})
+						picker.Select(value, pickerChoices(), picker.SelectOptions{Label: prop.Str("Choice"), Query: query})
 					case "tree":
-						picker.TreeSelect(value, &tree, treeChoices(), picker.TreeSelectOptions{Label: "Choice"})
+						picker.TreeSelect(value, &tree, treeChoices(), picker.TreeSelectOptions{Label: prop.Str("Choice")})
 					case "multi":
 						picker.TreeMultiSelect(ids, &tree, treeChoices(), picker.TreeMultiSelectOptions{
-							TreeSelectOptions: picker.TreeSelectOptions{Label: "Choice"},
+							TreeSelectOptions: picker.TreeSelectOptions{Label: prop.Str("Choice")},
 						})
 					case "search":
 						picker.SearchSelect(query, value, []picker.SearchOption{{ID: "c", Label: "Gamma"}}, picker.SearchOptions{
-							Label:    "Choice",
+							Label:    prop.Str("Choice"),
 							OnSelect: func(id string) { value.Set(id) },
 						})
 					}
@@ -100,7 +101,7 @@ func testPickerScopeDismissal(t *testing.T, cause string) {
 					route.Disabled(unavailable)
 				}
 				route.Children(func() {
-					o := picker.SelectOptions{Label: "Choice"}
+					o := picker.SelectOptions{Label: prop.Str("Choice")}
 					switch mode {
 					case "flat":
 						picker.Select(value, pickerChoices(), o)
@@ -123,7 +124,7 @@ func testPickerScopeDismissal(t *testing.T, cause string) {
 						}
 					case "tree", "tree-multi":
 						optionRole, label = ui.RoleTreeItem, "Alpha"
-						treeOptions := picker.TreeSelectOptions{Label: "Choice"}
+						treeOptions := picker.TreeSelectOptions{Label: prop.Str("Choice")}
 						if mode == "tree" {
 							picker.TreeSelect(value, &tree, treeChoices(), treeOptions)
 						} else {
@@ -132,7 +133,7 @@ func testPickerScopeDismissal(t *testing.T, cause string) {
 					case "search":
 						role = ui.RoleComboBox
 						picker.SearchSelect(query, value, []picker.SearchOption{{ID: "c", Label: "Gamma"}}, picker.SearchOptions{
-							Label:    "Choice",
+							Label:    prop.Str("Choice"),
 							OnSelect: func(id string) { value.Set(id) },
 						})
 					}
@@ -222,7 +223,7 @@ func TestPickerInvalidIDs(t *testing.T) {
 			values := ui.NewSignalFunc([]string(nil), slices.Equal)
 			role := ui.RolePopUpButton
 			h := testkit.New(t, func() {
-				o := picker.SelectOptions{Label: "Choice"}
+				o := picker.SelectOptions{Label: prop.Str("Choice")}
 				switch mode {
 				case "popup", "popup-multi":
 					o.Query, o.PopupSearch = query, true
@@ -236,12 +237,12 @@ func TestPickerInvalidIDs(t *testing.T) {
 				case "multi", "popup-multi":
 					picker.MultiSelect(values, options, picker.MultiSelectOptions{SelectOptions: o})
 				case "tree":
-					picker.TreeSelect(value, &tree, nodes, picker.TreeSelectOptions{Label: "Choice"})
+					picker.TreeSelect(value, &tree, nodes, picker.TreeSelectOptions{Label: prop.Str("Choice")})
 				case "tree-multi":
-					picker.TreeMultiSelect(values, &tree, nodes, picker.TreeMultiSelectOptions{TreeSelectOptions: picker.TreeSelectOptions{Label: "Choice"}})
+					picker.TreeMultiSelect(values, &tree, nodes, picker.TreeMultiSelectOptions{TreeSelectOptions: picker.TreeSelectOptions{Label: prop.Str("Choice")}})
 				case "search":
 					picker.SearchSelect(query, value, search, picker.SearchOptions{
-						Label:    "Choice",
+						Label:    prop.Str("Choice"),
 						OnSelect: func(id string) { value.Set(id) },
 					})
 				}
@@ -279,8 +280,8 @@ func TestPickerTreeRetiresStatusPopup(t *testing.T) {
 				ui.DynamicOn(activeState.Get, func(st *picker.TreeSelectState) {
 					if st != nil {
 						picker.TreeSelect(value, st, treeChoices(), picker.TreeSelectOptions{
-							Label:       "Choice",
-							LoadingFunc: loading.Get,
+							Label:   prop.Str("Choice"),
+							Loading: loading.Get,
 						})
 					}
 				})

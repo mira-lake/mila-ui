@@ -162,14 +162,13 @@ func TestArchivedDuplicateFirstNilIconAndHiddenValidation(t *testing.T) {
 	var data hostChanges
 	tt := testkit.New(t, func() {
 		ui.Current().SetTheme(theme.Theme(false))
-		sidebar.ArchivedSessionsViewFunc(&st, func() ([]sidebar.ArchivedSession, sidebar.ArchivedSessionsOptions) {
+		sidebar.ArchivedSessionsView(&st, func() []sidebar.ArchivedSession {
 			data.track()
-			return entries, sidebar.ArchivedSessionsOptions{
-				ReduceMotion: true,
-				OnDelete:     func(ids []string) { defer data.refresh(); deleted = append(deleted, ids...) },
-			}
+			return entries
+		}, sidebar.ArchivedSessionsOptions{
+			OnDelete: func(ids []string) { defer data.refresh(); deleted = append(deleted, ids...) },
 		})
-	}, testkit.WithoutTheme(), testkit.WithSize(1024, 640)).Tester
+	}, testkit.WithoutTheme(), testkit.WithSize(1024, 640), testkit.WithReduceMotion(true)).Tester
 
 	if err := tt.Click("批量管理"); err != nil {
 		t.Fatal(err)

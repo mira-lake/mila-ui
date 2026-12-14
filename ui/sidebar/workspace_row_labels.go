@@ -8,42 +8,44 @@ import (
 
 func (r *workspaceRow) label() string {
 	d := r.data.Get()
+	c := r.v.ctx.Value()
+	loc := i18n.ResolveLocaleIn(c)
 	switch r.id.Kind {
 	case sidebarcore.NodeProject:
 		return d.project.Label
 	case sidebarcore.NodeWorktree:
 		w := d.wt
-		needShell, needWorkers, needRunning := sidebarcore.WorktreeLabelFlags(w.ActiveShells, d.stats, d.o.HideWorkerBadges, d.workers, d.running)
+		needShell, needWorkers, needRunning := sidebarcore.WorktreeLabelFlags(w.ActiveShells, d.stats, r.v.o.HideWorkerBadges, d.workers, d.running)
 		parts := sidebarcore.WorktreeLabelParts{Branch: w.Branch, Node: d.node}
 		if needShell {
-			parts.ShellText = i18n.TextFor(r.v.ctx.Locale(), "sessionShellCount", map[string]any{"count": w.ActiveShells})
+			parts.ShellText = i18n.TextFor(loc, "sessionShellCount", map[string]any{"count": w.ActiveShells})
 		}
 		if needWorkers {
-			parts.WorkersText = i18n.TextFor(r.v.ctx.Locale(), "sessionWorkersActive", map[string]any{"count": d.workers})
+			parts.WorkersText = i18n.TextFor(loc, "sessionWorkersActive", map[string]any{"count": d.workers})
 		}
 		if needRunning {
-			parts.RunningText = i18n.TextFor(r.v.ctx.Locale(), "sessionRunningCount", map[string]any{"count": d.running})
+			parts.RunningText = i18n.TextFor(loc, "sessionRunningCount", map[string]any{"count": d.running})
 		}
 		return sidebarcore.FormatWorktreeLabel(parts)
 	}
 	sess := d.session
 	branch := ""
-	if !d.o.ShowWorktrees && d.wt != nil && !d.wt.Primary {
+	if !r.v.o.ShowWorktrees && d.wt != nil && !d.wt.Primary {
 		branch = d.wt.Branch
 	}
-	needBranch, needWorkers, wrapUnread, needPaused := sidebarcore.SessionLabelFlags(branch, d.o.HideWorkerBadges, sess.ActiveWorkers, sidebarcore.SessionTone(sess.Status.Tone), d.unread, sess.Status.QueuePaused)
-	parts := sidebarcore.SessionLabelParts{Title: sess.Title, StatusText: status.SessionStatusTextIn(r.v.ctx, sess.Status.Tone)}
+	needBranch, needWorkers, wrapUnread, needPaused := sidebarcore.SessionLabelFlags(branch, r.v.o.HideWorkerBadges, sess.ActiveWorkers, sidebarcore.SessionTone(sess.Status.Tone), d.unread, sess.Status.QueuePaused)
+	parts := sidebarcore.SessionLabelParts{Title: sess.Title, StatusText: status.SessionStatusTextIn(c, sess.Status.Tone)}
 	if needBranch {
-		parts.BranchText = i18n.TextFor(r.v.ctx.Locale(), "sessionWorktreeBranch", map[string]any{"branch": branch})
+		parts.BranchText = i18n.TextFor(loc, "sessionWorktreeBranch", map[string]any{"branch": branch})
 	}
 	if needWorkers {
-		parts.WorkersText = i18n.TextFor(r.v.ctx.Locale(), "sessionWorkersActive", map[string]any{"count": sess.ActiveWorkers})
+		parts.WorkersText = i18n.TextFor(loc, "sessionWorkersActive", map[string]any{"count": sess.ActiveWorkers})
 	}
 	if wrapUnread {
-		parts.StatusText = i18n.TextFor(r.v.ctx.Locale(), "sessionWithUnread", map[string]any{"status": parts.StatusText})
+		parts.StatusText = i18n.TextFor(loc, "sessionWithUnread", map[string]any{"status": parts.StatusText})
 	}
 	if needPaused {
-		parts.StatusText = i18n.TextFor(r.v.ctx.Locale(), "sessionWithQueuePaused", map[string]any{"status": parts.StatusText})
+		parts.StatusText = i18n.TextFor(loc, "sessionWithQueuePaused", map[string]any{"status": parts.StatusText})
 	}
 	return sidebarcore.FormatSessionLabel(parts)
 }

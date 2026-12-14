@@ -578,10 +578,10 @@ func CompanionPlanCard(expanded *bool, items []checklist.TodoItem, o CompanionPl
 			}))
 			return
 		}
-		checklist.TodoList(checklist.TodoOptions{
-			Title:        labels.Title,
-			Items:        items,
-			ReduceMotion: o.ReduceMotion,
-		}).Key("plan-list")
+		withPanelReduced(o.ReduceMotion, func() {
+			checklist.TodoList(items, checklist.TodoOptions{
+				Title: prop.Str(labels.Title),
+			}).Key("plan-list")
+		}, style.Width(style.Fill), style.MinWidth(0))
 	})
 }

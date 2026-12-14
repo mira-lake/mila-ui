@@ -188,13 +188,13 @@ func TestTabsGalleryCloseAddAndSourceCache(t *testing.T) {
 			} {
 				change()
 				code := tabsCode(index, &d, language)
-				if !strings.Contains(code, "Disabled: "+strconv.FormatBool(d.Disabled.Peek())) || strings.Contains(code, "Disabled: i == len(pages)-1") != d.DisableLast.Peek() {
+				if !strings.Contains(code, ").Disabled("+strconv.FormatBool(d.Disabled.Peek())+")") || strings.Contains(code, "Disabled: i == len(pages)-1") != d.DisableLast.Peek() {
 					t.Fatal("source does not match settings")
 				}
 				if index == 1 && (!strings.Contains(code, "options.OnClose = model.RequestClose") || !strings.Contains(code, "options.OnAdd = model.AddPage")) {
 					t.Fatal("source omitted dynamic host wiring")
 				}
-				if index == 2 && (!strings.Contains(code, "options.Variant = tabs.Deck") || !strings.Contains(code, "options.OnReorder = model.MovePage") || !strings.Contains(code, "options.ReduceMotion = "+strconv.FormatBool(d.ReduceMotion.Peek()))) {
+				if index == 2 && (!strings.Contains(code, "options.Variant = tabs.Deck") || !strings.Contains(code, "options.OnReorder = model.MovePage") || strings.Contains(code, "theme.WithReducedMotion(ui.NewSignal(true)") != d.ReduceMotion.Peek()) {
 					t.Fatal("draggable source omitted deck/reorder/reduce-motion wiring")
 				}
 				if index == 3 {
@@ -202,10 +202,10 @@ func TestTabsGalleryCloseAddAndSourceCache(t *testing.T) {
 					if d.CompareLine.Peek() {
 						wantVariant = "options.Variant = tabs.Line"
 					}
-					if !strings.Contains(code, wantVariant) || !strings.Contains(code, "options.ReduceMotion = "+strconv.FormatBool(d.ReduceMotion.Peek())) {
+					if !strings.Contains(code, wantVariant) || strings.Contains(code, "theme.WithReducedMotion(ui.NewSignal(true)") != d.ReduceMotion.Peek() {
 						t.Fatal("plucked source omitted variant or reduce-motion wiring")
 					}
-					if strings.Contains(code, "options.AccentFunc =") != d.CustomAccent.Peek() {
+					if strings.Contains(code, "options.Accent =") != d.CustomAccent.Peek() {
 						t.Fatal("plucked source accent did not match setting")
 					}
 				}
@@ -390,7 +390,7 @@ func TestTabsGalleryPluckedRoutesAndCompareToggle(t *testing.T) {
 	if !s.Tabs.Forms[3].CustomAccent.Peek() {
 		t.Fatal("custom accent checkbox did not toggle")
 	}
-	if !strings.Contains(tabsCode(3, &s.Tabs.Forms[3], "zh-Hans"), "options.AccentFunc = func() style.Color { return tokens.Get().Brand.Primary }") {
+	if !strings.Contains(tabsCode(3, &s.Tabs.Forms[3], "zh-Hans"), "options.Accent = tokens.Peek().Brand.Primary") {
 		t.Fatal("CustomAccent toggle did not enable accent in generated code")
 	}
 	// Switch back to TabsPlucked and verify live CustomAccent + ReduceMotion pixels and idle stop.

@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -41,9 +42,8 @@ func (s *State) renderB1Workspace(locale string, canvasBg style.Color, reduced b
 			s.observeWorkspace()
 			return new(s.nav.archivedEntries())
 		}, func(a, b *[]sidebar.ArchivedSession) bool { return slices.Equal(*a, *b) })
-		sidebar.ArchivedSessionsViewFunc(&s.archivedView, func() ([]sidebar.ArchivedSession, sidebar.ArchivedSessionsOptions) {
-			return *entries.Get(), sidebar.ArchivedSessionsOptions{
-				ReduceMotion: reduced,
+		wbWithReduced(reduced, func() {
+			sidebar.ArchivedSessionsView(&s.archivedView, func() []sidebar.ArchivedSession { return *entries.Get() }, sidebar.ArchivedSessionsOptions{
 				OnRestore: func(ids []string) {
 					s.restoreArchivedSessions(locale, ids)
 				},
@@ -58,8 +58,8 @@ func (s *State) renderB1Workspace(locale string, canvasBg style.Color, reduced b
 					s.showArchived = false
 					s.workspaceChanged()
 				},
-			}
-		}).Key("wb-workspace-archived").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
+			}).Key("wb-workspace-archived").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
+		}, style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
 	case wbSurfaceNewSession:
 		s.renderNewSessionView(locale, canvasBg, reduced)
 	default:
@@ -228,49 +228,49 @@ func (s *State) renderWorkspaceDeck(d *workspaceDeck, locale string, reduced boo
 		ui.Show(showRestore, func() { s.renderRestoreEnvFooterButton(locale, reduced) })
 		s.renderExpandToolButton(locale, reduced)
 	}
-	tabs.Tabs(d.selected, func() []tabs.Item { return *d.items.Get() }, tabs.Options{
-		Label:   wbText(locale, "Workspace 标签页", "Workspace tabs"),
-		Variant: tabs.Deck, Overflow: tabs.TabOverflowCompress,
-		Compact: true, FillContent: true, MountActiveOnly: true,
-		MaxTabWidth:  b1CompressMaxTabW,
-		ReduceMotion: reduced,
-		Search: &tabs.TabSearchOptions{
-			EnableShortcut:     true,
-			ShortcutHint:       wbShortcutHint("⇧⌘A", "Ctrl+Shift+A"),
-			RecentlyClosedFunc: func() []tabs.TabSearchEntry { return *d.recent.Get() },
-			OnRestoreClosed: func(id string) {
+	wbWithReduced(reduced, func() {
+		tabs.Tabs(d.selected, func() []tabs.Item { return *d.items.Get() }, tabs.Options{
+			Label:   wbProp(locale, "Workspace 标签页", "Workspace tabs"),
+			Variant: tabs.Deck, Overflow: tabs.TabOverflowCompress,
+			Compact: true, FillContent: true, MountActiveOnly: true,
+			MaxTabWidth: b1CompressMaxTabW,
+			Search: &tabs.TabSearchOptions{
+				EnableShortcut: true,
+				ShortcutHint:   prop.Str(wbShortcutHint("⇧⌘A", "Ctrl+Shift+A")),
+				RecentlyClosed: func() []tabs.TabSearchEntry { return *d.recent.Get() },
+				OnRestoreClosed: func(id string) {
+					if current() {
+						s.restoreClosedB1Tab(locale, d.ctx, id)
+						s.workspaceChanged()
+					}
+				},
+			},
+			OnSelect: func(id string) {
 				if current() {
-					s.restoreClosedB1Tab(locale, d.ctx, id)
+					s.onB1TabSelected(d.ctx, d.projected, id)
 					s.workspaceChanged()
 				}
 			},
-		},
-		OnSelect: func(id string) {
-			if current() {
-				s.onB1TabSelected(d.ctx, d.projected, id)
-				s.workspaceChanged()
-			}
-		},
-		OnClose: func(id string) {
-			if current() {
-				s.closeB1Tab(d.ctx, d.projected, id)
-				s.workspaceChanged()
-			}
-		},
-		OnAdd: func() {
-			if current() {
-				s.addB1Tab(locale, d.ctx)
-				s.workspaceChanged()
-			}
-		},
-		OnReorder: reorder,
-		TrailingFunc: func() func() {
-			if showRestore() || s.layoutPrefs.ToolClosed {
-				return trailing
-			}
-			return nil
-		},
-	}).Key("wb-b1-tabs-" + d.ctx.key)
+			OnClose: func(id string) {
+				if current() {
+					s.closeB1Tab(d.ctx, d.projected, id)
+					s.workspaceChanged()
+				}
+			},
+			OnAdd: func() {
+				if current() {
+					s.addB1Tab(locale, d.ctx)
+					s.workspaceChanged()
+				}
+			},
+			OnReorder: reorder,
+			Trailing: func() {
+				ui.Show(func() bool {
+					return showRestore() || s.layoutPrefs.ToolClosed
+				}, trailing)
+			},
+		}).Key("wb-b1-tabs-" + d.ctx.key)
+	}, style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
 }
 
 func (s *State) renderB1TabContent(locale string, ctx b1ViewContext, tab *b1Tab, reduced bool) {

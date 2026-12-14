@@ -219,7 +219,7 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 				field := picker.Select(choice, parentChoices, picker.SelectOptions{
 					Variant:      picker.SelectMinimal,
 					FlushLeading: true,
-					Label:        parentLabel,
+					Label:        prop.Str(parentLabel),
 					Query:        fieldSignal(&state.ParentQuery),
 					OnChange: func() {
 						state.Parent = choice.Peek()
@@ -253,7 +253,7 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 					picker.Select(choice, notifyChoices, picker.SelectOptions{
 						Variant:      picker.SelectMinimal,
 						FlushLeading: true,
-						Label:        notifyLabel,
+						Label:        prop.Str(notifyLabel),
 						OnChange: func() {
 							state.Notify = choice.Peek()
 							defer state.Refresh()
@@ -311,7 +311,7 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 				picker.Select(choice, baseChoices, picker.SelectOptions{
 					Variant:      picker.SelectMinimal,
 					FlushLeading: true,
-					Label:        baseLabel,
+					Label:        prop.Str(baseLabel),
 					Query:        fieldSignal(&state.BaseQuery),
 					OnChange: func() {
 						state.Base = choice.Peek()

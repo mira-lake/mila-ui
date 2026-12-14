@@ -1,10 +1,13 @@
 package toolbar
 
 import (
+	"weak"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
@@ -13,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -83,18 +87,11 @@ func summarizeOverflowBadge(snap *layoutSnapshot, summary OverflowSummary, moreB
 
 func renderMoreTrigger(
 	c *ui.Context,
-	alive *bool,
 	moreOpenSig *ui.Signal[bool],
 	readSnap func() *layoutSnapshot,
-	readMoreLabel func() string,
-	readMoreIcon func() *ui.SVG,
-	readMoreBadge func() *badge.Item,
-	readSummary func() OverflowSummary,
-	readSize func() theme.ControlSize,
-	readChrome func() bool,
+	opts Options,
 	readNativeDisabled func() bool,
 	readVisualDisabled func() bool,
-	reduced ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 	canOpen func() bool,
 	onBlock func(),
@@ -107,31 +104,36 @@ func renderMoreTrigger(
 	trig.OnHover(hoveredSig.Set)
 
 	resolvedLabel := func() string {
-		if l := readMoreLabel(); l != "" {
+		if l := prop.ReadText(opts.MoreLabel); l != "" {
 			return l
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "toolbarMore", nil)
 	}
-	resolvedIcon := func() *ui.SVG {
-		if ic := readMoreIcon(); ic != nil {
-			return ic
-		}
-		return icons.EllipsisVertical()
+	moreIcon := opts.MoreIcon
+	if moreIcon == nil {
+		moreIcon = icons.EllipsisVertical()
 	}
+	resolvedIcon := func() *ui.SVG { return moreIcon }
 
-	initSize := readers.UntrackValue(readSize)
 	button.StyleButton(trig, button.Style{
 		Variant:  button.Quiet,
-		Size:     initSize,
+		Size:     opts.Size,
 		IconOnly: true,
 	}).Disabled(readNativeDisabled).Label(resolvedLabel).Tooltip(resolvedLabel).FocusRingOffset(1)
+
+	readMoreBadge := func() *badge.Item {
+		if opts.MoreBadge == nil {
+			return nil
+		}
+		return opts.MoreBadge()
+	}
 
 	type summaryBadgeSnap struct {
 		bo badge.Item
 		ok bool
 	}
 	summaryMemo := ui.NewMemoFunc(func() *summaryBadgeSnap {
-		bo, ok := summarizeOverflowBadge(readSnap(), readSummary(), readMoreBadge(), readVisualDisabled())
+		bo, ok := summarizeOverflowBadge(readSnap(), opts.OverflowSummary, readMoreBadge(), readVisualDisabled())
 		return &summaryBadgeSnap{bo: bo, ok: ok}
 	}, nil)
 	trig.Description(func() string {
@@ -145,10 +147,10 @@ func renderMoreTrigger(
 		return badge.AccessibleSummaryIn(c, sm.bo)
 	})
 
-	cutoutMemo := readers.Memo(func() s.Color {
+	cutoutMemo := ui.NewMemo(func() s.Color {
 		tok := tokens.Get()
 		cutout := tok.Surface.Canvas
-		if readChrome() {
+		if opts.Chrome {
 			cutout = tok.Surface.Base
 		}
 		if tok.Traits.StrokeElevation {
@@ -168,13 +170,12 @@ func renderMoreTrigger(
 	trig.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
 		w := readSnap().moreW
-		sz := readSize()
 		dis := readVisualDisabled()
 		open := moreOpenSig.Get()
 		hov := hoveredSig.Get()
 		attrs := []s.Attr{
 			s.Width(w),
-			s.Height(sz.Height()),
+			s.Height(opts.Size.Height()),
 			s.MinWidth(0),
 			s.NoShrink(true),
 			s.Padding(0),
@@ -212,8 +213,9 @@ func renderMoreTrigger(
 		}
 	})
 
+	iconSz := opts.Size.IconSize()
 	renderIcon := func() {
-		toolbarGlyph(resolvedIcon, func() float32 { return min(readSize().IconSize(), readSnap().moreW) })
+		toolbarGlyph(resolvedIcon, func() float32 { return min(iconSz, readSnap().moreW) })
 	}
 
 	trig.Children(func() {
@@ -225,7 +227,7 @@ func renderMoreTrigger(
 				}
 				co := cutoutMemo.Get()
 				return compactBadge(sm.bo, &co)
-			}, readVisualDisabled, reduced, renderIcon)
+			}, readVisualDisabled, renderIcon)
 		}, renderIcon)
 	})
 	return parts
@@ -290,51 +292,49 @@ func measureOverflowPanelWidth(
 }
 
 type overflowMenu struct {
-	c                 *ui.Context
-	mt                *textmeasure.Table
-	alive             *bool
-	dirReader         ui.Reader[ui.Direction]
-	readFontSize      func() float32
-	readMenuWidth     func() float32
-	readMenuMaxHeight func() float32
-	readDisabled      func() bool
-	readOnAction      func() func(string)
-	reduced           ui.Reader[bool]
-	available         func() bool
+	c             weak.Pointer[ui.Context]
+	mt            *textmeasure.Table
+	alive         *bool
+	dirReader     ui.Reader[ui.Direction]
+	readFontSize  func() float32
+	menuWidth     float32
+	menuMaxHeight float32
+	readDisabled  func() bool
+	onAction      func(string)
+	reduced       ui.Reader[bool]
+	available     func() bool
 }
 
 func buildOverflowPopup(
 	m *overflowMenu,
 	parts *ui.MenuParts,
 	readSnap func() *layoutSnapshot,
-	readMoreLabel func() string,
+	moreLabel prop.Text,
 ) {
 	resolvedLabel := func() string {
-		if l := readMoreLabel(); l != "" {
+		if l := prop.ReadText(moreLabel); l != "" {
 			return l
 		}
-		return i18n.TextFor(i18n.ResolveLocaleIn(m.c), "toolbarMore", nil)
+		return i18n.TextFor(i18n.ResolveLocaleIn(m.c.Value()), "toolbarMore", nil)
 	}
 
 	parts.Popup(func(panel ui.Element) {
-		panel.Direction(m.dirReader.Peek())
-		readers.WatchSnapshot(m.dirReader.Get, func(next, _ ui.Direction) {
-			if panel.Valid() {
-				panel.Direction(next)
-			}
-		})
+		mount.MirrorDirection(panel, m.dirReader)
 
-		panelProbe := paintutil.ObserveHost(panel)
-		panelTokens := panelProbe.Tokens()
-		winSize := m.c.Size()
+		panelTokens := paintutil.ObserveTheme(panel)
+		c := m.c.Value()
+		if c == nil {
+			return
+		}
+		winSize := c.Size()
 		menu.StyleMenuPanel(panel).Label(resolvedLabel)
 
 		panel.Style(s.Dynamic(func() s.Attr {
 			tok := panelTokens.Get()
 			sz := winSize.Get()
 			fs := m.readFontSize()
-			panelW := measureOverflowPanelWidth(m.c, m.mt, tok, readSnap(), fs, m.readMenuWidth(), sz.Width)
-			maxH := toolbarcore.PopupMaxHeight(m.readMenuMaxHeight(), sz.Height)
+			panelW := measureOverflowPanelWidth(m.c.Value(), m.mt, tok, readSnap(), fs, m.menuWidth, sz.Width)
+			maxH := toolbarcore.PopupMaxHeight(m.menuMaxHeight, sz.Height)
 			minW := min(toolbarcore.OverflowPanelFallbackMinWidth, panelW)
 			return s.Of(
 				s.FontSize(fs),
@@ -354,7 +354,7 @@ func buildOverflowPopup(
 			return out
 		}, equalStringSlices)
 
-		ui.For(groupKeys.Get, func(k string) string { return k }, func(gKey string) {
+		mount.ForStrings(groupKeys.Get, func(gKey string) {
 			readGroup := func() foldedGroupSnap { return readSnap().foldedGroupByKey[gKey] }
 
 			grpBox := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
@@ -383,8 +383,7 @@ func buildOverflowPopup(
 					func() bool { return readGroup().separator },
 					panelTokens,
 				)
-				ui.For(itemKeys.Get, func(k string) string { return k }, func(iKey string) {
-
+				mount.ForStrings(itemKeys.Get, func(iKey string) {
 					entry := ui.NewMemoFunc(func() *overflowEntry {
 						v := foldedEntry(readSnap().foldedItemByKey[iKey].item)
 						return &v
@@ -407,7 +406,6 @@ func buildOverflowPopup(
 }
 
 func (m *overflowMenu) groupHeading(readLabel func() string, readSep func() bool, tokens ui.Reader[*theme.Tokens]) {
-
 	ui.Show(readSep, func() {
 		divider.Divider(divider.Options{Hairline: true}).Style(s.Margin(4, 6))
 	})
@@ -507,7 +505,7 @@ func (m *overflowMenu) groups(
 		return out
 	}, equalStringSlices)
 
-	ui.For(groupKeys.Get, func(k string) string { return k }, func(gElemKey string) {
+	mount.ForStrings(groupKeys.Get, func(gElemKey string) {
 		readGrp := func() subLevelGroupSnap { return snapMemo.Get().groupByKey[gElemKey] }
 
 		box := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
@@ -536,7 +534,7 @@ func (m *overflowMenu) groups(
 				func() bool { return readGrp().separator },
 				panelTokens,
 			)
-			ui.For(itemKeys.Get, func(k string) string { return k }, func(eElemKey string) {
+			mount.ForStrings(itemKeys.Get, func(eElemKey string) {
 				readItemSnap := func() subLevelItemSnap { return readGrp().itemByKey[eElemKey] }
 				initGKey := readers.UntrackValue(readGrp).gKey
 				initEKey := readers.UntrackValue(readItemSnap).eKey
@@ -544,7 +542,7 @@ func (m *overflowMenu) groups(
 				entry := ui.NewMemoFunc(func() *overflowEntry {
 					me := readItemSnap().entry
 					oe := overflowEntry{Entry: me}
-					oe.Disabled = toolbarcore.MenuEntryDisabled(me.Disabled, len(me.Children) > 0, readers.Writable(me.Checked), m.readOnAction() != nil)
+					oe.Disabled = toolbarcore.MenuEntryDisabled(me.Disabled, len(me.Children) > 0, readers.Writable(me.Checked), m.onAction != nil)
 					return &oe
 				}, nil)
 				m.row(

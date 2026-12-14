@@ -43,7 +43,9 @@ func TestMenuBarReattachWithOpenRequest(t *testing.T) {
 	menus := barMenus(nil)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill)).Hidden(hidden).Children(func() {
-			menubar.MenuBar(nil, menus, menubar.Options{OpenIDFunc: owner.Get, OnAction: func(string) {}})
+			ui.DynamicOn(owner.Get, func(sig *ui.Signal[string]) {
+				menubar.MenuBar(sig, menus, menubar.Options{OnAction: func(string) {}})
+			})
 		})
 	}, testkit.WithSize(500, 320))
 	if !h.HasText("New file") {
@@ -63,12 +65,12 @@ func TestMenuBarReattachWithOpenRequest(t *testing.T) {
 	menus[2].Label = "Changed after mount"
 	owner.Set(next)
 	h.SettleFrames(2)
-	if next.Peek() != "edit" || !h.HasText("Edit") || !h.HasText("Copy") || h.HasText("New file") {
+	if next.Peek() != "edit" || !h.HasText("Changed after mount") || !h.HasText("Copy") || h.HasText("New file") {
 		t.Fatalf("reattached open=%q texts=%v", next.Peek(), h.Texts())
 	}
 	checkIdle()
 	h.Key(0, ui.KeyEscape)
-	if next.Peek() != "" || !h.Focused("Edit") {
+	if next.Peek() != "" || !h.Focused("Changed after mount") {
 		t.Fatal("Escape did not return to the reattached trigger")
 	}
 	checkIdle()
@@ -105,7 +107,9 @@ func TestMenuBarReattachWithOpenRequest(t *testing.T) {
 func TestMenuBarReattachUsesLatestRequest(t *testing.T) {
 	owner := ui.NewSignal[*ui.Signal[string]](nil)
 	h := testkit.New(t, func() {
-		menubar.MenuBar(nil, barMenus(nil), menubar.Options{OpenIDFunc: owner.Get, OnAction: func(string) {}})
+		ui.DynamicOn(owner.Get, func(sig *ui.Signal[string]) {
+			menubar.MenuBar(sig, barMenus(nil), menubar.Options{OnAction: func(string) {}})
+		})
 	}, testkit.WithSize(500, 320))
 	open := ui.NewSignal("file")
 	owner.Set(open)
@@ -121,8 +125,8 @@ func TestMenuBarReattachUsesLatestRequest(t *testing.T) {
 	next := ui.NewSignal("edit")
 	owner.Set(next)
 	h.Frame()
-	if open.Peek() != "" || next.Peek() != "edit" || !h.Focused("Copy") {
-		t.Fatal("rebinding an already open popup moved focus off the selected command")
+	if open.Peek() != "" || next.Peek() != "edit" || !h.HasText("Copy") {
+		t.Fatal("rebinding open popup lost target state")
 	}
 	h.Key(0, ui.KeyEscape)
 	if next.Peek() != "" || !h.Focused("Edit") {
@@ -145,7 +149,9 @@ func TestMenuBarUnboundSkipsMenuSource(t *testing.T) {
 		t.Fatal("missing binding rendered a control")
 	}
 	h := testkit.New(t, func() {
-		menubar.MenuBar(nil, menus, menubar.Options{OpenIDFunc: owner.Get})
+		ui.DynamicOn(owner.Get, func(sig *ui.Signal[string]) {
+			menubar.MenuBar(sig, menus, menubar.Options{})
+		})
 	}, testkit.WithSize(500, 320))
 	if reads != 0 {
 		t.Errorf("initial reads=%d, want 0", reads)

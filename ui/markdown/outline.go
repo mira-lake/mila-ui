@@ -1,12 +1,13 @@
 package markdown
 
 import (
-	"cmp"
 	"crypto/sha256"
 	"encoding/hex"
 	"math"
 	"slices"
+	"sort"
 	"strconv"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -18,9 +19,14 @@ import (
 // labels stay distinct.
 // Position is in the reader's content coordinates, measured from native layout.
 type Heading struct {
-	ID, Label string
-	Level     int
-	Position  float32
+	// ID uniquely identifies this heading within one exact source revision.
+	ID string
+	// Label is the plain visible text of the heading.
+	Label string
+	// Level is the heading depth (1 through 6).
+	Level int
+	// Position is the heading's vertical offset in reader content coordinates.
+	Position float32
 }
 
 type headingMarker struct {
@@ -35,7 +41,7 @@ type headingMarker struct {
 }
 
 type outlineState struct {
-	c              *ui.Context
+	ctx            weak.Pointer[ui.Context]
 	source         string
 	revision       string
 	markers        map[uint64]*headingMarker
@@ -148,11 +154,11 @@ func (o *outlineState) snapshotHeadings(root ui.Rect) ([]Heading, bool) {
 		}
 		sorted = append(sorted, liveMarker{m: m, start: start, level: level, label: label})
 	}
-	slices.SortFunc(sorted, func(a, b liveMarker) int {
-		if c := cmp.Compare(a.start, b.start); c != 0 {
-			return c
+	sort.Slice(sorted, func(i, j int) bool {
+		if sorted[i].start != sorted[j].start {
+			return sorted[i].start < sorted[j].start
 		}
-		return cmp.Compare(a.m.id, b.m.id)
+		return sorted[i].m.id < sorted[j].m.id
 	})
 	out := make([]Heading, 0, len(sorted))
 	for _, lm := range sorted {
@@ -311,7 +317,8 @@ func (st *State) ScrollToHeading(id string, offset float32) bool {
 		o.target = target
 		o.jumpPending = true
 		o.stopGen++
-		instant := o.reduceMotion || (o.c != nil && o.c.Instant()) || (o.reducedPeek != nil && o.reducedPeek())
+		c := o.ctx.Value()
+		instant := o.reduceMotion || (c != nil && c.Instant()) || (o.reducedPeek != nil && o.reducedPeek())
 		o.instantPending = instant
 		if instant {
 			scroll.ScrollTo(curX, target)

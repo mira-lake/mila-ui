@@ -18,6 +18,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -336,7 +337,7 @@ func renderCodeEditorWithStyle(index int, d *codeEditorDemo, globalStyle codeblo
 					}
 				}
 				return current
-			}, tabs.Options{Label: editorCopy(c.Locale(), "Documents")})
+			}, tabs.Options{Label: prop.Str(editorCopy(c.Locale(), "Documents"))})
 			ui.Watch(d.Selected.Get, func(id, prev string) {
 				if prev == "" || c.WindowHidden().Peek() {
 					return
@@ -433,7 +434,7 @@ items := []tabs.Item{
         codeeditor.CodeEditor(&configView, codeeditor.Options{Title: "config.json", Controls: true, Copy: true})
     }},
 }
-tabs.Tabs(selectedID, items, tabs.Options{Label: "Documents"})`, key.Preferences[0].Wrap, key.Preferences[0].Numbers, key.Preferences[1].Wrap, key.Preferences[1].Numbers)
+tabs.Tabs(selectedID, items, tabs.Options{Label: prop.Str("Documents")})`, key.Preferences[0].Wrap, key.Preferences[0].Numbers, key.Preferences[1].Wrap, key.Preferences[1].Numbers)
 	}
 	if index == 9 {
 		native := func(i int) string {
@@ -556,14 +557,14 @@ func (s *State) codeEditorDetail(index int) documentDetail {
 			}
 			if index == 7 {
 				languages := []picker.SelectOption{{ID: "go", Label: "Go"}, {ID: "typescript", Label: "TypeScript"}, {ID: "python", Label: "Python"}, {ID: "json", Label: "JSON"}, {ID: "yaml", Label: "YAML"}, {ID: "shell", Label: "Shell"}}
-				picker.Select(d.Language, languages, picker.SelectOptions{Label: codeBlockCopy(c.Locale(), "Language")}).Style(style.Width(220), style.AlignSelf(style.Start))
-				picker.Select(d.Style, codeBlockStyles, picker.SelectOptions{Label: codeBlockCopy(c.Locale(), "Theme")}).Style(style.Width(220), style.AlignSelf(style.Start))
+				picker.Select(d.Language, languages, picker.SelectOptions{Label: prop.Str(codeBlockCopy(c.Locale(), "Language"))}).Style(style.Width(220), style.AlignSelf(style.Start))
+				picker.Select(d.Style, codeBlockStyles, picker.SelectOptions{Label: prop.Str(codeBlockCopy(c.Locale(), "Theme"))}).Style(style.Width(220), style.AlignSelf(style.Start))
 				modes := []picker.SelectOption{{ID: "auto", Label: codeBlockCopy(c.Locale(), "ModeAuto")}, {ID: "light", Label: codeBlockCopy(c.Locale(), "ModeLight")}, {ID: "dark", Label: codeBlockCopy(c.Locale(), "ModeDark")}}
-				picker.Select(d.ColorMode, modes, picker.SelectOptions{Label: codeBlockCopy(c.Locale(), "ColorMode")}).Style(style.Width(220), style.AlignSelf(style.Start))
+				picker.Select(d.ColorMode, modes, picker.SelectOptions{Label: prop.Str(codeBlockCopy(c.Locale(), "ColorMode"))}).Style(style.Width(220), style.AlignSelf(style.Start))
 			}
 			if index == 10 {
 				outcomes := []picker.SelectOption{{ID: "success", Label: editorCopy(c.Locale(), "Success")}, {ID: "failed", Label: editorCopy(c.Locale(), "Failed")}, {ID: "unknown", Label: editorCopy(c.Locale(), "Unknown")}}
-				picker.Select(d.Outcome, outcomes, picker.SelectOptions{Label: editorCopy(c.Locale(), "Outcome")}).Style(style.Width(220), style.AlignSelf(style.Start))
+				picker.Select(d.Outcome, outcomes, picker.SelectOptions{Label: prop.Str(editorCopy(c.Locale(), "Outcome"))}).Style(style.Width(220), style.AlignSelf(style.Start))
 				mount.Keyed(func() codeeditor.FileSave {
 					token, ok := d.Document.PendingSave()
 					if !ok {

@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
@@ -82,18 +83,16 @@ func TestToolbarHostReplacementCancelsPopupAndPress(t *testing.T) {
 	first, second := new(host), new(host)
 	current := ui.NewSignal(first)
 	h := testkit.New(t, func() {
-		toolbar.Toolbar(nil, []toolbar.Group{{ID: "actions", Items: []toolbar.Item{
-			{ID: "run", Label: "Run"},
-			{ID: "target", Label: "Target", Children: []menu.MenuGroup{{ID: "env", Items: []menu.Entry{
-				{ID: "stage", Label: "Staging"},
-			}}}},
-		}}}, toolbar.Options{
-			StateFunc: func() *toolbar.State { return &current.Get().bar },
-			Width:     300,
-			OnActionFunc: func() func(string) {
-				cur := current.Get()
-				return func(id string) { cur.calls = append(cur.calls, id) }
-			},
+		ui.DynamicOn(current.Get, func(cur *host) {
+			toolbar.Toolbar(&cur.bar, []toolbar.Group{{ID: "actions", Items: []toolbar.Item{
+				{ID: "run", Label: "Run"},
+				{ID: "target", Label: "Target", Children: []menu.MenuGroup{{ID: "env", Items: []menu.Entry{
+					{ID: "stage", Label: "Staging"},
+				}}}},
+			}}}, toolbar.Options{
+				Width:    300,
+				OnAction: func(id string) { cur.calls = append(cur.calls, id) },
+			})
 		})
 	}, testkit.WithSize(400, 240))
 	tt := h.Tester
@@ -130,8 +129,8 @@ func TestToolbarFocusRecoversWhenCurrentItemBecomesUnavailable(t *testing.T) {
 				{ID: "middle", Label: "Middle"},
 				{ID: "last", Label: "Last"},
 			}}}
-		}, toolbar.Options{Width: 500, ReduceMotion: true})
-	}, testkit.WithSize(560, 240))
+		}, toolbar.Options{Width: 500})
+	}, testkit.WithSize(560, 240), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	tt.Key(0, ui.KeyTab)
 	if !tt.Focused("First") {
@@ -150,8 +149,8 @@ func TestToolbarMoreFitsBelowDefaultTriggerWidth(t *testing.T) {
 		h := testkit.New(t, func() {
 			toolbar.Toolbar(nil, []toolbar.Group{{ID: "actions", Items: []toolbar.Item{
 				{ID: "run", Label: "Run a long operation", Pinned: true},
-			}}}, toolbar.Options{Label: "Actions", Width: width, Chrome: true, Align: align, ReduceMotion: true})
-		}, testkit.WithSize(340, 240))
+			}}}, toolbar.Options{Label: prop.Str("Actions"), Width: width, Chrome: true, Align: align})
+		}, testkit.WithSize(340, 240), testkit.WithReduceMotion(true))
 		tt := h.Tester
 		tt.SetLocale("en")
 		bar := mustAccess(t, tt, ui.RoleToolbar, "Actions").Bounds
@@ -177,11 +176,11 @@ func TestToolbarHiddenAndRemountedPopupLifecycle(t *testing.T) {
 				ui.Show(mounted, func() {
 					toolbar.Toolbar(&state, []toolbar.Group{{ID: "actions", Items: []toolbar.Item{
 						{ID: "run", Label: "Run a long operation", OnClick: func() { clicks++ }},
-					}}}, toolbar.Options{Width: 56, ReduceMotion: true})
+					}}}, toolbar.Options{Width: 56})
 				})
 			})
 		})
-	}, testkit.WithSize(340, 240))
+	}, testkit.WithSize(340, 240), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	tt.SetLocale("en")
 	mustClick(t, tt, "More actions")
@@ -225,22 +224,26 @@ func TestToolbarOpenInlineMenuFoldsAndReturnsFocus(t *testing.T) {
 	width := ui.NewSignal[float32](320)
 	var actions []string
 	h := testkit.New(t, func() {
-		toolbar.Toolbar(nil, []toolbar.Group{{ID: "actions", Items: []toolbar.Item{
-			{ID: "first", Label: "First", Icon: icons.Play()},
-			{ID: "target", Label: "Target", Children: []menu.MenuGroup{{ID: "env", Items: []menu.Entry{
-				{ID: "stage", Label: "Staging"},
-			}}}},
-			{ID: "last", Label: "Long secondary command"},
-		}}}, toolbar.Options{WidthFunc: width.Get, OnAction: func(id string) { actions = append(actions, id) }, ReduceMotion: true})
-	}, testkit.WithSize(420, 280))
+		ui.Column().Style(s.Dynamic(func() s.Attr { return s.Width(width.Get()) })).Children(func() {
+			toolbar.Toolbar(nil, []toolbar.Group{{ID: "actions", Items: []toolbar.Item{
+				{ID: "first", Label: "First", Icon: icons.Play()},
+				{ID: "target", Label: "Target", Children: []menu.MenuGroup{{ID: "env", Items: []menu.Entry{
+					{ID: "stage", Label: "Staging"},
+				}}}},
+				{ID: "last", Label: "Long secondary command"},
+			}}}, toolbar.Options{OnAction: func(id string) { actions = append(actions, id) }})
+		})
+	}, testkit.WithSize(420, 280), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	tt.SetLocale("en")
+	settleLayout(t, tt)
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyRight)
 	tt.Key(0, ui.KeyEnter)
 	mustAccess(t, tt, ui.RoleMenuItem, "Staging")
 	width.Set(80)
 	tt.Frame()
+	settleLayout(t, tt)
 	if _, ok := tt.AccessByRole(ui.RoleMenu, "Target"); ok || !tt.Focused("More actions") {
 		t.Fatal("folding the open inline menu did not close it and recover focus to More")
 	}
@@ -306,9 +309,9 @@ func TestToolbarUnavailableFocusUsesInlineNeighborEvenWithMore(t *testing.T) {
 				}
 				return []toolbar.Group{{Items: items}}
 			}, toolbar.Options{
-				Width: 120, MoreLabel: "More", ReduceMotion: true,
+				Width: 120, MoreLabel: prop.Str("More"),
 			})
-		}, testkit.WithSize(360, 200))
+		}, testkit.WithSize(360, 200), testkit.WithReduceMotion(true))
 		tt := h.Tester
 		tt.Key(0, ui.KeyTab)
 		tt.Key(0, ui.KeyRight)
@@ -333,9 +336,11 @@ func TestToolbarDismissesOverflowOnWindowHideAndUnmount(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Hidden(hidden).Children(func() {
 					ui.Show(mounted, func() {
-						toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{
-							{ID: "operation", Label: "A long operation"},
-						}}}, toolbar.Options{StateFunc: current.Get, Width: 40, MoreLabel: "More"})
+						ui.DynamicOn(current.Get, func(st *toolbar.State) {
+							toolbar.Toolbar(st, []toolbar.Group{{Items: []toolbar.Item{
+								{ID: "operation", Label: "A long operation"},
+							}}}, toolbar.Options{Width: 40, MoreLabel: prop.Str("More")})
+						})
 					})
 				})
 			}, testkit.WithSize(360, 200))
@@ -376,18 +381,22 @@ func TestToolbarDismissesOverflowOnWindowHideAndUnmount(t *testing.T) {
 func TestToolbarClosedMoreReturnsFocusToTrailingActionWhenItDisappears(t *testing.T) {
 	width := ui.NewSignal[float32](55)
 	h := testkit.New(t, func() {
-		toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{
-			{ID: "first", Label: "First", Icon: icons.Play()},
-			{ID: "second", Label: "Second"},
-		}}}, toolbar.Options{WidthFunc: width.Get, MoreLabel: "More", ReduceMotion: true})
-	}, testkit.WithSize(360, 220))
+		ui.Column().Style(s.Dynamic(func() s.Attr { return s.Width(width.Get()) })).Children(func() {
+			toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{
+				{ID: "first", Label: "First", Icon: icons.Play()},
+				{ID: "second", Label: "Second"},
+			}}}, toolbar.Options{MoreLabel: prop.Str("More")})
+		})
+	}, testkit.WithSize(360, 220), testkit.WithReduceMotion(true))
 	tt := h.Tester
+	settleLayout(t, tt)
 	tt.Key(0, ui.KeyTab)
 	if !tt.Focused("More") {
 		t.Fatal("More was not focused before widening")
 	}
 	width.Set(200)
 	tt.Frame()
+	settleLayout(t, tt)
 	if !tt.Focused("Second") {
 		t.Fatal("focus did not return to the trailing action after More disappeared")
 	}
@@ -409,13 +418,16 @@ func TestToolbarPinnedFocusAndActivationAcrossCompactWidth(t *testing.T) {
 	var state toolbar.State
 	width := ui.NewSignal[float32](480)
 	h := testkit.New(t, func() {
-		toolbar.Toolbar(&state, groups, toolbar.Options{
-			WidthFunc: width.Get, MoreLabel: "More", ReduceMotion: true,
-			OnAction: func(id string) { actions = append(actions, id) },
+		ui.Column().Style(s.Dynamic(func() s.Attr { return s.Width(width.Get()) })).Children(func() {
+			toolbar.Toolbar(&state, groups, toolbar.Options{
+				MoreLabel: prop.Str("More"),
+				OnAction:  func(id string) { actions = append(actions, id) },
+			})
 		})
-	}, testkit.WithSize(520, 200))
+	}, testkit.WithSize(520, 200), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	tt.SetDirection(ui.RightToLeft)
+	settleLayout(t, tt)
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyLeft)
 	if !tt.Focused("Undo") {
@@ -424,6 +436,7 @@ func TestToolbarPinnedFocusAndActivationAcrossCompactWidth(t *testing.T) {
 	const iconsWidth = 3*36 + 2*4
 	width.Set(iconsWidth)
 	tt.Frame()
+	settleLayout(t, tt)
 	if !tt.Focused("Undo") {
 		t.Fatal("Undo lost focus when its label compacted")
 	}
@@ -435,6 +448,7 @@ func TestToolbarPinnedFocusAndActivationAcrossCompactWidth(t *testing.T) {
 
 	width.Set(iconsWidth - 0.25)
 	tt.Frame()
+	settleLayout(t, tt)
 	if !tt.Focused("More") {
 		t.Fatal("folding Redo did not move focus to More")
 	}
@@ -442,6 +456,7 @@ func TestToolbarPinnedFocusAndActivationAcrossCompactWidth(t *testing.T) {
 	mustAccess(t, tt, ui.RoleMenuItem, "Redo")
 	width.Set(iconsWidth)
 	tt.Frame()
+	settleLayout(t, tt)
 	if state.IsMoreOpen() || !tt.Focused("Redo") {
 		t.Fatal("widening to the icon row did not close More and restore focus to Redo")
 	}
@@ -452,15 +467,16 @@ func TestToolbarPinnedFocusAndActivationAcrossCompactWidth(t *testing.T) {
 }
 
 func TestToolbarInitiallyHiddenRetiresOpenOverflow(t *testing.T) {
-	state := toolbar.State{MoreOpen: ui.NewSignal(true)}
+	state := toolbar.NewState()
+	state.SetMoreOpen(true)
 	hidden := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Column().Hidden(hidden).Children(func() {
-			toolbar.Toolbar(&state, []toolbar.Group{{ID: "actions", Items: []toolbar.Item{
+			toolbar.Toolbar(state, []toolbar.Group{{ID: "actions", Items: []toolbar.Item{
 				{ID: "run", Label: "Run a long operation", OnClick: func() {}},
-			}}}, toolbar.Options{Width: 56, ReduceMotion: true})
+			}}}, toolbar.Options{Width: 56})
 		})
-	}, testkit.WithSize(340, 240))
+	}, testkit.WithSize(340, 240), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	tt.Advance(time.Second)
 	if state.IsMoreOpen() || tt.Timers() != 0 {
@@ -485,10 +501,10 @@ func TestToolbarBlocksOverflowReleaseAfterLateAncestorDisable(t *testing.T) {
 		parent.Children(func() {
 			toolbar.Toolbar(&state, []toolbar.Group{{Items: []toolbar.Item{
 				{ID: "run", Label: "Run a long operation", OnClick: func() { actions++ }},
-			}}}, toolbar.Options{Width: 56, MoreLabel: "More", ReduceMotion: true})
+			}}}, toolbar.Options{Width: 56, MoreLabel: prop.Str("More")})
 		})
 		parent.Disabled(disabled)
-	}, testkit.WithSize(360, 240))
+	}, testkit.WithSize(360, 240), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	mustClick(t, tt, "More")
 	r := mustAccess(t, tt, ui.RoleMenuItem, "Run a long operation").Bounds
@@ -518,12 +534,12 @@ func TestToolbarAncestorDisablesInlineControls(t *testing.T) {
 					{ID: "toggle", Label: "Toggle", Checked: toggle},
 					{ID: "switch", Label: "Switch", Checked: sw, Switch: true},
 					{ID: "button", Label: "Button", Variant: toolbar.VariantPrimary},
-				}}}, toolbar.Options{Width: 400, ReduceMotion: true, OnAction: func(string) { calls++ }})
+				}}}, toolbar.Options{Width: 400, OnAction: func(string) { calls++ }})
 			})
 			if late {
 				parent.Disabled(disabled)
 			}
-		}, testkit.WithSize(500, 150))
+		}, testkit.WithSize(500, 150), testkit.WithReduceMotion(true))
 		tt := h.Tester
 		for _, tc := range []struct {
 			role ui.AccessRole

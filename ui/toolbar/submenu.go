@@ -6,7 +6,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -161,10 +160,9 @@ func buildInlinePopup(
 	parts *ui.MenuParts,
 	openSig *ui.Signal[bool],
 	readItem func() Item,
-	readMenuWidth func() float32,
-	readMenuMaxHeight func() float32,
-	readOnAction func() func(string),
-	reduced ui.Reader[bool],
+	menuWidth float32,
+	menuMaxHeight float32,
+	onAction func(string),
 	tokens ui.Reader[*theme.Tokens],
 	available func() bool,
 ) {
@@ -207,12 +205,12 @@ func buildInlinePopup(
 		return latestSource(group, row)
 	}
 
+	hasDispatch := onAction != nil
 	readProjectedGroups := func() []menu.MenuGroup {
 		_ = openGen.Get()
 		proj.Reset()
 		item := readItem()
 		rootChildren := item.Children
-		hasDispatch := readOnAction() != nil
 
 		var level func(groups []menu.MenuGroup, prefix toolbarcore.MenuPath, ancestors *toolbarcore.AncestorChain, ancestorCloned bool) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup])
 		level = func(groups []menu.MenuGroup, prefix toolbarcore.MenuPath, ancestors *toolbarcore.AncestorChain, ancestorCloned bool) ([]menu.MenuGroup, overlay.SubmenuSource[menu.MenuGroup]) {
@@ -288,88 +286,92 @@ func buildInlinePopup(
 	projectedGroupsMemo := ui.NewMemoFunc(readProjectedGroups, nil)
 	projectedGroups := func() []menu.MenuGroup { return projectedGroupsMemo.Get() }
 
+	explicitMenuW := toolbarcore.SanitizePositiveWidth(menuWidth)
 	readWidth := func() float32 {
-		if w := toolbarcore.SanitizePositiveWidth(readMenuWidth()); w > 0 {
-			return w
+		if explicitMenuW > 0 {
+			return explicitMenuW
 		}
 		tok := tokens.Get()
 		cw, _ := childMenuDimensions(c, mt, tok, readItem().Children, 0, tok.Typography.Body)
 		return cw
 	}
 
-	theme.WithReducedMotion(reduced, func() {
-		ui.DynamicOn(func() uint64 {
-			return (uint64(math.Float32bits(readWidth())) << 32) | uint64(math.Float32bits(readMenuMaxHeight()))
-		}, func(bits uint64) {
-			w := math.Float32frombits(uint32(bits >> 32))
-			mh := math.Float32frombits(uint32(bits))
-			overlay.WithSubmenuSource[menu.MenuGroup](parts.Trigger, rootSourceProxy, func() {
-				menu.BuildPopupNavigation(parts, projectedGroups, menu.Options{
-					Label:     func() string { return readItem().Label },
-					Width:     w,
-					MaxHeight: mh,
-					OnAction: func(dispatchedID string) {
-						if blockAction {
-							blockAction = false
-							return
-						}
-						if !available() {
-							return
-						}
-						liveRoot := readers.UntrackValue(readItem).Children
-						dispatch := readers.UntrackValue(readOnAction)
-						var liveSig *ui.Signal[bool]
-						resolveLvl := &menuGroupLevel{
-							groups: liveRoot,
-							readChecked: func(e *menu.Entry) *bool {
-								sig, ok := e.Checked.(*ui.Signal[bool])
-								if !ok || sig == nil {
-									liveSig = nil
-									return nil
-								}
-								liveSig = sig
-								v := sig.Peek()
-								return &v
-							},
-						}
-						liveID, toggle, _, invoke := toolbarcore.ResolveProjectedAction(&proj, resolveLvl, dispatchedID, dispatch != nil)
-						if toggle && liveSig != nil {
-							liveSig.Set(!liveSig.Peek())
-						}
-						if invoke && dispatch != nil {
-							dispatch(liveID)
-						}
-					},
-				}, true, func(panel ui.Element, _ bool) {
-					panel.ObserveInput(func(ev ui.InputEvent) {
-						if !alive {
-							return
-						}
-						switch ev.Kind {
-						case ui.InputPointerDown:
-							blockAction = false
-							secondarySteal = ev.Button != 0
-						case ui.InputPointerUp:
-							if ev.Button == 0 && secondarySteal {
-								secondarySteal = false
-								blockAction = true
-								c.Post(func() {
-									if alive {
-										blockAction = false
-									}
-								})
+	mountWithWidth := func(w float32) {
+		overlay.WithSubmenuSource[menu.MenuGroup](parts.Trigger, rootSourceProxy, func() {
+			menu.BuildPopupNavigation(parts, projectedGroups, menu.Options{
+				Label:     func() string { return readItem().Label },
+				Width:     w,
+				MaxHeight: menuMaxHeight,
+				OnAction: func(dispatchedID string) {
+					if blockAction {
+						blockAction = false
+						return
+					}
+					if !available() {
+						return
+					}
+					liveRoot := readers.UntrackValue(readItem).Children
+					var liveSig *ui.Signal[bool]
+					resolveLvl := &menuGroupLevel{
+						groups: liveRoot,
+						readChecked: func(e *menu.Entry) *bool {
+							sig, ok := e.Checked.(*ui.Signal[bool])
+							if !ok || sig == nil {
+								liveSig = nil
+								return nil
 							}
-						case ui.InputKeyDown:
+							liveSig = sig
+							v := sig.Peek()
+							return &v
+						},
+					}
+					liveID, toggle, _, invoke := toolbarcore.ResolveProjectedAction(&proj, resolveLvl, dispatchedID, hasDispatch)
+					if toggle && liveSig != nil {
+						liveSig.Set(!liveSig.Peek())
+					}
+					if invoke && onAction != nil {
+						onAction(liveID)
+					}
+				},
+			}, true, func(panel ui.Element, _ bool) {
+				panel.ObserveInput(func(ev ui.InputEvent) {
+					if !alive {
+						return
+					}
+					switch ev.Kind {
+					case ui.InputPointerDown:
+						blockAction = false
+						secondarySteal = ev.Button != 0
+					case ui.InputPointerUp:
+						if ev.Button == 0 && secondarySteal {
 							secondarySteal = false
-							blockAction = false
+							blockAction = true
+							c.Post(func() {
+								if alive {
+									blockAction = false
+								}
+							})
 						}
-					})
-					ui.OnCleanup(func() {
+					case ui.InputKeyDown:
 						secondarySteal = false
 						blockAction = false
-					})
+					}
+				})
+				ui.OnCleanup(func() {
+					secondarySteal = false
+					blockAction = false
 				})
 			})
 		})
-	}).Style(paintutil.AnchorStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+	}
+
+	if explicitMenuW > 0 {
+		mountWithWidth(explicitMenuW)
+		return
+	}
+	ui.DynamicOn(func() uint32 {
+		return math.Float32bits(readWidth())
+	}, func(bits uint32) {
+		mountWithWidth(math.Float32frombits(bits))
+	})
 }

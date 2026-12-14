@@ -15,31 +15,31 @@ Single-row adaptive command bar (`toolbar.Toolbar`) with one keyboard Tab stop, 
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/toolbar`.
+- Import `github.com/mira-lake/mila-ui/ui/toolbar` (and `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text`).
 - Primary call & constructor: `toolbar.Toolbar(state, groups, o)` (`func Toolbar[V ui.ListValue[Group]](state *State, groups V, o Options) ui.Element`) and `toolbar.NewState() *State`.
-- State & styling enums: `toolbar.State` (`MoreOpen *ui.Signal[bool]`, `IsMoreOpen`, `SetMoreOpen`, `Close`), `toolbar.Group`, `toolbar.Item`, `toolbar.Options`, `toolbar.AlignStart`, `toolbar.AlignEnd`, `toolbar.VariantQuiet`, `toolbar.VariantSubtle`, `toolbar.VariantPrimary`, `toolbar.VariantDanger`, `toolbar.VariantFilter`, `toolbar.OverflowSummaryDot`, `toolbar.OverflowSummaryNone`.
-- Reactive inputs: `groups` accepts `[]toolbar.Group`, `func() []toolbar.Group`, `*ui.Signal[[]toolbar.Group]`, `*ui.Memo[[]toolbar.Group]`, or `*ui.Async[[]toolbar.Group]`. `Options` pairs static fields with reactive `*Func` overrides (`StateFunc`, `FontSizeFunc`, `LabelFunc`, `MoreLabelFunc`, `MoreIconFunc`, `MoreBadgeFunc`, `OverflowSummaryFunc`, `SizeFunc`, `AlignFunc`, `ChromeFunc`, `DisabledFunc`, `ReduceMotionFunc`, `WidthFunc`, `MenuWidthFunc`, `MenuMaxHeightFunc`, `OnActionFunc`).
+- State & styling enums: `toolbar.State` (`IsMoreOpen`, `SetMoreOpen`, `Close`), `toolbar.Group`, `toolbar.Item`, `toolbar.Options`, `toolbar.AlignStart`, `toolbar.AlignEnd`, `toolbar.VariantQuiet`, `toolbar.VariantSubtle`, `toolbar.VariantPrimary`, `toolbar.VariantDanger`, `toolbar.VariantFilter`, `toolbar.OverflowSummaryDot`, `toolbar.OverflowSummaryNone`.
+- Reactive inputs: `groups` accepts `[]toolbar.Group`, `func() []toolbar.Group`, `*ui.Signal[[]toolbar.Group]`, `*ui.Memo[[]toolbar.Group]`, or `*ui.Async[[]toolbar.Group]` (for an interface `ui.Reader[[]toolbar.Group]`, pass its Get method as the getter). `Options.Label` and `Options.MoreLabel` are `prop.Text` (`prop.Str` or `func() string`), `Options.MoreBadge` is a `func() *badge.Item` getter, and display config (`FontSize`, `MoreIcon`, `OverflowSummary`, `Size`, `Align`, `Chrome`, `Width`, `MenuWidth`, `MenuMaxHeight`, `OnAction`) is mount-time static (wrap in `ui.DynamicOn` to reconfigure dynamically).
 - Forms: `Toolbar-01..04` (`toolbar-basic`, `toolbar-session-strip`, `toolbar-badges`, `toolbar-pinned`: adaptive grouped actions, compact session toggle/switch strip, badged inline/overflow rows, `Pinned` primary actions with cascading submenus).
 
 ## State, Identity & Host Ownership
 
 - Give every `Item` and `Group` a stable, unique `ID` across dynamic edits (anonymous inline items fall back to source slot and label); while `More` is open, commands follow `Item.ID` across insertion, removal, locale changes, and badge updates. Set `Item.ID` to receive `Options.OnAction`; anonymous commands can use `Item.OnClick`.
-- Retain one `*toolbar.State` per toolbar and window (or pass `nil` for element-local fallback state when external `MoreOpen` inspection or programmatic dismissal is unnecessary; use `Options.StateFunc` to swap state dynamically).
+- Retain one `*toolbar.State` per toolbar and window (or pass `nil` for element-local fallback state when external `State.IsMoreOpen` / `State.SetMoreOpen` control or programmatic dismissal is unnecessary; wrap in `ui.DynamicOn` to swap state owners).
 - On leaf items, pass a writable `*ui.Signal[bool]` as `Item.Checked` for a toggle or a read-only `ui.Reader[bool]` for a disabled display. `Switch: true` shows a switch. Inline and overflow controls share the signal.
-- Call `State.Close()` (nil-safe; also bound automatically on unmount or `StateFunc` swap) to dismiss open overflow and inline dropdown menus.
-- The host owns command execution (`Item.OnClick`, `Options.OnAction` / `OnActionFunc`), persistent preferences, and badge counts.
+- Call `State.Close()` (nil-safe; also bound automatically on unmount) to dismiss open overflow and inline dropdown menus.
+- The host owns command execution (`Item.OnClick`, `Options.OnAction`), persistent preferences, and badge counts.
 
 ## Key Contracts & Pitfalls
 
 - Setting `Item.Pinned: true` keeps primary items inline while earlier unpinned items fold from the trailing edge into `More` (pinned labeled items hide labels to icon-only before overflowing if space runs out).
 - Nonempty `Item.Children` take precedence over `Checked`, opening a dropdown inline or a submenu in `More`. Set `Disabled` or `Busy` on the parent to block its children. `Item.KeepOpen` or `Item.Switch` keeps `More` open after leaf activation.
-- `OverflowSummaryDot` (default) places a single highest-severity semantic dot on `More` when hidden enabled items carry visible badges without summing counts; use `OverflowSummaryNone` or `Options.MoreBadge` / `MoreBadgeFunc` to customize.
+- `OverflowSummaryDot` (default) places a single highest-severity semantic dot on `More` when hidden enabled items carry visible badges without summing counts; use `OverflowSummaryNone` or `Options.MoreBadge` to customize.
 - Pressing `Escape` closes a cascading submenu first, then closes `More` and returns focus to the trigger; if narrowing moves a focused inline item into `More`, or removes/disables it, focus recovers automatically to `More` or the nearest surviving enabled item.
-- `Options.Disabled` / `DisabledFunc` (and disabled ancestors or hidden windows) dismisses open popups and blocks activation.
+- Chain native `.Disabled(...)` on the returned `ui.Element` (or an ancestor) to dismiss open popups and block activation; configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 
 ## Layout & Sizing
 
-- `Options.Width <= 0` uses `s.Width(s.Fill)` and adapts reactively to the toolbar's pre-transform layout box width. In a horizontal `ui.Row` with siblings, wrap the toolbar in a `s.Grow(1)` + `s.MinWidth(0)` slot or pass a positive `Options.Width` (or `WidthFunc`) budget in DIP.
+- `Options.Width <= 0` uses `s.Width(s.Fill)` and adapts reactively to the toolbar's pre-transform layout box width. In a horizontal `ui.Row` with siblings, wrap the toolbar in a `s.Grow(1)` + `s.MinWidth(0)` slot or pass a positive `Options.Width` budget in DIP.
 - `Options.Chrome` adds a padded bordered frame (dropping padding and border when a positive budget cannot fit the frame). With a positive `Width`, `toolbar.AlignStart` applies `s.MaxWidth(Width)` to wrap to contents within the budget, and `toolbar.AlignEnd` applies `s.Width(Width)`.
 
 ## Related & Next Hop

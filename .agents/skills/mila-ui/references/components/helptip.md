@@ -15,18 +15,18 @@ Compact circular `?` or `i` trigger button anchored to a structured contextual h
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/helptip`.
+- Import `github.com/mira-lake/mila-ui/ui/helptip` (and `github.com/mira-lake/mila-ui/ui/prop` for `prop.Text`).
 - Primary calls: `helptip.HelpTip(o)` and `helptip.RenderContent(o)` with `helptip.Options`, `helptip.Section`, `helptip.ShortcutItem`, and `helptip.Action`.
-- Reactive options: `Options` supports `*Func` overrides (`VariantFunc`, `TriggerFunc`, `PlacementFunc`, `IconFunc`, `LabelFunc`, `TooltipFunc`, `TitleFunc`, `MarkdownFunc`, `SectionsFunc`, `FooterFunc`, `WidthFunc`, `MaxHeightFunc`, `TriggerSizeFunc`, `KeepFocusFunc`, `OpenFunc`, `OpenDelayFunc`, `DisabledFunc`, `ReduceMotionFunc`, `OnOpenChangeFunc`) that reactively override their static counterparts when non-nil.
+- Options channels: `Label`, `Tooltip`, `Title`, and `Markdown` are `prop.Text` (`prop.Str` or `func() string` getter); `Variant`, `Trigger`, `Placement`, `Icon`, `Sections`, `Footer`, `Width`, `MaxHeight`, `TriggerSize`, `KeepFocus`, `Open`, `OpenDelay`, `Scope`, and `OnOpenChange` are mount-time static options (wrap in `ui.DynamicOn` to reconfigure structurally).
 - Variants and triggers: `helptip.VariantHelp`, `helptip.VariantInfo`; `helptip.TriggerClick` (default), `helptip.TriggerHover`; placements `helptip.PlacementAuto`, `helptip.PlacementBelowStart`, `helptip.PlacementBelowEnd`, `helptip.PlacementAboveStart`, `helptip.PlacementAboveEnd`.
 - Forms: `HelpTip-01..03` (basic help/info with Markdown and footer action, grouped shortcut cheat sheet, multi-section legend and shared hover scope).
 
 ## State, Identity & Host Ownership
 
 - Key dynamic lists of `helptip.HelpTip` instances with `ui.For` using a stable item ID.
-- `helptip.Options.Open` (`*ui.Signal[bool]`, or `OpenFunc`) optionally binds `helptip.TriggerClick` open state to caller-owned storage; leave nil for component-local click state. `Open` is ignored in `helptip.TriggerHover` mode.
+- `helptip.Options.Open` (`*ui.Signal[bool]`) optionally binds `helptip.TriggerClick` open state to caller-owned storage; leave nil for component-local click state. `Open` is ignored in `helptip.TriggerHover` mode.
 - `helptip.Options.Scope` (`*hovercard.Scope`) coordinates sibling `helptip.TriggerHover` triggers for single-open exclusion and warm handoff; retain one scope per container.
-- No public `Close()` method exists on `ui/helptip`; unmount cleanup and retirement (including mode/binding switches, disabling, window hiding, or scrolling out of view) run automatically. The host owns `Action.OnClick` side effects and external navigation.
+- No public `Close()` method exists on `ui/helptip`; unmount cleanup and retirement (including disabling via native `.Disabled(...)` on the returned `ui.Element`, window hiding, or scrolling out of view) run automatically, and reduced motion is configured via `theme.WithReducedMotion` or `motion.Adopt`. The host owns `Action.OnClick` side effects and external navigation.
 
 ## Key Contracts & Pitfalls
 

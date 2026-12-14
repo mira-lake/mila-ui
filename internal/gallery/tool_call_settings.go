@@ -582,7 +582,7 @@ func (s *toolCallIconSettings) render() {
 					},
 				}, func() {
 					toggle.Switch(s.globalEnabled, toggle.SwitchOptions{
-						Label: text("callIconSettingsMaster"),
+						Label: prop.Str(text("callIconSettingsMaster")),
 					}).OnChange(func() { s.savePersisted() })
 				})
 
@@ -604,9 +604,8 @@ func (s *toolCallIconSettings) render() {
 					},
 				}, func() {
 					toggle.Switch(s.busyIconAccent, toggle.SwitchOptions{
-						Label:        text("callIconBusyAccentTitle"),
-						DisabledFunc: inverted(s.globalEnabled),
-					}).OnChange(func() { s.savePersisted() })
+						Label: prop.Str(text("callIconBusyAccentTitle")),
+					}).Disabled(inverted(s.globalEnabled)).OnChange(func() { s.savePersisted() })
 				})
 			})
 

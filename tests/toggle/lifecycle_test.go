@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
@@ -20,9 +21,9 @@ func TestSwitchKeyedInstancesSettleAndUnmount(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(12)).Children(func() {
 			ui.Show(mounted, func() {
-				toggle.Switch(first, toggle.SwitchOptions{Label: "First", BusyFunc: busy.Get}).OnChange(func() { changes++ })
+				toggle.Switch(first, toggle.SwitchOptions{Label: prop.Str("First"), Busy: busy.Get}).OnChange(func() { changes++ })
 			})
-			toggle.Switch(second, toggle.SwitchOptions{Label: "Second"}).OnChange(func() { changes++ })
+			toggle.Switch(second, toggle.SwitchOptions{Label: prop.Str("Second")}).OnChange(func() { changes++ })
 		})
 	}, testkit.WithSize(140, 110))
 	switchClick(t, h, "First")
@@ -97,7 +98,7 @@ func TestBusySwitchBlocksInputOverAnotherAction(t *testing.T) {
 		ui.Box().Style(s.Width(140), s.Height(80)).Children(func() {
 			ui.Button("Underneath").Style(s.Position(s.Absolute), s.Width(100), s.Height(40)).OnClick(func() { underneath++ })
 			ui.Box().Style(s.Position(s.Absolute), s.Width(100), s.Height(40)).OnClick(func() { parent++ }).Children(func() {
-				toggle.Switch(on, toggle.SwitchOptions{Label: "Setting", BusyFunc: busy.Get}).
+				toggle.Switch(on, toggle.SwitchOptions{Label: prop.Str("Setting"), Busy: busy.Get}).
 					OnChange(func() { changes++ })
 			})
 			ui.Button("Next").Style(s.Position(s.Absolute), s.Top(44))
@@ -138,14 +139,27 @@ func TestBusySwitchBlocksInputOverAnotherAction(t *testing.T) {
 func TestInitiallyBusySwitchShieldsItsHost(t *testing.T) {
 	on := ui.NewSignal(false)
 	var clicked bool
+	var sw ui.Element
 	h := testkit.New(t, func() {
-		ui.Box().Style(s.Width(100), s.Height(50)).OnClick(func() { clicked = true }).Children(func() {
-			toggle.Switch(on, toggle.SwitchOptions{Busy: true, Label: "Setting"}).OnClick(func() { clicked = true })
+		ui.Column().Children(func() {
+			ui.Box().Style(s.Width(100), s.Height(50)).OnClick(func() { clicked = true }).Children(func() {
+				sw = toggle.Switch(on, toggle.SwitchOptions{Busy: prop.True, Label: prop.Str("Setting")}).OnClick(func() { clicked = true })
+			})
+			ui.Button("Next")
 		})
-	}, testkit.WithSize(120, 60))
+	}, testkit.WithSize(120, 100))
 	info := switchAccess(t, h, "Setting")
-	if !info.Busy || !info.Disabled || info.Focusable {
+	if !info.Busy || !info.Disabled {
 		t.Fatalf("static busy switch semantics: %+v", info)
+	}
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Next") {
+		t.Fatal("an initially busy switch took a Tab stop")
+	}
+	sw.Focus()
+	h.Frame()
+	if h.Focused("Setting") {
+		t.Fatal("an initially busy switch accepted programmatic Focus")
 	}
 	h.ClickAt(ui.Point{X: 20, Y: 18})
 	h.Key(0, ui.KeySpace)
@@ -161,7 +175,7 @@ func TestReleaseIntoBusyPreservesAvailabilityAndThumb(t *testing.T) {
 		var paintedDisabled bool
 		h := testkit.New(t, func() {
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-				sw := toggle.Switch(on, toggle.SwitchOptions{BusyFunc: busy.Get, ReduceMotion: reduced})
+				sw := toggle.Switch(on, toggle.SwitchOptions{Busy: busy.Get})
 				sw.Children(func() {
 					ui.Box().Style(s.Position(s.Absolute), s.Width(1), s.Height(1)).
 						PassThrough(true).IgnoreInput(true).AccessHidden(true).
@@ -170,7 +184,7 @@ func TestReleaseIntoBusyPreservesAvailabilityAndThumb(t *testing.T) {
 						})
 				})
 			})
-		}, testkit.WithSize(100, 56))
+		}, testkit.WithSize(100, 56), testkit.WithReduceMotion(reduced))
 		pt := ui.Point{X: 20, Y: 18}
 		h.Press(pt, 0)
 		busy.Set(true)
@@ -186,23 +200,21 @@ func TestNextBusyCycleRetainsThumbTransition(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		on := ui.NewSignal(false)
 		late := ui.NewSignal(false)
-		reduce := ui.NewSignal(false)
 		busy := ui.NewSignal(true)
 		h := testkit.New(t, func() {
 			toggle.Switch(on, toggle.SwitchOptions{
-				BusyFunc:         busy.Get,
-				ReduceMotionFunc: reduce.Get,
+				Busy: busy.Get,
 			}).Disabled(late)
 		}, testkit.WithSize(100, 56))
 		late.Set(true)
 		h.Frame()
 		late.Set(false)
 		busy.Set(reduced)
-		reduce.Set(reduced)
+		h.SetPreferences(ui.Preferences{ReduceMotion: reduced})
 		h.Frame()
 		on.Set(true)
 		busy.Set(true)
-		reduce.Set(false)
+		h.SetPreferences(ui.Preferences{ReduceMotion: false})
 		h.Frame()
 		if !motionPending(h) {
 			t.Fatalf("reduced=%t: a prior disabled busy cycle suppressed the new thumb transition", reduced)
@@ -211,15 +223,17 @@ func TestNextBusyCycleRetainsThumbTransition(t *testing.T) {
 }
 
 func TestEditableThumbSkipsUnavailableTransitions(t *testing.T) {
-	for _, reason := range []string{"hidden", "inactive", "clipped", "disabled", "late"} {
+	for _, reason := range []string{"hidden", "inactive", "clipped", "ancestor", "late"} {
 		t.Run(reason, func(t *testing.T) {
 			on := ui.NewSignal(false)
 			suppress := ui.NewSignal(false)
 			h := testkit.New(t, func() {
-				ui.Box().Style(s.Width(80), s.Height(48), s.Overflow(s.ScrollBoth)).Scrollbars(false).Children(func() {
-					e := toggle.Switch(on, toggle.SwitchOptions{
-						DisabledFunc: func() bool { return suppress.Get() && reason == "disabled" },
-					}).Style(
+				scroll := ui.Box().Style(s.Width(80), s.Height(48), s.Overflow(s.ScrollBoth)).Scrollbars(false)
+				if reason == "ancestor" {
+					scroll.Disabled(suppress)
+				}
+				scroll.Children(func() {
+					e := toggle.Switch(on, toggle.SwitchOptions{}).Style(
 						s.Position(s.Absolute),
 						s.Dynamic(func() s.Attr {
 							if suppress.Get() && reason == "clipped" {
@@ -260,7 +274,7 @@ func TestBusySwitchKeepsIdentityAndReleasesFocus(t *testing.T) {
 	busy := ui.NewSignal(false)
 	var sw ui.Element
 	h := testkit.New(t, func() {
-		sw = toggle.Switch(on, toggle.SwitchOptions{Label: "Setting", BusyFunc: busy.Get})
+		sw = toggle.Switch(on, toggle.SwitchOptions{Label: prop.Str("Setting"), Busy: busy.Get})
 	}, testkit.WithSize(80, 50))
 	h.Key(0, ui.KeyTab)
 	if !h.Focused("Setting") {

@@ -48,7 +48,6 @@ type baseControlReuseBudget struct {
 // control.
 var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 	"actioncluster":      {buttonBase: 3},                  // bespoke spring-morphing action cluster pills
-	"annotation":         {buttonBase: 2},                  // inline review annotation spans and thread anchors
 	"calendar":           {buttonBase: 1},                  // date grid cells
 	"card":               {buttonBase: 1},                  // collapsible tool-call summary header target
 	"codeblock":          {rawChoice: 1},                   // KeepFocus compact reader checkbox helper

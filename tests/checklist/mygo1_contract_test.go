@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/checklist"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -42,8 +43,8 @@ func TestTodoStateWindowFreeAndFirstReadTracking(t *testing.T) {
 	observed := 0
 	h := testkit.New(t, func() {
 		ui.Watch(tracked.IsOpen, func(_, _ bool) { observed++ })
-		checklist.TodoPopover(&tracked, checklist.TodoOptions{ReduceMotion: true})
-	}, testkit.WithSize(300, 200))
+		checklist.TodoPopover(&tracked, []checklist.TodoItem(nil), checklist.TodoOptions{})
+	}, testkit.WithSize(300, 200), testkit.WithReduceMotion(true))
 	initial := observed
 	tracked.SetOpen(true)
 	h.Frame()
@@ -61,17 +62,18 @@ func TestTaskChecklistZeroFrameKeepFocusAndSecondaryButtonCapture(t *testing.T) 
 				ui.Column().Style(s.Width(360), s.Padding(12), s.Gap(8)).Children(func() {
 					ui.Button("FocusHost")
 					ui.Column().KeepFocus().Disabled(ancDis).Children(func() {
-						checklist.TaskChecklist(checklist.TaskChecklistOptions{
-							Items: []checklist.TaskChecklistItem{
+						checklist.TaskChecklist(
+							[]checklist.TaskChecklistItem{
 								{ID: "a", Title: "Alpha", ActionLabel: "Run", State: status.StatusPending},
 								{ID: "b", Title: "Beta", ActionLabel: "Run", State: status.StatusPending},
 							},
-							ReduceMotion: true,
-							OnAction:     func(id string) { calls = append(calls, id) },
-						})
+							checklist.TaskChecklistOptions{
+								OnAction: func(id string) { calls = append(calls, id) },
+							},
+						)
 					})
 				})
-			}, testkit.WithSize(400, 260))
+			}, testkit.WithSize(400, 260), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 
 			h.Key(0, ui.KeyTab)
@@ -116,10 +118,10 @@ func TestTodoPopoverSecondaryButtonCaptureDoesNotOpenSibling(t *testing.T) {
 			stB := checklist.NewTodoState()
 			h := testkit.New(t, func() {
 				ui.Row().Style(s.Padding(12), s.Gap(12)).Children(func() {
-					checklist.TodoPopover(stA, checklist.TodoOptions{Title: "PlanA", ReduceMotion: true})
-					checklist.TodoPopover(stB, checklist.TodoOptions{Title: "PlanB", ReduceMotion: true})
+					checklist.TodoPopover(stA, []checklist.TodoItem(nil), checklist.TodoOptions{Title: prop.Str("PlanA")})
+					checklist.TodoPopover(stB, []checklist.TodoItem(nil), checklist.TodoOptions{Title: prop.Str("PlanB")})
 				})
-			}, testkit.WithSize(360, 200))
+			}, testkit.WithSize(360, 200), testkit.WithReduceMotion(true))
 
 			ra := h.MustAccessByRole(ui.RoleButton, "PlanA").Bounds
 			rb := h.MustAccessByRole(ui.RoleButton, "PlanB").Bounds
@@ -137,26 +139,20 @@ func TestTodoPopoverSecondaryButtonCaptureDoesNotOpenSibling(t *testing.T) {
 	}
 }
 
-func TestTodoPopoverInternalDisabledNeverClobbersChainedDisabled(t *testing.T) {
+func TestTodoPopoverChainedDisabledBlocksFocusAndActivation(t *testing.T) {
 	st := checklist.NewTodoState()
-	optDis := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(12), s.Gap(8)).Children(func() {
 			ui.Button("Anchor")
-			checklist.TodoPopover(st, checklist.TodoOptions{
-				Title:        "LockedTodos",
-				DisabledFunc: optDis.Get,
-				ReduceMotion: true,
+			checklist.TodoPopover(st, []checklist.TodoItem(nil), checklist.TodoOptions{
+				Title: prop.Str("LockedTodos"),
 			}).Disabled(true)
 		})
-	}, testkit.WithSize(320, 200))
-
-	optDis.Set(false)
-	h.Frame()
+	}, testkit.WithSize(320, 200), testkit.WithReduceMotion(true))
 
 	btn := h.MustAccessByRole(ui.RoleButton, "LockedTodos")
 	if !btn.Disabled {
-		t.Fatal("DisabledFunc true->false clobbered caller-chained .Disabled(true) on TodoPopover")
+		t.Fatal("caller-chained .Disabled(true) did not disable TodoPopover")
 	}
 	for range 3 {
 		h.Key(0, ui.KeyTab)
@@ -171,96 +167,38 @@ func TestTodoPopoverInternalDisabledNeverClobbersChainedDisabled(t *testing.T) {
 	}
 }
 
-func TestTodoPopoverSameDispatchStateFuncSwapDoesNotOpenNewOwner(t *testing.T) {
-	stA := checklist.NewTodoState()
-	stB := checklist.NewTodoState()
-	owner := ui.NewSignal(stA)
-	swapOnUp := false
-
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Padding(16)).ObserveInput(func(ev ui.InputEvent) {
-			if swapOnUp && ev.Kind == ui.InputPointerUp && ev.Button == 0 {
-				swapOnUp = false
-				// Swap owner inside the exact same pointer-up dispatch before Watch flushes.
-				owner.Set(stB)
-			}
-		}).Children(func() {
-			checklist.TodoPopover(nil, checklist.TodoOptions{
-				StateFunc:    owner.Get,
-				Title:        "Todos",
-				ReduceMotion: true,
-			})
-		})
-	}, testkit.WithSize(320, 220))
-
-	btn := h.MustAccessByRole(ui.RoleButton, "Todos").Bounds
-	pt := ui.Point{X: btn.X + btn.W/2, Y: btn.Y + btn.H/2}
-	h.Press(pt, 0)
-	swapOnUp = true
-	h.Release(pt)
-	h.Frame()
-
-	if stA.IsOpen() || stB.IsOpen() {
-		t.Fatalf("same-dispatch StateFunc swap A->B opened popover: A=%v B=%v", stA.IsOpen(), stB.IsOpen())
-	}
-}
-
-func TestTodoPopoverHideCountFuncBidirectionalToggleResizesAndKeepsFocus(t *testing.T) {
+func TestTodoPopoverHideCountGeometryAndSemantics(t *testing.T) {
 	st := checklist.NewTodoState()
-	hideCount := ui.NewSignal(false)
 	items := []checklist.TodoItem{
 		{ID: "1", Title: "Done", Status: checklist.TodoCompleted},
 		{ID: "2", Title: "Next", Status: checklist.TodoPending},
 	}
 
 	h := testkit.New(t, func() {
-		ui.Column().Style(s.Padding(16)).Children(func() {
-			checklist.TodoPopover(st, checklist.TodoOptions{
-				Title:         "Tasks",
-				Items:         items,
-				HideCountFunc: hideCount.Get,
-				ReduceMotion:  true,
+		ui.Row().Style(s.Padding(16), s.Gap(12)).Children(func() {
+			checklist.TodoPopover(st, items, checklist.TodoOptions{
+				Title:     prop.Str("CompactTasks"),
+				HideCount: true,
+			})
+			checklist.TodoPopover(checklist.NewTodoState(), items, checklist.TodoOptions{
+				Title: prop.Str("FullTasks"),
 			})
 		})
-	}, testkit.WithSize(320, 240))
+	}, testkit.WithSize(320, 240), testkit.WithReduceMotion(true))
 
-	h.Key(0, ui.KeyTab)
-	if !h.Focused("Tasks") {
-		t.Fatal("TodoPopover trigger did not focus")
-	}
-	fullBounds := h.MustAccessByRole(ui.RoleButton, "Tasks").Bounds
-	if !h.HasText("1 / 2") || fullBounds.W <= 26 || fullBounds.H < 27 {
-		t.Fatalf("initial full trigger unexpected: bounds=%+v texts=%v", fullBounds, h.Texts())
-	}
-
-	// Switch false -> true: shrinks to 24x24 compact icon-only while preserving focus
-	// and keeping the full count in tooltip/AX.
-	hideCount.Set(true)
-	h.Frame()
-	compactBounds := h.MustAccessByRole(ui.RoleButton, "Tasks").Bounds
-	if slices.Contains(h.Texts(), "1 / 2") {
-		t.Fatalf("HideCountFunc=true did not hide trigger count text: texts=%v", h.Texts())
-	}
+	compactBounds := h.MustAccessByRole(ui.RoleButton, "CompactTasks").Bounds
 	if compactBounds.W < 23.5 || compactBounds.W > 24.5 || compactBounds.H < 23.5 || compactBounds.H > 24.5 {
-		t.Fatalf("HideCountFunc=true did not resize trigger to 24x24: %+v", compactBounds)
+		t.Fatalf("HideCount=true did not size trigger to 24x24: %+v", compactBounds)
 	}
-	if !h.Focused("Tasks") {
-		t.Fatal("HideCountFunc false->true lost trigger focus")
+	fullBounds := h.MustAccessByRole(ui.RoleButton, "FullTasks").Bounds
+	if !slices.Contains(h.Texts(), "1 / 2") || fullBounds.W <= 26 || fullBounds.H < 27 {
+		t.Fatalf("full trigger unexpected: bounds=%+v texts=%v", fullBounds, h.Texts())
 	}
-
-	// Switch true -> false: restores text, full width, height, and focus, and still opens popover.
-	hideCount.Set(false)
-	h.Frame()
-	restoredBounds := h.MustAccessByRole(ui.RoleButton, "Tasks").Bounds
-	if !slices.Contains(h.Texts(), "1 / 2") || restoredBounds.W <= 26 || restoredBounds.H < 27 {
-		t.Fatalf("HideCountFunc=false did not restore full trigger: bounds=%+v texts=%v", restoredBounds, h.Texts())
+	if err := h.Click("CompactTasks"); err != nil {
+		t.Fatal(err)
 	}
-	if !h.Focused("Tasks") {
-		t.Fatal("HideCountFunc true->false lost trigger focus")
-	}
-	h.Key(0, ui.KeyEnter)
 	if !st.IsOpen() {
-		t.Fatal("popover failed to open after HideCountFunc round-trip")
+		t.Fatal("compact HideCount trigger did not open popover")
 	}
 }
 
@@ -270,21 +208,21 @@ func TestChecklistDynamicThemedSubtreeAndConstantClosures(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Themed(sub).Children(func() {
 			ui.Column().Style(s.Width(320), s.Padding(12), s.Gap(8)).Children(func() {
-				rail = checklist.TodoRail(checklist.TodoOptions{
-					ItemsFunc:        func() []checklist.TodoItem { return []checklist.TodoItem{{ID: "x", Status: checklist.TodoCompleted}} },
-					ReduceMotionFunc: func() bool { return true },
+				rail = checklist.TodoRail(func() []checklist.TodoItem {
+					return []checklist.TodoItem{{ID: "x", Status: checklist.TodoCompleted}}
 				})
-				checklist.TaskChecklist(checklist.TaskChecklistOptions{
-					TitleFunc: func() string { return "Static Title" },
-					ItemsFunc: func() []checklist.TaskChecklistItem {
+				checklist.TaskChecklist(
+					func() []checklist.TaskChecklistItem {
 						return []checklist.TaskChecklistItem{{ID: "1", Title: "One", State: status.StatusDone}}
 					},
-					ShowSummaryFunc:  func() bool { return true },
-					ReduceMotionFunc: func() bool { return true },
-				})
+					checklist.TaskChecklistOptions{
+						Title:       prop.Str("Static Title"),
+						ShowSummary: true,
+					},
+				)
 			})
 		})
-	}, testkit.WithSize(360, 200), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(360, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	rb := rail.Bounds()
 	lightPx := h.Image().RGBAAt(int(rb.X+rb.W/2), int(rb.Y+1))
@@ -298,38 +236,5 @@ func TestChecklistDynamicThemedSubtreeAndConstantClosures(t *testing.T) {
 	h.Advance(time.Second)
 	if motionPending(h) {
 		t.Fatal("settled themed checklist left frames/timers pending")
-	}
-}
-
-func TestTodoPopoverStateFuncNilGapAndHideCount(t *testing.T) {
-	st := checklist.NewTodoState()
-	cur := ui.NewSignal(st)
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Padding(16)).Children(func() {
-			checklist.TodoPopover(nil, checklist.TodoOptions{
-				StateFunc:    cur.Get,
-				Items:        []checklist.TodoItem{{ID: "a", Title: "Step", Status: checklist.TodoCompleted}},
-				HideCount:    true,
-				ReduceMotion: true,
-			})
-		})
-	}, testkit.WithSize(320, 200))
-	h.SetLocale("en")
-
-	btn := h.MustAccessByRole(ui.RoleButton, "All done")
-	pt := ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2}
-	// Press trigger, swap StateFunc A -> nil -> A, then release: stale press retires.
-	h.Press(pt, 0)
-	cur.Set(nil)
-	cur.Set(st)
-	h.Release(pt)
-	if st.IsOpen() {
-		t.Fatal("A->nil->A mid-press opened stale TodoPopover state")
-	}
-
-	// Fresh click opens normally.
-	h.ClickAt(pt)
-	if !st.IsOpen() {
-		t.Fatal("fresh click after A->nil->A did not open TodoPopover")
 	}
 }

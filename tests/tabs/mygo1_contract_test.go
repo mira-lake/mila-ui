@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -149,9 +150,8 @@ func TestTabsDragCancelOnSecondaryPressFocusLossAndOwnerSwap(t *testing.T) {
 			selects := 0
 			reorders := 0
 			opts := tabs.Options{
-				Variant:      tabs.Deck,
-				ReduceMotion: true,
-				OnSelect:     func(string) { selects++ },
+				Variant:  tabs.Deck,
+				OnSelect: func(string) { selects++ },
 			}
 			if reorderable {
 				opts.OnReorder = func(string, int) { reorders++ }
@@ -165,7 +165,7 @@ func TestTabsDragCancelOnSecondaryPressFocusLossAndOwnerSwap(t *testing.T) {
 					}
 					return out
 				}, opts)
-			}, testkit.WithSize(460, 160))
+			}, testkit.WithSize(460, 160), testkit.WithReduceMotion(true))
 
 			ax, ay, _ := tabCenter(t, h, "Tab a")
 			cx, cy, _ := tabCenter(t, h, "Tab c")
@@ -201,9 +201,8 @@ func TestTabsDragCancelOnSecondaryPressFocusLossAndOwnerSwap(t *testing.T) {
 					{ID: "b", Label: "Tab b"},
 					{ID: "c", Label: "Tab c"},
 				}, tabs.Options{
-					Variant:      tabs.Deck,
-					ReduceMotion: true,
-					OnReorder:    func(string, int) { reorders++ },
+					Variant:   tabs.Deck,
+					OnReorder: func(string, int) { reorders++ },
 				})
 				outsideBtn = button.Button("Steal focus", button.Options{})
 			})
@@ -221,64 +220,34 @@ func TestTabsDragCancelOnSecondaryPressFocusLossAndOwnerSwap(t *testing.T) {
 			t.Fatalf("focus loss did not cancel active drag: reorders=%d", reorders)
 		}
 	})
-
-	t.Run("owner signal swap cancels drag without overwriting newer host state", func(t *testing.T) {
-		selA := ui.NewSignal("a")
-		selB := ui.NewSignal("c")
-		owner := ui.NewSignal(selA)
-		reorders := 0
-		h := testkit.New(t, func() {
-			tabs.Tabs(nil, []tabs.Item{
-				{ID: "a", Label: "Tab a"},
-				{ID: "b", Label: "Tab b"},
-				{ID: "c", Label: "Tab c"},
-			}, tabs.Options{
-				Variant:        tabs.Deck,
-				ReduceMotion:   true,
-				SelectedIDFunc: owner.Get,
-				OnReorder:      func(string, int) { reorders++ },
-			})
-		}, testkit.WithSize(460, 160))
-
-		ax, ay, _ := tabCenter(t, h, "Tab a")
-		cx, _, _ := tabCenter(t, h, "Tab c")
-		h.Press(pt(ax, ay), 0)
-		h.MoveTo(pt(cx, ay))
-		owner.Set(selB)
-		h.Frame()
-		h.Release(pt(cx, ay))
-		h.Advance(200 * time.Millisecond)
-		if reorders != 0 || selB.Peek() != "c" {
-			t.Fatalf("owner swap failed cleanly: reorders=%d selB=%q", reorders, selB.Peek())
-		}
-	})
 }
 
-func TestTabsInPlaceSliceMutationAndSameIDContentClosureSwap(t *testing.T) {
+func TestTabsInPlaceSliceMutationAndReactiveContent(t *testing.T) {
 	selected := ui.NewSignal("doc")
+	body := ui.NewSignal("Body v1")
 	backing := []tabs.Item{
-		{ID: "doc", Label: "Draft v1", Content: func() { ui.Text("Body v1") }},
+		{ID: "doc", Label: "Draft v1", Content: func() { ui.Text(body) }},
 	}
 	ver := ui.NewSignal(0)
 	h := testkit.New(t, func() {
 		tabs.Tabs(selected, func() []tabs.Item {
 			_ = ver.Get()
 			return backing
-		}, tabs.Options{ReduceMotion: true})
-	}, testkit.WithSize(400, 160))
+		}, tabs.Options{})
+	}, testkit.WithSize(400, 160), testkit.WithReduceMotion(true))
 
 	if !h.HasText("Draft v1") || !h.HasText("Body v1") {
 		t.Fatalf("initial render missing expected text: %v", h.Texts())
 	}
 
-	// Mutate backing slice IN PLACE and swap Content closure for the SAME tab ID.
+	// Mutate backing slice label in place and update reactive panel content for the same tab ID.
 	backing[0].Label = "Draft v2"
-	backing[0].Content = func() { ui.Text("Body v2") }
+	body.Set("Body v2")
 	ver.Set(1)
 	h.Frame()
 
 	if !h.HasText("Draft v2") || !h.HasText("Body v2") || h.HasText("Body v1") {
-		t.Fatalf("in-place mutation & same-ID closure swap did not propagate: %v", h.Texts())
+		t.Fatalf("in-place mutation & reactive content update did not propagate: %v", h.Texts())
 	}
 }
 
@@ -329,8 +298,8 @@ func TestTabsCallerChainedDisabledAndStaticNilInputs(t *testing.T) {
 			tabs.Tabs(selected, []tabs.Item{
 				{ID: "a", Label: "Alpha"},
 				{ID: "b", Label: "Beta"},
-			}, tabs.Options{ReduceMotion: true}).Disabled(dis)
-		}, testkit.WithSize(360, 140))
+			}, tabs.Options{}).Disabled(dis)
+		}, testkit.WithSize(360, 140), testkit.WithReduceMotion(true))
 
 		dis.Set(true)
 		h.Frame()
@@ -348,18 +317,16 @@ func TestTabsCallerChainedDisabledAndStaticNilInputs(t *testing.T) {
 		}
 	})
 
-	t.Run("nil typed-nil and constant closures produce zero static effects", func(t *testing.T) {
+	t.Run("nil typed-nil and static options mount cleanly", func(t *testing.T) {
 		var nilSig *ui.Signal[[]tabs.Item]
 		h := testkit.New(t, func() {
 			tabs.Tabs(nil, nilSig, tabs.Options{
-				LabelFunc:        func() string { return "Static" },
-				VariantFunc:      func() tabs.Variant { return tabs.Deck },
-				OverflowFunc:     func() tabs.TabOverflowMode { return tabs.TabOverflowCompress },
-				CompactFunc:      func() bool { return true },
-				DisabledFunc:     func() bool { return false },
-				ReduceMotionFunc: func() bool { return true },
+				Label:    prop.Str("Static"),
+				Variant:  tabs.Deck,
+				Overflow: tabs.TabOverflowCompress,
+				Compact:  true,
 			})
-		}, testkit.WithSize(320, 120))
+		}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
 		h.Frame()
 	})
 }
@@ -385,12 +352,11 @@ func TestTabSearchIMEPreeditDoesNotSubmitOrDismiss(t *testing.T) {
 					{ID: "b", Label: "Beta"},
 					{ID: "c", Label: "Gamma"},
 				}, tabs.Options{
-					Overflow:     tabs.TabOverflowCompress,
-					ReduceMotion: true,
-					OnSelect:     func(string) { activations++ },
-					Search:       &tabs.TabSearchOptions{Label: "Search tabs"},
+					Overflow: tabs.TabOverflowCompress,
+					OnSelect: func(string) { activations++ },
+					Search:   &tabs.TabSearchOptions{Label: prop.Str("Search tabs")},
 				})
-			}, testkit.WithSize(560, 360))
+			}, testkit.WithSize(560, 360), testkit.WithReduceMotion(true))
 			_ = ui.Untrack(winCtx.KeysDown)
 			h.SetLocale("en")
 			h.Frame()
@@ -450,5 +416,155 @@ func TestTabSearchIMEPreeditDoesNotSubmitOrDismiss(t *testing.T) {
 				t.Fatalf("first Enter after commit did not select Beta: selected=%q activations=%d", selected.Peek(), activations)
 			}
 		})
+	}
+}
+
+func TestTabsDisabledContractWithAllVariantsAndModes(t *testing.T) {
+	cases := []struct {
+		name string
+		opts func(onSelect func(string), onAdd func()) tabs.Options
+	}{
+		{
+			name: "line_scroll",
+			opts: func(onSelect func(string), _ func()) tabs.Options {
+				return tabs.Options{Variant: tabs.Line, OnSelect: onSelect}
+			},
+		},
+		{
+			name: "deck_compress_compact",
+			opts: func(onSelect func(string), onAdd func()) tabs.Options {
+				return tabs.Options{
+					Variant:  tabs.Deck,
+					Overflow: tabs.TabOverflowCompress,
+					Compact:  true,
+					OnSelect: onSelect,
+					OnAdd:    onAdd,
+					OnClose:  func(string) {},
+				}
+			},
+		},
+		{
+			name: "card_search",
+			opts: func(onSelect func(string), _ func()) tabs.Options {
+				return tabs.Options{
+					Variant:  tabs.Card,
+					OnSelect: onSelect,
+					Search:   &tabs.TabSearchOptions{Label: prop.Str("Search tabs")},
+				}
+			},
+		},
+		{
+			name: "plucked",
+			opts: func(onSelect func(string), _ func()) tabs.Options {
+				return tabs.Options{Variant: tabs.Plucked, OnSelect: onSelect}
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			var fires int
+			labelVer := ui.NewSignal(0)
+			testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+				Build: func() ui.Element {
+					selected := ui.NewSignal("a")
+					return tabs.Tabs(selected, func() []tabs.Item {
+						_ = labelVer.Get()
+						return []tabs.Item{
+							{ID: "a", Label: "Alpha", Closable: true},
+							{ID: "b", Label: "Beta", Closable: true},
+						}
+					}, tc.opts(func(string) { fires++ }, func() { fires++ }))
+				},
+				ChurnInternal: func(h *testkit.Harness) {
+					labelVer.Set(labelVer.Peek() + 1)
+					h.Frame()
+				},
+				Trigger: func(h *testkit.Harness) {
+					if tab, ok := h.AccessByRole(ui.RoleTab, "Beta"); ok {
+						h.ClickAt(testkit.AccessCenter(tab))
+					}
+				},
+				Fires: func() int { return fires },
+			})
+		})
+	}
+}
+
+func TestTabsCallerRootObserveInputPreserved(t *testing.T) {
+	selected := ui.NewSignal("a")
+	observed := 0
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, []tabs.Item{
+			{ID: "a", Label: "Alpha"},
+			{ID: "b", Label: "Beta"},
+		}, tabs.Options{
+			Variant: tabs.Deck,
+			Search:  &tabs.TabSearchOptions{Label: prop.Str("Search tabs")},
+		}).ObserveInput(func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerDown {
+				observed++
+			}
+		})
+	}, testkit.WithSize(440, 160), testkit.WithReduceMotion(true))
+
+	bTab := h.MustAccessByRole(ui.RoleTab, "Beta")
+	clickAccess(h, bTab)
+	h.Frame()
+	if selected.Peek() != "b" {
+		t.Fatalf("selected = %q, want b", selected.Peek())
+	}
+	if observed == 0 {
+		t.Fatal("caller root ObserveInput was clobbered by Tabs")
+	}
+}
+
+func TestTabsMountActiveOnlyUsesLatestContentClosureOnFirstMount(t *testing.T) {
+	selected := ui.NewSignal("a")
+	version := ui.NewSignal("v1")
+	aMounts := 0
+	bMountedVersion := ""
+
+	h := testkit.New(t, func() {
+		tabs.Tabs(selected, func() []tabs.Item {
+			ver := version.Get()
+			return []tabs.Item{
+				{
+					ID:    "a",
+					Label: "Alpha",
+					Content: func() {
+						aMounts++
+						ui.Text("Alpha " + ver)
+					},
+				},
+				{
+					ID:    "b",
+					Label: "Beta",
+					Content: func() {
+						bMountedVersion = ver
+						ui.Text("Beta " + ver)
+					},
+				},
+			}
+		}, tabs.Options{MountActiveOnly: true})
+	}, testkit.WithSize(440, 200), testkit.WithReduceMotion(true))
+	h.Frame()
+
+	if aMounts != 1 || bMountedVersion != "" {
+		t.Fatalf("initial mount: aMounts=%d bMountedVersion=%q", aMounts, bMountedVersion)
+	}
+
+	// Update items with a fresh Content closure for unmounted B while metadata stays identical.
+	version.Set("v2")
+	h.Frame()
+	if aMounts != 1 {
+		t.Fatalf("already-mounted panel A remounted when only closure changed: aMounts=%d", aMounts)
+	}
+
+	// Selecting B for the first time must invoke its latest Content closure ("v2"), not "v1".
+	selected.Set("b")
+	h.Frame()
+	if bMountedVersion != "v2" || !h.HasText("Beta v2") {
+		t.Fatalf("first mount of B called stale closure: version=%q texts=%v", bMountedVersion, h.Texts())
 	}
 }

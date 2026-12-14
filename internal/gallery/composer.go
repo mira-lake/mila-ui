@@ -552,7 +552,7 @@ func (s *State) composerSections() documentDetail {
 				ui.Row().Key("draft-box-toggles").Style(style.Width(style.Fill), style.Wrap(true), style.Align(style.Center), style.Gap(14)).Children(func() {
 					ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
 						toggle.Switch(d.DraftBoxEnabled, toggle.SwitchOptions{
-							Label: composerCopy(locale, "DraftBoxToggle"),
+							Label: prop.Str(composerCopy(locale, "DraftBoxToggle")),
 						})
 
 						ui.Text(composerCopy(locale, "DraftBoxToggle")).
@@ -560,9 +560,8 @@ func (s *State) composerSections() documentDetail {
 					})
 					ui.Row().Style(style.Align(style.Center), style.Gap(8)).Children(func() {
 						toggle.Switch(d.DraftPreview, toggle.SwitchOptions{
-							Label:        composerCopy(locale, "DraftPreviewToggle"),
-							DisabledFunc: inverted(d.DraftBoxEnabled),
-						})
+							Label: prop.Str(composerCopy(locale, "DraftPreviewToggle")),
+						}).Disabled(inverted(d.DraftBoxEnabled))
 
 						ui.Text(composerCopy(locale, "DraftPreviewToggle")).
 							Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))

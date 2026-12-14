@@ -87,6 +87,8 @@ type State struct {
 	draftGen    uint64
 	locSeq      uint64
 	commentVer  uint64
+	readerMount uint64
+	reviewMount uint64
 	diffViewVal string
 
 	// Lazily initialized reactive signals (off-window safe).
@@ -577,8 +579,7 @@ func (s *State) unmountReader() {
 	if s == nil {
 		return
 	}
-	wasNotice := s.core.SetReaderNoticeVisible(false)
-	_ = wasNotice
+	s.core.SetReaderNoticeVisible(false)
 	s.core.UnmountReader()
 	s.diff = revisionDiff{}
 	clear(s.diffScratch[:cap(s.diffScratch)])

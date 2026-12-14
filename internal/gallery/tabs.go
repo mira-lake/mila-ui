@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -256,47 +257,68 @@ func tabsOrderSummaryText(d *tabsDemo, language string) string {
 	return tabsCopy(language, "OrderSummary", map[string]any{"order": strings.Join(labels, " → ")})
 }
 
-func tabsDemoOptions(index int, d *tabsDemo) tabs.Options {
-	c := ui.Current()
-	o := tabs.Options{LabelFunc: func() string { return tabsCopy(c.Locale(), "Navigation") }, DisabledFunc: d.Disabled.Get}
-	if index == 0 || index == 3 {
-		tok := theme.TokensOf()
-		o.AccentFunc = func() style.Color {
-			if d.CustomAccent.Get() {
-				return tok.Get().Brand.Primary
-			}
-			return style.Color{}
+type tabsMountKey struct {
+	variant  tabs.Variant
+	overflow tabs.TabOverflowMode
+	compact  bool
+	hideAdd  bool
+	search   bool
+	maxW     float32
+	accent   style.Color
+}
+
+func tabsMountConfig(index int, d *tabsDemo, tok *theme.Tokens) tabsMountKey {
+	k := tabsMountKey{}
+	if (index == 0 || index == 3) && d.CustomAccent.Get() {
+		k.accent = tok.Brand.Primary
+	}
+	switch index {
+	case 0:
+		compressed := d.CompressOverflow.Get()
+		k.hideAdd = !compressed
+		if compressed {
+			k.variant = tabs.Deck
+			k.overflow = tabs.TabOverflowCompress
+			k.compact = true
+			k.maxW = 200
+			k.search = true
+		} else {
+			k.variant = tabs.Line
+			k.overflow = tabs.TabOverflowScroll
 		}
+	case 1:
+		k.variant = tabs.Card
+	case 2:
+		k.variant = tabs.Deck
+	case 3:
+		if d.CompareLine.Get() {
+			k.variant = tabs.Line
+		} else {
+			k.variant = tabs.Plucked
+		}
+	}
+	return k
+}
+
+func tabsDemoOptions(index int, d *tabsDemo, cfg tabsMountKey) tabs.Options {
+	c := ui.Current()
+	o := tabs.Options{
+		Label:         func() string { return tabsCopy(c.Locale(), "Navigation") },
+		Variant:       cfg.variant,
+		Overflow:      cfg.overflow,
+		Compact:       cfg.compact,
+		HideAddButton: cfg.hideAdd,
+		MaxTabWidth:   cfg.maxW,
+		Accent:        cfg.accent,
 	}
 	if index == 0 || index == 1 || index == 2 {
 		o.OnClose = d.close
 		o.OnAdd = d.add
 	}
-	switch index {
-	case 0:
-		o.HideAddButtonFunc = inverted(d.CompressOverflow)
-		o.VariantFunc = func() tabs.Variant {
-			if d.CompressOverflow.Get() {
-				return tabs.Deck
-			}
-			return tabs.Line
-		}
-		o.OverflowFunc = func() tabs.TabOverflowMode {
-			if d.CompressOverflow.Get() {
-				return tabs.TabOverflowCompress
-			}
-			return tabs.TabOverflowScroll
-		}
-		o.CompactFunc = d.CompressOverflow.Get
-		o.MaxTabWidthFunc = func() float32 {
-			if d.CompressOverflow.Get() {
-				return 200
-			}
-			return 0
-		}
-		search := &tabs.TabSearchOptions{
-			EnableShortcut: true, ShortcutHint: "Ctrl+Shift+A", OnRestoreClosed: d.restoreClosed,
-			RecentlyClosedFunc: func() []tabs.TabSearchEntry {
+	if cfg.search {
+		o.Search = &tabs.TabSearchOptions{
+			EnableShortcut: true, ShortcutHint: prop.Str("Ctrl+Shift+A"), OnRestoreClosed: d.restoreClosed,
+			RecentlyClosed: func() []tabs.TabSearchEntry {
 				closed := *d.Closed.Get()
 				recent := make([]tabs.TabSearchEntry, len(closed))
 				for i, p := range closed {
@@ -305,32 +327,17 @@ func tabsDemoOptions(index int, d *tabsDemo) tabs.Options {
 				return recent
 			},
 		}
-		o.SearchFunc = func() *tabs.TabSearchOptions {
-			if d.CompressOverflow.Get() {
-				return search
-			}
-			return nil
-		}
-	case 1:
-		o.Variant = tabs.Card
-	case 2:
-		o.Variant = tabs.Deck
-		o.ReduceMotionFunc = d.ReduceMotion.Get
+	}
+	if index == 2 {
 		o.OnReorder = d.reorder
-	case 3:
-		o.VariantFunc = func() tabs.Variant {
-			if d.CompareLine.Get() {
-				return tabs.Line
-			}
-			return tabs.Plucked
-		}
-		o.ReduceMotionFunc = d.ReduceMotion.Get
 	}
 	return o
 }
 
 func renderTabs(index int, d *tabsDemo, preview bool) {
 	c := ui.Current()
+	tok := theme.TokensOf()
+	externalPanels := index == 0 && !preview
 	items := func() []tabs.Item {
 		compressed := index == 0 && d.CompressOverflow.Get()
 		pages := *d.Pages.Get()
@@ -340,6 +347,8 @@ func renderTabs(index int, d *tabsDemo, preview bool) {
 			item := tabs.Item{ID: p.ID, Label: tabsPageLabel(p, language), Disabled: d.DisableLast.Get() && i == len(pages)-1, Closable: index == 1 || index == 2 || compressed, Content: p.content}
 			if preview {
 				item.Content = p.preview
+			} else if externalPanels {
+				item.Content = nil
 			}
 			if index == 2 || (index == 0 && (d.ShowIcons.Get() || compressed)) {
 				item.Icon = tabsPageIcon(p.ID)
@@ -354,7 +363,32 @@ func renderTabs(index int, d *tabsDemo, preview bool) {
 		}
 		return result
 	}
-	tabs.Tabs(d.Selected, items, tabsDemoOptions(index, d))
+	mountTabs := func() {
+		if externalPanels {
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0)).Disabled(d.Disabled.Get).Children(func() {
+				ui.DynamicOn(func() tabsMountKey { return tabsMountConfig(index, d, tok.Get()) }, func(cfg tabsMountKey) {
+					tabs.Tabs(d.Selected, items, tabsDemoOptions(index, d, cfg))
+				})
+				ui.For(func() []*tabsPage { return *d.Pages.Get() }, func(p *tabsPage) string { return p.ID }, func(p *tabsPage) {
+					ui.Column().
+						Role(ui.RoleRegion).
+						Label(func() string { return tabsPageLabel(p, c.Locale()) }).
+						Style(style.Width(style.Fill), style.MinWidth(0)).
+						Hidden(func() bool { return d.Selected.Get() != p.ID }).
+						Children(p.content)
+				})
+			})
+			return
+		}
+		ui.DynamicOn(func() tabsMountKey { return tabsMountConfig(index, d, tok.Get()) }, func(cfg tabsMountKey) {
+			tabs.Tabs(d.Selected, items, tabsDemoOptions(index, d, cfg)).Disabled(d.Disabled.Get)
+		})
+	}
+	if index == 2 || index == 3 {
+		galleryWithReduced(d.ReduceMotion, mountTabs, style.Width(style.Fill), style.MinWidth(0))
+	} else {
+		mountTabs()
+	}
 	ui.Show(func() bool { return len(*d.Pages.Get()) == 0 }, func() {
 		minH := float32(72)
 		if preview {
@@ -393,34 +427,32 @@ func tabsCode(index int, d *tabsDemo, language string) string {
 
 		b.WriteString(`// model.Pages holds pages with stable IDs and a Draft signal per editor.
 // Bind the body to the latest page without replacing an existing editor.
-descriptions := ui.NewMemoFunc(func() map[string]string {
+type pageView struct {
+    description string
+    draft       *ui.Signal[string]
+}
+pageByID := ui.NewMemoFunc(func() map[string]pageView {
     pages := model.Pages.Get()
-    byID := make(map[string]string, len(pages))
+    byID := make(map[string]pageView, len(pages))
     for _, page := range pages {
-        byID[page.ID] = page.Description
+        byID[page.ID] = pageView{page.Description, page.Draft}
     }
     return byID
 }, nil)
-type editorKey struct {
-    id string
-    draft *ui.Signal[string]
-}
-content := make(map[editorKey]func())
 items := func() []tabs.Item {
     pages := model.Pages.Get()
     items := make([]tabs.Item, len(pages))
-    next := make(map[editorKey]func(), len(pages))
     for i, page := range pages {
-        key := editorKey{page.ID, page.Draft}
-        build := content[key]
-        if build == nil {
-            build = func() {
-                ui.Text(func() string { return descriptions.Get()[key.id] })
+        id := page.ID
+        build := func() {
+            ui.Text(func() string { return pageByID.Get()[id].description })
+            ui.DynamicOn(func() *ui.Signal[string] { return pageByID.Get()[id].draft }, func(draft *ui.Signal[string]) {
+                if draft != nil {
 `)
-		fmt.Fprintf(&b, "                input.Input(key.draft, input.Options{Label: prop.Str(%q), Placeholder: prop.Str(%q)}).Style(style.Width(style.Fill))\n", tabsCopy(language, "Draft"), tabsCopy(language, "DraftHint"))
-		b.WriteString(`            }
+		fmt.Fprintf(&b, "                    input.Input(draft, input.Options{Label: prop.Str(%q), Placeholder: prop.Str(%q)}).Style(style.Width(style.Fill))\n", tabsCopy(language, "Draft"), tabsCopy(language, "DraftHint"))
+		b.WriteString(`                }
+            })
         }
-        next[key] = build
         items[i] = tabs.Item{
             ID: page.ID, Label: page.Label, Content: build,
 `)
@@ -440,31 +472,37 @@ items := func() []tabs.Item {
 		if index == 0 && d.Notice.Get() {
 			fmt.Fprintf(&b, "        if page.ID == \"plan\" { items[i].Attention = %q }\n", tabsCopy(language, "PlanNotice"))
 		}
-		b.WriteString("    }\n    content = next\n    return items\n}\n")
-		fmt.Fprintf(&b, "options := tabs.Options{Label: %q, Disabled: %t}\n", tabsCopy(language, "Navigation"), d.Disabled.Get())
+		b.WriteString("    }\n    return items\n}\n")
+		fmt.Fprintf(&b, "options := tabs.Options{Label: prop.Str(%q)}\n", tabsCopy(language, "Navigation"))
+		reduced := (index == 2 || index == 3) && d.ReduceMotion.Get()
 		switch index {
 		case 0:
 			if d.CustomAccent.Get() {
-				b.WriteString("tokens := theme.TokensOf()\noptions.AccentFunc = func() style.Color { return tokens.Get().Brand.Primary }\n")
+				b.WriteString("tokens := theme.TokensOf()\noptions.Accent = tokens.Peek().Brand.Primary\n")
 			}
 			if d.CompressOverflow.Get() {
-				b.WriteString("options.Variant = tabs.Deck\noptions.Overflow = tabs.TabOverflowCompress\noptions.Compact = true\noptions.MaxTabWidth = 200\noptions.OnClose = model.RequestClose\noptions.OnAdd = model.AddPage\noptions.Search = &tabs.TabSearchOptions{EnableShortcut: true, ShortcutHint: \"Ctrl+Shift+A\", RecentlyClosedFunc: model.RecentlyClosed, OnRestoreClosed: model.RestoreClosed}\n")
+				b.WriteString("options.Variant = tabs.Deck\noptions.Overflow = tabs.TabOverflowCompress\noptions.Compact = true\noptions.MaxTabWidth = 200\noptions.OnClose = model.RequestClose\noptions.OnAdd = model.AddPage\noptions.Search = &tabs.TabSearchOptions{EnableShortcut: true, ShortcutHint: prop.Str(\"Ctrl+Shift+A\"), RecentlyClosed: model.RecentlyClosed, OnRestoreClosed: model.RestoreClosed}\n")
 			}
 		case 1:
 			b.WriteString("options.Variant = tabs.Card\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\n")
 		case 2:
-			fmt.Fprintf(&b, "options.Variant = tabs.Deck\noptions.ReduceMotion = %t\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\noptions.OnReorder = model.MovePage // Host moves page ID to toIndex, keeping drafts and undo.\n", d.ReduceMotion.Get())
+			b.WriteString("options.Variant = tabs.Deck\noptions.OnClose = model.RequestClose // Host removes an approved page by original ID.\noptions.OnAdd = model.AddPage // Host appends a fresh ID and selects it.\noptions.OnReorder = model.MovePage // Host moves page ID to toIndex, keeping drafts and undo.\n")
 		case 3:
 			variantName := "tabs.Plucked"
 			if d.CompareLine.Get() {
 				variantName = "tabs.Line"
 			}
-			fmt.Fprintf(&b, "options.Variant = %s\noptions.ReduceMotion = %t\n", variantName, d.ReduceMotion.Get())
+			fmt.Fprintf(&b, "options.Variant = %s\n", variantName)
 			if d.CustomAccent.Get() {
-				b.WriteString("tokens := theme.TokensOf()\noptions.AccentFunc = func() style.Color { return tokens.Get().Brand.Primary }\n")
+				b.WriteString("tokens := theme.TokensOf()\noptions.Accent = tokens.Peek().Brand.Primary\n")
 			}
 		}
-		b.WriteString("tabs.Tabs(model.SelectedID, items, options)")
+		call := fmt.Sprintf("tabs.Tabs(model.SelectedID, items, options).Disabled(%t)", d.Disabled.Get())
+		if reduced {
+			fmt.Fprintf(&b, "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", call)
+		} else {
+			b.WriteString(call)
+		}
 		if index == 0 && d.Notice.Get() {
 			b.WriteString("\n// On the UI thread, host actions may update item.Attention without switching.\n// model.SelectedID.Set(\"plan\") // Explicitly reveal the existing plan page.")
 		}

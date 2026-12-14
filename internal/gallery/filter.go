@@ -64,8 +64,13 @@ func renderFilter(d *filterDemo, index int) {
 			return d.Conditions
 		}
 		fields := func() []filter.Field { return filterFields(c.Locale(), d.Retired.Get()) }
+		ui.Watch(d.Revision.Get, func(next, prev uint64) {
+			if next != prev {
+				d.Editor.Dismiss()
+			}
+		})
 		filter.Editor(&d.Editor, conditions, fields, filter.Options{
-			Scope: "sessions", RevisionFunc: d.Revision.Get, Stacked: stacked, MenuStyle: menuStyle, OnChange: d.setConditions,
+			Stacked: stacked, MenuStyle: menuStyle, OnChange: d.setConditions,
 		})
 	})
 }
@@ -169,6 +174,6 @@ func buildFilterCode(d *filterDemo, index int, language string) string {
 		}
 		b.WriteString("    },\n")
 	}
-	fmt.Fprintf(&b, "}\nfilter.Editor(&state, conditions, fields, filter.Options{\n    Scope: \"sessions\", Stacked: %t, Revision: %d, MenuStyle: filter.%s,\n    OnChange: conditions.Set,\n})", stacked, d.Revision.Get(), style)
+	fmt.Fprintf(&b, "}\nfilter.Editor(&state, conditions, fields, filter.Options{\n    Stacked: %t, MenuStyle: filter.%s,\n    OnChange: conditions.Set,\n})", stacked, style)
 	return b.String()
 }

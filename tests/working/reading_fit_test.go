@@ -33,8 +33,8 @@ func TestWorkingReadingFitAtExactWidths(t *testing.T) {
 			const narrow, wide = 230, 800
 			const status = "Waiting for observations"
 			const first, second = "耗时 9 s", "总计 21"
-			o := working.BarOptions{Visible: true, ReduceMotion: true, Status: status}
-			o.Snapshot.Metrics = []working.Metric{
+			d := working.BarData{Visible: true, Status: status}
+			d.Snapshot.Metrics = []working.Metric{
 				{ID: "total", Label: "总计", Value: "21", Known: true},
 				{ID: "elapsed", Label: "耗时", Value: "9", Unit: "s", Known: true},
 			}
@@ -42,11 +42,13 @@ func TestWorkingReadingFitAtExactWidths(t *testing.T) {
 			width := float32(narrow)
 			widthValue := ui.NewSignal(width)
 			tt := newWindow(t, func() {
-				o.Trailing = func() {
-					ui.Button("Pin").OnClick(func() { clicks++ })
+				opts := working.BarOptions{
+					Trailing: func() {
+						ui.Button("Pin").OnClick(func() { clicks++ })
+					},
 				}
-				ui.Column().Style(st.Width(widthValue)).Children(func() { working.WorkingBar(o) })
-			}, wide, 280)
+				ui.Column().Style(st.Width(widthValue)).Children(func() { working.WorkingBar(barData(d), opts) })
+			}, wide, 280, testkit.WithReduceMotion(true))
 			tt.SetDirection(dir)
 			tt.SetLocale("en")
 			bounds := func(role ui.AccessRole, name string) ui.Rect {
@@ -123,13 +125,13 @@ func TestWorkingReadingsFollowSelectionAndRound(t *testing.T) {
 		{ID: "hit", Label: "Hit", Missing: "Pending"},
 	}
 	ref := working.MetricsRef{Round: "1"}
-	var ids []string
+	idsSig := ui.NewSignalFunc([]string(nil), nil)
 	appearance := theme.Theme(false)
 	palette := ui.NewSignal(appearance)
-	observe := func(name string) working.BarOptions {
+	observe := func(name string) working.BarData {
 		slot := ref
 		slot.Window = name
-		return working.BarOptions{Visible: true, ReduceMotion: true, Status: "Ready", MetricsOptions: working.MetricsOptions{Slot: slot, Snapshot: working.MetricsSnapshot{Ref: slot, Metrics: metrics}, IDs: ids}}
+		return working.BarData{Visible: true, Status: "Ready", Slot: slot, Snapshot: working.MetricsSnapshot{Ref: slot, Metrics: metrics}}
 	}
 	data := ui.NewSignalFunc(observe("main"), nil)
 	window := func(name string) *testkit.Harness {
@@ -138,30 +140,38 @@ func TestWorkingReadingsFollowSelectionAndRound(t *testing.T) {
 			ctx.SetTheme(palette.Peek())
 			ui.Watch(palette.Get, func(t, _ *ui.Theme) { ctx.SetTheme(t) })
 			if name == "main" {
-				working.WorkingBar(data)
+				ui.DynamicOn(func() string {
+					ids := idsSig.Get()
+					if ids == nil {
+						return "<nil>"
+					}
+					return strings.Join(ids, ",")
+				}, func(string) {
+					working.WorkingBar(data.Get, working.BarOptions{MetricsOptions: working.MetricsOptions{IDs: idsSig.Peek()}})
+				})
 			} else {
-				working.WorkingBar(observe(name))
+				working.WorkingBar(barData(observe(name)), working.BarOptions{MetricsOptions: working.MetricsOptions{IDs: idsSig.Peek()}})
 			}
-		}, 600, 320)
+		}, 600, 320, testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		return tt
 	}
 	tt := window("main")
 	requireWorkingReadings(t, tt, "Elapsed 9 s", "Total 21")
-	ids = []string{}
-	data.Set(observe("main"))
+	idsSig.Set([]string{})
 	tt.Frame()
 	requireWorkingReadings(t, tt)
-	ids = []string{"absent"}
-	data.Set(observe("main"))
+	idsSig.Set([]string{"absent"})
 	tt.Frame()
 	requireWorkingReadings(t, tt)
-	ids = []string{"absent", "hit", "other", "elapsed"}
-	data.Set(observe("main"))
+	ids := []string{"absent", "hit", "other", "elapsed"}
+	idsSig.Set(ids)
 	tt.Frame()
 	requireWorkingReadings(t, tt, "Hit Pending", "Elapsed 9 s")
+	ids = slices.Clone(ids)
 	slices.Reverse(ids)
 	metrics[1].Compact = strings.Repeat("9", 120)
+	idsSig.Set(ids)
 	data.Set(observe("main"))
 	tt.Frame()
 	requireWorkingReadings(t, tt)
@@ -213,31 +223,37 @@ func TestWorkingReadingsWithLongSelection(t *testing.T) {
 		ids = append(ids, id)
 	}
 	n := 3
-	observe := func() working.BarOptions {
-		return working.BarOptions{Visible: true, ReduceMotion: true, Status: "Waiting for observations",
-			MetricsOptions: working.MetricsOptions{Snapshot: working.MetricsSnapshot{Metrics: metrics[:n]}, IDs: ids[:n]}}
+	idsSig := ui.NewSignalFunc(ids[:n], nil)
+	observe := func() working.BarData {
+		return working.BarData{Visible: true, Status: "Waiting for observations",
+			Snapshot: working.MetricsSnapshot{Metrics: metrics[:n]}}
 	}
 	data := ui.NewSignalFunc(observe(), nil)
 	tt := newWindow(t, func() {
-		working.WorkingBar(data)
-	}, 230, 60)
+		ui.DynamicOn(func() string { return strings.Join(idsSig.Get(), ",") }, func(string) {
+			working.WorkingBar(data.Get, working.BarOptions{MetricsOptions: working.MetricsOptions{IDs: idsSig.Peek()}})
+		})
+	}, 230, 60, testkit.WithReduceMotion(true))
 	requireWorkingReadings(t, tt)
 	short := testing.AllocsPerRun(12, tt.Frame)
 	n = len(ids)
+	idsSig.Set(ids[:n])
 	data.Set(observe())
 	tt.Frame()
 	requireWorkingReadings(t, tt)
 	if long := testing.AllocsPerRun(12, tt.Frame); long > short+1 {
 		t.Errorf("allocations per frame with %d readings: %.0f; with 3: %.0f", n, long, short)
 	}
+	removed := make([]string, len(ids))
 	for i := range ids {
-		ids[i] = "removed-" + ids[i]
+		removed[i] = "removed-" + ids[i]
 	}
-	data.Set(observe())
+	idsSig.Set(removed)
 	tt.Resize(800, 60)
 	requireWorkingReadings(t, tt)
-	ids[n-2], ids[n-1] = "127", "0"
-	data.Set(observe())
+	withTail := slices.Clone(removed)
+	withTail[n-2], withTail[n-1] = "127", "0"
+	idsSig.Set(withTail)
 	tt.Frame()
 	requireWorkingReadings(t, tt, "Reading 127 127", "Reading 0 0")
 	metrics[n-1].ID = "replacement"
@@ -255,10 +271,10 @@ func BenchmarkWorkingBarMissingReadings(b *testing.B) {
 	}
 	for _, n := range []int{3, len(missing)} {
 		b.Run(strconv.Itoa(n), func(b *testing.B) {
-			o := working.BarOptions{Visible: true, ReduceMotion: true, Status: "Ready"}
-			o.Snapshot.Metrics = metrics
-			o.IDs = missing[:n]
-			tt := newWindow(b, func() { working.WorkingBar(o) }, 230, 60)
+			d := working.BarData{Visible: true, Status: "Ready", Snapshot: working.MetricsSnapshot{Metrics: metrics}}
+			tt := newWindow(b, func() {
+				working.WorkingBar(barData(d), working.BarOptions{MetricsOptions: working.MetricsOptions{IDs: missing[:n]}})
+			}, 230, 60, testkit.WithReduceMotion(true))
 			tt.Frame()
 			requireWorkingReadings(b, tt)
 			b.ReportAllocs()
@@ -292,12 +308,14 @@ func TestWorkingBarNarrowCompressesDetailsBeforeTruncatingStatus(t *testing.T) {
 				measuredStatus = ui.Current().ShapeText("Completed", st.Of(st.FontSize(theme.TokensOf().Peek().Typography.Body), st.FontWeight(500)), 0).Width
 				measuredDetail = ui.Current().ShapeText("Details", st.Of(st.FontSize(theme.TokensOf().Peek().Typography.Caption), st.FontWeight(400)), 0).Width
 				ui.Column().Style(st.Width(widthValue)).Children(func() {
-					working.WorkingBar(working.BarOptions{
+					working.WorkingBar(barData(working.BarData{
 						Visible:         true,
-						Docked:          true,
 						Execution:       working.ExecutionCompleted,
 						AnimateActivity: false,
-						ReduceMotion:    true,
+						Snapshot:        snap,
+						Slot:            ref,
+					}), working.BarOptions{
+						Docked: true,
 						Trailing: func() {
 							for _, item := range []struct {
 								key string
@@ -307,13 +325,11 @@ func TestWorkingBarNarrowCompressesDetailsBeforeTruncatingStatus(t *testing.T) {
 							}
 						},
 						MetricsOptions: working.MetricsOptions{
-							Snapshot: snap,
-							Slot:     ref,
-							IDs:      []string{"elapsed", "total"},
+							IDs: []string{"elapsed", "total"},
 						},
 					})
 				})
-			}, 760, 260)
+			}, 760, 260, testkit.WithReduceMotion(true))
 			tt.SetDirection(dir)
 			tt.SetLocale("en")
 			tt.Frame()

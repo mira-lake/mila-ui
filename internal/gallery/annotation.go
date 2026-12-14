@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/annotation"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -116,7 +117,7 @@ func renderAnnotation(d *annotationDemo, preview bool) {
 	c := ui.Current()
 	if preview {
 		ui.ScrollView().Key("excerpt").Style(style.Width(style.Fill), style.MaxHeight(150)).Children(func() {
-			annotation.Reader(&d.Notes, nil, annotation.ReaderOptions{DocumentFunc: d.Document.Get, ReadOnly: true, FontSize: 13})
+			annotation.Reader(&d.Notes, d.Document.Get, annotation.ReaderOptions{ReadOnly: prop.True, FontSize: 13})
 		})
 		ui.Text(galleryText(c.Locale(), "annotationExcerpt")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		return
@@ -135,9 +136,9 @@ func renderAnnotation(d *annotationDemo, preview bool) {
 			return style.Of(style.Padding(padding), style.Radius(tok.Radius.Card), style.Background(tok.Surface.Base))
 		}))
 		doc.Children(func() {
-			annotation.Reader(&d.Notes, nil, annotation.ReaderOptions{DocumentFunc: d.Document.Get, Embedded: d.Embedded, Label: galleryText(c.Locale(), "annotationDocumentLabel")})
+			annotation.Reader(&d.Notes, d.Document.Get, annotation.ReaderOptions{Embedded: d.Embedded, Label: prop.Str(galleryText(c.Locale(), "annotationDocumentLabel"))})
 		})
-		annotation.Review(&d.Notes, nil, annotation.ReviewOptions{DocumentFunc: d.Document.Get, OnSubmit: func(feedback annotation.Feedback) {
+		annotation.Review(&d.Notes, d.Document.Get, annotation.ReviewOptions{OnSubmit: func(feedback annotation.Feedback) {
 			d.Receipt.Set(galleryText(c.Locale(), "annotationCollected", map[string]any{"count": len(feedback.Notes)}))
 		}})
 	})

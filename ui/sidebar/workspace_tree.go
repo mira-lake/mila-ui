@@ -1,6 +1,8 @@
 package sidebar
 
 import (
+	"weak"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/sidebarcore"
@@ -8,9 +10,44 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+// WorkspaceState retains per-instance command state for one mounted
+// [WorkspaceTree]. A zero WorkspaceState is ready to use; callers may pass nil
+// when programmatic reveal commands are unnecessary.
+type WorkspaceState struct {
+	revealID    string
+	revealSeq   uint64
+	consumedSeq uint64
+	sig         *ui.Signal[uint64]
+}
+
+func (st *WorkspaceState) ensureSig() *ui.Signal[uint64] {
+	if st.sig == nil {
+		st.sig = ui.NewSignal(st.revealSeq)
+	}
+	return st.sig
+}
+
+// Reveal requests expanding collapsed ancestors and scrolling the targeted
+// worktree or session row into view once, optionally playing a one-shot reveal
+// highlight when WorkspaceTreeOptions.RevealHighlight is true. Calling Reveal
+// before mount stores the request for the next mount; repeated calls with the
+// same id re-trigger reveal, and a missing target is consumed without
+// lingering. Safe to call on nil or outside a window.
+func (st *WorkspaceState) Reveal(id string) {
+	if st == nil {
+		return
+	}
+	st.revealID = id
+	st.revealSeq++
+	if st.sig != nil {
+		st.sig.Set(st.revealSeq)
+	}
+}
 
 // WorkspaceProject describes one top-level collapsible project header in a
 // [WorkspaceTree]. Git projects populate Worktrees (placing their primary
@@ -92,13 +129,11 @@ const (
 
 // WorkspaceTreeOptions configures [WorkspaceTree] presentation, disclosure,
 // dynamic change animations, and row-level callbacks. Callers retain project
-// slices, Scroll state, selection, and per-row action state.
+// slices, Scroll state, selection, and per-row action state. Disable the tree
+// by chaining Element.Disabled on the returned element or an ancestor.
 type WorkspaceTreeOptions struct {
-	// SourceID scopes retained rows, focus, pending drops and overlays. Change
-	// it when replacing a workspace with another that may reuse the same IDs.
-	SourceID   string
-	Label      string
-	SelectedID string
+	Label      prop.Text
+	SelectedID prop.Text
 	// ShowWorktrees switches between flattened 2-level sessions (the zero value,
 	// Project -> Session, attaching a compact worktree icon badge to standalone
 	// worktree sessions) and a 3-level Git worktree tree (Project -> Worktree ->
@@ -128,8 +163,8 @@ type WorkspaceTreeOptions struct {
 	Jump WorkspaceJumpOptions
 	// WorktreePeek configures the hold-modifier worktree summary perspective
 	// spotlight (default ui.Alt|ui.Shift). Holding Modifier highlights every
-	// worktree with its folded [>_ N][• N][● N] summary while dimming child
-	// sessions into a quiet desaturated backdrop.
+	// worktree with its folded summary while dimming child sessions into a
+	// quiet desaturated backdrop.
 	WorktreePeek WorkspaceWorktreePeekOptions
 	// HideWorktreeGuides omits the subtle vertical hairline connecting an
 	// expanded worktree to its child sessions.
@@ -139,23 +174,16 @@ type WorkspaceTreeOptions struct {
 	// true and at least one worktree under a project provides a non-empty Node.
 	HideWorktreeNodes bool
 	AnimateChanges    bool
-	ReduceMotion      bool
-	Disabled          bool
 	// DisableReorder disables pointer drag-to-reorder across all hierarchy
 	// levels (for example while search or facet filtering is active).
-	DisableReorder bool
+	DisableReorder prop.Bool
 	ContentPadding [4]float32
 	Scroll         *ui.ScrollState
-	// RevealID and RevealSeq optionally expand collapsed ancestors and scroll
-	// a newly inserted or targeted worktree or session row into view once
-	// whenever RevealSeq advances.
-	RevealID  string
-	RevealSeq uint64
 	// RevealHighlight optionally plays a one-shot soft reveal sweep across the
-	// targeted worktree or session row when RevealSeq advances (zero value is
-	// false). Suppressed when reduced motion, disabled state, or a hidden
-	// window applies, or when RevealID is absent from the rendered projects.
-	RevealHighlight bool
+	// targeted worktree or session row when [WorkspaceState.Reveal] fires.
+	// Suppressed when reduced motion, disabled state, or a hidden window applies,
+	// or when the targeted ID is absent from the rendered projects.
+	RevealHighlight prop.Bool
 	Header          func()
 	Footer          func()
 
@@ -178,10 +206,9 @@ type WorkspaceTreeOptions struct {
 	// Use RowAction or StyleRowAction to coordinate visibility with the row.
 	OnProjectTail func(project WorkspaceProject, row ui.Element)
 	// OnWorktreeTail builds optional quiet right-edge actions revealed on
-	// worktree row hover or keyboard focus (for example "[Open workspace] [+]"),
-	// laid out in a right-aligned row so the rightmost primary action aligns
-	// vertically with project and session rows. Style the controls with RowAction
-	// or StyleRowAction.
+	// worktree row hover or keyboard focus, laid out in a right-aligned row so
+	// the rightmost primary action aligns vertically with project and session
+	// rows. Style the controls with RowAction or StyleRowAction.
 	OnWorktreeTail func(project WorkspaceProject, wt WorkspaceWorktree, row ui.Element)
 	// OnSessionTail builds an optional primary tail action (such as an archive
 	// UndoButton) that replaces the resting 28-DIP status slot on hover, focus,
@@ -268,20 +295,25 @@ func workspaceWorktreeOpen(w *WorkspaceWorktree) *bool {
 // 3-level tree with flat sibling worktrees above compactly indented sessions.
 // Above 48 visible rows, WorkspaceTree virtualizes the viewport and applies
 // row changes immediately regardless of WorkspaceTreeOptions.AnimateChanges.
-func WorkspaceTree(projects []WorkspaceProject, o WorkspaceTreeOptions) ui.Element {
-	return WorkspaceTreeFunc(func() ([]WorkspaceProject, WorkspaceTreeOptions) { return projects, o })
+// Static slices remain borrowed for disclosure writeback; pass a reactive
+// reader or closure for live project updates. A nil state uses local state
+// scoped to the mounted tree lifetime.
+func WorkspaceTree[V ui.ListValue[WorkspaceProject]](state *WorkspaceState, projects V, o WorkspaceTreeOptions) ui.Element {
+	list := readers.SplitList[WorkspaceProject](projects)
+	return mountWorkspaceTree(state, list.Getter(), o)
 }
 
 type workspaceSource struct {
 	projects workspaceTreeAdapter
-	o        WorkspaceTreeOptions
 }
 
 type workspaceView struct {
-	ctx              *ui.Context
+	ctx              weak.Pointer[ui.Context]
+	state            *WorkspaceState
+	o                WorkspaceTreeOptions
 	source           *ui.Memo[*workspaceSource]
 	model            *ui.Signal[*workspaceModel]
-	changed          *ui.Signal[struct{}]
+	changed          *ui.Signal[uint64]
 	rows             map[sidebarcore.NodeID]*workspaceRow
 	tree, scroller   ui.Element
 	scroll           *ui.ScrollState
@@ -289,10 +321,11 @@ type workspaceView struct {
 	predicted        *ui.Signal[*float32]
 	visible, reduced ui.Reader[bool]
 	tokens           ui.Reader[*theme.Tokens]
-	disabled         func() bool
+	disReader        ui.Reader[bool]
+	disabledSync     func() bool
 	focused          *ui.Signal[sidebarcore.NodeID]
 	pendingFocus     sidebarcore.NodeID
-	focusLocation    ui.Reader[sidebarcore.VirtualPlan]
+	focusLocation    *ui.Memo[*sidebarcore.VirtualPlan]
 	lastIndex        int
 	mode             *ui.Signal[workspaceSpotlightMode]
 	drag             workspaceDrag
@@ -300,77 +333,97 @@ type workspaceView struct {
 	sweepID          sidebarcore.NodeID
 	sweepStart       bool
 	sweepLoop        *ui.FrameLoop
-	sourceID         string
+	lastWindow       *windowSnap
 	alive            bool
 }
 
-// WorkspaceTreeFunc follows signals read by source. Return retained slices
-// for disclosure writeback. Publish host edits with a signal read by source.
-// Slot builders mount once per row and can read their own reactive data.
-func WorkspaceTreeFunc(source func() ([]WorkspaceProject, WorkspaceTreeOptions)) ui.Element {
-	changed := ui.NewSignal(struct{}{}).OwnedWrite()
-	src := ui.NewMemo(func() *workspaceSource { changed.Get(); projects, o := source(); return &workspaceSource{projects, o} })
+func mountWorkspaceTree(state *WorkspaceState, readProjects func() []WorkspaceProject, o WorkspaceTreeOptions) ui.Element {
+	if state == nil {
+		state = new(WorkspaceState)
+	}
+	state.ensureSig()
+	changed := ui.NewSignal[uint64](0).OwnedWrite()
+	src := ui.NewMemo(func() *workspaceSource {
+		changed.Get()
+		return &workspaceSource{projects: readProjects()}
+	})
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip))
-	root.Children(func() {
-		mount.Keyed(func() paneKey { o := src.Get().o; return paneKey{o.SourceID, o.Scroll} }, func(key paneKey) {
-			v := &workspaceView{ctx: ui.Current(), source: src, sourceID: key.source, changed: changed, alive: true,
-				scroll: key.scroll, rows: make(map[sidebarcore.NodeID]*workspaceRow),
-				focused: ui.NewSignal(sidebarcore.NodeID{}).OwnedWrite(), mode: ui.NewSignal(workspaceSpotlightNone).OwnedWrite(),
-				model: ui.NewSignal[*workspaceModel](nil).OwnedWrite()}
-			ui.OnCleanup(func() { v.alive = false })
-			if v.scroll == nil {
-				v.scroll = ui.NewScrollState()
+	tokens := paintutil.ObserveTheme(root)
+	disReader, disSync := observeHostDisabled(root)
+	scroll := o.Scroll
+	if scroll == nil {
+		scroll = ui.NewScrollState()
+	}
+
+	v := &workspaceView{
+		ctx:          weak.Make(ui.Current()),
+		state:        state,
+		o:            o,
+		source:       src,
+		changed:      changed,
+		alive:        true,
+		scroll:       scroll,
+		rows:         make(map[sidebarcore.NodeID]*workspaceRow),
+		tokens:       tokens,
+		disReader:    disReader,
+		disabledSync: disSync,
+		reduced:      motion.Reduced(false),
+		focused:      ui.NewSignal(sidebarcore.NodeID{}).OwnedWrite(),
+		mode:         ui.NewSignal(workspaceSpotlightNone).OwnedWrite(),
+		model:        ui.NewSignal[*workspaceModel](nil).OwnedWrite(),
+	}
+	ui.OnCleanup(func() {
+		v.alive = false
+		v.ctx = weak.Pointer[ui.Context]{}
+		v.tree = ui.Element{}
+		v.scroller = ui.Element{}
+		clear(v.rows)
+	})
+	v.visible = root.InView(ui.InViewOptions{})
+
+	pad := workspacePadding(o)
+	mountTreePane(root, v.scroll, o.Header, o.Footer, s.Padding(pad[0], pad[1], pad[2], pad[3]), func(scroller ui.Element) {
+		v.scroller = scroller
+		v.viewport = v.scroller.Size()
+		v.predicted = ui.NewSignal[*float32](nil).OwnedWrite()
+		ui.Watch(v.scroll.Y, func(y, prev float32) {
+			if y != prev {
+				v.predicted.Set(nil)
 			}
-			v.reduced = motion.Reduced(func() bool { return src.Get().o.ReduceMotion })
-			inner := ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0)).Disabled(func() bool { return src.Get().o.Disabled })
-			probe := paintutil.NewHostProbe(false, nil, nil)
-			probe.Attach(inner)
-			v.disabled, v.tokens = probe.IsDisabledSync, probe.Tokens()
-			v.visible = inner.InView(ui.InViewOptions{})
-			o := src.Peek().o
-			inner.Children(func() {
-				paneSlot(o.Header)
-				v.scroller = ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Dynamic(func() s.Attr {
-					pad := workspacePadding(src.Get().o)
-					return s.Padding(pad[0], pad[1], pad[2], pad[3])
-				})).ScrollbarInsets(s.Pad(4, 0, 4, 0)).TrackScroll(v.scroll)
-				v.viewport = v.scroller.Size()
-				v.predicted = ui.NewSignal[*float32](nil).OwnedWrite()
-				ui.Watch(v.scroll.Y, func(y, prev float32) {
-					if y != prev {
-						v.predicted.Set(nil)
-					}
-				})
-				v.scroller.Children(func() {
-					v.tree = ui.Column().Role(ui.RoleTree).Label(func() string { return src.Get().o.Label }).FocusGroup(ui.Vertical).Style(s.Width(s.Fill), s.NoShrink(true), s.MinWidth(0))
-					v.bindDrag()
-					v.bindSpotlight()
-					v.focusLocation = readers.Memo(func() sidebarcore.VirtualPlan {
-						m := v.model.Get()
-						focus := v.focused.Get()
-						if !focus.Valid() || m == nil {
-							return sidebarcore.VirtualPlan{}
+		})
+		v.scroller.Children(func() {
+			v.tree = ui.Column().Role(ui.RoleTree).FocusGroup(ui.Vertical).Style(s.Width(s.Fill), s.NoShrink(true), s.MinWidth(0))
+			if o.Label != nil {
+				v.tree.Label(o.Label)
+			}
+			v.bindDrag()
+			v.bindSpotlight()
+			v.focusLocation = ui.NewMemoFunc(func() *sidebarcore.VirtualPlan {
+				m := v.model.Get()
+				focus := v.focused.Get()
+				if !focus.Valid() || m == nil {
+					return &sidebarcore.VirtualPlan{}
+				}
+				plan := sidebarcore.InspectVirtualTree(m.src.projects, false, v.o.ShowWorktrees, workspaceLayoutMetrics, nil, "", focus, sidebarcore.NodeID{})
+				return &plan
+			}, nil)
+			v.bindModel()
+			v.tree.Children(func() {
+				window := ui.NewMemo(func() *windowSnap { return v.window() })
+				mount.ForStrings(func() []string { return window.Get().keys }, func(k string) {
+					// During an exit animation the row still reads its last published slot.
+					var last *workspaceSlot
+					slot := ui.NewMemoFunc(func() *workspaceSlot {
+						snap := window.Get()
+						if i, ok := snap.byKey[k]; ok {
+							last = &snap.slots[i]
 						}
-						return sidebarcore.InspectVirtualTree(m.src.projects, m.src.o.Disabled, m.src.o.ShowWorktrees, workspaceLayoutMetrics, nil, "", focus, sidebarcore.NodeID{})
+						return last
+					}, func(a, b *workspaceSlot) bool {
+						return a == b || (a != nil && b != nil && *a == *b)
 					})
-					v.bindModel()
-					v.tree.Children(func() {
-						window := ui.NewMemo(v.window)
-						ui.For(func() []string { return window.Get().keys }, func(k string) string { return k }, func(k string) {
-							// During an exit animation the row still reads its last published slot.
-							var last workspaceSlot
-							slot := readers.Memo(func() workspaceSlot {
-								snap := window.Get()
-								if i, ok := snap.byKey[k]; ok {
-									last = snap.slots[i]
-								}
-								return last
-							})
-							v.mount(k, slot)
-						})
-					})
+					v.mount(k, slot)
 				})
-				paneSlot(o.Footer)
 			})
 		})
 	})
@@ -378,11 +431,12 @@ func WorkspaceTreeFunc(source func() ([]WorkspaceProject, WorkspaceTreeOptions))
 }
 
 func (v *workspaceView) blocked() bool {
-	if !v.alive || v.disabled() || ui.Current().WindowHidden().Peek() {
+	c := v.ctx.Value()
+	if !v.alive || c == nil || v.disabledSync() || c.WindowHidden().Peek() {
 		return true
 	}
 	src := v.source.Peek()
-	return src.o.Disabled || src.o.SourceID != v.sourceID || v.model.Peek() == nil || v.model.Peek().src != src
+	return v.model.Peek() == nil || v.model.Peek().src != src
 }
 
 func workspacePadding(o WorkspaceTreeOptions) [4]float32 {

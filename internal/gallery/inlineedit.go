@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/inlineedit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
@@ -362,11 +363,10 @@ func renderInlineEdit(d *inlineEditDemo, preview bool) {
 	})
 	msg := func(key string) func() string { return func() string { return galleryText(c.Locale(), key) } }
 	options := inlineedit.Options{
-		TextFunc:        d.Text.Get,
-		DescriptionFunc: msg("inlineEditBody"),
-		Embedded:        d.Embedded,
-		ReadOnly:        preview,
-		OnRequest:       d.request,
+		Description: msg("inlineEditBody"),
+		Embedded:    d.Embedded,
+		ReadOnly:    prop.Flag(preview),
+		OnRequest:   d.request,
 		OnCancel: func(r inlineedit.Request) {
 			if p := d.Pending.Peek(); p != nil && p.Request.ID == r.ID {
 				d.Pending.Set(nil)
@@ -384,7 +384,7 @@ func renderInlineEdit(d *inlineEditDemo, preview bool) {
 		},
 	}
 	if preview {
-		ui.ScrollView().Key("excerpt").Style(style.Width(style.Fill), style.MaxHeight(145)).Children(func() { inlineedit.View(&d.Edit, options) })
+		ui.ScrollView().Key("excerpt").Style(style.Width(style.Fill), style.MaxHeight(145)).Children(func() { inlineedit.View(&d.Edit, d.Text.Get, options) })
 		ui.Text(msg("inlineEditExcerpt")).Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
 		return
 	}
@@ -445,7 +445,7 @@ func renderInlineEdit(d *inlineEditDemo, preview bool) {
 			mount.Keyed(d.placement, func(placement inlineedit.BarPlacement) {
 				o := options
 				o.Placement = placement
-				inlineedit.View(&d.Edit, o)
+				inlineedit.View(&d.Edit, d.Text.Get, o)
 			})
 		})
 	})
@@ -497,8 +497,8 @@ func inlineEditUsage(d *inlineEditDemo) string {
 			}
 		}
 		return setup + fmt.Sprintf(`// In View:
-inlineedit.View(&edit, inlineedit.Options{
-    TextFunc: document.Get, Embedded: %t,%s
+inlineedit.View(&edit, document.Get, inlineedit.Options{
+    Embedded: %t,%s
     OnRequest: requestRewrite, // Host schedules the model or stream.
     OnCancel: cancelRewrite,   // Host cancels this exact Request.
     OnAccept: func(change inlineedit.Change) {

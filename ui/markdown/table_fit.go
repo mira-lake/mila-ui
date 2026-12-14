@@ -5,9 +5,9 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/egoist/mygo/ui"
 	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
-	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 type tableViewport struct {
@@ -15,16 +15,17 @@ type tableViewport struct {
 	rail, scrollbar        bool
 }
 
-func (d *readerBodyDeps) tableViewport(hostWidth float32, overflow bool) tableViewport {
+func resolveTableViewport(c *ui.Context, hostWidth float32, bounded, rail, overflow bool) tableViewport {
 	// Before first layout only the window can supply a provisional width.
 	// Once the host reports its own width, window resizes need no subscription.
-	v := tableViewport{hostWidth: hostWidth}
-	if hostWidth <= 0 {
-		v.windowWidth = d.c.Size().Get().Width
+	v := tableViewport{
+		hostWidth: hostWidth,
+		rail:      rail,
+		scrollbar: bounded && overflow,
 	}
-	bounded := uimath.FiniteNonNegative(d.readHeight()) > 0
-	v.rail = d.readFocusRail()
-	v.scrollbar = bounded && overflow
+	if hostWidth <= 0 {
+		v.windowWidth = c.Size().Get().Width
+	}
 	return v
 }
 

@@ -3,6 +3,7 @@ package workbench
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -55,9 +56,21 @@ func (s *State) renderSidebarStageContent(locale string, leftBg style.Color, red
 				return style.Of(style.Width(style.Fill), style.Height(treeHeight), style.MinWidth(0), style.Radius(tok.Radius.Control), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Hairline), style.Overflow(style.Clip))
 			}))
 			frame.Style(settingsBackground(leftBg, true)).Children(func() {
-				sidebar.WorkspaceTreeFunc(func() ([]sidebar.WorkspaceProject, sidebar.WorkspaceTreeOptions) {
-					return st.sidebarDemoProjects, s.sidebarPreviewOptions(locale, reduced)
-				}).Key("stage-live-tree").Style(style.Width(style.Fill), style.Height(style.Fill))
+				var ws sidebar.WorkspaceState
+				if st.sidebarRevealSeq.Peek() > 0 {
+					ws.Reveal("demo-sess-review")
+				}
+				ui.Watch(st.sidebarRevealSeq.Get, func(seq, _ uint64) {
+					if seq > 0 {
+						ws.Reveal("demo-sess-review")
+					}
+				})
+				wbWithReduced(reduced, func() {
+					ui.DynamicOn(func() sidebarPreviewDisplayConfig { return s.sidebarPreviewConfig() }, func(cfg sidebarPreviewDisplayConfig) {
+						sidebar.WorkspaceTree(&ws, st.sidebarDemoProjects, s.sidebarPreviewOptions(locale, reduced, cfg)).
+							Key("stage-live-tree").Style(style.Width(style.Fill), style.Height(style.Fill))
+					})
+				}, style.Width(style.Fill), style.Height(style.Fill))
 			})
 		})
 		// Contextual callout when inspecting HoverCard toggle so the user sees what it controls.
@@ -97,7 +110,15 @@ func (s *State) renderSidebarStageContent(locale string, leftBg style.Color, red
 	ui.Column().Key("stage-pane-body").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(renderInner)
 }
 
-func (s *State) sidebarPreviewOptions(locale string, reduced bool) sidebar.WorkspaceTreeOptions {
+type sidebarPreviewDisplayConfig struct {
+	showWorktrees bool
+	showNodes     bool
+	showGuides    bool
+	showWorkers   bool
+	runtimeMode   sidebar.RuntimeTagMode
+}
+
+func (s *State) sidebarPreviewConfig() sidebarPreviewDisplayConfig {
 	s.observeWorkspace()
 	st := &s.settings.iface
 	topic := st.sidebarTopic.Get()
@@ -139,37 +160,56 @@ func (s *State) sidebarPreviewOptions(locale string, reduced bool) sidebar.Works
 			}
 		}
 	}
+	return sidebarPreviewDisplayConfig{
+		showWorktrees: showWorktrees,
+		showNodes:     showNodes,
+		showGuides:    showGuides,
+		showWorkers:   showWorkers,
+		runtimeMode:   runtimeMode,
+	}
+}
 
-	jumpActive := !s.uiPrefs.sidebarJumpDisabled && topic == ifaceTopicJump &&
-		(reduced || !playing || inPulseWindow)
-	peekActive := !s.uiPrefs.sidebarWorktreePeekDisabled && showWorktrees &&
-		topic == ifaceTopicWorktreePeek &&
-		(reduced || !playing || inPulseWindow)
+func (s *State) sidebarPreviewOptions(locale string, reduced bool, cfg sidebarPreviewDisplayConfig) sidebar.WorkspaceTreeOptions {
+	st := &s.settings.iface
+	jumpActive := func() bool {
+		s.observeWorkspace()
+		topic := st.sidebarTopic.Get()
+		run := st.sidebarDemo.run.Get()
+		playing := run != nil
+		inPulseWindow := playing && run.pulse.Get()
+		return !s.uiPrefs.sidebarJumpDisabled && topic == ifaceTopicJump && (reduced || !playing || inPulseWindow)
+	}
+	peekActive := func() bool {
+		s.observeWorkspace()
+		topic := st.sidebarTopic.Get()
+		run := st.sidebarDemo.run.Get()
+		playing := run != nil
+		inPulseWindow := playing && run.pulse.Get()
+		return !s.uiPrefs.sidebarWorktreePeekDisabled && cfg.showWorktrees &&
+			topic == ifaceTopicWorktreePeek && (reduced || !playing || inPulseWindow)
+	}
 
 	return sidebar.WorkspaceTreeOptions{
-		Label:              wbText(locale, "侧栏实时预览", "Live sidebar preview"),
-		SelectedID:         "demo-sess-shell",
-		ShowWorktrees:      showWorktrees,
-		RuntimeTagMode:     runtimeMode,
-		HideWorkerBadges:   !showWorkers,
-		HideWorktreeGuides: !showGuides,
-		HideWorktreeNodes:  !showNodes,
+		Label:              wbProp(locale, "侧栏实时预览", "Live sidebar preview"),
+		SelectedID:         prop.Str("demo-sess-shell"),
+		ShowWorktrees:      cfg.showWorktrees,
+		RuntimeTagMode:     cfg.runtimeMode,
+		HideWorkerBadges:   !cfg.showWorkers,
+		HideWorktreeGuides: !cfg.showGuides,
+		HideWorktreeNodes:  !cfg.showNodes,
 		Jump: sidebar.WorkspaceJumpOptions{
-			Enabled:     !s.uiPrefs.sidebarJumpDisabled,
+			Enabled:     func() bool { s.observeWorkspace(); return !s.uiPrefs.sidebarJumpDisabled },
 			Modifier:    ui.Alt,
 			ForceActive: jumpActive,
 		},
 		WorktreePeek: sidebar.WorkspaceWorktreePeekOptions{
-			Enabled:     !s.uiPrefs.sidebarWorktreePeekDisabled,
+			Enabled:     func() bool { s.observeWorkspace(); return !s.uiPrefs.sidebarWorktreePeekDisabled },
 			Modifier:    ui.Alt | ui.Shift,
 			ForceActive: peekActive,
 		},
-		RevealID:        "demo-sess-review",
-		RevealSeq:       st.sidebarRevealSeq.Get(),
-		RevealHighlight: s.nav.prefs.RevealHighlight(),
+		RevealHighlight: func() bool { s.observeWorkspace(); return s.nav.prefs.RevealHighlight() },
 		AnimateChanges:  !reduced,
-		DisableReorder:  true,
-		ReduceMotion:    reduced,
+		DisableReorder:  prop.True,
 		Scroll:          st.sidebarDemoScroll,
 		ContentPadding:  [4]float32{6, 6, 8, 6},
 	}

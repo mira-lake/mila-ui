@@ -190,14 +190,16 @@ func renderChangeFileSection(
 			entry.state.OnLineSelection = nil
 		}
 
-		diffviewer.DiffViewer(&entry.state, diffviewer.Options{
-			Title:            file.Path,
-			Height:           diffHeight,
-			HideHeader:       true,
-			HideStatus:       true,
-			Frameless:        true,
-			ShowScopeContext: true, ReduceMotion: reduced,
-		}).Key("diff")
+		withPanelReduced(reduced, func() {
+			diffviewer.DiffViewer(&entry.state, diffviewer.Options{
+				Title:            prop.Str(file.Path),
+				Height:           diffHeight,
+				HideHeader:       true,
+				HideStatus:       true,
+				Frameless:        true,
+				ShowScopeContext: true,
+			}).Key("diff")
+		}, s.Width(s.Fill), s.MinWidth(0))
 
 		if state.pendingScrollLine <= 0 || state.pendingScrollFileKey != fileKey {
 			return
@@ -335,7 +337,7 @@ func renderStickyFileHeader(
 			})
 
 			ui.Row().Key("stats-slot").Style(s.MinWidth(statsColWidth), s.NoShrink(true), s.Align(s.Center), s.Justify(s.End)).Children(func() {
-				diffviewer.DiffStats(changeFileStatsOptions(capturedFile)).Key("stats").Style(s.NoShrink(true))
+				diffviewer.DiffStats(changeFileDiffCounts(capturedFile), changeFileStatsOptions()).Key("stats").Style(s.NoShrink(true))
 			})
 
 			renderChangeViewedButton(capturedFile.Path, viewedTip, viewed, headerBg, reduced, toggleViewed)
@@ -585,18 +587,19 @@ func renderFileNoticeRow(message, filePath string, onOpen func(string), reduced 
 	}).Key("notice").Style(s.Width(s.Fill)).Style(s.Height(changesNoticeRowHeight)).Style(s.Justify(s.SpaceBetween)).Style(s.Padding(0, theme.SpaceGroup)).Style(s.Gap(theme.SpaceInline)).Style(s.Background(tok.Surface.Canvas))
 }
 
-func changeFileStatsOptions(file ChangeFile) diffviewer.DiffStatsOptions {
+func changeFileDiffCounts(file ChangeFile) diffviewer.DiffCounts {
 	if file.Kind == ChangeFileBinary {
-		return diffviewer.DiffStatsOptions{
-			Status:   diffviewer.StatsBinary,
-			Variant:  diffviewer.StatsNumbers,
-			OmitZero: true,
-		}
+		return diffviewer.DiffCounts{Status: diffviewer.StatsBinary}
 	}
+	return diffviewer.DiffCounts{
+		Added:   file.Added,
+		Deleted: file.Deleted,
+		Status:  diffviewer.StatsComplete,
+	}
+}
+
+func changeFileStatsOptions() diffviewer.DiffStatsOptions {
 	return diffviewer.DiffStatsOptions{
-		Added:    file.Added,
-		Deleted:  file.Deleted,
-		Status:   diffviewer.StatsComplete,
 		Variant:  diffviewer.StatsNumbers,
 		OmitZero: true,
 	}

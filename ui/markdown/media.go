@@ -19,18 +19,34 @@ import (
 
 // MediaRef identifies one original occurrence, not a filename or shared asset.
 // Window must include the caller's window incarnation, even if names are reused.
-type MediaRef struct{ Window, Target, Message, Position string }
+type MediaRef struct {
+	// Window identifies the caller's window incarnation.
+	Window string
+	// Target identifies the owning conversation, document, or view target.
+	Target string
+	// Message identifies the message or block containing the media occurrence.
+	Message string
+	// Position distinguishes multiple occurrences within the same message.
+	Position string
+}
 
 // MediaAvailability describes content independently of action capabilities.
 type MediaAvailability int
 
 const (
+	// MediaReady reports that media content is ready for display or download.
 	MediaReady MediaAvailability = iota
+	// MediaLoading reports that media content is currently loading.
 	MediaLoading
+	// MediaMissing reports that the referenced media object could not be found.
 	MediaMissing
+	// MediaFailed reports that loading the referenced media object failed.
 	MediaFailed
+	// MediaDenied reports that access to the referenced media object was denied.
 	MediaDenied
+	// MediaUnsupported reports that the media format cannot be previewed.
 	MediaUnsupported
+	// MediaPartial reports that only a subset or preview of the media is loaded.
 	MediaPartial
 )
 
@@ -38,11 +54,24 @@ const (
 // and Source are exact readable caller text; an unknown size is not zero.
 // Preview and OnDownload are independent, explicit capabilities.
 type MediaItem struct {
-	Ref                            MediaRef
-	Name, Metadata, Source, Detail string
-	Availability                   MediaAvailability
-	Picture                        *ui.Bitmap
-	Preview, OnDownload            func(MediaRef)
+	// Ref uniquely identifies this media occurrence.
+	Ref MediaRef
+	// Name is the display name shown in the card and preview header.
+	Name string
+	// Metadata is optional readable metadata (such as dimensions or byte size).
+	Metadata string
+	// Source is optional readable provenance or path text.
+	Source string
+	// Detail is optional supplementary status or error detail text.
+	Detail string
+	// Availability reports the current loading or readiness state.
+	Availability MediaAvailability
+	// Picture holds the decoded bitmap when available for thumbnail and preview rendering.
+	Picture *ui.Bitmap
+	// Preview is invoked when the user explicitly requests opening a full preview.
+	Preview func(MediaRef)
+	// OnDownload is invoked when the user explicitly requests downloading the media.
+	OnDownload func(MediaRef)
 }
 
 func mediaStatusText(c *ui.Context, item MediaItem) string {
@@ -74,9 +103,9 @@ func mediaStatusText(c *ui.Context, item MediaItem) string {
 func MediaCard(item MediaItem) ui.Element {
 	c := ui.Current()
 	card := surfacepkg.Card(surfacepkg.CardMedia).Style(s.MinWidth(0))
-	probe := paintutil.ObserveHost(card)
-	tokens := probe.Tokens().WithPreferences(c)
-	isDisabledNow := probe.IsDisabledSync
+	tokens := paintutil.ObserveTheme(card)
+	dis := watchDisabled(card)
+	isDisabledNow := func() bool { return dis.sync() }
 
 	card.Children(func() {
 		ui.Row().Style(s.Gap(theme.SpaceControl), s.Align(s.Center)).Children(func() {
@@ -95,12 +124,12 @@ func MediaCard(item MediaItem) ui.Element {
 				if item.Preview != nil {
 					previewFn := item.Preview
 					ref := item.Ref
-					attachClickGuard(thumb, isDisabledNow, nil, func() {
+					bindGuardedClick(thumb, isDisabledNow, nil, func() {
 						previewFn(ref)
 					})
 				}
 			} else {
-				ui.Text(localized(c, "mediaFile")).Style(
+				ui.Text(i18n.Live(c, "mediaFile")).Style(
 					s.Width(48),
 					paintutil.Caption(tokens),
 				)
@@ -115,7 +144,7 @@ func MediaCard(item MediaItem) ui.Element {
 					Label(func() string {
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "mediaFullName", map[string]any{"name": item.Name})
 					})
-				attachClickGuard(nameBtn, isDisabledNow, nil, func() {
+				bindGuardedClick(nameBtn, isDisabledNow, nil, func() {
 					fullOpen.Set(!fullOpen.Peek())
 				})
 				nameInView := nameBtn.InView(ui.InViewOptions{})
@@ -138,25 +167,25 @@ func MediaCard(item MediaItem) ui.Element {
 
 		button.ActionGroup().Children(func() {
 			previewBtn := button.Button(
-				localized(c, "mediaPreview"),
+				i18n.Live(c, "mediaPreview"),
 				button.Options{Style: button.Style{}},
 			).Disabled(item.Preview == nil).Key("preview")
 			if item.Preview != nil {
 				previewFn := item.Preview
 				ref := item.Ref
-				attachClickGuard(previewBtn, isDisabledNow, nil, func() {
+				bindGuardedClick(previewBtn, isDisabledNow, nil, func() {
 					previewFn(ref)
 				})
 			}
 
 			downloadBtn := button.Button(
-				localized(c, "mediaDownload"),
+				i18n.Live(c, "mediaDownload"),
 				button.Options{Style: button.Style{}},
 			).Disabled(item.OnDownload == nil).Key("download")
 			if item.OnDownload != nil {
 				downloadFn := item.OnDownload
 				ref := item.Ref
-				attachClickGuard(downloadBtn, isDisabledNow, nil, func() {
+				bindGuardedClick(downloadBtn, isDisabledNow, nil, func() {
 					downloadFn(ref)
 				})
 			}
@@ -168,7 +197,9 @@ func MediaCard(item MediaItem) ui.Element {
 
 // MediaRequest is a frozen opening identity. Compare the whole token on reply.
 type MediaRequest struct {
-	Ref        MediaRef
+	// Ref is the media occurrence identity captured when the preview opened.
+	Ref MediaRef
+	// Generation is a monotonic token distinguishing successive openings.
 	Generation uint64
 }
 
@@ -344,27 +375,41 @@ func ImagePreviewSurface(p *ImagePreview, actions ...func()) ui.Element {
 		Style(s.Position(s.Absolute), s.Width(1), s.Height(1)).
 		IgnoreInput(true).
 		AccessHidden(true)
-	probe := paintutil.ObserveHost(owner)
-	tokens := probe.Tokens().WithPreferences(c)
+	tokens := paintutil.ObserveTheme(owner)
+	effDisabled := paintutil.EffectiveDisabled(owner)
+	disSentinel := paintutil.DisabledProbe(owner)
 	winSize := c.Size()
 	winHidden := c.WindowHidden()
 	ownerVisible := owner.InView(ui.InViewOptions{Margin: s.Pad(1e6)})
 	seenVisible := false
 	escGuard := overlay.NewEscapeGuard()
 
-	mount.Bind(p, (*ImagePreview).Close)
+	var onBeforePaint func()
+	if paintLeaf, ok := paintutil.PassiveLeaf(owner, paintutil.ProbeStyle); ok {
+		paintLeaf.Draw(func(_ *ui.Painter, _ ui.Rect) {
+			if fn := onBeforePaint; fn != nil {
+				fn()
+			}
+		})
+	}
+
+	mount.Bind(p, func(ip *ImagePreview) { ip.Close() })
 	ui.OnCleanup(func() {
 		alive = false
+		onBeforePaint = nil
 	})
 
-	isDisabledNow := probe.IsDisabledSync
+	isDisabledNow := func() bool {
+		ui.Flush()
+		return !owner.Valid() || !disSentinel.Valid() || paintutil.DisabledNow(owner, disSentinel)
+	}
 
 	openSig := p.openSignal()
 	revSig := p.revSignal()
 	scaleSig := p.scaleSignal()
 
 	// Watch window hidden / owner disabled / hidden ancestor / lost layout to close open previews.
-	readers.WatchSnapshot(func() [4]bool {
+	readers.WatchInt(func() int {
 		h := owner.Size().Get().Height
 		if h > 0 {
 			placed = true
@@ -375,12 +420,25 @@ func ImagePreviewSurface(p *ImagePreview, actions ...func()) ui.Element {
 			seenVisible = true
 		}
 		ancestorHidden := seenVisible && !vis
-		return [4]bool{winHidden.Get(), probe.Get(), lostLayout, ancestorHidden}
-	}, func(next, _ [4]bool) {
+		mask := 0
+		if winHidden.Get() {
+			mask |= 1
+		}
+		if effDisabled.Get() {
+			mask |= 2
+		}
+		if lostLayout {
+			mask |= 4
+		}
+		if ancestorHidden {
+			mask |= 8
+		}
+		return mask
+	}, func(next, _ int) {
 		if !alive {
 			return
 		}
-		if (next[0] || (next[1] && isDisabledNow()) || next[2] || next[3]) && p.open {
+		if (next&1 != 0 || (next&2 != 0 && isDisabledNow()) || next&4 != 0 || next&8 != 0) && p.open {
 			p.Close()
 		}
 	})
@@ -440,7 +498,7 @@ func ImagePreviewSurface(p *ImagePreview, actions ...func()) ui.Element {
 			if gen == 0 || !p.open || p.request.Generation != gen {
 				return
 			}
-			mountImagePreviewDialog(c, p, gen, tokens, winSize, escGuard, isDisabledNow, probe, revSig, scaleSig, actions)
+			mountImagePreviewDialog(c, p, gen, tokens, winSize, escGuard, isDisabledNow, &onBeforePaint, revSig, scaleSig, actions)
 		})
 	})
 
@@ -455,7 +513,7 @@ func mountImagePreviewDialog(
 	winSize ui.Reader[ui.Size],
 	escGuard *overlay.EscapeGuard,
 	isDisabledNow func() bool,
-	probe *paintutil.HostProbe,
+	onBeforePaint *func(),
 	revSig *ui.Signal[uint64],
 	scaleSig *ui.Signal[float32],
 	actions []func(),
@@ -467,9 +525,9 @@ func mountImagePreviewDialog(
 	current := func() bool {
 		return alive && p.open && p.request == request
 	}
-	currentGen := func() any {
+	currentGen := func() uint64 {
 		if !p.open {
-			return uint64(0)
+			return 0
 		}
 		return p.request.Generation
 	}
@@ -525,15 +583,15 @@ func mountImagePreviewDialog(
 	})
 	// A disabled release can be reversed before the probe publishes a
 	// change. Recover the suppressed slot on the next enabled paint too.
-	probe.BeforePaint = func() {
+	*onBeforePaint = func() {
 		if alive && !slotLive.Peek() && !isDisabledNow() {
 			scheduleSlotRestore()
 		}
 	}
-	ui.OnCleanup(func() { probe.BeforePaint = nil })
+	ui.OnCleanup(func() { *onBeforePaint = nil })
 
 	surfacepkg.Surface(localOpen, surfacepkg.Options{
-		Label: localized(c, "mediaImagePreview"),
+		Label: i18n.Live(c, "mediaImagePreview"),
 		Configure: func(panel ui.Element) {
 			if !panel.Valid() {
 				return
@@ -770,7 +828,7 @@ func mountImagePreviewDialog(
 			button.ActionGroup().Children(func() {
 				makeControl := func(key, msgKey string, disabledFn func() bool, run func(float32)) {
 					b := button.Button(
-						localized(c, msgKey),
+						i18n.Live(c, msgKey),
 						button.Options{
 							Style: button.Style{
 								Size: button.Small,
@@ -780,7 +838,7 @@ func mountImagePreviewDialog(
 					if disabledFn != nil {
 						b.Disabled(disabledFn)
 					}
-					attachClickGuard(b, func() bool {
+					bindGuardedClick(b, func() bool {
 						if isDisabledNow() {
 							return true
 						}
@@ -886,10 +944,10 @@ func mountImagePreviewDialog(
 			return p.request == request && p.item.OnDownload != nil
 		}, func() {
 			dlBtn := button.Button(
-				localized(c, "mediaDownloadOriginal"),
+				i18n.Live(c, "mediaDownloadOriginal"),
 				button.Options{},
 			).Key("preview-download")
-			attachClickGuard(dlBtn, isDisabledNow, currentGen, action(func() {
+			bindGuardedClick(dlBtn, isDisabledNow, currentGen, action(func() {
 				if download := p.item.OnDownload; download != nil {
 					download(request.Ref)
 				}

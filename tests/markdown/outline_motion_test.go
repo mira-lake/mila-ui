@@ -10,19 +10,22 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
 func TestHeadingScrollMotion(t *testing.T) {
-	for _, mode := range []string{"smooth", "reduced", "reader reduced", "reduce during glide"} {
+	for _, mode := range []string{"smooth", "reduced", "policy reduced", "reduce during glide"} {
 		t.Run(mode, func(t *testing.T) {
 			var state markdown.State
 			source := "# Start\n\n" + strings.Repeat("Body.\n\n", 35) +
 				"## Destination\n\n" + strings.Repeat("Tail.\n\n", 12)
 			const offset = 12
-			startSmooth := mode != "reduced" && mode != "reader reduced"
-			readerReducedSig := ui.NewSignal(mode == "reader reduced")
+			startSmooth := mode != "reduced" && mode != "policy reduced"
 
 			h := testkit.New(t, func() {
+				if mode == "policy reduced" {
+					motion.Adopt(motion.Policy{ReduceMotion: true})
+				}
 				ui.Column().Style(s.Width(s.Fill)).Children(func() {
 					ui.Button("Jump").OnClick(func() {
 						heads := ui.Untrack(state.Headings)
@@ -36,9 +39,8 @@ func TestHeadingScrollMotion(t *testing.T) {
 						}
 					})
 					markdown.MarkdownReader(&state, source, markdown.MarkdownReaderOptions{
-						Height:           180,
-						TrackHeadings:    true,
-						ReduceMotionFunc: readerReducedSig.Get,
+						Height:        180,
+						TrackHeadings: true,
 					})
 				})
 			}, testkit.WithSize(440, 290), testkit.WithReduceMotion(mode == "reduced"))

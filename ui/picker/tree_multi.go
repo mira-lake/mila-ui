@@ -8,8 +8,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pickercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -28,8 +30,7 @@ const (
 // Without Cascade, each explicitly Selectable node is independent.
 type TreeMultiSelectOptions struct {
 	TreeSelectOptions
-	Cascade     bool
-	CascadeFunc func() bool
+	Cascade bool
 }
 
 // TreeMultiSelect edits an ordered unique set of caller-owned IDs, retaining
@@ -46,10 +47,9 @@ func TreeMultiSelect[V ui.ListValue[TreeSelectNode]](
 	if state == nil {
 		state = &TreeSelectState{}
 	}
-	snapMemo, readRaw := newTreeSnapshotMemo(nodes)
+	snapMemo, readRaw := newTreeSnapshotMemo(readers.ListOf[TreeSelectNode](nodes))
 	ro := resolveSelectOpts(treeSelectOptsToSelect(o.TreeSelectOptions))
-	readCascade, _, _ := readers.InitialBool(o.Cascade, o.CascadeFunc)
-	return mountTreeSelect(nil, selected, state, snapMemo, readRaw, &ro, readCascade, selected != nil)
+	return mountTreeSelect(nil, selected, state, snapMemo, readRaw, &ro, o.Cascade, selected != nil)
 }
 
 func treeCheckStateToUI(state pickercore.CheckState) ui.CheckState {
@@ -69,7 +69,7 @@ func mountTreeMultiPopupBody(
 	popupSnapMemo *ui.Memo[*treePopupSnap],
 	ro *resolvedSelectOpts,
 	tokens ui.Reader[*theme.Tokens],
-	probe *paintutil.ControlProbe,
+	dis *pickerDisabled,
 	roomMemo *ui.Memo[float32],
 	available func() bool,
 	onRemoved func(),
@@ -83,18 +83,20 @@ func mountTreeMultiPopupBody(
 		maxTagHeight float32
 		fitsBoth     bool
 	}
-	budgetMemo := readers.Memo(func() budgetSnap {
+	budgetMemo := ui.NewMemoFunc(func() *budgetSnap {
 		ids := selected.Get()
 		room := roomMemo.Get()
 		maxTagH, fitsBoth := pickercore.TreeMultiPopupBudget(
 			len(ids), room, selectRowMinHeight, treeMultiChipHeight, treeMultiTagGap, treeMultiTagPad, regionGap, theme.BorderWidthBase,
 		)
-		return budgetSnap{
+		return &budgetSnap{
 			count:        len(ids),
 			room:         room,
 			maxTagHeight: maxTagH,
 			fitsBoth:     fitsBoth,
 		}
+	}, func(a, b *budgetSnap) bool {
+		return *a == *b
 	})
 
 	col := ui.Column()
@@ -115,7 +117,7 @@ func mountTreeMultiPopupBody(
 				popupSnapMemo,
 				ro,
 				tokens,
-				probe,
+				dis,
 				func() float32 { return budgetMemo.Get().maxTagHeight },
 				available,
 				onRemoved,
@@ -146,24 +148,22 @@ func mountTreeMultiTags(
 	popupSnapMemo *ui.Memo[*treePopupSnap],
 	ro *resolvedSelectOpts,
 	tokens ui.Reader[*theme.Tokens],
-	probe *paintutil.ControlProbe,
+	dis *pickerDisabled,
 	readMaxHeight func() float32,
 	available func() bool,
 	onRemoved func(),
 ) {
-	idsMemo := readers.MemoFunc(func() []string {
+	idsMemo := ui.NewMemoFunc(func() []string {
 		return slices.Clone(selected.Get())
 	}, slices.Equal)
 
 	scroll := ui.ScrollView()
-	scroll.Style(s.Dynamic(func() s.Attr {
-		return s.Of(s.Width(s.Fill), s.MinWidth(0), s.MaxHeight(readMaxHeight()), s.NoShrink(true))
-	}))
+	scroll.Style(s.Width(s.Fill), s.MinWidth(0), s.MaxHeight(readMaxHeight), s.NoShrink(true))
 	scroll.Children(func() {
 		ui.Row().
 			Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(treeMultiTagGap), s.Padding(treeMultiTagPad), s.Align(s.Center)).
 			Children(func() {
-				ui.For(idsMemo.Get, func(id string) string { return id }, func(tagID string) {
+				mount.ForStrings(idsMemo.Get, func(tagID string) {
 					readLabel := func() string {
 						missing := ro.readMissing()
 						if sn := popupSnapMemo.Get(); sn != nil {
@@ -172,30 +172,28 @@ func mountTreeMultiTags(
 						}
 						return pickercore.ResolveLabel(tagID, false, "", missing)
 					}
-					theme.WithReducedMotion(ro.reduced, func() {
-						chip := tag.Tag(readLabel, tag.Options{
-							Borderless: true,
-							CloseLabel: func() string {
-								return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectRemove", map[string]any{"label": readLabel()})
-							},
-							OnClose: func() {
-								if available != nil && !available() {
-									return
+					chip := tag.Tag(readLabel, tag.Options{
+						Borderless: true,
+						CloseLabel: func() string {
+							return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectRemove", map[string]any{"label": readLabel()})
+						},
+						OnClose: func() {
+							if available != nil && !available() {
+								return
+							}
+							if updated, removed := pickercore.RemoveID(selected.Peek(), tagID); removed {
+								selected.Set(updated)
+								if onRemoved != nil {
+									onRemoved()
 								}
-								if updated, removed := pickercore.RemoveID(selected.Peek(), tagID); removed {
-									selected.Set(updated)
-									if onRemoved != nil {
-										onRemoved()
-									}
-									ro.notifyChange()
-								}
-							},
-						}).Disabled(func() bool {
-							return ro.readDisabled() || ro.readLoading() || ro.readError() != "" || probe.Get()
-						})
-						chip.Style(s.Height(treeMultiChipHeight)).Tooltip(readLabel)
-						styleSelectChip(chip, tokens)
+								ro.notifyChange()
+							}
+						},
+					}).Disabled(func() bool {
+						return dis.Get() || ro.hasStatus()
 					})
+					chip.Style(s.Height(treeMultiChipHeight)).Tooltip(readLabel)
+					styleSelectChip(chip, tokens)
 				})
 			})
 	})
@@ -223,7 +221,7 @@ func mountMultiTreeRow(
 	reduced ui.Reader[bool],
 	readRaw func() []TreeSelectNode,
 	tokens ui.Reader[*theme.Tokens],
-	probe *paintutil.ControlProbe,
+	dis *pickerDisabled,
 	dirReader ui.Reader[ui.Direction],
 	rowEls map[string]ui.Element,
 	activeIDSig *ui.Signal[string],
@@ -319,9 +317,12 @@ func mountMultiTreeRow(
 			return treeCheckStateToUI(cnt.EffectiveState(nd.Blocked))
 		}
 		checkSig := ui.NewSignal(treeCheckStateToUI(cntInit.EffectiveState(ndInit.Blocked))).OwnedWrite()
-		readers.WatchSnapshot(readCheck, func(next, _ ui.CheckState) {
-			if checkSig.Peek() != next {
-				checkSig.Set(next)
+		readers.WatchInt(func() int {
+			return int(readCheck())
+		}, func(next, _ int) {
+			v := ui.CheckState(next)
+			if checkSig.Peek() != v {
+				checkSig.Set(v)
 			}
 		})
 
@@ -350,20 +351,19 @@ func mountMultiTreeRow(
 			return 0
 		}
 
-		rowGuard := styleSelectOptionRow(
+		allowClick := styleSelectOptionRow(
 			row,
 			readChoice,
 			readers.False,
 			false,
-			readers.False,
+			false,
 			readHighlighted,
 			func() bool {
 				_, _, _, res := readNode()
 				return res
 			},
-			func() pickercore.Query { return pickercore.Query{} },
+			func() searchmatch.Query { return searchmatch.Query{} },
 			optionVisuals{Reader: tokens},
-			probe,
 			func() {
 				showCheck := ui.NewMemo(func() bool {
 					nd, _, cnt, _ := readNode()
@@ -375,21 +375,19 @@ func mountMultiTreeRow(
 				}, func() {
 					arrowHovered := ui.NewSignal(false).OwnedWrite()
 					arrow := ui.Box().AccessHidden(true)
-					arrow.Style(s.Dynamic(func() s.Attr {
-						tok := *tokens.Get()
-						bg := s.Transparent
-						if !blocked && arrowHovered.Get() {
-							bg = tok.Surface.Hover
-						}
-						return s.Of(
-							s.Size(20, 20),
-							s.NoShrink(true),
-							s.Align(s.Center),
-							s.Justify(s.Center),
-							s.Radius(tok.Radius.Small),
-							s.Background(bg),
-						)
-					}))
+					arrow.Style(
+						s.Size(20, 20),
+						s.NoShrink(true),
+						s.Align(s.Center),
+						s.Justify(s.Center),
+						s.Radius(func() float32 { return tokens.Get().Radius.Small }),
+						s.Background(func() s.Color {
+							if !blocked && arrowHovered.Get() {
+								return tokens.Get().Surface.Hover
+							}
+							return s.Transparent
+						}),
+					)
 					arrow.Children(func() {
 						ui.Show(func() bool {
 							nd, _, _, _ := readNode()
@@ -397,11 +395,7 @@ func mountMultiTreeRow(
 						}, func() {
 							if !blocked {
 								arrow.OnHover(func(in bool) { arrowHovered.Set(in) })
-								arrowGuard := guardPickerPress(arrow, probe, nil)
-								arrow.OnClick(func() {
-									if !arrowGuard.AllowClick() {
-										return
-									}
+								bindPickerClick(arrow, dis, false, nil, func() {
 									toggleExpand(nodeID, true)
 								})
 							}
@@ -439,12 +433,13 @@ func mountMultiTreeRow(
 							cb.Style(s.Width(20), s.Height(s.Px(selectRowMinHeight))).TabStop(false)
 						}).Style(s.NoShrink(true))
 						if !blocked {
-							cbGuard := guardPickerPress(cb, probe, nil)
-							cb.OnClick(func() {
-								if !cbGuard.AllowClick() || (available != nil && !available()) {
+							bindPickerClick(cb, dis, false, func() bool {
+								if dis.syncNow() || (available != nil && !available()) {
 									checkSig.Set(readers.UntrackValue(readCheck))
-									return
+									return false
 								}
+								return true
+							}, func() {
 								nodes := readers.UntrackValue(readRaw)
 								info := pickercore.LookupLiveTreeNode(nodes, nodeID, inspectTreeSelectNode)
 								if !info.Found || info.Blocked {
@@ -464,49 +459,58 @@ func mountMultiTreeRow(
 			func() {
 				ui.Show(func() bool { return readFoldedCount() > 0 }, func() {
 					badge := ui.Row().AccessHidden(true)
-					badge.Style(s.Dynamic(func() s.Attr {
-						tok := *tokens.Get()
-						base := s.Of(
-							s.Height(18),
-							s.MinWidth(18),
-							s.Padding(0, 6),
-							s.Gap(4),
-							s.Radius(theme.RadiusPill),
-							s.Align(s.Center),
-							s.Justify(s.Center),
-							s.NoShrink(true),
-							s.Background(tok.Selection.Surface),
-						)
-						if tok.Traits.StrongBorders {
-							return s.Of(base, s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Selection.Border))
-						}
-						return base
-					}))
-					badge.Children(func() {
-						ui.Box().Style(s.Dynamic(func() s.Attr {
-							tok := *tokens.Get()
-							col := tok.Selection.Mark
-							if blocked {
-								col = tok.Disabled.Icon
+					badge.Style(
+						s.Height(18),
+						s.MinWidth(18),
+						s.Padding(0, 6),
+						s.Gap(4),
+						s.Radius(theme.RadiusPill),
+						s.Align(s.Center),
+						s.Justify(s.Center),
+						s.NoShrink(true),
+						s.Background(func() s.Color { return tokens.Get().Selection.Surface }),
+						s.BorderWidth(func() float32 {
+							if tokens.Get().Traits.StrongBorders {
+								return theme.BorderWidthBase
 							}
-							return s.Of(s.Size(4, 4), s.Radius(theme.RadiusPill), s.Background(col), s.NoShrink(true))
-						})).AccessHidden(true)
+							return 0
+						}),
+						s.BorderColor(func() s.Color {
+							tok := tokens.Get()
+							if tok.Traits.StrongBorders {
+								return tok.Selection.Border
+							}
+							return s.Transparent
+						}),
+					)
+					badge.Children(func() {
+						ui.Box().Style(
+							s.Size(4, 4),
+							s.Radius(theme.RadiusPill),
+							s.Background(func() s.Color {
+								tok := tokens.Get()
+								if blocked {
+									return tok.Disabled.Icon
+								}
+								return tok.Selection.Mark
+							}),
+							s.NoShrink(true),
+						).AccessHidden(true)
 						ui.Text(func() string {
 							return strconv.Itoa(readFoldedCount())
-						}).Style(s.Dynamic(func() s.Attr {
-							tok := *tokens.Get()
-							col := tok.Text.Secondary
-							if blocked {
-								col = tok.Disabled.Text
-							}
-							return s.Of(
-								s.FontSize(tok.Typography.Micro),
-								s.FontWeight(s.Semibold),
-								s.FontFeatures("tnum"),
-								s.TextColor(col),
-								s.SingleLine(true),
-							)
-						})).AccessHidden(true)
+						}).Style(
+							paintutil.MicroSize(tokens),
+							s.FontWeight(s.Semibold),
+							s.FontFeatures("tnum"),
+							s.TextColor(func() s.Color {
+								tok := tokens.Get()
+								if blocked {
+									return tok.Disabled.Text
+								}
+								return tok.Text.Secondary
+							}),
+							s.SingleLine(true),
+						).AccessHidden(true)
 					})
 				})
 			},
@@ -528,17 +532,24 @@ func mountMultiTreeRow(
 		row.Checked(func() bool { return readCheck() == ui.CheckOn }).
 			AccessMixed(func() bool { return readCheck() == ui.CheckMixed })
 
-		row.Style(s.Dynamic(func() s.Attr {
-			nd, _, _, _ := readNode()
-			return s.Of(
-				s.Padding(0, 12),
-				s.PaddingStart(pickercore.TreeRowIndent(nd.Depth, 12, treeIndent, treeMaxIndent)),
-			)
-		}))
+		row.Style(
+			s.Padding(0, 12),
+			s.PaddingStart(func() float32 {
+				nd, _, _, _ := readNode()
+				return pickercore.TreeRowIndent(nd.Depth, 12, treeIndent, treeMaxIndent)
+			}),
+		)
 
 		if !blocked {
 			row.OnClick(func() {
-				if !rowGuard.AllowClick() || (available != nil && !available()) {
+				if !allowClick() {
+					return
+				}
+				if dis.syncNow() {
+					confirmID(nodeID)
+					return
+				}
+				if available != nil && !available() {
 					return
 				}
 				nodes := readers.UntrackValue(readRaw)

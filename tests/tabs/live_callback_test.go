@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 )
 
@@ -33,12 +34,11 @@ func TestTabsCloseCallbackRevalidatesLiveItems(t *testing.T) {
 				}
 				h := testkit.New(t, func() {
 					tabs.Tabs(selected, items, tabs.Options{
-						ReduceMotion: true,
 						OnClose: func(id string) {
 							closed = append(closed, id)
 						},
 					})
-				}, testkit.WithSize(480, 200))
+				}, testkit.WithSize(480, 200), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 				h.Frame()
 
@@ -86,13 +86,12 @@ func TestTabsKeyboardReorderRevalidatesLiveItems(t *testing.T) {
 			var moves []string
 			h := testkit.New(t, func() {
 				tabs.Tabs(selected, items, tabs.Options{
-					Variant:      tabs.Deck,
-					ReduceMotion: true,
+					Variant: tabs.Deck,
 					OnReorder: func(id string, to int) {
 						moves = append(moves, id)
 					},
 				})
-			}, testkit.WithSize(480, 200))
+			}, testkit.WithSize(480, 200), testkit.WithReduceMotion(true))
 			h.Frame()
 			h.Key(0, ui.KeyTab)
 			if !h.Focused("Alpha") {
@@ -145,13 +144,12 @@ func TestTabsSearchDeferredCallbacksRevalidateLiveItems(t *testing.T) {
 				}
 				h := testkit.New(t, func() {
 					tabs.Tabs(selected, items, tabs.Options{
-						Overflow:     tabs.TabOverflowCompress,
-						ReduceMotion: true,
-						OnSelect:     func(id string) { activated = append(activated, id) },
-						OnClose:      func(id string) { closed = append(closed, id) },
-						Search:       &tabs.TabSearchOptions{Label: "Search tabs"},
+						Overflow: tabs.TabOverflowCompress,
+						OnSelect: func(id string) { activated = append(activated, id) },
+						OnClose:  func(id string) { closed = append(closed, id) },
+						Search:   &tabs.TabSearchOptions{Label: prop.Str("Search tabs")},
 					})
-				}, testkit.WithSize(700, 420))
+				}, testkit.WithSize(700, 420), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 				h.Frame()
 
@@ -219,11 +217,12 @@ func TestTabsSearchRecentRestoreRevalidatesLiveSearchOptions(t *testing.T) {
 		for _, mutation := range []string{"replace-list", "clear-handler", "swap-handler"} {
 			t.Run(action+"/"+mutation, func(t *testing.T) {
 				var oldCalls, newCalls []string
+				recent := []tabs.TabSearchEntry{
+					{ID: "old-1", Label: "Archived Alpha", Subtitle: "archive/alpha"},
+				}
 				searchOpts := &tabs.TabSearchOptions{
-					Label: "Search tabs",
-					RecentlyClosed: []tabs.TabSearchEntry{
-						{ID: "old-1", Label: "Archived Alpha", Subtitle: "archive/alpha"},
-					},
+					Label:          prop.Str("Search tabs"),
+					RecentlyClosed: func() []tabs.TabSearchEntry { return recent },
 					OnRestoreClosed: func(id string) {
 						oldCalls = append(oldCalls, id)
 					},
@@ -232,7 +231,7 @@ func TestTabsSearchRecentRestoreRevalidatesLiveSearchOptions(t *testing.T) {
 				mutate := func() {
 					switch mutation {
 					case "replace-list":
-						searchOpts.RecentlyClosed = []tabs.TabSearchEntry{
+						recent = []tabs.TabSearchEntry{
 							{ID: "live-2", Label: "Fresh Workspace Tab", Subtitle: "new/live"},
 						}
 					case "clear-handler":
@@ -245,11 +244,10 @@ func TestTabsSearchRecentRestoreRevalidatesLiveSearchOptions(t *testing.T) {
 				}
 				h := testkit.New(t, func() {
 					tabs.Tabs(selected, []tabs.Item(nil), tabs.Options{
-						Overflow:     tabs.TabOverflowCompress,
-						ReduceMotion: true,
-						Search:       searchOpts,
+						Overflow: tabs.TabOverflowCompress,
+						Search:   searchOpts,
 					})
-				}, testkit.WithSize(640, 380))
+				}, testkit.WithSize(640, 380), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 				h.Frame()
 
@@ -311,19 +309,20 @@ func TestTabsSearchEmptyIDRecentlyClosedRestoresOnClickAndEnter(t *testing.T) {
 			selected := ui.NewSignal("")
 			h := testkit.New(t, func() {
 				tabs.Tabs(selected, []tabs.Item(nil), tabs.Options{
-					Overflow:     tabs.TabOverflowCompress,
-					ReduceMotion: true,
+					Overflow: tabs.TabOverflowCompress,
 					Search: &tabs.TabSearchOptions{
-						Label: "Search tabs",
-						RecentlyClosed: []tabs.TabSearchEntry{
-							{ID: "", Label: "Untitled Scratchpad", Subtitle: "scratch"},
+						Label: prop.Str("Search tabs"),
+						RecentlyClosed: func() []tabs.TabSearchEntry {
+							return []tabs.TabSearchEntry{
+								{ID: "", Label: "Untitled Scratchpad", Subtitle: "scratch"},
+							}
 						},
 						OnRestoreClosed: func(id string) {
 							restored = append(restored, id)
 						},
 					},
 				})
-			}, testkit.WithSize(640, 380))
+			}, testkit.WithSize(640, 380), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			h.Frame()
 
@@ -364,16 +363,17 @@ func TestTabsSearchRecentRowDisabledWithoutRestoreCallback(t *testing.T) {
 	selected := ui.NewSignal("a")
 	h := testkit.New(t, func() {
 		tabs.Tabs(selected, []tabs.Item{{ID: "a", Label: "Alpha"}}, tabs.Options{
-			Overflow:     tabs.TabOverflowCompress,
-			ReduceMotion: true,
+			Overflow: tabs.TabOverflowCompress,
 			Search: &tabs.TabSearchOptions{
-				Label: "Search tabs",
-				RecentlyClosed: []tabs.TabSearchEntry{
-					{ID: "old-1", Label: "Archived Doc", Subtitle: "docs/archive.md"},
+				Label: prop.Str("Search tabs"),
+				RecentlyClosed: func() []tabs.TabSearchEntry {
+					return []tabs.TabSearchEntry{
+						{ID: "old-1", Label: "Archived Doc", Subtitle: "docs/archive.md"},
+					}
 				},
 			},
 		})
-	}, testkit.WithSize(640, 380))
+	}, testkit.WithSize(640, 380), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 

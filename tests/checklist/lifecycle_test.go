@@ -9,7 +9,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/checklist"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestTaskChecklistReplacementRefreshesActionsWithoutReplacingFocus(t *testing.T) {
@@ -20,18 +22,22 @@ func TestTaskChecklistReplacementRefreshesActionsWithoutReplacingFocus(t *testin
 	rev := ui.NewSignal(0)
 	bump := func() { rev.Set(rev.Peek() + 1) }
 	var calls []string
-	action := ui.NewSignalFunc(func(id string) { calls = append(calls, "earlier:"+id) }, nil)
+	phase := "earlier"
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(360)).Children(func() {
-			checklist.TaskChecklist(checklist.TaskChecklistOptions{
-				ItemsFunc:    func() []checklist.TaskChecklistItem { rev.Get(); return items },
-				ReduceMotion: true,
-				OnActionFunc: action.Get,
+			checklist.TaskChecklist(func() []checklist.TaskChecklistItem { rev.Get(); return items }, checklist.TaskChecklistOptions{
+				OnAction: func(id string) {
+					calls = append(calls, phase+":"+id)
+					if phase == "replace" {
+						items = []checklist.TaskChecklistItem{{ID: "next", Title: "Next task"}}
+						bump()
+					}
+				},
 			})
 			ui.Button("After")
 		})
-	}, testkit.WithSize(390, 500))
+	}, testkit.WithSize(390, 500), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	if err := h.Click("View: First"); err != nil {
@@ -41,7 +47,7 @@ func TestTaskChecklistReplacementRefreshesActionsWithoutReplacingFocus(t *testin
 		{ID: "second", Title: "Second", Detail: "New detail", ActionLabel: "View"},
 		{ID: "first", Title: "Updated first", ActionLabel: "Inspect"},
 	}
-	action.Set(func(id string) { calls = append(calls, "current:"+id) })
+	phase = "current"
 	bump()
 	h.Frame()
 	if !h.Focused("Inspect: Updated first") {
@@ -69,30 +75,15 @@ func TestTaskChecklistReplacementRefreshesActionsWithoutReplacingFocus(t *testin
 	if len(calls) != 2 {
 		t.Fatalf("an absent action or read-only status activated: %v", calls)
 	}
-	action.Set(nil)
-	h.Frame()
-	btn := h.MustAccessByRole(ui.RoleButton, "View: Second")
-	if !btn.Disabled {
-		t.Fatalf("removing the callback retained an enabled action: %+v", btn)
-	}
-	h.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
-	h.Key(0, ui.KeyTab)
-	if !h.Focused("After") || len(calls) != 2 {
-		t.Fatalf("unavailable actions took focus or called an earlier callback: %v", calls)
-	}
 	items[0].ActionLabel = "Open"
-	action.Set(func(id string) {
-		calls = append(calls, "replacement:"+id)
-		items = []checklist.TaskChecklistItem{{ID: "next", Title: "Next task"}}
-		bump()
-	})
+	phase = "replace"
 	bump()
 	h.Frame()
 	if err := h.Click("Open: Second"); err != nil {
 		t.Fatal(err)
 	}
 	h.Frame()
-	if want := []string{"earlier:first", "current:first", "replacement:second"}; !slices.Equal(calls, want) || !h.HasText("Next task") {
+	if want := []string{"earlier:first", "current:first", "replace:second"}; !slices.Equal(calls, want) || !h.HasText("Next task") {
 		t.Fatalf("action-triggered snapshot replacement did not settle exactly once: got %v, want %v", calls, want)
 	}
 }
@@ -106,15 +97,16 @@ func TestTaskChecklistInheritsDisabledActions(t *testing.T) {
 				ui.Column().Style(s.Width(300)).Children(func() {
 					ui.Button("Before")
 					ui.Column().Disabled(func() bool { return disabled.Get() && !onChecklist }).Children(func() {
-						checklist.TaskChecklist(checklist.TaskChecklistOptions{
-							Items:        []checklist.TaskChecklistItem{{ID: "task", Title: "Task", ActionLabel: "View"}},
-							ReduceMotion: true,
-							OnAction:     func(string) { calls++ },
-						}).Disabled(func() bool { return disabled.Get() && onChecklist })
+						checklist.TaskChecklist(
+							[]checklist.TaskChecklistItem{{ID: "task", Title: "Task", ActionLabel: "View"}},
+							checklist.TaskChecklistOptions{
+								OnAction: func(string) { calls++ },
+							},
+						).Disabled(func() bool { return disabled.Get() && onChecklist })
 					})
 					ui.Button("After")
 				})
-			}, testkit.WithSize(390, 400))
+			}, testkit.WithSize(390, 400), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			btn := h.MustAccessByRole(ui.RoleButton, "View: Task")
 			if !btn.Disabled {
@@ -153,15 +145,16 @@ func TestTaskChecklistGroupsAndWindowsKeepOriginalOwners(t *testing.T) {
 			ui.Column().Style(s.Width(300)).Children(func() {
 				for _, group := range []string{"left", "right"} {
 					g := group
-					checklist.TaskChecklist(checklist.TaskChecklistOptions{
-						Title:        g,
-						ReduceMotion: true,
-						Items:        []checklist.TaskChecklistItem{{ID: "same-task", Title: g, ActionLabel: "View"}},
-						OnAction:     func(id string) { calls = append(calls, window+"/"+g+"/"+id) },
-					})
+					checklist.TaskChecklist(
+						[]checklist.TaskChecklistItem{{ID: "same-task", Title: g, ActionLabel: "View"}},
+						checklist.TaskChecklistOptions{
+							Title:    prop.Str(g),
+							OnAction: func(id string) { calls = append(calls, window+"/"+g+"/"+id) },
+						},
+					)
 				}
 			})
-		}, testkit.WithSize(390, 500))
+		}, testkit.WithSize(390, 500), testkit.WithReduceMotion(true))
 	}
 	first, second := newWindow("first"), newWindow("second")
 	first.SetLocale("en")
@@ -191,13 +184,16 @@ func TestTaskChecklistMotionSchedulesPaintNotLayout(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300)).Hidden(hidden).Children(func() {
 			ui.Show(mounted, func() {
-				checklist.TaskChecklist(checklist.TaskChecklistOptions{
-					ItemsFunc: func() []checklist.TaskChecklistItem {
-						return []checklist.TaskChecklistItem{{ID: "task", Title: "Task", State: state.Get()}}
-					},
-					ShowSummary:      true,
-					ReduceMotionFunc: reduced.Get,
-					OnAction:         func(string) { calls++ },
+				theme.WithReducedMotion(reduced, func() {
+					checklist.TaskChecklist(
+						func() []checklist.TaskChecklistItem {
+							return []checklist.TaskChecklistItem{{ID: "task", Title: "Task", State: state.Get()}}
+						},
+						checklist.TaskChecklistOptions{
+							ShowSummary: true,
+							OnAction:    func(string) { calls++ },
+						},
+					)
 				})
 			})
 		})
@@ -214,8 +210,6 @@ func TestTaskChecklistMotionSchedulesPaintNotLayout(t *testing.T) {
 		t.Fatal("running checklist did not repaint its shared native spinner")
 	}
 
-	// Under MyGo 1.0 status.TaskMarker renders a static running glyph under
-	// reduced motion, so every resting or reduced mode settles completely idle.
 	for _, mode := range []string{"local-reduced", "system-reduced", "hidden-parent", "hidden-window", "inactive-window", "settled-done"} {
 		t.Run(mode, func(t *testing.T) {
 			hidden.Set(false)
@@ -294,13 +288,13 @@ func TestTaskChecklistSummaryCountsOnlySuppliedExplicitDone(t *testing.T) {
 	show := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(360)).Children(func() {
-			checklist.TaskChecklist(checklist.TaskChecklistOptions{
-				ItemsFunc:       items.Get,
-				ShowSummaryFunc: show.Get,
-				ReduceMotion:    true,
+			ui.DynamicOn(show.Get, func(withSummary bool) {
+				checklist.TaskChecklist(items, checklist.TaskChecklistOptions{
+					ShowSummary: withSummary,
+				})
 			})
 		})
-	}, testkit.WithSize(390, 600))
+	}, testkit.WithSize(390, 600), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	if !h.HasText("This list: 1 of 6 completed") {
 		t.Fatal("summary did not distinguish explicit done from other supplied states")
@@ -324,7 +318,7 @@ func TestTaskChecklistSummaryCountsOnlySuppliedExplicitDone(t *testing.T) {
 }
 
 func TestTaskChecklistPressAcrossHostUpdates(t *testing.T) {
-	for _, update := range []string{"reordered", "replaced", "action-removed", "action-restored", "callback-disabled", "callback-restored", "group-disabled"} {
+	for _, update := range []string{"reordered", "replaced", "action-removed", "action-restored", "group-disabled"} {
 		t.Run(update, func(t *testing.T) {
 			items := []checklist.TaskChecklistItem{
 				{ID: "first", Title: "First", ActionLabel: "View"},
@@ -333,25 +327,20 @@ func TestTaskChecklistPressAcrossHostUpdates(t *testing.T) {
 			rev := ui.NewSignal(0)
 			bump := func() { rev.Set(rev.Peek() + 1) }
 			var calls []string
-			current := func(id string) { calls = append(calls, "current:"+id) }
-			action := ui.NewSignalFunc(func(id string) { calls = append(calls, "earlier:"+id) }, nil)
 			disabled := ui.NewSignal(false)
 
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(360)).Children(func() {
-					checklist.TaskChecklist(checklist.TaskChecklistOptions{
-						ItemsFunc:    func() []checklist.TaskChecklistItem { rev.Get(); return items },
-						ReduceMotion: true,
-						OnActionFunc: action.Get,
+					checklist.TaskChecklist(func() []checklist.TaskChecklistItem { rev.Get(); return items }, checklist.TaskChecklistOptions{
+						OnAction: func(id string) { calls = append(calls, "current:"+id) },
 					}).Disabled(disabled)
 					ui.Button("After")
 				})
-			}, testkit.WithSize(390, 500))
+			}, testkit.WithSize(390, 500), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			r := h.MustFind("View: First")
 			pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
 			h.Press(pt, 0)
-			action.Set(current)
 			switch update {
 			case "reordered":
 				items = []checklist.TaskChecklistItem{items[1], items[0]}
@@ -359,17 +348,12 @@ func TestTaskChecklistPressAcrossHostUpdates(t *testing.T) {
 				items[0].ID = "replacement"
 			case "action-removed", "action-restored":
 				items[0].ActionLabel = ""
-			case "callback-disabled", "callback-restored":
-				action.Set(nil)
 			case "group-disabled":
 				disabled.Set(true)
 			}
 			bump()
 			h.Frame()
-			switch update {
-			case "callback-restored":
-				action.Set(current)
-			case "action-restored":
+			if update == "action-restored" {
 				items[0].ActionLabel = "View"
 				bump()
 			}
@@ -387,7 +371,7 @@ func TestTaskChecklistPressAcrossHostUpdates(t *testing.T) {
 					t.Fatalf("keyboard activation used the wrong ID or callback: %v", calls)
 				}
 			}
-			if update == "callback-restored" || update == "action-restored" {
+			if update == "action-restored" {
 				if err := h.Click("View: First"); err != nil {
 					t.Fatal(err)
 				}

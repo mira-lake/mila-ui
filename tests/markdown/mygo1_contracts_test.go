@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	markdownui "github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -129,32 +130,31 @@ func TestMarkdownOffWindowSafetyAndFirstReadReactivity(t *testing.T) {
 	}
 }
 
-// TestMarkdownCallerChainedDisabledPreserved verifies that internal dynamic
-// DisabledFunc transitions (true -> false) never clear caller-chained .Disabled(true)
-// on the returned root element.
+// TestMarkdownCallerChainedDisabledPreserved verifies that caller-chained
+// .Disabled(true) on the returned root element is never cleared by internal
+// state updates.
 func TestMarkdownCallerChainedDisabledPreserved(t *testing.T) {
 	var st markdownui.State
-	optDis := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		markdownui.MarkdownReader(&st, "# Title\n\n```go\nx := 1\n```\n", markdownui.MarkdownReaderOptions{
-			CopySource:   true,
-			CopyCode:     true,
-			Controls:     true,
-			Find:         true,
-			DisabledFunc: optDis.Get,
+			CopySource: true,
+			CopyCode:   true,
+			Controls:   true,
+			Find:       true,
 		}).Disabled(true)
 	}, testkit.WithSize(520, 360))
 	h.SetLocale("en")
 	h.Frame()
 
-	optDis.Set(false)
+	st.SetFocusRail(true)
+	st.SetStyle(codeblock.CodeStyleGitHub)
 	h.Frame()
 
 	h.SetClipboard("keep")
 	for _, label := range []string{"Copy original Markdown", "Wrap code lines", "Copy code"} {
 		if btn, ok := h.AccessByRole(ui.RoleButton, label); ok {
 			if !btn.Disabled {
-				t.Errorf("caller-chained .Disabled(true) was cleared on %q after DisabledFunc true->false", label)
+				t.Errorf("caller-chained .Disabled(true) was cleared on %q after state updates", label)
 			}
 			h.ClickAt(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 		}
@@ -264,20 +264,21 @@ func TestMarkdownSiblingNonPrimaryButtonDoesNotStealClick(t *testing.T) {
 	}
 }
 
-// TestMarkdownStateFuncDynamicNilIsolation verifies that when StateFunc returns
-// nil it allocates an isolated local State rather than falling back to the static
-// state argument, and swapping owners retires find/receipt state cleanly.
-func TestMarkdownStateFuncDynamicNilIsolation(t *testing.T) {
-	var staticSt, ownerA, ownerB markdownui.State
+// TestMarkdownStateDynamicNilIsolation verifies that swapping owners via
+// ui.DynamicOn retires find/receipt state cleanly and passing nil allocates
+// an isolated local State.
+func TestMarkdownStateDynamicNilIsolation(t *testing.T) {
+	var ownerA, ownerB markdownui.State
 	ownerSig := ui.NewSignal[*markdownui.State](&ownerA)
 	sourceSig := ui.NewSignal("Alpha match beta.\n\n```go\ncode()\n```\n")
 
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&staticSt, sourceSig, markdownui.MarkdownReaderOptions{
-			StateFunc: ownerSig.Get,
-			Find:      true,
-			Controls:  true,
-			CopyCode:  true,
+		ui.DynamicOn(ownerSig.Get, func(st *markdownui.State) {
+			markdownui.MarkdownReader(st, sourceSig, markdownui.MarkdownReaderOptions{
+				Find:     true,
+				Controls: true,
+				CopyCode: true,
+			})
 		})
 	}, testkit.WithSize(500, 320))
 	h.SetLocale("en")
@@ -287,22 +288,19 @@ func TestMarkdownStateFuncDynamicNilIsolation(t *testing.T) {
 	h.MustClick("Find in document")
 	h.Type("match")
 	h.Frame()
-	if !ui.Untrack(ownerA.WrapCode) || !ui.Untrack(ownerA.FindOpen) || ui.Untrack(staticSt.WrapCode) {
-		t.Fatal("ownerA mutation did not isolate from staticSt")
+	if !ui.Untrack(ownerA.WrapCode) || !ui.Untrack(ownerA.FindOpen) {
+		t.Fatal("ownerA mutation did not apply")
 	}
 
-	// Switch StateFunc to nil: must NOT fall back to staticSt.
+	// Switch to nil: allocates local fallback and retires ownerA.
 	ownerSig.Set(nil)
 	h.Frame()
 	if ui.Untrack(ownerA.FindOpen) {
 		t.Fatal("swapping away from ownerA did not retire its find session")
 	}
 	h.MustClick("Wrap code lines")
-	if ui.Untrack(staticSt.WrapCode) {
-		t.Fatal("dynamic StateFunc() == nil fell back to static state parameter")
-	}
-	if ui.Untrack(staticSt.View) != nil {
-		t.Fatal("dynamic StateFunc() == nil mounted into static state parameter")
+	if ui.Untrack(ownerA.View) != nil {
+		t.Fatal("ownerA view stayed mounted after swap")
 	}
 
 	// Switch to ownerB: fresh clean state.
@@ -322,15 +320,13 @@ func TestMarkdownFocusRailImmediateStopConditions(t *testing.T) {
 			var state markdownui.State
 			outerScroll := ui.NewScrollState()
 			disSig := ui.NewSignal(false)
-			redSig := ui.NewSignal(false)
 
 			h := testkit.New(t, func() {
 				ui.ScrollView().TrackScroll(outerScroll).Style(s.Width(s.Fill), s.Height(260)).Children(func() {
 					ui.Column().Disabled(disSig).Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() {
 						markdownui.MarkdownReader(&state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
-							Height:           200,
-							FocusRail:        true,
-							ReduceMotionFunc: redSig.Get,
+							Height:    200,
+							FocusRail: true,
 						})
 					})
 					ui.Box().Style(s.Height(900), s.NoShrink(true))
@@ -360,7 +356,7 @@ func TestMarkdownFocusRailImmediateStopConditions(t *testing.T) {
 				// Ancestor disable is sampled via host probe on paint then applied on next frame.
 				h.Frame()
 			case "reduce-motion":
-				redSig.Set(true)
+				h.SetReduceMotion(true)
 			}
 			// First observation point right after the stop transition (no clock advance).
 			h.Frame()
@@ -505,15 +501,14 @@ func TestMarkdownRTLAndLiveLocaleSwitching(t *testing.T) {
 	source := "# Section\n\n" + strings.Repeat("Reading line for RTL layout.\n\n", 14) + "```go\nrun()\n```\n"
 	h := testkit.New(t, func() {
 		markdownui.MarkdownReader(&st, source, markdownui.MarkdownReaderOptions{
-			Title:        "Doc",
-			Height:       180,
-			FocusRail:    true,
-			CopySource:   true,
-			CopyCode:     true,
-			Controls:     true,
-			Find:         true,
-			ReduceMotion: true,
-			Style:        codeblock.CodeStyleMila,
+			Title:      prop.Str("Doc"),
+			Height:     180,
+			FocusRail:  true,
+			CopySource: true,
+			CopyCode:   true,
+			Controls:   true,
+			Find:       true,
+			Style:      codeblock.CodeStyleMila,
 		})
 	}, testkit.WithSize(480, 280), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
@@ -548,10 +543,10 @@ func TestReaderRebuildKeepsNewViewAndRetiresOldOwner(t *testing.T) {
 				return
 			}
 			markdownui.MarkdownReader(&st, fmt.Sprintf("# Report %d\n\nBody", n), markdownui.MarkdownReaderOptions{
-				CopySource: true, ReduceMotion: true, TrackHeadings: true,
+				CopySource: true, TrackHeadings: true,
 			})
 		})
-	}, testkit.WithSize(520, 300))
+	}, testkit.WithSize(520, 300), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 	for i := 1; i <= 3; i++ {
@@ -590,12 +585,12 @@ func TestFocusRailRebuildKeepsNewGeometry(t *testing.T) {
 				return
 			}
 			markdownui.FocusRail(&rail, markdownui.FocusRailOptions{
-				Enabled: true, ReduceMotion: true, Height: 140,
+				Height: 140,
 			}, func(sc *markdownui.FocusRailScope) {
 				sc.Track("row", func() { ui.Box().Style(s.Width(s.Fill), s.Height(float32(n))) })
 			})
 		})
-	}, testkit.WithSize(350, 180))
+	}, testkit.WithSize(350, 180), testkit.WithReduceMotion(true))
 	for _, n := range []int{52, 75, 60, 0} {
 		height.Set(n)
 		h.Frame()

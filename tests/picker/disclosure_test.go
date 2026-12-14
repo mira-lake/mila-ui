@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -78,7 +79,7 @@ func TestDisclosureTurnsOnlyTheChevron(t *testing.T) {
 			role := ui.RolePopUpButton
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(280), s.Padding(12)).Children(func() {
-					o := picker.SelectOptions{Label: "Choice", Clearable: true}
+					o := picker.SelectOptions{Label: prop.Str("Choice"), Clearable: true}
 					switch tc.name {
 					case "single":
 						picker.Select(ui.NewSignal("a"), pickerChoices(), o)
@@ -89,7 +90,7 @@ func TestDisclosureTurnsOnlyTheChevron(t *testing.T) {
 						o.PopupSearch, o.Query, o.Variant = true, ui.NewSignal(""), picker.SelectMinimal
 						picker.Select(ui.NewSignal("a"), pickerChoices(), o)
 					case "tree":
-						picker.TreeSelect(ui.NewSignal("last"), nil, treeChoices(), picker.TreeSelectOptions{Label: "Choice", Clearable: true})
+						picker.TreeSelect(ui.NewSignal("last"), nil, treeChoices(), picker.TreeSelectOptions{Label: prop.Str("Choice"), Clearable: true})
 					}
 				})
 			}, testkit.WithMode(tc.mode), testkit.WithSize(300, 320))
@@ -140,7 +141,9 @@ func TestDisclosureReversesInPlaceAndStops(t *testing.T) {
 			shift := ui.NewSignal(float32(0))
 			h := testkit.New(t, func() {
 				ui.Show(show, func() {
-					picker.Select(ui.NewSignal(""), pickerChoices(), picker.SelectOptions{Label: "Choice", ReduceMotionFunc: reduced.Get}).Disabled(disabled).Style(s.Dynamic(func() s.Attr { return s.X(shift.Get()) }))
+					theme.WithReducedMotion(reduced, func() {
+						picker.Select(ui.NewSignal(""), pickerChoices(), picker.SelectOptions{Label: prop.Str("Choice")}).Disabled(disabled).Style(s.Dynamic(func() s.Attr { return s.X(shift.Get()) }))
+					})
 				})
 			}, testkit.WithSize(280, 320))
 			h.SetLocale("en")
@@ -180,7 +183,7 @@ func TestDisclosurePointerOwnershipAndSystemReduction(t *testing.T) {
 	value := ui.NewSignal("a")
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(15), s.Width(260), s.Pose(s.Transform{X: 18, Y: 4, Scale: 1.1})).Children(func() {
-			picker.Select(value, pickerChoices(), picker.SelectOptions{Label: "Choice", Clearable: true})
+			picker.Select(value, pickerChoices(), picker.SelectOptions{Label: prop.Str("Choice"), Clearable: true})
 		})
 	}, testkit.WithSize(320, 320), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
@@ -207,24 +210,5 @@ func TestDisclosurePointerOwnershipAndSystemReduction(t *testing.T) {
 	h.ClickAt(clear)
 	if value.Peek() != "" {
 		t.Fatal("transformed clear hit target was lost")
-	}
-}
-
-func TestDisclosureQueryReplacementDoesNotReplay(t *testing.T) {
-	owner := ui.NewSignal(ui.NewSignal(""))
-	h := testkit.New(t, func() {
-		picker.Select(ui.NewSignal("a"), pickerChoices(), picker.SelectOptions{Label: "City", QueryFunc: owner.Get})
-	}, testkit.WithSize(320, 280))
-	h.SetLocale("en")
-	h.Frame()
-	toggle := h.MustAccessByRole(ui.RoleButton, "Toggle options").Bounds.Center()
-	pickerClickRole(t, h.Tester, ui.RoleComboBox, "City")
-	if !h.Animating() {
-		t.Fatal("disclosure did not start")
-	}
-	owner.Set(ui.NewSignal(""))
-	h.Frame()
-	if h.Animating() || h.MustAccessByRole(ui.RoleComboBox, "City").Expanded || !chevronPointsDown(pickerPatch(h, toggle, 6)) {
-		t.Fatal("old query left an open or moving disclosure")
 	}
 }

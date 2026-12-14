@@ -32,9 +32,8 @@ func TestBreadcrumbCurrentLinksDisabledAndWrapping(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
 					breadcrumb.Breadcrumb(func() []breadcrumb.Item { rev.Get(); return items }, breadcrumb.Options{
-						Separator:    "·",
-						DisabledFunc: disabled.Get,
-					})
+						Separator: "·",
+					}).Disabled(disabled)
 					ui.Button("Next")
 				})
 			}, testkit.WithSize(width, 520), testkit.WithMode(mode))
@@ -139,7 +138,7 @@ func TestBreadcrumbFoldKeepsAncestorsAndNativeDismissal(t *testing.T) {
 		disabled := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
-				breadcrumb.Breadcrumb(items, breadcrumb.Options{MaxItems: 3, DisabledFunc: disabled.Get})
+				breadcrumb.Breadcrumb(items, breadcrumb.Options{MaxItems: 3}).Disabled(disabled)
 				ui.Button("Outside").Style(s.MarginTop(220))
 			})
 		}, testkit.WithSize(width, 400))

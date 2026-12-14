@@ -74,7 +74,14 @@ func (d *workingBarDemo) key(index int, language string) workingCodeKey {
 	return workingCodeKey{Language: language, Index: index, Mode: d.Mode, Round: d.Round, Activity: d.Activity, Disconnected: d.Disconnected, Empty: d.Empty, Reduced: d.Reduced, All: d.All, Unknown: d.Unknown, Updated: d.Updated}
 }
 
-func (d *workingBarDemo) options(index int, language string) working.BarOptions {
+type workingBarSpec struct {
+	working.BarData
+	Activity     working.ActivityVariant
+	IDs          []string
+	ReduceMotion bool
+}
+
+func (d *workingBarDemo) options(index int, language string) workingBarSpec {
 	independent := index == 10 || index == 12
 	mode := d.Mode
 
@@ -153,7 +160,21 @@ func (d *workingBarDemo) options(index int, language string) working.BarOptions 
 	if workingHasReadings(index) && d.Scroll == nil {
 		d.Scroll = ui.NewScrollState()
 	}
-	return working.BarOptions{MetricsOptions: working.MetricsOptions{Snapshot: d.fixture, Slot: d.fixture.Ref, IDs: ids, Scroll: d.Scroll}, Visible: visible, Status: status, Execution: execution, Disconnected: !independent && d.Disconnected, Activity: variant, OrbPhase: phase, AnimateActivity: true, ReduceMotion: d.Reduced}
+	return workingBarSpec{
+		BarData: working.BarData{
+			Snapshot:        d.fixture,
+			Slot:            d.fixture.Ref,
+			Visible:         visible,
+			Status:          status,
+			Execution:       execution,
+			Disconnected:    !independent && d.Disconnected,
+			AnimateActivity: true,
+			OrbPhase:        phase,
+		},
+		Activity:     variant,
+		IDs:          ids,
+		ReduceMotion: d.Reduced,
+	}
 }
 
 var workingModeLabels = []string{"Running", "Thinking", "Waiting", "Completed", "Stopped", "Failed"}
@@ -221,25 +242,29 @@ func renderWorkingBar(index int, d *workingBarDemo) ui.Element {
 	if workingHasReadings(index) && d.ticked == nil {
 		d.ticked = ui.NewSignal(struct{}{})
 	}
-	opts := readers.MemoFunc(func() working.BarOptions {
+	opts := readers.MemoFunc(func() workingBarSpec {
 		edits.Get()
 		if workingHasReadings(index) {
 			d.ticked.Get()
 		}
 		return d.options(index, c.Locale())
 	}, nil)
+	reduced := func() bool { edits.Get(); return d.Reduced }
 	if index == 10 || index == 12 {
 		tok := theme.TokensOf()
 		return ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(14), style.Padding(16, 0)).Children(func() {
-			particle := func() working.ParticleOrbOptions {
-				o := opts.Get()
-				return working.ParticleOrbOptions{Size: 144, Phase: o.OrbPhase, Active: o.AnimateActivity, ReduceMotion: o.ReduceMotion}
-			}
-			if index == 12 {
-				working.ParticleRing(particle).Key("particle-orb")
-			} else {
-				working.ParticleOrb(particle).Key("particle-orb")
-			}
+			galleryWithReduced(reduced, func() {
+				pOpts := working.ParticleOrbOptions{
+					Size:  144,
+					Phase: func() working.WorkingOrbPhase { return opts.Get().OrbPhase },
+				}
+				active := func() bool { return opts.Get().AnimateActivity }
+				if index == 12 {
+					working.ParticleRing(active, pOpts).Key("particle-orb")
+				} else {
+					working.ParticleOrb(active, pOpts).Key("particle-orb")
+				}
+			})
 			ui.Text(func() string { return opts.Get().Status }).Style(
 				paintutil.BodySize(tok),
 				style.FontWeight(500),
@@ -247,11 +272,30 @@ func renderWorkingBar(index int, d *workingBarDemo) ui.Element {
 			).Role(ui.RoleStatus)
 		})
 	}
-	bar := working.WorkingBar(opts.Get).Key("working-bar")
-	if workingHasReadings(index) {
-		bar.Hidden(func() bool { return !opts.Get().Visible })
+	type barCfg struct {
+		activity working.ActivityVariant
+		all      bool
 	}
-	return bar
+	readCfg := func() barCfg {
+		edits.Get()
+		return barCfg{activity: working.ActivityVariant(d.activityIndex(index)), all: d.All}
+	}
+	root := galleryWithReduced(reduced, func() {
+		ui.DynamicOn(readCfg, func(cfg barCfg) {
+			var ids []string
+			if cfg.all {
+				ids = workingMetricIDs
+			}
+			working.WorkingBar(func() working.BarData { return opts.Get().BarData }, working.BarOptions{
+				MetricsOptions: working.MetricsOptions{IDs: ids},
+				Activity:       cfg.activity,
+			}).Key("working-bar")
+		})
+	}, style.Width(style.Fill), style.MinWidth(0))
+	if workingHasReadings(index) {
+		root.Hidden(func() bool { return !opts.Get().Visible })
+	}
+	return root
 }
 
 func (d *workingBarDemo) source(index int, language string) string {
@@ -265,25 +309,39 @@ func (d *workingBarDemo) source(index int, language string) string {
 		seed := workingBarDemo{Round: d.Round, Disconnected: d.Disconnected, Empty: d.Empty, Activity: d.Activity, Reduced: d.Reduced, All: d.All, Unknown: d.Unknown, Updated: d.Updated, Mode: d.Mode}
 		o := seed.options(index, language)
 		variant := workingVariants[workingAppearanceSlots[d.activityIndex(index)]]
+		wrapReduced := func(code string) string {
+			if !o.ReduceMotion {
+				return code
+			}
+			return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + code + "\n})"
+		}
 		if index == 10 || index == 12 {
 			phase := []string{"working.OrbWorking", "working.OrbThinking", "working.OrbResting", "working.OrbPaused"}[int(o.OrbPhase)]
 			callName, optsName := "working.ParticleOrb", "working.ParticleOrbOptions"
 			if index == 12 {
 				callName, optsName = "working.ParticleRing", "working.ParticleRingOptions"
 			}
-			return fmt.Sprintf(`tok := theme.TokensOf()
+			return wrapReduced(fmt.Sprintf(`tok := theme.TokensOf()
 ui.Column().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(14), style.Padding(16, 0)).Children(func() {
-    %s(%s{
-        Size: 144, Phase: %s, Active: %t, ReduceMotion: %t,
+    %s(%t, %s{
+        Size: 144, Phase: func() working.WorkingOrbPhase { return %s },
     })
     ui.Text(%q).Style(
         style.FontSize(func() float32 { return tok.Get().Typography.Body }),
         style.FontWeight(500),
         style.TextColor(func() style.Color { return tok.Get().Text.Secondary }),
     ).Role(ui.RoleStatus)
-})`, callName, optsName, phase, o.AnimateActivity, o.ReduceMotion, o.Status)
+})`, callName, o.AnimateActivity, optsName, phase, o.Status))
 		}
 		var source strings.Builder
+		var dataFields strings.Builder
+		if o.Activity >= working.ActivityOrb {
+			fmt.Fprintf(&dataFields, "        OrbPhase: %s,\n", []string{"working.OrbWorking", "working.OrbThinking", "working.OrbResting", "working.OrbPaused"}[int(o.OrbPhase)])
+		}
+		fmt.Fprintf(&dataFields, "        Visible: %t, Status: %q, Execution: %s,\n        Disconnected: %t, AnimateActivity: %t,",
+			o.Visible, o.Status,
+			[]string{"working.ExecutionUnspecified", "working.ExecutionWorking", "working.ExecutionThinking", "working.ExecutionWaiting", "working.ExecutionPaused", "working.ExecutionReady", "working.ExecutionCompleted", "working.ExecutionStopped", "working.ExecutionFailed"}[o.Execution],
+			o.Disconnected, o.AnimateActivity)
 		if workingHasReadings(index) {
 			fmt.Fprintf(&source, `// Publish later observations with snapshot.Set on the UI thread, preserving ref.
 ref := working.MetricsRef{Session: "s", Thread: "t", Round: %q, Window: "w"}
@@ -292,26 +350,18 @@ initial := working.MetricsSnapshot{Ref: ref, Metrics: []working.Metric{
 			for _, metric := range o.Snapshot.Metrics {
 				fmt.Fprintf(&source, "    {ID: %q, Label: %q, Value: %q, Compact: %q, Unit: %q, Known: %t, Missing: %q, Quality: %q, Group: %q},\n", metric.ID, metric.Label, metric.Value, metric.Compact, metric.Unit, metric.Known, metric.Missing, metric.Quality, metric.Group)
 			}
-			fmt.Fprintf(&source, "}, Terminal: %t, Outcome: %q, Source: %q, Coverage: %q, Observed: %q}\nsnapshot := ui.NewSignalFunc(initial, nil)\nscroll := ui.NewScrollState()\n\n", o.Snapshot.Terminal, o.Snapshot.Outcome, o.Snapshot.Source, o.Snapshot.Coverage, o.Snapshot.Observed)
-			source.WriteString("working.WorkingBar(func() working.BarOptions {\n    return working.BarOptions{\n")
-			source.WriteString("        MetricsOptions: working.MetricsOptions{Snapshot: snapshot.Get(), Slot: ref, Scroll: scroll")
+			fmt.Fprintf(&source, "}, Terminal: %t, Outcome: %q, Source: %q, Coverage: %q, Observed: %q}\nsnapshot := ui.NewSignalFunc(initial, nil)\n\n", o.Snapshot.Terminal, o.Snapshot.Outcome, o.Snapshot.Source, o.Snapshot.Coverage, o.Snapshot.Observed)
+			source.WriteString("working.WorkingBar(func() working.BarData {\n    return working.BarData{\n        Snapshot: snapshot.Get(), Slot: ref,\n")
+			source.WriteString(dataFields.String())
+			source.WriteString("\n    }\n}, working.BarOptions{\n    Activity: " + variant + ",")
 			if d.All {
-				fmt.Fprintf(&source, ", IDs: %#v", workingMetricIDs)
+				fmt.Fprintf(&source, "\n    MetricsOptions: working.MetricsOptions{IDs: %#v},", workingMetricIDs)
 			}
-			source.WriteString("},\n")
-		} else {
-			source.WriteString("working.WorkingBar(working.BarOptions{\n")
+			source.WriteString("\n})")
+			return wrapReduced(fmt.Sprintf("// The host mounts the bar after the first observed round.\nhasObservation := %t\nif hasObservation {\n    %s\n}", !d.Empty, strings.ReplaceAll(source.String(), "\n", "\n    ")))
 		}
-		var fields strings.Builder
-		if o.Activity >= working.ActivityOrb {
-			fmt.Fprintf(&fields, "    OrbPhase: %s,\n", []string{"working.OrbWorking", "working.OrbThinking", "working.OrbResting", "working.OrbPaused"}[int(o.OrbPhase)])
-		}
-		fmt.Fprintf(&fields, "    Visible: %t, Status: %q, Execution: %s,\n    Disconnected: %t, Activity: %s,\n    AnimateActivity: %t, ReduceMotion: %t,", o.Visible, o.Status, []string{"working.ExecutionUnspecified", "working.ExecutionWorking", "working.ExecutionThinking", "working.ExecutionWaiting", "working.ExecutionPaused", "working.ExecutionReady", "working.ExecutionCompleted", "working.ExecutionStopped", "working.ExecutionFailed"}[o.Execution], o.Disconnected, variant, o.AnimateActivity, d.Reduced)
-		if workingHasReadings(index) {
-			source.WriteString("    " + strings.ReplaceAll(fields.String(), "\n", "\n    ") + "\n    }\n})")
-			return fmt.Sprintf("// The host mounts the bar after the first observed round.\nhasObservation := %t\nif hasObservation {\n    %s\n}", !d.Empty, strings.ReplaceAll(source.String(), "\n", "\n    "))
-		}
-		return source.String() + fields.String() + "\n})"
+		fmt.Fprintf(&source, "working.WorkingBar(func() working.BarData {\n    return working.BarData{\n%s\n    }\n}, working.BarOptions{Activity: %s})", dataFields.String(), variant)
+		return wrapReduced(source.String())
 	})
 }
 

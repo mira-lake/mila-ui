@@ -10,8 +10,8 @@ import (
 func TestNumericColumnsShareTrailingEdges(t *testing.T) {
 	tt := tester(t, func() {
 		ui.Column().Children(func() {
-			diffviewer.DiffStats(diffviewer.DiffStatsOptions{Added: 318, Deleted: 74, Status: diffviewer.StatsComplete, CountWidth: 36})
-			diffviewer.DiffStats(diffviewer.DiffStatsOptions{Added: 8, Deleted: 0, Status: diffviewer.StatsComplete, CountWidth: 36})
+			diffviewer.DiffStats(diffviewer.DiffCounts{Added: 318, Deleted: 74, Status: diffviewer.StatsComplete}, diffviewer.DiffStatsOptions{CountWidth: 36})
+			diffviewer.DiffStats(diffviewer.DiffCounts{Added: 8, Deleted: 0, Status: diffviewer.StatsComplete}, diffviewer.DiffStatsOptions{CountWidth: 36})
 		})
 	}, 220, 100)
 	for _, pair := range [][2]string{{"+318", "+8"}, {"−74", "−0"}} {

@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/notificationcenter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -40,7 +41,6 @@ func (s *State) renderNavSidebar(locale string, bg style.Color, reduced bool, ho
 			s.renderSidebarTopRow(locale, list, reduced, host)
 			d.renderSidebarBotSection(locale, reduced)
 			d.renderProjectsHeader(list, sidebar.WorkspaceSectionBarOptions{
-				ReduceMotion: reduced,
 				OnManage: func() {
 					s.openProjectsManager(locale)
 					s.workspaceChanged()
@@ -53,8 +53,8 @@ func (s *State) renderNavSidebar(locale string, bg style.Color, reduced bool, ho
 					s.openNewSession(locale, "", "")
 					s.workspaceChanged()
 				},
-			}, s.workspaceChanged)
-			d.renderWorkspaceTree(list, s.navTreeActions(locale, list, reduced), s.workspaceChanged)
+			}, reduced, s.workspaceChanged)
+			d.renderWorkspaceTree(list, s.navTreeActions(locale, list, reduced), reduced, s.workspaceChanged)
 			s.renderSidebarArchivedRow(locale)
 		})
 }
@@ -88,8 +88,7 @@ func (s *State) navTreeActions(locale string, list ui.Reader[*navListing], reduc
 		s.workspaceChanged()
 	}
 	return sidebar.WorkspaceTreeOptions{
-		Label:            wbText(locale, "项目与会话", "Projects and sessions"),
-		ReduceMotion:     reduced,
+		Label:            wbProp(locale, "项目与会话", "Projects and sessions"),
 		OnSelectWorktree: selectWorktree,
 		OnSelectSession: func(pid, wtID, id string) {
 			e := list.Peek().entries[id]
@@ -192,8 +191,8 @@ func (s *State) renderSidebarArchivedRow(locale string) {
 		Height: shellFooterHeight,
 		Content: func() {
 			sidebar.ActionRow(wbText(locale, "已归档", "Archived"), icons.Archive(), sidebar.ActionRowOptions{
-				SelectedFunc: selected,
-				Height:       28,
+				Selected: selected,
+				Height:   28,
 				Trailing: func() {
 					ui.Show(func() bool { return count.Get() != "" }, func() {
 						ui.Text(count).Style(wbCaptionSize(tok),
@@ -240,27 +239,27 @@ func (s *State) renderSidebarTopRow(locale string, list ui.Reader[*navListing], 
 		},
 		Trailing: func() {
 			label := wbText(locale, "待关注", "Priority")
-			notificationcenter.BellButton(notificationcenter.BellButtonOptions{
-				CountFunc: count.Get,
-				ActiveFunc: func() bool {
-					list.Get()
-					return s.nav.prefs.AttentionOnly
-				},
-				Label: label,
-				TooltipFunc: func() string {
-					if n := count.Get(); n > 0 {
-						return fmt.Sprintf("%s (%d)", label, n)
-					}
-					return label
-				},
-				Size:         button.Small,
-				Variant:      button.Quiet,
-				ReduceMotion: reduced,
-				OnClick: func() {
-					s.nav.toggleAttention()
-					s.workspaceChanged()
-				},
-			}).Key("wb-nav-attention")
+			wbWithReduced(reduced, func() {
+				notificationcenter.BellButton(count.Get, notificationcenter.BellButtonOptions{
+					Active: func() bool {
+						list.Get()
+						return s.nav.prefs.AttentionOnly
+					},
+					Label: prop.Str(label),
+					Tooltip: func() string {
+						if n := count.Get(); n > 0 {
+							return fmt.Sprintf("%s (%d)", label, n)
+						}
+						return label
+					},
+					Size:    button.Small,
+					Variant: button.Quiet,
+					OnClick: func() {
+						s.nav.toggleAttention()
+						s.workspaceChanged()
+					},
+				}).Key("wb-nav-attention")
+			})
 
 			search := button.IconButton(wbText(locale, "搜索", "Search"), icons.Search(), button.Style{
 				Variant:  button.Quiet,

@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
@@ -67,10 +68,10 @@ func TestToolbarZeroFrameKeepFocusAndSecondaryButtonCapture(t *testing.T) {
 						toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{
 							{ID: "a", Label: "Alpha", ShowLabel: true, OnClick: func() { calls = append(calls, "a") }},
 							{ID: "b", Label: "Beta", ShowLabel: true, OnClick: func() { calls = append(calls, "b") }},
-						}}}, toolbar.Options{Width: 320, ReduceMotion: true})
+						}}}, toolbar.Options{Width: 320})
 					})
 				})
-			}, testkit.WithSize(400, 160))
+			}, testkit.WithSize(400, 160), testkit.WithReduceMotion(true))
 			tt := h.Tester
 
 			tt.Key(0, ui.KeyTab)
@@ -120,12 +121,11 @@ func TestToolbarOverflowAndInlineSubmenuSecondaryButtonCapture(t *testing.T) {
 					{ID: "second", Label: "Second", Checked: chk, OnClick: func() { actions = append(actions, "second") }},
 					{ID: "sub", Label: "SubBranch", Children: []menu.MenuGroup{{Items: []menu.Entry{{ID: "leaf", Label: "SubLeaf"}}}}},
 				}}}, toolbar.Options{
-					Width:        36,
-					MoreLabel:    "More",
-					ReduceMotion: true,
-					OnAction:     func(id string) { actions = append(actions, "act:"+id) },
+					Width:     36,
+					MoreLabel: prop.Str("More"),
+					OnAction:  func(id string) { actions = append(actions, "act:"+id) },
 				})
-			}, testkit.WithSize(460, 320))
+			}, testkit.WithSize(460, 320), testkit.WithReduceMotion(true))
 			tt := h.Tester
 
 			mustClick(t, tt, "More")
@@ -174,11 +174,10 @@ func TestToolbarOverflowAndInlineSubmenuSecondaryButtonCapture(t *testing.T) {
 						{ID: "two", Label: "Two", Checked: chk},
 					}}},
 				}}}}, toolbar.Options{
-					Width:        280,
-					ReduceMotion: true,
-					OnAction:     func(id string) { actions = append(actions, id) },
+					Width:    280,
+					OnAction: func(id string) { actions = append(actions, id) },
 				})
-			}, testkit.WithSize(460, 320))
+			}, testkit.WithSize(460, 320), testkit.WithReduceMotion(true))
 			tt := h.Tester
 
 			mustClick(t, tt, "View")
@@ -197,7 +196,7 @@ func TestToolbarOverflowAndInlineSubmenuSecondaryButtonCapture(t *testing.T) {
 	}
 }
 
-func TestToolbarSameDispatchStateFuncSwapBlocksOldCommandAndMore(t *testing.T) {
+func TestToolbarSameDispatchHostSwapBlocksOldCommandAndMore(t *testing.T) {
 	stA := toolbar.NewState()
 	stB := toolbar.NewState()
 	owner := ui.NewSignal(stA)
@@ -211,21 +210,21 @@ func TestToolbarSameDispatchStateFuncSwapBlocksOldCommandAndMore(t *testing.T) {
 				owner.Set(stB)
 			}
 		}).Children(func() {
-			toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{
-				{ID: "run", Label: "Run", ShowLabel: true, Pinned: true, OnClick: func() { calls = append(calls, "run") }},
-				{ID: "extra", Label: "Extra folded item", OnClick: func() { calls = append(calls, "extra") }},
-			}}}, toolbar.Options{
-				StateFunc:    owner.Get,
-				Width:        110,
-				MoreLabel:    "More",
-				ReduceMotion: true,
-				OnAction:     func(id string) { calls = append(calls, "act:"+id) },
+			ui.DynamicOn(owner.Get, func(st *toolbar.State) {
+				toolbar.Toolbar(st, []toolbar.Group{{Items: []toolbar.Item{
+					{ID: "run", Label: "Run", ShowLabel: true, Pinned: true, OnClick: func() { calls = append(calls, "run") }},
+					{ID: "extra", Label: "Extra folded item", OnClick: func() { calls = append(calls, "extra") }},
+				}}}, toolbar.Options{
+					Width:     110,
+					MoreLabel: prop.Str("More"),
+					OnAction:  func(id string) { calls = append(calls, "act:"+id) },
+				})
 			})
 		})
-	}, testkit.WithSize(400, 260))
+	}, testkit.WithSize(400, 260), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
-	// 1. Inline command pressed on A, StateFunc swapped A->B in same PointerUp dispatch:
+	// 1. Inline command pressed on A, host swapped A->B in same PointerUp dispatch:
 	//    old command must NOT fire and B must stay closed.
 	rRun := mustAccess(t, tt, ui.RoleButton, "Run").Bounds
 	pRun := ui.Point{X: rRun.X + rRun.W/2, Y: rRun.Y + rRun.H/2}
@@ -234,7 +233,7 @@ func TestToolbarSameDispatchStateFuncSwapBlocksOldCommandAndMore(t *testing.T) {
 	tt.Release(pRun)
 	tt.Frame()
 	if len(calls) != 0 || stB.IsMoreOpen() {
-		t.Fatalf("same-dispatch StateFunc swap fired old inline command: calls=%v moreB=%v", calls, stB.IsMoreOpen())
+		t.Fatalf("same-dispatch host swap fired old inline command: calls=%v moreB=%v", calls, stB.IsMoreOpen())
 	}
 
 	// 2. Overflow menu open on B, press folded leaf, swap B->A in same PointerUp dispatch:
@@ -247,7 +246,7 @@ func TestToolbarSameDispatchStateFuncSwapBlocksOldCommandAndMore(t *testing.T) {
 	tt.Release(pExtra)
 	tt.Frame()
 	if len(calls) != 0 || stA.IsMoreOpen() {
-		t.Fatalf("same-dispatch StateFunc swap fired old overflow item: calls=%v moreA=%v", calls, stA.IsMoreOpen())
+		t.Fatalf("same-dispatch host swap fired old overflow item: calls=%v moreA=%v", calls, stA.IsMoreOpen())
 	}
 }
 
@@ -278,11 +277,10 @@ func TestToolbarInlineSubmenuCheckboxesLiveSyncExternalSignalsAndSingleFlipAfter
 
 	h := testkit.New(t, func() {
 		toolbar.Toolbar(nil, groups, toolbar.Options{
-			Width:        260,
-			ReduceMotion: true,
-			OnAction:     func(id string) { actions = append(actions, id) },
+			Width:    260,
+			OnAction: func(id string) { actions = append(actions, id) },
 		})
-	}, testkit.WithSize(560, 320))
+	}, testkit.WithSize(560, 320), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
 	// Open Options and hover NestedGroup so both level-1 and level-2 checkboxes are mounted.
@@ -331,14 +329,13 @@ func TestToolbarOverflowSubmenuSideClampCoalescesReverseSample(t *testing.T) {
 					{ID: "item", Label: "Wide submenu action item"},
 				}}},
 			}}}}, toolbar.Options{
-				Width:        36,
-				MenuWidth:    220,
-				MoreLabel:    "More",
-				ReduceMotion: true,
-				OnAction:     func(string) {},
+				Width:     36,
+				MenuWidth: 220,
+				MoreLabel: prop.Str("More"),
+				OnAction:  func(string) {},
 			})
 		})
-	}, testkit.WithSize(520, 280))
+	}, testkit.WithSize(520, 280), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
 	tt.Key(0, ui.KeyTab)
@@ -359,37 +356,40 @@ func TestToolbarOverflowSubmenuSideClampCoalescesReverseSample(t *testing.T) {
 	}
 }
 
-func TestToolbarDisabledFuncDoesNotClobberChainedDisabledAndConstClosuresZeroStaticEffects(t *testing.T) {
-	optDis := ui.NewSignal(true)
-	calls := 0
-	h := testkit.New(t, func() {
-		toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{
-			{ID: "run", Label: "Run", Icon: icons.Play(), ShowLabel: true, OnClick: func() { calls++ }},
-		}}}, toolbar.Options{
-			LabelFunc:           func() string { return "Actions" },
-			MoreLabelFunc:       func() string { return "More" },
-			FontSizeFunc:        func() float32 { return 14 },
-			SizeFunc:            func() theme.ControlSize { return theme.ControlMedium },
-			AlignFunc:           func() toolbar.Align { return toolbar.AlignStart },
-			ChromeFunc:          func() bool { return false },
-			DisabledFunc:        optDis.Get,
-			ReduceMotionFunc:    func() bool { return true },
-			WidthFunc:           func() float32 { return 240 },
-			MenuWidthFunc:       func() float32 { return 200 },
-			MenuMaxHeightFunc:   func() float32 { return 300 },
-			OverflowSummaryFunc: func() toolbar.OverflowSummary { return toolbar.OverflowSummaryDot },
-			OnActionFunc:        func() func(string) { return func(string) { calls++ } },
-		}).Disabled(true)
-	}, testkit.WithSize(360, 160))
-	tt := h.Tester
-
-	optDis.Set(false)
-	tt.Frame()
-	r := mustAccess(t, tt, ui.RoleButton, "Run").Bounds
-	tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
-	if calls != 0 {
-		t.Fatalf("DisabledFunc toggle clobbered caller-chained .Disabled(true): calls=%d", calls)
-	}
+func TestToolbarDisabledContractAndConstPropsZeroStaticEffects(t *testing.T) {
+	fires := 0
+	rev := ui.NewSignal(0)
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			return toolbar.Toolbar(nil, func() []toolbar.Group {
+				_ = rev.Get()
+				return []toolbar.Group{{Items: []toolbar.Item{
+					{ID: "run", Label: "Run", Icon: icons.Play(), ShowLabel: true, OnClick: func() { fires++ }},
+				}}}
+			}, toolbar.Options{
+				Label:           prop.Str("Actions"),
+				MoreLabel:       prop.Str("More"),
+				FontSize:        14,
+				Size:            theme.ControlMedium,
+				Align:           toolbar.AlignStart,
+				Chrome:          false,
+				Width:           240,
+				MenuWidth:       200,
+				MenuMaxHeight:   300,
+				OverflowSummary: toolbar.OverflowSummaryDot,
+				OnAction:        func(string) { fires++ },
+			})
+		},
+		ChurnInternal: func(h *testkit.Harness) {
+			rev.Set(rev.Peek() + 1)
+		},
+		Trigger: func(h *testkit.Harness) {
+			if btn, ok := h.AccessByRole(ui.RoleButton, "Run"); ok {
+				h.ClickAt(testkit.AccessCenter(btn))
+			}
+		},
+		Fires: func() int { return fires },
+	})
 }
 
 func TestToolbarDynamicThemedSubtreeAndPurePaintSwitchTravel(t *testing.T) {
@@ -398,10 +398,12 @@ func TestToolbarDynamicThemedSubtreeAndPurePaintSwitchTravel(t *testing.T) {
 	reduce := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Themed(subTheme).Children(func() {
-			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12)).Children(func() {
-				toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{
-					{ID: "sw", Label: "Auto", Checked: on, Switch: true},
-				}}}, toolbar.Options{Width: 200, ReduceMotionFunc: reduce.Get})
+			theme.WithReducedMotion(reduce, func() {
+				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12)).Children(func() {
+					toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{
+						{ID: "sw", Label: "Auto", Checked: on, Switch: true},
+					}}}, toolbar.Options{Width: 200})
+				})
 			})
 		})
 	}, testkit.WithSize(320, 120))
@@ -449,8 +451,8 @@ func TestToolbarReadOnlyCheckedReaderIsDisabledAndLiveSynced(t *testing.T) {
 		toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{
 			{ID: "pin", Label: "Pin", Checked: readOnly, OnClick: func() { calls++ }},
 			{ID: "sw", Label: "Mode", Checked: readOnly, Switch: true, OnClick: func() { calls++ }},
-		}}}, toolbar.Options{Width: 320, ReduceMotion: true})
-	}, testkit.WithSize(400, 140))
+		}}}, toolbar.Options{Width: 320})
+	}, testkit.WithSize(400, 140), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
 	pin := mustAccess(t, tt, ui.RoleToggleButton, "Pin")
@@ -468,5 +470,52 @@ func TestToolbarReadOnlyCheckedReaderIsDisabledAndLiveSynced(t *testing.T) {
 	tt.Frame()
 	if !mustAccess(t, tt, ui.RoleToggleButton, "Pin").Checked || !mustAccess(t, tt, ui.RoleSwitch, "Mode").Checked {
 		t.Fatal("read-only bindings did not live-sync backing signal changes")
+	}
+}
+
+func TestToolbarMidPressDisableReenableDoesNotResurrectClick(t *testing.T) {
+	ancDis := ui.NewSignal(false)
+	toggleSig := ui.NewSignal(false)
+	clicks := 0
+
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(12)).KeepFocus().Disabled(ancDis).Children(func() {
+			toolbar.Toolbar(nil, []toolbar.Group{{Items: []toolbar.Item{
+				{ID: "save", Label: "Save", OnClick: func() { clicks++ }},
+				{ID: "auto", Label: "Auto", Checked: toggleSig, Switch: true, OnClick: func() { clicks++ }},
+			}}}, toolbar.Options{Width: 320})
+		})
+	}, testkit.WithSize(400, 140), testkit.WithReduceMotion(true))
+	tt := h.Tester
+
+	savePt := testkit.AccessCenter(mustAccess(t, tt, ui.RoleButton, "Save"))
+	swPt := testkit.AccessCenter(mustAccess(t, tt, ui.RoleSwitch, "Auto"))
+
+	// Press -> disable -> frame -> re-enable -> frame -> release must NOT resurrect click.
+	tt.Press(savePt, 0)
+	ancDis.Set(true)
+	tt.Frame()
+	ancDis.Set(false)
+	tt.Frame()
+	tt.Release(savePt)
+	tt.Frame()
+
+	tt.Press(swPt, 0)
+	ancDis.Set(true)
+	tt.Frame()
+	ancDis.Set(false)
+	tt.Frame()
+	tt.Release(swPt)
+	tt.Frame()
+
+	if clicks != 0 || toggleSig.Peek() {
+		t.Fatalf("mid-press disable/re-enable resurrected toolbar activation: clicks=%d toggle=%v", clicks, toggleSig.Peek())
+	}
+
+	// Normal clicks work afterward.
+	tt.ClickAt(savePt)
+	tt.ClickAt(swPt)
+	if clicks != 2 || !toggleSig.Peek() {
+		t.Fatalf("normal clicks after canceled presses failed: clicks=%d toggle=%v", clicks, toggleSig.Peek())
 	}
 }

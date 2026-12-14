@@ -20,9 +20,6 @@ import (
 )
 
 func TestFindDocumentNavigationAndReplacement(t *testing.T) {
-	if !markdownui.FindAvailable() {
-		t.Fatal("expected FindAvailable() == true")
-	}
 	sourceSig := ui.NewSignal("# 压缩\n\n压**缩** [压缩](https://example.test/hidden)\n\n" +
 		strings.Repeat("阅读内容。\n\n", 40) + "末尾压缩\n\n```go\n// 压缩\n```\n")
 	var state markdownui.State
@@ -137,7 +134,7 @@ func TestFindRemountWithPendingSourceChange(t *testing.T) {
 			opts := markdownui.MarkdownReaderOptions{Find: true, Height: 180}
 			if id == "first" {
 				source = oldSource
-				opts.PausedFunc = pauseFirst.Get
+				opts.Paused = pauseFirst.Get
 			}
 			markdownui.MarkdownReader(&state, source, opts).Style(ui.Animate(exit), s.Exit(s.Opacity(0)))
 		})
@@ -269,9 +266,9 @@ func TestFindEscapeAndHiddenLifecycle(t *testing.T) {
 	h := testkit.New(t, func() {
 		surface.Dialog(openSig, surface.DialogOptions{Title: prop.Str("阅读资料")}, func() {
 			markdownui.MarkdownReader(&state, "阅读压缩指南。", markdownui.MarkdownReaderOptions{
-				Find:       true,
-				Height:     120,
-				PausedFunc: pausedSig.Get,
+				Find:   true,
+				Height: 120,
+				Paused: pausedSig.Get,
 			})
 		}, nil, nil)
 	}, testkit.WithSize(500, 400))
@@ -358,9 +355,9 @@ func TestFindAfterCompletedStreamFinishesReveal(t *testing.T) {
 
 			h := testkit.New(t, func() {
 				markdownui.MarkdownReader(&state, source, markdownui.MarkdownReaderOptions{
-					Find:          true,
-					StreamingFunc: streamingSig.Get,
-					Height:        180,
+					Find:      true,
+					Streaming: streamingSig.Get,
+					Height:    180,
 				})
 			}, testkit.WithSize(440, 340))
 			h.SetLocale("zh-Hans")

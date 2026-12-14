@@ -31,14 +31,13 @@ Discoverable showcase forms:
 Signatures in package `sidebar`
 
 ```go
-func Sidebar(nodes []SidebarNode, o Options) ui.Element
-func SidebarFunc(source func() ([]SidebarNode, Options)) ui.Element
-func NavRail(items []NavRailItem, o NavRailOptions) ui.Element
+func Sidebar[V ui.ListValue[SidebarNode]](state *State, nodes V, o Options) ui.Element
+func NavRail[V ui.ListValue[NavRailItem]](items V, o NavRailOptions) ui.Element
 func Header(o HeaderOptions) ui.Element
 func Footer(o FooterOptions) ui.Element
-func ActionRow(label string, icon *ui.SVG, o ActionRowOptions) ui.Element
-func StyleNavigationRow(row ui.Element, depth int, selected bool) ui.Element
-func RowAction(row ui.Element, label string, icon *ui.SVG) ui.Element
+func ActionRow[L ui.StringValue](label L, icon *ui.SVG, o ActionRowOptions) ui.Element
+func StyleNavigationRow[B ui.BoolValue](row ui.Element, depth int, selected B) ui.Element
+func RowAction[L ui.StringValue](row ui.Element, label L, icon *ui.SVG) ui.Element
 func StyleRowAction[B ui.BoolValue](row, action ui.Element, active B) ui.Element
 ```
 
@@ -154,10 +153,11 @@ click requests `OnSelect`, and the selected ID survives folding. A selected chil
 never forces a group open. Groups are independent unless the host explicitly
 chooses `Accordion`; focus follows native tree keyboard behavior.
 
-Use `Sidebar` for fixed input. Use `SidebarFunc` when selection or data
-changes. It tracks the signals read by its source. Keep the nodes outside the
-source so it preserves disclosure. Publish external edits to the tree through
-a signal read by the source. Header, footer and trailing builders run on mount
+Use `Sidebar` for both fixed and reactive inputs (passing a slice, getter
+function, signal, or memo for `nodes`, and a `prop.Text` getter for
+`SelectedID`). Keep the nodes slice outside reactive closures so disclosure
+writes back to `Expanded`, and publish external edits through a reactive
+`ui.ListValue[SidebarNode]`. Header, footer and trailing builders run on mount
 and can bind their own signals.
 
 ```go
@@ -170,11 +170,9 @@ func navigation() {
 		},
 	}}
 	selected := ui.NewSignal("recent")
-	sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
-		return nodes, sidebar.Options{
-			TreeGuides: true, NeutralSelection: true, AnimateChanges: true,
-			SelectedID: selected.Get(), OnSelect: func(id string) { selected.Set(id) },
-		}
+	sidebar.Sidebar(nil, nodes, sidebar.Options{
+		TreeGuides: true, NeutralSelection: true, AnimateChanges: true,
+		SelectedID: selected.Get, OnSelect: func(id string) { selected.Set(id) },
 	}).Style(s.Height(320))
 }
 ```
@@ -201,7 +199,7 @@ The supplied control owns activation.
 branch trunk follows the folder icon's center in either reading direction. To switch between
 `icons.Folder()` and `icons.FolderOpen()` on a row press or arrow key, use
 `OnToggle` to publish the new disclosure state to a signal. Read that signal
-in the `SidebarFunc` source when choosing the icon.
+in the nodes getter passed to `Sidebar` when choosing the icon.
 
 The connected layout uses `GuideRowHeight: 34`, 40 DIP of progressive
 indentation and a 6-DIP top margin on each group after the first. The tree
@@ -213,7 +211,7 @@ update and group margin.
 
 ## Desktop rail and sidebar chrome
 
-- `sidebar.NavRail` renders a fixed-width vertical icon navigation rail (default `44 DIP`, `ui.RoleNavigation`) with an optional `TopHeader` slot (`36 DIP` default with a theme-aware bottom seam border), primary `[]NavRailItem` icon buttons (`button.Quiet`, `button.Small`, `ActiveID` or reactive `ActiveIDFunc` selection), a flexible `Middle` region, a `Lower` utility slot directly above the footer divider, and a `Footer` band (`36 DIP` default) below a theme-aware `divider.Divider` (hairline in Dark/Black, subtle in Light).
+- `sidebar.NavRail` renders a fixed-width vertical icon navigation rail (default `44 DIP`, `ui.RoleNavigation`) with an optional `TopHeader` slot (`36 DIP` default with a theme-aware bottom seam border), primary `ui.ListValue[NavRailItem]` icon buttons (`button.Quiet`, `button.Small`, `ActiveID` as `prop.Text`), a flexible `Middle` region, a `Lower` utility slot directly above the footer divider, and a `Footer` band (`36 DIP` default) below a theme-aware `divider.Divider` (hairline in Dark/Black, subtle in Light).
 - `sidebar.Header` renders a skyline-aligned `36 DIP` top bar with a theme-aware bottom seam border (`HideBottomBorder` to omit), `Leading` and `Trailing` slots, and a flexible middle spacer that enables native window dragging by default (`NoDrag: true` to disable).
 - `sidebar.Footer` renders a theme-aware top divider paired with a `36 DIP` vertically centered content band (`HideTopDivider` to omit) aligned horizontally with `NavRail`'s bottom band.
 - `sidebar.ActionRow` accepts optional `Count` / `ShowCount` fields on `ActionRowOptions` to display a tabular-numeral trailing count when `Trailing` is nil (preserving full precedence for explicit `Trailing` builders).

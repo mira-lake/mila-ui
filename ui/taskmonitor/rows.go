@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -27,11 +28,11 @@ const (
 func (a taskAction) callback(task Task, opts Options) func(string) {
 	switch {
 	case a == openTask && task.CanOpen:
-		return readers.Resolve(opts.OnOpen, opts.OnOpenFunc)
+		return opts.OnOpen
 	case a == stopTask && task.CanStop && (task.Status == TaskRunning || task.Status == TaskWaiting):
-		return readers.Resolve(opts.OnStop, opts.OnStopFunc)
+		return opts.OnStop
 	case a == dismissTask && task.CanDismiss && task.Status.isFinished():
-		return readers.Resolve(opts.OnDismiss, opts.OnDismissFunc)
+		return opts.OnDismiss
 	}
 	return nil
 }
@@ -92,9 +93,9 @@ func (m *monitor) list(pop bool, available func() bool) {
 			return &out
 		}, nil)
 		ui.Show(func() bool { return len(data.Get().order) == 0 }, func() {
-			ui.Text(func() string { return i18n.TextFor(m.locale(), "taskMonitorEmpty", nil) }).Style(s.Padding(12, 6), theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted)) }))
+			ui.Text(func() string { return i18n.TextFor(m.locale(), "taskMonitorEmpty", nil) }).Style(s.Padding(12, 6), paintutil.MutedCaption(m.tokens))
 		})
-		ui.For[string, string](func() []string { return data.Get().order }, func(k string) string { return k }, func(k string) {
+		mount.ForStrings(func() []string { return data.Get().order }, func(k string) {
 			row := ui.NewMemoFunc(func() *rowData {
 				value := data.Get().rows[k]
 				return &value
@@ -122,7 +123,9 @@ func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool)
 	hover := ui.NewSignal(false).OwnedWrite()
 	row.OnHover(hover.Set)
 	row.Children(func() {
-		mount.Keyed(func() TaskStatus { return task().Status }, m.mark)
+		mount.KeyedInt(func() int { return int(task().Status) }, func(raw int) {
+			m.mark(TaskStatus(raw))
+		})
 		kind := func() string { return m.kindLabel(task().Kind) }
 		ui.Box().Style(s.Size(16), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Role(ui.RoleImage).Label(kind).Tooltip(kind).Children(func() {
 			ui.Icon(func() *ui.SVG {
@@ -153,8 +156,9 @@ func (m *monitor) row(data ui.Reader[*rowData], pop bool, available func() bool)
 			}
 			return s.Of(s.FontSize(t.Typography.Label), s.FontWeight(weight), s.TextColor(ink))
 		})).AccessHidden(true)
-		ui.Text(func() string { return task().Elapsed }).Hidden(func() bool { return task().Elapsed == "" }).Style(s.FontFeatures("tnum"), s.NoShrink(true), s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted)) })).AccessHidden(true)
-		mount.Keyed(func() taskActionTarget { return data.Get().target }, func(target taskActionTarget) {
+		ui.Text(func() string { return task().Elapsed }).Hidden(func() bool { return task().Elapsed == "" }).Style(s.FontFeatures("tnum"), s.NoShrink(true), s.SingleLine(true), paintutil.MutedCaption(m.tokens)).AccessHidden(true)
+		mount.KeyedAny(func() any { return data.Get().target }, func(raw any) {
+			target := raw.(taskActionTarget)
 			if target.ambiguous {
 				return
 			}
@@ -190,7 +194,7 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 			ui.Show(func() bool { return enabled(a) }, func() {
 				b := button.IconButton(func() string { return i18n.TextFor(m.locale(), key, map[string]any{"title": task().Title}) }, icon, m.small()).Style(s.Size(22))
 				m.click(b, available, func() {
-					current, ok := target.lookup(readers.Resolve(m.Tasks, m.TasksFunc))
+					current, ok := target.lookup(readers.UntrackValue(m.rawTasks))
 					if ok {
 						if fn := a.callback(current, m.Options); fn != nil {
 							fn(current.ID)
@@ -207,9 +211,7 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 }
 
 func (m *monitor) spinner() {
-	theme.WithReducedMotion(m.reduced, func() {
-		spinner.Spinner(spinner.Options{Size: spinner.XSmall, Color: theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Info.Mark })}).AccessHidden(true)
-	})
+	spinner.Spinner(spinner.Options{Size: spinner.XSmall, Color: theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Info.Mark })}).AccessHidden(true)
 }
 
 func (m *monitor) mark(status TaskStatus) {
@@ -247,12 +249,15 @@ func statusDot(color func(*theme.Tokens) s.Color) {
 }
 
 func (m *monitor) footer(pop bool, available func() bool) {
+	if m.OnClearFinished == nil {
+		return
+	}
 	ui.Show(func() bool {
-		return m.counts.Get().finished > 0 && readers.Resolve(m.OnClearFinished, m.OnClearFinishedFunc) != nil
+		return m.counts.Get().finished > 0
 	}, func() {
 		footer := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Align(s.Center), s.Gap(8))
 		if pop {
-			footer.Style(s.Padding(6, 10), s.BorderWidth(1, 0, 0, 0), s.BorderColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Border.Hairline })))
+			footer.Style(s.Padding(6, 10), s.BorderWidth(1, 0, 0, 0), paintutil.BorderHairline(m.tokens))
 		} else {
 			footer.Style(s.Padding(4, 2, 0, 2))
 		}
@@ -260,8 +265,8 @@ func (m *monitor) footer(pop bool, available func() bool) {
 			ui.Box().Style(s.Grow(1))
 			b := button.Button(func() string { return i18n.TextFor(m.locale(), "taskMonitorClearFinished", nil) }, button.Options{Style: m.small()}).Style(s.Height(24), s.MinHeight(24))
 			m.click(b, available, func() {
-				if fn := readers.Resolve(m.OnClearFinished, m.OnClearFinishedFunc); fn != nil && countTasks(readers.Resolve(m.Tasks, m.TasksFunc)).finished > 0 {
-					fn()
+				if countTasks(readers.UntrackValue(m.rawTasks)).finished > 0 {
+					m.OnClearFinished()
 				}
 			})
 		})

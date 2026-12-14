@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -21,7 +22,7 @@ func TestDiffViewerEmptyOverlayCoversSplitDivider(t *testing.T) {
 	tt := tester(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
 		diffviewer.DiffViewer(state, diffviewer.Options{
-			Title:      "Empty comparison",
+			Title:      prop.Str("Empty comparison"),
 			Height:     240,
 			HideHeader: true,
 			HideStatus: true,
@@ -63,7 +64,7 @@ func TestDiffViewerOLEDCollapsedSeparatorHasHairlineBorder(t *testing.T) {
 	tt := tester(t, func() {
 		ui.Current().SetTheme(blackApp.Theme)
 		diffviewer.DiffViewer(state, diffviewer.Options{
-			Title:      "Folded diff",
+			Title:      prop.Str("Folded diff"),
 			Height:     300,
 			HideHeader: true,
 			HideStatus: true,

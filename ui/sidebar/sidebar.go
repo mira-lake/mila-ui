@@ -8,9 +8,10 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/navrow"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
-	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,13 +21,44 @@ const (
 	disclosureButtonMarginLeft  float32 = -2
 )
 
+// State retains per-instance command state for one mounted [Sidebar].
+// A zero State is safe to use; callers may pass nil when explicit reveal
+// commands are unnecessary.
+type State struct {
+	revealSeq   uint64
+	consumedSeq uint64
+	sig         *ui.Signal[uint64]
+}
+
+func (st *State) ensureSig() *ui.Signal[uint64] {
+	if st.sig == nil {
+		st.sig = ui.NewSignal(st.revealSeq)
+	}
+	return st.sig
+}
+
+// RevealSelected scrolls the sidebar's own scroller to bring the currently
+// selected destination row comfortably into view once, independent of
+// Options.RevealSelected. Requests issued before mount are consumed once on
+// mount; manual wheel scrolling supersedes an in-flight reveal glide.
+// Safe to call on nil or outside a window.
+func (st *State) RevealSelected() {
+	if st == nil {
+		return
+	}
+	st.revealSeq++
+	if st.sig != nil {
+		st.sig.Set(st.revealSeq)
+	}
+}
+
 // SidebarNode is caller-owned data for one destination, collapsible tree branch
 // or top-level section partition. IDs must be nonempty and unique across the
 // sidebar.
 //
 // A nil Children slice defines a destination leaf, or a command with OnActivate.
-// A non-nil Children
-// slice (including an empty slice) defines a branch or section header.
+// A non-nil Children slice (including an empty slice) defines a branch or
+// section header.
 //
 // Disclosure state belongs to the caller:
 //   - If Fixed is true, a branch stays open and cannot be collapsed.
@@ -75,11 +107,10 @@ type SidebarNode struct {
 // does not rewrite host-supplied initial open states or collapse nested branches.
 //
 // Header and Footer build fixed regions outside the bounded middle scroller.
-// Scroll optionally tracks the middle scroller's position. Slots mount once per source.
-// Trailing receives the original node ID and the retained row element.
+// Scroll optionally tracks the middle scroller's position. Trailing receives
+// the original node ID and the retained row element. Disable the sidebar by
+// chaining Element.Disabled on the returned element or an ancestor.
 type Options struct {
-	// SourceID distinguishes independent navigation sources that reuse row IDs.
-	SourceID string
 	// TreeGuides draws rectilinear parent/child paths with 40-DIP indentation.
 	// It changes presentation only; selection never forces a branch open.
 	TreeGuides bool
@@ -91,11 +122,8 @@ type Options struct {
 	// the row-height default. Expanded groups keep their trailing space.
 	GuideGroupGap float32
 	// AnimateChanges enables finite native row and disclosure transitions.
-	// Exiting content is inert; ReduceMotion or system preferences make changes immediate.
+	// Exiting content is inert; reduced motion makes changes immediate.
 	AnimateChanges bool
-	// ReduceMotion disables animated row, guide, and disclosure transitions,
-	// converging with the system ReduceMotion preference.
-	ReduceMotion bool
 	// NeutralSelection uses normal foreground ink for the selected title and
 	// icon, retaining selected weight, native semantics and focus treatment.
 	NeutralSelection bool
@@ -106,21 +134,18 @@ type Options struct {
 	// HideDisclosure omits the chevron while preserving the configured
 	// row activation and native tree keyboard navigation. The trailing slot
 	// remains available.
-	HideDisclosure      bool
-	Label, SelectedID   string
-	Disabled, Accordion bool
-	SelectOnFocus       bool
+	HideDisclosure bool
+	Label          prop.Text
+	SelectedID     prop.Text
+	Accordion      bool
+	SelectOnFocus  bool
 	// RevealSelected scrolls only the sidebar's own scroller to keep the
-	// selected destination row comfortably visible when SelectedID changes,
-	// when RevealEpoch advances, or when the sidebar mounts with an off-screen
-	// selection. Rows already inside the viewport stay still, ancestor scroll
-	// containers are never moved, and manual scrolling immediately takes
-	// precedence.
+	// selected destination row comfortably visible when SelectedID changes or
+	// when the sidebar mounts with an off-screen selection. Rows already inside
+	// the viewport stay still, ancestor scroll containers are never moved, and
+	// manual scrolling immediately takes precedence. Use [State.RevealSelected]
+	// to request an explicit reveal even when SelectedID has not changed.
 	RevealSelected bool
-	// RevealEpoch lets a host request a fresh reveal for the current SelectedID
-	// (for example when a route transition keeps the same SelectedID) without
-	// disturbing manual scrolling on ordinary redraws.
-	RevealEpoch uint64
 	// ContentPadding insets the scrollable tree (top, right, bottom, left) inside
 	// the full-bleed scroll pane so the right-edge scrollbar never overlaps rows.
 	// Leave zero for the default inset. TreeGuides keeps at least 10 DIP at
@@ -152,15 +177,13 @@ func (n *SidebarNode) isDestination() bool {
 	return n.OnActivate == nil
 }
 
-// Sidebar mounts a bounded navigation tree. Use SidebarFunc when the host
-// replaces nodes or changes options while the tree is mounted.
-func Sidebar(nodes []SidebarNode, o Options) ui.Element {
-	return SidebarFunc(func() ([]SidebarNode, Options) { return nodes, o })
-}
-
-type navSnapshot struct {
-	nodes []SidebarNode
-	o     Options
+// Sidebar mounts a bounded navigation tree. Static slices remain borrowed so
+// disclosure mutations write back to SidebarNode.Expanded. Pass a reactive
+// reader or closure for live node updates. A nil state uses local state scoped
+// to the mounted tree lifetime.
+func Sidebar[V ui.ListValue[SidebarNode]](state *State, nodes V, o Options) ui.Element {
+	list := readers.SplitList[SidebarNode](nodes)
+	return mountSidebar(state, list.Getter(), o)
 }
 
 type navItem struct {
@@ -174,16 +197,15 @@ type navItem struct {
 func (i navItem) node() *SidebarNode { return &i.siblings[i.index] }
 
 type navProjection struct {
-	o        Options
-	ids      []string
-	items    map[string]navItem
-	guides   []guideRow
-	children []int
+	selectedID string
+	ids        []string
+	items      map[string]navItem
+	guides     []guideRow
+	children   []int
 }
 
-func projectNavigation(src navSnapshot) *navProjection {
-	o := src.o
-	p := &navProjection{o: o, items: make(map[string]navItem)}
+func projectNavigation(nodes []SidebarNode, selectedID string, o Options) *navProjection {
+	p := &navProjection{selectedID: selectedID, items: make(map[string]navItem)}
 	seen := map[string]bool{}
 	// Traverse closed branches for the selected path, without mounting them.
 	var walk func([]SidebarNode, int, int, float32, bool, bool, int) bool
@@ -200,7 +222,19 @@ func projectNavigation(src navSnapshot) *navProjection {
 			}
 			seen[n.ID] = true
 			branch := n.Children != nil && !n.Heading
-			item := navItem{siblings: nodes, index: i, depth: depth, parent: parent, indent: indent, leafIcon: leafIcon, disabled: disabled || n.Disabled, selected: n.ID == o.SelectedID && n.isDestination(), open: branch && (n.Fixed || *sidebarNodeOpen(n)), section: branch && n.Section && depth == 0, guide: -1}
+			item := navItem{
+				siblings: nodes,
+				index:    i,
+				depth:    depth,
+				parent:   parent,
+				indent:   indent,
+				leafIcon: leafIcon,
+				disabled: disabled || n.Disabled,
+				selected: n.ID == selectedID && n.isDestination(),
+				open:     branch && (n.Fixed || *sidebarNodeOpen(n)),
+				section:  branch && n.Section && depth == 0,
+				guide:    -1,
+			}
 			above := len(p.ids) > 0
 			pos := len(p.ids)
 			if visible {
@@ -248,7 +282,7 @@ func projectNavigation(src navSnapshot) *navProjection {
 					p.guides = append(p.guides, g)
 				}
 			}
-			if branch && (item.open && visible || o.SelectedID != "") {
+			if branch && (item.open && visible || selectedID != "") {
 				nextIndent := indent + connectedIndent
 				if !o.TreeGuides {
 					nextIndent = plainSidebarChildIndent(n, indent, item.section)
@@ -280,19 +314,21 @@ func projectNavigation(src navSnapshot) *navProjection {
 		}
 		return found
 	}
-	walk(src.nodes, 0, -1, 0, o.Disabled, true, -1)
+	walk(nodes, 0, -1, 0, false, true, -1)
 	return p
 }
 
 type navView struct {
-	source   *ui.Memo[*navSnapshot]
-	model    *ui.Memo[*navProjection]
-	changed  *ui.Signal[struct{}]
-	rows     map[string]*navRow
-	disabled func() bool
-	reduced  ui.Reader[bool]
-	tokens   ui.Reader[*theme.Tokens]
-	tree     ui.Element
+	state        *State
+	o            Options
+	model        *ui.Memo[*navProjection]
+	changed      *ui.Signal[uint64]
+	rows         map[string]*navRow
+	disReader    ui.Reader[bool]
+	disabledSync func() bool
+	reduced      ui.Reader[bool]
+	tokens       ui.Reader[*theme.Tokens]
+	tree         ui.Element
 }
 
 type navRow struct {
@@ -300,81 +336,100 @@ type navRow struct {
 	trunk, elbow, marker *ui.Animated
 }
 
-type paneKey struct {
-	source string
-	scroll *ui.ScrollState
-}
-
-// SidebarFunc follows signals read by source. Keep node IDs unique within
-// SourceID. Publish edits to retained slices through a signal read by source.
-// Header, Footer and Trailing are mount callbacks and may bind their own data.
-func SidebarFunc(source func() ([]SidebarNode, Options)) ui.Element {
-	src := ui.NewMemo(func() *navSnapshot { nodes, o := source(); return &navSnapshot{nodes, o} })
+func mountSidebar(state *State, readNodes func() []SidebarNode, o Options) ui.Element {
+	if state == nil {
+		state = new(State)
+	}
+	state.ensureSig()
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip))
-	root.Children(func() {
-		mount.Keyed(func() paneKey { o := src.Get().o; return paneKey{o.SourceID, o.Scroll} }, func(key paneKey) {
-			changed := ui.NewSignal(struct{}{}).OwnedWrite()
-			v := &navView{source: src, changed: changed, rows: make(map[string]*navRow)}
-			v.model = ui.NewMemo(func() *navProjection { changed.Get(); return projectNavigation(*src.Get()) })
-			v.reduced = motion.Reduced(func() bool { return src.Get().o.ReduceMotion })
-			inner := ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0)).Disabled(func() bool { return src.Get().o.Disabled })
-			probe := paintutil.NewHostProbe(false, nil, nil)
-			probe.Attach(inner)
-			v.disabled, v.tokens = probe.IsDisabledSync, probe.Tokens()
-			inner.Children(func() {
-				ui.Show(func() bool { return src.Get().o.Header != nil }, func() { paneSlot(src.Peek().o.Header) })
-				scroll := key.scroll
-				if scroll == nil {
-					scroll = ui.NewScrollState()
-				}
-				c := ui.Current()
-				scroller := ui.ScrollView().Role(ui.RoleTree).Label(func() string { return src.Get().o.Label }).Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Dynamic(func() s.Attr {
-					o := src.Get().o
-					pad := o.ContentPadding
-					if pad == ([4]float32{}) {
-						pad = [4]float32{theme.SpaceControl, theme.SpaceControl, theme.SpaceControl, theme.SpaceControl}
-						if o.TreeGuides {
-							pad = [4]float32{20, 16, 20, 16}
-						}
-					}
-					if o.TreeGuides {
-						lead := 3
-						if c.Direction() == ui.RightToLeft {
-							lead = 1
-						}
-						pad[lead] = max(guideLeadingPadding, pad[lead])
-					}
-					return s.Padding(pad[0], pad[1], pad[2], pad[3])
-				})).ScrollbarInsets(s.Pad(4, 0, 4, 0)).TrackScroll(scroll)
-				scroller.Children(func() {
-					v.tree = ui.Column().FocusGroup(ui.Vertical).Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Gap(func() float32 {
-						if src.Get().o.TreeGuides {
+	changed := ui.NewSignal[uint64](0).OwnedWrite()
+	tokens := paintutil.ObserveTheme(root)
+	disReader, disSync := observeHostDisabled(root)
+	v := &navView{
+		state:        state,
+		o:            o,
+		changed:      changed,
+		rows:         make(map[string]*navRow),
+		disReader:    disReader,
+		disabledSync: disSync,
+		reduced:      motion.Reduced(false),
+		tokens:       tokens,
+	}
+	v.model = ui.NewMemo(func() *navProjection {
+		changed.Get()
+		return projectNavigation(readNodes(), prop.ReadText(o.SelectedID), o)
+	})
+	ui.OnCleanup(func() {
+		v.tree = ui.Element{}
+		clear(v.rows)
+	})
+
+	scroll := o.Scroll
+	if scroll == nil {
+		scroll = ui.NewScrollState()
+	}
+	c := ui.Current()
+	padAttr := s.Dynamic(func() s.Attr {
+		pad := o.ContentPadding
+		if pad == ([4]float32{}) {
+			pad = [4]float32{theme.SpaceControl, theme.SpaceControl, theme.SpaceControl, theme.SpaceControl}
+			if o.TreeGuides {
+				pad = [4]float32{20, 16, 20, 16}
+			}
+		}
+		if o.TreeGuides {
+			lead := 3
+			if c.Direction() == ui.RightToLeft {
+				lead = 1
+			}
+			pad[lead] = max(guideLeadingPadding, pad[lead])
+		}
+		return s.Padding(pad[0], pad[1], pad[2], pad[3])
+	})
+
+	mountTreePane(root, scroll, o.Header, o.Footer, padAttr, func(scroller ui.Element) {
+		scroller.Role(ui.RoleTree)
+		if o.Label != nil {
+			scroller.Label(o.Label)
+		}
+		gap := float32(2)
+		if o.TreeGuides {
+			gap = 0
+		}
+		scroller.Children(func() {
+			v.tree = ui.Column().FocusGroup(ui.Vertical).Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.NoShrink(true),
+				s.Gap(gap),
+			)
+			v.tree.Children(func() {
+				mount.ForStrings(func() []string { return v.model.Get().ids }, func(id string) {
+					mount.KeyedInt(func() int {
+						it, ok := v.model.Get().items[id]
+						if !ok {
 							return 0
 						}
-						return 2
-					}))
-					v.tree.Children(func() {
-						ui.For(func() []string { return v.model.Get().ids }, func(id string) string { return id }, func(id string) {
-							type shape struct{ heading, disclosure bool }
-							mount.Keyed(func() shape {
-								it, ok := v.model.Get().items[id]
-								if !ok {
-									return shape{}
-								}
-								n := it.node()
-								return shape{n.Heading, n.Children != nil && !n.Fixed}
-							}, func(shape) {
-								if _, ok := v.model.Peek().items[id]; ok {
-									v.mount(id)
-								}
-							})
-						})
+						n := it.node()
+						if n.Heading {
+							return 1
+						}
+						if n.Children != nil && !n.Fixed {
+							return 2
+						}
+						return 3
+					}, func(shape int) {
+						if shape == 0 {
+							return
+						}
+						if _, ok := v.model.Peek().items[id]; ok {
+							v.mount(id)
+						}
 					})
-					v.drawGuides()
-					v.bindReveal(scroller, scroll)
 				})
-				ui.Show(func() bool { return src.Get().o.Footer != nil }, func() { paneSlot(src.Peek().o.Footer) })
 			})
+			v.drawGuides()
+			v.bindReveal(scroller, scroll)
 		})
 	})
 	return root
@@ -387,15 +442,14 @@ func paneSlot(build func()) {
 }
 
 func (v *navView) toggle(item navItem, open bool) {
-	o := v.source.Peek().o
-	setSidebarOpen(item.siblings, item.index, open, o.Accordion, o.OnToggle)
-	v.changed.Notify()
+	setSidebarOpen(item.siblings, item.index, open, v.o.Accordion, v.o.OnToggle)
+	bumpRev(v.changed)
 }
 
 func (v *navView) activate(id string, disclosure bool) {
 	p := v.model.Peek()
 	it, ok := p.items[id]
-	if !ok || it.disabled || v.disabled() {
+	if !ok || it.disabled || v.disabledSync() {
 		return
 	}
 	n := it.node()
@@ -410,7 +464,7 @@ func (v *navView) activate(id string, disclosure bool) {
 			v.toggle(it, !it.open)
 		}
 		return
-	case branch && n.Selectable && p.o.SeparateBranchDisclosure:
+	case branch && n.Selectable && v.o.SeparateBranchDisclosure:
 	case collapsible && (!n.Selectable || it.selected):
 		v.toggle(it, !it.open)
 		return
@@ -419,13 +473,13 @@ func (v *navView) activate(id string, disclosure bool) {
 	case collapsible && !it.open:
 		v.toggle(it, true)
 	}
-	if p.o.OnSelect != nil && v.source.Peek().o.SourceID == p.o.SourceID {
-		p.o.OnSelect(id)
+	if v.o.OnSelect != nil {
+		v.o.OnSelect(id)
 	}
 }
 
 func (v *navView) navigate(id string, k ui.KeyEvent) bool {
-	if k.Mods != 0 || v.disabled() {
+	if k.Mods != 0 || v.disabledSync() {
 		return false
 	}
 	p := v.model.Peek()
@@ -482,337 +536,13 @@ func (v *navView) navigate(id string, k ui.KeyEvent) bool {
 		}
 		if row := v.rows[key]; row != nil {
 			row.el.Focus()
-			if key != id && p.o.SelectOnFocus && next.node().Children == nil && next.node().isDestination() && !next.selected && p.o.OnSelect != nil && row.el.Focused() {
-				p.o.OnSelect(key)
+			if key != id && v.o.SelectOnFocus && next.node().Children == nil && next.node().isDestination() && !next.selected && v.o.OnSelect != nil && row.el.Focused() {
+				v.o.OnSelect(key)
 			}
 		}
 		break
 	}
 	return true
-}
-
-func (v *navView) mount(id string) {
-	initial := v.model.Peek().items[id]
-	item := func() navItem {
-		it, ok := v.model.Get().items[id]
-		if !ok {
-			return navItem{siblings: []SidebarNode{{ID: id}}, disabled: true, guide: -1}
-		}
-		return it
-	}
-	opts := func() Options { return v.source.Get().o }
-	margins := s.Dynamic(func() s.Attr { it := item(); return s.Margin(it.top, 0, it.bottom, 0) })
-	if initial.node().Heading {
-		// Keep partition labels as direct text rows. A nested container
-		// would defer layout of offscreen labels until accessibility reads them.
-		withDivider := func() bool { return item().top == 12 }
-		ui.Show(withDivider, func() {
-			divider.Divider(divider.Options{Hairline: true, Decorative: true}).Style(s.Dynamic(func() s.Attr {
-				gap := float32(8)
-				if !opts().TreeGuides {
-					gap -= 2 // the list already spaces adjacent rows
-				}
-				return s.Margin(item().top, 12, gap, 12)
-			}))
-		})
-		ui.Text(func() string { return item().node().Label }).Style(
-			s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Dynamic(func() s.Attr {
-				it := item()
-				if withDivider() {
-					return s.Margin(0, 0, it.bottom, 0)
-				}
-				return s.Margin(it.top, 0, it.bottom, 0)
-			}),
-			paintutil.CaptionSize(v.tokens), s.FontWeight(600),
-			paintutil.TertiaryText(v.tokens), s.Padding(2, 12), s.SingleLine(true), s.Ellipsis("…"))
-		return
-	}
-	// Animate the sibling that moves in the list. The disclosure row stays
-	// at the same position inside its tree even when the group moves.
-	layout := s.Of(margins, rowMotion(func() bool { return opts().AnimateChanges && !v.reduced.Get() }))
-	if initial.node().Children != nil && !initial.node().Fixed {
-		// Let the native disclosure own the expandable accessibility action.
-		// Its descendants remain siblings in the keyed projection, so changing
-		// disclosure policy never detaches a focused destination.
-		open := ui.NewSet[string]()
-		ui.Watch(func() bool { return item().open }, func(on, _ bool) { open.Set(id, on) })
-		ui.Watch(func() bool { return open.Has(id) }, func(on, _ bool) {
-			it, ok := v.model.Peek().items[id]
-			if !ok || it.open == on {
-				return
-			}
-			if it.disabled || v.disabled() {
-				open.Set(id, it.open)
-				return
-			}
-			v.toggle(it, on)
-		})
-		tree := ui.TreeBase([]string{id}, func(key string) string { return key }, func(string) []string { return []string{} }, func(_ string, r ui.TreeRow) {
-			row := r.Element().Focusable().FocusRing(false).DimDisabled(false).Style(s.Direction(s.Horizontal))
-			v.mountRow(id, row, item, opts, s.Attr{})
-		})
-		tree.Expanded(open)
-		tree.Element.Role(ui.RoleGroup).TabStop(false).Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), layout, s.Height(func() float32 {
-			if o := opts(); o.TreeGuides {
-				return max(guideRowBaseHeight, o.GuideRowHeight)
-			}
-			return 34
-		}))
-		return
-	}
-	row := ui.ButtonBase().Role(ui.RoleTreeItem).Key(id).FocusRing(false).DimDisabled(false)
-	v.mountRow(id, row, item, opts, layout)
-}
-
-func (v *navView) mountRow(id string, row ui.Element, item func() navItem, opts func() Options, layout s.Attr) {
-	r := &navRow{el: row}
-	v.rows[id] = r
-	ui.OnCleanup(func() {
-		if v.rows[id] == r {
-			delete(v.rows, id)
-		}
-	})
-	row.Checked(func() bool { return item().selected }).Disabled(func() bool { return item().disabled })
-	ui.Watch(func() int { return item().depth + 1 }, func(level, _ int) { row.Level(level) })
-	hover, press := ui.NewSignal(false).OwnedWrite(), ui.NewSignal(false).OwnedWrite()
-	row.OnHover(hover.Set).OnPress(press.Set)
-	row.OnKey(func(k ui.KeyEvent) bool { return v.navigate(id, k) })
-	guardClick(row, func() { v.activate(id, false) })
-	row.Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Start), layout, s.Dynamic(func() s.Attr {
-		it, o, t := item(), opts(), v.tokens.Get()
-		h, pad, start, gap := float32(34), float32(12), 12+it.indent, float32(navrow.Gap)
-		if o.TreeGuides {
-			h = max(guideRowBaseHeight, o.GuideRowHeight)
-			pad = 16
-			start = it.indent
-			gap = connectedRowGap
-		}
-		if it.node().OnActivate != nil && it.node().Children == nil {
-			h = 32
-		}
-		return s.Of(s.Height(h), s.Padding(0, pad), s.PaddingStart(start), s.Gap(gap), s.Radius(t.Radius.Control), s.Background(s.Transparent))
-	}))
-	v.paintRow(r, item, hover, press)
-	row.Children(func() {
-		ui.Dynamic(func() {
-			it, o, t := item(), opts(), *v.tokens.Get()
-			n := it.node()
-			renderSidebarRowLeading(n, it.depth, it.section, n.Children != nil, it.open, it.selected, it.active, hover.Get(), it.disabled, t.Traits.StrokeElevation, it.leafIcon, o, t, navrow.Fill(t, it.selected, hover.Get(), press.Get()))
-		})
-		typography := func() (float32, int, s.Color) {
-			it, o, t := item(), opts(), *v.tokens.Get()
-			n := it.node()
-			return resolveSidebarRowTypography(n, it.depth, it.section, n.Children != nil, n.OnActivate != nil, it.selected, it.active, hover.Get(), it.disabled, t.Traits.StrokeElevation, o, t)
-		}
-		title := ui.Text(func() string { return item().node().Label }).Style(s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"), s.Dynamic(func() s.Attr {
-			size, weight, col := typography()
-			return s.Of(s.FontSize(size), s.FontWeight(s.Weight(weight)), s.TextColor(col))
-		}))
-		size := title.Size()
-		row.Tooltip(func() string {
-			label := item().node().Label
-			fs, fw, _ := typography()
-			if size.Get().Width < ui.ShapeText(label, s.Of(s.Font(v.tokens.Get().Typography.UIFont), s.FontSize(fs), s.FontWeight(s.Weight(fw))), 0).Width {
-				return label
-			}
-			return ""
-		})
-		ui.Dynamic(func() {
-			it, t := item(), v.tokens.Get()
-			renderNavigationBadges(it.node(), t, it.selected, it.disabled, t.Traits.StrokeElevation)
-		})
-		// A trailing slot can supply a richer accessible name. Bind the
-		// default again when that slot leaves the retained row.
-		ui.Show(func() bool { return opts().Trailing != nil }, func() {
-			row.Label(func() string {
-				n := item().node()
-				if label := sidebarRowAccessibleLabel(n); label != "" {
-					return label
-				}
-				return n.Label
-			})
-			v.source.Peek().o.Trailing(id, row)
-		}, func() {
-			row.Label(func() string { return sidebarRowAccessibleLabel(item().node()) })
-		})
-		ui.Show(func() bool { n := item().node(); return n.Children != nil && !n.Fixed && !opts().HideDisclosure }, func() {
-			icon := func() {
-				chevron(func() bool { return item().open }, v.reduced, theme.IconSmall, func() s.Color {
-					it, t := item(), v.tokens.Get()
-					if it.disabled {
-						return t.Disabled.Icon
-					}
-					if it.section || hover.Get() || row.FocusVisible() {
-						return t.Text.Secondary
-					}
-					return t.Text.Muted
-				})
-			}
-			ui.Show(func() bool { return item().node().Selectable }, func() {
-				b := ui.Box().Style(s.Width(disclosureButtonSize), s.Height(disclosureButtonSize), s.Margin(0, disclosureButtonMarginRight, 0, disclosureButtonMarginLeft), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).AccessHidden(true)
-				guardClick(b, func() { v.activate(id, true) })
-				b.Children(icon)
-			}, icon)
-		})
-	})
-	v.animateGuides(r, item)
-}
-
-func sidebarRowAccessibleLabel(n *SidebarNode) string {
-	iconSummary := ""
-	if n.IconBadge != nil {
-		iconSummary = badge.AccessibleSummary(*n.IconBadge)
-	}
-	trailSummary := ""
-	if n.TrailingBadge != nil {
-		trailSummary = badge.AccessibleSummary(*n.TrailingBadge)
-	}
-	if iconSummary == "" && trailSummary == "" && n.Badge == "" && n.Status == "" {
-		return ""
-	}
-	label := n.Label
-	if iconSummary != "" && iconSummary != n.Badge {
-		label += " · " + iconSummary
-	}
-	if trailSummary != "" && trailSummary != iconSummary && trailSummary != n.Badge {
-		label += " · " + trailSummary
-	}
-	if n.Badge != "" {
-		label += " · " + n.Badge
-	}
-	if n.Status != "" {
-		label += " · " + n.Status
-	}
-	return label
-}
-
-func renderSidebarRowLeading(
-	n *SidebarNode,
-	depth int,
-	topSection, branch, expanded, selected, activeBranch, hovered, rowDisabled, black, siblingHasLeafIcon bool,
-	o Options,
-	tok theme.Tokens,
-	rowFill s.Color,
-) {
-
-	if topSection {
-		activeSection := !n.Fixed && expanded && (selected || activeBranch || o.SelectedID == "")
-		barColor := tok.Text.Muted
-		if activeSection {
-			barColor = tok.Brand.Primary
-		}
-		height := float32(14)
-		barRadius := float32(1.5)
-		if black && selected && !o.TreeGuides {
-			barColor, height, barRadius = tok.Selection.Mark, 18, 0
-		}
-		if rowDisabled {
-			barColor = tok.Disabled.Icon
-		}
-		ui.Box().Style(s.Width(sectionMarkWidth), s.Height(height), s.Radius(barRadius), s.NoShrink(true), s.Background(barColor)).AccessHidden(true)
-	}
-
-	if n.Icon != nil {
-		iconColor := tok.Text.Muted
-		switch {
-		case n.Danger:
-			iconColor = tok.Action.DangerText
-		case selected:
-			iconColor = tok.Selection.Mark
-			if o.NeutralSelection {
-				iconColor = tok.Text.Primary
-			}
-		case topSection || activeBranch || hovered:
-			iconColor = tok.Text.Primary
-		case branch || depth == 0:
-			iconColor = tok.Text.Secondary
-		}
-		if n.IconColor.IsSet() && !n.Danger {
-			iconColor = n.IconColor
-		}
-		if rowDisabled {
-			iconColor = tok.Disabled.Icon
-		}
-		if n.IconBadge != nil {
-			bo := *n.IconBadge
-			bo.Size = badge.BadgeSmall
-			bo.Decorative = true
-			if !bo.CutoutColor.IsSet() && !bo.NoCutout {
-				bo.CutoutColor = theme.Composite(rowFill, tok.Surface.Canvas)
-			}
-
-			badge.BadgeBox(bo.Count, sidebarBadgeOptions(bo), func() {
-				ui.Icon(n.Icon).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.NoShrink(true), s.TextColor(iconColor)).AccessHidden(true)
-			}).Disabled(rowDisabled)
-		} else {
-			ui.Icon(n.Icon).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.NoShrink(true), s.TextColor(iconColor)).AccessHidden(true)
-		}
-	} else if !branch && (o.TreeGuides || siblingHasLeafIcon) {
-		ui.Box().Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.NoShrink(true)).AccessHidden(true)
-	}
-}
-
-func resolveSidebarRowTypography(
-	n *SidebarNode,
-	depth int,
-	topSection, branch, command, selected, activeBranch, hovered, rowDisabled, black bool,
-	o Options,
-	tok theme.Tokens,
-) (fontSize float32, fontWeight int, textColor s.Color) {
-	fontSize = float32(tok.Typography.Body)
-	fontWeight = 400
-	textColor = tok.Text.Muted
-	if o.TreeGuides {
-		textColor = tok.Text.Secondary
-	}
-	switch {
-	case topSection:
-		fontWeight = 600
-		textColor = tok.Text.Primary
-		if n.Fixed {
-			textColor = tok.Text.Muted
-		}
-	case selected:
-		fontWeight = 500
-		textColor = tok.Action.InlineText
-		if o.NeutralSelection || black {
-			textColor = tok.Selection.Text
-		}
-	case branch:
-		fontWeight = 500
-		textColor = tok.Text.Secondary
-		if n.Fixed {
-			textColor = tok.Text.Muted
-		} else if activeBranch || hovered {
-			textColor = tok.Text.Primary
-		}
-	case depth == 0:
-		textColor = tok.Text.Secondary
-		if hovered {
-			textColor = tok.Text.Primary
-		}
-	default:
-		if hovered {
-			textColor = tok.Text.Primary
-		}
-	}
-	if o.TreeGuides && branch && depth == 0 {
-		fontSize, fontWeight = tok.Typography.Subheading-1, 600
-		textColor = tok.Text.Primary
-	}
-	if o.TreeGuides && hovered && !selected {
-		textColor = tok.Text.Primary
-	}
-	if n.Danger {
-		textColor = tok.Action.DangerText
-	}
-	if rowDisabled {
-		textColor = tok.Disabled.Text
-	}
-	if command {
-		fontSize = tok.Typography.Caption
-	}
-	return fontSize, fontWeight, textColor
 }
 
 func sidebarHasLeafIcon(nodes []SidebarNode) bool {

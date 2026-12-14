@@ -11,6 +11,8 @@ import (
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	markdownui "github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 const focusRailTestDoc = `# Reading Focus
@@ -53,11 +55,9 @@ Final short closing line.
 
 func TestFocusRailZeroValueDefaultOff(t *testing.T) {
 	var state markdownui.State
-	enabledSig := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		markdownui.MarkdownReader(&state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
-			Height:        200,
-			FocusRailFunc: enabledSig.Get,
+			Height: 200,
 		}).Key("reader")
 	}, testkit.WithSize(480, 260))
 	h.Frame()
@@ -72,14 +72,14 @@ func TestFocusRailZeroValueDefaultOff(t *testing.T) {
 		t.Fatal("idle loop with FocusRail off")
 	}
 
-	enabledSig.Set(true)
+	state.SetFocusRail(true)
 	h.Frame()
 	h.Frame()
 	if _, ok := untrack2(state.FocusRailBlock); !ok {
 		t.Fatal("enabling FocusRail did not produce an active block")
 	}
 
-	enabledSig.Set(false)
+	state.SetFocusRail(false)
 	h.Frame()
 	if _, ok := untrack2(state.FocusRailBlock); ok {
 		t.Fatal("disabling FocusRail kept an active block")
@@ -194,7 +194,6 @@ func TestFocusRailCoexistsWithTrackHeadingsAndCustomBlockHook(t *testing.T) {
 				Height:        200,
 				TrackHeadings: true,
 				FocusRail:     true,
-				ReduceMotion:  true,
 			}).Key("reader")
 		})
 	}, testkit.WithSize(480, 280), testkit.WithReduceMotion(true))
@@ -225,16 +224,18 @@ func TestFocusRailCoexistsWithTrackHeadingsAndCustomBlockHook(t *testing.T) {
 }
 
 func TestFocusRailReduceMotionPausedAndSourceSwitch(t *testing.T) {
-	for _, mode := range []string{"option-reduce", "pref-reduce", "paused"} {
+	for _, mode := range []string{"policy-reduce", "pref-reduce", "paused"} {
 		t.Run(mode, func(t *testing.T) {
 			var state markdownui.State
 			sourceSig := ui.NewSignal(focusRailTestDoc)
 			h := testkit.New(t, func() {
+				if mode == "policy-reduce" {
+					motion.Adopt(motion.Policy{ReduceMotion: true})
+				}
 				markdownui.MarkdownReader(&state, sourceSig, markdownui.MarkdownReaderOptions{
-					Height:       200,
-					FocusRail:    true,
-					ReduceMotion: mode == "option-reduce",
-					Paused:       mode == "paused",
+					Height:    200,
+					FocusRail: true,
+					Paused:    prop.Flag(mode == "paused"),
 				}).Key("reader")
 			}, testkit.WithSize(480, 260), testkit.WithReduceMotion(mode == "pref-reduce"))
 			h.Frame()
@@ -275,9 +276,7 @@ func TestFocusRailContainerSkipsUntrackedRows(t *testing.T) {
 	var rail markdownui.FocusRailState
 	h := testkit.New(t, func() {
 		markdownui.FocusRail(&rail, markdownui.FocusRailOptions{
-			Height:       160,
-			Enabled:      true,
-			ReduceMotion: true,
+			Height: 160,
 		}, func(sc *markdownui.FocusRailScope) {
 			ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 				ui.Box().Key("tool-0").Style(s.Width(s.Fill), s.Height(40))
@@ -326,8 +325,7 @@ func TestFocusRailSiblingsSameTotalHeightReflowAndWindowHidden(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
 			markdownui.FocusRail(&left, markdownui.FocusRailOptions{
-				Height:  160,
-				Enabled: true,
+				Height: 160,
 			}, func(sc *markdownui.FocusRailScope) {
 				ui.Column().Style(s.Width(s.Fill)).Children(func() {
 					sc.Track("b0", func() {
@@ -339,8 +337,7 @@ func TestFocusRailSiblingsSameTotalHeightReflowAndWindowHidden(t *testing.T) {
 				})
 			}).Key("left")
 			markdownui.FocusRail(&right, markdownui.FocusRailOptions{
-				Height:  160,
-				Enabled: true,
+				Height: 160,
 			}, func(sc *markdownui.FocusRailScope) {
 				ui.Column().Style(s.Width(s.Fill)).Children(func() {
 					sc.Track("r0", func() { ui.Box().Style(s.Width(s.Fill), s.Height(90)) })
@@ -419,7 +416,6 @@ func TestFocusRailCustomBlockReplacementAndHostKeyIsolation(t *testing.T) {
 			Height:        180,
 			FocusRail:     true,
 			TrackHeadings: true,
-			ReduceMotion:  true,
 		}).Key("custom")
 	}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
 	h.Frame()
@@ -436,11 +432,12 @@ func TestFocusRailSubHalfDipViewportDoesNotLoopInvalidate(t *testing.T) {
 	var state markdownui.State
 	heightSig := ui.NewSignal[float32](200.0)
 	h := testkit.New(t, func() {
-		markdownui.MarkdownReader(&state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
-			HeightFunc:   heightSig.Get,
-			FocusRail:    true,
-			ReduceMotion: true,
-		}).Key("subdip")
+		ui.DynamicOn(heightSig.Get, func(height float32) {
+			markdownui.MarkdownReader(&state, focusRailTestDoc, markdownui.MarkdownReaderOptions{
+				Height:    height,
+				FocusRail: true,
+			}).Key("subdip")
+		})
 	}, testkit.WithSize(480, 260), testkit.WithReduceMotion(true))
 	h.Frame()
 	h.Frame()
@@ -452,6 +449,7 @@ func TestFocusRailSubHalfDipViewportDoesNotLoopInvalidate(t *testing.T) {
 	}
 
 	heightSig.Set(200.25)
+	h.Frame()
 	h.Frame()
 	h.Frame()
 	if h.FrameRequested() {

@@ -154,10 +154,12 @@ func (sess *actionSession) mountContext(target ui.Element, popup *actionPopup, r
 	host := observeMenuTarget(target, true)
 	dir := mount.WatchDirection(ui.Current(), target)
 	gen.unavailable = ui.NewMemo(func() bool {
-		return !sess.alive || !alive || !target.Valid() || sess.unavailable() || host.disabled()
+		return !sess.alive || !alive || !target.Valid() || sess.unavailable() || host.disabled() ||
+			(sess.button != nil && sess.button.unavailable.Get())
 	})
 	gen.available = func() bool {
-		return current() && target.Valid() && !sess.disabledNow() && !sess.hidden.Peek() && !host.disabledSync()
+		return current() && target.Valid() && !sess.disabledNow() && !sess.hidden.Peek() && !host.disabledSync() &&
+			(sess.button == nil || sess.button.available())
 	}
 	sess.context = gen
 	ui.OnCleanup(func() {

@@ -129,11 +129,17 @@ func formatTurnElapsed(seconds int) string {
 	return fmt.Sprintf("%dm %02ds", seconds/60, seconds%60)
 }
 
-func (d *composerWorkingSettings) metrics(locale string, ref working.MetricsRef, terminal bool, outcome string, compact bool) working.MetricsOptions {
+type composerWorkingMetrics struct {
+	working.MetricsOptions
+	Snapshot working.MetricsSnapshot
+	Slot     working.MetricsRef
+}
+
+func (d *composerWorkingSettings) metrics(locale string, ref working.MetricsRef, terminal bool, outcome string, compact bool) composerWorkingMetrics {
 	return d.metricsForTurn(locale, ref, terminal, outcome, compact, false, 0)
 }
 
-func (d *composerWorkingSettings) metricsForTurn(locale string, ref working.MetricsRef, terminal bool, outcome string, compact, fresh bool, tick int) working.MetricsOptions {
+func (d *composerWorkingSettings) metricsForTurn(locale string, ref working.MetricsRef, terminal bool, outcome string, compact, fresh bool, tick int) composerWorkingMetrics {
 	normalizedTick := 0
 	if fresh && tick > 0 {
 		normalizedTick = tick
@@ -203,7 +209,11 @@ func (d *composerWorkingSettings) metricsForTurn(locale string, ref working.Metr
 	for _, group := range d.details {
 		detailIDs = group.readings.appendVisible(detailIDs)
 	}
-	return working.MetricsOptions{Snapshot: snapshot, Slot: ref, IDs: ids, DetailIDs: detailIDs}
+	return composerWorkingMetrics{
+		MetricsOptions: working.MetricsOptions{IDs: ids, DetailIDs: detailIDs},
+		Snapshot:       snapshot,
+		Slot:           ref,
+	}
 }
 
 func (d *composerWorkingReadingList) appendVisible(ids []string) []string {
@@ -237,7 +247,9 @@ func (d *composerWorkingReadingList) render(label string, metrics []working.Metr
 		items[index] = reorderlist.Item{
 			ID: row.id, Revision: 1, Title: title,
 			Actions: func() {
-				toggle.Switch(on, toggle.SwitchOptions{Label: label + " · " + title, ReduceMotionFunc: reduced}).Key("visible")
+				galleryWithReduced(reduced, func() {
+					toggle.Switch(on, toggle.SwitchOptions{Label: prop.Str(label + " · " + title)}).Key("visible")
+				})
 			},
 		}
 	}
@@ -290,16 +302,16 @@ func (d *composerWorkingSettings) render(tray *composerTopTray) {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(8)).Children(func() {
 				ui.Text(showLabel).Style(paintutil.LabelSize(theme.TokensOf()), s.TextColor(s.Palette.Text), s.SingleLine(true))
 
-				toggle.Switch(show, toggle.SwitchOptions{
-					Label:            showLabel,
-					ReduceMotionFunc: reduced.Get,
-				}).Key("show-activity")
+				galleryWithReduced(reduced, func() {
+					toggle.Switch(show, toggle.SwitchOptions{
+						Label: prop.Str(showLabel),
+					}).Key("show-activity")
+				})
 			})
 
 			picker.Select(activity, workingAppearanceOptions(locale), picker.SelectOptions{
-				Label:        workCopy(locale, "AppearanceSettings"),
-				DisabledFunc: inverted(show),
-			}).Key("activity")
+				Label: prop.Str(workCopy(locale, "AppearanceSettings")),
+			}).Disabled(inverted(show)).Key("activity")
 
 			checkbox.Checkbox(reduced, checkbox.Options{Label: prop.Str(workCopy(locale, "ReduceMotion"))}).Key("reduce-motion")
 		})

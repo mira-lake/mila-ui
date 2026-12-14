@@ -158,7 +158,7 @@ func TestNativePromptPreviewStopAndAccept(t *testing.T) {
 		var requests, canceled []inlineedit.Request
 		tt := testkit.New(t, func() {
 			ui.Column().Style(st.Width(340)).Style(st.Padding(12)).Children(func() {
-				inlineedit.View(&s, inlineedit.Options{TextFunc: source.Get, Embedded: true,
+				inlineedit.View(&s, source, inlineedit.Options{Embedded: true,
 					OnRequest: func(r inlineedit.Request) { requests = append(requests, r) },
 					OnCancel:  func(r inlineedit.Request) { canceled = append(canceled, r) },
 					OnAccept:  func(change inlineedit.Change) { text = change.After; source.Set(text) },
@@ -222,7 +222,7 @@ func TestExternalDocumentChangeCancelsOnlyOriginalRequest(t *testing.T) {
 	r := begin(t, &s)
 	cancels := 0
 	tt := testkit.New(t, func() {
-		inlineedit.View(&s, inlineedit.Options{TextFunc: source.Get, Embedded: true, OnCancel: func(got inlineedit.Request) {
+		inlineedit.View(&s, source, inlineedit.Options{Embedded: true, OnCancel: func(got inlineedit.Request) {
 			if got.ID != r.ID {
 				t.Fatal("canceled unrelated request")
 			}
@@ -251,10 +251,10 @@ func TestStreamKeepsReferenceAndLayoutStable(t *testing.T) {
 		tt := testkit.New(t, func() {
 			builds++
 			ui.Column().Style(st.Width(340)).Children(func() {
-				inlineedit.View(&s, inlineedit.Options{Text: document, Embedded: true, ReduceMotion: !systemReduced})
+				inlineedit.View(&s, document, inlineedit.Options{Embedded: true})
 				ui.Text("Following content")
 			})
-		}, testkit.WithSize(390, 620)).Tester
+		}, testkit.WithSize(390, 620), testkit.WithReduceMotion(!systemReduced)).Tester
 		tt.SetLocale("en")
 		if systemReduced {
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
@@ -312,14 +312,12 @@ func TestBarPlacementBelowAboveAndAuto(t *testing.T) {
 			selectText(t, &s, doc, 0, 8)
 			tt := testkit.New(t, func() {
 				ui.Column().Style(st.Width(420)).Style(st.Padding(tc.topPad, 16, 16, 16)).Children(func() {
-					inlineedit.View(&s, inlineedit.Options{
-						Text:         doc,
-						Placement:    tc.placement,
-						ReduceMotion: true,
-						OnRequest:    func(inlineedit.Request) {},
+					inlineedit.View(&s, doc, inlineedit.Options{
+						Placement: tc.placement,
+						OnRequest: func(inlineedit.Request) {},
 					})
 				})
-			}, testkit.WithSize(480, 560)).Tester
+			}, testkit.WithSize(480, 560), testkit.WithReduceMotion(true)).Tester
 			tt.SetLocale("en")
 			tt.Frame()
 			anchor, ok := tt.Find(doc)
@@ -351,15 +349,13 @@ func TestUnchangedReviewPromotesRetryAndKeepsSelectionHighlight(t *testing.T) {
 	var requests []inlineedit.Request
 	tt := testkit.New(t, func() {
 		ui.Column().Style(st.Width(360)).Style(st.Padding(12)).Children(func() {
-			inlineedit.View(&s, inlineedit.Options{
-				Text:         doc,
-				Embedded:     true,
-				ReduceMotion: true,
-				OnRequest:    func(r inlineedit.Request) { requests = append(requests, r) },
-				OnAccept:     func(inlineedit.Change) {},
+			inlineedit.View(&s, doc, inlineedit.Options{
+				Embedded:  true,
+				OnRequest: func(r inlineedit.Request) { requests = append(requests, r) },
+				OnAccept:  func(inlineedit.Change) {},
 			})
 		})
-	}, testkit.WithSize(400, 520)).Tester
+	}, testkit.WithSize(400, 520), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
 	idlePix := bytes.Clone(tt.Image().Pix)
 

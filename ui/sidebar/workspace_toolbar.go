@@ -3,6 +3,7 @@ package sidebar
 import (
 	"strconv"
 	"strings"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -42,22 +43,18 @@ func (dc WorkspaceDisplayControls) showAllDisplayProps(prefs *WorkspacePrefs) {
 	sidebarcore.DisplayControls(dc).ShowAllDisplayProps((*sidebarcore.Prefs)(prefs))
 }
 
-func (dc WorkspaceDisplayControls) isModified(prefs WorkspacePrefs) bool {
-	return sidebarcore.DisplayControls(dc).IsModified(sidebarcore.Prefs(prefs))
-}
-
 // WorkspaceSectionBarOptions configures [WorkspaceSectionBar], the reusable
 // section header, inline quick-search row, composable view/filter menu, and
 // active-filter banner placed above a [WorkspaceTree].
 type WorkspaceSectionBarOptions struct {
 	// Title overrides the localized section title ("Projects", or "Priority"
 	// while Prefs.AttentionOnly is true).
-	Title string
+	Title prop.Text
 	// AttentionCount optionally supplies a precomputed attention count when
 	// Prefs.AttentionOnly is true, avoiding a second scan of projects. Nil falls
 	// back to computing [AttentionCount](projects) on demand; non-nil uses the
 	// explicit value (0 or negative omits the numeric suffix).
-	AttentionCount *int
+	AttentionCount func() int
 	// HideSearchButton omits the inline search toggle button when an outer
 	// header row already exposes a search trigger wired to state.SearchOpen.
 	HideSearchButton bool
@@ -84,12 +81,10 @@ type WorkspaceSectionBarOptions struct {
 	// trailing chevron while Prefs.SectionCollapsed is true. Nil derives
 	// len(projects) (omitted when 0); non-nil renders non-negative values
 	// (including 0) verbatim and suppresses the count when negative.
-	CollapsedCount *int
+	CollapsedCount func() int
 	// ManageLabel optionally overrides the accessible label and tooltip for the
 	// hover-revealed management action button when OnManage is non-nil.
-	ManageLabel string
-	// ReduceMotion forwards motion reduction to toolbar buttons and menus.
-	ReduceMotion bool
+	ManageLabel prop.Text
 
 	OnManage       func()
 	OnNewProject   func()
@@ -108,12 +103,17 @@ func sectionStripPassThrough(float32, float32, ui.Rect) bool { return false }
 
 // WorkspaceSectionBar renders the reusable project/priority section header,
 // optional inline search input, composable view/filter dropdown menu, and
-// active-filter summary strip for a [WorkspaceTree]. Passing a nil state emits
-// a hidden zero-size placeholder and returns an empty element.
-func WorkspaceSectionBar(state *WorkspaceFilterState, projects []WorkspaceProject, o WorkspaceSectionBarOptions) ui.Element {
+// active-filter summary strip for a [WorkspaceTree]. Passing a nil state
+// returns an empty element.
+func WorkspaceSectionBar[V ui.ListValue[WorkspaceProject]](state *WorkspaceFilterState, projects V, o WorkspaceSectionBarOptions) ui.Element {
 	if state == nil {
 		return ui.Element{}
 	}
+	list := readers.SplitList[WorkspaceProject](projects)
+	return mountWorkspaceSectionBar(state, list.Getter(), o)
+}
+
+func mountWorkspaceSectionBar(state *WorkspaceFilterState, readProjects func() []WorkspaceProject, o WorkspaceSectionBarOptions) ui.Element {
 	prefs := o.Prefs
 	if prefs == nil {
 		prefs = &state.fallbackPrefs
@@ -124,237 +124,290 @@ func WorkspaceSectionBar(state *WorkspaceFilterState, projects []WorkspaceProjec
 			o.OnPrefsChange(prefs.Clone())
 		}
 	}
-	tok := theme.TokensOf()
-	active := ui.NewMemo(func() int { state.Track(); return prefs.ActiveViewFilterCount(projects) })
 	pad := o.Padding
 	if pad == ([4]float32{}) {
 		pad = [4]float32{theme.SpaceTight, theme.SpaceTight, theme.SpaceTight, theme.SpaceTight}
 	}
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight), s.Padding(pad[0], pad[1], pad[2], pad[3]))
+	tok := paintutil.ObserveTheme(root)
+	reduced := motion.Reduced(false)
+	active := ui.NewMemo(func() int { state.Track(); return prefs.ActiveViewFilterCount(readProjects()) })
+
+	cWeak := weak.Make(ui.Current())
+	tr := func(key string, args map[string]any) string {
+		return i18n.TextFor(i18n.ResolveLocaleIn(cWeak.Value()), key, args)
+	}
 	if !o.HideBottomBorder {
 		root.Style(s.BorderWidth(0, 0, theme.BorderWidthBase, 0), s.BorderColor(func() s.Color { return tok.Get().Border.Hairline }))
 	}
 	title := func() string {
 		state.Track()
-		if title := strings.TrimSpace(o.Title); title != "" {
-			return title
+		if custom := strings.TrimSpace(prop.ReadText(o.Title)); custom != "" {
+			return custom
 		}
 		if !prefs.AttentionOnly {
-			return i18n.Text("workspaceNavProjects", nil)
+			return tr("workspaceNavProjects", nil)
 		}
 		var n int
 		if o.AttentionCount != nil {
-			n = *o.AttentionCount
+			n = o.AttentionCount()
 		} else {
-			n = AttentionCount(projects)
+			n = AttentionCount(readProjects())
 		}
 		if n > 0 {
-			return i18n.Text("workspaceNavPriorityCount", map[string]any{"count": n})
+			return tr("workspaceNavPriorityCount", map[string]any{"count": n})
 		}
-		return i18n.Text("workspaceNavPriority", nil)
+		return tr("workspaceNavPriority", nil)
 	}
-	count := len(projects)
-	if o.CollapsedCount != nil {
-		count = *o.CollapsedCount
-	} else if count == 0 {
-		count = -1
+	collapsedCount := func() int {
+		if o.CollapsedCount != nil {
+			return o.CollapsedCount()
+		}
+		n := len(readProjects())
+		if n == 0 {
+			return -1
+		}
+		return n
 	}
+
 	root.Children(func() {
 		var trigger ui.Element
-		row := ui.Box().Key("ws-bar-header").Style(s.Columns(s.Repeat(1, s.Fr(1))), s.Width(s.Fill), s.MinWidth(0), s.Height(30), paintutil.ControlRadius(tok))
-		hovered := ui.NewSignal(false).OwnedWrite()
-		row.OnHover(hovered.Set)
-		collapsed := func() bool { state.Track(); return prefs.SectionCollapsed }
-		row.Children(func() {
-			var head ui.Element
-			var manage ui.Element
-			focused := ui.NewSignal(false)
-			visible := func() bool { return hovered.Get() || focused.Get() }
-			if o.Collapsible {
-				head = button.Button(title, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Content: func() {}}).Style(s.ColumnStart(1), s.RowStart(1), s.Width(s.Fill), s.Height(30), s.Padding(0)).Expanded(func() bool { return !collapsed() }).OnClick(func() { prefs.SectionCollapsed = !prefs.SectionCollapsed; notify() })
-				head.OnFocus(focused.Set)
-				row.Style(s.Dynamic(func() s.Attr {
-					if !hovered.Get() {
-						return s.Attr{}
-					}
-					t := tok.Get()
-					if t.Traits.StrokeElevation {
-						return s.Of(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(t.Action.GhostBorderHover))
-					}
-					return s.Background(t.Action.GhostHover)
-				}))
-			}
-			face := ui.Row().Key("ws-bar-content").Style(s.ColumnStart(1), s.RowStart(1), s.Width(s.Fill), s.MinWidth(0), s.Height(30), s.PaddingStart(theme.SpaceTight), s.PaddingEnd(1), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(theme.SpaceMicro))
-			if o.Collapsible {
-				face.HitTest(sectionStripPassThrough)
-			}
-			face.Children(func() {
-				left := ui.Row().Style(s.MinWidth(0), s.Shrink(1), s.Align(s.Center), s.Gap(theme.SpaceMicro))
-				if o.Collapsible {
-					left.HitTest(sectionStripPassThrough)
+		mountWorkspaceSectionHeader(state, prefs, readProjects, o, tok, reduced, active, title, collapsedCount, notify, &trigger)
+		mountWorkspaceSectionSearch(state, o, &trigger)
+		mountWorkspaceSectionFilterBanner(state, prefs, o, tok, active, notify)
+	})
+	return root
+}
+
+func mountWorkspaceSectionHeader(
+	state *WorkspaceFilterState,
+	prefs *WorkspacePrefs,
+	readProjects func() []WorkspaceProject,
+	o WorkspaceSectionBarOptions,
+	tok ui.Reader[*theme.Tokens],
+	reduced ui.Reader[bool],
+	active *ui.Memo[int],
+	title func() string,
+	collapsedCount func() int,
+	notify func(),
+	trigger *ui.Element,
+) {
+	row := ui.Box().Key("ws-bar-header").Style(s.Columns(s.Repeat(1, s.Fr(1))), s.Width(s.Fill), s.MinWidth(0), s.Height(30), paintutil.ControlRadius(tok))
+	hovered := ui.NewSignal(false).OwnedWrite()
+	row.OnHover(hovered.Set)
+	collapsed := func() bool { state.Track(); return prefs.SectionCollapsed }
+	row.Children(func() {
+		var head ui.Element
+		var manage ui.Element
+		focused := ui.NewSignal(false)
+		visible := func() bool { return hovered.Get() || focused.Get() }
+		if o.Collapsible {
+			head = button.Button(title, button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Content: func() {}}).Style(s.ColumnStart(1), s.RowStart(1), s.Width(s.Fill), s.Height(30), s.Padding(0)).Expanded(func() bool { return !collapsed() })
+			mount.BindGuardedClick(head, nil, func() { prefs.SectionCollapsed = !prefs.SectionCollapsed; notify() })
+			head.OnFocus(focused.Set)
+			row.Style(s.Dynamic(func() s.Attr {
+				if !hovered.Get() {
+					return s.Attr{}
 				}
-				left.Children(func() {
-					caption := func() float32 { return tok.Get().Typography.Caption }
-					text := ui.Text(title).Style(s.FontSize(caption), s.FontWeight(600), s.TextColor(func() s.Color {
-						if o.Collapsible && visible() {
-							return tok.Get().Text.Primary
-						}
-						return tok.Get().Text.Secondary
-					}), s.SingleLine(true), s.Ellipsis("…"))
-					if o.Collapsible {
-						text.IgnoreInput(true).AccessHidden(true)
-						ink := func() s.Color {
-							if visible() {
-								return tok.Get().Text.Muted
-							}
-							return tok.Get().Text.Faint
-						}
-						reduce := motion.Reduced(o.ReduceMotion)
-						ui.Box().Key("ws-bar-chev").Style(s.Width(theme.IconMicro), s.Height(theme.IconMicro), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Opacity(func() float32 {
-							if collapsed() || visible() {
-								return 1
-							}
-							return 0
-						})).IgnoreInput(true).AccessHidden(true).Children(func() {
-							chevron(func() bool { return !collapsed() }, reduce, theme.IconMicro, ink)
-						})
-						if count >= 0 {
-							ui.Show(collapsed, func() {
-								ui.Text(strconv.Itoa(count)).Style(s.FontSize(caption), s.FontFeatures("tnum"), s.TextColor(ink), s.SingleLine(true), s.NoShrink(true)).IgnoreInput(true).AccessHidden(true)
-							})
-						}
-					}
-					if o.OnManage != nil {
-						label := func() string {
-							if t := strings.TrimSpace(o.ManageLabel); t != "" {
-								return t
-							}
-							return i18n.Text("workspaceNavManageProjects", nil)
-						}
-						manage = button.IconButton(label, icons.ArrowUpRight(), button.Style{Variant: button.Quiet, Size: button.Compact}).Tooltip(label).OnClick(o.OnManage)
-						manage.OnFocus(focused.Set).IgnoreInput(func() bool { return !visible() }).Style(s.Opacity(func() float32 {
-							if visible() {
-								return 1
-							}
-							return 0
-						}))
-						dimQuietSectionButton(manage, nil)
-						if o.Collapsible {
-							head.OnShortcut(0, ui.KeyTab, func() { manage.Focus() })
-							manage.OnShortcut(ui.Shift, ui.KeyTab, func() { head.Focus() })
-						}
-					}
-				})
-				actions := ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline))
-				if o.Collapsible {
-					actions.HitTest(sectionStripPassThrough)
+				t := tok.Get()
+				if t.Traits.StrokeElevation {
+					return s.Of(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(t.Action.GhostBorderHover))
 				}
-				actions.Children(func() {
-					if !o.HideSearchButton {
-						searchActive := func() bool { state.Track(); return state.SearchOpen || strings.TrimSpace(state.SearchQuery) != "" }
-						label := localized("workspaceNavSearch")
-						ui.DynamicOn(func() button.Variant {
-							if searchActive() {
-								return button.Neutral
-							}
-							return button.Quiet
-						}, func(v button.Variant) {
-							b := button.Button(label, button.Options{Icon: icons.Search, Style: button.Style{Variant: v, Size: button.Small, IconOnly: true}}).Tooltip(label).OnClick(func() {
-								if state.SearchOpen {
-									state.ClearSearch()
-								} else {
-									state.SearchOpen = true
-									state.Invalidate()
-								}
-							})
-							trigger = b
-							ui.OnCleanup(func() {
-								if trigger == b {
-									trigger = ui.Element{}
-								}
-							})
-							dimQuietSectionButton(b, searchActive)
-						})
+				return s.Background(t.Action.GhostHover)
+			}))
+		}
+		face := ui.Row().Key("ws-bar-content").Style(s.ColumnStart(1), s.RowStart(1), s.Width(s.Fill), s.MinWidth(0), s.Height(30), s.PaddingStart(theme.SpaceTight), s.PaddingEnd(1), s.Align(s.Center), s.Justify(s.SpaceBetween), s.Gap(theme.SpaceMicro))
+		if o.Collapsible {
+			face.HitTest(sectionStripPassThrough)
+		}
+		face.Children(func() {
+			left := ui.Row().Style(s.MinWidth(0), s.Shrink(1), s.Align(s.Center), s.Gap(theme.SpaceMicro))
+			if o.Collapsible {
+				left.HitTest(sectionStripPassThrough)
+			}
+			left.Children(func() {
+				caption := func() float32 { return tok.Get().Typography.Caption }
+				text := ui.Text(title).Style(s.FontSize(caption), s.FontWeight(600), s.TextColor(func() s.Color {
+					if o.Collapsible && visible() {
+						return tok.Get().Text.Primary
 					}
-					open := ui.NewSignal(state.ViewMenuOpen).OwnedWrite()
-					ui.Watch(func() bool { state.Track(); return state.ViewMenuOpen }, func(v, _ bool) { open.Set(v) })
-					ui.Watch(open.Get, func(v, _ bool) { state.ViewMenuOpen = v })
-					ui.OnCleanup(func() { state.ViewMenuOpen = false })
-					viewActive := func() bool {
-						state.Track()
-						return open.Get() || isWorkspaceViewModified(*prefs, active.Get(), o.DisplayControls)
-					}
-					label := localized("workspaceNavViewMenu")
-					buildMenu := func() ui.Element {
-						return menu.DropdownMenu(open, func() []menu.MenuGroup {
-							state.Track()
-							return workspaceViewMenuGroups(state, prefs, projects, active.Get(), o, notify)
-						}, menu.Options{
-							Label: label, Placement: menu.MenuBelowStart, Width: 264, MaxHeight: 520,
-							Trigger:  button.Options{Icon: icons.ListFilter, Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, Selected: viewActive}},
-							OnAction: func(id string) { handleWorkspaceViewMenuAction(prefs, id, o, notify) },
-						})
-					}
-					var menuBtn ui.Element
-					if o.ReduceMotion {
-						theme.WithReducedMotion(readers.FlagOf(prop.True), func() {
-							menuBtn = buildMenu()
-						}).Style(s.NoShrink(true))
-					} else {
-						menuBtn = buildMenu()
-					}
-					menuBtn.Tooltip(func() string {
-						if n := active.Get(); n > 0 {
-							return i18n.Text("workspaceNavViewMenuCount", map[string]any{"count": n})
+					return tok.Get().Text.Secondary
+				}), s.SingleLine(true), s.Ellipsis("…"))
+				if o.Collapsible {
+					text.IgnoreInput(true).AccessHidden(true)
+					ink := func() s.Color {
+						if visible() {
+							return tok.Get().Text.Muted
 						}
-						return label()
+						return tok.Get().Text.Faint
+					}
+					ui.Box().Key("ws-bar-chev").Style(s.Width(theme.IconMicro), s.Height(theme.IconMicro), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Opacity(func() float32 {
+						if collapsed() || visible() {
+							return 1
+						}
+						return 0
+					})).IgnoreInput(true).AccessHidden(true).Children(func() {
+						chevron(func() bool { return !collapsed() }, reduced, theme.IconMicro, ink)
 					})
-					menuBtn.Style(s.Dynamic(func() s.Attr {
-						if open.Get() && tok.Get().Traits.StrokeElevation {
-							return s.Of(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Get().Selection.Border))
+					ui.Show(func() bool { return collapsed() && collapsedCount() >= 0 }, func() {
+						ui.Text(func() string { return strconv.Itoa(collapsedCount()) }).Style(s.FontSize(caption), s.FontFeatures("tnum"), s.TextColor(ink), s.SingleLine(true), s.NoShrink(true)).IgnoreInput(true).AccessHidden(true)
+					})
+				}
+				if o.OnManage != nil {
+					cWeak := weak.Make(ui.Current())
+					label := func() string {
+						if t := strings.TrimSpace(prop.ReadText(o.ManageLabel)); t != "" {
+							return t
 						}
-						return s.Attr{}
-					}))
-					dimQuietSectionButton(menuBtn, viewActive)
-					add := func(key string, icon *ui.SVG, fn func()) {
-						if fn != nil {
-							l := localized(key)
-							dimQuietSectionButton(button.Button(l, button.Options{Icon: func() *ui.SVG { return icon }, Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}}).Tooltip(l).OnClick(fn), nil)
-						}
+						return i18n.TextFor(i18n.ResolveLocaleIn(cWeak.Value()), "workspaceNavManageProjects", nil)
 					}
-					add("workspaceNavNewProject", icons.FolderPlus(), o.OnNewProject)
-					add("workspaceNavNewSession", icons.MessageSquarePlus(), o.OnNewSession)
+					manage = button.IconButton(label, icons.ArrowUpRight(), button.Style{Variant: button.Quiet, Size: button.Compact}).Tooltip(label)
+					mount.BindGuardedClick(manage, nil, o.OnManage)
+					manage.OnFocus(focused.Set).IgnoreInput(func() bool { return !visible() }).Style(s.Opacity(func() float32 {
+						if visible() {
+							return 1
+						}
+						return 0
+					}))
+					dimQuietSectionButton(manage, nil)
+					if o.Collapsible {
+						head.OnShortcut(0, ui.KeyTab, func() { manage.Focus() })
+						manage.OnShortcut(ui.Shift, ui.KeyTab, func() { head.Focus() })
+					}
+				}
+			})
+			actions := ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline))
+			if o.Collapsible {
+				actions.HitTest(sectionStripPassThrough)
+			}
+			actions.Children(func() {
+				if !o.HideSearchButton {
+					searchActive := func() bool { state.Track(); return state.SearchOpen || strings.TrimSpace(state.SearchQuery) != "" }
+					label := localized("workspaceNavSearch")
+					ui.DynamicOn(func() button.Variant {
+						if searchActive() {
+							return button.Neutral
+						}
+						return button.Quiet
+					}, func(v button.Variant) {
+						b := button.Button(label, button.Options{Icon: icons.Search, Style: button.Style{Variant: v, Size: button.Small, IconOnly: true}}).Tooltip(label)
+						mount.BindGuardedClick(b, nil, func() {
+							if state.SearchOpen {
+								state.ClearSearch()
+							} else {
+								state.SearchOpen = true
+								state.Invalidate()
+							}
+						})
+						*trigger = b
+						ui.OnCleanup(func() {
+							if *trigger == b {
+								*trigger = ui.Element{}
+							}
+						})
+						dimQuietSectionButton(b, searchActive)
+					})
+				}
+				open := ui.NewSignal(state.ViewMenuOpen).OwnedWrite()
+				ui.Watch(func() bool { state.Track(); return state.ViewMenuOpen }, func(v, _ bool) { open.Set(v) })
+				ui.Watch(open.Get, func(v, _ bool) { state.ViewMenuOpen = v })
+				ui.OnCleanup(func() { state.ViewMenuOpen = false })
+				viewActive := func() bool {
+					state.Track()
+					return open.Get() || isWorkspaceViewModified(*prefs, active.Get(), o.DisplayControls)
+				}
+				label := localized("workspaceNavViewMenu")
+				menuBtn := menu.DropdownMenu(open, func() []menu.MenuGroup {
+					state.Track()
+					return workspaceViewMenuGroups(state, prefs, readProjects(), active.Get(), o, notify)
+				}, menu.Options{
+					Label: label, Placement: menu.MenuBelowStart, Width: 264, MaxHeight: 520,
+					Trigger:  button.Options{Icon: icons.ListFilter, Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, Selected: viewActive}},
+					OnAction: func(id string) { handleWorkspaceViewMenuAction(prefs, id, o, notify) },
 				})
+				viewCtx := weak.Make(ui.Current())
+				menuBtn.Tooltip(func() string {
+					if n := active.Get(); n > 0 {
+						return i18n.TextFor(i18n.ResolveLocaleIn(viewCtx.Value()), "workspaceNavViewMenuCount", map[string]any{"count": n})
+					}
+					return label()
+				})
+				menuBtn.Style(s.Dynamic(func() s.Attr {
+					if open.Get() && tok.Get().Traits.StrokeElevation {
+						return s.Of(s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Get().Selection.Border))
+					}
+					return s.Attr{}
+				}))
+				dimQuietSectionButton(menuBtn, viewActive)
+				add := func(key string, icon *ui.SVG, fn func()) {
+					if fn != nil {
+						l := localized(key)
+						btn := button.Button(l, button.Options{Icon: func() *ui.SVG { return icon }, Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}}).Tooltip(l)
+						mount.BindGuardedClick(btn, nil, fn)
+						dimQuietSectionButton(btn, nil)
+					}
+				}
+				add("workspaceNavNewProject", icons.FolderPlus(), o.OnNewProject)
+				add("workspaceNavNewSession", icons.MessageSquarePlus(), o.OnNewSession)
 			})
 		})
-		ui.Show(func() bool { state.Track(); return state.SearchOpen }, func() {
-			query := ui.NewSignal(state.SearchQuery).OwnedWrite()
-			ui.Watch(func() string { state.Track(); return state.SearchQuery }, func(q, _ string) { query.Set(q) })
-			ui.Watch(query.Get, func(q, _ string) {
-				if state.SearchQuery != q {
-					state.SearchQuery = q
-					state.Invalidate()
-				}
-			})
-			searchRow := ui.Row().Key("ws-bar-search-row").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro))
-			searchRow.OnShortcut(0, ui.KeyEscape, func() {
-				state.ClearSearch()
-				if trigger.Valid() {
-					trigger.Focus()
-				}
-				if o.OnSearchDismissed != nil {
-					o.OnSearchDismissed()
-				}
-			})
-			searchRow.Children(func() {
-				editor := input.SearchInput(query, input.SearchOptions{Label: localized("workspaceNavSearch"), Placeholder: localized("workspaceNavSearchPlaceholder"), ClearLabel: localized("workspaceNavClearFilter"), Size: button.Small, DisableEscapeClear: true})
-				editor.Focus()
-			})
+	})
+}
+
+func mountWorkspaceSectionSearch(state *WorkspaceFilterState, o WorkspaceSectionBarOptions, trigger *ui.Element) {
+	ui.Show(func() bool { state.Track(); return state.SearchOpen }, func() {
+		query := ui.NewSignal(state.SearchQuery).OwnedWrite()
+		ui.Watch(func() string { state.Track(); return state.SearchQuery }, func(q, _ string) { query.Set(q) })
+		ui.Watch(query.Get, func(q, _ string) {
+			if state.SearchQuery != q {
+				state.SearchQuery = q
+				state.Invalidate()
+			}
 		})
-		ui.Show(func() bool { return active.Get() > 0 }, func() {
-			surface.Banner(surface.BannerOptions{Tone: func() surface.BannerTone { return surface.BannerNeutral }, Icon: func() *ui.SVG { return icons.ListFilter() }, Borderless: true, Message: func() string { return i18n.Text("workspaceNavActiveFilter", map[string]any{"count": active.Get()}) }, Actions: func() {
+		searchRow := ui.Row().Key("ws-bar-search-row").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro))
+		searchRow.OnShortcut(0, ui.KeyEscape, func() {
+			state.ClearSearch()
+			if trigger.Valid() {
+				trigger.Focus()
+			}
+			if o.OnSearchDismissed != nil {
+				o.OnSearchDismissed()
+			}
+		})
+		searchRow.Children(func() {
+			editor := input.SearchInput(query, input.SearchOptions{
+				Label:              localized("workspaceNavSearch"),
+				Placeholder:        localized("workspaceNavSearchPlaceholder"),
+				ClearLabel:         localized("workspaceNavClearFilter"),
+				Size:               button.Small,
+				DisableEscapeClear: true,
+			})
+			editor.Focus()
+		})
+	})
+}
+
+func mountWorkspaceSectionFilterBanner(
+	state *WorkspaceFilterState,
+	prefs *WorkspacePrefs,
+	o WorkspaceSectionBarOptions,
+	tok ui.Reader[*theme.Tokens],
+	active *ui.Memo[int],
+	notify func(),
+) {
+	c := ui.Current()
+	ui.Show(func() bool { return active.Get() > 0 }, func() {
+		surface.Banner(surface.BannerOptions{
+			Tone:       func() surface.BannerTone { return surface.BannerNeutral },
+			Icon:       func() *ui.SVG { return icons.ListFilter() },
+			Borderless: true,
+			Message: func() string {
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), "workspaceNavActiveFilter", map[string]any{"count": active.Get()})
+			},
+			Actions: func() {
 				ui.Spacer().Style(s.MinWidth(0))
-				button.Button(localized("workspaceNavClearFilter"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Mini}}).Style(s.Padding(0, theme.SpaceMicro), paintutil.MicroSize(tok)).OnClick(func() {
+				clearBtn := button.Button(localized("workspaceNavClearFilter"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Mini}}).Style(s.Padding(0, theme.SpaceMicro), paintutil.MicroSize(tok))
+				mount.BindGuardedClick(clearBtn, nil, func() {
 					state.ClearSearch()
 					prefs.ClearFilters()
 					notify()
@@ -362,13 +415,20 @@ func WorkspaceSectionBar(state *WorkspaceFilterState, projects []WorkspaceProjec
 						o.OnClearFilters()
 					}
 				})
-			}}).Style(s.Width(s.Fill), s.Padding(theme.SpaceHairline, theme.SpaceTight), s.Radius(func() float32 { return tok.Get().Radius.Small }), s.Gap(theme.SpaceInline), s.Background(func() s.Color { return tok.Get().Surface.Inset }), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(func() s.Color { return tok.Get().Border.Hairline }))
-		})
+			},
+		}).Style(
+			s.Width(s.Fill),
+			s.Padding(theme.SpaceHairline, theme.SpaceTight),
+			s.Radius(func() float32 { return tok.Get().Radius.Small }),
+			s.Gap(theme.SpaceInline),
+			s.Background(func() s.Color { return tok.Get().Surface.Inset }),
+			s.BorderWidth(theme.BorderWidthBase),
+			s.BorderColor(func() s.Color { return tok.Get().Border.Hairline }),
+		)
 	})
-	return root
 }
 
-func localized(key string) func() string { return func() string { return i18n.Text(key, nil) } }
+func localized(key string) func() string { return i18n.Live(ui.Current(), key) }
 
 // WorkspaceEmptyFilterOptions configures [WorkspaceEmptyFilterFooter].
 type WorkspaceEmptyFilterOptions struct {
@@ -378,7 +438,6 @@ type WorkspaceEmptyFilterOptions struct {
 	// OnPrefsChange reports a cloned snapshot when the footer clears filters or
 	// exits AttentionOnly.
 	OnPrefsChange func(WorkspacePrefs)
-	ReduceMotion  bool
 	OnClear       func()
 }
 
@@ -395,48 +454,42 @@ func WorkspaceEmptyFilterFooter(state *WorkspaceFilterState, o WorkspaceEmptyFil
 	if prefs == nil {
 		prefs = &state.fallbackPrefs
 	}
+	c := ui.Current()
 	tok := theme.TokensOf()
 	pureAttention := func() bool { state.Track(); return sidebarcore.Prefs(*prefs).IsPureAttentionFilter(state.SearchQuery) }
 	msg := func() string {
 		if pureAttention() {
-			return i18n.Text("workspaceNavEmptyAttention", nil)
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "workspaceNavEmptyAttention", nil)
 		}
-		return i18n.Text("workspaceNavEmptyFilter", nil)
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "workspaceNavEmptyFilter", nil)
 	}
 	btnLabel := func() string {
 		if pureAttention() {
-			return i18n.Text("workspaceNavShowAllProjects", nil)
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "workspaceNavShowAllProjects", nil)
 		}
-		return i18n.Text("workspaceNavClearFilter", nil)
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "workspaceNavClearFilter", nil)
 	}
 	return ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceGroup), s.Gap(theme.SpaceTight), s.Align(s.Center)).Children(func() {
 		ui.Text(msg).Style(paintutil.CaptionSize(tok), paintutil.SecondaryText(tok))
-
-		mountBtn := func() {
-			button.Button(btnLabel, button.Options{
-				Icon:  icons.RotateCcw,
-				Style: button.Style{Variant: button.Neutral, Size: button.Small},
-			}).OnClick(func() {
-				if pureAttention() {
-					prefs.AttentionOnly = false
-					state.Invalidate()
-				} else {
-					state.ClearSearch()
-					prefs.ClearFilters()
-				}
-				if o.OnPrefsChange != nil {
-					o.OnPrefsChange(prefs.Clone())
-				}
-				if o.OnClear != nil {
-					o.OnClear()
-				}
-			})
-		}
-		if o.ReduceMotion {
-			theme.WithReducedMotion(mount.Reduced(o.ReduceMotion, nil), mountBtn)
-		} else {
-			mountBtn()
-		}
+		btn := button.Button(btnLabel, button.Options{
+			Icon:  icons.RotateCcw,
+			Style: button.Style{Variant: button.Neutral, Size: button.Small},
+		})
+		mount.BindGuardedClick(btn, nil, func() {
+			if pureAttention() {
+				prefs.AttentionOnly = false
+				state.Invalidate()
+			} else {
+				state.ClearSearch()
+				prefs.ClearFilters()
+			}
+			if o.OnPrefsChange != nil {
+				o.OnPrefsChange(prefs.Clone())
+			}
+			if o.OnClear != nil {
+				o.OnClear()
+			}
+		})
 	})
 }
 

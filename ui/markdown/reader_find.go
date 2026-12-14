@@ -129,21 +129,34 @@ func (f *mountedFind) watch(deactivate func()) {
 	}
 	st := f.st
 	rev := st.find.revSignal()
-	readers.WatchSnapshot(func() inputs {
-		return inputs{f.enabled.Get(), st.FindOpen(), st.FindQuery(), rev.Get()}
-	}, func(next, prev inputs) {
+	var (
+		last, prev inputs
+		gen        uint64
+		hasLast    bool
+	)
+	readers.WatchUint64(func() uint64 {
+		cur := inputs{f.enabled.Get(), st.FindOpen(), st.FindQuery(), rev.Get()}
+		if !hasLast || cur != last {
+			prev = last
+			last = cur
+			hasLast = true
+			gen++
+		}
+		return gen
+	}, func(_, _ uint64) {
+		next, old := last, prev
 		if next.open && !next.enabled {
 			deactivate()
 			return
 		}
 		if !next.open || !f.enabledNow() {
-			if (prev.open || st.findCountSignal().Peek() != 0) && f.isCurrentOwner() {
+			if (old.open || st.findCountSignal().Peek() != 0) && f.isCurrentOwner() {
 				f.clearResults()
 			}
 			return
 		}
-		reset := !prev.open
-		if next.revision != prev.revision && f.resetPending {
+		reset := !old.open
+		if next.revision != old.revision && f.resetPending {
 			f.resetPending = false
 			reset = true
 		}
@@ -187,7 +200,7 @@ func (f *mountedFind) update(reset bool, delta int) {
 	if delta == 0 || !f.complete || query != index.lastQuery || index.dirtyPost || index.entriesDirty {
 		index.refreshEntries(st.Native.Theme)
 		entries, matches = index.commitMatches(query)
-		f.complete = ui.Untrack(st.Revealed)
+		f.complete = ui.Untrack(func() bool { return st.Revealed() })
 	}
 	total := len(matches)
 	current := st.findCurrentSignal().Peek()

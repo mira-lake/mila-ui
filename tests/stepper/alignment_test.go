@@ -17,8 +17,8 @@ func TestStepperBelowDetailsShareTitleAxis(t *testing.T) {
 	}
 	for _, style := range []stepper.Style{stepper.StepperNumbers, stepper.StepperDots} {
 		h := testkit.New(t, func() {
-			stepper.Stepper(items, stepper.Options{Style: style, LabelsBelow: true, ReduceMotion: true})
-		}, testkit.WithSize(500, 300))
+			stepper.Stepper(items, stepper.Options{Style: style, LabelsBelow: true})
+		}, testkit.WithSize(500, 300), testkit.WithReduceMotion(true))
 		h.SettleFrames(2)
 		paint := h.Image()
 		background := paint.RGBAAt(0, 0)

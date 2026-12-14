@@ -17,8 +17,8 @@ func TestRepeatedSelectionReplacesTheFocusedDraft(t *testing.T) {
 	var st annotation.State
 	st.SetMessage("Overall feedback")
 	tt := testkit.New(t, func() {
-		annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true, ReduceMotion: true})
-	}, testkit.WithSize(480, 600))
+		annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true})
+	}, testkit.WithSize(480, 600), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	selectText := func() {
 		t.Helper()
@@ -83,12 +83,10 @@ func TestSelectionRestoresStyledOverlaps(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt := testkit.New(t, func() {
-		annotation.Reader(&st, nil, annotation.ReaderOptions{
-			DocumentFunc: shown.Get,
-			Embedded:     true,
-			ReduceMotion: true,
+		annotation.Reader(&st, shown.Get, annotation.ReaderOptions{
+			Embedded: true,
 		})
-	}, testkit.WithSize(540, 600))
+	}, testkit.WithSize(540, 600), testkit.WithReduceMotion(true))
 	base := bytes.Clone(tt.Image().Pix)
 	move := func(r annotation.Range) {
 		t.Helper()
@@ -148,8 +146,8 @@ func TestZeroWidthSelectionEndpointsKeepSourceMarkers(t *testing.T) {
 	between := annotation.Range{Start: annotation.Position{Paragraph: "first", Offset: 5}, End: annotation.Position{Paragraph: "last"}}
 	outer := add(between, "Across paragraphs")
 	tt := testkit.New(t, func() {
-		annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true, ReduceMotion: true})
-	}, testkit.WithSize(720, 480))
+		annotation.Reader(&st, d, annotation.ReaderOptions{Embedded: true})
+	}, testkit.WithSize(720, 480), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	base := bytes.Clone(tt.Image().Pix)
 	move := func(r annotation.Range) []byte {

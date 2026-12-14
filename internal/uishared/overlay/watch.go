@@ -68,10 +68,12 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 	seenValid := false
 	seenInView := false
 	var checkLoop *ui.FrameLoop
+	var checkStep int
+	var checkRunning bool
 	stopCheck := func() {
+		checkRunning = false
 		if checkLoop != nil {
 			checkLoop.Stop()
-			checkLoop = nil
 		}
 	}
 
@@ -194,6 +196,36 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 		}
 	}
 
+	checkLoop = ui.OnFrame(func(_ ui.Frame) bool {
+		if !alive || !isOpenNow() {
+			checkRunning = false
+			return false
+		}
+		if checkStep == 0 {
+			checkStep = 1
+			// Wait until this frame's layout, paint, and afterFrame InView pass complete.
+			return true
+		}
+		checkRunning = false
+		el := curEl
+		if hasSource {
+			el = opts.Source.Peek()
+		}
+		explicitDis := !readers.IsNil(opts.Disabled) && opts.Disabled.Peek()
+		probeDis := curProbe != nil && curProbe.disabled
+		canVerifyDis := curProbe != nil || !readers.IsNil(opts.Disabled)
+		iv := el.Valid() && el.InView(ui.InViewOptions{}).Peek()
+		lifeOK := true
+		if life := lookupAnchorLifecycle(c, el); life != nil {
+			lifeOK = life.Peek()
+		}
+		if !el.Valid() || !lifeOK || hidden.Peek() || explicitDis || probeDis || !canVerifyDis || !iv {
+			retire()
+		}
+		return false
+	})
+	checkLoop.Stop()
+
 	ui.OnCleanup(func() {
 		// If the anchor itself died while this watch still held an open overlay,
 		// retire before marking dead; owner replacement while anchor stays valid
@@ -207,44 +239,12 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 	})
 
 	startFirstFrameCheck := func() {
-		if checkLoop != nil || !alive {
+		if !alive || checkRunning {
 			return
 		}
-		step := 0
-		var loop *ui.FrameLoop
-		loop = ui.OnFrame(func(_ ui.Frame) bool {
-			if !alive || !isOpenNow() {
-				if checkLoop == loop {
-					checkLoop = nil
-				}
-				return false
-			}
-			if step == 0 {
-				step = 1
-				// Wait until this frame's layout, paint, and afterFrame InView pass complete.
-				return true
-			}
-			if checkLoop == loop {
-				checkLoop = nil
-			}
-			el := curEl
-			if hasSource {
-				el = opts.Source.Peek()
-			}
-			explicitDis := !readers.IsNil(opts.Disabled) && opts.Disabled.Peek()
-			probeDis := curProbe != nil && curProbe.disabled
-			canVerifyDis := curProbe != nil || !readers.IsNil(opts.Disabled)
-			iv := el.Valid() && el.InView(ui.InViewOptions{}).Peek()
-			lifeOK := true
-			if life := lookupAnchorLifecycle(c, el); life != nil {
-				lifeOK = life.Peek()
-			}
-			if !el.Valid() || !lifeOK || hidden.Peek() || explicitDis || probeDis || !canVerifyDis || !iv {
-				retire()
-			}
-			return false
-		})
-		checkLoop = loop
+		checkStep = 0
+		checkRunning = true
+		checkLoop.Start()
 	}
 
 	ui.Watch(func() watchAnchorEnv {
@@ -284,6 +284,7 @@ func WatchAnchorWith(anchor ui.Element, opts WatchAnchorOptions) func() bool {
 			return
 		}
 		if hasSource && next.el != curEl {
+			stopCheck()
 			attachProbe(next.el)
 			if curProbe != nil {
 				next.probeVerified = true

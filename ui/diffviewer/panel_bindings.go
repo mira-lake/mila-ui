@@ -8,7 +8,6 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 type panelRenderers struct {
@@ -56,7 +55,14 @@ func (p *panels) init() {
 func register[T comparable](list *ui.Signal[[]T], item T) {
 	list.Set(append(slices.Clone(list.Peek()), item))
 	ui.OnCleanup(func() {
-		list.Set(slices.DeleteFunc(slices.Clone(list.Peek()), func(i T) bool { return item == i }))
+		cur := list.Peek()
+		out := make([]T, 0, len(cur))
+		for _, existing := range cur {
+			if existing != item {
+				out = append(out, existing)
+			}
+		}
+		list.Set(out)
 	})
 }
 
@@ -91,7 +97,7 @@ func (v *viewer) install() {
 			find(bar, f)
 			return
 		}
-		v.findBar(bar, f)
+		renderFindBar(v, bar, f)
 	}
 	d.RenderGoToLine = func(bar ui.Element, g *editor.GoToLineBar) {
 		register(v.panels.line, g)
@@ -99,13 +105,17 @@ func (v *viewer) install() {
 			line(bar, g)
 			return
 		}
-		v.lineBar(bar, g)
+		renderLineBar(v, bar, g)
 	}
 	if v.panels.host.separator == nil {
-		d.RenderSeparator = v.separator
+		d.RenderSeparator = func(sep ui.Element, ds *editor.DiffSeparator) {
+			renderSeparator(v, sep, ds)
+		}
 	}
 	v.hunk.render = hunk
-	d.RenderHunkActions = v.observeHunk
+	d.RenderHunkActions = func(el ui.Element, a *editor.DiffHunkActions) {
+		v.observeHunk(el, a)
+	}
 	v.panels.installed = panelRenderers{d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator}
 	installedHunk := reflect.ValueOf(d.RenderHunkActions)
 	var installedFont string
@@ -123,8 +133,8 @@ func (v *viewer) install() {
 			d.Font.Family = ""
 		}
 	}
-	ui.OnCleanup(v.release)
-	readers.WatchSnapshot(v.app.Get, func(a, prev *appearance) {
+	ui.OnCleanup(func() { v.release() })
+	ui.Watch(v.app.Get, func(a, prev *appearance) {
 		if mounted[d] != v {
 			return
 		}
@@ -139,11 +149,11 @@ func (v *viewer) install() {
 	})
 }
 
-func (v *viewer) findBar(bar ui.Element, f *editor.FindBar) {
+func renderFindBar(v *viewer, bar ui.Element, f *editor.FindBar) {
 	v.panel(bar, "codeBlockFind", func() { codechrome.FindBar(bar, f) })
 }
 
-func (v *viewer) lineBar(bar ui.Element, g *editor.GoToLineBar) {
+func renderLineBar(v *viewer, bar ui.Element, g *editor.GoToLineBar) {
 	v.panel(bar, "codeEditorGoToLine", func() { codechrome.GoToLine(bar, g) })
 }
 
@@ -163,7 +173,7 @@ func (v *viewer) bindPanels(input ui.Element) {
 	size := indicator.Size()
 	var down, space, pending bool
 	ui.Watch(func() bool {
-		return hidden.Get() || size.Get().Width > 0 || readers.Resolve(v.o.Disabled, v.o.DisabledFunc) ||
+		return hidden.Get() || size.Get().Width > 0 ||
 			(!visible.Get() && input.LayoutBounds().H > 0 && input.Shown().Empty())
 	}, func(blocked, _ bool) { p.blocked.Set(blocked) })
 	ui.Watch(p.blocked.Get, func(next, prev bool) {
@@ -171,8 +181,8 @@ func (v *viewer) bindPanels(input ui.Element) {
 			v.d.Refresh()
 		}
 	})
-	readers.WatchSnapshot(v.config.Get, func(next, prev viewConfig) {
-		if prev.old != nil && (down || space || next.editable != prev.editable) {
+	ui.Watch(v.config.Get, func(next, prev *viewConfig) {
+		if prev != nil && prev.old != nil && (down || space || next.editable != prev.editable) {
 			down, space = false, false
 			p.epoch.Set(p.epoch.Peek() + 1)
 		}

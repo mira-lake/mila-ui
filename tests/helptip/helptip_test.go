@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/helptip"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -35,9 +36,9 @@ func TestClickHelpTipMarkdownSectionsDividersAndFooterAction(t *testing.T) {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 			helptip.HelpTip(helptip.Options{
 				Variant:      helptip.VariantHelp,
-				Label:        "Quota help",
-				Title:        "Workspace Quota",
-				Markdown:     "Tracks **active runs** and `cache` storage.\n\n- Resets daily\n---\nPaused jobs do not count.",
+				Label:        prop.Str("Quota help"),
+				Title:        prop.Str("Workspace Quota"),
+				Markdown:     prop.Str("Tracks **active runs** and `cache` storage.\n\n- Resets daily\n---\nPaused jobs do not count."),
 				OnOpenChange: func(open bool) { openLog = append(openLog, open) },
 				Sections: []helptip.Section{
 					{
@@ -125,9 +126,9 @@ func TestSiblingHelpTipsUnderSameParentPreserveCallerKeys(t *testing.T) {
 					logPtr = &logB
 				}
 				helptip.HelpTip(helptip.Options{
-					Label:        spec.label,
-					Title:        spec.title,
-					Markdown:     "Body for " + spec.title,
+					Label:        prop.Str(spec.label),
+					Title:        prop.Str(spec.title),
+					Markdown:     prop.Str("Body for " + spec.title),
 					OnOpenChange: func(open bool) { *logPtr = append(*logPtr, open) },
 				})
 			})
@@ -199,31 +200,29 @@ func TestControlledLifecycleUnmountModeSwitchBindingSwapAndHostSync(t *testing.T
 	tt := newEnTester(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 			ui.Show(mounted, func() {
-				helptip.HelpTip(helptip.Options{
-					TriggerFunc: trigger.Get,
-					Label:       "Lifecycle tip",
-					Title:       "Lifecycle Dialog",
-					Markdown:    "Details",
-					OpenFunc: func() *ui.Signal[bool] {
-						switch useBinding.Get() {
-						case "A":
-							return openA
-						case "B":
-							return openB
-						default:
-							return nil
-						}
-					},
-					OnOpenChangeFunc: func() func(bool) {
-						switch useBinding.Get() {
-						case "A":
-							return func(v bool) { logA = append(logA, v) }
-						case "B":
-							return func(v bool) { logB = append(logB, v) }
-						default:
-							return func(v bool) { logNone = append(logNone, v) }
-						}
-					},
+				ui.DynamicOn(func() string {
+					return string(rune('0'+trigger.Get())) + ":" + useBinding.Get()
+				}, func(_ string) {
+					var openSig *ui.Signal[bool]
+					var onOpen func(bool)
+					switch useBinding.Peek() {
+					case "A":
+						openSig = openA
+						onOpen = func(v bool) { logA = append(logA, v) }
+					case "B":
+						openSig = openB
+						onOpen = func(v bool) { logB = append(logB, v) }
+					default:
+						onOpen = func(v bool) { logNone = append(logNone, v) }
+					}
+					helptip.HelpTip(helptip.Options{
+						Trigger:      trigger.Peek(),
+						Label:        prop.Str("Lifecycle tip"),
+						Title:        prop.Str("Lifecycle Dialog"),
+						Markdown:     prop.Str("Details"),
+						Open:         openSig,
+						OnOpenChange: onOpen,
+					})
 				})
 			})
 		})
@@ -323,9 +322,9 @@ func TestHiddenRouteImmediateCloseNotificationAndReentrantVeto(t *testing.T) {
 			Disabled(disabled).
 			Children(func() {
 				helptip.HelpTip(helptip.Options{
-					Label:    "Watch tip",
-					Title:    "Watched Dialog",
-					Markdown: "Explains `CreateExplicit`.",
+					Label:    prop.Str("Watch tip"),
+					Title:    prop.Str("Watched Dialog"),
+					Markdown: prop.Str("Explains `CreateExplicit`."),
 					Open:     open,
 					OnOpenChange: func(next bool) {
 						log = append(log, next)
@@ -404,21 +403,19 @@ func TestDisabledRenderContentAndGuardedFooterLink(t *testing.T) {
 	ttDisabled := newEnTester(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24), s.Gap(12)).Children(func() {
 			helptip.RenderContent(helptip.Options{
-				Title:    "Disabled Action",
-				Disabled: true,
+				Title: prop.Str("Disabled Action"),
 				Footer: &helptip.Action{
 					Label:   "Run action",
 					OnClick: func() { cbCount++ },
 				},
-			})
+			}).Disabled(true)
 			helptip.RenderContent(helptip.Options{
-				Title:    "Disabled Link",
-				Disabled: true,
+				Title: prop.Str("Disabled Link"),
 				Footer: &helptip.Action{
 					Label: "Read docs",
 					URL:   "https://example.com/docs",
 				},
-			})
+			}).Disabled(true)
 		})
 	}, 640, 480)
 
@@ -441,8 +438,8 @@ func TestDisabledRenderContentAndGuardedFooterLink(t *testing.T) {
 	ttPop := newEnTester(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Disabled(anchorDisabled).Children(func() {
 			helptip.HelpTip(helptip.Options{
-				Label: "Link tip",
-				Title: "External Guide",
+				Label: prop.Str("Link tip"),
+				Title: prop.Str("External Guide"),
 				Open:  open,
 				Footer: &helptip.Action{
 					Label: "Open guide",
@@ -491,9 +488,9 @@ func TestKeepFocusPointerAndKeyboardTabReachability(t *testing.T) {
 		ui.Row().Style(s.Size(s.Fill), s.Padding(24), s.Gap(12), s.Align(s.Center)).Children(func() {
 			ui.TextInputBase(text).Style(s.Width(180), s.Height(32)).Label("Editor")
 			helptip.HelpTip(helptip.Options{
-				Label:     "Editor help",
-				Title:     "Editor Shortcuts",
-				Markdown:  "Type freely.",
+				Label:     prop.Str("Editor help"),
+				Title:     prop.Str("Editor Shortcuts"),
+				Markdown:  prop.Str("Type freely."),
 				KeepFocus: true,
 			})
 			ui.Button("Next button")
@@ -543,9 +540,9 @@ func TestHoverTriggerDelayReadOnlyFooterAndCustomBody(t *testing.T) {
 			helptip.HelpTip(helptip.Options{
 				Variant:  helptip.VariantHelp,
 				Trigger:  helptip.TriggerHover,
-				Label:    "Hover help",
-				Title:    "Hover Cheat Sheet",
-				Markdown: "Press `Tab` to drill in.",
+				Label:    prop.Str("Hover help"),
+				Title:    prop.Str("Hover Cheat Sheet"),
+				Markdown: prop.Str("Press `Tab` to drill in."),
 				Scope:    &scope,
 				Sections: []helptip.Section{
 					{
@@ -612,7 +609,7 @@ func TestHairlineDividersWhitespaceSectionAndLongShortcutNote(t *testing.T) {
 		tt := newEnTester(t, func() {
 			ui.Column().Style(s.Width(264), s.Padding(8)).Children(func() {
 				el = helptip.RenderContent(helptip.Options{
-					Title:    "Header",
+					Title:    prop.Str("Header"),
 					Sections: sections,
 				})
 			})
@@ -682,8 +679,8 @@ func TestMarkdownCacheUpdatesOnTextAndThemeChanges(t *testing.T) {
 	tt := newEnTester(t, func() {
 		ui.Column().Style(s.Width(264)).Children(func() {
 			helptip.RenderContent(helptip.Options{
-				Title:        "Dynamic",
-				MarkdownFunc: md.Get,
+				Title:    prop.Str("Dynamic"),
+				Markdown: md.Get,
 			})
 		})
 	}, 320, 300, testkit.WithMode(theme.AppearanceLight))
@@ -717,12 +714,11 @@ func TestAllThreeAppearancesAndIdleZeroFrames(t *testing.T) {
 		tt := newEnTester(t, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 				helptip.HelpTip(helptip.Options{
-					Variant:      helptip.VariantHelp,
-					Label:        "Shortcuts",
-					Title:        "Shortcuts",
-					Markdown:     "Keep **focus** on input.",
-					Open:         open,
-					ReduceMotion: true,
+					Variant:  helptip.VariantHelp,
+					Label:    prop.Str("Shortcuts"),
+					Title:    prop.Str("Shortcuts"),
+					Markdown: prop.Str("Keep **focus** on input."),
+					Open:     open,
 					Sections: []helptip.Section{
 						{
 							Heading: "Navigation",
@@ -758,11 +754,10 @@ func TestHoverOpenDelay(t *testing.T) {
 			tt := newEnTester(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 					helptip.HelpTip(helptip.Options{
-						Label:        "Help",
-						Markdown:     "Details",
-						Trigger:      helptip.TriggerHover,
-						OpenDelay:    tc.delay,
-						ReduceMotion: true,
+						Label:     prop.Str("Help"),
+						Markdown:  prop.Str("Details"),
+						Trigger:   helptip.TriggerHover,
+						OpenDelay: tc.delay,
 					})
 				})
 			}, 400, 240, testkit.WithReduceMotion(true))
@@ -810,9 +805,9 @@ func TestHelpTipFooterClearanceAndOverflowPinning(t *testing.T) {
 					helptip.HelpTip(helptip.Options{
 						Variant:   helptip.VariantInfo,
 						Placement: helptip.PlacementBelowStart,
-						Label:     "Sync status",
-						Title:     "Directory Sync Status",
-						Markdown:  "Entries always reflect the latest confirmed snapshot from the host.",
+						Label:     prop.Str("Sync status"),
+						Title:     prop.Str("Directory Sync Status"),
+						Markdown:  prop.Str("Entries always reflect the latest confirmed snapshot from the host."),
 						Width:     280,
 						MaxHeight: tc.maxHeight,
 						Sections:  sections,
@@ -871,9 +866,9 @@ func TestHelpTipPinnedScrollKeyboardTinyHeightFlipAndResize(t *testing.T) {
 		tt := newEnTester(t, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 				helptip.HelpTip(helptip.Options{
-					Label:     "Sync status",
-					Title:     "Directory Sync Status",
-					Markdown:  "Entries reflect the latest confirmed snapshot.",
+					Label:     prop.Str("Sync status"),
+					Title:     prop.Str("Directory Sync Status"),
+					Markdown:  prop.Str("Entries reflect the latest confirmed snapshot."),
 					Width:     280,
 					MaxHeight: 200,
 					Sections:  sections,
@@ -927,9 +922,9 @@ func TestHelpTipPinnedScrollKeyboardTinyHeightFlipAndResize(t *testing.T) {
 		ttCb := newEnTester(t, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 				helptip.HelpTip(helptip.Options{
-					Label:    "Help callback",
-					Title:    "Callback Help",
-					Markdown: "Body text.",
+					Label:    prop.Str("Help callback"),
+					Title:    prop.Str("Callback Help"),
+					Markdown: prop.Str("Body text."),
 					Footer:   &helptip.Action{Label: "Run check", OnClick: func() { clicked++ }},
 				})
 			})
@@ -947,9 +942,9 @@ func TestHelpTipPinnedScrollKeyboardTinyHeightFlipAndResize(t *testing.T) {
 		ttURL := newEnTester(t, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 				helptip.HelpTip(helptip.Options{
-					Label:    "Help link",
-					Title:    "Link Help",
-					Markdown: "Body text.",
+					Label:    prop.Str("Help link"),
+					Title:    prop.Str("Link Help"),
+					Markdown: prop.Str("Body text."),
 					Footer:   &helptip.Action{Label: "Open docs", URL: "https://example.com/docs"},
 				})
 			})
@@ -972,8 +967,8 @@ func TestHelpTipPinnedScrollKeyboardTinyHeightFlipAndResize(t *testing.T) {
 			tt := newEnTester(t, func() {
 				ui.Column().Style(s.Width(264)).Children(func() {
 					el = helptip.RenderContent(helptip.Options{
-						Title:    "No Footer",
-						Markdown: "Body copy only.",
+						Title:    prop.Str("No Footer"),
+						Markdown: prop.Str("Body copy only."),
 						Footer:   footer,
 					})
 				})
@@ -993,9 +988,9 @@ func TestHelpTipPinnedScrollKeyboardTinyHeightFlipAndResize(t *testing.T) {
 		tt := newEnTester(t, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 				helptip.HelpTip(helptip.Options{
-					Label:     "Tiny help",
-					Title:     "Tiny Bubble",
-					Markdown:  "Short summary text.",
+					Label:     prop.Str("Tiny help"),
+					Title:     prop.Str("Tiny Bubble"),
+					Markdown:  prop.Str("Short summary text."),
 					MaxHeight: 24,
 					Footer:    &helptip.Action{Label: "Re-verify", OnClick: func() { clicked++ }},
 				})
@@ -1032,8 +1027,8 @@ func TestHelpTipPinnedScrollKeyboardTinyHeightFlipAndResize(t *testing.T) {
 		tt := newEnTester(t, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 				helptip.HelpTip(helptip.Options{
-					Label:    "No footer help",
-					Title:    "Long Guide",
+					Label:    prop.Str("No footer help"),
+					Title:    prop.Str("Long Guide"),
 					Sections: sections,
 				})
 			})
@@ -1054,9 +1049,9 @@ func TestHelpTipPinnedScrollKeyboardTinyHeightFlipAndResize(t *testing.T) {
 			ui.Column().Style(s.Size(s.Fill), s.Justify(s.End), s.Padding(24)).Children(func() {
 				helptip.HelpTip(helptip.Options{
 					Placement: helptip.PlacementAuto,
-					Label:     "Bottom help",
-					Title:     "Flipped Bubble",
-					Markdown:  "Positioned near the bottom edge so PlacementAuto flips above.",
+					Label:     prop.Str("Bottom help"),
+					Title:     prop.Str("Flipped Bubble"),
+					Markdown:  prop.Str("Positioned near the bottom edge so PlacementAuto flips above."),
 					Sections: []helptip.Section{
 						{Heading: "Rules", Markdown: "- Stays inside the viewport\n- Keeps footer visible"},
 					},
@@ -1123,12 +1118,11 @@ func TestHoverHelpTipTooltipDelayScalingAndAntiFlickerFloor(t *testing.T) {
 				theme.AdoptAppearance(app)
 				ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 					helptip.HelpTip(helptip.Options{
-						Trigger:      helptip.TriggerHover,
-						Label:        "Timing help",
-						Title:        "Hover Timing",
-						Markdown:     "Scales proportionally with host tooltip delay.",
-						OpenDelay:    tc.openDelay,
-						ReduceMotion: true,
+						Trigger:   helptip.TriggerHover,
+						Label:     prop.Str("Timing help"),
+						Title:     prop.Str("Hover Timing"),
+						Markdown:  prop.Str("Scales proportionally with host tooltip delay."),
+						OpenDelay: tc.openDelay,
 					})
 				})
 			}, 640, 360, testkit.WithoutTheme(), testkit.WithReduceMotion(true))
@@ -1152,31 +1146,24 @@ func TestHoverHelpTipTooltipDelayScalingAndAntiFlickerFloor(t *testing.T) {
 	}
 }
 
-func TestHelpTipHoverCleanupOnUnmountAndFuncPrecedence(t *testing.T) {
+func TestHelpTipHoverCleanupOnUnmount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	tt := newEnTester(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 			ui.Show(mounted, func() {
-				// *Func overrides static Disabled=true -> false and emits zero StaticEffects.
 				helptip.HelpTip(helptip.Options{
-					Trigger:          helptip.TriggerClick,
-					TriggerFunc:      func() helptip.TriggerMode { return helptip.TriggerHover },
-					Disabled:         true,
-					DisabledFunc:     func() bool { return false },
-					ReduceMotion:     false,
-					ReduceMotionFunc: func() bool { return true },
-					Label:            "Static label",
-					LabelFunc:        func() string { return "Hover cleanup" },
-					Title:            "Cleanup Tip",
-					Markdown:         "Cancels dwell timer cleanly on unmount.",
+					Trigger:  helptip.TriggerHover,
+					Label:    prop.Str("Hover cleanup"),
+					Title:    prop.Str("Cleanup Tip"),
+					Markdown: prop.Str("Cancels dwell timer cleanly on unmount."),
 				})
 			})
 		})
-	}, 400, 240)
+	}, 400, 240, testkit.WithReduceMotion(true))
 
 	trigger, ok := tt.AccessByRole(ui.RoleButton, "Hover cleanup")
 	if !ok || trigger.Disabled {
-		t.Fatalf("*Func did not override static Trigger/Disabled/Label: %+v", trigger)
+		t.Fatalf("missing enabled hover trigger: %+v", trigger)
 	}
 	// Start hover dwell, then unmount before deadline -> 0 stray timers.
 	tt.MoveTo(ui.Point{X: trigger.Bounds.X + trigger.Bounds.W/2, Y: trigger.Bounds.Y + trigger.Bounds.H/2})
@@ -1199,9 +1186,9 @@ func TestHelpTipKeepFocusEditorAndKeepOpenFooterNoBlurChurn(t *testing.T) {
 				editorFocusLog = append(editorFocusLog, f)
 			})
 			helptip.HelpTip(helptip.Options{
-				Label:     "Editor help",
-				Title:     "Keep Focus Help",
-				Markdown:  "Stays out of focus path.",
+				Label:     prop.Str("Editor help"),
+				Title:     prop.Str("Keep Focus Help"),
+				Markdown:  prop.Str("Stays out of focus path."),
 				KeepFocus: true,
 				Footer: &helptip.Action{
 					Label:    "Ping",
@@ -1251,8 +1238,8 @@ func TestHelpTipKeepFocusEditorAndKeepOpenFooterNoBlurChurn(t *testing.T) {
 	ttKB := newEnTester(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Disabled(anchorDis).Children(func() {
 			helptip.HelpTip(helptip.Options{
-				Label: "KB tip",
-				Title: "KB Dialog",
+				Label: prop.Str("KB tip"),
+				Title: prop.Str("KB Dialog"),
 				Open:  open,
 				Footer: &helptip.Action{
 					Label:    "Repeat",
@@ -1309,26 +1296,28 @@ func TestHelpTipTriggerPressSwapRejectsStaleRelease(t *testing.T) {
 
 			tt := newEnTester(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
-					helptip.HelpTip(helptip.Options{
-						Label:       "Swap tip",
-						Title:       "Swap Dialog",
-						TriggerFunc: mode.Get,
-						OpenFunc: func() *ui.Signal[bool] {
-							switch binding.Get() {
-							case "A":
-								return openA
-							case "B":
-								return openB
-							default:
-								return nil
-							}
-						},
-						OnOpenChangeFunc: func() func(bool) {
-							if binding.Get() == "B" {
-								return func(v bool) { logB = append(logB, v) }
-							}
-							return func(v bool) { logA = append(logA, v) }
-						},
+					ui.DynamicOn(func() string {
+						return string(rune('0'+mode.Get())) + ":" + binding.Get()
+					}, func(_ string) {
+						var openSig *ui.Signal[bool]
+						var onOpen func(bool)
+						switch binding.Peek() {
+						case "A":
+							openSig = openA
+							onOpen = func(v bool) { logA = append(logA, v) }
+						case "B":
+							openSig = openB
+							onOpen = func(v bool) { logB = append(logB, v) }
+						default:
+							onOpen = func(v bool) { logA = append(logA, v) }
+						}
+						helptip.HelpTip(helptip.Options{
+							Label:        prop.Str("Swap tip"),
+							Title:        prop.Str("Swap Dialog"),
+							Trigger:      mode.Peek(),
+							Open:         openSig,
+							OnOpenChange: onOpen,
+						})
 					})
 				})
 			}, 480, 320)
@@ -1401,46 +1390,38 @@ func TestHelpTipFooterCallbackSwitchToOpenedReplacementPreservesNewSession(t *te
 
 	tt := newEnTester(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24), s.Gap(12)).Children(func() {
-			helptip.HelpTip(helptip.Options{
-				Label: "Switch tip",
-				TitleFunc: func() string {
-					if active.Get() == "B" {
-						return "Dialog B"
-					}
-					return "Dialog A"
-				},
-				OpenFunc: func() *ui.Signal[bool] {
-					if active.Get() == "B" {
-						return openB
-					}
-					return openA
-				},
-				OnOpenChangeFunc: func() func(bool) {
-					if active.Get() == "B" {
-						return func(v bool) { logB = append(logB, v) }
-					}
-					return func(v bool) { logA = append(logA, v) }
-				},
-				FooterFunc: func() *helptip.Action {
-					if active.Get() == "B" {
-						return &helptip.Action{
+			ui.DynamicOn(active.Get, func(cur string) {
+				if cur == "B" {
+					helptip.HelpTip(helptip.Options{
+						Label:        prop.Str("Switch tip"),
+						Title:        prop.Str("Dialog B"),
+						Open:         openB,
+						OnOpenChange: func(v bool) { logB = append(logB, v) },
+						Footer: &helptip.Action{
 							Label:   "Close B",
 							OnClick: func() { normalCount++ },
-						}
-					}
-					return &helptip.Action{
+						},
+					})
+					return
+				}
+				helptip.HelpTip(helptip.Options{
+					Label:        prop.Str("Switch tip"),
+					Title:        prop.Str("Dialog A"),
+					Open:         openA,
+					OnOpenChange: func(v bool) { logA = append(logA, v) },
+					Footer: &helptip.Action{
 						Label: "Switch to B",
 						OnClick: func() {
 							active.Set("B")
 							openB.Set(true)
 							ui.Flush()
 						},
-					}
-				},
+					},
+				})
 			})
 			helptip.HelpTip(helptip.Options{
-				Label: "KeepOpen tip",
-				Title: "KeepOpen Dialog",
+				Label: prop.Str("KeepOpen tip"),
+				Title: prop.Str("KeepOpen Dialog"),
 				Footer: &helptip.Action{
 					Label:    "Stay open",
 					KeepOpen: true,
@@ -1496,64 +1477,20 @@ func TestHelpTipFooterCallbackSwitchToOpenedReplacementPreservesNewSession(t *te
 	}
 }
 
-func TestHelpTipOnOpenChangeFuncSwapWithoutStateChange(t *testing.T) {
-	open := ui.NewSignal(true)
-	cbMode := ui.NewSignal("cb1")
-	var c1, c2 int
-
-	tt := newEnTester(t, func() {
-		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
-			helptip.HelpTip(helptip.Options{
-				Label: "Callback tip",
-				Title: "Callback Dialog",
-				Open:  open,
-				OnOpenChangeFunc: func() func(bool) {
-					switch cbMode.Get() {
-					case "cb1":
-						return func(bool) { c1++ }
-					case "cb2":
-						return func(bool) { c2++ }
-					default:
-						return nil
-					}
-				},
-			})
-		})
-	}, 480, 320)
-
-	// Swap callback cb1 -> cb2 while keeping open == true, then close via Escape.
-	cbMode.Set("cb2")
-	tt.Frame()
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
-	if c1 != 0 || c2 != 1 {
-		t.Fatalf("swapped callback not used on first close: c1=%d c2=%d, want 0/1", c1, c2)
-	}
-
-	// Clear callback to nil, click trigger to open and Escape to close -> neither counter moves.
-	cbMode.Set("nil")
-	tt.Frame()
-	btn, _ := tt.AccessByRole(ui.RoleButton, "Callback tip")
-	clickCenter(tt, btn.Bounds)
-	tt.Key(0, ui.KeyEscape)
-	tt.Frame()
-	if c1 != 0 || c2 != 1 {
-		t.Fatalf("cleared callback still invoked: c1=%d c2=%d, want 0/1", c1, c2)
-	}
-}
-
-func TestHelpTipDynamicKeepFocusFuncBidirectional(t *testing.T) {
+func TestHelpTipDynamicKeepFocusRemountBidirectional(t *testing.T) {
 	text := ui.NewSignal("a")
 	keepFocus := ui.NewSignal(false)
 
 	tt := newEnTester(t, func() {
 		ui.Row().Style(s.Size(s.Fill), s.Padding(24), s.Gap(12), s.Align(s.Center)).Children(func() {
 			ui.TextInputBase(text).Style(s.Width(160), s.Height(32)).Label("Editor")
-			helptip.HelpTip(helptip.Options{
-				Label:         "Dyn tip",
-				Title:         "Dyn Dialog",
-				Markdown:      "Body",
-				KeepFocusFunc: keepFocus.Get,
+			ui.DynamicOn(keepFocus.Get, func(kf bool) {
+				helptip.HelpTip(helptip.Options{
+					Label:     prop.Str("Dyn tip"),
+					Title:     prop.Str("Dyn Dialog"),
+					Markdown:  prop.Str("Body"),
+					KeepFocus: kf,
+				})
 			})
 		})
 	}, 640, 360)
@@ -1610,5 +1547,215 @@ func TestHelpTipDynamicKeepFocusFuncBidirectional(t *testing.T) {
 	clickCenter(tt, btn.Bounds)
 	if !tt.Focused("Editor") || !tt.HasText("Dyn Dialog") {
 		t.Fatalf("second keepFocus false->true toggle failed: editorFocused=%v open=%v", tt.Focused("Editor"), tt.HasText("Dyn Dialog"))
+	}
+}
+
+func TestHelpTipDisabledContract(t *testing.T) {
+	t.Run("click-trigger", func(t *testing.T) {
+		var opens int
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return helptip.HelpTip(helptip.Options{
+					Label:    prop.Str("Help trigger"),
+					Title:    prop.Str("Help Dialog"),
+					Markdown: prop.Str("Details"),
+					OnOpenChange: func(open bool) {
+						if open {
+							opens++
+						}
+					},
+				})
+			},
+			Trigger: func(h *testkit.Harness) {
+				if btn, ok := h.AccessByRole(ui.RoleButton, "Help trigger"); ok {
+					clickCenter(h, btn.Bounds)
+					if h.HasText("Help Dialog") {
+						h.Key(0, ui.KeyEscape)
+						h.Frame()
+					}
+				}
+			},
+			Fires: func() int { return opens },
+		})
+	})
+
+	t.Run("render-content", func(t *testing.T) {
+		var clicks int
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return helptip.RenderContent(helptip.Options{
+					Title:    prop.Str("Content"),
+					Markdown: prop.Str("Details"),
+					Footer: &helptip.Action{
+						Label:   "Inspect",
+						OnClick: func() { clicks++ },
+					},
+				})
+			},
+			Trigger: func(h *testkit.Harness) {
+				if btn, ok := h.AccessByRole(ui.RoleButton, "Inspect"); ok {
+					clickCenter(h, btn.Bounds)
+				}
+			},
+			Fires: func() int { return clicks },
+		})
+	})
+}
+
+func TestHelpTipSecondaryButtonHijackRejected(t *testing.T) {
+	t.Run("trigger-and-footer-button", func(t *testing.T) {
+		var other ui.Element
+		footerClicks := 0
+		tt := newEnTester(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Padding(24), s.Gap(12)).Children(func() {
+				other = ui.Button("Other")
+				helptip.HelpTip(helptip.Options{
+					Label:    prop.Str("Help trigger"),
+					Title:    prop.Str("Help Dialog"),
+					Markdown: prop.Str("Details"),
+					Footer: &helptip.Action{
+						Label:    "Run action",
+						KeepOpen: true,
+						OnClick:  func() { footerClicks++ },
+					},
+				})
+			})
+		}, 520, 360, testkit.WithReduceMotion(true))
+
+		otherPt := other.Bounds().Center()
+		trigPt := testkit.AccessCenter(tt.MustAccessByRole(ui.RoleButton, "Help trigger"))
+
+		for _, secBtn := range []int{1, 2} {
+			tt.Press(otherPt, 0)
+			tt.PressButton(trigPt, secBtn, 0)
+			tt.Release(trigPt)
+			tt.ReleaseButton(trigPt, secBtn)
+			tt.Frame()
+			if tt.HasText("Help Dialog") {
+				t.Fatalf("button=%d hijack opened HelpTip trigger", secBtn)
+			}
+		}
+
+		tt.ClickAt(trigPt)
+		tt.Frame()
+		if !tt.HasText("Help Dialog") {
+			t.Fatal("normal trigger click did not open HelpTip")
+		}
+		footerPt := testkit.AccessCenter(tt.MustAccessByRole(ui.RoleButton, "Run action"))
+		for _, secBtn := range []int{1, 2} {
+			tt.Press(trigPt, 0)
+			tt.PressButton(footerPt, secBtn, 0)
+			tt.Release(footerPt)
+			tt.ReleaseButton(footerPt, secBtn)
+			tt.Frame()
+			if footerClicks != 0 {
+				t.Fatalf("button=%d hijack fired HelpTip footer button", secBtn)
+			}
+		}
+		tt.ClickAt(footerPt)
+		tt.Frame()
+		if footerClicks != 1 {
+			t.Fatalf("normal HelpTip footer click = %d, want 1", footerClicks)
+		}
+	})
+
+	t.Run("footer-url-link", func(t *testing.T) {
+		openSig := ui.NewSignal(true)
+		tt := newEnTester(t, func() {
+			ui.Column().Style(s.Size(s.Fill), s.Padding(24), s.Gap(12)).Children(func() {
+				helptip.HelpTip(helptip.Options{
+					Label:    prop.Str("Docs trigger"),
+					Title:    prop.Str("Docs Dialog"),
+					Markdown: prop.Str("Read more"),
+					Open:     openSig,
+					Footer: &helptip.Action{
+						Label:    "Open docs",
+						URL:      "https://example.com/docs",
+						KeepOpen: true,
+					},
+				})
+			})
+		}, 520, 360, testkit.WithReduceMotion(true))
+
+		trigPt := testkit.AccessCenter(tt.MustAccessByRole(ui.RoleButton, "Docs trigger"))
+		linkPt := testkit.AccessCenter(tt.MustAccessByRole(ui.RoleLink, "Open docs"))
+		for _, secBtn := range []int{1, 2} {
+			tt.Press(trigPt, 0)
+			tt.PressButton(linkPt, secBtn, 0)
+			tt.Release(linkPt)
+			tt.ReleaseButton(linkPt, secBtn)
+			tt.Frame()
+			if len(tt.OpenedURLs()) != 0 {
+				t.Fatalf("button=%d hijack opened HelpTip footer URL: %v", secBtn, tt.OpenedURLs())
+			}
+		}
+		if !openSig.Peek() {
+			t.Fatal("Docs dialog closed unexpectedly during hijack sequence")
+		}
+		tt.ClickAt(linkPt)
+		tt.Frame()
+		if len(tt.OpenedURLs()) != 1 || tt.OpenedURLs()[0] != "https://example.com/docs" {
+			t.Fatalf("normal HelpTip footer URL click = %v", tt.OpenedURLs())
+		}
+	})
+}
+
+func TestHelpTipHoverOwnAndAncestorDisabledBeforeAndAfterFrame(t *testing.T) {
+	for _, scope := range []string{"own-disabled", "ancestor-disabled"} {
+		for _, timing := range []string{"before-frame", "after-frame"} {
+			t.Run(scope+"/"+timing, func(t *testing.T) {
+				dis := ui.NewSignal(false)
+				tt := newEnTester(t, func() {
+					col := ui.Column().Style(s.Size(s.Fill), s.Padding(24))
+					if scope == "ancestor-disabled" {
+						col.Disabled(dis)
+					}
+					col.Children(func() {
+						tip := helptip.HelpTip(helptip.Options{
+							Label:     prop.Str("Hover help"),
+							Title:     prop.Str("Hover Title"),
+							Markdown:  prop.Str("Hover details"),
+							Trigger:   helptip.TriggerHover,
+							OpenDelay: 50 * time.Millisecond,
+						})
+						if scope == "own-disabled" {
+							tip.Disabled(dis)
+						}
+					})
+				}, 420, 260, testkit.WithReduceMotion(true))
+
+				trigPt := testkit.AccessCenter(tt.MustAccessByRole(ui.RoleButton, "Hover help"))
+				outsidePt := ui.Point{X: 4, Y: 4}
+
+				// Disable before or after a frame, then hover and advance past OpenDelay: must NOT open.
+				dis.Set(true)
+				if timing == "after-frame" {
+					tt.Frame()
+				}
+				tt.MoveTo(trigPt)
+				tt.Advance(200 * time.Millisecond)
+				if tt.HasText("Hover Title") {
+					t.Fatalf("%s/%s: hover opened disabled HelpTip", scope, timing)
+				}
+
+				// Move away, re-enable, hover again: opens cleanly.
+				tt.MoveTo(outsidePt)
+				dis.Set(false)
+				tt.Frame()
+				tt.MoveTo(trigPt)
+				tt.Advance(200 * time.Millisecond)
+				if !tt.HasText("Hover Title") {
+					t.Fatalf("%s/%s: re-enabled hover HelpTip did not open", scope, timing)
+				}
+
+				// Disabling while open closes the hover bubble.
+				dis.Set(true)
+				tt.Frame()
+				tt.Frame()
+				if tt.HasText("Hover Title") {
+					t.Fatalf("%s/%s: disabling while open did not close hover HelpTip", scope, timing)
+				}
+			})
+		}
 	}
 }

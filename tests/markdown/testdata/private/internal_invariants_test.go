@@ -9,8 +9,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	nativemd "github.com/egoist/mygo/ui/markdown"
 	"github.com/egoist/mygo/ui/markdown/parser"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -57,6 +55,9 @@ func TestGuardInlineDepthBoundsAndFastPath(t *testing.T) {
 		"```go\n" + strings.Repeat("*", 500) + "code" + strings.Repeat("*", 500) + "\n```\n",
 		"Inline `" + strings.Repeat("*", 400) + "code" + strings.Repeat("*", 400) + "` stays verbatim.\n",
 		"*** *** ***\n",
+		"    " + strings.Repeat("[", 80) + "\n",
+		"\t" + strings.Repeat("[", 80) + "\n",
+		"- item\n\n      " + strings.Repeat("[", 80) + "\n",
 	}
 	for i, src := range normalCases {
 		got := guardInlineDepth(src)
@@ -78,6 +79,8 @@ func TestGuardInlineDepthBoundsAndFastPath(t *testing.T) {
 		{"deep-images", strings.Repeat("![", 2000) + "needle" + strings.Repeat("](https://example.com/a.png)", 2000), "needle"},
 		{"deep-heading", "# " + strings.Repeat("*", 2000) + "needle" + strings.Repeat("*", 2000), "needle"},
 		{"deep-list-continuation", "- item\n\n    " + strings.Repeat("*", 2000) + "needle" + strings.Repeat("*", 2000), "needle"},
+		{"deep-after-indented-backticks", "    ```\n\n" + strings.Repeat("*", 2000) + "needle" + strings.Repeat("*", 2000), "needle"},
+		{"deep-after-quoted-fence", "> ```go\n> " + strings.Repeat("*", 500) + "\n\n" + strings.Repeat("*", 2000) + "needle" + strings.Repeat("*", 2000), "needle"},
 	}
 	for _, tc := range deepCases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -99,6 +102,43 @@ func TestGuardInlineDepthBoundsAndFastPath(t *testing.T) {
 			}
 			if !foundNeedle {
 				t.Fatalf("%s: visible text lost %q after guarding", tc.name, tc.needle)
+			}
+		})
+	}
+}
+
+func ascendingUnmatchedBackticks(k int) string {
+	var b strings.Builder
+	b.Grow(k*(k+1)/2 + k + 8)
+	b.WriteString("[prefix ")
+	for n := 1; n <= k; n++ {
+		for range n {
+			b.WriteByte('`')
+		}
+		b.WriteByte('a')
+	}
+	return b.String()
+}
+
+func TestGuardInlineDepthAscendingBackticksLinear(t *testing.T) {
+	// k=600 produces ~180 KiB input; a cubic scanner would perform ~3.6e10 steps.
+	src := ascendingUnmatchedBackticks(600)
+	got := guardInlineDepth(src)
+	if got != src {
+		t.Fatalf("ascending unmatched backticks was modified: len %d -> %d", len(src), len(got))
+	}
+}
+
+func BenchmarkGuardInlineDepthAscendingBackticks(b *testing.B) {
+	for _, k := range []int{100, 200, 400} {
+		src := ascendingUnmatchedBackticks(k)
+		b.Run(fmt.Sprintf("k=%d", k), func(b *testing.B) {
+			b.SetBytes(int64(len(src)))
+			b.ResetTimer()
+			for range b.N {
+				if guardInlineDepth(src) != src {
+					b.Fatal("unexpected modification")
+				}
 			}
 		})
 	}
@@ -209,7 +249,7 @@ func TestStateCloseReleasesInternalReferencesAndRemounts(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 
-	if st.rawSource == "" || st.displaySource == "" || st.outline.c == nil || st.outline.reducedPeek == nil {
+	if st.rawSource == "" || st.displaySource == "" || st.outline.ctx.Value() == nil || st.outline.reducedPeek == nil {
 		t.Fatal("expected mounted reader state to hold active runtime references")
 	}
 
@@ -220,14 +260,14 @@ func TestStateCloseReleasesInternalReferencesAndRemounts(t *testing.T) {
 		t.Fatalf("unmounted State retained source strings: rawLen=%d dispLen=%d cached=%v",
 			len(st.rawSource), len(st.displaySource), st.displayCached)
 	}
-	if st.outline.c != nil || st.outline.reducedPeek != nil || len(st.outline.markers) != 0 {
+	if st.outline.ctx.Value() != nil || st.outline.reducedPeek != nil || len(st.outline.markers) != 0 {
 		t.Fatal("unmounted State retained outline context, closure, or markers")
 	}
 	if len(st.find.entries) != 0 || len(st.find.codeBodies) != 0 || len(st.focusRail.markers) != 0 {
 		t.Fatal("unmounted State retained find or focus-rail entries")
 	}
-	if st.theme != nil || st.local.Theme != nil || ui.Untrack(st.ResolvedTheme) != nil || len(st.copyRetires) != 0 {
-		t.Fatal("unmounted State retained theme or copy-tool references")
+	if st.theme != nil || st.local.Theme != nil || ui.Untrack(st.ResolvedTheme) != nil {
+		t.Fatal("unmounted State retained theme references")
 	}
 
 	// Remounting the exact same State with the exact same long document must rebuild cleanly.
@@ -244,27 +284,27 @@ func TestReaderHostPublishesLastLayoutAndAvailability(t *testing.T) {
 	width, height := ui.NewSignal(float32(100)), ui.NewSignal(float32(100))
 	disabled := ui.NewSignal(false)
 	var measured ui.Reader[float32]
-	var probe *paintutil.HostProbe
+	var dis *disabledMonitor
 	var sizes []ui.Size
 	var widths []float32
 	var states []bool
 	tt := ui.NewTester(func() {
 		root := ui.Box().Style(s.Width(width), s.Height(height)).Disabled(disabled)
-		probe = paintutil.ObserveHost(root)
-		measured = readerWidth(root, probe)
+		dis = watchDisabled(root)
+		measured = readerWidth(root)
 		ui.Watch(measured.Get, func(w, _ float32) { widths = append(widths, w) })
-		readers.WatchSnapshot(root.Size().Get, func(sz, _ ui.Size) { sizes = append(sizes, sz) })
-		ui.Watch(probe.Get, func(dis, _ bool) { states = append(states, dis) })
+		ui.Watch(root.Size().Get, func(sz, _ ui.Size) { sizes = append(sizes, sz) })
+		ui.Watch(dis.get, func(v, _ bool) { states = append(states, v) })
 	}, 300, 200)
 	defer tt.Close()
 	tt.Frame()
 	tt.Frame()
 
 	sizes, widths, states = nil, nil, nil
-	resize := func(w, h float32, dis bool) {
+	resize := func(w, h float32, d bool) {
 		width.Set(w)
 		height.Set(h)
-		disabled.Set(dis)
+		disabled.Set(d)
 		ui.Flush()
 	}
 	resize(120, 110, true)
@@ -273,7 +313,7 @@ func TestReaderHostPublishesLastLayoutAndAvailability(t *testing.T) {
 	tt.Frame()
 	tt.Frame()
 	if len(sizes) != 1 || sizes[0] != (ui.Size{Width: 160, Height: 150}) || len(widths) != 1 || widths[0] != 160 ||
-		len(states) != 1 || !states[0] || !probe.IsDisabledSync() {
+		len(states) != 1 || !states[0] || !dis.sync() {
 		t.Fatalf("latest sample: sizes=%v widths=%v states=%v", sizes, widths, states)
 	}
 
@@ -282,14 +322,14 @@ func TestReaderHostPublishesLastLayoutAndAvailability(t *testing.T) {
 	resize(160, 150, true)
 	tt.Frame()
 	tt.Frame()
-	if len(sizes) != 0 || len(widths) != 0 || len(states) != 0 || !probe.Peek() {
+	if len(sizes) != 0 || len(widths) != 0 || len(states) != 0 || !dis.peek() {
 		t.Fatalf("reversed change published: sizes=%v widths=%v states=%v", sizes, widths, states)
 	}
 	resize(160.25, 150, false)
 	tt.Frame()
 	tt.Frame()
-	if len(widths) != 0 || measured.Peek() != 160 || probe.Peek() {
-		t.Fatalf("fractional change or re-enable: width=%g disabled=%v", measured.Peek(), probe.Peek())
+	if len(widths) != 0 || measured.Peek() != 160 || dis.peek() {
+		t.Fatalf("fractional change or re-enable: width=%g disabled=%v", measured.Peek(), dis.peek())
 	}
 }
 
@@ -314,14 +354,12 @@ func TestFenceCopyAsyncCompletionWhileInactiveNeverSchedulesTimer(t *testing.T) 
 			var ctx *ui.Context
 			tt := ui.NewTester(func() {
 				ctx = ui.Current()
-				toks := ui.NewMemo(func() *theme.Tokens { return theme.TokensPtrFor(nil) })
 				red := ui.NewSignal(false)
 				btn = buildFenceCopyButton(
 					ctx,
 					&st,
 					func() string { return "work()\n" },
 					func() bool { return false },
-					toks,
 					func() bool { return inactiveNow },
 					func() bool { return inactiveNow },
 					inactive,
@@ -385,7 +423,6 @@ func TestCopyFocusRestorationDoesNotStealFocusIfUserMovedFocus(t *testing.T) {
 	var ctx *ui.Context
 	tt := ui.NewTester(func() {
 		ctx = ui.Current()
-		toks := ui.NewMemo(func() *theme.Tokens { return theme.TokensPtrFor(nil) })
 		red := ui.NewSignal(false)
 		ui.Row().Children(func() {
 			otherBtn = ui.Button("Other target")
@@ -394,7 +431,6 @@ func TestCopyFocusRestorationDoesNotStealFocusIfUserMovedFocus(t *testing.T) {
 				&st,
 				func() string { return "work()\n" },
 				func() bool { return false },
-				toks,
 				nil,
 				nil,
 				nil,
@@ -430,15 +466,16 @@ func TestCopyFocusRestorationDoesNotStealFocusIfUserMovedFocus(t *testing.T) {
 	}
 }
 
-func TestStateFuncSwitchKeepsConstantRootKeyDispatchWork(t *testing.T) {
+func TestOwnerSwitchKeepsConstantRootKeyDispatchWork(t *testing.T) {
 	states := make([]State, 80)
 	ownerSig := ui.NewSignal(&states[0])
 	var root ui.Element
 	tt := ui.NewTester(func() {
-		root = MarkdownReader(nil, "Searchable alpha.", MarkdownReaderOptions{
-			StateFunc: ownerSig.Get,
-			Find:      true,
-			Height:    180,
+		ui.DynamicOn(ownerSig.Get, func(st *State) {
+			root = MarkdownReader(st, "Searchable alpha.", MarkdownReaderOptions{
+				Find:   true,
+				Height: 180,
+			})
 		})
 	}, 460, 240)
 	defer tt.Close()

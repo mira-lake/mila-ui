@@ -23,7 +23,7 @@ func TestHoveredBadgeCutoutMatchesCompositedSurface(t *testing.T) {
 		toolbar.Toolbar(&state, func() []toolbar.Group {
 			cur := bo.Get()
 			return []toolbar.Group{{ID: "tools", Items: []toolbar.Item{{ID: "action", Label: "Action", Icon: icons.Pin(), IconBadge: &cur}}}}
-		}, toolbar.Options{ReduceMotion: true})
+		}, toolbar.Options{})
 	}, testkit.WithSize(360, 240), testkit.WithReduceMotion(true))
 	tt := h.Tester
 

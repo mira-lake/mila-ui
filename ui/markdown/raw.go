@@ -126,13 +126,12 @@ func ReadingMarkdown() nativemd.Options {
 	return nativemd.Options{
 		Theme: th,
 		CodeBlock: func(b *nativemd.CodeBlockView) {
-			c := ui.Current()
 			col := ui.Column().Style(s.MinWidth(0), s.Gap(theme.SpaceInline))
-			probe := paintutil.ObserveHost(col)
-			tokens := probe.Tokens().WithPreferences(c)
 			col.Children(func() {
 				if b.Language != "" {
-					ui.Text(b.Language).Unselectable().Style(paintutil.Caption(tokens))
+					ui.Text(b.Language).Unselectable().Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+					}))
 				}
 				b.Body()
 			})
@@ -151,13 +150,14 @@ func mountRawBlock(source func() string, dynamic bool, scroll *ui.ScrollState, h
 	if !(height > 0 && height <= math.MaxFloat32) {
 		height = 0
 	}
-	c := ui.Current()
 	well := ui.Box().Style(
 		s.Overflow(s.ScrollBoth),
 		s.Width(s.Fill),
 		s.MinWidth(0),
 		s.Padding(12),
 	)
+	tokens := paintutil.ObserveTheme(well)
+	well.Style(paintutil.Inset(tokens))
 	if height > 0 {
 		well.Style(s.Height(height))
 	}
@@ -169,11 +169,6 @@ func mountRawBlock(source func() string, dynamic bool, scroll *ui.ScrollState, h
 			}
 		})
 	}
-	probe := paintutil.ObserveHost(well)
-	tokens := probe.Tokens().WithPreferences(c)
-	well.Style(s.Dynamic(func() s.Attr {
-		return tokens.Get().InsetStyle()
-	}))
 	well.Children(func() {
 		var text ui.Element
 		if dynamic {
@@ -185,14 +180,8 @@ func mountRawBlock(source func() string, dynamic bool, scroll *ui.ScrollState, h
 			s.LineHeight(1.5),
 			s.NoWrap(true),
 			s.NoShrink(true),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(
-					s.Font(tok.Typography.MonoFont),
-					s.FontSize(tok.Typography.Label),
-					s.TextColor(tok.Text.Primary),
-				)
-			}),
+			s.Font(func() string { return tokens.Get().Typography.MonoFont }),
+			paintutil.PrimaryLabel(tokens),
 		).Selectable()
 	})
 	return well

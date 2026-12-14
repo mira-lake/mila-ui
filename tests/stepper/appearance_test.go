@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checklist"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/stepper"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -26,8 +27,8 @@ func TestStepperRunningArcPaintsWithoutRebuilding(t *testing.T) {
 		for _, reduced := range []bool{false, true} {
 			items := ui.NewSignalFunc([]stepper.StepItem{{ID: "run", Title: "Running", State: status.StatusRunning}}, slices.Equal)
 			h := testkit.New(t, func() {
-				stepper.Stepper(items, stepper.Options{Style: style, ReduceMotion: reduced})
-			}, testkit.WithSize(300, 100))
+				stepper.Stepper(items, stepper.Options{Style: style})
+			}, testkit.WithSize(300, 100), testkit.WithReduceMotion(reduced))
 			h.SettleFrames(2)
 			pixels := bytes.Clone(h.Image().Pix)
 			h.AssertBudget("running-orbit", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
@@ -83,8 +84,8 @@ func TestStepperAndChecklistsShareTaskMarkers(t *testing.T) {
 				ui.Column().Style(s.Width(300), s.Gap(20)).Children(func() {
 					markerEl = status.TaskMarker(func() status.State { return phase.state }, status.TaskMarkerOptions{})
 					stepper.Stepper([]stepper.StepItem{{ID: "task", Title: "Task", State: phase.state}}, stepper.Options{Style: stepper.StepperIcons})
-					checklist.TaskChecklist(checklist.TaskChecklistOptions{Title: "Checklist", Items: []checklist.TaskChecklistItem{{ID: "task", Title: "Task", State: phase.state}}})
-					checklist.TodoList(checklist.TodoOptions{Items: []checklist.TodoItem{{ID: "task", Title: "Todo", Status: phase.todo}}})
+					checklist.TaskChecklist([]checklist.TaskChecklistItem{{ID: "task", Title: "Task", State: phase.state}}, checklist.TaskChecklistOptions{Title: prop.Str("Checklist")})
+					checklist.TodoList([]checklist.TodoItem{{ID: "task", Title: "Todo", Status: phase.todo}}, checklist.TodoOptions{})
 				})
 			}, testkit.WithSize(320, 400), testkit.WithMode(mode))
 			h.SettleFrames(2)

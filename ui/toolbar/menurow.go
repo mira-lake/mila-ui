@@ -1,6 +1,8 @@
 package toolbar
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
@@ -35,11 +37,6 @@ func foldedEntry(item Item) overflowEntry {
 		},
 		isSwitch: meta.IsSwitch(), filterValue: item.filterValue(), onClick: item.OnClick,
 	}
-}
-
-type overflowRowShape struct {
-	kind     toolbarcore.OverflowRowKind
-	keepOpen bool
 }
 
 func (m *overflowMenu) row(
@@ -77,13 +74,20 @@ func (m *overflowMenu) row(
 		return &snapshot
 	}, nil)
 
-	mount.Keyed(func() overflowRowShape {
+	mount.KeyedInt(func() int {
 		sp := specMemo.Get()
-		return overflowRowShape{kind: sp.Kind, keepOpen: sp.KeepOpen}
-	}, func(shape overflowRowShape) {
+		k := int(sp.Kind) << 1
+		if sp.KeepOpen {
+			k |= 1
+		}
+		return k
+	}, func(shapeKey int) {
+		kind := toolbarcore.OverflowRowKind(shapeKey >> 1)
+		keepOpen := shapeKey&1 != 0
+
 		var row ui.Element
 		var subParts *ui.MenuParts
-		switch shape.kind {
+		switch kind {
 		case toolbarcore.RowSubmenu:
 			subParts = parts.Submenu()
 			row = subParts.Trigger
@@ -102,7 +106,7 @@ func (m *overflowMenu) row(
 		isDis := ui.NewMemo(func() bool { return specMemo.Get().Disabled })
 		suppressRelease := ui.NewSignal(false).OwnedWrite()
 		row.Disabled(func() bool { return isDis.Get() || suppressRelease.Get() })
-		if shape.keepOpen {
+		if keepOpen {
 			row.KeepOpen()
 		}
 
@@ -122,7 +126,7 @@ func (m *overflowMenu) row(
 			}).
 			Description(func() string {
 				e := readEntry()
-				return accessibleDescription(m.c, e.Description, e.IconBadge, e.Badge, e.filterValue, e.Avatar)
+				return accessibleDescription(m.c.Value(), e.Description, e.IconBadge, e.Badge, e.filterValue, e.Avatar)
 			})
 
 		ui.Effect(func() {
@@ -217,17 +221,16 @@ func (m *overflowMenu) row(
 			}),
 		)
 
-		secondaryMemo := readers.Func[s.Color](func() s.Color { return faceMemo.Get().secondary })
-		markMemo := readers.Func[s.Color](func() s.Color { return faceMemo.Get().mark })
-		cutoutMemo := readers.Func[s.Color](func() s.Color { return fromRGBA8(faceMemo.Get().res.Cutout) })
+		var secondaryMemo ui.Reader[s.Color] = readers.Func[s.Color](func() s.Color { return faceMemo.Get().secondary })
+		var markMemo ui.Reader[s.Color] = readers.Func[s.Color](func() s.Color { return faceMemo.Get().mark })
+		var cutoutMemo ui.Reader[s.Color] = readers.Func[s.Color](func() s.Color { return fromRGBA8(faceMemo.Get().res.Cutout) })
 
 		hasFilterVal := ui.NewMemo(func() bool { return readEntry().filterValue != "" })
-		trailingKind := func() toolbarcore.OverflowTrailingKind { return specMemo.Get().Trailing }
 
 		row.Children(func() {
 			mount.KeepFocusWhileDisabled(isDis)
 			ui.Show(func() bool { return specMemo.Get().ShowLeading }, func() {
-				renderOverflowLeading(readEntry, specMemo, isDis, m.reduced, markMemo, cutoutMemo)
+				renderOverflowLeading(readEntry, specMemo, isDis, markMemo, cutoutMemo)
 			})
 			renderOverflowLabel(readEntry, panelTokens, secondaryMemo, readPrefixWidth)
 			ui.Show(func() bool { return specMemo.Get().ShowFallbackIconBadge }, func() {
@@ -237,7 +240,7 @@ func (m *overflowMenu) row(
 						return badge.Item{Invisible: true}
 					}
 					return compactBadge(*e.IconBadge, nil)
-				}, isDis.Get, m.reduced)
+				}, isDis.Get)
 			})
 			ui.Show(hasFilterVal, func() {
 				filterCounter(func() string { return readEntry().filterValue }, isDis.Get, panelTokens)
@@ -249,7 +252,7 @@ func (m *overflowMenu) row(
 						return badge.Item{Invisible: true}
 					}
 					return compactBadge(*e.Badge, nil)
-				}, isDis.Get, m.reduced)
+				}, isDis.Get)
 			})
 			ui.Show(func() bool { sp := specMemo.Get(); return sp.ShowToggleCheck || sp.ShowRadioCheck }, func() {
 				ui.Icon(icons.Check()).Style(
@@ -277,8 +280,8 @@ func (m *overflowMenu) row(
 					}),
 				).AccessHidden(true)
 			})
-			mount.Keyed(trailingKind, func(tk toolbarcore.OverflowTrailingKind) {
-				switch tk {
+			mount.KeyedInt(func() int { return int(specMemo.Get().Trailing) }, func(raw int) {
+				switch toolbarcore.OverflowTrailingKind(raw) {
 				case toolbarcore.TrailingSwitchTrack:
 					checkedReader := readers.Func[bool](func() bool { return readers.Flag(readEntry().Checked) })
 					renderCompactSwitchTrack(row, cutoutMemo, checkedReader, pressedSig, button.Small, isDis, m.reduced, panelTokens)
@@ -310,10 +313,7 @@ func (m *overflowMenu) row(
 			})
 		})
 
-		// The menu item owns ObserveInput for its pressed appearance. Check
-		// the release on a child before the SDK can choose or close the row.
 		canChoose := func() bool { return *m.alive && m.available() && !isDis.Peek() }
-		var release *mount.ReleaseGuard
 		primary := false
 		row.OnPointer(func(ev ui.PointerEvent) {
 			switch ev.Kind {
@@ -321,13 +321,15 @@ func (m *overflowMenu) row(
 				primary = ev.Button == 0 && canChoose()
 				pressedSig.Set(primary)
 			case ui.PointerRelease:
-				if ev.Button == 0 && (release.ConsumeBlocked() || !primary || !canChoose()) {
+				if ev.Button == 0 && (!primary || !canChoose()) {
 					suppressRelease.Set(true)
-					m.c.Post(func() {
-						if *m.alive && row.Valid() {
-							suppressRelease.Set(false)
-						}
-					})
+					if c := m.c.Value(); c != nil {
+						c.Post(func() {
+							if *m.alive && row.Valid() {
+								suppressRelease.Set(false)
+							}
+						})
+					}
 				}
 				primary = false
 				pressedSig.Set(false)
@@ -336,21 +338,18 @@ func (m *overflowMenu) row(
 				pressedSig.Set(false)
 			}
 		})
-		release = mount.GuardRelease(row, nil)
 
-		if shape.kind == toolbarcore.RowSubmenu && subParts != nil {
+		if kind == toolbarcore.RowSubmenu && subParts != nil {
 			subParts.Popup(func(subPanel ui.Element) {
-				subPanel.Direction(m.dirReader.Peek())
-				readers.WatchSnapshot(m.dirReader.Get, func(next, _ ui.Direction) {
-					if subPanel.Valid() {
-						subPanel.Direction(next)
-					}
-				})
+				mount.MirrorDirection(subPanel, m.dirReader)
 
-				subProbe := paintutil.ObserveHost(subPanel)
-				subTokens := subProbe.Tokens()
-				winSize := m.c.Size()
-				subClampDX := attachSideClamp(m.c, subPanel, 12)
+				subTokens := paintutil.ObserveTheme(subPanel)
+				c := m.c.Value()
+				if c == nil {
+					return
+				}
+				winSize := c.Size()
+				subClampDX := attachSideClamp(c, subPanel, 12)
 
 				readChildGroups := func() []menu.MenuGroup {
 					entry := readEntry()
@@ -370,10 +369,10 @@ func (m *overflowMenu) row(
 						}
 					})
 				}
-				dimsMemo := readers.Memo(func() [2]float32 {
+				dimsMemo := ui.NewMemo(func() uint64 {
 					tok := subTokens.Get()
-					w, pw := childMenuDimensions(m.c, m.mt, tok, readChildGroups(), m.readMenuWidth(), m.readFontSize())
-					return [2]float32{w, pw}
+					w, pw := childMenuDimensions(m.c.Value(), m.mt, tok, readChildGroups(), m.menuWidth, m.readFontSize())
+					return uint64(math.Float32bits(w))<<32 | uint64(math.Float32bits(pw))
 				})
 
 				menu.StyleMenuPanel(subPanel)
@@ -381,9 +380,9 @@ func (m *overflowMenu) row(
 					sz := winSize.Get()
 					fs := m.readFontSize()
 					dims := dimsMemo.Get()
-					width := toolbarcore.ClampPopupWidth(dims[0], sz.Width)
+					width := toolbarcore.ClampPopupWidth(math.Float32frombits(uint32(dims>>32)), sz.Width)
 					minW := min(toolbarcore.SubmenuPanelFallbackMinWidth, width)
-					maxH := toolbarcore.PopupMaxHeight(m.readMenuMaxHeight(), sz.Height)
+					maxH := toolbarcore.PopupMaxHeight(m.menuMaxHeight, sz.Height)
 					attrs := []s.Attr{
 						s.FontSize(fs),
 						s.Width(width),
@@ -412,7 +411,7 @@ func (m *overflowMenu) row(
 					childRootFn,
 					readChildGroups,
 					submenuPath,
-					func() float32 { return dimsMemo.Get()[1] },
+					func() float32 { return math.Float32frombits(uint32(dimsMemo.Get())) },
 					curAnc,
 				)
 			}, ui.Placement{Side: ui.SideRight, Align: s.Start, Offset: 2, EdgeMargin: 12})
@@ -434,15 +433,14 @@ func (m *overflowMenu) row(
 					return
 				}
 				live := &liveLvl.(*menuGroupLevel).groups[gi].Items[ei]
-				onAction := readers.UntrackValue(m.readOnAction)
 				sig, writable := live.Checked.(*ui.Signal[bool])
 				writable = writable && sig != nil
-				toggle, invoke := toolbarcore.CanDispatchMenuEntry(ancestorDisabled, live.Disabled, len(live.Children) > 0, writable, onAction != nil)
+				toggle, invoke := toolbarcore.CanDispatchMenuEntry(ancestorDisabled, live.Disabled, len(live.Children) > 0, writable, m.onAction != nil)
 				if toggle && writable {
 					sig.Set(!sig.Peek())
 				}
-				if invoke && live.ID != "" && onAction != nil {
-					onAction(live.ID)
+				if invoke && live.ID != "" && m.onAction != nil {
+					m.onAction(live.ID)
 				}
 			})
 			return
@@ -463,7 +461,7 @@ func (m *overflowMenu) row(
 			if toggle && writable {
 				sig.Set(!sig.Peek())
 			}
-			invokeItemCallbacks(e.ID, e.onClick, readers.UntrackValue(m.readOnAction))
+			invokeItemCallbacks(e.ID, e.onClick, m.onAction)
 		})
 	})
 }
@@ -472,7 +470,6 @@ func renderOverflowLeading(
 	readEntry func() overflowEntry,
 	specMemo ui.Reader[*toolbarcore.OverflowRowSpec],
 	isDis ui.Reader[bool],
-	reduced ui.Reader[bool],
 	markMemo ui.Reader[s.Color],
 	cutoutMemo ui.Reader[s.Color],
 ) {
@@ -486,29 +483,22 @@ func renderOverflowLeading(
 				}
 				return badge.AvatarItem{Invisible: true}
 			}
-			buildAv := func() {
-				mount.Keyed(func() uint8 { return uint8(readAv().Shape) }, func(raw uint8) {
-					badge.PresenceAvatar(func() string { return readAv().Name }, badge.PresenceAvatarOptions{
-						Monogram:    func() string { return readAv().Monogram },
-						Icon:        func() *ui.SVG { return readAv().Icon },
-						Image:       func() *ui.Bitmap { return readAv().Image },
-						Background:  func() s.Color { return readAv().Background },
-						Foreground:  func() s.Color { return readAv().Foreground },
-						Shape:       badge.AvatarShape(raw),
-						Size:        28,
-						Presence:    func() badge.BadgePresence { return readAv().Presence },
-						Invisible:   func() bool { return readAv().Invisible },
-						CutoutColor: cutoutMemo.Get,
-						StatusLabel: func() string { return readAv().StatusLabel },
-						Decorative:  true,
-					}).Disabled(isDis.Get)
-				})
-			}
-			if !readers.IsNil(reduced) {
-				theme.WithReducedMotion(reduced, buildAv).Style(s.NoShrink(true))
-			} else {
-				buildAv()
-			}
+			mount.KeyedInt(func() int { return int(readAv().Shape) }, func(raw int) {
+				badge.PresenceAvatar(func() string { return readAv().Name }, badge.PresenceAvatarOptions{
+					Monogram:    func() string { return readAv().Monogram },
+					Icon:        func() *ui.SVG { return readAv().Icon },
+					Image:       func() *ui.Bitmap { return readAv().Image },
+					Background:  func() s.Color { return readAv().Background },
+					Foreground:  func() s.Color { return readAv().Foreground },
+					Shape:       badge.AvatarShape(raw),
+					Size:        28,
+					Presence:    func() badge.BadgePresence { return readAv().Presence },
+					Invisible:   func() bool { return readAv().Invisible },
+					CutoutColor: cutoutMemo.Get,
+					StatusLabel: func() string { return readAv().StatusLabel },
+					Decorative:  true,
+				}).Disabled(isDis.Get)
+			})
 		}, func() {
 			ui.Box().Style(
 				s.Width(theme.IconDefault),
@@ -559,7 +549,7 @@ func renderOverflowLeading(
 				bo.Overlap = badge.BadgeCircular
 			}
 			return bo
-		}, isDis.Get, reduced, renderSlot)
+		}, isDis.Get, renderSlot)
 	}, renderSlot)
 }
 

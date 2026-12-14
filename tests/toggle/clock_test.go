@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/toggle"
 )
 
@@ -14,7 +15,7 @@ func TestPaintBeforeUnixEpoch(t *testing.T) {
 	start := func(ms int64) *testkit.Harness {
 		on := ui.NewSignal(true)
 		h := testkit.New(t, func() {
-			toggle.Switch(on, toggle.SwitchOptions{Busy: true})
+			toggle.Switch(on, toggle.SwitchOptions{Busy: prop.True})
 		}, testkit.WithSize(120, 70), testkit.WithNow(time.UnixMilli(ms).UTC()))
 		// testkit.New runs one initial Frame() after setting WithNow (+16 ms).
 		if got := h.Now().UnixMilli(); got < ms || got > ms+32 {

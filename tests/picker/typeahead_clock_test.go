@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestSelectTypeaheadWindowClock(t *testing.T) {
@@ -27,7 +28,7 @@ func TestSelectTypeaheadWindowClock(t *testing.T) {
 					{ID: "ab", Label: "Abiu"},
 					{ID: "b", Label: "Banana"},
 					{ID: "c", Label: "Cherry"},
-				}, picker.SelectOptions{Label: "Fruit"})
+				}, picker.SelectOptions{Label: prop.Str("Fruit")})
 			}, testkit.WithReduceMotion(true))
 
 			pickerClickRole(t, h.Tester, ui.RolePopUpButton, "Fruit")

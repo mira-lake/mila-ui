@@ -27,9 +27,9 @@ type todoDemo struct {
 	code                 exampleCodeCache
 }
 
-func (d *todoDemo) options(language string) checklist.TodoOptions {
+func (d *todoDemo) options() checklist.TodoOptions {
 	d.init()
-	return checklist.TodoOptions{LoadingFunc: d.loading.Get, ItemsFunc: func() []checklist.TodoItem { return d.items(language) }}
+	return checklist.TodoOptions{Loading: d.loading.Get}
 }
 
 func (d *todoDemo) init() {
@@ -93,8 +93,7 @@ func (d *todoDemo) snippet(language string) string {
 	return d.code.build(key, func() string {
 		items := d.items(language)
 		var b strings.Builder
-		b.WriteString("// Keep todoPopup on the window model; updates replace the host's items.\nchecklist.TodoPopover(&todoPopup, checklist.TodoOptions{\n")
-		fmt.Fprintf(&b, "    Loading: %t,\n    Items: []checklist.TodoItem{\n", d.loading.Get())
+		b.WriteString("// Keep todoPopup on the window model; updates replace the host's items.\nchecklist.TodoPopover(&todoPopup, []checklist.TodoItem{\n")
 		for _, item := range items {
 			state := "checklist.TodoPending"
 			if item.Status == checklist.TodoCompleted {
@@ -102,9 +101,9 @@ func (d *todoDemo) snippet(language string) string {
 			} else if item.Status == checklist.TodoInProgress {
 				state = "checklist.TodoInProgress"
 			}
-			fmt.Fprintf(&b, "        {ID: %q, Title: %q, ActiveTitle: %q, Detail: %q, Status: %s},\n", item.ID, item.Title, item.ActiveTitle, item.Detail, state)
+			fmt.Fprintf(&b, "    {ID: %q, Title: %q, ActiveTitle: %q, Detail: %q, Status: %s},\n", item.ID, item.Title, item.ActiveTitle, item.Detail, state)
 		}
-		b.WriteString("    },\n})")
+		fmt.Fprintf(&b, "}, checklist.TodoOptions{Loading: prop.Flag(%t)})", d.loading.Get())
 		return b.String()
 	})
 }
@@ -123,7 +122,7 @@ func (d *todoDemo) preview(_ float32) {
 		ui.Box().Style(style.Grow(1), style.MinHeight(140))
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(12)).Children(func() {
 			ui.Text(galleryText(c.Locale(), "aiTodoPlanLabel")).Style(chatCaption(), style.Grow(1))
-			checklist.TodoPopover(&d.popup, d.options(c.Locale()))
+			checklist.TodoPopover(&d.popup, func() []checklist.TodoItem { return d.items(c.Locale()) }, d.options())
 		})
 	})
 }

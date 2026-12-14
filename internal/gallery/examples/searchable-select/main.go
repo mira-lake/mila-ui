@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -33,8 +34,8 @@ func (m *model) view() {
 				{ID: "tor", Label: "Toronto"},
 			}
 			picker.Select(m.selectedID, cities, picker.SelectOptions{
-				Label:       "City",
-				Placeholder: "Search cities",
+				Label:       prop.Str("City"),
+				Placeholder: prop.Str("Search cities"),
 				Query:       m.query,
 				Clearable:   true,
 			})
