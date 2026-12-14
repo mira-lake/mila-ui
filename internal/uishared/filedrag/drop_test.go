@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/filedrag"
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -25,10 +26,10 @@ func TestComposerRevalidatesFilePayloadAtRelease(t *testing.T) {
 			ui.Current().SetTheme(theme.Theme(false))
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Justify(s.End)).Children(func() {
 				ui.Box().Style(s.Width(90), s.Height(28)).Label("Drag file").Drag(payload)
-				composer.Composer(&state, composer.Options{Label: "Drop here", ReduceMotion: true})
+				composer.Composer(&state, composer.Options{Label: prop.Str("Drop here")})
 			})
 		})
-	}, 680, 480, ui.TesterOptions{})
+	}, 680, 480, ui.TesterOptions{ReduceMotion: true})
 	defer tt.Close()
 	defer func() {
 		if len(tt.Untracked())+len(tt.OwnedWrites())+len(tt.StaticEffects())+len(tt.StoreWrites()) != 0 {

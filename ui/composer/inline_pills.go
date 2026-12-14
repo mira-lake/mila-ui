@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
@@ -573,22 +574,30 @@ func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lin
 			hover.Set(-1)
 		}
 	})
-	readers.WatchSnapshot(lines.Get, func(v, prev ui.TextLines) {
+	readers.WatchAny(func() any { return lines.Get() }, func(next, prev any) {
+		v := next.(ui.TextLines)
 		state.ed.editorLines = v
-		if v.ScrollY != prev.ScrollY {
+		if p, ok := prev.(ui.TextLines); ok && v.ScrollY != p.ScrollY {
 			clear()
 		}
 		if len(state.ed.pillProj.Spans) > 0 {
 			wrap.Repaint()
 		}
 	})
-	type pillLayout struct {
-		size ui.Size
-		tok  *theme.Tokens
-	}
-	readers.WatchSnapshot(func() pillLayout {
-		return pillLayout{editor.Size().Get(), b.frame.Get().tok}
-	}, func(_, _ pillLayout) { clear(); wrap.Repaint() })
+	var (
+		lastW, lastH float32
+		lastTokStamp uint64
+		pillRev      uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		sz := editor.Size().Get()
+		ts := paintutil.TokenStamp(b.frame.Get().tok)
+		if sz.Width != lastW || sz.Height != lastH || ts != lastTokStamp {
+			lastW, lastH, lastTokStamp = sz.Width, sz.Height, ts
+			pillRev++
+		}
+		return pillRev
+	}, func(_, _ uint64) { clear(); wrap.Repaint() })
 	ui.Effect(func() {
 		b.frame.Get()
 		hover.Get()
@@ -621,7 +630,7 @@ func (b *composerBinding) pills(wrap ui.Element, editor *ui.TextAreaElement, lin
 		}
 		dir := c.Direction()
 		projRev := state.ed.pillProjRevision
-		disabled := o.Disabled
+		disabled := o.disabled
 		hoveredRef := -1
 		if state.ed.inlinePills.hoverValid {
 			hoveredRef = state.ed.inlinePills.hoveredRef
@@ -732,12 +741,12 @@ func renderInlineRefHoverTooltip(
 	editor ui.Element,
 	editorWrap ui.Element,
 	state *State,
-	o Options,
+	o resolvedOptions,
 	tok theme.Tokens,
 	composing bool,
 	completionOpen bool,
 ) {
-	if !state.ed.inlinePills.hoverValid || composing || completionOpen || o.Disabled || state.tray.draftBox.previewVisible {
+	if !state.ed.inlinePills.hoverValid || composing || completionOpen || o.disabled || state.tray.draftBox.previewVisible {
 		return
 	}
 	idx := state.ed.inlinePills.hoveredRef

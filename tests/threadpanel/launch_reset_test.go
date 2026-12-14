@@ -19,13 +19,12 @@ func TestLaunchResetWhileIdle(t *testing.T) {
 			ended := 0
 			tt := panelTester(t, func() {
 				threadpanel.LaunchCanvas(&state, threadpanel.LaunchCanvasOptions{
-					ActiveFunc:      active.Get,
-					ReduceMotion:    tc.reduced,
+					Active:          active.Get,
 					Title:           func() { ui.Text("Start") },
 					SessionView:     func() { ui.Text("Session") },
 					OnTransitionEnd: func() { ended++ },
 				})
-			}, 560, 360)
+			}, 560, 360, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: tc.reduced}})
 			state.Reset()
 			tt.Advance(time.Second)
 			if ended != 0 || tt.FrameRequested() || !tt.HasText("Start") {

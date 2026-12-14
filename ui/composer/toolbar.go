@@ -1,7 +1,6 @@
 package composer
 
 import (
-	"strings"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -30,23 +29,19 @@ const (
 
 // ContextOptions configures the compact 28-DIP context-capacity ring in the
 // trailing inner toolbar. When State is nil, the ring is omitted. Compaction
-// shares meter.ContextWindow's host-owned compaction lifecycle contract.
+// state and reserved buffer come from meter.ContextSnapshot on State.
 type ContextOptions struct {
 	State           *meter.ContextCapacityState
 	Read            func(meter.ContextRead)
-	Compaction      meter.ContextCompaction
 	OnCompact       func()
-	CompactDisabled bool
-	Compacting      bool
-	Buffer          *meter.ContextAmount
-	ReserveLabel    string
-	ReduceMotion    bool
+	CompactDisabled prop.Bool
+	ReserveLabel    prop.Text
 }
 
 // ToolbarOptions configures the leading action menu and pinned actions,
 // context capacity ring, and session execution picker.
 type ToolbarOptions struct {
-	Actions        []ToolbarAction
+	Actions        func() []ToolbarAction
 	OnAction       func(id string)
 	OnPinnedChange func(pinned []string)
 	Execution      ExecutionOptions
@@ -54,7 +49,13 @@ type ToolbarOptions struct {
 }
 
 func hasToolbarExecution(o ToolbarOptions) bool {
-	return len(o.Execution.Models) > 0 || len(o.Execution.Permissions) > 0
+	if o.Execution.Models != nil && len(o.Execution.Models()) > 0 {
+		return true
+	}
+	if o.Execution.Permissions != nil && len(o.Execution.Permissions()) > 0 {
+		return true
+	}
+	return false
 }
 
 func popupFlag(field *bool) *ui.Signal[bool] {
@@ -63,299 +64,206 @@ func popupFlag(field *bool) *ui.Signal[bool] {
 	return open
 }
 
-func toolbar(active *ui.Signal[*composerBinding], opts *ui.Memo[*Options]) {
-	view := func() *composerFrame { return active.Get().frame.Get() }
-	gap := func() float32 {
-		if view().narrow {
-			return 4
-		}
-		return 6
-	}
-	type tools struct {
-		owner                           *composerBinding
-		cfg                             *Options
-		tok                             *theme.Tokens
-		narrow, disabled, reduced, plan bool
-		mode                            SendMode
-		pins                            string
-	}
-	key := ui.NewMemoFunc(func() *tools {
-		f := view()
-		b := active.Get()
-		st := b.state
-		value := tools{b, f.config, f.tok, f.narrow, f.o.Disabled, f.reduced, f.plan, st.SendMode, strings.Join(st.PinnedActions, "\x00")}
-		return &value
-	}, func(a, b *tools) bool { return *a == *b }).Get
-	// Keep the open menu and model search mounted as the palette changes.
-	type controls struct {
-		owner                     *composerBinding
-		cfg                       *Options
-		narrow, disabled, reduced bool
-	}
-	controlKey := ui.NewMemoFunc(func() *controls {
-		f := view()
-		value := controls{active.Get(), f.config, f.narrow, f.o.Disabled, f.reduced}
-		return &value
-	}, func(a, b *controls) bool { return *a == *b }).Get
-	ui.Row().Key("toolbar").Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(toolbarControlHeight), s.Align(s.Center), s.Gap(gap)).Children(func() {
-		ui.Row().Key("leading-group").Style(s.MinWidth(0), s.Grow(1), s.Shrink(1), s.Align(s.Center), s.Gap(gap)).Children(func() {
-			ui.DynamicOn(controlKey, func(k *controls) {
-				f := k.owner.frame.Peek()
-				renderPlusMenu(f.state, f.o, k.reduced)
-			})
-			ui.DynamicOn(key, func(k *tools) {
-				f := k.owner.frame.Peek()
-				o := f.o
-				st := f.state
-				renderPinnedActions(st, o, *k.tok, f.palette, k.narrow)
-			})
-			ui.DynamicOn(opts.Get, func(o *Options) {
-				if o.LeadingToolbar != nil {
-					o.LeadingToolbar()
-				}
-			})
-			ui.DynamicOn(key, func(k *tools) {
-				f := k.owner.frame.Peek()
-				o := f.o
-				st := f.state
-				if f.plan && !hasPinnedPlanAction(st, o.Toolbar.Actions) {
-					renderPlanModePill(st, o, *k.tok, f.palette, k.narrow)
-				}
-			})
-			ui.DynamicOn(active.Get, func(b *composerBinding) { b.dock() })
-		})
-		ui.Row().Key("trailing-group").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(gap)).Children(func() {
-			ui.DynamicOn(opts.Get, func(o *Options) {
-				if o.TrailingToolbar != nil {
-					o.TrailingToolbar()
-				}
-			})
-			ui.DynamicOn(active.Get, func(b *composerBinding) {
-				st := b.state
-				ui.Show(func() bool { return hasToolbarExecution(view().o.Toolbar) }, func() {
-					ExecutionPicker(&st.tray.execState, ExecutionOptions{OptionsFunc: func() ExecutionOptions {
-						k := controlKey()
-						o := *k.cfg
-						e := o.Toolbar.Execution
-						e.Disabled = e.Disabled || k.disabled || o.ReadOnly
-						e.ReduceMotion = e.ReduceMotion || k.reduced
-						e.CompactTrigger = e.CompactTrigger || k.narrow
-						return e
-					}})
-				})
-				renderContextCapacity(b)
-				ui.Dynamic(func() {
-					f := view()
-					c := ui.Current()
-					if !f.o.Disabled && f.o.Status == StatusStreaming && f.empty && f.o.EscapeStop == EscapeStopDouble && st.EscapeStopArmed(c.Now()) {
-						left := max(time.Millisecond, escapeStopDoubleWindow+time.Nanosecond-c.Now().Sub(st.tray.lastEscapeStopAt))
-						ui.OnCleanup(c.After(left, func() { st.tray.lastEscapeStopAt = time.Time{}; st.Refresh() }))
-						ui.Text(i18n.Text("composerEscapeStopArmedHint", nil)).Role(ui.RoleStatus).Style(s.FontSize(f.tok.Typography.Caption), s.TextColor(f.tok.Accent.Amber.Text), s.SingleLine(true))
-					}
-				})
-				ui.DynamicOn(key, func(k *tools) {
-					o := b.frame.Peek().o
-					if showSendModeSelector(o.SendModeVisibility, o.Status) {
-						renderSendModeMenu(st, o, *k.tok, k.mode, k.narrow, k.reduced)
-					}
-				})
-				ui.Show(func() bool { return view().o.Voice.Enabled }, func() { renderVoiceButton(view) })
-				ui.Show(func() bool { return view().checkout }, func() {
-					ui.Dynamic(func() {
-						f := view()
-						label := checkoutCommitLabel(f.o.SubmitShortcut, false)
-						button.IconButton(label, icons.Check(), button.Style{Variant: button.Primary, Size: button.Small, IconOnly: true}).Disabled(f.o.Disabled || f.o.ReadOnly || f.preparing).
-							Style(s.Width(toolbarControlHeight), s.Height(toolbarControlHeight), s.Radius(theme.RadiusPill)).
-							Tooltip(label).
-							OnClick(func() { b.submit(st.Text, nil) })
-					})
-				}, b.send)
-			})
-		})
-	})
+type toolbarActionSnap struct {
+	items []ToolbarAction
 }
 
-type contextCompat struct {
-	hasBuf bool
-	buf    meter.ContextAmount
-	comp   meter.ContextCompaction
-	active bool
-}
-
-func hasContextCompaction(comp meter.ContextCompaction) bool {
-	return comp.Phase != meter.ContextCompactionIdle || comp.ID != "" || comp.Detail != "" || comp.Released.Known || len(comp.Targets) > 0
-}
-
-func contextCompactionsEqual(a, b meter.ContextCompaction) bool {
-	if a.ID != b.ID || a.Phase != b.Phase || a.SummaryCategoryID != b.SummaryCategoryID || a.Released != b.Released || a.Detail != b.Detail || len(a.Targets) != len(b.Targets) {
+func sameToolbarActionSnap(a, b *toolbarActionSnap) bool {
+	if len(a.items) != len(b.items) {
 		return false
 	}
-	for i := range a.Targets {
-		if a.Targets[i] != b.Targets[i] {
+	for i := range a.items {
+		if a.items[i] != b.items[i] {
 			return false
 		}
 	}
 	return true
 }
 
-func contextCompatEqual(a, b *contextCompat) bool {
-	return a.hasBuf == b.hasBuf && a.buf == b.buf && a.active == b.active && contextCompactionsEqual(a.comp, b.comp)
+func sameStringSlice(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
-func extractContextCompat(ctx ContextOptions) contextCompat {
-	var out contextCompat
-	if ctx.Buffer != nil {
-		out.hasBuf = true
-		out.buf = *ctx.Buffer
+func cloneStringSlice(src []string) []string {
+	if len(src) == 0 {
+		return nil
 	}
-	comp := ctx.Compaction
-	if ctx.Compacting && comp.Phase == meter.ContextCompactionIdle {
-		comp.Phase = meter.ContextCompactionRunning
-	}
-	if hasContextCompaction(comp) {
-		if len(comp.Targets) > 0 {
-			comp.Targets = append([]meter.ContextCompactionTarget(nil), comp.Targets...)
-		}
-		out.comp = comp
-	}
-	out.active = out.hasBuf || hasContextCompaction(out.comp)
-	return out
+	cp := make([]string, len(src))
+	copy(cp, src)
+	return cp
 }
 
-func projectComposerContextSnapshot(base meter.ContextSnapshot, compat contextCompat) meter.ContextSnapshot {
-	next := base
-	if compat.hasBuf {
-		buf := compat.buf
-		next.Buffer = &buf
-	}
-	if hasContextCompaction(compat.comp) {
-		comp := compat.comp
-		if len(comp.Targets) > 0 {
-			comp.Targets = append([]meter.ContextCompactionTarget(nil), comp.Targets...)
-		}
-		next.Compaction = comp
-	}
-	return next
+type toolbarTools struct {
+	tok                                       *theme.Tokens
+	status                                    Status
+	narrow, disabled, readOnly, reduced, plan bool
+	mode                                      SendMode
+	pins                                      []string
+	actions                                   *toolbarActionSnap
 }
 
-func renderContextCapacity(b *composerBinding) {
-	compatMemo := ui.NewMemoFunc(func() *contextCompat {
-		v := extractContextCompat(b.frame.Get().o.Toolbar.Context)
-		return &v
-	}, contextCompatEqual)
-	reducedMemo := ui.NewMemo(func() bool {
-		f := b.frame.Get()
-		return f.reduced || f.o.Toolbar.Context.ReduceMotion
-	})
-	ui.DynamicOn(func() *meter.ContextCapacityState {
-		return b.frame.Get().o.Toolbar.Context.State
-	}, func(src *meter.ContextCapacityState) {
-		if src == nil {
-			return
-		}
-		useProxy := ui.NewSignal(compatMemo.Peek().active)
-		readers.WatchBool(func() bool {
-			return compatMemo.Get().active
-		}, func(active, _ bool) {
-			if active && !useProxy.Peek() {
-				useProxy.Set(true)
-			}
-		})
-		ui.Row().Key(b.state.key("context-capacity-wrap")).
-			Style(s.NoShrink(true), s.Align(s.Center)).
-			Disabled(func() bool { return b.frame.Get().o.Disabled }).
-			Children(func() {
-				theme.WithReducedMotion(reducedMemo, func() {
-					mount.Keyed(func() uint8 {
-						ctx := b.frame.Get().o.Toolbar.Context
-						var caps uint8
-						if ctx.Read != nil {
-							caps |= 1 << 0
-						}
-						if ctx.OnCompact != nil {
-							caps |= 1 << 1
-						}
-						if useProxy.Get() {
-							caps |= 1 << 2
-						}
-						return caps
-					}, func(caps uint8) {
-						target := src
-						if caps&(1<<2) != 0 {
-							initSnap := readers.UntrackValue(func() meter.ContextSnapshot { return src.Snapshot() })
-							initCompat := *compatMemo.Peek()
-							proxy := meter.NewContextCapacityState(projectComposerContextSnapshot(initSnap, initCompat))
-							proxy.SetOpen(readers.UntrackValue(func() bool { return src.Open() }))
-							proxy.SetExpanded(readers.UntrackValue(func() bool { return src.Expanded() }))
+func sameToolbarTools(a, b *toolbarTools) bool {
+	return a.tok == b.tok &&
+		a.status == b.status &&
+		a.narrow == b.narrow &&
+		a.disabled == b.disabled &&
+		a.readOnly == b.readOnly &&
+		a.reduced == b.reduced &&
+		a.plan == b.plan &&
+		a.mode == b.mode &&
+		a.actions == b.actions &&
+		sameStringSlice(a.pins, b.pins)
+}
 
-							var (
-								projInit bool
-								lastRef  meter.ContextRef
-								lastSnap meter.ContextSnapshot
-								lastComp contextCompat
-								projRev  uint64
-							)
-							readers.WatchUint64(func() uint64 {
-								lastSnap = src.Snapshot()
-								lastComp = *compatMemo.Get()
-								projRev++
-								return projRev
-							}, func(_, _ uint64) {
-								if !projInit {
-									projInit = true
-									lastRef = lastSnap.Ref
-									return
-								}
-								next := projectComposerContextSnapshot(lastSnap, lastComp)
-								if proxy.Update(lastRef, next) {
-									lastRef = next.Ref
-								}
-							})
-							readers.WatchBool(func() bool { return src.Open() }, func(open, _ bool) {
-								proxy.SetOpen(open)
-							})
-							readers.WatchBool(func() bool { return proxy.Open() }, func(open, _ bool) {
-								src.SetOpen(open)
-							})
-							readers.WatchBool(func() bool { return src.Expanded() }, func(exp, _ bool) {
-								proxy.SetExpanded(exp)
-							})
-							readers.WatchBool(func() bool { return proxy.Expanded() }, func(exp, _ bool) {
-								src.SetExpanded(exp)
-							})
-							target = proxy
-						}
-						opts := meter.ContextCapacityOptions{
-							CompactDisabled: func() bool { return b.frame.Get().o.Toolbar.Context.CompactDisabled },
-							ReserveLabel:    func() string { return b.frame.Get().o.Toolbar.Context.ReserveLabel },
-							Compact:         true,
-							Placement:       surface.PlacementAboveEnd,
-						}
-						if caps&(1<<0) != 0 {
-							opts.Read = func(r meter.ContextRead) {
-								if fn := readers.UntrackValue(func() func(meter.ContextRead) { return b.frame.Get().o.Toolbar.Context.Read }); fn != nil {
-									fn(r)
-								}
-							}
-						}
-						if caps&(1<<1) != 0 {
-							opts.OnCompact = func() {
-								if target != src {
-									src.SetOpen(false)
-								}
-								if fn := readers.UntrackValue(func() func() { return b.frame.Get().o.Toolbar.Context.OnCompact }); fn != nil {
-									fn()
-								}
-							}
-						}
-						meter.ContextCapacity(target, opts)
-					})
-				})
+type toolbarControls struct {
+	narrow, disabled, readOnly, reduced bool
+	actions                             *toolbarActionSnap
+}
+
+func sameToolbarControls(a, b *toolbarControls) bool {
+	return a.narrow == b.narrow &&
+		a.disabled == b.disabled &&
+		a.readOnly == b.readOnly &&
+		a.reduced == b.reduced &&
+		a.actions == b.actions
+}
+
+func toolbar(b *composerBinding) {
+	st := b.state
+	o := b.o
+	view := func() *composerFrame { return b.frame.Get() }
+	gap := func() float32 {
+		if view().narrow {
+			return 4
+		}
+		return 6
+	}
+	actionsMemo := ui.NewMemoFunc(func() *toolbarActionSnap {
+		src := readToolbarActions(o.Toolbar)
+		if len(src) == 0 {
+			return &toolbarActionSnap{}
+		}
+		cp := make([]ToolbarAction, len(src))
+		copy(cp, src)
+		return &toolbarActionSnap{items: cp}
+	}, sameToolbarActionSnap)
+	keyMemo := ui.NewMemoFunc(func() *toolbarTools {
+		f := view()
+		value := toolbarTools{
+			tok:      f.tok,
+			status:   f.o.status,
+			narrow:   f.narrow,
+			disabled: f.o.disabled,
+			readOnly: f.o.readOnly,
+			reduced:  f.reduced,
+			plan:     f.plan,
+			mode:     st.SendMode,
+			pins:     cloneStringSlice(st.PinnedActions),
+			actions:  actionsMemo.Get(),
+		}
+		return &value
+	}, sameToolbarTools)
+	key := func() *toolbarTools { return keyMemo.Get() }
+	// Keep the open menu mounted as the palette changes.
+	controlKeyMemo := ui.NewMemoFunc(func() *toolbarControls {
+		f := view()
+		value := toolbarControls{
+			narrow:   f.narrow,
+			disabled: f.o.disabled,
+			readOnly: f.o.readOnly,
+			reduced:  f.reduced,
+			actions:  actionsMemo.Get(),
+		}
+		return &value
+	}, sameToolbarControls)
+	controlKey := func() *toolbarControls { return controlKeyMemo.Get() }
+	ui.Row().Key("toolbar").Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(toolbarControlHeight), s.Align(s.Center), s.Gap(gap)).Children(func() {
+		ui.Row().Key("leading-group").Style(s.MinWidth(0), s.Grow(1), s.Shrink(1), s.Align(s.Center), s.Gap(gap)).Children(func() {
+			ui.DynamicOn(controlKey, func(k *toolbarControls) {
+				f := b.frame.Peek()
+				renderPlusMenu(f.state, f.o, k.actions.items, k.reduced)
 			})
+			ui.DynamicOn(key, func(k *toolbarTools) {
+				f := b.frame.Peek()
+				renderPinnedActions(f.state, f.o, k.actions.items, *k.tok, f.palette, k.narrow)
+			})
+			if o.LeadingToolbar != nil {
+				o.LeadingToolbar()
+			}
+			ui.DynamicOn(key, func(k *toolbarTools) {
+				f := b.frame.Peek()
+				if f.plan && !hasPinnedPlanAction(f.state, k.actions.items) {
+					renderPlanModePill(f.state, f.o, *k.tok, f.palette, k.narrow)
+				}
+			})
+			b.dock()
+		})
+		ui.Row().Key("trailing-group").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(gap)).Children(func() {
+			if o.TrailingToolbar != nil {
+				o.TrailingToolbar()
+			}
+			ui.Show(func() bool { return hasToolbarExecution(o.Toolbar) }, func() {
+				mountExecution(&st.tray.execState, o.Toolbar.Execution, true, 0, b.narrow).
+					Disabled(func() bool { return prop.ReadBool(o.ReadOnly) })
+			})
+			renderContextCapacity(o.Toolbar.Context)
+			ui.Dynamic(func() {
+				f := view()
+				c := ui.Current()
+				if !f.o.disabled && f.o.status == StatusStreaming && f.empty && f.o.EscapeStop == EscapeStopDouble && st.EscapeStopArmed(c.Now()) {
+					left := max(time.Millisecond, escapeStopDoubleWindow+time.Nanosecond-c.Now().Sub(st.tray.lastEscapeStopAt))
+					ui.OnCleanup(c.After(left, func() { st.tray.lastEscapeStopAt = time.Time{}; st.Refresh() }))
+					ui.Text(i18n.Text("composerEscapeStopArmedHint", nil)).Role(ui.RoleStatus).Style(s.FontSize(f.tok.Typography.Caption), s.TextColor(f.tok.Accent.Amber.Text), s.SingleLine(true))
+				}
+			})
+			ui.DynamicOn(key, func(k *toolbarTools) {
+				f := b.frame.Peek()
+				if showSendModeSelector(f.o.SendModeVisibility, k.status) {
+					renderSendModeMenu(st, f.o, *k.tok, k.mode, k.narrow, k.reduced)
+				}
+			})
+			if o.Voice.Enabled {
+				renderVoiceButton(b)
+			}
+			ui.Show(func() bool { return view().checkout }, func() {
+				ui.Dynamic(func() {
+					f := view()
+					label := checkoutCommitLabel(f.o.SubmitShortcut, false)
+					btn := button.IconButton(label, icons.Check(), button.Style{Variant: button.Primary, Size: button.Small, IconOnly: true}).Disabled(f.o.disabled || f.o.readOnly || f.preparing).
+						Style(s.Width(toolbarControlHeight), s.Height(toolbarControlHeight), s.Radius(theme.RadiusPill)).
+						Tooltip(label)
+					mount.BindGuardedClick(btn, func() bool {
+						return b.inputEnabled() && st.HasActiveCheckout()
+					}, func() { b.submit(st.Text, nil) })
+				})
+			}, func() { b.send() })
+		})
 	})
 }
 
-func renderPlanModePill(state *State, o Options, tok theme.Tokens, palette composerPalette, narrow bool) {
+func renderContextCapacity(ctx ContextOptions) {
+	if ctx.State == nil {
+		return
+	}
+	meter.ContextCapacity(ctx.State, meter.ContextCapacityOptions{
+		Read:            ctx.Read,
+		OnCompact:       ctx.OnCompact,
+		CompactDisabled: ctx.CompactDisabled,
+		ReserveLabel:    ctx.ReserveLabel,
+		Compact:         true,
+		Placement:       surface.PlacementAboveEnd,
+	})
+}
+
+func renderPlanModePill(state *State, o resolvedOptions, tok theme.Tokens, palette composerPalette, narrow bool) {
 	tip := i18n.Text("composerPlanModeTooltip", nil)
 	activeLabel := i18n.Text("composerPlanModeActive", nil)
 	b := button.Button(i18n.Text("composerPlanMode", nil), button.Options{
@@ -366,15 +274,24 @@ func renderPlanModePill(state *State, o Options, tok theme.Tokens, palette compo
 			IconOnly: narrow,
 		},
 		Icon: icons.Compass,
-	}).Disabled(o.Disabled || o.ReadOnly).Label(activeLabel).Tooltip(tip).Style(s.FontSize(tok.Typography.Caption))
-	if o.Disabled || o.ReadOnly {
+	}).Disabled(o.disabled || o.readOnly).Label(activeLabel).Tooltip(tip).Style(s.FontSize(tok.Typography.Caption))
+	if o.disabled || o.readOnly {
 		return
 	}
 	bg := palette.plan.Surface
 	b.Style(s.Hover(s.Background(palette.plan.SurfaceHover)), s.Pressed(s.Background(palette.plan.SurfacePressed)))
 	b.Style(s.Background(bg)).Style(s.BorderWidth(1), s.BorderColor(palette.plan.Border)).Style(s.TextColor(palette.plan.Text))
 	oledToneControl(tok, b, palette.plan)
+	blocked := mount.GuardTargetRelease(b, nil, func() func() bool {
+		wasPlan := state.PlanMode
+		return func() bool {
+			return state.canInteract != nil && state.canInteract() && state.PlanMode == wasPlan
+		}
+	})
 	b.OnClick(func() {
+		if blocked() || state.canInteract == nil || !state.canInteract() {
+			return
+		}
 		state.PlanMode = !state.PlanMode
 		state.Refresh()
 		if o.OnPlanModeChange != nil {
@@ -394,8 +311,8 @@ func showSendModeSelector(vis SendModeVisibility, status Status) bool {
 	}
 }
 
-func renderSendModeMenu(state *State, o Options, tok theme.Tokens, mode SendMode, narrow, reduced bool) {
-	if o.Disabled || o.ReadOnly {
+func renderSendModeMenu(state *State, o resolvedOptions, tok theme.Tokens, mode SendMode, narrow, reduced bool) {
+	if o.disabled || o.readOnly {
 		state.tray.sendMenuOpen = false
 	}
 	queueSel := mode == SendModeQueue
@@ -455,7 +372,7 @@ func renderSendModeMenu(state *State, o Options, tok theme.Tokens, mode SendMode
 				o.OnSendModeChange(next)
 			}
 		},
-	}).Disabled(o.Disabled || o.ReadOnly)
+	}).Disabled(o.disabled || o.readOnly)
 	oledControl(tok, trigger, false, state.tray.sendMenuOpen)
 	trigger.Style(s.FontSize(tok.Typography.Caption))
 	if !state.tray.sendMenuOpen {
@@ -466,55 +383,23 @@ func renderSendModeMenu(state *State, o Options, tok theme.Tokens, mode SendMode
 	}
 }
 
-func renderVoiceButton(view func() *composerFrame) {
-	theme.WithReducedMotion(readers.Func[bool](func() bool { return view().reduced }), func() {
-		mount.Keyed(func() uint8 {
-			v := view().o.Voice
-			var caps uint8
-			if v.OnStart != nil {
-				caps |= 1 << 0
-			}
-			if v.OnConfirm != nil {
-				caps |= 1 << 1
-			}
-			if v.OnCancel != nil {
-				caps |= 1 << 2
-			}
-			return caps
-		}, func(caps uint8) {
-			opts := recorder.Options{
-				Expansion:  recorder.InPlace,
-				Size:       recorder.SizeSmall,
-				Appearance: recorder.Quiet,
-				Phase:      func() recorder.Phase { return view().o.Voice.Phase },
-				Elapsed:    func() time.Duration { return view().o.Voice.Elapsed },
-				Samples:    func() []float32 { return view().o.Voice.Samples },
-			}
-			if caps&(1<<0) != 0 {
-				opts.OnStart = func() {
-					if fn := readers.UntrackValue(func() func() { return view().o.Voice.OnStart }); fn != nil {
-						fn()
-					}
-				}
-			}
-			if caps&(1<<1) != 0 {
-				opts.OnConfirm = func() {
-					if fn := readers.UntrackValue(func() func() { return view().o.Voice.OnConfirm }); fn != nil {
-						fn()
-					}
-				}
-			}
-			if caps&(1<<2) != 0 {
-				opts.OnCancel = func() {
-					if fn := readers.UntrackValue(func() func() { return view().o.Voice.OnCancel }); fn != nil {
-						fn()
-					}
-				}
-			}
-			recorder.Recorder(opts).Disabled(func() bool {
-				o := view().o
-				return o.Disabled || o.ReadOnly
-			})
+func renderVoiceButton(b *composerBinding) {
+	v := b.o.Voice
+	opts := recorder.Options{
+		Expansion:  recorder.InPlace,
+		Size:       recorder.SizeSmall,
+		Appearance: recorder.Quiet,
+		Phase:      v.Phase,
+		Elapsed:    v.Elapsed,
+		Samples:    v.Samples,
+		OnStart:    v.OnStart,
+		OnConfirm:  v.OnConfirm,
+		OnCancel:   v.OnCancel,
+	}
+	theme.WithReducedMotion(readers.Func[bool](func() bool { return b.frame.Get().reduced }), func() {
+		recorder.Recorder(opts).Disabled(func() bool {
+			f := b.frame.Get()
+			return f.o.disabled || f.o.readOnly
 		})
 	}).Style(s.NoShrink(true))
 }
@@ -549,19 +434,19 @@ func (b *composerBinding) send() {
 		f := b.frame.Get()
 		o := f.o
 		mode := b.state.SendMode
-		out := sendFace{mode: mode, disabled: o.Disabled}
+		out := sendFace{mode: mode, disabled: o.disabled}
 		switch {
-		case o.Status == StatusSubmitting:
+		case o.status == StatusSubmitting:
 			out.status = button.SendSubmitting
-		case o.Status == StatusStreaming && f.empty && !f.preparing:
+		case o.status == StatusStreaming && f.empty && !f.preparing:
 			out.status = button.SendStreaming
 			out.disabled = out.disabled || o.OnStop == nil
 		default:
-			out.disabled = out.disabled || o.ReadOnly || f.preparing
-			out.empty = f.empty && !o.AllowEmptySubmit || o.OnSubmit == nil
+			out.disabled = out.disabled || o.readOnly || f.preparing
+			out.empty = f.empty && !o.allowEmptySubmit || o.OnSubmit == nil
 			if f.preparing {
 				out.sendLabel = i18n.TextFor(i18n.ResolveLocaleIn(c), "composerAttachmentPreparing", nil)
-			} else if o.Status == StatusStreaming && !f.empty {
+			} else if o.status == StatusStreaming && !f.empty {
 				out.sendLabel = sendActionLabel(i18n.ResolveLocaleIn(c), mode)
 				out.queued = !out.disabled && o.OnSubmit != nil
 			}
@@ -586,14 +471,13 @@ func (b *composerBinding) send() {
 				Labels: button.SendButtonLabels{Send: func() string { return face.Get().sendLabel }},
 				Size:   button.Small, Shape: button.SendRound,
 				OnSend: func() {
-					if b.options.Peek().Status == b.frame.Peek().o.Status {
+					if b.inputEnabled() && readers.UntrackValue(func() Status { return readStatus(b.o.Status) }) == b.frame.Peek().o.status {
 						b.submit(b.state.Text, nil)
 					}
 				},
 				OnStop: func() {
-					o := b.options.Peek()
-					if b.enabled() && o.Status == StatusStreaming && o.OnStop != nil {
-						o.OnStop()
+					if b.inputEnabled() && readers.UntrackValue(func() Status { return readStatus(b.o.Status) }) == StatusStreaming && b.o.OnStop != nil {
+						b.o.OnStop()
 					}
 				},
 			}).Disabled(func() bool { return face.Get().disabled })
@@ -606,7 +490,7 @@ func (b *composerBinding) send() {
 				if label == "" {
 					label = i18n.TextFor(i18n.ResolveLocaleIn(c), "sendButtonSend", nil)
 				}
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "composerSendTooltipShortcut", map[string]any{"label": label, "shortcut": submitShortcutHint(b.frame.Get().o.SubmitShortcut)})
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), "composerSendTooltipShortcut", map[string]any{"label": label, "shortcut": submitShortcutHint(b.o.SubmitShortcut)})
 			})
 		})
 	}).Style(s.NoShrink(true))

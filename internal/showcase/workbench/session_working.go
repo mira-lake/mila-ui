@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/taskmonitor"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/working"
@@ -259,22 +260,21 @@ func (w *sessionWorkingState) renderActions(planItems []checklist.TodoItem, loca
 			}).Key("wb-tray-todo")
 		})
 	}
-	composer.GoalPopover(&w.goal, composer.GoalOptions{OptionsFunc: func() composer.GoalOptions {
-		return composer.GoalOptions{
-			Status:       composer.GoalStatus(w.goalStatus.Get()),
-			Title:        wbText(locale, "工作台壳层与辅助面板整理", "Workbench shell & companion layout"),
-			Summary:      wbText(locale, "对齐多栏顶底栏并核对亮/暗/纯黑外观", "Align multi-pane chrome across light, dark, and OLED modes"),
-			Elapsed:      "6m 12s",
-			Rounds:       "2 / 4",
-			Usage:        "36.8k tokens",
-			BudgetRatio:  0.42,
-			ReduceMotion: reduced,
-			OnPause:      func() { w.goalStatus.Set(uint8(composer.GoalPaused)) },
-			OnResume:     func() { w.goalStatus.Set(uint8(composer.GoalActive)) },
-			OnCancel:     func() { w.goalStatus.Set(uint8(composer.GoalInactive)) },
-			OnClear:      func() { w.goalStatus.Set(uint8(composer.GoalInactive)) },
-		}
-	}}).Key("wb-tray-goal")
+	wbWithReduced(reduced, func() {
+		composer.GoalPopover(&w.goal, composer.GoalOptions{
+			Status:      func() composer.GoalStatus { return composer.GoalStatus(w.goalStatus.Get()) },
+			Title:       wbProp(locale, "工作台壳层与辅助面板整理", "Workbench shell & companion layout"),
+			Summary:     wbProp(locale, "对齐多栏顶底栏并核对亮/暗/纯黑外观", "Align multi-pane chrome across light, dark, and OLED modes"),
+			Elapsed:     prop.Str("6m 12s"),
+			Rounds:      prop.Str("2 / 4"),
+			Usage:       prop.Str("36.8k tokens"),
+			BudgetRatio: func() float64 { return 0.42 },
+			OnPause:     func() { w.goalStatus.Set(uint8(composer.GoalPaused)) },
+			OnResume:    func() { w.goalStatus.Set(uint8(composer.GoalActive)) },
+			OnCancel:    func() { w.goalStatus.Set(uint8(composer.GoalInactive)) },
+			OnClear:     func() { w.goalStatus.Set(uint8(composer.GoalInactive)) },
+		}).Key("wb-tray-goal")
+	})
 	wbWithReduced(reduced, func() {
 		taskmonitor.Popover(&w.tasks, func() []taskmonitor.Task {
 			items := slices.Clone(*w.taskItems.Get())

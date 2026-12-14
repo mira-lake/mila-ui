@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
@@ -25,9 +26,9 @@ const (
 // threadpanel.SessionCanvasState.Companion.
 type b2SessionState struct {
 	initialized bool
-	planOpen    bool
-	collabOpen  bool
-	envOpen     bool
+	planOpen    *ui.Signal[bool]
+	collabOpen  *ui.Signal[bool]
+	envOpen     *ui.Signal[bool]
 }
 
 func (s *b2SessionState) ensureInitialized() {
@@ -36,9 +37,9 @@ func (s *b2SessionState) ensureInitialized() {
 	}
 	s.initialized = true
 	// Static/telemetry cards and Execution plan default folded; Collaboration defaults open.
-	s.envOpen = false
-	s.collabOpen = true
-	s.planOpen = false
+	s.envOpen = ui.NewSignal(false)
+	s.collabOpen = ui.NewSignal(true)
+	s.planOpen = ui.NewSignal(false)
 }
 
 // b2ContextMeta carries resolved session/worktree identity from B1 into B2.
@@ -130,28 +131,28 @@ func defaultSessionB2Data(locale string, meta b2ContextMeta, onOpenCollab func()
 
 func sessionB2CompanionLabels(locale string) threadpanel.CompanionLabels {
 	return threadpanel.CompanionLabels{
-		Panel:            wbText(locale, "辅助面板", "Companion panel"),
-		CollapseTooltip:  wbText(locale, "收起辅助面板", "Collapse companion panel"),
-		ExpandTooltip:    wbText(locale, "展开辅助面板", "Expand companion panel"),
-		PeekTooltip:      wbText(locale, "浮层查看辅助面板", "Open companion panel overlay"),
-		SettingsTitle:    wbText(locale, "辅助面板配置", "Companion panel settings"),
-		CardsHeading:     wbText(locale, "辅助面板卡片", "Companion cards"),
-		DragHint:         wbText(locale, "拖拽排序", "Drag to reorder"),
-		OrderListLabel:   wbText(locale, "辅助面板卡片顺序", "Companion card order"),
-		GlobalDisable:    wbText(locale, "全局关闭辅助面板", "Disable docked panel globally"),
-		AllHiddenMessage: wbText(locale, "已隐藏全部卡片，点击右上角设置图标可重新勾选。", "All cards hidden. Click the top-right settings button to enable."),
+		Panel:            wbProp(locale, "辅助面板", "Companion panel"),
+		CollapseTooltip:  wbProp(locale, "收起辅助面板", "Collapse companion panel"),
+		ExpandTooltip:    wbProp(locale, "展开辅助面板", "Expand companion panel"),
+		PeekTooltip:      wbProp(locale, "浮层查看辅助面板", "Open companion panel overlay"),
+		SettingsTitle:    wbProp(locale, "辅助面板配置", "Companion panel settings"),
+		CardsHeading:     wbProp(locale, "辅助面板卡片", "Companion cards"),
+		DragHint:         wbProp(locale, "拖拽排序", "Drag to reorder"),
+		OrderListLabel:   wbProp(locale, "辅助面板卡片顺序", "Companion card order"),
+		GlobalDisable:    wbProp(locale, "全局关闭辅助面板", "Disable docked panel globally"),
+		AllHiddenMessage: wbProp(locale, "已隐藏全部卡片，点击右上角设置图标可重新勾选。", "All cards hidden. Click the top-right settings button to enable."),
 	}
 }
 
 func sessionCachePolicyLabels(locale string) threadpanel.CachePolicyLabels {
 	return threadpanel.CachePolicyLabels{
-		Control:           wbText(locale, "缓存策略", "Cache policy"),
-		EnableAutoCompact: wbText(locale, "开启自动压缩", "Enable auto compact"),
-		EnableKeepWarm:    wbText(locale, "开启定时保活", "Enable keep warm"),
-		ToggleOffTooltip:  wbText(locale, "关闭缓存策略", "Disable cache policy"),
-		MenuTooltip:       wbText(locale, "选择缓存策略", "Choose cache policy"),
-		AutoCompact:       wbText(locale, "自动压缩", "Auto compact"),
-		KeepWarm:          wbText(locale, "定时保活", "Keep warm"),
+		Control:           wbProp(locale, "缓存策略", "Cache policy"),
+		EnableAutoCompact: wbProp(locale, "开启自动压缩", "Enable auto compact"),
+		EnableKeepWarm:    wbProp(locale, "开启定时保活", "Enable keep warm"),
+		ToggleOffTooltip:  wbProp(locale, "关闭缓存策略", "Disable cache policy"),
+		MenuTooltip:       wbProp(locale, "选择缓存策略", "Choose cache policy"),
+		AutoCompact:       wbProp(locale, "自动压缩", "Auto compact"),
+		KeepWarm:          wbProp(locale, "定时保活", "Keep warm"),
 	}
 }
 
@@ -162,23 +163,21 @@ func sessionB2CompanionCards(state *sessionViewState, data b2Data, locale string
 			Title: wbText(locale, "执行环境", "Environment"),
 			Icon:  icons.Monitor(),
 			Render: func() {
-				ui.DynamicOn(state.modelLabel, func(model string) {
-					threadpanel.EnvironmentCard(&state.b2.envOpen, threadpanel.EnvironmentCardOptions{
-						Environment: data.Environment,
-						Node:        data.Machine,
-						Branch:      data.Branch,
-						Model:       model,
-						Directory:   data.Directory,
-						Labels: threadpanel.EnvironmentCardLabels{
-							Title:       wbText(locale, "执行环境", "Environment"),
-							Environment: wbText(locale, "环境", "Env"),
-							Node:        wbText(locale, "节点", "Node"),
-							Branch:      wbText(locale, "分支", "Branch"),
-							Model:       wbText(locale, "模型", "Model"),
-							Directory:   wbText(locale, "目录", "Dir"),
-						},
-					}).Key("b2-card-env")
-				})
+				threadpanel.EnvironmentCard(state.b2.envOpen, threadpanel.EnvironmentCardOptions{
+					Environment: prop.Str(data.Environment),
+					Node:        prop.Str(data.Machine),
+					Branch:      prop.Str(data.Branch),
+					Model:       state.modelLabel,
+					Directory:   prop.Str(data.Directory),
+					Labels: threadpanel.EnvironmentCardLabels{
+						Title:       wbProp(locale, "执行环境", "Environment"),
+						Environment: wbProp(locale, "环境", "Env"),
+						Node:        wbProp(locale, "节点", "Node"),
+						Branch:      wbProp(locale, "分支", "Branch"),
+						Model:       wbProp(locale, "模型", "Model"),
+						Directory:   wbProp(locale, "目录", "Dir"),
+					},
+				}).Key("b2-card-env")
 			},
 		},
 		{
@@ -201,19 +200,19 @@ func sessionB2CompanionCards(state *sessionViewState, data b2Data, locale string
 						fmt.Sprintf("已全部静默（累计 %d 个关联子任务）", data.TotalWorkers),
 						fmt.Sprintf("All settled (%d total related workers)", data.TotalWorkers))
 				}
-				threadpanel.CompanionCollabCard(&state.b2.collabOpen, threadpanel.CompanionCollabCardOptions{
-					Workers:      data.ActiveWorkers,
-					TotalWorkers: data.TotalWorkers,
-					OnOpenPanel:  data.OnOpenCollab,
-					ReduceMotion: reduced,
-					Labels: threadpanel.CompanionCollabCardLabels{
-						Title:       wbText(locale, "协作", "Collaboration"),
-						OpenPanel:   wbText(locale, "在右侧打开协作面板", "Open collaboration panel"),
-						ActiveCount: wbText(locale, fmt.Sprintf("%d 活跃", activeCount), fmt.Sprintf("%d active", activeCount)),
-						Empty:       wbText(locale, "暂无运行中子任务", "No active workers"),
-						AllSettled:  allSettled,
-					},
-				}).Key("b2-card-collab")
+				wbWithReduced(reduced, func() {
+					threadpanel.CompanionCollabCard(state.b2.collabOpen, data.ActiveWorkers, threadpanel.CompanionCollabCardOptions{
+						TotalWorkers: func() int { return data.TotalWorkers },
+						OnOpenPanel:  data.OnOpenCollab,
+						Labels: threadpanel.CompanionCollabCardLabels{
+							Title:       wbProp(locale, "协作", "Collaboration"),
+							OpenPanel:   wbProp(locale, "在右侧打开协作面板", "Open collaboration panel"),
+							ActiveCount: wbProp(locale, fmt.Sprintf("%d 活跃", activeCount), fmt.Sprintf("%d active", activeCount)),
+							Empty:       wbProp(locale, "暂无运行中子任务", "No active workers"),
+							AllSettled:  prop.Str(allSettled),
+						},
+					}).Key("b2-card-collab")
+				}, style.Width(style.Fill), style.MinWidth(0))
 			},
 		},
 		{
@@ -229,13 +228,14 @@ func sessionB2CompanionCards(state *sessionViewState, data b2Data, locale string
 }
 
 func renderB2PlanCard(state *sessionViewState, data b2Data, locale string, reduced bool) {
-	threadpanel.CompanionPlanCard(&state.b2.planOpen, data.PlanItems, threadpanel.CompanionPlanCardOptions{
-		Labels: threadpanel.CompanionPlanCardLabels{
-			Title: wbText(locale, "执行计划", "Execution plan"),
-			Empty: wbText(locale, "当前会话暂无执行计划", "No active plan"),
-		},
-		ReduceMotion: reduced,
-	}).Key("b2-card-plan")
+	wbWithReduced(reduced, func() {
+		threadpanel.CompanionPlanCard(state.b2.planOpen, data.PlanItems, threadpanel.CompanionPlanCardOptions{
+			Labels: threadpanel.CompanionPlanCardLabels{
+				Title: wbProp(locale, "执行计划", "Execution plan"),
+				Empty: wbProp(locale, "当前会话暂无执行计划", "No active plan"),
+			},
+		}).Key("b2-card-plan")
+	}, style.Width(style.Fill), style.MinWidth(0))
 }
 
 func renderB2ContextCard(state *sessionViewState, locale string, reduced bool) {

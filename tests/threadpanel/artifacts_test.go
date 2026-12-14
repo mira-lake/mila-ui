@@ -115,9 +115,10 @@ func newArtifactsTester(t testing.TB,
 	locale string,
 ) *ui.Tester {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+	dataSig := ui.NewSignal(data)
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(app)
-		threadpanel.ArtifactsPanel(state, *data, threadpanel.ArtifactsOptions{Snapshot: func() (threadpanel.ArtifactsData, threadpanel.ArtifactsOptions) { return *data, *opts }})
+		threadpanel.ArtifactsPanel(state, dataSig, *opts)
 	}, float32(width), float32(height), ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},
 	})
@@ -657,7 +658,8 @@ func TestArtifactsPanelAppearancesEmptyUnsupportedAndLargeContent(t *testing.T) 
 	var panicked any
 	tt := panelTester(t, func() {
 		defer func() { panicked = recover() }()
-		threadpanel.ArtifactsPanel(nil, sampleArtifactsData(), threadpanel.ArtifactsOptions{Width: 760})
+		d := sampleArtifactsData()
+		threadpanel.ArtifactsPanel(nil, ui.NewSignal(&d), threadpanel.ArtifactsOptions{Width: 760})
 	}, 760, 400)
 	tt.Frame()
 	if panicked != "threadpanel: ArtifactsPanel requires a non-nil *ArtifactsState" {

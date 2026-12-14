@@ -28,13 +28,12 @@ func TestQuotaPoolLightSubmergedWaterVisibility(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Current().SetTheme(lightTheme)
 				ui.Row().Style(s.Padding(12)).Children(func() {
-					quotapool.Indicator(pool, quotapool.IndicatorOptions{
-						Variant:      quotapool.VariantSubmergedLogo,
-						Size:         72,
-						ReduceMotion: true,
+					quotapool.Indicator(staticPool(pool), quotapool.IndicatorOptions{
+						Variant: quotapool.VariantSubmergedLogo,
+						Size:    72,
 					})
 				})
-			}, testkit.WithSize(120, 120), testkit.WithoutTheme())
+			}, testkit.WithSize(120, 120), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 			tt.Frame()
 			img := tt.Image()
 			// Sample lower-side liquid fill inside the basin away from the centered icon.
@@ -75,13 +74,12 @@ func TestQuotaPoolOuterRingProgressVsTrackContrast(t *testing.T) {
 			tt := testkit.New(t, func() {
 				theme.AdoptAppearance(app)
 				ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(pad)).Children(func() {
-					quotapool.Indicator(pool, quotapool.IndicatorOptions{
-						Variant:      quotapool.VariantSubmergedLogo,
-						Size:         size,
-						ReduceMotion: true,
+					quotapool.Indicator(staticPool(pool), quotapool.IndicatorOptions{
+						Variant: quotapool.VariantSubmergedLogo,
+						Size:    size,
 					})
 				})
-			}, testkit.WithSize(100, 100), testkit.WithoutTheme())
+			}, testkit.WithSize(100, 100), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 			tt.MoveTo(ui.Point{X: 95, Y: 95})
 			tt.Frame()
 			img := tt.Image()

@@ -22,11 +22,9 @@ func TestFileViewNativeOwnerRetirement(t *testing.T) {
 			changes := []string{}
 			tt := panelTester(t, func() {
 				ui.Show(mounted.Get, func() {
-					threadpanel.FileView(&st, nil, threadpanel.FileViewOptions{Snapshot: func() (*threadpanel.FileDocument, threadpanel.FileViewOptions) {
-						return active.Get(), threadpanel.FileViewOptions{ReduceMotion: true, OnChange: func(p, _ string) { changes = append(changes, p) }}
-					}})
+					threadpanel.FileView(&st, active, threadpanel.FileViewOptions{OnChange: func(p, _ string) { changes = append(changes, p) }})
 				})
-			}, 720, 430)
+			}, 720, 430, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.Frame()
 			content := func() string {
 				if strings.HasSuffix(path, ".md") {
@@ -85,31 +83,26 @@ func TestFilesSnapshotReentrantEditAndRetiredSource(t *testing.T) {
 	var state threadpanel.FilesState
 	a := &threadpanel.FileDocument{Path: "a.go", Revision: "one", Content: "a"}
 	b := &threadpanel.FileDocument{Path: "b.go", Revision: "one", Content: "b"}
-	active := ui.NewSignal(a)
+	dataSig := ui.NewSignal(&threadpanel.FilesData{Document: a})
 	var calls []string
-	reads := 0
 	mounted := ui.NewSignal(true)
 	var root ui.Element
 	tt := panelTester(t, func() {
 		ui.Show(mounted.Get, func() {
-			root = threadpanel.FilesPanel(&state, threadpanel.FilesData{}, threadpanel.FilesOptions{Snapshot: func() (threadpanel.FilesData, threadpanel.FilesOptions) {
-				reads++
-				return threadpanel.FilesData{Document: active.Get()}, threadpanel.FilesOptions{Width: 740, ReduceMotion: true, OnChange: func(name, text string) {
-					calls = append(calls, name)
-					if text == "publish" {
-						active.Set(b)
-					}
-				}}
+			root = threadpanel.FilesPanel(&state, dataSig, threadpanel.FilesOptions{Width: 740, OnChange: func(name, text string) {
+				calls = append(calls, name)
+				if text == "publish" {
+					dataSig.Set(&threadpanel.FilesData{Document: b})
+				}
 			}})
 		})
-	}, 740, 490)
+	}, 740, 490, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
-	initial := reads
 	old := state.Code.Buffer
 	old.Set("edit")
 	tt.Frame()
-	if reads != initial || !root.Valid() || state.Code.Buffer != old {
-		t.Fatal("typing rebuilt the document owner or reread host data")
+	if !root.Valid() || state.Code.Buffer != old {
+		t.Fatal("typing rebuilt the document owner")
 	}
 	old.Set("publish")
 	tt.Frame()
@@ -128,11 +121,9 @@ func TestFilesSnapshotReentrantEditAndRetiredSource(t *testing.T) {
 	}
 	mounted.Set(false)
 	tt.Frame()
-	done := reads
-	active.Set(a)
-	tt.Frame()
-	if reads != done || root.Valid() {
-		t.Fatal("snapshot subscription remained active after unmount")
+	dataSig.Set(&threadpanel.FilesData{Document: a})
+	if tt.FrameRequested() || root.Valid() {
+		t.Fatal("signal subscription remained active after unmount")
 	}
 }
 
@@ -148,9 +139,9 @@ func TestFilesTransformedSplitterLosesCapture(t *testing.T) {
 		tt := panelTester(t, func() {
 			parent = ui.Box().Style(s.Size(s.Fill), s.Scale(.75), s.Rotate(5)).Disabled(disabled)
 			parent.Children(func() {
-				threadpanel.FilesPanel(&st, threadpanel.FilesData{Tree: sampleFilesTree()}, threadpanel.FilesOptions{Width: 800, Prefs: &prefs, ReduceMotion: true, OnPrefsChange: func(threadpanel.FilesPrefs) { commits++ }})
+				threadpanel.FilesPanel(&st, ui.NewSignal(&threadpanel.FilesData{Tree: sampleFilesTree()}), threadpanel.FilesOptions{Width: 800, Prefs: &prefs, OnPrefsChange: func(threadpanel.FilesPrefs) { commits++ }})
 			})
-		}, 800, 550)
+		}, 800, 550, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Frame()
 		point := func(x float32) ui.Point { wx, wy := parent.LocalToWindow(x, 180); return ui.Point{X: wx, Y: wy} }
 		tt.Press(point(240), 0)
@@ -184,7 +175,7 @@ func TestLaunchCanvasKeepsSessionMountedAndQuiesces(t *testing.T) {
 	builds, ends := 0, 0
 	tt := panelTester(t, func() {
 		ui.Show(ready.Get, func() {
-			threadpanel.LaunchCanvas(&state, threadpanel.LaunchCanvasOptions{ActiveFunc: active.Get, Composer: func() { ui.Text("Compose") }, SessionView: func() {
+			threadpanel.LaunchCanvas(&state, threadpanel.LaunchCanvasOptions{Active: active.Get, Composer: func() { ui.Text("Compose") }, SessionView: func() {
 				builds++
 				session = ui.Text("Working")
 			}, OnTransitionEnd: func() { ends++ }})
@@ -227,12 +218,12 @@ func TestFileEditorsSuspendDebounceAndUnsubscribe(t *testing.T) {
 		tt := panelTester(t, func() {
 			ui.Show(mounted.Get, func() {
 				if standalone {
-					threadpanel.FileView(&view, doc, threadpanel.FileViewOptions{Prefs: &prefs, OnSave: save, ReduceMotion: true})
+					threadpanel.FileView(&view, ui.NewSignal(doc), threadpanel.FileViewOptions{Prefs: &prefs, OnSave: save})
 				} else {
-					threadpanel.FilesPanel(&panel, threadpanel.FilesData{Document: doc}, threadpanel.FilesOptions{Prefs: &prefs, OnSave: save, ReduceMotion: true, Width: 740})
+					threadpanel.FilesPanel(&panel, ui.NewSignal(&threadpanel.FilesData{Document: doc}), threadpanel.FilesOptions{Prefs: &prefs, OnSave: save, Width: 740})
 				}
 			})
-		}, 740, 450)
+		}, 740, 450, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Frame()
 		buf := panel.Code.Buffer
 		if standalone {
@@ -274,22 +265,19 @@ func TestFileEditorsSuspendDebounceAndUnsubscribe(t *testing.T) {
 
 func TestCollaborationSearchKeepsHeaderAndInputHistory(t *testing.T) {
 	var state threadpanel.CollaborationState
-	reads := 0
 	data := sampleCollabData()
+	dataSig := ui.NewSignal(&data)
 	var action ui.Element
 	tt := panelTester(t, func() {
-		threadpanel.CollaborationPanel(&state, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
-			reads++
-			return data, threadpanel.CollaborationOptions{ReduceMotion: true, Actions: func() { action = ui.Text("Tools") }}
-		}})
-	}, 420, 650)
+		threadpanel.CollaborationPanel(&state, dataSig, threadpanel.CollaborationOptions{Actions: func() { action = ui.Text("Tools") }})
+	}, 420, 650, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
 	if err := tt.Click("Search collaboration"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	first, n := action, reads
+	first := action
 	tt.Type("schema")
 	tt.Frame()
 	if !tt.HasText("Schema diff subagent") || !tt.Focused("Search collaboration") {
@@ -309,8 +297,8 @@ func TestCollaborationSearchKeepsHeaderAndInputHistory(t *testing.T) {
 	tt.Compose("", 0)
 	tt.Type("schema")
 	tt.Frame()
-	if reads != n || action != first || !first.Valid() {
-		t.Fatalf("search remounted the header or read host data again %d/%d", reads, n)
+	if action != first || !first.Valid() {
+		t.Fatal("search remounted the header")
 	}
 }
 
@@ -322,20 +310,18 @@ func TestSameNameDocumentChangeRetiresFocusedEditor(t *testing.T) {
 		prefs := threadpanel.FilesPrefs{AutoSave: true, TreeClosed: true}
 		saves := 0
 		save := func(string, string) { saves++ }
-		document := func() *threadpanel.FileDocument {
-			return &threadpanel.FileDocument{Path: "src.go", Revision: "r1", Content: root.Get()}
+		document := func(r string) *threadpanel.FileDocument {
+			return &threadpanel.FileDocument{Path: "src.go", Revision: "r1", Content: r}
 		}
+		docSig := ui.NewSignal(document("one"))
+		panelDataSig := ui.NewSignal(&threadpanel.FilesData{Document: document("one"), RootPath: "one"})
 		tt := panelTester(t, func() {
 			if standalone {
-				threadpanel.FileView(&view, nil, threadpanel.FileViewOptions{Snapshot: func() (*threadpanel.FileDocument, threadpanel.FileViewOptions) {
-					return document(), threadpanel.FileViewOptions{RootPath: root.Get(), Prefs: &prefs, ReduceMotion: true, OnSave: save}
-				}})
+				threadpanel.FileView(&view, docSig, threadpanel.FileViewOptions{RootPath: root.Get, Prefs: &prefs, OnSave: save})
 			} else {
-				threadpanel.FilesPanel(&panel, threadpanel.FilesData{}, threadpanel.FilesOptions{Snapshot: func() (threadpanel.FilesData, threadpanel.FilesOptions) {
-					return threadpanel.FilesData{Document: document(), RootPath: root.Get()}, threadpanel.FilesOptions{Width: 760, Prefs: &prefs, ReduceMotion: true, OnSave: save}
-				}})
+				threadpanel.FilesPanel(&panel, panelDataSig, threadpanel.FilesOptions{Width: 760, Prefs: &prefs, OnSave: save})
 			}
-		}, 760, 520)
+		}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.Frame()
 		code := &panel.Code
 		if standalone {
@@ -348,6 +334,8 @@ func TestSameNameDocumentChangeRetiresFocusedEditor(t *testing.T) {
 			t.Fatal("expected a focused dirty editor")
 		}
 		old := code.Buffer
+		docSig.Set(document("two"))
+		panelDataSig.Set(&threadpanel.FilesData{Document: document("two"), RootPath: "two"})
 		root.Set("two")
 		tt.Frame()
 		tt.Type("stale")
@@ -365,14 +353,14 @@ func TestSessionCanvasLiveCompanionWidth(t *testing.T) {
 	width := ui.NewSignal(float32(1060))
 	tt := panelTester(t, func() {
 		threadpanel.SessionCanvas(&state, threadpanel.SessionCanvasOptions{
-			FullBleed: true, ReduceMotion: true,
-			Body: func() { body = ui.Box().Style(s.Size(s.Fill)) },
+			FullBleed: true,
+			Body:      func() { body = ui.Box().Style(s.Size(s.Fill)) },
 			Companion: threadpanel.CompanionOptions{
-				Cards:              []threadpanel.CompanionCard{{ID: "notes", Title: "Notes", Render: func() { ui.Text("Details") }}},
-				AvailableWidthFunc: width.Get,
+				Cards:          []threadpanel.CompanionCard{{ID: "notes", Title: "Notes", Render: func() { ui.Text("Details") }}},
+				AvailableWidth: width.Get,
 			},
 		})
-	}, 1060, 620)
+	}, 1060, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 	first := body
 	w := first.Bounds().W
@@ -396,8 +384,8 @@ func TestFileTreeWidthRestoredBeforeReplacingDrag(t *testing.T) {
 	prefs := threadpanel.FilesPrefs{TreeWidth: 240, TreePosition: threadpanel.FilesTreeLeft}
 	commits := 0
 	tt := panelTester(t, func() {
-		threadpanel.FilesPanel(&state, threadpanel.FilesData{Tree: sampleFilesTree()}, threadpanel.FilesOptions{Width: 800, Prefs: &prefs, ReduceMotion: true, OnPrefsChange: func(threadpanel.FilesPrefs) { commits++ }})
-	}, 800, 550)
+		threadpanel.FilesPanel(&state, ui.NewSignal(&threadpanel.FilesData{Tree: sampleFilesTree()}), threadpanel.FilesOptions{Width: 800, Prefs: &prefs, OnPrefsChange: func(threadpanel.FilesPrefs) { commits++ }})
+	}, 800, 550, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
 	start := ui.Point{X: 240, Y: 184}
@@ -423,9 +411,9 @@ func TestCodePreeditDoesNotPublishOrSave(t *testing.T) {
 	doc := &threadpanel.FileDocument{Path: "input.go", Revision: "1", Content: ""}
 	var changes, saves []string
 	tt := panelTester(t, func() {
-		threadpanel.FilesPanel(&state, threadpanel.FilesData{Document: doc}, threadpanel.FilesOptions{Width: 760, Prefs: &prefs, ReduceMotion: true,
+		threadpanel.FilesPanel(&state, ui.NewSignal(&threadpanel.FilesData{Document: doc}), threadpanel.FilesOptions{Width: 760, Prefs: &prefs,
 			OnChange: func(_ string, text string) { changes = append(changes, text) }, OnSave: func(_ string, text string) { saves = append(saves, text) }})
-	}, 760, 480)
+	}, 760, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 	tt.ClickAt(ui.Point{X: 145, Y: 146})
 	tt.Type("x")
@@ -446,11 +434,12 @@ func TestFileViewRemountedWithSameOwner(t *testing.T) {
 	var state threadpanel.FileViewState
 	outer := ui.NewSignal(false)
 	doc := &threadpanel.FileDocument{Path: "example.go", Revision: "1", Content: "first"}
+	docSig := ui.NewSignal(doc)
 	tt := panelTester(t, func() {
-		ui.DynamicOn(outer.Get, func(on bool) {
-			threadpanel.FileView(&state, doc, threadpanel.FileViewOptions{ReduceMotion: on})
+		ui.DynamicOn(outer.Get, func(bool) {
+			threadpanel.FileView(&state, docSig, threadpanel.FileViewOptions{})
 		})
-	}, 780, 500)
+	}, 780, 500, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 	buf := state.Code.Buffer
 	buf.Set("working")
@@ -471,13 +460,13 @@ func TestFileViewRemountedWithSameOwner(t *testing.T) {
 func TestCachePolicyDisableLayersAndPointerTakeover(t *testing.T) {
 	var state threadpanel.CachePolicyState
 	mode := ui.NewSignal(threadpanel.CachePolicyOff)
-	parent, chain, inside := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+	parent, chain := ui.NewSignal(false), ui.NewSignal(false)
 	calls := 0
 	tt := panelTester(t, func() {
 		ui.Column().Style(s.Size(s.Fill)).Disabled(parent).Children(func() {
-			threadpanel.CachePolicyControl(&state, threadpanel.CachePolicyOptions{ModeFunc: mode.Get, DisabledFunc: inside.Get, ReduceMotion: true, OnChange: func(next threadpanel.CachePolicyMode) { calls++; mode.Set(next) }}).Disabled(chain)
+			threadpanel.CachePolicyControl(&state, threadpanel.CachePolicyOptions{Mode: mode.Get, OnChange: func(next threadpanel.CachePolicyMode) { calls++; mode.Set(next) }}).Disabled(chain)
 		})
-	}, 400, 250)
+	}, 400, 250, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 	trigger, ok := tt.AccessByRole(ui.RoleButton, "Enable auto compact")
 	if !ok {
@@ -488,16 +477,12 @@ func TestCachePolicyDisableLayersAndPointerTakeover(t *testing.T) {
 		t.Fatal("missing caret")
 	}
 	a, b := trigger.Bounds.Center(), caret.Bounds.Center()
-	for i, layer := range []*ui.Signal[bool]{parent, chain, inside} {
+	for i, layer := range []*ui.Signal[bool]{parent, chain} {
 		tt.Press(a, 0)
 		layer.Set(true)
 		tt.Release(a)
 		if calls > 0 || state.MenuOpen {
 			t.Fatalf("release while disabled, layer=%d calls=%d open=%v", i, calls, state.MenuOpen)
-		}
-		if layer != inside {
-			inside.Set(true)
-			inside.Set(false)
 		}
 		tt.ClickAt(a)
 		tt.ClickAt(b)
@@ -530,11 +515,10 @@ func TestPanelHeaderRejectsTransferredPress(t *testing.T) {
 	}
 	var calls []string
 	tt := panelTester(t, func() {
-		threadpanel.PanelHeader("", tabs, threadpanel.PanelHeaderOptions{
-			ActiveFunc: active.Get, ReduceMotion: true,
+		threadpanel.PanelHeader(active, tabs, threadpanel.PanelHeaderOptions{
 			OnSelect: func(id string) { calls = append(calls, id); active.Set(id) },
 		})
-	}, 460, 90)
+	}, 460, 90, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 	for _, button := range []int{1, 2} {
 		a, foundA := tt.AccessByRole(ui.RoleButton, "Overview")

@@ -34,6 +34,18 @@ func (f *workspaceFile) view(source func() *wbFileRecord, o threadpanel.FileView
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 	var snapshot *ui.Signal[*workspaceFileSnapshot]
+	var docSig *ui.Signal[*threadpanel.FileDocument]
+	buildDoc := func(rec *wbFileRecord) *threadpanel.FileDocument {
+		if rec == nil {
+			return nil
+		}
+		return &threadpanel.FileDocument{
+			Path: rec.path, Revision: "rev-" + strconv.Itoa(f.bufferRevision),
+			Content: rec.content, Language: rec.language, SizeLabel: rec.sizeLabel,
+			Image: rec.image, ImageCaption: rec.imageCaption, ImageMetadata: rec.imageMetadata,
+			Kind: rec.kind, Binary: rec.binary, ReadOnly: rec.readOnly,
+		}
+	}
 	ui.WatchFunc(func() *workspaceFileSnapshot {
 		rec := source()
 		next := workspaceFileSnapshot{record: rec, editor: o.Prefs.Editor, autoSave: o.Prefs.AutoSave, disablePreview: o.Prefs.DisablePreview}
@@ -52,48 +64,44 @@ func (f *workspaceFile) view(source func() *wbFileRecord, o threadpanel.FileView
 			f.bufferRevision = next.revision
 		}
 		f.savedRevision = next.revision
+		doc := buildDoc(next.record)
 		if snapshot == nil {
 			snapshot = ui.NewSignal(next)
+			docSig = ui.NewSignal(doc)
 		} else {
 			snapshot.Set(next)
+			docSig.Set(doc)
+			f.fileView.Refresh()
 		}
 	}, func(a, b *workspaceFileSnapshot) bool { return *a == *b })
-	threadpanel.FileView(&f.fileView, nil, threadpanel.FileViewOptions{
-		RetainOnUnmount: true,
-		Snapshot: func() (*threadpanel.FileDocument, threadpanel.FileViewOptions) {
-			snap := snapshot.Get()
-			rec := snap.record
-			if rec == nil {
-				return nil, o
-			}
-			doc := &threadpanel.FileDocument{
-				Path: rec.path, Revision: "rev-" + strconv.Itoa(f.bufferRevision),
-				Content: rec.content, Language: rec.language, SizeLabel: rec.sizeLabel,
-				Image: rec.image, ImageCaption: rec.imageCaption, ImageMetadata: rec.imageMetadata,
-				Kind: rec.kind, Binary: rec.binary, ReadOnly: rec.readOnly,
-			}
-			opts := o
-			prefs := *o.Prefs
-			opts.Prefs = &prefs
-			current := func() bool {
-				return alive && snapshot.Peek() == snap && source() == rec && f.record == rec && rec.path == doc.Path &&
-					rec.revision == snap.revision && rec.kind == snap.kind && rec.binary == snap.binary
-			}
-			opts.OnSave = func(path, content string) {
-				if path != doc.Path || !current() || rec.readOnly || snap.readOnly {
-					return
-				}
-				o.OnSave(path, content)
-				if alive && f.record == rec && snapshot.Peek() == snap {
-					f.savedRevision = rec.revision
-				}
-			}
-			opts.OnPrefsChange = func(next threadpanel.FilesPrefs) {
-				if o.OnPrefsChange != nil && current() {
-					o.OnPrefsChange(next)
-				}
-			}
-			return doc, opts
-		},
-	}).Key("b1-file-tab")
+	opts := o
+	opts.RetainOnUnmount = true
+	current := func() (*workspaceFileSnapshot, *wbFileRecord, bool) {
+		if !alive || snapshot == nil {
+			return nil, nil, false
+		}
+		snap := snapshot.Peek()
+		rec := snap.record
+		if rec == nil || source() != rec || f.record != rec ||
+			rec.revision != snap.revision || rec.kind != snap.kind || rec.binary != snap.binary {
+			return nil, nil, false
+		}
+		return snap, rec, true
+	}
+	opts.OnSave = func(path, content string) {
+		snap, rec, ok := current()
+		if !ok || path != rec.path || rec.readOnly || snap.readOnly {
+			return
+		}
+		o.OnSave(path, content)
+		if alive && f.record == rec && snapshot.Peek() == snap {
+			f.savedRevision = rec.revision
+		}
+	}
+	opts.OnPrefsChange = func(next threadpanel.FilesPrefs) {
+		if _, _, ok := current(); o.OnPrefsChange != nil && ok {
+			o.OnPrefsChange(next)
+		}
+	}
+	threadpanel.FileView(&f.fileView, docSig, opts).Key("b1-file-tab")
 }

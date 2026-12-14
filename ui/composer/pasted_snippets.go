@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -82,8 +83,8 @@ func pastedSnippetPreview(normText string) string {
 	return string(out[:size])
 }
 
-func shouldCollapseLongPaste(text string, opts AttachmentOptions) bool {
-	if opts.DisableLongPasteCollapse || strings.TrimSpace(text) == "" {
+func shouldCollapseLongPaste(text string, opts AttachmentOptions, disableCollapse bool) bool {
+	if disableCollapse || strings.TrimSpace(text) == "" {
 		return false
 	}
 	charLimit := opts.LongPasteThreshold
@@ -120,7 +121,7 @@ func renderPastedSnippetChip(
 	chipOrder []string,
 	chipIndex int,
 	armed bool,
-	o Options,
+	o resolvedOptions,
 	tok theme.Tokens,
 	palette composerPalette,
 	reduced bool,
@@ -159,7 +160,7 @@ func renderPastedSnippetChip(
 		spec.border = palette.chipActiveBorder
 		spec.bg = palette.chipHoverBg
 	}
-	if !o.Disabled {
+	if !o.disabled {
 		spec.bodyAction = func(*imageviewer.Trigger) {
 			if state.att.expandedSnippetID == sn.ID {
 				state.att.expandedSnippetID = ""
@@ -176,11 +177,11 @@ func renderPastedSnippetChip(
 			o.Attachments.OnAttachmentsChange()
 		}
 	}
-	if !o.Disabled && !o.ReadOnly {
+	if !o.disabled && !o.readOnly {
 		spec.removeLabel = i18n.Text("composerPastedRemove", map[string]any{"lines": lineStr})
 		spec.remove = remove
 	}
-	chip := renderDockChip(state, "paste-"+keyPart(sn.ID), tok, palette, spec, o.ReduceMotion)
+	chip := renderDockChip(state, "paste-"+keyPart(sn.ID), tok, palette, spec, o.reduced)
 
 	available := overlay.WatchAnchor(chip, open, func() {
 		if state.att.expandedSnippetID == sn.ID {
@@ -231,35 +232,34 @@ func renderPastedSnippetChip(
 					})
 			})
 
-			if !o.Disabled && !o.ReadOnly {
+			if !o.disabled && !o.readOnly {
 				ui.Row().Key("paste-popover-footer").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(8), s.Padding(8, 12, 8, 12), s.BorderColor(tok.Border.Subtle), s.BorderWidth(1, 0, 0, 0)).
 					Children(func() {
-						button.Button(i18n.Text("composerAttachmentRemoveTip", nil), button.Options{
+						allow := func() bool {
+							return state.canInteract != nil && state.canInteract() && available()
+						}
+						rmBtn := button.Button(i18n.Text("composerAttachmentRemoveTip", nil), button.Options{
 							Icon: icons.Trash2,
 							Style: button.Style{
 								Variant: button.Quiet,
 								Size:    button.Small,
 							},
-						}).OnClick(func() {
-							if state.canInteract == nil || !state.canInteract() || !available() {
-								return
-							}
+						})
+						mount.BindGuardedClick(rmBtn, allow, func() {
 							open.Set(false)
 							remove()
 						})
 
 						ui.Spacer().Style(s.MinWidth(4))
 
-						button.Button(i18n.Text("composerPastedRestore", nil), button.Options{
+						restoreBtn := button.Button(i18n.Text("composerPastedRestore", nil), button.Options{
 							Icon: icons.CornerDownLeft,
 							Style: button.Style{
 								Variant: button.Neutral,
 								Size:    button.Small,
 							},
-						}).OnClick(func() {
-							if state.canInteract == nil || !state.canInteract() || !available() {
-								return
-							}
+						})
+						mount.BindGuardedClick(restoreBtn, allow, func() {
 							open.Set(false)
 							if state.RestorePastedSnippet(sn.ID) {
 								if o.Attachments.OnAttachmentsChange != nil {

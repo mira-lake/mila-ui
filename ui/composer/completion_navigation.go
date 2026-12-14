@@ -11,7 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 )
 
-func handleCompletionKey(k ui.TextKey, state *State, o Options, session completionSession, pending *folderEdit) bool {
+func handleCompletionKey(k ui.TextKey, state *State, o resolvedOptions, session completionSession, pending *folderEdit) bool {
 	if k.Key == ui.KeyLeft || k.Key == ui.KeyRight || !session.open || !state.comp.completionOpen {
 		return false
 	}
@@ -66,7 +66,7 @@ func (session completionSession) activeFolder(state *State) (completionMatch, bo
 }
 
 // Capture the rendered trigger before native text input moves the caret.
-func (session completionSession) folderEditForTyping(state *State, o Options) folderEdit {
+func (session completionSession) folderEditForTyping(state *State, o resolvedOptions) folderEdit {
 	trig := session.trigger
 	if !session.open || !state.comp.completionOpen || state.Text != session.buildText ||
 		trig.Kind != composercore.TriggerMention || trig.Explicit || o.Completion.DisableFolderDrillDown ||
@@ -79,7 +79,7 @@ func (session completionSession) folderEditForTyping(state *State, o Options) fo
 	return folderEdit{}
 }
 
-func (edit folderEdit) drillOnChange(editor *ui.TextAreaElement, state *State, o Options) {
+func (edit folderEdit) drillOnChange(editor *ui.TextAreaElement, state *State, o resolvedOptions) {
 	trig := edit.trigger
 	if edit.owner != state || state.Text != edit.before || o.Completion.DisableFolderDrillDown || !composercore.ValidateTrigger(state.Text, trig) {
 		return
@@ -111,9 +111,9 @@ func (edit folderEdit) drillOnChange(editor *ui.TextAreaElement, state *State, o
 	syncDisplayProjection(state, o)
 }
 
-func (edit folderEdit) applyTab(editor *ui.TextAreaElement, state *State, o Options) {
+func (edit folderEdit) applyTab(editor *ui.TextAreaElement, state *State, o resolvedOptions) {
 	if edit.owner != state || edit.before != state.Text || o.Completion.DisableFolderDrillDown ||
-		o.Disabled || o.ReadOnly || !editor.Focused() || editor.Composing() {
+		o.disabled || o.readOnly || !editor.Focused() || editor.Composing() {
 		return
 	}
 	// Drain edits that arrived after Tab before replacing the trigger.
@@ -128,7 +128,7 @@ func (edit folderEdit) applyTab(editor *ui.TextAreaElement, state *State, o Opti
 	editor.ReplaceText(0, beforeRunes, next)
 }
 
-func (session *completionSession) navigateChooser(k ui.TextKey, state *State, o Options) bool {
+func (session *completionSession) navigateChooser(k ui.TextKey, state *State, o resolvedOptions) bool {
 	if !state.comp.completionOpen || state.comp.chooserKind != fromCoreTriggerKind(session.trigger.Kind) || state.Text != session.buildText {
 		return false
 	}
@@ -146,7 +146,7 @@ func (session *completionSession) navigateChooser(k ui.TextKey, state *State, o 
 		// TextKey includes edits the filter binding and the rendered rows
 		// have not seen yet. Reuse these results for later keys in the batch.
 		state.comp.chooserQuery = query
-		*session = resolveTriggerSession(state, o.Completion, session.trigger)
+		*session = resolveTriggerSession(state, o, session.trigger)
 	}
 	if !session.open {
 		return false
@@ -162,7 +162,7 @@ func (session *completionSession) navigateChooser(k ui.TextKey, state *State, o 
 // navigateCompletion shares category, row and variant navigation between the
 // draft editor and the explicit chooser. Only the editor can replace draft text
 // through the live text key.
-func navigateCompletion(k ui.TextKey, state *State, o Options, session completionSession, liveText string, setDraft func(string)) bool {
+func navigateCompletion(k ui.TextKey, state *State, o resolvedOptions, session completionSession, liveText string, setDraft func(string)) bool {
 	// Never intercept Left/Right caret movement so native editing stays smooth.
 	if k.Key == ui.KeyLeft || k.Key == ui.KeyRight {
 		return false
@@ -347,7 +347,7 @@ func replaceMentionPath(state *State, trig composercore.ActiveTrigger, currentTe
 
 func applyCompletionSelection(
 	state *State,
-	o Options,
+	o resolvedOptions,
 	trig composercore.ActiveTrigger,
 	m completionMatch,
 	chosenVariant string,
@@ -430,7 +430,7 @@ func applyCompletionSelection(
 	}
 
 	validated := composercore.ValidateRefs(newText, nextRefs)
-	if !o.Completion.DisableShortRefs && len(validated) > 0 {
+	if !o.disableShortRefs && len(validated) > 0 {
 		if rewritten, rewrittenRefs, cStart, _, changed := composercore.RewriteRefTokens(
 			newText, validated, true, newCaret, newCaret,
 		); changed {

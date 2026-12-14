@@ -9,6 +9,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -79,7 +80,7 @@ func shouldStackVariants(cache *textmeasure.Table, tok theme.Tokens, popupWidth 
 type completionRows struct {
 	active    *ui.Signal[int]
 	state     *State
-	options   Options
+	options   resolvedOptions
 	session   completionSession
 	palette   composerPalette
 	pathIcons icons.FileTypePalette
@@ -236,7 +237,9 @@ func (rows *completionRows) mainButton(m *completionMatch, active func() bool, s
 			}).Style(s.Background(neutralFace(tok, badgeBg))).Style(s.BorderWidth(1), s.BorderColor(tok.Border.Subtle)).Style(s.FontFeatures("tnum"))
 		}
 	})
-	mainBtn.OnClick(func() { rows.selectMatch(m, m.variant(rows.state)) })
+	mount.BindGuardedClick(mainBtn, func() bool { return rows.session.popupAvailable() }, func() {
+		rows.selectMatch(m, m.variant(rows.state))
+	})
 }
 
 func (rows *completionRows) variantCapsules(m *completionMatch, selectedVariant string, isActive, stackVariants bool) {
@@ -289,7 +292,9 @@ func (rows *completionRows) variantCapsules(m *completionMatch, selectedVariant 
 						Style(s.TextColor(tok.Text.Muted))
 				}
 				oledControl(tok, capBtn, true, selected)
-				capBtn.OnClick(func() { rows.selectMatch(m, variant) })
+				mount.BindGuardedClick(capBtn, func() bool { return rows.session.popupAvailable() }, func() {
+					rows.selectMatch(m, variant)
+				})
 			}
 		}
 	})
@@ -327,15 +332,15 @@ func (rows *completionRows) folderButton(m *completionMatch, isActive, rowHovere
 	}
 	oledControl(tok, drill, isActive, false)
 	drill.Style(s.TextColor(color))
-	drill.OnClick(func() {
-		if session.popupAvailable() && state.Text == session.buildText {
-			applyFolderDrillDown(state, session.trigger, *m, state.Text, nil)
-			state.Refresh()
-			if session.trigger.Explicit {
-				state.comp.chooserFilterInput.Focus()
-			} else {
-				state.ed.editorHandle.Focus()
-			}
+	mount.BindGuardedClick(drill, func() bool {
+		return session.popupAvailable() && state.Text == session.buildText
+	}, func() {
+		applyFolderDrillDown(state, session.trigger, *m, state.Text, nil)
+		state.Refresh()
+		if session.trigger.Explicit {
+			state.comp.chooserFilterInput.Focus()
+		} else {
+			state.ed.editorHandle.Focus()
 		}
 	})
 }

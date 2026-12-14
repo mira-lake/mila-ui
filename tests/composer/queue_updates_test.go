@@ -17,7 +17,9 @@ func TestQueueOverviewResizesWhileOpen(t *testing.T) {
 	t.Cleanup(state.Close)
 	state.EnqueueBlock("alpha", nil, nil)
 	tt := newComposerTester(t, 300, 540, false, func() {
-		composer.Composer(&state, composer.Options{ReduceMotion: true, Orchestration: composer.OrchestrationOptions{Enabled: true}})
+		withReducedMotion(func() {
+			composer.Composer(&state, composer.Options{Orchestration: composer.OrchestrationOptions{Enabled: true}})
+		})
 	})
 	click(t, tt, "Manage queue and batch merge")
 	tt.MustFocus("Clear all")

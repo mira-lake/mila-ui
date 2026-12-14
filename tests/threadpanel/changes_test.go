@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
@@ -100,15 +101,10 @@ func newChangesTester(t testing.TB,
 	locale string,
 ) *ui.Tester {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
+	dataSig := ui.NewSignal(data)
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(app)
-		o := *opts
-		o.ReduceMotion = true
-		threadpanel.ChangesPanel(state, *data, threadpanel.ChangesOptions{Snapshot: func() (threadpanel.ChangesData, threadpanel.ChangesOptions) {
-			o = *opts
-			o.ReduceMotion = true
-			return *data, o
-		}})
+		threadpanel.ChangesPanel(state, dataSig, *opts)
 	}, float32(width), float32(height), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale(locale)
 	tt.Frame()
@@ -154,9 +150,24 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 	var selectedPaths []string
 	var changedScope threadpanel.ChangeScope
 	expandToggles := 0
+	// Optional expand button omitted when OnToggleExpand is nil.
+	{
+		nilState := &threadpanel.ChangesState{}
+		nilOpts := threadpanel.ChangesOptions{Prefs: &threadpanel.ChangesPrefs{}}
+		ttNoExpand := newChangesTester(t, nilState, &data, &nilOpts, 360, 760, theme.AppearanceDark, "en")
+		if _, ok := ttNoExpand.AccessByRole(ui.RoleButton, "Expand panel"); ok {
+			t.Fatal("expand panel button must be hidden when OnToggleExpand is nil")
+		}
+	}
+
+	expanded := ui.NewSignal(false)
 	opts := threadpanel.ChangesOptions{
-		Prefs: prefs,
-		Width: 360,
+		Prefs:    prefs,
+		Expanded: expanded.Get,
+		OnToggleExpand: func() {
+			expandToggles++
+			expanded.Set(!expanded.Peek())
+		},
 		OnSelectFile: func(path string) {
 			selectedPaths = append(selectedPaths, path)
 		},
@@ -174,10 +185,6 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 	if state.StagedOpen == nil || !*state.StagedOpen || state.UnstagedOpen == nil || !*state.UnstagedOpen {
 		t.Fatal("expected StagedOpen/UnstagedOpen lazily initialized to true")
 	}
-	// Optional expand button omitted when OnToggleExpand is nil.
-	if _, ok := tt.AccessByRole(ui.RoleButton, "Expand panel"); ok {
-		t.Fatal("expand panel button must be hidden when OnToggleExpand is nil")
-	}
 	// Scope trigger renders BaseLabel -> HeadLabel.
 	if _, ok := tt.Find("main → worktree"); !ok {
 		t.Fatalf("expected 'main → worktree' scope button, got access: %v", formatAccess(tt))
@@ -192,7 +199,6 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 
 	// Narrow (360) and medium (540): continuous collapsed list, NO Back bar, NO docked index, and NO [☰] index toggle.
 	for _, w := range []int{360, 540} {
-		opts.Width = float32(w)
 		tt.Resize(float32(w), 760)
 		tt.Frame()
 		tt.Frame()
@@ -219,7 +225,6 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 	}
 
 	// At 360 DIP, Split menu item is disabled (streamWidth < 520).
-	opts.Width = 360
 	tt.Resize(360, 760)
 	tt.Frame()
 	openOptionsMenu(t, tt)
@@ -232,11 +237,6 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 	tt.Frame()
 
 	// Wide (780 DIP): right-side 220 DIP index docked open by default (Unified by default).
-	opts.Width = 780
-	opts.OnToggleExpand = func() {
-		expandToggles++
-		opts.Expanded = !opts.Expanded
-	}
 	tt.Resize(780, 760)
 	tt.Frame()
 	tt.Frame()
@@ -270,7 +270,6 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 	}
 
 	// Wide (1000 DIP): NO automatic Split when SplitMode is default (stays DiffUnified!).
-	opts.Width = 1000
 	tt.Resize(1000, 760)
 	tt.Frame()
 	tt.Frame()
@@ -287,13 +286,11 @@ func TestChangesPanelContinuousStreamWidthsAndIndexLayout(t *testing.T) {
 	if state.DiffState.Layout != editor.DiffSplit || prefs.SplitMode != threadpanel.DiffSplitSideBySide {
 		t.Fatalf("expected Split preference active, got layout=%v split=%q", state.DiffState.Layout, prefs.SplitMode)
 	}
-	opts.Width = 420
 	tt.Resize(420, 760)
 	tt.Frame()
 	if state.DiffState.Layout != editor.DiffUnified || prefs.SplitMode != threadpanel.DiffSplitSideBySide {
 		t.Fatalf("expected temporary Unified fallback preserving DiffSplitSideBySide at 420 DIP, got layout=%v split=%q", state.DiffState.Layout, prefs.SplitMode)
 	}
-	opts.Width = 1000
 	tt.Resize(1000, 760)
 	tt.Frame()
 	if state.DiffState.Layout != editor.DiffSplit {
@@ -1034,18 +1031,21 @@ func TestChangesPanelDualTrackAnnotations(t *testing.T) {
 		t.Fatalf("delete note failed: deleted=%v remaining=%d", deletedIDs, len(data.Notes))
 	}
 
-	// Clear notes & disable note callbacks -> tray vanishes (0 px) and no gutter '+' button mounts.
+	// Clear notes -> tray vanishes (0 px).
 	data.Notes = nil
-	opts.OnAddNote = nil
-	opts.OnSendNoteNow = nil
 	state.Refresh()
 	tt.Frame()
 	if tt.HasText("Review notes") {
 		t.Fatal("bottom tray must disappear when Notes becomes empty")
 	}
-	tt.MoveTo(ui.Point{X: 14, Y: diffTop + 12})
-	tt.Frame()
-	for _, a := range tt.AccessAll() {
+	// Without note callbacks, no gutter '+' button mounts.
+	noNoteState := &threadpanel.ChangesState{}
+	noNoteState.SetExpanded("internal/core/engine.go", true)
+	noNoteOpts := threadpanel.ChangesOptions{Width: 680}
+	ttNoNote := newChangesTester(t, noNoteState, &data, &noNoteOpts, 680, 760, theme.AppearanceDark, "en")
+	ttNoNote.MoveTo(ui.Point{X: 14, Y: diffTop + 12})
+	ttNoNote.Frame()
+	for _, a := range ttNoNote.AccessAll() {
 		if a.Role == ui.RoleButton && strings.HasPrefix(a.Name, "Line ") {
 			t.Fatalf("gutter '+' button must not appear when OnAddNote and OnSendNoteNow are nil: %+v", a)
 		}
@@ -1145,7 +1145,7 @@ func TestChangesPanelPanicsOnNilState(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 	_ = panelTester(t, func() {
 		theme.AdoptAppearance(app)
-		threadpanel.ChangesPanel(nil, threadpanel.ChangesData{}, threadpanel.ChangesOptions{Width: 600})
+		threadpanel.ChangesPanel(nil, ui.NewSignal(&threadpanel.ChangesData{}), threadpanel.ChangesOptions{Width: 600})
 	}, 600, 400)
 }
 
@@ -1607,7 +1607,7 @@ func TestChangesPanelDraggableIndexPositionAndNarrowCleanliness(t *testing.T) {
 	data := sampleChangesData()
 	state := &threadpanel.ChangesState{}
 	prefs := &threadpanel.ChangesPrefs{}
-	opts := threadpanel.ChangesOptions{Prefs: prefs, Width: 820, ReduceMotion: true}
+	opts := threadpanel.ChangesOptions{Prefs: prefs}
 	tt := newChangesTester(t, state, &data, &opts, 820, 640, theme.AppearanceDark, "en")
 
 	// Wide (>= 620 DIP): docked index visible with draggable splitter.
@@ -1661,7 +1661,6 @@ func TestChangesPanelDraggableIndexPositionAndNarrowCleanliness(t *testing.T) {
 	}
 
 	// Wide (open) -> narrow (480): hides docked index AND hides [☰] button; back wide restores open.
-	opts.Width = 480
 	tt.Resize(480, 640)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Toggle file list"); ok {
@@ -1670,7 +1669,6 @@ func TestChangesPanelDraggableIndexPositionAndNarrowCleanliness(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "engine.go · +18 −4"); ok {
 		t.Fatal("expected docked index hidden at narrow width")
 	}
-	opts.Width = 820
 	tt.Resize(820, 640)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "engine.go · +18 −4"); !ok {
@@ -1682,10 +1680,8 @@ func TestChangesPanelDraggableIndexPositionAndNarrowCleanliness(t *testing.T) {
 	if !prefs.IndexClosed {
 		t.Fatal("expected IndexClosed=true")
 	}
-	opts.Width = 480
 	tt.Resize(480, 640)
 	tt.Frame()
-	opts.Width = 820
 	tt.Resize(820, 640)
 	tt.Frame()
 	if !prefs.IndexClosed {
@@ -1702,12 +1698,13 @@ func TestChangesPanelQuickJumpCleanupLifecycle(t *testing.T) {
 	state := &threadpanel.ChangesState{}
 	opts := threadpanel.ChangesOptions{Width: 480}
 	mounted := ui.NewSignal(true)
+	dataSig := ui.NewSignal(&data)
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(app)
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			ui.Show(mounted.Get, func() {
-				threadpanel.ChangesPanel(state, threadpanel.ChangesData{}, threadpanel.ChangesOptions{Snapshot: func() (threadpanel.ChangesData, threadpanel.ChangesOptions) { return data, opts }}).Key("panel")
+				threadpanel.ChangesPanel(state, dataSig, opts).Key("panel")
 			})
 		})
 	}, 480, 640)
@@ -1821,7 +1818,6 @@ func TestChangesPanelFileMenuOpenFilePrecedence(t *testing.T) {
 	var tabOpened, wsOpened []string
 	opts := threadpanel.ChangesOptions{
 		Width:             760,
-		ReduceMotion:      true,
 		OnOpenFileInTab:   func(p string) { tabOpened = append(tabOpened, p) },
 		OnOpenInWorkspace: func(p string) { wsOpened = append(wsOpened, p) },
 	}
@@ -1840,27 +1836,26 @@ func TestChangesPanelFileMenuOpenFilePrecedence(t *testing.T) {
 	// Falling back to OnOpenInWorkspace when OnOpenFileInTab is nil.
 	tabOpened = nil
 	opts.OnOpenFileInTab = nil
-	state.Refresh()
-	tt.Frame()
-	hoverChangeRow(t, tt, firstPath)
-	clickCenter(t, tt, ui.RoleMenuButton, "File actions: "+firstPath)
-	tt.Frame()
-	clickCenter(t, tt, ui.RoleMenuItem, "Open in main tab")
-	tt.Frame()
+	tt2 := newChangesTester(t, &threadpanel.ChangesState{}, &data, &opts, 760, 640, theme.AppearanceDark, "en")
+	hoverChangeRow(t, tt2, firstPath)
+	clickCenter(t, tt2, ui.RoleMenuButton, "File actions: "+firstPath)
+	tt2.Frame()
+	clickCenter(t, tt2, ui.RoleMenuItem, "Open in main tab")
+	tt2.Frame()
 	if len(tabOpened) != 0 || len(wsOpened) != 1 || wsOpened[0] != firstPath {
 		t.Fatalf("expected fallback to OnOpenInWorkspace: tab=%v ws=%v", tabOpened, wsOpened)
 	}
 
 	// Right-clicking the file header row opens the same action menu with Open in main tab.
 	wsOpened = nil
-	rowBtn, ok := tt.AccessByRole(ui.RoleButton, firstPath)
+	rowBtn, ok := tt2.AccessByRole(ui.RoleButton, firstPath)
 	if !ok {
 		t.Fatalf("missing file header button %q", firstPath)
 	}
-	tt.RightClickAt(ui.Point{X: rowBtn.Bounds.X + 40, Y: rowBtn.Bounds.Y + rowBtn.Bounds.H/2})
-	tt.Frame()
-	clickCenter(t, tt, ui.RoleMenuItem, "Open in main tab")
-	tt.Frame()
+	tt2.RightClickAt(ui.Point{X: rowBtn.Bounds.X + 40, Y: rowBtn.Bounds.Y + rowBtn.Bounds.H/2})
+	tt2.Frame()
+	clickCenter(t, tt2, ui.RoleMenuItem, "Open in main tab")
+	tt2.Frame()
 	if len(wsOpened) != 1 || wsOpened[0] != firstPath {
 		t.Fatalf("expected header right-click Open in main tab: ws=%v", wsOpened)
 	}
@@ -1886,9 +1881,8 @@ func TestChangesPanelRTLSplitterStaysPhysicallyAligned(t *testing.T) {
 			}
 			data := sampleChangesData()
 			opts := threadpanel.ChangesOptions{
-				Width:        panelW,
-				Prefs:        &prefs,
-				ReduceMotion: true,
+				Width: panelW,
+				Prefs: &prefs,
 			}
 			tt := newChangesTester(t, state, &data, &opts, int(panelW), 600, theme.AppearanceDark, "en")
 			tt.SetDirection(ui.RightToLeft)
@@ -1936,10 +1930,10 @@ func TestChangesIndexGroupCardExplicitReduceMotionInstant(t *testing.T) {
 	tt := panelTester(t, func() {
 		builds++
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.ChangesPanel(state, data, threadpanel.ChangesOptions{
-			Width:        760,
-			Prefs:        &prefs,
-			ReduceMotion: true,
+		motion.Adopt(motion.Policy{ReduceMotion: true})
+		threadpanel.ChangesPanel(state, ui.NewSignal(&data), threadpanel.ChangesOptions{
+			Width: 760,
+			Prefs: &prefs,
 		})
 	}, 760, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false}})
 	tt.SetLocale("en")
@@ -1992,7 +1986,6 @@ func TestChangesPanelViewedDiscContrastAndHoverReveal(t *testing.T) {
 			state := &threadpanel.ChangesState{}
 			opts := threadpanel.ChangesOptions{
 				Width:             560,
-				ReduceMotion:      true,
 				OnOpenFileInTab:   func(string) {},
 				OnOpenInWorkspace: func(string) {},
 			}

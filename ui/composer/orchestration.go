@@ -8,6 +8,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -115,10 +116,10 @@ type OrchestrationOptions struct {
 	// Paused holds the caller-owned master pause state of the orchestration
 	// queue. While paused, the rail highlights in warning styling and the
 	// leftmost control switches to an amber resume button.
-	Paused bool
+	Paused prop.Bool
 	// HasInFlightWork reports that background work is still running even when
 	// the queue has no blocks yet, keeping the master pause toggle reachable.
-	HasInFlightWork bool
+	HasInFlightWork prop.Bool
 	// HideBatchCards omits TurnBlockBatch cards from the visual rail while
 	// keeping them intact in State.
 	HideBatchCards bool
@@ -146,17 +147,20 @@ type OrchestrationOptions struct {
 func renderOrchestrationRail(
 
 	state *State,
-	o Options,
+	o resolvedOptions,
 	tok theme.Tokens,
 	inCard bool,
 	inCardPadX float32,
 	narrow bool,
-	reduced bool,
+	reducedReader ui.Reader[bool],
+	paused bool,
+	inFlight bool,
 ) {
 	c := ui.Current()
 	if state == nil {
 		return
 	}
+	reduced := reducedReader.Peek() || !c.WindowActive().Peek() || o.disabled
 	railH := orchRailHeightGhost
 	if inCard {
 		railH = orchRailHeightCard
@@ -165,12 +169,12 @@ func renderOrchestrationRail(
 	if o.Orchestration.Enabled {
 		blocks = visibleOrchBlocks(state.orch.orchestration.Blocks, o.Orchestration.HideBatchCards)
 	}
-	showPauseToggle := o.Orchestration.OnPausedChange != nil || o.Orchestration.Paused
-	showEmptyRail := showPauseToggle && (o.Orchestration.Paused || o.Orchestration.HasInFlightWork)
+	showPauseToggle := o.Orchestration.OnPausedChange != nil || paused
+	showEmptyRail := showPauseToggle && (paused || inFlight)
 	d := &state.orch.orchDrag
 	d.changes = ui.NewSignal(0)
 
-	moving := state.orch.orchRemoval.unsettled(len(blocks), reduced || !o.Orchestration.Enabled || o.Disabled || d.lifted)
+	moving := state.orch.orchRemoval.unsettled(len(blocks), reduced || !o.Orchestration.Enabled || o.disabled || d.lifted)
 	var fade *ui.Animated
 	if moving > 0 {
 		anim := ui.Animation{Duration: orchRemovalDuration, Ease: ui.EaseOut}
@@ -218,7 +222,6 @@ func renderOrchestrationRail(
 	pills := make([]ui.Element, len(blocks))
 	more := popupFlag(&state.orch.orchMoreOpen)
 	previews := make([]func(*orchPreviewTarget), len(blocks))
-	paused := o.Orchestration.Paused
 	pillW := orchPillWidth
 	if narrow {
 		pillW = orchPillWidthNarrow
@@ -252,7 +255,7 @@ func renderOrchestrationRail(
 				if on {
 					v = 1
 				}
-				if reduced {
+				if reducedReader.Peek() {
 					awake.Jump(v)
 				} else {
 					awake.Set(v)
@@ -267,7 +270,7 @@ func renderOrchestrationRail(
 
 		rail.Children(func() {
 			if showPauseToggle {
-				renderOrchPauseToggle(o, tok)
+				renderOrchPauseToggle(state, o, tok, paused)
 			}
 
 			// Leading label + calm neutral turns/messages summary pill
@@ -357,9 +360,9 @@ func renderOrchestrationRail(
 					style.Height(trackH)).Scrollbars(false).TrackScroll(state.orch.orchScroll)
 			bindDockEdges(scrollView, state.orch.orchScroll, tokens)
 			scrollView.Children(func() {
-				track := ui.Row().Key("orch-track").Style(style.Height(trackH), style.Align(style.Center), style.Gap(orchTrackGap), style.Padding(0, orchTrackInset)).Disabled(o.Disabled)
+				track := ui.Row().Key("orch-track").Style(style.Height(trackH), style.Align(style.Center), style.Gap(orchTrackGap), style.Padding(0, orchTrackInset)).Disabled(o.disabled)
 				trackEl = track
-				if o.Disabled || o.ReadOnly {
+				if o.disabled || o.readOnly {
 					state.orch.orchScrollAnchor = orchScrollAnchor{}
 				} else if state.orch.orchScrollAnchor.offset > 0 {
 					holdRemovalAnchor(state, scrollView, track)
@@ -413,17 +416,18 @@ func renderOrchestrationRail(
 	}
 	state.orch.orchFocusID = ""
 
-	stepOrchDrag(state, o, trackEl, pills, blocks, reduced)
+	stepOrchDrag(state, o, trackEl, pills, blocks, reducedReader)
 	timer := ui.NewSignal(0)
 	ui.Dynamic(func() {
 		timer.Get()
 		d.changes.Get()
 		more.Get()
+		redNow := reducedReader.Get() || !c.WindowActive().Get() || o.disabled
 		var target orchPreviewTarget
 		for _, consider := range previews {
 			consider(&target)
 		}
-		renderOrchPreview(state, rail, blocks, target, o, *tokens.Get(), reduced)
+		renderOrchPreview(state, rail, blocks, target, o, *tokens.Get(), redNow)
 		pv := &state.orch.orchPreview
 		if pv.id != "" && (target.frame.block.ID == "" || pv.hint.label != "" && target.hint.label == "") {
 			delay := overlay.HoverPreviewCloseDelay
@@ -454,8 +458,7 @@ func visibleOrchBlocks(blocks []composercore.TurnBlock, hideBatches bool) []comp
 	return visible
 }
 
-func renderOrchPauseToggle(o Options, tok theme.Tokens) {
-	paused := o.Orchestration.Paused
+func renderOrchPauseToggle(state *State, o resolvedOptions, tok theme.Tokens, paused bool) {
 	tipKey := "composerOrchPauseToggle"
 	icon := icons.Pause()
 	if paused {
@@ -463,7 +466,7 @@ func renderOrchPauseToggle(o Options, tok theme.Tokens) {
 		icon = icons.Play()
 	}
 	tip := i18n.Text(tipKey, nil)
-	disabled := o.Disabled || o.ReadOnly || o.Orchestration.OnPausedChange == nil
+	disabled := o.disabled || o.readOnly || o.Orchestration.OnPausedChange == nil
 
 	btn := button.IconButton(tip, icon, button.Style{
 		Size:     button.Compact,
@@ -486,7 +489,10 @@ func renderOrchPauseToggle(o Options, tok theme.Tokens) {
 		btn.Style(style.Background(bg)).Style(style.BorderWidth(1), style.BorderColor(edge))
 		oledControl(tok, btn, true, false)
 	}
-	btn.Style(style.Cursor(style.CursorPointer)).Style(style.TextColor(ink)).OnClick(func() {
+	btn.Style(style.Cursor(style.CursorPointer)).Style(style.TextColor(ink))
+	mount.BindGuardedClick(btn, func() bool {
+		return state.canInteract != nil && state.canInteract()
+	}, func() {
 		o.Orchestration.OnPausedChange(!paused)
 	})
 }
@@ -520,7 +526,7 @@ func (s *State) checkoutTurnPosition() int {
 // renderCheckoutBanner renders the ultra-slim in-place checkout banner inside
 // the top of the composer card whenever a queued block is checked out for
 // editing, showing auto-stash status plus shortcut-aware Save and Esc Cancel triggers.
-func renderCheckoutBanner(state *State, o Options, tok theme.Tokens, narrow bool) {
+func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, narrow bool) {
 	if !state.HasActiveCheckout() {
 		return
 	}
@@ -536,7 +542,7 @@ func renderCheckoutBanner(state *State, o Options, tok theme.Tokens, narrow bool
 
 	surfaceBase := tok.Surface.Base
 	selectionBorder := tok.Selection.Border
-	actionDisabled := o.Disabled || o.ReadOnly
+	actionDisabled := o.disabled || o.readOnly
 	onOrchChange := o.Orchestration.OnChange
 	preparing := composerAttachmentsPreparing(o, state.orch.activeFiles)
 
@@ -564,8 +570,14 @@ func renderCheckoutBanner(state *State, o Options, tok theme.Tokens, narrow bool
 				if narrow {
 					cancelBtn.Tooltip(i18n.Text("composerOrchCancelBtn", nil))
 				}
+				cancelBlocked := mount.GuardTargetRelease(cancelBtn, nil, func() func() bool {
+					checkedID := state.CheckedOutBlockID()
+					return func() bool {
+						return state.canInteract != nil && state.canInteract() && checkedID != "" && state.CheckedOutBlockID() == checkedID
+					}
+				})
 				cancelBtn.OnClick(func() {
-					if state.CancelCheckout() && onOrchChange != nil {
+					if !cancelBlocked() && state.CancelCheckout() && onOrchChange != nil {
 						onOrchChange()
 					}
 				})
@@ -579,8 +591,14 @@ func renderCheckoutBanner(state *State, o Options, tok theme.Tokens, narrow bool
 				if narrow {
 					saveBtn.Tooltip(saveFullTip)
 				}
+				saveBlocked := mount.GuardTargetRelease(saveBtn, nil, func() func() bool {
+					checkedID := state.CheckedOutBlockID()
+					return func() bool {
+						return state.canInteract != nil && state.canInteract() && checkedID != "" && state.CheckedOutBlockID() == checkedID
+					}
+				})
 				saveBtn.OnClick(func() {
-					if state.CommitCheckout() && onOrchChange != nil {
+					if !saveBlocked() && state.CommitCheckout() && onOrchChange != nil {
 						onOrchChange()
 					}
 				})

@@ -16,6 +16,14 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func staticPool(p quotapool.Pool) func() quotapool.Pool {
+	return func() quotapool.Pool { return p }
+}
+
+func staticDisplayMode(m quotapool.DisplayMode) func() quotapool.DisplayMode {
+	return func() quotapool.DisplayMode { return m }
+}
+
 func samplePools() []quotapool.Pool {
 	elapsedShort := 42.0
 	elapsedWeek := 64.0
@@ -153,14 +161,14 @@ func TestIndicatorVariantsSizesAndBoundaries(t *testing.T) {
 	for _, tc := range sizes {
 		for _, variant := range []quotapool.Variant{quotapool.VariantCornerBadge, quotapool.VariantSubmergedLogo} {
 			tt := testkit.New(t, func() {
-				quotapool.Indicator(quotapool.Pool{
+				quotapool.Indicator(staticPool(quotapool.Pool{
 					ID:           "beacon",
 					Label:        "Beacon",
 					Icon:         icons.Globe(),
 					Primary:      72,
 					HasSecondary: true,
 					Secondary:    55,
-				}, quotapool.IndicatorOptions{
+				}), quotapool.IndicatorOptions{
 					Variant: variant,
 					Size:    tc.in,
 				})
@@ -188,24 +196,24 @@ func TestIndicatorVariantsSizesAndBoundaries(t *testing.T) {
 	// Verify 100% compact formatting, known 0% depleted, unflagged NaN/±Inf automatic unknown detection, and badge label suffix.
 	ttSpecial := testkit.New(t, func() {
 		ui.Row().Style(s.Gap(8)).Children(func() {
-			quotapool.Indicator(quotapool.Pool{
+			quotapool.Indicator(staticPool(quotapool.Pool{
 				ID: "full", Label: "Full", Icon: icons.Star(), Primary: 100,
-			}, quotapool.IndicatorOptions{Variant: quotapool.VariantCornerBadge, Size: 36})
-			quotapool.Indicator(quotapool.Pool{
+			}), quotapool.IndicatorOptions{Variant: quotapool.VariantCornerBadge, Size: 36})
+			quotapool.Indicator(staticPool(quotapool.Pool{
 				ID: "empty", Label: "Empty", Icon: icons.Globe(), Primary: 0,
-			}, quotapool.IndicatorOptions{Variant: quotapool.VariantCornerBadge, Size: 36})
-			quotapool.Indicator(quotapool.Pool{
+			}), quotapool.IndicatorOptions{Variant: quotapool.VariantCornerBadge, Size: 36})
+			quotapool.Indicator(staticPool(quotapool.Pool{
 				ID: "nan", Label: "NaNPool", Icon: icons.Flower(), Primary: math.NaN(),
-			}, quotapool.IndicatorOptions{Variant: quotapool.VariantCornerBadge, Size: 36})
-			quotapool.Indicator(quotapool.Pool{
+			}), quotapool.IndicatorOptions{Variant: quotapool.VariantCornerBadge, Size: 36})
+			quotapool.Indicator(staticPool(quotapool.Pool{
 				ID: "posinf", Label: "PosInfPool", Icon: icons.Flower(), Primary: math.Inf(1),
-			}, quotapool.IndicatorOptions{Variant: quotapool.VariantCornerBadge, Size: 36})
-			quotapool.Indicator(quotapool.Pool{
+			}), quotapool.IndicatorOptions{Variant: quotapool.VariantCornerBadge, Size: 36})
+			quotapool.Indicator(staticPool(quotapool.Pool{
 				ID: "neginf", Label: "NegInfPool", Icon: icons.Flower(), Primary: math.Inf(-1),
-			}, quotapool.IndicatorOptions{Variant: quotapool.VariantCornerBadge, Size: 36})
-			quotapool.Indicator(quotapool.Pool{
+			}), quotapool.IndicatorOptions{Variant: quotapool.VariantCornerBadge, Size: 36})
+			quotapool.Indicator(staticPool(quotapool.Pool{
 				ID: "sub", Label: "Aurora", Badge: "Opal", Icon: icons.Sun(), Primary: 35,
-			}, quotapool.IndicatorOptions{Variant: quotapool.VariantSubmergedLogo, Size: 36})
+			}), quotapool.IndicatorOptions{Variant: quotapool.VariantSubmergedLogo, Size: 36})
 		})
 	}, testkit.WithSize(360, 80), testkit.WithoutTheme())
 
@@ -230,7 +238,7 @@ func TestDefaultDangerThresholdMatchesExplicitTenPercent(t *testing.T) {
 		tt := testkit.New(t, func() {
 			ui.Current().SetTheme(theme.Theme(true))
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Background)).Children(func() {
-				quotapool.Indicator(quotapool.Pool{
+				quotapool.Indicator(staticPool(quotapool.Pool{
 					ID:           "beacon",
 					Label:        "Beacon",
 					Icon:         icons.Globe(),
@@ -238,13 +246,12 @@ func TestDefaultDangerThresholdMatchesExplicitTenPercent(t *testing.T) {
 					HasSecondary: true,
 					Secondary:    secondary,
 					DangerAt:     dangerAt,
-				}, quotapool.IndicatorOptions{
-					Variant:      quotapool.VariantSubmergedLogo,
-					Size:         48,
-					ReduceMotion: true,
+				}), quotapool.IndicatorOptions{
+					Variant: quotapool.VariantSubmergedLogo,
+					Size:    48,
 				})
 			})
-		}, testkit.WithSize(96, 96), testkit.WithoutTheme())
+		}, testkit.WithSize(96, 96), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 		tt.Frame()
 		return tt.Image()
 	}
@@ -273,7 +280,7 @@ func TestDefaultDangerThresholdMatchesExplicitTenPercent(t *testing.T) {
 	renderCard := func(rem, dangerAt float64) *image.RGBA {
 		tt := testkit.New(t, func() {
 			ui.Current().SetTheme(theme.Theme(true))
-			quotapool.DetailCard(quotapool.Pool{
+			quotapool.DetailCard(staticPool(quotapool.Pool{
 				ID:    "beacon",
 				Label: "Beacon",
 				Groups: []quotapool.Group{{
@@ -282,8 +289,8 @@ func TestDefaultDangerThresholdMatchesExplicitTenPercent(t *testing.T) {
 						ID: "w", Label: "5-hour window", Remaining: rem, DangerAt: dangerAt,
 					}},
 				}},
-			}, quotapool.DetailCardOptions{Width: 280, ReduceMotion: true})
-		}, testkit.WithSize(300, 140), testkit.WithoutTheme())
+			}), quotapool.DetailCardOptions{Width: 280})
+		}, testkit.WithSize(300, 140), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 		tt.Frame()
 		return tt.Image()
 	}
@@ -300,7 +307,7 @@ func TestDetailCardGroupsAndFallback(t *testing.T) {
 	footerClicked := false
 
 	tt := testkit.New(t, func() {
-		quotapool.DetailCard(pools[0], quotapool.DetailCardOptions{
+		quotapool.DetailCard(staticPool(pools[0]), quotapool.DetailCardOptions{
 			Width:     320,
 			ShowClose: true,
 			OnClose:   func() {},
@@ -322,13 +329,13 @@ func TestDetailCardGroupsAndFallback(t *testing.T) {
 
 	// Fallback when Groups is omitted: builds default primary + secondary rows in default DisplayUsed mode.
 	ttFallback := testkit.New(t, func() {
-		quotapool.DetailCard(quotapool.Pool{
+		quotapool.DetailCard(staticPool(quotapool.Pool{
 			ID:           "plain",
 			Label:        "Plain",
 			Primary:      64,
 			HasSecondary: true,
 			Secondary:    31,
-		}, quotapool.DetailCardOptions{})
+		}), quotapool.DetailCardOptions{})
 	}, testkit.WithSize(400, 300), testkit.WithoutTheme())
 	if !ttFallback.HasText("36%") || !ttFallback.HasText("69%") {
 		t.Fatal("fallback detail card should render primary and secondary rows in default used mode")
@@ -341,26 +348,27 @@ func TestDetailCardNarrowWidthAccessibilityAndReduceMotion(t *testing.T) {
 	refreshing := ui.NewSignal(true)
 
 	tt := testkit.New(t, func() {
-		quotapool.DetailCard(func() quotapool.Pool {
-			return quotapool.Pool{
-				ID:         "beacon",
-				Label:      "Beacon",
-				Refreshing: refreshing.Get(),
-				Groups: []quotapool.Group{{
-					ID: "g",
-					Windows: []quotapool.Window{{
-						ID:        "5h",
-						Label:     "Extremely long enterprise subscription rolling capacity window name",
-						Remaining: remaining.Get(),
-						Elapsed:   &elapsed,
-						Detail:    "Burst pool",
-						Meta:      "Resets in 48m",
+		theme.WithReducedMotion(ui.NewSignal(true), func() {
+			quotapool.DetailCard(func() quotapool.Pool {
+				return quotapool.Pool{
+					ID:         "beacon",
+					Label:      "Beacon",
+					Refreshing: refreshing.Get(),
+					Groups: []quotapool.Group{{
+						ID: "g",
+						Windows: []quotapool.Window{{
+							ID:        "5h",
+							Label:     "Extremely long enterprise subscription rolling capacity window name",
+							Remaining: remaining.Get(),
+							Elapsed:   &elapsed,
+							Detail:    "Burst pool",
+							Meta:      "Resets in 48m",
+						}},
 					}},
-				}},
-			}
-		}, quotapool.DetailCardOptions{
-			Width:        200,
-			ReduceMotion: true,
+				}
+			}, quotapool.DetailCardOptions{
+				Width: 200,
+			})
 		})
 	}, testkit.WithSize(240, 180), testkit.WithoutTheme())
 	tt.SetLocale("en")
@@ -423,16 +431,15 @@ func TestDetailCardDisplayModeUsedAndRemainingToggle(t *testing.T) {
 	}
 
 	tt := testkit.New(t, func() {
-		quotapool.DetailCard(pool, quotapool.DetailCardOptions{
-			Width:           320,
-			ReduceMotion:    true,
-			DisplayModeFunc: mode.Get,
+		quotapool.DetailCard(staticPool(pool), quotapool.DetailCardOptions{
+			Width:       320,
+			DisplayMode: mode.Get,
 			OnDisplayModeChange: func(next quotapool.DisplayMode) {
 				changes = append(changes, next)
 				mode.Set(next)
 			},
 		})
-	}, testkit.WithSize(360, 220), testkit.WithoutTheme())
+	}, testkit.WithSize(360, 220), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -486,7 +493,7 @@ func TestDetailCardUnknownReadingKeepsElapsedAndHalfEvenRounding(t *testing.T) {
 	negZero := math.Copysign(0, -1)
 
 	tt := testkit.New(t, func() {
-		quotapool.DetailCard(quotapool.Pool{
+		quotapool.DetailCard(staticPool(quotapool.Pool{
 			ID:    "edge",
 			Label: "Edge",
 			Groups: []quotapool.Group{{
@@ -497,12 +504,11 @@ func TestDetailCardUnknownReadingKeepsElapsedAndHalfEvenRounding(t *testing.T) {
 					{ID: "tie", Label: "Tie win", Remaining: 10.25},
 				},
 			}},
-		}, quotapool.DetailCardOptions{
-			Width:        320,
-			DisplayMode:  quotapool.DisplayRemaining,
-			ReduceMotion: true,
+		}), quotapool.DetailCardOptions{
+			Width:       320,
+			DisplayMode: staticDisplayMode(quotapool.DisplayRemaining),
 		})
-	}, testkit.WithSize(360, 320), testkit.WithoutTheme())
+	}, testkit.WithSize(360, 320), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -530,7 +536,7 @@ func TestDetailCardElapsedReferenceTickCroppedBarPixels(t *testing.T) {
 	renderBarCrop := func(mode quotapool.DisplayMode, elapsed *float64, wantMeterLabel string) *image.RGBA {
 		tt := testkit.New(t, func() {
 			ui.Current().SetTheme(theme.Theme(true))
-			quotapool.DetailCard(quotapool.Pool{
+			quotapool.DetailCard(staticPool(quotapool.Pool{
 				ID:    "tick",
 				Label: "Tick",
 				Groups: []quotapool.Group{{
@@ -542,12 +548,11 @@ func TestDetailCardElapsedReferenceTickCroppedBarPixels(t *testing.T) {
 						Elapsed:   elapsed,
 					}},
 				}},
-			}, quotapool.DetailCardOptions{
-				Width:        300,
-				DisplayMode:  mode,
-				ReduceMotion: true,
+			}), quotapool.DetailCardOptions{
+				Width:       300,
+				DisplayMode: staticDisplayMode(mode),
 			})
-		}, testkit.WithSize(320, 160), testkit.WithoutTheme())
+		}, testkit.WithSize(320, 160), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 		node, ok := tt.AccessByRole(ui.RoleMeter, wantMeterLabel)
@@ -605,7 +610,6 @@ func TestRailStaleDisplayModeCallbackIgnoredAfterHostSwitchOrDismiss(t *testing.
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			quotapool.Rail(&state, pools, quotapool.RailOptions{
-				ReduceMotion: true,
 				OnDisplayModeChange: func(quotapool.DisplayMode) {
 					calls++
 				},
@@ -613,7 +617,7 @@ func TestRailStaleDisplayModeCallbackIgnoredAfterHostSwitchOrDismiss(t *testing.
 			ui.Box().Style(s.Grow(1), s.Height(s.Fill))
 		})
 
-	}, testkit.WithSize(640, 480), testkit.WithoutTheme())
+	}, testkit.WithSize(640, 480), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	state.Open("aurora")
 	tt.Frame()
@@ -654,13 +658,12 @@ func TestRailBrowseImmediatelyAndDebounceRefresh(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			quotapool.Rail(&state, samplePools(), quotapool.RailOptions{
-				ReduceMotion: true,
 				OnRefresh:    func(pool quotapool.Pool) { refreshes = append(refreshes, pool.ID) },
 				OnOpenChange: func(id string, _ bool) { changes = append(changes, id) },
 			})
 			ui.Box().Style(s.Grow(1), s.Height(s.Fill))
 		})
-	}, testkit.WithSize(640, 480), testkit.WithoutTheme())
+	}, testkit.WithSize(640, 480), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	for _, label := range []string{"Aurora", "Beacon", "Canyon"} {
@@ -737,12 +740,11 @@ func TestRailHiddenRouteCancelsRefreshAtDeadline(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Hidden(hidden).Children(func() {
 			quotapool.Rail(&state, pools, quotapool.RailOptions{
-				ReduceMotion: true,
-				OnRefresh:    func(pool quotapool.Pool) { refreshes = append(refreshes, pool.ID) },
+				OnRefresh: func(pool quotapool.Pool) { refreshes = append(refreshes, pool.ID) },
 			})
 			ui.Box().Style(s.Grow(1), s.Height(s.Fill))
 		})
-	}, testkit.WithSize(640, 480), testkit.WithoutTheme())
+	}, testkit.WithSize(640, 480), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	if err := tt.Click("Aurora"); err != nil {
 		t.Fatal(err)
 	}
@@ -766,12 +768,11 @@ func TestRailBrowseGapRefreshAndDelayedClose(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			quotapool.Rail(&state, samplePools(), quotapool.RailOptions{
-				ReduceMotion: true,
-				OnRefresh:    func(quotapool.Pool) { refreshes++ },
+				OnRefresh: func(quotapool.Pool) { refreshes++ },
 			})
 			ui.Box().Style(s.Grow(1), s.Height(s.Fill))
 		})
-	}, testkit.WithSize(220, 360), testkit.WithoutTheme())
+	}, testkit.WithSize(220, 360), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	if err := tt.Click("Aurora"); err != nil {
 		t.Fatal(err)
@@ -857,12 +858,11 @@ func TestRailKeyboardFocusHoldsCardAndEscapeRestoresTrigger(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			quotapool.Rail(&state, samplePools(), quotapool.RailOptions{
-				ReduceMotion: true,
-				OnRefresh:    func(quotapool.Pool) {},
+				OnRefresh: func(quotapool.Pool) {},
 			})
 			ui.Box().Style(s.Grow(1), s.Height(s.Fill))
 		})
-	}, testkit.WithSize(640, 480), testkit.WithoutTheme())
+	}, testkit.WithSize(640, 480), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.MoveTo(ui.Point{X: 450, Y: 270})
 	tt.Key(0, ui.KeyTab)
@@ -898,13 +898,21 @@ func TestRailClickPinHoverToggleAndEscape(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background)).Children(func() {
-			quotapool.Rail(&state, pools, quotapool.RailOptions{
-				VariantFunc:     variant.Get,
-				AlignBottom:     true,
-				OpenOnHoverFunc: openOnHover.Get,
-				OnOpenChange: func(id string, pinned bool) {
-					lastID, lastPinned = id, pinned
-				},
+			ui.DynamicOn(func() [2]int {
+				hoverBit := 0
+				if openOnHover.Get() {
+					hoverBit = 1
+				}
+				return [2]int{int(variant.Get()), hoverBit}
+			}, func(cfg [2]int) {
+				quotapool.Rail(&state, pools, quotapool.RailOptions{
+					Variant:     quotapool.Variant(cfg[0]),
+					AlignBottom: true,
+					OpenOnHover: cfg[1] != 0,
+					OnOpenChange: func(id string, pinned bool) {
+						lastID, lastPinned = id, pinned
+					},
+				})
 			})
 			ui.Box().Style(s.Grow(1), s.Height(s.Fill)).Label("Workspace canvas")
 		})
@@ -948,6 +956,7 @@ func TestRailClickPinHoverToggleAndEscape(t *testing.T) {
 	// Enable OpenOnHover: hover opens an unpinned preview after a dwell.
 	openOnHover.Set(true)
 	variant.Set(quotapool.VariantSubmergedLogo)
+	tt.Frame()
 	hoverButton(t, tt, "Aurora")
 	tt.Advance(220 * time.Millisecond)
 	if state.OpenID() != "aurora" || state.Pinned() {
@@ -1057,13 +1066,12 @@ func TestRailEscapeClosesHoverPreviewWithVisibleTooltip(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			quotapool.Rail(&state, pools, quotapool.RailOptions{
-				OpenOnHover:  true,
-				ReduceMotion: true,
-				OnRefresh:    func(quotapool.Pool) {},
+				OpenOnHover: true,
+				OnRefresh:   func(quotapool.Pool) {},
 			})
 			ui.Box().Style(s.Grow(1), s.Height(s.Fill))
 		})
-	}, testkit.WithSize(640, 480), testkit.WithoutTheme())
+	}, testkit.WithSize(640, 480), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	hoverButton(t, tt, "Beacon")
 	tt.Advance(210 * time.Millisecond)
@@ -1104,11 +1112,13 @@ func TestRailLifecycleDisabledAncestorUnmountAndStateSwap(t *testing.T) {
 		}
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Disabled(ancestorDisabled).Style(s.Background(s.Palette.Background)).Children(func() {
 			ui.Show(mounted, func() {
-				quotapool.Rail(nil, viewPools, quotapool.RailOptions{StateFunc: activeState.Get,
-					AlignBottom: true,
-					OnRefresh: func(p quotapool.Pool) {
-						refreshCalls++
-					},
+				ui.DynamicOn(activeState.Get, func(st *quotapool.RailState) {
+					quotapool.Rail(st, viewPools, quotapool.RailOptions{
+						AlignBottom: true,
+						OnRefresh: func(p quotapool.Pool) {
+							refreshCalls++
+						},
+					})
 				})
 			})
 			ui.Box().Style(s.Grow(1), s.Height(s.Fill)).Label("Canvas")
@@ -1788,9 +1798,9 @@ func TestRailPopoverTracksClickedPoolInTallTwelvePoolRail(t *testing.T) {
 func TestIndicatorDefaultVariantAndHidePercentOption(t *testing.T) {
 	// Zero-value Variant defaults to VariantSubmergedLogo (no center numeral).
 	ttDefault := testkit.New(t, func() {
-		quotapool.Indicator(quotapool.Pool{
+		quotapool.Indicator(staticPool(quotapool.Pool{
 			ID: "aurora", Label: "Aurora", Icon: icons.Sun(), Primary: 75,
-		}, quotapool.IndicatorOptions{Size: 36})
+		}), quotapool.IndicatorOptions{Size: 36})
 	}, testkit.WithSize(120, 120), testkit.WithoutTheme())
 	if ttDefault.HasText("75%") {
 		t.Fatal("default Variant should be VariantSubmergedLogo without center percentage")
@@ -1798,9 +1808,9 @@ func TestIndicatorDefaultVariantAndHidePercentOption(t *testing.T) {
 
 	// VariantCornerBadge with HidePercent: true suppresses the center percentage.
 	ttHidden := testkit.New(t, func() {
-		quotapool.Indicator(quotapool.Pool{
+		quotapool.Indicator(staticPool(quotapool.Pool{
 			ID: "beacon", Label: "Beacon", Icon: icons.Globe(), Primary: 75,
-		}, quotapool.IndicatorOptions{
+		}), quotapool.IndicatorOptions{
 			Variant:     quotapool.VariantCornerBadge,
 			HidePercent: true,
 			Size:        36,
@@ -1814,10 +1824,10 @@ func TestIndicatorDefaultVariantAndHidePercentOption(t *testing.T) {
 func TestIndicatorDisabledAccessibleAndBlocksInteraction(t *testing.T) {
 	t.Run("non-interactive-meter", func(t *testing.T) {
 		tt := testkit.New(t, func() {
-			quotapool.Indicator(quotapool.Pool{
+			quotapool.Indicator(staticPool(quotapool.Pool{
 				ID: "estuary", Label: "Estuary", Primary: 64,
-			}, quotapool.IndicatorOptions{Size: 36, Disabled: true, ReduceMotion: true})
-		}, testkit.WithSize(120, 120), testkit.WithoutTheme())
+			}), quotapool.IndicatorOptions{Size: 36}).Disabled(true)
+		}, testkit.WithSize(120, 120), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 		tt.Frame()
 		meter, ok := tt.AccessByRole(ui.RoleMeter, "Estuary")
 		if !ok {
@@ -1831,16 +1841,14 @@ func TestIndicatorDisabledAccessibleAndBlocksInteraction(t *testing.T) {
 	t.Run("interactive-blocks-pointer-and-keyboard", func(t *testing.T) {
 		clicks := 0
 		tt := testkit.New(t, func() {
-			quotapool.Indicator(quotapool.Pool{
+			quotapool.Indicator(staticPool(quotapool.Pool{
 				ID: "beacon", Label: "Beacon", Primary: 52,
-			}, quotapool.IndicatorOptions{
-				Size:         36,
-				Interactive:  true,
-				Disabled:     true,
-				ReduceMotion: true,
-				OnClick:      func() { clicks++ },
-			})
-		}, testkit.WithSize(120, 120), testkit.WithoutTheme())
+			}), quotapool.IndicatorOptions{
+				Size:        36,
+				Interactive: true,
+				OnClick:     func() { clicks++ },
+			}).Disabled(true)
+		}, testkit.WithSize(120, 120), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 		tt.Frame()
 		btn, ok := tt.AccessByRole(ui.RoleButton, "Beacon")
 		if !ok {

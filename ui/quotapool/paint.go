@@ -9,7 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// semanticToneSpec resolves V3 semantic tokens for a quota health tier:
+// semanticToneSpec resolves semantic tokens for a quota health tier:
 // exception-based quiet Neutral tokens for healthy reserves (or WCAG-verified
 // ToneFromSeed when a custom brand tint is supplied), reserving Warning amber
 // and Danger coral for alert thresholds.
@@ -109,11 +109,15 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, colors poolColo
 	innerRect := fromCoreRect(g.InnerRect)
 	ringRect := fromCoreRect(g.RingRect)
 
+	paintCycleRing(p, g, ringRect, params, colors, paths)
+	hasWave := paintLiquidBasin(p, g, innerRect, params, colors, paths)
+	paintPoolForeground(p, g, innerRect, params, colors, paths, hasWave)
+}
+
+func paintCycleRing(p *ui.Painter, g metercore.PoolGeometry, ringRect ui.Rect, params poolPaintParams, colors poolColors, paths *wavePaths) {
 	priTone := colors.primary
-	customPrimary := params.primaryTier == metercore.HealthNormal && params.color.A > 0
 	customSecondary := params.secondaryTier == metercore.HealthNormal && params.secondaryColor.A > 0
 
-	// 1. Outer cycle ring (or quiet hairline rim for single-pool subscriptions).
 	trackColor := colors.borderSubtle
 	if colors.black {
 		trackColor = colors.borderHairline
@@ -167,8 +171,12 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, colors poolColo
 			p.Border(ringRect, rimColor, rimStroke, (g.Side-1)/2)
 		}
 	}
+}
 
-	// 2. Recessed smoked-glass interior basin + translucent liquid water layers.
+func paintLiquidBasin(p *ui.Painter, g metercore.PoolGeometry, innerRect ui.Rect, params poolPaintParams, colors poolColors, paths *wavePaths) bool {
+	priTone := colors.primary
+	customPrimary := params.primaryTier == metercore.HealthNormal && params.color.A > 0
+
 	basinBg := colors.surfaceInset
 	if params.selected {
 		basinBg = priTone.Surface
@@ -179,12 +187,10 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, colors poolColo
 	frontWave.Reset()
 	backWave.Reset()
 	crest.Reset()
-	hasWave := false
 	if params.primaryTier != metercore.HealthUnknown && params.primaryFrac > 0.001 {
 		visualFrac, partial := metercore.VisualLiquidFraction(params.primaryFrac)
 		dynAmp := metercore.WaveAmplitude(g.InnerR, visualFrac, params.waveEnergy)
 
-		hasWave = true
 		if partial {
 			var samples [metercore.WaveSampleCount][2]float32
 			metercore.SampleWave(&samples, g.InnerRect, visualFrac, params.wavePhase+2.15, dynAmp*0.80)
@@ -250,14 +256,19 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, colors poolColo
 				p.StrokePath(crest, crestStroke, crestColor)
 			}
 		})
-	} else if params.primaryTier == metercore.HealthDanger && params.primaryFrac <= 0.001 {
+		return true
+	}
+	if params.primaryTier == metercore.HealthDanger && params.primaryFrac <= 0.001 {
 		p.Clip(innerRect, g.InnerR, func() {
 			p.Fill(ui.Rect{X: innerRect.X, Y: innerRect.Y + innerRect.H - g.DepletedBarH, W: innerRect.W, H: g.DepletedBarH}, priTone.Mark, 0)
 		})
 		p.Border(innerRect, priTone.Border, 0.9, g.InnerR)
 	}
+	return false
+}
 
-	// 3. Centered brand mark with crisp wet/dry dual-tone cut along the wave.
+func paintPoolForeground(p *ui.Painter, g metercore.PoolGeometry, innerRect ui.Rect, params poolPaintParams, colors poolColors, paths *wavePaths, hasWave bool) {
+	priTone := colors.primary
 	if params.variant == VariantSubmergedLogo && params.icon != nil {
 		iconRect := fromCoreRect(g.LogoIconRect)
 		aboveColor := colors.disabledIcon
@@ -271,14 +282,13 @@ func paintPool(p *ui.Painter, r ui.Rect, params poolPaintParams, colors poolColo
 		p.Clip(innerRect, g.InnerR, func() {
 			p.Icon(params.icon, iconRect, aboveColor)
 			if hasWave {
-				p.ClipPath(frontWave, func() {
+				p.ClipPath(&paths.front, func() {
 					p.Icon(params.icon, iconRect, belowColor)
 				})
 			}
 		})
 	}
 
-	// 4. Upper-right provider corner badge sitting inside the reserved arc gap.
 	if g.HasCornerBadge {
 		p.Fill(fromCoreRect(g.BadgeHaloRect), colors.surfaceCanvas, g.BadgeHaloR)
 		badgeRect := fromCoreRect(g.BadgeRect)

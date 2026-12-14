@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
@@ -104,7 +105,7 @@ func TestOverviewThemesAndLocales(t *testing.T) {
 				data := sampleOverviewData()
 				tt := panelTester(t, func() {
 					theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
-					threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+					threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{})
 				}, 340, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 				tt.SetLocale(locale)
 				tt.Frame()
@@ -125,9 +126,8 @@ func TestOverviewViewportAutoFitAndHandover(t *testing.T) {
 	data := sampleOverviewData()
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(&state, data, threadpanel.OverviewOptions{
-			FitViewport:  true,
-			ReduceMotion: true,
+		threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{
+			FitViewport: true,
 		})
 	}, 340, 830, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("zh-Hans")
@@ -194,8 +194,7 @@ func TestOverviewDrillDownCallbacksAndAlignment(t *testing.T) {
 	var openedArtifact string
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(&state, data, threadpanel.OverviewOptions{
-			ReduceMotion:        true,
+		threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{
 			OnOpenCollaboration: func() { opened = append(opened, "collaboration") },
 			OnOpenGit:           func() { opened = append(opened, "git") },
 			OnOpenChanges:       func() { opened = append(opened, "changes") },
@@ -271,7 +270,7 @@ func TestOverviewArtifactPopoverAndCollaboratorReveal(t *testing.T) {
 	data := sampleOverviewData()
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+		threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{})
 	}, 420, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -303,16 +302,13 @@ func TestOverviewStaleArtifactRevisionPopoverPruningCyclesAndOptionalBudget(t *t
 	var openedVer string
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(&state, threadpanel.OverviewData{}, threadpanel.OverviewOptions{Snapshot: func() (threadpanel.OverviewData, threadpanel.OverviewOptions) {
-			return data, threadpanel.OverviewOptions{
-				ReduceMotion: true,
-				OnOpenArtifact: func(id, ver string) {
-					if id == "specification" {
-						openedVer = ver
-					}
-				},
-			}
-		}})
+		threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{
+			OnOpenArtifact: func(id, ver string) {
+				if id == "specification" {
+					openedVer = ver
+				}
+			},
+		})
 	}, 420, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -361,12 +357,9 @@ func TestOverviewStaleArtifactRevisionPopoverPruningCyclesAndOptionalBudget(t *t
 	fitData := sampleOverviewData()
 	fitTT := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(&fitState, threadpanel.OverviewData{}, threadpanel.OverviewOptions{Snapshot: func() (threadpanel.OverviewData, threadpanel.OverviewOptions) {
-			return fitData, threadpanel.OverviewOptions{
-				FitViewport:  true,
-				ReduceMotion: true,
-			}
-		}})
+		threadpanel.Overview(&fitState, ui.NewSignal(&fitData), threadpanel.OverviewOptions{
+			FitViewport: true,
+		})
 	}, 340, 1010, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	fitTT.SetLocale("en")
 	fitTT.Frame()
@@ -401,13 +394,10 @@ func TestOverviewTrailingGitDividerOnlyWhenArtifactsPresent(t *testing.T) {
 		tt := panelTester(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(theme.TokensOf().Peek().Surface.Canvas)).Children(func() {
-				threadpanel.Overview(&state, threadpanel.OverviewData{}, threadpanel.OverviewOptions{Snapshot: func() (threadpanel.OverviewData, threadpanel.OverviewOptions) {
-					return data, threadpanel.OverviewOptions{
-						FitViewport:     true,
-						ReduceMotion:    true,
-						OnOpenArtifacts: onOpenArtifacts,
-					}
-				}})
+				threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{
+					FitViewport:     true,
+					OnOpenArtifacts: onOpenArtifacts,
+				})
 			})
 		}, 340, 830, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
@@ -461,7 +451,7 @@ func TestOverviewMetadataLabelWidthMeasuredForLocales(t *testing.T) {
 		data := sampleOverviewData()
 		tt := panelTester(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+			threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{})
 		}, 380, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale(locale)
 		tt.Frame()
@@ -528,7 +518,7 @@ func TestOverviewNarrowPanelWrapsLongMetadataLabels(t *testing.T) {
 				data := sampleOverviewData()
 				tt := panelTester(t, func() {
 					theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-					threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+					threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{})
 				}, float32(panelW), 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 				tt.SetLocale(locale)
 				tt.Frame()
@@ -562,7 +552,7 @@ func TestOverviewArtifactDetailsPopoverScrollsInShortWindowAndReturnsFocus(t *te
 	}
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+		threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{})
 	}, 400, 180, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -652,7 +642,7 @@ func TestOverviewGitFileDirReplacementNoPanicAndTrailingIsolated(t *testing.T) {
 			}
 			tt := panelTester(t, func() {
 				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-				threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+				threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{})
 			}, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale("en")
 			tt.Frame()
@@ -718,12 +708,9 @@ func TestOverviewFileTreeRootPathAndRepoSwitchIsolation(t *testing.T) {
 	var selectedPaths []string
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(&state, threadpanel.OverviewData{}, threadpanel.OverviewOptions{Snapshot: func() (threadpanel.OverviewData, threadpanel.OverviewOptions) {
-			return data, threadpanel.OverviewOptions{
-				ReduceMotion: true,
-				OnSelectFile: func(p string) { selectedPaths = append(selectedPaths, p) },
-			}
-		}})
+		threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{
+			OnSelectFile: func(p string) { selectedPaths = append(selectedPaths, p) },
+		})
 	}, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -808,9 +795,7 @@ func TestOverviewUncommittedTreeRetiredAcrossEmptyRepoRoundTrip(t *testing.T) {
 	}
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(&state, threadpanel.OverviewData{}, threadpanel.OverviewOptions{Snapshot: func() (threadpanel.OverviewData, threadpanel.OverviewOptions) {
-			return data, threadpanel.OverviewOptions{ReduceMotion: true}
-		}})
+		threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{})
 	}, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -883,7 +868,7 @@ func TestOverviewGitPathPreservesLiteralBackslashFilename(t *testing.T) {
 	}
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+		threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{})
 	}, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -924,7 +909,8 @@ func TestOverviewExplicitReduceMotionSectionsToggleInstantly(t *testing.T) {
 	tt := panelTester(t, func() {
 		builds++
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+		motion.Adopt(motion.Policy{ReduceMotion: true})
+		threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{})
 	}, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -996,7 +982,7 @@ func TestOverviewCollaborationSlimRowsAndHoverCard(t *testing.T) {
 
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+		threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{})
 	}, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -1059,9 +1045,9 @@ func TestOverviewArtifactOutsideClickKeepsTargetFocus(t *testing.T) {
 	tt := panelTester(t, func() {
 		ui.Column().Style(s.Size(s.Fill)).Children(func() {
 			ui.Button("Outside").OnClick(func() { clicks++ })
-			threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+			threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{})
 		})
-	}, 440, 540)
+	}, 440, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
 	if err := tt.Click("Artifact details: Review specification"); err != nil {
@@ -1087,7 +1073,7 @@ func TestOverviewVisibilityDoesNotReplayExpandedGroups(t *testing.T) {
 		{ID: "child", Title: "Child", ParentID: "parent", Tone: status.SessionIdle},
 	}}
 	tt := panelTester(t, func() {
-		threadpanel.Overview(&state, data, threadpanel.OverviewOptions{})
+		threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{})
 	}, 440, 540)
 	tt.Advance(time.Second)
 	if !tt.HasText("Child") || tt.Animating() {

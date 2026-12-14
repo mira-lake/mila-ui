@@ -70,19 +70,22 @@ func gptExecutionSpeedModes() []composer.ExecutionSpeedMode {
 	}
 }
 
-func (d *modelSelectorSessionDemo) executionOptions(locale string) composer.ExecutionOptions {
+func (d *modelSelectorSessionDemo) executionOptions(locale string, customLevel, showPerm bool) composer.ExecutionOptions {
 	opts := d.composerExecutionSettings.options(locale, func(field, label, value string) {
 		d.LastAction, d.LastDetail = field, executionChangeFeedback(locale, label, value)
 	})
-	if d.LevelSlotKey.Get() == "custom" {
-		custom := slices.Clone(opts.Models)
-		for i := range custom {
-			custom[i].RenderLevel = nil
+	if customLevel {
+		baseModels := opts.Models
+		opts.Models = func() []composer.ExecutionModel {
+			custom := slices.Clone(baseModels())
+			for i := range custom {
+				custom[i].RenderLevel = nil
+			}
+			return custom
 		}
-		opts.Models = custom
-		opts.LevelView = renderDemoCustomLevelSlot(locale)
+		opts.RenderLevel = renderDemoCustomLevelSlot(locale)
 	}
-	opts.ShowPermissionInTrigger = d.ShowPermInTrigger
+	opts.ShowPermissionInTrigger = showPerm
 	return opts
 }
 
@@ -107,7 +110,17 @@ func renderModelSelectorSession(d *modelSelectorSessionDemo, compactPreview bool
 	c := ui.Current()
 	locale := c.Locale()
 	d.seed()
-	execOpts := composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions { return d.executionOptions(locale) }}
+	type selectorCfg struct {
+		customLevel bool
+		showPerm    bool
+	}
+	readCfg := func() selectorCfg {
+		d.selection.Get()
+		return selectorCfg{
+			customLevel: d.LevelSlotKey.Get() == "custom",
+			showPerm:    d.ShowPermInTrigger,
+		}
+	}
 
 	if compactPreview {
 		ui.Column().Key("model-selector-session-preview").Style(style.Width(style.Fill), style.Align(style.Center), style.Gap(10)).Children(func() {
@@ -116,7 +129,9 @@ func renderModelSelectorSession(d *modelSelectorSessionDemo, compactPreview bool
 					ui.Text(modelSelectorCopy(locale, "PreviewTrigger")).
 						Style(style.Grow(1), style.MinWidth(0), style.FontSize(11.5), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 
-					composer.ExecutionPicker(&d.Trigger, execOpts).Key("preview-trigger")
+					ui.DynamicOn(readCfg, func(cfg selectorCfg) {
+						composer.ExecutionPicker(&d.Trigger, d.executionOptions(locale, cfg.customLevel, cfg.showPerm)).Key("preview-trigger")
+					})
 				})
 
 			// Show lightweight mutually-exclusive speed toggles synced with the picker.
@@ -127,7 +142,7 @@ func renderModelSelectorSession(d *modelSelectorSessionDemo, compactPreview bool
 					func() string { d.selection.Get(); return d.Speed },
 					func() bool { d.effortChange.Get(); return d.Effort == "ultra" },
 					func() bool { d.selection.Get(); return d.Speed == "" },
-					func(id string) { d.executionOptions(locale).OnSpeedChange(id) },
+					func(id string) { d.executionOptions(locale, false, false).OnSpeedChange(id) },
 				)
 			})
 		})
@@ -148,12 +163,22 @@ func renderModelSelectorSession(d *modelSelectorSessionDemo, compactPreview bool
 				ui.Text(composerToolbarCopy(locale, "ExecTriggerLabel")).
 					Style(style.Grow(1), style.MinWidth(0), composerCaptionSize(), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 
-				composer.ExecutionPicker(&d.Trigger, execOpts).Key("standalone-trigger")
+				ui.DynamicOn(readCfg, func(cfg selectorCfg) {
+					composer.ExecutionPicker(&d.Trigger, d.executionOptions(locale, cfg.customLevel, cfg.showPerm)).Key("standalone-trigger")
+				})
 			})
 
 		// Direct expanded standalone ExecutionPanel for immediate inspection & interaction.
 
-		ui.DynamicOn(panelW, func(width float32) { composer.ExecutionPanel(&d.Panel, execOpts, width).Key("standalone-panel") })
+		type panelCfg struct {
+			selectorCfg
+			width float32
+		}
+		ui.DynamicOn(func() panelCfg {
+			return panelCfg{selectorCfg: readCfg(), width: panelW()}
+		}, func(cfg panelCfg) {
+			composer.ExecutionPanel(&d.Panel, d.executionOptions(locale, cfg.customLevel, cfg.showPerm), cfg.width).Key("standalone-panel")
+		})
 	})
 }
 
@@ -171,24 +196,20 @@ models := []composer.ExecutionModel{{
 }}
 
 composer.ExecutionPicker(&execState, composer.ExecutionOptions{
-	OptionsFunc: func() composer.ExecutionOptions {
-		return composer.ExecutionOptions{
-			Providers:          providers,   // vertical icon rail + ★ Favorites + overflow fade
-			ProviderID:         providerID.Get(),
-			OnProviderChange:   setProvider,
-			Models:             models,
-			ModelID:            modelID.Get(),
-			OnModelChange:      setModel,
-			OnToggleFavorite:   toggleFav,
-			EffortFunc:         effortID.Get,
-			OnEffortChange:     setEffort,
-			Speed:              speedID.Get(),     // "standard" | "fast" | "ultrafast"
-			OnSpeedChange:      setSpeed,
-			Permissions:        permissions, // <=3 segmented bar; 4+ auto 2x2 radio grid
-			PermissionID:       permID.Get(),
-			OnPermissionChange: setPerm,
-		}
-	},
+	Providers:          func() []composer.ExecutionProvider { return providers }, // vertical icon rail + ★ Favorites + overflow fade
+	ProviderID:         providerID.Get,
+	OnProviderChange:   setProvider,
+	Models:             func() []composer.ExecutionModel { return models },
+	ModelID:            modelID.Get,
+	OnModelChange:      setModel,
+	OnToggleFavorite:   toggleFav,
+	Effort:             effortID.Get,
+	OnEffortChange:     setEffort,
+	Speed:              speedID.Get, // "standard" | "fast" | "ultrafast"
+	OnSpeedChange:      setSpeed,
+	Permissions:        func() []composer.ExecutionPermission { return permissions }, // <=3 segmented bar; 4+ auto 2x2 radio grid
+	PermissionID:       permID.Get,
+	OnPermissionChange: setPerm,
 })`
 }
 

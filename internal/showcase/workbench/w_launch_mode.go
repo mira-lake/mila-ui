@@ -66,27 +66,26 @@ func (m launchModeControl) render(locale string, reduced bool, changed func(mode
 	})
 }
 
-func (m launchModeControl) prompt(locale string, reduced bool) composer.Options {
-	mode := m.selected.Get()
-	opts := composer.Options{
-		Label:              wbText(locale, "新会话输入框", "New session prompt"),
+func (m launchModeControl) prompt(locale string) composer.Options {
+	isChat := func() bool { return m.selected.Get() == launchModeChat }
+	return composer.Options{
+		Label: wbProp(locale, "新会话输入框", "New session prompt"),
+		Placeholder: func() string {
+			if m.selected.Get() == launchModeChat {
+				return wbText(locale, "输入首条消息，或按 @ 引用文件、/ 调用命令…", "Type your first message, or use @ for files and / for commands…")
+			}
+			if m.kind.Get() == launchCLIKindShell {
+				return wbText(locale, "输入首条终端命令，或直接按 Enter 进入 Shell…", "Enter an initial shell command, or press Enter to open shell…")
+			}
+			return wbText(locale, "输入首条指令，或直接按 Enter 启动 CLI…", "Enter an initial command, or press Enter to launch CLI…")
+		},
 		SubmitShortcut:     composer.SubmitEnter,
 		SendModeVisibility: composer.SendModeHidden,
 		MinLines:           2,
 		MaxLines:           6,
 		DisableExpand:      true,
-		AllowEmptySubmit:   mode == launchModeCLI,
-		ReduceMotion:       reduced,
+		AllowEmptySubmit:   func() bool { return m.selected.Get() == launchModeCLI },
+		Dock:               composer.DockOptions{ShowReferences: isChat},
+		Attachments:        composer.AttachmentOptions{Enabled: isChat, InlineAnchors: isChat},
 	}
-	switch {
-	case mode == launchModeChat:
-		opts.Placeholder = wbText(locale, "输入首条消息，或按 @ 引用文件、/ 调用命令…", "Type your first message, or use @ for files and / for commands…")
-		opts.Dock.ShowReferences = true
-		opts.Attachments = composer.AttachmentOptions{Enabled: true, InlineAnchors: true}
-	case m.kind.Get() == launchCLIKindShell:
-		opts.Placeholder = wbText(locale, "输入首条终端命令，或直接按 Enter 进入 Shell…", "Enter an initial shell command, or press Enter to open shell…")
-	default:
-		opts.Placeholder = wbText(locale, "输入首条指令，或直接按 Enter 启动 CLI…", "Enter an initial command, or press Enter to launch CLI…")
-	}
-	return opts
 }

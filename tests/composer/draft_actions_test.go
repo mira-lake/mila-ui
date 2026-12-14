@@ -10,6 +10,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestSlotSwitchAndSubmitBetweenBuilds(t *testing.T) {
@@ -45,7 +46,7 @@ func TestSlotSwitchAndSubmitBetweenBuilds(t *testing.T) {
 			}
 			var sent []composer.SubmitEvent
 			f.opts.OnSubmit = func(e composer.SubmitEvent) { sent = append(sent, e) }
-			f.publish()
+			f.remount()
 			click(t, f.Harness, "Message composer")
 			f.Type("outgoing")
 			f.Key(0, ui.KeyHome)
@@ -79,7 +80,7 @@ func TestRepeatedSlotSwitchInOneBatch(t *testing.T) {
 	f.state.SelectDraftSlot(1)
 	f.state.ReplaceDraft("other")
 	f.state.SelectDraftSlot(0)
-	f.publish()
+	f.remount()
 	click(t, f.Harness, "Message composer")
 	f.Type("home")
 	f.batch(func() { f.Key(ui.Alt, ui.KeyDown) }, func() { f.Key(ui.Alt, ui.KeyDown) }, func() { f.Key(ui.Cmd, ui.KeyZ) }, func() { f.Key(ui.Cmd, ui.KeyEnter) })
@@ -93,7 +94,7 @@ func insertFileAndPaste(t *testing.T, f *completionInputTest) *dropzone.State {
 	files := dropzone.NewState()
 	t.Cleanup(files.Close)
 	files.Replace([]dropzone.Item{{ID: "file", Name: "notes.txt", Data: []byte("file contents")}})
-	f.opts.Attachments = composer.AttachmentOptions{Enabled: true, Files: files, InlineAnchors: true}
+	f.opts.Attachments = composer.AttachmentOptions{Enabled: prop.True, Files: files, InlineAnchors: prop.True}
 	sn := f.state.AddPastedSnippet("paste contents")
 	if !f.state.InsertAttachmentAnchor("file", "file", "notes.txt", "[File]", "File", -1, -1) ||
 		!f.state.InsertAttachmentAnchor(sn.ID, "paste", "notes", "[Paste]", "Paste", -1, -1) {
@@ -125,7 +126,7 @@ func TestActionSnapshotsPruneDroppedAnchors(t *testing.T) {
 			}
 			changes := 0
 			f.opts.Attachments.OnAttachmentsChange = func() { changes++ }
-			f.publish()
+			f.remount()
 			click(t, f.Harness, "Message composer")
 			f.Key(ui.Cmd, ui.KeyA)
 			changes = 0
@@ -207,7 +208,7 @@ func TestPruneObserverTakesOverDraftAction(t *testing.T) {
 				}
 				files.Replace([]dropzone.Item{{ID: "second", Name: "new.txt"}})
 			}
-			f.publish()
+			f.remount()
 			click(t, f.Harness, "Message composer")
 			f.Key(ui.Cmd, ui.KeyA)
 			armed = true
@@ -239,7 +240,7 @@ func TestDirectEditBeforeDraftSnapshot(t *testing.T) {
 				t.Fatal("checkout failed")
 			}
 			files := insertFileAndPaste(t, f)
-			f.publish()
+			f.remount()
 			s.Text = "replacement"
 			switch action {
 			case "select slot":
@@ -268,12 +269,12 @@ func TestSurvivingAndUnanchoredAttachmentsRemainSendable(t *testing.T) {
 	s := &f.state
 	s.InsertAttachmentAnchor("file", "file", "copy", "[Again]", "Again", -1, -1)
 	s.AddPastedSnippet("plain card")
-	f.publish()
+	f.remount()
 	var sent []composer.SubmitEvent
 	f.opts.OnSubmit = func(ev composer.SubmitEvent) { sent = append(sent, ev) }
 	// Only the last file occurrence and the card without an anchor survive.
 	s.Text = " [Again]"
-	f.publish()
+	f.remount()
 	click(t, f.Harness, "Message composer")
 	f.Key(ui.Cmd, ui.KeyEnter)
 	if files.Len() != 1 || len(sent) != 1 || len(sent[0].References) != 1 || len(sent[0].Attachments) != 1 || len(sent[0].PastedSnippets) != 1 || sent[0].PastedSnippets[0].Text != "plain card" {
@@ -313,7 +314,7 @@ func TestRestoredAnchorReplacesDifferentIDAtSameReferenceCount(t *testing.T) {
 			s := &f.state
 			files := dropzone.NewState()
 			t.Cleanup(files.Close)
-			f.opts.Attachments = composer.AttachmentOptions{Enabled: true, Files: files}
+			f.opts.Attachments = composer.AttachmentOptions{Enabled: prop.True, Files: files}
 			prefix := strings.Repeat("@x ", otherRefs)
 			initial := prefix + "[A]"
 			refs := make([]composer.Reference, 0, otherRefs+1)
@@ -324,7 +325,7 @@ func TestRestoredAnchorReplacesDifferentIDAtSameReferenceCount(t *testing.T) {
 			refs = append(refs, composer.Reference{ID: "a", Trigger: composer.TriggerAttachment,
 				Category: "file", Token: "[A]", RuneStart: len(prefix), RuneEnd: len(initial)})
 			s.ReplaceDraftWithReferences(initial, refs)
-			f.publish()
+			f.remount()
 			s.Text = prefix
 			f.publish()
 			// Reattach A, then bind the same position to B. Restoring the original
@@ -348,7 +349,7 @@ func TestRestoredAnchorReplacesDifferentIDAtSameReferenceCount(t *testing.T) {
 
 func TestPruneObserverProjectsReplacementBeforeNextSubmitKey(t *testing.T) {
 	f := newCompletionInputTest(t)
-	f.opts.Attachments.Enabled = true
+	f.opts.Attachments.Enabled = prop.True
 	sn := f.state.AddPastedSnippet("removed paste")
 	f.state.InsertAttachmentAnchor(sn.ID, "paste", "old", "[Paste]", "Paste", -1, -1)
 	calls := 0
@@ -358,7 +359,7 @@ func TestPruneObserverProjectsReplacementBeforeNextSubmitKey(t *testing.T) {
 	}
 	var sent []string
 	f.opts.OnSubmit = func(e composer.SubmitEvent) { sent = append(sent, e.Text) }
-	f.publish()
+	f.remount()
 	click(t, f.Harness, "Message composer")
 	f.Key(ui.Cmd, ui.KeyA)
 	submit := func() { f.Key(ui.Cmd, ui.KeyEnter) }

@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/backdrop"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -103,21 +104,18 @@ func (s *LaunchState) prepareExitOrigin() {
 // using ExitStyle, the entire launch surface dissolves softly upward in place
 // as an inert pass-through overlay and unmounts once faded, and SessionView
 // mounts immediately at full final canvas geometry while fading gently into
-// place so handoff completes with zero layout jump.
+// place so handoff completes with zero layout jump. Configure reduced motion
+// via theme.WithReducedMotion or motion.Adopt.
 type LaunchCanvasOptions struct {
-	// ActiveFunc overrides Active and observes the host session signal.
-	ActiveFunc func() bool
-	// ReduceMotionFunc overrides ReduceMotion.
-	ReduceMotionFunc func() bool
 	// Label sets the accessible region label. Empty defaults to "Launch canvas".
-	Label string
+	Label prop.Text
 
 	// Active controls whether the canvas is in its centered launch state (false)
 	// or active session state (true). Transitioning false -> true runs one
-	// finite full-canvas dissolve (or settles immediately under ReduceMotion)
+	// finite full-canvas dissolve (or settles immediately under reduced motion)
 	// and fires OnTransitionEnd once. Transitioning true -> false restores the
 	// resting launch canvas cleanly.
-	Active bool
+	Active prop.Bool
 
 	// Mode identifies the target session kind (LaunchModeChat or LaunchModeCLI).
 	// Both modes share the same unified full-canvas dissolve choreography into
@@ -141,10 +139,6 @@ type LaunchCanvasOptions struct {
 	// centered launch stack. The zero value defaults to
 	// [theme.SpaceSection, theme.SpaceSection, theme.SpaceSection, theme.SpaceSection].
 	DockPadding [4]float32
-
-	// ReduceMotion suppresses animated launch choreography in addition to window
-	// and system reduced-motion settings.
-	ReduceMotion bool
 
 	// Header renders optional top launch chrome above the centered stack (for
 	// example a subtle mode selector or close control).
@@ -174,8 +168,8 @@ type LaunchCanvasOptions struct {
 	SessionView func()
 
 	// OnTransitionEnd fires once after a false -> true Active transition settles
-	// (including immediately under ReduceMotion). It never fires when initially
-	// mounted with Active: true.
+	// (including immediately under reduced motion). It never fires when initially
+	// mounted with Active == true.
 	OnTransitionEnd func()
 }
 
@@ -191,26 +185,16 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 		panic("threadpanel: LaunchCanvas requires a non-nil *LaunchState")
 	}
 
-	label := o.Label
-	if label == "" {
-		label = "Launch canvas"
-	}
+	label := propTextOr(o.Label, "Launch canvas")
 	maxW := normalizeLaunchMaxWidth(o.MaxWidth)
 	pad := resolveLaunchPadding(o.DockPadding)
 	exitDur := backdropcore.NormalizeExitDuration(o.ExitDuration)
 	root := ui.Box().Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip)).Role(ui.RoleRegion).Label(label)
-	active := ui.NewMemo(func() bool {
-		if o.ActiveFunc != nil {
-			return o.ActiveFunc()
-		}
-		return o.Active
-	})
-	reduced := motion.Reduced(func() bool {
-		if o.ReduceMotionFunc != nil {
-			return o.ReduceMotionFunc()
-		}
-		return o.ReduceMotion
-	})
+	active := ui.NewMemo(func() bool { return prop.ReadBool(o.Active) })
+	reduced := motion.Reduced(false)
+	winActive := c.WindowActive()
+	winHidden := c.WindowHidden()
+	inView := root.InView(ui.InViewOptions{})
 	// The exit must settle during layout, before the frame is presented.
 	indicator, _ := paintutil.PassiveCanvas(root, paintutil.WatchDisabledStyle)
 	disabled := indicator.Size()
@@ -222,7 +206,7 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 	alive := true
 	finish := func() {
 		progress.Set(1)
-		if pending && !paintutil.DisabledNow(root, indicator) && active.Peek() && !c.WindowHidden().Peek() {
+		if pending && !paintutil.DisabledNow(root, indicator) && active.Peek() && !winHidden.Peek() {
 			pending = false
 			if o.OnTransitionEnd != nil {
 				o.OnTransitionEnd()
@@ -234,7 +218,7 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 			return false
 		}
 		v := float32(f.Now.Sub(started)) / float32(exitDur)
-		if v >= 1 || paintutil.DisabledNow(root, indicator) || reduced.Peek() || c.WindowHidden().Peek() {
+		if v >= 1 || paintutil.DisabledNow(root, indicator) || reduced.Peek() || winHidden.Peek() || !winActive.Peek() || !inView.Peek() {
 			finish()
 			return false
 		}
@@ -250,15 +234,49 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 	}
 	mount.Bind(state, func(s *LaunchState) { *s = LaunchState{} })
 	ui.OnCleanup(func() { alive = false; loop.Stop() })
-	type target struct{ active, instant, off, hidden bool }
-	readers.WatchSnapshot(func() target {
-		return target{active.Get(), reduced.Get(), disabled.Get().Width > 0, c.WindowHidden().Get()}
-	}, func(v, _ target) {
+
+	const (
+		launchBitActive    = 1 << 0
+		launchBitInstant   = 1 << 1
+		launchBitDisabled  = 1 << 2
+		launchBitHidden    = 1 << 3
+		launchBitWinActive = 1 << 4
+		launchBitInView    = 1 << 5
+	)
+	readers.WatchInt(func() int {
+		bits := 0
+		if active.Get() {
+			bits |= launchBitActive
+		}
+		if reduced.Get() {
+			bits |= launchBitInstant
+		}
+		if disabled.Get().Width > 0 {
+			bits |= launchBitDisabled
+		}
+		if winHidden.Get() {
+			bits |= launchBitHidden
+		}
+		if winActive.Get() {
+			bits |= launchBitWinActive
+		}
+		if inView.Get() {
+			bits |= launchBitInView
+		}
+		return bits
+	}, func(bits, _ int) {
+		isActive := bits&launchBitActive != 0
+		isInstant := bits&launchBitInstant != 0
+		isOff := bits&launchBitDisabled != 0
+		isHidden := bits&launchBitHidden != 0
+		isWinActive := bits&launchBitWinActive != 0
+		isInView := bits&launchBitInView != 0
+
 		initial := first
 		first = false
-		changed := wasActive != v.active
-		wasActive = v.active
-		if !v.active {
+		changed := wasActive != isActive
+		wasActive = isActive
+		if !isActive {
 			loop.Stop()
 			pending = false
 			progress.Set(0)
@@ -275,7 +293,7 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 			started = c.Now()
 			progress.Set(0)
 		}
-		if v.instant || v.off || v.hidden || c.Instant() || progress.Peek() >= 1 {
+		if isInstant || isOff || isHidden || !isWinActive || !isInView || c.Instant() || progress.Peek() >= 1 {
 			loop.Stop()
 			progress.Set(1)
 			if alive {
@@ -285,35 +303,53 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 			loop.Start()
 		}
 	})
-	root.DrawOver(func(_ *ui.Painter, r ui.Rect) { state.canvasRect = r })
+
 	return root.Children(func() {
-		theme.WithReducedMotion(reduced, func() {
-			backdrop.Hexagon(backdrop.HexagonOptions{
-				NoEdgeFade:   true,
-				Dismissed:    active.Get,
-				ExitStyle:    o.ExitStyle,
-				ExitOrigin:   func() ui.Point { return ui.Point{X: 0.5, Y: origin.Get()} },
-				ExitDuration: exitDur,
-			}, func() {
-				ui.Box().Key("launch-stage").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
-					if o.SessionView != nil {
-						ui.Show(active, func() {
-							alpha := func() float32 {
-								return launchEaseOutCubic(clampLaunch01((progress.Get() - launchSessionFadeFrom) / (launchSessionFadeTo - launchSessionFadeFrom)))
-							}
-							ui.Box().Key("launch-session-view").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0), ui.LiveOpacity(alpha), ui.LivePose(func() style.Transform { return style.Transform{Y: launchSessionSettle * (1 - alpha())} })).Children(o.SessionView)
-						})
-					}
-					alpha := func() float32 { return 1 - launchEaseOutCubic(clampLaunch01(progress.Get()/launchOutFadeEnd)) }
-					ui.Show(func() bool { return alpha() > launchAlphaCutoff }, func() { renderLaunchSurface(state, o, maxW, pad, active, alpha) })
-				})
-			}).Key("launch-backdrop")
-		}).Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
+		backdrop.Hexagon(backdrop.HexagonOptions{
+			NoEdgeFade:   true,
+			Dismissed:    active.Get,
+			ExitStyle:    o.ExitStyle,
+			ExitOrigin:   func() ui.Point { return ui.Point{X: 0.5, Y: origin.Get()} },
+			ExitDuration: exitDur,
+		}, func() {
+			stage := ui.Box().Key("launch-stage").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
+			stage.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+				if r.W > 0 && r.H > 0 {
+					state.canvasRect = r
+				}
+			})
+			stage.Children(func() {
+				if o.SessionView != nil {
+					ui.Show(active, func() {
+						alpha := func() float32 {
+							return launchEaseOutCubic(clampLaunch01((progress.Get() - launchSessionFadeFrom) / (launchSessionFadeTo - launchSessionFadeFrom)))
+						}
+						ui.Box().Key("launch-session-view").Style(
+							style.Size(style.Fill),
+							style.MinWidth(0),
+							style.MinHeight(0),
+							ui.LiveOpacity(alpha),
+							ui.LivePose(func() style.Transform { return style.Transform{Y: launchSessionSettle * (1 - alpha())} }),
+						).Children(o.SessionView)
+					})
+				}
+				alpha := func() float32 { return 1 - launchEaseOutCubic(clampLaunch01(progress.Get()/launchOutFadeEnd)) }
+				ui.Show(func() bool { return alpha() > launchAlphaCutoff }, func() { renderLaunchSurface(state, o, maxW, pad, active, alpha) })
+			})
+		}).Key("launch-backdrop")
 	})
 }
 
 func renderLaunchSurface(state *LaunchState, o LaunchCanvasOptions, maxW float32, pad [4]float32, active ui.Reader[bool], alpha func() float32) {
-	surface := ui.Box().Key("launch-surface").Style(style.Position(style.Absolute), style.Insets(0), style.ZIndex(2), style.MinWidth(0), style.MinHeight(0), ui.LiveOpacity(alpha), ui.LivePose(func() style.Transform { return style.Transform{Y: -launchDissolveLift * (1 - alpha())} })).IgnoreInput(active.Get).AccessHidden(active.Get)
+	surface := ui.Box().Key("launch-surface").Style(
+		style.Position(style.Absolute),
+		style.Insets(0),
+		style.ZIndex(2),
+		style.MinWidth(0),
+		style.MinHeight(0),
+		ui.LiveOpacity(alpha),
+		ui.LivePose(func() style.Transform { return style.Transform{Y: -launchDissolveLift * (1 - alpha())} }),
+	).IgnoreInput(active.Get).AccessHidden(active.Get)
 	surface.Children(func() {
 		bottomGap := float32(0)
 		if o.Composer != nil {
@@ -360,16 +396,14 @@ func renderLaunchSurface(state *LaunchState, o LaunchCanvasOptions, maxW float32
 						composerSlot.Children(func() {
 							o.Composer()
 						})
-						{
-							composerSlot.DrawOver(func(_ *ui.Painter, r ui.Rect) {
-								if r.H > 0 {
-									state.composerMidY = r.Y + r.H*0.5
-									state.hasComposerMid = true
-								} else {
-									state.hasComposerMid = false
-								}
-							})
-						}
+						composerSlot.DrawOver(func(_ *ui.Painter, r ui.Rect) {
+							if r.W > 0 && r.H > 0 {
+								state.composerMidY = r.Y + r.H*0.5
+								state.hasComposerMid = true
+							} else {
+								state.hasComposerMid = false
+							}
+						})
 					})
 			} else {
 				state.hasComposerMid = false

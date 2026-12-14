@@ -9,10 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
-// PoolSource supplies a snapshot or a reactive quota reading.
-type PoolSource interface {
-	Pool | func() Pool | *ui.Signal[Pool] | *ui.Memo[Pool] | *ui.Async[Pool]
-}
+var zeroPool Pool
 
 // Copy mutable host data at publication. Updates and callbacks can reuse their
 // own slices without changing the selected reading partway through an action.
@@ -104,21 +101,9 @@ func (r poolReader) Get() Pool { return *r.value.Get() }
 // Peek samples the current pool without subscribing.
 func (r poolReader) Peek() Pool { return *r.value.Peek() }
 
-func source(v any) ui.Reader[Pool] {
-	var read func() Pool
-	switch x := v.(type) {
-	case Pool:
-		snapshot := clonePool(x)
-		return poolReader{ui.NewSignal(&snapshot)}
-	case func() Pool:
-		read = x
-	case ui.Reader[Pool]:
-		if !readers.IsNil(x) {
-			read = x.Get
-		}
-	}
+func source(read func() Pool) ui.Reader[Pool] {
 	if read == nil {
-		return poolReader{ui.NewSignal(&Pool{})}
+		return poolReader{ui.NewSignal(&zeroPool)}
 	}
 	var published *Pool
 	return poolReader{ui.NewMemoFunc(func() *Pool {

@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/list"
 	"github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // ArtifactKind classifies a session deliverable for filtering, iconography,
@@ -112,18 +113,18 @@ type ArtifactsState struct {
 	CodeState codeblock.State
 
 	markdownState     markdown.State
-	versionSelection  string
 	activePreviewKey  artifactRevisionKey
 	activeCodeKey     artifactRevisionKey
 	relTimeWidthCache textmeasure.Table
 	preparedCache     artifactsPreparedCache
 }
 
-// Close dismisses the Markdown preview and releases its resources.
-// It is safe to call on a nil receiver or more than once.
+// Close dismisses the Markdown preview and releases cached snapshots and
+// resources. It is safe to call on a nil receiver or more than once.
 func (s *ArtifactsState) Close() {
 	if s != nil {
 		s.markdownState.Close()
+		s.preparedCache = artifactsPreparedCache{}
 	}
 }
 
@@ -140,22 +141,17 @@ type artifactRevisionKey struct {
 	valid      bool
 }
 
-// ArtifactsOptions configures layout mode, accessibility label, motion, and
-// host intent callbacks for ArtifactsPanel.
+// ArtifactsOptions configures layout mode, accessibility label, and host intent
+// callbacks for ArtifactsPanel. Configure reduced motion via
+// theme.WithReducedMotion or motion.Adopt.
 type ArtifactsOptions struct {
-	// Snapshot optionally reads live host data and options. Its result replaces
-	// both static arguments. Publish in-place changes through a signal.
-	Snapshot func() (ArtifactsData, ArtifactsOptions)
-
 	// Width is the panel width in DIPs used to select narrow drill-down
 	// (< WideSplitThreshold) versus wide master-detail split (>= WideSplitThreshold).
 	// When <= 0, ArtifactsPanel falls back to the active context width.
 	Width float32
 	// Label overrides the accessible label of the panel region.
-	// When empty, the localized artifacts title is used.
-	Label string
-	// ReduceMotion disables local motion in addition to system reduced-motion settings.
-	ReduceMotion bool
+	// When nil or returning empty, the localized artifacts title is used.
+	Label prop.Text
 	// OnSelect reports that the user selected an artifact by ID via the list or a sibling chip.
 	OnSelect func(id string)
 	// OnSelectVersion reports that the user selected revisionID for artifactID.

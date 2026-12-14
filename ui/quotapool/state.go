@@ -13,20 +13,36 @@ type selection struct {
 	generation uint64
 }
 
+var zeroSelection selection
+
 // RailState retains selection and viewport for a single mounted rail.
 // Use a separate state per window and rail. Its zero value is ready for use.
 // Do not copy a state after first use.
 type RailState struct {
 	scroll    *ui.ScrollState
-	selection *ui.Signal[selection]
+	selection *ui.Signal[*selection]
 	core      metercore.RailSelection
 }
 
-func (st *RailState) value() *ui.Signal[selection] {
+func (st *RailState) value() *ui.Signal[*selection] {
 	if st.selection == nil {
-		st.selection = ui.NewSignal(selection{}).OwnedWrite()
+		st.selection = ui.NewSignal(&zeroSelection).OwnedWrite()
 	}
 	return st.selection
+}
+
+func (st *RailState) current() *selection {
+	if sel := st.value().Get(); sel != nil {
+		return sel
+	}
+	return &zeroSelection
+}
+
+func (st *RailState) peek() *selection {
+	if sel := st.value().Peek(); sel != nil {
+		return sel
+	}
+	return &zeroSelection
 }
 
 // Scroll returns the persistent native viewport, including before mount.
@@ -46,12 +62,12 @@ func (st *RailState) OpenID() string {
 	if st == nil {
 		return ""
 	}
-	return st.value().Get().id
+	return st.current().id
 }
 
 // Pinned reports reactively whether the card was selected or pinned by the host.
 func (st *RailState) Pinned() bool {
-	return st != nil && st.value().Get().pinned
+	return st != nil && st.current().pinned
 }
 
 // Open selects and pins the pool currently addressed by id without refreshing.
@@ -65,13 +81,13 @@ func (st *RailState) setOpen(id string, pinned, closed bool) {
 	if st == nil {
 		return
 	}
-	cur := st.value().Peek()
+	cur := *st.peek()
 	st.core.Open(&cur.id, &cur.pinned, id)
 	cur.pinned = pinned && id != ""
 	cur.closed = closed
 	cur.key = st.core.OpenKey
 	cur.generation++
-	st.selection.Set(cur)
+	st.selection.Set(&cur)
 }
 
 // Dismiss closes the current card without invoking a host callback.

@@ -4,12 +4,44 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 type fileEdits struct {
-	lastCodeBuf *editor.Buffer
-	lastCodeVer uint64
-	marked      *fileComposition
+	lastCodeBuf      *editor.Buffer
+	lastCodeVer      uint64
+	marked           *fileComposition
+	composeEndGen    uint64
+	onCompositionEnd func()
+}
+
+// deferredLocale tracks c.Locale() without setting langInBody and defers
+// publishing locale updates while an IME composition is active on this editor.
+func (e *fileEdits) deferredLocale(c *ui.Context) *ui.Signal[string] {
+	cur := ui.Untrack(func() string { return c.Locale() })
+	applied := ui.NewSignal(cur).OwnedWrite()
+	pending := cur
+	alive := true
+	readers.WatchString(func() string { return c.Locale() }, func(next, _ string) {
+		pending = next
+		if alive && e.marked == nil && applied.Peek() != next {
+			applied.Set(next)
+		}
+	})
+	e.composeEndGen++
+	gen := e.composeEndGen
+	e.onCompositionEnd = func() {
+		if alive && e.marked == nil && applied.Peek() != pending {
+			applied.Set(pending)
+		}
+	}
+	ui.OnCleanup(func() {
+		alive = false
+		if e.composeEndGen == gen {
+			e.onCompositionEnd = nil
+		}
+	})
+	return applied
 }
 
 // Source editors store provisional text in the live buffer. Snapshot keeps
@@ -41,6 +73,11 @@ func (e *fileEdits) discardComposition() {
 // before the edit, so read the final snapshot only after the event completes.
 func (e *fileEdits) watchComposition(st *editor.State, handle ui.Element, cancelSave func(), finish func(bool)) {
 	c := ui.Current()
+	alive := true
+	ui.OnCleanup(func() {
+		alive = false
+		handle = ui.Element{}
+	})
 	// Refresh can attach a new view of this buffer before cleanup of the old one.
 	owner := mount.Bind(e, func(*fileEdits) {
 		// The Markdown host also owns a rich editor. Only release focus
@@ -51,6 +88,9 @@ func (e *fileEdits) watchComposition(st *editor.State, handle ui.Element, cancel
 	})
 	queued := false
 	end := func() {
+		if !alive {
+			return
+		}
 		m := e.marked
 		if m == nil || m.buffer != st.Buffer || owner.Owner() != e {
 			return
@@ -62,7 +102,7 @@ func (e *fileEdits) watchComposition(st *editor.State, handle ui.Element, cancel
 		queued = true
 		c.Post(func() {
 			queued = false
-			if owner.Owner() != e || e.marked != m || !m.ending || st.Buffer != m.buffer {
+			if !alive || owner.Owner() != e || e.marked != m || !m.ending || st.Buffer != m.buffer {
 				return
 			}
 			e.marked = nil
@@ -70,12 +110,18 @@ func (e *fileEdits) watchComposition(st *editor.State, handle ui.Element, cancel
 			// An empty composition can cancel a mark or commit a replacement
 			// of the same length. A cancellation can still resume a pending save.
 			finish(current.Len() != m.before.Len() || current.String() != m.before.String())
+			if e.marked == nil && e.onCompositionEnd != nil {
+				e.onCompositionEnd()
+			}
 		})
 	}
 	if m := e.marked; m != nil && m.ending {
 		end()
 	}
 	handle.OnFocusLeave(end).ObserveInput(func(ev ui.InputEvent) {
+		if !alive || owner.Owner() != e {
+			return
+		}
 		if ev.Kind == ui.InputText || ev.Kind == ui.InputCompose && ev.Text == "" {
 			end()
 			return
@@ -94,8 +140,10 @@ func (e *fileEdits) watchComposition(st *editor.State, handle ui.Element, cancel
 
 func (e *fileEdits) watchCode(st *editor.State, handle ui.Element, cancelSave func(), changed func(*editor.Buffer, bool)) {
 	buf := st.Buffer
+	alive := true
+	ui.OnCleanup(func() { alive = false })
 	publish := func(edited bool) {
-		if st.Buffer != buf || e.marked != nil {
+		if !alive || st.Buffer != buf || e.marked != nil {
 			return
 		}
 		v := buf.Version()

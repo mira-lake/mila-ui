@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/meter"
@@ -17,7 +18,6 @@ import (
 
 type reading struct {
 	proj      metercore.WindowProjection
-	ref       *float64
 	text, tip string
 }
 
@@ -36,11 +36,8 @@ func projectReading(locale string, pool Pool, w Window, mode DisplayMode) readin
 		DangerAt:   w.DangerAt,
 	}, pool.WarnAt, pool.DangerAt, metercore.DisplayMode(mode))
 
-	var ref *float64
 	var elapsedText string
 	if proj.HasElapsed {
-		marker := proj.ReferenceMarker
-		ref = &marker
 		elapsedText = i18n.TextFor(locale, "quotaPoolCycleElapsed", map[string]any{"percent": proj.ElapsedRounded})
 	}
 
@@ -92,7 +89,7 @@ func projectReading(locale string, pool Pool, w Window, mode DisplayMode) readin
 	}
 	barTip := strings.Join(tipParts, " · ")
 
-	return reading{proj, ref, barText, barTip}
+	return reading{proj, barText, barTip}
 }
 
 func resolvedGroups(locale string, pool Pool) []Group {
@@ -157,7 +154,7 @@ func occurrences(groups []Group, windows []Window) *occurrenceTable {
 }
 
 func eachOccurrence(prefix string, data ui.Reader[*occurrenceTable], render func(string, string)) {
-	ui.For[string, string](func() []string { return data.Get().keys }, func(k string) string { return k }, func(id string) {
+	mount.ForStrings(func() []string { return data.Get().keys }, func(id string) {
 		rows := data.Peek()
 		render(cardOccurrenceKeyString(prefix, rows.rows[rows.index[id]]), id)
 	})
@@ -233,10 +230,16 @@ func (card *detail) window(key string, win func() Window) {
 					func() float64 { return data.Get().proj.BarValue },
 					100.0,
 					meter.CapacityBarOptions{
-						Label:     label,
-						Text:      func() string { return data.Get().text },
-						Unknown:   func() bool { return data.Get().proj.Tier == metercore.HealthUnknown },
-						Reference: func() *float64 { return data.Get().ref },
+						Label:   label,
+						Text:    func() string { return data.Get().text },
+						Unknown: func() bool { return data.Get().proj.Tier == metercore.HealthUnknown },
+						Reference: func() *float64 {
+							d := data.Get()
+							if !d.proj.HasElapsed {
+								return nil
+							}
+							return &d.proj.ReferenceMarker
+						},
 						Color: func() s.Color {
 							tok := tokens.Get()
 							return detailBarTone(tok, data.Get().proj.Tier, win().Color)
@@ -252,7 +255,7 @@ func (card *detail) window(key string, win func() Window) {
 				s.Left(func() s.Length {
 					x, _ := metercore.ElapsedTickLeft(size.Get().Width, data.Get().proj.ReferenceMarker, tickWidth)
 					return s.Px(x)
-				})).Hidden(func() bool { return data.Get().ref == nil }).AccessHidden(true)
+				})).Hidden(func() bool { return !data.Get().proj.HasElapsed }).AccessHidden(true)
 			card.tooltip(tick, func() string {
 				return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolCycleElapsedTip", map[string]any{"percent": data.Get().proj.ElapsedRounded})
 			})

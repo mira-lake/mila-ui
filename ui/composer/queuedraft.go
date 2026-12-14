@@ -30,7 +30,6 @@ func (a QueuedAttachment) PastedSnippet() (PastedSnippet, bool) {
 // stores it with the submitted text, references, files and pastes.
 // Call it inside OnSubmit before clearing the draft or replacing its file state.
 func (s *State) EnqueueSubmission(ev SubmitEvent) TurnBlock {
-	defer s.queueChanged()
 	return s.EnqueueSubmissionWithPolicy(ev, TurnSourceUser, QueuePriorityFIFO, false)
 }
 
@@ -38,7 +37,6 @@ func (s *State) EnqueueSubmission(ev SubmitEvent) TurnBlock {
 // using the given insertion and callback merge policy. Call it inside OnSubmit
 // before clearing the draft or replacing its file state.
 func (s *State) EnqueueSubmissionWithPolicy(ev SubmitEvent, source TurnBlockSource, priority QueuePriority, autoMergeCallbacks bool) TurnBlock {
-	defer s.queueChanged()
 	if s == nil {
 		return TurnBlock{}
 	}
@@ -137,6 +135,39 @@ func (s *State) abortStashedSelection(
 	}
 }
 
+func (s *State) stashActiveFiles(files *dropzone.State, expectedCheckout bool) (draftFileStash, bool) {
+	if files == nil {
+		return draftFileStash{}, true
+	}
+	curSlot := s.tray.draftBox.active
+	rev := s.ed.draftRevision
+	attReset := s.att.attachmentResetEpoch
+	var stash draftFileStash
+	if id := files.StashSelection(); id != 0 {
+		stash = draftFileStash{files: files, stashID: id}
+	}
+	if s.tray.draftBox.active != curSlot || s.ed.draftRevision != rev ||
+		s.att.attachmentResetEpoch != attReset || s.HasActiveCheckout() != expectedCheckout {
+		s.abortStashedSelection(files, stash, curSlot, attReset, expectedCheckout)
+		return draftFileStash{}, false
+	}
+	return stash, true
+}
+
+func (s *State) restoreStashedFiles(files *dropzone.State, fileStash draftFileStash, fallback []dropzone.Item) {
+	if files != nil {
+		if fileStash.stashID != 0 && fileStash.files == files && files.RestoreSelection(fileStash.stashID) {
+			return
+		}
+		fileStash.discard()
+		if len(fallback) != 0 || files.Len() != 0 || files.PendingAsync() {
+			files.Replace(fallback)
+		}
+		return
+	}
+	fileStash.discard()
+}
+
 func (s *State) captureDraftSnapshot(stash bool) (composercore.DraftSnapshot, draftFileStash, bool) {
 	if !s.syncActionDraft(s.Text, s.draftFiles()) {
 		return composercore.DraftSnapshot{}, draftFileStash{}, false
@@ -156,18 +187,11 @@ func (s *State) captureDraftSnapshot(stash bool) (composercore.DraftSnapshot, dr
 	var fileStash draftFileStash
 	if files := s.draftFiles(); files != nil {
 		if stash {
-			curSlot := s.tray.draftBox.active
-			rev := s.ed.draftRevision
-			attReset := s.att.attachmentResetEpoch
-			wasCheckout := s.HasActiveCheckout()
-			if id := files.StashSelection(); id != 0 {
-				fileStash = draftFileStash{files: files, stashID: id}
-			}
-			if s.tray.draftBox.active != curSlot || s.ed.draftRevision != rev ||
-				s.att.attachmentResetEpoch != attReset || s.HasActiveCheckout() != wasCheckout {
-				s.abortStashedSelection(files, fileStash, curSlot, attReset, wasCheckout)
+			stashed, ok := s.stashActiveFiles(files, s.HasActiveCheckout())
+			if !ok {
 				return composercore.DraftSnapshot{}, draftFileStash{}, false
 			}
+			fileStash = stashed
 		} else {
 			for _, file := range files.Items() {
 				attachments = append(attachments, queuedFile(file))
@@ -224,17 +248,7 @@ func (s *State) applyDraftSnapshotWithStash(snap composercore.DraftSnapshot, fil
 		}
 	}
 	s.tray.dockScopeOpen = false
-	if activeFiles != nil {
-		if fileStash.stashID != 0 && fileStash.files == activeFiles && activeFiles.RestoreSelection(fileStash.stashID) {
-			return
-		}
-		fileStash.discard()
-		if len(files) != 0 || activeFiles.Len() != 0 || activeFiles.PendingAsync() {
-			activeFiles.Replace(files)
-		}
-	} else {
-		fileStash.discard()
-	}
+	s.restoreStashedFiles(activeFiles, fileStash, files)
 }
 
 func (s *State) restoreDraftAfterCheckout(stashed *composercore.DraftSnapshot) {
@@ -256,6 +270,6 @@ func (s *State) restoreDraftAfterCheckout(stashed *composercore.DraftSnapshot) {
 	}
 	s.att.pendingTextAnchors = nil
 	s.att.pendingFileAnchors = nil
-	s.ClearDraftAttachments()
+	s.clearDraftAttachmentsNoRefresh()
 	s.clearDraft(s.draftFiles())
 }

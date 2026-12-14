@@ -1,14 +1,12 @@
 package composer
 
 import (
-	"time"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -56,11 +54,29 @@ const (
 // <= 0, > 100, or non-finite, with DangerAt clamped to at most WarnAt.
 type UsageBorderOptions struct {
 	Enabled   bool
-	Remaining float64
-	Unknown   bool
+	Remaining func() float64
+	Unknown   prop.Bool
 	Style     UsageBorderStyle
 	WarnAt    float64
 	DangerAt  float64
+}
+
+func readUsageBorder(u UsageBorderOptions) (float64, bool) {
+	unknown := prop.ReadBool(u.Unknown)
+	var rem float64
+	if u.Remaining != nil {
+		rem = u.Remaining()
+	}
+	return rem, unknown
+}
+
+func peekUsageBorder(u UsageBorderOptions) (float64, bool) {
+	unknown := readers.PeekBool(u.Unknown)
+	var rem float64
+	if u.Remaining != nil {
+		rem = readers.UntrackValue(u.Remaining)
+	}
+	return rem, unknown
 }
 
 type usageBorderTier uint8
@@ -94,21 +110,21 @@ func resolveUsageThresholds(warnAt, dangerAt float64) (float64, float64) {
 	return warn, danger
 }
 
-func classifyUsageBorder(u UsageBorderOptions) (frac float32, tier usageBorderTier) {
-	if u.Unknown || !uimath.IsFinite(u.Remaining) {
+func classifyUsageBorder(u UsageBorderOptions, rem float64, unknown bool) (frac float32, tier usageBorderTier) {
+	if unknown || !uimath.IsFinite(rem) {
 		return 0, usageTierUnknown
 	}
-	rem := min(100, max(0, u.Remaining))
+	clamped := min(100, max(0, rem))
 	warn, danger := resolveUsageThresholds(u.WarnAt, u.DangerAt)
 	switch {
-	case rem <= danger:
+	case clamped <= danger:
 		tier = usageTierDanger
-	case rem <= warn:
+	case clamped <= warn:
 		tier = usageTierWarn
 	default:
 		tier = usageTierNormal
 	}
-	return float32(rem / 100), tier
+	return float32(clamped / 100), tier
 }
 
 func resolveUsageTrack(
@@ -298,35 +314,56 @@ func resolveUsageBorderSpec(
 
 func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[bool]) {
 	fraction := ui.NewAnimated(0, ui.Animation{Duration: theme.DurationNormal, Ease: ui.EaseOut})
-	c := ui.Current()
-	var changed time.Time
-	readers.WatchSnapshot(view, func(f, prev *composerFrame) {
-		if prev != nil && prev.state != f.state {
-			changed = c.Now()
+	type usageSample struct {
+		frac    float32
+		tier    usageBorderTier
+		enabled bool
+		reduced bool
+	}
+	var (
+		hasPrev bool
+		prev    usageSample
+		cur     usageSample
+		rev     uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		f := view()
+		u := f.o.UsageBorder
+		var frac float32
+		tier := usageTierUnknown
+		if u.Enabled {
+			rem, unk := readUsageBorder(u)
+			frac, tier = classifyUsageBorder(u, rem, unk)
 		}
-		v, tier := classifyUsageBorder(f.o.UsageBorder)
-		if c.Now() != changed && prev != nil && prev.state == f.state && prev.o.UsageBorder.Enabled && f.o.UsageBorder.Enabled && !f.reduced && tier != usageTierUnknown {
-			if _, last := classifyUsageBorder(prev.o.UsageBorder); last != usageTierUnknown {
-				fraction.Set(v)
-				return
-			}
+		next := usageSample{frac: frac, tier: tier, enabled: u.Enabled, reduced: f.reduced}
+		if !hasPrev || next != cur {
+			cur = next
+			rev++
 		}
-		fraction.Jump(v)
+		return rev
+	}, func(_, _ uint64) {
+		if hasPrev && prev.enabled && cur.enabled && !cur.reduced && cur.tier != usageTierUnknown && prev.tier != usageTierUnknown {
+			fraction.Set(cur.frac)
+		} else {
+			fraction.Jump(cur.frac)
+		}
+		prev = cur
+		hasPrev = true
 	})
 	card.Style(s.Dynamic(func() s.Attr {
 		f := view()
 		tok := f.tok
-		tinted := resolvePlanTintAmount(f.plan, f.o.PlanTint) > 0
+		tinted := resolvePlanTintAmount(f.plan, f.o.planTint) > 0
 		edge, face := f.palette.border, f.palette.surface
 		if !tinted && tok.Traits.StrokeElevation {
 			face = tok.Surface.Canvas
 			mode := theme.OLEDFrameRest
-			if hover.Get() && !f.o.Disabled {
+			if hover.Get() && !f.o.disabled {
 				mode = theme.OLEDFrameHover
 			}
 			edge = tok.OLEDFrameBorder(mode)
 		}
-		if f.focused && !f.o.Disabled {
+		if f.focused && !f.o.disabled {
 			edge = tok.Focus.Ring
 			if !tinted && tok.Traits.StrokeElevation {
 				edge = tok.OLEDFrameBorder(theme.OLEDFrameFocus)
@@ -342,7 +379,7 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 		if tok.Traits.SuppressShadows {
 			shadow = s.Shadow(s.BoxShadow{})
 		}
-		if f.focused && !f.o.Disabled && !f.o.UsageBorder.Enabled {
+		if f.focused && !f.o.disabled && !f.o.UsageBorder.Enabled {
 			if w := compactFocusWidth(*tok) - theme.BorderWidthBase; w > 0 {
 				shadow = stroke(w, tok.Focus.Ring)
 			}
@@ -351,7 +388,9 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 	}))
 	var path ui.Path
 	ui.Effect(func() {
-		if view().o.UsageBorder.Enabled {
+		f := view()
+		if f.o.UsageBorder.Enabled {
+			_, _ = readUsageBorder(f.o.UsageBorder)
 			fraction.Get()
 			hover.Get()
 		}
@@ -365,10 +404,11 @@ func styleCard(card ui.Element, view func() *composerFrame, hover *ui.Signal[boo
 			return
 		}
 		tok := composerTokens(p)
-		_, tier := classifyUsageBorder(u)
+		rem, unk := peekUsageBorder(u)
+		_, tier := classifyUsageBorder(u, rem, unk)
 		v := min(1, max(0, fraction.Peek()))
 		known := tier != usageTierUnknown
-		spec := resolveUsageBorderSpec(*tok, f.palette, u.Style, tier, known && v <= 0, resolvePlanTintAmount(f.plan, f.o.PlanTint), hover.Peek() && !p.Disabled(), f.focused, p.Disabled())
+		spec := resolveUsageBorderSpec(*tok, f.palette, u.Style, tier, known && v <= 0, resolvePlanTintAmount(f.plan, f.o.planTint), hover.Peek() && !p.Disabled(), f.focused, p.Disabled())
 		if !known || v < 1 || spec.activeColor.A == 0 {
 			strokeRoundedPerimeter(p, &path, r, tok.Radius.Panel, spec.trackWidth, spec.trackColor, 1)
 		}

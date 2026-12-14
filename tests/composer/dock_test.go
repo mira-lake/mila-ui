@@ -10,12 +10,13 @@ import (
 
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestComposerMergedDraftDockOrderAndGeometry(t *testing.T) {
 	const draft = "/review @notes.md #model $check"
 	f, tt := setupAttachments(t, 1160, 520, func(f *attachmentFixture) {
-		f.dock.ShowReferences = true
+		f.dock.ShowReferences = prop.True
 		f.state.ReplaceDraft(draft)
 	})
 	before, ok := tt.Find("Send")
@@ -143,8 +144,8 @@ func TestCollapsedDockCountsBackingOnceAndScopeCountsIncludedCards(t *testing.T)
 		s.ToggleDraftAttachmentIncluded(id)
 	}
 	o := composer.Options{
-		Dock:        composer.DockOptions{DefaultCollapsed: true, ShowReferences: true},
-		Attachments: composer.AttachmentOptions{Enabled: true, Files: files, InlineAnchors: true},
+		Dock:        composer.DockOptions{DefaultCollapsed: true, ShowReferences: prop.True},
+		Attachments: composer.AttachmentOptions{Enabled: prop.True, Files: files, InlineAnchors: prop.True},
 	}
 	var svc *ui.Context
 	tt := newComposerTester(t, 860, 480, false, func() {

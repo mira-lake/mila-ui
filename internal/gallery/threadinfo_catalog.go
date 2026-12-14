@@ -49,16 +49,14 @@ func (d *threadInfoModel) detail(locale string) documentDetail {
 	return documentDetail{
 		Stages: []documentStage{stage},
 		BuildCode: func() string {
-			return fmt.Sprintf(`threadpanel.Overview(&state.Overview, threadpanel.OverviewData{}, threadpanel.OverviewOptions{
-    Snapshot: func() (threadpanel.OverviewData, threadpanel.OverviewOptions) {
-        return overviewData(%t), threadpanel.OverviewOptions{
-            FitViewport: true,
-            OnOpenSession: openSession,
-            OnOpenGit: openGitPanel,
-            OnOpenChanges: openChangesPanel,
-            OnOpenArtifacts: openArtifactsPanel,
-        }
-    },
+			return fmt.Sprintf(`snapshot := overviewData(%t) // threadpanel.OverviewData
+data := ui.NewSignal[*threadpanel.OverviewData](&snapshot)
+threadpanel.Overview(&state.Overview, data, threadpanel.OverviewOptions{
+    FitViewport: true,
+    OnOpenSession: openSession,
+    OnOpenGit: openGitPanel,
+    OnOpenChanges: openChangesPanel,
+    OnOpenArtifacts: openArtifactsPanel,
 }).Key("thread-overview").Style(style.MaxWidth(%g))`, d.Extras.Get(), width())
 		},
 	}

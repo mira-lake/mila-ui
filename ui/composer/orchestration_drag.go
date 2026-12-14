@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 )
 
 const orchDragThreshold float32 = 5
@@ -58,32 +59,46 @@ func orchInsertionX(slots []orchSlotRect, index int, rtl bool) float32 {
 	}
 }
 
-func stepOrchDrag(state *State, o Options, track ui.Element, pills []ui.Element, blocks []composercore.TurnBlock, reduced bool) {
-	if !track.Valid() || o.Disabled || o.ReadOnly || len(pills) < 2 {
+func stepOrchDrag(state *State, o resolvedOptions, track ui.Element, pills []ui.Element, blocks []composercore.TurnBlock, reduced ui.Reader[bool]) {
+	if !track.Valid() || o.disabled || o.readOnly || len(pills) < 2 {
 		return
 	}
 	c := ui.Current()
 	d := &state.orch.orchDrag
-	gate := trackAvailability(track)
+	gate := observeElementGate(track, false)
 	changes := d.changes
 	notify := func() { changes.Set(changes.Peek() + 1) }
+	var releaseEnabled bool
 	cancel := func() {
+		releaseEnabled = false
 		if d.pressID != "" {
 			d.resetActive()
 			notify()
 		}
 	}
-	ui.OnCleanup(func() { d.resetActive() })
+	ui.OnCleanup(func() {
+		releaseEnabled = false
+		d.resetActive()
+	})
 	// Another button may steal capture without delivering a cancel
 	// event to the original pill. Retire on the outside press itself.
 	track.OnPressOutside(cancel)
 	track.OnShortcut(0, ui.KeyEscape, cancel)
 	track.ObserveInput(func(ev ui.InputEvent) {
-		if ev.Kind == ui.InputPointerDown && ev.Button != 0 {
-			cancel()
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			if ev.Button != 0 {
+				cancel()
+			} else {
+				releaseEnabled = false
+			}
+		case ui.InputPointerUp:
+			if ev.Button == 0 && !ev.Canceled {
+				releaseEnabled = true
+			}
 		}
 	})
-	ui.Watch(func() bool { return gate.unavailable() || !c.WindowActive().Get() }, func(off, _ bool) {
+	ui.Watch(func() bool { return gate.unavailable.Get() || !c.WindowActive().Get() }, func(off, _ bool) {
 		if off {
 			cancel()
 		}
@@ -108,22 +123,31 @@ func stepOrchDrag(state *State, o Options, track ui.Element, pills []ui.Element,
 				return s.Attr{}
 			}
 			pose := s.Transform{X: shift.Get()}
-			if !reduced {
+			if !reduced.Get() {
 				pose.Scale = 1.03
 			}
 			return s.Of(s.Pose(pose), s.ZIndex(10), s.Opacity(.9))
 		}))
-		pill.OnPointer(func(ev ui.PointerEvent) {
-			if ev.Kind == ui.PointerCancel || ev.Button != 0 || gate.blocked() || !c.WindowActive().Peek() {
+		mount.ObservePress(pill, func(down bool) {
+			if !down && d.pressID == id && !releaseEnabled {
 				cancel()
-				return
 			}
-			x, _, ok := track.WindowToLocal(ev.Window.X, ev.Window.Y)
-			if !ok {
+		})
+		pill.OnPointer(func(ev ui.PointerEvent) {
+			if ev.Kind == ui.PointerCancel || ev.Button != 0 || !c.WindowActive().Peek() {
 				cancel()
 				return
 			}
 			if ev.Kind == ui.PointerPress {
+				if gate.inputBlocked() {
+					cancel()
+					return
+				}
+				x, _, ok := track.WindowToLocal(ev.Window.X, ev.Window.Y)
+				if !ok {
+					cancel()
+					return
+				}
 				cancel()
 				start = x
 				d.pressID = id
@@ -133,15 +157,32 @@ func stepOrchDrag(state *State, o Options, track ui.Element, pills []ui.Element,
 				return
 			}
 			if ev.Kind == ui.PointerRelease {
+				wasReleased := releaseEnabled
 				drop := *d
+				blocked := gate.inputBlocked() || !c.WindowActive().Peek()
 				cancel()
+				if !wasReleased || blocked {
+					return
+				}
+				x, _, ok := track.WindowToLocal(ev.Window.X, ev.Window.Y)
+				if !ok {
+					return
+				}
 				if drop.lifted && orchSlotsMatch(drop.slots, visibleOrchBlocks(state.orch.orchestration.Blocks, o.Orchestration.HideBatchCards)) {
 					drop.updateTarget(state, x, c.Direction() == ui.RightToLeft)
 					drop.commit(state, o.Orchestration)
 				}
 				return
 			}
-			if ev.Kind != ui.PointerMove {
+			if ev.Kind != ui.PointerMove || gate.blocked() {
+				if gate.blocked() {
+					cancel()
+				}
+				return
+			}
+			x, _, ok := track.WindowToLocal(ev.Window.X, ev.Window.Y)
+			if !ok {
+				cancel()
 				return
 			}
 			dx := x - start

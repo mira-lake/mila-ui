@@ -11,6 +11,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func executionBounds(t *testing.T, tt *testkit.Harness, role ui.AccessRole, label string) ui.Rect {
@@ -31,8 +32,8 @@ func TestExecutionPanelLayoutUnderScaledParent(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var state composer.ExecutionState
 			opts := composer.ExecutionOptions{
-				Providers: []composer.ExecutionProvider{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}},
-				Models:    []composer.ExecutionModel{{ID: "one", Label: "One", ProviderID: "a"}},
+				Providers: providersVal([]composer.ExecutionProvider{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}}),
+				Models:    modelsVal([]composer.ExecutionModel{{ID: "one", Label: "One", ProviderID: "a"}}),
 			}
 			tt := newComposerTester(t, 900, 680, false, func() {
 				ui.Column().Style(s.Width(tc.width)).Style(s.Pose(s.Transform{ScaleX: tc.scale, ScaleY: tc.scale})).Children(func() {
@@ -54,8 +55,8 @@ func TestExecutionPanelLayoutUnderScaledParent(t *testing.T) {
 func TestExecutionPanelSettlesAfterWidthChange(t *testing.T) {
 	var state composer.ExecutionState
 	opts := composer.ExecutionOptions{
-		Providers: []composer.ExecutionProvider{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}},
-		Models:    []composer.ExecutionModel{{ID: "one", Label: "One", ProviderID: "a"}},
+		Providers: providersVal([]composer.ExecutionProvider{{ID: "a", Label: "First"}, {ID: "b", Label: "Second"}}),
+		Models:    modelsVal([]composer.ExecutionModel{{ID: "one", Label: "One", ProviderID: "a"}}),
 	}
 	host, width := float32(640), float32(640)
 	dimsSig := ui.NewSignal([2]float32{host, width})
@@ -77,29 +78,34 @@ func TestExecutionPanelSettlesAfterWidthChange(t *testing.T) {
 }
 
 func TestExecutionSelectedProviderVisibleAfterRailRemount(t *testing.T) {
-	opts := composer.ExecutionOptions{
-		Models: []composer.ExecutionModel{{ID: "model", Label: "Model"}}, ModelID: "model", ReduceMotion: true,
-	}
+	var providers []composer.ExecutionProvider
 	for i := range 18 {
 		id := fmt.Sprintf("Provider %d", i)
-		opts.Providers = append(opts.Providers, composer.ExecutionProvider{ID: id, Label: id})
+		providers = append(providers, composer.ExecutionProvider{ID: id, Label: id})
 	}
-	opts.ProviderID = opts.Providers[len(opts.Providers)-1].ID
-	opts.Models[0].ProviderID = opts.ProviderID
+	targetProvider := providers[len(providers)-1].ID
+	opts := composer.ExecutionOptions{
+		Providers:  providersVal(providers),
+		ProviderID: prop.Str(targetProvider),
+		Models:     modelsVal([]composer.ExecutionModel{{ID: "model", Label: "Model", ProviderID: targetProvider}}),
+		ModelID:    prop.Str("model"),
+	}
 	for _, entry := range []string{"panel", "picker"} {
 		t.Run(entry, func(t *testing.T) {
 			var state composer.ExecutionState
 			var panel ui.Rect
 			width := ui.NewSignal(float32(640))
 			tt := newComposerTester(t, 820, 680, false, func() {
-				if entry == "panel" {
-					ui.DynamicOn(width.Get, func(w float32) {
-						e := composer.ExecutionPanel(&state, opts, w)
-						ui.Watch(e.Size().Get, func(_, _ ui.Size) { panel = e.LayoutBounds() })
-					})
-				} else {
-					composer.ExecutionPicker(&state, opts)
-				}
+				withReducedMotion(func() {
+					if entry == "panel" {
+						ui.DynamicOn(width.Get, func(w float32) {
+							e := composer.ExecutionPanel(&state, opts, w)
+							ui.Watch(e.Size().Get, func(_, _ ui.Size) { panel = e.LayoutBounds() })
+						})
+					} else {
+						composer.ExecutionPicker(&state, opts)
+					}
+				})
 			})
 			if entry == "picker" {
 				click(t, tt, "Model")
@@ -107,7 +113,7 @@ func TestExecutionSelectedProviderVisibleAfterRailRemount(t *testing.T) {
 			}
 			providerVisible := func() (ui.Rect, bool) {
 				t.Helper()
-				n, ok := tt.AccessByRole(ui.RoleButton, opts.ProviderID)
+				n, ok := tt.AccessByRole(ui.RoleButton, targetProvider)
 				r := n.Bounds
 				if !ok || r.W <= 0 || r.H <= 0 {
 					return r, false
@@ -166,17 +172,23 @@ func TestExecutionGeometryAcrossCatalogScopes(t *testing.T) {
 			t.Run(fmt.Sprintf("%s/%d", entry, width), func(t *testing.T) {
 				var state composer.ExecutionState
 				var panel ui.Rect
+				curModels := models
+				rev := ui.NewSignal(0)
 				opts := composer.ExecutionOptions{
-					Providers: providers, Models: models, ModelID: models[0].ID,
-					Permissions:  append(sampleExecutionPermissions(), composer.ExecutionPermission{ID: "review", Label: "Review"}),
-					ReduceMotion: true,
+					Providers:   providersVal(providers),
+					Models:      func() []composer.ExecutionModel { rev.Get(); return curModels },
+					ModelID:     prop.Str(models[0].ID),
+					Permissions: permsVal(append(sampleExecutionPermissions(), composer.ExecutionPermission{ID: "review", Label: "Review"})),
 				}
 				tt := newComposerTester(t, width, 680, false, func() {
-					if entry == "panel" {
-						panel = composer.ExecutionPanel(&state, opts, 0).Bounds()
-					} else {
-						composer.ExecutionPicker(&state, opts)
-					}
+					withReducedMotion(func() {
+						if entry == "panel" {
+							e := composer.ExecutionPanel(&state, opts, 0)
+							ui.Watch(e.Size().Get, func(_, _ ui.Size) { panel = e.Bounds() })
+						} else {
+							composer.ExecutionPicker(&state, opts)
+						}
+					})
 				})
 				if entry == "picker" {
 					click(t, tt, models[0].Label)
@@ -209,12 +221,14 @@ func TestExecutionGeometryAcrossCatalogScopes(t *testing.T) {
 				want := measure()
 				if width == 720 {
 					// The permission grid already leaves room for six complete rows.
-					opts.Models = models[:6]
+					curModels = models[:6]
+					rev.Set(rev.Peek() + 1)
 					tt.Frame()
 					if compact := measure(); compact.frame != want.frame {
 						t.Fatalf("long catalog enlarged the wide frame: %+v vs %+v", want.frame, compact.frame)
 					}
-					opts.Models = models
+					curModels = models
+					rev.Set(rev.Peek() + 1)
 					tt.Frame()
 				}
 				for _, scope := range []string{"Six models", "Long catalog", "Four models", "Favorites"} {
@@ -247,10 +261,14 @@ func TestExecutionGeometryAcrossCatalogScopes(t *testing.T) {
 func TestExecutionSmallCatalogFitsRows(t *testing.T) {
 	var state composer.ExecutionState
 	models := sampleExecutionModels()
-	opts := composer.ExecutionOptions{Models: models, ModelID: models[0].ID, Permissions: sampleExecutionPermissions()}
+	curModels := models
 	rev := ui.NewSignal(0)
 	tt := newComposerTester(t, 720, 480, false, func() {
-		composer.ExecutionPanel(&state, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions { rev.Get(); return opts }}, 0)
+		composer.ExecutionPanel(&state, composer.ExecutionOptions{
+			Models:      func() []composer.ExecutionModel { rev.Get(); return curModels },
+			ModelID:     prop.Str(models[0].ID),
+			Permissions: permsVal(sampleExecutionPermissions()),
+		}, 0)
 	})
 	first := executionBounds(t, tt, ui.RoleListItem, models[0].Label)
 	last := executionBounds(t, tt, ui.RoleListItem, models[len(models)-1].Label)
@@ -258,7 +276,7 @@ func TestExecutionSmallCatalogFitsRows(t *testing.T) {
 	if first.Y-list.Y != 6 || list.Y+list.H-last.Y-last.H != 6 {
 		t.Fatalf("list %+v does not fit its first and last rows: %+v, %+v", list, first, last)
 	}
-	opts.Models = models[:1]
+	curModels = models[:1]
 	rev.Set(rev.Peek() + 1)
 	tt.SettleFrames(2)
 	list = executionBounds(t, tt, ui.RoleList, "Model")
@@ -273,7 +291,7 @@ func TestExecutionSmallCatalogFitsRows(t *testing.T) {
 	if got := executionBounds(t, tt, ui.RoleText, "No matching models"); got != empty {
 		t.Fatalf("empty message scrolled from %+v to %+v", empty, got)
 	}
-	opts.Models = nil
+	curModels = nil
 	rev.Set(rev.Peek() + 1)
 	tt.SettleFrames(2)
 	if _, ok := tt.AccessByRole(ui.RoleList, "Model"); ok {
@@ -290,7 +308,7 @@ func TestExecutionShortHostScrollsBetweenControls(t *testing.T) {
 			var permissionID, modelID string
 			models := sampleExecutionModels()
 			opts := composer.ExecutionOptions{
-				Models: models, ModelID: models[0].ID, Permissions: sampleExecutionPermissions(),
+				Models: modelsVal(models), ModelID: prop.Str(models[0].ID), Permissions: permsVal(sampleExecutionPermissions()),
 				OnPermissionChange: func(id string) { permissionID = id },
 				OnModelChange:      func(id string) { modelID = id },
 			}

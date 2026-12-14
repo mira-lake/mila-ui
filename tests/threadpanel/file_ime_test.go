@@ -54,13 +54,13 @@ func openFileInput(t *testing.T, standalone bool, path, content string, auto boo
 			ui.Button("Outside").Style(s.Height(36), s.NoShrink(true))
 			ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 				if standalone {
-					threadpanel.FileView(&w.view, doc, threadpanel.FileViewOptions{Prefs: prefs, ReduceMotion: true, OnChange: edit, OnSave: save})
+					threadpanel.FileView(&w.view, ui.NewSignal(doc), threadpanel.FileViewOptions{Prefs: prefs, OnChange: edit, OnSave: save})
 				} else {
-					threadpanel.FilesPanel(&w.panel, threadpanel.FilesData{Document: doc}, threadpanel.FilesOptions{Width: 820, Prefs: prefs, ReduceMotion: true, OnChange: edit, OnSave: save})
+					threadpanel.FilesPanel(&w.panel, ui.NewSignal(&threadpanel.FilesData{Document: doc}), threadpanel.FilesOptions{Width: 820, Prefs: prefs, OnChange: edit, OnSave: save})
 				}
 			})
 		})
-	}, 820, 600)
+	}, 820, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	w.Frame()
 	w.Frame()
 	w.ClickAt(ui.Point{X: 150, Y: 180})
@@ -208,7 +208,7 @@ func TestFilesWideTreeShortcutKeepsEditor(t *testing.T) {
 				var state threadpanel.FilesState
 				data := threadpanel.FilesData{Tree: sampleFilesTree(), Document: &threadpanel.FileDocument{Path: "doc.go", Revision: "1"}}
 				prefs := &threadpanel.FilesPrefs{TreeClosed: startClosed, TreePosition: position}
-				opts := threadpanel.FilesOptions{Width: 900, Prefs: prefs, ReduceMotion: true}
+				opts := threadpanel.FilesOptions{Width: 900, Prefs: prefs}
 				tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceLight, 900, 540, "en")
 				tt.ClickAt(ui.Point{X: 540, Y: 146})
 				tt.Type("a")
@@ -233,7 +233,7 @@ func TestFilesTreeCloseRestoresToggleFromTree(t *testing.T) {
 			var state threadpanel.FilesState
 			data := threadpanel.FilesData{Tree: sampleFilesTree(), Document: &threadpanel.FileDocument{Path: "doc.go", Revision: "1"}}
 			prefs := &threadpanel.FilesPrefs{}
-			opts := threadpanel.FilesOptions{Width: 900, Prefs: prefs, ReduceMotion: true}
+			opts := threadpanel.FilesOptions{Width: 900, Prefs: prefs}
 			tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceLight, 900, 540, "en")
 			if err := tt.Focus(name); err != nil {
 				t.Fatal(err)
@@ -292,7 +292,7 @@ func TestFilesMarkdownSourceRetiresPendingCallback(t *testing.T) {
 	data := threadpanel.FilesData{Document: &threadpanel.FileDocument{Path: "doc.md", Revision: "1"}}
 	prefs := &threadpanel.FilesPrefs{TreeClosed: true, AutoSave: true}
 	var edits, saves []string
-	opts := threadpanel.FilesOptions{Width: 800, Prefs: prefs, ReduceMotion: true,
+	opts := threadpanel.FilesOptions{Width: 800, Prefs: prefs,
 		OnChange: func(_, text string) { edits = append(edits, text) },
 		OnSave:   func(_, text string) { saves = append(saves, text) },
 	}
@@ -329,14 +329,15 @@ func TestFileViewRetainsCommittedCompositionBeforeNextFrame(t *testing.T) {
 			if path == "doc.md" {
 				state.Markdown.SetMode(markdowneditor.ModeSource)
 			}
+			docSig := ui.NewSignal(&doc)
 			tt := panelTester(t, func() {
 				ui.Show(show.Get, func() {
-					threadpanel.FileView(&state, &doc, threadpanel.FileViewOptions{
-						RetainOnUnmount: true, ReduceMotion: true,
-						OnSave: func(string, string) { t.Fatal("saved while unmounting") },
+					threadpanel.FileView(&state, docSig, threadpanel.FileViewOptions{
+						RetainOnUnmount: true,
+						OnSave:          func(string, string) { t.Fatal("saved while unmounting") },
 					})
 				})
-			}, 720, 520)
+			}, 720, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.Frame()
 			tt.ClickAt(ui.Point{X: 145, Y: 165})
 			tt.Compose("文", 1)

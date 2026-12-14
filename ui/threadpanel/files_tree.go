@@ -7,83 +7,19 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderFilesTreePane(
-	state *FilesState,
-	prefs *FilesPrefs,
-	data FilesData,
-	o FilesOptions,
-	openFiles []string,
-	isNarrowSwap, reduced bool,
-) {
+func syncFilesTreeState(state *FilesState, prefs *FilesPrefs, data FilesData, isNarrowSwap bool) {
 	syncFilesTree(state, prefs, data)
-	changedCount := data.ChangedCount
-	if changedCount <= 0 {
-		changedCount = state.syncedChangedCount
-	}
-
-	tok := *theme.TokensOf().Peek()
-	searchLabel := panelText("threadPanelFilesSearch", nil)
-	filterLabel := panelText("threadPanelFilesFilterLabel", nil)
-
-	if prefs.FilterChangedOnly {
-		state.treeFilterMode = filesFilterModeChanged
-	} else {
-		state.treeFilterMode = filesFilterModeAll
-	}
-
-	ui.Column().Key("tree-controls").Style(s.Width(s.Fill), s.NoShrink(true), s.MinWidth(0), s.Padding(theme.SpaceMicro), s.Gap(theme.SpaceMicro), s.BorderColor(seamColor(tok)), s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
-		query := ui.NewSignal(state.Tree.Query)
-		ui.Watch(query.Get, func(q, _ string) { state.Tree.SetQuery(q) })
-		searchEl := input.SearchInput(query, input.SearchOptions{
-			Label:       prop.Str(searchLabel),
-			Placeholder: prop.Str(searchLabel),
-			Size:        button.Small,
-		}).Key("files-search").Style(s.Width(s.Fill)).Style(s.MinWidth(0)).Ref(&state.searchHandle)
-		if (isNarrowSwap && state.narrowTreeJustOpened) || state.focusSearchPending {
-			focusWhenMounted(searchEl)
-			state.narrowTreeJustOpened = false
-			state.focusSearchPending = false
-		}
-
-		allLabel := panelText("threadPanelFilesFilterAll", nil)
-		changedLabel := panelText("threadPanelFilesFilterChanged", map[string]any{"count": changedCount})
-		filterOpts := []segmented.SegmentOption{
-			{ID: filesFilterModeAll, Label: allLabel},
-			{ID: filesFilterModeChanged, Label: changedLabel},
-		}
-		withPanelReduced(reduced, func() {
-			segmented.Segmented(ui.NewSignal(state.treeFilterMode), filterOpts, segmented.Options{
-				Label: prop.Str(filterLabel),
-				Size:  button.Compact,
-				Block: true,
-				OnChange: func(id string) {
-					defer state.Refresh()
-					next := id == filesFilterModeChanged
-					if prefs.FilterChangedOnly != next {
-						prefs.FilterChangedOnly = next
-						notifyFilesPrefsChange(o.OnPrefsChange, prefs)
-					}
-				},
-			}).Key("files-filter")
-		}, s.Width(s.Fill), s.MinWidth(0))
-	})
-
-	if prefs.FilterChangedOnly && len(state.Tree.Nodes) == 0 {
-		ui.Column().Key("tree-empty-changed").Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-			renderEmptyPanelState(icons.Filter(), panelText("threadPanelFilesNoChanged", nil), "")
-		})
-		return
-	}
-
 	activePath := state.SelectedPath
 	if data.Document != nil && data.Document.Path != "" {
 		activePath = data.Document.Path
@@ -99,82 +35,175 @@ func renderFilesTreePane(
 	} else {
 		state.Tree.Selected = ""
 	}
-
-	var hoverTrailing func(filetree.Item) bool
-	var openInTab func(filetree.Item)
-	if o.OnOpenInTab != nil {
-		onOpen := o.OnOpenInTab
-		openInTab = func(item filetree.Item) {
-			if item.Ref.Path != "" && !state.Tree.IsDirectory(item) {
-				onOpen(item.Ref.Path)
-			}
-		}
-		hoverTrailing = func(item filetree.Item) bool {
-			if item.Ref.Path == "" || state.Tree.IsDirectory(item) {
-				return false
-			}
-			filePath := item.Ref.Path
-			openLabel := panelText("threadPanelFilesOpenInTab", nil)
-			onPanelClick(button.IconButton(openLabel+": "+pathcore.LiteralBase(filePath), icons.SquareArrowOutUpLeft(), button.Style{
-				Variant: button.Quiet,
-				Size:    button.Mini,
-			}).Key("row-open-in-tab").Tooltip(openLabel), func() {
-				onOpen(filePath)
-			})
-			return true
-		}
-	}
-
 	state.Tree.SetCompact(true)
 	state.Tree.SetActive(activeItem)
-	if o.RevealSeq == 0 {
-		state.appliedRevealSeq = 0
-	} else if o.RevealSeq != state.seenRevealSeq {
-		state.appliedRevealSeq = o.RevealSeq
-		state.Tree.Locate(activeItem, o.RevealHighlight && !reduced)
-	}
+}
 
-	filetree.FileTree(&state.Tree, filetree.Options{
-		Label:         func() string { return panelText("threadPanelFilesTreeLabel", nil) },
-		RootPath:      prop.Str(data.RootPath),
-		Frameless:     true,
-		FillHeight:    true,
-		HideHeader:    true,
-		FolderClick:   filetree.FileTreeFolderClickToggle,
-		ReadOnly:      prop.Flag(o.ReadOnly || o.OnTreeAction == nil),
-		OnOpenInTab:   openInTab,
-		HoverTrailing: hoverTrailing,
-		OnActivate: func(item filetree.Item, open bool) {
-			defer state.Refresh()
-			if item.Ref.Path == "" {
-				return
+func renderFilesTreePane(
+	state *FilesState,
+	prefs *FilesPrefs,
+	snapReader ui.Reader[*filesViewSnap],
+	o FilesOptions,
+	isNarrowSwap bool,
+) {
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	searchLabel := i18n.Live(c, "threadPanelFilesSearch")
+	filterLabel := i18n.Live(c, "threadPanelFilesFilterLabel")
+
+	initFilter := filesFilterModeAll
+	if prefs.FilterChangedOnly {
+		initFilter = filesFilterModeChanged
+	}
+	state.treeFilterMode = initFilter
+	filterSig := ui.NewSignal(initFilter)
+	readers.WatchAny(func() any { return snapReader.Get() }, func(_, _ any) {
+		next := filesFilterModeAll
+		if prefs.FilterChangedOnly {
+			next = filesFilterModeChanged
+		}
+		state.treeFilterMode = next
+		filterSig.Set(next)
+	})
+
+	ui.Column().Key("tree-controls").Style(
+		s.Width(s.Fill),
+		s.NoShrink(true),
+		s.MinWidth(0),
+		s.Padding(theme.SpaceMicro),
+		s.Gap(theme.SpaceMicro),
+		seamBorderColor(tokens),
+		s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
+	).Children(func() {
+		query := ui.NewSignal(state.Tree.Query)
+		ui.Watch(query.Get, func(q, _ string) { state.Tree.SetQuery(q) })
+		searchEl := input.SearchInput(query, input.SearchOptions{
+			Label:       searchLabel,
+			Placeholder: searchLabel,
+			Size:        button.Small,
+		}).Key("files-search").Style(s.Width(s.Fill), s.MinWidth(0)).Ref(&state.searchHandle)
+
+		flushSearchFocus := func() {
+			if (isNarrowSwap && state.narrowTreeJustOpened) || state.focusSearchPending {
+				focusWhenMounted(searchEl)
+				state.narrowTreeJustOpened = false
+				state.focusSearchPending = false
 			}
-			target := item.Ref.Path
-			state.SelectedPath = target
-			if isNarrowSwap {
-				closeNarrowFilesTree(state, false)
+		}
+		flushSearchFocus()
+		readers.WatchAny(func() any { return snapReader.Get() }, func(_, _ any) {
+			flushSearchFocus()
+		})
+
+		filterOpts := func() []segmented.SegmentOption {
+			_ = c.Locale()
+			snap := snapReader.Get()
+			changedCount := snap.data.ChangedCount
+			if changedCount <= 0 {
+				changedCount = state.syncedChangedCount
 			}
-			if state.PreviewTab {
-				if open {
-					if state.PreviewPath == target {
-						state.PreviewPath = ""
-					}
-				} else if !slices.Contains(openFiles, target) {
-					prev := state.PreviewPath
-					if prev != "" && prev != target && slices.Contains(openFiles, prev) {
-						closeFilesBatch(state, o, []string{prev})
-					}
-					state.PreviewPath = target
+			return []segmented.SegmentOption{
+				{ID: filesFilterModeAll, Label: panelTextIn(c, "threadPanelFilesFilterAll", nil)},
+				{ID: filesFilterModeChanged, Label: panelTextIn(c, "threadPanelFilesFilterChanged", map[string]any{"count": changedCount})},
+			}
+		}
+		segmented.Segmented(filterSig, filterOpts, segmented.Options{
+			Label: filterLabel,
+			Size:  button.Compact,
+			Block: true,
+			OnChange: func(id string) {
+				defer state.Refresh()
+				state.treeFilterMode = id
+				filterSig.Set(id)
+				next := id == filesFilterModeChanged
+				if prefs.FilterChangedOnly != next {
+					prefs.FilterChangedOnly = next
+					notifyFilesPrefsChange(o.OnPrefsChange, prefs)
+				}
+			},
+		}).Key("files-filter")
+	})
+
+	mount.KeyedBool(func() bool {
+		snap := snapReader.Get()
+		return snap.treeEmptyChanged
+	}, func(emptyChanged bool) {
+		if emptyChanged {
+			ui.Column().Key("tree-empty-changed").Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+				renderEmptyPanelState(icons.Filter(), i18n.Live(c, "threadPanelFilesNoChanged"), nil)
+			})
+			return
+		}
+
+		var hoverTrailing func(filetree.Item) bool
+		var openInTab func(filetree.Item)
+		if o.OnOpenInTab != nil {
+			onOpen := o.OnOpenInTab
+			openInTab = func(item filetree.Item) {
+				if item.Ref.Path != "" && !state.Tree.IsDirectory(item) {
+					onOpen(item.Ref.Path)
 				}
 			}
-			if o.OnSelectFile != nil {
-				o.OnSelectFile(target)
+			hoverTrailing = func(item filetree.Item) bool {
+				if item.Ref.Path == "" || state.Tree.IsDirectory(item) {
+					return false
+				}
+				filePath := item.Ref.Path
+				baseName := pathcore.LiteralBase(filePath)
+				openLabel := i18n.Live(c, "threadPanelFilesOpenInTab")
+				bindPanelClick(button.IconButton(func() string { return openLabel() + ": " + baseName }, icons.SquareArrowOutUpLeft(), button.Style{
+					Variant: button.Quiet,
+					Size:    button.Mini,
+				}).Key("row-open-in-tab").Tooltip(openLabel), func() {
+					onOpen(filePath)
+				})
+				return true
 			}
-		},
-		Read:      o.OnReadDir,
-		OnRefresh: o.OnRefresh,
-		OnAction:  o.OnTreeAction,
-	}).Key("files-tree")
+		}
+
+		filetree.FileTree(&state.Tree, filetree.Options{
+			Label:         i18n.Live(c, "threadPanelFilesTreeLabel"),
+			RootPath:      func() string { return snapReader.Get().data.RootPath },
+			Frameless:     true,
+			FillHeight:    true,
+			HideHeader:    true,
+			FolderClick:   filetree.FileTreeFolderClickToggle,
+			ReadOnly:      func() bool { return snapReader.Get().readOnlyOpt || o.OnTreeAction == nil },
+			OnOpenInTab:   openInTab,
+			HoverTrailing: hoverTrailing,
+			OnActivate: func(item filetree.Item, open bool) {
+				defer state.Refresh()
+				if item.Ref.Path == "" {
+					return
+				}
+				openFiles := snapReader.Peek().openFiles
+				target := item.Ref.Path
+				state.SelectedPath = target
+				if isNarrowSwap {
+					closeNarrowFilesTree(state, false)
+				}
+				if state.PreviewTab {
+					if open {
+						if state.PreviewPath == target {
+							state.PreviewPath = ""
+						}
+					} else if !slices.Contains(openFiles, target) {
+						prev := state.PreviewPath
+						if prev != "" && prev != target && slices.Contains(openFiles, prev) {
+							closeFilesBatch(state, o, []string{prev})
+						}
+						state.PreviewPath = target
+					}
+				}
+				if o.OnSelectFile != nil {
+					o.OnSelectFile(target)
+				}
+			},
+			Read:      o.OnReadDir,
+			OnRefresh: o.OnRefresh,
+			OnAction:  o.OnTreeAction,
+		}).Key("files-tree")
+	})
 }
 
 func syncFilesTree(state *FilesState, prefs *FilesPrefs, data FilesData) {

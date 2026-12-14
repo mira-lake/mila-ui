@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/backdrop"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
@@ -47,7 +48,7 @@ func TestLaunchCanvasRestingSlotsCenteredAndIdle(t *testing.T) {
 		tok := *theme.TokensOf().Peek()
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)).Children(func() {
 			threadpanel.LaunchCanvas(&state, threadpanel.LaunchCanvasOptions{
-				Active:   false,
+				Active:   prop.False,
 				Mode:     threadpanel.LaunchModeChat,
 				MaxWidth: 760,
 				Header: func() {
@@ -175,7 +176,7 @@ func TestLaunchCanvasFullCanvasDissolveAllStylesAndModes(t *testing.T) {
 					tok := *theme.TokensOf().Peek()
 					ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)).Children(func() {
 						threadpanel.LaunchCanvas(&state, threadpanel.LaunchCanvasOptions{
-							ActiveFunc:   active.Get,
+							Active:       active.Get,
 							Mode:         mode,
 							ExitStyle:    style,
 							ExitDuration: 340 * time.Millisecond,
@@ -339,7 +340,7 @@ func TestLaunchCanvasMidTransitionCancelRestoresRestingState(t *testing.T) {
 		tok := *theme.TokensOf().Peek()
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)).Children(func() {
 			threadpanel.LaunchCanvas(&state, threadpanel.LaunchCanvasOptions{
-				ActiveFunc:   active.Get,
+				Active:       active.Get,
 				Mode:         threadpanel.LaunchModeCLI,
 				ExitStyle:    backdrop.HexagonExitZoomFade,
 				ExitDuration: 340 * time.Millisecond,
@@ -392,7 +393,7 @@ func TestLaunchCanvasReduceMotionAndInitialActive(t *testing.T) {
 		tok := *theme.TokensOf().Peek()
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)).Children(func() {
 			threadpanel.LaunchCanvas(&initState, threadpanel.LaunchCanvasOptions{
-				Active: true,
+				Active: prop.True,
 				Mode:   threadpanel.LaunchModeCLI,
 				SessionView: func() {
 					ui.Box().Key("existing").Style(s.Width(s.Fill), s.Height(s.Fill)).Label("ExistingSession")
@@ -423,8 +424,8 @@ func TestLaunchCanvasReduceMotionAndInitialActive(t *testing.T) {
 		tok := *theme.TokensOf().Peek()
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)).Children(func() {
 			threadpanel.LaunchCanvas(&rmState, threadpanel.LaunchCanvasOptions{
-				ActiveFunc: active.Get,
-				Mode:       threadpanel.LaunchModeChat,
+				Active: active.Get,
+				Mode:   threadpanel.LaunchModeChat,
 				Title: func() {
 					ui.Text("Reduced Launch")
 				},
@@ -485,7 +486,7 @@ func TestLaunchCanvasResetCloseAndUnmountLifecycle(t *testing.T) {
 					return
 				}
 				threadpanel.LaunchCanvas(&state, threadpanel.LaunchCanvasOptions{
-					ActiveFunc:   active.Get,
+					Active:       active.Get,
 					Mode:         threadpanel.LaunchModeChat,
 					ExitDuration: 200 * time.Millisecond,
 					Title: func() {
@@ -595,7 +596,7 @@ func TestLaunchCanvasExitPreservesSurfaceIdentityAndDeferredNotify(t *testing.T)
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Disabled(disabled).Children(func() {
 			threadpanel.LaunchCanvas(&state, threadpanel.LaunchCanvasOptions{
-				ActiveFunc:   active.Get,
+				Active:       active.Get,
 				ExitDuration: 240 * time.Millisecond,
 				Composer: func() {
 					box := ui.Box().Key("probe-composer").Style(s.Width(s.Fill), s.Height(64))
@@ -648,8 +649,7 @@ func TestLaunchCanvasDynamicTallHeaderConvergesWithoutIdleFrames(t *testing.T) {
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		threadpanel.LaunchCanvas(&state, threadpanel.LaunchCanvasOptions{
-			Active:       false,
-			ReduceMotion: true,
+			Active: prop.False,
 			Header: func() {
 				ui.Box().Key("hdr").Style(s.Width(s.Fill), s.Height(headerH))
 			},
@@ -660,7 +660,7 @@ func TestLaunchCanvasDynamicTallHeaderConvergesWithoutIdleFrames(t *testing.T) {
 				ui.Box().Key("cmp").Style(s.Width(s.Fill), s.Height(80))
 			},
 		}).Key("tall-hdr")
-	}, 640, 260)
+	}, 640, 260, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 
 	// Grow header dynamically on a constrained viewport; canvas invalidates once and settles.
 	headerH.Set(110)

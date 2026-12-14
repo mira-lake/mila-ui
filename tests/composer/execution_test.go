@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -105,20 +106,21 @@ func TestExecutionReasoningSliderDrag(t *testing.T) {
 			selection := ui.NewSignal(effort)
 			var changes []string
 			tt := newComposerTester(t, 820, 560, false, func() {
-				options := composer.ExecutionOptions{
-					Models: models, ModelID: models[0].ID, Effort: effort, EffortFunc: selection.Get,
-					ReduceMotion: true,
-					OnEffortChange: func(id string) {
-						effort = id
-						selection.Set(id)
-						changes = append(changes, id)
-					},
-				}
-				if placement == "panel" {
-					composer.ExecutionPanel(&state, options, 0)
-				} else {
-					composer.ExecutionPicker(&state, options)
-				}
+				withReducedMotion(func() {
+					options := composer.ExecutionOptions{
+						Models: modelsVal(models), ModelID: prop.Str(models[0].ID), Effort: selection.Get,
+						OnEffortChange: func(id string) {
+							effort = id
+							selection.Set(id)
+							changes = append(changes, id)
+						},
+					}
+					if placement == "panel" {
+						composer.ExecutionPanel(&state, options, 0)
+					} else {
+						composer.ExecutionPicker(&state, options)
+					}
+				})
 			})
 			if placement == "popover" {
 				if err := tt.Click("Row-5.4 · Low"); err != nil {
@@ -182,17 +184,18 @@ func TestExecutionReasoningSliderCancelsStaleDrag(t *testing.T) {
 			rev := ui.NewSignal(0)
 			var changes []string
 			tt := newComposerTester(t, 820, 560, false, func() {
-				composer.ExecutionPanel(&state, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
-					rev.Get()
-					return composer.ExecutionOptions{
-						Models: models, ModelID: modelID, Effort: effort,
-						Disabled: disabled, ReduceMotion: true,
+				withReducedMotion(func() {
+					composer.ExecutionPanel(&state, composer.ExecutionOptions{
+						Models:  modelsVal(models),
+						ModelID: func() string { rev.Get(); return modelID },
+						Effort:  func() string { rev.Get(); return effort },
 						OnEffortChange: func(id string) {
 							effort = id
 							changes = append(changes, id)
+							rev.Set(rev.Peek() + 1)
 						},
-					}
-				}}, 0)
+					}, 0).Disabled(func() bool { rev.Get(); return disabled })
+				})
 			})
 			track := executionReasoningTrack(t, tt)
 			y := track.Y + track.H/2
@@ -257,15 +260,15 @@ func TestExecutionPickerOpenSearchSelectAndClose(t *testing.T) {
 		ui.Row().Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
 
 			composer.ExecutionPicker(execState, composer.ExecutionOptions{
-				Models:             models,
-				ModelID:            modelID,
+				Models:             modelsVal(models),
+				ModelID:            func() string { return modelID },
 				OnModelChange:      func(id string) { modelID = id },
-				Effort:             effort,
+				Effort:             func() string { return effort },
 				OnEffortChange:     func(id string) { effort = id },
-				Fast:               fast,
+				Fast:               func() bool { return fast },
 				OnFastChange:       func(v bool) { fast = v },
-				Permissions:        perms,
-				PermissionID:       permID,
+				Permissions:        permsVal(perms),
+				PermissionID:       func() string { return permID },
 				OnPermissionChange: func(id string) { permID = id },
 			})
 		})
@@ -338,27 +341,24 @@ func TestExecutionPickerSliderFastIndependentAndPermission(t *testing.T) {
 	tt := newComposerTester(t, 820, 560, true, func() {
 		ui.Row().Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
 
-			composer.ExecutionPicker(execState, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
-				rev.Get()
-				return composer.ExecutionOptions{
-					Models:        models,
-					ModelID:       modelID,
-					OnModelChange: func(id string) { modelID = id; rev.Set(rev.Peek() + 1) },
-					Effort:        effort,
-					OnEffortChange: func(id string) {
-						effort = id
-						rev.Set(rev.Peek() + 1)
-					},
-					Fast:         fast,
-					OnFastChange: func(v bool) { fast = v; rev.Set(rev.Peek() + 1) },
-					Permissions:  perms,
-					PermissionID: permID,
-					OnPermissionChange: func(id string) {
-						permID = id
-						rev.Set(rev.Peek() + 1)
-					},
-				}
-			}})
+			composer.ExecutionPicker(execState, composer.ExecutionOptions{
+				Models:        modelsVal(models),
+				ModelID:       func() string { rev.Get(); return modelID },
+				OnModelChange: func(id string) { modelID = id; rev.Set(rev.Peek() + 1) },
+				Effort:        func() string { rev.Get(); return effort },
+				OnEffortChange: func(id string) {
+					effort = id
+					rev.Set(rev.Peek() + 1)
+				},
+				Fast:         func() bool { rev.Get(); return fast },
+				OnFastChange: func(v bool) { fast = v; rev.Set(rev.Peek() + 1) },
+				Permissions:  permsVal(perms),
+				PermissionID: func() string { rev.Get(); return permID },
+				OnPermissionChange: func(id string) {
+					permID = id
+					rev.Set(rev.Peek() + 1)
+				},
+			})
 		})
 	})
 
@@ -445,15 +445,15 @@ func TestExecutionPanelStandaloneWideAndNarrow(t *testing.T) {
 				c.SetTheme(theme.Theme(false))
 				ui.Column().Style(style.Width(style.Fill), style.Padding(16)).Children(func() {
 					composer.ExecutionPanel(execState, composer.ExecutionOptions{
-						Models:             models,
-						ModelID:            modelID,
+						Models:             modelsVal(models),
+						ModelID:            func() string { return modelID },
 						OnModelChange:      func(id string) { modelID = id },
-						Effort:             effort,
+						Effort:             func() string { return effort },
 						OnEffortChange:     func(id string) { effort = id },
-						Fast:               fast,
+						Fast:               func() bool { return fast },
 						OnFastChange:       func(v bool) { fast = v },
-						Permissions:        perms,
-						PermissionID:       permID,
+						Permissions:        permsVal(perms),
+						PermissionID:       func() string { return permID },
 						OnPermissionChange: func(id string) { permID = id },
 					}, tc.width)
 				})
@@ -494,31 +494,27 @@ func TestComposerToolbarExecutionPlacement(t *testing.T) {
 
 	rev := ui.NewSignal(0)
 	tt := newComposerTester(t, 760, 560, false, func() {
-		composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options {
-			rev.Get()
-			return composer.Options{
-				Disabled: disabled,
-				Toolbar: composer.ToolbarOptions{
-					Actions: []composer.ToolbarAction{
-						{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Icon: icons.Compass(), IsPlanMode: true, Pinnable: true},
-					},
-					Execution: composer.ExecutionOptions{
-						Models:             models,
-						ModelID:            modelID,
-						OnModelChange:      func(id string) { modelID = id },
-						Effort:             effort,
-						OnEffortChange:     func(id string) { effort = id },
-						Fast:               fast,
-						OnFastChange:       func(v bool) { fast = v },
-						Permissions:        perms,
-						PermissionID:       permID,
-						OnPermissionChange: func(id string) { permID = id },
-					},
-					Context: composer.ContextOptions{State: ctxState},
+		composer.Composer(state, composer.Options{
+			Toolbar: composer.ToolbarOptions{
+				Actions: actionsVal([]composer.ToolbarAction{
+					{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Icon: icons.Compass(), IsPlanMode: true, Pinnable: true},
+				}),
+				Execution: composer.ExecutionOptions{
+					Models:             modelsVal(models),
+					ModelID:            func() string { rev.Get(); return modelID },
+					OnModelChange:      func(id string) { modelID = id; rev.Set(rev.Peek() + 1) },
+					Effort:             func() string { rev.Get(); return effort },
+					OnEffortChange:     func(id string) { effort = id; rev.Set(rev.Peek() + 1) },
+					Fast:               func() bool { rev.Get(); return fast },
+					OnFastChange:       func(v bool) { fast = v; rev.Set(rev.Peek() + 1) },
+					Permissions:        permsVal(perms),
+					PermissionID:       func() string { rev.Get(); return permID },
+					OnPermissionChange: func(id string) { permID = id; rev.Set(rev.Peek() + 1) },
 				},
-				OnSubmit: func(composer.SubmitEvent) {},
-			}
-		}})
+				Context: composer.ContextOptions{State: ctxState},
+			},
+			OnSubmit: func(composer.SubmitEvent) {},
+		}).Disabled(func() bool { rev.Get(); return disabled })
 	})
 
 	plusBtn, ok := tt.AccessByRole(ui.RoleButton, "More actions")
@@ -589,10 +585,10 @@ func TestExecutionPanelProviderRailFavoritesAndGlobalSearch(t *testing.T) {
 		c.SetTheme(theme.Theme(true))
 		ui.Column().Style(style.Width(style.Fill), style.Padding(16)).Children(func() {
 			composer.ExecutionPanel(execState, composer.ExecutionOptions{
-				Providers:        providers,
+				Providers:        providersVal(providers),
 				OnProviderChange: func(id string) { lastProvider = id },
-				Models:           buildModels(),
-				ModelID:          modelID,
+				Models:           buildModels,
+				ModelID:          func() string { return modelID },
 				OnModelChange:    func(id string) { modelID = id },
 				OnToggleFavorite: func(id string) { favorites[id] = !favorites[id] },
 			}, 0)
@@ -700,42 +696,42 @@ func TestExecutionPanelFourPermissionsGridAndCustomLevelSlot(t *testing.T) {
 				ID:               "desk-standard",
 				Label:            "Desk Standard",
 				SupportedEfforts: efforts,
-				RenderLevel: func(ctx composer.ExecutionLevelContext) {
+				RenderLevel: func(ctx ui.Reader[*composer.ExecutionLevelContext]) {
 					modelOverrideCalls++
 
 					ui.ButtonBase().Style(style.Width(140), style.Height(24)).Label("Desk Night Sky Ultra").OnClick(func() {
-						ctx.OnSelect("ultra")
+						ctx.Peek().OnSelect("ultra")
 					})
 				},
 			},
 		}
 		ui.Column().Style(style.Width(style.Fill), style.Padding(16)).Children(func() {
-			composer.ExecutionPanel(execState, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
-				rev.Get()
-				return composer.ExecutionOptions{
-					Models:             models,
-					ModelID:            modelID,
-					OnModelChange:      func(id string) { modelID = id; rev.Set(rev.Peek() + 1) },
-					Effort:             effort,
-					OnEffortChange:     func(id string) { effort = id; rev.Set(rev.Peek() + 1) },
-					Permissions:        perms,
-					PermissionID:       permID,
-					OnPermissionChange: func(id string) { permID = id; rev.Set(rev.Peek() + 1) },
-					RenderLevel: func(ctx composer.ExecutionLevelContext) {
-						customRendererCalls++
+			composer.ExecutionPanel(execState, composer.ExecutionOptions{
+				Models:             modelsVal(models),
+				ModelID:            func() string { rev.Get(); return modelID },
+				OnModelChange:      func(id string) { modelID = id; rev.Set(rev.Peek() + 1) },
+				Effort:             func() string { rev.Get(); return effort },
+				OnEffortChange:     func(id string) { effort = id; rev.Set(rev.Peek() + 1) },
+				Permissions:        permsVal(perms),
+				PermissionID:       func() string { rev.Get(); return permID },
+				OnPermissionChange: func(id string) { permID = id; rev.Set(rev.Peek() + 1) },
+				RenderLevel: func(ctx ui.Reader[*composer.ExecutionLevelContext]) {
+					customRendererCalls++
 
+					ui.Dynamic(func() {
+						cur := ctx.Get()
 						ui.Row().Style(style.Gap(6)).Children(func() {
-							for _, lvl := range ctx.Levels {
+							for _, lvl := range cur.Levels {
 								l := lvl
 
 								ui.ButtonBase().Style(style.Width(72), style.Height(24)).Label("Custom " + l.Label).OnClick(func() {
-									ctx.OnSelect(l.ID)
+									ctx.Peek().OnSelect(l.ID)
 								})
 							}
 						})
-					},
-				}
-			}}, 560)
+					})
+				},
+			}, 560)
 		})
 	}, 620, 560)
 	tt.SetLocale("en")
@@ -820,21 +816,17 @@ func TestExecutionPanelProviderRailOverflowScroll(t *testing.T) {
 		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
 		ui.Column().Style(style.Width(style.Fill), style.Padding(16)).Children(func() {
-			composer.ExecutionPanel(execState, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
-				rev.Get()
-				return composer.ExecutionOptions{
-					Providers:        providers,
-					ProviderID:       providerID,
-					OnProviderChange: func(id string) { providerID = id; rev.Set(rev.Peek() + 1) },
-					Models:           models,
-					ModelID:          modelID,
-					OnModelChange:    func(id string) { modelID = id; rev.Set(rev.Peek() + 1) },
-					OnToggleFavorite: func(string) {},
-					ReduceMotion:     true,
-				}
-			}}, 600)
+			composer.ExecutionPanel(execState, composer.ExecutionOptions{
+				Providers:        providersVal(providers),
+				ProviderID:       func() string { rev.Get(); return providerID },
+				OnProviderChange: func(id string) { providerID = id; rev.Set(rev.Peek() + 1) },
+				Models:           modelsVal(models),
+				ModelID:          func() string { rev.Get(); return modelID },
+				OnModelChange:    func(id string) { modelID = id; rev.Set(rev.Peek() + 1) },
+				OnToggleFavorite: func(string) {},
+			}, 600)
 		})
-	}, 660, 480)
+	}, 660, 480, testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 	tt.Frame()
@@ -904,20 +896,26 @@ func TestExecutionPanelProviderRevealHonorsReducedMotion(t *testing.T) {
 		t.Run(mode.name, func(t *testing.T) {
 			var state composer.ExecutionState
 			active := providers[0].ID
-			local := mode.local && !mode.midway
+			local := ui.NewSignal(mode.local && !mode.midway)
 			var levelRendered, levelReduced bool
 			rev := ui.NewSignal(0)
 			tt := newTester(t, func() {
-				composer.ExecutionPanel(&state, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
-					rev.Get()
-					return composer.ExecutionOptions{
-						Providers: providers, ProviderID: active, Models: models, ModelID: active, ReduceMotion: local,
-						RenderLevel: func(level composer.ExecutionLevelContext) {
-							levelRendered, levelReduced = true, level.ReduceMotion
+				theme.WithReducedMotion(local, func() {
+					composer.ExecutionPanel(&state, composer.ExecutionOptions{
+						Providers:  providersVal(providers),
+						ProviderID: func() string { rev.Get(); return active },
+						Models:     modelsVal(models),
+						ModelID:    func() string { rev.Get(); return active },
+						RenderLevel: func(ctx ui.Reader[*composer.ExecutionLevelContext]) {
+							red := motion.Reduced(false)
+							ui.Effect(func() {
+								_ = ctx.Get()
+								levelRendered, levelReduced = true, red.Get()
+							})
 							ui.Box().Style(style.Height(56))
 						},
-					}
-				}}, 600)
+					}, 600)
+				})
 			}, 660, 480, testkit.WithReduceMotion(mode.system && !mode.midway))
 			tt.SetLocale("en")
 			tt.Advance(time.Second)
@@ -936,7 +934,7 @@ func TestExecutionPanelProviderRevealHonorsReducedMotion(t *testing.T) {
 				if mode.system {
 					tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 				} else {
-					local = true
+					local.Set(true)
 					rev.Set(rev.Peek() + 1)
 					tt.Frame()
 				}
@@ -1011,23 +1009,27 @@ func TestExecutionPickerSpeedResolution(t *testing.T) {
 			var callbacks int
 			rev := ui.NewSignal(0)
 			tt := newComposerTester(t, 780, 590, false, func() {
-				opts := composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
-					rev.Get()
-					return composer.ExecutionOptions{
-						Models: []composer.ExecutionModel{model}, ModelID: "atlas",
-						Effort: tc.effort, Speed: tc.speed, Fast: tc.fast, FastLabel: "Quick",
+				withReducedMotion(func() {
+					opts := composer.ExecutionOptions{
+						Models:         func() []composer.ExecutionModel { rev.Get(); return []composer.ExecutionModel{model} },
+						ModelID:        prop.Str("atlas"),
+						Effort:         prop.Str(tc.effort),
+						Speed:          prop.Str(tc.speed),
+						Fast:           prop.Flag(tc.fast),
+						FastLabel:      prop.Str("Quick"),
 						OnSpeedChange:  func(string) { callbacks++ },
 						OnFastChange:   func(bool) { callbacks++ },
 						OnEffortChange: func(string) { callbacks++ },
-						ReduceMotion:   true,
-						RenderLevel:    func(ctx composer.ExecutionLevelContext) { level = ctx },
+						RenderLevel: func(ctx ui.Reader[*composer.ExecutionLevelContext]) {
+							ui.Effect(func() { level = *ctx.Get() })
+						},
 					}
-				}}
-				ui.Row().Children(func() {
-					composer.ExecutionPicker(&picker, opts)
-				})
+					ui.Row().Children(func() {
+						composer.ExecutionPicker(&picker, opts)
+					})
 
-				composer.ExecutionPanel(&panel, opts, 520)
+					composer.ExecutionPanel(&panel, opts, 520)
+				})
 			})
 			neutral, ok := tt.AccessByRole(ui.RoleButton, "Atlas")
 			if !ok {
@@ -1117,48 +1119,45 @@ func TestExecutionPanelThreeTierSpeedModes(t *testing.T) {
 	tt := newTester(t, func() {
 		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
-		opts := composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
-			rev.Get()
-			return composer.ExecutionOptions{
-				Models:         models,
-				ModelID:        "row-6.2-sol",
-				Effort:         effort,
-				OnEffortChange: func(id string) { effort = id },
-				Speed:          speedID,
-				OnSpeedChange: func(id string) {
-					events = append(events, "speed="+id)
-					if adopt {
-						speedID = id
-					}
-				},
-				OnFastChange: func(on bool) {
-					events = append(events, fmt.Sprintf("fast=%t", on))
-					if adopt {
-						lastFast = on
-						rev.Set(rev.Peek() + 1)
-					}
-				},
-				ReduceMotion: true,
-				RenderLevel: func(ctx composer.ExecutionLevelContext) {
-					ctxSpeed = ctx.Speed
-					val := ctx.SelectedID
-
-					theme.WithReducedMotion(ui.NewSignal(true), func() {
-						slider.ReasoningSlider(ui.NewSignal(val), ctx.Levels, slider.ReasoningSliderOptions{
-							Label:    prop.Str("Effort"),
-							Speed:    func() slider.ReasoningSpeed { return ctx.Speed },
-							OnChange: ctx.OnSelect,
-						})
-					})
-				},
-			}
-		}}
+		opts := composer.ExecutionOptions{
+			Models:         modelsVal(models),
+			ModelID:        prop.Str("row-6.2-sol"),
+			Effort:         func() string { rev.Get(); return effort },
+			OnEffortChange: func(id string) { effort = id; rev.Set(rev.Peek() + 1) },
+			Speed:          func() string { rev.Get(); return speedID },
+			OnSpeedChange: func(id string) {
+				events = append(events, "speed="+id)
+				if adopt {
+					speedID = id
+				}
+			},
+			OnFastChange: func(on bool) {
+				events = append(events, fmt.Sprintf("fast=%t", on))
+				if adopt {
+					lastFast = on
+					rev.Set(rev.Peek() + 1)
+				}
+			},
+			RenderLevel: func(ctx ui.Reader[*composer.ExecutionLevelContext]) {
+				sel := ui.NewSignal(ctx.Peek().SelectedID).OwnedWrite()
+				ui.Effect(func() {
+					cur := ctx.Get()
+					ctxSpeed = cur.Speed
+					sel.Set(cur.SelectedID)
+				})
+				slider.ReasoningSlider(sel, func() []slider.ReasoningLevel { return ctx.Get().Levels }, slider.ReasoningSliderOptions{
+					Label:    prop.Str("Effort"),
+					Speed:    func() slider.ReasoningSpeed { return ctx.Get().Speed },
+					OnChange: func(id string) { ctx.Peek().OnSelect(id) },
+				})
+			},
+		}
 		ui.Column().Style(style.Width(style.Fill), style.Padding(12), style.Gap(12)).Children(func() {
 			composer.ExecutionPicker(pickerState, opts)
 
 			composer.ExecutionPanel(execState, opts, 520)
 		})
-	}, 620, 440)
+	}, 620, 440, testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -1244,13 +1243,13 @@ func TestExecutionPickerTypeToSearchAndHeaderCollapse(t *testing.T) {
 		ui.Row().Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
 
 			composer.ExecutionPicker(execState, composer.ExecutionOptions{
-				Models:             models,
-				ModelID:            modelID,
+				Models:             modelsVal(models),
+				ModelID:            func() string { return modelID },
 				OnModelChange:      func(id string) { modelID = id },
-				Effort:             effort,
+				Effort:             func() string { return effort },
 				OnEffortChange:     func(id string) { effort = id },
-				Permissions:        perms,
-				PermissionID:       permID,
+				Permissions:        permsVal(perms),
+				PermissionID:       func() string { return permID },
 				OnPermissionChange: func(id string) { permID = id },
 			})
 		})
@@ -1326,10 +1325,10 @@ func TestExecutionPanelCrossProviderDuplicateSourceDisambiguation(t *testing.T) 
 
 	tt := newComposerTester(t, 640, 420, true, func() {
 		composer.ExecutionPanel(execState, composer.ExecutionOptions{
-			Providers:        providers,
-			ProviderID:       providerID,
-			Models:           models,
-			ModelID:          modelID,
+			Providers:        providersVal(providers),
+			ProviderID:       func() string { return providerID },
+			Models:           modelsVal(models),
+			ModelID:          func() string { return modelID },
 			OnModelChange:    func(id string) { modelID = id },
 			OnProviderChange: func(id string) { providerID = id },
 		}, 600)
@@ -1377,10 +1376,10 @@ func TestExecutionPanelStarRestoresMetaOnPointerLeave(t *testing.T) {
 
 	tt := newComposerTester(t, 640, 420, true, func() {
 		composer.ExecutionPanel(execState, composer.ExecutionOptions{
-			Providers:     providers,
-			ProviderID:    providerID,
-			Models:        models,
-			ModelID:       modelID,
+			Providers:     providersVal(providers),
+			ProviderID:    func() string { return providerID },
+			Models:        modelsVal(models),
+			ModelID:       func() string { return modelID },
 			OnModelChange: func(id string) { modelID = id },
 			OnToggleFavorite: func(id string) {
 				for i := range models {
@@ -1450,32 +1449,32 @@ func TestExecutionPickerAndPanelSiblingKeysIsolated(t *testing.T) {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
 			ui.Row().Style(style.Gap(12)).Children(func() {
 				composer.ExecutionPicker(stateA, composer.ExecutionOptions{
-					Models:        models,
-					ModelID:       modelA,
-					Effort:        "high",
+					Models:        modelsVal(models),
+					ModelID:       func() string { return modelA },
+					Effort:        prop.Str("high"),
 					OnModelChange: func(id string) { modelA = id },
-					Permissions:   perms,
-					PermissionID:  "ask",
+					Permissions:   permsVal(perms),
+					PermissionID:  prop.Str("ask"),
 				})
 
 				composer.ExecutionPicker(stateB, composer.ExecutionOptions{
-					Models:        models,
-					ModelID:       modelB,
-					Effort:        "medium",
+					Models:        modelsVal(models),
+					ModelID:       func() string { return modelB },
+					Effort:        prop.Str("medium"),
 					OnModelChange: func(id string) { modelB = id },
-					Permissions:   perms,
-					PermissionID:  "readonly",
+					Permissions:   permsVal(perms),
+					PermissionID:  prop.Str("readonly"),
 				})
 			})
 			ui.Row().Style(style.Gap(12)).Children(func() {
 				composer.ExecutionPanel(panelA, composer.ExecutionOptions{
-					Models:  models,
-					ModelID: modelA,
+					Models:  modelsVal(models),
+					ModelID: func() string { return modelA },
 				}, 320)
 
 				composer.ExecutionPanel(panelB, composer.ExecutionOptions{
-					Models:  models,
-					ModelID: modelB,
+					Models:  modelsVal(models),
+					ModelID: func() string { return modelB },
 				}, 320)
 			})
 		})
@@ -1516,13 +1515,13 @@ func TestExecutionPanelEscapeHierarchyAndCustomRenderLevelEditor(t *testing.T) {
 		ui.Row().Style(style.Width(style.Fill), style.Justify(style.End)).Children(func() {
 
 			composer.ExecutionPicker(execState, composer.ExecutionOptions{
-				Models:        models,
-				ModelID:       modelID,
-				Effort:        "high",
+				Models:        modelsVal(models),
+				ModelID:       func() string { return modelID },
+				Effort:        prop.Str("high"),
 				OnModelChange: func(id string) { modelID = id },
-				Permissions:   perms,
-				PermissionID:  "ask",
-				RenderLevel: func(_ composer.ExecutionLevelContext) {
+				Permissions:   permsVal(perms),
+				PermissionID:  prop.Str("ask"),
+				RenderLevel: func(_ ui.Reader[*composer.ExecutionLevelContext]) {
 					ui.TextInputBase(customBudget).Style(style.Height(28)).Label("Custom budget")
 				},
 			})
@@ -1589,11 +1588,11 @@ func TestExecutionPanelEscapeHierarchyAndCustomRenderLevelEditor(t *testing.T) {
 	inlineState := &composer.ExecutionState{Query: "row"}
 	inlineTT := newComposerTester(t, 640, 420, true, func() {
 		composer.ExecutionPanel(inlineState, composer.ExecutionOptions{
-			Models:       models,
-			ModelID:      "row-5.4",
-			Effort:       "high",
-			Permissions:  perms,
-			PermissionID: "ask",
+			Models:       modelsVal(models),
+			ModelID:      prop.Str("row-5.4"),
+			Effort:       prop.Str("high"),
+			Permissions:  permsVal(perms),
+			PermissionID: prop.Str("ask"),
 		}, 560)
 	})
 	inlinePerm, ok := inlineTT.AccessByRole(ui.RoleRadio, "Read-only")
@@ -1627,8 +1626,8 @@ func TestExecutionPanelKeyboardHighlightScrollIntoViewAndWrapping(t *testing.T) 
 
 	tt := newComposerTester(t, 640, 420, true, func() {
 		composer.ExecutionPanel(execState, composer.ExecutionOptions{
-			Models:        models,
-			ModelID:       selected,
+			Models:        modelsVal(models),
+			ModelID:       func() string { return selected },
 			OnModelChange: func(id string) { selected = id },
 		}, 560)
 	})
@@ -1698,10 +1697,10 @@ func TestExecutionPanelKeyboardFavoriteActivationAndDuplicateSourceCue(t *testin
 
 	tt := newComposerTester(t, 640, 420, true, func() {
 		composer.ExecutionPanel(execState, composer.ExecutionOptions{
-			Providers:     providers,
-			ProviderID:    "groupset",
-			Models:        models,
-			ModelID:       modelID,
+			Providers:     providersVal(providers),
+			ProviderID:    prop.Str("groupset"),
+			Models:        modelsVal(models),
+			ModelID:       func() string { return modelID },
 			OnModelChange: func(id string) { modelID = id },
 			OnToggleFavorite: func(id string) {
 				toggledID = id
@@ -1768,10 +1767,10 @@ func TestExecutionPanelSpeedTogglesWithoutEnabledStandard(t *testing.T) {
 
 	tt := newComposerTester(t, 640, 420, true, func() {
 		composer.ExecutionPanel(execState, composer.ExecutionOptions{
-			Models:        models,
-			ModelID:       "boost-only",
-			Effort:        "high",
-			Speed:         speed,
+			Models:        modelsVal(models),
+			ModelID:       prop.Str("boost-only"),
+			Effort:        prop.Str("high"),
+			Speed:         func() string { return speed },
 			OnSpeedChange: func(id string) { speed = id; emitted = append(emitted, id) },
 		}, 560)
 	})
@@ -1815,10 +1814,10 @@ func TestExecutionPanelDefaultWidthAdaptsInsideNarrowParent(t *testing.T) {
 		ui.Column().Style(style.Width(340)).Children(func() {
 
 			composer.ExecutionPanel(execState, composer.ExecutionOptions{
-				Providers:  providers,
-				ProviderID: "group",
-				Models:     models,
-				ModelID:    "row-sol",
+				Providers:  providersVal(providers),
+				ProviderID: prop.Str("group"),
+				Models:     modelsVal(models),
+				ModelID:    prop.Str("row-sol"),
 			}, 0)
 		})
 	})
@@ -1844,11 +1843,11 @@ func TestExecutionModelArrowsFromFocusedOption(t *testing.T) {
 	selected := "first"
 	tt := newComposerTester(t, 640, 420, true, func() {
 		composer.ExecutionPanel(state, composer.ExecutionOptions{
-			Models: []composer.ExecutionModel{
+			Models: modelsVal([]composer.ExecutionModel{
 				{ID: "first", Label: "First model"},
 				{ID: "second", Label: "Second model"},
-			},
-			ModelID:       selected,
+			}),
+			ModelID:       func() string { return selected },
 			OnModelChange: func(id string) { selected = id },
 		}, 560)
 	})
@@ -1866,9 +1865,9 @@ func TestExecutionProviderArrowsMoveButtonFocus(t *testing.T) {
 		provider := "first"
 		tt := newComposerTester(t, int(width), 480, true, func() {
 			composer.ExecutionPanel(state, composer.ExecutionOptions{
-				Providers:        []composer.ExecutionProvider{{ID: "first", Label: "First provider"}, {ID: "second", Label: "Second provider"}},
-				Models:           []composer.ExecutionModel{{ID: "a", Label: "Alpha", ProviderID: "first"}, {ID: "b", Label: "Beta", ProviderID: "second"}},
-				ProviderID:       provider,
+				Providers:        providersVal([]composer.ExecutionProvider{{ID: "first", Label: "First provider"}, {ID: "second", Label: "Second provider"}}),
+				Models:           modelsVal([]composer.ExecutionModel{{ID: "a", Label: "Alpha", ProviderID: "first"}, {ID: "b", Label: "Beta", ProviderID: "second"}}),
+				ProviderID:       func() string { return provider },
 				OnProviderChange: func(id string) { provider = id },
 			}, width)
 		})
@@ -1935,22 +1934,20 @@ func TestExecutionPanelSwitchesBasicCapsuleAndAutoModels(t *testing.T) {
 	currentEffort := ui.NewSignal(effort)
 	rev := ui.NewSignal(0)
 	tt := newComposerTester(t, 820, 560, true, func() {
-		frameModels := slices.Clone(models)
-		frameModels[1].RenderLevel = composer.ReasoningLevelRenderer()
-		composer.ExecutionPanel(&state, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
-			rev.Get()
-			return composer.ExecutionOptions{
-				Models:        frameModels,
-				ModelID:       modelID,
-				OnModelChange: func(id string) { modelID = id; rev.Set(rev.Peek() + 1); effort = "high"; currentEffort.Set(effort) },
-				Effort:        effort, EffortFunc: currentEffort.Get,
+		withReducedMotion(func() {
+			frameModels := slices.Clone(models)
+			frameModels[1].RenderLevel = composer.ReasoningLevelRenderer()
+			composer.ExecutionPanel(&state, composer.ExecutionOptions{
+				Models:             modelsVal(frameModels),
+				ModelID:            func() string { rev.Get(); return modelID },
+				OnModelChange:      func(id string) { modelID = id; rev.Set(rev.Peek() + 1); effort = "high"; currentEffort.Set(effort) },
+				Effort:             currentEffort.Get,
 				OnEffortChange:     func(id string) { effort = id; currentEffort.Set(id) },
-				Permissions:        perms,
-				PermissionID:       permID,
+				Permissions:        permsVal(perms),
+				PermissionID:       func() string { rev.Get(); return permID },
 				OnPermissionChange: func(id string) { permID = id; rev.Set(rev.Peek() + 1) },
-				ReduceMotion:       true,
-			}
-		}}, 0)
+			}, 0)
+		})
 	})
 
 	measureTrackChroma := func(track ui.Rect) int {
@@ -2064,39 +2061,37 @@ func TestExecutionPanelUnifiedReasoningHeightAcrossAllRenderersWideAndNarrow(t *
 
 			rev := ui.NewSignal(0)
 			tt := newComposerTester(t, int(width)+80, 620, true, func() {
-				models := []composer.ExecutionModel{
-					{ID: "basic", Label: "Basic Model", SupportedEfforts: efforts, DefaultEffort: "high"},
-					{ID: "group", Label: "Group Model", SupportedEfforts: efforts, DefaultEffort: "high", SupportsFast: true, RenderLevel: composer.ReasoningLevelRenderer()},
-					{ID: "auto", Label: "Auto Model"},
-					{
-						ID:               "custom24",
-						Label:            "Custom 24 Model",
-						SupportedEfforts: efforts,
-						DefaultEffort:    "high",
-						RenderLevel: func(ctx composer.ExecutionLevelContext) {
-							ui.ButtonBase().Style(style.Width(120), style.Height(24)).Label("Custom 24px").OnClick(func() {
-								ctx.OnSelect("max")
-							})
+				withReducedMotion(func() {
+					models := []composer.ExecutionModel{
+						{ID: "basic", Label: "Basic Model", SupportedEfforts: efforts, DefaultEffort: "high"},
+						{ID: "group", Label: "Group Model", SupportedEfforts: efforts, DefaultEffort: "high", SupportsFast: true, RenderLevel: composer.ReasoningLevelRenderer()},
+						{ID: "auto", Label: "Auto Model"},
+						{
+							ID:               "custom24",
+							Label:            "Custom 24 Model",
+							SupportedEfforts: efforts,
+							DefaultEffort:    "high",
+							RenderLevel: func(ctx ui.Reader[*composer.ExecutionLevelContext]) {
+								ui.ButtonBase().Style(style.Width(120), style.Height(24)).Label("Custom 24px").OnClick(func() {
+									ctx.Peek().OnSelect("max")
+								})
+							},
 						},
-					},
-				}
+					}
 
-				composer.ExecutionPanel(execState, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
-					rev.Get()
-					return composer.ExecutionOptions{
-						Models:        models,
-						ModelID:       modelID,
+					composer.ExecutionPanel(execState, composer.ExecutionOptions{
+						Models:        modelsVal(models),
+						ModelID:       func() string { rev.Get(); return modelID },
 						OnModelChange: func(id string) { modelID = id; rev.Set(rev.Peek() + 1) },
-						Effort:        effort,
+						Effort:        func() string { rev.Get(); return effort },
 						OnEffortChange: func(id string) {
 							effort = id
 							rev.Set(rev.Peek() + 1)
 						},
-						Permissions:  perms,
-						PermissionID: permID,
-						ReduceMotion: true,
-					}
-				}}, width)
+						Permissions:  permsVal(perms),
+						PermissionID: func() string { rev.Get(); return permID },
+					}, width)
+				})
 			})
 
 			permY := func(label string) float32 {
@@ -2132,16 +2127,17 @@ func TestExecutionPickerRetiresSearchWithItsMountedOwner(t *testing.T) {
 					Disabled(func() bool { return unavailable.Get() && mode == "disabled ancestor" }).
 					Hidden(func() bool { return unavailable.Get() && mode == "hidden route" }).Children(func() {
 					ui.Show(func() bool { return !unavailable.Get() || mode != "unmount" }, func() {
-						composer.ExecutionPicker(nil, composer.ExecutionOptions{StateFunc: func() *composer.ExecutionState { unavailable.Get(); return owner }, OptionsFunc: func() composer.ExecutionOptions {
-							unavailable := unavailable.Get()
-							catalog := models
-							if unavailable && mode == "empty catalog" {
-								catalog = nil
-							}
-							return composer.ExecutionOptions{
-								Models: catalog, ModelID: "row-5.4", Disabled: unavailable && mode == "disabled",
-							}
-						}})
+						ui.DynamicOn(func() *composer.ExecutionState { unavailable.Get(); return owner }, func(st *composer.ExecutionState) {
+							composer.ExecutionPicker(st, composer.ExecutionOptions{
+								Models: func() []composer.ExecutionModel {
+									if unavailable.Get() && mode == "empty catalog" {
+										return nil
+									}
+									return models
+								},
+								ModelID: prop.Str("row-5.4"),
+							}).Disabled(func() bool { return unavailable.Get() && mode == "disabled" })
+						})
 					})
 				})
 			})
@@ -2188,7 +2184,7 @@ func TestExecutionPanelInvalidWidthUsesDefault(t *testing.T) {
 	tt := newComposerTester(t, 820, 560, false, func() {
 		ui.DynamicOn(w.Get, func(width float32) {
 			e := composer.ExecutionPanel(&state, composer.ExecutionOptions{
-				Models: sampleExecutionModels(), ModelID: "row-5.4",
+				Models: modelsVal(sampleExecutionModels()), ModelID: prop.Str("row-5.4"),
 			}, width)
 			ui.Watch(e.Size().Get, func(_, _ ui.Size) { panel = e.Bounds() })
 		})
@@ -2214,10 +2210,12 @@ func TestExecutionPickerBlocksReleaseAfterLateAncestorDisable(t *testing.T) {
 	tt := newComposerTester(t, 820, 560, false, func() {
 		parent := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Justify(style.End))
 		parent.Children(func() {
-			composer.ExecutionPicker(&state, composer.ExecutionOptions{
-				Models: sampleExecutionModels(), ModelID: "row-5.4",
-				Permissions: sampleExecutionPermissions(), ReduceMotion: true,
-				OnPermissionChange: func(string) { changes++ },
+			withReducedMotion(func() {
+				composer.ExecutionPicker(&state, composer.ExecutionOptions{
+					Models: modelsVal(sampleExecutionModels()), ModelID: prop.Str("row-5.4"),
+					Permissions:        permsVal(sampleExecutionPermissions()),
+					OnPermissionChange: func(string) { changes++ },
+				})
 			})
 		})
 		parent.Disabled(disabled)
@@ -2242,10 +2240,11 @@ func TestExecutionPickerChevronBrightensOnHoverAndFocus(t *testing.T) {
 	var state composer.ExecutionState
 	tt := newComposerTester(t, 420, 160, true, func() {
 		ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(24), style.Align(style.Center)).Children(func() {
-			composer.ExecutionPicker(&state, composer.ExecutionOptions{
-				Models:       sampleExecutionModels(),
-				ModelID:      "row-5.4",
-				ReduceMotion: true,
+			withReducedMotion(func() {
+				composer.ExecutionPicker(&state, composer.ExecutionOptions{
+					Models:  modelsVal(sampleExecutionModels()),
+					ModelID: prop.Str("row-5.4"),
+				})
 			})
 		})
 	})

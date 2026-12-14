@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 )
 
@@ -20,19 +21,23 @@ func TestExecutionActiveModelFollowsCatalog(t *testing.T) {
 			removed := ui.NewSignal(false)
 			models := []composer.ExecutionModel{{ID: "alpha", Label: "Alpha"}, {ID: "beta", Label: "Beta"}}
 			tt := newComposerTester(t, 760, 550, false, func() {
-				composer.ExecutionPanel(&state, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
-					rows := models
-					if removed.Get() {
-						rows = rows[1:]
-					}
-					return composer.ExecutionOptions{
-						Models: rows, ModelID: selected.Get(), OnModelChange: selected.Set,
-						Permissions: sampleExecutionPermissions(), PermissionID: "readonly", ReduceMotion: true,
-						LevelView: func(read func() composer.ExecutionLevelContext) {
-							ui.Text(func() string { return "Level for " + read().Model.Label })
+				withReducedMotion(func() {
+					composer.ExecutionPanel(&state, composer.ExecutionOptions{
+						Models: func() []composer.ExecutionModel {
+							if removed.Get() {
+								return models[1:]
+							}
+							return models
 						},
-					}
-				}}, 520)
+						ModelID:       selected.Get,
+						OnModelChange: selected.Set,
+						Permissions:   permsVal(sampleExecutionPermissions()),
+						PermissionID:  prop.Str("readonly"),
+						RenderLevel: func(ctx ui.Reader[*composer.ExecutionLevelContext]) {
+							ui.Text(func() string { return "Level for " + ctx.Get().Model.Label })
+						},
+					}, 520)
+				})
 			})
 			if initial == "" {
 				if tt.HasText("Level for Alpha") {
@@ -70,17 +75,18 @@ func TestExecutionPermissionRequestFollowsHost(t *testing.T) {
 			accept := false
 			tt := newComposerTester(t, 780, 540, false, func() {
 				ui.Button("Away")
-				composer.ExecutionPanel(&state, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
-					return composer.ExecutionOptions{
-						Permissions: permissions, PermissionID: host.Get(), ReduceMotion: true,
+				withReducedMotion(func() {
+					composer.ExecutionPanel(&state, composer.ExecutionOptions{
+						Permissions:  permsVal(permissions),
+						PermissionID: host.Get,
 						OnPermissionChange: func(id string) {
 							requested = id
 							if accept {
 								host.Set(id)
 							}
 						},
-					}
-				}}, 520)
+					}, 520)
+				})
 			})
 			radio := func(i int) ui.AccessInfo {
 				t.Helper()
@@ -126,19 +132,22 @@ func TestExecutionLiveEffortContextAndTrigger(t *testing.T) {
 	effort := ui.NewSignal("low")
 	mounts := 0
 	tt := newComposerTester(t, 740, 570, false, func() {
-		composer.ExecutionPicker(&state, composer.ExecutionOptions{
-			ModelID: "alpha", Models: []composer.ExecutionModel{{
-				ID: "alpha", Label: "Alpha",
-				SupportedEfforts: []slider.ReasoningLevel{{ID: "low", Label: "Low"}, {ID: "high", Label: "High", Ultra: true}},
-			}},
-			Effort: "low", EffortFunc: effort.Get, ReduceMotion: true,
-			LevelView: func(read func() composer.ExecutionLevelContext) {
-				mounts++
-				ui.Text(func() string {
-					v := read()
-					return fmt.Sprintf("Selection %s %s %t", v.SelectedID, v.ActiveLevel.ID, v.ActiveLevel.Ultra)
-				})
-			},
+		withReducedMotion(func() {
+			composer.ExecutionPicker(&state, composer.ExecutionOptions{
+				ModelID: prop.Str("alpha"),
+				Models: modelsVal([]composer.ExecutionModel{{
+					ID: "alpha", Label: "Alpha",
+					SupportedEfforts: []slider.ReasoningLevel{{ID: "low", Label: "Low"}, {ID: "high", Label: "High", Ultra: true}},
+				}}),
+				Effort: effort.Get,
+				RenderLevel: func(ctx ui.Reader[*composer.ExecutionLevelContext]) {
+					mounts++
+					ui.Text(func() string {
+						v := ctx.Get()
+						return fmt.Sprintf("Selection %s %s %t", v.SelectedID, v.ActiveLevel.ID, v.ActiveLevel.Ultra)
+					})
+				},
+			})
 		})
 	})
 	click(t, tt, "Alpha · Low")
@@ -180,16 +189,17 @@ func TestExecutionResizeKeepsSearch(t *testing.T) {
 			mounts := 0
 			var field *ui.TextInputElement
 			opts := composer.ExecutionOptions{
-				ModelID: "alpha", Models: []composer.ExecutionModel{{ID: "alpha", Label: "Alpha", ProviderID: "source"}},
-				ReduceMotion: true, OnSearchInput: func(el *ui.TextInputElement) {
+				ModelID: prop.Str("alpha"),
+				Models:  modelsVal([]composer.ExecutionModel{{ID: "alpha", Label: "Alpha", ProviderID: "source"}}),
+				OnSearchInput: func(el *ui.TextInputElement) {
 					field = el
 					mounts++
 				},
 			}
 			if withProviders {
-				opts.Providers = []composer.ExecutionProvider{{ID: "source", Label: "Source"}}
+				opts.Providers = providersVal([]composer.ExecutionProvider{{ID: "source", Label: "Source"}})
 			}
-			tt := newComposerTester(t, 790, 720, false, func() { composer.ExecutionPicker(&state, opts) })
+			tt := newComposerTester(t, 790, 720, false, func() { withReducedMotion(func() { composer.ExecutionPicker(&state, opts) }) })
 			click(t, tt, "Alpha")
 			click(t, tt, "Search models…")
 			tt.Type("Alpha")
@@ -229,9 +239,11 @@ func TestExecutionResizeKeepsModelScroll(t *testing.T) {
 	}
 	selected := ""
 	tt := newComposerTester(t, 780, 740, false, func() {
-		composer.ExecutionPanel(&state, composer.ExecutionOptions{
-			Models: models, ModelID: "0", ReduceMotion: true, OnModelChange: func(id string) { selected = id },
-		}, 520)
+		withReducedMotion(func() {
+			composer.ExecutionPanel(&state, composer.ExecutionOptions{
+				Models: modelsVal(models), ModelID: prop.Str("0"), OnModelChange: func(id string) { selected = id },
+			}, 520)
+		})
 	})
 	click(t, tt, "Search models…")
 	tt.Type("Choice")

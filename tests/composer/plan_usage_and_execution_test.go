@@ -8,7 +8,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -33,11 +35,10 @@ func TestComposerPlanTintDefaultOffAndOverridesUsageBorder(t *testing.T) {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
 				composer.Composer(state, composer.Options{
-					ReduceMotion: true,
-					OnSubmit:     func(composer.SubmitEvent) {},
+					OnSubmit: func(composer.SubmitEvent) {},
 				})
 			})
-		}, 640, 260)
+		}, 640, 260, testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 		tt.Frame()
@@ -63,17 +64,16 @@ func TestComposerPlanTintDefaultOffAndOverridesUsageBorder(t *testing.T) {
 				theme.AdoptAppearance(app)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
 					composer.Composer(state, composer.Options{
-						PlanTint:     theme.TintPercent(100),
-						ReduceMotion: true,
+						PlanTint: tintVal(theme.TintPercent(100)),
 						UsageBorder: composer.UsageBorderOptions{
 							Enabled:   true,
-							Remaining: 80, // Top edge is inside the active arc.
+							Remaining: floatVal(80), // Top edge is inside the active arc.
 							Style:     style,
 						},
 						OnSubmit: func(composer.SubmitEvent) {},
 					})
 				})
-			}, 640, 260)
+			}, 640, 260, testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
 			tt.Frame()
@@ -101,11 +101,12 @@ func TestComposerPlanTintDefaultOffAndOverridesUsageBorder(t *testing.T) {
 func TestComposerSingleButtonStopSendRule(t *testing.T) {
 	state := composer.NewState()
 	tt := newComposerTester(t, 680, 260, false, func() {
-		composer.Composer(state, composer.Options{
-			Status:       composer.StatusStreaming,
-			ReduceMotion: true,
-			OnSubmit:     func(composer.SubmitEvent) {},
-			OnStop:       func() {},
+		withReducedMotion(func() {
+			composer.Composer(state, composer.Options{
+				Status:   statusVal(composer.StatusStreaming),
+				OnSubmit: func(composer.SubmitEvent) {},
+				OnStop:   func() {},
+			})
 		})
 	})
 
@@ -139,16 +140,17 @@ func TestExecutionPickerNudgeLaneAndSearchNameWidth(t *testing.T) {
 		{ID: "p-01/flash", Label: "Sample 3.8 Flash", ProviderID: "p-01", Provider: "Provider 1", Meta: "1M"},
 	}
 	state := &composer.ExecutionState{}
-	selectedProvider := "p-00"
+	selectedProvider := ui.NewSignal("p-00")
 	tt := newComposerTester(t, 720, 500, false, func() {
-		composer.ExecutionPanel(state, composer.ExecutionOptions{
-			Providers:        providers,
-			ProviderID:       selectedProvider,
-			OnProviderChange: func(id string) { selectedProvider = id },
-			Models:           models,
-			ModelID:          "p-00/flash",
-			ReduceMotion:     true,
-		}, 608)
+		withReducedMotion(func() {
+			composer.ExecutionPanel(state, composer.ExecutionOptions{
+				Providers:        providersVal(providers),
+				ProviderID:       selectedProvider.Get,
+				OnProviderChange: selectedProvider.Set,
+				Models:           modelsVal(models),
+				ModelID:          prop.Str("p-00/flash"),
+			}, 608)
+		})
 	})
 
 	// Hover the first provider so the bottom scroll nudge chevron renders.
@@ -168,8 +170,8 @@ func TestExecutionPickerNudgeLaneAndSearchNameWidth(t *testing.T) {
 	prevY := firstProv.Bounds.Y
 	tt.ClickAt(ui.Point{X: downBtn.Bounds.X + downBtn.Bounds.W/2, Y: downBtn.Bounds.Y + downBtn.Bounds.H/2})
 	tt.Frame()
-	if selectedProvider != "p-00" {
-		t.Fatalf("clicking scroll-down chevron accidentally changed provider to %q", selectedProvider)
+	if selectedProvider.Peek() != "p-00" {
+		t.Fatalf("clicking scroll-down chevron accidentally changed provider to %q", selectedProvider.Peek())
 	}
 	afterProv, ok := tt.AccessByRole(ui.RoleButton, "Provider 0")
 	if !ok {

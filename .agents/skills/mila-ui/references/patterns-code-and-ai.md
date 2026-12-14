@@ -70,14 +70,10 @@ working.WorkingBar(func() working.BarOptions {
     }
 })
 composer.Composer(&w.composerState, composer.Options{
-    OptionsFunc: func() composer.Options {
-        return composer.Options{
-            Placeholder: "Ask anything...",
-            Status:      w.composerStatus.Get(),
-            OnSubmit:    w.handleSubmit,
-            OnStop:      w.handleStop,
-        }
-    },
+    Placeholder: prop.Str("Ask anything..."),
+    Status:      w.composerStatus.Get,
+    OnSubmit:    w.handleSubmit,
+    OnStop:      w.handleStop,
 })
 ```
 

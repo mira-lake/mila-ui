@@ -1,23 +1,44 @@
 package threadpanel
 
 import (
-	"math"
+	"fmt"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+type changesViewSnap struct {
+	data         ChangesData
+	activeScope  ChangeScope
+	dupPaths     map[string]bool
+	panelWidth   float32
+	streamWidth  float32
+	canDockIndex bool
+	indexDocked  bool
+	indexOnLeft  bool
+	diffLayout   editor.DiffLayout
+	bodyMode     int // 0: empty, 1: index on right, 2: index on left
+}
+
+func derefChangesData(ptr *ChangesData) ChangesData {
+	if ptr == nil {
+		return ChangesData{}
+	}
+	return *ptr
+}
 
 // ChangesPanel renders the continuous multi-file diff review inspector panel.
 // Changed files start collapsed as a compact single-line list with sticky
@@ -33,182 +54,263 @@ import (
 // attach-to-chat from file menus or line selections, plus optional inline review
 // notes via gutter '+' buttons and a bottom tray that occupies 0 px when empty.
 // All state is caller-owned via state; ChangesPanel panics if state is nil.
-func ChangesPanel(state *ChangesState, data ChangesData, o ChangesOptions) ui.Element {
+// Pass a caller-owned *ui.Signal[*ChangesData] for live updates; nil reads an
+// empty snapshot.
+func ChangesPanel(state *ChangesState, data *ui.Signal[*ChangesData], o ChangesOptions) ui.Element {
 	if state == nil {
 		panic("threadpanel: ChangesPanel requires a non-nil *ChangesState")
 	}
+	c := ui.Current()
+	prefs := o.Prefs
+	if prefs == nil {
+		prefs = &state.fallbackPrefs
+	}
+
 	mount.Bind(state, func(s *ChangesState) {
 		s.jumpOpen = false
 		s.jumpJustOpened = false
 		s.scopeMenuOpen = false
 		s.optionsMenuOpen = false
-	})
-	root := panelFrame()
-	return root.Children(func() {
-		mountSnapshot(&state.panelUpdates, ui.Current().Size(), data, o, o.Snapshot, func(d ChangesData, options ChangesOptions) { renderChangesPanel(state, d, options) })
-	})
-}
-
-func renderChangesPanel(state *ChangesState, data ChangesData, o ChangesOptions) ui.Element {
-	c := ui.Current()
-
-	state.ensureDefaults()
-	data.Files = dedupeChangeFiles(data.Files, data.AllowStaging)
-
-	activeScope := changesActiveScope(data)
-	if state.hasLastScope && state.lastScope != activeScope {
-		closeQuickJump(state)
-	}
-	state.lastScope = activeScope
-	state.hasLastScope = true
-	if len(data.Files) == 0 || c.WindowHidden().Peek() {
-		closeQuickJump(state)
-	}
-
-	tok := *theme.TokensOf().Peek()
-	reduced := motion.Reduced(o.ReduceMotion).Peek()
-	prefs := o.Prefs
-	if prefs == nil {
-		prefs = &state.fallbackPrefs
-	}
-	panelWidth := resolveChangesWidth(state, o.Width)
-	canDockIndex := panelWidth >= changesDockedIndexThreshold
-	indexDocked := canDockIndex && !prefs.IndexClosed
-	shownIndexW, minIndexW, maxIndexW := resolveChangesIndexWidth(prefs, panelWidth)
-	streamWidth := panelWidth
-	if indexDocked {
-		streamWidth = max(0, panelWidth-shownIndexW)
-	}
-	diffLayout := resolveChangesDiffLayout(streamWidth, prefs.SplitMode)
-	state.DiffState.Layout = diffLayout
-
-	dupPaths := duplicateStagedPaths(data.Files, data.AllowStaging)
-	// A unique path follows moves between staging groups. If both versions
-	// are present, the last explicit selection still identifies the side.
-	if data.AllowStaging && state.hasSelectedStaged && !dupPaths[state.SelectedPath] {
-		if file, ok := findChangeFile(data.Files, state.SelectedPath, false, false); ok {
-			state.selectedStaged = file.Staged
+		for _, entry := range s.diffEntries {
+			entry.detachDiffUI(nil)
 		}
-	}
-	validateInlineDraft(state, data, dupPaths)
-	state.syncRevisions(data.Files, data.AllowStaging, dupPaths)
+		s.rootHandle = ui.Element{}
+		s.jumpInputHandle = ui.Element{}
+		s.indexToggleHandle = ui.Element{}
+		s.indexDividerHandle = ui.Element{}
+		s.draftInputHandle = ui.Element{}
+	})
 
-	label := o.Label
-	if label == "" {
-		label = panelText("threadPanelChangesTitle", nil)
-	}
+	root := panelFrame().Ref(&state.rootHandle).
+		Style(style.Background(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Surface.Canvas }))).
+		Role(ui.RoleGroup).
+		Label(propTextOrI18n(c, o.Label, "threadPanelChangesTitle"))
 
-	root := ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Background(tok.Surface.Canvas)).Ref(&state.rootHandle).
-		Role(ui.RoleGroup).Label(label)
-
+	panelWidthSig := ui.NewSignal(resolveChangesWidth(state, o.Width))
 	if isFinitePositive(o.Width) {
 		root.Style(style.Width(o.Width))
 	} else {
-		readers.WatchSnapshot(root.Size().Get, func(v, _ ui.Size) {
-			if isFinitePositive(v.Width) && math.Abs(float64(v.Width-state.lastPanelW)) > 0.5 {
-				state.lastPanelW = v.Width
-				state.Refresh()
+		lastSize := ui.Size{Width: state.lastPanelW}
+		mount.WatchSize(root, &lastSize, func(wChanged, _ bool) {
+			if wChanged {
+				state.lastPanelW = lastSize.Width
+				panelWidthSig.Set(lastSize.Width)
 			}
 		})
 	}
-	if len(data.Files) > 0 {
-		openJump := func() {
-			defer state.Refresh()
-			openQuickJump(state)
+
+	buildSnap := func(d ChangesData, pw float32, hidden bool) *changesViewSnap {
+		state.ensureDefaults()
+		d.Files = dedupeChangeFiles(d.Files, d.AllowStaging)
+
+		activeScope := changesActiveScope(d)
+		if state.hasLastScope && state.lastScope != activeScope {
+			closeQuickJump(state)
 		}
-		root.OnShortcut(ui.Cmd, ui.KeyP, openJump)
-		if ui.Ctrl != ui.Cmd {
-			root.OnShortcut(ui.Ctrl, ui.KeyP, openJump)
+		state.lastScope = activeScope
+		state.hasLastScope = true
+		if len(d.Files) == 0 || hidden {
+			closeQuickJump(state)
+		}
+
+		canDockIndex := pw >= changesDockedIndexThreshold
+		indexDocked := canDockIndex && !prefs.IndexClosed
+		shownIndexW, _, _ := resolveChangesIndexWidth(prefs, pw)
+		streamWidth := pw
+		if indexDocked {
+			streamWidth = max(0, pw-shownIndexW)
+		}
+		diffLayout := resolveChangesDiffLayout(streamWidth, prefs.SplitMode)
+		state.DiffState.Layout = diffLayout
+
+		dupPaths := duplicateStagedPaths(d.Files, d.AllowStaging)
+		// A unique path follows moves between staging groups. If both versions
+		// are present, the last explicit selection still identifies the side.
+		if d.AllowStaging && state.hasSelectedStaged && !dupPaths[state.SelectedPath] {
+			if file, ok := findChangeFile(d.Files, state.SelectedPath, false, false); ok {
+				state.selectedStaged = file.Staged
+			}
+		}
+		validateInlineDraft(state, d, dupPaths)
+		state.syncRevisions(d.Files, d.AllowStaging, dupPaths)
+
+		if len(d.Files) == 0 {
+			state.pruneSnapshotState(nil, d.AllowStaging, nil, nil)
+		}
+
+		indexOnLeft := prefs.EffectiveIndexPosition() == FilesTreeLeft
+		bodyMode := 1
+		if len(d.Files) == 0 {
+			bodyMode = 0
+		} else if indexOnLeft {
+			bodyMode = 2
+		}
+
+		return &changesViewSnap{
+			data:         d,
+			activeScope:  activeScope,
+			dupPaths:     dupPaths,
+			panelWidth:   pw,
+			streamWidth:  streamWidth,
+			canDockIndex: canDockIndex,
+			indexDocked:  indexDocked,
+			indexOnLeft:  indexOnLeft,
+			diffLayout:   diffLayout,
+			bodyMode:     bodyMode,
 		}
 	}
 
-	query := fieldSignal(&state.FilterQuery)
+	initPtr := peekPtr(data)
+	initRev := ui.Untrack(func() uint64 { return state.changes() })
+	initPW := panelWidthSig.Peek()
+	initHidden := c.WindowHidden().Peek()
+	snapSig := ui.NewSignal(buildSnap(derefChangesData(initPtr), initPW, initHidden)).OwnedWrite()
+
+	query := state.bindString(&state.FilterQuery)
+
+	lastPtr, lastRev, lastPW, lastHidden := initPtr, initRev, initPW, initHidden
+	readers.WatchChange(func() any {
+		return struct {
+			d      *ChangesData
+			rev    uint64
+			pw     float32
+			hidden bool
+		}{
+			readPtr(data),
+			state.changes(),
+			panelWidthSig.Get(),
+			c.WindowHidden().Get(),
+		}
+	}, func() {
+		ptr := peekPtr(data)
+		rev := ui.Untrack(func() uint64 { return state.changes() })
+		pw := panelWidthSig.Peek()
+		hidden := c.WindowHidden().Peek()
+		if ptr == lastPtr && rev == lastRev && pw == lastPW && hidden == lastHidden {
+			return
+		}
+		lastPtr, lastRev, lastPW, lastHidden = ptr, rev, pw, hidden
+		if query.Peek() != state.FilterQuery {
+			query.Set(state.FilterQuery)
+		}
+		snapSig.Set(buildSnap(derefChangesData(ptr), pw, hidden))
+	})
+
+	openJump := func() {
+		if len(snapSig.Peek().data.Files) == 0 {
+			return
+		}
+		defer state.Refresh()
+		openQuickJump(state)
+	}
+	root.OnShortcut(ui.Cmd, ui.KeyP, openJump)
+	if ui.Ctrl != ui.Cmd {
+		root.OnShortcut(ui.Ctrl, ui.KeyP, openJump)
+	}
+
 	filtered := ui.NewMemoFunc(func() *[]ChangeFile {
-		files := filterChangeFiles(data.Files, prefs.HideTests, query.Get())
+		snap := snapSig.Get()
+		files := filterChangeFiles(snap.data.Files, prefs.HideTests, query.Get())
 		return &files
 	}, nil)
-	palette := icons.NewFileTypePalette(tok, tok.Text.Muted)
-	parentDir := readers.UntrackValue(c.Direction)
+
+	hasFiltered := ui.NewMemo(func() bool { return len(*filtered.Get()) > 0 })
 
 	return root.Children(func() {
-		mountBody := func() {
-			ui.DynamicOn(query.Get, func(_ string) {
-				renderChangesTopBar(state, prefs, data, o, activeScope, *filtered.Peek(), dupPaths, palette, panelWidth, streamWidth, canDockIndex, indexDocked, diffLayout, reduced)
-			})
+		renderChangesTopBar(state, prefs, snapSig, filtered, o)
 
-			if len(data.Files) == 0 {
-				state.pruneSnapshotState(nil, data.AllowStaging, nil, nil)
+		mount.KeyedInt(func() int {
+			mode := snapSig.Get().bodyMode
+			dirBit := 0
+			if c.Direction() == ui.RightToLeft {
+				dirBit = 1
+			}
+			return (mode << 1) | dirBit
+		}, func(packed int) {
+			bodyMode := packed >> 1
+			parentDir := ui.LeftToRight
+			if packed&1 != 0 {
+				parentDir = ui.RightToLeft
+			}
+			if bodyMode == 0 {
 				ui.Column().Key("empty-body").Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0)).Children(func() {
-					renderEmptyPanelState(icons.FileDiff(), panelText("threadPanelChangesEmpty", nil), "")
+					renderEmptyPanelState(icons.FileDiff(), i18n.Live(c, "threadPanelChangesEmpty"), nil)
 				})
-				if len(data.Notes) > 0 {
-					renderChangesNotesTray(state, prefs, data, o, dupPaths, panelWidth >= WideSplitThreshold, reduced)
-				}
 				return
 			}
 
-			// Continuous collapsed-by-default stream with optional wide draggable index.
+			indexOnLeft := bodyMode == 2
+			rowDir := ui.LeftToRight
+			if indexOnLeft {
+				rowDir = ui.RightToLeft
+			}
+			preview, commitWidth := state.paneWidth(&prefs.IndexWidth)
+			shownWidth := func() float32 {
+				snap := snapSig.Get()
+				shownIndexW, minIndexW, maxIndexW := resolveChangesIndexWidth(prefs, snap.panelWidth)
+				v := preview.Get()
+				if !isFinitePositive(v) {
+					return shownIndexW
+				}
+				return min(maxIndexW, max(minIndexW, v))
+			}
+
 			renderStream := func() {
-				ui.DynamicOn(query.Get, func(_ string) {
-					activeExpanded := make(map[threadcore.ChangeEntryKey]bool)
-					renderChangesStream(state, prefs, data, o, *filtered.Peek(), dupPaths, activeExpanded, palette, diffLayout, reduced)
-					state.pruneSnapshotState(data.Files, data.AllowStaging, dupPaths, activeExpanded)
+				ui.Show(hasFiltered, func() {
+					ui.ScrollView().Key("stream-scroll").TrackScroll(scrollState(&state.Scroll)).
+						Style(style.Grow(1), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
+						renderChangesStream(state, prefs, snapSig, filtered, o)
+					})
+				}, func() {
+					ui.Column().Key("stream-empty").Style(style.Grow(1), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
+						renderEmptyPanelState(icons.Filter(), i18n.Live(c, "threadPanelChangesEmpty"), nil)
+					})
 				})
 			}
+
 			ui.Box().Key("body-stage").Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip)).Children(func() {
-				if !indexDocked {
-					ui.Row().Key("body-row").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
+				// Keep the diff stream in the first child slot as the docked index opens or closes.
+				// Row direction places the docked index on the requested physical side while each
+				// pane keeps the window's reading direction.
+				ui.Row().Key("body-row").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Direction(rowDir).Children(func() {
+					ui.Row().Key("stream-column").Style(style.Grow(1), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Direction(parentDir).Children(func() {
 						renderStream()
 					})
-					return
-				}
-
-				indexOnLeft := prefs.EffectiveIndexPosition() == FilesTreeLeft
-				preview, commitWidth := state.paneWidth(&prefs.IndexWidth)
-				initial := prefs.IndexWidth
-				shownWidth := func() float32 {
-					v := preview.Get()
-					if v == initial || !isFinitePositive(v) {
-						return shownIndexW
-					}
-					return min(maxIndexW, max(minIndexW, v))
-				}
-				ui.Row().Key("body-row").Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Direction(ui.LeftToRight).Children(func() {
-					renderStreamCol := func() {
-						ui.Row().Key("stream-column").Style(style.Grow(1), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Direction(parentDir).Children(func() {
-							renderStream()
+					ui.Show(func() bool { return snapSig.Get().indexDocked }, func() {
+						ui.Column().Key("index-docked").Style(
+							style.Width(shownWidth),
+							style.Height(style.Fill),
+							style.NoShrink(true),
+							style.MinWidth(0),
+							style.MinHeight(0),
+							style.Background(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Surface.Canvas })),
+						).Direction(parentDir).Children(func() {
+							renderChangesIndexPane(state, prefs, snapSig, o, query, filtered)
 						})
-					}
-					renderIndexCol := func() {
-						ui.Column().Key("index-docked").Style(style.Width(shownWidth), style.Height(style.Fill), style.NoShrink(true), style.MinWidth(0), style.MinHeight(0), style.Background(tok.Surface.Canvas)).Direction(parentDir).Children(func() {
-							renderChangesIndexPane(state, prefs, data, o, query, filtered, dupPaths, palette, reduced)
-						})
-					}
-					if indexOnLeft {
-						renderIndexCol()
-						renderStreamCol()
-					} else {
-						renderStreamCol()
-						renderIndexCol()
-					}
+					})
 				})
 
 				sign := float32(-1)
 				if indexOnLeft {
 					sign = 1
 				}
-				splitLabel := panelText("threadPanelChangesSplitterLabel", nil)
 				seamdivider.Render(seamdivider.Options{
 					Key: "changes-index-splitter",
 					Ref: &state.indexDividerHandle,
 					Read: func() seamdivider.Spec {
+						_ = c.Locale()
+						snap := snapSig.Get()
+						if !snap.indexDocked {
+							return seamdivider.Spec{Visible: false}
+						}
+						_, minIndexW, maxIndexW := resolveChangesIndexWidth(prefs, snap.panelWidth)
 						shown := shownWidth()
-						seamX := panelWidth - shown
+						seamX := snap.panelWidth - shown
 						if sign > 0 {
 							seamX = shown
 						}
 						return seamdivider.Spec{
-							Label:        splitLabel,
+							Label:        panelTextIn(c, "threadPanelChangesSplitterLabel", nil),
 							Visible:      true,
 							Physical:     true,
 							SeamX:        seamX,
@@ -225,26 +327,16 @@ func renderChangesPanel(state *ChangesState, data ChangesData, o ChangesOptions)
 								commitWidth(v)
 								state.Refresh()
 								notifyChangesPrefsChange(o.OnPrefsChange, prefs)
-							}}
+							},
+						}
 					},
 				})
 			})
+		})
 
-			if len(data.Notes) > 0 {
-				renderChangesNotesTray(state, prefs, data, o, dupPaths, panelWidth >= WideSplitThreshold, reduced)
-			}
-		}
-		if reduced {
-			theme.WithReducedMotion(readers.FlagOf(prop.True), mountBody).Style(
-				style.Direction(style.Vertical),
-				style.Width(style.Fill),
-				style.Grow(1),
-				style.MinWidth(0),
-				style.MinHeight(0),
-			)
-		} else {
-			mountBody()
-		}
+		ui.Show(func() bool { return len(snapSig.Get().data.Notes) > 0 }, func() {
+			renderChangesNotesTray(state, prefs, snapSig, o)
+		})
 	})
 }
 
@@ -290,42 +382,70 @@ func resolveChangesDiffLayout(streamWidth float32, pref DiffSplitPreference) edi
 func renderChangesTopBar(
 	state *ChangesState,
 	prefs *ChangesPrefs,
-	data ChangesData,
+	snapReader ui.Reader[*changesViewSnap],
+	filtered ui.Reader[*[]ChangeFile],
 	o ChangesOptions,
-	activeScope ChangeScope,
-	filtered []ChangeFile,
-	dupPaths map[string]bool,
-	palette icons.FileTypePalette,
-	panelWidth, streamWidth float32,
-	canDockIndex, indexVisible bool,
-	diffLayout editor.DiffLayout,
-	reduced bool,
 ) {
-	tok := *theme.TokensOf().Peek()
-	scopeTriggerLabel := changesScopeTriggerText(data, activeScope)
+	c := ui.Current()
+	tokens := theme.TokensOf()
 
-	scopeGroups := func() []menu.MenuGroup { return buildChangesScopeMenuGroups(data, activeScope) }
-
-	total := len(data.Files)
-	reviewed := state.ReviewedCount(data.Files)
-	reviewedTooltip := panelText("threadPanelChangesReviewedCount", map[string]any{
-		"reviewed": reviewed,
-		"total":    total,
+	scopeOpen := state.bindBool(&state.scopeMenuOpen)
+	optionsOpen := state.bindBool(&state.optionsMenuOpen)
+	jumpOpen := state.bindBool(&state.jumpOpen)
+	readers.WatchAny(func() any { return snapReader.Get() }, func(_, _ any) {
+		scopeOpen.Set(state.scopeMenuOpen)
+		optionsOpen.Set(state.optionsMenuOpen)
+		jumpOpen.Set(state.jumpOpen)
 	})
-	reviewedInk := tok.Text.Muted
-	if total > 0 && reviewed == total {
-		reviewedInk = tok.Status.Success.Text
-	}
 
-	splitDisabled := streamWidth < changesSplitMinStreamWidth
+	scopeTriggerLabel := func() string {
+		_ = c.Locale()
+		snap := snapReader.Get()
+		return changesScopeTriggerText(c, snap.data, snap.activeScope)
+	}
+	scopeGroups := func() []menu.MenuGroup {
+		_ = c.Locale()
+		snap := snapReader.Get()
+		return buildChangesScopeMenuGroups(c, snap.data, snap.activeScope)
+	}
 
 	optionGroups := func() []menu.MenuGroup {
-		return buildChangesOptionMenuGroups(state, prefs, filtered, diffLayout, splitDisabled)
+		_ = c.Locale()
+		snap := snapReader.Get()
+		f := *filtered.Get()
+		return buildChangesOptionMenuGroups(c, state, prefs, f, snap.diffLayout, snap.streamWidth < changesSplitMinStreamWidth)
 	}
 
-	ui.Row().Key("top-bar").Style(style.Width(style.Fill), style.Height(changesTopBarHeight), style.NoShrink(true), style.MinWidth(0), style.Padding(0, theme.SpaceTight), style.Gap(theme.SpaceMicro), style.Align(style.Center), style.BorderColor(seamColor(tok)), style.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
-		menu.DropdownMenu(fieldSignal(&state.scopeMenuOpen), scopeGroups, menu.Options{
-			Label: prop.Str(scopeTriggerLabel),
+	reviewedTooltip := func() string {
+		_ = c.Locale()
+		snap := snapReader.Get()
+		return panelTextIn(c, "threadPanelChangesReviewedCount", map[string]any{
+			"reviewed": state.ReviewedCount(snap.data.Files),
+			"total":    len(snap.data.Files),
+		})
+	}
+	reviewedInk := theme.Color(func(tok *theme.Tokens) style.Color {
+		snap := snapReader.Get()
+		total := len(snap.data.Files)
+		if total > 0 && state.ReviewedCount(snap.data.Files) == total {
+			return tok.Status.Success.Text
+		}
+		return tok.Text.Muted
+	})
+
+	ui.Row().Key("top-bar").Style(
+		style.Width(style.Fill),
+		style.Height(changesTopBarHeight),
+		style.NoShrink(true),
+		style.MinWidth(0),
+		style.Padding(0, theme.SpaceTight),
+		style.Gap(theme.SpaceMicro),
+		style.Align(style.Center),
+		seamBorderColor(tokens),
+		style.BorderWidth(0, 0, theme.BorderWidthBase, 0),
+	).Children(func() {
+		menu.DropdownMenu(scopeOpen, scopeGroups, menu.Options{
+			Label: scopeTriggerLabel,
 			Trigger: button.Options{
 				EndIcon: icons.ChevronDown,
 				Style: button.Style{
@@ -338,45 +458,49 @@ func renderChangesTopBar(
 					o.OnScopeChange(ChangeScope(id))
 				}
 			},
-		}).Key("scope-menu").Style(style.Shrink(1)).Style(style.MinWidth(0)).Tooltip(panelText("threadPanelChangesScope", nil))
+		}).Key("scope-menu").Style(style.Shrink(1), style.MinWidth(0)).Tooltip(i18n.Live(c, "threadPanelChangesScope"))
 
-		if total > 0 {
-			ui.Textf("%d/%d", reviewed, total).Key("reviewed-count").
-				Style(style.FontSize(tok.Typography.Caption), style.FontFeatures("tnum"), style.TextColor(reviewedInk), style.SingleLine(true), style.NoShrink(true)).
+		ui.Show(func() bool { return len(snapReader.Get().data.Files) > 0 }, func() {
+			ui.Text(func() string {
+				snap := snapReader.Get()
+				return fmt.Sprintf("%d/%d", state.ReviewedCount(snap.data.Files), len(snap.data.Files))
+			}).Key("reviewed-count").
+				Style(paintutil.CaptionSize(tokens), style.FontFeatures("tnum"), style.TextColor(reviewedInk), style.SingleLine(true), style.NoShrink(true)).
 				Tooltip(reviewedTooltip).Label(reviewedTooltip)
-		}
+		})
 
 		ui.Box().Style(style.Grow(1), style.MinWidth(0)).AccessHidden(true)
 
-		jumpLabel := panelText("threadPanelChangesJumpToFile", nil)
-		searchBtn := onPanelClick(button.IconButton(jumpLabel, icons.Search(), button.Style{
+		jumpLabel := i18n.Live(c, "threadPanelChangesJumpToFile")
+		searchBtn := bindPanelClick(button.IconButton(jumpLabel, icons.Search(), button.Style{
 			Variant:  button.Quiet,
 			Size:     button.Compact,
-			Selected: prop.Flag(state.jumpOpen),
-		}).Disabled(total == 0).Key("jump-trigger").Expanded(state.jumpOpen), func() {
+			Selected: jumpOpen.Get,
+		}).Disabled(func() bool { return len(snapReader.Get().data.Files) == 0 }).Key("jump-trigger").Expanded(jumpOpen.Get), func() {
 			defer state.Refresh()
 			if !state.jumpOpen {
 				openQuickJump(state)
 			} else {
 				closeQuickJump(state)
 			}
+			jumpOpen.Set(state.jumpOpen)
 		})
-		renderChangesJumpPopover(searchBtn, state, prefs, data, o, dupPaths, palette, panelWidth, reduced)
+		renderChangesJumpPopover(searchBtn, jumpOpen, state, prefs, snapReader, o)
 
-		if canDockIndex {
-			indexLabel := panelText("threadPanelChangesToggleTree", nil)
-			onPanelClick(button.IconButton(indexLabel, icons.ListTree(), button.Style{
+		ui.Show(func() bool { return snapReader.Get().canDockIndex }, func() {
+			indexLabel := i18n.Live(c, "threadPanelChangesToggleTree")
+			bindPanelClick(button.IconButton(indexLabel, icons.ListTree(), button.Style{
 				Variant:  button.Quiet,
 				Size:     button.Compact,
-				Selected: prop.Flag(indexVisible),
-			}).Disabled(total == 0).Key("index-toggle").Ref(&state.indexToggleHandle).Expanded(indexVisible).Tooltip(indexLabel), func() {
+				Selected: func() bool { return snapReader.Get().indexDocked },
+			}).Disabled(func() bool { return len(snapReader.Get().data.Files) == 0 }).Key("index-toggle").Ref(&state.indexToggleHandle).Expanded(func() bool { return snapReader.Get().indexDocked }).Tooltip(indexLabel), func() {
 				defer state.Refresh()
 				prefs.IndexClosed = !prefs.IndexClosed
 				notifyChangesPrefsChange(o.OnPrefsChange, prefs)
 			})
-		}
+		})
 
-		menu.DropdownMenu(fieldSignal(&state.optionsMenuOpen), optionGroups, menu.Options{
+		menu.DropdownMenu(optionsOpen, optionGroups, menu.Options{
 			Label:     panelTextLive("threadPanelChangesOptions", nil),
 			Placement: menu.MenuBelowEnd,
 			MaxHeight: 600,
@@ -389,12 +513,15 @@ func renderChangesTopBar(
 				},
 			},
 			OnAction: func(id string) {
+				snap := snapReader.Peek()
+				splitDisabled := snap.streamWidth < changesSplitMinStreamWidth
+				curFiltered := *filtered.Peek()
 				defer state.Refresh()
 				switch id {
 				case "ignore-ws", "wrap-lines", "hide-tests", "separate-noise", "group-by-folder":
-					state.optionsMenuOpen = true
+					optionsOpen.Set(true)
 				default:
-					state.optionsMenuOpen = false
+					optionsOpen.Set(false)
 				}
 				switch id {
 				case "unified":
@@ -421,9 +548,9 @@ func renderChangesTopBar(
 					prefs.DisableNoiseGrouping = state.separateNoiseChecked
 					notifyChangesPrefsChange(o.OnPrefsChange, prefs)
 				case "expand-all":
-					state.ExpandAll(filtered)
+					state.ExpandAll(curFiltered)
 				case "collapse-all":
-					state.CollapseAll(filtered)
+					state.CollapseAll(curFiltered)
 				case "index-pos-right":
 					if prefs.EffectiveIndexPosition() != FilesTreeRight {
 						prefs.IndexPosition = FilesTreeRight
@@ -442,28 +569,37 @@ func renderChangesTopBar(
 		}).Key("options-menu")
 
 		if o.OnToggleExpand != nil {
-			expLabel := panelText("threadPanelChangesExpandPanel", nil)
-			expIcon := icons.Maximize2()
-			if o.Expanded {
-				expLabel = panelText("threadPanelChangesCollapsePanel", nil)
-				expIcon = icons.Minimize2()
-			}
-			onPanelClick(button.IconButton(expLabel, expIcon, button.Style{
-				Variant: button.Quiet,
-				Size:    button.Compact,
+			bindPanelClick(button.Button(func() string {
+				_ = c.Locale()
+				if prop.ReadBool(o.Expanded) {
+					return panelTextIn(c, "threadPanelChangesCollapsePanel", nil)
+				}
+				return panelTextIn(c, "threadPanelChangesExpandPanel", nil)
+			}, button.Options{
+				Icon: func() *ui.SVG {
+					if prop.ReadBool(o.Expanded) {
+						return icons.Minimize2()
+					}
+					return icons.Maximize2()
+				},
+				Style: button.Style{
+					Variant:  button.Quiet,
+					Size:     button.Compact,
+					IconOnly: true,
+				},
 			}).Key("expand-panel"), func() { o.OnToggleExpand(); state.Refresh() })
 		}
 	})
 }
 
-func buildChangesScopeMenuGroups(data ChangesData, activeScope ChangeScope) []menu.MenuGroup {
+func buildChangesScopeMenuGroups(c *ui.Context, data ChangesData, activeScope ChangeScope) []menu.MenuGroup {
 	scopes, _ := changesScopeList(data)
 	scopeItems := make([]menu.Entry, 0, len(scopes))
 	for _, sc := range scopes {
 		sel := sc == activeScope
 		entry := menu.Entry{
 			ID:       string(sc),
-			Label:    changesScopeLabel(sc),
+			Label:    changesScopeLabel(c, sc),
 			Selected: ui.NewSignal(sel),
 		}
 		if sc == ChangeScopeBranch && data.BaseLabel != "" {
@@ -477,6 +613,7 @@ func buildChangesScopeMenuGroups(data ChangesData, activeScope ChangeScope) []me
 }
 
 func buildChangesOptionMenuGroups(
+	c *ui.Context,
 	state *ChangesState,
 	prefs *ChangesPrefs,
 	filtered []ChangeFile,
@@ -490,36 +627,36 @@ func buildChangesOptionMenuGroups(
 	state.separateNoiseChecked = prefs.SeparateNoiseFiles()
 	idxPosLeft := prefs.EffectiveIndexPosition() == FilesTreeLeft
 	idxPosRight := !idxPosLeft
-	idxPosValue := panelText("threadPanelFilesMenuPosRight", nil)
+	idxPosValue := panelTextIn(c, "threadPanelFilesMenuPosRight", nil)
 	if idxPosLeft {
-		idxPosValue = panelText("threadPanelFilesMenuPosLeft", nil)
+		idxPosValue = panelTextIn(c, "threadPanelFilesMenuPosLeft", nil)
 	}
 
 	return []menu.MenuGroup{
 		{
 			ID:    "layout",
-			Label: panelText("threadPanelChangesGroupLayout", nil),
+			Label: panelTextIn(c, "threadPanelChangesGroupLayout", nil),
 			Items: []menu.Entry{
 				{
 					ID:       "unified",
-					Label:    panelText("threadPanelChangesUnified", nil),
+					Label:    panelTextIn(c, "threadPanelChangesUnified", nil),
 					Selected: ui.NewSignal(isUnified),
 				},
 				{
 					ID:       "split",
-					Label:    panelText("threadPanelChangesSplit", nil),
+					Label:    panelTextIn(c, "threadPanelChangesSplit", nil),
 					Selected: ui.NewSignal(isSplit),
 					Disabled: splitDisabled,
 				},
 				{
 					ID:      "ignore-ws",
-					Label:   panelText("threadPanelChangesIgnoreWhitespace", nil),
+					Label:   panelTextIn(c, "threadPanelChangesIgnoreWhitespace", nil),
 					Control: menu.MenuControlSwitch,
 					Checked: ui.NewSignal(prefs.IgnoreWhitespace),
 				},
 				{
 					ID:      "wrap-lines",
-					Label:   panelText("threadPanelChangesWrapLines", nil),
+					Label:   panelTextIn(c, "threadPanelChangesWrapLines", nil),
 					Control: menu.MenuControlSwitch,
 					Checked: ui.NewSignal(prefs.WrapLines),
 				},
@@ -527,39 +664,39 @@ func buildChangesOptionMenuGroups(
 		},
 		{
 			ID:    "files",
-			Label: panelText("threadPanelChangesGroupFiles", nil),
+			Label: panelTextIn(c, "threadPanelChangesGroupFiles", nil),
 			Items: []menu.Entry{
 				{
 					ID:      "hide-tests",
-					Label:   panelText("threadPanelChangesHideTests", nil),
+					Label:   panelTextIn(c, "threadPanelChangesHideTests", nil),
 					Control: menu.MenuControlSwitch,
 					Checked: ui.NewSignal(prefs.HideTests),
 				},
 				{
 					ID:      "separate-noise",
-					Label:   panelText("threadPanelChangesSeparateNoise", nil),
+					Label:   panelTextIn(c, "threadPanelChangesSeparateNoise", nil),
 					Control: menu.MenuControlSwitch,
 					Checked: ui.NewSignal(state.separateNoiseChecked),
 				},
 				{
 					ID:       "expand-all",
-					Label:    panelText("threadPanelChangesExpandAll", nil),
+					Label:    panelTextIn(c, "threadPanelChangesExpandAll", nil),
 					Disabled: len(filtered) == 0,
 				},
 				{
 					ID:       "collapse-all",
-					Label:    panelText("threadPanelChangesCollapseAll", nil),
+					Label:    panelTextIn(c, "threadPanelChangesCollapseAll", nil),
 					Disabled: len(filtered) == 0,
 				},
 			},
 		},
 		{
 			ID:    "index",
-			Label: panelText("threadPanelChangesGroupIndex", nil),
+			Label: panelTextIn(c, "threadPanelChangesGroupIndex", nil),
 			Items: []menu.Entry{
 				{
 					ID:    "index-position",
-					Label: panelText("threadPanelChangesIndexPosition", nil),
+					Label: panelTextIn(c, "threadPanelChangesIndexPosition", nil),
 					Value: idxPosValue,
 					Children: []menu.MenuGroup{
 						{
@@ -567,12 +704,12 @@ func buildChangesOptionMenuGroups(
 							Items: []menu.Entry{
 								{
 									ID:       "index-pos-right",
-									Label:    panelText("threadPanelFilesMenuPosRight", nil),
+									Label:    panelTextIn(c, "threadPanelFilesMenuPosRight", nil),
 									Selected: ui.NewSignal(idxPosRight),
 								},
 								{
 									ID:       "index-pos-left",
-									Label:    panelText("threadPanelFilesMenuPosLeft", nil),
+									Label:    panelTextIn(c, "threadPanelFilesMenuPosLeft", nil),
 									Selected: ui.NewSignal(idxPosLeft),
 								},
 							},
@@ -581,7 +718,7 @@ func buildChangesOptionMenuGroups(
 				},
 				{
 					ID:      "group-by-folder",
-					Label:   panelText("threadPanelChangesGroupByFolder", nil),
+					Label:   panelTextIn(c, "threadPanelChangesGroupByFolder", nil),
 					Control: menu.MenuControlSwitch,
 					Checked: ui.NewSignal(state.groupByFolderChecked),
 				},
@@ -614,27 +751,27 @@ func changesScopeList(data ChangesData) ([]ChangeScope, ChangeScope) {
 	return out, ChangeScope(active)
 }
 
-func changesScopeTriggerText(data ChangesData, active ChangeScope) string {
+func changesScopeTriggerText(c *ui.Context, data ChangesData, active ChangeScope) string {
 	if data.BaseLabel != "" && data.HeadLabel != "" {
 		return data.BaseLabel + " → " + data.HeadLabel
 	}
-	label := changesScopeLabel(active)
+	label := changesScopeLabel(c, active)
 	if active == ChangeScopeBranch && data.BaseLabel != "" {
 		return label + " · " + data.BaseLabel
 	}
 	return label
 }
 
-func changesScopeLabel(scope ChangeScope) string {
+func changesScopeLabel(c *ui.Context, scope ChangeScope) string {
 	switch scope {
 	case ChangeScopeUncommitted:
-		return panelText("threadPanelChangesScopeUncommitted", nil)
+		return panelTextIn(c, "threadPanelChangesScopeUncommitted", nil)
 	case ChangeScopeBranch:
-		return panelText("threadPanelChangesScopeBranch", nil)
+		return panelTextIn(c, "threadPanelChangesScopeBranch", nil)
 	case ChangeScopeTurn:
-		return panelText("threadPanelChangesScopeTurn", nil)
+		return panelTextIn(c, "threadPanelChangesScopeTurn", nil)
 	case ChangeScopeCommit:
-		return panelText("threadPanelChangesScopeCommit", nil)
+		return panelTextIn(c, "threadPanelChangesScopeCommit", nil)
 	default:
 		return string(scope)
 	}

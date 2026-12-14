@@ -90,7 +90,7 @@ func (m *workspaceModel) view() {
 				markdown.MarkdownReader(m.mdState, m.mdSource, markdown.MarkdownReaderOptions{Label: prop.Str("Notes")})
 				codeeditor.CodeEditor(&m.editorState, codeeditor.Options{Title: prop.Str("main.go"), Height: 180})
 				diffviewer.DiffViewer(&m.diffState, diffviewer.Options{Title: prop.Str("Changes"), Height: 160})
-				composer.Composer(m.compState, composer.Options{Placeholder: "Write a prompt"})
+				composer.Composer(m.compState, composer.Options{Placeholder: prop.Str("Write a prompt")})
 				settings.Page(settings.PageOptions{}, func() {
 					settings.Section(settings.SectionOptions{Title: prop.Str("Workspace")}, func(sc *settings.Scope) {
 						sc.Row(settings.RowOptions{Title: prop.Str("Profile")}, func() {

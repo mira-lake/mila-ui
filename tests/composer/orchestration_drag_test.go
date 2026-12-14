@@ -204,12 +204,12 @@ func TestQueueDragFeedbackClearsOnRetirement(t *testing.T) {
 			changes := 0
 			readOnly := ui.NewSignal(false)
 			tt := newComposerTester(t, 900, 480, false, func() {
-				composer.Composer(&state, composer.Options{OptionsFunc: func() composer.Options {
-					return composer.Options{
-						ReadOnly: readOnly.Get(), ReduceMotion: true,
+				withReducedMotion(func() {
+					composer.Composer(&state, composer.Options{
+						ReadOnly:      readOnly.Get,
 						Orchestration: composer.OrchestrationOptions{Enabled: true, OnChange: func() { changes++ }},
-					}
-				}})
+					})
+				})
 			})
 			a := queuePillBounds(t, tt, "#1 alpha")
 			b := queuePillBounds(t, tt, "/compact · Hard barrier")
@@ -279,7 +279,9 @@ func TestQueueDragCanceledBySiblingPointerPress(t *testing.T) {
 			changes := 0
 			tt := newComposerTester(t, 900, 460, false, func() {
 				ui.ButtonBase().Label("Sibling").Style(s.Width(60), s.Height(30)).OnPointer(func(ui.PointerEvent) {})
-				composer.Composer(&state, composer.Options{ReduceMotion: true, Orchestration: composer.OrchestrationOptions{Enabled: true, OnChange: func() { changes++ }}})
+				withReducedMotion(func() {
+					composer.Composer(&state, composer.Options{Orchestration: composer.OrchestrationOptions{Enabled: true, OnChange: func() { changes++ }}})
+				})
 			})
 			a := queuePillBounds(t, tt, "#1 first")
 			b := queuePillBounds(t, tt, "#2 second")

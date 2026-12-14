@@ -28,8 +28,8 @@ func benchmarkRail(b *testing.B, scroll bool) {
 				height = 165
 			}
 			tt := testkit.New(b, func() {
-				quotapool.Rail(&state, pools, quotapool.RailOptions{ReduceMotion: true})
-			}, testkit.WithSize(640, height), testkit.WithoutTheme())
+				quotapool.Rail(&state, pools, quotapool.RailOptions{})
+			}, testkit.WithSize(640, height), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 			tt.Frame()
 			if _, ok := tt.AccessByRole(ui.RoleDialog, pools[1].Label); !ok {
 				b.Fatal("missing open detail card")
@@ -81,8 +81,8 @@ func BenchmarkRailEquivalentNotify(b *testing.B) {
 			var st quotapool.RailState
 			st.Open(pools[1].ID)
 			tt := testkit.New(b, func() {
-				quotapool.Rail(&st, data, quotapool.RailOptions{ReduceMotion: true})
-			}, testkit.WithSize(640, 480), testkit.WithoutTheme())
+				quotapool.Rail(&st, data, quotapool.RailOptions{})
+			}, testkit.WithSize(640, 480), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 			tt.SettleFrames(3)
 			tt.MustAccessByRole(ui.RoleDialog, pools[1].Label)
 			b.ReportAllocs()
@@ -97,8 +97,8 @@ func BenchmarkRailEquivalentNotify(b *testing.B) {
 func BenchmarkDetailEquivalentNotify(b *testing.B) {
 	data := ui.NewSignalFunc(benchmarkPools(1)[0], nil)
 	tt := testkit.New(b, func() {
-		quotapool.DetailCard(data, quotapool.DetailCardOptions{MaxHeight: 350, ReduceMotion: true})
-	}, testkit.WithSize(640, 480), testkit.WithoutTheme())
+		quotapool.DetailCard(data.Get, quotapool.DetailCardOptions{MaxHeight: 350})
+	}, testkit.WithSize(640, 480), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	tt.SettleFrames(3)
 	b.ReportAllocs()
 	for b.Loop() {

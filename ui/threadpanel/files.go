@@ -1,7 +1,7 @@
 package threadpanel
 
 import (
-	"math"
+	"fmt"
 	"runtime"
 	"slices"
 
@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
@@ -16,10 +17,37 @@ import (
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+type filesViewSnap struct {
+	data             FilesData
+	openFiles        []string
+	kind             FileKind
+	readOnlyOpt      bool
+	readOnly         bool
+	autoSaveActive   bool
+	panelWidth       float32
+	wide             bool
+	treeOpen         bool
+	treeOnLeft       bool
+	inlineNarrowTree bool
+	narrowTreeSwap   bool
+	showDockedTree   bool
+	treeVisible      bool
+	treeEmptyChanged bool
+	showRow2         bool
+	viewerKey        string
+	bodyMode         int
+}
+
+func derefFilesData(ptr *FilesData) FilesData {
+	if ptr == nil {
+		return FilesData{}
+	}
+	return *ptr
+}
 
 // FilesPanel renders a responsive workspace file browser and editor panel with
 // a 2-row 34-DIP full-width slim header: Row 1 hosts open multi-file tabs (with
@@ -32,215 +60,366 @@ import (
 // the viewer with a draggable flush-seam splitter; below WideSplitThreshold,
 // toggling the tree swaps the body to a full-width inline file tree while
 // preserving the user's wide docked preference across resizes. All state is
-// caller-owned via state; FilesPanel panics if state is nil.
-func FilesPanel(state *FilesState, data FilesData, o FilesOptions) ui.Element {
+// caller-owned via state; FilesPanel panics if state is nil. Pass a caller-owned
+// *ui.Signal[*FilesData] for live updates; nil reads an empty snapshot.
+func FilesPanel(state *FilesState, data *ui.Signal[*FilesData], o FilesOptions) ui.Element {
 	if state == nil {
 		panic("threadpanel: FilesPanel requires a non-nil *FilesState")
 	}
-	mount.Bind(state, (*FilesState).Close)
-	root := panelFrame()
-	return root.Children(func() {
-		mountSnapshot(&state.panelUpdates, ui.Current().Size(), data, o, o.Snapshot, func(d FilesData, options FilesOptions) { renderFilesPanel(state, d, options) }, func(d FilesData, o FilesOptions) { prepareFiles(state, d, o) })
-	})
-}
-
-func renderFilesPanel(state *FilesState, data FilesData, o FilesOptions) ui.Element {
 	c := ui.Current()
-
-	tok := *theme.TokensOf().Peek()
-	reduced := motion.Reduced(o.ReduceMotion).Peek()
 	prefs := o.Prefs
 	if prefs == nil {
 		prefs = &state.fallbackPrefs
 	}
-	panelWidth := resolveFilesWidth(state, o.Width)
-	wide := panelWidth >= WideSplitThreshold
-	if state.hasLastWide && state.lastWide != wide {
-		state.narrowTreeView = false
-		state.narrowTreeJustOpened = false
-	}
-	state.lastWide = wide
-	state.hasLastWide = true
-	treeOpen := state.narrowTreeView
-	if wide {
-		treeOpen = prefs.TreeOpen()
-	}
 
-	openFiles := resolveOpenFiles(data)
-	state.pruneTabMenus(openFiles)
-	if !state.PreviewTab || (state.PreviewPath != "" && !slices.Contains(openFiles, state.PreviewPath)) {
-		state.PreviewPath = ""
-	}
+	mount.Bind(state, func(st *FilesState) {
+		st.revealActiveFn = nil
+		st.Close()
+	})
 
-	isEmpty := data.Document == nil && len(openFiles) == 0
-	if isEmpty && (!state.hasWasEmptyDoc || !state.wasEmptyDoc) {
-		if state.hasWasEmptyDoc {
-			if wide && !treeOpen {
-				prefs.TreeClosed = false
-				treeOpen = true
-				notifyFilesPrefsChange(o.OnPrefsChange, prefs)
-			}
-			if len(data.Tree) > 0 {
-				state.focusSearchPending = true
-			}
-		} else {
-			if len(data.Tree) > 0 && (treeOpen || !wide) {
-				state.focusSearchPending = true
-			}
-		}
-	}
-	state.wasEmptyDoc = isEmpty
-	state.hasWasEmptyDoc = true
+	panelLabel := propTextOrI18n(c, o.Label, "threadPanelFilesTitle")
+	root := panelFrame().Ref(&state.rootHandle).
+		Style(s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return tok.Surface.Canvas }))).
+		Role(ui.RoleGroup).
+		Label(panelLabel)
 
-	if data.Document != nil && data.Document.Path != "" {
-		state.SelectedPath = data.Document.Path
-	}
-
-	kind := resolveDocumentKind(data.Document)
-	readOnly := o.ReadOnly || (data.Document != nil && data.Document.ReadOnly)
-	inlineNarrowTree := !wide && data.Document == nil && len(data.Tree) > 0
-	narrowTreeSwap := !wide && data.Document != nil && treeOpen
-	showDockedTree := wide && treeOpen
-	treeVisible := showDockedTree || narrowTreeSwap || inlineNarrowTree
-
-	if c.WindowHidden().Peek() {
-		state.overflowMenuOpen = false
-		state.pathMenuOpen = false
-		state.optionsMenuOpen = false
-		if narrowTreeSwap {
-			state.narrowTreeView = false
-			state.narrowTreeJustOpened = false
-			narrowTreeSwap = false
-			treeVisible = false
-		}
-	}
-	showRow2 := data.Document != nil && !narrowTreeSwap
-	if !showRow2 {
-		state.pathMenuOpen = false
-	}
-
-	label := o.Label
-	if label == "" {
-		label = panelText("threadPanelFilesTitle", nil)
-	}
-
-	root := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Background(tok.Surface.Canvas)).Ref(&state.rootHandle).
-		Role(ui.RoleGroup).Label(label)
-
+	panelWidthSig := ui.NewSignal(resolveFilesWidth(state, o.Width))
 	if isFinitePositive(o.Width) {
 		root.Style(s.Width(o.Width))
 	} else {
-		readers.WatchSnapshot(root.Size().Get, func(v, _ ui.Size) {
-			if isFinitePositive(v.Width) && math.Abs(float64(v.Width-state.lastPanelW)) > 0.5 {
-				state.lastPanelW = v.Width
-				state.Refresh()
+		lastSize := ui.Size{Width: state.lastPanelW}
+		mount.WatchSize(root, &lastSize, func(wChanged, _ bool) {
+			if wChanged {
+				state.lastPanelW = lastSize.Width
+				panelWidthSig.Set(lastSize.Width)
 			}
 		})
 	}
 
+	rootInView := root.InView(ui.InViewOptions{})
+	var treeInView ui.Reader[bool]
+	bindTreeInView := func(el ui.Element) {
+		inView := el.InView(ui.InViewOptions{})
+		treeInView = inView
+		ui.OnCleanup(func() {
+			if treeInView == inView {
+				treeInView = nil
+			}
+		})
+	}
+
+	buildSnap := func(d FilesData, roOpt bool, pw float32, hidden bool) *filesViewSnap {
+		prepareFiles(state, d, prefs, o, roOpt, hidden)
+
+		wide := pw >= WideSplitThreshold
+		if state.hasLastWide && state.lastWide != wide {
+			state.narrowTreeView = false
+			state.narrowTreeJustOpened = false
+		}
+		state.lastWide = wide
+		state.hasLastWide = true
+		treeOpen := state.narrowTreeView
+		if wide {
+			treeOpen = prefs.TreeOpen()
+		}
+
+		openFiles := resolveOpenFiles(d)
+		state.pruneTabMenus(openFiles)
+		if !state.PreviewTab || (state.PreviewPath != "" && !slices.Contains(openFiles, state.PreviewPath)) {
+			state.PreviewPath = ""
+		}
+
+		isEmpty := d.Document == nil && len(openFiles) == 0
+		if isEmpty && (!state.hasWasEmptyDoc || !state.wasEmptyDoc) {
+			if state.hasWasEmptyDoc {
+				if wide && !treeOpen {
+					prefs.TreeClosed = false
+					treeOpen = true
+					notifyFilesPrefsChange(o.OnPrefsChange, prefs)
+				}
+				if len(d.Tree) > 0 {
+					state.focusSearchPending = true
+				}
+			} else {
+				if len(d.Tree) > 0 && (treeOpen || !wide) {
+					state.focusSearchPending = true
+				}
+			}
+		}
+		state.wasEmptyDoc = isEmpty
+		state.hasWasEmptyDoc = true
+
+		if d.Document != nil && d.Document.Path != "" {
+			state.SelectedPath = d.Document.Path
+		} else if isEmpty && state.hasWasEmptyDoc && !state.wasEmptyDoc {
+			state.SelectedPath = ""
+		}
+
+		kind := resolveDocumentKind(d.Document)
+		readOnly := roOpt || (d.Document != nil && d.Document.ReadOnly)
+		inlineNarrowTree := !wide && d.Document == nil && len(d.Tree) > 0
+		narrowTreeSwap := !wide && d.Document != nil && treeOpen
+		showDockedTree := wide && treeOpen
+		treeVisible := showDockedTree || narrowTreeSwap || inlineNarrowTree
+
+		if hidden {
+			state.overflowMenuOpen = false
+			state.pathMenuOpen = false
+			state.optionsMenuOpen = false
+			if narrowTreeSwap {
+				state.narrowTreeView = false
+				state.narrowTreeJustOpened = false
+				narrowTreeSwap = false
+				treeVisible = false
+			}
+		}
+		showRow2 := d.Document != nil && !narrowTreeSwap
+		if !showRow2 {
+			state.pathMenuOpen = false
+		}
+
+		if treeVisible {
+			syncFilesTreeState(state, prefs, d, narrowTreeSwap)
+		}
+		treeEmptyChanged := prefs.FilterChangedOnly && len(state.Tree.Nodes) == 0
+
+		treeOnLeft := prefs.EffectiveTreePosition() == FilesTreeLeft
+		bodyMode := 1
+		if inlineNarrowTree || narrowTreeSwap {
+			bodyMode = 0
+		} else if treeOnLeft {
+			bodyMode = 2
+		}
+
+		viewerKey := computeFilesViewerKey(state, prefs, d.RootPath, d.Document, kind)
+
+		return &filesViewSnap{
+			data:             d,
+			openFiles:        openFiles,
+			kind:             kind,
+			readOnlyOpt:      roOpt,
+			readOnly:         readOnly,
+			autoSaveActive:   prefs.AutoSave && !readOnly && o.OnSave != nil,
+			panelWidth:       pw,
+			wide:             wide,
+			treeOpen:         treeOpen,
+			treeOnLeft:       treeOnLeft,
+			inlineNarrowTree: inlineNarrowTree,
+			narrowTreeSwap:   narrowTreeSwap,
+			showDockedTree:   showDockedTree,
+			treeVisible:      treeVisible,
+			treeEmptyChanged: treeEmptyChanged,
+			showRow2:         showRow2,
+			viewerKey:        viewerKey,
+			bodyMode:         bodyMode,
+		}
+	}
+
+	snapMemo := ui.NewSignal((*filesViewSnap)(nil)).OwnedWrite()
+
+	var (
+		hasSnap    bool
+		lastPtr    *FilesData
+		lastRev    uint64
+		lastRO     bool
+		lastPW     float32
+		lastHidden bool
+	)
+	readers.WatchChange(func() any {
+		return struct {
+			d      *FilesData
+			rev    uint64
+			ro     bool
+			pw     float32
+			hidden bool
+		}{
+			readPtr(data),
+			state.changes(),
+			prop.ReadBool(o.ReadOnly),
+			panelWidthSig.Get(),
+			c.WindowHidden().Get(),
+		}
+	}, func() {
+		ptr := peekPtr(data)
+		rev := ui.Untrack(func() uint64 { return state.changes() })
+		ro := readers.PeekBool(o.ReadOnly)
+		pw := panelWidthSig.Peek()
+		hidden := c.WindowHidden().Peek()
+		if hasSnap && ptr == lastPtr && rev == lastRev && ro == lastRO && pw == lastPW && hidden == lastHidden {
+			return
+		}
+		hasSnap = true
+		lastPtr, lastRev, lastRO, lastPW, lastHidden = ptr, rev, ro, pw, hidden
+		snapMemo.Set(buildSnap(derefFilesData(ptr), ro, pw, hidden))
+	})
+
+	toolsMemo := ui.NewMemoFunc(func() *editorTools {
+		snap := snapMemo.Get()
+		if snap == nil {
+			return &editorTools{}
+		}
+		t := fileTools(&state.Markdown, &state.Code, snap.kind, snap.showRow2 && !snap.readOnly)
+		if t.dirty && state.marked == nil && snap.data.Document != nil && state.PreviewPath == snap.data.Document.Path {
+			state.PreviewPath = ""
+		}
+		return &t
+	}, func(a, b *editorTools) bool {
+		return a != nil && b != nil && *a == *b
+	})
+
+	state.revealActiveFn = func(highlight bool) {
+		if c.WindowHidden().Peek() {
+			return
+		}
+		if !rootInView.Peek() || treeInView == nil || !treeInView.Peek() {
+			return
+		}
+		snap := snapMemo.Peek()
+		if snap == nil {
+			return
+		}
+		d := derefFilesData(peekPtr(data))
+		if d.Document == nil || d.Document.Path == "" {
+			return
+		}
+		treeOpen := state.narrowTreeView
+		if snap.wide {
+			treeOpen = prefs.TreeOpen()
+		}
+		if !treeOpen {
+			return
+		}
+		narrowTreeSwap := !snap.wide && treeOpen
+		syncFilesTreeState(state, prefs, d, narrowTreeSwap)
+		node := lookupFilesTreeNode(state, d.Document.Path)
+		if node == nil {
+			return
+		}
+		activeItem := state.Tree.Item(node)
+		state.Tree.SetActive(activeItem)
+		state.Tree.Locate(activeItem, highlight)
+	}
+
 	openSearch := func() {
-		requestFilesSearchFocus(state, prefs, o.OnPrefsChange, wide, inlineNarrowTree, treeVisible)
+		snap := snapMemo.Peek()
+		requestFilesSearchFocus(state, prefs, o.OnPrefsChange, snap.wide, snap.inlineNarrowTree, snap.treeVisible)
 	}
 	root.OnShortcut(ui.Cmd, ui.KeyP, openSearch)
 	if ui.Ctrl != ui.Cmd {
 		root.OnShortcut(ui.Ctrl, ui.KeyP, openSearch)
 	}
-	if !inlineNarrowTree {
-		toggleTree := func() {
-			toggleFilesTree(state, prefs, o.OnPrefsChange, wide, treeVisible)
-		}
-		root.OnShortcut(ui.Cmd|ui.Shift, ui.KeyY, toggleTree)
-		if ui.Ctrl != ui.Cmd {
-			root.OnShortcut(ui.Ctrl|ui.Shift, ui.KeyY, toggleTree)
+	toggleTree := func() {
+		snap := snapMemo.Peek()
+		if !snap.inlineNarrowTree {
+			toggleFilesTree(state, prefs, o.OnPrefsChange, snap.wide, snap.treeVisible)
 		}
 	}
-	if data.Document != nil && data.Document.Path != "" {
-		docPath := data.Document.Path
-		rootPath := data.RootPath
-		onCopy := o.OnCopyPath
-		copyAbs := func() {
-			copyPathValue(joinRootPath(rootPath, docPath), onCopy)
-		}
-		copyRel := func() {
-			copyPathValue(relativeToRootPath(rootPath, docPath), onCopy)
-		}
-		root.OnShortcut(ui.Cmd|ui.Alt, ui.KeyC, copyAbs)
-		root.OnShortcut(ui.Cmd|ui.Shift|ui.Alt, ui.KeyC, copyRel)
-		if ui.Ctrl != ui.Cmd {
-			root.OnShortcut(ui.Ctrl|ui.Alt, ui.KeyC, copyAbs)
-			root.OnShortcut(ui.Ctrl|ui.Shift|ui.Alt, ui.KeyC, copyRel)
-		}
-		if canCloseFiles(o) {
-			closeActive := func() {
-				closeFilesBatch(state, o, []string{docPath})
-			}
-			root.OnShortcut(ui.Cmd, ui.KeyW, closeActive)
-			if ui.Ctrl != ui.Cmd {
-				root.OnShortcut(ui.Ctrl, ui.KeyW, closeActive)
-			}
+	root.OnShortcut(ui.Cmd|ui.Shift, ui.KeyY, toggleTree)
+	if ui.Ctrl != ui.Cmd {
+		root.OnShortcut(ui.Ctrl|ui.Shift, ui.KeyY, toggleTree)
+	}
+	copyAbs := func() {
+		snap := snapMemo.Peek()
+		if snap.data.Document != nil && snap.data.Document.Path != "" {
+			copyPathValue(joinRootPath(snap.data.RootPath, snap.data.Document.Path), o.OnCopyPath)
 		}
 	}
-	if narrowTreeSwap && !state.optionsMenuOpen && !state.overflowMenuOpen {
-		root.OnShortcut(0, ui.KeyEscape, func() {
+	copyRel := func() {
+		snap := snapMemo.Peek()
+		if snap.data.Document != nil && snap.data.Document.Path != "" {
+			copyPathValue(relativeToRootPath(snap.data.RootPath, snap.data.Document.Path), o.OnCopyPath)
+		}
+	}
+	root.OnShortcut(ui.Cmd|ui.Alt, ui.KeyC, copyAbs)
+	root.OnShortcut(ui.Cmd|ui.Shift|ui.Alt, ui.KeyC, copyRel)
+	if ui.Ctrl != ui.Cmd {
+		root.OnShortcut(ui.Ctrl|ui.Alt, ui.KeyC, copyAbs)
+		root.OnShortcut(ui.Ctrl|ui.Shift|ui.Alt, ui.KeyC, copyRel)
+	}
+	if canCloseFiles(o) {
+		closeActive := func() {
+			snap := snapMemo.Peek()
+			if snap.data.Document != nil && snap.data.Document.Path != "" {
+				closeFilesBatch(state, o, []string{snap.data.Document.Path})
+			}
+		}
+		root.OnShortcut(ui.Cmd, ui.KeyW, closeActive)
+		if ui.Ctrl != ui.Cmd {
+			root.OnShortcut(ui.Ctrl, ui.KeyW, closeActive)
+		}
+	}
+	root.OnShortcut(0, ui.KeyEscape, func() {
+		snap := snapMemo.Peek()
+		if snap.narrowTreeSwap && !state.optionsMenuOpen && !state.overflowMenuOpen {
 			closeNarrowFilesTree(state, true)
-		})
-	}
+		}
+	})
 
-	palette := icons.NewFileTypePalette(tok, tok.Text.Muted)
-	parentDir := readers.UntrackValue(c.Direction)
-	autoSaveActive := prefs.AutoSave && !readOnly && o.OnSave != nil
-
-	el := root.Children(func() {
-		mount.Keyed(func() editorTools {
-			return fileTools(&state.Markdown, &state.Code, kind, showRow2 && !readOnly)
-		}, func(tools editorTools) {
-			dirtyNow := tools.dirty
-			if dirtyNow && state.marked == nil && data.Document != nil && state.PreviewPath == data.Document.Path {
-				state.PreviewPath = ""
-			}
-			renderFilesRow1Header(state, prefs, data, o, openFiles, label, dirtyNow, autoSaveActive, readOnly, wide, inlineNarrowTree, treeVisible, reduced, palette, panelWidth)
-			if showRow2 {
-				renderFilesRow2Header(state, prefs, data, o, kind, readOnly, palette, panelWidth, reduced)
-			}
+	return root.Children(func() {
+		renderFilesRow1Header(state, prefs, snapMemo, panelLabel, toolsMemo, o)
+		ui.Show(func() bool { return snapMemo.Get().showRow2 }, func() {
+			renderFilesRow2Header(state, prefs, snapMemo, toolsMemo, o)
 		})
 		ui.Box().Key("body-stage").Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)).Children(func() {
-			if inlineNarrowTree || narrowTreeSwap {
-				ui.Column().Key("tree-inline").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-					renderFilesTreePane(state, prefs, data, o, openFiles, narrowTreeSwap, reduced)
-				})
-				return
-			}
-
-			// Keep the editor in the first child slot as the tree opens or
-			// closes. Row direction places the tree on the requested physical
-			// side. Each pane keeps the window's own reading direction.
-			body := ui.Row().Key("body-row").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Direction(ui.LeftToRight)
-			renderViewerCol := func() {
-				ui.Column().Key("viewer-column").Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)).Direction(parentDir).Children(func() {
-					renderFilesViewerPane(state, prefs, data, o, kind, readOnly, showRow2, reduced)
-				})
-			}
-			if showDockedTree {
-				shownTreeW, minTreeW, maxTreeW := resolveDockedTreeWidth(prefs, panelWidth)
-				treeOnLeft := prefs.EffectiveTreePosition() == FilesTreeLeft
-				if treeOnLeft {
-					body.Direction(ui.RightToLeft)
+			mount.KeyedInt(func() int {
+				mode := snapMemo.Get().bodyMode
+				dirBit := 0
+				if c.Direction() == ui.RightToLeft {
+					dirBit = 1
+				}
+				return (mode << 1) | dirBit
+			}, func(packed int) {
+				bodyMode := packed >> 1
+				parentDir := ui.LeftToRight
+				if packed&1 != 0 {
+					parentDir = ui.RightToLeft
+				}
+				if bodyMode == 0 {
+					inlineTree := ui.Column().Key("tree-inline").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0))
+					bindTreeInView(inlineTree)
+					inlineTree.Children(func() {
+						renderFilesTreePane(state, prefs, snapMemo, o, snapMemo.Peek().narrowTreeSwap)
+					})
+					return
 				}
 
+				treeOnLeft := bodyMode == 2
+				rowDir := ui.LeftToRight
+				if treeOnLeft {
+					rowDir = ui.RightToLeft
+				}
 				preview, commitWidth := state.paneWidth(&prefs.TreeWidth)
-				initial := prefs.TreeWidth
 				shownWidth := func() float32 {
+					snap := snapMemo.Get()
+					shownTreeW, minTreeW, maxTreeW := resolveDockedTreeWidth(prefs, snap.panelWidth)
 					v := preview.Get()
-					if v == initial || !isFinitePositive(v) {
+					if !isFinitePositive(v) {
 						return shownTreeW
 					}
 					return min(maxTreeW, max(minTreeW, v))
 				}
+
+				// Keep the editor in the first child slot as the tree opens or
+				// closes. Row direction places the tree on the requested physical
+				// side. Each pane keeps the window's own reading direction.
+				body := ui.Row().Key("body-row").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Direction(rowDir)
 				body.Children(func() {
-					renderViewerCol()
-					ui.Column().Key("tree-docked").Style(s.Width(shownWidth), s.Height(s.Fill), s.NoShrink(true), s.MinWidth(0), s.MinHeight(0), s.Background(tok.Surface.Canvas)).Direction(parentDir).
-						Ref(&state.dockedTreeHandle).Children(func() {
-						renderFilesTreePane(state, prefs, data, o, openFiles, false, reduced)
+					ui.Column().Key("viewer-column").Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)).Direction(parentDir).Children(func() {
+						renderFilesViewerPane(state, prefs, snapMemo, o)
+					})
+					ui.Show(func() bool { return snapMemo.Get().showDockedTree }, func() {
+						dockedTree := ui.Column().Key("tree-docked").Style(
+							s.Width(shownWidth),
+							s.Height(s.Fill),
+							s.NoShrink(true),
+							s.MinWidth(0),
+							s.MinHeight(0),
+							s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return tok.Surface.Canvas })),
+						).Direction(parentDir).Ref(&state.dockedTreeHandle)
+						bindTreeInView(dockedTree)
+						dockedTree.Children(func() {
+							renderFilesTreePane(state, prefs, snapMemo, o, false)
+						})
 					})
 				})
 
@@ -248,18 +427,23 @@ func renderFilesPanel(state *FilesState, data FilesData, o FilesOptions) ui.Elem
 				if treeOnLeft {
 					sign = 1
 				}
-				splitLabel := panelText("threadPanelFilesSplitterLabel", nil)
 				seamdivider.Render(seamdivider.Options{
 					Key: "files-tree-splitter",
 					Ref: &state.treeDividerHandle,
 					Read: func() seamdivider.Spec {
+						_ = c.Locale()
+						snap := snapMemo.Get()
+						if !snap.showDockedTree {
+							return seamdivider.Spec{Visible: false}
+						}
+						_, minTreeW, maxTreeW := resolveDockedTreeWidth(prefs, snap.panelWidth)
 						shown := shownWidth()
-						seamX := panelWidth - shown
+						seamX := snap.panelWidth - shown
 						if sign > 0 {
 							seamX = shown
 						}
 						return seamdivider.Spec{
-							Label:        splitLabel,
+							Label:        panelTextIn(c, "threadPanelFilesSplitterLabel", nil),
 							Visible:      true,
 							Physical:     true,
 							SeamX:        seamX,
@@ -276,22 +460,48 @@ func renderFilesPanel(state *FilesState, data FilesData, o FilesOptions) ui.Elem
 								commitWidth(v)
 								state.Refresh()
 								notifyFilesPrefsChange(o.OnPrefsChange, prefs)
-							}}
+							},
+						}
 					},
 				})
-				return
-			}
-			body.Children(renderViewerCol)
+			})
 		})
 	})
+}
 
-	// Always consume RevealSeq after building so bumps while the tree is hidden
-	// never replay a stale reveal sweep when opened later.
-	if o.RevealSeq == 0 {
-		state.appliedRevealSeq = 0
+func computeFilesViewerKey(state *FilesState, prefs *FilesPrefs, rootPath string, doc *FileDocument, kind FileKind) string {
+	if doc == nil {
+		return "empty"
 	}
-	state.seenRevealSeq = o.RevealSeq
-	return el
+	if doc.Loading {
+		return "loading"
+	}
+	if doc.Error != "" {
+		return "error:" + rootPath + "\x00" + doc.Error
+	}
+	if doc.TooLarge {
+		return "toolarge:" + rootPath + "\x00" + doc.Path + "\x00" + doc.Revision + "\x00" + doc.SizeLabel
+	}
+	if kind == FileKindBinary {
+		return "binary:" + rootPath + "\x00" + doc.Path + "\x00" + doc.Revision + "\x00" + doc.SizeLabel
+	}
+	previewMode := prefs == nil || prefs.PreviewMode()
+	switch kind {
+	case FileKindMarkdown:
+		return fmt.Sprintf("md:%d", state.mdLoadGen)
+	case FileKindImage:
+		if previewMode || doc.Content == "" {
+			return fmt.Sprintf("img:%d:%s\x00%s\x00%s", state.previewGen, rootPath, doc.Path, doc.Revision)
+		}
+		return fmt.Sprintf("code:%d", state.codeLoadGen)
+	case FileKindHTML:
+		if previewMode || doc.Content == "" {
+			return fmt.Sprintf("html:%d:%s\x00%s\x00%s", state.previewGen, rootPath, doc.Path, doc.Revision)
+		}
+		return fmt.Sprintf("code:%d", state.codeLoadGen)
+	default:
+		return fmt.Sprintf("code:%d", state.codeLoadGen)
+	}
 }
 
 func filesShortcutHint(macHint, otherHint string) string {
@@ -342,35 +552,43 @@ func closeNarrowFilesTree(state *FilesState, restoreFocus bool) {
 	}
 }
 
-func renderFilesOpenInTabButton(doc *FileDocument, onOpen func(string), reduced bool) {
-	if onOpen == nil || doc == nil || doc.Path == "" {
+func renderFilesOpenInTabButton(docPath string, onOpen func(string)) {
+	if onOpen == nil || docPath == "" {
 		return
 	}
-	docPath := doc.Path
-	openLabel := panelText("threadPanelFilesOpenInTab", nil)
-	renderPromoteTabIconButton("open-in-tab", openLabel, openLabel, true, reduced, func() {
+	c := ui.Current()
+	openLabel := i18n.Live(c, "threadPanelFilesOpenInTab")
+	renderPromoteTabIconButton("open-in-tab", openLabel, openLabel, true, func() {
 		onOpen(docPath)
 	})
 }
 
-func renderFilesTreeToggleButton(state *FilesState, prefs *FilesPrefs, onPrefsChange func(FilesPrefs), wide, inlineNarrowTree, treeVisible, reduced bool) {
-	treeLabel := panelText("threadPanelFilesToggleTree", nil)
+func renderFilesTreeToggleButton(state *FilesState, prefs *FilesPrefs, snapReader ui.Reader[*filesViewSnap], onPrefsChange func(FilesPrefs)) {
+	c := ui.Current()
+	treeLabel := i18n.Live(c, "threadPanelFilesToggleTree")
 	// The hint follows the pointer on the enclosing slot. Giving keyboard
 	// focus back to the trigger must not open a tooltip over the tree.
 	ui.Row().Style(s.NoShrink(true)).Tooltip(treeLabel).Children(func() {
-		toggleBtn := onPanelClick(button.IconButton(treeLabel, icons.FolderTree(), button.Style{
+		toggleBtn := bindPanelClick(button.IconButton(treeLabel, icons.FolderTree(), button.Style{
 			Variant:  button.Quiet,
 			Size:     button.Compact,
-			Selected: prop.Flag(treeVisible),
-		}).Disabled(inlineNarrowTree).Key("tree-toggle").Ref(&state.treeToggleHandle).Expanded(treeVisible).Tooltip(""), func() {
-			if !inlineNarrowTree {
-				toggleFilesTree(state, prefs, onPrefsChange, wide, treeVisible)
+			Selected: func() bool { return snapReader.Get().treeVisible },
+		}).Disabled(func() bool { return snapReader.Get().inlineNarrowTree }).Key("tree-toggle").Ref(&state.treeToggleHandle).Expanded(func() bool { return snapReader.Get().treeVisible }).Tooltip(""), func() {
+			snap := snapReader.Peek()
+			if !snap.inlineNarrowTree {
+				toggleFilesTree(state, prefs, onPrefsChange, snap.wide, snap.treeVisible)
 			}
 		})
-		if state.treeFocusPending {
-			state.treeFocusPending = false
-			focusWhenMounted(toggleBtn)
+		flushTreeFocus := func() {
+			if state.treeFocusPending {
+				state.treeFocusPending = false
+				focusWhenMounted(toggleBtn)
+			}
 		}
+		flushTreeFocus()
+		readers.WatchAny(func() any { return snapReader.Get() }, func(_, _ any) {
+			flushTreeFocus()
+		})
 	})
 }
 
@@ -383,16 +601,12 @@ func renderFilesHeaderDivider(key string) {
 	}).Key(key).Style(s.Margin(0, theme.SpaceHairline))
 }
 
-func prepareFiles(state *FilesState, data FilesData, o FilesOptions) {
+func prepareFiles(state *FilesState, data FilesData, prefs *FilesPrefs, o FilesOptions, readOnlyOpt, hidden bool) {
 	c := ui.Current()
-	prefs := o.Prefs
-	if prefs == nil {
-		prefs = &state.fallbackPrefs
-	}
 	// A relative path and revision only identify a document within its root.
-	if state.hasLastDocPath && state.documentRoot != data.RootPath {
-		state.Close()
-		syncFilesDocument(state, prefs, nil)
+	if (state.hasLastDocPath || state.hasSyncedTree || state.previewKey.active) && state.documentRoot != data.RootPath {
+		state.retireRoot()
+		syncFilesDocument(state, prefs, data.RootPath, nil)
 		state.SelectedPath = ""
 		state.PreviewPath = ""
 	}
@@ -400,8 +614,7 @@ func prepareFiles(state *FilesState, data FilesData, o FilesOptions) {
 	state.acceptSave(data.Document)
 	// Flush pending debounced auto-save before switching away from a dirty file,
 	// or cancel immediately when auto-save / writer eligibility drops.
-	hidden := c.WindowHidden().Peek()
-	if hidden || !prefs.AutoSave || o.OnSave == nil || o.ReadOnly {
+	if hidden || !prefs.AutoSave || o.OnSave == nil || readOnlyOpt {
 		state.cancelAutoSave()
 	} else if state.autoSavePending {
 		if data.Document == nil || data.Document.Path != state.autoSavePath {
@@ -434,8 +647,8 @@ func prepareFiles(state *FilesState, data FilesData, o FilesOptions) {
 	if doc == nil || !showsCodeEditor(doc, resolveDocumentKind(doc), prefs.PreviewMode()) || state.codeSyncedKey.path != doc.Path || state.codeSyncedKey.revision != doc.Revision {
 		retireEditor(state.codeHandle)
 	}
-	kind := syncFilesDocument(state, prefs, data.Document)
-	readOnly := o.ReadOnly || (data.Document != nil && data.Document.ReadOnly)
+	kind := syncFilesDocument(state, prefs, data.RootPath, data.Document)
+	readOnly := readOnlyOpt || (data.Document != nil && data.Document.ReadOnly)
 	state.applyEditorPrefs(prefs)
 
 	dirtyNow := filesDocDirty(state, prefs, data.Document, kind, readOnly)

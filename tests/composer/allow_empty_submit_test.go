@@ -8,6 +8,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -28,12 +29,11 @@ func setupAllowEmptySubmit(t *testing.T, allowEmpty bool, status composer.Status
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
 
 		composer.Composer(state, composer.Options{
-			Label:            "Prompt",
-			Status:           status,
+			Label:            prop.Str("Prompt"),
+			Status:           statusVal(status),
 			SubmitShortcut:   composer.SubmitEnter,
-			AllowEmptySubmit: allowEmpty,
+			AllowEmptySubmit: prop.Flag(allowEmpty),
 			EscapeStop:       escapeStop,
-			ReduceMotion:     true,
 			OnSubmit: func(ev composer.SubmitEvent) {
 				subList = append(subList, ev)
 			},

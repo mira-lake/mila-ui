@@ -75,6 +75,7 @@ type threadInfoFilesModel struct {
 	ReadOnly   *ui.Signal[bool]
 	ActivePath string
 	Feedback   *ui.Signal[string]
+	rev        *ui.Signal[uint64]
 	openFiles  []string
 	document   *threadpanel.FileDocument
 	files      map[string]*galleryFileEntry
@@ -152,6 +153,7 @@ func (m *threadInfoFilesModel) init() {
 	}
 	m.rebuildTree()
 	m.selectFile("README.md")
+	m.rev = ui.NewSignal(uint64(0))
 }
 
 func (m *threadInfoFilesModel) rebuildTree() {
@@ -226,6 +228,9 @@ func (m *threadInfoFilesModel) selectFile(path string) {
 	}
 	m.ActivePath = path
 	m.document = rec.snapshot()
+	if m.rev != nil {
+		m.rev.Set(m.rev.Peek() + 1)
+	}
 	m.State.Refresh()
 }
 
@@ -239,6 +244,9 @@ func (m *threadInfoFilesModel) closeFiles(paths []string) {
 			m.selectFile(m.openFiles[len(m.openFiles)-1])
 			return
 		}
+	}
+	if m.rev != nil {
+		m.rev.Set(m.rev.Peek() + 1)
 	}
 	m.State.Refresh()
 }
@@ -257,6 +265,9 @@ func (m *threadInfoFilesModel) change(path, content string) {
 	}
 	if wasModified != rec.changed() {
 		m.rebuildTree()
+		if m.rev != nil {
+			m.rev.Set(m.rev.Peek() + 1)
+		}
 		m.State.Refresh()
 	}
 }
@@ -288,6 +299,9 @@ func (m *threadInfoFilesModel) save(filePath, content string) {
 		m.rebuildTree()
 	}
 	m.Feedback.Set(fmt.Sprintf("saved %s (r%d)", filePath, rec.revision))
+	if m.rev != nil {
+		m.rev.Set(m.rev.Peek() + 1)
+	}
 	m.State.Refresh()
 }
 
@@ -361,22 +375,27 @@ func (m *threadInfoFilesModel) width(available float32) float32 {
 
 func renderThreadInfoFilesPanel(m *threadInfoFilesModel, available, height float32) ui.Element {
 	m.init()
-	return threadInfoFrame(available, height, true, m.width, func(width func() float32) {
-		threadpanel.FilesPanel(&m.State, threadpanel.FilesData{}, threadpanel.FilesOptions{
-			Snapshot: func() (threadpanel.FilesData, threadpanel.FilesOptions) {
-				return m.data(), threadpanel.FilesOptions{
-					Prefs: &m.Prefs, OnPrefsChange: func(next threadpanel.FilesPrefs) { m.Prefs = next },
-					Width: width(), ReadOnly: m.ReadOnly.Get(),
-					OnSelectFile: m.selectFile,
-					OnCloseFile:  func(path string) { m.closeFiles([]string{path}) },
-					OnCloseFiles: m.closeFiles,
-					OnOpenInTab:  func(path string) { m.Feedback.Set("open in tab " + path) },
-					OnCopyPath:   func(value string) { m.Feedback.Set("copy " + value) },
-					OnChange:     m.change,
-					OnSave:       m.save,
-					OnLink:       func(target string) { m.Feedback.Set("link " + target) },
-				}
-			},
+	return threadInfoFrame(available, height, true, m.width, func(_ func() float32) {
+		var dataSig *ui.Signal[*threadpanel.FilesData]
+		ui.Watch(m.rev.Get, func(_, _ uint64) {
+			next := new(m.data())
+			if dataSig == nil {
+				dataSig = ui.NewSignal(next)
+			} else {
+				dataSig.Set(next)
+			}
+		})
+		threadpanel.FilesPanel(&m.State, dataSig, threadpanel.FilesOptions{
+			Prefs: &m.Prefs, OnPrefsChange: func(next threadpanel.FilesPrefs) { m.Prefs = next },
+			ReadOnly:     m.ReadOnly.Get,
+			OnSelectFile: m.selectFile,
+			OnCloseFile:  func(path string) { m.closeFiles([]string{path}) },
+			OnCloseFiles: m.closeFiles,
+			OnOpenInTab:  func(path string) { m.Feedback.Set("open in tab " + path) },
+			OnCopyPath:   func(value string) { m.Feedback.Set("copy " + value) },
+			OnChange:     m.change,
+			OnSave:       m.save,
+			OnLink:       func(target string) { m.Feedback.Set("link " + target) },
 		}).Key("thread-files")
 	})
 }
@@ -409,23 +428,24 @@ func (m *threadInfoFilesModel) detail(locale string) documentDetail {
 		Stages: []documentStage{stage},
 		BuildCode: func() string {
 			return threadInfoPanelCode(m.WidthMode.Get() == "wide", 380, 380, 760, func(width string) string {
-				return fmt.Sprintf(`threadpanel.FilesPanel(&state.Files, threadpanel.FilesData{}, threadpanel.FilesOptions{
-    Snapshot: func() (threadpanel.FilesData, threadpanel.FilesOptions) {
-        return files.Get(), threadpanel.FilesOptions{
-            Prefs: &prefs.Files,
-            OnPrefsChange: saveFilesPrefs,
-            Width: %s,
-            ReadOnly: %t,
-            OnSelectFile: selectFile,
-            OnCloseFile: closeFile,
-            OnCloseFiles: closeFiles,
-            OnOpenInTab: openFileInMainTab,
-            OnCopyPath: showCopiedPath,
-            OnChange: markDraft,
-            OnSave: saveFile,
-            OnLink: openLink,
-        }
-    },
+				return fmt.Sprintf(`snapshot := threadpanel.FilesData{
+    RootPath: "/workspace/app",
+    Document: &threadpanel.FileDocument{Path: "README.md"},
+}
+data := ui.NewSignal(&snapshot)
+threadpanel.FilesPanel(&state.Files, data, threadpanel.FilesOptions{
+    Prefs: &prefs.Files,
+    OnPrefsChange: saveFilesPrefs,
+    Width: %s,
+    ReadOnly: prop.Flag(%t),
+    OnSelectFile: selectFile,
+    OnCloseFile: closeFile,
+    OnCloseFiles: closeFiles,
+    OnOpenInTab: openFileInMainTab,
+    OnCopyPath: showCopiedPath,
+    OnChange: markDraft,
+    OnSave: saveFile,
+    OnLink: openLink,
 }).Key("thread-files")`, width, m.ReadOnly.Get())
 			})
 		},

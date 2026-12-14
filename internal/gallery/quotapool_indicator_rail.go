@@ -26,7 +26,8 @@ func renderQuotaPoolIndicatorShowcase(d *quotaPoolIndicatorDemo, variant quotapo
 	if compactPreview {
 		ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Gap(10), s.Wrap(true)).Children(func() {
 			for _, item := range items[:5] {
-				quotapool.Indicator(item, quotapool.IndicatorOptions{
+				item := item
+				quotapool.Indicator(func() quotapool.Pool { return item }, quotapool.IndicatorOptions{
 					Variant: variant,
 					Size:    38,
 				})
@@ -51,12 +52,15 @@ func renderQuotaPoolIndicatorShowcase(d *quotaPoolIndicatorDemo, variant quotapo
 			ui.Text(quotaPoolCopy(locale, "Scale36Heading")).Style(paintutil.CaptionSize(theme.TokensOf()), s.FontWeight(600), s.TextColor(s.Palette.TextMuted))
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(14), s.Align(s.Center)).Children(func() {
 				for i, item := range items {
+					item := item
 					ui.Column().Style(s.Width(74), s.Align(s.Center), s.Gap(6)).Children(func() {
-						quotapool.Indicator(item, quotapool.IndicatorOptions{
-							Variant:         variant,
-							Size:            36,
-							HidePercentFunc: inverted(d.ShowPercent),
-							Interactive:     true,
+						ui.DynamicOn(d.ShowPercent.Get, func(show bool) {
+							quotapool.Indicator(func() quotapool.Pool { return item }, quotapool.IndicatorOptions{
+								Variant:     variant,
+								Size:        36,
+								HidePercent: !show,
+								Interactive: true,
+							})
 						})
 						ui.Text(stateNames[i]).Style(paintutil.CaptionSize(theme.TokensOf()), s.TextColor(s.Palette.TextMuted), s.SingleLine(true))
 					})
@@ -87,11 +91,19 @@ func renderQuotaPoolIndicatorShowcase(d *quotaPoolIndicatorDemo, variant quotapo
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(20), s.Align(s.Center)).Children(func() {
 			ui.Box().Style(s.Width(96), s.Height(96), s.NoShrink(true), s.Radius(14), s.Align(s.Center), s.Justify(s.Center), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(0.65))).
 				Children(func() {
-					quotapool.Indicator(livePool, quotapool.IndicatorOptions{
-						Variant:         variant,
-						SizeFunc:        func() float32 { return quotaPoolSizeValue(d.SizeKey.Get()) },
-						HidePercentFunc: inverted(d.ShowPercent),
-						Interactive:     true,
+					type indicatorCfg struct {
+						size        float32
+						hidePercent bool
+					}
+					ui.DynamicOn(func() indicatorCfg {
+						return indicatorCfg{size: quotaPoolSizeValue(d.SizeKey.Get()), hidePercent: !d.ShowPercent.Get()}
+					}, func(cfg indicatorCfg) {
+						quotapool.Indicator(livePool, quotapool.IndicatorOptions{
+							Variant:     variant,
+							Size:        cfg.size,
+							HidePercent: cfg.hidePercent,
+							Interactive: true,
+						})
 					})
 				})
 
@@ -172,14 +184,16 @@ func renderQuotaPoolRailDemo(d *quotaPoolRailDemo, compactPreview bool) {
 			ui.Column().Style(s.Width(52), s.Height(184), s.Radius(10), s.Padding(8, 0), s.Gap(8), s.Align(s.Center), s.Justify(s.End), s.Background(s.Palette.Surface), s.BorderWidth(1), s.BorderColor(s.Palette.Border.Alpha(0.65))).
 				Children(func() {
 					for i, item := range pools[:4] {
-						quotapool.Indicator(item, quotapool.IndicatorOptions{
+						item := item
+						quotapool.Indicator(func() quotapool.Pool { return item }, quotapool.IndicatorOptions{
 							Variant:  quotapool.VariantSubmergedLogo,
 							Size:     36,
-							Selected: i == 0,
+							Selected: prop.Flag(i == 0),
 						})
 					}
 				})
-			quotapool.DetailCard(pools[0], quotapool.DetailCardOptions{
+			first := pools[0]
+			quotapool.DetailCard(func() quotapool.Pool { return first }, quotapool.DetailCardOptions{
 				Width:     228,
 				MaxHeight: 184,
 			})
@@ -197,7 +211,9 @@ func renderQuotaPoolRailDemo(d *quotaPoolRailDemo, compactPreview bool) {
 				railBg := theme.Color(func(tok *theme.Tokens) s.Color { return tok.Surface.Inset })
 				ui.Column().Style(s.Width(52), s.Height(s.Fill), s.NoShrink(true), s.Background(railBg), s.BorderColor(s.Palette.Border.Alpha(0.55)), s.BorderWidth(0, 1, 0, 0)).
 					Children(func() {
-						quotapool.Rail(&d.Rail, func() []quotapool.Pool { return d.pools(key) }, d.options(locale))
+						ui.DynamicOn(d.railConfig, func(cfg quotaPoolRailConfig) {
+							quotapool.Rail(&d.Rail, func() []quotapool.Pool { return d.pools(key) }, d.options(locale, cfg))
+						})
 					})
 
 				ui.Column().Style(s.Grow(1), s.Height(s.Fill), s.Padding(20), s.Justify(s.End), s.Gap(6)).Children(func() {

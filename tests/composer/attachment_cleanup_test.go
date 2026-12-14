@@ -12,6 +12,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // locateAnchorRefs records rune offsets for successive tokens in a test draft.
@@ -132,7 +133,7 @@ func TestSnippetCleanupBeforeAnchorInsertion(t *testing.T) {
 			t.Cleanup(s.Close)
 			tt := newTester(t, func() {
 				composer.Composer(s, composer.Options{
-					Attachments: composer.AttachmentOptions{Enabled: true, InlineAnchors: true},
+					Attachments: composer.AttachmentOptions{Enabled: prop.True, InlineAnchors: prop.True},
 				})
 			}, 760, 360)
 			tt.SetLocale("en")
@@ -167,7 +168,7 @@ func TestClearAttachmentsClearsOwnedAndSuppliedFiles(t *testing.T) {
 	t.Cleanup(files.Close)
 	tt := newTester(t, func() {
 		composer.Composer(s, composer.Options{
-			Attachments: composer.AttachmentOptions{Enabled: true, InlineAnchors: true},
+			Attachments: composer.AttachmentOptions{Enabled: prop.True, InlineAnchors: prop.True},
 		})
 	}, 760, 360)
 	tt.SetLocale("en")

@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -326,9 +327,12 @@ func (d *composerInputPreferences) reconcileDraftShortcuts() {
 }
 
 func (d *composerInputPreferences) draftBoxOptions() composer.DraftBoxOptions {
+	slots := d.draftSlots()
+	if !d.DraftBoxEnabled.Get() {
+		slots = 1
+	}
 	return composer.DraftBoxOptions{
-		Disabled:     !d.DraftBoxEnabled.Get(),
-		Slots:        d.draftSlots(),
+		Slots:        slots,
 		PrevShortcut: d.DraftPrevChord.Get(),
 		NextShortcut: d.DraftNextChord.Get(),
 		HidePreview:  !d.DraftBoxPreview.Get(),
@@ -437,25 +441,29 @@ func planTintOptionForEnabled(enabled bool) theme.Tint {
 	return theme.Tint{}
 }
 
-func usageBorderOptionsForMode(mode string, remaining float64, known bool) composer.UsageBorderOptions {
+func usageBorderOptionsLive(mode string, readRemaining func() float64, readUnknown prop.Bool) composer.UsageBorderOptions {
 	switch mode {
 	case "off":
 		return composer.UsageBorderOptions{}
 	case "semantic":
 		return composer.UsageBorderOptions{
 			Enabled:   true,
-			Remaining: remaining,
-			Unknown:   !known,
+			Remaining: readRemaining,
+			Unknown:   readUnknown,
 			Style:     composer.UsageBorderSemantic,
 		}
 	default:
 		return composer.UsageBorderOptions{
 			Enabled:   true,
-			Remaining: remaining,
-			Unknown:   !known,
+			Remaining: readRemaining,
+			Unknown:   readUnknown,
 			Style:     composer.UsageBorderMonochrome,
 		}
 	}
+}
+
+func usageBorderOptionsForMode(mode string, remaining float64, known bool) composer.UsageBorderOptions {
+	return usageBorderOptionsLive(mode, func() float64 { return remaining }, prop.Flag(!known))
 }
 
 func (d *composerInputPreferences) categories(locale string) []composer.CompletionCategory {
@@ -527,12 +535,12 @@ func (d *composerInputPreferences) items(locale string, base []composer.Completi
 	return items
 }
 
-func (d *composerInputPreferences) completionOptions(locale string, items []composer.CompletionItem) composer.CompletionOptions {
+func (d *composerInputPreferences) completionOptions(locale string, items []composer.CompletionItem, disableFolderDrillDown bool) composer.CompletionOptions {
 	return composer.CompletionOptions{
-		Items:                  d.items(locale, items),
-		Categories:             d.categories(locale),
-		DisableFolderDrillDown: !d.FolderDrillDown.Get(),
-		DisableShortRefs:       !d.ShortRefs.Get(),
+		Items:                  func() []composer.CompletionItem { return d.items(locale, items) },
+		Categories:             func() []composer.CompletionCategory { return d.categories(locale) },
+		DisableFolderDrillDown: disableFolderDrillDown,
+		DisableShortRefs:       func() bool { return !d.ShortRefs.Get() },
 		OnSelect: func(ref composer.Reference) {
 			if ref.ID != "" {
 				if d.RecentRanks == nil {
@@ -543,13 +551,6 @@ func (d *composerInputPreferences) completionOptions(locale string, items []comp
 				d.LastPicked = ref.Token
 			}
 		},
-	}
-}
-
-func (d *composerInputPreferences) dockOptions() composer.DockOptions {
-	return composer.DockOptions{
-		ShowReferences:   d.ShowDockRefs.Get(),
-		DefaultCollapsed: d.DockCollapsed.Get(),
 	}
 }
 

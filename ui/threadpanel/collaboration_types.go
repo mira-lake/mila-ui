@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
 
@@ -240,6 +241,9 @@ func (s *CollaborationState) Close() {
 	s.planner.Reset()
 	s.orderHold.Reset()
 	s.hoverScope.Close()
+	s.viewportHandle = ui.Element{}
+	s.searchInput = ui.Element{}
+	s.searchButton = ui.Element{}
 }
 
 func (s *CollaborationState) stopHoldFlag(key threadcore.CollabKey) *bool {
@@ -344,13 +348,11 @@ func (s *CollaborationState) completedDisclosure(searching bool) *bool {
 }
 
 // CollaborationOptions configures persistent preferences, accessibility
-// labeling, motion preference, header actions, and host intent callbacks for
-// CollaborationPanel.
+// labeling, header actions, and host intent callbacks for CollaborationPanel.
+// Disable the panel by chaining Element.Disabled on the returned element or an
+// ancestor, and configure reduced motion via theme.WithReducedMotion or
+// motion.Adopt.
 type CollaborationOptions struct {
-	// Snapshot optionally reads live host data and options. Its result replaces
-	// both static arguments. Publish in-place changes through a signal.
-	Snapshot func() (CollaborationData, CollaborationOptions)
-
 	// Prefs optionally supplies caller-owned persistent filter and runtime-tag
 	// visibility preferences. When nil, CollaborationPanel uses an internal
 	// per-state fallback.
@@ -360,14 +362,11 @@ type CollaborationOptions struct {
 	OnPrefsChange func(CollaborationPrefs)
 	// Label overrides the accessible region label. When empty, the localized
 	// collaboration panel title is used.
-	Label string
+	Label prop.Text
 	// FitViewport balances visible row quotas evenly across Context, Child Sessions,
 	// and Subagents so all present sections fit together within one viewport height
 	// until the user explicitly expands a section or searches.
 	FitViewport bool
-	// ReduceMotion disables local transitions and status dot motion in addition
-	// to system reduced-motion preferences.
-	ReduceMotion bool
 	// Actions optionally renders extra trailing controls in the 36-DIP header
 	// before the runtime-tags and search toggle buttons.
 	Actions func()

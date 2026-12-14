@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/quotapool"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -23,10 +24,10 @@ func TestRailWithoutStateKeepsCallerKey(t *testing.T) {
 				ui.Box().Style(s.Width(20), s.Height(20))
 			})
 			railEl = quotapool.Rail(nil, []quotapool.Pool(nil), quotapool.RailOptions{
-				Label: "Quota rail", ReduceMotion: true,
+				Label: prop.Str("Quota rail"),
 			}).Key("quota")
 		})
-	}, testkit.WithSize(250, 200), testkit.WithoutTheme())
+	}, testkit.WithSize(250, 200), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	initialID := railEl.ID()
 	rail, ok := tt.AccessByRole(ui.RoleGroup, "Quota rail")
 	if !ok || rail.Bounds.X != 0 {
@@ -40,31 +41,37 @@ func TestRailWithoutStateKeepsCallerKey(t *testing.T) {
 }
 
 type railFixture struct {
-	tt        *testkit.Harness
-	state     quotapool.RailState
-	pools     []quotapool.Pool
-	options   quotapool.RailOptions
-	refreshes []quotapool.Pool
-	hidden    *ui.Signal[bool]
-	data      *ui.Signal[[]quotapool.Pool]
-	preview   *ui.Signal[bool]
+	tt           *testkit.Harness
+	state        quotapool.RailState
+	pools        []quotapool.Pool
+	options      quotapool.RailOptions
+	onOpenChange func(string, bool)
+	refreshes    []quotapool.Pool
+	hidden       *ui.Signal[bool]
+	data         *ui.Signal[[]quotapool.Pool]
 }
 
 func newRailFixture(t *testing.T, pools ...quotapool.Pool) *railFixture {
+	return newRailFixtureWith(t, false, pools...)
+}
+
+func newRailFixtureWith(t *testing.T, openOnHover bool, pools ...quotapool.Pool) *railFixture {
 	f := &railFixture{pools: pools}
 	f.hidden = ui.NewSignal(false)
 	f.data = ui.NewSignalFunc(pools, nil)
-	f.preview = ui.NewSignal(false)
-	f.options.ReduceMotion = true
-	f.options.OpenOnHoverFunc = f.preview.Get
-	f.options.OnOpenChangeFunc = func() func(string, bool) { return f.options.OnOpenChange }
+	f.options.OpenOnHover = openOnHover
+	f.options.OnOpenChange = func(id string, pinned bool) {
+		if f.onOpenChange != nil {
+			f.onOpenChange(id, pinned)
+		}
+	}
 	f.options.OnRefresh = func(p quotapool.Pool) { f.refreshes = append(f.refreshes, p) }
 	f.tt = testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Hidden(f.hidden).Children(func() {
 			quotapool.Rail(&f.state, f.data, f.options)
 			ui.Box().Style(s.Grow(1), s.Height(s.Fill))
 		})
-	}, testkit.WithSize(680, 500), testkit.WithoutTheme())
+	}, testkit.WithSize(680, 500), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	f.tt.SetLocale("en")
 	return f
 }
@@ -181,7 +188,7 @@ func TestRailDuplicateFollowsOccurrenceOnReorder(t *testing.T) {
 	f.enterCard(t, second.Label)
 	alias := f.state.OpenID()
 	var changes []string
-	f.options.OnOpenChange = func(id string, _ bool) { changes = append(changes, id) }
+	f.onOpenChange = func(id string, _ bool) { changes = append(changes, id) }
 	f.pools = []quotapool.Pool{{ID: alias, Label: "New"}, second, first}
 	f.data.Set(f.pools)
 	f.tt.Frame()
@@ -228,7 +235,7 @@ func TestRailEscapeRestoresSourceAfterUpdate(t *testing.T) {
 			f.click(t, "First")
 			f.enterCard(t, "First")
 			other := quotapool.Pool{ID: f.state.OpenID(), Label: "New"}
-			f.options.OnOpenChange = func(id string, _ bool) {
+			f.onOpenChange = func(id string, _ bool) {
 				if id == "" {
 					if update == "reserve-alias" {
 						f.pools = append(f.pools, other)
@@ -251,8 +258,7 @@ func TestRailHoverDwellAndSuppressionFollowSource(t *testing.T) {
 		t.Run(update, func(t *testing.T) {
 			first := quotapool.Pool{Label: "First"}
 			other := quotapool.Pool{ID: "pool-0", Label: "New"}
-			f := newRailFixture(t, first)
-			f.preview.Set(true)
+			f := newRailFixtureWith(t, true, first)
 			hoverButton(t, f.tt, first.Label)
 			f.tt.Advance(120 * time.Millisecond)
 			if update == "replace" {
@@ -313,8 +319,7 @@ func TestRailCardActionsAfterProgrammaticReopen(t *testing.T) {
 
 func TestRailHiddenAtInitialHoverDeadline(t *testing.T) {
 	first := quotapool.Pool{Label: "First"}
-	f := newRailFixture(t, first)
-	f.preview.Set(true)
+	f := newRailFixtureWith(t, true, first)
 	hoverButton(t, f.tt, first.Label)
 	// MoveTo and Advance each include an extra 16 ms frame.
 	f.tt.Advance((159 - 32) * time.Millisecond)
@@ -335,7 +340,7 @@ func TestRailOpenChangeCanSelectReassignedID(t *testing.T) {
 	f.data.Set(f.pools)
 	f.tt.Frame()
 	f.enterCard(t, "First")
-	f.options.OnOpenChange = func(id string, _ bool) {
+	f.onOpenChange = func(id string, _ bool) {
 		if id == "pool-0#1" {
 			f.state.Open("pool-0")
 		}
@@ -384,10 +389,10 @@ func TestRailProgrammaticOpenOnFirstLayout(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Hidden(hide).Children(func() {
 					quotapool.Rail(&state, []quotapool.Pool{{Label: "First"}}, quotapool.RailOptions{
-						ReduceMotion: true, OnRefresh: func(quotapool.Pool) { refreshes++ },
+						OnRefresh: func(quotapool.Pool) { refreshes++ },
 					})
 				})
-			}, testkit.WithSize(640, 480), testkit.WithoutTheme())
+			}, testkit.WithSize(640, 480), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 			tt.Advance(200 * time.Millisecond)
 			_, shown := tt.AccessByRole(ui.RoleDialog, "First")
 			if shown == hidden || (state.OpenID() == "") != hidden || refreshes != 0 {
@@ -417,19 +422,19 @@ func TestRailUncontrolledMountUnmountRemount(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Show(mounted, func() {
-				rail = quotapool.Rail(nil, pools, quotapool.RailOptions{ReduceMotion: true,
-					StateFunc: func() *quotapool.RailState {
-						if useCaller.Get() {
-							return &caller
-						}
-						return nil
-					},
-					OnOpenChange: func(string, bool) { openEvents++ },
+				ui.DynamicOn(useCaller.Get, func(owned bool) {
+					var st *quotapool.RailState
+					if owned {
+						st = &caller
+					}
+					rail = quotapool.Rail(st, pools, quotapool.RailOptions{
+						OnOpenChange: func(string, bool) { openEvents++ },
+					})
 				})
 			})
 			ui.Box().Style(s.Width(24), s.Height(24))
 		})
-	}, testkit.WithSize(640, 480))
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	var rest, themeScopes, motionScopes int
 	for cycle := range 7 {
 		mounted.Set(true)
@@ -488,7 +493,7 @@ func TestRailSnapshotProtectsFrameOnOpenChangePoolMutation(t *testing.T) {
 		second := quotapool.Pool{ID: "pool-b", Label: "Beta", Primary: 41}
 		f := newRailFixture(t, first, second)
 		mutated := false
-		f.options.OnOpenChange = func(id string, _ bool) {
+		f.onOpenChange = func(id string, _ bool) {
 			if id == "pool-a" && !mutated {
 				mutated = true
 				f.pools[0] = quotapool.Pool{ID: "pool-a", Label: "Overwritten", Primary: 5}
@@ -508,7 +513,7 @@ func TestRailSnapshotProtectsFrameOnOpenChangePoolMutation(t *testing.T) {
 		first := quotapool.Pool{ID: "pool-a", Label: "Alpha", Primary: 72}
 		second := quotapool.Pool{ID: "pool-b", Label: "Beta", Primary: 41}
 		f := newRailFixture(t, first, second)
-		f.options.OnOpenChange = func(id string, _ bool) {
+		f.onOpenChange = func(id string, _ bool) {
 			if id == "pool-b" {
 				f.pools = f.pools[:0]
 				f.data.Set(f.pools)

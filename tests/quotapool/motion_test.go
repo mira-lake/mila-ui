@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/quotapool"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func pending(tt *testkit.Harness) bool {
@@ -33,9 +34,9 @@ func TestMotionAvailability(t *testing.T) {
 					ui.ScrollView().Style(s.Width(360), s.Height(170)).TrackScroll(scroll).Scrollbars(false).Children(func() {
 						ui.Column().Style(s.Width(s.Fill), s.Padding(8)).Hidden(hidden).Children(func() {
 							if card {
-								el = quotapool.DetailCard(reading, quotapool.DetailCardOptions{})
+								el = quotapool.DetailCard(reading.Get, quotapool.DetailCardOptions{})
 							} else {
-								el = quotapool.Indicator(reading, quotapool.IndicatorOptions{
+								el = quotapool.Indicator(reading.Get, quotapool.IndicatorOptions{
 									Interactive: true, Variant: quotapool.VariantCornerBadge,
 								})
 							}
@@ -125,7 +126,7 @@ func TestIndicatorHoverRippleNeedsKnownLevel(t *testing.T) {
 		var element ui.Element
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Padding(12)).Children(func() {
-				element = quotapool.Indicator(pool, quotapool.IndicatorOptions{})
+				element = quotapool.Indicator(staticPool(pool), quotapool.IndicatorOptions{})
 			})
 		}, testkit.WithSize(100, 80), testkit.WithoutTheme())
 		tt.MoveTo(element.Bounds().Center())
@@ -149,7 +150,7 @@ func TestRefreshMotionOnlyWhileHeaderVisible(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.ScrollView().Style(s.Height(90), s.Width(340)).Scrollbars(false).TrackScroll(scroll).Children(func() {
 			ui.Column().Children(func() {
-				element = quotapool.DetailCard(pool, quotapool.DetailCardOptions{})
+				element = quotapool.DetailCard(staticPool(pool), quotapool.DetailCardOptions{})
 				ui.Box().Style(s.Height(200))
 			})
 		})
@@ -185,7 +186,9 @@ func TestRailMotionFollowsOwner(t *testing.T) {
 			data := ui.NewSignalFunc(pools, nil)
 			tt := testkit.New(t, func() {
 				ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Hidden(hidden).Children(func() {
-					quotapool.Rail(&state, data, quotapool.RailOptions{ReduceMotionFunc: reduced.Get})
+					theme.WithReducedMotion(reduced, func() {
+						quotapool.Rail(&state, data, quotapool.RailOptions{})
+					}).Style(s.Height(s.Fill))
 				}).Disabled(disabled)
 			}, testkit.WithSize(480, 240), testkit.WithoutTheme())
 			tt.SetLocale("en")
@@ -280,13 +283,13 @@ func TestIndicatorPairRestoresWaveGeometry(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill)).Children(func() {
 				ui.Row().Style(s.Padding(4)).Children(func() {
 					for i := range 2 {
-						elements[i] = quotapool.Indicator(func() quotapool.Pool { return quotapool.Pool{Primary: levels.Get()[i]} }, quotapool.IndicatorOptions{Size: 64, ReduceMotion: true, HidePercent: true})
+						elements[i] = quotapool.Indicator(func() quotapool.Pool { return quotapool.Pool{Primary: levels.Get()[i]} }, quotapool.IndicatorOptions{Size: 64, HidePercent: true})
 					}
 				})
 				ui.Box().Style(s.Height(220))
 			})
 		})
-	}, testkit.WithSize(200, 100), testkit.WithoutTheme())
+	}, testkit.WithSize(200, 100), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	tt.Frame()
 	bounds := [2]ui.Rect{elements[0].Bounds(), elements[1].Bounds()}
 	first, second := motionPixels(tt, bounds[0]), motionPixels(tt, bounds[1])
@@ -313,8 +316,8 @@ func TestScrolledPoolPaintsOnFirstVisibleFrame(t *testing.T) {
 	pools[8].Primary, pools[8].Secondary, pools[8].Icon = pools[0].Primary, pools[0].Secondary, pools[0].Icon
 	var state quotapool.RailState
 	tt := testkit.New(t, func() {
-		quotapool.Rail(&state, pools, quotapool.RailOptions{ReduceMotion: true})
-	}, testkit.WithSize(140, 160))
+		quotapool.Rail(&state, pools, quotapool.RailOptions{})
+	}, testkit.WithSize(140, 160), testkit.WithReduceMotion(true))
 	tt.SettleFrames(3)
 	source := tt.MustAccessByRole(ui.RoleButton, pools[0].Label).Bounds
 	if !tt.MustAccessByRole(ui.RoleButton, pools[8].Label).Offscreen {

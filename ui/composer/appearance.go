@@ -3,10 +3,10 @@ package composer
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-
-	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -144,7 +144,8 @@ func renderComposerScopeCheckBox(owner ui.Element, tok theme.Tokens, checked, di
 	var pressed, hovered ui.Reader[bool]
 	if !disabled {
 		down, hot := ui.NewSignal(false).OwnedWrite(), ui.NewSignal(false).OwnedWrite()
-		owner.OnPress(down.Set).OnHover(hot.Set)
+		mount.ObservePress(owner, down.Set)
+		owner.OnHover(hot.Set)
 		pressed, hovered = down, hot
 	}
 	choiceface.CheckboxBox(owner, choiceface.CheckboxBoxOptions{
@@ -185,7 +186,7 @@ func microStyle(tokens ui.Reader[*theme.Tokens]) s.Attr {
 }
 
 func captionStyle(tokens ui.Reader[*theme.Tokens]) s.Attr {
-	return s.Dynamic(func() s.Attr { return captionMuted(tokens.Get()) })
+	return paintutil.MutedCaption(tokens)
 }
 
 func peekDirection(c *ui.Context) (d ui.Direction) {
@@ -220,10 +221,23 @@ func oledControl(tok theme.Tokens, e ui.Element, framed, active bool) {
 	}
 }
 
+func compactBareStyle(tok *theme.Tokens) s.Attr { return oledControlStyle(tok, false, false) }
+
+func compactFramedStyle(tok *theme.Tokens) s.Attr { return oledControlStyle(tok, true, false) }
+
+func compactActiveStyle(tok *theme.Tokens) s.Attr { return oledControlStyle(tok, false, true) }
+
 // Keep the native ring and the inset focus stroke mutually exclusive when
 // the same control moves between appearances.
 func bindOLEDControl(tokens ui.Reader[*theme.Tokens], e ui.Element, framed, active bool) {
-	e.Style(s.Dynamic(func() s.Attr { return oledControlStyle(tokens.Get(), framed, active) }))
+	switch {
+	case active:
+		e.Style(theme.Style(compactActiveStyle))
+	case framed:
+		e.Style(theme.Style(compactFramedStyle))
+	default:
+		e.Style(theme.Style(compactBareStyle))
+	}
 	bindOLEDFocus(tokens, e)
 }
 
@@ -234,6 +248,16 @@ func bindOLEDFocus(tokens ui.Reader[*theme.Tokens], e ui.Element) {
 }
 
 func oledControlStyle(tok *theme.Tokens, framed, active bool) s.Attr {
+	if tok.Recipes.ValidFor(tok) {
+		switch {
+		case active:
+			return tok.Recipes.CompactActive
+		case framed:
+			return tok.Recipes.CompactFramed
+		default:
+			return tok.Recipes.CompactBare
+		}
+	}
 	var base, edge s.Attr
 	if tok.Traits.FlatRestingSurfaces {
 		face := s.Background(tok.Surface.Canvas)
@@ -268,7 +292,7 @@ func oledToneControl(tok theme.Tokens, e ui.Element, tone theme.Tone) {
 }
 
 func stroke(w float32, col s.Color) s.Attr {
-	return s.Shadow(s.BoxShadow{Inset: true, Spread: w, Color: col})
+	return theme.InsideStrokeStyle(w, col)
 }
 
 func popupRowInk(tok theme.Tokens, highlighted bool) (secondary, accent s.Color) {
@@ -281,28 +305,6 @@ func popupRowInk(tok theme.Tokens, highlighted bool) (secondary, accent s.Color)
 // insideStroke paints a perimeter without changing layout or replacing DrawOver.
 func insideStroke(e ui.Element, width float32, color s.Color) {
 	e.Style(stroke(width, color))
-}
-
-// startAt and endAt are the opaque stops adjoining the edge fades.
-func scrollEdgeGradient(opaque s.Color, hasStart, hasEnd bool, startAt, endAt, angle float32) ui.LinearGradient {
-	stops := make([]ui.GradientStop, 0, 4)
-	if hasStart {
-		stops = append(stops,
-			ui.GradientStop{Color: s.Transparent, At: 0},
-			ui.GradientStop{Color: opaque, At: startAt},
-		)
-	} else {
-		stops = append(stops, ui.GradientStop{Color: opaque, At: 0})
-	}
-	if hasEnd {
-		stops = append(stops,
-			ui.GradientStop{Color: opaque, At: endAt},
-			ui.GradientStop{Color: s.Transparent, At: 1},
-		)
-	} else {
-		stops = append(stops, ui.GradientStop{Color: opaque, At: 1})
-	}
-	return ui.LinearGradient{Angle: angle, Stops: stops}
 }
 
 // Animate once for this mount. A window deactivation finishes the effect

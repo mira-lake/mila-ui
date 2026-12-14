@@ -20,15 +20,12 @@ func TestCollaborationHeaderClickFromList(t *testing.T) {
 		{ID: "test", ParentID: "session", Title: "Test", Relation: threadpanel.CollabRelationChildSession, Runtime: status.RuntimeAgent},
 	}}
 	var changes []bool
+	dataSig := ui.NewSignal(&data)
 	tt := panelTester(t, func() {
-		threadpanel.CollaborationPanel(&state, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{
-			Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
-				return data, threadpanel.CollaborationOptions{
-					Prefs: &prefs,
-					OnPrefsChange: func(next threadpanel.CollaborationPrefs) {
-						changes = append(changes, next.ShowRuntimeTags)
-					},
-				}
+		threadpanel.CollaborationPanel(&state, dataSig, threadpanel.CollaborationOptions{
+			Prefs: &prefs,
+			OnPrefsChange: func(next threadpanel.CollaborationPrefs) {
+				changes = append(changes, next.ShowRuntimeTags)
 			},
 		})
 	}, 340, 460)
@@ -82,11 +79,11 @@ func TestFilesPanelRevealAfterTabChange(t *testing.T) {
 		OpenFiles: []string{"README.md", "src/main.go"},
 		Document:  &threadpanel.FileDocument{Path: "src/main.go", Revision: "1", Content: "package main"},
 	}
-	opts := threadpanel.FilesOptions{Width: 580, RevealHighlight: true}
+	opts := threadpanel.FilesOptions{Width: 580}
 	tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceDark, 580, 600, "en")
 	data.Document = &threadpanel.FileDocument{Path: "README.md", Revision: "1", Content: "# Title"}
-	opts.RevealSeq++
 	state.Refresh()
+	state.RevealActive(true)
 	tt.Frame()
 	row, ok := tt.AccessByRole(ui.RoleTreeItem, "README.md")
 	if !ok || !row.Selected || row.Offscreen {

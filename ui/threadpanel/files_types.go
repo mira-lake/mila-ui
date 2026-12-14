@@ -9,11 +9,13 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 const (
@@ -142,10 +144,11 @@ type FilesData struct {
 // window, and call Close when discarding it. Do not copy after first use.
 type FilesState struct {
 	panelUpdates
-	documentRoot string
-	codeHandle   ui.Element
-	focusCode    bool
-	cancelSave   func()
+	documentRoot   string
+	codeHandle     ui.Element
+	focusCode      bool
+	autoSaveTimer  saveTimer
+	revealActiveFn func(highlight bool)
 	// Tree retains virtualized outline state, search query, expansion, and reads.
 	Tree filetree.State
 	// SelectedPath records the literal path of the most recently selected file.
@@ -203,7 +206,6 @@ type FilesState struct {
 	autoSavePending     bool
 	autoSavePath        string
 	autoSaveKind        FileKind
-	autoSaveReadOnly    bool
 	autoSaveDue         time.Time
 	lastAutoSaveEnabled bool
 
@@ -221,14 +223,29 @@ type FilesState struct {
 	hasLastDocPath bool
 	mdSyncedKey    filesDocSyncKey
 	hasMDSynced    bool
+	mdLoadGen      uint64
 	codeSyncedKey  filesDocSyncKey
 	hasCodeSynced  bool
+	codeLoadGen    uint64
 	fileEdits
-	lastImagePath    string
-	hasLastImageRev  bool
-	seenRevealSeq    uint64
-	appliedRevealSeq uint64
-	tabWidthCache    filesTabWidthCache
+	previewKey    filesPreviewKey
+	previewGen    uint64
+	tabWidthCache filesTabWidthCache
+}
+
+type filesPreviewKey struct {
+	active        bool
+	root          string
+	path          string
+	revision      string
+	kind          FileKind
+	image         ui.ImageSource
+	caption       string
+	metadata      string
+	sizeLabel     string
+	content       string
+	hasRenderPrev bool
+	htmlDoc       *FileDocument
 }
 
 type filesTabWidthCache struct {
@@ -238,12 +255,12 @@ type filesTabWidthCache struct {
 }
 
 // FilesOptions configures layout width, persistent preferences, read-only
-// behavior, syntax styling, motion reduction, and host callbacks for FilesPanel.
+// behavior, syntax styling, and host callbacks for FilesPanel.
+// Disable the panel by chaining Element.Disabled on the returned element or an
+// ancestor, configure reduced motion via theme.WithReducedMotion or
+// motion.Adopt, and call (*FilesState).RevealActive to reveal the active file
+// in a visible tree pane.
 type FilesOptions struct {
-	// Snapshot optionally reads live host data and options. Its result replaces
-	// both static arguments. Publish in-place changes through a signal.
-	Snapshot func() (FilesData, FilesOptions)
-
 	// Prefs optionally supplies caller-owned persistent layout and editor
 	// preferences shared across FilesPanel and FileView. When nil, FilesPanel
 	// uses an internal per-state fallback.
@@ -257,20 +274,9 @@ type FilesOptions struct {
 	// swap the body to a full-width inline tree when toggled.
 	Width float32
 	// Label overrides the accessible group label; defaults to the localized Files title.
-	Label string
+	Label prop.Text
 	// ReadOnly disables editing across Markdown, Code, and file tree structural actions.
-	ReadOnly bool
-	// ReduceMotion disables optional animations in addition to system reduced motion.
-	ReduceMotion bool
-	// RevealHighlight optionally plays a one-shot soft reveal sweep across the
-	// active file row in the embedded FileTree whenever RevealSeq advances while
-	// the tree pane is visible. The zero value is false.
-	RevealHighlight bool
-	// RevealSeq advances to expand loaded collapsed ancestors and scroll the
-	// active file row into view inside the embedded FileTree when the tree pane
-	// is visible. It never opens a closed overlay drawer, clears user filters, or
-	// steals keyboard focus.
-	RevealSeq uint64
+	ReadOnly prop.Bool
 	// CodeStyle selects the syntax palette shared by embedded MarkdownEditor and CodeEditor.
 	CodeStyle codeblock.CodeStyle
 	// ColorMode pins light or dark syntax styling when non-zero.
@@ -313,10 +319,22 @@ type filesDocSyncKey struct {
 	kind     FileKind
 }
 
-// Close dismisses open overlays, cancels pending directory reads on Tree, and
-// closes nested Markdown and ImageViewer state. It is idempotent and safe to
-// call on a nil or zero-value FilesState.
-func (s *FilesState) Close() {
+// RevealActive expands loaded collapsed ancestors and scrolls the active file
+// row into view inside the embedded FileTree when the tree pane is currently
+// mounted and visible. When highlight is true, it also plays a one-shot reveal
+// sweep unless suppressed by reduced motion, disabled state, or a hidden
+// window. Calling RevealActive while unmounted, hidden, or without an active
+// file is discarded immediately and never replays when opened later.
+func (s *FilesState) RevealActive(highlight bool) {
+	if s == nil || s.revealActiveFn == nil {
+		return
+	}
+	s.revealActiveFn(highlight)
+}
+
+// retireRoot discards document, tree, overlay, and pending save state when
+// switching workspace roots while keeping live mounted panel handles intact.
+func (s *FilesState) retireRoot() {
 	if s == nil {
 		return
 	}
@@ -325,8 +343,10 @@ func (s *FilesState) Close() {
 	s.Tree.CancelReads()
 	s.hasSyncedTree = false
 	retireEditor(s.codeHandle)
+	s.codeHandle = ui.Element{}
 	s.Markdown.Close()
 	s.ImageViewer.Close()
+	s.previewKey = filesPreviewKey{}
 	s.narrowTreeView = false
 	s.narrowTreeJustOpened = false
 	s.treeFocusPending = false
@@ -338,6 +358,23 @@ func (s *FilesState) Close() {
 	s.tabWidthCache.textWidths.Clear()
 	clear(s.syncedTreeVisited)
 	s.cancelAutoSave()
+}
+
+// Close dismisses open overlays, cancels pending directory reads on Tree, and
+// closes nested Markdown and ImageViewer state. It is idempotent and safe to
+// call on a nil or zero-value FilesState.
+func (s *FilesState) Close() {
+	if s == nil {
+		return
+	}
+	s.retireRoot()
+	s.rootHandle = ui.Element{}
+	s.viewerHandle = ui.Element{}
+	s.dockedTreeHandle = ui.Element{}
+	s.treeToggleHandle = ui.Element{}
+	s.treeDividerHandle = ui.Element{}
+	s.searchHandle = ui.Element{}
+	s.tabStripHandle = ui.Element{}
 }
 
 func (s *FilesState) tabMenuFlag(filePath string) *bool {
@@ -437,8 +474,8 @@ func (s *FilesState) acceptSave(doc *FileDocument) {
 	if save.key.kind == FileKindMarkdown {
 		if s.hasMDSynced && s.mdSyncedKey == save.key {
 			s.mdSyncedKey.revision = doc.Revision
-			if s.marked == nil && s.Markdown.Markdown() == save.content {
-				s.Markdown.MarkSaved()
+			if s.marked == nil && readers.UntrackValue(func() string { return s.Markdown.Markdown() }) == save.content {
+				readers.Untrack(func() { s.Markdown.MarkSaved() })
 			}
 		}
 	} else if buf := s.Code.Buffer; s.hasCodeSynced && s.codeSyncedKey == save.key && buf != nil {
@@ -450,14 +487,10 @@ func (s *FilesState) acceptSave(doc *FileDocument) {
 }
 
 func (s *FilesState) cancelAutoSave() {
-	if s.cancelSave != nil {
-		s.cancelSave()
-		s.cancelSave = nil
-	}
+	s.autoSaveTimer.invalidate()
 	s.autoSavePending = false
 	s.autoSavePath = ""
 	s.autoSaveKind = FileKindAuto
-	s.autoSaveReadOnly = false
 	s.autoSaveDue = time.Time{}
 }
 
@@ -470,21 +503,17 @@ func (s *FilesState) scheduleAutoSave(autoSave bool, docPath string, kind FileKi
 	s.autoSavePending = true
 	s.autoSavePath = docPath
 	s.autoSaveKind = kind
-	s.autoSaveReadOnly = false
 	s.autoSaveDue = c.Now().Add(filesAutoSaveDelay)
-	if s.cancelSave != nil {
-		s.cancelSave()
-	}
-	s.cancelSave = c.After(filesAutoSaveDelay, s.Refresh)
+	s.autoSaveTimer.schedule(c, filesAutoSaveDelay, func() { s.Refresh() })
 }
 
 func (s *FilesState) pendingAutoSaveContent() (string, bool) {
-	if s.marked != nil || !s.autoSavePending || s.autoSavePath == "" || s.autoSaveReadOnly {
+	if s.marked != nil || !s.autoSavePending || s.autoSavePath == "" {
 		return "", false
 	}
 	if s.autoSaveKind == FileKindMarkdown {
-		if s.hasMDSynced && s.mdSyncedKey.path == s.autoSavePath && s.Markdown.Dirty() {
-			return s.Markdown.Markdown(), true
+		if s.hasMDSynced && s.mdSyncedKey.path == s.autoSavePath && ui.Untrack(func() bool { return s.Markdown.Dirty() }) {
+			return readers.UntrackValue(func() string { return s.Markdown.Markdown() }), true
 		}
 		return "", false
 	}
@@ -502,12 +531,13 @@ func resolveDockedTreeWidth(prefs *FilesPrefs, panelWidth float32) (shown, minW,
 	return threadcore.ClampPaneWidth(pref, filesDockedTreeWidth, filesTreeMinWidth, filesTreeMaxWidth, panelWidth, filesViewerMinWidth)
 }
 
-func syncFilesDocument(state *FilesState, prefs *FilesPrefs, doc *FileDocument) FileKind {
+func syncFilesDocument(state *FilesState, prefs *FilesPrefs, rootPath string, doc *FileDocument) FileKind {
 	if doc == nil {
-		if state.hasLastImageRev {
-			state.ImageViewer.Close()
-			state.hasLastImageRev = false
-			state.lastImagePath = ""
+		if state.previewKey.active {
+			if state.previewKey.kind == FileKindImage {
+				state.ImageViewer.Close()
+			}
+			state.previewKey = filesPreviewKey{}
 		}
 		state.hasLastDocPath = false
 		state.lastDocPath = ""
@@ -519,9 +549,6 @@ func syncFilesDocument(state *FilesState, prefs *FilesPrefs, doc *FileDocument) 
 	}
 	kind := resolveDocumentKind(doc)
 	if !state.hasLastDocPath || state.lastDocPath != doc.Path {
-		if state.hasLastImageRev && state.lastImagePath != doc.Path {
-			state.ImageViewer.Close()
-		}
 		state.hasMDSynced = false
 		state.mdSyncedKey = filesDocSyncKey{}
 		state.hasCodeSynced = false
@@ -530,16 +557,61 @@ func syncFilesDocument(state *FilesState, prefs *FilesPrefs, doc *FileDocument) 
 		state.hasLastDocPath = true
 	}
 	previewMode := prefs == nil || prefs.PreviewMode()
-	if kind != FileKindImage || !previewMode || doc.Loading || doc.Error != "" || doc.TooLarge {
-		if state.hasLastImageRev {
-			state.ImageViewer.Close()
-			state.hasLastImageRev = false
+	ready := !doc.Loading && doc.Error == "" && !doc.TooLarge
+	isImagePreview := ready && kind == FileKindImage && (previewMode || doc.Content == "")
+	isHTMLPreview := ready && kind == FileKindHTML && (previewMode || doc.Content == "")
+	switch {
+	case isImagePreview:
+		next := filesPreviewKey{
+			active:    true,
+			root:      rootPath,
+			path:      doc.Path,
+			revision:  doc.Revision,
+			kind:      FileKindImage,
+			image:     doc.Image,
+			caption:   doc.ImageCaption,
+			metadata:  doc.ImageMetadata,
+			sizeLabel: doc.SizeLabel,
 		}
-	} else {
-		state.lastImagePath = doc.Path
-		state.hasLastImageRev = true
+		if state.previewKey != next {
+			if state.previewKey.active && state.previewKey.kind == FileKindImage {
+				state.ImageViewer.Close()
+			}
+			state.previewKey = next
+			state.previewGen++
+		}
+	case isHTMLPreview:
+		var htmlDoc *FileDocument
+		if doc.RenderPreview != nil {
+			htmlDoc = doc
+		}
+		next := filesPreviewKey{
+			active:        true,
+			root:          rootPath,
+			path:          doc.Path,
+			revision:      doc.Revision,
+			kind:          FileKindHTML,
+			sizeLabel:     doc.SizeLabel,
+			content:       doc.Content,
+			hasRenderPrev: doc.RenderPreview != nil,
+			htmlDoc:       htmlDoc,
+		}
+		if state.previewKey != next {
+			if state.previewKey.active && state.previewKey.kind == FileKindImage {
+				state.ImageViewer.Close()
+			}
+			state.previewKey = next
+			state.previewGen++
+		}
+	default:
+		if state.previewKey.active {
+			if state.previewKey.kind == FileKindImage {
+				state.ImageViewer.Close()
+			}
+			state.previewKey = filesPreviewKey{}
+		}
 	}
-	if doc.Loading || doc.Error != "" || doc.TooLarge || kind == FileKindBinary {
+	if !ready || kind == FileKindBinary {
 		return kind
 	}
 
@@ -554,6 +626,7 @@ func syncFilesDocument(state *FilesState, prefs *FilesPrefs, doc *FileDocument) 
 			doc.loadMarkdown(&state.Markdown)
 			state.mdSyncedKey = key
 			state.hasMDSynced = true
+			state.mdLoadGen++
 		}
 		return kind
 	}
@@ -571,11 +644,13 @@ func showsCodeEditor(doc *FileDocument, kind FileKind, previewMode bool) bool {
 }
 
 func (doc *FileDocument) loadMarkdown(state *markdowneditor.State) {
-	if doc.Draft == nil {
-		state.SetMarkdown(doc.Content)
-		return
-	}
-	state.RestoreDraft(doc.Content, *doc.Draft)
+	readers.Untrack(func() {
+		if doc.Draft == nil {
+			state.SetMarkdown(doc.Content)
+			return
+		}
+		state.RestoreDraft(doc.Content, *doc.Draft)
+	})
 }
 
 func (doc *FileDocument) newCodeBuffer() *editor.Buffer {
@@ -597,6 +672,7 @@ func ensureFilesCodeBuffer(state *FilesState, doc *FileDocument, key filesDocSyn
 	state.Code.Buffer = buf
 	state.codeSyncedKey = key
 	state.hasCodeSynced = true
+	state.codeLoadGen++
 	state.fileEdits = fileEdits{lastCodeBuf: buf, lastCodeVer: buf.Version()}
 }
 
@@ -625,7 +701,7 @@ func filesDocDirty(state *FilesState, prefs *FilesPrefs, doc *FileDocument, kind
 		return false
 	}
 	if kind == FileKindMarkdown {
-		return state.Markdown.Dirty()
+		return ui.Untrack(func() bool { return state.Markdown.Dirty() })
 	}
 	previewMode := prefs == nil || prefs.PreviewMode()
 	if showsCodeEditor(doc, kind, previewMode) && state.Code.Buffer != nil {

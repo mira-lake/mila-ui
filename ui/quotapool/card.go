@@ -1,6 +1,8 @@
 package quotapool
 
 import (
+	"strings"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
@@ -17,23 +19,50 @@ import (
 
 const defaultCardWidth float32 = 316
 
+type cardSpec struct {
+	width               float32
+	widthLive           func() float32
+	maxHeight           float32
+	maxHeightLive       func() float32
+	showClose           bool
+	showCloseLive       func() bool
+	displayMode         func() DisplayMode
+	onDisplayModeChange func(DisplayMode)
+	onClose             func()
+	onRefresh           func()
+	renderFooter        func(pool ui.Reader[Pool])
+	item                *railItem
+	stillOverride       ui.Reader[bool]
+}
+
 type detail struct {
-	c     *ui.Context
-	host  *host
-	pool  ui.Reader[Pool]
-	still ui.Reader[bool]
-	mode  func() DisplayMode
-	o     DetailCardOptions
-	item  *railItem
+	c                   *ui.Context
+	host                *host
+	pool                ui.Reader[Pool]
+	still               ui.Reader[bool]
+	displayMode         func() DisplayMode
+	showClose           bool
+	showCloseLive       func() bool
+	onDisplayModeChange func(DisplayMode)
+	onClose             func()
+	onRefresh           func()
+	renderFooter        func(pool ui.Reader[Pool])
+	item                *railItem
+}
+
+func (card *detail) mode() DisplayMode {
+	if card.displayMode == nil {
+		return DisplayUsed
+	}
+	return card.displayMode()
 }
 
 func (card *detail) available() bool {
-	return !card.host.IsDisabledSync() && !card.pool.Peek().Disabled && (card.item == nil || card.item.owns())
+	return !card.host.disabledNow() && !card.pool.Peek().Disabled && (card.item == nil || card.item.owns())
 }
 
 type cardAction struct {
 	id         string
-	owner      railOwner
 	generation uint64
 }
 
@@ -48,41 +77,99 @@ func (card *detail) owner() cardAction {
 
 // DetailCard renders the grouped quota breakdown with compact capacity bars.
 // MaxHeight bounds the scrolling body while the header and footer stay visible.
-func DetailCard[V PoolSource](pool V, o DetailCardOptions) ui.Element {
-	return buildCard(source(pool), o, nil)
+func DetailCard(pool func() Pool, o DetailCardOptions) ui.Element {
+	return buildCard(source(pool), cardSpec{
+		width:               o.Width,
+		maxHeight:           o.MaxHeight,
+		showClose:           o.ShowClose,
+		displayMode:         o.DisplayMode,
+		onDisplayModeChange: o.OnDisplayModeChange,
+		onClose:             o.OnClose,
+		onRefresh:           o.OnRefresh,
+		renderFooter:        o.RenderFooter,
+	})
 }
 
-func buildCard(pool ui.Reader[Pool], o DetailCardOptions, item *railItem) ui.Element {
-	width := readers.Live(o.Width, o.WidthFunc)
-	height := readers.Live(o.MaxHeight, o.MaxHeightFunc)
-	bounded := func() bool { return metercore.PositiveOrZero(height()) > 0 }
+func buildCard(pool ui.Reader[Pool], spec cardSpec) ui.Element {
 	root := ui.Column()
-	h := observeHost(root)
-	disabled := func() bool { return pool.Get().Disabled }
-	card := &detail{c: ui.Current(), item: item, host: h, pool: pool, o: o, mode: readers.Live(o.DisplayMode, o.DisplayModeFunc),
-		still: h.still(root, disabled, readers.Live(o.ReduceMotion, o.ReduceMotionFunc))}
-	root.Style(s.MinWidth(0), s.Width(func() s.Length { return s.Px(metercore.PositiveOr(width(), defaultCardWidth)) }),
-		s.Dynamic(func() s.Attr {
-			floating := h.tokens.Get().FloatingStyle()
-			if bounded() {
-				return s.Of(floating, s.MaxHeight(height()), s.Overflow(s.Clip))
+	poolDisabled := func() bool { return pool.Get().Disabled }
+
+	var (
+		h     *host
+		still ui.Reader[bool]
+	)
+	if spec.item == nil {
+		h = observeHost(root)
+		still = h.still(root, poolDisabled)
+	} else {
+		h = spec.item.rail.host
+		cardView := root.InView(ui.InViewOptions{})
+		still = ui.NewMemo(func() bool {
+			return spec.stillOverride.Get() || poolDisabled() || !cardView.Get()
+		})
+	}
+
+	card := &detail{
+		c:                   ui.Current(),
+		host:                h,
+		pool:                pool,
+		still:               still,
+		displayMode:         spec.displayMode,
+		showClose:           spec.showClose,
+		showCloseLive:       spec.showCloseLive,
+		onDisplayModeChange: spec.onDisplayModeChange,
+		onClose:             spec.onClose,
+		onRefresh:           spec.onRefresh,
+		renderFooter:        spec.renderFooter,
+		item:                spec.item,
+	}
+
+	root.Style(s.MinWidth(0))
+	if spec.widthLive != nil {
+		root.Style(s.Width(func() s.Length { return s.Px(metercore.PositiveOr(spec.widthLive(), defaultCardWidth)) }))
+	} else {
+		root.Style(s.Width(s.Px(metercore.PositiveOr(spec.width, defaultCardWidth))))
+	}
+	paintutil.FloatingSurface(root, h.tokens)
+
+	staticMaxH := metercore.PositiveOrZero(spec.maxHeight)
+	if spec.maxHeightLive != nil {
+		root.Style(s.Dynamic(func() s.Attr {
+			if maxH := metercore.PositiveOrZero(spec.maxHeightLive()); maxH > 0 {
+				return s.Of(s.MaxHeight(maxH), s.Overflow(s.Clip))
 			}
-			return floating
-		})).MaterialFunc(func() ui.Material { return h.tokens.Get().FloatingMaterial() })
+			return s.Attr{}
+		}))
+	} else if staticMaxH > 0 {
+		root.Style(s.MaxHeight(staticMaxH), s.Overflow(s.Clip))
+	}
+
 	root.Children(func() {
-		ui.Column().Disabled(disabled).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1), s.Padding(14, 16), s.Gap(11)).Children(func() {
+		ui.Column().Disabled(poolDisabled).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1), s.Padding(14, 16), s.Gap(11)).Children(func() {
 			card.header()
-			type bodyKey struct {
-				id     string
-				scroll bool
+			if spec.maxHeightLive != nil {
+				mount.KeyedString(func() string {
+					id := pool.Get().ID
+					if metercore.PositiveOrZero(spec.maxHeightLive()) > 0 {
+						return "1:" + id
+					}
+					return "0:" + id
+				}, func(k string) {
+					if strings.HasPrefix(k, "1:") {
+						ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1)).Scrollbars(false).Children(func() { card.groups() })
+					} else {
+						card.groups()
+					}
+				})
+			} else {
+				mount.KeyedString(func() string { return pool.Get().ID }, func(string) {
+					if staticMaxH > 0 {
+						ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1)).Scrollbars(false).Children(func() { card.groups() })
+					} else {
+						card.groups()
+					}
+				})
 			}
-			mount.Keyed(func() bodyKey { return bodyKey{pool.Get().ID, bounded()} }, func(k bodyKey) {
-				if k.scroll {
-					ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Shrink(1)).Scrollbars(false).Children(card.groups)
-				} else {
-					card.groups()
-				}
-			})
 			card.footer()
 		})
 	})
@@ -91,52 +178,30 @@ func buildCard(pool ui.Reader[Pool], o DetailCardOptions, item *railItem) ui.Ele
 }
 
 func (card *detail) footer() {
-	o := card.o
-	if o.RenderFooter == nil && o.RenderFooterFunc == nil {
+	render := card.renderFooter
+	if render == nil {
 		return
 	}
-
-	// A delivery can replace a closure with one from the same factory.
-	// Give each builder its own identity, independent of telemetry updates.
-	type builder struct{ render func(ui.Reader[Pool]) }
-	read := readers.Live(o.RenderFooter, o.RenderFooterFunc)
-	slot := ui.NewMemo(func() *builder {
-		if render := read(); render != nil {
-			return &builder{render}
-		}
-		return nil
-	})
-	type key struct {
-		id   string
-		slot *builder
-	}
-	mount.Keyed(func() key { return key{card.pool.Get().ID, slot.Get()} }, func(k key) {
-		if k.slot == nil {
-			return
-		}
-		pool := &footerReader{src: card.pool, id: k.id}
+	mount.KeyedString(func() string { return card.pool.Get().ID }, func(id string) {
+		pool := &footerReader{src: card.pool, id: id}
 		ui.OnCleanup(func() { pool.src = nil })
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Gap(11)).Children(func() {
 			divider.Divider(divider.Options{Hairline: true, Decorative: true})
-			k.slot.render(pool)
+			render(pool)
 		})
 	})
 }
 
 func (card *detail) header() {
-	tokens, pool, o := card.host.tokens, card.pool.Get, card.o
-	refresh, closeCard := readers.Live(o.OnRefresh, o.OnRefreshFunc), readers.Live(o.OnClose, o.OnCloseFunc)
-	showClose := readers.Live(o.ShowClose, o.ShowCloseFunc)
-	modeAction := readers.Live(o.OnDisplayModeChange, o.OnDisplayModeChangeFunc)
-	hasMode := func() bool { return modeAction() != nil }
-	hasRefresh := func() bool { return refresh() != nil || pool().Refreshing }
-	hasClose := func() bool { return showClose() && closeCard() != nil }
+	tokens, pool := card.host.tokens, card.pool.Get
+	hasMode := card.onDisplayModeChange != nil
+	hasStaticRefresh := card.onRefresh != nil
+	hasStaticClose := card.showCloseLive == nil && card.showClose && card.onClose != nil
+	hasLiveClose := card.showCloseLive != nil && card.onClose != nil
+
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Align(s.Center), s.Gap(8)).Children(func() {
 		ui.Box().Style(s.Width(24), s.Height(24), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.Radius(tok.Radius.Control), s.Background(tok.Surface.Inset))
-			})).
+			paintutil.ControlRadius(tokens), paintutil.SurfaceInset(tokens)).
 			Hidden(func() bool { return pool().Icon == nil }).AccessHidden(true).Children(func() {
 			ui.Icon(func() *ui.SVG { return pool().Icon }).Style(s.Width(14), s.Height(14), paintutil.PrimaryText(tokens)).AccessHidden(true)
 		})
@@ -168,7 +233,10 @@ func (card *detail) header() {
 					}
 					return tok.Text.Muted
 				}))
-			ui.Watch(func() bool { return pool().Refreshing }, func(on, _ bool) {
+			readers.WatchBool(func() bool { return pool().Refreshing }, func(on, _ bool) {
+				if !sub.Valid() {
+					return
+				}
 				if on {
 					sub.Role(ui.RoleStatus)
 				} else {
@@ -176,27 +244,52 @@ func (card *detail) header() {
 				}
 			})
 		})
-		ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(4)).Hidden(func() bool { return !hasMode() && !hasRefresh() && !hasClose() }).Children(func() {
-			ui.Show(hasMode, func() { card.modeButton(modeAction) })
-			ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(2)).Hidden(func() bool { return !hasRefresh() && !hasClose() }).Children(func() {
-				ui.Show(hasRefresh, func() { card.refreshButton(refresh) })
-				ui.Show(hasClose, func() {
-					label := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(card.c), "quotaPoolCloseDetail", nil) }
-					btn := button.IconButton(label, icons.X(),
-						button.Style{Variant: button.Quiet, Size: button.Small}).Key("quotapool-card-close")
-					card.tooltip(btn, label)
-					bindAction(btn, card.host.HostProbe, card.owner, card.available, func(bool) {
-						if fn := peekAction(closeCard); fn != nil && ui.Untrack(showClose) {
-							fn()
-						}
-					})
+
+		actions := ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(4))
+		if !hasMode && !hasStaticRefresh && !hasStaticClose {
+			actions.Hidden(func() bool {
+				return !pool().Refreshing && (!hasLiveClose || !card.showCloseLive())
+			})
+		}
+		actions.Children(func() {
+			if hasMode {
+				card.modeButton()
+			}
+			controls := ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Gap(2))
+			if !hasStaticRefresh && !hasStaticClose {
+				controls.Hidden(func() bool {
+					return !pool().Refreshing && (!hasLiveClose || !card.showCloseLive())
 				})
+			}
+			controls.Children(func() {
+				if hasStaticRefresh {
+					card.refreshButton()
+				} else {
+					ui.Show(func() bool { return pool().Refreshing }, func() { card.refreshButton() })
+				}
+				if hasStaticClose {
+					card.closeButton()
+				} else if hasLiveClose {
+					ui.Show(card.showCloseLive, func() { card.closeButton() })
+				}
 			})
 		})
 	})
 }
 
-func (card *detail) modeButton(action func() func(DisplayMode)) {
+func (card *detail) closeButton() {
+	label := i18n.Live(card.c, "quotaPoolCloseDetail")
+	btn := button.IconButton(label, icons.X(),
+		button.Style{Variant: button.Quiet, Size: button.Small}).Key("quotapool-card-close")
+	card.tooltip(btn, label)
+	bindAction(btn, func() cardAction { return card.owner() }, func() bool { return card.available() }, func(bool) {
+		if card.onClose != nil && (card.showCloseLive == nil || ui.Untrack(card.showCloseLive)) {
+			card.onClose()
+		}
+	})
+}
+
+func (card *detail) modeButton() {
 	remaining := func() bool { return card.mode() == DisplayRemaining }
 	label := func() string {
 		if remaining() {
@@ -224,13 +317,9 @@ func (card *detail) modeButton(action func() func(DisplayMode)) {
 			s.Pressed(s.Background(tone.SurfacePressed), s.TextColor(highlight)),
 			s.Disabled(s.Background(tok.Disabled.Surface), s.TextColor(tok.Text.Muted), s.BorderColor(tok.Disabled.Border)))
 	}))
-	bindAction(btn, card.host.HostProbe, card.owner, card.available, func(bool) {
-		var fn func(DisplayMode)
-		var mode DisplayMode
-		readers.Untrack(func() { fn = action(); mode = card.mode() })
-		if fn != nil {
-			fn(DisplayMode(metercore.NextDisplayMode(metercore.DisplayMode(mode))))
-		}
+	bindAction(btn, func() cardAction { return card.owner() }, func() bool { return card.available() }, func(bool) {
+		mode := ui.Untrack(func() DisplayMode { return card.mode() })
+		card.onDisplayModeChange(DisplayMode(metercore.NextDisplayMode(metercore.DisplayMode(mode))))
 	})
 	btn.Children(func() {
 		ui.Box().Style(s.Position(s.Absolute), s.InsetStart(6), s.Width(5), s.Height(5), s.Radius(theme.RadiusPill),
@@ -251,7 +340,7 @@ func (card *detail) tooltip(el ui.Element, label func() string) {
 	ui.TooltipBase(el, label, func(tip ui.Element) {
 		tip.Label(label)
 		if card.item != nil {
-			tip.OverlayShortcut(0, ui.KeyEscape, card.item.escape)
+			tip.OverlayShortcut(0, ui.KeyEscape, func() { card.item.escape() })
 		}
 	})
 }

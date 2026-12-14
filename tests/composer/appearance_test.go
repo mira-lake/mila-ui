@@ -8,8 +8,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -36,14 +38,14 @@ func TestBlackAppearancePopupRows(t *testing.T) {
 		theme.AdoptAppearance(active)
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
 			composer.Composer(state, composer.Options{
-				Completion: composer.CompletionOptions{Items: []composer.CompletionItem{
+				Completion: composer.CompletionOptions{Items: itemsVal([]composer.CompletionItem{
 					{ID: "first", Trigger: composer.TriggerMention, Label: "first.go", RecentRank: 2},
 					{ID: "next", Trigger: composer.TriggerMention, Label: "next.go", RecentRank: 1},
-				}},
-				Toolbar: composer.ToolbarOptions{Actions: []composer.ToolbarAction{
+				})},
+				Toolbar: composer.ToolbarOptions{Actions: actionsVal([]composer.ToolbarAction{
 					{ID: "attach", Label: "Attach file", Description: "Choose a file"},
 					{ID: "folder", Label: "Attach folder", Description: "Choose a directory", Pinnable: true},
-				}},
+				})},
 			})
 		})
 	}, 640, 560)
@@ -157,12 +159,12 @@ func TestBlackExecutionChoices(t *testing.T) {
 	tt := newTester(t, func() {
 		theme.AdoptAppearance(a)
 		composer.ExecutionPanel(state, composer.ExecutionOptions{
-			Providers:    []composer.ExecutionProvider{{ID: "local", Label: "Local"}},
-			Models:       []composer.ExecutionModel{{ID: "model", Label: "Standard", ProviderID: "local"}},
-			ProviderID:   "local",
-			ModelID:      "model",
-			Permissions:  append(sampleExecutionPermissions(), composer.ExecutionPermission{ID: "custom", Label: "Custom"}),
-			PermissionID: "ask",
+			Providers:    providersVal([]composer.ExecutionProvider{{ID: "local", Label: "Local"}}),
+			Models:       modelsVal([]composer.ExecutionModel{{ID: "model", Label: "Standard", ProviderID: "local"}}),
+			ProviderID:   prop.Str("local"),
+			ModelID:      prop.Str("model"),
+			Permissions:  permsVal(append(sampleExecutionPermissions(), composer.ExecutionPermission{ID: "custom", Label: "Custom"})),
+			PermissionID: prop.Str("ask"),
 		}, 560)
 	}, 640, 480)
 	for _, item := range []struct {
@@ -237,16 +239,15 @@ func TestComposerSemanticSurfaces(t *testing.T) {
 				theme.AdoptAppearance(appearance)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 					composer.Composer(state, composer.Options{
-						ReduceMotion: true,
 						OnEditor: func(editor *ui.TextAreaElement) {
 							ui.Watch(editor.Size().Get, func(_, _ ui.Size) { editorBounds = editor.Bounds() })
 						},
 						Voice: composer.VoiceOptions{
-							Enabled: true, Phase: recorder.Recording, OnConfirm: func() {},
+							Enabled: true, Phase: phaseVal(recorder.Recording), OnConfirm: func() {},
 						},
 					})
 				})
-			}, 640, 300)
+			}, 640, 300, testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
 			tt.Frame()
@@ -328,23 +329,22 @@ func TestComposerPlanModeDistinctFromUltraAcrossAppearances(t *testing.T) {
 				theme.AdoptAppearance(appearance)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
 					composer.Composer(state, composer.Options{
-						PlanTint:     theme.TintPercent(100),
-						ReduceMotion: true,
-						OnSubmit:     func(composer.SubmitEvent) {},
+						PlanTint: tintVal(theme.TintPercent(100)),
+						OnSubmit: func(composer.SubmitEvent) {},
 						Toolbar: composer.ToolbarOptions{
 							Execution: composer.ExecutionOptions{
-								Models: []composer.ExecutionModel{{
+								Models: modelsVal([]composer.ExecutionModel{{
 									ID: "row-6.2-sol", Label: "Row-6.2 Sol", ShortLabel: "Row-6.2 Sol",
 									SupportedEfforts: []slider.ReasoningLevel{{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true}},
 									DefaultEffort:    "ultra",
-								}},
-								ModelID: "row-6.2-sol",
-								Effort:  "ultra",
+								}}),
+								ModelID: prop.Str("row-6.2-sol"),
+								Effort:  prop.Str("ultra"),
 							},
 						},
 					})
 				})
-			}, 720, 260)
+			}, 720, 260, testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
 			tt.Frame()
@@ -460,27 +460,26 @@ func TestComposerOLEDPlanControlsHoverFocusAndUltraPixelDistinction(t *testing.T
 				theme.AdoptAppearance(appearance)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(16)).Children(func() {
 					composer.Composer(state, composer.Options{
-						PlanTint:     theme.TintPercent(100),
-						ReduceMotion: true,
-						OnSubmit:     func(composer.SubmitEvent) {},
+						PlanTint: tintVal(theme.TintPercent(100)),
+						OnSubmit: func(composer.SubmitEvent) {},
 						Toolbar: composer.ToolbarOptions{
-							Actions: []composer.ToolbarAction{{
+							Actions: actionsVal([]composer.ToolbarAction{{
 								ID: "plan", Label: "Plan mode", ShortLabel: "Plan",
 								Icon: icons.Compass(), Toggle: true, Pinnable: true, IsPlanMode: true,
-							}},
+							}}),
 							Execution: composer.ExecutionOptions{
-								Models: []composer.ExecutionModel{{
+								Models: modelsVal([]composer.ExecutionModel{{
 									ID: "row-6.2-sol", Label: "Row-6.2 Sol", ShortLabel: "Row-6.2 Sol",
 									SupportedEfforts: []slider.ReasoningLevel{{ID: "ultra", Label: "ultra", ShortLabel: "ultra", Ultra: true}},
 									DefaultEffort:    "ultra",
-								}},
-								ModelID: "row-6.2-sol",
-								Effort:  "ultra",
+								}}),
+								ModelID: prop.Str("row-6.2-sol"),
+								Effort:  prop.Str("ultra"),
 							},
 						},
 					})
 				})
-			}, 760, 260)
+			}, 760, 260, testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
 			tt.Frame()
@@ -602,14 +601,13 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 				theme.AdoptAppearance(appearance)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
 					composer.Composer(state, composer.Options{
-						ReduceMotion: true,
 						Orchestration: composer.OrchestrationOptions{
 							Enabled:   true,
 							Placement: composer.OrchestrationInsideCardTop,
 						},
 					})
 				})
-			}, 760, 320)
+			}, 760, 320, testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
 			tt.Frame()
@@ -676,14 +674,13 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 			theme.AdoptAppearance(appearance)
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
 				composer.Composer(state, composer.Options{
-					ReduceMotion: true,
 					Orchestration: composer.OrchestrationOptions{
 						Enabled:   true,
 						Placement: composer.OrchestrationInsideCardTop,
 					},
 				})
 			})
-		}, 760, 320)
+		}, 760, 320, testkit.WithReduceMotion(true))
 		tt.SetDirection(ui.RightToLeft)
 		tt.SetLocale("en")
 		tt.Frame()
@@ -728,14 +725,13 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 			theme.AdoptAppearance(appearance)
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
 				composer.Composer(state, composer.Options{
-					ReduceMotion: true,
 					Orchestration: composer.OrchestrationOptions{
 						Enabled:   true,
 						Placement: composer.OrchestrationAboveTopTray,
 					},
 				})
 			})
-		}, 760, 320)
+		}, 760, 320, testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 		tt.Frame()
@@ -794,14 +790,13 @@ func TestOrchestrationMergedPillSilhouette(t *testing.T) {
 				theme.AdoptAppearance(appearance)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
 					composer.Composer(state, composer.Options{
-						ReduceMotion: true,
 						Orchestration: composer.OrchestrationOptions{
 							Enabled:   true,
 							Placement: composer.OrchestrationInsideCardTop,
 						},
 					})
 				})
-			}, 760, 320)
+			}, 760, 320, testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
 			tt.Frame()

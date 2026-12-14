@@ -990,7 +990,6 @@ var allowedRenderSlotNames = map[string]bool{
 	"LeadingControls":  true,
 	"LeadingToolbar":   true,
 	"LeftRail":         true,
-	"LevelView":        true,
 	"Lower":            true,
 	"Middle":           true,
 	"Navigation":       true,

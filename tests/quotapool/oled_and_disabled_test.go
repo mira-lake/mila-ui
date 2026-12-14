@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/quotapool"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -28,12 +29,11 @@ func TestDetailCardOLEDFrameAndFloatingSurface(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Current().SetTheme(app.Theme)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(host), s.Padding(24)).Children(func() {
-					element = quotapool.DetailCard(pool, quotapool.DetailCardOptions{
-						Width:        316,
-						ReduceMotion: true,
+					element = quotapool.DetailCard(staticPool(pool), quotapool.DetailCardOptions{
+						Width: 316,
 					})
 				})
-			}, testkit.WithSize(420, 420), testkit.WithoutTheme())
+			}, testkit.WithSize(420, 420), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 			tt.Frame()
 			img := tt.Image()
 
@@ -180,6 +180,109 @@ func TestQuotaPoolDisabledSettlesIndicatorAndDetailCard(t *testing.T) {
 	}
 }
 
+func TestQuotaPoolDisabledContract(t *testing.T) {
+	t.Run("Indicator/non-interactive", func(t *testing.T) {
+		level := ui.NewSignal(72.0)
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return quotapool.Indicator(func() quotapool.Pool {
+					return quotapool.Pool{ID: "aurora", Label: "Aurora", Primary: level.Get()}
+				}, quotapool.IndicatorOptions{
+					Variant: quotapool.VariantCornerBadge,
+					Size:    36,
+					Label:   prop.Str("Aurora"),
+				})
+			},
+			ChurnInternal: func(*testkit.Harness) {
+				level.Set(44)
+			},
+		})
+	})
+
+	t.Run("Indicator/interactive", func(t *testing.T) {
+		level := ui.NewSignal(68.0)
+		clicks := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return quotapool.Indicator(func() quotapool.Pool {
+					return quotapool.Pool{ID: "beacon", Label: "Beacon", Primary: level.Get()}
+				}, quotapool.IndicatorOptions{
+					Variant:     quotapool.VariantSubmergedLogo,
+					Size:        36,
+					Interactive: true,
+					Label:       prop.Str("Beacon"),
+					OnClick:     func() { clicks++ },
+				})
+			},
+			ChurnInternal: func(*testkit.Harness) {
+				level.Set(35)
+			},
+			Trigger: func(h *testkit.Harness) {
+				if btn, ok := h.AccessByRole(ui.RoleButton, "Beacon"); ok {
+					h.ClickAt(btn.Bounds.Center())
+				}
+			},
+			Fires: func() int { return clicks },
+		})
+	})
+
+	t.Run("DetailCard", func(t *testing.T) {
+		refreshing := ui.NewSignal(false)
+		refreshes := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return quotapool.DetailCard(func() quotapool.Pool {
+					return quotapool.Pool{
+						ID:         "aurora",
+						Label:      "Aurora",
+						Primary:    74,
+						Refreshing: refreshing.Get(),
+					}
+				}, quotapool.DetailCardOptions{
+					Width:     280,
+					OnRefresh: func() { refreshes++ },
+				})
+			},
+			ChurnInternal: func(*testkit.Harness) {
+				refreshing.Set(true)
+				refreshing.Set(false)
+			},
+			Trigger: func(h *testkit.Harness) {
+				if btn, ok := h.AccessByRole(ui.RoleButton, ""); ok {
+					h.ClickAt(btn.Bounds.Center())
+				}
+			},
+			Fires: func() int { return refreshes },
+		})
+	})
+
+	t.Run("Rail", func(t *testing.T) {
+		level := ui.NewSignal(74.0)
+		refreshes := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return quotapool.Rail(nil, func() []quotapool.Pool {
+					return []quotapool.Pool{
+						{ID: "aurora", Label: "Aurora", Primary: level.Get()},
+						{ID: "beacon", Label: "Beacon", Primary: 42},
+					}
+				}, quotapool.RailOptions{
+					OnRefresh: func(quotapool.Pool) { refreshes++ },
+				})
+			},
+			ChurnInternal: func(*testkit.Harness) {
+				level.Set(28)
+			},
+			Trigger: func(h *testkit.Harness) {
+				if btn, ok := h.AccessByRole(ui.RoleButton, "Aurora"); ok {
+					h.ClickAt(btn.Bounds.Center())
+				}
+			},
+			Fires: func() int { return refreshes },
+		})
+	})
+}
+
 func TestSymbolicPoolColorsOnThemeChange(t *testing.T) {
 	light := *theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Theme
 	dark := *theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Theme
@@ -193,17 +296,17 @@ func TestSymbolicPoolColorsOnThemeChange(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Themed(native).Children(func() {
 			ui.Row().Style(s.Gap(12)).Children(func() {
-				symbolic = quotapool.Indicator(p, quotapool.IndicatorOptions{ReduceMotion: true})
+				symbolic = quotapool.Indicator(staticPool(p), quotapool.IndicatorOptions{})
 				literal = quotapool.Indicator(func() quotapool.Pool {
 					next := p
 					next.Color = native.Get().Accent
 					next.SecondaryColor = next.Color
 					return next
-				}, quotapool.IndicatorOptions{ReduceMotion: true})
+				}, quotapool.IndicatorOptions{})
 			})
-			quotapool.DetailCard(p, quotapool.DetailCardOptions{DisplayMode: quotapool.DisplayRemaining, ReduceMotion: true})
+			quotapool.DetailCard(staticPool(p), quotapool.DetailCardOptions{DisplayMode: staticDisplayMode(quotapool.DisplayRemaining)})
 		})
-	}, testkit.WithSize(380, 350))
+	}, testkit.WithSize(380, 350), testkit.WithReduceMotion(true))
 	for _, next := range []*ui.Theme{&light, &dark, &black, &light} {
 		native.Set(next)
 		for frame := range 2 {

@@ -25,7 +25,7 @@ func TestCollaborationLiveProviderInk(t *testing.T) {
 	mode := ui.NewSignal(theme.AppearanceLight)
 	tt := panelTester(t, func() {
 		theme.Adopt(mode)
-		threadpanel.CollaborationPanel(&state, data, threadpanel.CollaborationOptions{Prefs: &prefs, ReduceMotion: true})
+		threadpanel.CollaborationPanel(&state, ui.NewSignal(&data), threadpanel.CollaborationOptions{Prefs: &prefs})
 	}, 420, 340, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -64,10 +64,11 @@ func TestFileViewLiveHeader(t *testing.T) {
 	var root ui.Element
 	doc := &threadpanel.FileDocument{Path: "view.go", Revision: "1"}
 	mode := ui.NewSignal(theme.AppearanceLight)
+	docSig := ui.NewSignal(doc)
 	tt := panelTester(t, func() {
 		theme.Adopt(mode)
-		root = threadpanel.FileView(&state, doc, threadpanel.FileViewOptions{ReduceMotion: true})
-	}, 600, 320)
+		root = threadpanel.FileView(&state, docSig, threadpanel.FileViewOptions{})
+	}, 600, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
 	tt.ClickAt(ui.Point{X: 150, Y: 130})
@@ -98,7 +99,7 @@ func TestFileViewLiveHeader(t *testing.T) {
 		t.Fatal("undo action kept its previous language")
 	}
 	if root != owner || state.Code.Buffer != buf || buf.String() != "draft" || !buf.CanUndo() {
-		t.Fatal("language change replaced the view or discarded its draft history")
+		t.Fatalf("language change replaced the view or discarded its draft history (sameRoot=%v sameBuf=%v text=%q canUndo=%v)", root == owner, state.Code.Buffer == buf, buf.String(), buf.CanUndo())
 	}
 }
 
@@ -112,7 +113,7 @@ func TestFilesPromoteSheenLifecycle(t *testing.T) {
 	tt := panelTester(t, func() {
 		motion.Adopt(policy)
 		ui.Show(mounted.Get, func() {
-			threadpanel.FilesPanel(&state, data, opts).Disabled(disabled).Hidden(hidden)
+			threadpanel.FilesPanel(&state, ui.NewSignal(&data), opts).Disabled(disabled).Hidden(hidden)
 		})
 	}, 420, 300)
 	tt.SetLocale("en")

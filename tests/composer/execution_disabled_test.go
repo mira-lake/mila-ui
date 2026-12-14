@@ -7,7 +7,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -22,17 +24,17 @@ func TestExecutionPanelEffectiveDisabled(t *testing.T) {
 			tt := newComposerTester(t, 740, 480, false, func() {
 				ui.TextInputBase(outside).Label("Outside").AutoFocus()
 				ui.Column().Disabled(func() bool { return disabled.Get() && source == "ancestor" }).Children(func() {
-					card := composer.ExecutionPanel(&state, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
-						return composer.ExecutionOptions{
-							Disabled: disabled.Get() && source == "option",
-							Models:   []composer.ExecutionModel{{ID: "alpha", Label: "Alpha"}}, ModelID: "alpha",
-							SearchPlaceholder: "Filter models",
-							RenderLevel: func(ctx composer.ExecutionLevelContext) {
-								levelDisabled = ctx.Disabled
+					card := composer.ExecutionPanel(&state, composer.ExecutionOptions{
+						Models:            modelsVal([]composer.ExecutionModel{{ID: "alpha", Label: "Alpha"}}),
+						ModelID:           prop.Str("alpha"),
+						SearchPlaceholder: prop.Str("Filter models"),
+						RenderLevel: func(ctx ui.Reader[*composer.ExecutionLevelContext]) {
+							ui.Dynamic(func() {
+								levelDisabled = ctx.Get().Disabled
 								ui.ButtonBase().Style(s.Width(80), s.Height(24)).Label("Custom level").OnClick(func() { clicks++ })
-							},
-						}
-					}}, 600)
+							})
+						},
+					}, 600).Disabled(func() bool { return disabled.Get() && source == "option" })
 					card.DrawOver(func(p *ui.Painter, _ ui.Rect) { cardDisabled = p.Disabled() })
 				})
 			})
@@ -63,9 +65,12 @@ func TestExecutionPanelEffectiveDisabled(t *testing.T) {
 func TestExecutionPickerDisabledAppearance(t *testing.T) {
 	var state composer.ExecutionState
 	opts := composer.ExecutionOptions{
-		Models: []composer.ExecutionModel{{ID: "alpha", Label: "Alpha", SupportsFast: true}}, ModelID: "alpha",
-		Fast: true, FastLabel: "Boost", ReduceMotion: true, Disabled: true,
+		Models:    modelsVal([]composer.ExecutionModel{{ID: "alpha", Label: "Alpha", SupportsFast: true}}),
+		ModelID:   prop.Str("alpha"),
+		Fast:      prop.True,
+		FastLabel: prop.Str("Boost"),
 	}
+	directDisabled := ui.NewSignal(true)
 	ancestorDisabled := ui.NewSignal(false)
 	th := theme.Theme(false)
 	// Compare the picker's own styling independently of native subtree dimming.
@@ -74,13 +79,13 @@ func TestExecutionPickerDisabledAppearance(t *testing.T) {
 		c := ui.Current()
 		c.SetTheme(th)
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Start)).Disabled(ancestorDisabled).Children(func() {
-			composer.ExecutionPicker(&state, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions { ancestorDisabled.Get(); return opts }})
+			composer.ExecutionPicker(&state, opts).Disabled(directDisabled)
 		})
-	}, 240, 80)
+	}, 240, 80, testkit.WithReduceMotion(true))
 	b := executionBounds(t, tt, ui.RoleButton, "Alpha · Boost")
 	tt.MoveTo(ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2})
 	want := bytes.Clone(tt.Image().Pix)
-	opts.Disabled = false
+	directDisabled.Set(false)
 	ancestorDisabled.Set(true)
 	tt.Frame()
 	if !bytes.Equal(want, tt.Image().Pix) || tt.Cursor() == s.CursorPointer {

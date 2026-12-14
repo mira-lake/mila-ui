@@ -8,22 +8,22 @@ type executionCatalog = composercore.ExecutionCatalog
 
 type executionRows = composercore.ExecutionRows
 
-type providerList []ExecutionProvider
-
-func (providers providerList) view(i int) composercore.ExecutionProviderView {
-	p := &providers[i]
-	return composercore.ExecutionProviderView{
-		ID:       p.ID,
-		Label:    p.Label,
-		Badge:    p.Badge,
-		Disabled: p.Disabled,
+func providerViewAt(providers []ExecutionProvider) func(int) composercore.ExecutionProviderView {
+	return func(i int) composercore.ExecutionProviderView {
+		p := &providers[i]
+		return composercore.ExecutionProviderView{
+			ID:       p.ID,
+			Label:    p.Label,
+			Badge:    p.Badge,
+			Disabled: p.Disabled,
+		}
 	}
 }
 
-type modelCatalog []ExecutionModel
-
-func (models modelCatalog) view(i int) composercore.ExecutionModelView {
-	return executionModelView(&models[i])
+func modelViewAt(models []ExecutionModel) func(int) composercore.ExecutionModelView {
+	return func(i int) composercore.ExecutionModelView {
+		return executionModelView(&models[i])
+	}
 }
 
 func executionModelView(m *ExecutionModel) composercore.ExecutionModelView {
@@ -39,23 +39,21 @@ func executionModelView(m *ExecutionModel) composercore.ExecutionModelView {
 	}
 }
 
-func (s *ExecutionState) executionScope(o ExecutionOptions) executionScope {
-	providers := o.Providers
-	models := o.Models
+func (s *ExecutionState) executionScope(providers []ExecutionProvider, models []ExecutionModel, explicitProviderID, modelID string, hasToggleFavorite bool) executionScope {
 	scope := composercore.ResolveExecutionScope(
 		len(providers),
-		providerList(providers).view,
+		providerViewAt(providers),
 		len(models),
-		modelCatalog(models).view,
+		modelViewAt(models),
 		composercore.ExecutionScopeInput{
-			ExplicitProviderID: o.ProviderID,
+			ExplicitProviderID: explicitProviderID,
 			ActiveProviderID:   s.ActiveProvider,
-			ModelID:            o.ModelID,
+			ModelID:            modelID,
 			Query:              s.Query,
-			HasToggleFavorite:  o.OnToggleFavorite != nil,
+			HasToggleFavorite:  hasToggleFavorite,
 		},
 	)
-	if len(providers) > 0 && o.ProviderID == "" {
+	if len(providers) > 0 && explicitProviderID == "" {
 		s.ActiveProvider = scope.ProviderID
 	}
 	return scope
@@ -64,7 +62,7 @@ func (s *ExecutionState) executionScope(o ExecutionOptions) executionScope {
 func stepExecutionProvider(scope executionScope, providers []ExecutionProvider, from string, delta int) string {
 	return scope.StepProvider(
 		len(providers),
-		providerList(providers).view,
+		providerViewAt(providers),
 		from,
 		delta,
 	)
@@ -73,7 +71,7 @@ func stepExecutionProvider(scope executionScope, providers []ExecutionProvider, 
 func findExecutionProvider(providers []ExecutionProvider, id string) (ExecutionProvider, bool) {
 	idx := composercore.FindExecutionProvider(
 		len(providers),
-		providerList(providers).view,
+		providerViewAt(providers),
 		id,
 	)
 	if idx < 0 {
@@ -85,7 +83,7 @@ func findExecutionProvider(providers []ExecutionProvider, id string) (ExecutionP
 func findExecutionModel(models []ExecutionModel, id string) (ExecutionModel, bool) {
 	idx := composercore.FindExecutionModel(
 		len(models),
-		modelCatalog(models).view,
+		modelViewAt(models),
 		id,
 	)
 	if idx < 0 {
@@ -97,14 +95,14 @@ func findExecutionModel(models []ExecutionModel, id string) (ExecutionModel, boo
 func projectExecutionCatalog(c *executionCatalog, models []ExecutionModel, scope executionScope) executionRows {
 	return c.Project(
 		len(models),
-		modelCatalog(models).view,
+		modelViewAt(models),
 		scope,
 	)
 }
 
 func highlightExecutionRow(rows executionRows, models []ExecutionModel, current, preferred string, queryChanged bool) string {
 	return rows.Highlight(
-		modelCatalog(models).view,
+		modelViewAt(models),
 		current,
 		preferred,
 		queryChanged,
@@ -113,7 +111,7 @@ func highlightExecutionRow(rows executionRows, models []ExecutionModel, current,
 
 func stepExecutionRow(rows executionRows, models []ExecutionModel, from string, delta int) (string, bool) {
 	return rows.Step(
-		modelCatalog(models).view,
+		modelViewAt(models),
 		from,
 		delta,
 	)
@@ -127,7 +125,7 @@ func executionModelSourceBadge(c *executionCatalog, m *ExecutionModel, providers
 	return c.SourceBadge(
 		executionModelView(m),
 		len(providers),
-		providerList(providers).view,
+		providerViewAt(providers),
 		disambiguateSource,
 	)
 }

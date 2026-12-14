@@ -10,6 +10,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestComposerSymmetricQueueSteerShortcutsAndGuide(t *testing.T) {
@@ -80,7 +81,7 @@ func TestComposerSymmetricQueueSteerShortcutsAndGuide(t *testing.T) {
 			tt := newTester(t, func() {
 				guide = composer.ShortcutGuide(tc.shortcut, st.SendMode, true, composer.EscapeStopDouble)
 				composer.Composer(st, composer.Options{
-					Status:         composer.StatusStreaming,
+					Status:         statusVal(composer.StatusStreaming),
 					SubmitShortcut: tc.shortcut,
 					Orchestration:  composer.OrchestrationOptions{Enabled: true},
 					OnSubmit: func(ev composer.SubmitEvent) {
@@ -133,7 +134,7 @@ func TestEditedDraftSlotSubmissionSynchronizesBothShortcuts(t *testing.T) {
 			var submitted composer.SubmitEvent
 			tt := newTester(t, func() {
 				composer.Composer(state, composer.Options{
-					Label: "Prompt", Status: composer.StatusStreaming, SubmitShortcut: composer.SubmitEnter,
+					Label: prop.Str("Prompt"), Status: statusVal(composer.StatusStreaming), SubmitShortcut: composer.SubmitEnter,
 					Orchestration: composer.OrchestrationOptions{Enabled: true},
 					OnSubmit:      func(e composer.SubmitEvent) { submitted = e; state.ClearDraft() },
 				})
@@ -204,8 +205,8 @@ func TestComposerDisableLongPasteCollapse(t *testing.T) {
 	tt := newTester(t, func() {
 		composer.Composer(st, composer.Options{
 			Attachments: composer.AttachmentOptions{
-				Enabled:                  true,
-				DisableLongPasteCollapse: true,
+				Enabled:                  prop.True,
+				DisableLongPasteCollapse: prop.True,
 			},
 		})
 	}, 720, 320)
@@ -242,9 +243,9 @@ func TestComposerInlineAttachmentAnchorsBidirectionalLifecycle(t *testing.T) {
 		composer.Composer(st, composer.Options{
 			SubmitShortcut: composer.SubmitEnter,
 			Attachments: composer.AttachmentOptions{
-				Enabled:       true,
+				Enabled:       prop.True,
 				Files:         files,
-				InlineAnchors: true,
+				InlineAnchors: prop.True,
 			},
 			OnSubmit: func(ev composer.SubmitEvent) {
 				submitted = ev
@@ -366,7 +367,7 @@ func TestComposerEscapeStopDoubleProtection(t *testing.T) {
 	stops := 0
 	tt := newTester(t, func() {
 		composer.Composer(st, composer.Options{
-			Status:     composer.StatusStreaming,
+			Status:     statusVal(composer.StatusStreaming),
 			EscapeStop: composer.EscapeStopDouble,
 			OnStop:     func() { stops++ },
 		})
@@ -418,9 +419,9 @@ func TestComposerClearAttachmentsAndDirectRemovalStripInlineAnchors(t *testing.T
 	tt := newTester(t, func() {
 		composer.Composer(st, composer.Options{
 			Attachments: composer.AttachmentOptions{
-				Enabled:       true,
+				Enabled:       prop.True,
 				Files:         files,
-				InlineAnchors: true,
+				InlineAnchors: prop.True,
 			},
 		})
 	}, 760, 340)
@@ -514,19 +515,16 @@ func TestComposerExternalTextEditPrunesDroppedAttachmentAndRestoreDedup(t *testi
 
 	rev := ui.NewSignal(0)
 	tt := newTester(t, func() {
-		composer.Composer(st, composer.Options{OptionsFunc: func() composer.Options {
-			rev.Get()
-			return composer.Options{
-				Status:     status,
-				EscapeStop: composer.EscapeStopDouble,
-				OnStop:     func() { stops++ },
-				Attachments: composer.AttachmentOptions{
-					Enabled:       true,
-					Files:         files,
-					InlineAnchors: true,
-				},
-			}
-		}})
+		composer.Composer(st, composer.Options{
+			Status:     func() composer.Status { rev.Get(); return status },
+			EscapeStop: composer.EscapeStopDouble,
+			OnStop:     func() { stops++ },
+			Attachments: composer.AttachmentOptions{
+				Enabled:       prop.True,
+				Files:         files,
+				InlineAnchors: prop.True,
+			},
+		})
 	}, 760, 340)
 	tt.SetLocale("en")
 	tt.Frame()

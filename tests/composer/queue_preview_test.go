@@ -13,6 +13,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func enqueuePreviewReference(state *composer.State) (id string, reference, attachment weak.Pointer[byte]) {
@@ -46,9 +47,16 @@ func TestQueuePreviewReleasesRemovedReference(t *testing.T) {
 				state.EnqueueBlock("keep", nil, nil)
 				id, metadata, attachment := enqueuePreviewReference(&state)
 				tt := newComposerTester(t, 760, 480, false, func() {
-					composer.Composer(&state, composer.Options{
-						ReduceMotion: motion == "reduced", Orchestration: composer.OrchestrationOptions{Enabled: true},
-					})
+					render := func() {
+						composer.Composer(&state, composer.Options{
+							Orchestration: composer.OrchestrationOptions{Enabled: true},
+						})
+					}
+					if motion == "reduced" {
+						withReducedMotion(render)
+					} else {
+						render()
+					}
 				})
 				// Use the last pill so removal cannot open a successor under the pointer.
 				r := queuePillBounds(t, tt, "#2 @note")
@@ -114,11 +122,15 @@ func TestQueuePreviewFadePreservesDisplayAfterSourceRemoval(t *testing.T) {
 			state.EnqueueBlock("keep", nil, nil)
 			id, metadata, attachment := enqueuePreviewReference(&state)
 			mounted := ui.NewSignal(true)
-			opts := composer.Options{Orchestration: composer.OrchestrationOptions{Enabled: true}}
-			rev := ui.NewSignal(0)
+			reduced := ui.NewSignal(false)
+			disabled := ui.NewSignal(false)
 			tt := newComposerTester(t, 760, 480, false, func() {
 				ui.Show(mounted.Get, func() {
-					composer.Composer(&state, composer.Options{OptionsFunc: func() composer.Options { rev.Get(); return opts }})
+					theme.WithReducedMotion(reduced, func() {
+						composer.Composer(&state, composer.Options{
+							Orchestration: composer.OrchestrationOptions{Enabled: true},
+						}).Disabled(disabled)
+					})
 				})
 			})
 			r := queuePillBounds(t, tt, "#2 @note")
@@ -144,11 +156,9 @@ func TestQueuePreviewFadePreservesDisplayAfterSourceRemoval(t *testing.T) {
 			case "finish":
 				tt.Advance(150 * time.Millisecond)
 			case "reduce motion":
-				opts.ReduceMotion = true
-				rev.Set(1)
+				reduced.Set(true)
 			case "disable":
-				opts.Disabled = true
-				rev.Set(1)
+				disabled.Set(true)
 			case "unmount":
 				mounted.Set(false)
 			case "close":

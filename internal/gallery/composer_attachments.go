@@ -327,8 +327,8 @@ func (d *composerAttachmentsDemo) close() {
 	d.Viewer.Close()
 }
 
-func (d *composerAttachmentsDemo) thresholds() (chars, lines int) {
-	switch d.ThresholdKey.Get() {
+func (d *composerAttachmentsDemo) thresholds(key string) (chars, lines int) {
+	switch key {
 	case "compact":
 		return 120, 4
 	case "off":
@@ -348,24 +348,24 @@ func renderComposerAttachments(d *composerAttachmentsDemo, compactPreview bool, 
 		minLines, maxLines = 1, 2
 	}
 	renderComposerCard := func() {
-		composer.Composer(&d.Composer, composer.Options{OptionsFunc: func() composer.Options {
-			charThreshold, lineThreshold := d.thresholds()
-			return composer.Options{
-				Placeholder:   composerAttachmentsCopy(locale, "Placeholder"),
+		ui.DynamicOn(d.ThresholdKey.Get, func(thresholdKey string) {
+			charThreshold, lineThreshold := d.thresholds(thresholdKey)
+			composer.Composer(&d.Composer, composer.Options{
+				Placeholder:   prop.Str(composerAttachmentsCopy(locale, "Placeholder")),
 				MinLines:      minLines,
 				MaxLines:      maxLines,
 				DisableExpand: compactPreview,
 				OnEditor:      onEditor,
 				DraftBox:      composer.DraftBoxOptions{OnSlotChange: func(int) { d.attachmentsChanged() }},
 				Attachments: composer.AttachmentOptions{
-					Enabled:                  true,
+					Enabled:                  prop.True,
 					Files:                    d.Files,
 					OnAttachmentsChange:      d.attachmentsChanged,
 					ImageViewer:              &d.Viewer,
 					LongPasteThreshold:       charThreshold,
 					LongPasteLineThreshold:   lineThreshold,
-					DisableLongPasteCollapse: d.ThresholdKey.Get() == "off",
-					InlineAnchors:            d.InlineAnchors.Get(),
+					DisableLongPasteCollapse: prop.Flag(thresholdKey == "off"),
+					InlineAnchors:            d.InlineAnchors.Get,
 				},
 				OnSubmit: func(ev composer.SubmitEvent) {
 					defer d.receipt.Notify()
@@ -382,8 +382,8 @@ func renderComposerAttachments(d *composerAttachmentsDemo, compactPreview bool, 
 					d.Composer.ClearDraft()
 					d.Files.Clear()
 				},
-			}
-		}}).Key("composer-attachments")
+			}).Key("composer-attachments")
+		})
 	}
 
 	stage := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(composerAttachmentsWidth))
@@ -471,10 +471,10 @@ filetree.FileTree(&m.Tree, filetree.Options{
 
 composer.Composer(&m.Composer, composer.Options{
     Attachments: composer.AttachmentOptions{
-        Enabled:       true,
+        Enabled:       prop.True,
         Files:         m.Files,
         ImageViewer:   &m.Viewer,
-        InlineAnchors: true,
+        InlineAnchors: prop.True,
     },
     OnSubmit: func(ev composer.SubmitEvent) {
         // ev.References preserves @ file mentions (including Meta["path"] and source)

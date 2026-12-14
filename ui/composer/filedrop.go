@@ -10,24 +10,24 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/filedrag"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 )
 
-func handleTreeDrop(card ui.Element, current func() *composerBinding, canEdit func() bool) {
+func handleTreeDrop(card ui.Element, b *composerBinding, canEdit func() bool) {
 	card.OnDragOver(func(payload filedrag.Payload, over bool) {
-		state := current().state
+		state := b.state
 		state.att.fileRefDragActive = over && payload.IsValid() && canEdit()
 		state.Refresh()
 	})
 	card.OnDrop(func(dropped filedrag.Payload, _ ui.Point) {
-		b := current()
 		state := b.state
 		if !canEdit() || !dropped.IsValid() {
 			return
 		}
 		defer state.Refresh()
-		o := *b.options.Peek()
-		files := resolveAttachmentFiles(state, o.Attachments)
+		o := b.o
+		files := resolveAttachmentFiles(state, o.Attachments, readers.PeekBool(o.Attachments.Enabled))
 		editorFocused := state.ed.editorHandle.Focused()
 		state.att.fileRefDragActive = false
 		inserted, changed := state.insertDraggedFileReferences(dropped.Items, files, o, editorFocused, o.Completion.OnSelect != nil)
@@ -224,7 +224,7 @@ func (s *State) insertDraggedFileReferences(
 		}
 	}
 	newCaret := start + utf8.RuneCountInString(insertedStr)
-	if !o.Completion.DisableShortRefs && len(s.ed.refs) > 0 {
+	if !readers.PeekBool(o.Completion.DisableShortRefs) && len(s.ed.refs) > 0 {
 		if rewritten, rewrittenRefs, cStart, _, changed := composercore.RewriteRefTokens(
 			s.Text, s.ed.refs, true, newCaret, newCaret,
 		); changed {

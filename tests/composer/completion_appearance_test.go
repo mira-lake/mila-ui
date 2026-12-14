@@ -50,11 +50,10 @@ func TestPreviewPanelAppearanceFollowsWindow(t *testing.T) {
 				}))
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
 					composer.Composer(&state, composer.Options{
-						ReduceMotion:  true,
 						Orchestration: composer.OrchestrationOptions{Enabled: true},
 					})
 				})
-			}, 700, 540)
+			}, 700, 540, testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
 			tc.open(t, tt)
@@ -116,7 +115,7 @@ func TestCompletionVariantMeasurementFollowsWindowFont(t *testing.T) {
 				ui.Watch(font.Get, func(v, _ *ui.Theme) { c.SetTheme(v) })
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End)).Children(func() {
 					composer.Composer(&state, composer.Options{
-						Completion: composer.CompletionOptions{Items: []composer.CompletionItem{item}},
+						Completion: composer.CompletionOptions{Items: itemsVal([]composer.CompletionItem{item})},
 					})
 				})
 			}, 448, 560)

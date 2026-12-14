@@ -18,8 +18,14 @@ type completionInputTest struct {
 	editor   *ui.TextAreaElement
 	state    composer.State
 	opts     composer.Options
+	items    []composer.CompletionItem
+	actions  []composer.ToolbarAction
+	query    func(composer.TriggerKind, string) []composer.CompletionItem
+	onSelect func(composer.Reference)
+	onSubmit func(composer.SubmitEvent)
 	enqueue  func([]func())
 	settings *ui.Signal[int]
+	structID *ui.Signal[int]
 	escapes  int
 }
 
@@ -27,26 +33,47 @@ func newCompletionInputTest(t *testing.T) *completionInputTest {
 	t.Helper()
 	f := &completionInputTest{}
 	t.Cleanup(f.state.Close)
-	f.opts.Toolbar.Actions = []composer.ToolbarAction{
+	f.actions = []composer.ToolbarAction{
 		{ID: "files", Label: "References", Completion: composer.TriggerMention},
 	}
-	f.opts.Completion.Items = []composer.CompletionItem{
+	f.items = []composer.CompletionItem{
 		{ID: "first", Trigger: composer.TriggerMention, Label: "alpha.go"},
 		{ID: "second", Trigger: composer.TriggerMention, Label: "beta.go"},
 	}
 	f.settings = ui.NewSignal(0)
+	f.structID = ui.NewSignal(0)
 	builds := 0
 	f.Harness = newTester(t, func() {
 		c := ui.Current()
 		builds++
 		ui.Shortcut(0, ui.KeyEscape, func() { f.escapes++ })
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
-			composer.Composer(&f.state, composer.Options{OptionsFunc: func() composer.Options {
-				f.settings.Get()
+			ui.DynamicOn(f.structID.Get, func(_ int) {
 				o := f.opts
+				o.Toolbar.Actions = func() []composer.ToolbarAction { f.settings.Get(); return f.actions }
+				o.Completion.Items = func() []composer.CompletionItem { f.settings.Get(); return f.items }
+				if f.query != nil {
+					o.Completion.Query = func(k composer.TriggerKind, q string) []composer.CompletionItem {
+						return f.query(k, q)
+					}
+				}
+				if o.Completion.OnSelect == nil {
+					o.Completion.OnSelect = func(r composer.Reference) {
+						if f.onSelect != nil {
+							f.onSelect(r)
+						}
+					}
+				}
+				if o.OnSubmit == nil {
+					o.OnSubmit = func(ev composer.SubmitEvent) {
+						if f.onSubmit != nil {
+							f.onSubmit(ev)
+						}
+					}
+				}
 				o.OnEditor = func(ed *ui.TextAreaElement) { f.editor = ed }
-				return o
-			}})
+				composer.Composer(&f.state, o)
+			})
 		})
 		f.enqueue = func(events []func()) {
 			frame := builds
@@ -67,6 +94,13 @@ func newCompletionInputTest(t *testing.T) *completionInputTest {
 }
 
 func (f *completionInputTest) publish() {
+	f.settings.Set(f.settings.Peek() + 1)
+	f.state.Refresh()
+	f.Harness.Frame()
+}
+
+func (f *completionInputTest) remount() {
+	f.structID.Set(f.structID.Peek() + 1)
 	f.settings.Set(f.settings.Peek() + 1)
 	f.state.Refresh()
 	f.Harness.Frame()
@@ -101,7 +135,7 @@ func TestChooserFilterKeyBetweenBuilds(t *testing.T) {
 			f := newCompletionInputTest(t)
 			f.state.ReplaceDraft("draft")
 			var selected []string
-			f.opts.Completion.OnSelect = func(r composer.Reference) { selected = append(selected, r.ID) }
+			f.onSelect = func(r composer.Reference) { selected = append(selected, r.ID) }
 			f.publish()
 			f.openChooser(t)
 			f.batch(func() { f.Type(tc.filter) }, func() { f.Key(0, tc.key) })
@@ -126,14 +160,14 @@ func TestChooserFilterKeyBetweenBuilds(t *testing.T) {
 func TestChooserFiltersProviderBeforeNavigation(t *testing.T) {
 	f := newCompletionInputTest(t)
 	filteredQueries := 0
-	f.opts.Completion.Query = func(_ composer.TriggerKind, q string) []composer.CompletionItem {
+	f.query = func(_ composer.TriggerKind, q string) []composer.CompletionItem {
 		if q == "d:src" {
 			filteredQueries++
 			return []composer.CompletionItem{{ID: "one", Label: "main.go"}, {ID: "two", Label: "lib.go"}}
 		}
-		return f.opts.Completion.Items
+		return f.items
 	}
-	f.publish()
+	f.remount()
 	f.openChooser(t)
 	f.batch(func() { f.Type("d:src") }, func() { f.Key(0, ui.KeyDown) }, func() { f.Key(0, ui.KeyEnter) })
 	if f.state.Text != "@lib.go " || filteredQueries != 1 {
@@ -143,13 +177,13 @@ func TestChooserFiltersProviderBeforeNavigation(t *testing.T) {
 
 func TestChooserQueryReplacingDraftRetiresRows(t *testing.T) {
 	f := newCompletionInputTest(t)
-	f.opts.Completion.Query = func(_ composer.TriggerKind, query string) []composer.CompletionItem {
+	f.query = func(_ composer.TriggerKind, query string) []composer.CompletionItem {
 		if query == "beta" {
 			f.state.Text = "替换"
 		}
-		return f.opts.Completion.Items
+		return f.items
 	}
-	f.publish()
+	f.remount()
 	f.openChooser(t)
 	f.batch(func() { f.Type("beta") }, func() { f.Key(0, ui.KeyEnter) })
 	if _, open := f.AccessNamed("Completion suggestions"); open || f.state.Text != "替换" || len(f.state.References()) != 0 {
@@ -161,7 +195,7 @@ func TestChooserQueryReplacingDraftRetiresRows(t *testing.T) {
 func TestComposerPreeditBetweenBuilds(t *testing.T) {
 	f := newCompletionInputTest(t)
 	var sent []string
-	f.opts.OnSubmit = func(ev composer.SubmitEvent) { sent = append(sent, ev.Text) }
+	f.onSubmit = func(ev composer.SubmitEvent) { sent = append(sent, ev.Text) }
 	sawCompose := false
 	f.editor.ObserveInput(func(ev ui.InputEvent) {
 		sawCompose = sawCompose || ev.Kind == ui.InputCompose
@@ -210,9 +244,9 @@ func TestChooserPreeditBetweenBuilds(t *testing.T) {
 
 func TestChooserCandidateChordPreservesVariant(t *testing.T) {
 	f := newCompletionInputTest(t)
-	f.opts.Completion.Items[0].Variants = []string{"short", "full"}
+	f.items[0].Variants = []string{"short", "full"}
 	f.opts.Completion.VariantCycleKey = composer.VariantCycleKey{Mods: ui.Ctrl, Key: ui.KeyEnter}
-	f.publish()
+	f.remount()
 	f.openChooser(t)
 	f.batch(
 		func() { f.Compose("al", 2) },
@@ -234,7 +268,7 @@ func TestCategoryClickPreservesReplacedDraft(t *testing.T) {
 
 			tt := newComposerTester(t, 680, 560, false, func() {
 				composer.Composer(&state, composer.Options{
-					Completion: composer.CompletionOptions{Items: folderCompletionItems()},
+					Completion: composer.CompletionOptions{Items: itemsVal(folderCompletionItems())},
 				})
 			})
 			click(t, tt, "Message composer")

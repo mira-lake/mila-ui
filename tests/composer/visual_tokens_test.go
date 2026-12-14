@@ -18,8 +18,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -266,20 +268,19 @@ func TestComposerChooserFilterInputUsesThemeControlRadius(t *testing.T) {
 					})
 
 					composer.Composer(state, composer.Options{
-						ReduceMotion: true,
 						Completion: composer.CompletionOptions{
-							Items: []composer.CompletionItem{
+							Items: itemsVal([]composer.CompletionItem{
 								{ID: "f1", Trigger: composer.TriggerMention, Label: "notes.md", ShortToken: "notes.md"},
-							},
+							}),
 						},
 						Toolbar: composer.ToolbarOptions{
-							Actions: []composer.ToolbarAction{
+							Actions: actionsVal([]composer.ToolbarAction{
 								{ID: "mentions", Label: "References", Completion: composer.TriggerMention},
-							},
+							}),
 						},
 					})
 				})
-			}, 520, 420)
+			}, 520, 420, testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
 
@@ -431,11 +432,9 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 		tt := newTester(t, func() {
 			theme.AdoptAppearance(&hc)
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hcTok.Surface.Canvas), s.Padding(16), s.Justify(s.End)).Children(func() {
-				composer.Composer(state, composer.Options{
-					ReduceMotion: true,
-				})
+				composer.Composer(state, composer.Options{})
 			})
-		}, 760, 420)
+		}, 760, 420, testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 
@@ -490,14 +489,13 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 			theme.AdoptAppearance(&hc)
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hcTok.Surface.Canvas), s.Padding(16), s.Justify(s.End)).Children(func() {
 				composer.Composer(state, composer.Options{
-					ReduceMotion: true,
 					Attachments: composer.AttachmentOptions{
-						Enabled: true,
+						Enabled: prop.True,
 						Files:   files,
 					},
 				})
 			})
-		}, 760, 420)
+		}, 760, 420, testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 
@@ -528,13 +526,12 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 			theme.AdoptAppearance(&hc)
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hcTok.Surface.Canvas), s.Padding(16), s.Justify(s.End)).Children(func() {
 				composer.Composer(state, composer.Options{
-					ReduceMotion: true,
 					Orchestration: composer.OrchestrationOptions{
 						Enabled: true,
 					},
 				})
 			})
-		}, 760, 480)
+		}, 760, 480, testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 
@@ -599,15 +596,14 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 					}
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hcTok.Surface.Canvas), s.Padding(16)).Children(func() {
 						composer.ExecutionPanel(execState, composer.ExecutionOptions{
-							ReduceMotion: true,
-							RenderLevel:  renderer,
-							Models: []composer.ExecutionModel{
+							RenderLevel: renderer,
+							Models: modelsVal([]composer.ExecutionModel{
 								{ID: "auto", Label: "Auto Model"},
-							},
-							ModelID: "auto",
+							}),
+							ModelID: prop.Str("auto"),
 						}, 520)
 					})
-				}, 600, 360)
+				}, 600, 360, testkit.WithReduceMotion(true))
 				tt.SetLocale("en")
 				tt.Frame()
 				tt.Frame()
@@ -632,15 +628,13 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hcTok.Surface.Canvas), s.Padding(24), s.Justify(s.End)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
 					composer.GoalPopover(&goalState, composer.GoalOptions{
-						Status:  composer.GoalActive,
-						Title:   "HC Metric Check",
-						Elapsed: "4m 18s",
-
-						ReduceMotion: true,
+						Status:  goalStatusVal(composer.GoalActive),
+						Title:   prop.Str("HC Metric Check"),
+						Elapsed: prop.Str("4m 18s"),
 					})
 				})
 			})
-		}, 640, 480)
+		}, 640, 480, testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 		tt.Frame()
@@ -662,13 +656,12 @@ func TestComposerAdoptedHighContrastAppearancePropagation(t *testing.T) {
 			theme.AdoptAppearance(&hc)
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hcTok.Surface.Canvas), s.Padding(16), s.Justify(s.End)).Children(func() {
 				composer.Composer(state, composer.Options{
-					Status:       composer.StatusStreaming,
-					EscapeStop:   composer.EscapeStopDouble,
-					ReduceMotion: true,
-					OnStop:       func() {},
+					Status:     statusVal(composer.StatusStreaming),
+					EscapeStop: composer.EscapeStopDouble,
+					OnStop:     func() {},
 				})
 			})
-		}, 760, 320)
+		}, 760, 320, testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 

@@ -101,60 +101,91 @@ func (e *sessionExecutionState) activeModelIcon() *ui.SVG {
 	return e.activeModel().Icon
 }
 
-func (e *sessionExecutionState) options(locale string) composer.ExecutionOptions {
+func (e *sessionExecutionState) options(locale string, current func() bool, revision *ui.Signal[uint64]) composer.ExecutionOptions {
 	e.ensureSeeded()
-	models := sessionExecutionModels(e.favorites)
+	models := ui.NewMemo(func() *[]composer.ExecutionModel {
+		revision.Get()
+		return new(sessionExecutionModels(e.favorites))
+	})
 	findModel := func(id string) composer.ExecutionModel {
-		for _, m := range models {
+		for _, m := range baseSessionExecutionModels() {
 			if m.ID == id {
 				return m
 			}
 		}
 		return composer.ExecutionModel{}
 	}
+	bump := func() {
+		revision.Set(revision.Peek() + 1)
+	}
+	perms := sessionExecutionPermissions(locale)
 
 	return composer.ExecutionOptions{
-		Providers:  sessionExecutionProviders(),
-		ProviderID: e.provider,
+		Providers:  sessionExecutionProviders,
+		ProviderID: func() string { revision.Get(); return e.provider },
 		OnProviderChange: func(id string) {
-			e.provider = id
+			if current() {
+				e.provider = id
+				bump()
+			}
 		},
-		Models:  models,
-		ModelID: e.model,
+		Models:  func() []composer.ExecutionModel { return *models.Get() },
+		ModelID: func() string { revision.Get(); return e.model },
 		OnModelChange: func(id string) {
+			if !current() {
+				return
+			}
 			m := findModel(id)
 			e.model = id
 			if m.ProviderID != "" {
 				e.provider = m.ProviderID
 			}
 			e.selectModel(m)
+			bump()
 		},
 		OnToggleFavorite: func(modelID string) {
+			if !current() {
+				return
+			}
 			if e.favorites == nil {
 				e.favorites = make(map[string]bool)
 			}
 			e.favorites[modelID] = !e.favorites[modelID]
+			bump()
 		},
-		Effort: e.effort,
+		Effort: func() string { revision.Get(); return e.effort },
 		OnEffortChange: func(id string) {
-			e.effort = id
+			if current() {
+				e.effort = id
+				bump()
+			}
 		},
-		Speed: e.speed,
+		Speed: func() string { revision.Get(); return e.speed },
 		OnSpeedChange: func(id string) {
-			e.selectSpeed(findModel(e.model), id)
+			if current() {
+				e.selectSpeed(findModel(e.model), id)
+				bump()
+			}
 		},
-		Fast: e.fast,
+		Fast: func() bool { revision.Get(); return e.fast },
 		OnFastChange: func(on bool) {
+			if !current() {
+				return
+			}
 			m := findModel(e.model)
 			if len(m.SupportedSpeeds) != 0 || !m.SupportsFast {
 				return
 			}
 			e.fast = on
+			bump()
 		},
-		Permissions:  sessionExecutionPermissions(locale),
-		PermissionID: e.permission,
+		Permissions:  func() []composer.ExecutionPermission { return perms },
+		PermissionID: func() string { revision.Get(); return e.permission },
 		OnPermissionChange: func(id string) {
-			e.permission = id
+			if current() {
+				e.permission = id
+				bump()
+			}
 		},
 	}
 }

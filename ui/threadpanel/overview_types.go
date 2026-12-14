@@ -217,18 +217,13 @@ type OverviewState struct {
 }
 
 // OverviewOptions configures presentation and callbacks for Overview.
-// Its zero value is safe for standalone card rendering.
+// Its zero value is safe for standalone card rendering. Configure reduced
+// motion via theme.WithReducedMotion or motion.Adopt.
 type OverviewOptions struct {
-	// Snapshot optionally reads live host data and options. Its result replaces
-	// both static arguments. Publish in-place changes through a signal.
-	Snapshot func() (OverviewData, OverviewOptions)
-
 	// FitViewport adapts Commits, Files changed, and Artifacts in sync to fit
 	// within the container height on initial load until the user explicitly
 	// toggles or expands a section.
 	FitViewport bool
-	// ReduceMotion disables disclosure and control animations when true.
-	ReduceMotion bool
 	// OnParentChange is called after the user selects a new parent option.
 	OnParentChange func(id string)
 	// OnNotifyChange is called after the user changes parent notification mode.

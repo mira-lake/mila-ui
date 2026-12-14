@@ -79,8 +79,8 @@ func TestDetailCardElapsedTickTooltipAndCleanPercentages(t *testing.T) {
 	}
 	tt := testkit.New(t, func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Palette.Background), s.Padding(24)).Children(func() {
-			quotapool.DetailCard(pool, quotapool.DetailCardOptions{
-				DisplayMode: quotapool.DisplayUsed,
+			quotapool.DetailCard(staticPool(pool), quotapool.DetailCardOptions{
+				DisplayMode: staticDisplayMode(quotapool.DisplayUsed),
 			})
 		})
 	}, testkit.WithSize(420, 260), testkit.WithoutTheme())

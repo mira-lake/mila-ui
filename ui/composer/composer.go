@@ -19,13 +19,13 @@ func handleTextKey(
 	repeatedEscape bool,
 	now time.Time,
 	state *State,
-	o Options,
+	o resolvedOptions,
 	status Status,
 	selStart, selEnd int,
 	submitText func(string, *SendMode) bool,
 ) bool {
 	if k.Key == ui.KeyTab && k.Mods == ui.Shift {
-		if o.Disabled || o.ReadOnly {
+		if o.disabled || o.readOnly {
 			return false
 		}
 		state.PlanMode = !state.PlanMode
@@ -37,11 +37,12 @@ func handleTextKey(
 
 	if k.Key == ui.KeyEscape && k.Mods == 0 {
 		state.dismissDraftPreview()
-		if o.Voice.Enabled && (o.Voice.Phase == recorder.Recording || o.Voice.Phase == recorder.Processing) && o.Voice.OnCancel != nil && !o.Disabled && !o.ReadOnly {
+		voicePhase := ui.Untrack(func() recorder.Phase { return readVoicePhase(o.Voice) })
+		if o.Voice.Enabled && (voicePhase == recorder.Recording || voicePhase == recorder.Processing) && o.Voice.OnCancel != nil && !o.disabled && !o.readOnly {
 			o.Voice.OnCancel()
 			return true
 		}
-		if state.HasActiveCheckout() && !o.Disabled && !o.ReadOnly {
+		if state.HasActiveCheckout() && !o.disabled && !o.readOnly {
 			if state.CancelCheckout() {
 				commitCanonicalKeyText(k, state, o)
 				if o.Orchestration.OnChange != nil {
@@ -50,21 +51,21 @@ func handleTextKey(
 				return true
 			}
 		}
-		if !o.Disabled && !o.ReadOnly && liveCanonicalKeyText(k, state) == state.Text {
+		if !o.disabled && !o.readOnly && liveCanonicalKeyText(k, state) == state.Text {
 			effStart, effEnd := effectiveEditorSelection(state, selStart, selEnd)
 			if armed := selectedTrackedRefIndex(state.ed.refs, effStart, effEnd); armed >= 0 {
 				state.setPendingCaret(refEscapeCaret(state.Text, state.ed.refs[armed]))
 				return true
 			}
 		}
-		if state.Expanded && !o.DisableExpand && !o.Disabled {
+		if state.Expanded && !o.DisableExpand && !o.disabled {
 			state.Expanded = false
 			if o.OnExpandedChange != nil {
 				o.OnExpandedChange(false)
 			}
 			return true
 		}
-		if status == StatusStreaming && !o.Disabled && o.OnStop != nil &&
+		if status == StatusStreaming && !o.disabled && o.OnStop != nil &&
 			o.EscapeStop != EscapeStopOff && strings.TrimSpace(liveCanonicalKeyText(k, state)) == "" {
 			if repeatedEscape {
 				return true
@@ -90,8 +91,8 @@ func handleTextKey(
 	return handleSubmitKey(k, state, o, submitText) || handleDraftBoxKey(k, now, state, o)
 }
 
-func handleSubmitKey(k ui.TextKey, state *State, o Options, submitText func(string, *SendMode) bool) bool {
-	override, opposite := oppositeSendModeShortcut(k, state, o)
+func handleSubmitKey(k ui.TextKey, state *State, o resolvedOptions, submitText func(string, *SendMode) bool) bool {
+	override, opposite := oppositeSendModeShortcut(k, state, o.Options)
 	var sendMode *SendMode
 	if opposite && !state.HasActiveCheckout() {
 		sendMode = &override
@@ -123,8 +124,8 @@ func isSubmitKey(k ui.TextKey, shortcut SubmitShortcut) bool {
 }
 
 // submitComposerText reports whether the live native editor needs the resulting draft.
-func submitComposerText(state *State, o Options, status Status, files *dropzone.State, text string, explicitMode *SendMode) bool {
-	if o.Disabled || o.ReadOnly {
+func submitComposerText(state *State, o resolvedOptions, status Status, files *dropzone.State, text string, explicitMode *SendMode) bool {
+	if o.disabled || o.readOnly {
 		return false
 	}
 	checkout := state.HasActiveCheckout()
@@ -143,13 +144,13 @@ func submitComposerText(state *State, o Options, status Status, files *dropzone.
 		}
 		return false
 	}
-	if state.draftEmpty(text, o.HasAttachments, files) && !(o.AllowEmptySubmit && status != StatusStreaming) {
+	if state.draftEmpty(text, o.hasAttachments, files) && !(o.allowEmptySubmit && status != StatusStreaming) {
 		return false
 	}
 	revision := state.ed.draftRevision
 	var fileSummaries []dropzone.ItemSummary
 	var readData func(string) ([]byte, bool)
-	if o.Attachments.Enabled && files != nil {
+	if o.attEnabled && files != nil {
 		if files.Len() > 0 {
 			fileSummaries = files.Summaries()
 		}

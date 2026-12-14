@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
 
@@ -15,13 +16,14 @@ func (s *State) openFileInC1Files(filePath string) {
 		return
 	}
 	s.c1Panel = c1PanelFiles
-	s.c1.filesRevealSeq++
+	s.c1.requestFilesReveal()
 	s.setToolClosed(false)
 }
 
 func (s *State) openChangeInC1Changes(filePath string) {
 	s.c1.init()
 	s.c1.changesScope = threadpanel.ChangeScopeUncommitted
+	s.c1.changesChanged()
 	if filePath != "" {
 		s.c1.changes.SelectedPath = filePath
 		s.c1.changes.SetExpanded(filePath, true)
@@ -90,7 +92,7 @@ func panelFeedback(key, locale string, message *ui.Signal[string]) {
 	ui.DynamicOn(message.Get, func(text string) {
 		if text != "" {
 			threadpanel.PanelFeedbackBar(text, threadpanel.PanelFeedbackBarOptions{
-				DismissLabel: wbText(locale, "关闭提示", "Dismiss"),
+				DismissLabel: wbProp(locale, "关闭提示", "Dismiss"),
 				OnDismiss:    func() { message.Set("") },
 			}).Key(key)
 		}
@@ -104,6 +106,18 @@ func (s *State) showInspectorPanel(panel c1Panel) {
 
 func (s *State) renderOverviewPanel(locale string, reduced ui.Reader[bool]) {
 	p := &s.c1
+	var data *ui.Signal[*threadpanel.OverviewData]
+	ui.Watch(func() uint64 {
+		s.observeWorkspace()
+		return p.observeGit()
+	}, func(_, _ uint64) {
+		next := new(p.overviewData(locale))
+		if data == nil {
+			data = ui.NewSignal(next)
+		} else {
+			data.Set(next)
+		}
+	})
 	opts := threadpanel.OverviewOptions{
 		FitViewport: true,
 		OnBaseChange: func(ref string) {
@@ -114,24 +128,35 @@ func (s *State) renderOverviewPanel(locale string, reduced ui.Reader[bool]) {
 		OnOpenGit:           func() { s.showInspectorPanel(c1PanelGit) },
 		OnOpenChanges:       func() { s.showInspectorPanel(c1PanelChanges) },
 	}
-	threadpanel.Overview(&p.overview, threadpanel.OverviewData{}, threadpanel.OverviewOptions{
-		Snapshot: func() (threadpanel.OverviewData, threadpanel.OverviewOptions) {
-			next := opts
-			next.ReduceMotion = reduced.Get()
-			return p.overviewData(locale), next
-		},
-	}).Key("wb-c1-overview-panel")
+	render := func() {
+		threadpanel.Overview(&p.overview, data, opts).Key("wb-c1-overview-panel")
+	}
+	if reduced != nil {
+		theme.WithReducedMotion(reduced, render).Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
+		return
+	}
+	render()
 }
 
 func (p *c1PanelsState) renderGitPanel(locale string, width ui.Reader[float32], reduced ui.Reader[bool], changed, showChanges func()) {
 	// Git fills its slot and only uses Width to pick a layout. Keep the
 	// input mounted as the divider moves within the same layout.
-	layoutWidth := ui.NewMemoFunc(width.Get, func(a, b float32) bool {
-		return (a >= threadpanel.WideSplitThreshold) == (b >= threadpanel.WideSplitThreshold)
+	isWide := ui.NewMemo(func() bool {
+		return width.Get() >= threadpanel.WideSplitThreshold
+	})
+	var data *ui.Signal[*threadpanel.GitData]
+	ui.Watch(p.observeGit, func(_, _ uint64) {
+		next := new(p.gitData(locale))
+		if data == nil {
+			data = ui.NewSignal(next)
+		} else {
+			data.Set(next)
+		}
 	})
 	openCommit := func(sha string) {
 		p.selectedCommitSHA = sha
 		p.changesScope = threadpanel.ChangeScopeCommit
+		p.changesChanged()
 		showChanges()
 	}
 	opts := threadpanel.GitOptions{
@@ -145,6 +170,7 @@ func (p *c1PanelsState) renderGitPanel(locale string, width ui.Reader[float32], 
 		OnSelectBase: func(ref string) {
 			p.baseBranch = ref
 			p.overview.Base = ref
+			p.gitChanged()
 			changed()
 		},
 		OnPrimaryAction: func(id, message string) {
@@ -153,6 +179,8 @@ func (p *c1PanelsState) renderGitPanel(locale string, width ui.Reader[float32], 
 			} else {
 				p.gitAction(id)
 			}
+			p.gitChanged()
+			p.changesChanged()
 			changed()
 		},
 		OnGenerateCommitMessage: func() {
@@ -163,19 +191,24 @@ func (p *c1PanelsState) renderGitPanel(locale string, width ui.Reader[float32], 
 		},
 		OnToggleCommitFile: func(path string, included bool) {
 			p.setFileStaged(path, included)
+			p.gitChanged()
+			p.changesChanged()
 			changed()
 		},
 		OnMenuAction: func(id string) {
 			p.gitAction(id)
+			p.gitChanged()
 			p.git.Refresh()
 			changed()
 		},
 		OnSelectCommit: func(sha string) {
 			p.selectedCommitSHA = sha
+			p.gitChanged()
 			changed()
 		},
 		OnOpenChanges: func() {
 			p.changesScope = threadpanel.ChangeScopeUncommitted
+			p.changesChanged()
 			showChanges()
 		},
 		OnOpenCommitFile: func(sha, path string) {
@@ -185,12 +218,18 @@ func (p *c1PanelsState) renderGitPanel(locale string, width ui.Reader[float32], 
 		},
 		OnOpenCommitDiff: openCommit,
 	}
-	threadpanel.GitPanel(&p.git, threadpanel.GitData{}, threadpanel.GitOptions{
-		Snapshot: func() (threadpanel.GitData, threadpanel.GitOptions) {
+	render := func() {
+		ui.DynamicOn(isWide.Get, func(wide bool) {
 			next := opts
-			next.Width = layoutWidth.Get()
-			next.ReduceMotion = reduced.Get()
-			return p.gitData(locale), next
-		},
-	}).Key("wb-c1-git-panel")
+			if wide {
+				next.Width = threadpanel.WideSplitThreshold
+			}
+			threadpanel.GitPanel(&p.git, data, next).Key("wb-c1-git-panel")
+		})
+	}
+	if reduced != nil {
+		theme.WithReducedMotion(reduced, render).Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
+		return
+	}
+	render()
 }

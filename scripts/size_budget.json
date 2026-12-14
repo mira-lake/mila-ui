@@ -27,14 +27,14 @@
       "v1_target_bytes": 8912896
     },
     "probe_workspace": {
-      "measured_raw_bytes": 41077419,
-      "measured_gzip6_bytes": 9182809,
-      "current_ceiling_bytes": 9366465,
+      "measured_raw_bytes": 40966680,
+      "measured_gzip6_bytes": 9174209,
+      "current_ceiling_bytes": 9357693,
       "v1_target_bytes": 8053104
     },
     "gallery": {
-      "measured_raw_bytes": 116962356,
-      "measured_gzip6_bytes": 23542544,
+      "measured_raw_bytes": 118215678,
+      "measured_gzip6_bytes": 23690425,
       "current_ceiling_bytes": 24013394,
       "v1_target_bytes": 20971520
     }

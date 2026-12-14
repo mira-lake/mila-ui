@@ -59,18 +59,28 @@ func threadInfoLabel(key string) func() string {
 
 func (d *threadInfoModel) overview(fit bool) {
 	locale := ui.Current().Locale
-	threadpanel.Overview(&d.OverviewState, threadpanel.OverviewData{}, threadpanel.OverviewOptions{
-		Snapshot: func() (threadpanel.OverviewData, threadpanel.OverviewOptions) {
-			data := threadInfoOverviewData(locale(), d.Now, d.Extras.Get())
-			data.CurrentCollaboratorID = d.CurrentID
-			return data, threadpanel.OverviewOptions{
-				FitViewport: fit,
-				OnOpenSession: func(id string) {
-					d.requested.Set(id)
-					if d.OpenSession != nil {
-						d.OpenSession(id)
-					}
-				},
+	var dataSig *ui.Signal[*threadpanel.OverviewData]
+	type overviewKey struct {
+		locale string
+		extras bool
+	}
+	ui.Watch(func() overviewKey {
+		return overviewKey{locale(), d.Extras.Get()}
+	}, func(k, _ overviewKey) {
+		data := threadInfoOverviewData(k.locale, d.Now, k.extras)
+		data.CurrentCollaboratorID = d.CurrentID
+		if dataSig == nil {
+			dataSig = ui.NewSignal(&data)
+		} else {
+			dataSig.Set(&data)
+		}
+	})
+	threadpanel.Overview(&d.OverviewState, dataSig, threadpanel.OverviewOptions{
+		FitViewport: fit,
+		OnOpenSession: func(id string) {
+			d.requested.Set(id)
+			if d.OpenSession != nil {
+				d.OpenSession(id)
 			}
 		},
 	}).Key("thread-overview")

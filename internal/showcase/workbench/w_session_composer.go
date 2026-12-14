@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -31,25 +32,24 @@ func renderSessionComposer(state *sessionViewState, o sessionViewOptions, locale
 	items := ui.NewMemo(func() *[]composer.CompletionItem {
 		return new(sessionCompletionItems(locale, *files.Get()))
 	})
-	execution := ui.NewMemo(func() *composer.ExecutionOptions {
-		state.executionRevision.Get()
-		return new(launchExecutionOptions(state.exec.options(locale), current, state.executionRevision))
-	})
 	// The usage border follows the selected model, even when the picker is
 	// browsing another provider.
-	usage := ui.NewMemoFunc(func() *composer.UsageBorderOptions {
+	type usageSnap struct {
+		remaining float64
+		known     bool
+	}
+	usage := ui.NewMemo(func() usageSnap {
 		state.executionRevision.Get()
 		id := state.exec.activeModel().ProviderID
 		if id == "" {
 			id = state.exec.provider
 		}
-		var remaining float64
-		var known bool
 		if o.ProviderRemaining != nil && id != "" {
-			remaining, known = o.ProviderRemaining(id)
+			remaining, known := o.ProviderRemaining(id)
+			return usageSnap{remaining: remaining, known: known}
 		}
-		return &composer.UsageBorderOptions{Enabled: known && !o.HideUsageBorder, Remaining: remaining, Unknown: !known}
-	}, func(a, b *composer.UsageBorderOptions) bool { return *a == *b })
+		return usageSnap{}
+	})
 	// Elapsed time updates the working bar independently of the editor.
 	running := ui.NewMemo(func() bool { return state.working.turn.Get().running() })
 	compact := func() {
@@ -57,16 +57,25 @@ func renderSessionComposer(state *sessionViewState, o sessionViewOptions, locale
 			state.startCompaction(locale)
 		}
 	}
-	base := composer.Options{
-		Placeholder:        o.Placeholder,
+	opts := composer.Options{
+		Placeholder: prop.Str(o.Placeholder),
+		Status: func() composer.Status {
+			switch {
+			case state.compaction.Get().Phase == meter.ContextCompactionRunning:
+				return composer.StatusSubmitting
+			case running.Get():
+				return composer.StatusStreaming
+			default:
+				return composer.StatusIdle
+			}
+		},
 		SubmitShortcut:     composer.SubmitEnter,
 		SendModeVisibility: composer.SendModeHidden,
 		MinLines:           2,
 		MaxLines:           6,
-		ExpandedHeight:     sessionExpandedHeight,
+		ExpandedHeight:     func() float32 { return sessionExpandedHeight },
 		CollapseOnSubmit:   true,
 		EscapeStop:         composer.EscapeStopDouble,
-		ReduceMotion:       o.ReduceMotion,
 		OnEditor: func(editor *ui.TextAreaElement) {
 			ui.OnCleanup(func() {
 				// Stop the native caret timer when this draft leaves the window.
@@ -83,10 +92,12 @@ func renderSessionComposer(state *sessionViewState, o sessionViewOptions, locale
 			}
 		},
 		DraftBox:    composer.DraftBoxOptions{Slots: 2},
-		Dock:        composer.DockOptions{ShowReferences: true},
-		Attachments: composer.AttachmentOptions{Enabled: true, Files: state.files, InlineAnchors: true},
+		Voice:       state.voiceOptions(current),
+		Dock:        composer.DockOptions{ShowReferences: prop.True},
+		Attachments: composer.AttachmentOptions{Enabled: prop.True, Files: state.files, InlineAnchors: prop.True},
 		Completion: composer.CompletionOptions{
-			Categories: sessionCompletionCategories(locale),
+			Items:      func() []composer.CompletionItem { return *items.Get() },
+			Categories: func() []composer.CompletionCategory { return sessionCompletionCategories(locale) },
 			OnCommand: func(item composer.CompletionItem, _ string) {
 				if !current() {
 					return
@@ -100,13 +111,18 @@ func renderSessionComposer(state *sessionViewState, o sessionViewOptions, locale
 			},
 		},
 		Toolbar: composer.ToolbarOptions{
-			Actions: sessionToolbarActions(locale),
+			Actions:   func() []composer.ToolbarAction { return sessionToolbarActions(locale) },
+			Execution: state.exec.options(locale, current, state.executionRevision),
 			Context: composer.ContextOptions{
 				State:        state.context,
-				ReserveLabel: wbText(locale, "预留输出", "Reserve"),
-				ReduceMotion: o.ReduceMotion,
+				ReserveLabel: wbProp(locale, "预留输出", "Reserve"),
 				OnCompact:    compact,
 			},
+		},
+		UsageBorder: composer.UsageBorderOptions{
+			Enabled:   !o.HideUsageBorder && o.ProviderRemaining != nil,
+			Remaining: func() float64 { return usage.Get().remaining },
+			Unknown:   func() bool { return !usage.Get().known },
 		},
 		Orchestration: composer.OrchestrationOptions{Enabled: true, Placement: composer.OrchestrationAboveTopTray},
 		OnSubmit: func(ev composer.SubmitEvent) {
@@ -116,22 +132,9 @@ func renderSessionComposer(state *sessionViewState, o sessionViewOptions, locale
 		},
 	}
 	if o.PlanTint {
-		base.PlanTint = theme.TintPercent(60)
+		opts.PlanTint = func() theme.Tint { return theme.TintPercent(60) }
 	}
-	composer.Composer(&state.composer, composer.Options{OptionsFunc: func() composer.Options {
-		opts := base
-		opts.Voice = state.voiceOptions(current)
-		opts.UsageBorder = *usage.Get()
-		opts.Completion.Items = *items.Get()
-		opts.Toolbar.Execution = *execution.Get()
-		switch {
-		case state.compaction.Get().Phase == meter.ContextCompactionRunning:
-			opts.Status = composer.StatusSubmitting
-		case running.Get():
-			opts.Status = composer.StatusStreaming
-		}
-		return opts
-	}}).Key("session-composer")
+	composer.Composer(&state.composer, opts).Key("session-composer")
 }
 
 func (state *sessionViewState) clearSubmittedDraft() {

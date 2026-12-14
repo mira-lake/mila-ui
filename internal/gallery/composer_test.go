@@ -1365,3 +1365,43 @@ func TestComposerUntouchedAttachmentsFollowLocale(t *testing.T) {
 		t.Fatalf("untouched sample did not follow the new locale, draft %q", d.Composer.Text)
 	}
 }
+
+func TestComposerSettingsDockCollapsedToggleLiveAndPreservesManualState(t *testing.T) {
+	s := New()
+	t.Cleanup(s.Close)
+	s.ComponentsOnly = true
+	s.RestoreBrowserLocation("#components/Composer-08")
+	tt := newGalleryTester(t, s.View, 1280, 5200)
+	tt.SetLocale("en")
+	tt.Frame()
+
+	d := &s.Composers.SettingsForm
+	// Ensure the dock has an item so expand/collapse controls are live.
+	d.Composer.AddDraftAttachment(composer.QueuedAttachment{ID: "doc-1", Kind: "file", Name: "plan.md"})
+	tt.Frame()
+
+	// Toggling the DockCollapsed preference after mount updates DockCollapsed live.
+	d.DockCollapsed.Set(true)
+	tt.Frame()
+	if !d.Composer.DockCollapsed {
+		t.Fatal("DockCollapsed preference toggle to true did not collapse dock live")
+	}
+
+	// Manually expanding the dock must not be clobbered when another setting changes.
+	d.Composer.SetDockCollapsed(false)
+	tt.Frame()
+	d.CollapseOnSubmit.Set(!d.CollapseOnSubmit.Peek())
+	tt.Frame()
+	if d.Composer.DockCollapsed {
+		t.Fatal("changing another setting clobbered manual dock expand state")
+	}
+
+	// Toggling the preference back to false -> true still reacts live.
+	d.DockCollapsed.Set(false)
+	tt.Frame()
+	d.DockCollapsed.Set(true)
+	tt.Frame()
+	if !d.Composer.DockCollapsed {
+		t.Fatal("subsequent DockCollapsed preference toggle did not collapse dock live")
+	}
+}

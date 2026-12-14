@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 const composerCompletionID = "composer-completion"
@@ -348,62 +349,80 @@ func renderComposerCompletion(d *composerCompletionDemo, compactPreview bool) {
 		minLines, maxLines = 2, 4
 	}
 
-	options := func() composer.Options {
-		loading := !compactPreview && d.LoadingKey.Get() == "loading"
-		var items []composer.CompletionItem
-		if !loading {
-			items = composerCompletionItems(locale)
-		}
+	loading := func() bool {
+		return !compactPreview && d.LoadingKey.Get() == "loading"
+	}
+	baseItems := composerCompletionItems(locale)
 
-		completionOpts := d.completionOptions(locale, items)
-		completionOpts.Loading = loading
-		completionOpts.OnCommand = func(item composer.CompletionItem, args string) {
-			defer d.receipt.Notify()
-			d.LastAction = "command"
-			d.submittedRows.Set(nil)
-			d.LastCommand = item.Label
-			switch item.ID {
-			case "cmd-plan":
-				d.Composer.PlanMode = !d.Composer.PlanMode
-				d.Composer.Refresh()
-			case "cmd-clear":
-				d.Composer.ClearDraft()
-			}
-			_ = args
-		}
-
-		return composer.Options{
-			Placeholder:   composerCompletionCopy(locale, "Placeholder"),
-			MinLines:      minLines,
-			MaxLines:      maxLines,
-			DisableExpand: compactPreview,
-			Completion:    completionOpts,
-			Dock:          d.dockOptions(),
-			TagTint:       d.tagTint(),
-			DraftBox:      composer.DraftBoxOptions{OnSlotChange: func(int) { d.receipt.Notify() }},
-			OnEditor: func(ed *ui.TextAreaElement) {
-				ed.Element.Ref(&d.editorHandle)
-				// Dock removal, undo and token rewrites update the native buffer
-				// without a typing callback. Read the reconciled draft after that change.
-				text := d.Composer.Text
-				readers.WatchSnapshot(ed.TrackLines().Get, func(_, _ ui.TextLines) {
-					if ed.Valid() && text != d.Composer.Text {
-						text = d.Composer.Text
-						d.receipt.Notify()
-					}
-				})
-			},
-			OnSubmit: func(ev composer.SubmitEvent) {
-				defer d.receipt.Notify()
-				d.LastAction = "submitted"
-				d.LastEvent = ev
-				d.submittedRows.Set(formatStructuredRefLines(ev.References))
-				d.Composer.ClearDraft()
-			},
-		}
+	type compCfg struct {
+		disableFolderDrillDown bool
+		tagTint                theme.Tint
 	}
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(680)).Children(func() {
-		composer.Composer(&d.Composer, composer.Options{OptionsFunc: options}).Key("composer-completion")
+		ui.Watch(d.DockCollapsed.Get, func(collapsed, _ bool) {
+			d.Composer.SetDockCollapsed(collapsed)
+		})
+		ui.DynamicOn(func() compCfg {
+			return compCfg{
+				disableFolderDrillDown: !d.FolderDrillDown.Get(),
+				tagTint:                d.tagTint(),
+			}
+		}, func(cfg compCfg) {
+			completionOpts := d.completionOptions(locale, baseItems, cfg.disableFolderDrillDown)
+			completionOpts.Loading = loading
+			completionOpts.Items = func() []composer.CompletionItem {
+				if loading() {
+					return nil
+				}
+				return d.items(locale, baseItems)
+			}
+			completionOpts.OnCommand = func(item composer.CompletionItem, args string) {
+				defer d.receipt.Notify()
+				d.LastAction = "command"
+				d.submittedRows.Set(nil)
+				d.LastCommand = item.Label
+				switch item.ID {
+				case "cmd-plan":
+					d.Composer.PlanMode = !d.Composer.PlanMode
+					d.Composer.Refresh()
+				case "cmd-clear":
+					d.Composer.ClearDraft()
+				}
+				_ = args
+			}
+			composer.Composer(&d.Composer, composer.Options{
+				Placeholder:   prop.Str(composerCompletionCopy(locale, "Placeholder")),
+				MinLines:      minLines,
+				MaxLines:      maxLines,
+				DisableExpand: compactPreview,
+				Completion:    completionOpts,
+				Dock: composer.DockOptions{
+					ShowReferences:   d.ShowDockRefs.Get,
+					DefaultCollapsed: d.DockCollapsed.Peek(),
+				},
+				TagTint:  cfg.tagTint,
+				DraftBox: composer.DraftBoxOptions{OnSlotChange: func(int) { d.receipt.Notify() }},
+				OnEditor: func(ed *ui.TextAreaElement) {
+					ed.Element.Ref(&d.editorHandle)
+					// Dock removal, undo and token rewrites update the native buffer
+					// without a typing callback. Read the reconciled draft after that change.
+					text := d.Composer.Text
+					readers.WatchSnapshot(ed.TrackLines().Get, func(_, _ ui.TextLines) {
+						if ed.Valid() && text != d.Composer.Text {
+							text = d.Composer.Text
+							d.receipt.Notify()
+						}
+					})
+				},
+				OnSubmit: func(ev composer.SubmitEvent) {
+					defer d.receipt.Notify()
+					d.LastAction = "submitted"
+					d.LastEvent = ev
+					d.submittedRows.Set(formatStructuredRefLines(ev.References))
+					d.Composer.ClearDraft()
+				},
+			}).Key("composer-completion")
+		})
 	})
 }
 
@@ -449,29 +468,24 @@ func (d *composerCompletionDemo) source() string {
 // Retain composer.State on the host window model per conversation.
 // Feed command-palette rules (category order, MRU, drill-down, scope) into CompletionOptions.
 composer.Composer(&m.Composer, composer.Options{
-    OptionsFunc: func() composer.Options {
-        prefs := m.prefs.Get()
-        return composer.Options{
-            Completion: composer.CompletionOptions{
-                Items:                  m.indexedCandidates(prefs),
-                Categories:             m.orderedCategories(prefs),
-                DisableFolderDrillDown: !prefs.FolderDrillDown,
-                DisableShortRefs:       !prefs.ShortRefs,
-                OnSelect:               m.recordMRU,
-                OnCommand: func(item composer.CompletionItem, args string) {
-                    m.runSlashCommand(item.ID, args)
-                },
-            },
-            Dock: composer.DockOptions{
-                ShowReferences:   prefs.ShowDockRefs,
-                DefaultCollapsed: prefs.DockCollapsed,
-            },
-            TagTint: theme.TintPercent(prefs.TagTintPct),
-            OnSubmit: func(ev composer.SubmitEvent) {
-                m.sendWithRefs(ev.Text, ev.References)
-                m.Composer.ClearDraft()
-            },
-        }
+    Completion: composer.CompletionOptions{
+        Items:                  m.indexedCandidates,
+        Categories:             m.orderedCategories,
+        DisableFolderDrillDown: !prefs.FolderDrillDown,
+        DisableShortRefs:       func() bool { return !m.shortRefs.Get() },
+        OnSelect:               m.recordMRU,
+        OnCommand: func(item composer.CompletionItem, args string) {
+            m.runSlashCommand(item.ID, args)
+        },
+    },
+    Dock: composer.DockOptions{
+        ShowReferences:   prop.Flag(prefs.ShowDockRefs),
+        DefaultCollapsed: prefs.DockCollapsed,
+    },
+    TagTint: theme.TintPercent(prefs.TagTintPct),
+    OnSubmit: func(ev composer.SubmitEvent) {
+        m.sendWithRefs(ev.Text, ev.References)
+        m.Composer.ClearDraft()
     },
 }).Key("chat-composer")`
 }

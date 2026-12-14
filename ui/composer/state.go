@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -122,13 +123,13 @@ func (e SubmitEvent) AttachmentData(id string) ([]byte, bool) {
 // transcription belong to the host.
 type VoiceOptions struct {
 	Enabled bool
-	Phase   recorder.Phase
-	Elapsed time.Duration
+	Phase   func() recorder.Phase
+	Elapsed func() time.Duration
 	// Samples supplies normalized [0, 1] microphone amplitudes for the in-place
 	// four-bar equalizer while Recording. When empty or nil, the recorder uses
 	// a calm simulated vocal cadence; when supplied with silent values, bars
 	// settle to the quiet baseline.
-	Samples   []float32
+	Samples   func() []float32
 	OnStart   func()
 	OnConfirm func()
 	OnCancel  func()
@@ -147,12 +148,13 @@ type triggerSignature struct {
 // leading collapse/expand toggle button.
 type DockOptions struct {
 	// ShowReferences displays bottom dock chips for inline completion references
-	// ('@', '#', '$', and '/') alongside attachments. When false (the default),
-	// completion references appear only as styled inline pills in the editor.
-	ShowReferences bool
+	// ('@', '#', '$', and '/') alongside attachments. When nil or false (the
+	// default), completion references appear only as styled inline pills in the
+	// editor.
+	ShowReferences prop.Bool
 	// DefaultCollapsed starts the dock folded into its compact leading count
-	// button. Changing DefaultCollapsed from host settings updates the live
-	// dock state immediately while still allowing manual click toggles.
+	// button when a State mounts for the first time. Use State.SetDockCollapsed
+	// to update the live collapsed state at runtime.
 	DefaultCollapsed bool
 	// DisableCollapse hides the leading collapse/expand toggle button and keeps
 	// visible dock items expanded inline.
@@ -298,7 +300,6 @@ type orchestrationState struct {
 type State struct {
 	canInteract  func() bool
 	deferAnchors func()
-	holdAnchors  bool
 	changes      *ui.Signal[uint64]
 	queueChanges *ui.Signal[uint64]
 
@@ -514,9 +515,54 @@ func (s *State) FlushAttachments() bool {
 	return s.att.internalFiles.FlushAsync()
 }
 
-// retireMount detaches live mount ownership of external attachment containers
-// when the composer unmounts or rebinds to another State, then retires transient UI.
-func (s *State) retireMount() {
+// SetDockCollapsed updates DockCollapsed on the window thread and publishes
+// once when the value changes without invoking DockOptions.OnCollapsedChange.
+func (s *State) SetDockCollapsed(collapsed bool) {
+	if s == nil || s.DockCollapsed == collapsed {
+		return
+	}
+	s.DockCollapsed = collapsed
+	s.Refresh()
+}
+
+// SetExpanded updates Expanded on the window thread and publishes once when
+// the value changes without invoking Options.OnExpandedChange.
+func (s *State) SetExpanded(expanded bool) {
+	if s == nil || s.Expanded == expanded {
+		return
+	}
+	s.Expanded = expanded
+	s.Refresh()
+}
+
+// SetPlanMode updates PlanMode on the window thread and publishes once when
+// the value changes without invoking Options.OnPlanModeChange.
+func (s *State) SetPlanMode(planMode bool) {
+	if s == nil || s.PlanMode == planMode {
+		return
+	}
+	s.PlanMode = planMode
+	s.Refresh()
+}
+
+// SetSendMode updates SendMode on the window thread (normalizing unsupported
+// values to SendModeQueue) and publishes once when the value changes without
+// invoking Options.OnSendModeChange.
+func (s *State) SetSendMode(mode SendMode) {
+	if s == nil {
+		return
+	}
+	mode = normalizeSendMode(mode)
+	if s.SendMode == mode {
+		return
+	}
+	s.SendMode = mode
+	s.Refresh()
+}
+
+// detachMount detaches live mount ownership of external attachment containers
+// when the composer unmounts, then retires transient UI.
+func (s *State) detachMount() {
 	if s == nil {
 		return
 	}
@@ -545,7 +591,7 @@ func (s *State) Close() {
 	if s == nil {
 		return
 	}
-	s.retireMount()
+	s.detachMount()
 	s.tray.close()
 	s.orch.close()
 	s.att.close()
@@ -566,32 +612,39 @@ func (s *State) IsActionPinned(id string) bool {
 // PinAction appends id to PinnedActions if not already pinned and reports
 // whether PinnedActions changed.
 func (s *State) PinAction(id string) bool {
-	defer s.Refresh()
 	if s == nil || id == "" || s.IsActionPinned(id) {
 		return false
 	}
 	s.PinnedActions = append(s.PinnedActions, id)
+	s.Refresh()
 	return true
 }
 
 // UnpinAction removes every occurrence of id from PinnedActions and reports
 // whether PinnedActions changed.
 func (s *State) UnpinAction(id string) bool {
-	defer s.Refresh()
 	if s == nil || id == "" || len(s.PinnedActions) == 0 {
 		return false
 	}
-	before := len(s.PinnedActions)
-	s.PinnedActions = slices.DeleteFunc(s.PinnedActions, func(v string) bool {
-		return v == id
-	})
-	return len(s.PinnedActions) != before
+	n := 0
+	for _, v := range s.PinnedActions {
+		if v != id {
+			s.PinnedActions[n] = v
+			n++
+		}
+	}
+	if n == len(s.PinnedActions) {
+		return false
+	}
+	clear(s.PinnedActions[n:])
+	s.PinnedActions = s.PinnedActions[:n]
+	s.Refresh()
+	return true
 }
 
 // TogglePinAction pins id when absent or unpins it when present, returning the
 // resulting pinned state.
 func (s *State) TogglePinAction(id string) bool {
-	defer s.Refresh()
 	if s == nil || id == "" {
 		return false
 	}
@@ -603,8 +656,8 @@ func (s *State) TogglePinAction(id string) bool {
 	return true
 }
 
-func composerAttachmentsPreparing(o Options, files *dropzone.State) bool {
-	return o.Attachments.Enabled && files != nil && files.PendingAsync()
+func composerAttachmentsPreparing(o resolvedOptions, files *dropzone.State) bool {
+	return o.attEnabled && files != nil && files.PendingAsync()
 }
 
 // PastedSnippets returns a copy of the active collapsed long-paste cards
@@ -621,20 +674,19 @@ func (s *State) PastedSnippets() []PastedSnippet {
 // AddPastedSnippet creates and appends a collapsed pasted-text card for text.
 // Empty text returns a zero PastedSnippet without mutating State.
 func (s *State) AddPastedSnippet(text string) PastedSnippet {
-	defer s.Refresh()
 	if s == nil || text == "" {
 		return PastedSnippet{}
 	}
 	id := s.nextAttachmentID("paste-", &s.att.nextSnippetID)
 	snip := buildPastedSnippet(id, text)
 	s.att.pastedSnippets = append(s.att.pastedSnippets, snip)
+	s.Refresh()
 	return snip
 }
 
 // RemovePastedSnippet removes the collapsed pasted-text card matching id and
 // reports whether an entry was found and removed.
 func (s *State) RemovePastedSnippet(id string) bool {
-	defer s.Refresh()
 	if s == nil || id == "" {
 		return false
 	}
@@ -645,6 +697,7 @@ func (s *State) RemovePastedSnippet(id string) bool {
 				s.att.expandedSnippetID = ""
 			}
 			removeAttachmentAnchorsForID(s, id)
+			s.Refresh()
 			return true
 		}
 	}
@@ -655,7 +708,6 @@ func (s *State) RemovePastedSnippet(id string) bool {
 // restores its full text into Text, preserving any existing draft text and
 // moving the caret to the end of the restored content on the next update.
 func (s *State) RestorePastedSnippet(id string) bool {
-	defer s.Refresh()
 	if s == nil || id == "" {
 		return false
 	}
@@ -676,6 +728,7 @@ func (s *State) RestorePastedSnippet(id string) bool {
 	}
 	delete(s.att.attachmentAnchors, id)
 	if editAttachmentAnchors(s, func(candidate string) bool { return candidate == id }, snip.Text) {
+		s.Refresh()
 		return true
 	}
 	oldText := s.Text
@@ -699,6 +752,7 @@ func (s *State) RestorePastedSnippet(id string) bool {
 	s.ed.lastText = s.Text
 	s.invalidateDisplaySync()
 	s.setPendingCaret(caretPos)
+	s.Refresh()
 	return true
 }
 
@@ -724,7 +778,11 @@ func (s *State) setPendingSelection(start, end int) {
 // attachment anchors from Text while preserving user prose, clears transient
 // drop errors, and clears files (or internal attachment state when owned).
 func (s *State) ClearAttachments(files *dropzone.State) {
-	defer s.Refresh()
+	s.clearAttachmentsNoRefresh(files)
+	s.Refresh()
+}
+
+func (s *State) clearAttachmentsNoRefresh(files *dropzone.State) {
 	if s != nil {
 		s.invalidateAttachmentViewer()
 		s.att.attachmentResetEpoch++
@@ -775,26 +833,23 @@ func (s *State) EscapeStopArmed(now time.Time) bool {
 // defaults to 280 DIP when State.Expanded is true. A positive MaxHeight
 // budgets the whole composer, including trays, toolbar and footer. The editor
 // yields space to that chrome and scrolls internally. Allow room for the
-// supplied slots and at least one line of editing.
+// supplied slots and at least one line of editing. Disable Composer with native
+// Element.Disabled on the returned element or an ancestor container, and
+// configure reduced motion via theme.WithReducedMotion or motion.Adopt.
 type Options struct {
-	// StateFunc selects a mounted owner. OptionsFunc supplies live configuration.
-	// Both should read signals. StateFunc is only read from the outer options.
-	StateFunc   func() *State
-	OptionsFunc func() Options
-
-	Label, Placeholder string
-	Status             Status
-	HasAttachments     bool
+	Label, Placeholder prop.Text
+	Status             func() Status
+	HasAttachments     prop.Bool
 	SubmitShortcut     SubmitShortcut
 	// AllowEmptySubmit allows the configured submit shortcut and send button to
-	// invoke OnSubmit even when the draft has no text or attachments. The zero
-	// value (false) preserves the default behavior of blocking empty submits.
+	// invoke OnSubmit even when the draft has no text or attachments. A nil
+	// or false value preserves the default behavior of blocking empty submits.
 	// When StatusStreaming is active, an empty draft still exposes Stop and keeps
 	// EscapeStop behavior unchanged.
-	AllowEmptySubmit   bool
+	AllowEmptySubmit   prop.Bool
 	SendModeVisibility SendModeVisibility
 	MinLines, MaxLines int
-	ExpandedHeight     float32
+	ExpandedHeight     func() float32
 	DisableExpand      bool
 	CollapseOnSubmit   bool
 	EscapeStop         EscapeStopMode
@@ -815,17 +870,15 @@ type Options struct {
 	// card border.
 	UsageBorder UsageBorderOptions
 	// PlanTint scales the green card surface wash and border tint while
-	// State.PlanMode is active. The zero value and 0% leave the card neutral,
+	// State.PlanMode is active. A nil reader or 0% leaves the card neutral,
 	// since the toolbar Plan pill already marks Plan mode; 100% tints fully.
 	// With UsageBorder enabled, the arc length still traces quota while the
 	// tint takes over its color.
-	PlanTint      theme.Tint
+	PlanTint      func() theme.Tint
 	Orchestration OrchestrationOptions
-	Disabled      bool
-	ReadOnly      bool
-	ReduceMotion  bool
+	ReadOnly      prop.Bool
 	MaxWidth      float32
-	MaxHeight     float32
+	MaxHeight     func() float32
 
 	TopTray         func()
 	Header          func()

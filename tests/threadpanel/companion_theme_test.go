@@ -5,6 +5,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/checklist"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
@@ -14,21 +16,20 @@ func TestCompanionLiveAppearance(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env, collab, plan := false, true, true
+	env, collab, plan := ui.NewSignal(false), ui.NewSignal(true), ui.NewSignal(true)
 	options := ui.NewSignal(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 	tt := panelTester(t, func() {
 		theme.AdoptOptions(options)
 		ui.Column().Style(s.Width(400)).Children(func() {
-			threadpanel.EnvironmentCard(&env, threadpanel.EnvironmentCardOptions{Summary: "Workspace"})
-			threadpanel.CompanionCollabCard(&collab, threadpanel.CompanionCollabCardOptions{
+			threadpanel.EnvironmentCard(env, threadpanel.EnvironmentCardOptions{Summary: prop.Str("Workspace")})
+			threadpanel.CompanionCollabCard(collab, []threadpanel.WorkerItem{{
+				ID: "worker", Title: "Checking", KindLabel: "Task", ProviderIcon: icon,
+				Duration: "00:30", TotalDuration: "02:00",
+			}}, threadpanel.CompanionCollabCardOptions{
 				OnOpenPanel:     func() {},
 				ShowRuntimeTags: true,
-				Workers: []threadpanel.WorkerItem{{
-					ID: "worker", Title: "Checking", KindLabel: "Task", ProviderIcon: icon,
-					Duration: "00:30", TotalDuration: "02:00",
-				}},
 			})
-			threadpanel.CompanionPlanCard(&plan, nil, threadpanel.CompanionPlanCardOptions{})
+			threadpanel.CompanionPlanCard(plan, []checklist.TodoItem(nil), threadpanel.CompanionPlanCardOptions{})
 		})
 	}, 440, 580, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()

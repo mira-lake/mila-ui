@@ -89,13 +89,13 @@ func renderOrchPreview(
 	rail ui.Element,
 	visibleBlocks []composercore.TurnBlock,
 	target orchPreviewTarget,
-	o Options,
+	o resolvedOptions,
 	tok theme.Tokens,
 	reduced bool,
 ) {
 	c := ui.Current()
 	pv := &state.orch.orchPreview
-	if o.Disabled || c.WindowHidden().Get() || !rail.InView(ui.InViewOptions{}).Get() && rail.Size().Get().Height > 0 || state.orch.orchDrag.lifted || state.orch.orchMoreOpen {
+	if o.disabled || c.WindowHidden().Get() || !rail.InView(ui.InViewOptions{}).Get() && rail.Size().Get().Height > 0 || state.orch.orchDrag.lifted || state.orch.orchMoreOpen {
 		*pv = orchPreviewState{}
 		return
 	}

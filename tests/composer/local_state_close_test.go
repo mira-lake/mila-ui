@@ -11,8 +11,10 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -34,9 +36,8 @@ func TestNilStateLocalComposerCloseDisposesInternalResources(t *testing.T) {
 			c.SetTheme(theme.Theme(true))
 			ui.Show(mounted.Get, func() {
 				composer.Composer(nil, composer.Options{
-					ReduceMotion: true,
 					Attachments: composer.AttachmentOptions{
-						Enabled: true,
+						Enabled: prop.True,
 						Dropzone: dropzone.Options{
 							OnChange: func([]dropzone.ItemSummary) {
 								onChangeCount.Add(1)
@@ -54,7 +55,7 @@ func TestNilStateLocalComposerCloseDisposesInternalResources(t *testing.T) {
 					},
 				})
 			})
-		}, 760, 520)
+		}, 760, 520, testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 
@@ -155,9 +156,8 @@ func TestNilStateLocalComposerCloseDisposesInternalResources(t *testing.T) {
 			c.SetTheme(theme.Theme(false))
 			ui.Show(mounted.Get, func() {
 				composer.Composer(nil, composer.Options{
-					ReduceMotion: true,
 					Attachments: composer.AttachmentOptions{
-						Enabled: true,
+						Enabled: prop.True,
 						Dropzone: dropzone.Options{
 							OnChange: func([]dropzone.ItemSummary) {
 								if unmounted.Load() {
@@ -168,7 +168,7 @@ func TestNilStateLocalComposerCloseDisposesInternalResources(t *testing.T) {
 					},
 				})
 			})
-		}, 760, 520)
+		}, 760, 520, testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 

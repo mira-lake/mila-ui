@@ -41,10 +41,16 @@ func setupOrchestration(t testing.TB, width, height int, configure func(*orchFix
 		f.update = func() { rev.Set(rev.Peek() + 1) }
 		ui.Watch(rev.Get, func(_, _ int) { c.SetTheme(theme.Theme(f.dark)) })
 
-		composer.Composer(nil, composer.Options{StateFunc: func() *composer.State { rev.Get(); return f.state }, OptionsFunc: func() composer.Options {
+		type orchMountKey struct {
+			state     *composer.State
+			placement composer.OrchestrationPlacement
+		}
+		ui.DynamicOn(func() orchMountKey {
 			rev.Get()
-			return composer.Options{
-				Status:             composer.StatusStreaming,
+			return orchMountKey{state: f.state, placement: f.placement}
+		}, func(k orchMountKey) {
+			composer.Composer(k.state, composer.Options{
+				Status:             statusVal(composer.StatusStreaming),
 				SendModeVisibility: composer.SendModeHidden,
 				SubmitShortcut:     composer.SubmitEnter,
 				MinLines:           3,
@@ -53,7 +59,7 @@ func setupOrchestration(t testing.TB, width, height int, configure func(*orchFix
 				},
 				Orchestration: composer.OrchestrationOptions{
 					Enabled:   true,
-					Placement: f.placement,
+					Placement: k.placement,
 					OnSteer: func(blk composer.TurnBlock) {
 						f.steers = append(f.steers, blk)
 					},
@@ -71,8 +77,9 @@ func setupOrchestration(t testing.TB, width, height int, configure func(*orchFix
 						f.state.EnqueueBlock(ev.Text, ev.References, atts)
 					}
 					f.state.ClearDraft()
-				}}
-		}})
+				},
+			})
+		})
 	}, float32(width), float32(height))
 	tt.SetLocale("en")
 	tt.Frame()
@@ -320,7 +327,7 @@ func TestOrchestrationCheckoutRespectsSubmitModEnterAndOverviewCheckboxes(t *tes
 		c.SetTheme(theme.Theme(false))
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Justify(s.End)).Children(func() {
 			composer.Composer(state, composer.Options{
-				Status:         composer.StatusStreaming,
+				Status:         statusVal(composer.StatusStreaming),
 				SubmitShortcut: composer.SubmitModEnter,
 				Orchestration: composer.OrchestrationOptions{
 					Enabled:   true,
@@ -372,33 +379,29 @@ func TestOrchestrationCheckoutRespectsSubmitModEnterAndOverviewCheckboxes(t *tes
 
 func TestCheckoutSurvivesQueueHide(t *testing.T) {
 	state := composer.NewState()
-	enabled := true
+	enabled := ui.NewSignal(true)
 	var sent []string
-	rev := ui.NewSignal(0)
 	tt := newTester(t, func() {
-		composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options {
-			rev.Get()
-			return composer.Options{
+		ui.DynamicOn(enabled.Get, func(en bool) {
+			composer.Composer(state, composer.Options{
 				SubmitShortcut: composer.SubmitEnter,
-				Orchestration:  composer.OrchestrationOptions{Enabled: enabled},
+				Orchestration:  composer.OrchestrationOptions{Enabled: en},
 				OnSubmit:       func(ev composer.SubmitEvent) { sent = append(sent, ev.Text) },
-			}
-		}})
+			})
+		})
 	}, 720, 480)
 	tt.SetLocale("en")
 	for _, key := range []ui.Key{ui.KeyEnter, ui.KeyEscape} {
 		state.ClearOrchestration()
 		block := state.EnqueueBlock("queued", nil, nil)
-		enabled = true
-		rev.Set(rev.Peek() + 1)
+		enabled.Set(true)
 		state.ReplaceDraft("ordinary draft")
 		tt.Frame()
 		if !state.CheckoutBlock(block.ID) {
 			t.Fatal("checkout failed")
 		}
 		state.ReplaceDraft("edited")
-		enabled = false
-		rev.Set(rev.Peek() + 1)
+		enabled.Set(false)
 		tt.Frame()
 		click(t, tt, "Message composer")
 		tt.Key(0, key)
@@ -959,16 +962,17 @@ func TestQueuePresentationEndsWhenRailBecomesUnavailable(t *testing.T) {
 			tt := newTester(t, func() {
 				ui.Column().Hidden(func() bool { return unavailable.Get() && mode == "hidden route" }).
 					Disabled(func() bool { return unavailable.Get() && mode == "disabled ancestor" }).Children(func() {
-					composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options {
-						unavailable.Get()
-						return composer.Options{
+					ui.DynamicOn(func() bool {
+						return !(unavailable.Get() && (mode == "queue disabled" || mode == "filtered queue disabled"))
+					}, func(en bool) {
+						composer.Composer(state, composer.Options{
 							TopTray: func() { ui.Text("Top tray") },
 							Orchestration: composer.OrchestrationOptions{
-								Enabled:        !(unavailable.Get() && (mode == "queue disabled" || mode == "filtered queue disabled")),
+								Enabled:        en,
 								HideBatchCards: mode == "filtered queue disabled",
 							},
-						}
-					}})
+						})
+					})
 				})
 			}, 760, 480)
 			tt.SetLocale("en")
@@ -1034,18 +1038,17 @@ func TestQueueOverviewClosesWhenMutationBecomesUnavailable(t *testing.T) {
 				parent := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End)).
 					Disabled(func() bool { return unavailable.Get() && mode == "disabled ancestor" })
 				parent.Children(func() {
-					composer.Composer(&state, composer.Options{OptionsFunc: func() composer.Options {
-						unavailable.Get()
-						return composer.Options{
-							Disabled: unavailable.Get() && mode == "disabled",
-							ReadOnly: unavailable.Get() && mode == "read-only",
-							Orchestration: composer.OrchestrationOptions{
-								Enabled:  true,
-								OnChange: func() { changes++ },
-								OnReject: func(string) { rejects++ },
-							},
-						}
-					}})
+					comp := composer.Composer(&state, composer.Options{
+						ReadOnly: func() bool { return unavailable.Get() && mode == "read-only" },
+						Orchestration: composer.OrchestrationOptions{
+							Enabled:  true,
+							OnChange: func() { changes++ },
+							OnReject: func(string) { rejects++ },
+						},
+					})
+					if mode == "disabled" {
+						comp.Disabled(unavailable)
+					}
 				})
 				if mode == "late disabled ancestor" {
 					parent.Disabled(unavailable)
@@ -1122,11 +1125,12 @@ func TestQueueReorderRTL(t *testing.T) {
 			changes := 0
 			tt := newComposerTester(t, 850, 480, false, func() {
 				ui.Column().Style(s.Width(s.Fill)).Style(s.Pose(s.Transform{ScaleX: .9, ScaleY: .9})).Children(func() {
-					composer.Composer(&state, composer.Options{
-						ReduceMotion: true,
-						Orchestration: composer.OrchestrationOptions{
-							Enabled: true, OnChange: func() { changes++ },
-						},
+					withReducedMotion(func() {
+						composer.Composer(&state, composer.Options{
+							Orchestration: composer.OrchestrationOptions{
+								Enabled: true, OnChange: func() { changes++ },
+							},
+						})
 					})
 				})
 			})
@@ -1193,19 +1197,23 @@ func TestQueueDragRetiresWhenComposerBecomesUnavailable(t *testing.T) {
 			tt := newComposerTester(t, 760, 480, false, func() {
 				ui.Column().Style(s.Width(s.Fill)).Disabled(func() bool { return unavailable.Get() && mode == "disabled ancestor" }).
 					Hidden(func() bool { return unavailable.Get() && mode == "hidden route" }).Children(func() {
-					composer.Composer(&state, composer.Options{OptionsFunc: func() composer.Options {
-						unavailable.Get()
-						return composer.Options{
-							Disabled:     unavailable.Get() && mode == "disabled",
-							ReadOnly:     unavailable.Get() && mode == "read only",
-							ReduceMotion: true,
-							Orchestration: composer.OrchestrationOptions{
-								Enabled:  !(unavailable.Get() && mode == "rail disabled"),
-								OnChange: func() { changes++ },
-								OnReject: func(string) { rejects++ },
-							},
-						}
-					}})
+					withReducedMotion(func() {
+						ui.DynamicOn(func() bool {
+							return !(unavailable.Get() && mode == "rail disabled")
+						}, func(en bool) {
+							comp := composer.Composer(&state, composer.Options{
+								ReadOnly: func() bool { return unavailable.Get() && mode == "read only" },
+								Orchestration: composer.OrchestrationOptions{
+									Enabled:  en,
+									OnChange: func() { changes++ },
+									OnReject: func(string) { rejects++ },
+								},
+							})
+							if mode == "disabled" {
+								comp.Disabled(unavailable)
+							}
+						})
+					})
 				})
 			})
 			first, ok := tt.AccessByRole(ui.RoleGroup, "#1 alpha")
@@ -1251,12 +1259,14 @@ func TestQueueDragRetiresWhenComposerBecomesUnavailable(t *testing.T) {
 }
 
 func TestInstanceReducedQueueTracksPointer(t *testing.T) {
-	reduced := true
+	reduced := ui.NewSignal(true)
 	var state composer.State
 	state.EnqueueBlock("alpha", nil, nil)
 	state.EnqueueBlock("beta", nil, nil)
 	tt := newComposerTester(t, 760, 480, false, func() {
-		composer.Composer(&state, composer.Options{ReduceMotion: reduced, Orchestration: composer.OrchestrationOptions{Enabled: true}})
+		theme.WithReducedMotion(reduced, func() {
+			composer.Composer(&state, composer.Options{Orchestration: composer.OrchestrationOptions{Enabled: true}})
+		})
 	})
 	tt.SetPreferences(ui.Preferences{ReduceMotion: false})
 	bounds := func() ui.Rect {
@@ -1269,13 +1279,13 @@ func TestInstanceReducedQueueTracksPointer(t *testing.T) {
 	b := bounds()
 	x, y := b.X+b.W/2, b.Y+b.H/2
 	for _, end := range []string{"escape", "cancel", "release", "toggle"} {
-		reduced = end != "toggle"
+		reduced.Set(end != "toggle")
 		tt.Frame()
 		tt.Press(ui.Point{X: x, Y: y}, 0)
 		for _, dx := range []float32{12, 30, 18} {
 			tt.MoveTo(ui.Point{X: x + dx, Y: y})
-			if !reduced {
-				reduced = true
+			if !reduced.Peek() {
+				reduced.Set(true)
 				tt.Frame()
 			}
 			if got := bounds().X - b.X; math.Abs(float64(got-dx)) > 1 {
@@ -1316,13 +1326,12 @@ func TestOrchestrationSummaryThreeDigitFitsWithoutEllipsis(t *testing.T) {
 					s.FontWeight(500),
 					s.FontFeatures("tnum")), 0).Width
 				composer.Composer(state, composer.Options{
-					ReduceMotion: true,
 					Orchestration: composer.OrchestrationOptions{
 						Enabled:   true,
 						Placement: composer.OrchestrationInsideCardTop,
 					},
 				})
-			}, 760, 320)
+			}, 760, 320, testkit.WithReduceMotion(true))
 			tt.SetLocale(tc.locale)
 			tt.Frame()
 			tt.Frame()

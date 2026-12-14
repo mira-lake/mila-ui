@@ -34,13 +34,10 @@ func TestFileViewRetainsSeparateTabDrafts(t *testing.T) {
 			prefs := threadpanel.FilesPrefs{}
 			content := func(state *threadpanel.FileViewState) func() {
 				return func() {
-					threadpanel.FileView(state, nil, threadpanel.FileViewOptions{RetainOnUnmount: true,
-						Snapshot: func() (*threadpanel.FileDocument, threadpanel.FileViewOptions) {
-							return source.Get(), threadpanel.FileViewOptions{
-								Prefs:  &prefs,
-								OnSave: func(string, string) { t.Fatal("switching tabs saved a draft") },
-							}
-						},
+					threadpanel.FileView(state, source, threadpanel.FileViewOptions{
+						RetainOnUnmount: true,
+						Prefs:           &prefs,
+						OnSave:          func(string, string) { t.Fatal("switching tabs saved a draft") },
 					})
 				}
 			}
@@ -89,15 +86,12 @@ func TestFileViewDefaultUnmountDiscardsDraft(t *testing.T) {
 			var state threadpanel.FileViewState
 			show := ui.NewSignal(true)
 			doc := &threadpanel.FileDocument{Path: path, Revision: "1", Content: "original"}
+			docSig := ui.NewSignal(doc)
 			tt := panelTester(t, func() {
 				ui.Show(show.Get, func() {
-					threadpanel.FileView(&state, nil, threadpanel.FileViewOptions{
-						Snapshot: func() (*threadpanel.FileDocument, threadpanel.FileViewOptions) {
-							return doc, threadpanel.FileViewOptions{RetainOnUnmount: true, ReduceMotion: true}
-						},
-					})
+					threadpanel.FileView(&state, docSig, threadpanel.FileViewOptions{})
 				})
-			}, 720, 420)
+			}, 720, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.Frame()
 			tt.ClickAt(ui.Point{X: 163, Y: 100})
 			tt.Type("transient")
@@ -128,23 +122,18 @@ func TestFileViewRetainedUnmountReleasesHost(t *testing.T) {
 			prefs := threadpanel.FilesPrefs{AutoSave: true}
 			var changes, saves []string
 			owner := "first"
-			reads := 0
 			tt := panelTester(t, func() {
 				ui.Show(show.Get, func() {
 					id := owner
-					threadpanel.FileView(&state, nil, threadpanel.FileViewOptions{
+					threadpanel.FileView(&state, source, threadpanel.FileViewOptions{
 						RetainOnUnmount: true,
-						Snapshot: func() (*threadpanel.FileDocument, threadpanel.FileViewOptions) {
-							reads++
-							return source.Get(), threadpanel.FileViewOptions{
-								Prefs: &prefs, RootPath: root.Get(), ReduceMotion: true,
-								OnChange: func(p, text string) { changes = append(changes, id+" "+p+" "+text) },
-								OnSave:   func(p, text string) { saves = append(saves, id+" "+p+" "+text) },
-							}
-						},
+						Prefs:           &prefs,
+						RootPath:        root.Get,
+						OnChange:        func(p, text string) { changes = append(changes, id+" "+p+" "+text) },
+						OnSave:          func(p, text string) { saves = append(saves, id+" "+p+" "+text) },
 					})
 				})
-			}, 720, 420)
+			}, 720, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.Frame()
 			point := ui.Point{X: 163, Y: 100}
 			tt.ClickAt(point)
@@ -160,12 +149,11 @@ func TestFileViewRetainedUnmountReleasesHost(t *testing.T) {
 			if tt.Timers() != 0 || state.Code.Focused() || state.ImageViewer.IsOpen() {
 				t.Fatalf("resources left on unmount, timers %d", tt.Timers())
 			}
-			before := reads
 			source.Notify()
 			tt.Type("stale")
 			tt.Advance(2 * time.Second)
-			if reads != before || len(changes) != 1 || len(saves) != 0 || tt.FrameRequested() {
-				t.Fatalf("retired delivery reads=%d changes=%v saves=%v requested=%t", reads-before, changes, saves, tt.FrameRequested())
+			if len(changes) != 1 || len(saves) != 0 || tt.FrameRequested() {
+				t.Fatalf("retired delivery changes=%v saves=%v requested=%t", changes, saves, tt.FrameRequested())
 			}
 			owner = "second"
 			show.Set(true)
@@ -229,15 +217,16 @@ func TestFileViewRetainedPreedit(t *testing.T) {
 			show := ui.NewSignal(true)
 			var changes, saves []string
 			doc := &threadpanel.FileDocument{Path: path, Revision: "1", Content: "start"}
+			docSig := ui.NewSignal(doc)
 			tt := panelTester(t, func() {
 				ui.Show(show.Get, func() {
-					threadpanel.FileView(&state, doc, threadpanel.FileViewOptions{
-						RetainOnUnmount: true, ReduceMotion: true,
-						OnChange: func(_, text string) { changes = append(changes, text) },
-						OnSave:   func(_, text string) { saves = append(saves, text) },
+					threadpanel.FileView(&state, docSig, threadpanel.FileViewOptions{
+						RetainOnUnmount: true,
+						OnChange:        func(_, text string) { changes = append(changes, text) },
+						OnSave:          func(_, text string) { saves = append(saves, text) },
 					})
 				})
-			}, 720, 420)
+			}, 720, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.Frame()
 			point := ui.Point{X: 163, Y: 100}
 			tt.ClickAt(point)
@@ -288,14 +277,13 @@ func TestFileViewRetainedSourceAndOverlays(t *testing.T) {
 	prefs := threadpanel.FilesPrefs{AutoSave: true}
 	tt := panelTester(t, func() {
 		ui.Show(show.Get, func() {
-			threadpanel.FileView(&state, nil, threadpanel.FileViewOptions{
+			threadpanel.FileView(&state, source, threadpanel.FileViewOptions{
 				RetainOnUnmount: true,
-				Snapshot: func() (*threadpanel.FileDocument, threadpanel.FileViewOptions) {
-					return source.Get(), threadpanel.FileViewOptions{Prefs: &prefs, ReduceMotion: true, OnSave: func(p, _ string) { t.Fatalf("retired draft saved to %s", p) }}
-				},
+				Prefs:           &prefs,
+				OnSave:          func(p, _ string) { t.Fatalf("retired draft saved to %s", p) },
 			})
 		})
-	}, 760, 540)
+	}, 760, 540, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
 	first := state.Code.Buffer
@@ -347,11 +335,12 @@ func TestFileViewImageAcceptsFirstClickAfterMount(t *testing.T) {
 	var state threadpanel.FileViewState
 	show := ui.NewSignal(false)
 	doc := threadpanel.FileDocument{Path: "diagram.svg", Image: icons.Image()}
+	docSig := ui.NewSignal(&doc)
 	tt := panelTester(t, func() {
 		ui.Show(show.Get, func() {
-			threadpanel.FileView(&state, &doc, threadpanel.FileViewOptions{ReduceMotion: true})
+			threadpanel.FileView(&state, docSig, threadpanel.FileViewOptions{})
 		})
-	}, 960, 680)
+	}, 960, 680, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	show.Set(true)
 	tt.Frame()
@@ -380,9 +369,7 @@ func TestFileViewRestoresDraftOnce(t *testing.T) {
 			draft := "unfinished"
 			doc := ui.NewSignal(&threadpanel.FileDocument{Path: path, Revision: "1", Content: "saved", Draft: &draft})
 			tt := panelTester(t, func() {
-				threadpanel.FileView(&state, nil, threadpanel.FileViewOptions{Snapshot: func() (*threadpanel.FileDocument, threadpanel.FileViewOptions) {
-					return doc.Get(), threadpanel.FileViewOptions{}
-				}})
+				threadpanel.FileView(&state, doc, threadpanel.FileViewOptions{})
 			}, 820, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.Frame()
 			if fileViewText(&state, path) != draft {

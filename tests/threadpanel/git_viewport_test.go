@@ -18,8 +18,8 @@ func TestGitViewportFollowsMessageHeight(t *testing.T) {
 		})
 	}
 	tt := newGitPanelTester(t, theme.AppearanceLight, "en", 420, 740, func() {
-		threadpanel.GitPanel(&state, data, threadpanel.GitOptions{
-			Width: 420, FitViewport: true, ReduceMotion: true,
+		threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{
+			Width: 420, FitViewport: true,
 			ValidateCommitMessage: func(text string) string {
 				if text == "" {
 					return ""
@@ -69,14 +69,11 @@ func TestGitViewportFollowsMessageHeight(t *testing.T) {
 func TestGitViewportResizePreservesEditorHistory(t *testing.T) {
 	var state threadpanel.GitState
 	data := sampleGitData()
-	reads := 0
+	builds := 0
+	dataSig := ui.NewSignal(&data)
 	tt := newGitPanelTester(t, theme.AppearanceLight, "en", 420, 740, func() {
-		threadpanel.GitPanel(&state, threadpanel.GitData{}, threadpanel.GitOptions{
-			Snapshot: func() (threadpanel.GitData, threadpanel.GitOptions) {
-				reads++
-				return data, threadpanel.GitOptions{Width: 420, FitViewport: true, ReduceMotion: true}
-			},
-		})
+		builds++
+		threadpanel.GitPanel(&state, dataSig, threadpanel.GitOptions{Width: 420, FitViewport: true})
 	})
 	field, ok := tt.AccessByRole(ui.RoleTextField, "Commit message")
 	if !ok {
@@ -88,7 +85,7 @@ func TestGitViewportResizePreservesEditorHistory(t *testing.T) {
 	if state.CommitMessage != "draft" || !tt.Focused("Commit message") {
 		t.Fatal("draft was not entered")
 	}
-	before := reads
+	before := builds
 	for _, h := range []float32{840, 740} {
 		tt.Resize(420, h)
 		tt.Frame()
@@ -97,8 +94,8 @@ func TestGitViewportResizePreservesEditorHistory(t *testing.T) {
 			t.Fatalf("height %.0f lost the focused draft", h)
 		}
 	}
-	if reads != before {
-		t.Errorf("resize sampled the host %d extra times", reads-before)
+	if builds != before {
+		t.Errorf("resize rebuilt the panel %d extra times", builds-before)
 	}
 	tt.Key(ui.Cmd, ui.KeyZ)
 	if state.CommitMessage != "" {

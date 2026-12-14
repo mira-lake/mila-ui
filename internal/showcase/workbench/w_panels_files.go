@@ -134,6 +134,7 @@ func (p *c1PanelsState) openFile(filePath string) bool {
 		p.openFiles = append(p.openFiles, filePath)
 	}
 	p.activeFilePath = filePath
+	p.filesChanged()
 	return true
 }
 
@@ -142,21 +143,25 @@ func (p *c1PanelsState) closeFile(filePath string) {
 	if idx < 0 {
 		if p.activeFilePath == filePath {
 			p.activeFilePath = ""
+			p.filesChanged()
 		}
 		return
 	}
 	p.openFiles = slices.Delete(p.openFiles, idx, idx+1)
 	if p.activeFilePath != filePath {
+		p.filesChanged()
 		return
 	}
 	if len(p.openFiles) == 0 {
 		p.activeFilePath = ""
+		p.filesChanged()
 		return
 	}
 	if idx >= len(p.openFiles) {
 		idx = len(p.openFiles) - 1
 	}
 	p.activeFilePath = p.openFiles[idx]
+	p.filesChanged()
 }
 
 func (p *c1PanelsState) closeFiles(paths []string) {
@@ -182,16 +187,19 @@ func (p *c1PanelsState) closeFiles(paths []string) {
 	}
 	p.openFiles = kept
 	if !activeDropped {
+		p.filesChanged()
 		return
 	}
 	if len(kept) == 0 {
 		p.activeFilePath = ""
+		p.filesChanged()
 		return
 	}
 	if nextIdx < 0 || nextIdx >= len(kept) {
 		nextIdx = len(kept) - 1
 	}
 	p.activeFilePath = kept[nextIdx]
+	p.filesChanged()
 }
 
 func (p *c1PanelsState) filePaths() []string {
@@ -299,6 +307,7 @@ func (p *c1PanelsState) saveFile(filePath, content string) {
 		p.rebuildFilesTree()
 	}
 	if treeChanged || p.activeFilePath == filePath {
+		p.filesChanged()
 		p.filesPanel.Refresh()
 	}
 }

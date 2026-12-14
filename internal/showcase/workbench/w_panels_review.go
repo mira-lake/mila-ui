@@ -33,7 +33,10 @@ func (p *c1PanelsState) setFileStaged(path string, staged bool) {
 }
 
 func (p *c1PanelsState) discardFile(path string) {
-	kept := p.changeFiles[:0]
+	if p.changesScope != threadpanel.ChangeScopeUncommitted {
+		return
+	}
+	kept := make([]threadpanel.ChangeFile, 0, len(p.changeFiles))
 	for _, f := range p.changeFiles {
 		if f.Path != path {
 			kept = append(kept, f)
@@ -43,6 +46,29 @@ func (p *c1PanelsState) discardFile(path string) {
 	if p.changes.SelectedPath == path {
 		p.changes.SelectedPath = ""
 	}
+}
+
+func (p *c1PanelsState) discardFileMatching(path, revision string, staged bool) bool {
+	if p.changesScope != threadpanel.ChangeScopeUncommitted {
+		return false
+	}
+	removed := false
+	kept := make([]threadpanel.ChangeFile, 0, len(p.changeFiles))
+	for _, f := range p.changeFiles {
+		if !removed && f.Path == path && f.Revision == revision && f.Staged == staged {
+			removed = true
+			continue
+		}
+		kept = append(kept, f)
+	}
+	if !removed {
+		return false
+	}
+	p.changeFiles = kept
+	if p.changes.SelectedPath == path {
+		p.changes.SelectedPath = ""
+	}
+	return true
 }
 
 func (p *c1PanelsState) commitChangeFiles(locale, sha string) []threadpanel.ChangeFile {

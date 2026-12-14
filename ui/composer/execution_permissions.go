@@ -7,23 +7,20 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func renderExecutionPermissions(o ExecutionOptions, useSegments bool) {
-	permLabel := i18n.Text("composerPermissionLabel", nil)
-	permID := ui.NewSignal(o.PermissionID)
+func renderExecutionPermissions(eb *execBinding, perms []ExecutionPermission, selectedID string, useSegments bool) {
+	permLabel := i18n.TextFor(i18n.ResolveLocaleIn(eb.ctx), "composerPermissionLabel", nil)
+	hostDisabled := eb.disabled()
+	permID := ui.NewSignal(selectedID)
 	// A native change is a request. Only the host can publish a new permission.
 	request := func(id string) {
-		permID.Set(o.PermissionID)
-		if o.OnPermissionChange != nil {
-			o.OnPermissionChange(id)
-		}
+		permID.Set(selectedID)
+		eb.firePermission(id)
 	}
 
 	ui.Column().Key("exec-perm-section").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(7)).Children(func() {
@@ -32,8 +29,8 @@ func renderExecutionPermissions(o ExecutionOptions, useSegments bool) {
 
 		// Up to 3 permissions on desktop: sleek single-row segmented bar.
 		if useSegments {
-			segOpts := make([]segmented.SegmentOption, 0, len(o.Permissions))
-			for _, p := range o.Permissions {
+			segOpts := make([]segmented.SegmentOption, 0, len(perms))
+			for _, p := range perms {
 				lbl := p.ShortLabel
 				if lbl == "" {
 					lbl = p.Label
@@ -47,38 +44,30 @@ func renderExecutionPermissions(o ExecutionOptions, useSegments bool) {
 				})
 			}
 
-			c := ui.Current()
-			buildSeg := func() {
-				segmented.Segmented(permID, segOpts, segmented.Options{
-					Label:    i18n.Live(c, "composerPermissionLabel"),
-					Size:     button.Small,
-					Block:    true,
-					OnChange: request,
-				}).Disabled(o.Disabled)
-			}
-			if o.ReduceMotion {
-				theme.WithReducedMotion(readers.FlagOf(prop.True), buildSeg).Style(s.Width(s.Fill), s.MinWidth(0))
-			} else {
-				buildSeg()
-			}
+			segmented.Segmented(permID, segOpts, segmented.Options{
+				Label:    i18n.Live(eb.ctx, "composerPermissionLabel"),
+				Size:     button.Small,
+				Block:    true,
+				OnChange: request,
+			}).Disabled(hostDisabled)
 			return
 		}
 
 		// 4+ permissions (e.g. Read-only / Ask / Auto Review / Full Access) or narrow width:
 		// crisp 2-column radio tile grid so full names never truncate or wrap awkwardly.
 		ui.RadioGroup(func() {
-			for i := 0; i < len(o.Permissions); i += 2 {
+			for i := 0; i < len(perms); i += 2 {
 				ui.Row().Key(fmt.Sprintf("perm-row-%d", i/2)).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
-					renderExecutionPermTile(permID, o.Permissions[i], o.Disabled, request)
-					if i+1 < len(o.Permissions) {
-						renderExecutionPermTile(permID, o.Permissions[i+1], o.Disabled, request)
+					renderExecutionPermTile(permID, perms[i], hostDisabled, request)
+					if i+1 < len(perms) {
+						renderExecutionPermTile(permID, perms[i+1], hostDisabled, request)
 					} else {
 						ui.Box().Style(s.Grow(1), s.MinWidth(0)).AccessHidden(true)
 					}
 				})
 			}
 		}).Label(permLabel).Style(s.Direction(s.Vertical), s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).
-			Disabled(o.Disabled).DimDisabled(false)
+			Disabled(hostDisabled).DimDisabled(false)
 	})
 }
 
@@ -104,8 +93,7 @@ func renderExecutionPermTile(selected *ui.Signal[string], p ExecutionPermission,
 	} else if !active {
 		tile.Style(s.Cursor(s.CursorPointer))
 	}
-	tile.Style(s.BorderWidth(1), s.Dynamic(func() s.Attr {
-		tok := tokens.Get()
+	tile.Style(s.BorderWidth(1), theme.Style(func(tok *theme.Tokens) s.Attr {
 		bg, border, fg := tok.Surface.Base, tok.Border.Control, tok.Text.Muted
 		var hover s.Attr
 		if active {

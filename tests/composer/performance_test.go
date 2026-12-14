@@ -5,10 +5,12 @@ import (
 	"strings"
 	"testing"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func BenchmarkPastedSnippetPreview(b *testing.B) {
@@ -79,15 +81,16 @@ func BenchmarkDraftSlotSwitchSizes(b *testing.B) {
 		}()
 		changes := 0
 		tt := newComposerTester(b, 640, 360, false, func() {
-			composer.Composer(&s, composer.Options{
-				ReduceMotion: true,
-				Attachments: composer.AttachmentOptions{
-					Enabled: true,
-					Files:   files,
-					Dropzone: dropzone.Options{
-						OnChange: func([]dropzone.ItemSummary) { changes++ },
+			withReducedMotion(func() {
+				composer.Composer(&s, composer.Options{
+					Attachments: composer.AttachmentOptions{
+						Enabled: prop.True,
+						Files:   files,
+						Dropzone: dropzone.Options{
+							OnChange: func([]dropzone.ItemSummary) { changes++ },
+						},
 					},
-				},
+				})
 			})
 		})
 		for slot := range 2 {
@@ -137,7 +140,7 @@ func BenchmarkHiddenCollections(b *testing.B) {
 		b.Run(mode, func(b *testing.B) {
 			var s composer.State
 			defer s.Close()
-			o := composer.Options{ReduceMotion: true}
+			o := composer.Options{}
 			const count = 240
 			if mode == "collapsed-files" {
 				files := dropzone.NewState()
@@ -147,7 +150,7 @@ func BenchmarkHiddenCollections(b *testing.B) {
 					items[i] = dropzone.Item{ID: fmt.Sprint(i), Name: fmt.Sprintf("item-%d.txt", i)}
 				}
 				files.Replace(items)
-				o.Attachments = composer.AttachmentOptions{Enabled: true, Files: files}
+				o.Attachments = composer.AttachmentOptions{Enabled: prop.True, Files: files}
 				o.Dock.DefaultCollapsed = true
 			} else {
 				o.Orchestration.HideBatchCards = true
@@ -155,7 +158,7 @@ func BenchmarkHiddenCollections(b *testing.B) {
 					s.EnqueueBlock(fmt.Sprint(i), nil, nil)
 				}
 			}
-			tt := newComposerTester(b, 680, 500, false, func() { composer.Composer(&s, o) })
+			tt := newComposerTester(b, 680, 500, false, func() { withReducedMotion(func() { composer.Composer(&s, o) }) })
 			b.ReportAllocs()
 			for b.Loop() {
 				tt.Frame()
@@ -175,9 +178,9 @@ func BenchmarkInlinePillViewportResize(b *testing.B) {
 	s.ReplaceDraftWithReferences(strings.TrimSuffix(strings.Repeat("@x\n", count), "\n"), refs)
 	width := ui.NewSignal(float32(560))
 	tt := newComposerTester(b, 680, 500, false, func() {
-		composer.Composer(&s, composer.Options{OptionsFunc: func() composer.Options {
-			return composer.Options{MaxLines: 3, ReduceMotion: true, MaxWidth: width.Get()}
-		}})
+		withReducedMotion(func() {
+			composer.Composer(&s, composer.Options{MaxLines: 3}).Style(st.MaxWidth(width.Get))
+		})
 	})
 	resize := func() {
 		width.Set(1110 - width.Peek())
@@ -199,19 +202,21 @@ func BenchmarkStaticDirectoryRefresh(b *testing.B) {
 		b.Run(fmt.Sprint(count), func(b *testing.B) {
 			var s composer.State
 			defer s.Close()
-			o := composer.Options{ReduceMotion: true}
+			o := composer.Options{}
 			items := make([]composer.CompletionItem, count)
 			for i := range items {
 				label := fmt.Sprintf("FiLe-%04d.Go", (i*727)%count)
 				items[i] = composer.CompletionItem{ID: fmt.Sprint(i), Trigger: composer.TriggerMention, Label: label, ShortToken: "src/" + label, Category: "file"}
 			}
-			o.Completion.Items = items
 			rev := ui.NewSignal(0)
+			o.Completion.Items = func() []composer.CompletionItem {
+				rev.Get()
+				return items
+			}
 			tt := newComposerTester(b, 680, 500, false, func() {
-				composer.Composer(&s, composer.Options{OptionsFunc: func() composer.Options {
-					rev.Get()
-					return o
-				}})
+				withReducedMotion(func() {
+					composer.Composer(&s, o)
+				})
 			})
 			if err := tt.Click("Message composer"); err != nil {
 				b.Fatal(err)
@@ -254,7 +259,9 @@ func TestComposerWrapsEditedParagraphAtFinalWidth(t *testing.T) {
 	defer s.Close()
 	base := attachmentDraft(&s, count)
 	tt := newComposerTester(t, 680, 500, false, func() {
-		composer.Composer(&s, composer.Options{ReduceMotion: true})
+		withReducedMotion(func() {
+			composer.Composer(&s, composer.Options{})
+		})
 	})
 	tt.Frame()
 	initial, ok := tt.Find("Message composer")
@@ -291,7 +298,7 @@ func BenchmarkSurvivingAttachmentAnchors(b *testing.B) {
 	var s composer.State
 	defer s.Close()
 	base := attachmentDraft(&s, count)
-	tt := newComposerTester(b, 680, 500, false, func() { composer.Composer(&s, composer.Options{ReduceMotion: true}) })
+	tt := newComposerTester(b, 680, 500, false, func() { withReducedMotion(func() { composer.Composer(&s, composer.Options{}) }) })
 	forms := [2]string{base + "a", base + "b"}
 	i := 0
 	b.ReportAllocs()
@@ -326,8 +333,8 @@ func BenchmarkInlinePillPureScroll(b *testing.B) {
 				refs[i] = composer.Reference{ID: fmt.Sprint(i), Trigger: composer.TriggerMention, Token: "@x", RuneStart: i * 3, RuneEnd: i*3 + 2}
 			}
 			s.ReplaceDraftWithReferences(strings.Repeat("@x ", count), refs)
-			o := composer.Options{MaxLines: 4, ReduceMotion: true, MaxWidth: 420}
-			tt := newComposerTester(b, 680, 500, false, func() { composer.Composer(&s, o) })
+			o := composer.Options{MaxLines: 4, MaxWidth: 420}
+			tt := newComposerTester(b, 680, 500, false, func() { withReducedMotion(func() { composer.Composer(&s, o) }) })
 			ed, ok := tt.Find("Message composer")
 			if !ok {
 				b.Fatal("missing editor")

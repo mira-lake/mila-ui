@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -128,9 +129,9 @@ func (k VariantCycleKey) matches(tk ui.TextKey) bool {
 // prefix and entity variant suffix. Trigger, category and variant filters still apply.
 // Instant selection with nil OnCommand does not fall back to OnSubmit.
 type CompletionOptions struct {
-	Items      []CompletionItem
+	Items      func() []CompletionItem
 	Query      func(TriggerKind, string) []CompletionItem
-	Categories []CompletionCategory
+	Categories func() []CompletionCategory
 	// CategoryPrefixes replaces the default '#' category prefixes when non-empty.
 	CategoryPrefixes map[string]string
 	// MentionCategoryPrefixes replaces the default '@' prefixes f: (file) and d: (folder) when non-empty.
@@ -147,9 +148,9 @@ type CompletionOptions struct {
 	// paths) in editor text instead of compact leaf names. By default (false),
 	// path-like '@' mentions and '$' skills show their shortest unambiguous name
 	// inline while Reference.FullToken and Reference.Meta keep the full target.
-	DisableShortRefs bool
-	Loading          bool
-	EmptyText        string
+	DisableShortRefs prop.Bool
+	Loading          prop.Bool
+	EmptyText        prop.Text
 	MaxVisible       int
 	VariantCycleKey  VariantCycleKey
 	OnCommand        func(item CompletionItem, args string)
@@ -204,15 +205,15 @@ func fromCoreTriggerKind(kind composercore.TriggerKind) TriggerKind {
 	}
 }
 
-func completionConfigured(opts CompletionOptions) bool {
-	return len(opts.Items) > 0 || opts.Query != nil || opts.Loading
+func completionConfigured(o resolvedOptions) bool {
+	return len(o.compItems) > 0 || o.Completion.Query != nil || o.compLoading
 }
 
-func hasItemsForTrigger(opts CompletionOptions, kind TriggerKind) bool {
-	if opts.Query != nil || opts.Loading {
+func hasItemsForTrigger(o resolvedOptions, kind TriggerKind) bool {
+	if o.Completion.Query != nil || o.compLoading {
 		return true
 	}
-	for _, item := range opts.Items {
+	for _, item := range o.compItems {
 		if item.Trigger == "" || item.Trigger == kind {
 			return true
 		}
@@ -220,15 +221,15 @@ func hasItemsForTrigger(opts CompletionOptions, kind TriggerKind) bool {
 	return false
 }
 
-func resolveCompletionSession(state *State, o Options, selStart, selEnd int, composing, editorFocused bool) completionSession {
-	configured := completionConfigured(o.Completion)
+func resolveCompletionSession(state *State, o resolvedOptions, selStart, selEnd int, composing, editorFocused bool) completionSession {
+	configured := completionConfigured(o)
 	if state != nil && state.comp.rankCache.sourceValid &&
-		(!configured || o.Completion.Query != nil || (len(o.Completion.Items) == 0 && len(state.comp.rankCache.sourceItems) > 0)) {
+		(!configured || o.Completion.Query != nil || (len(o.compItems) == 0 && len(state.comp.rankCache.sourceItems) > 0)) {
 		state.comp.rankCache.clear()
 	}
-	if state == nil || o.Disabled || o.ReadOnly || (composing && !state.comp.completionOpen) || !editorFocused || !configured {
+	if state == nil || o.disabled || o.readOnly || (composing && !state.comp.completionOpen) || !editorFocused || !configured {
 		if state != nil {
-			if state.comp.chooserKind != "" && (state.comp.completionWasOpen || o.Disabled || o.ReadOnly) {
+			if state.comp.chooserKind != "" && (state.comp.completionWasOpen || o.disabled || o.readOnly) {
 				state.resetCompletionPopup()
 			}
 			state.comp.completionOpen = false
@@ -290,16 +291,16 @@ func resolveCompletionSession(state *State, o Options, selStart, selEnd int, com
 		return completionSession{}
 	}
 
-	return resolveTriggerSession(state, o.Completion, trig)
+	return resolveTriggerSession(state, o, trig)
 }
 
-func resolveTriggerSession(state *State, opts CompletionOptions, trig composercore.ActiveTrigger) completionSession {
+func resolveTriggerSession(state *State, o resolvedOptions, trig composercore.ActiveTrigger) completionSession {
 	if trig.Explicit {
 		// The chooser searches literal filter text independently of the draft.
 		trig.RawQuery, trig.Query = state.comp.chooserQuery, state.comp.chooserQuery
 	}
 	pubKind := fromCoreTriggerKind(trig.Kind)
-	if !hasItemsForTrigger(opts, pubKind) {
+	if !hasItemsForTrigger(o, pubKind) {
 		if trig.Explicit {
 			state.resetCompletionPopup()
 		}
@@ -346,7 +347,7 @@ func resolveTriggerSession(state *State, opts CompletionOptions, trig composerco
 	}
 
 	session := completionSession{open: true, buildText: state.Text, trigger: trig, sig: sig}
-	session.matchItems(state, opts, pubKind)
+	session.matchItems(state, o, pubKind)
 	if trig.Explicit && (state.comp.chooserKind != pubKind || state.Text != session.buildText) {
 		if state.comp.chooserKind == pubKind && state.comp.chooserDraft == session.buildText {
 			state.resetCompletionPopup()
@@ -523,12 +524,12 @@ func commandHighlightLookup(items []CompletionItem, selected *CompletionItem) fu
 func renderLeadingCommandHint(
 
 	state *State,
-	o Options,
+	o resolvedOptions,
 	session completionSession,
 	tok theme.Tokens,
 	palette composerPalette,
 ) {
-	if session.open || state.Text == "" || !completionConfigured(o.Completion) {
+	if session.open || state.Text == "" || !completionConfigured(o) {
 		return
 	}
 	cmd, ok := composercore.DetectLeadingCommand(state.Text)
@@ -541,7 +542,7 @@ func renderLeadingCommandHint(
 	}
 
 	matches := func(name string) bool { return strings.EqualFold(name, cmd.Command) }
-	matched := matchCommandItem(state.ed.selectedCommand, o.Completion.Items, false, matches)
+	matched := matchCommandItem(state.ed.selectedCommand, o.compItems, false, matches)
 	if matched == nil && o.Completion.Query != nil {
 		items := o.Completion.Query(TriggerCommand, cmd.Command)
 		matched = matchCommandItem(nil, items, true, matches)

@@ -10,6 +10,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -113,8 +114,9 @@ func TestDockHidesCompletionReferencesByDefaultAndSupportsInlineCollapse(t *test
 		files.Close()
 	})
 
-	dockOpts := composer.DockOptions{}
-	disabled := false
+	showRefs := ui.NewSignal(false)
+	disableCollapse := ui.NewSignal(false)
+	disabled := ui.NewSignal(false)
 	hiddenRoute := ui.NewSignal(false)
 	var collapsedEvents []bool
 
@@ -123,41 +125,36 @@ func TestDockHidesCompletionReferencesByDefaultAndSupportsInlineCollapse(t *test
 		{ID: "beta-cfg", Trigger: composer.TriggerMention, Category: "file", Label: "config.go", ShortToken: "pkg/beta/config.go", Keywords: []string{"beta"}},
 	}
 
-	rev := ui.NewSignal(0)
 	tt := newTester(t, func() {
 		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
 		ui.Show(hiddenRoute.Get, func() {
 			ui.Text("Other screen")
 		}, func() {
-			dock := dockOpts
-			dock.OnCollapsedChange = func(collapsed bool) {
-				collapsedEvents = append(collapsedEvents, collapsed)
-			}
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
-				composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options {
-					rev.Get()
-					return composer.Options{
-						Disabled: disabled,
+				ui.DynamicOn(func() [2]bool { return [2]bool{showRefs.Get(), disableCollapse.Get()} }, func(cfg [2]bool) {
+					composer.Composer(state, composer.Options{
 						Toolbar: composer.ToolbarOptions{
-							Actions: []composer.ToolbarAction{
+							Actions: actionsVal([]composer.ToolbarAction{
 								{ID: "attach", Label: "Attach files"},
-							},
+							}),
 						},
 						Attachments: composer.AttachmentOptions{
-							Enabled: true,
+							Enabled: prop.True,
 							Files:   files,
 						},
 						Completion: composer.CompletionOptions{
-							Items: items,
+							Items: itemsVal(items),
 						},
-						Dock: func() composer.DockOptions {
-							newDock := dockOpts
-							newDock.OnCollapsedChange = dock.OnCollapsedChange
-							return newDock
-						}(),
-					}
-				}})
+						Dock: composer.DockOptions{
+							ShowReferences:  prop.Flag(cfg[0]),
+							DisableCollapse: cfg[1],
+							OnCollapsedChange: func(collapsed bool) {
+								collapsedEvents = append(collapsedEvents, collapsed)
+							},
+						},
+					}).Disabled(disabled)
+				})
 			})
 		})
 	}, 760, 480)
@@ -227,8 +224,7 @@ func TestDockHidesCompletionReferencesByDefaultAndSupportsInlineCollapse(t *test
 	}
 
 	// Enabling ShowReferences increases the collapsed count from 3 to 5.
-	dockOpts.ShowReferences = true
-	rev.Set(rev.Peek() + 1)
+	showRefs.Set(true)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Expand dock (5)"); !ok {
 		t.Fatalf("ShowReferences=true did not update collapsed count to 5; texts=%q", tt.Texts())
@@ -244,15 +240,13 @@ func TestDockHidesCompletionReferencesByDefaultAndSupportsInlineCollapse(t *test
 		t.Fatalf("removing colliding ref chip from dock did not shrink survivor: %q", state.Text)
 	}
 
-	// DefaultCollapsed syncs live; DisableCollapse hides toggle and forces chips visible.
-	dockOpts.DefaultCollapsed = true
-	rev.Set(rev.Peek() + 1)
+	// SetDockCollapsed syncs live; DisableCollapse hides toggle and forces chips visible.
+	state.SetDockCollapsed(true)
 	tt.Frame()
 	if !state.DockCollapsed {
-		t.Fatal("DefaultCollapsed=true did not collapse dock live")
+		t.Fatal("SetDockCollapsed(true) did not collapse dock live")
 	}
-	dockOpts.DisableCollapse = true
-	rev.Set(rev.Peek() + 1)
+	disableCollapse.Set(true)
 	tt.Frame()
 	if _, ok := tt.Find("Expand dock (4)"); ok {
 		t.Fatal("DisableCollapse should hide the collapse toggle")
@@ -262,13 +256,10 @@ func TestDockHidesCompletionReferencesByDefaultAndSupportsInlineCollapse(t *test
 	}
 
 	// Disabled composer must not toggle collapse on click; hidden route must not panic.
-	dockOpts.DisableCollapse = false
-	rev.Set(rev.Peek() + 1)
-	dockOpts.DefaultCollapsed = false
-	rev.Set(rev.Peek() + 1)
+	disableCollapse.Set(false)
+	state.SetDockCollapsed(false)
 	tt.Frame()
-	disabled = true
-	rev.Set(rev.Peek() + 1)
+	disabled.Set(true)
 	tt.Frame()
 	if rect, ok := tt.Find("Collapse dock"); ok {
 		tt.ClickAt(ui.Point{X: rect.X + rect.W/2, Y: rect.Y + rect.H/2})
@@ -277,8 +268,7 @@ func TestDockHidesCompletionReferencesByDefaultAndSupportsInlineCollapse(t *test
 	if state.DockCollapsed {
 		t.Fatal("disabled composer unexpectedly collapsed dock")
 	}
-	disabled = false
-	rev.Set(rev.Peek() + 1)
+	disabled.Set(false)
 	hiddenRoute.Set(true)
 	tt.Frame()
 	if !tt.HasText("Other screen") {
@@ -315,7 +305,7 @@ func TestInlinePillHoverTooltipAppearancesAndScroll(t *testing.T) {
 						TagTint:  tint,
 						MaxLines: 3,
 						Completion: composer.CompletionOptions{
-							Items: items,
+							Items: itemsVal(items),
 						},
 					})
 				})
@@ -451,9 +441,10 @@ func TestInlinePillBatchCopyUndoSlotSyncAndContextMenu(t *testing.T) {
 	// 1. Same-batch Cmd+A + Cmd+C, same-batch Left + Type, and two-ended batch edit
 	// around a surviving pill never leak synthetic NBSPs.
 	bf := newCompletionInputTest(t)
-	bf.opts.Completion.Items = []composer.CompletionItem{
+	bf.items = []composer.CompletionItem{
 		{ID: "file-a", Trigger: composer.TriggerMention, Category: "file", Label: "alpha.go", ShortToken: "pkg/alpha.go"},
 	}
+	bf.settings.Set(bf.settings.Peek() + 1)
 	bf.Frame()
 	click(t, bf.Harness, "Message composer")
 	bf.Type("甲 ")

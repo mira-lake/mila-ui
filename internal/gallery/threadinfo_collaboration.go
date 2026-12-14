@@ -21,6 +21,7 @@ type threadInfoCollaborationModel struct {
 	Subscriptions   map[string]threadpanel.CollabSubscription
 	Feedback        *ui.Signal[string]
 	changed         *ui.Signal[bool]
+	rev             *ui.Signal[uint64]
 	Now             time.Time
 	inited          bool
 }
@@ -42,6 +43,7 @@ func (m *threadInfoCollaborationModel) init() {
 	m.Feedback = ui.NewSignal("")
 	m.SimulateWaiting = ui.NewSignal(false)
 	m.changed = ui.NewSignal(false)
+	m.rev = ui.NewSignal(uint64(0))
 	m.Stopped = make(map[string]bool)
 	m.Subscriptions = make(map[string]threadpanel.CollabSubscription)
 }
@@ -54,6 +56,9 @@ func (m *threadInfoCollaborationModel) reset() {
 	m.setFilesOpen(true)
 	m.Feedback.Set("")
 	m.changed.Set(false)
+	if m.rev != nil {
+		m.rev.Set(m.rev.Peek() + 1)
+	}
 	m.State.Refresh()
 }
 
@@ -452,31 +457,45 @@ func renderThreadInfoCollaborationPanel(m *threadInfoCollaborationModel, availab
 	m.init()
 	locale := ui.Current().Locale
 	return threadInfoFrame(available, height, true, m.width, func(_ func() float32) {
-		threadpanel.CollaborationPanel(&m.State, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{
-			Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
-				return m.data(locale()), threadpanel.CollaborationOptions{
-					Prefs:         &m.Prefs,
-					OnPrefsChange: func(next threadpanel.CollaborationPrefs) { m.Prefs = next },
-					OnOpen:        func(id string) { m.Feedback.Set("open " + id) },
-					OnOpenInTab:   func(id string) { m.Feedback.Set("open in tab " + id) },
-					OnToggleSubscription: func(id string, subscribed bool) {
-						if subscribed {
-							m.Subscriptions[id] = threadpanel.CollabSubscriptionSubscribed
-							m.Feedback.Set("subscribed " + id)
-						} else {
-							m.Subscriptions[id] = threadpanel.CollabSubscriptionUnwatched
-							m.Feedback.Set("unwatched " + id)
-						}
-						m.changed.Set(true)
-						m.State.Refresh()
-					},
-					OnStop: func(id string) {
-						m.Stopped[id] = true
-						m.Feedback.Set("stopped " + id)
-						m.changed.Set(true)
-						m.State.Refresh()
-					},
+		var dataSig *ui.Signal[*threadpanel.CollaborationData]
+		type collabKey struct {
+			locale  string
+			waiting bool
+			rev     uint64
+		}
+		ui.Watch(func() collabKey {
+			return collabKey{locale(), m.SimulateWaiting.Get(), m.rev.Get()}
+		}, func(k, _ collabKey) {
+			next := new(m.data(k.locale))
+			if dataSig == nil {
+				dataSig = ui.NewSignal(next)
+			} else {
+				dataSig.Set(next)
+			}
+		})
+		threadpanel.CollaborationPanel(&m.State, dataSig, threadpanel.CollaborationOptions{
+			Prefs:         &m.Prefs,
+			OnPrefsChange: func(next threadpanel.CollaborationPrefs) { m.Prefs = next },
+			OnOpen:        func(id string) { m.Feedback.Set("open " + id) },
+			OnOpenInTab:   func(id string) { m.Feedback.Set("open in tab " + id) },
+			OnToggleSubscription: func(id string, subscribed bool) {
+				if subscribed {
+					m.Subscriptions[id] = threadpanel.CollabSubscriptionSubscribed
+					m.Feedback.Set("subscribed " + id)
+				} else {
+					m.Subscriptions[id] = threadpanel.CollabSubscriptionUnwatched
+					m.Feedback.Set("unwatched " + id)
 				}
+				m.changed.Set(true)
+				m.rev.Set(m.rev.Peek() + 1)
+				m.State.Refresh()
+			},
+			OnStop: func(id string) {
+				m.Stopped[id] = true
+				m.Feedback.Set("stopped " + id)
+				m.changed.Set(true)
+				m.rev.Set(m.rev.Peek() + 1)
+				m.State.Refresh()
 			},
 		}).Key("thread-collaboration")
 	})
@@ -521,17 +540,15 @@ func (m *threadInfoCollaborationModel) detail(locale string) documentDetail {
 		Stages: []documentStage{stage},
 		BuildCode: func() string {
 			return threadInfoPanelCode(m.Wide.Get(), 380, 380, 580, func(_ string) string {
-				return fmt.Sprintf(`threadpanel.CollaborationPanel(&state.Collaboration, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{
-    Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
-        return collaborationData(%t), threadpanel.CollaborationOptions{
-            Prefs: &prefs.Collaboration,
-            OnPrefsChange: saveCollabPrefs,
-            OnOpen: focusMember,
-            OnOpenInTab: openMemberInMainTab,
-            OnToggleSubscription: toggleMemberSubscription,
-            OnStop: stopSubscribedWorker,
-        }
-    },
+				return fmt.Sprintf(`snapshot := collaborationData(%t) // threadpanel.CollaborationData
+data := ui.NewSignal[*threadpanel.CollaborationData](&snapshot)
+threadpanel.CollaborationPanel(&state.Collaboration, data, threadpanel.CollaborationOptions{
+    Prefs: &prefs.Collaboration,
+    OnPrefsChange: saveCollabPrefs,
+    OnOpen: focusMember,
+    OnOpenInTab: openMemberInMainTab,
+    OnToggleSubscription: toggleMemberSubscription,
+    OnStop: stopSubscribedWorker,
 }).Key("thread-collaboration")`, m.SimulateWaiting.Get())
 			})
 		},

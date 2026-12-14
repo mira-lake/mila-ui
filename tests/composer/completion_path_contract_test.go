@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -18,7 +19,7 @@ func pathCompletionItem(id, label, path, category string) composer.CompletionIte
 func newComposerPathField(t *testing.T) *completionInputTest {
 	t.Helper()
 	f := newCompletionInputTest(t)
-	f.opts.Completion.Items = []composer.CompletionItem{
+	f.items = []composer.CompletionItem{
 		pathCompletionItem("src", "src/", "src/", "folder"),
 		pathCompletionItem("scripts", "scripts/", "scripts/", "folder"),
 		pathCompletionItem("nested", "src/command/", "src/command/", "folder"),
@@ -81,10 +82,11 @@ func TestComposerDriveRootWithHighlightedFolder(t *testing.T) {
 		t.Run(tt.prefix, func(t *testing.T) {
 			f := newComposerPathField(t)
 			f.opts.Completion.MentionCategoryPrefixes = map[string]string{"d": "folder", "f": "folder"}
-			f.opts.Completion.Items = []composer.CompletionItem{
+			f.items = []composer.CompletionItem{
 				pathCompletionItem("folder", "Workspaces", "D:\\Workspaces\\", "folder"),
 			}
-			f.publish()
+			f.remount()
+			click(t, f.Harness, "Message composer")
 			f.Type(tt.prefix)
 			f.Key(0, ui.KeyDown)
 			if row, ok := f.AccessNamed("Workspaces"); !ok || !row.Selected {
@@ -102,7 +104,7 @@ func TestComposerCurrentDirectoryMatches(t *testing.T) {
 	for _, sep := range []string{"/", "\\"} {
 		t.Run(sep, func(t *testing.T) {
 			f := newComposerPathField(t)
-			f.opts.Completion.Items = []composer.CompletionItem{
+			f.items = []composer.CompletionItem{
 				pathCompletionItem("folder", "src", "."+sep+"src"+sep, "folder"),
 				pathCompletionItem("file", "main.go", "."+sep+"main.go", "file"),
 				pathCompletionItem("nested", "nested.go", "."+sep+"src"+sep+"nested.go", "file"),
@@ -138,9 +140,10 @@ func TestComposerPathInputBatchAndPaste(t *testing.T) {
 		t.Run(paste, func(t *testing.T) {
 			f := newComposerPathField(t)
 			hostPastes := 0
-			f.opts.Attachments.Enabled = true
+			f.opts.Attachments.Enabled = prop.True
+			f.remount()
 			f.editor.OnPaste(func(string) bool { hostPastes++; return false })
-			f.publish()
+			click(t, f.Harness, "Message composer")
 			f.Type("@sr")
 			f.SetClipboard(">")
 			if paste == "shortcut" {
@@ -258,15 +261,19 @@ func TestComposerPathHiddenLeaves(t *testing.T) {
 		t.Fatal("hidden child shown without an explicit preference")
 	}
 	f.opts.Completion.ShowHidden = true
-	f.publish()
+	f.remount()
+	click(t, f.Harness, "Message composer")
+	f.Key(0, ui.KeyEnd)
 	if _, ok := f.AccessNamed(".index"); !ok {
 		t.Fatal("ShowHidden did not reveal hidden child")
 	}
 	f.opts.Completion.ShowHidden = false
-	f.opts.Completion.Query = func(composer.TriggerKind, string) []composer.CompletionItem {
+	f.query = func(composer.TriggerKind, string) []composer.CompletionItem {
 		return []composer.CompletionItem{pathCompletionItem("private", ".private", ".git/.private", "file")}
 	}
-	f.publish()
+	f.remount()
+	click(t, f.Harness, "Message composer")
+	f.Key(0, ui.KeyEnd)
 	if _, ok := f.AccessNamed(".private"); !ok {
 		t.Fatal("explicit provider result lost to static dotfile filtering")
 	}
@@ -305,11 +312,13 @@ func TestComposerPathComposition(t *testing.T) {
 
 func TestComposerPathIconTint(t *testing.T) {
 	f := newComposerPathField(t)
-	f.opts.ReduceMotion = true
+	f.SetPreferences(ui.Preferences{ReduceMotion: true})
 	f.Type("@sr")
 	snapshot := func(tint theme.Tint) []byte {
 		f.opts.TagTint = tint
-		f.publish()
+		f.remount()
+		click(t, f.Harness, "Message composer")
+		f.Key(0, ui.KeyEnd)
 		return bytes.Clone(f.Image().Pix)
 	}
 	mono, def, vivid := snapshot(theme.TintPercent(0)), snapshot(theme.Tint{}), snapshot(theme.TintPercent(100))
@@ -367,13 +376,13 @@ func TestDirectoryOrderKeepsEqualFoldedLabelsAndQueryOrder(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			f := newCompletionInputTest(t)
-			f.opts.Completion.Items = items
+			f.items = items
 			if tc.dynamic {
-				f.opts.Completion.Query = func(composer.TriggerKind, string) []composer.CompletionItem { return items }
+				f.query = func(composer.TriggerKind, string) []composer.CompletionItem { return items }
 			}
 			var selected string
-			f.opts.Completion.OnSelect = func(ref composer.Reference) { selected = ref.FullToken }
-			f.publish()
+			f.onSelect = func(ref composer.Reference) { selected = ref.FullToken }
+			f.remount()
 			click(t, f.Harness, "Message composer")
 			f.Type("@src/")
 			for i, idx := range tc.want {
@@ -405,7 +414,7 @@ func TestDirectoryFoldMatchesASCIIAndUnicodeEquivalently(t *testing.T) {
 	}
 	t.Run("unicode_dir_prefix_and_mixed_sort", func(t *testing.T) {
 		f := newCompletionInputTest(t)
-		f.opts.Completion.Items = items
+		f.items = items
 		f.publish()
 		click(t, f.Harness, "Message composer")
 		f.Type("@ÜBUNG/")
@@ -423,7 +432,7 @@ func TestDirectoryFoldMatchesASCIIAndUnicodeEquivalently(t *testing.T) {
 	})
 	t.Run("windows_dir_prefix_fold", func(t *testing.T) {
 		f := newCompletionInputTest(t)
-		f.opts.Completion.Items = items
+		f.items = items
 		f.publish()
 		click(t, f.Harness, "Message composer")
 		f.Type(`@C:\WORK\SUB\`)

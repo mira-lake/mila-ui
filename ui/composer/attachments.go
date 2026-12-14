@@ -12,6 +12,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/internal/uishared/dashpath"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
@@ -36,20 +37,20 @@ const (
 // caller-owned when supplied. InlineAnchors links pasted files and text cards
 // to TriggerAttachment tokens in the editor.
 type AttachmentOptions struct {
-	Enabled                  bool
+	Enabled                  prop.Bool
 	Files                    *dropzone.State
 	Dropzone                 dropzone.Options
 	ImageViewer              *imageviewer.State
 	LongPasteThreshold       int
 	LongPasteLineThreshold   int
-	DisableLongPasteCollapse bool
-	InlineAnchors            bool
-	DropLabel                string
+	DisableLongPasteCollapse prop.Bool
+	InlineAnchors            prop.Bool
+	DropLabel                prop.Text
 	OnAttachmentsChange      func()
 }
 
-func resolveAttachmentFiles(state *State, opts AttachmentOptions) *dropzone.State {
-	if !opts.Enabled {
+func resolveAttachmentFiles(state *State, opts AttachmentOptions, enabled bool) *dropzone.State {
+	if !enabled {
 		return nil
 	}
 	if opts.Files != nil {
@@ -64,8 +65,8 @@ func resolveAttachmentFiles(state *State, opts AttachmentOptions) *dropzone.Stat
 	return state.att.internalFiles
 }
 
-func resolveAttachmentViewer(state *State, opts AttachmentOptions) *imageviewer.State {
-	if !opts.Enabled {
+func resolveAttachmentViewer(state *State, opts AttachmentOptions, enabled bool) *imageviewer.State {
+	if !enabled {
 		return nil
 	}
 	if opts.ImageViewer != nil {
@@ -167,8 +168,8 @@ func (b *composerBinding) syncAttachments(f *composerFrame) {
 			if !b.current() || state.orch.activeFiles != files {
 				return nil
 			}
-			live := &b.options.Peek().Attachments
-			if !live.Enabled || live.Files != source {
+			live := &b.o.Attachments
+			if !readers.PeekBool(live.Enabled) || live.Files != source {
 				return nil
 			}
 			return live
@@ -251,19 +252,19 @@ func isPasteKey(k ui.TextKey) bool {
 func handleEditorPaste(
 	pasted string,
 	state *State,
-	o Options,
+	o resolvedOptions,
 	selStart, selEnd int,
-	pasteFiles func(Options, int, int) bool,
+	pasteFiles func(resolvedOptions, int, int) bool,
 ) bool {
-	if !o.Attachments.Enabled || o.Disabled || o.ReadOnly {
+	if !o.attEnabled || o.disabled || o.readOnly {
 		return false
 	}
 	if pasteFiles(o, selStart, selEnd) {
 		return true
 	}
-	if shouldCollapseLongPaste(pasted, o.Attachments) {
+	if shouldCollapseLongPaste(pasted, o.Attachments, o.attDisableLongPaste) {
 		snip := state.AddPastedSnippet(pasted)
-		if o.Attachments.InlineAnchors && snip.ID != "" {
+		if o.attInlineAnchors && snip.ID != "" {
 			queuePendingTextAnchor(state, snip.ID, "paste", snip.Preview, selStart, selEnd)
 		}
 		if o.Attachments.OnAttachmentsChange != nil {
@@ -274,8 +275,8 @@ func handleEditorPaste(
 	return false
 }
 
-func renderAttachmentErrorRow(state *State, files *dropzone.State, o Options, tok theme.Tokens) {
-	if !o.Attachments.Enabled || files == nil {
+func renderAttachmentErrorRow(state *State, files *dropzone.State, o resolvedOptions, tok theme.Tokens) {
+	if !o.attEnabled || files == nil {
 		return
 	}
 	errMsg := files.Error()
@@ -284,7 +285,7 @@ func renderAttachmentErrorRow(state *State, files *dropzone.State, o Options, to
 	}
 	dangerText := tok.Status.Danger.Text
 	captionSize := tok.Typography.Caption
-	disabled := o.Disabled
+	disabled := o.disabled
 	ui.Row().Key(state.key("attachment-error")).Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(6), style.Padding(2, 4, 2, 4)).Role(ui.RoleAlert).Children(func() {
 		ui.Icon(icons.CircleAlert()).Style(style.Width(13), style.Height(13), style.TextColor(dangerText), style.NoShrink(true)).AccessHidden(true)
 		ui.Text(errMsg).Style(style.Grow(1), style.MinWidth(0), style.FontSize(captionSize), style.LineHeight(1.35), style.TextColor(dangerText))
@@ -295,10 +296,9 @@ func renderAttachmentErrorRow(state *State, files *dropzone.State, o Options, to
 			Variant: button.Quiet,
 			Pill:    true,
 		}).Disabled(disabled)
-		btn.OnClick(func() {
-			if disabled {
-				return
-			}
+		mount.BindGuardedClick(btn, func() bool {
+			return !disabled && state.canInteract != nil && state.canInteract()
+		}, func() {
 			files.ClearError()
 			state.ed.pendingFocusEditor = true
 		})
@@ -357,7 +357,7 @@ func openAttachmentImage(state *State, files *dropzone.State, viewer *imageviewe
 	})
 }
 
-func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.State, item dropzone.ItemSummary, image bool, chipOrder []string, chipIndex int, armed bool, o Options, tok theme.Tokens, palette composerPalette) ui.Element {
+func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.State, item dropzone.ItemSummary, image bool, chipOrder []string, chipIndex int, armed bool, o resolvedOptions, tok theme.Tokens, palette composerPalette) ui.Element {
 	chipText := item.Name
 	chipTip := item.Name
 	if anchor := state.att.attachmentAnchors[item.ID]; anchor.Badge != "" {
@@ -382,7 +382,7 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 	if item.Category == dropzone.CategoryCode {
 		iconColor = palette.mention.Text
 	}
-	mutable := !o.Disabled && !o.ReadOnly
+	mutable := !o.disabled && !o.readOnly
 	switch item.Status {
 	case dropzone.StatusUploading:
 		spec.status = fmt.Sprintf("%d%%", int(math.Round(float64(max(0, min(100, item.Progress))))))
@@ -410,7 +410,7 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 			ui.Icon(icon).Style(style.Width(13), style.Height(13), style.TextColor(iconColor), style.NoShrink(true)).AccessHidden(true)
 		}
 	}
-	if !o.Disabled && viewer != nil && item.Thumbnail != nil {
+	if !o.disabled && viewer != nil && item.Thumbnail != nil {
 		spec.label = i18n.Text("composerAttachmentInspectImage", map[string]any{"name": item.Name})
 		spec.cursor = style.CursorZoomIn
 		spec.bodyAction = func(handle *imageviewer.Trigger) { openAttachmentImage(state, files, viewer, item, handle, "") }
@@ -427,7 +427,7 @@ func renderDockFile(state *State, files *dropzone.State, viewer *imageviewer.Sta
 			files.Remove(item.ID)
 		}
 	}
-	return renderDockChip(state, "file-"+keyPart(item.ID), tok, palette, spec, o.ReduceMotion)
+	return renderDockChip(state, "file-"+keyPart(item.ID), tok, palette, spec, o.reduced)
 }
 
 func attachmentFileIcon(it dropzone.ItemSummary) *ui.SVG {
@@ -438,13 +438,13 @@ func attachmentFileIcon(it dropzone.ItemSummary) *ui.SVG {
 	return dropzone.FileIcon(it.Name, it.MIMEType)
 }
 
-func renderCardDropVeil(state *State, o Options, tok theme.Tokens, palette composerPalette, reduced bool) {
-	fileDrop := o.Attachments.Enabled && state.att.dragActive
+func renderCardDropVeil(state *State, o resolvedOptions, tok theme.Tokens, palette composerPalette, reduced bool) {
+	fileDrop := o.attEnabled && state.att.dragActive
 	refDrop := state.att.fileRefDragActive
 	if !fileDrop && !refDrop {
 		return
 	}
-	dropLabel := o.Attachments.DropLabel
+	dropLabel := prop.ReadText(o.Attachments.DropLabel)
 	dropIcon := icons.Upload()
 	if refDrop && !fileDrop {
 		dropLabel = i18n.Text("composerDropFileRefs", nil)
@@ -495,47 +495,44 @@ func strokeRoundedDashed(pt *ui.Painter, path *ui.Path, r ui.Rect, rad, width fl
 	}
 }
 
-func handleDrops(card ui.Element, current func() *composerBinding, over func() bool) {
+func handleDrops(card ui.Element, b *composerBinding, over func() bool) {
 	c := ui.Current()
-	canEdit := func() bool { b := current(); return b.enabled() && !b.options.Peek().ReadOnly }
+	canEdit := func() bool { return b.enabled() && !readers.PeekBool(b.o.ReadOnly) }
 	card.OnFileDragOver(func(over bool) {
-		b := current()
 		st := b.state
-		st.att.dragActive = over && canEdit() && b.options.Peek().Attachments.Enabled
+		st.att.dragActive = over && canEdit() && readers.PeekBool(b.o.Attachments.Enabled)
 		st.Refresh()
 	})
 	card.OnFileDrop(func(paths []string) {
-		b := current()
 		st := b.state
 		if !canEdit() {
 			return
 		}
-		o := *b.options.Peek()
-		files := resolveAttachmentFiles(st, o.Attachments)
+		o := b.o
+		files := resolveAttachmentFiles(st, o.Attachments, readers.PeekBool(o.Attachments.Enabled))
 		if files == nil {
 			return
 		}
 		st.att.dragActive = false
 		files.EnqueuePaths(c, paths)
-		if o.Attachments.InlineAnchors {
+		if readers.PeekBool(o.Attachments.InlineAnchors) {
 			queuePendingFileAnchor(st, st.ed.lastSelStart, st.ed.lastSelEnd)
 		}
 		st.Refresh()
 	})
 
 	ui.Shortcut(ui.Cmd, ui.KeyV, func() {
-		b := current()
 		st := b.state
 		if !canEdit() || c.FocusTakesText() || (!over() && !card.FocusWithin()) || c.ShortcutRepeated() {
 			return
 		}
-		o := *b.options.Peek()
-		if files := resolveAttachmentFiles(st, o.Attachments); files != nil && files.HasClipboardAttachment(c, false) && files.PasteClipboard(c, false) {
-			if o.Attachments.InlineAnchors {
+		o := b.o
+		if files := resolveAttachmentFiles(st, o.Attachments, readers.PeekBool(o.Attachments.Enabled)); files != nil && files.HasClipboardAttachment(c, false) && files.PasteClipboard(c, false) {
+			if readers.PeekBool(o.Attachments.InlineAnchors) {
 				queuePendingFileAnchor(st, st.ed.lastSelStart, st.ed.lastSelEnd)
 			}
 			st.Refresh()
 		}
 	})
-	handleTreeDrop(card, current, canEdit)
+	handleTreeDrop(card, b, canEdit)
 }

@@ -5,24 +5,15 @@
       "locked_zero": true
     },
     "no_async_in_public_constraints": {
-      "packages": {
-        "ui/quotapool": 1
-      }
+      "locked_zero": true
     },
     "no_component_reduce_motion_field": {
-      "packages": {
-        "ui/composer": 5,
-        "ui/quotapool": 6,
-        "ui/threadpanel": 20
-      }
+      "locked_zero": true
     },
     "no_defensive_tower_boilerplate": {
       "packages": {
         "internal/uishared/mount": 9,
-        "internal/uishared/paintutil": 30,
-        "ui/composer": 5,
-        "ui/quotapool": 10,
-        "ui/threadpanel": 5
+        "internal/uishared/paintutil": 30
       }
     },
     "no_direct_new_tester": {
@@ -38,16 +29,11 @@
     },
     "no_generic_slices_hot_ops": {
       "packages": {
-        "internal/uishared/navrow": 2,
-        "ui/composer": 4
+        "internal/uishared/navrow": 2
       }
     },
     "no_named_struct_reactive_helper": {
-      "packages": {
-        "ui/composer": 8,
-        "ui/quotapool": 6,
-        "ui/threadpanel": 12
-      }
+      "locked_zero": true
     },
     "no_non_scalar_collection_key": {
       "locked_zero": true
@@ -56,33 +42,21 @@
       "packages": {
         "internal/uishared/hold": 2,
         "internal/uishared/navrow": 2,
-        "internal/uishared/paintutil": 4,
-        "ui/composer": 20,
-        "ui/quotapool": 18,
-        "ui/threadpanel": 32
+        "internal/uishared/paintutil": 4
       }
     },
     "no_options_value_union": {
       "locked_zero": true
     },
     "no_public_func_option_field": {
-      "packages": {
-        "ui/composer": 8,
-        "ui/quotapool": 37,
-        "ui/threadpanel": 7
-      }
+      "locked_zero": true
     },
     "no_root_disabled_call": {
-      "packages": {
-        "ui/composer": 1
-      }
+      "locked_zero": true
     },
     "no_token_only_style_dynamic": {
       "packages": {
-        "ui/composer": 13,
-        "ui/quotapool": 3,
-        "ui/theme": 1,
-        "ui/threadpanel": 1
+        "ui/theme": 1
       }
     }
   }

@@ -6,7 +6,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,17 +22,18 @@ func TestLiveThemeExecutionSearch(t *testing.T) {
 	mounts := 0
 	tt := newTester(t, func() {
 		theme.WithAppearance(app, func() {
-			composer.ExecutionPicker(nil, composer.ExecutionOptions{
-				StateFunc: owner.Get,
-				Models:    []composer.ExecutionModel{{ID: "alpha", Label: "Alpha"}},
-				ModelID:   "alpha", ReduceMotion: true,
-				OnSearchInput: func(inp *ui.TextInputElement) {
-					mounts++
-					field = inp
-				},
+			ui.DynamicOn(owner.Get, func(st *composer.ExecutionState) {
+				composer.ExecutionPicker(st, composer.ExecutionOptions{
+					Models:  modelsVal([]composer.ExecutionModel{{ID: "alpha", Label: "Alpha"}}),
+					ModelID: prop.Str("alpha"),
+					OnSearchInput: func(inp *ui.TextInputElement) {
+						mounts++
+						field = inp
+					},
+				})
 			})
 		}).Style(s.Padding(24))
-	}, 760, 560)
+	}, 760, 560, testkit.WithReduceMotion(true))
 	click(t, tt, "Alpha")
 	click(t, tt, "Search models…")
 	tt.Type("Alpha")
@@ -81,14 +84,13 @@ func TestLiveThemeMenuFocus(t *testing.T) {
 		theme.AdoptAppearance(app)
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(24)).Children(func() {
 			composer.Composer(state, composer.Options{
-				ReduceMotion: true,
-				Toolbar: composer.ToolbarOptions{Actions: []composer.ToolbarAction{
+				Toolbar: composer.ToolbarOptions{Actions: actionsVal([]composer.ToolbarAction{
 					{ID: "first", Label: "First"},
 					{ID: "second", Label: "Second", Description: "Another action", Pinnable: true},
-				}},
+				})},
 			})
 		})
-	}, 720, 520)
+	}, 720, 520, testkit.WithReduceMotion(true))
 	click(t, tt, "More actions")
 	if err := tt.Focus("Second"); err != nil {
 		t.Fatal(err)
@@ -117,13 +119,15 @@ func TestLiveThemeGoalMetrics(t *testing.T) {
 	ratio := ui.NewSignal(.5)
 	tt := newTester(t, func() {
 		theme.AdoptAppearance(app)
-		composer.GoalPopover(&state, composer.GoalOptions{OptionsFunc: func() composer.GoalOptions {
-			return composer.GoalOptions{
-				Status: composer.GoalPaused, Title: "Current goal", Summary: "In progress",
-				Elapsed: "3m", BudgetRatio: ratio.Get(), ReduceMotion: true, OnResume: func() {},
-			}
-		}})
-	}, 640, 480)
+		composer.GoalPopover(&state, composer.GoalOptions{
+			Status:      goalStatusVal(composer.GoalPaused),
+			Title:       prop.Str("Current goal"),
+			Summary:     prop.Str("In progress"),
+			Elapsed:     prop.Str("3m"),
+			BudgetRatio: ratio.Get,
+			OnResume:    func() {},
+		})
+	}, 640, 480, testkit.WithReduceMotion(true))
 	click(t, tt, "Goal")
 	tt.MustFocus("Resume")
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceDark, theme.AppearanceBlack, theme.AppearanceLight} {
@@ -172,15 +176,15 @@ func TestExecutionDismissFocus(t *testing.T) {
 					ui.Button("Outside")
 					ui.Spacer()
 					composer.ExecutionPicker(&state, composer.ExecutionOptions{
-						Models:  []composer.ExecutionModel{{ID: "alpha", Label: "Alpha"}},
-						ModelID: "alpha", SearchPlaceholder: "Filter models", ReduceMotion: true,
+						Models:  modelsVal([]composer.ExecutionModel{{ID: "alpha", Label: "Alpha"}}),
+						ModelID: prop.Str("alpha"), SearchPlaceholder: prop.Str("Filter models"),
 						OnModelChange: func(id string) {
 							selected = id
 							state.Close()
 						},
 					})
 				})
-			}, 760, 600)
+			}, 760, 600, testkit.WithReduceMotion(true))
 			click(t, tt, "Alpha")
 			click(t, tt, "Filter models")
 			tt.Type("Al")
@@ -238,16 +242,15 @@ func TestLiveThemeCompletionFilter(t *testing.T) {
 		theme.Adopt(mode)
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
 			composer.Composer(state, composer.Options{
-				ReduceMotion: true,
-				Completion: composer.CompletionOptions{Items: []composer.CompletionItem{
+				Completion: composer.CompletionOptions{Items: itemsVal([]composer.CompletionItem{
 					{ID: "notes", Trigger: composer.TriggerMention, Label: "notes.md", ShortToken: "notes.md"},
-				}},
-				Toolbar: composer.ToolbarOptions{Actions: []composer.ToolbarAction{
+				})},
+				Toolbar: composer.ToolbarOptions{Actions: actionsVal([]composer.ToolbarAction{
 					{ID: "references", Label: "References", Completion: composer.TriggerMention},
-				}},
+				})},
 			})
 		})
-	}, 640, 480)
+	}, 640, 480, testkit.WithReduceMotion(true))
 	click(t, tt, "More actions")
 	click(t, tt, "References")
 	tt.Type("nt")

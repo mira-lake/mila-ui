@@ -163,9 +163,12 @@ func (d *composerDemo) draftSlots() int {
 }
 
 func (d *composerDemo) draftBoxOptions() composer.DraftBoxOptions {
+	slots := d.draftSlots()
+	if !d.DraftBoxEnabled.Get() {
+		slots = 1
+	}
 	return composer.DraftBoxOptions{
-		Disabled:    !d.DraftBoxEnabled.Get(),
-		Slots:       d.draftSlots(),
+		Slots:       slots,
 		HidePreview: !d.DraftPreview.Get(),
 		OnSlotChange: func(int) {
 			d.cancelRecording()
@@ -235,17 +238,40 @@ func renderComposer(d *composerDemo, compactPreview bool) {
 	stage := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(maxWidth))
 	d.composerVoice.schedule(stage, &d.Composer)
 	stage.Children(func() {
-		composer.Composer(&d.Composer, composer.Options{OptionsFunc: func() composer.Options {
-			return composer.Options{
+		type composerCfg struct {
+			shortcut    composer.SubmitShortcut
+			slots       int
+			hidePreview bool
+		}
+		ui.DynamicOn(func() composerCfg {
+			slots := d.draftSlots()
+			if !d.DraftBoxEnabled.Get() {
+				slots = 1
+			}
+			return composerCfg{
+				shortcut:    d.shortcut(),
+				slots:       slots,
+				hidePreview: !d.DraftPreview.Get(),
+			}
+		}, func(cfg composerCfg) {
+			composer.Composer(&d.Composer, composer.Options{
 				SendModeVisibility: composer.SendModeHidden,
-				Status:             d.status(),
-				SubmitShortcut:     d.shortcut(),
+				Status:             d.status,
+				SubmitShortcut:     cfg.shortcut,
 				MinLines:           minLines,
 				MaxLines:           maxLines,
 				DisableExpand:      compactPreview,
-				DraftBox:           d.draftBoxOptions(),
-				Voice:              d.composerVoice.options(&d.Composer),
-				OnEditor:           d.composerVoice.editorMounted,
+				DraftBox: composer.DraftBoxOptions{
+					Slots:       cfg.slots,
+					HidePreview: cfg.hidePreview,
+					OnSlotChange: func(int) {
+						d.cancelRecording()
+						d.LastAction = "slot-switch"
+						d.receipt.Notify()
+					},
+				},
+				Voice:    d.composerVoice.options(&d.Composer),
+				OnEditor: d.composerVoice.editorMounted,
 				OnSubmit: func(ev composer.SubmitEvent) {
 					defer d.receipt.Notify()
 					d.cancelRecording()
@@ -258,8 +284,8 @@ func renderComposer(d *composerDemo, compactPreview bool) {
 					d.LastAction = "stopped"
 					d.StatusKey.Set("idle")
 				},
-			}
-		}}).Key("composer-shell")
+			}).Key("composer-shell")
+		})
 	})
 }
 
@@ -288,12 +314,10 @@ func (d *composerVoice) cancelRecording() {
 }
 
 func (d *composerVoice) options(state *composer.State) composer.VoiceOptions {
-	d.changed.Get()
-	target := d.target
 	return composer.VoiceOptions{
 		Enabled: true,
-		Phase:   d.VoicePhase,
-		Elapsed: d.VoiceElapsed,
+		Phase:   func() recorder.Phase { d.changed.Get(); return d.VoicePhase },
+		Elapsed: func() time.Duration { d.changed.Get(); return d.VoiceElapsed },
 		OnStart: func() {
 			if d.VoicePhase != recorder.Idle {
 				return
@@ -305,7 +329,8 @@ func (d *composerVoice) options(state *composer.State) composer.VoiceOptions {
 			d.VoiceElapsed = 0
 		},
 		OnConfirm: func() {
-			if d.target != target || d.VoicePhase != recorder.Recording {
+			target := d.target
+			if target == nil || d.VoicePhase != recorder.Recording {
 				return
 			}
 			if !target.current(state) {
@@ -319,7 +344,7 @@ func (d *composerVoice) options(state *composer.State) composer.VoiceOptions {
 			d.VoiceDoneAt = now.Add(450 * time.Millisecond)
 		},
 		OnCancel: func() {
-			if d.target == target {
+			if d.target != nil {
 				d.cancelRecording()
 			}
 		},
@@ -453,31 +478,30 @@ func (d *composerDemo) source() string {
 	if d.shortcut() == composer.SubmitEnter {
 		shortcutName = "SubmitEnter"
 	}
+	slots := d.draftSlots()
+	if !d.DraftBoxEnabled.Get() {
+		slots = 1
+	}
 	return fmt.Sprintf(`// Imports: MyGo ui; Mila ui/composer.
 // Retain composer.State on the host window model per conversation.
 composer.Composer(&m.Composer, composer.Options{
-    OptionsFunc: func() composer.Options {
-        return composer.Options{
-            SendModeVisibility: composer.SendModeHidden,
-            Status:         composer.%s,
-            SubmitShortcut: composer.%s,
-            DraftBox: composer.DraftBoxOptions{
-                Disabled:    %t,
-                Slots:       %d,
-                HidePreview: %t,
-            },
-            Voice: composer.VoiceOptions{
-                Enabled: true, Phase: m.VoicePhase.Get(), Elapsed: m.VoiceElapsed.Get(),
-                OnStart: m.startVoice, OnConfirm: m.finishVoice, OnCancel: m.cancelVoice,
-            },
-            OnSubmit: func(ev composer.SubmitEvent) {
-                m.Composer.ClearDraft()
-                m.send(ev)
-            },
-            OnStop: m.stopActiveTurn,
-        }
+    SendModeVisibility: composer.SendModeHidden,
+    Status:             func() composer.Status { return composer.%s },
+    SubmitShortcut:     composer.%s,
+    DraftBox: composer.DraftBoxOptions{
+        Slots:       %d,
+        HidePreview: %t,
     },
-}).Key("chat-composer")`, statusName, shortcutName, !d.DraftBoxEnabled.Get(), d.draftSlots(), !d.DraftPreview.Get())
+    Voice: composer.VoiceOptions{
+        Enabled: true, Phase: m.VoicePhase.Get, Elapsed: m.VoiceElapsed.Get,
+        OnStart: m.startVoice, OnConfirm: m.finishVoice, OnCancel: m.cancelVoice,
+    },
+    OnSubmit: func(ev composer.SubmitEvent) {
+        m.Composer.ClearDraft()
+        m.send(ev)
+    },
+    OnStop: m.stopActiveTurn,
+}).Key("chat-composer")`, statusName, shortcutName, slots, !d.DraftPreview.Get())
 }
 
 func (s *State) composerSections() documentDetail {

@@ -17,11 +17,11 @@ func TestOverviewCopyKeyboard(t *testing.T) {
 			ui.Column().Style(s.Size(s.Fill)).Children(func() {
 				ui.Button("Before")
 				ui.Column().Style(s.Width(s.Fill), s.Height(60)).Children(func() {
-					threadpanel.Overview(&state, threadpanel.OverviewData{Directory: "project"}, threadpanel.OverviewOptions{ReduceMotion: true})
+					threadpanel.Overview(&state, ui.NewSignal(&threadpanel.OverviewData{Directory: "project"}), threadpanel.OverviewOptions{})
 				})
 				ui.Button("After")
 			})
-		}, 320, 260)
+		}, 320, 260, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
 		tt.Frame()
 		if err := tt.Click("Copy directory"); err != nil {
@@ -51,7 +51,7 @@ func TestOverviewCopyKeyboard(t *testing.T) {
 			data := sampleOverviewData()
 			data.Commits = data.Commits[:1]
 			tt := panelTester(t, func() {
-				threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+				threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{})
 			}, 420, 1500, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale("en")
 			tt.Frame()
@@ -103,8 +103,8 @@ func TestOverviewSessionTreeKeyboard(t *testing.T) {
 			items := sampleOverviewData().Collaborators
 			var requests []string
 			tt := panelTester(t, func() {
-				threadpanel.Overview(&state, threadpanel.OverviewData{Collaborators: items}, threadpanel.OverviewOptions{
-					ReduceMotion: true, OnOpenSession: func(id string) { requests = append(requests, id) },
+				threadpanel.Overview(&state, ui.NewSignal(&threadpanel.OverviewData{Collaborators: items}), threadpanel.OverviewOptions{
+					OnOpenSession: func(id string) { requests = append(requests, id) },
 				})
 			}, 380, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale("en")
@@ -194,17 +194,16 @@ func TestGitPanelCommitValidation(t *testing.T) {
 	data := sampleGitData()
 	var submitted []string
 	tt := panelTester(t, func() {
-		threadpanel.GitPanel(&state, data, threadpanel.GitOptions{
+		threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{
 			ValidateCommitMessage: func(text string) string {
 				if strings.TrimSpace(text) == "" {
 					return "Message required"
 				}
 				return ""
 			},
-			ReduceMotion:    true,
 			OnPrimaryAction: func(_, text string) { submitted = append(submitted, text); state.CommitMessage = "" },
 		})
-	}, 460, 800)
+	}, 460, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
 	field, ok := tt.AccessByRole(ui.RoleTextField, "Commit message")
@@ -253,8 +252,8 @@ func TestCollaborationPanelSessionKeys(t *testing.T) {
 	data := sampleCollabData()
 	var requests []string
 	tt := panelTester(t, func() {
-		threadpanel.CollaborationPanel(&state, data, threadpanel.CollaborationOptions{
-			ReduceMotion: true, OnOpen: func(id string) { requests = append(requests, id) },
+		threadpanel.CollaborationPanel(&state, ui.NewSignal(&data), threadpanel.CollaborationOptions{
+			OnOpen:      func(id string) { requests = append(requests, id) },
 			OnOpenInTab: func(id string) { requests = append(requests, id+"-tab") },
 		})
 	}, 480, 1080, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -296,20 +295,17 @@ func TestGitPanelCommitValidationAtActivation(t *testing.T) {
 	const reason = "Pending checks"
 	var submitted []string
 	tt := panelTester(t, func() {
-		threadpanel.GitPanel(&state, threadpanel.GitData{}, threadpanel.GitOptions{Snapshot: func() (threadpanel.GitData, threadpanel.GitOptions) {
-			return data, threadpanel.GitOptions{
-				ReduceMotion: true,
-				ValidateCommitMessage: func(text string) string {
-					if blocked || text == "" {
-						return reason
-					}
-					return ""
-				},
-				OnGenerateCommitMessage: func() { state.CommitMessage = "generated" },
-				OnPrimaryAction:         func(_, text string) { submitted = append(submitted, text) },
-			}
-		}})
-	}, 460, 760)
+		threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{
+			ValidateCommitMessage: func(text string) string {
+				if blocked || text == "" {
+					return reason
+				}
+				return ""
+			},
+			OnGenerateCommitMessage: func() { state.CommitMessage = "generated" },
+			OnPrimaryAction:         func(_, text string) { submitted = append(submitted, text) },
+		})
+	}, 460, 760, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
 	btn, ok := tt.AccessByRole(ui.RoleButton, "Commit")

@@ -137,11 +137,11 @@ func TestNavQuotaIndependentDeadlines(t *testing.T) {
 		ui.Show(mounted, func() {
 			read = refresh.bind("en", pools)
 			quotapool.Rail(&rail, read, quotapool.RailOptions{
-				PoolSize: railQuotaPoolSize, Variant: quotapool.VariantSubmergedLogo, ReduceMotion: true,
+				PoolSize: railQuotaPoolSize, Variant: quotapool.VariantSubmergedLogo,
 				OnRefresh: func(pool quotapool.Pool) { refresh.start(pool.ID) },
 			})
 		})
-	}, 640, 480)
+	}, 640, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
 	start := func(label string) {

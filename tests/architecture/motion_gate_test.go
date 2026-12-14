@@ -142,7 +142,6 @@ var motionOwners = map[string]int{
 	"internal/uishared/paintutil/repaint.go (*RepaintTimer).Request AnimationFrame at zero delay": 1,
 	"internal/uishared/mount/frame.go (*FramePacer).Request AnimationFrame":                       1,
 	"ui/progressring/ring.go mountRing AnimationFrame":                                            1,
-	"ui/quotapool/motion.go (*paintClock).request AnimationFrame":                                 1,
 	"ui/spinner/spinner.go Spinner AnimationFrame":                                                1,
 	"ui/table/valuebar.go mountValueBarCell AnimationFrame":                                       1,
 
@@ -153,7 +152,6 @@ var motionOwners = map[string]int{
 	"ui/editabletext/editor.go mountText OnFrame":                                 1,
 	"ui/inlineedit/view.go (*documentView).mount OnFrame":                         1,
 	"ui/markdowneditor/overlays.go (*view).overlays OnFrame":                      1,
-	"ui/quotapool/rail_popover.go (*railItem).popover OnFrame":                    1,
 
 	// Pre-layout updates while disabled-state probes, scroll or motion run.
 	"ui/codeblock/codeblock.go mountBlockBody OnFrame":                    1,

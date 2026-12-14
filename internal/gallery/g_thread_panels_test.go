@@ -280,7 +280,7 @@ func TestThreadInfoStageFilesInputAndReadOnly(t *testing.T) {
 		}
 	}
 	mustClick(t, tt, "Read-only")
-	if !m.State.Code.ReadOnly || source() == before || !strings.Contains(source(), "ReadOnly: true") {
+	if !m.State.Code.ReadOnly || source() == before || !strings.Contains(source(), "ReadOnly: prop.Flag(true)") {
 		t.Fatal("read-only setting not reflected")
 	}
 	tt.ClickAt(editor.Bounds.Center())

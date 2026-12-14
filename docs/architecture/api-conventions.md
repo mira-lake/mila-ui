@@ -36,7 +36,7 @@ event handlers. Publish background results through the owning window's
 When a top-level availability field `Disabled: true` marks an entire component
 unavailable—or when a control renders inside an ancestor marked
 `.Disabled(true)`—the following baseline contract applies (sub-feature flags
-with narrower scope, such as `composer.DraftBoxOptions.Disabled`, follow their
+with narrower scope, such as `composer.ContextOptions.CompactDisabled`, follow their
 own field GoDoc):
 
 - **Interaction inertness**: Native controls become disabled (`.Disabled(true)`),

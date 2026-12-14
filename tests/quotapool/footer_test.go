@@ -34,11 +34,11 @@ func TestFooterEditsSurvivePoolUpdates(t *testing.T) {
 			var state quotapool.RailState
 			tt := testkit.New(t, func() {
 				if layout == "rail" {
-					quotapool.Rail(&state, func() []quotapool.Pool { return []quotapool.Pool{data.Get()} }, quotapool.RailOptions{ReduceMotion: true, RenderCardFooter: footer})
+					quotapool.Rail(&state, func() []quotapool.Pool { return []quotapool.Pool{data.Get()} }, quotapool.RailOptions{RenderCardFooter: footer})
 				} else {
-					quotapool.DetailCard(data, quotapool.DetailCardOptions{ReduceMotion: true, RenderFooter: footer})
+					quotapool.DetailCard(data.Get, quotapool.DetailCardOptions{RenderFooter: footer})
 				}
-			}, testkit.WithSize(540, 440))
+			}, testkit.WithSize(540, 440), testkit.WithReduceMotion(true))
 			if layout == "rail" {
 				clickPool(t, tt, p.Label)
 			}
@@ -146,15 +146,24 @@ func TestFooterReaderLifetimeAndIsolation(t *testing.T) {
 					button = ui.Button("Read current").OnClick(func() { clicked = pool.Peek() })
 				}
 			}
-			slot := ui.NewSignalFunc(makeBuilder("First"), nil)
+			slotKind := ui.NewSignal(0)
 			var st quotapool.RailState
 			tt := testkit.New(t, func() {
-				if layout == "rail" {
-					quotapool.Rail(&st, func() []quotapool.Pool { return []quotapool.Pool{data.Get(), other} }, quotapool.RailOptions{ReduceMotion: true, RenderCardFooterFunc: slot.Get})
-				} else {
-					quotapool.DetailCard(data, quotapool.DetailCardOptions{ReduceMotion: true, RenderFooterFunc: slot.Get})
-				}
-			}, testkit.WithSize(620, 580))
+				ui.DynamicOn(slotKind.Get, func(kind int) {
+					var render func(ui.Reader[quotapool.Pool])
+					switch kind {
+					case 0:
+						render = makeBuilder("First")
+					case 1:
+						render = makeBuilder("Second")
+					}
+					if layout == "rail" {
+						quotapool.Rail(&st, func() []quotapool.Pool { return []quotapool.Pool{data.Get(), other} }, quotapool.RailOptions{RenderCardFooter: render})
+					} else {
+						quotapool.DetailCard(data.Get, quotapool.DetailCardOptions{RenderFooter: render})
+					}
+				})
+			}, testkit.WithSize(620, 580), testkit.WithReduceMotion(true))
 			if layout == "rail" {
 				clickPool(t, tt, p.Label)
 			}
@@ -209,7 +218,13 @@ func TestFooterReaderLifetimeAndIsolation(t *testing.T) {
 					t.Fatal("nil builder kept the old footer")
 				}
 			}
-			replace(func() { slot.Set(makeBuilder("Second")) }, "Second Aurora 33 89")
+			replace(func() {
+				slotKind.Set(1)
+				if layout == "rail" {
+					tt.Frame()
+					st.Open(p.ID)
+				}
+			}, "Second Aurora 33 89")
 			replace(func() {
 				if layout == "rail" {
 					st.Open(other.ID)
@@ -221,7 +236,13 @@ func TestFooterReaderLifetimeAndIsolation(t *testing.T) {
 			if !reflect.DeepEqual(clicked, other) {
 				t.Fatal("footer callback retained the previous pool")
 			}
-			replace(func() { slot.Set(nil) }, "")
+			replace(func() {
+				slotKind.Set(2)
+				if layout == "rail" {
+					tt.Frame()
+					st.Open(other.ID)
+				}
+			}, "")
 			if retired != 3 || built != 3 {
 				t.Fatalf("lifetime mismatch: built=%d retired=%d", built, retired)
 			}

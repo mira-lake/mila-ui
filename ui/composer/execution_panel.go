@@ -7,7 +7,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -25,30 +24,29 @@ const (
 // rail, model list, pluggable level slot, Fast toggle, and permission selector
 // inside a settings pane, drawer, or standalone preview stage without a trigger
 // popover. Pass width <= 0 to use the default desktop width (564 DIP with a
-// provider rail, 520 DIP without).
-// StateFunc takes precedence over state. A nil effective state panics.
+// provider rail, 520 DIP without). A nil state panics. To switch owners, wrap
+// ExecutionPanel in ui.DynamicOn keyed by the active *ExecutionState.
 func ExecutionPanel(state *ExecutionState, o ExecutionOptions, width float32) ui.Element {
-	if state == nil && o.StateFunc == nil {
-		panic("composer: ExecutionPanel requires a non-nil *ExecutionState")
-	}
-	return mountExecution(state, o, false, width)
-}
-
-func executionCard(state *ExecutionState, o ExecutionOptions, width float32) ui.Element {
 	if state == nil {
 		panic("composer: ExecutionPanel requires a non-nil *ExecutionState")
 	}
+	return mountExecution(state, o, false, width, nil)
+}
+
+func panelSurfaceStyle(tok *theme.Tokens) s.Attr { return tok.PanelStyle() }
+
+func executionCard(eb *execBinding, width float32) {
 	panelW := width
 	if !(panelW > 0) || math.IsInf(float64(panelW), 0) {
 		panelW = execPopoverWideWidth
-		if len(o.Providers) > 0 {
+		if eb.hasProviders {
 			panelW = execPopoverWithProviderWidth
 		}
 	}
-	// Keep the caller's key on the card. When its host limits the height,
-	// the card scrolls to controls below the model viewport.
-	card := ui.ScrollView().Style(s.Width(panelW), s.MaxWidth(s.Percent(100)), s.Overflow(s.Scroll)).Disabled(o.Disabled)
-	card.Style(theme.Style((*theme.Tokens).PanelStyle))
+	// When its host limits the height, the card scrolls to controls below the
+	// model viewport. Native ancestor Disabled propagates from mountExecution.
+	card := ui.ScrollView().Style(s.Width(panelW), s.MaxWidth(s.Percent(100)), s.Overflow(s.Scroll))
+	card.Style(theme.Style(panelSurfaceStyle))
 	card.Children(func() {
 		narrow := ui.NewMemo(func() bool {
 			w := card.Size().Get().Width
@@ -57,21 +55,18 @@ func executionCard(state *ExecutionState, o ExecutionOptions, width float32) ui.
 			}
 			return w < execPopoverWideWidth
 		})
-		renderExecutionPanelContent(state, o, narrow.Get, false)
+		renderExecutionPanelContent(eb, narrow.Get, false)
 	})
-	return card
 }
 
-func peekExecution(read func() ExecutionOptions) (o ExecutionOptions) {
-	readers.Untrack(func() { o = read() })
-	return o
-}
-
-func renderExecutionPanelContent(state *ExecutionState, o ExecutionOptions, narrow func() bool, inPopover bool) ui.Element {
-	c := ui.Current()
+func renderExecutionPanelContent(eb *execBinding, narrow func() bool, inPopover bool) ui.Element {
+	c := eb.ctx
+	state := eb.state
+	hasModels := eb.hasModels
+	hasProviders := eb.hasProviders
 	// Reflow the columns in place so the editor and its selection survive a resize.
 	container := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Dynamic(func() s.Attr {
-		if len(o.Models) == 0 || narrow() {
+		if !hasModels || narrow() {
 			return s.Direction(s.Vertical)
 		}
 		return s.Of(s.Direction(s.Horizontal), s.Align(s.Stretch))
@@ -86,34 +81,31 @@ func renderExecutionPanelContent(state *ExecutionState, o ExecutionOptions, narr
 		})
 	}
 	selectProvider := func(id string) {
-		if o.Disabled || id == "" {
+		if !eb.guard() || id == "" {
 			return
 		}
 		state.ActiveProvider = id
 		state.searchOpen = false
 		state.Query = ""
 		state.lastQuery = ""
-		o := o.OptionsFunc()
-		if o.OnProviderChange != nil {
-			o.OnProviderChange(id)
-		}
+		eb.fireProvider(id)
 		state.Refresh()
 	}
 
 	searchExpanded := func() bool {
 		state.changes.Get()
-		return len(o.Models) > 0 && (state.searchOpen || strings.TrimSpace(state.Query) != "")
+		return hasModels && (state.searchOpen || strings.TrimSpace(state.Query) != "")
 	}
 
 	attachTypeToSearch := func(el ui.Element) {
-		if o.Disabled || len(o.Models) == 0 {
+		if !hasModels {
 			return
 		}
 		// Type-to-search: typing any printable character (or '/') while the
 		// navigation target, provider rail, or model rail has focus expands the
 		// inline search header without stealing text sent to custom RenderLevel editors.
 		el.ObserveInput(func(ev ui.InputEvent) {
-			if ev.Kind != ui.InputText || searchExpanded() || c.FocusTakesText() || el == container && !el.Focused() {
+			if ev.Kind != ui.InputText || !eb.guard() || searchExpanded() || c.FocusTakesText() || el == container && !el.Focused() {
 				return
 			}
 			txt := ev.Text
@@ -124,29 +116,28 @@ func renderExecutionPanelContent(state *ExecutionState, o ExecutionOptions, narr
 			if txt != "/" {
 				state.Query += txt
 			}
-
 			state.Refresh()
 		})
 	}
 
 	container.Ref(&state.panelRoot).Focusable().TabStop(false).FocusRing(false)
-	if inPopover && !o.Disabled && !ui.Untrack(searchExpanded) {
+	if inPopover && !eb.disabledNow() && !ui.Untrack(searchExpanded) {
 		container.AutoFocus()
 	}
-	if len(o.Models) > 0 {
+	if hasModels {
 		attachTypeToSearch(container)
 	}
 
-	if len(o.Models) == 0 {
+	if !hasModels {
 		state.highlightID = ""
 		state.revealHighlight = false
 		state.lastQuery = state.Query
 	}
 
 	container.Children(func() {
-		if len(o.Models) > 0 {
+		if hasModels {
 			// Column 1: Optional vertical Provider Icon Rail (horizontal bar in narrow mode).
-			if len(o.Providers) > 0 {
+			if hasProviders {
 				// While typing a search or changing model settings the provider
 				// rail keeps its gesture, scroll and focus ownership.
 				type providerRail struct {
@@ -156,27 +147,25 @@ func renderExecutionPanelContent(state *ExecutionState, o ExecutionOptions, narr
 				var previous *providerRail
 				rail := ui.NewMemo(func() *providerRail {
 					state.changes.Get()
-					live := o.OptionsFunc()
-					scope := state.executionScope(live)
+					provs := eb.providers()
+					models := eb.models()
+					scope := state.executionScope(provs, models, eb.providerID(), eb.modelID(), eb.o.OnToggleFavorite != nil)
 					scope.Query = ""
-					if previous == nil || scope != previous.scope || !slices.Equal(previous.providers, live.Providers) {
-						previous = &providerRail{scope: scope, providers: slices.Clone(live.Providers)}
+					if previous == nil || scope != previous.scope || !slices.Equal(previous.providers, provs) {
+						previous = &providerRail{scope: scope, providers: slices.Clone(provs)}
 					}
 					return previous
 				})
 				ui.Dynamic(func() {
 					r := rail.Get()
-					live := peekExecution(o.OptionsFunc)
-					live.Providers = r.providers
-					renderExecutionProviderRail(state, live, r.scope, narrow(), selectProvider, attachTypeToSearch)
+					renderExecutionProviderRail(eb, r.providers, r.scope, narrow(), selectProvider, attachTypeToSearch)
 				})
 				separate()
 			}
 
 			// Column 2: Unified Header (Scope + Expandable Inline Search) & Single-Line Model List.
-
 			listW := execPopoverLeftWidth
-			if len(o.Providers) > 0 {
+			if hasProviders {
 				listW = execPopoverModelListWidth
 			}
 			rail := ui.Column().Style(s.MinWidth(0), s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return tok.RestingSurface(tok.Surface.Subtle) })))
@@ -188,7 +177,7 @@ func renderExecutionPanelContent(state *ExecutionState, o ExecutionOptions, narr
 			}))
 			attachTypeToSearch(rail)
 			rail.Children(func() {
-				renderExecutionModels(state, o, container, rail, narrow, searchExpanded)
+				renderExecutionModels(eb, container, rail, narrow, searchExpanded)
 			})
 
 			separate()
@@ -197,18 +186,18 @@ func renderExecutionPanelContent(state *ExecutionState, o ExecutionOptions, narr
 		// Column 3: Right Control Stage (Model Hero + Pluggable Level Slot + Adaptive Permissions).
 		stage := ui.Column().Key("exec-control-stage").Style(s.MinWidth(0), s.Padding(15, 16), s.Gap(12))
 		stage.Style(s.Dynamic(func() s.Attr {
-			if len(o.Models) == 0 || narrow() {
+			if !hasModels || narrow() {
 				return s.Width(s.Fill)
 			}
 			return s.Grow(1)
 		}))
 		stage.Children(func() {
-			renderExecutionControlStage(o, narrow)
+			renderExecutionControlStage(eb, narrow)
 		})
 	})
 
 	container.OnShortcut(0, ui.KeyEscape, func() {
-		if o.Disabled {
+		if !eb.guard() {
 			return
 		}
 		if searchExpanded() {
@@ -220,23 +209,22 @@ func renderExecutionPanelContent(state *ExecutionState, o ExecutionOptions, narr
 	return container
 }
 
-func renderExecutionControlStage(o ExecutionOptions, narrow func() bool) {
-	if len(o.Models) > 0 {
+func renderExecutionControlStage(eb *execBinding, narrow func() bool) {
+	if eb.hasModels {
 		ui.Show(func() bool {
-			live := o.OptionsFunc()
-			_, ok := findExecutionModel(live.Models, live.ModelID)
+			_, ok := findExecutionModel(eb.models(), eb.modelID())
 			return ok
 		}, func() {
-			renderExecutionModelSettings(o.OptionsFunc)
-			if len(o.Permissions) > 0 {
+			renderExecutionModelSettings(eb)
+			if eb.hasPerms {
 				divider.Divider(divider.Options{Decorative: true})
 			}
 		})
 	}
-	if len(o.Permissions) > 0 {
+	if eb.hasPerms {
 		ui.Dynamic(func() {
-			live := o.OptionsFunc()
-			renderExecutionPermissions(live, len(live.Permissions) <= 3 && !narrow())
+			perms := eb.permissions()
+			renderExecutionPermissions(eb, perms, eb.permissionID(), len(perms) <= 3 && !narrow())
 		})
 	}
 }

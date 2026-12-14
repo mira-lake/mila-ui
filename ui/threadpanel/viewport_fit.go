@@ -13,6 +13,6 @@ func resolveViewportFitHeight(handle ui.Element) float32 {
 	if threadcore.IsFinitePositive(boundsH) {
 		return boundsH
 	}
-	_, winH := c.Size().Peek().Width, c.Size().Peek().Height
+	winH := c.Size().Peek().Height
 	return threadcore.ResolvePanelHeight(boundsH, winH)
 }

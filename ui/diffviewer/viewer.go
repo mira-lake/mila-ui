@@ -312,20 +312,23 @@ func mountViewer(d *editor.DiffState, o Options, preview *readOnlyPreview) ui.El
 				})
 				v.stage.Children(func() {
 					mount.KeyedUint64(func() uint64 { return v.config.Get().paneGen }, func(uint64) {
-						var input ui.Element
-						readers.Untrack(func() { input = editor.DiffView(d) })
-						input.Style(s.Width(s.Fill), s.MinWidth(0), s.Dynamic(func() s.Attr {
-							if v.config.Get().fit {
-								return s.Attr{}
-							}
-							return s.Of(s.Height(s.Fill), s.MinHeight(0), s.Shrink(1))
-						}))
-						v.bindPanels(input)
-						v.paintGutter(input)
-						if d.Layout == editor.DiffSplit {
-							v.guardGrip(input, &auxiliary)
-							v.fileNotes(input)
-						}
+						ui.Dynamic(func() {
+							input := editor.DiffView(d)
+							readers.Untrack(func() {
+								input.Style(s.Width(s.Fill), s.MinWidth(0), s.Dynamic(func() s.Attr {
+									if v.config.Get().fit {
+										return s.Attr{}
+									}
+									return s.Of(s.Height(s.Fill), s.MinHeight(0), s.Shrink(1))
+								}))
+								v.bindPanels(input)
+								v.paintGutter(input)
+								if d.Layout == editor.DiffSplit {
+									v.guardGrip(input, &auxiliary)
+									v.fileNotes(input)
+								}
+							})
+						})
 					})
 					ui.Show(func() bool { return v.observed.Get().empty }, func() { v.empty() })
 					v.hunkBar()

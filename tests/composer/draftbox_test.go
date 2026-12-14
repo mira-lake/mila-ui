@@ -11,9 +11,11 @@ import (
 
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 )
 
@@ -46,10 +48,10 @@ func TestDraftBoxFullIsolationIndicatorAndPreviewLifecycle(t *testing.T) {
 
 	tt := newTester(t, func() {
 		composer.Composer(state, composer.Options{
-			Label:    "Prompt",
+			Label:    prop.Str("Prompt"),
 			DraftBox: opts,
 			Attachments: composer.AttachmentOptions{
-				Enabled: true,
+				Enabled: prop.True,
 				Files:   files,
 			},
 			OnSubmit: func(ev composer.SubmitEvent) {
@@ -132,13 +134,12 @@ func TestDraftBoxCustomShortcutsDisableAndRingFallback(t *testing.T) {
 
 	rev := ui.NewSignal(0)
 	tt := newTester(t, func() {
-		composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options {
-			rev.Get()
-			return composer.Options{
-				Label:    "Prompt",
+		ui.DynamicOn(rev.Get, func(_ int) {
+			composer.Composer(state, composer.Options{
+				Label:    prop.Str("Prompt"),
 				DraftBox: opts,
-			}
-		}})
+			})
+		})
 	}, 680, 480)
 	tt.SetLocale("en")
 
@@ -163,14 +164,14 @@ func TestDraftBoxCustomShortcutsDisableAndRingFallback(t *testing.T) {
 		t.Fatal("HidePreview: true still rendered floating draft preview")
 	}
 
-	// Disabling the draft box hides the indicator and ignores slot shortcuts.
-	opts.Disabled = true
-	rev.Set(1)
+	// Disabling the draft box (Slots: 1) hides the indicator and ignores slot shortcuts.
+	opts.Slots = 1
 	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	if _, ok := tt.AccessNamed("Draft box 2/6"); ok {
 		t.Fatal("disabled draft box still rendered indicator")
 	}
+	click(t, tt, "Prompt")
 	tt.Key(ui.Ctrl|ui.Shift, ui.KeyDown)
 	if state.DraftSlotIndex() != 1 {
 		t.Fatalf("disabled draft box still switched slots: idx=%d", state.DraftSlotIndex())
@@ -182,7 +183,7 @@ func TestDraftBoxReviewHardeningRegressions(t *testing.T) {
 		state := composer.NewState()
 		t.Cleanup(state.Close)
 		tt := newTester(t, func() {
-			composer.Composer(state, composer.Options{Label: "Prompt"})
+			composer.Composer(state, composer.Options{Label: prop.Str("Prompt")})
 		}, 640, 360)
 		tt.SetLocale("en")
 		click(t, tt, "Prompt")
@@ -215,9 +216,9 @@ func TestDraftBoxReviewHardeningRegressions(t *testing.T) {
 
 		tt := newTester(t, func() {
 			composer.Composer(state, composer.Options{
-				Label: "Prompt",
+				Label: prop.Str("Prompt"),
 				Attachments: composer.AttachmentOptions{
-					Enabled: true,
+					Enabled: prop.True,
 					Files:   files,
 					Dropzone: dropzone.Options{
 						OnUpload: func(_ dropzone.Item, a dropzone.UploadAttempt) func() {
@@ -274,16 +275,15 @@ func TestDraftBoxReviewHardeningRegressions(t *testing.T) {
 		attEnabled := true
 		rev := ui.NewSignal(0)
 		tt := newTester(t, func() {
-			composer.Composer(activeState, composer.Options{StateFunc: func() *composer.State { rev.Get(); return activeState }, OptionsFunc: func() composer.Options {
-				rev.Get()
-				return composer.Options{
-					Label: "Prompt",
+			ui.DynamicOn(rev.Get, func(_ int) {
+				composer.Composer(activeState, composer.Options{
+					Label: prop.Str("Prompt"),
 					Attachments: composer.AttachmentOptions{
-						Enabled: attEnabled,
+						Enabled: prop.Flag(attEnabled),
 						Files:   sharedDZ,
 					},
-				}
-			}})
+				})
+			})
 		}, 640, 360)
 		tt.Frame()
 
@@ -330,11 +330,11 @@ func TestDraftBoxReviewHardeningRegressions(t *testing.T) {
 		})
 		tt := newTester(t, func() {
 			composer.Composer(state, composer.Options{
-				Label: "Prompt",
+				Label: prop.Str("Prompt"),
 				Attachments: composer.AttachmentOptions{
-					Enabled:       true,
+					Enabled:       prop.True,
 					Files:         files,
-					InlineAnchors: true,
+					InlineAnchors: prop.True,
 				},
 			})
 		}, 640, 360)
@@ -462,8 +462,8 @@ func TestDraftSlotSwapBoundaryContracts(t *testing.T) {
 		state := composer.NewState()
 		t.Cleanup(state.Close)
 		tt := newTester(t, func() {
-			composer.Composer(state, composer.Options{Label: "Prompt", ReduceMotion: true})
-		}, 640, 360)
+			composer.Composer(state, composer.Options{Label: prop.Str("Prompt")})
+		}, 640, 360, testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		click(t, tt, "Prompt")
 		tt.Type("alpha")
@@ -519,11 +519,10 @@ func TestDraftSlotSwapBoundaryContracts(t *testing.T) {
 		})
 		tt := newTester(t, func() {
 			composer.Composer(state, composer.Options{
-				Label:        "Prompt",
-				ReduceMotion: true,
-				Attachments:  composer.AttachmentOptions{Enabled: true, Files: files},
+				Label:       prop.Str("Prompt"),
+				Attachments: composer.AttachmentOptions{Enabled: prop.True, Files: files},
 			})
-		}, 640, 360)
+		}, 640, 360, testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 
@@ -567,10 +566,9 @@ func TestDraftSlotSwapBoundaryContracts(t *testing.T) {
 				var observedSlots []int
 				tt := newTester(t, func() {
 					composer.Composer(state, composer.Options{
-						Label:        "Prompt",
-						ReduceMotion: true,
+						Label: prop.Str("Prompt"),
 						Attachments: composer.AttachmentOptions{
-							Enabled: true,
+							Enabled: prop.True,
 							Files:   files,
 							Dropzone: dropzone.Options{
 								OnChange: func([]dropzone.ItemSummary) {
@@ -582,7 +580,7 @@ func TestDraftSlotSwapBoundaryContracts(t *testing.T) {
 							},
 						},
 					})
-				}, 640, 360)
+				}, 640, 360, testkit.WithReduceMotion(true))
 				tt.SetLocale("en")
 				tt.Frame()
 
@@ -650,10 +648,9 @@ func TestDraftSlotSwapBoundaryContracts(t *testing.T) {
 				fired := false
 				tt := newTester(t, func() {
 					composer.Composer(state, composer.Options{
-						Label:        "Prompt",
-						ReduceMotion: true,
+						Label: prop.Str("Prompt"),
 						Attachments: composer.AttachmentOptions{
-							Enabled: true,
+							Enabled: prop.True,
 							Files:   files,
 							Dropzone: dropzone.Options{
 								OnChange: func([]dropzone.ItemSummary) {
@@ -676,7 +673,7 @@ func TestDraftSlotSwapBoundaryContracts(t *testing.T) {
 							},
 						},
 					})
-				}, 640, 360)
+				}, 640, 360, testkit.WithReduceMotion(true))
 				tt.SetLocale("en")
 				tt.Frame()
 
@@ -733,15 +730,14 @@ func TestDraftSlotSwapBoundaryContracts(t *testing.T) {
 		})
 		tt := newTester(t, func() {
 			composer.Composer(state, composer.Options{
-				Label:        "Prompt",
-				ReduceMotion: true,
+				Label: prop.Str("Prompt"),
 				Attachments: composer.AttachmentOptions{
-					Enabled:       true,
+					Enabled:       prop.True,
 					Files:         files,
-					InlineAnchors: true,
+					InlineAnchors: prop.True,
 				},
 			})
-		}, 680, 420)
+		}, 680, 420, testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 
@@ -861,15 +857,14 @@ func TestDraftSlotSwapBoundaryContracts(t *testing.T) {
 
 				tt := newTester(t, func() {
 					composer.Composer(state, composer.Options{
-						Label:        "Prompt",
-						ReduceMotion: true,
+						Label: prop.Str("Prompt"),
 						Attachments: composer.AttachmentOptions{
-							Enabled:     true,
+							Enabled:     prop.True,
 							Files:       files,
 							ImageViewer: viewer,
 						},
 					})
-				}, 680, 420)
+				}, 680, 420, testkit.WithReduceMotion(true))
 				tt.SetLocale("en")
 				tt.Frame()
 

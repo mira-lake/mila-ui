@@ -29,11 +29,8 @@ const (
 // The zero value enables a two-slot cyclic draft box switched with Alt+Up and
 // Alt+Down, displaying a top-right status indicator when another slot holds
 // content or a non-primary slot is active, and a brief read-only preview bar on
-// each slot switch.
+// each slot switch. Set Slots to 1 to disable multi-slot cycling.
 type DraftBoxOptions struct {
-	// Disabled turns off multi-slot switching and reverts Composer to single-draft
-	// behavior, ignoring slot-switch shortcuts and hiding the indicator and preview.
-	Disabled bool
 	// Slots sets the number of cyclic draft slots. Values <= 0 default to 2;
 	// a value of 1 disables multi-slot cycling. Values above 32 use 32 slots.
 	Slots int
@@ -130,9 +127,6 @@ func (s *State) editorSlotKey() string {
 }
 
 func resolveDraftBoxSlots(opts DraftBoxOptions) int {
-	if opts.Disabled {
-		return 1
-	}
 	if opts.Slots <= 0 {
 		return defaultDraftBoxSlots
 	}
@@ -289,7 +283,6 @@ func draftFirstLinePreview(text string) string {
 // false when index is already active, out of bounds, an orchestration checkout
 // is active, or attachments are preparing.
 func (s *State) SelectDraftSlot(index int) bool {
-	defer s.Refresh()
 	if s == nil || index < 0 || index >= maxDraftBoxSlots || index == s.tray.draftBox.active || s.HasActiveCheckout() {
 		return false
 	}
@@ -309,16 +302,8 @@ func (s *State) SelectDraftSlot(index int) bool {
 	}
 
 	cur := s.tray.draftBox.active
-	rev := s.ed.draftRevision
-	attResetEpoch := s.att.attachmentResetEpoch
-	var curFileStash draftFileStash
-	if files != nil {
-		if id := files.StashSelection(); id != 0 {
-			curFileStash = draftFileStash{files: files, stashID: id}
-		}
-	}
-	if s.tray.draftBox.active != cur || s.HasActiveCheckout() || s.ed.draftRevision != rev || s.att.attachmentResetEpoch != attResetEpoch {
-		s.abortStashedSelection(files, curFileStash, cur, attResetEpoch, false)
+	curFileStash, ok := s.stashActiveFiles(files, false)
+	if !ok {
 		return false
 	}
 
@@ -387,24 +372,14 @@ func (s *State) SelectDraftSlot(index int) bool {
 	s.att.pendingFileAnchors = next.pendingFileAnchors
 	s.tray.dockScopeOpen = false
 
-	if files != nil {
-		if next.fileStash.stashID != 0 && next.fileStash.files == files && files.RestoreSelection(next.fileStash.stashID) {
-			return true
-		}
-		next.fileStash.discard()
-		if files.Len() != 0 || files.PendingAsync() {
-			files.Replace(nil)
-		}
-	} else {
-		next.fileStash.discard()
-	}
+	s.restoreStashedFiles(files, next.fileStash, nil)
+	s.Refresh()
 	return true
 }
 
 // StepDraftSlot cycles the active draft slot by delta modulo slots (defaulting
 // to the last configured slot count or 2 when slots <= 0).
 func (s *State) StepDraftSlot(delta, slots int) bool {
-	defer s.Refresh()
 	if s == nil || delta == 0 {
 		return false
 	}
@@ -450,7 +425,7 @@ func (s *State) ClearAllDraftSlots() {
 	if files := s.draftFiles(); files != nil {
 		files.Clear()
 	}
-	s.ClearAttachments(nil)
+	s.clearAttachmentsNoRefresh(nil)
 	s.tray.draftBox = draftBoxState{
 		limit:       s.tray.draftBox.limit,
 		editorEpoch: s.tray.draftBox.editorEpoch + 1,
@@ -463,7 +438,7 @@ func (s *State) syncDraftBox(opts DraftBoxOptions) {
 	}
 	slots := resolveDraftBoxSlots(opts)
 	s.tray.draftBox.limit = slots
-	if opts.Disabled || slots < 2 {
+	if slots < 2 {
 		s.dismissDraftPreview()
 		return
 	}
@@ -523,8 +498,8 @@ func (s *State) hasOtherNonEmptyDraftSlot(slots int) bool {
 	return false
 }
 
-func handleDraftBoxKey(k ui.TextKey, now time.Time, state *State, o Options) bool {
-	if state == nil || o.Disabled || o.ReadOnly || o.DraftBox.Disabled || state.HasActiveCheckout() {
+func handleDraftBoxKey(k ui.TextKey, now time.Time, state *State, o resolvedOptions) bool {
+	if state == nil || o.disabled || o.readOnly || state.HasActiveCheckout() {
 		return false
 	}
 	slots := resolveDraftBoxSlots(o.DraftBox)
@@ -571,9 +546,9 @@ func handleDraftBoxKey(k ui.TextKey, now time.Time, state *State, o Options) boo
 
 // DraftBoxShortcutRows returns localized shortcut rows describing the active
 // draft-box slot switching bindings for settings guides and popovers. It returns
-// nil when the draft box is disabled or configured with fewer than 2 slots.
+// nil when configured with fewer than 2 slots.
 func DraftBoxShortcutRows(opts DraftBoxOptions) []ShortcutRow {
-	if opts.Disabled || resolveDraftBoxSlots(opts) < 2 {
+	if resolveDraftBoxSlots(opts) < 2 {
 		return nil
 	}
 	prev, next := resolveDraftShortcuts(opts)

@@ -207,13 +207,13 @@ func TestThreadPanelAdversarialKeysDoNotCollide(t *testing.T) {
 				}).Key("hdr")
 				ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0)).Children(func() {
 					ui.Column().Key("ov").Style(s.Width(320), s.Height(s.Fill)).Children(func() {
-						threadpanel.Overview(&ovState, ovData, threadpanel.OverviewOptions{})
+						threadpanel.Overview(&ovState, ui.NewSignal(&ovData), threadpanel.OverviewOptions{})
 					})
 					ui.Column().Key("col").Style(s.Width(320), s.Height(s.Fill)).Children(func() {
-						threadpanel.CollaborationPanel(&collabState, collabData, threadpanel.CollaborationOptions{})
+						threadpanel.CollaborationPanel(&collabState, ui.NewSignal(&collabData), threadpanel.CollaborationOptions{})
 					})
 					ui.Column().Key("chg").Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
-						threadpanel.ChangesPanel(&changesState, changesData, threadpanel.ChangesOptions{Width: 420})
+						threadpanel.ChangesPanel(&changesState, ui.NewSignal(&changesData), threadpanel.ChangesOptions{Width: 420})
 					})
 				})
 			})

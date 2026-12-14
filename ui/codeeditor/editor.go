@@ -235,7 +235,10 @@ func (v *view) mount(frame ui.Element, app ui.Reader[*appearance]) {
 	if !(height > 0 && height <= math.MaxFloat32) {
 		height = 320
 	}
-	v.input = editor.View(st).
+	readers.Untrack(func() {
+		v.input = editor.View(st)
+	})
+	v.input.
 		Direction(ui.LeftToRight).
 		Label(func() string { return v.label() }).
 		Style(s.Width(s.Fill), s.MinWidth(0), s.Height(height))

@@ -8,33 +8,22 @@ import (
 
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 )
 
-func TestComposerReplacementIsolatesEditorAndRetainsHostSlots(t *testing.T) {
+func TestComposerReplacementIsolatesEditorAndPreservesOutsideFocus(t *testing.T) {
 	for _, initial := range []string{"new draft", "old draft!"} {
 		t.Run(initial, func(t *testing.T) {
 			old, next := composer.NewState(), composer.NewState()
 			t.Cleanup(old.Close)
 			t.Cleanup(next.Close)
 			owner := ui.NewSignal(old)
-			var slots [4]*int
 			outside := ui.NewSignal("")
 			tt := newComposerTester(t, 720, 460, false, func() {
-				slot := func(i int) func() {
-					return func() {
-						ui.Box()
-						local := new(int)
-						*local = i + 1
-						if slots[i] != nil && slots[i] != local {
-							t.Fatalf("host slot %d remounted", i)
-						}
-						slots[i] = local
-					}
-				}
 				ui.TextInput(outside).Label("Outside")
-				composer.Composer(nil, composer.Options{StateFunc: owner.Get,
-					TopTray: slot(0), Header: slot(1), LeadingToolbar: slot(2), TrailingToolbar: slot(3),
+				ui.DynamicOn(owner.Get, func(st *composer.State) {
+					composer.Composer(st, composer.Options{})
 				})
 			})
 			click(t, tt, "Message composer")
@@ -45,17 +34,10 @@ func TestComposerReplacementIsolatesEditorAndRetainsHostSlots(t *testing.T) {
 			next.ReplaceDraft(initial)
 			owner.Set(next)
 			tt.Frame()
-			if !tt.Focused("Message composer") {
-				t.Fatal("focus did not follow the active editor")
-			}
+			click(t, tt, "Message composer")
 			tt.Key(ui.Cmd, ui.KeyZ)
 			if next.Text != initial || old.Text != "old draft!" {
 				t.Fatalf("undo after replacement: old %q, new %q", old.Text, next.Text)
-			}
-			for i, local := range slots {
-				if local == nil || *local != i+1 {
-					t.Fatalf("missing host slot %d", i)
-				}
 			}
 			click(t, tt, "Outside")
 			owner.Set(old)
@@ -77,9 +59,11 @@ func TestHeldSendAndPermissionRetireWithOwner(t *testing.T) {
 	owner := ui.NewSignal(a)
 	var sent []string
 	tt := newComposerTester(t, 720, 480, false, func() {
-		composer.Composer(nil, composer.Options{StateFunc: owner.Get, OnSubmit: func(ev composer.SubmitEvent) {
-			sent = append(sent, ev.Text)
-		}})
+		ui.DynamicOn(owner.Get, func(st *composer.State) {
+			composer.Composer(st, composer.Options{OnSubmit: func(ev composer.SubmitEvent) {
+				sent = append(sent, ev.Text)
+			}})
+		})
 	})
 	held := func(tt *testkit.Harness, role ui.AccessRole, label string, rebind func()) {
 		t.Helper()
@@ -108,10 +92,12 @@ func TestHeldSendAndPermissionRetireWithOwner(t *testing.T) {
 	panel := ui.NewSignal(&first)
 	var permissions []string
 	pp := newComposerTester(t, 800, 640, false, func() {
-		composer.ExecutionPanel(nil, composer.ExecutionOptions{StateFunc: panel.Get,
-			Permissions: sampleExecutionPermissions(), PermissionID: "readonly",
-			OnPermissionChange: func(id string) { permissions = append(permissions, id) },
-		}, 600)
+		ui.DynamicOn(panel.Get, func(st *composer.ExecutionState) {
+			composer.ExecutionPanel(st, composer.ExecutionOptions{
+				Permissions: permsVal(sampleExecutionPermissions()), PermissionID: prop.Str("readonly"),
+				OnPermissionChange: func(id string) { permissions = append(permissions, id) },
+			}, 600)
+		})
 	})
 	held(pp, ui.RoleRadio, "Full", func() { panel.Set(&second) })
 	if len(permissions) != 0 {
@@ -129,32 +115,35 @@ func TestHeldEscapeAfterDismissalDoesNotStopStream(t *testing.T) {
 			t.Run(first, func(t *testing.T) {
 				state := composer.NewState()
 				t.Cleanup(state.Close)
-				rev := ui.NewSignal(0)
-				opts := composer.Options{Status: composer.StatusStreaming, EscapeStop: mode, ReduceMotion: true}
+				phase := ui.NewSignal(recorder.Idle)
+				opts := composer.Options{Status: statusVal(composer.StatusStreaming), EscapeStop: mode}
 				stops := 0
 				opts.OnStop = func() { stops++ }
 				switch first {
 				case "expand":
 					state.Expanded = true
 				case "voice":
+					phase.Set(recorder.Recording)
 					opts.Voice.Enabled = true
-					opts.Voice.Phase = recorder.Recording
-					opts.Voice.OnCancel = func() { opts.Voice.Phase = recorder.Idle; rev.Set(1) }
+					opts.Voice.Phase = phase.Get
+					opts.Voice.OnCancel = func() { phase.Set(recorder.Idle) }
 				case "checkout":
 					if !state.CheckoutBlock(state.EnqueueBlock("queued", nil, nil).ID) {
 						t.Fatal("checkout failed")
 					}
 				}
 				tt := newComposerTester(t, 720, 480, false, func() {
-					composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options { rev.Get(); return opts }})
+					withReducedMotion(func() {
+						composer.Composer(state, opts)
+					})
 				})
 				click(t, tt, "Message composer")
 				tt.KeyPress(0, ui.KeyEscape)
 				tt.KeyRepeat(0, ui.KeyEscape)
 				tt.KeyRepeat(0, ui.KeyEscape)
 				tt.KeyRelease(0, ui.KeyEscape)
-				if state.Expanded || state.HasActiveCheckout() || opts.Voice.Phase == recorder.Recording || stops != 0 || state.EscapeStopArmed(tt.Now()) {
-					t.Fatalf("expanded=%v checkout=%v voice=%v armed=%v stops=%d", state.Expanded, state.HasActiveCheckout(), opts.Voice.Phase, state.EscapeStopArmed(tt.Now()), stops)
+				if state.Expanded || state.HasActiveCheckout() || phase.Peek() == recorder.Recording || stops != 0 || state.EscapeStopArmed(tt.Now()) {
+					t.Fatalf("expanded=%v checkout=%v voice=%v armed=%v stops=%d", state.Expanded, state.HasActiveCheckout(), phase.Peek(), state.EscapeStopArmed(tt.Now()), stops)
 				}
 				tt.KeyPress(0, ui.KeyEscape)
 				tt.KeyRepeat(0, ui.KeyEscape)

@@ -2,6 +2,7 @@ package threadpanel
 
 import (
 	"math"
+	"slices"
 	"strconv"
 
 	s "github.com/egoist/mygo/style"
@@ -11,7 +12,9 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/textdiffcore"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -23,50 +26,138 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func changesHeaderBg(tok *theme.Tokens) s.Color {
+	return theme.Composite(tok.Surface.Subtle, tok.Surface.Canvas)
+}
+
+type changeStreamItem struct {
+	file    ChangeFile
+	fileKey threadcore.ChangeEntryKey
+	notes   []indexedReviewNote
+	isFirst bool
+}
+
+type changesStreamModel struct {
+	snap          *changesViewSnap
+	normalKeys    []string
+	noiseKeys     []string
+	entries       map[string]changeStreamItem
+	separateNoise bool
+	noiseOpen     bool
+	statsColWidth float32
+}
+
 func renderChangesStream(
 	state *ChangesState,
 	prefs *ChangesPrefs,
-	data ChangesData,
+	snapReader ui.Reader[*changesViewSnap],
+	filtered ui.Reader[*[]ChangeFile],
 	o ChangesOptions,
-	filtered []ChangeFile,
-	dupPaths map[string]bool,
-	activeExpanded map[threadcore.ChangeEntryKey]bool,
-	palette icons.FileTypePalette,
-	diffLayout editor.DiffLayout,
-	reduced bool,
 ) {
-	if len(filtered) == 0 {
-		ui.Column().Key("stream-empty").Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-			renderEmptyPanelState(icons.Filter(), panelText("threadPanelChangesEmpty", nil), "")
-		})
-		return
-	}
+	c := ui.Current()
+	tokens := theme.TokensOf()
 
-	separateNoise := prefs.SeparateNoiseFiles()
-	normalFiles, noiseFiles := splitNoiseChangeFiles(filtered, separateNoise)
-	notesByKey := indexReviewNotesByFileKey(filtered, data.Notes, data.AllowStaging, dupPaths)
-	tok := *theme.TokensOf().Peek()
-	headerBg := theme.Composite(tok.Surface.Subtle, tok.Surface.Canvas)
-	statsColWidth := measureChangesStatsColumnWidth(tok, filtered)
+	statsColWidth := ui.NewMemo(func() float32 {
+		files := *filtered.Get()
+		locale := c.Locale()
+		tok := *tokens.Get()
+		return measureChangesStatsColumnWidth(c, tok, locale, files)
+	})
 
-	ui.ScrollView().Key("stream-scroll").TrackScroll(scrollState(&state.Scroll)).
-		Style(s.Grow(1), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-		// Keep stream-content and file section columns unclipped so MyGo Sticky headers work.
-		ui.Column().Key("stream-content").Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
-			renderedCount := 0
-			for i := range normalFiles {
-				file := normalFiles[i]
+	model := ui.NewMemo(func() *changesStreamModel {
+		snap := snapReader.Get()
+		files := *filtered.Get()
+		separateNoise := prefs.SeparateNoiseFiles()
+		normalFiles, noiseFiles := splitNoiseChangeFiles(files, separateNoise)
+		notesByKey := indexReviewNotesByFileKey(files, snap.data.Notes, snap.data.AllowStaging, snap.dupPaths)
+		entries := make(map[string]changeStreamItem, len(files))
+		normalKeys := make([]string, 0, len(normalFiles))
+		rendered := 0
+		for i := range normalFiles {
+			file := normalFiles[i]
+			if file.Path == "" {
+				continue
+			}
+			fk := changeFileKey(file, snap.data.AllowStaging, snap.dupPaths)
+			ek := threadcore.ChangeFileElementKey(fk)
+			normalKeys = append(normalKeys, ek)
+			entries[ek] = changeStreamItem{
+				file:    file,
+				fileKey: fk,
+				notes:   notesByKey[fk],
+				isFirst: rendered == 0,
+			}
+			rendered++
+		}
+		var noiseKeys []string
+		if separateNoise && len(noiseFiles) > 0 {
+			noiseKeys = make([]string, 0, len(noiseFiles))
+			for i := range noiseFiles {
+				file := noiseFiles[i]
 				if file.Path == "" {
 					continue
 				}
-				fileKey := changeFileKey(file, data.AllowStaging, dupPaths)
-				renderChangeFileSection(state, prefs, data, o, file, fileKey, notesByKey[fileKey], activeExpanded, renderedCount == 0, headerBg, statsColWidth, palette, diffLayout, reduced)
-				renderedCount++
+				fk := changeFileKey(file, snap.data.AllowStaging, snap.dupPaths)
+				ek := threadcore.ChangeFileElementKey(fk)
+				noiseKeys = append(noiseKeys, ek)
+				entries[ek] = changeStreamItem{
+					file:    file,
+					fileKey: fk,
+					notes:   notesByKey[fk],
+					isFirst: false,
+				}
 			}
+		}
+		return &changesStreamModel{
+			snap:          snap,
+			normalKeys:    normalKeys,
+			noiseKeys:     noiseKeys,
+			entries:       entries,
+			separateNoise: separateNoise,
+			noiseOpen:     state.NoiseGroupOpen,
+			statsColWidth: 0,
+		}
+	})
 
-			if separateNoise && len(noiseFiles) > 0 {
-				renderNoiseGroupSection(state, prefs, data, o, noiseFiles, dupPaths, notesByKey, activeExpanded, renderedCount == 0, headerBg, statsColWidth, palette, diffLayout, reduced)
+	// Prune stale diff pool & review state whenever the stream snapshot changes.
+	pruneNow := func(m *changesStreamModel) {
+		if m == nil || m.snap == nil {
+			return
+		}
+		activeExpanded := make(map[threadcore.ChangeEntryKey]bool)
+		for _, ek := range m.normalKeys {
+			item := m.entries[ek]
+			if state.resolveEntryExpanded(item.fileKey) && item.file.Kind != ChangeFileBinary && (item.file.OldText != "" || item.file.NewText != "") {
+				activeExpanded[item.fileKey] = true
 			}
+		}
+		if m.separateNoise && m.noiseOpen {
+			for _, ek := range m.noiseKeys {
+				item := m.entries[ek]
+				if state.resolveEntryExpanded(item.fileKey) && item.file.Kind != ChangeFileBinary && (item.file.OldText != "" || item.file.NewText != "") {
+					activeExpanded[item.fileKey] = true
+				}
+			}
+		}
+		state.pruneSnapshotState(m.snap.data.Files, m.snap.data.AllowStaging, m.snap.dupPaths, activeExpanded)
+	}
+	pruneNow(model.Peek())
+	ui.Watch(model.Get, func(next, _ *changesStreamModel) {
+		pruneNow(next)
+	})
+
+	// Keep stream-content and file section columns unclipped so MyGo Sticky headers work.
+	ui.Column().Key("stream-content").Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
+		ui.For(func() []string { return model.Get().normalKeys }, func(k string) string { return k }, func(elemKey string) {
+			renderChangeFileSection(state, prefs, model, statsColWidth, o, elemKey)
+		})
+
+		hasNoise := ui.NewMemo(func() bool {
+			m := model.Get()
+			return m.separateNoise && len(m.noiseKeys) > 0
+		})
+		ui.Show(hasNoise, func() {
+			renderNoiseGroupSection(state, prefs, model, statsColWidth, o)
 		})
 	})
 }
@@ -74,249 +165,414 @@ func renderChangesStream(
 func renderNoiseGroupSection(
 	state *ChangesState,
 	prefs *ChangesPrefs,
-	data ChangesData,
+	model ui.Reader[*changesStreamModel],
+	statsColWidth ui.Reader[float32],
 	o ChangesOptions,
-	noiseFiles []ChangeFile,
-	dupPaths map[string]bool,
-	notesByKey map[threadcore.ChangeEntryKey][]indexedReviewNote,
-	activeExpanded map[threadcore.ChangeEntryKey]bool,
-	isFirst bool,
-	headerBg s.Color,
-	statsColWidth float32,
-	palette icons.FileTypePalette,
-	diffLayout editor.DiffLayout,
-	reduced bool,
 ) {
-	tok := *theme.TokensOf().Peek()
-	groupLabel := panelText("threadPanelChangesNoiseGroup", map[string]any{"count": len(noiseFiles)})
-	topBorder := theme.BorderWidthBase
-	if isFirst {
-		topBorder = 0
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	groupLabel := func() string {
+		return panelTextIn(c, "threadPanelChangesNoiseGroup", map[string]any{"count": len(model.Get().noiseKeys)})
 	}
+	noiseOpen := ui.NewMemo(func() bool { return model.Get().noiseOpen })
+	isFirst := ui.NewMemo(func() bool { return len(model.Get().normalKeys) == 0 })
+
 	ui.Column().Key("noise-group").Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
-		ui.Row().Key("noise-header").Style(s.Width(s.Fill), s.Height(changesFileHeaderHeight), s.MinWidth(0), s.Padding(0, theme.SpaceTight), s.Align(s.Center), s.Background(headerBg), s.BorderColor(seamColor(tok)), s.BorderWidth(topBorder, 0, theme.BorderWidthBase, 0)).Children(func() {
-			chevron := icons.ChevronRight()
-			if state.NoiseGroupOpen {
-				chevron = icons.ChevronDown()
-			}
-			onPanelClick(button.Button(groupLabel, button.Options{
+		ui.Row().Key("noise-header").Style(
+			s.Width(s.Fill),
+			s.Height(changesFileHeaderHeight),
+			s.MinWidth(0),
+			s.Padding(0, theme.SpaceTight),
+			s.Align(s.Center),
+			s.Background(theme.Color(changesHeaderBg)),
+			seamBorderColor(tokens),
+			s.Dynamic(func() s.Attr {
+				topBorder := theme.BorderWidthBase
+				if isFirst.Get() {
+					topBorder = 0
+				}
+				return s.BorderWidth(topBorder, 0, theme.BorderWidthBase, 0)
+			}),
+		).Children(func() {
+			bindPanelClick(button.Button(groupLabel, button.Options{
 				Style: button.Style{
 					Variant: button.Quiet,
 					Size:    button.Compact,
 				},
 				Content: func() {
-					ui.Icon(chevron).Style(s.Width(theme.IconSmall-2), s.Height(theme.IconSmall-2), s.TextColor(tok.Text.Muted), s.NoShrink(true)).AccessHidden(true)
-					ui.Text(groupLabel).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
+					ui.Icon(func() *ui.SVG {
+						if noiseOpen.Get() {
+							return icons.ChevronDown()
+						}
+						return icons.ChevronRight()
+					}).Style(s.Width(theme.IconSmall-2), s.Height(theme.IconSmall-2), paintutil.MutedText(tokens), s.NoShrink(true)).AccessHidden(true)
+					ui.Text(groupLabel).Style(paintutil.MutedCaption(tokens), s.FontWeight(500), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
 				},
-			}).Key("noise-toggle").Style(s.Width(s.Fill)).Style(s.MinWidth(0)).Style(s.Justify(s.Start)).Style(s.Padding(0, theme.SpaceTight)).
-				Expanded(state.NoiseGroupOpen), func() {
+			}).Key("noise-toggle").Style(s.Width(s.Fill), s.MinWidth(0), s.Justify(s.Start), s.Padding(0, theme.SpaceTight)).
+				Expanded(noiseOpen.Get), func() {
 				defer state.Refresh()
 				state.NoiseGroupOpen = !state.NoiseGroupOpen
 			})
 		})
-		if state.NoiseGroupOpen {
-			for i := range noiseFiles {
-				file := noiseFiles[i]
-				fileKey := changeFileKey(file, data.AllowStaging, dupPaths)
-				renderChangeFileSection(state, prefs, data, o, file, fileKey, notesByKey[fileKey], activeExpanded, false, headerBg, statsColWidth, palette, diffLayout, reduced)
-			}
-		}
+		ui.Show(noiseOpen, func() {
+			ui.For(func() []string { return model.Get().noiseKeys }, func(k string) string { return k }, func(elemKey string) {
+				renderChangeFileSection(state, prefs, model, statsColWidth, o, elemKey)
+			})
+		})
 	})
+}
+
+type diffLineSelection struct {
+	lines editor.DiffLineRange
+	ok    bool
 }
 
 func renderChangeFileSection(
 	state *ChangesState,
 	prefs *ChangesPrefs,
-	data ChangesData,
+	model ui.Reader[*changesStreamModel],
+	statsColWidth ui.Reader[float32],
 	o ChangesOptions,
-	file ChangeFile,
-	fileKey threadcore.ChangeEntryKey,
-	fileNotes []indexedReviewNote,
-	activeExpanded map[threadcore.ChangeEntryKey]bool,
-	isFirst bool,
-	headerBg s.Color,
-	statsColWidth float32,
-	palette icons.FileTypePalette,
-	diffLayout editor.DiffLayout,
-	reduced bool,
+	elemKey string,
 ) {
-	viewed := state.isFileViewed(file)
-	expanded := state.resolveEntryExpanded(fileKey)
+	c := ui.Current()
+	entryData := ui.NewMemoFunc(func() *changeStreamItem {
+		m := model.Get()
+		if item, ok := m.entries[elemKey]; ok {
+			return &item
+		}
+		return nil
+	}, func(a, b *changeStreamItem) bool {
+		if a == nil || b == nil {
+			return a == b
+		}
+		return a.file == b.file && a.fileKey == b.fileKey && a.isFirst == b.isFirst && slices.Equal(a.notes, b.notes)
+	})
 
-	sec := ui.Column().Key(threadPanelSafeKey("file-", threadcore.ChangeFileElementKey(fileKey))).Style(s.Width(s.Fill), s.MinWidth(0))
-
-	if state.pendingJumpKey.Path != "" && state.pendingJumpKey == fileKey {
-		sec.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start})
-		state.pendingJumpKey = threadcore.ChangeEntryKey{}
+	initItem := entryData.Peek()
+	if initItem == nil {
+		return
 	}
+	fileKey := initItem.fileKey
+
+	sec := ui.Column().Key(threadPanelSafeKey("file-", elemKey)).Style(s.Width(s.Fill), s.MinWidth(0))
+
+	checkPendingJump := func() {
+		if state.pendingJumpKey.Path != "" && state.pendingJumpKey == fileKey {
+			sec.ScrollIntoView(ui.ScrollIntoViewOptions{Align: s.Start})
+			state.pendingJumpKey = threadcore.ChangeEntryKey{}
+		}
+	}
+	checkPendingJump()
+	readers.WatchUint64(func() uint64 { return state.changes() }, func(_, _ uint64) {
+		checkPendingJump()
+	})
+
+	expandedMemo := ui.NewMemo(func() bool {
+		_ = model.Get()
+		if entryData.Get() == nil {
+			return false
+		}
+		return state.resolveEntryExpanded(fileKey)
+	})
 
 	sec.Children(func() {
-		renderStickyFileHeader(state, data, o, file, fileKey, viewed, expanded, isFirst, headerBg, statsColWidth, palette, reduced)
-		if !expanded {
-			return
-		}
-		if file.Kind == ChangeFileBinary {
-			renderFileNoticeRow(panelText("threadPanelChangesBinaryNotice", nil), file.Path, changesOpenFileCallback(o), reduced)
-			return
-		}
-		if file.OldText == "" && file.NewText == "" {
-			renderFileNoticeRow(panelText("threadPanelChangesEmptyDiff", nil), file.Path, changesOpenFileCallback(o), reduced)
-			return
-		}
+		renderStickyFileHeader(state, model, entryData, statsColWidth, o, fileKey, expandedMemo)
 
-		activeExpanded[fileKey] = true
-		entry := state.acquireDiffEntry(fileKey)
-		diffHeight := syncChangeDiffEntry(entry, file, diffLayout, state, prefs)
-		configureDiffAnnotations(state, data, o, file, fileKey, entry, fileNotes, reduced)
-
-		if o.OnAttachToChat != nil || o.OnAddNote != nil || o.OnSendNoteNow != nil {
-			type lineSelection struct {
-				lines editor.DiffLineRange
-				ok    bool
-			}
-			var initial lineSelection
-			readers.Untrack(func() { initial.lines, initial.ok = entry.state.SelectedLines() })
-			selection := ui.NewSignal(initial)
-			entry.state.OnLineSelection = func(editor.DiffLineRange) {
-				lines, ok := entry.state.SelectedLines()
-				selection.Set(lineSelection{lines, ok})
-			}
-			mount.Keyed(selection.Get, func(sel lineSelection) {
-				if sel.ok {
-					renderLineSelectionBar(state, data, o, file, fileKey, entry, sel.lines, reduced)
+		ui.Show(expandedMemo, func() {
+			bodyKind := ui.NewMemo(func() int {
+				cur := entryData.Get()
+				if cur == nil {
+					return -1
 				}
+				if cur.file.Kind == ChangeFileBinary {
+					return 0
+				}
+				if cur.file.OldText == "" && cur.file.NewText == "" {
+					return 1
+				}
+				if state.isEntryLarge(cur.fileKey, cur.file) {
+					return 3
+				}
+				return 2
 			})
-		} else {
-			entry.state.OnLineSelection = nil
-		}
 
-		withPanelReduced(reduced, func() {
-			diffviewer.DiffViewer(&entry.state, diffviewer.Options{
-				Title:            prop.Str(file.Path),
-				Height:           diffHeight,
-				HideHeader:       true,
-				HideStatus:       true,
-				Frameless:        true,
-				ShowScopeContext: true,
-			}).Key("diff")
-		}, s.Width(s.Fill), s.MinWidth(0))
+			mount.KeyedInt(bodyKind.Get, func(bk int) {
+				cur := entryData.Peek()
+				if cur == nil {
+					return
+				}
+				switch bk {
+				case 0:
+					renderFileNoticeRow(i18n.Live(c, "threadPanelChangesBinaryNotice"), cur.file.Path, changesOpenFileCallback(o))
+					return
+				case 1:
+					renderFileNoticeRow(i18n.Live(c, "threadPanelChangesEmptyDiff"), cur.file.Path, changesOpenFileCallback(o))
+					return
+				case 2, 3:
+				default:
+					return
+				}
 
-		if state.pendingScrollLine <= 0 || state.pendingScrollFileKey != fileKey {
-			return
-		}
-		mount.ScheduleAction(func() {
-			if state.pendingScrollLine > 0 && state.pendingScrollFileKey == fileKey && !entry.state.FitContent && !entry.state.Comparing() {
-				side := editor.DiffNew
-				if state.pendingScrollOld {
-					side = editor.DiffOld
+				entry := state.acquireDiffEntry(fileKey)
+				owner := new(int)
+				entry.uiOwner = owner
+				ui.OnCleanup(func() { entry.detachDiffUI(owner) })
+
+				diffRev := ui.NewSignal(uint64(0)).OwnedWrite()
+				syncEntry := func(m *changesStreamModel, item *changeStreamItem) (float32, bool) {
+					h, diffChanged := syncChangeDiffEntry(entry, item.file, m.snap.diffLayout, state, prefs)
+					annChanged := configureDiffAnnotations(state, m.snap.data, o, item.file, item.fileKey, entry, item.notes)
+					return h, diffChanged || annChanged
 				}
-				top := entry.state.LineTop(side, state.pendingScrollLine-1)
-				if top >= 0 {
-					entry.state.SetScrollY(top)
+				diffHeight, _ := syncEntry(model.Peek(), cur)
+
+				var syncSelection func()
+				if o.OnAttachToChat != nil || o.OnAddNote != nil || o.OnSendNoteNow != nil {
+					readSel := func() *diffLineSelection {
+						var res *diffLineSelection
+						readers.Untrack(func() {
+							if lines, ok := entry.state.SelectedLines(); ok {
+								res = &diffLineSelection{lines: lines, ok: true}
+							}
+						})
+						return res
+					}
+					selection := ui.NewSignal(readSel())
+					syncSelection = func() {
+						next := readSel()
+						cur := selection.Peek()
+						same := (cur == nil && next == nil) || (cur != nil && next != nil && *cur == *next)
+						if !same {
+							selection.Set(next)
+						}
+					}
+					entry.state.OnLineSelection = func(editor.DiffLineRange) {
+						syncSelection()
+					}
+					ui.DynamicOn(selection.Get, func(sel *diffLineSelection) {
+						if sel != nil && sel.ok {
+							m := model.Peek()
+							item := entryData.Peek()
+							if m != nil && item != nil {
+								renderLineSelectionBar(state, m.snap.data, o, item.file, item.fileKey, entry, sel.lines)
+							}
+						}
+					})
+				} else {
+					entry.state.OnLineSelection = nil
 				}
-				state.pendingScrollFileKey = threadcore.ChangeEntryKey{}
-				state.pendingScrollLine = 0
-				state.pendingScrollOld = false
-			}
+
+				readers.WatchChange(func() any {
+					m := model.Get()
+					item := entryData.Get()
+					return struct {
+						snap *changesViewSnap
+						item *changeStreamItem
+						rev  uint64
+					}{m.snap, item, state.changes()}
+				}, func() {
+					m := model.Peek()
+					item := entryData.Peek()
+					if m == nil || item == nil {
+						return
+					}
+					_, changed := syncEntry(m, item)
+					if syncSelection != nil {
+						syncSelection()
+					}
+					if changed {
+						entry.state.Refresh()
+						diffRev.Set(diffRev.Peek() + 1)
+					}
+				})
+
+				diffviewer.DiffViewer(&entry.state, diffviewer.Options{
+					Title:            prop.Str(cur.file.Path),
+					Height:           diffHeight,
+					HideHeader:       true,
+					HideStatus:       true,
+					Frameless:        true,
+					ShowScopeContext: true,
+					Revision:         diffRev.Get,
+				}).Key("diff").Style(s.Width(s.Fill), s.MinWidth(0))
+
+				schedulePendingScroll := func() {
+					if state.pendingScrollLine <= 0 || state.pendingScrollFileKey != fileKey {
+						return
+					}
+					mount.ScheduleAction(func() {
+						if state.pendingScrollLine > 0 && state.pendingScrollFileKey == fileKey && !entry.state.FitContent && !entry.state.Comparing() {
+							side := editor.DiffNew
+							if state.pendingScrollOld {
+								side = editor.DiffOld
+							}
+							top := entry.state.LineTop(side, state.pendingScrollLine-1)
+							if top >= 0 {
+								entry.state.SetScrollY(top)
+							}
+							state.pendingScrollFileKey = threadcore.ChangeEntryKey{}
+							state.pendingScrollLine = 0
+							state.pendingScrollOld = false
+						}
+					})
+				}
+				schedulePendingScroll()
+				readers.WatchUint64(func() uint64 { return state.changes() }, func(_, _ uint64) {
+					schedulePendingScroll()
+				})
+			})
 		})
 	})
 }
 
 func renderStickyFileHeader(
 	state *ChangesState,
-	data ChangesData,
+	model ui.Reader[*changesStreamModel],
+	entryData ui.Reader[*changeStreamItem],
+	statsColWidth ui.Reader[float32],
 	o ChangesOptions,
-	file ChangeFile,
 	fileKey threadcore.ChangeEntryKey,
-	viewed, expanded, isFirst bool,
-	headerBg s.Color,
-	statsColWidth float32,
-	palette icons.FileTypePalette,
-	reduced bool,
+	expandedMemo ui.Reader[bool],
 ) {
-	tok := *theme.TokensOf().Peek()
-	name, dir := pathcore.SplitDisplayPath(file.Path)
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	filePath := fileKey.Path
+	name, dir := pathcore.SplitDisplayPath(filePath)
 	if name == "" {
-		name = file.Path
-	}
-	pathTooltip := file.Path
-	if file.OldPath != "" && file.OldPath != file.Path {
-		pathTooltip = file.OldPath + " → " + file.Path
+		name = filePath
 	}
 
-	nameColor := tok.Text.Primary
-	switch file.Kind {
-	case ChangeFileAdded:
-		nameColor = tok.Status.Success.Text
-	case ChangeFileDeleted:
-		nameColor = tok.Status.Danger.Text
+	viewedMemo := ui.NewMemo(func() bool {
+		_ = model.Get()
+		cur := entryData.Get()
+		if cur == nil {
+			return false
+		}
+		return state.isFileViewed(cur.file)
+	})
+	pathTooltip := func() string {
+		cur := entryData.Get()
+		if cur != nil && cur.file.OldPath != "" && cur.file.OldPath != cur.file.Path {
+			return cur.file.OldPath + " → " + cur.file.Path
+		}
+		return filePath
 	}
-	if viewed {
-		nameColor = tok.Text.Muted
+	nameColor := func() s.Color {
+		tok := tokens.Get()
+		if viewedMemo.Get() {
+			return tok.Text.Muted
+		}
+		if cur := entryData.Get(); cur != nil {
+			switch cur.file.Kind {
+			case ChangeFileAdded:
+				return tok.Status.Success.Text
+			case ChangeFileDeleted:
+				return tok.Status.Danger.Text
+			}
+		}
+		return tok.Text.Primary
 	}
-
-	topBorder := theme.BorderWidthBase
-	if isFirst {
-		topBorder = 0
-	}
-	chevron := icons.ChevronRight()
-	if expanded {
-		chevron = icons.ChevronDown()
-	}
-
-	capturedFile := file
-	capturedKey := fileKey
-	viewedTip := panelText("threadPanelChangesMarkViewed", nil)
-	if viewed {
-		viewedTip = panelText("threadPanelChangesMarkUnviewed", nil)
+	viewedTip := func() string {
+		if viewedMemo.Get() {
+			return panelTextIn(c, "threadPanelChangesMarkUnviewed", nil)
+		}
+		return panelTextIn(c, "threadPanelChangesMarkViewed", nil)
 	}
 	toggleViewed := func() {
+		cur := entryData.Peek()
+		if cur == nil {
+			return
+		}
 		defer state.Refresh()
-		next := !viewed
-		state.setFileViewed(capturedFile, next)
+		next := !state.isFileViewed(cur.file)
+		state.setFileViewed(cur.file, next)
 		if next {
-			state.setEntryExpanded(capturedKey, false, true)
+			state.setEntryExpanded(fileKey, false, true)
 		} else {
-			state.setEntryExpanded(capturedKey, true, false)
+			state.setEntryExpanded(fileKey, true, false)
 		}
 		if o.OnViewedChange != nil {
-			o.OnViewedChange(capturedFile.Path, capturedFile.Revision, next)
+			o.OnViewedChange(cur.file.Path, cur.file.Revision, next)
 		}
 	}
 
-	fileMenuFlag := state.fileMenuFlag(capturedKey)
-	ctxMenuFlag := state.fileCtxMenuFlag(capturedKey)
+	fileMenuFlag := state.fileMenuFlag(fileKey)
+	ctxMenuFlag := state.fileCtxMenuFlag(fileKey)
 
-	headerRow := ui.Row().Key("header").Style(s.Position(s.Sticky), s.Top(0), s.ZIndex(1), s.Width(s.Fill), s.Height(changesFileHeaderHeight), s.MinWidth(0), s.Padding(0, theme.SpaceTight), s.Gap(theme.SpaceMicro), s.Align(s.Center), s.Background(headerBg), s.BorderColor(seamColor(tok)), s.BorderWidth(topBorder, 0, theme.BorderWidthBase, 0))
+	headerRow := ui.Row().Key("header").Style(
+		s.Position(s.Sticky),
+		s.Top(0),
+		s.ZIndex(1),
+		s.Width(s.Fill),
+		s.Height(changesFileHeaderHeight),
+		s.MinWidth(0),
+		s.Padding(0, theme.SpaceTight),
+		s.Gap(theme.SpaceMicro),
+		s.Align(s.Center),
+		s.Background(theme.Color(changesHeaderBg)),
+		seamBorderColor(tokens),
+		s.Dynamic(func() s.Attr {
+			topBorder := theme.BorderWidthBase
+			if cur := entryData.Get(); cur != nil && cur.isFirst {
+				topBorder = 0
+			}
+			return s.BorderWidth(topBorder, 0, theme.BorderWidthBase, 0)
+		}),
+	)
 	over := hoverOf(headerRow)
-	contextOpen := fieldSignal(ctxMenuFlag)
+	contextOpen := fieldBool(ctxMenuFlag)
 	rowActionsRevealed := func() bool { return over.Get() || headerRow.FocusWithin() || *fileMenuFlag || contextOpen.Get() }
 	fileMenuGroups := func() []menu.MenuGroup {
-		return buildChangeFileMenu(o, capturedFile, viewedTip, data.AllowStaging, state.ShowFullFile[capturedFile.Path])
+		_ = c.Locale()
+		m := model.Get()
+		cur := entryData.Get()
+		if m == nil || cur == nil {
+			return nil
+		}
+		allowRevert := changesActiveScope(m.snap.data) == ChangeScopeUncommitted
+		return buildChangeFileMenu(c, o, cur.file, viewedTip(), m.snap.data.AllowStaging, allowRevert, state.ShowFullFile[cur.file.Path])
 	}
-	fileMenuAction := changeFileMenuAction(state, data.RootPath, o, capturedFile, toggleViewed)
+	fileMenuAction := func(id string) {
+		m := model.Peek()
+		cur := entryData.Peek()
+		if m == nil || cur == nil {
+			return
+		}
+		allowRevert := changesActiveScope(m.snap.data) == ChangeScopeUncommitted
+		changeFileMenuAction(state, m.snap.data.RootPath, o, cur.file, m.snap.data.AllowStaging, allowRevert, toggleViewed)(id)
+	}
 	headerRow.Children(func() {
-		onPanelClick(button.Button(file.Path, button.Options{
+		bindPanelClick(button.Button(filePath, button.Options{
 			Style: button.Style{
 				Variant: button.Quiet,
 				Size:    button.Compact,
 			},
 			Content: func() {
-				ui.Icon(chevron).Style(s.Width(theme.IconSmall-2), s.Height(theme.IconSmall-2), s.TextColor(tok.Text.Muted), s.NoShrink(true)).AccessHidden(true)
-				palette.DrawFile(capturedFile.Path, theme.IconSmall, theme.Tint{})
-				ui.Text(name).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(nameColor), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.NoShrink(true))
+				ui.Icon(func() *ui.SVG {
+					if expandedMemo.Get() {
+						return icons.ChevronDown()
+					}
+					return icons.ChevronRight()
+				}).Style(s.Width(theme.IconSmall-2), s.Height(theme.IconSmall-2), paintutil.MutedText(tokens), s.NoShrink(true)).AccessHidden(true)
+				icons.DrawFileType(filePath, theme.IconSmall, theme.Tint{})
+				ui.Text(name).Style(paintutil.CaptionSize(tokens), s.FontWeight(500), s.TextColor(nameColor), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.NoShrink(true))
 				if dir != "" {
-					ui.Text(dir).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
+					ui.Text(dir).Style(paintutil.MutedCaption(tokens), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0), s.Shrink(1))
 				}
 			},
-		}).Key("toggle").Style(s.Grow(1)).Style(s.MinWidth(0)).Style(s.Justify(s.Start)).Style(s.Padding(0, theme.SpaceTight)).
-			KeepFocus().Tooltip(pathTooltip).Expanded(expanded), func() {
+		}).Key("toggle").Style(s.Grow(1), s.MinWidth(0), s.Justify(s.Start), s.Padding(0, theme.SpaceTight)).
+			KeepFocus().Tooltip(pathTooltip).Expanded(expandedMemo.Get), func() {
+			cur := entryData.Peek()
+			if cur == nil {
+				return
+			}
 			defer state.Refresh()
-			next := !expanded
-			state.setEntryExpanded(capturedKey, next, false)
+			next := !state.resolveEntryExpanded(fileKey)
+			state.setEntryExpanded(fileKey, next, false)
 			if next {
-				state.SelectedPath = capturedFile.Path
-				state.selectedStaged = capturedFile.Staged
+				state.SelectedPath = cur.file.Path
+				state.selectedStaged = cur.file.Staged
 				state.hasSelectedStaged = true
 			}
 		})
@@ -325,63 +581,73 @@ func renderStickyFileHeader(
 			ui.Show(rowActionsRevealed, func() {
 				ui.Row().Key("row-actions").Style(s.NoShrink(true), s.Align(s.Center), s.Gap(theme.SpaceHairline)).Children(func() {
 					if onOpen := changesOpenFileCallback(o); onOpen != nil {
-						openTip := panelText("threadPanelOpenInWorkspace", nil)
-						isSelectedFile := state.SelectedPath == capturedFile.Path
-						renderPromoteTabIconButton("open-file", openTip+": "+capturedFile.Path, openTip, isSelectedFile, o.ReduceMotion, func() {
-							onOpen(capturedFile.Path)
+						openTip := i18n.Live(c, "threadPanelOpenInWorkspace")
+						isSelectedFile := state.SelectedPath == filePath
+						renderPromoteTabIconButton("open-file", func() string { return openTip() + ": " + filePath }, openTip, isSelectedFile, func() {
+							onOpen(filePath)
 						})
 					}
 
-					renderFileActionsMenu(state, capturedFile, capturedKey, fileMenuGroups, fileMenuAction, reduced)
+					renderFileActionsMenu(state, filePath, fileKey, fileMenuGroups, fileMenuAction)
 				})
 			})
 
-			ui.Row().Key("stats-slot").Style(s.MinWidth(statsColWidth), s.NoShrink(true), s.Align(s.Center), s.Justify(s.End)).Children(func() {
-				diffviewer.DiffStats(changeFileDiffCounts(capturedFile), changeFileStatsOptions()).Key("stats").Style(s.NoShrink(true))
+			ui.Row().Key("stats-slot").Style(s.MinWidth(statsColWidth.Get), s.NoShrink(true), s.Align(s.Center), s.Justify(s.End)).Children(func() {
+				diffviewer.DiffStats(func() diffviewer.DiffCounts {
+					if cur := entryData.Get(); cur != nil {
+						return changeFileDiffCounts(cur.file)
+					}
+					return diffviewer.DiffCounts{}
+				}, changeFileStatsOptions()).Key("stats").Style(s.NoShrink(true))
 			})
 
-			renderChangeViewedButton(capturedFile.Path, viewedTip, viewed, headerBg, reduced, toggleViewed)
+			mount.KeyedBool(viewedMemo.Get, func(viewed bool) {
+				renderChangeViewedButton(filePath, viewedTip, viewed, toggleViewed)
+			})
 		})
 	})
 
 	menu.ContextMenu(headerRow, contextOpen, fileMenuGroups, menu.ContextMenuOptions{
 		Title:    prop.Str(name),
-		Label:    func() string { return panelText("threadPanelChangesFileMenu", nil) + ": " + capturedFile.Path },
+		Label:    func() string { return panelTextIn(c, "threadPanelChangesFileMenu", nil) + ": " + filePath },
 		OnAction: fileMenuAction,
 	})
 }
 
 func renderChangeViewedButton(
-	filePath, viewedTip string,
+	filePath string,
+	viewedTip prop.Text,
 	viewed bool,
-	headerBg s.Color,
-	reduced bool,
 	onToggle func(),
 ) {
-	tok := *theme.TokensOf().Peek()
 	iconSize := button.Compact.IconSize()
+	btnLabel := func() string { return prop.ReadText(viewedTip) + ": " + filePath }
 	if !viewed {
-		btn := onPanelClick(button.IconButton(viewedTip+": "+filePath, icons.CircleCheck(), button.Style{
+		btn := bindPanelClick(button.IconButton(btnLabel, icons.CircleCheck(), button.Style{
 			Variant: button.Quiet,
 			Size:    button.Compact,
 		}).Key("viewed").Selected(true).KeepFocus().Style(s.NoShrink(true)).Tooltip(viewedTip), onToggle)
-		btn.Style(s.TextColor(tok.Text.Muted), s.Hover(s.TextColor(tok.Text.Primary)), s.FocusVisible(s.TextColor(tok.Text.Primary)))
+		btn.Style(theme.Style(func(tok *theme.Tokens) s.Attr {
+			hot := s.TextColor(tok.Text.Primary)
+			return s.Of(s.TextColor(tok.Text.Muted), s.Hover(hot), s.FocusVisible(hot))
+		}))
 		return
 	}
 
-	discFill := tok.Text.Primary
-	cutoutInk := headerBg
-	onPanelClick(button.Button(viewedTip+": "+filePath, button.Options{
+	bindPanelClick(button.Button(btnLabel, button.Options{
 		Style: button.Style{
 			Variant:  button.Quiet,
 			Size:     button.Compact,
 			IconOnly: true,
 		},
 		Content: func() {
-			ui.Box().Key("viewed-disc").Style(s.Width(iconSize), s.Height(iconSize), s.NoShrink(true)).AccessHidden(true).Draw(func(p *ui.Painter, r ui.Rect) {
+			discBox := ui.Box().Key("viewed-disc").Style(s.Width(iconSize), s.Height(iconSize), s.NoShrink(true)).AccessHidden(true)
+			paintutil.ObserveTheme(discBox)
+			discBox.Draw(func(p *ui.Painter, r ui.Rect) {
 				if r.W <= 0 || r.H <= 0 {
 					return
 				}
+				tok := theme.TokensPtrFor(p.Theme())
 				// Match CircleCheck's outer radius (10/12 of half-box) so toggling
 				// between hollow and solid produces zero optical size jump.
 				inset := r.W / 12
@@ -391,31 +657,32 @@ func renderChangeViewedButton(
 					W: max(0, r.W-2*inset),
 					H: max(0, r.H-2*inset),
 				}
-				p.Fill(disc, discFill, disc.W/2)
-				choiceface.PaintCheckmark(p, disc, 1, cutoutInk)
+				p.Fill(disc, tok.Text.Primary, disc.W/2)
+				choiceface.PaintCheckmark(p, disc, 1, changesHeaderBg(tok))
 			})
 		},
 	}).Key("viewed").Selected(true).KeepFocus().Style(s.NoShrink(true)).Tooltip(viewedTip), onToggle)
 }
 
 func buildChangeFileMenu(
+	c *ui.Context,
 	o ChangesOptions,
 	file ChangeFile,
 	viewedTip string,
-	allowStaging, showFull bool,
+	allowStaging, allowRevert, showFull bool,
 ) []menu.MenuGroup {
 	var openItems []menu.Entry
 	if o.OnOpenInWorkspace != nil || o.OnOpenFileInTab != nil {
 		openItems = append(openItems, menu.Entry{
 			ID:    "open-file",
-			Label: panelText("threadPanelOpenInWorkspace", nil),
+			Label: panelTextIn(c, "threadPanelOpenInWorkspace", nil),
 			Icon:  icons.SquareArrowOutUpLeft(),
 		})
 	}
 	if o.OnOpenExternal != nil {
 		openItems = append(openItems, menu.Entry{
 			ID:    "open-external",
-			Label: panelText("threadPanelChangesOpenExternal", nil),
+			Label: panelTextIn(c, "threadPanelChangesOpenExternal", nil),
 			Icon:  icons.FolderOpen(),
 		})
 	}
@@ -424,16 +691,16 @@ func buildChangeFileMenu(
 	if o.OnAttachToChat != nil {
 		contextItems = append(contextItems, menu.Entry{
 			ID:    "attach-chat",
-			Label: panelText("threadPanelChangesAttachToChat", nil),
+			Label: panelTextIn(c, "threadPanelChangesAttachToChat", nil),
 			Icon:  icons.Paperclip(),
 		})
 	}
-	contextItems = append(contextItems, copyPathMenuEntry(file.Path, false))
+	contextItems = append(contextItems, copyPathMenuEntry(c, file.Path, false))
 
 	viewItems := []menu.Entry{
 		{
 			ID:       "show-whole",
-			Label:    panelText("threadPanelChangesShowWholeFile", nil),
+			Label:    panelTextIn(c, "threadPanelChangesShowWholeFile", nil),
 			Control:  menu.MenuControlSwitch,
 			Checked:  ui.NewSignal(showFull),
 			Disabled: file.Kind == ChangeFileBinary,
@@ -450,21 +717,21 @@ func buildChangeFileMenu(
 		if file.Staged && o.OnUnstageFile != nil {
 			actionItems = append(actionItems, menu.Entry{
 				ID:    "unstage",
-				Label: panelText("threadPanelChangesUnstage", nil),
+				Label: panelTextIn(c, "threadPanelChangesUnstage", nil),
 				Icon:  icons.Minus(),
 			})
 		} else if !file.Staged && o.OnStageFile != nil {
 			actionItems = append(actionItems, menu.Entry{
 				ID:    "stage",
-				Label: panelText("threadPanelChangesStage", nil),
+				Label: panelTextIn(c, "threadPanelChangesStage", nil),
 				Icon:  icons.Plus(),
 			})
 		}
 	}
-	if o.OnRevertFile != nil {
+	if allowRevert && o.OnRevertFile != nil {
 		actionItems = append(actionItems, menu.Entry{
 			ID:     "revert",
-			Label:  panelText("threadPanelChangesRevert", nil),
+			Label:  panelTextIn(c, "threadPanelChangesRevert", nil),
 			Icon:   icons.Undo2(),
 			Danger: true,
 		})
@@ -485,7 +752,7 @@ func buildChangeFileMenu(
 	return groups
 }
 
-func changeFileMenuAction(state *ChangesState, rootPath string, o ChangesOptions, file ChangeFile, toggleViewed func()) func(string) {
+func changeFileMenuAction(state *ChangesState, rootPath string, o ChangesOptions, file ChangeFile, allowStaging, allowRevert bool, toggleViewed func()) func(string) {
 	return func(id string) {
 		if handleCopyPathAction(id, rootPath, file.Path, nil) {
 			return
@@ -512,15 +779,15 @@ func changeFileMenuAction(state *ChangesState, rootPath string, o ChangesOptions
 				o.OnOpenExternal(file.Path)
 			}
 		case "stage":
-			if o.OnStageFile != nil {
+			if allowStaging && !file.Staged && o.OnStageFile != nil {
 				o.OnStageFile(file.Path)
 			}
 		case "unstage":
-			if o.OnUnstageFile != nil {
+			if allowStaging && file.Staged && o.OnUnstageFile != nil {
 				o.OnUnstageFile(file.Path)
 			}
 		case "revert":
-			if o.OnRevertFile != nil {
+			if allowRevert && o.OnRevertFile != nil {
 				o.OnRevertFile(file.Path)
 			}
 		}
@@ -529,17 +796,17 @@ func changeFileMenuAction(state *ChangesState, rootPath string, o ChangesOptions
 
 func renderFileActionsMenu(
 	state *ChangesState,
-	file ChangeFile,
+	filePath string,
 	fileKey threadcore.ChangeEntryKey,
 	groups func() []menu.MenuGroup,
 	onAction func(string),
-	reduced bool,
 ) {
-	menuTip := panelText("threadPanelChangesFileMenu", nil)
+	c := ui.Current()
+	menuTip := i18n.Live(c, "threadPanelChangesFileMenu")
 	openFlag := state.fileMenuFlag(fileKey)
 
-	menu.DropdownMenu(fieldSignal(openFlag), groups, menu.Options{
-		Label:     prop.Str(menuTip + ": " + file.Path),
+	menu.DropdownMenu(fieldBool(openFlag), groups, menu.Options{
+		Label:     func() string { return menuTip() + ": " + filePath },
 		Placement: menu.MenuBelowEnd,
 		MaxHeight: 480,
 		Trigger: button.Options{
@@ -561,13 +828,13 @@ func changesOpenFileCallback(o ChangesOptions) func(string) {
 	return o.OnOpenInWorkspace
 }
 
-func renderFileNoticeRow(message, filePath string, onOpen func(string), reduced bool) {
-	tok := *theme.TokensOf().Peek()
+func renderFileNoticeRow(message prop.Text, filePath string, onOpen func(string)) {
+	c := ui.Current()
 	var actions func()
 	if onOpen != nil {
 		actions = func() {
-			openLabel := panelText("threadPanelOpenInWorkspace", nil)
-			onPanelClick(button.Button(openLabel, button.Options{
+			openLabel := i18n.Live(c, "threadPanelOpenInWorkspace")
+			bindPanelClick(button.Button(openLabel, button.Options{
 				Icon: icons.SquareArrowOutUpLeft,
 				Style: button.Style{
 					Variant: button.Quiet,
@@ -582,9 +849,16 @@ func renderFileNoticeRow(message, filePath string, onOpen func(string), reduced 
 		Tone:       func() surface.BannerTone { return surface.BannerNeutral },
 		HideIcon:   true,
 		Borderless: true,
-		Message:    prop.Str(message),
+		Message:    message,
 		Actions:    actions,
-	}).Key("notice").Style(s.Width(s.Fill)).Style(s.Height(changesNoticeRowHeight)).Style(s.Justify(s.SpaceBetween)).Style(s.Padding(0, theme.SpaceGroup)).Style(s.Gap(theme.SpaceInline)).Style(s.Background(tok.Surface.Canvas))
+	}).Key("notice").Style(
+		s.Width(s.Fill),
+		s.Height(changesNoticeRowHeight),
+		s.Justify(s.SpaceBetween),
+		s.Padding(0, theme.SpaceGroup),
+		s.Gap(theme.SpaceInline),
+		s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return tok.Surface.Canvas })),
+	)
 }
 
 func changeFileDiffCounts(file ChangeFile) diffviewer.DiffCounts {
@@ -608,7 +882,7 @@ func changeFileStatsOptions() diffviewer.DiffStatsOptions {
 // measureChangesStatsColumnWidth returns a uniform right-aligned slot width for
 // DiffStats across all visible rows so hover-revealed row actions stay aligned
 // on one vertical rail whether a row shows "+14 −4", "+16", or a binary tag.
-func measureChangesStatsColumnWidth(tok theme.Tokens, files []ChangeFile) float32 {
+func measureChangesStatsColumnWidth(c *ui.Context, tok theme.Tokens, locale string, files []ChangeFile) float32 {
 	if len(files) == 0 {
 		return 0
 	}
@@ -617,9 +891,10 @@ func measureChangesStatsColumnWidth(tok theme.Tokens, files []ChangeFile) float3
 		return f.Path, threadcore.ChangeFileKind(f.Kind), f.Added, f.Deleted
 	})
 
+	var widths *textmeasure.Table
 	measureStat := func(text string) float32 {
 		w := ui.Untrack(func() float32 {
-			return textmeasure.MeasureWidth(textmeasure.Key{Text: text, Font: tok.Typography.UIFont, Size: tok.Typography.Caption, Features: "tnum"})
+			return widths.MeasureIn(c, textmeasure.Key{Text: text, Font: tok.Typography.UIFont, Size: tok.Typography.Caption, Features: "tnum"})
 		})
 		return w
 	}
@@ -638,7 +913,7 @@ func measureChangesStatsColumnWidth(tok theme.Tokens, files []ChangeFile) float3
 	}
 	if ext.HasBinary {
 		binW := ui.Untrack(func() float32 {
-			return textmeasure.MeasureWidth(textmeasure.Key{Text: panelText("inlineStatsBinary", nil), Font: tok.Typography.UIFont, Size: tok.Typography.Micro, Weight: 500})
+			return widths.MeasureIn(c, textmeasure.Key{Text: panelTextFor(locale, "inlineStatsBinary", nil), Font: tok.Typography.UIFont, Size: tok.Typography.Micro, Weight: 500})
 		})
 		// DiffStats renders binary tag with Padding(1, 4) and 1-DIP border on each side.
 		maxW = max(maxW, binW+10)
@@ -650,8 +925,7 @@ func measureChangesStatsColumnWidth(tok theme.Tokens, files []ChangeFile) float3
 }
 
 func syncReadOnlyDiffBuffers(ds *editor.DiffState, filePath, language, oldText, newText string) {
-	oldBuf := editor.NewBuffer(oldText)
-	newBuf := editor.NewBuffer(newText)
+	oldBuf, newBuf := newDiffBuffers(oldText, newText)
 	var lang *editor.Language
 	if language != "" {
 		lang = editor.LanguageNamed(language)
@@ -673,12 +947,13 @@ func syncReadOnlyDiffBuffers(ds *editor.DiffState, filePath, language, oldText, 
 	})
 }
 
-func syncChangeDiffEntry(entry *changeDiffEntry, file ChangeFile, layout editor.DiffLayout, state *ChangesState, prefs *ChangesPrefs) float32 {
+func syncChangeDiffEntry(entry *changeDiffEntry, file ChangeFile, layout editor.DiffLayout, state *ChangesState, prefs *ChangesPrefs) (float32, bool) {
 	ignoreWS := prefs != nil && prefs.IgnoreWhitespace
 	wrapLines := prefs != nil && prefs.WrapLines
+	changed := false
 	key := makeChangesDiffKey(file, ignoreWS)
 	if !entry.synced || entry.diffKey != key {
-		if entry.synced && state.draftActive && state.draftFileKey == entry.key && entry.diffKey.ContentChanged(key) {
+		if entry.synced && state.draft != nil && state.draft.fileKey == entry.key && entry.diffKey.ContentChanged(key) {
 			clearInlineDraft(state)
 		}
 		oldSrc, newSrc := file.OldText, file.NewText
@@ -688,24 +963,46 @@ func syncChangeDiffEntry(entry *changeDiffEntry, file ChangeFile, layout editor.
 		syncReadOnlyDiffBuffers(&entry.state, file.Path, file.Language, oldSrc, newSrc)
 		entry.diffKey = key
 		entry.synced = true
+		changed = true
 	}
-	entry.state.Editable = false
-	entry.state.Wrap = wrapLines
-	entry.state.LineSelection = true
-	entry.state.Layout = layout
+	if entry.state.Editable {
+		entry.state.Editable = false
+		changed = true
+	}
+	if entry.state.Wrap != wrapLines {
+		entry.state.Wrap = wrapLines
+		changed = true
+	}
+	if !entry.state.LineSelection {
+		entry.state.LineSelection = true
+		changed = true
+	}
+	if entry.state.Layout != layout {
+		entry.state.Layout = layout
+		changed = true
+	}
 
+	wantContext := 0
 	if state.ShowFullFile[file.Path] {
-		entry.state.ContextLines = max(entry.state.Old.LineCount(), entry.state.New.LineCount()) + 1
-	} else {
-		entry.state.ContextLines = 0
+		wantContext = max(entry.state.Old.LineCount(), entry.state.New.LineCount()) + 1
+	}
+	if entry.state.ContextLines != wantContext {
+		entry.state.ContextLines = wantContext
+		changed = true
 	}
 
 	if state.isEntryLarge(entry.key, file) {
-		entry.state.FitContent = false
-		entry.state.NoScrollbars = false
-		return changesLargeDiffHeight
+		if entry.state.FitContent || entry.state.NoScrollbars {
+			entry.state.FitContent = false
+			entry.state.NoScrollbars = false
+			changed = true
+		}
+		return changesLargeDiffHeight, changed
 	}
-	entry.state.FitContent = true
-	entry.state.NoScrollbars = true
-	return 0
+	if !entry.state.FitContent || !entry.state.NoScrollbars {
+		entry.state.FitContent = true
+		entry.state.NoScrollbars = true
+		changed = true
+	}
+	return 0, changed
 }

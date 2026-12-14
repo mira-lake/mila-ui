@@ -6,13 +6,14 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func (b *composerBinding) editorRegion(shell ui.Element) {
-	view := b.frame.Get
+	view := func() *composerFrame { return b.frame.Get() }
 	target := func() float32 {
 		if view().expanded {
 			return 1
@@ -35,29 +36,27 @@ func (b *composerBinding) editorRegion(shell ui.Element) {
 		v := extent.Get()
 		if v == 1 {
 			// Let the toolbar keep its space when the card is height-limited.
-			return s.Of(s.Basis(f.o.ExpandedHeight), s.MinHeight(0))
+			return s.Of(s.Basis(f.o.expandedHeight), s.MinHeight(0))
 		}
-		height := f.o.ExpandedHeight
-		if f.o.MaxHeight > 0 {
+		height := f.o.expandedHeight
+		if f.o.maxHeight > 0 {
 			if h := shell.LayoutBounds().H; v > 0 && h > 0 {
-				height = min(height, max(0, f.o.MaxHeight-h+region.LayoutBounds().H))
+				height = min(height, max(0, f.o.maxHeight-h+region.LayoutBounds().H))
 			}
 			return s.MinHeight(max(button.Small.Height(), height*v))
 		}
 		return s.MinHeight(height * v)
 	}))
 	region.OnHover(b.hovered.Set)
-	fill := func() bool { return extent.Get() > 0 || view().o.MaxHeight > 0 }
+	fill := func() bool { return extent.Get() > 0 || view().o.maxHeight > 0 }
 	region.Children(func() {
 		wrap := ui.Column().Key("editor-wrap").Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Padding(3, 0, 0, 0), s.Grow(1))
 		wrap.Children(func() {
 			ui.DynamicOn(func() string { return view().slot }, func(slot string) { b.mountEditor(wrap, slot, fill) })
 		})
-		ui.DynamicOn(func() bool { return view().o.DisableExpand }, func(hide bool) {
-			if !hide {
-				b.expandButton()
-			}
-		})
+		if !b.o.DisableExpand {
+			b.expandButton()
+		}
 		ui.Dynamic(func() { f := view(); renderDraftSlotIndicator(b.state, f.o, *f.tok, f.palette, b.hovered, f.reduced) })
 	})
 	ui.Watch(extent.Get, func(v, prev float32) {
@@ -71,7 +70,7 @@ func (b *composerBinding) editorRegion(shell ui.Element) {
 }
 
 func (b *composerBinding) expandButton() {
-	view := b.frame.Get
+	view := func() *composerFrame { return b.frame.Get() }
 	ui.DynamicOn(func() bool { return view().expanded }, func(expanded bool) {
 		icon, tip := icons.Maximize2(), i18n.Text("composerExpand", nil)
 		if expanded {
@@ -89,13 +88,11 @@ func (b *composerBinding) expandButton() {
 				opacity = composerExpandBadgeRestOpacity
 			}
 			return s.Of(s.Radius(f.tok.Radius.Control), s.Opacity(opacity), face(false, false, false), s.Focused(s.Opacity(1), face(false, false, true)), s.Hover(s.Opacity(1), face(true, false, false)), s.Pressed(s.Opacity(1), face(true, true, false)), s.Disabled(s.Opacity(0)))
-		})).KeepFocus().OnClick(func() {
-			if !b.enabled() {
-				return
-			}
+		})).KeepFocus()
+		mount.BindGuardedClick(btn, func() bool { return b.inputEnabled() }, func() {
 			b.state.Expanded = !b.state.Expanded
 			b.state.Refresh()
-			if fn := b.options.Peek().OnExpandedChange; fn != nil {
+			if fn := b.o.OnExpandedChange; fn != nil {
 				fn(b.state.Expanded)
 			}
 		})

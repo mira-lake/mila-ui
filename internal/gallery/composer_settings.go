@@ -812,45 +812,90 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 					Style(style.Width(36), style.TextAlign(style.End), composerCaptionSize(), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 			})
 
-			composer.Composer(&d.Composer, composer.Options{OptionsFunc: func() composer.Options {
-				status := composer.StatusIdle
+			ui.Watch(d.DockCollapsed.Get, func(collapsed, _ bool) {
+				d.Composer.SetDockCollapsed(collapsed)
+			})
+			type settingsCfg struct {
+				streaming              bool
+				submitShortcut         composer.SubmitShortcut
+				collapseOnSubmit       bool
+				escapeStop             composer.EscapeStopMode
+				draftSlots             int
+				draftPrev, draftNext   shortcut.Chord
+				hidePreview            bool
+				disableFolderDrillDown bool
+				tagTint                theme.Tint
+				usageMode              string
+				queueEnabled           bool
+				hideBatchCards         bool
+			}
+			ui.DynamicOn(func() settingsCfg {
+				db := d.draftBoxOptions()
+				return settingsCfg{
+					streaming:              d.StreamingKey.Get() == "streaming",
+					submitShortcut:         d.submitShortcut(),
+					collapseOnSubmit:       d.CollapseOnSubmit.Get(),
+					escapeStop:             d.escapeStop(),
+					draftSlots:             db.Slots,
+					draftPrev:              db.PrevShortcut,
+					draftNext:              db.NextShortcut,
+					hidePreview:            db.HidePreview,
+					disableFolderDrillDown: !d.FolderDrillDown.Get(),
+					tagTint:                d.tagTint(),
+					usageMode:              d.UsageBorderMode.Get(),
+					queueEnabled:           d.QueueEnabled.Get(),
+					hideBatchCards:         !d.ShowBatchCards.Get(),
+				}
+			}, func(cfg settingsCfg) {
 				var topTray func()
-				if d.StreamingKey.Get() == "streaming" {
-					status = composer.StatusStreaming
+				if cfg.streaming {
 					topTray = func() {
 						d.tray.renderTopTray(locale, "composer-08-settings", false)
 					}
 				}
+				comp := d.completionOptions(locale, composerCompletionItems(locale), cfg.disableFolderDrillDown)
 
-				return composer.Options{
-					MaxWidth:           stageMaxWidth(),
-					OnPlanModeChange:   plan.Set,
-					Placeholder:        composerSettingsCopy(locale, "Placeholder"),
-					Status:             status,
+				composer.Composer(&d.Composer, composer.Options{
+					OnPlanModeChange: plan.Set,
+					Placeholder:      prop.Str(composerSettingsCopy(locale, "Placeholder")),
+					Status: func() composer.Status {
+						if d.StreamingKey.Get() == "streaming" {
+							return composer.StatusStreaming
+						}
+						return composer.StatusIdle
+					},
 					SendModeVisibility: composer.SendModeHidden,
-					SubmitShortcut:     d.submitShortcut(),
-					CollapseOnSubmit:   d.CollapseOnSubmit.Get(),
-					EscapeStop:         d.escapeStop(),
-					DraftBox:           d.draftBoxOptions(),
-					MinLines:           2,
-					MaxLines:           6,
-					Completion:         d.completionOptions(locale, composerCompletionItems(locale)),
-					Dock:               d.dockOptions(),
-					TagTint:            d.tagTint(),
-					UsageBorder:        d.usageBorderOptions(d.UsageRemaining.Get(), true),
-					PlanTint:           d.planTintOption(),
+					SubmitShortcut:     cfg.submitShortcut,
+					CollapseOnSubmit:   cfg.collapseOnSubmit,
+					EscapeStop:         cfg.escapeStop,
+					DraftBox: composer.DraftBoxOptions{
+						Slots:        cfg.draftSlots,
+						PrevShortcut: cfg.draftPrev,
+						NextShortcut: cfg.draftNext,
+						HidePreview:  cfg.hidePreview,
+					},
+					MinLines:   2,
+					MaxLines:   6,
+					Completion: comp,
+					Dock: composer.DockOptions{
+						ShowReferences:   d.ShowDockRefs.Get,
+						DefaultCollapsed: d.DockCollapsed.Peek(),
+					},
+					TagTint:     cfg.tagTint,
+					UsageBorder: usageBorderOptionsLive(cfg.usageMode, d.UsageRemaining.Get, prop.False),
+					PlanTint:    d.planTintOption,
 					Attachments: composer.AttachmentOptions{
-						Enabled:                  true,
+						Enabled:                  prop.True,
 						Files:                    d.Files,
 						ImageViewer:              &d.Viewer,
-						DisableLongPasteCollapse: d.disableLongPasteCollapse(),
-						InlineAnchors:            d.InlineAnchors.Get(),
+						DisableLongPasteCollapse: d.disableLongPasteCollapse,
+						InlineAnchors:            d.InlineAnchors.Get,
 					},
 					Orchestration: composer.OrchestrationOptions{
-						Enabled:        d.QueueEnabled.Get(),
+						Enabled:        cfg.queueEnabled,
 						Placement:      composer.OrchestrationAboveTopTray,
-						Paused:         d.QueuePaused.Get(),
-						HideBatchCards: !d.ShowBatchCards.Get(),
+						Paused:         d.QueuePaused.Get,
+						HideBatchCards: cfg.hideBatchCards,
 						OnPausedChange: func(paused bool) {
 							defer d.receipt.Notify()
 							d.QueuePaused.Set(paused)
@@ -887,8 +932,8 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 						d.QueuePaused.Set(d.Composer.OrchestrationTurnCount() > 0 || d.Composer.OrchestrationBatchCount() > 0)
 						d.LastAction = "stopped"
 					},
-				}
-			}}).Key("composer-settings-live")
+				}).Key("composer-settings-live").Style(style.MaxWidth(stageMaxWidth))
+			})
 
 			ui.Text(func() string {
 				d.receipt.Get()
@@ -955,45 +1000,39 @@ func (d *composerSettingsDemo) source() string {
 	return `// Imports: MyGo ui; Mila ui/composer, ui/settings.
 // Bind host settings state directly to composer.Options; Composer owns zero persistence.
 composer.Composer(&m.Composer, composer.Options{
-    OptionsFunc: func() composer.Options {
-        prefs := m.prefs.Get()
-        return composer.Options{
-            Status:           m.status(),
-            SubmitShortcut:   prefs.SubmitShortcut,
-            CollapseOnSubmit: prefs.CollapseOnSubmit,
-            EscapeStop:       prefs.EscapeStop,
-            DraftBox: composer.DraftBoxOptions{
-                Disabled:     !prefs.DraftBoxEnabled,
-                Slots:        prefs.DraftSlots,
-                PrevShortcut: prefs.DraftPrevChord,
-                NextShortcut: prefs.DraftNextChord,
-                HidePreview:  !prefs.DraftPreview,
-            },
-            Orchestration: composer.OrchestrationOptions{
-                Enabled:        prefs.QueueEnabled,
-                Paused:         m.queuePaused.Get(),
-                HideBatchCards: !prefs.ShowBatchCards,
-                OnPausedChange: m.setQueuePaused,
-            },
-            Attachments: composer.AttachmentOptions{
-                Enabled:                  true,
-                Files:                    m.Files,
-                ImageViewer:              &m.Viewer,
-                DisableLongPasteCollapse: prefs.DisableLongPasteCollapse,
-                InlineAnchors:            prefs.InlineAnchors,
-            },
-            Dock: composer.DockOptions{
-                ShowReferences:   prefs.ShowDockRefs,
-                DefaultCollapsed: prefs.DockCollapsed,
-            },
-            TagTint:         prefs.TagTint, // zero value follows appearance DefaultTint (40%)
-            UsageBorder: composer.UsageBorderOptions{Enabled: true, Remaining: m.remainingQuota},
-            PlanTint:    prefs.PlanTint, // zero value keeps the card neutral; theme.TintPercent(100) tints Plan mode
-            Completion:      prefs.CompletionOptions(m.Candidates),
-            OnSubmit:   m.sendMessage,
-            OnStop:     m.stopTurn,
-        }
+    Status:           m.status,
+    SubmitShortcut:   prefs.SubmitShortcut,
+    CollapseOnSubmit: prefs.CollapseOnSubmit,
+    EscapeStop:       prefs.EscapeStop,
+    DraftBox: composer.DraftBoxOptions{
+        Slots:        prefs.DraftSlots,
+        PrevShortcut: prefs.DraftPrevChord,
+        NextShortcut: prefs.DraftNextChord,
+        HidePreview:  !prefs.DraftPreview,
     },
+    Orchestration: composer.OrchestrationOptions{
+        Enabled:        prefs.QueueEnabled,
+        Paused:         m.queuePaused.Get,
+        HideBatchCards: !prefs.ShowBatchCards,
+        OnPausedChange: m.setQueuePaused,
+    },
+    Attachments: composer.AttachmentOptions{
+        Enabled:                  prop.True,
+        Files:                    m.Files,
+        ImageViewer:              &m.Viewer,
+        DisableLongPasteCollapse: prop.Flag(prefs.DisableLongPasteCollapse),
+        InlineAnchors:            prop.Flag(prefs.InlineAnchors),
+    },
+    Dock: composer.DockOptions{
+        ShowReferences:   prop.Flag(prefs.ShowDockRefs),
+        DefaultCollapsed: prefs.DockCollapsed,
+    },
+    TagTint:     prefs.TagTint, // zero value follows appearance DefaultTint (40%)
+    UsageBorder: composer.UsageBorderOptions{Enabled: true, Remaining: m.remainingQuota},
+    PlanTint:    prefs.PlanTint, // zero value keeps the card neutral; theme.TintPercent(100) tints Plan mode
+    Completion:  prefs.CompletionOptions(m.Candidates),
+    OnSubmit:    m.sendMessage,
+    OnStop:      m.stopTurn,
 }).Key("chat-composer")`
 }
 

@@ -5,8 +5,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/surface"
 )
@@ -65,13 +66,11 @@ type ExecutionProvider struct {
 // With no active speed, Speed is Standard, SpeedID is empty, and HasActiveSpeed
 // is false. Fast reports an active boosted speed. SupportsFast reports whether
 // the model offers an enabled booster or the legacy binary Fast switch.
-// ReduceMotion reflects both the instance option and the system preference.
 type ExecutionLevelContext struct {
 	Label           string
 	Model           ExecutionModel
 	Levels          []slider.ReasoningLevel
 	SelectedID      string
-	SelectedIDFunc  func() string
 	ActiveLevel     slider.ReasoningLevel
 	HasActiveLevel  bool
 	SpeedID         string
@@ -82,7 +81,6 @@ type ExecutionLevelContext struct {
 	Fast            bool
 	SupportsFast    bool
 	Disabled        bool
-	ReduceMotion    bool
 	OnSelect        func(id string)
 	OnSpeedChange   func(id string)
 	OnFastChange    func(fast bool)
@@ -92,8 +90,11 @@ type ExecutionLevelContext struct {
 // Session Execution Box's level slot. Leave RenderLevel nil to use the built-in
 // neutral slider.BasicReasoningSlider and automatic-reasoning fallback card, or
 // supply ReasoningLevelRenderer() or a custom renderer on ExecutionOptions or
-// individual ExecutionModels for family-specific treatments.
-type ExecutionLevelRenderer func(ctx ExecutionLevelContext)
+// individual ExecutionModels for family-specific treatments. Options-level
+// renderers stay mounted across model switches and read live updates from ctx;
+// per-model renderers key by ExecutionModel.RenderLevelKey when set or by
+// ExecutionModel.ID otherwise.
+type ExecutionLevelRenderer func(ctx ui.Reader[*ExecutionLevelContext])
 
 // ExecutionModel describes one selectable session model inside ExecutionPicker.
 // ProviderID links the model to an ExecutionProvider in the left icon rail.
@@ -107,6 +108,9 @@ type ExecutionLevelRenderer func(ctx ExecutionLevelContext)
 // An empty, unknown, or disabled default falls back to the first enabled mode.
 // With an empty SupportedSpeeds list, SupportsFast enables the binary switch.
 // Set RenderLevel to override the level-slot widget for this model alone.
+// Set RenderLevelKey to give a per-model RenderLevel an explicit comparable
+// identity when swapping closures on the same model ID or sharing one custom
+// renderer across multiple models.
 type ExecutionModel struct {
 	ID               string
 	Label            string
@@ -123,6 +127,7 @@ type ExecutionModel struct {
 	SupportsFast     bool
 	Disabled         bool
 	RenderLevel      ExecutionLevelRenderer
+	RenderLevelKey   string
 }
 
 // ExecutionPermission describes one session execution permission posture
@@ -144,10 +149,9 @@ type ExecutionPermission struct {
 // ExecutionPanel. Retain one zero-ready value per picker instance and call
 // Close when discarding a host view.
 type ExecutionState struct {
-	submit        *ui.Signal[uint64]
-	pendingSubmit func()
-	changes       *ui.Signal[uint64]
-	open          *ui.Signal[bool]
+	closeGen uint64
+	changes  *ui.Signal[uint64]
+	open     *ui.Signal[bool]
 
 	Open           bool
 	Query          string
@@ -169,78 +173,63 @@ type ExecutionState struct {
 	keyGen               uint64
 }
 
+func (s *ExecutionState) closeNoNotify() bool {
+	if s == nil {
+		return false
+	}
+	s.closeGen++
+	changed := s.searchOpen || s.Query != "" || s.lastQuery != "" || s.highlightID != "" || s.focusNextProvider != "" || s.revealHighlight
+	s.Open = false
+	s.searchOpen = false
+	s.Query = ""
+	s.lastQuery = ""
+	s.highlightID = ""
+	s.focusNextProvider = ""
+	s.revealHighlight = false
+	s.resetProviderScroll()
+	return changed
+}
+
 // Close resets transient popover open state, search query, and highlight.
 func (s *ExecutionState) Close() {
 	if s == nil {
 		return
 	}
-	s.pendingSubmit = nil
-	s.Open = false
+	changed := s.closeNoNotify()
 	if s.open != nil {
 		s.open.Set(false)
 	}
-
-	s.searchOpen = false
-	s.Query = ""
-	s.lastQuery = ""
-	s.highlightID = ""
-
-	s.focusNextProvider = ""
-	s.revealHighlight = false
-	s.resetProviderScroll()
+	if changed && s.changes != nil {
+		s.changes.Set(s.changes.Peek() + 1)
+	}
 }
 
-// ExecutionOptions configures ExecutionPicker and ExecutionPanel: a unified
-// session selector combining an optional vertical Provider icon rail (with
-// Favorites), searchable Model selection, a pluggable Level slot (defaulting to
-// the neutral BasicReasoningSlider + speed tier or Fast toggle, with
-// ReasoningLevelRenderer() for capsule controls), and an adaptive Permission
-// posture selector (segmented bar for <= 3 modes, 2-column tile grid for 4+
-// modes). A valid ProviderID takes precedence over ExecutionState.ActiveProvider,
-// then the selected model’s provider and the available rail defaults.
-type ExecutionOptions struct {
-	// OptionsFunc and StateFunc provide reactive settings and owner replacement.
-	OptionsFunc func() ExecutionOptions
-	StateFunc   func() *ExecutionState
-	// EffortFunc updates the controlled selection without replacing the slider.
-	EffortFunc func() string
-	// OnSearchInput receives the mounted native search field.
-	OnSearchInput func(*ui.TextInputElement)
-	// LevelView mounts a persistent custom control with a live context reader.
-	// A model-specific renderer takes precedence.
-	LevelView func(read func() ExecutionLevelContext)
+// SetOpen updates whether the execution picker popover is open on the window
+// thread. Closing resets transient search and highlight state via Close.
+func (s *ExecutionState) SetOpen(open bool) {
+	if s == nil || s.Open == open {
+		return
+	}
+	if !open {
+		s.Close()
+		return
+	}
+	s.Open = true
+	if s.open != nil {
+		s.open.Set(true)
+	}
+}
 
-	Providers        []ExecutionProvider
-	ProviderID       string
-	OnProviderChange func(id string)
-
-	Models           []ExecutionModel
-	ModelID          string
-	OnModelChange    func(id string)
-	OnToggleFavorite func(modelID string)
-
-	LevelTitle     string
-	Effort         string
-	OnEffortChange func(id string)
-	RenderLevel    ExecutionLevelRenderer
-
-	Speed         string
-	OnSpeedChange func(id string)
-
-	Fast         bool
-	FastLabel    string
-	OnFastChange func(fast bool)
-
-	Permissions        []ExecutionPermission
-	PermissionID       string
-	OnPermissionChange func(id string)
-
-	SearchPlaceholder       string
-	ShowPermissionInTrigger bool
-	CompactTrigger          bool
-	Disabled                bool
-	ReduceMotion            bool
-	Placement               surface.Placement
+// SetQuery updates the model search query on the window thread and publishes
+// once when it changes.
+func (s *ExecutionState) SetQuery(query string) {
+	if s == nil || s.Query == query {
+		return
+	}
+	s.Query = query
+	if s.changes != nil {
+		s.changes.Set(s.changes.Peek() + 1)
+	}
 }
 
 // Refresh publishes changes made directly to the exported fields.
@@ -256,61 +245,243 @@ func (st *ExecutionState) Refresh() {
 	}
 }
 
-func mountExecution(st *ExecutionState, o ExecutionOptions, picker bool, width float32) ui.Element {
+// ExecutionOptions configures ExecutionPicker and ExecutionPanel: a unified
+// session selector combining an optional vertical Provider icon rail (with
+// Favorites), searchable Model selection, a pluggable Level slot (defaulting to
+// the neutral BasicReasoningSlider + speed tier or Fast toggle, with
+// ReasoningLevelRenderer() for capsule controls), and an adaptive Permission
+// posture selector (segmented bar for <= 3 modes, 2-column tile grid for 4+
+// modes). A valid ProviderID takes precedence over ExecutionState.ActiveProvider,
+// then the selected model’s provider and the available rail defaults. Disable
+// the picker or panel with native Element.Disabled on the returned element or
+// an ancestor container, and configure reduced motion via
+// theme.WithReducedMotion or motion.Adopt.
+type ExecutionOptions struct {
+	// OnSearchInput receives the mounted native search field.
+	OnSearchInput func(*ui.TextInputElement)
+
+	Providers        func() []ExecutionProvider
+	ProviderID       prop.Text
+	OnProviderChange func(id string)
+
+	Models           func() []ExecutionModel
+	ModelID          prop.Text
+	OnModelChange    func(id string)
+	OnToggleFavorite func(modelID string)
+
+	LevelTitle     prop.Text
+	Effort         prop.Text
+	OnEffortChange func(id string)
+	RenderLevel    ExecutionLevelRenderer
+
+	Speed         prop.Text
+	OnSpeedChange func(id string)
+
+	Fast         prop.Bool
+	FastLabel    prop.Text
+	OnFastChange func(fast bool)
+
+	Permissions        func() []ExecutionPermission
+	PermissionID       prop.Text
+	OnPermissionChange func(id string)
+
+	SearchPlaceholder       prop.Text
+	ShowPermissionInTrigger bool
+	CompactTrigger          bool
+	Placement               surface.Placement
+}
+
+type execBinding struct {
+	ctx             *ui.Context
+	state           *ExecutionState
+	o               ExecutionOptions
+	gate            *hostGate
+	compactOverride ui.Reader[bool]
+	anchorAvailable func() bool
+	scheduleSubmit  func(func())
+	picker          bool
+	alive           *bool
+	mounted         *ui.Signal[uint64]
+	hasModels       bool
+	hasProviders    bool
+	hasPerms        bool
+}
+
+func (eb *execBinding) disabled() bool    { return eb.gate.disabled.Get() }
+func (eb *execBinding) disabledNow() bool { return eb.gate.disabledSync() }
+func (eb *execBinding) reduced() bool     { return eb.gate.reduced.Get() }
+func (eb *execBinding) reducedNow() bool  { return eb.gate.reduced.Peek() }
+
+func (eb *execBinding) providers() []ExecutionProvider {
+	if eb.o.Providers == nil {
+		return nil
+	}
+	return eb.o.Providers()
+}
+
+func (eb *execBinding) models() []ExecutionModel {
+	if eb.o.Models == nil {
+		return nil
+	}
+	return eb.o.Models()
+}
+
+func (eb *execBinding) permissions() []ExecutionPermission {
+	if eb.o.Permissions == nil {
+		return nil
+	}
+	return eb.o.Permissions()
+}
+
+func (eb *execBinding) providerID() string   { return prop.ReadText(eb.o.ProviderID) }
+func (eb *execBinding) modelID() string      { return prop.ReadText(eb.o.ModelID) }
+func (eb *execBinding) effort() string       { return prop.ReadText(eb.o.Effort) }
+func (eb *execBinding) speed() string        { return prop.ReadText(eb.o.Speed) }
+func (eb *execBinding) fast() bool           { return prop.ReadBool(eb.o.Fast) }
+func (eb *execBinding) fastLabel() string    { return prop.ReadText(eb.o.FastLabel) }
+func (eb *execBinding) permissionID() string { return prop.ReadText(eb.o.PermissionID) }
+
+func (eb *execBinding) levelTitle() string {
+	if title := prop.ReadText(eb.o.LevelTitle); title != "" {
+		return title
+	}
+	return i18n.TextFor(i18n.ResolveLocaleIn(eb.ctx), "composerEffortLabel", nil)
+}
+
+func (eb *execBinding) searchPlaceholder() string {
+	if label := prop.ReadText(eb.o.SearchPlaceholder); label != "" {
+		return label
+	}
+	return i18n.TextFor(i18n.ResolveLocaleIn(eb.ctx), "composerModelSearch", nil)
+}
+
+func (eb *execBinding) compactTrigger() bool {
+	return eb.o.CompactTrigger || (eb.compactOverride != nil && eb.compactOverride.Get())
+}
+
+func (eb *execBinding) peekModelID() string { return readers.PeekText(eb.o.ModelID) }
+
+func (eb *execBinding) canInteract() bool {
+	return *eb.alive && eb.state.changes == eb.mounted && !eb.gate.inputBlocked()
+}
+
+func (eb *execBinding) guard() bool {
+	if !eb.canInteract() {
+		return false
+	}
+	if eb.picker {
+		if eb.state.open == nil || !eb.state.open.Peek() {
+			return false
+		}
+		if eb.anchorAvailable != nil && !eb.anchorAvailable() {
+			return false
+		}
+	}
+	return true
+}
+
+func (eb *execBinding) fireProvider(id string) {
+	if eb.o.OnProviderChange != nil && eb.guard() {
+		eb.o.OnProviderChange(id)
+	}
+}
+
+func (eb *execBinding) fireModel(id string) {
+	if eb.o.OnModelChange != nil && eb.guard() {
+		eb.o.OnModelChange(id)
+	}
+}
+
+func (eb *execBinding) fireFavorite(id string) {
+	if eb.o.OnToggleFavorite != nil && eb.guard() {
+		eb.o.OnToggleFavorite(id)
+	}
+}
+
+func (eb *execBinding) fireEffort(id string) {
+	if eb.o.OnEffortChange != nil && eb.guard() {
+		eb.o.OnEffortChange(id)
+	}
+}
+
+func (eb *execBinding) fireSpeed(id string) {
+	if eb.o.OnSpeedChange != nil && eb.guard() {
+		eb.o.OnSpeedChange(id)
+	}
+}
+
+func (eb *execBinding) fireFast(on bool) {
+	if eb.o.OnFastChange != nil && eb.guard() {
+		eb.o.OnFastChange(on)
+	}
+}
+
+func (eb *execBinding) firePermission(id string) {
+	if eb.o.OnPermissionChange != nil && eb.guard() {
+		eb.o.OnPermissionChange(id)
+	}
+}
+
+func mountExecution(st *ExecutionState, o ExecutionOptions, picker bool, width float32, compactOverride ui.Reader[bool]) ui.Element {
+	if st == nil {
+		panic("composer: execution requires a non-nil state")
+	}
 	c := ui.Current()
 	host := ui.Column().Style(s.MinWidth(0), s.MinHeight(0), s.MaxWidth(s.Percent(100)), s.Align(s.Start)).DimDisabled(false)
-	owner := func() *ExecutionState {
-		if o.StateFunc != nil {
-			return o.StateFunc()
-		}
-		return st
-	}
-	cfg := ui.NewMemo(func() *ExecutionOptions {
-		opts := o
-		if o.OptionsFunc != nil {
-			opts = o.OptionsFunc()
-		}
-		return &opts
-	})
-	host.Disabled(func() bool { return cfg.Get().Disabled })
-	gate := trackAvailability(host)
-	mount := func(state *ExecutionState) {
-		if state == nil {
-			panic("composer: execution requires a non-nil state")
-		}
-		state.keyGen++
-		state.changes = ui.NewSignal(uint64(0))
-		state.open = ui.NewSignal(state.Open)
-		state.submit = ui.NewSignal(uint64(0))
-		ui.Watch(state.submit.Get, func(_, _ uint64) {
-			fn := state.pendingSubmit
-			state.pendingSubmit = nil
-			if fn != nil && state == owner() && !cfg.Peek().Disabled && !gate.blocked() {
-				fn()
-			}
-		})
-		mounted := state.changes
-		ui.OnCleanup(func() {
-			if state.changes != mounted {
+	gate := observeHostGate(host)
+	host.Children(func() {
+		st.keyGen++
+		st.changes = ui.NewSignal(uint64(0))
+		st.open = ui.NewSignal(st.Open)
+		mounted := st.changes
+		mountAlive := true
+		var pendingSubmit func()
+		var pendingGen uint64
+		submitSeq := ui.NewSignal(uint64(0))
+		scheduleSubmit := func(fn func()) {
+			if !mountAlive || st.changes != mounted {
 				return
 			}
-			state.submit = nil
-			state.changes = nil
-			state.open = nil
-			state.Close()
-			state.trigger = ui.Element{}
-			state.panelRoot = ui.Element{}
-			state.searchInput = ui.Element{}
+			pendingSubmit = fn
+			pendingGen = st.closeGen
+			submitSeq.Set(submitSeq.Peek() + 1)
+		}
+		ui.Watch(submitSeq.Get, func(_, _ uint64) {
+			c.Post(func() {
+				if !mountAlive || st.changes != mounted {
+					pendingSubmit = nil
+					return
+				}
+				fn := pendingSubmit
+				gen := pendingGen
+				pendingSubmit = nil
+				if fn != nil && st.closeGen == gen && !gate.inputBlocked() {
+					fn()
+				}
+			})
 		})
-		ui.Watch(state.open.Get, func(open, prev bool) {
-			state.Open = open
+		ui.OnCleanup(func() {
+			mountAlive = false
+			pendingSubmit = nil
+			if st.changes != mounted {
+				return
+			}
+			st.changes = nil
+			st.open = nil
+			st.closeNoNotify()
+			st.trigger = ui.Element{}
+			st.panelRoot = ui.Element{}
+			st.searchInput = ui.Element{}
+		})
+		ui.Watch(st.open.Get, func(open, prev bool) {
+			st.Open = open
 			if prev && !open {
-				state.Close()
-				if trigger := state.trigger; trigger.Valid() && !cfg.Peek().Disabled {
+				st.Close()
+				if trigger := st.trigger; trigger.Valid() && !gate.blocked() {
 					c.Post(func() {
 						// An outside press dismisses the panel before its target
 						// receives focus. Only fill a vacancy after that handoff.
-						if !trigger.Valid() || state != owner() || state.changes != mounted || state.open.Peek() || cfg.Peek().Disabled || gate.blocked() {
+						if !trigger.Valid() || st.changes != mounted || st.open == nil || st.open.Peek() || gate.blocked() {
 							return
 						}
 						if !c.Root().FocusWithin() && !c.FocusTakesText() {
@@ -320,66 +491,52 @@ func mountExecution(st *ExecutionState, o ExecutionOptions, picker bool, width f
 				}
 			}
 		})
-		ui.Watch(func() bool {
-			opts := cfg.Get()
-			return picker && (opts.Disabled || gate.unavailable() || len(opts.Models) == 0 && len(opts.Permissions) == 0)
-		}, func(blocked, _ bool) {
-			if blocked {
-				state.Close()
-			}
-		})
-		reduced := motion.Reduced(func() bool { return cfg.Get().ReduceMotion })
-		type layout struct {
-			models, providers, permissions, blocked, reduced bool
-			placement                                        surface.Placement
+		if picker {
+			ui.Watch(func() bool {
+				hasModels := o.Models != nil && len(o.Models()) > 0
+				hasPerms := o.Permissions != nil && len(o.Permissions()) > 0
+				return gate.unavailable.Get() || (!hasModels && !hasPerms)
+			}, func(blocked, _ bool) {
+				if blocked {
+					st.Close()
+				}
+			})
 		}
-		mount.Keyed(func() layout {
-			cfg := cfg.Get()
-			return layout{len(cfg.Models) > 0, len(cfg.Providers) > 0, len(cfg.Permissions) > 0, cfg.Disabled || gate.unavailable(), reduced.Get(), cfg.Placement}
-		}, func(l layout) {
+		mount.KeyedInt(func() int {
+			var bits int
+			if o.Models != nil && len(o.Models()) > 0 {
+				bits |= 1 << 0
+			}
+			if o.Providers != nil && len(o.Providers()) > 0 {
+				bits |= 1 << 1
+			}
+			if o.Permissions != nil && len(o.Permissions()) > 0 {
+				bits |= 1 << 2
+			}
+			return bits
+		}, func(bits int) {
 			alive := true
 			ui.OnCleanup(func() { alive = false })
-			canInteract := func() bool {
-				return alive && state == owner() && !l.blocked && !cfg.Peek().Disabled && !gate.blocked()
+			eb := &execBinding{
+				ctx:             c,
+				state:           st,
+				o:               o,
+				gate:            gate,
+				compactOverride: compactOverride,
+				scheduleSubmit:  scheduleSubmit,
+				picker:          picker,
+				alive:           &alive,
+				mounted:         mounted,
+				hasModels:       bits&(1<<0) != 0,
+				hasProviders:    bits&(1<<1) != 0,
+				hasPerms:        bits&(1<<2) != 0,
 			}
-			guard := func() bool { return canInteract() && (!picker || state.open.Peek()) }
-			live := ui.NewMemo(func() *ExecutionOptions {
-				v := *cfg.Get()
-				if v.LevelTitle == "" {
-					v.LevelTitle = i18n.TextFor(i18n.ResolveLocaleIn(c), "composerEffortLabel", nil)
-				}
-				v.Disabled = l.blocked
-				v.ReduceMotion = l.reduced
-				v = guardExecution(v, guard)
-				v.OptionsFunc = nil
-				return &v
-			})
-			opts := *live.Peek()
-			opts.OptionsFunc = func() ExecutionOptions { return *live.Get() }
 			if picker {
-				executionTrigger(state, opts, canInteract)
+				executionTrigger(eb)
 			} else {
-				executionCard(state, opts, width)
+				executionCard(eb, width)
 			}
 		})
-	}
-	host.Children(func() {
-		if o.StateFunc != nil {
-			ui.DynamicOn(owner, mount)
-		} else {
-			mount(st)
-		}
 	})
 	return host
-}
-
-func guardExecution(o ExecutionOptions, guard func() bool) ExecutionOptions {
-	o.OnProviderChange = guardExecutionAction(guard, o.OnProviderChange)
-	o.OnModelChange = guardExecutionAction(guard, o.OnModelChange)
-	o.OnToggleFavorite = guardExecutionAction(guard, o.OnToggleFavorite)
-	o.OnEffortChange = guardExecutionAction(guard, o.OnEffortChange)
-	o.OnSpeedChange = guardExecutionAction(guard, o.OnSpeedChange)
-	o.OnFastChange = guardExecutionAction(guard, o.OnFastChange)
-	o.OnPermissionChange = guardExecutionAction(guard, o.OnPermissionChange)
-	return o
 }

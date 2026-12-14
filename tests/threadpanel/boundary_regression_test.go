@@ -49,10 +49,9 @@ func TestThreadPanelEmptyIDIsolationAndNonFiniteDimensions(t *testing.T) {
 	}
 	ftt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.FilesPanel(&filesState, filesData, threadpanel.FilesOptions{
-			Prefs:        &filesPrefs,
-			Width:        nan,
-			ReduceMotion: true,
+		threadpanel.FilesPanel(&filesState, ui.NewSignal(&filesData), threadpanel.FilesOptions{
+			Prefs: &filesPrefs,
+			Width: nan,
 		})
 	}, 720, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	ftt.SetLocale("en")
@@ -71,10 +70,9 @@ func TestThreadPanelEmptyIDIsolationAndNonFiniteDimensions(t *testing.T) {
 	}
 	ctt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
-		threadpanel.ChangesPanel(&changesState, changesData, threadpanel.ChangesOptions{
-			Prefs:        &changesPrefs,
-			Width:        720,
-			ReduceMotion: true,
+		threadpanel.ChangesPanel(&changesState, ui.NewSignal(&changesData), threadpanel.ChangesOptions{
+			Prefs: &changesPrefs,
+			Width: 720,
 		})
 	}, 720, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	ctt.SetLocale("en")
@@ -99,9 +97,8 @@ func TestThreadPanelEmptyIDIsolationAndNonFiniteDimensions(t *testing.T) {
 	}
 	colTT := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		threadpanel.CollaborationPanel(&collabState, collabData, threadpanel.CollaborationOptions{
-			FitViewport:  true,
-			ReduceMotion: true,
+		threadpanel.CollaborationPanel(&collabState, ui.NewSignal(&collabData), threadpanel.CollaborationOptions{
+			FitViewport: true,
 		})
 	}, 360, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	colTT.SetLocale("en")
@@ -159,13 +156,10 @@ func TestFilesPanelRefServerAndSessionChangesInvalidateTreeSignature(t *testing.
 			var reads []filetree.FileTreeRead
 			tt := panelTester(t, func() {
 				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-				threadpanel.FilesPanel(&state, threadpanel.FilesData{}, threadpanel.FilesOptions{Snapshot: func() (threadpanel.FilesData, threadpanel.FilesOptions) {
-					return data, threadpanel.FilesOptions{
-						Width:        760,
-						ReduceMotion: true,
-						OnReadDir:    func(read filetree.FileTreeRead) { reads = append(reads, read) },
-					}
-				}})
+				threadpanel.FilesPanel(&state, ui.NewSignal(&data), threadpanel.FilesOptions{
+					Width:     760,
+					OnReadDir: func(read filetree.FileTreeRead) { reads = append(reads, read) },
+				})
 			}, 760, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale("en")
 			tt.Frame()
@@ -231,9 +225,7 @@ func TestOverviewAnonymousArtifactsDoNotSharePersistentState(t *testing.T) {
 
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		threadpanel.Overview(&state, data, threadpanel.OverviewOptions{
-			ReduceMotion: true,
-		})
+		threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{})
 	}, 420, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()

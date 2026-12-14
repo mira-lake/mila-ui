@@ -1,85 +1,94 @@
 package quotapool
 
 import (
-	"time"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type host struct {
-	*paintutil.HostProbe
-	tokens ui.Reader[*theme.Tokens]
+	tokens   ui.Reader[*theme.Tokens]
+	disabled ui.Reader[bool]
+	syncDis  func() bool
+	reduced  ui.Reader[bool]
 }
 
+// observeHost tracks the native theme, inherited disabled state, and scoped
+// reduced-motion policy on root without touching root's own Disabled binding.
 func observeHost(root ui.Element) *host {
-	probe := paintutil.ObserveHost(root)
-	return &host{HostProbe: probe, tokens: probe.Tokens()}
+	tokens := paintutil.ObserveTheme(root)
+	disabled, syncDis := observeHostDisabled(root)
+	return &host{
+		tokens:   tokens,
+		disabled: disabled,
+		syncDis:  syncDis,
+		reduced:  motion.Reduced(false),
+	}
+}
+
+func observeHostDisabled(root ui.Element) (ui.Reader[bool], func() bool) {
+	probe, ok := paintutil.PassiveLeaf(root, paintutil.WatchDisabledStyle)
+	if !ok {
+		return readers.FlagOf(prop.False), func() bool { return !root.Valid() }
+	}
+	sz := probe.Size()
+	reactive := ui.NewMemo(func() bool {
+		return sz.Get().Width > 0
+	})
+	syncCheck := func() bool {
+		if !root.Valid() || !probe.Valid() {
+			return true
+		}
+		if _, _, ok := root.WindowToLocal(0, 0); ok {
+			return paintutil.DisabledNow(root, probe)
+		}
+		return reactive.Peek()
+	}
+	ui.OnCleanup(func() {
+		root = ui.Element{}
+		probe = ui.Element{}
+	})
+	return reactive, syncCheck
+}
+
+func (h *host) disabledNow() bool {
+	return h != nil && h.syncDis != nil && h.syncDis()
 }
 
 func (h *host) paintTokens(p *ui.Painter) *theme.Tokens {
 	return paintutil.PaintTokens(h.tokens.Peek(), p.Theme())
 }
 
-func (h *host) still(root ui.Element, disabled, reduced func() bool) ui.Reader[bool] {
+func (h *host) still(target ui.Element, ownDisabled func() bool) ui.Reader[bool] {
 	c := ui.Current()
-	active, hidden, view := c.WindowActive(), c.WindowHidden(), root.InView(ui.InViewOptions{})
-	red := motion.Reduced(reduced)
+	active, hidden, view := c.WindowActive(), c.WindowHidden(), target.InView(ui.InViewOptions{})
 	return ui.NewMemo(func() bool {
-		return h.Get() || disabled() || red.Get() || !active.Get() || hidden.Get() || !view.Get()
+		own := ownDisabled != nil && ownDisabled()
+		return h.disabled.Get() || own || h.reduced.Get() || !active.Get() || hidden.Get() || !view.Get()
 	})
 }
 
-type paintClock struct {
-	c      *ui.Context
-	el     ui.Element
-	pace   ui.Reader[motion.FramePace]
-	cancel func()
-}
-
-func newPaintClock(el ui.Element, cadence motion.Cadence) *paintClock {
-	clock := &paintClock{c: ui.Current(), el: el, pace: motion.PaceOf(cadence)}
-	ui.OnCleanup(clock.stop)
-	return clock
-}
-
-func (clock *paintClock) stop() {
-	if clock.cancel != nil {
-		clock.cancel()
-		clock.cancel = nil
-	}
-}
-
-func (clock *paintClock) request(p *ui.Painter) {
-	if clock.cancel != nil {
-		return
-	}
-	fps := clock.pace.Peek().EffectiveFPS(p.Accelerated())
-	if fps <= 0 {
-		p.AnimationFrame()
-		return
-	}
-	clock.cancel = clock.c.After(time.Duration(float64(time.Second)/float64(fps)), func() {
-		clock.cancel = nil
-		clock.el.Repaint()
-	})
-}
-
-func bindAction(el ui.Element, probe *paintutil.HostProbe, owner func() cardAction, available func() bool, run func(pointer bool)) {
-	blocked := mount.GuardTargetRelease(el, probe, func() func() bool {
+func bindAction(el ui.Element, owner func() cardAction, available func() bool, run func(pointer bool)) {
+	blocked := mount.GuardTargetRelease(el, nil, func() func() bool {
 		start := owner()
 		enabled := available()
 		return func() bool { return enabled && start == owner() }
 	})
 	c := ui.Current()
+	alive := mount.Alive()
 	pointer := false
 	el.OnPointer(func(ev ui.PointerEvent) {
 		pointer = ev.Kind == ui.PointerRelease && ev.Button == 0
 		if pointer {
-			c.Post(func() { pointer = false })
+			c.Post(func() {
+				if *alive {
+					pointer = false
+				}
+			})
 		}
 	})
 	el.OnClick(func() {

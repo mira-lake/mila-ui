@@ -23,13 +23,13 @@ func TestOverviewRightColumnAlignmentAcrossModesAndNoDrill(t *testing.T) {
 			t.Run(name, func(t *testing.T) {
 				var state threadpanel.OverviewState
 				data := sampleOverviewData()
-				opts := threadpanel.OverviewOptions{ReduceMotion: true}
+				opts := threadpanel.OverviewOptions{}
 				if withDrill {
 					opts.OnOpenChanges = func() {}
 				}
 				tt := panelTester(t, func() {
 					theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
-					threadpanel.Overview(&state, threadpanel.OverviewData{}, threadpanel.OverviewOptions{Snapshot: func() (threadpanel.OverviewData, threadpanel.OverviewOptions) { return data, opts }})
+					threadpanel.Overview(&state, ui.NewSignal(&data), opts)
 				}, 360, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 				tt.SetLocale("en")
 				tt.Frame()
@@ -68,7 +68,7 @@ func TestOverviewFlushLeadingMetadataAlignment(t *testing.T) {
 	data := sampleOverviewData()
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(&state, data, threadpanel.OverviewOptions{ReduceMotion: true})
+		threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{})
 	}, 380, 900, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -120,9 +120,8 @@ func TestChangesPanelLazyMenusOpenAndDispatchActions(t *testing.T) {
 		},
 	}
 	opts := threadpanel.ChangesOptions{
-		Prefs:        &prefs,
-		Width:        760,
-		ReduceMotion: true,
+		Prefs: &prefs,
+		Width: 760,
 		OnScopeChange: func(sc threadpanel.ChangeScope) {
 			selectedScope = sc
 		},
@@ -133,7 +132,7 @@ func TestChangesPanelLazyMenusOpenAndDispatchActions(t *testing.T) {
 
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.ChangesPanel(&state, data, opts)
+		threadpanel.ChangesPanel(&state, ui.NewSignal(&data), opts)
 	}, 760, 640, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -201,12 +200,9 @@ func TestArtifactsPanelPreparedCacheDetectsInPlaceUpdates(t *testing.T) {
 
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.ArtifactsPanel(&state, threadpanel.ArtifactsData{}, threadpanel.ArtifactsOptions{Snapshot: func() (threadpanel.ArtifactsData, threadpanel.ArtifactsOptions) {
-			return data, threadpanel.ArtifactsOptions{
-				Width:        760,
-				ReduceMotion: true,
-			}
-		}})
+		threadpanel.ArtifactsPanel(&state, ui.NewSignal(&data), threadpanel.ArtifactsOptions{
+			Width: 760,
+		})
 	}, 760, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -301,16 +297,16 @@ func TestFilesPanelTabWidthCacheSurvivesLocaleAndClose(t *testing.T) {
 	opts := threadpanel.FilesOptions{
 		Prefs:        &prefs,
 		Width:        440,
-		ReduceMotion: true,
 		OnSelectFile: func(string) {},
 		OnCloseFile:  func(string) {},
 	}
 
+	dataSig := ui.NewSignal(&data)
 	tt := panelTester(t, func() {
 		theme.AdoptOptions(ui.NewMemo(func() theme.AppearanceOptions {
 			return theme.AppearanceOptions{Mode: theme.AppearanceDark, Typography: theme.TypographyOptions{BaseSize: baseSize.Get()}}
 		}))
-		threadpanel.FilesPanel(&state, threadpanel.FilesData{}, threadpanel.FilesOptions{Snapshot: func() (threadpanel.FilesData, threadpanel.FilesOptions) { return data, opts }})
+		threadpanel.FilesPanel(&state, dataSig, opts)
 	}, 440, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -401,6 +397,7 @@ func TestFilesPanelTabWidthCacheSurvivesLocaleAndClose(t *testing.T) {
 
 	// Switch active tab to tail + change locale: window must shift away from config_00.go to anchor engine_11.go.
 	data.Document.Path = openFiles[len(openFiles)-1]
+	state.Refresh()
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 	tt.Frame()
@@ -425,7 +422,7 @@ func TestFilesPanelTabWidthCacheSurvivesLocaleAndClose(t *testing.T) {
 		theme.AdoptOptions(ui.NewMemo(func() theme.AppearanceOptions {
 			return theme.AppearanceOptions{Mode: theme.AppearanceDark, Typography: theme.TypographyOptions{BaseSize: baseSize.Get()}}
 		}))
-		threadpanel.FilesPanel(&freshState, threadpanel.FilesData{}, threadpanel.FilesOptions{Snapshot: func() (threadpanel.FilesData, threadpanel.FilesOptions) { return data, opts }})
+		threadpanel.FilesPanel(&freshState, ui.NewSignal(&data), opts)
 	}, 440, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	freshTT.SetLocale("zh-Hans")
 	freshTT.Frame()
@@ -492,9 +489,7 @@ func TestOverviewCollabTitleCacheHandlesLocaleSwitchAndOverflow(t *testing.T) {
 		theme.AdoptOptions(ui.NewMemo(func() theme.AppearanceOptions {
 			return theme.AppearanceOptions{Mode: theme.AppearanceDark, Typography: theme.TypographyOptions{BaseSize: baseSize.Get()}}
 		}))
-		threadpanel.Overview(&state, threadpanel.OverviewData{}, threadpanel.OverviewOptions{Snapshot: func() (threadpanel.OverviewData, threadpanel.OverviewOptions) {
-			return data, threadpanel.OverviewOptions{ReduceMotion: true}
-		}})
+		threadpanel.Overview(&state, ui.NewSignal(&data), threadpanel.OverviewOptions{})
 	}, 220, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -598,10 +593,9 @@ func TestViewportFitGitExactBoundaries(t *testing.T) {
 		tt := panelTester(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 			ui.Box().Style(s.Width(360), s.Height(900)).Children(func() {
-				threadpanel.GitPanel(&st, data, threadpanel.GitOptions{
-					Width:        360,
-					FitViewport:  true,
-					ReduceMotion: true,
+				threadpanel.GitPanel(&st, ui.NewSignal(&data), threadpanel.GitOptions{
+					Width:       360,
+					FitViewport: true,
 				})
 			})
 		}, 400, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -628,10 +622,9 @@ func TestViewportFitGitExactBoundaries(t *testing.T) {
 				tt := panelTester(t, func() {
 					theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 					ui.Box().Style(s.Width(360), s.Height(boxH)).Children(func() {
-						threadpanel.GitPanel(&st, data, threadpanel.GitOptions{
-							Width:        360,
-							FitViewport:  true,
-							ReduceMotion: true,
+						threadpanel.GitPanel(&st, ui.NewSignal(&data), threadpanel.GitOptions{
+							Width:       360,
+							FitViewport: true,
 						})
 					})
 				}, 400, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -684,10 +677,9 @@ func TestViewportFitGitExactBoundaries(t *testing.T) {
 				tt := panelTester(t, func() {
 					theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 					ui.Box().Style(s.Width(360), s.Height(boxH)).Children(func() {
-						threadpanel.GitPanel(&st, data, threadpanel.GitOptions{
-							Width:        360,
-							FitViewport:  true,
-							ReduceMotion: true,
+						threadpanel.GitPanel(&st, ui.NewSignal(&data), threadpanel.GitOptions{
+							Width:       360,
+							FitViewport: true,
 						})
 					})
 				}, 400, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -757,9 +749,8 @@ func TestViewportFitCollaborationExactBoundaries(t *testing.T) {
 			tt := panelTester(t, func() {
 				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 				ui.Box().Style(s.Width(360), s.Height(boxH)).Children(func() {
-					threadpanel.CollaborationPanel(&st, data, threadpanel.CollaborationOptions{
-						FitViewport:  true,
-						ReduceMotion: true,
+					threadpanel.CollaborationPanel(&st, ui.NewSignal(&data), threadpanel.CollaborationOptions{
+						FitViewport: true,
 					})
 				})
 			}, 400, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -789,9 +780,8 @@ func TestViewportFitCollaborationExactBoundaries(t *testing.T) {
 		tt := panelTester(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 			ui.Box().Style(s.Width(360), s.Height(boxH)).Children(func() {
-				threadpanel.CollaborationPanel(&st, smallData, threadpanel.CollaborationOptions{
-					FitViewport:  true,
-					ReduceMotion: true,
+				threadpanel.CollaborationPanel(&st, ui.NewSignal(&smallData), threadpanel.CollaborationOptions{
+					FitViewport: true,
 				})
 			})
 		}, 400, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -865,9 +855,8 @@ func TestViewportFitOverviewExactBoundaries(t *testing.T) {
 			tt := panelTester(t, func() {
 				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 				ui.Box().Style(s.Width(360), s.Height(boxH)).Children(func() {
-					threadpanel.Overview(&st, data5, threadpanel.OverviewOptions{
-						FitViewport:  true,
-						ReduceMotion: true,
+					threadpanel.Overview(&st, ui.NewSignal(&data5), threadpanel.OverviewOptions{
+						FitViewport: true,
 					})
 				})
 			}, 400, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -905,9 +894,8 @@ func TestViewportFitOverviewExactBoundaries(t *testing.T) {
 				tt := panelTester(t, func() {
 					theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 					ui.Box().Style(s.Width(360), s.Height(boxH)).Children(func() {
-						threadpanel.Overview(&st, dataN, threadpanel.OverviewOptions{
-							FitViewport:  true,
-							ReduceMotion: true,
+						threadpanel.Overview(&st, ui.NewSignal(&dataN), threadpanel.OverviewOptions{
+							FitViewport: true,
 						})
 					})
 				}, 400, 1000, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

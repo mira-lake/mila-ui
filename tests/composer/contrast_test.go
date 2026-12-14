@@ -9,6 +9,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -22,8 +23,8 @@ func TestComposerPopupSearchAndSupportingTextContrast(t *testing.T) {
 			tt := newTester(t, func() {
 				theme.AdoptAppearance(app)
 				composer.ExecutionPicker(&execution, composer.ExecutionOptions{
-					Models:  []composer.ExecutionModel{{ID: "a", Label: "Alpha", Meta: "128k"}, {ID: "b", Label: "Beta", Meta: "256k"}},
-					ModelID: "a", SearchPlaceholder: "Filter models", OnModelChange: func(string) {},
+					Models:  modelsVal([]composer.ExecutionModel{{ID: "a", Label: "Alpha", Meta: "128k"}, {ID: "b", Label: "Beta", Meta: "256k"}}),
+					ModelID: prop.Str("a"), SearchPlaceholder: prop.Str("Filter models"), OnModelChange: func(string) {},
 				})
 			}, 720, 440)
 			tt.SetLocale("en")
@@ -48,16 +49,15 @@ func TestComposerPopupSearchAndSupportingTextContrast(t *testing.T) {
 				theme.AdoptAppearance(app)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
 					composer.Composer(state, composer.Options{
-						ReduceMotion: true,
-						Completion: composer.CompletionOptions{Items: []composer.CompletionItem{
+						Completion: composer.CompletionOptions{Items: itemsVal([]composer.CompletionItem{
 							{ID: "one", Trigger: composer.TriggerMention, Label: "One", ShortToken: "one"},
-						}},
-						Toolbar: composer.ToolbarOptions{Actions: []composer.ToolbarAction{
+						})},
+						Toolbar: composer.ToolbarOptions{Actions: actionsVal([]composer.ToolbarAction{
 							{ID: "references", Label: "References", Completion: composer.TriggerMention},
-						}},
+						})},
 					})
 				})
-			}, 520, 380)
+			}, 520, 380, testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			click(t, tt, "More actions")
 			click(t, tt, "References")
@@ -77,11 +77,11 @@ func TestComposerDraftOrdinalAndScopeCountContrast(t *testing.T) {
 				theme.AdoptAppearance(app)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
 					composer.Composer(state, composer.Options{
-						Label: "Prompt", ReduceMotion: true, DraftBox: composer.DraftBoxOptions{Slots: 2},
+						Label: prop.Str("Prompt"), DraftBox: composer.DraftBoxOptions{Slots: 2},
 						Orchestration: composer.OrchestrationOptions{Enabled: true},
 					})
 				})
-			}, 620, 400)
+			}, 620, 400, testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.SetScale(3)
 			click(t, tt, "Prompt")

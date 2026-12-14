@@ -11,7 +11,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -214,50 +213,44 @@ func (s *CompanionState) clearTransient() {
 // chrome, tooltips, and configuration controls. Empty fields fall back to
 // concise English defaults.
 type CompanionLabels struct {
-	Panel            string
-	CollapseTooltip  string
-	ExpandTooltip    string
-	PeekTooltip      string
-	SettingsTitle    string
-	CardsHeading     string
-	DragHint         string
-	OrderListLabel   string
-	GlobalDisable    string
-	AllHiddenMessage string
+	Panel            prop.Text
+	CollapseTooltip  prop.Text
+	ExpandTooltip    prop.Text
+	PeekTooltip      prop.Text
+	SettingsTitle    prop.Text
+	CardsHeading     prop.Text
+	DragHint         prop.Text
+	OrderListLabel   prop.Text
+	GlobalDisable    prop.Text
+	AllHiddenMessage prop.Text
 }
 
-func (l CompanionLabels) resolved() CompanionLabels {
-	if l.Panel == "" {
-		l.Panel = "Companion panel"
+type companionResolvedLabels struct {
+	panel            string
+	collapseTooltip  string
+	expandTooltip    string
+	peekTooltip      string
+	settingsTitle    string
+	cardsHeading     string
+	dragHint         string
+	orderListLabel   string
+	globalDisable    string
+	allHiddenMessage string
+}
+
+func (l CompanionLabels) resolve() companionResolvedLabels {
+	return companionResolvedLabels{
+		panel:            resolvePropText(l.Panel, "Companion panel"),
+		collapseTooltip:  resolvePropText(l.CollapseTooltip, "Collapse companion panel"),
+		expandTooltip:    resolvePropText(l.ExpandTooltip, "Expand companion panel"),
+		peekTooltip:      resolvePropText(l.PeekTooltip, "Open companion panel overlay"),
+		settingsTitle:    resolvePropText(l.SettingsTitle, "Companion panel settings"),
+		cardsHeading:     resolvePropText(l.CardsHeading, "Companion cards"),
+		dragHint:         resolvePropText(l.DragHint, "Drag to reorder"),
+		orderListLabel:   resolvePropText(l.OrderListLabel, "Companion card order"),
+		globalDisable:    resolvePropText(l.GlobalDisable, "Disable docked panel globally"),
+		allHiddenMessage: resolvePropText(l.AllHiddenMessage, "All cards hidden. Click the top-right settings button to enable."),
 	}
-	if l.CollapseTooltip == "" {
-		l.CollapseTooltip = "Collapse companion panel"
-	}
-	if l.ExpandTooltip == "" {
-		l.ExpandTooltip = "Expand companion panel"
-	}
-	if l.PeekTooltip == "" {
-		l.PeekTooltip = "Open companion panel overlay"
-	}
-	if l.SettingsTitle == "" {
-		l.SettingsTitle = "Companion panel settings"
-	}
-	if l.CardsHeading == "" {
-		l.CardsHeading = "Companion cards"
-	}
-	if l.DragHint == "" {
-		l.DragHint = "Drag to reorder"
-	}
-	if l.OrderListLabel == "" {
-		l.OrderListLabel = "Companion card order"
-	}
-	if l.GlobalDisable == "" {
-		l.GlobalDisable = "Disable docked panel globally"
-	}
-	if l.AllHiddenMessage == "" {
-		l.AllHiddenMessage = "All cards hidden. Click the top-right settings button to enable."
-	}
-	return l
 }
 
 // CompanionOptions configures a floating dual-mode CompanionPane.
@@ -267,14 +260,10 @@ func (l CompanionLabels) resolved() CompanionLabels {
 // bar, separated from the companion toggle and settings buttons by a hairline
 // divider; the callback runs synchronously during build and must not retain
 // Context or elements. AvailableWidth and AvailableHeight optionally supply
-// host-measured viewport bounds in DIPs; when <= 0, CompanionPane measures its
-// own overlay box or falls back to the window size.
+// host-measured viewport bounds in DIPs; when nil or returning <= 0,
+// CompanionPane measures its own overlay box or falls back to the window size.
+// Configure reduced motion via theme.WithReducedMotion or motion.Adopt.
 type CompanionOptions struct {
-	// AvailableWidthFunc overrides AvailableWidth.
-	AvailableWidthFunc func() float32
-	// AvailableHeightFunc overrides AvailableHeight.
-	AvailableHeightFunc func() float32
-
 	Prefs           *CompanionPrefs
 	Cards           []CompanionCard
 	LeadingActions  func()
@@ -285,10 +274,9 @@ type CompanionOptions struct {
 	BottomMargin    float32
 	DockMinWidth    float32
 	OverlayWidth    float32
-	AvailableWidth  float32
-	AvailableHeight float32
+	AvailableWidth  func() float32
+	AvailableHeight func() float32
 	Labels          CompanionLabels
-	ReduceMotion    bool
 	OnPrefsChange   func(CompanionPrefs)
 }
 
@@ -391,33 +379,15 @@ func CompanionPane(state *CompanionState, o CompanionOptions) ui.Element {
 	if state == nil {
 		panic("threadpanel: CompanionPane requires a non-nil *CompanionState")
 	}
-	mount.Bind(state, (*CompanionState).clearTransient)
-	return ui.Box().Style(style.Position(style.Absolute), style.Size(style.Fill)).PassThrough(true).Children(func() {
-		mountSnapshot(&state.panelUpdates, ui.Current().Size(), struct{}{}, o, func() (struct{}, CompanionOptions) {
-			live := o
-			if o.AvailableWidthFunc != nil {
-				live.AvailableWidth = o.AvailableWidthFunc()
-			}
-			if o.AvailableHeightFunc != nil {
-				live.AvailableHeight = o.AvailableHeightFunc()
-			}
-			return struct{}{}, live
-		}, func(_ struct{}, live CompanionOptions) { renderCompanionPane(state, live, false) })
-	})
-}
-
-func renderCompanionPane(state *CompanionState, o CompanionOptions, preNormalized bool) ui.Element {
 	c := ui.Current()
+	mount.Bind(state, func(s *CompanionState) { s.clearTransient() })
+
 	prefs := o.Prefs
 	if prefs == nil {
 		prefs = &state.fallbackPrefs
 	}
-	if !preNormalized {
-		prefs.Normalize(o.Cards)
-	}
+	prefs.Normalize(o.Cards)
 
-	labels := o.Labels.resolved()
-	reduced := motion.Reduced(o.ReduceMotion).Peek()
 	width := o.effectiveWidth()
 	rightInset := o.effectiveRightInset()
 	topInset := o.effectiveTopInset()
@@ -426,154 +396,67 @@ func renderCompanionPane(state *CompanionState, o CompanionOptions, preNormalize
 	dockMinW := o.effectiveDockMinWidth()
 	overlayW := o.effectiveOverlayWidth()
 
-	layer := ui.Box().Style(style.Position(style.Absolute), style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).PassThrough(true)
-	explicitW := o.AvailableWidth > 0
-	explicitH := o.AvailableHeight > 0
-	availW, availH := o.AvailableWidth, o.AvailableHeight
-	if !explicitW || !explicitH {
-		if b := layer.LayoutBounds(); b.W > 0 && b.H > 0 {
-			if !explicitW {
-				availW = b.W
-			}
-			if !explicitH {
-				availH = b.H
-			}
-		}
-	}
-	if !explicitW && availW <= 0 && state.lastAvailW > 0 {
-		availW = state.lastAvailW
-	}
-	if !explicitH && availH <= 0 && state.lastAvailH > 0 {
-		availH = state.lastAvailH
-	}
-	if availW <= 0 || availH <= 0 {
-		winW, winH := c.Size().Peek().Width, c.Size().Peek().Height
-		if availW <= 0 {
-			availW = winW
-		}
-		if availH <= 0 {
-			availH = winH
-		}
-	}
+	layer := ui.Box().Style(
+		style.Position(style.Absolute),
+		style.Width(style.Fill),
+		style.Height(style.Fill),
+		style.MinWidth(0),
+		style.MinHeight(0),
+	).PassThrough(true)
 
-	metrics := ResolveCompanionMetrics(availW, prefs, o)
-	canDock := metrics.CanDock
-	docked := metrics.Docked
-	widthCanDock := availW >= dockMinW
-
-	// Dismiss transient popovers cleanly whenever viewport width crosses the
-	// wide/narrow docking breakpoint, or whenever docked mode becomes available
-	// while a narrow overlay is open.
-
-	restore := state.lastWidthCanDockSet && state.lastWidthCanDock != widthCanDock && (state.OverlayOpen || state.ConfigOpen) || canDock && state.OverlayOpen
-	settings := state.ConfigOpen && state.configOpenedBySettings
-	if restore || c.WindowHidden().Peek() {
-		state.clearTransient()
-	}
-	if restore && !c.WindowHidden().Peek() {
-		mount.ScheduleAction(func() {
-			target := state.anchorHandle
-			if settings {
-				target = state.settingsHandle
+	measuredW := ui.NewSignal(state.lastAvailW).OwnedWrite()
+	measuredH := ui.NewSignal(state.lastAvailH).OwnedWrite()
+	if o.AvailableWidth == nil || o.AvailableHeight == nil {
+		lastSize := ui.Size{Width: state.lastAvailW, Height: state.lastAvailH}
+		mount.WatchSize(layer, &lastSize, func(wChanged, hChanged bool) {
+			if o.AvailableWidth == nil && wChanged {
+				state.lastAvailW = lastSize.Width
+				measuredW.Set(lastSize.Width)
 			}
-			if target.Valid() {
-				target.Focus()
+			if o.AvailableHeight == nil && hChanged {
+				state.lastAvailH = lastSize.Height
+				measuredH.Set(lastSize.Height)
 			}
 		})
 	}
-	state.lastWidthCanDockSet = true
-	state.lastWidthCanDock = widthCanDock
 
-	// Self-measure only missing axes when rendered standalone without host-supplied bounds.
-	if !explicitW || !explicitH {
-		readers.WatchSnapshot(layer.Size().Get, func(v, _ ui.Size) {
-			if v.Width > 0 && v.Height > 0 && (!explicitW && state.lastAvailW != v.Width || !explicitH && state.lastAvailH != v.Height) {
-				state.lastAvailW = v.Width
-				state.lastAvailH = v.Height
-				state.Refresh()
+	readAvailW := func() float32 {
+		if o.AvailableWidth != nil {
+			if w := o.AvailableWidth(); w > 0 {
+				return w
 			}
-		})
-	}
-	var ordered []CompanionCard
-	orderedReady := false
-	getOrdered := func() []CompanionCard {
-		if !orderedReady {
-			ordered = prefs.OrderedCards(o.Cards)
-			orderedReady = true
 		}
-		return ordered
+		if w := measuredW.Get(); w > 0 {
+			return w
+		}
+		return c.Size().Get().Width
+	}
+	readAvailH := func() float32 {
+		if o.AvailableHeight != nil {
+			if h := o.AvailableHeight(); h > 0 {
+				return h
+			}
+		}
+		if h := measuredH.Get(); h > 0 {
+			return h
+		}
+		return c.Size().Get().Height
 	}
 
-	return layer.Children(func() {
-		ui.DynamicOn(func() uint64 { return state.content.changes() }, func(_ uint64) {
-			if ResolveCompanionMetrics(availW, prefs, o).Docked {
-				maxStackH := float32(560)
-				if availH > stackTop+bottomMargin+80 {
-					maxStackH = availH - stackTop - bottomMargin
-				} else if availH > 0 {
-					maxStackH = max(float32(120), availH-stackTop-bottomMargin)
-				}
-				// True floating docked stack: sized to natural content height capped
-				// at maxStackH so empty space below the cards stays completely open
-				// for pointer and wheel events on the underlying full-width canvas.
-				ui.Column().Key("companion-docked").
-					Style(style.Position(style.Absolute), style.Top(stackTop), style.InsetEnd(rightInset), style.ZIndex(4), style.Width(width), style.MaxHeight(maxStackH), style.MinWidth(0), style.MinHeight(0)).
-					Role(ui.RoleComplementary).Label(labels.Panel).
-					Children(func() {
-						ui.ScrollView().Key("companion-docked-scroll").
-							TrackScroll(scrollState(&state.dockedScroll)).
-							Style(style.Width(style.Fill), style.MaxHeight(maxStackH), style.MinWidth(0), style.MinHeight(0)).
-							ScrollbarInsets(style.Pad(2, 0, 2, 0)).
-							Children(func() {
-								ui.Column().Key("companion-docked-cards").
-									Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).
-									Children(func() {
-										renderCompanionCards(getOrdered(), prefs, labels)
-									})
-							})
-					})
-			}
-		})
-		renderCompanionAnchorAndPopovers(state, prefs, getOrdered, labels, widthCanDock, docked, topInset, rightInset, overlayW, availH, reduced, o.LeadingActions, o.OnPrefsChange)
+	widthCanDock := ui.NewMemo(func() bool { return readAvailW() >= dockMinW })
+	canDock := ui.NewMemo(func() bool {
+		state.changes()
+		state.content.changes()
+		return widthCanDock.Get() && !prefs.GlobalDisabled
 	})
-}
+	docked := ui.NewMemo(func() bool {
+		state.changes()
+		state.content.changes()
+		return ResolveCompanionMetrics(readAvailW(), prefs, o).Docked
+	})
 
-func renderCompanionAnchorAndPopovers(
-	state *CompanionState,
-	prefs *CompanionPrefs,
-	getOrdered func() []CompanionCard,
-	labels CompanionLabels,
-	widthCanDock bool,
-	docked bool,
-	topInset float32,
-	rightInset float32,
-	overlayW float32,
-	availH float32,
-	reduced bool,
-	leadingActions func(),
-	onPrefsChange func(CompanionPrefs),
-) {
-	tok := *theme.TokensOf().Peek()
-	faintInk := tok.Text.Faint
-	mutedInk := tok.Text.Muted
-	primaryInk := tok.Text.Primary
-	black := tok.Traits.StrokeElevation
-
-	canDock := func() bool { state.content.changes(); return widthCanDock && !prefs.GlobalDisabled }
-	label := func() string {
-		if canDock() {
-			if prefs.IsUserOpen() {
-				return labels.CollapseTooltip
-			}
-			return labels.ExpandTooltip
-		}
-		return labels.PeekTooltip
-	}
-	pill := ui.Row().Key("companion-anchor-host").
-		Style(style.Position(style.Absolute), style.Top(topInset), style.InsetEnd(rightInset), style.ZIndex(5), style.Align(style.Center), style.Gap(2), style.Padding(1, 3), style.Radius(tok.Radius.Pill))
-
-	config := fieldSignal(&state.ConfigOpen)
-	peek := fieldSignal(&state.OverlayOpen)
+	config := state.bindBool(&state.ConfigOpen)
+	peek := state.bindBool(&state.OverlayOpen)
 	state.config = config
 	state.overlay = peek
 	ui.OnCleanup(func() {
@@ -582,36 +465,217 @@ func renderCompanionAnchorAndPopovers(
 			state.overlay = nil
 		}
 	})
-	pillActive := state.OverlayOpen || state.ConfigOpen
-	pillHovered := hoverOf(pill)
-	pill.Style(style.Hover(style.BorderColor(tok.Border.Strong)))
-	if black {
-		oledState := theme.OLEDFrameRest
-		if pillActive {
-			oledState = theme.OLEDFrameFocus
+
+	hidden := c.WindowHidden()
+	const (
+		compBitWidthDock = 1 << 0
+		compBitCanDock   = 1 << 1
+		compBitHidden    = 1 << 2
+	)
+	readers.WatchInt(func() int {
+		state.changes()
+		bits := 0
+		if widthCanDock.Get() {
+			bits |= compBitWidthDock
 		}
-		pill.Style(tok.OLEDFrameStyle(tok.Radius.Pill, oledState))
-	} else {
+		if canDock.Get() {
+			bits |= compBitCanDock
+		}
+		if hidden.Get() {
+			bits |= compBitHidden
+		}
+		return bits
+	}, func(bits, _ int) {
+		wDock := bits&compBitWidthDock != 0
+		cDock := bits&compBitCanDock != 0
+		isHidden := bits&compBitHidden != 0
+
+		openOverlay := state.OverlayOpen || peek.Peek()
+		openConfig := state.ConfigOpen || config.Peek()
+		restore := state.lastWidthCanDockSet && state.lastWidthCanDock != wDock && (openOverlay || openConfig) || cDock && openOverlay
+		settings := openConfig && state.configOpenedBySettings
+		if restore || isHidden {
+			config.Set(false)
+			peek.Set(false)
+			state.clearTransient()
+		}
+		if restore && !isHidden {
+			mount.ScheduleAction(func() {
+				target := state.anchorHandle
+				if settings {
+					target = state.settingsHandle
+				}
+				if target.Valid() {
+					target.Focus()
+				}
+			})
+		}
+		state.lastWidthCanDockSet = true
+		state.lastWidthCanDock = wDock
+	})
+
+	getOrdered := func() []CompanionCard {
+		prefs.Normalize(o.Cards)
+		return prefs.OrderedCards(o.Cards)
+	}
+
+	maxStackH := func() float32 {
+		h := readAvailH()
+		if h > stackTop+bottomMargin+80 {
+			return h - stackTop - bottomMargin
+		}
+		if h > 0 {
+			return max(float32(120), h-stackTop-bottomMargin)
+		}
+		return 560
+	}
+
+	return layer.Children(func() {
+		var dockRev uint64
+		ui.DynamicOn(func() uint64 {
+			isDocked := docked.Get()
+			rev := state.changes() + state.content.changes()
+			if !isDocked {
+				return 0
+			}
+			dockRev = rev + 1
+			return dockRev
+		}, func(v uint64) {
+			if v == 0 {
+				return
+			}
+			// True floating docked stack: sized to natural content height capped
+			// at maxStackH so empty space below the cards stays completely open
+			// for pointer and wheel events on the underlying full-width canvas.
+			ui.Column().Key("companion-docked").
+				Style(
+					style.Position(style.Absolute),
+					style.Top(stackTop),
+					style.InsetEnd(rightInset),
+					style.ZIndex(4),
+					style.Width(width),
+					style.MaxHeight(maxStackH),
+					style.MinWidth(0),
+					style.MinHeight(0),
+				).
+				Role(ui.RoleComplementary).
+				Label(propTextOr(o.Labels.Panel, "Companion panel")).
+				Children(func() {
+					ui.ScrollView().Key("companion-docked-scroll").
+						TrackScroll(scrollState(&state.dockedScroll)).
+						Style(style.Width(style.Fill), style.MaxHeight(maxStackH), style.MinWidth(0), style.MinHeight(0)).
+						ScrollbarInsets(style.Pad(2, 0, 2, 0)).
+						Children(func() {
+							ui.Column().Key("companion-docked-cards").
+								Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceTight)).
+								Children(func() {
+									renderCompanionCards(getOrdered(), prefs, o.Labels)
+								})
+						})
+				})
+		})
+		renderCompanionAnchorAndPopovers(state, prefs, getOrdered, o.Labels, canDock, docked, config, peek, topInset, rightInset, overlayW, readAvailH, o.LeadingActions, o.OnPrefsChange)
+	})
+}
+
+func renderCompanionAnchorAndPopovers(
+	state *CompanionState,
+	prefs *CompanionPrefs,
+	getOrdered func() []CompanionCard,
+	labels CompanionLabels,
+	canDock ui.Reader[bool],
+	docked ui.Reader[bool],
+	config *ui.Signal[bool],
+	peek *ui.Signal[bool],
+	topInset float32,
+	rightInset float32,
+	overlayW float32,
+	readAvailH func() float32,
+	leadingActions func(),
+	onPrefsChange func(CompanionPrefs),
+) {
+	label := func() string {
+		resolved := labels.resolve()
+		if canDock.Get() {
+			if docked.Get() {
+				return resolved.collapseTooltip
+			}
+			return resolved.expandTooltip
+		}
+		return resolved.peekTooltip
+	}
+	settingsTitle := propTextOr(labels.SettingsTitle, "Companion panel settings")
+
+	pill := ui.Row().Key("companion-anchor-host").
+		Style(
+			style.Position(style.Absolute),
+			style.Top(topInset),
+			style.InsetEnd(rightInset),
+			style.ZIndex(5),
+			style.Align(style.Center),
+			style.Gap(2),
+			style.Padding(1, 3),
+		)
+
+	tokens := paintutil.ObserveTheme(pill)
+	disProbe := paintutil.DisabledProbe(pill)
+	pillHovered := hoverOf(pill)
+
+	pill.Style(style.Dynamic(func() style.Attr {
+		tok := tokens.Get()
+		pillActive := peek.Get() || config.Get()
+		if tok.Traits.StrokeElevation {
+			oledState := theme.OLEDFrameRest
+			if pillActive {
+				oledState = theme.OLEDFrameFocus
+			}
+			return style.Of(
+				tok.OLEDFrameStyle(tok.Radius.Pill, oledState),
+				style.Hover(style.BorderColor(tok.Border.Strong)),
+			)
+		}
 		edge := tok.Border.Base
 		if pillActive {
 			edge = tok.Border.Strong
 		}
-		pill.Style(style.Background(tok.Surface.Raised)).Style(style.BorderWidth(theme.BorderWidthBase), style.BorderColor(edge))
-	}
+		return style.Of(
+			style.Radius(tok.Radius.Pill),
+			style.Background(tok.Surface.Raised),
+			style.BorderWidth(theme.BorderWidthBase),
+			style.BorderColor(edge),
+			style.Hover(style.BorderColor(tok.Border.Strong)),
+		)
+	}))
 
-	probe := paintutil.NewHostProbe(false, nil, nil)
-	probe.Attach(pill)
 	hidden := ui.Current().WindowHidden()
+	anchorTipSuppressed := ui.NewSignal(false).OwnedWrite()
+	cfgTipSuppressed := ui.NewSignal(false).OwnedWrite()
+	readers.WatchInt(func() int {
+		bits := 0
+		if peek.Get() {
+			bits |= 1
+		}
+		if config.Get() {
+			bits |= 2
+		}
+		return bits
+	}, func(bits, _ int) {
+		if bits != 0 {
+			anchorTipSuppressed.Set(true)
+			cfgTipSuppressed.Set(true)
+		}
+	})
 	toggleConfig := func(fromSettings bool) {
-		if hidden.Peek() || probe.IsDisabledSync() {
+		if hidden.Peek() || paintutil.DisabledNow(pill, disProbe) {
 			return
 		}
 		peek.Set(false)
 		state.OverlayOpen = false
-		state.ConfigOpen = !config.Peek()
-		config.Set(state.ConfigOpen)
-		state.configOpenedBySettings = state.ConfigOpen && fromSettings
-		if !state.ConfigOpen {
+		next := !config.Peek()
+		state.ConfigOpen = next
+		config.Set(next)
+		state.configOpenedBySettings = next && fromSettings
+		if !next {
 			state.wasConfigOpen = false
 			state.reorder.Cancel()
 			state.resetSwitchSlots()
@@ -628,38 +692,71 @@ func renderCompanionAnchorAndPopovers(
 			}).Key("companion-bar-sep").Style(style.Margin(0, 2))
 		}
 
-		toggleSelected := docked || state.OverlayOpen
-		btn := button.IconButton(label, icons.Layers(), button.Style{
+		toggleSelected := func() bool { return docked.Get() || peek.Get() }
+		labelMemo := ui.NewMemo(label)
+		anchorTip := func() string {
+			text := labelMemo.Get()
+			if anchorTipSuppressed.Get() || peek.Get() || config.Get() {
+				return ""
+			}
+			return text
+		}
+		btn := button.IconButton(labelMemo, icons.Layers(), button.Style{
 			Variant:  button.Quiet,
 			Size:     button.Compact,
 			Pill:     true,
-			Selected: func() bool { return (canDock() && prefs.IsUserOpen()) || peek.Get() },
-		}).Key("companion-anchor").Tooltip(label).Ref(&state.anchorHandle)
+			Selected: toggleSelected,
+		}).Key("companion-anchor").Tooltip(anchorTip).Ref(&state.anchorHandle)
+		btnOver := false
+		btn.OnHover(func(over bool) {
+			btnOver = over
+			if !over && !ui.Untrack(btn.Focused) && !peek.Peek() && !config.Peek() && anchorTipSuppressed.Peek() {
+				anchorTipSuppressed.Set(false)
+			}
+		})
+		btn.OnFocus(func(on bool) {
+			if !on && !btnOver && !peek.Peek() && !config.Peek() && anchorTipSuppressed.Peek() {
+				anchorTipSuppressed.Set(false)
+			}
+		})
+		ui.OnCleanup(func() {
+			if state.anchorHandle == btn {
+				state.anchorHandle = ui.Element{}
+			}
+		})
 
-		if !toggleSelected {
-			btn.Style(style.TextColor(func() style.Color {
-				if pillHovered.Get() {
-					return mutedInk
-				}
-				return faintInk
-			}), style.Hover(style.TextColor(primaryInk)), style.Focused(style.TextColor(primaryInk)))
-		}
-		onPanelClick(btn, func() {
+		btn.Style(style.Dynamic(func() style.Attr {
+			if toggleSelected() {
+				return style.Attr{}
+			}
+			tok := tokens.Get()
+			ink := tok.Text.Faint
+			if pillHovered.Get() {
+				ink = tok.Text.Muted
+			}
+			hot := style.TextColor(tok.Text.Primary)
+			return style.Of(style.TextColor(ink), style.Hover(hot), style.Focused(hot))
+		}))
+		bindPanelClick(btn, func() {
 			config.Set(false)
 			state.ConfigOpen = false
 			state.configOpenedBySettings = false
 			state.wasConfigOpen = false
 			state.reorder.Cancel()
 			state.resetSwitchSlots()
-			if canDock() {
-				defer state.Refresh()
+			if canDock.Peek() {
 				prefs.UserClosed = !prefs.UserClosed
 				state.OverlayOpen = false
+				peek.Set(false)
+				state.content.Refresh()
+				state.Refresh()
 				if onPrefsChange != nil {
 					onPrefsChange(prefs.Clone())
 				}
 			} else {
-				peek.Set(!peek.Peek())
+				next := !peek.Peek()
+				state.OverlayOpen = next
+				peek.Set(next)
 			}
 		})
 		pill.ObserveInput(func(ev ui.InputEvent) {
@@ -672,22 +769,52 @@ func renderCompanionAnchorAndPopovers(
 			}
 		})
 		btn.OnShortcut(ui.Shift, ui.KeyF10, func() { toggleConfig(false) })
-		cfgBtn := button.IconButton(labels.SettingsTitle, icons.Settings(), button.Style{
+
+		settingsTitleMemo := ui.NewMemo(settingsTitle)
+		cfgTip := func() string {
+			text := settingsTitleMemo.Get()
+			if cfgTipSuppressed.Get() || peek.Get() || config.Get() {
+				return ""
+			}
+			return text
+		}
+		cfgBtn := button.IconButton(settingsTitleMemo, icons.Settings(), button.Style{
 			Variant:  button.Quiet,
 			Size:     button.Compact,
 			Pill:     true,
 			Selected: config.Get,
-		}).Key("companion-settings").Tooltip(labels.SettingsTitle).Ref(&state.settingsHandle)
+		}).Key("companion-settings").Tooltip(cfgTip).Ref(&state.settingsHandle)
+		cfgOver := false
+		cfgBtn.OnHover(func(over bool) {
+			cfgOver = over
+			if !over && !ui.Untrack(cfgBtn.Focused) && !peek.Peek() && !config.Peek() && cfgTipSuppressed.Peek() {
+				cfgTipSuppressed.Set(false)
+			}
+		})
+		cfgBtn.OnFocus(func(on bool) {
+			if !on && !cfgOver && !peek.Peek() && !config.Peek() && cfgTipSuppressed.Peek() {
+				cfgTipSuppressed.Set(false)
+			}
+		})
+		ui.OnCleanup(func() {
+			if state.settingsHandle == cfgBtn {
+				state.settingsHandle = ui.Element{}
+			}
+		})
 
-		if !state.ConfigOpen {
-			cfgBtn.Style(style.TextColor(func() style.Color {
-				if pillHovered.Get() {
-					return mutedInk
-				}
-				return faintInk
-			}), style.Hover(style.TextColor(primaryInk)), style.Focused(style.TextColor(primaryInk)))
-		}
-		onPanelClick(cfgBtn, func() {
+		cfgBtn.Style(style.Dynamic(func() style.Attr {
+			if config.Get() {
+				return style.Attr{}
+			}
+			tok := tokens.Get()
+			ink := tok.Text.Faint
+			if pillHovered.Get() {
+				ink = tok.Text.Muted
+			}
+			hot := style.TextColor(tok.Text.Primary)
+			return style.Of(style.TextColor(ink), style.Hover(hot), style.Focused(hot))
+		}))
+		bindPanelClick(cfgBtn, func() {
 			toggleConfig(true)
 		})
 	})
@@ -697,36 +824,45 @@ func renderCompanionAnchorAndPopovers(
 			state.clearTransient()
 		}
 	})
-	popupAvailable := func() bool { return !hidden.Peek() && !probe.IsDisabledSync() && anchorAvailable() }
-	renderCompanionConfigPopover(pill, state, prefs, getOrdered, labels, overlayW, reduced, popupAvailable, onPrefsChange)
+	popupAvailable := func() bool { return !hidden.Peek() && !paintutil.DisabledNow(pill, disProbe) && anchorAvailable() }
+	renderCompanionConfigPopover(pill, state, prefs, getOrdered, labels, overlayW, popupAvailable, onPrefsChange)
 
-	{
-		overlay.WatchAnchor(pill, peek, nil)
-		maxPopH := float32(560)
-		if availH > 160 {
-			maxPopH = max(float32(240), availH-72)
+	overlay.WatchAnchor(pill, peek, nil)
+	maxPopH := func() float32 {
+		h := readAvailH()
+		if h > 160 {
+			return max(float32(240), h-72)
 		}
-		ordered := getOrdered()
-		surface.PopoverWith(pill, peek, surface.PopoverOptions{
-			Placement: surface.PlacementBelowEnd,
-			Width:     overlayW,
-			MaxHeight: maxPopH,
-			NoPadding: true,
-			NoScroll:  true, Label: prop.Str(labels.Panel), Configure: func(p ui.Element) { p.TabStop(true).FocusRing(false).AutoFocus() }, OnDismiss: func() { state.anchorHandle.Focus() },
-		}, func() {
-			ui.ScrollView().Key("companion-overlay-scroll").
-				TrackScroll(scrollState(&state.overlayScroll)).
-				Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0)).
-				ScrollbarInsets(style.Pad(4, 0, 4, 0)).
-				Children(func() {
-					ui.Column().Key("companion-overlay-cards").
-						Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(theme.SpaceTight), style.Gap(theme.SpaceTight)).
-						Children(func() {
-							renderCompanionCards(ordered, prefs, labels)
-						})
-				})
-		})
+		return 560
 	}
+	surface.PopoverWith(pill, peek, surface.PopoverOptions{
+		Placement: surface.PlacementBelowEnd,
+		Width:     overlayW,
+		MaxHeight: ui.Untrack(maxPopH),
+		NoPadding: true,
+		NoScroll:  true,
+		Label:     propTextOr(labels.Panel, "Companion panel"),
+		Configure: func(p ui.Element) { p.TabStop(true).FocusRing(false).AutoFocus() },
+		OnDismiss: func() {
+			if state.anchorHandle.Valid() {
+				state.anchorHandle.Focus()
+			}
+		},
+	}, func() {
+		ui.ScrollView().Key("companion-overlay-scroll").
+			TrackScroll(scrollState(&state.overlayScroll)).
+			Style(style.Width(style.Fill), style.Grow(1), style.MaxHeight(maxPopH), style.MinWidth(0), style.MinHeight(0)).
+			ScrollbarInsets(style.Pad(4, 0, 4, 0)).
+			Children(func() {
+				ui.Column().Key("companion-overlay-cards").
+					Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(theme.SpaceTight), style.Gap(theme.SpaceTight)).
+					Children(func() {
+						ui.DynamicOn(func() uint64 { return state.changes() + state.content.changes() }, func(_ uint64) {
+							renderCompanionCards(getOrdered(), prefs, labels)
+						})
+					})
+			})
+	})
 }
 
 func renderCompanionCards(
@@ -734,22 +870,22 @@ func renderCompanionCards(
 	prefs *CompanionPrefs,
 	labels CompanionLabels,
 ) {
-	tok := *theme.TokensOf().Peek()
+	tokens := theme.TokensOf()
 	if !prefs.AnyVisible(ordered) {
 		ui.Column().Key("companion-all-hidden").
 			Style(style.Width(style.Fill), style.Padding(theme.SpaceControl), style.Gap(theme.SpaceMicro)).
 			Children(func() {
-				ui.Text(labels.AllHiddenMessage).
-					Style(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted))
+				ui.Text(propTextOr(labels.AllHiddenMessage, "All cards hidden. Click the top-right settings button to enable.")).
+					Style(paintutil.MutedCaption(tokens))
 			})
 		return
 	}
-	for _, card := range ordered {
-		if !prefs.IsVisible(card.ID) || card.Render == nil {
+	for _, cardItem := range ordered {
+		if !prefs.IsVisible(cardItem.ID) || cardItem.Render == nil {
 			continue
 		}
-		cardFn := card.Render
-		ui.Box().Key(threadPanelSafeKey("companion-card-", card.ID)).
+		cardFn := cardItem.Render
+		ui.Box().Key(threadPanelSafeKey("companion-card-", cardItem.ID)).
 			Style(style.Width(style.Fill), style.MinWidth(0)).
 			Children(func() {
 				cardFn()

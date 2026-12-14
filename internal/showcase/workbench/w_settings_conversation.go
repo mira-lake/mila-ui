@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -44,12 +45,13 @@ func (s *State) renderInterfaceConversationTab(locale string, reduced bool) {
 			FillHeight: true,
 			Scroll:     st.convScroll,
 			HeaderExtra: func() {
-				threadpanel.CachePolicyControl(&st.convDemoCacheUI, threadpanel.CachePolicyOptions{
-					ModeFunc:     func() threadpanel.CachePolicyMode { return threadpanel.CachePolicyMode(policy.Get()) },
-					Labels:       sessionCachePolicyLabels(locale),
-					ReduceMotion: reduced,
-					OnChange:     setPolicy,
-				}).Key("conv-demo-cache-ctrl")
+				wbWithReduced(reduced, func() {
+					threadpanel.CachePolicyControl(&st.convDemoCacheUI, threadpanel.CachePolicyOptions{
+						Mode:     func() threadpanel.CachePolicyMode { return threadpanel.CachePolicyMode(policy.Get()) },
+						Labels:   sessionCachePolicyLabels(locale),
+						OnChange: setPolicy,
+					}).Key("conv-demo-cache-ctrl")
+				})
 				button.Button(wbText(locale, "模拟运行态", "Simulate run"), button.Options{
 					Icon: icons.Play,
 					Style: button.Style{
@@ -145,49 +147,52 @@ func (s *State) renderInterfaceConversationTab(locale string, reduced bool) {
 
 func (s *State) renderSettingsConversationPreview(locale string, reduced bool) {
 	st := &s.settings.iface
-	type composerPrefs struct{ tint, hideBorder bool }
-	prefs := ui.NewMemoFunc(func() *composerPrefs {
+	hideBorder := ui.NewMemo(func() bool {
 		s.observeWorkspace()
-		return &composerPrefs{s.uiPrefs.composerPlanTint, s.uiPrefs.composerHideUsageBorder}
-	}, func(a, b *composerPrefs) bool { return *a == *b })
+		return s.uiPrefs.composerHideUsageBorder
+	})
+	planTint := func() theme.Tint {
+		s.observeWorkspace()
+		if s.uiPrefs.composerPlanTint {
+			return theme.TintPercent(60)
+		}
+		return theme.Tint{}
+	}
 	ui.Column().Key("conv-stage-inner").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
-		composer.Composer(&st.convDemoComposer, composer.Options{OptionsFunc: func() composer.Options {
-			p := prefs.Get()
-			var planTint theme.Tint
-			if p.tint {
-				planTint = theme.TintPercent(60)
-			}
-			return composer.Options{
-				Label:              wbText(locale, "设置页演示输入框", "Settings demo composer"),
-				Placeholder:        wbText(locale, "在此预览输入框、Plan 染色与顶部 WorkingBar…", "Preview composer, Plan tint, and docked WorkingBar…"),
-				MinLines:           1,
-				MaxLines:           2,
-				DisableExpand:      true,
-				SendModeVisibility: composer.SendModeHidden,
-				ReduceMotion:       reduced,
-				PlanTint:           planTint,
-				UsageBorder: composer.UsageBorderOptions{
-					Enabled:   !p.hideBorder,
-					Remaining: 74,
-				},
-				TopTray: func() { s.renderSettingsWorkingBar(locale, reduced) },
-			}
-		}}).Key("conv-stage-composer")
+		wbWithReduced(reduced, func() {
+			ui.DynamicOn(hideBorder.Get, func(hide bool) {
+				composer.Composer(&st.convDemoComposer, composer.Options{
+					Label:              wbProp(locale, "设置页演示输入框", "Settings demo composer"),
+					Placeholder:        wbProp(locale, "在此预览输入框、Plan 染色与顶部 WorkingBar…", "Preview composer, Plan tint, and docked WorkingBar…"),
+					MinLines:           1,
+					MaxLines:           2,
+					DisableExpand:      true,
+					SendModeVisibility: composer.SendModeHidden,
+					PlanTint:           planTint,
+					UsageBorder: composer.UsageBorderOptions{
+						Enabled:   !hide,
+						Remaining: func() float64 { return 74 },
+					},
+					TopTray: func() { s.renderSettingsWorkingBar(locale, reduced) },
+				}).Key("conv-stage-composer")
+			})
+		}, style.Width(style.Fill), style.MinWidth(0))
 		ui.Show(func() bool { s.observeWorkspace(); return !s.hideSessionEnvFooter }, func() {
-			threadpanel.SessionEnvFooter(threadpanel.SessionEnvFooterOptions{
-				Label:        wbText(locale, "演示底部环境条", "Demo environment bar"),
-				Node:         "usw1",
-				NodeIcon:     nodeHostIcon("usw1"),
-				Project:      "studio-app · " + wbText(locale, "主 Worktree", "main Worktree"),
-				ProjectIcon:  icons.FolderGit2(),
-				Branch:       "main",
-				HideLabel:    wbText(locale, "隐藏底部环境条", "Hide environment bar"),
-				ReduceMotion: reduced,
-				OnHide: func() {
-					s.hideSessionEnvFooter = true
-					s.workspaceChanged()
-				},
-			}).Key("conv-stage-env-footer")
+			wbWithReduced(reduced, func() {
+				threadpanel.SessionEnvFooter(threadpanel.SessionEnvFooterOptions{
+					Label:       wbProp(locale, "演示底部环境条", "Demo environment bar"),
+					Node:        prop.Str("usw1"),
+					NodeIcon:    func() *ui.SVG { return nodeHostIcon("usw1") },
+					Project:     prop.Str("studio-app · " + wbText(locale, "主 Worktree", "main Worktree")),
+					ProjectIcon: icons.FolderGit2,
+					Branch:      prop.Str("main"),
+					HideLabel:   wbProp(locale, "隐藏底部环境条", "Hide environment bar"),
+					OnHide: func() {
+						s.hideSessionEnvFooter = true
+						s.workspaceChanged()
+					},
+				}).Key("conv-stage-env-footer")
+			}, style.Width(style.Fill), style.MinWidth(0))
 		})
 	})
 }

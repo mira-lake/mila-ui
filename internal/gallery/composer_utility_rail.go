@@ -632,18 +632,16 @@ func (d *composerTopTray) renderTopTray(locale, session string, compactPreview b
 						}).Key("rail-todo")
 					})
 				case "goal":
-					composer.GoalPopover(&d.Goal, composer.GoalOptions{OptionsFunc: func() composer.GoalOptions {
-						d.changed.Get()
-						return composer.GoalOptions{
-							Status:           d.goalStatus(),
+					galleryWithReduced(reduced, func() {
+						composer.GoalPopover(&d.Goal, composer.GoalOptions{
+							Status:           d.goalStatus,
 							ShowWhenInactive: item.Mode == "always",
-							Title:            d.GoalTitle,
-							Summary:          composerRailCopy(locale, "SeedGoalSummary"),
-							Elapsed:          "4m 18s",
-							Rounds:           "6 / 12",
-							Usage:            "42.8k tokens",
-							BudgetRatio:      0.48,
-							ReduceMotion:     reduced(),
+							Title:            func() string { d.changed.Get(); return d.GoalTitle },
+							Summary:          prop.Str(composerRailCopy(locale, "SeedGoalSummary")),
+							Elapsed:          prop.Str("4m 18s"),
+							Rounds:           prop.Str("6 / 12"),
+							Usage:            prop.Str("42.8k tokens"),
+							BudgetRatio:      func() float64 { return 0.48 },
 							OnPause: func() {
 								defer d.changed.Notify()
 								d.GoalStatusKey = "paused"
@@ -668,8 +666,8 @@ func (d *composerTopTray) renderTopTray(locale, session string, compactPreview b
 								d.LastAction = "goal:clear"
 								d.LastDetail = composerRailCopy(locale, "FeedbackGoalCleared")
 							},
-						}
-					}}).Key("rail-goal")
+						}).Key("rail-goal")
+					})
 				case "tasks":
 					opts := d.taskMonitorOptions(locale, false)
 					opts.HideWhenEmpty = item.Mode == "auto"
@@ -858,21 +856,20 @@ func renderComposerUtilityRail(d *composerUtilityRailDemo, compactPreview bool) 
 
 	stage := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(720))
 	stage.Children(func() {
-		composer.Composer(&d.Composer, composer.Options{OptionsFunc: func() composer.Options {
-			return composer.Options{
-				Label:              composerRailCopy(locale, "Label"),
-				Placeholder:        composerRailCopy(locale, "Placeholder"),
-				Status:             status.Get(),
+		galleryWithReduced(prop.Flag(compactPreview), func() {
+			composer.Composer(&d.Composer, composer.Options{
+				Label:              prop.Str(composerRailCopy(locale, "Label")),
+				Placeholder:        prop.Str(composerRailCopy(locale, "Placeholder")),
+				Status:             status.Get,
 				SendModeVisibility: composer.SendModeHidden,
 				SubmitShortcut:     composer.SubmitEnter,
 				MinLines:           minLines,
 				MaxLines:           maxLines,
-				ReduceMotion:       compactPreview,
 				TopTray: func() {
 					d.renderTopTray(locale, "composer-06", compactPreview)
 				},
 				Completion: composer.CompletionOptions{
-					Items: d.completionCommands(locale),
+					Items: func() []composer.CompletionItem { return d.completionCommands(locale) },
 					OnCommand: func(item composer.CompletionItem, args string) {
 						d.runUtility(locale, item.ShortToken, args)
 					},
@@ -880,8 +877,7 @@ func renderComposerUtilityRail(d *composerUtilityRailDemo, compactPreview bool) 
 				Toolbar: composer.ToolbarOptions{
 					Execution: d.composerExecutionSettings.options(locale, nil),
 					Context: composer.ContextOptions{
-						State:        d.Context,
-						ReduceMotion: compactPreview,
+						State: d.Context,
 					},
 				},
 				OnSubmit: func(ev composer.SubmitEvent) {
@@ -902,8 +898,8 @@ func renderComposerUtilityRail(d *composerUtilityRailDemo, compactPreview bool) 
 					d.LastAction = "stop"
 					d.LastDetail = composerOrchCopy(locale, "FeedbackStopped")
 				},
-			}
-		}}).Key("composer-utility-rail-live")
+			}).Key("composer-utility-rail-live")
+		}, style.Width(style.Fill), style.MinWidth(0))
 	})
 }
 
@@ -971,36 +967,30 @@ func renderComposerUtilityRailControls(d *composerUtilityRailDemo) {
 func (d *composerUtilityRailDemo) source() string {
 	return `// Imports: MyGo ui; Mila ui/checklist, ui/composer, ui/taskmonitor, ui/working.
 composer.Composer(&m.Composer, composer.Options{
-    OptionsFunc: func() composer.Options {
-        return composer.Options{
-            TopTray: func() {
-                working.WorkingBar(m.workingData, working.BarOptions{
-                    Docked: true,
-                    Trailing: func() {
-                        checklist.TodoPopover(&m.Todo, m.Todos.Get, checklist.TodoOptions{})
-                        composer.GoalPopover(&m.Goal, composer.GoalOptions{OptionsFunc: func() composer.GoalOptions {
-                            return composer.GoalOptions{
-                                Status:   m.GoalStatus.Get(),
-                                Title:    m.GoalTitle.Get(),
-                                OnPause:  m.pauseGoal,
-                                OnResume: m.resumeGoal,
-                                OnCancel: m.cancelGoal,
-                            }
-                        }})
-                        taskmonitor.Popover(&m.TasksPopover, m.Tasks.Get, taskmonitor.Options{
-                            OnOpen: m.openTaskLog,
-                            OnStop: m.stopTask,
-                        })
-                    },
+    TopTray: func() {
+        working.WorkingBar(m.workingData, working.BarOptions{
+            Docked: true,
+            Trailing: func() {
+                checklist.TodoPopover(&m.Todo, m.Todos.Get, checklist.TodoOptions{})
+                composer.GoalPopover(&m.Goal, composer.GoalOptions{
+                    Status:   m.GoalStatus.Get,
+                    Title:    m.GoalTitle.Get,
+                    OnPause:  m.pauseGoal,
+                    OnResume: m.resumeGoal,
+                    OnCancel: m.cancelGoal,
+                })
+                taskmonitor.Popover(&m.TasksPopover, m.Tasks.Get, taskmonitor.Options{
+                    OnOpen: m.openTaskLog,
+                    OnStop: m.stopTask,
                 })
             },
-            Toolbar: composer.ToolbarOptions{
-                Execution: m.executionOptions(),
-                Context:   composer.ContextOptions{State: m.Context},
-            },
-            OnSubmit: m.handleSubmit,
-        }
+        })
     },
+    Toolbar: composer.ToolbarOptions{
+        Execution: m.executionOptions(),
+        Context:   composer.ContextOptions{State: m.Context},
+    },
+    OnSubmit: m.handleSubmit,
 }).Key("chat-composer")`
 }
 

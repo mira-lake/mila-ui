@@ -39,8 +39,8 @@ Each compact pool focuses on at most two dimensions:
      reading in either mode.
    - Set `OnDisplayModeChange` on `DetailCardOptions` or `RailOptions` to show the
      header toggle between `Used` and `Left`. The refresh action is optional.
-     Store the mode received by the callback in host state and pass it back
-     through `DisplayModeFunc`. Use `DisplayMode` for a fixed setting.
+     Store the mode received by the callback in host state and pass a getter
+     back through `DisplayMode` (`func() quotapool.DisplayMode`).
 
 ## Two visual variants
 
@@ -123,34 +123,47 @@ func NewQuotaBarModel() *QuotaBarModel {
 
 func RenderQuotaRail(m *QuotaBarModel) {
 	refreshingID := ui.NewSignal("")
+	var generation uint64
+	ui.OnCleanup(func() { generation++ })
 	pools := func() []quotapool.Pool {
 		pool := m.Pool.Get()
 		pool.Refreshing = refreshingID.Get() == pool.ID
 		return []quotapool.Pool{pool}
 	}
-	opts := quotapool.RailOptions{
-		VariantFunc:         m.Variant.Get,
-		HidePercentFunc:     m.HidePercent.Get,
-		AlignBottom:         true,
-		OpenOnHoverFunc:     m.OpenOnHover.Get,
-		DisplayModeFunc:     m.DisplayMode.Get,
-		OnDisplayModeChange: m.DisplayMode.Set,
+	type railCfg struct {
+		variant     quotapool.Variant
+		hidePercent bool
+		openOnHover bool
 	}
-	if fetch := m.FetchQuota; fetch != nil {
-		var generation uint64
-		ui.OnCleanup(func() { generation++ })
-		opts.OnRefresh = func(p quotapool.Pool) {
-			generation++
-			request := generation
-			refreshingID.Set(p.ID)
-			fetch(p.ID, func() {
-				if request == generation {
-					refreshingID.Set("")
-				}
-			})
+	ui.DynamicOn(func() railCfg {
+		return railCfg{
+			variant:     m.Variant.Get(),
+			hidePercent: m.HidePercent.Get(),
+			openOnHover: m.OpenOnHover.Get(),
 		}
-	}
-	quotapool.Rail(&m.Rail, pools, opts)
+	}, func(cfg railCfg) {
+		opts := quotapool.RailOptions{
+			Variant:             cfg.variant,
+			HidePercent:         cfg.hidePercent,
+			AlignBottom:         true,
+			OpenOnHover:         cfg.openOnHover,
+			DisplayMode:         m.DisplayMode.Get,
+			OnDisplayModeChange: m.DisplayMode.Set,
+		}
+		if fetch := m.FetchQuota; fetch != nil {
+			opts.OnRefresh = func(p quotapool.Pool) {
+				generation++
+				request := generation
+				refreshingID.Set(p.ID)
+				fetch(p.ID, func() {
+					if request == generation {
+						refreshingID.Set("")
+					}
+				})
+			}
+		}
+		quotapool.Rail(&m.Rail, pools, opts)
+	})
 }
 ```
 
@@ -167,9 +180,12 @@ refresh or writing to an unmounted rail.
   programmatic selection (`RailState.Open`) and native animations stay bound
   across reorders; empty or duplicate IDs degrade safely to distinct internal
   keys without colliding or panicking.
-- `Rail` accepts a slice, signal, memo, async value or function returning
-  the pool slice. Use a live source for telemetry. Non-nil option getters
-  override their static values. For custom footers, `RenderCardFooter` on a
+- `Rail` accepts a slice, signal, memo, async value, or function returning the
+  pool slice (`ui.ListValue[quotapool.Pool]`), while `Indicator` and
+  `DetailCard` accept `func() quotapool.Pool`. Use a live getter for telemetry and pass
+  `DisplayMode` (`func() quotapool.DisplayMode`) for live mode changes; wrap
+  in `ui.DynamicOn` to reconfigure structural options such as `Variant`,
+  `HidePercent`, or `OpenOnHover`. For custom footers, `RenderCardFooter` on a
   rail and `RenderFooter` on a detail card receive a `ui.Reader[quotapool.Pool]`.
   Bind labels to `pool.Get()` inside a function and use `pool.Peek()` in
   handlers. The footer stays mounted across updates to the same pool ID
@@ -181,17 +197,18 @@ refresh or writing to an unmounted rail.
   within the remaining space. A horizontal rail fills the available width
   and uses `Width` as its height. Bound the parent along the scroll axis.
 - Retain one `quotapool.RailState` per rail and window. A nil state uses
-  local selection and scrolling. `StateFunc` can select another state
-  reactively. Read `OpenID()` and `Pinned()` in bindings. Use `Dismiss()` to
+  local selection and scrolling. Wrap `quotapool.Rail` in `ui.DynamicOn` to
+  switch between retained state owners. Read `OpenID()` and `Pinned()` in
+  bindings. Use `Dismiss()` to
   hide the card without a callback or `Close()` to also stop transient
   motion and timers. Call `Close()` when hiding or disposing of a host.
   The viewport survives remounts. Keep the state at a stable address.
 - The rail closes the card when the rail unmounts, changes state owners,
   becomes disabled, hides, or scrolls the anchor out of view. Disabling an
   ancestor or the selected pool also dismisses it.
-- Setting `IndicatorOptions.Disabled` or `Pool.Disabled` disables the
-  indicator, suppresses clicks and hover/level animations, and renders
-  disabled tokens.
+- Chain native `.Disabled(...)` on the returned element or an ancestor (or set
+  `Pool.Disabled` on an individual pool) to disable an indicator, suppress
+  clicks and hover/level animations, and render disabled tokens.
 - Click a pool to open its details. Once open, hover over or click another
   pool to switch immediately. With `OpenOnHover`, hovering can also
   open the first card after a theme-dependent delay (160 ms by default).
@@ -221,8 +238,8 @@ refresh or writing to an unmounted rail.
   fails so the card returns to idle.
 - The rail imposes no item limit. Overflowing lists scroll smoothly without
   visible scrollbars, using gradient edge masks and hover nudge chevrons.
-- Liquid ripples, hover springs, and compact detail bars honor both OS reduced
-  motion and per-component `ReduceMotion` options, scheduling zero idle frames
-  at rest.
+- Liquid ripples, hover springs, and compact detail bars honor OS reduced
+  motion, window `motion.Adopt`, and scoped `theme.WithReducedMotion`,
+  scheduling zero idle frames at rest.
 
 [Implementation](../../ui/quotapool)

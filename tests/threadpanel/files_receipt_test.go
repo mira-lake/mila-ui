@@ -15,7 +15,7 @@ import (
 func TestFilesSearchUndoFollowsQuery(t *testing.T) {
 	var state threadpanel.FilesState
 	data := threadpanel.FilesData{Tree: sampleFilesTree()}
-	opts := threadpanel.FilesOptions{Width: 760, ReduceMotion: true}
+	opts := threadpanel.FilesOptions{Width: 760}
 	tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceLight, 760, 800, "en")
 	field, ok := tt.AccessByRole(ui.RoleTextField, "Search files")
 	if !ok {
@@ -47,7 +47,7 @@ func TestFilesSaveAcknowledgement(t *testing.T) {
 			data := threadpanel.FilesData{RootPath: "project", Document: doc}
 			prefs := threadpanel.FilesPrefs{AutoSave: true, TreeClosed: true}
 			var edits, saves []string
-			opts := threadpanel.FilesOptions{Width: 760, Prefs: &prefs, ReduceMotion: true,
+			opts := threadpanel.FilesOptions{Width: 760, Prefs: &prefs,
 				OnChange: func(p, text string) { edits = append(edits, text) },
 				OnSave: func(p, text string) {
 					if p != data.Document.Path {
@@ -114,7 +114,7 @@ func TestFilesSaveAcknowledgementAfterTyping(t *testing.T) {
 			}
 			data := threadpanel.FilesData{RootPath: "first", Document: &threadpanel.FileDocument{Path: path, Revision: "1"}}
 			var saves []string
-			opts := threadpanel.FilesOptions{Width: 760, ReduceMotion: true, Prefs: &threadpanel.FilesPrefs{TreeClosed: true}, OnSave: func(p, content string) {
+			opts := threadpanel.FilesOptions{Width: 760, Prefs: &threadpanel.FilesPrefs{TreeClosed: true}, OnSave: func(p, content string) {
 				if p != path {
 					t.Fatalf("save sent to %q", p)
 				}
@@ -163,7 +163,7 @@ func TestFilesPromotionSweepStops(t *testing.T) {
 	tt := panelTester(t, func() {
 		motion.Adopt(policy)
 		ui.Show(show.Get, func() {
-			threadpanel.FilesPanel(&state, threadpanel.FilesData{Document: doc}, threadpanel.FilesOptions{
+			threadpanel.FilesPanel(&state, ui.NewSignal(&threadpanel.FilesData{Document: doc}), threadpanel.FilesOptions{
 				Width: 760, OnOpenInTab: func(string) {},
 			}).Disabled(disabled)
 		})
@@ -216,20 +216,21 @@ func TestPanelOwnedStateClose(t *testing.T) {
 		build func(any)
 	}{
 		{"document", &threadpanel.ArtifactViewState{}, func(v any) {
-			threadpanel.ArtifactView(v.(*threadpanel.ArtifactViewState), &doc, threadpanel.ArtifactViewOptions{ReduceMotion: true})
+			threadpanel.ArtifactView(v.(*threadpanel.ArtifactViewState), ui.NewSignal(&doc), threadpanel.ArtifactViewOptions{})
 		}},
 		{"artifacts", &threadpanel.ArtifactsState{SelectedID: doc.ID}, func(v any) {
-			threadpanel.ArtifactsPanel(v.(*threadpanel.ArtifactsState), threadpanel.ArtifactsData{Items: []threadpanel.Artifact{doc}}, threadpanel.ArtifactsOptions{Width: 850, ReduceMotion: true})
+			threadpanel.ArtifactsPanel(v.(*threadpanel.ArtifactsState), ui.NewSignal(&threadpanel.ArtifactsData{Items: []threadpanel.Artifact{doc}}), threadpanel.ArtifactsOptions{Width: 850})
 		}},
 		{"actions", &threadpanel.GitState{}, func(v any) {
-			threadpanel.GitPanel(v.(*threadpanel.GitState), sampleGitData(), threadpanel.GitOptions{ReduceMotion: true})
+			gitData := sampleGitData()
+			threadpanel.GitPanel(v.(*threadpanel.GitState), ui.NewSignal(&gitData), threadpanel.GitOptions{})
 		}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			show := ui.NewSignal(true)
 			tt := panelTester(t, func() {
 				ui.Show(show.Get, func() { tc.build(tc.state) })
-			}, 850, 700)
+			}, 850, 700, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			if tc.name == "actions" {
 				tt.SetLocale("en")
 			}
@@ -277,7 +278,7 @@ func TestFilesComposingRefreshAndCancel(t *testing.T) {
 	doc := &threadpanel.FileDocument{Path: "doc.go", Revision: "1"}
 	data := threadpanel.FilesData{Document: doc}
 	var saves, edits []string
-	opts := threadpanel.FilesOptions{Width: 760, ReduceMotion: true, Prefs: &threadpanel.FilesPrefs{TreeClosed: true, AutoSave: true}, OnSave: func(_, s string) { saves = append(saves, s) }, OnChange: func(_, s string) { edits = append(edits, s) }}
+	opts := threadpanel.FilesOptions{Width: 760, Prefs: &threadpanel.FilesPrefs{TreeClosed: true, AutoSave: true}, OnSave: func(_, s string) { saves = append(saves, s) }, OnChange: func(_, s string) { edits = append(edits, s) }}
 	tt := newFilesTester(t, &state, &data, &opts, theme.AppearanceLight, 760, 600, "en")
 	tt.ClickAt(ui.Point{X: 145, Y: 140})
 	tt.Compose("marked", 6)
@@ -321,7 +322,7 @@ func TestFilesRestoreEmptyDraftAndConfirmSave(t *testing.T) {
 				Path: path, Revision: "1", Content: "saved", Draft: &empty,
 			}}
 			var changes, saves int
-			opts := threadpanel.FilesOptions{Width: 760, ReduceMotion: true, Prefs: &threadpanel.FilesPrefs{TreeClosed: true},
+			opts := threadpanel.FilesOptions{Width: 760, Prefs: &threadpanel.FilesPrefs{TreeClosed: true},
 				OnChange: func(string, string) { changes++ },
 				OnSave: func(p, content string) {
 					if p != path || content != "" {

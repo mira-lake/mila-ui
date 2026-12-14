@@ -22,24 +22,43 @@ func sharedEditorPrefs(p threadpanel.FilesPrefs) panelEditorPrefs {
 	return panelEditorPrefs{p.AutoSave, p.DisablePreview, p.Editor}
 }
 
-type panelFileSource struct {
-	prefs     panelEditorPrefs
-	reveal    uint64
-	highlight bool
-}
-
-func (s *State) renderFilesPanel(locale string, width ui.Reader[float32], reduced ui.Reader[bool]) {
+func (s *State) renderFilesPanel(locale string, _ ui.Reader[float32], reduced ui.Reader[bool]) {
 	p := &s.c1
-	source := ui.NewMemoFunc(func() *panelFileSource {
-		s.observeWorkspace()
-		return &panelFileSource{
-			prefs:     sharedEditorPrefs(p.filesPrefs),
-			reveal:    p.filesRevealSeq,
-			highlight: s.nav.prefs.RevealHighlight(),
+	var data *ui.Signal[*threadpanel.FilesData]
+	ui.Watch(p.observeFiles, func(_, _ uint64) {
+		next := new(p.filesData(locale))
+		if data == nil {
+			data = ui.NewSignal(next)
+		} else {
+			data.Set(next)
 		}
-	}, func(a, b *panelFileSource) bool { return *a == *b })
+	})
+	lastShared := sharedEditorPrefs(p.filesPrefs)
+	prefs := ui.NewMemoFunc(func() *panelEditorPrefs {
+		s.observeWorkspace()
+		cur := sharedEditorPrefs(p.filesPrefs)
+		lastShared = cur
+		return new(cur)
+	}, func(a, b *panelEditorPrefs) bool { return *a == *b })
+	firstPrefs := true
+	ui.Watch(prefs.Get, func(_, _ *panelEditorPrefs) {
+		if firstPrefs {
+			firstPrefs = false
+			return
+		}
+		p.filesPanel.Refresh()
+	})
 	opts := threadpanel.FilesOptions{
-		Prefs:        &p.filesPrefs,
+		Prefs: &p.filesPrefs,
+		OnPrefsChange: func(next threadpanel.FilesPrefs) {
+			prev := *prefs.Peek()
+			cur := sharedEditorPrefs(next)
+			p.filesPrefs = next
+			if cur != prev || cur != lastShared {
+				lastShared = cur
+				s.workspaceChanged()
+			}
+		},
 		OnSelectFile: func(path string) { p.openFile(path) },
 		OnCloseFile:  p.closeFile,
 		OnCloseFiles: p.closeFiles,
@@ -59,23 +78,24 @@ func (s *State) renderFilesPanel(locale string, width ui.Reader[float32], reduce
 			s.workspaceChanged()
 		},
 	}
-	threadpanel.FilesPanel(&p.filesPanel, threadpanel.FilesData{}, threadpanel.FilesOptions{
-		Snapshot: func() (threadpanel.FilesData, threadpanel.FilesOptions) {
-			view := source.Get()
-			next := opts
-			next.Width = width.Get()
-			next.ReduceMotion = reduced.Get()
-			next.RevealSeq = view.reveal
-			next.RevealHighlight = view.highlight
-			next.OnPrefsChange = func(prefs threadpanel.FilesPrefs) {
-				p.filesPrefs = prefs
-				if sharedEditorPrefs(prefs) != view.prefs {
-					s.workspaceChanged()
-				}
-			}
-			return p.filesData(locale), next
-		},
-	}).Key("wb-c1-files-panel").Style(style.Grow(1), style.MinHeight(0))
+	render := func() {
+		threadpanel.FilesPanel(&p.filesPanel, data, opts).Key("wb-c1-files-panel").Style(style.Grow(1), style.MinHeight(0))
+	}
+	if reduced != nil {
+		theme.WithReducedMotion(reduced, render).Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0))
+	} else {
+		render()
+	}
+	firstReveal := true
+	ui.Watch(p.observeFilesReveal, func(seq, _ uint64) {
+		if firstReveal {
+			firstReveal = false
+			return
+		}
+		if seq > 0 {
+			p.filesPanel.RevealActive(s.nav.prefs.RevealHighlight())
+		}
+	})
 	panelFeedback("wb-c1-files-feedback", locale, p.filesFeedback)
 }
 

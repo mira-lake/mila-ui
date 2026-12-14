@@ -21,6 +21,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/segmented"
+	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -351,19 +352,41 @@ func composerConversationCompletionItems(locale string) []composer.CompletionIte
 	return items
 }
 
-func (d *composerConversationDemo) options(locale string, compact bool, pickFiles func()) composer.Options {
+type composerConvCfg struct {
+	submitShortcut         composer.SubmitShortcut
+	collapseOnSubmit       bool
+	escapeStop             composer.EscapeStopMode
+	draftSlots             int
+	draftPrev, draftNext   shortcut.Chord
+	hidePreview            bool
+	disableFolderDrillDown bool
+	tagTint                theme.Tint
+	usageMode              string
+	queueEnabled           bool
+	hideBatchCards         bool
+}
+
+func (d *composerConversationDemo) readCfg() composerConvCfg {
+	db := d.preferences.draftBoxOptions()
+	return composerConvCfg{
+		submitShortcut:         d.preferences.submitShortcut(),
+		collapseOnSubmit:       d.preferences.CollapseOnSubmit.Get(),
+		escapeStop:             d.preferences.escapeStop(),
+		draftSlots:             db.Slots,
+		draftPrev:              db.PrevShortcut,
+		draftNext:              db.NextShortcut,
+		hidePreview:            db.HidePreview,
+		disableFolderDrillDown: !d.preferences.FolderDrillDown.Get(),
+		tagTint:                d.preferences.tagTint(),
+		usageMode:              d.preferences.UsageBorderMode.Get(),
+		queueEnabled:           d.preferences.QueueEnabled.Get(),
+		hideBatchCards:         !d.preferences.ShowBatchCards.Get(),
+	}
+}
+
+func (d *composerConversationDemo) options(locale string, compact bool, cfg composerConvCfg, pickFiles func()) composer.Options {
 	toolbar := &d.toolbar
-	toolbar.compactChanged.Get()
-	var status composer.Status
-	_, running := d.tray.workingExecution()
-	if running {
-		status = composer.StatusStreaming
-	}
-	compacting := toolbar.Compaction.Phase == meter.ContextCompactionRunning
-	if compacting {
-		status = composer.StatusSubmitting
-	}
-	completion := d.preferences.completionOptions(locale, composerConversationCompletionItems(locale))
+	completion := d.preferences.completionOptions(locale, composerConversationCompletionItems(locale), cfg.disableFolderDrillDown)
 	completion.OnCommand = func(item composer.CompletionItem, _ string) {
 		if item.ID == "cmd-plan" {
 			toolbar.Composer.PlanMode = !toolbar.Composer.PlanMode
@@ -375,38 +398,63 @@ func (d *composerConversationDemo) options(locale string, compact bool, pickFile
 	if compact {
 		maxLines = 2
 	}
-	draftBox := d.preferences.draftBoxOptions()
-	draftBox.OnSlotChange = func(int) {
-		toolbar.picker = nil
-		d.voice.cancelRecording()
+	draftBox := composer.DraftBoxOptions{
+		Slots:        cfg.draftSlots,
+		PrevShortcut: cfg.draftPrev,
+		NextShortcut: cfg.draftNext,
+		HidePreview:  cfg.hidePreview,
+		OnSlotChange: func(int) {
+			toolbar.picker = nil
+			d.voice.cancelRecording()
+		},
 	}
-	rem, remKnown := composerDemoModelUsageRemaining(toolbar.Model)
+	usageSample := ui.NewMemo(func() composerDemoUsageSample {
+		toolbar.selection.Get()
+		rem, remKnown := composerDemoModelUsageRemaining(toolbar.Model)
+		return composerDemoUsageSample{remaining: rem, known: remKnown}
+	})
 	return composer.Options{
 		SendModeVisibility: composer.SendModeHidden,
-		Status:             status,
-		SubmitShortcut:     d.preferences.submitShortcut(),
-		CollapseOnSubmit:   d.preferences.CollapseOnSubmit.Get(),
-		EscapeStop:         d.preferences.escapeStop(),
-		DraftBox:           draftBox,
-		MinLines:           2, MaxLines: maxLines, DisableExpand: compact,
-		ReduceMotion: compact, Voice: d.voice.options(&toolbar.Composer), Completion: completion,
-		Dock:        d.preferences.dockOptions(),
-		TagTint:     d.preferences.tagTint(),
-		UsageBorder: d.preferences.usageBorderOptions(rem, remKnown),
-		PlanTint:    d.preferences.planTintOption(),
+		Status: func() composer.Status {
+			toolbar.compactChanged.Get()
+			d.tray.changed.Get()
+			if toolbar.Compaction.Phase == meter.ContextCompactionRunning {
+				return composer.StatusSubmitting
+			}
+			if _, running := d.tray.workingExecution(); running {
+				return composer.StatusStreaming
+			}
+			return composer.StatusIdle
+		},
+		SubmitShortcut:   cfg.submitShortcut,
+		CollapseOnSubmit: cfg.collapseOnSubmit,
+		EscapeStop:       cfg.escapeStop,
+		DraftBox:         draftBox,
+		MinLines:         2, MaxLines: maxLines, DisableExpand: compact,
+		Voice: d.voice.options(&toolbar.Composer), Completion: completion,
+		Dock: composer.DockOptions{
+			ShowReferences:   d.preferences.ShowDockRefs.Get,
+			DefaultCollapsed: d.preferences.DockCollapsed.Peek(),
+		},
+		TagTint: cfg.tagTint,
+		UsageBorder: usageBorderOptionsLive(
+			cfg.usageMode,
+			func() float64 { return usageSample.Get().remaining },
+			func() bool { return !usageSample.Get().known },
+		),
+		PlanTint: d.preferences.planTintOption,
 		Attachments: composer.AttachmentOptions{
-			Enabled:                  true,
+			Enabled:                  prop.True,
 			Files:                    d.toolbar.Files,
-			DisableLongPasteCollapse: d.preferences.disableLongPasteCollapse(),
-			InlineAnchors:            d.preferences.InlineAnchors.Get(),
+			DisableLongPasteCollapse: d.preferences.disableLongPasteCollapse,
+			InlineAnchors:            d.preferences.InlineAnchors.Get,
 		},
 		TopTray: func() { d.tray.renderTopTray(locale, "composer-07", compact) },
 		Toolbar: composer.ToolbarOptions{
-			Actions: composerContextActions(locale, pickFiles != nil), Execution: toolbar.executionOptions(locale),
+			Actions: func() []composer.ToolbarAction { return composerContextActions(locale, pickFiles != nil) }, Execution: toolbar.executionOptions(locale),
 			Context: composer.ContextOptions{
-				State: toolbar.Context, Compaction: toolbar.Compaction, ReduceMotion: compact,
-				Buffer:       &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
-				ReserveLabel: windowCopy(locale, "Reserve"),
+				State:        toolbar.Context,
+				ReserveLabel: prop.Str(windowCopy(locale, "Reserve")),
 				OnCompact:    func() { d.requestCompaction(locale) },
 			},
 			OnAction: func(id string) {
@@ -416,10 +464,10 @@ func (d *composerConversationDemo) options(locale string, compact bool, pickFile
 			},
 		},
 		Orchestration: composer.OrchestrationOptions{
-			Enabled:        d.preferences.QueueEnabled.Get(),
+			Enabled:        cfg.queueEnabled,
 			Placement:      composer.OrchestrationAboveTopTray,
-			Paused:         d.queuePaused,
-			HideBatchCards: !d.preferences.ShowBatchCards.Get(),
+			Paused:         func() bool { d.tray.changed.Get(); return d.queuePaused },
+			HideBatchCards: cfg.hideBatchCards,
 			OnPausedChange: func(paused bool) {
 				defer d.tray.changed.Notify()
 
@@ -603,12 +651,6 @@ func (d *composerConversationDemo) renderDraft(height func() float32, compact bo
 	}).Get
 	detail := ui.NewMemo(func() string { d.tray.changed.Get(); return d.tray.LastDetail })
 	hasDetail := ui.NewMemo(textDiffers(detail, ""))
-	type state struct{ running, paused bool }
-	status := readers.Memo(func() state {
-		d.tray.changed.Get()
-		_, running := d.tray.workingExecution()
-		return state{running, d.queuePaused}
-	})
 	budget := func() float32 { return max(1, height()-conversationReadingRoom) }
 	const dockTopPad float32 = 6
 	editor := func() {
@@ -624,48 +666,61 @@ func (d *composerConversationDemo) renderDraft(height func() float32, compact bo
 		expandedHeight := ui.NewMemo(func() float32 {
 			return min(conversationExpandedEdit, max(1, maxHeight.Get()-d.draftChrome.Get()))
 		})
-		var resize func(bool)
-		root := composer.Composer(&d.toolbar.Composer, composer.Options{OptionsFunc: func() composer.Options {
-			status.Get()
-			o := d.options(locale, compact, pickFiles)
-			o.MaxWidth = width()
-			if !compact {
-				o.MaxHeight = maxHeight.Get()
-				o.ExpandedHeight = expandedHeight.Get()
-				if o.MaxHeight < 200 {
-					o.MinLines, o.MaxLines = 1, 2
-				}
-				mount := o.OnEditor
-				o.OnEditor = func(el *ui.TextAreaElement) {
-					mount(el)
-					resize = conversationDraftResize(el)
-				}
-				o.OnExpandedChange = func(open bool) {
-					if resize != nil {
-						resize(open)
+		galleryReduced(compact, func() {
+			ui.Watch(d.preferences.DockCollapsed.Get, func(collapsed, _ bool) {
+				d.toolbar.Composer.SetDockCollapsed(collapsed)
+			})
+			ui.DynamicOn(d.readCfg, func(cfg composerConvCfg) {
+				var resize func(bool)
+				o := d.options(locale, compact, cfg, pickFiles)
+				if !compact {
+					o.MaxHeight = maxHeight.Get
+					o.ExpandedHeight = expandedHeight.Get
+					if ui.Untrack(maxHeight.Get) < 200 {
+						o.MinLines, o.MaxLines = 1, 2
+					}
+					mount := o.OnEditor
+					o.OnEditor = func(el *ui.TextAreaElement) {
+						mount(el)
+						resize = conversationDraftResize(el)
+						ui.Watch(func() bool { return maxHeight.Get() < 200 }, func(short, _ bool) {
+							if !el.Valid() {
+								return
+							}
+							if short {
+								el.Lines(1, 2)
+							} else {
+								el.Lines(2, 5)
+							}
+						})
+					}
+					o.OnExpandedChange = func(open bool) {
+						if resize != nil {
+							resize(open)
+						}
 					}
 				}
-			}
-			return o
-		}}).Key("composer-conversation-editor")
-		if !compact {
-			readers.WatchSnapshot(root.Size().Get, func(size, _ ui.Size) {
-				if size.Height > 0 && !d.toolbar.Composer.Expanded && d.editor != nil && d.editor.Valid() {
-					d.draftChrome.Set(max(0, size.Height-d.editor.LayoutBounds().H))
+				root := composer.Composer(&d.toolbar.Composer, o).Key("composer-conversation-editor").Style(style.MaxWidth(width))
+				if !compact {
+					readers.WatchSnapshot(root.Size().Get, func(size, _ ui.Size) {
+						if size.Height > 0 && !d.toolbar.Composer.Expanded && d.editor != nil && d.editor.Valid() {
+							d.draftChrome.Set(max(0, size.Height-d.editor.LayoutBounds().H))
+						}
+					})
+					// The native editor handles its own wheel first. Consume any remaining
+					// scroll at the draft boundary so it cannot move the transcript.
+					root.OnScroll(func(ev ui.ScrollEvent) bool {
+						if ev.Mods != 0 || d.editor == nil || !d.editor.Valid() {
+							return false
+						}
+						wx, wy := root.LocalToWindow(ev.X, ev.Y)
+						x, y, ok := d.editor.WindowToLocal(wx, wy)
+						bounds := d.editor.LayoutBounds()
+						return ok && x >= 0 && x < bounds.W && y >= 0 && y < bounds.H
+					})
 				}
 			})
-			// The native editor handles its own wheel first. Consume any remaining
-			// scroll at the draft boundary so it cannot move the transcript.
-			root.OnScroll(func(ev ui.ScrollEvent) bool {
-				if ev.Mods != 0 || d.editor == nil || !d.editor.Valid() {
-					return false
-				}
-				wx, wy := root.LocalToWindow(ev.X, ev.Y)
-				x, y, ok := d.editor.WindowToLocal(wx, wy)
-				bounds := d.editor.LayoutBounds()
-				return ok && x >= 0 && x < bounds.W && y >= 0 && y < bounds.H
-			})
-		}
+		}, style.Width(style.Fill), style.MinWidth(0))
 	}
 	draft := ui.Column().Key("conversation-draft").Style(style.Width(style.Fill), style.NoShrink(true), style.MinWidth(0))
 	if compact {
@@ -1018,41 +1073,36 @@ func (s *State) composerConversationSections() documentDetail {
 }
 
 const composerConversationSource = `composer.Composer(&m.Draft, composer.Options{
-    OptionsFunc: func() composer.Options {
-        input := m.inputPreferences.Get()
-        return composer.Options{
-            SendModeVisibility: composer.SendModeHidden,
-            Status:             m.status(),
-            SubmitShortcut:     input.SubmitShortcut,
-            CollapseOnSubmit:   input.CollapseOnSubmit,
-            EscapeStop:         input.EscapeStop,
-            UsageBorder:        composer.UsageBorderOptions{Enabled: true, Remaining: m.activeModelRemaining()},
-            PlanTint:           input.PlanTint,
-            Completion:         m.completionOptions(),
-            Attachments: composer.AttachmentOptions{
-                Enabled:                  true,
-                Files:                    m.Files,
-                DisableLongPasteCollapse: input.DisableLongPasteCollapse,
-                InlineAnchors:            input.InlineAnchors,
-            },
-            Toolbar: m.toolbarOptions(),
-            TopTray: m.renderWorkingAndUtilities,
-            Orchestration: composer.OrchestrationOptions{
-                Enabled:   true,
-                Placement: composer.OrchestrationAboveTopTray,
-                OnSteer:   m.steerPending,
-            },
-            OnSubmit: func(ev composer.SubmitEvent) {
-                if m.shouldEnqueue(ev) {
-                    m.Draft.EnqueueSubmission(ev)
-                } else {
-                    m.send(ev)
-                }
-                m.Draft.ClearDraft()
-            },
-            OnStop: m.stopCurrentTurn,
-        }
+    SendModeVisibility: composer.SendModeHidden,
+    Status:             m.status,
+    SubmitShortcut:     input.SubmitShortcut,
+    CollapseOnSubmit:   input.CollapseOnSubmit,
+    EscapeStop:         input.EscapeStop,
+    UsageBorder:        composer.UsageBorderOptions{Enabled: true, Remaining: m.activeModelRemaining},
+    PlanTint:           input.PlanTint,
+    Completion:         m.completionOptions(),
+    Attachments: composer.AttachmentOptions{
+        Enabled:                  prop.True,
+        Files:                    m.Files,
+        DisableLongPasteCollapse: prop.Flag(input.DisableLongPasteCollapse),
+        InlineAnchors:            prop.Flag(input.InlineAnchors),
     },
+    Toolbar: m.toolbarOptions(),
+    TopTray: m.renderWorkingAndUtilities,
+    Orchestration: composer.OrchestrationOptions{
+        Enabled:   true,
+        Placement: composer.OrchestrationAboveTopTray,
+        OnSteer:   m.steerPending,
+    },
+    OnSubmit: func(ev composer.SubmitEvent) {
+        if m.shouldEnqueue(ev) {
+            m.Draft.EnqueueSubmission(ev)
+        } else {
+            m.send(ev)
+        }
+        m.Draft.ClearDraft()
+    },
+    OnStop: m.stopCurrentTurn,
 })`
 
 func composerConversationCatalogEntry() CatalogEntry {

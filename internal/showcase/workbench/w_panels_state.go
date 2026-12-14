@@ -68,6 +68,11 @@ type c1PanelsState struct {
 	openFiles         []string
 	activeFilePath    string
 	filesRevealSeq    uint64
+	filesRevealSig    *ui.Signal[uint64]
+	filesRev          *ui.Signal[uint64]
+	changesRev        *ui.Signal[uint64]
+	gitRev            *ui.Signal[uint64]
+	collabRev         *ui.Signal[uint64]
 	filesTree         []*filetree.FileNode
 	filesFeedback     *ui.Signal[string]
 	collabStopped     map[string]bool
@@ -102,6 +107,11 @@ func (p *c1PanelsState) init() {
 	p.overview.Base = p.baseBranch
 	p.filesFeedback = ui.NewSignal("")
 	p.changesFeedback = ui.NewSignal("")
+	p.filesRev = ui.NewSignal(uint64(0))
+	p.filesRevealSig = ui.NewSignal(uint64(0))
+	p.changesRev = ui.NewSignal(uint64(0))
+	p.gitRev = ui.NewSignal(uint64(0))
+	p.collabRev = ui.NewSignal(uint64(0))
 	p.gitAhead = 7
 	p.gitBehind = 2
 	p.changesScope = threadpanel.ChangeScopeUncommitted
@@ -134,4 +144,70 @@ func (p *c1PanelsState) init() {
 	p.collabStopped = make(map[string]bool)
 	p.collabSubs = make(map[string]threadpanel.CollabSubscription)
 	p.initFiles()
+}
+
+func (p *c1PanelsState) observeFiles() uint64 {
+	if p.filesRev == nil {
+		return 0
+	}
+	return p.filesRev.Get()
+}
+
+func (p *c1PanelsState) filesChanged() {
+	if p.filesRev != nil {
+		p.filesRev.Set(p.filesRev.Peek() + 1)
+	}
+}
+
+func (p *c1PanelsState) observeFilesReveal() uint64 {
+	if p.filesRevealSig == nil {
+		return p.filesRevealSeq
+	}
+	return p.filesRevealSig.Get()
+}
+
+func (p *c1PanelsState) requestFilesReveal() {
+	p.filesRevealSeq++
+	if p.filesRevealSig != nil {
+		p.filesRevealSig.Set(p.filesRevealSeq)
+	}
+}
+
+func (p *c1PanelsState) observeChanges() uint64 {
+	if p.changesRev == nil {
+		return 0
+	}
+	return p.changesRev.Get()
+}
+
+func (p *c1PanelsState) changesChanged() {
+	if p.changesRev != nil {
+		p.changesRev.Set(p.changesRev.Peek() + 1)
+	}
+}
+
+func (p *c1PanelsState) observeGit() uint64 {
+	if p.gitRev == nil {
+		return 0
+	}
+	return p.gitRev.Get()
+}
+
+func (p *c1PanelsState) gitChanged() {
+	if p.gitRev != nil {
+		p.gitRev.Set(p.gitRev.Peek() + 1)
+	}
+}
+
+func (p *c1PanelsState) observeCollab() uint64 {
+	if p.collabRev == nil {
+		return 0
+	}
+	return p.collabRev.Get()
+}
+
+func (p *c1PanelsState) collabChanged() {
+	if p.collabRev != nil {
+		p.collabRev.Set(p.collabRev.Peek() + 1)
+	}
 }

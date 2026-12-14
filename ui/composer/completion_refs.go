@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -200,10 +201,10 @@ func handleAtomicRefDeleteKey(
 	k ui.TextKey,
 	state *State,
 	files *dropzone.State,
-	o Options,
+	o resolvedOptions,
 	selStart, selEnd int,
 ) bool {
-	if state == nil || o.Disabled || o.ReadOnly || k.Mods != 0 {
+	if state == nil || o.disabled || o.readOnly || k.Mods != 0 {
 		return false
 	}
 	if k.Key != ui.KeyBackspace && k.Key != ui.KeyDelete {
@@ -230,7 +231,7 @@ func handleAtomicRefDeleteKey(
 		}
 		before := composercore.CloneTrackedRefs(state.ed.refs)
 		removeTrackedReferenceAt(state, idx)
-		shrinkShortRefsIfNeeded(state, o, state.ed.pendingSelStart, state.ed.pendingSelEnd)
+		shrinkShortRefsIfNeeded(state, o.Options, state.ed.pendingSelStart, state.ed.pendingSelEnd)
 		if dropped := collectDroppedAttachmentRefs(before, state.ed.refs); len(dropped) > 0 {
 			removeBackingAttachmentsForDroppedAnchors(state, files, o.Attachments.OnAttachmentsChange, dropped)
 		}
@@ -321,7 +322,7 @@ func shouldShrinkShortRefs(refs []composercore.TrackedRef) bool {
 }
 
 func shrinkShortRefsIfNeeded(state *State, o Options, selStart, selEnd int) bool {
-	if state == nil || o.Completion.DisableShortRefs || !shouldShrinkShortRefs(state.ed.refs) {
+	if state == nil || readers.PeekBool(o.Completion.DisableShortRefs) || !shouldShrinkShortRefs(state.ed.refs) {
 		return false
 	}
 	return applyShortRefMode(state, true, selStart, selEnd)

@@ -79,7 +79,7 @@ func newGitPanelTester(t testing.TB, mode theme.AppearanceMode, locale string, w
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)).Children(func() {
 			build()
 		})
-	}, float32(width), float32(height))
+	}, float32(width), float32(height), ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale(locale)
 	return tt
 }
@@ -109,9 +109,8 @@ func TestGitPanelNarrowAndWideAppearances(t *testing.T) {
 				data := sampleGitData()
 				openedChanges := 0
 				tt := newGitPanelTester(t, m.mode, "en", w.width, 640, func() {
-					threadpanel.GitPanel(&state, data, threadpanel.GitOptions{
+					threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{
 						Width:         float32(w.width),
-						ReduceMotion:  true,
 						OnOpenChanges: func() { openedChanges++ },
 					})
 				})
@@ -166,7 +165,7 @@ func TestGitPanelNarrowAndWideAppearances(t *testing.T) {
 		var state threadpanel.GitState
 		data := sampleGitData()
 		tt := newGitPanelTester(t, theme.AppearanceLight, "zh-Hans", 720, 640, func() {
-			threadpanel.GitPanel(&state, data, threadpanel.GitOptions{Width: 720, ReduceMotion: true})
+			threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{Width: 720})
 		})
 		for _, want := range []string{"分支", "比较基准", "领先 2、落后 1（相对 main）", "提交记录", "选择一条提交查看详情与改动文件"} {
 			if _, ok := tt.AccessNamed(want); !ok {
@@ -187,9 +186,7 @@ func TestGitPanelBasePickerVisibilityAndSelection(t *testing.T) {
 		data.OnDefaultBranch = true
 		data.SyncState = threadpanel.GitSyncClean
 		tt := newGitPanelTester(t, theme.AppearanceLight, "en", 340, 540, func() {
-			threadpanel.GitPanel(&state, threadpanel.GitData{}, threadpanel.GitOptions{Snapshot: func() (threadpanel.GitData, threadpanel.GitOptions) {
-				return data, threadpanel.GitOptions{Width: 340, ReduceMotion: true}
-			}})
+			threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{Width: 340})
 		})
 		if _, ok := tt.AccessNamed("Compare base"); ok {
 			t.Fatal("Compare base picker must be hidden on default branch")
@@ -204,9 +201,7 @@ func TestGitPanelBasePickerVisibilityAndSelection(t *testing.T) {
 		data := sampleGitData()
 		data.BaseOptions = nil
 		tt := newGitPanelTester(t, theme.AppearanceDark, "en", 340, 540, func() {
-			threadpanel.GitPanel(&state, threadpanel.GitData{}, threadpanel.GitOptions{Snapshot: func() (threadpanel.GitData, threadpanel.GitOptions) {
-				return data, threadpanel.GitOptions{Width: 340, ReduceMotion: true}
-			}})
+			threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{Width: 340})
 		})
 		if _, ok := tt.AccessNamed("Compare base"); ok {
 			t.Fatal("Compare base picker must be hidden when BaseOptions is empty")
@@ -218,16 +213,14 @@ func TestGitPanelBasePickerVisibilityAndSelection(t *testing.T) {
 		data := sampleGitData()
 		var picked []string
 		tt := newGitPanelTester(t, theme.AppearanceLight, "en", 400, 540, func() {
-			threadpanel.GitPanel(&state, threadpanel.GitData{}, threadpanel.GitOptions{Snapshot: func() (threadpanel.GitData, threadpanel.GitOptions) {
-				return data, threadpanel.GitOptions{
-					Width:        400,
-					ReduceMotion: true,
-					OnSelectBase: func(id string) {
-						picked = append(picked, id)
-						data.BaseBranch = id
-					},
-				}
-			}})
+			threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{
+				Width: 400,
+				OnSelectBase: func(id string) {
+					picked = append(picked, id)
+					data.BaseBranch = id
+					state.Refresh()
+				},
+			})
 		})
 
 		combo, ok := tt.AccessByRole(ui.RoleComboBox, "Compare base")
@@ -265,18 +258,15 @@ func TestGitPanelPrimaryActionDisabledReasonAndDeduplicatedMenu(t *testing.T) {
 	var menuCalls []string
 
 	tt := newGitPanelTester(t, theme.AppearanceDark, "en", 380, 600, func() {
-		threadpanel.GitPanel(&state, threadpanel.GitData{}, threadpanel.GitOptions{Snapshot: func() (threadpanel.GitData, threadpanel.GitOptions) {
-			return data, threadpanel.GitOptions{
-				Width:        380,
-				ReduceMotion: true,
-				OnPrimaryAction: func(actionID, message string) {
-					primaryCalls = append(primaryCalls, struct{ id, msg string }{actionID, message})
-				},
-				OnMenuAction: func(actionID string) {
-					menuCalls = append(menuCalls, actionID)
-				},
-			}
-		}})
+		threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{
+			Width: 380,
+			OnPrimaryAction: func(actionID, message string) {
+				primaryCalls = append(primaryCalls, struct{ id, msg string }{actionID, message})
+			},
+			OnMenuAction: func(actionID string) {
+				menuCalls = append(menuCalls, actionID)
+			},
+		})
 	})
 
 	// Disabled reason caption is visible and clicking the disabled CTA does nothing.
@@ -371,16 +361,13 @@ func TestGitPanelCommitSelectionNarrowDrillDownAndWideFileClick(t *testing.T) {
 		var openedFiles []string
 
 		tt := newGitPanelTester(t, theme.AppearanceLight, "en", 340, 640, func() {
-			threadpanel.GitPanel(&state, threadpanel.GitData{}, threadpanel.GitOptions{Snapshot: func() (threadpanel.GitData, threadpanel.GitOptions) {
-				return data, threadpanel.GitOptions{
-					Width:          340,
-					ReduceMotion:   true,
-					OnSelectCommit: func(sha string) { selectedSHAs = append(selectedSHAs, sha) },
-					OnOpenCommitFile: func(sha, path string) {
-						openedFiles = append(openedFiles, sha+":"+path)
-					},
-				}
-			}})
+			threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{
+				Width:          340,
+				OnSelectCommit: func(sha string) { selectedSHAs = append(selectedSHAs, sha) },
+				OnOpenCommitFile: func(sha, path string) {
+					openedFiles = append(openedFiles, sha+":"+path)
+				},
+			})
 		})
 
 		if err := tt.Click("Add Git inspector summary rows"); err != nil {
@@ -441,15 +428,12 @@ func TestGitPanelCommitSelectionNarrowDrillDownAndWideFileClick(t *testing.T) {
 		var openedFiles []string
 
 		tt := newGitPanelTester(t, theme.AppearanceBlack, "en", 720, 640, func() {
-			threadpanel.GitPanel(&state, threadpanel.GitData{}, threadpanel.GitOptions{Snapshot: func() (threadpanel.GitData, threadpanel.GitOptions) {
-				return data, threadpanel.GitOptions{
-					Width:        720,
-					ReduceMotion: true,
-					OnOpenCommitFile: func(sha, path string) {
-						openedFiles = append(openedFiles, sha+":"+path)
-					},
-				}
-			}})
+			threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{
+				Width: 720,
+				OnOpenCommitFile: func(sha, path string) {
+					openedFiles = append(openedFiles, sha+":"+path)
+				},
+			})
 		})
 
 		if _, ok := tt.AccessNamed("Select a commit to inspect its files"); !ok {
@@ -515,9 +499,7 @@ func TestGitPanelCommitSelectionNarrowDrillDownAndWideFileClick(t *testing.T) {
 		}
 
 		tt := newGitPanelTester(t, theme.AppearanceLight, "en", 360, 720, func() {
-			threadpanel.GitPanel(&state, threadpanel.GitData{}, threadpanel.GitOptions{Snapshot: func() (threadpanel.GitData, threadpanel.GitOptions) {
-				return data, threadpanel.GitOptions{Width: 360, ReduceMotion: true}
-			}})
+			threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{Width: 360})
 		})
 		if _, ok := tt.AccessByRole(ui.RoleButton, "Commit item 6"); ok {
 			t.Fatal("commit list > 6 must collapse to 5 visible commits by default")
@@ -558,12 +540,9 @@ func TestGitPanelEmptyAndWarningStates(t *testing.T) {
 				Now:                sampleGitNow(),
 			}
 			tt := newGitPanelTester(t, theme.AppearanceLight, "en", width, 540, func() {
-				threadpanel.GitPanel(&state, threadpanel.GitData{}, threadpanel.GitOptions{Snapshot: func() (threadpanel.GitData, threadpanel.GitOptions) {
-					return data, threadpanel.GitOptions{
-						Width:        float32(width),
-						ReduceMotion: true,
-					}
-				}})
+				threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{
+					Width: float32(width),
+				})
 			})
 			if _, ok := tt.AccessNamed("No commits ahead of base"); !ok {
 				t.Fatal("missing empty commits state")
@@ -588,9 +567,7 @@ func TestGitPanelEmptyAndWarningStates(t *testing.T) {
 			SyncState:  threadpanel.GitSyncEven,
 		}
 		tt := newGitPanelTester(t, theme.AppearanceLight, "en", 340, 480, func() {
-			threadpanel.GitPanel(&state, threadpanel.GitData{}, threadpanel.GitOptions{Snapshot: func() (threadpanel.GitData, threadpanel.GitOptions) {
-				return data, threadpanel.GitOptions{Width: 340, ReduceMotion: true}
-			}})
+			threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{Width: 340})
 		})
 		if _, ok := tt.AccessNamed("Even with main"); !ok {
 			t.Fatal("missing Even with main phrasing")
@@ -610,7 +587,7 @@ func TestGitPanelEmptyAndWarningStates(t *testing.T) {
 	t.Run("zero-value-data-no-panic", func(t *testing.T) {
 		var state threadpanel.GitState
 		tt := newGitPanelTester(t, theme.AppearanceDark, "en", 340, 480, func() {
-			threadpanel.GitPanel(&state, threadpanel.GitData{}, threadpanel.GitOptions{Width: 340, ReduceMotion: true})
+			threadpanel.GitPanel(&state, ui.NewSignal(&threadpanel.GitData{}), threadpanel.GitOptions{Width: 340})
 		})
 		if _, ok := tt.AccessNamed("Working tree clean"); !ok {
 			t.Fatal("zero-value GitData should render calm clean status")
@@ -627,7 +604,7 @@ func TestGitPanelEmptyAndWarningStates(t *testing.T) {
 			}
 		}()
 		panelTester(t, func() {
-			threadpanel.GitPanel(nil, threadpanel.GitData{}, threadpanel.GitOptions{Width: 340})
+			threadpanel.GitPanel(nil, ui.NewSignal(&threadpanel.GitData{}), threadpanel.GitOptions{Width: 340})
 		}, 340, 480)
 	})
 }
@@ -639,19 +616,17 @@ func TestGitPanelStageAwareAIGenerateAndSecondaryAction(t *testing.T) {
 	var secondaryCalls []string
 
 	tt := newGitPanelTester(t, theme.AppearanceLight, "en", 380, 620, func() {
-		threadpanel.GitPanel(&state, threadpanel.GitData{}, threadpanel.GitOptions{Snapshot: func() (threadpanel.GitData, threadpanel.GitOptions) {
-			return data, threadpanel.GitOptions{
-				Width:        380,
-				ReduceMotion: true,
-				OnGenerateCommitMessage: func() {
-					genCalls++
-					state.CommitMessage = "Refine Git panel action zone"
-				},
-				OnSecondaryAction: func(actionID string) {
-					secondaryCalls = append(secondaryCalls, actionID)
-				},
-			}
-		}})
+		threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{
+			Width: 380,
+			OnGenerateCommitMessage: func() {
+				genCalls++
+				state.CommitMessage = "Refine Git panel action zone"
+				state.Refresh()
+			},
+			OnSecondaryAction: func(actionID string) {
+				secondaryCalls = append(secondaryCalls, actionID)
+			},
+		})
 	})
 
 	if err := tt.Click("AI Generate"); err != nil {
@@ -709,20 +684,18 @@ func TestGitPanelPickFilesDisclosureAndPartialStaging(t *testing.T) {
 		}
 		var toggled []string
 		tt := newGitPanelTester(t, theme.AppearanceDark, "en", 380, 680, func() {
-			threadpanel.GitPanel(&state, threadpanel.GitData{}, threadpanel.GitOptions{Snapshot: func() (threadpanel.GitData, threadpanel.GitOptions) {
-				return data, threadpanel.GitOptions{
-					Width:        380,
-					ReduceMotion: true,
-					OnToggleCommitFile: func(path string, included bool) {
-						toggled = append(toggled, fmt.Sprintf("%s=%v", path, included))
-						for i := range data.CommitFiles {
-							if data.CommitFiles[i].Path == path {
-								data.CommitFiles[i].Staged = included
-							}
+			threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{
+				Width: 380,
+				OnToggleCommitFile: func(path string, included bool) {
+					toggled = append(toggled, fmt.Sprintf("%s=%v", path, included))
+					for i := range data.CommitFiles {
+						if data.CommitFiles[i].Path == path {
+							data.CommitFiles[i].Staged = included
 						}
-					},
-				}
-			}})
+					}
+					state.Refresh()
+				},
+			})
 		})
 
 		if tt.HasText("scope.go") {
@@ -766,9 +739,7 @@ func TestGitPanelPickFilesDisclosureAndPartialStaging(t *testing.T) {
 			{Path: "internal/review/scope.go", Staged: false, Added: 11, Deleted: 0},
 		}
 		tt := newGitPanelTester(t, theme.AppearanceLight, "en", 380, 680, func() {
-			threadpanel.GitPanel(&state, threadpanel.GitData{}, threadpanel.GitOptions{Snapshot: func() (threadpanel.GitData, threadpanel.GitOptions) {
-				return data, threadpanel.GitOptions{Width: 380, ReduceMotion: true}
-			}})
+			threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{Width: 380})
 		})
 		if !tt.HasText("Partial staging detected from terminal") {
 			t.Fatal("missing external partial staging note")
@@ -789,13 +760,10 @@ func TestGitPanelActionMenuCommandReasonAndHoldConfirm(t *testing.T) {
 	}
 	var calls []string
 	tt := newGitPanelTester(t, theme.AppearanceDark, "en", 420, 640, func() {
-		threadpanel.GitPanel(&state, threadpanel.GitData{}, threadpanel.GitOptions{Snapshot: func() (threadpanel.GitData, threadpanel.GitOptions) {
-			return data, threadpanel.GitOptions{
-				Width:        420,
-				ReduceMotion: true,
-				OnMenuAction: func(id string) { calls = append(calls, id) },
-			}
-		}})
+		threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{
+			Width:        420,
+			OnMenuAction: func(id string) { calls = append(calls, id) },
+		})
 	})
 
 	if err := tt.Click("More Git actions"); err != nil {
@@ -858,14 +826,11 @@ func TestGitPanelCommitDetailOpenDiffAndInlineQuickPreview(t *testing.T) {
 
 	var openDiffSHAs []string
 	tt := newGitPanelTester(t, theme.AppearanceBlack, "en", 760, 680, func() {
-		threadpanel.GitPanel(&state, threadpanel.GitData{}, threadpanel.GitOptions{Snapshot: func() (threadpanel.GitData, threadpanel.GitOptions) {
-			return data, threadpanel.GitOptions{
-				Width:            760,
-				ReduceMotion:     true,
-				OnOpenCommitDiff: func(sha string) { openDiffSHAs = append(openDiffSHAs, sha) },
-				OnOpenCommitFile: func(string, string) {},
-			}
-		}})
+		threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{
+			Width:            760,
+			OnOpenCommitDiff: func(sha string) { openDiffSHAs = append(openDiffSHAs, sha) },
+			OnOpenCommitFile: func(string, string) {},
+		})
 	})
 
 	if err := tt.Click("Open full diff in Changes"); err != nil {
@@ -947,14 +912,11 @@ func TestGitPanelFitViewport(t *testing.T) {
 	}
 
 	tt := newGitPanelTester(t, theme.AppearanceDark, "en", 360, 900, func() {
-		threadpanel.GitPanel(&state, threadpanel.GitData{}, threadpanel.GitOptions{Snapshot: func() (threadpanel.GitData, threadpanel.GitOptions) {
-			return data, threadpanel.GitOptions{
-				Width:         360,
-				FitViewport:   true,
-				ReduceMotion:  true,
-				OnOpenChanges: func() {},
-			}
-		}})
+		threadpanel.GitPanel(&state, ui.NewSignal(&data), threadpanel.GitOptions{
+			Width:         360,
+			FitViewport:   true,
+			OnOpenChanges: func() {},
+		})
 	})
 	tt.Frame()
 

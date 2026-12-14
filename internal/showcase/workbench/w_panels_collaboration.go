@@ -4,9 +4,11 @@ import (
 	"slices"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
 
@@ -141,45 +143,68 @@ func (s *State) renderCollaborationPanel(locale string, reduced ui.Reader[bool])
 	}, func(a, b *threadpanel.CollaborationData) bool {
 		return a.CurrentID == b.CurrentID && slices.Equal(a.Members, b.Members)
 	})
-	threadpanel.CollaborationPanel(&p.collab, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{
-		Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
-			source := *context.Get()
-			current := func() bool {
-				return !s.closed && context.Peek().CurrentID == source.CurrentID
+	var data *ui.Signal[*threadpanel.CollaborationData]
+	type collabKey struct {
+		ctx *threadpanel.CollaborationData
+		rev uint64
+	}
+	ui.Watch(func() collabKey {
+		return collabKey{context.Get(), p.observeCollab()}
+	}, func(v, _ collabKey) {
+		next := new(p.collaborationSnapshot(locale, *v.ctx))
+		if data == nil {
+			data = ui.NewSignal(next)
+		} else {
+			data.Set(next)
+		}
+	})
+	current := func() bool {
+		if s.closed || data == nil {
+			return false
+		}
+		cur := data.Peek()
+		return cur != nil && context.Peek().CurrentID == cur.CurrentID
+	}
+	open := func(id string) {
+		if current() {
+			s.openCollabMemberInB1Tab(locale, id)
+			s.workspaceChanged()
+		}
+	}
+	opts := threadpanel.CollaborationOptions{
+		Prefs:         &p.collabPrefs,
+		OnPrefsChange: func(next threadpanel.CollaborationPrefs) { p.collabPrefs = next },
+		FitViewport:   true,
+		OnOpen:        open,
+		OnOpenInTab:   open,
+		OnToggleSubscription: func(id string, subscribed bool) {
+			if !current() {
+				return
 			}
-			open := func(id string) {
-				if current() {
-					s.openCollabMemberInB1Tab(locale, id)
-					s.workspaceChanged()
-				}
+			next := threadpanel.CollabSubscriptionUnwatched
+			if subscribed {
+				next = threadpanel.CollabSubscriptionSubscribed
 			}
-			return p.collaborationSnapshot(locale, source), threadpanel.CollaborationOptions{
-				Prefs:         &p.collabPrefs,
-				OnPrefsChange: func(next threadpanel.CollaborationPrefs) { p.collabPrefs = next },
-				FitViewport:   true,
-				ReduceMotion:  reduced.Get(),
-				OnOpen:        open,
-				OnOpenInTab:   open,
-				OnToggleSubscription: func(id string, subscribed bool) {
-					if !current() {
-						return
-					}
-					next := threadpanel.CollabSubscriptionUnwatched
-					if subscribed {
-						next = threadpanel.CollabSubscriptionSubscribed
-					}
-					p.collabSubs[id] = next
-					p.collab.Refresh()
-					s.workspaceChanged()
-				},
-				OnStop: func(id string) {
-					if current() {
-						p.collabStopped[id] = true
-						p.collab.Refresh()
-						s.workspaceChanged()
-					}
-				},
+			p.collabSubs[id] = next
+			p.collabChanged()
+			p.collab.Refresh()
+			s.workspaceChanged()
+		},
+		OnStop: func(id string) {
+			if current() {
+				p.collabStopped[id] = true
+				p.collabChanged()
+				p.collab.Refresh()
+				s.workspaceChanged()
 			}
 		},
-	}).Key("wb-c1-collab-panel")
+	}
+	render := func() {
+		threadpanel.CollaborationPanel(&p.collab, data, opts).Key("wb-c1-collab-panel")
+	}
+	if reduced != nil {
+		theme.WithReducedMotion(reduced, render).Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
+		return
+	}
+	render()
 }

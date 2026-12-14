@@ -32,7 +32,7 @@ func TestFileTreeDropYieldsToAttachmentCallback(t *testing.T) {
 	var selected []string
 	opts := composer.Options{
 		Attachments: composer.AttachmentOptions{
-			Enabled: true, InlineAnchors: true,
+			Enabled: prop.True, InlineAnchors: prop.True,
 			OnAttachmentsChange: func() {
 				state.ReplaceDraftWithReferences(replacement, []composer.Reference{{
 					ID: "host", Trigger: composer.TriggerMention, Token: "@host", RuneEnd: len("@host"),
@@ -128,7 +128,7 @@ func TestFileTreeDragToComposerStructuredMentions(t *testing.T) {
 			})
 			ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
 				composer.Composer(comp, composer.Options{
-					Label: "Prompt",
+					Label: prop.Str("Prompt"),
 					Completion: composer.CompletionOptions{
 						OnSelect: func(ref composer.Reference) {
 							selected = append(selected, ref)
@@ -271,10 +271,10 @@ func TestFileTreeDropPrunesOverwrittenAnchorAndChecksLiveSource(t *testing.T) {
 			})
 			ui.Column().Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
 				composer.Composer(comp, composer.Options{
-					Label: "Prompt",
+					Label: prop.Str("Prompt"),
 					Attachments: composer.AttachmentOptions{
-						Enabled:       true,
-						InlineAnchors: true,
+						Enabled:       prop.True,
+						InlineAnchors: prop.True,
 					},
 				})
 			})

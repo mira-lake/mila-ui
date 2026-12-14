@@ -136,14 +136,28 @@ func (d *quotaPoolRailDemo) displayMode() quotapool.DisplayMode {
 	return quotapool.DisplayUsed
 }
 
-func (d *quotaPoolRailDemo) options(locale string) quotapool.RailOptions {
+type quotaPoolRailConfig struct {
+	variant     quotapool.Variant
+	hidePercent bool
+	openOnHover bool
+}
+
+func (d *quotaPoolRailDemo) railConfig() quotaPoolRailConfig {
+	return quotaPoolRailConfig{
+		variant:     d.variant(),
+		hidePercent: !d.ShowPercent.Get(),
+		openOnHover: d.OpenOnHover.Get(),
+	}
+}
+
+func (d *quotaPoolRailDemo) options(locale string, cfg quotaPoolRailConfig) quotapool.RailOptions {
 	c := ui.Current()
 	return quotapool.RailOptions{
-		VariantFunc:     d.variant,
-		HidePercentFunc: inverted(d.ShowPercent),
-		AlignBottom:     true,
-		OpenOnHoverFunc: d.OpenOnHover.Get,
-		DisplayModeFunc: d.displayMode,
+		Variant:     cfg.variant,
+		HidePercent: cfg.hidePercent,
+		AlignBottom: true,
+		OpenOnHover: cfg.openOnHover,
+		DisplayMode: d.displayMode,
 		OnDisplayModeChange: func(mode quotapool.DisplayMode) {
 			if mode == quotapool.DisplayRemaining {
 				d.modeKey.Set("remaining")
@@ -210,9 +224,11 @@ func (d *quotaPoolIndicatorDemo) source(variant quotapool.Variant, locale string
 	if d.CustomTint.Get() {
 		color = "\n    Color: style.RGB(52, 178, 138), SecondaryColor: style.RGB(52, 178, 138),"
 	}
-	return fmt.Sprintf(`quotapool.Indicator(quotapool.Pool{
-    ID: "interactive-pool", Label: %q, Icon: brands.%s(),
-    Primary: %g, HasSecondary: %t, Secondary: %g,%s
+	return fmt.Sprintf(`quotapool.Indicator(func() quotapool.Pool {
+    return quotapool.Pool{
+        ID: "interactive-pool", Label: %q, Icon: brands.%s(),
+        Primary: %g, HasSecondary: %t, Secondary: %g,%s
+    }
 }, quotapool.IndicatorOptions{
     Variant: %s,
     Size: %g, HidePercent: %t, Interactive: true,
@@ -233,7 +249,7 @@ quotapool.Rail(&rail, pools, quotapool.RailOptions{
     Width: quotapool.DefaultRailWidth, AlignBottom: true,
     Variant: %s,
     HidePercent: %t, OpenOnHover: %t,
-    DisplayModeFunc: mode.Get,
+    DisplayMode: mode.Get,
     OnDisplayModeChange: mode.Set,
 })`, mode, quotaPoolVariantSource(d.variant()), !d.ShowPercent.Get(), d.OpenOnHover.Get())
 }

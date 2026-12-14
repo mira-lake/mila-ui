@@ -40,13 +40,12 @@ func BenchmarkFilesPanelTabsWarmFrame(b *testing.B) {
 	opts := threadpanel.FilesOptions{
 		Prefs:        &prefs,
 		Width:        680,
-		ReduceMotion: true,
 		OnSelectFile: func(string) {},
 		OnCloseFile:  func(string) {},
 	}
 	tt := panelTester(b, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.FilesPanel(&state, data, opts)
+		threadpanel.FilesPanel(&state, ui.NewSignal(&data), opts)
 	}, 680, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -80,13 +79,12 @@ func BenchmarkChangesPanelClosedMenus(b *testing.B) {
 		Files:     files,
 	}
 	opts := threadpanel.ChangesOptions{
-		Prefs:        &prefs,
-		Width:        760,
-		ReduceMotion: true,
+		Prefs: &prefs,
+		Width: 760,
 	}
 	tt := panelTester(b, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.ChangesPanel(&state, data, opts)
+		threadpanel.ChangesPanel(&state, ui.NewSignal(&data), opts)
 	}, 760, 720, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -141,12 +139,11 @@ func BenchmarkArtifactsPanelListFrame(b *testing.B) {
 		Now:   now,
 	}
 	opts := threadpanel.ArtifactsOptions{
-		Width:        760,
-		ReduceMotion: true,
+		Width: 760,
 	}
 	tt := panelTester(b, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.ArtifactsPanel(&state, data, opts)
+		threadpanel.ArtifactsPanel(&state, ui.NewSignal(&data), opts)
 	}, 760, 720, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -190,12 +187,10 @@ func BenchmarkOverviewCollabTreeFrame(b *testing.B) {
 	data.CurrentCollaboratorID = "root-00"
 
 	var state threadpanel.OverviewState
-	opts := threadpanel.OverviewOptions{
-		ReduceMotion: true,
-	}
+	opts := threadpanel.OverviewOptions{}
 	tt := panelTester(b, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.Overview(&state, data, opts)
+		threadpanel.Overview(&state, ui.NewSignal(&data), opts)
 	}, 360, 1400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -227,13 +222,12 @@ func BenchmarkFilesPanelLargeTreeWarmHit(b *testing.B) {
 	opts := threadpanel.FilesOptions{
 		Prefs:        &prefs,
 		Width:        760,
-		ReduceMotion: true,
 		OnSelectFile: func(string) {},
 		OnCloseFile:  func(string) {},
 	}
 	tt := panelTester(b, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.FilesPanel(&state, data, opts)
+		threadpanel.FilesPanel(&state, ui.NewSignal(&data), opts)
 	}, 760, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()

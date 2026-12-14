@@ -39,22 +39,37 @@ const (
 	completionPopupMaxWidth = 960
 )
 
+func completionPopupKey(sess completionSession) int {
+	if !sess.open {
+		return 0
+	}
+	var code int
+	switch sess.trigger.Kind {
+	case composercore.TriggerMention:
+		code = 1
+	case composercore.TriggerEntity:
+		code = 2
+	case composercore.TriggerSkill:
+		code = 3
+	case composercore.TriggerCommand:
+		code = 4
+	case composercore.TriggerAttachment:
+		code = 5
+	default:
+		code = 6
+	}
+	if sess.trigger.Explicit {
+		return -code
+	}
+	return code
+}
+
 func (b *composerBinding) completion(card ui.Element) {
 	state := b.state
-	type popup struct {
-		open, explicit bool
-		kind           composercore.TriggerKind
-		width, height  float32
-	}
-	mount.Keyed(func() popup {
-		f := b.frame.Get()
-		if !f.session.open {
-			return popup{}
-		}
-		size := card.Size().Get()
-		return popup{true, f.session.trigger.Explicit, f.session.trigger.Kind, size.Width, size.Height}
-	}, func(k popup) {
-		if !k.open {
+	mount.KeyedInt(func() int {
+		return completionPopupKey(b.frame.Get().session)
+	}, func(k int) {
+		if k == 0 {
 			state.comp.queryCatalog.keys(nil, state.comp.lastVariants, state.comp.activeVariants)
 			return
 		}
@@ -62,26 +77,18 @@ func (b *composerBinding) completion(card ui.Element) {
 	})
 }
 
-func (b *composerBinding) renderPopup(card ui.Element) {
-	state := b.state
-	f := b.frame.Peek()
-	o, session := f.o, f.session
-	tokens := ui.NewMemo(func() *theme.Tokens { return b.frame.Get().tok })
-	c := ui.Current()
-	open := ui.NewSignal(true)
-	guard := overlay.WatchAnchor(card, open, nil)
-	available := func() bool { return b.enabled() && state.comp.completionOpen && guard() }
+func computeCompletionGeometry(card ui.Element, c *ui.Context, o resolvedOptions, groupHeaders int) (popupWidth, maxH, listMaxH, popoverMaxH float32, placement surface.Placement, clampedZero bool) {
 	maxVisible := o.Completion.MaxVisible
 	if maxVisible <= 0 {
 		maxVisible = defaultCompletionMaxVisible
 	}
-	groupExtra := float32(session.groupHeaders) * 24
-	maxH := float32(completionHeaderHeight) + float32(maxVisible*completionRowEstimateHeight) + groupExtra + 16
+	groupExtra := float32(groupHeaders) * 24
+	maxH = float32(completionHeaderHeight) + float32(maxVisible*completionRowEstimateHeight) + groupExtra + 16
 	if maxH > completionPopupMaxHeightCap {
 		maxH = completionPopupMaxHeightCap
 	}
 
-	popupWidth := card.Bounds().W
+	popupWidth = card.Bounds().W
 	if popupWidth <= 0 {
 		w := c.Size().Peek().Width
 		if o.MaxWidth > 0 && o.MaxWidth < w {
@@ -94,7 +101,7 @@ func (b *composerBinding) renderPopup(card ui.Element) {
 		popupWidth = completionPopupMaxWidth
 	}
 
-	placement := surface.PlacementAboveStart
+	placement = surface.PlacementAboveStart
 	vh := c.Size().Peek().Height
 	anchorRect := card.Bounds()
 	clampedRoom := false
@@ -123,18 +130,42 @@ func (b *composerBinding) renderPopup(card ui.Element) {
 	}
 
 	const chromeAllowance = float32(completionHeaderHeight + 4)
-	listMaxH := max(float32(0), maxH-chromeAllowance)
-	popoverMaxH := maxH
+	listMaxH = max(float32(0), maxH-chromeAllowance)
+	popoverMaxH = maxH
 	if clampedRoom && maxH <= 0 {
 		// Pass a non-zero positive bound so PopoverWith does not treat 0 as
 		// unbounded, then clamp the panel to zero height after construction.
 		popoverMaxH = 1
+		clampedZero = true
 	}
+	return
+}
+
+func (b *composerBinding) renderPopup(card ui.Element) {
+	state := b.state
+	f := b.frame.Peek()
+	o, session := f.o, f.session
+	tokens := ui.NewMemo(func() *theme.Tokens { return b.frame.Get().tok })
+	c := ui.Current()
+	open := ui.NewSignal(true)
+	guard := overlay.WatchAnchor(card, open, nil)
+	available := func() bool { return b.enabled() && state.comp.completionOpen && guard() }
+	_, _, _, popoverMaxH, placement, clampedZero := computeCompletionGeometry(card, c, o, session.groupHeaders)
 
 	surface.PopoverWith(card, open, surface.PopoverOptions{
 		Role: ui.RolePopup, Label: func() string { return i18n.Text("composerCompletionPopupLabel", nil) },
 		Configure: func(panel ui.Element) {
-			if clampedRoom && maxH <= 0 {
+			panel.Style(s.Dynamic(func() s.Attr {
+				_ = card.Size().Get()
+				_ = c.Size().Get()
+				cur := b.frame.Get()
+				_, _, _, maxH, _, zero := computeCompletionGeometry(card, c, cur.o, cur.session.groupHeaders)
+				if zero {
+					return s.MaxHeight(0)
+				}
+				return s.MaxHeight(maxH)
+			}))
+			if clampedZero {
 				panel.Style(s.MaxHeight(0))
 			}
 			if !session.trigger.Explicit {
@@ -168,26 +199,29 @@ func (b *composerBinding) renderPopup(card ui.Element) {
 				}
 			})
 			ui.Dynamic(func() {
+				_ = card.Size().Get()
+				_ = c.Size().Get()
 				cur := b.frame.Get()
 				sess := cur.session
 				sess.popupAvailable = available
 				if sess.open {
-					renderCompletionList(state, cur.o, sess, cur.palette, popupWidth, listMaxH, tokens)
+					w, _, lh, _, _, _ := computeCompletionGeometry(card, c, cur.o, sess.groupHeaders)
+					renderCompletionList(state, cur.o, sess, cur.palette, w, lh, tokens)
 				}
 			})
 		})
 	})
 }
 
-func renderCompletionHeader(state *State, o Options, session completionSession, tok theme.Tokens) {
+func renderCompletionHeader(state *State, o resolvedOptions, session completionSession, tok theme.Tokens) {
 	if len(session.categories) > 0 {
-		renderCategoryTab(state, session, 0, "", i18n.Text("composerCompletionAll", nil), nil, o.ReduceMotion)
+		renderCategoryTab(state, session, 0, "", i18n.Text("composerCompletionAll", nil), nil, o.reduced)
 		for ci, cat := range session.categories {
 			label := cat.Label
 			if label == "" && session.trigger.Kind == composercore.TriggerMention {
 				label = categoryGroupLabel(strings.ToLower(cat.ID), nil)
 			}
-			renderCategoryTab(state, session, ci+1, cat.ID, label, cat.Icon, o.ReduceMotion)
+			renderCategoryTab(state, session, ci+1, cat.ID, label, cat.Icon, o.reduced)
 		}
 	} else {
 		ui.Text(triggerSectionTitle(session.trigger.Kind)).
@@ -222,6 +256,8 @@ func renderCompletionHeader(state *State, o Options, session completionSession, 
 	}
 }
 
+func controlSurfaceStyle(tok *theme.Tokens) s.Attr { return tok.ControlStyle() }
+
 func (b *composerBinding) chooser(available func() bool, tokens ui.Reader[*theme.Tokens]) {
 	state := b.state
 	value := ui.NewSignal(state.comp.chooserQuery)
@@ -237,7 +273,7 @@ func (b *composerBinding) chooser(available func() bool, tokens ui.Reader[*theme
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "composerCompletionFilterPlaceholder", nil)
 	}
 	box := ui.Row().Key("chooser-filter-wrap").Style(s.Width(136), s.MinWidth(76), s.Shrink(1), s.MinHeight(24), s.Padding(0, 6), s.Gap(4), s.Align(s.Center))
-	box.Style(s.Dynamic(func() s.Attr { return tokens.Get().ControlStyle() }))
+	box.Style(theme.Style(controlSurfaceStyle))
 	overlay.ApplySearchRowFocus(box, 0)
 	box.Children(func() {
 		ui.Icon(icons.Search()).Style(s.Width(11.5), s.Height(11.5), paintutil.MutedText(tokens), s.NoShrink(true)).AccessHidden(true)
@@ -254,7 +290,7 @@ func (b *composerBinding) chooser(available func() bool, tokens ui.Reader[*theme
 		inp.AutoFocus()
 		state.comp.chooserAutoFocused = true
 		hub := overlay.NewInputHub()
-		box.ObserveInput(hub.Dispatch)
+		box.ObserveInput(func(ev ui.InputEvent) { hub.Dispatch(ev) })
 		preedit := overlay.TrackPreedit(inp, hub)
 		inp.OnTextKey(func(k ui.TextKey) bool {
 			if preedit.Composing(k) {
@@ -299,10 +335,7 @@ func renderCategoryTab(
 		},
 		Icon: func() *ui.SVG { return icon },
 	}).KeepFocus().TabStop(false)
-	tab.OnClick(func() {
-		if !session.popupAvailable() {
-			return
-		}
+	mount.BindGuardedClick(tab, func() bool { return session.popupAvailable() }, func() {
 		selectCompletionCategory(state, session, catID, nil)
 		state.Refresh()
 		if session.trigger.Explicit {
@@ -395,7 +428,7 @@ func resolveCompletionVirtualSlots(state *State, session completionSession) ([]c
 func renderCompletionList(
 
 	state *State,
-	o Options,
+	o resolvedOptions,
 	session completionSession,
 	palette composerPalette,
 	popupWidth float32,
@@ -412,9 +445,9 @@ func renderCompletionList(
 		state.comp.completionScroll = ui.NewScrollState()
 	}
 	list := ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Scroll), s.MaxHeight(listMaxH), s.Padding(4, 6, 8, 6), s.Gap(completionRowGap)).TrackScroll(state.comp.completionScroll)
-	readers.WatchSnapshot(list.Size().Get, func(v, _ ui.Size) {
-		if v.Height > 0 {
-			state.comp.completionViewportHeight = v.Height
+	readers.WatchFloat32(func() float32 { return list.Size().Get().Height }, func(h, _ float32) {
+		if h > 0 {
+			state.comp.completionViewportHeight = h
 		}
 	})
 	if len(session.matches) > max(1, o.Completion.MaxVisible) && len(session.matches)*completionRowEstimateHeight > int(listMaxH) {
@@ -426,9 +459,9 @@ func renderCompletionList(
 			// The enclosing frame owns content and font changes. Scrolling
 			// virtual rows also needs the current typography and path palette.
 			tok := *tokens.Peek()
-			if o.Completion.Loading && len(session.matches) == 0 {
+			if o.compLoading && len(session.matches) == 0 {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(10, 8)).Children(func() {
-					if o.ReduceMotion {
+					if o.reduced {
 						theme.WithReducedMotion(readers.FlagOf(prop.True), func() {
 							spinner.Spinner(spinner.Options{Size: spinner.Small}).AccessHidden(true)
 						}).Style(s.NoShrink(true))
@@ -441,7 +474,7 @@ func renderCompletionList(
 				return
 			}
 			if len(session.matches) == 0 {
-				empty := o.Completion.EmptyText
+				empty := prop.ReadText(o.Completion.EmptyText)
 				if empty == "" {
 					empty = i18n.Text("composerCompletionEmpty", nil)
 				}

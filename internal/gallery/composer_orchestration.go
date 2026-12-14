@@ -236,18 +236,29 @@ func renderComposerOrchestration(d *composerOrchestrationDemo, compactPreview bo
 		d.bindTurnClock(stage)
 	}
 	stage.Children(func() {
-		composer.Composer(&d.Composer, composer.Options{OptionsFunc: func() composer.Options {
-			phase.Get()
-			status := composer.StatusIdle
-			_, running := d.workingExecution()
-			if running {
-				status = composer.StatusStreaming
+		type orchCfg struct {
+			enabled        bool
+			placement      composer.OrchestrationPlacement
+			hideBatchCards bool
+		}
+		ui.DynamicOn(func() orchCfg {
+			return orchCfg{
+				enabled:        d.QueueEnabled.Get(),
+				placement:      d.placement(),
+				hideBatchCards: !d.ShowBatchCards.Get(),
 			}
-			return composer.Options{
-				Status:             status,
+		}, func(cfg orchCfg) {
+			composer.Composer(&d.Composer, composer.Options{
+				Status: func() composer.Status {
+					phase.Get()
+					if _, running := d.workingExecution(); running {
+						return composer.StatusStreaming
+					}
+					return composer.StatusIdle
+				},
 				SendModeVisibility: composer.SendModeHidden,
 				SubmitShortcut:     composer.SubmitEnter,
-				Placeholder:        composerOrchCopy(locale, "Placeholder"),
+				Placeholder:        prop.Str(composerOrchCopy(locale, "Placeholder")),
 				MinLines:           minLines,
 				MaxLines:           maxLines,
 				DisableExpand:      compactPreview,
@@ -255,11 +266,15 @@ func renderComposerOrchestration(d *composerOrchestrationDemo, compactPreview bo
 					d.renderTopTray(locale, "composer-07", compactPreview)
 				},
 				Orchestration: composer.OrchestrationOptions{
-					Enabled:         d.QueueEnabled.Get(),
-					Placement:       d.placement(),
-					Paused:          d.QueuePaused.Get(),
-					HasInFlightWork: running,
-					HideBatchCards:  !d.ShowBatchCards.Get(),
+					Enabled:   cfg.enabled,
+					Placement: cfg.placement,
+					Paused:    d.QueuePaused.Get,
+					HasInFlightWork: func() bool {
+						phase.Get()
+						_, running := d.workingExecution()
+						return running
+					},
+					HideBatchCards: cfg.hideBatchCards,
 					OnPausedChange: func(paused bool) {
 						defer d.changed.Notify()
 						d.QueuePaused.Set(paused)
@@ -309,17 +324,18 @@ func renderComposerOrchestration(d *composerOrchestrationDemo, compactPreview bo
 					Execution: d.composerExecutionSettings.options(locale, nil),
 					Context: composer.ContextOptions{
 						State:        d.Context,
-						Buffer:       &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
-						ReserveLabel: windowCopy(locale, "Reserve"),
+						ReserveLabel: prop.Str(windowCopy(locale, "Reserve")),
 					},
-					Actions: []composer.ToolbarAction{
-						composerPlanAction(locale),
-						{
-							ID:         "add-barrier",
-							Label:      composerOrchCopy(locale, "ActionAddBarrier"),
-							ShortLabel: "/compact",
-							Icon:       icons.Zap(),
-						},
+					Actions: func() []composer.ToolbarAction {
+						return []composer.ToolbarAction{
+							composerPlanAction(locale),
+							{
+								ID:         "add-barrier",
+								Label:      composerOrchCopy(locale, "ActionAddBarrier"),
+								ShortLabel: "/compact",
+								Icon:       icons.Zap(),
+							},
+						}
 					},
 					OnAction: func(id string) {
 						defer d.changed.Notify()
@@ -375,8 +391,8 @@ func renderComposerOrchestration(d *composerOrchestrationDemo, compactPreview bo
 					d.LastAction = "stop"
 					d.LastDetail = composerOrchCopy(locale, "FeedbackStoppedPaused")
 				},
-			}
-		}}).Key("composer-orchestration-live")
+			}).Key("composer-orchestration-live")
+		})
 	})
 }
 
@@ -532,44 +548,39 @@ func (d *composerOrchestrationDemo) source() string {
 	return `// Imports: MyGo ui; Mila ui/composer.
 // Default placement: single-row ghost orchestration rail above TopTray with master pause/resume and batch cards.
 composer.Composer(&m.Composer, composer.Options{
-    OptionsFunc: func() composer.Options {
-        prefs := m.prefs.Get()
-        return composer.Options{
-            Status:             m.status(),
-            SendModeVisibility: composer.SendModeHidden,
-            SubmitShortcut:     composer.SubmitEnter,
-            MinLines:           3,
-            TopTray:            m.renderWorkingAndUtilityBar,
-            Orchestration: composer.OrchestrationOptions{
-                Enabled:         prefs.QueueEnabled,
-                Placement:       composer.OrchestrationAboveTopTray,
-                Paused:          m.queuePaused.Get(),
-                HasInFlightWork: m.isRunning(),
-                HideBatchCards:  !prefs.ShowBatchCards,
-                OnPausedChange:  func(p bool) { m.queuePaused.Set(p) },
-                OnSteer:         m.dispatchImmediateTurn,
-                OnReject:        m.showBarrierToast,
-            },
-            Toolbar: composer.ToolbarOptions{
-                Execution:        m.executionOptions(),
-                Context:          composer.ContextOptions{State: m.Context},
-            },
-            OnSubmit: func(ev composer.SubmitEvent) {
-                if ev.Mode == composer.SendModeSteer {
-                    m.steerImmediate(ev)
-                    return
-                }
-                m.Composer.EnqueueSubmissionWithPolicy(
-                    ev,
-                    composer.TurnSourceUser, prefs.Priority, prefs.AutoMergeCallbacks,
-                )
-                m.Composer.ClearDraft()
-            },
-            OnStop: func() {
-                m.stopActiveTurn()
-                m.queuePaused.Set(true)
-            },
+    Status:             m.status,
+    SendModeVisibility: composer.SendModeHidden,
+    SubmitShortcut:     composer.SubmitEnter,
+    MinLines:           3,
+    TopTray:            m.renderWorkingAndUtilityBar,
+    Orchestration: composer.OrchestrationOptions{
+        Enabled:         prefs.QueueEnabled,
+        Placement:       composer.OrchestrationAboveTopTray,
+        Paused:          m.queuePaused.Get,
+        HasInFlightWork: m.isRunning,
+        HideBatchCards:  !prefs.ShowBatchCards,
+        OnPausedChange:  func(p bool) { m.queuePaused.Set(p) },
+        OnSteer:         m.dispatchImmediateTurn,
+        OnReject:        m.showBarrierToast,
+    },
+    Toolbar: composer.ToolbarOptions{
+        Execution: m.executionOptions(),
+        Context:   composer.ContextOptions{State: m.Context},
+    },
+    OnSubmit: func(ev composer.SubmitEvent) {
+        if ev.Mode == composer.SendModeSteer {
+            m.steerImmediate(ev)
+            return
         }
+        m.Composer.EnqueueSubmissionWithPolicy(
+            ev,
+            composer.TurnSourceUser, prefs.Priority, prefs.AutoMergeCallbacks,
+        )
+        m.Composer.ClearDraft()
+    },
+    OnStop: func() {
+        m.stopActiveTurn()
+        m.queuePaused.Set(true)
     },
 }).Key("chat-composer")`
 }

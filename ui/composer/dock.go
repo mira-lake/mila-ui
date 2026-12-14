@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -22,19 +23,16 @@ import (
 
 const compactDockChipHeight float32 = 24
 
-func renderCompactToolbarDock(state *State, files *dropzone.State, viewer *imageviewer.State, o Options, tok theme.Tokens, palette composerPalette, armedRefIdx int, preparing, reduced bool) {
+func renderCompactToolbarDock(state *State, files *dropzone.State, viewer *imageviewer.State, o resolvedOptions, tok theme.Tokens, palette composerPalette, armedRefIdx int, preparing, reduced bool) {
 	if !state.tray.dockDefaultApplied {
 		state.tray.dockDefaultApplied = true
 		state.tray.lastDefaultCollapsed = o.Dock.DefaultCollapsed
 		if o.Dock.DefaultCollapsed {
 			state.DockCollapsed = true
 		}
-	} else if state.tray.lastDefaultCollapsed != o.Dock.DefaultCollapsed {
-		state.tray.lastDefaultCollapsed = o.Dock.DefaultCollapsed
-		state.DockCollapsed = o.Dock.DefaultCollapsed
 	}
 
-	showRefs := o.Dock.ShowReferences
+	showRefs := o.dockShowReferences
 	visibleRefCount := 0
 	if showRefs {
 		for _, ref := range state.ed.refs {
@@ -96,7 +94,7 @@ func renderCompactToolbarDock(state *State, files *dropzone.State, viewer *image
 	var scroll, track, toggle, scope ui.Element
 	var chips []ui.Element
 	trackChip := func(ch ui.Element) { chips = append(chips, ch) }
-	hasScope := len(state.att.draftAttachments) > 0 && !o.Disabled && !o.ReadOnly
+	hasScope := len(state.att.draftAttachments) > 0 && !o.disabled && !o.readOnly
 	dock.Children(func() {
 		if !o.Dock.DisableCollapse {
 			toggle = renderDockCollapseToggle(state, o, tok, palette, visibleCount, false)
@@ -130,7 +128,7 @@ func renderCompactToolbarDock(state *State, files *dropzone.State, viewer *image
 					}
 				}
 				if preparing {
-					trackChip(renderPreparingAttachmentChip(tok, palette, o.ReduceMotion))
+					trackChip(renderPreparingAttachmentChip(tok, palette, o.reduced))
 				}
 				for i, sn := range state.att.pastedSnippets {
 					trackChip(renderPastedSnippetChip(state, sn, chipOrder, len(images)+len(documents)+i, armedAttachmentID == sn.ID, o, tok, palette, reduced))
@@ -194,7 +192,7 @@ func renderCompactToolbarDock(state *State, files *dropzone.State, viewer *image
 func renderDockCollapseToggle(
 
 	state *State,
-	o Options,
+	o resolvedOptions,
 	tok theme.Tokens,
 	palette composerPalette,
 	visibleCount int,
@@ -210,8 +208,8 @@ func renderDockCollapseToggle(
 				Variant: button.Neutral,
 			},
 			Icon: icons.Paperclip,
-		}).Disabled(o.Disabled).Label(tip).Tooltip(tip).Expanded(false).KeepFocus().Style(s.FontFeatures("tnum"))
-		if o.Disabled {
+		}).Disabled(o.disabled).Label(tip).Tooltip(tip).Expanded(false).KeepFocus().Style(s.FontFeatures("tnum"))
+		if o.disabled {
 			return btn
 		}
 		btn.Style(s.Background(palette.chipBg)).Style(s.BorderWidth(1), s.BorderColor(palette.chipBorder))
@@ -221,7 +219,9 @@ func renderDockCollapseToggle(
 		oledControl(tok, btn, true, false)
 		btn.Style(s.TextColor(ink))
 		onCollapsedChange := o.Dock.OnCollapsedChange
-		btn.OnClick(func() {
+		mount.BindGuardedClick(btn, func() bool {
+			return state.canInteract != nil && state.canInteract()
+		}, func() {
 			state.DockCollapsed = false
 			state.Refresh()
 			if onCollapsedChange != nil {
@@ -235,8 +235,8 @@ func renderDockCollapseToggle(
 	btn := button.IconButton(tip, backwardChevron(peekDirection(c)), button.Style{
 		Size:    button.Compact,
 		Variant: button.Quiet,
-	}).Disabled(o.Disabled).Style(s.Width(22)).Expanded(true).KeepFocus()
-	if o.Disabled {
+	}).Disabled(o.disabled).Style(s.Width(22)).Expanded(true).KeepFocus()
+	if o.disabled {
 		return btn
 	}
 	ink := tok.Text.Muted
@@ -245,7 +245,9 @@ func renderDockCollapseToggle(
 	oledControl(tok, btn, false, false)
 	btn.Style(s.TextColor(ink))
 	onCollapsedChange := o.Dock.OnCollapsedChange
-	btn.OnClick(func() {
+	mount.BindGuardedClick(btn, func() bool {
+		return state.canInteract != nil && state.canInteract()
+	}, func() {
 		state.DockCollapsed = true
 		state.Refresh()
 		state.tray.dockScopeOpen = false
@@ -257,7 +259,7 @@ func renderDockCollapseToggle(
 	return btn
 }
 
-func renderDockOverflowCue(state *State, o Options, tok theme.Tokens, scroll ui.Element, hidden int) {
+func renderDockOverflowCue(state *State, o resolvedOptions, tok theme.Tokens, scroll ui.Element, hidden int) {
 	c := ui.Current()
 	tip := i18n.Text("composerDockScrollMore", nil)
 	if hidden > 0 {
@@ -271,8 +273,8 @@ func renderDockOverflowCue(state *State, o Options, tok theme.Tokens, scroll ui.
 	} else {
 		btn = button.IconButton(tip, forwardChevron(peekDirection(c)), style)
 	}
-	btn.Disabled(o.Disabled).Style(s.MinWidth(26)).KeepFocus()
-	if o.Disabled {
+	btn.Disabled(o.disabled).Style(s.MinWidth(26)).KeepFocus()
+	if o.disabled {
 		return
 	}
 	ink := tok.Text.Muted
@@ -280,7 +282,9 @@ func renderDockOverflowCue(state *State, o Options, tok theme.Tokens, scroll ui.
 	btn.Style(s.Hover(s.Background(neutralFace(tok, tok.Surface.Hover)), s.BorderWidth(1), s.BorderColor(tok.Border.Strong), s.TextColor(tok.Text.Primary)))
 	oledControl(tok, btn, true, false)
 	btn.Style(s.TextColor(ink))
-	btn.OnClick(func() {
+	mount.BindGuardedClick(btn, func() bool {
+		return state.canInteract != nil && state.canInteract()
+	}, func() {
 		if state.tray.dockScroll.MaxX() <= 0 {
 			return
 		}
@@ -313,7 +317,7 @@ func maskDockEdges(scroll ui.Element, pos *ui.ScrollState, width float32, ink s.
 	if direction == ui.RightToLeft {
 		angle = 270
 	}
-	scroll.Mask(ui.Mask{Image: scrollEdgeGradient(ink, pos.X() > 2, pos.X() < pos.MaxX()-2, fade, 1-fade, angle)})
+	paintutil.ScrollEdgeMask(scroll, ink, pos.X(), pos.MaxX(), fade, 1-fade, angle)
 }
 
 type dockChip struct {
@@ -408,19 +412,55 @@ func renderDockChip(state *State, key string, tok theme.Tokens, palette composer
 				body.Style(s.Focused(s.BorderWidth(1), s.BorderColor(tok.Focus.Ring)))
 			}
 			body.Children(content)
-			body.OnClick(func() { spec.bodyAction(handle); state.Refresh() })
+			bodyBlocked := mount.GuardTargetRelease(body, nil, func() func() bool {
+				rev, epoch := state.ed.draftRevision, state.att.attachmentResetEpoch
+				return func() bool {
+					return state.canInteract != nil && state.canInteract() &&
+						state.ed.draftRevision == rev && state.att.attachmentResetEpoch == epoch
+				}
+			})
+			body.OnClick(func() {
+				if !bodyBlocked() && state.canInteract != nil && state.canInteract() {
+					spec.bodyAction(handle)
+					state.Refresh()
+				}
+			})
 		} else {
 			ui.Row().Style(s.MinWidth(0), s.Shrink(1), s.Padding(0, 2), s.Gap(4), s.Align(s.Center)).Tooltip(spec.tooltip).Children(content)
 		}
 
 		if spec.retry != nil {
-			renderDockIconButton(tok, spec.retryLabel, icons.RotateCw(), tok.Status.Danger.Text, reduced).OnClick(spec.retry)
+			retryBtn := renderDockIconButton(tok, spec.retryLabel, icons.RotateCw(), tok.Status.Danger.Text, reduced)
+			retryBlocked := mount.GuardTargetRelease(retryBtn, nil, func() func() bool {
+				rev, epoch := state.ed.draftRevision, state.att.attachmentResetEpoch
+				return func() bool {
+					return state.canInteract != nil && state.canInteract() &&
+						state.ed.draftRevision == rev && state.att.attachmentResetEpoch == epoch
+				}
+			})
+			retryBtn.OnClick(func() {
+				if !retryBlocked() && state.canInteract != nil && state.canInteract() {
+					spec.retry()
+				}
+			})
 		}
 		if spec.remove != nil {
 			var handle ui.Element
 
-			renderDockIconButton(tok, spec.removeLabel, icons.X(), tok.Text.Muted, reduced).
-				Ref(&handle).OnClick(func() { spec.remove(); state.Refresh() })
+			rmBtn := renderDockIconButton(tok, spec.removeLabel, icons.X(), tok.Text.Muted, reduced).Ref(&handle)
+			rmBlocked := mount.GuardTargetRelease(rmBtn, nil, func() func() bool {
+				rev, epoch := state.ed.draftRevision, state.att.attachmentResetEpoch
+				return func() bool {
+					return state.canInteract != nil && state.canInteract() &&
+						state.ed.draftRevision == rev && state.att.attachmentResetEpoch == epoch
+				}
+			})
+			rmBtn.OnClick(func() {
+				if !rmBlocked() && state.canInteract != nil && state.canInteract() {
+					spec.remove()
+					state.Refresh()
+				}
+			})
 			if state.ed.pendingFocusID == key {
 				state.ed.pendingFocusID = ""
 				ui.Current().Post(func() {
@@ -447,7 +487,7 @@ func renderDockIconButton(tok theme.Tokens, label string, icon *ui.SVG, color s.
 	return b
 }
 
-func renderDockDraftAttachment(state *State, files *dropzone.State, viewer *imageviewer.State, att QueuedAttachment, preview dropzone.ItemSummary, o Options, tok theme.Tokens, palette composerPalette) ui.Element {
+func renderDockDraftAttachment(state *State, files *dropzone.State, viewer *imageviewer.State, att QueuedAttachment, preview dropzone.ItemSummary, o resolvedOptions, tok theme.Tokens, palette composerPalette) ui.Element {
 	spec := dockChip{
 		text:     att.Name,
 		label:    att.Name,
@@ -485,7 +525,7 @@ func renderDockDraftAttachment(state *State, files *dropzone.State, viewer *imag
 			ui.Icon(dropzone.FileIcon(att.Name, "")).Style(s.Width(13), s.Height(13), s.TextColor(iconInk), s.NoShrink(true)).AccessHidden(true)
 		}
 	}
-	if !o.Disabled && !o.ReadOnly {
+	if !o.disabled && !o.readOnly {
 		spec.bodyAction = func(*imageviewer.Trigger) { state.ToggleDraftAttachmentIncluded(att.ID) }
 		spec.removeLabel = i18n.Text("composerAttachmentRemove", map[string]any{"name": att.Name})
 		spec.remove = func() {
@@ -493,7 +533,7 @@ func renderDockDraftAttachment(state *State, files *dropzone.State, viewer *imag
 			if att.Kind == "ref" {
 				if idx := linkedDraftReferenceIndex(state.ed.refs, att); idx >= 0 {
 					removeTrackedReferenceAt(state, idx)
-					if !o.Completion.DisableShortRefs && shouldShrinkShortRefs(state.ed.refs) {
+					if !o.disableShortRefs && shouldShrinkShortRefs(state.ed.refs) {
 						applyShortRefMode(state, true, state.ed.pendingSelStart, state.ed.pendingSelEnd)
 					}
 					state.ed.editorHandle.Focus()
@@ -501,12 +541,12 @@ func renderDockDraftAttachment(state *State, files *dropzone.State, viewer *imag
 			}
 		}
 	}
-	if !o.Disabled && viewer != nil && preview.Thumbnail != nil {
+	if !o.disabled && viewer != nil && preview.Thumbnail != nil {
 		spec.label = i18n.Text("composerAttachmentInspectImage", map[string]any{"name": att.Name})
 		spec.cursor = s.CursorZoomIn
 		spec.bodyAction = func(handle *imageviewer.Trigger) { openAttachmentImage(state, files, viewer, preview, handle, att.ID) }
 	}
-	return renderDockChip(state, "draft-"+keyPart(att.ID), tok, palette, spec, o.ReduceMotion)
+	return renderDockChip(state, "draft-"+keyPart(att.ID), tok, palette, spec, o.reduced)
 }
 
 // A lightweight attachment has no text range. Only an unambiguous
@@ -524,7 +564,7 @@ func linkedDraftReferenceIndex(refs []composercore.TrackedRef, att QueuedAttachm
 	return match
 }
 
-func renderDockReference(state *State, ref composercore.TrackedRef, idx int, armed bool, o Options, tok theme.Tokens, palette composerPalette) ui.Element {
+func renderDockReference(state *State, ref composercore.TrackedRef, idx int, armed bool, o resolvedOptions, tok theme.Tokens, palette composerPalette) ui.Element {
 	tone := referenceTone(ref.Trigger, ref.Category, palette)
 	if armed {
 		tone = tok.Status.Danger
@@ -551,17 +591,17 @@ func renderDockReference(state *State, ref composercore.TrackedRef, idx int, arm
 			renderCompletionIcon(ref.Trigger, ref.Category, token, ref.Label, nil, 13, accent, o.iconTint())
 		},
 	}
-	if !o.Disabled && !o.ReadOnly {
+	if !o.disabled && !o.readOnly {
 		removeLabel := strings.TrimPrefix(label, string(composercore.TriggerRune(ref.Trigger)))
 		spec.removeLabel = i18n.Text("composerCompletionRemoveRef", map[string]any{"label": removeLabel})
 		spec.remove = func() {
 			removeTrackedReferenceAt(state, idx)
-			shrinkShortRefsIfNeeded(state, o, state.ed.pendingSelStart, state.ed.pendingSelEnd)
+			shrinkShortRefsIfNeeded(state, o.Options, state.ed.pendingSelStart, state.ed.pendingSelEnd)
 			state.ed.editorHandle.Focus()
 		}
 	}
 	// Multiple occurrences of the same token need distinct element identities.
-	return renderDockChip(state, "ref-"+strconv.Itoa(idx)+"-"+keyPart(ref.ID), tok, palette, spec, o.ReduceMotion)
+	return renderDockChip(state, "ref-"+strconv.Itoa(idx)+"-"+keyPart(ref.ID), tok, palette, spec, o.reduced)
 }
 
 // Prefer opening above the dock when there is room for the panel, as there is
@@ -577,7 +617,7 @@ func dockPopoverPlacement(anchor ui.Element, height float32) surface.Placement {
 	return surface.PlacementAboveStart
 }
 
-func renderDockScope(state *State, o Options, tok theme.Tokens, palette composerPalette, scrollCollapsed bool) ui.Element {
+func renderDockScope(state *State, o resolvedOptions, tok theme.Tokens, palette composerPalette, scrollCollapsed bool) ui.Element {
 	draftAtts := state.att.draftAttachments
 	includedCount := 0
 	for _, att := range draftAtts {
@@ -613,7 +653,9 @@ func renderDockScope(state *State, o Options, tok theme.Tokens, palette composer
 	}
 	oledControl(tok, btn, true, state.tray.dockScopeOpen)
 	btn.Style(s.FontSize(tok.Typography.Micro)).Style(s.FontFeatures("tnum")).Style(s.TextColor(dockScopeInk(tok, palette.surface, tok.Action.InlineText, active)))
-	btn.OnClick(func() {
+	mount.BindGuardedClick(btn, func() bool {
+		return state.canInteract != nil && state.canInteract()
+	}, func() {
 		open.Set(!open.Peek())
 	})
 
@@ -649,16 +691,16 @@ func renderDockScope(state *State, o Options, tok theme.Tokens, palette composer
 				}
 				oledControl(tok, row, false, false)
 				row.Children(func() {
-					renderComposerScopeCheckBox(row, tok, inc, o.Disabled, o.ReduceMotion)
+					renderComposerScopeCheckBox(row, tok, inc, o.disabled, o.reduced)
 					ui.Text(att.Name).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Primary), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 					if att.Subtitle != "" {
 						ui.Text(att.Subtitle).Style(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted), s.NoShrink(true))
 					}
 				})
-				row.OnClick(func() {
-					if state.canInteract != nil && state.canInteract() && available() {
-						state.ToggleDraftAttachmentIncluded(attID)
-					}
+				mount.BindGuardedClick(row, func() bool {
+					return state.canInteract != nil && state.canInteract() && available()
+				}, func() {
+					state.ToggleDraftAttachmentIncluded(attID)
 				})
 			}
 
@@ -670,10 +712,9 @@ func renderDockScope(state *State, o Options, tok theme.Tokens, palette composer
 						Variant: button.Neutral,
 					},
 				}).KeepFocus()
-				tog.OnClick(func() {
-					if state.canInteract == nil || !state.canInteract() || !available() {
-						return
-					}
+				mount.BindGuardedClick(tog, func() bool {
+					return state.canInteract != nil && state.canInteract() && available()
+				}, func() {
 					defer state.Refresh()
 					allIncluded := includedCount == len(draftAtts)
 					if state.att.draftExcludedIDs == nil {
@@ -694,10 +735,10 @@ func renderDockScope(state *State, o Options, tok theme.Tokens, palette composer
 						Variant: button.Primary,
 					},
 				}).KeepFocus()
-				done.OnClick(func() {
-					if state.canInteract != nil && state.canInteract() && available() {
-						open.Set(false)
-					}
+				mount.BindGuardedClick(done, func() bool {
+					return state.canInteract != nil && state.canInteract() && available()
+				}, func() {
+					open.Set(false)
 				})
 			})
 		})
@@ -714,30 +755,92 @@ func dockScopeInk(tok theme.Tokens, host, preferred s.Color, active bool) s.Colo
 	return paintutil.FitInk(preferred, bg, theme.ContrastNormalText+0.20, tok.Selection.Text)
 }
 
+type dockDraftEntry struct {
+	id, kind, name, subtitle string
+	included                 bool
+}
+
+type dockKey struct {
+	tok                                                               *theme.Tokens
+	files, refs                                                       uint64
+	drafts                                                            []dockDraftEntry
+	pastes                                                            []string
+	armed                                                             int
+	showRefs, collapsed, preparing, disabled, readOnly, plan, reduced bool
+}
+
+func sameDockKey(a, b *dockKey) bool {
+	if a.tok != b.tok ||
+		a.files != b.files ||
+		a.refs != b.refs ||
+		a.armed != b.armed ||
+		a.showRefs != b.showRefs ||
+		a.collapsed != b.collapsed ||
+		a.preparing != b.preparing ||
+		a.disabled != b.disabled ||
+		a.readOnly != b.readOnly ||
+		a.plan != b.plan ||
+		a.reduced != b.reduced ||
+		len(a.drafts) != len(b.drafts) ||
+		len(a.pastes) != len(b.pastes) {
+		return false
+	}
+	for i := range a.drafts {
+		if a.drafts[i] != b.drafts[i] {
+			return false
+		}
+	}
+	for i := range a.pastes {
+		if a.pastes[i] != b.pastes[i] {
+			return false
+		}
+	}
+	return true
+}
+
 func (b *composerBinding) dock() {
 	st := b.state
 	// Pointer presses and image viewer anchors belong to the mounted chips.
 	// Editing plain text or moving focus must leave those nodes in place.
-	type dockKey struct {
-		cfg                                           *Options
-		tok                                           *theme.Tokens
-		files, refs                                   uint64
-		draft                                         string
-		armed                                         int
-		collapsed, preparing, disabled, plan, reduced bool
-	}
 	key := ui.NewMemoFunc(func() *dockKey {
 		f := b.frame.Get()
-		var draft strings.Builder
-		for _, a := range st.att.draftAttachments {
-			draft.WriteString(keyPart(a.ID) + keyPart(a.Kind) + keyPart(a.Name) + keyPart(a.Subtitle) + strconv.FormatBool(st.IsDraftAttachmentIncluded(a.ID)))
+		var drafts []dockDraftEntry
+		if len(st.att.draftAttachments) > 0 {
+			drafts = make([]dockDraftEntry, len(st.att.draftAttachments))
+			for i, a := range st.att.draftAttachments {
+				drafts[i] = dockDraftEntry{
+					id:       a.ID,
+					kind:     a.Kind,
+					name:     a.Name,
+					subtitle: a.Subtitle,
+					included: st.IsDraftAttachmentIncluded(a.ID),
+				}
+			}
 		}
-		for _, sn := range st.att.pastedSnippets {
-			draft.WriteString(keyPart(sn.ID))
+		var pastes []string
+		if len(st.att.pastedSnippets) > 0 {
+			pastes = make([]string, len(st.att.pastedSnippets))
+			for i, sn := range st.att.pastedSnippets {
+				pastes[i] = sn.ID
+			}
 		}
-		value := dockKey{f.config, f.tok, f.files.Version(), trackedRefsDigest(st.ed.refs), draft.String(), f.armed, st.DockCollapsed, f.preparing, f.o.Disabled, f.plan, f.reduced}
+		value := dockKey{
+			tok:       f.tok,
+			files:     f.files.Version(),
+			refs:      trackedRefsDigest(st.ed.refs),
+			drafts:    drafts,
+			pastes:    pastes,
+			armed:     f.armed,
+			showRefs:  f.o.dockShowReferences,
+			collapsed: st.DockCollapsed,
+			preparing: f.preparing,
+			disabled:  f.o.disabled,
+			readOnly:  f.o.readOnly,
+			plan:      f.plan,
+			reduced:   f.reduced,
+		}
 		return &value
-	}, func(a, b *dockKey) bool { return *a == *b })
+	}, sameDockKey)
 	ui.Dynamic(func() {
 		key.Get()
 		f := b.frame.Peek()

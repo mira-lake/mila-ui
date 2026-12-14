@@ -27,8 +27,8 @@ func TestInlinePillUpdatesGeometryWhenFontSizeChanges(t *testing.T) {
 		}})
 		tt := newTester(t, func() {
 			theme.AdoptAppearance(app)
-			composer.Composer(state, composer.Options{ReduceMotion: true})
-		}, 720, 300)
+			composer.Composer(state, composer.Options{})
+		}, 720, 300, testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 		return tt
@@ -76,10 +76,12 @@ func TestInlinePillViewportFollowsNativeParagraphs(t *testing.T) {
 			s.ReplaceDraftWithReferences(strings.TrimSuffix(strings.Repeat("@x\n", count), "\n"), refs)
 			var lines ui.TextLines
 			tt := newComposerTester(t, 420, 320, false, func() {
-				composer.Composer(&s, composer.Options{MaxLines: 3, ReduceMotion: true, OnEditor: func(e *ui.TextAreaElement) {
-					lineSource := e.TrackLines()
-					ui.WatchFunc(lineSource.Get, func(v, _ ui.TextLines) { lines = v }, nil)
-				}})
+				withReducedMotion(func() {
+					composer.Composer(&s, composer.Options{MaxLines: 3, OnEditor: func(e *ui.TextAreaElement) {
+						lineSource := e.TrackLines()
+						ui.WatchFunc(lineSource.Get, func(v, _ ui.TextLines) { lines = v }, nil)
+					}})
+				})
 			})
 			tt.SetDirection(dir)
 			ed, ok := tt.Find("Message composer")
@@ -145,10 +147,12 @@ func TestWrappedAndMarkedInlinePill(t *testing.T) {
 	})
 	var lines ui.TextLines
 	tt := newComposerTester(t, 380, 320, false, func() {
-		composer.Composer(&s, composer.Options{MaxLines: 3, ReduceMotion: true, OnEditor: func(e *ui.TextAreaElement) {
-			lineSource := e.TrackLines()
-			ui.WatchFunc(lineSource.Get, func(v, _ ui.TextLines) { lines = v }, nil)
-		}})
+		withReducedMotion(func() {
+			composer.Composer(&s, composer.Options{MaxLines: 3, OnEditor: func(e *ui.TextAreaElement) {
+				lineSource := e.TrackLines()
+				ui.WatchFunc(lineSource.Get, func(v, _ ui.TextLines) { lines = v }, nil)
+			}})
+		})
 	})
 	click(t, tt, "Message composer")
 	tt.Key(ui.Cmd, ui.KeyEnd)
@@ -200,13 +204,14 @@ func TestInlinePillSingleLongWrappedParagraphScroll(t *testing.T) {
 
 	var lines ui.TextLines
 	tt := newComposerTester(t, 380, 320, false, func() {
-		composer.Composer(&s, composer.Options{
-			MaxLines:     3,
-			ReduceMotion: true,
-			OnEditor: func(e *ui.TextAreaElement) {
-				lineSource := e.TrackLines()
-				ui.WatchFunc(lineSource.Get, func(v, _ ui.TextLines) { lines = v }, nil)
-			},
+		withReducedMotion(func() {
+			composer.Composer(&s, composer.Options{
+				MaxLines: 3,
+				OnEditor: func(e *ui.TextAreaElement) {
+					lineSource := e.TrackLines()
+					ui.WatchFunc(lineSource.Get, func(v, _ ui.TextLines) { lines = v }, nil)
+				},
+			})
 		})
 	})
 	ed, ok := tt.Find("Message composer")
@@ -283,7 +288,9 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 			{ID: "b", Trigger: composer.TriggerMention, Token: "@beta", Label: "Beta RTL", RuneStart: betaStart, RuneEnd: betaStart + 5},
 		})
 		tt := newComposerTester(t, 420, 260, false, func() {
-			composer.Composer(&s, composer.Options{MaxLines: 4, ReduceMotion: true})
+			withReducedMotion(func() {
+				composer.Composer(&s, composer.Options{MaxLines: 4})
+			})
 		})
 		tt.SetDirection(ui.RightToLeft)
 		ed, ok := tt.Find("Message composer")
@@ -312,18 +319,18 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 		var lines ui.TextLines
 		rev := ui.NewSignal(0)
 		tt := newComposerTester(t, 720, 300, false, func() {
-			composer.Composer(&s, composer.Options{OptionsFunc: func() composer.Options {
-				rev.Get()
-				return composer.Options{
-					MaxLines:     4,
-					MaxWidth:     maxW,
-					ReduceMotion: true,
-					OnEditor: func(e *ui.TextAreaElement) {
-						lineSource := e.TrackLines()
-						ui.WatchFunc(lineSource.Get, func(v, _ ui.TextLines) { lines = v }, nil)
-					},
-				}
-			}})
+			withReducedMotion(func() {
+				ui.DynamicOn(rev.Get, func(_ int) {
+					composer.Composer(&s, composer.Options{
+						MaxLines: 4,
+						MaxWidth: maxW,
+						OnEditor: func(e *ui.TextAreaElement) {
+							lineSource := e.TrackLines()
+							ui.WatchFunc(lineSource.Get, func(v, _ ui.TextLines) { lines = v }, nil)
+						},
+					})
+				})
+			})
 		})
 		edWide, _ := tt.Find("Message composer")
 		if len(lines.Rows(0)) != 1 {
@@ -377,18 +384,18 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 		var lines ui.TextLines
 		rev := ui.NewSignal(0)
 		tt := newComposerTester(t, 400, 260, false, func() {
-			composer.Composer(&s, composer.Options{OptionsFunc: func() composer.Options {
-				rev.Get()
-				return composer.Options{
-					MaxLines:     4,
-					MaxWidth:     maxW,
-					ReduceMotion: true,
-					OnEditor: func(e *ui.TextAreaElement) {
-						lineSource := e.TrackLines()
-						ui.WatchFunc(lineSource.Get, func(v, _ ui.TextLines) { lines = v }, nil)
-					},
-				}
-			}})
+			withReducedMotion(func() {
+				ui.DynamicOn(rev.Get, func(_ int) {
+					composer.Composer(&s, composer.Options{
+						MaxLines: 4,
+						MaxWidth: maxW,
+						OnEditor: func(e *ui.TextAreaElement) {
+							lineSource := e.TrackLines()
+							ui.WatchFunc(lineSource.Get, func(v, _ ui.TextLines) { lines = v }, nil)
+						},
+					})
+				})
+			})
 		})
 		// Binary search the exact wrap threshold width to <= 0.25 DIP precision.
 		lo, hi := float32(160), float32(340)
@@ -447,8 +454,8 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 		}})
 		tt := newTester(t, func() {
 			theme.AdoptAppearance(app)
-			composer.Composer(&s, composer.Options{MaxLines: 4, ReduceMotion: true})
-		}, 480, 260)
+			composer.Composer(&s, composer.Options{MaxLines: 4})
+		}, 480, 260, testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 		ed, _ := tt.Find("Message composer")
@@ -482,21 +489,19 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 			}
 		}
 		s.ReplaceDraftWithReferences(strings.TrimSuffix(strings.Repeat("@x\n", count), "\n"), refs)
-		maxLines := 6
 		var lines ui.TextLines
-		rev := ui.NewSignal(0)
+		var edElem *ui.TextAreaElement
 		tt := newComposerTester(t, 420, 340, false, func() {
-			composer.Composer(&s, composer.Options{OptionsFunc: func() composer.Options {
-				rev.Get()
-				return composer.Options{
-					MaxLines:     maxLines,
-					ReduceMotion: true,
+			withReducedMotion(func() {
+				composer.Composer(&s, composer.Options{
+					MaxLines: 6,
 					OnEditor: func(e *ui.TextAreaElement) {
+						edElem = e
 						lineSource := e.TrackLines()
 						ui.WatchFunc(lineSource.Get, func(v, _ ui.TextLines) { lines = v }, nil)
 					},
-				}
-			}})
+				})
+			})
 		})
 		ed, ok := tt.Find("Message composer")
 		if !ok || lines.Count() != count {
@@ -527,8 +532,7 @@ func TestInlinePillMixedRTLEmojiCrossWrapWidthAndIME(t *testing.T) {
 		if yRow4 > ed.Y && yRow4 < ed.Y+ed.H {
 			hoverPill(t, tt, ed, yRow4, refs[4].Label, ui.LeftToRight)
 		}
-		maxLines = 2
-		rev.Set(rev.Peek() + 1)
+		edElem.Lines(1, 2)
 		tt.Frame()
 		if _, ok := tt.AccessByRole(ui.RoleTooltip, refs[4].Label); ok {
 			t.Fatal("stale hover tooltip remained after viewport height shrank past hovered pill")

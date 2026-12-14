@@ -173,7 +173,8 @@ func toCoreCandidate(item CompletionItem) composercore.Candidate {
 	}
 }
 
-func (s *completionSession) matchItems(state *State, opts CompletionOptions, kind TriggerKind) {
+func (s *completionSession) matchItems(state *State, o resolvedOptions, kind TriggerKind) {
+	opts := o.Completion
 	s.effectiveCategory = s.trigger.CategoryFilter
 	if s.effectiveCategory == "" {
 		s.effectiveCategory = state.comp.activeCategory
@@ -189,12 +190,12 @@ func (s *completionSession) matchItems(state *State, opts CompletionOptions, kin
 			showHidden:        opts.ShowHidden,
 		}
 		cache := &state.comp.rankCache
-		if !cache.sourceValid || !completionItemsEqual(cache.sourceItems, opts.Items) {
-			if len(opts.Items) == 0 {
+		if !cache.sourceValid || !completionItemsEqual(cache.sourceItems, o.compItems) {
+			if len(o.compItems) == 0 {
 				cache.clear()
 				cache.sourceValid = true
 			} else {
-				cache.sourceItems = cloneCompletionItemsInto(cache.sourceItems, opts.Items)
+				cache.sourceItems = cloneCompletionItemsInto(cache.sourceItems, o.compItems)
 				cache.sourceValid = true
 				cache.valid = false
 				cache.invalidateSlots()
@@ -202,7 +203,7 @@ func (s *completionSession) matchItems(state *State, opts CompletionOptions, kin
 		}
 		if cache.valid &&
 			cache.key == key &&
-			slices.Equal(cache.configuredCategories, opts.Categories) &&
+			slices.Equal(cache.configuredCategories, o.compCategories) &&
 			maps.Equal(cache.lastVariants, state.comp.lastVariants) {
 			s.categories = cache.categories
 			s.matches = cache.matches
@@ -214,12 +215,12 @@ func (s *completionSession) matchItems(state *State, opts CompletionOptions, kin
 
 		// Rank from the owned deep snapshot so cached matches never alias
 		// caller-owned Variants slices or Meta maps across catalog swaps.
-		s.rankItems(state, opts, kind, cache, cache.sourceItems)
+		s.rankItems(state, o, kind, cache, cache.sourceItems)
 		s.fromRankCache = true
 
 		cache.valid = true
 		cache.key = key
-		cache.configuredCategories = slices.Clone(opts.Categories)
+		cache.configuredCategories = slices.Clone(o.compCategories)
 		cache.lastVariants = maps.Clone(state.comp.lastVariants)
 		cache.categories = s.categories
 		cache.matches = s.matches
@@ -230,12 +231,12 @@ func (s *completionSession) matchItems(state *State, opts CompletionOptions, kin
 	}
 
 	state.comp.rankCache.clear()
-	s.rankItems(state, opts, kind, nil, opts.Query(kind, s.trigger.Query))
+	s.rankItems(state, o, kind, nil, opts.Query(kind, s.trigger.Query))
 }
 
-func (s *completionSession) rankItems(state *State, opts CompletionOptions, kind TriggerKind, cache *completionRankCache, items []CompletionItem) {
-	s.categories = completionCategories(kind, opts.Categories, items)
-	s.matches = evaluateCompletionMatches(state, cache, items, cache == nil, s.trigger, kind, s.effectiveCategory, opts.ShowHidden)
+func (s *completionSession) rankItems(state *State, o resolvedOptions, kind TriggerKind, cache *completionRankCache, items []CompletionItem) {
+	s.categories = completionCategories(kind, o.compCategories, items)
+	s.matches = evaluateCompletionMatches(state, cache, items, cache == nil, s.trigger, kind, s.effectiveCategory, o.Completion.ShowHidden)
 
 	// Only the unfiltered All view groups rows. Search keeps the matcher's order.
 	if (kind == TriggerEntity || len(s.categories) > 0) && s.effectiveCategory == "" &&
@@ -548,28 +549,40 @@ func foldPrefix8(s string) uint64 {
 	return p
 }
 
+type dirSortKeys []dirSortKey
+
+// Len returns the number of directory sort keys.
+func (d dirSortKeys) Len() int { return len(d) }
+
+// Swap exchanges two directory sort keys.
+func (d dirSortKeys) Swap(i, j int) { d[i], d[j] = d[j], d[i] }
+
+// Less orders directory entries before files, then by folded label, recency, and original index.
+func (d dirSortKeys) Less(i, j int) bool {
+	a, b := d[i], d[j]
+	if a.folder != b.folder {
+		return a.folder
+	}
+	if a.prefix != b.prefix {
+		return a.prefix < b.prefix
+	}
+	var labelCmp int
+	if len(a.label) >= 8 && len(b.label) >= 8 {
+		labelCmp = compareFoldASCII(a.label[8:], b.label[8:])
+	} else {
+		labelCmp = compareFoldASCII(a.label, b.label)
+	}
+	if labelCmp != 0 {
+		return labelCmp < 0
+	}
+	if a.recentRank != b.recentRank {
+		return a.recentRank > b.recentRank
+	}
+	return a.index < b.index
+}
+
 func sortDirectoryKeys(keys []dirSortKey) {
-	slices.SortFunc(keys, func(a, b dirSortKey) int {
-		if a.folder != b.folder {
-			if a.folder {
-				return -1
-			}
-			return 1
-		}
-		if a.prefix != b.prefix {
-			if a.prefix < b.prefix {
-				return -1
-			}
-			return 1
-		}
-		var labelCmp int
-		if len(a.label) >= 8 && len(b.label) >= 8 {
-			labelCmp = compareFoldASCII(a.label[8:], b.label[8:])
-		} else {
-			labelCmp = compareFoldASCII(a.label, b.label)
-		}
-		return cmp.Or(labelCmp, cmp.Compare(b.recentRank, a.recentRank), cmp.Compare(a.index, b.index))
-	})
+	sort.Sort(dirSortKeys(keys))
 }
 
 func isFolderMention(kind composercore.TriggerKind, item CompletionItem) bool {

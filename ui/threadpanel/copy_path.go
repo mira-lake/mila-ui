@@ -88,14 +88,14 @@ func handleCopyPathAction(actionID, rootPath, filePath string, onCopy func(strin
 	}
 }
 
-func copyPathMenuEntry(filePath string, includeShortcuts bool) menu.Entry {
+func copyPathMenuEntry(c *ui.Context, filePath string, includeShortcuts bool) menu.Entry {
 	absEntry := menu.Entry{
 		ID:    copyPathAbsID,
-		Label: panelText("threadPanelCopyAbsPath", nil),
+		Label: panelTextIn(c, "threadPanelCopyAbsPath", nil),
 	}
 	relEntry := menu.Entry{
 		ID:    copyPathRelID,
-		Label: panelText("threadPanelCopyRelPath", nil),
+		Label: panelTextIn(c, "threadPanelCopyRelPath", nil),
 	}
 	if includeShortcuts {
 		absEntry.Shortcut = &menu.MenuShortcut{
@@ -111,7 +111,7 @@ func copyPathMenuEntry(filePath string, includeShortcuts bool) menu.Entry {
 	}
 	return menu.Entry{
 		ID:       copyPathMenuID,
-		Label:    panelText("threadPanelCopyMenu", nil),
+		Label:    panelTextIn(c, "threadPanelCopyMenu", nil),
 		Icon:     icons.Copy(),
 		Disabled: filePath == "",
 		Children: []menu.MenuGroup{
@@ -122,7 +122,7 @@ func copyPathMenuEntry(filePath string, includeShortcuts bool) menu.Entry {
 					relEntry,
 					{
 						ID:    copyPathNameID,
-						Label: panelText("threadPanelCopyFileName", nil),
+						Label: panelTextIn(c, "threadPanelCopyFileName", nil),
 					},
 				},
 			},

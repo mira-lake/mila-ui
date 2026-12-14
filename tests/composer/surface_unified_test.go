@@ -65,15 +65,14 @@ func TestComposerUnifiedSurfaceAcrossModesAndPlanMode(t *testing.T) {
 						planTint = theme.TintPercent(100)
 					}
 					composer.Composer(state, composer.Options{
-						PlanTint:     planTint,
-						ReduceMotion: true,
+						PlanTint: tintVal(planTint),
 						OnEditor: func(ed *ui.TextAreaElement) {
 							ui.Watch(ed.Size().Get, func(_, _ ui.Size) { editorBounds = ed.Bounds() })
 						},
 						OnSubmit: func(composer.SubmitEvent) {},
 					})
 				})
-			}, 640, 320)
+			}, 640, 320, testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
 			tt.Frame()
@@ -112,22 +111,23 @@ func TestComposerFullWidthEditorAndHoverRevealExpandBadge(t *testing.T) {
 	appearance := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 	tok := appearance.Tokens()
 	state := composer.NewState()
-	disableExpand := false
+	disableExpand := ui.NewSignal(false)
 	var editorBounds ui.Rect
 
 	tt := newTester(t, func() {
 		theme.AdoptAppearance(appearance)
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(tok.Surface.Canvas), style.Padding(16)).Children(func() {
-			composer.Composer(state, composer.Options{
-				DisableExpand: disableExpand,
-				ReduceMotion:  true,
-				OnEditor: func(ed *ui.TextAreaElement) {
-					ui.Watch(ed.Size().Get, func(_, _ ui.Size) { editorBounds = ed.Bounds() })
-				},
-				OnSubmit: func(composer.SubmitEvent) {},
+			ui.DynamicOn(disableExpand.Get, func(disabled bool) {
+				composer.Composer(state, composer.Options{
+					DisableExpand: disabled,
+					OnEditor: func(ed *ui.TextAreaElement) {
+						ui.Watch(ed.Size().Get, func(_, _ ui.Size) { editorBounds = ed.Bounds() })
+					},
+					OnSubmit: func(composer.SubmitEvent) {},
+				})
 			})
 		})
-	}, 640, 420)
+	}, 640, 420, testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 	tt.Frame()
@@ -143,12 +143,12 @@ func TestComposerFullWidthEditorAndHoverRevealExpandBadge(t *testing.T) {
 		t.Fatalf("editor right edge %.1f does not align with toolbar Send right edge %.1f",
 			editorBounds.X+editorBounds.W, send.Bounds.X+send.Bounds.W)
 	}
-	disableExpand = true
+	disableExpand.Set(true)
 	tt.Frame()
 	if math.Abs(float64(editorBounds.W-widthWithExpand)) > 0.5 {
 		t.Fatalf("expand toggle stole editor width: with=%.1f without=%.1f", widthWithExpand, editorBounds.W)
 	}
-	disableExpand = false
+	disableExpand.Set(false)
 	tt.Frame()
 
 	// 2. At rest (pointer outside card, focus elsewhere), expand badge paints zero pixels.
@@ -270,9 +270,11 @@ func TestExpandedComposerKeepsToolbarInsideHeightBudget(t *testing.T) {
 			var root ui.Element
 			sent := 0
 			tt := newComposerTester(t, 680, 720, false, func() {
-				root = composer.Composer(&state, composer.Options{
-					MaxHeight: budget, ExpandedHeight: 360, ReduceMotion: true,
-					OnSubmit: func(composer.SubmitEvent) { sent++ },
+				withReducedMotion(func() {
+					root = composer.Composer(&state, composer.Options{
+						MaxHeight: float32Val(budget), ExpandedHeight: float32Val(360),
+						OnSubmit: func(composer.SubmitEvent) { sent++ },
+					})
 				})
 			})
 			click(t, tt, "Expand composer")

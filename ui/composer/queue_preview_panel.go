@@ -24,7 +24,7 @@ func renderOrchHoverPreviewOverlay(
 	panelW float32,
 	frame orchPreviewFrame,
 	previousID string,
-	o Options,
+	o resolvedOptions,
 	tok theme.Tokens,
 	reduced bool,
 ) {

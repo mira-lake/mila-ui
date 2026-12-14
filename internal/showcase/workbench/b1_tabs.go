@@ -762,7 +762,7 @@ func (s *State) syncC1FileReveal(filePath string) {
 	if !s.c1.openFile(filePath) {
 		return
 	}
-	s.c1.filesRevealSeq++
+	s.c1.requestFilesReveal()
 }
 
 func (s *State) onB1TabSelected(ctx b1ViewContext, projected []*b1Tab, nextID string) {

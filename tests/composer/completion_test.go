@@ -11,6 +11,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -189,16 +190,15 @@ func setupCompletion(t *testing.T, configure func(*completionFixture)) (*complet
 		ui.Watch(rev.Get, func(_, _ int) { c.SetTheme(theme.Theme(f.dark)) })
 		// Place composer near the bottom so upward popovers have ample headroom.
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End), s.Padding(16)).Children(func() {
-			composer.Composer(nil, composer.Options{StateFunc: func() *composer.State { rev.Get(); return f.state }, OptionsFunc: func() composer.Options {
-				rev.Get()
-				return composer.Options{
+			ui.DynamicOn(func() *composer.State { rev.Get(); return f.state }, func(st *composer.State) {
+				composer.Composer(st, composer.Options{
 					SubmitShortcut: f.shortcut,
 					OnPlanModeChange: func(active bool) {
 						f.planChanges = append(f.planChanges, active)
 					},
 					Voice: composer.VoiceOptions{
 						Enabled: f.voiceEnabled,
-						Phase:   f.voicePhase,
+						Phase:   func() recorder.Phase { rev.Get(); return f.voicePhase },
 						OnCancel: func() {
 							f.voiceCancels++
 							f.voicePhase = recorder.Idle
@@ -206,15 +206,15 @@ func setupCompletion(t *testing.T, configure func(*completionFixture)) (*complet
 						},
 					},
 					Completion: composer.CompletionOptions{
-						Items:                  f.items,
+						Items:                  func() []composer.CompletionItem { rev.Get(); return f.items },
 						Query:                  f.queryFn,
-						Categories:             f.categories,
-						Loading:                f.loading,
-						EmptyText:              f.emptyText,
+						Categories:             func() []composer.CompletionCategory { rev.Get(); return f.categories },
+						Loading:                func() bool { rev.Get(); return f.loading },
+						EmptyText:              func() string { rev.Get(); return f.emptyText },
 						MaxVisible:             f.maxVisible,
 						VariantCycleKey:        f.variantCycleKey,
 						DisableFolderDrillDown: f.disableFolderDrillDown,
-						DisableShortRefs:       f.disableShortRefs,
+						DisableShortRefs:       func() bool { rev.Get(); return f.disableShortRefs },
 						OnSelect: func(ref composer.Reference) {
 							f.selectedRefs = append(f.selectedRefs, ref)
 						},
@@ -229,12 +229,13 @@ func setupCompletion(t *testing.T, configure func(*completionFixture)) (*complet
 						},
 					},
 					Dock: composer.DockOptions{
-						ShowReferences: f.showDockRefs,
+						ShowReferences: prop.Flag(f.showDockRefs),
 					},
 					OnSubmit: func(ev composer.SubmitEvent) {
 						f.submits = append(f.submits, ev)
-					}}
-			}})
+					},
+				})
+			})
 		})
 	}, float32(f.width), float32(f.height))
 	tt.SetLocale("en")
@@ -1534,11 +1535,11 @@ func TestPopoverActionsCheckComposerOnRelease(t *testing.T) {
 				parent.Children(func() {
 					composer.Composer(state, composer.Options{
 						Toolbar: composer.ToolbarOptions{
-							Actions:  []composer.ToolbarAction{{ID: "run", Label: "Run"}},
+							Actions:  actionsVal([]composer.ToolbarAction{{ID: "run", Label: "Run"}}),
 							OnAction: func(string) { calls++ },
 						},
 						Completion: composer.CompletionOptions{
-							Items:    []composer.CompletionItem{{ID: "choice", Label: "Choice"}},
+							Items:    itemsVal([]composer.CompletionItem{{ID: "choice", Label: "Choice"}}),
 							OnSelect: func(composer.Reference) { calls++ },
 						},
 					})
@@ -1633,9 +1634,9 @@ func TestAtomicReferenceTwoStepDeletion(t *testing.T) {
 		c.SetTheme(theme.Theme(true))
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
 			composer.Composer(state, composer.Options{
-				Label: "Message composer",
+				Label: prop.Str("Message composer"),
 				Completion: composer.CompletionOptions{
-					Items: items,
+					Items: itemsVal(items),
 				},
 				OnEditor: func(ed *ui.TextAreaElement) {
 					native = ed
@@ -1769,13 +1770,13 @@ func TestCompletionChooserLiveFilterAndCtrlTabCategorySwitch(t *testing.T) {
 
 			composer.Composer(state, composer.Options{
 				Completion: composer.CompletionOptions{
-					Items:      items,
-					Categories: cats,
+					Items:      itemsVal(items),
+					Categories: catsVal(cats),
 				},
 				Toolbar: composer.ToolbarOptions{
-					Actions: []composer.ToolbarAction{
+					Actions: actionsVal([]composer.ToolbarAction{
 						{ID: "mentions", Label: "References", Shortcut: "@", Completion: composer.TriggerMention},
-					},
+					}),
 				},
 				OnSubmit: func(composer.SubmitEvent) {},
 			})
@@ -1837,9 +1838,9 @@ func TestExplicitFolderDrillKeepsTypingInFilter(t *testing.T) {
 	tt := newTester(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Justify(s.End)).Children(func() {
 			composer.Composer(state, composer.Options{
-				Completion: composer.CompletionOptions{Items: folderCompletionItems()},
+				Completion: composer.CompletionOptions{Items: itemsVal(folderCompletionItems())},
 				Toolbar: composer.ToolbarOptions{
-					Actions: []composer.ToolbarAction{{ID: "mentions", Label: "References", Completion: composer.TriggerMention}},
+					Actions: actionsVal([]composer.ToolbarAction{{ID: "mentions", Label: "References", Completion: composer.TriggerMention}}),
 				},
 			})
 		})
@@ -1885,7 +1886,7 @@ func TestCompletionVariantStackingUsesMeasuredWidth(t *testing.T) {
 	tt := newTester(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Justify(s.End)).Children(func() {
 			composer.Composer(state, composer.Options{
-				Completion: composer.CompletionOptions{Items: items},
+				Completion: composer.CompletionOptions{Items: itemsVal(items)},
 			})
 		})
 	}, 460, 520)
@@ -1964,7 +1965,7 @@ func TestCompletionArgHintDoesNotOverlapVariants(t *testing.T) {
 			tt := newTester(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Justify(s.End)).Children(func() {
 					composer.Composer(state, composer.Options{
-						Completion: composer.CompletionOptions{Items: items},
+						Completion: composer.CompletionOptions{Items: itemsVal(items)},
 					})
 				})
 			}, 460, 520)

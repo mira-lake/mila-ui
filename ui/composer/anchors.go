@@ -1,7 +1,6 @@
 package composer
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 	"unicode"
@@ -77,10 +76,10 @@ func (s *State) QueueAttachmentAnchor(id, category, label string) {
 // for the attachment dock. Use category "image", "file", or "paste". An empty
 // category defaults to "file".
 func (s *State) InsertAttachmentAnchor(id, category, label, token, badge string, selStart, selEnd int) bool {
-	defer s.Refresh()
 	if s == nil || id == "" || token == "" {
 		return false
 	}
+	defer s.Refresh()
 	if category == "" {
 		category = "file"
 	}
@@ -299,19 +298,20 @@ func syncInlineAttachmentAnchors(
 
 	state *State,
 	files *dropzone.State,
-	o Options,
+	o resolvedOptions,
+	holdAnchors bool,
 	selStart, selEnd int,
 ) {
-	if state == nil || !o.Attachments.Enabled {
+	if state == nil || !o.attEnabled {
 		return
 	}
-	if !o.Attachments.InlineAnchors {
+	if !o.attInlineAnchors {
 		state.att.pendingTextAnchors = nil
 		state.att.pendingFileAnchors = nil
 		if len(state.att.attachmentAnchors) == 0 {
 			return
 		}
-	} else if !state.holdAnchors && len(state.att.pendingTextAnchors) > 0 {
+	} else if !holdAnchors && len(state.att.pendingTextAnchors) > 0 {
 		queued := state.att.pendingTextAnchors
 		state.att.pendingTextAnchors = nil
 		for _, req := range queued {
@@ -394,7 +394,7 @@ func syncInlineAttachmentAnchors(
 	}
 	state.att.knownFileIDs = current
 
-	if len(added) > 0 && o.Attachments.InlineAnchors && len(state.att.pendingFileAnchors) > 0 {
+	if len(added) > 0 && o.attInlineAnchors && len(state.att.pendingFileAnchors) > 0 {
 		req := state.att.pendingFileAnchors[0]
 		state.att.pendingFileAnchors = state.att.pendingFileAnchors[1:]
 		insertStart, insertEnd := req.startRune, req.endRune
@@ -667,9 +667,15 @@ func removeBackingAttachmentsForDroppedAnchors(
 // editAttachmentAnchors removes matching attachment occurrences, writing replacement
 // at the first match. A nil match selects every attachment.
 func editAttachmentAnchors(s *State, match func(string) bool, replacement string) bool {
-	s.att.pendingTextAnchors = slices.DeleteFunc(s.att.pendingTextAnchors, func(req pendingTextAnchor) bool {
-		return match == nil || match(req.id)
-	})
+	n := 0
+	for _, req := range s.att.pendingTextAnchors {
+		if match != nil && !match(req.id) {
+			s.att.pendingTextAnchors[n] = req
+			n++
+		}
+	}
+	clear(s.att.pendingTextAnchors[n:])
+	s.att.pendingTextAnchors = s.att.pendingTextAnchors[:n]
 	if s.Text != s.ed.lastText {
 		s.reconcileRefsWithCaret(-1)
 	}

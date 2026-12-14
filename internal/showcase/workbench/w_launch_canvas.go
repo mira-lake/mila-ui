@@ -54,26 +54,28 @@ func (s *State) renderNewSessionView(locale string, canvasBg style.Color, reduce
 			if !ns.isChatMode() {
 				mode = threadpanel.LaunchModeCLI
 			}
-			threadpanel.LaunchCanvas(&f.launch, threadpanel.LaunchCanvasOptions{
-				Label: wbText(locale, "新建会话画布", "New session launch canvas"),
-				ActiveFunc: func() bool {
-					s.observeWorkspace()
-					return ns.form == f && ns.active
-				},
-				Mode:        mode,
-				ExitStyle:   backdrop.HexagonExitZoomFade,
-				MaxWidth:    threadpanel.LaunchCanvasDefaultMaxWidth,
-				Header:      func() { s.renderLaunchHeaderBar(f, locale, reduced) },
-				Composer:    func() { s.renderLaunchComposer(f, locale, reduced) },
-				Notice:      func() { s.renderLaunchContextBar(f, locale, reduced) },
-				Footer:      func() { s.renderLaunchNotice(f, locale, reduced) },
-				SessionView: func() { s.renderB1WorkspaceTabs(locale, canvasBg, reduced) },
-				OnTransitionEnd: func() {
-					if ns.form == f {
-						s.finishNewSessionTransition()
-					}
-				},
-			}).Key("wb-launch-canvas")
+			wbWithReduced(reduced, func() {
+				threadpanel.LaunchCanvas(&f.launch, threadpanel.LaunchCanvasOptions{
+					Label: wbProp(locale, "新建会话画布", "New session launch canvas"),
+					Active: func() bool {
+						s.observeWorkspace()
+						return ns.form == f && ns.active
+					},
+					Mode:        mode,
+					ExitStyle:   backdrop.HexagonExitZoomFade,
+					MaxWidth:    threadpanel.LaunchCanvasDefaultMaxWidth,
+					Header:      func() { s.renderLaunchHeaderBar(f, locale, reduced) },
+					Composer:    func() { s.renderLaunchComposer(f, locale, reduced) },
+					Notice:      func() { s.renderLaunchContextBar(f, locale, reduced) },
+					Footer:      func() { s.renderLaunchNotice(f, locale, reduced) },
+					SessionView: func() { s.renderB1WorkspaceTabs(locale, canvasBg, reduced) },
+					OnTransitionEnd: func() {
+						if ns.form == f {
+							s.finishNewSessionTransition()
+						}
+					},
+				}).Key("wb-launch-canvas")
+			}, style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
 		})
 	})
 }

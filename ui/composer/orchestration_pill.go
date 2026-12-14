@@ -9,6 +9,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -63,7 +64,7 @@ func (a orchBlockAccess) canReorder() bool {
 func renderOrchBlockPill(
 
 	state *State,
-	o Options,
+	o resolvedOptions,
 	blk composercore.TurnBlock,
 	visibleBlocks []composercore.TurnBlock,
 	blockIdx int,
@@ -104,7 +105,7 @@ func renderOrchBlockPill(
 	}
 
 	pill := ui.Row().Style(s.Width(pillW), s.Height(orchPillHeight), s.Padding(0, orchPillInset), s.Radius(tok.Radius.Control), s.Align(s.Center), s.NoShrink(true)).Role(ui.RoleGroup).Label(pillAccLabel)
-	if !o.Disabled {
+	if !o.disabled {
 		pill.Focusable()
 		if state.orch.orchFocusID == blk.ID {
 			c.Post(func() {
@@ -114,8 +115,8 @@ func renderOrchBlockPill(
 			})
 		}
 	}
-	canAct := !o.Disabled && !o.ReadOnly && !access.silentBatch && !access.callback
-	canReorder := !o.Disabled && !o.ReadOnly && access.canReorder()
+	canAct := !o.disabled && !o.readOnly && !access.silentBatch && !access.callback
+	canReorder := !o.disabled && !o.readOnly && access.canReorder()
 	if canReorder {
 		pill.Style(s.Cursor(s.CursorPointer))
 	}
@@ -254,7 +255,7 @@ func renderOrchBlockPill(
 				tray.Children(func() {
 					action := func(key string, icon *ui.SVG, label string, tone theme.Tone, onClick func()) {
 						actionCount++
-						renderOrchMicroAction(tok, key+keyPart(blk.ID), icon, label, tone, reduced, activeHint, onClick)
+						renderOrchMicroAction(state, blk.ID, tok, key+keyPart(blk.ID), icon, label, tone, reduced, activeHint, onClick)
 					}
 					if access.checkedOut {
 						action("cancel-", icons.CornerUpLeft(),
@@ -265,7 +266,7 @@ func renderOrchBlockPill(
 							})
 						return
 					}
-					if o.Orchestration.OnSteer != nil && o.Status != StatusSubmitting && !access.silentBatch {
+					if o.Orchestration.OnSteer != nil && o.status != StatusSubmitting && !access.silentBatch {
 						steerLabel, steerTone := "composerOrchSteer", tok.Status.Info
 						if isBarrier {
 							steerLabel, steerTone = "composerOrchSteerBarrier", tok.Status.Warning
@@ -508,7 +509,8 @@ func renderOrchPillContent(blk composercore.TurnBlock, turnIdx int, access orchB
 }
 
 func renderOrchMicroAction(
-
+	state *State,
+	blockID string,
 	tok theme.Tokens,
 	key string,
 	icon *ui.SVG,
@@ -536,7 +538,28 @@ func renderOrchMicroAction(
 	hot := s.Of(s.Background(neutralFace(tok, tone.SurfaceHover)), s.TextColor(tone.Text))
 	b.Style(s.TextColor(tok.Text.Muted), s.Hover(hot), s.Focused(hot), s.Pressed(hot))
 	oledControl(tok, b, false, false)
-	b.OnClick(onClick)
+	blocked := mount.GuardTargetRelease(b, nil, func() func() bool {
+		var qVer uint64
+		if state.queueChanges != nil {
+			qVer = state.queueChanges.Peek()
+		}
+		checkedOutID := state.CheckedOutBlockID()
+		exists := state.orch.orchestration.IndexOf(blockID) >= 0
+		return func() bool {
+			if state.canInteract == nil || !state.canInteract() || !exists {
+				return false
+			}
+			if state.queueChanges != nil && state.queueChanges.Peek() != qVer {
+				return false
+			}
+			return state.CheckedOutBlockID() == checkedOutID && state.orch.orchestration.IndexOf(blockID) >= 0
+		}
+	})
+	b.OnClick(func() {
+		if !blocked() && state.canInteract != nil && state.canInteract() {
+			onClick()
+		}
+	})
 }
 
 func paintOrchMergedStack(p *ui.Painter, r ui.Rect, stackFace, stackEdge s.Color, radius float32, black, rtl bool) {

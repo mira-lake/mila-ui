@@ -7,10 +7,12 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -34,151 +36,203 @@ type DiffViewState struct {
 
 	diffKey    diffViewKey
 	hasDiffKey bool
+	diffGen    uint64
 	bodyHandle ui.Element
 	lastBodyW  float32
 	lastBodyH  float32
 }
 
-// DiffViewOptions configures layout thresholds and metadata for DiffView.
-type DiffViewOptions struct {
-	// Snapshot reads the current document and its display options.
-	Snapshot func() (*ChangeFile, DiffViewOptions)
+func (s *DiffViewState) syncFile(file *ChangeFile, scopeKey string) bool {
+	if file == nil {
+		return false
+	}
+	key := diffViewKey{
+		scope: scopeKey,
+		diff:  makeChangesDiffKey(*file, false),
+	}
+	if !s.hasDiffKey || s.diffKey != key || s.Diff.Old == nil || s.Diff.New == nil {
+		oldBuf, newBuf := newDiffBuffers(file.OldText, file.NewText)
+		if lang := resolveCodeLanguage(file.Path, file.Language); lang != nil {
+			oldBuf.SetLanguage(lang)
+			newBuf.SetLanguage(lang)
+		}
+		s.Diff.Old = oldBuf
+		s.Diff.New = newBuf
+		s.Diff.Editable = false
+		s.Diff.SetScrollY(0)
+		s.diffKey = key
+		s.hasDiffKey = true
+		s.diffGen++
+		return true
+	}
+	return false
+}
 
+// DiffViewOptions configures layout thresholds and metadata for DiffView.
+// Configure reduced motion via theme.WithReducedMotion or motion.Adopt.
+type DiffViewOptions struct {
 	// ScopeKey optionally disambiguates snapshots of the same path across scopes
 	// (such as uncommitted vs a specific commit SHA).
 	ScopeKey string
 	// MissingPath is shown as secondary context when file is nil.
-	MissingPath string
+	MissingPath prop.Text
 	// SplitThreshold is the minimum body width in DIPs for side-by-side split
 	// layout (defaults to 720 when <= 0).
 	SplitThreshold float32
-	// ReduceMotion additionally disables optional transitions.
-	ReduceMotion bool
 }
 
 // DiffView renders a standalone workspace diff tab for a single ChangeFile:
 // a 36-DIP header showing file icon, path, and DiffStats above a frameless
 // DiffViewer that automatically switches between Split and Unified layouts.
-func DiffView(state *DiffViewState, file *ChangeFile, o DiffViewOptions) ui.Element {
+func DiffView(state *DiffViewState, file *ui.Signal[*ChangeFile], o DiffViewOptions) ui.Element {
 	if state == nil {
 		panic("threadpanel: DiffView requires a non-nil *DiffViewState")
 	}
-
-	root := panelFrame()
-	return root.Children(func() {
-		mountSnapshot(&state.panelUpdates, ui.Current().Size(), file, o, o.Snapshot, func(d *ChangeFile, options DiffViewOptions) { renderDiffView(state, d, options) }, func(file *ChangeFile, o DiffViewOptions) {
-			if file == nil {
-				return
-			}
-			key := diffViewKey{
-				scope: o.ScopeKey,
-				diff:  makeChangesDiffKey(*file, false),
-			}
-			if !state.hasDiffKey || state.diffKey != key || state.Diff.Old == nil || state.Diff.New == nil {
-				oldBuf := editor.NewBuffer(file.OldText)
-				newBuf := editor.NewBuffer(file.NewText)
-				if lang := resolveCodeLanguage(file.Path, file.Language); lang != nil {
-					oldBuf.SetLanguage(lang)
-					newBuf.SetLanguage(lang)
-				}
-				state.Diff.Old = oldBuf
-				state.Diff.New = newBuf
-				state.Diff.Editable = false
-				state.Diff.SetScrollY(0)
-				state.diffKey = key
-				state.hasDiffKey = true
-			}
-		})
-	})
-}
-
-func renderDiffView(state *DiffViewState, file *ChangeFile, o DiffViewOptions) ui.Element {
 	c := ui.Current()
-
-	tok := *theme.TokensOf().Peek()
-
-	if file == nil {
-		return ui.Column().Key("diff-view-missing").Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(theme.SpaceSection), s.Gap(theme.SpaceMicro)).Children(func() {
-			ui.Icon(icons.FileDiff()).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.TextColor(tok.Text.Muted)).AccessHidden(true)
-			ui.Text(panelText("threadPanelDiffNotFound", nil)).
-				Style(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Secondary))
-			if o.MissingPath != "" {
-				ui.Text(o.MissingPath).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-			}
-		})
-	}
+	tokens := theme.TokensOf()
 
 	splitMinW := o.SplitThreshold
 	if !isFinitePositive(splitMinW) {
 		splitMinW = diffViewDefaultSplitThreshold
 	}
-	palette := icons.NewFileTypePalette(tok, tok.Text.Muted)
 
-	return ui.Column().Key("diff-view").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-		ui.Row().Key("diff-view-bar").Style(s.Width(s.Fill), s.Height(fileViewSubHeaderHeight), s.NoShrink(true), s.MinWidth(0), s.Padding(0, theme.SpaceControl), s.Gap(theme.SpaceMicro), s.Align(s.Center), s.Background(tok.Surface.Subtle), s.BorderColor(seamColor(tok)), s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
-			palette.DrawFile(file.Path, theme.IconSmall, theme.Tint{})
-			ui.Text(file.Path).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Secondary), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0)).Tooltip(file.Path)
-			diffviewer.DiffStats(diffviewer.DiffCounts{
-				Added:   file.Added,
-				Deleted: file.Deleted,
+	readFile := func() *ChangeFile {
+		state.changes()
+		return readPtr(file)
+	}
+
+	state.syncFile(peekPtr(file), o.ScopeKey)
+	diffGenSig := ui.NewSignal(state.diffGen).OwnedWrite()
+	readers.WatchChange(func() any {
+		return struct {
+			f   *ChangeFile
+			rev uint64
+		}{readPtr(file), state.changes()}
+	}, func() {
+		if state.syncFile(peekPtr(file), o.ScopeKey) {
+			diffGenSig.Set(state.diffGen)
+		}
+	})
+
+	hasFile := ui.NewMemo(func() bool { return readFile() != nil })
+	readPath := func() string {
+		if f := readFile(); f != nil {
+			return f.Path
+		}
+		return ""
+	}
+	readCounts := func() diffviewer.DiffCounts {
+		if f := readFile(); f != nil {
+			return diffviewer.DiffCounts{
+				Added:   f.Added,
+				Deleted: f.Deleted,
 				Status:  diffviewer.StatsComplete,
-			}, diffviewer.DiffStatsOptions{
-				Variant:  diffviewer.StatsNumbers,
-				OmitZero: true,
-			}).Key("stats").Style(s.NoShrink(true))
-		})
-
-		body := ui.Column().Key("diff-view-body").Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)).Ref(&state.bodyHandle)
-		readers.WatchSnapshot(body.Size().Get, func(v, _ ui.Size) {
-			hChanged := isFinitePositive(v.Height) && math.Abs(float64(v.Height-state.lastBodyH)) > 0.5
-			wChanged := isFinitePositive(v.Width) && math.Abs(float64(v.Width-state.lastBodyW)) > 0.5
-			if hChanged || wChanged {
-				if isFinitePositive(v.Height) {
-					state.lastBodyH = v.Height
-				}
-				if isFinitePositive(v.Width) {
-					state.lastBodyW = v.Width
-				}
-				state.Refresh()
-			}
-		})
-
-		bodyH := state.bodyHandle.Bounds().H
-		bodyW := state.bodyHandle.Bounds().W
-		if !isFinitePositive(bodyH) {
-			bodyH = state.lastBodyH
-		}
-		if !isFinitePositive(bodyH) {
-			_, winH := c.Size().Peek().Width, c.Size().Peek().Height
-			if winH > 108 {
-				bodyH = winH - 108
-			} else {
-				bodyH = fileViewDefaultBodyH
 			}
 		}
-		if !isFinitePositive(bodyW) {
-			bodyW = state.lastBodyW
-		}
-		if !isFinitePositive(bodyW) {
-			bodyW, _ = c.Size().Peek().Width, c.Size().Peek().Height
-		}
-		if bodyW >= splitMinW {
-			state.Diff.Layout = editor.DiffSplit
-		} else {
-			state.Diff.Layout = editor.DiffUnified
-		}
-		reduced := motion.Reduced(o.ReduceMotion).Peek()
-		body.Children(func() {
-			withPanelReduced(reduced, func() {
-				diffviewer.DiffViewer(&state.Diff, diffviewer.Options{
-					Title:            prop.Str(file.Path),
-					Height:           max(fileViewMinBodyH, bodyH),
-					HideHeader:       true,
-					HideStatus:       true,
-					Frameless:        true,
-					ShowScopeContext: true,
-				}).Key("diff-viewer")
-			}, s.Width(s.Fill), s.MinWidth(0))
+		return diffviewer.DiffCounts{Status: diffviewer.StatsComplete}
+	}
+
+	root := panelFrame()
+	return root.Children(func() {
+		ui.Show(hasFile, func() {
+			ui.Column().Key("diff-view").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+				ui.Row().Key("diff-view-bar").Style(
+					s.Width(s.Fill),
+					s.Height(fileViewSubHeaderHeight),
+					s.NoShrink(true),
+					s.MinWidth(0),
+					s.Padding(0, theme.SpaceControl),
+					s.Gap(theme.SpaceMicro),
+					s.Align(s.Center),
+					paintutil.SurfaceSubtle(tokens),
+					seamBorderColor(tokens),
+					s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
+				).Children(func() {
+					mount.KeyedString(readPath, func(p string) {
+						icons.DrawFileType(p, theme.IconSmall, theme.Tint{})
+					})
+					ui.Text(readPath).Style(paintutil.SecondaryCaption(tokens), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0)).Tooltip(readPath)
+					diffviewer.DiffStats(readCounts, diffviewer.DiffStatsOptions{
+						Variant:  diffviewer.StatsNumbers,
+						OmitZero: true,
+					}).Key("stats").Style(s.NoShrink(true))
+				})
+
+				body := ui.Column().Key("diff-view-body").Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip)).Ref(&state.bodyHandle)
+				ui.OnCleanup(func() {
+					if state.bodyHandle == body {
+						state.bodyHandle = ui.Element{}
+					}
+				})
+
+				bodyWSig := ui.NewSignal(state.lastBodyW).OwnedWrite()
+				bodyHSig := ui.NewSignal(state.lastBodyH).OwnedWrite()
+				lastSize := ui.Size{Width: state.lastBodyW, Height: state.lastBodyH}
+				mount.WatchSize(body, &lastSize, func(wChanged, hChanged bool) {
+					if wChanged {
+						state.lastBodyW = lastSize.Width
+						bodyWSig.Set(lastSize.Width)
+					}
+					if hChanged {
+						state.lastBodyH = lastSize.Height
+						bodyHSig.Set(lastSize.Height)
+					}
+				})
+
+				resolveSize := func() (float32, float32) {
+					w := bodyWSig.Get()
+					h := bodyHSig.Get()
+					if !isFinitePositive(w) || !isFinitePositive(h) {
+						winSz := c.Size().Get()
+						if !isFinitePositive(w) {
+							w = winSz.Width
+						}
+						if !isFinitePositive(h) {
+							if winSz.Height > 108 {
+								h = winSz.Height - 108
+							} else {
+								h = fileViewDefaultBodyH
+							}
+						}
+					}
+					return w, max(fileViewMinBodyH, h)
+				}
+
+				body.Children(func() {
+					mount.KeyedUint64(func() uint64 {
+						w, h := resolveSize()
+						isSplit := uint64(0)
+						if w >= splitMinW {
+							isSplit = 1
+						}
+						hBits := uint64(math.Float32bits(h))
+						gen := diffGenSig.Get()
+						return (gen << 33) | (isSplit << 32) | hBits
+					}, func(key uint64) {
+						isSplit := (key>>32)&1 != 0
+						h := math.Float32frombits(uint32(key))
+						if isSplit {
+							state.Diff.Layout = editor.DiffSplit
+						} else {
+							state.Diff.Layout = editor.DiffUnified
+						}
+						diffviewer.DiffViewer(&state.Diff, diffviewer.Options{
+							Title:            readPath,
+							Height:           h,
+							HideHeader:       true,
+							HideStatus:       true,
+							Frameless:        true,
+							ShowScopeContext: true,
+						}).Key("diff-viewer").Style(s.Width(s.Fill), s.MinWidth(0))
+					})
+				})
+			})
+		}, func() {
+			ui.Column().Key("diff-view-missing").Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Padding(theme.SpaceSection), s.Gap(theme.SpaceMicro)).Children(func() {
+				ui.Icon(icons.FileDiff()).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), paintutil.MutedText(tokens)).AccessHidden(true)
+				ui.Text(i18n.Live(c, "threadPanelDiffNotFound")).Style(paintutil.SecondaryBody(tokens))
+				mount.OptionalText(o.MissingPath, paintutil.MutedCaption(tokens))
+			})
 		})
 	})
 }

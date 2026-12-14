@@ -117,8 +117,8 @@ func TestExecutionPickerAdversarialModelIDsKeepDistinctKeys(t *testing.T) {
 		ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(func() {
 
 			composer.ExecutionPicker(state, composer.ExecutionOptions{
-				Models:        models,
-				ModelID:       modelID,
+				Models:        modelsVal(models),
+				ModelID:       func() string { return modelID },
 				OnModelChange: func(id string) { modelID = id },
 			})
 		})

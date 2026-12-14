@@ -52,12 +52,14 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 					Children(func() {
 						ui.Icon(icons.Home()).Style(style.Width(15), style.Height(15), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
 						ui.Box().Style(style.Grow(1), style.Width(style.Fill), style.MinHeight(0)).Children(func() {
-							quotapool.Rail(&d.Rail, pools.Get, quotapool.RailOptions{
-								Width:           48,
-								PoolSize:        32,
-								VariantFunc:     d.variant,
-								HidePercentFunc: inverted(d.ShowPercent),
-								AlignBottom:     true,
+							ui.DynamicOn(d.railConfig, func(cfg quotaPoolRailConfig) {
+								quotapool.Rail(&d.Rail, pools.Get, quotapool.RailOptions{
+									Width:       48,
+									PoolSize:    32,
+									Variant:     cfg.variant,
+									HidePercent: cfg.hidePercent,
+									AlignBottom: true,
+								})
 							})
 						})
 						ui.Icon(icons.Settings()).Style(style.Width(15), style.Height(15), style.TextColor(style.Palette.TextMuted)).AccessHidden(true)
@@ -122,9 +124,11 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 				button.IconButton(quotaPoolCopy(locale, "NavTasks"), icons.ListChecks(), quietIcon)
 
 				ui.Box().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(80)).Children(func() {
-					o := d.options(locale)
-					o.Width, o.PoolSize = 52, 36
-					quotapool.Rail(&d.Rail, pools.Get, o)
+					ui.DynamicOn(d.railConfig, func(cfg quotaPoolRailConfig) {
+						o := d.options(locale, cfg)
+						o.Width, o.PoolSize = 52, 36
+						quotapool.Rail(&d.Rail, pools.Get, o)
+					})
 				})
 
 				ui.Box().Style(style.Width(24), style.Height(1), style.Background(style.Palette.Border.Alpha(0.5))).AccessHidden(true)

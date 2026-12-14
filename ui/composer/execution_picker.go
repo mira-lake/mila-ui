@@ -5,10 +5,10 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/slider"
@@ -26,50 +26,49 @@ const (
 // paired with an upward unified control panel combining provider filtering,
 // searchable model selection, the pluggable level slot (defaulting to the
 // 24-DIP reasoning effort slider + independent Fast switch), and single-click
-// permission selection.
-// StateFunc takes precedence over state. A nil effective state panics.
+// permission selection. A nil state panics. To switch owners, wrap
+// ExecutionPicker in ui.DynamicOn keyed by the active *ExecutionState.
 func ExecutionPicker(state *ExecutionState, o ExecutionOptions) ui.Element {
-	if state == nil && o.StateFunc == nil {
-		panic("composer: ExecutionPicker requires a non-nil *ExecutionState")
-	}
-	return mountExecution(state, o, true, 0)
-}
-
-func executionTrigger(state *ExecutionState, o ExecutionOptions, enabled func() bool) ui.Element {
-	c := ui.Current()
 	if state == nil {
 		panic("composer: ExecutionPicker requires a non-nil *ExecutionState")
 	}
-	if len(o.Models) == 0 && len(o.Permissions) == 0 {
+	return mountExecution(state, o, true, 0, nil)
+}
+
+func executionTrigger(eb *execBinding) {
+	c := eb.ctx
+	state := eb.state
+	if !eb.hasModels && !eb.hasPerms {
 		ui.Box().Hidden(true)
-		return ui.Element{}
+		return
 	}
 	tokens := theme.TokensOf()
-	read := o.OptionsFunc
 	open := state.open
 	hot := ui.NewSignal(false).OwnedWrite()
 	var trigger ui.Element
 	label := func() string {
-		o := read()
-		activeModel, hasModel := findExecutionModel(o.Models, o.ModelID)
-		activeEffort, hasEffort := findExecutionEffort(activeModel.SupportedEfforts, o.currentEffort())
-		activePerm, hasPerm := findExecutionPermission(o.Permissions, o.PermissionID)
-		activeSpeed := resolveExecutionSpeed(activeModel, o)
+		models := eb.models()
+		perms := eb.permissions()
+		activeModel, hasModel := findExecutionModel(models, eb.modelID())
+		activeEffort, hasEffort := findExecutionEffort(activeModel.SupportedEfforts, eb.effort())
+		activePerm, hasPerm := findExecutionPermission(perms, eb.permissionID())
+		fastLabel := eb.fastLabel()
+		activeSpeed := resolveExecutionSpeed(c, activeModel, eb.speed(), eb.fast(), fastLabel)
 		boosted := activeSpeed.Speed != slider.ReasoningSpeedStandard
 
 		speedLabel := ""
 		if boosted {
 			speedLabel = activeSpeed.Label
 			if speedLabel == "" {
-				speedLabel = executionSpeedLabel(activeSpeed.Speed, o.FastLabel)
+				speedLabel = executionSpeedLabel(c, activeSpeed.Speed, fastLabel)
 			}
 		}
-		return buildExecutionTooltip(activeModel, hasModel, activeEffort, hasEffort, speedLabel, activePerm, hasPerm)
+		if tip := buildExecutionTooltip(activeModel, hasModel, activeEffort, hasEffort, speedLabel, activePerm, hasPerm); tip != "" {
+			return tip
+		}
+		return i18n.TextFor(i18n.ResolveLocaleIn(c), "composerExecLabel", nil)
 	}
 	accLabel := ui.Untrack(label)
-	if accLabel == "" {
-		accLabel = i18n.Text("composerExecLabel", nil)
-	}
 	trigger = button.Button(accLabel, button.Options{
 		Style: button.Style{
 			Variant: button.Neutral,
@@ -78,15 +77,17 @@ func executionTrigger(state *ExecutionState, o ExecutionOptions, enabled func() 
 		},
 		Content: func() {
 			ui.Dynamic(func() {
-				o := read()
-				activeModel, hasModel := findExecutionModel(o.Models, o.ModelID)
-				activeEffort, hasEffort := findExecutionEffort(activeModel.SupportedEfforts, o.currentEffort())
-				activePerm, hasPerm := findExecutionPermission(o.Permissions, o.PermissionID)
-				activeSpeed := resolveExecutionSpeed(activeModel, o)
+				disabled := eb.disabled()
+				models := eb.models()
+				perms := eb.permissions()
+				activeModel, hasModel := findExecutionModel(models, eb.modelID())
+				activeEffort, hasEffort := findExecutionEffort(activeModel.SupportedEfforts, eb.effort())
+				activePerm, hasPerm := findExecutionPermission(perms, eb.permissionID())
+				activeSpeed := resolveExecutionSpeed(c, activeModel, eb.speed(), eb.fast(), eb.fastLabel())
 				boosted := activeSpeed.Speed != slider.ReasoningSpeedStandard
 				isUltra := hasEffort && activeEffort.Ultra
+				compact := eb.compactTrigger()
 				inner := ui.Row().Style(s.Align(s.Center), s.Gap(5))
-				disabled := o.Disabled
 				inner.Children(func() {
 					// Brand icon.
 					if hasModel && activeModel.Icon != nil {
@@ -102,7 +103,7 @@ func executionTrigger(state *ExecutionState, o ExecutionOptions, enabled func() 
 					}
 
 					// Model short label.
-					modelText := i18n.Text("composerExecSelectModel", nil)
+					modelText := i18n.TextFor(i18n.ResolveLocaleIn(c), "composerExecSelectModel", nil)
 					if hasModel {
 						modelText = activeModel.ShortLabel
 						if modelText == "" {
@@ -118,15 +119,14 @@ func executionTrigger(state *ExecutionState, o ExecutionOptions, enabled func() 
 					ui.Text(modelText).Style(s.FontWeight(500), s.SingleLine(true), s.Ellipsis("…"), s.MaxWidth(132), modelLabelStyle(tokens, disabled)).AccessHidden(true)
 
 					// Active effort tag (quiet, or soft violet on Ultra).
-					if hasEffort && !o.CompactTrigger {
+					if hasEffort && !compact {
 						effortText := activeEffort.ShortLabel
 						if effortText == "" {
 							effortText = activeEffort.Label
 						}
 						if effortText != "" {
 							ui.Text("·").Key("dot").Style(captionStyle(tokens), s.SingleLine(true)).AccessHidden(true)
-							ui.Text(effortText).Style(s.SingleLine(true), s.Dynamic(func() s.Attr {
-								tok := tokens.Get()
+							ui.Text(effortText).Style(s.SingleLine(true), theme.Style(func(tok *theme.Tokens) s.Attr {
 								if isUltra && !disabled {
 									return s.Of(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(tok.Accent.Purple.Text))
 								}
@@ -150,7 +150,7 @@ func executionTrigger(state *ExecutionState, o ExecutionOptions, enabled func() 
 					}
 
 					// Permission cue: subtle shield when elevated, or short text when requested.
-					if hasModel && hasPerm && (o.ShowPermissionInTrigger || activePerm.Tone == PermissionToneWarning || activePerm.Tone == PermissionToneDanger) {
+					if hasModel && hasPerm && (eb.o.ShowPermissionInTrigger || activePerm.Tone == PermissionToneWarning || activePerm.Tone == PermissionToneDanger) {
 						permColor := func() s.Color { return executionPermissionTone(*tokens.Get(), activePerm.Tone).Text }
 						permIcon := activePerm.Icon
 						if permIcon == nil {
@@ -158,7 +158,7 @@ func executionTrigger(state *ExecutionState, o ExecutionOptions, enabled func() 
 						}
 						ui.Row().Style(s.Align(s.Center), s.Gap(3), s.NoShrink(true)).Children(func() {
 							ui.Icon(permIcon).Style(s.Width(12), s.Height(12), s.TextColor(permColor), s.NoShrink(true)).AccessHidden(true)
-							if o.ShowPermissionInTrigger && !o.CompactTrigger {
+							if eb.o.ShowPermissionInTrigger && !compact {
 								pt := activePerm.ShortLabel
 								if pt == "" {
 									pt = activePerm.Label
@@ -182,7 +182,7 @@ func executionTrigger(state *ExecutionState, o ExecutionOptions, enabled func() 
 				})
 			})
 		},
-	}).Disabled(o.Disabled || c.WindowHidden().Peek()).Style(s.Height(execTriggerHeight)).
+	}).Disabled(c.WindowHidden().Get).Style(s.Height(execTriggerHeight)).
 		Style(s.Padding(0, 7, 0, 9)).
 		Style(s.Gap(5)).
 		HasPopup(ui.PopupDialog)
@@ -197,13 +197,13 @@ func executionTrigger(state *ExecutionState, o ExecutionOptions, enabled func() 
 
 	trigger.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
+		disabled := eb.disabled()
 		edge, bg := tok.Border.Control, tok.Surface.Base
-		if open.Get() && !o.Disabled {
+		if open.Get() && !disabled {
 			edge, bg = tok.Selection.Border, tok.Surface.Hover
-			o := read()
-			model, _ := findExecutionModel(o.Models, o.ModelID)
-			effort, _ := findExecutionEffort(model.SupportedEfforts, o.currentEffort())
-			activeSpeed := resolveExecutionSpeed(model, o)
+			model, _ := findExecutionModel(eb.models(), eb.modelID())
+			effort, _ := findExecutionEffort(model.SupportedEfforts, eb.effort())
+			activeSpeed := resolveExecutionSpeed(c, model, eb.speed(), eb.fast(), eb.fastLabel())
 			if effort.Ultra {
 				edge = tok.Accent.Purple.Border
 			} else if activeSpeed.Speed == slider.ReasoningSpeedUltrafast {
@@ -214,7 +214,7 @@ func executionTrigger(state *ExecutionState, o ExecutionOptions, enabled func() 
 	}))
 	trigger.OnHover(hot.Set)
 	toggle := func() {
-		if !enabled() {
+		if !eb.canInteract() {
 			return
 		}
 		if open.Peek() {
@@ -223,29 +223,29 @@ func executionTrigger(state *ExecutionState, o ExecutionOptions, enabled func() 
 		}
 		state.Query = ""
 		state.lastQuery = ""
-		state.highlightID = read().ModelID
+		state.highlightID = eb.peekModelID()
 		state.Open = true
 		open.Set(true)
 	}
-	trigger.OnClick(toggle)
+	mount.BindGuardedClick(trigger, func() bool { return eb.canInteract() }, toggle)
 	show := func() {
 		if !open.Peek() {
 			toggle()
 		}
 	}
 	trigger.OnShortcut(0, ui.KeyUp, show).OnShortcut(0, ui.KeyDown, show)
-	available := overlay.WatchAnchor(trigger, open, state.Close)
-	renderExecutionPopover(trigger, state, o, func() bool { return enabled() && open.Peek() && available() })
-	return trigger
+	available := overlay.WatchAnchor(trigger, open, func() { state.Close() })
+	eb.anchorAvailable = available
+	renderExecutionPopover(trigger, eb)
 }
 
-func renderExecutionPopover(trigger ui.Element, state *ExecutionState, o ExecutionOptions, guard func() bool) {
-	c := ui.Current()
-	placement := o.Placement
+func renderExecutionPopover(trigger ui.Element, eb *execBinding) {
+	c := eb.ctx
+	placement := eb.o.Placement
 	if placement == 0 {
 		placement = surface.PlacementAboveEnd
 	}
-	hasProviders := len(o.Providers) > 0
+	hasProviders := eb.hasProviders
 	defaultW := execPopoverWideWidth
 	narrowBreak := execPopoverNarrowBreak
 	if hasProviders {
@@ -257,7 +257,7 @@ func renderExecutionPopover(trigger ui.Element, state *ExecutionState, o Executi
 		return w > 0 && w < narrowBreak
 	})
 
-	surface.PopoverWith(trigger, state.open, surface.PopoverOptions{
+	surface.PopoverWith(trigger, eb.state.open, surface.PopoverOptions{
 		Placement: placement,
 		Width:     defaultW,
 		MaxHeight: 480,
@@ -277,21 +277,8 @@ func renderExecutionPopover(trigger ui.Element, state *ExecutionState, o Executi
 			}))
 		},
 	}, func() {
-		panel := o
-		panel.OptionsFunc = func() ExecutionOptions { return guardExecution(o.OptionsFunc(), guard) }
-		renderExecutionPanelContent(state, panel, narrow.Get, true)
+		renderExecutionPanelContent(eb, narrow.Get, true)
 	})
-}
-
-func guardExecutionAction[T any](guard func() bool, action func(T)) func(T) {
-	if action == nil {
-		return nil
-	}
-	return func(value T) {
-		if guard != nil && guard() {
-			action(value)
-		}
-	}
 }
 
 func buildExecutionTooltip(

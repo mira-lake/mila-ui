@@ -9,6 +9,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 )
 
@@ -27,16 +28,17 @@ func checkExecutionOptions(t *testing.T, tt *testkit.Harness, want ...string) {
 
 func TestExecutionCatalogMatchesEditedFields(t *testing.T) {
 	state := composer.ExecutionState{Query: "  ÉChO  "}
-	opts := composer.ExecutionOptions{
-		Models:    []composer.ExecutionModel{{ID: "base", Label: "Model"}},
-		Providers: []composer.ExecutionProvider{{ID: "empty", Label: "Empty"}},
-	}
+	models := []composer.ExecutionModel{{ID: "base", Label: "Model"}}
+	providers := []composer.ExecutionProvider{{ID: "empty", Label: "Empty"}}
 	rev := ui.NewSignal(0)
 	tt := newComposerTester(t, 700, 500, false, func() {
-		composer.ExecutionPanel(&state, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions { rev.Get(); return opts }}, 0)
+		composer.ExecutionPanel(&state, composer.ExecutionOptions{
+			Models:    func() []composer.ExecutionModel { rev.Get(); return models },
+			Providers: func() []composer.ExecutionProvider { rev.Get(); return providers },
+		}, 0)
 	})
 
-	m := &opts.Models[0]
+	m := &models[0]
 	for _, field := range []*string{&m.Label, &m.ShortLabel, &m.Provider, &m.ProviderID, &m.Meta, &m.ID} {
 		before := *field
 		*field = "Signal-écho"
@@ -66,8 +68,8 @@ func TestExecutionCatalogMatchesEditedFields(t *testing.T) {
 	rev.Set(rev.Peek() + 1)
 	tt.Frame()
 	checkExecutionOptions(t, tt, "Model AB")
-	opts.Models = append(opts.Models, composer.ExecutionModel{ID: "next", Label: "Second model"})
-	opts.Providers = nil
+	models = append(models, composer.ExecutionModel{ID: "next", Label: "Second model"})
+	providers = nil
 	state.Query = "b c"
 	rev.Set(rev.Peek() + 1)
 	tt.Frame()
@@ -88,48 +90,75 @@ func TestExecutionCatalogUsesCurrentOwners(t *testing.T) {
 			}
 			levelLabel := "First level"
 			panelLevelLabel := ""
-			opts := composer.ExecutionOptions{
-				Providers: []composer.ExecutionProvider{{ID: "east", Label: "East"}, {ID: "west", Label: "West"}},
-				Models: []composer.ExecutionModel{
-					{ID: "a", ProviderID: "east", Label: "Twin", Favorite: true, Meta: "8k ctx",
-						SupportedEfforts: []slider.ReasoningLevel{{ID: "low"}}},
-					{ID: "b", ProviderID: "west", Label: "TWIN", Meta: "16k context"},
-				},
-				ModelID: "a", OnModelChange: record("old model"), OnEffortChange: record("old level"),
-				OnToggleFavorite: record("old star"), ReduceMotion: true,
+			providers := []composer.ExecutionProvider{{ID: "east", Label: "East"}, {ID: "west", Label: "West"}}
+			models := []composer.ExecutionModel{
+				{ID: "a", ProviderID: "east", Label: "Twin", Favorite: true, Meta: "8k ctx",
+					SupportedEfforts: []slider.ReasoningLevel{{ID: "low"}}},
+				{ID: "b", ProviderID: "west", Label: "TWIN", Meta: "16k context"},
 			}
+			modelID := "a"
+			providerID := ""
+			onModel := record("old model")
+			onEffort := record("old level")
+			onStar := record("old star")
+			hasPanelLevel := true
 			rev := ui.NewSignal(0)
 			tt := newComposerTester(t, 740, 560, false, func() {
-				settings := composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
-					rev.Get()
-					frameOpts := opts
-					frameOpts.Models = slices.Clone(opts.Models)
-					for i := range frameOpts.Models {
-						if frameOpts.Models[i].ID == "a" && levelLabel != "" {
-							lbl := levelLabel
-							frameOpts.Models[i].RenderLevel = func(ctx composer.ExecutionLevelContext) {
-								ui.ButtonBase().Style(s.Width(100), s.Height(24)).Label(lbl).OnClick(func() {
-									ctx.OnSelect(ctx.Levels[0].ID)
-								})
+				withReducedMotion(func() {
+					var panelRenderer composer.ExecutionLevelRenderer
+					panelRenderer = func(ctx ui.Reader[*composer.ExecutionLevelContext]) {
+						ui.Dynamic(func() {
+							rev.Get()
+							lbl := panelLevelLabel
+							if lbl == "" {
+								return
 							}
-						}
-					}
-					if panelLevelLabel != "" {
-						lbl := panelLevelLabel
-						frameOpts.RenderLevel = func(ctx composer.ExecutionLevelContext) {
 							ui.ButtonBase().Style(s.Width(100), s.Height(24)).Label(lbl).OnClick(func() {
-								ctx.OnSelect(ctx.Levels[0].ID)
+								c := ctx.Peek()
+								c.OnSelect(c.Levels[0].ID)
 							})
-						}
+						})
 					}
-					return frameOpts
-				}}
-				if entry == "picker" {
-					composer.ExecutionPicker(&state, settings)
-				} else {
-					composer.ExecutionPanel(&state, settings, 0)
-				}
+					ui.DynamicOn(func() bool { rev.Get(); return hasPanelLevel }, func(usePanelLevel bool) {
+						settings := composer.ExecutionOptions{
+							Providers: func() []composer.ExecutionProvider { rev.Get(); return providers },
+							Models: func() []composer.ExecutionModel {
+								rev.Get()
+								out := slices.Clone(models)
+								for i := range out {
+									if out[i].ID == "a" && levelLabel != "" {
+										out[i].RenderLevel = func(ctx ui.Reader[*composer.ExecutionLevelContext]) {
+											ui.Dynamic(func() {
+												rev.Get()
+												lbl := levelLabel
+												ui.ButtonBase().Style(s.Width(100), s.Height(24)).Label(lbl).OnClick(func() {
+													c := ctx.Peek()
+													c.OnSelect(c.Levels[0].ID)
+												})
+											})
+										}
+									}
+								}
+								return out
+							},
+							ModelID:          func() string { rev.Get(); return modelID },
+							ProviderID:       func() string { rev.Get(); return providerID },
+							OnModelChange:    func(id string) { onModel(id) },
+							OnEffortChange:   func(id string) { onEffort(id) },
+							OnToggleFavorite: func(id string) { onStar(id) },
+						}
+						if usePanelLevel {
+							settings.RenderLevel = panelRenderer
+						}
+						if entry == "picker" {
+							composer.ExecutionPicker(&state, settings)
+						} else {
+							composer.ExecutionPanel(&state, settings, 0)
+						}
+					})
+				})
 			})
+			_ = prop.Str
 			if entry == "picker" {
 				click(t, tt, "Twin")
 			}
@@ -146,9 +175,9 @@ func TestExecutionCatalogUsesCurrentOwners(t *testing.T) {
 			describe("Twin", "East · 8k")
 			describe("TWIN", "West · 16k")
 
-			opts.Providers[0].Label = "East channel"
-			opts.Models[0].Disabled = true
-			opts.OnModelChange = record("model")
+			providers[0].Label = "East channel"
+			models[0].Disabled = true
+			onModel = record("model")
 			rev.Set(rev.Peek() + 1)
 			tt.Frame()
 			describe("Twin", "East channel · 8k")
@@ -156,14 +185,14 @@ func TestExecutionCatalogUsesCurrentOwners(t *testing.T) {
 			tt.Key(0, ui.KeyDown)
 			tt.Key(0, ui.KeyEnter)
 
-			opts.Models = slices.Clone(opts.Models)
-			slices.Reverse(opts.Models)
-			opts.Providers = slices.Clone(opts.Providers)
-			opts.Providers[1].Badge = "W2"
+			models = slices.Clone(models)
+			slices.Reverse(models)
+			providers = slices.Clone(providers)
+			providers[1].Badge = "W2"
 			levelLabel = "New level"
-			opts.Models[1].SupportedEfforts = []slider.ReasoningLevel{{ID: "high"}}
-			opts.OnEffortChange = record("level")
-			opts.OnToggleFavorite = record("star")
+			models[1].SupportedEfforts = []slider.ReasoningLevel{{ID: "high"}}
+			onEffort = record("level")
+			onStar = record("star")
 			rev.Set(rev.Peek() + 1)
 			tt.Frame()
 			checkExecutionOptions(t, tt, "TWIN", "Twin")
@@ -172,11 +201,11 @@ func TestExecutionCatalogUsesCurrentOwners(t *testing.T) {
 
 			levelLabel = ""
 			panelLevelLabel = "Panel level"
-			opts.Models[1].ProviderID = "west"
+			models[1].ProviderID = "west"
 			rev.Set(rev.Peek() + 1)
 			tt.Frame()
 			describe("Twin", "W2 · 8k")
-			opts.Providers[1].Badge = ""
+			providers[1].Badge = ""
 			rev.Set(rev.Peek() + 1)
 			tt.Frame()
 			describe("Twin", "8k")
@@ -185,7 +214,7 @@ func TestExecutionCatalogUsesCurrentOwners(t *testing.T) {
 
 			click(t, tt, "Favorites")
 			checkExecutionOptions(t, tt, "Twin")
-			opts.Models[0].Favorite, opts.Models[1].Favorite = true, false
+			models[0].Favorite, models[1].Favorite = true, false
 			rev.Set(rev.Peek() + 1)
 			tt.Frame()
 			checkExecutionOptions(t, tt, "TWIN")
@@ -196,11 +225,11 @@ func TestExecutionCatalogUsesCurrentOwners(t *testing.T) {
 			row = executionBounds(t, tt, ui.RoleListItem, "TWIN")
 			x, y := row.X+row.W/2, row.Y+row.H/2
 			tt.Press(ui.Point{X: x, Y: y}, 0)
-			opts.OnModelChange = record("latest model")
+			onModel = record("latest model")
 			rev.Set(rev.Peek() + 1)
 			tt.Release(ui.Point{X: x, Y: y})
 			tt.Press(ui.Point{X: x, Y: y}, 0)
-			opts.Models[0].ID = "replacement"
+			models[0].ID = "replacement"
 			rev.Set(rev.Peek() + 1)
 			tt.Frame()
 			tt.Release(ui.Point{X: x, Y: y})
@@ -211,11 +240,11 @@ func TestExecutionCatalogUsesCurrentOwners(t *testing.T) {
 
 			click(t, tt, "Search models…")
 			tt.Type("twin")
-			opts.Models = opts.Models[:1]
+			models = models[:1]
 			rev.Set(rev.Peek() + 1)
 			tt.Frame()
 			checkExecutionOptions(t, tt, "TWIN")
-			opts.Models = nil
+			models = nil
 			rev.Set(rev.Peek() + 1)
 			tt.Frame()
 			checkExecutionOptions(t, tt)
@@ -223,10 +252,10 @@ func TestExecutionCatalogUsesCurrentOwners(t *testing.T) {
 				t.Fatal("empty catalog kept the picker open")
 			}
 			state.Close()
-			opts.RenderLevel = nil
-			opts.Models = []composer.ExecutionModel{{ID: "c", Label: "New model", ProviderID: "new"}}
-			opts.Providers = []composer.ExecutionProvider{{ID: "new", Label: "New provider"}}
-			opts.ModelID, opts.ProviderID = "c", "new"
+			hasPanelLevel = false
+			models = []composer.ExecutionModel{{ID: "c", Label: "New model", ProviderID: "new"}}
+			providers = []composer.ExecutionProvider{{ID: "new", Label: "New provider"}}
+			modelID, providerID = "c", "new"
 			rev.Set(rev.Peek() + 1)
 			tt.SettleFrames(2)
 			if entry == "picker" {

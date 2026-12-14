@@ -73,10 +73,22 @@ func setupAttachments(t *testing.T, width, height int, configure func(*attachmen
 		rev := ui.NewSignal(0)
 		f.update = func() { rev.Set(rev.Peek() + 1) }
 		ui.Watch(rev.Get, func(_, _ int) { c.SetTheme(theme.Theme(f.dark)) })
-		composer.Composer(nil, composer.Options{StateFunc: func() *composer.State { rev.Get(); return f.state }, OptionsFunc: func() composer.Options {
+		structKey := func() struct {
+			st  *composer.State
+			dis bool
+		} {
 			rev.Get()
+			return struct {
+				st  *composer.State
+				dis bool
+			}{f.state, f.attachmentsDisabled}
+		}
+		ui.DynamicOn(structKey, func(_ struct {
+			st  *composer.State
+			dis bool
+		}) {
 			attOpts := composer.AttachmentOptions{
-				Enabled:                !f.attachmentsDisabled,
+				Enabled:                prop.Flag(!f.attachmentsDisabled),
 				Dropzone:               f.dzOpts,
 				LongPasteThreshold:     f.longChars,
 				LongPasteLineThreshold: f.longLines,
@@ -89,8 +101,8 @@ func setupAttachments(t *testing.T, width, height int, configure func(*attachmen
 				attOpts.ImageViewer = f.viewer
 			}
 
-			return composer.Options{
-				Status:      f.status,
+			composer.Composer(f.state, composer.Options{
+				Status:      func() composer.Status { rev.Get(); return f.status },
 				Attachments: attOpts,
 				Dock:        f.dock,
 				OnSubmit: func(ev composer.SubmitEvent) {
@@ -101,8 +113,9 @@ func setupAttachments(t *testing.T, width, height int, configure func(*attachmen
 				},
 				OnStop: func() {
 					f.stops++
-				}}
-		}})
+				},
+			})
+		})
 	}, float32(width), float32(height))
 	tt.SetLocale("en")
 	tt.Frame()
@@ -893,7 +906,7 @@ func TestHiddenQueueCheckoutWaitsForFilePreparation(t *testing.T) {
 		composer.Composer(state, composer.Options{
 			SubmitShortcut: composer.SubmitEnter,
 			Orchestration:  composer.OrchestrationOptions{Enabled: enabled},
-			Attachments:    composer.AttachmentOptions{Enabled: true, Files: files},
+			Attachments:    composer.AttachmentOptions{Enabled: prop.True, Files: files},
 			OnSubmit:       func(composer.SubmitEvent) { submits++ },
 		})
 	}, 720, 480)
@@ -946,7 +959,7 @@ func TestCheckoutRestoresFileOnlyDraft(t *testing.T) {
 			tt := newTester(t, func() {
 				composer.Composer(state, composer.Options{
 					Orchestration: composer.OrchestrationOptions{Enabled: true},
-					Attachments:   composer.AttachmentOptions{Enabled: true, Files: files},
+					Attachments:   composer.AttachmentOptions{Enabled: prop.True, Files: files},
 				})
 			}, 720, 480)
 			tt.Frame()
@@ -999,7 +1012,7 @@ func TestCheckoutReleasesFileOnlyStashWhenClearedOrClosed(t *testing.T) {
 			tt := newTester(t, func() {
 				composer.Composer(state, composer.Options{
 					Orchestration: composer.OrchestrationOptions{Enabled: true},
-					Attachments:   composer.AttachmentOptions{Enabled: true, Files: files},
+					Attachments:   composer.AttachmentOptions{Enabled: prop.True, Files: files},
 				})
 			}, 720, 480)
 			tt.Frame()
@@ -1043,7 +1056,7 @@ func TestCheckoutAttachmentCallbackSeesRestoredDraft(t *testing.T) {
 				composer.Composer(state, composer.Options{
 					Orchestration: composer.OrchestrationOptions{Enabled: true},
 					Attachments: composer.AttachmentOptions{
-						Enabled: true, Files: files,
+						Enabled: prop.True, Files: files,
 						OnAttachmentsChange: func() {
 							if onChange != nil {
 								onChange()
@@ -1102,13 +1115,9 @@ func TestAttachmentNoticeDismissRequiresAvailableComposer(t *testing.T) {
 			disabled := ui.NewSignal(true)
 			tt := newComposerTester(t, 760, 480, false, func() {
 				ui.Column().Style(style.Width(style.Fill)).Disabled(func() bool { return disabled.Get() && ancestor }).Children(func() {
-					composer.Composer(&state, composer.Options{OptionsFunc: func() composer.Options {
-						disabled.Get()
-						return composer.Options{
-							Disabled:    disabled.Get() && !ancestor,
-							Attachments: composer.AttachmentOptions{Enabled: true, Files: files},
-						}
-					}})
+					composer.Composer(&state, composer.Options{
+						Attachments: composer.AttachmentOptions{Enabled: prop.True, Files: files},
+					}).Disabled(func() bool { return disabled.Get() && !ancestor })
 				})
 			})
 			label := "Dismiss attachment notice"
@@ -1144,16 +1153,13 @@ func TestComposerUnavailableRetiresAttachmentPresentations(t *testing.T) {
 			var viewer imageviewer.State
 			unavailable := ui.NewSignal(false)
 			tt := newComposerTester(t, 880, 620, false, func() {
-				ui.Column().Style(style.Width(style.Fill)).Disabled(func() bool { return unavailable.Get() && mode == "disabled ancestor" }).
-					Hidden(func() bool { return unavailable.Get() && mode == "hidden route" }).Children(func() {
-					composer.Composer(&state, composer.Options{OptionsFunc: func() composer.Options {
-						unavailable.Get()
-						return composer.Options{
-							Disabled:     unavailable.Get() && mode == "disabled",
-							ReduceMotion: true,
-							Attachments:  composer.AttachmentOptions{Enabled: true, Files: files, ImageViewer: &viewer},
-						}
-					}})
+				withReducedMotion(func() {
+					ui.Column().Style(style.Width(style.Fill)).Disabled(func() bool { return unavailable.Get() && mode == "disabled ancestor" }).
+						Hidden(func() bool { return unavailable.Get() && mode == "hidden route" }).Children(func() {
+						composer.Composer(&state, composer.Options{
+							Attachments: composer.AttachmentOptions{Enabled: prop.True, Files: files, ImageViewer: &viewer},
+						}).Disabled(func() bool { return unavailable.Get() && mode == "disabled" })
+					})
 				})
 			})
 			setUnavailable := func(value bool) {
@@ -1212,17 +1218,16 @@ func TestSharedAttachmentViewerRespectsComposerOwnership(t *testing.T) {
 
 			secondEnabled, secondDisabled := ui.NewSignal(true), ui.NewSignal(false)
 			tt := newComposerTester(t, 880, 620, false, func() {
-				composer.Composer(&first, composer.Options{
-					ReduceMotion: true,
-					Attachments:  composer.AttachmentOptions{Enabled: true, Files: firstFiles, ImageViewer: &viewer},
+				withReducedMotion(func() {
+					composer.Composer(&first, composer.Options{
+						Attachments: composer.AttachmentOptions{Enabled: prop.True, Files: firstFiles, ImageViewer: &viewer},
+					})
+					ui.DynamicOn(secondEnabled.Get, func(enabled bool) {
+						composer.Composer(&second, composer.Options{
+							Attachments: composer.AttachmentOptions{Enabled: prop.Flag(enabled), Files: secondFiles, ImageViewer: &viewer},
+						}).Disabled(secondDisabled.Get)
+					})
 				})
-				composer.Composer(&second, composer.Options{OptionsFunc: func() composer.Options {
-					return composer.Options{
-						Disabled:     secondDisabled.Get(),
-						ReduceMotion: true,
-						Attachments:  composer.AttachmentOptions{Enabled: secondEnabled.Get(), Files: secondFiles, ImageViewer: &viewer},
-					}
-				}})
 			})
 			if _, ok := tt.Find("Inspect image second.png"); !ok {
 				t.Fatal("sibling attachment was not initially available")
@@ -1270,16 +1275,16 @@ func TestComposerRetiresCallbacksForReplacedFileSource(t *testing.T) {
 	var notifications, edits int
 	tt := newComposerTester(t, 740, 460, false, func() {
 		ui.Show(mounted.Get, func() {
-			composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options {
-				return composer.Options{Attachments: composer.AttachmentOptions{
-					Enabled: true, Files: source.Get(),
+			ui.DynamicOn(source.Get, func(files *dropzone.State) {
+				composer.Composer(state, composer.Options{Attachments: composer.AttachmentOptions{
+					Enabled: prop.True, Files: files,
 					Dropzone: dropzone.Options{
 						OnUpload: func(_ dropzone.Item, a dropzone.UploadAttempt) func() { attempts = append(attempts, a); return nil },
 						OnChange: func([]dropzone.ItemSummary) { notifications++ },
 					},
 					OnAttachmentsChange: func() { edits++ },
-				}}
-			}})
+				}})
+			})
 		})
 	})
 	a.AddCandidates([]dropzone.Candidate{{Name: "first.txt", Size: 10}})

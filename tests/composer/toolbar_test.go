@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -52,9 +53,9 @@ func TestComposerPlusMenuDisambiguatesHostActionIDs(t *testing.T) {
 	var selected []string
 	tt := newComposerTester(t, 680, 520, false, func() {
 		composer.Composer(state, composer.Options{Toolbar: composer.ToolbarOptions{
-			Actions: []composer.ToolbarAction{
+			Actions: actionsVal([]composer.ToolbarAction{
 				{ID: "x", Label: "First"}, {ID: "x", Label: "Second"}, {ID: "x-2", Label: "Third"},
-			},
+			}),
 			OnAction: func(id string) { selected = append(selected, id) },
 		}})
 	})
@@ -67,7 +68,7 @@ func TestComposerPlusMenuDisambiguatesHostActionIDs(t *testing.T) {
 
 func TestComposerPlusMenuAndPinToToolbar(t *testing.T) {
 	state := composer.NewState()
-	webEnabled := false
+	webEnabled := ui.NewSignal(false)
 	var actionsRun []string
 	var pinnedSnapshots [][]string
 	var planEvents []bool
@@ -75,40 +76,42 @@ func TestComposerPlusMenuAndPinToToolbar(t *testing.T) {
 	tt := newComposerTester(t, 760, 520, false, func() {
 		composer.Composer(state, composer.Options{
 			Toolbar: composer.ToolbarOptions{
-				Actions: []composer.ToolbarAction{
-					{
-						ID:       "add-files",
-						Label:    "Add files",
-						Icon:     icons.Paperclip(),
-						Pinnable: false,
-						Group:    "Attach",
-					},
-					{
-						ID:         "plan",
-						Label:      "Plan mode",
-						ShortLabel: "Plan",
-						Shortcut:   "Shift+Tab",
-						Icon:       icons.Compass(),
-						Toggle:     true,
-						Pinnable:   true,
-						IsPlanMode: true,
-						Group:      "Modes",
-					},
-					{
-						ID:         "web",
-						Label:      "Web search",
-						ShortLabel: "Web",
-						Icon:       icons.Globe(),
-						Toggle:     true,
-						Active:     webEnabled,
-						Pinnable:   true,
-						Group:      "Modes",
-					},
+				Actions: func() []composer.ToolbarAction {
+					return []composer.ToolbarAction{
+						{
+							ID:       "add-files",
+							Label:    "Add files",
+							Icon:     icons.Paperclip(),
+							Pinnable: false,
+							Group:    "Attach",
+						},
+						{
+							ID:         "plan",
+							Label:      "Plan mode",
+							ShortLabel: "Plan",
+							Shortcut:   "Shift+Tab",
+							Icon:       icons.Compass(),
+							Toggle:     true,
+							Pinnable:   true,
+							IsPlanMode: true,
+							Group:      "Modes",
+						},
+						{
+							ID:         "web",
+							Label:      "Web search",
+							ShortLabel: "Web",
+							Icon:       icons.Globe(),
+							Toggle:     true,
+							Active:     webEnabled.Get(),
+							Pinnable:   true,
+							Group:      "Modes",
+						},
+					}
 				},
 				OnAction: func(id string) {
 					actionsRun = append(actionsRun, id)
 					if id == "web" {
-						webEnabled = !webEnabled
+						webEnabled.Set(!webEnabled.Peek())
 					}
 				},
 				OnPinnedChange: func(pinned []string) {
@@ -183,7 +186,7 @@ func TestComposerPlusMenuAndPinToToolbar(t *testing.T) {
 
 	// Clicking pinned Web search toggles active state.
 	click(t, tt, "Web search")
-	if !webEnabled {
+	if !webEnabled.Peek() {
 		t.Fatal("expected Web search toggled on")
 	}
 
@@ -250,26 +253,21 @@ func TestComposerToolbarContextCapacity(t *testing.T) {
 
 func TestComposerToolbarReadOnlyAndDisabledStates(t *testing.T) {
 	state := composer.NewState()
-	readOnly := false
-	disabled := false
+	readOnly := ui.NewSignal(false)
+	disabled := ui.NewSignal(false)
 	ctxState := sampleComposerContextState()
 
-	rev := ui.NewSignal(0)
 	tt := newComposerTester(t, 760, 520, false, func() {
-		composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options {
-			rev.Get()
-			return composer.Options{
-				ReadOnly: readOnly,
-				Disabled: disabled,
-				Toolbar: composer.ToolbarOptions{
-					Actions: []composer.ToolbarAction{
-						{ID: "web", Label: "Web search", Icon: icons.Globe(), Toggle: true, Pinnable: true},
-					},
-					Context: composer.ContextOptions{State: ctxState},
-				},
-				OnSubmit: func(composer.SubmitEvent) {},
-			}
-		}})
+		composer.Composer(state, composer.Options{
+			ReadOnly: readOnly.Get,
+			Toolbar: composer.ToolbarOptions{
+				Actions: actionsVal([]composer.ToolbarAction{
+					{ID: "web", Label: "Web search", Icon: icons.Globe(), Toggle: true, Pinnable: true},
+				}),
+				Context: composer.ContextOptions{State: ctxState},
+			},
+			OnSubmit: func(composer.SubmitEvent) {},
+		}).Disabled(disabled)
 	})
 
 	// Open "+" menu, then switch to ReadOnly. The context ring stays available for inspection.
@@ -277,8 +275,7 @@ func TestComposerToolbarReadOnlyAndDisabledStates(t *testing.T) {
 	if _, ok := tt.Find("Web search"); !ok {
 		t.Fatal("expected + menu open")
 	}
-	readOnly = true
-	rev.Set(rev.Peek() + 1)
+	readOnly.Set(true)
 	tt.Frame()
 	if _, ok := tt.Find("Web search"); ok {
 		t.Fatal("ReadOnly should close + menu")
@@ -288,8 +285,7 @@ func TestComposerToolbarReadOnlyAndDisabledStates(t *testing.T) {
 		t.Fatal("ReadOnly should permit inspecting context capacity")
 	}
 
-	disabled = true
-	rev.Set(rev.Peek() + 1)
+	disabled.Set(true)
 	tt.Frame()
 	if ctxState.Open() {
 		t.Fatal("Disabled should close the context popover")
@@ -309,13 +305,13 @@ func TestComposerToolbarNarrowViewportAndZeroIdleFrames(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(8), s.Justify(s.End)).Children(func() {
 				composer.Composer(state, composer.Options{
 					Toolbar: composer.ToolbarOptions{
-						Actions: []composer.ToolbarAction{
+						Actions: actionsVal([]composer.ToolbarAction{
 							{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Icon: icons.Compass(), Toggle: true, Pinnable: true, IsPlanMode: true},
 							{ID: "web", Label: "Web search", ShortLabel: "Web", Icon: icons.Globe(), Toggle: true, Active: true, Pinnable: true},
-						},
+						}),
 						Execution: composer.ExecutionOptions{
-							ModelID: "row",
-							Models:  []composer.ExecutionModel{{ID: "row", Label: "Row long model name"}},
+							ModelID: prop.Str("row"),
+							Models:  modelsVal([]composer.ExecutionModel{{ID: "row", Label: "Row long model name"}}),
 						},
 						Context: composer.ContextOptions{State: ctxState},
 					},
@@ -353,9 +349,9 @@ func TestComposerPinnedPlanSyncsWithShiftTabAndSanitizesIDs(t *testing.T) {
 	tt := newComposerTester(t, 720, 480, false, func() {
 		composer.Composer(state, composer.Options{
 			Toolbar: composer.ToolbarOptions{
-				Actions: []composer.ToolbarAction{
+				Actions: actionsVal([]composer.ToolbarAction{
 					{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Shortcut: "Shift+Tab", Icon: icons.Compass(), Toggle: true, Pinnable: true, IsPlanMode: true},
-				},
+				}),
 			},
 			OnSubmit: func(composer.SubmitEvent) {},
 		})
@@ -384,7 +380,9 @@ func TestComposerReducedMotionSettlesContextRing(t *testing.T) {
 	state := composer.NewState()
 	capacity := sampleComposerContextState()
 	tt := newComposerTester(t, 820, 560, false, func() {
-		composer.Composer(state, composer.Options{ReduceMotion: true, Toolbar: composer.ToolbarOptions{Context: composer.ContextOptions{State: capacity}}})
+		withReducedMotion(func() {
+			composer.Composer(state, composer.Options{Toolbar: composer.ToolbarOptions{Context: composer.ContextOptions{State: capacity}}})
+		})
 	})
 	snap := capacity.Snapshot()
 	snap.Used.Amount = 16000
@@ -398,59 +396,57 @@ func TestComposerReducedMotionSettlesContextRing(t *testing.T) {
 	}
 }
 
-func TestComposerToolbarContextCompatZeroOwnedWritesAndClear(t *testing.T) {
+func TestComposerToolbarContextSnapshotZeroOwnedWritesAndClear(t *testing.T) {
 	for _, startActive := range []bool{true, false} {
-		name := "start-clean-toggle-compat"
+		name := "start-clean-toggle-snapshot"
 		if startActive {
-			name = "start-with-compat"
+			name = "start-with-snapshot"
 		}
 		t.Run(name, func(t *testing.T) {
 			state := composer.NewState()
 			shared := sampleComposerContextState()
-			compacting := ui.NewSignal(startActive)
-			var initBuf *meter.ContextAmount
-			if startActive {
-				initBuf = &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}
+			applySnapshot := func(active bool) {
+				snap := shared.Snapshot()
+				if active {
+					snap.Buffer = &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}
+					snap.Compaction = meter.ContextCompaction{Phase: meter.ContextCompactionRunning}
+				} else {
+					snap.Buffer = nil
+					snap.Compaction = meter.ContextCompaction{}
+				}
+				if !shared.Update(snap.Ref, snap) {
+					t.Fatal("ContextCapacityState.Update rejected")
+				}
 			}
-			bufSig := ui.NewSignal(initBuf)
-			rev := ui.NewSignal(0)
+			if startActive {
+				applySnapshot(true)
+			}
 
 			tt := newComposerTester(t, 820, 560, false, func() {
-				composer.Composer(state, composer.Options{
-					OptionsFunc: func() composer.Options {
-						_ = rev.Get()
-						return composer.Options{
-							ReduceMotion: true,
-							Toolbar: composer.ToolbarOptions{
-								Context: composer.ContextOptions{
-									State:        shared,
-									Compacting:   compacting.Get(),
-									Buffer:       bufSig.Get(),
-									ReserveLabel: "Reserve",
-									OnCompact:    func() {},
-								},
+				withReducedMotion(func() {
+					composer.Composer(state, composer.Options{
+						Toolbar: composer.ToolbarOptions{
+							Context: composer.ContextOptions{
+								State:        shared,
+								ReserveLabel: prop.Str("Reserve"),
+								OnCompact:    func() {},
 							},
-							OnSubmit: func(composer.SubmitEvent) {},
-						}
-					},
+						},
+						OnSubmit: func(composer.SubmitEvent) {},
+					})
 				})
 			})
 
 			if !startActive {
-				compacting.Set(true)
-				bufSig.Set(&meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"})
+				applySnapshot(true)
 				tt.Frame()
 			}
-			// Trigger an unrelated toolbar rebuild as well.
-			rev.Set(1)
+			// Trigger an unrelated state refresh as well.
+			state.Refresh()
 			tt.Frame()
 
 			if owned := tt.OwnedWrites(); len(owned) != 0 {
-				t.Fatalf("compat context options triggered OwnedWrites: %v", owned)
-			}
-			// Shared caller state must never be mutated by composer render/build.
-			if snap := shared.Snapshot(); snap.Buffer != nil || snap.Compaction.Phase != meter.ContextCompactionIdle {
-				t.Fatalf("shared ContextCapacityState was mutated: buf=%+v phase=%v", snap.Buffer, snap.Compaction.Phase)
+				t.Fatalf("context snapshot triggered OwnedWrites: %v", owned)
 			}
 
 			click(t, tt, "Context capacity 64%")
@@ -461,21 +457,17 @@ func TestComposerToolbarContextCompatZeroOwnedWritesAndClear(t *testing.T) {
 				t.Fatalf("expected compacting and reserve buffer rendered in popover, got texts=%v", tt.Texts())
 			}
 
-			// Clearing Compacting=false and Buffer=nil must clear both cleanly with zero OwnedWrites.
-			compacting.Set(false)
-			bufSig.Set(nil)
+			// Clearing compaction and buffer on the snapshot restores the idle view with zero OwnedWrites.
+			applySnapshot(false)
 			tt.Frame()
 			if owned := tt.OwnedWrites(); len(owned) != 0 {
-				t.Fatalf("clearing compat context options triggered OwnedWrites: %v", owned)
+				t.Fatalf("clearing context snapshot triggered OwnedWrites: %v", owned)
 			}
 			if tt.HasText("Summarizing…") || tt.HasText("Reserve, 16k") {
-				t.Fatalf("clearing Compacting=false and Buffer=nil left stale UI: %v", tt.Texts())
+				t.Fatalf("clearing snapshot left stale UI: %v", tt.Texts())
 			}
 			if !tt.HasText("Compact context") {
-				t.Fatalf("expected Compact context restored after clearing Compacting: %v", tt.Texts())
-			}
-			if snap := shared.Snapshot(); snap.Buffer != nil || snap.Compaction.Phase != meter.ContextCompactionIdle {
-				t.Fatalf("shared ContextCapacityState mutated after clear: buf=%+v phase=%v", snap.Buffer, snap.Compaction.Phase)
+				t.Fatalf("expected Compact context restored after clearing Compaction: %v", tt.Texts())
 			}
 		})
 	}

@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -57,7 +58,8 @@ func (s *SessionCanvasState) DismissTransient() {
 // In FullBleed mode (FullBleed == true), the outer ui.ScrollView is omitted so
 // custom-scrolling or terminal viewports fill the canvas directly while still
 // reserving right-side clearance for a docked CompanionPane and supporting the
-// companion overlay and LeftRail slot.
+// companion overlay and LeftRail slot. Configure reduced motion via
+// theme.WithReducedMotion or motion.Adopt.
 type SessionCanvasOptions struct {
 	Body              func()
 	BottomDock        func()
@@ -72,8 +74,7 @@ type SessionCanvasOptions struct {
 	LeftRailMinWidth  float32
 	LeftRailClearance float32
 	Companion         CompanionOptions
-	Label             string
-	ReduceMotion      bool
+	Label             prop.Text
 }
 
 // SessionCanvas renders a mechanism-agnostic primary session canvas hosting an
@@ -89,10 +90,7 @@ func SessionCanvas(state *SessionCanvasState, o SessionCanvasOptions) ui.Element
 		panic("threadpanel: SessionCanvas requires a non-nil *SessionCanvasState")
 	}
 
-	label := o.Label
-	if label == "" {
-		label = "Session canvas"
-	}
+	label := propTextOr(o.Label, "Session canvas")
 	maxW := o.MaxWidth
 	if maxW <= 0 {
 		maxW = SessionCanvasDefaultMaxWidth
@@ -132,7 +130,7 @@ func SessionCanvas(state *SessionCanvasState, o SessionCanvasOptions) ui.Element
 
 	root := ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
 		Role(ui.RoleRegion).Label(label)
-	mount.Bind(state, (*SessionCanvasState).DismissTransient)
+	mount.Bind(state, func(s *SessionCanvasState) { s.DismissTransient() })
 
 	size := root.Size()
 	viewport := ui.NewMemoFunc(func() *ui.Size {
@@ -140,18 +138,15 @@ func SessionCanvas(state *SessionCanvasState, o SessionCanvasOptions) ui.Element
 		if v.Width <= 0 || v.Height <= 0 {
 			v = c.Size().Get()
 		}
-		w, h := o.Companion.AvailableWidth, o.Companion.AvailableHeight
-		if o.Companion.AvailableWidthFunc != nil {
-			w = o.Companion.AvailableWidthFunc()
+		if o.Companion.AvailableWidth != nil {
+			if w := o.Companion.AvailableWidth(); w > 0 {
+				v.Width = w
+			}
 		}
-		if o.Companion.AvailableHeightFunc != nil {
-			h = o.Companion.AvailableHeightFunc()
-		}
-		if w > 0 {
-			v.Width = w
-		}
-		if h > 0 {
-			v.Height = h
+		if o.Companion.AvailableHeight != nil {
+			if h := o.Companion.AvailableHeight(); h > 0 {
+				v.Height = h
+			}
 		}
 		return &v
 	}, func(a, b *ui.Size) bool { return *a == *b })
@@ -205,6 +200,11 @@ func SessionCanvas(state *SessionCanvasState, o SessionCanvasOptions) ui.Element
 						TrackScroll(scrollState(&state.Scroll)).Ref(&state.track).
 						Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).
 						ScrollbarInsets(style.Pad(4, 0, 4, 0))
+					ui.OnCleanup(func() {
+						if state.track == scrollEl {
+							state.track = ui.Element{}
+						}
+					})
 					if o.BottomDock != nil {
 						scroll := state.Scroll
 						fade := ui.Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Size(style.Fill), style.ZIndex(2)).IgnoreInput(true).AccessHidden(true).Draw(func(pt *ui.Painter, r ui.Rect) {
@@ -230,6 +230,7 @@ func SessionCanvas(state *SessionCanvasState, o SessionCanvasOptions) ui.Element
 								End:   0.92,
 							}, 0)
 						})
+						paintutil.ObserveTheme(fade)
 						ui.Watch(func() bool { return scroll.MaxY() > 2 && scroll.Y() < scroll.MaxY()-2 }, func(bool, bool) { fade.Repaint() })
 					}
 					scrollEl.Children(func() {
@@ -272,12 +273,8 @@ func SessionCanvas(state *SessionCanvasState, o SessionCanvasOptions) ui.Element
 		if hasCompanion {
 			compOpts := o.Companion
 			compOpts.Prefs = prefs
-			compOpts.AvailableWidthFunc = func() float32 { return viewport.Get().Width }
-			compOpts.AvailableHeightFunc = func() float32 { return viewport.Get().Height }
-
-			if o.ReduceMotion {
-				compOpts.ReduceMotion = true
-			}
+			compOpts.AvailableWidth = func() float32 { return viewport.Get().Width }
+			compOpts.AvailableHeight = func() float32 { return viewport.Get().Height }
 			CompanionPane(&state.Companion, compOpts).Key("session-canvas-companion")
 		}
 	})

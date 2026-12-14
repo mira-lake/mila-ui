@@ -19,9 +19,10 @@ type sessionVoice struct {
 }
 
 func (s *sessionViewState) voiceOptions(current func() bool) composer.VoiceOptions {
-	v := *s.voice.Get()
 	return composer.VoiceOptions{
-		Enabled: true, Phase: v.phase, Elapsed: v.elapsed,
+		Enabled: true,
+		Phase:   func() recorder.Phase { return s.voice.Get().phase },
+		Elapsed: func() time.Duration { return s.voice.Get().elapsed },
 		OnStart: func() {
 			if current() && s.voice.Peek().phase == recorder.Idle {
 				s.voice.Set(&sessionVoice{
@@ -33,7 +34,8 @@ func (s *sessionViewState) voiceOptions(current func() bool) composer.VoiceOptio
 			}
 		},
 		OnConfirm: func() {
-			if !current() || v.phase != recorder.Recording || *s.voice.Peek() != v {
+			v := *s.voice.Peek()
+			if !current() || v.phase != recorder.Recording {
 				return
 			}
 			now := ui.Current().Now()
@@ -44,7 +46,7 @@ func (s *sessionViewState) voiceOptions(current func() bool) composer.VoiceOptio
 			s.voice.Set(new(next))
 		},
 		OnCancel: func() {
-			if current() && *s.voice.Peek() == v {
+			if current() && s.voice.Peek().phase != recorder.Idle {
 				s.voice.Set(&sessionVoice{})
 			}
 		},

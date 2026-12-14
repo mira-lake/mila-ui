@@ -184,7 +184,7 @@ func TestCollaborationNilStatePanics(t *testing.T) {
 	}()
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		threadpanel.CollaborationPanel(nil, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{})
+		threadpanel.CollaborationPanel(nil, ui.NewSignal(&threadpanel.CollaborationData{}), threadpanel.CollaborationOptions{})
 	}, 360, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 }
@@ -196,10 +196,9 @@ func TestCollaborationDefaultFilterAndCompletedSection(t *testing.T) {
 	var opened []string
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.CollaborationPanel(&state, data, threadpanel.CollaborationOptions{
-			Prefs:        &prefs,
-			ReduceMotion: true,
-			OnOpen:       func(id string) { opened = append(opened, id) },
+		threadpanel.CollaborationPanel(&state, ui.NewSignal(&data), threadpanel.CollaborationOptions{
+			Prefs:  &prefs,
+			OnOpen: func(id string) { opened = append(opened, id) },
 		})
 	}, 380, 720, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
@@ -312,9 +311,7 @@ func TestCollaborationRelationAndSubscriptionBoundaries(t *testing.T) {
 
 			tt := panelTester(t, func() {
 				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-				threadpanel.CollaborationPanel(&state, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
-					return data, threadpanel.CollaborationOptions{Prefs: &prefs, ReduceMotion: true}
-				}})
+				threadpanel.CollaborationPanel(&state, ui.NewSignal(&data), threadpanel.CollaborationOptions{Prefs: &prefs})
 			}, 440, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale(tc.locale)
 			tt.Frame()
@@ -512,9 +509,7 @@ func TestCollaborationRelationAndSubscriptionBoundaries(t *testing.T) {
 	}
 	emptySecTT := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		threadpanel.CollaborationPanel(&emptySecState, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
-			return onlyContext, threadpanel.CollaborationOptions{ReduceMotion: true}
-		}})
+		threadpanel.CollaborationPanel(&emptySecState, ui.NewSignal(&onlyContext), threadpanel.CollaborationOptions{})
 	}, 360, 320, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	emptySecTT.SetLocale("en")
 	emptySecTT.Frame()
@@ -632,7 +627,7 @@ func TestCollaborationCollapsedStatusPriorityBubbling(t *testing.T) {
 			tt := panelTester(t, func() {
 				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 				wantStatusText = status.SessionStatusText(tc.wantTone)
-				threadpanel.CollaborationPanel(&state, data, threadpanel.CollaborationOptions{ReduceMotion: true})
+				threadpanel.CollaborationPanel(&state, ui.NewSignal(&data), threadpanel.CollaborationOptions{})
 			}, 380, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			tt.SetLocale("en")
 			tt.Frame()
@@ -666,7 +661,7 @@ func TestCollaborationCollapsedStatusPriorityBubbling(t *testing.T) {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		idleText = status.SessionStatusText(status.SessionIdle)
 		waitText = status.SessionStatusText(status.SessionWaiting)
-		threadpanel.CollaborationPanel(&state, data, threadpanel.CollaborationOptions{ReduceMotion: true})
+		threadpanel.CollaborationPanel(&state, ui.NewSignal(&data), threadpanel.CollaborationOptions{})
 	}, 380, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -698,12 +693,11 @@ func TestCollaborationHoverOrderHold(t *testing.T) {
 	}
 
 	var waitText string
+	dataSig := ui.NewSignal(&data)
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		waitText = status.SessionStatusText(status.SessionWaiting)
-		threadpanel.CollaborationPanel(&state, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
-			return data, threadpanel.CollaborationOptions{ReduceMotion: true}
-		}})
+		threadpanel.CollaborationPanel(&state, dataSig, threadpanel.CollaborationOptions{})
 	}, 380, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -791,24 +785,24 @@ func TestCollaborationGranularStopAndOpenCallbacks(t *testing.T) {
 	var opened, openedTab, stopped []string
 	var toggled []string
 	withStop := ui.NewSignal(true)
+	dataSig := ui.NewSignal(&data)
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		opts := threadpanel.CollaborationOptions{
-			Prefs:        &prefs,
-			ReduceMotion: true,
-			OnOpen:       func(id string) { opened = append(opened, id) },
-			OnOpenInTab:  func(id string) { openedTab = append(openedTab, id) },
+			Prefs:       &prefs,
+			OnOpen:      func(id string) { opened = append(opened, id) },
+			OnOpenInTab: func(id string) { openedTab = append(openedTab, id) },
 			OnToggleSubscription: func(id string, sub bool) {
 				toggled = append(toggled, fmt.Sprintf("%s=%t", id, sub))
 			},
 		}
-		threadpanel.CollaborationPanel(&state, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
+		ui.DynamicOn(withStop.Get, func(on bool) {
 			live := opts
-			if withStop.Get() {
+			if on {
 				live.OnStop = func(id string) { stopped = append(stopped, id) }
 			}
-			return data, live
-		}})
+			threadpanel.CollaborationPanel(&state, dataSig, live)
+		})
 	}, 420, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -1098,7 +1092,7 @@ func TestCollaborationElapsedConsistencyAndRuntimeColumnAlignment(t *testing.T) 
 
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		threadpanel.CollaborationPanel(&state, data, threadpanel.CollaborationOptions{Prefs: &prefs, ReduceMotion: true})
+		threadpanel.CollaborationPanel(&state, ui.NewSignal(&data), threadpanel.CollaborationOptions{Prefs: &prefs})
 	}, 420, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -1195,9 +1189,7 @@ func TestCollaborationSearchFilterAndEscapeRestore(t *testing.T) {
 
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		threadpanel.CollaborationPanel(&state, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
-			return data, threadpanel.CollaborationOptions{ReduceMotion: true}
-		}})
+		threadpanel.CollaborationPanel(&state, ui.NewSignal(&data), threadpanel.CollaborationOptions{})
 	}, 400, 720, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -1310,7 +1302,7 @@ func TestCollaborationThemesStaticRestAndUnmountCleanup(t *testing.T) {
 				tt := panelTester(t, func() {
 					builds++
 					theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: mode}))
-					threadpanel.CollaborationPanel(&state, staticData, threadpanel.CollaborationOptions{
+					threadpanel.CollaborationPanel(&state, ui.NewSignal(&staticData), threadpanel.CollaborationOptions{
 						Actions: func() {
 							button.Button("Refresh", button.Options{
 								Style: button.Style{Variant: button.Quiet, Size: button.Compact},
@@ -1344,7 +1336,7 @@ func TestCollaborationThemesStaticRestAndUnmountCleanup(t *testing.T) {
 	var emptyState threadpanel.CollaborationState
 	emptyTT := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		threadpanel.CollaborationPanel(&emptyState, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{ReduceMotion: true})
+		threadpanel.CollaborationPanel(&emptyState, ui.NewSignal(&threadpanel.CollaborationData{}), threadpanel.CollaborationOptions{})
 	}, 360, 400, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	emptyTT.SetLocale("en")
 	emptyTT.Frame()
@@ -1382,19 +1374,22 @@ func TestCollaborationThemesStaticRestAndUnmountCleanup(t *testing.T) {
 	mountState.Query = "waiting"
 	exp := true
 	mountState.Expanded = map[string]*bool{"w1": &exp}
-	mounted := true
+	mounted := ui.NewSignal(true)
+	staticSig := ui.NewSignal(&staticData)
 	mountTT := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		if mounted {
-			threadpanel.CollaborationPanel(&mountState, staticData, threadpanel.CollaborationOptions{Prefs: &mountPrefs, ReduceMotion: true}).Key("panel")
-		} else {
-			ui.Box().Key("placeholder").Style(s.Width(s.Fill), s.Height(s.Fill))
-		}
+		ui.DynamicOn(mounted.Get, func(on bool) {
+			if on {
+				threadpanel.CollaborationPanel(&mountState, staticSig, threadpanel.CollaborationOptions{Prefs: &mountPrefs}).Key("panel")
+			} else {
+				ui.Box().Key("placeholder").Style(s.Width(s.Fill), s.Height(s.Fill))
+			}
+		})
 	}, 360, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	mountTT.SetLocale("en")
 	mountTT.Frame()
 
-	mounted = false
+	mounted.Set(false)
 	mountTT.Frame()
 	if mountState.SearchOpen || mountState.Query != "" {
 		t.Fatalf("expected unmount to reset transient search state, got SearchOpen=%v Query=%q",
@@ -1419,14 +1414,12 @@ func TestCollaborationStopHoldCancelledOnCurrentIDSwitch(t *testing.T) {
 		},
 	}
 
+	dataSig := ui.NewSignal(&data)
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.CollaborationPanel(&state, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
-			return data, threadpanel.CollaborationOptions{
-				ReduceMotion: true,
-				OnStop:       func(id string) { stopped = append(stopped, id) },
-			}
-		}})
+		threadpanel.CollaborationPanel(&state, dataSig, threadpanel.CollaborationOptions{
+			OnStop: func(id string) { stopped = append(stopped, id) },
+		})
 	}, 400, 420, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -1501,8 +1494,7 @@ func TestCollaborationAnonymousRowsSuppressCallbacksAndActions(t *testing.T) {
 
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.CollaborationPanel(&state, data, threadpanel.CollaborationOptions{
-			ReduceMotion:         true,
+		threadpanel.CollaborationPanel(&state, ui.NewSignal(&data), threadpanel.CollaborationOptions{
 			OnOpen:               func(id string) { opened = append(opened, id) },
 			OnOpenInTab:          func(id string) { openedTab = append(openedTab, id) },
 			OnToggleSubscription: func(id string, sub bool) { toggled = append(toggled, fmt.Sprintf("%s:%v", id, sub)) },
@@ -1625,7 +1617,7 @@ func TestCollaborationSessionListLayoutProviderIconAndRightStatusDot(t *testing.
 		unreadLabel = status.SessionStatusText(status.SessionUnread)
 		waitLabel = status.SessionStatusText(status.SessionWaiting)
 		errLabel = status.SessionStatusText(status.SessionError)
-		threadpanel.CollaborationPanel(&state, data, threadpanel.CollaborationOptions{Prefs: &prefs, ReduceMotion: true})
+		threadpanel.CollaborationPanel(&state, ui.NewSignal(&data), threadpanel.CollaborationOptions{Prefs: &prefs})
 	}, 440, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -1773,15 +1765,12 @@ func TestCollaborationHeaderCountsSiblingWatchAndRuntimeTagToggle(t *testing.T) 
 
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.CollaborationPanel(&state, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
-			return data, threadpanel.CollaborationOptions{
-				Prefs:        &prefs,
-				ReduceMotion: true,
-				OnToggleSubscription: func(id string, sub bool) {
-					toggled = append(toggled, fmt.Sprintf("%s=%t", id, sub))
-				},
-			}
-		}})
+		threadpanel.CollaborationPanel(&state, ui.NewSignal(&data), threadpanel.CollaborationOptions{
+			Prefs: &prefs,
+			OnToggleSubscription: func(id string, sub bool) {
+				toggled = append(toggled, fmt.Sprintf("%s=%t", id, sub))
+			},
+		})
 	}, 460, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
@@ -1975,9 +1964,8 @@ func TestCollaborationSlowHoverCardAndCloseDismissal(t *testing.T) {
 				ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 					ui.Box().Key("left-space").Style(s.Grow(1), s.Height(s.Fill))
 					ui.Box().Key("panel-slot").Style(s.Width(380), s.Height(s.Fill)).Children(func() {
-						threadpanel.CollaborationPanel(&state, data, threadpanel.CollaborationOptions{
-							Prefs:        &prefs,
-							ReduceMotion: true,
+						threadpanel.CollaborationPanel(&state, ui.NewSignal(&data), threadpanel.CollaborationOptions{
+							Prefs: &prefs,
 						})
 					})
 				})
@@ -2080,7 +2068,7 @@ func TestCollaborationAndOverviewCollapseTransitions(t *testing.T) {
 
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		threadpanel.CollaborationPanel(&collabState, collabData, threadpanel.CollaborationOptions{Prefs: &collabPrefs})
+		threadpanel.CollaborationPanel(&collabState, ui.NewSignal(&collabData), threadpanel.CollaborationOptions{Prefs: &collabPrefs})
 	}, 400, 520, ui.TesterOptions{})
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
@@ -2156,9 +2144,8 @@ func TestCollaborationAndOverviewCollapseTransitions(t *testing.T) {
 	fitData := threadpanel.CollaborationData{Members: fitMembers, CurrentID: "cur", Now: now}
 	fitTT := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-		threadpanel.CollaborationPanel(&fitState, fitData, threadpanel.CollaborationOptions{
-			FitViewport:  true,
-			ReduceMotion: true,
+		threadpanel.CollaborationPanel(&fitState, ui.NewSignal(&fitData), threadpanel.CollaborationOptions{
+			FitViewport: true,
 		})
 	}, 360, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	fitTT.SetLocale("en")
@@ -2273,9 +2260,8 @@ func TestCollaborationAnonymousKeyNamespacesAndDuplicateTitles(t *testing.T) {
 		}
 		ztt := panelTester(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			threadpanel.CollaborationPanel(&zeroState, zeroData, threadpanel.CollaborationOptions{
-				OnOpen:       func(id string) { zeroOpened = append(zeroOpened, id) },
-				ReduceMotion: true,
+			threadpanel.CollaborationPanel(&zeroState, ui.NewSignal(&zeroData), threadpanel.CollaborationOptions{
+				OnOpen: func(id string) { zeroOpened = append(zeroOpened, id) },
 			})
 		}, 380, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		ztt.SetLocale("en")
@@ -2303,14 +2289,15 @@ func TestCollaborationAnonymousKeyNamespacesAndDuplicateTitles(t *testing.T) {
 		}
 	})
 
+	initData := makeData()
+	dataSig := ui.NewSignal(&initData)
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Box().Key("left").Style(s.Grow(1), s.Height(s.Fill))
 			ui.Box().Key("panel").Style(s.Width(380), s.Height(s.Fill)).Children(func() {
-				threadpanel.CollaborationPanel(&state, makeData(), threadpanel.CollaborationOptions{
-					OnOpen:       func(id string) { opened = append(opened, id) },
-					ReduceMotion: true,
+				threadpanel.CollaborationPanel(&state, dataSig, threadpanel.CollaborationOptions{
+					OnOpen: func(id string) { opened = append(opened, id) },
 				})
 			})
 		})
@@ -2348,6 +2335,8 @@ func TestCollaborationAnonymousKeyNamespacesAndDuplicateTitles(t *testing.T) {
 	}
 
 	includeLeading = false
+	nextData := makeData()
+	dataSig.Set(&nextData)
 	tt.Frame()
 	tt.Frame()
 	// Deleting leading item shifts anonymous index without colliding with real anon-0 or idx-0.
@@ -2417,18 +2406,16 @@ func TestCollaborationCurrentIDSwitchCancelsHoverCard(t *testing.T) {
 		},
 	}
 	activeData := snapA
+	activeSig := ui.NewSignal(&activeData)
 
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Box().Key("left").Style(s.Grow(1), s.Height(s.Fill))
 			ui.Box().Key("panel").Style(s.Width(380), s.Height(s.Fill)).Children(func() {
-				threadpanel.CollaborationPanel(&state, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
-					return activeData, threadpanel.CollaborationOptions{
-						Prefs:        &prefs,
-						ReduceMotion: true,
-					}
-				}})
+				threadpanel.CollaborationPanel(&state, activeSig, threadpanel.CollaborationOptions{
+					Prefs: &prefs,
+				})
 			})
 		})
 	}, 860, 620, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})

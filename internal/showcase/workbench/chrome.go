@@ -29,14 +29,15 @@ func (s *State) renderRestoreEnvFooterButton(locale string, reduced bool) {
 		s.observeWorkspace()
 		return s.hideSessionEnvFooter
 	}, func() {
-		threadpanel.SessionEnvRestoreButton(threadpanel.SessionEnvRestoreOptions{
-			Label:        wbText(locale, "显示底部环境条", "Show environment bar"),
-			ReduceMotion: reduced,
-			OnRestore: func() {
-				s.hideSessionEnvFooter = false
-				s.workspaceChanged()
-			},
-		}).Key("wb-show-env-footer")
+		wbWithReduced(reduced, func() {
+			threadpanel.SessionEnvRestoreButton(threadpanel.SessionEnvRestoreOptions{
+				Label: wbProp(locale, "显示底部环境条", "Show environment bar"),
+				OnRestore: func() {
+					s.hideSessionEnvFooter = false
+					s.workspaceChanged()
+				},
+			}).Key("wb-show-env-footer")
+		})
 	})
 }
 

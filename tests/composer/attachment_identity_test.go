@@ -7,6 +7,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestGeneratedAttachmentIDsShareTheDraftNamespace(t *testing.T) {
@@ -18,7 +19,7 @@ func TestGeneratedAttachmentIDsShareTheDraftNamespace(t *testing.T) {
 			t.Cleanup(files.Close)
 			files.Replace([]dropzone.Item{{ID: prefix + "1", Name: "notes.txt"}})
 			newComposerTester(t, 720, 480, false, func() {
-				composer.Composer(&s, composer.Options{Attachments: composer.AttachmentOptions{Enabled: true, Files: files, InlineAnchors: true}})
+				composer.Composer(&s, composer.Options{Attachments: composer.AttachmentOptions{Enabled: prop.True, Files: files, InlineAnchors: prop.True}})
 			})
 			s.QueueAttachmentAnchor(prefix+"2", "file", "pending")
 			s.InsertAttachmentAnchor(prefix+"3", "file", "anchor", "[Bound]", "Bound", -1, -1)

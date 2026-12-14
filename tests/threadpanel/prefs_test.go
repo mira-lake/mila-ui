@@ -212,17 +212,16 @@ func TestAllPrefsJSONRoundTripAndHumanReadableEnums(t *testing.T) {
 func TestCompanionPrefsOnPrefsChangeDeliversClonedSnapshots(t *testing.T) {
 	var state threadpanel.CompanionState
 	var prefs threadpanel.CompanionPrefs
-	envOpen, collabOpen := false, false
+	envOpen, collabOpen := ui.NewSignal(false), ui.NewSignal(false)
 	var history []threadpanel.CompanionPrefs
 
 	tt := panelTester(t, func() {
-		cards := sampleCompanionCards(&envOpen, &collabOpen, nil, nil)
+		cards := sampleCompanionCards(envOpen, collabOpen, nil, nil)
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		ui.Box().Key("host").Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			threadpanel.CompanionPane(&state, threadpanel.CompanionOptions{
-				Prefs:        &prefs,
-				Cards:        cards,
-				ReduceMotion: true,
+				Prefs: &prefs,
+				Cards: cards,
 				OnPrefsChange: func(next threadpanel.CompanionPrefs) {
 					history = append(history, next)
 					// Mutate the callback copy to verify isolation from live prefs.
@@ -315,8 +314,6 @@ func TestFilesPrefsOnPrefsChangeAndDragCommitOnce(t *testing.T) {
 	opts := threadpanel.FilesOptions{
 		Prefs:         &prefs,
 		OnPrefsChange: func(next threadpanel.FilesPrefs) { events = append(events, next) },
-		Width:         760,
-		ReduceMotion:  true,
 		OnSave:        func(string, string) {},
 	}
 	tt := newFilesTester(t, state, &data, &opts, theme.AppearanceDark, 760, 560, "en")
@@ -434,7 +431,6 @@ func TestFilesPrefsOnPrefsChangeAndDragCommitOnce(t *testing.T) {
 	if len(events) != 9 || !events[8].TreeClosed {
 		t.Fatalf("expected TreeClosed=true event on wide toggle, got %+v", events)
 	}
-	opts.Width = 360
 	tt.Resize(360, 560)
 	tt.Frame()
 	if err := tt.Click("Show or hide file tree"); err != nil {
@@ -457,14 +453,11 @@ func TestFilesPrefsOnPrefsChangeAndDragCommitOnce(t *testing.T) {
 	}
 	fvTT := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.FileView(&fvState, nil, threadpanel.FileViewOptions{Snapshot: func() (*threadpanel.FileDocument, threadpanel.FileViewOptions) {
-			return fvDoc, threadpanel.FileViewOptions{
-				Prefs:         &prefs,
-				OnPrefsChange: func(next threadpanel.FilesPrefs) { fvEvents = append(fvEvents, next) },
-				ReduceMotion:  true,
-				OnSave:        func(string, string) {},
-			}
-		}}).Key("fv-shared")
+		threadpanel.FileView(&fvState, ui.NewSignal(fvDoc), threadpanel.FileViewOptions{
+			Prefs:         &prefs,
+			OnPrefsChange: func(next threadpanel.FilesPrefs) { fvEvents = append(fvEvents, next) },
+			OnSave:        func(string, string) {},
+		}).Key("fv-shared")
 	}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	fvTT.SetLocale("en")
 	fvTT.Frame()
@@ -489,7 +482,6 @@ func TestChangesPrefsOnPrefsChangeAndDragCommitOnce(t *testing.T) {
 		Prefs:         &prefs,
 		OnPrefsChange: func(next threadpanel.ChangesPrefs) { events = append(events, next) },
 		Width:         880,
-		ReduceMotion:  true,
 	}
 	tt := newChangesTester(t, state, &data, &opts, 880, 640, theme.AppearanceDark, "en")
 
@@ -601,10 +593,9 @@ func TestCollaborationPrefsOnPrefsChangeAndCleanZeroJSON(t *testing.T) {
 
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.CollaborationPanel(&state, data, threadpanel.CollaborationOptions{
+		threadpanel.CollaborationPanel(&state, ui.NewSignal(&data), threadpanel.CollaborationOptions{
 			Prefs:         &prefs,
 			OnPrefsChange: func(next threadpanel.CollaborationPrefs) { events = append(events, next) },
-			ReduceMotion:  true,
 		})
 	}, 400, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
@@ -744,13 +735,24 @@ func TestFilesAndChangesSplitterRollbackOnCancelInterruptAndSwap(t *testing.T) {
 				Content:  "# Demo\n",
 			},
 		}
-		opts := threadpanel.FilesOptions{
-			Prefs:         &prefsA,
-			OnPrefsChange: func(next threadpanel.FilesPrefs) { events = append(events, next) },
-			Width:         760,
-			ReduceMotion:  true,
-		}
-		tt := newFilesTester(t, state, &data, &opts, theme.AppearanceDark, 760, 560, "en")
+		prefsSig := ui.NewSignal(&prefsA)
+		dataSig := ui.NewSignal(&data)
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+		tt := panelTester(t, func() {
+			c := ui.Current()
+			c.SetTheme(app.Theme)
+			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+				ui.DynamicOn(prefsSig.Get, func(p *threadpanel.FilesPrefs) {
+					threadpanel.FilesPanel(state, dataSig, threadpanel.FilesOptions{
+						Prefs:         p,
+						OnPrefsChange: func(next threadpanel.FilesPrefs) { events = append(events, next) },
+					}).Key("files-panel")
+				})
+			})
+		}, 760, 560, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
 
 		dragStart := func() (float32, float32) {
 			splitter, ok := tt.AccessByRole(ui.RoleSplitter, "File tree divider")
@@ -795,8 +797,7 @@ func TestFilesAndChangesSplitterRollbackOnCancelInterruptAndSwap(t *testing.T) {
 		tt.Press(ui.Point{X: sx, Y: sy}, 0)
 		tt.MoveTo(ui.Point{X: sx - 40, Y: sy})
 		tt.Frame()
-		opts.Prefs = &prefsB
-		state.Refresh()
+		prefsSig.Set(&prefsB)
 		tt.Frame()
 		tt.MoveTo(ui.Point{X: sx - 70, Y: sy})
 		tt.Release(ui.Point{X: sx - 70, Y: sy})
@@ -814,7 +815,6 @@ func TestFilesAndChangesSplitterRollbackOnCancelInterruptAndSwap(t *testing.T) {
 		if math.Abs(float64(prefsB.TreeWidth-300)) > 2 {
 			t.Fatalf("mid-drag prefsB.TreeWidth = %.1f, want ~300", prefsB.TreeWidth)
 		}
-		opts.Width = 360
 		tt.Resize(360, 560)
 		tt.Frame()
 		tt.Release(ui.Point{X: sx - 40, Y: sy})
@@ -830,13 +830,21 @@ func TestFilesAndChangesSplitterRollbackOnCancelInterruptAndSwap(t *testing.T) {
 		prefsA := threadpanel.ChangesPrefs{IndexWidth: 240}
 		prefsB := threadpanel.ChangesPrefs{IndexWidth: 260}
 		var events []threadpanel.ChangesPrefs
-		opts := threadpanel.ChangesOptions{
-			Prefs:         &prefsA,
-			OnPrefsChange: func(next threadpanel.ChangesPrefs) { events = append(events, next) },
-			Width:         880,
-			ReduceMotion:  true,
-		}
-		tt := newChangesTester(t, state, &data, &opts, 880, 640, theme.AppearanceDark, "en")
+		prefsSig := ui.NewSignal(&prefsA)
+		dataSig := ui.NewSignal(&data)
+		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
+		tt := panelTester(t, func() {
+			theme.AdoptAppearance(app)
+			ui.DynamicOn(prefsSig.Get, func(p *threadpanel.ChangesPrefs) {
+				threadpanel.ChangesPanel(state, dataSig, threadpanel.ChangesOptions{
+					Prefs:         p,
+					OnPrefsChange: func(next threadpanel.ChangesPrefs) { events = append(events, next) },
+				})
+			})
+		}, 880, 640, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
+		tt.SetLocale("en")
+		tt.Frame()
+		tt.Frame()
 
 		dragStart := func() (float32, float32) {
 			splitter, ok := tt.AccessByRole(ui.RoleSplitter, "File index divider")
@@ -866,8 +874,7 @@ func TestFilesAndChangesSplitterRollbackOnCancelInterruptAndSwap(t *testing.T) {
 		tt.Press(ui.Point{X: sx, Y: sy}, 0)
 		tt.MoveTo(ui.Point{X: sx - 40, Y: sy})
 		tt.Frame()
-		opts.Prefs = &prefsB
-		state.Refresh()
+		prefsSig.Set(&prefsB)
 		tt.Frame()
 		tt.MoveTo(ui.Point{X: sx - 70, Y: sy})
 		tt.Release(ui.Point{X: sx - 70, Y: sy})
@@ -882,7 +889,6 @@ func TestFilesAndChangesSplitterRollbackOnCancelInterruptAndSwap(t *testing.T) {
 		tt.Press(ui.Point{X: sx, Y: sy}, 0)
 		tt.MoveTo(ui.Point{X: sx - 40, Y: sy})
 		tt.Frame()
-		opts.Width = 480
 		tt.Resize(480, 640)
 		tt.Frame()
 		tt.Release(ui.Point{X: sx - 40, Y: sy})

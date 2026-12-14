@@ -27,8 +27,8 @@ func draftSlotAccent(tok theme.Tokens, palette composerPalette, planMode bool) s
 	return tok.Action.Primary
 }
 
-func draftSlotIndicatorVisible(state *State, o Options) bool {
-	if state == nil || o.DraftBox.Disabled || state.HasActiveCheckout() {
+func draftSlotIndicatorVisible(state *State, o resolvedOptions) bool {
+	if state == nil || state.HasActiveCheckout() {
 		return false
 	}
 	slots := resolveDraftBoxSlots(o.DraftBox)
@@ -38,7 +38,7 @@ func draftSlotIndicatorVisible(state *State, o Options) bool {
 	return state.DraftSlotIndex() != 0 || state.hasOtherNonEmptyDraftSlot(slots)
 }
 
-func draftSlotIndicatorReserveWidth(state *State, o Options) float32 {
+func draftSlotIndicatorReserveWidth(state *State, o resolvedOptions) float32 {
 	tok := *theme.TokensOf().Peek()
 	if !draftSlotIndicatorVisible(state, o) {
 		return 0
@@ -57,7 +57,7 @@ func draftSlotIndicatorReserveWidth(state *State, o Options) float32 {
 func renderDraftSlotIndicator(
 
 	state *State,
-	o Options,
+	o resolvedOptions,
 	tok theme.Tokens,
 	palette composerPalette,
 	expandRevealed *ui.Signal[bool],
@@ -153,7 +153,7 @@ func renderDraftSlotPreview(
 
 	card ui.Element,
 	state *State,
-	o Options,
+	o resolvedOptions,
 	tok theme.Tokens,
 	palette composerPalette,
 	reduced bool,
@@ -163,7 +163,7 @@ func renderDraftSlotPreview(
 		return
 	}
 	slots := resolveDraftBoxSlots(o.DraftBox)
-	if o.Disabled || o.DraftBox.Disabled || o.DraftBox.HidePreview || slots < 2 ||
+	if o.disabled || o.DraftBox.HidePreview || slots < 2 ||
 		state.HasActiveCheckout() || c.WindowHidden().Get() || !card.InView(ui.InViewOptions{}).Get() {
 		state.clearDraftPreviewImmediate()
 		return
@@ -172,7 +172,7 @@ func renderDraftSlotPreview(
 	now := c.Now()
 	holding := !state.tray.draftBox.previewUntil.IsZero() && now.Before(state.tray.draftBox.previewUntil)
 	if holding {
-		ui.OnCleanup(c.After(state.tray.draftBox.previewUntil.Sub(now), state.Refresh))
+		ui.OnCleanup(c.After(state.tray.draftBox.previewUntil.Sub(now), func() { state.Refresh() }))
 	} else if !state.tray.draftBox.previewVisible {
 		return
 	}

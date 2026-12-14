@@ -12,6 +12,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -65,7 +66,7 @@ func actionIsActive(state *State, a ToolbarAction) bool {
 	return a.Toggle && a.Active
 }
 
-func invokeToolbarAction(state *State, o Options, a ToolbarAction) {
+func invokeToolbarAction(state *State, o resolvedOptions, a ToolbarAction) {
 	if a.Completion != "" {
 		state.resetCompletionPopup()
 		state.comp.chooserKind, state.comp.chooserDraft = a.Completion, state.Text
@@ -83,13 +84,13 @@ func invokeToolbarAction(state *State, o Options, a ToolbarAction) {
 	}
 }
 
-func renderPlusMenu(state *State, o Options, reduced bool) {
+func renderPlusMenu(state *State, o resolvedOptions, actions []ToolbarAction, reduced bool) {
 	c := ui.Current()
-	if len(o.Toolbar.Actions) == 0 {
+	if len(actions) == 0 {
 		state.tray.plusMenuOpen = false
 		return
 	}
-	disabled := o.Disabled || o.ReadOnly
+	disabled := o.disabled || o.readOnly
 	if disabled {
 		state.tray.plusMenuOpen = false
 	}
@@ -117,7 +118,9 @@ func renderPlusMenu(state *State, o Options, reduced bool) {
 	}))
 	bindOLEDFocus(tokens, plusBtn)
 	if !disabled {
-		plusBtn.OnClick(func() {
+		mount.BindGuardedClick(plusBtn, func() bool {
+			return state.canInteract != nil && state.canInteract()
+		}, func() {
 			open.Set(!open.Peek())
 		})
 	}
@@ -139,13 +142,13 @@ func renderPlusMenu(state *State, o Options, reduced bool) {
 		MaxHeight: 380,
 		NoPadding: true,
 	}, func() {
-		hasPinnable := slices.ContainsFunc(o.Toolbar.Actions, func(a ToolbarAction) bool {
+		hasPinnable := slices.ContainsFunc(actions, func(a ToolbarAction) bool {
 			return a.Pinnable && a.ID != ""
 		})
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(6), s.Gap(2)).Children(func() {
 			group := ""
-			seen := make(composercore.ItemOccurrences, len(o.Toolbar.Actions))
-			for i, a := range o.Toolbar.Actions {
+			seen := make(composercore.ItemOccurrences, len(actions))
+			for i, a := range actions {
 				if a.Group != group {
 					group = a.Group
 					if group != "" {
@@ -164,8 +167,14 @@ func renderPlusMenu(state *State, o Options, reduced bool) {
 	})
 }
 
-func renderPlusMenuRow(state *State, o Options, a ToolbarAction, hasPinnable bool, tokens ui.Reader[*theme.Tokens], available func() bool, open *ui.Signal[bool], key string) {
-	rowDisabled := o.Disabled || o.ReadOnly || a.Disabled
+func hoverPrimaryTextStyle(tok *theme.Tokens) s.Attr {
+	return s.Hover(s.TextColor(tok.Text.Primary))
+}
+
+func smallRadiusStyle(tok *theme.Tokens) s.Attr { return s.Radius(tok.Radius.Small) }
+
+func renderPlusMenuRow(state *State, o resolvedOptions, a ToolbarAction, hasPinnable bool, tokens ui.Reader[*theme.Tokens], available func() bool, open *ui.Signal[bool], key string) {
+	rowDisabled := o.disabled || o.readOnly || a.Disabled
 	active := actionIsActive(state, a)
 	pinned := func() bool { state.changes.Get(); return state.IsActionPinned(a.ID) }
 
@@ -173,8 +182,7 @@ func renderPlusMenuRow(state *State, o Options, a ToolbarAction, hasPinnable boo
 	row.Key(key)
 	hot := ui.NewSignal(false)
 	row.OnHover(hot.Set)
-	row.Style(s.Dynamic(func() s.Attr {
-		tok := tokens.Get()
+	row.Style(theme.Style(func(tok *theme.Tokens) s.Attr {
 		radius := s.Radius(tok.Radius.Control)
 		if tok.Traits.FlatRestingSurfaces {
 			return s.Of(radius, s.Background(tok.Surface.Canvas))
@@ -206,7 +214,7 @@ func renderPlusMenuRow(state *State, o Options, a ToolbarAction, hasPinnable boo
 	var main ui.Element
 	row.Children(func() {
 		// The menu row lays out the action summary and shortcut separately.
-		mainBtn := ui.ButtonBase().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(28), s.Padding(4, 6), s.Dynamic(func() s.Attr { return s.Radius(tokens.Get().Radius.Small) }), s.Background(s.Transparent), s.Align(s.Center), s.Gap(8)).Label(a.Label).Disabled(rowDisabled)
+		mainBtn := ui.ButtonBase().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(28), s.Padding(4, 6), theme.Style(smallRadiusStyle), s.Background(s.Transparent), s.Align(s.Center), s.Gap(8)).Label(a.Label).Disabled(rowDisabled)
 		main = mainBtn
 		readers.WatchSnapshot(tokens.Get, func(tok, _ *theme.Tokens) {
 			tok.ConfigureFocusRing(mainBtn, false).FocusRing(!tok.Traits.FlatRestingSurfaces)
@@ -223,7 +231,7 @@ func renderPlusMenuRow(state *State, o Options, a ToolbarAction, hasPinnable boo
 		if active {
 			iconColor = accent
 		} else if !rowDisabled {
-			mainBtn.Style(s.Dynamic(func() s.Attr { return s.Hover(s.TextColor(tokens.Get().Text.Primary)) }))
+			mainBtn.Style(theme.Style(hoverPrimaryTextStyle))
 		}
 
 		mainBtn.Children(func() {
@@ -250,10 +258,9 @@ func renderPlusMenuRow(state *State, o Options, a ToolbarAction, hasPinnable boo
 			}
 		})
 		if !rowDisabled {
-			mainBtn.OnClick(func() {
-				if state.canInteract == nil || !state.canInteract() || !available() {
-					return
-				}
+			mount.BindGuardedClick(mainBtn, func() bool {
+				return state.canInteract != nil && state.canInteract() && available()
+			}, func() {
 				open.Set(false)
 				invokeToolbarAction(state, o, a)
 				state.Refresh()
@@ -267,7 +274,7 @@ func renderPlusMenuRow(state *State, o Options, a ToolbarAction, hasPinnable boo
 				}
 				return i18n.Text("composerPinAction", map[string]any{"label": a.Label})
 			}
-			pinDisabled := o.Disabled || o.ReadOnly
+			pinDisabled := o.disabled || o.readOnly
 			pinBtn := button.Button(ui.Untrack(pinLabel), button.Options{Icon: func() *ui.SVG {
 				if pinned() && pinHot.Get() {
 					return icons.PinOff()
@@ -308,10 +315,9 @@ func renderPlusMenuRow(state *State, o Options, a ToolbarAction, hasPinnable boo
 			bindOLEDControl(tokens, pinBtn, false, false)
 			if !pinDisabled {
 				actionID := a.ID
-				pinBtn.OnClick(func() {
-					if state.canInteract == nil || !state.canInteract() || !available() {
-						return
-					}
+				mount.BindGuardedClick(pinBtn, func() bool {
+					return state.canInteract != nil && state.canInteract() && available()
+				}, func() {
 					state.TogglePinAction(actionID)
 					if o.Toolbar.OnPinnedChange != nil {
 						o.Toolbar.OnPinnedChange(slices.Clone(state.PinnedActions))
@@ -340,12 +346,12 @@ func renderPlusMenuRow(state *State, o Options, a ToolbarAction, hasPinnable boo
 	}
 }
 
-func renderPinnedActions(state *State, o Options, tok theme.Tokens, palette composerPalette, narrow bool) {
-	if len(state.PinnedActions) == 0 || len(o.Toolbar.Actions) == 0 {
+func renderPinnedActions(state *State, o resolvedOptions, actions []ToolbarAction, tok theme.Tokens, palette composerPalette, narrow bool) {
+	if len(state.PinnedActions) == 0 || len(actions) == 0 {
 		return
 	}
-	byID := make(map[string]ToolbarAction, len(o.Toolbar.Actions))
-	for _, a := range o.Toolbar.Actions {
+	byID := make(map[string]ToolbarAction, len(actions))
+	for _, a := range actions {
 		if a.ID != "" && a.Pinnable {
 			if _, exists := byID[a.ID]; !exists {
 				byID[a.ID] = a
@@ -367,8 +373,8 @@ func renderPinnedActions(state *State, o Options, tok theme.Tokens, palette comp
 	}
 }
 
-func renderPinnedActionButton(state *State, o Options, a ToolbarAction, tok theme.Tokens, palette composerPalette, narrow bool) {
-	disabled := o.Disabled || o.ReadOnly || a.Disabled
+func renderPinnedActionButton(state *State, o resolvedOptions, a ToolbarAction, tok theme.Tokens, palette composerPalette, narrow bool) {
+	disabled := o.disabled || o.readOnly || a.Disabled
 	active := actionIsActive(state, a)
 
 	short := a.ShortLabel
@@ -434,7 +440,16 @@ func renderPinnedActionButton(state *State, o Options, a ToolbarAction, tok them
 	}
 
 	if !disabled {
+		actionID := a.ID
+		blocked := mount.GuardTargetRelease(b, nil, func() func() bool {
+			return func() bool {
+				return state.canInteract != nil && state.canInteract() && state.IsActionPinned(actionID)
+			}
+		})
 		b.OnClick(func() {
+			if blocked() || state.canInteract == nil || !state.canInteract() {
+				return
+			}
 			invokeToolbarAction(state, o, a)
 			state.Refresh()
 		})

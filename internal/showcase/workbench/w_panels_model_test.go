@@ -49,19 +49,14 @@ func TestInspectorCollaborationUpdates(t *testing.T) {
 			{ID: "peer", Title: "Peer", ParentID: "collab-parent", Relation: threadpanel.CollabRelationSibling, Subscription: threadpanel.CollabSubscriptionUnwatched},
 		},
 	}
-	var current threadpanel.CollaborationData
+	current := ui.NewSignal(new(p.collaborationSnapshot("zh-Hans", context)))
 	tt := newWorkbenchTester(t, func() {
-		threadpanel.CollaborationPanel(&p.collab, threadpanel.CollaborationData{}, threadpanel.CollaborationOptions{
-			Snapshot: func() (threadpanel.CollaborationData, threadpanel.CollaborationOptions) {
-				current = p.collaborationSnapshot("zh-Hans", context)
-				return current, threadpanel.CollaborationOptions{FitViewport: true}
-			},
-		})
+		threadpanel.CollaborationPanel(&p.collab, current, threadpanel.CollaborationOptions{FitViewport: true})
 	}, 420, 780, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 	tt.Frame()
-	before := current
+	before := *current.Peek()
 	if _, ok := tt.AccessByRole(ui.RoleRadio, "活跃 70"); !ok || tt.HasText("未订阅子节点") {
 		t.Fatal("unexpected active members before stop")
 	}
@@ -70,9 +65,10 @@ func TestInspectorCollaborationUpdates(t *testing.T) {
 	}
 	p.collabSubs["peer"] = threadpanel.CollabSubscriptionSubscribed
 	p.collabStopped["collab-sub-focus"] = true
+	current.Set(new(p.collaborationSnapshot("zh-Hans", context)))
 	p.collab.Refresh()
 	tt.Frame()
-	after := current
+	after := *current.Peek()
 	if _, ok := tt.AccessByRole(ui.RoleRadio, "活跃 69"); !ok || len(after.Members) != len(before.Members) {
 		t.Fatalf("unexpected member counts %d and %d", len(before.Members), len(after.Members))
 	}
@@ -245,12 +241,18 @@ func TestInspectorFileInputAndFeedback(t *testing.T) {
 	show := ui.NewSignal(true)
 	tt := newWorkbenchTester(t, func() {
 		ui.Show(show, func() {
-			panelBody("files", 760, func(width ui.Reader[float32]) {
-				threadpanel.FilesPanel(&p.filesPanel, threadpanel.FilesData{}, threadpanel.FilesOptions{
-					Snapshot: func() (threadpanel.FilesData, threadpanel.FilesOptions) {
-						return p.filesData("en"), threadpanel.FilesOptions{Width: width.Get(), Prefs: &p.filesPrefs,
-							OnChange: func(string, string) { edits++ }, OnSave: p.saveFile}
-					},
+			var data *ui.Signal[*threadpanel.FilesData]
+			ui.Watch(p.observeFiles, func(_, _ uint64) {
+				next := new(p.filesData("en"))
+				if data == nil {
+					data = ui.NewSignal(next)
+				} else {
+					data.Set(next)
+				}
+			})
+			panelBody("files", 760, func(_ ui.Reader[float32]) {
+				threadpanel.FilesPanel(&p.filesPanel, data, threadpanel.FilesOptions{
+					Prefs: &p.filesPrefs, OnChange: func(string, string) { edits++ }, OnSave: p.saveFile,
 				}).Style(style.Grow(1), style.MinHeight(0))
 				panelFeedback("feedback", "en", p.filesFeedback)
 			})
@@ -313,12 +315,17 @@ func TestInspectorFileSwitchAndExternalSave(t *testing.T) {
 	p.openFile(first)
 	p.filesPrefs.AutoSave = true
 	tt := newWorkbenchTester(t, func() {
-		threadpanel.FilesPanel(&p.filesPanel, threadpanel.FilesData{}, threadpanel.FilesOptions{
-			Snapshot: func() (threadpanel.FilesData, threadpanel.FilesOptions) {
-				return p.filesData("en"), threadpanel.FilesOptions{
-					Width: 760, Prefs: &p.filesPrefs, OnSave: p.saveFile,
-				}
-			},
+		var data *ui.Signal[*threadpanel.FilesData]
+		ui.Watch(p.observeFiles, func(_, _ uint64) {
+			next := new(p.filesData("en"))
+			if data == nil {
+				data = ui.NewSignal(next)
+			} else {
+				data.Set(next)
+			}
+		})
+		threadpanel.FilesPanel(&p.filesPanel, data, threadpanel.FilesOptions{
+			Width: 760, Prefs: &p.filesPrefs, OnSave: p.saveFile,
 		})
 	}, 760, 720, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")

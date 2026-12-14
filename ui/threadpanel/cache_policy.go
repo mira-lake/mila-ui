@@ -4,10 +4,11 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -53,59 +54,70 @@ func (s *CachePolicyState) DismissTransient() {
 // CachePolicyControl tooltips, accessibility names, and mode menu entries.
 // Empty fields fall back to concise English defaults.
 type CachePolicyLabels struct {
-	Control           string
-	EnableAutoCompact string
-	EnableKeepWarm    string
-	ToggleOffTooltip  string
-	MenuTooltip       string
-	AutoCompact       string
-	KeepWarm          string
+	Control           prop.Text
+	EnableAutoCompact prop.Text
+	EnableKeepWarm    prop.Text
+	ToggleOffTooltip  prop.Text
+	MenuTooltip       prop.Text
+	AutoCompact       prop.Text
+	KeepWarm          prop.Text
 }
 
-func (l CachePolicyLabels) resolved() CachePolicyLabels {
-	if l.Control == "" {
-		l.Control = "Cache policy"
+type cachePolicyResolvedLabels struct {
+	control           string
+	enableAutoCompact string
+	enableKeepWarm    string
+	toggleOffTooltip  string
+	menuTooltip       string
+	autoCompact       string
+	keepWarm          string
+}
+
+func (l CachePolicyLabels) resolve() cachePolicyResolvedLabels {
+	return cachePolicyResolvedLabels{
+		control:           resolvePropText(l.Control, "Cache policy"),
+		enableAutoCompact: resolvePropText(l.EnableAutoCompact, "Enable auto compact"),
+		enableKeepWarm:    resolvePropText(l.EnableKeepWarm, "Enable keep warm"),
+		toggleOffTooltip:  resolvePropText(l.ToggleOffTooltip, "Disable cache policy"),
+		menuTooltip:       resolvePropText(l.MenuTooltip, "Choose cache policy"),
+		autoCompact:       resolvePropText(l.AutoCompact, "Auto compact"),
+		keepWarm:          resolvePropText(l.KeepWarm, "Keep warm"),
 	}
-	if l.EnableAutoCompact == "" {
-		l.EnableAutoCompact = "Enable auto compact"
-	}
-	if l.EnableKeepWarm == "" {
-		l.EnableKeepWarm = "Enable keep warm"
-	}
-	if l.ToggleOffTooltip == "" {
-		l.ToggleOffTooltip = "Disable cache policy"
-	}
-	if l.MenuTooltip == "" {
-		l.MenuTooltip = "Choose cache policy"
-	}
-	if l.AutoCompact == "" {
-		l.AutoCompact = "Auto compact"
-	}
-	if l.KeepWarm == "" {
-		l.KeepWarm = "Keep warm"
-	}
-	return l
 }
 
 // CachePolicyOptions configures a compact icon-only split toggle for session
 // cache policies. Mode is host-owned; OnChange receives requested mode updates.
+// Disable the control using native Element.Disabled on the returned element or
+// an ancestor container, and configure reduced motion via
+// theme.WithReducedMotion or motion.Adopt.
 type CachePolicyOptions struct {
-	// ModeFunc overrides Mode.
-	ModeFunc func() CachePolicyMode
-	// DisabledFunc overrides Disabled.
-	DisabledFunc func() bool
-
-	Mode         CachePolicyMode
-	Labels       CachePolicyLabels
-	Disabled     bool
-	ReduceMotion bool
-	OnChange     func(CachePolicyMode)
+	Mode     func() CachePolicyMode
+	Labels   CachePolicyLabels
+	OnChange func(CachePolicyMode)
 }
 
 const (
 	cachePolicyToggleWidth float32 = 24
 	cachePolicyCaretWidth  float32 = 15
 )
+
+func cachePolicyModeCode(m CachePolicyMode) int {
+	switch m {
+	case CachePolicyAutoCompact:
+		return 1
+	case CachePolicyKeepWarm:
+		return 2
+	default:
+		return 0
+	}
+}
+
+func cachePolicyPreferredOrDefault(m CachePolicyMode) CachePolicyMode {
+	if m == CachePolicyAutoCompact || m == CachePolicyKeepWarm {
+		return m
+	}
+	return CachePolicyAutoCompact
+}
 
 // CachePolicyControl renders a fixed-width icon-only split toggle for session
 // cache policies. Clicking the leading icon toggles between CachePolicyOff and
@@ -120,166 +132,235 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 	if state == nil {
 		panic("threadpanel: CachePolicyControl requires a non-nil *CachePolicyState")
 	}
-	mount.Bind(state, func(s *CachePolicyState) { s.MenuOpen = false })
-	root := ui.Row()
-	return root.Children(func() {
-		mountSnapshot(&state.panelUpdates, nil, struct{}{}, o, func() (struct{}, CachePolicyOptions) {
-			live := o
-			if o.ModeFunc != nil {
-				live.Mode = o.ModeFunc()
-			}
-			if o.DisabledFunc != nil {
-				live.Disabled = o.DisabledFunc()
-			}
-			return struct{}{}, live
-		}, func(_ struct{}, live CachePolicyOptions) { renderCachePolicyControl(state, live) })
-	})
-}
-
-func renderCachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Element {
 	c := ui.Current()
-
-	tok := *theme.TokensOf().Peek()
-	labels := o.Labels.resolved()
-	reduced := motion.Reduced(o.ReduceMotion).Peek()
-	rtl := panelRTL(c)
-	flatSurface := tok.Traits.FlatRestingSurfaces
-	strokeElevation := tok.Traits.StrokeElevation
-
-	isCompact := o.Mode == CachePolicyAutoCompact
-	isKeepWarm := o.Mode == CachePolicyKeepWarm
-	active := isCompact || isKeepWarm
-	if active {
-		state.preferred = o.Mode
-	}
-	preferred := state.preferred
-	if preferred != CachePolicyAutoCompact && preferred != CachePolicyKeepWarm {
-		preferred = CachePolicyAutoCompact
-	}
+	mount.Bind(state, func(s *CachePolicyState) { s.MenuOpen = false })
 
 	h := button.Compact.Height()
 	outerR := h / 2
 	innerH := h - 2*theme.BorderWidthBase
 	innerOuterR := theme.NestedRadius(outerR, theme.BorderWidthBase)
-	innerSeamR := tok.Radius.Small
 
 	root := ui.Row().
-		Style(style.Height(h), style.Align(style.Center), style.Gap(0), style.NoShrink(true), style.Radius(outerR)).Role(ui.RoleGroup).Label(labels.Control).
-		Disabled(o.Disabled).DimDisabled(false)
+		Style(style.Height(h), style.Align(style.Center), style.Gap(0), style.NoShrink(true), style.Radius(outerR)).
+		Role(ui.RoleGroup).
+		Label(propTextOr(o.Labels.Control, "Cache policy")).
+		DimDisabled(false)
 
-	disabled := o.Disabled
-	if (disabled || c.WindowHidden().Peek()) && state.MenuOpen {
-		state.MenuOpen = false
+	tokens := paintutil.ObserveTheme(root)
+	disabled := paintutil.EffectiveDisabled(root)
+	disProbe := paintutil.DisabledProbe(root)
+	hidden := c.WindowHidden()
+
+	readMode := func() CachePolicyMode {
+		state.changes()
+		if o.Mode != nil {
+			return o.Mode()
+		}
+		return CachePolicyOff
+	}
+	initMode := CachePolicyOff
+	if o.Mode != nil {
+		initMode = ui.Untrack(o.Mode)
+	}
+	if initMode == CachePolicyAutoCompact || initMode == CachePolicyKeepWarm {
+		state.preferred = initMode
+	}
+	preferredSig := ui.NewSignal(cachePolicyPreferredOrDefault(state.preferred)).OwnedWrite()
+	open := state.bindBool(&state.MenuOpen)
+
+	readers.WatchInt(func() int {
+		return cachePolicyModeCode(readMode())
+	}, func(next, _ int) {
+		switch next {
+		case 1:
+			state.preferred = CachePolicyAutoCompact
+			preferredSig.Set(CachePolicyAutoCompact)
+		case 2:
+			state.preferred = CachePolicyKeepWarm
+			preferredSig.Set(CachePolicyKeepWarm)
+		}
+	})
+
+	readers.WatchUint64(func() uint64 { return state.changes() }, func(_, _ uint64) {
+		if open.Peek() != state.MenuOpen {
+			open.Set(state.MenuOpen)
+		}
+		if pref := cachePolicyPreferredOrDefault(state.preferred); preferredSig.Peek() != pref {
+			preferredSig.Set(pref)
+		}
+	})
+
+	readers.WatchBool(func() bool {
+		return disabled.Get() || hidden.Get()
+	}, func(unavailable, _ bool) {
+		if unavailable && (open.Peek() || state.MenuOpen) {
+			state.MenuOpen = false
+			open.Set(false)
+		}
+	})
+
+	isActive := func(m CachePolicyMode) bool {
+		return m == CachePolicyAutoCompact || m == CachePolicyKeepWarm
+	}
+	toneFor := func(tok *theme.Tokens, m CachePolicyMode) (theme.Tone, bool) {
+		switch m {
+		case CachePolicyAutoCompact:
+			return tok.Accent.Blue, true
+		case CachePolicyKeepWarm:
+			return tok.Accent.Amber, true
+		default:
+			return theme.Tone{}, false
+		}
 	}
 
-	var tone *theme.Tone
-	switch {
-	case isCompact:
-		t := tok.Accent.Blue
-		tone = &t
-	case isKeepWarm:
-		t := tok.Accent.Amber
-		tone = &t
-	}
-
-	switch {
-	case disabled || !active:
-		root.Style(style.Background(style.Transparent)).Style(style.BorderWidth(theme.BorderWidthBase), style.BorderColor(style.Transparent))
-	default:
+	root.Style(style.Dynamic(func() style.Attr {
+		tok := tokens.Get()
+		m := readMode()
+		dis := disabled.Get()
+		tone, active := toneFor(tok, m)
+		if dis || !active {
+			return style.Of(
+				style.Background(style.Transparent),
+				style.BorderWidth(theme.BorderWidthBase),
+				style.BorderColor(style.Transparent),
+			)
+		}
 		bg := tone.Surface
-		if flatSurface {
+		if tok.Traits.FlatRestingSurfaces {
 			bg = tok.Surface.Canvas
 		}
 		edge := style.Transparent
-		if strokeElevation {
+		if tok.Traits.StrokeElevation {
 			edge = tone.Border
 		}
-		root.Style(style.Background(bg)).Style(style.BorderWidth(theme.BorderWidthBase), style.BorderColor(edge))
-	}
+		return style.Of(
+			style.Background(bg),
+			style.BorderWidth(theme.BorderWidthBase),
+			style.BorderColor(edge),
+		)
+	}))
 
-	toggleIcon := icons.FoldVertical()
-	if preferred == CachePolicyKeepWarm {
-		toggleIcon = icons.Flame()
-	}
-	toggleLabel := labels.EnableAutoCompact
-	toggleTooltip := labels.EnableAutoCompact
-	if preferred == CachePolicyKeepWarm {
-		toggleLabel = labels.EnableKeepWarm
-		toggleTooltip = labels.EnableKeepWarm
-	}
-	if isCompact {
-		toggleLabel = labels.ToggleOffTooltip
-		toggleTooltip = labels.AutoCompact + " · " + labels.ToggleOffTooltip
-	} else if isKeepWarm {
-		toggleLabel = labels.ToggleOffTooltip
-		toggleTooltip = labels.KeepWarm + " · " + labels.ToggleOffTooltip
-	}
-
-	styleSplitPart := func(el ui.Element, partOpen bool, isToggle bool) {
-		el.Style(style.Height(innerH)).Style(style.Padding(0)).Style(style.BorderWidth(0))
+	styleSplitPart := func(el ui.Element, isToggle bool) {
+		w := cachePolicyCaretWidth
 		if isToggle {
-			el.Style(style.Width(cachePolicyToggleWidth))
-			if rtl {
-				el.Style(style.Radius(innerSeamR, innerOuterR, innerOuterR, innerSeamR))
-			} else {
-				el.Style(style.Radius(innerOuterR, innerSeamR, innerSeamR, innerOuterR))
-			}
-		} else {
-			el.Style(style.Width(cachePolicyCaretWidth))
-			if rtl {
-				el.Style(style.Radius(innerOuterR, innerSeamR, innerSeamR, innerOuterR))
-			} else {
-				el.Style(style.Radius(innerSeamR, innerOuterR, innerOuterR, innerSeamR))
-			}
+			w = cachePolicyToggleWidth
 		}
+		el.Style(style.Height(innerH), style.Width(w), style.Padding(0), style.BorderWidth(0))
+		el.Style(style.Dynamic(func() style.Attr {
+			tok := tokens.Get()
+			rtl := c.Direction() == ui.RightToLeft
+			m := readMode()
+			dis := disabled.Get()
+			partOpen := !isToggle && open.Get()
+			innerSeamR := tok.Radius.Small
 
-		if disabled {
-			el.Style(style.Background(style.Transparent)).Style(style.TextColor(tok.Disabled.Icon))
-			return
-		}
-		base, hover, pressed, ink := style.Transparent, tok.Action.GhostHover, tok.Action.GhostPressed, tok.Text.Faint
-		if active {
-			ink = tone.Text
-			hover = tone.SurfaceHover
-			pressed = tone.SurfacePressed
-		}
-		if flatSurface {
-			hover = tok.Surface.Canvas
-			pressed = hover
-		}
-		if partOpen {
-			base = pressed
-		}
-		hot := tok.Text.Primary
-		if active {
-			hot = ink
-		}
-		el.Style(style.Background(base), style.TextColor(ink), style.Hover(style.Background(hover), style.TextColor(hot)), style.Focused(style.TextColor(hot)), style.Pressed(style.Background(pressed), style.TextColor(hot)))
+			var radiusAttr style.Attr
+			if isToggle != rtl {
+				radiusAttr = style.Radius(innerOuterR, innerSeamR, innerSeamR, innerOuterR)
+			} else {
+				radiusAttr = style.Radius(innerSeamR, innerOuterR, innerOuterR, innerSeamR)
+			}
+
+			if dis {
+				return style.Of(
+					radiusAttr,
+					style.Background(style.Transparent),
+					style.TextColor(tok.Disabled.Icon),
+				)
+			}
+			tone, active := toneFor(tok, m)
+			base, hover, pressed, ink := style.Transparent, tok.Action.GhostHover, tok.Action.GhostPressed, tok.Text.Faint
+			if active {
+				ink = tone.Text
+				hover = tone.SurfaceHover
+				pressed = tone.SurfacePressed
+			}
+			if tok.Traits.FlatRestingSurfaces {
+				hover = tok.Surface.Canvas
+				pressed = hover
+			}
+			if partOpen {
+				base = pressed
+			}
+			hot := tok.Text.Primary
+			if active {
+				hot = ink
+			}
+			return style.Of(
+				radiusAttr,
+				style.Background(base),
+				style.TextColor(ink),
+				style.Hover(style.Background(hover), style.TextColor(hot)),
+				style.Focused(style.TextColor(hot)),
+				style.Pressed(style.Background(pressed), style.TextColor(hot)),
+			)
+		}))
 	}
+
+	toggleLabel := func() string {
+		labels := o.Labels.resolve()
+		m := readMode()
+		if isActive(m) {
+			return labels.toggleOffTooltip
+		}
+		if preferredSig.Get() == CachePolicyKeepWarm {
+			return labels.enableKeepWarm
+		}
+		return labels.enableAutoCompact
+	}
+	toggleTooltip := func() string {
+		labels := o.Labels.resolve()
+		switch readMode() {
+		case CachePolicyAutoCompact:
+			return labels.autoCompact + " · " + labels.toggleOffTooltip
+		case CachePolicyKeepWarm:
+			return labels.keepWarm + " · " + labels.toggleOffTooltip
+		}
+		if preferredSig.Get() == CachePolicyKeepWarm {
+			return labels.enableKeepWarm
+		}
+		return labels.enableAutoCompact
+	}
+	menuTooltip := propTextOr(o.Labels.MenuTooltip, "Choose cache policy")
 
 	return root.Children(func() {
-		toggleBtn := button.IconButton(toggleLabel, toggleIcon, button.Style{
-			Variant:  button.Quiet,
-			Size:     button.Compact,
-			Pill:     true,
-			Selected: prop.Flag(active),
-		}).Disabled(disabled).Key("toggle").Tooltip(toggleTooltip)
-		styleSplitPart(toggleBtn, false, true)
-		onPanelClick(toggleBtn, func() {
-			defer state.Refresh()
+		toggleBtn := button.Button(toggleLabel, button.Options{
+			Style: button.Style{
+				Variant:  button.Quiet,
+				Size:     button.Compact,
+				IconOnly: true,
+				Pill:     true,
+				Selected: func() bool { return isActive(readMode()) },
+			},
+			Icon: func() *ui.SVG {
+				if preferredSig.Get() == CachePolicyKeepWarm {
+					return icons.Flame()
+				}
+				return icons.FoldVertical()
+			},
+		}).Key("toggle").Tooltip(toggleTooltip)
+		styleSplitPart(toggleBtn, true)
+		bindPanelClick(toggleBtn, func() {
+			if paintutil.DisabledNow(root, disProbe) {
+				return
+			}
 			state.MenuOpen = false
+			open.Set(false)
 			if o.OnChange == nil {
 				return
 			}
-			if active {
+			cur := CachePolicyOff
+			if o.Mode != nil {
+				cur = ui.Untrack(o.Mode)
+			}
+			if isActive(cur) {
 				o.OnChange(CachePolicyOff)
 				return
 			}
-			o.OnChange(preferred)
+			o.OnChange(cachePolicyPreferredOrDefault(preferredSig.Peek()))
 		})
 
-		open := fieldSignal(&state.MenuOpen)
-		parts := button.MenuButton(open, labels.MenuTooltip, button.Options{
+		parts := button.MenuButton(open, menuTooltip, button.Options{
 			Style: button.Style{
 				Variant:  button.Quiet,
 				Size:     button.Compact,
@@ -293,54 +374,56 @@ func renderCachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.
 				return 0
 			},
 		})
-		parts.Trigger.Disabled(disabled)
-		guard := panelPress(parts.Trigger)
-		ui.Watch(open.Get, func(v, _ bool) {
-			if v && !guard.AllowClick() {
+		trigProbe := paintutil.DisabledProbe(parts.Trigger)
+		blocked := mount.GuardSelfRelease(parts.Trigger, nil)
+		readers.WatchBool(open.Get, func(v, _ bool) {
+			if v && (hidden.Peek() || paintutil.DisabledNow(root, disProbe) || paintutil.DisabledNow(parts.Trigger, trigProbe) || blocked()) {
+				state.MenuOpen = false
 				open.Set(false)
 			}
 		})
-		styleSplitPart(parts.Trigger, state.MenuOpen, false)
+		styleSplitPart(parts.Trigger, false)
 
-		compactSel := preferred == CachePolicyAutoCompact
-		keepWarmSel := preferred == CachePolicyKeepWarm
-		withPanelOverlayReduced(reduced, func() {
-			menu.BuildPopup(parts, []menu.MenuGroup{
+		menu.BuildPopup(parts, func() []menu.MenuGroup {
+			labels := o.Labels.resolve()
+			pref := preferredSig.Get()
+			return []menu.MenuGroup{
 				{
 					ID: "cache-policy",
 					Items: []menu.Entry{
 						{
 							ID:       string(CachePolicyAutoCompact),
-							Label:    labels.AutoCompact,
+							Label:    labels.autoCompact,
 							Icon:     icons.FoldVertical(),
-							Selected: ui.NewSignal(compactSel),
+							Selected: ui.NewSignal(pref == CachePolicyAutoCompact),
 						},
 						{
 							ID:       string(CachePolicyKeepWarm),
-							Label:    labels.KeepWarm,
+							Label:    labels.keepWarm,
 							Icon:     icons.Flame(),
-							Selected: ui.NewSignal(keepWarmSel),
+							Selected: ui.NewSignal(pref == CachePolicyKeepWarm),
 						},
 					},
 				},
-			}, menu.Options{
-				Label:     prop.Str(labels.MenuTooltip),
-				Placement: menu.MenuBelowEnd,
-				OnAction: func(id string) {
-					if !guard.AllowClick() {
-						return
-					}
-					defer state.Refresh()
-					next := CachePolicyMode(id)
-					state.MenuOpen = false
-					if next == CachePolicyAutoCompact || next == CachePolicyKeepWarm {
-						state.preferred = next
-					}
-					if o.OnChange != nil {
-						o.OnChange(next)
-					}
-				},
-			}, true)
-		})
+			}
+		}, menu.Options{
+			Label:     menuTooltip,
+			Placement: menu.MenuBelowEnd,
+			OnAction: func(id string) {
+				if hidden.Peek() || paintutil.DisabledNow(root, disProbe) || paintutil.DisabledNow(parts.Trigger, trigProbe) {
+					return
+				}
+				next := CachePolicyMode(id)
+				state.MenuOpen = false
+				open.Set(false)
+				if next == CachePolicyAutoCompact || next == CachePolicyKeepWarm {
+					state.preferred = next
+					preferredSig.Set(next)
+				}
+				if o.OnChange != nil {
+					o.OnChange(next)
+				}
+			},
+		}, true)
 	})
 }

@@ -9,6 +9,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
@@ -19,29 +21,37 @@ import (
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
 
-func renderGitCommitDetailScroll(state *GitState, commit GitCommit, now time.Time, o GitOptions, reduced, showEyebrow bool) {
-	detailLabel := panelText("threadPanelGitCommitDetail", nil)
+func renderGitCommitDetailScroll(state *GitState, commit GitCommit, now time.Time, locale string, o GitOptions, showEyebrow bool) {
+	c := ui.Current()
+	detailLabel := i18n.Live(c, "threadPanelGitCommitDetail")
 	ui.ScrollView().Key("detail-scroll").TrackScroll(scrollState(&state.DetailScroll)).Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Style(s.Padding(0, 0, theme.SpaceGroup)).Children(func() {
-			renderGitCommitHeader(commit, detailLabel, o.OnOpenCommitDiff, reduced, showEyebrow)
-			renderGitCommitMeta(commit, now, detailLabel, reduced)
-			renderGitCommitFiles(state, commit, o, reduced)
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(0, 0, theme.SpaceGroup)).Children(func() {
+			renderGitCommitHeader(commit, detailLabel, o.OnOpenCommitDiff, showEyebrow)
+			renderGitCommitMeta(commit, now, locale, detailLabel)
+			renderGitCommitFiles(state, commit, locale, o)
 		})
 	})
 }
 
-func renderGitCommitHeader(commit GitCommit, detailLabel string, onOpenDiff func(string), reduced, showEyebrow bool) {
-	tok := *theme.TokensOf().Peek()
+func renderGitCommitHeader(commit GitCommit, detailLabel prop.Text, onOpenDiff func(string), showEyebrow bool) {
+	c := ui.Current()
+	tokens := theme.TokensOf()
 	subject := commitSubject(commit)
-	ui.Column().Key("detail-header").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Style(s.Padding(theme.SpaceControl, theme.SpaceGroup, theme.SpaceTight)).
+	ui.Column().Key("detail-header").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro), s.Padding(theme.SpaceControl, theme.SpaceGroup, theme.SpaceTight)).
 		Children(func() {
 			if showEyebrow {
-				ui.Text(detailLabel).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(tok.Text.Muted), s.SingleLine(true))
+				ui.Text(detailLabel).Style(paintutil.MutedCaption(tokens), s.FontWeight(600), s.SingleLine(true))
 			}
-			ui.Text(subject).Style(s.FontSize(tok.Typography.Subheading), s.FontWeight(600), s.LineHeight(theme.LineHeightHeading), s.TextColor(tok.Text.Primary), s.MinWidth(0)).Selectable()
+			ui.Text(subject).Style(
+				s.FontSize(func() float32 { return tokens.Get().Typography.Subheading }),
+				s.FontWeight(600),
+				s.LineHeight(theme.LineHeightHeading),
+				paintutil.PrimaryText(tokens),
+				s.MinWidth(0),
+			).Selectable()
 			if onOpenDiff != nil && commit.SHA != "" {
 				sha := commit.SHA
-				onPanelClick(button.Button(panelText("threadPanelGitOpenCommitDiff", nil), button.Options{
+				bindPanelClick(button.Button(i18n.Live(c, "threadPanelGitOpenCommitDiff"), button.Options{
 					Icon: icons.FileDiff,
 					Style: button.Style{
 						Variant: button.Quiet,
@@ -54,18 +64,16 @@ func renderGitCommitHeader(commit GitCommit, detailLabel string, onOpenDiff func
 		})
 }
 
-func renderGitCommitMeta(commit GitCommit, now time.Time, detailLabel string, reduced bool) {
-	tok := *theme.TokensOf().Peek()
-	seam := seamColor(tok)
-	monoFont := tok.Typography.MonoFont
-	labelSize := tok.Typography.Label
-	primaryInk := tok.Text.Primary
-	mutedInk := tok.Text.Muted
+func renderGitCommitMeta(commit GitCommit, now time.Time, locale string, detailLabel prop.Text) {
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	tok := *tokens.Peek()
+	monoFont := func() string { return tokens.Get().Typography.MonoFont }
 
-	authorLabel := panelText("threadPanelGitAuthor", nil)
-	dateLabel := panelText("threadPanelGitDate", nil)
-	shaLabel := panelText("threadPanelGitSHA", nil)
-	copySHALabel := panelText("threadPanelCopySHA", nil)
+	authorLabel := panelTextFor(locale, "threadPanelGitAuthor", nil)
+	dateLabel := panelTextFor(locale, "threadPanelGitDate", nil)
+	shaLabel := panelTextFor(locale, "threadPanelGitSHA", nil)
+	copySHALabel := i18n.Live(c, "threadPanelCopySHA")
 
 	author := commit.Author
 	if author == "" {
@@ -94,12 +102,12 @@ func renderGitCommitMeta(commit GitCommit, now time.Time, detailLabel string, re
 			SingleLine: true,
 			Content: func() {
 				if commit.Timestamp.IsZero() {
-					ui.Text("—").Style(s.FontSize(labelSize), s.LineHeight(theme.LineHeightCompact), s.TextColor(mutedInk))
+					ui.Text("—").Style(paintutil.LabelSize(tokens), s.LineHeight(theme.LineHeightCompact), paintutil.MutedText(tokens))
 					return
 				}
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline), s.Align(s.Center), s.Wrap(true)).Children(func() {
 					ui.Text(commit.Timestamp.Format("2006-01-02 15:04")).
-						Style(s.FontSize(labelSize), s.LineHeight(theme.LineHeightCompact), s.FontFeatures("tnum"), s.TextColor(primaryInk)).Selectable()
+						Style(paintutil.LabelSize(tokens), s.LineHeight(theme.LineHeightCompact), s.FontFeatures("tnum"), paintutil.PrimaryText(tokens)).Selectable()
 					if !now.IsZero() {
 						timer.RelativeTime(
 							func() time.Time { return commit.Timestamp },
@@ -118,12 +126,22 @@ func renderGitCommitMeta(commit GitCommit, now time.Time, detailLabel string, re
 			SingleLine: true,
 			Content: func() {
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(func() {
-					shaText := ui.Text(displaySHA).Style(s.Font(monoFont), s.FontSize(labelSize), s.LineHeight(theme.LineHeightCompact), s.FontFeatures("tnum"), s.TextColor(primaryInk), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0)).Selectable()
+					shaText := ui.Text(displaySHA).Style(
+						s.Font(monoFont),
+						paintutil.LabelSize(tokens),
+						s.LineHeight(theme.LineHeightCompact),
+						s.FontFeatures("tnum"),
+						paintutil.PrimaryText(tokens),
+						s.SingleLine(true),
+						s.Ellipsis("…"),
+						s.Grow(1),
+						s.MinWidth(0),
+					).Selectable()
 					if copySHA != "" {
 						shaText.Tooltip(copySHA)
-						gitCopyButton(copySHALabel, copySHA, reduced)
+						gitCopyButton(copySHALabel, copySHA)
 					} else {
-						shaText.Style(s.TextColor(mutedInk))
+						shaText.Style(paintutil.MutedText(tokens))
 					}
 				})
 			},
@@ -131,19 +149,22 @@ func renderGitCommitMeta(commit GitCommit, now time.Time, detailLabel string, re
 	}
 
 	descriptions.Descriptions(metaItems, descriptions.Options{
-		Label:      prop.Str(detailLabel),
+		Label:      detailLabel,
 		Compact:    true,
 		LabelWidth: labelWidth,
-	}).Key("detail-meta").Style(s.Padding(0, theme.SpaceGroup, theme.SpaceControl)).Style(s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Style(s.BorderColor(seam))
+	}).Key("detail-meta").Style(
+		s.Padding(0, theme.SpaceGroup, theme.SpaceControl),
+		s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
+		seamBorderColor(tokens),
+	)
 }
 
-func renderGitCommitFiles(state *GitState, commit GitCommit, o GitOptions, reduced bool) {
-	tok := *theme.TokensOf().Peek()
-	captionSize := tok.Typography.Caption
-	mutedInk := tok.Text.Muted
-	palette := icons.NewFileTypePalette(tok, mutedInk)
-	filesLabel := panelText("threadPanelGitFiles", nil)
-	copyPathLabel := panelText("threadPanelCopyPath", nil)
+func renderGitCommitFiles(state *GitState, commit GitCommit, locale string, o GitOptions) {
+	c := ui.Current()
+	tokens := theme.TokensOf()
+	tok := *tokens.Peek()
+	filesLabel := i18n.Live(c, "threadPanelGitFiles")
+	copyPathLabel := i18n.Live(c, "threadPanelCopyPath")
 
 	var totalAdded, totalDeleted uint64
 	var fileCountWidth float32
@@ -179,12 +200,12 @@ func renderGitCommitFiles(state *GitState, commit GitCommit, o GitOptions, reduc
 		headerStatsPadEnd = fileActionsWidth + theme.SpaceInline
 	}
 
-	ui.Column().Key("detail-files").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Style(s.Padding(theme.SpaceControl, theme.SpaceGroup, 0)).
+	ui.Column().Key("detail-files").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro), s.Padding(theme.SpaceControl, theme.SpaceGroup, 0)).
 		Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceTight)).Children(func() {
-				ui.Text(filesLabel).Style(s.FontSize(captionSize), s.FontWeight(600), s.TextColor(mutedInk), s.MinWidth(0), s.SingleLine(true))
+				ui.Text(filesLabel).Style(paintutil.MutedCaption(tokens), s.FontWeight(600), s.MinWidth(0), s.SingleLine(true))
 				if len(commit.Files) > 0 {
-					ui.Text(strconv.Itoa(len(commit.Files))).Style(s.FontSize(captionSize), s.FontFeatures("tnum"), s.TextColor(mutedInk), s.NoShrink(true), s.SingleLine(true))
+					ui.Text(strconv.Itoa(len(commit.Files))).Style(paintutil.MutedCaption(tokens), s.FontFeatures("tnum"), s.NoShrink(true), s.SingleLine(true))
 				}
 				ui.Spacer()
 				if len(commit.Files) > 0 {
@@ -194,7 +215,7 @@ func renderGitCommitFiles(state *GitState, commit GitCommit, o GitOptions, reduc
 						Status:  diffviewer.StatsComplete,
 					}, diffviewer.DiffStatsOptions{
 						Variant:  diffviewer.StatsNumbers,
-						Label:    prop.Str(filesLabel),
+						Label:    filesLabel,
 						OmitZero: true,
 					}).Key("detail-total-stats")
 					if headerStatsPadEnd > 0 {
@@ -204,7 +225,7 @@ func renderGitCommitFiles(state *GitState, commit GitCommit, o GitOptions, reduc
 			})
 
 			if len(commit.Files) == 0 {
-				ui.Text("—").Style(s.FontSize(captionSize), s.TextColor(mutedInk), s.Padding(theme.SpaceMicro, 0))
+				ui.Text("—").Style(paintutil.MutedCaption(tokens), s.Padding(theme.SpaceMicro, 0))
 				return
 			}
 
@@ -232,10 +253,10 @@ func renderGitCommitFiles(state *GitState, commit GitCommit, o GitOptions, reduc
 						actionsFn = func() {
 							ui.Row().Style(s.Align(s.Center), s.Gap(theme.SpaceHairline)).Children(func() {
 								if canPreview {
-									tip := panelText("threadPanelGitPreviewDiff", nil)
+									tip := panelTextFor(locale, "threadPanelGitPreviewDiff", nil)
 									glyph := icons.Eye()
 									if previewOpen {
-										tip = panelText("threadPanelGitHidePreview", nil)
+										tip = panelTextFor(locale, "threadPanelGitHidePreview", nil)
 										glyph = icons.ChevronDown()
 									}
 									togglePreview := func() {
@@ -248,17 +269,17 @@ func renderGitCommitFiles(state *GitState, commit GitCommit, o GitOptions, reduc
 											state.previewFile = filePath
 										}
 									}
-									btn := onPanelClick(button.IconButton(tip+": "+filePath, glyph, button.Style{
+									btn := bindPanelClick(button.IconButton(tip+": "+filePath, glyph, button.Style{
 										Variant:  button.Quiet,
 										Size:     button.Compact,
 										Selected: prop.Flag(previewOpen),
 									}).Key("preview-diff").Tooltip(tip).Expanded(previewOpen), togglePreview).OnShortcut(0, ui.KeyEnter, togglePreview)
 									if !previewOpen {
-										btn.Style(s.TextColor(mutedInk))
+										btn.Style(paintutil.MutedText(tokens))
 									}
 								}
 								if filePath != "" {
-									gitCopyButton(copyPathLabel, filePath, reduced)
+									gitCopyButton(copyPathLabel, filePath)
 								}
 							})
 						}
@@ -270,7 +291,7 @@ func renderGitCommitFiles(state *GitState, commit GitCommit, o GitOptions, reduc
 							Title:   name,
 							Context: dir,
 							Leading: func() {
-								palette.DrawFile(filePath, theme.IconSmall, theme.Tint{})
+								icons.DrawFileType(filePath, theme.IconSmall, theme.Tint{})
 							},
 							Trailing: func() {
 								diffviewer.DiffStats(diffviewer.DiffCounts{
@@ -302,9 +323,17 @@ func renderGitCommitFiles(state *GitState, commit GitCommit, o GitOptions, reduc
 }
 
 func renderGitCommitFilePreview(state *GitState, commitSHA string, file GitCommitFile) {
-	tok := *theme.TokensOf().Peek()
+	tokens := theme.TokensOf()
 	syncGitPreviewDiff(state, commitSHA, file)
-	ui.Column().Key("inline-preview").Style(s.Width(s.Fill), s.MinWidth(0), s.Margin(theme.SpaceHairline, theme.SpaceInline, theme.SpaceTight, theme.SpaceInline), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(seamColor(tok)), s.Radius(tok.Radius.Control), s.Overflow(s.Clip)).Children(func() {
+	ui.Column().Key("inline-preview").Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.Margin(theme.SpaceHairline, theme.SpaceInline, theme.SpaceTight, theme.SpaceInline),
+		s.BorderWidth(theme.BorderWidthBase),
+		seamBorderColor(tokens),
+		paintutil.ControlRadius(tokens),
+		s.Overflow(s.Clip),
+	).Children(func() {
 		diffviewer.DiffViewer(&state.previewDiff, diffviewer.Options{
 			Title:            prop.Str(file.Path),
 			Height:           gitPreviewDiffHeight,

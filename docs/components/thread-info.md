@@ -19,17 +19,22 @@
 
 For `FilesPanel` or `FileView`, keep the last saved text in `FileDocument.Content` and its version in `Revision`. To resume unsaved work, set `FileDocument.Draft` to a pointer to an immutable string. A pointer to `""` restores an empty draft. A nil pointer loads the saved text. The editor reads the draft once on load. Clear it when confirming a save with the new content and revision.
 
-Set `FileViewOptions.RetainOnUnmount` on the outer `FileView` call when a tab switch unmounts the document. The view releases transient UI resources while the state retains its draft, revision and undo history. A `Snapshot` cannot change this policy. Call `FileViewState.Close()` when replacing the source or closing the tab.
+Set `FileViewOptions.RetainOnUnmount` on `FileView` when a tab switch unmounts the document. The view releases transient UI resources while the state retains its draft, revision and undo history. Call `FileViewState.Close()` when replacing the source or closing the tab.
 
 `GitOptions.ValidateCommitMessage` receives committed text when the commit box is visible and the primary action is available. Return a reason to block the action or an empty string to allow it. Composition text stays in the editor until committed.
 
 The host owns the panels and standalone workspace views and handles Git, filesystem and network access. Hosts supply immutable data snapshots (`OverviewData`, `GitData`, `ChangesData`, `ArtifactsData`, `FilesData`, `CollaborationData`, `FileDocument`, `ChangeFile`, `Artifact`), retain one zero-value-ready state struct per mounted instance (`OverviewState`, `GitState`, `ChangesState`, `ArtifactsState`, `FilesState`, `CollaborationState`, `FileViewState`, `DiffViewState`, `ArtifactViewState`), and execute all mutations via explicit callbacks. Use `threadpanel.PanelHeader` for 36-DIP inspector header bars whose switchable tabs all use `button.ExpandingIconButton` (selected tab stays smoothly expanded, inactive tabs collapse smoothly to icon-only and reveal their label on hover/focus), and `threadpanel.FileView` / `threadpanel.DiffView` / `threadpanel.ArtifactView` for promoted single-document workspace tabs sharing editor preferences and auto-save behavior with `FilesPanel`.
-For live data, set the panel or document view's `Snapshot` function. It reads
-host signals and returns both the data and the full options, including callbacks.
-For example, `OverviewOptions.Snapshot` returns `(OverviewData, OverviewOptions)`.
-Call `Refresh()` on the UI thread after direct edits to retained state fields.
+For live data, pass a caller-owned `*ui.Signal[*Data]` (such as
+`*ui.Signal[*OverviewData]`, `*ui.Signal[*GitData]`, `*ui.Signal[*FilesData]`,
+or `*ui.Signal[*FileDocument]`) and publish fresh snapshots while keeping the
+panel's `Options` static so editors, search inputs, and scroll containers stay
+mounted across data, theme, and locale updates. Call
+`FilesState.RevealActive(highlight)` to reveal the active file in the tree, and
+call `Refresh()` on the UI thread after direct edits to retained state fields.
 Use `Close()` when retiring `GitState`, `ArtifactsState`, `FilesState`,
-`CollaborationState`, `FileViewState` or `ArtifactViewState`.
+`CollaborationState`, `FileViewState`, `ArtifactViewState`, or `LaunchState`.
+Disable panels or controls via native `Element.Disabled`, and control reduced
+motion via `theme.WithReducedMotion` or `motion.Adopt`.
 
 **Collaboration preferences.** Supply `CollaborationOptions.Prefs` to persist
 the filter and `CollaborationPrefs.ShowRuntimeTags` across mounts. Runtime tags

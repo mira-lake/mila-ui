@@ -10,6 +10,8 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
 
@@ -162,50 +164,55 @@ func renderSessionView(state *sessionViewState, o sessionViewOptions) ui.Element
 		}
 	}
 	policy := ui.NewSignal(string(state.cachePolicyMode))
-	return threadpanel.SessionCanvas(&state.canvas, threadpanel.SessionCanvasOptions{
-		Label:        wbText(locale, "会话画布", "Session canvas"),
-		MaxWidth:     sessionReadingMaxWidth,
-		ReduceMotion: o.ReduceMotion,
-		Body: func() {
-			renderSessionTranscript(&state.transcript, locale, o.ReduceMotion, sessionTranscriptActions{
-				OnOpenChanges: o.OnOpenChanges,
-				OnOpenFile:    o.OnOpenFile,
-				OnApplyB2Mode: func(showPlan bool) {
-					if state.mounted != owner || prefs.IsVisible(b2CardPlanID) == showPlan {
-						return
-					}
-					prefs.SetVisible(b2CardPlanID, showPlan)
-					state.canvas.Companion.Refresh()
-					notify()
-				},
-			})
-		},
-		BottomDock: func() {
-			renderSessionComposer(state, o, locale)
-			renderSessionEnvFooter(o.EnvFooter, locale, o.ReduceMotion)
-		},
-		LeftRail: func() { state.renderOutline(locale, o.ReduceMotion) },
-		Companion: threadpanel.CompanionOptions{
-			Prefs:         prefs,
-			OnPrefsChange: func(threadpanel.CompanionPrefs) { notify() },
-			Cards:         sessionB2CompanionCards(state, o.B2Data, locale, o.ReduceMotion),
-			LeadingActions: func() {
-				threadpanel.CachePolicyControl(&state.cachePolicyState, threadpanel.CachePolicyOptions{
-					ModeFunc:     func() threadpanel.CachePolicyMode { return threadpanel.CachePolicyMode(policy.Get()) },
-					Labels:       sessionCachePolicyLabels(locale),
-					ReduceMotion: o.ReduceMotion,
-					OnChange: func(next threadpanel.CachePolicyMode) {
-						if state.mounted == owner {
-							state.cachePolicyMode = next
-							policy.Set(string(next))
+	buildCanvas := func() ui.Element {
+		return threadpanel.SessionCanvas(&state.canvas, threadpanel.SessionCanvasOptions{
+			Label:    wbProp(locale, "会话画布", "Session canvas"),
+			MaxWidth: sessionReadingMaxWidth,
+			Body: func() {
+				renderSessionTranscript(&state.transcript, locale, o.ReduceMotion, sessionTranscriptActions{
+					OnOpenChanges: o.OnOpenChanges,
+					OnOpenFile:    o.OnOpenFile,
+					OnApplyB2Mode: func(showPlan bool) {
+						if state.mounted != owner || prefs.IsVisible(b2CardPlanID) == showPlan {
+							return
 						}
+						prefs.SetVisible(b2CardPlanID, showPlan)
+						state.canvas.Companion.Refresh()
+						notify()
 					},
-				}).Key("session-cache-policy")
+				})
 			},
-			Labels:       sessionB2CompanionLabels(locale),
-			ReduceMotion: o.ReduceMotion,
-		},
-	}).Key("session-view")
+			BottomDock: func() {
+				renderSessionComposer(state, o, locale)
+				renderSessionEnvFooter(o.EnvFooter, locale, o.ReduceMotion)
+			},
+			LeftRail: func() { state.renderOutline(locale, o.ReduceMotion) },
+			Companion: threadpanel.CompanionOptions{
+				Prefs:         prefs,
+				OnPrefsChange: func(threadpanel.CompanionPrefs) { notify() },
+				Cards:         sessionB2CompanionCards(state, o.B2Data, locale, o.ReduceMotion),
+				LeadingActions: func() {
+					threadpanel.CachePolicyControl(&state.cachePolicyState, threadpanel.CachePolicyOptions{
+						Mode:   func() threadpanel.CachePolicyMode { return threadpanel.CachePolicyMode(policy.Get()) },
+						Labels: sessionCachePolicyLabels(locale),
+						OnChange: func(next threadpanel.CachePolicyMode) {
+							if state.mounted == owner {
+								state.cachePolicyMode = next
+								policy.Set(string(next))
+							}
+						},
+					}).Key("session-cache-policy")
+				},
+				Labels: sessionB2CompanionLabels(locale),
+			},
+		}).Key("session-view")
+	}
+	if o.ReduceMotion {
+		return theme.WithReducedMotion(ui.NewSignal(true), func() {
+			buildCanvas()
+		}).Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
+	}
+	return buildCanvas()
 }
 
 func (state *sessionViewState) renderOutline(locale string, reduced bool) {
@@ -261,15 +268,14 @@ func renderSessionEnvFooter(data *sessionEnvFooterData, locale string, reduced b
 	}
 	render := func() {
 		threadpanel.SessionEnvFooter(threadpanel.SessionEnvFooterOptions{
-			Label:        wbText(locale, "底部环境条", "Bottom environment bar"),
-			Node:         data.Node,
-			NodeIcon:     nodeHostIcon(data.Node),
-			Project:      projText,
-			ProjectIcon:  projIcon,
-			Branch:       branch,
-			HideLabel:    wbText(locale, "隐藏底部环境条", "Hide environment bar"),
-			ReduceMotion: reduced,
-			OnHide:       data.OnHide,
+			Label:       wbProp(locale, "底部环境条", "Bottom environment bar"),
+			Node:        prop.Str(data.Node),
+			NodeIcon:    func() *ui.SVG { return nodeHostIcon(data.Node) },
+			Project:     prop.Str(projText),
+			ProjectIcon: func() *ui.SVG { return projIcon },
+			Branch:      prop.Str(branch),
+			HideLabel:   wbProp(locale, "隐藏底部环境条", "Hide environment bar"),
+			OnHide:      data.OnHide,
 		}).Key("session-env-footer")
 	}
 	if data.VisibleFunc != nil {

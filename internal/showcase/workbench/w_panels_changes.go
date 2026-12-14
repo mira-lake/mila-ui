@@ -9,13 +9,31 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
 
-func (s *State) renderChangesPanel(locale string, width ui.Reader[float32], reduced ui.Reader[bool]) {
+func (s *State) renderChangesPanel(locale string, _ ui.Reader[float32], reduced ui.Reader[bool]) {
 	p := &s.c1
+	var data *ui.Signal[*threadpanel.ChangesData]
+	ui.Watch(func() string {
+		s.observeWorkspace()
+		sha := p.selectedCommitSHA
+		if sha == "" {
+			sha = p.git.SelectedSHA
+		}
+		return fmt.Sprintf("%d:%s:%s:%s", p.observeChanges(), p.changesScope, sha, p.baseBranch)
+	}, func(_, _ string) {
+		next := new(p.changesData(locale))
+		if data == nil {
+			data = ui.NewSignal(next)
+		} else {
+			data.Set(next)
+		}
+	})
 	stage := func(path string, staged bool) {
 		p.setFileStaged(path, staged)
+		p.changesChanged()
 		p.changes.Refresh()
 		s.workspaceChanged()
 	}
@@ -24,6 +42,7 @@ func (s *State) renderChangesPanel(locale string, width ui.Reader[float32], redu
 		OnPrefsChange: func(next threadpanel.ChangesPrefs) { p.changesPrefs = next },
 		OnScopeChange: func(scope threadpanel.ChangeScope) {
 			p.changesScope = scope
+			p.changesChanged()
 			p.changes.Refresh()
 			s.workspaceChanged()
 		},
@@ -49,6 +68,7 @@ func (s *State) renderChangesPanel(locale string, width ui.Reader[float32], redu
 				note.ID = fmt.Sprintf("wb-note-%d", p.changeNoteSeq)
 			}
 			p.changeNotes = append(p.changeNotes, note)
+			p.changesChanged()
 			p.changes.Refresh()
 		},
 		OnSendNoteNow: func(note threadpanel.ChangeReviewNote) {
@@ -56,23 +76,33 @@ func (s *State) renderChangesPanel(locale string, width ui.Reader[float32], redu
 		},
 		OnDeleteNote: func(id string) {
 			p.changeNotes = slices.DeleteFunc(p.changeNotes, func(note threadpanel.ChangeReviewNote) bool { return note.ID == id })
+			p.changesChanged()
 			p.changes.Refresh()
 		},
 		OnSendNotes: func(notes []threadpanel.ChangeReviewNote) {
 			p.changeNotes = nil
 			p.changesFeedback.Set(fmt.Sprintf(wbText(locale, "已发回 %d 条批注", "Sent %d review notes"), len(notes)))
+			p.changesChanged()
 			p.changes.Refresh()
 		},
 	}
-	threadpanel.ChangesPanel(&p.changes, threadpanel.ChangesData{}, threadpanel.ChangesOptions{
-		Snapshot: func() (threadpanel.ChangesData, threadpanel.ChangesOptions) {
-			next := opts
-			next.Width = width.Get()
-			next.ReduceMotion = reduced.Get()
-			return p.changesData(locale), next
-		},
-	}).Key("wb-c1-changes-panel").Style(style.Grow(1), style.MinHeight(0))
+	render := func() {
+		threadpanel.ChangesPanel(&p.changes, data, opts).Key("wb-c1-changes-panel").Style(style.Grow(1), style.MinHeight(0))
+	}
+	if reduced != nil {
+		theme.WithReducedMotion(reduced, render).Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0))
+	} else {
+		render()
+	}
 	panelFeedback("wb-c1-changes-feedback", locale, p.changesFeedback)
+}
+
+type discardFileTarget struct {
+	scope    threadpanel.ChangeScope
+	path     string
+	revision string
+	staged   bool
+	version  uint64
 }
 
 // The alert is a separate input tree. Check the originating pane again at
@@ -80,6 +110,7 @@ func (s *State) renderChangesPanel(locale string, width ui.Reader[float32], redu
 func (p *c1PanelsState) discardFileDialog(locale string, active func() bool, changed func()) func(string) {
 	open := ui.NewSignal(false)
 	target := ui.NewSignal("")
+	var pending discardFileTarget
 	anchor := ui.Box().Style(style.Position(style.Absolute), style.Size(0), style.Disabled(style.Skew(45, 45))).
 		IgnoreInput(true).PassThrough(true).AccessHidden(true)
 	available := func() bool {
@@ -92,6 +123,7 @@ func (p *c1PanelsState) discardFileDialog(locale string, active func() bool, cha
 	closeDialog := func() {
 		open.Set(false)
 		target.Set("")
+		pending = discardFileTarget{}
 	}
 	surface.AlertDialog(open, surface.DialogOptions{
 		Title: wbProp(locale, "放弃文件改动？", "Discard file changes?"),
@@ -101,7 +133,10 @@ func (p *c1PanelsState) discardFileDialog(locale string, active func() bool, cha
 		},
 		Icon:      icons.Trash2(),
 		Configure: func(panel ui.Element) { panel.Key("wb-c1-discard-dialog") },
-		OnDismiss: func() { target.Set("") },
+		OnDismiss: func() {
+			target.Set("")
+			pending = discardFileTarget{}
+		},
 	}, nil, func() {
 		cancel := button.Button(wbText(locale, "取消", "Cancel"), button.Options{
 			Style: button.Style{Variant: button.Neutral, Size: button.Small},
@@ -118,19 +153,41 @@ func (p *c1PanelsState) discardFileDialog(locale string, active func() bool, cha
 			if !open.Peek() || !available() {
 				return
 			}
-			path := target.Peek()
+			req := pending
 			closeDialog()
-			if path != "" {
-				p.discardFile(path)
+			if req.path == "" || req.scope != threadpanel.ChangeScopeUncommitted || p.changesScope != req.scope {
+				return
+			}
+			if p.changesRev != nil && p.changesRev.Peek() != req.version {
+				return
+			}
+			if p.discardFileMatching(req.path, req.revision, req.staged) {
+				p.changesChanged()
 				p.changes.Refresh()
 				changed()
 			}
 		})
 	}, ui.NewScrollState())
 	return func(path string) {
-		if path != "" && available() {
-			target.Set(path)
-			open.Set(true)
+		if path == "" || !available() || p.changesScope != threadpanel.ChangeScopeUncommitted {
+			return
 		}
+		file, ok := p.findChangeFileForScope(locale, threadpanel.ChangeScopeUncommitted, "", path)
+		if !ok {
+			return
+		}
+		var ver uint64
+		if p.changesRev != nil {
+			ver = p.changesRev.Peek()
+		}
+		pending = discardFileTarget{
+			scope:    p.changesScope,
+			path:     file.Path,
+			revision: file.Revision,
+			staged:   file.Staged,
+			version:  ver,
+		}
+		target.Set(file.Path)
+		open.Set(true)
 	}
 }

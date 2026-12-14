@@ -47,7 +47,7 @@ func TestCompletionPopupClampsTopAndFlipsBelowNearViewportTop(t *testing.T) {
 		tt := newTester(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(130, 40, 0, 40)).Children(func() {
 				composer.Composer(state, composer.Options{
-					Completion: composer.CompletionOptions{Items: items},
+					Completion: composer.CompletionOptions{Items: itemsVal(items)},
 				})
 			})
 		}, 1024, 900)
@@ -65,7 +65,7 @@ func TestCompletionPopupClampsTopAndFlipsBelowNearViewportTop(t *testing.T) {
 		tt := newTester(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(250, 40, 0, 40)).Children(func() {
 				composer.Composer(state, composer.Options{
-					Completion: composer.CompletionOptions{Items: items},
+					Completion: composer.CompletionOptions{Items: itemsVal(items)},
 				})
 			})
 		}, 1024, 900)
@@ -91,8 +91,8 @@ func TestCompletionPopupClampsTopAndFlipsBelowNearViewportTop(t *testing.T) {
 			tt := newTester(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(topPad, 40, 12, 40)).Children(func() {
 					composer.Composer(state, composer.Options{
-						ExpandedHeight: float32(winH) - topPad - 60,
-						Completion:     composer.CompletionOptions{Items: items},
+						ExpandedHeight: float32Val(float32(winH) - topPad - 60),
+						Completion:     composer.CompletionOptions{Items: itemsVal(items)},
 					})
 				})
 			}, 1024, winH)
@@ -124,8 +124,8 @@ func TestCompletionPopupClampsTopAndFlipsBelowNearViewportTop(t *testing.T) {
 			tt := newTester(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(topPad, 40, 0, 40)).Children(func() {
 					card := composer.Composer(state, composer.Options{
-						ExpandedHeight: float32(winH) - topPad - edge - gap - spaceBelow - 76,
-						Completion:     composer.CompletionOptions{Items: items},
+						ExpandedHeight: float32Val(float32(winH) - topPad - edge - gap - spaceBelow - 76),
+						Completion:     composer.CompletionOptions{Items: itemsVal(items)},
 					})
 					if b := card.Bounds(); b.H > 0 {
 						anchorY, anchorH = b.Y, b.H

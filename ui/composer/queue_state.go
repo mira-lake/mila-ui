@@ -5,7 +5,6 @@ import "github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 // EnqueueBlock appends a single-message turn block to the orchestration queue
 // and returns a copy of the created block.
 func (s *State) EnqueueBlock(text string, refs []Reference, atts []QueuedAttachment) TurnBlock {
-	defer s.queueChanged()
 	if s == nil {
 		return TurnBlock{}
 	}
@@ -15,6 +14,7 @@ func (s *State) EnqueueBlock(text string, refs []Reference, atts []QueuedAttachm
 		References:  tracked,
 		Attachments: toCoreAttachments(atts),
 	})
+	s.queueChanged()
 	return snapshotTurnBlock(created)
 }
 
@@ -31,7 +31,6 @@ func (s *State) EnqueueBlockWithPolicy(
 	priority QueuePriority,
 	autoMergeCallbacks bool,
 ) TurnBlock {
-	defer s.queueChanged()
 	if s == nil {
 		return TurnBlock{}
 	}
@@ -46,39 +45,65 @@ func (s *State) EnqueueBlockWithPolicy(
 		toCorePriority(priority),
 		autoMergeCallbacks,
 	)
+	s.queueChanged()
 	return snapshotTurnBlock(created)
 }
 
 // EnqueueBarrier appends a hard barrier block (defaulting blank labels to
 // "/compact") to the orchestration queue and returns it.
 func (s *State) EnqueueBarrier(label string) TurnBlock {
-	defer s.queueChanged()
 	if s == nil {
 		return TurnBlock{}
 	}
-	return snapshotTurnBlock(s.orch.orchestration.EnqueueBarrier(label))
+	created := snapshotTurnBlock(s.orch.orchestration.EnqueueBarrier(label))
+	s.queueChanged()
+	return created
 }
 
 // EnqueueBatch appends a work batch progress card to the orchestration queue
 // and returns a copy of the created block.
 func (s *State) EnqueueBatch(label string, progress BatchProgress) TurnBlock {
-	defer s.queueChanged()
 	if s == nil {
 		return TurnBlock{}
 	}
-	return snapshotTurnBlock(s.orch.orchestration.EnqueueBatch(label, toCoreBatch(progress)))
+	created := snapshotTurnBlock(s.orch.orchestration.EnqueueBatch(label, toCoreBatch(progress)))
+	s.queueChanged()
+	return created
+}
+
+func sameCoreBatchProgress(a, b *composercore.BatchProgress) bool {
+	if a == nil || b == nil {
+		return a == b
+	}
+	if a.Completed != b.Completed || a.Total != b.Total || a.Failed != b.Failed ||
+		a.PendingAsk != b.PendingAsk || a.Status != b.Status || a.Summary != b.Summary ||
+		len(a.Items) != len(b.Items) {
+		return false
+	}
+	for i := range a.Items {
+		if a.Items[i] != b.Items[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // UpdateBatch updates an existing TurnBlockBatch card's progress in place and
 // returns the updated block snapshot.
 func (s *State) UpdateBatch(blockID string, progress BatchProgress) (TurnBlock, bool) {
-	defer s.queueChanged()
 	if s == nil {
 		return TurnBlock{}, false
+	}
+	var prev *composercore.BatchProgress
+	if idx := s.orch.orchestration.IndexOf(blockID); idx >= 0 && s.orch.orchestration.Blocks[idx].Kind == composercore.TurnBlockBatch {
+		prev = s.orch.orchestration.Blocks[idx].Batch
 	}
 	updated, ok := s.orch.orchestration.UpdateBatch(blockID, toCoreBatch(progress))
 	if !ok {
 		return TurnBlock{}, false
+	}
+	if !sameCoreBatchProgress(prev, updated.Batch) {
+		s.queueChanged()
 	}
 	return snapshotTurnBlock(updated), true
 }
@@ -108,13 +133,13 @@ func (s *State) HasStashedDraft() bool {
 // MergeBlocks merges srcID into dstID when both are message turns on the same
 // side of any barrier and neither is currently checked out.
 func (s *State) MergeBlocks(srcID, dstID string) bool {
-	defer s.queueChanged()
 	if s == nil {
 		return false
 	}
 	ok := s.orch.orchestration.Merge(srcID, dstID)
 	if ok {
 		delete(s.orch.orchSelectedIDs, srcID)
+		s.queueChanged()
 	}
 	return ok
 }
@@ -122,13 +147,13 @@ func (s *State) MergeBlocks(srcID, dstID string) bool {
 // MergeBlockRange merges two or more selected same-side message turns into the
 // earliest selected block in queue order.
 func (s *State) MergeBlockRange(ids []string) bool {
-	defer s.queueChanged()
 	if s == nil {
 		return false
 	}
 	ok := s.orch.orchestration.MergeRange(ids)
 	if ok {
 		s.orch.orchSelectedIDs = nil
+		s.queueChanged()
 	}
 	return ok
 }
@@ -136,28 +161,32 @@ func (s *State) MergeBlockRange(ids []string) bool {
 // SplitBlock unmerges a multi-message turn block into consecutive single-message
 // turn blocks in place.
 func (s *State) SplitBlock(blockID string) bool {
-	defer s.queueChanged()
 	if s == nil {
 		return false
 	}
 	_, ok := s.orch.orchestration.Split(blockID)
+	if ok {
+		s.queueChanged()
+	}
 	return ok
 }
 
 // ReorderBlock moves blockID to insertIdx in the pre-move queue.
 func (s *State) ReorderBlock(blockID string, insertIdx int) bool {
-	defer s.queueChanged()
 	if s == nil {
 		return false
 	}
-	return s.orch.orchestration.Reorder(blockID, insertIdx)
+	ok := s.orch.orchestration.Reorder(blockID, insertIdx)
+	if ok {
+		s.queueChanged()
+	}
+	return ok
 }
 
 // RemoveBlock removes blockID from the orchestration queue. If blockID was
 // checked out, any stashed main draft is automatically restored first so unsent
 // work is never lost.
 func (s *State) RemoveBlock(blockID string) (TurnBlock, bool) {
-	defer s.queueChanged()
 	if s == nil {
 		return TurnBlock{}, false
 	}
@@ -175,13 +204,13 @@ func (s *State) RemoveBlock(blockID string) (TurnBlock, bool) {
 		s.tray.draftBox.editorEpoch++
 		s.restoreDraftAfterCheckout(stashed)
 	}
+	s.queueChanged()
 	return snapshotTurnBlock(removed), true
 }
 
 // SteerBlock pops blockID for immediate host execution. Checked-out blocks
 // cannot be steered while actively edited.
 func (s *State) SteerBlock(blockID string) (TurnBlock, bool) {
-	defer s.queueChanged()
 	if s == nil {
 		return TurnBlock{}, false
 	}
@@ -190,6 +219,7 @@ func (s *State) SteerBlock(blockID string) (TurnBlock, bool) {
 		return TurnBlock{}, false
 	}
 	delete(s.orch.orchSelectedIDs, blockID)
+	s.queueChanged()
 	return snapshotTurnBlock(popped), true
 }
 
@@ -198,7 +228,6 @@ func (s *State) SteerBlock(blockID string) (TurnBlock, bool) {
 // or attachments, they are automatically stashed and restored when CommitCheckout
 // or CancelCheckout finishes.
 func (s *State) CheckoutBlock(blockID string) bool {
-	defer s.queueChanged()
 	if s == nil {
 		return false
 	}
@@ -242,6 +271,7 @@ func (s *State) CheckoutBlock(blockID string) bool {
 	s.tray.draftBox.editorEpoch++
 	s.applyDraftSnapshot(composercore.BlockToDraft(block))
 	s.ed.pendingFocusEditor = true
+	s.queueChanged()
 	return true
 }
 
@@ -249,7 +279,6 @@ func (s *State) CheckoutBlock(blockID string) bool {
 // block's exact original queue slot and restores any automatically stashed main
 // draft into the editor.
 func (s *State) CommitCheckout() bool {
-	defer s.queueChanged()
 	if s == nil || s.orch.orchestration.Checkout == nil ||
 		(s.draftFiles() != nil && s.draftFiles().PendingAsync()) {
 		return false
@@ -265,6 +294,7 @@ func (s *State) CommitCheckout() bool {
 	s.tray.draftBox.editorEpoch++
 	s.restoreDraftAfterCheckout(restored)
 	s.ed.pendingFocusEditor = true
+	s.queueChanged()
 	return true
 }
 
@@ -272,7 +302,6 @@ func (s *State) CommitCheckout() bool {
 // block verbatim in its queue slot, and restores any automatically stashed main
 // draft into the editor.
 func (s *State) CancelCheckout() bool {
-	defer s.queueChanged()
 	if s == nil || s.orch.orchestration.Checkout == nil {
 		return false
 	}
@@ -283,6 +312,7 @@ func (s *State) CancelCheckout() bool {
 	s.tray.draftBox.editorEpoch++
 	s.restoreDraftAfterCheckout(restored)
 	s.ed.pendingFocusEditor = true
+	s.queueChanged()
 	return true
 }
 
@@ -304,7 +334,6 @@ func (s *State) NextDispatchableBlock() (TurnBlock, bool) {
 // skipping in-flight BatchSilent work batch cards. A checked-out dispatchable
 // head pauses dispatch and returns false.
 func (s *State) PopNextBlock() (TurnBlock, bool) {
-	defer s.queueChanged()
 	if s == nil {
 		return TurnBlock{}, false
 	}
@@ -313,6 +342,7 @@ func (s *State) PopNextBlock() (TurnBlock, bool) {
 		return TurnBlock{}, false
 	}
 	delete(s.orch.orchSelectedIDs, b.ID)
+	s.queueChanged()
 	return snapshotTurnBlock(b), true
 }
 
@@ -320,25 +350,32 @@ func (s *State) PopNextBlock() (TurnBlock, bool) {
 // preserving system-managed agent callbacks and work batch cards, ending any
 // active checkout and restoring any stashed main draft into the editor.
 func (s *State) ClearUserOrchestration() {
-	defer s.queueChanged()
 	if s == nil {
 		return
 	}
 	checkedOut := s.HasActiveCheckout()
+	before := len(s.orch.orchestration.Blocks)
+	hadUI := checkedOut || s.orch.orchMoreOpen || len(s.orch.orchSelectedIDs) > 0 || s.orch.orchFocusID != ""
 	stashed := s.orch.orchestration.ClearUserBlocks()
 	s.finishClearOrchestration(checkedOut, stashed)
+	if hadUI || len(s.orch.orchestration.Blocks) != before {
+		s.queueChanged()
+	}
 }
 
 // ClearOrchestration removes all queued blocks and ends any active checkout,
 // restoring any automatically stashed main draft into the editor.
 func (s *State) ClearOrchestration() {
-	defer s.queueChanged()
 	if s == nil {
 		return
 	}
 	checkedOut := s.HasActiveCheckout()
+	hadState := checkedOut || len(s.orch.orchestration.Blocks) > 0 || s.orch.orchMoreOpen || len(s.orch.orchSelectedIDs) > 0 || s.orch.orchFocusID != ""
 	stashed := s.orch.orchestration.Clear()
 	s.finishClearOrchestration(checkedOut, stashed)
+	if hadState {
+		s.queueChanged()
+	}
 }
 
 func (s *State) finishClearOrchestration(checkedOut bool, stashed *composercore.DraftSnapshot) {

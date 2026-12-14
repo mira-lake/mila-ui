@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/list"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // GitSyncState describes the caller-reported synchronization state between the
@@ -235,12 +236,20 @@ type GitState struct {
 	tnumMetrics       gitTnumMetricsCache
 }
 
-// Close dismisses the Git actions menu and releases its resources.
-// It is safe to call on a nil receiver or more than once.
+// Close dismisses the Git actions menu and releases preview diff buffers and
+// view handles. It is safe to call on a nil receiver or more than once.
 func (s *GitState) Close() {
-	if s != nil {
-		s.actionMenu.Close()
+	if s == nil {
+		return
 	}
+	s.actionMenu.Close()
+	s.previewDiff = editor.DiffState{}
+	s.previewKey = gitPreviewKey{}
+	s.previewSynced = false
+	s.previewSHA = ""
+	s.previewFile = ""
+	s.viewportHandle = ui.Element{}
+	s.commitsListHandle = ui.Element{}
 }
 
 type gitTnumMetricsCache struct {
@@ -272,22 +281,16 @@ type gitPreviewKey struct {
 	language string
 }
 
-// GitOptions configures layout mode, accessibility metadata, motion preference,
-// and intent callbacks for GitPanel.
+// GitOptions configures layout mode, accessibility metadata, and intent
+// callbacks for GitPanel. Configure reduced motion via
+// theme.WithReducedMotion or motion.Adopt.
 type GitOptions struct {
-	// Snapshot optionally reads live host data and options. Its result replaces
-	// both static arguments. Publish in-place changes through a signal.
-	Snapshot func() (GitData, GitOptions)
-
 	// Width is the bounded container width in DIPs. Values at or above
 	// WideSplitThreshold enable the side-by-side master-detail layout.
 	Width float32
 	// Label overrides the panel's accessible group name; defaults to the
 	// localized Git title.
-	Label string
-	// ReduceMotion additionally disables optional motion for this panel.
-	// System and window reduced-motion preferences are always respected.
-	ReduceMotion bool
+	Label prop.Text
 	// FitViewport sizes the commit list preview window to fill the remaining
 	// panel viewport height before folding overflow behind a Show-more control.
 	// When false, lists exceeding six commits fall back to the five-item preview.

@@ -10,6 +10,8 @@
 // Applications own quota polling, window calculations, bucket splitting policy,
 // persistence, and refresh actions. Retain one [RailState] per mounted rail
 // instance and call [RailState.Close] when disposing a window or hidden host.
+// Chain native [ui.Element.Disabled] on returned widgets to disable them, and
+// wrap subtrees with [theme.WithReducedMotion] to scope reduced motion.
 //
 // # Host Local-Persistence Contract
 //

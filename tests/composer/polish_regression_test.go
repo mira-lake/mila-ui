@@ -10,8 +10,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -22,29 +24,28 @@ func TestOrchestrationNarrowPauseKeepsFirstPillAndPopoverPerItemRemove(t *testin
 		state.EnqueueBlock("first narrow turn", nil, nil)
 		state.EnqueueBlock("second narrow turn", nil, nil)
 
-		paused := false
+		paused := ui.NewSignal(false)
 		changes := 0
 		tt := newTester(t, func() {
 			c := ui.Current()
 			c.SetTheme(theme.Theme(false))
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 				composer.Composer(state, composer.Options{
-					Status:       composer.StatusStreaming,
-					ReduceMotion: true,
+					Status: statusVal(composer.StatusStreaming),
 					TopTray: func() {
 						ui.Text("Working").Style(s.FontSize(theme.TokensOf().Peek().Typography.Caption))
 					},
 					Orchestration: composer.OrchestrationOptions{
 						Enabled:        true,
 						Placement:      composer.OrchestrationAboveTopTray,
-						Paused:         paused,
-						OnPausedChange: func(next bool) { paused = next },
+						Paused:         paused.Get,
+						OnPausedChange: paused.Set,
 						OnSteer:        func(composer.TurnBlock) {},
 						OnChange:       func() { changes++ },
 					},
 				})
 			})
-		}, 390, 480)
+		}, 390, 480, testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 
@@ -54,7 +55,7 @@ func TestOrchestrationNarrowPauseKeepsFirstPillAndPopoverPerItemRemove(t *testin
 		}
 
 		for _, stateName := range []string{"unpaused", "paused"} {
-			paused = stateName == "paused"
+			paused.Set(stateName == "paused")
 			tt.Frame()
 			first, ok := tt.AccessByRole(ui.RoleGroup, "#1 first narrow turn")
 			if !ok || first.Offscreen {
@@ -113,8 +114,7 @@ func TestOrchestrationNarrowPauseKeepsFirstPillAndPopoverPerItemRemove(t *testin
 			c.SetTheme(theme.Theme(false))
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Justify(s.End)).Children(func() {
 				composer.Composer(state, composer.Options{
-					Status:       composer.StatusStreaming,
-					ReduceMotion: true,
+					Status: statusVal(composer.StatusStreaming),
 					Orchestration: composer.OrchestrationOptions{
 						Enabled:        true,
 						Placement:      composer.OrchestrationAboveTopTray,
@@ -123,7 +123,7 @@ func TestOrchestrationNarrowPauseKeepsFirstPillAndPopoverPerItemRemove(t *testin
 					},
 				})
 			})
-		}, 390, 520)
+		}, 390, 520, testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 
@@ -188,15 +188,14 @@ func TestExpandToggleHasPlaceholderClearanceLTRAndRTL(t *testing.T) {
 				theme.AdoptAppearance(appearance)
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(12)).Direction(dir).Children(func() {
 					composer.Composer(state, composer.Options{
-						Placeholder:  longPlaceholder,
-						ReduceMotion: true,
+						Placeholder: prop.Str(longPlaceholder),
 						OnEditor: func(ed *ui.TextAreaElement) {
 							ui.Watch(ed.Size().Get, func(_, _ ui.Size) { editorBounds = ed.Bounds() })
 						},
 						OnSubmit: func(composer.SubmitEvent) {},
 					})
 				})
-			}, 390, 360)
+			}, 390, 360, testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
 			tt.Frame()
@@ -446,14 +445,13 @@ func TestAdjacentInlineAnchorsInsertSeparatingSpaceAndPreserveProse(t *testing.T
 
 		tt := newTester(t, func() {
 			composer.Composer(st, composer.Options{
-				ReduceMotion: true,
 				Attachments: composer.AttachmentOptions{
-					Enabled:       true,
+					Enabled:       prop.True,
 					Files:         files,
-					InlineAnchors: true,
+					InlineAnchors: prop.True,
 				},
 			})
-		}, 640, 320)
+		}, 640, 320, testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 

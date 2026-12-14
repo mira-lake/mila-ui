@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -37,26 +38,22 @@ var (
 // Liquid motion stays completely still at rest (zero idle frames) and ripples
 // gently for a bounded duration when the reserve level changes or the pointer
 // enters the control.
-func Indicator[V PoolSource](pool V, o IndicatorOptions) ui.Element {
+func Indicator(pool func() Pool, o IndicatorOptions) ui.Element {
 	return buildIndicator(source(pool), o)
 }
 
 func buildIndicator(read ui.Reader[Pool], o IndicatorOptions) ui.Element {
-	click := readers.Live(o.OnClick, o.OnClickFunc)
-	interactive := readers.Live(o.Interactive, o.InteractiveFunc)
-	root := indicatorRoot(o)
+	size := metercore.ClampPoolSize(o.Size, DefaultSize)
+	interactive := o.Interactive || o.OnClick != nil
+	root := indicatorRoot(size)
 	root.Children(func() {
-		ui.DynamicOn(func() bool { return interactive() || click() != nil }, func(on bool) {
-			mountIndicator(root, read, o, on, nil)
-		})
+		mountIndicator(root, read, o, size, interactive, nil)
 	})
 	return root
 }
 
-func indicatorRoot(o IndicatorOptions) ui.Element {
-	rawSize := readers.Live(o.Size, o.SizeFunc)
-	size := func() s.Length { return s.Px(metercore.ClampPoolSize(rawSize(), DefaultSize)) }
-	return ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true))
+func indicatorRoot(size float32) ui.Element {
+	return ui.Box().Style(s.Width(s.Px(size)), s.Height(s.Px(size)), s.NoShrink(true))
 }
 
 type indicatorTarget struct {
@@ -65,28 +62,25 @@ type indicatorTarget struct {
 	id                               string
 }
 
-func mountIndicator(root ui.Element, pools ui.Reader[Pool], o IndicatorOptions, interactive bool, item *railItem) {
-	c := ui.Current()
-	size := readers.Live(o.Size, o.SizeFunc)
-	variant := readers.Live(o.Variant, o.VariantFunc)
-	hide := readers.Live(o.HidePercent, o.HidePercentFunc)
-	selected := readers.Live(o.Selected, o.SelectedFunc)
-	disabled := readers.Live(o.Disabled, o.DisabledFunc)
-	label := readers.Live(o.Label, o.LabelFunc)
-	click := readers.Live(o.OnClick, o.OnClickFunc)
-	projection := ui.NewMemoFunc(func() *metercore.PoolIndicatorProjection {
+func projectIndicator(pools ui.Reader[Pool], o IndicatorOptions, size float32) *ui.Memo[*metercore.PoolIndicatorProjection] {
+	cornerBadge := o.Variant == VariantCornerBadge
+	return ui.NewMemoFunc(func() *metercore.PoolIndicatorProjection {
 		pool := pools.Get()
 		value := metercore.ProjectPoolIndicator(metercore.PoolIndicatorInput{
 			Primary: pool.Primary, PrimaryUnknown: pool.PrimaryUnknown,
 			HasSecondary: pool.HasSecondary, Secondary: pool.Secondary, SecondaryUnknown: pool.SecondaryUnknown,
 			WarnAt: pool.WarnAt, DangerAt: pool.DangerAt, Badge: pool.Badge,
-			Size: metercore.ClampPoolSize(size(), DefaultSize), CornerBadge: variant() == VariantCornerBadge, HidePercent: hide(),
+			Size: size, CornerBadge: cornerBadge, HidePercent: o.HidePercent,
 		})
-
 		return &value
 	}, func(a, b *metercore.PoolIndicatorProjection) bool { return *a == *b })
+}
+
+func mountIndicator(root ui.Element, pools ui.Reader[Pool], o IndicatorOptions, size float32, interactive bool, item *railItem) {
+	c := ui.Current()
+	projection := projectIndicator(pools, o, size)
 	name := func() string {
-		text := label()
+		text := prop.ReadText(o.Label)
 		if text == "" {
 			text = pools.Get().Label
 		}
@@ -102,33 +96,48 @@ func mountIndicator(root ui.Element, pools ui.Reader[Pool], o IndicatorOptions, 
 		v := projection.Get()
 		return accessiblePoolValue(i18n.ResolveLocaleIn(c), pools.Get(), v.PrimaryVal, v.PrimaryTier, v.SecondaryVal, v.SecondaryTier)
 	}
-	ownDisabled := func() bool { return pools.Get().Disabled || disabled() }
+	poolDisabled := func() bool { return pools.Get().Disabled }
 	var face ui.Element
 	if interactive {
 		face = ui.ButtonBase().Label(name).Value(value).Style(s.Cursor(s.CursorPointer))
 	} else {
 		face = ui.Box()
 		face.Children(func() {
-			ui.DynamicOn(func() bool { return projection.Get().PrimaryTier != metercore.HealthUnknown }, func(known bool) {
-				sem := ui.Box().Style(paintutil.CanvasStyle).IgnoreInput(true).PassThrough(true).Label(name).Value(value)
-				if known {
-					sem.Role(ui.RoleMeter).Range(0, 100, func() float64 { return projection.Get().PrimaryVal })
-				} else {
-					sem.Role(ui.RoleGroup)
+			paintutil.MeterSemantics(func() paintutil.MeterReading {
+				v := projection.Get()
+				return paintutil.MeterReading{
+					Known: v.PrimaryTier != metercore.HealthUnknown,
+					Min:   0,
+					Max:   100,
+					Value: v.PrimaryVal,
+					Label: name(),
+					Text:  value(),
 				}
 			})
 		})
 	}
-	face.Style(s.Width(s.Fill), s.Height(s.Fill), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Radius(theme.RadiusPill)).Disabled(ownDisabled)
-	// A rail owns the ancestor and theme probes for all of its faces.
-	// Only the readings, child disablement and visibility vary by row.
-	var h *host
+	face.Style(s.Width(s.Fill), s.Height(s.Fill), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center), s.Radius(theme.RadiusPill)).Disabled(poolDisabled)
+
+	// A rail owns the ancestor, theme, and reduced-motion probes for all of its faces.
+	// Only the readings, per-pool disablement, and viewport visibility vary by row.
+	var (
+		h     *host
+		still ui.Reader[bool]
+	)
+	faceView := face.InView(ui.InViewOptions{})
 	if item == nil {
-		h = observeHost(face)
+		h = observeHost(root)
+		active, hidden := c.WindowActive(), c.WindowHidden()
+		still = ui.NewMemo(func() bool {
+			return h.disabled.Get() || poolDisabled() || h.reduced.Get() || !active.Get() || hidden.Get() || !faceView.Get()
+		})
 	} else {
 		h = item.rail.host
+		still = ui.NewMemo(func() bool {
+			return item.rail.still.Get() || poolDisabled() || !faceView.Get()
+		})
 	}
-	still := h.still(face, ownDisabled, readers.Live(o.ReduceMotion, o.ReduceMotionFunc))
+
 	hover, pressed := ui.NewSignal(false), ui.NewSignal(false)
 	face.OnHover(func(in bool) {
 		hover.Set(in)
@@ -138,26 +147,47 @@ func mountIndicator(root ui.Element, pools ui.Reader[Pool], o IndicatorOptions, 
 	})
 	if interactive {
 		if item != nil {
-			item.bind(face, pressed)
+			item.bind(face, faceView, pressed)
 		} else {
 			mount.ObservePress(face, pressed.Set)
 			face.OnPressOutside(func() { pressed.Set(false) })
-			bindAction(face, h.HostProbe, func() cardAction { return cardAction{id: pools.Peek().ID} }, func() bool {
-				return !h.IsDisabledSync() && !ui.Untrack(ownDisabled)
-			}, func(bool) {
-				if cb := peekAction(click); cb != nil {
-					cb()
-				}
-			})
+			if o.OnClick != nil {
+				bindAction(face, func() cardAction { return cardAction{id: pools.Peek().ID} }, func() bool {
+					return !h.disabledNow() && !pools.Peek().Disabled
+				}, func(bool) {
+					o.OnClick()
+				})
+			}
 		}
 	}
+
+	primary := bindIndicatorMotion(c, face, h, pools, projection, still, hover, pressed, o, interactive, item)
+	mountIndicatorOverlays(face, h, projection, still, primary)
+}
+
+func bindIndicatorMotion(
+	c *ui.Context,
+	face ui.Element,
+	h *host,
+	pools ui.Reader[Pool],
+	projection *ui.Memo[*metercore.PoolIndicatorProjection],
+	still ui.Reader[bool],
+	hover, pressed *ui.Signal[bool],
+	o IndicatorOptions,
+	interactive bool,
+	item *railItem,
+) *ui.Animated {
+	alive := mount.Alive()
+	poolDisabled := func() bool { return pools.Get().Disabled }
+	isSelected := func() bool { return prop.ReadBool(o.Selected) }
+
 	target := ui.NewMemoFunc(func() *indicatorTarget {
 		v := projection.Get()
-		off := h.Get() || ownDisabled()
+		off := h.disabled.Get() || poolDisabled()
 		over := !off && hover.Get()
-		focus := !off && face.FocusVisible()
+		focus := !off && face.Valid() && face.FocusVisible()
 		down := !off && pressed.Get()
-		sel := !off && selected()
+		sel := !off && isSelected()
 		snap := still.Get()
 		scale := metercore.IndicatorTargetScale(interactive, off, snap, down, over, focus, sel)
 		var shift float32
@@ -166,15 +196,21 @@ func mountIndicator(root ui.Element, pools ui.Reader[Pool], o IndicatorOptions, 
 		}
 		return &indicatorTarget{v.PrimaryTarget, v.SecondaryTarget, scale, shift, snap, over, pools.Get().ID}
 	}, func(a, b *indicatorTarget) bool { return *a == *b })
+
 	initial := target.Peek()
 	primary, secondary := ui.NewAnimated(initial.primary, centerNumAnim), ui.NewAnimated(initial.secondary, centerNumAnim)
 	scale, nudge := ui.NewAnimated(initial.scale, hoverScaleSpring), ui.NewAnimated(initial.nudge, hoverScaleSpring)
-	clock := newPaintClock(face, motion.CadenceInteractive)
+	pacer := mount.NewFramePacer(c, face)
+	pace := motion.PaceOf(motion.CadenceInteractive)
 	var ripple metercore.RippleState
-	readers.WatchSnapshot(func() indicatorTarget { return *target.Get() }, func(next, prev indicatorTarget) {
-		snap := next.still || h.IsDisabledSync() || next.id != prev.id
+
+	readers.WatchSnapshot(target.Get, func(next, prev *indicatorTarget) {
+		if next == nil {
+			return
+		}
+		snap := next.still || h.disabledNow() || prev == nil || next.id != prev.id
 		if snap {
-			clock.stop()
+			pacer.Cancel()
 			ripple.Settle(next.primary, next.secondary, next.hover)
 		}
 		move(primary, next.primary, snap)
@@ -182,10 +218,12 @@ func mountIndicator(root ui.Element, pools ui.Reader[Pool], o IndicatorOptions, 
 		move(scale, next.scale, snap)
 		move(nudge, next.nudge, snap)
 	})
+
 	if interactive {
+		horizontal := item != nil && item.rail.o.Horizontal
 		face.Style(ui.LivePose(func() s.Transform {
 			pose := s.Transform{Scale: scale.Get(), X: nudge.Get()}
-			if item != nil && item.rail.horizontal() {
+			if horizontal {
 				pose.Y, pose.X = pose.X, 0
 			} else if c.Direction() == ui.RightToLeft {
 				pose.X = -pose.X
@@ -193,24 +231,41 @@ func mountIndicator(root ui.Element, pools ui.Reader[Pool], o IndicatorOptions, 
 			return pose
 		}))
 		face.Style(s.ZIndex(func() int {
-			return metercore.IndicatorZIndex(hover.Get(), face.FocusVisible(), pressed.Get(), selected(), ownDisabled() || h.Get(), scale.Get())
+			return metercore.IndicatorZIndex(hover.Get(), face.Valid() && face.FocusVisible(), pressed.Get(), isSelected(), poolDisabled() || h.disabled.Get(), scale.Get())
 		}))
 	}
-	ui.OnCleanup(func() { primary.Stop(); secondary.Stop(); scale.Stop(); nudge.Stop() })
+
+	ui.OnCleanup(func() {
+		primary.Stop()
+		secondary.Stop()
+		scale.Stop()
+		nudge.Stop()
+		face = ui.Element{}
+	})
+
 	paint := ui.NewMemoFunc(func() *poolPaintParams {
 		pool, proj, t := pools.Get(), projection.Get(), target.Get()
 		return &poolPaintParams{
 			icon: pool.Icon, color: pool.Color, secondaryColor: pool.SecondaryColor,
-			hasSecondary: pool.HasSecondary, active: pool.Active, variant: variant(),
+			hasSecondary: pool.HasSecondary, active: pool.Active, variant: o.Variant,
 			primaryFrac: primary.Get(), secondaryFrac: secondary.Get(),
 			primaryTier: proj.PrimaryTier, secondaryTier: proj.SecondaryTier,
-			hovered: t.hover, selected: selected(), hasCenterText: proj.CenterText != "", wavePhase: metercore.RestingWavePhase,
+			hovered: t.hover, selected: isSelected(), hasCenterText: proj.CenterText != "", wavePhase: metercore.RestingWavePhase,
 		}
 	}, func(a, b *poolPaintParams) bool { return *a == *b })
-	ui.Effect(func() { paint.Get(); target.Get(); h.tokens.Get(); face.Repaint() })
+
+	ui.Effect(func() {
+		paint.Get()
+		target.Get()
+		_ = paintutil.TokenStamp(h.tokens.Get())
+		if *alive && face.Valid() {
+			face.Repaint()
+		}
+	})
+
 	var paths wavePaths
 	face.Draw(func(p *ui.Painter, r ui.Rect) {
-		if !paintutil.VisibleOverlap(r, p.Visible()) {
+		if !*alive || !paintutil.VisibleOverlap(r, p.Visible()) {
 			return
 		}
 		params, t := *paint.Peek(), target.Peek()
@@ -223,13 +278,24 @@ func mountIndicator(root ui.Element, pools ui.Reader[Pool], o IndicatorOptions, 
 		} else if phase, energy, active := ripple.Step(p.Now(), rippleDuration, t.primary, t.secondary, params.hovered, params.primaryTier == metercore.HealthUnknown); active {
 			params.wavePhase += phase
 			params.waveEnergy = energy
-			clock.request(p)
+			pacer.Request(p, pace.Peek())
 		}
 		tok := h.paintTokens(p)
 		params.color = p.Theme().Resolve(params.color)
 		params.secondaryColor = p.Theme().Resolve(params.secondaryColor)
 		paintPool(p, r, params, indicatorColors(tok, params), &paths)
 	})
+
+	return primary
+}
+
+func mountIndicatorOverlays(
+	face ui.Element,
+	h *host,
+	projection *ui.Memo[*metercore.PoolIndicatorProjection],
+	still ui.Reader[bool],
+	primary *ui.Animated,
+) {
 	face.Children(func() {
 		ui.Show(func() bool { return projection.Get().CenterText != "" }, func() {
 			theme.WithReducedMotion(still, func() {
@@ -259,10 +325,7 @@ func mountIndicator(root ui.Element, pools ui.Reader[Pool], o IndicatorOptions, 
 
 func move(anim *ui.Animated, target float32, snap bool) {
 	if snap {
-		if anim.Peek() != target || !ui.Untrack(anim.Settled) {
-			anim.Jump(target)
-			anim.Stop()
-		}
+		paintutil.Snap(anim, target)
 	} else if anim.Target() != target {
 		anim.Set(target)
 	}

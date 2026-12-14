@@ -37,11 +37,10 @@ func (s *State) renderC1Pane(locale string) {
 	})
 }
 
-func (s *State) renderPanelHeader(locale string, active bool, selected ui.Reader[uint8], reduced ui.Reader[bool]) {
+func (s *State) renderPanelHeader(locale string, active bool, selected ui.Reader[uint8], _ ui.Reader[bool]) {
 	opts := threadpanel.PanelHeaderOptions{
-		ReduceMotion:  reduced.Peek(),
 		CollapseKey:   "wb-c1-collapse",
-		CollapseLabel: wbText(locale, "收起右侧面板", "Collapse tool panel"),
+		CollapseLabel: wbProp(locale, "收起右侧面板", "Collapse tool panel"),
 		OnCollapse:    func() { s.setToolClosed(true) },
 	}
 	var tabs []threadpanel.PanelTab
@@ -64,12 +63,12 @@ func (s *State) renderPanelHeader(locale string, active bool, selected ui.Reader
 			}
 		}
 	}
-	opts.ActiveFunc = func() string {
+	activeID := func() string {
 		if !active {
 			return ""
 		}
 		key, _, _ := c1PanelMeta(c1Panel(selected.Get()), locale)
 		return key
 	}
-	threadpanel.PanelHeader("", tabs, opts).Key("wb-c1-header")
+	threadpanel.PanelHeader(activeID, tabs, opts).Key("wb-c1-header")
 }

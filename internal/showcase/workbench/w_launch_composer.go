@@ -3,6 +3,7 @@ package workbench
 import (
 	"slices"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/composer"
 )
@@ -18,80 +19,92 @@ func (s *State) renderLaunchComposer(f *launchForm, locale string, reduced bool)
 		return new(sessionCompletionItems(locale, *files.Get()))
 	})
 	execution := ui.NewSignal(uint64(0))
-	usage := ui.NewMemoFunc(func() *composer.UsageBorderOptions {
+	isChat := func() bool { return f.mode.selected.Get() == launchModeChat }
+	hasExecution := func() bool { return isChat() || f.mode.kind.Get() != launchCLIKindShell }
+	type usageSnap struct {
+		remaining float64
+		known     bool
+	}
+	usage := ui.NewMemo(func() usageSnap {
 		s.observeWorkspace()
 		execution.Get()
+		if !hasExecution() {
+			return usageSnap{}
+		}
 		provider := ns.exec.activeModel().ProviderID
 		if provider == "" {
 			provider = ns.exec.provider
 		}
 		remaining, known := s.providerRemaining(provider)
-		return &composer.UsageBorderOptions{Enabled: known, Remaining: remaining, Unknown: !known}
-	}, func(a, b *composer.UsageBorderOptions) bool { return *a == *b })
+		return usageSnap{remaining: remaining, known: known}
+	})
 	chatActions := sessionToolbarActions(locale)
 	categories := sessionCompletionCategories(locale)
-	composer.Composer(&ns.composer, composer.Options{OptionsFunc: func() composer.Options {
-		opts := f.mode.prompt(locale, reduced)
-		opts.OnSubmit = func(ev composer.SubmitEvent) {
-			if f.editable(s) {
-				s.commitNewSessionLaunch(locale, ev)
-			}
+	execOpts := ns.exec.options(locale, func() bool {
+		return f.editable(s) && !ns.isPlainShellCLI()
+	}, execution)
+	baseProviders := execOpts.Providers
+	baseModels := execOpts.Models
+	basePermissions := execOpts.Permissions
+	execOpts.Providers = func() []composer.ExecutionProvider {
+		if !hasExecution() {
+			return nil
 		}
-		chat := f.mode.selected.Get() == launchModeChat
-		if chat || f.mode.kind.Get() != launchCLIKindShell {
-			execution.Get()
-			opts.Toolbar.Execution = launchExecutionOptions(ns.exec.options(locale), func() bool {
-				return f.editable(s) && !ns.isPlainShellCLI()
-			}, execution)
-			opts.UsageBorder = *usage.Get()
+		return baseProviders()
+	}
+	execOpts.Models = func() []composer.ExecutionModel {
+		if !hasExecution() {
+			return nil
 		}
-		if chat {
-			opts.Completion = composer.CompletionOptions{
-				Items:      *items.Get(),
-				Categories: categories,
-				OnCommand: func(item composer.CompletionItem, _ string) {
-					if item.ID == "cmd-plan" && f.editable(s) && ns.isChatMode() {
-						ns.composer.PlanMode = !ns.composer.PlanMode
-						ns.composer.Refresh()
-					}
-				},
-			}
-			opts.Toolbar.Actions = chatActions
+		return baseModels()
+	}
+	execOpts.Permissions = func() []composer.ExecutionPermission {
+		if !hasExecution() {
+			return nil
 		}
-		return opts
-	}}).Key("wb-launch-composer")
-}
-
-// Execution preferences are copied into the session on launch. Until then,
-// changing them only updates this form's controls and provider usage.
-func launchExecutionOptions(o composer.ExecutionOptions, current func() bool, revision *ui.Signal[uint64]) composer.ExecutionOptions {
-	o.OnProviderChange = launchSetting(o.OnProviderChange, current, revision)
-	o.OnModelChange = launchSetting(o.OnModelChange, current, revision)
-	o.OnToggleFavorite = launchSetting(o.OnToggleFavorite, current, revision)
-	o.OnEffortChange = launchSetting(o.OnEffortChange, current, revision)
-	o.OnSpeedChange = launchSetting(o.OnSpeedChange, current, revision)
-	if apply := o.OnFastChange; apply != nil {
-		o.OnFastChange = func(next bool) {
-			if current() {
-				apply(next)
-				revision.Set(revision.Peek() + 1)
-			}
+		return basePermissions()
+	}
+	opts := f.mode.prompt(locale)
+	opts.OnSubmit = func(ev composer.SubmitEvent) {
+		if f.editable(s) {
+			s.commitNewSessionLaunch(locale, ev)
 		}
 	}
-	o.OnPermissionChange = launchSetting(o.OnPermissionChange, current, revision)
-	return o
-}
-
-func launchSetting(apply func(string), current func() bool, revision *ui.Signal[uint64]) func(string) {
-	if apply == nil {
-		return nil
-	}
-	return func(next string) {
-		if current() {
-			apply(next)
-			revision.Set(revision.Peek() + 1)
+	opts.Toolbar.Execution = execOpts
+	opts.Toolbar.Actions = func() []composer.ToolbarAction {
+		if !isChat() {
+			return nil
 		}
+		return chatActions
 	}
+	opts.UsageBorder = composer.UsageBorderOptions{
+		Enabled:   true,
+		Remaining: func() float64 { return usage.Get().remaining },
+		Unknown:   func() bool { return !usage.Get().known },
+	}
+	opts.Completion = composer.CompletionOptions{
+		Items: func() []composer.CompletionItem {
+			if !isChat() {
+				return nil
+			}
+			return *items.Get()
+		},
+		Categories: func() []composer.CompletionCategory {
+			if !isChat() {
+				return nil
+			}
+			return categories
+		},
+		OnCommand: func(item composer.CompletionItem, _ string) {
+			if item.ID == "cmd-plan" && f.editable(s) && ns.isChatMode() {
+				ns.composer.PlanMode = !ns.composer.PlanMode
+				ns.composer.Refresh()
+			}
+		},
+	}
+	wbWithReduced(reduced, func() {
+		composer.Composer(&ns.composer, opts).Key("wb-launch-composer")
+	}, style.Width(style.Fill), style.MinWidth(0))
 }
 
 func (s *State) providerRemaining(providerID string) (float64, bool) {

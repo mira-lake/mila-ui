@@ -22,13 +22,13 @@ func TestBottomAlignedRailFirstOpenRetainsFooter(t *testing.T) {
 			builds := 0
 			tt := testkit.New(t, func() {
 				quotapool.Rail(&state, pools, quotapool.RailOptions{
-					AlignBottom: true, ReduceMotion: true,
+					AlignBottom: true,
 					RenderCardFooter: func(ui.Reader[quotapool.Pool]) {
 						builds++
 						ui.Text("Footnote")
 					},
 				})
-			}, testkit.WithSize(640, 720))
+			}, testkit.WithSize(640, 720), testkit.WithReduceMotion(true))
 			last := tt.MustAccessByRole(ui.RoleButton, pools[count-1].Label).Bounds
 			if gap := 720 - last.Y - last.H; gap < 6 || gap > 14 {
 				t.Fatalf("first layout left a bottom gap of %v DIP", gap)
@@ -49,10 +49,12 @@ func TestHorizontalRailAlignsAtLogicalEnd(t *testing.T) {
 			align := ui.NewSignal(true)
 			pools := []quotapool.Pool{{ID: "one", Label: "Reserve", Primary: 75}}
 			tt := testkit.New(t, func() {
-				quotapool.Rail(&state, pools, quotapool.RailOptions{
-					AlignBottomFunc: align.Get, Horizontal: true, ReduceMotion: true,
+				ui.DynamicOn(align.Get, func(end bool) {
+					quotapool.Rail(&state, pools, quotapool.RailOptions{
+						AlignBottom: end, Horizontal: true,
+					})
 				})
-			}, testkit.WithSize(480, 360))
+			}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
 			if rtl {
 				tt.SetDirection(ui.RightToLeft)
 			}

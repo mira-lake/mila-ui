@@ -3,14 +3,13 @@ package composer
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -23,16 +22,32 @@ const (
 	execProviderNudge              = execProviderStride * 2.5
 )
 
-func renderExecutionProviderRail(
+func providerBadgeStyle(tok *theme.Tokens) style.Attr {
+	return style.Of(style.Radius(tok.Radius.Small), style.Background(tok.Surface.Canvas), style.BorderColor(tok.Border.Subtle))
+}
 
-	state *ExecutionState,
-	o ExecutionOptions,
+func providerActiveMarkStyle(tok *theme.Tokens) style.Attr {
+	return style.Of(style.Radius(tok.Radius.Micro), style.Background(tok.Selection.Mark))
+}
+
+func execTooltipSurfaceStyle(tok *theme.Tokens) style.Attr {
+	return tok.FloatingStyle()
+}
+
+func providerNudgeStyle(tok *theme.Tokens) style.Attr {
+	return style.Of(style.Background(tok.Surface.Raised), style.BorderColor(tok.Border.Control), tok.Shadow.Subtle.Attr(), style.Hover(style.Background(tok.RestingSurface(tok.Surface.Hover))))
+}
+
+func renderExecutionProviderRail(
+	eb *execBinding,
+	providers []ExecutionProvider,
 	scope executionScope,
 	narrow bool,
 	selectProvider func(string),
 	attachTypeToSearch func(ui.Element),
 ) {
-	c := ui.Current()
+	c := eb.ctx
+	state := eb.state
 	tokens := theme.TokensOf()
 	railBg := func() style.Color { tok := tokens.Get(); return tok.RestingSurface(tok.Surface.Inset) }
 
@@ -41,12 +56,15 @@ func renderExecutionProviderRail(
 	var focusedProvider string
 	buttons := make(map[string]ui.Element)
 	stepProvider := func(delta int) {
+		if !eb.guard() {
+			return
+		}
 		from := focusedProvider
 		if from == "" {
 			from = scope.ProviderID
 		}
-		next := stepExecutionProvider(scope, o.Providers, from, delta)
-		if o.Disabled || next == "" {
+		next := stepExecutionProvider(scope, providers, from, delta)
+		if next == "" {
 			return
 		}
 		state.focusNextProvider = next
@@ -56,11 +74,12 @@ func renderExecutionProviderRail(
 		}
 	}
 
-	reduced := motion.Reduced(o.ReduceMotion).Peek()
+	hostDisabled := eb.disabled()
+	reduced := eb.reduced()
 
 	renderBtn := func(id, label, badge string, icon *ui.SVG, isFav, disabled bool) {
 		active := scope.ProviderID == id
-		effDisabled := o.Disabled || disabled
+		effDisabled := hostDisabled || disabled
 
 		// The rail card groups the provider glyph and its badge.
 		btn := button.Button(label, button.Options{
@@ -85,10 +104,8 @@ func renderExecutionProviderRail(
 				if badge != "" {
 					ui.Box().
 						Style(style.Position(style.Absolute), style.Bottom(1), style.InsetEnd(1), style.Padding(0, 3),
-							style.Height(12), style.BorderWidth(1), style.Dynamic(func() style.Attr {
-								tok := tokens.Get()
-								return style.Of(style.Radius(tok.Radius.Small), style.Background(tok.Surface.Canvas), style.BorderColor(tok.Border.Subtle))
-							}), style.Align(style.Center), style.Justify(style.Center)).
+							style.Height(12), style.BorderWidth(1), theme.Style(providerBadgeStyle),
+							style.Align(style.Center), style.Justify(style.Center)).
 						AccessHidden(true).
 						Children(func() {
 							ui.Text(badge).Style(style.FontSize(7.5), style.FontWeight(700), paintutil.PrimaryText(tokens), style.SingleLine(true)).AccessHidden(true)
@@ -97,10 +114,7 @@ func renderExecutionProviderRail(
 
 				// Crisp blue active indicator bar (right edge in vertical rail, bottom edge in narrow bar).
 				if active {
-					mark := ui.Box().Style(style.Position(style.Absolute), style.Dynamic(func() style.Attr {
-						tok := tokens.Get()
-						return style.Of(style.Radius(tok.Radius.Micro), style.Background(tok.Selection.Mark))
-					})).AccessHidden(true)
+					mark := ui.Box().Style(style.Position(style.Absolute), theme.Style(providerActiveMarkStyle)).AccessHidden(true)
 					if narrow {
 						mark.Style(style.Bottom(0), style.InsetStart(7), style.Width(20), style.Height(2.5))
 					} else {
@@ -129,7 +143,7 @@ func renderExecutionProviderRail(
 
 		if label != "" {
 			content := func(tip ui.Element) {
-				tip.Style(style.Dynamic(func() style.Attr { return tokens.Get().FloatingStyle() }),
+				tip.Style(theme.Style(execTooltipSurfaceStyle),
 					style.MaxWidth(220), style.Padding(4, 9)).Children(func() {
 					ui.Text(label).Style(paintutil.CaptionSize(tokens),
 						style.FontWeight(500), paintutil.PrimaryText(tokens), style.SingleLine(true))
@@ -155,8 +169,7 @@ func renderExecutionProviderRail(
 			})
 		}
 
-		btn.Style(style.BorderWidth(0), style.BorderColor(style.Transparent), style.Dynamic(func() style.Attr {
-			tok := tokens.Get()
+		btn.Style(style.BorderWidth(0), style.BorderColor(style.Transparent), theme.Style(func(tok *theme.Tokens) style.Attr {
 			bg, ink := style.Transparent, tok.Text.Muted
 			var hover style.Attr
 			if active {
@@ -180,7 +193,24 @@ func renderExecutionProviderRail(
 		} else {
 			btn.Style(style.Cursor(style.CursorPointer))
 			pid := id
-			btn.OnClick(func() { selectProvider(pid) })
+			provBlocked := mount.GuardTargetRelease(btn, nil, func() func() bool {
+				return func() bool {
+					if !eb.guard() {
+						return false
+					}
+					if pid == ExecutionProviderFavorites {
+						return true
+					}
+					provs := readers.UntrackValue(func() []ExecutionProvider { return eb.providers() })
+					p, ok := findExecutionProvider(provs, pid)
+					return ok && !p.Disabled
+				}
+			})
+			btn.OnClick(func() {
+				if !provBlocked() {
+					selectProvider(pid)
+				}
+			})
 		}
 	}
 
@@ -191,7 +221,7 @@ func renderExecutionProviderRail(
 		}
 		bar := ui.Row().Style(style.Width(style.Fill), style.Height(44), style.Padding(0, 6), style.Gap(execProviderGap), style.Align(style.Center), style.Background(railBg))
 		attachTypeToSearch(bar)
-		if !o.Disabled {
+		if !hostDisabled {
 			bar.OnShortcut(0, ui.KeyRight, func() { stepProvider(1) }).
 				OnShortcut(0, ui.KeyLeft, func() { stepProvider(-1) })
 		}
@@ -201,18 +231,14 @@ func renderExecutionProviderRail(
 				divider.Divider(divider.Options{Orientation: ui.Vertical, Decorative: true, Length: 20})
 			}
 			sc := ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Grow(1), style.MinWidth(0)).Scrollbars(false)
-			state.trackProviderScroll(sc, o.Providers, scope.ProviderID, narrow, reduced)
+			state.trackProviderScroll(sc, providers, scope.ProviderID, narrow, reduced)
 			ui.Effect(func() {
 				pos, lim := state.providerScroll.X(), state.providerScroll.MaxX()
-				if lim > 2 {
-					sc.Mask(ui.Mask{Image: scrollEdgeGradient(tokens.Get().Text.Primary, pos > 2, pos < lim-2, .14, .84, angle)})
-				} else {
-					sc.Mask()
-				}
+				paintutil.ScrollEdgeMask(sc, tokens.Get().Text.Primary, pos, lim, .14, .84, angle)
 			})
 			sc.Children(func() {
 				ui.Row().Style(style.Align(style.Center), style.Gap(execProviderGap)).Children(func() {
-					for _, p := range o.Providers {
+					for _, p := range providers {
 						renderBtn(p.ID, p.Label, p.Badge, p.Icon, false, p.Disabled)
 					}
 				})
@@ -223,7 +249,7 @@ func renderExecutionProviderRail(
 
 	railCol := ui.Column().Style(style.Width(execProviderRailWidth), style.NoShrink(true), style.Background(railBg), style.Align(style.Center))
 	attachTypeToSearch(railCol)
-	if !o.Disabled {
+	if !hostDisabled {
 		railCol.OnShortcut(0, ui.KeyDown, func() { stepProvider(1) }).
 			OnShortcut(0, ui.KeyUp, func() { stepProvider(-1) })
 	}
@@ -243,7 +269,7 @@ func renderExecutionProviderRail(
 		// oscillate, and wait one layout pass after any lane change before
 		// scrolling the active provider into view.
 		contentH := execProviderTopPadding + 8
-		if n := len(o.Providers); n > 0 {
+		if n := len(providers); n > 0 {
 			contentH += float32(n)*execProviderButtonSize + float32(n-1)*execProviderGap
 		}
 		wrap := ui.Box().Key("exec-provider-scroll-wrap").Style(style.Width(style.Fill), style.Basis(0), style.Grow(1), style.MinHeight(184))
@@ -258,18 +284,14 @@ func renderExecutionProviderRail(
 			return style.Padding(0)
 		})).Children(func() {
 			sc := ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Scroll)).Scrollbars(false)
-			state.trackProviderScroll(sc, o.Providers, scope.ProviderID, narrow, reduced)
+			state.trackProviderScroll(sc, providers, scope.ProviderID, narrow, reduced)
 			ui.Effect(func() {
 				pos, lim := state.providerScroll.Y(), state.providerScroll.MaxY()
-				if lim > 2 {
-					sc.Mask(ui.Mask{Image: scrollEdgeGradient(tokens.Get().Text.Primary, pos > 2, pos < lim-2, .14, .84, 180)})
-				} else {
-					sc.Mask()
-				}
+				paintutil.ScrollEdgeMask(sc, tokens.Get().Text.Primary, pos, lim, .14, .84, 180)
 			})
 			sc.Children(func() {
 				ui.Column().Style(style.Width(style.Fill), style.Padding(execProviderTopPadding, 0, 8, 0), style.Align(style.Center), style.Gap(execProviderGap)).Children(func() {
-					for _, p := range o.Providers {
+					for _, p := range providers {
 						renderBtn(p.ID, p.Label, p.Badge, p.Icon, false, p.Disabled)
 					}
 				})
@@ -280,16 +302,18 @@ func renderExecutionProviderRail(
 				state.scrollProvidersTo(0, y, reduced)
 			}
 			ui.Dynamic(func() {
-				if o.Disabled || !railHovered.Get() && !railCol.FocusWithin() {
+				if eb.disabled() || !railHovered.Get() && !railCol.FocusWithin() {
 					return
 				}
 				if state.providerScroll.Y() > 2 {
-					executionProviderNudgeButton(tokens, i18n.Text("composerExecProviderScrollUp", nil), icons.ChevronUp()).
-						Style(style.Top(3)).OnClick(func() { nudge(-execProviderNudge) })
+					upBtn := executionProviderNudgeButton(tokens, i18n.Text("composerExecProviderScrollUp", nil), icons.ChevronUp()).
+						Style(style.Top(3))
+					mount.BindGuardedClick(upBtn, func() bool { return eb.guard() }, func() { nudge(-execProviderNudge) })
 				}
 				if state.providerScroll.Y() < state.providerScroll.MaxY()-2 {
-					executionProviderNudgeButton(tokens, i18n.Text("composerExecProviderScrollDown", nil), icons.ChevronDown()).
-						Style(style.Bottom(3)).OnClick(func() { nudge(execProviderNudge) })
+					downBtn := executionProviderNudgeButton(tokens, i18n.Text("composerExecProviderScrollDown", nil), icons.ChevronDown()).
+						Style(style.Bottom(3))
+					mount.BindGuardedClick(downBtn, func() bool { return eb.guard() }, func() { nudge(execProviderNudge) })
 				}
 			})
 		})
@@ -307,10 +331,7 @@ func executionProviderNudgeButton(tokens ui.Reader[*theme.Tokens], label string,
 		TabStop(false).
 		KeepFocus().
 		Label(label)
-	btn.Style(style.Dynamic(func() style.Attr {
-		tok := tokens.Get()
-		return style.Of(style.Background(tok.Surface.Raised), style.BorderColor(tok.Border.Control), tok.Shadow.Subtle.Attr(), style.Hover(style.Background(tok.RestingSurface(tok.Surface.Hover))))
-	}))
+	btn.Style(theme.Style(providerNudgeStyle))
 	bindOLEDControl(tokens, btn, true, false)
 	return btn.Children(func() {
 		ui.Icon(icon).Style(style.Width(10), style.Height(10), paintutil.MutedText(tokens)).AccessHidden(true)
@@ -339,14 +360,29 @@ func (s *ExecutionState) trackProviderScroll(sc ui.Element, providers []Executio
 	}
 	scroll := s.providerScroll
 	sc.TrackScroll(scroll)
-	readers.WatchSnapshot(func() [4]float32 {
+	var (
+		hasPrev bool
+		prev    [4]float32
+		cur     [4]float32
+		rev     uint64
+	)
+	readers.WatchUint64(func() uint64 {
 		size := sc.Size().Get()
-		return [4]float32{size.Width, size.Height, scroll.MaxX(), scroll.MaxY()}
-	}, func(v, prev [4]float32) {
+		next := [4]float32{size.Width, size.Height, scroll.MaxX(), scroll.MaxY()}
+		if !hasPrev || next != cur {
+			prev = cur
+			cur = next
+			rev++
+		}
+		return rev
+	}, func(_, _ uint64) {
+		v := cur
+		hadPrev := hasPrev
+		hasPrev = true
 		if v[0] <= 0 || v[1] <= 0 {
 			return
 		}
-		if prev[0] > 0 && prev != v && s.lastScrolledProvider == id {
+		if hadPrev && prev[0] > 0 && prev != v && s.lastScrolledProvider == id {
 			s.lastScrolledProvider = ""
 		}
 		s.revealProvider(providers, id, sc.LayoutBounds(), narrow, reduced)

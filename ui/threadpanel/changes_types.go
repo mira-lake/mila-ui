@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/threadcore"
 	"github.com/mira-lake/mila-ui/ui/filetree"
 	"github.com/mira-lake/mila-ui/ui/list"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // ChangeScope identifies the comparison range displayed by ChangesPanel.
@@ -221,28 +222,30 @@ type ChangesState struct {
 	pendingScrollFileKey threadcore.ChangeEntryKey
 	pendingScrollLine    int
 	pendingScrollOld     bool
-	draftActive          bool
-	draftPath            string
-	draftFileKey         threadcore.ChangeEntryKey
-	draftRevision        string
-	draftScope           ChangeScope
-	draftStaged          bool
-	draftHasStaged       bool
-	draftSide            editor.DiffSide
-	draftStart           int
-	draftEnd             int
-	draftText            string
-	draftFocusPending    bool
+	draft                *inlineDraft
 	draftInputHandle     ui.Element
 }
 
-// ChangesOptions configures layout width, persistent preferences, accessible
-// labeling, motion reduction, and host callbacks for ChangesPanel.
-type ChangesOptions struct {
-	// Snapshot optionally reads live host data and options. Its result replaces
-	// both static arguments. Publish in-place changes through a signal.
-	Snapshot func() (ChangesData, ChangesOptions)
+type inlineDraft struct {
+	path         string
+	fileKey      threadcore.ChangeEntryKey
+	revision     string
+	scope        ChangeScope
+	staged       bool
+	hasStaged    bool
+	side         editor.DiffSide
+	start        int
+	end          int
+	text         string
+	focusPending bool
+}
 
+// ChangesOptions configures layout width, persistent preferences, accessible
+// labeling, and host callbacks for ChangesPanel.
+// Disable the panel by chaining Element.Disabled on the returned element or an
+// ancestor, and configure reduced motion via theme.WithReducedMotion or
+// motion.Adopt.
+type ChangesOptions struct {
 	// Prefs optionally supplies caller-owned persistent diff and file-index view
 	// preferences. When nil, ChangesPanel uses an internal per-state fallback.
 	Prefs *ChangesPrefs
@@ -252,11 +255,9 @@ type ChangesOptions struct {
 	// Width overrides the measured panel width in DIPs when finite and positive.
 	Width float32
 	// Label overrides the accessible group label for the panel; defaults to the localized Changes title.
-	Label string
-	// ReduceMotion disables panel button and reveal transitions in addition to system reduced motion.
-	ReduceMotion bool
+	Label prop.Text
 	// Expanded reports whether the enclosing host panel is currently expanded (drives the optional top-bar expand icon).
-	Expanded bool
+	Expanded prop.Bool
 	// OnToggleExpand renders the optional top-bar expand/restore toggle button when non-nil.
 	OnToggleExpand func()
 	// OnScopeChange reports a user request to switch the comparison scope.
@@ -305,12 +306,31 @@ func makeChangesDiffKey(file ChangeFile, ignoreWhitespace bool) threadcore.Chang
 }
 
 type changeDiffEntry struct {
-	key      threadcore.ChangeEntryKey
-	diffKey  threadcore.ChangesDiffKey
-	synced   bool
-	expanded bool
-	state    editor.DiffState
-	lastUsed uint64
+	key        threadcore.ChangeEntryKey
+	diffKey    threadcore.ChangesDiffKey
+	synced     bool
+	state      editor.DiffState
+	savedNotes map[string]ChangeReviewNote
+	canComment bool
+	uiOwner    *int
+	lastUsed   uint64
+}
+
+func (e *changeDiffEntry) detachDiffUI(owner *int) {
+	if e == nil {
+		return
+	}
+	if owner != nil && e.uiOwner != owner {
+		return
+	}
+	e.uiOwner = nil
+	e.savedNotes = nil
+	e.canComment = false
+	e.state.OnLineSelection = nil
+	e.state.RenderAnnotation = nil
+	e.state.Annotations = nil
+	e.state.OnGutterButton = nil
+	e.state.RenderGutterButton = nil
 }
 
 // IsViewed reports whether path is marked viewed for revision.
@@ -507,12 +527,10 @@ func (s *ChangesState) acquireDiffEntry(key threadcore.ChangeEntryKey) *changeDi
 	}
 	if entry, ok := s.diffEntries[key]; ok {
 		entry.lastUsed = s.diffPoolSeq
-		entry.expanded = true
 		return entry
 	}
 	entry := &changeDiffEntry{
 		key:      key,
-		expanded: true,
 		lastUsed: s.diffPoolSeq,
 	}
 	s.diffEntries[key] = entry
@@ -527,6 +545,9 @@ func (s *ChangesState) pruneSnapshotState(files []ChangeFile, allowStaging bool,
 		return
 	}
 	if len(files) == 0 {
+		for _, entry := range s.diffEntries {
+			entry.detachDiffUI(nil)
+		}
 		clear(s.diffEntries)
 		clear(s.fileMenuOpen)
 		clear(s.fileCtxMenuOpen)
@@ -565,20 +586,23 @@ func (s *ChangesState) pruneSnapshotState(files []ChangeFile, allowStaging bool,
 	var collapsed []threadcore.DiffPoolEntryMeta
 	for k, entry := range s.diffEntries {
 		if !liveKeys[k] {
+			entry.detachDiffUI(nil)
 			delete(s.diffEntries, k)
 			continue
 		}
 		if activeExpanded[k] {
-			entry.expanded = true
 			continue
 		}
-		entry.expanded = false
+		entry.detachDiffUI(nil)
 		collapsed = append(collapsed, threadcore.DiffPoolEntryMeta{
 			Key:      entry.key,
 			LastUsed: entry.lastUsed,
 		})
 	}
 	threadcore.EvictCollapsedPool(collapsed, threadcore.ChangesCollapsedDiffPoolCap, func(k threadcore.ChangeEntryKey) {
+		if entry := s.diffEntries[k]; entry != nil {
+			entry.detachDiffUI(nil)
+		}
 		delete(s.diffEntries, k)
 	})
 }

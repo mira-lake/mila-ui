@@ -9,6 +9,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -36,23 +37,25 @@ func TestComposerMultiWidthLayoutAndCompletionCap(t *testing.T) {
 		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Align(s.Center), s.Justify(s.End)).Children(func() {
-			root := composer.Composer(state, composer.Options{OptionsFunc: func() composer.Options {
-				return composer.Options{
-					MaxWidth: maxWidth.Get(),
-					Status:   composer.StatusStreaming,
-					Attachments: composer.AttachmentOptions{
-						Enabled: true,
-						Files:   files,
-					},
-					Orchestration: composer.OrchestrationOptions{
-						Enabled:   true,
-						Placement: placement,
-					},
-					Completion: composer.CompletionOptions{
-						Items: items,
-					},
+			root := composer.Composer(state, composer.Options{
+				Status: statusVal(composer.StatusStreaming),
+				Attachments: composer.AttachmentOptions{
+					Enabled: prop.True,
+					Files:   files,
+				},
+				Orchestration: composer.OrchestrationOptions{
+					Enabled:   true,
+					Placement: placement,
+				},
+				Completion: composer.CompletionOptions{
+					Items: itemsVal(items),
+				},
+			}).Style(s.Dynamic(func() s.Attr {
+				if w := maxWidth.Get(); w > 0 {
+					return s.MaxWidth(w)
 				}
-			}})
+				return s.MaxWidth(s.Percent(100))
+			}))
 			ui.Watch(root.Size().Get, func(_, _ ui.Size) { cardBounds = root.Bounds() })
 		})
 	}

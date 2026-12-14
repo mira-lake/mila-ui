@@ -56,21 +56,44 @@ func setup(t testing.TB, width, height int, configure func(*fixture)) (*fixture,
 		f.update = func() { rev.Set(rev.Peek() + 1) }
 		ui.Watch(rev.Get, func(_, _ int) { c.SetTheme(theme.Theme(f.dark)) })
 
-		composer.Composer(nil, composer.Options{StateFunc: func() *composer.State { rev.Get(); return f.state }, OptionsFunc: func() composer.Options {
+		structKey := func() struct {
+			st   *composer.State
+			sh   composer.SubmitShortcut
+			sm   composer.SendModeVisibility
+			de   bool
+			ve   bool
+			slot bool
+		} {
 			rev.Get()
+			return struct {
+				st   *composer.State
+				sh   composer.SubmitShortcut
+				sm   composer.SendModeVisibility
+				de   bool
+				ve   bool
+				slot bool
+			}{f.state, f.shortcut, f.sendModeVisibility, f.disableExpand, f.voiceEnabled, f.withSlots}
+		}
+		ui.DynamicOn(structKey, func(_ struct {
+			st   *composer.State
+			sh   composer.SubmitShortcut
+			sm   composer.SendModeVisibility
+			de   bool
+			ve   bool
+			slot bool
+		}) {
 			opts := composer.Options{
-				Status:             f.status,
-				HasAttachments:     f.hasAttachments,
+				Status:             func() composer.Status { rev.Get(); return f.status },
+				HasAttachments:     func() bool { rev.Get(); return f.hasAttachments },
 				SubmitShortcut:     f.shortcut,
 				SendModeVisibility: f.sendModeVisibility,
 				DisableExpand:      f.disableExpand,
-				ReadOnly:           f.readOnly,
-				Disabled:           f.disabled,
+				ReadOnly:           func() bool { rev.Get(); return f.readOnly },
 				Voice: composer.VoiceOptions{
 					Enabled: f.voiceEnabled,
-					Phase:   f.voicePhase,
-					Elapsed: 2 * time.Second,
-					Samples: []float32{0.2, 0.5, 0.8},
+					Phase:   func() recorder.Phase { rev.Get(); return f.voicePhase },
+					Elapsed: durationVal(2 * time.Second),
+					Samples: samplesVal([]float32{0.2, 0.5, 0.8}),
 					OnStart: func() {
 						f.voiceStarts++
 						f.voicePhase = recorder.Recording
@@ -128,8 +151,8 @@ func setup(t testing.TB, width, height int, configure func(*fixture)) (*fixture,
 					ui.Text("FooterSlot")
 				}
 			}
-			return opts
-		}})
+			composer.Composer(f.state, opts).Disabled(func() bool { rev.Get(); return f.disabled })
+		})
 	}, float32(width), float32(height))
 	tt.SetLocale("en")
 	tt.Frame()
@@ -187,6 +210,7 @@ func TestSubmitShortcutsModEnterAndEnter(t *testing.T) {
 	f.shortcut = composer.SubmitEnter
 	f.update()
 	tt.Frame()
+	click(t, tt, "Message composer")
 	tt.Type("chat")
 	tt.Key(ui.Shift, ui.KeyEnter)
 	tt.Type("next")
@@ -747,7 +771,7 @@ func TestComposerDoubleEscapeUsesWindowClock(t *testing.T) {
 	stops := 0
 	tt := newComposerTester(t, 760, 480, false, func() {
 		composer.Composer(&state, composer.Options{
-			Status: composer.StatusStreaming, EscapeStop: composer.EscapeStopDouble,
+			Status: statusVal(composer.StatusStreaming), EscapeStop: composer.EscapeStopDouble,
 			OnStop: func() { stops++ },
 		})
 	})
@@ -773,18 +797,15 @@ func TestComposerUnavailableRetiresArmedEscapeWithoutIdleFrames(t *testing.T) {
 			builds, stops := 0, 0
 			tt := newComposerTester(t, 760, 480, false, func() {
 				builds++
-				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Disabled(func() bool { return unavailable.Get() && mode == "disabled ancestor" }).
-					Hidden(func() bool { return unavailable.Get() && mode == "hidden route" }).Children(func() {
-					composer.Composer(&state, composer.Options{OptionsFunc: func() composer.Options {
-						unavailable.Get()
-						return composer.Options{
-							Status:       composer.StatusStreaming,
-							Disabled:     unavailable.Get() && mode == "disabled",
-							EscapeStop:   composer.EscapeStopDouble,
-							OnStop:       func() { stops++ },
-							ReduceMotion: true,
-						}
-					}})
+				withReducedMotion(func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Disabled(func() bool { return unavailable.Get() && mode == "disabled ancestor" }).
+						Hidden(func() bool { return unavailable.Get() && mode == "hidden route" }).Children(func() {
+						composer.Composer(&state, composer.Options{
+							Status:     statusVal(composer.StatusStreaming),
+							EscapeStop: composer.EscapeStopDouble,
+							OnStop:     func() { stops++ },
+						}).Disabled(func() bool { return unavailable.Get() && mode == "disabled" })
+					})
 				})
 			})
 			click(t, tt, "Message composer")
@@ -827,8 +848,10 @@ func TestComposerInvalidMaxWidthUsesUnconstrainedWidth(t *testing.T) {
 	var state composer.State
 	var bounds ui.Rect
 	tt := newComposerTester(t, 760, 480, false, func() {
-		e := composer.Composer(&state, composer.Options{OptionsFunc: func() composer.Options { return composer.Options{MaxWidth: amount.Get()} }})
-		ui.Watch(e.Size().Get, func(_, _ ui.Size) { bounds = e.Bounds() })
+		ui.DynamicOn(amount.Get, func(w float32) {
+			e := composer.Composer(&state, composer.Options{MaxWidth: w})
+			ui.Watch(e.Size().Get, func(_, _ ui.Size) { bounds = e.Bounds() })
+		})
 	})
 	tt.Frame()
 	want := bounds
@@ -853,7 +876,7 @@ func TestDoubleEscapeHintAndStopAtDeadline(t *testing.T) {
 			stops := 0
 			tt := newComposerTester(t, 760, 480, false, func() {
 				composer.Composer(state, composer.Options{
-					Status: composer.StatusStreaming, EscapeStop: composer.EscapeStopDouble,
+					Status: statusVal(composer.StatusStreaming), EscapeStop: composer.EscapeStopDouble,
 					OnStop: func() { stops++ },
 				})
 			})

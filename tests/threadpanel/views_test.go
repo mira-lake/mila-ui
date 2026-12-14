@@ -10,6 +10,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
@@ -24,9 +26,8 @@ func TestPanelHeaderExpandingTabsAndCollapse(t *testing.T) {
 	}
 	tt := panelTester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-		threadpanel.PanelHeader("", tabs, threadpanel.PanelHeaderOptions{
-			ReduceMotion: true,
-			ActiveFunc:   active.Get, OnSelect: active.Set,
+		threadpanel.PanelHeader(active, tabs, threadpanel.PanelHeaderOptions{
+			OnSelect:   active.Set,
 			OnCollapse: func() { collapsed = true },
 		}).Key("hdr")
 	}, 420, 60, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
@@ -75,22 +76,20 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 			Revision: "rev-1",
 			Content:  "# Guide\n\nBody text.\n",
 		}
+		docSig := ui.NewSignal(doc)
 		var savedPath, savedBody string
 		saveCalls := 0
 		tt := panelTester(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-			threadpanel.FileView(&st, nil, threadpanel.FileViewOptions{Snapshot: func() (*threadpanel.FileDocument, threadpanel.FileViewOptions) {
-				return doc, threadpanel.FileViewOptions{
-					RootPath:     "/repo",
-					MissingPath:  "docs/guide.md",
-					ReduceMotion: true,
-					OnSave: func(path, body string) {
-						saveCalls++
-						savedPath = path
-						savedBody = body
-					},
-				}
-			}}).Key("fv")
+			threadpanel.FileView(&st, docSig, threadpanel.FileViewOptions{
+				RootPath:    prop.Str("/repo"),
+				MissingPath: prop.Str("docs/guide.md"),
+				OnSave: func(path, body string) {
+					saveCalls++
+					savedPath = path
+					savedBody = body
+				},
+			}).Key("fv")
 		}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
 		tt.Frame()
@@ -125,9 +124,7 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 			t.Fatal("expected Markdown draft clean after OnSave")
 		}
 
-		doc = nil
-
-		st.Refresh()
+		docSig.Set(nil)
 		tt.Frame()
 		if !tt.HasText("File not found") {
 			t.Fatal("nil doc should show File not found state")
@@ -144,16 +141,14 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 			Revision: "rev-1",
 			Content:  "initial text\n",
 		}
+		docSig := ui.NewSignal(doc)
 		saveCalls := 0
 		tt := panelTester(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-			threadpanel.FileView(&st, nil, threadpanel.FileViewOptions{Snapshot: func() (*threadpanel.FileDocument, threadpanel.FileViewOptions) {
-				return doc, threadpanel.FileViewOptions{
-					Prefs:        &prefs,
-					ReduceMotion: true,
-					OnSave:       func(_, _ string) { saveCalls++ },
-				}
-			}}).Key("fv-stale")
+			threadpanel.FileView(&st, docSig, threadpanel.FileViewOptions{
+				Prefs:  &prefs,
+				OnSave: func(_, _ string) { saveCalls++ },
+			}).Key("fv-stale")
 		}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
 		tt.Frame()
@@ -175,12 +170,11 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 		// Now type again on rev-1 to arm debounce, then push rev-2 before debounce elapses.
 		tt.Type("draft ")
 		tt.Frame()
-		doc = &threadpanel.FileDocument{
+		docSig.Set(&threadpanel.FileDocument{
 			Path:     "docs/spec.md",
 			Revision: "rev-2",
 			Content:  "server newer text\n",
-		}
-		st.Refresh()
+		})
 		tt.Advance(400 * time.Millisecond)
 		tt.Advance(1200 * time.Millisecond)
 		tt.Frame()
@@ -206,16 +200,13 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 		saveCalls := 0
 		tt := panelTester(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-			threadpanel.FileView(&st, nil, threadpanel.FileViewOptions{Snapshot: func() (*threadpanel.FileDocument, threadpanel.FileViewOptions) {
-				return doc, threadpanel.FileViewOptions{
-					ReduceMotion: true,
-					OnChange:     func(_, _ string) { changeCalls++ },
-					OnSave: func(_, body string) {
-						saveCalls++
-						savedBody = body
-					},
-				}
-			}}).Key("fv-html")
+			threadpanel.FileView(&st, ui.NewSignal(doc), threadpanel.FileViewOptions{
+				OnChange: func(_, _ string) { changeCalls++ },
+				OnSave: func(_, body string) {
+					saveCalls++
+					savedBody = body
+				},
+			}).Key("fv-html")
 		}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
 		tt.Frame()
@@ -248,9 +239,7 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 		}
 		imgTT := panelTester(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-			threadpanel.FileView(&imgSt, nil, threadpanel.FileViewOptions{Snapshot: func() (*threadpanel.FileDocument, threadpanel.FileViewOptions) {
-				return imgDoc, threadpanel.FileViewOptions{ReduceMotion: true}
-			}}).Key("fv-img")
+			threadpanel.FileView(&imgSt, ui.NewSignal(imgDoc), threadpanel.FileViewOptions{}).Key("fv-img")
 		}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		imgTT.SetLocale("en")
 		imgTT.Frame()
@@ -288,10 +277,9 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 				saveCalls := 0
 				tt := panelTester(t, func() {
 					theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-					threadpanel.FileView(&st, tc.doc, threadpanel.FileViewOptions{
-						Prefs:        &prefs,
-						ReduceMotion: true,
-						OnSave:       func(_, _ string) { saveCalls++ },
+					threadpanel.FileView(&st, ui.NewSignal(tc.doc), threadpanel.FileViewOptions{
+						Prefs:  &prefs,
+						OnSave: func(_, _ string) { saveCalls++ },
 					}).Key("fv-guard")
 				}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 				tt.SetLocale("en")
@@ -316,9 +304,7 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 		mdDoc := &threadpanel.FileDocument{Path: "docs/note.md", Revision: "r1", Content: "hello\n"}
 		mdTT := panelTester(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-			threadpanel.FileView(&mdSt, nil, threadpanel.FileViewOptions{Snapshot: func() (*threadpanel.FileDocument, threadpanel.FileViewOptions) {
-				return mdDoc, threadpanel.FileViewOptions{ReduceMotion: true}
-			}}).Key("fv-nowriter-md")
+			threadpanel.FileView(&mdSt, ui.NewSignal(mdDoc), threadpanel.FileViewOptions{}).Key("fv-nowriter-md")
 		}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		mdTT.SetLocale("en")
 		mdTT.Frame()
@@ -338,9 +324,7 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 		codeDoc := &threadpanel.FileDocument{Path: "cmd/main.go", Revision: "r1", Content: "package main\n"}
 		codeTT := panelTester(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-			threadpanel.FileView(&codeSt, nil, threadpanel.FileViewOptions{Snapshot: func() (*threadpanel.FileDocument, threadpanel.FileViewOptions) {
-				return codeDoc, threadpanel.FileViewOptions{ReduceMotion: true}
-			}}).Key("fv-nowriter-code")
+			threadpanel.FileView(&codeSt, ui.NewSignal(codeDoc), threadpanel.FileViewOptions{}).Key("fv-nowriter-code")
 		}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		codeTT.SetLocale("en")
 		codeTT.Frame()
@@ -369,17 +353,14 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 		var savedPath, savedBody string
 		tt := panelTester(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
-			threadpanel.FileView(&st, nil, threadpanel.FileViewOptions{Snapshot: func() (*threadpanel.FileDocument, threadpanel.FileViewOptions) {
-				return doc, threadpanel.FileViewOptions{
-					Prefs:        &prefs,
-					ReduceMotion: true,
-					OnSave: func(path, body string) {
-						saveCalls++
-						savedPath = path
-						savedBody = body
-					},
-				}
-			}}).Key("fv-code-auto")
+			threadpanel.FileView(&st, ui.NewSignal(doc), threadpanel.FileViewOptions{
+				Prefs: &prefs,
+				OnSave: func(path, body string) {
+					saveCalls++
+					savedPath = path
+					savedBody = body
+				},
+			}).Key("fv-code-auto")
 		}, 760, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
 		tt.Frame()
@@ -425,15 +406,13 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 			OldText:  "package pkg\nconst v = \"alpha\"\n",
 			NewText:  "package pkg\nconst v = \"bravo\"\n",
 		}
+		fileSig := ui.NewSignal(file)
 		tt := panelTester(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			threadpanel.DiffView(&st, nil, threadpanel.DiffViewOptions{Snapshot: func() (*threadpanel.ChangeFile, threadpanel.DiffViewOptions) {
-				return file, threadpanel.DiffViewOptions{
-					ScopeKey:     "uncommitted",
-					MissingPath:  "pkg/app.go",
-					ReduceMotion: true,
-				}
-			}}).Key("dv")
+			threadpanel.DiffView(&st, fileSig, threadpanel.DiffViewOptions{
+				ScopeKey:    "uncommitted",
+				MissingPath: prop.Str("pkg/app.go"),
+			}).Key("dv")
 		}, 900, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
 		tt.Frame()
@@ -454,7 +433,7 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 		}
 
 		// Equal-length replacement with empty Revision must rebuild Diff.New buffer.
-		file = &threadpanel.ChangeFile{
+		fileSig.Set(&threadpanel.ChangeFile{
 			Path:     "pkg/app.go",
 			Revision: "",
 			Added:    1,
@@ -462,16 +441,13 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 			Language: "go",
 			OldText:  "package pkg\nconst v = \"alpha\"\n",
 			NewText:  "package pkg\nconst v = \"omega\"\n",
-		}
-		st.Refresh()
+		})
 		tt.Frame()
 		if st.Diff.New == nil || !strings.Contains(st.Diff.New.String(), "omega") {
 			t.Fatalf("equal-length replacement with empty Revision left stale Diff.New = %q", st.Diff.New.String())
 		}
 
-		file = nil
-
-		st.Refresh()
+		fileSig.Set(nil)
 		tt.Frame()
 		if !tt.HasText("No diff available for this file") {
 			t.Fatal("nil file should show No diff available state")
@@ -504,12 +480,10 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 			var st threadpanel.DiffViewState
 			tt := panelTester(t, func() {
 				theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-				threadpanel.DiffView(&st, nil, threadpanel.DiffViewOptions{Snapshot: func() (*threadpanel.ChangeFile, threadpanel.DiffViewOptions) {
-					return file, threadpanel.DiffViewOptions{
-						ScopeKey:     "rm",
-						ReduceMotion: reduceMotion,
-					}
-				}}).Key("dv-rm")
+				motion.Adopt(motion.Policy{ReduceMotion: reduceMotion})
+				threadpanel.DiffView(&st, ui.NewSignal(file), threadpanel.DiffViewOptions{
+					ScopeKey: "rm",
+				}).Key("dv-rm")
 			}, 900, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: false}})
 			tt.SetLocale("en")
 			tt.Frame()
@@ -547,19 +521,17 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 				{ID: "2", Path: "/out/spec-v2.md", Content: "# Spec\n\nDetails.\n"},
 			},
 		}
+		artSig := ui.NewSignal(art)
 		tt := panelTester(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}))
-			threadpanel.ArtifactView(&st, nil, threadpanel.ArtifactViewOptions{Snapshot: func() (*threadpanel.Artifact, threadpanel.ArtifactViewOptions) {
-				return art, threadpanel.ArtifactViewOptions{ReduceMotion: true}
-			}}).Key("av")
+			threadpanel.ArtifactView(&st, artSig, threadpanel.ArtifactViewOptions{}).Key("av")
 		}, 900, 520, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		tt.SetLocale("en")
 		tt.Frame()
 		if !tt.HasText("Design Spec") || !tt.HasText("v2") || !tt.HasText("/out/spec-v2.md") {
 			t.Fatalf("missing ArtifactView header elements, texts=%v", tt.Texts())
 		}
-		art = nil
-		st.Refresh()
+		artSig.Set(nil)
 		tt.Frame()
 		if !tt.HasText("Artifact not found") {
 			t.Fatal("nil artifact should show Artifact not found state")
@@ -577,9 +549,7 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 		defer fvState.Close()
 		fvTT := panelTester(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
-			threadpanel.FileView(&fvState, nil, threadpanel.FileViewOptions{Snapshot: func() (*threadpanel.FileDocument, threadpanel.FileViewOptions) {
-				return doc, threadpanel.FileViewOptions{ReduceMotion: true}
-			}}).Key("fv-md-no-status")
+			threadpanel.FileView(&fvState, ui.NewSignal(doc), threadpanel.FileViewOptions{}).Key("fv-md-no-status")
 		}, 720, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		fvTT.SetLocale("en")
 		fvTT.Frame()
@@ -596,10 +566,10 @@ func TestStandaloneFileDiffAndArtifactViews(t *testing.T) {
 		fpTT := panelTester(t, func() {
 			theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(theme.TokensOf().Peek().Surface.Canvas)).Children(func() {
-				threadpanel.FilesPanel(&fpState, threadpanel.FilesData{
+				threadpanel.FilesPanel(&fpState, ui.NewSignal(&threadpanel.FilesData{
 					OpenFiles: []string{"README.md"},
 					Document:  doc,
-				}, threadpanel.FilesOptions{Width: 420, ReduceMotion: true}).Key("fp-md-no-status")
+				}), threadpanel.FilesOptions{Width: 420}).Key("fp-md-no-status")
 			})
 		}, 420, 480, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 		fpTT.SetLocale("en")

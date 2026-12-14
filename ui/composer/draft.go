@@ -46,9 +46,9 @@ func (s *State) ClearDraft() {
 func (s *State) clearDraft(files *dropzone.State) {
 	s.replaceDraft("", nil)
 	s.tray.lastEscapeStopAt = time.Time{}
-	s.ConsumeIncludedDraftAttachments()
+	s.consumeIncludedDraftAttachmentsNoRefresh()
 	s.tray.dockScopeOpen = false
-	s.ClearAttachments(files)
+	s.clearAttachmentsNoRefresh(files)
 }
 
 // ReplaceDraft directly overwrites Text with text without empty checks,
@@ -157,10 +157,10 @@ func (s *State) DraftAttachments() []QueuedAttachment {
 // AddDraftAttachment appends a lightweight attachment card to the composer's
 // draft dock, generating a unique ID if att.ID is empty.
 func (s *State) AddDraftAttachment(att QueuedAttachment) QueuedAttachment {
-	defer s.Refresh()
 	if s == nil {
 		return QueuedAttachment{}
 	}
+	defer s.Refresh()
 	if att.ID == "" {
 		att.ID = s.nextAttachmentID("da-", &s.att.nextDraftAttachSeq)
 	}
@@ -231,19 +231,29 @@ func (s *State) observeAttachmentID(id string) {
 // RemoveDraftAttachment removes the draft attachment matching id and reports
 // whether one was removed.
 func (s *State) RemoveDraftAttachment(id string) bool {
-	defer s.Refresh()
 	if s == nil || id == "" {
 		return false
 	}
-	before := len(s.att.draftAttachments)
-	s.att.draftAttachments = slices.DeleteFunc(s.att.draftAttachments, func(a QueuedAttachment) bool {
-		return a.ID == id
-	})
+	n := 0
+	for _, a := range s.att.draftAttachments {
+		if a.ID != id {
+			s.att.draftAttachments[n] = a
+			n++
+		}
+	}
+	removed := n != len(s.att.draftAttachments)
+	if removed {
+		clear(s.att.draftAttachments[n:])
+		s.att.draftAttachments = s.att.draftAttachments[:n]
+	}
 	if s.att.viewerDraftID == id {
 		s.invalidateAttachmentViewer()
 	}
 	delete(s.att.draftExcludedIDs, id)
-	return len(s.att.draftAttachments) != before
+	if removed {
+		s.Refresh()
+	}
+	return removed
 }
 
 // IsDraftAttachmentIncluded reports whether draft attachment id is currently
@@ -258,10 +268,10 @@ func (s *State) IsDraftAttachmentIncluded(id string) bool {
 // ToggleDraftAttachmentIncluded toggles whether draft attachment id is included
 // in the next submission and returns the resulting inclusion state.
 func (s *State) ToggleDraftAttachmentIncluded(id string) bool {
-	defer s.Refresh()
 	if s == nil || id == "" {
 		return false
 	}
+	defer s.Refresh()
 	if s.att.draftExcludedIDs == nil {
 		s.att.draftExcludedIDs = make(map[string]bool)
 	}
@@ -292,7 +302,14 @@ func (s *State) IncludedDraftAttachments() []QueuedAttachment {
 // example after enqueueing or sending them) while keeping unchecked attachments
 // intact in the draft dock.
 func (s *State) ConsumeIncludedDraftAttachments() []QueuedAttachment {
-	defer s.Refresh()
+	consumed := s.consumeIncludedDraftAttachmentsNoRefresh()
+	if len(consumed) > 0 {
+		s.Refresh()
+	}
+	return consumed
+}
+
+func (s *State) consumeIncludedDraftAttachmentsNoRefresh() []QueuedAttachment {
 	if s == nil || len(s.att.draftAttachments) == 0 {
 		return nil
 	}
@@ -311,9 +328,17 @@ func (s *State) ConsumeIncludedDraftAttachments() []QueuedAttachment {
 // ClearDraftAttachments removes all lightweight draft attachments from the
 // compact toolbar dock, including ones currently unchecked in the scope picker.
 func (s *State) ClearDraftAttachments() {
-	defer s.Refresh()
+	if s.clearDraftAttachmentsNoRefresh() {
+		s.Refresh()
+	}
+}
+
+func (s *State) clearDraftAttachmentsNoRefresh() bool {
 	if s == nil {
-		return
+		return false
+	}
+	if len(s.att.draftAttachments) == 0 && len(s.att.draftExcludedIDs) == 0 && !s.tray.dockScopeOpen && s.att.viewerDraftID == "" {
+		return false
 	}
 	if s.att.viewerDraftID != "" {
 		s.invalidateAttachmentViewer()
@@ -321,4 +346,5 @@ func (s *State) ClearDraftAttachments() {
 	s.att.draftAttachments = nil
 	s.att.draftExcludedIDs = nil
 	s.tray.dockScopeOpen = false
+	return true
 }

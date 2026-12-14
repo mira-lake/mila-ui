@@ -19,9 +19,11 @@ func TestRailHorizontalScrollAndAnchor(t *testing.T) {
 			horizontal := ui.NewSignal(true)
 			tt := testkit.New(t, func() {
 				ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Pose(s.Transform{X: 3, Y: 6})).Children(func() {
-					quotapool.Rail(&state, makeTwelvePools(), quotapool.RailOptions{HorizontalFunc: horizontal.Get, ReduceMotion: true})
+					ui.DynamicOn(horizontal.Get, func(horiz bool) {
+						quotapool.Rail(&state, makeTwelvePools(), quotapool.RailOptions{Horizontal: horiz})
+					})
 				})
-			}, testkit.WithSize(380, 410))
+			}, testkit.WithSize(380, 410), testkit.WithReduceMotion(true))
 			if rtl {
 				tt.SetDirection(ui.RightToLeft)
 			}
@@ -63,8 +65,12 @@ func TestRailCaptureAndCardActions(t *testing.T) {
 			var st quotapool.RailState
 			refresh, changes := 0, 0
 			tt := testkit.New(t, func() {
-				quotapool.Rail(&st, samplePools(), quotapool.RailOptions{ReduceMotion: true, OpenOnHover: true, OnRefresh: func(quotapool.Pool) { refresh++ }, OnDisplayModeChange: func(quotapool.DisplayMode) { changes++ }})
-			}, testkit.WithSize(640, 480))
+				quotapool.Rail(&st, samplePools(), quotapool.RailOptions{
+					OpenOnHover:         true,
+					OnRefresh:           func(quotapool.Pool) { refresh++ },
+					OnDisplayModeChange: func(quotapool.DisplayMode) { changes++ },
+				})
+			}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			steal := func(a, b ui.Point) {
 				tt.PressButton(a, 0, 1)
@@ -133,7 +139,7 @@ func TestRailHostCloseAndWindows(t *testing.T) {
 func TestCardRefreshPaintAndStop(t *testing.T) {
 	p := quotapool.Pool{ID: "active", Label: "Active", Primary: 50, Refreshing: true}
 	data := ui.NewSignalFunc(p, nil)
-	tt := testkit.New(t, func() { quotapool.DetailCard(data, quotapool.DetailCardOptions{OnRefresh: func() {}}) }, testkit.WithSize(380, 300))
+	tt := testkit.New(t, func() { quotapool.DetailCard(data.Get, quotapool.DetailCardOptions{OnRefresh: func() {}}) }, testkit.WithSize(380, 300))
 	tt.SettleFrames(5)
 	zero := 0
 	delta := tt.AssertBudget("refresh", testkit.Budget{Made: &zero, Measured: &zero, Arranged: &zero}, func() { tt.Advance(300 * time.Millisecond) })
@@ -155,10 +161,10 @@ func TestRailFooterCompositionAndEscape(t *testing.T) {
 	var st quotapool.RailState
 	draft := ui.NewSignal("")
 	tt := testkit.New(t, func() {
-		quotapool.Rail(&st, samplePools(), quotapool.RailOptions{ReduceMotion: true, RenderCardFooter: func(ui.Reader[quotapool.Pool]) {
+		quotapool.Rail(&st, samplePools(), quotapool.RailOptions{RenderCardFooter: func(ui.Reader[quotapool.Pool]) {
 			ui.TextInput(draft).Label("Note").Style(s.Width(s.Fill))
 		}})
-	}, testkit.WithSize(640, 480))
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	clickPool(t, tt, "Aurora")
 	tt.MustClick("Note")
 	tt.Compose("ni", 2)
@@ -174,33 +180,36 @@ func TestRailFooterCompositionAndEscape(t *testing.T) {
 }
 
 func TestRailDeliveryOwnerAndDisable(t *testing.T) {
-	for _, mode := range []string{"round trip", "ancestor", "chained", "internal", "stable"} {
+	for _, mode := range []string{"ancestor", "chained", "pool", "stable"} {
 		t.Run(mode, func(t *testing.T) {
-			var a, b quotapool.RailState
-			owner := ui.NewSignal(&a)
-			parent, chain, disabled := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+			var a quotapool.RailState
+			parent, chain, poolDis := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
 			calls := 0
 			armed := true
+			base := samplePools()
 			tt := testkit.New(t, func() {
+				pools := func() []quotapool.Pool {
+					out := make([]quotapool.Pool, len(base))
+					copy(out, base)
+					out[0].Disabled = poolDis.Get()
+					return out
+				}
 				ui.Row().Style(s.Size(s.Fill)).Disabled(parent).ObserveInput(func(ev ui.InputEvent) {
 					if armed && ev.Kind == ui.InputPointerUp {
 						armed = false
 						switch mode {
-						case "round trip":
-							owner.Set(&b)
-							owner.Set(&a)
 						case "ancestor":
 							parent.Set(true)
 						case "chained":
 							chain.Set(true)
-						case "internal":
-							disabled.Set(true)
+						case "pool":
+							poolDis.Set(true)
 						}
 					}
 				}).Children(func() {
-					quotapool.Rail(nil, samplePools(), quotapool.RailOptions{StateFunc: owner.Get, DisabledFunc: disabled.Get, ReduceMotion: true, OnRefresh: func(quotapool.Pool) { calls++ }}).Disabled(chain)
+					quotapool.Rail(&a, pools, quotapool.RailOptions{OnRefresh: func(quotapool.Pool) { calls++ }}).Disabled(chain)
 				})
-			}, testkit.WithSize(640, 480))
+			}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 			clickPool(t, tt, "Aurora")
 			if mode == "stable" {
 				if calls != 1 || a.OpenID() != "aurora" {
@@ -208,21 +217,21 @@ func TestRailDeliveryOwnerAndDisable(t *testing.T) {
 				}
 				return
 			}
-			if calls != 0 || a.OpenID() != "" || b.OpenID() != "" {
-				t.Fatalf("stale release dispatched to %q or %q, calls=%d", a.OpenID(), b.OpenID(), calls)
+			if calls != 0 || a.OpenID() != "" {
+				t.Fatalf("stale release dispatched to %q, calls=%d", a.OpenID(), calls)
 			}
 			if mode == "chained" || mode == "ancestor" {
-				disabled.Set(true)
-				disabled.Set(false)
+				poolDis.Set(true)
+				poolDis.Set(false)
 				tt.SettleFrames(2)
 				clickPool(t, tt, "Aurora")
 				if calls != 0 {
-					t.Fatal("internal toggle defeated host disable")
+					t.Fatal("per-pool toggle defeated host disable")
 				}
 			}
 			parent.Set(false)
 			chain.Set(false)
-			disabled.Set(false)
+			poolDis.Set(false)
 			tt.SettleFrames(2)
 			clickPool(t, tt, "Aurora")
 			if calls != 1 || a.OpenID() != "aurora" {
@@ -237,7 +246,6 @@ func TestRailReentrantSelectionAndRefresh(t *testing.T) {
 	var refreshes []string
 	tt := testkit.New(t, func() {
 		quotapool.Rail(&st, samplePools(), quotapool.RailOptions{
-			ReduceMotion: true,
 			OnOpenChange: func(id string, _ bool) {
 				if id == "aurora" {
 					st.Open("beacon")
@@ -245,7 +253,7 @@ func TestRailReentrantSelectionAndRefresh(t *testing.T) {
 			},
 			OnRefresh: func(p quotapool.Pool) { refreshes = append(refreshes, p.ID); st.Dismiss() },
 		})
-	}, testkit.WithSize(640, 480))
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	clickPool(t, tt, "Aurora")
 	if st.OpenID() != "beacon" || len(refreshes) != 0 {
@@ -269,10 +277,10 @@ func TestEquivalentUnknownReadingsRetainFocusedFooter(t *testing.T) {
 	draft := ui.NewSignal("")
 	data := ui.NewSignalFunc(reading(), nil)
 	tt := testkit.New(t, func() {
-		quotapool.DetailCard(data, quotapool.DetailCardOptions{ReduceMotion: true, RenderFooter: func(ui.Reader[quotapool.Pool]) {
+		quotapool.DetailCard(data.Get, quotapool.DetailCardOptions{RenderFooter: func(ui.Reader[quotapool.Pool]) {
 			ui.TextInput(draft).Label("Comment").Style(s.Width(s.Fill))
 		}})
-	}, testkit.WithSize(380, 340))
+	}, testkit.WithSize(380, 340), testkit.WithReduceMotion(true))
 	tt.MustFocus("Comment")
 	tt.SettleFrames(2)
 	zero := 0

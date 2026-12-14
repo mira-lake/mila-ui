@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestRetiringComposerReleasesNativeEditor(t *testing.T) {
@@ -107,10 +108,9 @@ func TestWithdrawingStaticCatalogReleasesMetadata(t *testing.T) {
 	rows, metadata := staticCatalogWithMetadata()
 	rev := ui.NewSignal(0)
 	tt := newComposerTester(t, 640, 480, false, func() {
-		composer.Composer(s, composer.Options{OptionsFunc: func() composer.Options {
-			rev.Get()
-			return composer.Options{Completion: composer.CompletionOptions{Items: rows}}
-		}})
+		composer.Composer(s, composer.Options{
+			Completion: composer.CompletionOptions{Items: func() []composer.CompletionItem { rev.Get(); return rows }},
+		})
 	})
 	click(t, tt, "Message composer")
 	tt.Type("#")
@@ -144,17 +144,19 @@ func TestClosedCompletionReleasesReplacedStaticCatalog(t *testing.T) {
 		next composer.CompletionOptions
 	}{
 		{"query", composer.CompletionOptions{Query: query}},
-		{"query with items", composer.CompletionOptions{Query: query, Items: []composer.CompletionItem{{ID: "new"}}}},
-		{"loading", composer.CompletionOptions{Loading: true}},
+		{"query with items", composer.CompletionOptions{Query: query, Items: itemsVal([]composer.CompletionItem{{ID: "new"}})}},
+		{"loading", composer.CompletionOptions{Loading: prop.True}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			s := composer.NewState()
 			t.Cleanup(s.Close)
 			rows, metadata := staticCatalogWithMetadata()
 			rev := ui.NewSignal(0)
-			opts := composer.CompletionOptions{Items: rows}
+			opts := composer.CompletionOptions{Items: itemsVal(rows)}
 			tt := newComposerTester(t, 640, 480, false, func() {
-				composer.Composer(s, composer.Options{OptionsFunc: func() composer.Options { rev.Get(); return composer.Options{Completion: opts} }})
+				ui.DynamicOn(rev.Get, func(_ int) {
+					composer.Composer(s, composer.Options{Completion: opts})
+				})
 			})
 			click(t, tt, "Message composer")
 			tt.Type("#")

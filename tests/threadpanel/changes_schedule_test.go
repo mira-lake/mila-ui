@@ -19,7 +19,7 @@ func BenchmarkChangesExpandedRefresh(b *testing.B) {
 	}
 	state.ExpandAll(data.Files)
 	tt := panelTester(b, func() {
-		threadpanel.ChangesPanel(&state, data, threadpanel.ChangesOptions{Width: 520, ReduceMotion: true})
+		threadpanel.ChangesPanel(&state, ui.NewSignal(&data), threadpanel.ChangesOptions{Width: 520})
 	}, 520, 640, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.Frame()
 	b.ReportAllocs()
@@ -58,7 +58,9 @@ func TestChangesMenuFirstOpenAndReplacement(t *testing.T) {
 	var state threadpanel.ChangesState
 	const path = "item.txt"
 	data := threadpanel.ChangesData{Files: []threadpanel.ChangeFile{{Path: path, OldText: "one", NewText: "two"}}}
-	opts := threadpanel.ChangesOptions{Width: 520, OnOpenFileInTab: func(string) { t.Fatal("retired callback ran") }}
+	var opened string
+	onOpen := func(string) { t.Fatal("retired callback ran") }
+	opts := threadpanel.ChangesOptions{Width: 520, OnOpenFileInTab: func(p string) { onOpen(p) }}
 	tt := newChangesTester(t, &state, &data, &opts, 520, 640, theme.AppearanceLight, "en")
 	row, ok := tt.AccessByRole(ui.RoleButton, path)
 	if !ok {
@@ -71,8 +73,7 @@ func TestChangesMenuFirstOpenAndReplacement(t *testing.T) {
 		t.Fatal("first context menu missed its switch")
 	}
 	tt.Key(0, ui.KeyEscape)
-	var opened string
-	opts.OnOpenFileInTab = func(p string) { opened = p }
+	onOpen = func(p string) { opened = p }
 	state.Refresh()
 	tt.Frame()
 	hoverChangeRow(t, tt, path)

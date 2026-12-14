@@ -24,8 +24,9 @@ group order and per-group readings, and the tools on the right. Drag a
 up space in inline priority order, while **Details** follows its own display
 settings. In **State controls**, change the execution state and Goal state
 independently. Mount `composer.GoalPopover` with a retained `GoalState`
-and call `GoalState.Close()` on dismissal or disposal. Supply changing goal status
-through `GoalOptions.OptionsFunc` and handle pause, resume, cancel and
+and call `GoalState.Close()` on dismissal or disposal. Supply live goal fields
+(`Status`, `Title`, `Summary`, `Elapsed`, `Rounds`, `Usage`, `BudgetRatio`) as
+getters on `GoalOptions` and handle pause, resume, cancel and
 clear through its callbacks. The **Input Orchestration** example places
 the queue controls below the WorkingBar preview.
 
@@ -67,8 +68,8 @@ execution settings and real dispatch.
 
 Create the model once with `NewModel()` and pass `m.View` as the window
 view. Each time MyGo mounts the view, `View` creates one composer.
-`OptionsFunc` reads the host signals and returns the complete configuration,
-including callbacks. Changing the status or voice phase updates the controls
+Pass live getters directly on `Options` (`Status`, `Voice.Phase`,
+`Voice.Elapsed`, etc.). Changing the status or voice phase updates the controls
 while the editor stays mounted.
 
 ```go
@@ -98,17 +99,13 @@ func NewModel() *Model {
 }
 
 func (m *Model) View() {
-	composer.Composer(&m.Composer, composer.Options{OptionsFunc: m.options}).Key("chat-composer")
-}
-
-func (m *Model) options() composer.Options {
-	return composer.Options{
-		Status:         m.Status.Get(),
+	composer.Composer(&m.Composer, composer.Options{
+		Status:         m.Status.Get,
 		SubmitShortcut: composer.SubmitModEnter,
 		Voice: composer.VoiceOptions{
 			Enabled:   true,
-			Phase:     m.VoicePhase.Get(),
-			Elapsed:   m.VoiceElapsed.Get(),
+			Phase:     m.VoicePhase.Get,
+			Elapsed:   m.VoiceElapsed.Get,
 			OnStart:   func() { m.VoicePhase.Set(recorder.Recording) },
 			OnConfirm: func() { m.VoicePhase.Set(recorder.Processing) },
 			OnCancel:  func() { m.VoicePhase.Set(recorder.Idle) },
@@ -120,14 +117,14 @@ func (m *Model) options() composer.Options {
 		OnStop: func() {
 			m.Status.Set(composer.StatusIdle)
 		},
-	}
+	}).Key("chat-composer")
 }
 ```
 
 Keep one [`State`](../../ui/composer/state.go) at a stable address per
 conversation and window. Its zero value is ready to use. To switch
-conversations, set `StateFunc` on the outer `Options` to read a signal
-holding the active `*composer.State`. A nil state gives the mount its own
+conversations, wrap `composer.Composer` in `ui.DynamicOn` keyed by the active
+`*composer.State`. A nil state gives the mount its own
 draft. Call `Close()` when permanently disposing of a host-owned state.
 The optional `.Key(...)` on the returned element names it for automation.
 
@@ -153,17 +150,17 @@ as `State.PlanMode` directly, call `State.Refresh()` on the UI thread.
   cancellation defer to the input method.
 - **Plan mode (`Shift+Tab`)**: toggles `State.PlanMode` and notifies
   `OnPlanModeChange`. The toolbar shows a clickable Plan pill and the
-  card stays neutral by default. Set `Options.PlanTint` to
-  `theme.TintPercent(100)` for full tint or a smaller percentage for a
+  card stays neutral by default. Pass `Options.PlanTint` (`func() theme.Tint`)
+  returning `theme.TintPercent(100)` for full tint or a smaller percentage for a
   subtler effect. The dark theme keeps its neutral surface and tints the
   border. With the usage border enabled, Plan tint changes the arc color
   while the arc length continues to show remaining quota.
 - **Perimeter usage border (`UsageBorderOptions`)**: set `UsageBorder.Enabled: true`
-  with `Remaining` (`0..100`) to turn the composer card's outer perimeter into
+  with `Remaining` (`func() float64`, `0..100`) to turn the composer card's outer perimeter into
   an ambient, non-interactive remaining-usage progress ring (e.g. bound to the
   active model's shortest usable quota window). `100` closes the full perimeter
   and depletes clockwise from the top-left corner while keeping a quiet base
-  track underneath; `Unknown: true` (or a non-finite `Remaining`) falls back to
+  track underneath; `Unknown` (`prop.Bool`) returning true (or a non-finite `Remaining`) falls back to
   a full neutral border. `UsageBorderMonochrome` (default) uses quiet neutral
   strokes, elevating luminance and focus stroke width on hover/focus without
   filling the depleted gap. `UsageBorderSemantic`
@@ -172,7 +169,7 @@ as `State.PlanMode` directly, call `State.Refresh()` on the UI thread.
   `DefaultUsageDangerAt`, 10).
 - **Multi-slot draft box (`DraftBoxOptions`)**: enabled by default with 2 cyclic
   slots (up to 32). Switching is blocked during active checkout. Slots are switched via `Alt+Up` / `Alt+Down` (customizable through `PrevShortcut`
-  and `NextShortcut`, or disabled via `Disabled: true`). Each slot isolates its
+  and `NextShortcut`, or disabled by setting `Slots: 1`). Each slot isolates its
   own text, structured references, pasted snippets, draft attachments, and
   attachment files; calling `ClearDraft()` on submit clears only the active
   slot. A non-interactive indicator appears in the top-right corner whenever a
@@ -186,10 +183,10 @@ as `State.PlanMode` directly, call `State.Refresh()` on the UI thread.
   and `State.ClearAllDraftSlots` expose controlled inspection and switching.
 - **Expand and collapse**: a quiet top-right toggle switches between compact
   auto-grow (`MinLines`..`MaxLines`, default 2..8 lines) and an expanded height
-  (`ExpandedHeight`, default 280 DIP) while keeping the editor's text, focus,
+  (`ExpandedHeight` `func() float32`, default 280 DIP) while keeping the editor's text, focus,
   selection, undo history and attachments. The height transition takes
   120 ms and follows the system's reduce-motion preference. In a bounded host,
-  set `MaxHeight` to the space available to the whole Composer. The editor
+  pass `MaxHeight` (`func() float32`) for the space available to the whole Composer. The editor
   yields height to the surrounding controls and scrolls internally. Leave
   room for the slots you supply and at least one line of editing.
 
@@ -198,8 +195,8 @@ as `State.PlanMode` directly, call `State.Refresh()` on the UI thread.
 Outside checkout, `Composer` uses [`button.SendButton`](send-button.md)
 for the primary action. During checkout, Save commits the edited turn.
 
-- **`StatusIdle`**. A non-empty draft (or `HasAttachments: true`) submits
-  via `OnSubmit`. Set `AllowEmptySubmit: true` to allow the button and the
+- **`StatusIdle`**. A non-empty draft (or `HasAttachments` returning true) submits
+  via `OnSubmit`. Pass `AllowEmptySubmit` (`prop.Bool`) returning true to allow the button and the
   submit shortcut to send an empty draft in this state.
 - **`StatusStreaming`**. An empty draft turns the primary button into Stop and
   routes clicks to `OnStop`. Typing any non-empty draft immediately switches the
@@ -279,16 +276,14 @@ func NewModel(items []composer.CompletionItem) *Model {
 }
 
 func (m *Model) View() {
-	composer.Composer(&m.Composer, composer.Options{OptionsFunc: m.options}).Key("completion-composer")
-}
-
-func (m *Model) options() composer.Options {
-	return composer.Options{
+	composer.Composer(&m.Composer, composer.Options{
 		Completion: composer.CompletionOptions{
-			Items: m.Candidates.Get(),
-			Categories: []composer.CompletionCategory{
-				{ID: "model", Label: "Models"},
-				{ID: "session", Label: "Sessions"},
+			Items: m.Candidates.Get,
+			Categories: func() []composer.CompletionCategory {
+				return []composer.CompletionCategory{
+					{ID: "model", Label: "Models"},
+					{ID: "session", Label: "Sessions"},
+				}
 			},
 			OnCommand: func(item composer.CompletionItem, _ string) {
 				if item.ID == "clear" {
@@ -300,7 +295,7 @@ func (m *Model) options() composer.Options {
 			m.LastRefs = ev.References
 			m.Composer.ClearDraft()
 		},
-	}
+	}).Key("completion-composer")
 }
 ```
 
@@ -362,10 +357,10 @@ func (m *Model) options() composer.Options {
   still allows direct editing and drops stale metadata automatically.
 - **Bottom toolbar dock and inline collapse**: Configure `Options.Dock`
   (`DockOptions`) to control the compact bottom-toolbar dock. By default
-  (`ShowReferences: false`), image, file, collapsed long-paste, and lightweight
+  (`ShowReferences: nil` / `prop.False`), image, file, collapsed long-paste, and lightweight
   draft attachments remain in the dock while duplicated completion reference
   chips (`@`, `#`, `$`, `/`) are omitted so inline pills stay deduplicated; set
-  `ShowReferences: true` to restore completion reference chips in the dock. When
+  `ShowReferences: prop.True` (or a reactive `prop.Bool` getter) to restore completion reference chips in the dock. When
   the dock holds visible items (unless `DisableCollapse: true`), a leading
   toggle button anchored beside the `+` menu folds the dock inline into a
   compact icon-and-count button (`State.DockCollapsed`) and expands it back in
@@ -411,7 +406,8 @@ Intact anchors appear in `SubmitEvent.References` as `TriggerAttachment`.
 Removing a chip removes its token, and deleting a tracked anchor removes the
 backing file or snippet.
 
-Set `Options.Attachments.Enabled = true` (`AttachmentOptions`) to enable
+Set `Options.Attachments.Enabled = prop.True` (or a reactive `prop.Bool` getter
+on `AttachmentOptions`) to enable
 whole-card file drag-and-drop and text-safe clipboard image/file paste. Files,
 images, and auto-collapsed long pastes appear in the bottom toolbar. Callers may supply retained `*dropzone.State`
 and `*imageviewer.State` instances for full upload/lifecycle control, or leave
@@ -425,6 +421,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type Model struct {
@@ -439,7 +436,7 @@ func (m *Model) View() {
 	}
 	composer.Composer(&m.Composer, composer.Options{
 		Attachments: composer.AttachmentOptions{
-			Enabled:     true,
+			Enabled:     prop.True,
 			Files:       m.Files,
 			ImageViewer: &m.Viewer,
 		},
@@ -500,7 +497,7 @@ func (m *Model) Close() {
   a negative value (`-1`) disables that limit. Setting `LongPasteThreshold: -1`
   with `LongPasteLineThreshold: 0` disables both limits, while setting only
   `LongPasteLineThreshold: -1` disables the line limit and still enforces the
-  rune limit. Set both to `-1` or use `DisableLongPasteCollapse: true`
+  rune limit. Set both to `-1` or use `DisableLongPasteCollapse: prop.True`
   to disable auto-collapse.
 
 ## Bottom toolbar and session execution
@@ -515,9 +512,11 @@ also removes its editor token when its ID and name match a single tracked
 reference. The trailing group holds
 `TrailingToolbar`, `ExecutionPicker`, context capacity, delivery mode, voice,
 and Send. Configure optional controls through `Options.Toolbar`.
-Keep the catalog in the view and read model and permission selections in
-`composer.Options.OptionsFunc`. Pass `EffortFunc` directly to the execution
-control so changing effort during a drag keeps the slider mounted.
+Pass live getters directly on `Toolbar.Execution` (`ModelID`, `Effort`,
+`PermissionID`, etc.) so changing model, effort, speed, or permissions updates
+reactively without remounting the editor. Built-in reasoning sliders remount
+only on `ModelID` changes and preserve active drags across same-model effort,
+speed, and fast updates.
 
 ```go
 package composertoolbarexample
@@ -547,34 +546,40 @@ func NewModel() *Model {
 }
 
 func (m *Model) View() {
-	base := composer.Options{
+	items := []composer.CompletionItem{
+		{ID: "readme", Trigger: composer.TriggerMention, Category: "file", Label: "README.md", ShortToken: "README.md"},
+		{ID: "docs", Trigger: composer.TriggerMention, Category: "folder", Label: "docs/", ShortToken: "docs/"},
+	}
+	actions := []composer.ToolbarAction{
+		{ID: "folder", Label: "Reference a folder", Icon: icons.FolderPlus(), Completion: composer.TriggerMention, CompletionCategory: "folder"},
+		{ID: "references", Label: "References", Shortcut: "@", Icon: icons.AtSign(), Completion: composer.TriggerMention},
+		{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Shortcut: "Shift+Tab", Icon: icons.Compass(), Toggle: true, Pinnable: true, IsPlanMode: true},
+	}
+	models := []composer.ExecutionModel{
+		{ID: "general", Label: "General", SupportedEfforts: []slider.ReasoningLevel{
+			{ID: "medium", Label: "Medium"},
+			{ID: "high", Label: "High"},
+		}},
+		{ID: "quick", Label: "Quick"},
+	}
+	perms := []composer.ExecutionPermission{
+		{ID: "ask", Label: "Ask before edits"},
+		{ID: "auto", Label: "Full access"},
+	}
+	composer.Composer(&m.Composer, composer.Options{
 		Completion: composer.CompletionOptions{
-			Items: []composer.CompletionItem{
-				{ID: "readme", Trigger: composer.TriggerMention, Category: "file", Label: "README.md", ShortToken: "README.md"},
-				{ID: "docs", Trigger: composer.TriggerMention, Category: "folder", Label: "docs/", ShortToken: "docs/"},
-			},
+			Items: func() []composer.CompletionItem { return items },
 		},
 		Toolbar: composer.ToolbarOptions{
-			Actions: []composer.ToolbarAction{
-				{ID: "folder", Label: "Reference a folder", Icon: icons.FolderPlus(), Completion: composer.TriggerMention, CompletionCategory: "folder"},
-				{ID: "references", Label: "References", Shortcut: "@", Icon: icons.AtSign(), Completion: composer.TriggerMention},
-				{ID: "plan", Label: "Plan mode", ShortLabel: "Plan", Shortcut: "Shift+Tab", Icon: icons.Compass(), Toggle: true, Pinnable: true, IsPlanMode: true},
-			},
+			Actions: func() []composer.ToolbarAction { return actions },
 			Execution: composer.ExecutionOptions{
-				Models: []composer.ExecutionModel{
-					{ID: "general", Label: "General", SupportedEfforts: []slider.ReasoningLevel{
-						{ID: "medium", Label: "Medium"},
-						{ID: "high", Label: "High"},
-					}},
-					{ID: "quick", Label: "Quick"},
-				},
-				OnModelChange:  m.ModelID.Set,
-				EffortFunc:     m.Effort.Get,
-				OnEffortChange: m.Effort.Set,
-				Permissions: []composer.ExecutionPermission{
-					{ID: "ask", Label: "Ask before edits"},
-					{ID: "auto", Label: "Full access"},
-				},
+				Models:             func() []composer.ExecutionModel { return models },
+				ModelID:            m.ModelID.Get,
+				OnModelChange:      m.ModelID.Set,
+				Effort:             m.Effort.Get,
+				OnEffortChange:     m.Effort.Set,
+				Permissions:        func() []composer.ExecutionPermission { return perms },
+				PermissionID:       m.Perm.Get,
 				OnPermissionChange: m.Perm.Set,
 			},
 			Context: composer.ContextOptions{
@@ -583,14 +588,6 @@ func (m *Model) View() {
 		},
 		OnSubmit: func(ev composer.SubmitEvent) {
 			m.Composer.ClearDraft()
-		},
-	}
-	composer.Composer(&m.Composer, composer.Options{
-		OptionsFunc: func() composer.Options {
-			opts := base
-			opts.Toolbar.Execution.ModelID = m.ModelID.Get()
-			opts.Toolbar.Execution.PermissionID = m.Perm.Get()
-			return opts
 		},
 	}).Key("toolbar-composer")
 }
@@ -632,7 +629,7 @@ func (m *Model) View() {
      hover or with the keyboard.
   3. **Level, speed and permissions**. The level slot uses the first
      available renderer in this order — `ExecutionModel.RenderLevel`,
-     `ExecutionOptions.LevelView`, `ExecutionOptions.RenderLevel`, then
+     `ExecutionOptions.RenderLevel`, then
      `slider.BasicReasoningSlider`. Set `RenderLevel` to
      `composer.ReasoningLevelRenderer()` for the capsule-style
      `slider.ReasoningSlider` with Ultra highlighting and Fast or Ultrafast
@@ -652,12 +649,14 @@ func (m *Model) View() {
 The host owns `ModelID`, `Effort`, `Speed`, and `Fast`. `DefaultEffort` is an
 optional hint for the host when initializing effort or adopting a different
 model. A host can validate the hint against `SupportedEfforts` and choose its
-own fallback if it is empty or unknown. Use `ExecutionOptions.Effort`
-for a fixed selection or `EffortFunc` for a live selection. An empty or
-unknown effort leaves the slider unselected. An empty effort catalog shows
-the automatic-reasoning card. For a persistent custom control, `LevelView` receives a function that
-reads the current `ExecutionLevelContext`. Bind the selection to
-`SelectedIDFunc` when supplied.
+own fallback if it is empty or unknown. Pass `ExecutionOptions.Effort`
+(`prop.Text`: `prop.Str(...)` for a fixed value or a `func() string` getter for
+a live selection). An empty or unknown effort leaves the slider unselected. An
+empty effort catalog shows the automatic-reasoning card. For a persistent
+custom control, `RenderLevel` (`ExecutionLevelRenderer`, i.e.,
+`func(ui.Reader[*ExecutionLevelContext])`) receives a live reader over the
+current `ExecutionLevelContext` and stays mounted across effort, speed, and
+fast updates.
 
 For a model with a non-empty `SupportedSpeeds` list, the picker and panel use
 the first applicable choice in this order:
@@ -682,10 +681,14 @@ with the requested tier ID and `OnFastChange` with its boosted state when
 provided. The binary switch sends only `OnFastChange`. The host can adopt or
 decline those requests.
 
-For a standalone picker or panel, use `ExecutionOptions.OptionsFunc` to
-return the current configuration. Use the outer `StateFunc` to switch
-between non-nil states. If you change exported fields of `ExecutionState`
-directly, call `Refresh()` on that state.
+For a standalone picker or panel, pass live getters directly on
+`ExecutionOptions` (`Providers`, `Models`, `Permissions`, `ProviderID`,
+`ModelID`, `Effort`, `Speed`, `Fast`, `PermissionID`). Wrap in `ui.DynamicOn`
+to switch between non-nil `*ExecutionState` owners. Update exported
+`ExecutionState` fields either by calling `SetOpen` / `SetQuery` directly, or
+by mutating `Open`, `Query`, or `ActiveProvider` directly and calling
+`Refresh()` (never assign a field first and then call its setter, which
+early-returns on equality).
 
 ```go
 package composerexecutionexample
@@ -717,59 +720,56 @@ func NewModel() *Model {
 }
 
 func (m *Model) View() {
-	base := composer.ExecutionOptions{
-		Providers: []composer.ExecutionProvider{
-			{ID: "local", Label: "Local", Icon: icons.Laptop()},
-			{ID: "remote", Label: "Remote", Icon: icons.Server()},
-			{ID: "cloud", Label: "Cloud", Badge: "EU", Icon: icons.Cloud()},
-		},
-		OnProviderChange: m.ProviderID.Set,
-		Models: []composer.ExecutionModel{
-			{
-				ID:          "general",
-				Label:       "General",
-				ProviderID:  "local",
-				Provider:    "Local",
-				Meta:        "1M ctx",
-				Icon:        icons.Laptop(),
-				Favorite:    true,
-				RenderLevel: composer.ReasoningLevelRenderer(),
-				SupportedSpeeds: []composer.ExecutionSpeedMode{
-					{ID: "standard", Label: "Standard", Speed: slider.ReasoningSpeedStandard},
-					{ID: "fast", Label: "Fast", Icon: icons.Zap(), Speed: slider.ReasoningSpeedFast},
-					{ID: "ultrafast", Label: "Ultrafast", Icon: composer.UltrafastIcon(), Speed: slider.ReasoningSpeedUltrafast},
-				},
-				SupportedEfforts: []slider.ReasoningLevel{
-					{ID: "low", Label: "low"},
-					{ID: "medium", Label: "medium", ShortLabel: "med"},
-					{ID: "high", Label: "high"},
-					{ID: "xhigh", Label: "xhigh"},
-					{ID: "max", Label: "max"},
-					{ID: "ultra", Label: "ultra", Ultra: true},
-				},
+	providers := []composer.ExecutionProvider{
+		{ID: "local", Label: "Local", Icon: icons.Laptop()},
+		{ID: "remote", Label: "Remote", Icon: icons.Server()},
+		{ID: "cloud", Label: "Cloud", Badge: "EU", Icon: icons.Cloud()},
+	}
+	models := []composer.ExecutionModel{
+		{
+			ID:          "general",
+			Label:       "General",
+			ProviderID:  "local",
+			Provider:    "Local",
+			Meta:        "1M ctx",
+			Icon:        icons.Laptop(),
+			Favorite:    true,
+			RenderLevel: composer.ReasoningLevelRenderer(),
+			SupportedSpeeds: []composer.ExecutionSpeedMode{
+				{ID: "standard", Label: "Standard", Speed: slider.ReasoningSpeedStandard},
+				{ID: "fast", Label: "Fast", Icon: icons.Zap(), Speed: slider.ReasoningSpeedFast},
+				{ID: "ultrafast", Label: "Ultrafast", Icon: composer.UltrafastIcon(), Speed: slider.ReasoningSpeedUltrafast},
+			},
+			SupportedEfforts: []slider.ReasoningLevel{
+				{ID: "low", Label: "low"},
+				{ID: "medium", Label: "medium", ShortLabel: "med"},
+				{ID: "high", Label: "high"},
+				{ID: "xhigh", Label: "xhigh"},
+				{ID: "max", Label: "max"},
+				{ID: "ultra", Label: "ultra", Ultra: true},
 			},
 		},
-		OnModelChange:  m.ModelID.Set,
-		EffortFunc:     m.Effort.Get,
-		OnEffortChange: m.Effort.Set,
-		OnSpeedChange:  m.Speed.Set,
-		Permissions: []composer.ExecutionPermission{
-			{ID: "read-only", Label: "Read-only", Icon: icons.Eye(), Tone: composer.PermissionToneMuted},
-			{ID: "ask", Label: "Ask before edits", ShortLabel: "Ask", Icon: icons.Shield()},
-			{ID: "auto-review", Label: "Auto Review", Icon: icons.ShieldCheck()},
-			{ID: "full-access", Label: "Full Access", ShortLabel: "Full", Icon: icons.ShieldAlert(), Tone: composer.PermissionToneWarning},
-		},
-		OnPermissionChange: m.PermID.Set,
+	}
+	perms := []composer.ExecutionPermission{
+		{ID: "read-only", Label: "Read-only", Icon: icons.Eye(), Tone: composer.PermissionToneMuted},
+		{ID: "ask", Label: "Ask before edits", ShortLabel: "Ask", Icon: icons.Shield()},
+		{ID: "auto-review", Label: "Auto Review", Icon: icons.ShieldCheck()},
+		{ID: "full-access", Label: "Full Access", ShortLabel: "Full", Icon: icons.ShieldAlert(), Tone: composer.PermissionToneWarning},
 	}
 	composer.ExecutionPicker(&m.Exec, composer.ExecutionOptions{
-		OptionsFunc: func() composer.ExecutionOptions {
-			opts := base
-			opts.ProviderID = m.ProviderID.Get()
-			opts.ModelID = m.ModelID.Get()
-			opts.Speed = m.Speed.Get()
-			opts.PermissionID = m.PermID.Get()
-			return opts
-		},
+		Providers:          func() []composer.ExecutionProvider { return providers },
+		ProviderID:         m.ProviderID.Get,
+		OnProviderChange:   m.ProviderID.Set,
+		Models:             func() []composer.ExecutionModel { return models },
+		ModelID:            m.ModelID.Get,
+		OnModelChange:      m.ModelID.Set,
+		Effort:             m.Effort.Get,
+		OnEffortChange:     m.Effort.Set,
+		Speed:              m.Speed.Get,
+		OnSpeedChange:      m.Speed.Set,
+		Permissions:        func() []composer.ExecutionPermission { return perms },
+		PermissionID:       m.PermID.Get,
+		OnPermissionChange: m.PermID.Set,
 	}).Key("session-execution")
 }
 ```
@@ -796,10 +796,11 @@ integrated flush inside the top edge of the card (`OrchestrationInsideCardTop`):
   `Orchestration.OnPausedChange` to show a leftmost pause/resume button on the
   rail. While paused, the rail highlights in warning styling, the button
   switches to an amber resume control, and `button.SendButton` stays unchanged.
-  Read the pause signal in `OptionsFunc` and update it in `OnPausedChange`.
+  Pass the pause signal getter directly as `Orchestration.Paused` (`prop.Bool`)
+  and update it in `OnPausedChange`.
   Hosts typically pause inside `OnStop` when turns remain queued and resume
-  dispatch when `OnPausedChange(false)` fires. Set
-  `HasInFlightWork: true` to keep the pause toggle reachable even before the
+  dispatch when `OnPausedChange(false)` fires. Pass
+  `HasInFlightWork` (`prop.Bool`) returning true to keep the pause toggle reachable even before the
   first queued block arrives.
 - **Work batch progress cards (`TurnBlockBatch`) and system callbacks (`TurnSourceAgentCallback`)**:
   Call `State.EnqueueBatch(label, BatchProgress{...})` and `State.UpdateBatch`

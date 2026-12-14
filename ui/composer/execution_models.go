@@ -1,15 +1,15 @@
 package composer
 
 import (
-	"slices"
-
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/composercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -35,51 +35,107 @@ type modelList struct {
 	canStar         bool
 }
 
-func sameModelList(a, b *modelList) bool {
-	if a.scope != b.scope || a.selected != b.selected || a.canStar != b.canStar || a.focus != b.focus || !slices.Equal(a.providers, b.providers) {
+func sameExecutionProviders(a, b []ExecutionProvider) bool {
+	if len(a) != len(b) {
 		return false
 	}
-	return slices.EqualFunc(a.models, b.models, func(x, y ExecutionModel) bool {
-		return x.ID == y.ID && x.Label == y.Label && x.Meta == y.Meta && x.Provider == y.Provider && x.ProviderID == y.ProviderID && x.Favorite == y.Favorite && x.Disabled == y.Disabled && x.Icon == y.Icon
-	})
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
-func renderExecutionModels(state *ExecutionState, o ExecutionOptions, panel, rail ui.Element, narrow func() bool, searchExpanded func() bool) {
-	c := ui.Current()
-	read := o.OptionsFunc
-	placeholder := func() string {
-		if label := read().SearchPlaceholder; label != "" {
-			return label
-		}
-		return i18n.TextFor(i18n.ResolveLocaleIn(c), "composerModelSearch", nil)
+func sameExecutionModels(a, b []ExecutionModel) bool {
+	if len(a) != len(b) {
+		return false
 	}
+	for i := range a {
+		x, y := &a[i], &b[i]
+		if x.ID != y.ID || x.Label != y.Label || x.Meta != y.Meta || x.Provider != y.Provider || x.ProviderID != y.ProviderID || x.Favorite != y.Favorite || x.Disabled != y.Disabled || x.Icon != y.Icon {
+			return false
+		}
+	}
+	return true
+}
+
+func cloneExecutionModels(src []ExecutionModel) []ExecutionModel {
+	if len(src) == 0 {
+		return nil
+	}
+	cp := make([]ExecutionModel, len(src))
+	copy(cp, src)
+	return cp
+}
+
+func cloneExecutionProviders(src []ExecutionProvider) []ExecutionProvider {
+	if len(src) == 0 {
+		return nil
+	}
+	cp := make([]ExecutionProvider, len(src))
+	copy(cp, src)
+	return cp
+}
+
+func sameModelList(a, b *modelList) bool {
+	return a.scope == b.scope &&
+		a.selected == b.selected &&
+		a.canStar == b.canStar &&
+		a.focus == b.focus &&
+		sameExecutionProviders(a.providers, b.providers) &&
+		sameExecutionModels(a.models, b.models)
+}
+
+func renderExecutionModels(eb *execBinding, panel, rail ui.Element, narrow func() bool, searchExpanded func() bool) {
+	state := eb.state
+	placeholder := func() string { return eb.searchPlaceholder() }
 	catalog := new(executionCatalog)
 	selectModel := func(id string) {
-		o := read()
-		model, ok := findExecutionModel(o.Models, id)
-		if !ok || o.Disabled || model.Disabled || id == "" {
+		if !eb.guard() || id == "" {
+			return
+		}
+		models := readers.UntrackValue(func() []ExecutionModel { return eb.models() })
+		model, ok := findExecutionModel(models, id)
+		if !ok || model.Disabled {
 			return
 		}
 		state.highlightID = id
-		if o.OnModelChange != nil {
-			o.OnModelChange(id)
-		}
+		eb.fireModel(id)
+	}
+	peekCatalog := func() ([]ExecutionModel, []ExecutionProvider, string, string) {
+		var models []ExecutionModel
+		var provs []ExecutionProvider
+		var provID, modelID string
+		readers.Untrack(func() {
+			models = eb.models()
+			provs = eb.providers()
+			provID = eb.providerID()
+			modelID = eb.modelID()
+		})
+		return models, provs, provID, modelID
 	}
 	submit := func() {
-		o := read()
-		rows := projectExecutionCatalog(catalog, o.Models, state.executionScope(o))
-		id := highlightExecutionRow(rows, o.Models, state.highlightID, o.ModelID, state.Query != state.lastQuery)
+		if !eb.guard() {
+			return
+		}
+		models, provs, provID, modelID := peekCatalog()
+		rows := projectExecutionCatalog(catalog, models, state.executionScope(provs, models, provID, modelID, eb.o.OnToggleFavorite != nil))
+		id := highlightExecutionRow(rows, models, state.highlightID, modelID, state.Query != state.lastQuery)
 		selectModel(id)
 	}
 	buttons := map[string]ui.Element{}
 	step := func(delta int) {
-		o := read()
-		rows := projectExecutionCatalog(catalog, o.Models, state.executionScope(o))
+		if !eb.guard() {
+			return
+		}
+		models, provs, provID, modelID := peekCatalog()
+		rows := projectExecutionCatalog(catalog, models, state.executionScope(provs, models, provID, modelID, eb.o.OnToggleFavorite != nil))
 		if state.Query != state.lastQuery {
-			state.highlightID = highlightExecutionRow(rows, o.Models, state.highlightID, o.ModelID, true)
+			state.highlightID = highlightExecutionRow(rows, models, state.highlightID, modelID, true)
 			state.lastQuery = state.Query
 		}
-		if id, ok := stepExecutionRow(rows, o.Models, state.highlightID, delta); ok {
+		if id, ok := stepExecutionRow(rows, models, state.highlightID, delta); ok {
 			state.highlightID = id
 			if rail.FocusWithin() && !searchExpanded() {
 				if btn := buttons[id]; btn.Valid() {
@@ -107,47 +163,45 @@ func renderExecutionModels(state *ExecutionState, o ExecutionOptions, panel, rai
 		}
 	})
 	rail.OnShortcut(0, ui.KeyDown, func() { step(1) }).OnShortcut(0, ui.KeyUp, func() { step(-1) })
-	ui.Show(searchExpanded, func() { renderExecutionSearch(state, o, placeholder, submit, step) }, func() {
+	ui.Show(searchExpanded, func() { renderExecutionSearch(eb, placeholder, submit, step) }, func() {
 		ui.Dynamic(func() {
-			o := read()
 			state.changes.Get()
-			scope := state.executionScope(o)
-			rows := projectExecutionCatalog(catalog, o.Models, scope)
-			renderExecutionScopeHeader(state, o, scope, rows.Count(), placeholder())
+			models := eb.models()
+			provs := eb.providers()
+			scope := state.executionScope(provs, models, eb.providerID(), eb.modelID(), eb.o.OnToggleFavorite != nil)
+			rows := projectExecutionCatalog(catalog, models, scope)
+			renderExecutionScopeHeader(eb, provs, scope, rows.Count(), placeholder())
 		})
 	})
 	list := ui.NewMemoFunc(func() *modelList {
 		state.changes.Get()
-		o := read()
-		scope := state.executionScope(o)
-		return &modelList{slices.Clone(o.Models), slices.Clone(o.Providers), o.ModelID, state.highlightID, scope, o.OnToggleFavorite != nil}
+		models := eb.models()
+		provs := eb.providers()
+		modelID := eb.modelID()
+		scope := state.executionScope(provs, models, eb.providerID(), modelID, eb.o.OnToggleFavorite != nil)
+		return &modelList{cloneExecutionModels(models), cloneExecutionProviders(provs), modelID, state.highlightID, scope, eb.o.OnToggleFavorite != nil}
 	}, sameModelList)
 	ui.Dynamic(func() {
 		v := list.Get()
 		clear(buttons)
-		o := peekExecution(read)
-		o.Models = v.models
-		o.Providers = v.providers
-		if o.OnToggleFavorite != nil {
-			o.OnToggleFavorite = func(id string) {
-				if fn := read().OnToggleFavorite; fn != nil {
-					fn(id)
-				}
-			}
-		}
 		scope := v.scope
-		rows := projectExecutionCatalog(catalog, o.Models, scope)
+		rows := projectExecutionCatalog(catalog, v.models, scope)
 		queryChanged := state.Query != state.lastQuery
-		state.highlightID = highlightExecutionRow(rows, o.Models, state.highlightID, o.ModelID, queryChanged)
+		state.highlightID = highlightExecutionRow(rows, v.models, state.highlightID, v.selected, queryChanged)
 		if queryChanged {
 			state.lastQuery = state.Query
 			state.revealHighlight = state.highlightID != ""
 		}
-		renderExecutionModelList(state, o, catalog, rows, scope, selectModel, narrow, buttons)
+		renderExecutionModelList(eb, v.models, v.providers, v.selected, catalog, rows, scope, selectModel, narrow, buttons)
 	})
 }
 
-func renderExecutionSearch(state *ExecutionState, o ExecutionOptions, placeholder func() string, submit func(), step func(int)) {
+func execSearchInputStyle(tok *theme.Tokens) style.Attr {
+	return style.Of(style.FontSize(tok.Typography.Label), style.SelectionColor(tok.Selection.TextSurface))
+}
+
+func renderExecutionSearch(eb *execBinding, placeholder func() string, submit func(), step func(int)) {
+	state := eb.state
 	tokens := theme.TokensOf()
 
 	searchRow := overlay.SearchRow(execModelHeaderHeight, 6).Style(style.Width(style.Fill)).Style(style.Padding(0, 8, 0, 10))
@@ -155,7 +209,7 @@ func renderExecutionSearch(state *ExecutionState, o ExecutionOptions, placeholde
 	searchRow.Children(func() {
 		ui.Icon(icons.Search()).Style(style.Width(14), style.Height(14), paintutil.MutedText(tokens), style.NoShrink(true)).AccessHidden(true)
 
-		c := ui.Current()
+		c := eb.ctx
 		clearLabel := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectClear", nil) }
 		collapseSearch := func() { state.collapseSearch() }
 		value := ui.NewSignal(state.Query)
@@ -172,40 +226,37 @@ func renderExecutionSearch(state *ExecutionState, o ExecutionOptions, placeholde
 			HideIcon:    true,
 			Size:        button.Compact,
 			Appearance:  input.Borderless,
-			ReadOnly:    prop.Flag(o.Disabled),
+			ReadOnly:    eb.gate.disabled.Get,
 			OnClear:     collapseSearch,
 		})
-		inp.Disabled(o.Disabled)
 		inp.OnChange(func() { state.Query = value.Peek(); state.Refresh() })
-		inp.Ref(&state.searchInput).Style(style.Height(28)).Style(style.Dynamic(func() style.Attr {
-			tok := tokens.Get()
-			return style.Of(style.FontSize(tok.Typography.Label), style.SelectionColor(tok.Selection.TextSurface))
-		}))
+		inp.Ref(&state.searchInput).Style(style.Height(28), theme.Style(execSearchInputStyle))
 		hub := overlay.NewInputHub()
-		searchRow.ObserveInput(hub.Dispatch)
+		searchRow.ObserveInput(func(ev ui.InputEvent) { hub.Dispatch(ev) })
 		keys := overlay.TrackPreedit(inp, hub)
-		if o.OnSearchInput != nil {
-			o.OnSearchInput(inp)
-		}
-		if o.Disabled {
-			return
+		if eb.o.OnSearchInput != nil {
+			eb.o.OnSearchInput(inp)
 		}
 		inp.OnTextKey(func(k ui.TextKey) bool {
 			return k.Key == ui.KeyEnter && keys.Composing(k)
 		}).OnSubmit(func() {
-			if inp.Valid() && !o.OptionsFunc().Disabled {
-				state.pendingSubmit = submit
-				state.submit.Set(state.submit.Peek() + 1)
+			if inp.Valid() && eb.guard() {
+				eb.scheduleSubmit(submit)
 			}
 		}).AutoFocus()
 		keys.OnShortcut(inp.Element, 0, ui.KeyDown, func() { step(1) })
 		keys.OnShortcut(inp.Element, 0, ui.KeyUp, func() { step(-1) })
-		keys.OnShortcut(inp.Element, 0, ui.KeyEscape, collapseSearch)
-		ui.Show(func() bool { return value.Get() == "" }, func() {
-			button.IconButton(ui.Untrack(clearLabel), icons.X(), button.Style{
+		keys.OnShortcut(inp.Element, 0, ui.KeyEscape, func() {
+			if eb.guard() {
+				collapseSearch()
+			}
+		})
+		ui.Show(func() bool { return value.Get() == "" && !eb.disabled() }, func() {
+			clearBtn := button.IconButton(ui.Untrack(clearLabel), icons.X(), button.Style{
 				Size:    button.Mini,
 				Variant: button.Quiet,
-			}).Label(clearLabel).TabStop(false).KeepFocus().OnClick(collapseSearch)
+			}).Label(clearLabel).TabStop(false).KeepFocus()
+			mount.BindGuardedClick(clearBtn, func() bool { return eb.guard() }, collapseSearch)
 		})
 	})
 }
@@ -222,15 +273,16 @@ func (s *ExecutionState) collapseSearch() {
 	})
 }
 
-func renderExecutionScopeHeader(state *ExecutionState, o ExecutionOptions, scope executionScope, count int, placeholder string) {
+func renderExecutionScopeHeader(eb *execBinding, providers []ExecutionProvider, scope executionScope, count int, placeholder string) {
+	state := eb.state
 	tokens := theme.TokensOf()
 
 	title := i18n.Text("composerModelLabel", nil)
-	if len(o.Providers) > 0 {
+	if len(providers) > 0 {
 		title = i18n.Text("composerExecAllProviders", nil)
 		if scope.ProviderID == ExecutionProviderFavorites {
 			title = i18n.Text("composerExecFavorites", nil)
-		} else if p, ok := findExecutionProvider(o.Providers, scope.ProviderID); ok {
+		} else if p, ok := findExecutionProvider(providers, scope.ProviderID); ok {
 			title = p.Label
 		}
 	}
@@ -240,22 +292,18 @@ func renderExecutionScopeHeader(state *ExecutionState, o ExecutionOptions, scope
 		Style(style.Width(style.Fill), style.Height(execModelHeaderHeight), style.Padding(0, 8, 0, 10), style.Gap(6), style.Align(style.Center), style.Justify(style.SpaceBetween)).
 		Children(func() {
 			ui.Row().Style(style.MinWidth(0), style.Grow(1), style.Align(style.Center), style.Gap(5)).Children(func() {
-				ui.Text(title).Style(style.MinWidth(0), style.Dynamic(func() style.Attr {
-					tok := tokens.Get()
-					return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Secondary))
-				}), style.FontWeight(600), style.SingleLine(true), style.Ellipsis("…"))
+				ui.Text(title).Style(style.MinWidth(0), paintutil.SecondaryCaption(tokens), style.FontWeight(600), style.SingleLine(true), style.Ellipsis("…"))
 				if count > 0 {
 					ui.Textf("%d", count).Style(microStyle(tokens), style.FontWeight(500), style.FontFeatures("tnum"), style.SingleLine(true), style.NoShrink(true))
 				}
 			})
-			if !o.Disabled {
+			if !eb.disabled() {
 				btn := button.IconButton(placeholder, icons.Search(), button.Style{
 					Size:    button.Compact,
 					Variant: button.Quiet,
 				})
-				btn.OnClick(func() {
+				mount.BindGuardedClick(btn, func() bool { return eb.guard() }, func() {
 					state.searchOpen = true
-
 					state.Refresh()
 				})
 			}
@@ -281,38 +329,42 @@ func executionModelViewport(modelCount int, narrow func() bool) ui.Element {
 }
 
 func renderExecutionModelList(
-	state *ExecutionState,
-	o ExecutionOptions,
+	eb *execBinding,
+	models []ExecutionModel,
+	providers []ExecutionProvider,
+	selectedModelID string,
 	catalog *executionCatalog,
 	rows executionRows,
 	scope executionScope,
 	selectModel func(string),
-	narrow func() bool, buttons map[string]ui.Element,
+	narrow func() bool,
+	buttons map[string]ui.Element,
 ) {
+	state := eb.state
 	tokens := theme.TokensOf()
 	amber := func() style.Color { return tokens.Get().Accent.Amber.Mark }
-	toggleFavorite := o.OnToggleFavorite
-	canStar := toggleFavorite != nil && !o.Disabled
+	hostDisabled := eb.disabled()
+	canStar := eb.o.OnToggleFavorite != nil && !hostDisabled
 
 	divider.Divider(divider.Options{Decorative: true})
-	executionModelViewport(len(o.Models), narrow).
-		Role(ui.RoleListBox).Label(func() string { return i18n.Text("composerModelLabel", nil) }).Children(func() {
+	executionModelViewport(len(models), narrow).
+		Role(ui.RoleListBox).Label(i18n.Live(eb.ctx, "composerModelLabel")).Children(func() {
 		if rows.Count() == 0 {
 			ui.Row().Key("exec-model-empty").Style(style.Width(style.Fill), style.Height(execModelRowHeight), style.Padding(0, 16), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-				ui.Text(func() string { return i18n.Text("composerExecModelEmpty", nil) }).
+				ui.Text(i18n.Live(eb.ctx, "composerExecModelEmpty")).
 					Style(captionStyle(tokens), style.SingleLine(true))
 			})
 			return
 		}
 		if scope.CrossProvider() {
-			syncExecutionProviders(catalog, o.Providers)
+			syncExecutionProviders(catalog, providers)
 		}
 		for pos := range rows.Count() {
-			model := &o.Models[rows.ModelIndex(pos)]
+			model := &models[rows.ModelIndex(pos)]
 			id := model.ID
-			selected := id == o.ModelID
+			selected := id == selectedModelID
 			highlighted := id == state.highlightID && !selected
-			disabled := o.Disabled || model.Disabled
+			disabled := hostDisabled || model.Disabled
 
 			rowWrap := ui.Row().Key("model-"+keyPart(id)).Style(style.Width(style.Fill), style.MinWidth(0), style.Height(execModelRowHeight), paintutil.ControlRadius(tokens), style.Align(style.Center))
 			if state.revealHighlight && id == state.highlightID {
@@ -330,8 +382,7 @@ func renderExecutionModelList(
 			}
 			hot := ui.NewSignal(false)
 			rowWrap.OnHover(hot.Set)
-			rowWrap.Style(style.Dynamic(func() style.Attr {
-				tok := tokens.Get()
+			rowWrap.Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 				return style.Of(style.Background(fill(tok)), style.Hover(style.Background(tok.RestingSurface(tok.Surface.Hover))),
 					style.Pressed(style.Background(tok.RestingSurface(tok.Surface.Pressed))))
 			}))
@@ -340,7 +391,7 @@ func renderExecutionModelList(
 			ambiguous := rows.Ambiguous(pos)
 			sourceBadge := ""
 			if scope.CrossProvider() {
-				sourceBadge = executionModelSourceBadge(catalog, model, o.Providers, ambiguous)
+				sourceBadge = executionModelSourceBadge(catalog, model, providers, ambiguous)
 			}
 			meta := formatExecutionCompactMeta(model.Meta)
 			if sourceBadge != "" {
@@ -393,7 +444,21 @@ func renderExecutionModelList(
 					row.Style(ui.LiveOpacity(0.55))
 				} else {
 					row.Style(style.Cursor(style.CursorPointer))
-					row.OnClick(func() { selectModel(id) })
+					rowBlocked := mount.GuardTargetRelease(row, nil, func() func() bool {
+						return func() bool {
+							if !eb.guard() {
+								return false
+							}
+							models := readers.UntrackValue(func() []ExecutionModel { return eb.models() })
+							m, ok := findExecutionModel(models, id)
+							return ok && !m.Disabled
+						}
+					})
+					row.OnClick(func() {
+						if !rowBlocked() {
+							selectModel(id)
+						}
+					})
 				}
 
 				row.Children(func() {
@@ -441,8 +506,7 @@ func renderExecutionModelList(
 						}
 						if displayMeta != "" {
 							ui.Text(displayMeta).
-								Style(style.Dynamic(func() style.Attr {
-									tok := tokens.Get()
+								Style(theme.Style(func(tok *theme.Tokens) style.Attr {
 									bg := executionModelBackdrop(*tok, fill(tok))
 									ink := paintutil.FitInk(tok.Text.Muted, bg, theme.ContrastNormalText, tok.Selection.Text)
 									return style.Of(style.FontSize(tok.Typography.Micro), style.TextColor(ink))
@@ -472,8 +536,28 @@ func renderExecutionModelList(
 					if model.Favorite {
 						starBtn.Style(style.TextColor(amber))
 					}
-					toggle := func() { toggleFavorite(id); state.Refresh() }
-					starBtn.OnClick(toggle).OnKey(func(k ui.KeyEvent) bool {
+					toggle := func() {
+						if !eb.guard() {
+							return
+						}
+						eb.fireFavorite(id)
+						state.Refresh()
+					}
+					starBlocked := mount.GuardTargetRelease(starBtn, nil, func() func() bool {
+						return func() bool {
+							if !eb.guard() {
+								return false
+							}
+							models := readers.UntrackValue(func() []ExecutionModel { return eb.models() })
+							m, ok := findExecutionModel(models, id)
+							return ok && !m.Disabled
+						}
+					})
+					starBtn.OnClick(func() {
+						if !starBlocked() {
+							toggle()
+						}
+					}).OnKey(func(k ui.KeyEvent) bool {
 						if k.Key == ui.KeyEnter && k.Mods == 0 {
 							toggle()
 							return true

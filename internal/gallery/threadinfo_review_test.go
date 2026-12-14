@@ -13,20 +13,17 @@ import (
 func TestThreadInfoReviewRefreshesFilesAndRetainsFolderState(t *testing.T) {
 	var state threadpanel.OverviewState
 	files := []threadpanel.GitCommitFile{{Path: "src/a.go", Added: 1, Deleted: 2}, {Path: "src/nested/b.go", Added: 3, Deleted: 4}}
+	data := ui.NewSignal(&threadpanel.OverviewData{
+		RootPath:       "/workspace/atlas",
+		CommittedFiles: files,
+	})
 	tt := newGalleryTester(t, func() {
 		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			threadpanel.Overview(&state, threadpanel.OverviewData{}, threadpanel.OverviewOptions{
-				Snapshot: func() (threadpanel.OverviewData, threadpanel.OverviewOptions) {
-					return threadpanel.OverviewData{
-						RootPath:       "/workspace/atlas",
-						CommittedFiles: files,
-					}, threadpanel.OverviewOptions{ReduceMotion: true}
-				},
-			})
+			threadpanel.Overview(&state, data, threadpanel.OverviewOptions{})
 		})
-	}, 420, 600)
+	}, 420, 600, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
 	mustClick(t, tt, "nested")
@@ -34,6 +31,10 @@ func TestThreadInfoReviewRefreshesFilesAndRetainsFolderState(t *testing.T) {
 	mustClick(t, tt, "a.go")
 	files[0].Added = 9 // Mutate the supplied backing array as well as replacing it.
 	files = append(files, threadpanel.GitCommitFile{Path: "src/new.go", Added: 5, Deleted: 0})
+	data.Set(&threadpanel.OverviewData{
+		RootPath:       "/workspace/atlas",
+		CommittedFiles: files,
+	})
 	state.Refresh()
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleTreeItem, "a.go · +9 −2"); !ok || !tt.HasText("new.go") {
@@ -47,6 +48,10 @@ func TestThreadInfoReviewRefreshesFilesAndRetainsFolderState(t *testing.T) {
 		t.Fatalf("header did not reflect the same snapshot: %+v", stats)
 	}
 	files = files[1:]
+	data.Set(&threadpanel.OverviewData{
+		RootPath:       "/workspace/atlas",
+		CommittedFiles: files,
+	})
 	state.Refresh()
 	tt.Frame()
 	if state.Selected["files"] != "" || tt.HasText("a.go") {
@@ -76,19 +81,20 @@ func TestThreadInfoReviewSearchOpensCollapsedSection(t *testing.T) {
 
 func TestThreadInfoReviewPathCopyKeepsNativeReverseTab(t *testing.T) {
 	var state threadpanel.OverviewState
+	data := ui.NewSignal(&threadpanel.OverviewData{
+		Directory: "/workspace/project",
+	})
 	tt := newGalleryTester(t, func() {
 		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Button("Before")
 			ui.Column().Style(s.Width(s.Fill), s.Height(60)).Children(func() {
-				threadpanel.Overview(&state, threadpanel.OverviewData{
-					Directory: "/workspace/project",
-				}, threadpanel.OverviewOptions{ReduceMotion: true})
+				threadpanel.Overview(&state, data, threadpanel.OverviewOptions{})
 			})
 			ui.Button("After")
 		})
-	}, 320, 260)
+	}, 320, 260, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	tt.SetLocale("en")
 	tt.Frame()
 	threadInfoClick(t, tt, "Copy directory")

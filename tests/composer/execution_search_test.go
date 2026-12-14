@@ -8,6 +8,7 @@ import (
 
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type executionSearchTest struct {
@@ -44,21 +45,22 @@ func newExecutionSearchTest(t *testing.T, inline bool) *executionSearchTest {
 				fn()
 			}
 		}
-		opts := composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions {
-			f.settings.Get()
-			return composer.ExecutionOptions{
-				OnSearchInput: func(inp *ui.TextInputElement) { inp.ObserveInput(observe) }, Models: f.models, ModelID: f.model, SearchPlaceholder: "Filter models", Disabled: f.disabled,
-				OnModelChange: func(id string) {
-					f.model = id
-					f.settings.Set(f.settings.Peek() + 1)
-					f.changes = append(f.changes, id)
-				},
-			}
-		}}
+		opts := composer.ExecutionOptions{
+			OnSearchInput:     func(inp *ui.TextInputElement) { inp.ObserveInput(observe) },
+			Models:            func() []composer.ExecutionModel { f.settings.Get(); return f.models },
+			ModelID:           func() string { f.settings.Get(); return f.model },
+			SearchPlaceholder: prop.Str("Filter models"),
+			OnModelChange: func(id string) {
+				f.model = id
+				f.settings.Set(f.settings.Peek() + 1)
+				f.changes = append(f.changes, id)
+			},
+		}
+		dis := func() bool { f.settings.Get(); return f.disabled }
 		if inline {
-			composer.ExecutionPanel(&f.state, opts, 0)
+			composer.ExecutionPanel(&f.state, opts, 0).Disabled(dis)
 		} else {
-			composer.ExecutionPicker(&f.state, opts)
+			composer.ExecutionPicker(&f.state, opts).Disabled(dis)
 		}
 		// Tester settles ordinary calls individually. Queue these events after
 		// this build so they reach the mounted editor before the next build.
@@ -202,17 +204,19 @@ func TestExecutionSearchSubmitUsesCurrentCatalog(t *testing.T) {
 func TestExecutionPickerEscapeAfterModelsRemoved(t *testing.T) {
 	var state composer.ExecutionState
 	rev := ui.NewSignal(0)
-	opts := composer.ExecutionOptions{
-		Models: []composer.ExecutionModel{{ID: "one", Label: "One"}}, ModelID: "one",
-		Permissions: sampleExecutionPermissions(), SearchPlaceholder: "Filter models",
-	}
+	models := []composer.ExecutionModel{{ID: "one", Label: "One"}}
 	tt := newComposerTester(t, 760, 560, false, func() {
-		composer.ExecutionPicker(&state, composer.ExecutionOptions{OptionsFunc: func() composer.ExecutionOptions { rev.Get(); return opts }})
+		composer.ExecutionPicker(&state, composer.ExecutionOptions{
+			Models:            func() []composer.ExecutionModel { rev.Get(); return models },
+			ModelID:           prop.Str("one"),
+			Permissions:       permsVal(sampleExecutionPermissions()),
+			SearchPlaceholder: prop.Str("Filter models"),
+		})
 	})
 	click(t, tt, "One")
 	click(t, tt, "Filter models")
 	tt.Type("on")
-	opts.Models = nil
+	models = nil
 	rev.Set(1)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleTextField, "Filter models"); ok || !state.Open {

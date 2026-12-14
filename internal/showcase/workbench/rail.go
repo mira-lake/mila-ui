@@ -201,12 +201,11 @@ func (s *State) renderNavRail(locale string, chrome ChromeStyle, bg style.Color,
 					mode := ui.NewSignal(uint8(s.quotaDisplayMode))
 					pools := s.quotaRefresh.bind(locale, s.quotaPools)
 					quotapool.Rail(&s.quotaRail, pools, quotapool.RailOptions{
-						Width:           shellRailWidth,
-						PoolSize:        railQuotaPoolSize,
-						Variant:         quotapool.VariantSubmergedLogo,
-						AlignBottom:     true,
-						ReduceMotion:    reduced,
-						DisplayModeFunc: func() quotapool.DisplayMode { return quotapool.DisplayMode(mode.Get()) },
+						Width:       shellRailWidth,
+						PoolSize:    railQuotaPoolSize,
+						Variant:     quotapool.VariantSubmergedLogo,
+						AlignBottom: true,
+						DisplayMode: func() quotapool.DisplayMode { return quotapool.DisplayMode(mode.Get()) },
 						OnDisplayModeChange: func(next quotapool.DisplayMode) {
 							s.quotaDisplayMode = next
 							mode.Set(uint8(next))

@@ -709,12 +709,6 @@ func TestQuotaPoolFooterFollowsGalleryRefresh(t *testing.T) {
 				editor = ui.TextInput(draft)
 				editor.Label("Pool note")
 			}
-			choose := func() func(ui.Reader[quotapool.Pool]) {
-				if enabled.Get() {
-					return footer
-				}
-				return nil
-			}
 			pools := func() []quotapool.Pool {
 				return d.pools(quotaPoolDatasetKey{locale: "en", showAGY: true, agyPrimary: level.Get()})
 			}
@@ -723,23 +717,26 @@ func TestQuotaPoolFooterFollowsGalleryRefresh(t *testing.T) {
 			dynamic := strings.HasSuffix(mode, "-func")
 			tt := newGalleryTester(t, func() {
 				watchReadingDeadline(d.Refresh.Until, d.Refresh.finish)
-				o := d.options("en")
-				refresh = func() { o.OnRefresh(reader.Peek()) }
-				if rail {
-					if dynamic {
-						o.RenderCardFooterFunc = choose
+				render := func(showFooter bool) {
+					o := d.options("en", ui.Untrack(d.railConfig))
+					refresh = func() { o.OnRefresh(reader.Peek()) }
+					if rail {
+						if showFooter {
+							o.RenderCardFooter = footer
+						}
+						quotapool.Rail(&d.Rail, pools, o)
 					} else {
-						o.RenderCardFooter = footer
+						card := quotapool.DetailCardOptions{}
+						if showFooter {
+							card.RenderFooter = footer
+						}
+						quotapool.DetailCard(func() quotapool.Pool { return pools()[0] }, card)
 					}
-					quotapool.Rail(&d.Rail, pools, o)
+				}
+				if dynamic {
+					ui.DynamicOn(enabled.Get, render)
 				} else {
-					card := quotapool.DetailCardOptions{}
-					if dynamic {
-						card.RenderFooterFunc = choose
-					} else {
-						card.RenderFooter = footer
-					}
-					quotapool.DetailCard(func() quotapool.Pool { return pools()[0] }, card)
+					render(true)
 				}
 			}, 640, 720, ui.TesterOptions{ReduceMotion: true})
 			if rail {
