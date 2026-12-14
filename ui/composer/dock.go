@@ -412,7 +412,7 @@ func renderDockChip(state *State, key string, tok theme.Tokens, palette composer
 				body.Style(s.Focused(s.BorderWidth(1), s.BorderColor(tok.Focus.Ring)))
 			}
 			body.Children(content)
-			bodyBlocked := mount.GuardTargetRelease(body, nil, func() func() bool {
+			bodyBlocked := mount.GuardTargetRelease(body, func() func() bool {
 				rev, epoch := state.ed.draftRevision, state.att.attachmentResetEpoch
 				return func() bool {
 					return state.canInteract != nil && state.canInteract() &&
@@ -431,7 +431,7 @@ func renderDockChip(state *State, key string, tok theme.Tokens, palette composer
 
 		if spec.retry != nil {
 			retryBtn := renderDockIconButton(tok, spec.retryLabel, icons.RotateCw(), tok.Status.Danger.Text, reduced)
-			retryBlocked := mount.GuardTargetRelease(retryBtn, nil, func() func() bool {
+			retryBlocked := mount.GuardTargetRelease(retryBtn, func() func() bool {
 				rev, epoch := state.ed.draftRevision, state.att.attachmentResetEpoch
 				return func() bool {
 					return state.canInteract != nil && state.canInteract() &&
@@ -448,7 +448,7 @@ func renderDockChip(state *State, key string, tok theme.Tokens, palette composer
 			var handle ui.Element
 
 			rmBtn := renderDockIconButton(tok, spec.removeLabel, icons.X(), tok.Text.Muted, reduced).Ref(&handle)
-			rmBlocked := mount.GuardTargetRelease(rmBtn, nil, func() func() bool {
+			rmBlocked := mount.GuardTargetRelease(rmBtn, func() func() bool {
 				rev, epoch := state.ed.draftRevision, state.att.attachmentResetEpoch
 				return func() bool {
 					return state.canInteract != nil && state.canInteract() &&

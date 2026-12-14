@@ -91,7 +91,7 @@ func ExpandableCard(expanded *ui.Signal[bool], o ExpandableCardOptions, content 
 	hasContent := content != nil
 	disclosable := expanded != nil && hasContent
 	leadingArrow := o.Flat && o.LeadingDisclosure
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 

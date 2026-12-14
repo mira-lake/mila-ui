@@ -58,10 +58,10 @@ own field GoDoc):
 
 ## Motion and reduced motion
 
-The reader returned by `motion.Reduced(o.ReduceMotion)` tracks three sources.
+The reader returned by `motion.Reduced()` tracks three sources.
 Read it in the binding that controls the transition.
 
-1. Component-level `Options.ReduceMotion`
+1. Scoped theme `theme.Appearance.ReduceMotion` (or `theme.WithReducedMotion`)
 2. Window-level `motion.Policy.ReduceMotion` (adopted via `motion.Adopt`)
 3. System preference `ui.Current().Preferences().ReduceMotion`
 

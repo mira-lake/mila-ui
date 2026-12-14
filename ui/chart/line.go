@@ -69,7 +69,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 	if format == nil {
 		format = chartcore.FormatValue
 	}
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	tokens := theme.TokensOf()
 
 	return chartRoot(func(effDisabled ui.Reader[bool]) {

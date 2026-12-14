@@ -93,7 +93,7 @@ func bindSelection[T ~string](selected *ui.Signal[T]) selection {
 }
 
 func mountCards(selected selection, list readers.List[Option], o Options) ui.Element {
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	owner := &radioCardMotionOwner{}
 	matchTrans := &ui.Transition{
 		Match:     radioCardRingMatch{owner: owner},

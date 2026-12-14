@@ -391,7 +391,7 @@ func (d *executionGroupDemo) renderSource(prefs *toolCallIconSettings, active bo
 						d.rows[id] = row
 					}
 					node := row.renderEntry(func() sessionEntry { return stage.Get().items[j] }, width, prefs, d.fileDrawer.openTarget)
-					if directory && !data.following && j == len(data.items)-1 && frame.now().Sub(d.start)%groupArrivalStep < 180*time.Millisecond && !motion.Reduced(false).Peek() {
+					if directory && !data.following && j == len(data.items)-1 && frame.now().Sub(d.start)%groupArrivalStep < 180*time.Millisecond && !motion.Reduced().Peek() {
 						node.Style(s.Enter(s.Y(-4), s.Opacity(.18), s.Collapse(true)), ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 160 * time.Millisecond}}))
 					}
 				})
@@ -402,7 +402,7 @@ func (d *executionGroupDemo) renderSource(prefs *toolCallIconSettings, active bo
 		if directory {
 			ui.Show(following, func() {
 				paragraph := groupRecording[len(groupRecording)-1].Item.renderMessage()
-				if !ui.Untrack(reading) && !motion.Reduced(false).Peek() {
+				if !ui.Untrack(reading) && !motion.Reduced().Peek() {
 					paragraph.Style(s.Enter(s.Opacity(.22)), ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 210 * time.Millisecond, Ease: ui.EaseInOut}}))
 				}
 			})

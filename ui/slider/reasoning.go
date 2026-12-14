@@ -96,7 +96,7 @@ func mountReasoningSlider(selected *ui.Signal[string], source readers.List[Reaso
 	if selSig == nil {
 		selSig = ui.NewSignal("").OwnedWrite()
 	}
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	pace := motion.PaceOf(motion.CadenceAmbient)
 
 	var speedMemo ui.Reader[int]

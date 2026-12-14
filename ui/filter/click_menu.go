@@ -222,7 +222,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 							s.Gap(5),
 							paintutil.ControlRadius(env.tokens),
 						)
-						backBlocked := mount.GuardSelfRelease(backBtn, nil)
+						backBlocked := mount.GuardSelfRelease(backBtn)
 						backBtn.OnClick(func() {
 							if backBlocked() || !stageAlive || env.isDisabledNow() {
 								return
@@ -417,7 +417,7 @@ func mountClickMenu(env *filterEnv, add ui.Element, available func() bool) {
 							})
 						}
 
-						rowBlocked := mount.GuardTargetRelease(rowEl, nil, func() func() bool { return env.captureConditions() })
+						rowBlocked := mount.GuardTargetRelease(rowEl, func() func() bool { return env.captureConditions() })
 						rowEl.OnPointer(func(ev ui.PointerEvent) {
 							if ev.Kind == ui.PointerMove && !it.data.Disabled && env.s.core.TrackPointer(ev.Window.X, ev.Window.Y, true) {
 								if idx := filtercore.IndexByEnabledID(rowsSnap, rowID); idx >= 0 && *activePtr != idx {

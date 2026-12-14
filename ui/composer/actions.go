@@ -441,7 +441,7 @@ func renderPinnedActionButton(state *State, o resolvedOptions, a ToolbarAction, 
 
 	if !disabled {
 		actionID := a.ID
-		blocked := mount.GuardTargetRelease(b, nil, func() func() bool {
+		blocked := mount.GuardTargetRelease(b, func() func() bool {
 			return func() bool {
 				return state.canInteract != nil && state.canInteract() && state.IsActionPinned(actionID)
 			}

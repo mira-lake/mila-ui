@@ -7,75 +7,133 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func TestHostProbeInheritedState(t *testing.T) {
+func TestObserveThemeFollowsNativeOverridesAndCleansUp(t *testing.T) {
 	ui.TakeTurn(t)
-	disabled := ui.NewSignal(false)
-	var probe *paintutil.HostProbe
-	var changes []bool
-	open := true
+	light, dark := ui.LightTheme(), ui.DarkTheme()
+	native := ui.NewSignal(light)
+	visible := ui.NewSignal(true)
+	var tokens ui.Reader[*theme.Tokens]
+	var leafTokens ui.Reader[*theme.Tokens]
 	tt := ui.NewTester(func() {
-		parent := ui.Column().Disabled(disabled)
-		parent.Children(func() {
-			box := ui.Box().Style(s.Size(40))
-			probe = paintutil.NewHostProbe(true, nil, func(d bool) { changes = append(changes, d) })
-			probe.IsOpen = func() bool { return open }
-			probe.Close = func() { open = false }
-			probe.Attach(box)
+		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+		ui.Themed(native).Children(func() {
+			ui.Show(visible, func() {
+				box := ui.Box().Style(s.Size(40))
+				tokens = paintutil.ObserveTheme(box)
+				txt := ui.Text("leaf")
+				leafTokens = paintutil.ObserveTheme(txt)
+			})
 		})
 	}, 80, 80)
 	t.Cleanup(tt.Close)
 	tt.Frame()
-	for _, d := range []bool{true, false} {
-		disabled.Set(d)
-		ui.Flush()
-		if probe.IsDisabledSync() != d {
-			t.Errorf("inherited state before paint should be %t", d)
-		}
-		tt.Frame()
-		tt.Frame()
-		if probe.Peek() != d || ui.Untrack(probe.Get) != d {
-			t.Errorf("inherited state after paint should be %t", d)
-		}
+	tt.Frame()
+
+	if tokens.Peek().Native.Accent != light.Accent {
+		t.Fatal("ObserveTheme did not resolve initial light theme")
 	}
-	if open || probe.DisabledEdges() != 1 || !slices.Equal(changes, []bool{true, false}) {
-		t.Fatalf("open %v, edges %d, changes %v", open, probe.DisabledEdges(), changes)
+	if leafTokens.Peek() == nil {
+		t.Fatal("ObserveTheme on leaf Text returned nil tokens")
+	}
+
+	native.Set(dark)
+	tt.Frame()
+	tt.Frame()
+	if tokens.Peek().Native.Accent != dark.Accent {
+		t.Fatal("ObserveTheme did not publish dark native override")
+	}
+
+	native.Set(light)
+	tt.Frame()
+	tt.Frame()
+	if tokens.Peek().Native.Accent != light.Accent {
+		t.Fatal("ObserveTheme did not return to light theme")
+	}
+
+	// Unmounting cancels further theme publications.
+	beforeUnmount := tokens.Peek()
+	native.Set(dark)
+	tt.Frame()
+	visible.Set(false)
+	ui.Flush()
+	tt.Frame()
+	if tokens.Peek() != beforeUnmount {
+		t.Fatal("ObserveTheme published after unmount")
 	}
 }
 
-func TestControlProbeSeparatesHostAndChild(t *testing.T) {
+func TestObserveThemeDropsQueuedPublishWhenHostRemovedDirectly(t *testing.T) {
 	ui.TakeTurn(t)
-	outer, inner := ui.NewSignal(false), ui.NewSignal(false)
-	var probe *paintutil.ControlProbe
+	light, dark := ui.LightTheme(), ui.DarkTheme()
+	native := ui.NewSignal(light)
+	var (
+		host   ui.Element
+		tokens ui.Reader[*theme.Tokens]
+	)
 	tt := ui.NewTester(func() {
-		host := ui.Column().Disabled(outer)
-		host.Children(func() {
-			child := ui.Box().Style(s.Size(40)).Disabled(inner)
-			probe = paintutil.ObserveControl(host, child, true, nil)
+		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+		ui.Themed(native).Children(func() {
+			host = ui.Box().Style(s.Size(40))
+			tokens = paintutil.ObserveTheme(host)
 		})
 	}, 80, 80)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+	tt.Frame()
 
-	inner.Set(true)
-	if !probe.IsDisabledSync() {
-		t.Fatal("missed the child becoming disabled before paint")
-	}
+	before := tokens.Peek()
+	native.Set(dark)
 	tt.Frame()
-	if probe.Peek() || ui.Untrack(probe.Get) {
-		t.Fatal("own disabled state leaked into the host binding")
+	// Remove host directly while the outer owner scope stays alive.
+	host.Remove()
+	tt.Frame()
+	if tokens.Peek() != before {
+		t.Fatal("ObserveTheme published queued theme after direct host.Remove()")
 	}
+}
 
-	inner.Set(false)
-	outer.Set(true)
+func TestEffectiveDisabledAndSyncProbeTrackAncestorState(t *testing.T) {
+	ui.TakeTurn(t)
+	disabled := ui.NewSignal(false)
+	var (
+		box      ui.Element
+		sentinel ui.Element
+		eff      ui.Reader[bool]
+		changes  []bool
+	)
+	tt := ui.NewTester(func() {
+		parent := ui.Column().Disabled(disabled)
+		parent.Children(func() {
+			box = ui.Box().Style(s.Size(40))
+			sentinel = paintutil.DisabledProbe(box)
+			eff = paintutil.EffectiveDisabled(box)
+			ui.Watch(eff.Get, func(next, prev bool) {
+				if next != prev {
+					changes = append(changes, next)
+				}
+			})
+		})
+	}, 80, 80)
+	t.Cleanup(tt.Close)
 	tt.Frame()
-	tt.Frame()
-	if !probe.Peek() || !ui.Untrack(probe.Get) || probe.DisabledEdges() != 1 {
-		t.Fatal("missing inherited disabled state")
+	changes = nil
+
+	for _, d := range []bool{true, false} {
+		disabled.Set(d)
+		ui.Flush()
+		if paintutil.DisabledNow(box, sentinel) != d {
+			t.Errorf("DisabledNow before paint should be %t", d)
+		}
+		tt.Frame()
+		tt.Frame()
+		if eff.Peek() != d || ui.Untrack(eff.Get) != d {
+			t.Errorf("EffectiveDisabled after paint should be %t", d)
+		}
 	}
-	outer.Set(false)
-	if probe.IsDisabledSync() || probe.Peek() {
-		t.Fatal("kept a stale disabled sample after re-enabling")
+	if !slices.Equal(changes, []bool{true, false}) {
+		t.Fatalf("EffectiveDisabled changes = %v, want [true false]", changes)
 	}
 }

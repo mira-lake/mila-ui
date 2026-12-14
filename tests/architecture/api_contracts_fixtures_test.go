@@ -420,9 +420,8 @@ func TestComponentMotionFixtures(t *testing.T) {
  type IgnoredOptions struct{ReduceMotion bool}
  func consume(o Options)bool{return o.ReduceMotion}
  func f(o Options,other IgnoredOptions){
-  _=Reduced(false)
-  _=Reduced(o.ReduceMotion)
-  _=Reduced(true)
+  _=Reduced()
+  _=consume(o)
   other.ReduceMotion=true
   _=other
  }

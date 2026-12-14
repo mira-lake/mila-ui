@@ -24,7 +24,7 @@ func RetryField(target ui.Element) {
 	const lap = 4 * time.Second
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	pace := motion.PaceOf(motion.CadenceAmbient)
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()

@@ -71,7 +71,7 @@ func Directory[V ui.ListValue[Entry]](s *State, entries V, o DirectoryOptions) u
 
 func mountDirectory(st *State, o DirectoryOptions, cfg dirMountConfig) ui.Element {
 	c := ui.Current()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	querySig := st.ensureQuery()
 	viewport := st.ensureViewport()

@@ -124,7 +124,7 @@ func BarChart(state *BarChartState, o BarChartOptions) ui.Element {
 		format = chartcore.FormatValue
 	}
 	tokens := theme.TokensOf()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	data := ui.NewMemo(func() *barModel { return state.model(o) })
 
 	return chartRoot(func(effDisabled ui.Reader[bool]) {

@@ -107,7 +107,7 @@ func buildSwitchCore(
 		invalidProp = overrideInvalid
 	}
 
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	readOn := readers.False
 	if on != nil {
 		readOn = on.Get

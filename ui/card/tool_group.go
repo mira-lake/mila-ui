@@ -150,7 +150,7 @@ func ToolGroup(state *ToolGroupState, o ToolGroupOptions) ui.Element {
 	openSig := state.ensureOpenSig()
 	filterSig := state.ensureFilterSig()
 	revSig := state.ensureRevSig()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	root := ui.Column().Style(
 		s.Width(s.Fill),

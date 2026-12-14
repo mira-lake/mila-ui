@@ -42,7 +42,7 @@ func mountCluster(open *ui.Signal[bool], items func() []Item, o Options) ui.Elem
 	transition := &clusterTransition{
 		active:      ui.NewSignal(false),
 		animating:   ui.NewSignal(false),
-		reduced:     motion.Reduced(false),
+		reduced:     motion.Reduced(),
 		interactive: motion.PaceOf(motion.CadenceInteractive),
 		ambient:     motion.PaceOf(motion.CadenceAmbient),
 	}

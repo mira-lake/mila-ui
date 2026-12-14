@@ -538,7 +538,7 @@ func renderOrchMicroAction(
 	hot := s.Of(s.Background(neutralFace(tok, tone.SurfaceHover)), s.TextColor(tone.Text))
 	b.Style(s.TextColor(tok.Text.Muted), s.Hover(hot), s.Focused(hot), s.Pressed(hot))
 	oledControl(tok, b, false, false)
-	blocked := mount.GuardTargetRelease(b, nil, func() func() bool {
+	blocked := mount.GuardTargetRelease(b, func() func() bool {
 		var qVer uint64
 		if state.queueChanges != nil {
 			qVer = state.queueChanges.Peek()

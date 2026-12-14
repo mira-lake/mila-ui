@@ -64,12 +64,38 @@ func TestMenuHostPublishesOnlyLatestScopeAndStopsOnUnmount(t *testing.T) {
 	}
 
 	scope.Set(light)
-	disabled.Set(false)
 	tt.Frame()
 	visible.Set(false)
 	ui.Flush()
+	disabled.Set(false)
 	tt.Frame()
-	if !paintutil.SameTheme(override.Peek(), black) || !ui.Untrack(host.effDis.Get) {
-		t.Fatal("a pending menu update committed after unmount")
+	if !paintutil.SameTheme(override.Peek(), black) || !ui.Untrack(host.effDis.Get) || themeWrites != 1 || disabledWrites != 1 {
+		t.Fatalf("a pending menu update committed after unmount: themeWrites=%d disabledWrites=%d disabled=%v",
+			themeWrites, disabledWrites, ui.Untrack(host.effDis.Get))
+	}
+}
+
+func TestMenuHostRemovesDisabledProbeOnScopedUnmount(t *testing.T) {
+	ui.TakeTurn(t)
+	attached := ui.NewSignal(true)
+	var target ui.Element
+	var host menuHost
+	tt := ui.NewTester(func() {
+		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+		target = ui.Box().Style(s.Size(32))
+		ui.Show(attached, func() {
+			host = observeMenuTarget(target, true)
+		})
+	}, 80, 80)
+	defer tt.Close()
+	tt.Frame()
+	if !host.syncProbe.Valid() {
+		t.Fatal("expected mounted disabled probe")
+	}
+	attached.Set(false)
+	ui.Flush()
+	tt.Frame()
+	if host.syncProbe.Valid() {
+		t.Fatal("disabled probe leaked on persistent target after scoped unmount")
 	}
 }

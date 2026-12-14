@@ -111,8 +111,8 @@ func pageTransitionPageOptions(locale string) []segmented.SegmentOption {
 
 func pageTransitionSettings(d *pageTransitionDemo) {
 	locale := ui.Current().Locale()
-	reduced := motion.Reduced(d.Reduced)
-	directionDisabled := func() bool { return d.Effect.Get() != "slide" || reduced.Get() }
+	reduced := motion.Reduced()
+	directionDisabled := func() bool { return d.Effect.Get() != "slide" || d.Reduced.Get() || reduced.Get() }
 	ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.End)).Children(func() {
 		pageTransitionLabel(pageTransitionCopy(locale, "Effect"), func() {
 			segmented.Segmented(d.Effect, pageTransitionEffectOptions(locale), segmented.Options{

@@ -42,7 +42,7 @@ func attachDraftGuardedClick(btn ui.Element, available func() bool, draftGen fun
 			return true
 		}
 	}
-	blocked := mount.GuardTargetRelease(btn, nil, capture)
+	blocked := mount.GuardTargetRelease(btn, capture)
 	btn.OnClick(func() {
 		if blocked() {
 			return

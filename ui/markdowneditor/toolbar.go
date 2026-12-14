@@ -35,7 +35,7 @@ func shortcutHint(macHint, otherHint string) string {
 }
 
 func bindAction(v *view, b ui.Element, run func()) {
-	blocked := mount.GuardTargetRelease(b, nil, func() func() bool {
+	blocked := mount.GuardTargetRelease(b, func() func() bool {
 		epoch := v.epoch
 		return func() bool { return v.epoch == epoch }
 	})

@@ -795,7 +795,7 @@ func FocusRail(state *FocusRailState, o FocusRailOptions, content func(sc *Focus
 	tokens := paintutil.ObserveTheme(frame)
 	dis := watchDisabled(frame)
 	dirReader := mount.WatchDirection(c, frame)
-	reducedReader := motion.Reduced(false)
+	reducedReader := motion.Reduced()
 	inView := frame.InView(ui.InViewOptions{})
 
 	alive := true

@@ -1,0 +1,114 @@
+# Mila UI 1.0 Five-Channel API Guide
+
+Every public component in `github.com/mira-lake/mila-ui/ui/*` routes inputs, modifiers, configuration, lifecycle commands, and motion policy through five distinct channels. Keeping each concern on its own channel eliminates duplicate option fields, prevents native slot collisions, and keeps Go call sites small and predictable.
+
+| Channel | Mechanism | Owns |
+| --- | --- | --- |
+| 1. Primary Data | Positional arguments (`ui.*Value`, `prop.IntValue`, `func() T`, `*ui.Signal[T]`) | Required values, bound editable signals, live collections |
+| 2. Native Chaining | Returned `ui.Element` or native editor (`*ui.TextInputElement`, `*ui.TextAreaElement`) | `.Disabled`, `.Hidden`, `.Label`, `.Tooltip`, `.Description`, `.Style` (plus `.OnClick` on action controls that expose it) |
+| 3. Reactive Options | `ui/prop` aliases (`prop.Text`, `prop.Bool`) on keyed `Options` | Optional labels, placeholders, flags, visual metadata |
+| 4. Lifecycle & State | Host-owned `*State` + `Close()` + outer `ui.DynamicOn` | Imperative commands, timers, popups, structural owner swaps |
+| 5. Reduced Motion | `theme.Appearance.ReduceMotion`, `theme.WithReducedMotion`, `motion.Adopt`, `motion.Reduced()` | Scoped, window, and system motion settlement |
+
+## Channel 1 — Positional Primary Data
+
+Required data and live writable bindings are passed as explicit positional arguments before the keyed `Options` struct.
+
+- **Read-only scalar & list inputs** accept MyGo value constraints (`ui.StringValue`, `ui.BoolValue`, `ui.FloatValue`, `ui.ListValue[T]`) or `prop.IntValue` (`int | func() int`), so callers pass static values, closures, or `sig.Get` without boilerplate.
+- **Writable controls** accept the caller's `*ui.Signal[T]` directly (never a copy).
+- **Structured domain views** accept concrete `func() T` readers or `*ui.Signal[*Data]` snapshots rather than bespoke generic union interfaces.
+
+```go
+button.Button(titleSig, button.Options{Style: button.Style{Variant: button.Primary}})
+badge.Count(unreadSig.Get, badge.Options{})
+gauge.Gauge(cpuPct, gauge.Options{})
+motion.PanelReveal(openSig, motion.PanelRevealOptions{}, renderPanel)
+list.List(listState, itemsSig, list.Options{})
+input.Input(nameSig, input.Options{Placeholder: prop.Str("Workspace name")})
+```
+
+## Channel 2 — Native `ui.Element` Chaining & Root-Element Purity
+
+Components return the native root `ui.Element` (or, for text-input controls such as `input.Input` and `textarea.TextArea`, the inner native editor `*ui.TextInputElement` / `*ui.TextAreaElement`) so callers apply standard MyGo modifiers directly on the returned element or an enclosing container:
+
+```go
+button.Button("Deploy", button.Options{
+    Style: button.Style{Variant: button.Primary},
+}).
+    Disabled(isBusy).
+    Hidden(hideDeploy).
+    Tooltip("Deploy the active release").
+    Description("Publishes the current build to production").
+    Style(style.AlignSelf(style.Start)).
+    OnClick(runDeploy)
+```
+
+**Root-element purity rule**: Public components never call `.Disabled(...)` on their own returned element. Because MyGo stores one `.Disabled` slot per element, keeping that slot untouched guarantees that caller `.Disabled(...)` chaining and ancestor `.Disabled(...)` subtrees always compose cleanly without overwriting each other. Chain `.OnClick(...)` only on action controls that leave the click slot open for callers (such as `button.Button`); stateful triggers that bind internal toggle or popover handlers (such as `checklist.TodoPopover`) own their own click slot.
+
+## Channel 3 — `ui/prop` Type Aliases
+
+Optional reactive fields inside `Options` structs use the zero-cost type aliases in `github.com/mira-lake/mila-ui/ui/prop`:
+
+- `prop.Text` (`type Text = func() string`): nil means `""`. Use `prop.Str("literal")` for static strings or pass `sig.Get` directly.
+- `prop.Bool` (`type Bool = func() bool`): nil means `false` unless documented otherwise. Use `prop.True`, `prop.False`, `prop.Flag(v)`, `prop.Not(b)`, or pass `sig.Get` directly.
+
+Every optional property has a single field—there are no `*Func` twin fields or `*Func` twin constructors.
+
+```go
+checkbox.Checkbox(agreedSig, checkbox.Options{
+    Label:       prop.Str("Accept release terms"),
+    Description: errMsgSig.Get,
+    Invalid:     hasErrSig.Get,
+})
+
+input.Input(tokenSig, input.Options{
+    Label:       prop.Str("API token"),
+    Placeholder: prop.Str("Paste token"),
+    ReadOnly:    prop.Flag(locked),
+    Invalid:     prop.Not(validSig.Get),
+})
+```
+
+## Channel 4 — `*State` Imperative Commands & `Close()` Ownership
+
+Stateful components separate durable state from transient view rendering:
+
+- **Host owns `*State`**: Allocate and retain `*State` on your window or domain model—never inside a reactive view closure.
+- **Imperative commands live on `*State`**: Methods such as opening, focusing, resetting, or acknowledging async receipts run on the retained state handle.
+- **Call idempotent `Close()` on retirement**: When a tab, panel, or window closes, call `state.Close()` (for stateful types that declare `Close()`, such as `composer.State` or `floatingpanel.State`) to cancel timers, dismiss popups, and release handles.
+- **Wrap structural or owner swaps in `ui.DynamicOn`**: Keep keyed `Options` structs immutable per mount; when switching to a different document, session, or structural configuration, remount cleanly at the boundary with `ui.DynamicOn`.
+
+```go
+// Retained on the window or session model (outside View):
+state := composer.NewState()
+// On session or window retirement:
+state.Close()
+
+// Inside View, remount cleanly when the active session owner changes:
+ui.DynamicOn(activeSessionID.Get, func(id string) {
+    composer.Composer(sessions[id].Composer, composer.Options{})
+})
+```
+
+## Channel 5 — Scoped Reduced Motion
+
+Components never declare per-widget `ReduceMotion` fields on `Options`. Instead, reduced motion flows hierarchically through three layers and is read with zero-argument `motion.Reduced()`:
+
+1. **System preference**: `ui.Current().Preferences().ReduceMotion`
+2. **Window policy**: `motion.Adopt(motion.Policy{ReduceMotion: true})`
+3. **Subtree or appearance scope**: `theme.Appearance.ReduceMotion` (via `theme.AppearanceOptions{ReduceMotion: true}`) or `theme.WithReducedMotion(localReader, build)`
+
+```go
+// Window-wide policy:
+motion.Adopt(motion.Policy{ReduceMotion: windowReduced})
+
+// Local subtree override (read by every nested component automatically):
+theme.WithReducedMotion(localReducedSig, func() {
+    renderAnimatedSection()
+})
+
+// Inside any component or custom animation:
+reduced := motion.Reduced() // true if system, window, or scoped theme reduces motion
+```
+
+When `motion.Reduced()` reports `true`, finite transitions settle immediately and ambient animations schedule zero frames.

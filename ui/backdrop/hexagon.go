@@ -266,7 +266,7 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 	pace := motion.PaceOf(motion.CadenceInteractive)
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	spec := backdropcore.NormalizeSpec(backdropcore.HexSpec{
 		CellSize:     o.CellSize,

@@ -7,11 +7,11 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestScopedFloatingRecipes(t *testing.T) {
-	ui.TakeTurn(t)
 	variants := []struct {
 		name  string
 		build func(tok ui.Reader[*theme.Tokens])
@@ -36,13 +36,13 @@ func TestScopedFloatingRecipes(t *testing.T) {
 			for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 				render := func(material theme.PanelMaterial, reduce bool) *image.RGBA {
 					app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, PanelMaterial: material})
-					tt := ui.NewTesterWith(func() {
+					tt := testkit.New(t, func() {
 						theme.AdoptAppearance(app)
 						tok := theme.TokensOf()
 						ui.Box().Style(s.Size(s.Fill), s.Background(s.RGB(20, 70, 150)), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 							v.build(tok)
 						})
-					}, 140, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceTransparency: reduce}})
+					}, testkit.WithSize(140, 100), testkit.WithoutTheme(), testkit.WithPreferences(ui.Preferences{ReduceTransparency: reduce}))
 					defer tt.Close()
 					img := tt.Image()
 					cp := *img
@@ -63,7 +63,6 @@ func TestScopedFloatingRecipes(t *testing.T) {
 }
 
 func TestDarkGlassContrastOnBrightHost(t *testing.T) {
-	ui.TakeTurn(t)
 	for _, hc := range []bool{false, true} {
 		app := theme.NewAppearance(theme.AppearanceOptions{
 			Mode: theme.AppearanceDark, PanelMaterial: theme.PanelTranslucent,
@@ -71,7 +70,7 @@ func TestDarkGlassContrastOnBrightHost(t *testing.T) {
 		})
 		tok := app.Tokens()
 		tone := tok.ToneFromSeed(s.Hex("#242f3d"))
-		tt := ui.NewTester(func() {
+		tt := testkit.New(t, func() {
 			theme.AdoptAppearance(app)
 			live := theme.TokensOf()
 			ui.Box().Style(s.Size(s.Fill), s.Background(s.Hex("#ffffff")), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
@@ -88,7 +87,7 @@ func TestDarkGlassContrastOnBrightHost(t *testing.T) {
 						ui.Box().Style(s.Size(40, 48), s.Background(tone.SurfacePressed))
 					})
 			})
-		}, 160, 80)
+		}, testkit.WithSize(160, 80), testkit.WithoutTheme())
 		defer tt.Close()
 		img := tt.Image()
 		for _, sample := range []struct {

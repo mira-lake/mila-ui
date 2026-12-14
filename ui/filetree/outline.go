@@ -2,11 +2,11 @@ package filetree
 
 import (
 	"strconv"
-	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/filetreecore"
+	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
@@ -320,29 +320,38 @@ func (rt *treeRuntime) allowHoverTrailingFor(key string) bool {
 	return true
 }
 
+func hoverOverlayKey(modelID uint64, rowKey string) string {
+	return keyutil.HashKey("filetree-hover-", strconv.FormatUint(modelID, 36), rowKey)
+}
+
 func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 	hoverLayer := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true)
+	hoverRowByID := make(map[string]string, 4)
 
 	candidates := ui.NewMemoFunc(func() []string {
 		_ = rt.viewTick.Get()
 		if rt.visualDisabled() {
+			clear(hoverRowByID)
 			return nil
 		}
 		if rt.dragActiveSig.Get() || rt.dragOverKeySig.Get() != "" {
+			clear(hoverRowByID)
 			return nil
 		}
-		prefix := strconv.FormatUint(rt.modelIDSig.Get(), 36) + "\x00"
+		modelID := rt.modelIDSig.Get()
+		clear(hoverRowByID)
 		var out []string
 		add := func(k string) {
 			if k == "" || !rt.allowHoverTrailingFor(k) {
 				return
 			}
-			id := prefix + k
+			id := hoverOverlayKey(modelID, k)
 			for _, existing := range out {
 				if existing == id {
 					return
 				}
 			}
+			hoverRowByID[id] = k
 			out = append(out, id)
 		}
 		add(rt.hoveredRowSig.Get())
@@ -362,11 +371,10 @@ func (rt *treeRuntime) mountHoverTrailingLayer(host ui.Element) {
 
 	hoverLayer.Children(func() {
 		mount.ForStrings(candidates.Get, func(id string) {
-			sep := strings.IndexByte(id, 0)
-			if sep < 0 {
+			key, ok := hoverRowByID[id]
+			if !ok || key == "" {
 				return
 			}
-			key := id[sep+1:]
 			m := rt.boundModel
 			if m == nil {
 				return

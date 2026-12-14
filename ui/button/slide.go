@@ -82,7 +82,7 @@ func SlideConfirm[S ui.StringValue](confirmed *ui.Signal[bool], label S, o Slide
 
 func mountSlideConfirm(confirmed *ui.Signal[bool], readLabel func() string, o SlideConfirmOptions) ui.Element {
 	c := ui.Current()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	busyPace := motion.PaceOf(motion.CadenceAmbient)
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()

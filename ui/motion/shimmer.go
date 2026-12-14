@@ -357,7 +357,7 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 	singleLine := o.SingleLine
 	spreadOpt := o.Spread
 
-	reduced := Reduced(false)
+	reduced := Reduced()
 	pace := PaceOf(CadenceAmbient)
 	var mountedDir ui.Direction
 	readers.Untrack(func() { mountedDir = c.Direction() })

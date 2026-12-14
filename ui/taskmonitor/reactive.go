@@ -35,7 +35,7 @@ func newMonitor(state *State, split readers.List[Task], o Options) *monitor {
 		rawTasks: split.Getter(),
 		tasks:    readers.Fixed(split.Static),
 		tokens:   theme.TokensOf(),
-		reduced:  motion.Reduced(false),
+		reduced:  motion.Reduced(),
 		hidden:   c.WindowHidden(),
 	}
 	if split.Live != nil {

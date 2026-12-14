@@ -468,13 +468,13 @@ func registerHub(c *ui.Context, kb ui.Element, h *Binding) {
 	if hub == nil {
 		hub = &panelHub{}
 		ch.byID[id] = hub
-		kb.OnKey(hub.onKey)
+		kb.OnKey(func(ev ui.KeyEvent) bool { return hub.onKey(ev) })
 	}
 	hub.entries = append(hub.entries, h)
 	// Attach ObserveInput under each mounted binding's owner so the SDK's
 	// observer refcount stays > 0 while any binding on kb remains mounted,
 	// while every slot routes to the shared panelHub dispatcher.
-	kb.ObserveInput(hub.onObserve)
+	kb.ObserveInput(func(ev ui.InputEvent) { hub.onObserve(ev) })
 }
 
 func unregisterHub(c *ui.Context, kb ui.Element, h *Binding) {

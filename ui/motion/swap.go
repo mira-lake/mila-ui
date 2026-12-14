@@ -267,7 +267,7 @@ func newTextSwap(owner ui.Element, readText func() string, initText string, o Te
 	readAllowEnter := func() bool { return prop.ReadBool(o.AllowEnterFromHidden) }
 	readCancel := func() bool { return prop.ReadBool(o.Cancel) }
 
-	reduced := Reduced(false)
+	reduced := Reduced()
 	dur := swapDuration(o.Duration)
 	sh := swapShift(o.Shift)
 	anim := ui.Animation{Duration: dur, Ease: ui.Linear}

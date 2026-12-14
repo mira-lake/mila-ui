@@ -48,7 +48,7 @@ func renderHeader(v *view) {
 
 func (v *view) allowTool(b ui.Element) func() bool {
 	sentinel := paintutil.DisabledProbe(b)
-	rejected := mount.GuardTargetRelease(b, nil, func() func() bool {
+	rejected := mount.GuardTargetRelease(b, func() func() bool {
 		ui.Flush()
 		atGen := v.generation
 		atOwner := owner{v.st.Buffer, v.revisionPeek()}

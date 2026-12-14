@@ -62,7 +62,7 @@ func CheckboxCards[V ui.ListValue[Option]](options V, o Options) ui.Element {
 }
 
 func mountCards(options readers.List[Option], o Options) ui.Element {
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	group := ui.Column().Role(ui.RoleGroup)
 	g := &choiceface.CardGroup{
 		LabelFunc: o.Label,

@@ -39,7 +39,7 @@ func attachButtonProgress(b ui.Element, busy prop.Bool, style Style, variantRead
 	}
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	pace := motion.PaceOf(motion.CadenceAmbient)
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()

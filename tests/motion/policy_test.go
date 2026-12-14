@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestWindowPolicyLifetimeAndCleanup(t *testing.T) {
@@ -161,25 +162,27 @@ func TestContentFrameCap(t *testing.T) {
 
 func TestMotionReducedConvergenceAndZeroAlloc(t *testing.T) {
 	polSig := ui.NewSignal(motion.Policy{})
-	localSig := ui.NewSignal(false)
+	scopedSig := ui.NewSignal(false)
 	var redReader ui.Reader[bool]
 
 	h := testkit.New(t, func() {
 		motion.Adopt(polSig)
-		redReader = motion.Reduced(localSig)
-	}, testkit.WithSize(40, 40), testkit.WithoutTheme())
+		theme.WithReducedMotion(scopedSig, func() {
+			redReader = motion.Reduced()
+		})
+	}, testkit.WithSize(40, 40))
 
 	for _, sys := range []bool{false, true} {
 		h.SetReduceMotion(sys)
 		h.Frame()
 		for _, win := range []bool{false, true} {
 			polSig.Set(motion.Policy{ReduceMotion: win})
-			for _, local := range []bool{false, true} {
-				localSig.Set(local)
+			for _, scoped := range []bool{false, true} {
+				scopedSig.Set(scoped)
 				h.Frame()
-				want := sys || win || local
+				want := sys || win || scoped
 				if got := redReader.Peek(); got != want {
-					t.Fatalf("Reduced(sys=%v win=%v local=%v) = %v, want %v", sys, win, local, got, want)
+					t.Fatalf("Reduced(sys=%v win=%v scoped=%v) = %v, want %v", sys, win, scoped, got, want)
 				}
 			}
 		}
@@ -187,12 +190,12 @@ func TestMotionReducedConvergenceAndZeroAlloc(t *testing.T) {
 
 	h.Close()
 
-	// Warm PolicyOf / Reduced(false) / PaceOf on an adopted window allocate zero times.
+	// Warm PolicyOf / Reduced / PaceOf on an adopted window allocate zero times.
 	allocH := testkit.New(t, func() {
 		motion.Adopt(motion.Policy{})
 		if n := testing.AllocsPerRun(100, func() {
 			_ = motion.PolicyOf()
-			_ = motion.Reduced(false)
+			_ = motion.Reduced()
 			_ = motion.PaceOf(motion.CadenceInteractive)
 		}); n != 0 {
 			t.Fatalf("adopted PolicyOf/Reduced/PaceOf allocated %v times", n)
@@ -298,7 +301,7 @@ func TestWindowPolicyLateAdoptAndProviderRemount(t *testing.T) {
 	h := testkit.New(t, func() {
 		// Readers and animated widgets mount before any Adopt provider exists.
 		polReader = motion.PolicyOf()
-		redReader = motion.Reduced(false)
+		redReader = motion.Reduced()
 		paceReader = motion.PaceOf(motion.CadenceInteractive)
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGB(0, 0, 0)), s.Padding(12)).Children(func() {
 			ui.Text(func() string {

@@ -23,10 +23,10 @@ func TestScopedReduceMotionSiblingsDynamicAndOSOverride(t *testing.T) {
 	)
 
 	h := testkit.New(t, func() {
-		redRoot = motion.Reduced(false)
+		redRoot = motion.Reduced()
 		ui.Column().Style(s.Size(s.Fill), s.Padding(8)).Children(func() {
 			theme.WithReducedMotion(localA, func() {
-				redA = motion.Reduced(false)
+				redA = motion.Reduced()
 				ui.Text(func() string {
 					if redA.Get() {
 						return "A:reduced"
@@ -35,7 +35,7 @@ func TestScopedReduceMotionSiblingsDynamicAndOSOverride(t *testing.T) {
 				})
 			})
 			theme.WithReducedMotion(localB, func() {
-				redB = motion.Reduced(false)
+				redB = motion.Reduced()
 				ui.Text(func() string {
 					if redB.Get() {
 						return "B:reduced"
@@ -94,7 +94,7 @@ func TestScopedReduceMotionPausesWidgetAndPeekUntracked(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(8)).Children(func() {
 			theme.WithReducedMotion(scoped, func() {
-				red = motion.Reduced(false)
+				red = motion.Reduced()
 				motion.TextShimmer("Working", motion.TextShimmerOptions{
 					Active: prop.True,
 				})

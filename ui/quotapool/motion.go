@@ -26,7 +26,7 @@ func observeHost(root ui.Element) *host {
 		tokens:   tokens,
 		disabled: disabled,
 		syncDis:  syncDis,
-		reduced:  motion.Reduced(false),
+		reduced:  motion.Reduced(),
 	}
 }
 
@@ -73,7 +73,7 @@ func (h *host) still(target ui.Element, ownDisabled func() bool) ui.Reader[bool]
 }
 
 func bindAction(el ui.Element, owner func() cardAction, available func() bool, run func(pointer bool)) {
-	blocked := mount.GuardTargetRelease(el, nil, func() func() bool {
+	blocked := mount.GuardTargetRelease(el, func() func() bool {
 		start := owner()
 		enabled := available()
 		return func() bool { return enabled && start == owner() }

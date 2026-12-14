@@ -191,7 +191,7 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 	exitDur := backdropcore.NormalizeExitDuration(o.ExitDuration)
 	root := ui.Box().Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip)).Role(ui.RoleRegion).Label(label)
 	active := ui.NewMemo(func() bool { return prop.ReadBool(o.Active) })
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	winActive := c.WindowActive()
 	winHidden := c.WindowHidden()
 	inView := root.InView(ui.InViewOptions{})

@@ -117,7 +117,7 @@ func mountAnimatedTags(selected *ui.Signal[[]string], items readers.List[Animate
 		rows := ui.NewMemoFunc(func() *[]AnimatedItem { return new(slices.Clone(items.Live())) }, func(a, b *[]AnimatedItem) bool { return slices.Equal(*a, *b) })
 		readItems = func() []AnimatedItem { return *rows.Get() }
 	}
-	baseReduced := motion.Reduced(false)
+	baseReduced := motion.Reduced()
 	winHidden := c.WindowHidden()
 
 	readSelected := func() []string {

@@ -258,7 +258,7 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 	s.ensureSignals()
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	root := ui.Column().
 		Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(theme.SpaceControl)).
 		Role(ui.RoleGroup)

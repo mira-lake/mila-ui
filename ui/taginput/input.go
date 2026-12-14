@@ -102,7 +102,7 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 	invalidMemo := ui.NewMemo(func() bool {
 		return prop.ReadBool(o.Invalid)
 	})
-	reduceMotionMemo := motion.Reduced(false)
+	reduceMotionMemo := motion.Reduced()
 	completionMemo := ui.NewMemo(func() bool {
 		return o.Suggestions != nil && o.Suggestions() != nil
 	})

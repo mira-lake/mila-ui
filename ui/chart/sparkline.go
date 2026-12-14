@@ -104,7 +104,7 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 	s.core.EnsureReady()
 	s.updates.init()
 	tokens := theme.TokensOf()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	format := o.FormatValue
 	if format == nil {
 		format = chartcore.FormatValue

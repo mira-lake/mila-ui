@@ -54,7 +54,7 @@ func mountThumbnail(state *State, item any, o ThumbnailOptions) ui.Element {
 	c := ui.Current()
 	readItem, itemDyn, initItem := thumbnailItem(item)
 	winHidden := c.WindowHidden()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	var localTrigger Trigger
 	resolveTrigger := func(trigger *Trigger) *Trigger {

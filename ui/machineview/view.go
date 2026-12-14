@@ -64,7 +64,7 @@ func mountView(state *State, split readers.List[Machine], o Options) ui.Element 
 	inView := root.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
-	reducedReader := motion.Reduced(false)
+	reducedReader := motion.Reduced()
 
 	availableMemo := ui.NewMemo(func() bool {
 		dis := effDisabled.Get()

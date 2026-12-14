@@ -70,7 +70,7 @@ func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
 	c := ui.Current()
 	readSegments, _, _ := readers.InitialSlice(segSource.Static, segSource.Live)
 	readStatuses, _, _ := readers.InitialSlice(nil, o.Statuses)
-	reducedReader := motion.Reduced(false)
+	reducedReader := motion.Reduced()
 	paceReader := motion.PaceOf(motion.CadenceInteractive)
 
 	curLabel := func() string {

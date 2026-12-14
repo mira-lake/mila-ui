@@ -84,7 +84,7 @@ func (s *State) renderTitleBar(locale string, chrome ChromeStyle, host Host) {
 			controls.Maximized = host.IsMaximized
 		}
 	}
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	split.TitleBar(split.TitleBarOptions{
 		Chrome:         chrome,
 		Height:         shellTitleBarHeight,

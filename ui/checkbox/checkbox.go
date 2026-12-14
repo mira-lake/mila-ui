@@ -344,7 +344,7 @@ func buildCheckbox(
 		paintutil.BindFocusRing(e, tokens, o.Invalid)
 	}
 
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	readState := func() ui.CheckState {
 		if stateReader == nil {
 			return ui.CheckOff

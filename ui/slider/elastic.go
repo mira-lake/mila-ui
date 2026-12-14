@@ -128,7 +128,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 	if valSig == nil {
 		valSig = ui.NewSignal(lo).OwnedWrite()
 	}
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	pace := motion.PaceOf(motion.CadenceInteractive)
 	segments := slidercore.ElasticResolveSegments(o.Slim, o.Segments)
 	metrics := slidercore.ElasticPresetMetrics(o.Slim)

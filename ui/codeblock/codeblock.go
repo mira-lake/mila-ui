@@ -334,7 +334,7 @@ func mountCodeBlock(state *State, readSource func() string, sourceReactive bool,
 		}
 		return false
 	}
-	reducedMotion := motion.Reduced(false)
+	reducedMotion := motion.Reduced()
 
 	mountBlockBody(blockBodyDeps{
 		c:                 c,

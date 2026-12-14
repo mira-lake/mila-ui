@@ -94,7 +94,7 @@ func mountNavigation(
 ) ui.Element {
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	policyReduced := motion.Reduced(false)
+	policyReduced := motion.Reduced()
 	winActive := c.WindowActive()
 	winHidden := c.WindowHidden()
 

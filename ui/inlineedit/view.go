@@ -186,7 +186,7 @@ func mountView(state *State, readText func() string, o Options) ui.Element {
 
 func (v *documentView) mount(reading st.Attr) {
 	s := v.state
-	v.reduced = motion.Reduced(false)
+	v.reduced = motion.Reduced()
 
 	var (
 		initSnap     bool

@@ -57,7 +57,7 @@ func Attachment(o AttachmentOptions) ui.Element {
 	name := ui.NewMemo(func() string { return prop.ReadText(o.Name) })
 	meta := ui.NewMemo(func() string { return prop.ReadText(o.Metadata) })
 	tokens := theme.TokensOf()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	fallbackGlyph := func() {
 		ui.Column().Style(

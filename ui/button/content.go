@@ -151,7 +151,7 @@ func buttonIcon(o Options) {
 			Hidden(func() bool { return iconFn() == nil })
 		if o.IconAngle != nil {
 			angleFn := o.IconAngle
-			reduced := motion.Reduced(false)
+			reduced := motion.Reduced()
 			initAngle := ui.Untrack(angleFn)
 			anim := ui.NewAnimated(initAngle, ui.Animation{Duration: 200 * time.Millisecond})
 			c := ui.Current()

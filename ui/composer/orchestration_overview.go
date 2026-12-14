@@ -216,7 +216,7 @@ func renderOrchOverview(state *State, o resolvedOptions, tok theme.Tokens, avail
 					}
 				})
 			})
-			rowBlocked := mount.GuardTargetRelease(row, nil, func() func() bool {
+			rowBlocked := mount.GuardTargetRelease(row, func() func() bool {
 				return func() bool {
 					return state.canInteract != nil && state.canInteract() && available() && act() &&
 						state.orch.orchestration.IndexOf(blkID) >= 0 && !state.orch.orchestration.IsCheckedOut(blkID)
@@ -317,7 +317,7 @@ func renderOrchPopoverRemoveButton(
 	oledControl(tok, btn, false, false)
 	btn.Style(s.TextColor(ink))
 	if enabled {
-		rmBlocked := mount.GuardTargetRelease(btn, nil, func() func() bool {
+		rmBlocked := mount.GuardTargetRelease(btn, func() func() bool {
 			var qVer uint64
 			if state.queueChanges != nil {
 				qVer = state.queueChanges.Peek()

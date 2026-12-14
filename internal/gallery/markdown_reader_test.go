@@ -799,9 +799,9 @@ func TestMarkdownReaderWindowReducedJump(t *testing.T) {
 	d := newMarkdownReaderDemo(11)
 	tt := newGalleryTester(t, func() {
 		motion.Adopt(motion.Policy{ReduceMotion: true})
-		reduced := motion.Reduced(d.ReduceMotion)
+		reduced := motion.Reduced()
 		scroll := d.Reader.Scroll()
-		button.Button("End", button.Options{}).OnClick(func() { jumpMarkdownScroll(scroll, math.MaxFloat32, reduced.Peek()) })
+		button.Button("End", button.Options{}).OnClick(func() { jumpMarkdownScroll(scroll, math.MaxFloat32, d.ReduceMotion.Peek() || reduced.Peek()) })
 		renderMarkdownReader(11, d, true)
 	}, 760, 480)
 	if d.Reader.Scroll().MaxY() <= 0 || d.Reader.Scroll().Y() != 0 {

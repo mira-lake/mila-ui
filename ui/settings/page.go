@@ -124,7 +124,7 @@ func PageHeader(o PageHeaderOptions) ui.Element {
 			},
 		})
 		if o.OnBack != nil {
-			blocked := mount.GuardSelfRelease(backBtn, nil)
+			blocked := mount.GuardSelfRelease(backBtn)
 			backBtn.OnClick(func() {
 				if blocked() {
 					return
@@ -809,7 +809,7 @@ func renderPinToggle(
 		}),
 	)
 
-	blocked := mount.GuardSelfRelease(btn, nil)
+	blocked := mount.GuardSelfRelease(btn)
 	btn.OnClick(func() {
 		if blocked() {
 			return

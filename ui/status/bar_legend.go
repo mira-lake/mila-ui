@@ -84,7 +84,7 @@ func mountBarLegendWithTable(c *ui.Context, sharedTable ui.Reader[*barStatusTabl
 		Label(i18n.Live(c, "statusBarLegendLabel")).
 		FocusGroup(ui.Horizontal | ui.Vertical)
 
-	tokens, effDisabled, availableMemo, reducedMemo := observeBar(c, root, motion.Reduced(false))
+	tokens, effDisabled, availableMemo, reducedMemo := observeBar(c, root, motion.Reduced())
 	rootDis := paintutil.DisabledProbe(root)
 	ownerID := root.ID()
 

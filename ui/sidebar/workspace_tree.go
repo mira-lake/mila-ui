@@ -367,7 +367,7 @@ func mountWorkspaceTree(state *WorkspaceState, readProjects func() []WorkspacePr
 		tokens:       tokens,
 		disReader:    disReader,
 		disabledSync: disSync,
-		reduced:      motion.Reduced(false),
+		reduced:      motion.Reduced(),
 		focused:      ui.NewSignal(sidebarcore.NodeID{}).OwnedWrite(),
 		mode:         ui.NewSignal(workspaceSpotlightNone).OwnedWrite(),
 		model:        ui.NewSignal[*workspaceModel](nil).OwnedWrite(),

@@ -11,15 +11,10 @@
       "locked_zero": true
     },
     "no_defensive_tower_boilerplate": {
-      "packages": {
-        "internal/uishared/mount": 9,
-        "internal/uishared/paintutil": 30
-      }
+      "locked_zero": true
     },
     "no_direct_new_tester": {
-      "packages": {
-        "tests/theme": 14
-      }
+      "locked_zero": true
     },
     "no_empty_struct_signal": {
       "locked_zero": true
@@ -28,9 +23,7 @@
       "locked_zero": true
     },
     "no_generic_slices_hot_ops": {
-      "packages": {
-        "internal/uishared/navrow": 2
-      }
+      "locked_zero": true
     },
     "no_named_struct_reactive_helper": {
       "locked_zero": true
@@ -39,11 +32,7 @@
       "locked_zero": true
     },
     "no_non_sdk_method_value": {
-      "packages": {
-        "internal/uishared/hold": 2,
-        "internal/uishared/navrow": 2,
-        "internal/uishared/paintutil": 4
-      }
+      "locked_zero": true
     },
     "no_options_value_union": {
       "locked_zero": true
@@ -55,9 +44,7 @@
       "locked_zero": true
     },
     "no_token_only_style_dynamic": {
-      "packages": {
-        "ui/theme": 1
-      }
+      "locked_zero": true
     }
   }
 }

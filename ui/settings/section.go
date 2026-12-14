@@ -343,7 +343,7 @@ func renderSectionReset(
 			return resetActionStyle(tokens.Get(), false, true)
 		}),
 	)
-	blocked := mount.GuardSelfRelease(btn, nil)
+	blocked := mount.GuardSelfRelease(btn)
 	btn.OnClick(func() {
 		if blocked() || o.OnReset == nil {
 			return

@@ -93,7 +93,7 @@ func FloatInput(value *ui.Signal[string], o FloatOptions) *ui.TextInputElement {
 		value = ui.NewSignal("")
 	}
 
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	hidden, active := c.WindowHidden(), c.WindowActive()
 
 	root := ui.Column().BaseStyle(floatRootBase).DimDisabled(false)

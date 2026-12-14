@@ -47,7 +47,7 @@ func glowRate(active bool, glow float32) paintRate {
 func bindPaint(el ui.Element, track, pause func(), draw func(*ui.Painter, ui.Rect, *theme.Tokens, bool) paintRate) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	ambientPace := motion.PaceOf(motion.CadenceAmbient)
 	enterPace := motion.PaceOf(motion.CadenceInteractive)
 	inView := el.InView(ui.InViewOptions{})

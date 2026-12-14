@@ -290,7 +290,7 @@ func mountCascadingPopup(env *filterEnv, m *ui.MenuParts) {
 						})
 					})
 
-					leafBlocked := mount.GuardTargetRelease(leaf, nil, func() func() bool { return env.captureConditions() })
+					leafBlocked := mount.GuardTargetRelease(leaf, func() func() bool { return env.captureConditions() })
 					leaf.OnClick(func() {
 						if leafBlocked() || !env.addSlot.Peek().Valid() || env.isDisabledNow() || ui.Untrack(env.readHidden) || !env.canChange() {
 							return

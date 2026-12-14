@@ -367,7 +367,7 @@ func renderMarkdownReaderBody(i int, d *markdownReaderDemo, active func() bool, 
 			return
 		}
 		if i == 15 {
-			reduced := motion.Reduced(false)
+			reduced := motion.Reduced()
 			ui.Box().Key("stream-stage").Style(style.Width(style.Fill), style.Height(380), style.Overflow(style.Clip)).Children(func() {
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Selectable().Children(func() {
 					d.List = ui.List(func() []string { return []string{"question", "context", "reply"} }, stringKey, func(id string, _ ui.ListRow) {
@@ -801,22 +801,24 @@ func (s *State) markdownReaderSections(i int) documentDetail {
 					toggle.Switch(d.FocusRail, toggle.SwitchOptions{Label: prop.Str(markdownCopy(locale, "FocusRail"))})
 					toggle.Switch(d.ReduceMotion, toggle.SwitchOptions{Label: prop.Str(markdownCopy(locale, "ReduceMotion"))})
 				})
-				reduced := motion.Reduced(d.ReduceMotion)
+				reduced := motion.Reduced()
 				ui.Show(textEquals(d.FocusMode, "document"), func() {
 					ui.Row().Key("focus-jumps").Style(style.Gap(8), style.Wrap(true)).Children(func() {
 						tableHeading := markdownFocusRailHeading(locale, "table")
 						codeHeading := markdownFocusRailHeading(locale, "code")
 						button.Button(markdownCopy(locale, "JumpTable"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { d.jumpHeading.Set(tableHeading) })
 						button.Button(markdownCopy(locale, "JumpCode"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { d.jumpHeading.Set(codeHeading) })
-						button.Button(markdownCopy(locale, "JumpEnd"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() { jumpMarkdownScroll(d.Reader.Scroll(), math.MaxFloat32, reduced.Peek() || c.Instant()) })
+						button.Button(markdownCopy(locale, "JumpEnd"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() {
+							jumpMarkdownScroll(d.Reader.Scroll(), math.MaxFloat32, d.ReduceMotion.Peek() || reduced.Peek() || c.Instant())
+						})
 					})
 				}, func() {
 					ui.Row().Key("focus-jumps").Style(style.Gap(8), style.Wrap(true)).Children(func() {
 						button.Button(markdownCopy(locale, "JumpTop"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() {
-							jumpMarkdownScroll(d.ThreadRail.Scroll(), 0, reduced.Peek() || c.Instant())
+							jumpMarkdownScroll(d.ThreadRail.Scroll(), 0, d.ReduceMotion.Peek() || reduced.Peek() || c.Instant())
 						})
 						button.Button(markdownCopy(locale, "JumpEnd"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}}).KeepFocus().OnClick(func() {
-							jumpMarkdownScroll(d.ThreadRail.Scroll(), math.MaxFloat32, reduced.Peek() || c.Instant())
+							jumpMarkdownScroll(d.ThreadRail.Scroll(), math.MaxFloat32, d.ReduceMotion.Peek() || reduced.Peek() || c.Instant())
 						})
 					})
 				})

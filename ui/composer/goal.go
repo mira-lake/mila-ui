@@ -347,7 +347,7 @@ func renderGoal(state *GoalState, o GoalOptions, status GoalStatus, enabled func
 						style.Align(style.Center), style.Justify(style.End), border, style.BorderWidth(1, 0, 0, 0)).
 					Children(func() {
 						guardPhase := func(btn ui.Element, fn func()) {
-							blocked := mount.GuardTargetRelease(btn, nil, func() func() bool {
+							blocked := mount.GuardTargetRelease(btn, func() func() bool {
 								startStatus := ui.Untrack(func() GoalStatus { return readGoalStatus(o.Status) })
 								startOK := guard()
 								return func() bool {

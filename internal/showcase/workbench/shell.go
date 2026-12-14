@@ -41,7 +41,7 @@ func (s *State) View(host Host) {
 func (s *State) mountShell(locale string, host Host) {
 	size := ui.Current().Size()
 	tokens := theme.TokensOf()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	chrome := resolveChromeStyle(host.Chrome)
 	ui.DynamicOn(s.inSettings, func(settings bool) {
 		s.registerWorkbenchShortcuts(locale, size.Peek().Width)
@@ -72,7 +72,7 @@ func (s *State) mountShell(locale string, host Host) {
 }
 
 func (s *State) workspaceLayout(locale string, host Host, o *split.ShellLayoutOptions, slots *split.ShellLayoutSlots) {
-	tokens, reduced := theme.TokensOf(), motion.Reduced(false)
+	tokens, reduced := theme.TokensOf(), motion.Reduced()
 	o.Prefs, o.OnPrefsChange = s.panePrefs, s.commitLayout
 	o.CardsTopInset = shellHeaderHeight + 16
 	o.NavigationReset, o.ToolReset = shellNavDefaultWidth, shellToolDefaultWidth
@@ -101,7 +101,7 @@ func (s *State) workspaceLayout(locale string, host Host, o *split.ShellLayoutOp
 
 func (s *State) settingsLayout(locale string, host Host, o *split.ShellLayoutOptions, slots *split.ShellLayoutSlots) {
 	s.settings.ensureInit(locale)
-	tokens, reduced, size := theme.TokensOf(), motion.Reduced(false), ui.Current().Size()
+	tokens, reduced, size := theme.TokensOf(), motion.Reduced(), ui.Current().Size()
 	canMount := func() bool { return s.settingsCanMountStagePane(size.Get().Width) }
 	o.NavigationWidth, o.ToolWidth = s.settings.navWidth, s.settings.stageWidth
 	o.NavigationReset, o.ToolReset = settingsNavWidth, settingsStageDefaultWidth
@@ -144,7 +144,7 @@ func (s *State) settingsLayout(locale string, host Host, o *split.ShellLayoutOpt
 }
 
 func (s *State) projectDialogs(locale string) {
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	ui.Watch(func() bool {
 		s.projectMgr.observe()
 		return s.projectMgr.DialogOpen

@@ -631,7 +631,7 @@ func Tag[S ui.StringValue](label S, o Options) ui.Element {
 func mountTag(c *ui.Context, readLabel func() string, o Options) ui.Element {
 	readIcon := func() *ui.SVG { return readSVGOrNil(o.Icon) }
 	readSpin := func() bool { return prop.ReadBool(o.Spin) }
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	row := ui.Row().DimDisabled(false)
 	tokens := paintutil.ObserveTheme(row)
@@ -790,7 +790,7 @@ func LinkTag[S ui.StringValue](label S, url string, o LinkTagOptions) ui.Element
 
 func mountLinkTag(c *ui.Context, url string, readLabel func() string, o LinkTagOptions) ui.Element {
 	readIcon := func() *ui.SVG { return readSVGOrNil(o.Icon) }
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	box := ui.Row().
 		Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Align(s.Stretch)).
@@ -1019,7 +1019,7 @@ func CheckableTag[S ui.StringValue](checked *ui.Signal[bool], label S, o Options
 func mountCheckableTag(checked *ui.Signal[bool], readLabel func() string, o Options) ui.Element {
 	readIcon := func() *ui.SVG { return readSVGOrNil(o.Icon) }
 	readSpin := func() bool { return prop.ReadBool(o.Spin) }
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	writable := checked != nil
 	readChecked := readers.False

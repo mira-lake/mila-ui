@@ -46,7 +46,7 @@ func newPlaceholderPaint(box, canvas ui.Element, style Style, needDirection bool
 		canAnimate: canAnimate,
 	}
 	if canAnimate {
-		st.reduced = motion.Reduced(false)
+		st.reduced = motion.Reduced()
 		st.pace = motion.PaceOf(motion.CadenceAmbient)
 		timer := paintutil.NewRepaintTimer(canvas)
 		// Draw can skip every line when the clip shows only a paragraph gap.

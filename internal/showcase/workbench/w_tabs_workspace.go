@@ -89,7 +89,7 @@ func (s *State) renderB1WorkspaceTabs(locale string, canvasBg style.Color, reduc
 	}
 	// The shell passes the initial window preference. Leave subsequent
 	// preference changes to the controls' live motion bindings.
-	reduced = reduced && !motion.Reduced(false).Peek()
+	reduced = reduced && !motion.Reduced().Peek()
 	ui.Column().Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0),
 		background).
 		Label(wbText(locale, "主 Workspace", "Main Workspace")).Children(func() {

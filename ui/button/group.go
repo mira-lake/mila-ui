@@ -155,7 +155,7 @@ func ToggleGroup[V ui.ListValue[ToggleItem]](items V, o ToggleGroupOptions) ui.E
 
 func mountToggleGroup(readItems func() []ToggleItem, itemsDyn bool, initItems []ToggleItem, o ToggleGroupOptions) ui.Element {
 	c := ui.Current()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	pace := motion.PaceOf(motion.CadenceInteractive)
 
 	group := ui.Row().

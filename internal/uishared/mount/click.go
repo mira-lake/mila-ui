@@ -262,15 +262,15 @@ func BindRootGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 	})
 }
 
-// GuardSelfRelease checks the element's own disabled state as well as its
-// host. The returned function consumes a rejected release once.
-func GuardSelfRelease(el ui.Element, probe *paintutil.HostProbe) func() bool {
-	return GuardTargetRelease(el, probe, nil)
+// GuardSelfRelease checks the element's own and inherited disabled state.
+// The returned function consumes a rejected release once.
+func GuardSelfRelease(el ui.Element) func() bool {
+	return GuardTargetRelease(el, nil)
 }
 
 // GuardTargetRelease additionally snapshots the target at each pointer or
 // Space press. Its predicate checks that same target at release.
-func GuardTargetRelease(el ui.Element, probe *paintutil.HostProbe, capture func() func() bool) func() bool {
+func GuardTargetRelease(el ui.Element, capture func() func() bool) func() bool {
 	if !el.Valid() {
 		return readers.False
 	}
@@ -279,7 +279,7 @@ func GuardTargetRelease(el ui.Element, probe *paintutil.HostProbe, capture func(
 		el = ui.Element{}
 		sentinel = ui.Element{}
 	})
-	guard := GuardPress(el, probe, nil, func() bool {
+	guard := newPressGuard(el, func() bool {
 		return disabledSync(el, sentinel)
 	})
 	if capture != nil {

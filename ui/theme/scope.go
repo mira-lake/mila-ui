@@ -717,9 +717,8 @@ func Color(fn func(*Tokens) s.Color) func() s.Color {
 // TextRoleStyle captures the current scoped Tokens reader at mount time and
 // returns a reactive style attribute for the given semantic text role.
 func TextRoleStyle(role TextRole) s.Attr {
-	tok := TokensOf()
-	return s.Dynamic(func() s.Attr {
-		return tok.Get().Typography.Attr(role)
+	return Style(func(tok *Tokens) s.Attr {
+		return tok.Typography.Attr(role)
 	})
 }
 

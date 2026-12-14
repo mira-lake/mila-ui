@@ -300,7 +300,7 @@ func AutoSaveSwitch(field *status.PreferenceField[bool], o AutoSaveSwitchOptions
 		eligible func() bool,
 		action func(),
 	) {
-		blocked := mount.GuardTargetRelease(btn, nil, func() func() bool {
+		blocked := mount.GuardTargetRelease(btn, func() func() bool {
 			okAtPress := alive && !isRootDisabledSync() && eligible()
 			ver := field.Version
 			req := field.PendingRequest()

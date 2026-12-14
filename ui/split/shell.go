@@ -56,7 +56,7 @@ type ShellLayoutPrefs struct {
 // Prefs/OnPrefsChange and OnNavigationCollapse/OnToolCollapse.
 // Pane selects an explicit single-region presentation for a narrow container
 // (nil defaults to WorkbenchAll). Reduced motion is read from ambient
-// motion.Reduced(false) and scoped theme.WithReducedMotion.
+// motion.Reduced() and scoped theme.WithReducedMotion.
 type ShellLayoutOptions struct {
 	Width                        float32
 	TitleBarHeight               float32
@@ -116,7 +116,7 @@ type ShellLayoutSlots struct {
 func ShellLayout(o ShellLayoutOptions, slots ShellLayoutSlots) ui.Element {
 	c := ui.Current()
 	sizeReader := c.Size()
-	reducedReader := motion.Reduced(false)
+	reducedReader := motion.Reduced()
 
 	readPane := func() WorkbenchPane {
 		if o.Pane != nil {

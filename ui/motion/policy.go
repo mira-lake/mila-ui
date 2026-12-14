@@ -166,7 +166,7 @@ func Animate[V ui.BoolValue](tr *ui.Transition, reduce V) s.Attr {
 	if tr == nil {
 		return s.Attr{}
 	}
-	return animate(tr, Reduced(reduce))
+	return animate(tr, reducedReader(readers.Bool(reduce)))
 }
 
 func animate(tr *ui.Transition, reduced ui.Reader[bool]) s.Attr {
@@ -453,18 +453,15 @@ func PolicyOf() ui.Reader[Policy] {
 	return retainReaderScope(ui.Current()).sig
 }
 
-// Reduced returns a reactive reader combining local, scoped theme, window
-// policy, and system reduced-motion preferences. Call it once in a component
-// body, read Get inside reactive bindings or effects, and Peek inside Draw
-// callbacks or handlers.
-func Reduced[V ui.BoolValue](local V) ui.Reader[bool] {
-	return reducedReader(readers.Bool(local))
+// Reduced returns a reactive reader combining scoped theme, window policy, and
+// system reduced-motion preferences. Call it once in a component body, read Get
+// inside reactive bindings or effects, and Peek inside Draw callbacks or
+// handlers.
+func Reduced() ui.Reader[bool] {
+	return scopedReduced()
 }
 
-func reducedReader(read func() bool, dynamic, initial bool) ui.Reader[bool] {
-	if !dynamic && initial {
-		return &alwaysReduced
-	}
+func scopedReduced() ui.Reader[bool] {
 	var base ui.Reader[bool] = &retainReaderScope(ui.Current()).reduced
 	if theme.HasScope() {
 		base = &scopedReducedReader{
@@ -472,6 +469,14 @@ func reducedReader(read func() bool, dynamic, initial bool) ui.Reader[bool] {
 			tokens: theme.TokensOf(),
 		}
 	}
+	return base
+}
+
+func reducedReader(read func() bool, dynamic, initial bool) ui.Reader[bool] {
+	if !dynamic && initial {
+		return &alwaysReduced
+	}
+	base := scopedReduced()
 	if !dynamic {
 		return base
 	}

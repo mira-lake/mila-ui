@@ -26,7 +26,15 @@ var actionWindows []weak.Pointer[actionWindow]
 
 func currentActionWindow() *actionWindow {
 	c := weak.Make(ui.Current())
-	actionWindows = slices.DeleteFunc(actionWindows, func(w weak.Pointer[actionWindow]) bool { return w.Value() == nil })
+	n := 0
+	for _, ref := range actionWindows {
+		if ref.Value() != nil {
+			actionWindows[n] = ref
+			n++
+		}
+	}
+	clear(actionWindows[n:])
+	actionWindows = actionWindows[:n]
 	for _, ref := range actionWindows {
 		if w := ref.Value(); w != nil && w.context == c {
 			return w
@@ -62,15 +70,23 @@ func bindActionKeys(row ui.Element, a *rowAction) *rowActions {
 	if first {
 		group = &rowActions{row: row}
 		w.rows[id] = weak.Make(group)
-		runtime.AddCleanup(group, w.forget, id)
+		runtime.AddCleanup(group, func(rowID uint64) { w.forget(rowID) }, id)
 	}
 	w.mu.Unlock()
 	if first {
-		row.OnKey(group.key)
+		row.OnKey(func(k ui.KeyEvent) bool { return group.key(k) })
 	}
 	group.items = append(group.items, a)
 	ui.OnCleanup(func() {
-		group.items = slices.DeleteFunc(group.items, func(x *rowAction) bool { return x == a })
+		n := 0
+		for _, x := range group.items {
+			if x != a {
+				group.items[n] = x
+				n++
+			}
+		}
+		clear(group.items[n:])
+		group.items = group.items[:n]
 	})
 	return group
 }

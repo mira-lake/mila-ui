@@ -411,7 +411,7 @@ ui.Row().Style(style.Gap(theme.SpaceTight), style.Align(style.Center)).Children(
 })`
 
 const foundationMotionScaleCode = `// Follow the window policy and the system setting for reduced motion.
-reduced := motion.Reduced(false)
+reduced := motion.Reduced()
 duration := ui.NewMemo(func() time.Duration {
     if reduced.Get() {
         return theme.DurationInstant

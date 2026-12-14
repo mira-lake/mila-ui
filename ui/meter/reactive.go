@@ -110,7 +110,7 @@ type hostAvailability struct {
 // Disabled property or starting any idle frame loop.
 func observeAvailability(root ui.Element) hostAvailability {
 	c := ui.Current()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	hostDis, syncDis := observeHostDisabled(root)
 	return buildAvailability(c, root, reduced, hostDis, syncDis)
 }
@@ -182,7 +182,7 @@ func bindMeterAction(el ui.Element, alive *bool, opts meterActionOpts, onActivat
 		return opts.token()
 	}
 
-	blocked := mount.GuardTargetRelease(el, nil, func() func() bool {
+	blocked := mount.GuardTargetRelease(el, func() func() bool {
 		if !*alive || isUnavail() {
 			return readers.False
 		}

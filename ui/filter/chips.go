@@ -220,7 +220,7 @@ func renderFilterChips(env *filterEnv) {
 					env.unregisterRemoveButton(key, removeBtn)
 				})
 
-				releaseBlocked := mount.GuardTargetRelease(removeBtn, nil, func() func() bool {
+				releaseBlocked := mount.GuardTargetRelease(removeBtn, func() func() bool {
 					stamp := env.captureSource()
 					want, found := conditionByKey(readers.UntrackValue(env.readConditions), key)
 					// Reordering or editing the value preserves the same chip.

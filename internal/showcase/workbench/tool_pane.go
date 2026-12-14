@@ -10,7 +10,7 @@ import (
 
 func (s *State) renderC1Pane(locale string) {
 	s.c1.init()
-	tokens, reduced, size := theme.TokensOf(), motion.Reduced(false), ui.Current().Size()
+	tokens, reduced, size := theme.TokensOf(), motion.Reduced(), ui.Current().Size()
 	hasSession := ui.NewMemo(func() bool {
 		s.observeWorkspace()
 		return s.activeSurface() == wbSurfaceSession

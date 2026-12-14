@@ -45,7 +45,7 @@ func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 	}
 	var reduced ui.Reader[bool]
 	if stateDyn {
-		reduced = motion.Reduced(false)
+		reduced = motion.Reduced()
 	}
 
 	marker := ui.Box().Style(

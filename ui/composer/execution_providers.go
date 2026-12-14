@@ -193,7 +193,7 @@ func renderExecutionProviderRail(
 		} else {
 			btn.Style(style.Cursor(style.CursorPointer))
 			pid := id
-			provBlocked := mount.GuardTargetRelease(btn, nil, func() func() bool {
+			provBlocked := mount.GuardTargetRelease(btn, func() func() bool {
 				return func() bool {
 					if !eb.guard() {
 						return false

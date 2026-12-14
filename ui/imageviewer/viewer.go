@@ -542,7 +542,7 @@ func Viewer(state *State, o Options) ui.Element {
 	}
 	dirSig := mount.WatchDirection(c, owner)
 
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	winSize := c.Size()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()

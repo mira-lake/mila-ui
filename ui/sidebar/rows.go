@@ -96,7 +96,7 @@ func (v *navView) mountRow(id string, row ui.Element, item func() navItem, layou
 	row.OnHover(hover.Set)
 	mount.ObservePress(row, press.Set)
 	row.OnKey(func(k ui.KeyEvent) bool { return v.navigate(id, k) })
-	rowBlocked := mount.GuardSelfRelease(row, nil)
+	rowBlocked := mount.GuardSelfRelease(row)
 	row.OnClick(func() {
 		if rowBlocked() {
 			return

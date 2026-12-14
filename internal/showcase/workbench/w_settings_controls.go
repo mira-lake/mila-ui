@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/toggle"
@@ -97,7 +96,7 @@ func (d *settingsDemo) play(reduced bool) {
 
 func (d *settingsDemo) bind(reduced bool, sidebar bool) {
 	c := ui.Current()
-	hidden, reduce := c.WindowHidden(), motion.Reduced(reduced)
+	hidden, reduce := c.WindowHidden(), reducedReader(reduced)
 	ui.OnCleanup(d.stop)
 	ui.Watch(func() bool { return hidden.Get() || reduce.Get() }, func(blocked, _ bool) {
 		if blocked {

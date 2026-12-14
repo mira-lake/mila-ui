@@ -131,7 +131,7 @@ func mountUndoButton(c *ui.Context, state *UndoButtonState, readLabel func() str
 
 	tokens := paintutil.ObserveTheme(b)
 	effDis := observeDisabled(b)
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	m := &undoButtonMount{}
 	state.ensureSignals()

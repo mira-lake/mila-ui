@@ -24,7 +24,7 @@ func TrackedAnimated(c *ui.Context, init float32, anim ui.Animation, target func
 	if c == nil {
 		c = ui.Current()
 	}
-	reduced := Reduced(false)
+	reduced := Reduced()
 	hidden := c.WindowHidden()
 	alive := true
 	ui.OnCleanup(func() {

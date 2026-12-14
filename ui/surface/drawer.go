@@ -77,7 +77,7 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 	winActive := c.WindowActive()
 	tokens, ownerDis := observeOwner(owner)
 	dirReader := mount.WatchDirection(c, owner)
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	alive := mount.Alive()
 	var disabledAtInput bool

@@ -36,7 +36,7 @@ func RangeSlider(low, high *ui.Signal[float64], minVal, maxVal float64, o Option
 	if highSig == nil {
 		highSig = ui.NewSignal(maxVal).OwnedWrite()
 	}
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	ticks := slidercore.TickCount(minVal, maxVal, o.Step)
 	accStep := accessStepFor(minVal, maxVal, o.Step)
 	heightFactor := float32(5)

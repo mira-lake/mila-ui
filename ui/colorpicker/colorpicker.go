@@ -76,7 +76,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 
 	readReadOnly := func() bool { return prop.ReadBool(o.ReadOnly) }
 	readSwatches := memoizeSwatches(o.Swatches)
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	alive := true
 	retired := false

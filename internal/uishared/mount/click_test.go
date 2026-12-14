@@ -5,7 +5,6 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 func TestGuardSelfReleaseOffElementDoesNotBlockImmediateKey(t *testing.T) {
@@ -16,8 +15,7 @@ func TestGuardSelfReleaseOffElementDoesNotBlockImmediateKey(t *testing.T) {
 	tt := ui.NewTester(func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 			btn = ui.ButtonBase().Style(s.Width(100), s.Height(32)).Label("Act")
-			probe := paintutil.ObserveHost(btn)
-			blocked = GuardSelfRelease(btn, probe)
+			blocked = GuardSelfRelease(btn)
 			btn.OnClick(func() {
 				if blocked() {
 					return
@@ -44,19 +42,18 @@ func TestGuardSelfReleaseOffElementDoesNotBlockImmediateKey(t *testing.T) {
 	}
 }
 
-func TestGuardPressChainedObserversAllowBothGuards(t *testing.T) {
+func TestPressGuardChainedObserversAllowBothGuards(t *testing.T) {
 	ui.TakeTurn(t)
 	var btn ui.Element
-	var g1, g2 *PressGuard
+	var blocked1, blocked2 func() bool
 	var clicks int
 	tt := ui.NewTester(func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 			btn = ui.ButtonBase().Style(s.Width(100), s.Height(32)).Label("Dual")
-			probe := paintutil.ObserveHost(btn)
-			g1 = GuardPress(btn, probe, nil, nil)
-			g2 = GuardPress(btn, probe, nil, nil)
+			blocked1 = GuardSelfRelease(btn)
+			blocked2 = GuardSelfRelease(btn)
 			btn.OnClick(func() {
-				if g1.AllowClick() && g2.AllowClick() {
+				if !blocked1() && !blocked2() {
 					clicks++
 				}
 			})
@@ -68,7 +65,7 @@ func TestGuardPressChainedObserversAllowBothGuards(t *testing.T) {
 	tt.Press(center, 0)
 	tt.Release(center)
 	if clicks != 1 {
-		t.Fatalf("chained GuardPress clicks = %d, want 1", clicks)
+		t.Fatalf("chained GuardSelfRelease clicks = %d, want 1", clicks)
 	}
 }
 
@@ -122,14 +119,14 @@ func TestClickGuardsRejectSecondaryHijackAndMidPressDisableResurrection(t *testi
 						case "BindRootGuardedClick":
 							BindRootGuardedClick(btnB, nil, func() { clicksB++ })
 						case "GuardSelfRelease":
-							blocked := GuardSelfRelease(btnB, nil)
+							blocked := GuardSelfRelease(btnB)
 							btnB.OnClick(func() {
 								if !blocked() {
 									clicksB++
 								}
 							})
 						case "GuardTargetRelease":
-							blocked := GuardTargetRelease(btnB, nil, func() func() bool {
+							blocked := GuardTargetRelease(btnB, func() func() bool {
 								gen := targetGen
 								return func() bool { return targetGen == gen }
 							})
@@ -220,14 +217,14 @@ func TestKeepFocusNoLayoutDoubleFlushDisableRejectsRelease(t *testing.T) {
 					case "BindRootGuardedClick":
 						BindRootGuardedClick(btn, nil, func() { clicks++ })
 					case "GuardSelfRelease":
-						blocked := GuardSelfRelease(btn, nil)
+						blocked := GuardSelfRelease(btn)
 						btn.OnClick(func() {
 							if !blocked() {
 								clicks++
 							}
 						})
 					case "GuardTargetRelease":
-						blocked := GuardTargetRelease(btn, nil, func() func() bool {
+						blocked := GuardTargetRelease(btn, func() func() bool {
 							gen := targetGen
 							return func() bool { return targetGen == gen }
 						})

@@ -133,7 +133,7 @@ func mountTreeTable(
 	effDis := paintutil.EffectiveDisabled(host)
 	disProbe := paintutil.DisabledProbe(host)
 	tokens := paintutil.ObserveTheme(host)
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	if !liveCols {
 		host.Children(func() {

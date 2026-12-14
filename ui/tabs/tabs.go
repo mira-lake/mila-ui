@@ -620,7 +620,7 @@ func (st *tabsState) bindInputs(selectedID *ui.Signal[string], o *Options) {
 		st.selSig = ui.NewSignal("").OwnedWrite()
 	}
 	st.snapMemo = newTabSnapshotMemo(st.readRaw, &st.latestContent)
-	st.reduced = motion.Reduced(false)
+	st.reduced = motion.Reduced()
 }
 
 func (st *tabsState) mount() ui.Element {

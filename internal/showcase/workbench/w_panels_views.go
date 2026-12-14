@@ -43,14 +43,23 @@ func (s *State) c1EffectiveWidth(totalW float32) float32 {
 	return min(s.effectiveToolWidth(), avail)
 }
 
+type fixedBool bool
+
+func (b fixedBool) Get() bool  { return bool(b) }
+func (b fixedBool) Peek() bool { return bool(b) }
+
+func reducedReader(local bool) ui.Reader[bool] {
+	if local {
+		return fixedBool(true)
+	}
+	return motion.Reduced()
+}
+
 // The pane owns the selection boundary. Only the mounted panel reads its
 // layout and data, so unrelated workspace activity leaves editors in place.
 func (s *State) renderC1Body(locale string, effectiveW float32, reduced bool) {
 	s.c1.init()
-	motionPolicy := motion.Reduced(false)
-	if reduced && !motionPolicy.Peek() {
-		motionPolicy = motion.Reduced(true)
-	}
+	motionPolicy := reducedReader(reduced)
 	switch s.c1Panel {
 	case c1PanelCollaboration:
 		s.renderCollaborationPanel(locale, motionPolicy)

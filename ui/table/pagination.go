@@ -345,7 +345,7 @@ func mountPageNav(readPage, readCount func() int, o PageNavOptions) ui.Element {
 	rtlReader := mount.WatchRTL(c, root)
 	inView := root.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	planFor := func(inheritedDis bool, peek bool) tablecore.PageNavPlan {
 		var page, count int

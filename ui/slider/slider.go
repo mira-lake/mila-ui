@@ -60,7 +60,7 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 	if valSig == nil {
 		valSig = ui.NewSignal(minVal).OwnedWrite()
 	}
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	ticks := slidercore.TickCount(minVal, maxVal, o.Step)
 	accStep := accessStepFor(minVal, maxVal, o.Step)
 	heightFactor := float32(5)

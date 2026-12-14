@@ -5,13 +5,11 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
-// PressGuard rejects the click following a canceled press or a change of
+// pressGuard rejects the click following a canceled press or a change of
 // owner, focus or availability. Instant keyboard and accessibility activation
 // only need the live availability check.
-type PressGuard struct {
-	host           *paintutil.HostProbe
+type pressGuard struct {
 	disabled       func() bool
-	generation     func() uint64
 	capture        func() func() bool
 	alive, blocked bool
 	pointer, space press
@@ -19,15 +17,14 @@ type PressGuard struct {
 
 type press struct {
 	started, active, focused, released bool
-	edges, generation                  uint64
 	valid                              func() bool
 }
 
-// GuardPress tracks pointer and Space gestures independently. Both can be
+// newPressGuard tracks pointer and Space gestures independently. Both can be
 // active when a keyboard press starts before the pointer has been released.
-func GuardPress(btn ui.Element, host *paintutil.HostProbe, generation func() uint64, disabled func() bool) *PressGuard {
+func newPressGuard(btn ui.Element, disabled func() bool) *pressGuard {
 	c := ui.Current()
-	g := &PressGuard{host: host, generation: generation, disabled: disabled, alive: btn.Valid()}
+	g := &pressGuard{disabled: disabled, alive: btn.Valid()}
 	if !g.alive {
 		return g
 	}
@@ -98,11 +95,9 @@ func GuardPress(btn ui.Element, host *paintutil.HostProbe, generation func() uin
 	return g
 }
 
-func (g *PressGuard) begin(btn ui.Element) press {
-	owner := g.current()
+func (g *pressGuard) begin(btn ui.Element) press {
 	p := press{
 		started: true, active: !g.unavailable(), focused: ui.Untrack(btn.Focused),
-		edges: g.host.DisabledEdges(), generation: owner,
 	}
 	if p.active && g.capture != nil {
 		p.valid = g.capture()
@@ -110,42 +105,22 @@ func (g *PressGuard) begin(btn ui.Element) press {
 	return p
 }
 
-func (g *PressGuard) finish(c *ui.Context, btn ui.Element, p press, released bool) {
-	g.blocked = !p.active || !released || p.generation != g.current() ||
-		p.edges != g.host.DisabledEdges() || p.focused && !ui.Untrack(btn.Focused) ||
+func (g *pressGuard) finish(c *ui.Context, btn ui.Element, p press, released bool) {
+	g.blocked = !p.active || !released ||
+		p.focused && !ui.Untrack(btn.Focused) ||
 		g.unavailable() || p.valid != nil && !p.valid()
 	if g.blocked {
-		c.Post(func() { g.ClearBlocked() })
+		c.Post(func() { g.clearBlocked() })
 	}
 }
 
-func (g *PressGuard) current() uint64 {
-	if g.generation == nil {
-		return 0
-	}
-	// Only watched owners need pending publications. Flushing a direct
-	// target mid-event can reorder the row under the pointer.
-	ui.Flush()
-	return g.generation()
+func (g *pressGuard) unavailable() bool {
+	return g.disabled != nil && g.disabled()
 }
 
-func (g *PressGuard) unavailable() bool {
-	return g.host.IsDisabledSync() || g.disabled != nil && g.disabled()
-}
+func (g *pressGuard) clearBlocked() { g.blocked = false }
 
-// ClearBlocked drops a rejection once its release has been handled.
-func (g *PressGuard) ClearBlocked() { g.blocked = false }
-
-// AllowClick consumes a pending rejection once, then checks live state.
-func (g *PressGuard) AllowClick() bool {
-	if g == nil || !g.alive {
-		return false
-	}
-	ui.Flush()
-	return !g.consumeBlocked() && !g.unavailable()
-}
-
-func (g *PressGuard) consumeBlocked() bool {
+func (g *pressGuard) consumeBlocked() bool {
 	blocked := g.blocked
 	g.blocked = false
 	return blocked

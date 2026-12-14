@@ -349,7 +349,7 @@ func mountToolbar(state *State, readGroups func() []Group, dynamic bool, o Optio
 		root:          root,
 		disProbe:      disProbe,
 		tokens:        tokens,
-		reduced:       motion.Reduced(false),
+		reduced:       motion.Reduced(),
 		dirReader:     mount.WatchDirection(c, root),
 		winHidden:     c.WindowHidden(),
 		winSize:       c.Size(),

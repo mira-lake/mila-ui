@@ -257,7 +257,7 @@ func View(s *State, o Options) ui.Element {
 		}
 	})
 
-	reduceBase := motion.Reduced(false)
+	reduceBase := motion.Reduced()
 
 	// Root never sets Disabled, Draw, DrawOver, OnHover, OnPointer, or
 	// ObserveInput so caller-owned slots and Disabled bindings stay intact.

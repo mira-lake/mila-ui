@@ -585,7 +585,7 @@ func Compare(position *ui.Signal[float64], o Options, before, after func()) ui.E
 		winHidden:      c.WindowHidden(),
 		winActive:      c.WindowActive(),
 		inView:         root.InView(ui.InViewOptions{}),
-		reduced:        motion.Reduced(false),
+		reduced:        motion.Reduced(),
 		rtl:            mount.WatchRTL(c, root),
 		disabled:       paintutil.EffectiveDisabled(root),
 		disSentinel:    paintutil.DisabledProbe(root),

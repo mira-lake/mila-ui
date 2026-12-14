@@ -218,7 +218,7 @@ func SessionStatusDot(tone func() SessionTone, o SessionStatusOptions) ui.Elemen
 	if readTone == nil {
 		readTone = func() SessionTone { return SessionUnknown }
 	}
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	pace := motion.PaceOf(motion.CadenceAmbient)
 
 	labelMemo := ui.NewMemo(func() string {

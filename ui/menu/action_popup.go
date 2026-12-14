@@ -39,7 +39,7 @@ func newActionPopup(session *actionSession, o ActionMenuOptions) *actionPopup {
 		},
 		maxHeight: o.MaxHeight,
 		trailing:  o.TrailingIconMode,
-		reduced:   motion.Reduced(false),
+		reduced:   motion.Reduced(),
 	}
 }
 

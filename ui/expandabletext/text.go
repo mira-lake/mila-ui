@@ -69,7 +69,7 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 
 func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue bool, staticValue string, o Options) ui.Element {
 	c := ui.Current()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	lines := o.Lines
 	if lines <= 0 {
 		lines = 3

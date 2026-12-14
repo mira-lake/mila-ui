@@ -43,7 +43,7 @@ func (p *panel) motionSection() {
 				p.updateMotion(func(m *motion.Policy) { m.MaxFPS = motionFPSFromID(id) })
 			})
 		})
-		policy, reduced, tokens := motion.PolicyOf(), motion.Reduced(false), theme.TokensOf()
+		policy, reduced, tokens := motion.PolicyOf(), motion.Reduced(), theme.TokensOf()
 		setReduced := func(on bool) { p.updateMotion(func(m *motion.Policy) { m.ReduceMotion = on }) }
 		isReduced := func(v SettingsValue) bool { return v.Motion.ReduceMotion }
 		reduce := p.row("appearanceReduceMotion", isReduced, func() { setReduced(false) })

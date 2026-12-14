@@ -693,7 +693,7 @@ func buildIndicatorNode(
 		disabled = paintutil.EffectiveDisabled(pill)
 	}
 	inView := pill.InView(ui.InViewOptions{})
-	baseReduced := motion.Reduced(false)
+	baseReduced := motion.Reduced()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 	still := func() bool {

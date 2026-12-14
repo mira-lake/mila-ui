@@ -117,7 +117,7 @@ func mountValueBarEntranceProgress(host ui.Element, o ValueBarEntranceOptions) u
 
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
-	cellReduced := motion.Reduced(false)
+	cellReduced := motion.Reduced()
 	readWinRed, readCellRed, peekWinRed, peekCellRed := resolveEntranceReduced(clock, shared, cellReduced)
 
 	windowInstantNow := func(winRed, hidden, active bool) bool {

@@ -130,15 +130,15 @@ func renderScrollProgressShowcase(d *scrollProgressDemo, compact bool) {
 		return
 	}
 
-	reduced := motion.Reduced(d.ReduceMotion)
+	baseReduced := motion.Reduced()
 	jumpTo := func(y float32) {
-		if reduced.Peek() {
+		if d.ReduceMotion.Peek() || baseReduced.Peek() {
 			d.Scroll.ScrollTo(0, y)
 			return
 		}
 		d.Scroll.ScrollTo(0, y, ui.Smooth)
 	}
-	ui.Watch(reduced.Get, func(still, _ bool) {
+	ui.Watch(func() bool { return d.ReduceMotion.Get() || baseReduced.Get() }, func(still, _ bool) {
 		if still && d.Scroll.Scrolling() {
 			d.Scroll.ScrollTo(0, d.Scroll.Y())
 		}
@@ -353,7 +353,7 @@ func scrollProgressUsageCode(d *scrollProgressDemo, locale string) string {
 		if key.backToTop {
 			jumpExpr := `OnClick: func() { scroll.ScrollTo(0, 0) }`
 			if !key.reduceMotion {
-				policy = `reduced := motion.Reduced(false)
+				policy = `reduced := motion.Reduced()
 ui.Watch(reduced.Get, func(still, _ bool) {
     if still && scroll.Scrolling() {
         scroll.ScrollTo(0, scroll.Y())

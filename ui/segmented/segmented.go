@@ -157,7 +157,7 @@ func buildOptionTable(raw []SegmentOption, gen uint64) *optionLookup {
 func mountSegmented(selection segmentSelection, options readers.List[SegmentOption], o Options) ui.Element {
 	c := ui.Current()
 	writable := selection.set != nil
-	reducedReader := motion.Reduced(false)
+	reducedReader := motion.Reduced()
 
 	var optGen uint64
 	optTable := ui.NewMemoFunc(func() *optionLookup {

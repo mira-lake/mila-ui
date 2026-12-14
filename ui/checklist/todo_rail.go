@@ -28,7 +28,7 @@ func mountTodoRail(src readers.List[TodoItem]) ui.Element {
 		return ui.Element{}
 	}
 	c := ui.Current()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	ambient := motion.PaceOf(motion.CadenceAmbient)
 	interactive := motion.PaceOf(motion.CadenceInteractive)
 	hidden := c.WindowHidden()

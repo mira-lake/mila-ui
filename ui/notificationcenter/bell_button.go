@@ -112,7 +112,7 @@ func renderBellTrigger(readCount func() int, o BellButtonOptions, open *ui.Signa
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "notificationCenterTitle", nil)
 	}
 	active := func() bool { return prop.ReadBool(o.Active) }
-	reduce := motion.Reduced(false)
+	reduce := motion.Reduced()
 	face := button.Style{Variant: o.Variant, Size: o.Size, IconOnly: true}
 	if open == nil {
 		face.Selected = active

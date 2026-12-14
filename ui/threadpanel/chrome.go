@@ -197,7 +197,7 @@ func renderPromoteTabIconButton(
 			glyph := ui.Box().Key("glyph").Style(s.Width(iconSize), s.Height(iconSize), s.NoShrink(true)).AccessHidden(true)
 			inView := glyph.InView(ui.InViewOptions{})
 			disabled := paintutil.EffectiveDisabled(glyph)
-			active, hidden, still := c.WindowActive(), c.WindowHidden(), motion.Reduced(false)
+			active, hidden, still := c.WindowActive(), c.WindowHidden(), motion.Reduced()
 			running := ui.NewMemo(func() bool {
 				return active.Get() && !hidden.Get() && !still.Get() && !disabled.Get() && inView.Get()
 			})

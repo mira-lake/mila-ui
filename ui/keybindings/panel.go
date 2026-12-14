@@ -82,7 +82,7 @@ func bindButtonClick(btn ui.Element, env *panelEnv, blocked func() bool, run fun
 		}
 		return blocked != nil && blocked()
 	}
-	rejected := mount.GuardTargetRelease(btn, nil, func() func() bool {
+	rejected := mount.GuardTargetRelease(btn, func() func() bool {
 		ui.Flush()
 		atDisGen := env.disGen
 		atBlocked := isBlocked()

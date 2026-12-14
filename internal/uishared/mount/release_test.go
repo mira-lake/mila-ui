@@ -7,69 +7,46 @@ import (
 	"github.com/egoist/mygo/ui"
 )
 
-func TestReleaseGuardOffElementAndKeyboardResetBeforePostDrain(t *testing.T) {
-	for name, key := range map[string]ui.Key{"space": ui.KeySpace, "enter": ui.KeyEnter} {
-		t.Run(name, func(t *testing.T) {
-			ui.TakeTurn(t)
-			checkRelease(t, key)
-		})
-	}
-}
-
-func checkRelease(t *testing.T, key ui.Key) {
+func TestObserveReleaseHonorsAncestorDisableAndSharesLeaf(t *testing.T) {
+	ui.TakeTurn(t)
 	ancestorDis := ui.NewSignal(false)
 	var btn ui.Element
-	var outside ui.Element
-	var guard *ReleaseGuard
-
-	armOutsideCheck := false
-	prePostChecked := false
-	prePostBlocked := true
-
+	obs1Up, obs2Up := 0, 0
 	tt := ui.NewTester(func() {
-		ui.Column().Style(s.Padding(12), s.Gap(16)).Children(func() {
+		ui.Column().Style(s.Padding(12)).Children(func() {
 			ui.Row().Disabled(ancestorDis).Children(func() {
 				btn = ui.ButtonBase().Label("Target").Style(s.Size(80, 28))
-				guard = GuardRelease(btn, func() bool { return false })
-			})
-			outside = ui.Box().Style(s.Size(80, 28)).OnHover(func(in bool) {
-				if !in || !armOutsideCheck {
-					return
+				if !ObserveRelease(btn, func(ev ui.InputEvent) {
+					if ev.Kind == ui.InputPointerUp && ev.Button == 0 && !ev.Canceled {
+						obs1Up++
+					}
+				}) {
+					t.Error("first ObserveRelease did not mount")
 				}
-				armOutsideCheck = false
-				prePostChecked = true
-				// Runs inside PointerUp's rehover strictly BEFORE Release's Frame drains c.Post.
-				prePostBlocked = guard.releaseFromPtr || guard.fallbackBlock || guard.ConsumeBlocked()
+				if !ObserveRelease(btn, func(ev ui.InputEvent) {
+					if ev.Kind == ui.InputPointerUp && ev.Button == 0 && !ev.Canceled {
+						obs2Up++
+					}
+				}) {
+					t.Error("second ObserveRelease did not mount")
+				}
 			})
 		})
-	}, 240, 140)
+	}, 200, 100)
 	defer tt.Close()
 
-	b := btn.LayoutBounds()
-	btnPt := ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
-	ob := outside.LayoutBounds()
-	outPt := ui.Point{X: ob.X + ob.W/2, Y: ob.Y + ob.H/2}
+	pt := btn.Bounds().Center()
+	tt.Press(pt, 0)
+	tt.Release(pt)
+	if obs1Up != 1 || obs2Up != 1 {
+		t.Fatalf("enabled release counts = (%d, %d), want (1, 1)", obs1Up, obs2Up)
+	}
 
-	tt.Press(btnPt, 0)
+	tt.Press(pt, 0)
 	ancestorDis.Set(true)
-	armOutsideCheck = true
-	tt.Release(outPt)
-
-	if !prePostChecked {
-		t.Fatal("pre-Post rehover check did not execute")
-	}
-	if prePostBlocked {
-		t.Fatal("off-element release left ReleaseGuard blocked before c.Post drained")
-	}
-
-	ancestorDis.Set(false)
-	tt.Frame()
-	guard.releaseFromPtr = true
-	guard.enabledRelease = false
-	btn.Focus()
-	tt.Frame()
-	tt.KeyPress(0, key)
-	if guard.releaseFromPtr || guard.ConsumeBlocked() {
-		t.Fatal("OnKey did not synchronously clear ReleaseGuard before activation")
+	ui.Flush()
+	tt.Release(pt)
+	if obs1Up != 1 || obs2Up != 1 {
+		t.Fatalf("disabled release unexpectedly observed: (%d, %d)", obs1Up, obs2Up)
 	}
 }

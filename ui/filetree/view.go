@@ -336,7 +336,7 @@ func FileTree(st *State, o Options) ui.Element {
 		o:                    o,
 		st:                   st,
 		rowHeight:            fileTreeRowHeight(o.Density),
-		reduced:              motion.Reduced(false),
+		reduced:              motion.Reduced(),
 		winActive:            c.WindowActive(),
 		winHidden:            c.WindowHidden(),
 		alive:                true,

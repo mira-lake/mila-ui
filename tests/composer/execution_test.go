@@ -907,7 +907,7 @@ func TestExecutionPanelProviderRevealHonorsReducedMotion(t *testing.T) {
 						Models:     modelsVal(models),
 						ModelID:    func() string { rev.Get(); return active },
 						RenderLevel: func(ctx ui.Reader[*composer.ExecutionLevelContext]) {
-							red := motion.Reduced(false)
+							red := motion.Reduced()
 							ui.Effect(func() {
 								_ = ctx.Get()
 								levelRendered, levelReduced = true, red.Get()

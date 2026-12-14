@@ -72,7 +72,7 @@ func Controls(duration func() time.Duration, o Options, actions ControlOptions) 
 				}
 			}
 		}
-		blocked := mount.GuardTargetRelease(btn, nil, capture)
+		blocked := mount.GuardTargetRelease(btn, capture)
 		btn.OnClick(func() {
 			if blocked() || paintutil.DisabledNow(row, rowDis) || (disabled != nil && ui.Untrack(disabled)) {
 				return

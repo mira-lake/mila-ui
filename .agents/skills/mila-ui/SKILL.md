@@ -97,7 +97,7 @@ See [references/theme-and-tokens.md](references/theme-and-tokens.md) and the `ui
 3. Bind the window appearance with `theme.AdoptAppearance(app)`. Resolve the current scope in bindings with `theme.TokensOf().Get()` or use `theme.Style`, `theme.Color` and `theme.TextRoleStyle`.
 4. Use stable keys in keyed collections and keep input signals on the owning model. Read signals with `Get()` in reactive bindings and `Peek()` for a one-time sample in a handler. Assign updates with `Set(value)`.
 5. Keep I/O, persistence and cancellation in the host. Post asynchronous results with `Window.Update`. Check `ui.Element.Valid()` before using a retained element after a deferred boundary.
-6. Render slots run in the current UI scope. Check each renderer’s GoDoc for nil state, dismissal and availability rules. Use `motion.Reduced(local)` for the combined component, window and system motion preference.
+6. Render slots run in the current UI scope. Check each renderer’s GoDoc for nil state, dismissal and availability rules. Use `motion.Reduced()` for the combined scoped theme, window, and system motion preference.
 7. **Verify live symbols**. Look up exact Go symbols and catalog codes via [references/catalog-index.md](references/catalog-index.md) or the `cmd/mila-ui-mcp` server in a matching Mila UI checkout before writing code.
 
 ## 4. Progressive References Map
@@ -110,6 +110,7 @@ This Skill is organized in three progressive tiers so you only load what the tas
 
 | Guide | Covers |
 | --- | --- |
+| [references/five-channel-api.md](references/five-channel-api.md) | One-page 1.0 five-channel API contract: positional data, native chaining, `ui/prop`, `*State` lifecycle, scoped reduced motion |
 | [references/catalog-index.md](references/catalog-index.md) | Public packages, selected exports, Gallery codes, guide paths, and source paths |
 | [references/theme-and-tokens.md](references/theme-and-tokens.md) | Semantic tokens, three base modes, high contrast, floating materials, focus rings, and 6 IDE syntax palettes |
 | [references/patterns-overlays.md](references/patterns-overlays.md) | Dialogs, alert dialogs, drawers, popovers, floating panels, hover cards, menus, notifications |

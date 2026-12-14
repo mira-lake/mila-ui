@@ -2,7 +2,6 @@ package architecture_test
 
 import (
 	"go/ast"
-	"go/constant"
 	"go/token"
 	"maps"
 	"path"
@@ -28,7 +27,7 @@ var ambientMotionDefaults = map[string]int{
 	"ui/tableofcontents/navigation.go mountNavigation":            1,
 	"ui/working/motion.go bindPaint":                              1, // The draw callback applies the local veto.
 
-	// Scoped reduced-motion widgets consume motion.Reduced(false) via theme.WithReducedMotion.
+	// Scoped reduced-motion widgets consume 0-arg motion.Reduced() via theme.WithReducedMotion.
 	"ui/actioncluster/cluster.go mountCluster":                        1,
 	"ui/backdrop/hexagon.go Hexagon":                                  1,
 	"ui/badge/box.go mountBadgeBox":                                   1,
@@ -172,19 +171,10 @@ func countMotionDefaults(node ast.Node, f productionFile) int {
 	count := 0
 	for n := range ast.Preorder(node) {
 		call, ok := n.(*ast.CallExpr)
-		if !ok || len(call.Args) != 1 || !reducedFunction(f, call.Fun) {
+		if !ok || len(call.Args) != 0 || !reducedFunction(f, call.Fun) {
 			continue
 		}
-		arg := ast.Unparen(call.Args[0])
-		if fn, ok := arg.(*ast.FuncLit); ok && len(fn.Body.List) == 1 {
-			if ret, ok := fn.Body.List[0].(*ast.ReturnStmt); ok && len(ret.Results) == 1 {
-				arg = ret.Results[0]
-			}
-		}
-		v := gateValue(f, arg)
-		if v != nil && v.Kind() == constant.Bool && !constant.BoolVal(v) {
-			count++
-		}
+		count++
 	}
 	return count
 }
@@ -336,23 +326,21 @@ func TestComponentMotionOverrideReaders(t *testing.T) {
         ReduceMotionFunc func() bool
         ReduceMotionReader sdk.Reader[bool]
     }
+    func use(any) {}
     func mount(o Options, x Other) {
-        const off = !true
-        read := m.Reduced[bool]
-        _ = read(off)
-        _ = m.Reduced[bool](false)
-        _ = m.Reduced(func() bool { return false })
-        _ = m.Reduced(true)
-        _ = m.Reduced(o.ReduceMotion)
-        _ = m.Reduced(x.ReduceMotionFunc)
-        _ = m.Reduced(x.ReduceMotionReader.Get)
+        read := m.Reduced
+        _ = read()
+        _ = m.Reduced()
+        use(o.ReduceMotion)
+        use(x.ReduceMotionFunc)
+        use(x.ReduceMotionReader.Get)
         o.ReduceMotionFunc, o.ReduceMotionReader = nil, nil
         x.ReduceMotion = true
         _, _ = x.ReduceMotion, o.ReduceMotionFunc
     }
     `, func(t *testing.T, f productionFile) {
-		if got := motionDefaults(f); got != 3 {
-			t.Errorf("window-only readers = %d, want 3", got)
+		if got := motionDefaults(f); got != 2 {
+			t.Errorf("window-only readers = %d, want 2", got)
 		}
 		checkGateBudget(t, packageMotionOverrides([]productionFile{f}), map[string]bool{
 			"Options": true, "Options.ReduceMotionFunc": false, "Options.ReduceMotionReader": false,

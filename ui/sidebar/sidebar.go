@@ -352,7 +352,7 @@ func mountSidebar(state *State, readNodes func() []SidebarNode, o Options) ui.El
 		rows:         make(map[string]*navRow),
 		disReader:    disReader,
 		disabledSync: disSync,
-		reduced:      motion.Reduced(false),
+		reduced:      motion.Reduced(),
 		tokens:       tokens,
 	}
 	v.model = ui.NewMemo(func() *navProjection {

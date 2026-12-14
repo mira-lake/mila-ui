@@ -552,14 +552,13 @@ func TestTokensForDoesNotGuessHighContrastFromFocusRingWidth(t *testing.T) {
 }
 
 func TestTokensOfZeroAlloc(t *testing.T) {
-	ui.TakeTurn(t)
 	apps := [20]*theme.Appearance{}
 	for i := range apps {
 		apps[i] = theme.NewAppearance(theme.AppearanceOptions{})
 	}
 	bare := theme.Theme(true)
 	var bareMode theme.AppearanceMode
-	tt := ui.NewTester(func() {
+	tt := testkit.New(t, func() {
 		check := func() {
 			t.Helper()
 			tok := theme.TokensOf()
@@ -597,7 +596,7 @@ func TestTokensOfZeroAlloc(t *testing.T) {
 				t.Fatalf("raw Themed(bare) Peek allocated %v", n)
 			}
 		})
-	}, 100, 100)
+	}, testkit.WithSize(100, 100), testkit.WithoutTheme())
 	defer tt.Close()
 	tt.Frame()
 	if bareMode != theme.AppearanceDark {
@@ -1033,11 +1032,10 @@ func TestOLEDFloatingOpaqueAndStripsStaleShadow(t *testing.T) {
 }
 
 func TestFloatingMaterialPreservesCallerChrome(t *testing.T) {
-	ui.TakeTurn(t)
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack, PanelMaterial: theme.PanelTranslucent})
 	tok := app.Tokens()
 	render := func(apply func(ui.Element)) []byte {
-		tt := ui.NewTester(func() {
+		tt := testkit.New(t, func() {
 			theme.AdoptAppearance(app)
 			ui.Box().Style(s.Size(s.Fill), s.Background(s.Hex("#ffffff")), s.Padding(24)).Children(func() {
 				el := ui.Box().Style(
@@ -1049,7 +1047,7 @@ func TestFloatingMaterialPreservesCallerChrome(t *testing.T) {
 				)
 				apply(el)
 			})
-		}, 148, 108)
+		}, testkit.WithSize(148, 108), testkit.WithoutTheme())
 		defer tt.Close()
 		tt.Frame()
 		img := tt.Image()
@@ -1250,7 +1248,6 @@ func TestPaintFocusRingGeometryAndHalo(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceBlack} {
 		for _, invalid := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/invalid=%t", mode, invalid), func(t *testing.T) {
-				ui.TakeTurn(t)
 				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 				tok := app.Tokens()
 				tok.Focus.Width = 4
@@ -1259,12 +1256,12 @@ func TestPaintFocusRingGeometryAndHalo(t *testing.T) {
 				tok.Focus.Halo = s.Hex("#0080ff").Alpha(.5)
 				tok.Focus.InvalidHalo = s.Hex("#ff0000").Alpha(.5)
 				render := func(apply func(ui.Element)) []byte {
-					tt := ui.NewTester(func() {
+					tt := testkit.New(t, func() {
 						theme.AdoptAppearance(app)
 						ui.Box().Style(s.Size(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(24)).Children(func() {
 							apply(ui.Box().Style(s.Width(64), s.Height(32), s.Radius(16)))
 						})
-					}, 112, 80)
+					}, testkit.WithSize(112, 80), testkit.WithoutTheme())
 					defer tt.Close()
 					tt.Frame()
 					img := tt.Image()
@@ -1299,14 +1296,13 @@ func TestPaintFocusRingGeometryAndHalo(t *testing.T) {
 }
 
 func TestInteractiveAndFocusRingCoexistence(t *testing.T) {
-	ui.TakeTurn(t)
 	renderRow := func(mode theme.AppearanceMode, selected, hovered, pressed, focused bool, ringOffset float32) []byte {
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 		tok := app.Tokens()
 		if ringOffset >= 0 {
 			tok.Focus.Offset = ringOffset
 		}
-		tt := ui.NewTester(func() {
+		tt := testkit.New(t, func() {
 			theme.AdoptAppearance(app)
 			ui.Box().Style(s.Size(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(20)).Children(func() {
 				row := ui.Box().Style(
@@ -1325,7 +1321,7 @@ func TestInteractiveAndFocusRingCoexistence(t *testing.T) {
 					})
 				}
 			})
-		}, 200, 80)
+		}, testkit.WithSize(200, 80), testkit.WithoutTheme())
 		defer tt.Close()
 		tt.Frame()
 		img := tt.Image()
@@ -1413,11 +1409,10 @@ func TestInteractiveMarkFollowsRowDirection(t *testing.T) {
 
 func checkInteractiveMark(t *testing.T, app *theme.Appearance, window, dir ui.Direction, scope string) {
 	t.Helper()
-	ui.TakeTurn(t)
 	tok := app.Tokens()
 	var markDir ui.Direction
 	var rowEl ui.Element
-	tt := ui.NewTester(func() {
+	tt := testkit.New(t, func() {
 		c := ui.Current()
 		theme.AdoptAppearance(app)
 		host := ui.Column().Style(s.Size(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(20))
@@ -1453,7 +1448,7 @@ func checkInteractiveMark(t *testing.T, app *theme.Appearance, window, dir ui.Di
 				ui.Text("Content")
 			})
 		})
-	}, 200, 80)
+	}, testkit.WithSize(200, 80), testkit.WithoutTheme())
 	defer tt.Close()
 	tt.SetDirection(window)
 	row, okRow := tt.Find("Row")

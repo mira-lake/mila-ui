@@ -643,7 +643,7 @@ func buildPopupInternal(
 		}
 		return o.Footer()
 	}
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	var capturedSource overlay.SubmenuSource[MenuGroup]
 	if m.Trigger.Valid() {

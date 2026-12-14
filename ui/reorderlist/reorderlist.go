@@ -325,7 +325,7 @@ func renderList(state *State, o Options, buildSource func(*State) listSnapshot, 
 	}
 	st.ensureSignals()
 
-	baseReduced := motion.Reduced(false)
+	baseReduced := motion.Reduced()
 	bounded := o.bounded()
 
 	ctrl := &listController{

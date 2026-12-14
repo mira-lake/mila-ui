@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -92,7 +93,6 @@ func TestDefaultAccent(t *testing.T) {
 }
 
 func TestTransparentOverlayContracts(t *testing.T) {
-	ui.TakeTurn(t)
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
@@ -106,13 +106,13 @@ func TestTransparentOverlayContracts(t *testing.T) {
 			}
 
 			var gotOverlay s.Color
-			tt := ui.NewTesterWith(func() {
+			tt := testkit.New(t, func() {
 				theme.AdoptAppearance(app)
 				tok := theme.TokensOf()
 				ui.Box().Style(s.Size(10)).Draw(func(_ *ui.Painter, _ ui.Rect) {
 					gotOverlay = tok.Peek().Surface.Overlay
 				})
-			}, 80, 60, ui.TesterOptions{Preferences: ui.Preferences{ReduceTransparency: true}})
+			}, testkit.WithSize(80, 60), testkit.WithoutTheme(), testkit.WithPreferences(ui.Preferences{ReduceTransparency: true}))
 			tt.Frame()
 			tt.Close()
 

@@ -80,7 +80,7 @@ func renderDisclosureRow(surface SectionSurface, nested bool, expanded *ui.Signa
 	if openSig == nil {
 		openSig = ui.NewSignal(false)
 	}
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	root := ui.Column().DimDisabled(false).Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(0))
 	tokens := paintutil.ObserveTheme(root)
@@ -416,7 +416,7 @@ func renderDisclosureTrigger(dl disclosureLayout, openSig *ui.Signal[bool]) (ui.
 		p.Fill(ui.Rect{X: x, Y: r.Y + insetY, W: 1.5, H: h}, paintutil.Color(p.Theme(), tok.Border.Control), 0.75)
 	})
 
-	blocked := mount.GuardSelfRelease(trigger, nil)
+	blocked := mount.GuardSelfRelease(trigger)
 	trigger.OnClick(func() {
 		if blocked() {
 			return

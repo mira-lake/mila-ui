@@ -241,14 +241,13 @@ func TestAdoptAndWithTokensNilSafe(t *testing.T) {
 }
 
 func TestScopeRegistryReleasesClosedWindows(t *testing.T) {
-	ui.TakeTurn(t)
 	baseline := theme.ActiveScopeCount()
 
 	// Repeatedly open and close unadopted windows calling TokensOf, AdoptTokens(nil),
 	// and WithTokens (both root-lived and dynamically unmounted).
 	for range 12 {
 		// 1. Read-only TokensOf / Style / Color / TextRoleStyle must NEVER register a window.
-		ttRead := ui.NewTester(func() {
+		ttRead := testkit.New(t, func() {
 			tok := theme.TokensOf()
 			ui.Box().Style(
 				s.Size(20),
@@ -258,7 +257,7 @@ func TestScopeRegistryReleasesClosedWindows(t *testing.T) {
 				ui.Text("hello").Style(theme.TextRoleStyle(theme.TextBody))
 			})
 			_ = tok
-		}, 80, 60)
+		}, testkit.WithSize(80, 60), testkit.WithoutTheme())
 		ttRead.Frame()
 		if got := theme.ActiveScopeCount(); got != baseline {
 			ttRead.Close()
@@ -267,10 +266,10 @@ func TestScopeRegistryReleasesClosedWindows(t *testing.T) {
 		ttRead.Close()
 
 		// 2. AdoptTokens(nil) on an unadopted window must NEVER register a window.
-		ttNil := ui.NewTester(func() {
+		ttNil := testkit.New(t, func() {
 			theme.AdoptTokens(nil)
 			ui.Box().Style(s.Size(20))
-		}, 80, 60)
+		}, testkit.WithSize(80, 60), testkit.WithoutTheme())
 		ttNil.Frame()
 		if got := theme.ActiveScopeCount(); got != baseline {
 			ttNil.Close()
@@ -281,13 +280,13 @@ func TestScopeRegistryReleasesClosedWindows(t *testing.T) {
 		// 3. Unadopted window with WithTokens must clean up when the subtree unmounts or closes.
 		showScoped := ui.NewSignal(true)
 		subSig := ui.NewSignal(theme.Resolve(theme.AppearanceBlack, false))
-		ttScoped := ui.NewTester(func() {
+		ttScoped := testkit.New(t, func() {
 			ui.Show(showScoped, func() {
 				theme.WithTokens(subSig, func() {
 					ui.Box().Style(s.Size(20), theme.Style(func(cur *theme.Tokens) s.Attr { return cur.Recipes.Panel }))
 				})
 			})
-		}, 80, 60)
+		}, testkit.WithSize(80, 60), testkit.WithoutTheme())
 		ttScoped.Frame()
 		if got := theme.ActiveScopeCount(); got != baseline+1 {
 			ttScoped.Close()
@@ -304,13 +303,13 @@ func TestScopeRegistryReleasesClosedWindows(t *testing.T) {
 		// 4. Adopted window cleared via AdoptTokens(nil) must release its registry entry immediately.
 		clearRoot := ui.NewSignal(false)
 		modeSig := ui.NewSignal(theme.AppearanceDark)
-		ttAdopted := ui.NewTester(func() {
+		ttAdopted := testkit.New(t, func() {
 			theme.Adopt(modeSig)
 			ui.Show(clearRoot, func() {
 				theme.AdoptTokens(nil)
 			})
 			ui.Box().Style(s.Size(20), s.Background(theme.Color(func(cur *theme.Tokens) s.Color { return cur.Surface.Canvas })))
-		}, 80, 60)
+		}, testkit.WithSize(80, 60), testkit.WithoutTheme())
 		ttAdopted.Frame()
 		if got := theme.ActiveScopeCount(); got != baseline+1 {
 			ttAdopted.Close()

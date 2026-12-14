@@ -356,7 +356,7 @@ func mountEditor(
 	c := ui.Current()
 	winSize := c.Size()
 	winHidden := c.WindowHidden()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	initConds := readers.UntrackValue(readConds)
 	initFields := readers.UntrackValue(readFields)
@@ -717,7 +717,7 @@ func mountEditor(
 				add.HasPopup(ui.PopupMenu).Expanded(env.openSig.Get)
 				env.addSlot.Bind(add)
 
-				addBlocked := mount.GuardTargetRelease(add, nil, func() func() bool {
+				addBlocked := mount.GuardTargetRelease(add, func() func() bool {
 					stamp := env.captureSource()
 					return func() bool { return env.sourceMatches(stamp) }
 				})
@@ -792,7 +792,7 @@ func mountEditor(
 					}
 				})
 
-				clearBlocked := mount.GuardTargetRelease(clearBtn, nil, func() func() bool { return env.captureConditions() })
+				clearBlocked := mount.GuardTargetRelease(clearBtn, func() func() bool { return env.captureConditions() })
 				clearBtn.OnClick(func() {
 					if clearBlocked() || env.isDisabledNow() || !env.canChange() {
 						return

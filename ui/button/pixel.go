@@ -50,7 +50,7 @@ func PixelButton[S ui.StringValue](label S, o PixelButtonOptions) ui.Element {
 
 func mountPixelButton(label textLabel, o PixelButtonOptions) ui.Element {
 	readLabel, labelDyn, initLabel := label.read, label.live, label.initial
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	b := ui.ButtonBase()
 	styleButtonInternal(b, o.Style, styleInternalOpts{
@@ -126,7 +126,7 @@ func SummaryField[B ui.BoolValue](target ui.Element, running B) {
 	} else if initial {
 		busy = prop.True
 	}
-	mountPixelField(target, Style{}, busy, motion.Reduced(false), true, PixelRipple, false)
+	mountPixelField(target, Style{}, busy, motion.Reduced(), true, PixelRipple, false)
 }
 
 func mountPixelField(b ui.Element, style Style, busy prop.Bool, reduced ui.Reader[bool], summary bool, motionKind PixelMotion, activeInput bool) {

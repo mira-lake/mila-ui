@@ -322,7 +322,7 @@ func FadePreview(e ui.Element, reveal func() uint64) {
 
 func mountFadePreview(e ui.Element, opacity *ui.Animated, reveal func() uint64) {
 	c := ui.Current()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 	inView := e.InView(ui.InViewOptions{})

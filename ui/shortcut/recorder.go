@@ -510,7 +510,7 @@ func Recorder(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) 
 		alive:               true,
 		winHidden:           c.WindowHidden(),
 		winActive:           c.WindowActive(),
-		reduced:             motion.Reduced(false),
+		reduced:             motion.Reduced(),
 		readLabel:           readLabel,
 		readPlaceholder:     readPlaceholder,
 		readRecordingPrompt: readRecordingPrompt,

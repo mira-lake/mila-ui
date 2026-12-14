@@ -56,7 +56,7 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 
 	winHidden := c.WindowHidden()
 	inView := root.InView(ui.InViewOptions{})
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	rtl := mount.WatchRTL(c, root)
 
 	var core comparecore.WipeState

@@ -160,7 +160,7 @@ func bind(g *gate, state *State, value *ui.Signal[string], open *ui.Signal[bool]
 	if value != nil {
 		state.hasSyncedValue = false
 	}
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	h := &binding{
 		c:       c,
 		state:   state,

@@ -118,7 +118,7 @@ func (d *projectNavigationForm) reset() {
 func (d *projectNavigationForm) render(compact bool) {
 	c := ui.Current()
 	d.localize(c.Locale())
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	// Keep accepted receipts independent of the row. A folded or retired row
 	// loses its success face, but it must never restore an archived object.
 	ui.Watch(func() bool {

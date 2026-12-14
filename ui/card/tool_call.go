@@ -292,7 +292,7 @@ func ToolCall(expanded *ui.Signal[bool], o ToolCallOptions) ui.Element {
 		showingDetail = expanded
 	}
 
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	root := ui.Column().Style(
 		s.Width(s.Fill),

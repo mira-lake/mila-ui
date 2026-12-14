@@ -466,7 +466,7 @@ func newPanelReveal(host ui.Element, readOpen func() bool, initOpen bool, cfg pa
 	edge := normalizePanelEdge(o.Edge)
 	maxBlur := panelBlurSigma(o.Blur, o.DisableBlur)
 
-	reduced := Reduced(false)
+	reduced := Reduced()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 

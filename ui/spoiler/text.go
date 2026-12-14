@@ -102,7 +102,7 @@ func mountText(state *State, readValue func() string, initValue string, o Option
 
 	variant := normalizeVariant(o.Variant)
 	width := uimath.FinitePositiveOr(o.Width, 240)
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	idlePace := motion.PaceOf(motion.CadenceAmbient)
 	winActive := c.WindowActive()
 	winHidden := c.WindowHidden()

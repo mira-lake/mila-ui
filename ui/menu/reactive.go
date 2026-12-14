@@ -117,6 +117,11 @@ func observeMenuTarget(el ui.Element, trackDisabled bool) menuHost {
 	if !ok {
 		return menuHost{host: el, tokens: tokens}
 	}
+	ui.OnCleanup(func() {
+		if probe.Valid() {
+			probe.Remove()
+		}
+	})
 	return menuHost{
 		host:      el,
 		tokens:    tokens,

@@ -375,7 +375,7 @@ func CachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.Elemen
 			},
 		})
 		trigProbe := paintutil.DisabledProbe(parts.Trigger)
-		blocked := mount.GuardSelfRelease(parts.Trigger, nil)
+		blocked := mount.GuardSelfRelease(parts.Trigger)
 		readers.WatchBool(open.Get, func(v, _ bool) {
 			if v && (hidden.Peek() || paintutil.DisabledNow(root, disProbe) || paintutil.DisabledNow(parts.Trigger, trigProbe) || blocked()) {
 				state.MenuOpen = false

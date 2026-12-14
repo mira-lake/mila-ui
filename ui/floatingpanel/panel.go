@@ -180,7 +180,7 @@ func buildPanel(state *State, o PanelOptions, body, footer func(), text *textPan
 	ownerInViewMargin := owner.InView(ui.InViewOptions{
 		Margin: s.Edges{Right: shrinkGraceMargin, Bottom: shrinkGraceMargin},
 	})
-	reducedMemo := motion.Reduced(false)
+	reducedMemo := motion.Reduced()
 	ownerDisabledNow := func() bool {
 		return paintutil.DisabledNow(owner, syncProbe)
 	}

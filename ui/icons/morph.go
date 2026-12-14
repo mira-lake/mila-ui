@@ -230,7 +230,7 @@ func mountMorph(variant MorphVariant, readActive func() bool, initActive bool, o
 		return box
 	}
 
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	pace := motion.PaceOf(motion.CadenceInteractive)
 	inView := box.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()

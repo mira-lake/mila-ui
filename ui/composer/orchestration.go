@@ -570,7 +570,7 @@ func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, nar
 				if narrow {
 					cancelBtn.Tooltip(i18n.Text("composerOrchCancelBtn", nil))
 				}
-				cancelBlocked := mount.GuardTargetRelease(cancelBtn, nil, func() func() bool {
+				cancelBlocked := mount.GuardTargetRelease(cancelBtn, func() func() bool {
 					checkedID := state.CheckedOutBlockID()
 					return func() bool {
 						return state.canInteract != nil && state.canInteract() && checkedID != "" && state.CheckedOutBlockID() == checkedID
@@ -591,7 +591,7 @@ func renderCheckoutBanner(state *State, o resolvedOptions, tok theme.Tokens, nar
 				if narrow {
 					saveBtn.Tooltip(saveFullTip)
 				}
-				saveBlocked := mount.GuardTargetRelease(saveBtn, nil, func() func() bool {
+				saveBlocked := mount.GuardTargetRelease(saveBtn, func() func() bool {
 					checkedID := state.CheckedOutBlockID()
 					return func() bool {
 						return state.canInteract != nil && state.canInteract() && checkedID != "" && state.CheckedOutBlockID() == checkedID

@@ -2185,26 +2185,20 @@ func goodChildButton() ui.Element {
 
 	t.Run(ruleDefensiveTower, func(t *testing.T) {
 		checkDualTrack(t, "ui/sample/sample.go", ruleDefensiveTower, `
-import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-)
-func check(el ui.Element) {
-	_ = paintutil.NewHostProbe(false, nil, nil)
-	_ = mount.GuardPress(el, nil, nil, nil)
+func NewHostProbe() int { return 0 }
+func GuardPress() int { return 0 }
+func check() {
+	_ = NewHostProbe()
+	_ = GuardPress()
 	ownerGen := 1
 	_ = ownerGen
 }
-`, 4)
+`, 6)
 		// Destructive confirmation hold file is allowlisted for GuardPress/GuardRelease.
 		checkDualTrack(t, "ui/button/hold.go", ruleDefensiveTower, `
-import (
-	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-)
-func check(el ui.Element) {
-	_ = mount.GuardPress(el, nil, nil, nil)
+func GuardPress() int { return 0 }
+func check() {
+	_ = GuardPress()
 }
 `, 0)
 	})

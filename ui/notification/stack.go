@@ -316,7 +316,7 @@ func NotificationViewport(st *State, o NotificationViewportOptions) ui.Element {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	winSize := c.Size()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	margin := sanitizeInsets(o.Margin)
 
 	vp := &viewportController{

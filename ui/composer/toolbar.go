@@ -282,7 +282,7 @@ func renderPlanModePill(state *State, o resolvedOptions, tok theme.Tokens, palet
 	b.Style(s.Hover(s.Background(palette.plan.SurfaceHover)), s.Pressed(s.Background(palette.plan.SurfacePressed)))
 	b.Style(s.Background(bg)).Style(s.BorderWidth(1), s.BorderColor(palette.plan.Border)).Style(s.TextColor(palette.plan.Text))
 	oledToneControl(tok, b, palette.plan)
-	blocked := mount.GuardTargetRelease(b, nil, func() func() bool {
+	blocked := mount.GuardTargetRelease(b, func() func() bool {
 		wasPlan := state.PlanMode
 		return func() bool {
 			return state.canInteract != nil && state.canInteract() && state.PlanMode == wasPlan

@@ -311,7 +311,7 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, i
 	wholeSpec := ui.Animation{Duration: dur, Ease: EaseOutExpo}
 
 	readKey, keyDyn, initKey := replayKeySource(o.Key)
-	reduced := Reduced(false)
+	reduced := Reduced()
 	winActive := c.WindowActive()
 	winHidden := c.WindowHidden()
 

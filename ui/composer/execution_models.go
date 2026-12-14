@@ -444,7 +444,7 @@ func renderExecutionModelList(
 					row.Style(ui.LiveOpacity(0.55))
 				} else {
 					row.Style(style.Cursor(style.CursorPointer))
-					rowBlocked := mount.GuardTargetRelease(row, nil, func() func() bool {
+					rowBlocked := mount.GuardTargetRelease(row, func() func() bool {
 						return func() bool {
 							if !eb.guard() {
 								return false
@@ -543,7 +543,7 @@ func renderExecutionModelList(
 						eb.fireFavorite(id)
 						state.Refresh()
 					}
-					starBlocked := mount.GuardTargetRelease(starBtn, nil, func() func() bool {
+					starBlocked := mount.GuardTargetRelease(starBtn, func() func() bool {
 						return func() bool {
 							if !eb.guard() {
 								return false

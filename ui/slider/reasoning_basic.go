@@ -60,7 +60,7 @@ func mountBasicReasoningSlider(selected *ui.Signal[string], source readers.List[
 	if selSig == nil {
 		selSig = ui.NewSignal("").OwnedWrite()
 	}
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	pace := motion.PaceOf(motion.CadenceAmbient)
 
 	root := ui.Column().Style(

@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/diffspans"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -97,7 +98,7 @@ func TestBatchedMarkerPlacerMatchesSelectionGeometry(t *testing.T) {
 				font = winCtx.Theme().Font
 			}
 			attr := paragraphAttr(font, tok.Typography.Body, 1.7)
-			spans, markers := buildDiffSpans(cmp, Combined, tok)
+			spans, markers := diffspans.BuildSpans(cmp.coreSegs, toDiffSpansDisplay(Combined), tok, s.Attr{})
 			if len(markers) == 0 {
 				t.Fatal("expected markers")
 			}
@@ -118,10 +119,10 @@ func TestBatchedMarkerPlacerMatchesSelectionGeometry(t *testing.T) {
 			}
 
 			for i, m := range markers {
-				rects := layout.Selection(m.startRune, m.endRune)
+				rects := layout.Selection(m.StartRune, m.EndRune)
 				if len(rects) == 0 {
 					if placed[i].Bounds.W != 0 || placed[i].Bounds.H != 0 {
-						t.Fatalf("marker %d (%q): placed=%+v, Selection empty", i, m.label, placed[i].Bounds)
+						t.Fatalf("marker %d (%q): placed=%+v, Selection empty", i, m.Label, placed[i].Bounds)
 					}
 					continue
 				}
@@ -140,7 +141,7 @@ func TestBatchedMarkerPlacerMatchesSelectionGeometry(t *testing.T) {
 				if math.Abs(float64(gotRelX-x0)) > 0.5 || math.Abs(float64(gotRelY-y0)) > 0.5 ||
 					math.Abs(float64(got.W-wantW)) > 0.5 || math.Abs(float64(got.H-wantH)) > 0.5 {
 					t.Fatalf("marker %d (%q): placed rel=(%.2f,%.2f,%.2f,%.2f) != Selection=(%.2f,%.2f,%.2f,%.2f)",
-						i, m.label, gotRelX, gotRelY, got.W, got.H, x0, y0, wantW, wantH)
+						i, m.Label, gotRelX, gotRelY, got.W, got.H, x0, y0, wantW, wantH)
 				}
 			}
 		})

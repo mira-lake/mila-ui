@@ -535,7 +535,7 @@ func bindGuardedPanelAction(el ui.Element, busy func() bool, identity func() str
 	readers.WatchString(readID, func(_, _ string) {
 		opGen++
 	})
-	blocked := mount.GuardTargetRelease(el, nil, func() func() bool {
+	blocked := mount.GuardTargetRelease(el, func() func() bool {
 		ui.Flush()
 		if hidden.Peek() || (busy != nil && ui.Untrack(busy)) {
 			return func() bool { return false }

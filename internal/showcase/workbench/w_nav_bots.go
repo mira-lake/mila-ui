@@ -7,7 +7,6 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -128,7 +127,7 @@ func botButtonInk(tok ui.Reader[*theme.Tokens]) style.Attr {
 
 func botChevron(collapsed ui.Reader[bool], reduced bool) ui.Element {
 	c := ui.Current()
-	still := motion.Reduced(reduced)
+	still := reducedReader(reduced)
 	angle := ui.NewAnimated(0, ui.Animation{Duration: theme.DurationNormal})
 	first := true
 	ui.WatchFunc(func() *[2]bool { return &[2]bool{collapsed.Get(), still.Get()} }, func(v, _ *[2]bool) {

@@ -4,6 +4,7 @@ import (
 	"strings"
 	"testing"
 
+	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -32,23 +33,29 @@ func TestProseReleasesMarkerBoxesOnDiscard(t *testing.T) {
 	var p *rangeLayout
 	tt := ui.NewTester(func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
-		v := documentView{Options: Options{Text: source}, state: &state}
-		p = v.prose(theme.Style(v.readingStyle))
+		v := documentView{
+			readText: func() string { return source },
+			state:    &state,
+			tokens:   theme.TokensOf(),
+		}
+		p = v.prose(theme.Style(func(tok *theme.Tokens) st.Attr {
+			return readingStyleAttr(v.FontSize, v.LineHeight, tok)
+		}))
 	}, 640, 480)
 	defer tt.Close()
-	if len(p.boxes) < count || len(p.boxes) != len(p.markers) {
-		t.Fatalf("expected a large active diff, got %d boxes", len(p.boxes))
+	if len(p.markers) < count {
+		t.Fatalf("expected a large active diff, got %d markers", len(p.markers))
 	}
-	first := &p.boxes[0]
+	first := p.markers[0]
 	p.layer.Relayout()
 	tt.Frame()
-	if &p.boxes[0] != first {
+	if len(p.markers) == 0 || p.markers[0] != first {
 		t.Error("active diff reallocated its marker boxes")
 	}
 	state.Discard()
 	tt.Frame()
-	if p.boxes != nil || p.markers != nil || !p.layer.Valid() {
-		t.Errorf("discarded diff retained %d box slots and %d markers, layer valid=%v", cap(p.boxes), len(p.markers), p.layer.Valid())
+	if p.markers != nil || !p.layer.Valid() {
+		t.Errorf("discarded diff retained %d markers, layer valid=%v", len(p.markers), p.layer.Valid())
 	}
 	if len(tt.Untracked())+len(tt.StaticEffects())+len(tt.OwnedWrites())+len(tt.StoreWrites()) != 0 {
 		t.Fatalf("reactivity issues: %v %v %v %v", tt.Untracked(), tt.StaticEffects(), tt.OwnedWrites(), tt.StoreWrites())

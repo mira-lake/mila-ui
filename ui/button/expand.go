@@ -34,7 +34,7 @@ func mountExpandingIconButton(label textLabel, icon *ui.SVG, style Style) ui.Ele
 	c := ui.Current()
 	readLabel, labelDyn, initLabel := label.read, label.live, label.initial
 	style.IconOnly = true
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	b := ui.ButtonBase()
 	tokens := paintutil.ObserveTheme(b)

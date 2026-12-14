@@ -178,7 +178,7 @@ var recorderExpandAnim = ui.Animation{
 // ancestor; configure reduced motion via theme.WithReducedMotion or motion.Adopt.
 func Recorder(o Options) ui.Element {
 	c := ui.Current()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	if o.Expansion == InPlace {
 		return inPlaceRecorder(c, o, reduced)
 	}

@@ -909,10 +909,14 @@ func readBoolOpt(fallback bool, r ui.Reader[bool]) bool {
 
 func reduceBoolReader(static bool, r ui.Reader[bool]) ui.Reader[bool] {
 	if static {
-		return motion.Reduced(true)
+		return readers.Pair[bool]{Read: readers.True, Sample: readers.True}
 	}
+	base := motion.Reduced()
 	if !readers.IsNil(r) {
-		return motion.Reduced(r.Get)
+		return readers.Pair[bool]{
+			Read:   func() bool { return r.Get() || base.Get() },
+			Sample: func() bool { return r.Peek() || base.Peek() },
+		}
 	}
-	return motion.Reduced(false)
+	return base
 }

@@ -29,7 +29,7 @@ func ApplyRowMotion[T any, K comparable, V ui.BoolValue](list *ui.ListElement[T,
 	if list == nil {
 		return nil
 	}
-	reduced := Reduced(reduce)
+	reduced := reducedReader(readers.Bool(reduce))
 	if reduced != &alwaysReduced {
 		watchRowMotion(reduced, list.Valid, func(a ui.Animation) { list.MoveAnimation(a) })
 	}

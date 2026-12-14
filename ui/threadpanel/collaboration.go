@@ -117,7 +117,7 @@ func CollaborationPanel(state *CollaborationState, data *ui.Signal[*Collaboratio
 		panic("threadpanel: CollaborationPanel requires a non-nil *CollaborationState")
 	}
 	c := ui.Current()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	state.ensureDefaults()
 	prefs := o.Prefs
 	if prefs == nil {

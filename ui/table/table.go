@@ -187,7 +187,7 @@ func mountTable(columns []ui.TableColumn, o Options, build func(*tablePresentati
 	p := prepareTable(columns, o)
 	p.context = ui.Current()
 	p.clock.createdAt = p.context.Now()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	p.clock.reduced = reduced
 	p.tokens = theme.TokensOf()
 	v := build(p)

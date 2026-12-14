@@ -159,7 +159,7 @@ func styleButtonInternal(b ui.Element, o Style, cfg styleInternalOpts) ui.Elemen
 	}
 	reduced := cfg.reduced
 	if readers.IsNil(reduced) {
-		reduced = motion.Reduced(false)
+		reduced = motion.Reduced()
 	}
 
 	if !cfg.skipFocusRing {

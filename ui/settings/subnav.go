@@ -404,7 +404,7 @@ func renderDefaultSubNav(c *ui.Context, m *subNavMount) {
 		m.verticalMemo = ui.NewMemo(func() bool { return m.effectiveWidthMemo.Get() >= bp })
 	}
 	m.direction = mount.WatchDirection(c, m.root)
-	m.reduced = motion.Reduced(false)
+	m.reduced = motion.Reduced()
 	m.rootInView = m.root.InView(ui.InViewOptions{})
 	m.winHidden = c.WindowHidden()
 	m.winActive = c.WindowActive()
@@ -1385,7 +1385,7 @@ func bindSubNavTabOverlay(
 		}
 	})
 
-	blocked := mount.GuardSelfRelease(tab, nil)
+	blocked := mount.GuardSelfRelease(tab)
 	tab.OnClick(func() {
 		if blocked() {
 			return

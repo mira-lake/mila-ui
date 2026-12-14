@@ -23,7 +23,7 @@ type preview struct {
 func (m *message) composite(custom func()) {
 	c := ui.Current()
 	hidden, active := c.WindowHidden(), c.WindowActive()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4)).Role(ui.RoleGroup)
 	disabled := paintutil.EffectiveDisabled(root)
 	visible := root.InView(ui.InViewOptions{})

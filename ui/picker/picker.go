@@ -209,7 +209,7 @@ func resolveSelectOpts(o SelectOptions) resolvedSelectOpts {
 		loading:           o.Loading,
 		errText:           o.Error,
 		readMissing:       mapOpt(o.MissingLabels),
-		reduced:           motion.Reduced(false),
+		reduced:           motion.Reduced(),
 		onChange:          o.OnChange,
 	}
 }

@@ -63,7 +63,7 @@ func mountCopyButton(
 	o CopyButtonOptions,
 ) ui.Element {
 	style := o.Style
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	b := ui.ButtonBase()
 	tokens := paintutil.ObserveTheme(b)

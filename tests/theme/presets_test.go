@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -119,19 +120,18 @@ func TestAccentStatesAcrossPalettes(t *testing.T) {
 }
 
 func TestPanelMaterialsAndTint(t *testing.T) {
-	ui.TakeTurn(t)
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		for _, reduce := range []bool{false, true} {
 			for _, material := range []theme.PanelMaterial{theme.PanelSolid, theme.PanelTranslucent} {
 				app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode, PanelMaterial: material, Tint: theme.TintPercent(0)})
 				var got *theme.Tokens
-				tt := ui.NewTesterWith(func() {
+				tt := testkit.New(t, func() {
 					theme.AdoptAppearance(app)
 					tok := theme.TokensOf()
 					ui.Box().Style(s.Size(10)).Draw(func(_ *ui.Painter, _ ui.Rect) {
 						got = tok.Peek()
 					})
-				}, 100, 100, ui.TesterOptions{Preferences: ui.Preferences{ReduceTransparency: reduce}})
+				}, testkit.WithSize(100, 100), testkit.WithoutTheme(), testkit.WithPreferences(ui.Preferences{ReduceTransparency: reduce}))
 				tt.Frame()
 				tt.Close()
 				opaque := reduce || material == theme.PanelSolid || mode == theme.AppearanceBlack

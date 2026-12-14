@@ -112,7 +112,7 @@ func mountMarkdownReader(state *State, readSource func() string, sourceDyn bool,
 	width := readerWidth(root)
 	dirReader := mount.WatchDirection(c, root)
 	inView := root.InView(ui.InViewOptions{})
-	reducedMotion := motion.Reduced(false)
+	reducedMotion := motion.Reduced()
 
 	var (
 		activeKeyID uint64

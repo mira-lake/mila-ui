@@ -190,7 +190,7 @@ func Gauge[V ui.FloatValue](value V, o Options) ui.Element {
 func mountGauge(readValue func() float64, valDyn bool, initValue float64, o Options) ui.Element {
 	c := ui.Current()
 	tokens := themepkg.TokensOf()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	interactivePace := motion.PaceOf(motion.CadenceInteractive)
 	size := resolveGaugeSize(o.Size)
 

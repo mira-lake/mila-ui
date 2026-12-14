@@ -50,7 +50,7 @@ func renderStoryProse(key string, text narrativeText, at int64, pos *storyClock)
 }
 
 func storyRowEnterTransition(row ui.Element, fresh bool) {
-	if fresh && !motion.Reduced(false).Peek() {
+	if fresh && !motion.Reduced().Peek() {
 		row.Style(s.Enter(s.Y(-4), s.Opacity(.18), s.Collapse(true)), ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: 150 * time.Millisecond}}))
 	}
 }

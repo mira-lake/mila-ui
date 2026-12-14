@@ -81,7 +81,7 @@ type railViewport struct {
 
 func mountRail(st *State, src entrySource, o Options, suppressPreview ui.Reader[bool], dismiss func()) ui.Element {
 	c := ui.Current()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	// Available rows must be visible even when ActiveID awaits an Async.
 	initial := readers.UntrackValue(src.readView)
 	rows := ui.NewSignal(snapshotView(nil, &initial)).OwnedWrite()

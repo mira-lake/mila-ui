@@ -70,7 +70,7 @@ func overviewFindCollaborator(collaborators []OverviewCollaborator, ref string) 
 func renderOverviewCollaboration(state *OverviewState, peekData func() OverviewData, prepGen *ui.Signal[uint64], o OverviewOptions) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	title := i18n.Live(c, "threadPanelOverviewCollaboration")
 	searchOpen := ui.NewMemo(func() bool {
 		state.changes()

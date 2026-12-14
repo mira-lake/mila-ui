@@ -49,7 +49,7 @@ func (t *disabledTracker) now() bool {
 func allowAction[T comparable](b ui.Element, dis *disabledTracker, owner func() T) func() bool {
 	hidden := ui.Current().WindowHidden()
 	sentinel := paintutil.DisabledProbe(b)
-	blocked := mount.GuardTargetRelease(b, nil, func() func() bool {
+	blocked := mount.GuardTargetRelease(b, func() func() bool {
 		atPress := owner()
 		var atGen uint64
 		if dis != nil {

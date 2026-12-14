@@ -1,28 +1,28 @@
 package textdiff
 
 import (
-	"fmt"
 	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/diffspans"
 )
 
 func TestMarkerCollectionKeys(t *testing.T) {
 	body := strings.Repeat("change\n\x00", 128)
-	keys := []diffMarkerSpec{
-		{0, ui.RoleDeletion, body, 0, len(body)},
-		{1, ui.RoleDeletion, body, 0, len(body)},
-		{0, ui.RoleInsertion, body, 0, len(body)},
-		{0, ui.RoleDeletion, body, 1, len(body) + 1},
-		{0, ui.RoleDeletion, strings.Repeat("x", len(body)), 0, len(body)},
+	markers := []diffspans.Marker{
+		{ID: 0, Role: ui.RoleDeletion, Label: body, StartRune: 0, EndRune: len(body)},
+		{ID: 1, Role: ui.RoleDeletion, Label: body, StartRune: 0, EndRune: len(body)},
+		{ID: 0, Role: ui.RoleInsertion, Label: body, StartRune: 0, EndRune: len(body)},
+		{ID: 0, Role: ui.RoleDeletion, Label: body, StartRune: 1, EndRune: len(body) + 1},
+		{ID: 0, Role: ui.RoleDeletion, Label: strings.Repeat("x", len(body)), StartRune: 0, EndRune: len(body)},
 	}
 	valid := regexp.MustCompile(`^textdiff-marker-h-[0-9a-f]{16}$`)
 	seen := make(map[string]bool)
-	for _, k := range keys {
-		got := fmt.Sprint(k)
-		if !valid.MatchString(got) || seen[got] || got != fmt.Sprint(k) {
+	for _, m := range markers {
+		got := markerKey(m)
+		if !valid.MatchString(got) || seen[got] || got != markerKey(m) {
 			t.Errorf("invalid or repeated marker key %q", got)
 		}
 		seen[got] = true

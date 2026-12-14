@@ -51,7 +51,7 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 		format = chartcore.FormatValue
 	}
 	s.updates.init()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	tokens := theme.TokensOf()
 
 	return chartRoot(func(effDisabled ui.Reader[bool]) {

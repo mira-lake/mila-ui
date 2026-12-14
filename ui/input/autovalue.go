@@ -156,7 +156,7 @@ func AutoValue(value *ui.Signal[string], o AutoValueOptions) ui.Element {
 		o:            o,
 		value:        value,
 		alive:        true,
-		reduced:      motion.Reduced(false),
+		reduced:      motion.Reduced(),
 		tokens:       paintutil.ObserveTheme(root),
 		disabled:     paintutil.EffectiveDisabled(root),
 		readOnly:     propBoolReader(o.ReadOnly),

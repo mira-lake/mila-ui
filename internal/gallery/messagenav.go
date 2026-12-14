@@ -68,7 +68,7 @@ func (d *messageNavDemo) render(_ float32, variant int) {
 	}
 	var origin, viewport ui.Element
 	anchors := make([]ui.Element, len(blocks))
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	includeHistory := func() bool { return d.prefs.Get().IncludeReverted }
 	var settled bool
 	var lastY, destination float32

@@ -29,7 +29,7 @@ func sentCall(state *State, o Options) ui.Element {
 	c := ui.Current()
 	readObs := cardObservation(o.Observation)
 	labelsMemo := cardLabels(c, o.Labels)
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	alive := true
 	root := ui.Box().Style(

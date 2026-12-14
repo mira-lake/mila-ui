@@ -140,7 +140,7 @@ func Bar[V ui.ListValue[Action]](count *ui.Signal[int], actions V, o Options) ui
 
 func mountBar(count *ui.Signal[int], list readers.List[Action], o Options) ui.Element {
 	c := ui.Current()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	readCount := func() int {
 		if count == nil {

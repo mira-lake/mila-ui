@@ -130,7 +130,7 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 	root := ui.Column().Role(ui.RoleGroup)
 	tokens := paintutil.ObserveTheme(root)
 	effDis := observeReelDisabled(root)
-	reduceReader := motion.Reduced(false)
+	reduceReader := motion.Reduced()
 	rtlReader := mount.WatchRTL(c, root)
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()

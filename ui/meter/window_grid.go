@@ -176,7 +176,7 @@ func mountContextWindowGrid(
 		clickKey   metercore.ItemKey
 		clickValid bool
 	)
-	blocked := mount.GuardSelfRelease(grid, nil)
+	blocked := mount.GuardSelfRelease(grid)
 	grid.OnPointer(func(ev ui.PointerEvent) {
 		if !*alive {
 			return

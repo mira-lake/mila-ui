@@ -152,7 +152,7 @@ func mountNavigator(st *NavigatorState, readEntries func() []Entry, o NavigatorO
 	openSig := st.ensureOpen()
 	winSize := c.Size()
 	winHidden := c.WindowHidden()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	text := func(key string) string {
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "messageNav"+key, nil)

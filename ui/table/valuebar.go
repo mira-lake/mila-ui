@@ -206,7 +206,7 @@ func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o V
 
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
-	cellReduced := motion.Reduced(false)
+	cellReduced := motion.Reduced()
 	readWinRed, readCellRed, peekWinRed, peekCellRed := resolveEntranceReduced(clock, shared, cellReduced)
 	interactivePace := motion.PaceOf(motion.CadenceInteractive)
 

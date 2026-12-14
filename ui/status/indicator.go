@@ -262,7 +262,7 @@ func Symbol(marker ui.Element, state func() State, o SymbolOptions) {
 
 	var reduced ui.Reader[bool]
 	if stateDyn {
-		reduced = motion.Reduced(false)
+		reduced = motion.Reduced()
 	}
 
 	c := ui.Current()

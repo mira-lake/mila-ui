@@ -130,7 +130,7 @@ func mountWorkspaceSectionBar(state *WorkspaceFilterState, readProjects func() [
 	}
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight), s.Padding(pad[0], pad[1], pad[2], pad[3]))
 	tok := paintutil.ObserveTheme(root)
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	active := ui.NewMemo(func() int { state.Track(); return prefs.ActiveViewFilterCount(readProjects()) })
 
 	cWeak := weak.Make(ui.Current())

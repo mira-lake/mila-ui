@@ -7,6 +7,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -38,7 +39,6 @@ func TestTypographyResolution(t *testing.T) {
 }
 
 func TestTypographyRoleAndLiteralRendering(t *testing.T) {
-	ui.TakeTurn(t)
 	app := theme.NewAppearance(theme.AppearanceOptions{Typography: theme.TypographyOptions{BaseSize: 16, ReadingSize: 21, ReadingFont: "serif"}})
 	typ := app.Tokens().Typography
 	for role := theme.TextBody; role <= theme.TextMono; role++ {
@@ -47,10 +47,10 @@ func TestTypographyRoleAndLiteralRendering(t *testing.T) {
 			t.Fatalf("role %d has style %+v", role, ts)
 		}
 		render := func(attr func() s.Attr) []byte {
-			tt := ui.NewTester(func() {
+			tt := testkit.New(t, func() {
 				theme.AdoptAppearance(app)
 				ui.Text("Sample 123").Style(attr())
-			}, 180, 60)
+			}, testkit.WithSize(180, 60), testkit.WithoutTheme())
 			defer tt.Close()
 			return append([]byte(nil), tt.Image().Pix...)
 		}

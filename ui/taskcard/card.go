@@ -324,7 +324,7 @@ func mountPlainHeader(
 				trigPressed.Set(false)
 			}
 		})
-		blocked := mount.GuardSelfRelease(trigger, nil)
+		blocked := mount.GuardSelfRelease(trigger)
 		trigger.OnClick(func() {
 			if blocked() || syncDisabled() {
 				return
@@ -609,7 +609,7 @@ func bindIntentClick(
 	label prop.Text,
 	syncDisabled func() bool,
 ) {
-	blocked := mount.GuardSelfRelease(b, nil)
+	blocked := mount.GuardSelfRelease(b)
 	b.OnClick(func() {
 		if blocked() || syncDisabled() || readers.PeekText(label) == "" {
 			return

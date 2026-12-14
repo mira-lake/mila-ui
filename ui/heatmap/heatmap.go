@@ -379,7 +379,7 @@ func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Elem
 	c := ui.Current()
 	snapSig, selSig, cellSizeSig := st.ensureSignals()
 	interactivePace := motion.PaceOf(motion.CadenceInteractive)
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	root := ui.Column().
 		Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl)).

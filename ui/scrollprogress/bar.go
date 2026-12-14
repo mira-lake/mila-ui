@@ -42,7 +42,7 @@ func Bar(o BarOptions) ui.Element {
 	readLabel := func() string { return resolveLabel(c, prop.ReadText(o.Label)) }
 
 	tokens := theme.TokensOf()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	pace := motion.PaceOf(motion.CadenceInteractive)
 	winActive := c.WindowActive()
 	winHidden := c.WindowHidden()

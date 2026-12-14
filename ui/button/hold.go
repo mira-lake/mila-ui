@@ -100,7 +100,7 @@ func mountHoldButton(c *ui.Context, confirmed *ui.Signal[bool], readLabel func()
 
 	tokens := paintutil.ObserveTheme(b)
 	effDis := observeDisabled(b)
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	hoveredSig := ui.NewSignal(false).OwnedWrite()
 	paintutil.HoverLayer(b, 0, hoveredSig.Set, nil)

@@ -152,7 +152,7 @@ func mountBadgeBox(readCount func() int, countLive bool, o Options, target func(
 	inView := wrap.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	initialized := false
 	var (

@@ -548,7 +548,7 @@ func (v *archiveView) mountDeleteDialog() {
 			Icon:        icons.Trash2(),
 		}, nil, func() {
 			cancelBtn := button.Button(localized("archivedSessionsCancel"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).AutoFocus()
-			cancelBlocked := mount.GuardSelfRelease(cancelBtn, nil)
+			cancelBlocked := mount.GuardSelfRelease(cancelBtn)
 			cancelBtn.OnClick(func() {
 				if cancelBlocked() {
 					return
@@ -556,7 +556,7 @@ func (v *archiveView) mountDeleteDialog() {
 				v.open.Set(false)
 			})
 			confirmBtn := button.Button(count("archivedSessionsDeleteConfirm"), button.Options{Icon: icons.Trash2, Style: button.Style{Variant: button.Danger, Size: button.Small}}).Disabled(v.disRead.Get)
-			confirmBlocked := mount.GuardSelfRelease(confirmBtn, nil)
+			confirmBlocked := mount.GuardSelfRelease(confirmBtn)
 			confirmBtn.OnClick(func() {
 				if confirmBlocked() {
 					return

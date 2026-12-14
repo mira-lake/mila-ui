@@ -50,7 +50,7 @@ type hostGate struct {
 // layout; once visible, collapsing it retires transient controls.
 func observeHostGate(host ui.Element) *hostGate {
 	g := observeElementGate(host, true)
-	g.reduced = motion.Reduced(false)
+	g.reduced = motion.Reduced()
 	return g
 }
 

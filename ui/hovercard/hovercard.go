@@ -778,7 +778,7 @@ func (st *cardController) mount() {
 	st.leaveGrace = overlay.NewLeaveGrace()
 	st.alive = true
 	st.anchorHoveredSig = ui.NewSignal(false).OwnedWrite()
-	st.reducedReader = motion.Reduced(false)
+	st.reducedReader = motion.Reduced()
 	st.inViewReader = anchor.InView(ui.InViewOptions{})
 	st.winHiddenReader = c.WindowHidden()
 	st.winActiveReader = c.WindowActive()

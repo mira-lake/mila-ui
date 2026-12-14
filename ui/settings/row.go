@@ -799,7 +799,7 @@ func renderInlineResetButton(
 		}),
 	)
 
-	blocked := mount.GuardSelfRelease(btn, nil)
+	blocked := mount.GuardSelfRelease(btn)
 	btn.OnClick(func() {
 		if blocked() {
 			return

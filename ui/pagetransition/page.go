@@ -121,7 +121,7 @@ func mountRegion(o Options, binding pageBinding) ui.Element {
 		return root
 	}
 
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	inView := root.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
 

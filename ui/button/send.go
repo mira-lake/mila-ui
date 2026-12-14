@@ -94,7 +94,7 @@ const (
 // the arc.
 func SendButton(o SendButtonOptions) ui.Element {
 	c := ui.Current()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 
 	readStatus := func() SendStatus {
 		if o.Status == nil {

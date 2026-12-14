@@ -65,7 +65,7 @@ func Spinner(o Options) ui.Element {
 	c := ui.Current()
 	diameter := resolveSize(o.Size)
 	tokens := theme.TokensOf()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	pace := motion.PaceOf(motion.CadenceAmbient)
 
 	box := ui.Box().Style(

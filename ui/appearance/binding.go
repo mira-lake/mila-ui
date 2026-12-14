@@ -110,7 +110,7 @@ func (u *controls) enabled() bool {
 }
 
 func (u *controls) action(btn ui.Element, fn func()) func() {
-	blocked := uimount.GuardSelfRelease(btn, nil)
+	blocked := uimount.GuardSelfRelease(btn)
 	return func() {
 		if blocked() || !u.enabled() {
 			return

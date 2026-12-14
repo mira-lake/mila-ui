@@ -144,7 +144,7 @@ func NumericText[S ui.StringValue, V ui.FloatValue](text S, value V, o NumericOp
 
 func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readText func() string, initText string, readVal func() float64, initVal float64) ui.Element {
 	instantAnim := anim.Duration < 0
-	reduced := Reduced(false)
+	reduced := Reduced()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
@@ -435,7 +435,7 @@ func applyNumeric(el ui.Element, value any, o NumericOptions) ui.Element {
 
 	c := ui.Current()
 	readVal, valDyn, initVal := floatSource(value)
-	reduced := Reduced(false)
+	reduced := Reduced()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 	moving := el.Transitioning()

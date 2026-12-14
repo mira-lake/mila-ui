@@ -798,7 +798,7 @@ func trackConversationSelection(el *ui.TextAreaElement) {
 // the space between the two layouts can move on a short stage.
 func conversationDraftResize(el *ui.TextAreaElement) func(bool) {
 	c := ui.Current()
-	reduced := motion.Reduced(false)
+	reduced := motion.Reduced()
 	visible := el.InView(ui.InViewOptions{})
 	trackConversationSelection(el)
 	floor := ui.NewAnimated(0, ui.Animation{Duration: theme.DurationFast, Ease: ui.EaseInOut})

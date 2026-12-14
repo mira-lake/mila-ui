@@ -112,7 +112,7 @@ func bindGuardedClick(b ui.Element, isDisabled func() bool, snapStamp func() uin
 		return
 	}
 	sentinel := paintutil.DisabledProbe(b)
-	blocked := mount.GuardTargetRelease(b, nil, func() func() bool {
+	blocked := mount.GuardTargetRelease(b, func() func() bool {
 		if (isDisabled != nil && isDisabled()) || paintutil.DisabledNow(b, sentinel) {
 			return readers.False
 		}
@@ -208,7 +208,7 @@ func buildSourceCopyTool(
 	}).KeepFocus()
 
 	sentinel := paintutil.DisabledProbe(b)
-	blocked := mount.GuardTargetRelease(b, nil, func() func() bool {
+	blocked := mount.GuardTargetRelease(b, func() func() bool {
 		if (isDisabled != nil && isDisabled()) || (isInactiveNow != nil && isInactiveNow()) || paintutil.DisabledNow(b, sentinel) {
 			return readers.False
 		}
@@ -304,7 +304,7 @@ func buildFenceCopyButton(
 	).KeepFocus()
 
 	sentinel := paintutil.DisabledProbe(btn)
-	blocked := mount.GuardTargetRelease(btn, nil, func() func() bool {
+	blocked := mount.GuardTargetRelease(btn, func() func() bool {
 		if (open != nil && ui.Untrack(open)) ||
 			(isDisabled != nil && isDisabled()) ||
 			(isInactiveNow != nil && isInactiveNow()) ||

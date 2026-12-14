@@ -62,7 +62,7 @@ func (t *RepaintTimer) Request(p *ui.Painter, delay time.Duration) {
 		return
 	}
 	t.delay = delay
-	t.cancel = t.c.After(delay, t.repaint)
+	t.cancel = t.c.After(delay, func() { t.repaint() })
 }
 
 func (t *RepaintTimer) repaint() {
