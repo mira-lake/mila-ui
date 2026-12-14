@@ -184,7 +184,22 @@ func (h *dispatchHost) adopt(intent taskcard.Intent) {
 }
 
 func taskLabels(language string) taskcard.Labels {
-	return taskcard.Labels{From: taskCopy(language, "From"), To: taskCopy(language, "To"), Copy: taskCopy(language, "Copy"), Instruction: taskCopy(language, "Instruction"), Unread: taskCopy(language, "Unread"), Waiting: taskCopy(language, "Waiting"), Unknown: taskCopy(language, "Unknown"), Dispatched: taskCopy(language, "Dispatched"), Queued: taskCopy(language, "Queued"), Running: taskCopy(language, "Running"), Returned: taskCopy(language, "Returned"), Failed: taskCopy(language, "Failed"), Interrupted: taskCopy(language, "Interrupted"), Canceled: taskCopy(language, "Canceled")}
+	return taskcard.Labels{
+		From:        prop.Str(taskCopy(language, "From")),
+		To:          prop.Str(taskCopy(language, "To")),
+		Copy:        prop.Str(taskCopy(language, "Copy")),
+		Instruction: prop.Str(taskCopy(language, "Instruction")),
+		Unread:      prop.Str(taskCopy(language, "Unread")),
+		Waiting:     prop.Str(taskCopy(language, "Waiting")),
+		Unknown:     prop.Str(taskCopy(language, "Unknown")),
+		Dispatched:  prop.Str(taskCopy(language, "Dispatched")),
+		Queued:      prop.Str(taskCopy(language, "Queued")),
+		Running:     prop.Str(taskCopy(language, "Running")),
+		Returned:    prop.Str(taskCopy(language, "Returned")),
+		Failed:      prop.Str(taskCopy(language, "Failed")),
+		Interrupted: prop.Str(taskCopy(language, "Interrupted")),
+		Canceled:    prop.Str(taskCopy(language, "Canceled")),
+	}
 }
 
 func renderDispatchHost(h *dispatchHost) {
@@ -246,15 +261,26 @@ func renderDispatchHost(h *dispatchHost) {
 							h.Reveal = false
 						}
 						cardRow.Children(func() {
-							actions := taskcard.Actions{Session: text("OpenTarget"), Details: text("Details"), OnIntent: func(intent taskcard.Intent) {
+							actions := taskcard.Actions{Session: prop.Str(text("OpenTarget")), Details: prop.Str(text("Details")), OnIntent: func(intent taskcard.Intent) {
 								if h.Session == session.ID {
 									h.adopt(intent)
 								}
 							}}
 							if side == taskcard.Received {
-								actions.Session, actions.Origin = text("OpenSource"), text("Origin")
+								actions.Session, actions.Origin = prop.Str(text("OpenSource")), prop.Str(text("Origin"))
 							}
-							taskcard.Card(&r.Reading[side], taskcard.Options{Attempt: r.Envelope, ObservationFunc: r.observation(), Side: side, Style: card.ToolCallOutlined, Actions: actions, Labels: taskLabels(c.Locale()), MaxWidthFunc: cardWidth, ToolName: galleryText(c.Locale(), "callHeadTaskName")})
+							ui.DynamicOn(cardWidth, func(mw float32) {
+								taskcard.Card(&r.Reading[side], taskcard.Options{
+									Attempt:     r.Envelope,
+									Observation: r.observation(),
+									Side:        side,
+									Style:       card.ToolCallOutlined,
+									Actions:     actions,
+									Labels:      taskLabels(c.Locale()),
+									MaxWidth:    mw,
+									ToolName:    prop.Str(galleryText(c.Locale(), "callHeadTaskName")),
+								})
+							})
 						})
 					}
 					if session.ID == planningSession {
@@ -383,10 +409,10 @@ func taskcardSource(compact bool, side taskcard.Side) string {
 	code := `// Keep the original dispatch, a signal for the latest observation,
 // and each conversation's reading state.
 taskcard.Card(&reading, taskcard.Options{
-    Attempt: attempt, ObservationFunc: snapshot.Get, Side: taskcard.Sent,
-    ToolName: "Dispatch task",
+    Attempt: attempt, Observation: snapshot.Get, Side: taskcard.Sent,
+    ToolName: prop.Str("Dispatch task"),
     Actions: taskcard.Actions{
-        Session: "Open conversation", Details: "Dispatch details",
+        Session: prop.Str("Open conversation"), Details: prop.Str("Dispatch details"),
         OnIntent: adoptIntent,
     },
 })`
@@ -395,7 +421,7 @@ taskcard.Card(&reading, taskcard.Options{
 	}
 	if side == taskcard.Received {
 		code = strings.Replace(code, "taskcard.Sent", "taskcard.Received", 1)
-		code = strings.Replace(code, "    ToolName: \"Dispatch task\",\n", "", 1)
+		code = strings.Replace(code, "    ToolName: prop.Str(\"Dispatch task\"),\n", "", 1)
 	}
 	return code
 }

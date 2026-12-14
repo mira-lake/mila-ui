@@ -7,101 +7,39 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
-// NumericText animates a private value from zero to one, so its host's
-// Transitioning reader cannot see the roll. Use the same unit spring's
-// settling time, computed only on the first roll of this mounted metric.
-func watchMetricRoll(probe *motionHost, alive *bool, text func() string, value func() float64, instant func() bool) {
-	c := ui.Current()
-	anim := motion.SpringNumericMetric
-	if anim.Duration < 0 {
-		return
-	}
-	duration := anim.Duration
-	var until time.Time
-	watcher := newSyncDisableWatcher(probe, alive, func() bool {
-		if c.Instant() {
-			until = time.Time{}
-			return false
-		}
-		return c.Now().Before(until)
-	}, nil)
-
-	type sample struct {
-		text            string
-		value           float64
-		finite, instant bool
-	}
-	readers.WatchSnapshot(func() sample {
-		v := value()
-		in := sample{text: text(), finite: isFinite64(v), instant: instant()}
-		if in.finite {
-			in.value = v
-		}
-		return in
-	}, func(in, prev sample) {
-		formatOnly := in.text != prev.text && in.value == prev.value
-		if !*alive || in.instant || c.Instant() || !in.finite || !prev.finite || formatOnly {
-			until = time.Time{}
-			watcher.Stop()
-			return
-		}
-		// A new value that rounds to the same digits leaves any roll in progress.
-		if in.text != prev.text {
-			if duration == 0 {
-				duration = anim.Spring.SettleTime()
-			}
-			until = c.Now().Add(anim.Delay + duration)
-		}
-		if c.Now().Before(until) {
-			watcher.Start()
-		}
-	})
+type trackSpan struct {
+	start, width, rail float32
+	instant            bool
 }
 
-// Keep a single inherited-disable check running for the whole rail, from
-// the first moving spring until the last one settles or its cell leaves.
 type trackSprings struct {
 	anim      ui.Animation
-	moving    *ui.Signal[int]
 	direction ui.Reader[ui.Direction]
 }
 
-func newTrackSprings(rail ui.Element, probe *motionHost, alive *bool, duration time.Duration) *trackSprings {
+func newTrackSprings(rail ui.Element, duration time.Duration) *trackSprings {
 	c := ui.Current()
 	dir := mount.WatchDirection(c, rail)
-	moving := ui.NewSignal(0).OwnedWrite()
-	watcher := newSyncDisableWatcher(probe, alive, nil, nil)
-	ui.Watch(func() bool { return moving.Get() > 0 }, func(active, _ bool) {
-		if active {
-			watcher.Start()
-		} else {
-			watcher.Stop()
-		}
-	})
 	return &trackSprings{
 		anim:      ui.Animation{Spring: ui.SpringOptions{Duration: duration}},
-		moving:    moving,
 		direction: dir,
 	}
 }
 
 func (t *trackSprings) bind(cell ui.Element, key string, proj ui.Reader[*usageTrackProj], size ui.Reader[ui.Size], instant ui.Reader[bool]) ui.Reader[s.Transform] {
-	type span struct {
-		start, width, rail float32
-		instant            bool
-	}
-	target := readers.Memo(func() span {
+	target := ui.NewMemo(func() trackSpan {
 		p := proj.Get()
+		if p == nil {
+			return trackSpan{instant: true}
+		}
 		e, ok := p.byKey[key]
 		if !ok {
-			return span{instant: true}
+			return trackSpan{instant: true}
 		}
 		w := size.Get().Width
-		return span{
+		return trackSpan{
 			start:   p.prefixPct[e.index] * w / 100,
 			width:   e.layout.WidthPercent * w / 100,
 			rail:    w,
@@ -111,8 +49,14 @@ func (t *trackSprings) bind(cell ui.Element, key string, proj ui.Reader[*usageTr
 	initial := target.Peek()
 	start := ui.NewAnimated(initial.start, t.anim)
 	width := ui.NewAnimated(initial.width, t.anim)
-	readers.WatchSnapshot(target.Get, func(in, prev span) {
-		if in.instant || in.rail != prev.rail || in.width == 0 {
+	ui.OnCleanup(func() {
+		start.Stop()
+		width.Stop()
+	})
+	var seen bool
+	ui.Watch(target.Get, func(in, prev trackSpan) {
+		if !seen || in.instant || in.rail != prev.rail || in.width == 0 {
+			seen = true
 			paintutil.Snap(start, in.start)
 			paintutil.Snap(width, in.width)
 			return
@@ -124,18 +68,10 @@ func (t *trackSprings) bind(cell ui.Element, key string, proj ui.Reader[*usageTr
 			width.Set(in.width)
 		}
 	})
-	ui.Watch(func() bool { return start.Settled() && width.Settled() }, func(settled, _ bool) {
-		if settled {
-			return
-		}
-		t.moving.Set(t.moving.Peek() + 1)
-		// Watch cleans up this count on settlement and on removal.
-		ui.OnCleanup(func() { t.moving.Set(t.moving.Peek() - 1) })
-	})
 
 	// Lay out the final spans once. Hit testing and accessibility follow
 	// the painted spans as their centers and widths move in DIPs.
-	pose := readers.Memo(func() s.Transform {
+	pose := ui.NewMemo(func() s.Transform {
 		to := target.Get()
 		x, w := start.Get(), width.Get()
 		if to.width <= 0 || (x == to.start && w == to.width) {

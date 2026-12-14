@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -139,7 +140,8 @@ func mountIndicator(root ui.Element, pools ui.Reader[Pool], o IndicatorOptions, 
 		if item != nil {
 			item.bind(face, pressed)
 		} else {
-			face.OnPress(pressed.Set).OnPressOutside(func() { pressed.Set(false) })
+			mount.ObservePress(face, pressed.Set)
+			face.OnPressOutside(func() { pressed.Set(false) })
 			bindAction(face, h.HostProbe, func() cardAction { return cardAction{id: pools.Peek().ID} }, func() bool {
 				return !h.IsDisabledSync() && !ui.Untrack(ownDisabled)
 			}, func(bool) {

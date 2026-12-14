@@ -1308,7 +1308,7 @@ func bindSubNavTabOverlay(
 	itemID string,
 ) {
 	pressed := ui.NewSignal(false).OwnedWrite()
-	tab.OnPress(pressed.Set)
+	mount.ObservePress(tab, pressed.Set)
 	tabHovered := ui.NewSignal(false).OwnedWrite()
 	tab.OnHover(tabHovered.Set)
 

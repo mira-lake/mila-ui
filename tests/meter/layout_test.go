@@ -24,7 +24,7 @@ func TestUsageMeterSplitLayoutLinksInspectionAcrossDisclosure(t *testing.T) {
 					Title: prop.Str("Resources"), OverviewStyle: card.OverviewStrip, Overview: overview,
 				}, breakdown)
 			}
-			meterui.UsageMeter(o)
+			meterui.UsageMeter(6.0, 10.0, o)
 		})
 	}, testkit.WithSize(420, 450), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -94,12 +94,12 @@ func TestUsageMeterSplitLayoutLinksInspectionAcrossDisclosure(t *testing.T) {
 func TestUsageMeterSplitLayoutKeepsUnknownAndMismatchSemantics(t *testing.T) {
 	base := usageMotionOptions()
 	unknown := ui.NewSignal(true)
-	segs := ui.NewSignalFunc(slices.Clone(base.Segments), nil)
+	segs := ui.NewSignalFunc(usageMotionSegments(), nil)
 	placements := 0
-	base.UnknownFunc = unknown.Get
-	base.SegmentsFunc = segs.Get
+	base.Unknown = unknown.Get
+	base.Segments = segs.Get
 	base.Layout = func(overview, breakdown func()) { placements++; overview(); breakdown() }
-	h := testkit.New(t, func() { meterui.UsageMeter(base) }, testkit.WithSize(400, 400), testkit.WithMode(theme.AppearanceLight))
+	h := testkit.New(t, func() { meterui.UsageMeter(6.0, 10.0, base) }, testkit.WithSize(400, 400), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
 	if placements == 0 || !tt.HasText("用量未知") || tt.HasText("0.0") {
 		t.Fatal("unknown data bypassed layout or fabricated a numeric amount")

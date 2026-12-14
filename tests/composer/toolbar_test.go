@@ -398,6 +398,89 @@ func TestComposerReducedMotionSettlesContextRing(t *testing.T) {
 	}
 }
 
+func TestComposerToolbarContextCompatZeroOwnedWritesAndClear(t *testing.T) {
+	for _, startActive := range []bool{true, false} {
+		name := "start-clean-toggle-compat"
+		if startActive {
+			name = "start-with-compat"
+		}
+		t.Run(name, func(t *testing.T) {
+			state := composer.NewState()
+			shared := sampleComposerContextState()
+			compacting := ui.NewSignal(startActive)
+			var initBuf *meter.ContextAmount
+			if startActive {
+				initBuf = &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}
+			}
+			bufSig := ui.NewSignal(initBuf)
+			rev := ui.NewSignal(0)
+
+			tt := newComposerTester(t, 820, 560, false, func() {
+				composer.Composer(state, composer.Options{
+					OptionsFunc: func() composer.Options {
+						_ = rev.Get()
+						return composer.Options{
+							ReduceMotion: true,
+							Toolbar: composer.ToolbarOptions{
+								Context: composer.ContextOptions{
+									State:        shared,
+									Compacting:   compacting.Get(),
+									Buffer:       bufSig.Get(),
+									ReserveLabel: "Reserve",
+									OnCompact:    func() {},
+								},
+							},
+							OnSubmit: func(composer.SubmitEvent) {},
+						}
+					},
+				})
+			})
+
+			if !startActive {
+				compacting.Set(true)
+				bufSig.Set(&meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"})
+				tt.Frame()
+			}
+			// Trigger an unrelated toolbar rebuild as well.
+			rev.Set(1)
+			tt.Frame()
+
+			if owned := tt.OwnedWrites(); len(owned) != 0 {
+				t.Fatalf("compat context options triggered OwnedWrites: %v", owned)
+			}
+			// Shared caller state must never be mutated by composer render/build.
+			if snap := shared.Snapshot(); snap.Buffer != nil || snap.Compaction.Phase != meter.ContextCompactionIdle {
+				t.Fatalf("shared ContextCapacityState was mutated: buf=%+v phase=%v", snap.Buffer, snap.Compaction.Phase)
+			}
+
+			click(t, tt, "Context capacity 64%")
+			if !shared.Open() {
+				t.Fatal("expected shared state Open() to stay synced with popover")
+			}
+			if !tt.HasText("Summarizing…") || !tt.HasText("Reserve, 16k") {
+				t.Fatalf("expected compacting and reserve buffer rendered in popover, got texts=%v", tt.Texts())
+			}
+
+			// Clearing Compacting=false and Buffer=nil must clear both cleanly with zero OwnedWrites.
+			compacting.Set(false)
+			bufSig.Set(nil)
+			tt.Frame()
+			if owned := tt.OwnedWrites(); len(owned) != 0 {
+				t.Fatalf("clearing compat context options triggered OwnedWrites: %v", owned)
+			}
+			if tt.HasText("Summarizing…") || tt.HasText("Reserve, 16k") {
+				t.Fatalf("clearing Compacting=false and Buffer=nil left stale UI: %v", tt.Texts())
+			}
+			if !tt.HasText("Compact context") {
+				t.Fatalf("expected Compact context restored after clearing Compacting: %v", tt.Texts())
+			}
+			if snap := shared.Snapshot(); snap.Buffer != nil || snap.Compaction.Phase != meter.ContextCompactionIdle {
+				t.Fatalf("shared ContextCapacityState mutated after clear: buf=%+v phase=%v", snap.Buffer, snap.Compaction.Phase)
+			}
+		})
+	}
+}
+
 func newTester(t testing.TB, view func(), w, h float32, opts ...testkit.Option) *testkit.Harness {
 	t.Helper()
 	ready := ui.NewSignal(false)

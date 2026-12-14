@@ -103,7 +103,6 @@ func renderSessionComposer(state *sessionViewState, o sessionViewOptions, locale
 			Actions: sessionToolbarActions(locale),
 			Context: composer.ContextOptions{
 				State:        state.context,
-				Buffer:       &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
 				ReserveLabel: wbText(locale, "预留输出", "Reserve"),
 				ReduceMotion: o.ReduceMotion,
 				OnCompact:    compact,
@@ -125,9 +124,8 @@ func renderSessionComposer(state *sessionViewState, o sessionViewOptions, locale
 		opts.UsageBorder = *usage.Get()
 		opts.Completion.Items = *items.Get()
 		opts.Toolbar.Execution = *execution.Get()
-		opts.Toolbar.Context.Compaction = *state.compaction.Get()
 		switch {
-		case opts.Toolbar.Context.Compaction.Phase == meter.ContextCompactionRunning:
+		case state.compaction.Get().Phase == meter.ContextCompactionRunning:
 			opts.Status = composer.StatusSubmitting
 		case running.Get():
 			opts.Status = composer.StatusStreaming

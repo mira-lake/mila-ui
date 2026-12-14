@@ -130,11 +130,12 @@ usage.Layout = func(overview, breakdown func()) {
 		Overview:      overview,
 	}, breakdown)
 }
-meter.UsageMeter(usage)
+meter.UsageMeter(model.Used, model.Limit, usage)
 ```
 
-Use `meter.UsageMeterOptions` for `model.Usage`. Bind changing totals and
-segments through `UsedFunc`, `LimitFunc` and `SegmentsFunc`. The band
+Use `meter.UsageMeterOptions` for `model.Usage`. Pass reactive `ui.FloatValue`
+arguments (`model.Used`, `model.Limit`) and a `Segments` closure to update totals
+and segments in place. The band
 may contain native interactive controls: it is a sibling of the disclosure,
 never a child of its button. Hover, clicks, keyboard focus and scoped Escape
 handling belong to those controls; clicking empty band space does not fold the

@@ -1,17 +1,19 @@
 package markdowneditor
 
 import (
-	"math"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
@@ -25,11 +27,12 @@ const (
 type view struct {
 	*State
 	o                 Options
-	c                 *ui.Context
+	c                 weak.Pointer[ui.Context]
 	tokens            ui.Reader[*theme.Tokens]
+	hostDisabled      ui.Reader[bool]
+	syncDisabled      func() bool
 	active, hidden    ui.Reader[bool]
 	root, body, input ui.Element
-	probe             *paintutil.HostProbe
 	epoch             uint64
 
 	pill, toggle ui.Element
@@ -37,56 +40,86 @@ type view struct {
 	preview      hovercard.Scope
 	pillFocus    bool
 
-	link, slash    *ui.Signal[bool]
-	linkURL        *ui.Signal[string]
-	slashToken     *ui.Signal[slashToken]
-	slashLocale    string
-	slashDismissed bool
-	slashStart     int
-	slashIndex     *ui.Signal[int]
+	link, slash     *ui.Signal[bool]
+	linkURL         *ui.Signal[string]
+	slashQuery      *ui.Signal[string]
+	slashTokenStart int
+	slashLocale     string
+	slashDismissed  bool
+	slashStart      int
+	slashIndex      *ui.Signal[int]
 }
 
-func (v *view) readOnly() bool    { return readers.Resolve(v.o.ReadOnly, v.o.ReadOnlyFunc) }
-func (v *view) frameless() bool   { return readers.Resolve(v.o.Frameless, v.o.FramelessFunc) }
-func (v *view) hideToolbar() bool { return readers.Resolve(v.o.HideToolbar, v.o.HideToolbarFunc) }
-func (v *view) hideStatus() bool  { return readers.Resolve(v.o.HideStatus, v.o.HideStatusFunc) }
-func (v *view) autoSave() bool    { return readers.Resolve(v.o.AutoSave, v.o.AutoSaveFunc) }
-func (v *view) reduced() bool     { return readers.Resolve(v.o.ReduceMotion, v.o.ReduceMotionFunc) }
+func (v *view) ctx() *ui.Context { return v.c.Value() }
+
+func (v *view) readOnly() bool     { return prop.ReadBool(v.o.ReadOnly) }
+func (v *view) readOnlyPeek() bool { return readers.PeekBool(v.o.ReadOnly) }
+func (v *view) autoSave() bool     { return prop.ReadBool(v.o.AutoSave) }
+func (v *view) autoSavePeek() bool { return readers.PeekBool(v.o.AutoSave) }
 
 func (v *view) height() float32 {
-	h := readers.Resolve(v.o.Height, v.o.HeightFunc)
-	if !(h > 0 && h <= math.MaxFloat32) {
-		return defaultEditorHeight
-	}
-	return h
+	return uimath.FinitePositiveOr(v.o.Height, defaultEditorHeight)
 }
 
 func (v *view) text(key string) string {
-	return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "markdownEditor"+key, nil)
+	return i18n.TextFor(i18n.ResolveLocaleIn(v.ctx()), "markdownEditor"+key, nil)
 }
 
-func (v *view) label(key string) func() string {
-	return func() string { return v.text(key) }
+func (v *view) label(key string) prop.Text {
+	return i18n.Live(v.ctx(), "markdownEditor"+key)
 }
 
 func (v *view) editorLabel(key string) string {
-	if name := readers.Resolve(v.o.Label, v.o.LabelFunc); name != "" {
+	if name := prop.ReadText(v.o.Label); name != "" {
 		return name
 	}
 	return v.text(key)
 }
 
-func (v *view) disabled() bool {
-	return !v.active.Get() || v.hidden.Get() || readers.Resolve(v.o.Disabled, v.o.DisabledFunc)
+func (v *view) paused() bool {
+	return !v.active.Get() || v.hidden.Get()
+}
+
+func (v *view) pausedPeek() bool {
+	return !v.active.Peek() || v.hidden.Peek()
 }
 
 func (v *view) available() bool {
-	return v.State.view == v && v.root.Valid() && !v.disabled() && !v.probe.IsDisabledSync()
+	return v.State.view == v && v.root.Valid() && !v.pausedPeek() && !v.syncDisabled()
+}
+
+func observeHostDisabled(root ui.Element) (ui.Reader[bool], func() bool) {
+	probe, ok := paintutil.PassiveLeaf(root, paintutil.WatchDisabledStyle)
+	if !ok {
+		return readers.FlagOf(prop.False), func() bool { return !root.Valid() }
+	}
+	sz := probe.Size()
+	reactive := ui.NewMemo(func() bool {
+		return sz.Get().Width > 0
+	})
+	syncCheck := func() bool {
+		if !root.Valid() || !probe.Valid() {
+			return true
+		}
+		ui.Flush()
+		if !root.Valid() || !probe.Valid() {
+			return true
+		}
+		if _, _, ok := root.WindowToLocal(0, 0); ok {
+			return paintutil.DisabledNow(root, probe)
+		}
+		return reactive.Peek()
+	}
+	ui.OnCleanup(func() {
+		root = ui.Element{}
+		probe = ui.Element{}
+	})
+	return reactive, syncCheck
 }
 
 // MarkdownEditor mounts a hybrid rich-text and raw-source Markdown editor.
 // Retain one non-nil State per editor. Call Close before switching states
-// with ui.DynamicOn to release the previous editor’s focus. SetMarkdown
+// with ui.DynamicOn to release the previous editor's focus. SetMarkdown
 // replaces the document in a mounted state and releases its focus.
 func MarkdownEditor(state *State, o Options) ui.Element {
 	if state == nil {
@@ -94,19 +127,20 @@ func MarkdownEditor(state *State, o Options) ui.Element {
 	}
 	c := ui.Current()
 	v := &view{
-		State: state, o: o, c: c, active: c.WindowActive(), hidden: c.WindowHidden(),
+		State: state, o: o, c: weak.Make(c), active: c.WindowActive(), hidden: c.WindowHidden(),
 		link: ui.NewSignal(false), slash: ui.NewSignal(false), linkURL: ui.NewSignal(""),
-		slashToken: ui.NewSignal(slashToken{}), slashIndex: ui.NewSignal(0),
+		slashQuery: ui.NewSignal(""), slashIndex: ui.NewSignal(0),
 	}
 	readers.Untrack(func() {
 		state.observe()
 		if !state.formattingInited {
-			state.SetFormattingOpen(!v.hideToolbar() && o.FormattingDefaultOpen)
+			state.SetFormattingOpen(!o.HideToolbar && o.FormattingDefaultOpen)
 		}
-		if state.resumeSlash && state.Mode() == ModeRich && !v.readOnly() && !v.disabled() {
-			if token, ok := v.currentToken(); ok {
+		if state.resumeSlash && state.Mode() == ModeRich && !v.readOnlyPeek() && !v.pausedPeek() {
+			if start, query, ok := v.currentToken(); ok {
 				v.slashLocale = c.Locale()
-				v.slashToken = ui.NewSignal(token)
+				v.slashTokenStart = start
+				v.slashQuery = ui.NewSignal(query)
 				v.slash = ui.NewSignal(true)
 			}
 		}
@@ -118,46 +152,56 @@ func MarkdownEditor(state *State, o Options) ui.Element {
 			// The native source editor reads the language in its body.
 			// A language change can rebuild the entire window, including
 			// the active rich editor. Restore only a live command then.
-			state.resumeSlash = v.slash.Peek() && v.slashLocale != ui.Untrack(c.Locale)
+			if ctx := v.ctx(); ctx != nil {
+				state.resumeSlash = v.slash.Peek() && v.slashLocale != ui.Untrack(ctx.Locale)
+			}
 			state.view = nil
 		}
+		v.root = ui.Element{}
+		v.body = ui.Element{}
+		v.input = ui.Element{}
+		v.pill = ui.Element{}
+		v.toggle = ui.Element{}
 	})
-	v.root = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip), s.Dynamic(func() s.Attr {
-		return s.Height(v.height())
-	}))
-	v.probe = paintutil.ObserveHost(v.root)
-	v.tokens = v.probe.Tokens()
-	v.root.Style(s.Dynamic(func() s.Attr {
-		if v.frameless() {
-			return s.Attr{}
-		}
-		return v.tokens.Get().PanelStyle()
-	}))
+	v.root = ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip), s.Height(v.height()))
+	v.tokens = paintutil.ObserveTheme(v.root)
+	v.hostDisabled, v.syncDisabled = observeHostDisabled(v.root)
+	if !o.Frameless {
+		v.root.Style(paintutil.Panel(v.tokens))
+	}
 	v.root.Children(func() {
-		// Keep the host's chained Disabled independent of our own gate.
-		ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0)).
-			Disabled(v.disabled).DimDisabled(false).OnKey(v.key).Children(func() {
-			ui.Show(func() bool { return !v.hideToolbar() }, v.header)
-			v.body = ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0), s.Overflow(s.Clip))
-			v.body.Children(func() {
-				mount.Keyed(v.Mode, func(mode Mode) {
-					if mode == ModeSource {
-						v.sourceBody()
-					} else {
-						v.richBody()
-					}
-				})
+		if !o.HideToolbar {
+			v.header()
+		}
+		v.body = ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0), s.Overflow(s.Clip)).
+			Disabled(func() bool { return v.paused() }).DimDisabled(false).
+			OnKey(func(k ui.KeyEvent) bool { return v.key(k) })
+		v.body.Children(func() {
+			mount.KeyedBool(func() bool { return v.Mode() == ModeSource }, func(source bool) {
+				if source {
+					v.sourceBody()
+				} else {
+					v.richBody()
+				}
 			})
-			ui.Show(func() bool { return !v.hideStatus() }, v.status)
 		})
+		if !o.HideStatus {
+			v.status()
+		}
 	})
-	type access struct{ disabled, readOnly bool }
-	readers.WatchSnapshot(func() access {
-		return access{v.disabled() || v.probe.Get(), v.readOnly()}
-	}, func(next, prev access) {
-		if next.disabled {
+	readers.WatchInt(func() int {
+		bits := 0
+		if v.paused() || v.hostDisabled.Get() {
+			bits |= 1
+		}
+		if v.readOnly() {
+			bits |= 2
+		}
+		return bits
+	}, func(next, prev int) {
+		if next&1 != 0 {
 			v.close()
-		} else if next.readOnly && !prev.readOnly {
+		} else if next&2 != 0 && prev&2 == 0 {
 			v.dismiss()
 		}
 	})
@@ -198,13 +242,13 @@ func (v *view) changed() {
 }
 
 func (v *view) save() {
-	if v.o.OnSave != nil && v.available() && !v.readOnly() && v.Dirty() {
+	if v.o.OnSave != nil && v.available() && !v.readOnlyPeek() && v.Dirty() {
 		v.o.OnSave(v.Markdown())
 	}
 }
 
 func (v *view) history(redo bool) {
-	if !v.available() || v.readOnly() || v.link.Peek() {
+	if !v.available() || v.readOnlyPeek() || v.link.Peek() {
 		return
 	}
 	switch {
@@ -232,7 +276,7 @@ func (v *view) key(k ui.KeyEvent) bool {
 	switch {
 	case k.Key == ui.KeyS && k.Mods&ui.Shift == 0 && v.o.OnSave != nil:
 		v.save()
-	case k.Key == ui.KeyZ && !v.readOnly():
+	case k.Key == ui.KeyZ && !v.readOnlyPeek():
 		v.history(k.Mods&ui.Shift != 0)
 	default:
 		return false
@@ -247,9 +291,9 @@ func (v *view) sourceBody() {
 	// Observe the document even before its first lazy parse. A host edit
 	// through Document can replace the buffer at the same text version.
 	buffer := st.Buffer
-	readers.WatchSnapshot(func() [2]uint64 {
-		return [2]uint64{v.revisionSignal().Get(), v.doc.Version()}
-	}, func(next, prev [2]uint64) {
+	readers.WatchUint64(func() uint64 {
+		return (v.revisionSignal().Get() << 32) | (v.doc.Version() & 0xffffffff)
+	}, func(_, _ uint64) {
 		if v.Mode() != ModeSource || v.State.view != v {
 			return
 		}
@@ -266,66 +310,78 @@ func (v *view) sourceBody() {
 			return s.Px(h)
 		}
 		h := v.height()
-		if !v.hideToolbar() {
+		if !v.o.HideToolbar {
 			h -= toolbarHeight
 		}
-		if !v.hideStatus() {
+		if !v.o.HideStatus {
 			h -= statusBarHeight
 		}
-		if !v.frameless() {
+		if !v.o.Frameless {
 			h -= 2 * theme.BorderWidthBase
 		}
 		return s.Px(max(1, h))
 	}
-	readStyle := readers.Live(v.o.CodeStyle, v.o.CodeStyleFunc)
-	readColor := readers.Live(v.o.ColorMode, v.o.ColorModeFunc)
 	mountSource := func() {
-		v.input = codeeditor.CodeEditor(st, codeeditor.Options{
+		readOnly := v.o.ReadOnly
+		if readOnly == nil {
+			readOnly = prop.False
+		}
+		el := codeeditor.CodeEditor(st, codeeditor.Options{
 			Label:      func() string { return v.editorLabel("SourceLabel") },
 			Frameless:  true,
 			HideHeader: true,
 			HideStatus: true,
-			Style:      ui.Untrack(readStyle),
-			ColorMode:  ui.Untrack(readColor),
+			Style:      readers.UntrackValue(func() codeblock.CodeStyle { return v.effectiveCodeStyle(v.o.CodeStyle) }),
+			ColorMode:  readers.UntrackValue(func() codeblock.CodeColorMode { return v.effectiveColorMode(v.o.ColorMode) }),
 			Revision:   rev.Get,
-			ReadOnly:   func() bool { return v.readOnly() },
+			ReadOnly:   readOnly,
 		}).Style(s.Height(heightFn))
-	}
-	if v.o.CodeStyleFunc != nil || v.o.ColorModeFunc != nil {
-		mount.KeyedString(func() string {
-			return string(readStyle()) + "\x00" + string(readColor())
-		}, func(_ string) {
-			mountSource()
+		v.input = el
+		ui.OnCleanup(func() {
+			if v.input == el {
+				v.input = ui.Element{}
+			}
+			el = ui.Element{}
 		})
-	} else {
+	}
+	mount.KeyedString(func() string {
+		return string(v.effectiveCodeStyle(v.o.CodeStyle)) + "\x00" + string(v.effectiveColorMode(v.o.ColorMode))
+	}, func(_ string) {
 		mountSource()
-	}
-	type snapshot struct {
-		buffer  *editor.Buffer
-		version uint64
-	}
-	readers.WatchSnapshot(func() snapshot {
-		rev.Get()
-		return snapshot{st.Buffer, st.Version()}
-	}, func(cur, prev snapshot) {
-		if v.State.view != v || v.Mode() != ModeSource || cur.buffer != st.Buffer || cur.version == v.lastSourceVersion {
+	})
+	lastBuf := st.Buffer
+	readers.WatchUint64(func() uint64 {
+		return (rev.Get() << 32) | (st.Version() & 0xffffffff)
+	}, func(_, _ uint64) {
+		curBuf := st.Buffer
+		curVer := st.Version()
+		prevBuf := lastBuf
+		lastBuf = curBuf
+		if v.State.view != v || v.Mode() != ModeSource || curVer == v.lastSourceVersion {
 			return
 		}
-		v.lastSourceVersion = cur.version
+		v.lastSourceVersion = curVer
 		v.publish()
-		if cur.buffer == prev.buffer && v.available() && !v.readOnly() {
+		if curBuf == prevBuf && v.available() && !v.readOnlyPeek() {
 			v.changed()
 		}
+	})
+	ui.OnCleanup(func() {
+		buffer = nil
+		lastBuf = nil
 	})
 }
 
 func (v *view) status() {
-	bar := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(statusBarHeight), s.NoShrink(true),
+	bar := ui.Row().Style(
+		s.Width(s.Fill), s.MinWidth(0), s.Height(statusBarHeight), s.NoShrink(true),
 		s.Padding(0, theme.SpaceControl), s.Gap(theme.SpaceTight), s.Align(s.Center),
-		s.BorderWidth(theme.BorderWidthBase, 0, 0, 0), s.Dynamic(func() s.Attr {
-			tok := v.tokens.Get()
-			return s.Of(v.barStyle(tok), s.BorderColor(tok.Border.Hairline), s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted))
-		}))
+		s.BorderWidth(theme.BorderWidthBase, 0, 0, 0),
+		barBackgroundStyle(v.o.Frameless, v.tokens),
+		paintutil.BorderHairline(v.tokens),
+		paintutil.MicroSize(v.tokens),
+		paintutil.MutedText(v.tokens),
+	)
 	bar.Children(func() {
 		ui.Text(func() string {
 			if v.Mode() == ModeSource {
@@ -350,7 +406,9 @@ func (v *view) status() {
 				return
 			case "Unsaved":
 				ui.Row().Style(s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(func() {
-					ui.Box().Style(s.Size(6), s.Radius(theme.RadiusPill), s.Dynamic(func() s.Attr { return s.Background(v.tokens.Get().Status.Warning.Mark) })).AccessHidden(true)
+					ui.Box().Style(s.Size(6), s.Radius(theme.RadiusPill), s.Background(func() s.Color {
+						return v.tokens.Get().Status.Warning.Mark
+					})).AccessHidden(true)
 					ui.Text(v.label(key)).Style(s.SingleLine(true), paintutil.SecondaryText(v.tokens))
 				})
 			default:
@@ -360,14 +418,20 @@ func (v *view) status() {
 		})
 		ui.Box().Style(s.Grow(1))
 		ui.Text(func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "markdownEditorCounts", map[string]any{"words": v.WordCount(), "chars": v.CharCount()})
+			return i18n.TextFor(i18n.ResolveLocaleIn(v.ctx()), "markdownEditorCounts", map[string]any{"words": v.WordCount(), "chars": v.CharCount()})
 		}).Style(s.SingleLine(true), s.FontFeatures("tnum"))
 	})
 }
 
-func (v *view) barStyle(tok *theme.Tokens) s.Attr {
-	if v.frameless() || tok.Traits.FlatRestingSurfaces {
+func barBackgroundStyle(frameless bool, tokens ui.Reader[*theme.Tokens]) s.Attr {
+	if frameless {
 		return s.Attr{}
 	}
-	return s.Background(tok.Surface.Subtle)
+	return s.Background(func() s.Color {
+		tok := tokens.Get()
+		if tok.Traits.FlatRestingSurfaces {
+			return s.Transparent
+		}
+		return tok.Surface.Subtle
+	})
 }

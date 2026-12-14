@@ -10,7 +10,9 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -48,7 +50,7 @@ func mountEditor(t *testing.T, mode theme.AppearanceMode, state *markdowneditor.
 func TestNilStatePanicsAndZeroValueSafe(t *testing.T) {
 	var nilState *markdowneditor.State
 	if nilState.Markdown() != "" || nilState.Dirty() || nilState.Mode() != markdowneditor.ModeRich ||
-		nilState.FormattingOpen() ||
+		nilState.FormattingOpen() || nilState.CodeStyle() != codeblock.CodeStyleAuto || nilState.ColorMode() != codeblock.CodeColorAuto ||
 		nilState.CanUndo() || nilState.CanRedo() || nilState.WordCount() != 0 || nilState.CharCount() != 0 ||
 		nilState.Info().HasLossyBlocks() || nilState.Document() != nil {
 		t.Fatal("nil State accessors returned unexpected non-zero values")
@@ -57,6 +59,8 @@ func TestNilStatePanicsAndZeroValueSafe(t *testing.T) {
 	nilState.MarkSaved()
 	nilState.SetMode(markdowneditor.ModeSource)
 	nilState.SetFormattingOpen(true)
+	nilState.SetCodeStyle(codeblock.CodeStyleGitHub)
+	nilState.SetColorMode(codeblock.CodeColorDark)
 	nilState.Undo()
 	nilState.Redo()
 	nilState.Close()
@@ -67,7 +71,7 @@ func TestNilStatePanicsAndZeroValueSafe(t *testing.T) {
 	}
 	zero.Close()
 
-	tt := mountEditor(t, theme.AppearanceDark, &zero, markdowneditor.Options{Placeholder: "Write here"}, 900, 520)
+	tt := mountEditor(t, theme.AppearanceDark, &zero, markdowneditor.Options{Placeholder: prop.Str("Write here")}, 900, 520)
 	if zero.Dirty() {
 		t.Fatal("zero State became dirty on initial render")
 	}
@@ -385,7 +389,7 @@ func TestLossyNoticeAndFrontmatterPill(t *testing.T) {
 func TestSlashCommandOpenFilterApplyAndEscape(t *testing.T) {
 	var state markdowneditor.State
 	state.SetMarkdown("")
-	tt := mountEditor(t, theme.AppearanceDark, &state, markdowneditor.Options{Placeholder: "Write"}, 900, 500)
+	tt := mountEditor(t, theme.AppearanceDark, &state, markdowneditor.Options{Placeholder: prop.Str("Write")}, 900, 500)
 
 	el, ok := tt.AccessNamed("Markdown editor")
 	if !ok {
@@ -629,8 +633,8 @@ func TestLinkShortcutWinsOverOuterHostCommandPalette(t *testing.T) {
 			ui.Box().Focusable().Role(ui.RoleButton).Label("Outside target").Style(s.Size(120, 28))
 
 			markdowneditor.MarkdownEditor(&state, markdowneditor.Options{
-				Height:       380,
-				ReadOnlyFunc: readOnly.Get,
+				Height:   380,
+				ReadOnly: readOnly.Get,
 			})
 		})
 	}, testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark}), testkit.WithSize(920, 500), testkit.WithReduceMotion(true)).Tester
@@ -1386,9 +1390,9 @@ func TestUndoRedoKeyboardShortcutsWhileCollapsed(t *testing.T) {
 			OnShortcut(ui.Cmd|ui.Shift, ui.KeyZ, func() { outerRedo++ })
 		shell.Children(func() {
 			markdowneditor.MarkdownEditor(&state, markdowneditor.Options{
-				Height:       400,
-				ReadOnlyFunc: readOnly.Get,
-				OnChange:     func(md string) { changes = append(changes, md) },
+				Height:   400,
+				ReadOnly: readOnly.Get,
+				OnChange: func(md string) { changes = append(changes, md) },
 			})
 		})
 	}, testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark}), testkit.WithSize(960, 480), testkit.WithReduceMotion(true)).Tester
@@ -1528,8 +1532,8 @@ func TestCompactIconSaveButtonSemantics(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		markdowneditor.MarkdownEditor(&state, markdowneditor.Options{
-			ReadOnlyFunc: readOnly.Get,
-			OnSave:       func(md string) { saved = append(saved, md) },
+			ReadOnly: readOnly.Get,
+			OnSave:   func(md string) { saved = append(saved, md) },
 		})
 	}, testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight}), testkit.WithSize(900, 420), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
@@ -1673,7 +1677,7 @@ func TestUnifiedHeaderOptionsAndSourcePrefsPreservation(t *testing.T) {
 			markdowneditor.MarkdownEditor(&state, markdowneditor.Options{
 				Frameless:         true,
 				HideSaveWhenClean: hideClean,
-				AutoSaveFunc:      autoSave.Get,
+				AutoSave:          autoSave.Get,
 				Leading: func() {
 					ui.Text("doc.md")
 				},

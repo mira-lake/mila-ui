@@ -6,18 +6,13 @@
     },
     "no_async_in_public_constraints": {
       "packages": {
-        "ui/meter": 1,
         "ui/quotapool": 1
       }
     },
     "no_component_reduce_motion_field": {
       "packages": {
-        "ui/appearance": 4,
         "ui/composer": 5,
-        "ui/markdowneditor": 2,
-        "ui/meter": 10,
         "ui/quotapool": 6,
-        "ui/taskcard": 2,
         "ui/threadpanel": 20
       }
     },
@@ -25,12 +20,8 @@
       "packages": {
         "internal/uishared/mount": 9,
         "internal/uishared/paintutil": 30,
-        "ui/appearance": 3,
         "ui/composer": 5,
-        "ui/markdowneditor": 4,
-        "ui/meter": 3,
         "ui/quotapool": 10,
-        "ui/taskcard": 7,
         "ui/threadpanel": 5
       }
     },
@@ -53,12 +44,8 @@
     },
     "no_named_struct_reactive_helper": {
       "packages": {
-        "ui/appearance": 7,
         "ui/composer": 8,
-        "ui/markdowneditor": 8,
-        "ui/meter": 49,
         "ui/quotapool": 6,
-        "ui/taskcard": 3,
         "ui/threadpanel": 12
       }
     },
@@ -70,12 +57,8 @@
         "internal/uishared/hold": 2,
         "internal/uishared/navrow": 2,
         "internal/uishared/paintutil": 4,
-        "ui/appearance": 6,
         "ui/composer": 20,
-        "ui/markdowneditor": 24,
-        "ui/meter": 16,
         "ui/quotapool": 18,
-        "ui/taskcard": 1,
         "ui/threadpanel": 32
       }
     },
@@ -84,12 +67,8 @@
     },
     "no_public_func_option_field": {
       "packages": {
-        "ui/appearance": 27,
         "ui/composer": 8,
-        "ui/markdowneditor": 16,
-        "ui/meter": 59,
         "ui/quotapool": 37,
-        "ui/taskcard": 15,
         "ui/threadpanel": 7
       }
     },
@@ -101,10 +80,7 @@
     "no_token_only_style_dynamic": {
       "packages": {
         "ui/composer": 13,
-        "ui/markdowneditor": 5,
-        "ui/meter": 2,
         "ui/quotapool": 3,
-        "ui/taskcard": 6,
         "ui/theme": 1,
         "ui/threadpanel": 1
       }

@@ -12,35 +12,31 @@ Example imports for this page:
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
-Prepare the signals once per window. The host supplies `initial` as a
-`meter.ContextSnapshot`, `reserve` as a confirmed `meter.ContextAmount`,
-`modelName` and `reasoning` as strings, and `modelIcon` as an optional
-`*ui.SVG`. The `requestCompact func()` handler starts a host request.
-Mount `view` once and update the signals on the UI thread. Use
-`Usage.BufferFunc` if the reservation can change.
+Prepare the retained state once per window. The host supplies `initial` as a
+`meter.ContextSnapshot` carrying `Model`, `ModelIcon`, `Reasoning`, `Threshold`,
+optional `Buffer` (`*meter.ContextAmount`), and `Compaction`
+(`meter.ContextCompaction`). The `requestCompact func()` handler starts a host
+request. Mount `view` once and publish updates via `state.Update(expected, next)`
+on the UI thread.
 
 ```go
-snapshot := ui.NewSignalFunc(initial, nil)
-compaction := ui.NewSignalFunc(meter.ContextCompaction{}, nil)
-expanded := ui.NewSignal(true)
-categoriesOpen := ui.NewSignal(true)
+initial.Model = modelName
+initial.ModelIcon = modelIcon
+initial.Reasoning = reasoning
+initial.Threshold = 0.8
+initial.Buffer = &reserve
+state := meter.NewContextCapacityState(initial)
 noOlderMessages := ui.NewSignal(false)
 
 view := func() {
-	meter.ContextWindow(snapshot, meter.ContextWindowOptions{
-		Usage: meter.ContextUsageOptions{
-			Expanded: expanded, Buffer: &reserve,
-		},
-		CategoriesExpanded: categoriesOpen,
-		Model:              modelName, ModelIcon: modelIcon, Reasoning: reasoning,
-		ReserveLabel:        "Reserved space",
-		Threshold:           0.8,
-		CompactionFunc:      compaction.Get,
-		CompactDisabledFunc: noOlderMessages.Get,
-		OnCompact:           requestCompact,
+	meter.ContextWindow(state, meter.ContextWindowOptions{
+		ReserveLabel:    prop.Str("Reserved space"),
+		CompactDisabled: noOlderMessages.Get,
+		OnCompact:       requestCompact,
 	})
 }
 ```
@@ -62,7 +58,7 @@ to the nearest cell, keeping a category's highlight stable while moving between
 its cells. Inspection captions retain the caller's formatted amount and quality,
 including for categories below cell resolution. Known reserved space uses a
 light, hatched treatment at the end of the window, matching the basic and folded
-tracks. `Usage.Buffer` retains its existing
+tracks. `ContextSnapshot.Buffer` retains its existing
 meaning: only set `ReserveLabel` when the host knows what it reserves. Output
 reserve, automatic compaction buffer and a compaction threshold are not
 interchangeable facts.
@@ -98,50 +94,54 @@ it remains a plain caption without a meaningless disclosure.
 Only the category list folds. The complete map, overall
 readings, remaining/reserved budget and compaction action stay available. The
 caption remains in place while the list's natural height contracts over 200 ms;
-the budget/action row follows below. System reduced motion, `ContextUsageOptions.ReduceMotion`, or `ContextWindowOptions.ReduceMotion` presents
+the budget/action row follows below. System reduced motion, `motion.Adopt`, or `theme.WithReducedMotion` presents
 the target geometry immediately. Closing rows stop accepting input and leave
 the accessibility tree immediately, including during the closing transition.
 If the host closes categories while a child is focused, focus returns to this
 disclosure while the outer panel remains open.
 
-`CategoriesExpanded` stores the caller's independent preference when supplied.
-Omitting it uses window-local state, initially open. Keep it on the original
+`ContextCapacityState.WindowExpanded` / `SetWindowExpanded` and
+`CategoriesExpanded` / `SetCategoriesExpanded` store the outer panel and category
+list disclosure preferences (both initially open). Keep the state on the original
 window when the host owns persistence; snapshot replacement, compaction results
-and outer folding do not reset it. Pinned inspection remains independent; transient hover and hidden row focus do not take over inspection.
+and outer folding do not reset category disclosure. Pinned inspection remains independent; transient hover and hidden row focus do not take over inspection.
 
 ## Compaction intent and receipt
 
 Omit `OnCompact` for a read-only view. With it, pressing the native button emits
 one caller callback. It does not change the snapshot or begin library-owned
 background work. Running disables repeated presses; the host controls further
-eligibility through `CompactDisabled` or `CompactDisabledFunc`.
+eligibility through `CompactDisabled` (`prop.Bool`).
 
-Define these callbacks alongside the signals, before wiring `requestCompact`.
+Define these callbacks alongside `state`, before wiring `requestCompact`.
 Call `begin` with a unique request ID when the host accepts the request. Call
 `complete` on the UI thread after verifying the result still belongs to this
 window and its current source revision.
 
 ```go
 begin := func(requestID string) {
-	compaction.Set(meter.ContextCompaction{
+	cur := state.Snapshot()
+	next := cur
+	next.Compaction = meter.ContextCompaction{
 		ID: requestID, Phase: meter.ContextCompactionRunning,
 		Targets: []meter.ContextCompactionTarget{
 			{CategoryID: "messages", Amount: 215000},
 		},
 		SummaryCategoryID: "summary",
-	})
+	}
+	state.Update(cur.Ref, next)
 }
 
 complete := func(requestID string, next meter.ContextSnapshot, released meter.ContextAmount) {
-	current := compaction.Peek()
-	if current.ID != requestID || current.Phase != meter.ContextCompactionRunning {
+	cur := state.Snapshot()
+	if cur.Compaction.ID != requestID || cur.Compaction.Phase != meter.ContextCompactionRunning {
 		return
 	}
-	current.Phase = meter.ContextCompactionDone
-	current.Released = released
-	current.Detail = "Recent messages retained"
-	snapshot.Set(next)
-	compaction.Set(current)
+	next.Compaction = cur.Compaction
+	next.Compaction.Phase = meter.ContextCompactionDone
+	next.Compaction.Released = released
+	next.Compaction.Detail = "Recent messages retained"
+	state.Update(cur.Ref, next)
 }
 ```
 

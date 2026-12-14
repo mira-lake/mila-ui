@@ -12,20 +12,8 @@ func capacityGeometry(size CapacityBarSize) metercore.CapacityBarGeometry {
 	return metercore.BarGeometry(size == CapacityBarCompact, theme.CapacityTrackCompactHeight, theme.CapacityTrackHeight)
 }
 
-func capacityTrack(height func() float32, tokens ui.Reader[*theme.Tokens]) ui.Element {
-	return ui.Row().Style(
-		s.Width(s.Fill),
-		s.MinWidth(0),
-		s.Overflow(s.Clip),
-		s.Dynamic(func() s.Attr {
-			h := height()
-			tok := tokens.Get()
-			return s.Of(
-				s.Height(h),
-				s.Radius(metercore.TrackRadius(h, tok.Radius.Control)),
-			)
-		}),
-	)
+func capacityTrack(height float32, tokens ui.Reader[*theme.Tokens], fill func() s.Color) ui.Element {
+	return ui.Row().Style(paintutil.TrackStyle(tokens, height, fill))
 }
 
 func meterEmptyTrackColor(tok theme.Tokens, subtle bool) s.Color {

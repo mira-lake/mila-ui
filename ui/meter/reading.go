@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -25,36 +26,21 @@ const (
 	CapacityBarRegular
 )
 
-// CapacityBarOptions describes one observed value against a positive capacity.
-// Reference is optional and uses the same units and coordinate as Value.
+// CapacityBarOptions describes visual and accessible options for CapacityBar.
+// Reference is optional and uses the same units and coordinate as value.
 // Unknown and invalid values have no fill; invalid references are omitted.
 // Text is the host-formatted accessible reading, including reference meaning.
 // Color defaults to the theme accent. No warning threshold is inferred.
-// ReduceMotion skips fill and hover transitions for this bar even when OS
-// preferences allow motion. Reactive *Func overrides take precedence over
-// their static counterparts and never fall back to static values when returning
-// nil.
+// Disable the bar with native Element.Disabled on the returned element or an
+// ancestor container, and configure reduced motion via theme.WithReducedMotion
+// or motion.Adopt.
 type CapacityBarOptions struct {
-	Value            float64
-	ValueFunc        func() float64
-	Capacity         float64
-	CapacityFunc     func() float64
-	Unknown          bool
-	UnknownFunc      func() bool
-	Reference        *float64
-	ReferenceFunc    func() *float64
-	Label            string
-	LabelFunc        func() string
-	Text             string
-	TextFunc         func() string
-	Color            s.Color
-	ColorFunc        func() s.Color
-	Size             CapacityBarSize
-	SizeFunc         func() CapacityBarSize
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	Unknown   prop.Bool
+	Reference func() *float64
+	Label     prop.Text
+	Text      prop.Text
+	Color     func() s.Color
+	Size      CapacityBarSize
 }
 
 var (
@@ -62,82 +48,93 @@ var (
 	capacityFadeAnim = ui.Animation{Duration: theme.DurationFast}
 )
 
+type resolvedReading struct {
+	text    string
+	spoken  string
+	barText string
+}
+
+func resolveReading(value, capacity float64, unknown bool, text, label, barText string) resolvedReading {
+	_, known := metercore.CapacityRatio(value, capacity, unknown)
+	val, reading := metercore.FormatReadingValue(text, label, known)
+	bt := barText
+	if bt == "" {
+		bt = reading
+	}
+	return resolvedReading{text: val, spoken: reading, barText: bt}
+}
+
+func readColorOrZero(fn func() s.Color) s.Color {
+	if fn == nil {
+		return s.Color{}
+	}
+	return fn()
+}
+
 // CapacityBar draws a standalone track, regular by default. Regular size uses
 // a sixteen-DIP track inside a twenty-eight-DIP marker lane. Compact size has
 // a fourteen-DIP lane. Reference marks extend above and below both track sizes.
 // Geometry clamps to capacity while the native value and text retain overage.
 // Fill changes use finite paint-only translation; no timer or View loop is added.
-func CapacityBar(o CapacityBarOptions) ui.Element {
-	return buildCapacityBar(o, nil, nil)
+func CapacityBar[V, C ui.FloatValue](value V, capacity C, o CapacityBarOptions) ui.Element {
+	readValue, _ := floatSource(value)
+	readCapacity, _ := floatSource(capacity)
+	return mountCapacityBar(readValue, readCapacity, o, nil, nil)
 }
 
-func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDisabled ui.Reader[bool]) ui.Element {
+type capacityBarState struct {
+	ratio float64
+	known bool
+	share float32
+	hi    float64
+	val   float64
+}
+
+type capacityRefState struct {
+	share float64
+	ok    bool
+}
+
+func mountCapacityBar(
+	readValue, readCapacity func() float64,
+	o CapacityBarOptions,
+	extHighlight ui.Reader[bool],
+	extAvail *hostAvailability,
+) ui.Element {
 	c := ui.Current()
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	readValue, _ := readers.Option(o.Value, o.ValueFunc)
-	readCapacity, _ := readers.Option(o.Capacity, o.CapacityFunc)
-	readUnknown, _ := readers.Option(o.Unknown, o.UnknownFunc)
-	readReference, _ := readers.Optional(o.Reference, o.ReferenceFunc)
-	readLabel, _ := readers.Option(o.Label, o.LabelFunc)
-	readText, _ := readers.Option(o.Text, o.TextFunc)
-	readColor, _ := readers.Option(o.Color, o.ColorFunc)
-	readSize, _ := readers.Option(o.Size, o.SizeFunc)
-	readOwnDisabled, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
-	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
-
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
-
+	geom := capacityGeometry(o.Size)
 	root := ui.Box().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
+		s.Height(s.Px(geom.Lane)),
 	)
-	bindAccess(root, readOwnDisabled, disOptDyn, o.Disabled)
-
-	probe := observeMotion(root)
-	tokens := probe.Tokens()
-	inView := root.InView(ui.InViewOptions{})
-
-	effectiveDisabled := func() bool {
-		if readOwnDisabled() || probe.disabled() {
-			return true
-		}
-		return extDisabled != nil && extDisabled.Get()
-	}
-	instantFn := func() bool {
-		return reduced.Get() || effectiveDisabled() || winHidden.Get() || !winActive.Get() || !inView.Get()
+	tokens := paintutil.ObserveTheme(root)
+	var avail hostAvailability
+	if extAvail != nil {
+		avail = *extAvail
+	} else {
+		avail = observeAvailability(root)
 	}
 
-	geomMemo := readers.Memo(func() metercore.CapacityBarGeometry {
-		return capacityGeometry(readSize())
-	})
-	root.Style(s.Height(func() s.Length { return s.Px(geomMemo.Get().Lane) }))
-
-	type barState struct {
-		ratio float64
-		known bool
-		share float32
-		hi    float64
-		val   float64
-	}
-	stateMemo := readers.Memo(func() barState {
+	stateMemo := ui.NewMemo(func() capacityBarState {
 		v := readValue()
 		capVal := readCapacity()
-		r, k := metercore.CapacityRatio(v, capVal, readUnknown())
+		r, k := metercore.CapacityRatio(v, capVal, prop.ReadBool(o.Unknown))
 		sh := float32(0)
 		hi := 0.0
 		if k {
 			sh = float32(metercore.Clamp01(r))
 			hi = math.Max(capVal, v)
 		}
-		return barState{ratio: r, known: k, share: sh, hi: hi, val: v}
+		return capacityBarState{ratio: r, known: k, share: sh, hi: hi, val: v}
 	})
 
 	labelMemo := ui.NewMemo(func() string {
 		st := stateMemo.Get()
-		return metercore.FormatCapacityBarLabel(readLabel(), st.ratio, st.known, readText())
+		return metercore.FormatCapacityBarLabel(prop.ReadText(o.Label), st.ratio, st.known, prop.ReadText(o.Text))
 	})
 	root.Tooltip(labelMemo.Get)
 
@@ -148,7 +145,7 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 		}
 	})
 	highlightedMemo := ui.NewMemo(func() bool {
-		if effectiveDisabled() {
+		if avail.disabled.Get() {
 			return false
 		}
 		if hoveredSig.Get() {
@@ -157,7 +154,7 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 		return extHighlight != nil && extHighlight.Get()
 	})
 
-	initShare := ui.Untrack(func() float32 { return stateMemo.Get().share })
+	initShare := stateMemo.Peek().share
 	shareAnim := ui.NewAnimated(initShare, capacityFillAnim)
 	ui.OnCleanup(shareAnim.Stop)
 
@@ -168,58 +165,59 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 	fadeAnim := ui.NewAnimated(initFade, capacityFadeAnim)
 	ui.OnCleanup(fadeAnim.Stop)
 
-	curShareTarget := initShare
-	curFadeTarget := initFade
-	disWatcher := newSyncDisableWatcher(probe, &alive, func() bool {
-		return !ui.Untrack(shareAnim.Settled) || !ui.Untrack(fadeAnim.Settled)
-	}, func() {
-		paintutil.Snap(shareAnim, curShareTarget)
-		paintutil.Snap(fadeAnim, 1)
-	})
-
-	type shareIn struct {
-		share   float32
-		known   bool
-		instant bool
-	}
-	shareInit := false
-	readers.WatchSnapshot(func() shareIn {
+	var (
+		shareInit     bool
+		lastShare     float32
+		lastKnown     bool
+		lastShareInst bool
+		shareRev      uint64
+	)
+	readers.WatchUint64(func() uint64 {
 		st := stateMemo.Get()
-		return shareIn{share: st.share, known: st.known, instant: instantFn()}
-	}, func(in, _ shareIn) {
+		inst := avail.instant.Get()
+		if !shareInit || st.share != lastShare || st.known != lastKnown || inst != lastShareInst {
+			lastShare, lastKnown, lastShareInst = st.share, st.known, inst
+			shareRev++
+		}
+		return shareRev
+	}, func(_, _ uint64) {
 		if !alive {
 			return
 		}
-		curShareTarget = in.share
-		instant := in.instant || probe.IsDisabledSync()
-		if !shareInit || instant || !in.known {
+		instant := lastShareInst || avail.syncDis()
+		if !shareInit || instant || !lastKnown {
 			shareInit = true
-			paintutil.Snap(shareAnim, in.share)
+			paintutil.Snap(shareAnim, lastShare)
 			return
 		}
-		if shareAnim.Target() != in.share || (ui.Untrack(shareAnim.Settled) && shareAnim.Peek() != in.share) {
-			shareAnim.Animate(in.share, capacityFillAnim)
-			disWatcher.Start()
+		if shareAnim.Target() != lastShare || (ui.Untrack(shareAnim.Settled) && shareAnim.Peek() != lastShare) {
+			shareAnim.Animate(lastShare, capacityFillAnim)
 		}
 	})
 
-	type fadeIn struct {
-		highlighted bool
-		instant     bool
-	}
-	fadeInit := false
-	readers.WatchSnapshot(func() fadeIn {
-		return fadeIn{highlighted: highlightedMemo.Get(), instant: instantFn()}
-	}, func(in, _ fadeIn) {
+	var (
+		fadeInit     bool
+		lastHigh     bool
+		lastFadeInst bool
+		fadeRev      uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		h := highlightedMemo.Get()
+		inst := avail.instant.Get()
+		if !fadeInit || h != lastHigh || inst != lastFadeInst {
+			lastHigh, lastFadeInst = h, inst
+			fadeRev++
+		}
+		return fadeRev
+	}, func(_, _ uint64) {
 		if !alive {
 			return
 		}
 		target := float32(1)
-		if in.highlighted {
+		if lastHigh {
 			target = 0
 		}
-		curFadeTarget = target
-		instant := in.instant || probe.IsDisabledSync()
+		instant := lastFadeInst || avail.syncDis()
 		if !fadeInit || instant {
 			fadeInit = true
 			paintutil.Snap(fadeAnim, target)
@@ -227,13 +225,11 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 		}
 		if fadeAnim.Target() != target || (ui.Untrack(fadeAnim.Settled) && fadeAnim.Peek() != target) {
 			fadeAnim.Animate(target, capacityFadeAnim)
-			disWatcher.Start()
 		}
 	})
-	_ = curFadeTarget
 
-	inkMemo := readers.Memo(func() s.Color {
-		col := readColor()
+	inkMemo := ui.NewMemo(func() s.Color {
+		col := readColorOrZero(o.Color)
 		if col.Themed() {
 			return col
 		}
@@ -243,144 +239,154 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 		return tokens.Get().Accent.Blue.Mark
 	})
 
-	refMemo := readers.Memo(func() struct {
-		share float64
-		ok    bool
-	} {
-		val, has := readReference()
-		if !has {
-			return struct {
-				share float64
-				ok    bool
-			}{}
-		}
-		r, ok := metercore.ReferenceRatio(&val, readCapacity())
-		return struct {
-			share float64
-			ok    bool
-		}{share: r, ok: ok}
-	})
+	var refMemo *ui.Memo[capacityRefState]
+	if o.Reference != nil {
+		refMemo = ui.NewMemo(func() capacityRefState {
+			p := o.Reference()
+			if p == nil {
+				return capacityRefState{}
+			}
+			val := *p
+			r, ok := metercore.ReferenceRatio(&val, readCapacity())
+			return capacityRefState{share: r, ok: ok}
+		})
+	}
 
-	type roleKey struct {
-		known bool
-		hi    float64
-	}
-	readRoleKey := func() roleKey {
-		st := stateMemo.Get()
-		return roleKey{known: st.known, hi: st.hi}
-	}
+	trackTop := (geom.Lane - geom.Track) / 2
 
 	root.Children(func() {
-		inner := ui.Box().Style(paintutil.CanvasStyle)
-		bindDisabled(inner, readOwnDisabled, disOptDyn, o.Disabled)
+		paintutil.MeterSemantics(func() paintutil.MeterReading {
+			_ = c.Locale()
+			st := stateMemo.Get()
+			return paintutil.MeterReading{
+				Known: st.known,
+				Min:   0,
+				Max:   st.hi,
+				Value: st.val,
+				Label: labelMemo.Get(),
+			}
+		})
 
-		inner.Children(func() {
-			// Dynamic semantic overlay switches between RoleMeter+Range and RoleGroup
-			// cleanly when known or max range changes while keeping visual track stable.
-			mount.Keyed(readRoleKey, func(rk roleKey) {
-				sem := ui.Box().Style(paintutil.CanvasStyle).
-					PassThrough(true).IgnoreInput(true).Label(labelMemo.Get)
-				if rk.known {
-					sem.Role(ui.RoleMeter).Range(0, rk.hi, func() float64 { return stateMemo.Get().val })
-				} else {
-					sem.Role(ui.RoleGroup)
-				}
-			})
+		track := capacityTrack(geom.Track, tokens, func() s.Color {
+			if !stateMemo.Get().known {
+				return s.Transparent
+			}
+			return meterEmptyTrackColor(*tokens.Get(), false)
+		}).Style(
+			s.Position(s.Absolute),
+			s.Left(0),
+			s.Width(s.Fill),
+			s.Top(s.Px(trackTop)),
+		).AccessHidden(true)
 
-			track := capacityTrack(func() float32 { return geomMemo.Get().Track }, tokens).Style(
-				s.Position(s.Absolute),
-				s.Left(0),
+		track.Draw(func(p *ui.Painter, r ui.Rect) {
+			if stateMemo.Peek().known {
+				return
+			}
+			tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+			dashed := paintutil.PainterColor(p, tok, tok.Border.Control)
+			paintUnknownTrack(p, r, dashed, tok.Radius.Control)
+		})
+		var (
+			trackWatchInit bool
+			lastTrackKnown bool
+			lastTrackStamp uint64
+			trackRev       uint64
+		)
+		readers.WatchUint64(func() uint64 {
+			k := stateMemo.Get().known
+			stamp := paintutil.TokenStamp(tokens.Get())
+			if !trackWatchInit || k != lastTrackKnown || stamp != lastTrackStamp {
+				lastTrackKnown, lastTrackStamp = k, stamp
+				trackRev++
+			}
+			return trackRev
+		}, func(_, _ uint64) {
+			if !trackWatchInit {
+				trackWatchInit = true
+				return
+			}
+			if alive && track.Valid() {
+				track.Repaint()
+			}
+		})
+
+		track.Children(func() {
+			fill := ui.Box().Style(
 				s.Width(s.Fill),
-				s.Top(func() s.Length {
-					g := geomMemo.Get()
-					return s.Px((g.Lane - g.Track) / 2)
+				s.Height(geom.Track),
+				ui.LivePose(func() s.Transform {
+					return s.Transform{XPercent: (shareAnim.Get() - 1) * 100}
 				}),
-				s.Background(func() s.Color {
-					if !stateMemo.Get().known {
-						return s.Transparent
-					}
-					return meterEmptyTrackColor(*tokens.Get(), false)
-				}),
-			).AccessHidden(true)
+			).Hidden(func() bool { return !stateMemo.Get().known })
 
-			track.Draw(func(p *ui.Painter, r ui.Rect) {
-				if stateMemo.Peek().known {
+			fill.Draw(func(p *ui.Painter, r ui.Rect) {
+				if !stateMemo.Peek().known {
 					return
 				}
 				tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-				dashed := paintutil.PainterColor(p, tok, tok.Border.Control)
-				paintUnknownTrack(p, r, dashed, tok.Radius.Control)
-			})
-			readers.WatchSnapshot(func() [2]any { return [2]any{stateMemo.Get().known, tokens.Get()} }, func(_, _ [2]any) {
-				if alive && track.Valid() {
-					track.Repaint()
+				raw := ui.Untrack(func() s.Color { return readColorOrZero(o.Color) })
+				col := paintutil.PainterColor(p, tok, raw)
+				if col == s.Transparent || !col.IsSet() {
+					col = tok.Accent.Blue.Mark
 				}
+				rad := metercore.TrackRadius(r.H, tok.Radius.Control)
+				p.Fill(r, col, rad)
 			})
 
-			track.Children(func() {
-				fill := ui.Box().Style(
+			var gloss ui.Element
+			fill.Children(func() {
+				gloss = ui.Box().Style(
 					s.Width(s.Fill),
-					s.Dynamic(func() s.Attr {
-						g := geomMemo.Get()
-						return s.Height(g.Track)
-					}),
-					ui.LivePose(func() s.Transform {
-						return s.Transform{XPercent: (shareAnim.Get() - 1) * 100}
-					}),
-				).Hidden(func() bool { return !stateMemo.Get().known })
-
-				fill.Draw(func(p *ui.Painter, r ui.Rect) {
+					s.Height(geom.Track),
+					ui.LiveOpacity(func() float32 { return 1 - fadeAnim.Get() }),
+				).IgnoreInput(true)
+				gloss.Draw(func(p *ui.Painter, r ui.Rect) {
 					if !stateMemo.Peek().known {
 						return
 					}
 					tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-					raw := readers.UntrackValue(readColor)
+					raw := ui.Untrack(func() s.Color { return readColorOrZero(o.Color) })
 					col := paintutil.PainterColor(p, tok, raw)
 					if col == s.Transparent || !col.IsSet() {
 						col = tok.Accent.Blue.Mark
 					}
 					rad := metercore.TrackRadius(r.H, tok.Radius.Control)
-					p.Fill(r, col, rad)
-				})
-				initFillWatch := false
-				readers.WatchSnapshot(func() [3]any { return [3]any{inkMemo.Get(), geomMemo.Get(), tokens.Get()} }, func(_, _ [3]any) {
-					if initFillWatch && alive && fill.Valid() {
-						fill.Repaint()
-					}
-					initFillWatch = true
-				})
-
-				fill.Children(func() {
-					gloss := ui.Box().Style(
-						s.Width(s.Fill),
-						s.Dynamic(func() s.Attr {
-							return s.Height(geomMemo.Get().Track)
-						}),
-						ui.LiveOpacity(func() float32 { return 1 - fadeAnim.Get() }),
-					).IgnoreInput(true)
-					gloss.Draw(func(p *ui.Painter, r ui.Rect) {
-						if !stateMemo.Peek().known {
-							return
-						}
-						tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
-						raw := readers.UntrackValue(readColor)
-						col := paintutil.PainterColor(p, tok, raw)
-						if col == s.Transparent || !col.IsSet() {
-							col = tok.Accent.Blue.Mark
-						}
-						rad := metercore.TrackRadius(r.H, tok.Radius.Control)
-						p.Fill(r, col.Mix(tok.Text.Primary, .12), rad)
-					})
-					initGlossWatch := false
-					readers.WatchSnapshot(func() [3]any { return [3]any{inkMemo.Get(), geomMemo.Get(), tokens.Get()} }, func(_, _ [3]any) {
-						if initGlossWatch && alive && gloss.Valid() {
-							gloss.Repaint()
-						}
-						initGlossWatch = true
-					})
+					p.Fill(r, col.Mix(tok.Text.Primary, .12), rad)
 				})
 			})
 
+			var (
+				fillWatchInit bool
+				lastFillInk   s.Color
+				lastFillStamp uint64
+				fillRev       uint64
+			)
+			readers.WatchUint64(func() uint64 {
+				ink := inkMemo.Get()
+				stamp := paintutil.TokenStamp(tokens.Get())
+				if !fillWatchInit || ink != lastFillInk || stamp != lastFillStamp {
+					lastFillInk, lastFillStamp = ink, stamp
+					fillRev++
+				}
+				return fillRev
+			}, func(_, _ uint64) {
+				if !fillWatchInit {
+					fillWatchInit = true
+					return
+				}
+				if alive {
+					if fill.Valid() {
+						fill.Repaint()
+					}
+					if gloss.Valid() {
+						gloss.Repaint()
+					}
+				}
+			})
+		})
+
+		if refMemo != nil {
 			// Passive reference-mark overlay canvas keeps root.DrawOver free for callers.
 			refCanvas := ui.Box().Style(paintutil.OverlayStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false).
 				Hidden(func() bool { return !refMemo.Get().ok })
@@ -389,19 +395,35 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 				if !rf.ok {
 					return
 				}
-				g := geomMemo.Peek()
-				trackTop := (g.Lane - g.Track) / 2
 				tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 				bg := paintutil.PainterColor(p, tok, tok.Surface.Canvas)
 				ink := paintutil.PainterColor(p, tok, tok.Text.Primary)
-				capacityReference(p, ui.Rect{X: r.X, Y: r.Y + trackTop, W: r.W, H: g.Track}, rf.share, g.Mark, bg, ink)
+				capacityReference(p, ui.Rect{X: r.X, Y: r.Y + trackTop, W: r.W, H: geom.Track}, rf.share, geom.Mark, bg, ink)
 			})
-			readers.WatchSnapshot(func() [3]any { return [3]any{refMemo.Get(), geomMemo.Get(), tokens.Get()} }, func(_, _ [3]any) {
+			var (
+				refWatchInit bool
+				lastRef      capacityRefState
+				lastRefStamp uint64
+				refRev       uint64
+			)
+			readers.WatchUint64(func() uint64 {
+				rf := refMemo.Get()
+				stamp := paintutil.TokenStamp(tokens.Get())
+				if !refWatchInit || rf != lastRef || stamp != lastRefStamp {
+					lastRef, lastRefStamp = rf, stamp
+					refRev++
+				}
+				return refRev
+			}, func(_, _ uint64) {
+				if !refWatchInit {
+					refWatchInit = true
+					return
+				}
 				if alive && refCanvas.Valid() {
 					refCanvas.Repaint()
 				}
 			})
-		})
+		}
 	})
 
 	return root
@@ -413,51 +435,30 @@ func buildCapacityBar(o CapacityBarOptions, extHighlight ui.Reader[bool], extDis
 // ellipsizing within its column; native tooltips preserve full text. The bar
 // takes the remaining width. ValueLabel optionally separates a muted qualifier
 // from the larger ValueText. Both are host-formatted; together they must
-// identify the reading's meaning. Reactive *Func overrides take precedence over
-// their static counterparts.
+// identify the reading's meaning.
 type ReadingRowOptions struct {
-	Label          string
-	LabelFunc      func() string
-	ValueText      string
-	ValueTextFunc  func() string
-	ValueLabel     string
-	ValueLabelFunc func() string
-	Bar            CapacityBarOptions
-	LabelWidth     float32
-	LabelWidthFunc func() float32
-	ValueWidth     float32
-	ValueWidthFunc func() float32
-	Disabled       bool
-	DisabledFunc   func() bool
+	Label      prop.Text
+	ValueText  prop.Text
+	ValueLabel prop.Text
+	Bar        CapacityBarOptions
+	LabelWidth float32
+	ValueWidth float32
 }
 
 // ReadingRow presents one reading without owning data, formatting or updates.
 // Unknown or invalid observations replace ValueText with a dash, preserving zero.
-func ReadingRow(o ReadingRowOptions) ui.Element {
-	c := ui.Current()
+func ReadingRow[V, C ui.FloatValue](value V, capacity C, o ReadingRowOptions) ui.Element {
+	readValue, _ := floatSource(value)
+	readCapacity, _ := floatSource(capacity)
+	return mountReadingRow(readValue, readCapacity, o)
+}
+
+func mountReadingRow(readValue, readCapacity func() float64, o ReadingRowOptions) ui.Element {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	readLabel, _ := readers.Option(o.Label, o.LabelFunc)
-	readValueText, _ := readers.Option(o.ValueText, o.ValueTextFunc)
-	readValueLabel, _ := readers.Option(o.ValueLabel, o.ValueLabelFunc)
-	readLabelW, _ := readers.Option(o.LabelWidth, o.LabelWidthFunc)
-	readValueW, _ := readers.Option(o.ValueWidth, o.ValueWidthFunc)
-	readRowDis, rowDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
-	readBarDis, barDisDyn := readers.Option(o.Bar.Disabled, o.Bar.DisabledFunc)
-	readBarSize, _ := readers.Option(o.Bar.Size, o.Bar.SizeFunc)
-	readBarVal, _ := readers.Option(o.Bar.Value, o.Bar.ValueFunc)
-	readBarCap, _ := readers.Option(o.Bar.Capacity, o.Bar.CapacityFunc)
-	readBarUnk, _ := readers.Option(o.Bar.Unknown, o.Bar.UnknownFunc)
-	readBarText, _ := readers.Option(o.Bar.Text, o.Bar.TextFunc)
-	reduced := mount.Reduced(o.Bar.ReduceMotion, o.Bar.ReduceMotionFunc)
-
-	disOptDyn := rowDisDyn || barDisDyn
-	staticDisabled := o.Disabled || o.Bar.Disabled
-	readOwnDisabled := func() bool { return readRowDis() || readBarDis() }
-
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
+	compact := o.Bar.Size == CapacityBarCompact
+	labelW, valueW := metercore.ResolveReadingWidths(o.LabelWidth, o.ValueWidth, compact)
 
 	root := ui.Row().Style(
 		s.Width(s.Fill),
@@ -466,18 +467,8 @@ func ReadingRow(o ReadingRowOptions) ui.Element {
 		s.Gap(theme.SpaceInline),
 		s.PaddingY(theme.SpaceMicro),
 	)
-	bindAccess(root, readOwnDisabled, disOptDyn, staticDisabled)
-
-	probe := observeMotion(root)
-	tokens := probe.Tokens()
-	inView := root.InView(ui.InViewOptions{})
-	effectiveDisabled := readers.Pair[bool]{
-		Read:   func() bool { return readOwnDisabled() || probe.disabled() },
-		Sample: func() bool { return ui.Untrack(readOwnDisabled) || probe.IsDisabledSync() },
-	}
-	instantFn := func() bool {
-		return reduced.Get() || effectiveDisabled.Get() || winHidden.Get() || !winActive.Get() || !inView.Get()
-	}
+	tokens := paintutil.ObserveTheme(root)
+	avail := observeAvailability(root)
 
 	hoveredSig := ui.NewSignal(false).OwnedWrite()
 	root.OnHover(func(in bool) {
@@ -486,34 +477,35 @@ func ReadingRow(o ReadingRowOptions) ui.Element {
 		}
 	})
 	activeHover := ui.NewMemo(func() bool {
-		return !effectiveDisabled.Get() && hoveredSig.Get()
+		return !avail.disabled.Get() && hoveredSig.Get()
 	})
 
 	fadeAnim := ui.NewAnimated(1, capacityFadeAnim)
 	ui.OnCleanup(fadeAnim.Stop)
 
-	disWatcher := newSyncDisableWatcher(probe, &alive, func() bool {
-		return !ui.Untrack(fadeAnim.Settled)
-	}, func() {
-		paintutil.Snap(fadeAnim, 1)
-	})
-
-	type rowFadeIn struct {
-		hovered bool
-		instant bool
-	}
-	fadeInit := false
-	readers.WatchSnapshot(func() rowFadeIn {
-		return rowFadeIn{hovered: activeHover.Get(), instant: instantFn()}
-	}, func(in, _ rowFadeIn) {
+	var (
+		fadeInit     bool
+		lastHover    bool
+		lastFadeInst bool
+		fadeRev      uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		hov := activeHover.Get()
+		inst := avail.instant.Get()
+		if !fadeInit || hov != lastHover || inst != lastFadeInst {
+			lastHover, lastFadeInst = hov, inst
+			fadeRev++
+		}
+		return fadeRev
+	}, func(_, _ uint64) {
 		if !alive {
 			return
 		}
 		target := float32(1)
-		if in.hovered {
+		if lastHover {
 			target = 0
 		}
-		instant := in.instant || probe.IsDisabledSync()
+		instant := lastFadeInst || avail.syncDis()
 		if !fadeInit || instant {
 			fadeInit = true
 			paintutil.Snap(fadeAnim, target)
@@ -521,139 +513,106 @@ func ReadingRow(o ReadingRowOptions) ui.Element {
 		}
 		if fadeAnim.Target() != target || (ui.Untrack(fadeAnim.Settled) && fadeAnim.Peek() != target) {
 			fadeAnim.Animate(target, capacityFadeAnim)
-			disWatcher.Start()
 		}
 	})
 
-	widthsMemo := readers.Memo(func() [2]float32 {
-		lw, vw := metercore.ResolveReadingWidths(readLabelW(), readValueW(), readBarSize() == CapacityBarCompact)
-		return [2]float32{lw, vw}
-	})
-	fontSizeMemo := ui.NewMemo(func() float32 {
-		tok := tokens.Get()
-		if readBarSize() == CapacityBarCompact {
-			return tok.Typography.Caption
-		}
-		return tok.Typography.Body
-	})
-	formattedMemo := readers.Memo(func() [2]string {
-		_, known := metercore.CapacityRatio(readBarVal(), readBarCap(), readBarUnk())
-		text, reading := metercore.FormatReadingValue(readValueText(), readValueLabel(), known)
-		return [2]string{text, reading}
+	fontSizeAttr := paintutil.BodySize(tokens)
+	if compact {
+		fontSizeAttr = paintutil.CaptionSize(tokens)
+	}
+	readingMemo := ui.NewMemo(func() resolvedReading {
+		return resolveReading(
+			readValue(), readCapacity(), prop.ReadBool(o.Bar.Unknown),
+			prop.ReadText(o.ValueText), prop.ReadText(o.ValueLabel), prop.ReadText(o.Bar.Text),
+		)
 	})
 
 	barOpts := o.Bar
-	barOpts.LabelFunc = readLabel
-	barOpts.TextFunc = func() string {
-		if t := readBarText(); t != "" {
-			return t
-		}
-		return formattedMemo.Get()[1]
+	barOpts.Label = o.Label
+	barOpts.Text = func() string { return readingMemo.Get().barText }
+
+	mountSingleValue := func() {
+		ui.Text(func() string { return readingMemo.Get().text }).Style(
+			s.MinWidth(0),
+			s.Shrink(1),
+			s.SingleLine(true),
+			s.TextAlign(s.End),
+			s.LineHeight(theme.LineHeightCaption),
+			s.FontWeight(s.Medium),
+			s.FontFeatures("tnum"),
+			s.Width(valueW),
+			fontSizeAttr,
+		).Tooltip(func() string { return readingMemo.Get().text })
 	}
-	barOpts.ReduceMotionFunc = func() bool { return reduced.Get() || effectiveDisabled.Get() }
-	barOpts.Disabled = false
-	barOpts.DisabledFunc = nil
 
 	root.Children(func() {
-		inner := ui.Row().Style(
-			s.Width(s.Fill),
+		ui.Box().Style(
+			s.Position(s.Absolute),
+			s.Insets(0),
+			s.ZIndex(-1),
+			paintutil.ControlRadius(tokens),
+			s.Background(func() s.Color { return tokens.Get().Surface.Hover }),
+			ui.LiveOpacity(func() float32 { return 1 - fadeAnim.Get() }),
+		).IgnoreInput(true).AccessHidden(true)
+
+		lbl := mount.Text(o.Label,
 			s.MinWidth(0),
-			s.Align(s.Center),
-			s.Gap(theme.SpaceInline),
+			s.Shrink(1),
+			s.SingleLine(true),
+			s.LineHeight(theme.LineHeightCaption),
+			s.Width(labelW),
+			fontSizeAttr,
+			paintutil.TertiaryText(tokens),
 		)
-		bindDisabled(inner, readOwnDisabled, disOptDyn, staticDisabled)
+		mount.BindTooltip(lbl, o.Label)
 
-		inner.Children(func() {
-			ui.Box().Style(
-				s.Position(s.Absolute),
-				s.Insets(0),
-				s.ZIndex(-1),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.Radius(tok.Radius.Control), s.Background(tok.Surface.Hover))
-				}),
-				ui.LiveOpacity(func() float32 { return 1 - fadeAnim.Get() }),
-			).IgnoreInput(true).AccessHidden(true)
+		// Keep the track visible when the text columns need to truncate.
+		ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(s.Percent(8))).Children(func() {
+			mountCapacityBar(readValue, readCapacity, barOpts, activeHover, &avail)
+		})
 
-			ui.Text(readLabel).Style(
+		if o.ValueLabel == nil {
+			mountSingleValue()
+			return
+		}
+		hasValueLabel := ui.NewMemo(func() bool { return o.ValueLabel() != "" })
+		ui.Show(hasValueLabel, func() {
+			ui.Row().Style(
 				s.MinWidth(0),
 				s.Shrink(1),
-				s.SingleLine(true),
-				s.LineHeight(theme.LineHeightCaption),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(
-						s.Width(widthsMemo.Get()[0]),
-						s.FontSize(fontSizeMemo.Get()),
-						s.TextColor(tok.Text.Tertiary),
-					)
-				}),
-			).Tooltip(readLabel)
-
-			// Keep the track visible when the text columns need to truncate.
-			ui.Box().Style(s.Grow(1), s.Basis(0), s.MinWidth(s.Percent(8))).Children(func() {
-				buildCapacityBar(barOpts, activeHover, effectiveDisabled)
-			})
-
-			hasValueLabel := ui.NewMemo(func() bool { return readValueLabel() != "" })
-			ui.Show(hasValueLabel, func() {
-				ui.Row().Style(
-					s.MinWidth(0),
-					s.Shrink(1),
-					s.MarginStart(theme.SpaceInline),
-					s.Align(s.Baseline),
-					s.Gap(theme.SpaceInline),
-					s.Width(func() s.Length { return s.Px(widthsMemo.Get()[1]) }),
-				).Children(func() {
-					ui.Text(readValueLabel).Style(
-						s.MinWidth(0),
-						s.Shrink(1),
-						s.SingleLine(true),
-						s.LineHeight(theme.LineHeightCaption),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							return s.Of(
-								s.MaxWidth(widthsMemo.Get()[1]/2),
-								s.FontSize(tok.Typography.Caption),
-								s.TextColor(tok.Text.Tertiary),
-							)
-						}),
-					).Tooltip(readValueLabel)
-					ui.Text(func() string { return formattedMemo.Get()[0] }).Style(
-						s.Grow(1),
-						s.Basis(0),
-						s.MinWidth(0),
-						s.SingleLine(true),
-						s.TextAlign(s.End),
-						s.FontWeight(s.Medium),
-						s.FontFeatures("tnum"),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							return s.Of(
-								s.FontSize(tok.Typography.Body),
-								s.FixedLineHeight(fontSizeMemo.Get()*theme.LineHeightCaption),
-							)
-						}),
-					).Tooltip(func() string { return formattedMemo.Get()[1] })
-				})
-			}, func() {
-				ui.Text(func() string { return formattedMemo.Get()[0] }).Style(
+				s.MarginStart(theme.SpaceInline),
+				s.Align(s.Baseline),
+				s.Gap(theme.SpaceInline),
+				s.Width(s.Px(valueW)),
+			).Children(func() {
+				vl := ui.Text(o.ValueLabel).Style(
 					s.MinWidth(0),
 					s.Shrink(1),
 					s.SingleLine(true),
-					s.TextAlign(s.End),
 					s.LineHeight(theme.LineHeightCaption),
+					s.MaxWidth(valueW/2),
+					paintutil.Caption(tokens),
+				)
+				mount.BindTooltip(vl, o.ValueLabel)
+				ui.Text(func() string { return readingMemo.Get().text }).Style(
+					s.Grow(1),
+					s.Basis(0),
+					s.MinWidth(0),
+					s.SingleLine(true),
+					s.TextAlign(s.End),
 					s.FontWeight(s.Medium),
 					s.FontFeatures("tnum"),
-					s.Dynamic(func() s.Attr {
-						return s.Of(
-							s.Width(widthsMemo.Get()[1]),
-							s.FontSize(fontSizeMemo.Get()),
-						)
+					paintutil.BodySize(tokens),
+					s.FixedLineHeight(func() float32 {
+						tok := tokens.Get()
+						if compact {
+							return tok.Typography.Caption * theme.LineHeightCaption
+						}
+						return tok.Typography.Body * theme.LineHeightCaption
 					}),
-				).Tooltip(func() string { return formattedMemo.Get()[0] })
+				).Tooltip(func() string { return readingMemo.Get().spoken })
 			})
-		})
+		}, mountSingleValue)
 	})
 
 	return root

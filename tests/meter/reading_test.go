@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -24,8 +25,9 @@ func TestCapacityBarWithoutLabel(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := testkit.New(t, func() {
-				meter.CapacityBar(meter.CapacityBarOptions{
-					Value: 42, Capacity: 100, Unknown: tc.unknown, Text: tc.text,
+				meter.CapacityBar(42.0, 100.0, meter.CapacityBarOptions{
+					Unknown: prop.Flag(tc.unknown),
+					Text:    prop.Str(tc.text),
 				})
 			}, testkit.WithSize(160, 60), testkit.WithMode(theme.AppearanceLight))
 			tt := h.Tester
@@ -44,15 +46,13 @@ func TestCapacityBarCoordinatesAndTruth(t *testing.T) {
 			ref := ui.NewSignal(30.0)
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill)).Children(func() {
-					meter.CapacityBar(meter.CapacityBarOptions{
-						ValueFunc: val.Get,
-						Capacity:  100,
-						ReferenceFunc: func() *float64 {
+					meter.CapacityBar(val, 100.0, meter.CapacityBarOptions{
+						Reference: func() *float64 {
 							r := ref.Get()
 							return &r
 						},
-						Label: "Quota",
-						Text:  "remaining",
+						Label: prop.Str("Quota"),
+						Text:  prop.Str("remaining"),
 					})
 				})
 			}, testkit.WithSize(float32(width), 200), testkit.WithMode(theme.AppearanceLight))
@@ -132,15 +132,13 @@ func TestReadingRowsAlignmentUnknownAndOverage(t *testing.T) {
 		val := ui.NewSignal(112.0)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(float32(width))).Children(func() {
-				meter.ReadingRow(meter.ReadingRowOptions{
-					Label:     "较长的中文名称 Archive",
-					ValueText: "112 / 100 GB",
-					Bar:       meter.CapacityBarOptions{Capacity: 100, ValueFunc: val.Get},
+				meter.ReadingRow(val, 100.0, meter.ReadingRowOptions{
+					Label:     prop.Str("较长的中文名称 Archive"),
+					ValueText: prop.Str("112 / 100 GB"),
 				})
-				meter.ReadingRow(meter.ReadingRowOptions{
-					Label:     "Zero",
-					ValueText: "0% remaining",
-					Bar:       meter.CapacityBarOptions{Capacity: 100},
+				meter.ReadingRow(0.0, 100.0, meter.ReadingRowOptions{
+					Label:     prop.Str("Zero"),
+					ValueText: prop.Str("0% remaining"),
 				})
 			})
 		}, testkit.WithSize(500, 160), testkit.WithMode(theme.AppearanceLight))
@@ -180,10 +178,10 @@ func TestReadingRowKeepsRailAtConstrainedWidth(t *testing.T) {
 	}{{208, meter.CapacityBarDefault}, {96, meter.CapacityBarCompact}} {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(tc.width)).Children(func() {
-				meter.ReadingRow(meter.ReadingRowOptions{
-					Label:     "Storage",
-					ValueText: "62 / 100 GB",
-					Bar:       meter.CapacityBarOptions{Value: 62, Capacity: 100, Size: tc.size},
+				meter.ReadingRow(62.0, 100.0, meter.ReadingRowOptions{
+					Label:     prop.Str("Storage"),
+					ValueText: prop.Str("62 / 100 GB"),
+					Bar:       meter.CapacityBarOptions{Size: tc.size},
 				})
 			})
 		}, testkit.WithSize(400, 100), testkit.WithMode(theme.AppearanceLight))
@@ -202,14 +200,12 @@ func TestCapacityBarReducedMotionAndInvalidReference(t *testing.T) {
 	val := ui.NewSignal(20.0)
 	ref := ui.NewSignal(math.NaN())
 	h := testkit.New(t, func() {
-		meter.CapacityBar(meter.CapacityBarOptions{
-			ValueFunc: val.Get,
-			Capacity:  100,
-			ReferenceFunc: func() *float64 {
+		meter.CapacityBar(val, 100.0, meter.CapacityBarOptions{
+			Reference: func() *float64 {
 				r := ref.Get()
 				return &r
 			},
-			Label: "Storage",
+			Label: prop.Str("Storage"),
 		})
 	}, testkit.WithSize(100, 40), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -243,17 +239,16 @@ func TestReadingRowQualifiedValueAlignment(t *testing.T) {
 			weeklyText := ui.NewSignal("4.2%")
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(float32(width))).Children(func() {
-					meter.ReadingRow(meter.ReadingRowOptions{
-						Label:      "Primary",
-						ValueLabel: qualifiers[0],
-						ValueText:  "61%",
-						Bar:        meter.CapacityBarOptions{Value: 39, Capacity: 100, UnknownFunc: mainUnknown.Get},
+					meter.ReadingRow(39.0, 100.0, meter.ReadingRowOptions{
+						Label:      prop.Str("Primary"),
+						ValueLabel: prop.Str(qualifiers[0]),
+						ValueText:  prop.Str("61%"),
+						Bar:        meter.CapacityBarOptions{Unknown: mainUnknown.Get},
 					})
-					meter.ReadingRow(meter.ReadingRowOptions{
-						Label:         "Weekly",
-						ValueLabel:    qualifiers[1],
-						ValueTextFunc: weeklyText.Get,
-						Bar:           meter.CapacityBarOptions{ValueFunc: weeklyVal.Get, Capacity: 100},
+					meter.ReadingRow(weeklyVal, 100.0, meter.ReadingRowOptions{
+						Label:      prop.Str("Weekly"),
+						ValueLabel: prop.Str(qualifiers[1]),
+						ValueText:  weeklyText.Get,
 					})
 				})
 			}, testkit.WithSize(500, 120), testkit.WithMode(theme.AppearanceLight))
@@ -293,10 +288,9 @@ func TestReadingRowSingleLineTooltipAndFiniteHover(t *testing.T) {
 	h := testkit.New(t, func() {
 		bodySize = theme.TokensOf().Peek().Typography.Body
 		ui.Column().Style(s.Width(s.Fill), s.Padding(24)).Children(func() {
-			meter.ReadingRow(meter.ReadingRowOptions{
-				Label:     name,
-				ValueText: "112 / 100 GB",
-				Bar:       meter.CapacityBarOptions{Value: 112, Capacity: 100},
+			meter.ReadingRow(112.0, 100.0, meter.ReadingRowOptions{
+				Label:     prop.Str(name),
+				ValueText: prop.Str("112 / 100 GB"),
 			})
 		})
 	}, testkit.WithSize(280, 180), testkit.WithMode(theme.AppearanceDark))
@@ -347,7 +341,9 @@ func TestCapacityBarReferenceGapAndScale(t *testing.T) {
 	for _, zoom := range []float32{1, 1.25, 2} {
 		ref := 30.0
 		h := testkit.New(t, func() {
-			meter.CapacityBar(meter.CapacityBarOptions{Value: 95.8, Capacity: 100, Reference: &ref})
+			meter.CapacityBar(95.8, 100.0, meter.CapacityBarOptions{
+				Reference: func() *float64 { return &ref },
+			})
 		}, testkit.WithSize(100, 40), testkit.WithMode(theme.AppearanceLight))
 		tt := h.Tester
 		tt.MoveTo(ui.Point{X: 99, Y: 39})

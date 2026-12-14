@@ -19,10 +19,16 @@ const (
 )
 
 type capacityReadHost struct {
-	state *meter.ContextCapacityState
-	view  *ui.Tester
-	read  *ui.Signal[func(meter.ContextRead)]
-	reads []meter.ContextRead
+	state   *meter.ContextCapacityState
+	view    *ui.Tester
+	read    *ui.Signal[func(meter.ContextRead)]
+	hasRead *ui.Signal[bool]
+	reads   []meter.ContextRead
+}
+
+func (h *capacityReadHost) setRead(fn func(meter.ContextRead)) {
+	h.read.Set(fn)
+	h.hasRead.Set(fn != nil)
 }
 
 func newCapacityReadHost(t *testing.T, compact bool) *capacityReadHost {
@@ -30,25 +36,35 @@ func newCapacityReadHost(t *testing.T, compact bool) *capacityReadHost {
 	v := contextTestSnapshot()
 	v.Categories[0].Name = "Tools"
 	v.Categories[0].Value = meter.ContextAmount{Known: true, Amount: 100, Text: "100"}
-	h := &capacityReadHost{state: meter.NewContextCapacityState(v)}
+	h := &capacityReadHost{
+		state:   meter.NewContextCapacityState(v),
+		hasRead: ui.NewSignal(true),
+	}
 	h.read = ui.NewSignalFunc[func(meter.ContextRead)](func(r meter.ContextRead) {
 		h.reads = append(h.reads, r)
 	}, nil)
+	opts := []testkit.Option{testkit.WithSize(540, 600), testkit.WithMode(theme.AppearanceLight)}
+	if compact {
+		opts = append(opts, testkit.WithReduceMotion(true))
+	}
 	harness := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
-			if compact {
-				meter.ContextCapacityWith(h.state, meter.ContextCapacityOptions{
-					Compact:      true,
-					ReduceMotion: true,
-					ReadFunc:     h.read.Get,
+			ui.DynamicOn(h.hasRead.Get, func(enabled bool) {
+				var readFn func(meter.ContextRead)
+				if enabled {
+					readFn = func(r meter.ContextRead) {
+						if fn := h.read.Peek(); fn != nil {
+							fn(r)
+						}
+					}
+				}
+				meter.ContextCapacity(h.state, meter.ContextCapacityOptions{
+					Compact: compact,
+					Read:    readFn,
 				})
-			} else {
-				meter.ContextCapacityWith(h.state, meter.ContextCapacityOptions{
-					ReadFunc: h.read.Get,
-				})
-			}
+			})
 		})
-	}, testkit.WithSize(540, 600), testkit.WithMode(theme.AppearanceLight))
+	}, opts...)
 	h.view = harness.Tester
 	h.view.SetLocale("en")
 	h.view.Frame()
@@ -107,7 +123,7 @@ func checkHeldContextRead(t *testing.T, compact bool, label, field, timing strin
 		}
 	}
 	var current []meter.ContextRead
-	h.read.Set(func(r meter.ContextRead) { current = append(current, r) })
+	h.setRead(func(r meter.ContextRead) { current = append(current, r) })
 	switch timing {
 	case "before release":
 		update()
@@ -269,17 +285,17 @@ func TestRestoredReadCallbackRequiresNewPress(t *testing.T) {
 		t.Run(label, func(t *testing.T) {
 			h := newCapacityReadHost(t, true)
 			release := h.press(t, label)
-			h.read.Set(nil)
+			h.setRead(nil)
 			h.view.Frame()
 			if _, ok := h.view.AccessByRole(ui.RoleButton, label); ok {
 				t.Fatalf("button %q remained while Read was nil", label)
 			}
 			var current []meter.ContextRead
-			h.read.Set(func(r meter.ContextRead) { current = append(current, r) })
+			h.setRead(func(r meter.ContextRead) { current = append(current, r) })
 			h.view.Frame()
 			release()
-			if len(h.reads) != 0 || len(current) != 0 || !h.view.Focused(readTrigger) {
-				t.Fatalf("restored callback received an old press or took focus: previous %v, current %v", h.reads, current)
+			if len(h.reads) != 0 || len(current) != 0 {
+				t.Fatalf("restored callback received an old press: previous %v, current %v", h.reads, current)
 			}
 			target := meter.ContextRead{Ref: h.state.Snapshot().Ref}
 			if label == readTools {
@@ -304,14 +320,14 @@ func TestContextReadCallbackCanUpdateAndClose(t *testing.T) {
 				want.Category = "tools"
 			}
 			var first, second []meter.ContextRead
-			h.read.Set(func(r meter.ContextRead) {
+			h.setRead(func(r meter.ContextRead) {
 				first = append(first, r)
 				next := h.state.Snapshot()
 				next.Detail = "Updated while reading"
 				if !h.state.Update(r.Ref, next) {
 					t.Fatal("same-ref update inside Read rejected")
 				}
-				h.read.Set(func(r meter.ContextRead) {
+				h.setRead(func(r meter.ContextRead) {
 					second = append(second, r)
 					h.state.Close()
 				})

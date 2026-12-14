@@ -200,3 +200,78 @@ func TestClickGuardsRejectSecondaryHijackAndMidPressDisableResurrection(t *testi
 		})
 	}
 }
+
+func TestKeepFocusNoLayoutDoubleFlushDisableRejectsRelease(t *testing.T) {
+	for _, mode := range []string{"BindGuardedClick", "BindRootGuardedClick", "GuardSelfRelease", "GuardTargetRelease"} {
+		t.Run(mode, func(t *testing.T) {
+			ui.TakeTurn(t)
+			var btn ui.Element
+			ancDis := ui.NewSignal(false)
+			targetGen := 1
+			clicks := 0
+			visualPressed := false
+			tt := ui.NewTester(func() {
+				ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Disabled(ancDis).Children(func() {
+					btn = ui.ButtonBase().KeepFocus().Style(s.Width(100), s.Height(30)).Label("Keep")
+					ObservePress(btn, func(down bool) { visualPressed = down })
+					switch mode {
+					case "BindGuardedClick":
+						BindGuardedClick(btn, nil, func() { clicks++ })
+					case "BindRootGuardedClick":
+						BindRootGuardedClick(btn, nil, func() { clicks++ })
+					case "GuardSelfRelease":
+						blocked := GuardSelfRelease(btn, nil)
+						btn.OnClick(func() {
+							if !blocked() {
+								clicks++
+							}
+						})
+					case "GuardTargetRelease":
+						blocked := GuardTargetRelease(btn, nil, func() func() bool {
+							gen := targetGen
+							return func() bool { return targetGen == gen }
+						})
+						btn.OnClick(func() {
+							if !blocked() {
+								clicks++
+							}
+						})
+					}
+				})
+			}, 240, 120)
+			defer tt.Close()
+			tt.Frame()
+
+			pt := btn.Bounds().Center()
+			tt.Press(pt, 0)
+			if !visualPressed {
+				t.Fatalf("%s: ObservePress did not report press-down", mode)
+			}
+			// No layout frame between disable and re-enable: only double ui.Flush.
+			ancDis.Set(true)
+			ui.Flush()
+			if visualPressed {
+				t.Fatalf("%s: ObservePress did not clear visual press on disable flush", mode)
+			}
+			ancDis.Set(false)
+			ui.Flush()
+			tt.Release(pt)
+			if clicks != 0 {
+				t.Fatalf("%s: no-layout double-Flush disable/re-enable resurrected click (%d)", mode, clicks)
+			}
+
+			// Normal click and independent Space activation still work cleanly.
+			tt.ClickAt(pt)
+			if clicks != 1 {
+				t.Fatalf("%s: normal click after rejected press = %d, want 1", mode, clicks)
+			}
+			btn.Focus()
+			tt.Frame()
+			tt.KeyPress(0, ui.KeySpace)
+			tt.KeyRelease(0, ui.KeySpace)
+			if clicks != 2 {
+				t.Fatalf("%s: Space click = %d, want 2", mode, clicks)
+			}
+		})
+	}
+}

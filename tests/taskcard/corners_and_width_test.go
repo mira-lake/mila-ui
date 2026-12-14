@@ -27,16 +27,15 @@ func TestSentTaskCardNonFiniteMaxWidthFallback(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 				cardEl = taskcard.Card(state, taskcard.Options{
-					Side:         taskcard.Sent,
-					Style:        card.ToolCallOutlined,
-					ToolName:     "Dispatch",
-					MaxWidth:     bad,
-					ReduceMotion: true,
-					Attempt:      taskcard.Attempt{Title: "Implement fix", Instruction: "Run tests"},
-					Observation:  taskcard.Observation{Phase: taskcard.Dispatched},
+					Side:        taskcard.Sent,
+					Style:       card.ToolCallOutlined,
+					ToolName:    prop.Str("Dispatch"),
+					MaxWidth:    bad,
+					Attempt:     taskcard.Attempt{Title: "Implement fix", Instruction: "Run tests"},
+					Observation: func() taskcard.Observation { return taskcard.Observation{Phase: taskcard.Dispatched} },
 				})
 			})
-		}, testkit.WithSize(480, 320), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(480, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		h.Frame()
 		_ = h.Image()
 		bounds := cardEl.Bounds()
@@ -66,15 +65,14 @@ func TestTaskCardConcentricInnerCorners(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(20)).Children(func() {
 				cardEl = taskcard.Card(state, taskcard.Options{
-					Side:         taskcard.Sent,
-					Style:        card.ToolCallOutlined,
-					ToolName:     "Dispatch",
-					ReduceMotion: true,
-					Attempt:      taskcard.Attempt{Title: "Concentric check", Instruction: "Body text"},
-					Observation:  taskcard.Observation{Phase: taskcard.Returned},
+					Side:        taskcard.Sent,
+					Style:       card.ToolCallOutlined,
+					ToolName:    prop.Str("Dispatch"),
+					Attempt:     taskcard.Attempt{Title: "Concentric check", Instruction: "Body text"},
+					Observation: func() taskcard.Observation { return taskcard.Observation{Phase: taskcard.Returned} },
 				})
 			})
-		}, testkit.WithSize(420, 320), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(420, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		h.Frame()
 		cardBounds := cardEl.Bounds()
 		img := h.Image()
@@ -98,13 +96,12 @@ func TestTaskCardConcentricInnerCorners(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(20)).Children(func() {
 				cardEl = taskcard.Card(state, taskcard.Options{
-					Side:         taskcard.Sent,
-					ReduceMotion: true,
-					Attempt:      taskcard.Attempt{Title: "Received task", Instruction: "Details"},
-					Observation:  taskcard.Observation{Phase: taskcard.Dispatched},
+					Side:        taskcard.Sent,
+					Attempt:     taskcard.Attempt{Title: "Received task", Instruction: "Details"},
+					Observation: func() taskcard.Observation { return taskcard.Observation{Phase: taskcard.Dispatched} },
 				})
 			})
-		}, testkit.WithSize(420, 200), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(420, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		h.Frame()
 		cardBounds := cardEl.Bounds()
 		h.Key(0, ui.KeyTab)
@@ -174,12 +171,11 @@ func checkSentColumns(t *testing.T, mode theme.AppearanceMode, dir ui.Direction)
 				}
 				rowEls[0] = card.ToolCall(openSig, ref)
 				rowEls[1] = taskcard.Card(state, taskcard.Options{
-					ToolName:     "Dispatch task",
-					Style:        card.ToolCallOutlined,
-					ReduceMotion: true,
-					Attempt:      taskcard.Attempt{ID: "attempt", TaskID: "task", TargetID: "target", Title: "Review"},
-					Observation:  observation,
-					Actions:      taskcard.Actions{Session: "Open session", OnIntent: func(intent taskcard.Intent) { got = intent }},
+					ToolName:    prop.Str("Dispatch task"),
+					Style:       card.ToolCallOutlined,
+					Attempt:     taskcard.Attempt{ID: "attempt", TaskID: "task", TargetID: "target", Title: "Review"},
+					Observation: func() taskcard.Observation { return observation },
+					Actions:     taskcard.Actions{Session: prop.Str("Open session"), OnIntent: func(intent taskcard.Intent) { got = intent }},
 				})
 			})
 		}, testkit.WithSize(width, 170), testkit.WithMode(mode), testkit.WithReduceMotion(true))

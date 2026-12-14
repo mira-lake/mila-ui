@@ -16,23 +16,29 @@ Example imports for this page:
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
 ```go
-meter.UsageMeter(meter.UsageMeterOptions{
-	Label: "Workspace storage", Unit: "GB", Used: 12.4, Limit: 20,
-	Segments: []meter.UsageSegment{
-		{ID: "docs", Label: "Documents", Value: 4.2},
-		{ID: "media", Label: "Images and media", Value: 6.1},
-		{ID: "backup", Label: "Backups", Value: 2.1},
+meter.UsageMeter(12.4, 20.0, meter.UsageMeterOptions{
+	Label: prop.Str("Workspace storage"), Unit: prop.Str("GB"),
+	Segments: func() []meter.UsageSegment {
+		return []meter.UsageSegment{
+			{ID: "docs", Label: "Documents", Value: 4.2},
+			{ID: "media", Label: "Images and media", Value: 6.1},
+			{ID: "backup", Label: "Backups", Value: 2.1},
+		}
 	},
 })
 ```
 
-For changing readings, bind `UsedFunc`, `LimitFunc` and `SegmentsFunc` to the
-same observation source. Each function overrides its fixed option. Publish
-changes on the UI thread while the meter stays mounted.
+`UsageMeter` takes `used` and `limit` as positional `ui.FloatValue` arguments
+(static numeric literals, functions returning `float64`, or `*ui.Signal` /
+`*ui.Memo` / `*ui.Async` of `float64`). For changing readings, pass reactive
+value arguments alongside `Segments` and `WarnAt` closures bound to the same
+observation source, and publish changes on the UI thread while the meter stays
+mounted.
 
 All values share one unit. Categories are nonnegative, finite and non-overlapping;
 their sum must equal Used, allowing floating-point rounding tolerance. A mismatch
@@ -40,8 +46,9 @@ retains the actual total bar and each supplied value with an explicit notice.
 Give each segment a unique, nonempty ID and keep it stable across updates.
 Missing or repeated IDs also fall back to the total bar and display-only
 category readings.
-A zero is known zero. Set `Unknown: true` for unavailable observations; invalid
-values or a nonpositive limit also show unavailable rather than fabricating zero.
+A zero is known zero. Set `Unknown: prop.True` (or a reactive `prop.Bool`
+reader) for unavailable observations; invalid values or a nonpositive limit also
+show unavailable rather than fabricating zero.
 The unavailable reading uses a dashed rail. A known zero retains its
 continuous remaining-capacity span.
 
@@ -87,7 +94,7 @@ are never edited by inspection; the meter's accessible total stays authoritative
 The headline rolls changed digits and updates the caption with the reading.
 Springs animate the position and width of each span. Hover fades and numeric
 transitions settle without rebuilding the view. Reduced
-motion combines `UsageMeterOptions.ReduceMotion` with the native system preference. Pin/focus presentation is local to the
+motion combines `theme.WithReducedMotion` / `motion.Adopt` with the native system preference. Pin/focus presentation is local to the
 mounted meter and window; removed IDs clear stale pins. Keep explicit colors when
 reordering IDs should also preserve their color assignments.
 
@@ -112,18 +119,16 @@ fabricating comparable geometry.
 
 ## Compact context panel
 
-Use `meter.ContextUsage(snapshot, expanded)` for a simple panel. To include
-a confirmed capacity reservation, use `ContextUsagePanel`. In this view,
-`snapshot` is a `meter.ContextSnapshot` or a reactive source such as a
-`*ui.Signal[meter.ContextSnapshot]`.
+Use `meter.ContextUsage(read, expanded)` with a `func() meter.ContextSnapshot`
+reader (such as a signal getter). Include a confirmed capacity reservation in
+`ContextSnapshot.Buffer` when available.
 
 ```go
 expanded := ui.NewSignal(true)
 buffer := meter.ContextAmount{Known: true, Amount: 33000, Text: "33.0k"}
-meter.ContextUsagePanel(snapshot, meter.ContextUsageOptions{
-	Expanded: expanded,
-	Buffer:   &buffer,
-})
+initial.Buffer = &buffer
+snapshot := ui.NewSignalFunc(initial, nil)
+meter.ContextUsage(snapshot.Get, expanded)
 ```
 
 The native title disclosure folds details while retaining the observed
@@ -178,8 +183,8 @@ track is explicitly not actual remaining capacity. Over-window observations keep
 their actual percentage and warning. Library code never collects these values.
 
 A nil `Expanded` keeps the details visible. Retain the disclosure signal on
-the original window model to preserve its preference across remounts. Bind
-`BufferFunc` if the reservation changes. Hosts own source rejection,
+the original window model to preserve its preference across remounts. Update
+`ContextSnapshot.Buffer` on the snapshot signal if the reservation changes. Hosts own source rejection,
 update ordering, disposal and any actual context reader or compression. Category inspection performs no I/O or
 business action. There is no loaded-file list: a disk file, a tool read and a
 captured instruction fragment do not by themselves establish a complete list
@@ -237,18 +242,19 @@ stay square. `ContextUsage` retains its compact height and measured gutters.
 
 ```go
 elapsed := 30.0 // Supplied by the host from a trusted cycle start and duration.
-meter.CapacityReading(meter.CapacityReadingOptions{
-	Label: "Weekly", ValueLabel: "Left", ValueText: "4.2%",
-	Detail: "30% of 7-day cycle elapsed", Meta: "Resets in 4.9 days",
+meter.CapacityReading(95.8, 100.0, meter.CapacityReadingOptions{
+	Label: prop.Str("Weekly"), ValueLabel: prop.Str("Left"), ValueText: prop.Str("4.2%"),
+	Detail: prop.Str("30% of 7-day cycle elapsed"), Meta: prop.Str("Resets in 4.9 days"),
 	Bar: meter.CapacityBarOptions{
-		Value: 95.8, Capacity: 100, Reference: &elapsed,
-		Text: "95.8% consumed; 30% of the 7-day cycle elapsed; resets in 4.9 days",
+		Reference: func() *float64 { return &elapsed },
+		Text:      prop.Str("95.8% consumed; 30% of the 7-day cycle elapsed; resets in 4.9 days"),
 	},
 })
 ```
 
-Call `meter.CapacityBar(options)` directly for a bare bar. `Value` and
-`Capacity` share a unit; capacity must be positive, values nonnegative and finite.
+Call `meter.CapacityBar(value, capacity, options)` directly for a bare bar.
+`value` and `capacity` are positional `ui.FloatValue` arguments sharing a unit;
+capacity must be positive, values nonnegative and finite.
 `Unknown` distinguishes absence from actual zero: unavailable observations render
 a dashed rail with no fill and an unavailable native reading, whereas a known zero
 keeps its continuous neutral rail. A row replaces its tail with `—`.

@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestMarkdownEditorFormsRenderAndSwitchSamples(t *testing.T) {
@@ -59,7 +60,7 @@ func TestMarkdownEditorSampleReleasesSourceFocus(t *testing.T) {
 	d := newMarkdownEditorDemo(0)
 	d.Editor.SetMode(markdowneditor.ModeSource)
 	tt := newGalleryTester(t, func() {
-		markdowneditor.MarkdownEditor(&d.Editor, markdowneditor.Options{Label: "Source", Height: 420, ReadOnlyFunc: d.ReadOnly.Get})
+		markdowneditor.MarkdownEditor(&d.Editor, markdowneditor.Options{Label: prop.Str("Source"), Height: 420, ReadOnly: d.ReadOnly.Get})
 		renderMarkdownEditorSettings(d)
 	}, 850, 570)
 	focusGalleryEditor(t, tt, "Source")

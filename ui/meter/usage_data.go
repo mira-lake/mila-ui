@@ -23,7 +23,6 @@ func computeContextUsagePlan(
 	c *ui.Context,
 	tok theme.Tokens,
 	v ContextSnapshot,
-	buf *ContextAmount,
 	reserveLabel, mismatchKey, overKey string,
 ) contextUsagePlanResult {
 	loc := i18n.ResolveLocaleIn(c)
@@ -33,7 +32,7 @@ func computeContextUsagePlan(
 		resLabel = i18n.TextFor(loc, "usageBuffer", nil)
 	}
 	var scratch metercore.ContextUsageScratch
-	plan := metercore.PlanContextUsage(&scratch, snap, toCoreAmountPtr(buf), metercore.ContextUsageLabels{
+	plan := metercore.PlanContextUsage(&scratch, snap, toCoreAmountPtr(v.Buffer), metercore.ContextUsageLabels{
 		Used:    i18n.TextFor(loc, "usageUsed", nil),
 		Free:    i18n.TextFor(loc, "usageFree", nil),
 		Reserve: resLabel,

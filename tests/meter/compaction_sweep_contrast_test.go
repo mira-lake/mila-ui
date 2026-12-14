@@ -39,19 +39,18 @@ func TestCompactingRingSweepContrastsWithOccupancyTone(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: mode})
 			tok := app.Tokens()
 			st := meter.NewContextCapacityState(meter.ContextSnapshot{
-				Used:   meter.ContextAmount{Known: true, Amount: 150000},
-				Window: meter.ContextAmount{Known: true, Amount: 200000},
+				Used:       meter.ContextAmount{Known: true, Amount: 150000},
+				Window:     meter.ContextAmount{Known: true, Amount: 200000},
+				Compaction: meter.ContextCompaction{Phase: meter.ContextCompactionRunning},
 			})
 			var el ui.Element
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(20)).Children(func() {
-					el = meter.ContextCapacityWith(st, meter.ContextCapacityOptions{
-						Compact:      true,
-						ReduceMotion: true,
-						Compaction:   meter.ContextCompaction{Phase: meter.ContextCompactionRunning},
+					el = meter.ContextCapacity(st, meter.ContextCapacityOptions{
+						Compact: true,
 					})
 				})
-			}, testkit.WithSize(120, 80), testkit.WithMode(mode))
+			}, testkit.WithSize(120, 80), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 			h.Frame()
 			bounds := el.Bounds()
 			if bounds.W <= 0 {

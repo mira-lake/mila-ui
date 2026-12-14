@@ -1,12 +1,14 @@
 package gallery
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,7 +24,7 @@ func (s *State) appearanceSettingsOptions(hidePreview, hideHeader bool) appearan
 		MaxWidth:    780,
 		HidePreview: hidePreview,
 		HideHeader:  hideHeader,
-		HostUIFont:  s.fontFamily,
+		HostUIFont:  prop.Str(s.fontFamily),
 		OnThemeChange: func(next theme.AppearanceOptions) {
 			s.AdoptAppearance(theme.NewAppearance(next))
 		},
@@ -79,9 +81,9 @@ func (s *State) browserAppearanceDrawer(viewportWidth float32) {
 		},
 	}, func() {
 		opts := s.appearanceSettingsOptions(true, true)
-		opts.MaxWidthFunc, opts.AvailableWidthFunc = panelWidth, panelWidth
-		opts.DisabledFunc = inverted(open)
-		appearance.SettingsPanel(&s.drawerAppearanceSettings, value, opts).Key("drawer-appearance-panel")
+		appearance.SettingsPanel(&s.drawerAppearanceSettings, value, opts).Key("drawer-appearance-panel").
+			Disabled(inverted(open)).
+			Style(style.MaxWidth(panelWidth))
 	}, func() {
 		btn := button.Button(settingsLabel("shellAppearanceRestoreDefaults"), button.Options{
 			Icon: icons.RotateCcw,

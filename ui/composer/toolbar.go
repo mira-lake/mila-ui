@@ -143,7 +143,7 @@ func toolbar(active *ui.Signal[*composerBinding], opts *ui.Memo[*Options]) {
 						return e
 					}})
 				})
-				ui.DynamicOn(key, func(k *tools) { renderContextCapacity(st, b.frame.Peek().o, k.reduced) })
+				renderContextCapacity(b)
 				ui.Dynamic(func() {
 					f := view()
 					c := ui.Current()
@@ -175,23 +175,183 @@ func toolbar(active *ui.Signal[*composerBinding], opts *ui.Memo[*Options]) {
 	})
 }
 
-func renderContextCapacity(state *State, o Options, reduced bool) {
-	if o.Toolbar.Context.State == nil {
-		return
+type contextCompat struct {
+	hasBuf bool
+	buf    meter.ContextAmount
+	comp   meter.ContextCompaction
+	active bool
+}
+
+func hasContextCompaction(comp meter.ContextCompaction) bool {
+	return comp.Phase != meter.ContextCompactionIdle || comp.ID != "" || comp.Detail != "" || comp.Released.Known || len(comp.Targets) > 0
+}
+
+func contextCompactionsEqual(a, b meter.ContextCompaction) bool {
+	if a.ID != b.ID || a.Phase != b.Phase || a.SummaryCategoryID != b.SummaryCategoryID || a.Released != b.Released || a.Detail != b.Detail || len(a.Targets) != len(b.Targets) {
+		return false
 	}
-	ui.Row().Key(state.key("context-capacity-wrap")).Style(s.NoShrink(true), s.Align(s.Center)).Disabled(o.Disabled).Children(func() {
-		meter.ContextCapacityWith(o.Toolbar.Context.State, meter.ContextCapacityOptions{
-			Read:            o.Toolbar.Context.Read,
-			Compaction:      o.Toolbar.Context.Compaction,
-			OnCompact:       o.Toolbar.Context.OnCompact,
-			CompactDisabled: o.Toolbar.Context.CompactDisabled,
-			Compacting:      o.Toolbar.Context.Compacting,
-			Buffer:          o.Toolbar.Context.Buffer,
-			ReserveLabel:    o.Toolbar.Context.ReserveLabel,
-			ReduceMotion:    reduced || o.Toolbar.Context.ReduceMotion,
-			Compact:         true,
-			Placement:       surface.PlacementAboveEnd,
+	for i := range a.Targets {
+		if a.Targets[i] != b.Targets[i] {
+			return false
+		}
+	}
+	return true
+}
+
+func contextCompatEqual(a, b *contextCompat) bool {
+	return a.hasBuf == b.hasBuf && a.buf == b.buf && a.active == b.active && contextCompactionsEqual(a.comp, b.comp)
+}
+
+func extractContextCompat(ctx ContextOptions) contextCompat {
+	var out contextCompat
+	if ctx.Buffer != nil {
+		out.hasBuf = true
+		out.buf = *ctx.Buffer
+	}
+	comp := ctx.Compaction
+	if ctx.Compacting && comp.Phase == meter.ContextCompactionIdle {
+		comp.Phase = meter.ContextCompactionRunning
+	}
+	if hasContextCompaction(comp) {
+		if len(comp.Targets) > 0 {
+			comp.Targets = append([]meter.ContextCompactionTarget(nil), comp.Targets...)
+		}
+		out.comp = comp
+	}
+	out.active = out.hasBuf || hasContextCompaction(out.comp)
+	return out
+}
+
+func projectComposerContextSnapshot(base meter.ContextSnapshot, compat contextCompat) meter.ContextSnapshot {
+	next := base
+	if compat.hasBuf {
+		buf := compat.buf
+		next.Buffer = &buf
+	}
+	if hasContextCompaction(compat.comp) {
+		comp := compat.comp
+		if len(comp.Targets) > 0 {
+			comp.Targets = append([]meter.ContextCompactionTarget(nil), comp.Targets...)
+		}
+		next.Compaction = comp
+	}
+	return next
+}
+
+func renderContextCapacity(b *composerBinding) {
+	compatMemo := ui.NewMemoFunc(func() *contextCompat {
+		v := extractContextCompat(b.frame.Get().o.Toolbar.Context)
+		return &v
+	}, contextCompatEqual)
+	reducedMemo := ui.NewMemo(func() bool {
+		f := b.frame.Get()
+		return f.reduced || f.o.Toolbar.Context.ReduceMotion
+	})
+	ui.DynamicOn(func() *meter.ContextCapacityState {
+		return b.frame.Get().o.Toolbar.Context.State
+	}, func(src *meter.ContextCapacityState) {
+		if src == nil {
+			return
+		}
+		useProxy := ui.NewSignal(compatMemo.Peek().active)
+		readers.WatchBool(func() bool {
+			return compatMemo.Get().active
+		}, func(active, _ bool) {
+			if active && !useProxy.Peek() {
+				useProxy.Set(true)
+			}
 		})
+		ui.Row().Key(b.state.key("context-capacity-wrap")).
+			Style(s.NoShrink(true), s.Align(s.Center)).
+			Disabled(func() bool { return b.frame.Get().o.Disabled }).
+			Children(func() {
+				theme.WithReducedMotion(reducedMemo, func() {
+					mount.Keyed(func() uint8 {
+						ctx := b.frame.Get().o.Toolbar.Context
+						var caps uint8
+						if ctx.Read != nil {
+							caps |= 1 << 0
+						}
+						if ctx.OnCompact != nil {
+							caps |= 1 << 1
+						}
+						if useProxy.Get() {
+							caps |= 1 << 2
+						}
+						return caps
+					}, func(caps uint8) {
+						target := src
+						if caps&(1<<2) != 0 {
+							initSnap := readers.UntrackValue(func() meter.ContextSnapshot { return src.Snapshot() })
+							initCompat := *compatMemo.Peek()
+							proxy := meter.NewContextCapacityState(projectComposerContextSnapshot(initSnap, initCompat))
+							proxy.SetOpen(readers.UntrackValue(func() bool { return src.Open() }))
+							proxy.SetExpanded(readers.UntrackValue(func() bool { return src.Expanded() }))
+
+							var (
+								projInit bool
+								lastRef  meter.ContextRef
+								lastSnap meter.ContextSnapshot
+								lastComp contextCompat
+								projRev  uint64
+							)
+							readers.WatchUint64(func() uint64 {
+								lastSnap = src.Snapshot()
+								lastComp = *compatMemo.Get()
+								projRev++
+								return projRev
+							}, func(_, _ uint64) {
+								if !projInit {
+									projInit = true
+									lastRef = lastSnap.Ref
+									return
+								}
+								next := projectComposerContextSnapshot(lastSnap, lastComp)
+								if proxy.Update(lastRef, next) {
+									lastRef = next.Ref
+								}
+							})
+							readers.WatchBool(func() bool { return src.Open() }, func(open, _ bool) {
+								proxy.SetOpen(open)
+							})
+							readers.WatchBool(func() bool { return proxy.Open() }, func(open, _ bool) {
+								src.SetOpen(open)
+							})
+							readers.WatchBool(func() bool { return src.Expanded() }, func(exp, _ bool) {
+								proxy.SetExpanded(exp)
+							})
+							readers.WatchBool(func() bool { return proxy.Expanded() }, func(exp, _ bool) {
+								src.SetExpanded(exp)
+							})
+							target = proxy
+						}
+						opts := meter.ContextCapacityOptions{
+							CompactDisabled: func() bool { return b.frame.Get().o.Toolbar.Context.CompactDisabled },
+							ReserveLabel:    func() string { return b.frame.Get().o.Toolbar.Context.ReserveLabel },
+							Compact:         true,
+							Placement:       surface.PlacementAboveEnd,
+						}
+						if caps&(1<<0) != 0 {
+							opts.Read = func(r meter.ContextRead) {
+								if fn := readers.UntrackValue(func() func(meter.ContextRead) { return b.frame.Get().o.Toolbar.Context.Read }); fn != nil {
+									fn(r)
+								}
+							}
+						}
+						if caps&(1<<1) != 0 {
+							opts.OnCompact = func() {
+								if target != src {
+									src.SetOpen(false)
+								}
+								if fn := readers.UntrackValue(func() func() { return b.frame.Get().o.Toolbar.Context.OnCompact }); fn != nil {
+									fn()
+								}
+							}
+						}
+						meter.ContextCapacity(target, opts)
+					})
+				})
+			})
 	})
 }
 

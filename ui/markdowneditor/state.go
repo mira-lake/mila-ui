@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/internal/uikernel/mdroundtrip"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 )
 
 // SetMarkdown loads raw Markdown as the clean baseline, clearing undo history,
@@ -192,6 +193,84 @@ func (s *State) SetFormattingOpen(open bool) {
 		s.view.collapse()
 	}
 	s.formatting.Set(open)
+}
+
+func (s *State) codeStyleRevSignal() *ui.Signal[uint64] {
+	if s.codeStyleRev == nil {
+		s.codeStyleRev = ui.NewSignal(uint64(0))
+	}
+	return s.codeStyleRev
+}
+
+func (s *State) effectiveCodeStyle(fallback codeblock.CodeStyle) codeblock.CodeStyle {
+	s.codeStyleRevSignal().Get()
+	if s.codeStyleSet {
+		return s.codeStyleVal
+	}
+	return fallback
+}
+
+// CodeStyle returns the syntax color scheme override currently configured on
+// State. Reading CodeStyle inside a reactive binding subscribes to changes.
+func (s *State) CodeStyle() codeblock.CodeStyle {
+	if s == nil {
+		return codeblock.CodeStyleAuto
+	}
+	return s.effectiveCodeStyle(codeblock.CodeStyleAuto)
+}
+
+// SetCodeStyle updates the syntax color scheme used in ModeSource.
+// Safe to call on a nil receiver or before first mount.
+func (s *State) SetCodeStyle(style codeblock.CodeStyle) {
+	if s == nil {
+		return
+	}
+	if s.codeStyleSet && s.codeStyleVal == style {
+		return
+	}
+	s.codeStyleVal = style
+	s.codeStyleSet = true
+	sig := s.codeStyleRevSignal()
+	sig.Set(sig.Peek() + 1)
+}
+
+func (s *State) colorModeRevSignal() *ui.Signal[uint64] {
+	if s.colorModeRev == nil {
+		s.colorModeRev = ui.NewSignal(uint64(0))
+	}
+	return s.colorModeRev
+}
+
+func (s *State) effectiveColorMode(fallback codeblock.CodeColorMode) codeblock.CodeColorMode {
+	s.colorModeRevSignal().Get()
+	if s.colorModeSet {
+		return s.colorModeVal
+	}
+	return fallback
+}
+
+// ColorMode returns the syntax color mode override currently configured on
+// State. Reading ColorMode inside a reactive binding subscribes to changes.
+func (s *State) ColorMode() codeblock.CodeColorMode {
+	if s == nil {
+		return codeblock.CodeColorAuto
+	}
+	return s.effectiveColorMode(codeblock.CodeColorAuto)
+}
+
+// SetColorMode updates the light or dark syntax color mode override used in
+// ModeSource. Safe to call on a nil receiver or before first mount.
+func (s *State) SetColorMode(mode codeblock.CodeColorMode) {
+	if s == nil {
+		return
+	}
+	if s.colorModeSet && s.colorModeVal == mode {
+		return
+	}
+	s.colorModeVal = mode
+	s.colorModeSet = true
+	sig := s.colorModeRevSignal()
+	sig.Set(sig.Peek() + 1)
 }
 
 // CanUndo reports whether the active mode has an edit step available to undo.

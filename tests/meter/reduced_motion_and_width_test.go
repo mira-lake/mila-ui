@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -19,15 +20,15 @@ func TestReadingRowNonFiniteWidthsFallback(t *testing.T) {
 		for _, bad := range badWidths {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(420)).Children(func() {
-					meter.ReadingRow(meter.ReadingRowOptions{
-						Label:      "Tokens",
-						ValueText:  "42 / 100",
+					meter.ReadingRow(42.0, 100.0, meter.ReadingRowOptions{
+						Label:      prop.Str("Tokens"),
+						ValueText:  prop.Str("42 / 100"),
 						LabelWidth: bad,
 						ValueWidth: bad,
-						Bar:        meter.CapacityBarOptions{Value: 42, Capacity: 100, Size: size, ReduceMotion: true},
+						Bar:        meter.CapacityBarOptions{Size: size},
 					})
 				})
-			}, testkit.WithSize(460, 120), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(460, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			_ = h.Image()
 			lbl, okL := h.Find("Tokens")
 			val, okV := h.Find("42 / 100")
@@ -50,7 +51,7 @@ func TestMeterSystemReduceMotionAcrossConsumers(t *testing.T) {
 			Window: meter.ContextAmount{Known: true, Amount: 100},
 		}, nil)
 		h := testkit.New(t, func() {
-			meter.ContextPercent(v)
+			meter.ContextPercent(v.Get)
 		}, testkit.WithSize(200, 80), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		h.Frame()
 		next := v.Peek()
@@ -66,7 +67,7 @@ func TestMeterSystemReduceMotionAcrossConsumers(t *testing.T) {
 		o := usageMotionOptions()
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(420), s.Padding(12)).Children(func() {
-				meter.UsageMeter(o)
+				meter.UsageMeter(6.0, 10.0, o)
 			})
 		}, testkit.WithSize(480, 260), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		h.Frame()
@@ -83,12 +84,12 @@ func TestMeterSystemReduceMotionAcrossConsumers(t *testing.T) {
 		}
 	})
 
-	t.Run("ContextUsagePanel hover", func(t *testing.T) {
+	t.Run("ContextUsage hover", func(t *testing.T) {
 		v := contextTestSnapshot()
 		open := ui.NewSignal(true)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(420), s.Padding(12)).Children(func() {
-				meter.ContextUsagePanel(v, meter.ContextUsageOptions{Expanded: open})
+				meter.ContextUsage(snapConst(v), open)
 			})
 		}, testkit.WithSize(480, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		h.Frame()
@@ -98,20 +99,15 @@ func TestMeterSystemReduceMotionAcrossConsumers(t *testing.T) {
 		}
 		h.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 		if hasPendingWork(h.Tester) {
-			t.Fatal("ContextUsagePanel scheduled fade animation frames under system ReduceMotion")
+			t.Fatal("ContextUsage scheduled fade animation frames under system ReduceMotion")
 		}
 	})
 
 	t.Run("ContextWindow legend hover and toggle", func(t *testing.T) {
-		v := contextTestSnapshot()
-		open := ui.NewSignal(true)
-		catsOpen := ui.NewSignal(true)
+		st := meter.NewContextCapacityState(contextTestSnapshot())
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(420), s.Padding(12)).Children(func() {
-				meter.ContextWindow(v, meter.ContextWindowOptions{
-					Usage:              meter.ContextUsageOptions{Expanded: open},
-					CategoriesExpanded: catsOpen,
-				})
+				meter.ContextWindow(st, meter.ContextWindowOptions{})
 			})
 		}, testkit.WithSize(480, 520), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		h.Frame()
@@ -129,11 +125,11 @@ func TestMeterSystemReduceMotionAcrossConsumers(t *testing.T) {
 func TestContextCapacityCompactingRingReducedMotionIsStatic(t *testing.T) {
 	for _, mode := range []struct {
 		name         string
-		optionReduce bool
+		scopedReduce bool
 		systemReduce bool
 		known        bool
 	}{
-		{"option/known", true, false, true},
+		{"scoped/known", true, false, true},
 		{"system/known", false, true, true},
 		{"system/unknown", false, true, false},
 	} {
@@ -143,15 +139,13 @@ func TestContextCapacityCompactingRingReducedMotionIsStatic(t *testing.T) {
 				Window: meter.ContextAmount{Known: true, Amount: 100},
 			}
 			st := meter.NewContextCapacityState(v)
-			phase := ui.NewSignal(meter.ContextCompactionIdle)
+			localReduce := ui.NewSignal(mode.scopedReduce)
 			h := testkit.New(t, func() {
 				ui.Row().Style(s.Padding(12)).Children(func() {
-					meter.ContextCapacityWith(st, meter.ContextCapacityOptions{
-						Compact:      true,
-						ReduceMotion: mode.optionReduce,
-						CompactionFunc: func() meter.ContextCompaction {
-							return meter.ContextCompaction{ID: "c1", Phase: phase.Get()}
-						},
+					theme.WithReducedMotion(localReduce, func() {
+						meter.ContextCapacity(st, meter.ContextCapacityOptions{
+							Compact: true,
+						})
 					})
 				})
 			}, testkit.WithSize(120, 80), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(mode.systemReduce))
@@ -159,7 +153,9 @@ func TestContextCapacityCompactingRingReducedMotionIsStatic(t *testing.T) {
 			tt.Frame()
 			idlePix := bytes.Clone(tt.Image().Pix)
 
-			phase.Set(meter.ContextCompactionRunning)
+			updateState(t, st, func(s *meter.ContextSnapshot) {
+				s.Compaction = meter.ContextCompaction{ID: "c1", Phase: meter.ContextCompactionRunning}
+			})
 			tt.Frame()
 			if hasPendingWork(tt) {
 				t.Fatal("reduced-motion compacting ring scheduled a pending frame")

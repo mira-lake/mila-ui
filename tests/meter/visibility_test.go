@@ -16,7 +16,7 @@ func TestContextPercentUpdatesJustBeyondClip(t *testing.T) {
 	y := ui.NewSignal[float32](0)
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Width(140), s.Height(32), s.Overflow(s.Clip)).Children(func() {
-			meter.ContextPercent(v).Style(s.Position(s.Absolute), s.Top(y.Get))
+			meter.ContextPercent(v.Get).Style(s.Position(s.Absolute), s.Top(y.Get))
 		})
 	}, testkit.WithSize(300, 160), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -46,7 +46,7 @@ func TestUsageMeterPinnedHighlightSurvivesClipping(t *testing.T) {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Button("Outside")
 			ui.ScrollView().Style(s.Width(s.Fill), s.Grow(1), s.Basis(0), s.MinHeight(0)).TrackScroll(scroll).Scrollbars(false).Children(func() {
-				ui.Column().Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() { meter.UsageMeter(o) })
+				ui.Column().Style(s.Width(s.Fill), s.NoShrink(true)).Children(func() { meter.UsageMeter(6.0, 10.0, o) })
 				ui.Box().Style(s.Height(400), s.NoShrink(true))
 			})
 		})
@@ -91,6 +91,7 @@ func TestMeterUpdatesSettleWhileUnavailable(t *testing.T) {
 			updated := ui.NewSignal(false)
 			scroll := ui.NewScrollState()
 			initial, next := windowSnapshot(false), windowSnapshot(true)
+			st := meter.NewContextCapacityState(initial)
 			snapFn := func() meter.ContextSnapshot {
 				if updated.Get() {
 					return next
@@ -109,17 +110,17 @@ func TestMeterUpdatesSettleWhileUnavailable(t *testing.T) {
 						case "percent":
 							meter.ContextPercent(snapFn)
 						case "window":
-							meter.ContextWindow(snapFn, meter.ContextWindowOptions{})
+							meter.ContextWindow(st, meter.ContextWindowOptions{})
 						case "usage":
-							meter.UsageMeter(meter.UsageMeterOptions{UsedFunc: usedFn, LimitFunc: winFn})
+							meter.UsageMeter(usedFn, winFn, meter.UsageMeterOptions{})
 						case "context usage":
 							meter.ContextUsage(snapFn, nil)
 						case "reading":
-							meter.ReadingRow(meter.ReadingRowOptions{Bar: meter.CapacityBarOptions{ValueFunc: usedFn, CapacityFunc: winFn}})
+							meter.ReadingRow(usedFn, winFn, meter.ReadingRowOptions{})
 						case "bar":
-							meter.CapacityBar(meter.CapacityBarOptions{ValueFunc: usedFn, CapacityFunc: winFn})
+							meter.CapacityBar(usedFn, winFn, meter.CapacityBarOptions{})
 						case "capacity reading":
-							meter.CapacityReading(meter.CapacityReadingOptions{Bar: meter.CapacityBarOptions{ValueFunc: usedFn, CapacityFunc: winFn}})
+							meter.CapacityReading(usedFn, winFn, meter.CapacityReadingOptions{})
 						}
 					})
 					col.Disabled(func() bool { return disabled.Get() || lateDisabled.Get() })
@@ -130,7 +131,17 @@ func TestMeterUpdatesSettleWhileUnavailable(t *testing.T) {
 			tt.Frame()
 			change := func(state string, moving bool) {
 				t.Helper()
-				updated.Set(!updated.Peek())
+				nextFlag := !updated.Peek()
+				updated.Set(nextFlag)
+				if form == "window" {
+					target := initial
+					if nextFlag {
+						target = next
+					}
+					if !st.Update(st.Snapshot().Ref, target) {
+						t.Fatal("window snapshot update rejected")
+					}
+				}
 				tt.Frame()
 				if hasPendingWork(tt) != moving {
 					t.Fatalf("%s update: pending = %v, want %v (req=%v timers=%d anim=%v)", state, hasPendingWork(tt), moving, tt.FrameRequested(), tt.Timers(), tt.Animating())
@@ -146,6 +157,10 @@ func TestMeterUpdatesSettleWhileUnavailable(t *testing.T) {
 			tt.Advance(50 * time.Millisecond)
 			disabled.Set(true)
 			tt.Frame()
+			if tt.Timers() != 0 || tt.Animating() {
+				t.Fatalf("disabled mid-transition frame 1: timers=%d animating=%v", tt.Timers(), tt.Animating())
+			}
+			tt.Frame()
 			checkSettled("disabled mid-transition")
 			change("disabled", false)
 			disabled.Set(false)
@@ -153,6 +168,10 @@ func TestMeterUpdatesSettleWhileUnavailable(t *testing.T) {
 			checkSettled("enabled")
 			change("enabled", true)
 			lateDisabled.Set(true)
+			tt.Frame()
+			if tt.Timers() != 0 || tt.Animating() {
+				t.Fatalf("disabled after children frame 1: timers=%d animating=%v", tt.Timers(), tt.Animating())
+			}
 			tt.Frame()
 			checkSettled("disabled after children")
 			change("disabled after children", false)

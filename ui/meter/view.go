@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -40,7 +41,7 @@ type usageTrackConfig struct {
 	watchWidth         bool
 	transitionDuration time.Duration
 	dimFade            float32 // 0.72 for UsageMeter, 0.45 for ContextUsage/ContextCapacity
-	probe              *motionHost
+	unavailable        func() bool
 	prefixShare        func(metercore.TrackItem) float32
 	decorate           func(p *ui.Painter, fp *mount.FramePacer, box ui.Rect, item metercore.TrackItem, color s.Color, still bool)
 	decorateActive     ui.Reader[bool]
@@ -165,9 +166,7 @@ func mountUsageTrack(
 	ic *inspectionController,
 	activeIdx ui.Reader[int],
 	tokens ui.Reader[*theme.Tokens],
-	effectiveDisabled ui.Reader[bool],
-	syncUnavailable func() bool,
-	instantMemo ui.Reader[bool],
+	avail hostAvailability,
 	cfg usageTrackConfig,
 ) ui.Element {
 	dimFade := cfg.dimFade
@@ -178,13 +177,19 @@ func mountUsageTrack(
 	if trackDur <= 0 {
 		trackDur = 350 * time.Millisecond
 	}
+	syncUnavail := avail.unavailable
+	inputUnavail := avail.inputUnavailable
+	if cfg.unavailable != nil {
+		syncUnavail = cfg.unavailable
+		inputUnavail = cfg.unavailable
+	}
 
 	root := ui.Box().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
 		s.Height(cfg.height),
 	).FocusGroup(ui.Horizontal | ui.Vertical)
-	root.OnKey(ic.escape(syncUnavailable))
+	root.OnKey(ic.escape(inputUnavail))
 
 	rootSize := root.Size()
 	rootInView := root.InView(ui.InViewOptions{})
@@ -228,26 +233,15 @@ func mountUsageTrack(
 		}
 	}, nil)
 
-	type meterRoleKey struct {
-		hasLabel bool
-		hi       float64
-	}
-	readRole := func() meterRoleKey {
-		d := dataReader.Get()
-		if d.label == "" {
-			return meterRoleKey{}
-		}
-		return meterRoleKey{hasLabel: true, hi: max(d.denominator, d.used)}
-	}
-
 	root.Children(func() {
-		rail := capacityTrack(func() float32 { return cfg.height }, tokens)
-		springs := newTrackSprings(rail, cfg.probe, alive, trackDur)
+		rail := capacityTrack(cfg.height, tokens, nil)
+		springs := newTrackSprings(rail, trackDur)
 		rail.Children(func() {
 			forMeterRows(func() []string { return projMemo.Get().keys }, func(k string) {
-				entryMemo := readers.Memo(func() usageCellEntry {
-					return projMemo.Get().byKey[k]
-				})
+				entryMemo := ui.NewMemoFunc(func() *usageCellEntry {
+					e := projMemo.Get().byKey[k]
+					return &e
+				}, func(a, b *usageCellEntry) bool { return *a == *b })
 
 				// Optional unclaimed-budget spacer anchoring a known reserve at the end.
 				ui.Box().Style(
@@ -266,43 +260,29 @@ func mountUsageTrack(
 				})
 
 				fadeAnim := ui.NewAnimated(0, ui.Animation{Duration: usageHoverDuration})
-				var curDimTarget float32
-				var fp *mount.FramePacer
-				cellDisWatcher := newSyncDisableWatcher(cfg.probe, &cellAlive, func() bool {
-					if !ui.Untrack(fadeAnim.Settled) {
-						return true
-					}
-					return fp.Pending() && !instantMemo.Peek()
-				}, func() {
-					paintutil.Snap(fadeAnim, curDimTarget)
-					if fp != nil {
-						fp.Cancel()
-					}
-				})
 				ui.OnCleanup(fadeAnim.Stop)
 
-				type dimIn struct {
-					dim     bool
-					instant bool
-				}
 				dimInit := false
-				readers.WatchSnapshot(func() dimIn {
+				readers.WatchUint64(func() uint64 {
 					act := activeIdx.Get()
 					idx := entryMemo.Get().index
-					return dimIn{
-						dim:     act >= 0 && idx != act,
-						instant: instantMemo.Get(),
+					var bits uint64
+					if act >= 0 && idx != act {
+						bits |= 1 << 0
 					}
-				}, func(in, _ dimIn) {
+					if avail.instant.Get() {
+						bits |= 1 << 1
+					}
+					return bits
+				}, func(bits, _ uint64) {
 					if !cellAlive || !*alive {
 						return
 					}
 					target := float32(0)
-					if in.dim {
+					if bits&(1<<0) != 0 {
 						target = dimFade
 					}
-					curDimTarget = target
-					instant := in.instant || syncUnavailable()
+					instant := bits&(1<<1) != 0 || syncUnavail()
 					if !dimInit || instant {
 						dimInit = true
 						paintutil.Snap(fadeAnim, target)
@@ -310,7 +290,6 @@ func mountUsageTrack(
 					}
 					if fadeAnim.Target() != target || (ui.Untrack(fadeAnim.Settled) && fadeAnim.Peek() != target) {
 						fadeAnim.Animate(target, ui.Animation{Duration: usageHoverDuration})
-						cellDisWatcher.Start()
 					}
 				})
 
@@ -339,7 +318,7 @@ func mountUsageTrack(
 						s.Width(func() s.Length { return s.Percent(entryMemo.Get().layout.WidthPercent) }),
 						ui.LiveOpacity(func() float32 { return 1 - fadeAnim.Get() }),
 					)
-				pose := springs.bind(cell, k, projMemo, rootSize, instantMemo)
+				pose := springs.bind(cell, k, projMemo, rootSize, avail.instant)
 				ui.Watch(func() bool {
 					e := entryMemo.Get()
 					return e.kb && e.layout.Actionable
@@ -347,10 +326,11 @@ func mountUsageTrack(
 					cell.TabStop(stop)
 				})
 
-				ic.bindToggle(cell, &cellAlive, key, func() metercore.ItemKey { return entryMemo.Get().item.Key },
-					func(_ metercore.ItemKey) bool { return entryMemo.Peek().item.Value > 0 }, syncUnavailable)
+				ic.bindToggle(cell, &cellAlive, key, func() bool {
+					return entryMemo.Peek().item.Value > 0
+				}, inputUnavail)
 
-				fp = mount.NewFramePacer(c, cell)
+				fp := mount.NewFramePacer(c, cell)
 				var prefixInView ui.Reader[bool]
 				if cfg.prefixShare != nil {
 					prefixPctMemo := ui.NewMemo(func() float32 {
@@ -371,39 +351,63 @@ func mountUsageTrack(
 						prefixInView = prefixBox.InView(ui.InViewOptions{})
 					})
 				}
-				cellWatchInit := false
-				readers.WatchSnapshot(func() [6]any {
-					var decAct bool
+
+				var (
+					cellWatchInit bool
+					lastEntry     usageCellEntry
+					lastTokStamp  uint64
+					lastInstant   bool
+					lastReduced   bool
+					lastDecAct    bool
+					lastDecEp     time.Time
+					lastPrefVis   bool
+					cellRev       uint64
+					prevEntry     usageCellEntry
+					prevTokStamp  uint64
+					prevInstant   bool
+					prevReduced   bool
+					prevDecAct    bool
+					prevDecEp     time.Time
+					prevPrefVis   bool
+				)
+				readers.WatchUint64(func() uint64 {
+					ent := *entryMemo.Get()
+					stamp := paintutil.TokenStamp(tokens.Get())
+					inst := avail.instant.Get()
+					red := avail.reduced.Get()
+					decAct := cfg.decorateActive != nil && cfg.decorateActive.Get()
 					var decEp time.Time
-					var prefVis bool
-					if cfg.decorateActive != nil {
-						decAct = cfg.decorateActive.Get()
-					}
 					if cfg.decorateEpoch != nil {
 						decEp = cfg.decorateEpoch.Get()
 					}
+					prefVis := true
 					if prefixInView != nil {
 						prefVis = prefixInView.Get()
-					} else {
-						prefVis = true
 					}
-					return [6]any{entryMemo.Get(), tokens.Get(), instantMemo.Get(), decAct, decEp, prefVis}
-				}, func(cur, prev [6]any) {
+					if !cellWatchInit || ent != lastEntry || stamp != lastTokStamp || inst != lastInstant ||
+						red != lastReduced || decAct != lastDecAct || decEp != lastDecEp || prefVis != lastPrefVis {
+						lastEntry, lastTokStamp, lastInstant, lastReduced = ent, stamp, inst, red
+						lastDecAct, lastDecEp, lastPrefVis = decAct, decEp, prefVis
+						cellRev++
+					}
+					return cellRev
+				}, func(_, _ uint64) {
 					if !cellAlive || !*alive {
 						return
 					}
-					decAct := cfg.decorateActive != nil && cfg.decorateActive.Peek()
-					prefVis := prefixInView == nil || prefixInView.Peek()
-					inst := instantMemo.Peek()
+					decAct, prefVis, inst, red := lastDecAct, lastPrefVis, lastInstant, lastReduced
 					if !decAct || inst || !prefVis {
 						fp.Cancel()
-						if ui.Untrack(fadeAnim.Settled) {
-							cellDisWatcher.Stop()
-						}
 					}
-					visualChanged := !cellWatchInit || cur[0] != prev[0] || cur[1] != prev[1] || cur[3] != prev[3] || cur[4] != prev[4]
+					wasInit := cellWatchInit
+					visualChanged := !wasInit || lastEntry != prevEntry || lastTokStamp != prevTokStamp ||
+						decAct != prevDecAct || lastDecEp != prevDecEp
+					resumed := wasInit && decAct && prefVis && !inst && (prevInstant || !prevPrefVis)
+					reducedToggled := wasInit && decAct && prefVis && red != prevReduced && !avail.syncDis()
+					prevEntry, prevTokStamp, prevInstant, prevReduced = lastEntry, lastTokStamp, inst, red
+					prevDecAct, prevDecEp, prevPrefVis = decAct, lastDecEp, prefVis
 					cellWatchInit = true
-					if cell.Valid() && rootInView.Peek() && !c.WindowHidden().Peek() && (visualChanged || (decAct && prefVis && !inst)) {
+					if wasInit && cell.Valid() && rootInView.Peek() && !c.WindowHidden().Peek() && (visualChanged || resumed || reducedToggled) {
 						cell.Repaint()
 					}
 				})
@@ -413,23 +417,16 @@ func mountUsageTrack(
 					e, ok := proj.byKey[k]
 					if !ok {
 						fp.Cancel()
-						cellDisWatcher.Stop()
 						return
 					}
 					box, visible := geomCache.resolve(proj, e.index, toCoreRect(r), rootSize.Peek().Width, cfg.gap, p.Scale())
 					if !visible {
 						fp.Cancel()
-						if ui.Untrack(fadeAnim.Settled) {
-							cellDisWatcher.Stop()
-						}
 						return
 					}
 					uiBox := fromCoreRect(box)
 					if !paintutil.VisibleOverlap(uiBox, p.Visible()) {
 						fp.Cancel()
-						if ui.Untrack(fadeAnim.Settled) {
-							cellDisWatcher.Stop()
-						}
 						return
 					}
 					tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
@@ -441,14 +438,9 @@ func mountUsageTrack(
 						p.Fill(uiBox, col, 0)
 					}
 					prefHidden := prefixInView != nil && !prefixInView.Peek()
-					still := instantMemo.Peek() || p.Disabled() || effectiveDisabled.Peek() || p.ReduceMotion() || prefHidden || !paintutil.PaintActive(c, uiBox, p.Visible())
+					still := avail.instant.Peek() || p.Disabled() || avail.syncDis() || p.ReduceMotion() || prefHidden || !paintutil.PaintActive(c, uiBox, p.Visible())
 					if cfg.decorate != nil {
 						cfg.decorate(p, fp, uiBox, e.item, col, still)
-						if !still && cfg.decorateActive != nil && cfg.decorateActive.Peek() && fp.Pending() {
-							cellDisWatcher.Start()
-						} else if ui.Untrack(fadeAnim.Settled) {
-							cellDisWatcher.Stop()
-						}
 					} else {
 						fp.Cancel()
 					}
@@ -460,20 +452,18 @@ func mountUsageTrack(
 		})
 
 		// Separate RoleMeter overlay preserves actionable track segments in the accessibility tree.
-		mount.Keyed(readRole, func(rk meterRoleKey) {
-			if !rk.hasLabel {
-				return
-			}
-			ui.Box().Style(
-				s.Position(s.Absolute),
-				s.Left(0),
-				s.Top(0),
-				s.Width(s.Fill),
-				s.Height(cfg.height),
-			).PassThrough(true).IgnoreInput(true).
-				Role(ui.RoleMeter).
-				Range(0, rk.hi, func() float64 { return dataReader.Get().used }).
-				Label(func() string { return dataReader.Get().label })
+		ui.Show(func() bool { return dataReader.Get().label != "" }, func() {
+			paintutil.MeterSemantics(func() paintutil.MeterReading {
+				_ = c.Locale()
+				d := dataReader.Get()
+				return paintutil.MeterReading{
+					Known: true,
+					Min:   0,
+					Max:   max(d.denominator, d.used),
+					Value: d.used,
+					Label: d.label,
+				}
+			})
 		})
 
 		// Overage limit reference mark overlay canvas.
@@ -492,7 +482,27 @@ func mountUsageTrack(
 			bg := paintutil.PainterColor(p, tok, tok.Surface.Canvas)
 			capacityReference(p, r, d.limit/d.denominator, metercore.MarkHeight(cfg.height), bg, ink)
 		})
-		readers.WatchSnapshot(func() [2]any { return [2]any{dataReader.Get().used, tokens.Get()} }, func(_, _ [2]any) {
+		var (
+			overInit  bool
+			lastUsed  float64
+			lastLim   float64
+			lastDenom float64
+			lastStamp uint64
+			overRev   uint64
+		)
+		readers.WatchUint64(func() uint64 {
+			d := dataReader.Get()
+			stamp := paintutil.TokenStamp(tokens.Get())
+			if !overInit || d.used != lastUsed || d.limit != lastLim || d.denominator != lastDenom || stamp != lastStamp {
+				lastUsed, lastLim, lastDenom, lastStamp = d.used, d.limit, d.denominator, stamp
+				overRev++
+			}
+			return overRev
+		}, func(_, _ uint64) {
+			if !overInit {
+				overInit = true
+				return
+			}
 			if *alive && overMark.Valid() {
 				overMark.Repaint()
 			}
@@ -640,27 +650,25 @@ func usageReservePaint(p *ui.Painter, r ui.Rect, ink, surface s.Color, radius fl
 	}
 }
 
+type usageHeadlineSnap struct {
+	val     float64
+	numText string
+	caption string
+}
+
 func mountUsageInspectionHeadline(
 	c *ui.Context,
-	alive *bool,
-	probe *motionHost,
 	readUsed func() float64,
 	readLimit func() float64,
-	readUnit func() string,
+	unitProp prop.Text,
 	dataReader ui.Reader[*usageTrackData],
 	activeIdx ui.Reader[int],
 	tokens ui.Reader[*theme.Tokens],
-	instantMemo ui.Reader[bool],
-	localReduced ui.Reader[bool],
 ) {
-	headlineMemo := readers.Memo(func() struct {
-		val     float64
-		numText string
-		caption string
-	} {
+	headlineMemo := ui.NewMemo(func() usageHeadlineSnap {
 		used := readUsed()
 		limit := readLimit()
-		unit := readUnit()
+		unit := prop.ReadText(unitProp)
 		loc := i18n.ResolveLocaleIn(c)
 		val := used
 		capStr := i18n.TextFor(loc, "usageTotalCaption", map[string]any{
@@ -669,7 +677,7 @@ func mountUsageInspectionHeadline(
 		})
 		act := activeIdx.Get()
 		d := dataReader.Get()
-		if act >= 0 && act < len(d.items) {
+		if d != nil && act >= 0 && act < len(d.items) {
 			it := d.items[act]
 			val = it.Value
 			capStr = i18n.TextFor(loc, "usageCategoryCaption", map[string]any{
@@ -677,16 +685,8 @@ func mountUsageInspectionHeadline(
 				"percent": fmt.Sprintf("%.1f%%", val/limit*100),
 			})
 		}
-		return struct {
-			val     float64
-			numText string
-			caption string
-		}{val: val, numText: metercore.FormatUsageNumber(val), caption: capStr}
+		return usageHeadlineSnap{val: val, numText: metercore.FormatUsageNumber(val), caption: capStr}
 	})
-
-	text := func() string { return headlineMemo.Get().numText }
-	value := func() float64 { return headlineMemo.Get().val }
-	watchMetricRoll(probe, alive, text, value, instantMemo.Get)
 
 	ui.Row().Style(
 		s.Width(s.Fill),
@@ -694,17 +694,22 @@ func mountUsageInspectionHeadline(
 		s.Align(s.Baseline),
 		s.Gap(theme.SpaceInline),
 	).Children(func() {
-		metricText(text, value, localReduced).Style(
+		metricText(
+			func() string { return headlineMemo.Get().numText },
+			func() float64 { return headlineMemo.Get().val },
+		).Style(
 			s.FontWeight(s.Semibold),
 			s.NoShrink(true),
 			s.SingleLine(true),
 			s.FontSize(func() float32 { return tokens.Get().Typography.Section }),
 		)
 
-		ui.Text(readUnit).Style(
-			s.NoShrink(true),
-			paintutil.Caption(tokens),
-		).Hidden(func() bool { return readUnit() == "" })
+		if unitProp != nil {
+			ui.Text(unitProp).Style(
+				s.NoShrink(true),
+				paintutil.Caption(tokens),
+			).Hidden(func() bool { return unitProp() == "" })
+		}
 
 		ui.Text(func() string { return headlineMemo.Get().caption }).Style(
 			s.MinWidth(0),

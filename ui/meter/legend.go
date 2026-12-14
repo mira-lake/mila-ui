@@ -61,16 +61,30 @@ const (
 )
 
 type usageLegendView struct {
-	probe       *motionHost
 	ic          *inspectionController
 	active      ui.Reader[int]
 	tokens      ui.Reader[*theme.Tokens]
-	unavailable func() bool
-	instant     ui.Reader[bool]
+	avail       hostAvailability
+	instant     ui.Reader[bool] // optional override (e.g. category disclosure in-view)
+	unavailable func() bool     // optional override for input checks
+}
+
+func (v usageLegendView) instantReader() ui.Reader[bool] {
+	if v.instant != nil {
+		return v.instant
+	}
+	return v.avail.instant
+}
+
+func (v usageLegendView) unavailFn() func() bool {
+	if v.unavailable != nil {
+		return v.unavailable
+	}
+	return v.avail.inputUnavailable
 }
 
 func (v usageLegendView) mount(layout legendLayout, read func() legendRows) {
-	rows := ui.NewMemoFunc(func() *legendRows { v := read(); return &v }, nil)
+	rows := ui.NewMemoFunc(func() *legendRows { r := read(); return &r }, nil)
 
 	var group ui.Element
 	if layout == quantityLegend {
@@ -78,16 +92,19 @@ func (v usageLegendView) mount(layout legendLayout, read func() legendRows) {
 	} else {
 		group = ui.Column().Style(s.Gap(2))
 	}
-	group.Style(s.Width(s.Fill), s.MinWidth(0)).FocusGroup(ui.Horizontal | ui.Vertical).OnKey(v.ic.escape(v.unavailable))
+	group.Style(s.Width(s.Fill), s.MinWidth(0)).FocusGroup(ui.Horizontal | ui.Vertical).OnKey(v.ic.escape(v.unavailFn()))
 	group.Children(func() {
 		forMeterRows(func() []string { return rows.Get().keys }, func(k string) {
-			entry := readers.Memo(func() legendEntry { return rows.Get().byKey[k] })
+			entry := ui.NewMemoFunc(func() *legendEntry {
+				e := rows.Get().byKey[k]
+				return &e
+			}, func(a, b *legendEntry) bool { return *a == *b })
 			v.row(layout, entry)
 		})
 	})
 }
 
-func (v usageLegendView) row(layout legendLayout, entry ui.Reader[legendEntry]) {
+func (v usageLegendView) row(layout legendLayout, entry ui.Reader[*legendEntry]) {
 	initial := entry.Peek()
 	key := initial.key
 	interactive := initial.index >= 0
@@ -108,6 +125,8 @@ func (v usageLegendView) row(layout legendLayout, entry ui.Reader[legendEntry]) 
 		})
 	}
 
+	instReader := v.instantReader()
+	unavail := v.unavailFn()
 	var fade *rowFade
 	if interactive {
 		alive := true
@@ -117,13 +136,15 @@ func (v usageLegendView) row(layout legendLayout, entry ui.Reader[legendEntry]) 
 			v.ic.SetFocused(key, false)
 		})
 		row.Style(s.Cursor(s.CursorPointer))
-		v.ic.bindToggle(row, &alive, key, func() metercore.ItemKey { return entry.Get().key },
-			func(k metercore.ItemKey) bool { e := entry.Peek(); return e.key == k && e.index >= 0 }, v.unavailable)
-		fade = watchRowFade(v.probe, &alive, func() rowHighlight {
-			return trackHighlight(entry.Get().index, v.active.Get(), v.instant.Get() || v.unavailable())
+		v.ic.bindToggle(row, &alive, key, func() bool {
+			e := entry.Peek()
+			return e.key == key && e.index >= 0
+		}, unavail)
+		fade = watchRowFade(&alive, v.avail.syncDis, func() rowHighlight {
+			return trackHighlight(entry.Get().index, v.active.Get(), instReader.Get() || v.avail.unavailable())
 		})
 		if layout != panelLegend {
-			row.Style(ui.LiveOpacity(fade.rowOpacity))
+			row.Style(ui.LiveOpacity(func() float32 { return fade.rowOpacity() }))
 		}
 	}
 
@@ -151,7 +172,7 @@ func (v usageLegendView) row(layout legendLayout, entry ui.Reader[legendEntry]) 
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(height), s.Gap(theme.SpaceInline), s.Align(s.Center), s.ZIndex(1)).Children(func() {
 			mark := legendMark(key, func() s.Color { return entry.Get().color }, v.tokens)
 			if layout == panelLegend && fade != nil {
-				mark.Style(ui.LiveOpacity(fade.markOpacity))
+				mark.Style(ui.LiveOpacity(func() float32 { return fade.markOpacity() }))
 			}
 			ui.Text(func() string { return entry.Get().label }).Style(s.Grow(1), s.MinWidth(0), paintutil.Caption(v.tokens))
 			ui.Text(func() string { return metercore.FormatContextUsageAmount(entry.Get().value) }).Style(
@@ -165,15 +186,33 @@ func (v usageLegendView) row(layout legendLayout, entry ui.Reader[legendEntry]) 
 }
 
 func legendMark(key metercore.ItemKey, color func() s.Color, tokens ui.Reader[*theme.Tokens]) ui.Element {
-	mark := ui.Box().Style(s.Width(7), s.Height(7), s.NoShrink(true), paintutil.MicroRadius(tokens))
 	if key.Kind != metercore.ItemReserve {
-		return mark.Style(s.Background(color))
+		return paintutil.LegendMark(tokens, 7, 7, color)
 	}
+	mark := paintutil.LegendMark(tokens, 7, 7, nil)
 	mark.Draw(func(p *ui.Painter, r ui.Rect) {
 		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 		usageReservePaint(p, r, paintutil.PainterColor(p, tok, readers.UntrackValue(color)), paintutil.PainterColor(p, tok, tok.Surface.Subtle), 2)
 	})
-	readers.WatchSnapshot(func() [2]any { return [2]any{color(), tokens.Get()} }, func(_, _ [2]any) {
+	var (
+		init      bool
+		lastCol   s.Color
+		lastStamp uint64
+		rev       uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		col := color()
+		stamp := paintutil.TokenStamp(tokens.Get())
+		if !init || col != lastCol || stamp != lastStamp {
+			lastCol, lastStamp = col, stamp
+			rev++
+		}
+		return rev
+	}, func(_, _ uint64) {
+		if !init {
+			init = true
+			return
+		}
 		if mark.Valid() {
 			mark.Repaint()
 		}
@@ -204,41 +243,47 @@ type rowFade struct {
 	progress   *ui.Animated
 }
 
-func watchRowFade(probe *motionHost, alive *bool, read func() rowHighlight) *rowFade {
+func watchRowFade(alive *bool, syncDis func() bool, read func() rowHighlight) *rowFade {
 	f := &rowFade{
 		transition: ui.NewSignal(rowTransition{}).OwnedWrite(),
 		progress:   ui.NewAnimated(1, ui.Animation{Duration: usageHoverDuration}),
 	}
 	ui.OnCleanup(f.progress.Stop)
-	watcher := newSyncDisableWatcher(probe, alive, func() bool {
-		return !ui.Untrack(f.progress.Settled)
-	}, func() {
-		f.transition.Set(rowTransition{})
-		paintutil.Snap(f.progress, 1)
-	})
 	first := true
-	readers.WatchSnapshot(read, func(h, _ rowHighlight) {
+	readers.WatchUint64(func() uint64 {
+		h := read()
+		var bits uint64
+		if h.dim {
+			bits |= 1 << 0
+		}
+		if h.active {
+			bits |= 1 << 1
+		}
+		if h.instant {
+			bits |= 1 << 2
+		}
+		return bits
+	}, func(bits, _ uint64) {
 		if !*alive {
 			return
 		}
 		var target rowOpacity
-		if h.dim {
+		if bits&(1<<0) != 0 {
 			target.dim = 1
 		}
-		if h.active {
+		if bits&(1<<1) != 0 {
 			target.background = 1
 		}
-		if first || h.instant {
+		instant := bits&(1<<2) != 0 || (syncDis != nil && syncDis())
+		if first || instant {
 			first = false
 			f.transition.Set(rowTransition{from: target, to: target})
 			paintutil.Snap(f.progress, 1)
-			watcher.Stop()
 		} else if target != f.transition.Peek().to {
-			from := readers.UntrackValue(f.current)
+			from := ui.Untrack(func() rowOpacity { return f.current() })
 			f.transition.Set(rowTransition{from: from, to: target})
 			paintutil.Snap(f.progress, 0)
 			f.progress.Set(1)
-			watcher.Start()
 		}
 	})
 	return f
@@ -257,11 +302,10 @@ func (f *rowFade) markOpacity() float32 { return 1 - .45*f.current().dim }
 
 func (f *rowFade) background(tokens ui.Reader[*theme.Tokens]) {
 	ui.Box().Style(
-		s.Position(s.Absolute), s.Insets(0),
-		s.Dynamic(func() s.Attr {
-			t := tokens.Get()
-			return s.Of(s.Radius(t.Radius.Control), s.Background(t.Surface.Hover))
-		}),
+		s.Position(s.Absolute),
+		s.Insets(0),
+		paintutil.ControlRadius(tokens),
+		s.Background(func() s.Color { return tokens.Get().Surface.Hover }),
 		ui.LiveOpacity(func() float32 { return f.current().background }),
 	).AccessHidden(true)
 }

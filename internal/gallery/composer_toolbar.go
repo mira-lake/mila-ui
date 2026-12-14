@@ -42,6 +42,8 @@ type composerToolbarDemo struct {
 	closed                  bool
 	Compaction              meter.ContextCompaction
 	CompactRequest          int
+	CompactStartRef         meter.ContextRef
+	CompactReqID            string
 	CompactDue              time.Time
 	compactClock            stageClock
 	CompactFrom             string
@@ -112,6 +114,7 @@ func (d *composerToolbarDemo) seed(locale string) {
 		Used:                 meter.ContextAmount{Known: true, Amount: 156000, Text: "156k"},
 		Window:               meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
 		Remaining:            meter.ContextAmount{Known: true, Amount: 28000, Text: "28k"},
+		Buffer:               &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
 		CategoriesComparable: true,
 		Categories: []meter.ContextCategory{
 			{ID: "system", Name: composerToolbarCategoryName(locale, "system"), Value: meter.ContextAmount{Known: true, Amount: 18000, Text: "18k"}, Color: meter.UsageColor(contextDemoColorSlot("system")), Readable: true},
@@ -148,6 +151,11 @@ func (d *composerToolbarDemo) localizeContext(locale string) {
 	for i := range snapshot.Categories {
 		cat := &snapshot.Categories[i]
 		cat.Name = composerToolbarCategoryName(locale, cat.ID)
+	}
+	if d.Compaction.Phase == meter.ContextCompactionDone &&
+		snapshot.Compaction.Phase == meter.ContextCompactionDone && snapshot.Compaction.ID == d.Compaction.ID {
+		d.Compaction.Detail = windowCopy(locale, "Retained")
+		snapshot.Compaction = d.Compaction
 	}
 	d.Context.Update(snapshot.Ref, snapshot)
 	for i := range d.CompactNext.Categories {
@@ -906,16 +914,18 @@ func (d *composerToolbarDemo) bindCompaction(stage ui.Element, done func()) {
 	ui.OnCleanup(func() { d.pauseCompaction(c.Now()) })
 	ui.Watch(func() bool {
 		d.compactChanged.Get()
-		return d.Compaction.Phase == meter.ContextCompactionRunning && visible.Get() && c.WindowActive().Get() && !c.WindowHidden().Get()
+		return d.Compaction.Phase == meter.ContextCompactionRunning && d.CompactReqID != "" && !d.CompactDue.IsZero() && visible.Get() && c.WindowActive().Get() && !c.WindowHidden().Get()
 	}, func(active, _ bool) {
 		if !active || d.closed {
 			d.pauseCompaction(c.Now())
 			return
 		}
+		reqID := d.CompactReqID
 		now := d.compactClock.now(c.Now(), true)
 		d.cancelCompaction = c.After(max(0, d.CompactDue.Sub(now)), func() {
 			d.cancelCompaction = nil
-			if d.closed || c.WindowHidden().Peek() || !c.WindowActive().Peek() || !visible.Peek() || d.Compaction.Phase != meter.ContextCompactionRunning {
+			if d.closed || c.WindowHidden().Peek() || !c.WindowActive().Peek() || !visible.Peek() ||
+				d.Compaction.Phase != meter.ContextCompactionRunning || d.CompactReqID != reqID {
 				return
 			}
 			d.finishCompaction(c.Locale())
@@ -929,19 +939,48 @@ func (d *composerToolbarDemo) bindCompaction(stage ui.Element, done func()) {
 func (d *composerToolbarDemo) finishCompaction(locale string) {
 	defer d.compactChanged.Notify()
 	defer d.receipt.Notify()
+	startRef := d.CompactStartRef
+	reqID := d.CompactReqID
+	next := d.CompactNext
+	released := d.CompactReleased
 	d.CompactDue = time.Time{}
 	d.compactClock = stageClock{}
-	if d.Context != nil {
-		snap := d.Context.Snapshot()
-		d.Context.Update(snap.Ref, d.CompactNext)
+	d.CompactStartRef = meter.ContextRef{}
+	d.CompactReqID = ""
+	d.CompactNext = meter.ContextSnapshot{}
+	d.CompactReleased = 0
+
+	if d.Context == nil {
+		d.Compaction.Phase = meter.ContextCompactionCancelled
+		return
 	}
-	d.Compaction.Phase = meter.ContextCompactionDone
-	d.Compaction.Released = meter.ContextAmount{
+	cur := d.Context.Snapshot()
+	if cur.Ref != startRef || cur.Compaction.ID != reqID || cur.Compaction.Phase != meter.ContextCompactionRunning {
+		d.Compaction = cur.Compaction
+		return
+	}
+
+	doneOp := d.Compaction
+	doneOp.ID = reqID
+	doneOp.Phase = meter.ContextCompactionDone
+	doneOp.Released = meter.ContextAmount{
 		Known:  true,
-		Amount: d.CompactReleased,
-		Text:   formatContextTokens(d.CompactReleased),
+		Amount: released,
+		Text:   formatContextTokens(released),
 	}
-	d.Compaction.Detail = windowCopy(locale, "Retained")
+	doneOp.Detail = windowCopy(locale, "Retained")
+
+	merged := cur
+	merged.Percent = next.Percent
+	merged.Used = next.Used
+	merged.Remaining = next.Remaining
+	merged.Categories = next.Categories
+	merged.Compaction = doneOp
+	if !d.Context.Update(startRef, merged) {
+		d.Compaction = d.Context.Snapshot().Compaction
+		return
+	}
+	d.Compaction = doneOp
 	d.LastAction = "context-compact"
 	d.LastDetail = galleryText(locale, "composerToolbarFeedbackCompact", map[string]any{
 		"from": d.CompactFrom,
@@ -997,12 +1036,21 @@ func (d *composerToolbarDemo) startCompaction(locale string) {
 		{ID: "history", Name: composerToolbarCategoryName(locale, "history"), Value: meter.ContextAmount{Known: true, Amount: nextHist, Text: formatContextTokens(nextHist)}, Color: meter.UsageColor(contextDemoColorSlot("messages")), Readable: true},
 	}
 	d.CompactRequest++
-	d.Compaction = meter.ContextCompaction{
-		ID:                fmt.Sprintf("composer-compact-%d", d.CompactRequest),
+	reqID := fmt.Sprintf("composer-compact-%d", d.CompactRequest)
+	op := meter.ContextCompaction{
+		ID:                reqID,
 		Phase:             meter.ContextCompactionRunning,
 		Targets:           []meter.ContextCompactionTarget{{CategoryID: "history", Amount: fold}},
 		SummaryCategoryID: "summary",
 	}
+	cur := snap
+	cur.Compaction = op
+	if !d.Context.Update(snap.Ref, cur) {
+		return
+	}
+	d.CompactStartRef = snap.Ref
+	d.CompactReqID = reqID
+	d.Compaction = op
 	d.compactClock = stageClock{pausedAt: c.Now()}
 	d.CompactDue = c.Now().Add(contextPercentCompactDelay)
 	d.CompactFrom = from

@@ -1,6 +1,8 @@
 package appearance
 
 import (
+	"weak"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -11,10 +13,12 @@ import (
 // An empty option ID follows the mode's remembered preset. A tint drag
 // changes neither the candidate key nor the painted miniature.
 func candidateTokens(value ui.Reader[theme.AppearanceOptions], mode theme.AppearanceMode, optionID string) *ui.Memo[*theme.AppearanceOptions] {
-	c := ui.Current()
+	cWeak := weak.Make(ui.Current())
 	return ui.NewMemoFunc(func() *theme.AppearanceOptions {
 		v := value.Get()
-		candidate := theme.AppearanceOptions{Mode: mode, Radius: v.Radius, Accent: v.Accent, HighContrast: v.HighContrast || c.Preferences().HighContrast}
+		c := cWeak.Value()
+		hc := v.HighContrast || (c != nil && c.Preferences().HighContrast)
+		candidate := theme.AppearanceOptions{Mode: mode, Radius: v.Radius, Accent: v.Accent, HighContrast: hc}
 		id := activePresetID(v, mode)
 		if optionID != "" {
 			id = presetFromOptionID(optionID)
@@ -47,14 +51,25 @@ func (m *miniaturePalette) resolve(opts theme.AppearanceOptions, native *ui.Them
 func illustration(height float32, candidate *ui.Memo[*theme.AppearanceOptions], paint func(*ui.Painter, ui.Rect, *theme.Tokens, bool)) {
 	el := ui.Box().Style(s.Width(s.Fill), s.Height(height), s.Overflow(s.Clip)).AccessHidden(true)
 	dir := mount.WatchDirection(ui.Current(), el)
-	readers.WatchSnapshot(candidate.Get, func(_, _ *theme.AppearanceOptions) { el.Repaint() })
-	readers.WatchSnapshot(dir.Get, func(_, _ ui.Direction) { el.Repaint() })
+	readers.WatchChange(func() any { return candidate.Get() }, func() {
+		if el.Valid() {
+			el.Repaint()
+		}
+	})
+	readers.WatchInt(func() int { return int(dir.Get()) }, func(_, _ int) {
+		if el.Valid() {
+			el.Repaint()
+		}
+	})
 	palette := &miniaturePalette{}
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 {
 			return
 		}
 		paint(p, r, palette.resolve(*candidate.Peek(), p.Theme()), dir.Peek() == ui.RightToLeft)
+	})
+	ui.OnCleanup(func() {
+		el = ui.Element{}
 	})
 }
 

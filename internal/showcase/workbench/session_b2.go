@@ -3,6 +3,7 @@ package workbench
 import (
 	"fmt"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -26,8 +27,6 @@ type b2SessionState struct {
 	initialized bool
 	planOpen    bool
 	collabOpen  bool
-	contextOpen *ui.Signal[bool]
-	contextCats *ui.Signal[bool]
 	envOpen     bool
 }
 
@@ -38,8 +37,6 @@ func (s *b2SessionState) ensureInitialized() {
 	s.initialized = true
 	// Static/telemetry cards and Execution plan default folded; Collaboration defaults open.
 	s.envOpen = false
-	s.contextOpen = ui.NewSignal(false)
-	s.contextCats = ui.NewSignal(true)
 	s.collabOpen = true
 	s.planOpen = false
 }
@@ -245,21 +242,22 @@ func renderB2ContextCard(state *sessionViewState, locale string, reduced bool) {
 	if state.context == nil {
 		return
 	}
-	reserve := meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}
-	meter.ContextWindow(state.context.Snapshot, meter.ContextWindowOptions{
-		Usage: meter.ContextUsageOptions{
-			Expanded: state.b2.contextOpen,
-			Buffer:   &reserve,
-		},
-		CategoriesExpanded: state.b2.contextCats,
-		ModelFunc:          state.modelLabel,
-		ModelIconFunc:      func() *ui.SVG { state.executionRevision.Get(); return state.exec.activeModelIcon() },
-		ReserveLabel:       wbText(locale, "预留输出", "Reserve"),
-		Threshold:          0.8,
-		CompactionFunc:     func() meter.ContextCompaction { return *state.compaction.Get() },
-		ReduceMotion:       reduced,
-		OnCompact: func() {
-			state.startCompaction(locale)
-		},
-	}).Key("b2-card-context")
+	ui.Watch(state.executionRevision.Get, func(_, _ uint64) {
+		snap := ui.Untrack(func() meter.ContextSnapshot { return state.context.Snapshot() })
+		model := state.exec.activeModelShortLabel()
+		icon := state.exec.activeModelIcon()
+		if snap.Model != model || snap.ModelIcon != icon {
+			snap.Model = model
+			snap.ModelIcon = icon
+			state.context.Update(snap.Ref, snap)
+		}
+	})
+	wbWithReduced(reduced, func() {
+		meter.ContextWindow(state.context, meter.ContextWindowOptions{
+			ReserveLabel: wbProp(locale, "预留输出", "Reserve"),
+			OnCompact: func() {
+				state.startCompaction(locale)
+			},
+		}).Key("b2-card-context")
+	}, style.Width(style.Fill), style.MinWidth(0))
 }

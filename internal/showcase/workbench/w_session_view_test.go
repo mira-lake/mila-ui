@@ -464,3 +464,80 @@ func TestSessionTerminalUnmountWithFocusedCommand(t *testing.T) {
 		t.Fatalf("terminal still active after unmount: frame=%v animating=%v timers=%d", tt.FrameRequested(), tt.Animating(), tt.Timers())
 	}
 }
+
+func TestSessionCompactionPreservesModelUpdateAndRejectsOverriddenRequest(t *testing.T) {
+	t.Run("preserves_model_update_during_compaction", func(t *testing.T) {
+		var state sessionViewState
+		defer state.close()
+		tt, _ := sessionTester(t, &state, nil)
+		before := state.context.Snapshot()
+
+		focusSessionInput(t, tt)
+		tt.Type("/compact")
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if state.compaction.Peek().Phase != meter.ContextCompactionRunning {
+			t.Fatalf("compaction did not start: phase=%v", state.compaction.Peek().Phase)
+		}
+
+		// Switch active model mid-compaction; B2 context card updates Model & ModelIcon on state.context.
+		state.exec.model = "claude-opus-5-5"
+		state.executionRevision.Set(state.executionRevision.Peek() + 1)
+		tt.Frame()
+		wantModel := state.exec.activeModelShortLabel()
+		wantIcon := state.exec.activeModelIcon()
+		mid := state.context.Snapshot()
+		if mid.Model != wantModel || mid.ModelIcon != wantIcon {
+			t.Fatalf("mid-compaction model update missing: model=%q want %q", mid.Model, wantModel)
+		}
+
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+		after := state.context.Snapshot()
+		if state.compaction.Peek().Phase != meter.ContextCompactionDone || after.Compaction.Phase != meter.ContextCompactionDone {
+			t.Fatalf("compaction did not complete: local=%v snap=%v", state.compaction.Peek().Phase, after.Compaction.Phase)
+		}
+		if after.Used.Amount >= before.Used.Amount {
+			t.Fatalf("compaction did not reduce used tokens: before=%v after=%v", before.Used.Amount, after.Used.Amount)
+		}
+		if after.Model != wantModel || after.ModelIcon != wantIcon {
+			t.Fatalf("compaction completion clobbered newer model: got (%q,%p) want (%q,%p)", after.Model, after.ModelIcon, wantModel, wantIcon)
+		}
+	})
+
+	t.Run("newer_request_overrides_older_compaction", func(t *testing.T) {
+		var state sessionViewState
+		defer state.close()
+		tt, _ := sessionTester(t, &state, nil)
+		before := state.context.Snapshot()
+
+		focusSessionInput(t, tt)
+		tt.Type("/compact")
+		tt.Key(0, ui.KeyEnter)
+		tt.Frame()
+		if state.compaction.Peek().Phase != meter.ContextCompactionRunning {
+			t.Fatalf("compaction did not start: phase=%v", state.compaction.Peek().Phase)
+		}
+
+		// A newer request takes over on the same Ref before the older job completes.
+		overridden := state.context.Snapshot()
+		overridden.Compaction = meter.ContextCompaction{
+			ID:     "newer-compact-99",
+			Phase:  meter.ContextCompactionRunning,
+			Detail: "newer host job",
+		}
+		if !state.context.Update(overridden.Ref, overridden) {
+			t.Fatal("could not publish newer compaction request")
+		}
+
+		tt.Advance(2 * time.Second)
+		tt.Frame()
+		after := state.context.Snapshot()
+		if state.compaction.Peek().Phase != meter.ContextCompactionCancelled {
+			t.Fatalf("older local job was not retired: phase=%v", state.compaction.Peek().Phase)
+		}
+		if after.Compaction.ID != "newer-compact-99" || after.Compaction.Phase != meter.ContextCompactionRunning || after.Used.Amount != before.Used.Amount {
+			t.Fatalf("stale completion overwrote newer request: comp=%+v used=%v", after.Compaction, after.Used.Amount)
+		}
+	})
+}

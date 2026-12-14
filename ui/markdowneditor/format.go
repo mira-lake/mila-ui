@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -31,18 +32,19 @@ func (v *view) formatBar(size ui.Reader[ui.Size], doc *richtext.Document) {
 	width := ui.NewMemo(func() float32 {
 		w := size.Get().Width
 		if w == 0 {
-			w = v.c.Size().Get().Width
+			if ctx := v.ctx(); ctx != nil {
+				w = ctx.Size().Get().Width
+			}
 		}
 		return min(floatingFormatMaxW, max(floatingFormatMinW, w-2*theme.SpaceControl-floatingFormatChromeW))
 	})
-	v.pill = ui.Row().Style(s.Position(s.Absolute), s.Top(theme.SpaceTight), s.InsetEnd(theme.SpaceControl), s.ZIndex(2),
-		s.Padding(theme.SpaceHairline, theme.SpaceMicro), s.Gap(theme.SpaceHairline), s.Align(s.Center),
-		s.Dynamic(func() s.Attr { return v.tokens.Get().FloatingStyle() })).
-		MaterialFunc(func() ui.Material { return v.tokens.Get().FloatingMaterial() }).
+	pill := ui.Row().Style(s.Position(s.Absolute), s.Top(theme.SpaceTight), s.InsetEnd(theme.SpaceControl), s.ZIndex(2),
+		s.Padding(theme.SpaceHairline, theme.SpaceMicro), s.Gap(theme.SpaceHairline), s.Align(s.Center)).
 		KeepFocus().Role(ui.RoleToolbar)
+	paintutil.FloatingSurface(pill, v.tokens)
+	v.pill = pill
 	// FocusWithin excludes menus. OnFocusLeave also follows their
 	// anchors, so a keyboard-opened menu still belongs to this toolbar.
-	pill := v.pill
 	v.pillFocus = false
 	ui.Watch(pill.FocusWithin, func(in, _ bool) {
 		if in && pill == v.pill {
@@ -54,22 +56,28 @@ func (v *view) formatBar(size ui.Reader[ui.Size], doc *richtext.Document) {
 			v.pillFocus = false
 		}
 	})
-	v.pill.Children(func() {
-		ui.Box().Style(s.Dynamic(func() s.Attr { return s.Width(width.Get()) }), s.NoShrink(true), s.MinWidth(0)).Children(func() {
-			v.formatTools(doc, width)
+	ui.OnCleanup(func() {
+		if v.pill == pill {
+			v.pill = ui.Element{}
+		}
+		pill = ui.Element{}
+	})
+	pill.Children(func() {
+		ui.Box().Style(s.Width(func() s.Length { return s.Px(width.Get()) }), s.NoShrink(true), s.MinWidth(0)).Children(func() {
+			v.formatTools(doc)
 		})
 		divider.Divider(divider.Options{Orientation: ui.Vertical, Hairline: true, Length: 14, Decorative: true})
 		b := button.IconButton(v.label("CloseFormatBar"), icons.X(), button.Style{
 			Variant: button.Quiet, Size: button.Compact,
 		}).KeepFocus()
-		v.action(b, func() { v.SetFormattingOpen(false) })
+		bindAction(v, b, func() { v.SetFormattingOpen(false) })
 	})
 }
 
 type formatSummary struct {
 	heading int
 	link    bool
-	checked [9]bool
+	checked uint16
 }
 
 func summarize(f richtext.Formatting) formatSummary {
@@ -78,18 +86,31 @@ func summarize(f richtext.Formatting) formatSummary {
 	if f.ParagraphsMixed {
 		level = -1
 	}
-	return formatSummary{level, f.Link != "", [9]bool{
-		f.Bold == richtext.FormatOn, f.Italic == richtext.FormatOn,
-		f.Strikethrough == richtext.FormatOn, f.Code == richtext.FormatOn,
-		p.List == richtext.Bullets, p.List == richtext.Numbers, p.List == richtext.Tasks, p.Quote, p.CodeBlock,
-	}}
+	var mask uint16
+	flags := [9]bool{
+		f.Bold == richtext.FormatOn,
+		f.Italic == richtext.FormatOn,
+		f.Strikethrough == richtext.FormatOn,
+		f.Code == richtext.FormatOn,
+		p.List == richtext.Bullets,
+		p.List == richtext.Numbers,
+		p.List == richtext.Tasks,
+		p.Quote,
+		p.CodeBlock,
+	}
+	for i, on := range flags {
+		if on {
+			mask |= 1 << i
+		}
+	}
+	return formatSummary{heading: level, link: f.Link != "", checked: mask}
 }
 
 func shortcut(mac, other string, mods ui.Modifiers, key ui.Key) *menu.MenuShortcut {
 	return &menu.MenuShortcut{Hint: shortcutHint(mac, other), Modifiers: mods, Key: key}
 }
 
-func (v *view) formatTools(doc *richtext.Document, width ui.Reader[float32]) {
+func (v *view) formatTools(doc *richtext.Document) {
 	summary := ui.NewMemoFunc(func() *formatSummary {
 		current := summarize(doc.Formatting())
 		return &current
@@ -97,12 +118,13 @@ func (v *view) formatTools(doc *richtext.Document, width ui.Reader[float32]) {
 	// Toolbar toggles are writable. Keep their signals stable and reflect
 	// the native selection after both keyboard and toolbar operations.
 	var checks [9]*ui.Signal[bool]
-	for i, checked := range summary.Peek().checked {
-		checks[i] = ui.NewSignal(checked)
+	initial := summary.Peek().checked
+	for i := range checks {
+		checks[i] = ui.NewSignal(initial&(1<<i) != 0)
 	}
-	readers.WatchSnapshot(func() [9]bool { return summary.Get().checked }, func(next, _ [9]bool) {
-		for i, b := range next {
-			checks[i].Set(b)
+	readers.WatchUint64(func() uint64 { return uint64(summary.Get().checked) }, func(next, _ uint64) {
+		for i := range checks {
+			checks[i].Set(next&(1<<i) != 0)
 		}
 	})
 	var levels [4]*ui.Memo[bool]
@@ -131,7 +153,7 @@ func (v *view) formatTools(doc *richtext.Document, width ui.Reader[float32]) {
 	heading := ui.NewMemo(func() int { return summary.Get().heading })
 	link := ui.NewMemo(func() bool { return summary.Get().link })
 	groups := func() []toolbar.Group {
-		l := v.text
+		l := func(k string) string { return v.text(k) }
 		items := []menu.Entry{
 			{ID: "heading-0", Label: l("Body"), Icon: icons.Pilcrow(), Selected: levels[0], Shortcut: shortcut("⌥⌘0", "Ctrl+Alt+0", ui.Cmd|ui.Alt, ui.Key0)},
 			{ID: "heading-1", Label: l("Heading1"), Icon: icons.Heading1(), Selected: levels[1], Shortcut: shortcut("⌥⌘1", "Ctrl+Alt+1", ui.Cmd|ui.Alt, ui.Key1)},
@@ -175,20 +197,17 @@ func (v *view) formatTools(doc *richtext.Document, width ui.Reader[float32]) {
 			}},
 		}
 	}
-	_ = width
-	theme.WithReducedMotion(readers.Func[bool](v.reduced), func() {
-		toolbar.Toolbar(&v.tools, groups, toolbar.Options{
-			Label: v.label("ToolbarLabel"), Size: button.Compact,
-			OnAction: func(id string) {
-				if v.doc != doc || !v.FormattingOpen() || v.Mode() != ModeRich || !v.available() || v.readOnly() {
-					return
-				}
-				if id == "link" {
-					v.openLink()
-				} else if fn := actions[id]; fn != nil {
-					v.edit(fn)
-				}
-			},
-		}).Disabled(v.readOnly)
-	}).Style(s.Width(s.Fill), s.MinWidth(0))
+	toolbar.Toolbar(&v.tools, groups, toolbar.Options{
+		Label: v.label("ToolbarLabel"), Size: button.Compact,
+		OnAction: func(id string) {
+			if v.doc != doc || !v.FormattingOpen() || v.Mode() != ModeRich || !v.available() || v.readOnlyPeek() {
+				return
+			}
+			if id == "link" {
+				v.openLink()
+			} else if fn := actions[id]; fn != nil {
+				v.edit(fn)
+			}
+		},
+	}).Disabled(func() bool { return v.readOnly() }).Style(s.Width(s.Fill), s.MinWidth(0))
 }

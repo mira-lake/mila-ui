@@ -221,8 +221,18 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 						if effect.name == "callHeadTaskName" {
 							record := inventoryMaterials["callHeadTask"]
 							ui.DynamicOn(dispatch.Get, func(state *taskcard.State) {
-								taskcard.Card(state, taskcard.Options{Attempt: *record.Dispatch, ToolName: name, IconColorFunc: prefs.iconColor(effect.category), StyleFunc: prefs.readCardStyle,
-									Observation: taskcard.Observation{Phase: taskcard.Dispatched}, Labels: taskLabels(c.Locale()), ReduceMotionFunc: func() bool { return !busy() }})
+								ui.DynamicOn(prefs.readCardStyle, func(cardStyle card.ToolCallStyle) {
+									galleryWithReduced(func() bool { return !busy() }, func() {
+										taskcard.Card(state, taskcard.Options{
+											Attempt:     *record.Dispatch,
+											ToolName:    prop.Str(name),
+											IconColor:   prefs.iconColor(effect.category),
+											Style:       cardStyle,
+											Observation: func() taskcard.Observation { return taskcard.Observation{Phase: taskcard.Dispatched} },
+											Labels:      taskLabels(c.Locale()),
+										})
+									}, s.Width(s.Fill), s.MinWidth(0))
+								})
 							})
 							return
 						}

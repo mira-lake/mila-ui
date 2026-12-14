@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -17,12 +18,13 @@ func TestCapacityRailFamilyCornersAndReference(t *testing.T) {
 	for _, scale := range []float32{1, 1.25, 2} {
 		t.Run(fmt.Sprint(scale), func(t *testing.T) {
 			ref := 50.0
+			refFn := func() *float64 { return &ref }
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(400), s.Padding(8), s.Gap(20)).Children(func() {
-					meter.UsageMeter(meter.UsageMeterOptions{Label: "Usage", Used: 100, Limit: 50})
-					meter.CapacityBar(meter.CapacityBarOptions{Label: "Bare", Value: 100, Capacity: 100, Reference: &ref})
-					meter.ReadingRow(meter.ReadingRowOptions{Label: "Row", ValueText: "100", Bar: meter.CapacityBarOptions{Value: 100, Capacity: 100, Reference: &ref}})
-					meter.CapacityReading(meter.CapacityReadingOptions{Label: "Reading", ValueText: "100", Bar: meter.CapacityBarOptions{Value: 100, Capacity: 100, Reference: &ref}})
+					meter.UsageMeter(100.0, 50.0, meter.UsageMeterOptions{Label: prop.Str("Usage")})
+					meter.CapacityBar(100.0, 100.0, meter.CapacityBarOptions{Label: prop.Str("Bare"), Reference: refFn})
+					meter.ReadingRow(100.0, 100.0, meter.ReadingRowOptions{Label: prop.Str("Row"), ValueText: prop.Str("100"), Bar: meter.CapacityBarOptions{Reference: refFn}})
+					meter.CapacityReading(100.0, 100.0, meter.CapacityReadingOptions{Label: prop.Str("Reading"), ValueText: prop.Str("100"), Bar: meter.CapacityBarOptions{Reference: refFn}})
 				})
 			}, testkit.WithSize(420, 500), testkit.WithMode(theme.AppearanceLight))
 			tt := h.Tester
@@ -84,7 +86,11 @@ func TestReadingRowDefaultFitsOverageAndCompactRemainsAvailable(t *testing.T) {
 			}
 			// Keep the regular-width minimum even when the rendered medium face is narrower.
 			naturalWidth = max(width(s.Regular), width(s.Medium))
-			meter.ReadingRow(meter.ReadingRowOptions{Label: "Media", ValueText: reading, Bar: meter.CapacityBarOptions{Value: 112, Capacity: 100, Size: size}})
+			meter.ReadingRow(112.0, 100.0, meter.ReadingRowOptions{
+				Label:     prop.Str("Media"),
+				ValueText: prop.Str(reading),
+				Bar:       meter.CapacityBarOptions{Size: size},
+			})
 		}, testkit.WithSize(460, 100), testkit.WithMode(theme.AppearanceLight))
 		value, ok := h.Find(reading)
 		if !ok || value.W < naturalWidth {

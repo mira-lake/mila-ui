@@ -34,10 +34,13 @@ func shortcutHint(macHint, otherHint string) string {
 	return otherHint
 }
 
-func (v *view) action(b ui.Element, run func()) {
-	guard := mount.GuardPress(b, v.probe, func() uint64 { return v.epoch }, func() bool { return !v.available() })
+func bindAction(v *view, b ui.Element, run func()) {
+	blocked := mount.GuardTargetRelease(b, nil, func() func() bool {
+		epoch := v.epoch
+		return func() bool { return v.epoch == epoch }
+	})
 	b.OnClick(func() {
-		if guard.AllowClick() {
+		if !blocked() && v.available() {
 			run()
 		}
 	})
@@ -49,16 +52,20 @@ func (v *view) header() {
 	if o.Leading != nil {
 		barGap, trailingGap = theme.SpaceMicro, theme.SpaceHairline
 	}
-	bar := ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Height(toolbarHeight), s.NoShrink(true),
-		s.Padding(0, theme.SpaceTight), s.Gap(barGap), s.Align(s.Center), s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
-		s.Dynamic(func() s.Attr {
+	bar := ui.Row().Style(
+		s.Width(s.Fill), s.MinWidth(0), s.Height(toolbarHeight), s.NoShrink(true),
+		s.Padding(0, theme.SpaceTight), s.Gap(barGap), s.Align(s.Center),
+		s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
+		barBackgroundStyle(o.Frameless, v.tokens),
+		s.BorderColor(func() s.Color {
 			tok := v.tokens.Get()
-			color := tok.Border.Hairline
 			if o.Leading != nil {
-				color = seamdivider.SeamColor(*tok)
+				return seamdivider.SeamColor(*tok)
 			}
-			return s.Of(v.barStyle(tok), s.BorderColor(color))
-		}))
+			return tok.Border.Hairline
+		}),
+	).Disabled(func() bool { return v.paused() }).DimDisabled(false).
+		OnKey(func(k ui.KeyEvent) bool { return v.key(k) })
 	size := bar.Size()
 	bar.Children(func() {
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(func() {
@@ -67,7 +74,7 @@ func (v *view) header() {
 			} else {
 				v.editControls(false)
 			}
-			ui.Show(func() bool { return v.Frontmatter() != "" }, v.frontmatterButton)
+			ui.Show(func() bool { return v.Frontmatter() != "" }, func() { v.frontmatterButton() })
 			if o.LeadingActions != nil {
 				o.LeadingActions()
 			}
@@ -82,13 +89,13 @@ func (v *view) header() {
 			}
 			if o.OnSave != nil {
 				ui.Show(func() bool {
-					return !v.autoSave() && (!readers.Resolve(o.HideSaveWhenClean, o.HideSaveWhenCleanFunc) || v.Dirty())
-				}, v.saveButton)
+					return !v.autoSave() && (!o.HideSaveWhenClean || v.Dirty())
+				}, func() { v.saveButton() })
 			}
 			ui.DynamicOn(func() bool {
 				w := size.Get().Width
-				return readers.Resolve(o.CompactModeToggle, o.CompactModeToggleFunc) || o.Leading != nil && w > 0 && w < compactModeToggleWidth
-			}, v.modeSwitch)
+				return o.CompactModeToggle || o.Leading != nil && w > 0 && w < compactModeToggleWidth
+			}, func(compact bool) { v.modeSwitch(compact) })
 			if o.TrailingActions != nil {
 				ui.Row().Style(s.NoShrink(true), s.Gap(theme.SpaceHairline), s.Align(s.Center)).Children(o.TrailingActions)
 			}
@@ -110,8 +117,8 @@ func (v *view) saveButton() {
 			Variant: variant,
 			Size:    button.Compact,
 		}).Disabled(func() bool { return !canSave() }).KeepFocus().Tooltip(tip).Description(tip).KeyShortcuts(ui.Cmd, ui.KeyS)
-		v.action(b, func() {
-			if !v.autoSave() {
+		bindAction(v, b, func() {
+			if !v.autoSavePeek() {
 				v.save()
 			}
 		})
@@ -120,24 +127,35 @@ func (v *view) saveButton() {
 
 func (v *view) editControls(iconOnly bool) {
 	for _, redo := range []bool{false, true} {
-		name, icon, mods, hint, can := "Undo", icons.Undo2(), ui.Cmd, shortcutHint("⌘Z", "Ctrl+Z"), v.CanUndo
+		name, icon, mods, hint := "Undo", icons.Undo2(), ui.Cmd, shortcutHint("⌘Z", "Ctrl+Z")
+		can := func() bool { return v.CanUndo() }
 		if redo {
-			name, icon, mods, hint, can = "Redo", icons.Redo2(), ui.Cmd|ui.Shift, shortcutHint("⇧⌘Z", "Ctrl+Shift+Z"), v.CanRedo
+			name, icon, mods, hint = "Redo", icons.Redo2(), ui.Cmd|ui.Shift, shortcutHint("⇧⌘Z", "Ctrl+Shift+Z")
+			can = func() bool { return v.CanRedo() }
 		}
 		label := v.label(name)
 		tip := func() string { return label() + " (" + hint + ")" }
 		b := button.IconButton(label, icon, button.Style{
-			Variant: button.Quiet, Size: button.Compact}).Disabled(func() bool { return v.readOnly() || !can() }).KeepFocus().Tooltip(tip).Description(tip).KeyShortcuts(mods, ui.KeyZ)
-		v.action(b, func() { v.history(redo) })
+			Variant: button.Quiet, Size: button.Compact,
+		}).Disabled(func() bool { return v.readOnly() || !can() }).KeepFocus().Tooltip(tip).Description(tip).KeyShortcuts(mods, ui.KeyZ)
+		bindAction(v, b, func() { v.history(redo) })
 	}
 	visible := func() bool { return v.Mode() == ModeRich && v.FormattingOpen() }
-	v.toggle = button.Button(v.label("FormatToggle"), button.Options{
+	tog := button.Button(v.label("FormatToggle"), button.Options{
 		Icon: icons.Type,
 		Style: button.Style{
 			Variant: button.Quiet, Size: button.Compact, IconOnly: iconOnly,
-			Selected: visible},
+			Selected: visible,
+		},
 	}).Disabled(func() bool { return v.Mode() != ModeRich }).KeepFocus().Tooltip(v.label("FormatToggleTip")).Expanded(visible)
-	v.action(v.toggle, func() {
+	v.toggle = tog
+	ui.OnCleanup(func() {
+		if v.toggle == tog {
+			v.toggle = ui.Element{}
+		}
+		tog = ui.Element{}
+	})
+	bindAction(v, tog, func() {
 		if v.Mode() == ModeRich {
 			v.SetFormattingOpen(!v.FormattingOpen())
 		}
@@ -150,7 +168,7 @@ func (v *view) frontmatterButton() {
 		if lines == 0 {
 			lines = strings.Count(strings.TrimSpace(v.Frontmatter()), "\n") + 1
 		}
-		return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "markdownEditorFrontmatterPill", map[string]any{"count": lines})
+		return i18n.TextFor(i18n.ResolveLocaleIn(v.ctx()), "markdownEditorFrontmatterPill", map[string]any{"count": lines})
 	}
 	// HoverCard owns the anchor's ObserveInput slot.
 	var b ui.Element
@@ -180,41 +198,42 @@ func (v *view) frontmatterButton() {
 			stale = ev.Key == ui.KeySpace && space != v.epoch
 		}
 		if stale {
-			v.c.Post(func() { stale = false })
+			if ctx := v.ctx(); ctx != nil {
+				ctx.Post(func() { stale = false })
+			}
 		}
 	})
-	release := mount.GuardRelease(b, v.probe.IsDisabledSync)
-	b.OnClick(func() {
-		if !release.ConsumeBlocked() && !stale {
-			v.changeMode(ModeSource)
-		}
+	mount.BindRootGuardedClick(b, func() bool {
+		return !stale && v.available()
+	}, func() {
+		v.changeMode(ModeSource)
 	})
-	theme.WithReducedMotion(readers.Func[bool](func() bool { return v.reduced() }), func() {
-		hovercard.HoverCard(b, hovercard.Options{
-			Scope: &v.preview, Placement: hovercard.BottomStart, Width: 280, MaxHeight: 240,
-			Disabled: func() bool { return v.disabled() },
-		}, func() {
-			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
-				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
-					ui.Icon(icons.Braces()).Style(s.Size(theme.IconSmall), s.TextColor(s.Palette.TextMuted), s.NoShrink(true)).AccessHidden(true)
-					ui.Text(label).Style(paintutil.CaptionSize(v.tokens),
-						s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
-				})
-				ui.Box().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceTight), s.BorderWidth(theme.BorderWidthBase),
-					s.Dynamic(func() s.Attr {
-						tok := v.tokens.Get()
-						return s.Of(s.Background(tok.RestingSurface(tok.Surface.Inset)), s.BorderColor(tok.Border.Hairline), s.Radius(tok.Radius.Control))
-					})).Children(func() {
-					ui.Text(func() string { return strings.TrimSpace(v.Frontmatter()) }).Style(s.Dynamic(func() s.Attr {
-						tok := v.tokens.Get()
-						return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Secondary))
-					}))
-				})
-				ui.Text(v.label("FrontmatterClickHint")).Style(s.SingleLine(true), s.TextColor(s.Palette.TextMuted),
-					paintutil.MicroSize(v.tokens))
+	hovercard.HoverCard(b, hovercard.Options{
+		Scope: &v.preview, Placement: hovercard.BottomStart, Width: 280, MaxHeight: 240,
+		Disabled: func() bool { return v.paused() || v.hostDisabled.Get() },
+	}, func() {
+		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
+			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
+				ui.Icon(icons.Braces()).Style(s.Size(theme.IconSmall), s.TextColor(s.Palette.TextMuted), s.NoShrink(true)).AccessHidden(true)
+				ui.Text(label).Style(paintutil.CaptionSize(v.tokens),
+					s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
 			})
+			ui.Box().Style(
+				s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceTight), s.BorderWidth(theme.BorderWidthBase),
+				s.Background(func() s.Color { tok := v.tokens.Get(); return tok.RestingSurface(tok.Surface.Inset) }),
+				paintutil.BorderHairline(v.tokens),
+				paintutil.ControlRadius(v.tokens),
+			).Children(func() {
+				ui.Text(func() string { return strings.TrimSpace(v.Frontmatter()) }).Style(
+					s.Font(func() string { return v.tokens.Get().Typography.MonoFont }),
+					paintutil.MicroSize(v.tokens),
+					paintutil.SecondaryText(v.tokens),
+				)
+			})
+			ui.Text(v.label("FrontmatterClickHint")).Style(s.SingleLine(true), s.TextColor(s.Palette.TextMuted),
+				paintutil.MicroSize(v.tokens))
 		})
-	}).Style(paintutil.AnchorStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+	})
 }
 
 func (v *view) modeSwitch(compact bool) {
@@ -235,7 +254,7 @@ func (v *view) modeSwitch(compact bool) {
 			},
 			Style: button.Style{Variant: button.Quiet, Size: button.Compact, IconOnly: true, Selected: source},
 		}).KeepFocus().Style(s.NoShrink(true))
-		v.action(b, func() {
+		bindAction(v, b, func() {
 			if source() {
 				v.changeMode(ModeRich)
 			} else {
@@ -245,23 +264,21 @@ func (v *view) modeSwitch(compact bool) {
 		return
 	}
 	ui.DynamicOn(func() uint64 { v.revisionSignal().Get(); return v.generation }, func(owner uint64) {
-		selected := ui.NewSignal(readers.UntrackValue(v.Mode))
-		readers.WatchSnapshot(v.Mode, func(m, _ Mode) { selected.Set(m) })
-		theme.WithReducedMotion(readers.Func[bool](v.reduced), func() {
-			segmented.Segmented(selected, func() []segmented.SegmentOption {
-				return []segmented.SegmentOption{
-					{ID: string(ModeRich), Label: v.text("ModeRich")},
-					{ID: string(ModeSource), Label: v.text("ModeSource")},
+		selected := ui.NewSignal(string(readers.UntrackValue(func() Mode { return v.Mode() })))
+		readers.WatchString(func() string { return string(v.Mode()) }, func(m, _ string) { selected.Set(m) })
+		segmented.Segmented(selected, func() []segmented.SegmentOption {
+			return []segmented.SegmentOption{
+				{ID: string(ModeRich), Label: v.text("ModeRich")},
+				{ID: string(ModeSource), Label: v.text("ModeSource")},
+			}
+		}, segmented.Options{
+			Label: v.label("ModeLabel"), Size: button.Compact,
+			OnChange: func(id string) {
+				if owner == v.generation {
+					v.changeMode(normalizeMode(Mode(id)))
 				}
-			}, segmented.Options{
-				Label: v.label("ModeLabel"), Size: button.Compact,
-				OnChange: func(id string) {
-					if owner == v.generation {
-						v.changeMode(normalizeMode(Mode(id)))
-					}
-					selected.Set(v.Mode())
-				},
-			}).Style(s.NoShrink(true))
+				selected.Set(string(v.Mode()))
+			},
 		}).Style(s.NoShrink(true))
 	})
 }

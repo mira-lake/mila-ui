@@ -539,8 +539,8 @@ func formatSessionTokens(amount float64) string {
 	return fmt.Sprintf("%.0f", math.Round(amount))
 }
 
-func newSessionContextState(locale string) *meter.ContextCapacityState {
-	return meter.NewContextCapacityState(meter.ContextSnapshot{
+func newSessionContextState(locale, model string, modelIcon *ui.SVG) *meter.ContextCapacityState {
+	st := meter.NewContextCapacityState(meter.ContextSnapshot{
 		Readable: true,
 		Ref: meter.ContextRef{
 			Program:  "workbench",
@@ -554,6 +554,10 @@ func newSessionContextState(locale string) *meter.ContextCapacityState {
 		Used:                 meter.ContextAmount{Known: true, Amount: 104000, Text: "104k"},
 		Window:               meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
 		Remaining:            meter.ContextAmount{Known: true, Amount: 80000, Text: "80k"},
+		Model:                model,
+		ModelIcon:            modelIcon,
+		Threshold:            0.8,
+		Buffer:               &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
 		CategoriesComparable: true,
 		Categories: []meter.ContextCategory{
 			{ID: "system", Name: sessionContextCategoryName(locale, "system"), Value: meter.ContextAmount{Known: true, Amount: 18000, Text: "18k"}, Color: sessionContextCategoryColor("system"), Readable: true},
@@ -563,10 +567,12 @@ func newSessionContextState(locale string) *meter.ContextCapacityState {
 			{ID: "history", Name: sessionContextCategoryName(locale, "history"), Value: meter.ContextAmount{Known: true, Amount: 42000, Text: "42k"}, Color: sessionContextCategoryColor("history"), Readable: true},
 		},
 	})
+	st.SetWindowExpanded(false)
+	st.SetCategoriesExpanded(true)
+	return st
 }
 
-func compactSessionContext(state *meter.ContextCapacityState, locale string) (meter.ContextSnapshot, float64) {
-	snap := state.Snapshot()
+func compactSessionContext(snap meter.ContextSnapshot, locale string) (meter.ContextSnapshot, float64) {
 	var sys, files, tools, summary, hist float64
 	for _, cat := range snap.Categories {
 		switch cat.ID {

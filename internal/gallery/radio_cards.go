@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
@@ -116,28 +117,30 @@ func radioLayoutPreview(id string) {
 
 func (s *State) renderRadioCards(index int, d *radioCardDemo, adopt bool) {
 	if index == 6 {
-		o := appearance.ThemePickerOptions{DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get}
+		o := appearance.ThemePickerOptions{}
+		var value ui.Reader[theme.AppearanceOptions]
 		if adopt {
-			o.CodeStyleFunc = s.effectiveCodeStyle
-			o.ReadingWidthFunc = func() appearance.ReadingWidth { return appearance.ReadingWidth(s.effectiveReadingWidth()) }
-			o.MotionFunc = motion.PolicyOf().Get
+			o.CodeStyle = func() codeblock.CodeStyle { return s.liveSettings().CodeStyle }
+			o.ReadingWidth = func() appearance.ReadingWidth { return s.liveSettings().ReadingWidth }
+			o.Motion = motion.PolicyOf().Get
 			o.OnChange = func(next theme.AppearanceOptions) { s.AdoptAppearance(theme.NewAppearance(next)) }
 			// Window adoption also changes the cards when initiated outside the picker.
 			tokens := theme.TokensOf()
-			value := readers.Memo(func() theme.AppearanceOptions {
+			value = readers.Memo(func() theme.AppearanceOptions {
 				_ = tokens.Get()
 				return s.currentAppearanceOptions()
 			})
-			appearance.ThemePicker(&d.ThemePicker, value, o)
 		} else {
 			o.HidePreview = true
 			o.OnChange = func(next theme.AppearanceOptions) {
 				d.ThemeOpts.Set(new(next))
 				d.Mode = next.Mode
 			}
-			value := readers.Func[theme.AppearanceOptions](func() theme.AppearanceOptions { return *d.ThemeOpts.Get() })
-			appearance.ThemePicker(&d.ThemePicker, value, o)
+			value = readers.Func[theme.AppearanceOptions](func() theme.AppearanceOptions { return *d.ThemeOpts.Get() })
 		}
+		galleryWithReduced(d.Reduced, func() {
+			appearance.ThemePicker(&d.ThemePicker, value, o).Disabled(d.Disabled)
+		}, style.Width(style.Fill))
 		return
 	}
 	renderRadioChoices(index, d)
@@ -164,15 +167,27 @@ func radioCardCode(index int, d *radioCardDemo, locale string) string {
 	}
 	return d.code.build(cacheKey, func() string {
 		if index == 6 {
-			return fmt.Sprintf(`// Keep model.Picker (appearance.ThemePickerState) on the window model.
-// host.Options is a *ui.Signal[theme.AppearanceOptions] updated on adoption.
-appearance.ThemePicker(&model.Picker, host.Options, appearance.ThemePickerOptions{
-    Disabled: %t, ReduceMotion: %t,
-    OnChange: func(next theme.AppearanceOptions) {
-        host.AdoptAppearance(theme.NewAppearance(next))
-        // Dispatch persistence separately if required by the host.
-    },
-})`, d.Disabled.Get(), d.Reduced.Get())
+			var b strings.Builder
+			b.WriteString("// Keep model.Picker (appearance.ThemePickerState) on the window model.\n")
+			b.WriteString("// host.Options is a *ui.Signal[theme.AppearanceOptions] updated on adoption.\n")
+			indent := ""
+			if d.Reduced.Get() {
+				b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
+				indent = "    "
+			}
+			fmt.Fprintf(&b, "%sappearance.ThemePicker(&model.Picker, host.Options, appearance.ThemePickerOptions{\n", indent)
+			fmt.Fprintf(&b, "%s    OnChange: func(next theme.AppearanceOptions) {\n", indent)
+			fmt.Fprintf(&b, "%s        host.AdoptAppearance(theme.NewAppearance(next))\n", indent)
+			fmt.Fprintf(&b, "%s        // Dispatch persistence separately if required by the host.\n", indent)
+			fmt.Fprintf(&b, "%s    },\n", indent)
+			fmt.Fprintf(&b, "%s})", indent)
+			if d.Disabled.Get() {
+				b.WriteString(".Disabled(true)")
+			}
+			if d.Reduced.Get() {
+				b.WriteString("\n})")
+			}
+			return b.String()
 		}
 		var b strings.Builder
 		b.WriteString("// Initialize model.Selected with ui.NewSignal(\"balanced\") to keep the ID across reordering.\noptions := []radiocard.Option{\n")

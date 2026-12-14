@@ -227,17 +227,24 @@ func (card *detail) window(key string, win func() Window) {
 			})
 		})
 		ui.Box().Style(s.Width(s.Fill), s.MinWidth(0)).Children(func() {
-			bar := meter.CapacityBar(meter.CapacityBarOptions{
-				LabelFunc: label, TextFunc: func() string { return data.Get().text },
-				ValueFunc: func() float64 { return data.Get().proj.BarValue }, Capacity: 100,
-				UnknownFunc:   func() bool { return data.Get().proj.Tier == metercore.HealthUnknown },
-				ReferenceFunc: func() *float64 { return data.Get().ref },
-				ColorFunc: func() s.Color {
-					tok := tokens.Get()
-					return detailBarTone(tok, data.Get().proj.Tier, win().Color)
-				},
-				Size: meter.CapacityBarCompact, ReduceMotionFunc: card.still.Get,
-			})
+			var bar ui.Element
+			theme.WithReducedMotion(card.still, func() {
+				bar = meter.CapacityBar(
+					func() float64 { return data.Get().proj.BarValue },
+					100.0,
+					meter.CapacityBarOptions{
+						Label:     label,
+						Text:      func() string { return data.Get().text },
+						Unknown:   func() bool { return data.Get().proj.Tier == metercore.HealthUnknown },
+						Reference: func() *float64 { return data.Get().ref },
+						Color: func() s.Color {
+							tok := tokens.Get()
+							return detailBarTone(tok, data.Get().proj.Tier, win().Color)
+						},
+						Size: meter.CapacityBarCompact,
+					},
+				)
+			}).Style(s.Width(s.Fill), s.MinWidth(0))
 			card.tooltip(bar, func() string { return data.Get().tip })
 			size := bar.Size()
 			const tickWidth = 12

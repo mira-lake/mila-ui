@@ -1,5 +1,7 @@
 package taskcard
 
+import "github.com/mira-lake/mila-ui/ui/prop"
+
 // Attempt is the original dispatch envelope. Treat it as immutable after sending.
 // A retry gets a new ID and retains the previous envelope.
 // SourceID and TargetID identify the actual conversations. Source and Target
@@ -73,10 +75,11 @@ type Intent struct {
 	Kind              IntentKind
 }
 
-// Actions supplies only capabilities the host can actually adopt. Empty labels
-// omit unavailable destinations. OnIntent runs on activation, never on rendering.
-// Copy uses the native clipboard receipt and always copies the full Instruction.
+// Actions supplies only capabilities the host can actually adopt. Nil or empty
+// labels omit unavailable destinations. OnIntent runs on activation, never on
+// rendering. Copy uses the native clipboard receipt and always copies the full
+// Instruction.
 type Actions struct {
-	Session, Origin, Details string
+	Session, Origin, Details prop.Text
 	OnIntent                 func(Intent)
 }

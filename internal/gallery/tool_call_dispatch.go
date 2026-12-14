@@ -5,6 +5,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/taskcard"
 )
 
@@ -49,9 +51,19 @@ func (d *toolCallDemo) renderDispatch(head recordedToolHead, nameWidth float32) 
 	}
 	row.Children(func() {
 		l := r.recordedLabels(c.Locale())
-		options := taskcard.Options{Attempt: r.Envelope, Observation: r.Fact, Labels: l, ToolName: galleryText(c.Locale(), head.nameKey()), NameWidth: nameWidth, IconColorFunc: d.iconSettings.iconColor("agent"), StyleFunc: d.iconSettings.readCardStyle,
-			Actions: taskcard.Actions{Session: taskCopy(c.Locale(), "OpenTarget") + " · " + r.Envelope.Target, OnIntent: d.openDispatch}}
-		taskcard.Card(&r.Reading[taskcard.Sent], options)
+		ui.DynamicOn(d.iconSettings.readCardStyle, func(cardStyle card.ToolCallStyle) {
+			options := taskcard.Options{
+				Attempt:     r.Envelope,
+				Observation: func() taskcard.Observation { return r.Fact },
+				Labels:      l,
+				ToolName:    prop.Str(galleryText(c.Locale(), head.nameKey())),
+				NameWidth:   nameWidth,
+				IconColor:   d.iconSettings.iconColor("agent"),
+				Style:       cardStyle,
+				Actions:     taskcard.Actions{Session: prop.Str(taskCopy(c.Locale(), "OpenTarget") + " · " + r.Envelope.Target), OnIntent: d.openDispatch},
+			}
+			taskcard.Card(&r.Reading[taskcard.Sent], options)
+		})
 	})
 }
 
@@ -69,20 +81,20 @@ func (d *toolCallDemo) openDispatch(i taskcard.Intent) {
 func (r *dispatchRecord) recordedLabels(locale string) taskcard.Labels {
 	l := taskLabels(locale)
 	if r.ReceiptKey != "" {
-		l.Dispatched = galleryText(locale, r.ReceiptKey)
+		l.Dispatched = prop.Str(galleryText(locale, r.ReceiptKey))
 	}
-	l.Instruction = galleryText(locale, "callDispatchExcerpt")
-	l.Copy = galleryText(locale, "callCopyExcerpt")
+	l.Instruction = prop.Str(galleryText(locale, "callDispatchExcerpt"))
+	l.Copy = prop.Str(galleryText(locale, "callCopyExcerpt"))
 	return l
 }
 
 func (d *toolCallDemo) renderReceivedDispatch(r *dispatchRecord) {
 	c := ui.Current()
 	l := r.recordedLabels(c.Locale())
-	actions := taskcard.Actions{Origin: taskCopy(c.Locale(), "Origin"), Session: taskCopy(c.Locale(), "OpenSource"), OnIntent: func(intent taskcard.Intent) { d.dispatch.adopt(intent); d.updateRoute() }}
-	taskcard.Card(&r.Reading[taskcard.Received], taskcard.Options{Side: taskcard.Received, Attempt: r.Envelope, Observation: r.Fact, Labels: l, Actions: actions,
+	actions := taskcard.Actions{Origin: prop.Str(taskCopy(c.Locale(), "Origin")), Session: prop.Str(taskCopy(c.Locale(), "OpenSource")), OnIntent: func(intent taskcard.Intent) { d.dispatch.adopt(intent); d.updateRoute() }}
+	taskcard.Card(&r.Reading[taskcard.Received], taskcard.Options{Side: taskcard.Received, Attempt: r.Envelope, Observation: func() taskcard.Observation { return r.Fact }, Labels: l, Actions: actions,
 		Content: func() {
-			ui.Text(l.Instruction).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
+			ui.Text(prop.ReadText(l.Instruction)).Style(s.FontSize(11), s.TextColor(s.Palette.TextMuted))
 			ui.Text(r.Envelope.Instruction).Style(s.Width(s.Fill), s.MinWidth(0)).Selectable().PreserveSpaces()
 		}})
 }

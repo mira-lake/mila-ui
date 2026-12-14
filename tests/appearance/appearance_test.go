@@ -44,7 +44,6 @@ func TestThemePickerModesPresetsOLEDAndPreview(t *testing.T) {
 		theme.AdoptOptions(model)
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Background(s.Palette.Background)).Children(func() {
 			appearance.ThemePicker(&state, model, appearance.ThemePickerOptions{
-				ReduceMotion: true,
 				OnChange: func(next theme.AppearanceOptions) {
 					changes++
 					opts = next
@@ -153,14 +152,12 @@ func TestThemePickerHidePreviewAndDisabled(t *testing.T) {
 	tt := testkit.New(t, func() {
 		theme.AdoptOptions(model)
 		appearance.ThemePicker(&state, model, appearance.ThemePickerOptions{
-			HidePreview:  true,
-			Disabled:     true,
-			ReduceMotion: true,
+			HidePreview: true,
 			OnChange: func(next theme.AppearanceOptions) {
 				called = true
 				opts = next
 			},
-		})
+		}).Disabled(true)
 	}, testkit.WithSize(760, 420), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
@@ -216,7 +213,6 @@ func TestSettingsPanelCallbacksPreviewPinOLEDAndHelpers(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Background(s.Palette.Background)).Children(func() {
 				appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
 					ViewportHeight: vh,
-					ReduceMotion:   true,
 					OnThemeChange: func(next theme.AppearanceOptions) {
 						val.Theme = next
 						model.Set(val)
@@ -453,9 +449,7 @@ func TestSettingsPanelTintDragCancelDisableHideUnmountRestoresPreview(t *testing
 					theme.AdoptOptions(app)
 					ui.Show(mounted, func() {
 						appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
-							HidePreview:  true,
-							DisabledFunc: disabled.Get,
-							ReduceMotion: true,
+							HidePreview: true,
 							OnTintPreview: func(ti theme.Tint) {
 								liveTint = ti
 								p := val.Theme
@@ -469,7 +463,7 @@ func TestSettingsPanelTintDragCancelDisableHideUnmountRestoresPreview(t *testing
 								model.Set(val)
 								app.Set(val.Theme)
 							},
-						})
+						}).Disabled(disabled)
 					})
 				}, testkit.WithSize(900, 2600), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 				tt.SetLocale("en")
@@ -544,8 +538,7 @@ func TestSettingsPanelReadingSizeCancelHideUnmountRestoresAndResyncs(t *testing.
 					ui.Show(mounted, func() {
 						ui.Column().Hidden(hidden).Children(func() {
 							appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
-								HidePreview:  true,
-								ReduceMotion: true,
+								HidePreview: true,
 								OnThemeChange: func(next theme.AppearanceOptions) {
 									val.Theme = next
 									model.Set(val)
@@ -675,8 +668,7 @@ func TestSettingsPanelReadingSizeExternalThemeReplacementAbortsDrag(t *testing.T
 			tt := testkit.New(t, func() {
 				theme.AdoptOptions(app)
 				appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
-					HidePreview:  true,
-					ReduceMotion: true,
+					HidePreview: true,
 					OnThemeChange: func(next theme.AppearanceOptions) {
 						if watching {
 							staleCallbacks++
@@ -724,6 +716,80 @@ func TestSettingsPanelReadingSizeExternalThemeReplacementAbortsDrag(t *testing.T
 			}
 		})
 	}
+
+	t.Run("drag-away-and-back-same-size-swap", func(t *testing.T) {
+		state := appearance.NewSettingsState()
+		val := appearance.SettingsValue{
+			Theme: theme.AppearanceOptions{Mode: theme.AppearanceDark},
+			Zoom:  1,
+		}
+		model := ui.NewSignal(val)
+		app := ui.NewSignal(val.Theme)
+		staleCallbacks := 0
+		watching := false
+
+		tt := testkit.New(t, func() {
+			theme.AdoptOptions(app)
+			appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
+				HidePreview: true,
+				OnThemeChange: func(next theme.AppearanceOptions) {
+					if watching {
+						staleCallbacks++
+					}
+					val.Theme = next
+					model.Set(val)
+					app.Set(val.Theme)
+				},
+			})
+		}, testkit.WithSize(900, 2600), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
+		tt.SetLocale("en")
+		tt.Frame()
+
+		rs, ok := tt.AccessByRole(ui.RoleSlider, "Reading font size")
+		if !ok {
+			t.Fatal("missing Reading font size slider")
+		}
+		y := rs.Bounds.Y + rs.Bounds.H/2
+		startX := rs.Bounds.X + rs.Bounds.W*(4.0/12.0) // 16 DIP on [12, 24]
+		tt.Press(ui.Point{X: startX, Y: y}, 0)
+		tt.MoveTo(ui.Point{X: rs.Bounds.X + rs.Bounds.W*0.75, Y: y})
+		tt.Frame()
+		if val.Theme.Typography.ReadingSize <= 16 {
+			t.Fatalf("expected active drag preview > 16, got %.1f", val.Theme.Typography.ReadingSize)
+		}
+		// Drag back to original 16 DIP without releasing.
+		tt.MoveTo(ui.Point{X: startX, Y: y})
+		tt.Frame()
+		if val.Theme.Typography.ReadingSize != 0 {
+			t.Fatalf("expected drag back to 16 to restore Follow UI (0), got %.1f", val.Theme.Typography.ReadingSize)
+		}
+
+		// Externally swap another theme field (Radius) while keeping effective font size at 16.
+		want := theme.AppearanceOptions{
+			Mode:   theme.AppearanceDark,
+			Radius: theme.RadiusSoft,
+		}
+		watching = true
+		val.Theme = want
+		model.Set(val)
+		app.Set(want)
+		tt.Frame()
+
+		// Continuing to drag and releasing must NOT mutate the replacement theme.
+		tt.MoveTo(ui.Point{X: rs.Bounds.X + rs.Bounds.W*0.90, Y: y})
+		tt.Release(ui.Point{X: rs.Bounds.X + rs.Bounds.W*0.90, Y: y})
+		tt.Frame()
+
+		if staleCallbacks != 0 {
+			t.Fatalf("received %d stale OnThemeChange callback(s) after same-size theme swap", staleCallbacks)
+		}
+		if val.Theme != want {
+			t.Fatalf("replacement theme overwritten: got %+v want %+v", val.Theme, want)
+		}
+		if !tt.HasText("Follow UI (16 DIP)") {
+			t.Fatalf("slider readout did not stay at Follow UI (16 DIP): %v", tt.Texts())
+		}
+	})
 }
 
 func TestThemeModifiedCountCountsInactivePolarityPreset(t *testing.T) {
@@ -754,8 +820,7 @@ func TestThemeModifiedCountCountsInactivePolarityPreset(t *testing.T) {
 	tt := testkit.New(t, func() {
 		theme.AdoptOptions(app)
 		appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
-			HidePreview:  true,
-			ReduceMotion: true,
+			HidePreview: true,
 			OnThemeChange: func(next theme.AppearanceOptions) {
 				val.Theme = next
 				model.Set(val)
@@ -798,9 +863,8 @@ func TestSettingsPanelAccentChoicesDeduplication(t *testing.T) {
 	tt := testkit.New(t, func() {
 		theme.AdoptOptions(app)
 		appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
-			HidePreview:  true,
-			ReduceMotion: true,
-			Accents:      custom,
+			HidePreview: true,
+			Accents:     func() []appearance.AccentChoice { return custom },
 			OnThemeChange: func(next theme.AppearanceOptions) {
 				val.Theme = next
 				model.Set(val)
@@ -898,7 +962,6 @@ func TestSettingsPanelBoundedShortWindowScrollsCollapsedAndExpanded(t *testing.T
 					appearance.SettingsPanel(&state, model, appearance.SettingsOptions{
 						ViewportHeight: tc.viewportH,
 						FillHeight:     tc.fillHeight,
-						ReduceMotion:   true,
 					})
 				})
 			}, testkit.WithSize(900, 520), testkit.WithoutTheme(), testkit.WithReduceMotion(true))

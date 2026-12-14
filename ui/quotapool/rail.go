@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -351,7 +352,7 @@ func (item *railItem) bind(face ui.Element, pressed *ui.Signal[bool]) {
 			})
 		}
 	})
-	face.OnPress(func(down bool) {
+	mount.ObservePress(face, func(down bool) {
 		pressed.Set(down)
 		if down {
 			r.pressing = item

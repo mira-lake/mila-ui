@@ -93,7 +93,8 @@ func (v *navView) mountRow(id string, row ui.Element, item func() navItem, layou
 	row.Checked(func() bool { return item().selected }).Disabled(func() bool { return item().disabled })
 	ui.Watch(func() int { return item().depth + 1 }, func(level, _ int) { row.Level(level) })
 	hover, press := ui.NewSignal(false).OwnedWrite(), ui.NewSignal(false).OwnedWrite()
-	row.OnHover(hover.Set).OnPress(press.Set)
+	row.OnHover(hover.Set)
+	mount.ObservePress(row, press.Set)
 	row.OnKey(func(k ui.KeyEvent) bool { return v.navigate(id, k) })
 	rowBlocked := mount.GuardSelfRelease(row, nil)
 	row.OnClick(func() {

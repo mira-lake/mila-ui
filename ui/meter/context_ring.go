@@ -23,16 +23,13 @@ var (
 // or accessibility label; the containing control supplies those semantics.
 // The ring paints on an internal child canvas so callers may chain Draw or
 // DrawOver on the returned element without replacing the graphic.
-func ContextRing[V ContextSnapshotSource](v V) ui.Element {
-	readSnap, _ := snapshotSource(v)
-	return buildContextRing(readSnap, readers.False, motion.Reduced(false), nil)
+func ContextRing(read func() ContextSnapshot) ui.Element {
+	return buildContextRing(snapshotReader(read), readers.False)
 }
 
 func buildContextRing(
-	readSnap func() ContextSnapshot,
+	readSnap func() *ContextSnapshot,
 	readCompacting func() bool,
-	reduced ui.Reader[bool],
-	extDisabled ui.Reader[bool],
 ) ui.Element {
 	c := ui.Current()
 	alive := true
@@ -43,27 +40,11 @@ func buildContextRing(
 		s.Height(theme.IconSmall),
 		s.NoShrink(true),
 	)
-	probe := observeMotion(host)
-	tokens := probe.Tokens()
-	inView := host.InView(ui.InViewOptions{})
+	tokens := paintutil.ObserveTheme(host)
+	avail := observeAvailability(host)
 	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
 	ambientPace := motion.PaceOf(motion.CadenceAmbient)
 	interactivePace := motion.PaceOf(motion.CadenceInteractive)
-
-	effectiveDisabled := func() bool {
-		dis := probe.disabled()
-		ext := extDisabled != nil && extDisabled.Get()
-		return dis || ext
-	}
-	instantFn := func() bool {
-		red := reduced.Get()
-		dis := effectiveDisabled()
-		wh := winHidden.Get()
-		wa := winActive.Get()
-		iv := inView.Get()
-		return red || dis || wh || !wa || !iv
-	}
 
 	var canvas ui.Element
 	host.Children(func() {
@@ -82,62 +63,71 @@ func buildContextRing(
 	)
 
 	initSnap := readers.UntrackValue(readSnap)
-	initRatio, initKnown := contextPercentRatio(initSnap)
+	initRatio, initKnown := contextPercentRatio(*initSnap)
 	initClamped := float32(0)
 	if initKnown {
 		initClamped = float32(metercore.Clamp01(initRatio))
 	}
 	ratioAnim := ui.NewAnimated(initClamped, ringRatioAnim)
 	colorAnim := ui.NewAnimated(1, ringColorAnim)
-	var curTarget float32 = initClamped
-	disWatcher := newSyncDisableWatcher(probe, &alive, func() bool {
-		if !ui.Untrack(ratioAnim.Settled) || !ui.Untrack(colorAnim.Settled) {
-			return true
-		}
-		return fp.Pending() && !ui.Untrack(instantFn)
-	}, func() {
-		paintutil.Snap(ratioAnim, curTarget)
-		paintutil.Snap(colorAnim, 1)
-		core.SettleAt = time.Time{}
-		fp.Cancel()
-	})
 	ui.OnCleanup(func() {
 		ratioAnim.Stop()
 		colorAnim.Stop()
+		canvas = ui.Element{}
 	})
 
-	type ringStepIn struct {
-		ratio      float64
-		known      bool
-		compacting bool
-		instant    bool
-		tok        *theme.Tokens
-	}
-	readers.WatchSnapshot(func() ringStepIn {
-		ratio, known := contextPercentRatio(readSnap())
-		return ringStepIn{
-			ratio:      ratio,
-			known:      known,
-			compacting: readCompacting(),
-			instant:    instantFn(),
-			tok:        tokens.Get(),
+	var (
+		sampledRatio   float64
+		sampledKnown   bool
+		sampledComp    bool
+		sampledInstant bool
+		sampledReduced bool
+		sampledDis     bool
+		sampledStamp   uint64
+		sampleRev      uint64
+		hasSample      bool
+		prevInstant    bool
+		prevReduced    bool
+		prevRatio      float64
+		prevKnown      bool
+		prevComp       bool
+		prevStamp      uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		ratio, known := contextPercentRatio(*readSnap())
+		comp := readCompacting()
+		dis := avail.disabled.Get()
+		red := avail.reduced.Get()
+		inst := avail.instant.Get()
+		stamp := paintutil.TokenStamp(tokens.Get())
+		if !hasSample || ratio != sampledRatio || known != sampledKnown || comp != sampledComp ||
+			inst != sampledInstant || red != sampledReduced || dis != sampledDis || stamp != sampledStamp {
+			sampledRatio, sampledKnown, sampledComp = ratio, known, comp
+			sampledInstant, sampledReduced, sampledDis, sampledStamp = inst, red, dis, stamp
+			hasSample = true
+			sampleRev++
 		}
-	}, func(in, prev ringStepIn) {
+		return sampleRev
+	}, func(_, _ uint64) {
 		if !alive {
 			return
 		}
-		instant := in.instant || probe.IsDisabledSync()
-		severity := metercore.ClassifyOccupancy(in.ratio, in.known)
-		accent := occupancyTone(*in.tok, severity).Mark
+		tok := tokens.Peek()
+		ratio, known, comp := sampledRatio, sampledKnown, sampledComp
+		instant := sampledInstant || avail.syncDis()
+		reduced := sampledReduced
+		stamp := sampledStamp
+
+		severity := metercore.ClassifyOccupancy(ratio, known)
+		accent := occupancyTone(*tok, severity).Mark
 		wasInit := core.Initialized
-		step := core.Step(c.Now(), in.ratio, in.known, in.compacting, instant)
+		step := core.Step(c.Now(), ratio, known, comp, instant)
 		clamped := float32(step.ClampedRatio)
 
-		curKnown = in.known
-		curComp = in.compacting
+		curKnown = known
+		curComp = comp
 		prevSeverity := curSeverity
 		curSeverity = severity
-		curTarget = clamped
 
 		if !wasInit {
 			fromColor = accent
@@ -167,27 +157,27 @@ func buildContextRing(
 		if instant {
 			paintutil.Snap(ratioAnim, clamped)
 			paintutil.Snap(colorAnim, 1)
+			core.SettleAt = time.Time{}
 			fp.Cancel()
-			disWatcher.Stop()
 		} else {
-			moving := false
 			if ratioAnim.Target() != clamped || (ui.Untrack(ratioAnim.Settled) && ratioAnim.Peek() != clamped) {
 				ratioAnim.Animate(clamped, ringRatioAnim)
-				moving = true
 			}
 			if colorAnim.Target() != 1 || (ui.Untrack(colorAnim.Settled) && colorAnim.Peek() != 1) {
 				colorAnim.Animate(1, ringColorAnim)
-				moving = true
 			}
-			if !in.compacting && core.SettleAt.IsZero() {
+			if !comp && core.SettleAt.IsZero() {
 				fp.Cancel()
 			}
-			if moving {
-				disWatcher.Start()
-			}
 		}
-		visualChanged := !wasInit || in.ratio != prev.ratio || in.known != prev.known || in.compacting != prev.compacting || in.tok != prev.tok
-		if canvas.Valid() && inView.Peek() && !winHidden.Peek() && (visualChanged || in.compacting || !core.SettleAt.IsZero()) {
+
+		dataChanged := !wasInit || ratio != prevRatio || known != prevKnown || comp != prevComp || stamp != prevStamp
+		resumed := wasInit && prevInstant && !instant && (comp || !core.SettleAt.IsZero())
+		reducedToggled := wasInit && reduced != prevReduced && comp && !avail.syncDis()
+		prevRatio, prevKnown, prevComp, prevStamp = ratio, known, comp, stamp
+		prevInstant, prevReduced = instant, reduced
+
+		if wasInit && canvas.Valid() && avail.inView.Peek() && !winHidden.Peek() && (dataChanged || resumed || reducedToggled) {
 			canvas.Repaint()
 		}
 	})
@@ -219,7 +209,7 @@ func buildContextRing(
 		// appearance, while the ring itself dims underneath.
 		sweepColor := paintutil.PainterColor(p, tok, tok.Accent.Blue.Text)
 		displayRatio := ratioAnim.Peek()
-		still := ui.Untrack(instantFn) || p.Disabled() || probe.IsDisabledSync() || p.ReduceMotion() || !paintutil.PaintActive(c, r, p.Visible())
+		still := avail.instant.Peek() || p.Disabled() || avail.syncDis() || p.ReduceMotion() || !paintutil.PaintActive(c, r, p.Visible())
 
 		const k float32 = .55228475
 		x, y, rad := metercore.RingGeometry(toCoreRect(r))
@@ -234,7 +224,6 @@ func buildContextRing(
 			if !still {
 				now = p.Now()
 				fp.Request(p, ambientPace.Peek())
-				disWatcher.Start()
 			} else {
 				fp.Cancel()
 			}
@@ -277,7 +266,6 @@ func buildContextRing(
 			elapsed := p.Now().Sub(core.SettleAt).Seconds()
 			if hr, alpha, strokeW, active := metercore.RingSettleRipple(elapsed, metercore.RingSettleDurationSeconds, rad); active {
 				fp.Request(p, interactivePace.Peek())
-				disWatcher.Start()
 				halo := ui.Rect{X: x - hr, Y: y - hr, W: hr * 2, H: hr * 2}
 				sCol := paintutil.PainterColor(p, tok, settleColor)
 				if !sCol.IsSet() {
@@ -287,13 +275,9 @@ func buildContextRing(
 			} else {
 				core.SettleAt = time.Time{}
 				fp.Cancel()
-				disWatcher.Stop()
 			}
 		} else {
 			fp.Cancel()
-			if still {
-				disWatcher.Stop()
-			}
 		}
 
 		if !curKnown {

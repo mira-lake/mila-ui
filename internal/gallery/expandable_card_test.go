@@ -141,7 +141,7 @@ func TestExpandableCardLayoutsAndEvidence(t *testing.T) {
 						ui.Column().Style(style.Width(style.Fill), style.MaxWidth(360), style.Gap(12)).Children(func() {
 							renderExpandableCard(1, &environment)
 
-							meter.ContextUsagePanel(func() meter.ContextSnapshot { return usageContext(&usage, "zh-Hans") }, usageContextOptions(&usage))
+							meter.ContextUsage(func() meter.ContextSnapshot { return usageContext(&usage, "zh-Hans") }, usage.Expanded)
 
 							renderExpandableCard(2, &plan)
 						})

@@ -638,7 +638,7 @@ func TestGalleryCopiedStateConditions(t *testing.T) {
 		var demo contextWindowDemo
 		demo.init()
 		src := contextWindowSource(&demo, "en")
-		expr := copiedFields(t, src, "meter", "ContextWindowOptions")[0]["CompactDisabledFunc"]
+		expr := copiedFields(t, src, "meter", "ContextWindowOptions")[0]["CompactDisabled"]
 		if expr == nil {
 			t.Fatal("copied context window is missing its compaction guard")
 		}

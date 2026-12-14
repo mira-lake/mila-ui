@@ -12,7 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var _ func(meterui.ContextSnapshot, *ui.Signal[bool]) ui.Element = meterui.ContextUsage[meterui.ContextSnapshot]
+var _ func(func() meterui.ContextSnapshot, *ui.Signal[bool]) ui.Element = meterui.ContextUsage
 
 func contextPanelSnapshot() meterui.ContextSnapshot {
 	return meterui.ContextSnapshot{
@@ -36,10 +36,11 @@ func TestContextUsagePanelColumnsAndReserveGeometry(t *testing.T) {
 			}
 			v := contextPanelSnapshot()
 			buffer := meterui.ContextAmount{Known: true, Amount: 10, Text: "10"}
+			v.Buffer = &buffer
 			open := ui.NewSignal(true)
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(float32(width))).Children(func() {
-					meterui.ContextUsagePanel(v, meterui.ContextUsageOptions{Expanded: open, Buffer: &buffer})
+					meterui.ContextUsage(snapConst(v), open)
 				})
 			}, testkit.WithSize(700, 600), testkit.WithMode(mode))
 			tt := h.Tester
@@ -104,14 +105,15 @@ func TestContextUsagePanelColumnsAndReserveGeometry(t *testing.T) {
 func TestContextUsagePanelUnknownMismatchAndNoFabricatedRemainder(t *testing.T) {
 	v := ui.NewSignalFunc(contextPanelSnapshot(), nil)
 	buffer := ui.NewSignal(meterui.ContextAmount{Known: true, Amount: 10, Text: "10"})
+	readSnap := func() meterui.ContextSnapshot {
+		snap := v.Get()
+		b := buffer.Get()
+		snap.Buffer = &b
+		return snap
+	}
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(360)).Children(func() {
-			meterui.ContextUsagePanel(v, meterui.ContextUsageOptions{
-				BufferFunc: func() *meterui.ContextAmount {
-					b := buffer.Get()
-					return &b
-				},
-			})
+			meterui.ContextUsage(readSnap, nil)
 		})
 	}, testkit.WithSize(500, 500), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -180,12 +182,14 @@ func TestContextUsagePanelUnknownMismatchAndNoFabricatedRemainder(t *testing.T) 
 }
 
 func TestContextUsagePanelViewingOnlyAndRetainedDisclosure(t *testing.T) {
-	v := ui.NewSignalFunc(contextPanelSnapshot(), nil)
 	buffer := meterui.ContextAmount{Known: true, Amount: 10, Text: "10"}
+	initSnap := contextPanelSnapshot()
+	initSnap.Buffer = &buffer
+	v := ui.NewSignalFunc(initSnap, nil)
 	expanded := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(360)).Children(func() {
-			meterui.ContextUsagePanel(v, meterui.ContextUsageOptions{Expanded: expanded, Buffer: &buffer})
+			meterui.ContextUsage(v.Get, expanded)
 		})
 	}, testkit.WithSize(500, 600), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -225,7 +229,7 @@ func TestContextUsageInspectionEscapeBeforeFolding(t *testing.T) {
 	open := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(360)).Children(func() {
-			meterui.ContextUsage(v, open)
+			meterui.ContextUsage(snapConst(v), open)
 		})
 	}, testkit.WithSize(500, 600), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -250,11 +254,12 @@ func TestContextUsageSummaryStripHoverLinksAndFoldedInput(t *testing.T) {
 			mode = theme.AppearanceDark
 		}
 		v := contextPanelSnapshot()
-		open := ui.NewSignal(true)
 		buffer := meterui.ContextAmount{Known: true, Amount: 10}
+		v.Buffer = &buffer
+		open := ui.NewSignal(true)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(360)).Children(func() {
-				meterui.ContextUsagePanel(v, meterui.ContextUsageOptions{Expanded: open, Buffer: &buffer})
+				meterui.ContextUsage(snapConst(v), open)
 			})
 		}, testkit.WithSize(400, 500), testkit.WithMode(mode))
 		tt := h.Tester
@@ -323,32 +328,38 @@ func TestContextLegendKeepsFocusAndOrderAcrossSources(t *testing.T) {
 			initial := contextPanelSnapshot()
 			initial.Categories[0].Name = "Tools"
 			initial.Categories[1].Name = "Files"
-			first := ui.NewSignalFunc(initial, nil)
 			next := contextPanelSnapshot()
 			next.Categories[0], next.Categories[1] = next.Categories[1], next.Categories[0]
 			next.Categories[0].Name = "Files"
 			next.Categories[1].Name = "Tools"
 			next.Categories[1].Value.Text = "40.000"
 			next.Categories[1].Value.Quality = "≈"
+
+			first := ui.NewSignalFunc(initial, nil)
 			second := ui.NewSignalFunc(next, nil)
 			current := ui.NewSignal(first)
+			st := meterui.NewContextCapacityState(initial)
 			visible := ui.NewSignal(true)
 			h := testkit.New(t, func() {
 				ui.Show(visible, func() {
-					snapshot := func() meterui.ContextSnapshot { return current.Get().Get() }
-					o := meterui.ContextUsageOptions{ReduceMotion: true}
 					if form == "window" {
-						meterui.ContextWindow(snapshot, meterui.ContextWindowOptions{Usage: o})
+						meterui.ContextWindow(st, meterui.ContextWindowOptions{})
 					} else {
-						meterui.ContextUsagePanel(snapshot, o)
+						meterui.ContextUsage(func() meterui.ContextSnapshot { return current.Get().Get() }, nil)
 					}
 				})
-			}, testkit.WithSize(480, 800))
+			}, testkit.WithSize(480, 800), testkit.WithReduceMotion(true))
 			tt := h.Tester
 			if err := tt.Focus("Tools, 40, 40.0%"); err != nil {
 				t.Fatal(err)
 			}
-			current.Set(second)
+			if form == "window" {
+				if !st.Update(initial.Ref, next) {
+					t.Fatal("reorder update rejected")
+				}
+			} else {
+				current.Set(second)
+			}
 			tt.Frame()
 			const updated = "Tools, ≈ 40.000, 40.0%"
 			tools, ok := tt.AccessByRole(ui.RoleToggleButton, updated)
@@ -357,18 +368,28 @@ func TestContextLegendKeepsFocusAndOrderAcrossSources(t *testing.T) {
 				t.Fatalf("reorder lost row order, precision or focus: %v", tt.Texts())
 			}
 			made := tt.Stats().Made
-			first.Set(meterui.ContextSnapshot{})
 			rename := next
 			rename.Categories = append([]meterui.ContextCategory(nil), next.Categories...)
 			rename.Categories[0].Name = "Data"
-			second.Set(rename)
+			if form == "window" {
+				if !st.Update(next.Ref, rename) {
+					t.Fatal("rename update rejected")
+				}
+			} else {
+				first.Set(meterui.ContextSnapshot{})
+				second.Set(rename)
+			}
 			tt.Frame()
 			if !tt.HasText("Data, 20, 20.0%") || !tt.Focused(updated) || tt.Stats().Made != made {
 				t.Fatalf("single row update rebuilt elements or lost focus: made %d -> %d", made, tt.Stats().Made)
 			}
 			visible.Set(false)
 			tt.Frame()
-			second.Set(meterui.ContextSnapshot{})
+			if form == "window" {
+				st.Update(rename.Ref, meterui.ContextSnapshot{})
+			} else {
+				second.Set(meterui.ContextSnapshot{})
+			}
 			tt.Frame()
 			if tt.HasText(updated) || hasPendingWork(tt) {
 				t.Fatal("removed legend retained a row or pending work")

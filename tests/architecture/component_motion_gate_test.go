@@ -16,8 +16,6 @@ import (
 var ambientMotionDefaults = map[string]int{
 	// Policy display and options-free meters.
 	"ui/appearance/section_motion.go (*panel).motionSection": 1,
-	"ui/meter/percent.go ContextPercent":                     1,
-	"ui/meter/context_ring.go ContextRing":                   1,
 
 	// Scoped reduced-motion helpers.
 	"ui/motion/tracked.go TrackedAnimated": 1,
@@ -139,6 +137,8 @@ var ambientMotionDefaults = map[string]int{
 	"ui/card/tool_group.go ToolGroup":                          1,
 	"ui/settings/disclosure.go renderDisclosureRow":            1,
 	"ui/settings/subnav.go renderDefaultSubNav":                1,
+	"ui/meter/reactive.go observeAvailability":                 1,
+	"ui/taskcard/sent.go sentCall":                             1,
 }
 
 func reducedFunction(f productionFile, expr ast.Expr) bool {

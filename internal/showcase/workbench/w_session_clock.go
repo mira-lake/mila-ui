@@ -72,7 +72,7 @@ func (s *sessionViewState) nextWake() time.Time {
 		include(turn.startedAt.Add(turn.elapsed + time.Second))
 		include(turn.due)
 	}
-	if s.compaction.Get().Phase == meter.ContextCompactionRunning {
+	if s.compaction.Get().Phase == meter.ContextCompactionRunning && !s.compactDue.IsZero() && s.compactReqID != "" {
 		include(s.compactDue)
 	}
 	return next
@@ -84,13 +84,15 @@ func (s *sessionViewState) localizeContext(locale string) {
 	for i, c := range snap.Categories {
 		snap.Categories[i].Name = sessionContextCategoryName(locale, c.ID)
 	}
+	if op := *s.compaction.Peek(); op.Phase == meter.ContextCompactionDone &&
+		snap.Compaction.Phase == meter.ContextCompactionDone && snap.Compaction.ID == op.ID {
+		op.Detail = sessionCompactDetail(locale)
+		s.compaction.Set(new(op))
+		snap.Compaction = op
+	}
 	s.context.Update(snap.Ref, snap)
 	for i, c := range s.compactNext.Categories {
 		s.compactNext.Categories[i].Name = sessionContextCategoryName(locale, c.ID)
-	}
-	if op := *s.compaction.Peek(); op.Phase == meter.ContextCompactionDone {
-		op.Detail = sessionCompactDetail(locale)
-		s.compaction.Set(new(op))
 	}
 }
 
@@ -102,36 +104,75 @@ func (s *sessionViewState) startCompaction(locale string) {
 	if s.context == nil || s.compaction.Peek().Phase == meter.ContextCompactionRunning {
 		return
 	}
-	next, released := compactSessionContext(s.context, locale)
+	start := s.context.Snapshot()
+	next, released := compactSessionContext(start, locale)
 	if released <= 0 {
 		return
 	}
 	s.compactSeq++
-	s.compactNext = next
-	s.compactReleased = released
-	s.compactDue = ui.Current().Now().Add(3 * theme.DurationSlow)
-	s.compaction.Set(&meter.ContextCompaction{
-		ID:                fmt.Sprintf("session-compact-%d", s.compactSeq),
+	reqID := fmt.Sprintf("session-compact-%d", s.compactSeq)
+	op := meter.ContextCompaction{
+		ID:                reqID,
 		Phase:             meter.ContextCompactionRunning,
 		Targets:           []meter.ContextCompactionTarget{{CategoryID: "history", Amount: released}},
 		SummaryCategoryID: "summary",
-	})
+	}
+	cur := start
+	cur.Compaction = op
+	if !s.context.Update(start.Ref, cur) {
+		return
+	}
+	s.compactStartRef = start.Ref
+	s.compactReqID = reqID
+	s.compactNext = next
+	s.compactReleased = released
+	s.compactDue = ui.Current().Now().Add(3 * theme.DurationSlow)
+	s.compaction.Set(&op)
 }
 
 func (s *sessionViewState) advanceCompaction(now time.Time, locale string) {
 	op := *s.compaction.Peek()
-	if op.Phase != meter.ContextCompactionRunning || now.Before(s.compactDue) {
+	if op.Phase != meter.ContextCompactionRunning || s.compactDue.IsZero() || now.Before(s.compactDue) {
 		return
 	}
-	s.compactDue = time.Time{}
+	startRef := s.compactStartRef
+	reqID := s.compactReqID
 	next := s.compactNext
+	released := s.compactReleased
+	s.compactDue = time.Time{}
+	s.compactStartRef = meter.ContextRef{}
+	s.compactReqID = ""
 	s.compactNext = meter.ContextSnapshot{}
-	if s.context.Update(next.Ref, next) {
-		op.Phase = meter.ContextCompactionDone
-		op.Released = meter.ContextAmount{Known: true, Amount: s.compactReleased, Text: formatSessionTokens(s.compactReleased)}
-		op.Detail = sessionCompactDetail(locale)
-	} else {
+	s.compactReleased = 0
+
+	if s.context == nil {
 		op.Phase = meter.ContextCompactionCancelled
+		s.compaction.Set(new(op))
+		return
 	}
+	cur := s.context.Snapshot()
+	if cur.Ref != startRef || cur.Compaction.ID != reqID || cur.Compaction.Phase != meter.ContextCompactionRunning {
+		op.Phase = meter.ContextCompactionCancelled
+		s.compaction.Set(new(op))
+		return
+	}
+
+	doneOp := op
+	doneOp.ID = reqID
+	doneOp.Phase = meter.ContextCompactionDone
+	doneOp.Released = meter.ContextAmount{Known: true, Amount: released, Text: formatSessionTokens(released)}
+	doneOp.Detail = sessionCompactDetail(locale)
+
+	merged := cur
+	merged.Percent = next.Percent
+	merged.Used = next.Used
+	merged.Remaining = next.Remaining
+	merged.Categories = next.Categories
+	merged.Compaction = doneOp
+	if s.context.Update(startRef, merged) {
+		s.compaction.Set(&doneOp)
+		return
+	}
+	op.Phase = meter.ContextCompactionCancelled
 	s.compaction.Set(new(op))
 }

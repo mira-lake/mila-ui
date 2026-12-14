@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func (p *panel) updateMotion(change func(*motion.Policy)) {
@@ -42,12 +43,12 @@ func (p *panel) motionSection() {
 				p.updateMotion(func(m *motion.Policy) { m.MaxFPS = motionFPSFromID(id) })
 			})
 		})
-		policy, reduced := motion.PolicyOf(), motion.Reduced(false)
+		policy, reduced, tokens := motion.PolicyOf(), motion.Reduced(false), theme.TokensOf()
 		setReduced := func(on bool) { p.updateMotion(func(m *motion.Policy) { m.ReduceMotion = on }) }
 		isReduced := func(v SettingsValue) bool { return v.Motion.ReduceMotion }
 		reduce := p.row("appearanceReduceMotion", isReduced, func() { setReduced(false) })
 		reduce.Notice = func() string {
-			if !policy.Get().ReduceMotion && reduced.Get() {
+			if !policy.Get().ReduceMotion && !p.value.Get().Motion.ReduceMotion && !tokens.Get().ReduceMotion && reduced.Get() {
 				return p.locale().text("appearanceReduceMotionOSActive")
 			}
 			return ""
@@ -57,7 +58,7 @@ func (p *panel) motionSection() {
 		setThrottle := func(on bool) { p.updateMotion(func(m *motion.Policy) { m.NoBackgroundThrottle = !on }) }
 		delayModified := func(v SettingsValue) bool { return !isStandardTooltipDelay(v.TooltipDelay) }
 		throttleOff := func(v SettingsValue) bool { return v.Motion.NoBackgroundThrottle }
-		p.disclosure(sc, p.state.MotionAdvancedOpen, "appearanceBgHover", p.motionSummary, func(v SettingsValue) bool {
+		p.disclosure(sc, p.state.MotionAdvancedOpen, "appearanceBgHover", func() string { return p.motionSummary() }, func(v SettingsValue) bool {
 			return throttleOff(v) || delayModified(v)
 		}, func() {
 			setThrottle(true)

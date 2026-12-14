@@ -17,86 +17,72 @@ import (
 )
 
 type panel struct {
-	controls
+	*controls
 	state   *SettingsState
 	value   ui.Reader[SettingsValue]
 	opts    SettingsOptions
 	preview *ui.Memo[*SettingsValue]
 	tint    *ui.Signal[theme.Tint]
 	font    readingFont
-	rebound bool
 }
 
 // SettingsPanel renders theme, typography and motion settings with an
 // optional pinnable preview. The host owns value and applies edits from
 // the callbacks. A nil state uses mount-local state. A nil value disables
 // editing. Leave FillHeight and ViewportHeight unset in a scrolling host.
+// Disable the panel by chaining Element.Disabled on the returned element or an
+// ancestor container, and configure reduced motion via theme.WithReducedMotion
+// or motion.Adopt.
 func SettingsPanel(state *SettingsState, value ui.Reader[SettingsValue], o SettingsOptions) ui.Element {
-	fill := readers.Live(o.FillHeight, o.FillHeightFunc)
-	pageSize := s.Dynamic(func() s.Attr {
-		if fill() {
-			return s.Of(s.Height(s.Fill), s.MinHeight(0))
-		}
-		return s.Of(s.Height(s.Auto), s.MinHeight(s.Auto))
-	})
-	var previous *SettingsState
-	el := settings.Page(settings.PageOptions{MaxWidth: o.MaxWidth, Gap: 24}, func() {
-		disabled := readers.Live(o.Disabled, o.DisabledFunc)
-		reduced := readers.Live(o.ReduceMotion, o.ReduceMotionFunc)
-		fallback := state
-		if state == nil || o.StateFunc != nil {
-			fallback = new(SettingsState)
-		}
-		readState := func() any {
-			if o.StateFunc != nil {
-				if st := o.StateFunc(); st != nil {
-					return st
-				}
-			}
-			return fallback
-		}
-		readValue := func() any { return readers.Resolve(value, o.ValueFunc) }
-		mountControls(readState, readValue, o.StateFunc != nil || o.ValueFunc != nil, disabled, reduced, s.Of(pageSize, s.Gap(24)), func(u controls, state, live any) {
-			st := state.(*SettingsState)
-			v, _ := live.(ui.Reader[SettingsValue])
-			if v == nil {
-				v = ui.NewSignal(SettingsValue{})
-			}
-			st.init()
-			p := &panel{controls: u, state: st, value: v, opts: o, rebound: st == previous}
-			previous = st
-			p.initDrafts()
-			hideHeader := readers.Live(o.HideHeader, o.HideHeaderFunc)
-			ui.Show(func() bool { return !hideHeader() }, p.header)
-			p.stage()
-		})
-	}).Style(pageSize)
-	if o.MaxWidthFunc != nil {
-		maxW := o.MaxWidthFunc
-		el.Style(s.MaxWidth(func() s.Length {
-			w := maxW()
-			if w > 0 {
-				return s.Px(w)
-			}
-			if w < 0 {
-				return s.Auto
-			}
-			return s.Px(780)
-		}))
+	nilValue := readers.IsNil(value)
+	if nilValue {
+		value = zeroSettingsReader{}
 	}
-	return el
+	if state == nil {
+		state = new(SettingsState)
+		viewmount.Bind(state, nil)
+	}
+	state.init()
+
+	var fillStyle s.Attr
+	if o.FillHeight {
+		fillStyle = s.Of(s.Height(s.Fill), s.MinHeight(0))
+	}
+
+	root := settings.Page(settings.PageOptions{MaxWidth: o.MaxWidth, Gap: 24}, nil).DimDisabled(false)
+	if o.FillHeight {
+		root.Style(fillStyle)
+	}
+	u := newControls(root, nilValue)
+	build := func() {
+		p := &panel{controls: u, state: state, value: value, opts: o}
+		p.initDrafts()
+		if !o.HideHeader {
+			p.header()
+		}
+		p.stage()
+	}
+	root.Children(func() {
+		if nilValue {
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(24), fillStyle).Disabled(true).DimDisabled(false).Children(build)
+			return
+		}
+		build()
+	})
+	return root
 }
 
 func (p *panel) header() {
 	o := p.opts
 	settings.PageHeader(settings.PageHeaderOptions{
-		Title:       p.title("appearancePageTitle", o.Title, o.TitleFunc),
+		Title:       p.title("appearancePageTitle", o.Title),
 		Context:     func() string { return p.locale().summary(p.value.Get()) },
-		Description: p.title("appearancePageDesc", o.Description, o.DescriptionFunc),
+		Description: p.title("appearancePageDesc", o.Description),
 		Actions: func() {
-			disabled := func() bool { return p.disabled() || TotalModifiedCount(p.value.Get()) == 0 }
+			disabled := func() bool { return TotalModifiedCount(p.value.Get()) == 0 }
 			btn := button.Button(p.label("appearanceRestoreDefaults"), button.Options{
-				Icon: icons.RotateCcw, Style: button.Style{Variant: button.Quiet, Size: button.Small},
+				Icon:  icons.RotateCcw,
+				Style: button.Style{Variant: button.Quiet, Size: button.Small},
 			}).Disabled(disabled)
 			btn.OnClick(p.action(btn, func() {
 				if TotalModifiedCount(p.value.Peek()) != 0 {
@@ -104,14 +90,12 @@ func (p *panel) header() {
 				}
 			}))
 		},
-	}).Disabled(p.disabled).Style(s.NoShrink(true))
+	}).Style(s.NoShrink(true))
 }
 
 func (p *panel) stage() {
 	o, st := p.opts, p.state
-	height := readers.Live(o.ViewportHeight, o.ViewportHeightFunc)
-	fill := readers.Live(o.FillHeight, o.FillHeightFunc)
-	hidden := readers.Live(o.HidePreview, o.HidePreviewFunc)
+	bounded := o.FillHeight || o.ViewportHeight > 0
 	body := func() {
 		p.themeSection()
 		p.layoutSection()
@@ -119,14 +103,15 @@ func (p *panel) stage() {
 	}
 	preview := func() {
 		ui.Show(st.PreviewExpanded, func() {
-			p.workbench(&st.Theme, p.preview, readers.Live(o.AvailableWidth, o.AvailableWidthFunc))
+			p.workbench(&st.Theme, p.preview, o.AvailableWidth)
 		})
 	}
-	c := ui.Current()
 	var refocus bool
 	stageOpts := settings.PinnedStageOptions{
-		Title: p.label("appearanceStageTitle"), Status: p.status,
-		Scroll: st.PreviewScroll, Gap: 22,
+		Title:  p.label("appearanceStageTitle"),
+		Status: func() string { return p.status() },
+		Scroll: st.PreviewScroll,
+		Gap:    22,
 		HeaderExtra: func() {
 			label := func() string {
 				if st.PreviewExpanded.Get() {
@@ -142,60 +127,56 @@ func (p *panel) stage() {
 					return icons.ChevronDown()
 				},
 				Style: button.Style{Variant: button.Quiet, Size: button.Small},
-			}).Disabled(p.disabled).Style(s.Height(22), s.Padding(0, 7), microFont())
+			}).Style(s.Height(22), s.Padding(0, 7), microFont())
 			btn.OnClick(p.action(btn, func() {
-				refocus = (ui.Untrack(fill) || ui.Untrack(height) > 0) && ui.Untrack(btn.Focused)
+				refocus = bounded && ui.Untrack(btn.Focused)
 				st.PreviewExpanded.Set(!st.PreviewExpanded.Peek())
 			}))
 			if refocus {
-				c.Post(func() {
-					if btn.Valid() && refocus && p.enabled() {
-						refocus = false
-						btn.Focus()
-					}
-				})
+				if c := p.context(); c != nil {
+					c.Post(func() {
+						if *p.alive && btn.Valid() && refocus && p.enabled() {
+							refocus = false
+							btn.Focus()
+						}
+					})
+				}
 			}
 		},
 	}
 	// Unbounded panels rely on the host for scrolling. Bounded panels use
 	// one scroll region, owned by PinnedStage when expanded and by the
 	// panel's ScrollView when collapsed or hidden.
-	type layout struct{ hidden, bounded, expanded, fill bool }
-	viewmount.Keyed(func() layout {
-		isFill := fill()
-		bounded := isFill || height() > 0
-		hide := hidden()
-		return layout{hide, bounded, bounded && !hide && st.PreviewExpanded.Get(), isFill}
-	}, func(l layout) {
-		if !l.bounded {
-			if l.hidden {
-				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(22)).Children(body)
-			} else {
-				settings.PinnedStage(nil, stageOpts, preview, body).Disabled(p.disabled)
-			}
-			return
+	if !bounded {
+		if o.HidePreview {
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(22)).Children(body)
+		} else {
+			settings.PinnedStage(nil, stageOpts, preview, body)
 		}
-		bounds := s.Dynamic(func() s.Attr {
-			if fill() {
-				return s.Of(s.Basis(0), s.Grow(1), s.MinHeight(0))
-			}
-			return s.Of(s.Basis(s.Auto), s.Grow(0), s.MinHeight(0), s.Height(height()))
-		})
-		if l.expanded {
+		return
+	}
+	var bounds s.Attr
+	if o.FillHeight {
+		bounds = s.Of(s.Basis(0), s.Grow(1), s.MinHeight(0))
+	} else {
+		bounds = s.Of(s.Basis(s.Auto), s.Grow(0), s.MinHeight(0), s.Height(o.ViewportHeight))
+	}
+	if o.HidePreview {
+		ui.ScrollView().TrackScroll(st.PreviewScroll).Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(0, 2, 16), s.Gap(22), bounds).Children(body)
+		return
+	}
+	viewmount.KeyedBool(st.PreviewExpanded.Get, func(expanded bool) {
+		if expanded {
 			opts := stageOpts
-			opts.FillHeight = l.fill
-			if !l.fill {
-				opts.ViewportHeight = ui.Untrack(height)
+			opts.FillHeight = o.FillHeight
+			if !o.FillHeight {
+				opts.ViewportHeight = o.ViewportHeight
 			}
-			settings.PinnedStage(st.PreviewPinned, opts, preview, body).Disabled(p.disabled).Style(bounds)
+			settings.PinnedStage(st.PreviewPinned, opts, preview, body).Style(bounds)
 			return
 		}
 		ui.ScrollView().TrackScroll(st.PreviewScroll).Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(0, 2, 16), s.Gap(22), bounds).Children(func() {
-			if l.hidden {
-				body()
-				return
-			}
-			settings.PinnedStage(nil, stageOpts, nil, body).Disabled(p.disabled)
+			settings.PinnedStage(nil, stageOpts, nil, body)
 		})
 	})
 }

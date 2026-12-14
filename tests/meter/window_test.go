@@ -19,21 +19,36 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func updateState(t testing.TB, st *meterui.ContextCapacityState, fn func(*meterui.ContextSnapshot)) {
+	t.Helper()
+	next := st.Snapshot()
+	ref := next.Ref
+	fn(&next)
+	if !st.Update(ref, next) {
+		t.Fatalf("ContextCapacityState.Update rejected for ref %+v -> %+v", ref, next.Ref)
+	}
+}
+
+func newWindowState(done, expanded bool) *meterui.ContextCapacityState {
+	st := meterui.NewContextCapacityState(windowSnapshot(done))
+	st.SetWindowExpanded(expanded)
+	return st
+}
+
 func TestContextWindowModelTagKeepsReasoningAtNarrowWidths(t *testing.T) {
-	v := windowSnapshot(false)
 	for _, width := range []int{260, 380} {
-		model := ui.NewSignal("A model with a deliberately long name")
-		o := windowOptions(nil)
-		o.ModelFunc = model.Get
-		o.Reasoning = "xhigh"
-		o.ModelIcon = brands.OpenAI()
+		v := windowSnapshot(false)
+		v.Model = "A model with a deliberately long name"
+		v.Reasoning = "xhigh"
+		v.ModelIcon = brands.OpenAI()
+		st := meterui.NewContextCapacityState(v)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(float32(width))).Children(func() {
-				meterui.ContextWindow(v, o)
+				meterui.ContextWindow(st, meterui.ContextWindowOptions{})
 			})
 		}, testkit.WithSize(float32(width), 900), testkit.WithMode(theme.AppearanceLight))
 		tt := h.Tester
-		name, ok := tt.Find(model.Peek())
+		name, ok := tt.Find(v.Model)
 		if !ok {
 			t.Fatal("missing model identity")
 		}
@@ -41,7 +56,7 @@ func TestContextWindowModelTagKeepsReasoningAtNarrowWidths(t *testing.T) {
 		if !ok || reasoning.W < 35 || reasoning.X < name.X+name.W || reasoning.X+reasoning.W > float32(width)-12 {
 			t.Fatalf("model displaced reasoning at width %d: model=%v reasoning=%v", width, name, reasoning)
 		}
-		model.Set("")
+		updateState(t, st, func(s *meterui.ContextSnapshot) { s.Model = "" })
 		tt.Frame()
 		if tt.HasText("· xhigh") {
 			t.Fatal("missing model left an orphan identity tag")
@@ -50,16 +65,17 @@ func TestContextWindowModelTagKeepsReasoningAtNarrowWidths(t *testing.T) {
 }
 
 func TestContextWindowCompactionGlyphWithoutVisibleReceipt(t *testing.T) {
-	v := ui.NewSignalFunc(windowSnapshot(false), nil)
-	comp := ui.NewSignalFunc(meterui.ContextCompaction{}, nil)
-	o := windowOptions(nil)
+	st := newWindowState(false, true)
 	calls := 0
-	o.CompactionFunc = comp.Get
-	o.OnCompact = func() {
-		calls++
-		comp.Set(meterui.ContextCompaction{ID: "request", Phase: meterui.ContextCompactionRunning})
+	o := meterui.ContextWindowOptions{
+		OnCompact: func() {
+			calls++
+			updateState(t, st, func(s *meterui.ContextSnapshot) {
+				s.Compaction = meterui.ContextCompaction{ID: "request", Phase: meterui.ContextCompactionRunning}
+			})
+		},
 	}
-	h := windowTester(t, v, o)
+	h := windowTester(t, st, o)
 	tt := h.Tester
 	idle, _ := tt.AccessByRole(ui.RoleButton, "压缩上下文")
 	if err := tt.Click("压缩上下文"); err != nil {
@@ -98,10 +114,10 @@ func TestContextWindowCompactionGlyphWithoutVisibleReceipt(t *testing.T) {
 		t.Fatal("busy face stopped animating outside the summary glyph")
 	}
 	for _, phase := range []meterui.ContextCompactionPhase{meterui.ContextCompactionDone, meterui.ContextCompactionFailed, meterui.ContextCompactionCancelled} {
-		cur := comp.Peek()
-		cur.Phase = phase
-		cur.Detail = "Receipt detail"
-		comp.Set(cur)
+		updateState(t, st, func(s *meterui.ContextSnapshot) {
+			s.Compaction.Phase = phase
+			s.Compaction.Detail = "Receipt detail"
+		})
 		tt.Frame()
 		tt.Advance(time.Second)
 		action, ok := tt.AccessByRole(ui.RoleButton, "压缩上下文")
@@ -117,10 +133,13 @@ func windowSnapshot(done bool) meterui.ContextSnapshot {
 	if done {
 		used, summary, messages = 122000, 18600, 42000
 	}
+	reserve := meterui.ContextAmount{Known: true, Amount: 28000}
 	v := meterui.ContextSnapshot{
 		Used:                 meterui.ContextAmount{Known: true, Amount: used},
 		Window:               meterui.ContextAmount{Known: true, Amount: 475000, Text: "475k"},
 		Remaining:            meterui.ContextAmount{Known: true, Amount: 475000 - used - 28000},
+		Buffer:               &reserve,
+		Threshold:            .8,
 		CategoriesComparable: true,
 	}
 	ids := []string{"system", "tools", "files", "skills", "summary", "messages"}
@@ -134,19 +153,11 @@ func windowSnapshot(done bool) meterui.ContextSnapshot {
 	return v
 }
 
-func windowOptions(open *ui.Signal[bool]) meterui.ContextWindowOptions {
-	reserve := meterui.ContextAmount{Known: true, Amount: 28000}
-	return meterui.ContextWindowOptions{
-		Usage:     meterui.ContextUsageOptions{Expanded: open, Buffer: &reserve},
-		Threshold: .8,
-	}
-}
-
-func windowTester(t testing.TB, v *ui.Signal[meterui.ContextSnapshot], o meterui.ContextWindowOptions) *testkit.Harness {
+func windowTester(t testing.TB, st *meterui.ContextCapacityState, o meterui.ContextWindowOptions) *testkit.Harness {
 	t.Helper()
 	return testkit.New(t, func() {
 		ui.Column().Style(s.Width(360)).Children(func() {
-			meterui.ContextWindow(v, o)
+			meterui.ContextWindow(st, o)
 		})
 	}, testkit.WithSize(500, 900), testkit.WithMode(theme.AppearanceLight))
 }
@@ -157,19 +168,20 @@ func TestFoldedContextWindowTrackHonorsReducedMotion(t *testing.T) {
 		local, system bool
 	}{
 		{name: "normal"},
-		{name: "instance", local: true},
+		{name: "scoped", local: true},
 		{name: "system", system: true},
 	} {
 		t.Run(mode.name, func(t *testing.T) {
 			initSnap := windowSnapshot(false)
-			v := ui.NewSignalFunc(initSnap, nil)
-			open := ui.NewSignal(false)
-			o := windowOptions(open)
-			o.ReduceMotion = mode.local
+			st := meterui.NewContextCapacityState(initSnap)
+			st.SetWindowExpanded(false)
 			ink := initSnap.Categories[len(initSnap.Categories)-1].Color
+			localReduce := ui.NewSignal(mode.local)
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(360)).Children(func() {
-					meterui.ContextWindow(v, o)
+					theme.WithReducedMotion(localReduce, func() {
+						meterui.ContextWindow(st, meterui.ContextWindowOptions{})
+					})
 				})
 			}, testkit.WithSize(500, 150), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(mode.system))
 			tt := h.Tester
@@ -188,7 +200,9 @@ func TestFoldedContextWindowTrackHonorsReducedMotion(t *testing.T) {
 			}
 			tt.Advance(time.Second)
 			before := trackPixels()
-			v.Set(windowSnapshot(true))
+			if !st.Update(initSnap.Ref, windowSnapshot(true)) {
+				t.Fatal("snapshot update rejected")
+			}
 			tt.Frame()
 			first := trackPixels()
 			tt.Advance(2 * time.Second)
@@ -261,20 +275,17 @@ func windowGridRow(t *testing.T, tt *ui.Tester, b ui.Rect, scale float32) []ui.R
 }
 
 func TestContextWindowIntentAndRetainedStatus(t *testing.T) {
-	v := ui.NewSignalFunc(windowSnapshot(false), nil)
-	open := ui.NewSignal(true)
-	comp := ui.NewSignalFunc(meterui.ContextCompaction{}, nil)
+	st := newWindowState(false, true)
 	calls := 0
-	o := windowOptions(open)
-	o.CompactionFunc = comp.Get
-	o.OnCompact = func() { calls++ }
-	h := windowTester(t, v, o)
+	h := windowTester(t, st, meterui.ContextWindowOptions{
+		OnCompact: func() { calls++ },
+	})
 	tt := h.Tester
 	if err := tt.Click("压缩上下文"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(2 * time.Second)
-	if calls != 1 || comp.Peek().Phase != meterui.ContextCompactionIdle || v.Peek().Used.Amount != 318400 {
+	if calls != 1 || st.Snapshot().Compaction.Phase != meterui.ContextCompactionIdle || st.Snapshot().Used.Amount != 318400 {
 		t.Fatal("view executed work or changed observations")
 	}
 	if err := tt.Click("Files, 21.2k, 4.5%"); err != nil {
@@ -284,24 +295,26 @@ func TestContextWindowIntentAndRetainedStatus(t *testing.T) {
 	if row, ok := tt.AccessByRole(ui.RoleToggleButton, "Files, 21.2k, 4.5%"); !ok || !row.Checked {
 		t.Fatal("category inspection did not pin")
 	}
-	comp.Set(meterui.ContextCompaction{
-		ID:      "request-1",
-		Phase:   meterui.ContextCompactionRunning,
-		Targets: []meterui.ContextCompactionTarget{{CategoryID: "messages", Amount: 215000}},
+	updateState(t, st, func(s *meterui.ContextSnapshot) {
+		s.Compaction = meterui.ContextCompaction{
+			ID:      "request-1",
+			Phase:   meterui.ContextCompactionRunning,
+			Targets: []meterui.ContextCompactionTarget{{CategoryID: "messages", Amount: 215000}},
+		}
 	})
 	tt.Frame()
 	if err := tt.Click("上下文"); err != nil {
 		t.Fatal(err)
 	}
 	tt.Advance(time.Second)
-	if open.Peek() || !tt.HasText("318.4k") {
+	if st.WindowExpanded() || !tt.HasText("318.4k") {
 		t.Fatal("fold hid total")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleStatus, "正在整理较早消息"); !ok {
 		t.Fatal("fold hid an ongoing operation")
 	}
 	tt.Advance(3 * time.Second)
-	if comp.Peek().Phase != meterui.ContextCompactionRunning || v.Peek().Used.Amount != 318400 {
+	if st.Snapshot().Compaction.Phase != meterui.ContextCompactionRunning || st.Snapshot().Used.Amount != 318400 {
 		t.Fatal("animation invented a successful compaction")
 	}
 	if err := tt.Click("上下文"); err != nil {
@@ -314,19 +327,19 @@ func TestContextWindowIntentAndRetainedStatus(t *testing.T) {
 }
 
 func TestContextWindowReceiptAndConservedReadouts(t *testing.T) {
-	v := ui.NewSignalFunc(windowSnapshot(false), nil)
-	comp := ui.NewSignalFunc(meterui.ContextCompaction{}, nil)
-	o := windowOptions(nil)
-	o.CompactionFunc = comp.Get
-	h := windowTester(t, v, o)
+	st := newWindowState(false, true)
+	h := windowTester(t, st, meterui.ContextWindowOptions{})
 	tt := h.Tester
-	v.Set(windowSnapshot(true))
-	comp.Set(meterui.ContextCompaction{
+	done := windowSnapshot(true)
+	done.Compaction = meterui.ContextCompaction{
 		ID:                "success",
 		Phase:             meterui.ContextCompactionDone,
 		Released:          meterui.ContextAmount{Known: true, Amount: 1000},
 		SummaryCategoryID: "summary",
-	})
+	}
+	if !st.Update(st.Snapshot().Ref, done) {
+		t.Fatal("done snapshot update rejected")
+	}
 	tt.Frame()
 	tt.Advance(200 * time.Millisecond)
 	texts := tt.Texts()
@@ -351,9 +364,7 @@ func TestContextWindowReceiptAndConservedReadouts(t *testing.T) {
 	if _, ok := tt.AccessByRole(ui.RoleStatus, "已释放 1.0k"); !ok {
 		t.Fatal("release was inferred from the total instead of the receipt")
 	}
-	cur := comp.Peek()
-	cur.Released.Known = false
-	comp.Set(cur)
+	updateState(t, st, func(s *meterui.ContextSnapshot) { s.Compaction.Released.Known = false })
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleStatus, "上下文已整理"); !ok {
 		t.Fatal("unknown release fabricated a saving")
@@ -361,26 +372,27 @@ func TestContextWindowReceiptAndConservedReadouts(t *testing.T) {
 }
 
 func TestContextWindowFailureCancelAndObjectIdentity(t *testing.T) {
-	v := ui.NewSignalFunc(windowSnapshot(false), nil)
-	comp := ui.NewSignalFunc(meterui.ContextCompaction{}, nil)
-	object := ui.NewSignal("first")
+	first := newWindowState(false, true)
+	second := newWindowState(true, true)
+	active := ui.NewSignal(first)
 	calls := 0
-	o := windowOptions(nil)
-	o.CompactionFunc = comp.Get
-	o.OnCompact = func() { calls++ }
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(360)).Children(func() {
-			ui.DynamicOn(object.Get, func(string) {
-				meterui.ContextWindow(v, o)
+			ui.DynamicOn(active.Get, func(st *meterui.ContextCapacityState) {
+				meterui.ContextWindow(st, meterui.ContextWindowOptions{
+					OnCompact: func() { calls++ },
+				})
 			})
 		})
 	}, testkit.WithSize(500, 850), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
 	for _, phase := range []meterui.ContextCompactionPhase{meterui.ContextCompactionRunning, meterui.ContextCompactionFailed, meterui.ContextCompactionCancelled} {
-		comp.Set(meterui.ContextCompaction{ID: "original", Phase: phase})
+		updateState(t, first, func(s *meterui.ContextSnapshot) {
+			s.Compaction = meterui.ContextCompaction{ID: "original", Phase: phase}
+		})
 		tt.Frame()
 		tt.Advance(time.Second)
-		if !tt.HasText("318.4k") || v.Peek().Used.Amount != 318400 {
+		if !tt.HasText("318.4k") || first.Snapshot().Used.Amount != 318400 {
 			t.Fatal("failed/cancelled operation shrank observations")
 		}
 	}
@@ -390,9 +402,7 @@ func TestContextWindowFailureCancelAndObjectIdentity(t *testing.T) {
 	if calls != 1 {
 		t.Fatal("retry did not emit an intent")
 	}
-	object.Set("second")
-	v.Set(windowSnapshot(true))
-	comp.Set(meterui.ContextCompaction{})
+	active.Set(second)
 	tt.Frame()
 	if !tt.HasText("122.0k") || tt.HasText("已取消整理") {
 		t.Fatal("new original object inherited a former operation or tween")
@@ -403,9 +413,8 @@ func TestContextWindowUnknownMismatchAndInvalidData(t *testing.T) {
 	initSnap := windowSnapshot(false)
 	initSnap.Used.Known = false
 	initSnap.Remaining.Known = false
-	v := ui.NewSignalFunc(initSnap, nil)
-	o := windowOptions(nil)
-	h := windowTester(t, v, o)
+	st := meterui.NewContextCapacityState(initSnap)
+	h := windowTester(t, st, meterui.ContextWindowOptions{})
 	tt := h.Tester
 	if !tt.HasText("总量未知") || !tt.HasText("21.2k") || !tt.HasText("— 可用") {
 		t.Fatal("unknown amount became zero or erased independent categories")
@@ -413,22 +422,24 @@ func TestContextWindowUnknownMismatchAndInvalidData(t *testing.T) {
 	next := windowSnapshot(false)
 	next.Categories[1].Value.Amount -= 500
 	next.Categories[1].Value.Quality = "≈"
-	v.Set(next)
+	if !st.Update(initSnap.Ref, next) {
+		t.Fatal("mismatch update rejected")
+	}
 	tt.Frame()
 	tt.Advance(time.Second)
 	if !tt.HasText("318.4k") || !tt.HasText("≈ 18.5k") || !tt.HasText("分类与总量未对齐") {
 		t.Fatal("mismatched estimates replaced observed usage")
 	}
-	next = v.Peek()
-	next.Window.Amount = math.NaN()
-	v.Set(next)
+	updateState(t, st, func(s *meterui.ContextSnapshot) { s.Window.Amount = math.NaN() })
 	tt.Frame()
 	if !tt.HasText("分布未知") {
 		t.Fatal("invalid window generated a grid scale")
 	}
-	next = windowSnapshot(false)
-	next.Used.Amount = 500000
-	v.Set(next)
+	over := windowSnapshot(false)
+	over.Used.Amount = 500000
+	if !st.Update(st.Snapshot().Ref, over) {
+		t.Fatal("overage update rejected")
+	}
 	tt.Frame()
 	tt.Advance(time.Second)
 	if !tt.HasText("105.3%") || !tt.HasText("已超过上下文窗口") {
@@ -437,15 +448,11 @@ func TestContextWindowUnknownMismatchAndInvalidData(t *testing.T) {
 }
 
 func TestContextWindowInspectionAndPaintLifecycle(t *testing.T) {
-	v := ui.NewSignalFunc(windowSnapshot(false), nil)
-	open := ui.NewSignal(true)
-	comp := ui.NewSignalFunc(meterui.ContextCompaction{}, nil)
+	st := newWindowState(false, true)
 	hidden := ui.NewSignal(false)
-	o := windowOptions(open)
-	o.CompactionFunc = comp.Get
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(360)).Hidden(hidden.Get).Children(func() {
-			meterui.ContextWindow(v, o)
+			meterui.ContextWindow(st, meterui.ContextWindowOptions{})
 		})
 	}, testkit.WithSize(500, 900), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -463,13 +470,15 @@ func TestContextWindowInspectionAndPaintLifecycle(t *testing.T) {
 	tt.ClickAt(ui.Point{X: cell.X + cell.W/2, Y: cell.Y + cell.H/2})
 	tt.MoveTo(ui.Point{X: 480, Y: 880})
 	tt.Key(0, ui.KeyEscape)
-	if !open.Peek() {
+	if !st.WindowExpanded() {
 		t.Fatal("clearing pinned inspection folded the card")
 	}
-	comp.Set(meterui.ContextCompaction{
-		ID:      "running",
-		Phase:   meterui.ContextCompactionRunning,
-		Targets: []meterui.ContextCompactionTarget{{CategoryID: "messages", Amount: 215000}},
+	updateState(t, st, func(s *meterui.ContextSnapshot) {
+		s.Compaction = meterui.ContextCompaction{
+			ID:      "running",
+			Phase:   meterui.ContextCompactionRunning,
+			Targets: []meterui.ContextCompactionTarget{{CategoryID: "messages", Amount: 215000}},
+		}
 	})
 	tt.Frame()
 	tt.Advance(time.Second)
@@ -496,9 +505,8 @@ func TestContextWindowInspectionAndPaintLifecycle(t *testing.T) {
 }
 
 func TestContextWindowInspectionCrossesInternalGaps(t *testing.T) {
-	v := ui.NewSignalFunc(windowSnapshot(false), nil)
-	o := windowOptions(nil)
-	h := windowTester(t, v, o)
+	st := newWindowState(false, true)
+	h := windowTester(t, st, meterui.ContextWindowOptions{})
 	tt := h.Tester
 	m, ok := tt.AccessByRole(ui.RoleMeter, "上下文 · 318.4k / 475k")
 	if !ok {
@@ -552,16 +560,16 @@ func BenchmarkContextWindowRebuild(b *testing.B) {
 			name = "running-static"
 		}
 		b.Run(name, func(b *testing.B) {
-			v := ui.NewSignalFunc(windowSnapshot(false), nil)
-			o := windowOptions(nil)
+			snap := windowSnapshot(false)
 			if running {
-				o.Compaction = meterui.ContextCompaction{
+				snap.Compaction = meterui.ContextCompaction{
 					ID:      "benchmark",
 					Phase:   meterui.ContextCompactionRunning,
 					Targets: []meterui.ContextCompactionTarget{{CategoryID: "messages", Amount: 215000}},
 				}
 			}
-			h := windowTester(b, v, o)
+			st := meterui.NewContextCapacityState(snap)
+			h := windowTester(b, st, meterui.ContextWindowOptions{})
 			tt := h.Tester
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			tt.Advance(time.Second)
@@ -598,10 +606,10 @@ func TestContextWindowMixedSquaresSharePhysicalRowEdges(t *testing.T) {
 	for _, width := range []int{220, 390} {
 		for _, scale := range []float32{1, 1.25, 2} {
 			v := windowSnapshot(false)
-			o := windowOptions(nil)
+			st := meterui.NewContextCapacityState(v)
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(float32(width))).Children(func() {
-					meterui.ContextWindow(v, o)
+					meterui.ContextWindow(st, meterui.ContextWindowOptions{})
 				})
 			}, testkit.WithSize(600, 900), testkit.WithMode(theme.AppearanceLight))
 			tt := h.Tester
@@ -672,12 +680,11 @@ func TestContextWindowMixedSquaresSharePhysicalRowEdges(t *testing.T) {
 }
 
 func TestContextWindowGridInspectionAfterScaleAndResize(t *testing.T) {
-	v := windowSnapshot(false)
-	o := windowOptions(nil)
+	st := newWindowState(false, true)
 	width := ui.NewSignal(float32(360))
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(func() s.Length { return s.Px(width.Get()) })).Children(func() {
-			meterui.ContextWindow(v, o)
+			meterui.ContextWindow(st, meterui.ContextWindowOptions{})
 		})
 	}, testkit.WithSize(500, 900), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -705,10 +712,10 @@ func TestContextWindowGridInspectionAfterScaleAndResize(t *testing.T) {
 }
 
 func TestContextWindowLaterSnapshotDoesNotReplaySummaryArrival(t *testing.T) {
-	v := ui.NewSignalFunc(windowSnapshot(true), nil)
-	o := windowOptions(nil)
-	o.Compaction = meterui.ContextCompaction{ID: "finished", Phase: meterui.ContextCompactionDone, SummaryCategoryID: "summary"}
-	h := windowTester(t, v, o)
+	initSnap := windowSnapshot(true)
+	initSnap.Compaction = meterui.ContextCompaction{ID: "finished", Phase: meterui.ContextCompactionDone, SummaryCategoryID: "summary"}
+	st := meterui.NewContextCapacityState(initSnap)
+	h := windowTester(t, st, meterui.ContextWindowOptions{})
 	tt := h.Tester
 	m, ok := tt.AccessByRole(ui.RoleMeter, "上下文 · 122.0k / 475k")
 	if !ok {
@@ -717,12 +724,11 @@ func TestContextWindowLaterSnapshotDoesNotReplaySummaryArrival(t *testing.T) {
 	row := windowGridRow(t, tt, m.Bounds, 1)
 	x, y := int(row[7].X+row[7].W/2), int(row[7].Y+row[1].X-row[0].X+row[7].H/2)
 	beforeR, beforeG, beforeB, _ := tt.Image().At(x, y).RGBA()
-	next := v.Peek()
-	next.Categories = append([]meterui.ContextCategory(nil), next.Categories...)
-	next.Used.Amount += 1000
-	next.Remaining.Amount -= 1000
-	next.Categories[5].Value.Amount += 1000
-	v.Set(next)
+	updateState(t, st, func(s *meterui.ContextSnapshot) {
+		s.Used.Amount += 1000
+		s.Remaining.Amount -= 1000
+		s.Categories[5].Value.Amount += 1000
+	})
 	tt.Frame()
 	tt.Advance(100 * time.Millisecond)
 	r, g, b, _ := tt.Image().At(x, y).RGBA()
@@ -732,10 +738,8 @@ func TestContextWindowLaterSnapshotDoesNotReplaySummaryArrival(t *testing.T) {
 }
 
 func TestContextWindowDirectGridPressPinsWithoutPriorHover(t *testing.T) {
-	v := ui.NewSignalFunc(windowSnapshot(false), nil)
-	open := ui.NewSignal(true)
-	o := windowOptions(open)
-	h := windowTester(t, v, o)
+	st := newWindowState(false, true)
+	h := windowTester(t, st, meterui.ContextWindowOptions{})
 	tt := h.Tester
 	m, ok := tt.AccessByRole(ui.RoleMeter, "上下文 · 318.4k / 475k")
 	if !ok {
@@ -750,12 +754,12 @@ func TestContextWindowDirectGridPressPinsWithoutPriorHover(t *testing.T) {
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(200 * time.Millisecond)
-	if !open.Peek() || tt.HasText("System · 12.0k") {
+	if !st.WindowExpanded() || tt.HasText("System · 12.0k") {
 		t.Fatal("Escape did not clear pinned inspection first")
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Advance(time.Second)
-	if open.Peek() || !tt.Focused("上下文") {
+	if st.WindowExpanded() || !tt.Focused("上下文") {
 		t.Fatal("following Escape did not fold and focus the header")
 	}
 }
@@ -763,12 +767,11 @@ func TestContextWindowDirectGridPressPinsWithoutPriorHover(t *testing.T) {
 func TestContextWindowThresholdIsHostPolicy(t *testing.T) {
 	initSnap := windowSnapshot(false)
 	initSnap.Used.Amount = 450000 // Already beyond the supplied threshold.
-	v := ui.NewSignalFunc(initSnap, nil)
-	open := ui.NewSignal(true)
+	st := meterui.NewContextCapacityState(initSnap)
 	calls := 0
-	o := windowOptions(open)
-	o.OnCompact = func() { calls++ }
-	h := windowTester(t, v, o)
+	h := windowTester(t, st, meterui.ContextWindowOptions{
+		OnCompact: func() { calls++ },
+	})
 	tt := h.Tester
 	tt.SetLocale("en")
 	tt.Frame()
@@ -782,7 +785,85 @@ func TestContextWindowThresholdIsHostPolicy(t *testing.T) {
 	if err := tt.Click("Compact context"); err != nil {
 		t.Fatal(err)
 	}
-	if calls != 1 || v.Peek().Used.Amount != 450000 {
+	if calls != 1 || st.Snapshot().Used.Amount != 450000 {
 		t.Fatal("explicit host intent changed snapshot or callback count")
+	}
+}
+
+func TestContextWindowGridDragAcrossCellsAndReorderDoesNotPinStaleCell(t *testing.T) {
+	st := newWindowState(false, true)
+	h := windowTester(t, st, meterui.ContextWindowOptions{})
+	tt := h.Tester
+	m, ok := tt.AccessByRole(ui.RoleMeter, "上下文 · 318.4k / 475k")
+	if !ok {
+		t.Fatal("missing grid")
+	}
+	row1 := windowGridRow(t, tt, m.Bounds, 1)
+	// Cell 0 is System (12.0k); cell 12 is Files/Tools (different category); y=85% left is free space.
+	cellA := ui.Point{X: row1[0].X + row1[0].W/2, Y: row1[0].Y + row1[0].H/2}
+	cellB := ui.Point{X: row1[12].X + row1[12].W/2, Y: row1[12].Y + row1[12].H/2}
+	freeCell := ui.Point{X: row1[0].X + row1[0].W/2, Y: m.Bounds.Y + m.Bounds.H*0.85}
+	offGrid := ui.Point{X: 480, Y: 880}
+
+	// Verify cellA hovers System and cellB hovers a distinct category.
+	tt.MoveTo(cellA)
+	tt.Frame()
+	if !tt.HasText("System · 12.0k") {
+		t.Fatalf("cellA did not hover System: %v", tt.Texts())
+	}
+	tt.MoveTo(cellB)
+	tt.Frame()
+	if tt.HasText("System · 12.0k") {
+		t.Fatalf("cellB unexpectedly hovered System: %v", tt.Texts())
+	}
+	tt.MoveTo(offGrid)
+	tt.Frame()
+
+	// 1. Press cell A, drag to cell B, release on cell B -> must NOT pin A or B.
+	tt.MoveTo(cellA)
+	tt.Press(cellA, 0)
+	tt.MoveTo(cellB)
+	tt.Release(cellB)
+	tt.MoveTo(offGrid)
+	tt.Advance(200 * time.Millisecond)
+	if tt.HasText("System · 12.0k") || tt.HasText("Tools · 19.0k") || tt.HasText("Files · 21.2k") {
+		t.Fatalf("drag across grid cells pinned stale cell: %v", tt.Texts())
+	}
+
+	// 2. Press cell A, drag to free cell, release -> must NOT pin A.
+	tt.MoveTo(cellA)
+	tt.Press(cellA, 0)
+	tt.MoveTo(freeCell)
+	tt.Release(freeCell)
+	tt.MoveTo(offGrid)
+	tt.Advance(200 * time.Millisecond)
+	if tt.HasText("System · 12.0k") {
+		t.Fatalf("drag from category cell to free cell pinned stale cell: %v", tt.Texts())
+	}
+
+	// 3. Press cell A (index 0 = System), reorder categories so index 0 becomes Messages (257k), release at cell A -> must NOT pin.
+	tt.MoveTo(cellA)
+	tt.Press(cellA, 0)
+	reordered := st.Snapshot()
+	if len(reordered.Categories) < 6 {
+		t.Fatalf("expected >=6 categories, got %d", len(reordered.Categories))
+	}
+	reordered.Categories[0], reordered.Categories[5] = reordered.Categories[5], reordered.Categories[0]
+	if !st.Update(reordered.Ref, reordered) {
+		t.Fatal("category reorder Update failed")
+	}
+	tt.Release(cellA)
+	tt.MoveTo(offGrid)
+	tt.Advance(200 * time.Millisecond)
+	if tt.HasText("System · 12.0k") || tt.HasText("Messages · 257.0k") {
+		t.Fatalf("category reorder during press pinned stale/reused index: %v", tt.Texts())
+	}
+
+	// 4. Fresh click on cell A now pins the reordered first category (Messages).
+	tt.ClickAt(cellA)
+	tt.MoveTo(offGrid)
+	tt.Advance(200 * time.Millisecond)
+	if !tt.HasText("Messages · 257.0k") {
+		t.Fatalf("fresh click after reorder did not pin Messages: %v", tt.Texts())
 	}
 }

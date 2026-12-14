@@ -20,6 +20,7 @@ import (
 func TestContextMetersWaitForFirstSnapshot(t *testing.T) {
 	synctest.Test(t, func(t *testing.T) {
 		ready := make(chan struct{})
+		st := meter.NewContextCapacityState(meter.ContextSnapshot{})
 		h := testkit.New(t, func() {
 			v := ui.NewAsync(nil, func(ctx context.Context, _ int) (meter.ContextSnapshot, error) {
 				select {
@@ -33,14 +34,23 @@ func TestContextMetersWaitForFirstSnapshot(t *testing.T) {
 					return meter.ContextSnapshot{}, ctx.Err()
 				}
 			})
-			ui.Column().Style(s.Width(s.Fill)).Children(func() {
-				meter.ContextRing(v)
-				meter.ContextPercent(v)
-				meter.ContextUsage(v, nil)
-				meter.ContextWindow(v, meter.ContextWindowOptions{ReduceMotion: true})
-				meter.ContextCapacityTrack(v)
+			var latest meter.ContextSnapshot
+			var rev uint64
+			ui.Watch(func() uint64 {
+				latest = v.Get()
+				rev++
+				return rev
+			}, func(_, _ uint64) {
+				st.Update(ui.Untrack(st.Snapshot).Ref, latest)
 			})
-		}, testkit.WithSize(500, 840))
+			ui.Column().Style(s.Width(s.Fill)).Children(func() {
+				meter.ContextRing(v.Get)
+				meter.ContextPercent(v.Get)
+				meter.ContextUsage(v.Get, nil)
+				meter.ContextWindow(st, meter.ContextWindowOptions{})
+				meter.ContextCapacityTrack(v.Get)
+			})
+		}, testkit.WithSize(500, 840), testkit.WithReduceMotion(true))
 		synctest.Wait()
 		h.SettleFrames(3)
 		if h.Tester.HasText("42%") {
@@ -58,15 +68,20 @@ func TestContextMetersWaitForFirstSnapshot(t *testing.T) {
 func TestMeterWindowFreeSafetyAndFirstReadDependencies(t *testing.T) {
 	// Window-free calls must never panic.
 	var nilState *meter.ContextCapacityState
-	if nilState.Open() || nilState.Expanded() || nilState.AnchorFocused() || nilState.Update(meter.ContextRef{}, meter.ContextSnapshot{}) {
+	if nilState.Open() || nilState.Expanded() || nilState.WindowExpanded() || nilState.CategoriesExpanded() || nilState.AnchorFocused() || nilState.Update(meter.ContextRef{}, meter.ContextSnapshot{}) {
 		t.Fatal("nil ContextCapacityState returned unexpected true")
 	}
 	_ = nilState.Snapshot()
 	nilState.SetOpen(true)
 	nilState.SetExpanded(true)
+	nilState.SetWindowExpanded(true)
+	nilState.SetCategoriesExpanded(true)
 	nilState.Close()
 
 	var zeroState meter.ContextCapacityState
+	if !zeroState.WindowExpanded() || !zeroState.CategoriesExpanded() {
+		t.Fatal("zero ContextCapacityState should default WindowExpanded and CategoriesExpanded to true")
+	}
 	zeroState.SetOpen(true)
 	if !zeroState.Open() {
 		t.Fatal("zero ContextCapacityState did not track SetOpen outside window")
@@ -75,18 +90,39 @@ func TestMeterWindowFreeSafetyAndFirstReadDependencies(t *testing.T) {
 	if !zeroState.Expanded() {
 		t.Fatal("zero ContextCapacityState did not track SetExpanded outside window")
 	}
+	zeroState.SetWindowExpanded(false)
+	zeroState.SetCategoriesExpanded(false)
+	if zeroState.WindowExpanded() || zeroState.CategoriesExpanded() {
+		t.Fatal("zero ContextCapacityState did not track WindowExpanded/CategoriesExpanded")
+	}
 	zeroState.Close()
-	if zeroState.Open() || !zeroState.Expanded() {
-		t.Fatal("zero ContextCapacityState Close did not preserve Expanded")
+	if zeroState.Open() || !zeroState.Expanded() || zeroState.WindowExpanded() || zeroState.CategoriesExpanded() {
+		t.Fatal("zero ContextCapacityState Close did not preserve disclosure preferences")
 	}
 	if zeroState.AnchorFocused() {
 		t.Fatal("zero ContextCapacityState AnchorFocused outside window must be false")
 	}
 
+	buf := meter.ContextAmount{Known: true, Amount: 12, Text: "12"}
 	snap := contextTestSnapshot()
+	snap.Buffer = &buf
+	snap.Compaction = meter.ContextCompaction{
+		ID:      "c1",
+		Phase:   meter.ContextCompactionRunning,
+		Targets: []meter.ContextCompactionTarget{{CategoryID: "tools", Amount: 10}},
+	}
 	st := meter.NewContextCapacityState(snap)
-	if got := st.Snapshot(); got.Used.Amount != 464 {
-		t.Fatalf("Snapshot outside window = %v, want 464", got.Used.Amount)
+	buf.Amount = 999
+	snap.Compaction.Targets[0].Amount = 999
+	got := st.Snapshot()
+	if got.Used.Amount != 464 || got.Buffer == nil || got.Buffer.Amount != 12 || got.Compaction.Targets[0].Amount != 10 {
+		t.Fatalf("NewContextCapacityState did not clone buffer/targets: %+v", got)
+	}
+	got.Buffer.Amount = 777
+	got.Compaction.Targets[0].Amount = 777
+	got2 := st.Snapshot()
+	if got2.Buffer.Amount != 12 || got2.Compaction.Targets[0].Amount != 10 {
+		t.Fatalf("Snapshot() did not return detached buffer/targets: %+v", got2)
 	}
 	if r, ok := meter.ContextRatio(snap); !ok || r != 0.464 {
 		t.Fatalf("ContextRatio outside window = %v/%t, want 0.464/true", r, ok)
@@ -106,18 +142,22 @@ func TestMeterWindowFreeSafetyAndFirstReadDependencies(t *testing.T) {
 		snapReads   int
 		openReads   int
 		expReads    int
+		winExpReads int
+		catExpReads int
 		anchorReads int
 	)
 	h := testkit.New(t, func() {
 		ui.Watch(func() float64 { return st.Snapshot().Used.Amount }, func(_, _ float64) { snapReads++ })
 		ui.Watch(st.Open, func(_, _ bool) { openReads++ })
 		ui.Watch(st.Expanded, func(_, _ bool) { expReads++ })
+		ui.Watch(st.WindowExpanded, func(_, _ bool) { winExpReads++ })
+		ui.Watch(st.CategoriesExpanded, func(_, _ bool) { catExpReads++ })
 		ui.Watch(st.AnchorFocused, func(_, _ bool) { anchorReads++ })
-		meter.ContextCapacity(st, nil)
+		meter.ContextCapacity(st, meter.ContextCapacityOptions{})
 	}, testkit.WithSize(400, 300), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
 
-	snapBefore, openBefore, expBefore, anchorBefore := snapReads, openReads, expReads, anchorReads
+	snapBefore, openBefore, expBefore, winBefore, catBefore, anchorBefore := snapReads, openReads, expReads, winExpReads, catExpReads, anchorReads
 	next := st.Snapshot()
 	next.Used.Amount = 500
 	if !st.Update(next.Ref, next) {
@@ -125,10 +165,12 @@ func TestMeterWindowFreeSafetyAndFirstReadDependencies(t *testing.T) {
 	}
 	st.SetOpen(true)
 	st.SetExpanded(true)
+	st.SetWindowExpanded(false)
+	st.SetCategoriesExpanded(false)
 	tt.Frame()
-	if snapReads <= snapBefore || openReads <= openBefore || expReads <= expBefore {
-		t.Fatalf("first-read reactive dependency missed update: snap=%d->%d open=%d->%d exp=%d->%d",
-			snapBefore, snapReads, openBefore, openReads, expBefore, expReads)
+	if snapReads <= snapBefore || openReads <= openBefore || expReads <= expBefore || winExpReads <= winBefore || catExpReads <= catBefore {
+		t.Fatalf("first-read reactive dependency missed update: snap=%d->%d open=%d->%d exp=%d->%d win=%d->%d cat=%d->%d",
+			snapBefore, snapReads, openBefore, openReads, expBefore, expReads, winBefore, winExpReads, catBefore, catExpReads)
 	}
 	st.Close()
 	tt.Frame()
@@ -138,74 +180,173 @@ func TestMeterWindowFreeSafetyAndFirstReadDependencies(t *testing.T) {
 	}
 }
 
-func TestMeterCallerChainedDisabledSurvivesInternalFlip(t *testing.T) {
-	ownDis := ui.NewSignal(true)
-	open := ui.NewSignal(false)
-	winOpen := ui.NewSignal(true)
-	compacts := 0
-	st := meter.NewContextCapacityState(contextTestSnapshot())
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(360), s.Gap(8)).Children(func() {
-			meter.CapacityBar(meter.CapacityBarOptions{
-				Label:        "Bar",
-				Value:        40,
-				Capacity:     100,
-				DisabledFunc: ownDis.Get,
-			}).Disabled(true)
-			meter.ReadingRow(meter.ReadingRowOptions{
-				Label:        "Row",
-				ValueText:    "40%",
-				DisabledFunc: ownDis.Get,
-				Bar:          meter.CapacityBarOptions{Value: 40, Capacity: 100},
-			}).Disabled(true)
-			meter.CapacityReading(meter.CapacityReadingOptions{
-				Label:        "CapRead",
-				ValueText:    "40%",
-				DisabledFunc: ownDis.Get,
-				Bar:          meter.CapacityBarOptions{Value: 40, Capacity: 100},
-			}).Disabled(true)
-			meter.UsageMeter(meter.UsageMeterOptions{
-				Label:        "Storage",
-				Used:         6,
-				Limit:        10,
-				DisabledFunc: ownDis.Get,
-				Segments: []meter.UsageSegment{
-					{ID: "docs", Label: "Docs", Value: 4},
-					{ID: "cache", Label: "Cache", Value: 2},
-				},
-			}).Disabled(true)
-			meter.ContextUsagePanel(contextPanelSnapshot(), meter.ContextUsageOptions{
-				Expanded:     open,
-				DisabledFunc: ownDis.Get,
-			}).Disabled(true)
-			meter.ContextWindow(windowSnapshot(false), meter.ContextWindowOptions{
-				Usage:        meter.ContextUsageOptions{Expanded: winOpen},
-				DisabledFunc: ownDis.Get,
-				OnCompact:    func() { compacts++ },
-			}).Disabled(true)
-			meter.ContextCapacityWith(st, meter.ContextCapacityOptions{
-				DisabledFunc: ownDis.Get,
-			}).Disabled(true)
+func TestMeterDisabledContractAcrossWidgets(t *testing.T) {
+	t.Run("CapacityBar", func(t *testing.T) {
+		val := ui.NewSignal(40.0)
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return meter.CapacityBar(val, 100.0, meter.CapacityBarOptions{Label: prop.Str("Bar")})
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				val.Set(70)
+				h.Frame()
+				val.Set(40)
+				h.Frame()
+			},
 		})
-	}, testkit.WithSize(420, 900), testkit.WithMode(theme.AppearanceLight))
-	tt := h.Tester
+	})
 
-	// Flipping internal DisabledFunc true -> false must never re-enable caller-chained .Disabled(true).
-	ownDis.Set(false)
-	tt.Frame()
-	if b, ok := tt.AccessByRole(ui.RoleToggleButton, "Docs, 4.0"); ok {
-		tt.ClickAt(ui.Point{X: b.Bounds.X + b.Bounds.W/2, Y: b.Bounds.Y + b.Bounds.H/2})
-	}
-	if b, ok := tt.AccessByRole(ui.RoleButton, "上下文容量 46.4%"); ok {
-		tt.ClickAt(ui.Point{X: b.Bounds.X + b.Bounds.W/2, Y: b.Bounds.Y + b.Bounds.H/2})
-	}
-	if b, ok := tt.AccessByRole(ui.RoleButton, "压缩上下文"); ok {
-		tt.ClickAt(ui.Point{X: b.Bounds.X + b.Bounds.W/2, Y: b.Bounds.Y + b.Bounds.H/2})
-	}
-	if st.Open() || compacts != 0 || open.Peek() {
-		t.Fatalf("caller-chained .Disabled(true) was cleared by internal DisabledFunc flip: capOpen=%t compacts=%d usageOpen=%t",
-			st.Open(), compacts, open.Peek())
-	}
+	t.Run("ReadingRow", func(t *testing.T) {
+		val := ui.NewSignal(40.0)
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return meter.ReadingRow(val, 100.0, meter.ReadingRowOptions{
+					Label:     prop.Str("Row"),
+					ValueText: prop.Str("40%"),
+				})
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				val.Set(70)
+				h.Frame()
+				val.Set(40)
+				h.Frame()
+			},
+		})
+	})
+
+	t.Run("CapacityReading", func(t *testing.T) {
+		val := ui.NewSignal(40.0)
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return meter.CapacityReading(val, 100.0, meter.CapacityReadingOptions{
+					Label:     prop.Str("CapRead"),
+					ValueText: prop.Str("40%"),
+				})
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				val.Set(70)
+				h.Frame()
+				val.Set(40)
+				h.Frame()
+			},
+		})
+	})
+
+	t.Run("UsageMeter", func(t *testing.T) {
+		used := ui.NewSignal(6.0)
+		segs := []meter.UsageSegment{
+			{ID: "docs", Label: "Docs", Value: 4},
+			{ID: "cache", Label: "Cache", Value: 2},
+		}
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return meter.UsageMeter(used, 10.0, meter.UsageMeterOptions{
+					Label:    prop.Str("Storage"),
+					Segments: func() []meter.UsageSegment { return segs },
+				})
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				used.Set(8.0)
+				h.Frame()
+				used.Set(6.0)
+				h.Frame()
+			},
+			Trigger: func(h *testkit.Harness) {
+				if b, ok := h.AccessByRole(ui.RoleToggleButton, "Docs, 4.0"); ok {
+					h.ClickAt(testkit.AccessCenter(b))
+					h.MoveTo(ui.Point{X: 355, Y: 175})
+				}
+			},
+		})
+	})
+
+	t.Run("ContextUsage", func(t *testing.T) {
+		var open *ui.Signal[bool]
+		toggles := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				open = ui.NewSignal(false)
+				ui.Watch(open.Get, func(next, prev bool) {
+					if next != prev {
+						toggles++
+					}
+				})
+				return meter.ContextUsage(snapConst(contextPanelSnapshot()), open)
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				open.Set(true)
+				h.Frame()
+				open.Set(false)
+				h.Frame()
+			},
+			Trigger: func(h *testkit.Harness) {
+				if b, ok := h.AccessByRole(ui.RoleDisclosure, "上下文"); ok {
+					h.ClickAt(testkit.AccessCenter(b))
+				}
+			},
+			Fires: func() int { return toggles },
+		})
+	})
+
+	t.Run("ContextWindow", func(t *testing.T) {
+		var st *meter.ContextCapacityState
+		toggles := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				st = meter.NewContextCapacityState(windowSnapshot(false))
+				ui.Watch(st.WindowExpanded, func(next, prev bool) {
+					if next != prev {
+						toggles++
+					}
+				})
+				return meter.ContextWindow(st, meter.ContextWindowOptions{
+					OnCompact: func() {},
+				})
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				orig := st.Snapshot()
+				updateState(t, st, func(s *meter.ContextSnapshot) { s.Used.Amount += 1000 })
+				h.Frame()
+				st.Update(st.Snapshot().Ref, orig)
+				h.Frame()
+			},
+			Trigger: func(h *testkit.Harness) {
+				if b, ok := h.AccessByRole(ui.RoleDisclosure, "上下文"); ok {
+					h.ClickAt(testkit.AccessCenter(b))
+				}
+			},
+			Fires: func() int { return toggles },
+		})
+	})
+
+	t.Run("ContextCapacity", func(t *testing.T) {
+		var st *meter.ContextCapacityState
+		opens := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				st = meter.NewContextCapacityState(contextTestSnapshot())
+				ui.Watch(st.Open, func(cur, _ bool) {
+					if cur {
+						opens++
+					}
+				})
+				return meter.ContextCapacity(st, meter.ContextCapacityOptions{})
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				orig := st.Snapshot()
+				updateState(t, st, func(s *meter.ContextSnapshot) { s.Used.Amount = 480 })
+				h.Frame()
+				st.Update(st.Snapshot().Ref, orig)
+				h.Frame()
+			},
+			Trigger: func(h *testkit.Harness) {
+				if b, ok := h.AccessByRole(ui.RoleButton, ""); ok {
+					h.ClickAt(testkit.AccessCenter(b))
+				}
+			},
+			Fires: func() int { return opens },
+		})
+	})
 }
 
 func TestMeterZeroFrameAncestorDisableAndPopoverCrossTreeSubmit(t *testing.T) {
@@ -227,13 +368,12 @@ func TestMeterZeroFrameAncestorDisableAndPopoverCrossTreeSubmit(t *testing.T) {
 							col.KeepFocus()
 						}
 						col.Children(func() {
-							meter.ContextCapacityWith(st, meter.ContextCapacityOptions{
-								ReduceMotion: true,
-								Read:         func(meter.ContextRead) { reads++ },
-								OnCompact:    func() { compacts++ },
+							meter.ContextCapacity(st, meter.ContextCapacityOptions{
+								Read:      func(meter.ContextRead) { reads++ },
+								OnCompact: func() { compacts++ },
 							})
 						})
-					}, testkit.WithSize(460, 520), testkit.WithMode(theme.AppearanceLight))
+					}, testkit.WithSize(460, 520), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 					tt := h.Tester
 					tt.SetLocale("en")
 					tt.Frame()
@@ -276,7 +416,7 @@ func TestMeterSecondaryAndMiddleButtonCaptureIsolation(t *testing.T) {
 			o := usageMotionOptions()
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(380)).Children(func() {
-					meter.UsageMeter(o)
+					meter.UsageMeter(6.0, 10.0, o)
 				})
 			}, testkit.WithSize(420, 320), testkit.WithMode(theme.AppearanceLight))
 			tt := h.Tester
@@ -341,13 +481,12 @@ func TestMeterSecondaryAndMiddleButtonCaptureIsolation(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Padding(16), s.Gap(8)).Children(func() {
 					ui.ButtonBase().Label("OutsideA").Style(s.Width(80), s.Height(24))
-					meter.ContextCapacityWith(st, meter.ContextCapacityOptions{
-						ReduceMotion: true,
-						Read:         func(meter.ContextRead) { reads++ },
-						OnCompact:    func() { compacts++ },
+					meter.ContextCapacity(st, meter.ContextCapacityOptions{
+						Read:      func(meter.ContextRead) { reads++ },
+						OnCompact: func() { compacts++ },
 					})
 				})
-			}, testkit.WithSize(460, 560), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(460, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			tt := h.Tester
 			tt.SetLocale("en")
 			tt.Frame()
@@ -437,19 +576,13 @@ func TestMeterSecondaryAndMiddleButtonCaptureIsolation(t *testing.T) {
 		})
 
 		t.Run("window-category-disclosure-button-"+string(rune('0'+nonPrimary)), func(t *testing.T) {
-			open := ui.NewSignal(true)
-			catOpen := ui.NewSignal(true)
-			snap := contextPanelSnapshot()
+			st := meter.NewContextCapacityState(contextPanelSnapshot())
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(420), s.Padding(8), s.Gap(8)).Children(func() {
 					ui.ButtonBase().Label("WindowSiblingA").Style(s.Width(100), s.Height(24))
-					meter.ContextWindow(snap, meter.ContextWindowOptions{
-						Usage:              meter.ContextUsageOptions{Expanded: open, ReduceMotion: true},
-						CategoriesExpanded: catOpen,
-						ReduceMotion:       true,
-					})
+					meter.ContextWindow(st, meter.ContextWindowOptions{})
 				})
-			}, testkit.WithSize(460, 620), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(460, 620), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			tt := h.Tester
 			tt.SetLocale("en")
 			tt.Frame()
@@ -467,140 +600,103 @@ func TestMeterSecondaryAndMiddleButtonCaptureIsolation(t *testing.T) {
 			tt.ReleaseButton(ptB, 0)
 			tt.ReleaseButton(ptB, nonPrimary)
 			tt.Frame()
-			if !catOpen.Peek() {
+			if !st.CategoriesExpanded() {
 				t.Fatal("steal toggled ContextWindow Categories disclosure")
 			}
 
 			// Legitimate primary click works afterwards.
 			tt.ClickAt(ptB)
 			tt.Frame()
-			if catOpen.Peek() {
+			if st.CategoriesExpanded() {
 				t.Fatal("legitimate click on Categories disclosure failed after steal")
 			}
 		})
 	}
 }
 
-func TestMeterSameDispatchOwnerSwapAndDynamicNilIsolation(t *testing.T) {
-	t.Run("state-owner-swap-during-press", func(t *testing.T) {
-		v1 := contextTestSnapshot()
-		v1.Ref.Session = "s1"
-		v2 := contextTestSnapshot()
-		v2.Ref.Session = "s2"
-		s1 := meter.NewContextCapacityState(v1)
-		s2 := meter.NewContextCapacityState(v2)
-		active := ui.NewSignal(s1)
+func TestMeterOuterDynamicRemountAndNilSafety(t *testing.T) {
+	t.Run("same-state-dynamic-remount-preserves-presentation", func(t *testing.T) {
+		st := meter.NewContextCapacityState(contextTestSnapshot())
+		st.SetOpen(true)
+		st.SetExpanded(true)
+		st.SetWindowExpanded(true)
+		st.SetCategoriesExpanded(false)
+		epoch := ui.NewSignal(0)
 		h := testkit.New(t, func() {
-			meter.ContextCapacityWith(nil, meter.ContextCapacityOptions{
-				StateFunc:    active.Get,
-				ReduceMotion: true,
+			ui.Column().Style(s.Width(380), s.Padding(8), s.Gap(8)).Children(func() {
+				ui.DynamicOn(epoch.Get, func(int) {
+					meter.ContextCapacity(st, meter.ContextCapacityOptions{})
+					meter.ContextWindow(st, meter.ContextWindowOptions{})
+				})
 			})
-		}, testkit.WithSize(420, 400), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(440, 680), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		tt := h.Tester
 		tt.SetLocale("en")
 		tt.Frame()
-		trig, ok := tt.AccessByRole(ui.RoleButton, "Context capacity 46.4%")
-		if !ok {
-			t.Fatal("missing trigger")
-		}
-		pt := ui.Point{X: trig.Bounds.X + trig.Bounds.W/2, Y: trig.Bounds.Y + trig.Bounds.H/2}
 
-		// A -> B swap before release must block stale toggle.
-		tt.Press(pt, 0)
-		active.Set(s2)
-		tt.Release(pt)
-		if s1.Open() || s2.Open() {
-			t.Fatalf("owner swap A->B leaked trigger toggle: s1=%t s2=%t", s1.Open(), s2.Open())
-		}
-
-		// A -> nil -> A round-trip before release must also block stale toggle.
+		// Remount both widgets on the exact same ContextCapacityState: old OnCleanup
+		// runs AFTER new mount and must not close or wipe the new mount's state.
+		epoch.Set(1)
 		tt.Frame()
-		tt.Press(pt, 0)
-		active.Set(nil)
-		active.Set(s2)
-		tt.Release(pt)
-		if s2.Open() {
-			t.Fatal("owner swap A->nil->A leaked trigger toggle")
+		if !st.Open() || !st.Expanded() || !st.WindowExpanded() || st.CategoriesExpanded() {
+			t.Fatalf("DynamicOn remount clobbered shared state: open=%v exp=%v winExp=%v catExp=%v",
+				st.Open(), st.Expanded(), st.WindowExpanded(), st.CategoriesExpanded())
+		}
+		if err := tt.Focus("Context capacity 46.4%"); err != nil {
+			t.Fatal(err)
+		}
+		tt.Frame()
+		if !st.AnchorFocused() {
+			t.Fatal("remounted ContextCapacity trigger lost AnchorFocused binding")
+		}
+		tt.Key(0, ui.KeyEscape)
+		tt.Frame()
+		if st.Open() {
+			t.Fatal("remounted ContextCapacity popover failed to dismiss on Escape")
 		}
 	})
 
-	t.Run("dynamic-nil-never-falls-back-to-static", func(t *testing.T) {
-		staticRef := 50.0
-		staticBuf := meter.ContextAmount{Known: true, Amount: 10, Text: "10"}
-		staticExp := ui.NewSignal(false)
-		staticCatExp := ui.NewSignal(false)
-		st := meter.NewContextCapacityState(contextTestSnapshot())
-		st.SetOpen(true)
+	t.Run("nil-states-and-nil-getters-never-panic", func(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(360), s.Gap(8)).Children(func() {
-				meter.CapacityBar(meter.CapacityBarOptions{
-					Value:         40,
-					Capacity:      100,
-					Reference:     &staticRef,
-					ReferenceFunc: func() *float64 { return nil },
-				})
-				meter.ContextUsagePanel(contextPanelSnapshot(), meter.ContextUsageOptions{
-					Expanded:     staticExp,
-					ExpandedFunc: func() *ui.Signal[bool] { return nil },
-					Buffer:       &staticBuf,
-					BufferFunc:   func() *meter.ContextAmount { return nil },
-				})
-				meter.ContextWindow(windowSnapshot(false), meter.ContextWindowOptions{
-					Usage:                  meter.ContextUsageOptions{Expanded: staticExp, ExpandedFunc: func() *ui.Signal[bool] { return nil }},
-					CategoriesExpanded:     staticCatExp,
-					CategoriesExpandedFunc: func() *ui.Signal[bool] { return nil },
-					OnCompact:              func() { t.Fatal("static OnCompact called despite nil OnCompactFunc") },
-					OnCompactFunc:          func() func() { return nil },
-				})
-				meter.ContextCapacityWith(st, meter.ContextCapacityOptions{
-					StateFunc:     func() *meter.ContextCapacityState { return nil },
-					Read:          func(meter.ContextRead) { t.Fatal("static Read called despite nil ReadFunc") },
-					ReadFunc:      func() func(meter.ContextRead) { return nil },
-					OnCompact:     func() { t.Fatal("static OnCompact called despite nil OnCompactFunc") },
-					OnCompactFunc: func() func() { return nil },
-					Buffer:        &staticBuf,
-					BufferFunc:    func() *meter.ContextAmount { return nil },
-				})
+				if el := meter.ContextCapacity(nil, meter.ContextCapacityOptions{}); el.Valid() {
+					t.Fatal("ContextCapacity(nil) must return empty element")
+				}
+				if el := meter.ContextWindow(nil, meter.ContextWindowOptions{}); el.Valid() {
+					t.Fatal("ContextWindow(nil) must return empty element")
+				}
+				meter.ContextRing(nil)
+				meter.ContextPercent(nil)
+				meter.ContextUsage(nil, nil)
+				meter.ContextCapacityTrack(nil)
+				meter.CapacityBar(40.0, 100.0, meter.CapacityBarOptions{})
+				meter.ReadingRow(40.0, 100.0, meter.ReadingRowOptions{})
+				meter.CapacityReading(40.0, 100.0, meter.CapacityReadingOptions{})
+				meter.UsageMeter(40.0, 100.0, meter.UsageMeterOptions{})
 			})
-		}, testkit.WithSize(420, 900), testkit.WithMode(theme.AppearanceLight))
-		tt := h.Tester
-		if tt.HasText("预留缓冲") {
-			t.Fatal("nil BufferFunc fell back to static Buffer")
-		}
-		if tt.HasText("压缩上下文") {
-			t.Fatal("nil OnCompactFunc fell back to static OnCompact")
-		}
-		if tt.HasText("46.4%") {
-			t.Fatal("nil StateFunc fell back to static state")
-		}
-		if !tt.HasText("记忆文件") {
-			t.Fatal("nil ExpandedFunc fell back to static collapsed Expanded signal")
-		}
-		if !tt.HasText("Messages") {
-			t.Fatal("nil CategoriesExpandedFunc fell back to static collapsed CategoriesExpanded signal")
-		}
+		}, testkit.WithSize(420, 600), testkit.WithMode(theme.AppearanceLight))
+		h.Frame()
 	})
 }
 
 func TestMeterPurePaintBudgetAndImmediateZeroTimersOnStop(t *testing.T) {
 	type stopCase struct {
-		name  string
-		stop  func(tt *ui.Tester, dis, hid *ui.Signal[bool], scroll *ui.ScrollState)
-		check func(tt *ui.Tester)
+		name string
+		stop func(tt *ui.Tester, dis, hid *ui.Signal[bool], scroll *ui.ScrollState)
 	}
 	stops := []stopCase{
-		{"Disabled", func(tt *ui.Tester, dis, _ *ui.Signal[bool], _ *ui.ScrollState) { dis.Set(true); tt.Frame() }, nil},
-		{"WindowInactive", func(tt *ui.Tester, _, _ *ui.Signal[bool], _ *ui.ScrollState) { tt.SetWindowActive(false) }, nil},
-		{"WindowHidden", func(tt *ui.Tester, _, _ *ui.Signal[bool], _ *ui.ScrollState) { tt.SetWindowHidden(true) }, nil},
+		{"Disabled", func(tt *ui.Tester, dis, _ *ui.Signal[bool], _ *ui.ScrollState) { dis.Set(true); tt.Frame() }},
+		{"WindowInactive", func(tt *ui.Tester, _, _ *ui.Signal[bool], _ *ui.ScrollState) { tt.SetWindowActive(false) }},
+		{"WindowHidden", func(tt *ui.Tester, _, _ *ui.Signal[bool], _ *ui.ScrollState) { tt.SetWindowHidden(true) }},
 		{"ReduceMotion", func(tt *ui.Tester, _, _ *ui.Signal[bool], _ *ui.ScrollState) {
 			tt.SetPreferences(ui.Preferences{ReduceMotion: true})
 			tt.Frame()
-		}, nil},
+		}},
 		{"Offscreen", func(tt *ui.Tester, _, _ *ui.Signal[bool], scroll *ui.ScrollState) {
 			scroll.ScrollTo(0, scroll.MaxY())
 			tt.Frame()
-		}, nil},
-		{"Hidden", func(tt *ui.Tester, _, hid *ui.Signal[bool], _ *ui.ScrollState) { hid.Set(true); tt.Frame() }, nil},
+		}},
+		{"Hidden", func(tt *ui.Tester, _, hid *ui.Signal[bool], _ *ui.ScrollState) { hid.Set(true); tt.Frame() }},
 	}
 
 	for _, sc := range stops {
@@ -609,16 +705,16 @@ func TestMeterPurePaintBudgetAndImmediateZeroTimersOnStop(t *testing.T) {
 			hid := ui.NewSignal(false)
 			scroll := ui.NewScrollState()
 			v := windowSnapshot(false)
-			o := windowOptions(nil)
-			o.Compaction = meter.ContextCompaction{
+			v.Compaction = meter.ContextCompaction{
 				ID:      "c1",
 				Phase:   meter.ContextCompactionRunning,
 				Targets: []meter.ContextCompactionTarget{{CategoryID: "messages", Amount: 215000}},
 			}
+			st := meter.NewContextCapacityState(v)
 			h := testkit.New(t, func() {
 				ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(scroll).Scrollbars(false).Children(func() {
 					ui.Column().Style(s.Width(340), s.NoShrink(true)).Disabled(dis).Hidden(hid).Children(func() {
-						meter.ContextWindow(v, o)
+						meter.ContextWindow(st, meter.ContextWindowOptions{})
 					})
 					ui.Box().Style(s.Height(800), s.NoShrink(true))
 				})
@@ -670,35 +766,30 @@ func TestMeterDynamicThemedAndSymbolicColors(t *testing.T) {
 		Used:   meter.ContextAmount{Known: true, Amount: 50},
 		Window: meter.ContextAmount{Known: true, Amount: 100},
 	}
+	symSegs := []meter.UsageSegment{{ID: "a", Label: "A", Value: 10, Color: s.Palette.Accent}}
 
 	var trackHost, ringHost ui.Element
 	h := testkit.New(t, func() {
 		ui.Themed(subTheme).Children(func() {
 			ui.Column().Style(s.Width(320), s.Gap(8), s.Padding(8)).Children(func() {
-				meter.CapacityBar(meter.CapacityBarOptions{
-					Label:        "SymbolicBar",
-					Value:        100,
-					Capacity:     100,
-					Color:        s.Palette.Accent,
-					ReduceMotion: true,
+				meter.CapacityBar(100.0, 100.0, meter.CapacityBarOptions{
+					Label: prop.Str("SymbolicBar"),
+					Color: func() s.Color { return s.Palette.Accent },
 				})
-				meter.UsageMeter(meter.UsageMeterOptions{
-					Label:        "SymbolicUsage",
-					Used:         10,
-					Limit:        10,
-					Compact:      true,
-					ReduceMotion: true,
-					Segments:     []meter.UsageSegment{{ID: "a", Label: "A", Value: 10, Color: s.Palette.Accent}},
+				meter.UsageMeter(10.0, 10.0, meter.UsageMeterOptions{
+					Label:    prop.Str("SymbolicUsage"),
+					Compact:  true,
+					Segments: func() []meter.UsageSegment { return symSegs },
 				})
 				trackHost = ui.Box().Style(s.Width(s.Fill)).Children(func() {
-					meter.ContextCapacityTrack(snapTrack)
+					meter.ContextCapacityTrack(snapConst(snapTrack))
 				})
 				ringHost = ui.Box().Children(func() {
-					meter.ContextRing(snapRing)
+					meter.ContextRing(snapConst(snapRing))
 				})
 			})
 		})
-	}, testkit.WithSize(360, 300), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(360, 300), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	tt.SetLocale("en")
 	tt.Frame()
@@ -804,31 +895,24 @@ func TestMeterExternalSliceCloningConstantFuncsRTLAndLiveLocale(t *testing.T) {
 	segs := []meter.UsageSegment{{ID: "docs", Label: "Documents", Value: 6}}
 	snap := contextPanelSnapshot()
 	targets := []meter.ContextCompactionTarget{{CategoryID: "tools", Amount: 10}}
+	snap.Compaction = meter.ContextCompaction{Phase: meter.ContextCompactionRunning, Targets: targets}
+	winSt := meter.NewContextCapacityState(snap)
 	st := meter.NewContextCapacityState(contextTestSnapshot())
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(380), s.Gap(8)).Children(func() {
-			meter.ReadingRow(meter.ReadingRowOptions{
-				LabelFunc:     func() string { return "Quota" },
-				ValueTextFunc: func() string { return "60%" },
-				Bar:           meter.CapacityBarOptions{ValueFunc: func() float64 { return 60 }, CapacityFunc: func() float64 { return 100 }},
+			meter.ReadingRow(func() float64 { return 60 }, func() float64 { return 100 }, meter.ReadingRowOptions{
+				Label:     func() string { return "Quota" },
+				ValueText: func() string { return "60%" },
 			})
-			meter.UsageMeter(meter.UsageMeterOptions{
-				LabelFunc:    func() string { return "Storage" },
-				UsedFunc:     func() float64 { return 6 },
-				LimitFunc:    func() float64 { return 10 },
-				Segments:     segs,
-				ReduceMotion: true,
+			meter.UsageMeter(func() float64 { return 6 }, func() float64 { return 10 }, meter.UsageMeterOptions{
+				Label:    func() string { return "Storage" },
+				Segments: func() []meter.UsageSegment { return segs },
 			})
-			meter.ContextWindow(snap, meter.ContextWindowOptions{
-				Compaction:   meter.ContextCompaction{Phase: meter.ContextCompactionRunning, Targets: targets},
-				ReduceMotion: true,
-			})
-			meter.ContextCapacityWith(st, meter.ContextCapacityOptions{
-				ReduceMotion: true,
-			})
+			meter.ContextWindow(winSt, meter.ContextWindowOptions{})
+			meter.ContextCapacity(st, meter.ContextCapacityOptions{})
 		})
-	}, testkit.WithSize(420, 760), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(420, 760), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
 	// Mutating caller slices after mount must not corrupt cloned snapshots.
@@ -873,50 +957,45 @@ func TestMeterExternalSliceCloningConstantFuncsRTLAndLiveLocale(t *testing.T) {
 func TestMeterWideClippedReserveHatchAndRowThresholdBounded(t *testing.T) {
 	// Verify full-track reserved buffer and full-row threshold render cleanly
 	// without hanging even inside a wide non-shrinking subtree under a 320px viewport.
+	buf := meter.ContextAmount{Known: true, Amount: 100, Text: "100"}
 	reserveSnap := meter.ContextSnapshot{
 		Used:      meter.ContextAmount{Known: true, Amount: 0, Text: "0"},
 		Window:    meter.ContextAmount{Known: true, Amount: 100, Text: "100"},
 		Remaining: meter.ContextAmount{Known: true, Amount: 0, Text: "0"},
+		Buffer:    &buf,
 	}
-	buf := meter.ContextAmount{Known: true, Amount: 100, Text: "100"}
 	winSnap := contextPanelSnapshot()
+	winSnap.Threshold = 0.5
+	winSt := meter.NewContextCapacityState(winSnap)
 	h := testkit.New(t, func() {
 		ui.ScrollView().Style(s.Width(320), s.Height(360)).Children(func() {
 			ui.Column().Style(s.Width(float32(1<<20)), s.NoShrink(true), s.Gap(8)).Children(func() {
-				meter.ContextUsagePanel(reserveSnap, meter.ContextUsageOptions{
-					Buffer:       &buf,
-					ReduceMotion: true,
-				})
-				meter.ContextWindow(winSnap, meter.ContextWindowOptions{
-					Threshold:    0.5,
-					ReduceMotion: true,
-				})
+				meter.ContextUsage(snapConst(reserveSnap), nil)
+				meter.ContextWindow(winSt, meter.ContextWindowOptions{})
 			})
 		})
-	}, testkit.WithSize(320, 360), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(320, 360), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.Tester.Frame()
 }
 
 func TestMeterCompactionEntriesLockContextRefAcrossUpdatesAndSwaps(t *testing.T) {
-	t.Run("window_session_swap_ref_roundtrip_and_revoke", func(t *testing.T) {
+	t.Run("window_ref_update_roundtrip_and_disable", func(t *testing.T) {
 		snapA := contextPanelSnapshot()
 		snapA.Ref = meter.ContextRef{Program: "app", Session: "sessA", Window: "w1", Snapshot: "s1", Request: "r1"}
 		snapB := contextPanelSnapshot()
-		snapB.Ref = meter.ContextRef{Program: "app", Session: "sessB", Window: "w1", Snapshot: "s2", Request: "r2"}
-		snapSig := ui.NewSignalFunc(snapA, nil)
-		open := ui.NewSignal(true)
-		callsA, callsB := 0, 0
-		cbSig := ui.NewSignalFunc(func() { callsA++ }, nil)
+		snapB.Ref = meter.ContextRef{Program: "app", Session: "sessA", Window: "w1", Snapshot: "s2", Request: "r2"}
+		st := meter.NewContextCapacityState(snapA)
+		calls := 0
+		compDis := ui.NewSignal(false)
 
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(420), s.Padding(8)).Children(func() {
-				meter.ContextWindow(snapSig, meter.ContextWindowOptions{
-					Usage:         meter.ContextUsageOptions{Expanded: open, ReduceMotion: true},
-					OnCompactFunc: cbSig.Get,
-					ReduceMotion:  true,
+				meter.ContextWindow(st, meter.ContextWindowOptions{
+					OnCompact:       func() { calls++ },
+					CompactDisabled: compDis.Get,
 				})
 			})
-		}, testkit.WithSize(460, 620), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(460, 620), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		tt := h.Tester
 		tt.SetLocale("en")
 		tt.Frame()
@@ -927,46 +1006,48 @@ func TestMeterCompactionEntriesLockContextRefAcrossUpdatesAndSwaps(t *testing.T)
 		}
 		pt := ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2}
 
-		// 1. Hold on sessA, swap session A -> B and callback A -> B: zero calls to either.
+		// 1. Hold on snapA, Update(snapA -> snapB): zero calls.
 		tt.Press(pt, 0)
-		snapSig.Set(snapB)
-		cbSig.Set(func() { callsB++ })
+		if !st.Update(snapA.Ref, snapB) {
+			t.Fatal("Update snapA -> snapB failed")
+		}
 		tt.Release(pt)
-		if callsA != 0 || callsB != 0 {
-			t.Fatalf("ContextWindow Compact fired across Session swap: A=%d B=%d", callsA, callsB)
+		if calls != 0 {
+			t.Fatalf("ContextWindow Compact fired across Ref update: calls=%d", calls)
 		}
 		tt.Frame()
 
-		// 2. Ref round-trip B -> A -> B inside one press: zero calls.
+		// 2. Ref round-trip snapB -> snapA -> snapB inside one press: zero calls.
 		tt.Press(pt, 0)
-		snapSig.Set(snapA)
-		snapSig.Set(snapB)
+		if !st.Update(snapB.Ref, snapA) || !st.Update(snapA.Ref, snapB) {
+			t.Fatal("Ref round-trip Update failed")
+		}
 		tt.Release(pt)
-		if callsA != 0 || callsB != 0 {
-			t.Fatalf("ContextWindow Compact fired across Ref round-trip: A=%d B=%d", callsA, callsB)
+		if calls != 0 {
+			t.Fatalf("ContextWindow Compact fired across Ref round-trip: calls=%d", calls)
 		}
 		tt.Frame()
 
-		// 3. Callback revocation mid-press: zero calls.
+		// 3. CompactDisabled mid-press: zero calls.
 		tt.Press(pt, 0)
-		cbSig.Set(nil)
+		compDis.Set(true)
 		tt.Release(pt)
-		if callsB != 0 {
-			t.Fatalf("ContextWindow Compact fired after callback revoked: B=%d", callsB)
+		if calls != 0 {
+			t.Fatalf("ContextWindow Compact fired after disabled mid-press: calls=%d", calls)
 		}
-		cbSig.Set(func() { callsB++ })
+		compDis.Set(false)
 		tt.Frame()
 
 		// 4. Fresh press on current snapshot B succeeds cleanly.
 		btn, _ = tt.AccessByRole(ui.RoleButton, "Compact context")
 		pt = ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2}
 		tt.ClickAt(pt)
-		if callsB != 1 {
-			t.Fatalf("ContextWindow Compact fresh press failed: B=%d, want 1", callsB)
+		if calls != 1 {
+			t.Fatalf("ContextWindow Compact fresh press failed: calls=%d, want 1", calls)
 		}
 	})
 
-	t.Run("capacity_same_host_update_ref_roundtrip_and_revoke", func(t *testing.T) {
+	t.Run("capacity_same_host_update_ref_roundtrip_and_disable", func(t *testing.T) {
 		snapA := contextTestSnapshot()
 		snapA.Ref = meter.ContextRef{Program: "p", Session: "s1", Window: "w1", Snapshot: "snapA", Request: "reqA"}
 		snapB := contextTestSnapshot()
@@ -974,16 +1055,16 @@ func TestMeterCompactionEntriesLockContextRefAcrossUpdatesAndSwaps(t *testing.T)
 		st := meter.NewContextCapacityState(snapA)
 		st.SetOpen(true)
 		calls := 0
-		cbSig := ui.NewSignalFunc(func() { calls++ }, nil)
+		compDis := ui.NewSignal(false)
 
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Padding(16)).Children(func() {
-				meter.ContextCapacityWith(st, meter.ContextCapacityOptions{
-					OnCompactFunc: cbSig.Get,
-					ReduceMotion:  true,
+				meter.ContextCapacity(st, meter.ContextCapacityOptions{
+					OnCompact:       func() { calls++ },
+					CompactDisabled: compDis.Get,
 				})
 			})
-		}, testkit.WithSize(460, 520), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(460, 520), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		tt := h.Tester
 		tt.SetLocale("en")
 		tt.Frame()
@@ -1016,14 +1097,14 @@ func TestMeterCompactionEntriesLockContextRefAcrossUpdatesAndSwaps(t *testing.T)
 		}
 		tt.Frame()
 
-		// 3. Callback revocation mid-press: neither calls nor closes.
+		// 3. CompactDisabled mid-press: neither calls nor closes.
 		tt.Press(pt, 0)
-		cbSig.Set(nil)
+		compDis.Set(true)
 		tt.Release(pt)
 		if calls != 0 || !st.Open() {
-			t.Fatalf("Capacity Compact committed after callback revoked: calls=%d open=%t", calls, st.Open())
+			t.Fatalf("Capacity Compact committed after disabled mid-press: calls=%d open=%t", calls, st.Open())
 		}
-		cbSig.Set(func() { calls++ })
+		compDis.Set(false)
 		tt.Frame()
 
 		// 4. Fresh press on current snapB commits and closes popover.
@@ -1035,6 +1116,118 @@ func TestMeterCompactionEntriesLockContextRefAcrossUpdatesAndSwaps(t *testing.T)
 			t.Fatalf("Capacity Compact fresh press failed: calls=%d open=%t", calls, st.Open())
 		}
 	})
+}
+
+func TestMeterCompactionSpaceRotationAndPhaseTransition(t *testing.T) {
+	runCase := func(t *testing.T, isCapacity bool) {
+		snapA := contextPanelSnapshot()
+		if isCapacity {
+			snapA = contextTestSnapshot()
+		}
+		snapA.Ref = meter.ContextRef{Program: "p", Session: "s1", Window: "w1", Snapshot: "snapA", Request: "reqA"}
+		snapB := snapA
+		snapB.Ref = meter.ContextRef{Program: "p", Session: "s1", Window: "w1", Snapshot: "snapB", Request: "reqB"}
+		st := meter.NewContextCapacityState(snapA)
+		if isCapacity {
+			st.SetOpen(true)
+		}
+		calls := 0
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(420), s.Padding(12)).Children(func() {
+				if isCapacity {
+					meter.ContextCapacity(st, meter.ContextCapacityOptions{
+						OnCompact: func() { calls++ },
+					})
+				} else {
+					meter.ContextWindow(st, meter.ContextWindowOptions{
+						OnCompact: func() { calls++ },
+					})
+				}
+			})
+		}, testkit.WithSize(460, 620), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+		tt := h.Tester
+		tt.SetLocale("en")
+		tt.Frame()
+
+		focusCompact := func() {
+			t.Helper()
+			if err := tt.Focus("Compact context"); err != nil {
+				t.Fatalf("focus Compact context: %v", err)
+			}
+			tt.Frame()
+		}
+
+		// 1. Space held across Ref A -> B must not fire.
+		focusCompact()
+		tt.KeyPress(0, ui.KeySpace)
+		if !st.Update(snapA.Ref, snapB) {
+			t.Fatal("Update A -> B failed")
+		}
+		tt.KeyRelease(0, ui.KeySpace)
+		if calls != 0 || (isCapacity && !st.Open()) {
+			t.Fatalf("Space fired across Ref A->B: calls=%d open=%t", calls, st.Open())
+		}
+		tt.Frame()
+
+		// 2. Space held across Ref B -> A -> B round-trip must not fire.
+		focusCompact()
+		tt.KeyPress(0, ui.KeySpace)
+		if !st.Update(snapB.Ref, snapA) || !st.Update(snapA.Ref, snapB) {
+			t.Fatal("Update B -> A -> B failed")
+		}
+		tt.KeyRelease(0, ui.KeySpace)
+		if calls != 0 || (isCapacity && !st.Open()) {
+			t.Fatalf("Space fired across Ref round-trip: calls=%d open=%t", calls, st.Open())
+		}
+		tt.Frame()
+
+		// 3. Space held across same-ID Compaction.Phase transitions (Idle -> Running -> Done and Running -> Done) must not fire.
+		runningSnap := snapB
+		runningSnap.Compaction = meter.ContextCompaction{ID: "req-same", Phase: meter.ContextCompactionRunning}
+		doneSnap := snapB
+		doneSnap.Compaction = meter.ContextCompaction{
+			ID:       "req-same",
+			Phase:    meter.ContextCompactionDone,
+			Released: meter.ContextAmount{Known: true, Amount: 12000, Text: "12k"},
+		}
+		focusCompact()
+		tt.KeyPress(0, ui.KeySpace)
+		if !st.Update(snapB.Ref, runningSnap) || !st.Update(snapB.Ref, doneSnap) {
+			t.Fatal("same-ID phase Update Idle->Running->Done failed")
+		}
+		tt.KeyRelease(0, ui.KeySpace)
+		if calls != 0 || (isCapacity && !st.Open()) {
+			t.Fatalf("Space fired across same-ID Idle->Running->Done: calls=%d open=%t", calls, st.Open())
+		}
+		tt.Frame()
+
+		// 4. Space pressed while already Running (before frame blur) then transitioning same-ID Running -> Done must not fire.
+		focusCompact()
+		if !st.Update(snapB.Ref, runningSnap) {
+			t.Fatal("Update to Running failed")
+		}
+		tt.KeyPress(0, ui.KeySpace)
+		if !st.Update(snapB.Ref, doneSnap) {
+			t.Fatal("Update Running->Done failed")
+		}
+		tt.KeyRelease(0, ui.KeySpace)
+		if calls != 0 || (isCapacity && !st.Open()) {
+			t.Fatalf("Space fired across same-ID Running->Done: calls=%d open=%t", calls, st.Open())
+		}
+		tt.Frame()
+
+		// 5. Fresh Space press/release on settled snapshot succeeds cleanly.
+		focusCompact()
+		tt.KeyPress(0, ui.KeySpace)
+		tt.KeyRelease(0, ui.KeySpace)
+		tt.Frame()
+		if calls != 1 || (isCapacity && st.Open()) {
+			t.Fatalf("fresh Space press failed: calls=%d open=%t", calls, st.Open())
+		}
+	}
+
+	t.Run("ContextWindow", func(t *testing.T) { runCase(t, false) })
+	t.Run("ContextCapacity", func(t *testing.T) { runCase(t, true) })
 }
 
 func TestMeterCapacitySwitchBetweenTwoAlreadyOpenStates(t *testing.T) {
@@ -1063,14 +1256,14 @@ func TestMeterCapacitySwitchBetweenTwoAlreadyOpenStates(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
-			meter.ContextCapacityWith(nil, meter.ContextCapacityOptions{
-				StateFunc:    activeSt.Get,
-				Read:         func(r meter.ContextRead) { reads = append(reads, r) },
-				OnCompact:    func() { compacts++ },
-				ReduceMotion: true,
+			ui.DynamicOn(activeSt.Get, func(st *meter.ContextCapacityState) {
+				meter.ContextCapacity(st, meter.ContextCapacityOptions{
+					Read:      func(r meter.ContextRead) { reads = append(reads, r) },
+					OnCompact: func() { compacts++ },
+				})
 			})
 		})
-	}, testkit.WithSize(480, 560), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(480, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	tt.SetLocale("en")
 	tt.Frame()
@@ -1079,7 +1272,7 @@ func TestMeterCapacitySwitchBetweenTwoAlreadyOpenStates(t *testing.T) {
 		t.Fatal("initial open state A missing AlphaOnly")
 	}
 
-	// Switch StateFunc A -> B while BOTH A and B are already Open(true)!
+	// Switch outer DynamicOn A -> B while BOTH A and B are already Open(true)!
 	activeSt.Set(stB)
 	tt.Frame()
 	if tt.HasText("AlphaOnly") || !tt.HasText("BetaOnly") {
@@ -1115,53 +1308,18 @@ func TestMeterCapacitySwitchBetweenTwoAlreadyOpenStates(t *testing.T) {
 	if compacts != 1 || stB.Open() || !stA.Open() {
 		t.Fatalf("Compact after A->B swap failed: compacts=%d A=%v B=%v", compacts, stA.Open(), stB.Open())
 	}
-
-	// Test closed focused trigger swap transfers AnchorFocused A -> B cleanly, and static Running stays Running.
-	stA.SetOpen(false)
-	stB.SetOpen(false)
-	activeSt2 := ui.NewSignal(stA)
-	h2 := testkit.New(t, func() {
-		ui.Column().Style(s.Padding(16)).Children(func() {
-			meter.ContextCapacityWith(nil, meter.ContextCapacityOptions{
-				StateFunc:    activeSt2.Get,
-				Compaction:   meter.ContextCompaction{Phase: meter.ContextCompactionRunning},
-				OnCompact:    func() {},
-				ReduceMotion: true,
-			})
-		})
-	}, testkit.WithSize(460, 520), testkit.WithMode(theme.AppearanceLight))
-	tt2 := h2.Tester
-	tt2.SetLocale("en")
-	tt2.Frame()
-	tt2.Key(0, ui.KeyTab)
-	tt2.Frame()
-	if !stA.AnchorFocused() || stB.AnchorFocused() {
-		t.Fatalf("initial AnchorFocused mismatch: A=%v B=%v", stA.AnchorFocused(), stB.AnchorFocused())
-	}
-	activeSt2.Set(stB)
-	tt2.Frame()
-	if stA.AnchorFocused() || !stB.AnchorFocused() {
-		t.Fatalf("AnchorFocused did not transfer to B on closed trigger swap: A=%v B=%v", stA.AnchorFocused(), stB.AnchorFocused())
-	}
-	// Open B and verify static Running compaction is still observed as Running ("Compacting..." button label, not idle).
-	stB.SetOpen(true)
-	tt2.Frame()
-	if _, ok := tt2.AccessByRole(ui.RoleButton, "Compact context"); ok {
-		t.Fatal("static Running compaction degraded to idle label after host swap")
-	}
 }
 
-func TestMeterSameEventRoundTripOwnerInvalidation(t *testing.T) {
-	for _, mode := range []string{"same_event_zero_frame", "zero_flush_in_release", "swap_to_B", "stable_source"} {
+func TestMeterSameEventRoundTripRefInvalidation(t *testing.T) {
+	for _, mode := range []string{"same_event_zero_frame", "zero_flush_in_release", "update_to_B", "stable_ref"} {
 		t.Run(mode, func(t *testing.T) {
-			stA := meter.NewContextCapacityState(contextTestSnapshot())
-			stB := meter.NewContextCapacityState(contextTestSnapshot())
-			activeSt := ui.NewSignal(stA)
-			catA := ui.NewSignal(true)
-			catB := ui.NewSignal(true)
-			activeCat := ui.NewSignal(catA)
-			winOpen := ui.NewSignal(true)
-			snap := contextPanelSnapshot()
+			snapA := contextTestSnapshot()
+			snapA.Ref.Snapshot = "A"
+			snapB := contextTestSnapshot()
+			snapB.Ref.Snapshot = "B"
+			st := meter.NewContextCapacityState(snapA)
+			st.SetOpen(true)
+			compacts := 0
 			armedZeroFlush := false
 
 			h := testkit.New(t, func() {
@@ -1169,77 +1327,47 @@ func TestMeterSameEventRoundTripOwnerInvalidation(t *testing.T) {
 				root.ObserveInput(func(in ui.InputEvent) {
 					if mode == "zero_flush_in_release" && armedZeroFlush && in.Kind == ui.InputPointerUp && in.Button == 0 {
 						armedZeroFlush = false
-						activeSt.Set(nil)
-						activeSt.Set(stA)
-						activeCat.Set(nil)
-						activeCat.Set(catA)
+						st.Update(snapA.Ref, snapB)
+						st.Update(snapB.Ref, snapA)
 					}
 					if in.Kind == ui.InputKeyDown && in.Key == ui.KeyF2 {
 						switch mode {
 						case "same_event_zero_frame":
-							activeSt.Set(nil)
-							activeSt.Set(stA)
-							activeCat.Set(nil)
-							activeCat.Set(catA)
-						case "swap_to_B":
-							activeSt.Set(stB)
-							activeCat.Set(catB)
+							st.Update(snapA.Ref, snapB)
+							st.Update(snapB.Ref, snapA)
+						case "update_to_B":
+							st.Update(snapA.Ref, snapB)
 						}
 					}
 				})
 				root.Children(func() {
-					meter.ContextCapacityWith(stA, meter.ContextCapacityOptions{
-						StateFunc:    activeSt.Get,
-						ReduceMotion: true,
-					})
-					meter.ContextWindow(snap, meter.ContextWindowOptions{
-						Usage:                  meter.ContextUsageOptions{Expanded: winOpen, ReduceMotion: true},
-						CategoriesExpandedFunc: activeCat.Get,
-						ReduceMotion:           true,
+					meter.ContextWindow(st, meter.ContextWindowOptions{
+						OnCompact: func() { compacts++ },
 					})
 				})
-			}, testkit.WithSize(460, 620), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(460, 620), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			tt := h.Tester
 			tt.SetLocale("en")
 			tt.Frame()
 
-			// 1. Capacity trigger.
-			trig, ok := tt.AccessByRole(ui.RoleButton, "Context capacity 46.4%")
+			btn, ok := tt.AccessByRole(ui.RoleButton, "Compact context")
 			if !ok {
-				t.Fatal("missing capacity trigger")
+				t.Fatal("missing Compact button")
 			}
-			trigPt := ui.Point{X: trig.Bounds.X + trig.Bounds.W/2, Y: trig.Bounds.Y + trig.Bounds.H/2}
-			tt.Press(trigPt, 0)
+			pt := ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2}
+			tt.Press(pt, 0)
 			if mode == "zero_flush_in_release" {
 				armedZeroFlush = true
-			} else if mode != "stable_source" {
+			} else if mode != "stable_ref" {
 				tt.KeyPress(0, ui.KeyF2)
 			}
-			tt.Release(trigPt)
-			wantOpen := mode == "stable_source"
-			if stA.Open() != wantOpen || stB.Open() {
-				t.Fatalf("%s: capacity trigger stA=%v stB=%v, want stA=%v stB=false", mode, stA.Open(), stB.Open(), wantOpen)
+			tt.Release(pt)
+			want := 0
+			if mode == "stable_ref" {
+				want = 1
 			}
-			stA.SetOpen(false)
-			activeCat.Set(catA)
-			tt.Frame()
-
-			// 2. ContextWindow Categories disclosure.
-			disc, ok := tt.AccessByRole(ui.RoleDisclosure, "Context categories")
-			if !ok {
-				t.Fatal("missing Categories disclosure")
-			}
-			discPt := ui.Point{X: disc.Bounds.X + disc.Bounds.W/2, Y: disc.Bounds.Y + disc.Bounds.H/2}
-			tt.Press(discPt, 0)
-			if mode == "zero_flush_in_release" {
-				armedZeroFlush = true
-			} else if mode != "stable_source" {
-				tt.KeyPress(0, ui.KeyF2)
-			}
-			tt.Release(discPt)
-			wantCatA := mode != "stable_source"
-			if catA.Peek() != wantCatA || !catB.Peek() {
-				t.Fatalf("%s: Categories disclosure catA=%v catB=%v, want catA=%v catB=true", mode, catA.Peek(), catB.Peek(), wantCatA)
+			if compacts != want {
+				t.Fatalf("%s: compacts=%d, want %d", mode, compacts, want)
 			}
 		})
 	}
@@ -1249,21 +1377,21 @@ func TestMeterDoneReceiptTimerLifecycleAndPreservation(t *testing.T) {
 	t.Run("capacity_closed_and_no_button_schedule_zero_timers", func(t *testing.T) {
 		for _, withBtn := range []bool{false, true} {
 			st := meter.NewContextCapacityState(contextTestSnapshot())
-			comp := ui.NewSignalFunc(meter.ContextCompaction{}, nil)
 			var onComp func()
 			if withBtn {
 				onComp = func() {}
 			}
 			h := testkit.New(t, func() {
-				meter.ContextCapacityWith(st, meter.ContextCapacityOptions{
-					CompactionFunc: comp.Get,
-					OnCompact:      onComp,
+				meter.ContextCapacity(st, meter.ContextCapacityOptions{
+					OnCompact: onComp,
 				})
 			}, testkit.WithSize(420, 360), testkit.WithMode(theme.AppearanceLight))
 			tt := h.Tester
 			tt.SetLocale("en")
 			tt.Frame()
-			comp.Set(meter.ContextCompaction{Phase: meter.ContextCompactionDone, Detail: "Done"})
+			updateState(t, st, func(s *meter.ContextSnapshot) {
+				s.Compaction = meter.ContextCompaction{Phase: meter.ContextCompactionDone, Detail: "Done"}
+			})
 			tt.Frame()
 			if tt.Timers() != 0 || tt.Animating() || tt.FrameRequested() {
 				t.Fatalf("withBtn=%v closed popover scheduled Done timer: timers=%d anim=%v req=%v",
@@ -1275,12 +1403,10 @@ func TestMeterDoneReceiptTimerLifecycleAndPreservation(t *testing.T) {
 	t.Run("window_done_midflight_stops_immediately_and_keeps_receipt", func(t *testing.T) {
 		for _, stopKind := range []string{"no_button", "disable", "reduce_motion", "hide", "unmount"} {
 			t.Run(stopKind, func(t *testing.T) {
-				snap := contextPanelSnapshot()
-				open := ui.NewSignal(true)
+				st := meter.NewContextCapacityState(contextPanelSnapshot())
 				dis := ui.NewSignal(false)
 				red := ui.NewSignal(false)
 				mounted := ui.NewSignal(true)
-				comp := ui.NewSignalFunc(meter.ContextCompaction{}, nil)
 				var onComp func()
 				if stopKind != "no_button" {
 					onComp = func() {}
@@ -1288,11 +1414,10 @@ func TestMeterDoneReceiptTimerLifecycleAndPreservation(t *testing.T) {
 				h := testkit.New(t, func() {
 					ui.Show(mounted.Get, func() {
 						ui.Column().Style(s.Width(420)).Disabled(dis).Children(func() {
-							meter.ContextWindow(snap, meter.ContextWindowOptions{
-								Usage:            meter.ContextUsageOptions{Expanded: open},
-								CompactionFunc:   comp.Get,
-								OnCompact:        onComp,
-								ReduceMotionFunc: red.Get,
+							theme.WithReducedMotion(red, func() {
+								meter.ContextWindow(st, meter.ContextWindowOptions{
+									OnCompact: onComp,
+								})
 							})
 						})
 					})
@@ -1301,9 +1426,11 @@ func TestMeterDoneReceiptTimerLifecycleAndPreservation(t *testing.T) {
 				tt.SetLocale("en")
 				tt.Frame()
 
-				comp.Set(meter.ContextCompaction{
-					Phase:    meter.ContextCompactionDone,
-					Released: meter.ContextAmount{Known: true, Amount: 12000, Text: "12k"},
+				updateState(t, st, func(s *meter.ContextSnapshot) {
+					s.Compaction = meter.ContextCompaction{
+						Phase:    meter.ContextCompactionDone,
+						Released: meter.ContextAmount{Known: true, Amount: 12000, Text: "12k"},
+					}
 				})
 				tt.Frame()
 
@@ -1312,6 +1439,11 @@ func TestMeterDoneReceiptTimerLifecycleAndPreservation(t *testing.T) {
 					// Must already be zero timers without a mounted compact button.
 				case "disable":
 					dis.Set(true)
+					tt.Frame()
+					// Passive layout disabled probe cancels Done timer on Frame 1 and presents settled icon on Frame 2.
+					if tt.Timers() != 0 || tt.Animating() {
+						t.Fatalf("%s: expected zero timers on disable frame 1, got timers=%d anim=%v", stopKind, tt.Timers(), tt.Animating())
+					}
 					tt.Frame()
 				case "reduce_motion":
 					red.Set(true)
@@ -1352,7 +1484,6 @@ func TestMeterUsageEscapeBubblesToOuterExpandableCardBothLayouts(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			cardOpen := ui.NewSignal(true)
 			o := usageMotionOptions()
-			o.ReduceMotion = true
 			if customLayout {
 				o.Layout = func(overview, breakdown func()) {
 					overview()
@@ -1364,7 +1495,7 @@ func TestMeterUsageEscapeBubblesToOuterExpandableCardBothLayouts(t *testing.T) {
 					card.ExpandableCard(cardOpen, card.ExpandableCardOptions{
 						Title: prop.Str("OuterStorageCard"),
 					}, func() {
-						meter.UsageMeter(o)
+						meter.UsageMeter(6.0, 10.0, o)
 					})
 				})
 			}, testkit.WithSize(460, 420), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
@@ -1411,13 +1542,12 @@ func TestMeterFullReadButtonStealResetsPressedVisualState(t *testing.T) {
 			compacts := 0
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Padding(16)).Children(func() {
-					meter.ContextCapacityWith(st, meter.ContextCapacityOptions{
-						ReduceMotion: true,
-						Read:         func(meter.ContextRead) { reads++ },
-						OnCompact:    func() { compacts++ },
+					meter.ContextCapacity(st, meter.ContextCapacityOptions{
+						Read:      func(meter.ContextRead) { reads++ },
+						OnCompact: func() { compacts++ },
 					})
 				})
-			}, testkit.WithSize(460, 520), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(460, 520), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			tt := h.Tester
 			tt.SetLocale("en")
 			tt.Frame()

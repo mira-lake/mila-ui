@@ -171,21 +171,24 @@ func renderFilesMarkdownViewer(
 		}
 	}
 
-	handle := markdowneditor.MarkdownEditor(&state.Markdown, markdowneditor.Options{
-		Label:        docPath,
-		Frameless:    true,
-		HideToolbar:  true,
-		OnLink:       markdownLink(o.OnLink),
-		HideStatus:   true,
-		HeightFunc:   viewerHeight(state.viewerHandle, viewerH),
-		ReadOnly:     readOnly,
-		CodeStyle:    o.CodeStyle,
-		ColorMode:    o.ColorMode,
-		ReduceMotion: reduced,
-		AutoSave:     prefs.AutoSave && !readOnly && o.OnSave != nil,
-		OnChange:     onChange,
-		OnSave:       onSave,
-	}).Key("file-md")
+	readH := viewerHeight(state.viewerHandle, viewerH)
+	var handle ui.Element
+	withPanelReduced(reduced, func() {
+		handle = markdowneditor.MarkdownEditor(&state.Markdown, markdowneditor.Options{
+			Label:       prop.Str(docPath),
+			Frameless:   true,
+			HideToolbar: true,
+			OnLink:      markdownLink(o.OnLink),
+			HideStatus:  true,
+			Height:      viewerH,
+			ReadOnly:    prop.Flag(readOnly),
+			CodeStyle:   o.CodeStyle,
+			ColorMode:   o.ColorMode,
+			AutoSave:    prop.Flag(prefs.AutoSave && !readOnly && o.OnSave != nil),
+			OnChange:    onChange,
+			OnSave:      onSave,
+		}).Style(s.Height(func() s.Length { return s.Px(readH()) })).Key("file-md")
+	}, s.Width(s.Fill), s.MinWidth(0))
 	state.watchComposition(state.Markdown.SourceState(), handle, state.cancelAutoSave, func(edited bool) {
 		changed(state.Markdown.Markdown(), edited)
 	})

@@ -775,9 +775,10 @@ func (m *Model) View() {
 ```
 
 - **Context capacity ring**. Pass `Toolbar.Context.State` to mount the
-  28×28 `meter.ContextCapacityWith` control. Its detail popover uses the
-  `ContextWindow` read and compaction callbacks. At 420 DIP or less, the
-  toolbar uses a compact `ExecutionPicker` trigger to keep controls in view.
+  28×28 `meter.ContextCapacity` control. Its detail popover wires `Read` and
+  compaction callbacks through `meter.ContextCapacityOptions` (matching
+  `ContextWindow`'s compaction contract). At 420 DIP or less, the toolbar
+  uses a compact `ExecutionPicker` trigger to keep controls in view.
 
 ## Input orchestration, master pause toggle, and batch progress cards
 

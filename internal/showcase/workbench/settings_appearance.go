@@ -48,37 +48,36 @@ func (s *State) renderSettingsAppearancePage(
 				s.workspaceChanged()
 			}
 			settings := localAppearanceReader{value}
-			appearance.SettingsPanel(&s.settings.localAppearanceState, settings, appearance.SettingsOptions{
-				MaxWidthFunc:       func() float32 { return min(780, max(360, width())) },
-				AvailableWidthFunc: width,
-				ReduceMotion:       reduced,
-				OnThemeChange: func(next theme.AppearanceOptions) {
-					update(func(v *appearance.SettingsValue) { v.Theme = next })
-				},
-				OnTintCommit: func(t theme.Tint) {
-					update(func(v *appearance.SettingsValue) { v.Theme.Tint = t })
-				},
-				OnCodeStyleChange: func(style codeblock.CodeStyle) {
-					update(func(v *appearance.SettingsValue) { v.CodeStyle = style })
-				},
-				OnZoomChange: func(z float32) {
-					update(func(v *appearance.SettingsValue) { v.Zoom = z })
-				},
-				OnReadingWidthChange: func(rw appearance.ReadingWidth) {
-					update(func(v *appearance.SettingsValue) { v.ReadingWidth = rw })
-				},
-				OnMotionChange: func(p motion.Policy) {
-					update(func(v *appearance.SettingsValue) { v.Motion = p })
-				},
-				OnTooltipDelayChange: func(d time.Duration) {
-					update(func(v *appearance.SettingsValue) { v.TooltipDelay = d })
-				},
-				OnResetAll: func() {
-					value.Set(new(defaultSettingsAppearance()))
-					s.settings.localAppearanceState.ResetDrafts()
-					s.workspaceChanged()
-				},
-			}).Key("wb-local-appearance")
+			wbWithReduced(reduced, func() {
+				appearance.SettingsPanel(&s.settings.localAppearanceState, settings, appearance.SettingsOptions{
+					OnThemeChange: func(next theme.AppearanceOptions) {
+						update(func(v *appearance.SettingsValue) { v.Theme = next })
+					},
+					OnTintCommit: func(t theme.Tint) {
+						update(func(v *appearance.SettingsValue) { v.Theme.Tint = t })
+					},
+					OnCodeStyleChange: func(style codeblock.CodeStyle) {
+						update(func(v *appearance.SettingsValue) { v.CodeStyle = style })
+					},
+					OnZoomChange: func(z float32) {
+						update(func(v *appearance.SettingsValue) { v.Zoom = z })
+					},
+					OnReadingWidthChange: func(rw appearance.ReadingWidth) {
+						update(func(v *appearance.SettingsValue) { v.ReadingWidth = rw })
+					},
+					OnMotionChange: func(p motion.Policy) {
+						update(func(v *appearance.SettingsValue) { v.Motion = p })
+					},
+					OnTooltipDelayChange: func(d time.Duration) {
+						update(func(v *appearance.SettingsValue) { v.TooltipDelay = d })
+					},
+					OnResetAll: func() {
+						value.Set(new(defaultSettingsAppearance()))
+						s.settings.localAppearanceState.ResetDrafts()
+						s.workspaceChanged()
+					},
+				}).Key("wb-local-appearance").Style(style.MaxWidth(func() float32 { return min(780, max(360, width())) }))
+			}, style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center))
 		})
 	})
 }

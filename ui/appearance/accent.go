@@ -29,6 +29,15 @@ func dedupeAccents(choices []AccentChoice) []AccentChoice {
 	return out
 }
 
+func hasAccentColor(choices []AccentChoice, col s.Color) bool {
+	for _, ch := range choices {
+		if ch.Color == col {
+			return true
+		}
+	}
+	return false
+}
+
 func (p *panel) setAccent(color s.Color) {
 	if p.value.Peek().Theme.Accent != color {
 		p.updateTheme(func(t *theme.AppearanceOptions) { t.Accent = color })
@@ -36,20 +45,26 @@ func (p *panel) setAccent(color s.Color) {
 }
 
 func (p *panel) accentPicker() {
-	catalog := readers.Live(slices.Clone(p.opts.Accents), p.opts.AccentsFunc)
 	type palette struct {
 		order   []string
 		byID    map[string]AccentChoice
 		choices []AccentChoice
 	}
 	accents := ui.NewMemoFunc(func() *palette {
-		choices := catalog()
+		var choices []AccentChoice
+		if p.opts.Accents != nil {
+			choices = p.opts.Accents()
+		}
 		if len(choices) == 0 {
 			choices = p.locale().defaultAccents()
 		} else {
 			choices = dedupeAccents(choices)
 		}
-		snap := &palette{order: make([]string, len(choices)), byID: make(map[string]AccentChoice, len(choices)), choices: choices}
+		snap := &palette{
+			order:   make([]string, len(choices)),
+			byID:    make(map[string]AccentChoice, len(choices)),
+			choices: choices,
+		}
 		for i, ch := range choices {
 			snap.order[i] = ch.ID
 			snap.byID[ch.ID] = ch
@@ -60,10 +75,11 @@ func (p *panel) accentPicker() {
 	ui.Row().Style(s.MinWidth(0), s.MaxWidth(s.Percent(100)), s.Wrap(true), s.Gap(6), s.Align(s.Center)).Children(func() {
 		label := p.label("appearanceAccentDefault")
 		p.accentButton(s.Color{}, label, icons.Palette()).Style(s.Height(24), s.Padding(0, 8), microFont()).Tooltip(label)
-		ui.For[string, string](func() []string { return accents.Get().order }, func(k string) string { return k }, func(id string) {
+		mount.ForStrings(func() []string { return accents.Get().order }, func(id string) {
 			choice := func() AccentChoice { return accents.Get().byID[id] }
 			name := func() string { return choice().Label }
-			mount.Keyed(func() s.Color { return choice().Color }, func(color s.Color) {
+			mount.KeyedAny(func() any { return choice().Color }, func(v any) {
+				color := v.(s.Color)
 				btn := p.accentButton(color, func() string { return p.locale().text("appearanceAccentTitle") + " · " + name() }, nil)
 				btn.Style(s.Width(24), s.Height(24), s.Padding(0)).Tooltip(name)
 			})
@@ -82,15 +98,16 @@ func (p *panel) accentButton(color s.Color, label func() string, icon *ui.SVG) u
 		return current.A != 0 && current == color
 	}
 	selected := ui.NewSignal(ui.Untrack(read))
-	ui.Watch(read, func(next, _ bool) { selected.Set(next) })
+	readers.WatchBool(read, func(next, _ bool) { selected.Set(next) })
 	// Swatches have an accessible label but paint their own contents.
 	text := label
 	if !follow {
 		text = func() string { return "" }
 	}
 	btn := button.ToggleButton(selected, text, button.Options{
-		Icon: func() *ui.SVG { return icon }, Style: button.Style{Variant: button.Quiet, Size: button.Small, Pill: !follow, IconOnly: !follow},
-	}).Disabled(p.disabled).Label(label)
+		Icon:  func() *ui.SVG { return icon },
+		Style: button.Style{Variant: button.Quiet, Size: button.Small, Pill: !follow, IconOnly: !follow},
+	}).Label(label)
 	btn.OnChange(func() {
 		if p.enabled() && selected.Peek() {
 			p.setAccent(color)
@@ -99,6 +116,9 @@ func (p *panel) accentButton(color s.Color, label func() string, icon *ui.SVG) u
 	})
 	if !follow {
 		btn.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+			if r.W <= 0 || r.H <= 0 {
+				return
+			}
 			t := theme.TokensPtrFor(pt.Theme())
 			cx, cy := r.X+r.W/2, r.Y+r.H/2
 			if selected.Peek() {
@@ -114,40 +134,44 @@ func (p *panel) accentButton(color s.Color, label func() string, icon *ui.SVG) u
 
 func (p *panel) customColor(accents func() []AccentChoice) {
 	custom := p.state.CustomAccent
-	type snapshot struct {
-		color s.Color
-		reset uint64
-	}
-	readers.WatchSnapshot(func() snapshot {
+	var (
+		hasSnap   bool
+		prevReset = p.state.reset.Peek()
+		nextColor s.Color
+		nextReset uint64
+		snapRev   uint64
+	)
+	readers.WatchUint64(func() uint64 {
 		col := p.value.Get().Theme.Accent
-		if col.A == 0 || slices.ContainsFunc(accents(), func(ch AccentChoice) bool { return ch.Color == col }) {
+		if col.A == 0 || hasAccentColor(accents(), col) {
 			col = s.Color{}
 		}
-		return snapshot{col, p.state.reset.Get()}
-	}, func(next, prev snapshot) {
-		if next.color.A != 0 {
-			custom.Set(next.color)
-		} else if p.rebound || next.reset != prev.reset {
+		reset := p.state.reset.Get()
+		if !hasSnap || col != nextColor || reset != nextReset {
+			hasSnap = true
+			nextColor = col
+			nextReset = reset
+			snapRev++
+		}
+		return snapRev
+	}, func(_, _ uint64) {
+		if nextColor.A != 0 {
+			custom.Set(nextColor)
+		} else if nextReset != prevReset {
 			custom.Set(curatedAccentSeeds[0].color)
 		}
-		p.rebound = false
+		prevReset = nextReset
 	})
-	state := ui.NewMemo(func() *colorpicker.State {
-		_ = p.state.reset.Get()
-		return new(colorpicker.State)
-	})
-	theme.WithReducedMotion(readers.Func[bool](p.reduced), func() {
-		ui.DynamicOn(state.Get, func(st *colorpicker.State) {
-			colorpicker.ColorPicker(st, custom, colorpicker.Options{
-				Label:        p.label("appearanceAccentCustom"),
-				Background:   theme.Color(func(t *theme.Tokens) s.Color { return t.Surface.Canvas }),
-				ShowContrast: true,
-				OnChange: func(col s.Color) {
-					if col.A != 0 {
-						p.setAccent(col)
-					}
-				},
-			}).Disabled(p.disabled)
+	mount.KeyedUint64(p.state.reset.Get, func(uint64) {
+		colorpicker.ColorPicker(new(colorpicker.State), custom, colorpicker.Options{
+			Label:        p.label("appearanceAccentCustom"),
+			Background:   theme.Color(func(t *theme.Tokens) s.Color { return t.Surface.Canvas }),
+			ShowContrast: true,
+			OnChange: func(col s.Color) {
+				if p.enabled() && col.A != 0 {
+					p.setAccent(col)
+				}
+			},
 		})
 	})
 }

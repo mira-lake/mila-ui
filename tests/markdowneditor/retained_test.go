@@ -7,7 +7,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -90,10 +92,10 @@ func TestLivePresentationKeepsNativeSelectionAndComposition(t *testing.T) {
 			state.SetMode(mode)
 			state.SetMarkdown("abc")
 			label := ui.NewSignal("Draft")
-			embedded := ui.NewSignal(false)
+			autoSave := ui.NewSignal(false)
 			h := testkit.New(t, func() {
 				markdowneditor.MarkdownEditor(&state, markdowneditor.Options{
-					LabelFunc: label.Get, HideStatusFunc: embedded.Get, HideToolbarFunc: embedded.Get, FramelessFunc: embedded.Get,
+					Label: label.Get, AutoSave: autoSave.Get,
 				})
 			}, testkit.WithSize(940, 500), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			tt := h.Tester
@@ -107,7 +109,7 @@ func TestLivePresentationKeepsNativeSelectionAndComposition(t *testing.T) {
 			}
 			selection := client.Selection()
 			label.Set("Notes")
-			embedded.Set(true)
+			autoSave.Set(true)
 			h.SetMode(theme.AppearanceDark)
 			tt.Frame()
 			if !access(t, tt, "Notes").Focused || tt.TextInputState().Client != client || client.Selection() != selection {
@@ -118,7 +120,7 @@ func TestLivePresentationKeepsNativeSelectionAndComposition(t *testing.T) {
 			if _, ok := client.MarkedRange(); !ok {
 				t.Fatal("composition did not start")
 			}
-			embedded.Set(false)
+			autoSave.Set(false)
 			h.SetMode(theme.AppearanceBlack)
 			state.SetFormattingOpen(true)
 			tt.Frame()
@@ -158,7 +160,7 @@ func TestReloadAndReentrantChangeIsolateDocuments(t *testing.T) {
 			retired := state.Document()
 			oldBuffer := state.SourceState().Buffer
 			var changes []string
-			tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{Label: "Document", OnChange: func(text string) {
+			tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{Label: prop.Str("Document"), OnChange: func(text string) {
 				changes = append(changes, text)
 				state.SetMarkdown("next")
 			}}, 940, 500)
@@ -197,7 +199,7 @@ func TestMountedSourceReflectsProgrammaticRichEdits(t *testing.T) {
 				}
 				return "Clean draft"
 			})
-			markdowneditor.MarkdownEditor(&state, markdowneditor.Options{Label: "Document", OnChange: func(string) { changes++ }})
+			markdowneditor.MarkdownEditor(&state, markdowneditor.Options{Label: prop.Str("Document"), OnChange: func(string) { changes++ }})
 		})
 	}, testkit.WithSize(940, 500), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
@@ -301,7 +303,7 @@ func TestWindowAndCloseRetireOverlaysAndInput(t *testing.T) {
 			if scenario == "source" {
 				state.SetMode(markdowneditor.ModeSource)
 			}
-			tt := mountEditor(t, theme.AppearanceDark, &state, markdowneditor.Options{FormattingDefaultOpen: true, Label: "Document"}, 960, 540)
+			tt := mountEditor(t, theme.AppearanceDark, &state, markdowneditor.Options{FormattingDefaultOpen: true, Label: prop.Str("Document")}, 960, 540)
 			for _, reason := range []string{"close", "deactivate", "hide"} {
 				focus(t, tt, "Document")
 				switch scenario {
@@ -368,16 +370,16 @@ func TestWindowAndCloseRetireOverlaysAndInput(t *testing.T) {
 func TestDisabledAcrossOverlayAndEditor(t *testing.T) {
 	var state markdowneditor.State
 	state.SetMarkdown("word")
-	ancestor, chain, local := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+	ancestor, chain := ui.NewSignal(false), ui.NewSignal(false)
 	changes := 0
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Pose(s.Transform{X: 14, Y: 8})).Disabled(ancestor).Children(func() {
-			markdowneditor.MarkdownEditor(&state, markdowneditor.Options{DisabledFunc: local.Get, OnChange: func(string) { changes++ }}).Disabled(chain)
+			markdowneditor.MarkdownEditor(&state, markdowneditor.Options{OnChange: func(string) { changes++ }}).Disabled(chain)
 		})
 	}, testkit.WithSize(960, 540), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
 	tt.Frame()
-	for i, gate := range []*ui.Signal[bool]{ancestor, chain, local} {
+	for i, gate := range []*ui.Signal[bool]{ancestor, chain} {
 		focus(t, tt, "Markdown editor")
 		state.Document().SetSelection(0, 4)
 		tt.Key(ui.Cmd, ui.KeyK)
@@ -395,15 +397,15 @@ func TestDisabledAcrossOverlayAndEditor(t *testing.T) {
 		gate.Set(false)
 		tt.Frame()
 	}
-	local.Set(true)
+	ancestor.Set(true)
 	chain.Set(true)
 	tt.Frame()
 	chain.Set(false)
 	tt.Frame()
 	if !access(t, tt, "Markdown editor").Disabled {
-		t.Fatal("chained enable overrode internal disable")
+		t.Fatal("chained enable overrode ancestor disable")
 	}
-	local.Set(false)
+	ancestor.Set(false)
 	tt.Frame()
 	focus(t, tt, "Markdown editor")
 	state.Document().SetSelection(0, 0)
@@ -434,7 +436,7 @@ func TestReadOnlyLinksUseOwnerAndURLPolicy(t *testing.T) {
 				state.SetMarkdown("[guide](" + url + ")")
 			}
 			var opened []string
-			opts := markdowneditor.Options{ReadOnly: true}
+			opts := markdowneditor.Options{ReadOnly: prop.True}
 			if kind == "callback" {
 				opts.OnLink = func(u string) { opened = append(opened, u) }
 			}
@@ -484,7 +486,7 @@ func TestHostSwitchesAndReentrantSave(t *testing.T) {
 		ui.Show(visible, func() {
 			ui.DynamicOn(active.Get, func(state *markdowneditor.State) {
 				markdowneditor.MarkdownEditor(state, markdowneditor.Options{
-					Label: "Notes", OnSave: func(md string) { saved = append(saved, md); state.MarkSaved() },
+					Label: prop.Str("Notes"), OnSave: func(md string) { saved = append(saved, md); state.MarkSaved() },
 					OnModeChange: func(mode markdowneditor.Mode) { modes = append(modes, mode); state.SetMode(markdowneditor.ModeRich) },
 				})
 			})
@@ -546,9 +548,14 @@ func TestInputDeliveryFollowsCurrentAccess(t *testing.T) {
 			readOnly := ui.NewSignal(false)
 			disabled := ui.NewSignal(false)
 			changes := 0
-			tt := mountEditor(t, theme.AppearanceDark, &state, markdowneditor.Options{
-				Label: "Draft", ReadOnlyFunc: readOnly.Get, DisabledFunc: disabled.Get, OnChange: func(string) { changes++ },
-			}, 940, 500)
+			tt := testkit.New(t, func() {
+				markdowneditor.MarkdownEditor(&state, markdowneditor.Options{
+					Label: prop.Str("Draft"), ReadOnly: readOnly.Get, OnChange: func(string) { changes++ },
+				}).Disabled(disabled)
+			}, testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: theme.AppearanceDark}), testkit.WithSize(940, 500), testkit.WithReduceMotion(true)).Tester
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
 			focus(t, tt, "Draft")
 			tt.Compose("old", 3)
 			state.SetMarkdown("text")
@@ -601,7 +608,7 @@ func TestRTLFormattingAndUndoAreBoundToSelection(t *testing.T) {
 	state.SetFormattingOpen(true)
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill)).Direction(ui.RightToLeft).Children(func() {
-			markdowneditor.MarkdownEditor(&state, markdowneditor.Options{Label: "Notes"})
+			markdowneditor.MarkdownEditor(&state, markdowneditor.Options{Label: prop.Str("Notes")})
 		})
 	}, testkit.WithSize(940, 520), testkit.WithReduceMotion(true)).Tester
 	tt.SetLocale("en")
@@ -675,7 +682,7 @@ func TestHostBindingsBeforeFirstMount(t *testing.T) {
 				}
 				return "Saved"
 			})
-			markdowneditor.MarkdownEditor(&state, markdowneditor.Options{Label: "Document", Frameless: true, HideToolbar: true, HideStatus: true})
+			markdowneditor.MarkdownEditor(&state, markdowneditor.Options{Label: prop.Str("Document"), Frameless: true, HideToolbar: true, HideStatus: true})
 		})
 	}, testkit.WithSize(960, 540), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
@@ -698,7 +705,7 @@ func TestScopedThemeReturnsToBaseline(t *testing.T) {
 	state.SetMarkdown("body")
 	tt := testkit.New(t, func() {
 		ui.Themed(current.Get).Style(s.Width(s.Fill)).Children(func() {
-			markdowneditor.MarkdownEditor(&state, markdowneditor.Options{Label: "Document"})
+			markdowneditor.MarkdownEditor(&state, markdowneditor.Options{Label: prop.Str("Document")})
 		})
 	}, testkit.WithoutTheme(), testkit.WithSize(920, 500), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
@@ -783,5 +790,147 @@ func TestRestoreDraftKeepsExactTextAndBaseline(t *testing.T) {
 			}
 		}
 		state.Close()
+	}
+}
+
+func TestMarkdownEditorDisabledContract(t *testing.T) {
+	for _, mode := range []markdowneditor.Mode{markdowneditor.ModeRich, markdowneditor.ModeSource} {
+		t.Run(string(mode), func(t *testing.T) {
+			var states [2]markdowneditor.State
+			for i := range states {
+				states[i].SetMode(mode)
+				states[i].SetMarkdown("contract body")
+			}
+			buildIdx := 0
+			var activeState *markdowneditor.State
+			changes := 0
+			testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+				Build: func() ui.Element {
+					st := &states[buildIdx]
+					buildIdx++
+					activeState = st
+					changes = 0
+					return markdowneditor.MarkdownEditor(st, markdowneditor.Options{
+						Height:   140,
+						Label:    prop.Str("Contract editor"),
+						OnChange: func(string) { changes++ },
+					})
+				},
+				ChurnInternal: func(h *testkit.Harness) {
+					activeState.SetFormattingOpen(!activeState.FormattingOpen())
+					h.Frame()
+				},
+				Trigger: func(h *testkit.Harness) {
+					if info, ok := h.AccessNamed("Contract editor"); ok {
+						h.ClickAt(info.Bounds.Center())
+						h.Type("x")
+						h.Frame()
+					}
+				},
+				Fires: func() int { return changes },
+			})
+		})
+	}
+}
+
+func TestCodeStyleAndColorModeStateUpdates(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMode(markdowneditor.ModeSource)
+	state.SetMarkdown("# Heading\n\n```go\npackage main\n```\n")
+	state.SetCodeStyle(codeblock.CodeStyleTokyoNight)
+	state.SetColorMode(codeblock.CodeColorDark)
+	if state.CodeStyle() != codeblock.CodeStyleTokyoNight || state.ColorMode() != codeblock.CodeColorDark {
+		t.Fatalf("pre-mount syntax overrides lost: style=%q color=%q", state.CodeStyle(), state.ColorMode())
+	}
+
+	tt := mountEditor(t, theme.AppearanceLight, &state, markdowneditor.Options{
+		Label:     prop.Str("Source doc"),
+		CodeStyle: codeblock.CodeStyleGitHub,
+		ColorMode: codeblock.CodeColorLight,
+	}, 920, 460)
+
+	focus(t, tt, "Source doc")
+	tt.Type("!")
+	tt.Frame()
+	if !strings.HasPrefix(state.Markdown(), "!") || !state.CanUndo() {
+		t.Fatalf("source edit missing before style switch: %q", state.Markdown())
+	}
+
+	state.SetCodeStyle(codeblock.CodeStyleGitHub)
+	state.SetColorMode(codeblock.CodeColorLight)
+	tt.Frame()
+	state.SetCodeStyle(codeblock.CodeStyleAuto)
+	state.SetColorMode(codeblock.CodeColorAuto)
+	tt.Frame()
+
+	if state.CodeStyle() != codeblock.CodeStyleAuto || state.ColorMode() != codeblock.CodeColorAuto {
+		t.Fatalf("failed to revert style/color overrides to Auto: style=%q color=%q", state.CodeStyle(), state.ColorMode())
+	}
+	if !strings.HasPrefix(state.Markdown(), "!") || !state.CanUndo() {
+		t.Fatalf("syntax style update lost source buffer or undo stack: %q", state.Markdown())
+	}
+	settleFrames(tt, 6)
+	if tt.FrameRequested() {
+		t.Fatal("syntax style update left idle frame pending")
+	}
+}
+
+func TestKeepFocusToolbarNoLayoutDoubleFlushDisableRejectsRelease(t *testing.T) {
+	var state markdowneditor.State
+	state.SetMarkdown("hello")
+	ancDis := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill)).Disabled(ancDis).Children(func() {
+			markdowneditor.MarkdownEditor(&state, markdowneditor.Options{
+				Label: prop.Str("KeepFocus editor"),
+			})
+		})
+	}, testkit.WithSize(920, 480), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
+	tt := h.Tester
+	tt.SetLocale("en")
+	tt.Frame()
+
+	// Make a rich edit so Undo is enabled while editor keeps focus.
+	focus(t, tt, "KeepFocus editor")
+	state.Document().InsertText("!")
+	tt.Frame()
+	if !state.CanUndo() || state.Markdown() != "!hello" {
+		t.Fatalf("unexpected pre-test state: canUndo=%v md=%q", state.CanUndo(), state.Markdown())
+	}
+
+	// 1. Undo (KeepFocus button): press -> ancestor disable -> ui.Flush -> re-enable -> ui.Flush -> release (no Frame).
+	undoPt := access(t, tt, "Undo").Bounds.Center()
+	tt.Press(undoPt, 0)
+	ancDis.Set(true)
+	ui.Flush()
+	ancDis.Set(false)
+	ui.Flush()
+	tt.Release(undoPt)
+	if state.Markdown() != "!hello" || !state.CanUndo() {
+		t.Fatalf("KeepFocus Undo fired after no-layout double-Flush disable/re-enable: md=%q canUndo=%v", state.Markdown(), state.CanUndo())
+	}
+
+	// 2. Format toggle (KeepFocus button): same no-layout double-Flush disable/re-enable sequence.
+	fmtPt := access(t, tt, "Format").Bounds.Center()
+	tt.Press(fmtPt, 0)
+	ancDis.Set(true)
+	ui.Flush()
+	ancDis.Set(false)
+	ui.Flush()
+	tt.Release(fmtPt)
+	if state.FormattingOpen() {
+		t.Fatal("KeepFocus Format toggle fired after no-layout double-Flush disable/re-enable")
+	}
+
+	// 3. Fresh clicks on Format and Undo still work cleanly.
+	tt.ClickAt(fmtPt)
+	tt.Frame()
+	if !state.FormattingOpen() {
+		t.Fatal("fresh Format click did not open formatting controls")
+	}
+	tt.ClickAt(undoPt)
+	tt.Frame()
+	if state.Markdown() != "hello" {
+		t.Fatalf("fresh Undo click did not undo: md=%q", state.Markdown())
 	}
 }

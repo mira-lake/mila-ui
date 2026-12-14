@@ -659,6 +659,101 @@ func TestComposerToolbarCompactionSuspendsOffRouteModuleAndWindowHidden(t *testi
 	}
 }
 
+func TestComposerToolbarCompactionPreservesModelAndRejectsStaleRequest(t *testing.T) {
+	t.Run("preserves_model_update_during_compaction", func(t *testing.T) {
+		s := New()
+		t.Cleanup(s.Close)
+		s.ComponentsOnly = true
+		s.RestoreBrowserLocation("#components/Composer-04")
+		d := &s.Composers.ToolbarForm
+		start := ui.NewSignal(false)
+		tt := newGalleryTester(t, func() {
+			s.View()
+			ui.Watch(start.Get, func(active, _ bool) {
+				if active {
+					d.startCompaction("en")
+				}
+			})
+		}, 1280, 620, reducedMotionTesterOptions)
+		tt.SetLocale("en")
+		start.Set(true)
+		tt.Frame()
+		if d.Compaction.Phase != meter.ContextCompactionRunning {
+			t.Fatalf("compaction did not start: phase=%v", d.Compaction.Phase)
+		}
+
+		// Publish newer Model/ModelIcon on the same Ref while compaction is in flight.
+		wantIcon := &ui.SVG{}
+		mid := d.Context.Snapshot()
+		mid.Model = "Claude Opus 5.5"
+		mid.ModelIcon = wantIcon
+		if !d.Context.Update(mid.Ref, mid) {
+			t.Fatal("failed to publish mid-compaction model update")
+		}
+
+		tt.Advance(contextPercentCompactDelay + 200*time.Millisecond)
+		tt.Frame()
+		after := d.Context.Snapshot()
+		if after.Compaction.Phase != meter.ContextCompactionDone {
+			t.Fatalf("compaction did not finish: phase=%v", after.Compaction.Phase)
+		}
+		if after.Model != "Claude Opus 5.5" || after.ModelIcon != wantIcon {
+			t.Fatalf("compaction completion clobbered newer model: got (%q,%p) want (%q,%p)", after.Model, after.ModelIcon, "Claude Opus 5.5", wantIcon)
+		}
+	})
+
+	t.Run("newer_ref_or_request_blocks_stale_completion", func(t *testing.T) {
+		for _, mode := range []string{"newer-ref", "newer-request-id"} {
+			t.Run(mode, func(t *testing.T) {
+				s := New()
+				t.Cleanup(s.Close)
+				s.ComponentsOnly = true
+				s.RestoreBrowserLocation("#components/Composer-04")
+				d := &s.Composers.ToolbarForm
+				start := ui.NewSignal(false)
+				tt := newGalleryTester(t, func() {
+					s.View()
+					ui.Watch(start.Get, func(active, _ bool) {
+						if active {
+							d.startCompaction("en")
+						}
+					})
+				}, 1280, 620, reducedMotionTesterOptions)
+				tt.SetLocale("en")
+				start.Set(true)
+				tt.Frame()
+				if d.Compaction.Phase != meter.ContextCompactionRunning {
+					t.Fatalf("compaction did not start: phase=%v", d.Compaction.Phase)
+				}
+
+				updated := d.Context.Snapshot()
+				origRef := updated.Ref
+				origUsed := updated.Used.Amount
+				if mode == "newer-ref" {
+					updated.Ref.Snapshot = "snap-19"
+					updated.Compaction = meter.ContextCompaction{}
+				} else {
+					updated.Compaction = meter.ContextCompaction{
+						ID:     "composer-compact-override",
+						Phase:  meter.ContextCompactionRunning,
+						Detail: "override",
+					}
+				}
+				if !d.Context.Update(origRef, updated) {
+					t.Fatal("failed to publish superseding snapshot")
+				}
+
+				tt.Advance(contextPercentCompactDelay + 200*time.Millisecond)
+				tt.Frame()
+				after := d.Context.Snapshot()
+				if after.Ref != updated.Ref || after.Used.Amount != origUsed || after.Compaction.ID != updated.Compaction.ID || after.Compaction.Phase != updated.Compaction.Phase {
+					t.Fatalf("%s: stale completion overwrote superseding snapshot: got ref=%+v used=%v comp=%+v", mode, after.Ref, after.Used.Amount, after.Compaction)
+				}
+			})
+		}
+	})
+}
+
 func TestComposerConversationCompactionNeverDispatchesWhileHidden(t *testing.T) {
 	for _, mode := range []string{"route-away", "window-hidden", "original-size-window-hidden"} {
 		t.Run(mode, func(t *testing.T) {

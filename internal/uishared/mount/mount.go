@@ -15,8 +15,34 @@ import (
 type windowOwners struct {
 	byType         map[reflect.Type]map[any]*rawBinding
 	inputObservers map[ui.Element]*inputObserverChain
+	pressObservers map[ui.Element]*pressObserverChain
 	releaseLeaves  map[ui.Element]ui.Element
 	cleanup        runtime.Cleanup
+}
+
+type pressObserverEntry struct {
+	id uint64
+	fn func(bool)
+}
+
+type pressObserverChain struct {
+	nextID  uint64
+	entries []pressObserverEntry
+}
+
+func (ch *pressObserverChain) dispatch(down bool) {
+	if ch == nil || len(ch.entries) == 0 {
+		return
+	}
+	if len(ch.entries) == 1 {
+		ch.entries[0].fn(down)
+		return
+	}
+	snapshot := make([]pressObserverEntry, len(ch.entries))
+	copy(snapshot, ch.entries)
+	for _, entry := range snapshot {
+		entry.fn(down)
+	}
 }
 
 type inputObserverEntry struct {
@@ -103,7 +129,62 @@ func observeInputForHost(c *ui.Context, el, releaseHost ui.Element, fn func(ui.I
 					}
 				}
 			}
-			if len(wo.byType) == 0 && len(wo.inputObservers) == 0 && len(wo.releaseLeaves) == 0 {
+			if len(wo.byType) == 0 && len(wo.inputObservers) == 0 && len(wo.pressObservers) == 0 && len(wo.releaseLeaves) == 0 {
+				cleanup = wo.cleanup
+				delete(windows, wp)
+			}
+		}
+		windowsMu.Unlock()
+		cleanup.Stop()
+	})
+}
+
+// ObservePress chains an OnPress listener on el without overwriting earlier
+// listeners registered through ObservePress or mount click guards.
+func ObservePress(el ui.Element, fn func(bool)) {
+	observePress(ui.Current(), el, fn)
+}
+
+func observePress(c *ui.Context, el ui.Element, fn func(bool)) {
+	if c == nil || !el.Valid() || fn == nil {
+		return
+	}
+	wp := weak.Make(c)
+	windowsMu.Lock()
+	wo := getOrCreateWindowOwnersLocked(c, wp)
+	if wo.pressObservers == nil {
+		wo.pressObservers = make(map[ui.Element]*pressObserverChain)
+	}
+	ch := wo.pressObservers[el]
+	first := ch == nil
+	if first {
+		ch = &pressObserverChain{}
+		wo.pressObservers[el] = ch
+	}
+	ch.nextID++
+	id := ch.nextID
+	ch.entries = append(ch.entries, pressObserverEntry{id: id, fn: fn})
+	windowsMu.Unlock()
+
+	if first {
+		el.OnPress(func(down bool) { ch.dispatch(down) })
+	}
+	ui.OnCleanup(func() {
+		var cleanup runtime.Cleanup
+		windowsMu.Lock()
+		if wo := windows[wp]; wo != nil {
+			if cur := wo.pressObservers[el]; cur == ch {
+				for i, entry := range ch.entries {
+					if entry.id == id {
+						ch.entries = append(ch.entries[:i], ch.entries[i+1:]...)
+						break
+					}
+				}
+				if len(ch.entries) == 0 {
+					delete(wo.pressObservers, el)
+				}
+			}
+			if len(wo.byType) == 0 && len(wo.inputObservers) == 0 && len(wo.pressObservers) == 0 && len(wo.releaseLeaves) == 0 {
 				cleanup = wo.cleanup
 				delete(windows, wp)
 			}
@@ -216,7 +297,7 @@ func pruneEmptyOwnersRaw(wp weak.Pointer[ui.Context], typ reflect.Type, active m
 		if cur := wo.byType[typ]; cur != nil && len(cur) == 0 {
 			delete(wo.byType, typ)
 		}
-		if len(wo.byType) == 0 && len(wo.inputObservers) == 0 && len(wo.releaseLeaves) == 0 {
+		if len(wo.byType) == 0 && len(wo.inputObservers) == 0 && len(wo.pressObservers) == 0 && len(wo.releaseLeaves) == 0 {
 			cleanup = wo.cleanup
 			delete(windows, wp)
 		}

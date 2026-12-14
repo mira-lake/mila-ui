@@ -17,7 +17,7 @@ Packages covered include `ui/list`, `ui/reorderlist`, `ui/table`, `ui/treetable`
 | Key-value object metadata | `descriptions.Descriptions` + `PathValue` (`Descriptions-01`..`09`) | `Compact`, `Bordered`, `Vertical`, `MinColumnWidth` |
 | Counts, dots, online presence | `badge.Badge` / `BadgeBox` / `PresenceAvatar` (`Badge-01`..`06`) | Wrap with `badge.WithCutoutColor` on tinted cards |
 | Status/category/removable pills | `tag.Tag` / `LinkTag` / `CheckableTag` (`Tag-01`..`07`) | `OnClose` shows remove button; host owns slice |
-| Capacity, usage & reading rows | `meter.CapacityBar` / `CapacityReading` / `ReadingRow` / `UsageMeter` (`UsageMeter-01`..`06`, `CapacityBar-01`..`02`, `ReadingRow-01`..`04`) | `Unknown: true` renders empty track distinct from `0` |
+| Capacity, usage & reading rows | `meter.CapacityBar` / `CapacityReading` / `ReadingRow` / `UsageMeter` (`UsageMeter-01`..`06`, `CapacityBar-01`..`02`, `ReadingRow-01`..`04`) | `Unknown: prop.True` renders empty track distinct from `0` |
 | Time-series, distributions & 3D telemetry | `chart.Sparkline` / `LineChart` / `AreaChart` / `BarChart` / `PieChart`, `gauge.Gauge`, `heatmap.ActivityHeatmap`, `terrain.ActivityTerrain` | Host supplies snapshots; `BarChart` supports segmented stacks, shares & external highlight; zero background sampling |
 | Duration & event timestamps | `timer.Timer`, `timer.Controls`, `timer.RelativeTime` (`Timer-01`..`07`, `RelativeTime-01`..`02`) | Host supplies `Now` and owns clock ticks |
 | Loading states | `spinner.Spinner`, `progressring.Ring`, `skeleton.Group` (`Spinner-01`, `ProgressRing-01`, `Skeleton-01`..`08`) | Indeterminate orbit vs discrete steps vs layout shell |
@@ -71,11 +71,11 @@ treetable.TreeTable(w.treeState, cols, w.renderCell, treetable.Options{
 
 ```go
 // Share LabelWidth & ValueWidth across independent ReadingRow widgets:
-meter.ReadingRow(meter.ReadingRowOptions{
-    Label:      "Cache",
-    ValueText:  "64 / 100 MB",
+meter.ReadingRow(64, 100, meter.ReadingRowOptions{
+    Label:      prop.Str("Cache"),
+    ValueText:  prop.Str("64 / 100 MB"),
     LabelWidth: 96, ValueWidth: 104,
-    Bar:        meter.CapacityBarOptions{Value: 64, Capacity: 100, Text: "64%"},
+    Bar:        meter.CapacityBarOptions{Text: prop.Str("64%")},
 })
 
 // Use a live cutout color and unread count on a tinted card.
@@ -100,5 +100,5 @@ badge.WithCutoutColor(func() s.Color { return tokens.Get().Surface.Base }, func(
 - **Never put interactive controls inside `skeleton.Group`**: `skeleton.Group` hides its child accessibility subtree; real buttons or inputs inside it become unreachable to assistive tech.
 - **Never use `Spinner` for measurable progress**: Switch to `progressring.Ring` or `meter.CapacityBar` whenever total/completed counts exist.
 - Keep tree state and selection with the owner. Closing the tree state releases its pending work.
-- **Never render missing meter data as `0`**: Set `Unknown: true` on `CapacityBarOptions`, `UsageMeterOptions`, and `gauge.Options` so an unavailable observation is never mistaken for zero usage.
+- **Never render missing meter data as `0`**: Set `Unknown: prop.True` on `CapacityBarOptions`, `UsageMeterOptions`, and `gauge.Options` so an unavailable observation is never mistaken for zero usage.
 - **Never read clocks inside `timer.RelativeTime` builds**: Always pass an explicit `Now` from the host and schedule periodic refreshes externally if needed.

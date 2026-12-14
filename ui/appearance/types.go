@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -56,32 +57,19 @@ func (st *ThemePickerState) init() {
 	}
 }
 
-// ThemePickerOptions configures the mode, preset and workbench tiers.
-// A non-nil Func overrides the corresponding static option. ValueFunc and
-// StateFunc select the active source and state by identity. Return stable
-// reader pointers (signals or memos) until changing sources.
+// ThemePickerOptions configures the mode, preset, and workbench tiers.
+// Disable the picker by chaining Element.Disabled on the returned element or
+// an ancestor container, and configure reduced motion via
+// theme.WithReducedMotion or motion.Adopt.
 type ThemePickerOptions struct {
-	ValueFunc          func() ui.Reader[theme.AppearanceOptions]
-	StateFunc          func() *ThemePickerState
-	Label              string
-	LabelFunc          func() string
-	PresetLabel        string
-	PresetLabelFunc    func() string
-	HidePreview        bool
-	HidePreviewFunc    func() bool
-	AvailableWidth     float32
-	AvailableWidthFunc func() float32
-	CodeStyle          codeblock.CodeStyle
-	CodeStyleFunc      func() codeblock.CodeStyle
-	ReadingWidth       ReadingWidth
-	ReadingWidthFunc   func() ReadingWidth
-	Motion             motion.Policy
-	MotionFunc         func() motion.Policy
-	Disabled           bool
-	DisabledFunc       func() bool
-	ReduceMotion       bool
-	ReduceMotionFunc   func() bool
-	OnChange           func(theme.AppearanceOptions)
+	Label          prop.Text
+	PresetLabel    prop.Text
+	HidePreview    bool
+	AvailableWidth float32
+	CodeStyle      func() codeblock.CodeStyle
+	ReadingWidth   func() ReadingWidth
+	Motion         func() motion.Policy
+	OnChange       func(theme.AppearanceOptions)
 }
 
 // SettingsValue holds the caller-owned committed snapshot rendered by
@@ -158,41 +146,23 @@ func (st *SettingsState) ResetDrafts() {
 	}
 }
 
-// SettingsOptions configures the panel, catalogs and host change callbacks.
-// A non-nil Func overrides the corresponding static option. StateFunc and
-// ValueFunc select the state and source by identity. Return stable reader
-// pointers (signals or memos) until switching sources.
+// SettingsOptions configures the panel, catalogs, and host change callbacks.
+// Disable the panel by chaining Element.Disabled on the returned element or an
+// ancestor container, and configure reduced motion via theme.WithReducedMotion
+// or motion.Adopt.
 type SettingsOptions struct {
-	ValueFunc            func() ui.Reader[SettingsValue]
-	StateFunc            func() *SettingsState
-	Title                string
-	TitleFunc            func() string
-	Description          string
-	DescriptionFunc      func() string
+	Title                prop.Text
+	Description          prop.Text
 	MaxWidth             float32
-	MaxWidthFunc         func() float32
 	ViewportHeight       float32
-	ViewportHeightFunc   func() float32
 	FillHeight           bool
-	FillHeightFunc       func() bool
 	AvailableWidth       float32
-	AvailableWidthFunc   func() float32
 	HidePreview          bool
-	HidePreviewFunc      func() bool
 	HideHeader           bool
-	HideHeaderFunc       func() bool
-	HostUIFont           string
-	HostUIFontFunc       func() string
-	Accents              []AccentChoice
-	AccentsFunc          func() []AccentChoice
-	UIFonts              []FontChoice
-	UIFontsFunc          func() []FontChoice
-	MonoFonts            []FontChoice
-	MonoFontsFunc        func() []FontChoice
-	Disabled             bool
-	DisabledFunc         func() bool
-	ReduceMotion         bool
-	ReduceMotionFunc     func() bool
+	HostUIFont           prop.Text
+	Accents              func() []AccentChoice
+	UIFonts              func() []FontChoice
+	MonoFonts            func() []FontChoice
 	OnThemeChange        func(theme.AppearanceOptions)
 	OnTintPreview        func(theme.Tint)
 	OnTintCommit         func(theme.Tint)
@@ -204,6 +174,24 @@ type SettingsOptions struct {
 	OnResetAll           func()
 }
 
+var presetLabelKeys = map[theme.PresetID]string{
+	theme.PresetPaperSlate:    "appearancePresetPaperSlate",
+	theme.PresetMistSlate:     "appearancePresetMistSlate",
+	theme.PresetPaperInk:      "appearancePresetPaperInk",
+	theme.PresetQuietNoir:     "appearancePresetQuietNoir",
+	theme.PresetGraphiteEmber: "appearancePresetGraphiteEmber",
+	theme.PresetMidnightSlate: "appearancePresetMidnightSlate",
+}
+
+var presetDescriptionKeys = map[theme.PresetID]string{
+	theme.PresetPaperSlate:    "appearancePresetPaperSlateDesc",
+	theme.PresetMistSlate:     "appearancePresetMistSlateDesc",
+	theme.PresetPaperInk:      "appearancePresetPaperInkDesc",
+	theme.PresetQuietNoir:     "appearancePresetQuietNoirDesc",
+	theme.PresetGraphiteEmber: "appearancePresetGraphiteEmberDesc",
+	theme.PresetMidnightSlate: "appearancePresetMidnightSlateDesc",
+}
+
 // PresetLabel returns the localized display name for info in the current window's locale.
 func PresetLabel(info theme.PresetInfo) string {
 	return messages(i18n.ResolveLocale()).presetLabel(info)
@@ -213,25 +201,13 @@ func (m messages) presetLabel(info theme.PresetInfo) string {
 	if info.Mode == theme.AppearanceBlack {
 		return m.text("appearancePresetOLED")
 	}
-	switch info.ID {
-	case theme.PresetPaperSlate:
-		return m.text("appearancePresetPaperSlate")
-	case theme.PresetMistSlate:
-		return m.text("appearancePresetMistSlate")
-	case theme.PresetPaperInk:
-		return m.text("appearancePresetPaperInk")
-	case theme.PresetQuietNoir:
-		return m.text("appearancePresetQuietNoir")
-	case theme.PresetGraphiteEmber:
-		return m.text("appearancePresetGraphiteEmber")
-	case theme.PresetMidnightSlate:
-		return m.text("appearancePresetMidnightSlate")
-	default:
-		if info.Mode == theme.AppearanceDark {
-			return m.text("appearancePresetMoonDark")
-		}
-		return m.text("appearancePresetMoonLight")
+	if key, ok := presetLabelKeys[info.ID]; ok {
+		return m.text(key)
 	}
+	if info.Mode == theme.AppearanceDark {
+		return m.text("appearancePresetMoonDark")
+	}
+	return m.text("appearancePresetMoonLight")
 }
 
 // PresetDescription returns the localized short description for info in the
@@ -244,25 +220,13 @@ func (m messages) presetDescription(info theme.PresetInfo) string {
 	if info.Mode == theme.AppearanceBlack {
 		return m.text("appearancePresetOLEDDesc")
 	}
-	switch info.ID {
-	case theme.PresetPaperSlate:
-		return m.text("appearancePresetPaperSlateDesc")
-	case theme.PresetMistSlate:
-		return m.text("appearancePresetMistSlateDesc")
-	case theme.PresetPaperInk:
-		return m.text("appearancePresetPaperInkDesc")
-	case theme.PresetQuietNoir:
-		return m.text("appearancePresetQuietNoirDesc")
-	case theme.PresetGraphiteEmber:
-		return m.text("appearancePresetGraphiteEmberDesc")
-	case theme.PresetMidnightSlate:
-		return m.text("appearancePresetMidnightSlateDesc")
-	default:
-		if info.Mode == theme.AppearanceDark {
-			return m.text("appearancePresetMoonDarkDesc")
-		}
-		return m.text("appearancePresetMoonLightDesc")
+	if key, ok := presetDescriptionKeys[info.ID]; ok {
+		return m.text(key)
 	}
+	if info.Mode == theme.AppearanceDark {
+		return m.text("appearancePresetMoonDarkDesc")
+	}
+	return m.text("appearancePresetMoonLightDesc")
 }
 
 // DefaultAccents returns the six curated accent choices with localized display

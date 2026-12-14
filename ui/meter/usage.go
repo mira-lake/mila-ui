@@ -5,77 +5,43 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// ContextUsageOptions supplies optional budget and disclosure presentation.
-// Buffer reserves capacity; it is never added to observed Used. Nil omits it;
-// a non-nil unknown amount remains unknown. Expanded belongs to the original
-// object/window; nil keeps the details visible. Reactive *Func overrides take
-// precedence over their static counterparts and never fall back to static
-// values when returning nil.
-type ContextUsageOptions struct {
-	Expanded         *ui.Signal[bool]
-	ExpandedFunc     func() *ui.Signal[bool]
-	Buffer           *ContextAmount
-	BufferFunc       func() *ContextAmount
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-}
-
-// ContextUsage preserves the simple panel entry. Use ContextUsagePanel to also
-// supply reserved capacity. A nil expanded keeps details visible; a non-nil
-// signal belongs to the original object/window.
-func ContextUsage[V ContextSnapshotSource](v V, expanded *ui.Signal[bool]) ui.Element {
-	read, dynamic := snapshotSource(v)
-	return mountContextUsagePanel(read, dynamic, ContextUsageOptions{Expanded: expanded})
-}
-
-// ContextUsagePanel builds a compact capacity panel with aligned category,
-// amount and window-share columns and optional reserve. Its independently
-// interactive summary strip stays visible while details fold. Data and updates
-// belong to the caller. Inspection and disclosure perform no I/O, model
-// request, compression or file read.
-func ContextUsagePanel[V ContextSnapshotSource](v V, o ContextUsageOptions) ui.Element {
-	readSnap, snapDyn := snapshotSource(v)
-	return mountContextUsagePanel(readSnap, snapDyn, o)
-}
-
-func mountContextUsagePanel(readSnap func() ContextSnapshot, snapDyn bool, o ContextUsageOptions) ui.Element {
+// ContextUsage builds a compact capacity panel with aligned category, amount
+// and window-share columns and optional reserve from ContextSnapshot.Buffer.
+// Its independently interactive summary strip stays visible while details fold.
+// A nil expanded signal keeps details visible; a non-nil signal belongs to the
+// original object/window. Data and updates belong to the caller. Inspection
+// and disclosure perform no I/O, model request, compression or file read.
+// Disable the panel with native Element.Disabled on the returned element or an
+// ancestor container, and configure reduced motion via theme.WithReducedMotion
+// or motion.Adopt.
+func ContextUsage(read func() ContextSnapshot, expanded *ui.Signal[bool]) ui.Element {
 	c := ui.Current()
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	readBuffer, _ := readers.Pointer(o.Buffer, o.BufferFunc)
-	readOwnDisabled, disOptDyn := readers.Option(o.Disabled, o.DisabledFunc)
-	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
+	readSnap := snapshotReader(read)
 
 	panel := ui.Column().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
 		s.Gap(theme.SpaceInline),
 	)
-	bindAccess(panel, readOwnDisabled, disOptDyn, o.Disabled)
-
-	probe := observeMotion(panel)
-	tokens := probe.Tokens()
-	availability := probe.availability(panel, readOwnDisabled, reduced)
-
+	tokens := paintutil.ObserveTheme(panel)
+	avail := observeAvailability(panel)
 	ic := newInspectionController()
 
 	planMemo := ui.NewMemoFunc(func() *contextUsagePlanResult {
-		snapshot := computeContextUsagePlan(c, *tokens.Get(), readSnap(), readBuffer(), "", "usageContextMismatch", "usageContextOver")
+		snapshot := computeContextUsagePlan(c, *tokens.Get(), *readSnap(), "", "usageContextMismatch", "usageContextOver")
 		return &snapshot
 	}, nil)
 
-	activeIdxMemo := ic.follow(&alive, func() []metercore.TrackItem { return planMemo.Get().plan.Items }, availability.disabled)
+	activeIdxMemo := ic.follow(&alive, func() []metercore.TrackItem { return planMemo.Get().plan.Items }, avail.disabled)
 
 	trackDataMemo := ui.NewMemoFunc(func() *usageTrackData {
 		res := planMemo.Get()
@@ -100,24 +66,20 @@ func mountContextUsagePanel(readSnap func() ContextSnapshot, snapDyn bool, o Con
 
 	// Escape clears pinned inspection first, letting enclosing ExpandableCard handle
 	// Escape when nothing is pinned.
-	panel.OnKey(ic.escape(availability.unavailable))
-
-	var localReduced ui.Reader[bool]
-	if o.ReduceMotion || o.ReduceMotionFunc != nil {
-		localReduced = reduced
-	}
+	panel.OnKey(ic.escape(avail.inputUnavailable))
 
 	cardOpts := card.ExpandableCardOptions{
-		Title:         func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "usageContext", nil) },
+		Title:         i18n.Live(c, "usageContext"),
 		Icon:          icons.CircleDot(),
 		OverviewStyle: card.OverviewStrip,
 		Overview: func() {
-			mountContextUsageSummary(c, &alive, probe, readSnap, snapDyn, tokens, availability.instant.Get, localReduced)
+			mountContextUsageSummary(c, readSnap, tokens)
 
-			estCaption := readers.Memo(func() [2]string {
+			type estPair struct{ label, value string }
+			estCaption := ui.NewMemo(func() estPair {
 				snap := readSnap()
 				if !snap.CategoriesEstimated {
-					return [2]string{}
+					return estPair{}
 				}
 				loc := i18n.ResolveLocaleIn(c)
 				res := planMemo.Get()
@@ -130,7 +92,7 @@ func mountContextUsagePanel(readSnap func() ContextSnapshot, snapDyn bool, o Con
 					share := metercore.FormatContextPercent(metercore.Amount{Known: true, Amount: res.plan.Used}, toCoreAmount(snap.Window))
 					val = i18n.TextFor(loc, "usageReadableWindowShare", map[string]any{"percent": share})
 				}
-				return [2]string{lbl, val}
+				return estPair{label: lbl, value: val}
 			})
 			ui.Row().Style(
 				s.Width(s.Fill),
@@ -138,13 +100,13 @@ func mountContextUsagePanel(readSnap func() ContextSnapshot, snapDyn bool, o Con
 				s.Gap(theme.SpaceInline),
 				s.Align(s.Center),
 			).Hidden(func() bool { return !readSnap().CategoriesEstimated }).Children(func() {
-				ui.Text(func() string { return estCaption.Get()[0] }).Style(
+				ui.Text(func() string { return estCaption.Get().label }).Style(
 					s.Grow(1),
 					s.MinWidth(0),
 					s.SingleLine(true),
 					paintutil.Caption(tokens),
 				)
-				ui.Text(func() string { return estCaption.Get()[1] }).Style(
+				ui.Text(func() string { return estCaption.Get().value }).Style(
 					s.MinWidth(0),
 					s.Shrink(1),
 					s.SingleLine(true),
@@ -155,11 +117,10 @@ func mountContextUsagePanel(readSnap func() ContextSnapshot, snapDyn bool, o Con
 			})
 
 			ui.Show(func() bool { return planMemo.Get().plan.Known }, func() {
-				track := mountUsageTrack(c, &alive, trackDataMemo, ic, activeIdxMemo, tokens, availability.disabled, availability.unavailable, availability.instant, usageTrackConfig{
+				track := mountUsageTrack(c, &alive, trackDataMemo, ic, activeIdxMemo, tokens, avail, usageTrackConfig{
 					height:  theme.CapacityTrackCompactHeight,
 					gap:     1,
 					dimFade: .45,
-					probe:   probe,
 				})
 				track.Style(s.Dynamic(func() s.Attr {
 					if !readSnap().CategoriesEstimated {
@@ -172,79 +133,56 @@ func mountContextUsagePanel(readSnap func() ContextSnapshot, snapDyn bool, o Con
 					)
 				}))
 			}, func() {
-				capacityTrack(func() float32 { return theme.CapacityTrackCompactHeight }, tokens).Style(
-					s.Background(func() s.Color { return meterEmptyTrackColor(*tokens.Get(), false) }),
-				).Label(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "usageUnknown", nil) })
+				capacityTrack(theme.CapacityTrackCompactHeight, tokens, func() s.Color {
+					return meterEmptyTrackColor(*tokens.Get(), false)
+				}).Label(i18n.Live(c, "usageUnknown"))
 			})
 
 			mountContextUsageNotices(func() contextUsageNotices { return planMemo.Get().notices }, tokens)
 		},
 	}
-	legend := usageLegendView{probe, ic, activeIdxMemo, tokens, availability.unavailable, availability.instant}
+
+	legend := usageLegendView{ic: ic, active: activeIdxMemo, tokens: tokens, avail: avail}
 	panel.Children(func() {
-		inner := ui.Column().Style(
-			s.Width(s.Fill),
-			s.MinWidth(0),
-			s.Gap(theme.SpaceInline),
-		)
-		bindDisabled(inner, readOwnDisabled, disOptDyn, o.Disabled)
+		card.ExpandableCard(expanded, cardOpts, func() {
+			legend.mount(panelLegend, func() legendRows {
+				res := planMemo.Get()
+				return contextLegendRows(res.plan.Rows, res.rowCols, false)
+			})
 
-		mountCard := func(exp *ui.Signal[bool]) {
-			card.ExpandableCard(exp, cardOpts, func() {
-				legend.mount(panelLegend, func() legendRows {
-					res := planMemo.Get()
-					return contextLegendRows(res.plan.Rows, res.rowCols, false)
-				})
-
-				ui.Show(func() bool {
-					snap := readSnap()
-					return snap.CategoriesEstimated && (snap.Remaining.Known || readBuffer() != nil)
-				}, func() {
-					ui.Column().Style(
-						s.Width(s.Fill),
-						s.MinWidth(0),
-						s.Gap(theme.SpaceMicro),
-						s.Padding(theme.SpaceInline, 0, 0),
-					).Children(func() {
-						ui.Text(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "usageObservedBudget", nil) }).Style(
-							paintutil.Caption(tokens),
-						)
-						legend.mount(panelLegend, func() legendRows {
-							snap := readSnap()
-							loc := i18n.ResolveLocaleIn(c)
-							rows := metercore.AppendContextBudgetRows(nil, toCoreAmount(snap.Remaining), toCoreAmount(snap.Window), toCoreAmountPtr(readBuffer()), metercore.ContextUsageLabels{
-								Free:    i18n.TextFor(loc, "usageFree", nil),
-								Reserve: i18n.TextFor(loc, "usageBuffer", nil),
-							})
-							return contextLegendRows(rows, resolveContextRowColors(nil, *tokens.Get(), snap.Categories, rows), false)
+			ui.Show(func() bool {
+				snap := readSnap()
+				return snap.CategoriesEstimated && (snap.Remaining.Known || snap.Buffer != nil)
+			}, func() {
+				ui.Column().Style(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.Gap(theme.SpaceMicro),
+					s.Padding(theme.SpaceInline, 0, 0),
+				).Children(func() {
+					ui.Text(i18n.Live(c, "usageObservedBudget")).Style(
+						paintutil.Caption(tokens),
+					)
+					legend.mount(panelLegend, func() legendRows {
+						snap := readSnap()
+						loc := i18n.ResolveLocaleIn(c)
+						rows := metercore.AppendContextBudgetRows(nil, toCoreAmount(snap.Remaining), toCoreAmount(snap.Window), toCoreAmountPtr(snap.Buffer), metercore.ContextUsageLabels{
+							Free:    i18n.TextFor(loc, "usageFree", nil),
+							Reserve: i18n.TextFor(loc, "usageBuffer", nil),
 						})
+						return contextLegendRows(rows, resolveContextRowColors(nil, *tokens.Get(), snap.Categories, rows), false)
 					})
 				})
 			})
-		}
-
-		inner.Children(func() {
-			renderCard := func() {
-				if o.ExpandedFunc != nil {
-					ui.DynamicOn(o.ExpandedFunc, mountCard)
-				} else {
-					mountCard(o.Expanded)
-				}
-			}
-			if localReduced != nil {
-				theme.WithReducedMotion(localReduced, renderCard).Style(s.Width(s.Fill), s.MinWidth(0))
-			} else {
-				renderCard()
-			}
-
-			metaMemo := ui.NewMemo(func() string {
-				snap := readSnap()
-				return metercore.JoinNonEmpty(" · ", snap.Scope, snap.Basis, snap.At, snap.SourceLabel, snap.Detail)
-			})
-			ui.Text(metaMemo.Get).Style(
-				paintutil.Caption(tokens),
-			).Selectable().Hidden(func() bool { return metaMemo.Get() == "" })
 		})
+
+		metaMemo := ui.NewMemo(func() string {
+			snap := readSnap()
+			return metercore.JoinNonEmpty(" · ", snap.Scope, snap.Basis, snap.At, snap.SourceLabel, snap.Detail)
+		})
+		ui.Text(metaMemo.Get).Style(
+			paintutil.Caption(tokens),
+		).Selectable().Hidden(func() bool { return metaMemo.Get() == "" })
 	})
 
 	return panel
@@ -267,10 +205,10 @@ func mountContextUsageEstimateCaption(c *ui.Context, tokens ui.Reader[*theme.Tok
 		s.Wrap(true),
 		s.Gap(theme.SpaceInline),
 	).Children(func() {
-		ui.Text(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "usageReadableComposition", nil) }).Style(
+		ui.Text(i18n.Live(c, "usageReadableComposition")).Style(
 			paintutil.Caption(tokens),
 		)
-		ui.Text(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "usageWindowShare", nil) }).Style(
+		ui.Text(i18n.Live(c, "usageWindowShare")).Style(
 			s.Grow(1),
 			s.MinWidth(0),
 			s.TextAlign(s.End),
@@ -279,12 +217,7 @@ func mountContextUsageEstimateCaption(c *ui.Context, tokens ui.Reader[*theme.Tok
 	})
 }
 
-func mountContextUsageSummary(c *ui.Context, alive *bool, probe *motionHost, readSnap func() ContextSnapshot, snapDyn bool, tokens ui.Reader[*theme.Tokens], reduceFunc func() bool, localReduced ui.Reader[bool]) {
-	reading := newPercentReading(c, readSnap)
-	if snapDyn {
-		watchMetricRoll(probe, alive, reading.text, reading.value, reduceFunc)
-	}
-
+func mountContextUsageSummary(c *ui.Context, readSnap func() *ContextSnapshot, tokens ui.Reader[*theme.Tokens]) {
 	ui.Row().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
@@ -292,12 +225,12 @@ func mountContextUsageSummary(c *ui.Context, alive *bool, probe *motionHost, rea
 		s.Gap(theme.SpaceInline),
 		s.Align(s.Center),
 	).Children(func() {
-		reading.build(tokens, localReduced).Style(
+		buildContextPercent(c, readSnap, tokens).Style(
 			s.NoShrink(true),
 			s.FontWeight(s.Semibold),
 			s.FontSize(func() float32 { return tokens.Get().Typography.Section }),
 		)
-		ui.Text(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "usageUsed", nil) }).Style(
+		ui.Text(i18n.Live(c, "usageUsed")).Style(
 			paintutil.Caption(tokens),
 		)
 		ui.Text(func() string {

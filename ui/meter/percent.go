@@ -8,8 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -62,52 +61,35 @@ func contextPercentText(c *ui.Context, v ContextSnapshot, ratio float64, known b
 // those same observations, otherwise it uses one decimal place. Unknown is a
 // neutral dash and overflow remains above 100%. FontSize and FontWeight can be
 // adjusted on the returned native element to express local visual hierarchy.
-func ContextPercent[V ContextSnapshotSource](v V) ui.Element {
-	read, dynamic := snapshotSource(v)
-	return mountContextPercent(read, dynamic, motion.Reduced(false))
-}
-
-func mountContextPercent(readSnap func() ContextSnapshot, snapDyn bool, reduced ui.Reader[bool]) ui.Element {
+func ContextPercent(read func() ContextSnapshot) ui.Element {
 	c := ui.Current()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
+	readSnap := snapshotReader(read)
 
 	root := ui.Box().Style(
 		s.FontWeight(s.Medium),
 	)
-	probe := observeMotion(root)
-	tokens := probe.Tokens()
-	inView := root.InView(ui.InViewOptions{})
-
+	tokens := paintutil.ObserveTheme(root)
 	reading := newPercentReading(c, readSnap)
 
-	reduceFn := func() bool {
-		red := reduced.Get()
-		dis := probe.disabled()
-		wh := winHidden.Get()
-		wa := winActive.Get()
-		iv := inView.Get()
-		return red || dis || wh || !wa || !iv
-	}
-
-	if snapDyn {
-		watchMetricRoll(probe, &alive, reading.text, reading.value, reduceFn)
-	}
-
-	root.Style(s.Dynamic(func() s.Attr {
-		tok := tokens.Get()
-		rk := reading.Get()
-		return s.Of(
-			s.FontSize(tok.Typography.Body),
-			s.TextColor(contextPercentTone(*tok, rk.ratio, rk.known).Text),
-		)
-	}))
+	root.Style(
+		paintutil.BodySize(tokens),
+		s.TextColor(func() s.Color {
+			rk := reading.Get()
+			return contextPercentTone(*tokens.Get(), rk.ratio, rk.known).Text
+		}),
+	)
 
 	root.Children(func() {
-		metricText(reading.text, reading.value, nil)
+		metricText(
+			func() string { return reading.Get().text },
+			func() float64 {
+				r := reading.Get()
+				if !r.known {
+					return math.NaN()
+				}
+				return r.ratio
+			},
+		)
 	})
 
 	return root
@@ -119,47 +101,35 @@ type percentReading struct {
 	text  string
 }
 
-type percentMemo struct {
-	ui.Reader[percentReading]
-}
-
-func newPercentReading(c *ui.Context, readSnap func() ContextSnapshot) percentMemo {
-	return percentMemo{readers.Memo(func() percentReading {
+func newPercentReading(c *ui.Context, readSnap func() *ContextSnapshot) *ui.Memo[percentReading] {
+	return ui.NewMemo(func() percentReading {
 		snap := readSnap()
-		r, known := contextPercentRatio(snap)
-		return percentReading{r, known, contextPercentText(c, snap, r, known)}
-	})}
-}
-
-func (m percentMemo) text() string { return m.Get().text }
-
-func (m percentMemo) value() float64 {
-	r := m.Get()
-	if !r.known {
-		return math.NaN()
-	}
-	return r.ratio
+		r, known := contextPercentRatio(*snap)
+		return percentReading{ratio: r, known: known, text: contextPercentText(c, *snap, r, known)}
+	})
 }
 
 func buildContextPercent(
 	c *ui.Context,
-	readSnap func() ContextSnapshot,
+	readSnap func() *ContextSnapshot,
 	tokens ui.Reader[*theme.Tokens],
-	reduced ui.Reader[bool],
 ) ui.Element {
-	return newPercentReading(c, readSnap).build(tokens, reduced)
-}
-
-func (reading percentMemo) build(tokens ui.Reader[*theme.Tokens], reduced ui.Reader[bool]) ui.Element {
-	return metricText(reading.text, reading.value, reduced).Style(
+	reading := newPercentReading(c, readSnap)
+	return metricText(
+		func() string { return reading.Get().text },
+		func() float64 {
+			r := reading.Get()
+			if !r.known {
+				return math.NaN()
+			}
+			return r.ratio
+		},
+	).Style(
 		s.FontWeight(s.Medium),
-		s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
+		paintutil.BodySize(tokens),
+		s.TextColor(func() s.Color {
 			rk := reading.Get()
-			return s.Of(
-				s.FontSize(tok.Typography.Body),
-				s.TextColor(contextPercentTone(*tok, rk.ratio, rk.known).Text),
-			)
+			return contextPercentTone(*tokens.Get(), rk.ratio, rk.known).Text
 		}),
 	)
 }

@@ -20,21 +20,26 @@ func TestContextUsageReservationRoundingAtWindow(t *testing.T) {
 			name = "shared-window-budget"
 		}
 		t.Run(name, func(t *testing.T) {
+			initBuf := meterui.ContextAmount{Known: true, Amount: .2, Text: "0.2"}
 			v := meterui.ContextSnapshot{
 				Used:      meterui.ContextAmount{Known: true, Amount: .1, Text: "0.1"},
 				Window:    meterui.ContextAmount{Known: true, Amount: .3, Text: "0.3"},
 				Remaining: meterui.ContextAmount{Known: true},
+				Buffer:    &initBuf,
 			}
-			buf := ui.NewSignal(meterui.ContextAmount{Known: true, Amount: .2, Text: "0.2"})
+			buf := ui.NewSignal(initBuf)
+			st := meterui.NewContextCapacityState(v)
+			readSnap := func() meterui.ContextSnapshot {
+				snap := v
+				b := buf.Get()
+				snap.Buffer = &b
+				return snap
+			}
 			h := testkit.New(t, func() {
-				o := meterui.ContextUsageOptions{BufferFunc: func() *meterui.ContextAmount {
-					b := buf.Get()
-					return &b
-				}}
 				if advanced {
-					meterui.ContextWindow(v, meterui.ContextWindowOptions{Usage: o})
+					meterui.ContextWindow(st, meterui.ContextWindowOptions{})
 				} else {
-					meterui.ContextUsagePanel(v, o)
+					meterui.ContextUsage(readSnap, nil)
 				}
 			}, testkit.WithSize(360, 600), testkit.WithMode(theme.AppearanceLight))
 			tt := h.Tester
@@ -44,7 +49,12 @@ func TestContextUsageReservationRoundingAtWindow(t *testing.T) {
 			if _, ok := tt.AccessByRole(ui.RoleToggleButton, "预留缓冲, 0.2, 66.7%"); !ok && !advanced {
 				t.Fatal("known reservation was omitted from native inspection")
 			}
-			buf.Set(meterui.ContextAmount{Known: true, Amount: .21, Text: "0.21"})
+			nextBuf := meterui.ContextAmount{Known: true, Amount: .21, Text: "0.21"}
+			if advanced {
+				updateState(t, st, func(s *meterui.ContextSnapshot) { s.Buffer = &nextBuf })
+			} else {
+				buf.Set(nextBuf)
+			}
 			tt.Frame()
 			if !tt.HasText("留白不代表实际余量") {
 				t.Fatal("a genuinely overcommitted reservation was accepted")
@@ -59,13 +69,11 @@ func TestUsageMeterNativeFocusFollowsCurrentCategory(t *testing.T) {
 		segs []meterui.UsageSegment
 	}
 	base := usageMotionOptions()
-	st := ui.NewSignalFunc(usageState{used: base.Used, segs: slices.Clone(base.Segments)}, nil)
-	base.UsedFunc = func() float64 { return st.Get().used }
-	base.Segments = nil
-	base.SegmentsFunc = func() []meterui.UsageSegment { return st.Get().segs }
+	st := ui.NewSignalFunc(usageState{used: 6.0, segs: usageMotionSegments()}, nil)
+	base.Segments = func() []meterui.UsageSegment { return st.Get().segs }
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(400)).Children(func() {
-			meterui.UsageMeter(base)
+			meterui.UsageMeter(func() float64 { return st.Get().used }, 10.0, base)
 			ui.Button("Outside")
 		})
 	}, testkit.WithSize(500, 500), testkit.WithMode(theme.AppearanceLight))
@@ -105,8 +113,9 @@ func TestContextUsageIndependentInvalidAmounts(t *testing.T) {
 		v.Remaining.Amount = amount
 		v.Remaining.Text = "stale remainder"
 		buffer := meterui.ContextAmount{Known: true, Amount: amount, Text: "stale reservation"}
+		v.Buffer = &buffer
 		h := testkit.New(t, func() {
-			meterui.ContextUsagePanel(v, meterui.ContextUsageOptions{Buffer: &buffer})
+			meterui.ContextUsage(snapConst(v), nil)
 		}, testkit.WithSize(360, 600), testkit.WithMode(theme.AppearanceLight))
 		tt := h.Tester
 		if !tt.HasText("分类与总量未对齐") || !tt.HasText("留白不代表实际余量") || !tt.HasText("60 / 100") || !tt.HasText("20") {
@@ -123,14 +132,12 @@ func TestContextUsageIndependentInvalidAmounts(t *testing.T) {
 func TestUsageMeterCompactOverageAndOverflowingSegments(t *testing.T) {
 	base := usageMotionOptions()
 	base.Compact = true
-	base.Used = 12
-	initSegs := slices.Clone(base.Segments)
+	initSegs := usageMotionSegments()
 	initSegs[0].Value, initSegs[1].Value = 8, 4
 	segs := ui.NewSignalFunc(initSegs, nil)
-	base.Segments = nil
-	base.SegmentsFunc = segs.Get
+	base.Segments = segs.Get
 	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(400)).Children(func() { meterui.UsageMeter(base) })
+		ui.Column().Style(s.Width(400)).Children(func() { meterui.UsageMeter(12.0, 10.0, base) })
 	}, testkit.WithSize(500, 400), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
 	node, ok := tt.AccessByRole(ui.RoleMeter, "Storage · 120.0% · 超出额度 2.0 GB · 竖线为额度上限")
@@ -171,11 +178,14 @@ func TestContextUsagePreservesIndependentFormattingAndZero(t *testing.T) {
 	initSnap.Categories[0].Percent = "40%"
 	v := ui.NewSignalFunc(initSnap, nil)
 	buf := ui.NewSignal(meterui.ContextAmount{Known: true, Amount: 10, Text: "ten", Quality: "≤"})
+	readSnap := func() meterui.ContextSnapshot {
+		snap := v.Get()
+		b := buf.Get()
+		snap.Buffer = &b
+		return snap
+	}
 	h := testkit.New(t, func() {
-		meterui.ContextUsagePanel(v, meterui.ContextUsageOptions{BufferFunc: func() *meterui.ContextAmount {
-			b := buf.Get()
-			return &b
-		}})
+		meterui.ContextUsage(readSnap, nil)
 	}, testkit.WithSize(360, 600), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
 	for _, text := range []string{"≈ 60 / ≤ 100", "≈ forty", "40%", "≤ ten"} {
@@ -223,11 +233,11 @@ func BenchmarkContextUsagePresentation(b *testing.B) {
 		b.Run(name, func(b *testing.B) {
 			v := contextPanelSnapshot()
 			buffer := meterui.ContextAmount{Known: true, Amount: 10}
+			v.Buffer = &buffer
 			expSig := ui.NewSignal(expanded)
-			o := meterui.ContextUsageOptions{Expanded: expSig, Buffer: &buffer}
 			tt := ui.NewTester(func() {
 				theme.Adopt(ui.NewSignal(theme.AppearanceLight))
-				ui.Column().Style(s.Width(360)).Children(func() { meterui.ContextUsagePanel(v, o) })
+				ui.Column().Style(s.Width(360)).Children(func() { meterui.ContextUsage(snapConst(v), expSig) })
 			}, 500, 600)
 			tt.Advance(time.Second)
 			b.ReportAllocs()
@@ -244,7 +254,7 @@ func BenchmarkUsageMeterCompactRebuild(b *testing.B) {
 	o.Compact = true
 	tt := ui.NewTester(func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
-		ui.Column().Style(s.Width(400)).Children(func() { meterui.UsageMeter(o) })
+		ui.Column().Style(s.Width(400)).Children(func() { meterui.UsageMeter(6.0, 10.0, o) })
 	}, 500, 400)
 	tt.Advance(time.Second)
 	b.ReportAllocs()

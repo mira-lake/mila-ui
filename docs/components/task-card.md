@@ -9,6 +9,7 @@ conversation. `TaskCard-01` starts at the coordinator's sent messages;
 ```go
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/taskcard"
 )
 ```
@@ -18,13 +19,13 @@ import (
 reading := taskcard.NewState()
 observation := ui.NewSignal(snapshot)
 taskcard.Card(reading, taskcard.Options{
-	Attempt:         attempt,
-	ObservationFunc: observation.Get,
-	Side:            taskcard.Sent,
-	ToolName:        "Dispatch task",
+	Attempt:     attempt,
+	Observation: observation.Get,
+	Side:        taskcard.Sent,
+	ToolName:    prop.Str("Dispatch task"),
 	Actions: taskcard.Actions{
-		Session:  "Open conversation",
-		Details:  "Dispatch details",
+		Session:  prop.Str("Open conversation"),
+		Details:  prop.Str("Dispatch details"),
 		OnIntent: adoptIntent,
 	},
 })
@@ -123,8 +124,8 @@ capped at 224 DIPs by default. BodyHeight overrides that cap. Model, effort and
 dispatch time are secondary metadata from the original envelope. Copy always
 uses the exact original, including Unicode and newlines, with a native clipboard
 receipt. Content can synchronously compose richer original instructions; it owns
-selection, while copy still uses Instruction. Bind changing content inside the slot or use
-`ContentFunc` to replace the slot.
+selection, while copy still uses Instruction. Bind changing content inside the slot
+or wrap structural replacements in `ui.DynamicOn`.
 
 On the message surface, MaxWidth defaults to a 560-DIP cap. Sent cards use the actual conversation
 column's leading edge. Received cards use its trailing edge and at most 90

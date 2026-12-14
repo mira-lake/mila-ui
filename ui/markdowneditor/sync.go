@@ -61,7 +61,7 @@ func (s *State) loadRichBody(body, snapshotRaw string) {
 	// serializer group adjacent lines by that info, even when a new
 	// untagged block is inserted next to a tagged one.
 	s.richLoaded = false
-	s.doc.IdentifyParagraphs(s.nextParagraphID)
+	s.doc.IdentifyParagraphs(func() string { return s.nextParagraphID() })
 	s.doc.SetText(richtext.ParseMarkdown(body))
 	s.doc.SetSelection(0, 0)
 	t := s.doc.Text()

@@ -3,6 +3,7 @@ package appearance
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	uimount "github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/picker"
@@ -24,20 +25,22 @@ func (p *panel) updateTheme(change func(*theme.AppearanceOptions)) {
 
 func (p *panel) section(key string, count func(SettingsValue) int, reset func(), body func(*settings.Scope)) {
 	settings.Section(settings.SectionOptions{
-		Title: p.label(key + "Title"), Description: p.label(key + "Desc"),
+		Title:         p.label(key + "Title"),
+		Description:   p.label(key + "Desc"),
 		ModifiedCount: func() int { return count(p.value.Get()) },
 		OnReset: func() {
 			if p.enabled() {
 				reset()
 			}
 		},
-	}, body).Disabled(p.disabled)
+	}, body)
 }
 
 func (p *panel) row(key string, modified func(SettingsValue) bool, reset func()) settings.RowOptions {
 	return settings.RowOptions{
-		Title: p.label(key + "Title"), Description: p.label(key + "Desc"),
-		Modified: func() bool { return modified(p.value.Get()) },
+		Title:       p.label(key + "Title"),
+		Description: p.label(key + "Desc"),
+		Modified:    func() bool { return modified(p.value.Get()) },
 		OnReset: func() {
 			if p.enabled() {
 				reset()
@@ -47,33 +50,29 @@ func (p *panel) row(key string, modified func(SettingsValue) bool, reset func())
 }
 
 func (p *panel) disclosure(sc *settings.Scope, open *ui.Signal[bool], key string, summary func() string, modified func(SettingsValue) bool, reset func(), body func(*settings.Scope)) {
-	theme.WithReducedMotion(readers.Func[bool](p.reduced), func() {
-		sc.DisclosureRow(open, settings.DisclosureRowOptions{
-			Title: p.label(key + "Title"), Description: p.label(key + "Desc"),
-			Summary: summary, Modified: func() bool { return modified(p.value.Get()) },
-			OnReset: func() {
-				if p.enabled() {
-					reset()
-				}
-			},
-		}, func() { settings.Nested(body) }).Disabled(p.disabled)
-	}).Style(s.Width(s.Fill), s.MinWidth(0))
+	sc.DisclosureRow(open, settings.DisclosureRowOptions{
+		Title:       p.label(key + "Title"),
+		Description: p.label(key + "Desc"),
+		Summary:     summary,
+		Modified:    func() bool { return modified(p.value.Get()) },
+		OnReset: func() {
+			if p.enabled() {
+				reset()
+			}
+		},
+	}, func() { settings.Nested(body) })
 }
 
-func (p *panel) segments(row settings.RowOptions, disabled func() bool, read func() string, list func() []segmented.SegmentOption, apply func(string)) {
-	if disabled == nil {
-		disabled = p.disabled
-	}
-	v, change := field(read, func(id string) {
-		if p.enabled() && !ui.Untrack(disabled) {
+func (p *panel) segments(row settings.RowOptions, allow func() bool, read func() string, list func() []segmented.SegmentOption, apply func(string)) {
+	v, change := uimount.MirrorString(read, func(id string) {
+		if p.enabled() && (allow == nil || allow()) {
 			apply(id)
 		}
 	})
-	theme.WithReducedMotion(readers.Func[bool](p.reduced), func() {
-		segmented.Segmented(v, list, segmented.Options{
-			Label: row.Title, Size: button.Small,
-			OnChange: func(string) { change() },
-		}).Disabled(disabled)
+	segmented.Segmented(v, list, segmented.Options{
+		Label:    row.Title,
+		Size:     button.Small,
+		OnChange: func(string) { change() },
 	})
 }
 
@@ -81,33 +80,30 @@ func (p *panel) switchRow(sc *settings.Scope, row settings.RowOptions, read func
 	sc.Row(row, func() {
 		src := ui.NewMemo(func() bool { return read(p.value.Get()) })
 		v := ui.NewSignal(src.Peek())
-		ui.Watch(src.Get, func(next, _ bool) { v.Set(next) })
+		readers.WatchBool(src.Get, func(next, _ bool) { v.Set(next) })
 		change := func() {
 			if p.enabled() {
 				apply(v.Peek())
 			}
 			v.Set(src.Peek())
 		}
-		theme.WithReducedMotion(readers.Func[bool](p.reduced), func() {
-			toggle.Switch(v, toggle.SwitchOptions{
-				Label: row.Title,
-			}).Disabled(p.disabled).OnChange(change)
-		})
+		toggle.Switch(v, toggle.SwitchOptions{
+			Label: row.Title,
+		}).OnChange(change)
 	})
 }
 
 func (p *panel) selectField(label func() string, read func() string, choices func() []picker.SelectOption, apply func(string), extra func()) {
 	ui.Column().Style(s.Width(204), s.MaxWidth(s.Percent(100)), s.Gap(6)).Children(func() {
-		v, change := field(read, func(id string) {
+		v, change := uimount.MirrorString(read, func(id string) {
 			if p.enabled() {
 				apply(id)
 			}
 		})
-		theme.WithReducedMotion(readers.Func[bool](p.reduced), func() {
-			picker.Select(v, choices, picker.SelectOptions{
-				Label: label, PopupWidth: 220,
-				OnChange: change,
-			}).Disabled(p.disabled).Style(s.Width(s.Fill), s.MinWidth(0))
+		picker.Select(v, choices, picker.SelectOptions{
+			Label:      label,
+			PopupWidth: 220,
+			OnChange:   change,
 		}).Style(s.Width(s.Fill), s.MinWidth(0))
 		if extra != nil {
 			extra()

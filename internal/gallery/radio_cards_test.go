@@ -113,10 +113,6 @@ func TestRadioCardsGalleryFormsUsageAndIsolation(t *testing.T) {
 		d.Disabled.Set(true)
 		wantDisabled := ".Disabled(true)"
 		wantReduced := "theme.WithReducedMotion(ui.NewSignal(true)"
-		if i == 6 {
-			wantDisabled = "Disabled: true"
-			wantReduced = "ReduceMotion: true"
-		}
 		if !strings.Contains(radioCardCode(i, d, "zh-Hans"), wantDisabled) {
 			t.Fatal("usage did not follow disabled setting")
 		}

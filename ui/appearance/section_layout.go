@@ -161,7 +161,10 @@ func (p *panel) fontRows(sc *settings.Scope) {
 	o := p.opts
 	fonts := func(read func() []FontChoice, defaults func(messages) []FontChoice) *ui.Memo[*[]FontChoice] {
 		return ui.NewMemoFunc(func() *[]FontChoice {
-			list := read()
+			var list []FontChoice
+			if read != nil {
+				list = read()
+			}
 			if len(list) == 0 {
 				list = defaults(p.locale())
 			} else {
@@ -170,16 +173,15 @@ func (p *panel) fontRows(sc *settings.Scope) {
 			return &list
 		}, func(a, b *[]FontChoice) bool { return slices.Equal(*a, *b) })
 	}
-	uiFonts := fonts(readers.Live(o.UIFonts, o.UIFontsFunc), messages.defaultUIFontChoices)
-	monoFonts := fonts(readers.Live(o.MonoFonts, o.MonoFontsFunc), messages.defaultMonoFontChoices)
-	hostFont := readers.Live(o.HostUIFont, o.HostUIFontFunc)
+	uiFonts := fonts(o.UIFonts, messages.defaultUIFontChoices)
+	monoFonts := fonts(o.MonoFonts, messages.defaultMonoFontChoices)
 	setUI := func(fam string) { p.updateTheme(func(t *theme.AppearanceOptions) { t.Typography.UIFont = fam }) }
 	setMono := func(fam string) { p.updateTheme(func(t *theme.AppearanceOptions) { t.Typography.MonoFont = fam }) }
 	uiRow := p.row("appearanceUIFont", func(v SettingsValue) bool { return v.Theme.Typography.UIFont != "" }, func() { setUI("") })
 	sc.Row(uiRow, func() {
 		p.selectField(uiRow.Title, func() string { return matchFontChoiceID(p.value.Get().Theme.Typography.UIFont, *uiFonts.Get()) },
 			func() []picker.SelectOption { return fontPickerOptions(*uiFonts.Get()) },
-			func(id string) { setUI(uiFontFamilyForChoice(id, *uiFonts.Peek(), ui.Untrack(hostFont))) }, nil)
+			func(id string) { setUI(uiFontFamilyForChoice(id, *uiFonts.Peek(), readers.PeekText(o.HostUIFont))) }, nil)
 	})
 	mono := p.row("appearanceMonoFont", func(v SettingsValue) bool { return v.Theme.Typography.MonoFont != "" }, func() { setMono("") })
 	sc.Row(mono, func() {
@@ -212,7 +214,7 @@ func (f *readingFont) sync(shared string) {
 func (p *panel) setReadingFont(stack string) {
 	p.font.shared = stack
 	p.updateTheme(func(t *theme.AppearanceOptions) { t.Typography.ReadingFont = stack })
-	if p.current() && p.value.Peek().Theme.Typography.ReadingFont != stack {
+	if *p.alive && p.value.Peek().Theme.Typography.ReadingFont != stack {
 		p.font.sync(p.value.Peek().Theme.Typography.ReadingFont)
 	}
 }
@@ -235,7 +237,7 @@ func (p *panel) advancedTypography(sc *settings.Scope) {
 	}, func() {
 		p.updateTheme(func(t *theme.AppearanceOptions) { t.Typography.BaseSize = 0; t.Typography.ReadingFont = "" })
 		// A rejected or partial reset can leave the watched font unchanged.
-		if p.current() {
+		if *p.alive {
 			f.sync(p.value.Peek().Theme.Typography.ReadingFont)
 			if f.id.Peek() != "custom" {
 				f.draft.Set("")
@@ -272,8 +274,10 @@ func (p *panel) advancedTypography(sc *settings.Scope) {
 				}, func() {
 					ui.Show(func() bool { return f.id.Get() == "custom" }, func() {
 						input.Input(f.draft, input.Options{
-							Label: p.label("appearanceReadingFontCustom"), Placeholder: prop.Str("Newsreader, Georgia, serif"),
-							Size: button.Small}).Disabled(p.disabled).OnChange(func() {
+							Label:       p.label("appearanceReadingFontCustom"),
+							Placeholder: prop.Str("Newsreader, Georgia, serif"),
+							Size:        button.Small,
+						}).OnChange(func() {
 							if p.enabled() && f.id.Peek() == "custom" {
 								p.setReadingFont(f.draft.Peek())
 							}

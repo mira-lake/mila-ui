@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -23,10 +24,15 @@ import (
 type ContextCompactionPhase uint8
 
 const (
+	// ContextCompactionIdle indicates no active compaction operation.
 	ContextCompactionIdle ContextCompactionPhase = iota
+	// ContextCompactionRunning indicates compaction is actively running.
 	ContextCompactionRunning
+	// ContextCompactionDone indicates compaction completed.
 	ContextCompactionDone
+	// ContextCompactionFailed indicates compaction failed.
 	ContextCompactionFailed
+	// ContextCompactionCancelled indicates compaction was cancelled.
 	ContextCompactionCancelled
 )
 
@@ -51,43 +57,20 @@ type ContextCompaction struct {
 	Detail            string
 }
 
-// ContextWindowOptions configures an advanced context view. Usage shares the
-// basic panel's host-owned disclosure and budget contract.
-// ReserveLabel optionally names Usage.Buffer more precisely; the library does
-// not infer whether it reserves output or automatic compaction. Threshold is an
-// optional fraction in (0,1], not an automatic execution policy. OnCompact is an
-// intent only; the host owns execution, request matching and publishing
-// subsequent snapshots. Model and Reasoning are short host-localized identity
-// labels; ModelIcon is an optional read-only brand mark. They share one
-// noninteractive metadata tag. CategoriesExpanded optionally retains the
-// category list's independent disclosure preference; nil uses window-local
-// state, initially expanded. Reactive *Func overrides take precedence over
-// their static counterparts and never fall back to static values when returning
-// nil.
+// ContextWindowOptions configures an advanced context view backed by a
+// ContextCapacityState. Snapshot facts (Model, ModelIcon, Reasoning, Threshold,
+// Buffer, Compaction) and disclosure preferences (WindowExpanded,
+// CategoriesExpanded) live on the state. ReserveLabel optionally names
+// ContextSnapshot.Buffer more precisely; the library does not infer whether it
+// reserves output or automatic compaction. OnCompact is an intent only; the
+// host owns execution, request matching and publishing subsequent snapshots.
+// Disable the view with native Element.Disabled on the returned element or an
+// ancestor container, and configure reduced motion via theme.WithReducedMotion
+// or motion.Adopt.
 type ContextWindowOptions struct {
-	Usage                  ContextUsageOptions
-	CategoriesExpanded     *ui.Signal[bool]
-	CategoriesExpandedFunc func() *ui.Signal[bool]
-	Model                  string
-	ModelFunc              func() string
-	ReserveLabel           string
-	ReserveLabelFunc       func() string
-	ModelIcon              *ui.SVG
-	ModelIconFunc          func() *ui.SVG
-	Reasoning              string
-	ReasoningFunc          func() string
-	Threshold              float64
-	ThresholdFunc          func() float64
-	Compaction             ContextCompaction
-	CompactionFunc         func() ContextCompaction
-	OnCompact              func()
-	OnCompactFunc          func() func()
-	CompactDisabled        bool
-	CompactDisabledFunc    func() bool
-	Disabled               bool
-	DisabledFunc           func() bool
-	ReduceMotion           bool
-	ReduceMotionFunc       func() bool
+	ReserveLabel    prop.Text
+	OnCompact       func()
+	CompactDisabled prop.Bool
 }
 
 type contextWindowTransition struct {
@@ -95,6 +78,7 @@ type contextWindowTransition struct {
 	from, target  metercore.WindowMetrics
 	fromColors    [metercore.WindowCells]s.Color
 	cells         [metercore.WindowCells]contextWindowCell
+	cellsPub      *publishedSnapshot
 	progressAnim  *ui.Animated
 	receiptReveal bool
 	grid          metercore.WindowGridGeometry
@@ -102,76 +86,34 @@ type contextWindowTransition struct {
 	gridOriginY   float32
 }
 
+type activeItemKey struct {
+	key metercore.ItemKey
+	ok  bool
+}
+
+type displayWindowMetrics struct {
+	m metercore.WindowMetrics
+	p float32
+}
+
 var contextWindowSnapAnim = ui.Animation{Duration: 620 * time.Millisecond}
 
 // ContextWindow adds an approximate occupancy map and host-reported compaction
 // to the basic context readings. Totals remain visible during inspection and
 // folding. No content is read, removed, summarized or persisted by this view.
-func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Element {
-	readSnap, _ := snapshotSource(v)
-	return mountContextWindow(readSnap, o)
-}
-
-func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions) ui.Element {
+// Passing a nil state returns an empty element.
+func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element {
+	if st == nil {
+		return ui.Element{}
+	}
 	c := ui.Current()
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	readBuffer, _ := readers.Pointer(o.Usage.Buffer, o.Usage.BufferFunc)
-	readModel, _ := readers.Option(o.Model, o.ModelFunc)
-	readReserveLabel, _ := readers.Option(o.ReserveLabel, o.ReserveLabelFunc)
-	readModelIcon, _ := readers.Option(o.ModelIcon, o.ModelIconFunc)
-	readReasoning, _ := readers.Option(o.Reasoning, o.ReasoningFunc)
-	readThreshold, _ := readers.Option(o.Threshold, o.ThresholdFunc)
-	readComp, _ := optCompaction(o.Compaction, o.CompactionFunc)
-	readOnCompact, _ := readers.Replace(o.OnCompact, o.OnCompactFunc)
-	readCompactDisabled, _ := readers.Option(o.CompactDisabled, o.CompactDisabledFunc)
-	readWinDis, winDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
-	readUsageDis, usageDisDyn := readers.Option(o.Usage.Disabled, o.Usage.DisabledFunc)
-	readWinRed, _ := readers.Option(o.ReduceMotion, o.ReduceMotionFunc)
-	readUsageRed, _ := readers.Option(o.Usage.ReduceMotion, o.Usage.ReduceMotionFunc)
-
-	disOptDyn := winDisDyn || usageDisDyn
-	staticDisabled := o.Disabled || o.Usage.Disabled
-	readOwnDisabled := func() bool { return readWinDis() || readUsageDis() }
-
-	reduced := mount.Reduced(o.ReduceMotion || o.Usage.ReduceMotion, func() bool {
-		return readWinRed() || readUsageRed()
-	})
-
-	var (
-		expVersioned ui.Reader[mount.Owner[*ui.Signal[bool]]]
-		expReader    ui.Reader[*ui.Signal[bool]]
-	)
-	if o.Usage.ExpandedFunc != nil {
-		expVersioned = mount.TrackOwner(o.Usage.ExpandedFunc)
-		expReader = ui.NewMemo(func() *ui.Signal[bool] { return expVersioned.Get().Value })
-	} else {
-		expVersioned = mount.StaticOwner(o.Usage.Expanded)
-		expReader = ui.NewSignal(o.Usage.Expanded)
-	}
-
-	localCatOpen := ui.NewSignal(true).OwnedWrite()
-	var (
-		catExpVersioned ui.Reader[mount.Owner[*ui.Signal[bool]]]
-		catExpReader    ui.Reader[*ui.Signal[bool]]
-	)
-	if o.CategoriesExpandedFunc != nil {
-		catExpVersioned = mount.TrackOwner(func() *ui.Signal[bool] {
-			if sig := o.CategoriesExpandedFunc(); sig != nil {
-				return sig
-			}
-			return localCatOpen
-		})
-		catExpReader = ui.NewMemo(func() *ui.Signal[bool] { return catExpVersioned.Get().Value })
-	} else if o.CategoriesExpanded != nil {
-		catExpVersioned = mount.StaticOwner(o.CategoriesExpanded)
-		catExpReader = ui.NewSignal(o.CategoriesExpanded)
-	} else {
-		catExpVersioned = mount.StaticOwner(localCatOpen)
-		catExpReader = ui.NewSignal(localCatOpen)
-	}
-
+	readSnap := func() *ContextSnapshot { return &st.published().snap }
+	readComp := func() ContextCompaction { return st.published().snap.Compaction }
+	winExpSig := st.ensureWindowExpSig()
+	catExpSig := st.ensureCategoriesExpSig()
 	ambientPace := motion.PaceOf(motion.CadenceAmbient)
 
 	root := ui.Column().Style(
@@ -179,23 +121,15 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 		s.MinWidth(0),
 		s.Gap(theme.SpaceInline),
 	)
-	bindAccess(root, readOwnDisabled, disOptDyn, staticDisabled)
-
-	probe := observeMotion(root)
-	tokens := probe.Tokens()
-	availability := probe.availability(root, readOwnDisabled, reduced)
-
-	openMemo := ui.NewMemo(func() bool {
-		exp := expReader.Get()
-		return exp == nil || exp.Get()
-	})
+	tokens := paintutil.ObserveTheme(root)
+	avail := observeAvailability(root)
 
 	ic := newInspectionController()
 	btnVisibleSig := ui.NewSignal(false).OwnedWrite()
-	compCtrl := newCompactionController(c, readComp, availability.instant, btnVisibleSig)
+	compCtrl := newCompactionController(c, st, avail.instant, btnVisibleSig)
 
 	planMemo := ui.NewMemoFunc(func() *contextUsagePlanResult {
-		snapshot := computeContextUsagePlan(c, *tokens.Get(), readSnap(), readBuffer(), readReserveLabel(), "windowMismatch", "windowOver")
+		snapshot := computeContextUsagePlan(c, *tokens.Get(), *readSnap(), prop.ReadText(o.ReserveLabel), "windowMismatch", "windowOver")
 		return &snapshot
 	}, nil)
 	targetIdxMemo := ui.NewMemoFunc(func() *compactionTargetIndex {
@@ -203,119 +137,84 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 		return &snapshot
 	}, nil)
 
-	activeIdxMemo := ic.follow(&alive, func() []metercore.TrackItem { return planMemo.Get().plan.Items }, availability.disabled)
+	activeIdxMemo := ic.follow(&alive, func() []metercore.TrackItem { return planMemo.Get().plan.Items }, avail.disabled)
 
-	activeKeyMemo := readers.Memo(func() struct {
-		key metercore.ItemKey
-		ok  bool
-	} {
+	activeKeyMemo := ui.NewMemoFunc(func() *activeItemKey {
 		idx := activeIdxMemo.Get()
 		items := planMemo.Get().plan.Items
 		if idx >= 0 && idx < len(items) {
-			return struct {
-				key metercore.ItemKey
-				ok  bool
-			}{key: items[idx].Key, ok: true}
+			ak := activeItemKey{key: items[idx].Key, ok: true}
+			return &ak
 		}
-		return struct {
-			key metercore.ItemKey
-			ok  bool
-		}{}
-	})
+		return &activeItemKey{}
+	}, func(a, b *activeItemKey) bool { return *a == *b })
 
 	// Window cell/metrics transition state.
 	tr := &contextWindowTransition{
 		progressAnim: ui.NewAnimated(1, contextWindowSnapAnim),
 	}
-	winDisWatcher := newSyncDisableWatcher(probe, &alive, func() bool {
-		if !ui.Untrack(tr.progressAnim.Settled) {
-			return true
-		}
-		if compCtrl.hasActiveDoneTimer() {
-			return true
-		}
-		return readers.UntrackValue(readComp).Phase == ContextCompactionRunning && btnVisibleSig.Peek() && !availability.instant.Peek()
-	}, func() {
-		paintutil.Snap(tr.progressAnim, 1)
-		compCtrl.cancelDoneTimer()
-	})
 	ui.OnCleanup(tr.progressAnim.Stop)
 
 	metricsRevSig := ui.NewSignal[uint64](0).OwnedWrite()
 
-	// Start pre-paint disable watcher whenever the busy PixelButton or finite
-	// Done receipt timer is actively running, and stop immediately once folded,
-	// clipped, or paused.
-	readers.WatchSnapshot(func() [4]bool {
-		return [4]bool{
-			readComp().Phase == ContextCompactionRunning,
-			btnVisibleSig.Get(),
-			availability.instant.Get(),
-			compCtrl.doneTimerSig.Get(),
+	var (
+		transInit     bool
+		lastPub       *publishedSnapshot
+		lastPlan      *contextUsagePlanResult
+		lastTokStamp  uint64
+		lastTransInst bool
+		transRev      uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		pub := st.published()
+		plan := planMemo.Get()
+		stamp := paintutil.TokenStamp(tokens.Get())
+		inst := avail.instant.Get()
+		if !transInit || pub != lastPub || plan != lastPlan || stamp != lastTokStamp || inst != lastTransInst {
+			lastPub, lastPlan, lastTokStamp, lastTransInst = pub, plan, stamp, inst
+			transRev++
 		}
-	}, func(in, _ [4]bool) {
+		return transRev
+	}, func(_, _ uint64) {
 		if !alive {
 			return
 		}
-		running, btnVis, inst, doneActive := in[0], in[1], in[2], in[3]
-		probe.resume = running && btnVis
-		if ((running && btnVis && !inst) || doneActive) && !probe.IsDisabledSync() {
-			winDisWatcher.Start()
-		} else if ui.Untrack(tr.progressAnim.Settled) {
-			winDisWatcher.Stop()
-		}
-	})
-
-	type snapTransIn struct {
-		metrics metercore.WindowMetrics
-		cells   [metercore.WindowCells]contextWindowCell
-		instant bool
-	}
-	readers.WatchFunc(func() snapTransIn {
-		snap := readSnap()
-		res := planMemo.Get()
-		tok := tokens.Get()
+		snap := lastPub.snap
+		res := lastPlan
+		tok := tokens.Peek()
 		var slots [metercore.WindowCells]metercore.WindowCellSlot
 		cells := projectContextWindowCells(*tok, snap, res.plan.Items, res.itemCols, &slots)
-		target := metercore.ExtractWindowMetrics(toCoreAmount(snap.Used), toCoreAmount(snap.Window), toCoreAmount(snap.Remaining), toCoreAmountPtr(readBuffer()))
-		return snapTransIn{
-			metrics: target,
-			cells:   cells,
-			instant: availability.instant.Get(),
-		}
-	}, func(in, _ snapTransIn) {
-		if !alive {
-			return
-		}
-		instant := in.instant || probe.IsDisabledSync()
+		target := metercore.ExtractWindowMetrics(toCoreAmount(snap.Used), toCoreAmount(snap.Window), toCoreAmount(snap.Remaining), toCoreAmountPtr(snap.Buffer))
+		instant := lastTransInst || avail.syncDis()
+		transInit = true
+		tr.cellsPub = lastPub
 		if !tr.initialized {
 			tr.initialized = true
-			tr.from = in.metrics
-			tr.target = in.metrics
-			tr.cells = in.cells
-			for i := range in.cells {
-				tr.fromColors[i] = in.cells[i].color
+			tr.from = target
+			tr.target = target
+			tr.cells = cells
+			for i := range cells {
+				tr.fromColors[i] = cells[i].color
 			}
 			paintutil.Snap(tr.progressAnim, 1)
 			metricsRevSig.Set(metricsRevSig.Peek() + 1)
 			return
 		}
-		if in.metrics != tr.target || in.cells != tr.cells {
+		if target != tr.target || cells != tr.cells {
 			curP := tr.progressAnim.Peek()
 			tr.receiptReveal = false
 			tr.from = metercore.LerpWindowMetrics(tr.from, tr.target, curP)
-			for i := range in.cells {
+			for i := range cells {
 				tr.fromColors[i] = tr.fromColors[i].Mix(tr.cells[i].color, metercore.WindowCellProgress(i, curP))
 			}
-			tr.target = in.metrics
-			tr.cells = in.cells
-			if instant || !metercore.SameKnownMetrics(tr.from, in.metrics) {
-				tr.from = in.metrics
+			tr.target = target
+			tr.cells = cells
+			if instant || !metercore.SameKnownMetrics(tr.from, target) {
+				tr.from = target
 				paintutil.Snap(tr.progressAnim, 1)
 			} else {
 				paintutil.Snap(tr.progressAnim, 0)
 				tr.progressAnim.Animate(1, contextWindowSnapAnim)
-				winDisWatcher.Start()
 			}
 			metricsRevSig.Set(metricsRevSig.Peek() + 1)
 			return
@@ -323,64 +222,57 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 		if instant && (tr.progressAnim.Peek() != 1 || !ui.Untrack(tr.progressAnim.Settled)) {
 			paintutil.Snap(tr.progressAnim, 1)
 		}
-	}, nil)
+	})
 
 	// Mark receiptReveal when a compaction transitions into Done.
 	ui.Watch(compCtrl.phaseChangeGen.Get, func(gen, prev uint64) {
 		if alive && gen != prev && gen > 0 {
-			tr.receiptReveal = readers.UntrackValue(readComp).Phase == ContextCompactionDone
+			tr.receiptReveal = st.publishedPeek().snap.Compaction.Phase == ContextCompactionDone
 		}
 	})
 
-	displayMetricsMemo := readers.Memo(func() struct {
-		m metercore.WindowMetrics
-		p float32
-	} {
+	displayMetricsMemo := ui.NewMemoFunc(func() *displayWindowMetrics {
 		_ = metricsRevSig.Get()
 		p := tr.progressAnim.Get()
-		return struct {
-			m metercore.WindowMetrics
-			p float32
-		}{
+		dm := displayWindowMetrics{
 			m: metercore.LerpWindowMetrics(tr.from, tr.target, p),
 			p: p,
 		}
-	})
+		return &dm
+	}, func(a, b *displayWindowMetrics) bool { return *a == *b })
 
 	// Escape clears pinned inspection first, bubbling to ExpandableCard when unpinned.
-	root.OnKey(ic.escape(availability.unavailable))
+	root.OnKey(ic.escape(avail.inputUnavailable))
 
-	var summarySlot func()
-	if o.Model != "" || o.ModelFunc != nil {
-		summarySlot = func() {
-			ui.Show(func() bool { return readModel() != "" }, func() {
-				tipFn := func() string {
-					lbl := readModel()
-					if r := readReasoning(); r != "" {
-						lbl += " · " + r
-					}
-					return lbl
+	summarySlot := func() {
+		ui.Show(func() bool { return readSnap().Model != "" }, func() {
+			tipFn := func() string {
+				snap := readSnap()
+				lbl := snap.Model
+				if snap.Reasoning != "" {
+					lbl += " · " + snap.Reasoning
 				}
-				tag.Tag(readModel, tag.Options{
-					Icon:       readModelIcon,
-					Borderless: true,
+				return lbl
+			}
+			tag.Tag(func() string { return readSnap().Model }, tag.Options{
+				Icon:       func() *ui.SVG { return readSnap().ModelIcon },
+				Borderless: true,
+			}).Style(
+				s.MinHeight(20),
+				s.Background(func() s.Color { return tokens.Get().Surface.Subtle }),
+			).Tooltip(tipFn).Children(func() {
+				ui.Text(func() string {
+					if r := readSnap().Reasoning; r != "" {
+						return "· " + r
+					}
+					return ""
 				}).Style(
-					s.MinHeight(20),
-					s.Background(func() s.Color { return tokens.Get().Surface.Subtle }),
-				).Tooltip(tipFn).Children(func() {
-					ui.Text(func() string {
-						if r := readReasoning(); r != "" {
-							return "· " + r
-						}
-						return ""
-					}).Style(
-						s.SingleLine(true),
-						s.NoShrink(true),
-						paintutil.Caption(tokens),
-					).Hidden(func() bool { return readReasoning() == "" })
-				})
+					s.SingleLine(true),
+					s.NoShrink(true),
+					paintutil.Caption(tokens),
+				).Hidden(func() bool { return readSnap().Reasoning == "" })
 			})
-		}
+		})
 	}
 
 	foldedTrackDataMemo := ui.NewMemoFunc(func() *usageTrackData {
@@ -397,29 +289,28 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 	}, nil)
 
 	cardOpts := card.ExpandableCardOptions{
-		Title:   func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "usageContext", nil) },
+		Title:   i18n.Live(c, "usageContext"),
 		Icon:    icons.CircleDot(),
 		Summary: summarySlot,
 		Overview: func() {
-			mountContextWindowSummary(c, readSnap, displayMetricsMemo, openMemo, tokens)
+			mountContextWindowSummary(c, readSnap, displayMetricsMemo, winExpSig, tokens)
 			estMemo := ui.NewMemo(func() bool { return readSnap().CategoriesEstimated })
 			ui.Show(estMemo, func() {
 				mountContextUsageEstimateCaption(c, tokens)
 			})
 
 			ui.Show(func() bool {
-				return !openMemo.Get() && planMemo.Get().plan.Known
+				return !winExpSig.Get() && planMemo.Get().plan.Known
 			}, func() {
 				runningMemo := ui.NewMemo(func() bool {
-					comp := readComp()
-					win := toCoreAmount(readSnap().Window)
-					return comp.Phase == ContextCompactionRunning && metercore.AmountValid(win) && win.Amount > 0
+					snap := readSnap()
+					win := toCoreAmount(snap.Window)
+					return snap.Compaction.Phase == ContextCompactionRunning && metercore.AmountValid(win) && win.Amount > 0
 				})
-				track := mountUsageTrack(c, &alive, foldedTrackDataMemo, ic, activeIdxMemo, tokens, availability.disabled, availability.unavailable, availability.instant, usageTrackConfig{
+				track := mountUsageTrack(c, &alive, foldedTrackDataMemo, ic, activeIdxMemo, tokens, avail, usageTrackConfig{
 					height:         4,
 					gap:            1,
 					dimFade:        .72,
-					probe:          probe,
 					decorateActive: runningMemo,
 					decorateEpoch:  compCtrl.phaseAtSig,
 					prefixShare: func(item metercore.TrackItem) float32 {
@@ -466,156 +357,110 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 			})
 		},
 	}
+
 	root.Children(func() {
-		inner := ui.Column().Style(
-			s.Width(s.Fill),
-			s.MinWidth(0),
-			s.Gap(theme.SpaceInline),
-		)
-		bindDisabled(inner, readOwnDisabled, disOptDyn, staticDisabled)
+		card.ExpandableCard(winExpSig, cardOpts, func() {
+			mountContextWindowGrid(
+				c, &alive, st, readSnap,
+				planMemo, targetIdxMemo, tr, ic, activeKeyMemo, compCtrl,
+				tokens, avail,
+				metricsRevSig, ambientPace,
+			)
+			mountContextWindowCategories(
+				c, &alive, readSnap,
+				planMemo, catExpSig, winExpSig,
+				ic, activeIdxMemo, activeKeyMemo,
+				tokens, avail,
+			)
 
-		mountCard := func(exp *ui.Signal[bool]) {
-			card.ExpandableCard(exp, cardOpts, func() {
-				mountContextWindowGrid(
-					c, &alive, probe, readSnap, readComp, readThreshold,
-					planMemo, targetIdxMemo, tr, ic, activeKeyMemo, compCtrl,
-					tokens, availability.disabled, availability.unavailable, availability.instant,
-					metricsRevSig, ambientPace,
-				)
-				mountContextWindowCategories(
-					c, &alive, probe, readSnap, readThreshold,
-					planMemo, catExpReader, catExpVersioned, openMemo,
-					ic, activeIdxMemo, activeKeyMemo,
-					tokens, availability.unavailable, availability.instant,
-				)
-
-				ui.Show(func() bool { return !readSnap().CategoriesEstimated }, func() {
-					mountContextUsageNotices(func() contextUsageNotices { return planMemo.Get().notices }, tokens)
-				})
-
-				ui.Row().Style(
-					s.Width(s.Fill),
-					s.MinWidth(0),
-					s.Wrap(true),
-					s.Gap(theme.SpaceInline),
-					s.Align(s.Center),
-					s.Padding(theme.SpaceInline, 0, 0),
-				).Children(func() {
-					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-						avail := ui.Text(func() string {
-							dm := displayMetricsMemo.Get()
-							amt := metercore.DisplayedWindowAmount(toCoreAmount(readSnap().Remaining), dm.m[2], dm.p)
-							return i18n.TextFor(i18n.ResolveLocaleIn(c), "windowAvailable", map[string]any{"amount": amt})
-						}).Style(
-							s.FontFeatures("tnum"),
-							paintutil.CaptionSize(tokens),
-						)
-						compCtrl.attachReceiptSemantics(c, avail)
-
-						ui.Text(func() string {
-							buf := readBuffer()
-							if buf == nil {
-								return ""
-							}
-							lbl := readReserveLabel()
-							if lbl == "" {
-								lbl = i18n.TextFor(i18n.ResolveLocaleIn(c), "usageBuffer", nil)
-							}
-							dm := displayMetricsMemo.Get()
-							return lbl + " · " + metercore.DisplayedWindowAmount(toCoreAmount(*buf), dm.m[3], dm.p)
-						}).Style(
-							s.FontFeatures("tnum"),
-							paintutil.Caption(tokens),
-						).Hidden(func() bool { return readBuffer() == nil })
-					})
-
-					type windowCompactKey struct {
-						ref    ContextRef
-						expSig *ui.Signal[bool]
-						compID string
-					}
-					compactOwnerVer := mount.TrackOwner(func() windowCompactKey {
-						snap := readSnap()
-						exp := expVersioned.Get().Value
-						comp := readComp()
-						return windowCompactKey{
-							ref:    snap.Ref,
-							expSig: exp,
-							compID: comp.ID,
-						}
-					})
-					ui.Show(func() bool { return readOnCompact() != nil }, func() {
-						btnPaused := func() bool {
-							pau := availability.paused.Get()
-							op := openMemo.Get()
-							return pau || !op
-						}
-						cb := compCtrl.mountButton(c, readCompactDisabled, availability.instant.Get, btnPaused).Style(s.MinWidth(148))
-						cbInView := cb.InView(ui.InViewOptions{})
-						ui.OnCleanup(func() {
-							if btnVisibleSig.Peek() {
-								btnVisibleSig.Set(false)
-							}
-						})
-						ui.Watch(func() bool {
-							iv := cbInView.Get()
-							op := openMemo.Get()
-							return iv && op
-						}, func(vis, _ bool) {
-							if alive && btnVisibleSig.Peek() != vis {
-								btnVisibleSig.Set(vis)
-							}
-						})
-						mount.BindOwnerClick(cb, &alive, compactOwnerVer,
-							func(windowCompactKey) bool {
-								return readers.UntrackValue(readComp).Phase != ContextCompactionRunning &&
-									!ui.Untrack(readCompactDisabled) &&
-									readers.UntrackValue(readOnCompact) != nil
-							},
-							func(windowCompactKey) {
-								if readers.UntrackValue(readComp).Phase == ContextCompactionRunning || ui.Untrack(readCompactDisabled) {
-									return
-								}
-								if fn := readers.UntrackValue(readOnCompact); fn != nil {
-									fn()
-								}
-							},
-							mount.ClickOptions{Unavailable: availability.unavailable},
-						)
-					})
-				})
+			ui.Show(func() bool { return !readSnap().CategoriesEstimated }, func() {
+				mountContextUsageNotices(func() contextUsageNotices { return planMemo.Get().notices }, tokens)
 			})
-		}
 
-		inner.Children(func() {
-			renderCard := func() {
-				if o.Usage.ExpandedFunc != nil {
-					ui.DynamicOn(o.Usage.ExpandedFunc, mountCard)
-				} else {
-					mountCard(o.Usage.Expanded)
+			ui.Row().Style(
+				s.Width(s.Fill),
+				s.MinWidth(0),
+				s.Wrap(true),
+				s.Gap(theme.SpaceInline),
+				s.Align(s.Center),
+				s.Padding(theme.SpaceInline, 0, 0),
+			).Children(func() {
+				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+					availText := ui.Text(func() string {
+						dm := displayMetricsMemo.Get()
+						amt := metercore.DisplayedWindowAmount(toCoreAmount(readSnap().Remaining), dm.m[2], dm.p)
+						return i18n.TextFor(i18n.ResolveLocaleIn(c), "windowAvailable", map[string]any{"amount": amt})
+					}).Style(
+						s.FontFeatures("tnum"),
+						paintutil.CaptionSize(tokens),
+					)
+					compCtrl.attachReceiptSemantics(c, availText)
+
+					ui.Text(func() string {
+						buf := readSnap().Buffer
+						if buf == nil {
+							return ""
+						}
+						lbl := prop.TextOr(o.ReserveLabel, i18n.TextFor(i18n.ResolveLocaleIn(c), "usageBuffer", nil))
+						dm := displayMetricsMemo.Get()
+						return lbl + " · " + metercore.DisplayedWindowAmount(toCoreAmount(*buf), dm.m[3], dm.p)
+					}).Style(
+						s.FontFeatures("tnum"),
+						paintutil.Caption(tokens),
+					).Hidden(func() bool { return readSnap().Buffer == nil })
+				})
+
+				if o.OnCompact != nil {
+					cb := compCtrl.mountButton(c, o.CompactDisabled).Style(s.MinWidth(148))
+					cbInView := cb.InView(ui.InViewOptions{})
+					ui.OnCleanup(func() {
+						if btnVisibleSig.Peek() {
+							btnVisibleSig.Set(false)
+						}
+					})
+					ui.Watch(func() bool {
+						iv := cbInView.Get()
+						op := winExpSig.Get()
+						return iv && op
+					}, func(vis, _ bool) {
+						if alive && btnVisibleSig.Peek() != vis {
+							btnVisibleSig.Set(vis)
+						}
+					})
+					bindMeterAction(cb, &alive, meterActionOpts{
+						unavailable: avail.inputUnavailable,
+						token: func() uint64 {
+							pub := st.publishedPeek()
+							if pub.snap.Compaction.Phase == ContextCompactionRunning || readers.PeekBool(o.CompactDisabled) {
+								return 0
+							}
+							return pub.compactGen + 1
+						},
+					}, func() {
+						pub := st.publishedPeek()
+						if pub.snap.Compaction.Phase == ContextCompactionRunning || readers.PeekBool(o.CompactDisabled) {
+							return
+						}
+						o.OnCompact()
+					})
 				}
-			}
-			if o.ReduceMotion || o.ReduceMotionFunc != nil || o.Usage.ReduceMotion || o.Usage.ReduceMotionFunc != nil {
-				theme.WithReducedMotion(reduced, renderCard).Style(s.Width(s.Fill), s.MinWidth(0))
-			} else {
-				renderCard()
-			}
-
-			ui.Show(func() bool {
-				comp := readComp()
-				return comp.Phase != ContextCompactionIdle || comp.Detail != ""
-			}, func() {
-				mountContextWindowStatus(c, readComp)
 			})
-
-			metaMemo := ui.NewMemo(func() string {
-				snap := readSnap()
-				return metercore.JoinNonEmpty(" · ", snap.Scope, snap.Basis, snap.At, snap.SourceLabel, snap.Detail)
-			})
-			ui.Text(metaMemo.Get).Style(
-				paintutil.Caption(tokens),
-			).Selectable().Hidden(func() bool { return metaMemo.Get() == "" })
 		})
+
+		ui.Show(func() bool {
+			comp := readComp()
+			return comp.Phase != ContextCompactionIdle || comp.Detail != ""
+		}, func() {
+			mountContextWindowStatus(c, readComp)
+		})
+
+		metaMemo := ui.NewMemo(func() string {
+			snap := readSnap()
+			return metercore.JoinNonEmpty(" · ", snap.Scope, snap.Basis, snap.At, snap.SourceLabel, snap.Detail)
+		})
+		ui.Text(metaMemo.Get).Style(
+			paintutil.Caption(tokens),
+		).Selectable().Hidden(func() bool { return metaMemo.Get() == "" })
 	})
 
 	return root
@@ -623,11 +468,8 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 
 func mountContextWindowSummary(
 	c *ui.Context,
-	readSnap func() ContextSnapshot,
-	displayMetrics ui.Reader[struct {
-		m metercore.WindowMetrics
-		p float32
-	}],
+	readSnap func() *ContextSnapshot,
+	displayMetrics ui.Reader[*displayWindowMetrics],
 	openMemo ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 ) {
@@ -639,7 +481,7 @@ func mountContextWindowSummary(
 		snap := readSnap()
 		dm := displayMetrics.Get()
 		usedCore, winCore, clearPct := metercore.InterpolatedSnapshotReading(toCoreAmount(snap.Used), toCoreAmount(snap.Window), dm.m)
-		reading := snap
+		reading := *snap
 		reading.Used, reading.Window = fromCoreAmount(usedCore), fromCoreAmount(winCore)
 		if clearPct {
 			reading.Percent = ""
@@ -666,10 +508,10 @@ func mountContextWindowSummary(
 				s.FontFeatures("tnum"),
 				paintutil.Caption(tokens),
 			)
-			mountContextWindowPercent(c, func() ContextSnapshot { return interpMemo.Get().reading }, tokens, false)
+			mountContextWindowPercent(c, func() *ContextSnapshot { return &interpMemo.Get().reading }, tokens, false)
 		}, func() {
-			mountContextWindowPercent(c, func() ContextSnapshot { return interpMemo.Get().reading }, tokens, true)
-			ui.Text(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "usageUsed", nil) }).Style(
+			mountContextWindowPercent(c, func() *ContextSnapshot { return &interpMemo.Get().reading }, tokens, true)
+			ui.Text(i18n.Live(c, "usageUsed")).Style(
 				paintutil.Caption(tokens),
 			)
 			ui.Text(func() string {
@@ -686,20 +528,15 @@ func mountContextWindowSummary(
 	})
 }
 
-func mountContextWindowPercent(c *ui.Context, readReading func() ContextSnapshot, tokens ui.Reader[*theme.Tokens], large bool) {
-	ratioMemo := readers.Memo(func() struct {
-		ratio float64
-		known bool
-	} {
-		r, k := contextPercentRatio(readReading())
-		return struct {
-			ratio float64
-			known bool
-		}{r, k}
-	})
+func mountContextWindowPercent(c *ui.Context, readReading func() *ContextSnapshot, tokens ui.Reader[*theme.Tokens], large bool) {
+	ratioMemo := ui.NewMemoFunc(func() *ratioState {
+		r, k := contextPercentRatio(*readReading())
+		rs := ratioState{ratio: r, known: k}
+		return &rs
+	}, func(a, b *ratioState) bool { return *a == *b })
 	textFn := func() string {
 		rk := ratioMemo.Get()
-		return contextPercentText(c, readReading(), rk.ratio, rk.known)
+		return contextPercentText(c, *readReading(), rk.ratio, rk.known)
 	}
 	ui.Text(textFn).Style(
 		s.NoShrink(true),
@@ -887,17 +724,17 @@ type compactionController struct {
 	core           metercore.CompactionStatus
 	phaseSig       *ui.Signal[metercore.CompactionPhase]
 	phaseAtSig     *ui.Signal[time.Time]
-	lastReceiptSig *ui.Signal[compactionReceiptSnap]
+	lastReceiptSig *ui.Signal[*compactionReceiptSnap]
 	doneGlyphSig   *ui.Signal[bool]
-	doneTimerSig   *ui.Signal[bool]
 	phaseChangeGen *ui.Signal[uint64]
-	hostGenSig     *ui.Signal[uint64]
 	cancelDone     func()
 }
 
+var zeroReceiptSnap = &compactionReceiptSnap{}
+
 func newCompactionController(
 	c *ui.Context,
-	readComp func() ContextCompaction,
+	st *ContextCapacityState,
 	instant ui.Reader[bool],
 	btnVisible ui.Reader[bool],
 ) *compactionController {
@@ -906,64 +743,44 @@ func newCompactionController(
 		alive:          true,
 		phaseSig:       ui.NewSignal(metercore.CompactionIdle).OwnedWrite(),
 		phaseAtSig:     ui.NewSignal(time.Time{}).OwnedWrite(),
-		lastReceiptSig: ui.NewSignal(compactionReceiptSnap{}).OwnedWrite(),
+		lastReceiptSig: ui.NewSignal(zeroReceiptSnap).OwnedWrite(),
 		doneGlyphSig:   ui.NewSignal(false).OwnedWrite(),
-		doneTimerSig:   ui.NewSignal(false).OwnedWrite(),
 		phaseChangeGen: ui.NewSignal[uint64](0).OwnedWrite(),
-		hostGenSig:     ui.NewSignal[uint64](0).OwnedWrite(),
 	}
 	ui.OnCleanup(func() {
 		cc.alive = false
 		cc.cancelDoneTimer()
 	})
 
-	type obsIn struct {
-		hostGen    uint64
-		comp       ContextCompaction
-		instant    bool
-		btnVisible bool
-	}
-	readers.WatchFunc(func() obsIn {
-		return obsIn{
-			hostGen:    cc.hostGenSig.Get(),
-			comp:       readComp(),
-			instant:    instant.Get(),
-			btnVisible: btnVisible.Get(),
+	var (
+		hasObs     bool
+		lastPub    *publishedSnapshot
+		lastInst   bool
+		lastBtnVis bool
+		obsRev     uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		pub := st.published()
+		inst := instant.Get()
+		vis := btnVisible.Get()
+		if !hasObs || pub != lastPub || inst != lastInst || vis != lastBtnVis {
+			lastPub, lastInst, lastBtnVis = pub, inst, vis
+			hasObs = true
+			obsRev++
 		}
-	}, func(in, prev obsIn) {
+		return obsRev
+	}, func(_, _ uint64) {
 		if !cc.alive {
 			return
 		}
-		if in.hostGen != prev.hostGen {
-			cc.cancelDoneTimer()
-			cc.core = metercore.CompactionStatus{}
-			// Do not copy a previous host's terminal receipt onto the new host
-			// when StateFunc and CompactionFunc update in separate writes; do
-			// re-observe an active Running compaction immediately so a static
-			// Running option never displays as idle after host swap.
-			if in.comp.Phase != ContextCompactionRunning {
-				if cc.phaseSig.Peek() != metercore.CompactionIdle {
-					cc.phaseSig.Set(metercore.CompactionIdle)
-				}
-				if !cc.phaseAtSig.Peek().IsZero() {
-					cc.phaseAtSig.Set(time.Time{})
-				}
-				if cc.lastReceiptSig.Peek() != (compactionReceiptSnap{}) {
-					cc.lastReceiptSig.Set(compactionReceiptSnap{})
-				}
-				if cc.doneGlyphSig.Peek() {
-					cc.doneGlyphSig.Set(false)
-				}
-				return
-			}
-		}
+		comp := lastPub.snap.Compaction
 		now := c.Now()
 		changed := cc.core.Observe(now, metercore.CompactionFact{
-			ID:                in.comp.ID,
-			Phase:             metercore.CompactionPhase(in.comp.Phase),
-			SummaryCategoryID: in.comp.SummaryCategoryID,
-			Released:          toCoreAmount(in.comp.Released),
-			Detail:            in.comp.Detail,
+			ID:                comp.ID,
+			Phase:             metercore.CompactionPhase(comp.Phase),
+			SummaryCategoryID: comp.SummaryCategoryID,
+			Released:          toCoreAmount(comp.Released),
+			Detail:            comp.Detail,
 		})
 		if cc.phaseSig.Peek() != cc.core.Phase {
 			cc.phaseSig.Set(cc.core.Phase)
@@ -971,8 +788,10 @@ func newCompactionController(
 		if cc.phaseAtSig.Peek() != cc.core.PhaseAt {
 			cc.phaseAtSig.Set(cc.core.PhaseAt)
 		}
-		if rec := receiptSnapOf(cc.core.LastReceipt); cc.lastReceiptSig.Peek() != rec {
-			cc.lastReceiptSig.Set(rec)
+		rec := receiptSnapOf(cc.core.LastReceipt)
+		if cur := cc.lastReceiptSig.Peek(); cur == nil || *cur != rec {
+			cp := rec
+			cc.lastReceiptSig.Set(&cp)
 		}
 		if changed {
 			cc.phaseChangeGen.Set(cc.phaseChangeGen.Peek() + 1)
@@ -984,7 +803,7 @@ func newCompactionController(
 		if cc.core.Phase == metercore.CompactionDone {
 			rem := cc.core.DoneGlyphRemaining(now, 850*time.Millisecond)
 			if rem > 0 {
-				if in.instant {
+				if lastInst {
 					if cc.doneGlyphSig.Peek() {
 						cc.doneGlyphSig.Set(false)
 					}
@@ -993,21 +812,13 @@ func newCompactionController(
 				if !cc.doneGlyphSig.Peek() {
 					cc.doneGlyphSig.Set(true)
 				}
-				if in.btnVisible {
+				if lastBtnVis {
 					cc.cancelDone = c.After(rem, func() {
 						cc.cancelDone = nil
-						if cc.alive {
-							if cc.doneTimerSig.Peek() {
-								cc.doneTimerSig.Set(false)
-							}
-							if cc.doneGlyphSig.Peek() {
-								cc.doneGlyphSig.Set(false)
-							}
+						if cc.alive && cc.doneGlyphSig.Peek() {
+							cc.doneGlyphSig.Set(false)
 						}
 					})
-					if !cc.doneTimerSig.Peek() {
-						cc.doneTimerSig.Set(true)
-					}
 				}
 				return
 			}
@@ -1015,13 +826,9 @@ func newCompactionController(
 		if cc.doneGlyphSig.Peek() {
 			cc.doneGlyphSig.Set(false)
 		}
-	}, nil)
+	})
 
 	return cc
-}
-
-func (cc *compactionController) hasActiveDoneTimer() bool {
-	return cc != nil && cc.cancelDone != nil
 }
 
 func (cc *compactionController) cancelDoneTimer() {
@@ -1029,20 +836,12 @@ func (cc *compactionController) cancelDoneTimer() {
 		cc.cancelDone()
 		cc.cancelDone = nil
 	}
-	if cc.doneTimerSig != nil && cc.doneTimerSig.Peek() {
-		cc.doneTimerSig.Set(false)
-	}
-}
-
-func (cc *compactionController) resetForNewHost() {
-	cc.cancelDoneTimer()
-	cc.hostGenSig.Set(cc.hostGenSig.Peek() + 1)
 }
 
 func (cc *compactionController) attachReceiptSemantics(c *ui.Context, el ui.Element) {
 	receiptFn := func() string {
 		rec := cc.lastReceiptSig.Get()
-		if rec.phase == metercore.CompactionIdle {
+		if rec == nil || rec.phase == metercore.CompactionIdle {
 			return ""
 		}
 		last := ContextCompaction{
@@ -1054,7 +853,8 @@ func (cc *compactionController) attachReceiptSemantics(c *ui.Context, el ui.Elem
 	}
 	el.Description(receiptFn).Tooltip(receiptFn)
 	ui.Watch(func() bool {
-		return cc.lastReceiptSig.Get().phase != metercore.CompactionIdle
+		rec := cc.lastReceiptSig.Get()
+		return rec != nil && rec.phase != metercore.CompactionIdle
 	}, func(hasReceipt, prev bool) {
 		if hasReceipt {
 			el.TabStop(true)
@@ -1064,7 +864,7 @@ func (cc *compactionController) attachReceiptSemantics(c *ui.Context, el ui.Elem
 	})
 }
 
-func (cc *compactionController) mountButton(c *ui.Context, disabledFn, reducedFn, pausedFn func() bool) ui.Element {
+func (cc *compactionController) mountButton(c *ui.Context, disabledProp prop.Bool) ui.Element {
 	labelFn := func() string {
 		key := "windowCompact"
 		if cc.phaseSig.Get() == metercore.CompactionRunning {
@@ -1083,18 +883,16 @@ func (cc *compactionController) mountButton(c *ui.Context, disabledFn, reducedFn
 		}
 		return icons.Minimize2()
 	}
-	var action ui.Element
-	theme.WithReducedMotion(ui.NewMemo(func() bool { return reducedFn() || pausedFn() }), func() {
-		action = button.PixelButton(labelFn, button.PixelButtonOptions{
-			SummaryGlyph: true,
-			Icon:         iconFn,
-			Style: button.Style{
-				Variant: button.Neutral,
-				Size:    button.Small,
-				Busy:    func() bool { return cc.phaseSig.Get() == metercore.CompactionRunning },
-			},
-		}).Disabled(disabledFn)
-	}).Style(s.MinWidth(0))
+	action := button.PixelButton(labelFn, button.PixelButtonOptions{
+		SummaryGlyph: true,
+		Icon:         iconFn,
+		Style: button.Style{
+			Variant: button.Neutral,
+			Size:    button.Small,
+			Busy:    func() bool { return cc.phaseSig.Get() == metercore.CompactionRunning },
+		},
+	})
+	mount.BindDisabled(action, disabledProp)
 	return action
 }
 

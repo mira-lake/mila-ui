@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/taskcard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -57,92 +58,110 @@ func TestTaskCardWindowFreeStateAndFirstReadReactive(t *testing.T) {
 	}
 }
 
-func TestTaskCardIndependentDisabledAndZeroFrameGuards(t *testing.T) {
-	state := taskcard.NewState()
-	ownDis := ui.NewSignal(true)
-	ancDis := ui.NewSignal(false)
-	var intents []taskcard.Intent
+func TestTaskCardDisabledContract(t *testing.T) {
+	t.Run("plain", func(t *testing.T) {
+		obsSig := ui.NewSignal(taskcard.Observation{Phase: taskcard.Dispatched})
+		var intents int
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				st := taskcard.NewState()
+				return taskcard.Card(st, taskcard.Options{
+					Attempt:     taskcard.Attempt{TaskID: "t1", ID: "a1", Title: "Alpha", Instruction: "Inst", Target: "Worker"},
+					Observation: obsSig.Get,
+					Actions: taskcard.Actions{
+						Session:  prop.Str("Open session"),
+						Details:  prop.Str("Details"),
+						OnIntent: func(taskcard.Intent) { intents++ },
+					},
+				})
+			},
+			ChurnInternal: func(_ *testkit.Harness) {
+				obsSig.Set(taskcard.Observation{Phase: taskcard.Running, Attention: true})
+				obsSig.Set(taskcard.Observation{Phase: taskcard.Dispatched})
+			},
+			Trigger: func(h *testkit.Harness) {
+				h.MustClickRole(ui.RoleButton, "Details")
+			},
+			Fires: func() int { return intents },
+		})
+	})
 
+	t.Run("sent_tool_row", func(t *testing.T) {
+		obsSig := ui.NewSignal(taskcard.Observation{Phase: taskcard.Returned})
+		var intents int
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				st := taskcard.NewState()
+				return taskcard.Card(st, taskcard.Options{
+					ToolName:    prop.Str("Dispatch"),
+					Style:       card.ToolCallOutlined,
+					Attempt:     taskcard.Attempt{TaskID: "t1", ID: "a1", TargetID: "sess-1", Title: "Alpha", Instruction: "Inst", Target: "Worker"},
+					Observation: obsSig.Get,
+					Actions: taskcard.Actions{
+						Session:  prop.Str("Open session"),
+						Details:  prop.Str("Details"),
+						OnIntent: func(taskcard.Intent) { intents++ },
+					},
+				})
+			},
+			ChurnInternal: func(_ *testkit.Harness) {
+				obsSig.Set(taskcard.Observation{Phase: taskcard.Dispatched, Unread: true})
+				obsSig.Set(taskcard.Observation{Phase: taskcard.Returned})
+			},
+			Trigger: func(h *testkit.Harness) {
+				h.MustClickRole(ui.RoleButton, "Open session")
+			},
+			Fires: func() int { return intents },
+		})
+	})
+}
+
+func TestTaskCardZeroFrameAncestorDisableGuards(t *testing.T) {
+	// Zero-frame ancestor disable under KeepFocus must block pending click release without stealing focus.
+	state := taskcard.NewState()
+	anc := ui.NewSignal(false)
+	var intents []taskcard.Intent
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
 			ui.Button("FocusHost")
-			ui.Column().Disabled(ancDis).Children(func() {
+			ui.Column().Disabled(anc).Children(func() {
 				taskcard.Card(state, taskcard.Options{
-					Attempt:      taskcard.Attempt{TaskID: "t1", ID: "a1", Title: "Alpha", Instruction: "Inst", Target: "Worker"},
-					Observation:  taskcard.Observation{Phase: taskcard.Dispatched},
-					DisabledFunc: ownDis.Get,
-					ReduceMotion: true,
+					Attempt:     taskcard.Attempt{TaskID: "t2", ID: "a2", Title: "Beta", Instruction: "Inst", Target: "Worker"},
+					Observation: fixedObs(taskcard.Observation{Phase: taskcard.Dispatched}),
 					Actions: taskcard.Actions{
-						Session:  "Open session",
-						Details:  "Details",
+						Session:  prop.Str("Open session"),
+						Details:  prop.Str("Details"),
 						OnIntent: func(i taskcard.Intent) { intents = append(intents, i) },
-					},
-				}).Disabled(true)
-			})
-		})
-	}, testkit.WithSize(460, 260))
-	tt := h.Tester
-
-	// Flipping internal DisabledFunc true -> false must NOT clear caller root.Disabled(true).
-	ownDis.Set(false)
-	tt.Frame()
-	trig := h.MustAccessByRole(ui.RoleButton, "Alpha")
-	tt.ClickAt(ui.Point{X: trig.Bounds.X + trig.Bounds.W/2, Y: trig.Bounds.Y + trig.Bounds.H/2})
-	if state.IsExpanded() {
-		t.Fatal("internal DisabledFunc true->false cleared caller root.Disabled(true)")
-	}
-	det := h.MustAccessByRole(ui.RoleButton, "Details")
-	tt.ClickAt(ui.Point{X: det.Bounds.X + det.Bounds.W/2, Y: det.Bounds.Y + det.Bounds.H/2})
-	if len(intents) != 0 {
-		t.Fatalf("caller root.Disabled(true) allowed action commit: %+v", intents)
-	}
-
-	// Zero-frame ancestor disable under KeepFocus must block pending click release without stealing focus.
-	state2 := taskcard.NewState()
-	anc2 := ui.NewSignal(false)
-	var intents2 []taskcard.Intent
-	h2 := testkit.New(t, func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
-			ui.Button("FocusHost")
-			ui.Column().Disabled(anc2).Children(func() {
-				taskcard.Card(state2, taskcard.Options{
-					Attempt:      taskcard.Attempt{TaskID: "t2", ID: "a2", Title: "Beta", Instruction: "Inst", Target: "Worker"},
-					Observation:  taskcard.Observation{Phase: taskcard.Dispatched},
-					ReduceMotion: true,
-					Actions: taskcard.Actions{
-						Session:  "Open session",
-						Details:  "Details",
-						OnIntent: func(i taskcard.Intent) { intents2 = append(intents2, i) },
 					},
 				}).KeepFocus()
 			})
 		})
-	}, testkit.WithSize(460, 260))
-	tt2 := h2.Tester
-	tt2.Key(0, ui.KeyTab)
-	if !tt2.Focused("FocusHost") {
+	}, testkit.WithSize(460, 260), testkit.WithReduceMotion(true))
+	tt := h.Tester
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("FocusHost") {
 		t.Fatal("FocusHost did not take focus")
 	}
-	rb := h2.MustAccessByRole(ui.RoleButton, "Beta").Bounds
+	rb := h.MustAccessByRole(ui.RoleButton, "Beta").Bounds
 	pb := ui.Point{X: rb.X + rb.W/2, Y: rb.Y + rb.H/2}
-	tt2.Press(pb, 0)
-	anc2.Set(true)
-	tt2.Release(pb)
-	if state2.IsExpanded() {
+	tt.Press(pb, 0)
+	anc.Set(true)
+	tt.Release(pb)
+	if state.IsExpanded() {
 		t.Fatal("zero-frame ancestor disable allowed disclosure commit")
 	}
-	if !tt2.Focused("FocusHost") {
+	if !tt.Focused("FocusHost") {
 		t.Fatal("KeepFocus card disturbed FocusHost")
 	}
-	anc2.Set(false)
-	tt2.Frame()
-	rd := h2.MustAccessByRole(ui.RoleButton, "Details").Bounds
+	anc.Set(false)
+	tt.Frame()
+	rd := h.MustAccessByRole(ui.RoleButton, "Details").Bounds
 	pd := ui.Point{X: rd.X + rd.W/2, Y: rd.Y + rd.H/2}
-	tt2.Press(pd, 0)
-	anc2.Set(true)
-	tt2.Release(pd)
-	if len(intents2) != 0 {
-		t.Fatalf("zero-frame ancestor disable allowed intent commit: %+v", intents2)
+	tt.Press(pd, 0)
+	anc.Set(true)
+	tt.Release(pd)
+	if len(intents) != 0 {
+		t.Fatalf("zero-frame ancestor disable allowed intent commit: %+v", intents)
 	}
 }
 
@@ -155,19 +174,17 @@ func TestTaskCardSecondaryAndMiddleButtonCaptureGuards(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
 					taskcard.Card(stA, taskcard.Options{
-						Attempt:      taskcard.Attempt{TaskID: "ta", ID: "aa", Title: "CardA", Instruction: "A", Target: "TargetA"},
-						Observation:  taskcard.Observation{Phase: taskcard.Dispatched},
-						ReduceMotion: true,
-						Actions:      taskcard.Actions{Details: "DetailsA", OnIntent: func(i taskcard.Intent) { intents = append(intents, i) }},
+						Attempt:     taskcard.Attempt{TaskID: "ta", ID: "aa", Title: "CardA", Instruction: "A", Target: "TargetA"},
+						Observation: fixedObs(taskcard.Observation{Phase: taskcard.Dispatched}),
+						Actions:     taskcard.Actions{Details: prop.Str("DetailsA"), OnIntent: func(i taskcard.Intent) { intents = append(intents, i) }},
 					})
 					taskcard.Card(stB, taskcard.Options{
-						Attempt:      taskcard.Attempt{TaskID: "tb", ID: "ab", Title: "CardB", Instruction: "B", Target: "TargetB"},
-						Observation:  taskcard.Observation{Phase: taskcard.Dispatched},
-						ReduceMotion: true,
-						Actions:      taskcard.Actions{Details: "DetailsB", OnIntent: func(i taskcard.Intent) { intents = append(intents, i) }},
+						Attempt:     taskcard.Attempt{TaskID: "tb", ID: "ab", Title: "CardB", Instruction: "B", Target: "TargetB"},
+						Observation: fixedObs(taskcard.Observation{Phase: taskcard.Dispatched}),
+						Actions:     taskcard.Actions{Details: prop.Str("DetailsB"), OnIntent: func(i taskcard.Intent) { intents = append(intents, i) }},
 					})
 				})
-			}, testkit.WithSize(460, 320))
+			}, testkit.WithSize(460, 320), testkit.WithReduceMotion(true))
 			tt := h.Tester
 
 			ra := h.MustAccessByRole(ui.RoleButton, "CardA").Bounds
@@ -209,58 +226,43 @@ func TestTaskCardSecondaryAndMiddleButtonCaptureGuards(t *testing.T) {
 	}
 }
 
-func TestTaskCardSameDispatchOwnerSwapAndDynamicNilIsolation(t *testing.T) {
-	staticSt := taskcard.NewState()
+func TestTaskCardOuterDynamicStateSwapAndNilIsolation(t *testing.T) {
 	stA := taskcard.NewState()
 	stB := taskcard.NewState()
 	activeSig := ui.NewSignal(stA)
 
 	h := testkit.New(t, func() {
-		taskcard.Card(staticSt, taskcard.Options{
-			StateFunc:    activeSig.Get,
-			Attempt:      taskcard.Attempt{Title: "SwapCard", Instruction: "Original"},
-			Observation:  taskcard.Observation{Phase: taskcard.Dispatched},
-			ReduceMotion: true,
+		ui.DynamicOn(activeSig.Get, func(st *taskcard.State) {
+			taskcard.Card(st, taskcard.Options{
+				Attempt:     taskcard.Attempt{Title: "SwapCard", Instruction: "Original"},
+				Observation: fixedObs(taskcard.Observation{Phase: taskcard.Dispatched}),
+			})
 		})
-	}, testkit.WithSize(420, 220))
+	}, testkit.WithSize(420, 220), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
-	// Swap A -> B mid-press: neither A nor B should toggle on release.
+	// Swap A -> B via outer DynamicOn mid-press: neither A nor B should toggle on release.
 	r := h.MustAccessByRole(ui.RoleButton, "SwapCard").Bounds
 	p := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
 	tt.Press(p, 0)
 	activeSig.Set(stB)
+	tt.Frame()
 	tt.Release(p)
 	if stA.IsExpanded() || stB.IsExpanded() {
-		t.Fatalf("same-dispatch A->B swap committed stale click: A=%v B=%v", stA.IsExpanded(), stB.IsExpanded())
+		t.Fatalf("outer swap committed stale click: A=%v B=%v", stA.IsExpanded(), stB.IsExpanded())
 	}
 
-	// Round-trip A -> nil -> A mid-press must also block via ownerGen bump.
-	activeSig.Set(stA)
-	tt.Frame()
-	r = h.MustAccessByRole(ui.RoleButton, "SwapCard").Bounds
-	p = ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
-	tt.Press(p, 0)
-	activeSig.Set(nil)
-	tt.Frame()
-	activeSig.Set(stA)
-	tt.Frame()
-	tt.Release(p)
-	if stA.IsExpanded() {
-		t.Fatal("same-dispatch A->nil->A round trip committed stale click")
-	}
-
-	// Dynamic StateFunc returning nil must NEVER fall back to staticSt (must show fixed-open without disclosure button).
+	// Swapping to nil state renders fixed-open without disclosure button and never mutates stA/stB.
 	activeSig.Set(nil)
 	tt.Frame()
 	if !tt.HasText("Original") {
-		t.Fatal("dynamic nil StateFunc did not show fixed-open instruction")
+		t.Fatal("nil state did not show fixed-open instruction")
 	}
 	if _, ok := tt.AccessByRole(ui.RoleButton, "SwapCard"); ok {
-		t.Fatal("dynamic nil StateFunc fell back to static state and advertised disclosure button")
+		t.Fatal("nil state advertised inert disclosure button")
 	}
-	if staticSt.IsExpanded() {
-		t.Fatal("static fallback state was mutated")
+	if stA.IsExpanded() || stB.IsExpanded() {
+		t.Fatal("retired states were mutated")
 	}
 }
 
@@ -295,13 +297,14 @@ func TestTaskCardSentAnimationsPurePaintAndImmediateTimerCancel(t *testing.T) {
 						return s.Padding(12)
 					}),
 				).Disabled(disSig).Children(func() {
-					taskcard.Card(st, taskcard.Options{
-						ToolName:         "Dispatch",
-						Style:            card.ToolCallOutlined,
-						Attempt:          taskcard.Attempt{Title: "Deliver"},
-						ObservationFunc:  func() taskcard.Observation { return taskcard.Observation{Phase: phaseSig.Get()} },
-						ReduceMotionFunc: redSig.Get,
-					})
+					theme.WithReducedMotion(redSig, func() {
+						taskcard.Card(st, taskcard.Options{
+							ToolName:    prop.Str("Dispatch"),
+							Style:       card.ToolCallOutlined,
+							Attempt:     taskcard.Attempt{Title: "Deliver"},
+							Observation: func() taskcard.Observation { return taskcard.Observation{Phase: phaseSig.Get()} },
+						})
+					}).Style(s.Width(s.Fill), s.MinWidth(0))
 				})
 			}, testkit.WithSize(360, 160))
 			tt := h.Tester
@@ -353,23 +356,21 @@ func TestTaskCardDynamicThemedConstantClosuresAndSymbolicColor(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Themed(scopedTheme).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
-				// Constant-returning *Func closures must produce zero StaticEffects (auto-checked by testkit).
+				// Constant-returning closures must produce zero StaticEffects (auto-checked by testkit).
 				taskcard.Card(stSent, taskcard.Options{
-					ToolNameFunc:     func() string { return "Dispatch" },
-					StyleFunc:        func() card.ToolCallStyle { return card.ToolCallOutlined },
-					IconColorFunc:    func() s.Color { return s.Palette.Accent },
-					AttemptFunc:      func() taskcard.Attempt { return taskcard.Attempt{Title: "Themed task", Instruction: "Body"} },
-					ObservationFunc:  func() taskcard.Observation { return taskcard.Observation{Phase: taskcard.Returned, Unread: true} },
-					ReduceMotionFunc: func() bool { return true },
+					ToolName:    prop.Str("Dispatch"),
+					Style:       card.ToolCallOutlined,
+					IconColor:   func() s.Color { return s.Palette.Accent },
+					Attempt:     taskcard.Attempt{Title: "Themed task", Instruction: "Body"},
+					Observation: fixedObs(taskcard.Observation{Phase: taskcard.Returned, Unread: true}),
 				})
 				taskcard.Card(stPlain, taskcard.Options{
-					Attempt:      taskcard.Attempt{Title: "Plain unread", Instruction: "Body"},
-					Observation:  taskcard.Observation{Phase: taskcard.Dispatched, Unread: true},
-					ReduceMotion: true,
+					Attempt:     taskcard.Attempt{Title: "Plain unread", Instruction: "Body"},
+					Observation: fixedObs(taskcard.Observation{Phase: taskcard.Dispatched, Unread: true}),
 				})
 			})
 		})
-	}, testkit.WithSize(460, 220))
+	}, testkit.WithSize(460, 220), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
 	nameRect, ok := tt.Find("Dispatch")
@@ -444,19 +445,20 @@ func TestTaskCardCopyButtonGuardsBothModes(t *testing.T) {
 					h := testkit.New(t, func() {
 						ui.Column().Style(s.Width(480), s.Padding(12), s.Gap(8)).Children(func() {
 							ui.ButtonBase().Label("SiblingA").Style(s.Width(80), s.Height(24))
-							opts := taskcard.Options{
-								AttemptFunc:  attSig.Get,
-								Labels:       taskcard.Labels{Copy: "CopyBody"},
-								ReduceMotion: true,
-							}
-							if mode == "sent" {
-								opts.ToolName = "Dispatch"
-							}
 							ui.Column().Disabled(ancDis).Children(func() {
-								taskcard.Card(st, opts).KeepFocus()
+								ui.DynamicOn(attSig.Get, func(att taskcard.Attempt) {
+									opts := taskcard.Options{
+										Attempt: att,
+										Labels:  taskcard.Labels{Copy: prop.Str("CopyBody")},
+									}
+									if mode == "sent" {
+										opts.ToolName = prop.Str("Dispatch")
+									}
+									taskcard.Card(st, opts).KeepFocus()
+								})
 							})
 						})
-					}, testkit.WithSize(520, 320))
+					}, testkit.WithSize(520, 320), testkit.WithReduceMotion(true))
 					tt := h.Tester
 					tt.SetClipboard("__SENTINEL__")
 
@@ -484,13 +486,14 @@ func TestTaskCardCopyButtonGuardsBothModes(t *testing.T) {
 					ancDis.Set(false)
 					tt.Frame()
 
-					// 3. Swap instruction while holding Copy down: zero clipboard writes.
+					// 3. Swap Attempt via outer DynamicOn while holding Copy down: zero clipboard writes.
 					copyNode = h.MustAccessByRole(ui.RoleButton, "CopyBody")
 					ptB = ui.Point{X: copyNode.Bounds.X + copyNode.Bounds.W/2, Y: copyNode.Bounds.Y + copyNode.Bounds.H/2}
 					tt.Press(ptB, 0)
 					attSig.Set(taskcard.Attempt{
 						TaskID: "t1", ID: "a1", Title: "CopyTarget", Instruction: "SECRET_BODY_B",
 					})
+					tt.Frame()
 					tt.Release(ptB)
 					if tt.Clipboard() != "__SENTINEL__" {
 						t.Fatalf("%s mid-press instruction swap wrote clipboard: %q", mode, tt.Clipboard())
@@ -523,206 +526,98 @@ func TestTaskCardCopyButtonGuardsBothModes(t *testing.T) {
 	}
 }
 
-func TestTaskCardActionIdentityIsolationAndSameHostHotSwap(t *testing.T) {
-	t.Run("sent_attempt_swap_vs_same_host_callback", func(t *testing.T) {
-		stA := taskcard.NewState()
-		stB := taskcard.NewState()
-		activeSt := ui.NewSignal(stA)
-		attA := taskcard.Attempt{TaskID: "tA", ID: "attA", TargetID: "sessA", Target: "WorkerA", Title: "Task A", Instruction: "A"}
-		attB := taskcard.Attempt{TaskID: "tB", ID: "attB", TargetID: "sessB", Target: "WorkerB", Title: "Task B", Instruction: "B"}
-		attSig := ui.NewSignal(attA)
-		var intentsA, intentsB, intentsHot []taskcard.Intent
-		actSig := ui.NewSignalFunc(taskcard.Actions{
-			Session: "OpenSession",
-			Details: "Details",
-			OnIntent: func(i taskcard.Intent) {
-				intentsA = append(intentsA, i)
-			},
-		}, nil)
+func TestTaskCardActionLabelClearingAndDynamicToolMode(t *testing.T) {
+	t.Run("sent_action_label_recheck_and_tool_name_toggle", func(t *testing.T) {
+		st := taskcard.NewState()
+		toolName := ui.NewSignal("Dispatch")
+		sessLabel := ui.NewSignal("OpenSession")
+		obsSig := ui.NewSignal(taskcard.Observation{Phase: taskcard.Dispatched})
+		var intents []taskcard.Intent
 
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(480), s.Padding(12)).Children(func() {
-				taskcard.Card(stA, taskcard.Options{
-					StateFunc:    activeSt.Get,
-					ToolName:     "Dispatch",
-					AttemptFunc:  attSig.Get,
-					ActionsFunc:  actSig.Get,
-					Actions:      taskcard.Actions{Session: "StaticFallback", OnIntent: func(taskcard.Intent) { t.Error("static Actions fallback invoked") }},
-					ReduceMotion: true,
+				taskcard.Card(st, taskcard.Options{
+					ToolName:    toolName.Get,
+					Attempt:     taskcard.Attempt{TaskID: "t1", ID: "att-1", TargetID: "sess-1", Target: "Worker", Title: "Task A", Instruction: "Body"},
+					Observation: obsSig.Get,
+					Actions: taskcard.Actions{
+						Session:  sessLabel.Get,
+						Details:  prop.Str("Details"),
+						OnIntent: func(i taskcard.Intent) { intents = append(intents, i) },
+					},
 				})
 			})
-		}, testkit.WithSize(520, 180))
+		}, testkit.WithSize(520, 220), testkit.WithReduceMotion(true))
 		tt := h.Tester
 
-		// Press Session trailing action on A, swap Attempt A -> B + callback A -> B: zero calls to either.
+		// Live Observation and ToolName text updates keep the trailing action clickable.
+		toolName.Set("Delegate")
+		obsSig.Set(taskcard.Observation{Phase: taskcard.Returned})
+		tt.Frame()
+		if !tt.HasText("Delegate") {
+			t.Fatalf("updated ToolName did not render: %v", tt.Texts())
+		}
 		sessNode := h.MustAccessByRole(ui.RoleButton, "OpenSession")
-		pt := ui.Point{X: sessNode.Bounds.X + sessNode.Bounds.W/2, Y: sessNode.Bounds.Y + sessNode.Bounds.H/2}
-		tt.Press(pt, 0)
-		attSig.Set(attB)
-		actSig.Set(taskcard.Actions{
-			Session: "OpenSession",
-			Details: "Details",
-			OnIntent: func(i taskcard.Intent) {
-				intentsB = append(intentsB, i)
-			},
-		})
-		tt.Release(pt)
-		if len(intentsA) != 0 || len(intentsB) != 0 {
-			t.Fatalf("Sent Session fired across Attempt swap: A=%v B=%v", intentsA, intentsB)
-		}
+		tt.ClickAt(sessNode.Bounds.Center())
 		tt.Frame()
-
-		// Same Attempt B, swap StateFunc stA -> stB while held: zero calls.
-		sessNode = h.MustAccessByRole(ui.RoleButton, "OpenSession")
-		pt = ui.Point{X: sessNode.Bounds.X + sessNode.Bounds.W/2, Y: sessNode.Bounds.Y + sessNode.Bounds.H/2}
-		tt.Press(pt, 0)
-		activeSt.Set(stB)
-		tt.Release(pt)
-		if len(intentsB) != 0 {
-			t.Fatalf("Sent Session fired across State swap with same Attempt: %v", intentsB)
-		}
-		tt.Frame()
-
-		// Same host (stB + attB unchanged), swap ONLY callback while held: invokes latest callback.
-		sessNode = h.MustAccessByRole(ui.RoleButton, "OpenSession")
-		pt = ui.Point{X: sessNode.Bounds.X + sessNode.Bounds.W/2, Y: sessNode.Bounds.Y + sessNode.Bounds.H/2}
-		tt.Press(pt, 0)
-		actSig.Set(taskcard.Actions{
-			Session: "OpenSession",
-			Details: "Details",
-			OnIntent: func(i taskcard.Intent) {
-				intentsHot = append(intentsHot, i)
-			},
-		})
-		tt.Release(pt)
-		if len(intentsHot) != 1 || intentsHot[0].AttemptID != "attB" {
-			t.Fatalf("Sent same-host callback hot-swap failed: %v", intentsHot)
+		if len(intents) != 1 || intents[0] != (taskcard.Intent{TaskID: "t1", AttemptID: "att-1", Kind: taskcard.OpenSession}) {
+			t.Fatalf("trailing session click failed: %+v", intents)
 		}
 
-		// Dynamic nil OnIntent must not fall back to static Actions.
-		actSig.Set(taskcard.Actions{})
+		// Clearing Session label mid-press blocks intent and hides the button.
+		pt := h.MustAccessByRole(ui.RoleButton, "OpenSession").Bounds.Center()
+		tt.Press(pt, 0)
+		sessLabel.Set("")
+		tt.Release(pt)
 		tt.Frame()
-		if _, ok := tt.AccessByRole(ui.RoleButton, "StaticFallback"); ok {
-			t.Fatal("dynamic empty ActionsFunc fell back to static Actions")
+		if len(intents) != 1 {
+			t.Fatalf("cleared action label still emitted intent: %+v", intents)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, "OpenSession"); ok {
+			t.Fatal("empty Session prop.Text kept trailing action mounted")
+		}
+
+		// Flipping ToolName to empty switches sent card cleanly to plain card layout.
+		sessLabel.Set("OpenSession")
+		toolName.Set("")
+		tt.Frame()
+		if _, ok := tt.AccessByRole(ui.RoleButton, "Task A"); !ok {
+			t.Fatal("clearing ToolName did not switch sent card to plain card layout")
 		}
 	})
 
-	t.Run("plain_state_and_side_swap_vs_same_host_callback", func(t *testing.T) {
-		stA := taskcard.NewState()
-		stB := taskcard.NewState()
-		activeSt := ui.NewSignal(stA)
-		sideSig := ui.NewSignal(taskcard.Sent)
-		attSig := ui.NewSignal(taskcard.Attempt{TaskID: "t1", ID: "a1", Source: "S", Target: "T", Title: "Plain", Instruction: "Body"})
-		var gotA, gotHot []taskcard.Intent
-		actSig := ui.NewSignalFunc(taskcard.Actions{
-			Session:  "SessionBtn",
-			Details:  "DetailsBtn",
-			OnIntent: func(i taskcard.Intent) { gotA = append(gotA, i) },
-		}, nil)
+	t.Run("plain_action_label_clearing", func(t *testing.T) {
+		st := taskcard.NewState()
+		detailsLabel := ui.NewSignal("DetailsBtn")
+		var got []taskcard.Intent
 
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(480), s.Padding(12)).Children(func() {
-				taskcard.Card(stA, taskcard.Options{
-					StateFunc:    activeSt.Get,
-					SideFunc:     sideSig.Get,
-					AttemptFunc:  attSig.Get,
-					ActionsFunc:  actSig.Get,
-					ReduceMotion: true,
+				taskcard.Card(st, taskcard.Options{
+					Attempt: taskcard.Attempt{TaskID: "t1", ID: "a1", Source: "S", Target: "T", Title: "Plain", Instruction: "Body"},
+					Actions: taskcard.Actions{
+						Session:  prop.Str("SessionBtn"),
+						Details:  detailsLabel.Get,
+						OnIntent: func(i taskcard.Intent) { got = append(got, i) },
+					},
 				})
 			})
-		}, testkit.WithSize(520, 220))
+		}, testkit.WithSize(520, 220), testkit.WithReduceMotion(true))
 		tt := h.Tester
 
-		// Hold SessionBtn, swap StateFunc with same Attempt ID: zero calls.
-		n := h.MustAccessByRole(ui.RoleButton, "SessionBtn")
-		pt := ui.Point{X: n.Bounds.X + n.Bounds.W/2, Y: n.Bounds.Y + n.Bounds.H/2}
-		tt.Press(pt, 0)
-		activeSt.Set(stB)
-		tt.Release(pt)
-		if len(gotA) != 0 {
-			t.Fatalf("plain SessionBtn fired across State swap: %v", gotA)
-		}
-		tt.Frame()
-
-		// Hold DetailsBtn, swap Side Sent -> Received with same Attempt ID and State: zero calls.
 		dn := h.MustAccessByRole(ui.RoleButton, "DetailsBtn")
-		dpt := ui.Point{X: dn.Bounds.X + dn.Bounds.W/2, Y: dn.Bounds.Y + dn.Bounds.H/2}
+		dpt := dn.Bounds.Center()
 		tt.Press(dpt, 0)
-		sideSig.Set(taskcard.Received)
+		detailsLabel.Set("")
 		tt.Release(dpt)
-		if len(gotA) != 0 {
-			t.Fatalf("plain DetailsBtn fired across Side swap: %v", gotA)
-		}
 		tt.Frame()
-
-		// Same State, Side, Attempt: swap ONLY Actions callback while held -> invokes latest callback.
-		dn = h.MustAccessByRole(ui.RoleButton, "DetailsBtn")
-		dpt = ui.Point{X: dn.Bounds.X + dn.Bounds.W/2, Y: dn.Bounds.Y + dn.Bounds.H/2}
-		tt.Press(dpt, 0)
-		actSig.Set(taskcard.Actions{
-			Session:  "SessionBtn",
-			Details:  "DetailsBtn",
-			OnIntent: func(i taskcard.Intent) { gotHot = append(gotHot, i) },
-		})
-		tt.Release(dpt)
-		if len(gotHot) != 1 || gotHot[0].Kind != taskcard.OpenDetails {
-			t.Fatalf("plain same-host callback hot-swap failed: %v", gotHot)
+		if len(got) != 0 {
+			t.Fatalf("cleared plain action label emitted intent: %+v", got)
+		}
+		if _, ok := tt.AccessByRole(ui.RoleButton, "DetailsBtn"); ok {
+			t.Fatal("empty Details prop.Text kept details icon button mounted")
 		}
 	})
-}
-
-func TestTaskCardSameEventRoundTripOwnerInvalidation(t *testing.T) {
-	for _, mode := range []string{"same_event_zero_frame", "zero_flush_in_release", "swap_to_B", "stable_source"} {
-		t.Run(mode, func(t *testing.T) {
-			stA := taskcard.NewState()
-			stB := taskcard.NewState()
-			activeSt := ui.NewSignal(stA)
-			armedZeroFlush := false
-
-			h := testkit.New(t, func() {
-				root := ui.Column().Style(s.Width(460), s.Padding(12))
-				root.ObserveInput(func(in ui.InputEvent) {
-					if mode == "zero_flush_in_release" && armedZeroFlush && in.Kind == ui.InputPointerUp && in.Button == 0 {
-						armedZeroFlush = false
-						activeSt.Set(nil)
-						activeSt.Set(stA)
-					}
-					if in.Kind == ui.InputKeyDown && in.Key == ui.KeyF2 {
-						switch mode {
-						case "same_event_zero_frame":
-							activeSt.Set(nil)
-							activeSt.Set(stA)
-						case "swap_to_B":
-							activeSt.Set(stB)
-						}
-					}
-				})
-				root.Children(func() {
-					taskcard.Card(stA, taskcard.Options{
-						StateFunc:    activeSt.Get,
-						Attempt:      taskcard.Attempt{Title: "BatchTask", Instruction: "Body"},
-						ReduceMotion: true,
-					})
-				})
-			}, testkit.WithSize(500, 200))
-			tt := h.Tester
-
-			btn := h.MustAccessByRole(ui.RoleButton, "BatchTask")
-			pt := ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2}
-			tt.Press(pt, 0)
-			if mode == "zero_flush_in_release" {
-				armedZeroFlush = true
-			} else if mode != "stable_source" {
-				tt.KeyPress(0, ui.KeyF2)
-			}
-			tt.Release(pt)
-
-			wantA := mode == "stable_source"
-			if stA.IsExpanded() != wantA || stB.IsExpanded() {
-				t.Fatalf("%s: stA=%v stB=%v, want stA=%v stB=false", mode, stA.IsExpanded(), stB.IsExpanded(), wantA)
-			}
-		})
-	}
 }
 
 func TestTaskCardCaptureStealResetsPressedVisualState(t *testing.T) {
@@ -732,12 +627,11 @@ func TestTaskCardCaptureStealResetsPressedVisualState(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(460), s.Padding(12), s.Gap(12)).Children(func() {
 					taskcard.Card(st, taskcard.Options{
-						Attempt:      taskcard.Attempt{Title: "StealTarget", Instruction: "Body"},
-						ReduceMotion: true,
+						Attempt: taskcard.Attempt{Title: "StealTarget", Instruction: "Body"},
 					})
 					ui.ButtonBase().Label("StealB").Style(s.Width(80), s.Height(24))
 				})
-			}, testkit.WithSize(500, 200))
+			}, testkit.WithSize(500, 200), testkit.WithReduceMotion(true))
 			tt := h.Tester
 
 			blankPt := ui.Point{X: 490, Y: 190}
@@ -785,79 +679,6 @@ func TestTaskCardCaptureStealResetsPressedVisualState(t *testing.T) {
 	}
 }
 
-func TestSentTitleOrInstructionUpdateKeepsTrailingSessionClickable(t *testing.T) {
-	st := taskcard.NewState()
-	attSig := ui.NewSignal(taskcard.Attempt{
-		TaskID:      "t1",
-		ID:          "att-1",
-		TargetID:    "sess-1",
-		Target:      "Worker",
-		Title:       "Initial title",
-		Instruction: "Initial instruction",
-	})
-	var intents []taskcard.Intent
-
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(480), s.Padding(12)).Children(func() {
-			taskcard.Card(st, taskcard.Options{
-				ToolName:    "Dispatch",
-				AttemptFunc: attSig.Get,
-				Actions: taskcard.Actions{
-					Session:  "OpenSession",
-					OnIntent: func(i taskcard.Intent) { intents = append(intents, i) },
-				},
-				ReduceMotion: true,
-			})
-		})
-	}, testkit.WithSize(520, 180))
-	tt := h.Tester
-
-	// Update Title and Instruction on the same ID without changing identity.
-	attSig.Set(taskcard.Attempt{
-		TaskID:      "t1",
-		ID:          "att-1",
-		TargetID:    "sess-1",
-		Target:      "Worker",
-		Title:       "Updated title",
-		Instruction: "Updated instruction",
-	})
-	tt.Frame()
-	if !tt.HasText("Updated title") {
-		t.Fatalf("updated title did not render: %v", tt.Texts())
-	}
-
-	sessNode := h.MustAccessByRole(ui.RoleButton, "OpenSession")
-	tt.ClickAt(sessNode.Bounds.Center())
-	tt.Frame()
-	if len(intents) != 1 || intents[0].TaskID != "t1" || intents[0].AttemptID != "att-1" || intents[0].Kind != taskcard.OpenSession {
-		t.Fatalf("fresh click after title/instruction update failed: intents=%+v", intents)
-	}
-
-	// Genuine owner swap during held press still rejects the stale release.
-	pt := h.MustAccessByRole(ui.RoleButton, "OpenSession").Bounds.Center()
-	tt.Press(pt, 0)
-	attSig.Set(taskcard.Attempt{
-		TaskID:      "t2",
-		ID:          "att-2",
-		TargetID:    "sess-2",
-		Target:      "Worker 2",
-		Title:       "Other task",
-		Instruction: "Other instruction",
-	})
-	tt.Release(pt)
-	tt.Frame()
-	if len(intents) != 1 {
-		t.Fatalf("stale release across owner swap fired: intents=%+v", intents)
-	}
-
-	// Fresh click on the new owner opens the new session cleanly.
-	tt.ClickAt(h.MustAccessByRole(ui.RoleButton, "OpenSession").Bounds.Center())
-	tt.Frame()
-	if len(intents) != 2 || intents[1].TaskID != "t2" || intents[1].AttemptID != "att-2" || intents[1].Kind != taskcard.OpenSession {
-		t.Fatalf("fresh click on new owner failed: intents=%+v", intents)
-	}
-}
-
 func TestSentReduceMotionForwardsToToolCallDetailExpand(t *testing.T) {
 	t.Run("static", func(t *testing.T) {
 		mountCard := func(reduce bool) (*testkit.Harness, *taskcard.State, ui.Element) {
@@ -865,19 +686,20 @@ func TestSentReduceMotionForwardsToToolCallDetailExpand(t *testing.T) {
 			var el ui.Element
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(420), s.Padding(12)).Children(func() {
-					el = taskcard.Card(st, taskcard.Options{
-						ToolName:     "Dispatch",
-						Style:        card.ToolCallOutlined,
-						ReduceMotion: reduce,
-						Attempt: taskcard.Attempt{
-							TaskID:      "t1",
-							ID:          "a1",
-							Title:       "Expand task",
-							Instruction: "Full dispatch body",
-							Target:      "Worker",
-						},
-						Observation: taskcard.Observation{Phase: taskcard.Returned},
-					})
+					theme.WithReducedMotion(ui.NewSignal(reduce), func() {
+						el = taskcard.Card(st, taskcard.Options{
+							ToolName: prop.Str("Dispatch"),
+							Style:    card.ToolCallOutlined,
+							Attempt: taskcard.Attempt{
+								TaskID:      "t1",
+								ID:          "a1",
+								Title:       "Expand task",
+								Instruction: "Full dispatch body",
+								Target:      "Worker",
+							},
+							Observation: fixedObs(taskcard.Observation{Phase: taskcard.Returned}),
+						})
+					}).Style(s.Width(s.Fill), s.MinWidth(0))
 				})
 			}, testkit.WithSize(460, 260))
 			h.Frame()
@@ -887,7 +709,7 @@ func TestSentReduceMotionForwardsToToolCallDetailExpand(t *testing.T) {
 		normalH, normalSt, normalEl := mountCard(false)
 		reducedH, reducedSt, reducedEl := mountCard(true)
 		if reducedEl.Bounds() != normalEl.Bounds() {
-			t.Fatalf("ReduceMotion wrapper changed sent card root sizing: reduced=%+v normal=%+v", reducedEl.Bounds(), normalEl.Bounds())
+			t.Fatalf("scoped ReduceMotion changed sent card root sizing: reduced=%+v normal=%+v", reducedEl.Bounds(), normalEl.Bounds())
 		}
 
 		normalSt.SetExpanded(true)
@@ -899,11 +721,11 @@ func TestSentReduceMotionForwardsToToolCallDetailExpand(t *testing.T) {
 		reducedSt.SetExpanded(true)
 		reducedH.Frame()
 		if reducedH.Animating() || reducedH.Timers() != 0 || reducedH.FrameRequested() {
-			t.Fatalf("static ReduceMotion sent card animated detail expand: anim=%v timers=%d req=%v",
+			t.Fatalf("static scoped ReduceMotion sent card animated detail expand: anim=%v timers=%d req=%v",
 				reducedH.Animating(), reducedH.Timers(), reducedH.FrameRequested())
 		}
 		if !reducedH.HasText("Full dispatch body") {
-			t.Fatal("static ReduceMotion sent card did not reveal detail body")
+			t.Fatal("static scoped ReduceMotion sent card did not reveal detail body")
 		}
 	})
 
@@ -912,19 +734,20 @@ func TestSentReduceMotionForwardsToToolCallDetailExpand(t *testing.T) {
 		redSig := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(420), s.Padding(12)).Children(func() {
-				taskcard.Card(st, taskcard.Options{
-					ToolName:         "Dispatch",
-					Style:            card.ToolCallOutlined,
-					ReduceMotionFunc: redSig.Get,
-					Attempt: taskcard.Attempt{
-						TaskID:      "t1",
-						ID:          "a1",
-						Title:       "Dynamic expand",
-						Instruction: "Dynamic dispatch body",
-						Target:      "Worker",
-					},
-					Observation: taskcard.Observation{Phase: taskcard.Returned},
-				})
+				theme.WithReducedMotion(redSig, func() {
+					taskcard.Card(st, taskcard.Options{
+						ToolName: prop.Str("Dispatch"),
+						Style:    card.ToolCallOutlined,
+						Attempt: taskcard.Attempt{
+							TaskID:      "t1",
+							ID:          "a1",
+							Title:       "Dynamic expand",
+							Instruction: "Dynamic dispatch body",
+							Target:      "Worker",
+						},
+						Observation: fixedObs(taskcard.Observation{Phase: taskcard.Returned}),
+					})
+				}).Style(s.Width(s.Fill), s.MinWidth(0))
 			})
 		}, testkit.WithSize(460, 260))
 		h.Frame()
@@ -932,13 +755,13 @@ func TestSentReduceMotionForwardsToToolCallDetailExpand(t *testing.T) {
 		st.SetExpanded(true)
 		h.Frame()
 		if !h.Animating() {
-			t.Fatal("expected dynamic sent card expand to animate while ReduceMotionFunc is false")
+			t.Fatal("expected dynamic sent card expand to animate while scoped ReduceMotion is false")
 		}
 
 		redSig.Set(true)
 		h.Frame()
 		if h.Animating() || h.Timers() != 0 || h.FrameRequested() {
-			t.Fatalf("toggling ReduceMotionFunc true mid-expand left motion active: anim=%v timers=%d req=%v",
+			t.Fatalf("toggling scoped ReduceMotion true mid-expand left motion active: anim=%v timers=%d req=%v",
 				h.Animating(), h.Timers(), h.FrameRequested())
 		}
 
@@ -947,11 +770,11 @@ func TestSentReduceMotionForwardsToToolCallDetailExpand(t *testing.T) {
 		st.SetExpanded(true)
 		h.Frame()
 		if h.Animating() || h.Timers() != 0 || h.FrameRequested() {
-			t.Fatalf("re-expanding while ReduceMotionFunc is true animated: anim=%v timers=%d req=%v",
+			t.Fatalf("re-expanding while scoped ReduceMotion is true animated: anim=%v timers=%d req=%v",
 				h.Animating(), h.Timers(), h.FrameRequested())
 		}
 		if !h.HasText("Dynamic dispatch body") {
-			t.Fatal("dynamic ReduceMotion sent card did not reveal detail body")
+			t.Fatal("dynamic scoped ReduceMotion sent card did not reveal detail body")
 		}
 	})
 }

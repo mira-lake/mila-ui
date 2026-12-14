@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -16,15 +17,15 @@ func TestCompactionMotionAvailability(t *testing.T) {
 	for _, form := range []string{"ring", "grid", "folded track", "busy button"} {
 		t.Run(form, func(t *testing.T) {
 			v := windowSnapshot(false)
-			st := meter.NewContextCapacityState(v)
-			open := ui.NewSignal(form != "folded track")
-			o := windowOptions(open)
-			o.Compaction = meter.ContextCompaction{Phase: meter.ContextCompactionRunning}
+			v.Compaction = meter.ContextCompaction{Phase: meter.ContextCompactionRunning}
+			var o meter.ContextWindowOptions
 			if form == "busy button" {
 				o.OnCompact = func() { t.Fatal("busy action activated") }
 			} else {
-				o.Compaction.Targets = []meter.ContextCompactionTarget{{CategoryID: "messages", Amount: 215000}}
+				v.Compaction.Targets = []meter.ContextCompactionTarget{{CategoryID: "messages", Amount: 215000}}
 			}
+			st := meter.NewContextCapacityState(v)
+			st.SetWindowExpanded(form != "folded track")
 			scroll := ui.NewScrollState()
 			disabled := ui.NewSignal(false)
 			lateDisabled := ui.NewSignal(false)
@@ -36,9 +37,9 @@ func TestCompactionMotionAvailability(t *testing.T) {
 					col.Children(func() {
 						var control ui.Element
 						if form == "ring" {
-							control = meter.ContextCapacityWith(st, meter.ContextCapacityOptions{Compaction: o.Compaction})
+							control = meter.ContextCapacity(st, meter.ContextCapacityOptions{})
 						} else {
-							control = meter.ContextWindow(v, o)
+							control = meter.ContextWindow(st, o)
 						}
 						control.Draw(func(*ui.Painter, ui.Rect) { draws++ })
 					})
@@ -117,12 +118,12 @@ func TestCompactionMotionAvailability(t *testing.T) {
 
 func TestContextWindowClippedTargetStopsFrames(t *testing.T) {
 	v := windowSnapshot(false)
-	o := windowOptions(nil)
-	o.Compaction = meter.ContextCompaction{Phase: meter.ContextCompactionRunning, Targets: []meter.ContextCompactionTarget{{CategoryID: "system", Amount: 12000}}}
+	v.Compaction = meter.ContextCompaction{Phase: meter.ContextCompactionRunning, Targets: []meter.ContextCompactionTarget{{CategoryID: "system", Amount: 12000}}}
+	st := meter.NewContextCapacityState(v)
 	scroll := ui.NewScrollState()
 	h := testkit.New(t, func() {
 		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Scrollbars(false).TrackScroll(scroll).Children(func() {
-			meter.ContextWindow(v, o)
+			meter.ContextWindow(st, meter.ContextWindowOptions{})
 		})
 	}, testkit.WithSize(360, 150), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -145,13 +146,13 @@ func TestContextWindowClippedTargetStopsFrames(t *testing.T) {
 }
 
 func TestContextWindowClippedBusyButtonStopsFrames(t *testing.T) {
-	o := windowOptions(nil)
-	o.Compaction = meter.ContextCompaction{Phase: meter.ContextCompactionRunning}
-	o.OnCompact = func() {}
+	v := windowSnapshot(false)
+	v.Compaction = meter.ContextCompaction{Phase: meter.ContextCompactionRunning}
+	st := meter.NewContextCapacityState(v)
 	height := ui.NewSignal[float32](580)
 	h := testkit.New(t, func() {
 		ui.ScrollView().Style(s.Width(360), s.Height(height.Get)).Scrollbars(false).Children(func() {
-			meter.ContextWindow(windowSnapshot(false), o)
+			meter.ContextWindow(st, meter.ContextWindowOptions{OnCompact: func() {}})
 		})
 	}, testkit.WithSize(400, 600), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -161,8 +162,14 @@ func TestContextWindowClippedBusyButtonStopsFrames(t *testing.T) {
 	}
 	height.Set(busy.Bounds.Y - 1)
 	tt.Frame()
+	// Drain PixelButton's single non-renewing 24fps SDK tail tick before asserting idle.
+	tt.Advance(60 * time.Millisecond)
 	if hasPendingWork(tt) {
-		t.Fatal("busy button just below the visible grid kept animating")
+		t.Fatalf("busy button just below the visible grid kept animating (req=%v timers=%d anim=%v)", tt.FrameRequested(), tt.Timers(), tt.Animating())
+	}
+	tt.Advance(500 * time.Millisecond)
+	if hasPendingWork(tt) {
+		t.Fatalf("busy button just below the visible grid renewed timers (req=%v timers=%d anim=%v)", tt.FrameRequested(), tt.Timers(), tt.Animating())
 	}
 	height.Set(580)
 	tt.Frame()
@@ -172,15 +179,13 @@ func TestContextWindowClippedBusyButtonStopsFrames(t *testing.T) {
 }
 
 func TestContextWindowDisabledGridInspection(t *testing.T) {
-	v := windowSnapshot(false)
-	open := ui.NewSignal(true)
-	categories := ui.NewSignal(true)
-	o := windowOptions(open)
-	o.CategoriesExpanded = categories
-	o.OnCompact = func() { t.Fatal("disabled compact button invoked the host") }
+	st := newWindowState(false, true)
+	o := meter.ContextWindowOptions{
+		OnCompact: func() { t.Fatal("disabled compact button invoked the host") },
+	}
 	disabled := ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(360)).Disabled(disabled).Children(func() { meter.ContextWindow(v, o) })
+		ui.Column().Style(s.Width(360)).Disabled(disabled).Children(func() { meter.ContextWindow(st, o) })
 	}, testkit.WithSize(420, 580), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
 	m, ok := tt.AccessByRole(ui.RoleMeter, "")
@@ -214,7 +219,7 @@ func TestContextWindowDisabledGridInspection(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	if !open.Peek() || !categories.Peek() {
+	if !st.WindowExpanded() || !st.CategoriesExpanded() {
 		t.Fatal("disabled disclosure changed a host preference")
 	}
 	tt.MoveTo(ui.Point{X: 410, Y: 570})
@@ -232,15 +237,15 @@ func TestContextWindowDisabledGridInspection(t *testing.T) {
 
 func TestFoldedContextWindowClipsCompactionPrefix(t *testing.T) {
 	v := windowSnapshot(false)
-	open := ui.NewSignal(false)
-	o := windowOptions(open)
-	o.Compaction = meter.ContextCompaction{
+	v.Compaction = meter.ContextCompaction{
 		Phase: meter.ContextCompactionRunning, Targets: []meter.ContextCompactionTarget{{CategoryID: "messages", Amount: 10000}},
 	}
+	st := meter.NewContextCapacityState(v)
+	st.SetWindowExpanded(false)
 	scroll := ui.NewScrollState()
 	h := testkit.New(t, func() {
 		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill), s.Overflow(s.ScrollBoth)).TrackScroll(scroll).Scrollbars(false).Children(func() {
-			ui.Column().Style(s.Width(420), s.NoShrink(true)).Children(func() { meter.ContextWindow(v, o) })
+			ui.Column().Style(s.Width(420), s.NoShrink(true)).Children(func() { meter.ContextWindow(st, meter.ContextWindowOptions{}) })
 		})
 	}, testkit.WithSize(150, 120), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -263,20 +268,18 @@ func TestFoldedContextWindowClipsCompactionPrefix(t *testing.T) {
 func TestContextWindowReceiptWakesOnlyVisibleAction(t *testing.T) {
 	for _, state := range []string{"visible", "compact disabled", "folded", "late disabled", "inactive", "clipped footer"} {
 		t.Run(state, func(t *testing.T) {
-			v := windowSnapshot(true)
-			open := ui.NewSignal(state != "folded")
-			compaction := ui.NewSignalFunc(meter.ContextCompaction{}, nil)
-			o := windowOptions(open)
-			o.OnCompact = func() {}
-			o.CompactDisabled = state == "compact disabled"
-			o.CompactionFunc = compaction.Get
+			st := newWindowState(true, state != "folded")
+			o := meter.ContextWindowOptions{
+				OnCompact:       func() {},
+				CompactDisabled: prop.Flag(state == "compact disabled"),
+			}
 			height := float32(600)
 			if state == "clipped footer" {
 				height = 100
 			}
 			h := testkit.New(t, func() {
 				ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-					meter.ContextWindow(v, o).Disabled(state == "late disabled")
+					meter.ContextWindow(st, o).Disabled(state == "late disabled")
 				})
 			}, testkit.WithSize(360, height), testkit.WithMode(theme.AppearanceLight))
 			tt := h.Tester
@@ -284,7 +287,9 @@ func TestContextWindowReceiptWakesOnlyVisibleAction(t *testing.T) {
 			if state == "inactive" {
 				tt.SetWindowActive(false)
 			}
-			compaction.Set(meter.ContextCompaction{Phase: meter.ContextCompactionDone})
+			updateState(t, st, func(s *meter.ContextSnapshot) {
+				s.Compaction = meter.ContextCompaction{Phase: meter.ContextCompactionDone}
+			})
 			tt.Frame()
 			woke := hasPendingWork(tt)
 			tt.Advance(time.Second)

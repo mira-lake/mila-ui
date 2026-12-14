@@ -1,144 +1,131 @@
 package meter
 
 import (
-	"slices"
+	"reflect"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
-// ContextSnapshotSource accepts a static ContextSnapshot or a reactive source
-// returning one.
-type ContextSnapshotSource interface {
-	ContextSnapshot | func() ContextSnapshot | *ui.Signal[ContextSnapshot] | *ui.Memo[ContextSnapshot] | *ui.Async[ContextSnapshot]
-}
+var zeroContextSnapshot ContextSnapshot
 
-func cloneContextSnapshot(v ContextSnapshot) ContextSnapshot {
-	v.Categories = slices.Clone(v.Categories)
-	return v
-}
-
-// Untracked initial reads can precede the first asynchronous publication.
-// In a binding, Get still suspends the reader until that publication.
-func (v *ContextSnapshot) orZero() ContextSnapshot {
-	if v == nil {
-		return ContextSnapshot{}
-	}
-	return *v
-}
-
-func (v *ContextCompaction) orZero() ContextCompaction {
-	if v == nil {
-		return ContextCompaction{}
-	}
-	return *v
-}
-
-func snapshotSource(v any) (func() ContextSnapshot, bool) {
-	read, dynamic := readers.CloneSource(v, cloneContextSnapshot)
-	if !dynamic {
-		return read, false
-	}
-	snap := ui.NewMemoFunc(func() *ContextSnapshot { v := read(); return &v }, nil)
-	return func() ContextSnapshot { return snap.Get().orZero() }, true
-}
-
-func optCompaction(static ContextCompaction, fn func() ContextCompaction) (func() ContextCompaction, bool) {
-	if fn == nil {
-		static.Targets = slices.Clone(static.Targets)
-		return readers.Fixed(static), false
-	}
-	snap := ui.NewMemoFunc(func() *ContextCompaction {
-		c := fn()
-		c.Targets = slices.Clone(c.Targets)
-		return &c
-	}, nil)
-	return func() ContextCompaction { return snap.Get().orZero() }, true
-}
-
-// A meter pauses before paint, while a disabled edge on an idle track must
-// not request a frame. Publish only to stop live motion or resume compaction.
-type motionHost struct {
-	*paintutil.HostProbe
-	pulse         *ui.Signal[uint64]
-	c             *ui.Context
-	alive, resume bool
-}
-
-func observeMotion(el ui.Element) *motionHost {
-	p := &motionHost{alive: true, c: ui.Current(), HostProbe: paintutil.NewHostProbe(false, nil, nil), pulse: ui.NewSignal[uint64](0).OwnedWrite()}
-	ui.OnCleanup(func() { p.alive = false })
-	p.Attach(el)
-	return p
-}
-
-func (p *motionHost) disabled() bool {
-	p.pulse.Get()
-	return p.IsDisabledSync()
-}
-
-func (p *motionHost) notifyDisabledSync() {
-	p.pulse.Set(p.pulse.Peek() + 1)
-	if !p.resume || p.BeforePaint != nil {
-		return
-	}
-	p.BeforePaint = func() {
-		if !p.IsDisabledSync() {
-			p.BeforePaint = nil
-			if p.resume {
-				p.c.Post(func() {
-					if p.alive && p.resume && !p.IsDisabledSync() {
-						p.pulse.Set(p.pulse.Peek() + 1)
-					}
-				})
-			}
+func floatSource(value any) (func() float64, bool) {
+	switch v := value.(type) {
+	case float64:
+		return readers.Fixed(v), false
+	case float32:
+		return readers.Fixed(float64(v)), false
+	case int:
+		return readers.Fixed(float64(v)), false
+	case func() float64:
+		if v != nil {
+			m := ui.NewMemo(v)
+			return m.Get, true
+		}
+		return readers.Fixed(0.0), false
+	case ui.Reader[float64]:
+		if !readers.IsNil(v) {
+			return v.Get, true
+		}
+		return readers.Fixed(0.0), false
+	default:
+		rv := reflect.ValueOf(value)
+		switch rv.Kind() {
+		case reflect.Float32, reflect.Float64:
+			return readers.Fixed(rv.Float()), false
+		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+			return readers.Fixed(float64(rv.Int())), false
+		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+			return readers.Fixed(float64(rv.Uint())), false
+		default:
+			return readers.Fixed(0.0), false
 		}
 	}
 }
 
-func bindAccess(root ui.Element, read func() bool, dynamic, initial bool) {
-	if dynamic {
-		root.AccessDisabled(read)
-	} else if initial {
-		root.AccessDisabled(true)
+func snapshotReader(read func() ContextSnapshot) func() *ContextSnapshot {
+	if read == nil {
+		return func() *ContextSnapshot { return &zeroContextSnapshot }
+	}
+	m := ui.NewMemoFunc(func() *ContextSnapshot {
+		v := cloneContextSnapshot(read())
+		return &v
+	}, nil)
+	return func() *ContextSnapshot {
+		if snap := m.Get(); snap != nil {
+			return snap
+		}
+		return &zeroContextSnapshot
 	}
 }
 
-func bindDisabled(inner ui.Element, read func() bool, dynamic, initial bool) {
-	if dynamic {
-		inner.Disabled(read)
-	} else if initial {
-		inner.Disabled(true)
+// observeHostDisabled mounts a passive layout-and-transform probe on root
+// without touching root's own Disabled binding. The returned reader updates
+// during layout before paint so active transitions settle on the same frame,
+// while the synchronous check reads inherited disabled state immediately
+// inside input handlers before layout runs.
+func observeHostDisabled(root ui.Element) (ui.Reader[bool], func() bool) {
+	probe, ok := paintutil.PassiveLeaf(root, paintutil.WatchDisabledStyle)
+	if !ok {
+		return readers.FlagOf(prop.False), func() bool { return !root.Valid() }
 	}
+	sz := probe.Size()
+	reactive := ui.NewMemo(func() bool {
+		return sz.Get().Width > 0
+	})
+	syncCheck := func() bool {
+		if !root.Valid() || !probe.Valid() {
+			return true
+		}
+		if _, _, ok := root.WindowToLocal(0, 0); ok {
+			return paintutil.DisabledNow(root, probe)
+		}
+		return reactive.Peek()
+	}
+	ui.OnCleanup(func() {
+		root = ui.Element{}
+		probe = ui.Element{}
+	})
+	return reactive, syncCheck
 }
 
-type meterAvailability struct {
-	disabled, paused, instant ui.Reader[bool]
-	unavailable               func() bool
+type hostAvailability struct {
+	reduced          ui.Reader[bool]
+	disabled         ui.Reader[bool]
+	syncDis          func() bool
+	paused           ui.Reader[bool]
+	instant          ui.Reader[bool]
+	unavailable      func() bool
+	inputUnavailable func() bool
+	inView           ui.Reader[bool]
 }
 
-// Inactive or clipped meters stop moving but still accept inspection. Input
-// must sample the host synchronously even before its next paint.
-func (p *motionHost) availability(root ui.Element, own func() bool, reduced ui.Reader[bool]) meterAvailability {
+// observeAvailability wires scoped reduced-motion, passive disabled sensing,
+// visibility, and window activity for a meter root without touching root's own
+// Disabled property or starting any idle frame loop.
+func observeAvailability(root ui.Element) hostAvailability {
 	c := ui.Current()
+	reduced := motion.Reduced(false)
+	hostDis, syncDis := observeHostDisabled(root)
+	return buildAvailability(c, root, reduced, hostDis, syncDis)
+}
+
+func buildAvailability(c *ui.Context, root ui.Element, reduced, hostDis ui.Reader[bool], syncDis func() bool) hostAvailability {
 	hidden, active := c.WindowHidden(), c.WindowActive()
 	inView := root.InView(ui.InViewOptions{})
-	disabled := readers.Pair[bool]{
-		Read: func() bool {
-			local, inherited := own(), p.disabled()
-			return local || inherited
-		},
-		Sample: func() bool { return ui.Untrack(own) || p.IsDisabledSync() },
-	}
 	paused := readers.Pair[bool]{
 		Read: func() bool {
-			dis, wh, wa, iv := disabled.Get(), hidden.Get(), active.Get(), inView.Get()
+			dis, wh, wa, iv := hostDis.Get(), hidden.Get(), active.Get(), inView.Get()
 			return dis || wh || !wa || !iv
 		},
-		Sample: func() bool { return disabled.Peek() || hidden.Peek() || !active.Peek() || !inView.Peek() },
+		Sample: func() bool {
+			return hostDis.Peek() || syncDis() || hidden.Peek() || !active.Peek() || !inView.Peek()
+		},
 	}
 	instant := readers.Pair[bool]{
 		Read: func() bool {
@@ -147,137 +134,172 @@ func (p *motionHost) availability(root ui.Element, own func() bool, reduced ui.R
 		},
 		Sample: func() bool { return reduced.Peek() || paused.Peek() },
 	}
-	return meterAvailability{
-		disabled: disabled, paused: paused, instant: instant,
-		unavailable: func() bool { return disabled.Peek() || hidden.Peek() },
+	unavailable := func() bool {
+		return syncDis() || hidden.Peek()
+	}
+	inputUnavailable := func() bool {
+		ui.Flush()
+		return syncDis() || hidden.Peek()
+	}
+	return hostAvailability{
+		reduced:          reduced,
+		disabled:         hostDis,
+		syncDis:          syncDis,
+		paused:           paused,
+		instant:          instant,
+		unavailable:      unavailable,
+		inputUnavailable: inputUnavailable,
+		inView:           inView,
 	}
 }
 
-// syncDisableWatcher lazily runs a pre-paint FrameLoop only while a component
-// has active motion or timers, settling them synchronously inside e.loops
-// before e.motion.tick and e.paint when an ancestor becomes Disabled.
-type syncDisableWatcher struct {
-	probe      *motionHost
-	alive      *bool
-	stillAlive func() bool
-	onDisable  func()
-	loop       *ui.FrameLoop
+type meterActionOpts struct {
+	unavailable func() bool
+	token       func() uint64 // non-zero while actionable; pointer presses require matching token on release
+	pressed     func(bool)
+	stale       func()
 }
 
-func newSyncDisableWatcher(probe *motionHost, alive *bool, stillAlive func() bool, onDisable func()) *syncDisableWatcher {
-	w := &syncDisableWatcher{
-		probe:      probe,
-		alive:      alive,
-		stillAlive: stillAlive,
-		onDisable:  onDisable,
+// bindMeterAction guards an internal child control using mount.GuardTargetRelease
+// to lock non-zero target tokens independently across pointer and Space presses,
+// preserving press-cancel visual feedback and stale-target focus recovery.
+func bindMeterAction(el ui.Element, alive *bool, opts meterActionOpts, onActivate func()) {
+	if !el.Valid() || onActivate == nil {
+		return
 	}
-	ui.OnCleanup(func() {
-		if w.loop != nil {
-			w.loop.Stop()
-			w.loop = nil
+	setPressed := func(on bool) {
+		if opts.pressed != nil {
+			opts.pressed(on)
+		}
+	}
+	isUnavail := func() bool {
+		return opts.unavailable != nil && opts.unavailable()
+	}
+	sampleToken := func() uint64 {
+		if opts.token == nil {
+			return 1
+		}
+		return opts.token()
+	}
+
+	blocked := mount.GuardTargetRelease(el, nil, func() func() bool {
+		if !*alive || isUnavail() {
+			return readers.False
+		}
+		expected := sampleToken()
+		if expected == 0 {
+			return readers.False
+		}
+		return func() bool {
+			if !*alive || isUnavail() {
+				return false
+			}
+			if sampleToken() != expected {
+				if opts.stale != nil {
+					opts.stale()
+				}
+				return false
+			}
+			return true
 		}
 	})
-	return w
-}
 
-// Start starts checking for changes in inherited availability.
-func (w *syncDisableWatcher) Start() {
-	if w == nil || !*w.alive {
-		return
+	if opts.pressed != nil {
+		mount.ObservePress(el, func(down bool) {
+			if !*alive {
+				return
+			}
+			if !down {
+				setPressed(false)
+				return
+			}
+			setPressed(!isUnavail() && sampleToken() != 0)
+		})
+		el.OnPointer(func(ev ui.PointerEvent) {
+			if !*alive {
+				return
+			}
+			if ev.Kind == ui.PointerCancel || (ev.Kind == ui.PointerPress && ev.Button != 0) {
+				setPressed(false)
+			}
+		})
 	}
-	if w.probe != nil && w.probe.IsDisabledSync() {
-		w.probe.notifyDisabledSync()
-		if w.onDisable != nil {
-			w.onDisable()
-		}
-		w.Stop()
-		return
-	}
-	if w.loop != nil {
-		w.loop.Start()
-		if w.loop.Running() {
+
+	el.OnClick(func() {
+		setPressed(false)
+		if blocked() || !*alive || isUnavail() {
 			return
 		}
-		w.loop = nil
-	}
-	w.loop = ui.OnFrame(func(ui.Frame) bool {
-		if !*w.alive {
-			return false
-		}
-		if w.probe != nil && w.probe.IsDisabledSync() {
-			w.probe.notifyDisabledSync()
-			if w.onDisable != nil {
-				w.onDisable()
+		if sampleToken() == 0 {
+			if opts.stale != nil {
+				opts.stale()
 			}
-			return false
+			return
 		}
-		if w.stillAlive != nil && !w.stillAlive() {
-			return false
-		}
-		return true
+		onActivate()
 	})
 }
 
-// Stop stops checking for changes in inherited availability.
-func (w *syncDisableWatcher) Stop() {
-	if w != nil && w.loop != nil {
-		w.loop.Stop()
-	}
-}
-
-// inspectionController wraps metercore.InspectionState with reactive hover,
-// focus, and pin signals for fine-grained track, legend, and grid highlights.
+// inspectionController wraps metercore.InspectionState with scalar revision
+// signals for fine-grained track, legend, and grid highlights.
 type inspectionController struct {
-	core       metercore.InspectionState
-	pinnedGen  *ui.Signal[uint64]
-	hoveredKey *ui.Signal[metercore.ItemKey]
-	hasHovered *ui.Signal[bool]
-	focusedKey *ui.Signal[metercore.ItemKey]
-	hasFocused *ui.Signal[bool]
+	core          metercore.InspectionState
+	pinnedGen     *ui.Signal[uint64]
+	hoverFocusGen *ui.Signal[uint64]
+	hoveredKey    metercore.ItemKey
+	hasHovered    bool
+	focusedKey    metercore.ItemKey
+	hasFocused    bool
 }
 
 func newInspectionController() *inspectionController {
 	return &inspectionController{
-		pinnedGen:  ui.NewSignal[uint64](0).OwnedWrite(),
-		hoveredKey: ui.NewSignal(metercore.ItemKey{}).OwnedWrite(),
-		hasHovered: ui.NewSignal(false).OwnedWrite(),
-		focusedKey: ui.NewSignal(metercore.ItemKey{}).OwnedWrite(),
-		hasFocused: ui.NewSignal(false).OwnedWrite(),
+		pinnedGen:     ui.NewSignal[uint64](0).OwnedWrite(),
+		hoverFocusGen: ui.NewSignal[uint64](0).OwnedWrite(),
 	}
+}
+
+func (ic *inspectionController) bumpHoverFocus() {
+	ic.hoverFocusGen.Set(ic.hoverFocusGen.Peek() + 1)
 }
 
 // SetHovered updates pointer inspection for the given item.
 func (ic *inspectionController) SetHovered(key metercore.ItemKey, over bool) {
 	if over {
-		if !ic.hasHovered.Peek() || ic.hoveredKey.Peek() != key {
-			ic.hoveredKey.Set(key)
-			ic.hasHovered.Set(true)
+		if !ic.hasHovered || ic.hoveredKey != key {
+			ic.hoveredKey = key
+			ic.hasHovered = true
+			ic.bumpHoverFocus()
 		}
 		return
 	}
-	if ic.hasHovered.Peek() && ic.hoveredKey.Peek() == key {
-		ic.hasHovered.Set(false)
+	if ic.hasHovered && ic.hoveredKey == key {
+		ic.hasHovered = false
+		ic.bumpHoverFocus()
 	}
 }
 
 // ClearHover clears the hovered item.
 func (ic *inspectionController) ClearHover() {
-	if ic.hasHovered.Peek() {
-		ic.hasHovered.Set(false)
+	if ic.hasHovered {
+		ic.hasHovered = false
+		ic.bumpHoverFocus()
 	}
 }
 
 // SetFocused updates keyboard inspection for the given item.
 func (ic *inspectionController) SetFocused(key metercore.ItemKey, focused bool) {
 	if focused {
-		if !ic.hasFocused.Peek() || ic.focusedKey.Peek() != key {
-			ic.focusedKey.Set(key)
-			ic.hasFocused.Set(true)
+		if !ic.hasFocused || ic.focusedKey != key {
+			ic.focusedKey = key
+			ic.hasFocused = true
+			ic.bumpHoverFocus()
 		}
 		return
 	}
-	if ic.hasFocused.Peek() && ic.focusedKey.Peek() == key {
-		ic.hasFocused.Set(false)
+	if ic.hasFocused && ic.focusedKey == key {
+		ic.hasFocused = false
+		ic.bumpHoverFocus()
 	}
 }
 
@@ -299,7 +321,7 @@ func (ic *inspectionController) escape(unavailable func() bool) func(ui.KeyEvent
 	}
 }
 
-func (ic *inspectionController) bindToggle(el ui.Element, alive *bool, key metercore.ItemKey, readKey func() metercore.ItemKey, valid func(metercore.ItemKey) bool, unavailable func() bool) {
+func (ic *inspectionController) bindToggle(el ui.Element, alive *bool, key metercore.ItemKey, valid func() bool, unavailable func() bool) {
 	el.Focusable().Role(ui.RoleToggleButton).Checked(func() bool { return ic.IsPinned(key) })
 	el.OnHover(func(in bool) {
 		if *alive {
@@ -311,20 +333,24 @@ func (ic *inspectionController) bindToggle(el ui.Element, alive *bool, key meter
 			ic.SetFocused(key, in)
 		}
 	})
-	mount.BindOwnerClick(el, alive, mount.TrackOwner(readKey), valid, ic.Toggle, mount.ClickOptions{Unavailable: unavailable})
+	mount.BindGuardedClick(el, func() bool {
+		return *alive && !unavailable() && valid()
+	}, func() {
+		ic.Toggle(key)
+	})
 }
 
 // Reset clears the current inspection state.
 func (ic *inspectionController) Reset() {
-	had := ic.core.HasPinned() || ic.hasHovered.Peek() || ic.hasFocused.Peek()
+	hadPin := ic.core.HasPinned()
+	hadHF := ic.hasHovered || ic.hasFocused
 	ic.core.Reset()
-	if ic.hasHovered.Peek() {
-		ic.hasHovered.Set(false)
+	ic.hasHovered = false
+	ic.hasFocused = false
+	if hadHF {
+		ic.bumpHoverFocus()
 	}
-	if ic.hasFocused.Peek() {
-		ic.hasFocused.Set(false)
-	}
-	if had {
+	if hadPin || hadHF {
 		ic.pinnedGen.Set(ic.pinnedGen.Peek() + 1)
 	}
 }
@@ -354,19 +380,16 @@ func (ic *inspectionController) IsPinned(key metercore.ItemKey) bool {
 // ActiveIndex resolves the inspected item in the current track order.
 func (ic *inspectionController) ActiveIndex(items []metercore.TrackItem, disabled bool) int {
 	_ = ic.pinnedGen.Get()
-	hasH := ic.hasHovered.Get()
-	hKey := ic.hoveredKey.Get()
-	hasF := ic.hasFocused.Get()
-	fKey := ic.focusedKey.Get()
+	_ = ic.hoverFocusGen.Get()
 	if disabled {
 		return ic.core.Active(items, -1, -1)
 	}
 	hovered, focused := -1, -1
 	for i, it := range items {
-		if hasH && it.Key == hKey {
+		if ic.hasHovered && it.Key == ic.hoveredKey {
 			hovered = i
 		}
-		if hasF && it.Key == fKey {
+		if ic.hasFocused && it.Key == ic.focusedKey {
 			focused = i
 		}
 	}

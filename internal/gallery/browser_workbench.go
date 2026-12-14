@@ -1,6 +1,7 @@
 package gallery
 
 import (
+	"github.com/egoist/mygo/style"
 	"github.com/mira-lake/mila-ui/internal/showcase/workbench"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/appearance"
@@ -74,9 +75,8 @@ func (s *State) renderWorkbenchShowcase() {
 		IsMaximized:      s.windowControls.IsMaximized,
 		RenderAppearance: func(width func() float32) {
 			opts := s.appearanceSettingsOptions(false, false)
-			opts.AvailableWidthFunc = width
-			opts.MaxWidthFunc = func() float32 { return min(opts.MaxWidth, width()) }
-			appearance.SettingsPanel(&s.appearanceSettings, readers.Memo(s.liveSettings), opts).Key("wb-appearance-panel")
+			appearance.SettingsPanel(&s.appearanceSettings, readers.Memo(s.liveSettings), opts).Key("wb-appearance-panel").
+				Style(style.MaxWidth(func() float32 { return min(opts.MaxWidth, width()) }))
 		},
 	})
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -67,8 +68,10 @@ func TestUsageMeterKnownUnknownAndOverage(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			h := testkit.New(t, func() {
-				meter.UsageMeter(meter.UsageMeterOptions{
-					Label: "Storage", Unit: "GB", Used: tc.used, Limit: tc.limit, Unknown: tc.unknown,
+				meter.UsageMeter(tc.used, tc.limit, meter.UsageMeterOptions{
+					Label:   prop.Str("Storage"),
+					Unit:    prop.Str("GB"),
+					Unknown: prop.Flag(tc.unknown),
 				})
 			}, testkit.WithSize(320, 250), testkit.WithMode(theme.AppearanceLight))
 			tt := h.Tester
@@ -92,10 +95,9 @@ func TestUsageMeterUnknownRailDiffersFromKnownZero(t *testing.T) {
 		unknownSig := ui.NewSignal(true)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
-				meter.UsageMeter(meter.UsageMeterOptions{
-					Label:       "Storage",
-					Limit:       20,
-					UnknownFunc: unknownSig.Get,
+				meter.UsageMeter(0.0, 20.0, meter.UsageMeterOptions{
+					Label:   prop.Str("Storage"),
+					Unknown: unknownSig.Get,
 				})
 			})
 		}, testkit.WithSize(230, 120), testkit.WithMode(mode))
@@ -141,13 +143,13 @@ func TestUsageMeterBreakdownMismatchFallback(t *testing.T) {
 	}, nil)
 	compact := ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		meter.UsageMeter(meter.UsageMeterOptions{
-			Label:        "Storage",
-			Unit:         "GB",
-			Used:         6,
-			Limit:        10,
-			SegmentsFunc: parts.Get,
-			CompactFunc:  compact.Get,
+		ui.DynamicOn(compact.Get, func(isCompact bool) {
+			meter.UsageMeter(6.0, 10.0, meter.UsageMeterOptions{
+				Label:    prop.Str("Storage"),
+				Unit:     prop.Str("GB"),
+				Segments: parts.Get,
+				Compact:  isCompact,
+			})
 		})
 	}, testkit.WithSize(320, 350), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -189,7 +191,7 @@ func TestContextUsageIndependentEstimatesDisclosureAndUpdates(t *testing.T) {
 	}, nil)
 	expanded := ui.NewSignal(true)
 	h := testkit.New(t, func() {
-		meter.ContextUsage(v, expanded)
+		meter.ContextUsage(v.Get, expanded)
 	}, testkit.WithSize(340, 650), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
 	if !tt.HasText("67.0%") || !tt.HasText("≈ 15") || !tt.HasText("分类与总量未对齐") {
@@ -234,15 +236,17 @@ func TestContextUsageIndependentEstimatesDisclosureAndUpdates(t *testing.T) {
 }
 
 func TestUsageMeterTrackGeometryAndNativeRange(t *testing.T) {
+	segs := []meter.UsageSegment{
+		{ID: "a", Label: "Long category label with wrapping", Value: 4, Color: meter.UsageColor(0)},
+		{ID: "b", Label: "Other", Value: 2, Color: meter.UsageColor(1)},
+	}
 	for _, width := range []int{210, 390} {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(float32(width)), s.Padding(12)).Children(func() {
-				meter.UsageMeter(meter.UsageMeterOptions{
-					Label: "Storage", Unit: "GB", Used: 6, Limit: 10,
-					Segments: []meter.UsageSegment{
-						{ID: "a", Label: "Long category label with wrapping", Value: 4, Color: meter.UsageColor(0)},
-						{ID: "b", Label: "Other", Value: 2, Color: meter.UsageColor(1)},
-					},
+				meter.UsageMeter(6.0, 10.0, meter.UsageMeterOptions{
+					Label:    prop.Str("Storage"),
+					Unit:     prop.Str("GB"),
+					Segments: func() []meter.UsageSegment { return segs },
 				})
 			})
 		}, testkit.WithSize(700, 500), testkit.WithMode(theme.AppearanceLight))
@@ -269,10 +273,10 @@ func TestUsageMeterTrackGeometryAndNativeRange(t *testing.T) {
 }
 
 func TestUsageMeterFloatingPointBreakdownAtLimit(t *testing.T) {
+	segs := []meter.UsageSegment{{ID: "a", Value: .1}, {ID: "b", Value: .2}}
 	h := testkit.New(t, func() {
-		meter.UsageMeter(meter.UsageMeterOptions{
-			Used: .3, Limit: .3,
-			Segments: []meter.UsageSegment{{ID: "a", Value: .1}, {ID: "b", Value: .2}},
+		meter.UsageMeter(.3, .3, meter.UsageMeterOptions{
+			Segments: func() []meter.UsageSegment { return segs },
 		})
 	}, testkit.WithSize(320, 300), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -282,10 +286,10 @@ func TestUsageMeterFloatingPointBreakdownAtLimit(t *testing.T) {
 }
 
 func TestUsageMeterZeroDoesNotAcceptTinyNonzeroComposition(t *testing.T) {
+	segs := []meter.UsageSegment{{ID: "a", Value: 1e-10}}
 	h := testkit.New(t, func() {
-		meter.UsageMeter(meter.UsageMeterOptions{
-			Used: 0, Limit: 1e-12,
-			Segments: []meter.UsageSegment{{ID: "a", Value: 1e-10}},
+		meter.UsageMeter(0.0, 1e-12, meter.UsageMeterOptions{
+			Segments: func() []meter.UsageSegment { return segs },
 		})
 	}, testkit.WithSize(320, 300), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester

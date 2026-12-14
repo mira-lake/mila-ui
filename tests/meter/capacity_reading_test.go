@@ -8,21 +8,20 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestCapacityBarRegularProportionAndProtrudingMark(t *testing.T) {
 	ref := ui.NewSignal(80.0)
 	h := testkit.New(t, func() {
-		meter.CapacityBar(meter.CapacityBarOptions{
-			Value:    49,
-			Capacity: 100,
-			ReferenceFunc: func() *float64 {
+		meter.CapacityBar(49.0, 100.0, meter.CapacityBarOptions{
+			Reference: func() *float64 {
 				v := ref.Get()
 				return &v
 			},
 			Size:  meter.CapacityBarRegular,
-			Label: "Storage",
+			Label: prop.Str("Storage"),
 		})
 	}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -75,16 +74,16 @@ func TestCapacityReadingHeaderTrackAndTruth(t *testing.T) {
 		barSize := ui.NewSignal(meter.CapacityBarDefault)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(float32(width))).Children(func() {
-				meter.CapacityReading(meter.CapacityReadingOptions{
-					Label:          label,
-					ValueLabelFunc: valLabel.Get,
-					ValueTextFunc:  valText.Get,
-					Bar: meter.CapacityBarOptions{
-						ValueFunc:   val.Get,
-						Capacity:    100,
-						UnknownFunc: unknown.Get,
-						SizeFunc:    barSize.Get,
-					},
+				ui.DynamicOn(barSize.Get, func(sz meter.CapacityBarSize) {
+					meter.CapacityReading(val, 100.0, meter.CapacityReadingOptions{
+						Label:      prop.Str(label),
+						ValueLabel: valLabel.Get,
+						ValueText:  valText.Get,
+						Bar: meter.CapacityBarOptions{
+							Unknown: unknown.Get,
+							Size:    sz,
+						},
+					})
 				})
 			})
 		}, testkit.WithSize(650, 160), testkit.WithMode(theme.AppearanceLight))
@@ -144,12 +143,11 @@ func TestCapacityBarUnknownDashedDistinctFromZero(t *testing.T) {
 			ref := ui.NewSignal[*float64](nil)
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Padding(12)).Children(func() {
-					meter.CapacityBar(meter.CapacityBarOptions{
-						Capacity:      100,
-						UnknownFunc:   unknown.Get,
-						ReferenceFunc: ref.Get,
-						Size:          size,
-						Label:         "Storage",
+					meter.CapacityBar(0.0, 100.0, meter.CapacityBarOptions{
+						Unknown:   unknown.Get,
+						Reference: ref.Get,
+						Size:      size,
+						Label:     prop.Str("Storage"),
 					})
 				})
 			}, testkit.WithSize(240, 80), testkit.WithMode(mode))
@@ -203,12 +201,12 @@ func TestCapacityBarUnknownDashedDistinctFromZero(t *testing.T) {
 func TestCapacityReadingFooterDetailMetaAndCompactDensity(t *testing.T) {
 	elapsed := 30.0
 	o := meter.CapacityReadingOptions{
-		Label: "Weekly", ValueLabel: "Left", ValueText: "4.2%",
-		Detail: "30% of 7-day cycle elapsed", Meta: "Resets in 4.9 days",
-		Bar: meter.CapacityBarOptions{Value: 95.8, Capacity: 100, Reference: &elapsed, Size: meter.CapacityBarCompact},
+		Label: prop.Str("Weekly"), ValueLabel: prop.Str("Left"), ValueText: prop.Str("4.2%"),
+		Detail: prop.Str("30% of 7-day cycle elapsed"), Meta: prop.Str("Resets in 4.9 days"),
+		Bar: meter.CapacityBarOptions{Reference: func() *float64 { return &elapsed }, Size: meter.CapacityBarCompact},
 	}
 	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(360)).Children(func() { meter.CapacityReading(o) })
+		ui.Column().Style(s.Width(360)).Children(func() { meter.CapacityReading(95.8, 100.0, o) })
 	}, testkit.WithSize(400, 120), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
 	bar, ok := tt.AccessByRole(ui.RoleMeter, "Weekly · 95.8% · Left 4.2%")
@@ -232,20 +230,26 @@ func TestCapacityReadingFooterDetailMetaAndCompactDensity(t *testing.T) {
 
 func TestCapacityReadingVeryNarrowKeepsTextInItsLane(t *testing.T) {
 	for _, size := range []meter.CapacityBarSize{meter.CapacityBarRegular, meter.CapacityBarCompact} {
+		const (
+			label  = "Weekly storage"
+			valTxt = "123,456,789.0 GB"
+			detail = "30% of 7-day cycle elapsed"
+			meta   = "Resets in 4.9 days"
+		)
 		o := meter.CapacityReadingOptions{
-			Label: "Weekly storage", ValueLabel: "Remaining", ValueText: "123,456,789.0 GB",
-			Detail: "30% of 7-day cycle elapsed", Meta: "Resets in 4.9 days",
-			Bar: meter.CapacityBarOptions{Value: 65, Capacity: 100, Size: size},
+			Label: prop.Str(label), ValueLabel: prop.Str("Remaining"), ValueText: prop.Str(valTxt),
+			Detail: prop.Str(detail), Meta: prop.Str(meta),
+			Bar: meter.CapacityBarOptions{Size: size},
 		}
 		h := testkit.New(t, func() {
-			ui.Column().Style(s.Width(96)).Children(func() { meter.CapacityReading(o) })
+			ui.Column().Style(s.Width(96)).Children(func() { meter.CapacityReading(65.0, 100.0, o) })
 		}, testkit.WithSize(400, 140), testkit.WithMode(theme.AppearanceLight))
 		tt := h.Tester
 		bar, ok := tt.AccessByRole(ui.RoleMeter, "Weekly storage · 65.0% · Remaining 123,456,789.0 GB")
 		if !ok || bar.Bounds.W != 96 {
 			t.Fatalf("size %d lost full native meter at constrained width: %+v", size, bar)
 		}
-		for _, value := range []string{o.Label, o.ValueText, o.Detail, o.Meta} {
+		for _, value := range []string{label, valTxt, detail, meta} {
 			box, ok := tt.Find(value)
 			if !ok || box.W <= 0 || box.X < bar.Bounds.X || box.X+box.W > bar.Bounds.X+bar.Bounds.W+.5 {
 				t.Errorf("size %d text %q outside the rail width: text=%+v rail=%+v", size, value, box, bar.Bounds)

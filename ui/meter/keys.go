@@ -4,9 +4,9 @@ import (
 	"slices"
 	"strconv"
 
-	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
@@ -17,7 +17,7 @@ func itemKeyString(k metercore.ItemKey) string {
 }
 
 // Keep list reconciliation independent of edits to individual entries.
-func forMeterRows(read func() []string, mount func(string)) {
+func forMeterRows(read func() []string, mountRow func(string)) {
 	keys := readers.MemoFunc(read, slices.Equal[[]string])
-	ui.For(keys.Get, func(k string) string { return k }, mount)
+	mount.ForStrings(keys.Get, mountRow)
 }

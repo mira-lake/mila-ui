@@ -142,36 +142,18 @@ pkg ui/appearance
     field Family string
   type ReadingWidth string
   type SettingsOptions struct
-    field ValueFunc func() ui.Reader[SettingsValue]
-    field StateFunc func() *SettingsState
-    field Title string
-    field TitleFunc func() string
-    field Description string
-    field DescriptionFunc func() string
+    field Title prop.Text
+    field Description prop.Text
     field MaxWidth float32
-    field MaxWidthFunc func() float32
     field ViewportHeight float32
-    field ViewportHeightFunc func() float32
     field FillHeight bool
-    field FillHeightFunc func() bool
     field AvailableWidth float32
-    field AvailableWidthFunc func() float32
     field HidePreview bool
-    field HidePreviewFunc func() bool
     field HideHeader bool
-    field HideHeaderFunc func() bool
-    field HostUIFont string
-    field HostUIFontFunc func() string
-    field Accents []AccentChoice
-    field AccentsFunc func() []AccentChoice
-    field UIFonts []FontChoice
-    field UIFontsFunc func() []FontChoice
-    field MonoFonts []FontChoice
-    field MonoFontsFunc func() []FontChoice
-    field Disabled bool
-    field DisabledFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
+    field HostUIFont prop.Text
+    field Accents func() []AccentChoice
+    field UIFonts func() []FontChoice
+    field MonoFonts func() []FontChoice
     field OnThemeChange func(theme.AppearanceOptions)
     field OnTintPreview func(theme.Tint)
     field OnTintCommit func(theme.Tint)
@@ -199,26 +181,13 @@ pkg ui/appearance
     field Motion motion.Policy
     field TooltipDelay time.Duration
   type ThemePickerOptions struct
-    field ValueFunc func() ui.Reader[theme.AppearanceOptions]
-    field StateFunc func() *ThemePickerState
-    field Label string
-    field LabelFunc func() string
-    field PresetLabel string
-    field PresetLabelFunc func() string
+    field Label prop.Text
+    field PresetLabel prop.Text
     field HidePreview bool
-    field HidePreviewFunc func() bool
     field AvailableWidth float32
-    field AvailableWidthFunc func() float32
-    field CodeStyle codeblock.CodeStyle
-    field CodeStyleFunc func() codeblock.CodeStyle
-    field ReadingWidth ReadingWidth
-    field ReadingWidthFunc func() ReadingWidth
-    field Motion motion.Policy
-    field MotionFunc func() motion.Policy
-    field Disabled bool
-    field DisabledFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
+    field CodeStyle func() codeblock.CodeStyle
+    field ReadingWidth func() ReadingWidth
+    field Motion func() motion.Policy
     field OnChange func(theme.AppearanceOptions)
   type ThemePickerState struct
     field PreviewExpanded *ui.Signal[bool]
@@ -5569,34 +5538,16 @@ pkg ui/markdowneditor
   func MarkdownEditor(state *State, o Options) ui.Element
   type Mode string
   type Options struct
-    field LabelFunc func() string
-    field PlaceholderFunc func() string
-    field HeightFunc func() float32
-    field MaxWidthFunc func() float32
-    field BodySizeFunc func() float32
-    field ReadOnlyFunc func() bool
-    field FramelessFunc func() bool
-    field HideToolbarFunc func() bool
-    field HideStatusFunc func() bool
-    field ReduceMotionFunc func() bool
-    field CompactModeToggleFunc func() bool
-    field HideSaveWhenCleanFunc func() bool
-    field AutoSaveFunc func() bool
-    field CodeStyleFunc func() codeblock.CodeStyle
-    field ColorModeFunc func() codeblock.CodeColorMode
-    field Disabled bool
-    field DisabledFunc func() bool
-    field Label string
-    field Placeholder string
+    field Label prop.Text
+    field Placeholder prop.Text
     field Height float32
     field MaxWidth float32
     field BodySize float32
-    field ReadOnly bool
+    field ReadOnly prop.Bool
     field Frameless bool
     field HideToolbar bool
     field FormattingDefaultOpen bool
     field HideStatus bool
-    field ReduceMotion bool
     field CodeStyle codeblock.CodeStyle
     field ColorMode codeblock.CodeColorMode
     field Leading func()
@@ -5605,7 +5556,7 @@ pkg ui/markdowneditor
     field TrailingActions func()
     field CompactModeToggle bool
     field HideSaveWhenClean bool
-    field AutoSave bool
+    field AutoSave prop.Bool
     field OnChange func(markdown string)
     field OnSave func(markdown string)
     field OnLink func(url string)
@@ -5623,6 +5574,8 @@ pkg ui/markdowneditor
     method (*State) CanUndo() bool
     method (*State) CharCount() int
     method (*State) Close()
+    method (*State) CodeStyle() codeblock.CodeStyle
+    method (*State) ColorMode() codeblock.CodeColorMode
     method (*State) Dirty() bool
     method (*State) Document() *ui/richtext.Document
     method (*State) FormattingOpen() bool
@@ -5633,6 +5586,8 @@ pkg ui/markdowneditor
     method (*State) Mode() Mode
     method (*State) Redo()
     method (*State) RestoreDraft(saved string, draft string)
+    method (*State) SetCodeStyle(style codeblock.CodeStyle)
+    method (*State) SetColorMode(mode codeblock.CodeColorMode)
     method (*State) SetFormattingOpen(open bool)
     method (*State) SetMarkdown(raw string)
     method (*State) SetMode(mode Mode)
@@ -5857,98 +5812,62 @@ pkg ui/meter
   const ContextCompactionFailed ContextCompactionPhase = 3
   const ContextCompactionIdle ContextCompactionPhase = 0
   const ContextCompactionRunning ContextCompactionPhase = 1
-  func CapacityBar(o CapacityBarOptions) ui.Element
-  func CapacityReading(o CapacityReadingOptions) ui.Element
-  func ContextCapacity(state *ContextCapacityState, read func(ContextRead)) ui.Element
-  func ContextCapacityTrack[V ContextSnapshotSource](v V) ui.Element
-  func ContextCapacityWith(state *ContextCapacityState, o ContextCapacityOptions) ui.Element
-  func ContextPercent[V ContextSnapshotSource](v V) ui.Element
+  func CapacityBar[V, C ui.FloatValue](value V, capacity C, o CapacityBarOptions) ui.Element
+  func CapacityReading[V, C ui.FloatValue](value V, capacity C, o CapacityReadingOptions) ui.Element
+  func ContextCapacity(st *ContextCapacityState, o ContextCapacityOptions) ui.Element
+  func ContextCapacityTrack(read func() ContextSnapshot) ui.Element
+  func ContextPercent(read func() ContextSnapshot) ui.Element
   func ContextPercentColor(v ContextSnapshot) style.Color
   func ContextPercentColorForTokens(tok theme.Tokens, v ContextSnapshot) style.Color
   func ContextRatio(v ContextSnapshot) (float64, bool)
-  func ContextRing[V ContextSnapshotSource](v V) ui.Element
-  func ContextUsage[V ContextSnapshotSource](v V, expanded *ui.Signal[bool]) ui.Element
-  func ContextUsagePanel[V ContextSnapshotSource](v V, o ContextUsageOptions) ui.Element
-  func ContextWindow[V ContextSnapshotSource](v V, o ContextWindowOptions) ui.Element
+  func ContextRing(read func() ContextSnapshot) ui.Element
+  func ContextUsage(read func() ContextSnapshot, expanded *ui.Signal[bool]) ui.Element
+  func ContextWindow(st *ContextCapacityState, o ContextWindowOptions) ui.Element
   func NewContextCapacityState(snapshot ContextSnapshot) *ContextCapacityState
-  func ReadingRow(o ReadingRowOptions) ui.Element
+  func ReadingRow[V, C ui.FloatValue](value V, capacity C, o ReadingRowOptions) ui.Element
   func UsageColor(index int) style.Color
   func UsageColorFor(t *ui.Theme, index int) style.Color
-  func UsageMeter(o UsageMeterOptions) ui.Element
+  func UsageMeter[U, L ui.FloatValue](used U, limit L, o UsageMeterOptions) ui.Element
   type CapacityBarOptions struct
-    field Value float64
-    field ValueFunc func() float64
-    field Capacity float64
-    field CapacityFunc func() float64
-    field Unknown bool
-    field UnknownFunc func() bool
-    field Reference *float64
-    field ReferenceFunc func() *float64
-    field Label string
-    field LabelFunc func() string
-    field Text string
-    field TextFunc func() string
-    field Color style.Color
-    field ColorFunc func() style.Color
+    field Unknown prop.Bool
+    field Reference func() *float64
+    field Label prop.Text
+    field Text prop.Text
+    field Color func() style.Color
     field Size CapacityBarSize
-    field SizeFunc func() CapacityBarSize
-    field Disabled bool
-    field DisabledFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
   type CapacityBarSize uint8
   type CapacityReadingOptions struct
-    field Label string
-    field LabelFunc func() string
-    field ValueText string
-    field ValueTextFunc func() string
-    field ValueLabel string
-    field ValueLabelFunc func() string
-    field Detail string
-    field DetailFunc func() string
-    field Meta string
-    field MetaFunc func() string
+    field Label prop.Text
+    field ValueText prop.Text
+    field ValueLabel prop.Text
+    field Detail prop.Text
+    field Meta prop.Text
     field Bar CapacityBarOptions
-    field Disabled bool
-    field DisabledFunc func() bool
   type ContextAmount struct
     field Known bool
     field Amount float64
     field Text string
     field Quality string
   type ContextCapacityOptions struct
-    field StateFunc func() *ContextCapacityState
     field Read func(ContextRead)
-    field ReadFunc func() func(ContextRead)
-    field Compaction ContextCompaction
-    field CompactionFunc func() ContextCompaction
     field OnCompact func()
-    field OnCompactFunc func() func()
-    field CompactDisabled bool
-    field CompactDisabledFunc func() bool
-    field Compacting bool
-    field CompactingFunc func() bool
-    field Buffer *ContextAmount
-    field BufferFunc func() *ContextAmount
-    field ReserveLabel string
-    field ReserveLabelFunc func() string
+    field CompactDisabled prop.Bool
+    field ReserveLabel prop.Text
     field Compact bool
-    field CompactFunc func() bool
-    field Disabled bool
-    field DisabledFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
     field Placement surface.Placement
-    field PlacementFunc func() surface.Placement
   type ContextCapacityState struct
     method (*ContextCapacityState) AnchorFocused() bool
+    method (*ContextCapacityState) CategoriesExpanded() bool
     method (*ContextCapacityState) Close()
     method (*ContextCapacityState) Expanded() bool
     method (*ContextCapacityState) Open() bool
+    method (*ContextCapacityState) SetCategoriesExpanded(expanded bool)
     method (*ContextCapacityState) SetExpanded(expanded bool)
     method (*ContextCapacityState) SetOpen(open bool)
+    method (*ContextCapacityState) SetWindowExpanded(expanded bool)
     method (*ContextCapacityState) Snapshot() ContextSnapshot
     method (*ContextCapacityState) Update(expected ContextRef, next ContextSnapshot) bool
+    method (*ContextCapacityState) WindowExpanded() bool
   type ContextCategory struct
     field ID string
     field Name string
@@ -5993,76 +5912,30 @@ pkg ui/meter
     field Categories []ContextCategory
     field CategoriesComparable bool
     field CategoriesEstimated bool
-  type ContextSnapshotSource interface
-    embed ContextSnapshot | func() ContextSnapshot | *ui.Signal[ContextSnapshot] | *ui.Memo[ContextSnapshot] | *ui.Async[ContextSnapshot]
-  type ContextUsageOptions struct
-    field Expanded *ui.Signal[bool]
-    field ExpandedFunc func() *ui.Signal[bool]
-    field Buffer *ContextAmount
-    field BufferFunc func() *ContextAmount
-    field Disabled bool
-    field DisabledFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
-  type ContextWindowOptions struct
-    field Usage ContextUsageOptions
-    field CategoriesExpanded *ui.Signal[bool]
-    field CategoriesExpandedFunc func() *ui.Signal[bool]
     field Model string
-    field ModelFunc func() string
-    field ReserveLabel string
-    field ReserveLabelFunc func() string
-    field ModelIcon *ui.SVG
-    field ModelIconFunc func() *ui.SVG
     field Reasoning string
-    field ReasoningFunc func() string
+    field ModelIcon *ui.SVG
     field Threshold float64
-    field ThresholdFunc func() float64
+    field Buffer *ContextAmount
     field Compaction ContextCompaction
-    field CompactionFunc func() ContextCompaction
+  type ContextWindowOptions struct
+    field ReserveLabel prop.Text
     field OnCompact func()
-    field OnCompactFunc func() func()
-    field CompactDisabled bool
-    field CompactDisabledFunc func() bool
-    field Disabled bool
-    field DisabledFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
+    field CompactDisabled prop.Bool
   type ReadingRowOptions struct
-    field Label string
-    field LabelFunc func() string
-    field ValueText string
-    field ValueTextFunc func() string
-    field ValueLabel string
-    field ValueLabelFunc func() string
+    field Label prop.Text
+    field ValueText prop.Text
+    field ValueLabel prop.Text
     field Bar CapacityBarOptions
     field LabelWidth float32
-    field LabelWidthFunc func() float32
     field ValueWidth float32
-    field ValueWidthFunc func() float32
-    field Disabled bool
-    field DisabledFunc func() bool
   type UsageMeterOptions struct
-    field Label string
-    field LabelFunc func() string
-    field Unit string
-    field UnitFunc func() string
-    field Used float64
-    field UsedFunc func() float64
-    field Limit float64
-    field LimitFunc func() float64
-    field Unknown bool
-    field UnknownFunc func() bool
+    field Label prop.Text
+    field Unit prop.Text
+    field Unknown prop.Bool
     field Compact bool
-    field CompactFunc func() bool
-    field Disabled bool
-    field DisabledFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
-    field Segments []UsageSegment
-    field SegmentsFunc func() []UsageSegment
-    field WarnAt float64
-    field WarnAtFunc func() float64
+    field Segments func() []UsageSegment
+    field WarnAt func() float64
     field Layout func(overview func(), breakdown func())
   type UsageSegment struct
     field ID string
@@ -8536,9 +8409,9 @@ pkg ui/taskcard
   func Card(state *State, o Options) ui.Element
   func NewState() *State
   type Actions struct
-    field Session string
-    field Origin string
-    field Details string
+    field Session prop.Text
+    field Origin prop.Text
+    field Details prop.Text
     field OnIntent func(Intent)
   type Attempt struct
     field TaskID string
@@ -8559,54 +8432,37 @@ pkg ui/taskcard
     field Kind IntentKind
   type IntentKind uint8
   type Labels struct
-    field From string
-    field To string
-    field Copy string
-    field Instruction string
-    field Unread string
-    field Waiting string
-    field Unknown string
-    field Dispatched string
-    field Queued string
-    field Running string
-    field Returned string
-    field Failed string
-    field Interrupted string
-    field Canceled string
+    field From prop.Text
+    field To prop.Text
+    field Copy prop.Text
+    field Instruction prop.Text
+    field Unread prop.Text
+    field Waiting prop.Text
+    field Unknown prop.Text
+    field Dispatched prop.Text
+    field Queued prop.Text
+    field Running prop.Text
+    field Returned prop.Text
+    field Failed prop.Text
+    field Interrupted prop.Text
+    field Canceled prop.Text
   type Observation struct
     field Phase Phase
     field Attention bool
     field Unread bool
   type Options struct
-    field StateFunc func() *State
     field Attempt Attempt
-    field AttemptFunc func() Attempt
-    field Observation Observation
-    field ObservationFunc func() Observation
+    field Observation func() Observation
     field Side Side
-    field SideFunc func() Side
     field Actions Actions
-    field ActionsFunc func() Actions
     field Labels Labels
-    field LabelsFunc func() Labels
     field BodyHeight float32
-    field BodyHeightFunc func() float32
     field MaxWidth float32
-    field MaxWidthFunc func() float32
-    field Disabled bool
-    field DisabledFunc func() bool
-    field ReduceMotion bool
-    field ReduceMotionFunc func() bool
     field Content func()
-    field ContentFunc func() func()
-    field ToolName string
-    field ToolNameFunc func() string
+    field ToolName prop.Text
     field NameWidth float32
-    field NameWidthFunc func() float32
-    field IconColor style.Color
-    field IconColorFunc func() style.Color
+    field IconColor func() style.Color
     field Style card.ToolCallStyle
-    field StyleFunc func() card.ToolCallStyle
   type Phase uint8
   type Side uint8
   type State struct

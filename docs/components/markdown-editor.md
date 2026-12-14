@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
@@ -30,8 +31,8 @@ success.
 
 ```go
 markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
-	Label:       "Markdown editor",
-	Placeholder: "Start writing or type / to insert a block...",
+	Label:       prop.Str("Markdown editor"),
+	Placeholder: prop.Str("Start writing or type / to insert a block..."),
 	Height:      460,
 	OnSave: func(md string) {
 		if saveDocument(md) {
@@ -43,7 +44,10 @@ markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
 
 For asynchronous saves, verify the document identity and revision on the UI
 thread before calling `MarkSaved`.
-Bind changing options such as `ReadOnlyFunc` and `HideToolbarFunc` to signals.
+Bind `Label`, `Placeholder`, `ReadOnly`, and `AutoSave` to reactive readers,
+update syntax styling through `State.SetCodeStyle` / `State.SetColorMode`, and
+wrap structural layout or chrome switches (such as `HideToolbar` or `Frameless`)
+in `ui.DynamicOn`.
 
 ## Forms
 
@@ -72,7 +76,7 @@ Bind changing options such as `ReadOnlyFunc` and `HideToolbarFunc` to signals.
 
 ```go
 markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{
-	Label:      "Inspector notes",
+	Label:      prop.Str("Inspector notes"),
 	Height:     340,
 	Frameless:  true,
 	HideStatus: true,

@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -156,7 +158,19 @@ func contextWindowSnapshot(d *contextWindowDemo, locale string, native *ui.Theme
 	values := []float64{12000, 19000, 21200, 9200, summary, messages}
 	ids := []string{"system", "tools", "files", "skills", "summary", "messages"}
 	names := []string{"System", "Tools", "Files", "Skills", "Summary", "Messages"}
-	v := meter.ContextSnapshot{Used: meter.ContextAmount{Known: !d.Unknown.Get(), Amount: used}, Window: meter.ContextAmount{Known: true, Amount: 475000, Text: "475k"}, Remaining: meter.ContextAmount{Known: !d.Unknown.Get(), Amount: 475000 - used - 28000}, CategoriesComparable: true}
+	reserve := meter.ContextAmount{Known: true, Amount: 28000}
+	v := meter.ContextSnapshot{
+		Used:                 meter.ContextAmount{Known: !d.Unknown.Get(), Amount: used},
+		Window:               meter.ContextAmount{Known: true, Amount: 475000, Text: "475k"},
+		Remaining:            meter.ContextAmount{Known: !d.Unknown.Get(), Amount: 475000 - used - 28000},
+		CategoriesComparable: true,
+		Model:                "GPT-6.1",
+		ModelIcon:            brands.OpenAI(),
+		Reasoning:            "xhigh",
+		Threshold:            0.8,
+		Buffer:               &reserve,
+		Compaction:           *d.Compaction.Get(),
+	}
 	for i, id := range ids {
 		amount := values[i]
 		quality := ""
@@ -169,21 +183,64 @@ func contextWindowSnapshot(d *contextWindowDemo, locale string, native *ui.Theme
 	return v
 }
 
+func contextWindowSnapshotsEqual(a, b meter.ContextSnapshot) bool {
+	if a.Ref != b.Ref || a.Used != b.Used || a.Window != b.Window || a.Remaining != b.Remaining ||
+		a.CategoriesComparable != b.CategoriesComparable || a.Model != b.Model || a.ModelIcon != b.ModelIcon ||
+		a.Reasoning != b.Reasoning || a.Threshold != b.Threshold || len(a.Categories) != len(b.Categories) {
+		return false
+	}
+	if (a.Buffer == nil) != (b.Buffer == nil) || (a.Buffer != nil && *a.Buffer != *b.Buffer) {
+		return false
+	}
+	if a.Compaction.ID != b.Compaction.ID || a.Compaction.Phase != b.Compaction.Phase || a.Compaction.SummaryCategoryID != b.Compaction.SummaryCategoryID ||
+		a.Compaction.Released != b.Compaction.Released || a.Compaction.Detail != b.Compaction.Detail || !slices.Equal(a.Compaction.Targets, b.Compaction.Targets) {
+		return false
+	}
+	for i := range a.Categories {
+		if a.Categories[i] != b.Categories[i] {
+			return false
+		}
+	}
+	return true
+}
+
 func renderContextWindow(d *contextWindowDemo) {
 	c := ui.Current()
 	d.init()
 	locale := c.Locale()
 	watchReadingDeadline(d.due, func() { d.finish(locale) })
-	reserve := meter.ContextAmount{Known: true, Amount: 28000}
-	o := meter.ContextWindowOptions{Usage: meter.ContextUsageOptions{Expanded: d.Open, Buffer: &reserve}, CategoriesExpanded: d.CategoriesOpen, Model: "GPT-6.1", ModelIcon: brands.OpenAI(), Reasoning: "xhigh", ReserveLabel: windowCopy(locale, "Reserve"), Threshold: .8}
-	o.CompactionFunc = func() meter.ContextCompaction { return *d.Compaction.Get() }
-	o.OnCompact = d.start
-	o.CompactDisabledFunc = func() bool { return d.Unknown.Get() || d.Mismatch.Get() || d.compactTarget() <= 0 }
+	o := meter.ContextWindowOptions{
+		ReserveLabel:    prop.Str(windowCopy(locale, "Reserve")),
+		OnCompact:       d.start,
+		CompactDisabled: func() bool { return d.Unknown.Get() || d.Mismatch.Get() || d.compactTarget() <= 0 },
+	}
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(380)).Children(func() {
 		ui.DynamicOn(d.generation.Get, func(_ int) {
-			meter.ContextWindow(func() meter.ContextSnapshot {
+			snap := readers.MemoFunc(func() meter.ContextSnapshot {
 				return contextWindowSnapshot(d, locale, c.Theme())
-			}, o)
+			}, contextWindowSnapshotsEqual)
+			st := meter.NewContextCapacityState(snap.Peek())
+			st.SetWindowExpanded(d.Open.Peek())
+			st.SetCategoriesExpanded(d.CategoriesOpen.Peek())
+			ui.Watch(d.Open.Get, func(open, _ bool) { st.SetWindowExpanded(open) })
+			ui.Watch(d.CategoriesOpen.Get, func(open, _ bool) { st.SetCategoriesExpanded(open) })
+			ui.Watch(st.WindowExpanded, func(open, _ bool) {
+				if d.Open.Peek() != open {
+					d.Open.Set(open)
+				}
+			})
+			ui.Watch(st.CategoriesExpanded, func(open, _ bool) {
+				if d.CategoriesOpen.Peek() != open {
+					d.CategoriesOpen.Set(open)
+				}
+			})
+			readers.WatchFunc(snap.Get, func(v, _ meter.ContextSnapshot) {
+				old := ui.Untrack(func() meter.ContextSnapshot { return st.Snapshot() })
+				if !contextWindowSnapshotsEqual(old, v) {
+					st.Update(old.Ref, v)
+				}
+			}, contextWindowSnapshotsEqual)
+			meter.ContextWindow(st, o)
 		})
 	})
 }
@@ -194,12 +251,23 @@ func contextWindowSource(d *contextWindowDemo, locale string) string {
 	}
 	return d.code.build(locale, func() string {
 		var b strings.Builder
-		b.WriteString("// Keep model.Snapshot, preferences and compaction receipt on the original window.\n// A snapshot uses one common unit and source; unknown amounts remain unknown.\n// Open and CategoriesOpen are *ui.Signal[bool], initially true.\nmeter.ContextWindow(model.Snapshot, meter.ContextWindowOptions{\n    Usage: meter.ContextUsageOptions{\n        Expanded: model.Open, Buffer: &model.Reserve,\n    },\n")
-		fmt.Fprintf(&b, "    Model: \"GPT-6.1\", ModelIcon: brands.OpenAI(), Reasoning: \"xhigh\",\n    ReserveLabel: %q, Threshold: 0.8,\n", windowCopy(locale, "Reserve"))
-		b.WriteString("    CategoriesExpanded: model.CategoriesOpen,\n")
-		b.WriteString("    CompactionFunc: model.Compaction.Get,\n    CompactDisabledFunc: func() bool { return model.Unknown.Get() || model.Mismatch.Get() || model.NoOlderMessages.Get() },\n    OnCompact: model.RequestCompact,\n")
+		b.WriteString("// Retain model.Capacity (*meter.ContextCapacityState) on the original window.\n")
+		b.WriteString("// A snapshot uses one common unit and source; unknown amounts remain unknown.\n")
+		b.WriteString("// Populate Model, ModelIcon, Reasoning, Threshold, Buffer, and Compaction on\n")
+		b.WriteString("// meter.ContextSnapshot and publish updates via model.Capacity.Update.\n")
+		b.WriteString("// snapshot := meter.ContextSnapshot{\n")
+		b.WriteString("//     Model: \"GPT-6.1\", ModelIcon: brands.OpenAI(), Reasoning: \"xhigh\",\n")
+		b.WriteString("//     Threshold: 0.8, Buffer: &model.Reserve,\n")
+		b.WriteString("//     Used: model.Used, Window: model.Window, Remaining: model.Remaining,\n")
+		b.WriteString("//     CategoriesComparable: true, Categories: model.Categories,\n")
+		b.WriteString("// }\n")
+		b.WriteString("// model.Capacity = meter.NewContextCapacityState(snapshot)\n")
+		b.WriteString("meter.ContextWindow(model.Capacity, meter.ContextWindowOptions{\n")
+		fmt.Fprintf(&b, "    ReserveLabel: prop.Str(%q),\n", windowCopy(locale, "Reserve"))
+		b.WriteString("    CompactDisabled: func() bool { return model.Unknown.Get() || model.Mismatch.Get() || model.NoOlderMessages.Get() },\n")
+		b.WriteString("    OnCompact: model.RequestCompact,\n")
 		b.WriteString("})")
-		b.WriteString("\n\n// RequestCompact emits host work and publishes a new request ID + Running.\n// Targets identify the older prefix: {CategoryID: \"messages\", Amount: 215000}.\n// Match the result to that original request before updating the model.\n// On success: replace Snapshot, then publish Done + explicit Released.\n// Example receipt: 196400 released; SummaryCategoryID: \"summary\".\n// On failure/cancel: publish that phase without shrinking Snapshot.\n// No timer in this component changes an operation into success.")
+		b.WriteString("\n\n// RequestCompact emits host work and publishes a new request ID + Running on snapshot.Compaction.\n// Targets identify the older prefix: {CategoryID: \"messages\", Amount: 215000}.\n// Match the result to that original request before updating the model.\n// On success: replace Snapshot with Done + explicit Released via model.Capacity.Update.\n// Example receipt: 196400 released; SummaryCategoryID: \"summary\".\n// On failure/cancel: publish that phase without shrinking Snapshot.\n// No timer in this component changes an operation into success.")
 		return b.String()
 	})
 }

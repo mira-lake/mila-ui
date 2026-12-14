@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func requireMeterIdle(t *testing.T, tt *ui.Tester, phase string) {
@@ -41,7 +42,7 @@ func TestMeterRollStop(t *testing.T) {
 					case "summary":
 						root = meter.ContextUsage(snap, nil)
 					case "headline":
-						root = meter.UsageMeter(meter.UsageMeterOptions{UsedFunc: used.Get, Limit: 100})
+						root = meter.UsageMeter(used, 100.0, meter.UsageMeterOptions{})
 					}
 					root.Disabled(dis).Hidden(hidden)
 				})
@@ -66,6 +67,11 @@ func TestMeterRollStop(t *testing.T) {
 				t.Fatal("reading settled before the spring tail")
 			}
 			dis.Set(true)
+			tt.Frame()
+			// Layout disabled probe settles active transitions on Frame 1 and presents on Frame 2.
+			if tt.Timers() != 0 || tt.Animating() {
+				t.Fatalf("late disable frame 1: timers=%d animating=%t", tt.Timers(), tt.Animating())
+			}
 			tt.Frame()
 			requireMeterIdle(t, tt, "late disable")
 			dis.Set(false)
@@ -104,7 +110,7 @@ func TestMeterStaticReadingChanges(t *testing.T) {
 	t.Run("percent", func(t *testing.T) {
 		s := windowSnapshot(false)
 		v := ui.NewSignalFunc(s, nil)
-		h := testkit.New(t, func() { meter.ContextPercent(v) })
+		h := testkit.New(t, func() { meter.ContextPercent(v.Get) })
 		tt := h.Tester
 		tt.Frame()
 		s.Used.Amount++
@@ -135,7 +141,7 @@ func TestMeterStaticReadingChanges(t *testing.T) {
 	})
 	t.Run("track", func(t *testing.T) {
 		label := ui.NewSignal("First")
-		h := testkit.New(t, func() { meter.UsageMeter(meter.UsageMeterOptions{LabelFunc: label.Get, Used: 20, Limit: 100}) })
+		h := testkit.New(t, func() { meter.UsageMeter(20.0, 100.0, meter.UsageMeterOptions{Label: label.Get}) })
 		tt := h.Tester
 		tt.Frame()
 		label.Set("Second")
@@ -149,7 +155,7 @@ func TestMeterTrackSpringStop(t *testing.T) {
 	limit := ui.NewSignal(100.0)
 	h := testkit.New(t, func() {
 		ui.Column().Disabled(dis).Children(func() {
-			meter.UsageMeter(meter.UsageMeterOptions{Used: 20, LimitFunc: limit.Get})
+			meter.UsageMeter(20.0, limit, meter.UsageMeterOptions{})
 		})
 	})
 	tt := h.Tester
@@ -164,6 +170,11 @@ func TestMeterTrackSpringStop(t *testing.T) {
 			t.Fatalf("track failed to animate on transition %d", i)
 		}
 		dis.Set(true)
+		tt.Frame()
+		// Layout disabled probe settles active springs on Frame 1 and presents on Frame 2.
+		if tt.Timers() != 0 || tt.Animating() {
+			t.Fatalf("ancestor disabled frame 1: timers=%d animating=%t", tt.Timers(), tt.Animating())
+		}
 		tt.Frame()
 		requireMeterIdle(t, tt, "ancestor disabled")
 		limit.Set(100)
@@ -186,10 +197,9 @@ func TestMeterTrackResume(t *testing.T) {
 			disabled := ui.NewSignal(false)
 			limit := ui.NewSignal(100.0)
 			h := testkit.New(t, func() {
-				meter.UsageMeter(meter.UsageMeterOptions{
-					Used: 20, LimitFunc: limit.Get,
-					ReduceMotionFunc: reduced.Get, DisabledFunc: disabled.Get,
-				}).Hidden(hidden)
+				theme.WithReducedMotion(reduced, func() {
+					meter.UsageMeter(20.0, limit, meter.UsageMeterOptions{}).Disabled(disabled).Hidden(hidden)
+				})
 			})
 			tt := h.Tester
 			tt.Frame()
@@ -214,6 +224,12 @@ func TestMeterTrackResume(t *testing.T) {
 			if stop != "window" {
 				tt.Frame()
 			}
+			if stop == "disable" {
+				if tt.Timers() != 0 || tt.Animating() {
+					t.Fatalf("disable frame 1: timers=%d animating=%t", tt.Timers(), tt.Animating())
+				}
+				tt.Frame()
+			}
 			requireMeterIdle(t, tt, "stop")
 			if stop == "window" {
 				tt.SetWindowHidden(false)
@@ -236,10 +252,10 @@ func TestMeterTrackHitDuringReflow(t *testing.T) {
 		t.Run(d.String(), func(t *testing.T) {
 			opts := usageMotionOptions()
 			opts.Compact = true
-			segments := ui.NewSignalFunc(opts.Segments, nil)
-			opts.SegmentsFunc = segments.Get
+			segments := ui.NewSignalFunc(usageMotionSegments(), nil)
+			opts.Segments = segments.Get
 			h := testkit.New(t, func() {
-				ui.Column().Direction(d).Children(func() { meter.UsageMeter(opts) })
+				ui.Column().Direction(d).Children(func() { meter.UsageMeter(6.0, 10.0, opts) })
 			})
 			tt := h.Tester
 			tt.Frame()
@@ -253,7 +269,7 @@ func TestMeterTrackHitDuringReflow(t *testing.T) {
 			}
 			pt := ui.Point{X: x, Y: m.Bounds.Y + m.Bounds.H/2}
 			before := usagePixel(tt.Image(), pt.X, pt.Y)
-			next := usageMotionOptions().Segments
+			next := usageMotionSegments()
 			next[0].Value, next[1].Value = 2, 4
 			segments.Set(next)
 			tt.Frame()

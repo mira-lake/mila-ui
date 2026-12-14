@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,14 +21,11 @@ func TestMeterOLEDEmptyTracksUseSubduedCharcoal(t *testing.T) {
 	var barEl ui.Element
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Gap(16)).Children(func() {
-			barEl = meter.CapacityBar(meter.CapacityBarOptions{
-				Label:        "Quota",
-				Value:        20,
-				Capacity:     100,
-				ReduceMotion: true,
+			barEl = meter.CapacityBar(20.0, 100.0, meter.CapacityBarOptions{
+				Label: prop.Str("Quota"),
 			})
 		})
-	}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceBlack))
+	}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
 	h.Frame()
 	barRect := barEl.Bounds()
 	img := h.Image()

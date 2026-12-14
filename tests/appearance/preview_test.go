@@ -27,9 +27,13 @@ func TestWorkbenchFollowsLocalValueWithoutAdoptingIt(t *testing.T) {
 	width := ui.NewSignal(appearance.ReadingWidthRegular)
 	st := appearance.ThemePickerState{PreviewExpanded: ui.NewSignal(true)}
 	tt := testkit.New(t, func() {
-		appearance.ThemePicker(&st, v, appearance.ThemePickerOptions{
-			MotionFunc: policy.Get, ReadingWidthFunc: width.Get, HidePreviewFunc: hidden.Get,
-			OnChange: v.Set,
+		ui.DynamicOn(hidden.Get, func(hide bool) {
+			appearance.ThemePicker(&st, v, appearance.ThemePickerOptions{
+				Motion:       policy.Get,
+				ReadingWidth: width.Get,
+				HidePreview:  hide,
+				OnChange:     v.Set,
+			})
 		})
 	}, testkit.WithMode(theme.AppearanceLight), testkit.WithSize(840, 960), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
@@ -79,7 +83,10 @@ func TestSwatchResolvesActiveNativeColor(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Themed(native).Style(s.Width(s.Fill)).Children(func() {
 			appearance.SettingsPanel(nil, val, appearance.SettingsOptions{
-				HidePreview: true, Accents: []appearance.AccentChoice{{ID: "active", Label: "Active", Color: s.Palette.Accent}},
+				HidePreview: true,
+				Accents: func() []appearance.AccentChoice {
+					return []appearance.AccentChoice{{ID: "active", Label: "Active", Color: s.Palette.Accent}}
+				},
 				OnThemeChange: acceptTheme(val),
 			})
 		})
@@ -125,9 +132,19 @@ func TestThemePickerSourceRetirementAndKeyboard(t *testing.T) {
 	source := ui.NewSignal(a)
 	changes := 0
 	tt := testkit.New(t, func() {
-		appearance.ThemePicker(nil, nil, appearance.ThemePickerOptions{
-			ValueFunc: func() ui.Reader[theme.AppearanceOptions] { return source.Get() },
-			OnChange:  func(v theme.AppearanceOptions) { changes++; source.Peek().Set(v) },
+		ui.DynamicOn(source.Get, func(src *ui.Signal[theme.AppearanceOptions]) {
+			var reader ui.Reader[theme.AppearanceOptions]
+			if src != nil {
+				reader = src
+			}
+			appearance.ThemePicker(nil, reader, appearance.ThemePickerOptions{
+				OnChange: func(v theme.AppearanceOptions) {
+					changes++
+					if src != nil {
+						src.Set(v)
+					}
+				},
+			})
 		})
 	}, testkit.WithSize(816, 760), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
@@ -169,42 +186,39 @@ func TestThemePickerSourceRetirementAndKeyboard(t *testing.T) {
 func TestPanelGuardedActionsAndKeyboardPreview(t *testing.T) {
 	v := ui.NewSignal(appearance.SettingsValue{Theme: theme.AppearanceOptions{Mode: theme.AppearanceDark, Radius: theme.RadiusSoft}})
 	st := appearance.NewSettingsState()
-	chained, ancestor, internal := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+	chained, ancestor := ui.NewSignal(false), ui.NewSignal(false)
 	calls := 0
 	tt := testkit.New(t, func() {
 		ui.Column().Disabled(ancestor).Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
 			appearance.SettingsPanel(&st, v, appearance.SettingsOptions{
-				DisabledFunc: internal.Get, ViewportHeight: 750,
-				OnThemeChange: func(theme.AppearanceOptions) { calls++ }, OnResetAll: func() { calls++ },
+				ViewportHeight: 750,
+				OnThemeChange:  func(theme.AppearanceOptions) { calls++ },
+				OnResetAll:     func() { calls++ },
 			}).Disabled(chained)
 		})
 	}, testkit.WithSize(840, 1000), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	ptA := center(tt.MustAccessByRole(ui.RoleButton, "Show").Bounds)
 	ptB := center(tt.MustAccessByRole(ui.RoleButton, "Restore defaults").Bounds)
-	for _, button := range []int{1, 2} {
+	for _, btn := range []int{1, 2} {
 		tt.Press(ptA, 0)
-		tt.PressButton(ptB, button, 1)
+		tt.PressButton(ptB, btn, 1)
 		tt.Release(ptB)
-		tt.ReleaseButton(ptB, button)
+		tt.ReleaseButton(ptB, btn)
 		if calls != 0 || st.PreviewExpanded.Peek() {
-			t.Fatalf("button %d stole primary activation", button)
+			t.Fatalf("button %d stole primary activation", btn)
 		}
 	}
-	for _, dis := range []*ui.Signal[bool]{chained, ancestor, internal} {
+	for _, dis := range []*ui.Signal[bool]{chained, ancestor} {
 		tt.Press(ptB, 0)
 		dis.Set(true)
 		tt.Release(ptB)
 		if calls != 0 {
 			t.Fatal("late disable allowed reset")
 		}
-		if dis != internal {
-			internal.Set(true)
-			internal.Set(false)
-		}
 		tt.Frame()
 		if !tt.MustAccessByRole(ui.RoleRadio, "Moon dark").Disabled {
-			t.Fatal("internal enable cleared inherited disable")
+			t.Fatal("inherited disable did not disable controls")
 		}
 		dis.Set(false)
 		tt.Frame()

@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 var usageMeterIDs = []string{"usage-basic", "usage-segmented", "usage-compact", "usage-near-limit", "usage-over-limit", "usage-unknown", "context-usage", "capacity-bar", "reading-rows", "cycle-readings", "capacity-bar-slim", "reading-rows-slim", "cycle-readings-slim"}
@@ -63,8 +64,18 @@ func (d *usageDemo) init() {
 	}
 }
 
-func usageOptions(index int, d *usageDemo, locale string) meter.UsageMeterOptions {
-	o := meter.UsageMeterOptions{Label: usageCopy(locale, "Storage"), Unit: "GB", Used: 12.4, Limit: 20}
+type usageDemoSpec struct {
+	Label    string
+	Unit     string
+	Used     float64
+	Limit    float64
+	Unknown  bool
+	Compact  bool
+	Segments []meter.UsageSegment
+}
+
+func usageOptions(index int, d *usageDemo, locale string) usageDemoSpec {
+	o := usageDemoSpec{Label: usageCopy(locale, "Storage"), Unit: "GB", Used: 12.4, Limit: 20}
 	if index == 1 || index == 2 || index == 4 {
 		o.Segments = []meter.UsageSegment{{ID: "docs", Label: usageCopy(locale, "Documents"), Value: 4.2}, {ID: "photos", Label: usageCopy(locale, "Photos"), Value: 6.1}, {ID: "backup", Label: usageCopy(locale, "Backups"), Value: 2.1}}
 	}
@@ -128,11 +139,13 @@ func usageContext(d *usageDemo, locale string) meter.ContextSnapshot {
 	amount := func(value float64) meter.ContextAmount {
 		return meter.ContextAmount{Known: true, Amount: value, Text: usageSampleNumber(value)}
 	}
+	buffer := meter.ContextAmount{Known: true, Amount: usageContextBuffer, Text: usageSampleNumber(usageContextBuffer)}
 	v := meter.ContextSnapshot{
 		Ref:   meter.ContextRef{Program: "editor", Session: "workspace", Snapshot: snapshotID, Request: snapshotID},
 		Scope: "Editor", Basis: usageCopy(locale, "Observed"), At: at,
 		SourceLabel: usageCopy(locale, "NativeSource"),
 		Used:        amount(used), Window: amount(window), Remaining: amount(window - used - usageContextBuffer),
+		Buffer:               &buffer,
 		CategoriesComparable: true,
 	}
 	ids := []string{"tools", "instructions", "messages", "skills", "files", "environment", "other"}
@@ -142,12 +155,6 @@ func usageContext(d *usageDemo, locale string) meter.ContextSnapshot {
 	}
 	v.Used.Known, v.Remaining.Known = !d.Unknown.Get(), !d.Unknown.Get()
 	return v
-}
-
-func usageContextOptions(d *usageDemo) meter.ContextUsageOptions {
-	d.init()
-	buffer := meter.ContextAmount{Known: true, Amount: usageContextBuffer, Text: usageSampleNumber(usageContextBuffer)}
-	return meter.ContextUsageOptions{Expanded: d.Expanded, Buffer: &buffer}
 }
 
 func usageSampleNumber(v float64) string {
@@ -184,22 +191,26 @@ func renderUsageMeterAtWidth(index int, d *usageDemo, availW float32) {
 		case index >= 7:
 			renderCapacityReading(index, d, root.Size(), availW)
 		case index == 6:
-			meter.ContextUsagePanel(func() meter.ContextSnapshot {
+			meter.ContextUsage(func() meter.ContextSnapshot {
 				snapshot := usageContext(d, locale)
 				for i := range snapshot.Categories {
 					snapshot.Categories[i].Color = meter.UsageColorFor(c.Theme(), i)
 				}
 				return snapshot
-			}, usageContextOptions(d))
+			}, d.Expanded)
 		default:
-			options := readers.MemoFunc(func() meter.UsageMeterOptions { return usageOptions(index, d, locale) }, nil)
-			o := options.Peek()
-			o.UsedFunc = func() float64 { return options.Get().Used }
-			o.UnknownFunc = func() bool { return options.Get().Unknown }
-			if len(o.Segments) > 0 {
-				o.SegmentsFunc = func() []meter.UsageSegment { return options.Get().Segments }
+			options := readers.MemoFunc(func() usageDemoSpec { return usageOptions(index, d, locale) }, nil)
+			spec := options.Peek()
+			opts := meter.UsageMeterOptions{
+				Label:   prop.Str(spec.Label),
+				Unit:    prop.Str(spec.Unit),
+				Unknown: func() bool { return options.Get().Unknown },
+				Compact: spec.Compact,
 			}
-			meter.UsageMeter(o)
+			if len(spec.Segments) > 0 {
+				opts.Segments = func() []meter.UsageSegment { return options.Get().Segments }
+			}
+			meter.UsageMeter(func() float64 { return options.Get().Used }, spec.Limit, opts)
 		}
 	})
 }
@@ -219,28 +230,28 @@ func usageMeterSource(index int, d *usageDemo, locale string) string {
 			var b strings.Builder
 			fmt.Fprintf(&b, "c := ui.Current()\nexpanded := ui.NewSignal(%t)\n", d.Expanded.Get())
 			fmt.Fprintf(&b, "buffer := meter.ContextAmount{Known: true, Amount: %g, Text: %q}\n", usageContextBuffer, usageSampleNumber(usageContextBuffer))
-			fmt.Fprintf(&b, "snapshot := func() meter.ContextSnapshot {\n    return meter.ContextSnapshot{\n        Ref: meter.ContextRef{Program: %q, Session: %q, Snapshot: %q, Request: %q},\n        Scope: %q, Basis: %q, At: %q, SourceLabel: %q,\n        Used: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n        Window: meter.ContextAmount{Known: true, Amount: %g, Text: %q},\n        Remaining: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n        CategoriesComparable: true,\n        Categories: []meter.ContextCategory{\n", v.Ref.Program, v.Ref.Session, v.Ref.Snapshot, v.Ref.Request, v.Scope, v.Basis, v.At, v.SourceLabel, v.Used.Known, v.Used.Amount, v.Used.Text, v.Window.Amount, v.Window.Text, v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text)
+			fmt.Fprintf(&b, "snapshot := func() meter.ContextSnapshot {\n    return meter.ContextSnapshot{\n        Ref: meter.ContextRef{Program: %q, Session: %q, Snapshot: %q, Request: %q},\n        Scope: %q, Basis: %q, At: %q, SourceLabel: %q,\n        Used: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n        Window: meter.ContextAmount{Known: true, Amount: %g, Text: %q},\n        Remaining: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},\n        Buffer: &buffer,\n        CategoriesComparable: true,\n        Categories: []meter.ContextCategory{\n", v.Ref.Program, v.Ref.Session, v.Ref.Snapshot, v.Ref.Request, v.Scope, v.Basis, v.At, v.SourceLabel, v.Used.Known, v.Used.Amount, v.Used.Text, v.Window.Amount, v.Window.Text, v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text)
 			for i, cat := range v.Categories {
 				fmt.Fprintf(&b, "            {ID: %q, Name: %q, Color: meter.UsageColorFor(c.Theme(), %d), Value: meter.ContextAmount{Known: true, Amount: %g, Text: %q}},\n", cat.ID, cat.Name, i, cat.Value.Amount, cat.Value.Text)
 			}
-			b.WriteString("        },\n    }\n}\nmeter.ContextUsagePanel(snapshot, meter.ContextUsageOptions{Expanded: expanded, Buffer: &buffer})")
+			b.WriteString("        },\n    }\n}\nmeter.ContextUsage(snapshot, expanded)")
 			return b.String()
 		}
 		o := usageOptions(index, d, locale)
 		var b strings.Builder
-		fmt.Fprintf(&b, "meter.UsageMeter(meter.UsageMeterOptions{\n    Label: %q, Unit: %q, Used: %g, Limit: %g,\n", o.Label, o.Unit, o.Used, o.Limit)
+		fmt.Fprintf(&b, "meter.UsageMeter(%g, %g, meter.UsageMeterOptions{\n    Label: prop.Str(%q), Unit: prop.Str(%q),\n", o.Used, o.Limit, o.Label, o.Unit)
 		if o.Compact {
 			b.WriteString("    Compact: true,\n")
 		}
 		if o.Unknown {
-			b.WriteString("    Unknown: true,\n")
+			b.WriteString("    Unknown: prop.True,\n")
 		}
 		if len(o.Segments) > 0 {
-			b.WriteString("    Segments: []meter.UsageSegment{\n")
+			b.WriteString("    Segments: func() []meter.UsageSegment {\n        return []meter.UsageSegment{\n")
 			for _, seg := range o.Segments {
-				fmt.Fprintf(&b, "        {ID: %q, Label: %q, Value: %g},\n", seg.ID, seg.Label, seg.Value)
+				fmt.Fprintf(&b, "            {ID: %q, Label: %q, Value: %g},\n", seg.ID, seg.Label, seg.Value)
 			}
-			b.WriteString("    },\n")
+			b.WriteString("        }\n    },\n")
 		}
 		b.WriteString("})")
 		return b.String()

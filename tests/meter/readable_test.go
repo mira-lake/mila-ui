@@ -27,7 +27,7 @@ func TestContextUsageReadableCompositionIndependentOfNativeTotal(t *testing.T) {
 	open := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(360)).Children(func() {
-			meterui.ContextUsage(v, open)
+			meterui.ContextUsage(v.Get, open)
 		})
 	}, testkit.WithSize(400, 600), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -122,7 +122,7 @@ func TestContextUsageReadableCompositionRequiresComparableKnownValues(t *testing
 		v := readableSnapshot()
 		change(&v)
 		h := testkit.New(t, func() {
-			meterui.ContextUsage(v, nil)
+			meterui.ContextUsage(snapConst(v), nil)
 		}, testkit.WithSize(400, 600), testkit.WithMode(theme.AppearanceLight))
 		tt := h.Tester
 		if !tt.HasText("可读组成不可用") || !tt.HasText("≈ 20") {
@@ -135,10 +135,10 @@ func TestContextUsageReadableCompositionRequiresComparableKnownValues(t *testing
 }
 
 func TestContextWindowReadableMapUsesItsOwnEstimate(t *testing.T) {
-	v := readableSnapshot()
+	st := meterui.NewContextCapacityState(readableSnapshot())
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(360)).Children(func() {
-			meterui.ContextWindow(v, meterui.ContextWindowOptions{})
+			meterui.ContextWindow(st, meterui.ContextWindowOptions{})
 		})
 	}, testkit.WithSize(400, 600), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -153,7 +153,7 @@ func TestContextUsageFoldedCategoriesExposeKeyboardFocus(t *testing.T) {
 	v.Categories[1].Value.Text = "20 tokens"
 	open := ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		meterui.ContextUsage(v, open)
+		meterui.ContextUsage(snapConst(v), open)
 	}, testkit.WithSize(400, 400), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
 	if _, ok := tt.AccessByRole(ui.RoleMeter, ""); !ok {
@@ -177,11 +177,12 @@ func TestContextUsageReadableOverflowIsIndependent(t *testing.T) {
 		init.Used = meterui.ContextAmount{Known: true, Amount: 110}
 		v := ui.NewSignalFunc(init, nil)
 		open := ui.NewSignal(true)
+		st := meterui.NewContextCapacityState(init)
 		h := testkit.New(t, func() {
 			if window {
-				meterui.ContextWindow(v, meterui.ContextWindowOptions{Usage: meterui.ContextUsageOptions{Expanded: open}})
+				meterui.ContextWindow(st, meterui.ContextWindowOptions{})
 			} else {
-				meterui.ContextUsage(v, open)
+				meterui.ContextUsage(v.Get, open)
 			}
 		}, testkit.WithSize(400, 600), testkit.WithMode(theme.AppearanceLight))
 		tt := h.Tester
@@ -189,10 +190,15 @@ func TestContextUsageReadableOverflowIsIndependent(t *testing.T) {
 		if reading, ok := tt.AccessByRole(ui.RoleMeter, ""); !ok || reading.Now != 50 || reading.Max != 100 || !tt.HasText(warning) || tt.HasText("条形按总用量展示") {
 			t.Fatal("valid chart misrepresents observed overflow or readable scope")
 		}
-		open.Set(false)
-		next := v.Peek()
-		next.CategoriesComparable = false
-		v.Set(next)
+		if window {
+			st.SetWindowExpanded(false)
+			updateState(t, st, func(s *meterui.ContextSnapshot) { s.CategoriesComparable = false })
+		} else {
+			open.Set(false)
+			next := v.Peek()
+			next.CategoriesComparable = false
+			v.Set(next)
+		}
 		tt.Frame()
 		tt.Advance(time.Second)
 		if !tt.HasText(warning) || !tt.HasText("可读组成不可用") {
@@ -206,11 +212,12 @@ func TestContextUsageInvalidCategoryIDsKeepReadingsWithoutActions(t *testing.T) 
 		for _, window := range []bool{false, true} {
 			v := readableSnapshot()
 			v.Categories[0].ID, v.Categories[1].ID = id, id
+			st := meterui.NewContextCapacityState(v)
 			h := testkit.New(t, func() {
 				if window {
-					meterui.ContextWindow(v, meterui.ContextWindowOptions{})
+					meterui.ContextWindow(st, meterui.ContextWindowOptions{})
 				} else {
-					meterui.ContextUsage(v, nil)
+					meterui.ContextUsage(snapConst(v), nil)
 				}
 			}, testkit.WithSize(400, 600), testkit.WithMode(theme.AppearanceLight))
 			tt := h.Tester
@@ -233,7 +240,9 @@ func TestContextCapacityInvalidCategoryIDsCannotRequestContent(t *testing.T) {
 	st := meterui.NewContextCapacityState(v)
 	reads := 0
 	h := testkit.New(t, func() {
-		meterui.ContextCapacity(st, func(meterui.ContextRead) { reads++ })
+		meterui.ContextCapacity(st, meterui.ContextCapacityOptions{
+			Read: func(meterui.ContextRead) { reads++ },
+		})
 	}, testkit.WithSize(400, 600), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
 	for _, label := range []string{"上下文容量 60.0%", "展开明细"} {
@@ -265,7 +274,7 @@ func TestContextUsageReadableWindowToleratesRoundingOnly(t *testing.T) {
 	init.Categories[1].Value.Amount, init.Categories[1].Value.Text = .2, "0.2"
 	v := ui.NewSignalFunc(init, nil)
 	h := testkit.New(t, func() {
-		meterui.ContextUsage(v, nil)
+		meterui.ContextUsage(v.Get, nil)
 	}, testkit.WithSize(400, 400), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
 	if reading, ok := tt.AccessByRole(ui.RoleMeter, ""); !ok || reading.Now != .3 || reading.Max != .3 {

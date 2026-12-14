@@ -35,7 +35,7 @@ func TestContextCapacityTrackKnownZeroOverageAndUnknown(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			v := meter.ContextSnapshot{Used: meter.ContextAmount{Known: tc.known, Amount: tc.used}, Window: meter.ContextAmount{Known: true, Amount: tc.window}}
-			h := testkit.New(t, func() { meter.ContextCapacityTrack(v) }, testkit.WithSize(100, 80), testkit.WithMode(theme.AppearanceLight))
+			h := testkit.New(t, func() { meter.ContextCapacityTrack(snapConst(v)) }, testkit.WithSize(100, 80), testkit.WithMode(theme.AppearanceLight))
 			tt := h.Tester
 			tt.MoveTo(ui.Point{X: 99, Y: 79})
 			tt.Advance(time.Second)
@@ -53,7 +53,7 @@ func TestContextCapacityTrackKnownZeroOverageAndUnknown(t *testing.T) {
 		})
 	}
 	v := meter.ContextSnapshot{Used: meter.ContextAmount{Known: true, Amount: 50}, Window: meter.ContextAmount{Known: true, Amount: 100}, CategoriesComparable: true, Categories: []meter.ContextCategory{{ID: "bad", Value: meter.ContextAmount{Known: true, Amount: 101}}}}
-	h := testkit.New(t, func() { meter.ContextCapacityTrack(v) }, testkit.WithSize(300, 80), testkit.WithMode(theme.AppearanceLight))
+	h := testkit.New(t, func() { meter.ContextCapacityTrack(snapConst(v)) }, testkit.WithSize(300, 80), testkit.WithMode(theme.AppearanceLight))
 	if !h.HasText("分类组成不可用") {
 		t.Fatal("invalid comparable composition silently clamped")
 	}
@@ -63,7 +63,7 @@ func TestContextCapacityPopupLocaleTruthToneAndUpdates(t *testing.T) {
 	v := meter.ContextSnapshot{Used: meter.ContextAmount{Known: true, Amount: 95, Text: "95.0"}, Window: meter.ContextAmount{Known: true, Amount: 100, Text: "100"}, Remaining: meter.ContextAmount{Known: true, Amount: 5, Text: "5.0"}}
 	st := meter.NewContextCapacityState(v)
 	h := testkit.New(t, func() {
-		ui.Column().Style(s.Padding(12)).Children(func() { meter.ContextCapacity(st, nil) })
+		ui.Column().Style(s.Padding(12)).Children(func() { meter.ContextCapacity(st, meter.ContextCapacityOptions{}) })
 	}, testkit.WithSize(390, 500), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
 	tt.SetLocale("en")
@@ -144,7 +144,7 @@ func TestContextCapacityCompositionKeepsSmallAmountsAndSharedColors(t *testing.T
 	rail := theme.Composite(tok.Border.Subtle, tok.Surface.Canvas)
 	for _, width := range []int{306, 1000} {
 		for _, scale := range []float32{1, 1.25, 2} {
-			h := testkit.New(t, func() { meter.ContextCapacityTrack(v) }, testkit.WithSize(float32(width), 100), testkit.WithMode(theme.AppearanceLight))
+			h := testkit.New(t, func() { meter.ContextCapacityTrack(snapConst(v)) }, testkit.WithSize(float32(width), 100), testkit.WithMode(theme.AppearanceLight))
 			tt := h.Tester
 			tt.SetScale(scale)
 			img := tt.Image()
@@ -175,7 +175,7 @@ func TestContextCapacityDefaultAmountsPreserveFractions(t *testing.T) {
 	v := meter.ContextSnapshot{Used: meter.ContextAmount{Known: true, Amount: .2}, Window: meter.ContextAmount{Known: true, Amount: 1}, Remaining: meter.ContextAmount{Known: true, Amount: .8}, CategoriesComparable: true, Categories: []meter.ContextCategory{{ID: "trace", Name: "Trace", Value: meter.ContextAmount{Known: true, Amount: .2}}}}
 	state := meter.NewContextCapacityState(v)
 	h := testkit.New(t, func() {
-		ui.Column().Style(s.Padding(12)).Children(func() { meter.ContextCapacity(state, nil) })
+		ui.Column().Style(s.Padding(12)).Children(func() { meter.ContextCapacity(state, meter.ContextCapacityOptions{}) })
 	}, testkit.WithSize(390, 600), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
 	tt.SetLocale("en")

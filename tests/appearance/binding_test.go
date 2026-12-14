@@ -85,16 +85,17 @@ func TestSourceSwitchRetiresDragAndReentrantReset(t *testing.T) {
 			owner := ui.NewSignal(a)
 			calls := 0
 			tt := testkit.New(t, func() {
-				appearance.SettingsPanel(nil, nil, appearance.SettingsOptions{
-					ValueFunc: func() ui.Reader[appearance.SettingsValue] { return owner.Get() },
-					OnThemeChange: func(next theme.AppearanceOptions) {
-						calls++
-						acceptTheme(owner.Peek())(next)
-					},
-					OnTintPreview:  func(theme.Tint) { calls++ },
-					OnTintCommit:   func(theme.Tint) { calls++; owner.Set(b) },
-					OnZoomChange:   func(float32) { calls++ },
-					OnMotionChange: func(motion.Policy) { calls++ },
+				ui.DynamicOn(owner.Get, func(src *ui.Signal[appearance.SettingsValue]) {
+					appearance.SettingsPanel(nil, src, appearance.SettingsOptions{
+						OnThemeChange: func(next theme.AppearanceOptions) {
+							calls++
+							acceptTheme(src)(next)
+						},
+						OnTintPreview:  func(theme.Tint) { calls++ },
+						OnTintCommit:   func(theme.Tint) { calls++; owner.Set(b) },
+						OnZoomChange:   func(float32) { calls++ },
+						OnMotionChange: func(motion.Policy) { calls++ },
+					})
 				})
 			}, testkit.WithSize(850, 2300), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
@@ -111,14 +112,16 @@ func TestSourceSwitchRetiresDragAndReentrantReset(t *testing.T) {
 				if calls == 0 {
 					t.Fatal("missing preview")
 				}
-				before := calls
-				snap := a.Peek()
 				owner.Set(b)
 				tt.Frame()
+				// Unmounting the previous panel cancels its uncommitted preview
+				// cleanly without touching the successor; subsequent pointer
+				// motion and release from the retired drag must be ignored.
+				afterSwitch := calls
 				tt.MoveTo(center(r))
 				tt.Release(center(r))
-				if calls != before || a.Peek() != snap || b.Peek() != initial {
-					t.Fatalf("stale drag callback: %d -> %d, a=%+v b=%+v", before, calls, a.Peek(), b.Peek())
+				if calls != afterSwitch || a.Peek() != initial || b.Peek() != initial {
+					t.Fatalf("stale drag callback: %d -> %d, a=%+v b=%+v", afterSwitch, calls, a.Peek(), b.Peek())
 				}
 			}
 			a.Set(appearance.SettingsValue{Theme: theme.AppearanceOptions{Mode: theme.AppearanceBlack}})
@@ -137,13 +140,19 @@ func TestSourceSwitchRetiresDragAndReentrantReset(t *testing.T) {
 func TestSourceChangeRetiresReadingEditorAndCustomColor(t *testing.T) {
 	initial := appearance.SettingsValue{Theme: theme.AppearanceOptions{Typography: theme.TypographyOptions{ReadingFont: "Literata"}}}
 	a, b := ui.NewSignal(initial), ui.NewSignal(initial)
-	owner := ui.NewSignal(a)
-	state := appearance.NewSettingsState()
-	state.AdvancedTypographyOpen.Set(true)
+	stA, stB := appearance.NewSettingsState(), appearance.NewSettingsState()
+	stA.AdvancedTypographyOpen.Set(true)
+	stB.AdvancedTypographyOpen.Set(true)
+	activeID := ui.NewSignal("a")
 	tt := testkit.New(t, func() {
-		appearance.SettingsPanel(&state, nil, appearance.SettingsOptions{
-			ValueFunc:     func() ui.Reader[appearance.SettingsValue] { return owner.Get() },
-			OnThemeChange: func(v theme.AppearanceOptions) { acceptTheme(owner.Peek())(v) },
+		ui.For(func() []string { return []string{activeID.Get()} }, func(k string) string { return k }, func(id string) {
+			src, st := a, &stA
+			if id == "b" {
+				src, st = b, &stB
+			}
+			appearance.SettingsPanel(st, src, appearance.SettingsOptions{
+				OnThemeChange: func(v theme.AppearanceOptions) { acceptTheme(src)(v) },
+			})
 		})
 	}, testkit.WithSize(900, 2700), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
@@ -157,11 +166,11 @@ func TestSourceChangeRetiresReadingEditorAndCustomColor(t *testing.T) {
 	tt.Key(0, ui.KeyEscape)
 	clickRole(t, tt, ui.RoleTextField, "Custom font stack")
 	tt.Compose("ni", 2)
-	owner.Set(b)
+	activeID.Set("b")
 	tt.Frame()
 	tt.Type("你")
-	if b.Peek() != initial || tt.Focused("Custom font stack") || state.CustomAccent.Peek() == s.Hex("#123456") {
-		t.Fatalf("old editor or color retained by successor: value=%+v focused=%v custom=%v", b.Peek(), tt.Focused("Custom font stack"), state.CustomAccent.Peek())
+	if b.Peek() != initial || tt.Focused("Custom font stack") || stB.CustomAccent.Peek() == s.Hex("#123456") {
+		t.Fatalf("old editor or color retained by successor: value=%+v focused=%v custom=%v", b.Peek(), tt.Focused("Custom font stack"), stB.CustomAccent.Peek())
 	}
 	clickRole(t, tt, ui.RoleTextField, "Custom font stack")
 	tt.Key(ui.Ctrl, ui.KeyA)
@@ -177,7 +186,9 @@ func TestPanelFontsMaterialAndReadingKeyboard(t *testing.T) {
 	}})
 	tt := testkit.New(t, func() {
 		appearance.SettingsPanel(nil, v, appearance.SettingsOptions{
-			HostUIFont: "Geist, Noto Sans SC, sans-serif", HidePreview: true, OnThemeChange: acceptTheme(v),
+			HostUIFont:    prop.Str("Geist, Noto Sans SC, sans-serif"),
+			HidePreview:   true,
+			OnThemeChange: acceptTheme(v),
 		})
 	}, testkit.WithSize(900, 2600), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
@@ -290,17 +301,18 @@ func TestAdvancedTypographyResetDuringSourceChange(t *testing.T) {
 	st.AdvancedTypographyOpen.Set(true)
 	calls := 0
 	tt := testkit.New(t, func() {
-		appearance.SettingsPanel(&st, nil, appearance.SettingsOptions{
-			HidePreview: true,
-			ValueFunc:   func() ui.Reader[appearance.SettingsValue] { return owner.Get() },
-			OnThemeChange: func(next theme.AppearanceOptions) {
-				calls++
-				if owner.Peek() == a {
-					owner.Set(b)
-					return
-				}
-				acceptTheme(b)(next)
-			},
+		ui.DynamicOn(owner.Get, func(src *ui.Signal[appearance.SettingsValue]) {
+			appearance.SettingsPanel(&st, src, appearance.SettingsOptions{
+				HidePreview: true,
+				OnThemeChange: func(next theme.AppearanceOptions) {
+					calls++
+					if src == a {
+						owner.Set(b)
+						return
+					}
+					acceptTheme(b)(next)
+				},
+			})
 		})
 	}, testkit.WithSize(900, 2600), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
@@ -372,10 +384,12 @@ func TestCatalogAndOwnerChangesRetireOnlyAffectedEdits(t *testing.T) {
 	value := ui.NewSignal(appearance.SettingsValue{})
 	calls := 0
 	tt := testkit.New(t, func() {
-		appearance.SettingsPanel(nil, value, appearance.SettingsOptions{
-			StateFunc: owner.Get, HidePreview: true,
-			AccentsFunc:   func() []appearance.AccentChoice { return []appearance.AccentChoice{choice.Get()} },
-			OnThemeChange: func(theme.AppearanceOptions) { calls++ },
+		ui.DynamicOn(owner.Get, func(st *appearance.SettingsState) {
+			appearance.SettingsPanel(st, value, appearance.SettingsOptions{
+				HidePreview:   true,
+				Accents:       func() []appearance.AccentChoice { return []appearance.AccentChoice{choice.Get()} },
+				OnThemeChange: func(theme.AppearanceOptions) { calls++ },
+			})
 		})
 	}, testkit.WithSize(860, 2400), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
@@ -421,23 +435,18 @@ func TestThemePickerAcceptsReadersWithNonComparableFields(t *testing.T) {
 	dark := ui.NewSignal(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 	light := ui.NewSignal(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 	owner := ui.NewSignal(dark)
-	state := ui.NewSignal(&appearance.ThemePickerState{})
+	state := &appearance.ThemePickerState{}
 	tt := testkit.New(t, func() {
-		appearance.ThemePicker(nil, nil, appearance.ThemePickerOptions{
-			StateFunc:   state.Get,
-			ValueFunc:   func() ui.Reader[theme.AppearanceOptions] { return wrapped{Reader: owner.Get()} },
-			OnChange:    func(v theme.AppearanceOptions) { owner.Peek().Set(v) },
-			HidePreview: true,
+		ui.DynamicOn(owner.Get, func(src *ui.Signal[theme.AppearanceOptions]) {
+			appearance.ThemePicker(state, wrapped{Reader: src}, appearance.ThemePickerOptions{
+				OnChange:    src.Set,
+				HidePreview: true,
+			})
 		})
 	}, testkit.WithSize(840, 800), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	clickRole(t, tt, ui.RoleRadio, "Quiet Noir")
 	tt.MustFocus("Quiet Noir")
-	state.Notify()
-	tt.Frame()
-	if !tt.Focused("Quiet Noir") {
-		t.Error("unchanged state replaced a focused picker")
-	}
 	owner.Set(light)
 	tt.Frame()
 	clickRole(t, tt, ui.RoleRadio, "Paper Slate")

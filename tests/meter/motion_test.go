@@ -14,16 +14,23 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	meterui "github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func usageMotionSegments() []meterui.UsageSegment {
+	return []meterui.UsageSegment{
+		{ID: "docs", Label: "Documents", Value: 4, Color: meterui.UsageColor(0)},
+		{ID: "cache", Label: "Cache", Value: 2, Color: meterui.UsageColor(1)},
+	}
+}
+
 func usageMotionOptions() meterui.UsageMeterOptions {
+	segs := usageMotionSegments()
 	return meterui.UsageMeterOptions{
-		Label: "Storage", Unit: "GB", Used: 6, Limit: 10,
-		Segments: []meterui.UsageSegment{
-			{ID: "docs", Label: "Documents", Value: 4, Color: meterui.UsageColor(0)},
-			{ID: "cache", Label: "Cache", Value: 2, Color: meterui.UsageColor(1)},
-		},
+		Label:    prop.Str("Storage"),
+		Unit:     prop.Str("GB"),
+		Segments: func() []meterui.UsageSegment { return segs },
 	}
 }
 
@@ -59,7 +66,7 @@ func TestUsageMeterGuttersHoverAndPaintOnlyMotion(t *testing.T) {
 			}
 			options := usageMotionOptions()
 			h := testkit.New(t, func() {
-				ui.Column().Style(s.Width(float32(width)), s.Padding(12)).Children(func() { meterui.UsageMeter(options) })
+				ui.Column().Style(s.Width(float32(width)), s.Padding(12)).Children(func() { meterui.UsageMeter(6.0, 10.0, options) })
 			}, testkit.WithSize(700, 600), testkit.WithMode(mode))
 			tt := h.Tester
 			tt.Advance(time.Second)
@@ -126,11 +133,10 @@ func TestUsageMeterGuttersHoverAndPaintOnlyMotion(t *testing.T) {
 
 func TestUsageMeterPinNativeKeysAndStableID(t *testing.T) {
 	base := usageMotionOptions()
-	segs := ui.NewSignalFunc(slices.Clone(base.Segments), nil)
-	base.Segments = nil
-	base.SegmentsFunc = segs.Get
+	segs := ui.NewSignalFunc(usageMotionSegments(), nil)
+	base.Segments = segs.Get
 	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(460)).Children(func() { meterui.UsageMeter(base); ui.Button("Outside") })
+		ui.Column().Style(s.Width(460)).Children(func() { meterui.UsageMeter(6.0, 10.0, base); ui.Button("Outside") })
 	}, testkit.WithSize(700, 600), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
 	tt.Key(0, ui.KeyTab)
@@ -181,13 +187,11 @@ func TestUsageMeterPinNativeKeysAndStableID(t *testing.T) {
 
 func TestUsageMeterReducedMotionReflow(t *testing.T) {
 	base := usageMotionOptions()
-	used := ui.NewSignal(base.Used)
-	segs := ui.NewSignalFunc(slices.Clone(base.Segments), nil)
-	base.UsedFunc = used.Get
-	base.Segments = nil
-	base.SegmentsFunc = segs.Get
+	used := ui.NewSignal(6.0)
+	segs := ui.NewSignalFunc(usageMotionSegments(), nil)
+	base.Segments = segs.Get
 	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(400)).Children(func() { meterui.UsageMeter(base) })
+		ui.Column().Style(s.Width(400)).Children(func() { meterui.UsageMeter(used, 10.0, base) })
 	}, testkit.WithSize(500, 400), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	tt.Advance(time.Second)
@@ -214,13 +218,11 @@ func TestUsageMeterReducedMotionReflow(t *testing.T) {
 
 func TestUsageMeterAmountReflowHasIntermediateGeometry(t *testing.T) {
 	base := usageMotionOptions()
-	used := ui.NewSignal(base.Used)
-	segs := ui.NewSignalFunc(slices.Clone(base.Segments), nil)
-	base.UsedFunc = used.Get
-	base.Segments = nil
-	base.SegmentsFunc = segs.Get
+	used := ui.NewSignal(6.0)
+	segs := ui.NewSignalFunc(usageMotionSegments(), nil)
+	base.Segments = segs.Get
 	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(400)).Children(func() { meterui.UsageMeter(base) })
+		ui.Column().Style(s.Width(400)).Children(func() { meterui.UsageMeter(used, 10.0, base) })
 	}, testkit.WithSize(500, 400), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
 	tt.Advance(time.Second)
@@ -250,17 +252,19 @@ func TestUsageMeterAmountReflowHasIntermediateGeometry(t *testing.T) {
 }
 
 func BenchmarkUsageMeterRebuild(b *testing.B) {
+	segs := []meterui.UsageSegment{
+		{ID: "docs", Label: "Documents", Value: 4.2},
+		{ID: "media", Label: "Media", Value: 6.1},
+		{ID: "backup", Label: "Backups", Value: 2.1},
+	}
 	o := meterui.UsageMeterOptions{
-		Label: "Storage", Unit: "GB", Used: 12.4, Limit: 20,
-		Segments: []meterui.UsageSegment{
-			{ID: "docs", Label: "Documents", Value: 4.2},
-			{ID: "media", Label: "Media", Value: 6.1},
-			{ID: "backup", Label: "Backups", Value: 2.1},
-		},
+		Label:    prop.Str("Storage"),
+		Unit:     prop.Str("GB"),
+		Segments: func() []meterui.UsageSegment { return segs },
 	}
 	tt := ui.NewTester(func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
-		ui.Column().Style(s.Width(460)).Children(func() { meterui.UsageMeter(o) })
+		ui.Column().Style(s.Width(460)).Children(func() { meterui.UsageMeter(12.4, 20.0, o) })
 	}, 600, 400)
 	tt.Advance(time.Second)
 	b.ReportAllocs()
@@ -271,15 +275,22 @@ func BenchmarkUsageMeterRebuild(b *testing.B) {
 }
 
 func TestUsageLegendSwitchesRowsAndUnitsDuringFade(t *testing.T) {
-	o := usageMotionOptions()
+	segs := usageMotionSegments()
+	segs[0].Value, segs[1].Value = 3.75, 2.25
 	unit := ui.NewSignal("GB")
 	reduced := ui.NewSignal(false)
 	visible := ui.NewSignal(true)
-	o.UnitFunc = unit.Get
-	o.ReduceMotionFunc = reduced.Get
-	o.Segments[0].Value, o.Segments[1].Value = 3.75, 2.25
+	o := meterui.UsageMeterOptions{
+		Label:    prop.Str("Storage"),
+		Unit:     unit.Get,
+		Segments: func() []meterui.UsageSegment { return segs },
+	}
 	h := testkit.New(t, func() {
-		ui.Show(visible, func() { meterui.UsageMeter(o) })
+		ui.Show(visible, func() {
+			theme.WithReducedMotion(reduced, func() {
+				meterui.UsageMeter(6.0, 10.0, o)
+			})
+		})
 	}, testkit.WithSize(480, 400))
 	tt := h.Tester
 	tt.Advance(time.Second)

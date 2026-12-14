@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"math"
+	"slices"
 	"time"
 
 	"github.com/egoist/mygo/style"
@@ -12,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -161,17 +163,20 @@ func (d *contextPercentDemo) snapshot(locale, window string, native *ui.Theme) m
 	d.init()
 	const windowTokens = 200000.0
 	usedTokens := math.Round(d.Used.Get() * windowTokens / 100)
+	buf := d.buffer()
 	bufTokens := 0.0
-	if b := d.buffer(); b != nil {
-		bufTokens = b.Amount
+	if buf != nil {
+		bufTokens = buf.Amount
 	}
 	remTokens := max(0, windowTokens-usedTokens-bufTokens)
 	v := meter.ContextSnapshot{
-		Readable:  !d.Unknown.Get(),
-		Ref:       meter.ContextRef{Program: "synthetic", Session: "reading-standard", Window: window, Snapshot: "demo", Source: "local-example"},
-		Used:      meter.ContextAmount{Known: !d.Unknown.Get(), Amount: usedTokens, Text: formatContextTokens(usedTokens)},
-		Window:    meter.ContextAmount{Known: true, Amount: windowTokens, Text: "200k"},
-		Remaining: meter.ContextAmount{Known: !d.Unknown.Get(), Amount: remTokens, Text: formatContextTokens(remTokens)},
+		Readable:   !d.Unknown.Get(),
+		Ref:        meter.ContextRef{Program: "synthetic", Session: "reading-standard", Window: window, Snapshot: "demo", Source: "local-example"},
+		Used:       meter.ContextAmount{Known: !d.Unknown.Get(), Amount: usedTokens, Text: formatContextTokens(usedTokens)},
+		Window:     meter.ContextAmount{Known: true, Amount: windowTokens, Text: "200k"},
+		Remaining:  meter.ContextAmount{Known: !d.Unknown.Get(), Amount: remTokens, Text: formatContextTokens(remTokens)},
+		Buffer:     buf,
+		Compaction: *d.Compaction.Get(),
 	}
 	if d.Categories.Get() && !d.Unknown.Get() && usedTokens > 0 {
 		sys, files, tools, summary, hist := d.categorySplit(usedTokens)
@@ -189,6 +194,12 @@ func (d *contextPercentDemo) snapshot(locale, window string, native *ui.Theme) m
 
 func contextPercentSnapshotsEqual(a, b meter.ContextSnapshot) bool {
 	if a.Ref != b.Ref || a.Readable != b.Readable || a.CategoriesComparable != b.CategoriesComparable || a.Used != b.Used || a.Window != b.Window || a.Remaining != b.Remaining || len(a.Categories) != len(b.Categories) {
+		return false
+	}
+	if (a.Buffer == nil) != (b.Buffer == nil) || (a.Buffer != nil && *a.Buffer != *b.Buffer) {
+		return false
+	}
+	if a.Compaction.ID != b.Compaction.ID || a.Compaction.Phase != b.Compaction.Phase || a.Compaction.SummaryCategoryID != b.Compaction.SummaryCategoryID || a.Compaction.Released != b.Compaction.Released || a.Compaction.Detail != b.Compaction.Detail || !slices.Equal(a.Compaction.Targets, b.Compaction.Targets) {
 		return false
 	}
 	for i := range a.Categories {
@@ -209,7 +220,7 @@ func renderContextPercent(d *contextPercentDemo, window string) {
 		d.capacity = meter.NewContextCapacityState(snapshot.Peek())
 	}
 	readers.WatchFunc(snapshot.Get, func(v, _ meter.ContextSnapshot) {
-		old := d.capacity.Snapshot()
+		old := ui.Untrack(func() meter.ContextSnapshot { return d.capacity.Snapshot() })
 		if !contextPercentSnapshotsEqual(old, v) {
 			d.capacity.Update(old.Ref, v)
 		}
@@ -217,11 +228,9 @@ func renderContextPercent(d *contextPercentDemo, window string) {
 	ui.OnCleanup(d.capacity.Close)
 	ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceSection), style.Align(style.Center)).Children(func() {
 		meter.ContextPercent(snapshot.Get).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Section) }), style.FontWeight(600))
-		meter.ContextCapacityWith(d.capacity, meter.ContextCapacityOptions{
-			BufferFunc:          d.buffer,
-			ReserveLabel:        windowCopy(locale, "Reserve"),
-			CompactionFunc:      func() meter.ContextCompaction { return *d.Compaction.Get() },
-			CompactDisabledFunc: d.Unknown.Get,
+		meter.ContextCapacity(d.capacity, meter.ContextCapacityOptions{
+			ReserveLabel:    prop.Str(windowCopy(locale, "Reserve")),
+			CompactDisabled: d.Unknown.Get,
 			Read: func(r meter.ContextRead) {
 				if r.Category == "" {
 					d.lastFeedback.Set(percentCopy(locale, "ReadFull"))
@@ -249,17 +258,24 @@ func contextPercentSource(d *contextPercentDemo, locale string) string {
 	}
 	return d.code.build(cacheKey, func() string {
 		v := d.snapshot(locale, "percent-form", nil)
+		bufField := ""
+		reserveOpt := ""
+		if b := d.buffer(); b != nil {
+			bufField = fmt.Sprintf("    Buffer:    &meter.ContextAmount{Known: true, Amount: %g, Text: %q},\n", b.Amount, b.Text)
+			reserveOpt = fmt.Sprintf("\n    ReserveLabel:    prop.Str(%q),", windowCopy(locale, "Reserve"))
+		}
 		code := fmt.Sprintf(`snapshot := meter.ContextSnapshot{
     Readable:  %t,
     Used:      meter.ContextAmount{Known: %t, Amount: %g, Text: %q},
     Window:    meter.ContextAmount{Known: %t, Amount: %g, Text: %q},
     Remaining: meter.ContextAmount{Known: %t, Amount: %g, Text: %q},
-}
+%s}
 `,
 			v.Readable,
 			v.Used.Known, v.Used.Amount, v.Used.Text,
 			v.Window.Known, v.Window.Amount, v.Window.Text,
-			v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text)
+			v.Remaining.Known, v.Remaining.Amount, v.Remaining.Text,
+			bufField)
 		if len(v.Categories) > 0 {
 			code += "snapshot.CategoriesComparable = true\nsnapshot.Categories = []meter.ContextCategory{\n"
 			for _, cat := range v.Categories {
@@ -267,29 +283,24 @@ func contextPercentSource(d *contextPercentDemo, locale string) string {
 			}
 			code += "}\n"
 		}
-		bufLine := ""
-		if b := d.buffer(); b != nil {
-			bufLine = fmt.Sprintf("\n    Buffer:       &meter.ContextAmount{Known: true, Amount: %g, Text: %q},\n    ReserveLabel: %q,", b.Amount, b.Text, windowCopy(locale, "Reserve"))
-		}
 		return code + fmt.Sprintf(`
 // Retain capacity on the original host object, outside View.
+// Publish compaction phase updates on snapshot.Compaction via capacity.Update.
 capacity := meter.NewContextCapacityState(snapshot)
-compaction := ui.NewSignalFunc(meter.ContextCompaction{}, nil)
 
 // In View, use the shared reading and ContextWindow-aligned capacity popover.
 ui.OnCleanup(capacity.Close)
 meter.ContextPercent(capacity.Snapshot)
-meter.ContextCapacityWith(capacity, meter.ContextCapacityOptions{%s
-    CompactionFunc: compaction.Get,
-    CompactDisabledFunc: func() bool { return !capacity.Snapshot().Used.Known },
-    Read:       handleRead,
-    OnCompact:  handleCompact,
+meter.ContextCapacity(capacity, meter.ContextCapacityOptions{%s
+    CompactDisabled: func() bool { return !capacity.Snapshot().Used.Known },
+    Read:            handleRead,
+    OnCompact:       handleCompact,
 })
 
 // The same occupancy tone can be used by other native indicators.
 tone := ui.NewMemo(func() style.Color { return meter.ContextPercentColor(capacity.Snapshot()) })
 _ = tone
-`, bufLine)
+`, reserveOpt)
 	})
 }
 

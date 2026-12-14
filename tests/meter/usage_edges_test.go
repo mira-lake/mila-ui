@@ -22,14 +22,20 @@ func TestContextUsagePixelEdgesAndTinySpans(t *testing.T) {
 					mode = theme.AppearanceDark
 				}
 				values := []float64{43900, 15600, 54000, 3500, 400}
-				v := meterui.ContextSnapshot{Used: meterui.ContextAmount{Known: true, Amount: 117400}, Window: meterui.ContextAmount{Known: true, Amount: 786400}, Remaining: meterui.ContextAmount{Known: true, Amount: 636000}, CategoriesComparable: true}
+				buffer := meterui.ContextAmount{Known: true, Amount: 33000}
+				v := meterui.ContextSnapshot{
+					Used:                 meterui.ContextAmount{Known: true, Amount: 117400},
+					Window:               meterui.ContextAmount{Known: true, Amount: 786400},
+					Remaining:            meterui.ContextAmount{Known: true, Amount: 636000},
+					Buffer:               &buffer,
+					CategoriesComparable: true,
+				}
 				for i, value := range values {
 					v.Categories = append(v.Categories, meterui.ContextCategory{ID: fmt.Sprint(i), Name: fmt.Sprint("Category ", i), Value: meterui.ContextAmount{Known: true, Amount: value}, Color: meterui.UsageColor(i)})
 				}
-				buffer := meterui.ContextAmount{Known: true, Amount: 33000}
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(360), s.Padding(0.375), s.Background(s.Palette.Surface)).Children(func() {
-						meterui.ContextUsagePanel(v, meterui.ContextUsageOptions{Buffer: &buffer})
+						meterui.ContextUsage(snapConst(v), nil)
 					})
 				}, testkit.WithSize(500, 400), testkit.WithMode(mode))
 				tt := h.Tester

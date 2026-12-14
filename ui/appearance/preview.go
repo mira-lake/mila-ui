@@ -18,7 +18,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (u controls) workbench(st *ThemePickerState, value ui.Reader[*SettingsValue], width func() float32) {
+func (u *controls) workbench(st *ThemePickerState, value ui.Reader[*SettingsValue], width float32) {
 	parent := theme.TokensOf()
 	opts := readers.Func[theme.AppearanceOptions](func() theme.AppearanceOptions {
 		v := value.Get().Theme
@@ -35,8 +35,8 @@ func (u controls) workbench(st *ThemePickerState, value ui.Reader[*SettingsValue
 		size := shell.Size()
 		stacked := ui.NewMemo(func() bool {
 			w := size.Get().Width
-			if limit := width(); limit > 0 && (w <= 0 || limit < w) {
-				w = limit
+			if width > 0 && (w <= 0 || width < w) {
+				w = width
 			}
 			return w > 0 && w < 560
 		})
@@ -66,7 +66,7 @@ func (u controls) workbench(st *ThemePickerState, value ui.Reader[*SettingsValue
 	}).Style(s.Width(s.Fill), s.MinWidth(0), s.Background(s.Transparent))
 }
 
-func (u controls) sidebar(stacked ui.Reader[bool]) {
+func (u *controls) sidebar(stacked ui.Reader[bool]) {
 	sidebar := ui.Column()
 	dir := mount.WatchDirection(ui.Current(), sidebar)
 	sidebar.Style(s.Padding(10, 8), s.Gap(4), s.NoShrink(true), theme.Style(func(t *theme.Tokens) s.Attr {
@@ -127,17 +127,15 @@ func (u controls) sidebar(stacked ui.Reader[bool]) {
 	})
 }
 
-func (u controls) sampleTools(st *ThemePickerState, v ui.Reader[*SettingsValue]) {
-	theme.WithReducedMotion(readers.Func[bool](u.reduced), func() {
-		card.ToolCall(st.toolExpanded, card.ToolCallOptions{
-			Succeeded: prop.True, Icon: icons.FileSearch(), IconTone: card.ToolIconInspect,
-			Name: u.label("appearanceSandboxToolTitle"), Summary: u.label("appearanceSandboxToolSummary"), Elapsed: prop.Str("18ms"),
-			Detail: func() {
-				ui.Text(u.label("appearanceSandboxToolDetail")).Style(theme.Style(func(t *theme.Tokens) s.Attr {
-					return s.Of(s.Font(t.Typography.MonoFont), s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Secondary))
-				}))
-			},
-		})
+func (u *controls) sampleTools(st *ThemePickerState, v ui.Reader[*SettingsValue]) {
+	card.ToolCall(st.toolExpanded, card.ToolCallOptions{
+		Succeeded: prop.True, Icon: icons.FileSearch(), IconTone: card.ToolIconInspect,
+		Name: u.label("appearanceSandboxToolTitle"), Summary: u.label("appearanceSandboxToolSummary"), Elapsed: prop.Str("18ms"),
+		Detail: func() {
+			ui.Text(u.label("appearanceSandboxToolDetail")).Style(theme.Style(func(t *theme.Tokens) s.Attr {
+				return s.Of(s.Font(t.Typography.MonoFont), s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Secondary))
+			}))
+		},
 	}).Style(s.Width(s.Fill), s.MinWidth(0))
 	row := s.Of(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(6), s.Align(s.Center))
 	ui.Row().Style(row).Children(func() {
@@ -161,15 +159,13 @@ func (u controls) sampleTools(st *ThemePickerState, v ui.Reader[*SettingsValue])
 	})
 }
 
-func (u controls) sampleReading(v ui.Reader[*SettingsValue]) {
+func (u *controls) sampleReading(v ui.Reader[*SettingsValue]) {
 	var mdState markdown.State
 	readers.WatchString(func() string { return string(v.Get().CodeStyle) }, func(next, _ string) {
 		mdState.SetStyle(codeblock.CodeStyle(next))
 	})
-	theme.WithReducedMotion(readers.Func[bool](u.reduced), func() {
-		markdown.MarkdownReader(&mdState, u.label("appearanceSandboxMarkdown"), markdown.MarkdownReaderOptions{
-			Style: v.Peek().CodeStyle, HideHeader: true,
-		}).Disabled(u.disabled)
+	markdown.MarkdownReader(&mdState, u.label("appearanceSandboxMarkdown"), markdown.MarkdownReaderOptions{
+		Style: v.Peek().CodeStyle, HideHeader: true,
 	}).Style(s.Width(s.Fill), s.MinWidth(0))
 	ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(6, 10), s.Gap(8), s.Align(s.Center), s.Justify(s.SpaceBetween),
 		theme.Style(func(t *theme.Tokens) s.Attr {

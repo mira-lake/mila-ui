@@ -39,7 +39,7 @@ func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 		blockClick     bool
 	)
 
-	el.ObserveInput(func(ev ui.InputEvent) {
+	observeInput(c, el, func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
 			if ev.Button == 0 {
@@ -56,7 +56,7 @@ func BindGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 		}
 	})
 
-	el.OnPress(func(down bool) {
+	observePress(c, el, func(down bool) {
 		if down {
 			blockClick = false
 			return
@@ -167,7 +167,7 @@ func BindRootGuardedClick(el ui.Element, allow func() bool, onClick func()) {
 		}
 	})
 
-	el.OnPress(func(down bool) {
+	observePress(c, el, func(down bool) {
 		if down {
 			blockClick = false
 			return

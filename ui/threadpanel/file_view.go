@@ -413,48 +413,50 @@ func renderFileViewMarkdown(
 				o.OnChange(docPath, md)
 			}
 		}
-		handle := markdowneditor.MarkdownEditor(&state.Markdown, markdowneditor.Options{
-			Label:             docPath,
-			Frameless:         true,
-			HideStatus:        true,
-			Height:            fullH,
-			ReadOnly:          readOnly,
-			CodeStyle:         o.CodeStyle,
-			ColorMode:         o.ColorMode,
-			ReduceMotion:      reduced,
-			HideSaveWhenClean: true,
-			OnLink:            markdownLink(o.OnLink),
-			AutoSave:          autoSaveActive,
-			Leading: func() {
-				idRow := ui.Row().Key("file-view-md-leading").Style(style.Shrink(1), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceMicro)).Tooltip(docPath)
-				idRow.Children(func() {
-					palette.DrawFile(docPath, theme.IconSmall, theme.Tint{})
-					ui.Text(name).Style(style.FontSize(tok.Typography.Caption), style.FontWeight(600), style.TextColor(tok.Text.Primary), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
-					if dir != "" {
-						ui.Text(dir).Style(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(2))
-					}
-					ui.Show(func() bool { return !readOnly && state.Markdown.Dirty() && !autoSaveActive }, func() {
-						badge.Badge(badge.Options{
-							Dot:   true,
-							Tone:  func() badge.Tone { return badge.BadgeWarning },
-							Label: func() string { return panelText("threadPanelFilesUnsaved", nil) },
-						}).Key("dirty").Style(style.Width(6), style.Height(6))
+		var handle ui.Element
+		withPanelReduced(reduced, func() {
+			handle = markdowneditor.MarkdownEditor(&state.Markdown, markdowneditor.Options{
+				Label:             prop.Str(docPath),
+				Frameless:         true,
+				HideStatus:        true,
+				Height:            fullH,
+				ReadOnly:          prop.Flag(readOnly),
+				CodeStyle:         o.CodeStyle,
+				ColorMode:         o.ColorMode,
+				HideSaveWhenClean: true,
+				OnLink:            markdownLink(o.OnLink),
+				AutoSave:          prop.Flag(autoSaveActive),
+				Leading: func() {
+					idRow := ui.Row().Key("file-view-md-leading").Style(style.Shrink(1), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceMicro)).Tooltip(docPath)
+					idRow.Children(func() {
+						palette.DrawFile(docPath, theme.IconSmall, theme.Tint{})
+						ui.Text(name).Style(style.FontSize(tok.Typography.Caption), style.FontWeight(600), style.TextColor(tok.Text.Primary), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(1))
+						if dir != "" {
+							ui.Text(dir).Style(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Shrink(2))
+						}
+						ui.Show(func() bool { return !readOnly && state.Markdown.Dirty() && !autoSaveActive }, func() {
+							badge.Badge(badge.Options{
+								Dot:   true,
+								Tone:  func() badge.Tone { return badge.BadgeWarning },
+								Label: func() string { return panelText("threadPanelFilesUnsaved", nil) },
+							}).Key("dirty").Style(style.Width(6), style.Height(6))
+						})
 					})
-				})
-				attachFileViewPathContextMenu(idRow, state, o.RootPath, docPath, o.OnCopyPath)
-			},
-			TrailingActions: func() {
-				divider.Divider(divider.Options{
-					Orientation: ui.Vertical,
-					Hairline:    true,
-					Length:      16,
-					Decorative:  true,
-				}).Key("file-view-md-options-divider").Style(style.Margin(0, theme.SpaceHairline))
-				renderFileViewOptionsMenu(state, prefs, o.OnPrefsChange, canSave, reduced)
-			},
-			OnChange: func(md string) { changed(md, true) },
-			OnSave:   saveMD,
-		}).Key("file-view-md")
+					attachFileViewPathContextMenu(idRow, state, o.RootPath, docPath, o.OnCopyPath)
+				},
+				TrailingActions: func() {
+					divider.Divider(divider.Options{
+						Orientation: ui.Vertical,
+						Hairline:    true,
+						Length:      16,
+						Decorative:  true,
+					}).Key("file-view-md-options-divider").Style(style.Margin(0, theme.SpaceHairline))
+					renderFileViewOptionsMenu(state, prefs, o.OnPrefsChange, canSave, reduced)
+				},
+				OnChange: func(md string) { changed(md, true) },
+				OnSave:   saveMD,
+			}).Key("file-view-md")
+		}, style.Width(style.Fill), style.MinWidth(0))
 		state.watchComposition(state.Markdown.SourceState(), handle, state.cancelAutoSave, func(edited bool) {
 			changed(state.Markdown.Markdown(), edited)
 		})

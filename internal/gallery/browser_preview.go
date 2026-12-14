@@ -516,15 +516,18 @@ func (s *State) renderNamedPreview(id string) {
 		root := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0)).Disabled(true).DimDisabled(false)
 		reading := &taskcard.State{}
 		root.Children(func() {
-			record := ui.NewMemoFunc(func() *dispatchRecord {
-				host := newDispatchHost(c.Locale(), side)
-				return &host.Records[0]
-			}, nil)
-			taskcard.Card(reading, taskcard.Options{
-				AttemptFunc:     func() taskcard.Attempt { return record.Get().Envelope },
-				ObservationFunc: func() taskcard.Observation { return record.Get().Fact },
-				Side:            side, LabelsFunc: func() taskcard.Labels { return taskLabels(c.Locale()) }, ReduceMotion: true,
-			})
+			galleryWithReduced(true, func() {
+				ui.DynamicOn(c.Locale, func(locale string) {
+					host := newDispatchHost(locale, side)
+					record := &host.Records[0]
+					taskcard.Card(reading, taskcard.Options{
+						Attempt:     record.Envelope,
+						Observation: func() taskcard.Observation { return record.Fact },
+						Side:        side,
+						Labels:      taskLabels(locale),
+					})
+				})
+			}, style.Width(style.Fill), style.MinWidth(0))
 		})
 	case workingStateID:
 		renderWorkingDefinitions()

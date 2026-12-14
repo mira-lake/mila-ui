@@ -37,6 +37,8 @@ type sessionViewState struct {
 	contextLocale   string
 	compaction      *ui.Signal[*meter.ContextCompaction]
 	compactSeq      int
+	compactStartRef meter.ContextRef
+	compactReqID    string
 	compactDue      time.Time
 	compactNext     meter.ContextSnapshot
 	compactReleased float64
@@ -57,7 +59,7 @@ func (s *sessionViewState) ensureReady(locale string) {
 	s.transcript.ensureInitialized()
 	if s.files == nil {
 		s.files = dropzone.NewState()
-		s.context = newSessionContextState(locale)
+		s.context = newSessionContextState(locale, s.exec.activeModelShortLabel(), s.exec.activeModelIcon())
 		s.contextLocale = locale
 		s.compaction = ui.NewSignal(&meter.ContextCompaction{})
 		s.voice = ui.NewSignalFunc(&sessionVoice{}, func(a, b *sessionVoice) bool { return *a == *b })

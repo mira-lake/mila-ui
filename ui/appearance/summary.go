@@ -26,15 +26,16 @@ const (
 // Mode, matching section and page reset semantics.
 func ThemeModifiedCount(v SettingsValue) int {
 	opts := v.Theme
+	var defaults theme.AppearanceOptions
 	mode := normalizeMode(opts.Mode)
 	n := 0
 	if mode != theme.AppearanceDark {
 		n++
 	}
-	if opts.LightPreset != theme.PresetMoon {
+	if opts.LightPreset != defaults.LightPreset {
 		n++
 	}
-	if opts.DarkPreset != theme.PresetMoon {
+	if opts.DarkPreset != defaults.DarkPreset {
 		n++
 	}
 	if opts.Accent.A != 0 {
@@ -122,7 +123,6 @@ func ContextSummary(v SettingsValue) string {
 }
 
 func (m messages) summary(v SettingsValue) string {
-	text := m.text
 	parts := make([]string, 0, 6)
 	mode := normalizeMode(v.Theme.Mode)
 	parts = append(parts, m.modeLabel(mode))
@@ -133,26 +133,26 @@ func (m messages) summary(v SettingsValue) string {
 
 	switch v.Theme.Radius {
 	case theme.RadiusSharp:
-		parts = append(parts, text("appearanceRadiusSharp"))
+		parts = append(parts, m.text("appearanceRadiusSharp"))
 	case theme.RadiusSoft:
-		parts = append(parts, text("appearanceRadiusSoft"))
+		parts = append(parts, m.text("appearanceRadiusSoft"))
 	default:
-		parts = append(parts, text("appearanceRadiusCompact"))
+		parts = append(parts, m.text("appearanceRadiusCompact"))
 	}
 
 	parts = append(parts, fmt.Sprintf("%d%%", int(math.Round(float64(effectiveZoom(v.Zoom)*100)))))
 
 	switch effectiveReadingWidth(v.ReadingWidth) {
 	case ReadingWidthWide:
-		parts = append(parts, text("appearanceReadingWidthWideShort"))
+		parts = append(parts, m.text("appearanceReadingWidthWideShort"))
 	case ReadingWidthFull:
-		parts = append(parts, text("appearanceReadingWidthFull"))
+		parts = append(parts, m.text("appearanceReadingWidthFull"))
 	default:
-		parts = append(parts, text("appearanceReadingWidthRegularShort"))
+		parts = append(parts, m.text("appearanceReadingWidthRegularShort"))
 	}
 
 	if v.Motion.ReduceMotion {
-		parts = append(parts, text("appearanceMotionReducedShort"))
+		parts = append(parts, m.text("appearanceMotionReducedShort"))
 	} else {
 		switch v.Motion.MaxFPS {
 		case motion.FPS120:
@@ -162,7 +162,7 @@ func (m messages) summary(v SettingsValue) string {
 		case motion.FPS30:
 			parts = append(parts, "30 FPS")
 		default:
-			parts = append(parts, text("appearanceFPSAutoShort"))
+			parts = append(parts, m.text("appearanceFPSAutoShort"))
 		}
 	}
 
@@ -203,7 +203,8 @@ func resolvePresetInfo(mode theme.AppearanceMode, id theme.PresetID) theme.Prese
 }
 
 func presetOptionID(id theme.PresetID) string {
-	if id == theme.PresetMoon {
+	var defaults theme.AppearanceOptions
+	if id == defaults.LightPreset {
 		return "moon"
 	}
 	return string(id)

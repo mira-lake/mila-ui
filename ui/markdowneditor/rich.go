@@ -2,14 +2,18 @@ package markdowneditor
 
 import (
 	"math"
+	"strconv"
+	"strings"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -20,9 +24,9 @@ func (v *view) richBody() {
 			Tone: func() surface.BannerTone { return surface.BannerInfo }, Message: v.label("LossyNotice"), Flush: true,
 			Actions: func() {
 				style := button.Style{Variant: button.Neutral, Size: button.Compact}
-				v.action(button.Button(v.label("SwitchToSource"), button.Options{Style: style}), func() { v.changeMode(ModeSource) })
+				bindAction(v, button.Button(v.label("SwitchToSource"), button.Options{Style: style}), func() { v.changeMode(ModeSource) })
 				style.Variant = button.Quiet
-				v.action(button.IconButton(v.label("DismissNotice"), icons.X(), style), func() {
+				bindAction(v, button.IconButton(v.label("DismissNotice"), icons.X(), style), func() {
 					v.lossyNoticeDismissed = true
 					v.publish()
 				})
@@ -30,38 +34,46 @@ func (v *view) richBody() {
 		}).Style(s.NoShrink(true), s.Padding(theme.SpaceMicro, theme.SpaceControl))
 	})
 	host := ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0),
-		s.Align(s.Stretch), s.Justify(s.Center), s.Overflow(s.Clip),
-		s.Dynamic(func() s.Attr {
-			if tok := v.tokens.Get(); !v.frameless() && tok.Mode == theme.AppearanceLight {
-				return s.Background(tok.Surface.Raised)
+		s.Align(s.Stretch), s.Justify(s.Center), s.Overflow(s.Clip))
+	if !v.o.Frameless {
+		host.Style(s.Background(func() s.Color {
+			if tok := v.tokens.Get(); tok.Mode == theme.AppearanceLight {
+				return tok.Surface.Raised
 			}
-			return s.Attr{}
+			return s.Transparent
 		}))
+	}
+	pad := s.Padding(theme.SpacePanel, theme.SpaceSection)
+	if v.o.Frameless {
+		pad = s.Padding(theme.SpaceControl, theme.SpaceGroup)
+	}
+	colStyle := pad
+	maxW := v.o.MaxWidth
+	if maxW == 0 {
+		maxW = defaultReadingWidth
+	}
+	if maxW > 0 && maxW <= math.MaxFloat32 {
+		colStyle = s.Of(pad, s.MaxWidth(maxW))
+	}
 	host.Children(func() {
-		col := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip), s.Dynamic(func() s.Attr {
-			pad := s.Padding(theme.SpacePanel, theme.SpaceSection)
-			if v.frameless() {
-				pad = s.Padding(theme.SpaceControl, theme.SpaceGroup)
-			}
-			w := readers.Resolve(v.o.MaxWidth, v.o.MaxWidthFunc)
-			if w == 0 {
-				w = defaultReadingWidth
-			}
-			if w > 0 && w <= math.MaxFloat32 {
-				return s.Of(pad, s.MaxWidth(w))
-			}
-			return pad
-		}))
+		col := ui.Column().Style(s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip), colStyle)
 		col.Children(func() {
 			canvas := ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Overflow(s.Clip))
 			canvas.Children(func() {
-				theme.WithTokens(ui.NewMemo(v.canvasTokens), func() {
-					mount.Keyed(v.richConfig, v.mountRich)
+				theme.WithTokens(ui.NewMemo(func() *theme.Tokens { return v.canvasTokens() }), func() {
+					mount.KeyedString(func() string {
+						v.revisionSignal().Get()
+						t := v.tokens.Get().Typography
+						size := uimath.FinitePositiveOr(v.o.BodySize, t.ReadingSize)
+						return richKey(v.generation, t.ReadingFont, t.MonoFont, prop.ReadText(v.o.Placeholder), size, v.readOnly())
+					}, func(_ string) {
+						v.mountRich(readers.UntrackValue(func() richConfig { return v.readRichConfig() }))
+					})
 				}).Style(s.Background(s.Transparent), s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.MinWidth(0))
 				v.overlays(canvas)
 			})
 		})
-		ui.Show(v.FormattingOpen, func() {
+		ui.Show(func() bool { return v.FormattingOpen() }, func() {
 			ui.DynamicOn(func() *richtext.Document { v.revisionSignal().Get(); return v.doc }, func(doc *richtext.Document) {
 				v.formatBar(host.Size(), doc)
 			})
@@ -78,14 +90,38 @@ type richConfig struct {
 	readOnly                  bool
 }
 
-func (v *view) richConfig() richConfig {
-	v.revisionSignal().Get()
-	t := v.tokens.Get().Typography
-	size := readers.Resolve(v.o.BodySize, v.o.BodySizeFunc)
-	if !(size > 0 && size <= math.MaxFloat32) {
-		size = t.ReadingSize
+func richKey(gen uint64, family, mono, placeholder string, size float32, readOnly bool) string {
+	var b strings.Builder
+	b.Grow(len(family) + len(mono) + len(placeholder) + 32)
+	b.WriteString(strconv.FormatUint(gen, 16))
+	b.WriteByte(':')
+	b.WriteString(strconv.FormatUint(uint64(math.Float32bits(size)), 16))
+	b.WriteByte(':')
+	if readOnly {
+		b.WriteByte('1')
+	} else {
+		b.WriteByte('0')
 	}
-	return richConfig{v.doc, t.ReadingFont, t.MonoFont, readers.Resolve(v.o.Placeholder, v.o.PlaceholderFunc), size, v.readOnly()}
+	for _, part := range [3]string{family, mono, placeholder} {
+		b.WriteByte(':')
+		b.WriteString(strconv.Itoa(len(part)))
+		b.WriteByte(':')
+		b.WriteString(part)
+	}
+	return b.String()
+}
+
+func (v *view) readRichConfig() richConfig {
+	t := v.tokens.Get().Typography
+	size := uimath.FinitePositiveOr(v.o.BodySize, t.ReadingSize)
+	return richConfig{
+		doc:         v.doc,
+		family:      t.ReadingFont,
+		mono:        t.MonoFont,
+		placeholder: prop.ReadText(v.o.Placeholder),
+		size:        size,
+		readOnly:    v.readOnly(),
+	}
 }
 
 func (v *view) mountRich(cfg richConfig) {
@@ -100,7 +136,7 @@ func (v *view) mountRich(cfg richConfig) {
 		Font: cfg.family, FontSize: cfg.size, LineHeight: theme.LineHeightReading, Theme: buildRichTheme(cfg.mono),
 		ReadOnly: cfg.readOnly, Placeholder: cfg.placeholder,
 		OnChange: func() {
-			if live() && !v.readOnly() {
+			if live() && !v.readOnlyPeek() {
 				v.updateSlash()
 				v.changed()
 			}
@@ -112,7 +148,9 @@ func (v *view) mountRich(cfg richConfig) {
 			if v.o.OnLink != nil {
 				v.o.OnLink(url)
 			} else if ui.SafeToOpen(url) {
-				v.c.OpenURL(url)
+				if ctx := v.ctx(); ctx != nil {
+					ctx.OpenURL(url)
+				}
 			}
 		},
 		OnLinkCommand: func() {
@@ -124,7 +162,7 @@ func (v *view) mountRich(cfg richConfig) {
 			if !live() {
 				return true
 			}
-			if name == "link" && !v.readOnly() {
+			if name == "link" && !v.readOnlyPeek() {
 				v.openLink()
 				return true
 			}
@@ -134,7 +172,7 @@ func (v *view) mountRich(cfg richConfig) {
 			if !live() {
 				return true
 			}
-			if key == ui.KeyK && (mods == ui.Cmd || mods == ui.Ctrl) && !v.readOnly() {
+			if key == ui.KeyK && (mods == ui.Cmd || mods == ui.Ctrl) && !v.readOnlyPeek() {
 				v.openLink()
 				return true
 			}
@@ -143,6 +181,13 @@ func (v *view) mountRich(cfg richConfig) {
 	}).Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0)).FocusRing(false).
 		Label(func() string { return v.editorLabel("Label") })
 	v.input = el
+	ui.OnCleanup(func() {
+		if v.input == el {
+			v.input = ui.Element{}
+		}
+		el = ui.Element{}
+		doc = nil
+	})
 	el.ObserveInput(func(ev ui.InputEvent) {
 		switch ev.Kind {
 		case ui.InputPointerDown:
@@ -155,11 +200,13 @@ func (v *view) mountRich(cfg richConfig) {
 			// only if the host hasn't moved it elsewhere.
 			if cfg.readOnly && ev.Key == ui.KeyZ && ev.Mods&^ui.Shift == ui.Cmd && el.Focused() {
 				v.body.TabStop(false).Focus(ui.FocusOptions{PreventScroll: true})
-				v.c.Post(func() {
-					if live() && v.body.Focused() {
-						el.Focus(ui.FocusOptions{PreventScroll: true})
-					}
-				})
+				if ctx := v.ctx(); ctx != nil {
+					ctx.Post(func() {
+						if live() && v.body.Focused() {
+							el.Focus(ui.FocusOptions{PreventScroll: true})
+						}
+					})
+				}
 			}
 		}
 	}).OnPointer(func(ev ui.PointerEvent) {
@@ -177,7 +224,7 @@ func (v *view) mountRich(cfg richConfig) {
 }
 
 func (v *view) edit(fn func(*richtext.Document)) {
-	if !v.available() || v.readOnly() || v.Mode() != ModeRich {
+	if !v.available() || v.readOnlyPeek() || v.Mode() != ModeRich {
 		return
 	}
 	doc := v.doc

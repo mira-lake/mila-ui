@@ -47,6 +47,12 @@ type ContextCategory struct {
 // CategoriesEstimated makes ContextUsage and ContextWindow chart the independent
 // readable-content estimate against Window, without reconciling it to Used or
 // labelling unfilled space as available. CategoriesComparable is still required.
+// Model and Reasoning supply short host-localized identity labels and ModelIcon
+// supplies an optional read-only brand mark for ContextWindow headers. Threshold
+// is an optional fraction in (0, 1] marking the host's compaction threshold; it
+// never executes automatic compaction. Buffer reserves capacity without adding
+// to observed Used; nil omits it and a non-nil unknown amount remains unknown.
+// Compaction records the host-reported compaction lifecycle for this snapshot.
 type ContextSnapshot struct {
 	Readable                                             bool
 	Ref                                                  ContextRef
@@ -55,6 +61,11 @@ type ContextSnapshot struct {
 	Categories                                           []ContextCategory
 	CategoriesComparable                                 bool
 	CategoriesEstimated                                  bool
+	Model, Reasoning                                     string
+	ModelIcon                                            *ui.SVG
+	Threshold                                            float64
+	Buffer                                               *ContextAmount
+	Compaction                                           ContextCompaction
 }
 
 // ContextRead is an immutable reading intent for the original snapshot. Empty
@@ -64,41 +75,66 @@ type ContextRead struct {
 	Category string
 }
 
+// publishedSnapshot is an immutable snapshot publication shared across mounted
+// views without cloning on every tracked read.
+type publishedSnapshot struct {
+	snap       ContextSnapshot
+	refGen     uint64
+	compactGen uint64
+}
+
+var zeroPublishedSnapshot = &publishedSnapshot{}
+
+func cloneContextSnapshot(v ContextSnapshot) ContextSnapshot {
+	v.Categories = slices.Clone(v.Categories)
+	v.Compaction.Phase = ContextCompactionPhase(metercore.NormalizeCompactionPhase(metercore.CompactionPhase(v.Compaction.Phase), false))
+	v.Compaction.Targets = slices.Clone(v.Compaction.Targets)
+	if v.Buffer != nil {
+		b := *v.Buffer
+		v.Buffer = &b
+	}
+	return v
+}
+
 // ContextCapacityState belongs to one original object/window. Retain it while
-// hidden. Updates preserve category disclosure; disposal belongs to the host.
+// hidden. Updates preserve disclosure preferences; disposal belongs to the host.
 // No Context or Element is retained. A zero ContextCapacityState is safe to use
-// outside a window and initializes its reactive signals lazily.
+// outside a window and initializes its reactive signals lazily. Never copy a
+// ContextCapacityState after first use.
 type ContextCapacityState struct {
-	mu             sync.Mutex
-	snapshot       ContextSnapshot
-	core           metercore.ContextStateCore
-	snapSig        *ui.Signal[ContextSnapshot]
-	openSig        *ui.Signal[bool]
-	expandedSig    *ui.Signal[bool]
-	refGenSig      *ui.Signal[uint64]
-	anchorFocusSig *ui.Signal[bool]
+	mu                  sync.Mutex
+	pub                 *publishedSnapshot
+	core                metercore.ContextStateCore
+	compactGen          uint64
+	windowCollapsed     bool
+	categoriesCollapsed bool
+	pubSig              *ui.Signal[*publishedSnapshot]
+	openSig             *ui.Signal[bool]
+	expandedSig         *ui.Signal[bool]
+	windowExpSig        *ui.Signal[bool]
+	categoriesExpSig    *ui.Signal[bool]
+	anchorFocusSig      *ui.Signal[bool]
 }
 
 // NewContextCapacityState initializes once outside rendering. Safe to call
 // outside an active window.
 func NewContextCapacityState(snapshot ContextSnapshot) *ContextCapacityState {
 	snap := cloneContextSnapshot(snapshot)
+	pub := &publishedSnapshot{snap: snap}
 	return &ContextCapacityState{
-		snapshot:       snap,
-		core:           metercore.ContextStateCore{Ref: toCoreRef(snap.Ref)},
-		snapSig:        ui.NewSignalFunc(snap, nil),
-		openSig:        ui.NewSignal(false),
-		expandedSig:    ui.NewSignal(false),
-		refGenSig:      ui.NewSignal[uint64](0),
-		anchorFocusSig: ui.NewSignal(false),
+		pub:  pub,
+		core: metercore.ContextStateCore{Ref: toCoreRef(snap.Ref)},
 	}
 }
 
-func (st *ContextCapacityState) ensureSnapSigLocked() *ui.Signal[ContextSnapshot] {
-	if st.snapSig == nil {
-		st.snapSig = ui.NewSignalFunc(cloneContextSnapshot(st.snapshot), nil)
+func (st *ContextCapacityState) ensurePubSigLocked() *ui.Signal[*publishedSnapshot] {
+	if st.pubSig == nil {
+		if st.pub == nil {
+			st.pub = &publishedSnapshot{}
+		}
+		st.pubSig = ui.NewSignal(st.pub)
 	}
-	return st.snapSig
+	return st.pubSig
 }
 
 func (st *ContextCapacityState) ensureOpenSigLocked() *ui.Signal[bool] {
@@ -115,11 +151,18 @@ func (st *ContextCapacityState) ensureExpandedSigLocked() *ui.Signal[bool] {
 	return st.expandedSig
 }
 
-func (st *ContextCapacityState) ensureRefGenSigLocked() *ui.Signal[uint64] {
-	if st.refGenSig == nil {
-		st.refGenSig = ui.NewSignal(st.core.RefGen)
+func (st *ContextCapacityState) ensureWindowExpSigLocked() *ui.Signal[bool] {
+	if st.windowExpSig == nil {
+		st.windowExpSig = ui.NewSignal(!st.windowCollapsed)
 	}
-	return st.refGenSig
+	return st.windowExpSig
+}
+
+func (st *ContextCapacityState) ensureCategoriesExpSigLocked() *ui.Signal[bool] {
+	if st.categoriesExpSig == nil {
+		st.categoriesExpSig = ui.NewSignal(!st.categoriesCollapsed)
+	}
+	return st.categoriesExpSig
 }
 
 func (st *ContextCapacityState) ensureAnchorFocusSigLocked() *ui.Signal[bool] {
@@ -129,10 +172,10 @@ func (st *ContextCapacityState) ensureAnchorFocusSigLocked() *ui.Signal[bool] {
 	return st.anchorFocusSig
 }
 
-func (st *ContextCapacityState) ensureSnapSig() *ui.Signal[ContextSnapshot] {
+func (st *ContextCapacityState) ensurePubSig() *ui.Signal[*publishedSnapshot] {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	return st.ensureSnapSigLocked()
+	return st.ensurePubSigLocked()
 }
 
 func (st *ContextCapacityState) ensureOpenSig() *ui.Signal[bool] {
@@ -147,10 +190,16 @@ func (st *ContextCapacityState) ensureExpandedSig() *ui.Signal[bool] {
 	return st.ensureExpandedSigLocked()
 }
 
-func (st *ContextCapacityState) ensureRefGenSig() *ui.Signal[uint64] {
+func (st *ContextCapacityState) ensureWindowExpSig() *ui.Signal[bool] {
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	return st.ensureRefGenSigLocked()
+	return st.ensureWindowExpSigLocked()
+}
+
+func (st *ContextCapacityState) ensureCategoriesExpSig() *ui.Signal[bool] {
+	st.mu.Lock()
+	defer st.mu.Unlock()
+	return st.ensureCategoriesExpSigLocked()
 }
 
 func (st *ContextCapacityState) ensureAnchorFocusSig() *ui.Signal[bool] {
@@ -159,14 +208,34 @@ func (st *ContextCapacityState) ensureAnchorFocusSig() *ui.Signal[bool] {
 	return st.ensureAnchorFocusSigLocked()
 }
 
-// Snapshot returns a detached value, including detached categories, and
-// registers a reactive dependency on the first tracked read. Safe on nil or
-// outside a window.
+func (st *ContextCapacityState) published() *publishedSnapshot {
+	if st == nil {
+		return zeroPublishedSnapshot
+	}
+	if pub := st.ensurePubSig().Get(); pub != nil {
+		return pub
+	}
+	return zeroPublishedSnapshot
+}
+
+func (st *ContextCapacityState) publishedPeek() *publishedSnapshot {
+	if st == nil {
+		return zeroPublishedSnapshot
+	}
+	if pub := st.ensurePubSig().Peek(); pub != nil {
+		return pub
+	}
+	return zeroPublishedSnapshot
+}
+
+// Snapshot returns a detached value, including detached categories, compaction
+// targets, and buffer, and registers a reactive dependency on the first tracked
+// read. Safe on nil or outside a window.
 func (st *ContextCapacityState) Snapshot() ContextSnapshot {
 	if st == nil {
 		return ContextSnapshot{}
 	}
-	return cloneContextSnapshot(st.ensureSnapSig().Get())
+	return cloneContextSnapshot(st.published().snap)
 }
 
 // Update replaces observations on the owning UI thread. expected must still be
@@ -178,35 +247,47 @@ func (st *ContextCapacityState) Update(expected ContextRef, next ContextSnapshot
 		return false
 	}
 	st.mu.Lock()
+	oldRef := st.core.Ref
+	var oldCompID string
+	var oldCompPhase ContextCompactionPhase
+	if st.pub != nil {
+		oldCompID = st.pub.snap.Compaction.ID
+		oldCompPhase = st.pub.snap.Compaction.Phase
+	}
 	if !st.core.Update(toCoreRef(expected), toCoreRef(next.Ref)) {
 		st.mu.Unlock()
 		return false
 	}
 	cloned := cloneContextSnapshot(next)
-	st.snapshot = cloned
-	refGen := st.core.RefGen
-	snapSig := st.ensureSnapSigLocked()
-	refGenSig := st.ensureRefGenSigLocked()
+	if st.core.Ref != oldRef || cloned.Compaction.ID != oldCompID || cloned.Compaction.Phase != oldCompPhase {
+		st.compactGen++
+	}
+	pub := &publishedSnapshot{
+		snap:       cloned,
+		refGen:     st.core.RefGen,
+		compactGen: st.compactGen,
+	}
+	st.pub = pub
+	pubSig := st.pubSig
 	st.mu.Unlock()
 
-	snapSig.Set(cloned)
-	if refGenSig.Peek() != refGen {
-		refGenSig.Set(refGen)
+	if pubSig != nil {
+		pubSig.Set(pub)
 	}
 	return true
 }
 
-// Close dismisses only local presentation, preserving disclosure preference.
-// Safe on nil or outside a window.
+// Close dismisses only local popover presentation, preserving disclosure
+// preferences. Safe on nil or outside a window.
 func (st *ContextCapacityState) Close() {
 	if st == nil {
 		return
 	}
 	st.mu.Lock()
 	st.core.Close()
-	openSig := st.ensureOpenSigLocked()
+	openSig := st.openSig
 	st.mu.Unlock()
-	if openSig.Peek() {
+	if openSig != nil && openSig.Peek() {
 		openSig.Set(false)
 	}
 }
@@ -235,16 +316,17 @@ func (st *ContextCapacityState) SetOpen(open bool) {
 	}
 	st.mu.Lock()
 	st.core.Open = open
-	openSig := st.ensureOpenSigLocked()
+	openSig := st.openSig
 	st.mu.Unlock()
-	if openSig.Peek() != open {
+	if openSig != nil && openSig.Peek() != open {
 		openSig.Set(open)
 	}
 }
 
 // Expanded reports whether category details are currently expanded inside the
-// popover and registers a reactive dependency on the first tracked read. Safe
-// on nil or outside a window.
+// capacity popover and registers a reactive dependency on the first tracked
+// read. It is independent of ContextWindow disclosures. Safe on nil or outside
+// a window.
 func (st *ContextCapacityState) Expanded() bool {
 	if st == nil {
 		return false
@@ -252,18 +334,70 @@ func (st *ContextCapacityState) Expanded() bool {
 	return st.ensureExpandedSig().Get()
 }
 
-// SetExpanded updates whether category details are expanded inside the popover.
-// Safe on nil or outside a window.
+// SetExpanded updates whether category details are expanded inside the capacity
+// popover. Safe on nil or outside a window.
 func (st *ContextCapacityState) SetExpanded(expanded bool) {
 	if st == nil {
 		return
 	}
 	st.mu.Lock()
 	st.core.Expanded = expanded
-	expSig := st.ensureExpandedSigLocked()
+	expSig := st.expandedSig
 	st.mu.Unlock()
-	if expSig.Peek() != expanded {
+	if expSig != nil && expSig.Peek() != expanded {
 		expSig.Set(expanded)
+	}
+}
+
+// WindowExpanded reports whether the ContextWindow card body is expanded and
+// registers a reactive dependency on the first tracked read. Defaults to true
+// for new and zero-value states. Independent of popover Open and Expanded.
+// Safe on nil or outside a window.
+func (st *ContextCapacityState) WindowExpanded() bool {
+	if st == nil {
+		return false
+	}
+	return st.ensureWindowExpSig().Get()
+}
+
+// SetWindowExpanded updates whether the ContextWindow card body is expanded.
+// Safe on nil or outside a window.
+func (st *ContextCapacityState) SetWindowExpanded(expanded bool) {
+	if st == nil {
+		return
+	}
+	st.mu.Lock()
+	st.windowCollapsed = !expanded
+	sig := st.windowExpSig
+	st.mu.Unlock()
+	if sig != nil && sig.Peek() != expanded {
+		sig.Set(expanded)
+	}
+}
+
+// CategoriesExpanded reports whether the ContextWindow category list disclosure
+// is expanded and registers a reactive dependency on the first tracked read.
+// Defaults to true for new and zero-value states. Independent of popover
+// Expanded and ContextWindow card expansion. Safe on nil or outside a window.
+func (st *ContextCapacityState) CategoriesExpanded() bool {
+	if st == nil {
+		return false
+	}
+	return st.ensureCategoriesExpSig().Get()
+}
+
+// SetCategoriesExpanded updates whether the ContextWindow category list
+// disclosure is expanded. Safe on nil or outside a window.
+func (st *ContextCapacityState) SetCategoriesExpanded(expanded bool) {
+	if st == nil {
+		return
+	}
+	st.mu.Lock()
+	st.categoriesCollapsed = !expanded
+	sig := st.categoriesExpSig
+	st.mu.Unlock()
+	if sig != nil && sig.Peek() != expanded {
+		sig.Set(expanded)
 	}
 }
 
@@ -288,10 +422,15 @@ func (st *ContextCapacityState) setAnchorFocused(focused bool) {
 }
 
 func (st *ContextCapacityState) refGen() uint64 {
-	if st == nil {
-		return 0
-	}
-	return st.ensureRefGenSig().Get()
+	return st.published().refGen
+}
+
+func (st *ContextCapacityState) currentRefGen() uint64 {
+	return st.publishedPeek().refGen
+}
+
+func (st *ContextCapacityState) currentCompactGen() uint64 {
+	return st.publishedPeek().compactGen
 }
 
 func toCoreRef(r ContextRef) metercore.ContextRef {
@@ -354,6 +493,3 @@ func toCoreSnapshot(v ContextSnapshot, catBuf []metercore.ContextCategoryInput) 
 		CategoriesEstimated:  v.CategoriesEstimated,
 	}, catBuf
 }
-
-// Keep unused slices import satisfied when future helpers need it.
-var _ = slices.Clone[[]ContextCategory]

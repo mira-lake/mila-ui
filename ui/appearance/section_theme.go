@@ -82,7 +82,7 @@ func (p *panel) themeSection() {
 		})
 		accent := p.row("appearanceAccent", func(v SettingsValue) bool { return v.Theme.Accent.A != 0 }, func() { p.setAccent(s.Color{}) })
 		accent.MinLabelWidth = 168
-		sc.Row(accent, p.accentPicker)
+		sc.Row(accent, func() { p.accentPicker() })
 		p.tintRow(sc)
 		radius := p.row("appearanceRadius", func(v SettingsValue) bool { return v.Theme.Radius != theme.RadiusCompact }, func() {
 			p.updateTheme(func(t *theme.AppearanceOptions) { t.Radius = theme.RadiusCompact })
@@ -103,13 +103,12 @@ func (p *panel) themeSection() {
 }
 
 func (p *panel) materialRow(sc *settings.Scope) {
-	c := ui.Current()
 	lock := ui.NewMemo(func() string {
 		t := p.value.Get().Theme
 		if theme.TraitsFor(normalizeMode(t.Mode), t.HighContrast).OpaqueFloating {
 			return "appearanceMaterialLockedOLED"
 		}
-		if c.Preferences().ReduceTransparency {
+		if c := p.context(); c != nil && c.Preferences().ReduceTransparency {
 			return "appearanceMaterialLockedOS"
 		}
 		return ""
@@ -119,7 +118,7 @@ func (p *panel) materialRow(sc *settings.Scope) {
 			p.updateTheme(func(t *theme.AppearanceOptions) { t.PanelMaterial = theme.PanelSolid })
 		}
 	})
-	matDisabled := func() bool { return p.disabled() || lock.Get() != "" }
+	matDisabled := func() bool { return lock.Get() != "" }
 	mat.Notice = func() string {
 		if key := lock.Get(); key != "" {
 			return p.locale().text(key)
@@ -127,7 +126,7 @@ func (p *panel) materialRow(sc *settings.Scope) {
 		return ""
 	}
 	sc.Row(mat, func() {
-		p.segments(mat, matDisabled, func() string {
+		p.segments(mat, func() bool { return lock.Peek() == "" }, func() string {
 			if lock.Get() == "" && p.value.Get().Theme.PanelMaterial == theme.PanelTranslucent {
 				return "translucent"
 			}
@@ -183,7 +182,7 @@ func (p *panel) contrastRow(sc *settings.Scope) {
 		setDiff := func(on bool) { p.updateTheme(func(t *theme.AppearanceOptions) { t.HighContrastDiff = on }) }
 		p.switchRow(sub, p.row("appearanceHCUI", hc, func() { setHC(false) }), hc, setHC)
 		p.switchRow(sub, p.row("appearanceHCDiff", diff, func() { setDiff(false) }), diff, setDiff)
-		row := p.row("appearanceCodeStyle", code, p.resetCodeStyle)
+		row := p.row("appearanceCodeStyle", code, func() { p.resetCodeStyle() })
 		sub.Row(row, func() {
 			p.selectField(row.Title, func() string { return codeStyleOptionID(p.value.Get().CodeStyle) },
 				func() []picker.SelectOption { return p.locale().codeStyleOptions() },

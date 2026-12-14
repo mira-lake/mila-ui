@@ -147,6 +147,7 @@ func (d *composerOrchestrationDemo) resetDemo(locale string) {
 		Used:                 meter.ContextAmount{Known: true, Amount: 134000, Text: "134k"},
 		Window:               meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
 		Remaining:            meter.ContextAmount{Known: true, Amount: 50000, Text: "50k"},
+		Buffer:               &meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"},
 		CategoriesComparable: true,
 		Categories: []meter.ContextCategory{
 			{ID: "system", Name: composerToolbarCopy(locale, "CatSystem"), Value: meter.ContextAmount{Known: true, Amount: 18000, Text: "18k"}, Color: meter.UsageColor(contextDemoColorSlot("system")), Readable: true},

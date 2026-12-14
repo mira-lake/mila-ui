@@ -22,9 +22,9 @@ readings and the companion label follow the same data and appearance.
 ```go
 snapshot := ui.NewSignalFunc(initial, nil)
 tokens := theme.TokensOf()
-meter.ContextPercent(snapshot)
+meter.ContextPercent(snapshot.Get)
 
-meter.ContextPercent(snapshot).Style(
+meter.ContextPercent(snapshot.Get).Style(
 	s.FontSize(func() float32 { return tokens.Get().Typography.Section }),
 	s.FontWeight(s.Semibold),
 )
@@ -34,11 +34,10 @@ ui.Text("Context").Style(s.TextColor(func() s.Color {
 }))
 ```
 
-`ContextPercent` accepts a fixed snapshot, a snapshot function or a snapshot
-signal, memo or async source. `ContextPercentColor(value)` takes a concrete
-snapshot and uses the current theme, falling back to default tokens outside a
-window. For a custom indicator, `ContextPercentColorForTokens` uses the
-explicit tokens shown above.
+`ContextPercent` takes a `func() meter.ContextSnapshot` reader (such as a signal
+getter). `ContextPercentColor(value)` takes a concrete snapshot and uses the
+current theme, falling back to default tokens outside a window. For a custom
+indicator, `ContextPercentColorForTokens` uses the explicit tokens shown above.
 
 The reading and color functions use observed `Used.Amount / Window.Amount` from one snapshot.
 They never sum categories, count loaded files or infer an unavailable total.
@@ -78,12 +77,12 @@ from authoritative snapshot updates and business execution.
 
 ## Capacity entry and detail track
 
-`Context-01` also contains `ContextCapacity` and `ContextCapacityWith`,
-the quiet ring/readout triggers that open the anchored capacity summary. Keep
-one `ContextCapacityState` on the original host object, even while hidden.
-Initialize it with `meter.NewContextCapacityState(initial)` before mounting
-`meter.ContextCapacityWith(state, options)`. The optional `StateFunc` overrides
-the state argument. Returning nil hides the trigger.
+`Context-01` also contains `ContextCapacity`, the quiet ring/readout trigger
+that opens the anchored capacity summary. Keep one `ContextCapacityState` on the
+original host object, even while hidden. Initialize it with
+`meter.NewContextCapacityState(initial)` before mounting
+`meter.ContextCapacity(state, options)`. Passing a nil state returns an empty
+`ui.Element{}`; wrap owner or structural option switches in `ui.DynamicOn`.
 
 Call `state.Update(expected, next)` on the owning UI thread to publish a new
 snapshot. Pass the current `ContextRef` as the expected value. The state rejects a
@@ -93,19 +92,18 @@ Reading callbacks carry the exact displayed `ContextRef`; nil disables read
 actions while leaving the summary available. Call `state.Close()` to dismiss the
 open popover and retain the detail-expanded preference for the next opening.
 
-`ContextCapacityWith` accepts `ContextCapacityOptions` to configure `Read`,
-`Compaction` (`ContextCompaction`, sharing `Context-03`'s host-owned
-request `ID`, `Phase`, `Targets`, `SummaryCategoryID`, explicit `Released`, and
-`Detail` contract), `OnCompact` (unified `button.PixelButton` quick-compact CTA
-aligned with `Context-03` that closes the popover on click),
-`CompactDisabled`, `Compacting` (shorthand for
-`ContextCompactionRunning` when `Compaction.Phase` is Idle), `Buffer` and
-`ReserveLabel` (optional hatched reserve segment right-aligned on complete
-budgets and listed in the expanded budget table), `Compact` (a 28-DIP ring-only
-icon trigger with an automatic occupancy hover tooltip for dense toolbars),
-`ReduceMotion`, and `Placement` (forwarded to `surface.PopoverWith`, such as
-`surface.PlacementAboveEnd`). The popover inherits the active `theme.Adopt` /
-`theme.WithAppearance` scope. The trigger aligns naturally
+`ContextCapacity` accepts `ContextCapacityOptions` to configure `Read`,
+`OnCompact` (unified `button.PixelButton` quick-compact CTA aligned with
+`Context-03` that closes the popover on click), `CompactDisabled` (`prop.Bool`),
+`ReserveLabel` (`prop.Text`, naming the optional hatched `ContextSnapshot.Buffer`
+reserve segment right-aligned on complete budgets and listed in the expanded
+budget table), `Compact` (a 28-DIP ring-only icon trigger with an automatic
+occupancy hover tooltip for dense toolbars), and `Placement` (forwarded to
+`surface.PopoverWith`, such as `surface.PlacementAboveEnd`). Compaction state
+(`ContextSnapshot.Compaction`) and reserve buffer (`ContextSnapshot.Buffer`) live
+on `ContextSnapshot`. The popover inherits the active `theme.Adopt` /
+`theme.WithAppearance` scope, native `Element.Disabled`, and ambient reduced
+motion (`theme.WithReducedMotion` / `motion.Adopt`). The trigger aligns naturally
 inside centered rows and applies an active pressed surface fill while its
 popover is open.
 
@@ -131,7 +129,8 @@ The anchored popover uses a calm two-stage disclosure layout at a steady width:
   last-compaction receipt tooltip), and screen-reader status announcements.
 - **Live compaction motion**: While compaction is running, the capacity ring
   renders a breathing halo and orbiting sweep when visible and active.
-  `ReduceMotion` makes the halo and sweep static. With motion enabled, a known
+  Reduced motion (`theme.WithReducedMotion`, `motion.Adopt`, or system
+  preference) makes the halo and sweep static. With motion enabled, a known
   reading outside the running state triggers a one-shot settle halo if clamped
   occupancy drops at least five percentage points from a known reading, or if
   it drops as compaction stops.
@@ -142,7 +141,7 @@ Unknown or invalid amounts show a neutral dash. Component chrome follows the
 active library locale, while category names and formatted amounts remain
 host-owned.
 
-`ContextCapacityTrack(snapshot)` is also independently callable. It retains
+`ContextCapacityTrack(snapshot.Get)` is also independently callable. It retains
 an eight-DIP detail rail: known zero is empty, known overage saturates at Window
 in the shared occupancy tone (`ContextPercentColor`), uncategorized usage uses
 that same occupancy tone, and unavailable observations keep an empty rail plus

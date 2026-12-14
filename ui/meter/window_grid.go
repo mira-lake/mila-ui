@@ -57,23 +57,16 @@ func paintCompactionStrip(p *ui.Painter, fp *mount.FramePacer, pace motion.Frame
 func mountContextWindowGrid(
 	c *ui.Context,
 	alive *bool,
-	probe *motionHost,
-	readSnap func() ContextSnapshot,
-	readComp func() ContextCompaction,
-	readThreshold func() float64,
+	st *ContextCapacityState,
+	readSnap func() *ContextSnapshot,
 	planMemo ui.Reader[*contextUsagePlanResult],
 	targetIdxMemo ui.Reader[*compactionTargetIndex],
 	tr *contextWindowTransition,
 	ic *inspectionController,
-	activeKeyMemo ui.Reader[struct {
-		key metercore.ItemKey
-		ok  bool
-	}],
+	activeKeyMemo ui.Reader[*activeItemKey],
 	compCtrl *compactionController,
 	tokens ui.Reader[*theme.Tokens],
-	effectiveDisabled ui.Reader[bool],
-	syncUnavailable func() bool,
-	instantMemo ui.Reader[bool],
+	avail hostAvailability,
 	metricsRevSig ui.Reader[uint64],
 	ambientPace ui.Reader[motion.FramePace],
 ) {
@@ -91,15 +84,14 @@ func mountContextWindowGrid(
 			" / " + metercore.FormatContextUsageAmount(toCoreAmount(snap.Window))
 	}
 
-	affectedMemo := readers.Memo(func() [metercore.WindowCells]bool {
+	affectedMemo := ui.NewMemoFunc(func() *[metercore.WindowCells]bool {
 		var affected [metercore.WindowCells]bool
 		snap := readSnap()
 		res := planMemo.Get()
 		projectCompactionAffectedLinear(toCoreAmount(snap.Window), res.plan.Items, *targetIdxMemo.Get(), &affected)
-		return affected
-	})
+		return &affected
+	}, func(a, b *[metercore.WindowCells]bool) bool { return *a == *b })
 
-	hoveredCellKey := ui.NewSignal(metercore.ItemKey{}).OwnedWrite()
 	hasHoveredCell := ui.NewSignal(false).OwnedWrite()
 
 	grid := ui.Box().Focusable().TabStop(false).Style(
@@ -107,7 +99,7 @@ func mountContextWindowGrid(
 		s.MinWidth(0),
 		s.AspectRatio(float32(metercore.WindowColumns)/metercore.WindowRows),
 		s.Cursor(func() s.CursorShape {
-			if !effectiveDisabled.Get() && hasHoveredCell.Get() {
+			if !avail.disabled.Get() && hasHoveredCell.Get() {
 				return s.CursorPointer
 			}
 			return s.CursorDefault
@@ -118,43 +110,47 @@ func mountContextWindowGrid(
 	gridInView := grid.InView(ui.InViewOptions{})
 	gridStillMemo := readers.Pair[bool]{
 		Read: func() bool {
-			inst := instantMemo.Get()
+			inst := avail.instant.Get()
 			iv := gridInView.Get()
 			return inst || !iv
 		},
-		Sample: func() bool { return instantMemo.Peek() || !gridInView.Peek() },
+		Sample: func() bool { return avail.instant.Peek() || !gridInView.Peek() },
 	}
-	grid.OnKey(ic.escape(syncUnavailable))
+	grid.OnKey(ic.escape(avail.inputUnavailable))
+
+	cellAt := func(localX, localY float32) (metercore.ItemKey, *publishedSnapshot, bool) {
+		pub := st.publishedPeek()
+		plan := planMemo.Peek()
+		if plan == nil || len(plan.plan.Items) == 0 || tr.grid.Side <= 0 || tr.cellsPub != pub {
+			return metercore.ItemKey{}, nil, false
+		}
+		idx := tr.grid.CellAt(localX+tr.gridOriginX, localY+tr.gridOriginY)
+		if idx < 0 || idx >= len(tr.cells) {
+			return metercore.ItemKey{}, nil, false
+		}
+		cellKey := tr.cells[idx].key
+		for _, it := range plan.plan.Items {
+			if it.Key == cellKey {
+				return cellKey, pub, true
+			}
+		}
+		return metercore.ItemKey{}, nil, false
+	}
 
 	// Pointer hover inspection stays active even when the window is inactive,
 	// while disabled suppresses both hover and click.
 	updateHoverAt := func(localX, localY float32) {
-		if !*alive || syncUnavailable() || effectiveDisabled.Peek() {
+		if !*alive || avail.inputUnavailable() {
 			if hasHoveredCell.Peek() {
 				hasHoveredCell.Set(false)
 				ic.ClearHover()
 			}
 			return
 		}
-		plan := planMemo.Peek()
-		if plan == nil || len(plan.plan.Items) == 0 || tr.grid.Side <= 0 {
-			if hasHoveredCell.Peek() {
-				hasHoveredCell.Set(false)
-				ic.ClearHover()
-			}
+		if cellKey, _, ok := cellAt(localX, localY); ok {
+			hasHoveredCell.Set(true)
+			ic.SetHovered(cellKey, true)
 			return
-		}
-		idx := tr.grid.CellAt(localX+tr.gridOriginX, localY+tr.gridOriginY)
-		if idx >= 0 && idx < len(tr.cells) {
-			cellKey := tr.cells[idx].key
-			for _, it := range plan.plan.Items {
-				if it.Key == cellKey {
-					hoveredCellKey.Set(cellKey)
-					hasHoveredCell.Set(true)
-					ic.SetHovered(cellKey, true)
-					return
-				}
-			}
 		}
 		if hasHoveredCell.Peek() {
 			hasHoveredCell.Set(false)
@@ -172,46 +168,73 @@ func mountContextWindowGrid(
 			ic.ClearHover()
 		}
 	})
-	mount.BindOwnerClick(grid, alive, mount.TrackOwner(func() metercore.ItemKey {
-		if !hasHoveredCell.Get() {
-			return metercore.ItemKey{}
-		}
-		return hoveredCellKey.Get()
-	}),
-		func(_ metercore.ItemKey) bool { return hasHoveredCell.Peek() },
-		func(key metercore.ItemKey) {
-			if hasHoveredCell.Peek() {
-				ic.Toggle(key)
-			}
-		},
-		mount.ClickOptions{Unavailable: syncUnavailable},
-	)
 
-	type gridRoleKey struct {
-		known bool
-		limit float64
-	}
-	readRole := func() gridRoleKey {
-		p := planMemo.Get().plan
-		return gridRoleKey{known: p.Known, limit: p.Limit}
-	}
+	var (
+		pressKey   metercore.ItemKey
+		pressPub   *publishedSnapshot
+		pressValid bool
+		clickKey   metercore.ItemKey
+		clickValid bool
+	)
+	blocked := mount.GuardSelfRelease(grid, nil)
+	grid.OnPointer(func(ev ui.PointerEvent) {
+		if !*alive {
+			return
+		}
+		switch ev.Kind {
+		case ui.PointerPress:
+			pressValid = false
+			pressPub = nil
+			clickValid = false
+			if ev.Button == 0 && !avail.inputUnavailable() {
+				if key, pub, ok := cellAt(ev.X, ev.Y); ok {
+					pressKey = key
+					pressPub = pub
+					pressValid = true
+				}
+			}
+		case ui.PointerRelease:
+			wasValid, wantKey, wantPub := pressValid, pressKey, pressPub
+			pressValid = false
+			pressPub = nil
+			clickValid = false
+			if ev.Button != 0 || !wasValid || avail.inputUnavailable() {
+				return
+			}
+			if relKey, relPub, ok := cellAt(ev.X, ev.Y); ok && relKey == wantKey && relPub == wantPub {
+				clickKey = relKey
+				clickValid = true
+				c.Post(func() {
+					if *alive {
+						clickValid = false
+					}
+				})
+			}
+		case ui.PointerCancel:
+			pressValid = false
+			pressPub = nil
+			clickValid = false
+		}
+	})
+	grid.OnClick(func() {
+		key, ok := clickKey, clickValid
+		clickValid = false
+		if blocked() || !*alive || avail.inputUnavailable() || !ok {
+			return
+		}
+		ic.Toggle(key)
+	})
 
 	var canvas ui.Element
-	var disSizeProbe ui.Element
 	grid.Children(func() {
-		disSizeProbe = ui.Box().Style(
-			s.Position(s.Absolute),
-			s.Width(1),
-			s.Height(1),
-			s.Disabled(s.Width(2)),
-		).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
-		mount.Keyed(readRole, func(rk gridRoleKey) {
-			sem := ui.Box().Style(paintutil.CanvasStyle).
-				PassThrough(true).IgnoreInput(true).Label(label)
-			if rk.known {
-				sem.Role(ui.RoleMeter).Range(0, rk.limit, func() float64 { return planMemo.Get().plan.Used })
-			} else {
-				sem.Role(ui.RoleGroup)
+		paintutil.MeterSemantics(func() paintutil.MeterReading {
+			p := planMemo.Get().plan
+			return paintutil.MeterReading{
+				Known: p.Known,
+				Min:   0,
+				Max:   p.Limit,
+				Value: p.Used,
+				Label: label(),
 			}
 		})
 		canvas = ui.Box().Style(paintutil.CanvasStyle).
@@ -221,57 +244,75 @@ func mountContextWindowGrid(
 	// Clear active pointer hover and suppress hit-testing synchronously within
 	// the same frame if an ancestor becomes Disabled while the pointer is resting
 	// over the grid so engine rehover resets the cursor immediately.
-	disSize := disSizeProbe.Size()
-	grid.IgnoreInput(func() bool {
-		dis := effectiveDisabled.Get()
-		szDis := disSize.Get().Width > 1.5
-		return dis || szDis
-	})
-	readers.WatchSnapshot(disSize.Get, func(sz, _ ui.Size) {
-		if !*alive {
-			return
-		}
-		if sz.Width > 1.5 && hasHoveredCell.Peek() {
+	grid.IgnoreInput(avail.disabled.Get)
+	readers.WatchBool(avail.disabled.Get, func(dis, _ bool) {
+		if *alive && dis && hasHoveredCell.Peek() {
 			hasHoveredCell.Set(false)
 			ic.ClearHover()
 		}
 	})
 
 	fp := mount.NewFramePacer(c, canvas)
-	gridDisWatcher := newSyncDisableWatcher(probe, alive, func() bool {
-		return fp.Pending() && !gridStillMemo.Peek()
-	}, func() {
-		fp.Cancel()
-	})
 
 	// Cancel animation timer immediately on stop conditions and repaint on visual changes.
-	watchGridInit := false
-	readers.WatchFunc(func() [7]any {
-		return [7]any{
-			metricsRevSig.Get(),
-			activeKeyMemo.Get(),
-			affectedMemo.Get(),
-			readComp().Phase,
-			readThreshold(),
-			gridStillMemo.Get(),
-			tokens.Get(),
+	var (
+		watchGridInit bool
+		lastMetRev    uint64
+		lastActKey    activeItemKey
+		lastAffected  *[metercore.WindowCells]bool
+		lastPhase     ContextCompactionPhase
+		lastThresh    float64
+		lastStill     bool
+		lastReduced   bool
+		lastTokStamp  uint64
+		gridRev       uint64
+		prevMetRev    uint64
+		prevActKey    activeItemKey
+		prevAffected  *[metercore.WindowCells]bool
+		prevPhase     ContextCompactionPhase
+		prevThresh    float64
+		prevStill     bool
+		prevReduced   bool
+		prevTokStamp  uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		mRev := metricsRevSig.Get()
+		act := *activeKeyMemo.Get()
+		aff := affectedMemo.Get()
+		snap := readSnap()
+		ph := snap.Compaction.Phase
+		th := snap.Threshold
+		still := gridStillMemo.Get()
+		red := avail.reduced.Get()
+		stamp := paintutil.TokenStamp(tokens.Get())
+		if !watchGridInit || mRev != lastMetRev || act != lastActKey || aff != lastAffected ||
+			ph != lastPhase || th != lastThresh || still != lastStill || red != lastReduced || stamp != lastTokStamp {
+			lastMetRev, lastActKey, lastAffected, lastPhase = mRev, act, aff, ph
+			lastThresh, lastStill, lastReduced, lastTokStamp = th, still, red, stamp
+			gridRev++
 		}
-	}, func(cur, prev [7]any) {
+		return gridRev
+	}, func(_, _ uint64) {
 		if !*alive {
 			return
 		}
-		isRunning := readers.UntrackValue(readComp).Phase == ContextCompactionRunning
-		still := gridStillMemo.Peek()
+		isRunning := lastPhase == ContextCompactionRunning
+		still := lastStill || avail.syncDis()
 		if still || !isRunning {
 			fp.Cancel()
-			gridDisWatcher.Stop()
 		}
-		visualChanged := !watchGridInit || cur[0] != prev[0] || cur[1] != prev[1] || cur[2] != prev[2] || cur[3] != prev[3] || cur[4] != prev[4] || cur[6] != prev[6]
+		wasInit := watchGridInit
+		visualChanged := !wasInit || lastMetRev != prevMetRev || lastActKey != prevActKey ||
+			lastAffected != prevAffected || lastPhase != prevPhase || lastThresh != prevThresh || lastTokStamp != prevTokStamp
+		resumed := wasInit && isRunning && !still && prevStill
+		reducedToggled := wasInit && isRunning && lastReduced != prevReduced && !avail.syncDis()
+		prevMetRev, prevActKey, prevAffected, prevPhase = lastMetRev, lastActKey, lastAffected, lastPhase
+		prevThresh, prevStill, prevReduced, prevTokStamp = lastThresh, still, lastReduced, lastTokStamp
 		watchGridInit = true
-		if canvas.Valid() && gridInView.Peek() && !c.WindowHidden().Peek() && (visualChanged || (isRunning && !still)) {
+		if wasInit && canvas.Valid() && gridInView.Peek() && !c.WindowHidden().Peek() && (visualChanged || resumed || reducedToggled) {
 			canvas.Repaint()
 		}
-	}, nil)
+	})
 
 	ui.Effect(func() {
 		_ = tr.progressAnim.Get()
@@ -296,14 +337,15 @@ func mountContextWindowGrid(
 		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
 		surfaceCol := paintutil.PainterColor(p, tok, tok.Surface.Subtle)
 		borderCol := paintutil.PainterColor(p, tok, tok.Border.Control)
-		comp := readers.UntrackValue(readComp)
+		snap := st.publishedPeek().snap
+		comp := snap.Compaction
 		phase, summary := comp.Phase, comp.SummaryCategoryID
 		epoch := compCtrl.phaseAtSig.Peek()
-		threshold := readers.UntrackValue(readThreshold)
+		threshold := snap.Threshold
 		affected := affectedMemo.Peek()
 		act := activeKeyMemo.Peek()
 		curP := tr.progressAnim.Peek()
-		still := gridStillMemo.Peek() || p.Disabled() || syncUnavailable() || p.ReduceMotion() || !paintutil.PaintActive(c, r, visible)
+		still := gridStillMemo.Peek() || p.Disabled() || avail.unavailable() || p.ReduceMotion() || !paintutil.PaintActive(c, r, visible)
 
 		running := false
 		for i, cell := range tr.cells {
@@ -352,10 +394,8 @@ func mountContextWindowGrid(
 		}
 		if running {
 			fp.Request(p, ambientPace.Peek())
-			gridDisWatcher.Start()
 		} else {
 			fp.Cancel()
-			gridDisWatcher.Stop()
 		}
 	})
 }

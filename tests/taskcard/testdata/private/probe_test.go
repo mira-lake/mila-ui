@@ -9,34 +9,51 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func TestHostProbeCoalescesReverseSampleInFlight(t *testing.T) {
+func TestHostObserverTracksDisabledAndCoalescesTheme(t *testing.T) {
 	disabled := ui.NewSignal(false)
 	light, dark := theme.Theme(false), theme.Theme(true)
 	native := ui.NewSignal(light)
-	var probe *paintutil.HostProbe
-	var stale bool
+	var hostDis ui.Reader[bool]
+	var syncDis func() bool
+	var tokens ui.Reader[*theme.Tokens]
+	var staleTheme bool
+	var staleDisabled bool
 	tt := ui.NewTester(func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
 		ui.Themed(native).Children(func() {
 			host := ui.Box().Style(s.Size(80)).Disabled(disabled)
-			probe = paintutil.ObserveHost(host)
+			tokens = paintutil.ObserveTheme(host)
+			hostDis, syncDis = observeHostDisabled(host)
 			ui.Watch(func() bool {
-				return probe.Get() || probe.Tokens().Get().Native.Dark
-			}, func(diverged, _ bool) { stale = stale || diverged })
+				return tokens.Get().Native.Dark
+			}, func(darkNow, _ bool) { staleTheme = staleTheme || darkNow })
+			ui.Watch(func() bool {
+				return hostDis.Get()
+			}, func(disNow, _ bool) { staleDisabled = staleDisabled || disNow })
 		})
 	}, 200, 100)
 	t.Cleanup(tt.Close)
 	tt.Frame()
+
+	// Reversing disabled before a frame produces no stale notification.
+	disabled.Set(true)
+	disabled.Set(false)
+	tt.Frame()
+	if staleDisabled || hostDis.Get() || syncDis() {
+		t.Fatal("reversed disabled toggle before frame reached a binding")
+	}
+
+	// Layout-settled disabled observation and coalesced native theme reversal.
 	disabled.Set(true)
 	native.Set(dark)
 	tt.Frame()
-	if !probe.Peek() {
-		t.Fatal("did not sample the disabled host")
+	if !hostDis.Get() || !syncDis() {
+		t.Fatal("did not observe disabled host on the same frame")
 	}
 	disabled.Set(false)
 	native.Set(light)
 	tt.Frame()
-	if stale || probe.Get() || probe.Tokens().Get().Native.Dark {
-		t.Fatal("a reversed disabled or theme sample reached a binding")
+	if staleTheme || hostDis.Get() || syncDis() || tokens.Get().Native.Dark {
+		t.Fatal("reversed theme sample or stale disabled state leaked")
 	}
 }

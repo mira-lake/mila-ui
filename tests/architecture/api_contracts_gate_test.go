@@ -753,7 +753,7 @@ var optionalNilStateRenderers = map[string]string{
 	"messagenav.Navigator":               "Omits navigation until there is a reading index.",
 	"messagenav.Rail":                    "Omits the navigation rail until there is a reading state.",
 	"meter.ContextCapacity":              "Omits the capacity trigger without a snapshot owner.",
-	"meter.ContextCapacityWith":          "Omits the capacity trigger without a snapshot owner.",
+	"meter.ContextWindow":                "Omits the context window without a snapshot owner.",
 	"notification.NotificationViewport":  "Shows native toasts without host-side expiry or focus tracking.",
 	"notificationcenter.Center":          "Omits the notification center while there is no center state.",
 	"pathpicker.Browser":                 "Omits the browser while there is no path-selection state.",

@@ -112,7 +112,7 @@ func bindClickFocusCheck(el ui.Element) func() bool {
 			}
 		}
 	})
-	el.OnPress(func(down bool) {
+	mount.ObservePress(el, func(down bool) {
 		if !down && awaitingRelease {
 			primaryDown = false
 			awaitingRelease = false

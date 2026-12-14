@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -138,21 +139,27 @@ func (s *State) renderMarkdownEditorStage(d *markdownEditorDemo, preview bool) {
 	locale := c.Locale()
 	tok := theme.TokensOf()
 	ui.Watch(c.Locale, func(locale, _ string) { d.syncLocale(locale) })
+	if s.window != nil {
+		ui.Watch(func() codeblock.CodeStyle { return s.liveSettings().CodeStyle }, func(st, _ codeblock.CodeStyle) {
+			d.Editor.SetCodeStyle(st)
+		})
+	}
 	ui.OnCleanup(d.Editor.Close)
 
 	if preview {
 		wrap := ui.Box().Style(style.Width(style.Fill), style.MinWidth(0)).Disabled(true).DimDisabled(false)
 		wrap.Children(func() {
-			markdowneditor.MarkdownEditor(&d.Editor, markdowneditor.Options{
-				Height:        132,
-				BodySize:      12,
-				ReadOnly:      true,
-				Frameless:     d.Index == 1,
-				HideToolbar:   d.Index == 1,
-				HideStatus:    true,
-				ReduceMotion:  true,
-				CodeStyleFunc: s.effectiveCodeStyle,
-			})
+			galleryWithReduced(true, func() {
+				markdowneditor.MarkdownEditor(&d.Editor, markdowneditor.Options{
+					Height:      132,
+					BodySize:    12,
+					ReadOnly:    prop.True,
+					Frameless:   d.Index == 1,
+					HideToolbar: d.Index == 1,
+					HideStatus:  true,
+					CodeStyle:   s.effectiveCodeStyle(),
+				})
+			}, style.Width(style.Fill), style.MinWidth(0))
 		})
 		return
 	}
@@ -166,44 +173,56 @@ func (s *State) renderMarkdownEditorStage(d *markdownEditorDemo, preview bool) {
 				ui.Box().Style(style.Grow(1))
 				ui.Text("notes.md").Style(style.Dynamic(func() style.Attr { return style.Font(tok.Get().Typography.MonoFont) }), paintutil.MicroSize(tok), paintutil.MutedText(tok))
 			})
-			markdowneditor.MarkdownEditor(&d.Editor, markdowneditor.Options{
-				Label:       mdEditorCopy(locale, "FramelessLabel"),
-				Placeholder: mdEditorCopy(locale, "Placeholder"),
-				Height:      340,
-				MaxWidthFunc: func() float32 {
-					if d.FullWidth.Get() {
-						return -1
-					}
-					return 720
-				},
-				Frameless:      true,
-				HideStatusFunc: d.HideStatus.Get,
-				CodeStyleFunc:  s.effectiveCodeStyle,
-				Actions: func() {
-					tip := mdEditorCopy(locale, "PopoutAction")
-					button.IconButton(tip, icons.ArrowUpRight(), button.Style{
-						Variant: button.Quiet,
-						Size:    button.Compact,
-					}).OnClick(func() {
-						d.PopoutCount.Update(func(n int) int { return n + 1 })
-					})
-				},
+			ui.DynamicOn(func() uint8 {
+				var bits uint8
+				if d.FullWidth.Get() {
+					bits |= 1
+				}
+				if d.HideStatus.Get() {
+					bits |= 2
+				}
+				return bits
+			}, func(bits uint8) {
+				maxW := float32(720)
+				if bits&1 != 0 {
+					maxW = -1
+				}
+				markdowneditor.MarkdownEditor(&d.Editor, markdowneditor.Options{
+					Label:       prop.Str(mdEditorCopy(locale, "FramelessLabel")),
+					Placeholder: prop.Str(mdEditorCopy(locale, "Placeholder")),
+					Height:      340,
+					MaxWidth:    maxW,
+					Frameless:   true,
+					HideStatus:  bits&2 != 0,
+					CodeStyle:   s.effectiveCodeStyle(),
+					Actions: func() {
+						tip := mdEditorCopy(locale, "PopoutAction")
+						button.IconButton(tip, icons.ArrowUpRight(), button.Style{
+							Variant: button.Quiet,
+							Size:    button.Compact,
+						}).OnClick(func() {
+							d.PopoutCount.Update(func(n int) int { return n + 1 })
+						})
+					},
+				})
 			})
 		})
 		return
 	}
 
-	markdowneditor.MarkdownEditor(&d.Editor, markdowneditor.Options{
-		Label:           mdEditorCopy(locale, "RichLabel"),
-		Placeholder:     mdEditorCopy(locale, "Placeholder"),
-		Height:          460,
-		ReadOnlyFunc:    d.ReadOnly.Get,
-		HideToolbarFunc: d.HideToolbar.Get,
-		CodeStyleFunc:   s.effectiveCodeStyle,
-		OnSave: func(_ string) {
-			d.Editor.MarkSaved()
-			d.SaveCount.Update(func(n int) int { return n + 1 })
-		},
+	ui.DynamicOn(d.HideToolbar.Get, func(hideToolbar bool) {
+		markdowneditor.MarkdownEditor(&d.Editor, markdowneditor.Options{
+			Label:       prop.Str(mdEditorCopy(locale, "RichLabel")),
+			Placeholder: prop.Str(mdEditorCopy(locale, "Placeholder")),
+			Height:      460,
+			ReadOnly:    d.ReadOnly.Get,
+			HideToolbar: hideToolbar,
+			CodeStyle:   s.effectiveCodeStyle(),
+			OnSave: func(_ string) {
+				d.Editor.MarkSaved()
+				d.SaveCount.Update(func(n int) int { return n + 1 })
+			},
+		})
 	})
 }
 
@@ -256,7 +275,7 @@ func (d *markdownEditorDemo) source() string {
 		if d.Index == 1 {
 			b.WriteString("// Retain markdowneditor.State on your window model and call Close() on retirement.\n")
 			b.WriteString("markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{\n")
-			b.WriteString("    Label:      \"Inspector notes\",\n")
+			b.WriteString("    Label:      prop.Str(\"Inspector notes\"),\n")
 			b.WriteString("    Height:     340,\n")
 			if d.FullWidth.Get() {
 				b.WriteString("    MaxWidth:   -1,\n")
@@ -277,11 +296,11 @@ func (d *markdownEditorDemo) source() string {
 		b.WriteString("// Retain markdowneditor.State on your window model; initialize with SetMarkdown(raw)\n")
 		b.WriteString("// outside rendering and call Close() when retiring the document.\n")
 		b.WriteString("markdowneditor.MarkdownEditor(&model.Editor, markdowneditor.Options{\n")
-		b.WriteString("    Label:       \"Markdown editor\",\n")
-		b.WriteString("    Placeholder: \"Type / to insert a block...\",\n")
+		b.WriteString("    Label:       prop.Str(\"Markdown editor\"),\n")
+		b.WriteString("    Placeholder: prop.Str(\"Type / to insert a block...\"),\n")
 		b.WriteString("    Height:      460,\n")
 		if d.ReadOnly.Get() {
-			b.WriteString("    ReadOnly:    true,\n")
+			b.WriteString("    ReadOnly:    prop.True,\n")
 		}
 		if d.HideToolbar.Get() {
 			b.WriteString("    HideToolbar: true,\n")

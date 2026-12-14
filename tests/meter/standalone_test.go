@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,11 +21,14 @@ func hasPendingWork(tt *ui.Tester) bool {
 func TestUsageMeterInvalidSegmentIdentities(t *testing.T) {
 	for _, ids := range [][2]string{{"duplicate", "duplicate"}, {"", ""}, {"", "second"}} {
 		for _, used := range []float64{6, 7} {
-			o := meter.UsageMeterOptions{Used: used, Limit: 10, Segments: []meter.UsageSegment{
+			segs := []meter.UsageSegment{
 				{ID: ids[0], Label: "First", Value: 4},
 				{ID: ids[1], Label: "Second", Value: 2},
-			}}
-			h := testkit.New(t, func() { meter.UsageMeter(o) }, testkit.WithSize(350, 250), testkit.WithMode(theme.AppearanceLight))
+			}
+			o := meter.UsageMeterOptions{
+				Segments: func() []meter.UsageSegment { return segs },
+			}
+			h := testkit.New(t, func() { meter.UsageMeter(used, 10.0, o) }, testkit.WithSize(350, 250), testkit.WithMode(theme.AppearanceLight))
 			tt := h.Tester
 			if !tt.HasText("First") || !tt.HasText("Second") || !tt.HasText("4.0") || !tt.HasText("2.0") {
 				t.Fatal("invalid IDs hid supplied category readings")
@@ -56,13 +60,11 @@ func TestUsageMeterCompactFocusSkipsZeroWidth(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Show(visible.Get, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(0, 12)).Children(func() {
-				meter.UsageMeter(meter.UsageMeterOptions{
-					Label:        "Storage",
-					LimitFunc:    limit.Get,
-					UsedFunc:     used.Get,
-					UnitFunc:     unit.Get,
-					Compact:      true,
-					SegmentsFunc: segs.Get,
+				meter.UsageMeter(used, limit, meter.UsageMeterOptions{
+					Label:    prop.Str("Storage"),
+					Unit:     unit.Get,
+					Compact:  true,
+					Segments: segs.Get,
 				})
 			})
 		})
@@ -111,8 +113,13 @@ func TestUsageMeterCompactFocusSkipsZeroWidth(t *testing.T) {
 
 func TestUsageMeterKeyboardCanInspectTotalFallback(t *testing.T) {
 	for _, segments := range [][]meter.UsageSegment{nil, {{ID: "mismatch", Label: "Mismatch", Value: 2}}} {
-		o := meter.UsageMeterOptions{Label: "Storage", Limit: 10, Used: 6, Segments: segments}
-		h := testkit.New(t, func() { meter.UsageMeter(o) }, testkit.WithSize(350, 250), testkit.WithMode(theme.AppearanceLight))
+		segs := segments
+		var segsFn func() []meter.UsageSegment
+		if segs != nil {
+			segsFn = func() []meter.UsageSegment { return segs }
+		}
+		o := meter.UsageMeterOptions{Label: prop.Str("Storage"), Segments: segsFn}
+		h := testkit.New(t, func() { meter.UsageMeter(6.0, 10.0, o) }, testkit.WithSize(350, 250), testkit.WithMode(theme.AppearanceLight))
 		tt := h.Tester
 		total, ok := tt.AccessByRole(ui.RoleMeter, "")
 		if !ok {

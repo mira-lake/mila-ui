@@ -203,8 +203,8 @@ func TestUsageMeterGalleryUnknownAndMeasuredZero(t *testing.T) {
 			t.Fatalf("known=%t: missing and measured readings are conflated", known)
 		}
 		code := usageMeterSource(5, d, "zh-Hans")
-		if !strings.Contains(code, "Used: 0, Limit: 20") || strings.Contains(code, "Unknown: true") != unavailable {
-			t.Fatalf("known=%t: copied usage differs from the live state", known)
+		if !strings.Contains(code, "meter.UsageMeter(0, 20,") || strings.Contains(code, "Unknown: prop.True") != unavailable {
+			t.Fatalf("known=%t: copied usage differs from the live state:\n%s", known, code)
 		}
 		if known && (reading.Now != 0 || reading.Max != 20) {
 			t.Fatalf("measured zero lost its native range: %+v", reading)
@@ -247,8 +247,8 @@ func TestCapacityBarGalleryUnavailableClearsObservedText(t *testing.T) {
 			}
 			mustClick(t, tt, "Copy: "+tc.route+" · Go")
 			code := tt.Clipboard()
-			if !strings.Contains(code, "Unknown: true") || strings.Contains(code, amount) ||
-				strings.Contains(code, "Reference: &reference") != tc.reference {
+			if !strings.Contains(code, "Unknown: prop.True") || strings.Contains(code, amount) ||
+				strings.Contains(code, "Reference: func() *float64 { return &reference }") != tc.reference {
 				t.Fatalf("copied usage differed from the unavailable reading: %s", code)
 			}
 			mustClick(t, tt, "Observation unavailable")
@@ -262,7 +262,7 @@ func TestContextUsageGalleryExactBudgetAlignment(t *testing.T) {
 		d := usageDemo{}
 		d.init()
 		d.Added.Set(alternate)
-		v, o := usageContext(&d, "en"), usageContextOptions(&d)
+		v := usageContext(&d, "en")
 		sum := 0.0
 		for _, category := range v.Categories {
 			sum += category.Value.Amount
@@ -271,10 +271,10 @@ func TestContextUsageGalleryExactBudgetAlignment(t *testing.T) {
 			}
 		}
 		if sum != v.Used.Amount || v.CategoriesEstimated || len(v.Categories) != 7 ||
-			o.Buffer == nil || !o.Buffer.Known || o.Buffer.Amount != usageContextBuffer ||
-			v.Used.Amount+v.Remaining.Amount+o.Buffer.Amount != v.Window.Amount {
+			v.Buffer == nil || !v.Buffer.Known || v.Buffer.Amount != usageContextBuffer ||
+			v.Used.Amount+v.Remaining.Amount+v.Buffer.Amount != v.Window.Amount {
 			t.Fatalf("context budget misaligned: sum=%g used=%g rem=%g buf=%+v win=%g est=%v",
-				sum, v.Used.Amount, v.Remaining.Amount, o.Buffer, v.Window.Amount, v.CategoriesEstimated)
+				sum, v.Used.Amount, v.Remaining.Amount, v.Buffer, v.Window.Amount, v.CategoriesEstimated)
 		}
 	}
 }
@@ -355,7 +355,7 @@ func TestContextUsagePanelDemoOptionsAndSource(t *testing.T) {
 	tt := newGalleryTester(t, s.View, 1280, 1100)
 	d := &s.UsageMeters.Forms[6]
 	code := usageMeterSource(6, d, "zh-Hans")
-	if !strings.Contains(code, "ContextUsagePanel") || !strings.Contains(code, "Remaining:") || !strings.Contains(code, "SourceLabel:") || !strings.Contains(code, "Buffer: &buffer") || strings.Contains(code, "CategoriesEstimated") || strings.Contains(code, `Quality: "≈"`) || strings.Contains(code, "Files:") {
+	if !strings.Contains(code, "meter.ContextUsage(") || !strings.Contains(code, "Remaining:") || !strings.Contains(code, "SourceLabel:") || !strings.Contains(code, "Buffer: &buffer") || strings.Contains(code, "CategoriesEstimated") || strings.Contains(code, `Quality: "≈"`) || strings.Contains(code, "Files:") {
 		t.Fatal("panel snippet omitted provenance/buffer or retained estimate metadata")
 	}
 	contextPanelEvidence(t, tt, "context-native")
@@ -507,7 +507,7 @@ func TestUsageMeterMountedSamplesAndSource(t *testing.T) {
 			tt.SetLocale("en")
 			code := func() string { return usageMeterSource(i, &d, "en") }
 			initial := code()
-			if strings.Contains(initial, "Reference: &reference") && !strings.Contains(initial, "var reference float64") {
+			if strings.Contains(initial, "&reference") && !strings.Contains(initial, "var reference float64") {
 				t.Fatal("an integer-valued reference needs an explicit floating-point type")
 			}
 			if n := testing.AllocsPerRun(20, func() { code() }); n != 0 {
@@ -518,7 +518,7 @@ func TestUsageMeterMountedSamplesAndSource(t *testing.T) {
 				d.Known.Set(true)
 				tt.Frame()
 				reading, ok := tt.AccessByRole(ui.RoleMeter, "")
-				if !ok || reading.Now != 0 || reading.Max != 20 || strings.Contains(code(), "Unknown: true") {
+				if !ok || reading.Now != 0 || reading.Max != 20 || strings.Contains(code(), "Unknown: prop.True") {
 					t.Fatalf("missing known zero: %+v", reading)
 				}
 			case i == 6:

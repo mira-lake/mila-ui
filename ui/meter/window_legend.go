@@ -23,24 +23,16 @@ var (
 func mountContextWindowCategories(
 	c *ui.Context,
 	alive *bool,
-	probe *motionHost,
-	readSnap func() ContextSnapshot,
-	readThreshold func() float64,
+	readSnap func() *ContextSnapshot,
 	planMemo ui.Reader[*contextUsagePlanResult],
-	catExpReader ui.Reader[*ui.Signal[bool]],
-	catExpVersioned ui.Reader[mount.Owner[*ui.Signal[bool]]],
+	catOpenSig *ui.Signal[bool],
 	cardOpenMemo ui.Reader[bool],
 	ic *inspectionController,
 	activeIdxMemo ui.Reader[int],
-	activeKeyMemo ui.Reader[struct {
-		key metercore.ItemKey
-		ok  bool
-	}],
+	activeKeyMemo ui.Reader[*activeItemKey],
 	tokens ui.Reader[*theme.Tokens],
-	syncUnavailable func() bool,
-	instantMemo ui.Reader[bool],
+	avail hostAvailability,
 ) {
-
 	ui.Show(func() bool { return len(readSnap().Categories) > 0 }, func() {
 		group := ui.Column().Style(
 			s.Width(s.Fill),
@@ -49,45 +41,36 @@ func mountContextWindowCategories(
 		)
 		groupInView := group.InView(ui.InViewOptions{})
 		catInstant := readers.Pair[bool]{
-			Read:   func() bool { return instantMemo.Get() || !groupInView.Get() },
-			Sample: func() bool { return instantMemo.Peek() || !groupInView.Peek() },
+			Read:   func() bool { return avail.instant.Get() || !groupInView.Get() },
+			Sample: func() bool { return avail.instant.Peek() || !groupInView.Peek() },
 		}
 
-		catOpenMemo := ui.NewMemo(func() bool {
-			sig := catExpReader.Get()
-			return sig == nil || sig.Get()
-		})
-
 		initProg := float32(0)
-		if catOpenMemo.Peek() {
+		if catOpenSig.Peek() {
 			initProg = 1
 		}
 		progressAnim := ui.NewAnimated(initProg, windowCategoriesOpenAnim)
-		curProgTarget := initProg
-		catDisWatcher := newSyncDisableWatcher(probe, alive, func() bool {
-			return !ui.Untrack(progressAnim.Settled)
-		}, func() {
-			paintutil.Snap(progressAnim, curProgTarget)
-		})
 		ui.OnCleanup(progressAnim.Stop)
 
-		type progIn struct {
-			open    bool
-			instant bool
-		}
 		progInit := false
-		readers.WatchSnapshot(func() progIn {
-			return progIn{open: catOpenMemo.Get(), instant: catInstant.Get()}
-		}, func(in, _ progIn) {
+		readers.WatchUint64(func() uint64 {
+			var bits uint64
+			if catOpenSig.Get() {
+				bits |= 1 << 0
+			}
+			if catInstant.Get() {
+				bits |= 1 << 1
+			}
+			return bits
+		}, func(bits, _ uint64) {
 			if !*alive {
 				return
 			}
 			target := float32(0)
-			if in.open {
+			if bits&(1<<0) != 0 {
 				target = 1
 			}
-			curProgTarget = target
-			instant := in.instant || syncUnavailable()
+			instant := bits&(1<<1) != 0 || avail.unavailable()
 			if !progInit || instant {
 				progInit = true
 				paintutil.Snap(progressAnim, target)
@@ -95,7 +78,6 @@ func mountContextWindowCategories(
 			}
 			if progressAnim.Target() != target || (ui.Untrack(progressAnim.Settled) && progressAnim.Peek() != target) {
 				progressAnim.Animate(target, windowCategoriesOpenAnim)
-				catDisWatcher.Start()
 			}
 		})
 
@@ -103,8 +85,8 @@ func mountContextWindowCategories(
 			trigPressed := ui.NewSignal(false).OwnedWrite()
 			winHidden := c.WindowHidden()
 			trigger := ui.ButtonBase().Role(ui.RoleDisclosure).
-				Label(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "windowCategories", nil) }).
-				Expanded(catOpenMemo.Get).
+				Label(i18n.Live(c, "windowCategories")).
+				Expanded(catOpenSig.Get).
 				Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
@@ -142,7 +124,7 @@ func mountContextWindowCategories(
 				}
 			})
 			ui.Watch(func() bool {
-				dis := probe != nil && probe.disabled()
+				dis := avail.disabled.Get()
 				hid := winHidden.Get()
 				return dis || hid
 			}, func(unavail, _ bool) {
@@ -151,18 +133,16 @@ func mountContextWindowCategories(
 				}
 			})
 
-			mount.BindOwnerClick(trigger, alive, catExpVersioned,
-				func(sig *ui.Signal[bool]) bool { return sig != nil },
-				func(sig *ui.Signal[bool]) {
-					sig.Set(!sig.Peek())
+			bindMeterAction(trigger, alive, meterActionOpts{
+				unavailable: avail.inputUnavailable,
+				pressed: func(on bool) {
+					if *alive && trigPressed.Peek() != on {
+						trigPressed.Set(on)
+					}
 				},
-				mount.ClickOptions{Unavailable: syncUnavailable,
-					Pressed: func(on bool) {
-						if *alive && trigPressed.Peek() != on {
-							trigPressed.Set(on)
-						}
-					}},
-			)
+			}, func() {
+				catOpenSig.Set(!catOpenSig.Peek())
+			})
 
 			trigger.Children(func() {
 				ui.Row().Style(
@@ -172,7 +152,7 @@ func mountContextWindowCategories(
 					s.Gap(theme.SpaceInline),
 					s.Justify(s.SpaceBetween),
 				).Children(func() {
-					mountContextWindowCategoryCaption(c, readSnap, readThreshold, planMemo, activeKeyMemo, tokens)
+					mountContextWindowCategoryCaption(c, readSnap, planMemo, activeKeyMemo, tokens)
 				})
 				ui.Icon(icons.ChevronRight()).Style(
 					s.Width(theme.IconSmall),
@@ -191,28 +171,14 @@ func mountContextWindowCategories(
 				s.NoShrink(true),
 				s.Overflow(s.ClipY),
 			).DimDisabled(false).
-				AccessHidden(func() bool { return !catOpenMemo.Get() }).
-				Hidden(func() bool { return !catOpenMemo.Get() && progressAnim.Get() == 0 })
+				AccessHidden(func() bool { return !catOpenSig.Get() }).
+				Hidden(func() bool { return !catOpenSig.Get() && progressAnim.Get() == 0 })
 
 			// Return focus to the categories trigger when folded while focus is inside the list.
-			var hadFocusInList bool
-			readers.WatchSnapshot(func() [2]bool {
-				return [2]bool{!catOpenMemo.Get(), clip.FocusWithin()}
-			}, func(next, prev [2]bool) {
-				closed, inList := next[0], next[1]
-				wasClosed := prev[0]
-				if !closed {
-					hadFocusInList = inList
-					return
-				}
-				if !wasClosed && (inList || hadFocusInList) {
-					hadFocusInList = false
-					if *alive && trigger.Valid() && !syncUnavailable() && cardOpenMemo.Peek() {
-						trigger.Focus()
-					}
-				}
-			})
-			clip.Disabled(func() bool { return !catOpenMemo.Get() })
+			mount.RestoreDisclosureFocus(catOpenSig, clip, trigger, readers.Func[bool](func() bool {
+				return avail.unavailable() || !cardOpenMemo.Peek()
+			}))
+			clip.Disabled(func() bool { return !catOpenSig.Get() })
 
 			var inner ui.Element
 			clip.Children(func() {
@@ -224,7 +190,13 @@ func mountContextWindowCategories(
 					ui.LiveOpacity(func() float32 { return .7 + .3*progressAnim.Get() }),
 				)
 				inner.Children(func() {
-					legend := usageLegendView{probe, ic, activeIdxMemo, tokens, syncUnavailable, catInstant}
+					legend := usageLegendView{
+						ic:      ic,
+						active:  activeIdxMemo,
+						tokens:  tokens,
+						avail:   avail,
+						instant: catInstant,
+					}
 					legend.mount(windowLegend, func() legendRows {
 						res := planMemo.Get()
 						return contextLegendRows(res.plan.Rows, res.rowCols, true)
@@ -248,20 +220,16 @@ func mountContextWindowCategories(
 			s.Gap(theme.SpaceInline),
 			s.Justify(s.SpaceBetween),
 		).Children(func() {
-			mountContextWindowCategoryCaption(c, readSnap, readThreshold, planMemo, activeKeyMemo, tokens)
+			mountContextWindowCategoryCaption(c, readSnap, planMemo, activeKeyMemo, tokens)
 		})
 	})
 }
 
 func mountContextWindowCategoryCaption(
 	c *ui.Context,
-	readSnap func() ContextSnapshot,
-	readThreshold func() float64,
+	readSnap func() *ContextSnapshot,
 	planMemo ui.Reader[*contextUsagePlanResult],
-	activeKeyMemo ui.Reader[struct {
-		key metercore.ItemKey
-		ok  bool
-	}],
+	activeKeyMemo ui.Reader[*activeItemKey],
 	tokens ui.Reader[*theme.Tokens],
 ) {
 	captionFn := func() string {
@@ -300,7 +268,7 @@ func mountContextWindowCategoryCaption(
 	)
 
 	ui.Text(func() string {
-		th := readThreshold()
+		th := readSnap().Threshold
 		if !metercore.ThresholdValid(th) {
 			return ""
 		}
@@ -310,5 +278,5 @@ func mountContextWindowCategoryCaption(
 		s.MinWidth(0),
 		s.TextAlign(s.End),
 		paintutil.Caption(tokens),
-	).Hidden(func() bool { return !metercore.ThresholdValid(readThreshold()) })
+	).Hidden(func() bool { return !metercore.ThresholdValid(readSnap().Threshold) })
 }

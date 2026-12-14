@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -86,7 +87,7 @@ func TestContextRingUsesSharedOccupancyTone(t *testing.T) {
 			Window: meter.ContextAmount{Known: true, Amount: 100},
 		}
 		h := testkit.New(t, func() {
-			ui.Column().Style(s.Padding(12)).Children(func() { meter.ContextRing(v) })
+			ui.Column().Style(s.Padding(12)).Children(func() { meter.ContextRing(snapConst(v)) })
 		}, testkit.WithSize(80, 60), testkit.WithMode(theme.AppearanceLight))
 		img, found := h.Image(), false
 		for y := 0; y < 40; y++ {
@@ -113,7 +114,7 @@ func TestContextRingUnknownDiffersFromKnownZero(t *testing.T) {
 			Window: meter.ContextAmount{Known: true, Amount: 100},
 		}, nil)
 		h := testkit.New(t, func() {
-			ui.Row().Style(s.Padding(12)).Children(func() { meter.ContextRing(v) })
+			ui.Row().Style(s.Padding(12)).Children(func() { meter.ContextRing(v.Get) })
 		}, testkit.WithSize(60, 60), testkit.WithMode(mode))
 		tt := h.Tester
 		unknown := tt.Image()
@@ -144,12 +145,20 @@ func TestContextOriginalIntentAndUpdate(t *testing.T) {
 	v := contextTestSnapshot()
 	st := meter.NewContextCapacityState(v)
 	var reads []meter.ContextRead
-	callback := ui.NewSignalFunc[func(meter.ContextRead)](func(r meter.ContextRead) {
-		reads = append(reads, r)
-	}, nil)
+	var latestReads []meter.ContextRead
+	readMode := ui.NewSignal(1)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(20)).Children(func() {
-			meter.ContextCapacityWith(st, meter.ContextCapacityOptions{ReadFunc: callback.Get})
+			ui.DynamicOn(readMode.Get, func(mode int) {
+				var cb func(meter.ContextRead)
+				switch mode {
+				case 1:
+					cb = func(r meter.ContextRead) { reads = append(reads, r) }
+				case 2:
+					cb = func(r meter.ContextRead) { latestReads = append(latestReads, r) }
+				}
+				meter.ContextCapacity(st, meter.ContextCapacityOptions{Read: cb})
+			})
 		})
 	}, testkit.WithSize(390, 844), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -217,8 +226,7 @@ func TestContextOriginalIntentAndUpdate(t *testing.T) {
 	if st.Snapshot().Categories[0].Name == "mutated" {
 		t.Fatal("borrowed categories")
 	}
-	var latestReads []meter.ContextRead
-	callback.Set(func(r meter.ContextRead) { latestReads = append(latestReads, r) })
+	readMode.Set(2)
 	tt.Frame()
 	if err := tt.Click("工具定义, ≈100, 估算, 10%"); err != nil {
 		t.Fatal(err)
@@ -226,7 +234,7 @@ func TestContextOriginalIntentAndUpdate(t *testing.T) {
 	if len(reads) != 2 || len(latestReads) != 1 || latestReads[0] != (meter.ContextRead{Ref: next.Ref, Category: "messages"}) {
 		t.Fatalf("replacement did not use the displayed ref and current host callback: old=%+v current=%+v", reads, latestReads)
 	}
-	callback.Set(nil)
+	readMode.Set(0)
 	tt.Frame()
 	if tt.HasText("查看完整上下文") {
 		t.Fatal("nil Read callback must hide full-context button instead of showing a disabled button")
@@ -252,7 +260,9 @@ func TestContextIndependentReadingCapabilities(t *testing.T) {
 	st := meter.NewContextCapacityState(v)
 	var reads []meter.ContextRead
 	h := testkit.New(t, func() {
-		meter.ContextCapacity(st, func(r meter.ContextRead) { reads = append(reads, r) })
+		meter.ContextCapacity(st, meter.ContextCapacityOptions{
+			Read: func(r meter.ContextRead) { reads = append(reads, r) },
+		})
 	}, testkit.WithSize(390, 844), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
 	if err := tt.Click("上下文容量 46.4%"); err != nil {
@@ -280,7 +290,9 @@ func TestContextCapacityKeyboardDismissRestoresAnchorAndSettles(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(12)).Children(func() {
 			ui.Show(show.Get, func() {
-				meter.ContextCapacity(st, func(r meter.ContextRead) { reads = append(reads, r) })
+				meter.ContextCapacity(st, meter.ContextCapacityOptions{
+					Read: func(r meter.ContextRead) { reads = append(reads, r) },
+				})
 			})
 			ui.Button("Next control").Style(s.AlignSelf(s.End))
 		})
@@ -345,7 +357,7 @@ func TestContextTrackUsesWindowWithoutNormalizingEstimates(t *testing.T) {
 	v := ui.NewSignalFunc(contextTestSnapshot(), nil)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
-			meter.ContextCapacityTrack(v)
+			meter.ContextCapacityTrack(v.Get)
 		})
 	}, testkit.WithSize(1000, 80), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -382,7 +394,9 @@ func TestContextShortScreenAndLongChinese(t *testing.T) {
 	reads := 0
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(12)).Children(func() {
-			meter.ContextCapacity(st, func(meter.ContextRead) { reads++ })
+			meter.ContextCapacity(st, meter.ContextCapacityOptions{
+				Read: func(meter.ContextRead) { reads++ },
+			})
 		})
 	}, testkit.WithSize(390, 320), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -409,7 +423,7 @@ func TestContextShortScreenAndLongChinese(t *testing.T) {
 	}
 }
 
-func TestContextCapacityWithCompactTooltipPlacementAndActiveFill(t *testing.T) {
+func TestContextCapacityCompactTooltipPlacementAndActiveFill(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
 			checkCompactTooltipPlacementAndActiveFill(t, mode)
@@ -431,7 +445,7 @@ func checkCompactTooltipPlacementAndActiveFill(t *testing.T, mode theme.Appearan
 				s.Justify(s.End),
 				s.Align(s.Center),
 			).Role(ui.RoleGroup).Label("toolbar-row").Children(func() {
-				meter.ContextCapacityWith(st, meter.ContextCapacityOptions{
+				meter.ContextCapacity(st, meter.ContextCapacityOptions{
 					Read:      func(r meter.ContextRead) { reads = append(reads, r) },
 					Compact:   true,
 					Placement: surface.PlacementAboveEnd,
@@ -552,7 +566,7 @@ func TestContextCapacityInspectionKeepsPopoverGeometry(t *testing.T) {
 					attrs = append(attrs, s.Justify(s.End))
 				}
 				ui.Column().Style(attrs...).Children(func() {
-					meter.ContextCapacityWith(st, meter.ContextCapacityOptions{
+					meter.ContextCapacity(st, meter.ContextCapacityOptions{
 						Compact:   tc.placement == surface.PlacementAboveEnd,
 						Placement: tc.placement,
 						OnCompact: func() {},
@@ -596,11 +610,13 @@ func TestContextCapacityInspectionKeepsPopoverGeometry(t *testing.T) {
 }
 
 func TestContextCapacityTwoStageQuickCompactAutoCloseAndCompacting(t *testing.T) {
+	buf := meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}
 	v := meter.ContextSnapshot{
 		Ref:                  meter.ContextRef{Program: "p", Session: "s", Window: "w", Snapshot: "1", Source: "native"},
 		Used:                 meter.ContextAmount{Known: true, Amount: 134000, Text: "134k"},
 		Window:               meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
 		Remaining:            meter.ContextAmount{Known: true, Amount: 50000, Text: "50k"},
+		Buffer:               &buf,
 		CategoriesComparable: true,
 		Categories: []meter.ContextCategory{
 			{ID: "system", Name: "系统指令", Value: meter.ContextAmount{Known: true, Amount: 20000, Text: "20k"}},
@@ -609,17 +625,13 @@ func TestContextCapacityTwoStageQuickCompactAutoCloseAndCompacting(t *testing.T)
 			{ID: "tools", Name: "工具输出", Value: meter.ContextAmount{Known: true, Amount: 24000, Text: "24k"}},
 		},
 	}
-	buf := meter.ContextAmount{Known: true, Amount: 16000, Text: "16k"}
 	st := meter.NewContextCapacityState(v)
 	compacts := 0
-	compacting := ui.NewSignal(false)
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
-			meter.ContextCapacityWith(st, meter.ContextCapacityOptions{
-				Buffer:         &buf,
-				CompactingFunc: compacting.Get,
-				OnCompact:      func() { compacts++ },
+			meter.ContextCapacity(st, meter.ContextCapacityOptions{
+				OnCompact: func() { compacts++ },
 			})
 		})
 	}, testkit.WithSize(420, 640), testkit.WithMode(theme.AppearanceLight))
@@ -664,7 +676,11 @@ func TestContextCapacityTwoStageQuickCompactAutoCloseAndCompacting(t *testing.T)
 	}
 
 	// While Compaction is Running, reopening the popover shows compacting badge + PixelButton busy label and ignores clicks.
-	compacting.Set(true)
+	next := st.Snapshot()
+	next.Compaction = meter.ContextCompaction{ID: "c1", Phase: meter.ContextCompactionRunning}
+	if !st.Update(next.Ref, next) {
+		t.Fatal("running compaction update rejected")
+	}
 	if err := tt.Click("上下文容量 67.0%"); err != nil {
 		t.Fatal(err)
 	}
@@ -692,8 +708,8 @@ func TestContextCapacitySiblingInstancesDoNotCollide(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(16), s.Gap(12)).Children(func() {
-			meter.ContextCapacity(s1, nil)
-			meter.ContextCapacity(s2, nil)
+			meter.ContextCapacity(s1, meter.ContextCapacityOptions{})
+			meter.ContextCapacity(s2, meter.ContextCapacityOptions{})
 		})
 	}, testkit.WithSize(480, 400), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -715,20 +731,18 @@ func TestContextCapacityLevel1ReadIconAndCompactingRingMotion(t *testing.T) {
 		Used:     meter.ContextAmount{Known: true, Amount: 164000, Text: "164k"},
 		Window:   meter.ContextAmount{Known: true, Amount: 200000, Text: "200k"},
 	}
-	low := high
-	low.Used = meter.ContextAmount{Known: true, Amount: 48000, Text: "48k"}
 	st := meter.NewContextCapacityState(high)
-	compaction := ui.NewSignalFunc(meter.ContextCompaction{}, nil)
 	var reads []meter.ContextRead
 
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(16)).Children(func() {
-			meter.ContextCapacityWith(st, meter.ContextCapacityOptions{
-				Compact:        true,
-				CompactionFunc: compaction.Get,
-				Read:           func(r meter.ContextRead) { reads = append(reads, r) },
+			meter.ContextCapacity(st, meter.ContextCapacityOptions{
+				Compact: true,
+				Read:    func(r meter.ContextRead) { reads = append(reads, r) },
 				OnCompact: func() {
-					compaction.Set(meter.ContextCompaction{ID: "c-1", Phase: meter.ContextCompactionRunning})
+					cur := st.Snapshot()
+					cur.Compaction = meter.ContextCompaction{ID: "c-1", Phase: meter.ContextCompactionRunning}
+					st.Update(cur.Ref, cur)
 				},
 			})
 		})
@@ -755,8 +769,8 @@ func TestContextCapacityLevel1ReadIconAndCompactingRingMotion(t *testing.T) {
 		t.Fatal(err)
 	}
 	tt.Frame()
-	if st.Open() || compaction.Peek().Phase != meter.ContextCompactionRunning || !hasPendingWork(tt) {
-		t.Fatalf("compacting waiting animation did not activate: open=%v phase=%v pending=%v", st.Open(), compaction.Peek().Phase, hasPendingWork(tt))
+	if st.Open() || st.Snapshot().Compaction.Phase != meter.ContextCompactionRunning || !hasPendingWork(tt) {
+		t.Fatalf("compacting waiting animation did not activate: open=%v phase=%v pending=%v", st.Open(), st.Snapshot().Compaction.Phase, hasPendingWork(tt))
 	}
 	img1 := tt.Image()
 	tt.Advance(240 * time.Millisecond)
@@ -766,10 +780,10 @@ func TestContextCapacityLevel1ReadIconAndCompactingRingMotion(t *testing.T) {
 	}
 
 	// Complete compaction: drop occupancy 82% -> 24%; ring smoothly retracts and settles cleanly.
-	cur := compaction.Peek()
-	cur.Phase = meter.ContextCompactionDone
-	cur.Released = meter.ContextAmount{Known: true, Amount: 116000, Text: "116k"}
-	compaction.Set(cur)
+	low := st.Snapshot()
+	low.Used = meter.ContextAmount{Known: true, Amount: 48000, Text: "48k"}
+	low.Compaction.Phase = meter.ContextCompactionDone
+	low.Compaction.Released = meter.ContextAmount{Known: true, Amount: 116000, Text: "116k"}
 	if !st.Update(ref, low) {
 		t.Fatal("failed to update snapshot after compaction")
 	}
@@ -807,8 +821,8 @@ func TestCapacityPopoverKeepsTrueOverageReading(t *testing.T) {
 	}
 	st := meter.NewContextCapacityState(v)
 	h := testkit.New(t, func() {
-		meter.ContextCapacityWith(st, meter.ContextCapacityOptions{ReduceMotion: true})
-	}, testkit.WithSize(450, 400), testkit.WithMode(theme.AppearanceLight))
+		meter.ContextCapacity(st, meter.ContextCapacityOptions{})
+	}, testkit.WithSize(450, 400), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	tt.SetLocale("en")
 	tt.Frame()
@@ -830,16 +844,17 @@ func TestCapacityPopoverKeepsTrueOverageReading(t *testing.T) {
 }
 
 func TestCapacityPopoverInvalidReserveLeavesBudgetUnclassified(t *testing.T) {
+	buffer := meter.ContextAmount{Known: true, Amount: 120}
 	v := meter.ContextSnapshot{
 		Used:      meter.ContextAmount{Known: true, Amount: 70},
 		Window:    meter.ContextAmount{Known: true, Amount: 100},
 		Remaining: meter.ContextAmount{Known: true, Amount: 30},
+		Buffer:    &buffer,
 	}
-	buffer := meter.ContextAmount{Known: true, Amount: 120}
 	st := meter.NewContextCapacityState(v)
 	h := testkit.New(t, func() {
-		meter.ContextCapacityWith(st, meter.ContextCapacityOptions{Buffer: &buffer, ReduceMotion: true})
-	}, testkit.WithSize(450, 400), testkit.WithMode(theme.AppearanceLight))
+		meter.ContextCapacity(st, meter.ContextCapacityOptions{})
+	}, testkit.WithSize(450, 400), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	tt.SetLocale("en")
 	tt.Frame()
@@ -857,22 +872,23 @@ func TestCapacityPopoverInvalidReserveLeavesBudgetUnclassified(t *testing.T) {
 }
 
 func TestCapacityPopoverDoesNotPlotReserveOverIndependentEstimate(t *testing.T) {
+	buffer := meter.ContextAmount{Known: true, Amount: 30}
 	v := meter.ContextSnapshot{
 		Used:                 meter.ContextAmount{Known: true, Amount: 20},
 		Window:               meter.ContextAmount{Known: true, Amount: 100},
+		Buffer:               &buffer,
 		CategoriesComparable: true,
 		CategoriesEstimated:  true,
 		Categories: []meter.ContextCategory{{
 			ID: "tools", Name: "Tools", Value: meter.ContextAmount{Known: true, Amount: 90},
 		}},
 	}
-	buffer := meter.ContextAmount{Known: true, Amount: 30}
 	st := meter.NewContextCapacityState(v)
 	h := testkit.New(t, func() {
-		meter.ContextCapacityWith(st, meter.ContextCapacityOptions{
-			Buffer: &buffer, ReserveLabel: "Output reserve", ReduceMotion: true,
+		meter.ContextCapacity(st, meter.ContextCapacityOptions{
+			ReserveLabel: prop.Str("Output reserve"),
 		})
-	}, testkit.WithSize(450, 400), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(450, 400), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	tt.SetLocale("en")
 	tt.Frame()
@@ -905,8 +921,8 @@ func TestCapacityPopoverDoesNotChartNonzeroBreakdownAgainstKnownZero(t *testing.
 	}
 	st := meter.NewContextCapacityState(v)
 	h := testkit.New(t, func() {
-		meter.ContextCapacityWith(st, meter.ContextCapacityOptions{ReduceMotion: true})
-	}, testkit.WithSize(450, 400), testkit.WithMode(theme.AppearanceLight))
+		meter.ContextCapacity(st, meter.ContextCapacityOptions{})
+	}, testkit.WithSize(450, 400), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	tt.SetLocale("en")
 	tt.Frame()
@@ -929,7 +945,7 @@ func TestCapacityPopoverNarrowFooterKeepsWholeAction(t *testing.T) {
 	calls := 0
 	const width = 215
 	h := testkit.New(t, func() {
-		meter.ContextCapacityWith(st, meter.ContextCapacityOptions{
+		meter.ContextCapacity(st, meter.ContextCapacityOptions{
 			Read: func(meter.ContextRead) {}, OnCompact: func() { calls++ },
 		})
 	}, testkit.WithSize(width, 450), testkit.WithMode(theme.AppearanceLight))
@@ -953,23 +969,22 @@ func TestCapacityPopoverNarrowFooterKeepsWholeAction(t *testing.T) {
 }
 
 func TestCapacityPopoverReceiptStaysWithOriginalState(t *testing.T) {
-	v := meter.ContextSnapshot{
-		Used:      meter.ContextAmount{Known: true, Amount: 40},
-		Window:    meter.ContextAmount{Known: true, Amount: 100},
-		Remaining: meter.ContextAmount{Known: true, Amount: 60},
-		Ref:       meter.ContextRef{Session: "first"},
+	v1 := meter.ContextSnapshot{
+		Used:       meter.ContextAmount{Known: true, Amount: 40},
+		Window:     meter.ContextAmount{Known: true, Amount: 100},
+		Remaining:  meter.ContextAmount{Known: true, Amount: 60},
+		Ref:        meter.ContextRef{Session: "first"},
+		Compaction: meter.ContextCompaction{Phase: meter.ContextCompactionFailed, Detail: "First session failed"},
 	}
-	first := meter.NewContextCapacityState(v)
-	v.Ref.Session = "second"
-	second := meter.NewContextCapacityState(v)
+	first := meter.NewContextCapacityState(v1)
+	v2 := v1
+	v2.Ref.Session = "second"
+	v2.Compaction = meter.ContextCompaction{}
+	second := meter.NewContextCapacityState(v2)
 	state := ui.NewSignal(first)
-	comp := ui.NewSignalFunc(meter.ContextCompaction{
-		Phase: meter.ContextCompactionFailed, Detail: "First session failed",
-	}, nil)
 	h := testkit.New(t, func() {
-		meter.ContextCapacityWith(nil, meter.ContextCapacityOptions{
-			StateFunc:      state.Get,
-			CompactionFunc: comp.Get,
+		ui.DynamicOn(state.Get, func(st *meter.ContextCapacityState) {
+			meter.ContextCapacity(st, meter.ContextCapacityOptions{})
 		})
 	}, testkit.WithSize(450, 400), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -996,7 +1011,6 @@ func TestCapacityPopoverReceiptStaysWithOriginalState(t *testing.T) {
 	first.Close()
 	tt.MoveTo(ui.Point{X: 1, Y: 1})
 	state.Set(second)
-	comp.Set(meter.ContextCompaction{})
 	tt.Frame()
 	openDetails()
 	if tt.HasText("First session failed") {

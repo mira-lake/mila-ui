@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui/richtext"
 	"github.com/mira-lake/mila-ui/internal/uikernel/mdroundtrip"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // Mode selects whether MarkdownEditor renders formatted rich text or raw
@@ -59,23 +60,15 @@ func infoFromReport(r mdroundtrip.Report) RoundTripInfo {
 
 // Options configures presentation, layout, syntax styling, and host callbacks
 // for MarkdownEditor. Zero values select documented defaults.
+//
+// Disable the editor by chaining native Element.Disabled on the returned root
+// element or an ancestor container. Reduced motion follows ambient motion
+// preferences (theme.WithReducedMotion / motion.Adopt).
 type Options struct {
-	// Func fields override their static counterparts and follow signal reads.
-	LabelFunc                                                                    func() string
-	PlaceholderFunc                                                              func() string
-	HeightFunc, MaxWidthFunc, BodySizeFunc                                       func() float32
-	ReadOnlyFunc, FramelessFunc, HideToolbarFunc, HideStatusFunc                 func() bool
-	ReduceMotionFunc, CompactModeToggleFunc, HideSaveWhenCleanFunc, AutoSaveFunc func() bool
-	CodeStyleFunc                                                                func() codeblock.CodeStyle
-	ColorModeFunc                                                                func() codeblock.CodeColorMode
-	// Disabled prevents interaction across the editor and its popovers.
-	Disabled     bool
-	DisabledFunc func() bool
-
 	// Label names the active editing surface for assistive technology.
-	Label string
+	Label prop.Text
 	// Placeholder shows inside an empty rich-text canvas.
-	Placeholder string
+	Placeholder prop.Text
 	// Height sets the outer editor height in DIPs. Non-positive values default
 	// to 420 DIPs.
 	Height float32
@@ -87,7 +80,7 @@ type Options struct {
 	BodySize float32
 	// ReadOnly prevents edits in both modes while allowing selection, copy,
 	// link activation, and mode switching.
-	ReadOnly bool
+	ReadOnly prop.Bool
 	// Frameless omits the outer panel fill, border, and corner radius for
 	// embedding directly inside an existing host surface.
 	Frameless bool
@@ -98,12 +91,11 @@ type Options struct {
 	FormattingDefaultOpen bool
 	// HideStatus suppresses the bottom status bar.
 	HideStatus bool
-	// ReduceMotion disables optional control animations, converging with the
-	// system reduced-motion preference.
-	ReduceMotion bool
-	// CodeStyle selects the syntax palette used in ModeSource.
+	// CodeStyle selects the initial syntax palette used in ModeSource.
+	// Call State.SetCodeStyle to switch syntax palettes live.
 	CodeStyle codeblock.CodeStyle
-	// ColorMode pins light or dark syntax styling in ModeSource when non-zero.
+	// ColorMode pins the initial light or dark syntax styling in ModeSource
+	// when non-zero. Call State.SetColorMode to switch color modes live.
 	ColorMode codeblock.CodeColorMode
 	// Leading renders optional host-supplied identity content at the start of
 	// the 36-DIP header row (such as a file icon, name, directory, and dirty dot).
@@ -128,7 +120,7 @@ type Options struct {
 	HideSaveWhenClean bool
 	// AutoSave suppresses the manual Save header button and shows a subtle
 	// auto-save indicator in the status bar instead of an unsaved badge.
-	AutoSave bool
+	AutoSave prop.Bool
 	// OnChange runs after user edits in either ModeRich or ModeSource with the
 	// current serialized Markdown string.
 	OnChange func(markdown string)
@@ -194,6 +186,12 @@ type State struct {
 	generation       uint64
 	formatting       *ui.Signal[bool]
 	formattingInited bool
+	codeStyleVal     codeblock.CodeStyle
+	codeStyleSet     bool
+	codeStyleRev     *ui.Signal[uint64]
+	colorModeVal     codeblock.CodeColorMode
+	colorModeSet     bool
+	colorModeRev     *ui.Signal[uint64]
 	view             *view
 	resumeSlash      bool
 }

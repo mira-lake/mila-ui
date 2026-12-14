@@ -8,22 +8,25 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func TestMotionHostReversesThemeWithoutStartingIdleMotion(t *testing.T) {
+func TestObserveHostDisabledAndThemeWithoutStartingIdleMotion(t *testing.T) {
 	ui.TakeTurn(t)
 	light, dark := theme.Theme(false), theme.Theme(true)
 	scope := ui.NewSignal(light)
 	disabled := ui.NewSignal(false)
-	var probe *motionHost
+	var isDisabled func() bool
+	var tokens ui.Reader[*theme.Tokens]
 	var writes int
 	tt := ui.NewTester(func() {
 		theme.Adopt(ui.NewSignal(theme.AppearanceLight))
 		ui.Themed(scope).Children(func() {
 			root := ui.Box().Style(s.Size(40)).Disabled(disabled)
-			probe = observeMotion(root)
-			ui.Watch(probe.Tokens().Override.Get, func(_, _ *ui.Theme) { writes++ })
+			_, isDisabled = observeHostDisabled(root)
+			tokens = paintutil.ObserveTheme(root)
+			ui.Watch(func() bool { return tokens.Get().Native.Dark }, func(_, _ bool) { writes++ })
 		})
 	}, 200, 100)
 	defer tt.Close()
@@ -33,7 +36,7 @@ func TestMotionHostReversesThemeWithoutStartingIdleMotion(t *testing.T) {
 
 	disabled.Set(true)
 	tt.Frame()
-	if !probe.disabled() || probe.pulse.Peek() != 0 || tt.FrameRequested() {
+	if !isDisabled() || tt.FrameRequested() {
 		t.Fatal("disabling an idle meter scheduled a frame or missed its host state")
 	}
 	disabled.Set(false)
@@ -45,8 +48,8 @@ func TestMotionHostReversesThemeWithoutStartingIdleMotion(t *testing.T) {
 	scope.Set(light)
 	tt.Frame()
 	tt.Frame()
-	if writes != 0 || probe.Tokens().Override.Peek() != nil || probe.pulse.Peek() != 0 {
-		t.Fatalf("theme reversal caused stale writes=%d or motion pulses=%d", writes, probe.pulse.Peek())
+	if writes != 0 || tokens.Peek().Native.Dark {
+		t.Fatalf("theme reversal caused stale writes=%d dark=%v", writes, tokens.Peek().Native.Dark)
 	}
 }
 

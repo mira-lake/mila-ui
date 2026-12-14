@@ -12,6 +12,10 @@ import (
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
 )
 
+func snapConst(v meter.ContextSnapshot) func() meter.ContextSnapshot {
+	return func() meter.ContextSnapshot { return v }
+}
+
 func TestContextWindowPercentBackgroundSharesOccupancyTone(t *testing.T) {
 	for _, opts := range []themeui.AppearanceOptions{
 		{Mode: themeui.AppearanceLight}, {Mode: themeui.AppearanceDark}, {Mode: themeui.AppearanceBlack},
@@ -32,11 +36,12 @@ func TestContextWindowPercentBackgroundSharesOccupancyTone(t *testing.T) {
 			v := meter.ContextSnapshot{Used: meter.ContextAmount{Known: tc.known, Amount: tc.used}, Window: meter.ContextAmount{Known: true, Amount: 100}}
 			// Folding places the unknown percent before the compound amount label,
 			// keeping the dash lookup independent of other unknown readouts.
-			open := ui.NewSignal(tc.known)
+			st := meter.NewContextCapacityState(v)
+			st.SetWindowExpanded(tc.known)
 			want := themeui.Composite(tc.tone.Surface, tok.Surface.Base)
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(360)).Children(func() {
-					meter.ContextWindow(v, meter.ContextWindowOptions{Usage: meter.ContextUsageOptions{Expanded: open}})
+					meter.ContextWindow(st, meter.ContextWindowOptions{})
 				})
 			}, testkit.WithSize(400, 900), testkit.WithAppearanceOptions(opts), testkit.WithHighContrast(opts.HighContrast))
 			bounds, ok := h.Find(tc.text)
@@ -84,7 +89,7 @@ func TestContextPercentBandsAndUnknown(t *testing.T) {
 			var col s.Color
 			h := testkit.New(t, func() {
 				col = ui.Untrack(func() s.Color { return meter.ContextPercentColor(v) })
-				meter.ContextPercent(v)
+				meter.ContextPercent(snapConst(v))
 			}, testkit.WithSize(300, 100), testkit.WithMode(mode))
 			if col != tc.color || !h.HasText(tc.text) {
 				t.Fatalf("wrong reading for %v/%v known%v: color=%v, text=%v", tc.used, tc.window, tc.known, col, h.Texts())
@@ -109,13 +114,13 @@ func TestContextPercentInkAcrossConsumers(t *testing.T) {
 					ui.Column().Style(s.Width(360), s.Padding(12)).Children(func() {
 						switch form {
 						case "number":
-							meter.ContextPercent(v)
+							meter.ContextPercent(snapConst(v))
 						case "basic":
-							meter.ContextUsage(v, nil)
+							meter.ContextUsage(snapConst(v), nil)
 						case "advanced":
-							meter.ContextWindow(v, meter.ContextWindowOptions{})
+							meter.ContextWindow(state, meter.ContextWindowOptions{})
 						case "circle":
-							meter.ContextCapacity(state, nil)
+							meter.ContextCapacity(state, meter.ContextCapacityOptions{})
 						}
 					})
 				}, testkit.WithSize(400, 900), testkit.WithMode(mode))
@@ -140,10 +145,8 @@ func TestContextPercentInkAcrossConsumers(t *testing.T) {
 }
 
 func TestContextPercentHierarchyAndSettling(t *testing.T) {
-	v := ui.NewSignalFunc(windowSnapshot(false), nil)
-	open := ui.NewSignal(true)
-	o := windowOptions(open)
-	h := windowTester(t, v, o)
+	st := newWindowState(false, true)
+	h := windowTester(t, st, meter.ContextWindowOptions{})
 	tt := h.Tester
 	before, ok := tt.Find("67.0%")
 	if !ok {

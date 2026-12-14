@@ -11,17 +11,18 @@ import (
 
 func TestCompactionPulseTracksPaintedPrefixInRTL(t *testing.T) {
 	v := windowSnapshot(false)
-	o := windowOptions(ui.NewSignal(false))
-	o.Compaction = meter.ContextCompaction{
+	v.Compaction = meter.ContextCompaction{
 		Phase:   meter.ContextCompactionRunning,
 		Targets: []meter.ContextCompactionTarget{{CategoryID: "messages", Amount: 10000}},
 	}
+	st := meter.NewContextCapacityState(v)
+	st.SetWindowExpanded(false)
 	scroll := ui.NewScrollState()
 	h := testkit.New(t, func() {
 		ui.ScrollView().Style(s.Size(s.Fill), s.Overflow(s.ScrollBoth)).
 			TrackScroll(scroll).Scrollbars(false).Children(func() {
 			ui.Column().Direction(ui.RightToLeft).Style(s.Width(420), s.NoShrink(true)).Children(func() {
-				meter.ContextWindow(v, o)
+				meter.ContextWindow(st, meter.ContextWindowOptions{})
 			})
 		})
 	}, testkit.WithSize(120, 120))

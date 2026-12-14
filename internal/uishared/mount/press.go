@@ -67,6 +67,14 @@ func GuardPress(btn ui.Element, host *paintutil.HostProbe, generation func() uin
 			}
 		}
 	})
+	observePress(c, btn, func(down bool) {
+		if !g.alive {
+			return
+		}
+		if !down && g.pointer.active && !g.pointer.released {
+			g.pointer.active = false
+		}
+	})
 	btn.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:

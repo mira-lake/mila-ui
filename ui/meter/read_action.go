@@ -5,9 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -19,23 +17,26 @@ func (st *ContextCapacityState) canRead(target ContextRead) bool {
 	}
 	st.mu.Lock()
 	defer st.mu.Unlock()
-	cats := st.snapshot.Categories
+	var snap ContextSnapshot
+	if st.pub != nil {
+		snap = st.pub.snap
+	}
+	cats := snap.Categories
 	return st.core.CanRead(
 		metercore.ContextRead{Ref: toCoreRef(target.Ref), Category: target.Category},
-		st.snapshot.Readable,
+		snap.Readable,
 		len(cats),
 		func(i int) (string, bool) { return cats[i].ID, cats[i].Readable },
 	)
 }
 
 func mountContextCategoryReadButton(
-	c *ui.Context,
 	alive *bool,
-	stateVersioned ui.Reader[mount.Owner[*ContextCapacityState]],
-	expectedOwner *ContextCapacityState,
+	st *ContextCapacityState,
+	mountedRefGen uint64,
 	target ContextRead,
 	labelFn func() string,
-	readCb func() func(ContextRead),
+	read func(ContextRead),
 	tokens ui.Reader[*theme.Tokens],
 	popoverUnavailable func() bool,
 	onReadFocus func(bool),
@@ -67,31 +68,34 @@ func mountContextCategoryReadButton(
 			onReadFocus(in)
 		}
 	})
-	mount.BindOwnerClick(btn, alive, stateVersioned,
-		func(cur *ContextCapacityState) bool {
-			return cur != nil && cur == expectedOwner && cur.canRead(target) && readers.UntrackValue(readCb) != nil
-		},
-		func(cur *ContextCapacityState) {
-			if cur != expectedOwner || !cur.canRead(target) {
-				return
+	bindMeterAction(btn, alive, meterActionOpts{
+		unavailable: popoverUnavailable,
+		token: func() uint64 {
+			if read == nil || st.currentRefGen() != mountedRefGen || !st.canRead(target) {
+				return 0
 			}
-			if fn := readers.UntrackValue(readCb); fn != nil {
-				fn(target)
-			}
+			return mountedRefGen + 1
 		},
-		mount.ClickOptions{Unavailable: popoverUnavailable,
-			Stale: restoreTriggerFocus},
-	)
+		stale: restoreTriggerFocus,
+	}, func() {
+		if read == nil || st.currentRefGen() != mountedRefGen || !st.canRead(target) {
+			if restoreTriggerFocus != nil {
+				restoreTriggerFocus()
+			}
+			return
+		}
+		read(target)
+	})
 	return btn
 }
 
 func mountContextFullReadButton(
 	c *ui.Context,
 	alive *bool,
-	stateVersioned ui.Reader[mount.Owner[*ContextCapacityState]],
-	expectedOwner *ContextCapacityState,
+	st *ContextCapacityState,
+	mountedRefGen uint64,
 	ref ContextRef,
-	readCb func() func(ContextRead),
+	read func(ContextRead),
 	tokens ui.Reader[*theme.Tokens],
 	effectiveDisabled ui.Reader[bool],
 	popoverUnavailable func() bool,
@@ -99,7 +103,6 @@ func mountContextFullReadButton(
 	restoreTriggerFocus func(),
 ) {
 	target := ContextRead{Ref: ref}
-	labelFn := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "capacityRead", nil) }
 
 	btnHovered := ui.NewSignal(false).OwnedWrite()
 	btnFocused := ui.NewSignal(false).OwnedWrite()
@@ -118,7 +121,7 @@ func mountContextFullReadButton(
 		}
 	})
 
-	b := button.IconButton(labelFn, icons.Maximize2(), button.Style{
+	b := button.IconButton(i18n.Live(c, "capacityRead"), icons.Maximize2(), button.Style{
 		Variant: button.Quiet,
 		Size:    button.Small,
 	}).Style(s.Dynamic(func() s.Attr {
@@ -178,24 +181,27 @@ func mountContextFullReadButton(
 		}
 	})
 
-	mount.BindOwnerClick(b, alive, stateVersioned,
-		func(cur *ContextCapacityState) bool {
-			return cur != nil && cur == expectedOwner && cur.canRead(target) && readers.UntrackValue(readCb) != nil
-		},
-		func(cur *ContextCapacityState) {
-			if cur != expectedOwner || !cur.canRead(target) {
-				return
+	bindMeterAction(b, alive, meterActionOpts{
+		unavailable: popoverUnavailable,
+		token: func() uint64 {
+			if read == nil || st.currentRefGen() != mountedRefGen || !st.canRead(target) {
+				return 0
 			}
-			if fn := readers.UntrackValue(readCb); fn != nil {
-				fn(target)
+			return mountedRefGen + 1
+		},
+		stale: restoreTriggerFocus,
+		pressed: func(on bool) {
+			if *alive && btnPressed.Peek() != on {
+				btnPressed.Set(on)
 			}
 		},
-		mount.ClickOptions{Unavailable: popoverUnavailable,
-			Stale: restoreTriggerFocus,
-			Pressed: func(on bool) {
-				if *alive && btnPressed.Peek() != on {
-					btnPressed.Set(on)
-				}
-			}},
-	)
+	}, func() {
+		if read == nil || st.currentRefGen() != mountedRefGen || !st.canRead(target) {
+			if restoreTriggerFocus != nil {
+				restoreTriggerFocus()
+			}
+			return
+		}
+		read(target)
+	})
 }

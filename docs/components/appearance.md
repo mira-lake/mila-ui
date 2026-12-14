@@ -67,9 +67,9 @@ Call `state.ResetDrafts()` on external reset. The panel already does this
 before calling `OnResetAll`. Resetting drafts preserves disclosure and
 scroll state.
 
-To switch profiles, use `ValueFunc` and `StateFunc`. These override the
-corresponding arguments. Return the same reader and state pointers until
-the active profile changes.
+To switch profiles, wrap `ThemePicker` or `SettingsPanel` in `ui.DynamicOn`
+keyed by the active profile identity and pass the matching reader and retained
+state pointers for that profile.
 
 Keep `SettingsValue.Theme.Tint` as the committed tint. Apply `OnTintPreview`
 to the window appearance and store the new tint only in `OnTintCommit`.
