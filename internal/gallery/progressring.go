@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/progressring"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -33,53 +34,54 @@ func (d *progressRingDemo) active(total int) int {
 
 func (d *progressRingDemo) source() string {
 	total, done := d.total.Get(), d.completed.Get()
-	return fmt.Sprintf("progressring.Ring(progressring.Options{\n    Total: %d, Completed: %d, InProgress: %d,\n    Size: progressring.Large, Center: %q,\n    ReduceMotion: %t,\n})", total, done, d.active(total), fmt.Sprint(done), d.reduced.Get())
+	call := fmt.Sprintf("progressring.Ring(%d, %d, progressring.Options{\n    InProgress: func() int { return %d },\n    Size: progressring.Large, Center: prop.Str(%q),\n})", total, done, d.active(total), fmt.Sprint(done))
+	if d.reduced.Get() {
+		return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + call + "\n})"
+	}
+	return call
 }
 
 func renderProgressRingShowcase(d *progressRingDemo) {
 	d.init()
-	ui.Column().Style(style.Align(style.Center), style.Padding(20), style.Gap(28)).Children(func() {
-		ui.Row().Style(style.Wrap(true), style.Gap(28), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-			for _, size := range []float32{progressring.Small, progressring.Medium, progressring.Large, progressring.XLarge} {
-				var center func() string
-				if size >= 22 {
-					center = func() string { return fmt.Sprint(d.completed.Get()) }
-				}
-				ui.Column().Style(style.Width(56), style.Align(style.Center), style.Gap(12)).Children(func() {
-					ui.Box().Style(style.Width(progressring.XLarge), style.Height(progressring.XLarge), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-						progressring.Ring(progressring.Options{
-							TotalFunc:      d.total.Get,
-							CompletedFunc:  d.completed.Get,
-							InProgressFunc: func() int { return d.active(d.total.Get()) },
-							Size:           size, CenterFunc: center,
-							ReduceMotionFunc: d.reduced.Get,
+	galleryWithReduced(d.reduced.Get, func() {
+		ui.Column().Style(style.Align(style.Center), style.Padding(20), style.Gap(28)).Children(func() {
+			ui.Row().Style(style.Wrap(true), style.Gap(28), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				for _, size := range []float32{progressring.Small, progressring.Medium, progressring.Large, progressring.XLarge} {
+					var center func() string
+					if size >= 22 {
+						center = func() string { return fmt.Sprint(d.completed.Get()) }
+					}
+					ui.Column().Style(style.Width(56), style.Align(style.Center), style.Gap(12)).Children(func() {
+						ui.Box().Style(style.Width(progressring.XLarge), style.Height(progressring.XLarge), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+							progressring.Ring(d.total.Get, d.completed.Get, progressring.Options{
+								InProgress: func() int { return d.active(d.total.Get()) },
+								Size:       size,
+								Center:     center,
+							})
 						})
+
+						ui.Textf("%d", int(size)).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+							return style.Of(style.FontSize(tok.Typography.Caption), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
+						}))
 					})
+				}
+			})
+			ui.Row().Style(style.Wrap(true), style.Gap(24), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+				for _, count := range []int{3, 5, 8, 12} {
+					done := ui.NewMemo(func() int { return min(d.completed.Get(), count) })
+					ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
+						progressring.Ring(count, done.Get, progressring.Options{
+							InProgress: func() int { return d.active(count) },
+							Size:       progressring.Large,
+							Center:     func() string { return fmt.Sprint(done.Get()) },
+						}).AccessHidden(true)
 
-					ui.Textf("%d", int(size)).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-						return style.Of(style.FontSize(tok.Typography.Caption), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
-					}))
-				})
-			}
-		})
-		ui.Row().Style(style.Wrap(true), style.Gap(24), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-			for _, count := range []int{3, 5, 8, 12} {
-				done := ui.NewMemo(func() int { return min(d.completed.Get(), count) })
-				ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
-					progressring.Ring(progressring.Options{
-						Total:            count,
-						CompletedFunc:    done.Get,
-						InProgressFunc:   func() int { return d.active(count) },
-						Size:             progressring.Large,
-						CenterFunc:       func() string { return fmt.Sprint(done.Get()) },
-						ReduceMotionFunc: d.reduced.Get,
-					}).AccessHidden(true)
-
-					ui.Textf("%d / %d", done, count).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-						return style.Of(style.FontSize(tok.Typography.Caption), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
-					}))
-				})
-			}
+						ui.Textf("%d / %d", done, count).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+							return style.Of(style.FontSize(tok.Typography.Caption), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
+						}))
+					})
+				}
+			})
 		})
 	})
 }
@@ -119,8 +121,8 @@ func (s *State) progressRingSections() documentDetail {
 							d.completed.Set(3)
 						}
 					})
-					checkbox.Checkbox(d.inProgress, checkbox.Options{Label: galleryText(locale, "progressRingActive")})
-					checkbox.Checkbox(d.reduced, checkbox.Options{Label: galleryText(locale, "progressRingReduced")})
+					checkbox.Checkbox(d.inProgress, checkbox.Options{Label: prop.Str(galleryText(locale, "progressRingActive"))})
+					checkbox.Checkbox(d.reduced, checkbox.Options{Label: prop.Str(galleryText(locale, "progressRingReduced"))})
 				})
 			},
 		}},

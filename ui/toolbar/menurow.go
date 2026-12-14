@@ -231,25 +231,25 @@ func (m *overflowMenu) row(
 			})
 			renderOverflowLabel(readEntry, panelTokens, secondaryMemo, readPrefixWidth)
 			ui.Show(func() bool { return specMemo.Get().ShowFallbackIconBadge }, func() {
-				badge.Badge(func() badge.Options {
+				mountToolbarBadge(func() badge.Item {
 					e := readEntry()
 					if e.IconBadge == nil {
-						return badge.Options{Invisible: true}
+						return badge.Item{Invisible: true}
 					}
-					return compactBadge(*e.IconBadge, isDis.Get(), m.reduced.Get(), nil)
-				})
+					return compactBadge(*e.IconBadge, nil)
+				}, isDis.Get, m.reduced)
 			})
 			ui.Show(hasFilterVal, func() {
 				filterCounter(func() string { return readEntry().filterValue }, isDis.Get, panelTokens)
 			})
 			ui.Show(func() bool { return !hasFilterVal.Get() && specMemo.Get().ShowTrailingBadge }, func() {
-				badge.Badge(func() badge.Options {
+				mountToolbarBadge(func() badge.Item {
 					e := readEntry()
 					if e.Badge == nil {
-						return badge.Options{Invisible: true}
+						return badge.Item{Invisible: true}
 					}
-					return compactBadge(*e.Badge, isDis.Get(), m.reduced.Get(), nil)
-				})
+					return compactBadge(*e.Badge, nil)
+				}, isDis.Get, m.reduced)
 			})
 			ui.Show(func() bool { sp := specMemo.Get(); return sp.ShowToggleCheck || sp.ShowRadioCheck }, func() {
 				ui.Icon(icons.Check()).Style(
@@ -480,19 +480,35 @@ func renderOverflowLeading(
 
 	renderSlot := func() {
 		ui.Show(func() bool { return readEntry().Avatar != nil }, func() {
-			badge.PresenceAvatar(func() badge.PresenceAvatarOptions {
-				e := readEntry()
-				if e.Avatar == nil {
-					return badge.PresenceAvatarOptions{Invisible: true}
+			readAv := func() badge.AvatarItem {
+				if av := readEntry().Avatar; av != nil {
+					return *av
 				}
-				av := *e.Avatar
-				av.Size = 28
-				av.Decorative = true
-				av.Disabled = av.Disabled || isDis.Get()
-				av.ReduceMotion = av.ReduceMotion || reduced.Get()
-				av.CutoutColor = cutoutMemo.Get()
-				return av
-			})
+				return badge.AvatarItem{Invisible: true}
+			}
+			buildAv := func() {
+				mount.Keyed(func() uint8 { return uint8(readAv().Shape) }, func(raw uint8) {
+					badge.PresenceAvatar(func() string { return readAv().Name }, badge.PresenceAvatarOptions{
+						Monogram:    func() string { return readAv().Monogram },
+						Icon:        func() *ui.SVG { return readAv().Icon },
+						Image:       func() *ui.Bitmap { return readAv().Image },
+						Background:  func() s.Color { return readAv().Background },
+						Foreground:  func() s.Color { return readAv().Foreground },
+						Shape:       badge.AvatarShape(raw),
+						Size:        28,
+						Presence:    func() badge.BadgePresence { return readAv().Presence },
+						Invisible:   func() bool { return readAv().Invisible },
+						CutoutColor: cutoutMemo.Get,
+						StatusLabel: func() string { return readAv().StatusLabel },
+						Decorative:  true,
+					}).Disabled(isDis.Get)
+				})
+			}
+			if !readers.IsNil(reduced) {
+				theme.WithReducedMotion(reduced, buildAv).Style(s.NoShrink(true))
+			} else {
+				buildAv()
+			}
 		}, func() {
 			ui.Box().Style(
 				s.Width(theme.IconDefault),
@@ -532,18 +548,18 @@ func renderOverflowLeading(
 	}
 
 	ui.Show(func() bool { return specMemo.Get().OverlayLeadingIconBadge }, func() {
-		badge.BadgeBox(func() badge.Options {
+		mountToolbarBadgeBox(func() badge.Item {
 			e := readEntry()
 			if e.IconBadge == nil {
-				return badge.Options{Invisible: true}
+				return badge.Item{Invisible: true}
 			}
 			co := cutoutMemo.Get()
-			bo := compactBadge(*e.IconBadge, isDis.Get(), reduced.Get(), &co)
+			bo := compactBadge(*e.IconBadge, &co)
 			if e.Avatar != nil && e.Avatar.Shape == badge.AvatarCircle {
 				bo.Overlap = badge.BadgeCircular
 			}
 			return bo
-		}, renderSlot)
+		}, isDis.Get, reduced, renderSlot)
 	}, renderSlot)
 }
 

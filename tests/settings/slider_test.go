@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -42,14 +43,13 @@ func TestSliderEditKeepsSettingsChromeOnCommittedValue(t *testing.T) {
 				OnReset:      func() { value.Set(60) },
 			}, func() {
 				edit.ElasticSlider(value, 20, 100, slider.ElasticSliderOptions{
-					Label:        "Budget",
-					Step:         5,
-					ReduceMotion: true,
-					OnCommit:     func() { saves = append(saves, value.Peek()) },
+					Label:    prop.Str("Budget"),
+					Step:     5,
+					OnCommit: func() { saves = append(saves, value.Peek()) },
 				})
 			})
 		})
-	}, testkit.WithSize(600, 300), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(600, 300), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
 
 	a, ok := h.AccessByRole(ui.RoleSlider, "Budget")

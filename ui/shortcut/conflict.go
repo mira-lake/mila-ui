@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -152,8 +153,8 @@ type pendingConflictUI struct {
 	gen                   uint64
 	value                 *ui.Signal[Chord]
 	lookup                conflictLookup
-	platform              func() Platform
-	suppressRes           func() bool
+	platform              Platform
+	suppressRes           bool
 	onChange              func(ChangeDetail)
 	ownerCtx              *ui.Context
 	ownerCtrl             *recorderController
@@ -246,8 +247,8 @@ func (st *recorderController) recordCandidate(candidate Chord) {
 		gen:         gen,
 		value:       valSig,
 		lookup:      lookup,
-		platform:    st.readPlatform,
-		suppressRes: st.readSuppressReserved,
+		platform:    st.o.Platform,
+		suppressRes: st.o.SuppressReservedWarning,
 		onChange:    st.o.OnChange,
 		ownerCtx:    st.c,
 		ownerCtrl:   st,
@@ -322,7 +323,7 @@ func (s *RecorderState) refreshPendingWith(c *ui.Context, current shortcutcore.C
 	s.applyPendingState(c, gen, res, next)
 }
 
-func (s *RecorderState) confirmPending(c *ui.Context, gen uint64, fallbackOpts RecorderOptions, readPlatform func() Platform, readSuppress func() bool) {
+func (s *RecorderState) confirmPending(c *ui.Context, gen uint64, fallbackOpts RecorderOptions) {
 	pending, ok := s.core.Pending()
 	if !ok || pending.Gen != gen || s.pendingUI == nil || s.pendingUI.gen != gen {
 		return
@@ -334,13 +335,11 @@ func (s *RecorderState) confirmPending(c *ui.Context, gen uint64, fallbackOpts R
 	case shortcutcore.PendingCanceled, shortcutcore.PendingReplaced:
 		s.applyPendingState(c, gen, res, next)
 	case shortcutcore.PendingConfirmRecorded, shortcutcore.PendingConfirmUseAnyway:
-		if readPlatform == nil {
-			readPlatform = pui.platform
+		plat := fallbackOpts.Platform
+		if plat == PlatformAuto {
+			plat = pui.platform
 		}
-		if readSuppress == nil {
-			readSuppress = pui.suppressRes
-		}
-		plat, suppress := recordingOptions(readPlatform, readSuppress)
+		suppress := fallbackOpts.SuppressReservedWarning || pui.suppressRes
 		onChange := fallbackOpts.OnChange
 		if onChange == nil {
 			onChange = pui.onChange
@@ -360,162 +359,140 @@ func (s *RecorderState) confirmPending(c *ui.Context, gen uint64, fallbackOpts R
 
 // ConflictBanner renders the full-width inline confirmation alert when state.HasConflict() is true.
 // Multi-column settings rows can set RecorderOptions.HideConflictBanner and place ConflictBanner
-// as a row-level footer spanning both label and shortcut columns. Pass the recording
-// value, BindingID and Scope. The recorder supplies the current conflict lookup.
-// A nil state renders no banner.
+// as a row-level footer spanning both label and shortcut columns. ConflictBanner consumes
+// BindingID, Scope, Platform, Size, SuppressReservedWarning, and OnChange from o while the
+// owning Recorder supplies the active conflict lookup. A nil state renders no banner.
 func ConflictBanner(value *ui.Signal[Chord], state *RecorderState, o RecorderOptions) ui.Element {
+	host := ui.Box().Style(s.Width(s.Fill), s.MaxWidth(s.Percent(100)), s.MinWidth(0))
+	if state == nil {
+		return host
+	}
+
 	c := ui.Current()
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
-
-	readVal := readers.Live(value, o.ValueFunc)
-	readState := readers.Live(state, o.StateFunc)
-	readID := readers.Live(o.BindingID, o.BindingIDFunc)
-	readScope := readers.Live(o.Scope, o.ScopeFunc)
-	readPlatform := readers.Live(o.Platform, o.PlatformFunc)
-	readSize := readers.Live(o.Size, o.SizeFunc)
-	readOwnDis := readers.Live(o.Disabled, o.DisabledFunc)
-	readSuppress := readers.Live(o.SuppressReservedWarning, o.SuppressReservedWarningFunc)
-	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
-
-	host := ui.Box().Style(s.Width(s.Fill), s.MaxWidth(s.Percent(100)), s.MinWidth(0))
 	alive := true
-
-	pendingOwner := func() (st *RecorderState, match bool) {
-		readers.Untrack(func() {
-			st = readState()
-			match = st != nil && st.hasConflictPeek() && st.ownsPending(readVal(), readID(), readScope())
-		})
-		return st, match
-	}
-	var reconcile func()
-	probe := paintutil.NewHostProbe(false, nil, func(disabled bool) {
-		if disabled && alive && reconcile != nil {
-			reconcile()
-		}
-	})
-	probe.Attach(host)
-	tokReader := probe.Tokens()
-
 	ui.OnCleanup(func() { alive = false })
 
-	reconcile = func() {
-		if !alive {
+	tokReader := paintutil.ObserveTheme(host)
+	effDisabled := observeDisabled(host)
+	disProbe := paintutil.DisabledProbe(host)
+
+	isDisabledNow := func() bool {
+		return paintutil.DisabledNow(host, disProbe)
+	}
+	liveIdentity := func() (id, scope string) {
+		readers.Untrack(func() {
+			id = prop.ReadText(o.BindingID)
+			scope = prop.ReadText(o.Scope)
+		})
+		return id, scope
+	}
+	identityKey := func() string {
+		id, scope := liveIdentity()
+		return id + "\x00" + scope
+	}
+	pendingMatches := func() bool {
+		id, scope := liveIdentity()
+		return state.hasConflictPeek() && state.ownsPending(value, id, scope)
+	}
+
+	reconcile := func() {
+		if !alive || !state.hasConflictPeek() {
 			return
 		}
-		st, matches := pendingOwner()
-		if st == nil || !st.hasConflictPeek() {
+		if isDisabledNow() || effDisabled.Peek() || winHidden.Peek() || !pendingMatches() {
+			state.Cancel()
 			return
 		}
-		if ui.Untrack(readOwnDis) || probe.IsDisabledSync() || winHidden.Peek() || !matches {
-			st.Cancel()
+		if !winActive.Peek() && !state.hasActivePeerWindow(c) {
+			state.Cancel()
 			return
 		}
-		if !winActive.Peek() && !st.hasActivePeerWindow(c) {
-			st.Cancel()
-			return
-		}
-		if st.pendingUI != nil && st.pendingUI.ownerCtx != c {
-			st.refreshPending(c)
+		if state.pendingUI != nil && state.pendingUI.ownerCtx != c {
+			state.refreshPending(c)
 		}
 	}
 
-	type bannerWatchSnap struct {
-		st         *RecorderState
-		rev        uint64
-		valSig     *ui.Signal[Chord]
-		val        Chord
-		id         string
-		scope      string
-		ownDis     bool
-		winHidden  bool
-		winActive  bool
-		hasCurrent bool
-		current    shortcutcore.Conflict
-	}
 	watchInit := false
-	readers.WatchSnapshot(func() bannerWatchSnap {
-		st := readState()
-		var rev uint64
+	var (
+		prevRev                         uint64
+		prevVal                         Chord
+		prevID, prevScope               string
+		prevDis, prevHidden, prevActive bool
+		prevHasConf                     bool
+		prevConf                        shortcutcore.Conflict
+	)
+	ui.Effect(func() {
+		rev := state.ensureRev().Get()
+		var cur Chord
+		if value != nil {
+			cur = value.Get()
+		}
+		id := prop.ReadText(o.BindingID)
+		scope := prop.ReadText(o.Scope)
+		effDis := effDisabled.Get()
+		winHid := winHidden.Get()
+		winAct := winActive.Get()
+
 		var curConf shortcutcore.Conflict
 		var hasConf bool
-		if st != nil {
-			rev = st.ensureRev().Get()
-			if p, ok := st.core.Pending(); ok && st.pendingUI != nil && st.pendingUI.ownerCtx != c {
-				curConf, hasConf = st.pendingUI.lookup.resolve(fromCoreChord(p.Candidate), true)
-			}
+		if p, ok := state.core.Pending(); ok && state.pendingUI != nil && state.pendingUI.ownerCtx != c {
+			curConf, hasConf = state.pendingUI.lookup.resolve(fromCoreChord(p.Candidate), true)
 		}
-		vs := readVal()
-		var cur Chord
-		if vs != nil {
-			cur = vs.Get()
-		}
-		return bannerWatchSnap{
-			st:         st,
-			rev:        rev,
-			valSig:     vs,
-			val:        cur,
-			id:         readID(),
-			scope:      readScope(),
-			ownDis:     readOwnDis(),
-			winHidden:  winHidden.Get(),
-			winActive:  winActive.Get(),
-			hasCurrent: hasConf,
-			current:    curConf,
-		}
-	}, func(next, _ bannerWatchSnap) {
 		if !alive {
 			return
 		}
+		if watchInit &&
+			rev == prevRev &&
+			cur == prevVal &&
+			id == prevID &&
+			scope == prevScope &&
+			effDis == prevDis &&
+			winHid == prevHidden &&
+			winAct == prevActive &&
+			hasConf == prevHasConf &&
+			curConf == prevConf {
+			return
+		}
+		prevRev = rev
+		prevVal = cur
+		prevID = id
+		prevScope = scope
+		prevDis = effDis
+		prevHidden = winHid
+		prevActive = winAct
+		prevHasConf = hasConf
+		prevConf = curConf
+
 		if !watchInit {
 			watchInit = true
-			if next.st != nil && next.st.hasConflictPeek() {
+			if state.hasConflictPeek() {
 				reconcile()
 			}
 			return
 		}
 		reconcile()
-		if next.st != nil && next.st.hasConflictPeek() && next.st.pendingUI != nil && next.st.pendingUI.ownerCtx != c {
-			next.st.refreshPendingWith(c, next.current, next.hasCurrent)
+		if state.hasConflictPeek() && state.pendingUI != nil && state.pendingUI.ownerCtx != c {
+			state.refreshPendingWith(c, curConf, hasConf)
 		}
 	})
 
-	type conflictBannerKey struct {
-		show  bool
-		state *RecorderState
-		value *ui.Signal[Chord]
-		id    string
-		scope string
-	}
-
-	// Mount key includes live state and binding identity so swapping between
-	// two states that both hold pending conflicts remounts the banner cleanly.
 	host.Children(func() {
-		mount.Keyed(func() conflictBannerKey {
-			st := readState()
-			if st == nil || !st.HasConflict() {
-				return conflictBannerKey{}
+		mount.KeyedString(func() string {
+			if !state.HasConflict() {
+				return ""
 			}
-			return conflictBannerKey{
-				show:  true,
-				state: st,
-				value: readVal(),
-				id:    readID(),
-				scope: readScope(),
-			}
-		}, func(k conflictBannerKey) {
-			if !k.show || k.state == nil {
+			return "1\x00" + prop.ReadText(o.BindingID) + "\x00" + prop.ReadText(o.Scope)
+		}, func(k string) {
+			if k == "" {
 				return
 			}
-			renderConflictBanner(c, k.state, o, conflictBannerReaders{
-				tokReader:    tokReader,
-				probe:        probe,
-				readOwnDis:   readOwnDis,
-				readPlatform: readPlatform,
-				readSize:     readSize,
-				readSuppress: readSuppress,
-				reduced:      reduced,
-				matchesLive:  func(st *RecorderState) bool { live, match := pendingOwner(); return match && st == live },
+			renderConflictBanner(c, state, o, conflictBannerEnv{
+				tokReader:     tokReader,
+				isDisabledNow: isDisabledNow,
+				identityKey:   identityKey,
+				matchesLive:   func(st *RecorderState) bool { return st == state && pendingMatches() },
 			})
 		})
 	})
@@ -523,15 +500,11 @@ func ConflictBanner(value *ui.Signal[Chord], state *RecorderState, o RecorderOpt
 	return host
 }
 
-type conflictBannerReaders struct {
-	tokReader    ui.Reader[*theme.Tokens]
-	probe        *paintutil.HostProbe
-	readOwnDis   func() bool
-	readPlatform func() Platform
-	readSize     func() theme.ControlSize
-	readSuppress func() bool
-	reduced      ui.Reader[bool]
-	matchesLive  func(*RecorderState) bool
+type conflictBannerEnv struct {
+	tokReader     ui.Reader[*theme.Tokens]
+	isDisabledNow func() bool
+	identityKey   func() string
+	matchesLive   func(*RecorderState) bool
 }
 
 type pendingSnap struct {
@@ -539,7 +512,7 @@ type pendingSnap struct {
 	ok      bool
 }
 
-func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions, r conflictBannerReaders) {
+func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions, env conflictBannerEnv) {
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
@@ -582,6 +555,11 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 		})
 	})
 
+	padY, padX := float32(8), float32(12)
+	if o.Size == button.Small {
+		padY, padX = 6, 10
+	}
+
 	banner = ui.Row().
 		Style(
 			s.Width(s.Fill),
@@ -592,19 +570,10 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 			s.Justify(s.SpaceBetween),
 			s.Gap(8),
 			s.BorderWidth(theme.BorderWidthBase),
-			s.Dynamic(func() s.Attr {
-				tok := r.tokReader.Get()
-				padY, padX := float32(8), float32(12)
-				if r.readSize() == button.Small {
-					padY, padX = 6, 10
-				}
-				return s.Of(
-					s.Padding(padY, padX),
-					s.Radius(tok.Radius.Control),
-					s.Background(tok.Status.Warning.Surface),
-					s.BorderColor(tok.Status.Warning.Border),
-				)
-			}),
+			s.Padding(padY, padX),
+			paintutil.ControlRadius(env.tokReader),
+			s.Background(func() s.Color { return env.tokReader.Get().Status.Warning.Surface }),
+			s.BorderColor(func() s.Color { return env.tokReader.Get().Status.Warning.Border }),
 		).
 		Role(ui.RoleAlert)
 
@@ -638,7 +607,7 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 		if ev.Mods != 0 || ev.Key != ui.KeyEscape {
 			return false
 		}
-		if !state.hasConflictPeek() || (r.matchesLive != nil && !r.matchesLive(state)) {
+		if !state.hasConflictPeek() || (env.matchesLive != nil && !env.matchesLive(state)) {
 			return false
 		}
 		if !ev.Repeat {
@@ -655,19 +624,19 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 		if releaseBlocked != nil && releaseBlocked() {
 			return false
 		}
-		if r.matchesLive != nil && !r.matchesLive(state) {
+		if env.matchesLive != nil && !env.matchesLive(state) {
 			return false
 		}
 		if !state.hasPendingGen(gen) || (guard != nil && !guard()) {
 			return false
 		}
-		if ui.Untrack(r.readOwnDis) || r.probe.IsDisabledSync() || winHidden.Peek() || (!winActive.Peek() && !state.hasActivePeerWindow(c)) {
+		if (env.isDisabledNow != nil && env.isDisabledNow()) || winHidden.Peek() || (!winActive.Peek() && !state.hasActivePeerWindow(c)) {
 			state.Cancel()
 			return false
 		}
 		if pui := state.pendingUI; pui != nil && pui.ownerCtrl != nil {
 			owner := pui.ownerCtrl
-			if !owner.alive || !owner.bindingMatchesLive() {
+			if !owner.alive || !owner.identityMatchesLive() {
 				state.Cancel()
 				return false
 			}
@@ -687,6 +656,8 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 		return []string{"shortcut-conflict-actions-" + strconv.FormatUint(snap.pending.Gen, 10)}
 	}
 
+	warningTextColor := func() s.Color { return env.tokReader.Get().Status.Warning.Text }
+
 	banner.Children(func() {
 		ui.Column().Style(s.Grow(1), s.MinWidth(180), s.MaxWidth(s.Percent(100)), s.Gap(4)).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(6)).Children(func() {
@@ -694,10 +665,7 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 					s.Width(theme.IconSmall),
 					s.Height(theme.IconSmall),
 					s.NoShrink(true),
-					s.Dynamic(func() s.Attr {
-						tok := r.tokReader.Get()
-						return s.TextColor(tok.Status.Warning.Text)
-					}),
+					s.TextColor(warningTextColor),
 				).AccessHidden(true)
 				mountKeyCaps(func() Chord {
 					snap := pendingMemo.Get()
@@ -706,9 +674,9 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 					}
 					return fromCoreChord(snap.pending.Candidate)
 				}, KeysOptions{
-					PlatformFunc: r.readPlatform,
-					Size:         CapSmall,
-				}, false, r.tokReader)
+					Platform: o.Platform,
+					Size:     CapSmall,
+				}, false, env.tokReader)
 			})
 			ui.Text(func() string {
 				snap := pendingMemo.Get()
@@ -719,17 +687,12 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 			}).Style(
 				s.Width(s.Fill),
 				s.MinWidth(0),
-				s.Dynamic(func() s.Attr {
-					tok := r.tokReader.Get()
-					return s.Of(
-						s.FontSize(tok.Typography.Caption),
-						s.TextColor(tok.Status.Warning.Text),
-					)
-				}),
+				paintutil.CaptionSize(env.tokReader),
+				s.TextColor(warningTextColor),
 			)
 		})
 
-		ui.For(genList, func(k string) string { return k }, func(string) {
+		mount.ForStrings(genList, func(string) {
 			gen := pendingMemo.Peek().pending.Gen
 			hadBannerFocus := banner.Valid() && ui.Untrack(banner.FocusWithin)
 			if !hadBannerFocus && mountedPUI != nil && mountedPUI.hadFocusBeforeReplace {
@@ -747,10 +710,10 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 						Size:    button.Small,
 					},
 				}).Key("use-anyway")
-				useBlocked := mount.GuardSelfRelease(useBtn, r.probe)
+				useBlocked := bindActionGuard(useBtn, env.isDisabledNow, env.identityKey)
 				useBtn.OnClick(func() {
 					if canActFor(gen, useBlocked) {
-						state.confirmPending(c, gen, o, r.readPlatform, r.readSuppress)
+						state.confirmPending(c, gen, o)
 					}
 				})
 
@@ -762,7 +725,7 @@ func renderConflictBanner(c *ui.Context, state *RecorderState, o RecorderOptions
 						Size:    button.Small,
 					},
 				}).Key("cancel-conflict")
-				keepBlocked := mount.GuardSelfRelease(keepBtn, r.probe)
+				keepBlocked := bindActionGuard(keepBtn, env.isDisabledNow, env.identityKey)
 				keepBtn.OnClick(func() {
 					if canActFor(gen, keepBlocked) {
 						pui := state.pendingUI
@@ -838,33 +801,34 @@ func activeConflictsText(c *ui.Context, current Chord, bindingID, scope string, 
 
 func renderActiveConflictBadge(
 	tokReader ui.Reader[*theme.Tokens],
-	readSmall func() bool,
+	small bool,
 	readMsg func() string,
 ) ui.Element {
 	hoveredSig := ui.NewSignal(false).OwnedWrite()
+	sz := float32(22)
+	iconSize := float32(13)
+	if small {
+		sz = 20
+		iconSize = 12
+	}
 	badge := ui.Row().Key("active-conflict").
 		Style(
 			s.NoShrink(true),
+			s.Width(sz),
+			s.Height(sz),
 			s.Align(s.Center),
 			s.Justify(s.Center),
 			s.BorderWidth(theme.BorderWidthBase),
 			s.Dynamic(func() s.Attr {
 				tok := tokReader.Get()
-				sz := float32(22)
-				if readSmall() {
-					sz = 20
-				}
 				bg := tok.Surface.Inset
-				border := tok.ControlInsetBorder()
 				if hoveredSig.Get() {
 					bg = tok.Surface.Hover
 				}
 				return s.Of(
-					s.Width(sz),
-					s.Height(sz),
 					s.Radius(tok.Radius.Small),
 					s.Background(bg),
-					s.BorderColor(border),
+					s.BorderColor(tok.ControlInsetBorder()),
 				)
 			}),
 		).
@@ -876,21 +840,14 @@ func renderActiveConflictBadge(
 	badge.Children(func() {
 		ui.Icon(icons.TriangleAlert()).Style(
 			s.NoShrink(true),
-			s.Dynamic(func() s.Attr {
+			s.Width(iconSize),
+			s.Height(iconSize),
+			s.TextColor(func() s.Color {
 				tok := tokReader.Get()
-				iconSize := float32(13)
-				if readSmall() {
-					iconSize = 12
-				}
-				ink := tok.Text.Muted
 				if hoveredSig.Get() {
-					ink = tok.Text.Secondary
+					return tok.Text.Secondary
 				}
-				return s.Of(
-					s.Width(iconSize),
-					s.Height(iconSize),
-					s.TextColor(ink),
-				)
+				return tok.Text.Muted
 			}),
 		).AccessHidden(true)
 	})

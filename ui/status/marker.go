@@ -174,10 +174,8 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 				})
 			case markerRunning:
 				spinner.Spinner(spinner.Options{
-					Size:             spinner.Small,
-					ColorFunc:        func() s.Color { return tokens.Get().Text.Primary },
-					ReduceMotion:     o.ReduceMotion,
-					ReduceMotionFunc: o.ReduceMotionFunc,
+					Size:  spinner.Small,
+					Color: func() s.Color { return tokens.Get().Text.Primary },
 				}).AccessHidden(true)
 			case markerRunningStatic:
 				ui.Icon(StatusRunning.Glyph()).Style(s.Size(12, 12), paintutil.PrimaryText(tokens)).AccessHidden(true)

@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 )
 
@@ -26,10 +27,20 @@ var animatedReasoningExamples = []reasoningExample{
 }
 
 func (ex reasoningExample) build(selected *ui.Signal[string], levels []slider.ReasoningLevel, disabled bool) ui.Element {
+	var el ui.Element
 	if ex.basic {
-		return slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{Label: "Effort", Disabled: disabled})
+		el = slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{Label: prop.Str("Effort")})
+	} else {
+		speed := ex.speed
+		el = slider.ReasoningSlider(selected, levels, slider.ReasoningSliderOptions{
+			Label: prop.Str("Effort"),
+			Speed: func() slider.ReasoningSpeed { return speed },
+		})
 	}
-	return slider.ReasoningSlider(selected, levels, slider.ReasoningSliderOptions{Label: "Effort", Speed: ex.speed, Disabled: disabled})
+	if disabled {
+		el.Disabled(true)
+	}
+	return el
 }
 
 func TestReasoningMotionAvailability(t *testing.T) {
@@ -81,8 +92,16 @@ func TestReasoningMotionAvailability(t *testing.T) {
 				r := sliderAccess(t, h, ui.RoleSlider, "Effort").Bounds
 				running := captureTrackSample(h, r)
 				pause(true)
+				if cause == "late disabled track" {
+					// Track motion and timers stop on frame 1; sibling stop labels
+					// mirror caller-chained track.Disabled(...) on the next settle frame.
+					if h.Animating() || h.Timers() > 0 {
+						t.Fatalf("paused track kept animating or timers (animating=%v timers=%d)", h.Animating(), h.Timers())
+					}
+					h.Frame()
+				}
 				if framePending(h) {
-					t.Fatal("paused track kept requesting frames")
+					t.Fatalf("paused track kept requesting frames (animating=%v frameRequested=%v timers=%d)", h.Animating(), h.FrameRequested(), h.Timers())
 				}
 				if cause == "inactive" && !ex.basic {
 					if !bytes.Equal(running, captureTrackSample(h, r)) {

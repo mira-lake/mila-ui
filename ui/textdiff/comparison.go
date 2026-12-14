@@ -3,7 +3,6 @@ package textdiff
 import (
 	"fmt"
 	"slices"
-	"strings"
 
 	"github.com/mira-lake/mila-ui/internal/uikernel/textdiffcore"
 )
@@ -46,7 +45,7 @@ type Segment struct {
 type Comparison struct {
 	original, replacement string
 	segments              []Segment
-	wsText                []string
+	coreSegs              []textdiffcore.Segment
 	coarse                bool
 }
 
@@ -71,77 +70,13 @@ func Compare(original, replacement string, granularity Granularity) (*Comparison
 			raw = refined.Segments
 			c.coarse = r.Coarse || refined.Coarse
 		}
+		c.coreSegs = raw
 		c.segments = make([]Segment, len(raw))
 		for i, s := range raw {
 			c.segments[i] = Segment{Kind: Kind(s.Kind), Text: s.Text, OldStart: s.OldStart, OldEnd: s.OldEnd, NewStart: s.NewStart, NewEnd: s.NewEnd}
 		}
-		c.initWhitespaceDisplay()
 	}
 	return c, nil
-}
-
-func (c *Comparison) initWhitespaceDisplay() {
-	for i, s := range c.segments {
-		if s.Kind == Unchanged || !isWhitespaceOnly(s.Text) {
-			continue
-		}
-		if c.wsText == nil {
-			c.wsText = make([]string, len(c.segments))
-		}
-		c.wsText[i] = formatWhitespaceMarkers(s.Text, s.Kind)
-	}
-}
-
-func (c *Comparison) whitespaceDisplay(i int) string {
-	if c != nil && i >= 0 && i < len(c.wsText) && c.wsText[i] != "" {
-		return c.wsText[i]
-	}
-	if c != nil && i >= 0 && i < len(c.segments) {
-		return formatWhitespaceMarkers(c.segments[i].Text, c.segments[i].Kind)
-	}
-	return ""
-}
-
-// formatWhitespaceMarkers turns pure ASCII whitespace/line-break runs into
-// visible symbols (· space, → tab, ⏎ line break). Inserted line breaks retain
-// a real trailing LF so subsequent text wraps to the next line.
-func formatWhitespaceMarkers(text string, kind Kind) string {
-	var b strings.Builder
-	b.Grow(len(text) * 4)
-	for i := 0; i < len(text); {
-		switch text[i] {
-		case ' ':
-			b.WriteRune('·')
-			i++
-		case '\t':
-			b.WriteRune('→')
-			i++
-		case '\r':
-			if i+1 < len(text) && text[i+1] == '\n' {
-				i += 2
-			} else {
-				i++
-			}
-			b.WriteRune('⏎')
-			if kind == Inserted {
-				b.WriteByte('\n')
-			}
-		case '\n':
-			i++
-			b.WriteRune('⏎')
-			if kind == Inserted {
-				b.WriteByte('\n')
-			}
-		default:
-			b.WriteByte(text[i])
-			i++
-		}
-	}
-	return b.String()
-}
-
-func isWhitespaceOnly(s string) bool {
-	return strings.Trim(s, " \t\r\n") == ""
 }
 
 // Original returns the original input verbatim, including whitespace.

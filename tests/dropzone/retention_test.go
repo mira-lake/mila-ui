@@ -117,8 +117,8 @@ func TestRowTurnoverKeepsWindowHandlesBounded(t *testing.T) {
 	setRow := func(id string) { state.Replace([]dropzone.Item{{ID: id, Name: id, Data: []byte{1}}}) }
 	setRow("Initial row")
 	tt := testkit.New(t, func() {
-		dropzone.View(state, dropzone.Options{ReduceMotion: true})
-	}, testkit.WithSize(640, 480))
+		dropzone.View(state, dropzone.Options{})
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	tt.Frame()
 	// Warm up one replacement cycle, then verify repeated replacements stay bounded
 	// in binding work and never accumulate stale row bindings across turnover.

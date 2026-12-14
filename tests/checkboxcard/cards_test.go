@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/checkboxcard"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -45,15 +46,14 @@ func TestIndependentNativeInputCallbacksAndKeyboard(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			checkboxcard.CheckboxCards(items, checkboxcard.Options{
-				Label:        "Channels",
-				DisabledFunc: disabled.Get,
+				Label: prop.Str("Channels"),
 				OnChange: func(id string, v bool) {
 					changes = append(changes, id)
 					if (id == "a" && v != a.Peek()) || (id == "b" && v != b.Peek()) {
 						t.Fatal("callback before binding")
 					}
 				},
-			})
+			}).Disabled(disabled)
 			ui.Button("After")
 		})
 	}, testkit.WithSize(720, 400))
@@ -131,7 +131,7 @@ func TestCheckboxCardAncestorDisableBetweenPressAndReleaseBlocksEdit(t *testing.
 			checkboxcard.CheckboxCards([]checkboxcard.Option{
 				{ID: "a", Label: "Alpha", Checked: checked},
 			}, checkboxcard.Options{
-				Label:    "Channels",
+				Label:    prop.Str("Channels"),
 				OnChange: func(string, bool) { changes++ },
 			})
 		})
@@ -262,9 +262,8 @@ func TestAvailabilityChangeBeforeKeyboardInput(t *testing.T) {
 					checkboxcard.CheckboxCards([]checkboxcard.Option{
 						{ID: "a", Label: "Alpha", Checked: checked},
 					}, checkboxcard.Options{
-						DisabledFunc: disabled.Get,
-						OnChange:     func(string, bool) { changes++ },
-					})
+						OnChange: func(string, bool) { changes++ },
+					}).Disabled(disabled)
 				} else {
 					checkboxcard.CheckboxCards(func() []checkboxcard.Option {
 						return []checkboxcard.Option{
@@ -325,10 +324,12 @@ func TestInPlaceTransitionInterruptionReductionAndRest(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Hidden(hidden.Get).Children(func() {
 			ui.Show(mounted, func() {
-				checkboxcard.CheckboxCards([]checkboxcard.Option{
-					{ID: "a", Label: "Alpha", Checked: a},
-					{ID: "b", Label: "Beta", Checked: b},
-				}, checkboxcard.Options{ReduceMotionFunc: reduced.Get})
+				theme.WithReducedMotion(reduced, func() {
+					checkboxcard.CheckboxCards([]checkboxcard.Option{
+						{ID: "a", Label: "Alpha", Checked: a},
+						{ID: "b", Label: "Beta", Checked: b},
+					}, checkboxcard.Options{})
+				})
 			})
 		})
 	}, testkit.WithSize(600, 250), testkit.WithMode(theme.AppearanceLight))
@@ -424,9 +425,9 @@ func TestCheckboxCardSelectionColors(t *testing.T) {
 					checkboxcard.CheckboxCards([]checkboxcard.Option{
 						{ID: "alpha", Label: "Alpha", Checked: checked},
 						{ID: "beta", Label: "Beta", Checked: other},
-					}, checkboxcard.Options{ReduceMotion: true})
+					}, checkboxcard.Options{})
 				})
-			}, testkit.WithSize(440, 160), testkit.WithAppearanceOptions(o))
+			}, testkit.WithSize(440, 160), testkit.WithAppearanceOptions(o), testkit.WithReduceMotion(true))
 
 			tok := h.Tokens().Peek()
 			r := access(t, h, "Alpha").Bounds
@@ -466,9 +467,9 @@ func TestCheckboxCardsRejectsNonFiniteMinCardWidth(t *testing.T) {
 				checkboxcard.CheckboxCards([]checkboxcard.Option{
 					{ID: "a", Label: "Alpha", Description: "First option", Checked: a},
 					{ID: "b", Label: "Beta", Description: "Second option", Checked: b},
-				}, checkboxcard.Options{Label: "Channels", MinCardWidth: minWidth, ReduceMotion: true})
+				}, checkboxcard.Options{Label: prop.Str("Channels"), MinCardWidth: minWidth})
 			})
-		}, testkit.WithSize(460, 260), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(460, 260), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		return access(t, h, "Alpha").Bounds, access(t, h, "Beta").Bounds
 	}
 	wantA, wantB := measure(0)
@@ -506,9 +507,9 @@ func TestCheckboxCardDisabledTitleOutranksSupportAndMeta(t *testing.T) {
 					checkboxcard.CheckboxCards([]checkboxcard.Option{
 						{ID: "enabled", Label: "Desktop alerts", Description: "Immediate notifications", Meta: "Instant", Checked: enabledChecked},
 						{ID: "disabled", Label: "Mobile push", Description: "Deliver reminders away", Meta: "When away", Checked: disabledChecked, DisabledReason: "Bind mobile device"},
-					}, checkboxcard.Options{Layout: checkboxcard.List, ReduceMotion: true})
+					}, checkboxcard.Options{Layout: checkboxcard.List})
 				})
-			}, testkit.WithSize(560, 260), testkit.WithAppearanceOptions(o))
+			}, testkit.WithSize(560, 260), testkit.WithAppearanceOptions(o), testkit.WithReduceMotion(true))
 
 			tok := h.Tokens().Peek()
 			enabledCard := access(t, h, "Desktop alerts").Bounds
@@ -541,52 +542,49 @@ func TestCheckboxCardDisabledTitleOutranksSupportAndMeta(t *testing.T) {
 	}
 }
 
-func TestCheckboxCardsFuncOverridesStaticDisabledAndReduceMotion(t *testing.T) {
-	disFn := ui.NewSignal(false)
-	redFn := ui.NewSignal(false)
+func TestCheckboxCardsDisabledContractAndScopedMotion(t *testing.T) {
 	checked := ui.NewSignal(false)
-	changes := 0
-
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(360), s.Padding(16)).Children(func() {
-			checkboxcard.CheckboxCards([]checkboxcard.Option{
+	fires := 0
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			return checkboxcard.CheckboxCards([]checkboxcard.Option{
 				{ID: "alpha", Label: "Alpha", Checked: checked},
 			}, checkboxcard.Options{
-				Label:            "Modes",
-				Disabled:         true,
-				DisabledFunc:     disFn.Get,
-				ReduceMotion:     true,
-				ReduceMotionFunc: redFn.Get,
-				OnChange:         func(string, bool) { changes++ },
+				Label:    prop.Str("Modes"),
+				OnChange: func(string, bool) { fires++ },
+			})
+		},
+		Trigger: func(h *testkit.Harness) { click(t, h, "Alpha") },
+		Fires:   func() int { return fires },
+	})
+
+	redFn := ui.NewSignal(false)
+	checked2 := ui.NewSignal(false)
+	changes := 0
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(360), s.Padding(16)).Children(func() {
+			theme.WithReducedMotion(redFn, func() {
+				checkboxcard.CheckboxCards([]checkboxcard.Option{
+					{ID: "alpha", Label: "Alpha", Checked: checked2},
+				}, checkboxcard.Options{
+					Label:    prop.Str("Modes"),
+					OnChange: func(string, bool) { changes++ },
+				})
 			})
 		})
 	}, testkit.WithSize(400, 180))
 
-	a := access(t, h, "Alpha")
-	if a.Disabled || !a.Focusable {
-		t.Fatalf("Alpha disabled despite DisabledFunc=false: %+v", a)
-	}
 	click(t, h, "Alpha")
-	if !checked.Peek() || changes != 1 {
-		t.Fatalf("Alpha did not toggle: checked=%v changes=%d", checked.Peek(), changes)
-	}
-	if !h.FrameRequested() {
-		t.Fatal("Alpha did not animate when ReduceMotionFunc=false overrode ReduceMotion:true")
+	if !checked2.Peek() || changes != 1 || !h.FrameRequested() {
+		t.Fatalf("Alpha did not animate with scoped reduced motion off: checked=%v changes=%d pending=%v", checked2.Peek(), changes, h.FrameRequested())
 	}
 	h.Advance(300 * time.Millisecond)
 
-	disFn.Set(true)
-	h.Frame()
-	if !access(t, h, "Alpha").Disabled {
-		t.Fatal("Alpha did not disable when DisabledFunc flipped true")
-	}
-
-	disFn.Set(false)
 	redFn.Set(true)
 	h.Frame()
 	click(t, h, "Alpha")
-	if checked.Peek() || changes != 2 || h.FrameRequested() {
-		t.Fatalf("Alpha with ReduceMotionFunc=true: checked=%v changes=%d pending=%v", checked.Peek(), changes, h.FrameRequested())
+	if checked2.Peek() || changes != 2 || h.FrameRequested() {
+		t.Fatalf("Alpha with scoped reduced motion on: checked=%v changes=%d pending=%v", checked2.Peek(), changes, h.FrameRequested())
 	}
 }
 
@@ -615,7 +613,7 @@ func TestCheckboxCardsReadOnlyBoolReadersAreDisabledAndNonTabbable(t *testing.T)
 				{ID: "nil", Label: "Nil Card", Checked: typedNil},
 				{ID: "rw", Label: "Writable Card", Checked: writable},
 			}, checkboxcard.Options{
-				Label:    "Cards",
+				Label:    prop.Str("Cards"),
 				Layout:   checkboxcard.List,
 				OnChange: func(string, bool) { changes++ },
 			})
@@ -673,7 +671,7 @@ func TestCheckboxCardsOffElementAbortedReleaseDoesNotBlockNextSpace(t *testing.T
 			checkboxcard.CheckboxCards([]checkboxcard.Option{
 				{ID: "card", Label: "Sync", Checked: checked},
 			}, checkboxcard.Options{
-				Label:    "Prefs",
+				Label:    prop.Str("Prefs"),
 				Layout:   checkboxcard.List,
 				OnChange: func(string, bool) { changes++ },
 			})

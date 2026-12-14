@@ -207,7 +207,9 @@ func (m *monitor) rowActions(row ui.Element, hover ui.Reader[bool], pop bool, ta
 }
 
 func (m *monitor) spinner() {
-	spinner.Spinner(spinner.Options{Size: spinner.XSmall, ReduceMotionFunc: m.reduced.Get, ColorFunc: theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Info.Mark })}).AccessHidden(true)
+	theme.WithReducedMotion(m.reduced, func() {
+		spinner.Spinner(spinner.Options{Size: spinner.XSmall, Color: theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Info.Mark })}).AccessHidden(true)
+	})
 }
 
 func (m *monitor) mark(status TaskStatus) {

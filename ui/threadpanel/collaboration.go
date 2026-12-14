@@ -243,19 +243,20 @@ func renderCollabHeader(state *CollaborationState, prefs *CollaborationPrefs, ac
 	state.filterSel = prefs.EffectiveFilter()
 	ui.Row().Key("header").Style(s.Width(s.Fill), s.MinWidth(0), s.Height(collabHeaderHeight), s.NoShrink(true), s.Padding(0, theme.SpaceTight), s.Align(s.Center), s.Gap(theme.SpaceMicro), s.BorderColor(seamColor(tok)), s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).
 		Children(func() {
-			segmented.Segmented(ui.NewSignal(state.filterSel), options, segmented.Options{
-				Label:        filterLabel,
-				Size:         button.Compact,
-				ReduceMotion: reduced,
-				OnChange: func(id string) {
-					defer state.Refresh()
-					next := normalizeCollabFilter(CollabFilter(id))
-					if prefs.EffectiveFilter() != next {
-						prefs.Filter = next
-						notifyCollabPrefsChange(o.OnPrefsChange, prefs)
-					}
-				},
-			}).Key("filter").Style(s.AlignSelf(s.Center)).Style(s.NoShrink(true))
+			withPanelReduced(reduced, func() {
+				segmented.Segmented(ui.NewSignal(state.filterSel), options, segmented.Options{
+					Label: prop.Str(filterLabel),
+					Size:  button.Compact,
+					OnChange: func(id string) {
+						defer state.Refresh()
+						next := normalizeCollabFilter(CollabFilter(id))
+						if prefs.EffectiveFilter() != next {
+							prefs.Filter = next
+							notifyCollabPrefsChange(o.OnPrefsChange, prefs)
+						}
+					},
+				}).Key("filter").Style(s.AlignSelf(s.Center)).Style(s.NoShrink(true))
+			}, s.AlignSelf(s.Center), s.NoShrink(true))
 
 			ui.Box().Key("spacer").Style(s.Grow(1), s.MinWidth(0))
 
@@ -1079,11 +1080,12 @@ func collabFallbackIcon(rel CollabRelation, runtime status.SessionRuntimeKind) *
 
 func renderCollabMicroPill(key, text, tooltip string, tabular bool, tone theme.Tone, tok theme.Tokens) {
 	opts := tag.Options{
-		Tone: tag.TagNeutral,
+		Tone: func() tag.Tone { return tag.TagNeutral },
 		Size: tag.TagMicro,
 	}
 	if tone != tok.Status.Neutral && tone.Mark.A != 0 {
-		opts.Color = tone.Mark
+		mark := tone.Mark
+		opts.Color = func() s.Color { return mark }
 	}
 	pill := tag.Tag(text, opts).Key(key).Style(s.MinHeight(collabMicroPillHeight)).Style(s.Padding(0, theme.SpaceMicro)).Style(s.Radius(tok.Radius.Control))
 	if tabular {

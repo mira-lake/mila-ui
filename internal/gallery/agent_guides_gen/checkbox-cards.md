@@ -16,8 +16,8 @@ Structured multi-select card group using native checkbox semantics with icons, d
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/checkboxcard`.
-- `checkboxcard.CheckboxCards(options, o) ui.Element` takes `ui.ListValue[checkboxcard.Option]` and `checkboxcard.Options`. A static slice is shallow-copied at mount. For a live list, pass `func() []checkboxcard.Option` or a `*ui.Signal`, `*ui.Memo` or `*ui.Async` of that slice. `checkboxcard.Layout` supports `checkboxcard.Grid` and `checkboxcard.List`.
-- Static vs reactive options: `Options` pairs `Label`, `Disabled`, and `ReduceMotion` with reactive `*Func` counterparts (`LabelFunc`, `DisabledFunc`, `ReduceMotionFunc`).
+- `checkboxcard.CheckboxCards(options, o) ui.Element` takes `ui.ListValue[checkboxcard.Option]` and `checkboxcard.Options` (`Label prop.Text`, `Layout`, `MinCardWidth`, `OnChange`). A static slice is shallow-copied at mount; for a live list, pass `func() []checkboxcard.Option`, `*ui.Signal`, or `*ui.Memo` of that slice. `checkboxcard.Layout` supports `checkboxcard.Grid` and `checkboxcard.List`.
+- Disable the whole group via native `.Disabled(...)` on the returned element, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Forms: `CheckboxCards-01..03` (icon cards grid, metadata cards, full-width list cards).
 
 ## State, Identity & Host Ownership
@@ -28,7 +28,7 @@ Structured multi-select card group using native checkbox semantics with icons, d
 
 ## Key Contracts & Pitfalls
 
-- Setting `Option.Disabled: true` or a nonempty `Option.DisabledReason` disables that card while keeping the reason text visible; `Options.Disabled` / `DisabledFunc` gates the whole group without altering values.
+- Setting `Option.Disabled: true` or a nonempty `Option.DisabledReason` disables that card while keeping the reason text visible; chaining `.Disabled(...)` on the returned element (or an ancestor) gates the whole group without altering values.
 - Every enabled card is an independent Tab stop (`ui.CheckboxBase`); clicking anywhere on the card or pressing `Space` toggles only that card's signal.
 - Observe `Options.OnChange` (`func(id string, checked bool)`) rather than events on the returned layout element; `OnChange` fires once per user edit with the original `Option.ID` and never during render or external updates.
 - `Options.MinCardWidth` defaults to 160 DIP in `checkboxcard.Grid` and collapses automatically to one column inside narrow parents.

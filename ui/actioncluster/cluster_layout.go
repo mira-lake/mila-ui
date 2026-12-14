@@ -29,25 +29,28 @@ type clusterLayoutSnap struct {
 }
 
 type clusterLayout struct {
-	bounds *ui.Signal[ui.Rect]
+	anchor *clusterAnchor
 	items  *ui.Memo[*preparedItems]
 	snap   *ui.Memo[*clusterLayoutSnap]
 }
 
-func newClusterLayout(ctrl *clusterControl, size func() Size, o Options) *clusterLayout {
+func newClusterLayout(ctrl *clusterControl, o Options) *clusterLayout {
 	st := &ctrl.st
 	winSize := ui.Current().Size()
-	l := &clusterLayout{bounds: ctrl.anchor.bounds, items: ctrl.items}
+	sz := o.Size
+	trigDiam := sz.TriggerDiameter()
+	itemDiam := sz.ItemDiameter()
+	iconSize := sz.IconSize()
+	trigR := float64(trigDiam) * 0.5
+	itemR := float64(itemDiam) * 0.5
+	requested := o.Layout.core()
+	orbit := float64(o.Orbit)
+	gap := sz.defaultGap()
+
+	l := &clusterLayout{anchor: &ctrl.anchor, items: ctrl.items}
 	l.snap = ui.NewMemoFunc(func() *clusterLayoutSnap {
 		items := l.items.Get().items
-		sz := size()
-		trigDiam := sz.TriggerDiameter()
-		itemDiam := sz.ItemDiameter()
-		iconSize := sz.IconSize()
-		trigR := float64(trigDiam) * 0.5
-		itemR := float64(itemDiam) * 0.5
-
-		bounds := l.bounds.Get()
+		bounds := l.anchor.readBounds()
 		if bounds.W <= 0 || bounds.H <= 0 {
 			bounds = st.lastAnchor
 		}
@@ -65,12 +68,12 @@ func newClusterLayout(ctrl *clusterControl, size func() Size, o Options) *cluste
 			Y: float64(bounds.Y) + float64(bounds.H)*0.5,
 		}
 		spec := clustercore.LayoutSpec{
-			Requested:     o.layout().core(),
+			Requested:     requested,
 			Count:         len(items),
 			TriggerRadius: trigR,
 			ItemRadius:    itemR,
-			Orbit:         float64(o.orbit()),
-			Gap:           sz.defaultGap(),
+			Orbit:         orbit,
+			Gap:           gap,
 			AnchorCenter:  anchorCenter,
 			ViewportW:     float64(winW),
 			ViewportH:     float64(winH),
@@ -86,7 +89,7 @@ func newClusterLayout(ctrl *clusterControl, size func() Size, o Options) *cluste
 		// Ensure bridges detach cleanly before droplets reach their settled rest
 		// positions across every size and layout (especially compact straight lines).
 		if isLine {
-			settledStep := 2*itemR + sz.defaultGap()
+			settledStep := 2*itemR + gap
 			if limit := settledStep * 0.94; limit < maxBridgeDist {
 				maxBridgeDist = limit
 			}
@@ -126,8 +129,8 @@ func newClusterLayout(ctrl *clusterControl, size func() Size, o Options) *cluste
 func (l *clusterLayout) triggerCircle() s.Attr {
 	return s.Of(
 		s.Position(s.Absolute),
-		s.Left(func() s.Length { return s.Px(l.bounds.Get().X) }),
-		s.Top(func() s.Length { return s.Px(l.bounds.Get().Y) }),
+		s.Left(func() s.Length { return s.Px(l.anchor.readBounds().X) }),
+		s.Top(func() s.Length { return s.Px(l.anchor.readBounds().Y) }),
 		s.Size(func() s.Length { return s.Px(l.snap.Get().trigDiam) }),
 		s.Radius(theme.RadiusPill),
 	)

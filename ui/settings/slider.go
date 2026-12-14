@@ -1,8 +1,8 @@
 package settings
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -84,114 +84,74 @@ func (s *SliderEdit) PreviewTint(tint theme.Tint) theme.Tint {
 	return tint
 }
 
-type sliderSourceSnap struct {
-	sig *ui.Signal[float64]
-	val float64
-}
-
 // ElasticSlider builds a slider that writes to value only when the edit
 // commits. OnChange observes live edits through Preview, and OnCommit runs
 // after value has been updated. Apply resets directly to value.
-func (s *SliderEdit) ElasticSlider(value *ui.Signal[float64], lo, hi float64, o slider.ElasticSliderOptions) ui.Element {
-	if s == nil || (value == nil && o.ValueFunc == nil) {
+func (e *SliderEdit) ElasticSlider(value *ui.Signal[float64], lo, hi float64, o slider.ElasticSliderOptions) ui.Element {
+	if e == nil || value == nil {
 		return ui.Element{}
 	}
-	s.ensureSignals()
+	e.ensureSignals()
 
-	userValueFunc := o.ValueFunc
-	activeSource := ui.NewMemo(func() *ui.Signal[float64] {
-		if userValueFunc != nil {
-			return userValueFunc()
-		}
-		return value
-	})
-
-	syncDraft := func(snap sliderSourceSnap) {
-		if snap.sig == nil {
-			if s.source != nil {
-				s.source = nil
-				s.tintSrc = nil
-				s.base = 0
-				s.draftSig.Set(ui.NewSignal(0.0))
-				s.bump()
-			}
-			return
-		}
-		if s.source != snap.sig || s.base != snap.val {
-			s.tintSrc = nil
-			s.source = snap.sig
-			s.base = snap.val
-			s.draftSig.Set(ui.NewSignal(snap.val))
-			s.bump()
+	syncDraft := func(val float64) {
+		if e.source != value || e.base != val {
+			e.tintSrc = nil
+			e.source = value
+			e.base = val
+			e.draftSig.Set(ui.NewSignal(val))
+			e.bump()
 		}
 	}
 
-	readers.WatchSnapshot(func() sliderSourceSnap {
-		sig := activeSource.Get()
-		if sig == nil {
-			return sliderSourceSnap{}
-		}
-		return sliderSourceSnap{sig: sig, val: sig.Get()}
-	}, func(next, _ sliderSourceSnap) {
+	ui.Watch(value.Get, func(next, _ float64) {
 		syncDraft(next)
 	})
 
 	userChange := o.OnChange
 	userCommit := o.OnCommit
-	userCommitFunc := o.OnCommitFunc
 	userCancel := o.OnCancel
-	userCancelFunc := o.OnCancelFunc
 
-	o.ValueFunc = s.draftSig.Get
 	o.OnChange = func() {
-		s.activeDragDraft = s.draftSig.Peek()
+		e.activeDragDraft = e.draftSig.Peek()
 		if userChange != nil {
 			userChange()
 		}
 	}
-	o.OnCommitFunc = nil
 	o.OnCommit = func() {
-		sig := activeSource.Peek()
-		d := s.draftSig.Peek()
-		s.activeDragDraft = nil
-		if sig == nil || d == nil || s.source != sig || sig.Peek() != s.base {
+		d := e.draftSig.Peek()
+		e.activeDragDraft = nil
+		if d == nil || e.source != value || value.Peek() != e.base {
 			return
 		}
 		dv := d.Peek()
-		s.base = dv
-		sig.Set(dv)
-		s.bump()
-		cb := userCommit
-		if userCommitFunc != nil {
-			cb = userCommitFunc()
-		}
-		if cb != nil {
-			cb()
+		e.base = dv
+		value.Set(dv)
+		e.bump()
+		if userCommit != nil {
+			userCommit()
 		}
 	}
 
-	if userCancel != nil || userCancelFunc != nil {
-		o.OnCancelFunc = nil
+	if userCancel != nil {
 		o.OnCancel = func() {
-			dragDraft := s.activeDragDraft
-			s.activeDragDraft = nil
-			sig := activeSource.Peek()
-			curDraft := s.draftSig.Peek()
-			if sig == nil || curDraft == nil || s.source != sig || sig.Peek() != s.base {
+			dragDraft := e.activeDragDraft
+			e.activeDragDraft = nil
+			curDraft := e.draftSig.Peek()
+			if curDraft == nil || e.source != value || value.Peek() != e.base {
 				return
 			}
 			if dragDraft != nil && dragDraft != curDraft {
 				return
 			}
-			cb := userCancel
-			if userCancelFunc != nil {
-				cb = userCancelFunc()
-			}
-			if cb != nil {
-				cb()
-			}
+			userCancel()
 		}
 	}
 
-	return slider.ElasticSlider(s.draftSig.Peek(), lo, hi, o)
+	host := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).DimDisabled(false)
+	host.Children(func() {
+		ui.DynamicOn(e.draftSig.Get, func(draft *ui.Signal[float64]) {
+			slider.ElasticSlider(draft, lo, hi, o)
+		})
+	})
+	return host
 }

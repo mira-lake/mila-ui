@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
@@ -323,7 +324,7 @@ func (s *State) projectNavigationRowsDetail() documentDetail {
 							})
 						})
 
-						checkbox.Checkbox(d.QueuePaused, checkbox.Options{Label: navRowsCopy(locale, "QueuePausedToggle")})
+						checkbox.Checkbox(d.QueuePaused, checkbox.Options{Label: prop.Str(navRowsCopy(locale, "QueuePausedToggle"))})
 						ui.Row().Style(style.Width(style.Fill), style.Justify(style.Start)).Children(func() {
 							button.Button(holdCopy(locale, "Reset"), button.Options{
 								Style: button.Style{Variant: button.Quiet, Size: button.Small},

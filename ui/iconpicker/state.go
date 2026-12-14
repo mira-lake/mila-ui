@@ -3,10 +3,10 @@ package iconpicker
 import (
 	"slices"
 	"strconv"
-	"strings"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 )
 
 // State retains presentation for one picker in one window. Query and Category
@@ -14,9 +14,13 @@ import (
 // includes every group. Picker initializes nil signals on mount. Keep their
 // identities stable for the lifetime of the state.
 type State struct {
-	Open            *ui.Signal[bool]
-	Query, Category *ui.Signal[string]
-	active          string
+	// Open controls whether the picker popover is open.
+	Open *ui.Signal[bool]
+	// Query holds the live search text filtering the candidate grid.
+	Query *ui.Signal[string]
+	// Category holds the optional stable category ID filter (empty shows all).
+	Category *ui.Signal[string]
+	active   string
 }
 
 // NewState returns a closed picker state with initialized signals.
@@ -38,7 +42,25 @@ func (st *State) init() {
 	}
 }
 
-func (st *State) dismiss() { st.Open.Set(false) }
+func (st *State) dismiss() {
+	if st != nil && st.Open != nil {
+		st.Open.Set(false)
+	}
+}
+
+// Dismiss closes the picker popover and clears transient highlight tracking.
+func (st *State) Dismiss() {
+	if st == nil {
+		return
+	}
+	st.active = ""
+	st.dismiss()
+}
+
+// Close closes the picker popover and releases transient presentation state.
+func (st *State) Close() {
+	st.Dismiss()
+}
 
 // Rows contain just the display data needed by mounted cells. Keeping them
 // comparable lets the list reuse unchanged rows even across catalog swaps.
@@ -54,6 +76,25 @@ func (r iconRow) header() bool { return r.heading != "" }
 
 func (r iconRow) key() string {
 	return keyutil.HashKey("icon-row-", strconv.Itoa(r.group), r.names[0])
+}
+
+func (r iconRow) signature() string {
+	if r == (iconRow{}) {
+		return ""
+	}
+	if r.header() {
+		otherFlag := "0"
+		if r.other {
+			otherFlag = "1"
+		}
+		return keyutil.HashKey("icon-hdr-", strconv.Itoa(r.group), otherFlag, r.heading)
+	}
+	parts := make([]string, 0, r.columns+2)
+	parts = append(parts, "icon-cells-", strconv.Itoa(r.columns))
+	for _, name := range r.names[:r.columns] {
+		parts = append(parts, name)
+	}
+	return keyutil.HashKey("icon-sig-", parts...)
 }
 
 type gridData struct {
@@ -77,20 +118,17 @@ func (g *gridData) index(name string) int {
 
 func project(cat *Catalog, query, category string, columns int) *gridData {
 	g := &gridData{catalog: cat, positions: make([]int, len(cat.entries))}
-	words := strings.Fields(strings.ToLower(query))
+	q := searchmatch.Compile(query, searchmatch.ModeTokens)
 	for group, members := range cat.members {
 		count := 0
-	entries:
 		for _, i := range members {
 			e := cat.entries[i]
 			if category != "" && !slices.Contains(e.Categories, category) &&
 				!(category == otherCategoryID && len(e.Categories) == 0) {
 				continue
 			}
-			for _, word := range words {
-				if !strings.Contains(cat.search[i], word) {
-					continue entries
-				}
+			if !q.Empty() && !q.MatchAll(cat.search[i]) {
+				continue
 			}
 			if count == 0 {
 				h := cat.categories[group]

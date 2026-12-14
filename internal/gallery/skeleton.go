@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/skeleton"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -32,6 +33,7 @@ type skeletonCodeKey struct {
 type skeletonDemo struct {
 	// The host may specify the initial style before a demo is mounted.
 	Style           skeleton.Style
+	Reduced         bool
 	animation       *ui.Signal[uint8]
 	reduced, loaded *ui.Signal[bool]
 	code            exampleCodeCache
@@ -40,7 +42,7 @@ type skeletonDemo struct {
 func (d *skeletonDemo) init() {
 	if d.animation == nil {
 		d.animation = ui.NewSignal(uint8(d.Style.Animation))
-		d.reduced = ui.NewSignal(d.Style.ReduceMotion)
+		d.reduced = ui.NewSignal(d.Reduced)
 		d.loaded = ui.NewSignal(false)
 	}
 }
@@ -160,8 +162,12 @@ func renderSkeleton(index int, d *skeletonDemo, compact bool) {
 	}
 	d.init()
 	loading := func() {
-		style := skeleton.Style{AnimationFunc: func() skeleton.Animation { return skeleton.Animation(d.animation.Get()) }, ReduceMotionFunc: d.reduced.Get}
-		skeleton.Group(label, func() { skeletonComposition(index, style, false) })
+		galleryWithReduced(d.reduced, func() {
+			ui.DynamicOn(d.animation.Get, func(anim uint8) {
+				style := skeleton.Style{Animation: skeleton.Animation(anim)}
+				skeleton.Group(label, func() { skeletonComposition(index, style, false) })
+			})
+		}, s.Width(s.Fill))
 	}
 	if index == 7 {
 		ui.Show(d.loaded, skeletonLoaded, loading)
@@ -179,7 +185,7 @@ func (d *skeletonDemo) source(index int, locale string) string {
 	return d.code.build(key, func() string {
 		animation := []string{"skeleton.Pulse", "skeleton.Static", "skeleton.Shimmer"}[key.Animation]
 		var b strings.Builder
-		fmt.Fprintf(&b, "style := skeleton.Style{Animation: %s, ReduceMotion: %t}\n", animation, key.Reduced)
+		fmt.Fprintf(&b, "style := skeleton.Style{Animation: %s}\n", animation)
 		if index == 7 {
 			fmt.Fprintf(&b, "// The host supplies loaded after accepting its request result.\nloaded := ui.NewSignal(%t)\nui.Show(loaded, func() {\n", key.Loaded)
 			fmt.Fprintf(&b, `    ui.Row().Style(s.Width(s.Fill), s.Height(84), s.Align(s.Center), s.Gap(12)).Children(func() {
@@ -196,11 +202,12 @@ func (d *skeletonDemo) source(index int, locale string) string {
 		if index == 7 {
 			indent = "    "
 		}
-		fmt.Fprintf(&b, "%sskeleton.Group(%q, func() {\n%s    ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(16)).Children(func() {\n", indent, skeletonCopy(locale, "Loading"), indent)
+		fmt.Fprintf(&b, "%stheme.WithReducedMotion(ui.NewSignal(%t), func() {\n", indent, key.Reduced)
+		fmt.Fprintf(&b, "%s    skeleton.Group(%q, func() {\n%s        ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(16)).Children(func() {\n", indent, skeletonCopy(locale, "Loading"), indent)
 		for _, line := range strings.Split(strings.TrimSuffix(skeletonLayoutSource(index), "\n"), "\n") {
-			fmt.Fprintln(&b, indent+"        "+line)
+			fmt.Fprintln(&b, indent+"            "+line)
 		}
-		b.WriteString(indent + "    })\n" + indent + "})")
+		b.WriteString(indent + "        })\n" + indent + "    })\n" + indent + "}).Style(s.Width(s.Fill))")
 		if index == 7 {
 			b.WriteString("\n})")
 		}
@@ -305,9 +312,9 @@ func (st *State) skeletonSections(index int) documentDetail {
 						})
 					}
 				})
-				checkbox.Checkbox(d.reduced, checkbox.Options{Label: skeletonCopy(locale, "Reduced")})
+				checkbox.Checkbox(d.reduced, checkbox.Options{Label: prop.Str(skeletonCopy(locale, "Reduced"))})
 				if index == 7 {
-					checkbox.Checkbox(d.loaded, checkbox.Options{Label: skeletonCopy(locale, "Loaded")})
+					checkbox.Checkbox(d.loaded, checkbox.Options{Label: prop.Str(skeletonCopy(locale, "Loaded"))})
 				}
 			},
 		}},

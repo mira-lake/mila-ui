@@ -14,16 +14,13 @@ import (
 )
 
 func animatedHeading(rt *animatedTagsRuntime, label func() string) {
-	ui.Text(label).Style(s.Dynamic(func() s.Attr {
-		tok := rt.tokens.Get()
-		return s.Of(
-			s.FontSize(tok.Typography.Caption),
-			s.FontWeight(s.Semibold),
-			s.TextColor(tok.Text.Secondary),
-			s.MinWidth(0), s.Shrink(1),
-			s.NoWrap(true), s.MaxLines(1), s.Ellipsis("…"),
-		)
-	}))
+	ui.Text(label).Style(
+		s.FontSize(func() float32 { return rt.tokens.Get().Typography.Caption }),
+		s.FontWeight(s.Semibold),
+		s.TextColor(func() s.Color { return rt.tokens.Get().Text.Secondary }),
+		s.MinWidth(0), s.Shrink(1),
+		s.NoWrap(true), s.MaxLines(1), s.Ellipsis("…"),
+	)
 }
 
 func renderAnimatedSelectedHeader(rt *animatedTagsRuntime) {
@@ -31,11 +28,13 @@ func renderAnimatedSelectedHeader(rt *animatedTagsRuntime) {
 		animatedHeading(rt, rt.labels.selTitle)
 		animatedCountBadge(rt, func() int { return rt.part.Get().selected }, true)
 		ui.Box().Style(s.Grow(1))
-		rt.show(func() bool {
-			return rt.readShowClr() && rt.part.Get().selected > 0
-		}, func() ui.Element {
-			return renderAnimatedClearButton(rt)
-		})
+		if rt.opts.ShowClear {
+			rt.show(func() bool {
+				return rt.part.Get().selected > 0
+			}, func() ui.Element {
+				return renderAnimatedClearButton(rt)
+			})
+		}
 	})
 }
 
@@ -72,7 +71,7 @@ func renderAnimatedFlow(rt *animatedTagsRuntime) {
 		rt.show(func() bool { return rt.part.Get().selected == 0 }, func() ui.Element {
 			return renderAnimatedHint(rt, rt.labels.selEmpty)
 		})
-		ui.For(func() []string { return *rt.order.Get() }, func(id string) string { return id }, func(id string) {
+		mount.ForStrings(func() []string { return *rt.order.Get() }, func(id string) {
 			if id != "" {
 				renderAnimatedPill(rt, id)
 				return
@@ -104,18 +103,12 @@ func renderAnimatedHint(rt *animatedTagsRuntime, label func() string) ui.Element
 			return animatedMotionAttr(rt.readReduced(), animatedEmptyTransition, animatedEmptyEnterAttr, animatedEmptyExitAttr)
 		}),
 	).Children(func() {
-		ui.Text(label).Style(s.Dynamic(func() s.Attr {
-			tok := rt.tokens.Get()
-			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.MinWidth(0))
-		}))
+		ui.Text(label).Style(s.MinWidth(0), paintutil.MutedCaption(rt.tokens))
 	})
 }
 
 func renderAnimatedClearButton(rt *animatedTagsRuntime) ui.Element {
 	clearDisabled := ui.NewMemo(func() bool {
-		if rt.readDisabled() {
-			return true
-		}
 		return rt.opts.OnClear == nil && !rt.part.Get().hasRemovableSelected
 	})
 	btn := button.Button(rt.labels.clearLabel, button.Options{
@@ -132,7 +125,7 @@ func renderAnimatedClearButton(rt *animatedTagsRuntime) ui.Element {
 		)
 	}))
 	bindAnimatedAction(rt, btn, mount.OwnerGeneration(rt.part.Get), func(pointer bool) {
-		if clearDisabled.Peek() || !rt.readShowClr() || rt.part.Peek().selected == 0 {
+		if clearDisabled.Peek() || !rt.opts.ShowClear || rt.part.Peek().selected == 0 {
 			return
 		}
 		if rt.opts.OnClear != nil {
@@ -189,15 +182,12 @@ func animatedCountBadge(rt *animatedTagsRuntime, readCount func() int, selected 
 			),
 		)
 	})).DimDisabled(false).Children(func() {
-		countStyle := s.Dynamic(func() s.Attr {
-			tok := rt.tokens.Get()
-			return s.Of(
-				s.FontSize(tok.Typography.Micro),
-				s.FontWeight(s.Semibold),
-				s.NoWrap(true),
-				s.MaxLines(1),
-			)
-		})
+		countStyle := s.Of(
+			s.FontSize(func() float32 { return rt.tokens.Get().Typography.Micro }),
+			s.FontWeight(s.Semibold),
+			s.NoWrap(true),
+			s.MaxLines(1),
+		)
 		readCountText := func() string { return strconv.Itoa(readCount()) }
 		ui.Show(rt.readReduced, func() {
 			ui.Text(readCountText).Style(s.FontFeatures("tnum"), countStyle)
@@ -206,8 +196,7 @@ func animatedCountBadge(rt *animatedTagsRuntime, readCount func() int, selected 
 				readCountText,
 				func() float64 { return float64(readCount()) },
 				motion.NumericOptions{
-					Tempo:            motion.NumericCompact,
-					ReduceMotionFunc: rt.readReduced,
+					Tempo: motion.NumericCompact,
 				},
 			).Style(countStyle)
 		})

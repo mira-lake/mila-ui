@@ -9,6 +9,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/gauge"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestGaugeHiddenAndClippedStopScheduling(t *testing.T) {
@@ -18,21 +20,21 @@ func TestGaugeHiddenAndClippedStopScheduling(t *testing.T) {
 			reduced := ui.NewSignal(false)
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(240), s.Height(240), s.Overflow(s.Clip)).Children(func() {
-					dial := gauge.Gauge(gauge.Options{
-						Value:            67,
-						Label:            "Usage",
-						ReduceMotionFunc: reduced.Get,
+					theme.WithReducedMotion(reduced, func() {
+						dial := gauge.Gauge(67.0, gauge.Options{
+							Label: prop.Str("Usage"),
+						})
+						if mode == "hidden" {
+							dial.Hidden(hidden)
+						} else {
+							dial.Style(s.Dynamic(func() s.Attr {
+								if hidden.Get() {
+									return s.Pose(s.Transform{Y: 400})
+								}
+								return s.Attr{}
+							}))
+						}
 					})
-					if mode == "hidden" {
-						dial.Hidden(hidden)
-					} else {
-						dial.Style(s.Dynamic(func() s.Attr {
-							if hidden.Get() {
-								return s.Pose(s.Transform{Y: 400})
-							}
-							return s.Attr{}
-						}))
-					}
 				})
 			}, testkit.WithSize(240, 240))
 
@@ -63,11 +65,11 @@ func TestGaugeRemountDoesNotReuseAnotherInstancesMotion(t *testing.T) {
 			ui.Row().Children(func() {
 				ui.Column().Style(s.Width(240), s.Height(240)).Children(func() {
 					ui.Show(vis, func() {
-						gauge.Gauge(gauge.Options{Label: "First", Value: 67})
+						gauge.Gauge(67.0, gauge.Options{Label: prop.Str("First")})
 					})
 				})
 				ui.Column().Style(s.Width(240), s.Height(240)).Children(func() {
-					gauge.Gauge(gauge.Options{Label: "Second", Value: 42})
+					gauge.Gauge(42.0, gauge.Options{Label: prop.Str("Second")})
 				})
 			})
 		}
@@ -109,11 +111,10 @@ func TestGaugeRapidRetargetsPreservePaintContinuity(t *testing.T) {
 	}
 	value := ui.NewSignal(67.0)
 	h := testkit.New(t, func() {
-		gauge.Gauge(gauge.Options{
-			ValueFunc:  value.Get,
-			Label:      "Usage",
+		gauge.Gauge(value, gauge.Options{
+			Label:      prop.Str("Usage"),
 			Decimals:   2,
-			Thresholds: thresholds,
+			Thresholds: constThresholds(thresholds),
 		})
 	}, testkit.WithSize(240, 240))
 

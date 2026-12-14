@@ -282,10 +282,10 @@ func (s *State) toggleGroupSections(index int) documentDetail {
 			},
 			Settings: func() {
 				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-					checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: browserLabel("toggleGroupDisable")})
-					checkbox.Checkbox(d.BlockLast, checkbox.Options{LabelFunc: browserLabel("toggleGroupBlockLast")})
-					checkbox.Checkbox(d.Reduced, checkbox.Options{LabelFunc: browserLabel("toggleGroupReduced")})
-					checkbox.Checkbox(d.Reversed, checkbox.Options{LabelFunc: browserLabel("toggleGroupReverse")})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: browserLabel("toggleGroupDisable")})
+					checkbox.Checkbox(d.BlockLast, checkbox.Options{Label: browserLabel("toggleGroupBlockLast")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: browserLabel("toggleGroupReduced")})
+					checkbox.Checkbox(d.Reversed, checkbox.Options{Label: browserLabel("toggleGroupReverse")})
 				})
 			},
 		}},

@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/selectionbar"
 )
 
@@ -17,11 +18,9 @@ func TestBarAncestorDisabledBetweenPressAndReleaseBlocksNoFrame(t *testing.T) {
 		clicks := 0
 		h := testkit.New(t, func() {
 			ui.Column().Disabled(parentDisabled.Get).Style(s.Padding(16)).Children(func() {
-				selectionbar.Bar(selectionbar.Options{
-					CountFunc: count.Get,
-					Actions: []selectionbar.Action{
-						{ID: "archive", Label: "Archive", OnClick: func() { clicks++ }},
-					},
+				selectionbar.Bar(count, []selectionbar.Action{
+					{ID: "archive", Label: "Archive", OnClick: func() { clicks++ }},
+				}, selectionbar.Options{
 					OnClear: func() {},
 				})
 			})
@@ -65,11 +64,9 @@ func TestBarAncestorDisabledBetweenPressAndReleaseBlocksNoFrame(t *testing.T) {
 		clears := 0
 		h := testkit.New(t, func() {
 			ui.Column().Disabled(parentDisabled.Get).Style(s.Padding(16)).Children(func() {
-				selectionbar.Bar(selectionbar.Options{
-					CountFunc: count.Get,
-					Actions: []selectionbar.Action{
-						{ID: "archive", Label: "Archive", OnClick: func() {}},
-					},
+				selectionbar.Bar(count, []selectionbar.Action{
+					{ID: "archive", Label: "Archive", OnClick: func() {}},
+				}, selectionbar.Options{
 					OnClear: func() { clears++ },
 				})
 			})
@@ -112,11 +109,9 @@ func TestBarAncestorDisabledBetweenPressAndReleaseBlocksNoFrame(t *testing.T) {
 		actions := 0
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Padding(16)).Children(func() {
-				selectionbar.Bar(selectionbar.Options{
-					CountFunc: count.Get,
-					Actions: []selectionbar.Action{
-						{ID: "archive", Label: "Archive", OnClick: func() { actions++ }},
-					},
+				selectionbar.Bar(count, []selectionbar.Action{
+					{ID: "archive", Label: "Archive", OnClick: func() { actions++ }},
+				}, selectionbar.Options{
 					OnClear: func() { clears++ },
 				})
 			})
@@ -162,15 +157,13 @@ func TestBarVisibleThenOffscreenSuppressesCountAndNounContentTransition(t *testi
 			ui.Box().Style(s.NoShrink(true), s.Dynamic(func() s.Attr {
 				return s.Height(spacerH.Get())
 			}))
-			selectionbar.Bar(selectionbar.Options{
-				CountFunc:  count.Get,
-				Total:      20,
-				Noun:       "item",
-				NounPlural: "items",
-				Actions: []selectionbar.Action{
-					{ID: "apply", Label: "Apply", OnClick: func() {}},
-				},
-				OnClear: func() {},
+			selectionbar.Bar(count, []selectionbar.Action{
+				{ID: "apply", Label: "Apply", OnClick: func() {}},
+			}, selectionbar.Options{
+				Total:      constInt(20),
+				Noun:       prop.Str("item"),
+				NounPlural: prop.Str("items"),
+				OnClear:    func() {},
 			})
 		})
 	}, testkit.WithSize(500, 160))

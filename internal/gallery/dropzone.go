@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 )
 
@@ -478,40 +479,52 @@ func (d *dropzoneDemo) render(pick HostFilePicker, publish func(func())) {
 		}
 		// Local selection has no upload or retry action. The upload outcome
 		// itself is sampled when a new attempt starts.
-		ui.DynamicOn(textEquals(d.Delivery, "local"), func(local bool) {
-			var upload dropzone.UploadHandler
-			if !local {
-				upload = d.startUpload
-			}
-			dropzone.View(d.State, dropzone.Options{
-				NoteFunc: func() string {
-					if !d.Folding {
-						return dropzoneCopy(locale, "UploadNote")
-					}
-					limit := "5 MB"
-					if d.SizeLimitChoice.Get() == "1mb" {
-						limit = "1 MB"
-					}
-					return dropzoneCopy(locale, "FoldNote", map[string]any{"limit": limit, "count": d.maxFiles()})
-				},
-				Accept:                   d.acceptPattern(),
-				SingleFileFunc:           d.SingleFile.Get,
-				MaxFiles:                 d.maxFiles(),
-				MaxSizeFunc:              d.maxSizeBytes,
-				ListPlacementFunc:        func() dropzone.ListPlacement { p, _ := d.placement(); return p },
-				CompactAtFunc:            d.compactAt,
-				DisabledFunc:             d.Disabled.Get,
-				ReduceMotionFunc:         d.Reduced.Get,
-				OnPickFiles:              d.picker(pick, publish),
-				PickerUnavailableMessage: dropzoneCopy(locale, "WasmPickerBoundary"),
-				OnUpload:                 upload,
-				OnChange: func(items []dropzone.ItemSummary) {
-					d.LastSummary.Set(dropzoneCopy(locale, "SelectionCountReceipt", map[string]any{"count": len(items)}))
-				},
-				OnRemove: func(item dropzone.Item) {
-					d.LastSummary.Set(dropzoneCopy(locale, "RemovedSelectionReceipt", map[string]any{"name": item.Name}))
-				},
-			}).Key("dropzone-control")
+		type dzCfg struct {
+			local     bool
+			placement dropzone.ListPlacement
+			compactAt int
+		}
+		galleryWithReduced(d.Reduced.Get, func() {
+			ui.DynamicOn(func() dzCfg {
+				p, _ := d.placement()
+				return dzCfg{
+					local:     d.Delivery.Get() == "local",
+					placement: p,
+					compactAt: d.compactAt(),
+				}
+			}, func(cfg dzCfg) {
+				var upload dropzone.UploadHandler
+				if !cfg.local {
+					upload = d.startUpload
+				}
+				dropzone.View(d.State, dropzone.Options{
+					Note: func() string {
+						if !d.Folding {
+							return dropzoneCopy(locale, "UploadNote")
+						}
+						limit := "5 MB"
+						if d.SizeLimitChoice.Get() == "1mb" {
+							limit = "1 MB"
+						}
+						return dropzoneCopy(locale, "FoldNote", map[string]any{"limit": limit, "count": d.maxFiles()})
+					},
+					Accept:                   prop.Str(d.acceptPattern()),
+					SingleFile:               d.SingleFile.Get,
+					MaxFiles:                 d.maxFiles,
+					MaxSize:                  d.maxSizeBytes,
+					ListPlacement:            cfg.placement,
+					CompactAt:                cfg.compactAt,
+					OnPickFiles:              d.picker(pick, publish),
+					PickerUnavailableMessage: prop.Str(dropzoneCopy(locale, "WasmPickerBoundary")),
+					OnUpload:                 upload,
+					OnChange: func(items []dropzone.ItemSummary) {
+						d.LastSummary.Set(dropzoneCopy(locale, "SelectionCountReceipt", map[string]any{"count": len(items)}))
+					},
+					OnRemove: func(item dropzone.Item) {
+						d.LastSummary.Set(dropzoneCopy(locale, "RemovedSelectionReceipt", map[string]any{"name": item.Name}))
+					},
+				}).Disabled(d.Disabled.Get).Key("dropzone-control")
+			})
 		})
 	})
 }
@@ -537,22 +550,37 @@ func (d *dropzoneDemo) source() string {
 			uploadLine = ""
 		}
 		if !d.Folding {
-			return fmt.Sprintf(`// Retain a dropzone.State for the draft and call attachments.Close() on teardown.
-// Desktop hosts can use mygo.Dialog.Open inside openSystemFilePicker.
-dropzone.View(attachments, dropzone.Options{
-    MaxFiles:      5,
-    MaxSize:       25 << 20,
-    SingleFile:    %t,
+			singleExpr := "prop.False"
+			if d.SingleFile.Get() {
+				singleExpr = "prop.True"
+			}
+			call := fmt.Sprintf(`dropzone.View(attachments, dropzone.Options{
+    MaxFiles:      func() int { return 5 },
+    MaxSize:       func() int64 { return 25 << 20 },
+    SingleFile:    %s,
     ListPlacement: dropzone.%s,
-    Disabled:      %t,
-    ReduceMotion:  %t,
     OnPickFiles:   openSystemFilePicker,%s
     OnRemove:      detachFromDraft,
-})`, d.SingleFile.Get(), placement, d.Disabled.Get(), d.Reduced.Get(), uploadLine)
+}).Disabled(%t)`, singleExpr, placement, uploadLine, d.Disabled.Get())
+			if d.Reduced.Get() {
+				call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
+			}
+			return "// Retain a dropzone.State for the draft and call attachments.Close() on teardown.\n// Desktop hosts can use mygo.Dialog.Open inside openSystemFilePicker.\n" + call
 		}
 		limitExpr := "5 << 20"
 		if d.SizeLimitChoice.Get() == "1mb" {
 			limitExpr = "1 << 20"
+		}
+		dzCall := fmt.Sprintf(`dropzone.View(attachments, dropzone.Options{
+    Accept:        prop.Str("image/*,.pdf,.md,.txt"),
+    MaxFiles:      func() int { return 4 },
+    MaxSize:       func() int64 { return %s },
+    CompactAt:     %d,
+    ListPlacement: dropzone.%s,
+    OnPickFiles:   openSystemFilePicker,%s
+}).Disabled(%t)`, limitExpr, d.compactAt(), placement, uploadLine, d.Disabled.Get())
+		if d.Reduced.Get() {
+			dzCall = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(dzCall, "\n", "\n    "))
 		}
 		return fmt.Sprintf(`// The note keeps its own text paste while the dropzone accepts files and images
 // when hovered or focused outside text fields.
@@ -562,16 +590,7 @@ input.Input(noteDraft, input.Options{
     Placeholder: prop.Str("Paste prose here without triggering file attachment..."),
     Size:        button.Small,
 }).Disabled(%t)
-dropzone.View(attachments, dropzone.Options{
-    Accept:        "image/*,.pdf,.md,.txt",
-    MaxFiles:      4,
-    MaxSize:       %s,
-    CompactAt:     %d,
-    ListPlacement: dropzone.%s,
-    Disabled:      %t,
-    ReduceMotion:  %t,
-    OnPickFiles:   openSystemFilePicker,%s
-})`, d.Disabled.Get(), limitExpr, d.compactAt(), placement, d.Disabled.Get(), d.Reduced.Get(), uploadLine)
+%s`, d.Disabled.Get(), dzCall)
 	})
 }
 
@@ -610,10 +629,10 @@ func (s *State) dropzoneSections(index int) documentDetail {
 				}
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 					if !d.Folding {
-						checkbox.Checkbox(d.SingleFile, checkbox.Options{Label: label("SingleFile")})
+						checkbox.Checkbox(d.SingleFile, checkbox.Options{Label: prop.Str(label("SingleFile"))})
 					}
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: label("Reduced")})
-					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: label("Disabled")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(label("Reduced"))})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(label("Disabled"))})
 				})
 
 				ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {

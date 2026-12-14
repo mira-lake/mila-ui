@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/expandabletext"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -104,8 +105,8 @@ func renderExpandableTextConfigured(index int, d *expandableTextDemo, surface fu
 		// signal and all controls when replacing this transition.
 		ui.DynamicOn(d.Duration.Get, func(ms float64) {
 			expandabletext.Text(d.Expanded, value, expandabletext.Options{
-				Duration: time.Duration(ms) * time.Millisecond, Lines: expandableTextLines(index), FadeBackgroundFunc: background,
-				MoreLabel: galleryText(locale, "etMore"), LessLabel: galleryText(locale, "etLess"),
+				Duration: time.Duration(ms) * time.Millisecond, Lines: expandableTextLines(index), FadeBackground: background,
+				MoreLabel: prop.Str(galleryText(locale, "etMore")), LessLabel: prop.Str(galleryText(locale, "etLess")),
 			}).Key("message").Style(style.Width(style.Fill), style.MaxWidth(style.Percent(100)))
 		})
 	})
@@ -113,11 +114,11 @@ func renderExpandableTextConfigured(index int, d *expandableTextDemo, surface fu
 
 func renderExpandableTextSettings(d *expandableTextDemo) {
 	locale := ui.Current().Locale()
-	checkbox.Checkbox(d.Narrow, checkbox.Options{Label: galleryText(locale, "etNarrow")})
+	checkbox.Checkbox(d.Narrow, checkbox.Options{Label: prop.Str(galleryText(locale, "etNarrow"))})
 	ui.Row().Style(style.Width(style.Fill), style.MaxWidth(400), style.Gap(10), style.Align(style.Center)).Children(func() {
 		ui.Text(galleryText(locale, "etDuration")).Style(style.FontSize(13))
 		ui.Column().Key("duration").Style(style.Grow(1), style.MinWidth(0)).Children(func() {
-			slider.Slider(d.Duration, 100, 600, slider.Options{Label: galleryText(locale, "etDuration"), Step: 20})
+			slider.Slider(d.Duration, 100, 600, slider.Options{Label: prop.Str(galleryText(locale, "etDuration")), Step: 20})
 		})
 		ui.Textf("%.0f ms", d.Duration).Style(style.FontSize(13), style.NoShrink(true))
 	})
@@ -145,7 +146,7 @@ ui.Column().Key(message.ID).Style(style.Width(style.Fill), style.MaxWidth(%d), s
     style.Padding(12, 16), style.Background(background)).Children(func() {
     expandabletext.Text(message.Expanded, message.Text, expandabletext.Options{
         Duration: %d * time.Millisecond,
-        Lines: %d, FadeBackgroundFunc: background, MoreLabel: %q, LessLabel: %q,
+        Lines: %d, FadeBackground: background, MoreLabel: prop.Str(%q), LessLabel: prop.Str(%q),
     }).Style(style.Width(style.Fill), style.MaxWidth(style.Percent(100)))
 })`, settings.width(), int(settings.Duration), expandableTextLines(index), galleryText(language, "etMore"), galleryText(language, "etLess"))
 }

@@ -174,6 +174,75 @@ func PointerMoved(x, y, previousX, previousY float32, tolerance float64) bool {
 	return math.Abs(float64(x-previousX)) > tolerance || math.Abs(float64(y-previousY)) > tolerance
 }
 
+// PointerMotionGate suppresses hover-focus stealing when a list scrolls,
+// filters, or opens underneath a stationary cursor. The zero value is ready to
+// use; call Reset whenever the overlay opens or keyboard focus moves, then pass
+// pointer samples to Move, MoveWithin, or Record before honoring hover updates.
+type PointerMotionGate struct {
+	has   bool
+	moved bool
+	x, y  float32
+}
+
+// Reset clears any previously recorded pointer position and movement flag so
+// hover remains gated until the pointer moves again.
+func (g *PointerMotionGate) Reset() {
+	if g == nil {
+		return
+	}
+	g.has = false
+	g.moved = false
+	g.x = 0
+	g.y = 0
+}
+
+// Move records pointer coordinates (x, y) using the default 1-DIP stationary
+// tolerance and reports whether pointer motion has passed the gate since the
+// last Reset.
+func (g *PointerMotionGate) Move(x, y float32) bool {
+	return g.MoveWithin(x, y, 1)
+}
+
+// MoveWithin records pointer coordinates (x, y) using per-axis tolerance and
+// reports whether pointer motion has passed the gate since the last Reset. A
+// negative tolerance defaults to 1 DIP; tolerance == 0 triggers on any change.
+func (g *PointerMotionGate) MoveWithin(x, y float32, tolerance float64) bool {
+	if g == nil {
+		return false
+	}
+	if tolerance < 0 {
+		tolerance = 1
+	}
+	if !g.has {
+		g.has = true
+		g.x, g.y = x, y
+		return false
+	}
+	if PointerMoved(x, y, g.x, g.y, tolerance) {
+		g.x, g.y = x, y
+		g.moved = true
+	}
+	return g.moved
+}
+
+// Record inspects a pointer InputEvent and reports whether pointer coordinates
+// have exceeded the 1-DIP stationary tolerance since the last Reset. Non-pointer
+// input events leave the gate unchanged and return Moved().
+func (g *PointerMotionGate) Record(ev ui.InputEvent) bool {
+	if g == nil {
+		return false
+	}
+	if ev.Kind != ui.InputPointerDown && ev.Kind != ui.InputPointerUp {
+		return g.moved
+	}
+	return g.Move(ev.X, ev.Y)
+}
+
+// Moved reports whether pointer motion has passed the gate since the last Reset.
+func (g *PointerMotionGate) Moved() bool {
+	return g != nil && g.moved
+}
+
 // TextKeyComposing reads IME state inside the originating editor's active OnTextKey callback.
 // When the SDK does not expose a live composing probe on TextKey, it uses snapshot.
 func TextKeyComposing(k ui.TextKey, snapshot bool) bool {
@@ -229,7 +298,7 @@ func trackPreeditOn(el ui.Element, cr composingReader, hub *InputHub, after func
 		return &PreeditTracker{markedSig: markedSig}
 	}
 	c := ui.Current()
-	initMarked := cr != nil && ui.Untrack(cr.Composing)
+	initMarked := cr != nil && ui.Untrack(func() bool { return cr.Composing() })
 	markedSig = ui.NewSignal(initMarked)
 	p := &PreeditTracker{
 		fieldEl:   el,
@@ -330,7 +399,7 @@ func (p *PreeditTracker) isMarkedNow() bool {
 		return true
 	}
 	if p.composer != nil && p.fieldEl.Valid() {
-		return ui.Untrack(p.composer.Composing)
+		return ui.Untrack(func() bool { return p.composer.Composing() })
 	}
 	return false
 }
@@ -413,7 +482,7 @@ func trackEditSourceOn(el ui.Element, cr composingReader, hub *InputHub, after f
 	c := ui.Current()
 	marked := false
 	if cr != nil {
-		marked = ui.Untrack(cr.Composing)
+		marked = ui.Untrack(func() bool { return cr.Composing() })
 	}
 	alive := true
 	ui.OnCleanup(func() { alive = false })

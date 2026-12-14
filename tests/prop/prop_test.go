@@ -11,12 +11,15 @@ import (
 
 func assertStringValue[V ui.StringValue](V) {}
 func assertBoolValue[V ui.BoolValue](V)     {}
+func assertIntValue[V prop.IntValue](V)     {}
 
 func TestPropSatisfiesMyGoValueConstraints(t *testing.T) {
 	var txt prop.Text = prop.Str("hello")
 	var flag prop.Bool = prop.True
 	assertStringValue(txt)
 	assertBoolValue(flag)
+	assertIntValue(42)
+	assertIntValue(func() int { return 7 })
 
 	// Compile-time and runtime verification against native MyGo APIs directly
 	// without casts or wrapper closures.

@@ -19,19 +19,19 @@ Horizontal precision sliders (`Slider`, `RangeSlider`, `SliderInput`), segmented
 - Numeric sliders: `slider.Slider(value, minVal, maxVal, o)`, `slider.RangeSlider(low, high, minVal, maxVal, o)`, `slider.SliderInput(value, minVal, maxVal, o)`, `slider.ElasticSlider(value, lo, hi, o)` (each returning `ui.Element`) with `slider.Options`, `slider.SliderMark`, `slider.SliderInputOptions`, and `slider.ElasticSliderOptions`.
 - Reasoning bars: `slider.BasicReasoningSlider(selected, levels, o)` and `slider.ReasoningSlider(selected, levels, o)` (returning `ui.Element`) with `slider.ReasoningLevel`, `slider.BasicReasoningSliderOptions`, `slider.ReasoningSliderOptions`, and `slider.ReasoningSpeed` (`slider.ReasoningSpeedStandard`, `slider.ReasoningSpeedFast`, `slider.ReasoningSpeedUltrafast`).
 - Shared reasoning height constants: `slider.ReasoningBarTrackHeight` (24), `slider.ReasoningBarControlHeight` (36), `slider.ReasoningBarGap` (6), `slider.ReasoningBarLabelHeight` (18), `slider.ReasoningBarTotalHeight` (60).
-- Static vs reactive options: `*Options` structs pair static fields with `*Func` overrides (`LabelFunc`, `MinFunc`, `MaxFunc`, `StepFunc`, `MarksFunc`, `DisabledFunc`, `HideBubbleFunc`, `ReduceMotionFunc`, `ValueFunc`, `LowFunc`, `HighFunc`, `SelectedFunc`, `SlimFunc`, `SegmentsFunc`, `OnCommitFunc`, `OnCancelFunc`, `SpeedFunc`, `FastFunc`).
+- Reactive properties & modifiers: `Options.Label`, `SliderInputOptions.InputLabel`, `ElasticSliderOptions.Label`, `BasicReasoningSliderOptions.Label`, and `ReasoningSliderOptions.Label` accept `prop.Text`; `ElasticSliderOptions.Color` (`func() style.Color`) and `ReasoningSliderOptions.Speed` (`func() slider.ReasoningSpeed`) accept reactive getters. Disable controls via native `.Disabled(...)` on the returned element, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Forms: `Slider-01..08` (continuous precision slider, endpoint icons, stepped track, labeled `Marks`, `RangeSlider`, `SliderInput`, standard `ElasticSlider`, `Slim` elastic slider).
 
 ## State, Identity & Host Ownership
 
-- Caller owns all bound signals (`*ui.Signal[float64]` for numeric sliders, `*ui.Signal[string]` for reasoning bars) initialized outside the view to finite in-range values (or valid level IDs); use `ValueFunc`, `LowFunc`, `HighFunc`, or `SelectedFunc` to swap bound signals while mounted without losing element identity.
+- Caller owns all bound signals (`*ui.Signal[float64]` for numeric sliders, `*ui.Signal[string]` for reasoning bars) initialized outside the view to finite in-range values (or valid level IDs); wrap in `ui.DynamicOn` to swap bound signals cleanly.
 - No public `Close()` method exists on `ui/slider`; internal draft and animation state retires automatically on unmount.
 - The host owns persistence, remote updates, and distinguishing live preview (`OnChange`) from committed values (`OnCommit` / `OnCancel` on `ElasticSlider`).
 
 ## Key Contracts & Pitfalls
 
 - `min` and `max` must be finite and strictly ascending (`min < max`), and `Step` must be finite, nonnegative, and divide `max - min` into equal intervals; invalid scale parameters panic explicitly.
-- Always provide an accessible `Options.Label` (or `LabelFunc`); for `slider.SliderInput`, also supply a distinct `SliderInputOptions.InputLabel` (or `InputLabelFunc`) for the 80-DIP numeric text box.
+- Always provide an accessible `Options.Label` (`prop.Text`); for `slider.SliderInput`, also supply a distinct `SliderInputOptions.InputLabel` for the 80-DIP numeric text box.
 - In `slider.SliderInput`, typing edits a local draft without changing `value` until `Enter` or blur validates a finite in-range/on-step float; pointer/key slider changes or external `value` changes overwrite the draft.
 - `slider.ElasticSlider` stretches visually up to 12 DIP past endpoints; reserve horizontal margin for stretch and focus rings, and note that `OnCommit` discards unfinished drags if canceled, disabled, hidden, rebound, or unmounted (invoking optional `OnCancel` when the preview changed from drag start).
 - On `slider.RangeSlider`, thumbs cannot cross and only the active thumb shows the floating value bubble; on `BasicReasoningSlider` / `ReasoningSlider`, statically empty `levels` return a zero `ui.Element` while dynamic `levels` hide cleanly when empty.

@@ -193,8 +193,7 @@ func (a *controls) working() {
 	preview := ui.NewMemo(func() *textdiff.Comparison { s.revision().Get(); return s.preview })
 	ui.ScrollView().Style(st.Width(st.Fill), st.Height(64)).Children(func() {
 		ui.Show(func() bool { return preview.Get() != nil }, func() {
-			tok := theme.TokensOf()
-			textdiff.View(nil, textdiff.Options{ComparisonReader: preview, Display: textdiff.ReplacementOnly, FontSizeReader: ui.NewMemo(func() float32 { return tok.Get().Typography.Label }), LineHeight: 1.6})
+			textdiff.View(preview.Get, textdiff.Options{Display: textdiff.ReplacementOnly, Compact: true, LineHeight: 1.6})
 		}, func() { ui.Text(instruction).Style(mutedLabel(), st.LineHeight(1.6)) })
 	})
 }

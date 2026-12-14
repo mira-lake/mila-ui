@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -488,7 +489,7 @@ func (d *turnChangesDrawerState) render(locale string, samples ui.Reader[[]turnC
 				segmented.Segmented(d.mode, []segmented.SegmentOption{
 					{ID: "diff", Label: turnChangesCopy(locale, "DrawerDiff")},
 					{ID: "source", Label: turnChangesCopy(locale, "DrawerSource")},
-				}, segmented.Options{Size: button.Small, LabelFunc: description})
+				}, segmented.Options{Size: button.Small, Label: description})
 			}, func() { ui.Text(description).Style(chatCaption(), style.FontWeight(500)) })
 			ui.Spacer()
 			diffviewer.DiffStatsFunc(func() diffviewer.DiffStatsOptions {
@@ -511,7 +512,7 @@ func (d *turnChangesDrawerState) render(locale string, samples ui.Reader[[]turnC
 				if mode == "diff" {
 					diffviewer.DiffViewer(file.diff, diffviewer.Options{Title: file.path, OldTitle: "before", NewTitle: "after", Height: 440, Style: codeStyle, Controls: true, CopyNew: true})
 				} else {
-					codeblock.CodeBlock(&file.code, file.source, codeblock.Options{Title: file.path, Language: file.language, Style: codeStyle, Controls: true, Copy: true, MaxHeight: 440})
+					codeblock.CodeBlock(&file.code, file.source, codeblock.Options{Title: prop.Str(file.path), Language: prop.Str(file.language), Style: codeStyle, Controls: true, Copy: true, MaxHeight: 440})
 				}
 			})
 		})

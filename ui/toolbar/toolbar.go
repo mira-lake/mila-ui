@@ -160,8 +160,8 @@ type Item struct {
 	Description string
 	Tooltip     string
 	Icon        *ui.SVG
-	IconBadge   *badge.Options
-	Badge       *badge.Options
+	IconBadge   *badge.Item
+	Badge       *badge.Item
 	Shortcut    *menu.MenuShortcut
 	Variant     ItemVariant
 	ShowLabel   bool
@@ -204,8 +204,8 @@ type Options struct {
 	MoreLabelFunc       func() string
 	MoreIcon            *ui.SVG
 	MoreIconFunc        func() *ui.SVG
-	MoreBadge           *badge.Options
-	MoreBadgeFunc       func() *badge.Options
+	MoreBadge           *badge.Item
+	MoreBadgeFunc       func() *badge.Item
 	OverflowSummary     OverflowSummary
 	OverflowSummaryFunc func() OverflowSummary
 	Size                theme.ControlSize

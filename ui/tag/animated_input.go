@@ -4,18 +4,18 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func (rt *animatedTagsRuntime) blocked() bool {
-	return rt.selected == nil || !rt.alive || !rt.body.Valid() || rt.readDisabled() || rt.probe.IsDisabledSync()
+	return rt.selected == nil || !rt.alive || !rt.body.Valid() || paintutil.DisabledNow(rt.root, rt.disProbe)
 }
 
 // Keep the press tied to the action the user saw, even if the same button
 // changes zones or another mouse button takes capture before release.
 func bindAnimatedAction(rt *animatedTagsRuntime, btn ui.Element, generation func() uint64, act func(pointer bool)) {
-	guard := mount.GuardRelease(btn, rt.blocked)
+	consumeBlocked := bindReleaseBlocked(btn, func() bool { return rt.blocked() })
 	var primary, space uint64
 	var released, doubleTap bool
 	var release, lastPoint ui.Point
@@ -62,7 +62,7 @@ func bindAnimatedAction(rt *animatedTagsRuntime, btn ui.Element, generation func
 		ui.Flush()
 		pointer, key := released, space
 		released, space = false, 0
-		if guard.ConsumeBlocked() || rt.blocked() || !btn.Valid() {
+		if consumeBlocked() || rt.blocked() || !btn.Valid() {
 			return
 		}
 		if pointer {

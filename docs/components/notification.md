@@ -1,6 +1,6 @@
 # Window notifications
 
-`notification.State`, `NotificationViewport`, and `NotificationViewportWithOptions`
+`notification.State` and `notification.NotificationViewport`
 present transient events in one window-level stack. They use MyGo's
 `ui.ToastViewportBase` and `ui.ToastParts` for the overlay, stable identity,
 focus, accessibility announcements, action buttons, close buttons and scoped
@@ -8,9 +8,9 @@ Escape. Page-local validation stays beside its field.
 
 Keep one state per window and mount its viewport once in the root, outside
 conditional page bodies. Call state methods on the UI thread and keep the
-same state object after first use. Do not copy it. When `StateFunc` switches
-the viewport to another state, it dismisses the previous state's notices and
-clears its focus tracking.
+same state object after first use. Do not copy it. Wrapping
+`NotificationViewport` in `ui.DynamicOn` to switch to another state dismisses
+the previous state's notices and clears its focus tracking on unmount.
 
 Use these imports for the button example.
 
@@ -26,10 +26,10 @@ import (
 ```go
 // In the window root view, after setting the theme:
 var notices notification.State
-notification.NotificationViewport(&notices)
+notification.NotificationViewport(&notices, notification.NotificationViewportOptions{})
 
 ui.Button("Show export result").OnClick(func() {
-	notices.Show(notification.Options{
+	notices.Show(notification.Notice{
 		ID:           "export-42",
 		Title:        "Export ready",
 		Description:  "The session archive is ready to view.",
@@ -58,23 +58,22 @@ type windowModel struct {
 
 func (m *windowModel) exportReady(win *mygo.Window) {
 	win.Update(func() {
-		m.notices.Show(notification.Options{Title: "Export ready"})
+		m.notices.Show(notification.Notice{Title: "Export ready"})
 	})
 }
 
 func (m *windowModel) View() {
-	notification.NotificationViewport(&m.notices)
+	notification.NotificationViewport(&m.notices, notification.NotificationViewportOptions{})
 }
 ```
 
 ## Collapsible stack presentation
 
-To mount a collapsible corner stack, replace the viewport call in the button
-example with the following call. Bind `StackFunc` or `PlacementFunc` to switch
-modes or corners while keeping the same viewport, notices and clocks.
+To mount a collapsible corner stack, pass `Stack` and `Placement` in
+`notification.NotificationViewportOptions`:
 
 ```go
-notification.NotificationViewportWithOptions(&notices, notification.NotificationViewportOptions{
+notification.NotificationViewport(&notices, notification.NotificationViewportOptions{
 	Stack:     notification.NotificationStackCollapsible,
 	Placement: notification.NotificationBottomEnd,
 })
@@ -109,7 +108,7 @@ notification.NotificationViewportWithOptions(&notices, notification.Notification
   in-place replacement (`Notification-04`), bounded three-card eviction and
   clear-all (`Notification-05`), paint-only countdowns with independent hover
   policies (`Notification-06`), compact viewport scrolling, the active theme’s translucent
-  panel material, `NotificationViewportOptions.ReduceMotion`, and the system preference `ui.Current().Preferences().ReduceMotion` all work identically in both stack modes.
+  panel material, scoped `theme.WithReducedMotion`, window `motion.Adopt`, and the system preference `ui.Current().Preferences().ReduceMotion` all work identically in both stack modes.
 
 ## Countdown and pause
 

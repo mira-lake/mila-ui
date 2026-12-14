@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -371,7 +372,7 @@ func renderShortcutRows(tokens ui.Reader[*theme.Tokens], readHighContrast func()
 					for _, keyLabel := range it.Keys {
 						shortcut.Kbd(keyLabel, shortcut.KbdOptions{
 							Size:  shortcut.CapSmall,
-							Muted: true,
+							Muted: prop.True,
 						})
 					}
 					if it.Note != "" {

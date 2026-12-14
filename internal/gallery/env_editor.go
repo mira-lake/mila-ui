@@ -74,9 +74,9 @@ func (s *State) envEditorSections() documentDetail {
 			Settings: func() {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-					checkbox.Checkbox(d.Narrow, checkbox.Options{LabelFunc: func() string { return envCopy(c.Locale(), "Narrow") }})
-					checkbox.Checkbox(d.ReadOnly, checkbox.Options{LabelFunc: func() string { return envCopy(c.Locale(), "ReadOnly") }})
-					checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: func() string { return envCopy(c.Locale(), "Disabled") }})
+					checkbox.Checkbox(d.Narrow, checkbox.Options{Label: func() string { return envCopy(c.Locale(), "Narrow") }})
+					checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: func() string { return envCopy(c.Locale(), "ReadOnly") }})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return envCopy(c.Locale(), "Disabled") }})
 				})
 				ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
 					for _, action := range []string{"External", "Long"} {

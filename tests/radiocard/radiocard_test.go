@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -32,10 +33,9 @@ func TestRadioCardsNativeSelectionIdentityAndDisabled(t *testing.T) {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
 			ui.Button("Before")
 			radiocard.RadioCards(selected, options, radiocard.Options{
-				Label:        "Plan",
-				DisabledFunc: disabled.Get,
-				OnChange:     func(id string) { changes = append(changes, id) },
-			})
+				Label:    prop.Str("Plan"),
+				OnChange: func(id string) { changes = append(changes, id) },
+			}).Disabled(disabled)
 			ui.Button("After")
 		})
 	}, testkit.WithSize(720, 700))
@@ -144,27 +144,31 @@ func TestRadioCardLiveListContentKeepsNativeInputAndPreview(t *testing.T) {
 	}
 }
 
-func TestRadioCardsReadOnlyNilAndEmptySafety(t *testing.T) {
+func TestRadioCardsNilAndEmptySafety(t *testing.T) {
 	var nilSel *ui.Signal[string]
 	var nilOpts *ui.Signal[[]radiocard.Option]
-	roSel := ui.NewMemo(func() string { return "a" })
+	roSel := ui.NewSignal("a")
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(12), s.Gap(12)).Children(func() {
-			radiocard.RadioCards(nilSel, []radiocard.Option{{ID: "a", Label: "NilSel"}}, radiocard.Options{Label: "NilSelGroup", ReduceMotion: true})
-			radiocard.RadioCards(roSel, []radiocard.Option{{ID: "a", Label: "ReadOnly"}}, radiocard.Options{Label: "ROGroup", ReduceMotion: true})
-			radiocard.RadioCards(ui.NewSignal("a"), nilOpts, radiocard.Options{Label: "NilOptsGroup", ReduceMotion: true})
-			radiocard.RadioCards(ui.NewSignal("a"), []radiocard.Option(nil), radiocard.Options{Label: "EmptyGroup", ReduceMotion: true})
+			radiocard.RadioCards(nilSel, []radiocard.Option{{ID: "a", Label: "NilSel"}}, radiocard.Options{Label: prop.Str("NilSelGroup")})
+			radiocard.RadioCards(roSel, []radiocard.Option{{ID: "a", Label: "ReadOnly"}}, radiocard.Options{Label: prop.Str("ROGroup")}).Disabled(true)
+			radiocard.RadioCards(ui.NewSignal("a"), nilOpts, radiocard.Options{Label: prop.Str("NilOptsGroup")})
+			radiocard.RadioCards(ui.NewSignal("a"), []radiocard.Option(nil), radiocard.Options{Label: prop.Str("EmptyGroup")})
 		})
-	}, testkit.WithSize(400, 320))
+	}, testkit.WithSize(400, 320), testkit.WithReduceMotion(true))
 
 	h.MustAccessByRole(ui.RoleRadioGroup, "NilSelGroup")
 	h.MustAccessByRole(ui.RoleRadioGroup, "ROGroup")
 	h.MustAccessByRole(ui.RoleRadioGroup, "NilOptsGroup")
 	h.MustAccessByRole(ui.RoleRadioGroup, "EmptyGroup")
+	nilCard := h.MustAccessByRole(ui.RoleRadio, "NilSel")
+	if !nilCard.Disabled || nilCard.Focusable {
+		t.Fatalf("nil signal radio card should be disabled and non-focusable: %+v", nilCard)
+	}
 	ro := h.MustAccessByRole(ui.RoleRadio, "ReadOnly")
-	if !ro.Checked {
-		t.Fatal("read-only selected radio did not reflect checked state")
+	if !ro.Checked || !ro.Disabled {
+		t.Fatalf("disabled selected radio did not reflect checked+disabled state: %+v", ro)
 	}
 }
 
@@ -179,7 +183,7 @@ func TestRadioCardsParentWidthLongContentAndSemantics(t *testing.T) {
 							radiocard.RadioCards(selected, []radiocard.Option{
 								{ID: "a", Label: "非常长的中文选项名称需要自然换行", Description: "这是足够长的说明，用来检查实际父容器宽度与文字换行。", Meta: "附加说明可以换行"},
 								{ID: "b", Label: "Other", DisabledReason: "当前区域不可用"},
-							}, radiocard.Options{Label: "Sizing", Layout: layout})
+							}, radiocard.Options{Label: prop.Str("Sizing"), Layout: layout})
 						})
 					}, testkit.WithSize(1000, 900), testkit.WithMode(mode))
 					first := h.MustAccessByRole(ui.RoleRadio, "非常长的中文选项名称需要自然换行")
@@ -205,7 +209,7 @@ func TestAppearanceCardsDirectBindingAndHostAdoption(t *testing.T) {
 	h = testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 			radiocard.AppearanceCards(mode, radiocard.AppearanceCardsOptions{
-				Label: "Appearance", LightLabel: "Light", DarkLabel: "Dark", BlackLabel: "Black",
+				Label: prop.Str("Appearance"), LightLabel: prop.Str("Light"), DarkLabel: prop.Str("Dark"), BlackLabel: prop.Str("Black"),
 				OnChange: func(value theme.AppearanceMode) {
 					calls++
 					h.SetMode(value)
@@ -258,13 +262,12 @@ func TestRadioCardsRejectsNonFiniteGeometryOptions(t *testing.T) {
 					{ID: "a", Label: "Alpha", Description: "First description line"},
 					{ID: "b", Label: "Beta", Description: "Second description line"},
 				}, radiocard.Options{
-					Label:           "Choices",
+					Label:           prop.Str("Choices"),
 					MinCardWidth:    minWidth,
 					DescriptionSize: descSize,
-					ReduceMotion:    true,
 				})
 			})
-		}, testkit.WithSize(460, 260))
+		}, testkit.WithSize(460, 260), testkit.WithReduceMotion(true))
 		a := h.MustAccessByRole(ui.RoleRadio, "Alpha")
 		b := h.MustAccessByRole(ui.RoleRadio, "Beta")
 		return a.Bounds, b.Bounds
@@ -305,9 +308,8 @@ func TestQueuedReleaseAfterGroupDisabled(t *testing.T) {
 			{ID: "a", Label: "Alpha"},
 			{ID: "b", Label: "Beta"},
 		}, radiocard.Options{
-			DisabledFunc: disabled.Get,
-			OnChange:     func(string) { changes++ },
-		})
+			OnChange: func(string) { changes++ },
+		}).Disabled(disabled)
 	}, testkit.WithSize(500, 200))
 	beta := h.MustAccessByRole(ui.RoleRadio, "Beta")
 	b := beta.Bounds
@@ -355,16 +357,15 @@ func TestRadioCardsCompactMode(t *testing.T) {
 		var changes []string
 		h := testkit.New(t, func() {
 			radiocard.RadioCards(selected, options, radiocard.Options{
-				Label:        "Theme preset",
+				Label:        prop.Str("Theme preset"),
 				Compact:      compact,
 				MinCardWidth: 140,
-				ReduceMotion: true,
 				Preview: func(_ string) {
 					ui.Box().Style(s.Width(s.Fill), s.Height(40))
 				},
 				OnChange: func(id string) { changes = append(changes, id) },
 			})
-		}, testkit.WithSize(720, 240))
+		}, testkit.WithSize(720, 240), testkit.WithReduceMotion(true))
 		first := h.MustAccessByRole(ui.RoleRadio, "Moon")
 		h.MustClick("Paper Slate")
 		h.Key(0, ui.KeyRight)
@@ -389,13 +390,12 @@ func TestRadioCardsDynamicRovingTabStopAndArrows(t *testing.T) {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
 			ui.Button("Before")
 			radiocard.RadioCards(selected, options, radiocard.Options{
-				Label:        "Dynamic",
-				ReduceMotion: true,
-				OnChange:     func(id string) { changes = append(changes, id) },
+				Label:    prop.Str("Dynamic"),
+				OnChange: func(id string) { changes = append(changes, id) },
 			})
 			ui.Button("After")
 		})
-	}, testkit.WithSize(720, 400))
+	}, testkit.WithSize(720, 400), testkit.WithReduceMotion(true))
 
 	// 1. Empty -> non-empty async load keeps a single Tab stop and arrow selection.
 	options.Set([]radiocard.Option{
@@ -475,7 +475,7 @@ func TestRadioCardsDynamicRovingTabStopAndArrows(t *testing.T) {
 	}
 }
 
-func TestRadioCardsNamedSelectionRemountFromReadOnly(t *testing.T) {
+func TestRadioCardsNamedSelectionRemountFromDisabled(t *testing.T) {
 	type plan string
 	backing := ui.NewSignal(plan("a"))
 	editable := ui.NewSignal(plan("b"))
@@ -487,13 +487,16 @@ func TestRadioCardsNamedSelectionRemountFromReadOnly(t *testing.T) {
 	var changes []string
 	h := testkit.New(t, func() {
 		ui.DynamicOn(readOnly.Get, func(locked bool) {
-			var selected ui.Reader[plan] = editable
+			selected := editable
 			if locked {
-				selected = ui.NewMemo(backing.Get)
+				selected = backing
 			}
-			radiocard.RadioCards(selected, items.Get, radiocard.Options{
+			el := radiocard.RadioCards(selected, items.Get, radiocard.Options{
 				OnChange: func(id string) { changes = append(changes, id) },
 			})
+			if locked {
+				el.Disabled(true)
+			}
 		})
 	})
 
@@ -634,4 +637,70 @@ func TestRadioCardsCanceledReleaseThenKeyboard(t *testing.T) {
 	if selected.Peek() != "b" || changes != 1 {
 		t.Fatalf("first Space selected %q, changes %d", selected.Peek(), changes)
 	}
+}
+
+func TestRadioCardsDisabledContractAndLiveAppearanceLabels(t *testing.T) {
+	t.Run("RadioCards", func(t *testing.T) {
+		selected := ui.NewSignal("a")
+		fires := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return radiocard.RadioCards(selected, []radiocard.Option{
+					{ID: "a", Label: "Alpha"},
+					{ID: "b", Label: "Beta"},
+				}, radiocard.Options{
+					Label:    prop.Str("Plan"),
+					OnChange: func(string) { fires++ },
+				})
+			},
+			Trigger: func(h *testkit.Harness) {
+				if selected.Peek() == "a" {
+					h.MustClick("Beta")
+				} else {
+					h.MustClick("Alpha")
+				}
+			},
+			Fires: func() int { return fires },
+		})
+	})
+
+	t.Run("AppearanceCards", func(t *testing.T) {
+		mode := ui.NewSignal(theme.AppearanceDark)
+		light := ui.NewSignal("Light")
+		dark := ui.NewSignal("Dark")
+		black := ui.NewSignal("Black")
+		fires := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				m := ui.NewSignal(theme.AppearanceDark)
+				return radiocard.AppearanceCards(m, radiocard.AppearanceCardsOptions{
+					Label:      prop.Str("Appearance"),
+					LightLabel: light.Get,
+					DarkLabel:  dark.Get,
+					BlackLabel: black.Get,
+					OnChange:   func(theme.AppearanceMode) { fires++ },
+				})
+			},
+			Trigger: func(h *testkit.Harness) {
+				h.MustClick("Light")
+			},
+			Fires: func() int { return fires },
+		})
+
+		h := testkit.New(t, func() {
+			radiocard.AppearanceCards(mode, radiocard.AppearanceCardsOptions{
+				Label:      prop.Str("Appearance"),
+				LightLabel: light.Get,
+				DarkLabel:  dark.Get,
+				BlackLabel: black.Get,
+			})
+		}, testkit.WithSize(600, 220))
+		light.Set("浅色")
+		dark.Set("深色")
+		black.Set("纯黑")
+		h.Frame()
+		h.MustAccessByRole(ui.RoleRadio, "浅色")
+		h.MustAccessByRole(ui.RoleRadio, "深色")
+		h.MustAccessByRole(ui.RoleRadio, "纯黑")
+	})
 }

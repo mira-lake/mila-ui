@@ -18,7 +18,8 @@ import (
 // false before Options.OnSelect and then Item.OnAction run; if a callback
 // synchronously reopens open, pending focus return to the trigger is cancelled.
 // The returned Element is the trigger button; its Draw, DrawOver, OnHover,
-// OnPointer, and ObserveInput slots remain available to the caller.
+// OnPointer, OnPress, ObserveInput, and Disabled slots remain available to the
+// caller.
 func Cluster[V ui.ListValue[Item]](open *ui.Signal[bool], items V, o Options) ui.Element {
 	return mountCluster(open, readers.SplitList[Item](items).Getter(), o)
 }
@@ -28,29 +29,27 @@ func mountCluster(open *ui.Signal[bool], items func() []Item, o Options) ui.Elem
 		return ui.Element{}
 	}
 	c := ui.Current()
-	disabled := ui.NewMemo(o.disabled)
 	ctrl := &clusterControl{
 		alive:         true,
 		open:          open,
-		anchor:        newClusterAnchor(disabled, c.WindowHidden()),
-		hoverOpen:     o.hoverOpen,
+		anchor:        newClusterAnchor(c.WindowHidden()),
+		hoverOpen:     o.HoverOpen,
 		openedByHover: ui.NewSignal(false),
 		onSelect:      o.OnSelect,
 		items:         newClusterItems(items),
 		buttons:       make(map[string]ui.Element),
 	}
-	look := newClusterAppearance(c, o, ctrl.anchor.probe.Tokens())
 	transition := &clusterTransition{
 		active:      ui.NewSignal(false),
 		animating:   ui.NewSignal(false),
-		reduced:     motion.Reduced(o.reduceMotion),
+		reduced:     motion.Reduced(false),
 		interactive: motion.PaceOf(motion.CadenceInteractive),
 		ambient:     motion.PaceOf(motion.CadenceAmbient),
 	}
 
-	ctrl.mountTrigger(look, transition.active)
-	ctrl.watchLifecycle(disabled, transition)
-	layout := newClusterLayout(ctrl, look.size, o)
+	look := ctrl.mountTrigger(c, o, transition.active)
+	ctrl.watchLifecycle(transition)
+	layout := newClusterLayout(ctrl, o)
 	ui.Show(transition.active, func() {
 		mountClusterOverlay(ctrl, transition, look, layout)
 	})
@@ -98,7 +97,6 @@ type clusterLifecycleSnap struct {
 	disabled   bool
 	inView     bool
 	bounds     ui.Rect
-	hoverOpen  bool
 	hoverInput bool
 }
 
@@ -110,22 +108,36 @@ type clusterTransition struct {
 	canvas               ui.Element
 }
 
-func (ctrl *clusterControl) watchLifecycle(disabled *ui.Memo[bool], tr *clusterTransition) {
+func (ctrl *clusterControl) watchLifecycle(tr *clusterTransition) {
 	c := ui.Current()
 	a := &ctrl.anchor
 	winHidden, winActive := c.WindowHidden(), c.WindowActive()
 	hostInView := a.host.InView(ui.InViewOptions{})
 	triggerSize := a.trigger.Size()
-	// Retire an open overlay during layout, before the next paint notification.
-	indicator, _ := paintutil.PassiveCanvas(a.trigger, paintutil.WatchDisabledStyle)
-	disabledSize := indicator.Size()
 	winSize := c.Size()
-	readers.WatchSnapshot(func() [2]ui.Size {
-		return [2]ui.Size{triggerSize.Get(), winSize.Get()}
-	}, func(_, _ [2]ui.Size) {
+
+	var (
+		lastTrigSize, lastWinSize ui.Size
+		sizeRev                   uint64
+		sizeSampled               bool
+	)
+	readers.WatchUint64(func() uint64 {
+		ts := triggerSize.Get()
+		ws := winSize.Get()
+		if !sizeSampled {
+			sizeSampled = true
+			lastTrigSize, lastWinSize = ts, ws
+			return sizeRev
+		}
+		if ts != lastTrigSize || ws != lastWinSize {
+			lastTrigSize, lastWinSize = ts, ws
+			sizeRev++
+		}
+		return sizeRev
+	}, func(_, _ uint64) {
 		if ctrl.alive && a.trigger.Valid() {
 			if b, changed := a.changedBounds(); changed {
-				a.bounds.Set(b)
+				a.setBounds(b)
 			}
 		}
 	})
@@ -133,9 +145,18 @@ func (ctrl *clusterControl) watchLifecycle(disabled *ui.Memo[bool], tr *clusterT
 	// A fresh guard per opening avoids carrying a disabled paint probe
 	// across a re-enable and reopen before the next frame.
 	ui.Show(ctrl.open, func() {
+		liveUnavailable := readers.Pair[bool]{
+			Read: func() bool {
+				_ = a.disabled.Get()
+				return a.hidden.Get() || paintutil.DisabledNow(a.trigger, a.disProbe)
+			},
+			Sample: func() bool {
+				return a.hidden.Peek() || paintutil.DisabledNow(a.trigger, a.disProbe)
+			},
+		}
 		a.guard = overlay.WatchAnchorWith(a.trigger, overlay.WatchAnchorOptions{
 			Open:     ctrl.open,
-			Disabled: a.ownUnavailable,
+			Disabled: liveUnavailable,
 			Discard: func() {
 				if !ctrl.alive {
 					return
@@ -150,23 +171,37 @@ func (ctrl *clusterControl) watchLifecycle(disabled *ui.Memo[bool], tr *clusterT
 		ui.OnCleanup(func() { a.guard = nil })
 	})
 
-	readers.WatchSnapshot(func() clusterLifecycleSnap {
-		_ = disabledSize.Get()
-		return clusterLifecycleSnap{
+	var (
+		cur     clusterLifecycleSnap
+		lifeRev uint64
+		sampled bool
+	)
+	readers.WatchUint64(func() uint64 {
+		_ = a.disabled.Get()
+		next := clusterLifecycleSnap{
 			open:       ctrl.open.Get(),
 			items:      ctrl.items.Get(),
 			reduced:    tr.reduced.Get(),
 			winHidden:  winHidden.Get(),
 			winActive:  winActive.Get(),
-			disabled:   disabled.Get() || ctrl.triggerDisabled(),
+			disabled:   paintutil.DisabledNow(a.trigger, a.disProbe),
 			inView:     hostInView.Get(),
-			bounds:     a.bounds.Get(),
-			hoverOpen:  ctrl.hoverOpen(),
+			bounds:     a.readBounds(),
 			hoverInput: c.Preferences().Hover(),
 		}
-	}, func(next, _ clusterLifecycleSnap) {
+		if !sampled {
+			sampled = true
+			cur = next
+			return lifeRev
+		}
+		if next != cur {
+			cur = next
+			lifeRev++
+		}
+		return lifeRev
+	}, func(_, _ uint64) {
 		if ctrl.alive {
-			ctrl.syncLifecycle(c, next, tr)
+			ctrl.syncLifecycle(c, cur, tr)
 		}
 	})
 }
@@ -191,7 +226,7 @@ func (ctrl *clusterControl) syncLifecycle(c *ui.Context, next clusterLifecycleSn
 	} else if next.bounds.W > 0 && next.bounds.H > 0 {
 		st.lastAnchor = next.bounds
 	}
-	if !next.hoverOpen || !next.hoverInput || unavailable {
+	if !ctrl.hoverOpen || !next.hoverInput || unavailable {
 		ctrl.resetHover()
 		st.hoverSuppress = false
 	} else if !isOpen && st.openedByHover {

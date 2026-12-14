@@ -200,7 +200,7 @@ func TestTextMotionShimmerBusyAndIsolation(t *testing.T) {
 	// The active checkbox retracts its check mark while the shimmer is already still.
 	checked := ui.NewSignal(true)
 	control := newGalleryTester(t, func() {
-		checkbox.Checkbox(checked, checkbox.Options{Label: textMotionCopy(ui.Current().Locale(), "ShimmerActive")})
+		checkbox.Checkbox(checked, checkbox.Options{Label: func() string { return textMotionCopy(ui.Current().Locale(), "ShimmerActive") }})
 	}, 320, 60)
 	d.ShimmerActive.Set(false)
 	checked.Set(false)

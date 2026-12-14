@@ -12,6 +12,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -42,57 +44,39 @@ type PickerRequest struct {
 // to prepare them under the shared budget while the request remains current.
 type PickerFunc func(req PickerRequest)
 
-// Options configures the visual presentation, constraints, and host hooks of a FileDropzone.
-// Whenever a *Func field is non-nil, it overrides its static counterpart reactively.
+// Options configures the visual presentation, constraints, and host hooks of a
+// FileDropzone. Disable a dropzone using native Element.Disabled on the
+// returned element or an enclosing container, and configure reduced motion via
+// theme.WithReducedMotion or motion.Adopt.
 type Options struct {
-	// StateFunc optionally overrides the State parameter reactively.
-	StateFunc func() *State
 	// Label overrides the primary prompt heading.
-	Label     string
-	LabelFunc func() string
+	Label prop.Text
 	// Description overrides the secondary prompt guidance line.
-	Description     string
-	DescriptionFunc func() string
+	Description prop.Text
 	// Note overrides the tertiary constraints caption shown when expanded.
-	Note     string
-	NoteFunc func() string
+	Note prop.Text
 	// DropLabel overrides the primary prompt heading while a file hovers over the target.
-	DropLabel     string
-	DropLabelFunc func() string
+	DropLabel prop.Text
 	// Accept restricts accepted extensions and media types (for example, ".pdf,image/*").
-	Accept     string
-	AcceptFunc func() string
+	Accept prop.Text
 	// SingleFile restricts selection to one file and replaces any prior file on a new selection.
-	SingleFile     bool
-	SingleFileFunc func() bool
-	// MaxFiles caps selection size in multi-file mode. Zero and negative values default to 5.
-	MaxFiles     int
-	MaxFilesFunc func() int
+	SingleFile prop.Bool
+	// MaxFiles caps selection size in multi-file mode (nil or non-positive defaults to 5).
+	MaxFiles func() int
 	// MaxSize caps individual file size in bytes. Files above a positive limit
-	// appear as StatusFailed. Zero and negative values disable this limit.
-	MaxSize     int64
-	MaxSizeFunc func() int64
+	// appear as StatusFailed. Nil or non-positive values disable this limit.
+	MaxSize func() int64
 	// ListPlacement places selected rows below or inside the drop target border.
-	ListPlacement     ListPlacement
-	ListPlacementFunc func() ListPlacement
+	ListPlacement ListPlacement
 	// CompactAt folds the prompt into a slim horizontal strip once at least CompactAt files are present (when > 0).
-	CompactAt     int
-	CompactAtFunc func() int
+	CompactAt int
 	// Accent overrides the active drag/progress emphasis color; zero uses the window action tokens.
-	Accent     s.Color
-	AccentFunc func() s.Color
-	// Disabled blocks click, drag-drop, paste, retry, and remove interactions.
-	Disabled     bool
-	DisabledFunc func() bool
-	// ReduceMotion disables spring travel, shake cues, and progress smoothing in addition to system preferences.
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	Accent s.Color
 	// OnPickFiles opens a native file dialog when the user activates the prompt button.
 	// When nil, activating the prompt surfaces PickerUnavailableMessage instead of faking selection.
 	OnPickFiles PickerFunc
 	// PickerUnavailableMessage overrides the boundary message shown when OnPickFiles is nil.
-	PickerUnavailableMessage     string
-	PickerUnavailableMessageFunc func() string
+	PickerUnavailableMessage prop.Text
 	// OnUpload starts host-owned upload execution for newly added or retried files.
 	// When nil, added files remain plain local selections (StatusNone).
 	OnUpload UploadHandler
@@ -133,46 +117,46 @@ var (
 	)
 )
 
+type pendingFeedback struct {
+	active       bool
+	verified     bool
+	hasFrameTime bool
+	queuedAt     time.Time
+	frameTime    time.Time
+	loop         *ui.FrameLoop
+	seq          uint64
+	epoch        uint64
+	annSeq       uint64
+	annText      string
+	errSeq       uint64
+	wantFocus    bool
+	focusID      string
+}
+
 type dropzoneView struct {
 	c       *ui.Context
 	options Options
-
-	// Resolved reactive option readers.
-	activeState   *ui.Memo[*State]
-	labelRead     func() string
-	descRead      func() string
-	noteRead      func() string
-	dropLabelRead func() string
-	acceptRead    func() string
-	singleRead    func() bool
-	maxFilesRead  func() int
-	maxSizeRead   func() int64
-	placementRead func() ListPlacement
-	compactAtRead func() int
-	accentRead    func() s.Color
-	ownDisRead    func() bool
-	pickerMsgRead func() string
+	state   *State
+	inside  bool
 
 	// Reactive environment & derived state.
-	probe          *paintutil.HostProbe
-	tokReader      ui.Reader[*theme.Tokens]
-	rtlReader      ui.Reader[bool]
-	winHidden      ui.Reader[bool]
-	winActive      ui.Reader[bool]
-	inView         ui.Reader[bool]
-	stateClosed    *ui.Memo[bool]
-	ownDisabled    *ui.Memo[bool]
-	effDisabled    *ui.Memo[bool]
-	available      *ui.Memo[bool]
-	effReduced     *ui.Memo[bool]
-	inside         *ui.Memo[bool]
-	compact        *ui.Memo[bool]
-	itemCount      *ui.Memo[int]
-	errorMsg       *ui.Memo[string]
-	errorSeq       *ui.Memo[uint64]
-	promptMemo     *ui.Memo[*promptText]
-	listSnapMemo   *ui.Memo[*listSnap]
-	feedbackCanvas ui.Element
+	tokReader    ui.Reader[*theme.Tokens]
+	disReader    ui.Reader[bool]
+	disProbe     ui.Element
+	rtlReader    ui.Reader[bool]
+	winHidden    ui.Reader[bool]
+	winActive    ui.Reader[bool]
+	inView       ui.Reader[bool]
+	stateClosed  *ui.Memo[bool]
+	effDisabled  *ui.Memo[bool]
+	available    *ui.Memo[bool]
+	effReduced   *ui.Memo[bool]
+	compact      *ui.Memo[bool]
+	itemCount    *ui.Memo[int]
+	errorMsg     *ui.Memo[string]
+	errorSeq     *ui.Memo[uint64]
+	promptMemo   *ui.Memo[*promptText]
+	listSnapMemo *ui.Memo[*listSnap]
 
 	// Interactive signals.
 	dragging      *ui.Signal[bool]
@@ -193,8 +177,6 @@ type dropzoneView struct {
 
 	// Feedback & focus restoration bookkeeping (UI-thread only).
 	fallback              *State
-	owner                 *State
-	ownerGen              uint64
 	seenAnnounceSeq       uint64
 	seenErrorSeq          uint64
 	hadFocus              bool
@@ -206,17 +188,9 @@ type dropzoneView struct {
 	lastLocalX            float32
 	lastLocalY            float32
 	hasLastLocal          bool
-	pendingToken          uint64
-	pendingGotFrame       bool
-	pendingFrameTime      time.Time
-	pendingVerified       bool
+	pending               pendingFeedback
+	pendingSeq            uint64
 	pendingFlushScheduled bool
-	pendingAnnSeq         uint64
-	pendingAnnText        string
-	pendingErrSeq         uint64
-	pendingFocus          bool
-	pendingFocusID        string
-	pendingFocusGen       uint64
 }
 
 func resolveAccentColor(override s.Color, tok *theme.Tokens) s.Color {
@@ -229,17 +203,31 @@ func resolveAccentColor(override s.Color, tok *theme.Tokens) s.Color {
 	return tok.Action.Primary
 }
 
+func (v *dropzoneView) readMaxFiles() int {
+	if v.options.MaxFiles == nil {
+		return 0
+	}
+	return v.options.MaxFiles()
+}
+
+func (v *dropzoneView) readMaxSize() int64 {
+	if v.options.MaxSize == nil {
+		return 0
+	}
+	return v.options.MaxSize()
+}
+
 // View renders a FileDropzone bound to s with options o.
-// If s is nil (and Options.StateFunc returns nil), the view owns a fallback
-// State for the lifetime of the mounted element.
-// When both State and Options.OnUpload are nil, Options.OnChange delivers only
-// []ItemSummary metadata. To access in-memory pasted bytes, retain a State or
-// supply Options.OnUpload.
+// If s is nil, the view owns a fallback State for the lifetime of the mounted
+// element. When both State and Options.OnUpload are nil, Options.OnChange
+// delivers only []ItemSummary metadata. To access in-memory pasted bytes,
+// retain a State or supply Options.OnUpload.
 func View(s *State, o Options) ui.Element {
 	c := ui.Current()
 	v := &dropzoneView{
 		c:             c,
 		options:       o,
+		inside:        o.ListPlacement == ListInside,
 		winHidden:     c.WindowHidden(),
 		winActive:     c.WindowActive(),
 		dragging:      ui.NewSignal(false).OwnedWrite(),
@@ -250,30 +238,16 @@ func View(s *State, o Options) ui.Element {
 		liveErrorSeq:  ui.NewSignal(uint64(0)).OwnedWrite(),
 		alive:         true,
 	}
-
-	var stateRead func() *State
-	if o.StateFunc != nil {
-		m := ui.NewMemo(o.StateFunc)
-		stateRead = m.Get
+	if s == nil {
+		v.fallback = NewState()
+		v.state = v.fallback
 	} else {
-		stateRead = func() *State { return s }
+		v.state = s
 	}
-	v.activeState = ui.NewMemo(func() *State {
-		cur := stateRead()
-		if cur == nil {
-			if v.fallback == nil {
-				v.fallback = NewState()
-			}
-			return v.fallback
-		}
-		if v.fallback != nil {
-			v.fallback.Close()
-			v.fallback = nil
-		}
-		return cur
-	})
+
 	ui.OnCleanup(func() {
 		v.alive = false
+		v.clearPendingFeedback()
 		v.triggerSlot.Release()
 		v.retrySlots.Clear()
 		v.removeSlots.Clear()
@@ -283,46 +257,24 @@ func View(s *State, o Options) ui.Element {
 		}
 	})
 
-	v.labelRead = readers.Value(o.Label, o.LabelFunc)
-	v.descRead = readers.Value(o.Description, o.DescriptionFunc)
-	v.noteRead = readers.Value(o.Note, o.NoteFunc)
-	v.dropLabelRead = readers.Value(o.DropLabel, o.DropLabelFunc)
-	v.acceptRead = readers.Value(o.Accept, o.AcceptFunc)
-	v.singleRead = readers.Value(o.SingleFile, o.SingleFileFunc)
-	v.maxFilesRead = readers.Value(o.MaxFiles, o.MaxFilesFunc)
-	v.maxSizeRead = readers.Value(o.MaxSize, o.MaxSizeFunc)
-	v.placementRead = readers.Live(o.ListPlacement, o.ListPlacementFunc)
-	v.compactAtRead = readers.Value(o.CompactAt, o.CompactAtFunc)
-	v.accentRead = readers.Live(o.Accent, o.AccentFunc)
-	v.ownDisRead = readers.Value(o.Disabled, o.DisabledFunc)
-	v.pickerMsgRead = readers.Value(o.PickerUnavailableMessage, o.PickerUnavailableMessageFunc)
-	reduceBase := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
+	reduceBase := motion.Reduced(false)
 
 	// Root never sets Disabled, Draw, DrawOver, OnHover, OnPointer, or
 	// ObserveInput so caller-owned slots and Disabled bindings stay intact.
 	root := ui.Column().BaseStyle(dropzoneRootBase).Role(ui.RoleGroup).DimDisabled(false)
 	v.root = root
-	v.probe = paintutil.ObserveHost(root)
-	v.feedbackCanvas, _ = paintutil.PassiveCanvas(root, paintutil.ProbeStyle)
-	v.feedbackCanvas.Draw(v.observeFeedback)
-	v.tokReader = v.probe.Tokens()
+	v.tokReader = paintutil.ObserveTheme(root)
+	v.disReader = paintutil.EffectiveDisabled(root)
+	v.disProbe = paintutil.DisabledProbe(root)
 	v.rtlReader = mount.WatchRTL(c, root)
 	v.inView = root.InView(ui.InViewOptions{})
 
 	v.stateClosed = ui.NewMemo(func() bool {
-		st := v.activeState.Get()
-		_ = st.version()
-		return st.core.Closed()
-	})
-	v.ownDisabled = ui.NewMemo(func() bool {
-		dis := v.ownDisRead()
-		closed := v.stateClosed.Get()
-		return dis || closed
+		_ = v.state.version()
+		return v.state.core.Closed()
 	})
 	v.effDisabled = ui.NewMemo(func() bool {
-		own := v.ownDisabled.Get()
-		inh := v.probe.Get()
-		return own || inh
+		return v.stateClosed.Get() || v.disReader.Get()
 	})
 	v.available = ui.NewMemo(func() bool {
 		dis := v.effDisabled.Get()
@@ -338,55 +290,47 @@ func View(s *State, o Options) ui.Element {
 	})
 
 	v.itemCount = ui.NewMemo(func() int {
-		st := v.activeState.Get()
-		_ = st.version()
-		return st.core.Len()
-	})
-	v.inside = ui.NewMemo(func() bool {
-		return v.placementRead() == ListInside
+		_ = v.state.version()
+		return v.state.core.Len()
 	})
 	v.compact = ui.NewMemo(func() bool {
-		at := v.compactAtRead()
 		n := v.itemCount.Get()
-		return at > 0 && n >= at
+		return o.CompactAt > 0 && n >= o.CompactAt
 	})
 	v.errorMsg = ui.NewMemo(func() string {
-		st := v.activeState.Get()
-		_ = st.version()
-		if st.core.Closed() {
+		_ = v.state.version()
+		if v.state.core.Closed() {
 			return ""
 		}
-		return st.core.Error()
+		return v.state.core.Error()
 	})
 	v.errorSeq = ui.NewMemo(func() uint64 {
-		st := v.activeState.Get()
-		_ = st.version()
-		return st.core.ErrorSeq()
+		_ = v.state.version()
+		return v.state.core.ErrorSeq()
 	})
 	v.promptMemo = ui.NewMemoFunc(func() *promptText {
 		locale := i18n.ResolveLocaleIn(c)
-		label := v.labelRead()
-		desc := v.descRead()
-		dropCopy := v.dropLabelRead()
-		noteCopy := v.noteRead()
-		accept := v.acceptRead()
-		single := v.singleRead()
-		maxFiles := dropzonecore.EffectiveMaxFiles(single, v.maxFilesRead())
+		label := prop.ReadText(o.Label)
+		desc := prop.ReadText(o.Description)
+		dropCopy := prop.ReadText(o.DropLabel)
+		noteCopy := prop.ReadText(o.Note)
+		accept := prop.ReadText(o.Accept)
+		single := prop.ReadBool(o.SingleFile)
+		maxFiles := dropzonecore.EffectiveMaxFiles(single, v.readMaxFiles())
 		value := computePromptLabels(locale, label, desc, dropCopy, noteCopy, accept, single, maxFiles, o.OnUpload != nil)
-
 		return &value
 	}, func(a, b *promptText) bool { return *a == *b })
 
 	root.Label(func() string { return v.promptMemo.Get().heading })
 
-	// Sync State rules and locale reactively whenever options, locale, or State change.
+	// Sync State rules and locale reactively whenever options or locale change.
 	v.watchRulesSync()
 
 	// Build shared O(1) row snapshot memo.
 	v.initListSnap()
 
 	root.Children(func() {
-		inner := ui.Column().BaseStyle(dropzoneRootBase).Disabled(v.ownDisabled).DimDisabled(false)
+		inner := ui.Column().BaseStyle(dropzoneRootBase).Disabled(v.stateClosed.Get).DimDisabled(false)
 		v.inner = inner
 		inner.OnHover(func(over bool) {
 			v.zoneHovered.Set(over && v.availableNow())
@@ -403,25 +347,24 @@ func View(s *State, o Options) ui.Element {
 		inner.Children(func() {
 			v.mountZone()
 			v.mountErrorRow()
-			ui.Show(func() bool {
-				in := v.inside.Get()
-				cnt := v.itemCount.Get()
-				return !in && cnt > 0
-			}, func() {
-				v.mountList(false)
-			})
+			if !v.inside {
+				ui.Show(func() bool {
+					return v.itemCount.Get() > 0
+				}, func() {
+					v.mountList(false)
+				})
+			}
 			v.mountPasteShortcut()
 		})
 	})
 
-	// Wire focus, availability reset, and one-shot feedback/focus coordinator.
+	// Wire focus, availability reset, and feedback/focus coordinator.
 	v.watchLifecycleAndFeedback()
 
 	return root
 }
 
 type rulesSyncKey struct {
-	state      *State
 	locale     string
 	accept     string
 	singleFile bool
@@ -430,26 +373,20 @@ type rulesSyncKey struct {
 }
 
 func (v *dropzoneView) watchRulesSync() {
-	readers.WatchSnapshot(func() rulesSyncKey {
-		st := v.activeState.Get()
-		loc := i18n.ResolveLocaleIn(v.c)
-		acc := v.acceptRead()
-		single := v.singleRead()
-		mf := v.maxFilesRead()
-		ms := v.maxSizeRead()
+	readers.WatchAny(func() any {
 		return rulesSyncKey{
-			state:      st,
-			locale:     loc,
-			accept:     acc,
-			singleFile: single,
-			maxFiles:   mf,
-			maxSize:    ms,
+			locale:     i18n.ResolveLocaleIn(v.c),
+			accept:     prop.ReadText(v.options.Accept),
+			singleFile: prop.ReadBool(v.options.SingleFile),
+			maxFiles:   v.readMaxFiles(),
+			maxSize:    v.readMaxSize(),
 		}
-	}, func(next, _ rulesSyncKey) {
-		if next.state == nil || next.state.core.Closed() {
+	}, func(nextVal, _ any) {
+		next := nextVal.(rulesSyncKey)
+		if v.state == nil || v.state.core.Closed() {
 			return
 		}
-		next.state.Configure(Rules{
+		v.state.Configure(Rules{
 			Accept:     next.accept,
 			SingleFile: next.singleFile,
 			MaxFiles:   next.maxFiles,
@@ -459,12 +396,12 @@ func (v *dropzoneView) watchRulesSync() {
 			OnChange:   v.options.OnChange,
 			OnRemove:   v.options.OnRemove,
 		})
-		next.state.drainAsync()
+		v.state.drainAsync()
 	})
 }
 
 func (v *dropzoneView) mountZone() {
-	zone := ui.Column().BaseStyle(dropzoneZoneBase).Disabled(v.ownDisabled).DimDisabled(false)
+	zone := ui.Column().BaseStyle(dropzoneZoneBase).DimDisabled(false)
 	v.zone = zone
 
 	initRadius := ui.Untrack(func() float32 {
@@ -538,12 +475,11 @@ func (v *dropzoneView) mountZone() {
 	})
 
 	// Register/unregister OnFileDrop live with availability so drops are rejected
-	// across all unavailability causes (option, ancestor, late ancestor, route,
-	// scroll offscreen, window hidden) without marking the prompt button disabled
-	// when merely scrolled out of view.
+	// across all unavailability causes (disabled, route, scroll offscreen, window
+	// hidden) without marking the prompt button disabled when merely scrolled out of view.
 	ui.Watch(v.available.Get, func(avail, _ bool) {
 		if avail {
-			zone.OnFileDrop(v.handleFileDrop)
+			zone.OnFileDrop(func(files []string) { v.handleFileDrop(files) })
 		} else {
 			zone.OnFileDrop(nil)
 			v.dragging.Set(false)
@@ -554,13 +490,13 @@ func (v *dropzoneView) mountZone() {
 
 	zone.Children(func() {
 		v.mountPrompt(zoneRadius)
-		ui.Show(func() bool {
-			in := v.inside.Get()
-			cnt := v.itemCount.Get()
-			return in && cnt > 0
-		}, func() {
-			v.mountList(true)
-		})
+		if v.inside {
+			ui.Show(func() bool {
+				return v.itemCount.Get() > 0
+			}, func() {
+				v.mountList(true)
+			})
+		}
 	})
 
 	v.attachTargetOverlay(zone, zoneRadius)
@@ -598,9 +534,4 @@ func (v *dropzoneView) mountErrorRow() {
 			)
 		})
 	})
-}
-
-func (v *dropzoneView) sampleAccent() (color s.Color) {
-	readers.Untrack(func() { color = v.accentRead() })
-	return color
 }

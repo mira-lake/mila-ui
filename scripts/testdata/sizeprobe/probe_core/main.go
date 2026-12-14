@@ -75,13 +75,13 @@ func (m *coreModel) view() {
 			Content: func() {
 				ui.Column().Style(s.Gap(theme.SpaceControl)).Children(func() {
 					input.Input(m.name, input.Options{Label: prop.Str("Name"), Placeholder: prop.Str("Enter name")})
-					textarea.TextArea(m.notes, textarea.Options{Label: "Notes", Placeholder: "Add notes"})
+					textarea.TextArea(m.notes, textarea.Options{Label: prop.Str("Notes"), Placeholder: prop.Str("Add notes")})
 					ui.Row().Style(s.Gap(theme.SpaceControl), s.Align(s.Center)).Children(func() {
 						checkbox.Checkbox(m.checked, checkbox.Options{
-							Label: "Include metadata",
+							Label: prop.Str("Include metadata"),
 						})
 						toggle.Switch(m.enabled, toggle.SwitchOptions{Label: "Active"})
-						badge.Badge(badge.Options{Count: m.count.Peek(), Label: "Pending"})
+						badge.Count(m.count.Peek(), badge.Options{Label: prop.Str("Pending")})
 					})
 					picker.Select(m.choice, choices, picker.SelectOptions{Label: "Density"})
 				})

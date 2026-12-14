@@ -6,7 +6,9 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/table"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func BenchmarkTableUnadoptedScroll(b *testing.B) {
@@ -38,7 +40,7 @@ func BenchmarkTableUnadoptedScroll(b *testing.B) {
 			default:
 				ui.Text(r.metric)
 			}
-		}, table.Options{Label: "Services", ReduceMotion: true}).
+		}, table.Options{Label: prop.Str("Services")}).
 			RowLabel(func(r benchRow) string { return r.name }).
 			Style(s.Size(s.Fill))
 	}, 480, 260)
@@ -59,11 +61,11 @@ func BenchmarkTableUnadoptedScroll(b *testing.B) {
 
 func BenchmarkPaginationRepeatedRender(b *testing.B) {
 	opts := table.PageOptions{
-		Page:       3,
-		PageSize:   25,
-		Loaded:     25,
-		Total:      200,
-		HasMore:    true,
+		Page:       func() int { return 3 },
+		PageSize:   func() int { return 25 },
+		Loaded:     func() int { return 25 },
+		Total:      func() int { return 200 },
+		HasMore:    prop.True,
 		OnPrevious: func() {},
 		OnNext:     func() {},
 	}
@@ -85,14 +87,14 @@ func BenchmarkPaginationRepeatedRender(b *testing.B) {
 
 func BenchmarkPageNavRepeatedRender(b *testing.B) {
 	opts := table.PageNavOptions{
-		Page:         5,
-		PageCount:    20,
-		ReduceMotion: true,
 		OnPageChange: func(int) {},
 	}
+	reduced := ui.NewSignal(true)
 	tt := ui.NewTester(func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
-			table.PageNav(opts)
+			theme.WithReducedMotion(reduced, func() {
+				table.PageNav(5, 20, opts)
+			})
 		})
 	}, 480, 120)
 	defer tt.Close()

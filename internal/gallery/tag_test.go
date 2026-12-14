@@ -148,12 +148,12 @@ func TestTagCodeCacheZeroAllocOnInteractiveMutations(t *testing.T) {
 		}
 		d.Disabled.Set(true)
 		after := tagCode(i, &d, "en")
-		if after == before || !strings.Contains(after, "Disabled: true") {
+		if after == before || !strings.Contains(after, ".Disabled(true)") {
 			t.Fatalf("tagCode(%d) did not invalidate on Disabled setting change: %s", i, after)
 		}
 		if i == 2 {
 			d.Spin.Set(false)
-			if afterSpin := tagCode(i, &d, "en"); afterSpin == before || !strings.Contains(afterSpin, "Spin: false") {
+			if afterSpin := tagCode(i, &d, "en"); afterSpin == before || !strings.Contains(afterSpin, "Spin: prop.Flag(false)") {
 				t.Fatalf("tagCode(2) did not invalidate on Spin setting change: %s", afterSpin)
 			}
 		}
@@ -253,7 +253,7 @@ func TestTagRetainedNeutralSelectionAndWrappedFocus(t *testing.T) {
 			}
 			d.BrandTone.Set(true)
 			tt.Frame()
-			if !tt.Focused("Remove Terminal") || !strings.Contains(tagCode(6, &d, "en"), "Tone: tag.TagBrand") {
+			if !tt.Focused("Remove Terminal") || !strings.Contains(tagCode(6, &d, "en"), "Tone: func() tag.Tone { return tag.TagBrand }") {
 				t.Fatal("changing tone lost focus or left stale code")
 			}
 		})

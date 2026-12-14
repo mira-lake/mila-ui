@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
 	"github.com/mira-lake/mila-ui/ui/progressring"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/tableofcontents"
@@ -43,8 +44,9 @@ func (s *State) contentsCard() {
 		}
 	}, nil)
 	root.Children(func() {
-		tableofcontents.Navigation(nav, nil, tableofcontents.Reading{}, tableofcontents.Options{ReadingReader: reading,
-			ItemsReader: items, LabelReader: ui.NewMemo(browserLabel("tocLabel")), Height: 110,
+		tableofcontents.Navigation(nav, items.Get, reading.Get, tableofcontents.Options{
+			Label:  browserLabel("tocLabel"),
+			Height: 110,
 			OnNavigate: func(id string) {
 				for _, h := range items.Peek() {
 					if h.ID == id {
@@ -109,7 +111,7 @@ func renderAttachmentCard(_ *State) {
 func renderProgressRingCard(_ *State) {
 	ui.Row().Style(style.Align(style.Center), style.Gap(theme.SpaceGroup)).Children(func() {
 		for _, done := range []int{1, 3, 5} {
-			progressring.Ring(progressring.Options{Total: 5, Completed: done, Size: progressring.XLarge, Center: strconv.Itoa(done)}).Key(done)
+			progressring.Ring(5, done, progressring.Options{Size: progressring.XLarge, Center: prop.Str(strconv.Itoa(done))}).Key(done)
 		}
 	})
 }

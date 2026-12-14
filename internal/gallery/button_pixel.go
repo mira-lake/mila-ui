@@ -205,9 +205,9 @@ func (s *State) pixelButtonDetail() documentDetail {
 				Settings: func() {
 					c := ui.Current()
 					ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-						checkbox.Checkbox(d.Long, checkbox.Options{Label: pixelButtonCopy(c.Locale(), "LongRun")})
-						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: pixelButtonCopy(c.Locale(), "ReduceMotion")})
-						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: pixelButtonCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(d.Long, checkbox.Options{Label: func() string { return pixelButtonCopy(c.Locale(), "LongRun") }})
+						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: func() string { return pixelButtonCopy(c.Locale(), "ReduceMotion") }})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return pixelButtonCopy(c.Locale(), "Disabled") }})
 					})
 					ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
 						button.Button(pixelButtonCopy(c.Locale(), "Reset"), button.Options{

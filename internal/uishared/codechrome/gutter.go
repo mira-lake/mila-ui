@@ -21,7 +21,9 @@ func EditorFont(font editor.Font) editor.Font {
 	return font
 }
 
-func editorFontAttr(font editor.Font) s.Attr {
+// EditorFontAttr builds the native style attribute for font, applying default
+// monospace family and size when unset.
+func EditorFontAttr(font editor.Font) s.Attr {
 	font = EditorFont(font)
 	var attrs [5]s.Attr
 	n := 0
@@ -42,6 +44,32 @@ func editorFontAttr(font editor.Font) s.Attr {
 		n++
 	}
 	return s.Of(attrs[:n]...)
+}
+
+// EditorFontStyle returns a reactive monospace font attribute derived from tok
+// and scale. Non-positive scale defaults to 1.
+func EditorFontStyle(tok ui.Reader[*theme.Tokens], scale float32) s.Attr {
+	tokens := tok
+	if tokens == nil {
+		tokens = theme.TokensOf()
+	}
+	if !(scale > 0) {
+		scale = 1
+	}
+	return s.Dynamic(func() s.Attr {
+		t := tokens.Get()
+		family := theme.DefaultMonoFont
+		size := float32(13)
+		if t != nil {
+			if t.Typography.MonoFont != "" {
+				family = t.Typography.MonoFont
+			}
+			if t.Typography.Label > 0 {
+				size = t.Typography.Label
+			}
+		}
+		return s.Of(s.Font(family), s.FontSize(size*scale))
+	})
 }
 
 // LineHeight returns the pixel-snapped row height matching the native editor layout.
@@ -86,7 +114,7 @@ func MeasureCharSize(p *ui.Painter, font editor.Font) (width, height float32) {
 	if p == nil {
 		return 0, 0
 	}
-	l := p.ShapeText("0", editorFontAttr(font), 0)
+	l := p.ShapeText("0", EditorFontAttr(font), 0)
 	if l == nil {
 		return 0, 0
 	}
@@ -104,7 +132,7 @@ func PaintGutterNumber(p *ui.Painter, paneX, gutterW, charWidth, rowY, rowH floa
 	if p == nil || lineNumber <= 0 || !(gutterW > 0) || !(rowH > 0) {
 		return
 	}
-	l := p.ShapeText(strconv.Itoa(lineNumber), editorFontAttr(font), 0)
+	l := p.ShapeText(strconv.Itoa(lineNumber), EditorFontAttr(font), 0)
 	if l == nil {
 		return
 	}

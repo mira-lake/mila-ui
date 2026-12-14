@@ -22,11 +22,10 @@ func TestLinkNativeActivationDisabledAndFocus(t *testing.T) {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 			ui.DynamicOn(target.Get, func(url string) {
 				link.Link("Project", url, link.Options{
-					Underline:    true,
-					DisabledFunc: disabled.Get,
-					Icon:         icons.BookOpen(),
-					External:     true,
-				})
+					Underline: true,
+					Icon:      icons.BookOpen,
+					External:  true,
+				}).Disabled(disabled)
 			})
 			ui.Button("Next")
 		})
@@ -89,6 +88,45 @@ func TestLinkNativeActivationDisabledAndFocus(t *testing.T) {
 	if h.Animating() || h.FrameRequested() || h.Timers() > 0 {
 		t.Fatal("idle link kept scheduling work")
 	}
+}
+
+func TestLinkDisabledContract(t *testing.T) {
+	t.Run("Link", func(t *testing.T) {
+		var opened int
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return link.Link("Docs", "https://example.com/docs", link.Options{Underline: true})
+			},
+			Trigger: func(h *testkit.Harness) {
+				before := len(h.OpenedURLs())
+				h.MustClick("Docs")
+				if len(h.OpenedURLs()) > before {
+					opened++
+				}
+			},
+			Fires: func() int { return opened },
+		})
+	})
+
+	t.Run("NavigationDecorated", func(t *testing.T) {
+		var opened int
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return link.Navigation("External docs", "https://example.com/ext", link.Options{
+					Icon:     icons.BookOpen,
+					External: true,
+				}, true)
+			},
+			Trigger: func(h *testkit.Harness) {
+				before := len(h.OpenedURLs())
+				h.MustClick("External docs")
+				if len(h.OpenedURLs()) > before {
+					opened++
+				}
+			},
+			Fires: func() int { return opened },
+		})
+	})
 }
 
 func TestLinkTypedNilAndNamedStringLabelSafety(t *testing.T) {
@@ -160,7 +198,7 @@ func TestLinkDecoratedGeometryDirectionAndLocale(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
 				link.Link("Long project destination", "https://example.com", link.Options{
-					Icon: icons.BookOpen(), External: true,
+					Icon: icons.BookOpen, External: true,
 				})
 			})
 		}, testkit.WithSize(390, 200))

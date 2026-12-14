@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 )
 
@@ -523,7 +524,7 @@ func (s *State) composerCompletionSections() documentDetail {
 					{ID: "ready", Label: composerCompletionCopy(locale, "LoadingReady")},
 					{ID: "loading", Label: composerCompletionCopy(locale, "LoadingActive")},
 				}, segmented.Options{
-					Label: composerCompletionCopy(locale, "LoadingLabel"),
+					Label: prop.Str(composerCompletionCopy(locale, "LoadingLabel")),
 					Size:  button.Small,
 				})
 			})

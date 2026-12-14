@@ -43,12 +43,10 @@ func TestReadingLaneFollowsBendAndSectionBounds(t *testing.T) {
 			var state tableofcontents.State
 			reading := ui.NewSignal(tableofcontents.Reading{Max: 400, Height: 50, ActiveID: "a"})
 			h := testkit.New(t, func() {
-				tableofcontents.Navigation(&state, items, tableofcontents.Reading{}, tableofcontents.Options{
-					Height:        160,
-					ReduceMotion:  true,
-					ReadingReader: reading,
+				tableofcontents.Navigation(&state, items, reading.Get, tableofcontents.Options{
+					Height: 160,
 				})
-			}, testkit.WithSize(200, 210), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(200, 210), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			h.SetDirection(dir)
 			first := directoryButton(t, h, "Start").Bounds
 			x := func(inset float32) float32 {
@@ -115,14 +113,11 @@ func TestReadingLaneUsesReflowedRows(t *testing.T) {
 				return s.Of(s.Font(font.Get()), s.LineHeight(lineHeight.Get()))
 			}),
 		).Children(func() {
-			tableofcontents.Navigation(&state, nil, tableofcontents.Reading{}, tableofcontents.Options{
-				Height:        300,
-				ReduceMotion:  true,
-				ItemsReader:   itemsSig,
-				ReadingReader: reading,
+			tableofcontents.Navigation(&state, itemsSig, reading.Get, tableofcontents.Options{
+				Height: 300,
 			})
 		})
-	}, testkit.WithSize(480, 400), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(480, 400), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	check := func(inset float32) float32 {
 		t.Helper()
@@ -168,9 +163,8 @@ func TestReadingLaneInMotionAndAfterDirectoryScroll(t *testing.T) {
 	items := chapters("Section")
 	reading := ui.NewSignal(tableofcontents.Reading{Y: 250, Max: 1900, Height: 100})
 	h := testkit.New(t, func() {
-		tableofcontents.Navigation(&state, items, tableofcontents.Reading{}, tableofcontents.Options{
-			Height:        200,
-			ReadingReader: reading,
+		tableofcontents.Navigation(&state, items, reading.Get, tableofcontents.Options{
+			Height: 200,
 		})
 	}, testkit.WithSize(240, 250), testkit.WithMode(theme.AppearanceLight))
 
@@ -249,17 +243,14 @@ func TestReadingLaneDuringHostReplacement(t *testing.T) {
 				colIndex := i
 				ui.Column().Style(s.Width(140), s.Height(160)).Children(func() {
 					ui.Show(func() bool { return slot.Get() == colIndex }, func() {
-						tableofcontents.Navigation(&state, nil, tableofcontents.Reading{}, tableofcontents.Options{
-							Height:        100,
-							ReduceMotion:  true,
-							ItemsReader:   itemsSig,
-							ReadingReader: reading,
+						tableofcontents.Navigation(&state, itemsSig, reading.Get, tableofcontents.Options{
+							Height: 100,
 						}).Style(ui.Animate(exitTr), s.Exit(s.Opacity(0)))
 					})
 				})
 			}
 		})
-	}, testkit.WithSize(300, 200), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(300, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	old := directoryButton(t, h, "Part").Bounds
 	ink := markColor(h)
@@ -293,10 +284,10 @@ func TestReadingChangeDuringDirectoryGlide(t *testing.T) {
 			reading := ui.NewSignal(tableofcontents.Reading{Max: 1900, Height: 100})
 			reduceSig := ui.NewSignal(false)
 			h := testkit.New(t, func() {
-				tableofcontents.Navigation(&state, items, tableofcontents.Reading{}, tableofcontents.Options{
-					Height:             155,
-					ReadingReader:      reading,
-					ReduceMotionReader: reduceSig,
+				theme.WithReducedMotion(reduceSig, func() {
+					tableofcontents.Navigation(&state, items, reading.Get, tableofcontents.Options{
+						Height: 155,
+					})
 				})
 			}, testkit.WithSize(250, 220))
 
@@ -349,11 +340,10 @@ func TestReadingLaneSubtreeFixedDirectionHonoredAcrossWindowDirectionSwitch(t *t
 	h := testkit.New(t, func() {
 		ui.Column().Direction(ui.RightToLeft).Style(s.Width(s.Fill)).Children(func() {
 			tableofcontents.Navigation(&state, items, tableofcontents.Reading{Y: 300, Max: 300, Height: 50}, tableofcontents.Options{
-				Height:       160,
-				ReduceMotion: true,
+				Height: 160,
 			})
 		})
-	}, testkit.WithSize(200, 210), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(200, 210), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	ink := markColor(h)
 	checkRTLMarker := func(stage string) {
@@ -385,11 +375,10 @@ func TestReadingLaneRawDynamicThemedSubtreeToggle(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Themed(themeSig).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			tableofcontents.Navigation(&state, items, tableofcontents.Reading{Y: 200, Max: 200, Height: 50}, tableofcontents.Options{
-				Height:       140,
-				ReduceMotion: true,
+				Height: 140,
 			})
 		})
-	}, testkit.WithSize(200, 180), testkit.WithoutTheme())
+	}, testkit.WithSize(200, 180), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 
 	lightMark := theme.TokensPtrFor(lightNative).Selection.Mark
 	darkMark := theme.TokensPtrFor(darkNative).Selection.Mark

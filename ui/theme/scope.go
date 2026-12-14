@@ -525,12 +525,13 @@ func WithReducedMotion(local ui.Reader[bool], build func()) ui.Element {
 		return WithTokens(derived, build).Style(s.Background(s.Transparent))
 	}
 	// Inside a raw ui.Themed subtree: observe live native theme updates on an
-	// outer wrapper (above WithTokens's inner ui.Themed boundary) so dynamic
-	// raw ui.Themed signals continue propagating through the reduced-motion scope.
+	// outer wrapper (above the inner ui.Themed boundary) and forward fresh
+	// snapshots via c.Post so MyGo observes pointer/value diffs cleanly for
+	// paint, font, and spacing updates without mutating any active *ui.Theme
+	// in place.
 	initSnap := *pinned
 	rawNative := ui.NewSignal(&initSnap).OwnedWrite()
 	alive := true
-	ui.OnCleanup(func() { alive = false })
 	var pending *ui.Theme
 	queued := false
 	derived := ui.NewMemo(func() *Tokens {
@@ -544,6 +545,7 @@ func WithReducedMotion(local ui.Reader[bool], build func()) ui.Element {
 		next.ReduceMotion = true
 		return &next
 	})
+	ui.OnCleanup(func() { alive = false })
 	wrap := ui.Column().Style(s.Background(s.Transparent))
 	wrap.Children(func() {
 		ui.Box().

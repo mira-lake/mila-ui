@@ -4,12 +4,14 @@ import (
 	"fmt"
 	"math"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -50,10 +52,9 @@ func TestTableHostRowsColumnsAndCellState(t *testing.T) {
 					ui.Checkbox(checkSig(id), "Check "+id)
 				})
 			}, table.Options{
-				Label:        "Records",
-				ReduceMotion: true,
-				Layout:       layout,
-				Sort:         sort,
+				Label:  prop.Str("Records"),
+				Layout: layout,
+				Sort:   sort,
 				HeaderCell: func(header ui.Element, col int) {
 					if !header.Valid() {
 						t.Fatal("header callback received an expired element")
@@ -64,7 +65,7 @@ func TestTableHostRowsColumnsAndCellState(t *testing.T) {
 				},
 			}).SelectMany(selected).KeepOffset(true).Style(s.Height(260))
 		})
-	}, testkit.WithSize(640, 360), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(640, 360), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	a := h.MustAccessByRole(ui.RoleTable, "Records")
 	if a.Bounds.H != 260 || !a.Multiselectable {
@@ -152,11 +153,11 @@ func TestTableParentDisabledAndIndependentActions(t *testing.T) {
 					ui.Button("Open").OnClick(func() { actions++ })
 					ui.Checkbox(checked, "Check Alpha")
 				}
-			}, table.Options{Label: "Records", ReduceMotion: true, Sort: sort}).
+			}, table.Options{Label: prop.Str("Records"), Sort: sort}).
 				SelectMany(selection).
 				Style(s.Height(200))
 		})
-	}, testkit.WithSize(480, 300), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(480, 300), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	for _, label := range []string{"Name", "Alpha", "Open", "Check Alpha"} {
 		h.Click(label)
@@ -203,7 +204,7 @@ func TestTableMenusUseCurrentSuppliedIndexes(t *testing.T) {
 			cols := colsSig.Peek()
 			table.Table(rows, func(r string) string { return r }, cols, func(row string, col int) {
 				ui.Text(row + "/" + cols[col].ID)
-			}, table.Options{Label: "Records", ReduceMotion: true, Layout: layout}).
+			}, table.Options{Label: prop.Str("Records"), Layout: layout}).
 				HeaderMenu(func(m *ui.Menu, col int) {
 					if col == -1 {
 						m.Item("Inspect header area").OnClick(func() { header = "blank" })
@@ -218,7 +219,7 @@ func TestTableMenusUseCurrentSuppliedIndexes(t *testing.T) {
 				}).
 				Style(s.Height(200))
 		})
-	}, testkit.WithSize(400, 280), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(400, 280), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	rows.Set([]string{"b", "a"})
 	oldCols := colsSig.Peek()
@@ -258,8 +259,8 @@ func TestTableEmptyHeaderAndRemount(t *testing.T) {
 				cells++
 				ui.Text(row)
 			}, table.Options{
-				Label:            "Records",
-				EmptyMessageFunc: message.Get,
+				Label:        prop.Str("Records"),
+				EmptyMessage: message.Get,
 			}).Style(s.Height(180))
 		})
 	}, testkit.WithSize(400, 260), testkit.WithMode(theme.AppearanceLight))
@@ -303,13 +304,13 @@ func TestTableViewportWorkAndIdle(t *testing.T) {
 		columns[col] = ui.TableColumn{ID: fmt.Sprint(col), Title: fmt.Sprintf("Field %d", col), Width: 120}
 	}
 	built := map[int]int{}
-	var tbl *ui.TableElement[int, int]
+	var tbl *ui.TableElement[int, string]
 
 	h := testkit.New(t, func() {
-		tbl = table.Table(items, func(r int) int { return r }, columns, func(row, col int) {
+		tbl = table.Table(items, func(r int) string { return strconv.Itoa(r) }, columns, func(row, col int) {
 			built[row]++
 			ui.Text(fmt.Sprintf("%d/%d", row, col)).Style(s.Height(30))
-		}, table.Options{Label: "Records"}).KeepOffset(true).Style(s.Height(240))
+		}, table.Options{Label: prop.Str("Records")}).KeepOffset(true).Style(s.Height(240))
 	}, testkit.WithSize(390, 320), testkit.WithMode(theme.AppearanceLight))
 
 	for _, target := range []int{0, 5000, 9990} {
@@ -352,9 +353,9 @@ func TestTableNonfiniteColumnWidthsKeepLayoutUsable(t *testing.T) {
 			columns := []ui.TableColumn{col, {ID: "note", Title: "Note", Width: 110}}
 			layout := ui.NewSignalFunc(ui.TableLayout{Widths: test.widths}, ui.TableLayout.Equal)
 			h := testkit.New(t, func() {
-				table.Table([]int{0}, func(r int) int { return r }, columns, func(_ int, col int) {
+				table.Table([]int{0}, func(r int) string { return strconv.Itoa(r) }, columns, func(_ int, col int) {
 					ui.Text([]string{"Alpha", "Ready"}[col])
-				}, table.Options{Label: "Records", Layout: layout}).Style(s.Height(160))
+				}, table.Options{Label: prop.Str("Records"), Layout: layout}).Style(s.Height(160))
 			}, testkit.WithSize(310, 200), testkit.WithMode(theme.AppearanceLight))
 
 			header := h.MustAccessByRole(ui.RoleColumnHeader, "Name")
@@ -372,22 +373,24 @@ func TestTableNonfiniteColumnWidthsKeepLayoutUsable(t *testing.T) {
 
 func TestTableNilAndConstantClosureInputs(t *testing.T) {
 	var nilItemsSig *ui.Signal[[]string]
+	reduced := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Gap(8)).Children(func() {
-			table.Table[string, string](nilItemsSig, func(r string) string { return r }, []ui.TableColumn{
-				{ID: "name", Title: "Name", Width: 120},
-			}, nil, table.Options{
-				LabelFunc:             func() string { return "NilSignal" },
-				EmptyMessageFunc:      func() string { return "Empty" },
-				ReduceMotionFunc:      func() bool { return true },
-				SubtleSelectionFunc:   func() bool { return true },
-				HideSortColumnSurface: true,
-			}).Style(s.Height(100))
+			theme.WithReducedMotion(reduced, func() {
+				table.Table[string](nilItemsSig, func(r string) string { return r }, []ui.TableColumn{
+					{ID: "name", Title: "Name", Width: 120},
+				}, nil, table.Options{
+					Label:                 prop.Str("NilSignal"),
+					EmptyMessage:          prop.Str("Empty"),
+					SubtleSelection:       prop.True,
+					HideSortColumnSurface: prop.True,
+				}).Style(s.Height(100))
+			})
 
-			table.Table[string, string](func() []string { return []string{"One"} }, func(r string) string { return r }, []ui.TableColumn{
+			table.Table[string](func() []string { return []string{"One"} }, func(r string) string { return r }, []ui.TableColumn{
 				{ID: "name", Title: "Name", Width: 120},
 			}, func(row string, _ int) { ui.Text(row) }, table.Options{
-				Label: "ConstClosure",
+				Label: prop.Str("ConstClosure"),
 			}).Style(s.Height(100))
 		})
 	}, testkit.WithSize(320, 240), testkit.WithMode(theme.AppearanceDark))

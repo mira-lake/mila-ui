@@ -69,11 +69,13 @@ func checkboxCardOptions(index int, d *checkboxCardForm, locale string) []checkb
 func renderCheckboxCards(index int, d *checkboxCardForm) {
 	c := ui.Current()
 	options := readers.MemoFunc(func() []checkboxcard.Option { return checkboxCardOptions(index, d, c.Locale()) }, nil)
-	o := checkboxcard.Options{LabelFunc: browserLabel("checkboxCardGroup"), DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get}
+	o := checkboxcard.Options{Label: browserLabel("checkboxCardGroup")}
 	if index == 2 {
 		o.Layout = checkboxcard.List
 	}
-	checkboxcard.CheckboxCards(options.Get, o)
+	galleryWithReduced(d.Reduced, func() {
+		checkboxcard.CheckboxCards(options.Get, o).Disabled(d.Disabled)
+	}, style.Width(style.Fill))
 	ui.Text(func() string {
 		locale := c.Locale()
 		var selected []string
@@ -105,12 +107,24 @@ func checkboxCardCode(index int, d *checkboxCardForm, locale string) string {
 			}
 			b.WriteString("},\n")
 		}
-		b.WriteString("}\ncheckboxcard.CheckboxCards(options, checkboxcard.Options{\n")
-		fmt.Fprintf(&b, "    Label: %q, Disabled: %t, ReduceMotion: %t,\n", checkboxCardCopy(locale, "Group"), d.Disabled.Get(), d.Reduced.Get())
-		if index == 2 {
-			b.WriteString("    Layout: checkboxcard.List,\n")
+		b.WriteString("}\n")
+		indent := ""
+		if d.Reduced.Get() {
+			b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
+			indent = "    "
 		}
-		b.WriteString("})")
+		fmt.Fprintf(&b, "%scheckboxcard.CheckboxCards(options, checkboxcard.Options{\n", indent)
+		fmt.Fprintf(&b, "%s    Label: prop.Str(%q),\n", indent, checkboxCardCopy(locale, "Group"))
+		if index == 2 {
+			fmt.Fprintf(&b, "%s    Layout: checkboxcard.List,\n", indent)
+		}
+		fmt.Fprintf(&b, "%s})", indent)
+		if d.Disabled.Get() {
+			b.WriteString(".Disabled(true)")
+		}
+		if d.Reduced.Get() {
+			b.WriteString("\n})")
+		}
 		return b.String()
 	})
 }
@@ -129,9 +143,9 @@ func (s *State) checkboxCardSections(index int) documentDetail {
 			},
 			Settings: func() {
 				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-					checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: browserLabel("checkboxCardDisable")})
-					checkbox.Checkbox(d.Reduced, checkbox.Options{LabelFunc: browserLabel("checkboxCardReduced")})
-					checkbox.Checkbox(d.Reversed, checkbox.Options{LabelFunc: browserLabel("checkboxCardReverse")})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: browserLabel("checkboxCardDisable")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: browserLabel("checkboxCardReduced")})
+					checkbox.Checkbox(d.Reversed, checkbox.Options{Label: browserLabel("checkboxCardReverse")})
 				})
 			},
 		}},

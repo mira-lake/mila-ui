@@ -17,6 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -1197,7 +1198,7 @@ func (s *State) composerToolbarSections() documentDetail {
 							{ID: "regular", Label: composerCopy(locale, "WidthRegular")},
 							{ID: "narrow", Label: composerCopy(locale, "WidthNarrow")},
 						}, segmented.Options{
-							Label: composerCopy(locale, "WidthLabel"),
+							Label: prop.Str(composerCopy(locale, "WidthLabel")),
 							Size:  button.Small,
 						})
 					})
@@ -1210,7 +1211,7 @@ func (s *State) composerToolbarSections() documentDetail {
 							{ID: "monochrome", Label: composerSettingsCopy(locale, "UsageBorderMonochrome")},
 							{ID: "semantic", Label: composerSettingsCopy(locale, "UsageBorderSemantic")},
 						}, segmented.Options{
-							Label: composerSettingsCopy(locale, "UsageBorderTitle"),
+							Label: prop.Str(composerSettingsCopy(locale, "UsageBorderTitle")),
 							Size:  button.Small,
 						})
 					})

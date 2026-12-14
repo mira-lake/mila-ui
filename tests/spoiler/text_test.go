@@ -14,6 +14,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/spoiler"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -59,9 +60,9 @@ func TestEyeHoverLeavesClearanceAtTrailingEdge(t *testing.T) {
 					s.Padding(16),
 					s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 				).Children(func() {
-					spoiler.Text(state, "Record", spoiler.Options{Label: "Field", ReduceMotion: true})
+					spoiler.Text(state, "Record", spoiler.Options{Label: prop.Str("Field")})
 				})
-			}, testkit.WithSize(320, 140), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(320, 140), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			h.SetDirection(direction)
 
@@ -96,7 +97,7 @@ func TestDisclosureKeyboardPointerAndImmediateConcealment(t *testing.T) {
 			s.Padding(16),
 			s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 		).Children(func() {
-			spoiler.Text(state, value, spoiler.Options{Label: "Account"}).Key("account")
+			spoiler.Text(state, value, spoiler.Options{Label: prop.Str("Account")}).Key("account")
 		})
 	}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight))
 	h.SetLocale("en")
@@ -183,9 +184,9 @@ func TestHiddenTextAbsentFromPixelsSelectionAndAccessibility(t *testing.T) {
 						s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 					).Selectable().Children(func() {
 						ui.Text("Public heading")
-						spoiler.Text(state, value, spoiler.Options{Label: "Account", ReduceMotion: true}).Key("hidden")
+						spoiler.Text(state, value, spoiler.Options{Label: prop.Str("Account")}).Key("hidden")
 					})
-				}, testkit.WithSize(360, 160), testkit.WithAppearanceOptions(options))
+				}, testkit.WithSize(360, 160), testkit.WithAppearanceOptions(options), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 
 				if _, found := h.AccessNamed(value); found || accessContainsSecret(h, value) {
@@ -234,7 +235,7 @@ func TestSpoilerGeometryStaysIdenticalAcrossDisclosure(t *testing.T) {
 									s.Gap(4), s.Align(s.Start),
 								).Children(func() {
 									spoiler.Text(state, val, spoiler.Options{
-										Label:   "Field",
+										Label:   prop.Str("Field"),
 										Variant: variant,
 										Width:   320,
 									}).Key("value")
@@ -294,11 +295,17 @@ func TestFiniteRevealAndOriginalRecordIdentity(t *testing.T) {
 			ui.Show(visible, func() {
 				ui.For(order, func(i int) int { return i }, func(i int) {
 					label := []string{"First", "Second"}[i]
-					// Keep the second record static so active frames measure only the first reveal.
-					spoiler.Text(states[i], "Shared value", spoiler.Options{
-						Label:        label,
-						ReduceMotion: i == 1,
-					}).Key(i)
+					// Keep the second record static via scoped reduced motion so active frames measure only the first reveal.
+					mountItem := func() {
+						spoiler.Text(states[i], "Shared value", spoiler.Options{
+							Label: prop.Str(label),
+						}).Key(i)
+					}
+					if i == 1 {
+						theme.WithReducedMotion(ui.NewSignal(true), mountItem)
+					} else {
+						mountItem()
+					}
 				})
 			})
 		})
@@ -345,13 +352,18 @@ func TestVariantsLayoutDisabledNilAndReducedMotion(t *testing.T) {
 
 					h := testkit.New(t, func() {
 						ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
-							spoiler.Text(state, value, spoiler.Options{
-								Label:        "Account",
-								Variant:      variant,
-								Width:        float32(math.NaN()),
-								DisabledFunc: disabled.Get,
-								ReduceMotion: !systemReduced,
-							}).Key("value")
+							mountSpoiler := func() {
+								spoiler.Text(state, value, spoiler.Options{
+									Label:   prop.Str("Account"),
+									Variant: variant,
+									Width:   float32(math.NaN()),
+								}).Disabled(disabled).Key("value")
+							}
+							if !systemReduced {
+								theme.WithReducedMotion(ui.NewSignal(true), mountSpoiler)
+							} else {
+								mountSpoiler()
+							}
 						})
 					}, testkit.WithSize(width, 900), testkit.WithMode(mode), testkit.WithReduceMotion(systemReduced))
 					h.SetLocale("en")
@@ -399,15 +411,15 @@ func TestVariantsLayoutDisabledNilAndReducedMotion(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Children(func() {
-			spoiler.Text(nil, "secret", spoiler.Options{Label: "Missing state"})
-			spoiler.Text(&zeroState, "", spoiler.Options{Label: "Empty"}).Key("empty")
-			spoiler.Text(spoiler.NewState(), nilSig, spoiler.Options{Label: "Typed nil signal"}).Key("nil-sig")
-			spoiler.Text(spoiler.NewState(), nilMemo, spoiler.Options{Label: "Typed nil memo"}).Key("nil-memo")
-			spoiler.Text(spoiler.NewState(), nilAsync, spoiler.Options{Label: "Typed nil async"}).Key("nil-async")
-			spoiler.Text(spoiler.NewState(), nilFn, spoiler.Options{Label: "Nil func"}).Key("nil-fn")
-			spoiler.Text(spoiler.NewState(), secretString("named-secret"), spoiler.Options{Label: "Named", ReduceMotion: true}).Key("named")
+			spoiler.Text(nil, "secret", spoiler.Options{Label: prop.Str("Missing state")})
+			spoiler.Text(&zeroState, "", spoiler.Options{Label: prop.Str("Empty")}).Key("empty")
+			spoiler.Text(spoiler.NewState(), nilSig, spoiler.Options{Label: prop.Str("Typed nil signal")}).Key("nil-sig")
+			spoiler.Text(spoiler.NewState(), nilMemo, spoiler.Options{Label: prop.Str("Typed nil memo")}).Key("nil-memo")
+			spoiler.Text(spoiler.NewState(), nilAsync, spoiler.Options{Label: prop.Str("Typed nil async")}).Key("nil-async")
+			spoiler.Text(spoiler.NewState(), nilFn, spoiler.Options{Label: prop.Str("Nil func")}).Key("nil-fn")
+			spoiler.Text(spoiler.NewState(), secretString("named-secret"), spoiler.Options{Label: prop.Str("Named")}).Key("named")
 		})
-	}, testkit.WithSize(300, 260), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(300, 260), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	for _, name := range []string{"Show Missing state", "Show Empty", "Show Typed nil signal", "Show Typed nil memo", "Show Typed nil async", "Show Nil func"} {
 		info := h.MustAccessByRole(ui.RoleButton, name)
@@ -436,8 +448,8 @@ func TestVariantsLayoutDisabledNilAndReducedMotion(t *testing.T) {
 				return "", ctx.Err()
 			}
 		})
-		spoiler.Text(asyncState, val, spoiler.Options{Label: "Async", ReduceMotion: true})
-	}, testkit.WithSize(300, 80), testkit.WithMode(theme.AppearanceLight))
+		spoiler.Text(asyncState, val, spoiler.Options{Label: prop.Str("Async")})
+	}, testkit.WithSize(300, 80), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	hAsync.SetLocale("en")
 	close(ready)
 	deadline := time.Now().Add(2 * time.Second)
@@ -459,9 +471,9 @@ func TestConcealedShortcutLeavesEscapeToHost(t *testing.T) {
 	escapes := 0
 	h := testkit.New(t, func() {
 		ui.Column().OnShortcut(0, ui.KeyEscape, func() { escapes++ }).Children(func() {
-			spoiler.Text(state, "Original value", spoiler.Options{Label: "Field", ReduceMotion: true})
+			spoiler.Text(state, "Original value", spoiler.Options{Label: prop.Str("Field")})
 		})
-	}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	h.Key(0, ui.KeyTab)
@@ -483,11 +495,11 @@ func TestNarrowSpoilerClipsToItsWidth(t *testing.T) {
 		ui.Column().Style(s.Padding(12)).Children(func() {
 			ui.Column().Style(s.Width(18), s.MinWidth(0)).Children(func() {
 				ui.Show(mounted, func() {
-					spoiler.Text(state, "Field", spoiler.Options{Label: "Field", ReduceMotion: true})
+					spoiler.Text(state, "Field", spoiler.Options{Label: prop.Str("Field")})
 				})
 			})
 		})
-	}, testkit.WithSize(150, 60), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(150, 60), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	info := h.MustAccessByRole(ui.RoleButton, "Show Field")
@@ -512,9 +524,9 @@ func TestPointerGestureDoesNotCrossValueReplacement(t *testing.T) {
 	value := ui.NewSignal("Original value")
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(12)).Children(func() {
-			spoiler.Text(state, value, spoiler.Options{Label: "Field", ReduceMotion: true}).Key("field")
+			spoiler.Text(state, value, spoiler.Options{Label: prop.Str("Field")}).Key("field")
 		})
-	}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	h.PressButton(ui.Point{X: 75, Y: 30}, 0, 1)
@@ -547,13 +559,12 @@ func TestVeilSpoilerClipsBlurVerticallyToPillBounds(t *testing.T) {
 			s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 		).Children(func() {
 			spoiler.Text(state, "Secret token value", spoiler.Options{
-				Label:        "Token",
-				Variant:      spoiler.Veil,
-				Width:        240,
-				ReduceMotion: true,
+				Label:   prop.Str("Token"),
+				Variant: spoiler.Veil,
+				Width:   240,
 			}).Key("veil")
 		})
-	}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	tok := h.Tokens().Peek()
@@ -586,16 +597,15 @@ func TestSpoilerLiveThemeSwitchSubtreeDirectionAndNonClobberingCallbacks(t *test
 		).Children(func() {
 			ui.Box().Direction(ui.RightToLeft).Children(func() {
 				el := spoiler.Text(state, "Scoped secret", spoiler.Options{
-					Label:        "Secret",
-					Variant:      spoiler.Grain,
-					ReduceMotion: true,
+					Label:   prop.Str("Secret"),
+					Variant: spoiler.Grain,
 				})
 				el.Draw(func(*ui.Painter, ui.Rect) { callerDraw++ })
 				el.DrawOver(func(*ui.Painter, ui.Rect) { callerDrawOver++ })
 				el.ObserveInput(func(ui.InputEvent) { callerObserve++ })
 			})
 		})
-	}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	lightPix := snapshot(t, h.Tester)
@@ -628,10 +638,9 @@ func TestConcealedResetAllowsImmediateNextRevealAndProtectsMidPress(t *testing.T
 		state := spoiler.NewState()
 		h := testkit.New(t, func() {
 			spoiler.Text(state, "same-secret-value", spoiler.Options{
-				Label:        "Token",
-				ReduceMotion: true,
+				Label: prop.Str("Token"),
 			})
-		}, testkit.WithSize(300, 80), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(300, 80), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		// Reset while already concealed must not swallow the very next user click.
@@ -651,10 +660,9 @@ func TestConcealedResetAllowsImmediateNextRevealAndProtectsMidPress(t *testing.T
 		state := spoiler.NewState()
 		h := testkit.New(t, func() {
 			spoiler.Text(state, "same-secret-value", spoiler.Options{
-				Label:        "Token",
-				ReduceMotion: true,
+				Label: prop.Str("Token"),
 			})
-		}, testkit.WithSize(300, 80), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(300, 80), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		state.Reset()
@@ -673,10 +681,9 @@ func TestConcealedResetAllowsImmediateNextRevealAndProtectsMidPress(t *testing.T
 		state := spoiler.NewState()
 		h := testkit.New(t, func() {
 			spoiler.Text(state, "same-secret-value", spoiler.Options{
-				Label:        "Token",
-				ReduceMotion: true,
+				Label: prop.Str("Token"),
 			})
-		}, testkit.WithSize(300, 80), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(300, 80), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		center := h.MustAccessByRole(ui.RoleButton, "Show Token").Bounds.Center()
@@ -707,34 +714,30 @@ func TestSpoilerDynamicNativeThemedSiblingSubtrees(t *testing.T) {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8), s.Padding(8)).Children(func() {
 			paneA = ui.Themed(themeA).Style(s.Grow(1), s.Height(s.Fill), s.Padding(10), s.Gap(8)).Children(func() {
 				boxConcA = spoiler.Text(concA, "Alpha secret", spoiler.Options{
-					Label:        "ConcA",
-					Width:        180,
-					Variant:      spoiler.Grain,
-					ReduceMotion: true,
+					Label:   prop.Str("ConcA"),
+					Width:   180,
+					Variant: spoiler.Grain,
 				})
 				boxRevA = spoiler.Text(revA, "Alpha visible", spoiler.Options{
-					Label:        "RevA",
-					Width:        180,
-					Variant:      spoiler.Grain,
-					ReduceMotion: true,
+					Label:   prop.Str("RevA"),
+					Width:   180,
+					Variant: spoiler.Grain,
 				})
 			})
 			paneB = ui.Themed(themeB).Style(s.Grow(1), s.Height(s.Fill), s.Padding(10), s.Gap(8)).Children(func() {
 				boxConcB = spoiler.Text(concB, "Beta secret", spoiler.Options{
-					Label:        "ConcB",
-					Width:        180,
-					Variant:      spoiler.Grain,
-					ReduceMotion: true,
+					Label:   prop.Str("ConcB"),
+					Width:   180,
+					Variant: spoiler.Grain,
 				})
 				boxRevB = spoiler.Text(revB, "Beta visible", spoiler.Options{
-					Label:        "RevB",
-					Width:        180,
-					Variant:      spoiler.Grain,
-					ReduceMotion: true,
+					Label:   prop.Str("RevB"),
+					Width:   180,
+					Variant: spoiler.Grain,
 				})
 			})
 		})
-	}, testkit.WithSize(460, 140), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(460, 140), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	paneBG := func(pane ui.Element) color.RGBA {
@@ -816,4 +819,43 @@ func TestSpoilerDynamicNativeThemedSiblingSubtrees(t *testing.T) {
 		t.Fatalf("dynamic ui.Themed settle left frames scheduled (anim=%v frameReq=%v timers=%d)",
 			h.Animating(), h.FrameRequested(), h.Timers())
 	}
+}
+
+func TestSpoilerDisabledContract(t *testing.T) {
+	var state *spoiler.State
+	var value *ui.Signal[string]
+	var fires int
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			state = spoiler.NewState()
+			value = ui.NewSignal("secret-token-1")
+			fires = 0
+			ui.Watch(state.Revealed, func(next, prev bool) {
+				if next != prev {
+					fires++
+				}
+			})
+			return spoiler.Text(state, value, spoiler.Options{
+				Label: prop.Str("Secret"),
+			})
+		},
+		ChurnInternal: func(h *testkit.Harness) {
+			value.Set("secret-token-2")
+			h.Frame()
+		},
+		Trigger: func(h *testkit.Harness) {
+			label := "Show Secret"
+			if state.PeekRevealed() {
+				label = "Hide Secret"
+			}
+			if info, ok := h.AccessByRole(ui.RoleButton, label); ok {
+				h.ClickAt(testkit.AccessCenter(info))
+			} else if info, ok := h.AccessByRole(ui.RoleButton, "显示Secret"); ok {
+				h.ClickAt(testkit.AccessCenter(info))
+			} else if info, ok := h.AccessByRole(ui.RoleButton, "隐藏Secret"); ok {
+				h.ClickAt(testkit.AccessCenter(info))
+			}
+		},
+		Fires: func() int { return fires },
+	})
 }

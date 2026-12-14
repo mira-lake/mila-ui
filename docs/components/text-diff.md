@@ -72,7 +72,7 @@ timeout. No semantic cleanup runs against the encoded Unicode token IDs.
 
 The example returns a view for one prepared snapshot. For changing inputs,
 create `current := ui.NewSignal(comparison)`, pass `current` as
-`Options.ComparisonReader` and call `current.Set(next)` when a new comparison
+the `comparison` argument to `textdiff.View` and call `current.Set(next)` when a new comparison
 is ready. For large comparisons, capture
 `c := ui.Current()` before starting a worker. Compute off the UI thread and
 use `c.Post` to publish only if the document and request are still current.

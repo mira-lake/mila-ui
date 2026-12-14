@@ -211,7 +211,7 @@ func (rows *completionRows) mainButton(m *completionMatch, active func() bool, s
 				argBg = tok.Surface.Base
 			}
 			tag.Tag(item.ArgHint, tag.Options{
-				Tone:      tag.TagNeutral,
+				Tone:      func() tag.Tone { return tag.TagNeutral },
 				Size:      tag.TagMicro,
 				Monospace: true,
 			}).Style(s.MinWidth(0), s.MaxWidth(s.Percent(76)), s.Overflow(s.Clip), s.Shrink(1)).Style(s.Background(neutralFace(tok, argBg))).Style(s.BorderWidth(1), s.BorderColor(tok.Border.Subtle))
@@ -231,7 +231,7 @@ func (rows *completionRows) mainButton(m *completionMatch, active func() bool, s
 				badgeBg = tok.Surface.Base
 			}
 			tag.Tag(item.Badge, tag.Options{
-				Tone: tag.TagNeutral,
+				Tone: func() tag.Tone { return tag.TagNeutral },
 				Size: tag.TagMicro,
 			}).Style(s.Background(neutralFace(tok, badgeBg))).Style(s.BorderWidth(1), s.BorderColor(tok.Border.Subtle)).Style(s.FontFeatures("tnum"))
 		}

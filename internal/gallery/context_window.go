@@ -221,9 +221,9 @@ func (s *State) contextWindowSections() documentDetail {
 			},
 			Settings: func() {
 				c := ui.Current()
-				checkbox.Checkbox(d.Unknown, checkbox.Options{Label: windowCopy(c.Locale(), "Unknown")})
-				checkbox.Checkbox(d.Mismatch, checkbox.Options{Label: windowCopy(c.Locale(), "Mismatch")})
-				checkbox.Checkbox(d.Fail, checkbox.Options{Label: windowCopy(c.Locale(), "FailNext")})
+				checkbox.Checkbox(d.Unknown, checkbox.Options{Label: func() string { return windowCopy(c.Locale(), "Unknown") }})
+				checkbox.Checkbox(d.Mismatch, checkbox.Options{Label: func() string { return windowCopy(c.Locale(), "Mismatch") }})
+				checkbox.Checkbox(d.Fail, checkbox.Options{Label: func() string { return windowCopy(c.Locale(), "FailNext") }})
 				ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceInline)).Children(func() {
 					button.Button(windowCopy(c.Locale(), "Cancel"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Disabled(func() bool { return !d.running() }).OnClick(d.cancel)
 					button.Button(windowCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).OnClick(func() {

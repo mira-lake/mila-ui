@@ -7,10 +7,12 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/showcase/workbench"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -322,6 +324,23 @@ var catalogCategoryKeys = map[string]string{
 	"反馈与状态":     "shellCatFeedback",
 	"阅读与媒体":     "shellCatReading",
 	"Mila 专用组合": "shellCatMila",
+}
+
+func galleryWithReduced[B ui.BoolValue](local B, build func(), attrs ...style.Attr) ui.Element {
+	read, _, _ := readers.Bool(local)
+	el := theme.WithReducedMotion(readers.FlagOf(read), build)
+	if len(attrs) > 0 {
+		el.Style(attrs...)
+	}
+	return el
+}
+
+func galleryReduced(reduced bool, build func(), attrs ...style.Attr) {
+	if !reduced {
+		build()
+		return
+	}
+	galleryWithReduced(prop.True, build, attrs...)
 }
 
 func catalogCategoryLabel(locale, category string) string {

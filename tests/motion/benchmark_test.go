@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func BenchmarkTextShimmerPaint(b *testing.B) {
@@ -23,7 +24,7 @@ func BenchmarkTextShimmerPaint(b *testing.B) {
 				tt := ui.NewTester(func() {
 					motion.Adopt(motion.Policy{MaxFPS: 120})
 					motion.TextShimmer("Processing request", motion.TextShimmerOptions{
-						Active:     true,
+						Active:     prop.True,
 						SingleLine: lines == "SingleLine",
 						Spread:     spread,
 						Period:     tick,

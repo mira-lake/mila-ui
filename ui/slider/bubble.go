@@ -52,19 +52,21 @@ type bubblePathKey struct {
 // LivePose and LiveOpacity so dragging and spring settling perform zero layout
 // rebuilds (Made == 0, Measured == 0).
 type sliderBubbleController struct {
-	c       *ui.Context
-	control ui.Element
-	core    slidercore.BubbleTracker
+	c          *ui.Context
+	control    ui.Element
+	baseTokens ui.Reader[*theme.Tokens]
+	core       slidercore.BubbleTracker
 
 	openAnim *ui.Animated
 	tiltAnim *ui.Animated
 
 	shownSig   *ui.Signal[bool]
 	labelSig   *ui.Signal[string]
-	boxSizeSig *ui.Signal[[2]float32]
+	boxWSig    *ui.Signal[float32]
+	boxHSig    *ui.Signal[float32]
 	flippedSig *ui.Signal[bool]
 	poseRevSig *ui.Signal[uint64]
-	styleSig   *ui.Signal[bubbleVisualStyle]
+	styleSig   *ui.Signal[*bubbleVisualStyle]
 
 	keyStepTickSig *ui.Signal[uint64]
 	cancelKeyStep  func()
@@ -102,18 +104,23 @@ type bubbleVisualStyle struct {
 	captionSize float32
 }
 
-func newSliderBubbleController(c *ui.Context, control ui.Element, probe *paintutil.HostProbe) *sliderBubbleController {
+func newSliderBubbleController(c *ui.Context, control ui.Element, baseTokens ui.Reader[*theme.Tokens]) *sliderBubbleController {
+	if baseTokens == nil {
+		baseTokens = theme.TokensOf()
+	}
 	bc := &sliderBubbleController{
 		c:              c,
 		control:        control,
+		baseTokens:     baseTokens,
 		openAnim:       ui.NewAnimated(0, bubbleOpenSpring),
 		tiltAnim:       ui.NewAnimated(0, bubbleTiltSpring),
 		shownSig:       ui.NewSignal(false).OwnedWrite(),
 		labelSig:       ui.NewSignal("").OwnedWrite(),
-		boxSizeSig:     ui.NewSignal([2]float32{slidercore.BubbleMinWidth, slidercore.BubbleCapsuleHeight + slidercore.BubbleTipHeight}).OwnedWrite(),
+		boxWSig:        ui.NewSignal(slidercore.BubbleMinWidth).OwnedWrite(),
+		boxHSig:        ui.NewSignal(slidercore.BubbleCapsuleHeight + slidercore.BubbleTipHeight).OwnedWrite(),
 		flippedSig:     ui.NewSignal(false).OwnedWrite(),
 		poseRevSig:     ui.NewSignal(uint64(0)).OwnedWrite(),
-		styleSig:       ui.NewSignal(bubbleVisualStyle{}).OwnedWrite(),
+		styleSig:       ui.NewSignal(&bubbleVisualStyle{captionSize: baseTokens.Peek().Typography.Caption}).OwnedWrite(),
 		keyStepTickSig: ui.NewSignal(uint64(0)).OwnedWrite(),
 		alive:          true,
 	}
@@ -154,10 +161,8 @@ func newSliderBubbleController(c *ui.Context, control ui.Element, probe *paintut
 					s.Position(s.Absolute),
 					s.Left(0),
 					s.Top(0),
-					s.Dynamic(func() s.Attr {
-						sz := bc.boxSizeSig.Get()
-						return s.Of(s.Width(sz[0]), s.Height(sz[1]))
-					}),
+					s.Width(bc.boxWSig.Get),
+					s.Height(bc.boxHSig.Get),
 					ui.LivePose(func() s.Transform {
 						_ = bc.poseRevSig.Get()
 						o := bc.openAnim.Get()
@@ -189,9 +194,12 @@ func newSliderBubbleController(c *ui.Context, control ui.Element, probe *paintut
 					return
 				}
 				vis := bc.styleSig.Peek()
-				bg := paintutil.Color(painter.Theme(), vis.bg)
-				if bg.A == 0 && probe != nil {
-					tok := paintutil.PaintTokens(probe.Tokens().Base.Peek(), painter.Theme())
+				var bg s.Color
+				if vis != nil {
+					bg = paintutil.Color(painter.Theme(), vis.bg)
+				}
+				if bg.A == 0 && baseTokens != nil {
+					tok := paintutil.PaintTokens(baseTokens.Peek(), painter.Theme())
 					bg = paintutil.Color(painter.Theme(), tok.Text.Primary)
 				}
 				pl := bc.computePlacement(bc.openAnim.Peek(), bc.tiltAnim.Peek())
@@ -207,11 +215,11 @@ func newSliderBubbleController(c *ui.Context, control ui.Element, probe *paintut
 						s.Height(slidercore.BubbleCapsuleHeight),
 						s.Justify(s.Center),
 						s.Align(s.Center),
-						s.Dynamic(func() s.Attr {
+						s.MarginTop(func() float32 {
 							if bc.flippedSig.Get() {
-								return s.MarginTop(slidercore.BubbleTipHeight)
+								return slidercore.BubbleTipHeight
 							}
-							return s.MarginTop(0)
+							return 0
 						}),
 					)
 				textBox.Children(func() {
@@ -221,18 +229,31 @@ func newSliderBubbleController(c *ui.Context, control ui.Element, probe *paintut
 							s.FontWeight(s.Semibold),
 							s.FontFeatures("tnum"),
 							s.SingleLine(true),
-							s.Dynamic(func() s.Attr {
-								vis := bc.styleSig.Get()
-								return s.Of(
-									s.FontSize(vis.captionSize),
-									s.TextColor(vis.fg),
-								)
+							s.FontSize(func() float32 {
+								if vis := bc.styleSig.Get(); vis != nil && vis.captionSize > 0 {
+									return vis.captionSize
+								}
+								return bc.baseTokens.Get().Typography.Caption
+							}),
+							s.TextColor(func() s.Color {
+								if vis := bc.styleSig.Get(); vis != nil {
+									return vis.fg
+								}
+								return s.Color{}
 							}),
 						)
 				})
 			})
 		})
 	})
+
+	bc.velLoop = ui.OnFrame(func(f ui.Frame) bool {
+		if !bc.alive {
+			return false
+		}
+		return bc.stepVelocity(f.Now)
+	})
+	bc.velLoop.Stop()
 
 	return bc
 }
@@ -252,19 +273,10 @@ func (bc *sliderBubbleController) cancelIdlePollTimer() {
 }
 
 func (bc *sliderBubbleController) startVelLoop() {
-	if !bc.alive {
+	if !bc.alive || bc.velLoop == nil {
 		return
 	}
-	if bc.velLoop != nil {
-		bc.velLoop.Start()
-		return
-	}
-	bc.velLoop = ui.OnFrame(func(f ui.Frame) bool {
-		if !bc.alive {
-			return false
-		}
-		return bc.stepVelocity(f.Now)
-	})
+	bc.velLoop.Start()
 }
 
 func (bc *sliderBubbleController) stopVelLoop() {
@@ -398,7 +410,6 @@ type bubbleUpdateInput struct {
 	disabled     bool
 	visible      bool
 	windowActive bool
-	rotated      bool
 	pressed      bool
 	focusVisible bool
 	hasFocus     bool
@@ -428,7 +439,6 @@ func (bc *sliderBubbleController) update(in bubbleUpdateInput) slidercore.Bubble
 		Disabled:     in.disabled,
 		Visible:      in.visible,
 		WindowActive: in.windowActive,
-		Rotated:      in.rotated,
 		Pressed:      in.pressed,
 		FocusVisible: in.focusVisible,
 		HasFocus:     in.hasFocus,
@@ -532,7 +542,7 @@ func (bc *sliderBubbleController) update(in bubbleUpdateInput) slidercore.Bubble
 		return decision
 	}
 
-	captionSize := float32(12)
+	captionSize := bc.baseTokens.Peek().Typography.Caption
 	if in.tok != nil {
 		captionSize = in.tok.Typography.Caption
 	}
@@ -551,13 +561,17 @@ func (bc *sliderBubbleController) update(in bubbleUpdateInput) slidercore.Bubble
 	bc.lastTipX = pl.TipX
 	bc.lastFlipped = pl.Flipped
 
-	bc.styleSig.Set(bubbleVisualStyle{
+	nextStyle := bubbleVisualStyle{
 		bg:          in.pal.bubbleBg,
 		fg:          in.pal.bubbleFg,
 		captionSize: captionSize,
-	})
+	}
+	if prev := bc.styleSig.Peek(); prev == nil || *prev != nextStyle {
+		bc.styleSig.Set(&nextStyle)
+	}
 	bc.labelSig.Set(label)
-	bc.boxSizeSig.Set([2]float32{pl.Width, pl.Height})
+	bc.boxWSig.Set(pl.Width)
+	bc.boxHSig.Set(pl.Height)
 	bc.flippedSig.Set(pl.Flipped)
 	bc.shownSig.Set(true)
 	bc.poseRevSig.Set(bc.poseRevSig.Peek() + 1)
@@ -573,13 +587,13 @@ func writeBubbleOutlinePath(path *ui.Path, ox, oy, w, ch, r, tipX, tipW, tipH fl
 	for _, op := range slidercore.AppendBubbleOutline(opsBuf[:0], ox, oy, w, ch, r, tipX, tipW, tipH, flipped) {
 		switch op.Kind {
 		case slidercore.PathMoveTo:
-			path.MoveTo(op.X1, op.Y1)
+			path.MoveTo(op.X, op.Y)
 		case slidercore.PathLineTo:
-			path.LineTo(op.X1, op.Y1)
+			path.LineTo(op.X, op.Y)
 		case slidercore.PathQuadTo:
-			path.QuadTo(op.X1, op.Y1, op.X2, op.Y2)
+			path.QuadTo(op.X1, op.Y1, op.X, op.Y)
 		case slidercore.PathCubeTo:
-			path.CubeTo(op.X1, op.Y1, op.X2, op.Y2, op.X3, op.Y3)
+			path.CubeTo(op.X1, op.Y1, op.X2, op.Y2, op.X, op.Y)
 		case slidercore.PathClose:
 			path.Close()
 		}

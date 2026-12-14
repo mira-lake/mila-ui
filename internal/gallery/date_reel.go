@@ -412,10 +412,10 @@ func (s *State) dateReelSections(index int) documentDetail {
 				c := ui.Current()
 				ui.Column().Style(style.Gap(10)).Children(func() {
 					ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
-						checkbox.Checkbox(d.TwentyFour, checkbox.Options{Label: reelCopy(c.Locale(), "Clock24")})
-						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: reelCopy(c.Locale(), "Disabled")})
-						checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: reelCopy(c.Locale(), "ReadOnly")})
-						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: reelCopy(c.Locale(), "ReduceMotion")})
+						checkbox.Checkbox(d.TwentyFour, checkbox.Options{Label: func() string { return reelCopy(c.Locale(), "Clock24") }})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return reelCopy(c.Locale(), "Disabled") }})
+						checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: func() string { return reelCopy(c.Locale(), "ReadOnly") }})
+						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: func() string { return reelCopy(c.Locale(), "ReduceMotion") }})
 					})
 					ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(8)).Children(func() {
 						tok := theme.TokensOf()

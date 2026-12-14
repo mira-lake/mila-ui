@@ -360,34 +360,34 @@ func (s *State) floatInputDetail() documentDetail {
 					c := ui.Current()
 
 					ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
-						ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
-							segmented.Segmented(d.Style, func() []segmented.SegmentOption {
-								return []segmented.SegmentOption{
-									{ID: "notch", Label: floatInputCopy(c.Locale(), "StyleNotch")},
-									{ID: "inside", Label: floatInputCopy(c.Locale(), "StyleInside")},
-								}
-							}, segmented.Options{
-								LabelFunc:        func() string { return floatInputCopy(c.Locale(), "StyleLabel") },
-								Size:             button.Small,
-								ReduceMotionFunc: d.ReduceMotion.Get,
-							})
-							segmented.Segmented(d.Appearance, func() []segmented.SegmentOption {
-								return []segmented.SegmentOption{
-									{ID: "outlined", Label: floatInputCopy(c.Locale(), "AppearanceOutlined")},
-									{ID: "filled", Label: floatInputCopy(c.Locale(), "AppearanceFilled")},
-									{ID: "underlined", Label: floatInputCopy(c.Locale(), "AppearanceUnderlined")},
-								}
-							}, segmented.Options{
-								LabelFunc:        func() string { return floatInputCopy(c.Locale(), "AppearanceLabel") },
-								Size:             button.Small,
-								ReduceMotionFunc: d.ReduceMotion.Get,
+						galleryWithReduced(d.ReduceMotion, func() {
+							ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
+								segmented.Segmented(d.Style, func() []segmented.SegmentOption {
+									return []segmented.SegmentOption{
+										{ID: "notch", Label: floatInputCopy(c.Locale(), "StyleNotch")},
+										{ID: "inside", Label: floatInputCopy(c.Locale(), "StyleInside")},
+									}
+								}, segmented.Options{
+									Label: func() string { return floatInputCopy(c.Locale(), "StyleLabel") },
+									Size:  button.Small,
+								})
+								segmented.Segmented(d.Appearance, func() []segmented.SegmentOption {
+									return []segmented.SegmentOption{
+										{ID: "outlined", Label: floatInputCopy(c.Locale(), "AppearanceOutlined")},
+										{ID: "filled", Label: floatInputCopy(c.Locale(), "AppearanceFilled")},
+										{ID: "underlined", Label: floatInputCopy(c.Locale(), "AppearanceUnderlined")},
+									}
+								}, segmented.Options{
+									Label: func() string { return floatInputCopy(c.Locale(), "AppearanceLabel") },
+									Size:  button.Small,
+								})
 							})
 						})
 						ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
-							checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: func() string { return floatInputCopy(c.Locale(), "OptDisabled") }})
-							checkbox.Checkbox(d.ReadOnly, checkbox.Options{LabelFunc: func() string { return floatInputCopy(c.Locale(), "OptReadOnly") }})
-							checkbox.Checkbox(d.Invalid, checkbox.Options{LabelFunc: func() string { return floatInputCopy(c.Locale(), "OptInvalid") }})
-							checkbox.Checkbox(d.ReduceMotion, checkbox.Options{LabelFunc: func() string { return floatInputCopy(c.Locale(), "OptReduced") }})
+							checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return floatInputCopy(c.Locale(), "OptDisabled") }})
+							checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: func() string { return floatInputCopy(c.Locale(), "OptReadOnly") }})
+							checkbox.Checkbox(d.Invalid, checkbox.Options{Label: func() string { return floatInputCopy(c.Locale(), "OptInvalid") }})
+							checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: func() string { return floatInputCopy(c.Locale(), "OptReduced") }})
 							button.Button(func() string { return floatInputCopy(c.Locale(), "Prefill") }, button.Options{
 								Style: button.Style{Size: button.Small},
 							}).Disabled(d.Disabled.Get).OnClick(setText(d.Basic, "team@example.com"))
@@ -493,9 +493,9 @@ func (s *State) floatInputDetail() documentDetail {
 					c := ui.Current()
 
 					ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
-						checkbox.Checkbox(d.PasswordDis, checkbox.Options{LabelFunc: func() string { return floatInputCopy(c.Locale(), "OptDisabled") }})
-						checkbox.Checkbox(d.PasswordRO, checkbox.Options{LabelFunc: func() string { return floatInputCopy(c.Locale(), "OptReadOnly") }})
-						checkbox.Checkbox(d.PasswordInv, checkbox.Options{LabelFunc: func() string { return floatInputCopy(c.Locale(), "OptInvalid") }})
+						checkbox.Checkbox(d.PasswordDis, checkbox.Options{Label: func() string { return floatInputCopy(c.Locale(), "OptDisabled") }})
+						checkbox.Checkbox(d.PasswordRO, checkbox.Options{Label: func() string { return floatInputCopy(c.Locale(), "OptReadOnly") }})
+						checkbox.Checkbox(d.PasswordInv, checkbox.Options{Label: func() string { return floatInputCopy(c.Locale(), "OptInvalid") }})
 					})
 				},
 			},

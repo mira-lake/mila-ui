@@ -45,7 +45,7 @@ type Chord struct {
 
 // ChordSource is a static or reactive source of a shortcut Chord.
 type ChordSource interface {
-	Chord | func() Chord | *ui.Signal[Chord] | *ui.Memo[Chord] | *ui.Async[Chord]
+	Chord | func() Chord | *ui.Signal[Chord] | *ui.Memo[Chord]
 }
 
 // NewChord returns a normalized Chord, clearing modifiers when key is unassigned or unrecordable.

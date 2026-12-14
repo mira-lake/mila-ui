@@ -135,7 +135,7 @@ func (d *todoDemo) settings() {
 			key   string
 			value *ui.Signal[bool]
 		}{{"aiTodoLoading", d.loading}, {"aiTodoEmpty", d.empty}, {"aiTodoLong", d.long}} {
-			checkbox.Checkbox(setting.value, checkbox.Options{Label: galleryText(c.Locale(), setting.key)})
+			checkbox.Checkbox(setting.value, checkbox.Options{Label: func() string { return galleryText(c.Locale(), setting.key) }})
 		}
 	})
 	button.ActionGroup().Children(func() {

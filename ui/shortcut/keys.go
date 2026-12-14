@@ -8,8 +8,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/shortcutcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -51,20 +53,15 @@ func (sz CapSize) fontSize(tok theme.Tokens) float32 {
 	return tok.Typography.Caption
 }
 
-// KbdOptions configures a single rendered keycap. Whenever a *Func field is
-// non-nil, it overrides its corresponding static field reactively.
+// KbdOptions configures a single rendered keycap. Override the accessible
+// label directly via Element.Label on the returned element.
 type KbdOptions struct {
-	Size     CapSize
-	SizeFunc func() CapSize
+	// Size selects the keycap height and typography.
+	Size CapSize
 	// Pressed highlights the cap as actively held or triggered.
-	Pressed     bool
-	PressedFunc func() bool
+	Pressed prop.Bool
 	// Muted lowers visual contrast for disabled or placeholder hints.
-	Muted     bool
-	MutedFunc func() bool
-	// SpokenLabel overrides the accessible label when text is a symbol such as "⇧" or "⌘".
-	SpokenLabel     string
-	SpokenLabelFunc func() string
+	Muted prop.Bool
 }
 
 var kbdRowBase = s.Of(
@@ -96,70 +93,67 @@ func mountKbd(
 	decorative bool,
 	parentTokens ui.Reader[*theme.Tokens],
 ) ui.Element {
-	readSize := readers.Live(o.Size, o.SizeFunc)
-	readPressed := readers.Live(o.Pressed, o.PressedFunc)
-	readMuted := readers.Live(o.Muted, o.MutedFunc)
-	readSpokenOpt := readers.Live(o.SpokenLabel, o.SpokenLabelFunc)
-
 	capBox := ui.Row().Style(kbdRowBase)
 	tokReader := parentTokens
 	if tokReader == nil {
 		tokReader = paintutil.ObserveTheme(capBox)
 	}
 
-	capBox.Style(s.Dynamic(func() s.Attr {
-		tok := tokReader.Get()
-		sz := readSize()
-		pressed := readPressed()
-		muted := readMuted()
-		t := readers.Resolve(text.static, text.live)
+	sz := o.Size
+	minW := sz.minWidth()
+	basePadX := sz.padX()
+	baseBottomBorder := float32(2)
+	if sz == CapSmall {
+		baseBottomBorder = 1
+	}
 
-		bg, border := tok.Surface.Inset, tok.Border.Control
-		bottomBorder := float32(2)
-		if sz == CapSmall {
-			bottomBorder = 1
-		}
-		topPad := float32(0)
-		if pressed {
-			bg, border = tok.Selection.SurfacePressed, tok.Selection.Border
-			bottomBorder = 1
-			topPad = 1
-		}
-		minW := sz.minWidth()
-		padX := sz.padX()
-		widthAttr := s.Width(s.Auto)
-		if utf8.RuneCountInString(t) == 1 {
-			widthAttr = s.Width(minW)
-			padX = 0
-		}
-		opacity := float32(1)
-		if muted {
-			opacity = 0.65
-		}
-		return s.Of(
-			s.Height(sz.height()),
-			s.MinWidth(minW),
-			widthAttr,
-			s.Padding(topPad, padX, 0, padX),
-			s.Radius(tok.Radius.Small),
-			s.Background(bg),
-			s.BorderColor(border),
-			s.BorderWidth(1, 1, bottomBorder, 1),
-			s.Opacity(opacity),
-		)
-	}))
+	capBox.Style(
+		s.Height(sz.height()),
+		s.MinWidth(minW),
+		s.Dynamic(func() s.Attr {
+			tok := tokReader.Get()
+			pressed := prop.ReadBool(o.Pressed)
+			muted := prop.ReadBool(o.Muted)
+			t := readers.Resolve(text.static, text.live)
+
+			bg, border := tok.Surface.Inset, tok.Border.Control
+			bottomBorder := baseBottomBorder
+			topPad := float32(0)
+			if pressed {
+				bg, border = tok.Selection.SurfacePressed, tok.Selection.Border
+				bottomBorder = 1
+				topPad = 1
+			}
+			padX := basePadX
+			widthAttr := s.Width(s.Auto)
+			if utf8.RuneCountInString(t) == 1 {
+				widthAttr = s.Width(minW)
+				padX = 0
+			}
+			opacity := float32(1)
+			if muted {
+				opacity = 0.65
+			}
+			return s.Of(
+				widthAttr,
+				s.Padding(topPad, padX, 0, padX),
+				s.Radius(tok.Radius.Small),
+				s.Background(bg),
+				s.BorderColor(border),
+				s.BorderWidth(1, 1, bottomBorder, 1),
+				s.Opacity(opacity),
+			)
+		}),
+	)
 
 	resolveSpoken := func() string {
 		if decorative {
 			return ""
 		}
-		if sp := readSpokenOpt(); sp != "" {
-			return sp
-		}
 		return shortcutcore.DefaultKbdSpokenLabel(readers.Resolve(text.static, text.live))
 	}
 
-	spokenDyn := !decorative && (text.live != nil || o.SpokenLabelFunc != nil)
+	spokenDyn := !decorative && text.live != nil
 	if decorative {
 		capBox.AccessHidden(true)
 	} else if spokenDyn {
@@ -168,26 +162,23 @@ func mountKbd(
 		capBox.Role(ui.RoleGroup).Label(sp)
 	}
 
+	weight := s.Semibold
+	if sz == CapSmall {
+		weight = s.Medium
+	}
+
 	capBox.Children(func() {
 		lblStyle := s.Of(
 			s.FontFeatures("tnum"),
 			s.SingleLine(true),
-			s.Dynamic(func() s.Attr {
+			s.FontWeight(weight),
+			s.FontSize(func() float32 { return sz.fontSize(*tokReader.Get()) }),
+			s.TextColor(func() s.Color {
 				tok := tokReader.Get()
-				sz := readSize()
-				fg := tok.Text.Primary
-				if readMuted() {
-					fg = tok.Text.Muted
+				if prop.ReadBool(o.Muted) {
+					return tok.Text.Muted
 				}
-				weight := s.Semibold
-				if sz == CapSmall {
-					weight = s.Medium
-				}
-				return s.Of(
-					s.FontSize(sz.fontSize(*tok)),
-					s.FontWeight(weight),
-					s.TextColor(fg),
-				)
+				return tok.Text.Primary
 			}),
 		)
 		var lbl ui.Element
@@ -208,28 +199,23 @@ func mountKbd(
 	return capBox
 }
 
-// KeysOptions configures a keycap sequence for a normalized Chord. Whenever a
-// *Func field is non-nil, it overrides its corresponding static field reactively.
+// KeysOptions configures a keycap sequence for a normalized Chord.
 type KeysOptions struct {
-	Platform     Platform
-	PlatformFunc func() Platform
-	Size         CapSize
-	SizeFunc     func() CapSize
+	// Platform selects modifier glyphs, keycap order, and spoken key names.
+	Platform Platform
+	// Size selects the keycap height and typography.
+	Size CapSize
 	// Pressed renders all caps in the chord in their active depressed state.
-	Pressed     bool
-	PressedFunc func() bool
+	Pressed prop.Bool
 	// LivePressed highlights individual modifier and key caps while physically held on the keyboard.
-	LivePressed     bool
-	LivePressedFunc func() bool
+	LivePressed bool
 	// Muted lowers contrast for disabled bindings.
-	Muted     bool
-	MutedFunc func() bool
+	Muted prop.Bool
 	// EmptyText supplies optional fallback text when the chord is unassigned.
 	// When empty, unassigned chords render localized "Unassigned" text only if ShowEmpty is true.
-	EmptyText     string
-	EmptyTextFunc func() string
-	ShowEmpty     bool
-	ShowEmptyFunc func() bool
+	EmptyText prop.Text
+	// ShowEmpty renders localized "Unassigned" text when the chord is unassigned and EmptyText is empty.
+	ShowEmpty bool
 }
 
 type keyCapEntry struct {
@@ -258,28 +244,24 @@ func mountKeyCaps(
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
-	readPlatform := readers.Live(o.Platform, o.PlatformFunc)
-	readSize := readers.Live(o.Size, o.SizeFunc)
-	readPressed := readers.Live(o.Pressed, o.PressedFunc)
-	readLivePressed := readers.Live(o.LivePressed, o.LivePressedFunc)
-	readMuted := readers.Live(o.Muted, o.MutedFunc)
-	readEmptyText := readers.Live(o.EmptyText, o.EmptyTextFunc)
-	readShowEmpty := readers.Live(o.ShowEmpty, o.ShowEmptyFunc)
-
 	normMemo := ui.NewMemoFunc(func() *Chord {
 		return new(readChord().Normalized())
 	}, func(a, b *Chord) bool { return *a == *b })
 
 	resolveEmptyLabel := func() string {
-		if empty := readEmptyText(); empty != "" {
+		if empty := prop.ReadText(o.EmptyText); empty != "" {
 			return empty
 		}
-		if readShowEmpty() {
+		if o.ShowEmpty {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutUnassigned", nil)
 		}
 		return ""
 	}
 
+	capGap := float32(5)
+	if o.Size == CapSmall {
+		capGap = 4
+	}
 	group := ui.Row().Style(
 		s.Align(s.Center),
 		s.NoShrink(true),
@@ -287,18 +269,17 @@ func mountKeyCaps(
 			if normMemo.Get().IsZero() {
 				return 0
 			}
-			if readSize() == CapSmall {
-				return 4
-			}
-			return 5
+			return capGap
 		}),
 	)
 
-	var probe *paintutil.HostProbe
 	tokReader := parentTokens
 	if tokReader == nil {
-		probe = paintutil.ObserveHost(group)
-		tokReader = probe.Tokens()
+		tokReader = paintutil.ObserveTheme(group)
+	}
+	var effDisabled ui.Reader[bool]
+	if o.LivePressed && parentTokens == nil {
+		effDisabled = observeDisabled(group)
 	}
 
 	if decorative {
@@ -313,7 +294,7 @@ func mountKeyCaps(
 				if n.IsZero() {
 					return resolveEmptyLabel()
 				}
-				return toCoreChord(n).Spoken(toCorePlatform(readPlatform()), hostEnv())
+				return toCoreChord(n).Spoken(toCorePlatform(o.Platform), hostEnv())
 			})
 	}
 
@@ -327,7 +308,7 @@ func mountKeyCaps(
 			return &caps{}
 		}
 		var buf [5]shortcutcore.KeyCapItem
-		items := shortcutcore.AppendKeyCaps(buf[:0], toCoreChord(n), 0, false, toCorePlatform(readPlatform()), hostEnv())
+		items := shortcutcore.AppendKeyCaps(buf[:0], toCoreChord(n), 0, false, toCorePlatform(o.Platform), hostEnv())
 		out := &caps{keys: make([]string, len(items)), entries: make(map[string]keyCapEntry, len(items))}
 		for i, item := range items {
 			id := "key:" + item.Label
@@ -354,23 +335,27 @@ func mountKeyCaps(
 			).AccessHidden(true)
 		})
 
-		ui.For(func() []string { return capsMemo.Get().keys }, func(key string) string { return key }, func(id string) {
+		mount.ForStrings(func() []string { return capsMemo.Get().keys }, func(id string) {
 			item := capsMemo.Peek().entries[id]
-			mountKbd(capText{static: item.label}, KbdOptions{
-				SizeFunc:  readSize,
-				MutedFunc: readMuted,
-				PressedFunc: func() bool {
-					if readPressed() {
+			pressed := o.Pressed
+			if o.LivePressed {
+				pressed = func() bool {
+					if prop.ReadBool(o.Pressed) {
 						return true
 					}
-					if !readLivePressed() || winHidden.Get() || !winActive.Get() || (probe != nil && probe.Get()) {
+					if winHidden.Get() || !winActive.Get() || (effDisabled != nil && effDisabled.Get()) {
 						return false
 					}
 					if item.modBit != 0 {
 						return toCoreMods(c.Modifiers())&item.modBit != 0
 					}
 					return c.KeyDown(capsMemo.Get().entries[id].key)
-				},
+				}
+			}
+			mountKbd(capText{static: item.label}, KbdOptions{
+				Size:    o.Size,
+				Muted:   o.Muted,
+				Pressed: pressed,
 			}, true, tokReader)
 		})
 	})

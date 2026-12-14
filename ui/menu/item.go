@@ -228,10 +228,10 @@ func menuEntryContent(
 				leading()
 				return
 			}
-			badge.BadgeBox(func() badge.Options {
+			mountMenuBadgeBox(func() badge.Item {
 				sn := snap.Get()
 				if sn.entry.IconBadge == nil {
-					return badge.Options{}
+					return badge.Item{}
 				}
 				bo := *sn.entry.IconBadge
 				if sn.entry.Avatar != nil && sn.entry.Avatar.Shape == badge.AvatarCircle {
@@ -239,12 +239,11 @@ func menuEntryContent(
 				}
 				bo.Size = badge.BadgeSmall
 				bo.Decorative = true
-				bo.Disabled = bo.Disabled || sn.disabled
 				if bo.CutoutColor.A == 0 && !bo.NoCutout {
 					bo.CutoutColor = cutoutReader.Get()
 				}
 				return bo
-			}, leading)
+			}, disabledReader, leading)
 		})
 
 		// Primary label & optional prefix / inline or stacked description.
@@ -329,49 +328,42 @@ func menuEntryContent(
 
 		// Fallback inline IconBadge when no leading anchor exists.
 		ui.Show(func() bool { return iconBadgePlaceReader.Get() == menucore.IconBadgeFallback }, func() {
-			badge.Badge(func() badge.Options {
+			mountMenuBadge(func() badge.Item {
 				sn := snap.Get()
 				if sn.entry.IconBadge == nil {
-					return badge.Options{}
+					return badge.Item{}
 				}
 				bo := *sn.entry.IconBadge
 				bo.Size = badge.BadgeSmall
 				bo.Decorative = true
 				bo.NoCutout = true
-				bo.Disabled = bo.Disabled || sn.disabled
 				return bo
-			})
+			}, disabledReader)
 		})
 
 		// Promoted search category pill.
 		ui.Show(func() bool { return snap.Get().searchCategory != "" }, func() {
-			badge.Badge(func() badge.Options {
-				sn := snap.Get()
-				return badge.Options{
-					Text:       sn.searchCategory,
-					Tone:       badge.BadgeNeutral,
-					Size:       badge.BadgeSmall,
-					Decorative: true,
-					NoCutout:   true,
-					Disabled:   sn.disabled,
-				}
-			})
+			badge.Text(func() string { return snap.Get().searchCategory }, badge.Options{
+				Tone:       func() badge.Tone { return badge.BadgeNeutral },
+				Size:       badge.BadgeSmall,
+				Decorative: true,
+				NoCutout:   true,
+			}).Disabled(disabledReader)
 		})
 
 		// Trailing Badge.
 		ui.Show(func() bool { return snap.Get().entry.Badge != nil }, func() {
-			badge.Badge(func() badge.Options {
+			mountMenuBadge(func() badge.Item {
 				sn := snap.Get()
 				if sn.entry.Badge == nil {
-					return badge.Options{}
+					return badge.Item{}
 				}
 				bo := *sn.entry.Badge
 				bo.Size = badge.BadgeSmall
 				bo.Decorative = true
 				bo.NoCutout = true
-				bo.Disabled = bo.Disabled || sn.disabled
 				return bo
-			})
+			}, disabledReader)
 		})
 
 		// Value readout.
@@ -529,11 +521,11 @@ func renderEntryLeadingSlot(
 	reduced ui.Reader[bool],
 ) {
 	ui.Show(func() bool { return snap.Get().entry.Avatar != nil }, func() {
-		menuAvatar(func() badge.PresenceAvatarOptions {
+		menuAvatar(func() badge.AvatarItem {
 			if av := snap.Get().entry.Avatar; av != nil {
 				return *av
 			}
-			return badge.PresenceAvatarOptions{}
+			return badge.AvatarItem{}
 		}, menucore.AvatarSlotWidth, disabled, cutout)
 	}, func() {
 		ui.Box().Style(
@@ -591,7 +583,76 @@ func menuCommandWidth(c *ui.Context, tok *theme.Tokens, command string) float32 
 	return menucore.CommandPrefixWidth(w)
 }
 
-func menuBadgeWidth(c *ui.Context, tok *theme.Tokens, o *badge.Options) float32 {
+type menuBadgeStaticKey struct {
+	max        int
+	showZero   bool
+	subtle     bool
+	dot        bool
+	size       badge.Size
+	anchor     badge.BadgeAnchor
+	overlap    badge.BadgeOverlap
+	offset     [2]float32
+	noCutout   bool
+	decorative bool
+}
+
+func menuBadgeStaticKeyOf(v badge.Item) menuBadgeStaticKey {
+	return menuBadgeStaticKey{
+		max:        v.Max,
+		showZero:   v.ShowZero,
+		subtle:     v.Subtle,
+		dot:        v.Dot,
+		size:       v.Size,
+		anchor:     v.Anchor,
+		overlap:    v.Overlap,
+		offset:     v.Offset,
+		noCutout:   v.NoCutout,
+		decorative: v.Decorative,
+	}
+}
+
+func menuBadgeOptionsFrom(k menuBadgeStaticKey, read func() badge.Item) badge.Options {
+	return badge.Options{
+		Max:         k.max,
+		ShowZero:    k.showZero,
+		Text:        func() string { return read().Text },
+		Icon:        func() *ui.SVG { return read().Icon },
+		Subtle:      k.subtle,
+		Dot:         k.dot,
+		Presence:    func() badge.BadgePresence { return read().Presence },
+		Invisible:   func() bool { return read().Invisible },
+		Tone:        func() badge.Tone { return read().Tone },
+		Color:       func() s.Color { return read().Color },
+		Size:        k.size,
+		Anchor:      k.anchor,
+		Overlap:     k.overlap,
+		Offset:      k.offset,
+		CutoutColor: func() s.Color { return read().CutoutColor },
+		NoCutout:    k.noCutout,
+		Label:       func() string { return read().Label },
+		Decorative:  k.decorative,
+	}
+}
+
+func mountMenuBadge(read func() badge.Item, disabled ui.Reader[bool]) {
+	mount.KeyedAny(func() any { return menuBadgeStaticKeyOf(read()) }, func(v any) {
+		el := badge.Count(func() int { return read().Count }, menuBadgeOptionsFrom(v.(menuBadgeStaticKey), read))
+		if !readers.IsNil(disabled) {
+			el.Disabled(disabled.Get)
+		}
+	})
+}
+
+func mountMenuBadgeBox(read func() badge.Item, disabled ui.Reader[bool], target func()) {
+	mount.KeyedAny(func() any { return menuBadgeStaticKeyOf(read()) }, func(v any) {
+		el := badge.BadgeBox(func() int { return read().Count }, menuBadgeOptionsFrom(v.(menuBadgeStaticKey), read), target)
+		if !readers.IsNil(disabled) {
+			el.Disabled(disabled.Get)
+		}
+	})
+}
+
+func menuBadgeWidth(c *ui.Context, tok *theme.Tokens, o *badge.Item) float32 {
 	if o == nil {
 		return 0
 	}

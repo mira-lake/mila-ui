@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -23,23 +24,31 @@ func (d *spinnerDemo) init() {
 }
 
 func (d *spinnerDemo) source() string {
-	return fmt.Sprintf("spinner.Spinner(spinner.Options{\n    Size: spinner.Small, Color: style.Palette.Text,\n    HideTrack: %t, ReduceMotion: %t,\n})", d.hideTrack.Get(), d.reduced.Get())
+	body := fmt.Sprintf("spinner.Spinner(spinner.Options{\n    Size: spinner.Small, Color: func() style.Color { return style.Palette.Text },\n    HideTrack: %t,\n})", d.hideTrack.Get())
+	if d.reduced.Get() {
+		return fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    spinner.Spinner(spinner.Options{\n        Size: spinner.Small, Color: func() style.Color { return style.Palette.Text },\n        HideTrack: %t,\n    })\n})", d.hideTrack.Get())
+	}
+	return body
 }
 
 func renderSpinnerSizes(d *spinnerDemo) {
 	d.init()
-	ui.Row().Style(style.Wrap(true), style.Gap(28), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-		for _, size := range []spinner.Size{spinner.XSmall, spinner.Small, spinner.Medium, spinner.Large, spinner.XLarge} {
-			ui.Column().Key(size).Style(style.Width(52), style.Align(style.Center), style.Gap(16)).Children(func() {
-				ui.Box().Style(style.Width(float32(spinner.XLarge)), style.Height(float32(spinner.XLarge)), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-					spinner.Spinner(spinner.Options{Size: size, Color: style.Palette.Text, HideTrackFunc: d.hideTrack.Get, ReduceMotionFunc: d.reduced.Get})
-				})
+	galleryWithReduced(d.reduced, func() {
+		ui.Row().Style(style.Wrap(true), style.Gap(28), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+			for _, size := range []spinner.Size{spinner.XSmall, spinner.Small, spinner.Medium, spinner.Large, spinner.XLarge} {
+				ui.Column().Key(size).Style(style.Width(52), style.Align(style.Center), style.Gap(16)).Children(func() {
+					ui.Box().Style(style.Width(float32(spinner.XLarge)), style.Height(float32(spinner.XLarge)), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+						ui.DynamicOn(d.hideTrack.Get, func(hide bool) {
+							spinner.Spinner(spinner.Options{Size: size, Color: func() style.Color { return style.Palette.Text }, HideTrack: hide})
+						})
+					})
 
-				ui.Textf("%d", size).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-					return style.Of(style.FontSize(tok.Typography.Caption), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
-				}))
-			})
-		}
+					ui.Textf("%d", size).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+						return style.Of(style.FontSize(tok.Typography.Caption), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
+					}))
+				})
+			}
+		})
 	})
 }
 
@@ -61,7 +70,11 @@ func (s *State) spinnerSections() documentDetail {
 				ui.Column().Style(style.Align(style.Center), style.Padding(20), style.Gap(32)).Children(func() {
 					renderSpinnerSizes(d)
 					ui.Row().Style(style.Gap(10), style.Align(style.Center)).Children(func() {
-						spinner.Spinner(spinner.Options{Size: spinner.Small, Color: style.Palette.Text, HideTrackFunc: d.hideTrack.Get, ReduceMotionFunc: d.reduced.Get}).AccessHidden(true)
+						galleryWithReduced(d.reduced, func() {
+							ui.DynamicOn(d.hideTrack.Get, func(hide bool) {
+								spinner.Spinner(spinner.Options{Size: spinner.Small, Color: func() style.Color { return style.Palette.Text }, HideTrack: hide}).AccessHidden(true)
+							})
+						})
 
 						ui.Text(galleryText(locale, "spinnerSaving")).Style(paintutil.BodySize(theme.TokensOf()))
 					})
@@ -70,8 +83,8 @@ func (s *State) spinnerSections() documentDetail {
 			Settings: func() {
 				locale := ui.Current().Locale()
 				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-					checkbox.Checkbox(d.hideTrack, checkbox.Options{Label: galleryText(locale, "spinnerHideTrack")})
-					checkbox.Checkbox(d.reduced, checkbox.Options{Label: galleryText(locale, "spinnerReduced")})
+					checkbox.Checkbox(d.hideTrack, checkbox.Options{Label: prop.Str(galleryText(locale, "spinnerHideTrack"))})
+					checkbox.Checkbox(d.reduced, checkbox.Options{Label: prop.Str(galleryText(locale, "spinnerReduced"))})
 				})
 			},
 		}},

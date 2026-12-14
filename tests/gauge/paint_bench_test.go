@@ -14,14 +14,16 @@ func BenchmarkGaugePaint(b *testing.B) {
 	for _, compact := range []bool{false, true} {
 		b.Run(fmt.Sprintf("compact=%t", compact), func(b *testing.B) {
 			val := ui.NewSignal(67.0)
+			thresholds := []gauge.GaugeThreshold{
+				{From: 0, Label: "Available", Tone: gauge.GaugeSuccess},
+				{From: 70, Label: "Nearly full", Tone: gauge.GaugeWarning},
+				{From: 90, Label: "Critical", Tone: gauge.GaugeDanger},
+			}
 			tt := ui.NewTester(func() {
-				gauge.Gauge(gauge.Options{
-					ValueFunc: val.Get, Compact: compact, Decimals: 1,
-					Thresholds: []gauge.GaugeThreshold{
-						{From: 0, Label: "Available", Tone: gauge.GaugeSuccess},
-						{From: 70, Label: "Nearly full", Tone: gauge.GaugeWarning},
-						{From: 90, Label: "Critical", Tone: gauge.GaugeDanger},
-					},
+				gauge.Gauge(val, gauge.Options{
+					Compact:    compact,
+					Decimals:   1,
+					Thresholds: func() []gauge.GaugeThreshold { return thresholds },
 				})
 			}, 240, 240)
 			defer tt.Close()

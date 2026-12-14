@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/spoiler"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -29,12 +30,12 @@ func TestConcealedMotionPaintsWithoutRebuildingAndPauses(t *testing.T) {
 						}
 						return 0
 					}), s.NoShrink(true))
-					spoiler.Text(state, "reader@example.com", spoiler.Options{
-						Label:            "Account",
-						Variant:          variant,
-						DisabledFunc:     disabled.Get,
-						ReduceMotionFunc: reduceOpt.Get,
-					}).Key("account")
+					theme.WithReducedMotion(reduceOpt, func() {
+						spoiler.Text(state, "reader@example.com", spoiler.Options{
+							Label:   prop.Str("Account"),
+							Variant: variant,
+						}).Disabled(disabled).Key("account")
+					})
 				})
 			}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceLight))
 			h.SetLocale("en")
@@ -123,7 +124,7 @@ func TestKeyboardRevealStartsAtReadingEdge(t *testing.T) {
 				start := time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Padding(16)).Children(func() {
-						spoiler.Text(state, "A concealed field for the reveal wave", spoiler.Options{Label: "Field"})
+						spoiler.Text(state, "A concealed field for the reveal wave", spoiler.Options{Label: prop.Str("Field")})
 					})
 				}, testkit.WithSize(320, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithNow(start))
 				h.SetLocale("en")
@@ -155,18 +156,18 @@ func TestKeyboardRevealStartsAtReadingEdge(t *testing.T) {
 }
 
 func TestEnablingAndRevealingTogetherStartsTransition(t *testing.T) {
-	for _, late := range []bool{false, true} {
-		t.Run(boolLabel("late", late), func(t *testing.T) {
+	for _, ancestor := range []bool{false, true} {
+		t.Run(boolLabel("ancestor", ancestor), func(t *testing.T) {
 			state := spoiler.NewState()
 			disabled := ui.NewSignal(true)
 			h := testkit.New(t, func() {
 				o := spoiler.Options{Variant: spoiler.Veil}
-				if !late {
-					o.DisabledFunc = disabled.Get
-				}
-				el := spoiler.Text(state, "A concealed field", o)
-				if late {
-					el.Disabled(disabled)
+				if ancestor {
+					ui.Box().Disabled(disabled).Children(func() {
+						spoiler.Text(state, "A concealed field", o)
+					})
+				} else {
+					spoiler.Text(state, "A concealed field", o).Disabled(disabled)
 				}
 			}, testkit.WithSize(250, 60), testkit.WithMode(theme.AppearanceLight))
 
@@ -174,7 +175,7 @@ func TestEnablingAndRevealingTogetherStartsTransition(t *testing.T) {
 			state.SetRevealed(true)
 			h.Frame()
 			if !h.Animating() {
-				t.Fatalf("late=%t: previous disabled cover suppressed the new reveal", late)
+				t.Fatalf("ancestor=%t: previous disabled cover suppressed the new reveal", ancestor)
 			}
 			h.Advance(time.Second)
 			drainCoverPacer(h)
@@ -205,14 +206,14 @@ func TestRevealSettlesWhenMotionIsSuppressed(t *testing.T) {
 							}
 							return 0
 						}), s.NoShrink(true))
-						ui.Column().Key("host").Hidden(hidden).Children(func() {
-							control := spoiler.Text(state, "Original value", spoiler.Options{
-								Label:            "Field",
-								Variant:          spoiler.Veil,
-								DisabledFunc:     disabledOpt.Get,
-								ReduceMotionFunc: reduceOpt.Get,
+						ui.Column().Key("host").Hidden(hidden).Disabled(disabledOpt).Children(func() {
+							theme.WithReducedMotion(reduceOpt, func() {
+								control := spoiler.Text(state, "Original value", spoiler.Options{
+									Label:   prop.Str("Field"),
+									Variant: spoiler.Veil,
+								})
+								control.Disabled(lateDisabled)
 							})
-							control.Disabled(lateDisabled)
 						})
 					})
 				})
@@ -276,7 +277,7 @@ func TestPixelCoverLargeDocumentStaysPaintOnlyAndConcealed(t *testing.T) {
 		ui.Box().Style(s.Width(260), s.Height(120), s.Overflow(s.ScrollBoth)).Children(func() {
 			ui.Column().Style(s.Width(1400)).Children(func() {
 				spoiler.Text(state, secret, spoiler.Options{
-					Label:   "Field",
+					Label:   prop.Str("Field"),
 					Width:   1400,
 					Variant: spoiler.Pixel,
 				})
@@ -302,12 +303,11 @@ func TestPixelHoverFollowsPointerInRTL(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Row().Direction(ui.RightToLeft).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			el = spoiler.Text(state, "Hidden", spoiler.Options{
-				Width:        240,
-				Variant:      spoiler.Pixel,
-				ReduceMotion: true,
+				Width:   240,
+				Variant: spoiler.Pixel,
 			})
 		})
-	}, testkit.WithSize(260, 60), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(260, 60), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	box := el.Bounds()
 	x, y := int(box.X)+135, int(box.Y)+14
@@ -347,7 +347,7 @@ func TestInitiallyHiddenAndOffscreenRevealStartsZeroAnimation(t *testing.T) {
 					}))
 					ui.Box().Hidden(hidden).Children(func() {
 						spoiler.Text(state, "Secret token", spoiler.Options{
-							Label:   "Field",
+							Label:   prop.Str("Field"),
 							Variant: spoiler.Grain,
 						})
 					})
@@ -412,7 +412,7 @@ func TestRevealRippleOriginMatchesTranslatedAncestor(t *testing.T) {
 				}
 				ui.Box().Style(wrapAttr).Children(func() {
 					el = spoiler.Text(state, "Translated ripple check", spoiler.Options{
-						Label:   "Secret",
+						Label:   prop.Str("Secret"),
 						Width:   240,
 						Variant: spoiler.Pixel,
 					})
@@ -476,7 +476,7 @@ func TestVeilCoverLargeDocumentStaysPaintOnlyAndConcealed(t *testing.T) {
 		ui.Box().Style(s.Width(260), s.Height(120), s.Overflow(s.ScrollBoth)).Children(func() {
 			ui.Column().Style(s.Width(240)).Children(func() {
 				spoiler.Text(state, secret, spoiler.Options{
-					Label:   "Field",
+					Label:   prop.Str("Field"),
 					Width:   240,
 					Variant: spoiler.Veil,
 				})

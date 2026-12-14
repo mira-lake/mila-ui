@@ -285,15 +285,14 @@ func TestSliderEditPreviewFirstReadReactiveSubscription(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
 			edit.ElasticSlider(val, 0, 100, slider.ElasticSliderOptions{
-				Label:        "Preview Slider",
-				Step:         5,
-				ReduceMotion: true,
+				Label: prop.Str("Preview Slider"),
+				Step:  5,
 			})
 			ui.Text(func() string {
 				return fmt.Sprintf("preview=%.0f", previewMemo.Get())
 			})
 		})
-	}, testkit.WithSize(420, 120))
+	}, testkit.WithSize(420, 120), testkit.WithReduceMotion(true))
 	h.SettleFrames(2)
 
 	sl := h.MustAccessByRole(ui.RoleSlider, "Preview Slider").Bounds

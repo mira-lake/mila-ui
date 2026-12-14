@@ -16,7 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func badgeSeverityRank(bo *badge.Options) int {
+func badgeSeverityRank(bo *badge.Item) int {
 	if bo == nil {
 		return 0
 	}
@@ -49,17 +49,17 @@ func badgeSeverityRank(bo *badge.Options) int {
 	return toolbarcore.BadgeSeverityRank(badge.BadgeVisible(*bo), p, t)
 }
 
-func summarizeOverflowBadge(snap *layoutSnapshot, summary OverflowSummary, moreBadge *badge.Options, disabled bool) (badge.Options, bool) {
+func summarizeOverflowBadge(snap *layoutSnapshot, summary OverflowSummary, moreBadge *badge.Item, disabled bool) (badge.Item, bool) {
 	if moreBadge != nil && badge.BadgeVisible(*moreBadge) {
 		bo := *moreBadge
 		bo.Size = badge.BadgeSmall
 		return bo, true
 	}
 	if summary == OverflowSummaryNone || disabled || !snap.hasMore {
-		return badge.Options{}, false
+		return badge.Item{}, false
 	}
 	bestRank := 0
-	var chosen *badge.Options
+	var chosen *badge.Item
 	for _, fg := range snap.foldedGroups {
 		for _, fi := range fg.items {
 			if itemMeta(fi.item).Unavailable() {
@@ -76,9 +76,9 @@ func summarizeOverflowBadge(snap *layoutSnapshot, summary OverflowSummary, moreB
 		}
 	}
 	if chosen == nil {
-		return badge.Options{}, false
+		return badge.Item{}, false
 	}
-	return badge.Options{Dot: true, Tone: chosen.Tone, Presence: chosen.Presence, Color: chosen.Color, Size: badge.BadgeSmall}, true
+	return badge.Item{Dot: true, Tone: chosen.Tone, Presence: chosen.Presence, Color: chosen.Color, Size: badge.BadgeSmall}, true
 }
 
 func renderMoreTrigger(
@@ -88,7 +88,7 @@ func renderMoreTrigger(
 	readSnap func() *layoutSnapshot,
 	readMoreLabel func() string,
 	readMoreIcon func() *ui.SVG,
-	readMoreBadge func() *badge.Options,
+	readMoreBadge func() *badge.Item,
 	readSummary func() OverflowSummary,
 	readSize func() theme.ControlSize,
 	readChrome func() bool,
@@ -127,7 +127,7 @@ func renderMoreTrigger(
 	}).Disabled(readNativeDisabled).Label(resolvedLabel).Tooltip(resolvedLabel).FocusRingOffset(1)
 
 	type summaryBadgeSnap struct {
-		bo badge.Options
+		bo badge.Item
 		ok bool
 	}
 	summaryMemo := ui.NewMemoFunc(func() *summaryBadgeSnap {
@@ -218,14 +218,14 @@ func renderMoreTrigger(
 
 	trig.Children(func() {
 		ui.Show(func() bool { return summaryMemo.Get().ok }, func() {
-			badge.BadgeBox(func() badge.Options {
+			mountToolbarBadgeBox(func() badge.Item {
 				sm := summaryMemo.Get()
 				if !sm.ok {
-					return badge.Options{Invisible: true}
+					return badge.Item{Invisible: true}
 				}
 				co := cutoutMemo.Get()
-				return compactBadge(sm.bo, readVisualDisabled(), reduced.Get(), &co)
-			}, renderIcon)
+				return compactBadge(sm.bo, &co)
+			}, readVisualDisabled, reduced, renderIcon)
 		}, renderIcon)
 	})
 	return parts

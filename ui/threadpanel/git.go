@@ -300,12 +300,11 @@ func renderGitActions(state *GitState, data GitData, menuActions []GitMenuAction
 					})
 				}
 				textarea.TextArea(message, textarea.Options{
-					Label:       commitLabel,
-					Placeholder: panelText("threadPanelGitCommitPlaceholder", nil),
+					Label:       prop.Str(commitLabel),
+					Placeholder: func() string { return panelText("threadPanelGitCommitPlaceholder", nil) },
 					MinLines:    gitCommitMinLines,
 					MaxLines:    gitCommitMaxLines,
-					Disabled:    act.Running,
-				}).Key("commit-message")
+				}).Disabled(act.Running).Key("commit-message")
 				if len(data.CommitFiles) > 0 {
 					renderGitPickFiles(state, data, o)
 				}
@@ -426,10 +425,9 @@ func renderGitPickFiles(state *GitState, data GitData, o GitOptions) {
 					}
 					ui.Row().Key(threadPanelSafeKey(fmt.Sprintf("pick-%d-", i), file.Path)).Style(s.Width(s.Fill), s.MinWidth(0), s.Height(24), s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(func() {
 						checkbox.Checkbox(ui.NewSignal(checked), checkbox.Options{
-							Label:     file.Path,
+							Label:     prop.Str(file.Path),
 							HideLabel: true,
-							Disabled:  onToggle == nil,
-						}).Key("include").Style(s.NoShrink(true)).OnChange(func() {
+						}).Disabled(onToggle == nil).Key("include").Style(s.NoShrink(true)).OnChange(func() {
 							if onToggle != nil {
 								onToggle(file.Path, !checked)
 								state.Refresh()

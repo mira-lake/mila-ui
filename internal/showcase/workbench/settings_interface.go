@@ -291,26 +291,27 @@ func (s *State) renderSettingsInterfacePage(
 				Title:       wbText(locale, "界面与交互", "Interface & Interaction"),
 				Description: wbText(locale, "按工作台模块调校信息密度与交互手感；有侧边舞台时可拖拽右侧 C 区宽度。", "Tune workspace density and interactions; drag the right preview pane whenever a live stage is active."),
 				ContextSlot: func() {
-					segmented.Segmented(selectedPreset, []segmented.SegmentOption{
-						{ID: string(ifacePresetFull), Label: wbText(locale, "重装全开", "Full")},
-						{ID: string(ifacePresetMinimal), Label: wbText(locale, "全局极简", "Minimal")},
-					}, segmented.Options{
-						Label:        wbText(locale, "界面模式预设", "Interface density preset"),
-						Size:         button.Compact,
-						ReduceMotion: reduced,
-						OnChange: func(id string) {
-							switch ifacePresetMode(id) {
-							case ifacePresetFull:
-								s.applyInterfaceFullPreset()
-							case ifacePresetMinimal:
-								s.applyInterfaceMinimalPreset()
-							}
-						},
-					}).Key("iface-preset-seg")
+					wbWithReduced(reduced, func() {
+						segmented.Segmented(selectedPreset, []segmented.SegmentOption{
+							{ID: string(ifacePresetFull), Label: wbText(locale, "重装全开", "Full")},
+							{ID: string(ifacePresetMinimal), Label: wbText(locale, "全局极简", "Minimal")},
+						}, segmented.Options{
+							Label: wbProp(locale, "界面模式预设", "Interface density preset"),
+							Size:  button.Compact,
+							OnChange: func(id string) {
+								switch ifacePresetMode(id) {
+								case ifacePresetFull:
+									s.applyInterfaceFullPreset()
+								case ifacePresetMinimal:
+									s.applyInterfaceMinimalPreset()
+								}
+							},
+						}).Key("iface-preset-seg")
+					}, style.NoShrink(true))
 					ui.Show(func() bool { return preset.Get() == string(ifacePresetCustom) }, func() {
 						tag.Tag(wbText(locale, "已自定义", "Customized"), tag.Options{
 							Size: tag.TagMicro,
-							Tone: tag.TagBrand,
+							Tone: func() tag.Tone { return tag.TagBrand },
 							Pill: true,
 						}).Key("iface-custom-tag")
 					})

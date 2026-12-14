@@ -90,9 +90,9 @@ descriptions.Descriptions(descriptions.Options{
 `Content func()` builds immediately and replaces `Value`. Compose native tags,
 links or other content there; its focus and interaction remain native and
 caller-owned. `ValueEnd` affects plain text, so a rich slot owns its alignment.
-`Detail` remains below either kind of value. Bind changing text to
-`LabelReader`, `ValueReader` or `DetailReader`. Use `IconReader` for a changing
-icon and `ItemsReader` for a changing field list. When a new closure from
+`Detail` remains below either kind of value. Bind changing text through
+`prop.Text` on `Label`, `Value`, or `Detail`, pass `Icon` as `func() *ui.SVG`,
+and pass a reactive `items` list (`ui.ListValue[DescriptionItem]`) for a changing field list. When a new closure from
 the same factory captures a different target, change `ContentKey` to remount
 that value slot. Lists have no actions unless the caller
 explicitly supplies interactive content.

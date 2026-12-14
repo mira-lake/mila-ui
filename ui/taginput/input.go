@@ -11,7 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
-	"github.com/mira-lake/mila-ui/ui/theme"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // State retains the uncommitted draft text for one TagInput instance.
@@ -19,6 +19,7 @@ import (
 // When Draft is nil at mount time, Input initializes it to an empty signal.
 // Update Draft directly from host code to replace or clear uncommitted text.
 type State struct {
+	// Draft holds the uncommitted text currently in the tag editor.
 	Draft *ui.Signal[string]
 }
 
@@ -38,86 +39,33 @@ func (st *State) EnsureDraft() *ui.Signal[string] {
 	return st.Draft
 }
 
-// Options configures free-text tag entry. The host owns validation and persistence.
-// Reactive *Func fields override their corresponding static fields when non-nil.
+// Options configures free-text tag entry. The host owns validation and
+// persistence. Disable the field via native Element.Disabled on the returned
+// element or an ancestor container, and configure reduced motion via
+// theme.WithReducedMotion or motion.Adopt.
 type Options struct {
-	Label           string
-	LabelFunc       func() string
-	Placeholder     string
-	PlaceholderFunc func() string
-	Description     string
-	DescriptionFunc func() string
-	Disabled        bool
-	DisabledFunc    func() bool
-	ReadOnly        bool
-	ReadOnlyFunc    func() bool
-	Invalid         bool
-	InvalidFunc     func() bool
-	// Comma confirms a draft ending in an ASCII comma, including pasted text.
-	// Other commas remain literal; this is not a bulk import parser.
-	Comma            bool
-	CommaFunc        func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	// Label sets the visible label and accessible name of the field.
+	Label prop.Text
+	// Placeholder sets the placeholder shown when the draft is empty.
+	Placeholder prop.Text
+	// Description sets the helper text shown below the field when no duplicate warning is active.
+	Description prop.Text
+	// ReadOnly makes the field inspectable without accepting edits or tag removals.
+	ReadOnly prop.Bool
+	// Invalid marks the field and its focus ring as invalid.
+	Invalid prop.Bool
+	// Comma confirms a draft ending in an ASCII comma, including pasted text,
+	// when local completion is off. Other commas remain literal; this is not a
+	// bulk import parser.
+	Comma bool
 	// OnChange receives an independent full snapshot after an add or removal.
 	// Draft edits, rejected duplicates and external assignments do not call it.
 	OnChange func([]string)
-	// Suggestions enables local completion when non-nil (an empty slice still
-	// offers creation). Nil preserves free-entry behavior. Values are strings,
-	// matched case-insensitively after trimming; the host retains ownership.
-	Suggestions []string
-	// SuggestionsFunc reactively overrides Suggestions when non-nil. Returning
-	// a nil slice disables completion; returning a non-nil empty slice enables
-	// completion with creation.
-	SuggestionsFunc func() []string
-}
-
-func (o Options) label() string {
-	return readers.Resolve(o.Label, o.LabelFunc)
-}
-
-func (o Options) placeholder() string {
-	if o.PlaceholderFunc != nil {
-		return o.PlaceholderFunc()
-	}
-	return o.Placeholder
-}
-
-func (o Options) description() string {
-	return readers.Resolve(o.Description, o.DescriptionFunc)
-}
-
-func (o Options) disabled() bool {
-	return readers.Resolve(o.Disabled, o.DisabledFunc)
-}
-
-func (o Options) readOnly() bool {
-	return readers.Resolve(o.ReadOnly, o.ReadOnlyFunc)
-}
-
-func (o Options) invalid() bool {
-	if o.InvalidFunc != nil {
-		return o.InvalidFunc()
-	}
-	return o.Invalid
-}
-
-func (o Options) comma() bool {
-	if o.CommaFunc != nil {
-		return o.CommaFunc()
-	}
-	return o.Comma
-}
-
-func (o Options) reduceMotion() bool {
-	return readers.Resolve(o.ReduceMotion, o.ReduceMotionFunc)
-}
-
-func (o Options) suggestions() []string {
-	if o.SuggestionsFunc != nil {
-		return o.SuggestionsFunc()
-	}
-	return o.Suggestions
+	// Suggestions enables local completion when non-nil (returning a non-nil
+	// empty slice still offers creation; returning nil switches back to
+	// free-entry behavior). Nil preserves free-entry TextInputBase mode.
+	// Values are matched case-insensitively after trimming; the host retains ownership.
+	Suggestions func() []string
 }
 
 // Input edits values using Enter and optional trailing comma confirmation.
@@ -148,50 +96,24 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 		values = ui.NewSignalFunc([]string(nil), slices.Equal)
 	}
 
-	ownDisabledMemo := ui.NewMemo(func() bool {
-		return forcedDisabled || o.disabled()
-	})
-	probe := paintutil.NewHostProbe(true, ownDisabledMemo.Peek, nil)
-	tokens := probe.Tokens()
-	disabledMemo := ui.NewMemo(func() bool {
-		return ownDisabledMemo.Get() || probe.Get()
-	})
 	readOnlyMemo := ui.NewMemo(func() bool {
-		return forcedDisabled || o.readOnly()
+		return forcedDisabled || prop.ReadBool(o.ReadOnly)
 	})
-	invalidMemo := ui.NewMemo(o.invalid)
-	reduceMotionMemo := motion.Reduced(o.reduceMotion)
+	invalidMemo := ui.NewMemo(func() bool {
+		return prop.ReadBool(o.Invalid)
+	})
+	reduceMotionMemo := motion.Reduced(false)
 	completionMemo := ui.NewMemo(func() bool {
-		return o.suggestions() != nil
+		return o.Suggestions != nil && o.Suggestions() != nil
 	})
 	ownUnavailOrReadOnly := ui.NewMemo(func() bool {
-		return ownDisabledMemo.Get() || readOnlyMemo.Get() || winHidden.Get()
-	})
-	editableMemo := ui.NewMemo(func() bool {
-		return !disabledMemo.Get() && !readOnlyMemo.Get() && !winHidden.Get()
+		return forcedDisabled || readOnlyMemo.Get() || winHidden.Get()
 	})
 
 	duplicateSig := ui.NewSignal("")
-	fieldBoundsSig := ui.NewSignal(ui.Rect{})
 
 	var root, frame, focusRingBox ui.Element
 	var cb *suggestionBox
-	kb := &tagKeyboard{
-		chips: make(map[tagKey]ui.Element),
-		ime:   &imeTracker{},
-	}
-	edits := &tagEdits{
-		values:     values,
-		draft:      draftSig,
-		duplicate:  duplicateSig,
-		completion: completionMemo,
-		comma:      o.comma,
-		onChange:   o.OnChange,
-		canEdit: func() bool {
-			return alive && root.Valid() && !probe.IsDisabledSync() && editableMemo.Peek() &&
-				(kb.input == nil || acceptsText(c, kb.input.Element))
-		},
-	}
 
 	root = ui.Column().
 		Style(
@@ -199,33 +121,52 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 			s.MinWidth(0),
 			s.Gap(6),
 			s.Position(s.Relative),
-		).
-		Disabled(ownDisabledMemo)
+		)
 	overlay.BindAnchorLifecycle(root)
 
-	probe.BeforePaint = func() {
-		if !frame.Valid() {
-			return
+	tokens := paintutil.ObserveTheme(root)
+	rootDisabled := paintutil.EffectiveDisabled(root)
+	disProbe := paintutil.DisabledProbe(root)
+	disabledNowSync := func() bool {
+		if forcedDisabled || !root.Valid() {
+			return true
 		}
-		if fb := frame.Bounds(); fb.W > 0 && fb.H > 0 && fb != fieldBoundsSig.Peek() {
-			c.Post(func() {
-				if alive && frame.Valid() {
-					fieldBoundsSig.Set(frame.Bounds())
-				}
-			})
+		if _, _, laidOut := root.WindowToLocal(0, 0); laidOut {
+			return paintutil.DisabledNow(root, disProbe)
 		}
+		return rootDisabled.Peek()
 	}
-	probe.Attach(root)
-	readers.WatchSnapshot(func() ui.Direction { return mount.Direction(c, root) }, func(dir, _ ui.Direction) {
-		kb.direction = dir
+	disabledMemo := ui.NewMemo(func() bool {
+		return forcedDisabled || rootDisabled.Get()
+	})
+	editableMemo := ui.NewMemo(func() bool {
+		return !disabledMemo.Get() && !readOnlyMemo.Get() && !winHidden.Get()
 	})
 
-	useCombobox := o.SuggestionsFunc != nil || o.Suggestions != nil
+	kb := &tagKeyboard{
+		chips: make(map[tagKey]ui.Element),
+		rtl:   mount.WatchRTL(c, root),
+		ime:   &imeTracker{},
+	}
+	edits := &tagEdits{
+		values:     values,
+		draft:      draftSig,
+		duplicate:  duplicateSig,
+		completion: completionMemo,
+		comma:      o.Comma,
+		onChange:   o.OnChange,
+		canEdit: func() bool {
+			return alive && root.Valid() && !disabledNowSync() && !readOnlyMemo.Peek() && !winHidden.Peek() &&
+				(kb.input == nil || acceptsText(c, kb.input.Element))
+		},
+	}
+
+	useCombobox := o.Suggestions != nil
 
 	var labelEl ui.Element
 	root.Children(func() {
-		ui.Show(func() bool { return o.label() != "" }, func() {
-			labelEl = ui.Text(o.label).Style(
+		ui.Show(func() bool { return prop.ReadText(o.Label) != "" }, func() {
+			labelEl = ui.Text(func() string { return prop.ReadText(o.Label) }).Style(
 				s.AlignSelf(s.Start),
 				paintutil.BodySize(tokens),
 				s.FontWeight(500),
@@ -244,6 +185,9 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 				s.Padding(6),
 				s.Align(s.Center),
 			)
+		if forcedDisabled {
+			frame.Disabled(true)
+		}
 		overlay.BindAnchorLifecycle(frame)
 		// Register InView at mount time so WatchAnchorWith sees true on the
 		// very first open frame even when frame has not moved since mount.
@@ -277,7 +221,7 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 				tok.PaintFocusRing(p, r, tok.Radius.Control, invalidMemo.Peek())
 			})
 
-			mountChips(kb, edits, tokens, disabledMemo, readOnlyMemo, editableMemo, reduceMotionMemo)
+			mountChips(kb, edits, tokens, readOnlyMemo, editableMemo, reduceMotionMemo)
 
 			// Draft editor wrapped in a non-clobbering InputHub so IME events are
 			// observed without overwriting any ObserveInput slot on the input.
@@ -292,10 +236,10 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 				}
 				// Store *ui.TextInputElement methods before chaining promoted Element calls.
 				kb.input.
-					Placeholder(o.placeholder).
+					Placeholder(func() string { return prop.ReadText(o.Placeholder) }).
 					ReadOnly(readOnlyMemo)
 				kb.input.
-					Label(o.label).
+					Label(func() string { return prop.ReadText(o.Label) }).
 					DimDisabled(false).
 					Invalid(invalidMemo).
 					FocusRing(false).
@@ -331,25 +275,20 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 			return s.Of(attrs...)
 		}))
 
-		// Keep fieldBoundsSig synced on layout resize.
-		frameSize := frame.Size()
-		readers.WatchSnapshot(frameSize.Get, func(_, _ ui.Size) {
-			if alive && frame.Valid() {
-				if fb := frame.Bounds(); fb.W > 0 && fb.H > 0 && fb != fieldBoundsSig.Peek() {
-					fieldBoundsSig.Set(fb)
-				}
-			}
-		})
-
 		// Repaint focus ring when editor focus, invalid state, disabled state, or theme changes.
-		type focusState struct {
-			focused, invalid, disabled bool
-			tokens                     *theme.Tokens
-		}
-		readers.WatchSnapshot(func() focusState {
-			edFoc := kb.input != nil && kb.input.Valid() && kb.input.Focused()
-			return focusState{edFoc, invalidMemo.Get(), disabledMemo.Get(), tokens.Get()}
-		}, func(_, _ focusState) {
+		readers.WatchUint64(func() uint64 {
+			var bits uint64
+			if kb.input != nil && kb.input.Valid() && kb.input.Focused() {
+				bits |= 1
+			}
+			if invalidMemo.Get() {
+				bits |= 2
+			}
+			if disabledMemo.Get() {
+				bits |= 4
+			}
+			return bits | (paintutil.TokenStamp(tokens.Get()) << 3)
+		}, func(_, _ uint64) {
 			if alive && focusRingBox.Valid() {
 				focusRingBox.Repaint()
 			}
@@ -365,16 +304,17 @@ func Input(state *State, values *ui.Signal[[]string], o Options) ui.Element {
 				paintutil.Caption(tokens),
 			)
 		})
-		ui.Show(func() bool { return duplicateSig.Get() == "" && o.description() != "" }, func() {
-			ui.Text(o.description).Style(
+		ui.Show(func() bool { return duplicateSig.Get() == "" && prop.ReadText(o.Description) != "" }, func() {
+			ui.Text(func() string { return prop.ReadText(o.Description) }).Style(
 				paintutil.Caption(tokens),
 			)
 		})
 	})
 
 	if cb != nil {
-		wireSuggestionPopup(c, cb, frame, fieldBoundsSig, tokens, edits, o.suggestions,
-			editableMemo, ownUnavailOrReadOnly, kb.composing)
+		frameLayout := overlay.WatchAnchorLayout(frame)
+		wireSuggestionPopup(c, cb, frame, frameLayout.Bounds(), tokens, edits, o.Suggestions,
+			editableMemo, ownUnavailOrReadOnly, func() bool { return kb.composing() })
 	}
 
 	return root

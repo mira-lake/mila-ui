@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -59,13 +60,12 @@ func TestSegmentedReleaseGuardKeepFocusAndFocusShift(t *testing.T) {
 					}
 					host.Children(func() {
 						segmented.Segmented(selected, opts, segmented.Options{
-							Label:        "Guard",
-							ReduceMotion: true,
-							OnChange:     func(string) { changes++ },
+							Label:    prop.Str("Guard"),
+							OnChange: func(string) { changes++ },
 						})
 					})
 				})
-			}, testkit.WithSize(420, 180), testkit.WithMode(theme.AppearanceDark))
+			}, testkit.WithSize(420, 180), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 
 			if keepFocus {
 				otherBtn.Focus()
@@ -148,9 +148,8 @@ func TestSegmentedOffElementReleaseDoesNotSwallowKeyboardOrMenuReopen(t *testing
 					{ID: "alpha", Label: "Alpha"},
 					{ID: "beta", Label: "Beta"},
 				}, segmented.Options{
-					Label:        "Plain",
-					ReduceMotion: true,
-					OnChange:     func(string) { changes++ },
+					Label:    prop.Str("Plain"),
+					OnChange: func(string) { changes++ },
 				})
 				outsideEl = ui.Box().Style(s.Size(80, 28)).OnHover(func(in bool) {
 					if !in || !armRehover {
@@ -162,7 +161,7 @@ func TestSegmentedOffElementReleaseDoesNotSwallowKeyboardOrMenuReopen(t *testing
 					tt.Key(0, ui.KeySpace)
 				})
 			})
-		}, testkit.WithSize(280, 140), testkit.WithMode(theme.AppearanceDark))
+		}, testkit.WithSize(280, 140), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 
 		betaPt := segCenter(tt.MustAccessByRole(ui.RoleRadio, "Beta").Bounds)
 		outPt := segCenter(outsideEl.LayoutBounds())
@@ -212,8 +211,7 @@ func TestSegmentedOffElementReleaseDoesNotSwallowKeyboardOrMenuReopen(t *testing
 							},
 						},
 					}, segmented.Options{
-						Label:        "MenuReopen",
-						ReduceMotion: true,
+						Label: prop.Str("MenuReopen"),
 					})
 					outsideEl = ui.Box().Style(s.Size(80, 28)).OnHover(func(in bool) {
 						if !in || !armRehover {
@@ -225,7 +223,7 @@ func TestSegmentedOffElementReleaseDoesNotSwallowKeyboardOrMenuReopen(t *testing
 						tt.Key(0, ui.KeySpace)
 					})
 				})
-			}, testkit.WithSize(320, 180), testkit.WithMode(theme.AppearanceDark))
+			}, testkit.WithSize(320, 180), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 
 			termPt := segCenter(tt.MustAccessByRole(ui.RoleRadio, "Term").Bounds)
 			outPt := segCenter(outsideEl.LayoutBounds())
@@ -291,12 +289,11 @@ func TestSegmentedSameIDRenderMenuClosureSwap(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(12)).Children(func() {
 			segmented.Segmented(selected, optsSig, segmented.Options{
-				Label:        "ClosureSwap",
-				Size:         button.Compact,
-				ReduceMotion: true,
+				Label: prop.Str("ClosureSwap"),
+				Size:  button.Compact,
 			})
 		})
-	}, testkit.WithSize(360, 200), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(360, 200), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 
 	// Focus the menu radio before swapping while closed; focus must survive swap!
 	tt.MustFocus("Terminal")
@@ -349,11 +346,10 @@ func TestSegmentedInPlaceOptionSliceMutationUpdatesIndexAndOrder(t *testing.T) {
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Padding(12)).Children(func() {
 				segmented.Segmented(selected, optsSig, segmented.Options{
-					Label:        "InPlaceSig",
-					ReduceMotion: true,
+					Label: prop.Str("InPlaceSig"),
 				})
 			})
-		}, testkit.WithSize(400, 120), testkit.WithMode(theme.AppearanceDark))
+		}, testkit.WithSize(400, 120), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 
 		// Mutate ID, label, and swap order IN-PLACE on the exact same backing array.
 		backing[1].ID = "delta"
@@ -406,11 +402,10 @@ func TestSegmentedInPlaceOptionSliceMutationUpdatesIndexAndOrder(t *testing.T) {
 					_ = ver.Get()
 					return backing
 				}, segmented.Options{
-					Label:        "InPlaceGetter",
-					ReduceMotion: true,
+					Label: prop.Str("InPlaceGetter"),
 				})
 			})
-		}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceDark))
+		}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 
 		backing[1].ID = "renamed"
 		backing[1].Label = "Renamed"
@@ -440,7 +435,7 @@ func TestSegmentedThumbMidFlightResizeAndReorderSnap(t *testing.T) {
 					{ID: "b", Label: "Week"},
 					{ID: "c", Label: "Month"},
 				}, segmented.Options{
-					Label: "Motion",
+					Label: prop.Str("Motion"),
 					Block: true,
 				})
 			})
@@ -477,7 +472,7 @@ func TestSegmentedThumbMidFlightResizeAndReorderSnap(t *testing.T) {
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
 				segmented.Segmented(selected, opts, segmented.Options{
-					Label: "Motion",
+					Label: prop.Str("Motion"),
 					Block: true,
 				})
 			})
@@ -530,11 +525,11 @@ func TestSegmentedListValueConsumerForms(t *testing.T) {
 			}, nil
 		})
 		ui.Column().Style(s.Padding(12), s.Gap(8)).Children(func() {
-			segmented.Segmented(selected, baseOpts, segmented.Options{Label: "ExplicitSlice", ReduceMotion: true})
-			segmented.Segmented(selected, readerOpts.Get, segmented.Options{Label: "ReaderGet", ReduceMotion: true})
-			segmented.Segmented(selected, asyncOpts, segmented.Options{Label: "AsyncOpts", ReduceMotion: true})
+			segmented.Segmented(selected, baseOpts, segmented.Options{Label: prop.Str("ExplicitSlice")})
+			segmented.Segmented(selected, readerOpts.Get, segmented.Options{Label: prop.Str("ReaderGet")})
+			segmented.Segmented(selected, asyncOpts, segmented.Options{Label: prop.Str("AsyncOpts")})
 		})
-	}, testkit.WithSize(360, 200), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(360, 200), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 
 	// Wait briefly for the in-process async fetch to settle.
 	deadline := time.Now().Add(2 * time.Second)

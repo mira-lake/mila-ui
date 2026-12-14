@@ -6,10 +6,10 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/backdrop"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -110,20 +110,6 @@ func backdropExitStyleConst(style string) string {
 	}
 }
 
-func backdropOptions(d *backdropDemo, preview bool) backdrop.HexagonOptions {
-	opts := backdrop.HexagonOptions{
-		CellSizeReader:     ui.NewMemo(func() float32 { return backdropCellSize(d.Size.Get()) }),
-		CellGapReader:      ui.NewMemo(func() float32 { return backdropCellGap(d.Gap.Get()) }),
-		NoEdgeFadeReader:   ui.NewMemo(inverted(d.EdgeFade)),
-		ReduceMotionReader: d.Reduced,
-	}
-	if !preview {
-		opts.DismissedReader = d.Dismissed
-		opts.ExitStyleReader = readers.Memo(func() backdrop.HexagonExitStyle { return backdropExitStyle(d.ExitStyle.Get()) })
-	}
-	return opts
-}
-
 func renderBackdropStage(d *backdropDemo, preview bool) {
 	locale := ui.Current().Locale()
 	height := float32(380)
@@ -131,6 +117,12 @@ func renderBackdropStage(d *backdropDemo, preview bool) {
 		height = 96
 	}
 
+	type hexCfg struct {
+		size       float32
+		gap        float32
+		noEdgeFade bool
+		exitStyle  backdrop.HexagonExitStyle
+	}
 	frame := ui.Box().Style(style.Width(style.Fill), style.Height(height), style.Overflow(style.Clip), theme.Style(func(tok *theme.Tokens) style.Attr {
 		if tok.Mode == theme.AppearanceBlack {
 			return tok.OLEDFrameStyle(tok.Radius.Panel, theme.OLEDFrameRest)
@@ -138,17 +130,40 @@ func renderBackdropStage(d *backdropDemo, preview bool) {
 		return style.Of(style.Background(tok.Surface.Canvas), style.Radius(tok.Radius.Panel), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Subtle))
 	}))
 	frame.Children(func() {
-		backdrop.Hexagon(backdropOptions(d, preview), func() {
-			if preview {
-				return
-			}
-			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(theme.SpaceSection)).PassThrough(true).Children(func() {
-				ui.Text(backdropCopy(locale, "StageHint")).
-					Style(theme.Style(func(tok *theme.Tokens) style.Attr {
-						return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted))
-					}))
+		galleryWithReduced(d.Reduced.Get, func() {
+			ui.DynamicOn(func() hexCfg {
+				cfg := hexCfg{
+					size:       backdropCellSize(d.Size.Get()),
+					gap:        backdropCellGap(d.Gap.Get()),
+					noEdgeFade: !d.EdgeFade.Get(),
+				}
+				if !preview {
+					cfg.exitStyle = backdropExitStyle(d.ExitStyle.Get())
+				}
+				return cfg
+			}, func(cfg hexCfg) {
+				opts := backdrop.HexagonOptions{
+					CellSize:   cfg.size,
+					CellGap:    cfg.gap,
+					NoEdgeFade: cfg.noEdgeFade,
+					ExitStyle:  cfg.exitStyle,
+				}
+				if !preview {
+					opts.Dismissed = d.Dismissed.Get
+				}
+				backdrop.Hexagon(opts, func() {
+					if preview {
+						return
+					}
+					ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Padding(theme.SpaceSection)).PassThrough(true).Children(func() {
+						ui.Text(backdropCopy(locale, "StageHint")).
+							Style(theme.Style(func(tok *theme.Tokens) style.Attr {
+								return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted))
+							}))
+					})
+				})
 			})
-		})
+		}, style.Width(style.Fill), style.Height(style.Fill))
 	})
 }
 
@@ -159,26 +174,30 @@ func renderBackdropPreview(d *backdropDemo) {
 func renderBackdropSettings(d *backdropDemo) {
 	locale := ui.Current().Locale()
 	ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceSection), style.Align(style.End)).Children(func() {
-		pageTransitionLabel(backdropCopy(locale, "SizeLabel"), func() {
-			segmented.Segmented(d.Size, []segmented.SegmentOption{
-				{ID: "48", Label: backdropCopy(locale, "SizeCompact")},
-				{ID: "72", Label: backdropCopy(locale, "SizeStandard")},
-				{ID: "96", Label: backdropCopy(locale, "SizeSpacious")},
-			}, segmented.Options{Label: backdropCopy(locale, "SizeLabel"), Size: button.Small, ReduceMotionFunc: d.Reduced.Get})
-		})
-		pageTransitionLabel(backdropCopy(locale, "GapLabel"), func() {
-			segmented.Segmented(d.Gap, []segmented.SegmentOption{
-				{ID: "2", Label: backdropCopy(locale, "GapTight")},
-				{ID: "3", Label: backdropCopy(locale, "GapStandard")},
-				{ID: "6", Label: backdropCopy(locale, "GapWide")},
-			}, segmented.Options{Label: backdropCopy(locale, "GapLabel"), Size: button.Small, ReduceMotionFunc: d.Reduced.Get})
-		})
-		pageTransitionLabel(backdropCopy(locale, "ExitLabel"), func() {
-			segmented.Segmented(d.ExitStyle, []segmented.SegmentOption{
-				{ID: string(backdrop.HexagonExitRipple), Label: backdropCopy(locale, "ExitRipple")},
-				{ID: string(backdrop.HexagonExitZoomFade), Label: backdropCopy(locale, "ExitZoomFade")},
-				{ID: string(backdrop.HexagonExitSweep), Label: backdropCopy(locale, "ExitSweep")},
-			}, segmented.Options{Label: backdropCopy(locale, "ExitLabel"), Size: button.Small, ReduceMotionFunc: d.Reduced.Get})
+		galleryWithReduced(d.Reduced.Get, func() {
+			ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceSection), style.Align(style.End)).Children(func() {
+				pageTransitionLabel(backdropCopy(locale, "SizeLabel"), func() {
+					segmented.Segmented(d.Size, []segmented.SegmentOption{
+						{ID: "48", Label: backdropCopy(locale, "SizeCompact")},
+						{ID: "72", Label: backdropCopy(locale, "SizeStandard")},
+						{ID: "96", Label: backdropCopy(locale, "SizeSpacious")},
+					}, segmented.Options{Label: prop.Str(backdropCopy(locale, "SizeLabel")), Size: button.Small})
+				})
+				pageTransitionLabel(backdropCopy(locale, "GapLabel"), func() {
+					segmented.Segmented(d.Gap, []segmented.SegmentOption{
+						{ID: "2", Label: backdropCopy(locale, "GapTight")},
+						{ID: "3", Label: backdropCopy(locale, "GapStandard")},
+						{ID: "6", Label: backdropCopy(locale, "GapWide")},
+					}, segmented.Options{Label: prop.Str(backdropCopy(locale, "GapLabel")), Size: button.Small})
+				})
+				pageTransitionLabel(backdropCopy(locale, "ExitLabel"), func() {
+					segmented.Segmented(d.ExitStyle, []segmented.SegmentOption{
+						{ID: string(backdrop.HexagonExitRipple), Label: backdropCopy(locale, "ExitRipple")},
+						{ID: string(backdrop.HexagonExitZoomFade), Label: backdropCopy(locale, "ExitZoomFade")},
+						{ID: string(backdrop.HexagonExitSweep), Label: backdropCopy(locale, "ExitSweep")},
+					}, segmented.Options{Label: prop.Str(backdropCopy(locale, "ExitLabel")), Size: button.Small})
+				})
+			})
 		})
 
 		actionLabel := func() string {
@@ -193,9 +212,9 @@ func renderBackdropSettings(d *backdropDemo) {
 			d.Dismissed.Set(!d.Dismissed.Peek())
 		})
 
-		checkbox.Checkbox(d.EdgeFade, checkbox.Options{Label: backdropCopy(locale, "EdgeFade")})
+		checkbox.Checkbox(d.EdgeFade, checkbox.Options{Label: prop.Str(backdropCopy(locale, "EdgeFade"))})
 
-		checkbox.Checkbox(d.Reduced, checkbox.Options{Label: backdropCopy(locale, "ReduceMotion")})
+		checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(backdropCopy(locale, "ReduceMotion"))})
 	})
 }
 
@@ -213,26 +232,24 @@ func (d *backdropDemo) source() string {
 	}
 	return d.code.build(key, func() string {
 		var b strings.Builder
-		b.WriteString("// Call dismissed.Set(true) when content takes over and dismissed.Set(false) to restore.\n")
-		fmt.Fprintf(&b, "dismissed := ui.NewSignal(%t)\n", key.Dismissed)
-
 		b.WriteString("backdrop.Hexagon(backdrop.HexagonOptions{\n")
-		fmt.Fprintf(&b, "    CellSize:     %.0f,\n", backdropCellSize(key.Size))
-		fmt.Fprintf(&b, "    CellGap:      %.0f,\n", backdropCellGap(key.Gap))
+		fmt.Fprintf(&b, "    CellSize:   %.0f,\n", backdropCellSize(key.Size))
+		fmt.Fprintf(&b, "    CellGap:    %.0f,\n", backdropCellGap(key.Gap))
 		if !key.EdgeFade {
-			b.WriteString("    NoEdgeFade:   true,\n")
+			b.WriteString("    NoEdgeFade: true,\n")
 		}
-		if key.Reduced {
-			b.WriteString("    ReduceMotion: true,\n")
-		}
-		b.WriteString("    DismissedReader: dismissed,\n")
+		b.WriteString("    Dismissed:  dismissed.Get,\n")
 		if key.Dismissed || key.ExitStyle != string(backdrop.HexagonExitRipple) {
-			fmt.Fprintf(&b, "    ExitStyle:    %s,\n", backdropExitStyleConst(key.ExitStyle))
+			fmt.Fprintf(&b, "    ExitStyle:  %s,\n", backdropExitStyleConst(key.ExitStyle))
 		}
 		b.WriteString("}, func() {\n")
 		b.WriteString("    welcomeContent()\n")
 		b.WriteString("}).Style(style.Grow(1), style.MinHeight(0))")
-		return b.String()
+		call := b.String()
+		if key.Reduced {
+			call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
+		}
+		return fmt.Sprintf("// Call dismissed.Set(true) when content takes over and dismissed.Set(false) to restore.\ndismissed := ui.NewSignal(%t)\n%s", key.Dismissed, call)
 	})
 }
 

@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeeditor"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/searchresults"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
@@ -228,10 +229,10 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced b
 				ui.Text(text("Palette")).Style(theme.TextRoleStyle(theme.TextCaption), style.SingleLine(true))
 			}}).OnClick(palette)
 			ui.Row().Key("palette-keys").Style(style.Gap(4), style.Align(style.Center)).AccessHidden(true).Children(func() {
-				shortcut.Kbd("Ctrl", shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true})
-				shortcut.Kbd("K", shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true})
+				shortcut.Kbd("Ctrl", shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: prop.True})
+				shortcut.Kbd("K", shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: prop.True})
 				ui.Text("→").Style(style.FontSize(11), style.TextColor(style.Palette.TextMuted))
-				shortcut.Kbd("Tab", shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true})
+				shortcut.Kbd("Tab", shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: prop.True})
 			})
 		})
 		panel := ui.Column().Key("workspace").Style(style.Width(style.Fill), style.MinWidth(0)).Hidden(func() bool { return d.Opened.Get() != nil })

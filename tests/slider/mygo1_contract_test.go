@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -19,7 +20,7 @@ func TestSliderPurePaintAnimationBudgets(t *testing.T) {
 		v := ui.NewSignal(35.0)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(56, 24)).Children(func() {
-				slider.Slider(v, 0, 100, slider.Options{Label: "Budget"})
+				slider.Slider(v, 0, 100, slider.Options{Label: prop.Str("Budget")})
 			})
 		}, testkit.WithSize(360, 180), testkit.WithMode(theme.AppearanceDark))
 		a := sliderAccess(t, h, ui.RoleSlider, "Budget")
@@ -56,7 +57,7 @@ func TestSliderPurePaintAnimationBudgets(t *testing.T) {
 		v := ui.NewSignal(50.0)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-				slider.ElasticSlider(v, 0, 100, slider.ElasticSliderOptions{Label: "Elastic"})
+				slider.ElasticSlider(v, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("Elastic")})
 			})
 		}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceDark))
 		a := sliderAccess(t, h, ui.RoleSlider, "Elastic")
@@ -86,8 +87,8 @@ func TestSliderPurePaintAnimationBudgets(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 				slider.ReasoningSlider(sel, levels, slider.ReasoningSliderOptions{
-					Label: "Effort",
-					Speed: slider.ReasoningSpeedUltrafast,
+					Label: prop.Str("Effort"),
+					Speed: func() slider.ReasoningSpeed { return slider.ReasoningSpeedUltrafast },
 				})
 			})
 		}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceDark))
@@ -110,7 +111,7 @@ func TestSliderPurePaintAnimationBudgets(t *testing.T) {
 		}
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-				slider.BasicReasoningSlider(sel, levels, slider.BasicReasoningSliderOptions{Label: "Basic"})
+				slider.BasicReasoningSlider(sel, levels, slider.BasicReasoningSliderOptions{Label: prop.Str("Basic")})
 			})
 		}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceDark))
 		h.Advance(240 * time.Millisecond)
@@ -138,9 +139,9 @@ func TestSliderWindowToLocalUnderTransformedAncestors(t *testing.T) {
 		v := ui.NewSignal(20.0)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(320), s.Padding(16), s.Pose(pose)).Children(func() {
-				slider.Slider(v, 0, 100, slider.Options{Label: "Scaled", ReduceMotion: true})
+				slider.Slider(v, 0, 100, slider.Options{Label: prop.Str("Scaled")})
 			})
-		}, testkit.WithSize(420, 160))
+		}, testkit.WithSize(420, 160), testkit.WithReduceMotion(true))
 		a := sliderAccess(t, h, ui.RoleSlider, "Scaled")
 		inset := 10 * scale
 		y := a.Bounds.Y + a.Bounds.H/2
@@ -163,9 +164,9 @@ func TestSliderWindowToLocalUnderTransformedAncestors(t *testing.T) {
 		hi := ui.NewSignal(80.0)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(320), s.Padding(16), s.Pose(pose)).Children(func() {
-				slider.RangeSlider(lo, hi, 0, 100, slider.Options{Label: "Range", ReduceMotion: true})
+				slider.RangeSlider(lo, hi, 0, 100, slider.Options{Label: prop.Str("Range")})
 			})
-		}, testkit.WithSize(420, 160))
+		}, testkit.WithSize(420, 160), testkit.WithReduceMotion(true))
 		g := sliderAccess(t, h, ui.RoleGroup, "Range")
 		inset := 10 * scale
 		y := g.Bounds.Y + g.Bounds.H/2
@@ -181,9 +182,9 @@ func TestSliderWindowToLocalUnderTransformedAncestors(t *testing.T) {
 		v := ui.NewSignal(10.0)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(320), s.Padding(16), s.Pose(pose)).Children(func() {
-				slider.ElasticSlider(v, 0, 100, slider.ElasticSliderOptions{Label: "Elastic", ReduceMotion: true})
+				slider.ElasticSlider(v, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("Elastic")})
 			})
-		}, testkit.WithSize(420, 160))
+		}, testkit.WithSize(420, 160), testkit.WithReduceMotion(true))
 		a := sliderAccess(t, h, ui.RoleSlider, "Elastic")
 		y := a.Bounds.Y + a.Bounds.H/2
 		x80 := a.Bounds.X + a.Bounds.W*0.80
@@ -204,10 +205,10 @@ func TestSliderWindowToLocalUnderTransformedAncestors(t *testing.T) {
 		}
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(320), s.Padding(16), s.Gap(12), s.Pose(pose)).Children(func() {
-				slider.ReasoningSlider(selA, levels, slider.ReasoningSliderOptions{Label: "Reasoning", ReduceMotion: true})
-				slider.BasicReasoningSlider(selB, levels, slider.BasicReasoningSliderOptions{Label: "Basic", ReduceMotion: true})
+				slider.ReasoningSlider(selA, levels, slider.ReasoningSliderOptions{Label: prop.Str("Reasoning")})
+				slider.BasicReasoningSlider(selB, levels, slider.BasicReasoningSliderOptions{Label: prop.Str("Basic")})
 			})
-		}, testkit.WithSize(420, 220))
+		}, testkit.WithSize(420, 220), testkit.WithReduceMotion(true))
 		for _, tc := range []struct {
 			label string
 			sig   *ui.Signal[string]
@@ -252,35 +253,30 @@ func TestSliderSiblingSecondaryPressRetiresCaptureAndPreservesHostValue(t *testi
 			ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(10)).Children(func() {
 				ui.ButtonBase().Label("Sibling").OnClick(func() { sibClicks++ }).Style(s.Width(96), s.Height(28))
 				slider.Slider(val, 0, 100, slider.Options{
-					Label:        "Precision",
-					ReduceMotion: true,
-					OnChange:     func() { precCh++ },
+					Label:    prop.Str("Precision"),
+					OnChange: func() { precCh++ },
 				})
 				slider.SliderInput(siVal, 0, 100, slider.SliderInputOptions{
 					Options: slider.Options{
-						Label:        "NumericSlider",
-						ReduceMotion: true,
-						OnChange:     func() { siCh++ },
+						Label:    prop.Str("NumericSlider"),
+						OnChange: func() { siCh++ },
 					},
-					InputLabel: "NumericValue",
+					InputLabel: prop.Str("NumericValue"),
 				})
 				slider.RangeSlider(lo, hi, 0, 100, slider.Options{
-					Label:        "Range",
-					ReduceMotion: true,
-					OnChange:     func() { rangeCh++ },
+					Label:    prop.Str("Range"),
+					OnChange: func() { rangeCh++ },
 				})
 				slider.ReasoningSlider(selR, levels, slider.ReasoningSliderOptions{
-					Label:        "Reasoning",
-					ReduceMotion: true,
-					OnChange:     func(string) { reasonCh++ },
+					Label:    prop.Str("Reasoning"),
+					OnChange: func(string) { reasonCh++ },
 				})
 				slider.BasicReasoningSlider(selB, levels, slider.BasicReasoningSliderOptions{
-					Label:        "Basic",
-					ReduceMotion: true,
-					OnChange:     func(string) { basicCh++ },
+					Label:    prop.Str("Basic"),
+					OnChange: func(string) { basicCh++ },
 				})
 			})
-		}, testkit.WithSize(400, 480))
+		}, testkit.WithSize(400, 480), testkit.WithReduceMotion(true))
 		sib := h.MustFind("Sibling")
 		sibPt := ui.Point{X: sib.X + sib.W/2, Y: sib.Y + sib.H/2}
 
@@ -422,13 +418,12 @@ func TestSliderSiblingSecondaryPressRetiresCaptureAndPreservesHostValue(t *testi
 			ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
 				ui.ButtonBase().Label("Sibling").OnClick(func() { sibClicks++ }).Style(s.Width(96), s.Height(28))
 				slider.ElasticSlider(val, 0, 100, slider.ElasticSliderOptions{
-					Label:        "Elastic",
-					ReduceMotion: true,
-					OnCommit:     func() { commits++ },
-					OnCancel:     func() { cancels++ },
+					Label:    prop.Str("Elastic"),
+					OnCommit: func() { commits++ },
+					OnCancel: func() { cancels++ },
 				})
 			})
-		}, testkit.WithSize(360, 160))
+		}, testkit.WithSize(360, 160), testkit.WithReduceMotion(true))
 		sib := h.MustFind("Sibling")
 		sibPt := ui.Point{X: sib.X + sib.W/2, Y: sib.Y + sib.H/2}
 		ea := sliderAccess(t, h, ui.RoleSlider, "Elastic")
@@ -495,13 +490,13 @@ func TestSliderDynamicSubtreeThemeAndDirection(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
 				ui.Themed(subTheme).Children(func() {
 					ui.Column().Style(s.Width(s.Fill), s.Gap(12)).Children(func() {
-						slider.Slider(v, 0, 100, slider.Options{Label: "Precision", ReduceMotion: true})
-						slider.ElasticSlider(ev, 0, 100, slider.ElasticSliderOptions{Label: "Elastic", ReduceMotion: true})
-						slider.ReasoningSlider(sel, levels, slider.ReasoningSliderOptions{Label: "Reasoning", ReduceMotion: true})
+						slider.Slider(v, 0, 100, slider.Options{Label: prop.Str("Precision")})
+						slider.ElasticSlider(ev, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("Elastic")})
+						slider.ReasoningSlider(sel, levels, slider.ReasoningSliderOptions{Label: prop.Str("Reasoning")})
 					})
 				})
 			})
-		}, testkit.WithSize(360, 260), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(360, 260), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 		snapLight := append([]byte(nil), h.Image().Pix...)
 		subTheme.Set(darkApp.Tokens().Native)
@@ -532,12 +527,12 @@ func TestSliderDynamicSubtreeThemeAndDirection(t *testing.T) {
 		}
 		h := testkit.New(t, func() {
 			ui.Column().Direction(ui.RightToLeft).Style(s.Width(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
-				slider.Slider(v, 0, 100, slider.Options{Label: "RTL Precision", Step: 10, ReduceMotion: true})
-				slider.RangeSlider(lo, hi, 0, 100, slider.Options{Label: "RTL Range", Step: 10, ReduceMotion: true})
-				slider.ElasticSlider(ev, 0, 100, slider.ElasticSliderOptions{Label: "RTL Elastic", Step: 10, ReduceMotion: true})
-				slider.BasicReasoningSlider(sel, levels, slider.BasicReasoningSliderOptions{Label: "RTL Basic", ReduceMotion: true})
+				slider.Slider(v, 0, 100, slider.Options{Label: prop.Str("RTL Precision"), Step: 10})
+				slider.RangeSlider(lo, hi, 0, 100, slider.Options{Label: prop.Str("RTL Range"), Step: 10})
+				slider.ElasticSlider(ev, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("RTL Elastic"), Step: 10})
+				slider.BasicReasoningSlider(sel, levels, slider.BasicReasoningSliderOptions{Label: prop.Str("RTL Basic")})
 			})
-		}, testkit.WithSize(360, 280))
+		}, testkit.WithSize(360, 280), testkit.WithReduceMotion(true))
 
 		// Precision RTL: clicking near right edge sets low value; Left arrow increases value.
 		pa := sliderAccess(t, h, ui.RoleSlider, "RTL Precision")
@@ -585,91 +580,66 @@ func TestSliderNilTypedNilConstantClosuresAndSliceSnapshots(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
 			// Nil value signals across all constructors.
-			slider.Slider(nil, 0, 100, slider.Options{Label: "NilPrec", Marks: marks})
-			slider.RangeSlider(nil, nil, 0, 100, slider.Options{Label: "NilRange"})
-			slider.ElasticSlider(nil, 0, 100, slider.ElasticSliderOptions{Label: "NilElastic"})
-			slider.SliderInput(nil, 0, 100, slider.SliderInputOptions{Label: "NilInput"})
-			slider.ReasoningSlider(nil, levels, slider.ReasoningSliderOptions{Label: "NilReasoning"})
-			slider.BasicReasoningSlider(nil, levels, slider.BasicReasoningSliderOptions{Label: "NilBasic"})
+			slider.Slider(nil, 0, 100, slider.Options{Label: prop.Str("NilPrec"), Marks: marks})
+			slider.RangeSlider(nil, nil, 0, 100, slider.Options{Label: prop.Str("NilRange")})
+			slider.ElasticSlider(nil, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("NilElastic")})
+			slider.SliderInput(nil, 0, 100, slider.SliderInputOptions{Options: slider.Options{Label: prop.Str("NilInput")}})
+			slider.ReasoningSlider(nil, levels, slider.ReasoningSliderOptions{Label: prop.Str("NilReasoning")})
+			slider.BasicReasoningSlider(nil, levels, slider.BasicReasoningSliderOptions{Label: prop.Str("NilBasic")})
 
 			// Typed-nil list sources.
-			slider.ReasoningSlider(sel, nilLevelsSig, slider.ReasoningSliderOptions{Label: "TypedNilSig"})
-			slider.BasicReasoningSlider(sel, nilLevelsFn, slider.BasicReasoningSliderOptions{Label: "TypedNilFn"})
+			slider.ReasoningSlider(sel, nilLevelsSig, slider.ReasoningSliderOptions{Label: prop.Str("TypedNilSig")})
+			slider.BasicReasoningSlider(sel, nilLevelsFn, slider.BasicReasoningSliderOptions{Label: prop.Str("TypedNilFn")})
 
-			// Constant closures + *Func precedence over static fields.
+			// Constant closures for prop.Text and live getters.
 			slider.Slider(vPrec, 0, 100, slider.Options{
-				Label:            "StaticWrong",
-				LabelFunc:        func() string { return "FuncWins" },
-				Step:             1,
-				StepFunc:         func() float64 { return 25 },
-				Disabled:         true,
-				DisabledFunc:     func() bool { return false },
-				HideBubble:       true,
-				HideBubbleFunc:   func() bool { return false },
-				ReduceMotion:     false,
-				ReduceMotionFunc: func() bool { return true },
-				MinFunc:          func() float64 { return 0 },
-				MaxFunc:          func() float64 { return 100 },
-				MarksFunc:        func() []slider.SliderMark { return marks },
-				ValueFunc:        func() *ui.Signal[float64] { return vPrec },
+				Label: prop.Str("FuncWins"),
+				Step:  25,
+				Marks: marks,
 			})
 
 			slider.ElasticSlider(vElast, 0, 100, slider.ElasticSliderOptions{
-				Label:            "ElasticStatic",
-				LabelFunc:        func() string { return "ElasticFunc" },
-				StepFunc:         func() float64 { return 10 },
-				Disabled:         true,
-				DisabledFunc:     func() bool { return false },
-				SlimFunc:         func() bool { return true },
-				SegmentsFunc:     func() int { return 24 },
-				ColorFunc:        func() s.Color { return s.Color{} },
-				ReduceMotionFunc: func() bool { return true },
-				OnCommitFunc:     func() func() { return func() {} },
-				OnCancelFunc:     func() func() { return func() {} },
-				MinFunc:          func() float64 { return 0 },
-				MaxFunc:          func() float64 { return 100 },
-				ValueFunc:        func() *ui.Signal[float64] { return vElast },
+				Label:    prop.Str("ElasticFunc"),
+				Step:     10,
+				Slim:     true,
+				Segments: 24,
+				Color:    func() s.Color { return s.Color{} },
+				OnCommit: func() {},
+				OnCancel: func() {},
 			})
 
 			slider.ReasoningSlider(sel, levels, slider.ReasoningSliderOptions{
-				Label:            "ReasonStatic",
-				LabelFunc:        func() string { return "ReasonFunc" },
-				Disabled:         true,
-				DisabledFunc:     func() bool { return false },
-				FastFunc:         func() bool { return false },
-				Speed:            slider.ReasoningSpeedUltrafast,
-				SpeedFunc:        func() slider.ReasoningSpeed { return slider.ReasoningSpeedStandard },
-				ReduceMotionFunc: func() bool { return true },
-				SelectedFunc:     func() *ui.Signal[string] { return sel },
+				Label: prop.Str("ReasonFunc"),
+				Speed: func() slider.ReasoningSpeed { return slider.ReasoningSpeedStandard },
 			})
 		})
-	}, testkit.WithSize(420, 620))
+	}, testkit.WithSize(420, 620), testkit.WithReduceMotion(true))
 
 	// Mutate caller's slices after mount; mounted sliders must keep their snapshots.
 	marks[0].Label = "CORRUPTED"
 	levels[0].ID = "corrupted"
 	h.Frame()
 
-	// Verify *Func precedence: LabelFunc beat Label, DisabledFunc=false beat Disabled=true, StepFunc=25 beat Step=1.
+	// Verify Slider step and label snapshot.
 	a := sliderAccess(t, h, ui.RoleSlider, "FuncWins")
 	if a.Disabled {
-		t.Fatal("DisabledFunc=false must take precedence over static Disabled=true")
+		t.Fatal("slider should be enabled by default")
 	}
 	h.MustFocus("FuncWins")
 	h.Key(0, ui.KeyRight)
 	if vPrec.Peek() != 50 {
-		t.Fatalf("StepFunc=25 must take precedence over Step=1: got %g, want 50", vPrec.Peek())
+		t.Fatalf("Step=25 got %g, want 50", vPrec.Peek())
 	}
 
-	// Verify ElasticSlider DisabledFunc=false beat Disabled=true.
+	// Verify ElasticSlider step.
 	ea := sliderAccess(t, h, ui.RoleSlider, "ElasticFunc")
 	if ea.Disabled {
-		t.Fatal("ElasticSlider DisabledFunc=false must beat Disabled=true")
+		t.Fatal("ElasticSlider should be enabled by default")
 	}
 	h.MustFocus("ElasticFunc")
 	h.Key(0, ui.KeyRight)
 	if vElast.Peek() != 50 {
-		t.Fatalf("ElasticSlider StepFunc=10 got %g, want 50", vElast.Peek())
+		t.Fatalf("ElasticSlider Step=10 got %g, want 50", vElast.Peek())
 	}
 
 	// Verify ReasoningSlider snapshot survived caller slice mutation.
@@ -695,13 +665,13 @@ func TestSliderCallerOwnedDisabledPreserved(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
-			slider.Slider(vPrec, 0, 100, slider.Options{Label: "OwnedPrec", ReduceMotion: true}).Disabled(true)
-			slider.RangeSlider(lo, hi, 0, 100, slider.Options{Label: "OwnedRange", ReduceMotion: true}).Disabled(true)
-			slider.ElasticSlider(vElast, 0, 100, slider.ElasticSliderOptions{Label: "OwnedElastic", ReduceMotion: true}).Disabled(true)
-			slider.ReasoningSlider(selA, levels, slider.ReasoningSliderOptions{Label: "OwnedReason", ReduceMotion: true}).Disabled(true)
-			slider.BasicReasoningSlider(selB, levels, slider.BasicReasoningSliderOptions{Label: "OwnedBasic", ReduceMotion: true}).Disabled(true)
+			slider.Slider(vPrec, 0, 100, slider.Options{Label: prop.Str("OwnedPrec")}).Disabled(true)
+			slider.RangeSlider(lo, hi, 0, 100, slider.Options{Label: prop.Str("OwnedRange")}).Disabled(true)
+			slider.ElasticSlider(vElast, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("OwnedElastic")}).Disabled(true)
+			slider.ReasoningSlider(selA, levels, slider.ReasoningSliderOptions{Label: prop.Str("OwnedReason")}).Disabled(true)
+			slider.BasicReasoningSlider(selB, levels, slider.BasicReasoningSliderOptions{Label: prop.Str("OwnedBasic")}).Disabled(true)
 		})
-	}, testkit.WithSize(380, 360))
+	}, testkit.WithSize(380, 360), testkit.WithReduceMotion(true))
 
 	// Trigger reactive updates that must never overwrite caller-chained Disabled(true).
 	vPrec.Set(40)

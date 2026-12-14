@@ -9,10 +9,11 @@ import (
 )
 
 func TestReasoningSelectionLabelsTrackAndEffects(t *testing.T) {
-	if slidercore.EffectiveReasoningSpeed(slidercore.ReasoningSpeedUltrafast, false) != slidercore.ReasoningSpeedUltrafast ||
-		slidercore.EffectiveReasoningSpeed(slidercore.ReasoningSpeedStandard, true) != slidercore.ReasoningSpeedFast ||
-		slidercore.EffectiveReasoningSpeed(slidercore.ReasoningSpeedStandard, false) != slidercore.ReasoningSpeedStandard {
-		t.Fatal("EffectiveReasoningSpeed mismatch")
+	if slidercore.NormalizeReasoningSpeed(slidercore.ReasoningSpeedUltrafast) != slidercore.ReasoningSpeedUltrafast ||
+		slidercore.NormalizeReasoningSpeed(slidercore.ReasoningSpeedFast) != slidercore.ReasoningSpeedFast ||
+		slidercore.NormalizeReasoningSpeed(slidercore.ReasoningSpeedStandard) != slidercore.ReasoningSpeedStandard ||
+		slidercore.NormalizeReasoningSpeed(99) != slidercore.ReasoningSpeedStandard {
+		t.Fatal("NormalizeReasoningSpeed mismatch")
 	}
 
 	ids := []string{"low", "med", "high", "ultra"}

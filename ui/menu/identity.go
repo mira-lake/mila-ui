@@ -18,7 +18,7 @@ import (
 // Detail stay readable; the avatar itself is decorative.
 type MenuIdentity struct {
 	Name, Detail string
-	Avatar       badge.PresenceAvatarOptions
+	Avatar       badge.AvatarItem
 }
 
 // MenuFooterAction is a leaf command in the popup's separated, wrapping footer.
@@ -31,20 +31,34 @@ type MenuFooterAction struct {
 }
 
 func menuAvatar(
-	readAvatar func() badge.PresenceAvatarOptions,
+	readAvatar func() badge.AvatarItem,
 	size float32,
 	disabled ui.Reader[bool],
 	cutout ui.Reader[s.Color],
 ) {
-	badge.PresenceAvatar(func() badge.PresenceAvatarOptions {
-		av := readAvatar()
-		av.Size = size
-		av.Decorative = true
-		av.Disabled = av.Disabled || readers.Flag(disabled)
-		if cutout != nil {
-			av.CutoutColor = cutout.Get()
+	mount.Keyed(func() uint8 { return uint8(readAvatar().Shape) }, func(raw uint8) {
+		el := badge.PresenceAvatar(func() string { return readAvatar().Name }, badge.PresenceAvatarOptions{
+			Monogram:   func() string { return readAvatar().Monogram },
+			Icon:       func() *ui.SVG { return readAvatar().Icon },
+			Image:      func() *ui.Bitmap { return readAvatar().Image },
+			Background: func() s.Color { return readAvatar().Background },
+			Foreground: func() s.Color { return readAvatar().Foreground },
+			Shape:      badge.AvatarShape(raw),
+			Size:       size,
+			Presence:   func() badge.BadgePresence { return readAvatar().Presence },
+			Invisible:  func() bool { return readAvatar().Invisible },
+			CutoutColor: func() s.Color {
+				if cutout != nil {
+					return cutout.Get()
+				}
+				return readAvatar().CutoutColor
+			},
+			StatusLabel: func() string { return readAvatar().StatusLabel },
+			Decorative:  true,
+		})
+		if !readers.IsNil(disabled) {
+			el.Disabled(disabled.Get)
 		}
-		return av
 	})
 }
 
@@ -55,7 +69,7 @@ func menuIdentityContent(
 	disabled ui.Reader[bool],
 ) {
 	cutout := readers.Func[s.Color](func() s.Color { return tokens.Get().Surface.Overlay })
-	menuAvatar(func() badge.PresenceAvatarOptions {
+	menuAvatar(func() badge.AvatarItem {
 		id := readIdentity()
 		av := id.Avatar
 		if av.Name == "" {

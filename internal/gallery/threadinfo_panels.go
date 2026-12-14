@@ -703,7 +703,7 @@ func (m *threadInfoGitModel) detail(locale string) documentDetail {
 						{ID: "conflict", Label: threadInfoText(lang, "GitScenarioConflict")},
 						{ID: "synced", Label: threadInfoText(lang, "GitScenarioSynced")},
 					}
-				}, segmented.Options{LabelFunc: threadInfoLabel("GitScenario"), Size: button.Small}).Key("git-scenario")
+				}, segmented.Options{Label: threadInfoLabel("GitScenario"), Size: button.Small}).Key("git-scenario")
 			})
 		},
 		Feedback: threadInfoFeedback("GitFeedback", m.Feedback.Get),

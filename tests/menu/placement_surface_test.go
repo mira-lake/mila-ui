@@ -207,7 +207,7 @@ func TestDropdownMenuAutoWidensForInlineDescriptionAndBadge(t *testing.T) {
 				Label:             "Extended Reasoning Model",
 				Description:       "Deep multi-step planning",
 				InlineDescription: true,
-				Badge:             &badge.Options{Text: "NEW", Tone: badge.BadgeAccent},
+				Badge:             &badge.Item{Text: "NEW", Tone: badge.BadgeAccent},
 				Selected:          selected,
 			},
 			{
@@ -236,7 +236,7 @@ func TestDropdownMenuAutoWidensForInlineDescriptionAndBadge(t *testing.T) {
 }
 
 func TestDropdownMenuAccountsForIconAndSubtleBadgeWidths(t *testing.T) {
-	measurePanel := func(label string, bo badge.Options) (panel, textRect, badgeRect ui.Rect, hasBadgeText bool) {
+	measurePanel := func(label string, bo badge.Item) (panel, textRect, badgeRect ui.Rect, hasBadgeText bool) {
 		t.Helper()
 		open := ui.NewSignal(false)
 		groups := []menu.MenuGroup{{
@@ -278,26 +278,26 @@ func TestDropdownMenuAccountsForIconAndSubtleBadgeWidths(t *testing.T) {
 	}
 
 	const longLabel = "Extended Reasoning Pipeline Runner"
-	dotPanel, _, _, _ := measurePanel(longLabel, badge.Options{Dot: true, Tone: badge.BadgeSuccess})
-	iconOnlyPanel, _, _, _ := measurePanel(longLabel, badge.Options{Icon: icons.Check(), Tone: badge.BadgeSuccess})
+	dotPanel, _, _, _ := measurePanel(longLabel, badge.Item{Dot: true, Tone: badge.BadgeSuccess})
+	iconOnlyPanel, _, _, _ := measurePanel(longLabel, badge.Item{Icon: icons.Check(), Tone: badge.BadgeSuccess})
 	if iconOnlyPanel.W < dotPanel.W+7 {
 		t.Fatalf("pure-icon badge panel width = %g, want >= dot panel %g + 7", iconOnlyPanel.W, dotPanel.W)
 	}
 
-	countPanel, _, _, _ := measurePanel(longLabel, badge.Options{Count: 12, Tone: badge.BadgeDanger})
-	iconCountPanel, _, _, _ := measurePanel(longLabel, badge.Options{Icon: icons.Bell(), Count: 12, Tone: badge.BadgeDanger})
+	countPanel, _, _, _ := measurePanel(longLabel, badge.Item{Count: 12, Tone: badge.BadgeDanger})
+	iconCountPanel, _, _, _ := measurePanel(longLabel, badge.Item{Icon: icons.Bell(), Count: 12, Tone: badge.BadgeDanger})
 	if iconCountPanel.W < countPanel.W+10 {
 		t.Fatalf("icon+count badge panel width = %g, want >= count panel %g + 10", iconCountPanel.W, countPanel.W)
 	}
 
-	textPanel, _, _, _ := measurePanel(longLabel, badge.Options{Text: "PRO", Tone: badge.BadgeBrand})
-	iconTextPanel, _, _, _ := measurePanel(longLabel, badge.Options{Icon: icons.Star(), Text: "PRO", Tone: badge.BadgeBrand})
+	textPanel, _, _, _ := measurePanel(longLabel, badge.Item{Text: "PRO", Tone: badge.BadgeBrand})
+	iconTextPanel, _, _, _ := measurePanel(longLabel, badge.Item{Icon: icons.Star(), Text: "PRO", Tone: badge.BadgeBrand})
 	if iconTextPanel.W < textPanel.W+10 {
 		t.Fatalf("icon+text badge panel width = %g, want >= text panel %g + 10", iconTextPanel.W, textPanel.W)
 	}
 
-	solidBetaPanel, _, _, _ := measurePanel(longLabel, badge.Options{Text: "BETA", Tone: badge.BadgeAccent})
-	subtleBetaPanel, _, _, _ := measurePanel(longLabel, badge.Options{Text: "BETA", Tone: badge.BadgeAccent, Subtle: true})
+	solidBetaPanel, _, _, _ := measurePanel(longLabel, badge.Item{Text: "BETA", Tone: badge.BadgeAccent})
+	subtleBetaPanel, _, _, _ := measurePanel(longLabel, badge.Item{Text: "BETA", Tone: badge.BadgeAccent, Subtle: true})
 	if subtleBetaPanel.W < solidBetaPanel.W+1.5 {
 		t.Fatalf("subtle+text badge panel width = %g, want >= solid panel %g + 1.5", subtleBetaPanel.W, solidBetaPanel.W)
 	}

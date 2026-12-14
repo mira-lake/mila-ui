@@ -9,17 +9,28 @@ import (
 // derived from Value. Advance Revision for external replacement, even when the
 // replacement value is unchanged. Each field needs its own ID and State.
 type Source struct {
-	ID       string
+	// ID uniquely identifies the host-owned field across updates.
+	ID string
+	// Revision monotonically identifies the host value version being edited.
 	Revision uint64
-	Value    string
+	// Value holds the host's current text.
+	Value string
 }
 
 // Change requests adoption of Value for ID at the exact Revision that was edited.
 // An asynchronous host must check both ID and Revision before adopting a result.
 type Change struct {
-	ID       string
+	// ID identifies the edited field from Source.ID.
+	ID string
+	// Revision matches the Source.Revision that was edited.
 	Revision uint64
-	Value    string
+	// Value is the exact untrimmed draft text confirmed by the user.
+	Value string
+}
+
+// SourceValue is a static or reactive source of an editabletext Source.
+type SourceValue interface {
+	Source | func() Source
 }
 
 // State retains one field's current draft and native focus identity in one window.
@@ -61,7 +72,7 @@ func (s *State) ensureSignals() {
 	s.focusReqSig = ui.NewSignal(uint64(0)).OwnedWrite()
 }
 
-func (s *State) publish(bumpFocus bool) {
+func (s *State) publish() {
 	if s.draftSig == nil {
 		return
 	}
@@ -86,13 +97,9 @@ func (s *State) publish(bumpFocus bool) {
 		s.epochSig.Set(s.epoch)
 	}
 	s.publishing = prevPub
-	if bumpFocus {
-		s.focusReqSig.Set(s.focusReqSig.Peek() + 1)
-	} else {
-		// Always bump once after publishing finishes so watchers see the settled
-		// snapshot rather than an intermediate signal write.
-		s.focusReqSig.Set(s.focusReqSig.Peek() + 1)
-	}
+	// Always bump once after publishing finishes so watchers see the settled
+	// snapshot rather than an intermediate signal write.
+	s.focusReqSig.Set(s.focusReqSig.Peek() + 1)
 }
 
 func (s *State) draftPeek() string {
@@ -164,7 +171,7 @@ func (s *State) ReplaceDraft(id, value string) bool {
 	s.draft, s.errorText = value, ""
 	s.epoch++
 	s.editing, s.focus, s.focusPend, s.selectAll, s.sawFocus, s.showFocus = true, true, false, true, false, false
-	s.publish(true)
+	s.publish()
 	return true
 }
 
@@ -178,7 +185,7 @@ func (s *State) Cancel() {
 	s.draft, s.errorText = s.source.Value, ""
 	s.editing, s.sawFocus, s.selectAll, s.focus, s.focusPend = false, false, false, false, false
 	s.epoch++
-	s.publish(false)
+	s.publish()
 }
 
 func (s *State) retire() {
@@ -190,7 +197,7 @@ func (s *State) retire() {
 	}
 	s.focus, s.focusPend, s.showFocus = false, false, false
 	s.editorSlot.CancelFocus()
-	s.publish(false)
+	s.publish()
 }
 
 func (s *State) sync(source Source) {
@@ -210,5 +217,5 @@ func (s *State) sync(source Source) {
 	s.focusPend = false
 	s.selectAll = same && s.editing
 	s.sawFocus = false
-	s.publish(s.focus)
+	s.publish()
 }

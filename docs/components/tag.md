@@ -77,11 +77,11 @@ pills while keeping outline borders intact. `Pill` rounds corners to a full
 capsule (`theme.RadiusPill`), and `Dot` renders a 6×6 semantic status dot
 before the label when neither `Spin` nor `Icon` is set (`Spin` > `Icon` > `Dot`).
 
-Setting `Spin: true` rotates `Icon` in 24 discrete steps per 1.2s at paint time
+Setting `Spin: prop.True` rotates `Icon` in 24 discrete steps per 1.2s at paint time
 with a cancellable `Context.After` timer. It triggers zero view rebuilds, leaves no
 layout frame pending, pauses automatically when hidden or offscreen, and stays
-static when `Disabled`, `tag.Options.ReduceMotion` or system `ReduceMotion` is
-active.
+static when disabled via `.Disabled(...)`, scoped `theme.WithReducedMotion`,
+window `motion.Adopt`, or system `ReduceMotion`.
 
 ## Link tags and checkable filter tags
 
@@ -101,8 +101,7 @@ native `ui.Link` node so focus, RTL geometry, accessible naming and disabled
 semantics remain unified. `CheckableTag` rests in a quiet neutral state when
 unchecked and adopts `Tone` or `Color` (defaulting to `TagProcessing`) when
 checked. Both states use the same label weight to keep neighboring tags in
-place. Pass a writable `*ui.Signal[bool]` for toggling. A nil or read-only
-`ui.Reader[bool]` disables the control.
+place. Pass a writable `*ui.Signal[bool]` for toggling. A nil signal disables the control.
 
 Disabled tags keep their labels in secondary ink against a softened face.
 The native disabled state still blocks navigation, toggling and close actions.

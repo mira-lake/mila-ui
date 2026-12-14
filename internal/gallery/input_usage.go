@@ -104,7 +104,7 @@ input.SelectInput(province, address, input.SelectInputOptions{
 		feedback := fmt.Sprintf("ui.Text(%sSubmitted).Role(ui.RoleStatus)", name)
 		if progress {
 			submit += fmt.Sprintf("\n        %sBusy.Set(true)", name)
-			feedback += fmt.Sprintf("\ncheckbox.Checkbox(%sBusy, checkbox.Options{Label: %q})", name, galleryText(language, "inputSections03"))
+			feedback += fmt.Sprintf("\ncheckbox.Checkbox(%sBusy, checkbox.Options{Label: prop.Str(%q)})", name, galleryText(language, "inputSections03"))
 		}
 		return prefix + fmt.Sprintf(`%sBusy := ui.NewSignal(%t)
 %sSubmitted := ui.NewSignal("")

@@ -95,7 +95,7 @@ func renderDragCollapseMicroDemo(text func(zh, en string) string, collapse ui.Re
 						return style.Of(style.FontSize(tok.Typography.Micro), style.TextColor(tok.Text.Tertiary))
 					}))
 					ui.Show(collapsed, func() {
-						tag.Tag(text("侧栏已折叠", "Sidebar collapsed"), tag.Options{Size: tag.TagMicro, Tone: tag.TagBrand, Pill: true}).Key("drag-collapsed-pill")
+						tag.Tag(text("侧栏已折叠", "Sidebar collapsed"), tag.Options{Size: tag.TagMicro, Tone: func() tag.Tone { return tag.TagBrand }, Pill: true}).Key("drag-collapsed-pill")
 					})
 				})
 			})
@@ -105,7 +105,7 @@ func renderDragCollapseMicroDemo(text func(zh, en string) string, collapse ui.Re
 				return style.Of(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Secondary), style.SingleLine(true))
 			}))
 			ui.Show(collapse.Get, func() {
-				tag.Tag(text("允许折叠", "Collapse ON"), tag.Options{Size: tag.TagMicro, Tone: tag.TagBrand}).Key("drag-mode-tag")
+				tag.Tag(text("允许折叠", "Collapse ON"), tag.Options{Size: tag.TagMicro, Tone: func() tag.Tone { return tag.TagBrand }}).Key("drag-mode-tag")
 			}, func() {
 				tag.Tag(text("最小宽度限位", "Clamp at min"), tag.Options{Size: tag.TagMicro}).Key("drag-mode-tag")
 			})

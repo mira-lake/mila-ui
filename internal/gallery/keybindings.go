@@ -259,7 +259,9 @@ func renderKeybindingsPreview(d *keybindingsDemo) {
 								ui.Text(it.Scope).Style(style.Font(func() string { return tok.Get().Typography.MonoFont }), paintutil.MicroSize(tok), paintutil.MutedText(tok), style.SingleLine(true))
 							})
 					})
-					shortcut.Keys(it.Chord, shortcut.KeysOptions{PlatformFunc: d.platform, Size: shortcut.CapSmall})
+					ui.DynamicOn(d.platform, func(p shortcut.Platform) {
+						shortcut.Keys(it.Chord, shortcut.KeysOptions{Platform: p, Size: shortcut.CapSmall})
+					})
 				})
 			}
 		})
@@ -289,9 +291,9 @@ func (s *State) keybindingsSections() documentDetail {
 				c := ui.Current()
 				txt := func(k string) string { return keybindingsCopy(c.Locale(), k) }
 				ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
-					checkbox.Checkbox(d.Mac, checkbox.Options{LabelFunc: func() string { return txt("SettingMac") }})
-					checkbox.Checkbox(d.Narrow, checkbox.Options{LabelFunc: func() string { return txt("SettingNarrow") }})
-					checkbox.Checkbox(d.ReplaceOnConflict, checkbox.Options{LabelFunc: func() string { return txt("SettingReplaceConflict") }})
+					checkbox.Checkbox(d.Mac, checkbox.Options{Label: func() string { return txt("SettingMac") }})
+					checkbox.Checkbox(d.Narrow, checkbox.Options{Label: func() string { return txt("SettingNarrow") }})
+					checkbox.Checkbox(d.ReplaceOnConflict, checkbox.Options{Label: func() string { return txt("SettingReplaceConflict") }})
 					button.Button(func() string { return txt("ResetAll") }, button.Options{
 						Style: button.Style{Variant: button.Quiet, Size: button.Small},
 					}).OnClick(d.resetAll)

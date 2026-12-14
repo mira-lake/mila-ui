@@ -18,6 +18,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
@@ -844,7 +845,7 @@ func (s *State) renderConversationControls(d *composerConversationDemo) {
 		controlsRow.Style(conversationReadingStyle(s.liveConversationWidth))
 		controlsRow.Children(func() {
 			segmented.Segmented(widthKey, conversationWidthOptions(locale), segmented.Options{
-				Label:    composerSettingsCopy(locale, "PreviewWidthLabel"),
+				Label:    prop.Str(composerSettingsCopy(locale, "PreviewWidthLabel")),
 				Size:     button.Small,
 				OnChange: func(id string) { s.setReadingWidth(id) },
 			}).Key("conversation-stage-width")

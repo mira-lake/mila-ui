@@ -22,7 +22,7 @@ func TestTextAreaKeepsInsetsClearWhileScrolled(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Width(320), s.Padding(12)).Children(func() {
 					ta := textarea.TextArea(value, textarea.Options{
-						Label: "Draft", MinLines: 3, MaxLines: 4,
+						Label: prop.Str("Draft"), MinLines: 3, MaxLines: 4,
 					})
 					lines = ta.TrackLines()
 				})
@@ -54,7 +54,7 @@ func TestTextAreaGrowsForWrappedTextCapsScrollsAndShrinks(t *testing.T) {
 	var lines ui.Reader[ui.TextLines]
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(width)).Children(func() {
-			ta := textarea.TextArea(value, textarea.Options{Label: "Draft"})
+			ta := textarea.TextArea(value, textarea.Options{Label: prop.Str("Draft")})
 			lines = ta.TrackLines()
 		})
 	}, testkit.WithSize(600, 600))
@@ -108,8 +108,6 @@ func TestTextAreaGrowsForWrappedTextCapsScrollsAndShrinks(t *testing.T) {
 
 func TestTextAreaNativeNewlineUndoAndReadOnly(t *testing.T) {
 	value := ui.NewSignal("")
-	minLines := ui.NewSignal(4)
-	maxLines := ui.NewSignal(4)
 	readOnly := ui.NewSignal(false)
 	invalid := ui.NewSignal(false)
 	disabled := ui.NewSignal(false)
@@ -118,14 +116,14 @@ func TestTextAreaNativeNewlineUndoAndReadOnly(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300)).Children(func() {
 			ta := textarea.TextArea(value, textarea.Options{
-				Label:        "Draft",
-				Placeholder:  "Write here",
-				MinLinesFunc: minLines.Get,
-				MaxLinesFunc: maxLines.Get,
-				ReadOnlyFunc: readOnly.Get,
-				InvalidFunc:  invalid.Get,
-				DisabledFunc: disabled.Get,
+				Label:       prop.Str("Draft"),
+				Placeholder: prop.Str("Write here"),
+				MinLines:    3,
+				MaxLines:    8,
+				ReadOnly:    readOnly.Get,
+				Invalid:     invalid.Get,
 			})
+			ta.Disabled(disabled)
 			ta.OnSubmit(func() { submits++ })
 		})
 	}, testkit.WithSize(390, 400))
@@ -143,13 +141,10 @@ func TestTextAreaNativeNewlineUndoAndReadOnly(t *testing.T) {
 		t.Fatalf("Enter submitted instead of inserting newline: %q, submits=%d", value.Peek(), submits)
 	}
 
-	// Changing bounds must keep the same editor, focus and native undo history.
-	minLines.Set(3)
-	maxLines.Set(8)
-	tt.Frame()
+	// Native undo and redo preserve editor history while live props stay reactive.
 	tt.Key(ui.Ctrl, ui.KeyZ)
 	if value.Peek() == "中文\nsecond" {
-		t.Fatal("sizing change discarded native undo")
+		t.Fatal("native undo failed")
 	}
 	tt.Key(ui.Ctrl|ui.Shift, ui.KeyZ)
 	if value.Peek() != "中文\nsecond" {
@@ -188,7 +183,7 @@ func TestTextAreaFixedHeightKeepsFullDraft(t *testing.T) {
 	value := ui.NewSignal("short")
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300)).Children(func() {
-			textarea.TextArea(value, textarea.Options{Label: "Draft", MinLines: 4, MaxLines: 4})
+			textarea.TextArea(value, textarea.Options{Label: prop.Str("Draft"), MinLines: 4, MaxLines: 4})
 		})
 	}, testkit.WithSize(390, 400))
 
@@ -204,14 +199,15 @@ func TestTextAreaFixedHeightKeepsFullDraft(t *testing.T) {
 
 func TestTextAreaLineBounds(t *testing.T) {
 	value := ui.NewSignal("")
-	minLines := ui.NewSignal(0)
-	maxLines := ui.NewSignal(0)
+	bounds := ui.NewSignal([2]int{0, 0})
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300)).Children(func() {
-			textarea.TextArea(value, textarea.Options{
-				Label:        "Draft",
-				MinLinesFunc: minLines.Get,
-				MaxLinesFunc: maxLines.Get,
+			ui.DynamicOn(bounds.Get, func(b [2]int) {
+				textarea.TextArea(value, textarea.Options{
+					Label:    prop.Str("Draft"),
+					MinLines: b[0],
+					MaxLines: b[1],
+				})
 			})
 		})
 	}, testkit.WithSize(390, 500))
@@ -219,8 +215,7 @@ func TestTextAreaLineBounds(t *testing.T) {
 	height := func(t *testing.T, valueToSet string, lo, hi int) float32 {
 		t.Helper()
 		value.Set(valueToSet)
-		minLines.Set(lo)
-		maxLines.Set(hi)
+		bounds.Set([2]int{lo, hi})
 		tt.Frame()
 		editor := tt.MustAccessNamed("Draft")
 		if editor.Value != valueToSet || value.Peek() != valueToSet {
@@ -256,16 +251,15 @@ func TestTextAreaHostValueAndComposition(t *testing.T) {
 	const initial = "e\u0301 👩‍💻"
 	value := ui.NewSignal(initial)
 	invalid := ui.NewSignal(false)
-	maxLines := ui.NewSignal(0)
 	var changes []string
 	var ed *ui.TextAreaElement
 
 	tt := testkit.New(t, func() {
 		ed = textarea.TextArea(value, textarea.Options{
-			Label:        "Draft",
-			MinLines:     1,
-			MaxLinesFunc: maxLines.Get,
-			InvalidFunc:  invalid.Get,
+			Label:    prop.Str("Draft"),
+			MinLines: 1,
+			MaxLines: 4,
+			Invalid:  invalid.Get,
 		})
 		ed.OnChange(func() { changes = append(changes, value.Peek()) })
 	}, testkit.WithSize(420, 400))
@@ -274,7 +268,6 @@ func TestTextAreaHostValueAndComposition(t *testing.T) {
 	tt.Key(ui.Ctrl, ui.KeyEnd)
 	tt.Compose("zhong", 5)
 	invalid.Set(true)
-	maxLines.Set(4)
 	tt.Frame()
 	if !ed.Composing() || !tt.Focused("Draft") || value.Peek() != initial || len(changes) != 0 {
 		t.Fatalf("preedit leaked into the host or lost focus: composing=%t value=%q changes=%q", ed.Composing(), value.Peek(), changes)
@@ -309,11 +302,10 @@ func TestTextAreaEditorStopsTakingInputWhenDisabledOrUnmounted(t *testing.T) {
 		ui.Column().Style(s.Width(380), s.Gap(8)).Children(func() {
 			ui.Show(showFirst, func() {
 				textarea.TextArea(first, textarea.Options{
-					Label:        "First",
-					DisabledFunc: firstDisabled.Get,
-				})
+					Label: prop.Str("First"),
+				}).Disabled(firstDisabled)
 			})
-			textarea.TextArea(second, textarea.Options{Label: "Second"})
+			textarea.TextArea(second, textarea.Options{Label: prop.Str("Second")})
 		})
 	}, testkit.WithSize(400, 400))
 
@@ -367,11 +359,11 @@ func TestTextAreaBorderlessTransparentNoMaskAutoGrowScrollAndHooks(t *testing.T)
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300), s.Padding(16), s.Background(surface)).Children(func() {
 			ed = textarea.TextArea(value, textarea.Options{
-				Label:       "Prompt",
-				Placeholder: "Ask anything",
+				Label:       prop.Str("Prompt"),
+				Placeholder: prop.Str("Ask anything"),
 				MinLines:    1,
 				MaxLines:    4,
-				InvalidFunc: invalid.Get,
+				Invalid:     invalid.Get,
 				Borderless:  true,
 			})
 			lines = ed.TrackLines()
@@ -527,7 +519,7 @@ func TestTextAreaFillHeightFillsContainerAndScrollsInternally(t *testing.T) {
 		col.Children(func() {
 			ui.Box().Style(s.Height(40), s.NoShrink(true))
 			ta := textarea.TextArea(value, textarea.Options{
-				Label:      "Expanded",
+				Label:      prop.Str("Expanded"),
 				MinLines:   2,
 				MaxLines:   4,
 				Borderless: true,
@@ -593,8 +585,8 @@ func TestTextAreaStandaloneInvalidBorderUsesDangerColor(t *testing.T) {
 						Invalid: prop.True,
 					})
 					textarea.TextArea(value, textarea.Options{
-						Label:       "Notes",
-						InvalidFunc: invalid.Get,
+						Label:   prop.Str("Notes"),
+						Invalid: invalid.Get,
 					})
 				})
 			}, testkit.WithSize(340, 260), testkit.WithAppearanceOptions(ao))
@@ -650,9 +642,9 @@ func TestTextAreaExplicitAndInheritedDisabledUseSharedDisabledFace(t *testing.T)
 					s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 				).Children(func() {
 					input.Input(refVal, input.Options{Label: prop.Str("Disabled Input")}).Disabled(true)
-					textarea.TextArea(explicitVal, textarea.Options{Label: "Explicit Disabled", Disabled: true, Invalid: true})
+					textarea.TextArea(explicitVal, textarea.Options{Label: prop.Str("Explicit Disabled"), Invalid: prop.True}).Disabled(true)
 					ui.Column().Style(s.Width(s.Fill)).Disabled(true).DimDisabled(false).Children(func() {
-						textarea.TextArea(inheritedVal, textarea.Options{Label: "Inherited Disabled", Invalid: true})
+						textarea.TextArea(inheritedVal, textarea.Options{Label: prop.Str("Inherited Disabled"), Invalid: prop.True})
 					})
 				})
 			}, testkit.WithSize(340, 380), testkit.WithAppearanceOptions(ao))
@@ -705,13 +697,13 @@ func TestTextAreaControlSmallScrollMaskAndBorderlessFillHeight(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
-			textarea.TextArea(singleMed, textarea.Options{Label: "MediumOne", MinLines: 1, MaxLines: 1})
-			textarea.TextArea(singleSmall, textarea.Options{Label: "SmallOne", Size: theme.ControlSmall, MinLines: 1, MaxLines: 1})
-			ta := textarea.TextArea(smallScrollVal, textarea.Options{Label: "SmallScroll", Size: theme.ControlSmall, MinLines: 2, MaxLines: 3})
+			textarea.TextArea(singleMed, textarea.Options{Label: prop.Str("MediumOne"), MinLines: 1, MaxLines: 1})
+			textarea.TextArea(singleSmall, textarea.Options{Label: prop.Str("SmallOne"), Size: theme.ControlSmall, MinLines: 1, MaxLines: 1})
+			ta := textarea.TextArea(smallScrollVal, textarea.Options{Label: prop.Str("SmallScroll"), Size: theme.ControlSmall, MinLines: 2, MaxLines: 3})
 			smallLines = ta.TrackLines()
-			textarea.TextArea(borderlessVal, textarea.Options{Label: "BorderlessSmall", Size: theme.ControlSmall, Borderless: true, MinLines: 1, MaxLines: 1})
+			textarea.TextArea(borderlessVal, textarea.Options{Label: prop.Str("BorderlessSmall"), Size: theme.ControlSmall, Borderless: true, MinLines: 1, MaxLines: 1})
 			ui.Column().Style(s.Height(22)).Children(func() {
-				textarea.TextArea(fillVal, textarea.Options{Label: "FillSmall", Size: theme.ControlSmall, FillHeight: true, MinLines: 1, MaxLines: 1})
+				textarea.TextArea(fillVal, textarea.Options{Label: prop.Str("FillSmall"), Size: theme.ControlSmall, FillHeight: true, MinLines: 1, MaxLines: 1})
 			})
 		})
 	}, testkit.WithSize(320, 340), testkit.WithMode(theme.AppearanceLight))

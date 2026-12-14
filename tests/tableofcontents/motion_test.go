@@ -28,10 +28,10 @@ func TestDirectoryRevealStopsAndResumesWithMotionPolicy(t *testing.T) {
 					ui.Box().Style(s.Dynamic(func() s.Attr {
 						return s.Of(s.Height(spacer.Get()), s.Shrink(0))
 					}))
-					tableofcontents.Navigation(&state, items, tableofcontents.Reading{}, tableofcontents.Options{
-						Height:             112,
-						ReadingReader:      reading,
-						ReduceMotionReader: optReduce,
+					theme.WithReducedMotion(optReduce, func() {
+						tableofcontents.Navigation(&state, items, reading.Get, tableofcontents.Options{
+							Height: 112,
+						})
 					})
 				})
 			}, testkit.WithSize(280, 280))
@@ -141,9 +141,8 @@ func TestReadingMarkerSettlesBeforeFirstHeading(t *testing.T) {
 	}
 	reading := ui.NewSignal(tableofcontents.Reading{Y: 10, Max: 2000, Height: 100})
 	h := testkit.New(t, func() {
-		tableofcontents.Navigation(&state, items, tableofcontents.Reading{}, tableofcontents.Options{
-			Height:        112,
-			ReadingReader: reading,
+		tableofcontents.Navigation(&state, items, reading.Get, tableofcontents.Options{
+			Height: 112,
 		})
 	}, testkit.WithSize(240, 220), testkit.WithMode(theme.AppearanceLight))
 
@@ -181,9 +180,8 @@ func TestReadingMarkerSurvivesClockRollback(t *testing.T) {
 	var ctx *ui.Context
 	h := testkit.New(t, func() {
 		ctx = ui.Current()
-		tableofcontents.Navigation(&state, items, tableofcontents.Reading{}, tableofcontents.Options{
-			Height:        128,
-			ReadingReader: reading,
+		tableofcontents.Navigation(&state, items, reading.Get, tableofcontents.Options{
+			Height: 128,
 		})
 	}, testkit.WithSize(240, 220), testkit.WithMode(theme.AppearanceLight))
 

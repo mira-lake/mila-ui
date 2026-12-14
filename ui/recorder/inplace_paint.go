@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/recordercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -157,6 +158,7 @@ func mountInPlaceGlyphs(
 	c *ui.Context,
 	b ui.Element,
 	tokens ui.Reader[*theme.Tokens],
+	metrics recorderMetrics,
 	readState func() inPlaceGlyphState,
 ) (glyphEl ui.Element, stopPacer func()) {
 	interactivePace := motion.PaceOf(motion.CadenceInteractive)
@@ -164,18 +166,18 @@ func mountInPlaceGlyphs(
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
-	pacer := newPaintPacer(c, func() ui.Element { return glyphEl })
+	glyphEl = ui.Box().Style(
+		s.Width(metrics.GlyphBox),
+		s.Height(metrics.GlyphBox),
+		s.NoShrink(true),
+	).AccessHidden(true)
 
-	glyphEl = ui.Box().Style(s.Dynamic(func() s.Attr {
-		m := readState().metrics
-		return s.Of(s.Width(m.GlyphBox), s.Height(m.GlyphBox), s.NoShrink(true))
-	})).AccessHidden(true)
-
+	pacer := mount.NewFramePacer(c, glyphEl)
 	paintutil.RepaintOnWindowState(glyphEl)
 
 	glyphEl.Draw(func(p *ui.Painter, r ui.Rect) {
 		if !rectVisible(p, r) {
-			pacer.stop()
+			pacer.Cancel()
 			return
 		}
 		st := readState()
@@ -199,7 +201,7 @@ func mountInPlaceGlyphs(
 		needInteractive := false
 		needAmbient := false
 
-		drawPhase := func(target recordercore.Phase, alpha float32) {
+		drawPhase := func(tok *theme.Tokens, target recordercore.Phase, alpha float32) {
 			_, _, rawInk := inPlaceFaceColors(*tok, st.appearance, Phase(target), dis, hovered, pressed, focused)
 			ink := paintutil.Color(p.Theme(), rawInk)
 			switch target {
@@ -236,23 +238,23 @@ func mountInPlaceGlyphs(
 			needInteractive = true
 		}
 		if tf.HasFrom {
-			drawPhase(tf.FromPhase, tf.FromAlpha)
+			drawPhase(tok, tf.FromPhase, tf.FromAlpha)
 		}
 		if tf.HasTo {
-			drawPhase(tf.ToPhase, tf.ToAlpha)
+			drawPhase(tok, tf.ToPhase, tf.ToAlpha)
 		}
 
 		switch {
 		case needInteractive:
-			pacer.request(p, interactivePace.Peek())
+			pacer.Request(p, interactivePace.Peek())
 		case needAmbient:
-			pacer.request(p, ambientPace.Peek())
+			pacer.Request(p, ambientPace.Peek())
 		default:
-			pacer.stop()
+			pacer.Cancel()
 		}
 	})
 
-	return glyphEl, pacer.stop
+	return glyphEl, func() { pacer.Cancel() }
 }
 
 func drawInPlaceEqualizer(

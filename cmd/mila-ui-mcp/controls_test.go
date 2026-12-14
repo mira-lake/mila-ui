@@ -185,3 +185,52 @@ func renderDetails() {
 		t.Errorf("missing composition location: %v", got.Sources)
 	}
 }
+
+func TestBuildsOverlaySupportsBoolValueAndPropBool(t *testing.T) {
+	source := sampleCatalog()
+	source["ui/overlaytest/doc.go"] = &fstest.MapFile{Data: []byte(`// Package overlaytest exercises overlay signature detection.
+package overlaytest
+
+import (
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
+)
+
+type DialogOptions struct{}
+type PopoverOptions struct{}
+
+func GenericDialog[B ui.BoolValue](open B, o DialogOptions, body func()) {}
+func PropDialog(open prop.Bool, o DialogOptions, body func()) {}
+func GenericPopover[B ui.BoolValue](anchor ui.Element, open B, body func()) {}
+func PropPopover(anchor ui.Element, open prop.Bool, o PopoverOptions) {}
+func NonBoolHelper[S ui.StringValue](label S, o DialogOptions, body func()) {}
+`)}
+	catalog, err := readCatalog(source)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg := catalog.packages.byPath["ui/overlaytest"]
+	for name, want := range map[string]bool{
+		"GenericDialog":  true,
+		"PropDialog":     true,
+		"GenericPopover": true,
+		"PropPopover":    true,
+		"NonBoolHelper":  false,
+	} {
+		if got, ok := pkg.functions[name]; !ok || got != want {
+			t.Errorf("overlaytest.%s: indexed=%t render=%t, want indexed=true render=%t", name, ok, got, want)
+		}
+	}
+}
+
+func TestExampleCallsFollowsChainedElementModifiers(t *testing.T) {
+	packages := checkoutPackages(t, "ui/button", "ui/prop")
+	const code = `button.Button("Save", button.Options{}).Disabled(prop.True).Hidden(sig.Get).Tooltip("Save file")`
+	calls, roots := packages.exampleCalls(code)
+	if !slices.Equal(roots, []string{"ui/button"}) {
+		t.Errorf("roots = %v, want [ui/button]", roots)
+	}
+	if !slices.Contains(calls, controlCall{pkg: "ui/button", name: "Button", render: true}) {
+		t.Errorf("calls = %+v, missing ui/button.Button", calls)
+	}
+}

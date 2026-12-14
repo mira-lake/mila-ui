@@ -1060,26 +1060,22 @@ func (rt *treeRuntime) mountRowAccessories(key string, supportingInk func() s.Co
 			if ak.modified {
 				slot(true, func() {
 					label := func() string { return rt.text("Modified") }
-					badge.Badge(func() badge.Options {
-						return badge.Options{
-							Dot:   true,
-							Size:  badge.BadgeSmall,
-							Color: supportingInk(),
-							Label: label(),
-						}
+					badge.Badge(badge.Options{
+						Dot:   true,
+						Size:  badge.BadgeSmall,
+						Color: supportingInk,
+						Label: label,
 					}).Tooltip(label)
 				})
 			}
 			if ak.containsChanges {
 				slot(true, func() {
 					label := func() string { return rt.text("ContainsChanges") }
-					badge.Badge(func() badge.Options {
-						return badge.Options{
-							Dot:   true,
-							Size:  badge.BadgeSmall,
-							Tone:  badge.BadgeWarning,
-							Label: label(),
-						}
+					badge.Badge(badge.Options{
+						Dot:   true,
+						Size:  badge.BadgeSmall,
+						Tone:  func() badge.Tone { return badge.BadgeWarning },
+						Label: label,
 					}).Tooltip(label)
 				})
 			}
@@ -1099,8 +1095,8 @@ func (rt *treeRuntime) mountRowAccessories(key string, supportingInk func() s.Co
 					} else {
 						spinner.Spinner(spinner.Options{
 							Size:      spinner.XSmall,
-							ColorFunc: supportingInk,
-							LabelFunc: label,
+							Color:     supportingInk,
+							Label:     label,
 							HideTrack: true,
 						})
 					}

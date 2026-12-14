@@ -8,10 +8,18 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func (v *dropzoneView) availableNow() bool {
-	return !v.ownDisabled.Peek() && !v.probe.IsDisabledSync() && !v.winHidden.Peek() && v.inView.Peek()
+	if !v.alive || v.state == nil || v.state.core.Closed() || v.winHidden.Peek() || !v.inView.Peek() {
+		return false
+	}
+	ui.Flush()
+	if !v.root.Valid() {
+		return false
+	}
+	return !paintutil.DisabledNow(v.root, v.disProbe)
 }
 
 func (v *dropzoneView) updatePointerNormLocal(lx, ly float32) {
@@ -27,7 +35,7 @@ func (v *dropzoneView) handleFileDrop(files []string) {
 	if !v.availableNow() || len(files) == 0 {
 		return
 	}
-	st := v.activeState.Peek()
+	st := v.state
 	if st == nil || st.core.Closed() {
 		return
 	}
@@ -40,7 +48,7 @@ func (v *dropzoneView) pasteFiles() bool {
 	if !v.availableNow() || v.c.FocusTakesText() {
 		return false
 	}
-	st := v.activeState.Peek()
+	st := v.state
 	if st == nil || st.core.Closed() {
 		return false
 	}
@@ -51,13 +59,13 @@ func (v *dropzoneView) activatePicker() {
 	if !v.availableNow() {
 		return
 	}
-	st := v.activeState.Peek()
+	st := v.state
 	if st == nil || st.core.Closed() {
 		return
 	}
 	if v.options.OnPickFiles != nil {
-		accept := ui.Untrack(v.acceptRead)
-		single := ui.Untrack(v.singleRead)
+		accept := ui.Untrack(func() string { return prop.ReadText(v.options.Accept) })
+		single := ui.Untrack(func() bool { return prop.ReadBool(v.options.SingleFile) })
 		v.options.OnPickFiles(PickerRequest{
 			Title:    v.promptMemo.Peek().heading,
 			Accept:   accept,
@@ -66,7 +74,7 @@ func (v *dropzoneView) activatePicker() {
 		})
 		return
 	}
-	msg := ui.Untrack(v.pickerMsgRead)
+	msg := ui.Untrack(func() string { return prop.ReadText(v.options.PickerUnavailableMessage) })
 	if msg == "" {
 		msg = i18n.TextFor(i18n.ResolveLocaleIn(v.c), "dropzonePickerUnavailable", nil)
 	}
@@ -77,7 +85,7 @@ func (v *dropzoneView) removeItem(itemID string) {
 	if !v.availableNow() {
 		return
 	}
-	st := v.activeState.Peek()
+	st := v.state
 	if st == nil || st.core.Closed() {
 		return
 	}
@@ -96,7 +104,7 @@ func (v *dropzoneView) retryItem(itemID string) {
 	if !v.availableNow() {
 		return
 	}
-	st := v.activeState.Peek()
+	st := v.state
 	if st == nil || st.core.Closed() {
 		return
 	}
@@ -115,7 +123,7 @@ func (v *dropzoneView) handleRowKey(itemID string, ev ui.KeyEvent) bool {
 	if !v.availableNow() || ev.Mods != 0 {
 		return false
 	}
-	st := v.activeState.Peek()
+	st := v.state
 	if st == nil || st.core.Closed() {
 		return false
 	}
@@ -173,7 +181,6 @@ func (v *dropzoneView) focusRowAction(itemID string, preferRetry bool) {
 // importable file or PNG payload, so host window Cmd+V shortcuts are never
 // swallowed on plain-text or empty clipboards.
 func (v *dropzoneView) mountPasteShortcut() {
-
 	ui.Show(func() bool {
 		avail := v.available.Get()
 		zh := v.zoneHovered.Get()
@@ -192,7 +199,7 @@ func (v *dropzoneView) mountPasteShortcut() {
 				shortcutArmed.Set(false)
 				return
 			}
-			st := v.activeState.Peek()
+			st := v.state
 			if st == nil || st.core.Closed() || !st.HasClipboardAttachment(v.c, true) {
 				shortcutArmed.Set(false)
 				return
@@ -209,11 +216,6 @@ func (v *dropzoneView) mountPasteShortcut() {
 			})
 		})
 	})
-}
-
-type feedbackWatchKey struct {
-	state *State
-	rev   uint64
 }
 
 func (v *dropzoneView) watchLifecycleAndFeedback() {
@@ -236,9 +238,9 @@ func (v *dropzoneView) watchLifecycleAndFeedback() {
 
 	// Clear live alert state immediately whenever the dropzone leaves view or
 	// becomes disabled/hidden so returning to an older error keeps it as
-	// ordinary text rather than re-alerting. When a freshly mounted target enters
-	// view on Frame 1 after paint verified visibility, commit its pending mount
-	// feedback outside Measure/Draw before e.tellAccess runs.
+	// ordinary text rather than re-alerting. When a freshly mounted target
+	// enters view on Frame 1 after paint verified visibility, commit its
+	// pending mount feedback before accessibility updates run.
 	ui.Watch(v.available.Get, func(avail, _ bool) {
 		if !avail {
 			v.liveErrorSeq.Set(0)
@@ -248,31 +250,16 @@ func (v *dropzoneView) watchLifecycleAndFeedback() {
 			return
 		}
 		v.firstFrameDone = true
-		if v.pendingVerified {
+		if v.pending.verified {
 			v.flushVerifiedFeedback()
 		}
 	})
 
-	// Observe State swaps and mutations for announcements, error alerts, and
-	// pending focus restoration.
-	readers.WatchSnapshot(func() feedbackWatchKey {
-		st := v.activeState.Get()
-		rev := st.version()
-		return feedbackWatchKey{state: st, rev: rev}
-	}, func(next, _ feedbackWatchKey) {
-		st := next.state
-		if st == nil {
-			return
-		}
-		if v.owner != st {
-			v.owner = st
-			v.ownerGen++
-			v.seenAnnounceSeq = 0
-			v.seenErrorSeq = 0
-			v.liveErrorSeq.Set(0)
-			v.clearPendingFeedback()
-		}
-		if st.core.Closed() {
+	// Observe State mutations for announcements, error alerts, and pending
+	// focus restoration.
+	readers.WatchUint64(func() uint64 { return v.state.version() }, func(rev, _ uint64) {
+		st := v.state
+		if st == nil || st.core.Closed() {
 			v.clearPendingFeedback()
 			return
 		}
@@ -300,14 +287,13 @@ func (v *dropzoneView) watchLifecycleAndFeedback() {
 		}
 
 		wantFocus := hasFocus && (v.hadFocus || ui.Untrack(v.inner.FocusWithin))
-
 		if newAnnSeq == 0 && newErrSeq == 0 && !wantFocus {
 			return
 		}
 
-		// User-initiated row remove/retry already runs inside an enabled input event
+		// User-initiated row remove/retry runs inside an enabled input event
 		// handler outside Measure/Draw, so commit announcement and focus directly.
-		fromUserAction := v.userActivating || (v.userActionRev != 0 && next.rev == v.userActionRev)
+		fromUserAction := v.userActivating || (v.userActionRev != 0 && rev == v.userActionRev)
 		if fromUserAction {
 			v.userActionRev = 0
 		}
@@ -324,10 +310,22 @@ func (v *dropzoneView) watchLifecycleAndFeedback() {
 			return
 		}
 
-		// If we already know after the initial frame that the target is
-		// unavailable (or window/own-disabled right now), discard immediately
-		// without scheduling any frame or repaint (zero idle frames offscreen).
-		if v.ownDisabled.Peek() || v.winHidden.Peek() || (v.firstFrameDone && !v.availableNow()) {
+		// Discard immediately when known unavailable so offscreen or hidden targets
+		// schedule zero frames or repaints.
+		if v.winHidden.Peek() || (v.firstFrameDone && !v.availableNow()) {
+			return
+		}
+
+		// When already mounted and available without post-layout focus restoration,
+		// commit alert role and announcement directly during Flush (before tellAccess)
+		// without requesting an extra repaint frame.
+		if v.firstFrameDone && !wantFocus && v.availableNow() {
+			if newErrSeq != 0 && st.core.ErrorSeq() == newErrSeq && st.core.Error() != "" {
+				v.liveErrorSeq.Set(newErrSeq)
+			}
+			if newAnnSeq != 0 && st.core.AnnounceSeq() == newAnnSeq && newAnnText != "" {
+				v.c.Announce(newAnnText)
+			}
 			return
 		}
 
@@ -336,15 +334,11 @@ func (v *dropzoneView) watchLifecycleAndFeedback() {
 }
 
 func (v *dropzoneView) clearPendingFeedback() {
-	v.pendingToken++
-	v.pendingGotFrame = false
-	v.pendingVerified = false
-	v.pendingAnnSeq = 0
-	v.pendingAnnText = ""
-	v.pendingErrSeq = 0
-	v.pendingFocus = false
-	v.pendingFocusID = ""
-	v.pendingFocusGen = 0
+	if v.pending.loop != nil {
+		v.pending.loop.Stop()
+	}
+	v.pendingSeq++
+	v.pending = pendingFeedback{}
 }
 
 func (v *dropzoneView) queuePendingFeedback(
@@ -355,79 +349,80 @@ func (v *dropzoneView) queuePendingFeedback(
 	wantFocus bool,
 	focusID string,
 ) {
+	if v.pending.loop != nil {
+		v.pending.loop.Stop()
+		v.pending.loop = nil
+	}
+	v.pendingSeq++
+	seq := v.pendingSeq
+	v.pending.active = true
+	v.pending.verified = false
+	v.pending.hasFrameTime = false
+	v.pending.queuedAt = v.c.Now()
+	v.pending.seq = seq
 	if annSeq != 0 {
-		v.pendingAnnSeq = annSeq
-		v.pendingAnnText = annText
+		v.pending.annSeq = annSeq
+		v.pending.annText = annText
 	}
 	if errSeq != 0 {
-		v.pendingErrSeq = errSeq
+		v.pending.errSeq = errSeq
 	}
 	if wantFocus {
-		v.pendingFocus = true
-		v.pendingFocusID = focusID
-		v.pendingFocusGen = epoch
+		v.pending.wantFocus = true
+		v.pending.focusID = focusID
+		v.pending.epoch = epoch
 	}
-	v.pendingToken++
-	tok := v.pendingToken
-	v.pendingGotFrame = false
-	v.pendingVerified = false
-	v.feedbackCanvas.Repaint()
-	ui.OnFrame(func(f ui.Frame) bool {
-		if !v.alive || v.pendingToken != tok {
+	if v.firstFrameDone && v.zone.Valid() {
+		v.zone.Repaint()
+	}
+	v.pending.loop = ui.OnFrame(func(f ui.Frame) bool {
+		if !v.alive || !v.pending.active || v.pending.seq != seq {
 			return false
 		}
-		v.pendingFrameTime = f.Now
-		v.pendingGotFrame = true
-		// When an already-visible, enabled dropzone records an announcement or
-		// refusal without pending focus restoration, publish it at the top of
-		// this frame (outside Measure/Draw, before e.tellAccess). If layout/paint
-		// later discovers the target was suspended, the probe's c.Post clears it.
-		if v.firstFrameDone && v.availableNow() && !v.pendingFocus {
-			if st := v.activeState.Peek(); st != nil && !st.core.Closed() {
-				if v.pendingErrSeq != 0 && st.core.ErrorSeq() == v.pendingErrSeq && st.core.Error() != "" {
-					v.liveErrorSeq.Set(v.pendingErrSeq)
-				}
-				if v.pendingAnnSeq != 0 && st.core.AnnounceSeq() == v.pendingAnnSeq && v.pendingAnnText != "" {
-					v.c.Announce(v.pendingAnnText)
-				}
-			}
-			v.pendingErrSeq = 0
-			v.pendingAnnSeq = 0
-			v.pendingAnnText = ""
-		}
+		v.pending.frameTime = f.Now
+		v.pending.hasFrameTime = true
+		v.pending.loop = nil
 		return false
 	})
 }
 
-// Verify visibility on the same frame as the feedback request.
-func (v *dropzoneView) observeFeedback(pt *ui.Painter, r ui.Rect) {
+// observeZonePaint runs inside zone.DrawOver to confirm live visibility and
+// enabled state before committing deferred host-triggered announcements, alerts,
+// or focus restoration outside Measure/Draw.
+func (v *dropzoneView) observeZonePaint(pt *ui.Painter, r ui.Rect) {
 	if !v.alive {
 		return
 	}
 	v.paintSeq++
 	if !paintutil.VisibleOverlap(r, pt.Visible()) {
-		if v.pendingAnnSeq != 0 || v.pendingErrSeq != 0 || v.pendingFocus {
+		if v.pending.active {
 			v.clearPendingFeedback()
 		}
 		return
 	}
 	v.firstFrameDone = true
-	if v.pendingAnnSeq == 0 && v.pendingErrSeq == 0 && !v.pendingFocus {
+	if !v.pending.active {
 		return
 	}
-	if !v.pendingGotFrame || pt.Now() != v.pendingFrameTime || pt.Disabled() || v.ownDisabled.Peek() || v.winHidden.Peek() {
+	sameFrame := (v.pending.hasFrameTime && pt.Now() == v.pending.frameTime) ||
+		(!v.pending.hasFrameTime && pt.Now() == v.pending.queuedAt)
+	if !sameFrame || pt.Disabled() || v.state.core.Closed() || v.winHidden.Peek() {
 		v.clearPendingFeedback()
 		return
 	}
-	v.pendingVerified = true
-	if v.pendingFlushScheduled || !v.alive {
+	if v.pending.loop != nil {
+		v.pending.loop.Stop()
+		v.pending.loop = nil
+	}
+	v.pending.verified = true
+	if v.pendingFlushScheduled {
 		return
 	}
 	v.pendingFlushScheduled = true
-	tok := v.pendingToken
+	seq := v.pending.seq
 	v.c.Post(func() {
 		v.pendingFlushScheduled = false
-		if !v.alive || v.pendingToken != tok {
+		if !v.alive || !v.pending.active || v.pending.seq != seq {
 			return
 		}
 		v.flushVerifiedFeedback()
@@ -435,28 +430,26 @@ func (v *dropzoneView) observeFeedback(pt *ui.Painter, r ui.Rect) {
 }
 
 func (v *dropzoneView) flushVerifiedFeedback() {
-	if !v.pendingVerified {
+	if !v.pending.active || !v.pending.verified {
 		return
 	}
-	annSeq, annText := v.pendingAnnSeq, v.pendingAnnText
-	errSeq := v.pendingErrSeq
-	wantFocus, focusID, focusGen := v.pendingFocus, v.pendingFocusID, v.pendingFocusGen
+	fb := v.pending
 	v.clearPendingFeedback()
 
 	if !v.availableNow() {
 		return
 	}
-	st := v.activeState.Peek()
+	st := v.state
 	if st == nil || st.core.Closed() {
 		return
 	}
-	if errSeq != 0 && st.core.ErrorSeq() == errSeq && st.core.Error() != "" {
-		v.liveErrorSeq.Set(errSeq)
+	if fb.errSeq != 0 && st.core.ErrorSeq() == fb.errSeq && st.core.Error() != "" {
+		v.liveErrorSeq.Set(fb.errSeq)
 	}
-	if annSeq != 0 && st.core.AnnounceSeq() == annSeq && annText != "" {
-		v.c.Announce(annText)
+	if fb.annSeq != 0 && st.core.AnnounceSeq() == fb.annSeq && fb.annText != "" {
+		v.c.Announce(fb.annText)
 	}
-	if wantFocus && st.core.Epoch() == focusGen {
-		v.focusRowAction(focusID, false)
+	if fb.wantFocus && st.core.Epoch() == fb.epoch {
+		v.focusRowAction(fb.focusID, false)
 	}
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -18,10 +19,9 @@ func TestBadgeAccentDarkAndOLEDUseSaturatedInfoFillAndWhiteInk(t *testing.T) {
 			var el ui.Element
 			h := testkit.New(t, func() {
 				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					el = badge.Badge(badge.Options{
-						Text:  "12",
-						Label: "Unread",
-						Tone:  badge.BadgeAccent,
+					el = badge.Text("12", badge.Options{
+						Label: prop.Str("Unread"),
+						Tone:  func() badge.Tone { return badge.BadgeAccent },
 					})
 				})
 			}, testkit.WithSize(160, 80), testkit.WithMode(mode))
@@ -70,10 +70,9 @@ func TestBadgeAccentDarkAndOLEDUseSaturatedInfoFillAndWhiteInk(t *testing.T) {
 			hCustom := testkit.New(t, func() {
 				theme.AdoptAppearance(customApp)
 				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-					customEl = badge.Badge(badge.Options{
-						Text:  "12",
-						Label: "CustomAccent",
-						Tone:  badge.BadgeAccent,
+					customEl = badge.Text("12", badge.Options{
+						Label: prop.Str("CustomAccent"),
+						Tone:  func() badge.Tone { return badge.BadgeAccent },
 					})
 				})
 			}, testkit.WithSize(160, 80), testkit.WithoutTheme())
@@ -91,9 +90,8 @@ func TestBadgeBoxSmallRectangularReducesOverhang(t *testing.T) {
 	var targetEl ui.Element
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(32), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			badge.BadgeBox(badge.Options{
-				Count:   3,
-				Label:   "Inbox",
+			badge.BadgeBox(3, badge.Options{
+				Label:   prop.Str("Inbox"),
 				Size:    badge.BadgeSmall,
 				Overlap: badge.BadgeRectangular,
 			}, func() {
@@ -126,10 +124,10 @@ func TestOLEDOfflinePresenceDotRemainsVisibleOnBlack(t *testing.T) {
 			s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 		).Children(func() {
 			badge.Badge(badge.Options{
-				Presence:    badge.PresenceOffline,
+				Presence:    func() badge.BadgePresence { return badge.PresenceOffline },
 				Dot:         true,
-				Label:       "Offline",
-				CutoutColor: tokens.Peek().Surface.Canvas,
+				Label:       prop.Str("Offline"),
+				CutoutColor: func() s.Color { return tokens.Get().Surface.Canvas },
 			})
 		})
 	}, testkit.WithSize(80, 80), testkit.WithMode(theme.AppearanceBlack))

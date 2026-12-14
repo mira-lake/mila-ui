@@ -312,15 +312,15 @@ func mountReviewState(d reviewStateDeps) {
 				paintutil.PrimaryLabel(d.tokens),
 			)
 			overallTA := textarea.TextArea(messageSig, textarea.Options{
-				LabelFunc: func() string {
+				Label: func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationOverall", nil)
 				},
-				PlaceholderFunc: func() string {
+				Placeholder: func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationOverallPlaceholder", nil)
 				},
-				ReadOnlyFunc: d.readReadOnly,
-				MinLines:     2,
-				MaxLines:     5,
+				ReadOnly: d.readReadOnly,
+				MinLines: 2,
+				MaxLines: 5,
 			})
 			overallTA.Element.Key("ann-overall-" + st.stateID())
 			msgInit := false
@@ -648,10 +648,10 @@ func mountReviewCard(
 		var ta *ui.TextAreaElement
 		editWrap := hub.Wrap(func() {
 			ta = textarea.TextArea(commentSig, textarea.Options{
-				LabelFunc:    noteLabel,
-				ReadOnlyFunc: d.readReadOnly,
-				MinLines:     2,
-				MaxLines:     5,
+				Label:    noteLabel,
+				ReadOnly: d.readReadOnly,
+				MinLines: 2,
+				MaxLines: 5,
 			})
 			ta.Element.Key("comment")
 		})

@@ -762,9 +762,10 @@ func mountNavigator(st *NavigatorState, readState func() *NavigatorState, readEn
 					}),
 				).Children(func() {
 					ui.Box().Style(s.Width(s.Fill), s.Padding(0, 4)).Children(func() {
-						checkbox.Checkbox(includeSig, checkbox.Options{
-							LabelFunc:        func() string { return text("IncludeReverted") },
-							ReduceMotionFunc: reduced.Get,
+						theme.WithReducedMotion(reduced, func() {
+							checkbox.Checkbox(includeSig, checkbox.Options{
+								Label: func() string { return text("IncludeReverted") },
+							})
 						})
 					})
 					ui.Watch(includeSig.Get, func(nextVal, prevVal bool) {

@@ -47,8 +47,8 @@ func TestCompareGalleryFormsRenderAndInteract(t *testing.T) {
 				code = compareLiveCode(&s.Compare.Live)
 			case "Compare-03":
 				code = compareWipeCode(&s.Compare.Wipe)
-				if !strings.Contains(code, "model.Pane") {
-					t.Fatalf("Compare-03 code should bind model.Pane, got:\n%s", code)
+				if !strings.Contains(code, "model.Pane.Get") {
+					t.Fatalf("Compare-03 code should pass model.Pane.Get, got:\n%s", code)
 				}
 				btn, ok := tt.AccessByRole(ui.RoleButton, compareCopy("zh-Hans", "ToggleSweep"))
 				if !ok {
@@ -59,6 +59,12 @@ func TestCompareGalleryFormsRenderAndInteract(t *testing.T) {
 				if s.Compare.Wipe.Pane.Peek() != "after" || s.Compare.Wipe.Switches != 1 {
 					t.Fatalf("Compare-03 toggle did not switch pane: pane=%q switches=%d", s.Compare.Wipe.Pane.Peek(), s.Compare.Wipe.Switches)
 				}
+			}
+			if strings.Contains(code, "Radius:") && strings.Contains(code, "tokens.Get()") && !strings.Contains(code, "style.Radius(func() float32") {
+				t.Fatalf("%s example code freezes tokens.Get() in Radius option:\n%s", tc.code, code)
+			}
+			if !strings.Contains(code, "style.Radius(func() float32 { return tokens.Get().Radius.Panel })") {
+				t.Fatalf("%s example code missing reactive panel radius binding:\n%s", tc.code, code)
 			}
 			if !strings.Contains(code, tc.snippet) {
 				t.Fatalf("%s example code missing %q:\n%s", tc.code, tc.snippet, code)

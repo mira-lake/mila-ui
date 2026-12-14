@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/recordercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
@@ -36,8 +37,9 @@ type waveformInput struct {
 
 func waveform(
 	c *ui.Context,
-	readInput func() waveformInput,
-	readMetrics func() recorderMetrics,
+	waveRev ui.Reader[uint64],
+	sampleInput func() waveformInput,
+	coreMetrics recordercore.Metrics,
 	tokens ui.Reader[*theme.Tokens],
 ) {
 	interactivePace := motion.PaceOf(motion.CadenceInteractive)
@@ -47,17 +49,16 @@ func waveform(
 	root := ui.Box().Style(
 		s.Grow(1),
 		s.MinWidth(0),
-		s.Height(func() float32 { return readMetrics().WaveformHeight }),
+		s.Height(coreMetrics.WaveformHeight),
 		s.Overflow(s.ClipX),
 	).AccessHidden(true)
 
 	inView := root.InView(ui.InViewOptions{})
 	paintutil.RepaintOnWindowState(root)
 
-	pacer := newPaintPacer(c, func() ui.Element { return root })
+	pacer := mount.NewFramePacer(c, root)
 
-	var initIn waveformInput
-	readers.Untrack(func() { initIn = readInput() })
+	initIn := sampleInput()
 	var wm waveformState
 	wm.core.Reset(initIn.samples, initIn.count, c.Now())
 
@@ -68,42 +69,34 @@ func waveform(
 		lastResetSeq = initIn.resetSeq
 		curReduced   = initIn.reduced
 		curPaused    = initIn.paused
-		curAmp       = sampleMetrics(readMetrics).WaveformAmp
 		curHighContr = ui.Untrack(func() bool { return c.Preferences().HighContrast })
 		seenInView   = false
 		firstWatch   = true
 	)
 
-	readers.WatchFunc(func() struct {
-		in  waveformInput
-		amp float32
-		tok *theme.Tokens
-		iv  bool
-		hc  bool
-	} {
-		return struct {
-			in  waveformInput
-			amp float32
-			tok *theme.Tokens
-			iv  bool
-			hc  bool
-		}{
-			in:  readInput(),
-			amp: readMetrics().WaveformAmp,
-			tok: tokens.Get(),
-			iv:  inView.Get(),
-			hc:  c.Preferences().HighContrast,
+	type waveWatchKey struct {
+		rev      uint64
+		tokStamp uint64
+		iv       bool
+		hc       bool
+	}
+	readers.WatchAny(func() any {
+		return waveWatchKey{
+			rev:      waveRev.Get(),
+			tokStamp: paintutil.TokenStamp(tokens.Get()),
+			iv:       inView.Get(),
+			hc:       c.Preferences().HighContrast,
 		}
-	}, func(next, prev struct {
-		in  waveformInput
-		amp float32
-		tok *theme.Tokens
-		iv  bool
-		hc  bool
-	}) {
-		curReduced = next.in.reduced
-		curPaused = next.in.paused
-		curAmp = next.amp
+	}, func(nextAny, prevAny any) {
+		next := nextAny.(waveWatchKey)
+		var prev waveWatchKey
+		if prevAny != nil {
+			prev = prevAny.(waveWatchKey)
+		}
+		in := sampleInput()
+		prevPaused := curPaused
+		curReduced = in.reduced
+		curPaused = in.paused
 		curHighContr = next.hc
 		wasSeen := seenInView
 		if next.iv {
@@ -114,26 +107,26 @@ func waveform(
 			return
 		}
 
-		reset := next.in.resetSeq != lastResetSeq
-		lastResetSeq = next.in.resetSeq
+		reset := in.resetSeq != lastResetSeq
+		lastResetSeq = in.resetSeq
 		snapNow := curReduced || curPaused || reset || winHidden.Peek() || !winActive.Peek() || !next.iv
 
 		if reset || curReduced {
-			changed := reset || wm.core.Changed(next.in.samples, next.in.count) || pending
+			changed := reset || wm.core.Changed(in.samples, in.count) || pending
 			pending = false
-			wm.core.Reset(next.in.samples, next.in.count, c.Now())
-			pacer.stop()
-			if changed || next.tok != prev.tok || next.amp != prev.amp {
+			wm.core.Reset(in.samples, in.count, c.Now())
+			pacer.Cancel()
+			if changed || next.tokStamp != prev.tokStamp {
 				root.Repaint()
 			}
 			return
 		}
 
 		if curPaused || winHidden.Peek() || !winActive.Peek() || !next.iv {
-			pacer.stop()
-			if wm.core.Changed(next.in.samples, next.in.count) || pending {
+			pacer.Cancel()
+			if wm.core.Changed(in.samples, in.count) || pending {
 				pending = false
-				wm.core.Reset(next.in.samples, next.in.count, c.Now())
+				wm.core.Reset(in.samples, in.count, c.Now())
 			}
 			if next.iv && !winHidden.Peek() {
 				root.Repaint()
@@ -141,28 +134,32 @@ func waveform(
 			return
 		}
 
-		if wm.core.Changed(next.in.samples, next.in.count) {
+		if wm.core.Changed(in.samples, in.count) {
 			if snapNow {
 				pending = false
-				wm.core.Reset(next.in.samples, next.in.count, c.Now())
+				wm.core.Reset(in.samples, in.count, c.Now())
 			} else {
 				pending = true
-				pendingNext = next.in.samples
-				pendingCount = next.in.count
+				pendingNext = in.samples
+				pendingCount = in.count
 			}
 			root.Repaint()
 			return
 		}
+		if pending {
+			pending = false
+		}
 
 		reentered := wasSeen && !prev.iv && next.iv
-		if next.tok != prev.tok || next.amp != prev.amp || reentered || (prev.in.paused && !next.in.paused) {
+		if next.tokStamp != prev.tokStamp || reentered || (prevPaused && !curPaused) {
 			root.Repaint()
 		}
-	}, nil)
+	})
 
+	amp := coreMetrics.WaveformAmp
 	root.Draw(func(p *ui.Painter, r ui.Rect) {
 		if !rectVisible(p, r) {
-			pacer.stop()
+			pacer.Cancel()
 			if pending {
 				pending = false
 				wm.core.Reset(pendingNext, pendingCount, p.Now())
@@ -189,7 +186,7 @@ func waveform(
 		}
 
 		var frame recordercore.WaveformFrame
-		recordercore.BuildWaveformFrame(&frame, &wm.core, toCoreRect(r), curAmp, now, reduced, paused)
+		recordercore.BuildWaveformFrame(&frame, &wm.core, toCoreRect(r), amp, now, reduced, paused)
 		// Silence is a stationary rail, not another row of travelling particles.
 		for i := range frame.RailCount {
 			dot := frame.Rail[i]
@@ -204,9 +201,9 @@ func waveform(
 			})
 		}
 		if frame.NeedsFrame {
-			pacer.request(p, interactivePace.Peek())
+			pacer.Request(p, interactivePace.Peek())
 		} else {
-			pacer.stop()
+			pacer.Cancel()
 		}
 	})
 }

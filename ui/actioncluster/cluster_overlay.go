@@ -24,7 +24,7 @@ func mountClusterOverlay(ctrl *clusterControl, tr *clusterTransition, look *clus
 			scope.OnKey(func(k ui.KeyEvent) bool {
 				return k.Mods == 0 && ctrl.navigate(k.Key, false)
 			})
-			scope.OverlayShortcut(0, ui.KeyEscape, ctrl.escape)
+			scope.OverlayShortcut(0, ui.KeyEscape, func() { ctrl.escape() })
 			scope.Children(func() {
 				shortcutHost := ctrl.mountShortcutHost()
 				ctrl.mountCloseButton(tr.animating, look, layout)
@@ -46,16 +46,16 @@ func (ctrl *clusterControl) mountDismissal(layer ui.Element) {
 	})
 
 	ui.Show(func() bool {
-		return ctrl.open.Get() && !(ctrl.hoverOpen() && ctrl.openedByHover.Get())
+		return ctrl.open.Get() && !(ctrl.hoverOpen && ctrl.openedByHover.Get())
 	}, func() {
 		backdrop := ui.Box().Style(paintutil.CanvasStyle)
-		bindClusterClick(backdrop, ctrl.anchor.probe, nil, func() { ctrl.dismiss(false) })
+		bindOverlayClick(backdrop, nil, func() { ctrl.dismiss(false) })
 	})
 
 	// A hover opening keeps the gaps between circles hot but lets
 	// pointer input outside the corridor reach the underlying page.
 	ui.Show(func() bool {
-		return ctrl.open.Get() && ctrl.hoverOpen() && ctrl.openedByHover.Get()
+		return ctrl.open.Get() && ctrl.hoverOpen && ctrl.openedByHover.Get()
 	}, func() {
 		ui.Box().
 			Style(paintutil.CanvasStyle).
@@ -115,13 +115,13 @@ func (ctrl *clusterControl) mountCloseButton(animating *ui.Signal[bool], look *c
 		Style(layout.triggerCircle()).
 		Role(ui.RoleMenuButton).
 		Expanded(true).
-		Label(look.closeLabel)
+		Label(func() string { return look.closeLabel() })
 	ctrl.closeBtn = btn
 	ui.OnCleanup(func() {
 		ctrl.closeBtn = ui.Element{}
 		ctrl.st.closeBtnHovered = false
 	})
-	ctrl.bindFocusRing(btn, look)
+	paintutil.BindFocusRing(btn, look.tokens, nil)
 
 	suppressTip := ui.NewSignal(ctrl.st.suppressCloseTip)
 	releaseTip := func() {
@@ -150,7 +150,7 @@ func (ctrl *clusterControl) mountCloseButton(animating *ui.Signal[bool], look *c
 		}
 		return look.closeLabel()
 	}, look.tokens)
-	bindClusterClick(btn, ctrl.anchor.probe, pressed, func() {
+	bindOverlayClick(btn, pressed, func() {
 		if ctrl.checkOpenTrigger() {
 			ctrl.armHoverSuppress()
 			ctrl.dismiss(true)
@@ -163,17 +163,41 @@ func (ctrl *clusterControl) mountCloseButton(animating *ui.Signal[bool], look *c
 		face.DrawOver(func(p *ui.Painter, r ui.Rect) {
 			if !animating.Peek() {
 				pal := *look.palette.Peek()
-				paintTriggerForeground(p, r, pal.triggerPalette, layout.snap.Peek().iconSize, 1, look.icon, look.closeIcon, hovered.Peek(), pressed.Peek(), false)
+				paintTriggerForeground(p, r, pal.triggerPalette, layout.snap.Peek().iconSize, 1, look.peekIcon(), look.peekCloseIcon(), hovered.Peek(), pressed.Peek(), false)
 			}
 		})
 	})
-	type faceState struct {
-		palette                     clusterPalette
+
+	type closeFaceKey struct {
+		palette                     *clusterPalette
+		icon, closeIcon             *ui.SVG
 		hovered, pressed, animating bool
 	}
-	readers.WatchSnapshot(func() faceState {
-		return faceState{*look.palette.Get(), hovered.Get(), pressed.Get(), animating.Get()}
-	}, func(_, _ faceState) {
+	var (
+		last    closeFaceKey
+		faceRev uint64
+		sampled bool
+	)
+	readers.WatchUint64(func() uint64 {
+		next := closeFaceKey{
+			palette:   look.palette.Get(),
+			icon:      look.readIcon(),
+			closeIcon: look.readCloseIcon(),
+			hovered:   hovered.Get(),
+			pressed:   pressed.Get(),
+			animating: animating.Get(),
+		}
+		if !sampled {
+			sampled = true
+			last = next
+			return faceRev
+		}
+		if next != last {
+			last = next
+			faceRev++
+		}
+		return faceRev
+	}, func(_, _ uint64) {
 		if ctrl.alive && face.Valid() && !animating.Peek() {
 			face.Repaint()
 		}

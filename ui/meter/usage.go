@@ -102,13 +102,18 @@ func mountContextUsagePanel(readSnap func() ContextSnapshot, snapDyn bool, o Con
 	// Escape when nothing is pinned.
 	panel.OnKey(ic.escape(availability.unavailable))
 
+	var localReduced ui.Reader[bool]
+	if o.ReduceMotion || o.ReduceMotionFunc != nil {
+		localReduced = reduced
+	}
+
 	cardOpts := card.ExpandableCardOptions{
 		TitleFunc:        func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "usageContext", nil) },
 		Icon:             icons.CircleDot(),
 		OverviewStyle:    card.OverviewStrip,
 		ReduceMotionFunc: availability.instant.Get,
 		Overview: func() {
-			mountContextUsageSummary(c, &alive, probe, readSnap, snapDyn, tokens, availability.instant.Get)
+			mountContextUsageSummary(c, &alive, probe, readSnap, snapDyn, tokens, availability.instant.Get, localReduced)
 
 			estCaption := readers.Memo(func() [2]string {
 				snap := readSnap()
@@ -264,7 +269,7 @@ func mountContextUsageEstimateCaption(c *ui.Context, tokens ui.Reader[*theme.Tok
 	})
 }
 
-func mountContextUsageSummary(c *ui.Context, alive *bool, probe *motionHost, readSnap func() ContextSnapshot, snapDyn bool, tokens ui.Reader[*theme.Tokens], reduceFunc func() bool) {
+func mountContextUsageSummary(c *ui.Context, alive *bool, probe *motionHost, readSnap func() ContextSnapshot, snapDyn bool, tokens ui.Reader[*theme.Tokens], reduceFunc func() bool, localReduced ui.Reader[bool]) {
 	reading := newPercentReading(c, readSnap)
 	if snapDyn {
 		watchMetricRoll(probe, alive, reading.text, reading.value, reduceFunc)
@@ -277,7 +282,7 @@ func mountContextUsageSummary(c *ui.Context, alive *bool, probe *motionHost, rea
 		s.Gap(theme.SpaceInline),
 		s.Align(s.Center),
 	).Children(func() {
-		reading.build(tokens, reduceFunc).Style(
+		reading.build(tokens, localReduced).Style(
 			s.NoShrink(true),
 			s.FontWeight(s.Semibold),
 			s.FontSize(func() float32 { return tokens.Get().Typography.Section }),

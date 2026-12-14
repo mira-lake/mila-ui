@@ -342,12 +342,12 @@ func (s *State) menuSections(index int) documentDetail {
 				ui.Column().Style(style.Gap(theme.SpaceControl)).Children(func() {
 					ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 						if index == 8 || index == 10 {
-							checkbox.Checkbox(d.ShowHints, checkbox.Options{Label: menuCopy(c.Locale(), "ShowHints")})
+							checkbox.Checkbox(d.ShowHints, checkbox.Options{Label: func() string { return menuCopy(c.Locale(), "ShowHints") }})
 						} else {
-							checkbox.Checkbox(d.Disabled, checkbox.Options{Label: menuCopy(c.Locale(), "Disabled")})
+							checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return menuCopy(c.Locale(), "Disabled") }})
 						}
 						if index == 4 {
-							checkbox.Checkbox(d.Custom, checkbox.Options{Label: menuCopy(c.Locale(), "Custom")})
+							checkbox.Checkbox(d.Custom, checkbox.Options{Label: func() string { return menuCopy(c.Locale(), "Custom") }})
 						}
 					})
 					if index == 3 {
@@ -364,10 +364,10 @@ func (s *State) menuSections(index int) documentDetail {
 							{ID: "watermark", Label: menuCopy(c.Locale(), "TrailingWatermark")},
 							{ID: "hover", Label: menuCopy(c.Locale(), "TrailingHoverOnly")},
 							{ID: "off", Label: menuCopy(c.Locale(), "TrailingOff")},
-						}, segmented.Options{Label: menuCopy(c.Locale(), "TrailingModeLabel"), Size: button.Small})
+						}, segmented.Options{Label: func() string { return menuCopy(c.Locale(), "TrailingModeLabel") }, Size: button.Small})
 					}
 					if index == 5 {
-						checkbox.Checkbox(d.Tall, checkbox.Options{Label: menuCopy(c.Locale(), "Taller")})
+						checkbox.Checkbox(d.Tall, checkbox.Options{Label: func() string { return menuCopy(c.Locale(), "Taller") }})
 					}
 				})
 			},

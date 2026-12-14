@@ -172,22 +172,27 @@ func renderStatusRow(variant tag.Variant, d *tagDemo) {
 	entries := []struct {
 		name string
 		tone tag.Tone
-		icon *ui.SVG
+		icon func() *ui.SVG
 		spin func() bool
 	}{
-		{"tagStatusSuccess", tag.TagSuccess, icons.CircleCheck(), nil},
-		{"tagStatusProcessing", tag.TagProcessing, icons.RefreshCw(), d.Spin.Get},
-		{"tagStatusWarning", tag.TagWarning, icons.CircleAlert(), nil},
-		{"tagStatusError", tag.TagDanger, icons.CircleX(), nil},
-		{"tagStatusDefault", tag.TagNeutral, icons.Clock(), nil},
+		{"tagStatusSuccess", tag.TagSuccess, icons.CircleCheck, nil},
+		{"tagStatusProcessing", tag.TagProcessing, icons.RefreshCw, d.Spin.Get},
+		{"tagStatusWarning", tag.TagWarning, icons.CircleAlert, nil},
+		{"tagStatusError", tag.TagDanger, icons.CircleX, nil},
+		{"tagStatusDefault", tag.TagNeutral, icons.Clock, nil},
 	}
-	tagRow().Children(func() {
-		for _, item := range entries {
-			tag.Tag(pickerText(item.name), tag.Options{
-				Tone: item.tone, Variant: variant, BorderlessFunc: d.Borderless.Get,
-				Icon: item.icon, SpinFunc: item.spin, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get,
+	galleryWithReduced(d.Reduced, func() {
+		ui.DynamicOn(d.Borderless.Get, func(borderless bool) {
+			tagRow().Children(func() {
+				for _, item := range entries {
+					it := item
+					tag.Tag(pickerText(it.name), tag.Options{
+						Tone: func() tag.Tone { return it.tone }, Variant: variant, Borderless: borderless,
+						Icon: it.icon, Spin: it.spin,
+					}).Disabled(d.Disabled.Get)
+				}
 			})
-		}
+		})
 	})
 }
 
@@ -211,21 +216,26 @@ func renderTag(index int, d *tagDemo, compact bool) {
 }
 
 func renderTagBasic(d *tagDemo, compact bool) {
-	ui.Column().Style(style.MinWidth(0), style.Gap(10)).Children(func() {
-		tagRow().Children(func() {
-			tag.Tag(pickerText("tagBasic1"), tag.Options{BorderlessFunc: d.Borderless.Get, DisabledFunc: d.Disabled.Get})
-			tag.Tag("v0.10.0", tag.Options{
-				Tone: tag.TagBrand, BorderlessFunc: d.Borderless.Get, Icon: icons.Tag(), DisabledFunc: d.Disabled.Get,
+	galleryWithReduced(d.Reduced, func() {
+		ui.DynamicOn(func() [2]bool { return [2]bool{d.Borderless.Get(), d.External.Get()} }, func(cfg [2]bool) {
+			borderless, external := cfg[0], cfg[1]
+			ui.Column().Style(style.MinWidth(0), style.Gap(10)).Children(func() {
+				tagRow().Children(func() {
+					tag.Tag(pickerText("tagBasic1"), tag.Options{Borderless: borderless}).Disabled(d.Disabled.Get)
+					tag.Tag("v0.10.0", tag.Options{
+						Tone: func() tag.Tone { return tag.TagBrand }, Borderless: borderless, Icon: icons.Tag,
+					}).Disabled(d.Disabled.Get)
+					link := tag.LinkTagOptions{
+						Borderless: borderless, External: external,
+					}
+					tag.LinkTag(pickerText("tagLinkLabel"), repositoryURL, link).Disabled(d.Disabled.Get)
+					if !compact {
+						link.Tone = func() tag.Tone { return tag.TagProcessing }
+						link.Icon = icons.BookOpen
+						tag.LinkTag(pickerText("tagDocsLinkLabel"), repositoryURL, link).Disabled(d.Disabled.Get)
+					}
+				})
 			})
-			link := tag.LinkTagOptions{
-				BorderlessFunc: d.Borderless.Get, ExternalFunc: d.External.Get,
-				DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get,
-			}
-			tag.LinkTag(pickerText("tagLinkLabel"), repositoryURL, link)
-			if !compact {
-				link.Tone, link.Icon = tag.TagProcessing, icons.BookOpen()
-				tag.LinkTag(pickerText("tagDocsLinkLabel"), repositoryURL, link)
-			}
 		})
 	})
 }
@@ -233,28 +243,30 @@ func renderTagBasic(d *tagDemo, compact bool) {
 func renderTagClosable(d *tagDemo, compact bool) {
 	c := ui.Current()
 	ui.Column().Style(style.MinWidth(0), style.Gap(10)).Children(func() {
-		tagRow().Children(func() {
-			base := tag.Options{BorderlessFunc: d.Borderless.Get, DisabledFunc: d.Disabled.Get}
-			tag.Tag(pickerText("tagBasic1"), base)
-			intercept := base
-			intercept.OnClose = func() { d.Intercepted.Set(d.Intercepted.Peek() + 1) }
-			tag.Tag(pickerText("tagPreventDefault"), intercept)
-			closeable := func(shown *ui.Signal[bool], label string, icon *ui.SVG) {
-				ui.Show(shown, func() {
-					opts := base
-					opts.CloseIcon = icon
-					opts.OnClose = setFlag(shown, false)
-					tag.Tag(pickerText(label), opts)
-				})
-			}
-			closeable(d.ShowTag2, "tagClosable2", icons.CircleX())
-			closeable(d.ShowTag3, "tagClosable3", icons.Trash2())
-			ui.Show(func() bool { return !d.ShowTag2.Get() || !d.ShowTag3.Get() }, func() {
-				button.Button(pickerText("tagRestore"), button.Options{
-					Style: button.Style{Variant: button.Quiet, Size: button.Small},
-				}).Disabled(d.Disabled.Get).OnClick(func() {
-					d.ShowTag2.Set(true)
-					d.ShowTag3.Set(true)
+		ui.DynamicOn(d.Borderless.Get, func(borderless bool) {
+			tagRow().Children(func() {
+				base := tag.Options{Borderless: borderless}
+				tag.Tag(pickerText("tagBasic1"), base).Disabled(d.Disabled.Get)
+				intercept := base
+				intercept.OnClose = func() { d.Intercepted.Set(d.Intercepted.Peek() + 1) }
+				tag.Tag(pickerText("tagPreventDefault"), intercept).Disabled(d.Disabled.Get)
+				closeable := func(shown *ui.Signal[bool], label string, icon func() *ui.SVG) {
+					ui.Show(shown, func() {
+						opts := base
+						opts.CloseIcon = icon
+						opts.OnClose = setFlag(shown, false)
+						tag.Tag(pickerText(label), opts).Disabled(d.Disabled.Get)
+					})
+				}
+				closeable(d.ShowTag2, "tagClosable2", icons.CircleX)
+				closeable(d.ShowTag3, "tagClosable3", icons.Trash2)
+				ui.Show(func() bool { return !d.ShowTag2.Get() || !d.ShowTag3.Get() }, func() {
+					button.Button(pickerText("tagRestore"), button.Options{
+						Style: button.Style{Variant: button.Quiet, Size: button.Small},
+					}).Disabled(d.Disabled.Get).OnClick(func() {
+						d.ShowTag2.Set(true)
+						d.ShowTag3.Set(true)
+					})
 				})
 			})
 		})
@@ -293,27 +305,34 @@ func renderTagStatus(d *tagDemo, compact bool) {
 }
 
 func renderTagColor(d *tagDemo, compact bool) {
-	opts := func(tone tag.Tone, icon *ui.SVG) tag.Options {
-		return tag.Options{Tone: tone, VariantFunc: d.selectedVariant, BorderlessFunc: d.Borderless.Get, Icon: icon, DisabledFunc: d.Disabled.Get}
+	type colorCfg struct {
+		variant    tag.Variant
+		borderless bool
 	}
-	ui.Column().Style(style.MinWidth(0), style.Gap(10)).Children(func() {
-		tagRow().Children(func() {
-			tag.Tag("release/v0.8", opts(tag.TagBrand, icons.GitBranch()))
-			tag.Tag(pickerText("tagColorCraft"), opts(tag.TagProcessing, icons.Sparkles()))
-			tag.Tag(pickerText("tagColorZeroAlloc"), opts(tag.TagSuccess, icons.Zap()))
-			if !compact {
-				tag.Tag(pickerText("tagColorVerified"), opts(tag.TagWarning, icons.Shield()))
-			}
-		})
-		if !compact {
+	ui.DynamicOn(func() colorCfg { return colorCfg{d.selectedVariant(), d.Borderless.Get()} }, func(cfg colorCfg) {
+		opts := func(tone tag.Tone, icon func() *ui.SVG) tag.Options {
+			return tag.Options{Tone: func() tag.Tone { return tone }, Variant: cfg.variant, Borderless: cfg.borderless, Icon: icon}
+		}
+		ui.Column().Style(style.MinWidth(0), style.Gap(10)).Children(func() {
 			tagRow().Children(func() {
-				for _, hex := range []string{"#7c3aed", "#0891b2", "#db2777", "#ca8a04"} {
-					o := opts(tag.TagNeutral, icons.Bookmark())
-					o.Color = style.Hex(hex)
-					tag.Tag(hex, o)
+				tag.Tag("release/v0.8", opts(tag.TagBrand, icons.GitBranch)).Disabled(d.Disabled.Get)
+				tag.Tag(pickerText("tagColorCraft"), opts(tag.TagProcessing, icons.Sparkles)).Disabled(d.Disabled.Get)
+				tag.Tag(pickerText("tagColorZeroAlloc"), opts(tag.TagSuccess, icons.Zap)).Disabled(d.Disabled.Get)
+				if !compact {
+					tag.Tag(pickerText("tagColorVerified"), opts(tag.TagWarning, icons.Shield)).Disabled(d.Disabled.Get)
 				}
 			})
-		}
+			if !compact {
+				tagRow().Children(func() {
+					for _, hex := range []string{"#7c3aed", "#0891b2", "#db2777", "#ca8a04"} {
+						h := hex
+						o := opts(tag.TagNeutral, icons.Bookmark)
+						o.Color = func() style.Color { return style.Hex(h) }
+						tag.Tag(h, o).Disabled(d.Disabled.Get)
+					}
+				})
+			}
+		})
 	})
 }
 
@@ -332,14 +351,22 @@ func renderTagCheckable(d *tagDemo, compact bool) {
 	if compact {
 		topics = topics[:3]
 	}
+	type checkCfg struct {
+		variant    tag.Variant
+		borderless bool
+	}
 	ui.Column().Style(style.MinWidth(0), style.Gap(10)).Children(func() {
-		tagRow().Children(func() {
-			for i, item := range topics {
-				tag.CheckableTag(d.Checked[i], item.label, tag.Options{
-					Tone: item.tone, VariantFunc: d.selectedVariant, BorderlessFunc: d.Borderless.Get,
-					DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get,
+		galleryWithReduced(d.Reduced, func() {
+			ui.DynamicOn(func() checkCfg { return checkCfg{d.selectedVariant(), d.Borderless.Get()} }, func(cfg checkCfg) {
+				tagRow().Children(func() {
+					for i, item := range topics {
+						it := item
+						tag.CheckableTag(d.Checked[i], it.label, tag.Options{
+							Tone: func() tag.Tone { return it.tone }, Variant: cfg.variant, Borderless: cfg.borderless,
+						}).Disabled(d.Disabled.Get)
+					}
 				})
-			}
+			})
 		})
 		if !compact {
 			ui.Text(func() string {
@@ -373,13 +400,15 @@ func renderTagEditable(d *tagDemo, compact bool) {
 				}
 				return ids
 			}, stringKey, func(id string) {
-				tag.Tag(labels[id], tag.Options{
-					BorderlessFunc: d.Borderless.Get, DisabledFunc: d.Disabled.Get,
-					OnClose: func() {
-						items := slices.Clone(*d.Items.Peek())
-						d.Items.Set(new(slices.DeleteFunc(items, func(x editableTagItem) bool { return x.ID == id })))
-						d.DuplicateLabel.Set("")
-					},
+				ui.DynamicOn(d.Borderless.Get, func(borderless bool) {
+					tag.Tag(labels[id], tag.Options{
+						Borderless: borderless,
+						OnClose: func() {
+							items := slices.Clone(*d.Items.Peek())
+							d.Items.Set(new(slices.DeleteFunc(items, func(x editableTagItem) bool { return x.ID == id })))
+							d.DuplicateLabel.Set("")
+						},
+					}).Disabled(d.Disabled.Get)
 				})
 			})
 			// Keep the native editor mounted so changing the tag list preserves undo and composition.
@@ -433,22 +462,23 @@ func renderTagAnimated(d *tagDemo, compact bool) {
 	c := ui.Current()
 	items := readers.MemoFunc(func() []tag.AnimatedItem { return animatedTagItems(c.Locale(), compact) }, nil)
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
-		opts := tag.AnimatedTagsOptions{
-			SelectedTitleFunc: pickerText("tagTransferSelectedTitle"), AvailableTitleFunc: pickerText("tagTransferAvailableTitle"),
-			SelectedEmptyFunc: pickerText("tagTransferSelectedEmpty"), AvailableEmptyFunc: pickerText("tagTransferAvailableEmpty"),
-			ClearLabelFunc: pickerText("tagTransferClear"),
-			ToneFunc: func() tag.Tone {
-				if d.BrandTone.Get() {
-					return tag.TagBrand
+		galleryWithReduced(d.Reduced, func() {
+			ui.DynamicOn(func() bool { return !compact && d.ShowClear.Get() }, func(showClear bool) {
+				opts := tag.AnimatedTagsOptions{
+					SelectedTitle: pickerText("tagTransferSelectedTitle"), AvailableTitle: pickerText("tagTransferAvailableTitle"),
+					SelectedEmpty: pickerText("tagTransferSelectedEmpty"), AvailableEmpty: pickerText("tagTransferAvailableEmpty"),
+					ClearLabel: pickerText("tagTransferClear"),
+					ShowClear:  showClear,
+					Tone: func() tag.Tone {
+						if d.BrandTone.Get() {
+							return tag.TagBrand
+						}
+						return tag.TagNeutral
+					},
 				}
-				return tag.TagNeutral
-			},
-			DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get,
-		}
-		if !compact {
-			opts.ShowClearFunc = d.ShowClear.Get
-		}
-		tag.AnimatedTags(d.TransferSelected, items.Get, opts)
+				tag.AnimatedTags(d.TransferSelected, items.Get, opts).Disabled(d.Disabled.Get)
+			})
+		}, style.Width(style.Fill), style.MinWidth(0))
 		if !compact {
 			ui.Text(func() string {
 				selected := d.TransferSelected.Get()
@@ -495,72 +525,71 @@ func tagCode(index int, d *tagDemo, language string) string {
 	return d.code.build(key, func() string {
 		switch index {
 		case 0:
-			return fmt.Sprintf(`tag.Tag(%q, tag.Options{Borderless: %t, Disabled: %t})
+			return fmt.Sprintf(`tag.Tag(%q, tag.Options{Borderless: %t}).Disabled(%t)
 tag.LinkTag(%q, %q, tag.LinkTagOptions{
-    External: %t, Borderless: %t, Disabled: %t,
-})`, tagCopy(language, "Basic1"), key.borderless, key.disabled, tagCopy(language, "LinkLabel"), repositoryURL, key.external, key.borderless, key.disabled)
+    External: %t, Borderless: %t,
+}).Disabled(%t)`, tagCopy(language, "Basic1"), key.borderless, key.disabled, tagCopy(language, "LinkLabel"), repositoryURL, key.external, key.borderless, key.disabled)
 		case 1:
 			return fmt.Sprintf(`// OnClose lets the host decide whether to remove the tag.
 intercepted := ui.NewSignal(0)
 tag.Tag(%q, tag.Options{
-    Borderless: %t, Disabled: %t,
+    Borderless: %t,
     OnClose: func() { intercepted.Set(intercepted.Peek() + 1) },
-})
+}).Disabled(%t)
 shown := ui.NewSignal(true)
 ui.Show(shown, func() {
     tag.Tag(%q, tag.Options{
-        Borderless: %t, Disabled: %t, CloseIcon: icons.CircleX(),
+        Borderless: %t, CloseIcon: icons.CircleX,
         OnClose: func() { shown.Set(false) },
-    })
+    }).Disabled(%t)
 })`, tagCopy(language, "PreventDefault"), key.borderless, key.disabled, tagCopy(language, "Closable2"), key.borderless, key.disabled)
 		case 2:
 			var b strings.Builder
 			fmt.Fprintf(&b, `tag.Tag(%q, tag.Options{
-    Tone: tag.TagSuccess, Icon: icons.CircleCheck(), Borderless: %t, Disabled: %t,
-})
+    Tone: func() tag.Tone { return tag.TagSuccess }, Icon: icons.CircleCheck, Borderless: %t,
+}).Disabled(%t)
 tag.Tag(%q, tag.Options{
-    Tone: tag.TagProcessing, Icon: icons.RefreshCw(), Spin: %t,
-    Borderless: %t, Disabled: %t, ReduceMotion: %t,
-})
+    Tone: func() tag.Tone { return tag.TagProcessing }, Icon: icons.RefreshCw, Spin: prop.Flag(%t),
+    Borderless: %t,
+}).Disabled(%t)
 tag.Tag(%q, tag.Options{
-    Tone: tag.TagDanger, Variant: tag.Solid, Icon: icons.CircleX(),
-    Borderless: %t, Disabled: %t,
-})`, tagCopy(language, "StatusSuccess"), key.borderless, key.disabled, tagCopy(language, "StatusProcessing"), key.spin, key.borderless, key.disabled, key.reduced, tagCopy(language, "StatusError"), key.borderless, key.disabled)
+    Tone: func() tag.Tone { return tag.TagDanger }, Variant: tag.Solid, Icon: icons.CircleX,
+    Borderless: %t,
+}).Disabled(%t)`, tagCopy(language, "StatusSuccess"), key.borderless, key.disabled, tagCopy(language, "StatusProcessing"), key.spin, key.borderless, key.disabled, tagCopy(language, "StatusError"), key.borderless, key.disabled)
 			if key.showOutline {
 				fmt.Fprintf(&b, `
 tag.Tag(%q, tag.Options{
-    Tone: tag.TagWarning, Variant: tag.Outline, Icon: icons.CircleAlert(),
-    Borderless: %t, Disabled: %t,
-})`, tagCopy(language, "StatusWarning"), key.borderless, key.disabled)
+    Tone: func() tag.Tone { return tag.TagWarning }, Variant: tag.Outline, Icon: icons.CircleAlert,
+    Borderless: %t,
+}).Disabled(%t)`, tagCopy(language, "StatusWarning"), key.borderless, key.disabled)
 			}
 			return b.String()
 		case 3:
 			v := tagVariantLiteral(d.selectedVariant())
 			return fmt.Sprintf(`tag.Tag("release/v0.8", tag.Options{
-    Tone: tag.TagBrand, Variant: %s,
-    Borderless: %t, Icon: icons.GitBranch(), Disabled: %t,
-})
+    Tone: func() tag.Tone { return tag.TagBrand }, Variant: %s,
+    Borderless: %t, Icon: icons.GitBranch,
+}).Disabled(%t)
 tag.Tag("#7c3aed", tag.Options{
-    Color: style.Hex("#7c3aed"), Variant: %s,
-    Borderless: %t, Icon: icons.Bookmark(), Disabled: %t,
-})`, v, key.borderless, key.disabled, v, key.borderless, key.disabled)
+    Color: func() style.Color { return style.Hex("#7c3aed") }, Variant: %s,
+    Borderless: %t, Icon: icons.Bookmark,
+}).Disabled(%t)`, v, key.borderless, key.disabled, v, key.borderless, key.disabled)
 		case 4:
 			return fmt.Sprintf(`checked := ui.NewSignal(true)
 tag.CheckableTag(checked, "MyGo", tag.Options{
-    Tone: tag.TagProcessing, Variant: %s,
-    Disabled: %t, ReduceMotion: %t,
-})`, tagVariantLiteral(d.selectedVariant()), key.disabled, key.reduced)
+    Tone: func() tag.Tone { return tag.TagProcessing }, Variant: %s,
+}).Disabled(%t)`, tagVariantLiteral(d.selectedVariant()), key.disabled)
 		case 5:
 			return fmt.Sprintf(`type item struct{ ID, Label string }
 tags := ui.NewSignalFunc([]item{{"seed-1", "MyGo"}, {"seed-2", "Design Tokens"}}, nil)
 ui.For(tags, func(t item) string { return t.ID }, func(t item) {
     tag.Tag(t.Label, tag.Options{
-        Borderless: %t, Disabled: %t,
+        Borderless: %t,
         OnClose: func() {
             items := slices.Clone(tags.Peek())
             tags.Set(slices.DeleteFunc(items, func(x item) bool { return x.ID == t.ID }))
         },
-    })
+    }).Disabled(%t)
 })
 // Append new tags with unique IDs from the editor's OnSubmit handler.`, key.borderless, key.disabled)
 		default:
@@ -576,9 +605,9 @@ ui.For(tags, func(t item) string { return t.ID }, func(t item) {
 			fmt.Fprintf(&b, `}
 selected := ui.NewSignalFunc([]string{"code-search", "terminal", "git-ops"}, nil)
 tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{
-    ShowClear: %t, Tone: %s, Disabled: %t, ReduceMotion: %t,
+    ShowClear: %t, Tone: func() tag.Tone { return %s },
     OnChange: func(next []string) { applyCapabilities(next) },
-})`, key.showClear, tone, key.disabled, key.reduced)
+}).Disabled(%t)`, key.showClear, tone, key.disabled)
 			return b.String()
 		}
 	})
@@ -601,7 +630,7 @@ func (s *State) tagSections(index int) documentDetail {
 			},
 			Settings: func() {
 				check := func(value *ui.Signal[bool], key string) ui.Element {
-					return checkbox.Checkbox(value, checkbox.Options{LabelFunc: pickerText("tagOpt" + key)})
+					return checkbox.Checkbox(value, checkbox.Options{Label: pickerText("tagOpt" + key)})
 				}
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 					check(d.Disabled, "Disabled")

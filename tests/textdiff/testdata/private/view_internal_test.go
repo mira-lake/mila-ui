@@ -103,7 +103,7 @@ func TestBatchedMarkerPlacerMatchesSelectionGeometry(t *testing.T) {
 			}
 
 			rb := root.Bounds()
-			layout := shapeForDirection(tc.rtl, ui.ShapeRichTextWith, winCtx.ShapeRichText, spans, attr, max(rb.W, 0.01))
+			layout := ui.ShapeRichTextWith(spans, attr, ui.TextShape{Width: max(rb.W, 0.01), RTL: tc.rtl})
 
 			// Collect actual placed accessibility nodes for deletions and insertions in order.
 			access := tt.AccessAll()

@@ -364,11 +364,11 @@ func (s *State) switchDetail(index int) documentDetail {
 		},
 		Settings: func() {
 			ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-				checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: browserLabel("switchDisable")})
-				checkbox.Checkbox(d.Reduced, checkbox.Options{LabelFunc: browserLabel("switchReduced")})
+				checkbox.Checkbox(d.Disabled, checkbox.Options{Label: browserLabel("switchDisable")})
+				checkbox.Checkbox(d.Reduced, checkbox.Options{Label: browserLabel("switchReduced")})
 				if index == 7 {
-					checkbox.Checkbox(d.Fail, checkbox.Options{LabelFunc: browserLabel("switchSimulateFailure")})
-					checkbox.Checkbox(d.Unknown, checkbox.Options{LabelFunc: browserLabel("switchSimulateUnknown")})
+					checkbox.Checkbox(d.Fail, checkbox.Options{Label: browserLabel("switchSimulateFailure")})
+					checkbox.Checkbox(d.Unknown, checkbox.Options{Label: browserLabel("switchSimulateUnknown")})
 				}
 			})
 		},

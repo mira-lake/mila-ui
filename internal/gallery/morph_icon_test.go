@@ -193,7 +193,7 @@ func TestMorphIconUsageSourceReducedToggleAndCache(t *testing.T) {
 	if strings.Contains(normal, "reduceMotion") {
 		t.Fatalf("MorphIcon-01 snippet still references undefined reduceMotion identifier:\n%s", normal)
 	}
-	if !strings.Contains(normal, "ReduceMotion: false") || !strings.Contains(normal, "theme.WithReducedMotion(ui.NewSignal(false), func() {") || !strings.Contains(normal, "button.Style{Variant: button.Primary, Size: button.Medium}") {
+	if !strings.Contains(normal, "theme.WithReducedMotion(ui.NewSignal(false), func() {") || !strings.Contains(normal, "button.Style{Variant: button.Primary, Size: button.Medium}") {
 		t.Fatalf("MorphIcon-01 default snippet missing literal reduced-motion settings:\n%s", normal)
 	}
 	if allocs := testing.AllocsPerRun(50, func() { _ = d.source() }); allocs != 0 {
@@ -202,7 +202,7 @@ func TestMorphIconUsageSourceReducedToggleAndCache(t *testing.T) {
 
 	d.Reduced.Set(true)
 	reduced := d.source()
-	if reduced == normal || !strings.Contains(reduced, "ReduceMotion: true") || !strings.Contains(reduced, "theme.WithReducedMotion(ui.NewSignal(true), func() {") || !strings.Contains(reduced, "button.Style{Variant: button.Primary, Size: button.Medium}") {
+	if reduced == normal || !strings.Contains(reduced, "theme.WithReducedMotion(ui.NewSignal(true), func() {") || !strings.Contains(reduced, "button.Style{Variant: button.Primary, Size: button.Medium}") {
 		t.Fatalf("MorphIcon-01 snippet did not invalidate on Reduced toggle:\n%s", reduced)
 	}
 }

@@ -148,7 +148,7 @@ slot.Children(func() {
 }
 
 func threadInfoWideSetting(wide *ui.Signal[bool]) {
-	checkbox.Checkbox(wide, checkbox.Options{LabelFunc: threadInfoLabel("WidePanel")})
+	checkbox.Checkbox(wide, checkbox.Options{Label: threadInfoLabel("WidePanel")})
 }
 
 func threadInfoFeedback(key string, value func() string) func() {

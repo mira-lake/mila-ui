@@ -16,17 +16,92 @@ import (
 
 // compactBadge places a small decorative badge on a known surface. Inline
 // badge slots have no cutout; overlays keep any explicit host cutout.
-func compactBadge(bo badge.Options, disabled, reduced bool, cutout *s.Color) badge.Options {
+func compactBadge(bo badge.Item, cutout *s.Color) badge.Item {
 	bo.Size = badge.BadgeSmall
 	bo.Decorative = true
-	bo.Disabled = bo.Disabled || disabled
-	bo.ReduceMotion = bo.ReduceMotion || reduced
 	if cutout == nil {
 		bo.NoCutout = true
 	} else if bo.CutoutColor.A == 0 && !bo.NoCutout {
 		bo.CutoutColor = *cutout
 	}
 	return bo
+}
+
+type toolbarBadgeStaticKey struct {
+	max        int
+	showZero   bool
+	subtle     bool
+	dot        bool
+	size       badge.Size
+	anchor     badge.BadgeAnchor
+	overlap    badge.BadgeOverlap
+	offset     [2]float32
+	noCutout   bool
+	decorative bool
+}
+
+func toolbarBadgeStaticKeyOf(v badge.Item) toolbarBadgeStaticKey {
+	return toolbarBadgeStaticKey{
+		max:        v.Max,
+		showZero:   v.ShowZero,
+		subtle:     v.Subtle,
+		dot:        v.Dot,
+		size:       v.Size,
+		anchor:     v.Anchor,
+		overlap:    v.Overlap,
+		offset:     v.Offset,
+		noCutout:   v.NoCutout,
+		decorative: v.Decorative,
+	}
+}
+
+func toolbarBadgeOptionsFrom(k toolbarBadgeStaticKey, read func() badge.Item) badge.Options {
+	return badge.Options{
+		Max:         k.max,
+		ShowZero:    k.showZero,
+		Text:        func() string { return read().Text },
+		Icon:        func() *ui.SVG { return read().Icon },
+		Subtle:      k.subtle,
+		Dot:         k.dot,
+		Presence:    func() badge.BadgePresence { return read().Presence },
+		Invisible:   func() bool { return read().Invisible },
+		Tone:        func() badge.Tone { return read().Tone },
+		Color:       func() s.Color { return read().Color },
+		Size:        k.size,
+		Anchor:      k.anchor,
+		Overlap:     k.overlap,
+		Offset:      k.offset,
+		CutoutColor: func() s.Color { return read().CutoutColor },
+		NoCutout:    k.noCutout,
+		Label:       func() string { return read().Label },
+		Decorative:  k.decorative,
+	}
+}
+
+func mountToolbarBadge(read func() badge.Item, readDisabled func() bool, reduced ui.Reader[bool]) {
+	mount := func() {
+		mount.KeyedAny(func() any { return toolbarBadgeStaticKeyOf(read()) }, func(v any) {
+			badge.Count(func() int { return read().Count }, toolbarBadgeOptionsFrom(v.(toolbarBadgeStaticKey), read)).Disabled(readDisabled)
+		})
+	}
+	if !readers.IsNil(reduced) {
+		theme.WithReducedMotion(reduced, mount).Style(s.NoShrink(true))
+		return
+	}
+	mount()
+}
+
+func mountToolbarBadgeBox(read func() badge.Item, readDisabled func() bool, reduced ui.Reader[bool], target func()) {
+	mount := func() {
+		mount.KeyedAny(func() any { return toolbarBadgeStaticKeyOf(read()) }, func(v any) {
+			badge.BadgeBox(func() int { return read().Count }, toolbarBadgeOptionsFrom(v.(toolbarBadgeStaticKey), read), target).Disabled(readDisabled)
+		})
+	}
+	if !readers.IsNil(reduced) {
+		theme.WithReducedMotion(reduced, mount).Style(s.NoShrink(true))
+		return
+	}
+	mount()
 }
 
 func invokeItemCallbacks(id string, onClick func(), onAction func(string)) {
@@ -38,11 +113,11 @@ func invokeItemCallbacks(id string, onClick func(), onAction func(string)) {
 	}
 }
 
-func formatToolbarBadgeSummary(c *ui.Context, bo badge.Options) string {
+func formatToolbarBadgeSummary(c *ui.Context, bo badge.Item) string {
 	return toolbarcore.FormatBadgeSummary(badge.AccessibleSummaryIn(c, bo), badge.BadgeDisplayText(bo), bo.Label)
 }
 
-func accessibleDescription(c *ui.Context, description string, iconBadge, trailingBadge *badge.Options, filterValue string, avatar *badge.PresenceAvatarOptions) string {
+func accessibleDescription(c *ui.Context, description string, iconBadge, trailingBadge *badge.Item, filterValue string, avatar *badge.AvatarItem) string {
 	var presenceStatus, iconSummary, trailingSummary string
 	var trailingHasLabel bool
 	if avatar != nil && !avatar.Invisible && avatar.Presence != badge.PresenceNone {
@@ -201,15 +276,15 @@ func renderInlineItemBody(
 				renderGlyph()
 				return
 			}
-			badge.BadgeBox(func() badge.Options {
+			mountToolbarBadgeBox(func() badge.Item {
 				it := readItem()
 				corner, _, _ := resolveItemBadges(it, itemMeta(it).ClassifyBadges())
 				if corner == nil {
-					return badge.Options{Invisible: true}
+					return badge.Item{Invisible: true}
 				}
 				co := cutout.Get()
-				return compactBadge(*corner, readDisabled(), reduced.Get(), &co)
-			}, renderGlyph)
+				return compactBadge(*corner, &co)
+			}, readDisabled, reduced, renderGlyph)
 		})
 
 		ui.Show(func() bool {
@@ -225,14 +300,14 @@ func renderInlineItemBody(
 			_, fb, _ := resolveItemBadges(it, itemMeta(it).ClassifyBadges())
 			return fb != nil
 		}, func() {
-			badge.Badge(func() badge.Options {
+			mountToolbarBadge(func() badge.Item {
 				it := readItem()
 				_, fb, _ := resolveItemBadges(it, itemMeta(it).ClassifyBadges())
 				if fb == nil {
-					return badge.Options{Invisible: true}
+					return badge.Item{Invisible: true}
 				}
-				return compactBadge(*fb, readDisabled(), reduced.Get(), nil)
-			})
+				return compactBadge(*fb, nil)
+			}, readDisabled, reduced)
 		})
 		ui.Show(hasFilterVal, func() {
 			filterCounter(filterValMemo.Get, readDisabled, tokens)
@@ -245,14 +320,14 @@ func renderInlineItemBody(
 			_, _, tr := resolveItemBadges(it, itemMeta(it).ClassifyBadges())
 			return tr != nil
 		}, func() {
-			badge.Badge(func() badge.Options {
+			mountToolbarBadge(func() badge.Item {
 				it := readItem()
 				_, _, tr := resolveItemBadges(it, itemMeta(it).ClassifyBadges())
 				if tr == nil {
-					return badge.Options{Invisible: true}
+					return badge.Item{Invisible: true}
 				}
-				return compactBadge(*tr, readDisabled(), reduced.Get(), nil)
-			})
+				return compactBadge(*tr, nil)
+			}, readDisabled, reduced)
 		})
 		ui.Show(func() bool { return itemMeta(readItem()).HasSubmenu() }, func() {
 			ui.Icon(icons.ChevronDown()).Style(

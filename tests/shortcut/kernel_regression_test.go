@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 )
 
@@ -72,11 +73,11 @@ func TestLateDisabledRecorderAndConflictBannerBlockActions(t *testing.T) {
 
 		h := testkit.New(t, func() {
 			shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-				Label: "Palette", Platform: shortcut.PlatformStandard,
-				Clearable: true, HasReset: true, ResetValue: reset, ReduceMotion: true,
+				Label: prop.Str("Palette"), Platform: shortcut.PlatformStandard,
+				Clearable: true, HasReset: prop.True, ResetValue: func() shortcut.Chord { return reset },
 				OnChange: func(shortcut.ChangeDetail) { changes++ },
 			}).Disabled(lateDisable)
-		}, testkit.WithSize(480, 160))
+		}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		clearBtn := h.MustAccessByRole(ui.RoleButton, "Clear shortcut")
@@ -100,15 +101,15 @@ func TestLateDisabledRecorderAndConflictBannerBlockActions(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(600)).Children(func() {
 				opts := shortcut.RecorderOptions{
-					BindingID: "open", Label: "Open", Platform: shortcut.PlatformStandard,
-					HideConflictBanner: true, ReduceMotion: true,
-					Bindings: []shortcut.Binding{{ID: "print", Label: "Print", Chord: candidate}},
-					OnChange: func(shortcut.ChangeDetail) { changes++ },
+					BindingID: prop.Str("open"), Label: prop.Str("Open"), Platform: shortcut.PlatformStandard,
+					HideConflictBanner: true,
+					Bindings:           func() []shortcut.Binding { return []shortcut.Binding{{ID: "print", Label: "Print", Chord: candidate}} },
+					OnChange:           func(shortcut.ChangeDetail) { changes++ },
 				}
 				shortcut.Recorder(bound, &state, opts).Key("rec")
 				shortcut.ConflictBanner(bound, &state, opts).Key("banner").Disabled(lateDisableBanner)
 			})
-		}, testkit.WithSize(640, 260))
+		}, testkit.WithSize(640, 260), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 		t.Cleanup(state.Close)
 

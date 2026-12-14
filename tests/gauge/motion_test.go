@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/gauge"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestGaugeThresholdBoundariesUseOriginalUnits(t *testing.T) {
@@ -22,13 +23,11 @@ func TestGaugeThresholdBoundariesUseOriginalUnits(t *testing.T) {
 		want  string
 	}{{69.999, "Normal"}, {70, "High"}, {89.99, "High"}, {90, "Critical"}} {
 		h := testkit.New(t, func() {
-			gauge.Gauge(gauge.Options{
-				Value:        tc.value,
-				Label:        "Reading",
-				Thresholds:   thresholds,
-				ReduceMotion: true,
+			gauge.Gauge(tc.value, gauge.Options{
+				Label:      prop.Str("Reading"),
+				Thresholds: constThresholds(thresholds),
 			})
-		}, testkit.WithSize(240, 240))
+		}, testkit.WithSize(240, 240), testkit.WithReduceMotion(true))
 		fact := h.MustAccessByRole(ui.RoleMeter, "Reading")
 		label := fact.Value[strings.LastIndex(fact.Value, " · ")+len(" · "):]
 		if label != tc.want {

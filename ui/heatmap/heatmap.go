@@ -913,24 +913,30 @@ func renderHeatmapHeader(ctrl *heatmapController) {
 				if format == nil {
 					format = func(value float64) string { return fmt.Sprintf("%g", value) }
 				}
-				motion.NumericText(
-					func() string { return format(ctrl.currentSnapshot().summary.Total) },
-					func() float64 { return ctrl.currentSnapshot().summary.Total },
-					motion.NumericOptions{
-						Animation:            &ui.Animation{Duration: 350 * time.Millisecond},
-						InheritFontFeatures:  true,
-						AnimateFormatChanges: true,
-						ReduceMotionFunc:     ctrl.isNumericReduced,
-					},
-				).Style(s.Dynamic(func() s.Attr {
-					tok := ctrl.tokens.Get()
-					return s.Of(
-						s.NoWrap(true),
-						s.FontSize(tok.Typography.Section),
-						s.FontWeight(s.Semibold),
-						s.TextColor(tok.Text.Primary),
-					)
-				}))
+				mountTotal := func() {
+					motion.NumericText(
+						func() string { return format(ctrl.currentSnapshot().summary.Total) },
+						func() float64 { return ctrl.currentSnapshot().summary.Total },
+						motion.NumericOptions{
+							Animation:            &ui.Animation{Duration: 350 * time.Millisecond},
+							InheritFontFeatures:  true,
+							AnimateFormatChanges: true,
+						},
+					).Style(s.Dynamic(func() s.Attr {
+						tok := ctrl.tokens.Get()
+						return s.Of(
+							s.NoWrap(true),
+							s.FontSize(tok.Typography.Section),
+							s.FontWeight(s.Semibold),
+							s.TextColor(tok.Text.Primary),
+						)
+					}))
+				}
+				if ctrl.o.ReduceMotion || ctrl.o.ReduceMotionFunc != nil {
+					theme.WithReducedMotion(ctrl.reduced, mountTotal)
+				} else {
+					mountTotal()
+				}
 			})
 
 			var unitText ui.Element

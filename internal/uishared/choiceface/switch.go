@@ -90,6 +90,35 @@ type switchPaintSnap struct {
 	rtl      bool
 }
 
+type switchInkReader struct {
+	colors ui.Reader[*SwitchColors]
+	thumb  bool
+}
+
+// Get subscribes to the switch color snapshot and returns the selected ink color.
+func (r switchInkReader) Get() s.Color {
+	cols := r.colors.Get()
+	if cols == nil {
+		return s.Color{}
+	}
+	if r.thumb {
+		return cols.ThumbContentInk
+	}
+	return cols.ContentInk
+}
+
+// Peek returns the latest switch ink color without subscribing.
+func (r switchInkReader) Peek() s.Color {
+	cols := r.colors.Peek()
+	if cols == nil {
+		return s.Color{}
+	}
+	if r.thumb {
+		return cols.ThumbContentInk
+	}
+	return cols.ContentInk
+}
+
 // SwitchTrack renders a shared pill switch track and thumb with underdamped spring
 // travel, press swell, directional pill stretch and live drag tracking. Callers keep
 // ownership of native input, focus and accessibility on owner. All spring travel,
@@ -274,8 +303,7 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 		})
 
 		if o.TrackContent != nil {
-			contentInk := readers.Memo(func() s.Color { return colorsMemo.Get().ContentInk })
-			o.TrackContent(contentInk)
+			o.TrackContent(switchInkReader{colors: colorsMemo})
 		}
 
 		thumbFace = ui.Box().
@@ -289,7 +317,7 @@ func SwitchTrack(owner ui.Element, o SwitchTrackOptions) ui.Element {
 		})
 
 		if o.ThumbContent != nil {
-			thumbInk := readers.Memo(func() s.Color { return colorsMemo.Get().ThumbContentInk })
+			thumbInk := switchInkReader{colors: colorsMemo, thumb: true}
 			ui.Box().
 				Style(
 					s.Position(s.Absolute),

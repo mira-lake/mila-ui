@@ -13,6 +13,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -168,10 +169,12 @@ func TestNativeWrappingSelectionAndDisplay(t *testing.T) {
 					s.Padding(20),
 				).Children(func() {
 					ui.Show(mountedSig, func() {
-						textdiff.View(cmp, textdiff.Options{
-							Description:   "Text comparison",
-							DisplayReader: displaySig,
-						}).Key("diff")
+						ui.DynamicOn(displaySig.Get, func(mode textdiff.Display) {
+							textdiff.View(cmp, textdiff.Options{
+								Description: prop.Str("Text comparison"),
+								Display:     mode,
+							}).Key("diff")
+						})
 					})
 				})
 			}, testkit.WithSize(680, 480), testkit.WithMode(initialMode))
@@ -267,10 +270,12 @@ func TestViewInvalidTypographyUsesDefaults(t *testing.T) {
 	}
 	sizeSig := ui.NewSignal(float32(0))
 	h := testkit.New(t, func() {
-		textdiff.View(cmp, textdiff.Options{
-			FontSizeReader:   sizeSig,
-			LineHeightReader: sizeSig,
-		}).Label("Prose comparison")
+		ui.DynamicOn(sizeSig.Get, func(sz float32) {
+			textdiff.View(cmp, textdiff.Options{
+				FontSize:   sz,
+				LineHeight: sz,
+			}).Label("Prose comparison")
+		})
 	}, testkit.WithSize(340, 140), testkit.WithMode(theme.AppearanceLight))
 
 	baseline := h.MustFind("Prose comparison")
@@ -281,6 +286,49 @@ func TestViewInvalidTypographyUsesDefaults(t *testing.T) {
 		if got != baseline {
 			t.Fatalf("measurement %v produced %+v, default bounds %+v", sz, got, baseline)
 		}
+	}
+}
+
+func TestViewReactiveComparisonAndCompactTypography(t *testing.T) {
+	cmpA, err := textdiff.Compare("old alpha", "new alpha", textdiff.Words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmpB, err := textdiff.Compare("old beta", "new beta", textdiff.Words)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmpSig := ui.NewSignal(cmpA)
+	descSig := ui.NewSignal("First review")
+
+	var bodyEl, compactEl ui.Element
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
+			bodyEl = textdiff.View(cmpSig.Get, textdiff.Options{
+				Description: descSig.Get,
+			})
+			compactEl = textdiff.View(cmpA, textdiff.Options{
+				Compact: true,
+			})
+		})
+	}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight))
+
+	h.MustAccessByRole(ui.RoleDeletion, "old")
+	if info := h.MustAccessNamed("oldnew alpha"); info.Description != "First review" {
+		t.Fatalf("description = %q, want First review", info.Description)
+	}
+	if compactEl.Bounds().H > bodyEl.Bounds().H {
+		t.Fatalf("compact height %.1f exceeded body height %.1f", compactEl.Bounds().H, bodyEl.Bounds().H)
+	}
+
+	cmpSig.Set(cmpB)
+	descSig.Set("Second review")
+	h.Frame()
+	if !h.HasText("oldnew beta") {
+		t.Fatal("reactive comparison getter did not update View in place")
+	}
+	if info := h.MustAccessNamed("oldnew beta"); info.Description != "Second review" {
+		t.Fatalf("updated description = %q, want Second review", info.Description)
 	}
 }
 

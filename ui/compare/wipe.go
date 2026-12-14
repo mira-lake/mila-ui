@@ -1,7 +1,7 @@
 package compare
 
 import (
-	"time"
+	"math"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -9,8 +9,20 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func readPaneValue[V PaneValue](active V) (func() Pane, Pane) {
+	if fn, ok := any(active).(func() Pane); ok {
+		if fn == nil {
+			return func() Pane { return Before }, Before
+		}
+		return fn, readers.UntrackValue(fn)
+	}
+	v := any(active).(Pane)
+	return func() Pane { return v }, v
+}
 
 // Wipe switches between two stationary full-size viewports with a programmatic
 // horizontal curtain-wipe transition and a pure sweep hairline.
@@ -22,33 +34,29 @@ import (
 // the container without blocking input or clobbering root Draw/DrawOver slots,
 // keeping each pane's exposed clipped region interactive mid-sweep; toggling
 // active mid-sweep reverses smoothly from the current position. Initial mounts,
-// hidden windows or routes, disabled ancestors, and ReduceMotion settle
+// hidden windows or routes, disabled ancestors, and reduced motion settle
 // immediately without motion.
 //
 // Both before and after may be nil. Because both viewport layers are absolutely
 // positioned, callers must size the returned root element explicitly with
 // s.Height, s.Size, s.Fill, or s.Grow.
-func Wipe[V PaneSource](active V, o WipeOptions, before, after func()) ui.Element {
-	read, _, initial := readers.LiveSource[Pane](active)
+func Wipe[V PaneValue](active V, o WipeOptions, before, after func()) ui.Element {
+	read, initial := readPaneValue(active)
 	return mountWipe(read, initial, o, before, after)
 }
 
 func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, after func()) ui.Element {
 	c := ui.Current()
-	readDuration := readers.Live(o.Duration, o.DurationFunc)
+	duration := o.Duration
 
 	root := ui.Box().Style(compareRootBase)
-	if o.RadiusFunc != nil {
-		root.Style(s.Radius(func() float32 {
-			return comparecore.SanitizeRadius(o.RadiusFunc())
-		}))
-	} else if r := comparecore.SanitizeRadius(o.Radius); r > 0 {
+	if r := comparecore.SanitizeRadius(o.Radius); r > 0 {
 		root.Style(s.Radius(r))
 	}
 
 	winHidden := c.WindowHidden()
 	inView := root.InView(ui.InViewOptions{})
-	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := motion.Reduced(false)
 	rtl := mount.WatchRTL(c, root)
 
 	var core comparecore.WipeState
@@ -59,7 +67,7 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 		Visible:     !winHidden.Peek(),
 		DisabledNow: false,
 		Reduced:     reduced.Peek() || c.Instant(),
-		Duration:    readers.UntrackValue(readDuration),
+		Duration:    duration,
 		DefaultDur:  theme.DurationRelease,
 	})
 	initShown := core.FinishJump(initPlan.Target)
@@ -91,8 +99,8 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 	}
 
 	var sweepBox ui.Element
-	probe := paintutil.ObserveHost(root)
-	tokReader := probe.Tokens()
+	tokReader := paintutil.ObserveTheme(root)
+	disabled := paintutil.EffectiveDisabled(root)
 
 	reconcile := func() {
 		if !alive {
@@ -104,7 +112,7 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 			Visible:     visible,
 			DisabledNow: false,
 			Reduced:     reduced.Peek() || c.Instant(),
-			Duration:    readers.UntrackValue(readDuration),
+			Duration:    duration,
 			DefaultDur:  theme.DurationRelease,
 		})
 		switch plan.Action {
@@ -153,7 +161,7 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 	}
 
 	root.Children(func() {
-		renderDualViewport(readShown, rtl, nil, false, before, after)
+		renderDualViewport(readShown, rtl, false, before, after)
 
 		sweepBox = ui.Box().Key("wipe-sweep").
 			Style(paintutil.OverlayStyle).
@@ -166,10 +174,10 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 				if holdingSig.Peek() {
 					shown = holdTargetSig.Peek()
 				}
-				disabled := p.Disabled()
-				core.ObservePaint(shown, disabled, disabled != core.PaintDisabled)
-				core.PaintDisabled = disabled
-				if holdingSig.Peek() || settledSig.Peek() || shown <= 0 || shown >= 1 || p.Disabled() || winHidden.Peek() || !paintutil.VisibleOverlap(r, p.Visible()) {
+				paintDis := p.Disabled()
+				core.ObservePaint(shown, paintDis, paintDis != core.PaintDisabled)
+				core.PaintDisabled = paintDis
+				if holdingSig.Peek() || settledSig.Peek() || shown <= 0 || shown >= 1 || paintDis || winHidden.Peek() || !paintutil.VisibleOverlap(r, p.Visible()) {
 					return
 				}
 				tok := paintutil.PaintTokens(tokReader.Peek(), p.Theme())
@@ -190,23 +198,16 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 	})
 
 	// Repaint sweep hairline on pure animation frames without structural work.
-	type sweepPaintSnap struct {
-		shown   float32
-		settled bool
-		holding bool
-		tok     *theme.Tokens
-		rtl     bool
-	}
 	sweepInit := false
-	readers.WatchSnapshot(func() sweepPaintSnap {
-		return sweepPaintSnap{
-			shown:   wipeAnim.Get(),
-			settled: settledSig.Get(),
-			holding: holdingSig.Get(),
-			tok:     tokReader.Get(),
-			rtl:     rtl.Get(),
-		}
-	}, func(snap, _ sweepPaintSnap) {
+	readers.WatchUint64(func() uint64 {
+		h := fnvOffset64
+		h = mixHash64(h, uint64(math.Float32bits(wipeAnim.Get())))
+		h = mixBool64(h, settledSig.Get())
+		h = mixBool64(h, holdingSig.Get())
+		h = mixHash64(h, paintutil.TokenStamp(tokReader.Get()))
+		h = mixBool64(h, rtl.Get())
+		return h | 1
+	}, func(_, _ uint64) {
 		if !alive {
 			return
 		}
@@ -214,33 +215,24 @@ func mountWipe(readActive func() Pane, initActive Pane, o WipeOptions, before, a
 			sweepInit = true
 			return
 		}
-		if !snap.holding {
-			core.FinishAnimate(snap.shown, lastTarget, snap.settled)
+		if !holdingSig.Peek() {
+			core.FinishAnimate(wipeAnim.Peek(), lastTarget, settledSig.Peek())
 		}
 		if sweepBox.Valid() {
 			sweepBox.Repaint()
 		}
 	})
 
-	type wipeSnap struct {
-		pane     Pane
-		visible  bool
-		probeDis bool
-		reduced  bool
-		duration time.Duration
-		settled  bool
-	}
 	watchInit := false
-	readers.WatchSnapshot(func() wipeSnap {
-		return wipeSnap{
-			pane:     readActive(),
-			visible:  inView.Get() && !winHidden.Get(),
-			probeDis: probe.Get(),
-			reduced:  reduced.Get(),
-			duration: readDuration(),
-			settled:  settledSig.Get(),
-		}
-	}, func(_, _ wipeSnap) {
+	readers.WatchUint64(func() uint64 {
+		h := fnvOffset64
+		h = mixHash64(h, uint64(readActive()))
+		h = mixBool64(h, inView.Get() && !winHidden.Get())
+		h = mixBool64(h, disabled.Get())
+		h = mixBool64(h, reduced.Get())
+		h = mixBool64(h, settledSig.Get())
+		return h | 1
+	}, func(_, _ uint64) {
 		if !watchInit {
 			watchInit = true
 			return

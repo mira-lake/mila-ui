@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/actioncluster"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestClusterDisableCancelsHeldPress(t *testing.T) {
@@ -22,14 +23,14 @@ func TestClusterDisableCancelsHeldPress(t *testing.T) {
 						items[0].Disabled = itemDisabled.Get()
 						return items
 					}, actioncluster.Options{
-						Label: "Open", ReduceMotion: true,
+						Label:    prop.Str("Open"),
 						OnSelect: func(id string) { calls = append(calls, id) },
 					}).Disabled(triggerDisabled)
 					if target == "trigger with listener" {
 						trigger.OnPress(func(down bool) { pressEnded = !down })
 					}
 				})
-			}, testkit.WithSize(480, 360))
+			}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
 			label, disabled := "Open", triggerDisabled
 			if target == "item" {
 				if err := h.Click("Open"); err != nil {
@@ -115,7 +116,7 @@ func TestClusterShortcutRechecksAfterFocus(t *testing.T) {
 						}
 					})
 					actioncluster.Cluster(open, items, actioncluster.Options{
-						Label: "Open", ReduceMotion: true,
+						Label:    prop.Str("Open"),
 						OnSelect: func(id string) { calls = append(calls, id) },
 					}).Disabled(disabled).OnFocus(func(focused bool) {
 						if focused && change != "blur" {
@@ -123,7 +124,7 @@ func TestClusterShortcutRechecksAfterFocus(t *testing.T) {
 						}
 					})
 				})
-			}, testkit.WithSize(480, 360))
+			}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
 			h.Frame()
 			if err := h.Focus("Other"); err != nil {
 				t.Fatal(err)

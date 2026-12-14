@@ -249,8 +249,8 @@ func (s *State) sendButtonDetail() documentDetail {
 				Settings: func() {
 					c := ui.Current()
 					ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: sendButtonCopy(c.Locale(), "ReduceMotion")})
-						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: sendButtonCopy(c.Locale(), "Disabled")})
+						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: func() string { return sendButtonCopy(c.Locale(), "ReduceMotion") }})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return sendButtonCopy(c.Locale(), "Disabled") }})
 					})
 				},
 			},

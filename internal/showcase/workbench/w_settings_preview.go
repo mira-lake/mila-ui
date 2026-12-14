@@ -20,7 +20,7 @@ func (s *State) renderSidebarStageContent(locale string, leftBg style.Color, red
 			ui.Row().Key("stage-topic-left").Style(style.Grow(1), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
 				tag.Tag(topicTitle, tag.Options{
 					Size: tag.TagMicro,
-					Tone: tag.TagBrand,
+					Tone: func() tag.Tone { return tag.TagBrand },
 					Pill: true,
 				}).Key("stage-topic-badge")
 				ui.Show(playing, func() {

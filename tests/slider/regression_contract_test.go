@@ -10,12 +10,13 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func TestSliderDynamicDisabledAndCallerDisabledIndependent(t *testing.T) {
-	disFn := ui.NewSignal(true)
+func TestSliderAncestorAndDirectDisabledIndependent(t *testing.T) {
+	ancestorDis := ui.NewSignal(true)
 	callerDis := ui.NewSignal(true)
 
 	vPrec := ui.NewSignal(40.0)
@@ -31,34 +32,24 @@ func TestSliderDynamicDisabledAndCallerDisabledIndependent(t *testing.T) {
 	}, slices.Equal)
 
 	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(10)).Children(func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(10)).Disabled(ancestorDis).Children(func() {
 			slider.Slider(vPrec, 0, 100, slider.Options{
-				Label:        "DynPrec",
-				DisabledFunc: disFn.Get,
-				ReduceMotion: true,
+				Label: prop.Str("DynPrec"),
 			}).Disabled(callerDis)
 			slider.RangeSlider(lo, hi, 0, 100, slider.Options{
-				Label:        "DynRange",
-				DisabledFunc: disFn.Get,
-				ReduceMotion: true,
+				Label: prop.Str("DynRange"),
 			}).Disabled(callerDis)
 			slider.ElasticSlider(vElast, 0, 100, slider.ElasticSliderOptions{
-				Label:        "DynElastic",
-				DisabledFunc: disFn.Get,
-				ReduceMotion: true,
+				Label: prop.Str("DynElastic"),
 			}).Disabled(callerDis)
 			slider.ReasoningSlider(selR, levels, slider.ReasoningSliderOptions{
-				Label:        "DynReason",
-				DisabledFunc: disFn.Get,
-				ReduceMotion: true,
+				Label: prop.Str("DynReason"),
 			}).Disabled(callerDis)
 			slider.BasicReasoningSlider(selB, levels, slider.BasicReasoningSliderOptions{
-				Label:        "DynBasic",
-				DisabledFunc: disFn.Get,
-				ReduceMotion: true,
+				Label: prop.Str("DynBasic"),
 			}).Disabled(callerDis)
 		})
-	}, testkit.WithSize(380, 420))
+	}, testkit.WithSize(380, 420), testkit.WithReduceMotion(true))
 
 	checkAllDisabled := func(want bool, phase string) {
 		t.Helper()
@@ -82,16 +73,16 @@ func TestSliderDynamicDisabledAndCallerDisabledIndependent(t *testing.T) {
 		clickXY(h, rx, ry)
 	}
 
-	// Both DisabledFunc and caller Disabled are true.
+	// Both ancestor Disabled and caller Disabled are true.
 	checkAllDisabled(true, "both-true")
 
-	// Clear DisabledFunc while caller Disabled remains true: every control MUST stay disabled.
-	disFn.Set(false)
+	// Clear ancestor Disabled while caller Disabled remains true: every control MUST stay disabled.
+	ancestorDis.Set(false)
 	h.Frame()
 	checkAllDisabled(true, "only-caller-true")
 	clickAllRight()
 	if vPrec.Peek() != 40 || lo.Peek() != 20 || hi.Peek() != 80 || vElast.Peek() != 40 || selR.Peek() != "low" || selB.Peek() != "low" {
-		t.Fatalf("caller-disabled controls were edited after DisabledFunc cleared: prec=%g range=[%g,%g] elast=%g r=%q b=%q",
+		t.Fatalf("caller-disabled controls were edited after ancestor Disabled cleared: prec=%g range=[%g,%g] elast=%g r=%q b=%q",
 			vPrec.Peek(), lo.Peek(), hi.Peek(), vElast.Peek(), selR.Peek(), selB.Peek())
 	}
 
@@ -105,10 +96,10 @@ func TestSliderDynamicDisabledAndCallerDisabledIndependent(t *testing.T) {
 			vPrec.Peek(), lo.Peek(), hi.Peek(), vElast.Peek(), selR.Peek(), selB.Peek())
 	}
 
-	// Re-enable DisabledFunc alone: all controls become disabled again.
-	disFn.Set(true)
+	// Re-enable ancestor Disabled alone: all controls become disabled again.
+	ancestorDis.Set(true)
 	h.Frame()
-	checkAllDisabled(true, "only-fn-true")
+	checkAllDisabled(true, "only-ancestor-true")
 }
 
 func TestSliderZeroFrameAncestorDisableBlocksDragAndLabels(t *testing.T) {
@@ -134,33 +125,28 @@ func TestSliderZeroFrameAncestorDisableBlocksDragAndLabels(t *testing.T) {
 				ancestor = ui.Column().Style(s.Width(s.Fill), s.Gap(10))
 				ancestor.Children(func() {
 					slider.Slider(vPrec, 0, 100, slider.Options{
-						Label:        "ZF-Prec",
-						ReduceMotion: true,
-						OnChange:     func() { precCh++ },
+						Label:    prop.Str("ZF-Prec"),
+						OnChange: func() { precCh++ },
 					}).KeepFocus()
 					slider.RangeSlider(lo, hi, 0, 100, slider.Options{
-						Label:        "ZF-Range",
-						ReduceMotion: true,
-						OnChange:     func() { rangeCh++ },
+						Label:    prop.Str("ZF-Range"),
+						OnChange: func() { rangeCh++ },
 					}).KeepFocus()
 					slider.ElasticSlider(vElast, 0, 100, slider.ElasticSliderOptions{
-						Label:        "ZF-Elastic",
-						ReduceMotion: true,
-						OnCommit:     func() { elastCommits++ },
+						Label:    prop.Str("ZF-Elastic"),
+						OnCommit: func() { elastCommits++ },
 					}).KeepFocus()
 					slider.ReasoningSlider(selR, levels, slider.ReasoningSliderOptions{
-						Label:        "ZF-Reason",
-						ReduceMotion: true,
-						OnChange:     func(string) { reasonCh++ },
+						Label:    prop.Str("ZF-Reason"),
+						OnChange: func(string) { reasonCh++ },
 					}).KeepFocus()
 					slider.BasicReasoningSlider(selB, levels, slider.BasicReasoningSliderOptions{
-						Label:        "ZF-Basic",
-						ReduceMotion: true,
-						OnChange:     func(string) { basicCh++ },
+						Label:    prop.Str("ZF-Basic"),
+						OnChange: func(string) { basicCh++ },
 					}).KeepFocus()
 				})
 			})
-		}, testkit.WithSize(400, 440))
+		}, testkit.WithSize(400, 440), testkit.WithReduceMotion(true))
 
 		// Keep focus on an external button outside ancestor so disabling ancestor
 		// does not deliver OnFocus(false) to any slider.
@@ -308,19 +294,17 @@ func TestSliderZeroFrameAncestorDisableBlocksDragAndLabels(t *testing.T) {
 					ancestor.Children(func() {
 						if kind == "basic" {
 							slider.BasicReasoningSlider(sel, levels, slider.BasicReasoningSliderOptions{
-								Label:        "Effort",
-								ReduceMotion: true,
-								OnChange:     func(string) { changes++ },
+								Label:    prop.Str("Effort"),
+								OnChange: func(string) { changes++ },
 							})
 						} else {
 							slider.ReasoningSlider(sel, levels, slider.ReasoningSliderOptions{
-								Label:        "Effort",
-								ReduceMotion: true,
-								OnChange:     func(string) { changes++ },
+								Label:    prop.Str("Effort"),
+								OnChange: func(string) { changes++ },
 							})
 						}
 					})
-				}, testkit.WithSize(400, 140))
+				}, testkit.WithSize(400, 140), testkit.WithReduceMotion(true))
 
 				highBtn := sliderAccess(t, h, ui.RoleButton, "HighStop")
 				pt := ui.Point{X: highBtn.Bounds.X + highBtn.Bounds.W/2, Y: highBtn.Bounds.Y + highBtn.Bounds.H/2}
@@ -336,33 +320,40 @@ func TestSliderZeroFrameAncestorDisableBlocksDragAndLabels(t *testing.T) {
 	})
 }
 
-func TestSliderDynamicNilSourceIsolatesFromStaticOwner(t *testing.T) {
+func TestSliderRemountNilSourceIsolatesFromPreviousOwner(t *testing.T) {
 	t.Run("precision-and-elastic", func(t *testing.T) {
 		pA := ui.NewSignal(30.0)
-		pSrc := ui.NewSignal[*ui.Signal[float64]](pA)
+		pBound := ui.NewSignal(true)
 		eA := ui.NewSignal(30.0)
-		eSrc := ui.NewSignal[*ui.Signal[float64]](eA)
+		eBound := ui.NewSignal(true)
 		eCommits, eCancels := 0, 0
 
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(56, 24), s.Gap(24)).Children(func() {
-				// Pass static pA alongside ValueFunc to verify nil never falls back to static pA.
-				slider.Slider(pA, 0, 100, slider.Options{
-					Label:        "NilPrec",
-					ValueFunc:    pSrc.Get,
-					ReduceMotion: true,
+				ui.DynamicOn(pBound.Get, func(bound bool) {
+					var sig *ui.Signal[float64]
+					if bound {
+						sig = pA
+					}
+					slider.Slider(sig, 0, 100, slider.Options{
+						Label: prop.Str("NilPrec"),
+					})
 				})
-				slider.ElasticSlider(eA, 0, 100, slider.ElasticSliderOptions{
-					Label:        "NilElastic",
-					ValueFunc:    eSrc.Get,
-					ReduceMotion: true,
-					OnCommit:     func() { eCommits++ },
-					OnCancel:     func() { eCancels++ },
+				ui.DynamicOn(eBound.Get, func(bound bool) {
+					var sig *ui.Signal[float64]
+					if bound {
+						sig = eA
+					}
+					slider.ElasticSlider(sig, 0, 100, slider.ElasticSliderOptions{
+						Label:    prop.Str("NilElastic"),
+						OnCommit: func() { eCommits++ },
+						OnCancel: func() { eCancels++ },
+					})
 				})
 			})
-		}, testkit.WithSize(380, 260))
+		}, testkit.WithSize(380, 260), testkit.WithReduceMotion(true))
 
-		// Precision Slider: drag while bound to pA -> bubble opens -> swap to nil.
+		// Precision Slider: drag while bound to pA -> bubble opens -> remount with nil.
 		pa := sliderAccess(t, h, ui.RoleSlider, "NilPrec")
 		px1, py := sliderPoint(pa, 0.4)
 		px2, _ := sliderPoint(pa, 0.85)
@@ -373,10 +364,10 @@ func TestSliderDynamicNilSourceIsolatesFromStaticOwner(t *testing.T) {
 		}
 		heldPA := pA.Peek()
 
-		pSrc.Set(nil)
+		pBound.Set(false)
 		h.Frame()
 		if h.HasText(fmt.Sprintf("%.0f", heldPA)) {
-			t.Fatalf("precision bubble remained visible after A -> nil swap")
+			t.Fatalf("precision bubble remained visible after A -> nil remount")
 		}
 		// Continuing drag and keyboard stepping during nil must NOT mutate pA.
 		moveXY(h, px2, py)
@@ -385,28 +376,26 @@ func TestSliderDynamicNilSourceIsolatesFromStaticOwner(t *testing.T) {
 		h.Key(0, ui.KeyRight)
 		h.Frame()
 		if pA.Peek() != heldPA {
-			t.Fatalf("pA mutated during ValueFunc==nil: got %g, want %g", pA.Peek(), heldPA)
+			t.Fatalf("pA mutated during nil remount: got %g, want %g", pA.Peek(), heldPA)
 		}
-		// Swap nil -> pA: requires a fresh gesture; stray release does not mutate pA.
-		pSrc.Set(pA)
+		pBound.Set(true)
 		h.Frame()
 		if pA.Peek() != heldPA {
-			t.Fatalf("pA changed unexpectedly on nil -> A rebind: got %g, want %g", pA.Peek(), heldPA)
+			t.Fatalf("pA changed unexpectedly on nil -> A remount: got %g, want %g", pA.Peek(), heldPA)
 		}
 		clickXY(h, px2, py)
 		if pA.Peek() <= heldPA {
 			t.Fatalf("precision slider did not respond to fresh gesture after nil -> A: got %g (was %g)", pA.Peek(), heldPA)
 		}
 
-		// ElasticSlider: start drag on eA -> swap to nil -> preview rolls back on eA,
-		// edits during nil do not mutate eA, nil -> eA requires fresh gesture.
+		// ElasticSlider: start drag on eA -> remount with nil -> preview rolls back on eA.
 		ea := sliderAccess(t, h, ui.RoleSlider, "NilElastic")
 		ey := ea.Bounds.Y + ea.Bounds.H/2
 		pressXY(h, ea.Bounds.X+ea.Bounds.W*0.75, ey)
 		if eA.Peek() <= 50 {
 			t.Fatalf("expected elastic preview on eA, got %g", eA.Peek())
 		}
-		eSrc.Set(nil)
+		eBound.Set(false)
 		h.Frame()
 		if eA.Peek() != 30 || eCancels != 1 || eCommits != 0 {
 			t.Fatalf("elastic A -> nil did not cleanly roll back eA: eA=%g cancels=%d commits=%d, want 30/1/0", eA.Peek(), eCancels, eCommits)
@@ -415,9 +404,9 @@ func TestSliderDynamicNilSourceIsolatesFromStaticOwner(t *testing.T) {
 		releaseXY(h, ea.Bounds.X+ea.Bounds.W*0.9, ey)
 		clickXY(h, ea.Bounds.X+ea.Bounds.W*0.9, ey)
 		if eA.Peek() != 30 {
-			t.Fatalf("eA mutated while ValueFunc==nil: got %g, want 30", eA.Peek())
+			t.Fatalf("eA mutated while nil: got %g, want 30", eA.Peek())
 		}
-		eSrc.Set(eA)
+		eBound.Set(true)
 		h.Frame()
 		clickXY(h, ea.Bounds.X+ea.Bounds.W*0.8, ey)
 		if eA.Peek() <= 60 {
@@ -428,16 +417,15 @@ func TestSliderDynamicNilSourceIsolatesFromStaticOwner(t *testing.T) {
 	t.Run("range-sliderinput-and-reasoning", func(t *testing.T) {
 		loA := ui.NewSignal(20.0)
 		hiA := ui.NewSignal(80.0)
-		loSrc := ui.NewSignal[*ui.Signal[float64]](loA)
-		hiSrc := ui.NewSignal[*ui.Signal[float64]](hiA)
+		rangeBound := ui.NewSignal(true)
 
 		siA := ui.NewSignal(40.0)
-		siSrc := ui.NewSignal[*ui.Signal[float64]](siA)
+		siBound := ui.NewSignal(true)
 
 		rA := ui.NewSignal("low")
-		rSrc := ui.NewSignal[*ui.Signal[string]](rA)
+		rBound := ui.NewSignal(true)
 		bA := ui.NewSignal("low")
-		bSrc := ui.NewSignal[*ui.Signal[string]](bA)
+		bBound := ui.NewSignal(true)
 		levels := []slider.ReasoningLevel{
 			{ID: "low", Label: "Low"},
 			{ID: "mid", Label: "Mid"},
@@ -446,41 +434,54 @@ func TestSliderDynamicNilSourceIsolatesFromStaticOwner(t *testing.T) {
 
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
-				slider.RangeSlider(loA, hiA, 0, 100, slider.Options{
-					Label:        "NilRange",
-					LowFunc:      loSrc.Get,
-					HighFunc:     hiSrc.Get,
-					ReduceMotion: true,
+				ui.DynamicOn(rangeBound.Get, func(bound bool) {
+					var lo, hi *ui.Signal[float64]
+					if bound {
+						lo, hi = loA, hiA
+					}
+					slider.RangeSlider(lo, hi, 0, 100, slider.Options{
+						Label: prop.Str("NilRange"),
+					})
 				})
-				slider.SliderInput(siA, 0, 100, slider.SliderInputOptions{
-					Options: slider.Options{
-						Label:        "NilSI",
-						ValueFunc:    siSrc.Get,
-						ReduceMotion: true,
-					},
-					InputLabel: "NilSIBox",
+				ui.DynamicOn(siBound.Get, func(bound bool) {
+					var sig *ui.Signal[float64]
+					if bound {
+						sig = siA
+					}
+					slider.SliderInput(sig, 0, 100, slider.SliderInputOptions{
+						Options: slider.Options{
+							Label: prop.Str("NilSI"),
+						},
+						InputLabel: prop.Str("NilSIBox"),
+					})
 				})
-				slider.ReasoningSlider(rA, levels, slider.ReasoningSliderOptions{
-					Label:        "NilReason",
-					SelectedFunc: rSrc.Get,
-					ReduceMotion: true,
+				ui.DynamicOn(rBound.Get, func(bound bool) {
+					var sig *ui.Signal[string]
+					if bound {
+						sig = rA
+					}
+					slider.ReasoningSlider(sig, levels, slider.ReasoningSliderOptions{
+						Label: prop.Str("NilReason"),
+					})
 				})
-				slider.BasicReasoningSlider(bA, levels, slider.BasicReasoningSliderOptions{
-					Label:        "NilBasic",
-					SelectedFunc: bSrc.Get,
-					ReduceMotion: true,
+				ui.DynamicOn(bBound.Get, func(bound bool) {
+					var sig *ui.Signal[string]
+					if bound {
+						sig = bA
+					}
+					slider.BasicReasoningSlider(sig, levels, slider.BasicReasoningSliderOptions{
+						Label: prop.Str("NilBasic"),
+					})
 				})
 			})
-		}, testkit.WithSize(400, 380))
+		}, testkit.WithSize(400, 380), testkit.WithReduceMotion(true))
 
-		// Drag Range, SliderInput, Reasoning, Basic -> switch all to nil -> attempt edits -> A untouched.
 		rg := sliderAccess(t, h, ui.RoleGroup, "NilRange")
 		rx1, ry := sliderPoint(rg, 0.3)
 		rx2, _ := sliderPoint(rg, 0.7)
 		pressXY(h, rx1, ry)
 		heldLo, heldHi := loA.Peek(), hiA.Peek()
-		loSrc.Set(nil)
-		hiSrc.Set(nil)
+		rangeBound.Set(false)
 		h.Frame()
 		moveXY(h, rx2, ry)
 		releaseXY(h, rx2, ry)
@@ -488,25 +489,22 @@ func TestSliderDynamicNilSourceIsolatesFromStaticOwner(t *testing.T) {
 		if loA.Peek() != heldLo || hiA.Peek() != heldHi {
 			t.Fatalf("range A mutated during nil: got [%g,%g], want [%g,%g]", loA.Peek(), hiA.Peek(), heldLo, heldHi)
 		}
-		loSrc.Set(loA)
-		hiSrc.Set(hiA)
+		rangeBound.Set(true)
 		h.Frame()
 		clickXY(h, rx2, ry)
 		if loA.Peek() == heldLo && hiA.Peek() == heldHi {
 			t.Fatal("range failed fresh gesture after nil -> A")
 		}
 
-		// SliderInput A -> nil -> A
 		sia := sliderAccess(t, h, ui.RoleSlider, "NilSI")
 		sx1, sy := sliderPoint(sia, 0.5)
 		sx2, _ := sliderPoint(sia, 0.85)
 		pressXY(h, sx1, sy)
 		heldSI := siA.Peek()
-		siSrc.Set(nil)
+		siBound.Set(false)
 		h.Frame()
 		moveXY(h, sx2, sy)
 		releaseXY(h, sx2, sy)
-		// Edit numeric input during nil: siA must stay untouched.
 		siBox := sliderAccess(t, h, ui.RoleTextField, "NilSIBox")
 		clickXY(h, siBox.Bounds.X+siBox.Bounds.W/2, siBox.Bounds.Y+siBox.Bounds.H/2)
 		h.Key(ui.Ctrl, ui.KeyA)
@@ -514,37 +512,36 @@ func TestSliderDynamicNilSourceIsolatesFromStaticOwner(t *testing.T) {
 		h.Key(0, ui.KeyEnter)
 		h.Frame()
 		if siA.Peek() != heldSI {
-			t.Fatalf("SliderInput A mutated during ValueFunc==nil: got %g, want %g", siA.Peek(), heldSI)
+			t.Fatalf("SliderInput A mutated during nil: got %g, want %g", siA.Peek(), heldSI)
 		}
-		siSrc.Set(siA)
+		siBound.Set(true)
 		h.Frame()
 		clickXY(h, sx2, sy)
 		if siA.Peek() <= heldSI {
 			t.Fatalf("SliderInput failed fresh gesture after nil -> A: got %g (was %g)", siA.Peek(), heldSI)
 		}
 
-		// ReasoningSlider & BasicReasoningSlider A -> nil -> A
 		for _, tc := range []struct {
 			label string
 			sig   *ui.Signal[string]
-			src   *ui.Signal[*ui.Signal[string]]
+			bound *ui.Signal[bool]
 		}{
-			{"NilReason", rA, rSrc},
-			{"NilBasic", bA, bSrc},
+			{"NilReason", rA, rBound},
+			{"NilBasic", bA, bBound},
 		} {
 			a := sliderAccess(t, h, ui.RoleSlider, tc.label)
 			y := a.Bounds.Y + a.Bounds.H/2
 			pressXY(h, a.Bounds.X+a.Bounds.W*0.5, y)
 			held := tc.sig.Peek()
-			tc.src.Set(nil)
+			tc.bound.Set(false)
 			h.Frame()
 			moveXY(h, a.Bounds.X+a.Bounds.W-4, y)
 			releaseXY(h, a.Bounds.X+a.Bounds.W-4, y)
 			clickXY(h, a.Bounds.X+a.Bounds.W-4, y)
 			if tc.sig.Peek() != held {
-				t.Fatalf("%s static owner mutated during SelectedFunc==nil: got %q, want %q", tc.label, tc.sig.Peek(), held)
+				t.Fatalf("%s owner mutated during nil: got %q, want %q", tc.label, tc.sig.Peek(), held)
 			}
-			tc.src.Set(tc.sig)
+			tc.bound.Set(true)
 			h.Frame()
 			clickXY(h, a.Bounds.X+a.Bounds.W-4, y)
 			if tc.sig.Peek() != "high" {
@@ -554,134 +551,98 @@ func TestSliderDynamicNilSourceIsolatesFromStaticOwner(t *testing.T) {
 	})
 }
 
-func TestSliderInputNilAndDynamicNilShareSingleOwner(t *testing.T) {
-	for _, dynamicNil := range []bool{false, true} {
-		name := "static-nil"
-		if dynamicNil {
-			name = "dynamic-nil"
-		}
-		t.Run(name, func(t *testing.T) {
-			changes := 0
-			src := ui.NewSignal[*ui.Signal[float64]](nil)
-			opts := slider.SliderInputOptions{
+func TestSliderInputNilSharesSingleOwner(t *testing.T) {
+	changes := 0
+	h := testkit.New(t, func() {
+		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
+			slider.SliderInput(nil, 0, 100, slider.SliderInputOptions{
 				Options: slider.Options{
-					Label:        "SharedTrack",
-					Step:         5,
-					ReduceMotion: true,
-					OnChange:     func() { changes++ },
+					Label:    prop.Str("SharedTrack"),
+					Step:     5,
+					OnChange: func() { changes++ },
 				},
-				InputLabel: "SharedInput",
-			}
-			if dynamicNil {
-				opts.ValueFunc = src.Get
-			}
-			h := testkit.New(t, func() {
-				ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
-					slider.SliderInput(nil, 0, 100, opts)
-				})
-			}, testkit.WithSize(380, 120))
-
-			// 1. Numeric edit updates BOTH formatted text and track accessibility Now.
-			box := sliderAccess(t, h, ui.RoleTextField, "SharedInput")
-			clickXY(h, box.Bounds.X+box.Bounds.W/2, box.Bounds.Y+box.Bounds.H/2)
-			h.Key(ui.Ctrl, ui.KeyA)
-			h.Type("45")
-			h.Key(0, ui.KeyEnter)
-			h.Frame()
-
-			track := sliderAccess(t, h, ui.RoleSlider, "SharedTrack")
-			box = sliderAccess(t, h, ui.RoleTextField, "SharedInput")
-			if track.Now != 45 || box.Value != "45" || changes != 1 {
-				t.Fatalf("after numeric edit: track.Now=%g box.Value=%q changes=%d, want 45/\"45\"/1", track.Now, box.Value, changes)
-			}
-
-			// 2. Dragging slider updates BOTH track Now and numeric input text in lockstep.
-			tx, ty := sliderPoint(track, 0.80)
-			clickXY(h, tx, ty)
-			h.Frame()
-			track = sliderAccess(t, h, ui.RoleSlider, "SharedTrack")
-			box = sliderAccess(t, h, ui.RoleTextField, "SharedInput")
-			wantText := fmt.Sprintf("%.0f", track.Now)
-			if track.Now <= 60 || box.Value != wantText || changes < 2 {
-				t.Fatalf("after slider click: track.Now=%g box.Value=%q (want %q) changes=%d", track.Now, box.Value, wantText, changes)
-			}
+				InputLabel: prop.Str("SharedInput"),
+			})
 		})
+	}, testkit.WithSize(380, 120), testkit.WithReduceMotion(true))
+
+	// 1. Numeric edit updates BOTH formatted text and track accessibility Now.
+	box := sliderAccess(t, h, ui.RoleTextField, "SharedInput")
+	clickXY(h, box.Bounds.X+box.Bounds.W/2, box.Bounds.Y+box.Bounds.H/2)
+	h.Key(ui.Ctrl, ui.KeyA)
+	h.Type("45")
+	h.Key(0, ui.KeyEnter)
+	h.Frame()
+
+	track := sliderAccess(t, h, ui.RoleSlider, "SharedTrack")
+	box = sliderAccess(t, h, ui.RoleTextField, "SharedInput")
+	if track.Now != 45 || box.Value != "45" || changes != 1 {
+		t.Fatalf("after numeric edit: track.Now=%g box.Value=%q changes=%d, want 45/\"45\"/1", track.Now, box.Value, changes)
+	}
+
+	// 2. Dragging slider updates BOTH track Now and numeric input text in lockstep.
+	tx, ty := sliderPoint(track, 0.80)
+	clickXY(h, tx, ty)
+	h.Frame()
+	track = sliderAccess(t, h, ui.RoleSlider, "SharedTrack")
+	box = sliderAccess(t, h, ui.RoleTextField, "SharedInput")
+	wantText := fmt.Sprintf("%.0f", track.Now)
+	if track.Now <= 60 || box.Value != wantText || changes < 2 {
+		t.Fatalf("after slider click: track.Now=%g box.Value=%q (want %q) changes=%d", track.Now, box.Value, wantText, changes)
 	}
 }
 
-func TestElasticSliderCancelCallbackSwapAndWithdrawal(t *testing.T) {
+func TestElasticSliderEscapeCancelAndRemountRollback(t *testing.T) {
 	valA := ui.NewSignal(20.0)
 	valB := ui.NewSignal(40.0)
-	valSrc := ui.NewSignal(valA)
-
-	commits := 0
-	cancelA, cancelB, cancelC, cancelD, cancelE := 0, 0, 0, 0, 0
-	commitFn := ui.NewSignalFunc[func()](func() { commits++ }, nil)
-	cancelFn := ui.NewSignalFunc[func()](func() { cancelA++ }, nil)
+	useB := ui.NewSignal(false)
+	commits, cancelA, cancelB := 0, 0, 0
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
-			slider.ElasticSlider(valA, 0, 100, slider.ElasticSliderOptions{
-				Label:        "CancelSwap",
-				ValueFunc:    valSrc.Get,
-				OnCommitFunc: commitFn.Get,
-				OnCancelFunc: cancelFn.Get,
-				ReduceMotion: true,
+			ui.DynamicOn(useB.Get, func(alt bool) {
+				sig := valA
+				onCancel := func() { cancelA++ }
+				if alt {
+					sig = valB
+					onCancel = func() { cancelB++ }
+				}
+				slider.ElasticSlider(sig, 0, 100, slider.ElasticSliderOptions{
+					Label:    prop.Str("CancelSwap"),
+					OnCommit: func() { commits++ },
+					OnCancel: onCancel,
+				})
 			})
 		})
-	}, testkit.WithSize(360, 120))
+	}, testkit.WithSize(360, 120), testkit.WithReduceMotion(true))
 
 	ea := sliderAccess(t, h, ui.RoleSlider, "CancelSwap")
 	ey := ea.Bounds.Y + ea.Bounds.H/2
 	xRight := ea.Bounds.X + ea.Bounds.W*0.75
 
-	// 1. Fixed owner: swap cancelA -> cancelB mid-drag, then immediately cancel with Escape.
+	// 1. Escape mid-drag rolls back preview and fires cancelA.
 	pressXY(h, xRight, ey)
-	cancelFn.Set(func() { cancelB++ })
 	h.Key(0, ui.KeyEscape)
 	h.Frame()
-	if valA.Peek() != 20 || cancelA != 0 || cancelB != 1 || commits != 0 {
-		t.Fatalf("swap + immediate cancel: val=%g A=%d B=%d commits=%d, want 20/0/1/0", valA.Peek(), cancelA, cancelB, commits)
+	if valA.Peek() != 20 || cancelA != 1 || commits != 0 {
+		t.Fatalf("Escape cancel: val=%g A=%d commits=%d, want 20/1/0", valA.Peek(), cancelA, commits)
 	}
 
-	// 2. Fixed owner: swap cancelB -> cancelC mid-drag, then release normally -> commits, 0 cancels.
+	// 2. Normal release commits without firing cancel.
 	pressXY(h, xRight, ey)
-	cancelFn.Set(func() { cancelC++ })
-	h.Frame()
 	releaseXY(h, xRight, ey)
-	if valA.Peek() <= 60 || commits != 1 || cancelA != 0 || cancelB != 1 || cancelC != 0 {
-		t.Fatalf("swap + normal release: val=%g commits=%d A=%d B=%d C=%d", valA.Peek(), commits, cancelA, cancelB, cancelC)
+	if valA.Peek() <= 60 || commits != 1 || cancelA != 1 {
+		t.Fatalf("normal release: val=%g commits=%d A=%d", valA.Peek(), commits, cancelA)
 	}
 
-	// 3. Withdraw OnCancelFunc to nil mid-drag -> cancel restores start value without calling old closure.
+	// 3. Remounting to valB mid-drag rolls back valA using valA's OnCancel without touching valB.
 	valA.Set(25)
 	h.Frame()
 	pressXY(h, xRight, ey)
-	cancelFn.Set(nil)
-	h.Key(0, ui.KeyEscape)
+	useB.Set(true)
 	h.Frame()
-	if valA.Peek() != 25 || cancelA != 0 || cancelB != 1 || cancelC != 0 || commits != 1 {
-		t.Fatalf("withdraw to nil + cancel: val=%g A=%d B=%d C=%d commits=%d", valA.Peek(), cancelA, cancelB, cancelC, commits)
-	}
-
-	// 4. Reinstall cancelD -> drag -> cancel invokes cancelD only.
-	cancelFn.Set(func() { cancelD++ })
-	h.Frame()
-	pressXY(h, xRight, ey)
-	h.Key(0, ui.KeyEscape)
-	h.Frame()
-	if valA.Peek() != 25 || cancelD != 1 || cancelA != 0 || cancelB != 1 || cancelC != 0 {
-		t.Fatalf("reinstall cancelD + cancel: val=%g A=%d B=%d C=%d D=%d", valA.Peek(), cancelA, cancelB, cancelC, cancelD)
-	}
-
-	// 5. Owner swap valA -> valB paired with cancelD -> cancelE mid-drag:
-	// valA rolls back using valA's stored cancelD, NOT valB's cancelE.
-	pressXY(h, xRight, ey)
-	valSrc.Set(valB)
-	cancelFn.Set(func() { cancelE++ })
-	h.Frame()
-	if valA.Peek() != 25 || valB.Peek() != 40 || cancelD != 2 || cancelE != 0 {
-		t.Fatalf("owner swap with cancel swap: valA=%g valB=%g D=%d E=%d, want 25/40/2/0", valA.Peek(), valB.Peek(), cancelD, cancelE)
+	if valA.Peek() != 25 || valB.Peek() != 40 || cancelA != 2 || cancelB != 0 {
+		t.Fatalf("owner remount mid-drag: valA=%g valB=%g A=%d B=%d, want 25/40/2/0", valA.Peek(), valB.Peek(), cancelA, cancelB)
 	}
 }
 
@@ -703,11 +664,11 @@ func TestReasoningSlidersAmbientRepaintSteadyStateAllocsAndInPlaceNotify(t *test
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(12)).Children(func() {
 				slider.ReasoningSlider(selCapsule, levelsSig, slider.ReasoningSliderOptions{
-					Label: "BigCapsule",
-					Speed: slider.ReasoningSpeedUltrafast,
+					Label: prop.Str("BigCapsule"),
+					Speed: func() slider.ReasoningSpeed { return slider.ReasoningSpeedUltrafast },
 				})
 				slider.BasicReasoningSlider(selBasic, levelsSig, slider.BasicReasoningSliderOptions{
-					Label: "BigBasic",
+					Label: prop.Str("BigBasic"),
 				})
 			})
 		}, testkit.WithSize(420, 180), testkit.WithMode(theme.AppearanceDark))
@@ -756,15 +717,13 @@ func TestReasoningSlidersAmbientRepaintSteadyStateAllocsAndInPlaceNotify(t *test
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
 				slider.ReasoningSlider(selR, levelsSig, slider.ReasoningSliderOptions{
-					Label:        "NotifyReason",
-					ReduceMotion: true,
+					Label: prop.Str("NotifyReason"),
 				})
 				slider.BasicReasoningSlider(selB, levelsSig, slider.BasicReasoningSliderOptions{
-					Label:        "NotifyBasic",
-					ReduceMotion: true,
+					Label: prop.Str("NotifyBasic"),
 				})
 			})
-		}, testkit.WithSize(420, 180))
+		}, testkit.WithSize(420, 180), testkit.WithReduceMotion(true))
 
 		if !h.HasText("InitialMid") {
 			t.Fatal("expected initial label InitialMid before in-place mutation")
@@ -793,13 +752,12 @@ func TestElasticSliderKeepFocusEscapeRespectsTextFocus(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
 				ui.ButtonBase().Label("FocusBtn").Style(s.Width(100), s.Height(28))
 				slider.ElasticSlider(val, 0, 100, slider.ElasticSliderOptions{
-					Label:        "KF-Elastic",
-					ReduceMotion: true,
-					OnCommit:     func() { commits++ },
-					OnCancel:     func() { cancels++ },
+					Label:    prop.Str("KF-Elastic"),
+					OnCommit: func() { commits++ },
+					OnCancel: func() { cancels++ },
 				}).KeepFocus()
 			})
-		}, testkit.WithSize(360, 160))
+		}, testkit.WithSize(360, 160), testkit.WithReduceMotion(true))
 
 		btn := h.MustFind("FocusBtn")
 		clickXY(h, btn.X+btn.W/2, btn.Y+btn.H/2)
@@ -845,13 +803,12 @@ func TestElasticSliderKeepFocusEscapeRespectsTextFocus(t *testing.T) {
 					return false
 				})
 				slider.ElasticSlider(val, 0, 100, slider.ElasticSliderOptions{
-					Label:        "KF-Elastic-Text",
-					ReduceMotion: true,
-					OnCommit:     func() { commits++ },
-					OnCancel:     func() { cancels++ },
+					Label:    prop.Str("KF-Elastic-Text"),
+					OnCommit: func() { commits++ },
+					OnCancel: func() { cancels++ },
 				}).KeepFocus()
 			})
-		}, testkit.WithSize(360, 160))
+		}, testkit.WithSize(360, 160), testkit.WithReduceMotion(true))
 
 		ed := h.MustFind("TextEditor")
 		clickXY(h, ed.X+ed.W/2, ed.Y+ed.H/2)
@@ -915,18 +872,16 @@ func TestReasoningSlidersDynamicSingleStopAccessibilityDisabled(t *testing.T) {
 					var el ui.Element
 					if kind == "basic" {
 						el = slider.BasicReasoningSlider(sel, levelsSig, slider.BasicReasoningSliderOptions{
-							Label:        "DynStop",
-							ReduceMotion: true,
+							Label: prop.Str("DynStop"),
 						})
 					} else {
 						el = slider.ReasoningSlider(sel, levelsSig, slider.ReasoningSliderOptions{
-							Label:        "DynStop",
-							ReduceMotion: true,
+							Label: prop.Str("DynStop"),
 						})
 					}
 					el.Disabled(callerDis)
 				})
-			}, testkit.WithSize(380, 140))
+			}, testkit.WithSize(380, 140), testkit.WithReduceMotion(true))
 
 			assertDisabled := func(want bool, phase string) {
 				t.Helper()
@@ -980,22 +935,23 @@ func TestReasoningSlidersDynamicSingleStopAccessibilityDisabled(t *testing.T) {
 	}
 }
 
-func TestSlidersScaleChangeMidDragRetiresGestureAndBubble(t *testing.T) {
-	type scaleCase struct {
-		name  string
-		apply func(minS, maxS, stepS *ui.Signal[float64])
+func TestSlidersScaleRemountMidDragRetiresGestureAndBubble(t *testing.T) {
+	type scaleSpec struct {
+		minVal, maxVal, step float64
 	}
-	cases := []scaleCase{
-		{"min-change", func(minS, _, _ *ui.Signal[float64]) { minS.Set(10) }},
-		{"max-change", func(_, maxS, _ *ui.Signal[float64]) { maxS.Set(200) }},
-		{"step-change", func(_, _, stepS *ui.Signal[float64]) { stepS.Set(10) }},
+	cases := []struct {
+		name string
+		next scaleSpec
+	}{
+		{"min-change", scaleSpec{10, 100, 1}},
+		{"max-change", scaleSpec{0, 200, 1}},
+		{"step-change", scaleSpec{0, 100, 10}},
 	}
+	baseScale := scaleSpec{0, 100, 1}
 
 	for _, sc := range cases {
 		t.Run(sc.name, func(t *testing.T) {
-			minSig := ui.NewSignal(0.0)
-			maxSig := ui.NewSignal(100.0)
-			stepSig := ui.NewSignal(1.0)
+			scaleSig := ui.NewSignal(baseScale)
 
 			vPrec := ui.NewSignal(40.0)
 			lo := ui.NewSignal(20.0)
@@ -1005,91 +961,79 @@ func TestSlidersScaleChangeMidDragRetiresGestureAndBubble(t *testing.T) {
 
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(56, 24), s.Gap(24)).Children(func() {
-					slider.Slider(vPrec, 0, 100, slider.Options{
-						Label:        "ScalePrec",
-						MinFunc:      minSig.Get,
-						MaxFunc:      maxSig.Get,
-						StepFunc:     stepSig.Get,
-						ReduceMotion: true,
-						OnChange:     func() { precCh++ },
-					})
-					slider.RangeSlider(lo, hi, 0, 100, slider.Options{
-						Label:        "ScaleRange",
-						MinFunc:      minSig.Get,
-						MaxFunc:      maxSig.Get,
-						StepFunc:     stepSig.Get,
-						ReduceMotion: true,
-						OnChange:     func() { rangeCh++ },
-					})
-					slider.ElasticSlider(vElast, 0, 100, slider.ElasticSliderOptions{
-						Label:        "ScaleElastic",
-						MinFunc:      minSig.Get,
-						MaxFunc:      maxSig.Get,
-						StepFunc:     stepSig.Get,
-						ReduceMotion: true,
-						OnCommit:     func() { elastCommits++ },
-						OnCancel:     func() { elastCancels++ },
+					ui.DynamicOn(scaleSig.Get, func(cur scaleSpec) {
+						slider.Slider(vPrec, cur.minVal, cur.maxVal, slider.Options{
+							Label:    prop.Str("ScalePrec"),
+							Step:     cur.step,
+							OnChange: func() { precCh++ },
+						})
+						slider.RangeSlider(lo, hi, cur.minVal, cur.maxVal, slider.Options{
+							Label:    prop.Str("ScaleRange"),
+							Step:     cur.step,
+							OnChange: func() { rangeCh++ },
+						})
+						slider.ElasticSlider(vElast, cur.minVal, cur.maxVal, slider.ElasticSliderOptions{
+							Label:    prop.Str("ScaleElastic"),
+							Step:     cur.step,
+							OnCommit: func() { elastCommits++ },
+							OnCancel: func() { elastCancels++ },
+						})
 					})
 				})
-			}, testkit.WithSize(400, 340))
+			}, testkit.WithSize(400, 340), testkit.WithReduceMotion(true))
 
 			resetScale := func() {
-				minSig.Set(0)
-				maxSig.Set(100)
-				stepSig.Set(1)
+				scaleSig.Set(baseScale)
 				h.Frame()
 			}
 
-			// 1. Precision Slider: press -> bubble open -> change scale -> bubble dismissed,
-			// releasing in place does not mutate value or fire OnChange.
+			// 1. Precision Slider: press -> bubble open -> remount scale -> bubble dismissed.
 			pa := sliderAccess(t, h, ui.RoleSlider, "ScalePrec")
 			px, py := sliderPoint(pa, 0.55)
 			pressXY(h, px, py)
 			h.Frame()
 			bubbleText := fmt.Sprintf("%.0f", vPrec.Peek())
 			if !h.HasText(bubbleText) {
-				t.Fatalf("%s precision: expected drag bubble %q before scale change", sc.name, bubbleText)
+				t.Fatalf("%s precision: expected drag bubble %q before scale remount", sc.name, bubbleText)
 			}
 			heldPrec := vPrec.Peek()
 			heldPrecCh := precCh
-			sc.apply(minSig, maxSig, stepSig)
+			scaleSig.Set(sc.next)
 			h.Frame()
 			if h.HasText(bubbleText) {
-				t.Fatalf("%s precision: bubble %q remained visible after scale change", sc.name, bubbleText)
+				t.Fatalf("%s precision: bubble %q remained visible after scale remount", sc.name, bubbleText)
 			}
 			releaseXY(h, px, py)
 			if vPrec.Peek() != heldPrec || precCh != heldPrecCh {
-				t.Fatalf("%s precision: release in place after scale change mutated host: val=%g (want %g), ch=%d (want %d)",
+				t.Fatalf("%s precision: release after scale remount mutated host: val=%g (want %g), ch=%d (want %d)",
 					sc.name, vPrec.Peek(), heldPrec, precCh, heldPrecCh)
 			}
 			resetScale()
 
-			// 2. RangeSlider: press -> bubble open -> change scale -> bubble dismissed,
-			// releasing in place does not mutate endpoints or fire OnChange.
+			// 2. RangeSlider: press -> bubble open -> remount scale -> bubble dismissed.
 			rg := sliderAccess(t, h, ui.RoleGroup, "ScaleRange")
 			rx, ry := sliderPoint(rg, 0.25)
 			pressXY(h, rx, ry)
 			h.Frame()
 			rangeBubble := fmt.Sprintf("%.0f", lo.Peek())
 			if !h.HasText(rangeBubble) {
-				t.Fatalf("%s range: expected drag bubble %q before scale change", sc.name, rangeBubble)
+				t.Fatalf("%s range: expected drag bubble %q before scale remount", sc.name, rangeBubble)
 			}
 			heldLo, heldHi := lo.Peek(), hi.Peek()
 			heldRangeCh := rangeCh
-			sc.apply(minSig, maxSig, stepSig)
+			scaleSig.Set(sc.next)
 			h.Frame()
 			if h.HasText(rangeBubble) {
-				t.Fatalf("%s range: bubble %q remained visible after scale change", sc.name, rangeBubble)
+				t.Fatalf("%s range: bubble %q remained visible after scale remount", sc.name, rangeBubble)
 			}
 			releaseXY(h, rx, ry)
 			if lo.Peek() != heldLo || hi.Peek() != heldHi || rangeCh != heldRangeCh {
-				t.Fatalf("%s range: release in place after scale change mutated host: [%g,%g] (want [%g,%g]), ch=%d (want %d)",
+				t.Fatalf("%s range: release after scale remount mutated host: [%g,%g] (want [%g,%g]), ch=%d (want %d)",
 					sc.name, lo.Peek(), hi.Peek(), heldLo, heldHi, rangeCh, heldRangeCh)
 			}
 			resetScale()
 
-			// 3. ElasticSlider: press -> preview active -> change scale -> preview rolls back,
-			// releasing in place does NOT commit.
+			// 3. ElasticSlider: press -> preview active -> remount scale -> preview rolls back.
 			ea := sliderAccess(t, h, ui.RoleSlider, "ScaleElastic")
 			ey := ea.Bounds.Y + ea.Bounds.H/2
 			ex := ea.Bounds.X + ea.Bounds.W*0.75
@@ -1097,27 +1041,16 @@ func TestSlidersScaleChangeMidDragRetiresGestureAndBubble(t *testing.T) {
 			if vElast.Peek() <= 55 {
 				t.Fatalf("%s elastic: expected preview near 75, got %g", sc.name, vElast.Peek())
 			}
-			sc.apply(minSig, maxSig, stepSig)
+			scaleSig.Set(sc.next)
 			h.Frame()
 			if vElast.Peek() != 40 || elastCancels != 1 || elastCommits != 0 {
-				t.Fatalf("%s elastic: scale change did not roll back preview: val=%g cancels=%d commits=%d, want 40/1/0",
+				t.Fatalf("%s elastic: scale remount did not roll back preview: val=%g cancels=%d commits=%d, want 40/1/0",
 					sc.name, vElast.Peek(), elastCancels, elastCommits)
 			}
 			releaseXY(h, ex, ey)
 			if vElast.Peek() != 40 || elastCommits != 0 {
-				t.Fatalf("%s elastic: release in place after scale change committed: val=%g commits=%d, want 40/0",
+				t.Fatalf("%s elastic: release after scale remount committed: val=%g commits=%d, want 40/0",
 					sc.name, vElast.Peek(), elastCommits)
-			}
-			resetScale()
-
-			// 4. Zero-frame scale change on ElasticSlider before release also rolls back cleanly.
-			pressXY(h, ex, ey)
-			sc.apply(minSig, maxSig, stepSig)
-			h.Release(ui.Point{X: ex, Y: ey})
-			h.Frame()
-			if vElast.Peek() != 40 || elastCancels != 2 || elastCommits != 0 {
-				t.Fatalf("%s elastic zero-frame scale change: val=%g cancels=%d commits=%d, want 40/2/0",
-					sc.name, vElast.Peek(), elastCancels, elastCommits)
 			}
 		})
 	}

@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 const (
@@ -51,31 +52,24 @@ func shimmerStripStep(bandW float32, accelerated bool) float32 {
 
 // TextShimmerOptions configures a calm highlight sweep across busy status
 // text. Its zero value is safe and renders statically in the theme's muted
-// text color until Active (or ActiveFunc) is true. Set typography and color
-// fields here so layout measurement and painted shimmer match; layout,
-// padding, border, and accessibility modifiers chain on the returned ui.Element.
+// text color until Active returns true. Set typography and color fields here
+// so layout measurement and painted shimmer match; layout, padding, border,
+// and accessibility modifiers chain on the returned ui.Element.
 type TextShimmerOptions struct {
-	// Active enables the traveling highlight sweep when ActiveFunc is nil.
+	// Active enables the traveling highlight sweep while true (nil means false).
 	// When false, text renders statically in BaseColor with zero scheduled frames.
-	Active bool
-	// ActiveFunc optionally supplies a reactive active predicate (for example
-	// sig.Get). When non-nil, it takes precedence over Active.
-	ActiveFunc func() bool
+	Active prop.Bool
 	// Period sets one full sweep cycle duration (defaults to ShimmerPeriodDefault).
 	Period time.Duration
 	// Started optionally anchors the sweep phase clock. When zero, the clock
 	// anchors when Active becomes true on this mounted instance.
 	Started time.Time
-	// BaseColor sets the resting ink (defaults to the active theme's TextMuted).
-	BaseColor s.Color
-	// BaseColorFunc optionally supplies a reactive resting ink (for example
-	// theme.Color(...)). When non-nil, it takes precedence over BaseColor.
-	BaseColorFunc func() s.Color
-	// HighlightColor sets the peak sheen ink (defaults to the active theme's Text).
-	HighlightColor s.Color
-	// HighlightColorFunc optionally supplies a reactive peak sheen ink.
-	// When non-nil, it takes precedence over HighlightColor.
-	HighlightColorFunc func() s.Color
+	// BaseColor optionally supplies the resting ink (nil or zero defaults to the
+	// active theme's TextMuted).
+	BaseColor func() s.Color
+	// HighlightColor optionally supplies the peak sheen ink (nil or zero defaults
+	// to the active theme's Text).
+	HighlightColor func() s.Color
 	// Font overrides the font family (defaults to the active theme's Font).
 	Font string
 	// FontSize overrides the font size in DIPs (defaults to the active theme's FontSize).
@@ -86,18 +80,12 @@ type TextShimmerOptions struct {
 	TextAlign s.Alignment
 	// SingleLine constrains text to one line with overflow clipping/ellipsis.
 	SingleLine bool
-	// Ellipsis sets the single-line truncation marker (defaults to "…" when
-	// SingleLine is true).
-	Ellipsis string
+	// Ellipsis optionally sets the single-line truncation marker (nil or empty
+	// defaults to "…" when SingleLine is true).
+	Ellipsis prop.Text
 	// Spread optionally sets the half-width of the highlight beam in DIPs.
 	// When zero or non-positive, Spread adapts cleanly to the measured text width.
 	Spread float32
-	// ReduceMotion suppresses the highlight sweep for this instance,
-	// converging with the window policy and system ReduceMotion preference.
-	ReduceMotion bool
-	// ReduceMotionFunc optionally supplies a reactive per-instance reduced-motion
-	// predicate (for example sig.Get).
-	ReduceMotionFunc func() bool
 }
 
 type shimmerLayoutKey struct {
@@ -362,10 +350,6 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 	if period <= 0 {
 		period = ShimmerPeriodDefault
 	}
-	ellipsis := o.Ellipsis
-	if o.SingleLine && ellipsis == "" {
-		ellipsis = "…"
-	}
 	align := o.TextAlign
 	if align == 0 {
 		align = s.Start
@@ -373,50 +357,53 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 	singleLine := o.SingleLine
 	spreadOpt := o.Spread
 
-	reduced := combineReduceSource(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := Reduced(false)
 	pace := PaceOf(CadenceAmbient)
 	var mountedDir ui.Direction
 	readers.Untrack(func() { mountedDir = c.Direction() })
 
-	readActive := func() bool {
-		if o.ActiveFunc != nil {
-			return o.ActiveFunc()
+	readEllipsis := func() string {
+		if !singleLine {
+			return ""
 		}
-		return o.Active
+		return prop.TextOr(o.Ellipsis, "…")
 	}
+	readActive := func() bool { return prop.ReadBool(o.Active) }
 	readBaseOpt := func() s.Color {
-		if o.BaseColorFunc != nil {
-			return o.BaseColorFunc()
+		if o.BaseColor != nil {
+			return o.BaseColor()
 		}
-		return o.BaseColor
+		return s.Color{}
 	}
 	readHiOpt := func() s.Color {
-		if o.HighlightColorFunc != nil {
-			return o.HighlightColorFunc()
+		if o.HighlightColor != nil {
+			return o.HighlightColor()
 		}
-		return o.HighlightColor
+		return s.Color{}
 	}
 
 	type shimmerSnapshot struct {
-		text    string
-		hasInk  bool
-		active  bool
-		reduced bool
-		baseOpt s.Color
-		hiOpt   s.Color
-		lang    string
+		text     string
+		ellipsis string
+		hasInk   bool
+		active   bool
+		reduced  bool
+		baseOpt  s.Color
+		hiOpt    s.Color
+		lang     string
 	}
 
 	snap := ui.NewMemoFunc(func() *shimmerSnapshot {
 		txt := readText()
 		return &shimmerSnapshot{
-			text:    txt,
-			hasInk:  strings.ContainsFunc(txt, hasShimmerInk),
-			active:  readActive(),
-			reduced: reduced.Get(),
-			baseOpt: readBaseOpt(),
-			hiOpt:   readHiOpt(),
-			lang:    c.Locale(),
+			text:     txt,
+			ellipsis: readEllipsis(),
+			hasInk:   strings.ContainsFunc(txt, hasShimmerInk),
+			active:   readActive(),
+			reduced:  reduced.Get(),
+			baseOpt:  readBaseOpt(),
+			hiOpt:    readHiOpt(),
+			lang:     c.Locale(),
 		}
 	}, func(a, b *shimmerSnapshot) bool { return *a == *b })
 
@@ -480,8 +467,10 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 		}
 		if singleLine {
 			leafAttrs = append(leafAttrs, s.SingleLine(true))
-			if ellipsis != "" {
-				leafAttrs = append(leafAttrs, s.Ellipsis(ellipsis))
+			if o.Ellipsis != nil {
+				leafAttrs = append(leafAttrs, s.Ellipsis(readEllipsis))
+			} else {
+				leafAttrs = append(leafAttrs, s.Ellipsis("…"))
 			}
 		}
 
@@ -526,7 +515,7 @@ func mountTextShimmer(c *ui.Context, o TextShimmerOptions, readText func() strin
 
 			key := shimmerLayoutKey{
 				text:       st.text,
-				ellipsis:   ellipsis,
+				ellipsis:   st.ellipsis,
 				fontFamily: fam,
 				fontSize:   sz,
 				fontWeight: o.FontWeight,

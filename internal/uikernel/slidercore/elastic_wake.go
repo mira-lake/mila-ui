@@ -137,13 +137,12 @@ func (s *ElasticWake) resetIntent(now time.Time, configured int, rtl bool, at fl
 // painted wake/lit arrays or advancing paint timestamps.
 func (s *ElasticWake) Prepare(
 	now time.Time,
-	rebound bool,
 	configured int,
 	rtl, userEdited, pressed, canceled, still bool,
 	at float32,
 ) {
 	at = kernelbase.Clamp01(at)
-	if still || !s.initialized || rebound || s.lastConfig != configured || s.lastRTL != rtl {
+	if still || !s.initialized || s.lastConfig != configured || s.lastRTL != rtl {
 		s.resetIntent(now, configured, rtl, at)
 		return
 	}

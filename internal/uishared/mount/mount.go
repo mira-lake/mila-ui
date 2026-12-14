@@ -75,7 +75,7 @@ func observeInput(c *ui.Context, el ui.Element, fn func(ui.InputEvent)) {
 	windowsMu.Unlock()
 
 	if first {
-		el.ObserveInput(ch.dispatch)
+		el.ObserveInput(func(ev ui.InputEvent) { ch.dispatch(ev) })
 	}
 	ui.OnCleanup(func() {
 		var cleanup runtime.Cleanup
@@ -203,7 +203,7 @@ func initRawBinding(r *rawBinding, c *ui.Context, typ reflect.Type) {
 		r.wp = weak.Make(c)
 	}
 	r.typ = typ
-	ui.OnCleanup(r.close)
+	ui.OnCleanup(func() { r.close() })
 }
 
 func (r *rawBinding) set(owner any, hasOwner bool, retire func(any)) {

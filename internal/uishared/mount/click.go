@@ -116,5 +116,5 @@ func GuardTargetRelease(el ui.Element, probe *paintutil.HostProbe, capture func(
 		// After focus moves, Space is canceled and its key-up goes elsewhere.
 		el.OnFocusLeave(func() { guard.space = press{} })
 	}
-	return guard.consumeBlocked
+	return func() bool { return guard.consumeBlocked() }
 }

@@ -36,7 +36,6 @@ func TestShellDividersLocalizedLabelsAndUnifiedHoverColor(t *testing.T) {
 					NavigationMin:   120,
 					ConversationMin: 160,
 					ToolMin:         160,
-					ReduceMotion:    true,
 				}, split.ShellLayoutSlots{
 					Navigation:   func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)) },
 					Conversation: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)) },

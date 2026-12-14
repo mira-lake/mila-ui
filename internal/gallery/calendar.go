@@ -185,9 +185,9 @@ func (s *State) calendarSections(index int) documentDetail {
 			Settings: func() {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
-					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: calCopy(c.Locale(), "Disabled")})
-					checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: calCopy(c.Locale(), "ReadOnly")})
-					checkbox.Checkbox(d.ShowToday, checkbox.Options{Label: calCopy(c.Locale(), "CurrentShortcut")})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return calCopy(c.Locale(), "Disabled") }})
+					checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: func() string { return calCopy(c.Locale(), "ReadOnly") }})
+					checkbox.Checkbox(d.ShowToday, checkbox.Options{Label: func() string { return calCopy(c.Locale(), "CurrentShortcut") }})
 				})
 			},
 		}},

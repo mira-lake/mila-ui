@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
@@ -418,7 +419,7 @@ func TestTreeTableAndTableEmptyStatesKeepHeaders(t *testing.T) {
 	}
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill)).Children(func() {
-			table.Table([]string(nil), func(v string) string { return v }, []ui.TableColumn{{ID: "name", Title: "Projects"}}, nil, table.Options{Label: "Empty projects"}).Style(s.Height(180))
+			table.Table([]string(nil), func(v string) string { return v }, []ui.TableColumn{{ID: "name", Title: "Projects"}}, nil, table.Options{Label: prop.Str("Empty projects")}).Style(s.Height(180))
 			treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Resources"}}, nil, treetable.Options{Label: "Empty resources", EmptyMessage: "No matching resources"}).Style(s.Height(180))
 		})
 	}, testkit.WithSize(500, 400))

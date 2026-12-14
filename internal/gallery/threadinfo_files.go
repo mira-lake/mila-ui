@@ -324,7 +324,7 @@ func renderThreadHTMLPreview(path string) {
 				ui.Icon(icons.Globe()).Style(style.Size(theme.IconSmall), style.TextColor(ink)).AccessHidden(true)
 				ui.Text(path).Style(paintutil.MicroSize(theme.TokensOf()),
 					style.TextColor(ink), style.Grow(1), style.SingleLine(true), style.Ellipsis("…"))
-				badge.Badge(badge.Options{Text: "HTML", Tone: badge.BadgeAccent, Size: badge.BadgeSmall, Decorative: true}).Key("tag")
+				badge.Text("HTML", badge.Options{Tone: func() badge.Tone { return badge.BadgeAccent }, Size: badge.BadgeSmall, Decorative: true}).Key("tag")
 			})
 			ui.Text(threadInfoLabel("FilesPreviewHeading")).Style(style.FontWeight(600), theme.Style(func(t *theme.Tokens) style.Attr {
 				return style.Of(style.FontSize(t.Typography.Title), style.TextColor(t.Text.Primary))
@@ -399,8 +399,8 @@ func (m *threadInfoFilesModel) detail(locale string) documentDetail {
 						{ID: "wide", Label: threadInfoText(lang, "FilesWidthWide")},
 						{ID: "narrow", Label: threadInfoText(lang, "FilesWidthNarrow")},
 					}
-				}, segmented.Options{LabelFunc: threadInfoLabel("FilesWidthLabel"), Size: button.Small}).Key("files-width")
-				checkbox.Checkbox(m.ReadOnly, checkbox.Options{LabelFunc: threadInfoLabel("FilesReadOnly")})
+				}, segmented.Options{Label: threadInfoLabel("FilesWidthLabel"), Size: button.Small}).Key("files-width")
+				checkbox.Checkbox(m.ReadOnly, checkbox.Options{Label: threadInfoLabel("FilesReadOnly")})
 			})
 		},
 		Feedback: threadInfoFeedback("FilesFeedback", m.Feedback.Get),

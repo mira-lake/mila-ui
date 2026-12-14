@@ -52,7 +52,7 @@ func TestLinkCodeCacheTracksEveryConfiguration(t *testing.T) {
 			for _, change := range []func(){func() { d.Disabled.Set(!d.Disabled.Peek()) }, func() { d.Underline.Set(!d.Underline.Peek()) }, func() { d.External.Set(!d.External.Peek()) }} {
 				change()
 				code := linkCode(index, &d, language)
-				if !strings.Contains(code, "Disabled: "+strconv.FormatBool(d.Disabled.Peek())) || !strings.Contains(code, "Underline: "+strconv.FormatBool(d.Underline.Peek())) {
+				if !strings.Contains(code, ".Disabled("+strconv.FormatBool(d.Disabled.Peek())+")") || !strings.Contains(code, "Underline: "+strconv.FormatBool(d.Underline.Peek())) {
 					t.Fatal("usage does not match preview settings")
 				}
 				if index == 1 && !strings.Contains(code, "ui.RichText") {

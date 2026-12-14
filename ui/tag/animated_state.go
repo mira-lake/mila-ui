@@ -87,7 +87,13 @@ func (rt *animatedTagsRuntime) transfer(id string, pointer bool) {
 	}
 	next := slices.Clone(rt.selected.Peek())
 	if entry.selected {
-		next = slices.DeleteFunc(next, func(x string) bool { return x == id })
+		filtered := next[:0]
+		for _, x := range next {
+			if x != id {
+				filtered = append(filtered, x)
+			}
+		}
+		next = filtered
 	} else {
 		next = append(next, id)
 	}

@@ -6,7 +6,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -58,19 +57,16 @@ func animatedFace(tok theme.Tokens, item AnimatedItem, selected bool, tone Tone,
 
 func animatedPillText(readLabel func() string, tokens ui.Reader[*theme.Tokens]) ui.Element {
 	return ui.Text(readLabel).
-		Style(s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			return s.Of(
-				s.FontSize(tok.Typography.Label),
-				s.FontWeight(s.Medium),
-				s.LineHeight(1.33),
-				s.MinWidth(0),
-				s.NoWrap(true),
-				s.MaxLines(1),
-				s.Ellipsis("…"),
-				s.Shrink(1),
-			)
-		})).
+		Style(
+			s.FontSize(func() float32 { return tokens.Get().Typography.Label }),
+			s.FontWeight(s.Medium),
+			s.LineHeight(1.33),
+			s.MinWidth(0),
+			s.NoWrap(true),
+			s.MaxLines(1),
+			s.Ellipsis("…"),
+			s.Shrink(1),
+		).
 		AccessHidden(true)
 }
 
@@ -136,7 +132,8 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 		return new(last)
 	}, func(a, b *animatedAction) bool { return *a == *b })
 	selected := func() bool { return entry.Get().selected }
-	disabled := ui.NewMemo(func() bool { return rt.readDisabled() || entry.Get().item.Disabled })
+	itemDisabled := ui.NewMemo(func() bool { return entry.Get().item.Disabled })
+	disabled := ui.NewMemo(func() bool { return rt.readDisabled() || itemDisabled.Get() })
 	hovered := ui.NewSignal(false)
 	pressed := ui.NewSignal(false)
 	actionLabel := func() string {
@@ -147,7 +144,7 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 		return i18n.TextFor(i18n.ResolveLocaleIn(rt.c), key, map[string]any{"label": entry.Get().item.Label})
 	}
 
-	btn := ui.ButtonBase().Label(actionLabel).Disabled(disabled).DimDisabled(false)
+	btn := ui.ButtonBase().Label(actionLabel).Disabled(itemDisabled).DimDisabled(false)
 	rt.buttons[id] = btn
 	ui.OnCleanup(func() { delete(rt.buttons, id) })
 	bindAnimatedAction(rt, btn, mount.OwnerGeneration(entry.Get), func(pointer bool) { rt.transfer(id, pointer) })
@@ -166,17 +163,13 @@ func renderAnimatedPill(rt *animatedTagsRuntime, id string) {
 	})
 	btn.OnHover(func(in bool) { hovered.Set(in) })
 	btn.OnPress(func(down bool) { pressed.Set(down) })
-	readers.WatchSnapshot(rt.tokens.Get, func(next, _ *theme.Tokens) {
-		if btn.Valid() && next != nil {
-			next.ConfigureFocusRing(btn, false)
-		}
-	})
+	bindTagFocusRing(btn, rt.tokens)
 
 	palette := ui.NewMemoFunc(func() *animatedPalette {
 		var tone Tone
 		var variant Variant
 		if selected() {
-			tone, variant = rt.readTone(), rt.readVariant()
+			tone, variant = readToneOrNeutral(rt.opts.Tone), rt.opts.Variant
 		}
 		colors, dc := animatedFace(*rt.tokens.Get(), entry.Get().item, selected(), tone, variant)
 		return &animatedPalette{colors, dc, tone, variant}

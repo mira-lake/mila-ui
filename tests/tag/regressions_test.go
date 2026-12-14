@@ -2,6 +2,7 @@ package tag_test
 
 import (
 	"context"
+	"image"
 	"image/color"
 	"slices"
 	"testing"
@@ -10,6 +11,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -53,33 +56,30 @@ func TestTagReleaseGuardAncestorDisabledKeepFocusAndFocusShift(t *testing.T) {
 						}
 						host.Children(func() {
 							ui.Row().Style(s.Gap(8)).Children(func() {
-								tag.LinkTag("RouteLink", "/dest", tag.LinkTagOptions{ReduceMotion: true})
-								tag.LinkTag("ExtLink", "https://example.com/guard", tag.LinkTagOptions{External: true, ReduceMotion: true})
+								tag.LinkTag("RouteLink", "/dest", tag.LinkTagOptions{})
+								tag.LinkTag("ExtLink", "https://example.com/guard", tag.LinkTagOptions{External: true})
 								tag.Tag("CloseMe", tag.Options{
-									CloseLabel:   "Close CloseMe",
-									OnClose:      func() { closeCount++ },
-									ReduceMotion: true,
+									CloseLabel: prop.Str("Close CloseMe"),
+									OnClose:    func() { closeCount++ },
 								})
-								tag.CheckableTag(checked, "Filter", tag.Options{ReduceMotion: true}).OnChange(func() {
+								tag.CheckableTag(checked, "Filter", tag.Options{}).OnChange(func() {
 									checkChanges++
 								})
 							})
 							ui.Show(useCustomClear, func() {
 								tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{
-									ShowClear:    true,
-									OnClear:      func() { customClearCount++ },
-									ReduceMotion: true,
+									ShowClear: true,
+									OnClear:   func() { customClearCount++ },
 								})
 							}, func() {
 								tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{
-									ShowClear:    true,
-									ReduceMotion: true,
+									ShowClear: true,
 								})
 							})
 						})
 					})
 				})
-			}, testkit.WithSize(460, 360), testkit.WithMode(theme.AppearanceDark))
+			}, testkit.WithSize(460, 360), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 
 			if keepFocus {
@@ -229,7 +229,7 @@ func TestTagOffElementReleaseDoesNotSwallowKeyboardWithoutPostDrain(t *testing.T
 		var tt *testkit.Harness
 		tt = testkit.New(t, func() {
 			ui.Column().Style(s.Padding(12), s.Gap(16)).Children(func() {
-				tag.CheckableTag(checked, "OptIn", tag.Options{ReduceMotion: true}).OnChange(func() {
+				tag.CheckableTag(checked, "OptIn", tag.Options{}).OnChange(func() {
 					changes++
 				})
 				outsideEl = ui.Box().Style(s.Size(80, 28)).OnHover(func(in bool) {
@@ -242,7 +242,7 @@ func TestTagOffElementReleaseDoesNotSwallowKeyboardWithoutPostDrain(t *testing.T
 					tt.Key(0, ui.KeySpace)
 				})
 			})
-		}, testkit.WithSize(240, 140), testkit.WithMode(theme.AppearanceDark))
+		}, testkit.WithSize(240, 140), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 
 		cbPt := rectCenter(tt.MustAccessByRole(ui.RoleCheckBox, "OptIn").Bounds)
 		outBounds := outsideEl.LayoutBounds()
@@ -268,16 +268,15 @@ func TestTagOffElementReleaseDoesNotSwallowKeyboardWithoutPostDrain(t *testing.T
 
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Padding(12), s.Gap(12)).Disabled(ancestorDis).Children(func() {
-				cbEl = tag.CheckableTag(checked, "OptIn", tag.Options{ReduceMotion: true}).OnChange(func() {
+				cbEl = tag.CheckableTag(checked, "OptIn", tag.Options{}).OnChange(func() {
 					changes++
 				})
 				closeTag = tag.Tag("Removable", tag.Options{
-					CloseLabel:   "Remove Removable",
-					OnClose:      func() { closed++ },
-					ReduceMotion: true,
+					CloseLabel: prop.Str("Remove Removable"),
+					OnClose:    func() { closed++ },
 				})
 			})
-		}, testkit.WithSize(240, 140), testkit.WithMode(theme.AppearanceDark))
+		}, testkit.WithSize(240, 140), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 		_ = closeTag
 
 		cbPt := rectCenter(tt.MustAccessByRole(ui.RoleCheckBox, "OptIn").Bounds)
@@ -323,27 +322,25 @@ func TestTagSymbolicPaletteColorSeedResolvesBeforeToneDerivation(t *testing.T) {
 			litSuccess := func() s.Color { return subTheme.Get().Resolve(s.Palette.Success) }
 
 			ui.Row().Style(s.Gap(8)).Children(func() {
-				tag.Tag("SymTag", tag.Options{Color: s.Palette.Danger, Variant: tag.Solid, ReduceMotion: true}).Label("SymTag")
-				tag.Tag("LitTag", tag.Options{ColorFunc: litDanger, Variant: tag.Solid, ReduceMotion: true}).Label("LitTag")
-				tag.CheckableTag(checked, "SymCheck", tag.Options{Color: s.Palette.Success, Variant: tag.Solid, ReduceMotion: true}).Label("SymCheck")
-				tag.CheckableTag(checked, "LitCheck", tag.Options{ColorFunc: litSuccess, Variant: tag.Solid, ReduceMotion: true}).Label("LitCheck")
-				tag.LinkTag("SymLink", "/a", tag.LinkTagOptions{Color: s.Palette.Danger, Variant: tag.Solid, ReduceMotion: true}).Label("SymLink")
-				tag.LinkTag("LitLink", "/b", tag.LinkTagOptions{ColorFunc: litDanger, Variant: tag.Solid, ReduceMotion: true}).Label("LitLink")
+				tag.Tag("SymTag", tag.Options{Color: tagColor(s.Palette.Danger), Variant: tag.Solid}).Label("SymTag")
+				tag.Tag("LitTag", tag.Options{Color: litDanger, Variant: tag.Solid}).Label("LitTag")
+				tag.CheckableTag(checked, "SymCheck", tag.Options{Color: tagColor(s.Palette.Success), Variant: tag.Solid}).Label("SymCheck")
+				tag.CheckableTag(checked, "LitCheck", tag.Options{Color: litSuccess, Variant: tag.Solid}).Label("LitCheck")
+				tag.LinkTag("SymLink", "/a", tag.LinkTagOptions{Color: tagColor(s.Palette.Danger), Variant: tag.Solid}).Label("SymLink")
+				tag.LinkTag("LitLink", "/b", tag.LinkTagOptions{Color: litDanger, Variant: tag.Solid}).Label("LitLink")
 			})
 			ui.Row().Style(s.Gap(8)).Children(func() {
 				tag.AnimatedTags(selectedSym, []tag.AnimatedItem{{ID: "danger", Label: "SymAnim", Color: s.Palette.Danger}}, tag.AnimatedTagsOptions{
-					Variant:      tag.Solid,
-					ReduceMotion: true,
+					Variant: tag.Solid,
 				})
 				tag.AnimatedTags(selectedLit, func() []tag.AnimatedItem {
 					return []tag.AnimatedItem{{ID: "danger", Label: "LitAnim", Color: litDanger()}}
 				}, tag.AnimatedTagsOptions{
-					Variant:      tag.Solid,
-					ReduceMotion: true,
+					Variant: tag.Solid,
 				})
 			})
 		})
-	}, testkit.WithSize(560, 220), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(560, 220), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	checkMatch := func(phase string) {
@@ -465,24 +462,22 @@ func TestLinkTagDynamicSubtreeThemeSyncsSurfaceTextIconAndFocusRing(t *testing.T
 		ui.Row().Style(s.Size(s.Fill, s.Fill), s.Padding(12), s.Gap(16)).Children(func() {
 			ui.Themed(subTheme).Style(s.Padding(12)).Children(func() {
 				tag.LinkTag("Dynamic", "https://example.com/dyn", tag.LinkTagOptions{
-					Tone:         tag.TagNeutral,
-					Variant:      tag.Subtle,
-					Icon:         glyph,
-					External:     true,
-					ReduceMotion: true,
+					Tone:     tagTone(tag.TagNeutral),
+					Variant:  tag.Subtle,
+					Icon:     tagIcon(glyph),
+					External: true,
 				})
 			})
 			ui.Themed(black.Theme).Style(s.Padding(12)).Children(func() {
 				tag.LinkTag("StaticOLED", "https://example.com/ref", tag.LinkTagOptions{
-					Tone:         tag.TagNeutral,
-					Variant:      tag.Subtle,
-					Icon:         glyph,
-					External:     true,
-					ReduceMotion: true,
+					Tone:     tagTone(tag.TagNeutral),
+					Variant:  tag.Subtle,
+					Icon:     tagIcon(glyph),
+					External: true,
 				})
 			})
 		})
-	}, testkit.WithSize(420, 100), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(420, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	tt.SettleFrames(2)
 	dynBounds := tt.MustAccessByRole(ui.RoleLink, "Dynamic").Bounds
@@ -553,11 +548,11 @@ func TestAnimatedTagsListValueConsumerForms(t *testing.T) {
 			return []tag.AnimatedItem{{ID: "a", Label: "AsyncA"}, {ID: "b", Label: "AsyncB"}}, nil
 		})
 		ui.Column().Style(s.Padding(12), s.Gap(8), s.Width(360)).Children(func() {
-			tag.AnimatedTags(selected, sliceItems, tag.AnimatedTagsOptions{ReduceMotion: true})
-			tag.AnimatedTags(selected, readerItems.Get, tag.AnimatedTagsOptions{ReduceMotion: true})
-			tag.AnimatedTags(selected, asyncItems, tag.AnimatedTagsOptions{ReduceMotion: true})
+			tag.AnimatedTags(selected, sliceItems, tag.AnimatedTagsOptions{})
+			tag.AnimatedTags(selected, readerItems.Get, tag.AnimatedTagsOptions{})
+			tag.AnimatedTags(selected, asyncItems, tag.AnimatedTagsOptions{})
 		})
-	}, testkit.WithSize(400, 640), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(400, 640), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	deadline := time.Now().Add(2 * time.Second)
@@ -574,4 +569,62 @@ func TestAnimatedTagsListValueConsumerForms(t *testing.T) {
 	if !slices.Contains(selected.Peek(), "b") {
 		t.Fatalf("clicking Async-backed AnimatedTags item did not select b: %v", selected.Peek())
 	}
+}
+
+func TestTagSwappingNonNilIconsRepaints(t *testing.T) {
+	iconSig := ui.NewSignal(icons.BookOpen())
+	closeSig := ui.NewSignal(icons.X())
+	var linkEl, tagEl ui.Element
+
+	tt := testkit.New(t, func() {
+		ui.Column().Style(s.Padding(12), s.Gap(12), s.Align(s.Start)).Children(func() {
+			linkEl = tag.LinkTag("Docs", "https://example.com/docs", tag.LinkTagOptions{
+				Icon: iconSig.Get,
+			})
+			tagEl = tag.Tag("Filter", tag.Options{
+				Icon:      iconSig.Get,
+				CloseIcon: closeSig.Get,
+				OnClose:   func() {},
+			})
+		})
+	}, testkit.WithSize(260, 120), testkit.WithMode(theme.AppearanceDark))
+
+	diffPixels := func(a, b *image.RGBA, r ui.Rect) int {
+		x0, y0 := max(0, int(r.X)), max(0, int(r.Y))
+		x1, y1 := min(a.Bounds().Max.X, int(r.X+r.W)), min(a.Bounds().Max.Y, int(r.Y+r.H))
+		n := 0
+		for y := y0; y < y1; y++ {
+			for x := x0; x < x1; x++ {
+				if a.RGBAAt(x, y) != b.RGBAAt(x, y) {
+					n++
+				}
+			}
+		}
+		return n
+	}
+
+	before := image.NewRGBA(tt.Image().Bounds())
+	copy(before.Pix, tt.Image().Pix)
+	lb := linkEl.Bounds()
+	tb := tagEl.Bounds()
+
+	iconSig.Set(icons.TriangleAlert())
+	closeSig.Set(icons.Check())
+	tt.Frame()
+	after := tt.Image()
+
+	linkIconRect := ui.Rect{X: lb.X, Y: lb.Y, W: 24, H: lb.H}
+	tagIconRect := ui.Rect{X: tb.X, Y: tb.Y, W: 24, H: tb.H}
+	tagCloseRect := ui.Rect{X: tb.X + tb.W - 24, Y: tb.Y, W: 24, H: tb.H}
+
+	if d := diffPixels(before, after, linkIconRect); d == 0 {
+		t.Fatal("swapping LinkTag Icon between two non-nil SVGs produced zero pixel change (skipped repaint)")
+	}
+	if d := diffPixels(before, after, tagIconRect); d == 0 {
+		t.Fatal("swapping Tag Icon between two non-nil SVGs produced zero pixel change")
+	}
+	if d := diffPixels(before, after, tagCloseRect); d == 0 {
+		t.Fatal("swapping Tag CloseIcon between two non-nil SVGs produced zero pixel change")
+	}
+	tt.AssertClean()
 }

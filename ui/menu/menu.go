@@ -74,7 +74,7 @@ type Entry struct {
 	// Both use body size; weight and color distinguish their roles.
 	InlineDescription          bool
 	Icon, TrailingIcon         *ui.SVG
-	IconBadge, Badge           *badge.Options
+	IconBadge, Badge           *badge.Item
 	Shortcut                   *MenuShortcut
 	Disabled, Danger, KeepOpen bool
 	// Active highlights a modified or currently filtered entry with subtle
@@ -92,7 +92,7 @@ type Entry struct {
 	// Value and Description. Each opener has its own query, reset when the panel unmounts.
 	// Escape clears the query before returning focus to the panel.
 	SearchPlaceholder string
-	Avatar            *badge.PresenceAvatarOptions
+	Avatar            *badge.AvatarItem
 	Highlight         *MenuHighlight
 	Children          []MenuGroup
 }

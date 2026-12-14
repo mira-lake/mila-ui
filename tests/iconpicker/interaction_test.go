@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/iconpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -22,8 +23,8 @@ func TestPopupRejectsTransferredCapture(t *testing.T) {
 				value, changes := ui.NewSignal("folder"), 0
 				h := testkit.New(t, func() {
 					iconpicker.Picker(value, state, iconpicker.Options{
-						Catalog: cat, Clearable: true, ClearLabel: "Clear selection",
-						ClearSearchLabel: "Clear search", OnChange: func(string) { changes++ },
+						Catalog: func() *iconpicker.Catalog { return cat }, Clearable: true, ClearLabel: prop.Str("Clear selection"),
+						ClearSearchLabel: prop.Str("Clear search"), OnChange: func(string) { changes++ },
 					})
 				})
 				a := h.MustAccessByRole(ui.RoleButton, "folder").Bounds.Center()
@@ -65,10 +66,12 @@ func TestLiveSourcesDuringPress(t *testing.T) {
 			value, catalog := ui.NewSignal(first), ui.NewSignal(cat)
 			reads, changes := 0, 0
 			h := testkit.New(t, func() {
-				iconpicker.Picker(nil, state, iconpicker.Options{
-					Label: "Icon", ValueFunc: value.Get, Clearable: true, ClearLabel: "Clear",
-					CatalogFunc: func() *iconpicker.Catalog { reads++; return catalog.Get() },
-					OnChange:    func(string) { changes++ },
+				ui.DynamicOn(value.Get, func(sig *ui.Signal[string]) {
+					iconpicker.Picker(sig, state, iconpicker.Options{
+						Label: prop.Str("Icon"), Clearable: true, ClearLabel: prop.Str("Clear"),
+						Catalog:  func() *iconpicker.Catalog { reads++; return catalog.Get() },
+						OnChange: func(string) { changes++ },
+					})
 				})
 			})
 			if reads != 0 {
@@ -120,9 +123,11 @@ func TestDisabledAcrossPopupBoundary(t *testing.T) {
 			inner, outer := ui.NewSignal(false), ui.NewSignal(false)
 			changes := 0
 			h := testkit.New(t, func() {
-				iconpicker.Picker(value, state, iconpicker.Options{
-					Label: "Icon", Catalog: cat, DisabledFunc: inner.Get, OnChange: func(string) { changes++ },
-				}).Disabled(outer)
+				ui.Box().Disabled(inner).Children(func() {
+					iconpicker.Picker(value, state, iconpicker.Options{
+						Label: prop.Str("Icon"), Catalog: func() *iconpicker.Catalog { return cat }, OnChange: func(string) { changes++ },
+					}).Disabled(outer)
+				})
 			})
 			click(t, h.Tester, ui.RolePopUpButton, "Icon")
 			switch input {
@@ -165,7 +170,7 @@ func TestFocusAndWindowTransitions(t *testing.T) {
 	cat := makeCatalog(t, iconpicker.Entry{Name: "heart"})
 	changes := 0
 	h := testkit.New(t, func() {
-		iconpicker.Picker(value, state, iconpicker.Options{Catalog: cat, Label: "Icon", SearchLabel: "Search",
+		iconpicker.Picker(value, state, iconpicker.Options{Catalog: func() *iconpicker.Catalog { return cat }, Label: prop.Str("Icon"), SearchLabel: prop.Str("Search"),
 			OnChange: func(string) { changes++ }})
 	}, testkit.WithReduceMotion(true))
 	for _, change := range []func(bool){h.SetFocused, h.SetWindowActive} {
@@ -202,7 +207,7 @@ func TestStableGridAndReentrantConfirmation(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Direction(ui.RightToLeft).Style(s.Width(200), s.Pose(s.Transform{X: 80, Y: 50, Scale: 1.1})).Children(func() {
 			iconpicker.Picker(value, state, iconpicker.Options{
-				Label: "Icon", Catalog: cat, SearchLabel: "Search",
+				Label: prop.Str("Icon"), Catalog: func() *iconpicker.Catalog { return cat }, SearchLabel: prop.Str("Search"),
 				OnChange: func(name string) {
 					changes++
 					if name != "star" || value.Peek() != name || state.Open.Peek() {
@@ -253,7 +258,7 @@ func TestEmptyAndMissingValuesRequireHighlight(t *testing.T) {
 			state.Open.Set(true)
 			changes := 0
 			h := testkit.New(t, func() {
-				iconpicker.Picker(value, state, iconpicker.Options{Catalog: cat, Label: "Icon", SearchLabel: "Search", OnChange: func(string) { changes++ }})
+				iconpicker.Picker(value, state, iconpicker.Options{Catalog: func() *iconpicker.Catalog { return cat }, Label: prop.Str("Icon"), SearchLabel: prop.Str("Search"), OnChange: func(string) { changes++ }})
 			})
 			h.Key(0, ui.KeyEnter)
 			if !h.Focused("Search") {
@@ -277,7 +282,7 @@ func TestEmptyAndMissingValuesRequireHighlight(t *testing.T) {
 }
 
 func TestDisabledTriggerCannotOpen(t *testing.T) {
-	for _, mode := range []string{"nil", "internal", "ancestor", "chained"} {
+	for _, mode := range []string{"nil", "ancestor", "chained"} {
 		t.Run(mode, func(t *testing.T) {
 			state := iconpicker.NewState()
 			value := ui.NewSignal("folder")
@@ -286,7 +291,7 @@ func TestDisabledTriggerCannotOpen(t *testing.T) {
 			}
 			h := testkit.New(t, func() {
 				ui.Column().Disabled(mode == "ancestor").Children(func() {
-					iconpicker.Picker(value, state, iconpicker.Options{Label: "Icon", Disabled: mode == "internal"}).Disabled(mode == "chained")
+					iconpicker.Picker(value, state, iconpicker.Options{Label: prop.Str("Icon")}).Disabled(mode == "chained")
 				})
 			})
 			trigger := h.MustAccessByRole(ui.RolePopUpButton, "Icon")
@@ -306,6 +311,32 @@ func TestDisabledTriggerCannotOpen(t *testing.T) {
 	}
 }
 
+func TestIconPickerDisabledContract(t *testing.T) {
+	cat := makeCatalog(t, iconpicker.Entry{Name: "folder"}, iconpicker.Entry{Name: "heart"})
+	var opens int
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			state := iconpicker.NewState()
+			value := ui.NewSignal("folder")
+			ui.Watch(state.Open.Get, func(open, was bool) {
+				if open && !was {
+					opens++
+				}
+			})
+			return iconpicker.Picker(value, state, iconpicker.Options{
+				Label:   prop.Str("Contract icon"),
+				Catalog: func() *iconpicker.Catalog { return cat },
+			})
+		},
+		Trigger: func(h *testkit.Harness) {
+			if info, ok := h.AccessByRole(ui.RolePopUpButton, "Contract icon"); ok {
+				h.ClickAt(testkit.AccessCenter(info))
+			}
+		},
+		Fires: func() int { return opens },
+	})
+}
+
 func TestTriggerRejectsInterruptedPress(t *testing.T) {
 	for _, reason := range []string{"focus", "disable", "secondary", "middle"} {
 		t.Run(reason, func(t *testing.T) {
@@ -314,7 +345,7 @@ func TestTriggerRejectsInterruptedPress(t *testing.T) {
 			var outside ui.Element
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(220)).Children(func() {
-					iconpicker.Picker(value, state, iconpicker.Options{Label: "Icon"}).Disabled(disabled)
+					iconpicker.Picker(value, state, iconpicker.Options{Label: prop.Str("Icon")}).Disabled(disabled)
 					outside = ui.Button("Outside")
 				})
 			})
@@ -363,9 +394,11 @@ func TestLiveThemeAndOptions(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Themed(current).Children(func() {
 			ui.Column().Style(s.Width(200)).Children(func() {
-				iconpicker.Picker(value, state, iconpicker.Options{
-					Label: "Static", LabelFunc: title.Get, IconOnlyFunc: compact.Get, Catalog: cat,
-					Placeholder: "Choose", SearchLabelFunc: search.Get, EmptyTextFunc: empty.Get,
+				ui.DynamicOn(compact.Get, func(iconOnly bool) {
+					iconpicker.Picker(value, state, iconpicker.Options{
+						Label: title.Get, IconOnly: iconOnly, Catalog: func() *iconpicker.Catalog { return cat },
+						Placeholder: prop.Str("Choose"), SearchLabel: search.Get, EmptyText: empty.Get,
+					})
 				})
 			})
 		})
@@ -374,15 +407,20 @@ func TestLiveThemeAndOptions(t *testing.T) {
 	if icon.Bounds.W != icon.Bounds.H || h.HasText("Choose") {
 		t.Fatalf("compact face: %+v", icon)
 	}
-	h.ClickAt(icon.Bounds.Center())
+	compact.Set(false)
+	h.Frame()
+	wide := h.MustAccessByRole(ui.RolePopUpButton, "Compact")
+	if !h.HasText("Choose") || wide.Bounds.W <= icon.Bounds.W {
+		t.Fatalf("wide face: %+v", wide)
+	}
+	h.ClickAt(wide.Bounds.Center())
 	h.MustAccessByRole(ui.RoleTextField, "Find")
 	title.Set("Renamed")
 	search.Set("Filter")
-	compact.Set(false)
 	h.Frame()
-	wide := h.MustAccessByRole(ui.RolePopUpButton, "Renamed")
-	if !h.HasText("Choose") || wide.Bounds.W <= icon.Bounds.W || !h.Focused("Filter") {
-		t.Fatalf("updated face: %+v", wide)
+	renamed := h.MustAccessByRole(ui.RolePopUpButton, "Renamed")
+	if !h.HasText("Choose") || renamed.Bounds.W <= icon.Bounds.W || !h.Focused("Filter") {
+		t.Fatalf("updated face: %+v", renamed)
 	}
 	value.Set("heart")
 	h.Frame()

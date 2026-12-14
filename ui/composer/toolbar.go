@@ -7,6 +7,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -304,24 +306,56 @@ func renderSendModeMenu(state *State, o Options, tok theme.Tokens, mode SendMode
 }
 
 func renderVoiceButton(view func() *composerFrame) {
-	recorder.Recorder(func() recorder.Options {
-		f := view()
-		o := f.o
-		reduced := f.reduced
-		return recorder.Options{
-			Expansion:    recorder.InPlace,
-			Size:         recorder.SizeSmall,
-			Appearance:   recorder.Quiet,
-			Phase:        o.Voice.Phase,
-			Elapsed:      o.Voice.Elapsed,
-			Samples:      o.Voice.Samples,
-			Disabled:     o.Disabled || o.ReadOnly,
-			ReduceMotion: reduced,
-			OnStart:      o.Voice.OnStart,
-			OnConfirm:    o.Voice.OnConfirm,
-			OnCancel:     o.Voice.OnCancel,
-		}
-	})
+	theme.WithReducedMotion(readers.Func[bool](func() bool { return view().reduced }), func() {
+		mount.Keyed(func() uint8 {
+			v := view().o.Voice
+			var caps uint8
+			if v.OnStart != nil {
+				caps |= 1 << 0
+			}
+			if v.OnConfirm != nil {
+				caps |= 1 << 1
+			}
+			if v.OnCancel != nil {
+				caps |= 1 << 2
+			}
+			return caps
+		}, func(caps uint8) {
+			opts := recorder.Options{
+				Expansion:  recorder.InPlace,
+				Size:       recorder.SizeSmall,
+				Appearance: recorder.Quiet,
+				Phase:      func() recorder.Phase { return view().o.Voice.Phase },
+				Elapsed:    func() time.Duration { return view().o.Voice.Elapsed },
+				Samples:    func() []float32 { return view().o.Voice.Samples },
+			}
+			if caps&(1<<0) != 0 {
+				opts.OnStart = func() {
+					if fn := readers.UntrackValue(func() func() { return view().o.Voice.OnStart }); fn != nil {
+						fn()
+					}
+				}
+			}
+			if caps&(1<<1) != 0 {
+				opts.OnConfirm = func() {
+					if fn := readers.UntrackValue(func() func() { return view().o.Voice.OnConfirm }); fn != nil {
+						fn()
+					}
+				}
+			}
+			if caps&(1<<2) != 0 {
+				opts.OnCancel = func() {
+					if fn := readers.UntrackValue(func() func() { return view().o.Voice.OnCancel }); fn != nil {
+						fn()
+					}
+				}
+			}
+			recorder.Recorder(opts).Disabled(func() bool {
+				o := view().o
+				return o.Disabled || o.ReadOnly
+			})
+		})
+	}).Style(s.NoShrink(true))
 }
 
 func submitShortcutHint(shortcut SubmitShortcut) string {
@@ -374,11 +408,18 @@ func (b *composerBinding) send() {
 		return &out
 	}, func(a, b *sendFace) bool { return *a == *b })
 	reducedMemo := ui.NewMemo(func() bool { return b.frame.Get().reduced })
-	badge.BadgeBox(func() badge.Options {
-		v := face.Get()
-		return badge.Options{Icon: sendModeIcon(v.mode), Tone: badge.BadgeNeutral, Subtle: true, Size: badge.BadgeSmall, Anchor: badge.BadgeBottomEnd, Overlap: badge.BadgeCircular, NoCutout: true, Decorative: true, Invisible: !v.queued, ReduceMotion: b.frame.Get().reduced}
-	}, func() {
-		theme.WithReducedMotion(reducedMemo, func() {
+	theme.WithReducedMotion(reducedMemo, func() {
+		badge.BadgeBox(-1, badge.Options{
+			Icon:       func() *ui.SVG { return sendModeIcon(face.Get().mode) },
+			Tone:       func() badge.Tone { return badge.BadgeNeutral },
+			Subtle:     true,
+			Size:       badge.BadgeSmall,
+			Anchor:     badge.BadgeBottomEnd,
+			Overlap:    badge.BadgeCircular,
+			NoCutout:   true,
+			Decorative: true,
+			Invisible:  func() bool { return !face.Get().queued },
+		}, func() {
 			btn := button.SendButton(button.SendButtonOptions{
 				Status: func() button.SendStatus { return face.Get().status }, Empty: func() bool { return face.Get().empty },
 				Labels: button.SendButtonLabels{Send: func() string { return face.Get().sendLabel }},
@@ -406,8 +447,8 @@ func (b *composerBinding) send() {
 				}
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "composerSendTooltipShortcut", map[string]any{"label": label, "shortcut": submitShortcutHint(b.frame.Get().o.SubmitShortcut)})
 			})
-		}).Style(s.NoShrink(true))
-	})
+		})
+	}).Style(s.NoShrink(true))
 }
 
 func sendModeLabel(mode SendMode) string {

@@ -10,35 +10,24 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func TestRecorderNilTypedNilAndConstantClosureInputs(t *testing.T) {
-	var nilFn func() recorder.Options
-	var nilSig *ui.Signal[recorder.Options]
-	var nilMemo *ui.Memo[recorder.Options]
-	var nilAsync *ui.Async[recorder.Options]
-
+func TestRecorderZeroAndNilLiveSlotInputs(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(12), s.Gap(8)).Children(func() {
 			recorder.Recorder(recorder.Options{})
-			recorder.Recorder(nilFn)
-			recorder.Recorder(nilSig)
-			recorder.Recorder(nilMemo)
-			recorder.Recorder(nilAsync)
-			recorder.Recorder(func() recorder.Options {
-				return recorder.Options{Phase: recorder.Idle, ReduceMotion: true}
-			})
-			recorder.Recorder(func() recorder.Options {
-				return recorder.Options{Expansion: recorder.InPlace, Phase: recorder.Idle, ReduceMotion: true}
-			})
+			recorder.Recorder(recorder.Options{Expansion: recorder.InPlace})
+			recorder.Recorder(recorder.Options{Phase: constPhase(recorder.Idle)})
+			recorder.Recorder(recorder.Options{Expansion: recorder.InPlace, Phase: constPhase(recorder.Idle)})
 		})
-	}, testkit.WithSize(400, 360), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(400, 360), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Advance(time.Second)
 	if frameActive(h) {
-		t.Fatal("static or nil-source idle recorders kept requesting frames")
+		t.Fatal("static or nil-slot idle recorders kept requesting frames")
 	}
 }
 
@@ -50,19 +39,24 @@ func TestRecorderLiveThemeSwitchAndDynamicThemedSubtree(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Gap(12), s.Background(s.Palette.Background)).Children(func() {
 			recorder.Recorder(recorder.Options{
-				Phase: recorder.Recording, Elapsed: 5 * time.Second,
-				Samples: []float32{0.4, 0.8, 0.5}, ReduceMotion: true,
-				OnConfirm: func() {}, OnCancel: func() {},
+				Phase:     constPhase(recorder.Recording),
+				Elapsed:   constDur(5 * time.Second),
+				Samples:   constSamples([]float32{0.4, 0.8, 0.5}),
+				OnConfirm: func() {},
+				OnCancel:  func() {},
 			})
 			ui.Themed(subTheme).Children(func() {
 				recorder.Recorder(recorder.Options{
-					Expansion: recorder.InPlace, Phase: recorder.Recording,
-					Elapsed: 5 * time.Second, Samples: []float32{0.5, 0.9, 0.6, 0.7},
-					ReduceMotion: true, OnConfirm: func() {}, OnCancel: func() {},
+					Expansion: recorder.InPlace,
+					Phase:     constPhase(recorder.Recording),
+					Elapsed:   constDur(5 * time.Second),
+					Samples:   constSamples([]float32{0.5, 0.9, 0.6, 0.7}),
+					OnConfirm: func() {},
+					OnCancel:  func() {},
 				})
 			})
 		})
-	}, testkit.WithSize(420, 180), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(420, 180), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	lightPix := bytes.Clone(h.Image().Pix)
@@ -99,11 +93,10 @@ func TestRecorderCallerOwnedDisabledAndNonClobberingRootSlots(t *testing.T) {
 
 			h := testkit.New(t, func() {
 				ui.Row().Style(s.Padding(20)).Children(func() {
-					el := recorder.Recorder(func() recorder.Options {
-						return recorder.Options{
-							Expansion: exp, Phase: phase.Get(), ReduceMotion: true,
-							OnStart: func() { starts++ },
-						}
+					el := recorder.Recorder(recorder.Options{
+						Expansion: exp,
+						Phase:     phase.Get,
+						OnStart:   func() { starts++ },
 					})
 					el.Disabled(extDisabled).
 						DrawOver(func(_ *ui.Painter, _ ui.Rect) { rootDraws++ }).
@@ -113,7 +106,7 @@ func TestRecorderCallerOwnedDisabledAndNonClobberingRootSlots(t *testing.T) {
 							}
 						})
 				})
-			}, testkit.WithSize(360, 100), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(360, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 
 			if rootDraws == 0 {
@@ -146,21 +139,54 @@ func TestRecorderCallerOwnedDisabledAndNonClobberingRootSlots(t *testing.T) {
 	}
 }
 
+func TestRecorderDisabledContract(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		exp  recorder.Expansion
+	}{
+		{"Centered", recorder.Centered},
+		{"InPlace", recorder.InPlace},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			starts := 0
+			testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+				Build: func() ui.Element {
+					return recorder.Recorder(recorder.Options{
+						Expansion:  tc.exp,
+						StartLabel: prop.Str("Start recording"),
+						OnStart:    func() { starts++ },
+					})
+				},
+				Trigger: func(h *testkit.Harness) {
+					r, ok := h.Find("Start recording")
+					if !ok {
+						t.Fatal("missing Start recording button")
+					}
+					h.ClickAt(r.Center())
+				},
+				Fires: func() int { return starts },
+			})
+		})
+	}
+}
+
 func TestRecorderMidFlightReduceMotionToggleSettles(t *testing.T) {
 	phase := ui.NewSignal(recorder.Idle)
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(20), s.Gap(16)).Children(func() {
-			recorder.Recorder(func() recorder.Options {
-				return recorder.Options{
-					Phase: phase.Get(), Samples: []float32{0.3, 0.9, 0.5},
-					OnStart: func() {}, OnConfirm: func() {}, OnCancel: func() {},
-				}
+			recorder.Recorder(recorder.Options{
+				Phase:     phase.Get,
+				Samples:   constSamples([]float32{0.3, 0.9, 0.5}),
+				OnStart:   func() {},
+				OnConfirm: func() {},
+				OnCancel:  func() {},
 			})
-			recorder.Recorder(func() recorder.Options {
-				return recorder.Options{
-					Expansion: recorder.InPlace, Phase: phase.Get(),
-					OnStart: func() {}, OnConfirm: func() {}, OnCancel: func() {},
-				}
+			recorder.Recorder(recorder.Options{
+				Expansion: recorder.InPlace,
+				Phase:     phase.Get,
+				OnStart:   func() {},
+				OnConfirm: func() {},
+				OnCancel:  func() {},
 			})
 		})
 	}, testkit.WithSize(500, 120), testkit.WithMode(theme.AppearanceDark))
@@ -194,22 +220,22 @@ func recorderCallStackHasPaintDraw() bool {
 	return false
 }
 
-func TestRecorderDynamicExpansionSwitchesAcrossInPlaceWhileRecording(t *testing.T) {
+func TestRecorderDynamicExpansionRemountAcrossInPlaceWhileRecording(t *testing.T) {
 	phase := ui.NewSignal(recorder.Recording)
 	exp := ui.NewSignal(recorder.Centered)
 	var starts, confirms, cancels int
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(24)).Children(func() {
-			recorder.Recorder(func() recorder.Options {
-				return recorder.Options{
-					Phase:     phase.Get(),
-					Expansion: exp.Get(),
-					Elapsed:   3 * time.Second,
-					Samples:   []float32{0.3, 0.8, 0.5, 0.7},
+			ui.DynamicOn(exp.Get, func(e recorder.Expansion) {
+				recorder.Recorder(recorder.Options{
+					Phase:     phase.Get,
+					Expansion: e,
+					Elapsed:   constDur(3 * time.Second),
+					Samples:   constSamples([]float32{0.3, 0.8, 0.5, 0.7}),
 					OnStart:   func() { starts++ },
 					OnConfirm: func() { confirms++ },
 					OnCancel:  func() { cancels++ },
-				}
+				})
 			})
 		})
 	}, testkit.WithSize(460, 120), testkit.WithMode(theme.AppearanceLight))
@@ -237,27 +263,27 @@ func TestRecorderDynamicExpansionSwitchesAcrossInPlaceWhileRecording(t *testing.
 	if _, ok := h.AccessByRole(ui.RoleButton, "Cancel recording"); ok {
 		t.Fatal("InPlace Recording still exposed strip Cancel button")
 	}
-	inPlaceBtn, okFinish := h.AccessByRole(ui.RoleButton, "Finish recording")
-	if !okFinish || !inPlaceBtn.Focused {
-		t.Fatalf("Centered->InPlace did not preserve focus on in-place Finish button: ok=%v btn=%+v", okFinish, inPlaceBtn)
-	}
 
-	// Escape on focused InPlace Recording cancels cleanly.
+	// Focus InPlace Recording and verify Escape cancels cleanly.
+	h.Key(0, ui.KeyTab)
+	if !h.Focused("Finish recording") {
+		t.Fatal("InPlace Finish button not focusable after remount")
+	}
 	h.Key(0, ui.KeyEscape)
 	if cancels != 1 {
 		t.Fatalf("Escape after Centered->InPlace switch: cancels=%d, want 1", cancels)
 	}
 
-	// Switch back InPlace -> Centered while Recording and focused.
+	// Switch back InPlace -> Centered while Recording.
 	exp.Set(recorder.Centered)
 	h.Frame()
-	cancelAfter, okCancelAfter := h.AccessByRole(ui.RoleButton, "Cancel recording")
-	if !okCancelAfter || !cancelAfter.Focused {
-		t.Fatalf("InPlace->Centered did not restore strip Cancel button and focus: ok=%v btn=%+v", okCancelAfter, cancelAfter)
+	if _, ok := h.AccessByRole(ui.RoleButton, "Cancel recording"); !ok {
+		t.Fatal("InPlace->Centered missing Cancel recording button")
 	}
 	if _, ok := h.AccessByRole(ui.RoleButton, "Finish recording"); !ok {
 		t.Fatal("InPlace->Centered missing Finish recording button")
 	}
+	h.Key(0, ui.KeyTab)
 	h.Key(0, ui.KeyEscape)
 	if cancels != 2 {
 		t.Fatalf("Escape after InPlace->Centered switch: cancels=%d, want 2", cancels)
@@ -278,16 +304,14 @@ func TestRecorderDisableMidFlightDoesNotPublishInsideDraw(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(24)).Disabled(ancDis).Children(func() {
-			rec := recorder.Recorder(func() recorder.Options {
-				return recorder.Options{
-					Phase:     phase.Get(),
-					Expansion: recorder.Centered,
-					Elapsed:   2 * time.Second,
-					Samples:   []float32{0.5, 0.9, 0.7},
-					OnStart:   func() {},
-					OnConfirm: func() {},
-					OnCancel:  func() {},
-				}
+			rec := recorder.Recorder(recorder.Options{
+				Phase:     phase.Get,
+				Expansion: recorder.Centered,
+				Elapsed:   constDur(2 * time.Second),
+				Samples:   constSamples([]float32{0.5, 0.9, 0.7}),
+				OnStart:   func() {},
+				OnConfirm: func() {},
+				OnCancel:  func() {},
 			})
 			rec.OnFocus(func(bool) {
 				if recorderCallStackHasPaintDraw() {

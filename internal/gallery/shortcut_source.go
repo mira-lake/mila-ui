@@ -43,15 +43,19 @@ func shortcutUsage(key shortcutCodeKey) string {
 		if key.smallCaps {
 			sizeExpr = "shortcut.CapSmall"
 		}
+		mutedExpr := "prop.False"
+		if key.muted {
+			mutedExpr = "prop.True"
+		}
 		return fmt.Sprintf(`chord := shortcut.NewChord(shortcut.PrimaryModifier(%s) | ui.Shift, ui.KeyF)
 ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
     shortcut.Kbd("Esc", shortcut.KbdOptions{
-        Size: %s, SpokenLabel: "Escape", Muted: %t,
-    })
+        Size: %s, Muted: %s,
+    }).Label("Escape")
     shortcut.Keys(chord, shortcut.KeysOptions{
-        Platform: %s, Size: %s, LivePressed: %t, Muted: %t,
+        Platform: %s, Size: %s, LivePressed: %t, Muted: %s,
     })
-})`, platExpr, sizeExpr, key.muted, platExpr, sizeExpr, key.livePressed, key.muted)
+})`, platExpr, sizeExpr, mutedExpr, platExpr, sizeExpr, key.livePressed, mutedExpr)
 	case 1:
 		currentExpr := fmt.Sprintf("shortcut.MustParseChord(%q)", key.primaryChord.String())
 		if key.primaryChord.IsZero() {
@@ -59,16 +63,15 @@ ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 		}
 		return fmt.Sprintf(`// Retain model.Chord (ui.NewSignal(%s)) and model.RecorderState in caller state.
 shortcut.Recorder(model.Chord, &model.RecorderState, shortcut.RecorderOptions{
-    BindingID:      "command.palette",
-    Label:          %q,
+    BindingID:      prop.Str("command.palette"),
+    Label:          prop.Str(%q),
     Platform:       %s,
     Clearable:      true,
-    HasReset:       true,
-    ResetValue:     shortcut.NewChord(ui.Cmd, ui.KeyK),
+    HasReset:       prop.True,
+    ResetValue:     func() shortcut.Chord { return shortcut.NewChord(ui.Cmd, ui.KeyK) },
     AllowSingleKey: %t,
-    Disabled:       %t,
     OnChange:       host.ApplyShortcutChange,
-})`, currentExpr, shortcutCopy(key.language, "PrimaryActionTitle"), platExpr, key.allowSingleKey, key.disabled)
+}).Disabled(%t)`, currentExpr, shortcutCopy(key.language, "PrimaryActionTitle"), platExpr, key.allowSingleKey, key.disabled)
 	case 2:
 		return fmt.Sprintf(`// Bindings carry stable IDs and When scopes so disjoint contexts allow identical keys.
 // The host owns and rebuilds this index via shortcut.IndexBindings(host.CurrentBindings(), nil)
@@ -80,30 +83,29 @@ for i := range rows {
     row := &rows[i]
     state := host.RecorderState(row.ID)
     opts := shortcut.RecorderOptions{
-        BindingID:          row.ID,
-        Scope:              row.Scope,
-        Label:              row.Title,
+        BindingID:          prop.Str(row.ID),
+        Scope:              prop.Str(row.Scope),
+        Label:              prop.Str(row.Title),
         Platform:           %s,
         Compact:            true,
         AutoHideActions:    %t,
         HideConflictBanner: true,
         Clearable:          true,
-        HasReset:           true,
-        ResetValue:         row.Default,
-        Disabled:           %t,
-        BindingIndexFunc:   bindingIndex.Get,
+        HasReset:           prop.True,
+        ResetValue:         func() shortcut.Chord { return row.Default },
+        BindingIndex:       bindingIndex.Get,
         OnChange:           host.ResolveScopedChange,
     }
     ui.Column().Key(row.ID).Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
         ui.Row().Style(style.Width(style.Fill), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
             ui.Text(row.Title)
-            shortcut.Recorder(row.Chord, state, opts)
+            shortcut.Recorder(row.Chord, state, opts).Disabled(%t)
         })
         ui.Show(state.HasConflict, func() {
-            shortcut.ConflictBanner(row.Chord, state, opts)
+            shortcut.ConflictBanner(row.Chord, state, opts).Disabled(%t)
         })
     })
-}`, key.replaceOnConflictUse, platExpr, !key.narrow, key.disabled)
+}`, key.replaceOnConflictUse, platExpr, !key.narrow, key.disabled, key.disabled)
 	default:
 		return fmt.Sprintf(`// Fit against the parent content width. Allow long chords to move to a second line.
 // The host owns and rebuilds this index via shortcut.IndexBindings(host.CurrentBindings(), nil)
@@ -116,19 +118,18 @@ for i := range rows {
     row := &rows[i]
     state := host.RecorderState(row.ID)
     opts := shortcut.RecorderOptions{
-        BindingID:          row.ID,
-        Scope:              row.Scope,
-        Label:              row.Title,
+        BindingID:          prop.Str(row.ID),
+        Scope:              prop.Str(row.Scope),
+        Label:              prop.Str(row.Title),
         Platform:           %s,
-        Size:               button.Small,
+        Size:               theme.ControlSmall,
         Compact:            true,
         AutoHideActions:    true,
         HideConflictBanner: true,
         Clearable:          true,
-        HasReset:           true,
-        ResetValue:         row.Default,
-        Disabled:           %t,
-        BindingIndexFunc:   bindingIndex.Get,
+        HasReset:           prop.True,
+        ResetValue:         func() shortcut.Chord { return row.Default },
+        BindingIndex:       bindingIndex.Get,
         OnChange:           host.ResolveScopedChange,
     }
     ui.Column().Key(row.ID).Style(style.Width(style.Fill), style.Gap(6), style.Padding(5, 12)).Children(func() {
@@ -143,12 +144,12 @@ for i := range rows {
                         style.MinWidth(0), style.MaxWidth(style.Percent(100)), style.NoShrink(true))
                 })
             })
-            shortcut.Recorder(row.Chord, state, opts).Style(style.MarginStart(style.AutoMargin))
+            shortcut.Recorder(row.Chord, state, opts).Style(style.MarginStart(style.AutoMargin)).Disabled(%t)
         })
         ui.Show(state.HasConflict, func() {
-            shortcut.ConflictBanner(row.Chord, state, opts)
+            shortcut.ConflictBanner(row.Chord, state, opts).Disabled(%t)
         })
     })
-}`, key.replaceOnConflictUse, platExpr, key.disabled)
+}`, key.replaceOnConflictUse, platExpr, key.disabled, key.disabled)
 	}
 }

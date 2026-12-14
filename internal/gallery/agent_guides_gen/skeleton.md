@@ -17,7 +17,7 @@ Decorative loading placeholders (`Block`, `Circle`, `Paragraph`) wrapped in a no
 
 - Import `github.com/mira-lake/mila-ui/ui/skeleton`.
 - Primary calls: `skeleton.Group(label, children)` (accepts any `ui.StringValue`, static or reactive), `skeleton.Block(o)`, `skeleton.Circle(diameter, style)`, `skeleton.Paragraph(o)`.
-- Config & animations: `skeleton.BlockOptions`, `skeleton.ParagraphOptions`, `skeleton.Style` (with `AnimationFunc` and `ReduceMotionFunc` reactive overrides), with `skeleton.Pulse` (zero-value default), `skeleton.Static`, and `skeleton.Shimmer`.
+- Config & animations: `skeleton.BlockOptions`, `skeleton.ParagraphOptions`, `skeleton.Style` (`Animation`), with `skeleton.Pulse` (zero-value default), `skeleton.Static`, and `skeleton.Shimmer`. Configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Forms: `Skeleton-01..08` (paragraph pulse, primitive shapes, reading-direction shimmer, avatar list, media card, shared-width table, article layout, fixed-slot content replacement).
 
 ## State, Identity & Host Ownership
@@ -33,7 +33,7 @@ Decorative loading placeholders (`Block`, `Circle`, `Paragraph`) wrapped in a no
 - Keep `skeleton.Group` outside any region marked `Busy(true)` so assistive technology does not delay announcing the loading status.
 - `BlockOptions` fills available width when `Width <= 0` and defaults `Height` to 80 DIPs when `<= 0`; `Radius` belongs to `BlockOptions.Radius` (chaining `.Style(s.Radius(...))` on the returned element does not restyle custom paint, whereas `Draw`/`DrawOver` chain safely because painting runs on an internal child).
 - `Circle` defaults to 40 DIPs when `diameter <= 0` and sets `NoShrink(true)`; `ParagraphOptions` defaults to 3 lines of 14 DIPs, 10 DIP gap, and 0.64 last-line width (`Lines` capped at 64; in RTL layouts the short final line starts at the right edge).
-- `skeleton.Pulse` and `skeleton.Shimmer` share a 1600 ms paint-only clock paced by `motion.CadenceAmbient` and honor `Style.ReduceMotion`, `Style.ReduceMotionFunc`, and window/system reduced-motion preferences by rendering `skeleton.Static`.
+- `skeleton.Pulse` and `skeleton.Shimmer` share a 1600 ms paint-only clock paced by `motion.CadenceAmbient` and honor scoped `theme.WithReducedMotion` as well as window/system reduced-motion preferences by rendering `skeleton.Static`.
 
 ## Related & Next Hop
 

@@ -253,10 +253,14 @@ func renderInlineReadoutSettings(index int, d *inlineReadoutDemo) {
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10)).Children(func() {
 		if index < 3 {
 			ui.Text(inlineCopy(c.Locale(), "Data")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
-			segmented.Segmented(d.Sample, inlineStatsChoices(c.Locale()), segmented.Options{Label: inlineCopy(c.Locale(), "Data"), Size: button.Small, ReduceMotion: true})
+			galleryReduced(true, func() {
+				segmented.Segmented(d.Sample, inlineStatsChoices(c.Locale()), segmented.Options{Label: func() string { return inlineCopy(c.Locale(), "Data") }, Size: button.Small})
+			})
 		} else {
 			ui.Text(inlineCopy(c.Locale(), "TimeData")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
-			segmented.Segmented(d.TimeSample, inlineTimeChoices(c.Locale(), index), segmented.Options{Label: inlineCopy(c.Locale(), "TimeData"), Size: button.Small, ReduceMotion: true})
+			galleryReduced(true, func() {
+				segmented.Segmented(d.TimeSample, inlineTimeChoices(c.Locale(), index), segmented.Options{Label: func() string { return inlineCopy(c.Locale(), "TimeData") }, Size: button.Small})
+			})
 		}
 		if index == 3 {
 			ui.Row().Key("controls").Style(style.Wrap(true), style.Gap(4)).Children(func() {

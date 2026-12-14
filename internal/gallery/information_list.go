@@ -190,8 +190,8 @@ func (s *State) listSections(index int) documentDetail {
 				c := ui.Current()
 				ui.Column().Style(style.Gap(8)).Children(func() {
 					ui.Row().Style(style.Wrap(true), style.Gap(12)).Children(func() {
-						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: listCopy(c.Locale(), "Disabled")})
-						checkbox.Checkbox(d.Wide, checkbox.Options{Label: listCopy(c.Locale(), "Wide")})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return listCopy(c.Locale(), "Disabled") }})
+						checkbox.Checkbox(d.Wide, checkbox.Options{Label: func() string { return listCopy(c.Locale(), "Wide") }})
 					})
 					button.ActionGroup().Children(func() {
 						for _, key := range []string{"Reverse", "Rename", "Remove", "Clear", "Reset"} {

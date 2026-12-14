@@ -9,7 +9,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func radioScheduled(h *testkit.Harness) bool {
@@ -55,9 +57,10 @@ func TestRadioCardsSharedRingTravelInterruptionResizeAndRest(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill)).Hidden(hidden).Children(func() {
-				radiocard.RadioCards(selected, options, radiocard.Options{
-					Label:            "Motion",
-					ReduceMotionFunc: reduced.Get,
+				theme.WithReducedMotion(reduced, func() {
+					radiocard.RadioCards(selected, options, radiocard.Options{
+						Label: prop.Str("Motion"),
+					})
 				})
 			})
 		})
@@ -168,7 +171,7 @@ func TestRadioCardsRingIsScopedPerNativeGroup(t *testing.T) {
 				radiocard.RadioCards(selected, []radiocard.Option{
 					{ID: "a", Label: fmt.Sprintf("Alpha %d", i)},
 					{ID: "b", Label: fmt.Sprintf("Beta %d", i)},
-				}, radiocard.Options{Label: fmt.Sprintf("Group %d", i)})
+				}, radiocard.Options{Label: prop.Str(fmt.Sprintf("Group %d", i))})
 			}
 		})
 	}, testkit.WithSize(600, 350))
@@ -193,7 +196,7 @@ func TestRadioCardsListRingInterpolatesUnequalHeights(t *testing.T) {
 			radiocard.RadioCards(selected, []radiocard.Option{
 				{ID: "a", Label: "Short"},
 				{ID: "b", Label: "Tall", Description: "First line\nSecond line\nThird line"},
-			}, radiocard.Options{Label: "List", Layout: radiocard.List})
+			}, radiocard.Options{Label: prop.Str("List"), Layout: radiocard.List})
 		})
 	}, testkit.WithSize(450, 400))
 
@@ -238,7 +241,7 @@ func TestRadioCardsSettledSelectionRingMatchesCardRadius(t *testing.T) {
 			radiocard.RadioCards(selected, []radiocard.Option{
 				{ID: "a", Label: "Alpha", Description: "First"},
 				{ID: "b", Label: "Beta", Description: "Second"},
-			}, radiocard.Options{Label: "Radius check"})
+			}, radiocard.Options{Label: prop.Str("Radius check")})
 		})
 	}, testkit.WithSize(480, 200))
 
@@ -285,14 +288,13 @@ func TestRadioCardsProgrammaticSelectionWhileDisabledSnapsWithoutMotion(t *testi
 			disabled := ui.NewSignal(false)
 			h := testkit.New(t, func() {
 				col := ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
-					opts := radiocard.Options{Label: "Plan"}
-					if !ancestor {
-						opts.DisabledFunc = disabled.Get
-					}
-					radiocard.RadioCards(selected, []radiocard.Option{
+					el := radiocard.RadioCards(selected, []radiocard.Option{
 						{ID: "a", Label: "Alpha"},
 						{ID: "b", Label: "Beta"},
-					}, opts)
+					}, radiocard.Options{Label: prop.Str("Plan")})
+					if !ancestor {
+						el.Disabled(disabled)
+					}
 				})
 				if ancestor {
 					col.Disabled(disabled)

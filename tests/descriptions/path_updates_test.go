@@ -136,10 +136,12 @@ func TestPathValueUpdatesWithLiveInputs(t *testing.T) {
 
 	opts := theme.AppearanceOptions{Mode: theme.AppearanceLight}
 	actual := testkit.New(t, func() {
-		descriptions.PathValue(pathSig, descriptions.PathValueOptions{
-			CompactReader: compactSig,
-			MonoReader:    monoSig,
-		}).Style(s.Width(func() s.Length { return s.Px(widthSig.Get()) }))
+		ui.DynamicOn(func() [2]bool { return [2]bool{compactSig.Get(), monoSig.Get()} }, func(flags [2]bool) {
+			descriptions.PathValue(pathSig, descriptions.PathValueOptions{
+				Compact: flags[0],
+				Mono:    flags[1],
+			}).Style(s.Width(func() s.Length { return s.Px(widthSig.Get()) }))
+		})
 	}, testkit.WithSize(380, 60), testkit.WithAppearanceOptions(opts))
 
 	for _, change := range []struct {

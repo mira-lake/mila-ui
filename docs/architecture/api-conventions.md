@@ -49,7 +49,7 @@ own field GoDoc):
 - **Visual and motion behavior**: Interactive controls prefer
   `theme.Tokens.Disabled` (`ApplyDisabled`) for unavailable surfaces, borders,
   and inks; non-interactive or decorative indicators (such as
-  `badge.Options.Disabled`) may use muted semantic foreground tokens per their
+  `badge.Count` / `badge.Badge` with `.Disabled(...)`) may use muted semantic foreground tokens per their
   component semantics. Interactive and continuous animations settle immediately
   with zero pending frames.
 - **Host boundary**: `Disabled` governs UI interaction, not domain authorization.

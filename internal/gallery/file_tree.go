@@ -519,17 +519,17 @@ func (s *State) fileTreeSections(index int) documentDetail {
 			c := ui.Current()
 			if index == 0 || index == 8 {
 				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-					checkbox.Checkbox(d.ClickToggle, checkbox.Options{Label: fileTreeCopy(c.Locale(), "ClickToggle")})
-					checkbox.Checkbox(d.Comfortable, checkbox.Options{Label: fileTreeCopy(c.Locale(), "Comfortable")})
-					checkbox.Checkbox(d.NoGuides, checkbox.Options{Label: fileTreeCopy(c.Locale(), "NoGuides")})
-					checkbox.Checkbox(d.FollowActive, checkbox.Options{Label: fileTreeCopy(c.Locale(), "FollowActive")})
+					checkbox.Checkbox(d.ClickToggle, checkbox.Options{Label: func() string { return fileTreeCopy(c.Locale(), "ClickToggle") }})
+					checkbox.Checkbox(d.Comfortable, checkbox.Options{Label: func() string { return fileTreeCopy(c.Locale(), "Comfortable") }})
+					checkbox.Checkbox(d.NoGuides, checkbox.Options{Label: func() string { return fileTreeCopy(c.Locale(), "NoGuides") }})
+					checkbox.Checkbox(d.FollowActive, checkbox.Options{Label: func() string { return fileTreeCopy(c.Locale(), "FollowActive") }})
 				})
 			}
 			if index == 3 || index == 4 || index == 8 {
 				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-					checkbox.Checkbox(d.SortNames, checkbox.Options{Label: fileTreeCopy(c.Locale(), "SortNames")})
-					checkbox.Checkbox(d.HideIgnored, checkbox.Options{Label: fileTreeCopy(c.Locale(), "HideIgnored")})
-					checkbox.Checkbox(d.HideDotFiles, checkbox.Options{Label: fileTreeCopy(c.Locale(), "HideDotFiles")})
+					checkbox.Checkbox(d.SortNames, checkbox.Options{Label: func() string { return fileTreeCopy(c.Locale(), "SortNames") }})
+					checkbox.Checkbox(d.HideIgnored, checkbox.Options{Label: func() string { return fileTreeCopy(c.Locale(), "HideIgnored") }})
+					checkbox.Checkbox(d.HideDotFiles, checkbox.Options{Label: func() string { return fileTreeCopy(c.Locale(), "HideDotFiles") }})
 				})
 			}
 			if index == 3 {
@@ -541,8 +541,8 @@ func (s *State) fileTreeSections(index int) documentDetail {
 			}
 			if index == 5 || index == 8 {
 				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-					checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: fileTreeCopy(c.Locale(), "ReadOnly")})
-					checkbox.Checkbox(d.FailAction, checkbox.Options{Label: fileTreeCopy(c.Locale(), "FailNext")})
+					checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: func() string { return fileTreeCopy(c.Locale(), "ReadOnly") }})
+					checkbox.Checkbox(d.FailAction, checkbox.Options{Label: func() string { return fileTreeCopy(c.Locale(), "FailNext") }})
 				})
 			}
 			if index == 0 || index == 4 || index == 8 {

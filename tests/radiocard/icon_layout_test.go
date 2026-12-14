@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
 )
 
@@ -19,7 +20,7 @@ func TestRadioCardsInlineIconGivesDescriptionFullContentWidth(t *testing.T) {
 				{ID: "iconed", Label: "Starter", Description: "Shared compute for small personal workflows.", Icon: icons.Sun()},
 				{ID: "plain", Label: "Team", Description: "Dedicated workers for collaborative workspaces."},
 			}, radiocard.Options{
-				Label:  "Plan",
+				Label:  prop.Str("Plan"),
 				Layout: radiocard.List,
 			})
 		})

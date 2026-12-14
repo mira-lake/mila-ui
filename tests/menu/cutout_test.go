@@ -16,7 +16,7 @@ import (
 func TestHoveredBadgeCutoutMatchesCompositedSurface(t *testing.T) {
 	host := theme.Theme(false)
 	host.SurfaceHover = s.RGBA(20, 90, 160, .35)
-	bo := ui.NewSignal(badge.Options{Dot: true, ReduceMotion: true})
+	bo := ui.NewSignal(badge.Item{Dot: true})
 	open := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Current().SetTheme(host)
@@ -24,7 +24,7 @@ func TestHoveredBadgeCutoutMatchesCompositedSurface(t *testing.T) {
 			opt := bo.Get()
 			return []menu.MenuGroup{{Items: []menu.Entry{{ID: "action", Label: "Action", Icon: icons.Pin(), IconBadge: &opt}}}}
 		}, menu.Options{Label: "Menu", OnAction: func(string) {}})
-	}, testkit.WithSize(360, 240), testkit.WithoutTheme())
+	}, testkit.WithSize(360, 240), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	menuClick(t, tt, "Menu")
 	r, ok := tt.Find("Action")

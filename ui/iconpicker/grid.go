@@ -4,7 +4,6 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -49,7 +48,11 @@ func (p *popup) groupedGrid(empty ui.Reader[bool]) {
 	var current *ui.Selector[string]
 	p.list = ui.List[string, string](func() []string { return p.data.Get().rowKeys }, func(k string) string { return k }, func(k string, _ ui.ListRow) {
 		// The first icon can survive a change in column count or neighbors.
-		mount.Keyed(func() iconRow { return p.data.Get().row(k) }, func(row iconRow) {
+		ui.DynamicOn(func() string { return p.data.Get().row(k).signature() }, func(sig string) {
+			if sig == "" {
+				return
+			}
+			row := p.data.Peek().row(k)
 			if row == (iconRow{}) {
 				return
 			}
@@ -59,18 +62,25 @@ func (p *popup) groupedGrid(empty ui.Reader[bool]) {
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "iconPickerOther", nil)
 					}
 					return row.heading
-				}).Role(ui.RoleHeading).Level(3).Style(s.Width(s.Fill), s.Height(gridHeaderHeight), s.FontWeight(600),
-					s.Dynamic(func() s.Attr {
-						t := p.tokens.Get()
-						return s.Of(s.Padding(5, gridRingExtent(t)), s.FontSize(t.Typography.Caption),
-							s.TextColor(t.Text.Muted), s.Background(t.Surface.Overlay))
-					}))
+				}).Role(ui.RoleHeading).Level(3).Style(
+					s.Width(s.Fill),
+					s.Height(gridHeaderHeight),
+					s.FontWeight(600),
+					s.PaddingY(5),
+					s.PaddingX(func() float32 { return gridRingExtent(p.tokens.Get()) }),
+					paintutil.CaptionSize(p.tokens),
+					paintutil.MutedText(p.tokens),
+					s.Background(func() s.Color { return p.tokens.Get().Surface.Overlay }),
+				)
 				return
 			}
-			ui.Row().Style(s.Width(s.Fill), s.Gap(gridCellGap), s.Align(s.Center), s.Dynamic(func() s.Attr {
-				t := p.tokens.Get()
-				return s.Of(s.Height(gridRowHeightFor(t)), s.Padding(0, gridRingExtent(t)))
-			})).Children(func() {
+			ui.Row().Style(
+				s.Width(s.Fill),
+				s.Gap(gridCellGap),
+				s.Align(s.Center),
+				s.Height(func() float32 { return gridRowHeightFor(p.tokens.Get()) }),
+				s.PaddingX(func() float32 { return gridRingExtent(p.tokens.Get()) }),
+			).Children(func() {
 				for _, name := range row.names[:row.columns] {
 					if name == "" {
 						ui.Box().Style(cellSlot)
@@ -91,7 +101,7 @@ func (p *popup) groupedGrid(empty ui.Reader[bool]) {
 		return ""
 	})
 	current = ui.NewSelector(active)
-	p.list.Focusable().FocusRing(false).OnKey(p.gridKey)
+	p.list.Focusable().FocusRing(false).OnKey(func(k ui.KeyEvent) bool { return p.gridKey(k) })
 	ui.Watch(p.data.Get, func(g, _ *gridData) {
 		p.revision++
 		i := g.index(p.state.active)
@@ -132,13 +142,20 @@ func (p *popup) tile(name string, selected, current *ui.Selector[string]) {
 	p.bindClick(tile, &p.revision, func() { p.confirm(name) })
 	glyph, _ := icons.ByName(name)
 	check := icons.Check()
-	type tileState struct{ selected, focused bool }
-	var state tileState
-	readers.WatchSnapshot(func() tileState {
-		return tileState{chosen(), current.Is(name)}
-	}, func(next, _ tileState) {
-		state = next
-		if state.focused {
+	var isSelected, isFocused bool
+	readers.WatchInt(func() int {
+		var bits int
+		if chosen() {
+			bits |= 1
+		}
+		if current.Is(name) {
+			bits |= 2
+		}
+		return bits
+	}, func(next, _ int) {
+		isSelected = next&1 != 0
+		isFocused = next&2 != 0
+		if isFocused {
 			p.list.ActiveDescendant(tile)
 		}
 		tile.Repaint()
@@ -147,7 +164,7 @@ func (p *popup) tile(name string, selected, current *ui.Selector[string]) {
 		t := paintutil.PaintTokens(p.tokens.Peek(), pt.Theme())
 		radius := t.Radius.Control
 		ink := t.Text.Primary
-		if state.selected {
+		if isSelected {
 			ink = t.Selection.Text
 			pt.Fill(r, t.Selection.Surface, radius)
 			pt.Border(r, t.Selection.Border, theme.BorderWidthBase, radius)
@@ -162,10 +179,10 @@ func (p *popup) tile(name string, selected, current *ui.Selector[string]) {
 		// Paint the glyph and its selection from the same frame's theme.
 		center := r.Center()
 		pt.Icon(glyph, ui.Rect{X: center.X - 9, Y: center.Y - 9, W: 18, H: 18}, ink)
-		if state.selected {
+		if isSelected {
 			pt.Icon(check, ui.Rect{X: r.X + r.W - 10, Y: r.Y + r.H - 10, W: 9, H: 9}, ink)
 		}
-		if state.focused {
+		if isFocused {
 			t.PaintFocusRing(pt, r, radius, false)
 		}
 	})

@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/menubar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toggle"
@@ -85,22 +86,26 @@ func (d *badgeDemo) sizeOpt() badge.Size {
 	return badge.BadgeMedium
 }
 
-func (d *badgeDemo) iconTile(glyph *ui.SVG, label string, cutout style.Color, read func() badge.Options) {
-	badge.BadgeBox(func() badge.Options {
-		o := read()
-		o.Size = d.sizeOpt()
-		o.Disabled = d.Disabled.Get()
-		o.ReduceMotion = d.Reduced.Get()
-		o.NoCutout = d.NoCutout.Get()
-		o.CutoutColor = cutout
-		return o
-	}, func() {
-		box := ui.Box().Style(style.Width(36), style.Height(36), style.Radius(8), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.SurfaceHover.Alpha(.65)), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.75)))
-		if label != "" {
-			box.Label(label).Tooltip(label)
-		}
-		box.Children(func() {
-			ui.Icon(glyph).Style(style.Width(20), style.Height(20), style.TextColor(style.Palette.Text)).AccessHidden(true)
+func (d *badgeDemo) iconTile(glyph *ui.SVG, label string, cutout style.Color, count func() int, opts func(sz badge.Size, noCutout bool) badge.Options) {
+	galleryWithReduced(d.Reduced, func() {
+		ui.DynamicOn(func() [2]bool { return [2]bool{d.Small.Get(), d.NoCutout.Get()} }, func(cfg [2]bool) {
+			sz := badge.BadgeMedium
+			if cfg[0] {
+				sz = badge.BadgeSmall
+			}
+			o := opts(sz, cfg[1])
+			o.Size = sz
+			o.NoCutout = cfg[1]
+			o.CutoutColor = func() style.Color { return cutout }
+			badge.BadgeBox(count, o, func() {
+				box := ui.Box().Style(style.Width(36), style.Height(36), style.Radius(8), style.Align(style.Center), style.Justify(style.Center), style.Background(style.Palette.SurfaceHover.Alpha(.65)), style.BorderWidth(1), style.BorderColor(style.Palette.Border.Alpha(.75)))
+				if label != "" {
+					box.Label(label).Tooltip(label)
+				}
+				box.Children(func() {
+					ui.Icon(glyph).Style(style.Width(20), style.Height(20), style.TextColor(style.Palette.Text)).AccessHidden(true)
+				})
+			}).Disabled(d.Disabled.Get)
 		})
 	})
 }
@@ -163,27 +168,27 @@ func renderBadgeCount(d *badgeDemo, locale string, surfaceCutout style.Color, co
 			ui.Text(badgeCopy(locale, "CornerHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
 		}
 		ui.Row().Style(style.Wrap(true), style.Gap(22), style.Padding(6, 4), style.Align(style.Center)).Children(func() {
-			d.iconTile(icons.Inbox(), badgeCopy(locale, "MailSingle"), surfaceCutout, func() badge.Options {
+			d.iconTile(icons.Inbox(), badgeCopy(locale, "MailSingle"), surfaceCutout, func() int { return 4 }, func(badge.Size, bool) badge.Options {
 				return badge.Options{
-					Count: 4, Tone: badge.BadgeAccent,
+					Tone: func() badge.Tone { return badge.BadgeAccent },
 				}
 			})
 
-			d.iconTile(icons.Mail(), badgeCopy(locale, "MailBatch"), surfaceCutout, func() badge.Options {
+			d.iconTile(icons.Mail(), badgeCopy(locale, "MailBatch"), surfaceCutout, d.LiveCount.Get, func(badge.Size, bool) badge.Options {
 				return badge.Options{
-					Count: d.LiveCount.Get(), Tone: badge.BadgeBrand,
+					Tone: func() badge.Tone { return badge.BadgeBrand },
 				}
 			})
 
-			d.iconTile(icons.Mail(), badgeCopy(locale, "MailOverflow"), surfaceCutout, func() badge.Options {
+			d.iconTile(icons.Mail(), badgeCopy(locale, "MailOverflow"), surfaceCutout, func() int { return 128 }, func(badge.Size, bool) badge.Options {
 				return badge.Options{
-					Count: 128, Max: 99, Color: style.Hex("#c98ee0"),
+					Max: 99, Color: func() style.Color { return style.Hex("#c98ee0") },
 				}
 			})
 			if !compact {
-				d.iconTile(icons.Bell(), badgeCopy(locale, "BellLargeCap"), surfaceCutout, func() badge.Options {
+				d.iconTile(icons.Bell(), badgeCopy(locale, "BellLargeCap"), surfaceCutout, func() int { return 1240 }, func(badge.Size, bool) badge.Options {
 					return badge.Options{
-						Count: 1240, Max: 999, Tone: badge.BadgeDanger,
+						Max: 999, Tone: func() badge.Tone { return badge.BadgeDanger },
 					}
 				})
 			}
@@ -202,18 +207,24 @@ func renderBadgeCount(d *badgeDemo, locale string, surfaceCutout style.Color, co
 
 			ui.Text(badgeCopy(locale, "InlineHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
 			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
-				badge.Badge(func() badge.Options {
-					return badge.Options{Text: badgeCopy(locale, "InlineRelease"), Tone: badge.BadgeAccent, Size: d.sizeOpt(), Disabled: d.Disabled.Get()}
+				ui.DynamicOn(d.sizeOpt, func(sz badge.Size) {
+					badge.Text(badgeCopy(locale, "InlineRelease"), badge.Options{
+						Tone: func() badge.Tone { return badge.BadgeAccent }, Size: sz,
+					}).Disabled(d.Disabled.Get)
 				})
 
-				badge.Badge(func() badge.Options {
-					return badge.Options{Text: "v0.10.0", Tone: badge.BadgeBrand, Size: d.sizeOpt(), Disabled: d.Disabled.Get()}
+				ui.DynamicOn(d.sizeOpt, func(sz badge.Size) {
+					badge.Text("v0.10.0", badge.Options{
+						Tone: func() badge.Tone { return badge.BadgeBrand }, Size: sz,
+					}).Disabled(d.Disabled.Get)
 				})
 
 				ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Padding(4, 10), style.Radius(6), style.Background(style.Palette.SurfaceHover.Alpha(.5)), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(func() {
 					ui.Text(badgeCopy(locale, "InlineQueue")).Style(caption)
-					badge.Badge(func() badge.Options {
-						return badge.Options{Count: d.LiveCount.Get(), Tone: badge.BadgeNeutral, Size: badge.BadgeSmall, Disabled: d.Disabled.Get(), ReduceMotion: d.Reduced.Get()}
+					galleryWithReduced(d.Reduced, func() {
+						badge.Count(d.LiveCount.Get, badge.Options{
+							Tone: func() badge.Tone { return badge.BadgeNeutral }, Size: badge.BadgeSmall,
+						}).Disabled(d.Disabled.Get)
 					})
 				})
 			})
@@ -230,30 +241,38 @@ func renderBadgeDot(d *badgeDemo, locale string, surfaceCutout style.Color, comp
 			ui.Text(badgeCopy(locale, "DotCornerHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
 		}
 		ui.Row().Style(style.Wrap(true), style.Gap(22), style.Padding(6, 4), style.Align(style.Center)).Children(func() {
-			d.iconTile(icons.Bell(), badgeCopy(locale, "DotBell"), surfaceCutout, func() badge.Options {
+			dotHidden := func() bool { return !d.DotUnread.Get() }
+			d.iconTile(icons.Bell(), badgeCopy(locale, "DotBell"), surfaceCutout, nil, func(badge.Size, bool) badge.Options {
 				return badge.Options{
-					Dot: true, Invisible: !d.DotUnread.Get(), Color: style.Hex("#c98ee0"),
+					Dot: true, Invisible: dotHidden, Color: func() style.Color { return style.Hex("#c98ee0") },
 				}
 			})
 
-			d.iconTile(icons.Mail(), badgeCopy(locale, "DotMail"), surfaceCutout, func() badge.Options {
+			d.iconTile(icons.Mail(), badgeCopy(locale, "DotMail"), surfaceCutout, nil, func(badge.Size, bool) badge.Options {
 				return badge.Options{
-					Dot: true, Invisible: !d.DotUnread.Get(), Tone: badge.BadgeDanger,
+					Dot: true, Invisible: dotHidden, Tone: func() badge.Tone { return badge.BadgeDanger },
 				}
 			})
 
-			d.iconTile(icons.GitPullRequest(), badgeCopy(locale, "DotPR"), surfaceCutout, func() badge.Options {
+			d.iconTile(icons.GitPullRequest(), badgeCopy(locale, "DotPR"), surfaceCutout, nil, func(badge.Size, bool) badge.Options {
 				return badge.Options{
-					Dot: true, Invisible: !d.DotUnread.Get(), Tone: badge.BadgeAccent,
+					Dot: true, Invisible: dotHidden, Tone: func() badge.Tone { return badge.BadgeAccent },
 				}
 			})
 			if !compact {
-				badge.BadgeBox(func() badge.Options {
-					return badge.Options{
-						Dot: true, Invisible: !d.DotUnread.Get(), Tone: badge.BadgeBrand, Size: d.sizeOpt(), CutoutColor: surfaceCutout, NoCutout: d.NoCutout.Get(), Disabled: d.Disabled.Get(), ReduceMotion: d.Reduced.Get(),
-					}
-				}, func() {
-					badgeActionBtn(badgeCopy(locale, "DotInboxBtn"), "", button.Neutral, d.Disabled.Get, icons.Inbox(), toggleFlag(d.DotUnread))
+				galleryWithReduced(d.Reduced, func() {
+					ui.DynamicOn(func() [2]bool { return [2]bool{d.Small.Get(), d.NoCutout.Get()} }, func(cfg [2]bool) {
+						sz := badge.BadgeMedium
+						if cfg[0] {
+							sz = badge.BadgeSmall
+						}
+						badge.BadgeBox(0, badge.Options{
+							Dot: true, Invisible: dotHidden, Tone: func() badge.Tone { return badge.BadgeBrand }, Size: sz,
+							CutoutColor: func() style.Color { return surfaceCutout }, NoCutout: cfg[1],
+						}, func() {
+							badgeActionBtn(badgeCopy(locale, "DotInboxBtn"), "", button.Neutral, d.Disabled.Get, icons.Inbox(), toggleFlag(d.DotUnread))
+						}).Disabled(d.Disabled.Get)
+					})
 				})
 			}
 		})
@@ -271,9 +290,9 @@ func renderBadgeDot(d *badgeDemo, locale string, surfaceCutout style.Color, comp
 
 			ui.Text(badgeCopy(locale, "DotInlineHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
 			ui.Row().Style(style.Wrap(true), style.Gap(18), style.Align(style.Center)).Children(func() {
-				badge.StatusBadge(badgeCopy(locale, "StatusGateway"), func() badge.Options { return badge.Options{Presence: badge.PresenceOnline, Disabled: d.Disabled.Get()} })
-				badge.StatusBadge(badgeCopy(locale, "StatusSync"), func() badge.Options { return badge.Options{Presence: badge.PresenceBusy, Disabled: d.Disabled.Get()} })
-				badge.StatusBadge(badgeCopy(locale, "StatusWebhook"), func() badge.Options { return badge.Options{Presence: badge.PresenceError, Disabled: d.Disabled.Get()} })
+				badge.StatusBadge(badgeCopy(locale, "StatusGateway"), badge.Options{Presence: func() badge.BadgePresence { return badge.PresenceOnline }}).Disabled(d.Disabled.Get)
+				badge.StatusBadge(badgeCopy(locale, "StatusSync"), badge.Options{Presence: func() badge.BadgePresence { return badge.PresenceBusy }}).Disabled(d.Disabled.Get)
+				badge.StatusBadge(badgeCopy(locale, "StatusWebhook"), badge.Options{Presence: func() badge.BadgePresence { return badge.PresenceError }}).Disabled(d.Disabled.Get)
 			})
 		}
 	})
@@ -288,11 +307,10 @@ func renderBadgeVisibility(d *badgeDemo, locale string, surfaceCutout style.Colo
 			ui.Text(badgeCopy(locale, "VisSwitchHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
 		}
 		ui.Row().Style(style.Wrap(true), style.Gap(20), style.Padding(6, 4), style.Align(style.Center)).Children(func() {
-			d.iconTile(icons.Mail(), badgeCopy(locale, "MailSingle"), surfaceCutout, func() badge.Options {
+			d.iconTile(icons.Mail(), badgeCopy(locale, "MailSingle"), surfaceCutout, func() int { return max(1, d.UnreadCount.Get()) }, func(badge.Size, bool) badge.Options {
 				return badge.Options{
-					Count:     max(1, d.UnreadCount.Get()),
-					Invisible: !d.ShowUnread.Get(),
-					Color:     style.Hex("#c98ee0"),
+					Invisible: func() bool { return !d.ShowUnread.Get() },
+					Color:     func() style.Color { return style.Hex("#c98ee0") },
 				}
 			})
 
@@ -306,12 +324,13 @@ func renderBadgeVisibility(d *badgeDemo, locale string, surfaceCutout style.Colo
 		if !compact {
 			ui.Text(badgeCopy(locale, "VisZeroHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
 			ui.Row().Style(style.Wrap(true), style.Gap(18), style.Padding(6, 4), style.Align(style.Center)).Children(func() {
-				d.iconTile(icons.Inbox(), badgeCopy(locale, "MailBatch"), surfaceCutout, func() badge.Options {
-					return badge.Options{
-						Count:    d.UnreadCount.Get(),
-						ShowZero: d.ShowZero.Get(),
-						Tone:     badge.BadgeAccent,
-					}
+				ui.DynamicOn(d.ShowZero.Get, func(showZero bool) {
+					d.iconTile(icons.Inbox(), badgeCopy(locale, "MailBatch"), surfaceCutout, d.UnreadCount.Get, func(badge.Size, bool) badge.Options {
+						return badge.Options{
+							ShowZero: showZero,
+							Tone:     func() badge.Tone { return badge.BadgeAccent },
+						}
+					})
 				})
 				ui.Row().Style(style.Gap(6), style.Align(style.Center)).Children(func() {
 					badgeActionBtn("-", badgeCopy(locale, "Decrease"), button.Neutral, func() bool { return d.Disabled.Get() || d.UnreadCount.Get() <= 0 }, nil, func() {
@@ -321,9 +340,8 @@ func renderBadgeVisibility(d *badgeDemo, locale string, surfaceCutout style.Colo
 					badgeActionBtn(badgeCopy(locale, "VisResetZero"), "", button.Quiet, func() bool { return d.Disabled.Get() || d.UnreadCount.Get() == 0 }, nil, func() { d.UnreadCount.Set(0) })
 				})
 				checkbox.Checkbox(d.ShowZero, checkbox.Options{
-					Label:        badgeCopy(locale, "VisShowZero"),
-					DisabledFunc: d.Disabled.Get,
-				})
+					Label: prop.Str(badgeCopy(locale, "VisShowZero")),
+				}).Disabled(d.Disabled.Get)
 			})
 			ui.Text(badgeCopy(locale, "VisNote")).Style(caption, style.TextColor(muted), style.LineHeight(1.5))
 		}
@@ -356,9 +374,10 @@ func renderBadgeColor(d *badgeDemo, locale string, surfaceCutout style.Color, co
 		}
 		ui.Row().Style(style.Wrap(true), style.Gap(22), style.Padding(6, 4), style.Align(style.Center)).Children(func() {
 			for _, item := range customItems[:limit] {
-				d.iconTile(item.icon, item.label, surfaceCutout, func() badge.Options {
+				it := item
+				d.iconTile(it.icon, it.label, surfaceCutout, func() int { return it.count }, func(badge.Size, bool) badge.Options {
 					return badge.Options{
-						Count: item.count, Color: style.Hex(item.hex),
+						Color: func() style.Color { return style.Hex(it.hex) },
 					}
 				})
 			}
@@ -380,11 +399,12 @@ func renderBadgeColor(d *badgeDemo, locale string, surfaceCutout style.Color, co
 			}
 			ui.Row().Style(style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
 				for _, entry := range tones {
+					ent := entry
 					ui.Row().Style(style.Gap(6), style.Align(style.Center), style.Padding(5, 10), style.Radius(6), style.Background(style.Palette.SurfaceHover.Alpha(.45)), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(func() {
-						ui.Text(entry.label).Style(caption)
-						badge.Badge(func() badge.Options {
-							return badge.Options{Count: entry.count, Tone: entry.tone, Size: badge.BadgeSmall, Disabled: d.Disabled.Get()}
-						})
+						ui.Text(ent.label).Style(caption)
+						badge.Count(ent.count, badge.Options{
+							Tone: func() badge.Tone { return ent.tone }, Size: badge.BadgeSmall,
+						}).Disabled(d.Disabled.Get)
 					})
 				}
 			})
@@ -403,114 +423,107 @@ func renderBadgePresence(d *badgeDemo, locale string, surfaceCutout style.Color,
 		return badge.PresenceOnline
 	}
 	if compact {
-		ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-			badge.PresenceAvatar(func() badge.PresenceAvatarOptions {
-				return badge.PresenceAvatarOptions{
-					Name: "claude-code CLI", Icon: icons.Terminal(), Shape: badge.AvatarTile,
-					Presence: badge.BadgePresence(d.CLIState.Get()), CutoutColor: surfaceCutout, Disabled: d.Disabled.Get(), ReduceMotion: d.Reduced.Get(),
-				}
-			})
-			badge.PresenceAvatar(func() badge.PresenceAvatarOptions {
-				return badge.PresenceAvatarOptions{
-					Name: "Aniseed Alpha", Presence: badge.PresenceOnline, CutoutColor: surfaceCutout, Disabled: d.Disabled.Get(), ReduceMotion: d.Reduced.Get(),
-				}
-			})
-			badge.PresenceAvatar(func() badge.PresenceAvatarOptions {
-				return badge.PresenceAvatarOptions{
-					Name: "Aniseed Beta", Presence: badge.PresenceOffline, CutoutColor: surfaceCutout, Disabled: d.Disabled.Get(), ReduceMotion: d.Reduced.Get(),
-				}
+		galleryWithReduced(d.Reduced, func() {
+			ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
+				badge.PresenceAvatar("claude-code CLI", badge.PresenceAvatarOptions{
+					Icon: icons.Terminal, Shape: badge.AvatarTile,
+					Presence:    func() badge.BadgePresence { return badge.BadgePresence(d.CLIState.Get()) },
+					CutoutColor: func() style.Color { return surfaceCutout },
+				}).Disabled(d.Disabled.Get)
+				badge.PresenceAvatar("Aniseed Alpha", badge.PresenceAvatarOptions{
+					Presence:    func() badge.BadgePresence { return badge.PresenceOnline },
+					CutoutColor: func() style.Color { return surfaceCutout },
+				}).Disabled(d.Disabled.Get)
+				badge.PresenceAvatar("Aniseed Beta", badge.PresenceAvatarOptions{
+					Presence:    func() badge.BadgePresence { return badge.PresenceOffline },
+					CutoutColor: func() style.Color { return surfaceCutout },
+				}).Disabled(d.Disabled.Get)
 			})
 		})
 		return
 	}
 
 	cardCutout := style.Palette.Background
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
-		ui.Text(badgeCopy(locale, "PresenceNodesHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
-		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(10, 12), style.Gap(10), style.Radius(8), style.Background(cardCutout), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(func() {
-			nodes := []struct {
-				name     string
-				detail   func() string
-				icon     *ui.SVG
-				presence func() badge.BadgePresence
-			}{
-				{"claude-code CLI", func() string {
-					return badgeCopy(locale, "NodeCLIDesc") + " · " + presenceSubtitle(locale, badge.BadgePresence(d.CLIState.Get()))
-				}, icons.Terminal(), func() badge.BadgePresence { return badge.BadgePresence(d.CLIState.Get()) }},
-				{badgeCopy(locale, "NavItemGateway"), func() string {
-					return badgeCopy(locale, "NodeServerDesc") + " · " + presenceSubtitle(locale, gatewayState())
-				}, icons.Server(), gatewayState},
-				{"codex-worker", func() string { return badgeCopy(locale, "NodeWorkerDesc") }, icons.Cpu(), func() badge.BadgePresence { return badge.PresenceOffline }},
-			}
-			for _, node := range nodes {
-				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12), style.Align(style.Center)).Children(func() {
-					badge.PresenceAvatar(func() badge.PresenceAvatarOptions {
-						return badge.PresenceAvatarOptions{
-							Name:         node.name,
-							Icon:         node.icon,
-							Shape:        badge.AvatarTile,
-							Size:         36,
-							Presence:     node.presence(),
-							CutoutColor:  cardCutout,
-							Disabled:     d.Disabled.Get(),
-							ReduceMotion: d.Reduced.Get(),
-						}
+	galleryWithReduced(d.Reduced, func() {
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
+			ui.Text(badgeCopy(locale, "PresenceNodesHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(10, 12), style.Gap(10), style.Radius(8), style.Background(cardCutout), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(func() {
+				nodes := []struct {
+					name     string
+					detail   func() string
+					icon     func() *ui.SVG
+					presence func() badge.BadgePresence
+				}{
+					{"claude-code CLI", func() string {
+						return badgeCopy(locale, "NodeCLIDesc") + " · " + presenceSubtitle(locale, badge.BadgePresence(d.CLIState.Get()))
+					}, icons.Terminal, func() badge.BadgePresence { return badge.BadgePresence(d.CLIState.Get()) }},
+					{badgeCopy(locale, "NavItemGateway"), func() string {
+						return badgeCopy(locale, "NodeServerDesc") + " · " + presenceSubtitle(locale, gatewayState())
+					}, icons.Server, gatewayState},
+					{"codex-worker", func() string { return badgeCopy(locale, "NodeWorkerDesc") }, icons.Cpu, func() badge.BadgePresence { return badge.PresenceOffline }},
+				}
+				for _, node := range nodes {
+					nd := node
+					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12), style.Align(style.Center)).Children(func() {
+						badge.PresenceAvatar(nd.name, badge.PresenceAvatarOptions{
+							Icon:        nd.icon,
+							Shape:       badge.AvatarTile,
+							Size:        36,
+							Presence:    nd.presence,
+							CutoutColor: func() style.Color { return cardCutout },
+						}).Disabled(d.Disabled.Get)
+						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+							ui.Text(nd.name).Style(paintutil.BodySize(tokens), style.FontWeight(500), style.SingleLine(true))
+							ui.Text(nd.detail).Style(caption, style.TextColor(muted), style.SingleLine(true), style.Ellipsis("…"))
+						})
 					})
-					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-						ui.Text(node.name).Style(paintutil.BodySize(tokens), style.FontWeight(500), style.SingleLine(true))
-						ui.Text(node.detail).Style(caption, style.TextColor(muted), style.SingleLine(true), style.Ellipsis("…"))
-					})
-				})
-			}
-		})
-
-		ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
-			badgeActionBtn(badgeCopy(locale, "CycleCLI"), "", button.Neutral, d.Disabled.Get, nil, func() {
-				switch badge.BadgePresence(d.CLIState.Peek()) {
-				case badge.PresenceOnline:
-					d.CLIState.Set(uint8(badge.PresenceBusy))
-				case badge.PresenceBusy:
-					d.CLIState.Set(uint8(badge.PresenceOffline))
-				case badge.PresenceOffline:
-					d.CLIState.Set(uint8(badge.PresenceError))
-				default:
-					d.CLIState.Set(uint8(badge.PresenceOnline))
 				}
 			})
-			badgeActionBtn(badgeCopy(locale, "ToggleGateway"), "", button.Quiet, d.Disabled.Get, nil, toggleFlag(d.GatewayError))
-		})
 
-		ui.Text(badgeCopy(locale, "PresenceUsersHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
-		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(10, 12), style.Gap(12), style.Radius(8), style.Background(cardCutout), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(func() {
-			users := []struct {
-				name     string
-				presence badge.BadgePresence
-			}{
-				{"Aniseed Alpha", badge.PresenceOnline},
-				{"Aniseed Beta", badge.PresenceOffline},
-				{"Aniseed Gamma", badge.PresenceOnline},
-			}
-			for _, user := range users {
-				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12), style.Align(style.Center)).Children(func() {
-					badge.PresenceAvatar(func() badge.PresenceAvatarOptions {
-						return badge.PresenceAvatarOptions{
-							Name:         user.name,
-							Shape:        badge.AvatarCircle,
-							Size:         38,
-							Presence:     user.presence,
-							CutoutColor:  cardCutout,
-							Disabled:     d.Disabled.Get(),
-							ReduceMotion: d.Reduced.Get(),
-						}
-					})
-					ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
-						ui.Text(user.name).Style(paintutil.BodySize(tokens), style.FontWeight(500), style.SingleLine(true))
-						ui.Text(presenceSubtitle(locale, user.presence)).Style(caption, style.TextColor(muted), style.SingleLine(true))
-					})
+			ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {
+				badgeActionBtn(badgeCopy(locale, "CycleCLI"), "", button.Neutral, d.Disabled.Get, nil, func() {
+					switch badge.BadgePresence(d.CLIState.Peek()) {
+					case badge.PresenceOnline:
+						d.CLIState.Set(uint8(badge.PresenceBusy))
+					case badge.PresenceBusy:
+						d.CLIState.Set(uint8(badge.PresenceOffline))
+					case badge.PresenceOffline:
+						d.CLIState.Set(uint8(badge.PresenceError))
+					default:
+						d.CLIState.Set(uint8(badge.PresenceOnline))
+					}
 				})
-			}
+				badgeActionBtn(badgeCopy(locale, "ToggleGateway"), "", button.Quiet, d.Disabled.Get, nil, toggleFlag(d.GatewayError))
+			})
+
+			ui.Text(badgeCopy(locale, "PresenceUsersHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
+			ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(10, 12), style.Gap(12), style.Radius(8), style.Background(cardCutout), style.BorderWidth(1), style.BorderColor(style.Palette.Border)).Children(func() {
+				users := []struct {
+					name     string
+					presence badge.BadgePresence
+				}{
+					{"Aniseed Alpha", badge.PresenceOnline},
+					{"Aniseed Beta", badge.PresenceOffline},
+					{"Aniseed Gamma", badge.PresenceOnline},
+				}
+				for _, user := range users {
+					u := user
+					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12), style.Align(style.Center)).Children(func() {
+						badge.PresenceAvatar(u.name, badge.PresenceAvatarOptions{
+							Shape:       badge.AvatarCircle,
+							Size:        38,
+							Presence:    func() badge.BadgePresence { return u.presence },
+							CutoutColor: func() style.Color { return cardCutout },
+						}).Disabled(d.Disabled.Get)
+						ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(2)).Children(func() {
+							ui.Text(u.name).Style(paintutil.BodySize(tokens), style.FontWeight(500), style.SingleLine(true))
+							ui.Text(presenceSubtitle(locale, u.presence)).Style(caption, style.TextColor(muted), style.SingleLine(true))
+						})
+					})
+				}
+			})
 		})
-	})
+	}, style.Width(style.Fill), style.MinWidth(0))
 }
 
 func renderBadgeNavigation(d *badgeDemo, locale string, compact bool) {
@@ -518,47 +531,48 @@ func renderBadgeNavigation(d *badgeDemo, locale string, compact bool) {
 	caption := paintutil.CaptionSize(tokens)
 	muted := style.Palette.TextMuted
 	folders := func(label string) {
-		sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
-			inboxBadge := &badge.Options{
-				Count:        d.InboxUnread.Get(),
-				Tone:         badge.BadgeAccent,
-				NoCutout:     d.NoCutout.Get(),
-				ReduceMotion: d.Reduced.Get(),
-			}
-			sidebarNodes := []sidebar.SidebarNode{
-				{
-					ID:    "inbox",
-					Label: "Inbox",
-					Icon:  icons.Inbox(),
-				},
-				{
-					ID:    "sent",
-					Label: badgeCopy(locale, "NavSent"),
-					Icon:  icons.Send(),
-				},
-				{
-					ID:    "drafts",
-					Label: badgeCopy(locale, "NavDrafts"),
-					Icon:  icons.MailOpen(),
-				},
-			}
-			if d.UseTrailing.Get() {
-				sidebarNodes[0].TrailingBadge = inboxBadge
-			} else {
-				sidebarNodes[0].IconBadge = inboxBadge
-			}
+		galleryWithReduced(d.Reduced, func() {
+			sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
+				inboxBadge := &badge.Item{
+					Count:    d.InboxUnread.Get(),
+					Tone:     badge.BadgeAccent,
+					NoCutout: d.NoCutout.Get(),
+				}
+				sidebarNodes := []sidebar.SidebarNode{
+					{
+						ID:    "inbox",
+						Label: "Inbox",
+						Icon:  icons.Inbox(),
+					},
+					{
+						ID:    "sent",
+						Label: badgeCopy(locale, "NavSent"),
+						Icon:  icons.Send(),
+					},
+					{
+						ID:    "drafts",
+						Label: badgeCopy(locale, "NavDrafts"),
+						Icon:  icons.MailOpen(),
+					},
+				}
+				if d.UseTrailing.Get() {
+					sidebarNodes[0].TrailingBadge = inboxBadge
+				} else {
+					sidebarNodes[0].IconBadge = inboxBadge
+				}
 
-			return sidebarNodes, sidebar.Options{
-				Label: label, SelectedID: d.SelectedNav.Get(), Disabled: d.Disabled.Get(),
-				ContentPadding: [4]float32{8, 8, 8, 8},
-				OnSelect: func(id string) {
-					d.SelectedNav.Set(id)
-					if !compact {
-						d.LastNav.Set("sidebar:" + id)
-					}
-				},
-			}
-		}).Style(style.Width(style.Fill), style.Height(style.Fill))
+				return sidebarNodes, sidebar.Options{
+					Label: label, SelectedID: d.SelectedNav.Get(), Disabled: d.Disabled.Get(),
+					ContentPadding: [4]float32{8, 8, 8, 8},
+					OnSelect: func(id string) {
+						d.SelectedNav.Set(id)
+						if !compact {
+							d.LastNav.Set("sidebar:" + id)
+						}
+					},
+				}
+			}).Style(style.Width(style.Fill), style.Height(style.Fill))
+		}, style.Width(style.Fill), style.Height(style.Fill))
 	}
 	if compact {
 		ui.Box().Style(style.Width(220), style.Height(148), style.Radius(8), style.Background(style.Palette.Background), style.BorderWidth(1), style.BorderColor(style.Palette.Border), style.Overflow(style.Clip)).Children(func() {
@@ -575,7 +589,7 @@ func renderBadgeNavigation(d *badgeDemo, locale string, compact bool) {
 					ID:    "mail",
 					Label: badgeCopy(locale, "NavMenuMail"),
 					Icon:  icons.Mail(),
-					Badge: &badge.Options{Count: d.InboxUnread.Get(), Tone: badge.BadgeAccent, ReduceMotion: d.Reduced.Get()},
+					Badge: &badge.Item{Count: d.InboxUnread.Get(), Tone: badge.BadgeAccent},
 					Groups: []menu.MenuGroup{{
 						ID: "folders",
 						Items: []menu.Entry{
@@ -583,20 +597,20 @@ func renderBadgeNavigation(d *badgeDemo, locale string, compact bool) {
 								ID:        "menu-inbox",
 								Label:     badgeCopy(locale, "NavItemInbox"),
 								Icon:      icons.Inbox(),
-								IconBadge: &badge.Options{Count: d.InboxUnread.Get(), Tone: badge.BadgeAccent, ReduceMotion: d.Reduced.Get()},
+								IconBadge: &badge.Item{Count: d.InboxUnread.Get(), Tone: badge.BadgeAccent},
 								Shortcut:  &menu.MenuShortcut{Hint: "Ctrl+1", Modifiers: ui.Ctrl, Key: ui.Key1},
 							},
 							{
 								ID:    "menu-starred",
 								Label: badgeCopy(locale, "NavItemStarred"),
 								Icon:  icons.Bookmark(),
-								Badge: &badge.Options{Count: 3, Tone: badge.BadgeBrand},
+								Badge: &badge.Item{Count: 3, Tone: badge.BadgeBrand},
 							},
 							{
 								ID:    "menu-alerts",
 								Label: badgeCopy(locale, "NavItemAlerts"),
 								Icon:  icons.TriangleAlert(),
-								Badge: &badge.Options{Count: 1, Tone: badge.BadgeDanger},
+								Badge: &badge.Item{Count: 1, Tone: badge.BadgeDanger},
 							},
 						},
 					}},
@@ -605,7 +619,7 @@ func renderBadgeNavigation(d *badgeDemo, locale string, compact bool) {
 					ID:        "nodes",
 					Label:     badgeCopy(locale, "NavMenuNodes"),
 					Icon:      icons.Terminal(),
-					IconBadge: &badge.Options{Presence: badge.PresenceOnline},
+					IconBadge: &badge.Item{Presence: badge.PresenceOnline},
 					Groups: []menu.MenuGroup{{
 						ID: "endpoints",
 						Items: []menu.Entry{
@@ -613,13 +627,13 @@ func renderBadgeNavigation(d *badgeDemo, locale string, compact bool) {
 								ID:        "node-cli",
 								Label:     badgeCopy(locale, "NavItemCLI"),
 								Icon:      icons.Terminal(),
-								IconBadge: &badge.Options{Presence: badge.PresenceOnline},
+								IconBadge: &badge.Item{Presence: badge.PresenceOnline},
 							},
 							{
 								ID:        "node-gateway",
 								Label:     badgeCopy(locale, "NavItemGateway"),
 								Icon:      icons.Server(),
-								IconBadge: &badge.Options{Presence: badge.PresenceOnline},
+								IconBadge: &badge.Item{Presence: badge.PresenceOnline},
 							},
 						},
 					}},
@@ -628,7 +642,7 @@ func renderBadgeNavigation(d *badgeDemo, locale string, compact bool) {
 					ID:    "activity",
 					Label: badgeCopy(locale, "NavMenuActivity"),
 					Icon:  icons.Bell(),
-					Badge: &badge.Options{Count: 120, Max: 99, Tone: badge.BadgeDanger},
+					Badge: &badge.Item{Count: 120, Max: 99, Tone: badge.BadgeDanger},
 					Groups: []menu.MenuGroup{{
 						ID: "feed",
 						Items: []menu.Entry{
@@ -636,23 +650,25 @@ func renderBadgeNavigation(d *badgeDemo, locale string, compact bool) {
 								ID:    "act-mentions",
 								Label: badgeCopy(locale, "NavItemMentions"),
 								Icon:  icons.Bell(),
-								Badge: &badge.Options{Count: 120, Max: 99, Tone: badge.BadgeDanger},
+								Badge: &badge.Item{Count: 120, Max: 99, Tone: badge.BadgeDanger},
 							},
 							{
 								ID:        "act-builds",
 								Label:     badgeCopy(locale, "NavItemBuilds"),
 								Icon:      icons.Cpu(),
-								IconBadge: &badge.Options{Dot: true, Tone: badge.BadgeBrand},
+								IconBadge: &badge.Item{Dot: true, Tone: badge.BadgeBrand},
 							},
 						},
 					}},
 				},
 			}
 		}
-		menubar.MenuBar(ui.NewSignal(""), menus, menubar.Options{
-			Label:        "Mail and nodes bar",
-			DisabledFunc: d.Disabled.Get,
-			OnAction:     d.LastNav.Set,
+		galleryWithReduced(d.Reduced, func() {
+			menubar.MenuBar(ui.NewSignal(""), menus, menubar.Options{
+				Label:        "Mail and nodes bar",
+				DisabledFunc: d.Disabled.Get,
+				OnAction:     d.LastNav.Set,
+			})
 		})
 
 		ui.Text(badgeCopy(locale, "NavSidebarHeading")).Style(caption, style.FontWeight(600), style.TextColor(muted))
@@ -704,28 +720,28 @@ func badgeCode(index int, d *badgeDemo, language string) string {
 		switch index {
 		case 0:
 			return fmt.Sprintf(
-				"badge.BadgeBox(func() badge.Options { return badge.Options{\n    Count: state.Unread.Get(), Max: 99, Tone: badge.BadgeBrand,\n    Size: %s, NoCutout: %t, Disabled: %t, ReduceMotion: %t,\n} }, func() {\n    ui.Icon(icons.Mail()).Style(style.Width(20), style.Height(20))\n})\nbadge.Badge(badge.Options{Text: %q, Tone: badge.BadgeAccent})",
-				sz, key.noCutout, key.disabled, key.reduced, badgeCopy(language, "InlineRelease"),
+				"badge.BadgeBox(state.Unread.Get, badge.Options{\n    Max: 99, Tone: func() badge.Tone { return badge.BadgeBrand },\n    Size: %s, NoCutout: %t,\n}, func() {\n    ui.Icon(icons.Mail()).Style(style.Width(20), style.Height(20))\n}).Disabled(%t)\nbadge.Text(%q, badge.Options{Tone: func() badge.Tone { return badge.BadgeAccent }})",
+				sz, key.noCutout, key.disabled, badgeCopy(language, "InlineRelease"),
 			)
 		case 1:
 			return fmt.Sprintf(
-				"badge.BadgeBox(func() badge.Options { return badge.Options{\n    Dot: true, Invisible: !state.HasUnread.Get(), Tone: badge.BadgeDanger,\n    Size: %s, NoCutout: %t, Disabled: %t, ReduceMotion: %t,\n} }, func() {\n    ui.Icon(icons.Bell()).Style(style.Width(20), style.Height(20))\n})\nbadge.StatusBadge(%q, badge.Options{Presence: badge.PresenceOnline})",
-				sz, key.noCutout, key.disabled, key.reduced, badgeCopy(language, "StatusGateway"),
+				"badge.BadgeBox(0, badge.Options{\n    Dot: true, Invisible: func() bool { return !state.HasUnread.Get() },\n    Tone: func() badge.Tone { return badge.BadgeDanger }, Size: %s, NoCutout: %t,\n}, func() {\n    ui.Icon(icons.Bell()).Style(style.Width(20), style.Height(20))\n}).Disabled(%t)\nbadge.StatusBadge(%q, badge.Options{Presence: func() badge.BadgePresence { return badge.PresenceOnline }})",
+				sz, key.noCutout, key.disabled, badgeCopy(language, "StatusGateway"),
 			)
 		case 2:
 			return fmt.Sprintf(
-				"badge.BadgeBox(func() badge.Options { return badge.Options{\n    Count: state.Count.Get(), ShowZero: state.ShowZero.Get(), Invisible: !state.ShowUnread.Get(),\n    Tone: badge.BadgeAccent, Size: %s, NoCutout: %t, Disabled: %t, ReduceMotion: %t,\n} }, func() {\n    ui.Icon(icons.Mail()).Style(style.Width(20), style.Height(20))\n})\ntoggle.Switch(state.ShowUnread, toggle.SwitchOptions{Label: %q})",
-				sz, key.noCutout, key.disabled, key.reduced, badgeCopy(language, "VisShowUnread"),
+				"badge.BadgeBox(state.Count.Get, badge.Options{\n    ShowZero: state.ShowZero.Peek(), Invisible: func() bool { return !state.ShowUnread.Get() },\n    Tone: func() badge.Tone { return badge.BadgeAccent }, Size: %s, NoCutout: %t,\n}, func() {\n    ui.Icon(icons.Mail()).Style(style.Width(20), style.Height(20))\n}).Disabled(%t)\ntoggle.Switch(state.ShowUnread, toggle.SwitchOptions{Label: %q})",
+				sz, key.noCutout, key.disabled, badgeCopy(language, "VisShowUnread"),
 			)
 		case 3:
 			return fmt.Sprintf(
-				"badge.BadgeBox(badge.Options{Count: 8, Color: style.Hex(\"#93c5fd\"), Size: %s, NoCutout: %t, Disabled: %t}, folderIcon)\nbadge.BadgeBox(badge.Options{Count: 2, Color: style.Hex(\"#68b86c\"), Size: %s, NoCutout: %t, Disabled: %t}, calendarIcon)\nbadge.BadgeBox(badge.Options{Count: 1, Color: style.Hex(\"#dc3545\"), Size: %s, NoCutout: %t, Disabled: %t}, alertIcon)",
+				"badge.BadgeBox(8, badge.Options{Color: func() style.Color { return style.Hex(\"#93c5fd\") }, Size: %s, NoCutout: %t}, folderIcon).Disabled(%t)\nbadge.BadgeBox(2, badge.Options{Color: func() style.Color { return style.Hex(\"#68b86c\") }, Size: %s, NoCutout: %t}, calendarIcon).Disabled(%t)\nbadge.BadgeBox(1, badge.Options{Color: func() style.Color { return style.Hex(\"#dc3545\") }, Size: %s, NoCutout: %t}, alertIcon).Disabled(%t)",
 				sz, key.noCutout, key.disabled, sz, key.noCutout, key.disabled, sz, key.noCutout, key.disabled,
 			)
 		case 4:
 			return fmt.Sprintf(
-				"badge.PresenceAvatar(func() badge.PresenceAvatarOptions { return badge.PresenceAvatarOptions{\n    Name: \"claude-code CLI\", Icon: icons.Terminal(),\n    Shape: badge.AvatarTile, Presence: state.CLIPresence.Get(),\n    Disabled: %t, ReduceMotion: %t,\n} })\nbadge.PresenceAvatar(func() badge.PresenceAvatarOptions { return badge.PresenceAvatarOptions{\n    Name: \"Aniseed Alpha\", Shape: badge.AvatarCircle,\n    Presence: badge.PresenceOnline, Disabled: %t,\n} })",
-				key.disabled, key.reduced, key.disabled,
+				"badge.PresenceAvatar(\"claude-code CLI\", badge.PresenceAvatarOptions{\n    Icon: icons.Terminal, Shape: badge.AvatarTile,\n    Presence: state.CLIPresence.Get,\n}).Disabled(%t)\nbadge.PresenceAvatar(\"Aniseed Alpha\", badge.PresenceAvatarOptions{\n    Shape: badge.AvatarCircle, Presence: func() badge.BadgePresence { return badge.PresenceOnline },\n}).Disabled(%t)",
+				key.disabled, key.disabled,
 			)
 		default:
 			field := "IconBadge"
@@ -735,16 +751,16 @@ func badgeCode(index int, d *badgeDemo, language string) string {
 			return fmt.Sprintf(`menubar.MenuBar(state.OpenMenuID, func() []menubar.MenuBarMenu {
     return []menubar.MenuBarMenu{{
         ID: "mail", Label: %q, Icon: icons.Mail(), Groups: mailGroups,
-        Badge: &badge.Options{Count: state.Unread.Get(), Tone: badge.BadgeAccent, ReduceMotion: %t},
+        Badge: &badge.Item{Count: state.Unread.Get(), Tone: badge.BadgeAccent},
     }}
 }, menubar.Options{Disabled: %t, OnAction: handleMailAction})
 sidebar.SidebarFunc(func() ([]sidebar.SidebarNode, sidebar.Options) {
     return []sidebar.SidebarNode{{
         ID: "inbox", Label: "Inbox", Icon: icons.Inbox(),
-        %s: &badge.Options{Count: state.Unread.Get(), Tone: badge.BadgeAccent, NoCutout: %t, ReduceMotion: %t},
+        %s: &badge.Item{Count: state.Unread.Get(), Tone: badge.BadgeAccent, NoCutout: %t},
     }}, sidebar.Options{SelectedID: state.Folder.Get(), OnSelect: state.Folder.Set, Disabled: %t}
 }).Style(style.Width(248), style.Height(156))`,
-				badgeCopy(language, "NavMenuMail"), key.reduced, key.disabled, field, key.noCutout, key.reduced, key.disabled)
+				badgeCopy(language, "NavMenuMail"), key.disabled, field, key.noCutout, key.disabled)
 		}
 	})
 }
@@ -775,17 +791,17 @@ func (s *State) badgeSections(index int) documentDetail {
 				c := ui.Current()
 				locale := c.Locale()
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: badgeCopy(locale, "OptDisabled")})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(badgeCopy(locale, "OptDisabled"))})
 					if index <= 3 {
-						checkbox.Checkbox(d.Small, checkbox.Options{Label: badgeCopy(locale, "OptSmall")})
-						checkbox.Checkbox(d.NoCutout, checkbox.Options{Label: badgeCopy(locale, "OptNoCutout")})
+						checkbox.Checkbox(d.Small, checkbox.Options{Label: prop.Str(badgeCopy(locale, "OptSmall"))})
+						checkbox.Checkbox(d.NoCutout, checkbox.Options{Label: prop.Str(badgeCopy(locale, "OptNoCutout"))})
 					}
 					if index != 3 {
-						checkbox.Checkbox(d.Reduced, checkbox.Options{Label: badgeCopy(locale, "OptReduceMotion")})
+						checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(badgeCopy(locale, "OptReduceMotion"))})
 					}
 					if index == 5 {
-						checkbox.Checkbox(d.UseTrailing, checkbox.Options{Label: badgeCopy(locale, "OptTrailing")})
-						checkbox.Checkbox(d.NoCutout, checkbox.Options{Label: badgeCopy(locale, "OptNoCutout")})
+						checkbox.Checkbox(d.UseTrailing, checkbox.Options{Label: prop.Str(badgeCopy(locale, "OptTrailing"))})
+						checkbox.Checkbox(d.NoCutout, checkbox.Options{Label: prop.Str(badgeCopy(locale, "OptNoCutout"))})
 					}
 				})
 			},

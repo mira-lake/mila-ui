@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -93,10 +94,9 @@ func TestSectionRowsInlineResetAndGroupReset(t *testing.T) {
 					OnReset:      func() { intensity.Set(60) },
 				}, func() {
 					slider.ElasticSlider(intensity, 20, 100, slider.ElasticSliderOptions{
-						Label:        "Tint strength",
-						Step:         5,
-						Slim:         true,
-						ReduceMotion: true,
+						Label: prop.Str("Tint strength"),
+						Step:  5,
+						Slim:  true,
 					})
 				})
 				sc.DisclosureRow(advancedOpen, settings.DisclosureRowOptions{
@@ -426,10 +426,9 @@ func TestZeroLayoutShiftOnModifyAndReset(t *testing.T) {
 						OnReset:      func() { intensity.Set(60) },
 					}, func() {
 						slider.ElasticSlider(intensity, 20, 100, slider.ElasticSliderOptions{
-							Label:        "Tint strength",
-							Step:         5,
-							Slim:         true,
-							ReduceMotion: true,
+							Label: prop.Str("Tint strength"),
+							Step:  5,
+							Slim:  true,
 						})
 					})
 				})

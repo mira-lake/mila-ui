@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/textarea"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // TextPanelOptions configures a focused text-editing floating panel suitable
@@ -104,11 +105,13 @@ type textEditorKey struct {
 	gen       uint64
 	epoch     uint64
 	multiline bool
+	minLines  int
+	maxLines  int
 }
 
 // String returns the compact key shown in the automation tree.
 func (k textEditorKey) String() string {
-	return fmt.Sprintf("fp-editor-%d-%d-%t", k.gen, k.epoch, k.multiline)
+	return fmt.Sprintf("fp-editor-%d-%d-%t-%d-%d", k.gen, k.epoch, k.multiline, k.minLines, k.maxLines)
 }
 
 func renderTextPanelBody(
@@ -136,11 +139,18 @@ func renderTextPanelBody(
 	// with isolated buffer ownership, clean undo history, and fresh IME state.
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
 		mount.Session(func() (textEditorKey, bool) {
-			return textEditorKey{
+			spec := specMemo.Get()
+			multi := spec.MinLines > 0 && t.readMultiline()
+			k := textEditorKey{
 				gen:       session.openGen,
 				epoch:     epochMemo.Get(),
-				multiline: specMemo.Get().MinLines > 0 && t.readMultiline(),
-			}, true
+				multiline: multi,
+			}
+			if multi {
+				k.minLines = spec.MinLines
+				k.maxLines = spec.MaxLines
+			}
+			return k, true
 		}, func(k textEditorKey) {
 			initDraft := st.core.Draft
 			editSig := ui.NewSignal(initDraft)
@@ -159,12 +169,12 @@ func renderTextPanelBody(
 			wrap := hub.Wrap(func() {
 				if k.multiline {
 					ta := textarea.TextArea(editSig, textarea.Options{
-						LabelFunc:       labelFn,
-						PlaceholderFunc: t.readPlaceholder,
-						MinLinesFunc:    func() int { return specMemo.Get().MinLines },
-						MaxLinesFunc:    func() int { return specMemo.Get().MaxLines },
-						ReadOnlyFunc:    t.readBusy,
-						InvalidFunc:     invalidFn,
+						Label:       labelFn,
+						Placeholder: t.readPlaceholder,
+						MinLines:    k.minLines,
+						MaxLines:    k.maxLines,
+						ReadOnly:    t.readBusy,
+						Invalid:     invalidFn,
 					})
 					editorEl = ta.Element
 					setSelection = func(a, b int) { ta.SetTextSelection(a, b) }
@@ -349,11 +359,12 @@ func renderTextPanelBody(
 			s.Align(s.Center),
 			s.Gap(6),
 		).Children(func() {
-			spinner.Spinner(spinner.Options{
-				Size:             spinner.XSmall,
-				ColorFunc:        func() s.Color { return d.tokens.Get().Action.Primary },
-				ReduceMotionFunc: d.reducedMemo.Get,
-			}).AccessHidden(true)
+			theme.WithReducedMotion(d.reducedMemo, func() {
+				spinner.Spinner(spinner.Options{
+					Size:  spinner.XSmall,
+					Color: func() s.Color { return d.tokens.Get().Action.Primary },
+				}).AccessHidden(true)
+			}).Style(s.NoShrink(true))
 			ui.Text(t.readBusyText).Style(
 				s.SingleLine(true),
 				s.MinWidth(0),

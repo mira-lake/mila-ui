@@ -181,27 +181,25 @@ func (m *toolHeaderMotion) bindText(
 	handoff := m.handoff
 	if singleCall {
 		m.summary = motion.NewTextSwap(box, func() string { return hsMemo.Get().Summary }, motion.TextSwapStepOptions{
-			ColorFunc: func() s.Color {
+			Color: func() s.Color {
 				if hsMemo.Get().InteractiveSummary {
 					return env.tokens.Get().Action.InlineText
 				}
 				return colorsMemo.Get().summaryInk
 			},
-			Visible:          func() bool { return hsMemo.Get().Summary != "" },
-			Suppress:         func() bool { return !handoff.summaryAllowSig.Get() },
-			Cancel:           handoff.summaryCancel.Get,
-			ReduceMotionFunc: env.reduced.Get,
+			Visible:  func() bool { return hsMemo.Get().Summary != "" },
+			Suppress: func() bool { return !handoff.summaryAllowSig.Get() },
+			Cancel:   func() bool { return handoff.summaryCancel.Get() || env.reduced.Get() },
 		})
 		m.summary.WatchDisabled(box)
 	}
 
 	m.status = motion.NewTextSwap(box, displayStatusMemo.Get, motion.TextSwapStepOptions{
-		ColorFunc:                func() s.Color { return colorsMemo.Get().tone.Text },
-		Visible:                  func() bool { return hsMemo.Get().ShowStatusPill },
-		Suppress:                 func() bool { return !handoff.statusAllowSig.Get() },
-		AllowEnterFromHiddenFunc: handoff.statusAllowSig.Get,
-		Cancel:                   handoff.statusCancel.Get,
-		ReduceMotionFunc:         env.reduced.Get,
+		Color:                func() s.Color { return colorsMemo.Get().tone.Text },
+		Visible:              func() bool { return hsMemo.Get().ShowStatusPill },
+		Suppress:             func() bool { return !handoff.statusAllowSig.Get() },
+		AllowEnterFromHidden: handoff.statusAllowSig.Get,
+		Cancel:               func() bool { return handoff.statusCancel.Get() || env.reduced.Get() },
 	})
 	m.status.WatchDisabled(box)
 	ui.Watch(func() bool {

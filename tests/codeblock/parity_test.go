@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -74,20 +75,22 @@ func TestCodeBlockLiveActionAndPulseRetargeting(t *testing.T) {
 	actionCalls := 0
 	themeSig := ui.NewSignal[*editor.Theme](nil)
 	tt := testkit.New(t, func() {
-		codeblock.CodeBlock(&st, source, codeblock.Options{
-			Title:       "demo.go",
-			Language:    "go",
-			Height:      160,
-			Controls:    true,
-			Collapsible: true,
-			Highlights:  []codeblock.CodeLineRange{{First: 2, Last: 3}},
-			ThemeFunc:   themeSig.Get,
-			Actions: func() {
-				ui.Button("Ping").Key("host-ping").OnClick(func() {
-					actionCalls++
-					st.ScrollTo(5)
-				})
-			},
+		ui.DynamicOn(themeSig.Get, func(custom *editor.Theme) {
+			codeblock.CodeBlock(&st, source, codeblock.Options{
+				Title:       prop.Str("demo.go"),
+				Language:    prop.Str("go"),
+				Height:      160,
+				Controls:    true,
+				Collapsible: true,
+				Highlights:  []codeblock.CodeLineRange{{First: 2, Last: 3}},
+				Theme:       custom,
+				Actions: func() {
+					ui.Button("Ping").Key("host-ping").OnClick(func() {
+						actionCalls++
+						st.ScrollTo(5)
+					})
+				},
+			})
 		})
 	}, testkit.WithSize(440, 220))
 
@@ -152,8 +155,8 @@ func newHighlightedPulseFixture(tb testing.TB, lines int) (*testkit.Harness, *co
 	}
 	source := string(src)
 	opts := codeblock.Options{
-		Title:      "bench.ts",
-		Language:   "typescript",
+		Title:      prop.Str("bench.ts"),
+		Language:   prop.Str("typescript"),
 		Height:     240,
 		Highlights: []codeblock.CodeLineRange{{First: 10, Last: 15}},
 	}

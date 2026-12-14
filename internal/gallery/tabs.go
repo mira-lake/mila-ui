@@ -496,18 +496,18 @@ func (s *State) tabsSections(index int) documentDetail {
 				}
 				ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Children(func() {
 					ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-						checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: label("Disabled")})
-						checkbox.Checkbox(d.DisableLast, checkbox.Options{LabelFunc: label("DisableLast")})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: label("Disabled")})
+						checkbox.Checkbox(d.DisableLast, checkbox.Options{Label: label("DisableLast")})
 						if index == 0 {
-							checkbox.Checkbox(d.ShowIcons, checkbox.Options{LabelFunc: label("ShowIcons")})
-							checkbox.Checkbox(d.CustomAccent, checkbox.Options{LabelFunc: label("CustomAccent")})
+							checkbox.Checkbox(d.ShowIcons, checkbox.Options{Label: label("ShowIcons")})
+							checkbox.Checkbox(d.CustomAccent, checkbox.Options{Label: label("CustomAccent")})
 							checkbox.Checkbox(d.OverflowTabs, checkbox.Options{
-								LabelFunc: label("OverflowTabs"),
+								Label: label("OverflowTabs"),
 							}).OnChange(func() {
 								d.syncBasicOverflow()
 							})
 							checkbox.Checkbox(d.CompressOverflow, checkbox.Options{
-								LabelFunc: label("CompressOverflow"),
+								Label: label("CompressOverflow"),
 							}).OnChange(func() {
 								if d.CompressOverflow.Peek() {
 									d.OverflowTabs.Set(true)
@@ -516,11 +516,11 @@ func (s *State) tabsSections(index int) documentDetail {
 							})
 						}
 						if index == 2 || index == 3 {
-							checkbox.Checkbox(d.ReduceMotion, checkbox.Options{LabelFunc: label("ReduceMotion")})
+							checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: label("ReduceMotion")})
 						}
 						if index == 3 {
-							checkbox.Checkbox(d.CompareLine, checkbox.Options{LabelFunc: label("CompareLine")})
-							checkbox.Checkbox(d.CustomAccent, checkbox.Options{LabelFunc: label("CustomAccent")})
+							checkbox.Checkbox(d.CompareLine, checkbox.Options{Label: label("CompareLine")})
+							checkbox.Checkbox(d.CustomAccent, checkbox.Options{Label: label("CustomAccent")})
 						}
 					})
 					if index == 0 {

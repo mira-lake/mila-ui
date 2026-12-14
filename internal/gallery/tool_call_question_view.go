@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkboxcard"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -216,7 +217,7 @@ func renderQuestionChoices(p questionPrompt, draft *questionDraft, answer questi
 	}
 	label := galleryText(c.Locale(), "callAskChoices")
 	if descriptive {
-		radiocard.RadioCards(binding, options, radiocard.Options{Label: label, MinCardWidth: 184, DescriptionSize: 13, Disabled: locked})
+		radiocard.RadioCards(binding, options, radiocard.Options{Label: prop.Str(label), MinCardWidth: 184, DescriptionSize: 13}).Disabled(locked)
 	} else if len(options) > 0 {
 		ui.RadioGroup(func() {
 			for _, option := range options {
@@ -284,7 +285,7 @@ func renderQuestionCheckboxes(p questionPrompt, draft *questionDraft, answer que
 		options = append(options, checkboxcard.Option{ID: id, Label: option.Label, Description: option.description(), Checked: draft.checked[id]})
 	}
 	checkboxcard.CheckboxCards(options, checkboxcard.Options{
-		Label: galleryText(c.Locale(), "callAskChoices"), MinCardWidth: 184,
+		Label: func() string { return galleryText(c.Locale(), "callAskChoices") }, MinCardWidth: 184,
 	})
 }
 
@@ -297,6 +298,6 @@ func renderQuestionWriteIn(draft *questionDraft, answer string) {
 		label = galleryText(c.Locale(), "callAskDraft")
 		value = draft.text
 	}
-	textarea.TextArea(value, textarea.Options{Label: label, Placeholder: label, MinLines: 2, MaxLines: 5, ReadOnly: locked}).
+	textarea.TextArea(value, textarea.Options{Label: prop.Str(label), Placeholder: prop.Str(label), MinLines: 2, MaxLines: 5, ReadOnly: prop.Flag(locked)}).
 		Style(s.Width(s.Fill), s.MinWidth(0), s.FontSize(theme.TokensOf().Peek().Typography.Body))
 }

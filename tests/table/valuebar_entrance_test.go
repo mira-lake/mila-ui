@@ -3,6 +3,7 @@ package table_test
 import (
 	"fmt"
 	"runtime"
+	"strconv"
 	"strings"
 	"testing"
 	"time"
@@ -10,6 +11,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -32,7 +34,7 @@ func TestValueBarEntranceClockFollowsTableState(t *testing.T) {
 					table.Table(rows, func(r string) string { return r }, []ui.TableColumn{{Title: "Metric", Width: 200}}, func(_ string, _ int) {
 						progress = table.ValueBarEntranceProgress(
 							ui.Box().Style(s.Size(50, 26)),
-							table.ValueBarEntranceOptions{EntranceKey: "open", Duration: 100 * time.Millisecond},
+							table.ValueBarEntranceOptions{EntranceKey: prop.Str("open"), Duration: 100 * time.Millisecond},
 						)
 					}, table.Options{}).Style(s.Height(120))
 					return
@@ -40,7 +42,7 @@ func TestValueBarEntranceClockFollowsTableState(t *testing.T) {
 				ui.DynamicOn(host.Get, func(_ int) {
 					progress = table.ValueBarEntranceProgress(
 						ui.Box().Style(s.Size(50, 26)),
-						table.ValueBarEntranceOptions{EntranceKey: "open", Duration: 100 * time.Millisecond},
+						table.ValueBarEntranceOptions{EntranceKey: prop.Str("open"), Duration: 100 * time.Millisecond},
 					)
 				})
 			}, testkit.WithSize(320, 160), testkit.WithMode(theme.AppearanceLight))
@@ -67,16 +69,15 @@ func TestValueBarLocalReduceMotionInTable(t *testing.T) {
 	reduced := [2]*ui.Signal[bool]{ui.NewSignal(true), ui.NewSignal(false)}
 	var progress [2]ui.Reader[float32]
 	h := testkit.New(t, func() {
-		table.Table([]int{0, 1}, func(r int) int { return r }, []ui.TableColumn{{Title: "Metric", Width: 200}}, func(row, _ int) {
-			progress[row] = table.ValueBarEntranceProgress(ui.Box().Style(s.Size(50, 26)), func() table.ValueBarEntranceOptions {
-				return table.ValueBarEntranceOptions{
-					RowIndex:     row,
-					EntranceKey:  keys[row].Get(),
-					ReduceMotion: reduced[row].Get(),
-					Stagger:      -1,
-				}
+		table.Table([]int{0, 1}, func(r int) string { return strconv.Itoa(r) }, []ui.TableColumn{{Title: "Metric", Width: 200}}, func(row, _ int) {
+			theme.WithReducedMotion(reduced[row], func() {
+				progress[row] = table.ValueBarEntranceProgress(ui.Box().Style(s.Size(50, 26)), table.ValueBarEntranceOptions{
+					RowIndex:    row,
+					EntranceKey: keys[row].Get,
+					Stagger:     -1,
+				})
 			})
-		}, table.Options{Label: "Metrics"}).Style(s.Height(160))
+		}, table.Options{Label: prop.Str("Metrics")}).Style(s.Height(160))
 	}, testkit.WithSize(320, 200), testkit.WithMode(theme.AppearanceLight))
 
 	// Frame 1 marks inView=true; step once for the entrance loop to initialize if needed.
@@ -113,11 +114,10 @@ func TestValueBarLocalReduceMotionOutsideTable(t *testing.T) {
 	reduced := ui.NewSignal(true)
 	var progress ui.Reader[float32]
 	h := testkit.New(t, func() {
-		progress = table.ValueBarEntranceProgress(ui.Box().Style(s.Size(50, 26)), func() table.ValueBarEntranceOptions {
-			return table.ValueBarEntranceOptions{
-				EntranceKey:  key.Get(),
-				ReduceMotion: reduced.Get(),
-			}
+		theme.WithReducedMotion(reduced, func() {
+			progress = table.ValueBarEntranceProgress(ui.Box().Style(s.Size(50, 26)), table.ValueBarEntranceOptions{
+				EntranceKey: key.Get,
+			})
 		})
 	}, testkit.WithSize(80, 40), testkit.WithMode(theme.AppearanceLight))
 
@@ -154,15 +154,14 @@ func TestValueBarStaticCellsDoNotScheduleFrames(t *testing.T) {
 				progress = table.ValueBarEntranceProgress(ui.Box(), table.ValueBarEntranceOptions{
 					RowIndex: row, Static: true,
 				})
-				for _, o := range []table.ValueBarOptions{
-					{Value: 0, Scale: 10, Text: "0"},
-					{Value: 10, Scale: 10, Unknown: true},
-					{Value: 1, Text: "1 of 2"},
-					{Value: 1, Scale: 10, Text: "1", ReduceMotion: true},
-				} {
-					o.RowIndex = row
-					table.ValueBarCell(o)
-				}
+				scale10 := func() float64 { return 10 }
+				table.ValueBarCell(0, table.ValueBarOptions{Scale: scale10, Text: prop.Str("0"), RowIndex: row})
+				table.ValueBarCell(10, table.ValueBarOptions{Scale: scale10, Unknown: prop.True, RowIndex: row})
+				table.ValueBarCell(1, table.ValueBarOptions{Text: prop.Str("1 of 2"), RowIndex: row})
+				reduced := ui.NewSignal(true)
+				theme.WithReducedMotion(reduced, func() {
+					table.ValueBarCell(1, table.ValueBarOptions{Scale: scale10, Text: prop.Str("1"), RowIndex: row})
+				})
 			}
 		})
 	}, testkit.WithSize(240, 320), testkit.WithMode(theme.AppearanceLight))
@@ -191,14 +190,13 @@ func TestValueBarTableClockForNewHosts(t *testing.T) {
 			var progress ui.Reader[float32]
 			h := testkit.New(t, func() {
 				ctx = ui.Current()
-				table.Table(rows, func(r int) int { return r }, []ui.TableColumn{{Title: "Metric", Width: 200}}, func(_, _ int) {
-					progress = table.ValueBarEntranceProgress(ui.Box().Style(s.Height(26)), func() table.ValueBarEntranceOptions {
-						return table.ValueBarEntranceOptions{
-							EntranceKey:  key.Get(),
-							ReduceMotion: reduced.Get(),
-						}
+				table.Table(rows, func(r int) string { return strconv.Itoa(r) }, []ui.TableColumn{{Title: "Metric", Width: 200}}, func(_, _ int) {
+					theme.WithReducedMotion(reduced, func() {
+						progress = table.ValueBarEntranceProgress(ui.Box().Style(s.Height(26)), table.ValueBarEntranceOptions{
+							EntranceKey: key.Get,
+						})
 					})
-				}, table.Options{Label: "Metrics"}).Style(s.Height(120))
+				}, table.Options{Label: prop.Str("Metrics")}).Style(s.Height(120))
 			}, testkit.WithSize(320, 160), testkit.WithMode(theme.AppearanceLight))
 
 			h.Advance(200 * time.Millisecond)
@@ -236,13 +234,11 @@ func TestValueBarReplayOneCellWithUnchangedSiblingKey(t *testing.T) {
 	keys := [2]*ui.Signal[string]{ui.NewSignal("open"), ui.NewSignal("open")}
 	var progress [2]ui.Reader[float32]
 	h := testkit.New(t, func() {
-		table.Table([]int{0, 1}, func(r int) int { return r }, []ui.TableColumn{{Title: "Metric", Width: 200}}, func(row, _ int) {
-			progress[row] = table.ValueBarEntranceProgress(ui.Box().Style(s.Size(50, 26)), func() table.ValueBarEntranceOptions {
-				return table.ValueBarEntranceOptions{
-					EntranceKey: keys[row].Get(),
-				}
+		table.Table([]int{0, 1}, func(r int) string { return strconv.Itoa(r) }, []ui.TableColumn{{Title: "Metric", Width: 200}}, func(row, _ int) {
+			progress[row] = table.ValueBarEntranceProgress(ui.Box().Style(s.Size(50, 26)), table.ValueBarEntranceOptions{
+				EntranceKey: keys[row].Get,
 			})
-		}, table.Options{Label: "Metrics"}).Style(s.Height(160))
+		}, table.Options{Label: prop.Str("Metrics")}).Style(s.Height(160))
 	}, testkit.WithSize(320, 200), testkit.WithMode(theme.AppearanceLight))
 
 	h.Advance(200 * time.Millisecond)
@@ -275,8 +271,9 @@ func TestValueBarMotionFollowsAvailability(t *testing.T) {
 						col.Disabled(paused)
 					}
 					col.Children(func() {
-						table.ValueBarCell(func() table.ValueBarOptions {
-							return table.ValueBarOptions{Value: value.Get(), Text: text.Get(), Scale: 100}
+						table.ValueBarCell(value, table.ValueBarOptions{
+							Text:  text.Get,
+							Scale: func() float64 { return 100 },
 						}).DrawOver(func(*ui.Painter, ui.Rect) {})
 						host := ui.Box().Style(s.Size(60, 24))
 						progress = table.ValueBarEntranceProgress(host, table.ValueBarEntranceOptions{})
@@ -371,15 +368,15 @@ func TestValueBarInitiallyOffscreenAndHiddenZeroIdleWork(t *testing.T) {
 				if tc == "offscreen" {
 					ui.ScrollView().Style(s.Size(s.Fill)).Children(func() {
 						ui.Box().Style(s.Height(600), s.Shrink(0))
-						table.ValueBarCell(table.ValueBarOptions{
-							Value: 80, Scale: 100, Text: "80.0", Unit: "h", RowIndex: 2,
+						table.ValueBarCell(80, table.ValueBarOptions{
+							Scale: func() float64 { return 100 }, Text: prop.Str("80.0"), Unit: prop.Str("h"), RowIndex: 2,
 						})
 					})
 					return
 				}
 				ui.Column().Style(s.Size(s.Fill)).Hidden(true).Children(func() {
-					table.ValueBarCell(table.ValueBarOptions{
-						Value: 80, Scale: 100, Text: "80.0", Unit: "h", RowIndex: 2,
+					table.ValueBarCell(80, table.ValueBarOptions{
+						Scale: func() float64 { return 100 }, Text: prop.Str("80.0"), Unit: prop.Str("h"), RowIndex: 2,
 					})
 				})
 			}, testkit.WithSize(240, 120), testkit.WithMode(theme.AppearanceLight))

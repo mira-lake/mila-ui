@@ -7,17 +7,17 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func processingLabel(
 	c *ui.Context,
-	readBusyLabel func() string,
-	reduced ui.Reader[bool],
+	busyLabel prop.Text,
 	readActive func() bool,
 	started time.Time,
 	readRight func() bool,
-	readMetrics func() recorderMetrics,
+	size Size,
 	tokens ui.Reader[*theme.Tokens],
 ) {
 	// The flexible slot aligns a content-sized label beside the time. The
@@ -34,23 +34,22 @@ func processingLabel(
 		}),
 	)
 	labelFn := func() string {
-		return recorderLabelFor(i18n.ResolveLocaleIn(c), readBusyLabel(), "recorderBusy")
+		return recorderLabelFor(i18n.ResolveLocaleIn(c), prop.ReadText(busyLabel), "recorderBusy")
 	}
-	initMetrics := sampleMetrics(readMetrics)
+	initMetrics := metricsFor(size, tokens.Peek().Typography)
 	slot.Children(func() {
 		motion.TextShimmer(labelFn, motion.TextShimmerOptions{
-			ActiveFunc: readActive,
-			Period:     motion.ShimmerPeriodFast,
-			Started:    started,
-			BaseColorFunc: func() s.Color {
+			Active:  readActive,
+			Period:  motion.ShimmerPeriodFast,
+			Started: started,
+			BaseColor: func() s.Color {
 				return tokens.Get().Text.Muted
 			},
-			HighlightColorFunc: func() s.Color {
+			HighlightColor: func() s.Color {
 				return tokens.Get().Text.Primary
 			},
-			FontSize:         initMetrics.busyFontSize,
-			SingleLine:       true,
-			ReduceMotionFunc: reduced.Get,
+			FontSize:   initMetrics.busyFontSize,
+			SingleLine: true,
 		}).Style(
 			s.MinWidth(0),
 			s.Overflow(s.ClipX),

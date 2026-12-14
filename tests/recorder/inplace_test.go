@@ -46,18 +46,15 @@ func TestRecorderInPlaceFixedGeometryAndLifecycle(t *testing.T) {
 			starts, confirms, cancels := 0, 0, 0
 			h := testkit.New(t, func() {
 				ui.Row().Style(s.Padding(20), s.Gap(6), s.Align(s.Center)).Children(func() {
-					recorder.Recorder(func() recorder.Options {
-						return recorder.Options{
-							Expansion:    recorder.InPlace,
-							Size:         tc.size,
-							Appearance:   recorder.Quiet,
-							Phase:        phase.Get(),
-							Elapsed:      elapsed,
-							ReduceMotion: true,
-							OnStart:      func() { starts++; phase.Set(recorder.Recording) },
-							OnConfirm:    func() { confirms++; phase.Set(recorder.Processing) },
-							OnCancel:     func() { cancels++; phase.Set(recorder.Idle) },
-						}
+					recorder.Recorder(recorder.Options{
+						Expansion:  recorder.InPlace,
+						Size:       tc.size,
+						Appearance: recorder.Quiet,
+						Phase:      phase.Get,
+						Elapsed:    constDur(elapsed),
+						OnStart:    func() { starts++; phase.Set(recorder.Recording) },
+						OnConfirm:  func() { confirms++; phase.Set(recorder.Processing) },
+						OnCancel:   func() { cancels++; phase.Set(recorder.Idle) },
 					})
 					button.SendButton(button.SendButtonOptions{
 						Status: func() button.SendStatus { return button.SendIdle },
@@ -143,27 +140,24 @@ func TestRecorderInPlaceCallbacksRunAfterConstruction(t *testing.T) {
 	h := testkit.New(t, func() {
 		builtAfterRecorder = false
 		ui.Row().Style(s.Padding(20)).Children(func() {
-			recorder.Recorder(func() recorder.Options {
-				return recorder.Options{
-					Expansion:    recorder.InPlace,
-					Size:         recorder.SizeSmall,
-					Phase:        phase.Get(),
-					ReduceMotion: true,
-					OnStart: func() {
-						starts++
-						startSawPostBuild = builtAfterRecorder
-						phase.Set(recorder.Recording)
-					},
-					OnConfirm: func() {
-						confirms++
-						confirmSawPostBuild = builtAfterRecorder
-						phase.Set(recorder.Processing)
-					},
-				}
+			recorder.Recorder(recorder.Options{
+				Expansion: recorder.InPlace,
+				Size:      recorder.SizeSmall,
+				Phase:     phase.Get,
+				OnStart: func() {
+					starts++
+					startSawPostBuild = builtAfterRecorder
+					phase.Set(recorder.Recording)
+				},
+				OnConfirm: func() {
+					confirms++
+					confirmSawPostBuild = builtAfterRecorder
+					phase.Set(recorder.Processing)
+				},
 			})
 			builtAfterRecorder = true
 		})
-	}, testkit.WithSize(200, 100), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(200, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	r, ok := h.Find("Start recording")
@@ -186,16 +180,14 @@ func TestRecorderInPlaceKeyboardFocusAndEscape(t *testing.T) {
 	starts, confirms, cancels := 0, 0, 0
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(20)).Children(func() {
-			recorder.Recorder(func() recorder.Options {
-				return recorder.Options{
-					Expansion: recorder.InPlace,
-					Size:      recorder.SizeSmall,
-					Phase:     phase.Get(),
-					Elapsed:   5 * time.Second,
-					OnStart:   func() { starts++; phase.Set(recorder.Recording) },
-					OnConfirm: func() { confirms++; phase.Set(recorder.Processing) },
-					OnCancel:  func() { cancels++; phase.Set(recorder.Idle) },
-				}
+			recorder.Recorder(recorder.Options{
+				Expansion: recorder.InPlace,
+				Size:      recorder.SizeSmall,
+				Phase:     phase.Get,
+				Elapsed:   constDur(5 * time.Second),
+				OnStart:   func() { starts++; phase.Set(recorder.Recording) },
+				OnConfirm: func() { confirms++; phase.Set(recorder.Processing) },
+				OnCancel:  func() { cancels++; phase.Set(recorder.Idle) },
 			})
 		})
 	}, testkit.WithSize(200, 100), testkit.WithMode(theme.AppearanceDark))
@@ -237,14 +229,12 @@ func TestRecorderInPlacePressDoesNotCrossHostPhaseChange(t *testing.T) {
 			starts, confirms := 0, 0
 			h := testkit.New(t, func() {
 				ui.Row().Style(s.Padding(20)).Children(func() {
-					recorder.Recorder(func() recorder.Options {
-						return recorder.Options{
-							Expansion: recorder.InPlace,
-							Size:      recorder.SizeSmall,
-							Phase:     phase.Get(),
-							OnStart:   func() { starts++; phase.Set(recorder.Recording) },
-							OnConfirm: func() { confirms++; phase.Set(recorder.Processing) },
-						}
+					recorder.Recorder(recorder.Options{
+						Expansion: recorder.InPlace,
+						Size:      recorder.SizeSmall,
+						Phase:     phase.Get,
+						OnStart:   func() { starts++; phase.Set(recorder.Recording) },
+						OnConfirm: func() { confirms++; phase.Set(recorder.Processing) },
 					})
 				})
 			}, testkit.WithSize(200, 100), testkit.WithMode(theme.AppearanceLight))
@@ -275,24 +265,22 @@ func TestRecorderInPlaceDisabledAndNilCallbacks(t *testing.T) {
 	hasStart := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(20)).Children(func() {
-			recorder.Recorder(func() recorder.Options {
+			ui.DynamicOn(hasStart.Get, func(withStart bool) {
 				var onStart func()
-				if hasStart.Get() {
+				if withStart {
 					onStart = func() { calls++ }
 				}
-				return recorder.Options{
-					Expansion:    recorder.InPlace,
-					Size:         recorder.SizeSmall,
-					Phase:        phase.Get(),
-					Disabled:     disabled.Get(),
-					ReduceMotion: true,
-					OnStart:      onStart,
-					OnConfirm:    func() { calls++ },
-					OnCancel:     func() { calls++ },
-				}
+				recorder.Recorder(recorder.Options{
+					Expansion: recorder.InPlace,
+					Size:      recorder.SizeSmall,
+					Phase:     phase.Get,
+					OnStart:   onStart,
+					OnConfirm: func() { calls++ },
+					OnCancel:  func() { calls++ },
+				}).Disabled(disabled)
 			})
 		})
-	}, testkit.WithSize(200, 100), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(200, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	_ = h.Click("Start recording")
@@ -304,6 +292,7 @@ func TestRecorderInPlaceDisabledAndNilCallbacks(t *testing.T) {
 		t.Fatalf("disabled in-place recorder fired %d callbacks", calls)
 	}
 
+	h.MoveTo(pt(0, 0))
 	disabled.Set(false)
 	phase.Set(recorder.Idle)
 	hasStart.Set(false)
@@ -313,7 +302,7 @@ func TestRecorderInPlaceDisabledAndNilCallbacks(t *testing.T) {
 		t.Fatalf("nil OnStart remained enabled: %+v", info)
 	}
 	if frameActive(h) {
-		t.Fatal("disabled idle in-place recorder requested frames")
+		t.Fatalf("disabled idle in-place recorder requested frames: anim=%v req=%v timers=%d", h.Animating(), h.FrameRequested(), h.Timers())
 	}
 }
 
@@ -323,16 +312,14 @@ func TestRecorderInPlaceAncestorDisabledStopsFrames(t *testing.T) {
 	calls := 0
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(20)).Disabled(ancestorDisabled).Children(func() {
-			recorder.Recorder(func() recorder.Options {
-				return recorder.Options{
-					Expansion: recorder.InPlace,
-					Size:      recorder.SizeSmall,
-					Phase:     phase.Get(),
-					Elapsed:   5 * time.Second,
-					OnStart:   func() { calls++ },
-					OnConfirm: func() { calls++ },
-					OnCancel:  func() { calls++ },
-				}
+			recorder.Recorder(recorder.Options{
+				Expansion: recorder.InPlace,
+				Size:      recorder.SizeSmall,
+				Phase:     phase.Get,
+				Elapsed:   constDur(5 * time.Second),
+				OnStart:   func() { calls++ },
+				OnConfirm: func() { calls++ },
+				OnCancel:  func() { calls++ },
 			})
 		})
 	}, testkit.WithSize(200, 100), testkit.WithMode(theme.AppearanceDark))
@@ -363,16 +350,14 @@ func TestRecorderInPlaceMotionPaintsWithoutViewRebuildsAndSettles(t *testing.T) 
 	phase := ui.NewSignal(recorder.Idle)
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(20)).Children(func() {
-			recorder.Recorder(func() recorder.Options {
-				return recorder.Options{
-					Expansion: recorder.InPlace,
-					Size:      recorder.SizeSmall,
-					Phase:     phase.Get(),
-					Elapsed:   3 * time.Second,
-					OnStart:   func() { phase.Set(recorder.Recording) },
-					OnConfirm: func() { phase.Set(recorder.Processing) },
-					OnCancel:  func() { phase.Set(recorder.Idle) },
-				}
+			recorder.Recorder(recorder.Options{
+				Expansion: recorder.InPlace,
+				Size:      recorder.SizeSmall,
+				Phase:     phase.Get,
+				Elapsed:   constDur(3 * time.Second),
+				OnStart:   func() { phase.Set(recorder.Recording) },
+				OnConfirm: func() { phase.Set(recorder.Processing) },
+				OnCancel:  func() { phase.Set(recorder.Idle) },
 			})
 		})
 	}, testkit.WithSize(200, 100), testkit.WithMode(theme.AppearanceDark))
@@ -456,20 +441,17 @@ func TestRecorderInPlaceTooltipWaitsForPointerReentry(t *testing.T) {
 	phase := ui.NewSignal(recorder.Idle)
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(20)).Children(func() {
-			recorder.Recorder(func() recorder.Options {
-				return recorder.Options{
-					Expansion:    recorder.InPlace,
-					Size:         recorder.SizeSmall,
-					Phase:        phase.Get(),
-					Elapsed:      4 * time.Second,
-					ReduceMotion: true,
-					OnStart:      func() { phase.Set(recorder.Recording) },
-					OnConfirm:    func() { phase.Set(recorder.Processing) },
-					OnCancel:     func() { phase.Set(recorder.Idle) },
-				}
+			recorder.Recorder(recorder.Options{
+				Expansion: recorder.InPlace,
+				Size:      recorder.SizeSmall,
+				Phase:     phase.Get,
+				Elapsed:   constDur(4 * time.Second),
+				OnStart:   func() { phase.Set(recorder.Recording) },
+				OnConfirm: func() { phase.Set(recorder.Processing) },
+				OnCancel:  func() { phase.Set(recorder.Idle) },
 			})
 		})
-	}, testkit.WithSize(260, 120), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(260, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	r, ok := h.Find("Start recording")
@@ -507,16 +489,14 @@ func TestRecorderInPlaceSamplesDriveEqualizer(t *testing.T) {
 	samples := ui.NewSignalFunc([]float32{0.95, 1.0, 0.9, 1.0}, nil)
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(20)).Children(func() {
-			recorder.Recorder(func() recorder.Options {
-				return recorder.Options{
-					Expansion: recorder.InPlace,
-					Size:      recorder.SizeMedium,
-					Phase:     recorder.Recording,
-					Elapsed:   2 * time.Second,
-					Samples:   samples.Get(),
-					OnConfirm: func() {},
-					OnCancel:  func() {},
-				}
+			recorder.Recorder(recorder.Options{
+				Expansion: recorder.InPlace,
+				Size:      recorder.SizeMedium,
+				Phase:     constPhase(recorder.Recording),
+				Elapsed:   constDur(2 * time.Second),
+				Samples:   samples.Get,
+				OnConfirm: func() {},
+				OnCancel:  func() {},
 			})
 		})
 	}, testkit.WithSize(140, 100), testkit.WithMode(theme.AppearanceLight))
@@ -584,15 +564,14 @@ func TestRecorderInPlaceQuietHighContrastBorders(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Row().Style(s.Padding(20), s.Background(tok.Surface.Raised)).Children(func() {
 					recorder.Recorder(recorder.Options{
-						Expansion:    recorder.InPlace,
-						Size:         recorder.SizeMedium,
-						Appearance:   recorder.Quiet,
-						Phase:        recorder.Idle,
-						ReduceMotion: true,
-						OnStart:      func() {},
+						Expansion:  recorder.InPlace,
+						Size:       recorder.SizeMedium,
+						Appearance: recorder.Quiet,
+						Phase:      constPhase(recorder.Idle),
+						OnStart:    func() {},
 					})
 				})
-			}, testkit.WithSize(140, 100), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: tc.mode, HighContrast: true}))
+			}, testkit.WithSize(140, 100), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: tc.mode, HighContrast: true}), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 
 			r, ok := h.Find("Start recording")
@@ -682,16 +661,15 @@ func TestRecorderInPlaceVisualEvidence(t *testing.T) {
 									Expansion:    recorder.InPlace,
 									Size:         recorder.SizeSmall,
 									Appearance:   recorder.Quiet,
-									Phase:        cl.phase,
-									Elapsed:      9 * time.Second,
-									Disabled:     cl.disabled,
-									StartLabel:   "start-" + cl.key,
-									ConfirmLabel: "confirm-" + cl.key,
-									BusyLabel:    "busy-" + cl.key,
+									Phase:        constPhase(cl.phase),
+									Elapsed:      constDur(9 * time.Second),
+									StartLabel:   prop.Str("start-" + cl.key),
+									ConfirmLabel: prop.Str("confirm-" + cl.key),
+									BusyLabel:    prop.Str("busy-" + cl.key),
 									OnStart:      func() {},
 									OnConfirm:    func() {},
 									OnCancel:     func() {},
-								})
+								}).Disabled(cl.disabled)
 								button.SendButton(button.SendButtonOptions{
 									Status: func() button.SendStatus { return button.SendIdle }, Empty: prop.Flag(cl.sendEmp),
 									Size: button.Small, Shape: button.SendRound,
@@ -725,8 +703,8 @@ func TestRecorderInPlaceVisualEvidence(t *testing.T) {
 										Expansion:  recorder.InPlace,
 										Size:       recorder.SizeMedium,
 										Appearance: ap.val,
-										Phase:      ph,
-										Elapsed:    14 * time.Second,
+										Phase:      constPhase(ph),
+										Elapsed:    constDur(14 * time.Second),
 										OnStart:    func() {},
 										OnConfirm:  func() {},
 										OnCancel:   func() {},
@@ -757,15 +735,15 @@ func TestRecorderInPlaceVisualEvidence(t *testing.T) {
 							).Children(func() {
 								recorder.Recorder(recorder.Options{
 									Expansion: recorder.InPlace, Size: sz.val, Appearance: recorder.Outline,
-									Phase: recorder.Idle, OnStart: func() {},
+									Phase: constPhase(recorder.Idle), OnStart: func() {},
 								})
 								recorder.Recorder(recorder.Options{
 									Expansion: recorder.InPlace, Size: sz.val, Appearance: recorder.Outline,
-									Phase: recorder.Recording, Elapsed: 7 * time.Second, OnConfirm: func() {}, OnCancel: func() {},
+									Phase: constPhase(recorder.Recording), Elapsed: constDur(7 * time.Second), OnConfirm: func() {}, OnCancel: func() {},
 								})
 								recorder.Recorder(recorder.Options{
 									Expansion: recorder.InPlace, Size: sz.val, Appearance: recorder.Outline,
-									Phase: recorder.Processing, Elapsed: 7 * time.Second, OnCancel: func() {},
+									Phase: constPhase(recorder.Processing), Elapsed: constDur(7 * time.Second), OnCancel: func() {},
 								})
 								sb := button.SendButton(button.SendButtonOptions{
 									Status: func() button.SendStatus { return button.SendIdle }, Size: sz.bs, Shape: button.SendRound, OnSend: func() {},
@@ -824,7 +802,7 @@ func TestRecorderInPlaceLateDisabledStopsAnimation(t *testing.T) {
 		disabled := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			ui.Row().Style(s.Padding(20)).Disabled(disabled).Children(func() {
-				recorder.Recorder(recorder.Options{Expansion: recorder.InPlace, Phase: phase})
+				recorder.Recorder(recorder.Options{Expansion: recorder.InPlace, Phase: constPhase(phase)})
 			})
 		}, testkit.WithSize(220, 100), testkit.WithMode(theme.AppearanceLight))
 		if !frameActive(h) {

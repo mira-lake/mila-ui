@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/taginput"
 )
 
@@ -17,21 +18,30 @@ type imeField struct {
 	changes        int
 }
 
-func newIMEField(t *testing.T, options taginput.Options) *imeField {
+func newIMEField(t *testing.T, options taginput.Options, reduceMotion ...bool) *imeField {
 	t.Helper()
 	f := &imeField{
 		values: ui.NewSignalFunc([]string{"alpha"}, slices.Equal),
 	}
-	if options.Suggestions != nil {
-		f.suggestionsSig = ui.NewSignalFunc(slices.Clone(options.Suggestions), nil)
-		options.Suggestions = nil
-		options.SuggestionsFunc = f.suggestionsSig.Get
+	if orig := options.Suggestions; orig != nil {
+		f.suggestionsSig = ui.NewSignalFunc([]string{}, nil)
+		options.Suggestions = func() []string {
+			if f.suggestionsSig.Get() == nil {
+				return nil
+			}
+			return orig()
+		}
 	}
-	options.Label = "Tags"
+	options.Label = prop.Str("Tags")
 	options.OnChange = func([]string) { f.changes++ }
+	var tkOpts []testkit.Option
+	tkOpts = append(tkOpts, testkit.WithSize(420, 240))
+	if len(reduceMotion) > 0 && reduceMotion[0] {
+		tkOpts = append(tkOpts, testkit.WithReduceMotion(true))
+	}
 	f.Harness = testkit.New(t, func() {
 		taginput.Input(&f.state, f.values, options)
-	}, testkit.WithSize(420, 240))
+	}, tkOpts...)
 	f.SetLocale("en")
 	if err := f.Click("Tags"); err != nil {
 		t.Fatal(err)
@@ -102,7 +112,12 @@ func TestEnterAfterCandidateConfirmation(t *testing.T) {
 	} {
 		for _, timing := range []string{"direct", "frame-after-commit"} {
 			t.Run(tc.name+"/"+timing, func(t *testing.T) {
-				f := newIMEField(t, taginput.Options{Suggestions: tc.suggestions})
+				var sugFn func() []string
+				if tc.suggestions != nil {
+					list := slices.Clone(tc.suggestions)
+					sugFn = func() []string { return list }
+				}
+				f := newIMEField(t, taginput.Options{Suggestions: sugFn})
 				f.Type(tc.prefix)
 				f.Compose("x", 1)
 				f.Key(ui.Ctrl, ui.KeyEnter)
@@ -199,7 +214,7 @@ func TestCandidateKeyKeepsOtherActions(t *testing.T) {
 		f.check(t, "", 1, "alpha", "beta")
 	})
 	t.Run("suggestion-click", func(t *testing.T) {
-		f := newIMEField(t, taginput.Options{Suggestions: []string{"Beta"}})
+		f := newIMEField(t, taginput.Options{Suggestions: func() []string { return []string{"Beta"} }})
 		f.Type("be")
 		row, ok := f.AccessByRole(ui.RoleListItem, "Beta")
 		if !ok {
@@ -213,7 +228,7 @@ func TestCandidateKeyKeepsOtherActions(t *testing.T) {
 
 func TestPendingInputWhenSuggestionsAreRemoved(t *testing.T) {
 	t.Run("explicit-enter", func(t *testing.T) {
-		f := newIMEField(t, taginput.Options{Suggestions: []string{"Beta"}})
+		f := newIMEField(t, taginput.Options{Suggestions: func() []string { return []string{"Beta"} }})
 		f.Type("be")
 		f.suggestionsSig.Set(nil)
 		f.Frame()
@@ -222,7 +237,7 @@ func TestPendingInputWhenSuggestionsAreRemoved(t *testing.T) {
 		f.check(t, "", 1, "alpha", "beta")
 	})
 	t.Run("candidate-comma", func(t *testing.T) {
-		f := newIMEField(t, taginput.Options{Suggestions: []string{"Beta"}, Comma: true})
+		f := newIMEField(t, taginput.Options{Suggestions: func() []string { return []string{"Beta"} }, Comma: true})
 		f.Compose("bei", 3)
 		f.suggestionsSig.Set(nil)
 		f.Frame()

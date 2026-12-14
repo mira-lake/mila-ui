@@ -109,39 +109,11 @@ func mountDisabledProbe(host ui.Element, onSample func(disabled bool)) {
 	})
 }
 
-type anyValueReader interface {
-	Any() any
-}
-
-func replayKeySource(key any) (read func() any, dynamic bool, initial any) {
-	switch x := key.(type) {
-	case nil:
+func replayKeySource(key func() any) (read func() any, dynamic bool, initial any) {
+	if key == nil {
 		return nil, false, nil
-	case func() any:
-		if x == nil {
-			return nil, false, nil
-		}
-		fn := func() any { return normalizeReplayKey(x()) }
-		readers.Untrack(func() { initial = fn() })
-		return fn, true, initial
-	case anyValueReader:
-		if rv := reflect.ValueOf(x); rv.Kind() == reflect.Pointer && rv.IsNil() {
-			return nil, false, nil
-		}
-		fn := func() any { return normalizeReplayKey(x.Any()) }
-		readers.Untrack(func() { initial = fn() })
-		return fn, true, initial
-	default:
-		return nil, false, normalizeReplayKey(key)
 	}
-}
-
-func combineReduceSource(local bool, localFn func() bool) ui.Reader[bool] {
-	if local {
-		return Reduced(true)
-	}
-	if localFn != nil {
-		return Reduced(localFn)
-	}
-	return Reduced(false)
+	fn := func() any { return normalizeReplayKey(key()) }
+	readers.Untrack(func() { initial = fn() })
+	return fn, true, initial
 }

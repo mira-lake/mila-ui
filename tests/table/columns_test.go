@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -48,7 +49,7 @@ func TestColumnLayoutNativeResizeHideMoveRestore(t *testing.T) {
 			tbl = table.Table(rows, func(r string) string { return r }, cols, func(_ string, col int) {
 				ui.Text("value:" + cols[col].ID)
 			}, table.Options{
-				Label:  "Records",
+				Label:  prop.Str("Records"),
 				Layout: layoutSig,
 				Sort:   sort,
 				HeaderCell: func(e ui.Element, col int) {
@@ -226,9 +227,9 @@ func TestColumnLayoutNativeDragKeepsHiddenSlotAcrossFixedColumn(t *testing.T) {
 		ui.DynamicOn(visVer.Get, func(_ int) {
 			lay := layoutSig.Peek()
 			columns := projection.Project(&lay, catalog, hidden)
-			table.Table([]int{0}, func(r int) int { return r }, columns, func(_ int, col int) {
+			table.Table([]int{0}, func(r int) string { return strconv.Itoa(r) }, columns, func(_ int, col int) {
 				ui.Text("value:" + columns[col].ID)
-			}, table.Options{Label: "Records", Layout: layoutSig, Sort: sort}).Style(s.Size(s.Fill))
+			}, table.Options{Label: prop.Str("Records"), Layout: layoutSig, Sort: sort}).Style(s.Size(s.Fill))
 		})
 	}, testkit.WithSize(520, 200), testkit.WithMode(theme.AppearanceLight))
 
@@ -330,11 +331,10 @@ func TestTableLayoutInPlaceWidthsAndOrderNotify(t *testing.T) {
 		table.Table([]string{"r0"}, func(r string) string { return r }, cols, func(_ string, col int) {
 			ui.Text(cols[col].ID)
 		}, table.Options{
-			Label:        "InPlace",
-			Layout:       layoutSig,
-			ReduceMotion: true,
+			Label:  prop.Str("InPlace"),
+			Layout: layoutSig,
 		}).Style(s.Size(s.Fill))
-	}, testkit.WithSize(600, 180), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(600, 180), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	header := func(title string) ui.Rect {
 		t.Helper()

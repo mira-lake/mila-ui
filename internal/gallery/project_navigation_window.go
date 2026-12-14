@@ -4,17 +4,22 @@ import (
 	"slices"
 
 	"github.com/egoist/mygo/style"
-	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
 
+type projectMoreBadge struct {
+	label string
+	count int
+	color style.Color
+}
+
 // Project nodes retain the complete list; only this presentation is limited.
 // The selected conversation consumes one of the same five visible seats.
-func (d *projectNavigationForm) projectNavigationWindow(locale string, unreadColor style.Color) ([]sidebar.SidebarNode, map[string]badge.Options) {
+func (d *projectNavigationForm) projectNavigationWindow(locale string, unreadColor style.Color) ([]sidebar.SidebarNode, map[string]projectMoreBadge) {
 	display := slices.Clone(d.Nodes)
-	moreBadges := make(map[string]badge.Options)
+	moreBadges := make(map[string]projectMoreBadge)
 	for i := range display {
 		project := &display[i]
 		projectID := project.ID
@@ -58,9 +63,9 @@ func (d *projectNavigationForm) projectNavigationWindow(locale string, unreadCol
 		more := sidebar.SidebarNode{ID: "project-more:" + projectID, Label: label, Icon: icon,
 			OnActivate: func() { d.ShowAll[projectID] = !d.ShowAll[projectID]; d.changed.Notify() },
 		}
-		moreBadges[more.ID] = badge.Options{Label: label}
+		moreBadges[more.ID] = projectMoreBadge{label: label}
 		if unread > 0 {
-			moreBadges[more.ID] = badge.Options{Size: badge.BadgeSmall, Count: unread, Color: unreadColor, Label: label + " · " + galleryText(locale, "projectNavigationhiddenUnread", map[string]any{"count": unread})}
+			moreBadges[more.ID] = projectMoreBadge{count: unread, color: unreadColor, label: label + " · " + galleryText(locale, "projectNavigationhiddenUnread", map[string]any{"count": unread})}
 		}
 		project.Children = append(project.Children, more)
 	}

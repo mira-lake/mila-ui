@@ -250,7 +250,7 @@ func pieReadoutStrip(s *PieChartState, g *chartcore.PieGeometry, activeID, statu
 					Size:       tag.TagMicro,
 					Pill:       true,
 					Borderless: true,
-					Color:      color,
+					Color:      func() style.Color { return color },
 				}).Style(style.FontFeatures("tnum"))
 				return
 			}

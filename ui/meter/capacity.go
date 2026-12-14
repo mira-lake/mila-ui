@@ -316,6 +316,11 @@ func ContextCapacityWith(state *ContextCapacityState, o ContextCapacityOptions) 
 		return cur == nil || cur != openOwner
 	}
 
+	var localReduced ui.Reader[bool]
+	if o.ReduceMotion || o.ReduceMotionFunc != nil {
+		localReduced = reduced
+	}
+
 	root.Children(func() {
 		inner := ui.Row().Style(s.NoShrink(true), s.Align(s.Center))
 		bindDisabled(inner, readOwnDisabled, disOptDyn, o.Disabled)
@@ -334,7 +339,7 @@ func ContextCapacityWith(state *ContextCapacityState, o ContextCapacityOptions) 
 						reduced,
 						availability.disabled,
 					)
-					percent := func() { buildContextPercent(c, readSnapshot, tokens, availability.instant.Get) }
+					percent := func() { buildContextPercent(c, readSnapshot, tokens, localReduced) }
 					if o.CompactFunc != nil {
 						ui.Show(func() bool { return !readCompact() }, percent)
 					} else if !o.Compact {
@@ -445,7 +450,7 @@ func ContextCapacityWith(state *ContextCapacityState, o ContextCapacityOptions) 
 							readCb, readComp, readOnCompact, readCompactDisabled,
 							readBuffer, readReserveLabel,
 							ic, compCtrl, tokens,
-							availability.disabled, availability.paused, availability.instant,
+							availability.disabled, availability.paused, availability.instant, localReduced,
 							popoverUnavailable, ambientPace,
 							func(in bool) {
 								if stateReader.Peek() == owner {
@@ -493,6 +498,7 @@ func mountContextCapacityPopover(
 	effectiveDisabled ui.Reader[bool],
 	pausedMemo ui.Reader[bool],
 	instantMemo ui.Reader[bool],
+	localReduced ui.Reader[bool],
 	popoverUnavailable func() bool,
 	ambientPace ui.Reader[motion.FramePace],
 	onReadFocus func(bool),
@@ -550,7 +556,7 @@ func mountContextCapacityPopover(
 		s.Align(s.Center),
 		s.Gap(8),
 	).Children(func() {
-		buildContextPercent(c, readSnap, tokens, instantMemo.Get).Style(
+		buildContextPercent(c, readSnap, tokens, localReduced).Style(
 			s.FontWeight(s.Semibold),
 			s.NoShrink(true),
 			s.SingleLine(true),
@@ -571,14 +577,14 @@ func mountContextCapacityPopover(
 			case 1:
 				tag.Tag(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "windowCompacting", nil) }, tag.Options{
 					Size:       tag.TagMicro,
-					Tone:       tag.TagProcessing,
+					Tone:       func() tag.Tone { return tag.TagProcessing },
 					Pill:       true,
 					Borderless: true,
 				})
 			case 2:
 				tag.Tag(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "capacityOverBadge", nil) }, tag.Options{
 					Size:       tag.TagMicro,
-					Tone:       tag.TagDanger,
+					Tone:       func() tag.Tone { return tag.TagDanger },
 					Pill:       true,
 					Borderless: true,
 				})

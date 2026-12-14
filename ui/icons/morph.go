@@ -24,11 +24,6 @@ const (
 
 var morphEase = ui.CubicBezier(0.645, 0.045, 0.355, 1)
 
-// MorphVariantSource is a static or reactive source of a MorphVariant.
-type MorphVariantSource interface {
-	MorphVariant | func() MorphVariant | *ui.Signal[MorphVariant] | *ui.Memo[MorphVariant] | *ui.Async[MorphVariant]
-}
-
 // MorphOptions configures a two-state geometric morphing icon rendered by Morph.
 // Its zero value is safe: 16 DIP square slot, 2-unit stroke on the 24x24 grid,
 // active theme text color, 300ms smooth cubic-bezier transition, and decorative
@@ -40,36 +35,24 @@ type MorphOptions struct {
 	// StrokeWidth sets the stroke thickness in 24x24 viewBox units (defaults
 	// to 2 when non-positive or non-finite).
 	StrokeWidth float32
-	// Color sets the foreground stroke and fill color. Unset inherits the
-	// painter's active theme Text color.
-	Color s.Color
-	// ColorFunc optionally supplies a reactive foreground color; when non-nil
-	// it takes precedence over Color.
-	ColorFunc func() s.Color
-	// CheckColor overrides the contrasting checkmark cutout stroke color for
-	// MorphCheck. Unset chooses the highest-contrast visible color among the
-	// active theme's Background, Text, and Surface against the resolved fill,
-	// falling back to light/dark contrast defaults when no theme is active or
-	// all candidates are transparent.
-	CheckColor s.Color
-	// CheckColorFunc optionally supplies a reactive checkmark cutout color;
-	// when non-nil it takes precedence over CheckColor.
-	CheckColorFunc func() s.Color
+	// Color optionally supplies the foreground stroke and fill color. Nil or a
+	// zero color inherits the painter's active theme Text color.
+	Color func() s.Color
+	// CheckColor optionally overrides the contrasting checkmark cutout stroke
+	// color for MorphCheck. Nil or a zero color chooses the highest-contrast
+	// visible color among the active theme's Background, Text, and Surface
+	// against the resolved fill, falling back to light/dark contrast defaults
+	// when no theme is active or all candidates are transparent.
+	CheckColor func() s.Color
 	// Duration overrides the full 0-to-1 morph transition duration (defaults
 	// to 300ms when non-positive). Mid-flight reversals within <= 1e-4 progress
 	// distance snap immediately; larger reversals scale proportionally to the
 	// remaining distance with a floor of 1ms (or Duration itself if shorter).
 	Duration time.Duration
-	// ReduceMotion disables animated interpolation for this instance,
-	// converging with the system ReduceMotion preference and c.Instant().
-	ReduceMotion bool
-	// ReduceMotionFunc optionally supplies a reactive reduced-motion override.
-	ReduceMotionFunc func() bool
 }
 
 type morphMotionState struct {
 	timer         *paintutil.RepaintTimer
-	initialized   bool
 	variant       MorphVariant
 	active        bool
 	from          float32
@@ -170,20 +153,31 @@ func resolveMorphInk(p *ui.Painter, explicit s.Color) s.Color {
 	return s.Color{}
 }
 
-func morphVariantReader(v any) func() MorphVariant {
-	switch x := v.(type) {
-	case MorphVariant:
-		return readers.Fixed(x)
-	case func() MorphVariant:
-		if x != nil {
-			return x
-		}
-	case ui.Reader[MorphVariant]:
-		if !readers.IsNil(x) {
-			return x.Get
-		}
+func packMorphState(active, reduced, inView, winHidden, winActive bool) uint64 {
+	var bits uint64
+	if active {
+		bits |= 1 << 0
 	}
-	return readers.Fixed(MorphVariant(len(morphVariantNames)))
+	if reduced {
+		bits |= 1 << 1
+	}
+	if inView {
+		bits |= 1 << 2
+	}
+	if winHidden {
+		bits |= 1 << 3
+	}
+	if winActive {
+		bits |= 1 << 4
+	}
+	return bits
+}
+
+func readMorphColor(fn func() s.Color) s.Color {
+	if fn == nil {
+		return s.Color{}
+	}
+	return fn()
 }
 
 // MorphVariantByName trims leading and trailing whitespace and matches a
@@ -217,30 +211,26 @@ func PaintMorph(p *ui.Painter, r ui.Rect, variant MorphVariant, progress float32
 // interpolated progress without jumping back to an endpoint, painting without
 // view rebuilds or layout passes during animation frames.
 //
-// An invalid variant is a safe no-op that clears motion state and returns an
-// empty sized AccessHidden(true) box without drawing or animating. Motion
-// settles immediately under MorphOptions.ReduceMotion, system ReduceMotion,
-// c.Instant(), hidden or inactive windows, offscreen clipping, or disabled
-// ancestors, and schedules zero frames once at rest. Actions, focus, and
-// accessible names belong to the enclosing host control.
-func Morph[V MorphVariantSource, B ui.BoolValue](variant V, active B, o MorphOptions) ui.Element {
+// An invalid variant is a safe no-op that returns an empty sized
+// AccessHidden(true) box without drawing or animating. Motion settles
+// immediately under scoped or system reduced-motion settings, c.Instant(),
+// hidden or inactive windows, offscreen clipping, or disabled ancestors, and
+// schedules zero frames once at rest. Actions, focus, and accessible names
+// belong to the enclosing host control.
+func Morph[B ui.BoolValue](variant MorphVariant, active B, o MorphOptions) ui.Element {
 	read, _, initial := readers.Bool(active)
-	return mountMorph(morphVariantReader(variant), read, initial, o, func(p *ui.Painter) bool { return p.ReduceMotion() })
+	return mountMorph(variant, read, initial, o, func(p *ui.Painter) bool { return p.ReduceMotion() })
 }
 
-func mountMorph(readVariant func() MorphVariant, readActive func() bool, initActive bool, o MorphOptions, paintReduced func(*ui.Painter) bool) ui.Element {
+func mountMorph(variant MorphVariant, readActive func() bool, initActive bool, o MorphOptions, paintReduced func(*ui.Painter) bool) ui.Element {
 	c := ui.Current()
 	size := morphSlotSize(o.Size)
 	box := ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true)
-
-	readColor := readers.Live(o.Color, o.ColorFunc)
-	readCheckColor := readers.Live(o.CheckColor, o.CheckColorFunc)
-	reduced := motion.Reduced(o.ReduceMotion)
-	if fn := o.ReduceMotionFunc; fn != nil && !o.ReduceMotion {
-		base := reduced
-		reduced = ui.NewMemo(func() bool { return base.Get() || fn() })
+	if !variant.Valid() {
+		return box
 	}
 
+	reduced := motion.Reduced(false)
 	pace := motion.PaceOf(motion.CadenceInteractive)
 	inView := box.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
@@ -248,99 +238,96 @@ func mountMorph(readVariant func() MorphVariant, readActive func() bool, initAct
 	fullDur := morphDuration(o.Duration)
 	strokeW := o.StrokeWidth
 
-	st := &morphMotionState{timer: paintutil.NewRepaintTimer(box), active: initActive}
-	readers.Untrack(func() {
-		st.variant = readVariant()
-		st.explicitColor = readColor()
-		st.checkColor = readCheckColor()
-	})
-	if st.variant.Valid() {
-		st.initialized = true
-		st.snap(morphTarget(initActive))
+	st := &morphMotionState{
+		timer:   paintutil.NewRepaintTimer(box),
+		variant: variant,
+		active:  initActive,
 	}
+	readers.Untrack(func() {
+		st.explicitColor = readMorphColor(o.Color)
+		st.checkColor = readMorphColor(o.CheckColor)
+	})
+	st.snap(morphTarget(initActive))
 
 	alive := true
 	ui.OnCleanup(func() { alive = false })
 
-	type morphInputs struct {
-		pace       motion.FramePace
-		variant    MorphVariant
-		active     bool
-		reduced    bool
-		inView     bool
-		winHidden  bool
-		winActive  bool
-		color      s.Color
-		checkColor s.Color
-	}
+	var auxVer uint64
+	var lastPace motion.FramePace
+	var lastColor, lastCheck s.Color
+	var paceInit, colorInit, watchReady bool
+	var paceChanged bool
 
-	readers.WatchSnapshot(func() morphInputs {
-		return morphInputs{
-			pace:       pace.Get(),
-			variant:    readVariant(),
-			active:     readActive(),
-			reduced:    reduced.Get(),
-			inView:     inView.Get(),
-			winHidden:  winHidden.Get(),
-			winActive:  winActive.Get(),
-			color:      readColor(),
-			checkColor: readCheckColor(),
+	readers.WatchUint64(func() uint64 {
+		p := pace.Get()
+		if !paceInit || p != lastPace {
+			if paceInit {
+				paceChanged = true
+				auxVer++
+			}
+			lastPace = p
+			paceInit = true
 		}
-	}, func(in, prev morphInputs) {
+		if o.Color != nil || o.CheckColor != nil {
+			col := readMorphColor(o.Color)
+			chk := readMorphColor(o.CheckColor)
+			if !colorInit || col != lastColor || chk != lastCheck {
+				if colorInit {
+					auxVer++
+				}
+				lastColor = col
+				lastCheck = chk
+				colorInit = true
+			}
+		}
+		return (auxVer << 8) | packMorphState(
+			readActive(),
+			reduced.Get(),
+			inView.Get(),
+			winHidden.Get(),
+			winActive.Get(),
+		)
+	}, func(next, _ uint64) {
 		if !alive {
 			return
 		}
-		needRepaint := st.animating && in.pace != prev.pace
-		if in.color != st.explicitColor || in.checkColor != st.checkColor {
-			st.explicitColor = in.color
-			st.checkColor = in.checkColor
+		needRepaint := watchReady && st.animating && paceChanged
+		paceChanged = false
+		watchReady = true
+
+		if colorInit && (lastColor != st.explicitColor || lastCheck != st.checkColor) {
+			st.explicitColor = lastColor
+			st.checkColor = lastCheck
 			needRepaint = true
 		}
 
-		if !in.variant.Valid() {
-			if st.initialized || st.animating || st.variant != in.variant {
-				st.initialized = false
-				st.variant = in.variant
-				st.active = false
-				st.snap(0)
-				needRepaint = true
-			}
-			if needRepaint {
-				box.Repaint()
-			}
-			return
-		}
+		active := next&(1<<0) != 0
+		red := next&(1<<1) != 0
+		iv := next&(1<<2) != 0
+		hid := next&(1<<3) != 0
+		winAct := next&(1<<4) != 0
 
-		target := morphTarget(in.active)
-		if !st.initialized || st.variant != in.variant {
-			st.initialized = true
-			st.variant = in.variant
-			st.active = in.active
-			st.snap(target)
-			box.Repaint()
-			return
-		}
-
-		instant := !in.inView || in.reduced || c.Instant() || in.winHidden || !in.winActive || st.disabled
+		target := morphTarget(active)
+		instant := !iv || red || c.Instant() || hid || !winAct || st.disabled
 		if instant {
-			if st.animating || in.active != st.active {
-				st.active = in.active
+			if st.animating || active != st.active {
+				st.active = active
 				st.snap(target)
 				needRepaint = true
 			}
 			// InView changes after paint. The next visible frame already
 			// paints the settled pose when the box comes back into view.
-			if needRepaint && in.inView {
+			if needRepaint && iv {
 				box.Repaint()
 			}
 			return
 		}
 
-		if in.active != st.active {
+		if active != st.active {
 			now := c.Now()
 			cur, _ := st.sample(now)
 			at := st.sampleTime(now)
-			st.active = in.active
+			st.active = active
 			dist := abs32(target - cur)
 			if dist <= 1e-4 {
 				st.snap(target)
@@ -364,9 +351,6 @@ func mountMorph(readVariant func() MorphVariant, readActive func() bool, initAct
 	return box.Draw(func(p *ui.Painter, r ui.Rect) {
 		disabled := p.Disabled()
 		st.disabled = disabled
-		if !st.variant.Valid() {
-			return
-		}
 		ink := resolveMorphInk(p, st.explicitColor)
 		if !st.animating {
 			paintMorphRecipe(p, r, st.variant, st.to, ink, st.checkColor, strokeW)

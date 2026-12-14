@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -580,7 +581,7 @@ func (s *State) pathPickerBrowserSections() documentDetail {
 						segmented.Segmented(d.ModeKey, []segmented.SegmentOption{
 							{ID: "dir", Label: pathPickerCopy(locale, "ModeDir")},
 							{ID: "file", Label: pathPickerCopy(locale, "ModeFile")},
-						}, segmented.Options{Label: pathPickerCopy(locale, "ModeLabel"), Size: button.Small}).Key("mode-seg")
+						}, segmented.Options{Label: prop.Str(pathPickerCopy(locale, "ModeLabel")), Size: button.Small}).Key("mode-seg")
 					})
 
 					ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
@@ -589,7 +590,7 @@ func (s *State) pathPickerBrowserSections() documentDetail {
 							{ID: "forbidden", Label: pathPickerCopy(locale, "PolicyForbidden")},
 							{ID: "explicit", Label: pathPickerCopy(locale, "PolicyExplicit")},
 							{ID: "auto", Label: pathPickerCopy(locale, "PolicyAuto")},
-						}, segmented.Options{Label: pathPickerCopy(locale, "PolicyLabel"), Size: button.Small}).Key("policy-seg")
+						}, segmented.Options{Label: prop.Str(pathPickerCopy(locale, "PolicyLabel")), Size: button.Small}).Key("policy-seg")
 					})
 
 					ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
@@ -598,7 +599,7 @@ func (s *State) pathPickerBrowserSections() documentDetail {
 							{ID: "posix", Label: "POSIX (~/)"},
 							{ID: "windows", Label: `Windows (C:\)`},
 						}, segmented.Options{
-							Label: pathPickerCopy(locale, "StyleLabel"),
+							Label: prop.Str(pathPickerCopy(locale, "StyleLabel")),
 							Size:  button.Small,
 							OnChange: func(id string) {
 								d.resetTree(id == "windows")
@@ -633,10 +634,10 @@ func (s *State) pathPickerBrowserSections() documentDetail {
 					})
 
 					ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-						checkbox.Checkbox(d.ShowFiles, checkbox.Options{Label: pathPickerCopy(locale, "ShowFiles")})
-						checkbox.Checkbox(d.ShowContext, checkbox.Options{Label: pathPickerCopy(locale, "ShowContext")})
-						checkbox.Checkbox(d.Narrow, checkbox.Options{Label: pathPickerCopy(locale, "Narrow")})
-						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: pathPickerCopy(locale, "ReduceMotion")})
+						checkbox.Checkbox(d.ShowFiles, checkbox.Options{Label: prop.Str(pathPickerCopy(locale, "ShowFiles"))})
+						checkbox.Checkbox(d.ShowContext, checkbox.Options{Label: prop.Str(pathPickerCopy(locale, "ShowContext"))})
+						checkbox.Checkbox(d.Narrow, checkbox.Options{Label: prop.Str(pathPickerCopy(locale, "Narrow"))})
+						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: prop.Str(pathPickerCopy(locale, "ReduceMotion"))})
 					})
 
 					d.tintSettings("path-picker-browser-tint", locale)
@@ -713,7 +714,7 @@ func (s *State) pathPickerInputSections() documentDetail {
 							{ID: "forbidden", Label: pathPickerCopy(locale, "PolicyForbidden")},
 							{ID: "explicit", Label: pathPickerCopy(locale, "PolicyExplicit")},
 							{ID: "auto", Label: pathPickerCopy(locale, "PolicyAuto")},
-						}, segmented.Options{Label: pathPickerCopy(locale, "PolicyLabel"), Size: button.Small}).Key("in-policy-seg")
+						}, segmented.Options{Label: prop.Str(pathPickerCopy(locale, "PolicyLabel")), Size: button.Small}).Key("in-policy-seg")
 					})
 
 					ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
@@ -722,7 +723,7 @@ func (s *State) pathPickerInputSections() documentDetail {
 							{ID: "posix", Label: "POSIX (~/)"},
 							{ID: "windows", Label: `Windows (C:\)`},
 						}, segmented.Options{
-							Label: pathPickerCopy(locale, "StyleLabel"),
+							Label: prop.Str(pathPickerCopy(locale, "StyleLabel")),
 							Size:  button.Small,
 							OnChange: func(id string) {
 								d.resetTree(id == "windows")
@@ -731,11 +732,11 @@ func (s *State) pathPickerInputSections() documentDetail {
 					})
 
 					ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-						checkbox.Checkbox(d.Compact, checkbox.Options{Label: pathPickerCopy(locale, "Compact")})
-						checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: pathPickerCopy(locale, "ReadOnly")})
-						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: pathPickerCopy(locale, "Disabled")})
-						checkbox.Checkbox(d.HideBrowse, checkbox.Options{Label: pathPickerCopy(locale, "HideBrowse")})
-						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: pathPickerCopy(locale, "ReduceMotion")})
+						checkbox.Checkbox(d.Compact, checkbox.Options{Label: prop.Str(pathPickerCopy(locale, "Compact"))})
+						checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: prop.Str(pathPickerCopy(locale, "ReadOnly"))})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(pathPickerCopy(locale, "Disabled"))})
+						checkbox.Checkbox(d.HideBrowse, checkbox.Options{Label: prop.Str(pathPickerCopy(locale, "HideBrowse"))})
+						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: prop.Str(pathPickerCopy(locale, "ReduceMotion"))})
 					})
 
 					d.tintSettings("path-picker-input-tint", locale)

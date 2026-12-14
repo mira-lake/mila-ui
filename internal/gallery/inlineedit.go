@@ -429,7 +429,7 @@ func renderInlineEdit(d *inlineEditDemo, preview bool) {
 		ui.Show(d.ShowDiff, func() {
 			cmp := ui.NewMemo(func() *textdiff.Comparison { v, _ := d.originalDiff(); return v })
 			ui.Show(func() bool { return cmp.Get() != nil }, func() {
-				textdiff.View(nil, textdiff.Options{ComparisonReader: cmp, FontSize: 16, LineHeight: 1.7})
+				textdiff.View(cmp.Get, textdiff.Options{FontSize: 16, LineHeight: 1.7})
 			}, func() {
 				ui.Text(func() string {
 					_, err := d.originalDiff()
@@ -530,12 +530,12 @@ func (s *State) inlineEditSections(i int) documentDetail {
 								{ID: "above", Label: galleryText(c.Locale(), "inlineEditPlacementAbove")},
 								{ID: "auto", Label: galleryText(c.Locale(), "inlineEditPlacementAuto")},
 							}
-						}, segmented.Options{LabelFunc: func() string { return galleryText(c.Locale(), "inlineEditPlacement") }, Size: button.Small})
+						}, segmented.Options{Label: func() string { return galleryText(c.Locale(), "inlineEditPlacement") }, Size: button.Small})
 					})
 				}
 				ui.Column().Key("source-setting").Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6)).Children(func() {
 					ui.Text(func() string { return galleryText(c.Locale(), "inlineEditSource") }).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
-					textarea.TextArea(d.Text, textarea.Options{LabelFunc: func() string { return galleryText(c.Locale(), "inlineEditSource") }, MinLines: 3, MaxLines: 8})
+					textarea.TextArea(d.Text, textarea.Options{Label: func() string { return galleryText(c.Locale(), "inlineEditSource") }, MinLines: 3, MaxLines: 8})
 				})
 				button.Button(func() string { return galleryText(c.Locale(), "inlineEditReset") }, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(d.reset)
 			},

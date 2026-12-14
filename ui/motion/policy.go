@@ -1,6 +1,7 @@
 package motion
 
 import (
+	"math"
 	"sync"
 	"time"
 
@@ -370,6 +371,25 @@ func Adopt[V PolicySource](policy V) {
 	adoptPolicy(policy)
 }
 
+func packPolicy(p Policy) uint64 {
+	bits := uint64(math.Float32bits(p.MaxFPS)) << 2
+	if p.NoBackgroundThrottle {
+		bits |= 1 << 0
+	}
+	if p.ReduceMotion {
+		bits |= 1 << 1
+	}
+	return bits
+}
+
+func unpackPolicy(bits uint64) Policy {
+	return Policy{
+		MaxFPS:               math.Float32frombits(uint32(bits >> 2)),
+		NoBackgroundThrottle: bits&(1<<0) != 0,
+		ReduceMotion:         bits&(1<<1) != 0,
+	}
+}
+
 func adoptPolicy(policy any) {
 	c := ui.Current()
 	read, dynamic, initial := policySourceReader(policy)
@@ -385,17 +405,21 @@ func adoptPolicy(policy any) {
 	sc.sig.Set(initial)
 
 	if dynamic {
-		readers.WatchSnapshot(func() Policy {
+		const inactivePolicySentinel = uint64(1) << 63
+		readers.WatchUint64(func() uint64 {
 			if sc.genSig.Get() != gen {
-				return Policy{}
+				return inactivePolicySentinel
 			}
-			return read()
-		}, func(next, _ Policy) {
+			return packPolicy(read())
+		}, func(bits, _ uint64) {
+			if bits == inactivePolicySentinel {
+				return
+			}
 			scopesMu.Lock()
 			active := sc.gen == gen
 			scopesMu.Unlock()
 			if active {
-				sc.sig.Set(next)
+				sc.sig.Set(unpackPolicy(bits))
 			}
 		})
 	}

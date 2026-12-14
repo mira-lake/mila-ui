@@ -15,7 +15,7 @@ func (kb *tagKeyboard) observeEditor(hub *overlay.InputHub, cb *suggestionBox) {
 			if ime.editorMarked {
 				ime.editorCandidate = awaitingText
 				ime.editorClearGen++
-				if cb != nil && ui.Untrack(cb.Open) {
+				if cb != nil && ui.Untrack(func() bool { return cb.Open() }) {
 					cb.Close()
 				}
 			} else if ime.editorCandidate == awaitingText {
@@ -58,7 +58,7 @@ func (kb *tagKeyboard) observeEditor(hub *overlay.InputHub, cb *suggestionBox) {
 			ime.clearEditorIME()
 		}
 	})
-	ui.OnCleanup(ime.clearEditorIME)
+	ui.OnCleanup(func() { ime.clearEditorIME() })
 }
 
 func (ime *imeTracker) selectChip(id uint64) {

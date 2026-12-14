@@ -135,12 +135,9 @@ func (pal clusterPalette) itemInk(item Item) s.Color {
 	}
 }
 
-// paintLiquidCluster renders the unified metaball silhouette in two passes so
+// paintLiquidCluster renders the unified metaball silhouette in three passes so
 // adjacent circles and connecting necks share one seamless outer contour with
-// zero internal stroke seams—even on pure #000000 OLED surfaces:
-//  1. Outer border silhouette (circles expanded by borderW + concave bridge arcs).
-//  2. Opaque interior fill covering all circles and bridge bodies.
-//  3. Crisp trigger glyph transition and in-flight item glyphs during motion.
+// zero internal stroke seams—even on pure #000000 OLED surfaces.
 func paintLiquidCluster(
 	p *ui.Painter,
 	pal clusterPalette,
@@ -157,63 +154,84 @@ func paintLiquidCluster(
 	scratch := pathPool.Get().(*ui.Path)
 	defer pathPool.Put(scratch)
 
-	bw := float64(pal.borderW)
-
-	// Pass 1: Continuous outer border silhouette. Fill each circle independently
-	// so overlapping circles never cancel winding under NonZero fill rules.
 	if pal.border.A > 0 && pal.borderW > 0 {
-		scratch.Reset().Circle(float32(trigger.CX), float32(trigger.CY), float32(trigger.R+bw))
-		p.FillPath(scratch, pal.border)
-		for i, ic := range itemCircles {
-			if ic.R > 0.5 {
-				ringCol := pal.border
-				if i < len(items) && items[i].item.Active && !items[i].item.Disabled {
-					target := pal.activeEdge
-					if items[i].item.Danger {
-						target = pal.dangerEdge
-					}
-					if i < len(itemProgress) {
-						reveal := float32(clustercore.ItemReveal(itemProgress[i]))
-						ringCol = pal.border.Mix(target, reveal)
-					} else {
-						ringCol = target
-					}
-				}
-				scratch.Reset().Circle(float32(ic.CX), float32(ic.CY), float32(ic.R+bw))
-				p.FillPath(scratch, ringCol)
+		paintLiquidBorders(p, scratch, pal, trigger, itemCircles, itemProgress, bridges, items)
+	}
+	paintLiquidBodies(p, scratch, pal, trigger, itemCircles, bridges)
+	if paintInFlight {
+		paintInFlightItems(p, scratch, pal, trigger, itemCircles, itemProgress, items, triggerProgress, iconSize, customIcon, closeIcon)
+	}
+}
+
+func paintLiquidBorders(
+	p *ui.Painter,
+	scratch *ui.Path,
+	pal clusterPalette,
+	trigger clustercore.Circle,
+	itemCircles []clustercore.Circle,
+	itemProgress []float64,
+	bridges []clustercore.Bridge,
+	items []resolvedItem,
+) {
+	bw := float64(pal.borderW)
+	scratch.Reset().Circle(float32(trigger.CX), float32(trigger.CY), float32(trigger.R+bw))
+	p.FillPath(scratch, pal.border)
+	for i, ic := range itemCircles {
+		if ic.R <= 0.5 {
+			continue
+		}
+		ringCol := pal.border
+		if i < len(items) && items[i].item.Active && !items[i].item.Disabled {
+			target := pal.activeEdge
+			if items[i].item.Danger {
+				target = pal.dangerEdge
+			}
+			if i < len(itemProgress) {
+				reveal := float32(clustercore.ItemReveal(itemProgress[i]))
+				ringCol = pal.border.Mix(target, reveal)
+			} else {
+				ringCol = target
 			}
 		}
-
-		for _, br := range bridges {
-			if !br.Valid {
-				continue
-			}
-			// Taper the concave bridge outline smoothly during the final snap-off
-			// filament so no blunt stroke cap flashes as the neck detaches.
-			taper := float32(min(1.0, br.Tension*3.0))
-			if taper <= 0.02 {
-				continue
-			}
-			strokeW := pal.borderW * 2 * taper
-			strokeCol := pal.border
-			if taper < 0.999 {
-				strokeCol = strokeCol.Alpha(taper)
-			}
-			scratch.Reset().Cap(ui.RoundCap).Join(ui.RoundJoin).
-				MoveTo(float32(br.P1A.X), float32(br.P1A.Y)).
-				CubeTo(float32(br.H1A.X), float32(br.H1A.Y), float32(br.H2A.X), float32(br.H2A.Y), float32(br.P2A.X), float32(br.P2A.Y))
-			p.StrokePath(scratch, strokeW, strokeCol)
-
-			scratch.Reset().Cap(ui.RoundCap).Join(ui.RoundJoin).
-				MoveTo(float32(br.P2B.X), float32(br.P2B.Y)).
-				CubeTo(float32(br.H2B.X), float32(br.H2B.Y), float32(br.H1B.X), float32(br.H1B.Y), float32(br.P1B.X), float32(br.P1B.Y))
-			p.StrokePath(scratch, strokeW, strokeCol)
-		}
+		scratch.Reset().Circle(float32(ic.CX), float32(ic.CY), float32(ic.R+bw))
+		p.FillPath(scratch, ringCol)
 	}
 
-	// Pass 2: Opaque liquid body covering each circle and concave neck cleanly.
-	// Filling each shape separately prevents opposite-winding cancellation where
-	// concave bridge corners overlap their host circles.
+	for _, br := range bridges {
+		if !br.Valid {
+			continue
+		}
+		// Taper the concave bridge outline smoothly during the final snap-off
+		// filament so no blunt stroke cap flashes as the neck detaches.
+		taper := float32(min(1.0, br.Tension*3.0))
+		if taper <= 0.02 {
+			continue
+		}
+		strokeW := pal.borderW * 2 * taper
+		strokeCol := pal.border
+		if taper < 0.999 {
+			strokeCol = strokeCol.Alpha(taper)
+		}
+		scratch.Reset().Cap(ui.RoundCap).Join(ui.RoundJoin).
+			MoveTo(float32(br.P1A.X), float32(br.P1A.Y)).
+			CubeTo(float32(br.H1A.X), float32(br.H1A.Y), float32(br.H2A.X), float32(br.H2A.Y), float32(br.P2A.X), float32(br.P2A.Y))
+		p.StrokePath(scratch, strokeW, strokeCol)
+
+		scratch.Reset().Cap(ui.RoundCap).Join(ui.RoundJoin).
+			MoveTo(float32(br.P2B.X), float32(br.P2B.Y)).
+			CubeTo(float32(br.H2B.X), float32(br.H2B.Y), float32(br.H1B.X), float32(br.H1B.Y), float32(br.P1B.X), float32(br.P1B.Y))
+		p.StrokePath(scratch, strokeW, strokeCol)
+	}
+}
+
+func paintLiquidBodies(
+	p *ui.Painter,
+	scratch *ui.Path,
+	pal clusterPalette,
+	trigger clustercore.Circle,
+	itemCircles []clustercore.Circle,
+	bridges []clustercore.Bridge,
+) {
 	for _, br := range bridges {
 		if !br.Valid {
 			continue
@@ -235,48 +253,55 @@ func paintLiquidCluster(
 			p.FillPath(scratch, pal.surface)
 		}
 	}
+}
 
-	// Pass 3: In-flight item icons track moving droplets seamlessly; once settled,
-	// interactive ButtonBase circles own foreground rendering so hover/press
-	// surfaces paint beneath the crisp icons.
-	if paintInFlight {
-		for i, ic := range itemCircles {
-			if i >= len(items) || i >= len(itemProgress) {
-				continue
-			}
-			reveal := float32(clustercore.ItemReveal(itemProgress[i]))
-			if reveal <= 0.01 {
-				continue
-			}
-			it := items[i].item
-			if it.Active && !it.Disabled {
-				fillCol := pal.activeFill
-				if reveal < 0.999 {
-					fillCol = fillCol.Alpha(reveal)
-				}
-				scratch.Reset().Circle(float32(ic.CX), float32(ic.CY), float32(ic.R))
-				p.FillPath(scratch, fillCol)
-			}
-			ink := pal.itemInk(it)
+func paintInFlightItems(
+	p *ui.Painter,
+	scratch *ui.Path,
+	pal clusterPalette,
+	trigger clustercore.Circle,
+	itemCircles []clustercore.Circle,
+	itemProgress []float64,
+	items []resolvedItem,
+	triggerProgress float64,
+	iconSize float32,
+	customIcon, closeIcon *ui.SVG,
+) {
+	for i, ic := range itemCircles {
+		if i >= len(items) || i >= len(itemProgress) {
+			continue
+		}
+		reveal := float32(clustercore.ItemReveal(itemProgress[i]))
+		if reveal <= 0.01 {
+			continue
+		}
+		it := items[i].item
+		if it.Active && !it.Disabled {
+			fillCol := pal.activeFill
 			if reveal < 0.999 {
-				ink = ink.Alpha(reveal)
+				fillCol = fillCol.Alpha(reveal)
 			}
-			scale := 0.78 + 0.22*reveal
-			sz := iconSize * scale
-			paintItemGlyph(p, scratch, it.Icon, float32(ic.CX), float32(ic.CY), sz, ink)
-			if it.Status != StatusNone {
-				dotCol := pal.statusColor(it.Status)
-				if dotCol.A > 0 {
-					if reveal < 0.999 {
-						dotCol = dotCol.Alpha(reveal)
-					}
-					paintStatusDot(p, scratch, float32(ic.CX), float32(ic.CY), float32(ic.R), dotCol, pal.surface, false, 0)
+			scratch.Reset().Circle(float32(ic.CX), float32(ic.CY), float32(ic.R))
+			p.FillPath(scratch, fillCol)
+		}
+		ink := pal.itemInk(it)
+		if reveal < 0.999 {
+			ink = ink.Alpha(reveal)
+		}
+		scale := 0.78 + 0.22*reveal
+		sz := iconSize * scale
+		paintItemGlyph(p, scratch, it.Icon, float32(ic.CX), float32(ic.CY), sz, ink)
+		if it.Status != StatusNone {
+			dotCol := pal.statusColor(it.Status)
+			if dotCol.A > 0 {
+				if reveal < 0.999 {
+					dotCol = dotCol.Alpha(reveal)
 				}
+				paintStatusDot(p, scratch, float32(ic.CX), float32(ic.CY), float32(ic.R), dotCol, pal.surface, false, 0)
 			}
 		}
-		// Paint the rotating trigger glyph during flight as well.
-		paintTriggerGlyph(p, scratch, float32(trigger.CX), float32(trigger.CY), iconSize, pal.ink, triggerProgress, customIcon, closeIcon)
 	}
+	paintTriggerGlyph(p, scratch, float32(trigger.CX), float32(trigger.CY), iconSize, pal.ink, triggerProgress, customIcon, closeIcon)
 }
 
 func paintTriggerGlyph(p *ui.Painter, scratch *ui.Path, cx, cy, iconSize float32, ink s.Color, progress float64, customIcon, closeIcon *ui.SVG) {

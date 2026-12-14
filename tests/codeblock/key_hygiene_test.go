@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/annotation"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/selectionbar"
 	"github.com/mira-lake/mila-ui/ui/tableofcontents"
 )
@@ -104,16 +105,14 @@ func TestReadingPackagesRuntimeKeysCleanAndCollisionFree(t *testing.T) {
 		}
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill)).Children(func() {
-				codeblock.CodeBlock(&cb, "package demo\n", codeblock.Options{Title: "a.go", Controls: true, Copy: true}).Key("cb")
+				codeblock.CodeBlock(&cb, "package demo\n", codeblock.Options{Title: prop.Str("a.go"), Controls: true, Copy: true}).Key("cb")
 				tableofcontents.Navigation(&toc, tocItems, tableofcontents.Reading{Height: 200}, tableofcontents.Options{Height: 120}).Key("toc")
-				selectionbar.Bar(selectionbar.Options{
-					Count: 2,
-					Total: 5,
-					Actions: []selectionbar.Action{
-						{ID: badID, Label: "One", OnClick: func() {}},
-						{ID: lookalike, Label: "Two", OnClick: func() {}},
-						{ID: "editor", Label: "Three", OnClick: func() {}},
-					},
+				selectionbar.Bar(ui.NewSignal(2), []selectionbar.Action{
+					{ID: badID, Label: "One", OnClick: func() {}},
+					{ID: lookalike, Label: "Two", OnClick: func() {}},
+					{ID: "editor", Label: "Three", OnClick: func() {}},
+				}, selectionbar.Options{
+					Total: func() int { return 5 },
 				}).Key("sel")
 			})
 		}, testkit.WithSize(720, 600))

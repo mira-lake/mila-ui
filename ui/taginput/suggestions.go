@@ -10,6 +10,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/searchmatch"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -23,7 +25,13 @@ type suggestionBox struct {
 
 func newSuggestionBox(draft *ui.Signal[string]) *suggestionBox {
 	text := ui.NewSignal(draft.Peek())
-	ui.Watch(draft.Get, func(v, _ string) { text.Set(v) })
+	// Use unconditional equality so same-batch host rejection restoring the
+	// prior draft still reconciles the combobox buffer.
+	readers.WatchFunc(draft.Get, func(v, _ string) {
+		if text.Peek() != v {
+			text.Set(v)
+		}
+	}, nil)
 	// Follow native clears and history changes too. Watch sees the result
 	// of the complete action, including any host replacement in OnChange.
 	ui.Watch(text.Get, func(v, _ string) {
@@ -69,6 +77,7 @@ func fold(value string) string {
 // Exact matches come first, and suppress the separate creation action.
 func suggestionValues(directory, selected []string, query string) (matches []string, create bool) {
 	foldedQuery := fold(query)
+	q := searchmatch.Compile(query, searchmatch.ModeSubstring)
 	seen := make(map[string]struct{}, len(selected))
 	for _, value := range selected {
 		seen[fold(strings.TrimSpace(value))] = struct{}{}
@@ -83,7 +92,7 @@ func suggestionValues(directory, selected []string, query string) (matches []str
 			continue
 		}
 		key := fold(value)
-		if _, exists := seen[key]; exists || !strings.Contains(key, foldedQuery) {
+		if _, exists := seen[key]; exists || (!q.Empty() && !q.MatchAll(value)) {
 			continue
 		}
 		seen[key] = struct{}{}
@@ -128,7 +137,7 @@ func wireSuggestionPopup(
 	var popupGuard func() bool
 	// Mount anchor availability watcher only while the popup is open so
 	// restoring a disabled ancestor never inherits a stale probe reading.
-	ui.Show(cb.Open, func() {
+	ui.Show(func() bool { return cb.Open() }, func() {
 		g := overlay.WatchAnchorWith(field, overlay.WatchAnchorOptions{
 			Disabled: ownUnavailMemo,
 			Discard: func() {
@@ -177,22 +186,16 @@ func wireSuggestionPopup(
 	}, nil)
 
 	cb.Popup(func(panel ui.Element) {
-		panel.Role(ui.RoleListBox).
-			MaterialFunc(func() ui.Material { return tokens.Get().FloatingMaterial() }).
+		paintutil.FloatingSurface(panel.Role(ui.RoleListBox), tokens).
 			Style(
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
+				s.MinWidth(0),
+				s.Padding(4),
+				s.Width(func() float32 {
 					ws := winSize.Get()
 					fb := fieldBounds.Get()
 					// Native anchoring keeps a four-DIP edge gutter; bound explicit width
 					// too, since a horizontally oversized host field can exceed the window.
-					panelWidth := min(fb.W, max(float32(0), ws.Width-8))
-					return s.Of(
-						tok.FloatingStyle(),
-						s.MinWidth(0),
-						s.Width(panelWidth),
-						s.Padding(4),
-					)
+					return min(fb.W, max(float32(0), ws.Width-8))
 				}),
 			)
 
@@ -213,20 +216,10 @@ func wireSuggestionPopup(
 					Role(ui.RoleOption).
 					Label(label).
 					Style(
+						theme.Style(func(tok *theme.Tokens) s.Attr { return tok.Recipes.TreeRow }),
 						s.Width(s.Percent(100)),
 						s.MinWidth(0),
 						s.Padding(7, 11),
-						paintutil.ControlRadius(tokens),
-						s.BorderWidth(1),
-						s.BorderColor(s.Transparent),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							return s.Checked(s.Of(
-								s.Background(tok.Selection.Surface),
-								s.TextColor(tok.Selection.Text),
-								s.BorderColor(tok.Selection.Border),
-							))
-						}),
 					)
 				item.OnClick(func() {
 					// A rejected choice or a host restoring the same query need

@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/backdrop"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -32,12 +33,12 @@ func TestHexagonExitChoreographyAllStylesAndAppearances(t *testing.T) {
 				completed := 0
 				dismissed := ui.NewSignal(false)
 				opts := backdrop.HexagonOptions{
-					CellSize:        72,
-					CellGap:         3,
-					NoEdgeFade:      true,
-					DismissedReader: dismissed,
-					ExitStyle:       style,
-					ExitDuration:    340 * time.Millisecond,
+					CellSize:     72,
+					CellGap:      3,
+					NoEdgeFade:   true,
+					Dismissed:    dismissed.Get,
+					ExitStyle:    style,
+					ExitDuration: 340 * time.Millisecond,
 					OnExitComplete: func() {
 						completed++
 					},
@@ -156,7 +157,7 @@ func TestHexagonExitChoreographyAllStylesAndAppearances(t *testing.T) {
 func TestHexagonInitiallyDismissedSkipsPaintAndCallback(t *testing.T) {
 	completed := 0
 	opts := backdrop.HexagonOptions{
-		Dismissed: true,
+		Dismissed: prop.True,
 		ExitStyle: backdrop.HexagonExitRipple,
 		OnExitComplete: func() {
 			completed++
@@ -189,15 +190,21 @@ func TestHexagonExitReduceMotionImmediateAndCallbackOnce(t *testing.T) {
 				s.Width(s.Fill), s.Height(s.Fill),
 				s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 			).Children(func() {
-				backdrop.Hexagon(backdrop.HexagonOptions{
-					NoEdgeFade:      true,
-					DismissedReader: dismissed,
-					ExitStyle:       backdrop.HexagonExitZoomFade,
-					ReduceMotion:    !viaPolicy,
-					OnExitComplete: func() {
-						completed++
-					},
-				}, nil)
+				build := func() {
+					backdrop.Hexagon(backdrop.HexagonOptions{
+						NoEdgeFade: true,
+						Dismissed:  dismissed.Get,
+						ExitStyle:  backdrop.HexagonExitZoomFade,
+						OnExitComplete: func() {
+							completed++
+						},
+					}, nil)
+				}
+				if !viaPolicy {
+					theme.WithReducedMotion(ui.NewSignal(true), build).Style(s.Width(s.Fill), s.Height(s.Fill))
+				} else {
+					build()
+				}
 			})
 		}, testkit.WithSize(480, 320), testkit.WithMode(theme.AppearanceDark))
 
@@ -230,14 +237,15 @@ func TestHexagonExitReduceMotionImmediateAndCallbackOnce(t *testing.T) {
 func TestHexagonExitRearmAndMidExitCancellation(t *testing.T) {
 	completed := 0
 	dismissed := ui.NewSignal(false)
-	exitStyle := ui.NewSignal(backdrop.HexagonExitRipple)
+	origin := ui.NewSignal(ui.Point{X: 0.5, Y: 0.48})
 	opts := backdrop.HexagonOptions{
-		CellSize:        72,
-		CellGap:         3,
-		NoEdgeFade:      true,
-		DismissedReader: dismissed,
-		ExitStyleReader: exitStyle,
-		ExitDuration:    240 * time.Millisecond,
+		CellSize:     72,
+		CellGap:      3,
+		NoEdgeFade:   true,
+		Dismissed:    dismissed.Get,
+		ExitStyle:    backdrop.HexagonExitRipple,
+		ExitOrigin:   origin.Get,
+		ExitDuration: 240 * time.Millisecond,
 		OnExitComplete: func() {
 			completed++
 		},
@@ -274,8 +282,8 @@ func TestHexagonExitRearmAndMidExitCancellation(t *testing.T) {
 		t.Fatal("hover lighting did not resume after re-arming")
 	}
 
-	// Start a second exit with Sweep, cancel mid-flight -> restores rest without firing callback.
-	exitStyle.Set(backdrop.HexagonExitSweep)
+	// Start a second exit from a new origin, cancel mid-flight -> restores rest without firing callback.
+	origin.Set(ui.Point{X: 0.15, Y: 0.15})
 	dismissed.Set(true)
 	h.Frame()
 	h.Advance(100 * time.Millisecond)
@@ -293,7 +301,7 @@ func TestHexagonExitRearmAndMidExitCancellation(t *testing.T) {
 	}
 
 	// Third exit runs to completion and fires OnExitComplete a second time.
-	exitStyle.Set(backdrop.HexagonExitZoomFade)
+	origin.Set(ui.Point{X: 0.85, Y: 0.85})
 	dismissed.Set(true)
 	h.Frame()
 	h.Advance(280 * time.Millisecond)
@@ -350,9 +358,9 @@ func TestHexagonExitCompleteDeferredWhileAncestorDisabled(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Disabled(disabled).Children(func() {
 			backdrop.Hexagon(backdrop.HexagonOptions{
-				DismissedReader: dismissed,
-				ExitDuration:    180 * time.Millisecond,
-				OnExitComplete:  func() { completed++ },
+				Dismissed:      dismissed.Get,
+				ExitDuration:   180 * time.Millisecond,
+				OnExitComplete: func() { completed++ },
 			}, nil)
 		})
 	}, testkit.WithSize(400, 300), testkit.WithMode(theme.AppearanceDark))
@@ -404,9 +412,9 @@ func TestHexagonExitCompleteDeferredWhileOffscreenOrHiddenAndDisabled(t *testing
 				ui.Column().Style(s.Width(s.Fill)).Disabled(disabled).Children(func() {
 					ui.Box().Style(s.Width(s.Fill), s.Height(240)).Children(func() {
 						backdrop.Hexagon(backdrop.HexagonOptions{
-							DismissedReader: dismissed,
-							ExitDuration:    200 * time.Millisecond,
-							OnExitComplete:  func() { completed++ },
+							Dismissed:      dismissed.Get,
+							ExitDuration:   200 * time.Millisecond,
+							OnExitComplete: func() { completed++ },
 						}, nil)
 					})
 					ui.Box().Style(s.Width(s.Fill), s.Height(600))
@@ -458,9 +466,9 @@ func TestHexagonExitCompleteDeferredWhileOffscreenOrHiddenAndDisabled(t *testing
 		h := testkit.New(t, func() {
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Hidden(hidden).Disabled(disabled).Children(func() {
 				backdrop.Hexagon(backdrop.HexagonOptions{
-					DismissedReader: dismissed,
-					ExitDuration:    180 * time.Millisecond,
-					OnExitComplete:  func() { completed++ },
+					Dismissed:      dismissed.Get,
+					ExitDuration:   180 * time.Millisecond,
+					OnExitComplete: func() { completed++ },
 				}, nil)
 			})
 		}, testkit.WithSize(400, 240), testkit.WithMode(theme.AppearanceDark))
@@ -501,9 +509,9 @@ func TestHexagonExitCompleteDeferredWhileOffscreenOrHiddenAndDisabled(t *testing
 				ui.Column().Style(s.Width(s.Fill)).Children(func() {
 					ui.Box().Style(s.Width(s.Fill), s.Height(240)).Children(func() {
 						backdrop.Hexagon(backdrop.HexagonOptions{
-							DismissedReader: dismissed,
-							ExitDuration:    180 * time.Millisecond,
-							OnExitComplete:  func() { completed++ },
+							Dismissed:      dismissed.Get,
+							ExitDuration:   180 * time.Millisecond,
+							OnExitComplete: func() { completed++ },
 						}, nil)
 					})
 					ui.Box().Style(s.Width(s.Fill), s.Height(600))

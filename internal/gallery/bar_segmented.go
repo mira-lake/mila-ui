@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -269,16 +270,20 @@ func renderBarSegmented(index int, d *barSegmentedDemo, compact bool) {
 				}).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted), style.MinWidth(0))
 			})
 			ui.Box().Style(style.Width(92), style.NoShrink(true)).Children(func() {
-				segmented.Segmented(d.Range, []segmented.SegmentOption{
-					{ID: string(barSegmentedRange7D), Label: "7D"},
-					{ID: string(barSegmentedRange14D), Label: "14D"},
-				}, segmented.Options{Label: barSegmentedCopy(lang, "RangeLabel"), Size: button.Small, Block: true, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get})
+				galleryWithReduced(d.Reduced, func() {
+					segmented.Segmented(d.Range, []segmented.SegmentOption{
+						{ID: string(barSegmentedRange7D), Label: "7D"},
+						{ID: string(barSegmentedRange14D), Label: "14D"},
+					}, segmented.Options{Label: prop.Str(barSegmentedCopy(lang, "RangeLabel")), Size: button.Small, Block: true}).Disabled(d.Disabled)
+				}, style.Width(style.Fill))
 			})
 		})
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Align(style.Baseline), style.GapX(theme.SpaceTight), style.GapY(theme.SpaceMicro)).Children(func() {
 			// Keep one current reading while the previous digits roll out.
-			reading := ui.Text(func() string { return formatCompactTokens(total.Get()) }).Style(theme.TextRoleStyle(theme.TextTitle), style.TextColor(style.Palette.Text))
-			motion.ApplyNumeric(reading, total.Get, motion.NumericOptions{Tempo: motion.NumericMetric, ReduceMotionFunc: d.Reduced.Get})
+			galleryWithReduced(d.Reduced, func() {
+				reading := ui.Text(func() string { return formatCompactTokens(total.Get()) }).Style(theme.TextRoleStyle(theme.TextTitle), style.TextColor(style.Palette.Text))
+				motion.ApplyNumeric(reading, total.Get, motion.NumericOptions{Tempo: motion.NumericMetric})
+			})
 			ui.Text("Tokens").Style(theme.TextRoleStyle(theme.TextLabel), paintutil.TertiaryText(theme.TokensOf()))
 		})
 		slot := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
@@ -477,11 +482,11 @@ func (s *State) barSegmentedSections(index int) documentDetail {
 			Settings: func() {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(12)).Children(func() {
-					checkbox.Checkbox(d.Horizontal, checkbox.Options{Label: barSegmentedCopy(c.Locale(), "Horizontal")})
-					checkbox.Checkbox(d.ZeroDay, checkbox.Options{Label: barSegmentedCopy(c.Locale(), "ZeroDay")})
-					checkbox.Checkbox(d.Spike, checkbox.Options{Label: barSegmentedCopy(c.Locale(), "Spike")})
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: lineCopy(c.Locale(), "Reduced")})
-					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: lineCopy(c.Locale(), "Disabled")})
+					checkbox.Checkbox(d.Horizontal, checkbox.Options{Label: func() string { return barSegmentedCopy(c.Locale(), "Horizontal") }})
+					checkbox.Checkbox(d.ZeroDay, checkbox.Options{Label: func() string { return barSegmentedCopy(c.Locale(), "ZeroDay") }})
+					checkbox.Checkbox(d.Spike, checkbox.Options{Label: func() string { return barSegmentedCopy(c.Locale(), "Spike") }})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: func() string { return lineCopy(c.Locale(), "Reduced") }})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return lineCopy(c.Locale(), "Disabled") }})
 				})
 			},
 		}},

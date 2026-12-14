@@ -92,7 +92,7 @@ func (g *PressGuard) finish(c *ui.Context, btn ui.Element, p press, released boo
 		p.edges != g.host.DisabledEdges() || p.focused && !ui.Untrack(btn.Focused) ||
 		g.unavailable() || p.valid != nil && !p.valid()
 	if g.blocked {
-		c.Post(g.ClearBlocked)
+		c.Post(func() { g.ClearBlocked() })
 	}
 }
 

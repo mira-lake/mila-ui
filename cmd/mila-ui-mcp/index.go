@@ -115,7 +115,7 @@ func indexSummary(pkg, summary string) string {
 
 func indexAPI(api packageAPI, pkg publicPackage) string {
 	stem := path.Base(api.Package)
-	var primary, constructors, controls, functions, vocabulary []string
+	var primary, constructors, controls, functions, vocabulary, otherTypes []string
 	seen := map[string]bool{}
 	for _, d := range api.Functions {
 		if seen[d.Name] {
@@ -141,6 +141,15 @@ func indexAPI(api packageAPI, pkg publicPackage) string {
 			primary = append(primary, d.Name)
 		case strings.HasSuffix(d.Name, "Options"), strings.HasSuffix(d.Name, "State"), strings.HasSuffix(d.Name, "Style"):
 			vocabulary = append(vocabulary, d.Name)
+		default:
+			otherTypes = append(otherTypes, d.Name)
+		}
+	}
+	if len(primary) == 0 && len(vocabulary) == 0 {
+		if len(constructors) == 0 && len(controls) == 0 {
+			primary = otherTypes
+		} else {
+			vocabulary = otherTypes
 		}
 	}
 	// Reserve space for both rendering entry points and caller-owned types.

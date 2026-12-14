@@ -4,10 +4,12 @@ import (
 	"fmt"
 	"slices"
 	"testing"
+	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -16,6 +18,22 @@ func pt(x, y float32) ui.Point { return ui.Point{X: x, Y: y} }
 
 func frameActive(h *testkit.Harness) bool {
 	return h.Animating() || h.FrameRequested() || h.Timers() > 0
+}
+
+func constPhase(p recorder.Phase) func() recorder.Phase {
+	return func() recorder.Phase { return p }
+}
+
+func constDur(d time.Duration) func() time.Duration {
+	return func() time.Duration { return d }
+}
+
+func constSamples(v []float32) func() []float32 {
+	return func() []float32 { return v }
+}
+
+func constRect(r ui.Rect) func() ui.Rect {
+	return func() ui.Rect { return r }
 }
 
 func TestRecorderAnchorActivationBlendsInverseAtItsOriginalHue(t *testing.T) {
@@ -40,12 +58,14 @@ func TestRecorderAnchorActivationBlendsInverseAtItsOriginalHue(t *testing.T) {
 						s.Align(s.Center),
 						s.Justify(s.Center),
 					).Children(func() {
-						recorder.Recorder(func() recorder.Options {
-							return recorder.Options{
-								Phase: phase.Get(), Appearance: recorder.Soft, Width: fullWidth,
-								Label: label, ConfirmLabel: confirm, OnStart: func() {}, OnConfirm: func() {},
-							}
-						})
+						recorder.Recorder(recorder.Options{
+							Phase:        phase.Get,
+							Appearance:   recorder.Soft,
+							Width:        fullWidth,
+							ConfirmLabel: prop.Str(confirm),
+							OnStart:      func() {},
+							OnConfirm:    func() {},
+						}).Label(label)
 					})
 				}, testkit.WithSize(310, 80), testkit.WithAppearanceOptions(o))
 				phase.Set(recorder.Recording)

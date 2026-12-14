@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -128,10 +129,11 @@ func renderBasicReasoningBar(d *basicReasoningBarDemo, compactPreview bool) {
 				})
 			})
 
-			slider.BasicReasoningSlider(d.Effort, levels.Get, slider.BasicReasoningSliderOptions{
-				Label:            modelSelectorCopy(locale, "BasicTitle"),
-				ReduceMotionFunc: d.ReduceMotion.Get,
-			}).Key("preview-basic-slider")
+			galleryWithReduced(d.ReduceMotion.Get, func() {
+				slider.BasicReasoningSlider(d.Effort, levels.Get, slider.BasicReasoningSliderOptions{
+					Label: prop.Str(modelSelectorCopy(locale, "BasicTitle")),
+				}).Key("preview-basic-slider")
+			})
 		})
 		return
 	}
@@ -173,14 +175,14 @@ func renderBasicReasoningBar(d *basicReasoningBarDemo, compactPreview bool) {
 				ui.Text(composerToolbarCopy(locale, "FieldEffort")).
 					Style(style.FontSize(12), style.FontWeight(500), paintutil.MutedText(theme.TokensOf()), style.SingleLine(true))
 
-				slider.BasicReasoningSlider(d.Effort, levels.Get, slider.BasicReasoningSliderOptions{
-					Label:            modelSelectorCopy(locale, "BasicTitle"),
-					DisabledFunc:     d.Disabled.Get,
-					ReduceMotionFunc: d.ReduceMotion.Get,
-					OnChange: func(id string) {
-						d.LastAction = id
-					},
-				}).Key("basic-reasoning-slider")
+				galleryWithReduced(d.ReduceMotion.Get, func() {
+					slider.BasicReasoningSlider(d.Effort, levels.Get, slider.BasicReasoningSliderOptions{
+						Label: prop.Str(modelSelectorCopy(locale, "BasicTitle")),
+						OnChange: func(id string) {
+							d.LastAction = id
+						},
+					}).Disabled(d.Disabled.Get).Key("basic-reasoning-slider")
+				})
 			})
 	})
 }
@@ -231,10 +233,11 @@ func renderBasicReasoningMatrixWithEfforts(locale string, reduceMotion func() bo
 							slot.Style(style.MaxWidth(card.maxW))
 						}
 						slot.Children(func() {
-							slider.BasicReasoningSlider(effort, levels, slider.BasicReasoningSliderOptions{
-								Label:            card.title,
-								ReduceMotionFunc: reduceMotion,
-							}).Key("slider")
+							galleryWithReduced(reduceMotion, func() {
+								slider.BasicReasoningSlider(effort, levels, slider.BasicReasoningSliderOptions{
+									Label: prop.Str(card.title),
+								}).Key("slider")
+							})
 						})
 					})
 				}
@@ -253,7 +256,7 @@ func basicReasoningUsageSnippet() string {
 
 effort := ui.NewSignal("high")
 slider.BasicReasoningSlider(effort, levels, slider.BasicReasoningSliderOptions{
-	Label:    "Reasoning effort",
+	Label:    prop.Str("Reasoning effort"),
 	OnChange: setEffort,
 })`
 }
@@ -284,7 +287,7 @@ func (s *State) modelSelectorBasicSections() documentDetail {
 					{ID: "long", Label: modelSelectorCopy(locale, "BasicPresetLong")},
 					{ID: "dense7", Label: modelSelectorCopy(locale, "BasicPresetDense")},
 				}, segmented.Options{
-					Label: modelSelectorCopy(locale, "CodexPresetLabel"),
+					Label: prop.Str(modelSelectorCopy(locale, "CodexPresetLabel")),
 					Size:  button.Small,
 				})
 			})
@@ -296,7 +299,7 @@ func (s *State) modelSelectorBasicSections() documentDetail {
 					{ID: "regular", Label: modelSelectorCopy(locale, "BasicWidthRegular")},
 					{ID: "narrow", Label: modelSelectorCopy(locale, "BasicWidthNarrow")},
 				}, segmented.Options{
-					Label: composerToolbarCopy(locale, "ExecPanelLayout"),
+					Label: prop.Str(composerToolbarCopy(locale, "ExecPanelLayout")),
 					Size:  button.Small,
 				})
 			})
@@ -538,11 +541,12 @@ func renderCodexUltraBar(d *codexUltraBarDemo, compactPreview bool) {
 				renderCodexSpeedToggles(d.Speed.Get, isUltra, func() bool { return false }, d.Speed.Set)
 			})
 
-			slider.ReasoningSlider(d.Effort, levels.Get, slider.ReasoningSliderOptions{
-				Label:            modelSelectorCopy(locale, "CodexTitle"),
-				SpeedFunc:        speed,
-				ReduceMotionFunc: d.ReduceMotion.Get,
-			}).Key("preview-slider")
+			galleryWithReduced(d.ReduceMotion.Get, func() {
+				slider.ReasoningSlider(d.Effort, levels.Get, slider.ReasoningSliderOptions{
+					Label: prop.Str(modelSelectorCopy(locale, "CodexTitle")),
+					Speed: speed,
+				}).Key("preview-slider")
+			})
 		})
 		return
 	}
@@ -593,15 +597,15 @@ func renderCodexUltraBar(d *codexUltraBarDemo, compactPreview bool) {
 					})
 				})
 
-				slider.ReasoningSlider(d.Effort, levels.Get, slider.ReasoningSliderOptions{
-					Label:            modelSelectorCopy(locale, "CodexTitle"),
-					SpeedFunc:        speed,
-					DisabledFunc:     d.Disabled.Get,
-					ReduceMotionFunc: d.ReduceMotion.Get,
-					OnChange: func(id string) {
-						d.LastAction = fmt.Sprintf("%s · %s", id, d.Speed.Get())
-					},
-				}).Key("codex-ultra-slider")
+				galleryWithReduced(d.ReduceMotion.Get, func() {
+					slider.ReasoningSlider(d.Effort, levels.Get, slider.ReasoningSliderOptions{
+						Label: prop.Str(modelSelectorCopy(locale, "CodexTitle")),
+						Speed: speed,
+						OnChange: func(id string) {
+							d.LastAction = fmt.Sprintf("%s · %s", id, d.Speed.Get())
+						},
+					}).Disabled(d.Disabled.Get).Key("codex-ultra-slider")
+				})
 			})
 	})
 }
@@ -654,11 +658,12 @@ func renderCodexStateMatrixWithEfforts(locale string, reduceMotion func() bool, 
 							return title
 						}).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(style.Palette.Text), style.SingleLine(true))
 
-						slider.ReasoningSlider(effort, levels, slider.ReasoningSliderOptions{
-							Label:            card.title,
-							Speed:            card.speed,
-							ReduceMotionFunc: reduceMotion,
-						}).Key("slider")
+						galleryWithReduced(reduceMotion, func() {
+							slider.ReasoningSlider(effort, levels, slider.ReasoningSliderOptions{
+								Label: prop.Str(card.title),
+								Speed: func() slider.ReasoningSpeed { return card.speed },
+							}).Key("slider")
+						})
 					})
 				}
 			})
@@ -678,8 +683,8 @@ func codexUltraUsageSnippet() string {
 
 effort := ui.NewSignal("high")
 slider.ReasoningSlider(effort, levels, slider.ReasoningSliderOptions{
-	Label:    "Codex reasoning effort",
-	SpeedFunc: speed.Get,
+	Label:    prop.Str("Codex reasoning effort"),
+	Speed:    speed.Get,
 	OnChange: setEffort,
 })`
 }
@@ -709,7 +714,7 @@ func (s *State) modelSelectorCodexSections() documentDetail {
 					{ID: "compact4", Label: modelSelectorCopy(locale, "CodexPreset4")},
 					{ID: "flex6", Label: modelSelectorCopy(locale, "CodexPresetFlex")},
 				}, segmented.Options{
-					Label: modelSelectorCopy(locale, "CodexPresetLabel"),
+					Label: prop.Str(modelSelectorCopy(locale, "CodexPresetLabel")),
 					Size:  button.Small,
 				})
 			})

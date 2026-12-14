@@ -249,7 +249,7 @@ func (s *State) terrainSections(index int) documentDetail {
 			Settings: func() {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: terrainCopy(c.Locale(), "ReduceMotion")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: func() string { return terrainCopy(c.Locale(), "ReduceMotion") }})
 					if index == 3 {
 						for status, key := range []string{"Loaded", "Loading", "Error", "Zero"} {
 							button.Button(terrainCopy(c.Locale(), key), button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}).OnClick(func() { d.Status.Set(status) })
@@ -278,7 +278,9 @@ func (d *terrainDemo) metricChoices() {
 	for i, key := range keys {
 		opts[i] = segmented.SegmentOption{ID: key, Label: terrainCopy(c.Locale(), key)}
 	}
-	segmented.Segmented(d.Metric, opts, segmented.Options{
-		Label: terrainCopy(c.Locale(), "Metric"), Size: button.Small, ReduceMotionFunc: d.Reduced.Get,
+	galleryWithReduced(d.Reduced, func() {
+		segmented.Segmented(d.Metric, opts, segmented.Options{
+			Label: func() string { return terrainCopy(c.Locale(), "Metric") }, Size: button.Small,
+		})
 	})
 }

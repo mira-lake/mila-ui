@@ -3,46 +3,59 @@ package segmented
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var passiveOverlayStyle = s.Of(
-	s.Position(s.Absolute),
-	s.Insets(0),
-	s.ZIndex(10),
+var (
+	passiveOverlayStyle = s.Of(
+		s.Position(s.Absolute),
+		s.Insets(0),
+		s.ZIndex(10),
+	)
+	disabledLayoutStyle = s.Of(
+		s.Position(s.Absolute),
+		s.Size(0),
+		s.Disabled(s.Width(1)),
+	)
 )
 
-func segmentOptionsEqual(a, b []SegmentOption) bool {
-	if len(a) != len(b) {
-		return false
+func innerRadiusFor(tok *theme.Tokens, sz theme.ControlSize, round bool) float32 {
+	r := tok.Radius.Control
+	if sz == button.Compact || sz == button.Mini {
+		r = tok.Radius.Small
 	}
-	for i := range a {
-		if a[i].ID != b[i].ID ||
-			a[i].Label != b[i].Label ||
-			a[i].Description != b[i].Description ||
-			a[i].Icon != b[i].Icon ||
-			a[i].Disabled != b[i].Disabled ||
-			a[i].Width != b[i].Width ||
-			a[i].MenuOpen != b[i].MenuOpen ||
-			a[i].MenuLabel != b[i].MenuLabel ||
-			(a[i].RenderMenu == nil) != (b[i].RenderMenu == nil) {
-			return false
-		}
-		// RenderMenu closures are not comparable in Go; treat options carrying
-		// a RenderMenu callback as unequal when their upstream memo recomputes
-		// so refreshed closures take effect cleanly.
-		if a[i].RenderMenu != nil {
-			return false
-		}
+	if round {
+		r = sz.Height() / 2
 	}
-	return true
+	return r
 }
 
-func attachOverlayProbe(host ui.Element, draw func(*ui.Painter, ui.Rect, *theme.Tokens)) (*paintutil.HostProbe, ui.Element) {
-	probe := paintutil.NewHostProbe(false, nil, nil)
-	probe.Attach(host)
-	tokens := probe.Tokens()
+func observeDisabled(host ui.Element) ui.Reader[bool] {
+	if !host.Valid() {
+		return paintutil.EffectiveDisabled(host)
+	}
+	leaf, ok := paintutil.PassiveLeaf(host, disabledLayoutStyle)
+	if !ok {
+		return paintutil.EffectiveDisabled(host)
+	}
+	alive := mount.Alive()
+	size := leaf.Size()
+	return readers.Pair[bool]{
+		Read: func() bool {
+			sz := size.Get()
+			return !*alive || !host.Valid() || !leaf.Valid() || sz.Width > 0
+		},
+		Sample: func() bool {
+			return !*alive || !host.Valid() || !leaf.Valid() || size.Peek().Width > 0
+		},
+	}
+}
+
+func attachOverlayCanvas(host ui.Element, tokens ui.Reader[*theme.Tokens], draw func(*ui.Painter, ui.Rect, *theme.Tokens)) ui.Element {
 	active := ui.Current().WindowActive()
 	canvas, ok := paintutil.PassiveCanvas(host, passiveOverlayStyle)
 	if ok {
@@ -50,7 +63,25 @@ func attachOverlayProbe(host ui.Element, draw func(*ui.Painter, ui.Rect, *theme.
 			draw(p, r, paintutil.WindowTokens(p, tokens.Peek(), active.Peek()))
 		})
 	}
-	return probe, canvas
+	return canvas
+}
+
+func bindInsetFocusRing(el ui.Element, tokens ui.Reader[*theme.Tokens]) {
+	if !el.Valid() || readers.IsNil(tokens) {
+		return
+	}
+	if tok := tokens.Peek(); tok != nil {
+		tok.ConfigureFocusRing(el, false).FocusRingOffset(-3)
+	}
+	readers.WatchUint64(func() uint64 {
+		return paintutil.TokenStamp(tokens.Get())
+	}, func(_, _ uint64) {
+		if el.Valid() {
+			if tok := tokens.Peek(); tok != nil {
+				tok.ConfigureFocusRing(el, false).FocusRingOffset(-3)
+			}
+		}
+	})
 }
 
 func snapAnimated(a *ui.Animated, v float32) {

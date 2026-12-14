@@ -43,9 +43,8 @@ func TestAnimatedTagsTransferClearAndHostOwnership(t *testing.T) {
 		ui.Column().Style(s.Padding(16), s.Width(520)).Children(func() {
 			ui.Show(useCustomClear, func() {
 				tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{
-					ShowClear:    true,
-					OnClear:      func() { customClears++ },
-					ReduceMotion: true,
+					ShowClear: true,
+					OnClear:   func() { customClears++ },
 					OnChange: func(next []string) {
 						snapshots = append(snapshots, slices.Clone(next))
 						if len(next) > 0 {
@@ -55,8 +54,7 @@ func TestAnimatedTagsTransferClearAndHostOwnership(t *testing.T) {
 				})
 			}, func() {
 				tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{
-					ShowClear:    true,
-					ReduceMotion: true,
+					ShowClear: true,
 					OnChange: func(next []string) {
 						snapshots = append(snapshots, slices.Clone(next))
 						if len(next) > 0 {
@@ -66,7 +64,7 @@ func TestAnimatedTagsTransferClearAndHostOwnership(t *testing.T) {
 				})
 			})
 		})
-	}, testkit.WithSize(560, 420), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(560, 420), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	if tt.HasText("Ignored empty ID") || tt.HasText("Duplicate ID ignored") {
@@ -268,11 +266,9 @@ func TestAnimatedTagsKeyboardFocusContinuityAndDelete(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16), s.Width(480)).Children(func() {
-			tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{
-				ReduceMotion: true,
-			})
+			tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{})
 		})
-	}, testkit.WithSize(520, 320), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(520, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	// Tab to first Selected tag and remove with Delete -> focus continues to next Selected tag.
@@ -334,9 +330,8 @@ func TestAnimatedTagsLongLabelsCJKRTLDisabledHiddenAndThemes(t *testing.T) {
 					Hidden(hidden).
 					Children(func() {
 						tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{
-							ShowClear:    true,
-							DisabledFunc: disabled.Get,
-						})
+							ShowClear: true,
+						}).Disabled(disabled)
 					})
 			}, testkit.WithSize(260, 360), testkit.WithMode(mode))
 			tt.SetDirection(ui.RightToLeft)
@@ -399,8 +394,8 @@ func TestOutlineRemoveInkUsesTrayBackdrop(t *testing.T) {
 	selected := ui.NewSignalFunc([]string{"search"}, slices.Equal)
 	tok := theme.Resolve(theme.AppearanceLight, false)
 	tt := testkit.New(t, func() {
-		tag.AnimatedTags(selected, sampleAnimatedItems(), tag.AnimatedTagsOptions{Variant: tag.Outline, ReduceMotion: true})
-	}, testkit.WithSize(480, 320), testkit.WithMode(theme.AppearanceLight))
+		tag.AnimatedTags(selected, sampleAnimatedItems(), tag.AnimatedTagsOptions{Variant: tag.Outline})
+	}, testkit.WithSize(480, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.SetScale(3)
 	node := tt.MustAccessByRole(ui.RoleButton, "Remove Code Search")

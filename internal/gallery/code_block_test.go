@@ -12,6 +12,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -34,7 +35,7 @@ func TestCodeBlockGalleryCatalogBoundsAndNativeRenders(t *testing.T) {
 						t.Fatal("missing component identity")
 					}
 					_, options := s.CodeBlocks.Forms[index].presentation(index)
-					body, ok := tt.AccessByRole(ui.RoleTextField, options.Title)
+					body, ok := tt.AccessByRole(ui.RoleTextField, prop.ReadText(options.Title))
 					if !ok || !body.ReadOnly || body.Bounds.W < 100 || body.Bounds.X < 0 || body.Bounds.X+body.Bounds.W > float32(width)+1 {
 						t.Fatalf("unreachable native reader: %+v", body)
 					}

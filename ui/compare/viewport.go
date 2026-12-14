@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/comparecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -22,6 +23,13 @@ var (
 	)
 )
 
+func resolveTokens(tokReader ui.Reader[*theme.Tokens]) *theme.Tokens {
+	if tok := tokReader.Get(); tok != nil {
+		return tok
+	}
+	return theme.TokensPtrFor(nil)
+}
+
 // renderDualViewport mounts both full-size aligned viewports inside root.
 // Both callbacks mount once so host subtrees retain scroll and local state
 // across transitions; a fully occluded layer becomes Invisible (zero paint,
@@ -31,23 +39,21 @@ var (
 func renderDualViewport(
 	readShown func() float32,
 	rtl ui.Reader[bool],
-	readIgnoreInput func() bool,
-	staticIgnore bool,
+	ignoreInput bool,
 	before, after func(),
 ) {
 	layoutMemo := ui.NewMemoFunc(func() *comparecore.DualViewportLayout {
 		layout := comparecore.ComputeDualViewport(readShown(), rtl.Get())
 		return &layout
 	}, func(a, b *comparecore.DualViewportLayout) bool { return *a == *b })
-	renderViewportLayer("after", func() comparecore.ViewportLayer { return layoutMemo.Get().After }, readIgnoreInput, staticIgnore, after)
-	renderViewportLayer("before", func() comparecore.ViewportLayer { return layoutMemo.Get().Before }, readIgnoreInput, staticIgnore, before)
+	renderViewportLayer("after", func() comparecore.ViewportLayer { return layoutMemo.Get().After }, ignoreInput, after)
+	renderViewportLayer("before", func() comparecore.ViewportLayer { return layoutMemo.Get().Before }, ignoreInput, before)
 }
 
 func renderViewportLayer(
 	key string,
 	readLayer func() comparecore.ViewportLayer,
-	readIgnoreInput func() bool,
-	staticIgnore bool,
+	ignoreInput bool,
 	body func(),
 ) {
 	box := ui.Box().Key(key).Style(
@@ -70,15 +76,7 @@ func renderViewportLayer(
 			}
 		}),
 	)
-	if readIgnoreInput != nil {
-		box.IgnoreInput(func() bool {
-			layer := readLayer()
-			if layer.Invisible {
-				return false
-			}
-			return readIgnoreInput()
-		})
-	} else if staticIgnore {
+	if ignoreInput {
 		box.IgnoreInput(true)
 	}
 	box.Children(func() {
@@ -91,15 +89,13 @@ func renderViewportLayer(
 func renderCornerLabels(
 	rootSize ui.Reader[ui.Size],
 	readShown func() float32,
-	readRadius func() float32,
+	radius float32,
 	rtl ui.Reader[bool],
-	readBefore func() string,
-	beforeDyn bool,
-	readAfter func() string,
-	afterDyn bool,
+	beforeLabel prop.Text,
+	afterLabel prop.Text,
 	tokReader ui.Reader[*theme.Tokens],
 ) {
-	if !beforeDyn && !afterDyn && readBefore() == "" && readAfter() == "" {
+	if beforeLabel == nil && afterLabel == nil {
 		return
 	}
 	ui.Box().Key("labels").
@@ -107,19 +103,15 @@ func renderCornerLabels(
 		IgnoreInput(true).
 		AccessHidden(true).
 		Children(func() {
-			if beforeDyn {
-				ui.Show(func() bool { return readBefore() != "" }, func() {
-					mountCornerLabelPill("before-label", true, rootSize, readShown, readRadius, rtl, readBefore, true, tokReader)
+			if beforeLabel != nil {
+				ui.Show(func() bool { return beforeLabel() != "" }, func() {
+					mountCornerLabelPill("before-label", true, rootSize, readShown, radius, rtl, beforeLabel, tokReader)
 				})
-			} else if label := readBefore(); label != "" {
-				mountCornerLabelPill("before-label", true, rootSize, readShown, readRadius, rtl, func() string { return label }, false, tokReader)
 			}
-			if afterDyn {
-				ui.Show(func() bool { return readAfter() != "" }, func() {
-					mountCornerLabelPill("after-label", false, rootSize, readShown, readRadius, rtl, readAfter, true, tokReader)
+			if afterLabel != nil {
+				ui.Show(func() bool { return afterLabel() != "" }, func() {
+					mountCornerLabelPill("after-label", false, rootSize, readShown, radius, rtl, afterLabel, tokReader)
 				})
-			} else if label := readAfter(); label != "" {
-				mountCornerLabelPill("after-label", false, rootSize, readShown, readRadius, rtl, func() string { return label }, false, tokReader)
 			}
 		})
 }
@@ -129,10 +121,9 @@ func mountCornerLabelPill(
 	leading bool,
 	rootSize ui.Reader[ui.Size],
 	readShown func() float32,
-	readRadius func() float32,
+	radius float32,
 	rtl ui.Reader[bool],
 	readText func() string,
-	textDyn bool,
 	tokReader ui.Reader[*theme.Tokens],
 ) {
 	anchorAttr := s.Of(s.Top(comparecore.LabelInsetDIP), s.InsetEnd(comparecore.LabelInsetDIP))
@@ -143,25 +134,22 @@ func mountCornerLabelPill(
 	pill := ui.Box().Key(key).Style(
 		cornerPillBaseStyle,
 		anchorAttr,
-		s.Dynamic(func() s.Attr {
-			tok := tokReader.Get()
-			if tok == nil {
-				tok = theme.TokensPtrFor(nil)
-			}
-			radius := comparecore.SanitizeRadius(readRadius())
-			pillRadius := tok.Radius.Control
+		s.Radius(func() float32 {
+			tok := resolveTokens(tokReader)
 			if radius > 0 {
-				pillRadius = max(tok.Radius.Small, theme.NestedRadius(radius, comparecore.LabelInsetDIP))
+				return max(tok.Radius.Small, theme.NestedRadius(radius, comparecore.LabelInsetDIP))
 			}
-			border := tok.Border.Floating
+			return tok.Radius.Control
+		}),
+		s.Background(func() s.Color {
+			return resolveTokens(tokReader).Surface.Overlay
+		}),
+		s.BorderColor(func() s.Color {
+			tok := resolveTokens(tokReader)
 			if tok.HighContrast {
-				border = tok.Border.Strong
+				return tok.Border.Strong
 			}
-			return s.Of(
-				s.Radius(pillRadius),
-				s.Background(tok.Surface.Overlay),
-				s.BorderColor(border),
-			)
+			return tok.Border.Floating
 		}),
 	)
 
@@ -171,24 +159,11 @@ func mountCornerLabelPill(
 	}))
 
 	pill.Children(func() {
-		textStyle := s.Of(
+		ui.Text(readText).Style(
 			s.FontWeight(s.Medium),
 			s.SingleLine(true),
-			s.Dynamic(func() s.Attr {
-				tok := tokReader.Get()
-				if tok == nil {
-					tok = theme.TokensPtrFor(nil)
-				}
-				return s.Of(
-					s.FontSize(tok.Typography.Caption),
-					s.TextColor(tok.Text.Primary),
-				)
-			}),
+			s.FontSize(func() float32 { return resolveTokens(tokReader).Typography.Caption }),
+			s.TextColor(func() s.Color { return resolveTokens(tokReader).Text.Primary }),
 		)
-		if textDyn {
-			ui.Text(readText).Style(textStyle)
-		} else {
-			ui.Text(readText()).Style(textStyle)
-		}
 	})
 }

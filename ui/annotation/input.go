@@ -113,10 +113,10 @@ func renderSelectionInput(
 	var ta *ui.TextAreaElement
 	wrap := hub.Wrap(func() {
 		ta = textarea.TextArea(draftSig, textarea.Options{
-			LabelFunc: func() string {
+			Label: func() string {
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationComment", nil)
 			},
-			PlaceholderFunc: func() string {
+			Placeholder: func() string {
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationPlaceholder", nil)
 			},
 			MinLines: 2,

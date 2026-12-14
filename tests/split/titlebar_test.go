@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -46,7 +47,7 @@ func TestTitleBarWindowsAlignmentAndInteractions(t *testing.T) {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			bar := split.TitleBar(split.TitleBarOptions{
 				Chrome: split.ChromeWindows,
-				Label:  "Window title bar",
+				Label:  prop.Str("Window title bar"),
 				Leading: func() {
 					ui.ButtonBase().Style(s.Width(24), s.Height(24)).Label("Toggle sidebar").Ref(&leadingEl).
 						OnClick(func() { leadingClicks++ })
@@ -60,11 +61,11 @@ func TestTitleBarWindowsAlignmentAndInteractions(t *testing.T) {
 						OnClick(func() { trailingClicks++ })
 				},
 				WindowControls: &split.WindowControlsOptions{
-					MaximizedFunc:    maximized.Get,
-					MinimizeLabel:    "Minimize",
-					MaximizeLabel:    "Maximize",
-					RestoreLabel:     "Restore",
-					CloseLabel:       "Close",
+					Maximized:        maximized.Get,
+					MinimizeLabel:    prop.Str("Minimize"),
+					MaximizeLabel:    prop.Str("Maximize"),
+					RestoreLabel:     prop.Str("Restore"),
+					CloseLabel:       prop.Str("Close"),
 					OnMinimize:       func() { minClicks++ },
 					OnToggleMaximize: func() { maxClicks++; maximized.Set(!maximized.Peek()) },
 					OnClose:          func() { closeClicks++ },
@@ -138,9 +139,7 @@ func TestTitleBarAlignsWithShellLayoutRail(t *testing.T) {
 	var leadingEl, railEl, barEl ui.Element
 
 	h := testkit.New(t, func() {
-		size := ui.Current().Size()
 		split.ShellLayout(split.ShellLayoutOptions{
-			WidthFunc:       func() float32 { return size.Get().Width },
 			TitleBarHeight:  34,
 			RailWidth:       44,
 			NavigationWidth: navW,
@@ -154,9 +153,9 @@ func TestTitleBarAlignsWithShellLayoutRail(t *testing.T) {
 						ui.ButtonBase().Style(s.Width(24), s.Height(24)).Label("Sidebar").Ref(&leadingEl)
 					},
 					WindowControls: &split.WindowControlsOptions{
-						MinimizeLabel: "Minimize",
-						MaximizeLabel: "Maximize",
-						CloseLabel:    "Close",
+						MinimizeLabel: prop.Str("Minimize"),
+						MaximizeLabel: prop.Str("Maximize"),
+						CloseLabel:    prop.Str("Close"),
 						OnClose:       func() {},
 					},
 				}).Ref(&barEl)
@@ -194,8 +193,8 @@ func TestTitleBarMacClearanceAndNoWindowControls(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			split.TitleBar(split.TitleBarOptions{
-				Chrome:          split.ChromeMac,
-				ShowLeadingFunc: showLeading.Get,
+				Chrome:      split.ChromeMac,
+				HideLeading: func() bool { return !showLeading.Get() },
 				Leading: func() {
 					ui.ButtonBase().Style(s.Width(24), s.Height(24)).Label("Toggle sidebar").Ref(&leadingEl)
 				},
@@ -206,9 +205,9 @@ func TestTitleBarMacClearanceAndNoWindowControls(t *testing.T) {
 					ui.Box().Style(s.Width(24), s.Height(20)).Ref(&trailingEl)
 				},
 				WindowControls: &split.WindowControlsOptions{
-					MinimizeLabel:    "Minimize",
-					MaximizeLabel:    "Maximize",
-					CloseLabel:       "Close",
+					MinimizeLabel:    prop.Str("Minimize"),
+					MaximizeLabel:    prop.Str("Maximize"),
+					CloseLabel:       prop.Str("Close"),
 					OnMinimize:       func() {},
 					OnToggleMaximize: func() {},
 					OnClose:          func() {},
@@ -274,7 +273,7 @@ func TestTitleBarWebZeroFootprintAndSafe(t *testing.T) {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			split.TitleBar(split.TitleBarOptions{
 				Chrome: split.ChromeWeb,
-				Label:  "Web title bar",
+				Label:  prop.Str("Web title bar"),
 				Leading: func() {
 					leadingCalls++
 					ui.ButtonBase().Style(s.Width(24), s.Height(24)).Label("Leading")
@@ -288,9 +287,9 @@ func TestTitleBarWebZeroFootprintAndSafe(t *testing.T) {
 					ui.ButtonBase().Style(s.Width(24), s.Height(24)).Label("Trailing")
 				},
 				WindowControls: &split.WindowControlsOptions{
-					MinimizeLabel: "Minimize",
-					MaximizeLabel: "Maximize",
-					CloseLabel:    "Close",
+					MinimizeLabel: prop.Str("Minimize"),
+					MaximizeLabel: prop.Str("Maximize"),
+					CloseLabel:    prop.Str("Close"),
 					OnClose:       func() {},
 				},
 			}).Key("web-titlebar").Ref(&barEl)

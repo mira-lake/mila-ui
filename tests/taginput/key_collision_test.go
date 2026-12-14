@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/taginput"
 )
 
@@ -21,7 +22,7 @@ func TestTagInputAdversarialSiblingKeysDoNotCollide(t *testing.T) {
 	th := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100)), s.Padding(20)).Children(func() {
 			taginput.Input(&state, values, taginput.Options{
-				Label: "Tags",
+				Label: prop.Str("Tags"),
 			})
 		})
 	}, testkit.WithSize(480, 160))

@@ -156,7 +156,7 @@ func NewHoverDwell() *HoverDwell {
 			d.cancelAsSuppressed()
 		}
 	})
-	ui.OnCleanup(d.Reset)
+	ui.OnCleanup(func() { d.Reset() })
 	return d
 }
 
@@ -785,7 +785,7 @@ type LeaveGrace struct {
 // canceled when the current reactive owner unmounts.
 func NewLeaveGrace() *LeaveGrace {
 	g := &LeaveGrace{}
-	ui.OnCleanup(g.Reset)
+	ui.OnCleanup(func() { g.Reset() })
 	return g
 }
 

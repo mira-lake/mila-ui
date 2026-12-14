@@ -3,7 +3,6 @@ package dropzone
 import (
 	"fmt"
 	"math"
-	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -17,16 +16,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
-
-type rowKey struct {
-	ownerGen uint64
-	id       string
-}
-
-// String returns the compact key shown in the automation tree.
-func (k rowKey) String() string {
-	return keyutil.HashKey("dropzone-row-", k.id, strconv.FormatUint(k.ownerGen, 10))
-}
 
 type rowSnap struct {
 	id         string
@@ -44,10 +33,9 @@ type rowSnap struct {
 }
 
 type listSnap struct {
-	ownerGen uint64
-	keys     []string
-	rows     map[string]rowKey
-	byID     map[string]rowSnap
+	keys  []string
+	keyID map[string]string
+	byID  map[string]rowSnap
 }
 
 var (
@@ -176,27 +164,20 @@ func categoryIcon(category FileCategory) *ui.SVG {
 }
 
 func (v *dropzoneView) initListSnap() {
-	var trackedOwner *State
-	var trackedGen uint64
 	v.listSnapMemo = ui.NewMemoFunc(func() *listSnap {
-		st := v.activeState.Get()
-		_ = st.version()
-		if st != trackedOwner {
-			trackedOwner = st
-			trackedGen++
-		}
-		items := st.core.LiveItems()
+		_ = v.state.version()
+		items := v.state.core.LiveItems()
 		if len(items) == 0 {
-			return &listSnap{ownerGen: trackedGen}
+			return &listSnap{}
 		}
 		keys := make([]string, len(items))
-		rows := make(map[string]rowKey, len(items))
+		keyID := make(map[string]string, len(items))
 		byID := make(map[string]rowSnap, len(items))
 		for i := range items {
 			it := &items[i]
-			key := rowKey{ownerGen: trackedGen, id: it.ID}
-			keys[i] = key.String()
-			rows[keys[i]] = key
+			key := keyutil.HashKey("dropzone-row-", it.ID)
+			keys[i] = key
+			keyID[key] = it.ID
 			byID[it.ID] = rowSnap{
 				id:         it.ID,
 				name:       it.Name,
@@ -212,9 +193,8 @@ func (v *dropzoneView) initListSnap() {
 				fresh:      it.Fresh,
 			}
 		}
-		return &listSnap{ownerGen: trackedGen, keys: keys, rows: rows, byID: byID}
+		return &listSnap{keys: keys, keyID: keyID, byID: byID}
 	}, nil)
-
 }
 
 func (v *dropzoneView) mountList(inside bool) {
@@ -249,49 +229,41 @@ func (v *dropzoneView) mountList(inside bool) {
 	})
 
 	list.Children(func() {
-		ui.For[string, string](func() []string { return v.listSnapMemo.Get().keys }, func(k string) string { return k }, func(id string) {
-			k := v.listSnapMemo.Peek().rows[id]
-			v.mountRow(k, inside, narrowRetry, hideLeading)
+		ui.For[string, string](func() []string { return v.listSnapMemo.Get().keys }, func(k string) string { return k }, func(key string) {
+			id := v.listSnapMemo.Peek().keyID[key]
+			v.mountRow(id, inside, narrowRetry, hideLeading)
 		})
 	})
 }
 
-type progressWatchState struct {
-	status     dropzonecore.Status
-	progress   float32
-	attemptSeq uint64
-	reduced    bool
+type progressWatchKey struct {
+	status       dropzonecore.Status
+	progressBits uint32
+	attemptSeq   uint64
+	reduced      bool
 }
 
 type progressPaintKey struct {
-	tok    *theme.Tokens
-	accent s.Color
-	pct    float32
-	rtl    bool
+	tokenStamp uint64
+	pctBits    uint32
+	rtl        bool
 }
 
-type thumbBorderKey struct {
-	tok *theme.Tokens
-}
-
-func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading *ui.Memo[bool]) {
+func (v *dropzoneView) mountRow(itemID string, inside bool, narrowRetry, hideLeading *ui.Memo[bool]) {
 	rowMemo := ui.NewMemoFunc(func() *rowSnap {
 		snap := v.listSnapMemo.Get()
-		value := snap.byID[k.id]
+		value := snap.byID[itemID]
 		return &value
 	}, func(a, b *rowSnap) bool { return *a == *b })
 	initRow := rowMemo.Peek()
 
-	// Clear Fresh flag in the backing entry so a later list placement switch
-	// does not replay entrance motion.
 	clearFresh := func() {
-		st := v.activeState.Peek()
-		if st == nil {
+		if v.state == nil {
 			return
 		}
-		items := st.core.LiveItems()
+		items := v.state.core.LiveItems()
 		for i := range items {
-			if items[i].ID == k.id {
+			if items[i].ID == itemID {
 				items[i].Fresh = false
 				return
 			}
@@ -349,26 +321,23 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 	lastAttempt := initRow.attemptSeq
 	progressInit := false
 
-	readers.WatchSnapshot(func() progressWatchState {
+	readers.WatchAny(func() any {
 		r := rowMemo.Get()
 		red := rowReduced.Get()
-		return progressWatchState{
-			status:     r.status,
-			progress:   r.progress,
-			attemptSeq: r.attemptSeq,
-			reduced:    red,
+		return progressWatchKey{
+			status:       r.status,
+			progressBits: math.Float32bits(r.progress),
+			attemptSeq:   r.attemptSeq,
+			reduced:      red,
 		}
-	}, func(next, _ progressWatchState) {
+	}, func(nextVal, _ any) {
+		next := nextVal.(progressWatchKey)
+		pct := dropzonecore.ClampPercent(math.Float32frombits(next.progressBits))
 		if !progressInit {
 			progressInit = true
 			lastAttempt = next.attemptSeq
-			if next.status == dropzonecore.StatusUploading {
-				filled100.Set(false)
-				progressAnim.Jump(dropzonecore.ClampPercent(next.progress))
-			} else {
-				filled100.Set(true)
-				progressAnim.Jump(dropzonecore.ClampPercent(next.progress))
-			}
+			filled100.Set(next.status != dropzonecore.StatusUploading)
+			progressAnim.Jump(pct)
 			return
 		}
 		if next.attemptSeq != lastAttempt {
@@ -381,11 +350,10 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 		switch next.status {
 		case dropzonecore.StatusUploading:
 			filled100.Set(false)
-			target := dropzonecore.ClampPercent(next.progress)
 			if next.reduced {
-				progressAnim.Jump(target)
+				progressAnim.Jump(pct)
 			} else {
-				progressAnim.Animate(target, smoothSpring)
+				progressAnim.Animate(pct, smoothSpring)
 			}
 		case dropzonecore.StatusUploaded:
 			if !filled100.Peek() {
@@ -398,7 +366,7 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 			}
 		default:
 			filled100.Set(true)
-			progressAnim.Jump(dropzonecore.ClampPercent(next.progress))
+			progressAnim.Jump(pct)
 		}
 	})
 
@@ -467,13 +435,12 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 		)
 
 		card.OnKey(func(ev ui.KeyEvent) bool {
-			return v.handleRowKey(k.id, ev)
+			return v.handleRowKey(itemID, ev)
 		})
 
 		card.Children(func() {
 			// Leading thumbnail or semantic file category icon.
 			ui.Show(func() bool { return !hideLeading.Get() }, func() {
-
 				ui.Show(func() bool { return rowMemo.Get().preview != nil }, func() {
 					thumbBox := ui.Box().BaseStyle(rowThumbBoxBase).Style(
 						s.Radius(func() float32 { return v.tokReader.Get().Radius.Card }),
@@ -486,9 +453,9 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 							AccessHidden(true)
 					})
 					tbInit := false
-					readers.WatchSnapshot(func() thumbBorderKey {
-						return thumbBorderKey{tok: v.tokReader.Get()}
-					}, func(_, _ thumbBorderKey) {
+					readers.WatchUint64(func() uint64 {
+						return paintutil.TokenStamp(v.tokReader.Get())
+					}, func(_, _ uint64) {
 						if !tbInit {
 							tbInit = true
 							return
@@ -599,14 +566,13 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 							Value(func() string { return fmt.Sprintf("%d%%", int(pctNow())) })
 
 						pInit := false
-						readers.WatchSnapshot(func() progressPaintKey {
+						readers.WatchAny(func() any {
 							return progressPaintKey{
-								tok:    v.tokReader.Get(),
-								accent: v.accentRead(),
-								pct:    progressAnim.Get(),
-								rtl:    v.rtlReader.Get(),
+								tokenStamp: paintutil.TokenStamp(v.tokReader.Get()),
+								pctBits:    math.Float32bits(progressAnim.Get()),
+								rtl:        v.rtlReader.Get(),
 							}
-						}, func(_, _ progressPaintKey) {
+						}, func(_, _ any) {
 							if !pInit {
 								pInit = true
 								return
@@ -620,7 +586,7 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 								return
 							}
 							tok := paintutil.PaintTokens(v.tokReader.Peek(), pt.Theme())
-							fillCol := paintutil.Color(pt.Theme(), resolveAccentColor(v.sampleAccent(), tok))
+							fillCol := paintutil.Color(pt.Theme(), resolveAccentColor(v.options.Accent, tok))
 							fillW := r.W * (pct / 100)
 							fillX := r.X
 							if v.rtlReader.Peek() {
@@ -652,11 +618,11 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 								IconOnly: true,
 							},
 							Icon: icons.RotateCw,
-						}).Disabled(v.ownDisabled.Get).Style(s.Size(30, 30)).Label(retryAria)
+						}).Style(s.Size(30, 30)).Label(retryAria)
 						mount.BindGuardedClick(rb, nil, func() {
-							v.retryItem(k.id)
+							v.retryItem(itemID)
 						})
-						v.retrySlots.Bind(k.id, rb)
+						v.retrySlots.Bind(itemID, rb)
 					}, func() {
 						rb := button.Button(retryLabel, button.Options{
 							Style: button.Style{
@@ -664,11 +630,11 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 								Pill: true,
 							},
 							Icon: icons.RotateCw,
-						}).Disabled(v.ownDisabled.Get).Style(s.Height(30)).Label(retryAria).Tooltip(retryLabel)
+						}).Style(s.Height(30)).Label(retryAria).Tooltip(retryLabel)
 						mount.BindGuardedClick(rb, nil, func() {
-							v.retryItem(k.id)
+							v.retryItem(itemID)
 						})
-						v.retrySlots.Bind(k.id, rb)
+						v.retrySlots.Bind(itemID, rb)
 					})
 				})
 
@@ -679,13 +645,13 @@ func (v *dropzoneView) mountRow(k rowKey, inside bool, narrowRetry, hideLeading 
 					Size:    button.Small,
 					Variant: button.Quiet,
 					Pill:    true,
-				}).Disabled(v.ownDisabled.Get).Style(s.Size(32, 32)).Label(func() string {
+				}).Style(s.Size(32, 32)).Label(func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(v.c), "dropzoneRemoveFile", map[string]any{"name": rowMemo.Get().name})
 				})
 				mount.BindGuardedClick(xb, nil, func() {
-					v.removeItem(k.id)
+					v.removeItem(itemID)
 				})
-				v.removeSlots.Bind(k.id, xb)
+				v.removeSlots.Bind(itemID, xb)
 			})
 		})
 	})

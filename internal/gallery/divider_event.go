@@ -13,7 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func dividerEventAction(d *dividerDemo, popover bool) {
+func dividerEventAction(d *dividerDemo, popover bool, open *ui.Signal[bool]) {
 	locale := ui.Current().Locale()
 	tokens := theme.TokensOf()
 	label := func() string {
@@ -32,14 +32,16 @@ func dividerEventAction(d *dividerDemo, popover bool) {
 	}
 	// Retire the open request when scrolling hides the trigger so it stays
 	// dismissed when the same trigger comes back into view.
-	open := ui.NewSignal(false)
 	visible := anchor.InView(ui.InViewOptions{})
-	ui.Watch(visible.Get, func(shown, _ bool) {
-		if !shown {
+	ui.Watch(visible.Get, func(shown, prev bool) {
+		if prev && !shown {
 			open.Set(false)
 		}
 	})
 	anchor.HasPopup(ui.PopupDialog).Expanded(open).OnClick(toggleFlag(open))
+	if open.Peek() {
+		anchor.Focus()
+	}
 	title := dividerCopy(locale, "SummaryTitle")
 	surface.PopoverWith(anchor, open, surface.PopoverOptions{Role: ui.RoleDialog, Label: title}, func() {
 		body := paintutil.BodySize(tokens)
@@ -51,9 +53,9 @@ func dividerEventAction(d *dividerDemo, popover bool) {
 	})
 }
 
-func dividerEventOptions(d *dividerDemo, inset bool) divider.Options {
+func dividerEventOptions(d *dividerDemo, inset bool, align divider.Alignment, open *ui.Signal[bool]) divider.Options {
 	c := ui.Current()
-	o := divider.Options{AlignReader: d.alignment(), Inset: inset}
+	o := divider.Options{Align: align, Inset: inset}
 	o.Content = func() {
 		icon, text := icons.NotebookPen(), "NoteReady"
 		if inset {
@@ -64,11 +66,11 @@ func dividerEventOptions(d *dividerDemo, inset bool) divider.Options {
 		if inset {
 			ui.Text("· 10:42").Style(s.NoShrink(true))
 		} else {
-			dividerEventAction(d, false)
+			dividerEventAction(d, false, open)
 		}
 	}
 	if inset {
-		o.Actions = func() { dividerEventAction(d, true) }
+		o.Actions = func() { dividerEventAction(d, true, open) }
 	}
 	return o
 }

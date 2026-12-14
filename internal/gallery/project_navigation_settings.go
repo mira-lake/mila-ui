@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
@@ -207,7 +208,7 @@ func renderNavHierarchySettingsSection(d *navWorkbenchDemo) {
 		}, func() {
 			ui.Box().Style(style.Width(240), style.MaxWidth(style.Percent(100))).Children(func() {
 				segmented.Segmented(sortKey, navSortOptions(locale), segmented.Options{
-					Label: navSettingsCopy(locale, "SortTitle"), Size: button.Small, Block: true,
+					Label: prop.Str(navSettingsCopy(locale, "SortTitle")), Size: button.Small, Block: true,
 					OnChange: func(v string) {
 						defer d.Filter.Invalidate()
 						if v == sidebar.WorkspaceSortRecent {
@@ -268,7 +269,7 @@ func renderNavBadgesSettingsSection(d *navWorkbenchDemo) {
 					{ID: "always", Label: navSettingsCopy(locale, "RuntimeAlways")},
 					{ID: "hidden", Label: navSettingsCopy(locale, "RuntimeHidden")},
 				}, segmented.Options{
-					Label: navSettingsCopy(locale, "RuntimeTagTitle"), Size: button.Small, Block: true,
+					Label: prop.Str(navSettingsCopy(locale, "RuntimeTagTitle")), Size: button.Small, Block: true,
 					OnChange: func(v string) {
 						defer d.Filter.Invalidate()
 						switch v {
@@ -315,7 +316,7 @@ func renderNavDotSettingsSection(d *navWorkbenchDemo, compact bool) {
 		}, func() {
 			ui.Box().Style(style.Width(220), style.MaxWidth(style.Percent(100))).Children(func() {
 				segmented.Segmented(d.DotSemantics, navDotSemanticsOptions(locale), segmented.Options{
-					Label: navSettingsCopy(locale, "DotSemanticsTitle"), Size: button.Small, Block: true,
+					Label: prop.Str(navSettingsCopy(locale, "DotSemanticsTitle")), Size: button.Small, Block: true,
 				})
 			})
 		})
@@ -329,7 +330,7 @@ func renderNavDotSettingsSection(d *navWorkbenchDemo, compact bool) {
 		}, func() {
 			ui.Box().Style(style.Width(264), style.MaxWidth(style.Percent(100))).Children(func() {
 				segmented.Segmented(d.DotSaturation, navDotSaturationOptions(locale), segmented.Options{
-					Label: navSettingsCopy(locale, "DotSaturationTitle"), Size: button.Small, Block: true,
+					Label: prop.Str(navSettingsCopy(locale, "DotSaturationTitle")), Size: button.Small, Block: true,
 				})
 			})
 		})
@@ -379,8 +380,8 @@ func renderNavHoverSettingsSection(d *navWorkbenchDemo) {
 					{ID: "calm", Label: navHoverCopy(locale, "WarmCalm")},
 					{ID: "instant", Label: navHoverCopy(locale, "WarmInstant")},
 				}, segmented.Options{
-					Label: navHoverCopy(locale, "WarmLabel"), Size: button.Small, Block: true, DisabledFunc: d.hoverDisabled,
-				})
+					Label: prop.Str(navHoverCopy(locale, "WarmLabel")), Size: button.Small, Block: true,
+				}).Disabled(d.hoverDisabled)
 			})
 		})
 
@@ -434,8 +435,8 @@ func renderNavSpotlightSettingsSection(d *navWorkbenchDemo) {
 					{ID: "ctrl", Label: "Ctrl"},
 					{ID: "ctrl-alt", Label: "Ctrl+Alt"},
 				}, segmented.Options{
-					Label: navSettingsCopy(locale, "JumpModTitle"), Size: button.Small, Block: true, DisabledFunc: inverted(d.JumpEnabled),
-				})
+					Label: prop.Str(navSettingsCopy(locale, "JumpModTitle")), Size: button.Small, Block: true,
+				}).Disabled(inverted(d.JumpEnabled))
 			})
 		})
 
@@ -465,9 +466,8 @@ func renderNavSpotlightSettingsSection(d *navWorkbenchDemo) {
 					{ID: "alt-shift", Label: "Alt+Shift"},
 					{ID: "ctrl-shift", Label: "Ctrl+Shift"},
 				}, segmented.Options{
-					Label: navSettingsCopy(locale, "WorktreePeekModTitle"), Size: button.Small, Block: true,
-					DisabledFunc: func() bool { return !d.WorktreePeekEnabled.Get() || d.worktreesHidden() },
-				})
+					Label: prop.Str(navSettingsCopy(locale, "WorktreePeekModTitle")), Size: button.Small, Block: true,
+				}).Disabled(func() bool { return !d.WorktreePeekEnabled.Get() || d.worktreesHidden() })
 			})
 		})
 	})

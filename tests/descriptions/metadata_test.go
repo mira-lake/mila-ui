@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -33,15 +34,14 @@ func TestCompactIconsAndSingleLineRetainReadingEdges(t *testing.T) {
 						long := "长中文元信息名称与 English metadata containing a very long value"
 						h := testkit.New(t, func() {
 							ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
-								descriptions.Descriptions(descriptions.Options{
+								descriptions.Descriptions([]descriptions.DescriptionItem{
+									{ID: "icon", Label: prop.Str("图标"), Icon: func() *ui.SVG { return folderIcon }, Value: prop.Str(long), SingleLine: true},
+									{ID: "plain", Label: prop.Str("无图"), Value: prop.Str("Available"), SingleLine: true},
+									{ID: "wrap", Label: prop.Str("正文"), Value: prop.Str(long + long)},
+								}, descriptions.Options{
 									Compact:  true,
 									Vertical: vertical,
 									Bordered: bordered,
-									Items: []descriptions.DescriptionItem{
-										{ID: "icon", Label: "图标", Icon: folderIcon, Value: long, SingleLine: true},
-										{ID: "plain", Label: "无图", Value: "Available", SingleLine: true},
-										{ID: "wrap", Label: "正文", Value: long + long},
-									},
 								})
 							})
 						}, testkit.WithSize(width, 700), testkit.WithMode(mode))
@@ -131,10 +131,10 @@ func TestRichValuesKeepIndependentNativeActionsThroughReordersAndRemounts(t *tes
 
 	makeItems := func() []descriptions.DescriptionItem {
 		return []descriptions.DescriptionItem{
-			{ID: "link", Label: "Object", Content: func() {
+			{ID: "link", Label: prop.Str("Object"), Content: func() {
 				ui.Link("Northstar", "https://example.com/northstar")
 			}},
-			{ID: "path", Label: "Path", SingleLine: true, Content: func() {
+			{ID: "path", Label: prop.Str("Path"), SingleLine: true, Content: func() {
 				ui.Row().Style(s.MinWidth(0), s.Width(s.Fill), s.Gap(4)).Children(func() {
 					descriptions.PathValue(pathSig, descriptions.PathValueOptions{Compact: true}).Style(s.Grow(1))
 					ui.Button("Copy original").Key("copy").Ref(&copyEl).Style(s.NoShrink(true)).OnClick(func() {
@@ -142,7 +142,7 @@ func TestRichValuesKeepIndependentNativeActionsThroughReordersAndRemounts(t *tes
 					})
 				})
 			}},
-			{ID: "select", Label: "Channel", SingleLine: true, Content: func() {
+			{ID: "select", Label: prop.Str("Channel"), SingleLine: true, Content: func() {
 				ui.Select(selectedSig, []string{"Alpha", "Beta"}).Label("Choose channel").OnChange(func() { changes++ })
 			}},
 		}
@@ -153,10 +153,9 @@ func TestRichValuesKeepIndependentNativeActionsThroughReordersAndRemounts(t *tes
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300)).Children(func() {
 			ui.Show(visibleSig, func() {
-				descriptions.Descriptions(descriptions.Options{
-					Label:       "Metadata",
-					Compact:     true,
-					ItemsReader: itemsSig,
+				descriptions.Descriptions(itemsSig, descriptions.Options{
+					Label:   prop.Str("Metadata"),
+					Compact: true,
 				})
 			})
 		})
@@ -226,15 +225,14 @@ func TestReactiveRowSwitchesBetweenContentAndValueAndReplacesActions(t *testing.
 	}
 
 	itemsSig := ui.NewSignalFunc([]descriptions.DescriptionItem{
-		{ID: "job", Label: "Job", Content: makeAction("Retry", "retry-v1"), ContentKey: "v1"},
-		{ID: "note", Label: "Note", Value: "Initial"},
+		{ID: "job", Label: prop.Str("Job"), Content: makeAction("Retry", "retry-v1"), ContentKey: "v1"},
+		{ID: "note", Label: prop.Str("Note"), Value: prop.Str("Initial")},
 	}, nil)
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(320)).Children(func() {
-			descriptions.Descriptions(descriptions.Options{
-				Compact:     true,
-				ItemsReader: itemsSig,
+			descriptions.Descriptions(itemsSig, descriptions.Options{
+				Compact: true,
 			})
 		})
 	}, testkit.WithSize(340, 260), testkit.WithMode(theme.AppearanceLight))
@@ -247,8 +245,8 @@ func TestReactiveRowSwitchesBetweenContentAndValueAndReplacesActions(t *testing.
 
 	// Reordering with same closure factory & unchanged ContentKey preserves focus.
 	itemsSig.Set([]descriptions.DescriptionItem{
-		{ID: "note", Label: "Note", Value: "Reordered"},
-		{ID: "job", Label: "Job", Content: makeAction("Retry", "retry-v1"), ContentKey: "v1"},
+		{ID: "note", Label: prop.Str("Note"), Value: prop.Str("Reordered")},
+		{ID: "job", Label: prop.Str("Job"), Content: makeAction("Retry", "retry-v1"), ContentKey: "v1"},
 	})
 	h.Frame()
 	if !h.Focused("Retry") || !ui.Untrack(focusEl.Focused) {
@@ -257,8 +255,8 @@ func TestReactiveRowSwitchesBetweenContentAndValueAndReplacesActions(t *testing.
 
 	// Same-ID Content replacement via bumped ContentKey replaces closure action.
 	itemsSig.Set([]descriptions.DescriptionItem{
-		{ID: "note", Label: "Note", Value: "Reordered"},
-		{ID: "job", Label: "Job", Content: makeAction("Retry now", "retry-v2"), ContentKey: "v2"},
+		{ID: "note", Label: prop.Str("Note"), Value: prop.Str("Reordered")},
+		{ID: "job", Label: prop.Str("Job"), Content: makeAction("Retry now", "retry-v2"), ContentKey: "v2"},
 	})
 	h.Frame()
 	if _, ok := h.Find("Retry"); ok {
@@ -271,8 +269,8 @@ func TestReactiveRowSwitchesBetweenContentAndValueAndReplacesActions(t *testing.
 
 	// Same-ID Content replacement via distinct function updates automatically without ContentKey.
 	itemsSig.Set([]descriptions.DescriptionItem{
-		{ID: "note", Label: "Note", Value: "Reordered"},
-		{ID: "job", Label: "Job", Content: renderCancel},
+		{ID: "note", Label: prop.Str("Note"), Value: prop.Str("Reordered")},
+		{ID: "job", Label: prop.Str("Job"), Content: renderCancel},
 	})
 	h.Frame()
 	if _, ok := h.Find("Retry now"); ok {
@@ -285,8 +283,8 @@ func TestReactiveRowSwitchesBetweenContentAndValueAndReplacesActions(t *testing.
 
 	// Same-ID Content -> Value switches to plain read-only text and removes button.
 	itemsSig.Set([]descriptions.DescriptionItem{
-		{ID: "note", Label: "Note", Value: "Reordered"},
-		{ID: "job", Label: "Job", Value: "Completed"},
+		{ID: "note", Label: prop.Str("Note"), Value: prop.Str("Reordered")},
+		{ID: "job", Label: prop.Str("Job"), Value: prop.Str("Completed")},
 	})
 	h.Frame()
 	if _, ok := h.Find("Cancel"); ok {
@@ -298,8 +296,8 @@ func TestReactiveRowSwitchesBetweenContentAndValueAndReplacesActions(t *testing.
 
 	// Same-ID Value -> Content mounts new control cleanly.
 	itemsSig.Set([]descriptions.DescriptionItem{
-		{ID: "note", Label: "Note", Value: "Reordered"},
-		{ID: "job", Label: "Job", Content: makeAction("Rerun", "rerun"), ContentKey: "v3"},
+		{ID: "note", Label: prop.Str("Note"), Value: prop.Str("Reordered")},
+		{ID: "job", Label: prop.Str("Job"), Content: makeAction("Rerun", "rerun"), ContentKey: "v3"},
 	})
 	h.Frame()
 	if h.HasText("Completed") {
@@ -323,13 +321,10 @@ func TestDynamicIconReaderCollapsesIconColumnWhenAllNil(t *testing.T) {
 			// Reference list with no icons at all.
 			ref := testkit.New(t, func() {
 				ui.Column().Style(s.Width(300), s.Padding(12)).Children(func() {
-					descriptions.Descriptions(descriptions.Options{
-						Compact: true,
-						Items: []descriptions.DescriptionItem{
-							{ID: "a", Label: "First", Value: "One"},
-							{ID: "b", Label: "Second", Value: "Two"},
-						},
-					})
+					descriptions.Descriptions([]descriptions.DescriptionItem{
+						{ID: "a", Label: prop.Str("First"), Value: prop.Str("One")},
+						{ID: "b", Label: prop.Str("Second"), Value: prop.Str("Two")},
+					}, descriptions.Options{Compact: true})
 				})
 			}, testkit.WithSize(320, 200), testkit.WithMode(theme.AppearanceLight))
 			noIconX := ref.MustAccessByRole(ui.RoleText, "First").Bounds.X
@@ -337,8 +332,8 @@ func TestDynamicIconReaderCollapsesIconColumnWhenAllNil(t *testing.T) {
 			iconA := ui.NewSignal[*ui.SVG](nil)
 			iconB := ui.NewSignal[*ui.SVG](nil)
 			base := []descriptions.DescriptionItem{
-				{ID: "a", Label: "First", IconReader: iconA, Value: "One"},
-				{ID: "b", Label: "Second", IconReader: iconB, Value: "Two"},
+				{ID: "a", Label: prop.Str("First"), Icon: iconA.Get, Value: prop.Str("One")},
+				{ID: "b", Label: prop.Str("Second"), Icon: iconB.Get, Value: prop.Str("Two")},
 			}
 			itemsSig := ui.NewSignalFunc(base, nil)
 
@@ -346,11 +341,10 @@ func TestDynamicIconReaderCollapsesIconColumnWhenAllNil(t *testing.T) {
 				ui.Column().Style(s.Width(300), s.Padding(12)).Children(func() {
 					opts := descriptions.Options{Compact: true}
 					if reactiveList {
-						opts.ItemsReader = itemsSig
+						descriptions.Descriptions(itemsSig, opts)
 					} else {
-						opts.Items = base
+						descriptions.Descriptions(base, opts)
 					}
-					descriptions.Descriptions(opts)
 				})
 			}, testkit.WithSize(320, 200), testkit.WithMode(theme.AppearanceLight))
 

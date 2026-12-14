@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,11 +21,15 @@ func TestCodeBlockStateNilAndOffWindowSafeAndFirstReadTracks(t *testing.T) {
 	nilState.SetWrap(true)
 	nilState.SetLineNumbers(true)
 	nilState.SetCollapsed(true)
+	nilState.SetStyle(codeblock.CodeStyleGitHub)
+	nilState.SetColorMode(codeblock.CodeColorDark)
+	nilState.SetHighlights([]codeblock.CodeLineRange{{First: 1, Last: 1}})
 	nilState.SetSource("ignored")
 	nilState.Select(0, 5)
 	nilState.ScrollTo(1)
 	if nilState.Wrap() || nilState.LineNumbers() || nilState.Collapsed() ||
 		nilState.Source() != "" || nilState.SelectedSource() != "" ||
+		nilState.Highlights() != nil ||
 		nilState.ViewOffset(3) != 0 || nilState.RawOffset(3) != 0 ||
 		nilState.Editor() != nil || nilState.ResolvedTheme() != nil {
 		t.Fatal("nil *State returned non-zero values")
@@ -36,9 +41,12 @@ func TestCodeBlockStateNilAndOffWindowSafeAndFirstReadTracks(t *testing.T) {
 	off.SetWrap(true)
 	off.SetLineNumbers(true)
 	off.SetCollapsed(true)
+	off.SetStyle(codeblock.CodeStyleGitHub)
+	off.SetColorMode(codeblock.CodeColorLight)
+	off.SetHighlights([]codeblock.CodeLineRange{{First: 1, Last: 2}})
 	off.Select(0, 5)
 	off.ScrollTo(2)
-	if !off.Wrap() || !off.LineNumbers() || !off.Collapsed() || off.SelectedSource() != "hello" {
+	if !off.Wrap() || !off.LineNumbers() || !off.Collapsed() || off.SelectedSource() != "hello" || len(off.Highlights()) != 1 {
 		t.Fatal("off-window State getters/setters failed")
 	}
 
@@ -53,83 +61,76 @@ func TestCodeBlockStateNilAndOffWindowSafeAndFirstReadTracks(t *testing.T) {
 	var st codeblock.State
 	var wrapObserved, numObserved, colObserved bool
 	var sourceObserved string
+	var highlightsObserved int
 	tt := testkit.New(t, func() {
 		ui.Watch(st.Wrap, func(v, _ bool) { wrapObserved = v })
 		ui.Watch(st.LineNumbers, func(v, _ bool) { numObserved = v })
 		ui.Watch(st.Collapsed, func(v, _ bool) { colObserved = v })
 		ui.Watch(st.Source, func(v, _ string) { sourceObserved = v })
+		ui.Effect(func() { highlightsObserved = len(st.Highlights()) })
 		codeblock.CodeBlock(&st, "initial\n", codeblock.Options{Controls: true, Collapsible: true})
 	}, testkit.WithSize(400, 240))
 	st.SetWrap(true)
 	st.SetLineNumbers(true)
 	st.SetCollapsed(true)
 	st.SetSource("updated\n")
+	st.SetHighlights([]codeblock.CodeLineRange{{First: 1, Last: 1}})
 	tt.Frame()
-	if !wrapObserved || !numObserved || !colObserved || sourceObserved != "updated\n" {
-		t.Fatalf("first-read tracking missed updates: wrap=%t num=%t col=%t src=%q", wrapObserved, numObserved, colObserved, sourceObserved)
+	if !wrapObserved || !numObserved || !colObserved || sourceObserved != "updated\n" || highlightsObserved != 1 {
+		t.Fatalf("first-read tracking missed updates: wrap=%t num=%t col=%t src=%q hl=%d", wrapObserved, numObserved, colObserved, sourceObserved, highlightsObserved)
 	}
 }
 
-func TestCodeBlockFuncOverridesPrecedenceAndZeroStaticEffects(t *testing.T) {
+func TestCodeBlockReactivePropsAndStateOverrides(t *testing.T) {
 	var st codeblock.State
 	titleSig := ui.NewSignal("dynamic.go")
+	st.SetStyle(codeblock.CodeStyleGitHub)
+	st.SetColorMode(codeblock.CodeColorLight)
+	st.SetHighlights([]codeblock.CodeLineRange{{First: 1, Last: 1}})
 	tt := testkit.New(t, func() {
 		codeblock.CodeBlock(&st, func() string { return "const x = 1\n" }, codeblock.Options{
-			Title:            "static.go",
-			TitleFunc:        titleSig.Get,
-			Language:         "python",
-			LanguageFunc:     func() string { return "go" },
-			Label:            "StaticLabel",
-			LabelFunc:        func() string { return "DynamicLabel" },
-			Copy:             false,
-			CopyFunc:         func() bool { return true },
-			Collapsible:      false,
-			CollapsibleFunc:  func() bool { return true },
-			Controls:         false,
-			ControlsFunc:     func() bool { return true },
-			HideHeader:       true,
-			HideHeaderFunc:   func() bool { return false },
-			Compact:          true,
-			CompactFunc:      func() bool { return false },
-			Embedded:         true,
-			EmbeddedFunc:     func() bool { return false },
-			FollowOutput:     true,
-			FollowOutputFunc: func() bool { return false },
-			ReduceMotion:     false,
-			ReduceMotionFunc: func() bool { return true },
-			Disabled:         true,
-			DisabledFunc:     func() bool { return false },
-			Height:           60,
-			HeightFunc:       func() float32 { return 140 },
-			MaxHeight:        80,
-			MaxHeightFunc:    func() float32 { return 240 },
-			Style:            codeblock.CodeStyleDracula,
-			StyleFunc:        func() codeblock.CodeStyle { return codeblock.CodeStyleGitHub },
-			ColorMode:        codeblock.CodeColorDark,
-			ColorModeFunc:    func() codeblock.CodeColorMode { return codeblock.CodeColorLight },
-			HighlightsFunc:   func() []codeblock.CodeLineRange { return []codeblock.CodeLineRange{{First: 1, Last: 1}} },
+			Title:        titleSig.Get,
+			Language:     prop.Str("go"),
+			Label:        prop.Str("DynamicLabel"),
+			Copy:         true,
+			Collapsible:  true,
+			Controls:     true,
+			FollowOutput: prop.False,
+			Height:       140,
+			MaxHeight:    240,
+			Style:        codeblock.CodeStyleDracula,
+			ColorMode:    codeblock.CodeColorDark,
 		})
-	}, testkit.WithSize(480, 260))
+	}, testkit.WithSize(480, 260), testkit.WithReduceMotion(true))
 	if _, ok := tt.AccessByRole(ui.RoleTextField, "DynamicLabel"); !ok {
-		t.Fatal("LabelFunc did not override static Label")
+		t.Fatal("Label prop did not apply")
 	}
 	if !tt.HasText("dynamic.go") {
-		t.Fatal("TitleFunc did not override static Title")
+		t.Fatal("Title prop did not apply")
 	}
 	if st.ResolvedTheme().Dark || st.Editor().Theme.Background != s.Hex("#ffffff") {
-		t.Fatalf("StyleFunc/ColorModeFunc did not override static values: dark=%t bg=%v", st.ResolvedTheme().Dark, st.Editor().Theme.Background)
+		t.Fatalf("State SetStyle/SetColorMode did not override Options defaults: dark=%t bg=%v", st.ResolvedTheme().Dark, st.Editor().Theme.Background)
 	}
 	if len(st.Editor().LineBackgrounds) != 1 {
-		t.Fatalf("HighlightsFunc did not apply: %+v", st.Editor().LineBackgrounds)
+		t.Fatalf("State SetHighlights did not apply: %+v", st.Editor().LineBackgrounds)
+	}
+	if err := tt.Click("复制原文"); err != nil {
+		t.Fatal(err)
+	}
+	if !hasAccessButton(tt.Tester, "已复制原文") {
+		t.Fatal("Copy receipt did not appear")
 	}
 	titleSig.Set("renamed.go")
 	tt.Frame()
 	if !tt.HasText("renamed.go") {
-		t.Fatal("TitleFunc update did not propagate")
+		t.Fatal("Title signal update did not propagate")
+	}
+	if !hasAccessButton(tt.Tester, "已复制原文") {
+		t.Fatal("live Title update remounted Copy button and cleared active receipt")
 	}
 }
 
-func TestCodeBlockStateFuncDynamicNilIsolationAndBatchSwap(t *testing.T) {
+func TestCodeBlockDynamicOwnerSwitchAndBatchSwap(t *testing.T) {
 	var stateA, stateB codeblock.State
 	stateA.SetSource("doc A\n")
 	stateB.SetSource("doc B\n")
@@ -138,13 +139,12 @@ func TestCodeBlockStateFuncDynamicNilIsolationAndBatchSwap(t *testing.T) {
 	var swapStep int
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
-			// Static state is &stateA, but when StateFunc returns nil it must allocate
-			// an independent local host instead of writing back into stateA.
-			codeblock.CodeBlock(&stateA, sourceSig, codeblock.Options{
-				StateFunc: ownerSig.Get,
-				Title:     "swap.go",
-				Controls:  true,
-				Height:    140,
+			ui.DynamicOn(ownerSig.Get, func(cur *codeblock.State) {
+				codeblock.CodeBlock(cur, sourceSig, codeblock.Options{
+					Title:    prop.Str("swap.go"),
+					Controls: true,
+					Height:   140,
+				})
 			})
 			ui.Button("BatchSwap").OnClick(func() {
 				// Runs inside a single reactive.Batch so owner and source change atomically.
@@ -165,17 +165,17 @@ func TestCodeBlockStateFuncDynamicNilIsolationAndBatchSwap(t *testing.T) {
 	}, testkit.WithSize(440, 280))
 	tt.Frame()
 
-	// Switch to dynamic nil + new source in the same batch: stateA must not be overwritten.
+	// Switch to nil owner + new source in the same batch: stateA must not be overwritten.
 	tt.MustClick("BatchSwap")
 	tt.Frame()
 	if stateA.Source() != "doc A\n" {
-		t.Fatalf("dynamic nil StateFunc fell back to static stateA: stateA.Source()=%q", stateA.Source())
+		t.Fatalf("nil owner fell back to stateA: stateA.Source()=%q", stateA.Source())
 	}
 	if err := tt.Click("自动换行"); err != nil {
 		t.Fatal(err)
 	}
 	if stateA.Wrap() {
-		t.Fatal("toggling wrap on dynamic nil host mutated static stateA")
+		t.Fatal("toggling wrap on nil owner mutated stateA")
 	}
 
 	// Switch nil -> stateB with doc B in the same batch.
@@ -200,13 +200,12 @@ func TestCodeBlockZeroFrameAncestorDisableAndOuterCallerLock(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill)).Disabled(ancestorDis.Get).Children(func() {
 			codeblock.CodeBlock(&st, "line 1\nline 2\n", codeblock.Options{
-				Title:        "guard.go",
-				Controls:     true,
-				Collapsible:  true,
-				Copy:         true,
-				DisabledFunc: ownDis.Get,
-				Height:       120,
-			})
+				Title:       prop.Str("guard.go"),
+				Controls:    true,
+				Collapsible: true,
+				Copy:        true,
+				Height:      120,
+			}).Disabled(ownDis)
 		})
 	}, testkit.WithSize(440, 240))
 
@@ -226,21 +225,21 @@ func TestCodeBlockZeroFrameAncestorDisableAndOuterCallerLock(t *testing.T) {
 	ancestorDis.Set(false)
 	tt.Frame()
 
-	// Caller-chained .Disabled(true) on returned root must not be overwritten by toggling DisabledFunc.
+	// Caller-chained .Disabled(true) on returned root must stay locked across internal updates.
 	var st2 codeblock.State
-	ownDis2 := ui.NewSignal(true)
+	title2 := ui.NewSignal("locked.go")
 	tt2 := testkit.New(t, func() {
 		codeblock.CodeBlock(&st2, "line 1\n", codeblock.Options{
-			Title:        "locked.go",
-			Controls:     true,
-			DisabledFunc: ownDis2.Get,
-			Height:       120,
+			Title:    title2.Get,
+			Controls: true,
+			Height:   120,
 		}).Disabled(true)
 	}, testkit.WithSize(440, 240))
-	ownDis2.Set(false)
+	title2.Set("locked-2.go")
+	st2.SetLineNumbers(true)
 	tt2.Frame()
 	if btn, ok := tt2.AccessByRole(ui.RoleButton, "自动换行"); ok && !btn.Disabled {
-		t.Fatal("internal DisabledFunc(false) clobbered caller-chained .Disabled(true)")
+		t.Fatal("internal update clobbered caller-chained .Disabled(true)")
 	}
 }
 
@@ -413,11 +412,11 @@ func TestCodeBlockSiblingSecondaryPressDoesNotTriggerClick(t *testing.T) {
 					var st codeblock.State
 					tt := testkit.New(t, func() {
 						codeblock.CodeBlock(&st, rawMixed, codeblock.Options{
-							Title:        "sec.go",
+							Title:        prop.Str("sec.go"),
 							Controls:     true,
 							Copy:         true,
 							Collapsible:  true,
-							FollowOutput: true,
+							FollowOutput: prop.True,
 							Height:       120,
 						})
 					}, testkit.WithSize(560, 260))
@@ -450,11 +449,13 @@ func TestCodeBlockFindAndCopyZeroFrameAncestorDisableAndDelayedRebind(t *testing
 			controlsSig := ui.NewSignal(false)
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Width(520)).Disabled(ancDis).Children(func() {
-					codeblock.CodeBlock(&st, "alpha\r\nbeta\ngamma\r\n", codeblock.Options{
-						Title:        "rebind.go",
-						ControlsFunc: controlsSig.Get,
-						Copy:         true,
-						Height:       140,
+					ui.DynamicOn(controlsSig.Get, func(controls bool) {
+						codeblock.CodeBlock(&st, "alpha\r\nbeta\ngamma\r\n", codeblock.Options{
+							Title:    prop.Str("rebind.go"),
+							Controls: controls,
+							Copy:     true,
+							Height:   140,
+						})
 					})
 				})
 			}, testkit.WithSize(560, 260))
@@ -542,9 +543,9 @@ func TestCodeBlockFollowOutputScrollUpWithoutAppendShowsJumpLatest(t *testing.T)
 			st.SetWrap(wrap)
 			tt := testkit.New(t, func() {
 				codeblock.CodeBlock(&st, longText, codeblock.Options{
-					Title:        "stream.log",
+					Title:        prop.Str("stream.log"),
 					Controls:     true,
-					FollowOutput: true,
+					FollowOutput: prop.True,
 					Height:       140,
 				})
 			}, testkit.WithSize(460, 260))
@@ -589,7 +590,7 @@ func TestCodeBlockMixedNewlineToolbarCopyAndSelectedSourceExactBytes(t *testing.
 	var st codeblock.State
 	tt := testkit.New(t, func() {
 		codeblock.CodeBlock(&st, mixed, codeblock.Options{
-			Title:  "mixed.txt",
+			Title:  prop.Str("mixed.txt"),
 			Copy:   true,
 			Height: 140,
 		})
@@ -683,16 +684,19 @@ func TestCodeBlockSymbolicCustomThemeResolvesConcreteAcrossAllEntryPoints(t *tes
 					var edRes *editor.Theme
 					var cbState codeblock.State
 					customSig := ui.NewSignalFunc(sc.custom, nil)
+					customRev := ui.NewSignal(0)
 					tt := testkit.New(t, func() {
 						ui.Effect(func() {
 							appRes, edRes = stRes.Resolve(codeblock.CodeStyleMila, codeblock.CodeColorAuto, customSig.Get())
 						})
-						codeblock.CodeBlock(&cbState, "let x = 1;\n", codeblock.Options{
-							Title:     "sym.ts",
-							Language:  "typescript",
-							Controls:  true,
-							ThemeFunc: customSig.Get,
-							Height:    120,
+						ui.DynamicOn(customRev.Get, func(int) {
+							codeblock.CodeBlock(&cbState, "let x = 1;\n", codeblock.Options{
+								Title:    prop.Str("sym.ts"),
+								Language: prop.Str("typescript"),
+								Controls: true,
+								Theme:    sc.custom,
+								Height:   120,
+							})
 						})
 					}, testkit.WithSize(460, 220), testkit.WithMode(parentCase.app.Options.Mode))
 					tt.Frame()
@@ -752,6 +756,7 @@ func TestCodeBlockSymbolicCustomThemeResolvesConcreteAcrossAllEntryPoints(t *tes
 					sc.custom.Background = concreteBg
 					sc.custom.Text = concreteText
 					customSig.Notify()
+					customRev.Set(customRev.Peek() + 1)
 					tt.Frame()
 					if cbState.ResolvedTheme().Background != concreteBg || cbState.ResolvedTheme().Text != concreteText || !cbState.ResolvedTheme().Dark || cbState.Editor().Theme != sc.custom {
 						t.Fatalf("in-place concrete replacement failed: bg=%+v text=%+v dark=%t samePtr=%t",
@@ -782,7 +787,7 @@ func TestCodeBlockDynamicNativeThemedVsWithAppearanceResolveContract(t *testing.
 					app, _ := resThemed.Resolve(codeblock.CodeStyleMila, codeblock.CodeColorAuto, nil)
 					directDarkThemed = app.Theme.Dark
 				})
-				codeblock.CodeBlock(&cbThemed, "package p\n", codeblock.Options{Title: "themed.go", Language: "go", Height: 120})
+				codeblock.CodeBlock(&cbThemed, "package p\n", codeblock.Options{Title: prop.Str("themed.go"), Language: prop.Str("go"), Height: 120})
 			})
 		})
 	}, testkit.WithSize(420, 200), testkit.WithoutTheme())
@@ -815,7 +820,7 @@ func TestCodeBlockDynamicNativeThemedVsWithAppearanceResolveContract(t *testing.
 					app, _ := resApp.ResolveFor(scopedTok.Get(), codeblock.CodeStyleMila, codeblock.CodeColorAuto, nil)
 					directDarkApp = app.Theme.Dark
 				})
-				codeblock.CodeBlock(&cbApp, "package p\n", codeblock.Options{Title: "app.go", Language: "go", Height: 120})
+				codeblock.CodeBlock(&cbApp, "package p\n", codeblock.Options{Title: prop.Str("app.go"), Language: prop.Str("go"), Height: 120})
 			})
 		})
 	}, testkit.WithSize(420, 200))
@@ -838,7 +843,7 @@ func TestCodeBlockDynamicNativeThemedVsWithAppearanceResolveContract(t *testing.
 			app, _ := resAdopt.Resolve(codeblock.CodeStyleMila, codeblock.CodeColorAuto, nil)
 			directDarkAdopt = app.Theme.Dark
 		})
-		codeblock.CodeBlock(&cbAdopt, "package p\n", codeblock.Options{Title: "adopt.go", Language: "go", Height: 120})
+		codeblock.CodeBlock(&cbAdopt, "package p\n", codeblock.Options{Title: prop.Str("adopt.go"), Language: prop.Str("go"), Height: 120})
 	}, testkit.WithSize(420, 200), testkit.WithMode(theme.AppearanceLight))
 	if cbAdopt.ResolvedTheme().Dark || directDarkAdopt {
 		t.Fatal("expected initial light resolved theme under window adoption")
@@ -856,8 +861,8 @@ func TestCodeBlockSteadyStateZeroWorkAndNoIdleTimers(t *testing.T) {
 	source := strings.Repeat("const v = 1;\n", 100)
 	tt := testkit.New(t, func() {
 		codeblock.CodeBlock(&st, source, codeblock.Options{
-			Title:      "steady.ts",
-			Language:   "typescript",
+			Title:      prop.Str("steady.ts"),
+			Language:   prop.Str("typescript"),
 			Controls:   true,
 			Copy:       true,
 			Height:     160,
@@ -906,10 +911,9 @@ func TestCodeBlockPulseZeroTimersAcrossHoldFadeDisableHideAndUnmount(t *testing.
 			tt := testkit.New(t, func() {
 				ui.Show(mounted.Get, func() {
 					codeblock.CodeBlock(&st, source, codeblock.Options{
-						HideHeader:   true,
-						Height:       160,
-						DisabledFunc: dis.Get,
-					})
+						HideHeader: true,
+						Height:     160,
+					}).Disabled(dis)
 				})
 			}, testkit.WithSize(400, 200))
 
@@ -941,10 +945,9 @@ func TestCodeBlockPulseZeroTimersAcrossHoldFadeDisableHideAndUnmount(t *testing.
 			tt := testkit.New(t, func() {
 				ui.Show(mounted.Get, func() {
 					codeblock.CodeBlock(&st, source, codeblock.Options{
-						HideHeader:   true,
-						Height:       160,
-						DisabledFunc: dis.Get,
-					})
+						HideHeader: true,
+						Height:     160,
+					}).Disabled(dis)
 				})
 			}, testkit.WithSize(400, 200))
 
@@ -970,4 +973,46 @@ func TestCodeBlockPulseZeroTimersAcrossHoldFadeDisableHideAndUnmount(t *testing.
 			assertStoppedImmediately(t, tt, "fade/"+stopKind)
 		})
 	}
+}
+
+func TestCodeBlockDisabledContract(t *testing.T) {
+	var st *codeblock.State
+	var fires int
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			st = &codeblock.State{}
+			fires = 0
+			ui.Watch(st.Wrap, func(next, prev bool) {
+				if next != prev {
+					fires++
+				}
+			})
+			return codeblock.CodeBlock(st, "package main\nfunc main() {}\n", codeblock.Options{
+				Title:       prop.Str("contract.go"),
+				Label:       prop.Str("contract-code"),
+				Language:    prop.Str("go"),
+				Controls:    true,
+				Copy:        true,
+				Collapsible: true,
+				Height:      140,
+			})
+		},
+		ChurnInternal: func(h *testkit.Harness) {
+			st.SetLineNumbers(!st.LineNumbers())
+			if st.LineNumbers() {
+				st.SetColorMode(codeblock.CodeColorDark)
+			} else {
+				st.SetColorMode(codeblock.CodeColorLight)
+			}
+			h.Frame()
+		},
+		Trigger: func(h *testkit.Harness) {
+			if btn, ok := h.AccessByRole(ui.RoleButton, "自动换行"); ok {
+				h.ClickAt(testkit.AccessCenter(btn))
+			} else if btn, ok := h.AccessByRole(ui.RoleButton, "Soft wrap"); ok {
+				h.ClickAt(testkit.AccessCenter(btn))
+			}
+		},
+		Fires: func() int { return fires },
+	})
 }

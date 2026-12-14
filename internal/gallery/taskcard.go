@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/taskcard"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -330,7 +331,7 @@ func (h *dispatchHost) controls() {
 					})
 				}
 			})
-			checkbox.Checkbox(h.Narrow, checkbox.Options{Label: text("Narrow")})
+			checkbox.Checkbox(h.Narrow, checkbox.Options{Label: prop.Str(text("Narrow"))})
 		})
 	})
 	labels := []string{"Unknown", "Dispatched", "Queued", "Running", "Returned", "Failed", "Interrupted", "Canceled"}
@@ -367,10 +368,10 @@ func (h *dispatchHost) controls() {
 						publish(func(f *taskcard.Observation) { f.Phase = taskcard.Phase(value) })
 					}
 				}})
-				checkbox.Checkbox(attention, checkbox.Options{Label: text("Attention")}).OnChange(func() {
+				checkbox.Checkbox(attention, checkbox.Options{Label: prop.Str(text("Attention"))}).OnChange(func() {
 					publish(func(f *taskcard.Observation) { f.Attention = attention.Peek() })
 				})
-				checkbox.Checkbox(unread, checkbox.Options{Label: text("Unread")}).OnChange(func() {
+				checkbox.Checkbox(unread, checkbox.Options{Label: prop.Str(text("Unread"))}).OnChange(func() {
 					publish(func(f *taskcard.Observation) { f.Unread = unread.Peek() })
 				})
 			})

@@ -1174,15 +1174,11 @@ func renderSubNavTab(
 					)
 				})
 			}, func() {
-				badge.Badge(func() badge.Options {
-					return badge.Options{
-						Text:     badgeText(),
-						Subtle:   true,
-						Tone:     badge.BadgeNeutral,
-						Size:     badge.BadgeSmall,
-						Disabled: disabled(),
-					}
-				})
+				badge.Text(badgeText, badge.Options{
+					Subtle: true,
+					Tone:   func() badge.Tone { return badge.BadgeNeutral },
+					Size:   badge.BadgeSmall,
+				}).Disabled(disabled)
 			})
 		})
 	}

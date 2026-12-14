@@ -39,7 +39,7 @@ func (s *State) renderSettingsGeneralPage(locale string, reduced bool) {
 						Title:       wbText(locale, "设备形态分组", "Device form factor"),
 						Description: wbText(locale, "跨 PC / macOS 桌面端统一同步布局与外观；移动端形态独立维护。", "Desktop layouts sync across Windows, macOS, and Linux; mobile profiles stay separate."),
 					}, func() {
-						tag.Tag(wbText(locale, "桌面工作台", "Desktop Workbench"), tag.Options{Size: tag.TagMedium, Tone: tag.TagBrand}).Key("gen-ff-tag")
+						tag.Tag(wbText(locale, "桌面工作台", "Desktop Workbench"), tag.Options{Size: tag.TagMedium, Tone: func() tag.Tone { return tag.TagBrand }}).Key("gen-ff-tag")
 					}).Key("row-gen-formfactor")
 				}).Key("general-profile-sec")
 

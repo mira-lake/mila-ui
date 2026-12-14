@@ -13,7 +13,7 @@ import (
 )
 
 func TestDividerRetiresCaptureWhenOwnerChanges(t *testing.T) {
-	for _, layout := range []string{"split", "workbench", "shell"} {
+	for _, layout := range []string{"split", "shell"} {
 		for _, change := range []string{"window", "hidden", "disabled", "late-disabled", "binding"} {
 			t.Run(layout+"/"+change, func(t *testing.T) {
 				hidden := ui.NewSignal(false)
@@ -22,7 +22,7 @@ func TestDividerRetiresCaptureWhenOwnerChanges(t *testing.T) {
 				original := ui.NewSignal(float32(200))
 				replacement := ui.NewSignal(float32(250))
 				tool := ui.NewSignal(float32(300))
-				value := ui.NewSignal(original)
+				useReplacement := ui.NewSignal(false)
 
 				h := testkit.New(t, func() {
 					host := ui.Box().
@@ -37,26 +37,26 @@ func TestDividerRetiresCaptureWhenOwnerChanges(t *testing.T) {
 						host.Disabled(disabled)
 					}
 					host.Children(func() {
-						switch layout {
-						case "split":
-							split.SplitLayout(split.Options{
-								Width:         900,
-								SideWidthFunc: value.Get,
-								Reset:         200,
-							}, nil, nil).Style(s.Height(s.Fill))
-						case "workbench":
-							split.WorkbenchLayout(split.WorkbenchLayoutOptions{
-								Width:               900,
-								NavigationWidthFunc: value.Get,
-								ToolWidth:           tool,
-							}, nil, nil, nil).Style(s.Height(s.Fill))
-						case "shell":
-							split.ShellLayout(split.ShellLayoutOptions{
-								Width:               900,
-								NavigationWidthFunc: value.Get,
-								ToolWidth:           tool,
-							}, split.ShellLayoutSlots{}).Style(s.Height(s.Fill))
-						}
+						ui.DynamicOn(useReplacement.Get, func(swapped bool) {
+							sig := original
+							if swapped {
+								sig = replacement
+							}
+							switch layout {
+							case "split":
+								split.SplitLayout(split.Options{
+									Width:     900,
+									SideWidth: sig,
+									Reset:     200,
+								}, nil, nil).Style(s.Height(s.Fill))
+							case "shell":
+								split.ShellLayout(split.ShellLayoutOptions{
+									Width:           900,
+									NavigationWidth: sig,
+									ToolWidth:       tool,
+								}, split.ShellLayoutSlots{}).Style(s.Height(s.Fill))
+							}
+						})
 					})
 					if change == "late-disabled" {
 						host.Disabled(disabled)
@@ -91,7 +91,7 @@ func TestDividerRetiresCaptureWhenOwnerChanges(t *testing.T) {
 					disabled.Set(false)
 					h.Frame()
 				case "binding":
-					value.Set(replacement)
+					useReplacement.Set(true)
 					h.Frame()
 				}
 				h.MoveTo(ui.Point{X: x + 45, Y: y})
@@ -112,7 +112,10 @@ func TestDividerRetiresCaptureWhenOwnerChanges(t *testing.T) {
 				if layout == "split" {
 					delta = -delta
 				}
-				active := value.Peek()
+				active := original
+				if useReplacement.Peek() {
+					active = replacement
+				}
 				want := active.Peek() + delta
 				h.Press(ui.Point{X: x, Y: y}, 0)
 				h.MoveTo(ui.Point{X: x + 15, Y: y})
@@ -127,40 +130,49 @@ func TestDividerRetiresCaptureWhenOwnerChanges(t *testing.T) {
 }
 
 func TestSplitExtremeCompressionStaysInBounds(t *testing.T) {
-	for _, layout := range []string{"split", "workbench", "shell"} {
+	for _, layout := range []string{"split", "shell"} {
 		t.Run(layout, func(t *testing.T) {
-			width := ui.NewSignal(float32(900))
+			widthKey := ui.NewSignal(uint32(math.Float32bits(900)))
 			navigation := ui.NewSignal(float32(200))
 			tool := ui.NewSignal(float32(300))
 			h := testkit.New(t, func() {
 				pane := func(name string) func() {
 					return func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Label(name) }
 				}
-				switch layout {
-				case "split":
-					split.SplitLayout(split.Options{
-						WidthFunc: width.Get,
-						SideWidth: navigation,
-					}, pane("B"), pane("A")).Style(s.Height(s.Fill))
-				case "workbench":
-					split.WorkbenchLayout(split.WorkbenchLayoutOptions{
-						WidthFunc:       width.Get,
-						NavigationWidth: navigation,
-						ToolWidth:       tool,
-					}, pane("A"), pane("B"), pane("C")).Style(s.Height(s.Fill))
-				case "shell":
-					split.ShellLayout(split.ShellLayoutOptions{
-						WidthFunc:       width.Get,
-						NavigationWidth: navigation,
-						ToolWidth:       tool,
-					}, split.ShellLayoutSlots{
-						Navigation: pane("A"), Conversation: pane("B"), Tool: pane("C"),
-					}).Style(s.Height(s.Fill))
-				}
+				ui.DynamicOn(widthKey.Get, func(bits uint32) {
+					w := math.Float32frombits(bits)
+					// Positive or non-finite widths pass through Options.Width;
+					// zero/negative widths test container-constrained zero-width fallback.
+					var explicitW float32
+					hostW := float32(900)
+					if math.IsNaN(float64(w)) || math.IsInf(float64(w), 0) || w > 0 {
+						explicitW = w
+					} else {
+						hostW = 0
+					}
+					ui.Box().Style(s.Width(hostW), s.Height(s.Fill)).Children(func() {
+						switch layout {
+						case "split":
+							split.SplitLayout(split.Options{
+								Width:     explicitW,
+								SideWidth: navigation,
+							}, pane("B"), pane("A")).Style(s.Height(s.Fill))
+						case "shell":
+							split.ShellLayout(split.ShellLayoutOptions{
+								Width:           explicitW,
+								NavigationWidth: navigation,
+								ToolWidth:       tool,
+							}, split.ShellLayoutSlots{
+								Navigation: pane("A"), Conversation: pane("B"), Tool: pane("C"),
+							}).Style(s.Height(s.Fill))
+						}
+					})
+				})
 			}, testkit.WithSize(900, 400), testkit.WithMode(theme.AppearanceLight))
 
 			for _, w := range []float32{75, 1, 0, -5, float32(math.NaN()), float32(math.Inf(1)), math.MaxFloat32} {
-				width.Set(w)
+				widthKey.Set(math.Float32bits(w))
+				h.Frame()
 				h.Frame()
 				bound := max(0, w)
 				if math.IsNaN(float64(w)) {
@@ -174,7 +186,8 @@ func TestSplitExtremeCompressionStaysInBounds(t *testing.T) {
 					}
 				}
 			}
-			width.Set(900)
+			widthKey.Set(math.Float32bits(900))
+			h.Frame()
 			h.Frame()
 			if navigation.Peek() != 200 || tool.Peek() != 300 {
 				t.Fatalf("compression overwrote saved preferences: %v, %v", navigation.Peek(), tool.Peek())
@@ -209,8 +222,9 @@ func TestSplitInvalidSavedWidthCanBeResized(t *testing.T) {
 
 			rail, ok := h.AccessByRole(ui.RoleSplitter, "")
 			wantX := 600 - float32(tc.shown) - 1
-			if !ok || rail.Bounds.X != wantX {
-				t.Fatalf("divider did not agree with the visible pane edge: %+v, want X=%v", rail.Bounds, wantX)
+			seamX := rail.Bounds.X + (rail.Bounds.W-1)/2
+			if !ok || seamX != wantX {
+				t.Fatalf("divider did not agree with the visible pane edge: %+v (seamX=%v), want X=%v", rail.Bounds, seamX, wantX)
 			}
 			if math.Float32bits(width.Peek()) != math.Float32bits(tc.saved) {
 				t.Fatalf("render overwrote the caller's saved width: %v", width.Peek())
@@ -236,7 +250,7 @@ func TestUnknownSplitModeAndWorkbenchPaneMatchBaseline(t *testing.T) {
 			split.SplitLayout(split.Options{
 				Width:     600,
 				SideWidth: sideW,
-				Mode:      split.SplitMode(255),
+				Mode:      func() split.SplitMode { return split.SplitMode(255) },
 			}, func() {
 				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Label("main-pane").Ref(&mainEl)
 			}, func() {
@@ -254,36 +268,6 @@ func TestUnknownSplitModeAndWorkbenchPaneMatchBaseline(t *testing.T) {
 		}
 	})
 
-	t.Run("WorkbenchPane(255)/WorkbenchLayout", func(t *testing.T) {
-		navW := ui.NewSignal(float32(220))
-		toolW := ui.NewSignal(float32(300))
-		h := testkit.New(t, func() {
-			split.WorkbenchLayout(split.WorkbenchLayoutOptions{
-				Width:           900,
-				NavigationWidth: navW,
-				ToolWidth:       toolW,
-				Pane:            split.WorkbenchPane(255),
-				ReduceMotion:    true,
-			}, func() {
-				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Label("wb-A")
-			}, func() {
-				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Label("wb-B")
-			}, func() {
-				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Label("wb-C")
-			}).Style(s.Height(s.Fill))
-		}, testkit.WithSize(900, 400), testkit.WithMode(theme.AppearanceLight))
-		h.Frame()
-
-		if _, ok := h.AccessByRole(ui.RoleSplitter, ""); ok {
-			t.Fatal("WorkbenchPane(255) unexpectedly mounted a divider")
-		}
-		for _, label := range []string{"wb-A", "wb-B", "wb-C"} {
-			if _, ok := h.AccessNamed(label); ok {
-				t.Fatalf("WorkbenchPane(255) left %s visible", label)
-			}
-		}
-	})
-
 	t.Run("WorkbenchPane(255)/ShellLayout", func(t *testing.T) {
 		navW := ui.NewSignal(float32(220))
 		toolW := ui.NewSignal(float32(300))
@@ -292,8 +276,7 @@ func TestUnknownSplitModeAndWorkbenchPaneMatchBaseline(t *testing.T) {
 				Width:           1000,
 				NavigationWidth: navW,
 				ToolWidth:       toolW,
-				Pane:            split.WorkbenchPane(255),
-				ReduceMotion:    true,
+				Pane:            func() split.WorkbenchPane { return split.WorkbenchPane(255) },
 			}, split.ShellLayoutSlots{
 				NavigationRail: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Label("shell-A1") },
 				Navigation:     func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Label("shell-A2") },
@@ -301,7 +284,7 @@ func TestUnknownSplitModeAndWorkbenchPaneMatchBaseline(t *testing.T) {
 				Tool:           func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Label("shell-C1") },
 				ToolSwitch:     func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Label("shell-C2") },
 			}).Style(s.Height(s.Fill))
-		}, testkit.WithSize(1000, 400), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(1000, 400), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		h.Frame()
 
 		if _, ok := h.AccessByRole(ui.RoleSplitter, ""); ok {

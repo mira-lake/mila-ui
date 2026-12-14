@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -144,7 +145,9 @@ func renderTextDiff(d *textDiffDemo, preview bool) {
 				height = 160
 			}
 			ui.ScrollView().Key("scroll").TrackScroll(d.Scroll).Style(style.Width(style.Fill), style.MaxHeight(height)).Children(func() {
-				textdiff.View(nil, textdiff.Options{Description: galleryText(c.Locale(), "textDiffBody"), ComparisonReader: d.Comparison, DisplayReader: mode, FontSize: 16})
+				ui.DynamicOn(mode.Get, func(display textdiff.Display) {
+					textdiff.View(d.Comparison.Get, textdiff.Options{Description: func() string { return galleryText(c.Locale(), "textDiffBody") }, Display: display, FontSize: 16})
+				})
 			})
 			ui.Show(func() bool {
 				snap := d.Comparison.Get()
@@ -193,7 +196,7 @@ if err != nil {
 }
 // In View:
 textdiff.View(comparison, textdiff.Options{
-    Description: "Text comparison", FontSize: 16, Display: textdiff.%s,
+    Description: prop.Str("Text comparison"), FontSize: 16, Display: textdiff.%s,
 })`, before, after, granularity, display)
 }
 
@@ -222,11 +225,11 @@ func (s *State) textDiffSections(i int) documentDetail {
 				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(760), style.Gap(theme.SpaceControl)).Children(func() {
 					ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceMicro)).Children(func() {
 						ui.Text(origLabel).Style(theme.TextRoleStyle(theme.TextCaption), style.FontWeight(500), paintutil.SecondaryText(theme.TokensOf()))
-						textarea.TextArea(d.Before, textarea.Options{Label: origLabel, MinLines: 2, MaxLines: 4})
+						textarea.TextArea(d.Before, textarea.Options{Label: prop.Str(origLabel), MinLines: 2, MaxLines: 4})
 					})
 					ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceMicro)).Children(func() {
 						ui.Text(revisedLabel).Style(theme.TextRoleStyle(theme.TextCaption), style.FontWeight(500), paintutil.SecondaryText(theme.TokensOf()))
-						textarea.TextArea(d.After, textarea.Options{Label: revisedLabel, MinLines: 2, MaxLines: 4})
+						textarea.TextArea(d.After, textarea.Options{Label: prop.Str(revisedLabel), MinLines: 2, MaxLines: 4})
 					})
 					button.Button(galleryText(c.Locale(), "textDiffCompare"), button.Options{}).Style(style.AlignSelf(style.Start)).OnClick(d.compare)
 				})

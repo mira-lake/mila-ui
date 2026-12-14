@@ -10,13 +10,14 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestDescriptionsNonFiniteWidthOptionsFallback(t *testing.T) {
 	items := []descriptions.DescriptionItem{
-		{ID: "model", Label: "Model", Value: "Sol"},
-		{ID: "region", Label: "Region", Value: "US West"},
+		{ID: "model", Label: prop.Str("Model"), Value: prop.Str("Sol")},
+		{ID: "region", Label: prop.Str("Region"), Value: prop.Str("US West")},
 	}
 	badVals := []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1)), -40}
 	for _, bordered := range []bool{false, true} {
@@ -24,8 +25,7 @@ func TestDescriptionsNonFiniteWidthOptionsFallback(t *testing.T) {
 			var root ui.Element
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-					root = descriptions.Descriptions(descriptions.Options{
-						Items:          items,
+					root = descriptions.Descriptions(items, descriptions.Options{
 						Bordered:       bordered,
 						LabelWidth:     bad,
 						MinColumnWidth: bad,
@@ -52,10 +52,10 @@ func TestDescriptionsNonFiniteWidthOptionsFallback(t *testing.T) {
 
 func TestDescriptionsBorderedOLEDFrame(t *testing.T) {
 	items := []descriptions.DescriptionItem{
-		{ID: "model", Label: "Model", Value: "Sol"},
-		{ID: "region", Label: "Region", Value: "US West"},
-		{ID: "status", Label: "Status", Value: "Ready"},
-		{ID: "owner", Label: "Owner", Value: "Core"},
+		{ID: "model", Label: prop.Str("Model"), Value: prop.Str("Sol")},
+		{ID: "region", Label: prop.Str("Region"), Value: prop.Str("US West")},
+		{ID: "status", Label: prop.Str("Status"), Value: prop.Str("Ready")},
+		{ID: "owner", Label: prop.Str("Owner"), Value: prop.Str("Core")},
 	}
 	for _, hc := range []bool{false, true} {
 		for _, minCol := range []float32{0, 200} {
@@ -67,9 +67,8 @@ func TestDescriptionsBorderedOLEDFrame(t *testing.T) {
 				var root ui.Element
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(host), s.Padding(24)).Children(func() {
-						root = descriptions.Descriptions(descriptions.Options{
-							Label:          "Details",
-							Items:          items,
+						root = descriptions.Descriptions(items, descriptions.Options{
+							Label:          prop.Str("Details"),
 							Bordered:       true,
 							MinColumnWidth: minCol,
 						})

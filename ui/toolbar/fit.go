@@ -36,7 +36,7 @@ func coreSize(sz theme.ControlSize) toolbarcore.ControlSize {
 	}
 }
 
-func badgeHasDisplayText(bo badge.Options) bool {
+func badgeHasDisplayText(bo badge.Item) bool {
 	return !bo.Invisible && !bo.Dot && (bo.Text != "" || bo.Count > 0 || (bo.Count == 0 && bo.ShowZero))
 }
 
@@ -66,7 +66,7 @@ func itemMeta(item Item) toolbarcore.ItemMeta {
 	return meta
 }
 
-func resolveItemBadges(item Item, slots toolbarcore.BadgeSlots) (corner, fallbackIcon, trailing *badge.Options) {
+func resolveItemBadges(item Item, slots toolbarcore.BadgeSlots) (corner, fallbackIcon, trailing *badge.Item) {
 	switch slots.Corner {
 	case toolbarcore.BadgeFromIcon:
 		corner = item.IconBadge
@@ -107,7 +107,7 @@ func toolbarSizeSpacing(tok *theme.Tokens, sz theme.ControlSize) (padding, gap f
 	}
 }
 
-func measureSmallBadgeWidth(c *ui.Context, mt *textmeasure.Table, tok *theme.Tokens, bo badge.Options) float32 {
+func measureSmallBadgeWidth(c *ui.Context, mt *textmeasure.Table, tok *theme.Tokens, bo badge.Item) float32 {
 	visible := badge.BadgeVisible(bo)
 	if !visible {
 		return 0

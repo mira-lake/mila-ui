@@ -10,52 +10,47 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Options supplies caller-localized text and an optional selection color.
-// A transparent Color uses the window accent. Custom colors become opaque;
-// the mark uses whichever of black and white has better contrast.
+// A nil or transparent Color uses the window accent. Custom colors become
+// opaque; the mark uses whichever of black and white has better contrast.
 // Description is associated with the checkbox, below its wrapping label.
-// ReduceMotion disables press swell and checkmark stroke animation in addition
-// to system reduced-motion preferences.
+// Disable a checkbox by chaining Disabled on the returned element or an
+// ancestor, and configure reduced motion via theme.WithReducedMotion or
+// motion.Adopt.
 type Options struct {
-	Label           string
-	LabelFunc       func() string
-	Description     string
-	DescriptionFunc func() string
-	Color           s.Color
-	ColorFunc       func() s.Color
-	Disabled        bool
-	DisabledFunc    func() bool
-	Invalid         bool
-	InvalidFunc     func() bool
+	Label       prop.Text
+	Description prop.Text
+	Color       func() s.Color
+	Invalid     prop.Bool
 	// HideLabel keeps Label as the accessible name and renders only the mark.
 	// Visible label and description are omitted, for labelled table cells.
-	HideLabel        bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	HideLabel bool
 }
 
 // IconCheckboxOptions replaces the square mark with caller-owned read-only SVGs.
 // Supply both shapes so selection can differ in shape as well as color. A nil
 // icon falls back to the shared square/check glyph. Label names the control and
 // its visual tooltip; it remains a checkbox, not a toggle button or an action.
-// ReduceMotion disables press swell animation in addition to system preferences.
+// Disable an icon checkbox by chaining Disabled on the returned element or an
+// ancestor, and configure reduced motion via theme.WithReducedMotion or
+// motion.Adopt.
 type IconCheckboxOptions struct {
-	Label            string
-	LabelFunc        func() string
-	Icon             *ui.SVG
-	IconFunc         func() *ui.SVG
-	CheckedIcon      *ui.SVG
-	CheckedIconFunc  func() *ui.SVG
-	Color            s.Color
-	ColorFunc        func() s.Color
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	Label       prop.Text
+	Icon        func() *ui.SVG
+	CheckedIcon func() *ui.SVG
+	Color       func() s.Color
 }
+
+var unavailableRowBase = s.Of(
+	s.Direction(s.Horizontal),
+	s.Align(s.Center),
+	s.NoShrink(true),
+)
 
 // The public custom-color contract uses absolute light and dark ink endpoints.
 func opaqueCheckColors(color s.Color) (s.Color, s.Color) {
@@ -85,12 +80,48 @@ func StateColorsFor(tok *theme.Tokens, color s.Color) (s.Color, s.Color) {
 }
 
 // Checkbox edits the caller's signal using native checkbox input and semantics.
-// Pass a writable *ui.Signal[bool] to allow user edits, or a read-only
-// ui.Reader[bool] to render a live-synced disabled, non-tabbable checkbox.
 // Click the mark or label, or press Space while focused. Observe OnChange
-// rather than toggling the value again. A nil or typed-nil checked reader
-// renders a disabled, non-tabbable unchecked control.
-func Checkbox(checked ui.Reader[bool], o Options) ui.Element {
+// rather than toggling the value again. A nil signal renders an unavailable,
+// non-focusable unchecked control.
+func Checkbox(checked *ui.Signal[bool], o Options) ui.Element {
+	if checked == nil {
+		el, _ := buildCheckboxBool(nil, o, nil)
+		return el
+	}
+	el, _ := buildCheckboxBool(checked, o, nil)
+	return el
+}
+
+// CheckboxState is the same face over native off/on/mixed input. Pass a
+// writable *ui.Signal[ui.CheckState] for native toggling; a nil signal renders
+// an unavailable, non-focusable unchecked control.
+func CheckboxState(state *ui.Signal[ui.CheckState], o Options) ui.Element {
+	if state == nil {
+		el, _ := buildCheckboxState(nil, true, o)
+		return el
+	}
+	el, _ := buildCheckboxState(state, false, o)
+	return el
+}
+
+// IconCheckbox uses the same native checkbox behavior in a 36-DIP icon target.
+// A nil signal renders an unavailable, non-focusable unchecked control.
+func IconCheckbox(checked *ui.Signal[bool], o IconCheckboxOptions) ui.Element {
+	var r ui.Reader[bool]
+	if checked != nil {
+		r = checked
+	}
+	el, _ := buildCheckboxBool(r, Options{
+		Label: o.Label,
+		Color: o.Color,
+	}, &iconGlyphConfig{
+		icon:        o.Icon,
+		checkedIcon: o.CheckedIcon,
+	})
+	return el
+}
+
+func buildCheckboxBool(checked ui.Reader[bool], o Options, iconCfg *iconGlyphConfig) (ui.Element, func() bool) {
 	nilBinding := readers.IsNil(checked)
 	_, writable := checked.(*ui.Signal[bool])
 	writable = writable && !nilBinding
@@ -112,131 +143,69 @@ func Checkbox(checked ui.Reader[bool], o Options) ui.Element {
 			},
 		}
 	}
-	el, _ := buildCheckbox(
+	return buildCheckbox(
 		func(unavailable ui.Reader[bool]) ui.Element {
-			if nilBinding {
-				return choiceinput.Checkbox(nil, unavailable)
+			if !writable {
+				return unavailableCheckboxRow(stateReader)
 			}
 			return choiceinput.Checkbox(checked, unavailable)
 		},
 		stateReader,
 		!writable,
 		o,
-		nil,
+		iconCfg,
 	)
-	return el
 }
 
-// CheckboxState is the same face over native off/on/mixed input. Pass a
-// writable *ui.Signal[ui.CheckState] for native toggling, or a read-only
-// ui.Reader[ui.CheckState] (such as a derived memo) with an OnClick handler
-// to drive group or aggregate selection. A nil or typed-nil state reader
-// renders a disabled, non-tabbable unchecked control.
-func CheckboxState(state ui.Reader[ui.CheckState], o Options) ui.Element {
-	el, _ := buildCheckboxState(state, o)
-	return el
-}
-
-func buildCheckboxState(state ui.Reader[ui.CheckState], o Options) (ui.Element, func() bool) {
+func buildCheckboxState(state ui.Reader[ui.CheckState], forceUnavailable bool, o Options) (ui.Element, func() bool) {
 	nilBinding := readers.IsNil(state)
-
+	unavail := forceUnavailable || nilBinding
 	var stateReader ui.Reader[ui.CheckState]
 	if !nilBinding {
 		stateReader = state
 	}
 	return buildCheckbox(
 		func(unavailable ui.Reader[bool]) ui.Element {
-			if nilBinding {
-				return choiceinput.CheckboxState(nil, unavailable)
+			if unavail {
+				return unavailableCheckboxRow(stateReader)
 			}
 			return choiceinput.CheckboxState(state, unavailable)
 		},
 		stateReader,
-		nilBinding,
+		unavail,
 		o,
 		nil,
 	)
 }
 
-// IconCheckbox uses the same native checkbox behavior in a 36-DIP icon target.
-// Pass a writable *ui.Signal[bool] to allow user edits, or a read-only
-// ui.Reader[bool] to render a live-synced disabled, non-tabbable control. A nil
-// or typed-nil checked reader renders a disabled, non-tabbable unchecked control.
-func IconCheckbox(checked ui.Reader[bool], o IconCheckboxOptions) ui.Element {
-	nilBinding := readers.IsNil(checked)
-	_, writable := checked.(*ui.Signal[bool])
-	writable = writable && !nilBinding
-
-	var stateReader ui.Reader[ui.CheckState]
-	if !nilBinding {
-		stateReader = readers.Pair[ui.CheckState]{
-			Read: func() ui.CheckState {
-				if checked.Get() {
-					return ui.CheckOn
-				}
-				return ui.CheckOff
-			},
-			Sample: func() ui.CheckState {
-				if checked.Peek() {
-					return ui.CheckOn
-				}
-				return ui.CheckOff
-			},
-		}
+func unavailableCheckboxRow(state ui.Reader[ui.CheckState]) ui.Element {
+	row := ui.Row().BaseStyle(unavailableRowBase).Role(ui.RoleCheckBox).AccessDisabled(true)
+	if state == nil {
+		return row.Checked(false)
 	}
-	el, _ := buildCheckbox(
-		func(unavailable ui.Reader[bool]) ui.Element {
-			if nilBinding {
-				return choiceinput.Checkbox(nil, unavailable)
-			}
-			return choiceinput.Checkbox(checked, unavailable)
-		},
-		stateReader,
-		!writable,
-		Options{
-			Label:            o.Label,
-			LabelFunc:        o.LabelFunc,
-			Color:            o.Color,
-			ColorFunc:        o.ColorFunc,
-			Disabled:         o.Disabled,
-			DisabledFunc:     o.DisabledFunc,
-			ReduceMotion:     o.ReduceMotion,
-			ReduceMotionFunc: o.ReduceMotionFunc,
-		},
-		&iconGlyphConfig{
-			icon:            o.Icon,
-			iconFunc:        o.IconFunc,
-			checkedIcon:     o.CheckedIcon,
-			checkedIconFunc: o.CheckedIconFunc,
-		},
-	)
-	return el
+	return row.
+		Checked(func() bool { return state.Get() == ui.CheckOn }).
+		AccessMixed(func() bool { return state.Get() == ui.CheckMixed })
 }
 
 type iconGlyphConfig struct {
-	icon            *ui.SVG
-	iconFunc        func() *ui.SVG
-	checkedIcon     *ui.SVG
-	checkedIconFunc func() *ui.SVG
+	icon        func() *ui.SVG
+	checkedIcon func() *ui.SVG
 }
 
 func (g *iconGlyphConfig) resolve(on bool) *ui.SVG {
 	var glyph *ui.SVG
 	if on {
-		if g.checkedIconFunc != nil {
-			glyph = g.checkedIconFunc()
-		} else {
-			glyph = g.checkedIcon
+		if g.checkedIcon != nil {
+			glyph = g.checkedIcon()
 		}
 		if glyph == nil {
 			glyph = icons.SquareCheck()
 		}
 		return glyph
 	}
-	if g.iconFunc != nil {
-		glyph = g.iconFunc()
-	} else {
-		glyph = g.icon
+	if g.icon != nil {
+		glyph = g.icon()
 	}
 	if glyph == nil {
 		glyph = icons.Square()
@@ -244,50 +213,138 @@ func (g *iconGlyphConfig) resolve(on bool) *ui.SVG {
 	return glyph
 }
 
+func readColorProp(fn func() s.Color) s.Color {
+	if fn == nil {
+		return s.Color{}
+	}
+	return fn()
+}
+
+// bindClickFocusCheck rejects pointer release activation when an ancestor
+// becomes disabled mid-press (dropping focus) or a non-primary button takes the
+// press, without mutating Element.Disabled on the returned checkbox root.
+func bindClickFocusCheck(el ui.Element, onPress func(bool)) func() bool {
+	c := ui.Current()
+	alive := mount.Alive()
+	var (
+		pointerActive   bool
+		primaryDown     bool
+		pressedFocused  bool
+		awaitingRelease bool
+		clearPosted     bool
+	)
+	scheduleClear := func() {
+		if clearPosted {
+			return
+		}
+		clearPosted = true
+		c.Post(func() {
+			clearPosted = false
+			if *alive && !awaitingRelease {
+				pointerActive = false
+				primaryDown = false
+				pressedFocused = false
+			}
+		})
+	}
+	obsMounted := mount.ObserveRelease(el, func(ev ui.InputEvent) {
+		if ev.Button == 0 {
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				awaitingRelease = true
+			case ui.InputPointerUp:
+				awaitingRelease = false
+			}
+		}
+	})
+	el.OnPress(func(down bool) {
+		if onPress != nil {
+			onPress(down)
+		}
+		if !down && awaitingRelease {
+			primaryDown = false
+			awaitingRelease = false
+			scheduleClear()
+		}
+	})
+	el.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			pointerActive = true
+			primaryDown = ev.Button == 0
+			pressedFocused = primaryDown && ui.Untrack(el.Focused)
+		case ui.PointerCancel:
+			pointerActive = false
+			primaryDown = false
+			pressedFocused = false
+			awaitingRelease = false
+		case ui.PointerRelease:
+			if ev.Button != 0 {
+				primaryDown = false
+			}
+			scheduleClear()
+		}
+	})
+	return func() bool {
+		if !pointerActive {
+			return true
+		}
+		pointerActive = false
+		ok := primaryDown && (!obsMounted || !awaitingRelease) && (!pressedFocused || ui.Untrack(el.Focused))
+		primaryDown = false
+		pressedFocused = false
+		awaitingRelease = false
+		return ok
+	}
+}
+
 func buildCheckbox(
 	makeEl func(unavailable ui.Reader[bool]) ui.Element,
 	stateReader ui.Reader[ui.CheckState],
-	forceDisabled bool,
+	forceUnavailable bool,
 	o Options,
 	iconCfg *iconGlyphConfig,
 ) (ui.Element, func() bool) {
-	c := ui.Current()
 	hovered := ui.NewSignal(false).OwnedWrite()
 	pressed := ui.NewSignal(false).OwnedWrite()
-	readOwnDisabled := func() bool { return forceDisabled || readers.Resolve(o.Disabled, o.DisabledFunc) }
-	probe := paintutil.NewHostProbe(true, readOwnDisabled, nil)
-	tokens := probe.Tokens()
-	effDisabled := ui.NewMemo(func() bool { return readOwnDisabled() || probe.Get() })
-	var guard *mount.PressGuard
-	unavailableReader := readers.Pair[bool]{
-		Read:   effDisabled.Get,
-		Sample: func() bool { return !guard.AllowClick() },
+
+	var (
+		effDis     ui.Reader[bool]
+		checkClick func() bool
+	)
+	unavailable := readers.Pair[bool]{
+		Read: func() bool {
+			return forceUnavailable || (effDis != nil && effDis.Get())
+		},
+		Sample: func() bool {
+			if forceUnavailable || (effDis != nil && effDis.Peek()) {
+				return true
+			}
+			return checkClick != nil && !checkClick()
+		},
 	}
 
-	e := makeEl(unavailableReader)
-	probe.Attach(e)
-	guard = mount.GuardPress(e, probe, nil, func() bool { return ui.Untrack(readOwnDisabled) })
-	e.OnPress(pressed.Set)
-
-	if forceDisabled {
-		e.Disabled(true).TabStop(false)
-	} else if o.DisabledFunc != nil {
-		e.Disabled(o.DisabledFunc)
-	} else if o.Disabled {
-		e.Disabled(true)
-	}
-
-	if o.InvalidFunc != nil {
-		e.Invalid(o.InvalidFunc)
-	} else if o.Invalid {
-		e.Invalid(true)
+	e := makeEl(unavailable)
+	tokens := paintutil.ObserveTheme(e)
+	if forceUnavailable {
+		effDis = choiceinput.Static(true)
+	} else {
+		effDis = paintutil.EffectiveDisabled(e)
+		checkClick = bindClickFocusCheck(e, pressed.Set)
 	}
 	e.DimDisabled(false)
 
-	readInvalid := readers.Live(o.Invalid, o.InvalidFunc)
-	readColor := readers.Live(o.Color, o.ColorFunc)
-	readLabel := readers.Live(o.Label, o.LabelFunc)
-	readDesc := readers.Live(o.Description, o.DescriptionFunc)
+	if o.Invalid != nil {
+		e.Invalid(o.Invalid)
+	}
+	if o.Label != nil {
+		e.Label(o.Label)
+	}
+	if !forceUnavailable {
+		paintutil.BindFocusRing(e, tokens, o.Invalid)
+	}
+
+	reduced := motion.Reduced(false)
 	readState := func() ui.CheckState {
 		if stateReader == nil {
 			return ui.CheckOff
@@ -295,213 +352,15 @@ func buildCheckbox(
 		return stateReader.Get()
 	}
 
-	if o.LabelFunc != nil {
-		e.Label(o.LabelFunc)
-	} else {
-		e.Label(o.Label)
-	}
-
-	ui.Effect(func() {
-		tok := tokens.Get()
-		inv := readInvalid()
-		_ = c.Theme()
-		if e.Valid() {
-			tok.ConfigureFocusRing(e, inv)
-		}
-	})
-
-	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
-
-	mountHoverSensor := func() {
-		// Full-bounds non-clickable child observes hover without clobbering
-		// caller OnHover on the returned element; clicks bubble to e.
-		ui.Box().Style(paintutil.CanvasStyle).AccessHidden(true).OnHover(hovered.Set)
-	}
+	isUnavailable := func() bool { return unavailable.Peek() }
 
 	if iconCfg != nil {
-		e.Style(
-			s.Direction(s.Horizontal),
-			s.Width(36),
-			s.Height(36),
-			s.NoShrink(true),
-			s.Align(s.Center),
-			s.Justify(s.Center),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				on := readState() == ui.CheckOn
-				dis := effDisabled.Get()
-				customCol := paintutil.TokenColor(tok, readColor())
-
-				var bg, edge s.Color
-				bg = s.Transparent
-				edge = s.Transparent
-				var borderW float32
-				hoverBg := s.Transparent
-
-				switch {
-				case dis:
-					if on {
-						bg = tok.Disabled.Surface
-					}
-				case on:
-					fill := tok.Selection.Surface
-					if tok.Traits.StrokeElevation {
-						fill = tok.Surface.Canvas
-						edge = tok.Selection.Border
-						borderW = theme.BorderWidthBase
-					}
-					if customCol.A != 0 {
-						tone := tok.ToneFromSeed(customCol)
-						fill = tone.Surface
-						if tok.Traits.StrokeElevation {
-							edge = tone.Border
-							borderW = theme.BorderWidthBase
-						}
-					}
-					bg = fill
-				default:
-					hoverBg = tok.Action.GhostHover
-				}
-
-				attrs := make([]s.Attr, 0, 7)
-				attrs = append(attrs,
-					s.Radius(tok.Radius.Control),
-					s.Background(bg),
-					s.BorderWidth(borderW),
-					s.BorderColor(edge),
-				)
-				if hoverBg.A != 0 {
-					attrs = append(attrs, s.Hover(s.Background(hoverBg)))
-				}
-				return s.Of(attrs...)
-			}),
-		)
-
-		e.Children(func() {
-
-			var tokenReader ui.Reader[uint8]
-			if stateReader != nil {
-				tokenReader = ui.NewMemo(func() uint8 { return uint8(stateReader.Get()) })
-			}
-			swell := choiceface.PressSwell(e, choiceface.PressSwellOptions{
-				PressedReader:      pressed,
-				TokenReader:        tokenReader,
-				DisabledReader:     effDisabled,
-				ReduceMotionReader: reduced,
-			})
-
-			var ic ui.Element
-			if stateReader != nil || iconCfg.iconFunc != nil || iconCfg.checkedIconFunc != nil {
-				ic = ui.Icon(func() *ui.SVG {
-					return iconCfg.resolve(readState() == ui.CheckOn)
-				})
-			} else {
-				ic = ui.Icon(iconCfg.resolve(false))
-			}
-			ic.AccessHidden(true).Style(
-				s.Width(theme.IconLarge),
-				s.Height(theme.IconLarge),
-				s.NoShrink(true),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					on := readState() == ui.CheckOn
-					dis := effDisabled.Get()
-					customCol := paintutil.TokenColor(tok, readColor())
-
-					ink := tok.Text.Muted
-					switch {
-					case dis:
-						ink = tok.Disabled.Icon
-					case on:
-						ink = tok.Action.InlineText
-						if tok.Traits.StrokeElevation {
-							ink = tok.Text.Primary
-						}
-						if customCol.A != 0 {
-							ink = tok.ToneFromSeed(customCol).Text
-						}
-					}
-					return s.TextColor(ink)
-				}),
-				ui.LivePose(func() s.Transform {
-					sw := swell.Get()
-					if sw == 0 {
-						return s.Transform{}
-					}
-					scale := max(float32(0.92), min(float32(1.22), 1+0.16*sw))
-					return s.Transform{Scale: scale}
-				}),
-			)
-
-			mountHoverSensor()
-		})
-
-		if o.Label != "" || o.LabelFunc != nil {
-			overlay.LabelTip{
-				Text: readLabel, Dynamic: o.LabelFunc != nil,
-				Blocked: func() bool { return readLabel() == "" },
-				Style:   paintutil.LabelTipStyle(tokens),
-			}.Mount(e, hovered)
-		}
-		return e, unavailableReader.Peek
+		mountIconCheckbox(e, tokens, stateReader, readState, effDis, pressed, hovered, reduced, o, iconCfg)
+		return e, isUnavailable
 	}
 
 	renderSquare := func() {
-		choiceface.CheckboxBox(e, choiceface.CheckboxBoxOptions{
-			Size:               18,
-			RadiusFunc:         func() float32 { return tokens.Get().Radius.Small },
-			StateReader:        stateReader,
-			PressedReader:      pressed,
-			HoveredReader:      hovered,
-			DisabledReader:     effDisabled,
-			InvalidReader:      readers.Pair[bool]{Read: readInvalid, Sample: func() bool { return ui.Untrack(readInvalid) }},
-			ReduceMotionReader: reduced,
-			Colors: func(dis bool) choiceface.CheckboxColors {
-				tok := tokens.Get()
-				inv := readInvalid()
-				customCol := paintutil.TokenColor(tok, readColor())
-
-				checkedFill, markInk := tok.CheckFill()
-				if customCol.A != 0 {
-					checkedFill, markInk = opaqueCheckColors(customCol)
-				} else if !tok.Traits.FlatRestingSurfaces && checkedFill.A != 255 {
-					checkedFill, markInk = opaqueCheckColors(checkedFill)
-				}
-
-				uncheckedFill, uncheckedBorder, hoverBorder := tok.Surface.Inset, tok.Border.Control, tok.Border.Strong
-				checkedBorder := s.Transparent
-				if inv {
-					uncheckedBorder, hoverBorder, checkedBorder = tok.Status.Danger.Mark, tok.Status.Danger.Mark, tok.Status.Danger.Mark
-				}
-				if dis {
-					uncheckedFill, checkedFill = tok.Disabled.Surface, tok.Disabled.Surface
-					uncheckedBorder, hoverBorder, checkedBorder = tok.Disabled.Border, tok.Disabled.Border, tok.Disabled.Border
-					markInk = tok.Disabled.Icon
-				}
-
-				pressGlow, uncheckedPressGlow := s.Transparent, s.Transparent
-				if !dis && !tok.Traits.SuppressShadows {
-					if inv {
-						pressGlow = tok.Status.Danger.Mark
-						uncheckedPressGlow = pressGlow
-					} else {
-						pressGlow = checkedFill
-						uncheckedPressGlow = tok.Border.Strong
-					}
-				}
-
-				return choiceface.CheckboxColors{
-					UncheckedFill:      uncheckedFill,
-					UncheckedBorder:    uncheckedBorder,
-					HoverBorder:        hoverBorder,
-					CheckedFill:        checkedFill,
-					CheckedBorder:      checkedBorder,
-					MarkInk:            markInk,
-					PressGlow:          pressGlow,
-					UncheckedPressGlow: uncheckedPressGlow,
-				}
-			},
-		}).Style(s.MarginY(9))
+		mountCheckboxSquare(e, tokens, stateReader, effDis, pressed, hovered, reduced, o)
 	}
 
 	if o.HideLabel {
@@ -514,16 +373,12 @@ func buildCheckbox(
 			s.Justify(s.Center),
 			paintutil.ControlRadius(tokens),
 		)
-		e.Children(func() {
-			renderSquare()
-			mountHoverSensor()
-		})
-		return e, unavailableReader.Peek
+		e.Children(renderSquare)
+		paintutil.HoverLayer(e, 0, hovered.Set, nil)
+		return e, isUnavailable
 	}
 
-	if o.DescriptionFunc != nil {
-		e.Description(o.DescriptionFunc)
-	} else if o.Description != "" {
+	if o.Description != nil {
 		e.Description(o.Description)
 	}
 
@@ -540,43 +395,255 @@ func buildCheckbox(
 	)
 	e.Children(func() {
 		renderSquare()
-		ui.Column().Style(
-			s.Grow(1),
-			s.MinWidth(0),
-			s.PaddingY(7),
-			s.Gap(theme.SpaceMicro),
-		).Children(func() {
-			labelStyle := s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(
-					s.FontSize(tok.Typography.Body),
-					s.TextColor(tok.Text.Primary),
-					s.Disabled(s.TextColor(tok.Disabled.Text)),
-				)
-			})
-			if o.LabelFunc != nil {
-				ui.Text(o.LabelFunc).Style(s.LineHeight(1.5), labelStyle).AccessHidden(true)
-			} else {
-				ui.Text(o.Label).Style(s.LineHeight(1.5), labelStyle).AccessHidden(true)
+		mountCheckboxText(tokens, effDis, o)
+	})
+	paintutil.HoverLayer(e, 0, hovered.Set, nil)
+	return e, isUnavailable
+}
+
+func mountIconCheckbox(
+	e ui.Element,
+	tokens ui.Reader[*theme.Tokens],
+	stateReader ui.Reader[ui.CheckState],
+	readState func() ui.CheckState,
+	effDis ui.Reader[bool],
+	pressed, hovered *ui.Signal[bool],
+	reduced ui.Reader[bool],
+	o Options,
+	iconCfg *iconGlyphConfig,
+) {
+	e.Style(
+		s.Direction(s.Horizontal),
+		s.Width(36),
+		s.Height(36),
+		s.NoShrink(true),
+		s.Align(s.Center),
+		s.Justify(s.Center),
+		s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			on := readState() == ui.CheckOn
+			dis := effDis.Get()
+			customCol := paintutil.TokenColor(tok, readColorProp(o.Color))
+
+			bg, edge := s.Transparent, s.Transparent
+			var borderW float32
+			hoverBg := s.Transparent
+
+			switch {
+			case dis:
+				if on {
+					bg = tok.Disabled.Surface
+				}
+			case on:
+				fill := tok.Selection.Surface
+				if tok.Traits.StrokeElevation {
+					fill = tok.Surface.Canvas
+					edge = tok.Selection.Border
+					borderW = theme.BorderWidthBase
+				}
+				if customCol.A != 0 {
+					tone := tok.ToneFromSeed(customCol)
+					fill = tone.Surface
+					if tok.Traits.StrokeElevation {
+						edge = tone.Border
+						borderW = theme.BorderWidthBase
+					}
+				}
+				bg = fill
+			default:
+				hoverBg = tok.Action.GhostHover
 			}
 
+			attrs := make([]s.Attr, 0, 5)
+			attrs = append(attrs,
+				s.Radius(tok.Radius.Control),
+				s.Background(bg),
+				s.BorderWidth(borderW),
+				s.BorderColor(edge),
+			)
+			if hoverBg.A != 0 {
+				attrs = append(attrs, s.Hover(s.Background(hoverBg)))
+			}
+			return s.Of(attrs...)
+		}),
+	)
+
+	e.Children(func() {
+		var tokenReader ui.Reader[uint8]
+		if stateReader != nil {
+			tokenReader = ui.NewMemo(func() uint8 { return uint8(stateReader.Get()) })
+		}
+		swell := choiceface.PressSwell(e, choiceface.PressSwellOptions{
+			PressedReader:      pressed,
+			TokenReader:        tokenReader,
+			DisabledReader:     effDis,
+			ReduceMotionReader: reduced,
+		})
+
+		var ic ui.Element
+		if stateReader != nil || iconCfg.icon != nil || iconCfg.checkedIcon != nil {
+			ic = ui.Icon(func() *ui.SVG {
+				return iconCfg.resolve(readState() == ui.CheckOn)
+			})
+		} else {
+			ic = ui.Icon(iconCfg.resolve(false))
+		}
+		ic.AccessHidden(true).Style(
+			s.Width(theme.IconLarge),
+			s.Height(theme.IconLarge),
+			s.NoShrink(true),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				on := readState() == ui.CheckOn
+				dis := effDis.Get()
+				customCol := paintutil.TokenColor(tok, readColorProp(o.Color))
+
+				ink := tok.Text.Muted
+				switch {
+				case dis:
+					ink = tok.Disabled.Icon
+				case on:
+					ink = tok.Action.InlineText
+					if tok.Traits.StrokeElevation {
+						ink = tok.Text.Primary
+					}
+					if customCol.A != 0 {
+						ink = tok.ToneFromSeed(customCol).Text
+					}
+				}
+				return s.TextColor(ink)
+			}),
+			ui.LivePose(func() s.Transform {
+				sw := swell.Get()
+				if sw == 0 {
+					return s.Transform{}
+				}
+				scale := max(float32(0.92), min(float32(1.22), 1+0.16*sw))
+				return s.Transform{Scale: scale}
+			}),
+		)
+	})
+	paintutil.HoverLayer(e, 0, hovered.Set, nil)
+
+	if o.Label != nil {
+		labelFn := o.Label
+		overlay.LabelTip{
+			Text:    labelFn,
+			Dynamic: true,
+			Blocked: func() bool { return labelFn() == "" },
+			Style:   paintutil.LabelTipStyle(tokens),
+		}.Mount(e, hovered)
+	}
+}
+
+func mountCheckboxSquare(
+	e ui.Element,
+	tokens ui.Reader[*theme.Tokens],
+	stateReader ui.Reader[ui.CheckState],
+	effDis ui.Reader[bool],
+	pressed, hovered *ui.Signal[bool],
+	reduced ui.Reader[bool],
+	o Options,
+) {
+	choiceface.CheckboxBox(e, choiceface.CheckboxBoxOptions{
+		Size:               18,
+		RadiusFunc:         func() float32 { return tokens.Get().Radius.Small },
+		StateReader:        stateReader,
+		PressedReader:      pressed,
+		HoveredReader:      hovered,
+		DisabledReader:     effDis,
+		InvalidReader:      readers.FlagOf(o.Invalid),
+		ReduceMotionReader: reduced,
+		Colors: func(dis bool) choiceface.CheckboxColors {
+			tok := tokens.Get()
+			inv := prop.ReadBool(o.Invalid)
+			customCol := paintutil.TokenColor(tok, readColorProp(o.Color))
+
+			checkedFill, markInk := tok.CheckFill()
+			if customCol.A != 0 {
+				checkedFill, markInk = opaqueCheckColors(customCol)
+			} else if !tok.Traits.FlatRestingSurfaces && checkedFill.A != 255 {
+				checkedFill, markInk = opaqueCheckColors(checkedFill)
+			}
+
+			uncheckedFill, uncheckedBorder, hoverBorder := tok.Surface.Inset, tok.Border.Control, tok.Border.Strong
+			checkedBorder := s.Transparent
+			if inv {
+				uncheckedBorder, hoverBorder, checkedBorder = tok.Status.Danger.Mark, tok.Status.Danger.Mark, tok.Status.Danger.Mark
+			}
+			if dis {
+				uncheckedFill, checkedFill = tok.Disabled.Surface, tok.Disabled.Surface
+				uncheckedBorder, hoverBorder, checkedBorder = tok.Disabled.Border, tok.Disabled.Border, tok.Disabled.Border
+				markInk = tok.Disabled.Icon
+			}
+
+			pressGlow, uncheckedPressGlow := s.Transparent, s.Transparent
+			if !dis && !tok.Traits.SuppressShadows {
+				if inv {
+					pressGlow = tok.Status.Danger.Mark
+					uncheckedPressGlow = pressGlow
+				} else {
+					pressGlow = checkedFill
+					uncheckedPressGlow = tok.Border.Strong
+				}
+			}
+
+			return choiceface.CheckboxColors{
+				UncheckedFill:      uncheckedFill,
+				UncheckedBorder:    uncheckedBorder,
+				HoverBorder:        hoverBorder,
+				CheckedFill:        checkedFill,
+				CheckedBorder:      checkedBorder,
+				MarkInk:            markInk,
+				PressGlow:          pressGlow,
+				UncheckedPressGlow: uncheckedPressGlow,
+			}
+		},
+	}).Style(s.MarginY(9))
+}
+
+func mountCheckboxText(tokens ui.Reader[*theme.Tokens], effDis ui.Reader[bool], o Options) {
+	ui.Column().Style(
+		s.Grow(1),
+		s.MinWidth(0),
+		s.PaddingY(7),
+		s.Gap(theme.SpaceMicro),
+	).Children(func() {
+		labelStyle := s.Dynamic(func() s.Attr {
+			tok := tokens.Get()
+			col := tok.Text.Primary
+			if effDis.Get() {
+				col = tok.Disabled.Text
+			}
+			return s.Of(
+				s.FontSize(tok.Typography.Body),
+				s.TextColor(col),
+				s.Disabled(s.TextColor(tok.Disabled.Text)),
+			)
+		})
+		if o.Label != nil {
+			ui.Text(o.Label).Style(s.LineHeight(1.5), labelStyle).AccessHidden(true)
+		} else {
+			ui.Text("").Style(s.LineHeight(1.5), labelStyle).AccessHidden(true)
+		}
+
+		if o.Description != nil {
+			descFn := o.Description
 			descStyle := s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
+				col := tok.Text.Muted
+				if effDis.Get() {
+					col = tok.Disabled.Text
+				}
 				return s.Of(
 					s.FontSize(tok.Typography.Caption),
-					s.TextColor(tok.Text.Muted),
+					s.TextColor(col),
 					s.Disabled(s.TextColor(tok.Disabled.Text)),
 				)
 			})
-			if o.DescriptionFunc != nil {
-				ui.Show(func() bool { return readDesc() != "" }, func() {
-					ui.Text(o.DescriptionFunc).Style(s.LineHeight(1.6), descStyle).AccessHidden(true)
-				})
-			} else if o.Description != "" {
-				ui.Text(o.Description).Style(s.LineHeight(1.6), descStyle).AccessHidden(true)
-			}
-		})
-		mountHoverSensor()
+			ui.Show(func() bool { return descFn() != "" }, func() {
+				ui.Text(descFn).Style(s.LineHeight(1.6), descStyle).AccessHidden(true)
+			})
+		}
 	})
-	return e, unavailableReader.Peek
 }

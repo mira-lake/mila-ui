@@ -71,11 +71,11 @@ func TestScopedPackagesAutomationKeyHygiene(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill)).Children(func() {
-			table.PageNav(table.PageNavOptions{
-				Page: 2, PageCount: 5, ReduceMotion: true, OnPageChange: func(int) {},
+			table.PageNav(2, 5, table.PageNavOptions{
+				OnPageChange: func(int) {},
 			})
 		})
-	}, testkit.WithSize(320, 80), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(320, 80), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	for _, node := range h.AccessAll() {
 		for _, field := range []string{node.Name, node.Value, node.Description} {
 			if strings.ContainsRune(field, 0) || strings.Contains(field, "0x") || strings.Contains(field, "&{") || strings.Contains(field, "%v") {

@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -28,12 +29,14 @@ func TestCompactBorderedDescriptionsForm(t *testing.T) {
 					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12)).Children(func() { renderCompactDescriptions(&d) })
 				}, float32(width), 500)
 				tt.SetLocale(language)
-				for i, item := range compactDescriptionsOptions(&d, language).Items {
-					originalItem := descriptionOptions(2, language).Items[i]
-					if item.ID != originalItem.ID || item.Value != originalItem.Value {
+				compactItems, _ := compactDescriptionsOptions(&d, language)
+				origItems, origOpts := descriptionOptions(2, language)
+				for i, item := range compactItems {
+					originalItem := origItems[i]
+					if item.ID != originalItem.ID || prop.ReadText(item.Value) != prop.ReadText(originalItem.Value) {
 						t.Fatal("compact variant changed original field identity or data")
 					}
-					if !tt.HasText(item.Label) || !tt.HasText(item.Value) {
+					if !tt.HasText(prop.ReadText(item.Label)) || !tt.HasText(prop.ReadText(item.Value)) {
 						t.Fatal("compact variant changed the original bordered fields")
 					}
 				}
@@ -41,7 +44,7 @@ func TestCompactBorderedDescriptionsForm(t *testing.T) {
 				original := newGalleryTester(t, func() {
 					c := ui.Current()
 					c.SetTheme(theme.Theme(dark))
-					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12)).Children(func() { descriptions.Descriptions(descriptionOptions(2, language)) })
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12)).Children(func() { descriptions.Descriptions(origItems, origOpts) })
 				}, float32(width), 500)
 				original.SetLocale(language)
 				base, _ := original.AccessByRole(ui.RoleList, descCopy(language, "Profile"))

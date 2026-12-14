@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/expandabletext"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestOffButtonAbortedReleaseDoesNotSwallowKeyboardEnterAndInBoundsStillBlocks(t *testing.T) {
@@ -18,13 +19,12 @@ func TestOffButtonAbortedReleaseDoesNotSwallowKeyboardEnterAndInBoundsStillBlock
 	h := testkit.New(t, func() {
 		ui.Column().Disabled(parentDisabled.Get).Style(s.Width(280), s.Padding(12)).Children(func() {
 			expandabletext.Text(open, value, expandabletext.Options{
-				Lines:        2,
-				MoreLabel:    "Show more",
-				LessLabel:    "Show less",
-				ReduceMotion: true,
+				Lines:     2,
+				MoreLabel: prop.Str("Show more"),
+				LessLabel: prop.Str("Show less"),
 			})
 		})
-	}, testkit.WithSize(340, 260))
+	}, testkit.WithSize(340, 260), testkit.WithReduceMotion(true))
 	h.Frame()
 
 	btn := h.MustFind("Show more")

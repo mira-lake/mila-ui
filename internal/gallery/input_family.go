@@ -202,17 +202,17 @@ func (s *State) inputDetail(kind string) documentDetail {
 			Settings: func() {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-					checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: func() string { return galleryText(c.Locale(), "inputSections01") }})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "inputSections01") }})
 					if kind != "input-number" || spec.ID == "rolling" {
-						checkbox.Checkbox(d.ReadOnly, checkbox.Options{LabelFunc: func() string { return galleryText(c.Locale(), "inputSections02") }})
+						checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "inputSections02") }})
 					}
 					if spec.ID == "rolling" {
-						checkbox.Checkbox(d.Reduced, checkbox.Options{LabelFunc: func() string { return badgeCopy(c.Locale(), "OptReduceMotion") }})
+						checkbox.Checkbox(d.Reduced, checkbox.Options{Label: func() string { return badgeCopy(c.Locale(), "OptReduceMotion") }})
 					}
 					if kind == "input-loading" {
-						checkbox.Checkbox(d.Busy, checkbox.Options{LabelFunc: func() string { return galleryText(c.Locale(), "inputSections03") }})
+						checkbox.Checkbox(d.Busy, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "inputSections03") }})
 					} else if kind != "input-code" && kind != "input-number" {
-						checkbox.Checkbox(d.Invalid, checkbox.Options{LabelFunc: func() string { return galleryText(c.Locale(), "inputSections04") }})
+						checkbox.Checkbox(d.Invalid, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "inputSections04") }})
 					}
 				})
 			},
@@ -258,9 +258,9 @@ func renderInputExample(id string, d *inputExample) {
 	msg := func(key string) func() string { return func() string { return galleryText(c.Locale(), key) } }
 	if id == "textarea-fixed" || id == "textarea-auto" {
 		o := textAreaOptions(id, ui.Untrack(c.Locale))
-		o.LabelFunc, o.PlaceholderFunc = msg("textAreaLabel"), msg("textAreaPlaceholder")
-		o.DisabledFunc, o.ReadOnlyFunc, o.InvalidFunc = d.Disabled.Get, d.ReadOnly.Get, d.Invalid.Get
-		textarea.TextArea(d.Value, o)
+		o.Label, o.Placeholder = msg("textAreaLabel"), msg("textAreaPlaceholder")
+		o.ReadOnly, o.Invalid = d.ReadOnly.Get, d.Invalid.Get
+		textarea.TextArea(d.Value, o).Disabled(d.Disabled.Get)
 		return
 	}
 	o := inputOptions(id, d, ui.Untrack(c.Locale))

@@ -47,10 +47,10 @@ func TestSliderCatalogFormsAndCode(t *testing.T) {
 				}
 			}
 			code := sliderCode(i, d, "zh-Hans")
-			if !strings.Contains(code, "Disabled: true") {
+			if !strings.Contains(code, ".Disabled(true)") {
 				t.Fatal("usage mismatch")
 			}
-			if i < 6 && (!strings.Contains(code, "HideBubble: true") || !strings.Contains(code, "ReduceMotion: true")) {
+			if i < 6 && (!strings.Contains(code, "HideBubble: true") || !strings.Contains(code, "theme.WithReducedMotion")) {
 				t.Fatalf("missing bubble/motion options in generated code: %s", code)
 			}
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {
@@ -84,7 +84,7 @@ func TestElasticSliderGallerySettingsAndEvidence(t *testing.T) {
 					t.Fatal("settings leaked or not adopted")
 				}
 				code := sliderCode(form, d, "zh-Hans")
-				if !strings.Contains(code, "Step: 5") || !strings.Contains(code, "ReduceMotion: true") || !strings.Contains(code, "Color: style.Palette.Accent") || !strings.Contains(code, "Segments: 24") {
+				if !strings.Contains(code, "Step: 5") || !strings.Contains(code, "theme.WithReducedMotion") || !strings.Contains(code, "style.Palette.Accent") || !strings.Contains(code, "Segments: 24") {
 					t.Fatal(code)
 				}
 				if strings.Contains(code, "Slim: true") != (form == 7) {
@@ -212,7 +212,6 @@ func TestSliderSettingsKeepFocusedDraftAndControl(t *testing.T) {
 	tt.Key(ui.Ctrl, ui.KeyA)
 	tt.Type("059.0")
 	before := tt.Stats()
-	d.HideBubble.Set(true)
 	d.ReduceMotion.Set(true)
 	tt.Frame()
 	a, ok := tt.AccessByRole(ui.RoleTextField, label)
@@ -222,6 +221,11 @@ func TestSliderSettingsKeepFocusedDraftAndControl(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if d.Value.Peek() != 59 || !tt.HasExactText("59") {
 		t.Fatal("draft did not reach the live readout")
+	}
+	d.HideBubble.Set(true)
+	tt.Frame()
+	if d.Value.Peek() != 59 || !tt.HasExactText("59") {
+		t.Fatal("mount-time bubble toggle lost committed value")
 	}
 }
 

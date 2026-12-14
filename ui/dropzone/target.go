@@ -1,6 +1,8 @@
 package dropzone
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/dashpath"
@@ -30,12 +32,11 @@ func strokePerimeterDashed(pt *ui.Painter, path *ui.Path, r ui.Rect, rad, dragGl
 }
 
 type targetPaintKey struct {
-	tok         *theme.Tokens
-	accent      s.Color
-	zoneRadius  float32
-	dragGlow    float32
-	glowX       float32
-	glowY       float32
+	tokenStamp  uint64
+	radiusBits  uint32
+	glowBits    uint32
+	glowXBits   uint32
+	glowYBits   uint32
 	dragging    bool
 	promptHover bool
 	disabled    bool
@@ -60,9 +61,7 @@ func (v *dropzoneView) attachTargetOverlay(zone ui.Element, zoneRadius *ui.Anima
 	glowY := newTrackedAnimated(0.35, smoothSpring, v.pointerNormY.Get, glowReduced.Get)
 
 	initialized := false
-	readers.WatchSnapshot(func() targetPaintKey {
-		tok := v.tokReader.Get()
-		acc := v.accentRead()
+	readers.WatchAny(func() any {
 		rad := zoneRadius.Get()
 		dg := dragGlow.Get()
 		var gx, gy float32
@@ -70,21 +69,17 @@ func (v *dropzoneView) attachTargetOverlay(zone ui.Element, zoneRadius *ui.Anima
 			gx = glowX.Get()
 			gy = glowY.Get()
 		}
-		drag := v.dragging.Get()
-		hov := v.promptHovered.Get()
-		dis := v.effDisabled.Get()
 		return targetPaintKey{
-			tok:         tok,
-			accent:      acc,
-			zoneRadius:  rad,
-			dragGlow:    dg,
-			glowX:       gx,
-			glowY:       gy,
-			dragging:    drag,
-			promptHover: hov,
-			disabled:    dis,
+			tokenStamp:  paintutil.TokenStamp(v.tokReader.Get()),
+			radiusBits:  math.Float32bits(rad),
+			glowBits:    math.Float32bits(dg),
+			glowXBits:   math.Float32bits(gx),
+			glowYBits:   math.Float32bits(gy),
+			dragging:    v.dragging.Get(),
+			promptHover: v.promptHovered.Get(),
+			disabled:    v.effDisabled.Get(),
 		}
-	}, func(_, _ targetPaintKey) {
+	}, func(_, _ any) {
 		if !initialized {
 			initialized = true
 			return
@@ -93,11 +88,12 @@ func (v *dropzoneView) attachTargetOverlay(zone ui.Element, zoneRadius *ui.Anima
 	})
 
 	zone.DrawOver(func(pt *ui.Painter, r ui.Rect) {
+		v.observeZonePaint(pt, r)
 		if r.W <= 2 || r.H <= 2 {
 			return
 		}
 		tok := paintutil.PaintTokens(v.tokReader.Peek(), pt.Theme())
-		dis := v.ownDisabled.Peek() || pt.Disabled()
+		dis := v.state.core.Closed() || pt.Disabled()
 		dragging := !dis && v.dragging.Peek()
 		promptHover := !dis && v.promptHovered.Peek()
 		dg := dragGlow.Peek()
@@ -105,7 +101,7 @@ func (v *dropzoneView) attachTargetOverlay(zone ui.Element, zoneRadius *ui.Anima
 			dg = 0
 		}
 
-		accent := paintutil.Color(pt.Theme(), resolveAccentColor(v.sampleAccent(), tok))
+		accent := paintutil.Color(pt.Theme(), resolveAccentColor(v.options.Accent, tok))
 		edgeColor := tok.Border.Control
 		if promptHover {
 			edgeColor = tok.Border.Strong

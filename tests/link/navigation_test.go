@@ -41,10 +41,16 @@ func TestNavigationKeyedReplacementReorderAndRemoval(t *testing.T) {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12), s.Gap(16)).Children(func() {
 					ui.For(order, func(id string) string { return id }, func(id string) {
 						item := byID[id]
-						ui.DynamicOn(item.url.Get, func(u string) {
-							link.Navigation(item.label, u, link.Options{
-								Icon:         icons.BookOpen(),
-								ExternalFunc: item.external.Get,
+						type navKey struct {
+							url string
+							ext bool
+						}
+						ui.DynamicOn(func() navKey {
+							return navKey{url: item.url.Get(), ext: item.external.Get()}
+						}, func(k navKey) {
+							link.Navigation(item.label, k.url, link.Options{
+								Icon:     icons.BookOpen,
+								External: k.ext,
 							}, muted)
 						})
 					})
@@ -59,9 +65,7 @@ func TestNavigationKeyedReplacementReorderAndRemoval(t *testing.T) {
 			}
 
 			guide.label.Set("Current guide")
-			guide.external.Set(false)
 			archive.label.Set("Current archive")
-			archive.external.Set(true)
 			order.Set([]string{"archive", "guide"})
 			h.Frame()
 
@@ -69,6 +73,8 @@ func TestNavigationKeyedReplacementReorderAndRemoval(t *testing.T) {
 				t.Fatal("focus moved to a different destination after reorder")
 			}
 
+			guide.external.Set(false)
+			archive.external.Set(true)
 			guide.url.Set("https://example.com/Guide%2fA?q=a+b&x=%2F")
 			archive.url.Set("archive:current?x=%2f")
 			h.Frame()
@@ -142,10 +148,9 @@ func TestNavigationInheritedDisabledAndEmptyDestination(t *testing.T) {
 					ui.Column().Disabled(parentDisabled).Children(func() {
 						ui.DynamicOn(target.Get, func(u string) {
 							link.Navigation("Destination", u, link.Options{
-								DisabledFunc: disabled.Get,
-								Icon:         icons.BookOpen(),
-								External:     true,
-							}, muted)
+								Icon:     icons.BookOpen,
+								External: true,
+							}, muted).Disabled(disabled)
 						})
 					})
 					ui.Button("Continue")
@@ -291,24 +296,32 @@ func TestNavigationTracksCurrentRouterOwner(t *testing.T) {
 	}
 }
 
-func TestLinkQueuedReleaseAfterAncestorDisabledNeverNavigates(t *testing.T) {
+func TestLinkQueuedReleaseAfterDisabledNeverNavigates(t *testing.T) {
 	// 1. External URL target.
-	parentDisabled := ui.NewSignal(false)
+	linkDisabled := ui.NewSignal(false)
 	hExt := testkit.New(t, func() {
-		ui.Column().Style(s.Padding(16)).Disabled(parentDisabled).Children(func() {
-			link.Link("External docs", "https://example.com/docs", link.Options{External: true})
+		ui.Column().Style(s.Padding(16)).Children(func() {
+			link.Link("External docs", "https://example.com/docs", link.Options{External: true}).Disabled(linkDisabled)
 		})
 	}, testkit.WithSize(320, 120))
 
 	extNode := hExt.MustAccessByRole(ui.RoleLink, "External docs")
 	extPt := ui.Point{X: extNode.Bounds.X + extNode.Bounds.W/2, Y: extNode.Bounds.Y + extNode.Bounds.H/2}
 	hExt.Press(extPt, 0)
-	parentDisabled.Set(true)
+	linkDisabled.Set(true)
 	hExt.Release(extPt)
+	hExt.Frame()
 	if got := hExt.OpenedURLs(); len(got) != 0 {
-		t.Fatalf("external link navigated on release after ancestor disabled: %q", got)
+		t.Fatalf("external link navigated on release after disabled: %q", got)
 	}
-	parentDisabled.Set(false)
+	if a := hExt.MustAccessByRole(ui.RoleLink, "External docs"); !a.Disabled {
+		t.Fatalf("external link lost caller Disabled binding after mid-press disable+release: %+v", a)
+	}
+	hExt.MustClick("External docs")
+	if got := hExt.OpenedURLs(); len(got) != 0 {
+		t.Fatalf("disabled external link navigated on subsequent click: %q", got)
+	}
+	linkDisabled.Set(false)
 	hExt.Frame()
 	hExt.MustClick("External docs")
 	if got := hExt.OpenedURLs(); !slices.Equal(got, []string{"https://example.com/docs"}) {
@@ -323,8 +336,8 @@ func TestLinkQueuedReleaseAfterAncestorDisabledNeverNavigates(t *testing.T) {
 		router.View(func(r *ui.Route) {
 			switch r.Path() {
 			case "/start":
-				ui.Column().Style(s.Padding(16)).Disabled(routerDisabled).Children(func() {
-					link.Link("Open detail", "/detail", link.Options{Icon: icons.BookOpen()})
+				ui.Column().Style(s.Padding(16)).Children(func() {
+					link.Link("Open detail", "/detail", link.Options{Icon: icons.BookOpen}).Disabled(routerDisabled)
 				})
 			case "/detail":
 				ui.Text("Detail page")
@@ -337,8 +350,16 @@ func TestLinkQueuedReleaseAfterAncestorDisabledNeverNavigates(t *testing.T) {
 	hRouter.Press(rPt, 0)
 	routerDisabled.Set(true)
 	hRouter.Release(rPt)
+	hRouter.Frame()
 	if router.Path() != "/start" || hRouter.HasText("Detail page") {
-		t.Fatalf("router link navigated on release after ancestor disabled: path=%q", router.Path())
+		t.Fatalf("router link navigated on release after disabled: path=%q", router.Path())
+	}
+	if a := hRouter.MustAccessByRole(ui.RoleLink, "Open detail"); !a.Disabled {
+		t.Fatalf("router link lost caller Disabled binding after mid-press disable+release: %+v", a)
+	}
+	hRouter.MustClick("Open detail")
+	if router.Path() != "/start" || hRouter.HasText("Detail page") {
+		t.Fatalf("disabled router link navigated on subsequent click: path=%q", router.Path())
 	}
 	routerDisabled.Set(false)
 	hRouter.Frame()

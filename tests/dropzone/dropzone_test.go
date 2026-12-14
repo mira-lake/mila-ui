@@ -18,6 +18,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -126,14 +127,13 @@ func TestDropFilesThumbnailsAndLifecycleRelease(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(24), s.Width(s.Fill)).Children(func() {
 			dropzone.View(st, dropzone.Options{
-				Label:        "Add launch assets",
-				Accept:       ".pdf,image/*",
-				MaxFiles:     4,
-				MaxSize:      10 * 1024 * 1024,
-				ReduceMotion: true,
+				Label:    prop.Str("Add launch assets"),
+				Accept:   prop.Str(".pdf,image/*"),
+				MaxFiles: func() int { return 4 },
+				MaxSize:  func() int64 { return 10 * 1024 * 1024 },
 			})
 		})
-	}, testkit.WithSize(640, 480), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(640, 480), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -382,8 +382,8 @@ func TestExplicitIDCollisionAvoidanceWebPPixelCapAndDataOwnership(t *testing.T) 
 
 	// Render frame to ensure re-decoding the WebP bitmap after caller slice mutation succeeds cleanly.
 	tt := testkit.New(t, func() {
-		dropzone.View(st, dropzone.Options{MaxFiles: 8, ReduceMotion: true})
-	}, testkit.WithSize(480, 360))
+		dropzone.View(st, dropzone.Options{MaxFiles: func() int { return 8 }})
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
 	_ = tt.Image()
 }
 
@@ -399,13 +399,12 @@ func TestClipboardPasteFilesAndScreenshotsWithoutHijackingTextInput(t *testing.T
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16), s.Gap(12), s.Width(s.Fill)).Children(func() {
 			dropzone.View(st, dropzone.Options{
-				Label:        "Drop or paste assets",
-				MaxFiles:     5,
-				ReduceMotion: true,
+				Label:    prop.Str("Drop or paste assets"),
+				MaxFiles: func() int { return 5 },
 			})
 			ui.TextInput(textDraft).Label("Message body").Style(s.Width(s.Fill))
 		})
-	}, testkit.WithSize(640, 480))
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -484,13 +483,12 @@ func TestCompactFoldingAccessibilityAnnouncementsAndKeyboardFocus(t *testing.T) 
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16), s.Width(s.Fill)).Children(func() {
 			dropzone.View(st, dropzone.Options{
-				Label:         "Add receipts",
-				Accept:        "image/*,.pdf",
-				MaxFiles:      3,
-				MaxSize:       4096,
+				Label:         prop.Str("Add receipts"),
+				Accept:        prop.Str("image/*,.pdf"),
+				MaxFiles:      func() int { return 3 },
+				MaxSize:       func() int64 { return 4096 },
 				CompactAt:     2,
 				ListPlacement: dropzone.ListInside,
-				ReduceMotion:  true,
 				OnPickFiles: func(req dropzone.PickerRequest) {
 					pickedReq = req
 					if len(pickQueue) > 0 {
@@ -505,7 +503,7 @@ func TestCompactFoldingAccessibilityAnnouncementsAndKeyboardFocus(t *testing.T) 
 				},
 			})
 		})
-	}, testkit.WithSize(640, 560), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(640, 560), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 	_ = tt.Announcements()
@@ -645,7 +643,7 @@ func TestNarrowContainersRTLMotionSettlementAndUnavailablePicker(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(8)).Children(func() {
 					dropzone.View(st, dropzone.Options{
-						Label: "Add launch assets",
+						Label: prop.Str("Add launch assets"),
 						OnUpload: func(item dropzone.Item, attempt dropzone.UploadAttempt) func() {
 							return nil
 						},
@@ -693,7 +691,7 @@ func TestNarrowContainersRTLMotionSettlementAndUnavailablePicker(t *testing.T) {
 	stNoPicker := dropzone.NewState()
 	defer stNoPicker.Close()
 	tt := testkit.New(t, func() {
-		dropzone.View(stNoPicker, dropzone.Options{Label: "Choose files"})
+		dropzone.View(stNoPicker, dropzone.Options{Label: prop.Str("Choose files")})
 	}, testkit.WithSize(480, 320), testkit.WithMode(theme.AppearanceDark))
 	tt.SetLocale("en")
 	tt.Frame()
@@ -717,11 +715,11 @@ func TestDropzoneKeepsFallbackStateAcrossFrames(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Show(mounted, func() {
 			dropzone.View(nil, dropzone.Options{
-				Label: "Attachments", ReduceMotion: true,
+				Label:    prop.Str("Attachments"),
 				OnChange: func(items []dropzone.ItemSummary) { changes = append(changes, items) },
 			})
 		})
-	}, testkit.WithSize(640, 480))
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 	prompt, ok := tt.AccessByRole(ui.RoleButton, "Attachments")
@@ -750,10 +748,10 @@ func TestClosedDropzoneCannotOpenPickerOrAcceptDrop(t *testing.T) {
 	picks := 0
 	tt := testkit.New(t, func() {
 		dropzone.View(st, dropzone.Options{
-			Label: "Attachments", ReduceMotion: true,
+			Label:       prop.Str("Attachments"),
 			OnPickFiles: func(dropzone.PickerRequest) { picks++ },
 		})
-	}, testkit.WithSize(640, 480))
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	st.Close()
 	tt.Frame()
 	prompt, ok := tt.AccessByRole(ui.RoleButton, "Attachments")
@@ -818,10 +816,16 @@ func TestDropzoneStateReplacementAnnouncesNewSelection(t *testing.T) {
 	a, b := dropzone.NewState(), dropzone.NewState()
 	defer a.Close()
 	defer b.Close()
-	current := ui.NewSignal(a)
+	useB := ui.NewSignal(false)
 	tt := testkit.New(t, func() {
-		dropzone.View(nil, dropzone.Options{StateFunc: current.Get, ReduceMotion: true})
-	}, testkit.WithSize(640, 480))
+		ui.DynamicOn(useB.Get, func(swapped bool) {
+			st := a
+			if swapped {
+				st = b
+			}
+			dropzone.View(st, dropzone.Options{})
+		})
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 	a.AddCandidates([]dropzone.Candidate{{Name: "first.txt"}})
@@ -830,7 +834,7 @@ func TestDropzoneStateReplacementAnnouncesNewSelection(t *testing.T) {
 		t.Fatal("first State did not announce its selection")
 	}
 	b.AddCandidates([]dropzone.Candidate{{Name: "second.txt"}})
-	current.Set(b)
+	useB.Set(true)
 	tt.Frame()
 	if got := tt.Announcements(); len(got) != 1 {
 		t.Fatalf("new State's first announcement was suppressed: %v", got)
@@ -879,10 +883,10 @@ func TestPickerAcceptWildcardOverridesOtherRules(t *testing.T) {
 			var request dropzone.PickerRequest
 			tt := testkit.New(t, func() {
 				dropzone.View(st, dropzone.Options{
-					Label: "Attachments", Accept: accept, ReduceMotion: true,
+					Label: prop.Str("Attachments"), Accept: prop.Str(accept),
 					OnPickFiles: func(req dropzone.PickerRequest) { request = req },
 				})
-			}, testkit.WithSize(640, 480))
+			}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 			if err := tt.Click("Attachments"); err != nil {
 				t.Fatal(err)
 			}
@@ -907,7 +911,7 @@ func TestDropzoneStopsRefusalMotionWhenUnavailable(t *testing.T) {
 					Disabled(func() bool { return unavailable.Get() && cause == "disabled" }).
 					Hidden(func() bool { return unavailable.Get() && cause == "route" }).
 					Children(func() {
-						dropzone.View(state, dropzone.Options{Label: "Choose files"})
+						dropzone.View(state, dropzone.Options{Label: prop.Str("Choose files")})
 					})
 			}, testkit.WithSize(500, 400))
 			if err := tt.Click("Choose files"); err != nil {

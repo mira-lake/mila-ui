@@ -190,9 +190,9 @@ func (s *State) selectDetail(index int) documentDetail {
 			},
 			Settings: func() {
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-					checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: pickerText("selectDisabled")})
-					checkbox.Checkbox(d.Loading, checkbox.Options{LabelFunc: pickerText("selectLoading")})
-					checkbox.Checkbox(d.Failed, checkbox.Options{LabelFunc: pickerText("selectFailed")})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: pickerText("selectDisabled")})
+					checkbox.Checkbox(d.Loading, checkbox.Options{Label: pickerText("selectLoading")})
+					checkbox.Checkbox(d.Failed, checkbox.Options{Label: pickerText("selectFailed")})
 				})
 			},
 		}},

@@ -179,9 +179,9 @@ func (s *State) workingStateSections() documentDetail {
 							key: "Disconnected", exec: working.ExecutionWorking, disconnected: true, code: "Disconnected: true",
 						}, s.workingStateWide(width), true)
 					})
-					descriptions.Descriptions(descriptions.Options{Label: stateCopy(c.Locale(), "Connection"), Compact: true, LabelWidth: 116, Items: []descriptions.DescriptionItem{
-						{ID: "round", Label: stateCopy(c.Locale(), "Round"), Value: stateCopy(c.Locale(), "RoundMeaning"), Detail: stateCopy(c.Locale(), "RoundVisual")},
-					}})
+					descriptions.Descriptions([]descriptions.DescriptionItem{
+						{ID: "round", Label: func() string { return stateCopy(c.Locale(), "Round") }, Value: func() string { return stateCopy(c.Locale(), "RoundMeaning") }, Detail: func() string { return stateCopy(c.Locale(), "RoundVisual") }},
+					}, descriptions.Options{Label: func() string { return stateCopy(c.Locale(), "Connection") }, Compact: true, LabelWidth: 116})
 				})
 			},
 			Settings: func() {

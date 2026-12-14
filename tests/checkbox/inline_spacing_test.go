@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -18,14 +19,13 @@ func TestCheckboxGroupInlineGapExceedsInternalGap(t *testing.T) {
 	cVal := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
-			checkbox.CheckboxGroup(checkbox.CheckboxGroupOptions{
-				Label:  "Notifications",
+			checkbox.CheckboxGroup([]checkbox.Item{
+				{ID: "mail", Label: prop.Str("Mail"), Checked: a},
+				{ID: "desktop", Label: prop.Str("Desktop"), Checked: b},
+				{ID: "editor", Label: prop.Str("Sound"), Checked: cVal},
+			}, checkbox.CheckboxGroupOptions{
+				Label:  prop.Str("Notifications"),
 				Inline: true,
-				Items: []checkbox.Item{
-					{ID: "mail", Label: "Mail", Checked: a},
-					{ID: "desktop", Label: "Desktop", Checked: b},
-					{ID: "editor", Label: "Sound", Checked: cVal},
-				},
 			})
 		})
 	}, testkit.WithSize(480, 160), testkit.WithMode(theme.AppearanceLight))
@@ -46,14 +46,13 @@ func TestCheckboxGroupAdversarialSiblingKeysDoNotCollide(t *testing.T) {
 	b := ui.NewSignal(false)
 	cVal := ui.NewSignal(false)
 	items := ui.NewSignalFunc([]checkbox.Item{
-		{ID: "bad\x00id", Label: "Bad", Checked: a},
-		{ID: hashLookalike, Label: "Lookalike", Checked: b},
-		{ID: "editor", Label: "Editor", Checked: cVal},
+		{ID: "bad\x00id", Label: prop.Str("Bad"), Checked: a},
+		{ID: hashLookalike, Label: prop.Str("Lookalike"), Checked: b},
+		{ID: "editor", Label: prop.Str("Editor"), Checked: cVal},
 	}, func(_, _ []checkbox.Item) bool { return false })
 	h := testkit.New(t, func() {
-		checkbox.CheckboxGroup(checkbox.CheckboxGroupOptions{
-			Label:     "Adversarial",
-			ItemsFunc: items.Get,
+		checkbox.CheckboxGroup(items, checkbox.CheckboxGroupOptions{
+			Label: prop.Str("Adversarial"),
 		})
 	}, testkit.WithSize(360, 220), testkit.WithMode(theme.AppearanceLight))
 	h.MustClick("Lookalike")

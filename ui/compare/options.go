@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/comparecore"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -47,60 +48,42 @@ const (
 	After
 )
 
-// PaneSource is a static or reactive source of a Wipe Pane.
-type PaneSource interface {
-	Pane | func() Pane | *ui.Signal[Pane] | *ui.Memo[Pane] | *ui.Async[Pane]
+// PaneValue is a static or reactive source of a Wipe Pane.
+type PaneValue interface {
+	Pane | func() Pane
 }
 
 // Options configures a horizontal Compare viewport. Its zero value enables
 // surface-wide dragging, flick-to-edge inertia, edge-peeking handles, square
-// corners, and standard keyboard stepping. Whenever a *Func field is non-nil,
-// it overrides its corresponding static field reactively.
+// corners, and standard keyboard stepping. Disabled state is controlled via
+// the returned element's .Disabled(...) method; reduced motion is read from
+// motion.Reduced.
 type Options struct {
-	// Label supplies the accessible name of the slider control. When empty, a
-	// localized default name is used.
-	Label string
-	// LabelFunc optionally supplies a reactive accessible name.
-	LabelFunc func() string
-	// BeforeLabel and AfterLabel optionally paint restrained corner badges on
-	// the leading and trailing top corners. Empty strings omit the badge.
-	// Badges dissolve automatically before the divider reaches them.
-	BeforeLabel     string
-	BeforeLabelFunc func() string
-	AfterLabel      string
-	AfterLabelFunc  func() string
+	// Label supplies the accessible name of the slider control. When nil or
+	// returning empty, a localized default name is used.
+	Label prop.Text
+	// BeforeLabel optionally paints a restrained corner badge on the leading
+	// top corner. Nil or empty omits the badge; badges dissolve automatically
+	// before the divider reaches them.
+	BeforeLabel prop.Text
+	// AfterLabel optionally paints a restrained corner badge on the trailing
+	// top corner. Nil or empty omits the badge; badges dissolve automatically
+	// before the divider reaches them.
+	AfterLabel prop.Text
 	// Interaction chooses between SurfaceDrag (default) and HandleOnly.
-	Interaction     Interaction
-	InteractionFunc func() Interaction
+	Interaction Interaction
 	// Edge selects how the divider rests at 0 and 1 (default EdgePeek).
-	Edge     EdgeBehavior
-	EdgeFunc func() EdgeBehavior
+	Edge EdgeBehavior
 	// Radius sets the viewport's outer corner radius in DIPs. Zero or negative
 	// values render flush square corners suitable for full-bleed workbench panes.
-	Radius     float32
-	RadiusFunc func() float32
+	Radius float32
 	// Step overrides the single-arrow keyboard increment in normalized [0, 1]
 	// units. Zero, negative, >1, or non-finite values default to 0.05 (5%).
 	// Coarse steps (Shift+arrow, PageUp/PageDown) use min(1.0, max(fine*3, 0.15)).
-	Step     float64
-	StepFunc func() float64
+	Step float64
 	// DisableFlick disables release-velocity flick-to-edge inertia so every
 	// pointer drag stops exactly where released.
-	DisableFlick     bool
-	DisableFlickFunc func() bool
-	// Disabled suppresses pointer and keyboard interaction, cancels any
-	// uncommitted drag (restoring position to the drag origin if not externally
-	// overwritten), and settles active motion immediately.
-	Disabled     bool
-	DisabledFunc func() bool
-	// ReduceMotion suppresses spring glide and hover/press transitions for this
-	// instance, converging with the system ReduceMotion preference.
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-	// PositionFunc optionally supplies a reactive position signal override.
-	// Returning a different *ui.Signal[float64] retires any in-flight drag and
-	// jumps immediately to the new signal's value without gliding.
-	PositionFunc func() *ui.Signal[float64]
+	DisableFlick bool
 	// OnChange runs when user interaction changes position (or local fallback
 	// state when position is nil). For flicks, OnChange compares the target
 	// edge against position, while OnCommit compares the target edge against
@@ -113,20 +96,14 @@ type Options struct {
 
 // WipeOptions configures a programmatic Wipe curtain transition. Its zero value
 // renders flush square corners, animates with a zero-bounce spring, and honors
-// the system ReduceMotion preference.
+// the active reduced-motion policy.
 type WipeOptions struct {
 	// Radius sets the viewport's outer corner radius in DIPs. Zero renders flush
 	// square corners suitable for embedded workbench panes.
-	Radius     float32
-	RadiusFunc func() float32
+	Radius float32
 	// Duration overrides the sweep spring period. Zero or non-positive values
 	// default to theme.DurationRelease.
-	Duration     time.Duration
-	DurationFunc func() time.Duration
-	// ReduceMotion skips the animated sweep and switches immediately,
-	// converging with the system ReduceMotion preference.
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	Duration time.Duration
 }
 
 var (

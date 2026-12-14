@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -278,7 +279,7 @@ func (d *composerWorkingSettings) render(tray *composerTopTray) {
 				{ID: "minimal", Label: composerRailCopy(locale, "WorkingModeMinimal")},
 				{ID: "workbench", Label: composerRailCopy(locale, "WorkingModeWorkbench")},
 			}, segmented.Options{
-				Label: composerRailCopy(locale, "WorkingModeLabel"),
+				Label: prop.Str(composerRailCopy(locale, "WorkingModeLabel")),
 				Size:  button.Small,
 			}).Key("working-mode-seg")
 		})
@@ -298,7 +299,7 @@ func (d *composerWorkingSettings) render(tray *composerTopTray) {
 				DisabledFunc: inverted(show),
 			}).Key("activity")
 
-			checkbox.Checkbox(reduced, checkbox.Options{Label: workCopy(locale, "ReduceMotion")}).Key("reduce-motion")
+			checkbox.Checkbox(reduced, checkbox.Options{Label: prop.Str(workCopy(locale, "ReduceMotion"))}).Key("reduce-motion")
 		})
 		ui.Show(textDiffers(mode, "minimal"), func() {
 			metrics := d.snapshot(locale).Metrics

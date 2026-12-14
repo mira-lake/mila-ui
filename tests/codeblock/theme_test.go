@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -18,8 +19,6 @@ func TestCodeBlockPresetModesPreserveReadingAndScope(t *testing.T) {
 	for _, windowDark := range []bool{false, true} {
 		t.Run(fmt.Sprint(windowDark), func(t *testing.T) {
 			var st codeblock.State
-			styleSig := ui.NewSignal(codeblock.CodeStyleAuto)
-			modeSig := ui.NewSignal(codeblock.CodeColorAuto)
 			source := strings.Repeat("// original source\r\n", 300)
 			mode := themeui.AppearanceLight
 			if windowDark {
@@ -29,14 +28,12 @@ func TestCodeBlockPresetModesPreserveReadingAndScope(t *testing.T) {
 			tt := testkit.New(t, func() {
 				outerBefore := ui.Untrack(ui.Current().Theme)
 				codeblock.CodeBlock(&st, source, codeblock.Options{
-					Title:         "sample.go",
-					Language:      "go",
-					Height:        180,
-					Controls:      true,
-					Copy:          true,
-					Collapsible:   true,
-					StyleFunc:     styleSig.Get,
-					ColorModeFunc: modeSig.Get,
+					Title:       prop.Str("sample.go"),
+					Language:    prop.Str("go"),
+					Height:      180,
+					Controls:    true,
+					Copy:        true,
+					Collapsible: true,
 				})
 				outerAfter := ui.Untrack(ui.Current().Theme)
 				if outerAfter != outerBefore {
@@ -52,8 +49,8 @@ func TestCodeBlockPresetModesPreserveReadingAndScope(t *testing.T) {
 			selected, buffer := st.SelectedSource(), st.Editor().Buffer
 			for _, style := range codeblock.CodeStyles() {
 				for _, colorMode := range []codeblock.CodeColorMode{codeblock.CodeColorAuto, codeblock.CodeColorLight, codeblock.CodeColorDark} {
-					styleSig.Set(style)
-					modeSig.Set(colorMode)
+					st.SetStyle(style)
+					st.SetColorMode(colorMode)
 					tt.Frame()
 					wantDark := windowDark
 					if colorMode == codeblock.CodeColorLight {
@@ -88,8 +85,8 @@ func TestCodeBlockPresetModesPreserveReadingAndScope(t *testing.T) {
 			if err := tt.Click("收起代码"); err != nil {
 				t.Fatal(err)
 			}
-			styleSig.Set(codeblock.CodeStyleCatppuccin)
-			modeSig.Set(codeblock.CodeColorDark)
+			st.SetStyle(codeblock.CodeStyleCatppuccin)
+			st.SetColorMode(codeblock.CodeColorDark)
 			tt.Frame()
 			if err := tt.Click("复制原文"); err != nil {
 				t.Fatal(err)
@@ -251,10 +248,12 @@ func TestCodeFaceKeepsHighContrastInLocalPresets(t *testing.T) {
 func TestCodeBlockNativeCustomThemeScopesChrome(t *testing.T) {
 	var st codeblock.State
 	custom := codeblock.CodeThemeFor(themeui.Theme(true), codeblock.CodeStyleCatppuccin)
-	customSig := ui.NewSignalFunc(custom, nil)
+	customRev := ui.NewSignal(0)
 	tt := testkit.New(t, func() {
-		codeblock.CodeBlock(&st, "let value = 42;", codeblock.Options{
-			Title: "custom.ts", Language: "typescript", ThemeFunc: customSig.Get, Controls: true,
+		ui.DynamicOn(customRev.Get, func(_ int) {
+			codeblock.CodeBlock(&st, "let value = 42;", codeblock.Options{
+				Title: prop.Str("custom.ts"), Language: prop.Str("typescript"), Theme: custom, Controls: true,
+			})
 		})
 	}, testkit.WithSize(420, 300), testkit.WithMode(themeui.AppearanceLight))
 	if !st.ResolvedTheme().Dark || st.ResolvedTheme().Background != custom.Background || st.ResolvedTheme().Text != custom.Text || st.Editor().Theme != custom {
@@ -270,7 +269,7 @@ func TestCodeBlockNativeCustomThemeScopesChrome(t *testing.T) {
 	saveCodeBlockRender(t, tt.Tester, "custom-dark-on-light-find")
 	tt.Key(0, ui.KeyEscape)
 	custom.Text = s.Hex("#eeeeee")
-	customSig.Notify()
+	customRev.Set(1)
 	tt.Frame()
 	if st.ResolvedTheme().Text != custom.Text {
 		t.Fatal("in-place native theme update did not reach chrome")
@@ -310,7 +309,7 @@ func TestCodeBlockThemesNativeRenders(t *testing.T) {
 							}
 							tt := testkit.New(t, func() {
 								codeblock.CodeBlock(&st, source, codeblock.Options{
-									Title: "sample." + language, Language: language, Style: style, ColorMode: colorMode,
+									Title: prop.Str("sample." + language), Language: prop.Str(language), Style: style, ColorMode: colorMode,
 									Copy: true, Controls: true, Collapsible: true, Height: 240,
 									Highlights: []codeblock.CodeLineRange{{First: 4, Last: 5}},
 								})
@@ -424,16 +423,18 @@ func TestCodeBlockSwitchCustomThemeScopesActions(t *testing.T) {
 	var focus s.Color
 	tt := testkit.New(t, func() {
 		ui.Current().SetTheme(parent)
-		codeblock.CodeBlock(&block, "source", codeblock.Options{
-			ThemeFunc: customSig.Get,
-			Actions: func() {
-				toks := themeui.TokensOf()
-				ui.Watch(func() s.Color {
-					return toks.Get().Native.Focus
-				}, func(v, _ s.Color) {
-					focus = v
-				})
-			},
+		ui.DynamicOn(customSig.Get, func(custom *editor.Theme) {
+			codeblock.CodeBlock(&block, "source", codeblock.Options{
+				Theme: custom,
+				Actions: func() {
+					toks := themeui.TokensOf()
+					ui.Watch(func() s.Color {
+						return toks.Get().Native.Focus
+					}, func(v, _ s.Color) {
+						focus = v
+					})
+				},
+			})
 		})
 	}, testkit.WithSize(420, 350), testkit.WithoutTheme())
 	tokenOnly := &editor.Theme{}

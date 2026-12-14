@@ -70,10 +70,10 @@ func (s *State) holdButtonDetail(id string) documentDetail {
 			Settings: func() {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
-					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: holdCopy(c.Locale(), "Disabled")})
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: holdCopy(c.Locale(), "Reduced")})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return holdCopy(c.Locale(), "Disabled") }})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: func() string { return holdCopy(c.Locale(), "Reduced") }})
 					if index == 2 {
-						checkbox.Checkbox(d.HoldLong, checkbox.Options{Label: holdCopy(c.Locale(), "Long")})
+						checkbox.Checkbox(d.HoldLong, checkbox.Options{Label: func() string { return holdCopy(c.Locale(), "Long") }})
 					}
 					button.Button(holdCopy(c.Locale(), "Reset"), button.Options{Style: button.Style{Size: button.Small}, Icon: icons.RotateCcw}).Disabled(inverted(d.Confirmed)).OnClick(setFlag(d.Confirmed, false))
 				})

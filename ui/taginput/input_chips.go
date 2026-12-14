@@ -4,12 +4,17 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens], disabled, readOnly, editable, reduced ui.Reader[bool]) {
+var chipColorTransition = &ui.Transition{
+	Animation: ui.Animation{Duration: theme.DurationFast},
+	Colors:    true,
+}
+
+func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens], readOnly, editable, reduced ui.Reader[bool]) {
 	c := ui.Current()
 	chips := tagKeys(edits.values)
 	ui.For[string, string](func() []string { return chips.Get().keys }, func(k string) string { return k }, func(k string) {
@@ -25,7 +30,7 @@ func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens
 		chip := ui.ButtonBase()
 		chip.
 			Label(chipName).
-			Disabled(func() bool { return disabled.Get() || readOnly.Get() }).
+			Disabled(func() bool { return readOnly.Get() }).
 			DimDisabled(false).
 			TooltipTruncated().
 			Style(
@@ -64,10 +69,7 @@ func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens
 						attrs = append(attrs, s.Cursor(s.CursorPointer))
 					}
 					if !reduced.Get() {
-						attrs = append(attrs, ui.Animate(&ui.Transition{
-							Animation: ui.Animation{Duration: theme.DurationFast},
-							Colors:    true,
-						}))
+						attrs = append(attrs, ui.Animate(chipColorTransition))
 					}
 					return s.Of(attrs...)
 				}),
@@ -77,14 +79,9 @@ func mountChips(kb *tagKeyboard, edits *tagEdits, tokens ui.Reader[*theme.Tokens
 		chip.Children(func() {
 			ui.Text(key.ID).
 				Style(
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(
-							s.Font(tok.Typography.UIFont),
-							s.FontSize(tok.Typography.Caption),
-							s.FontWeight(500),
-						)
-					}),
+					s.Font(func() string { return tokens.Get().Typography.UIFont }),
+					paintutil.CaptionSize(tokens),
+					s.FontWeight(500),
 					s.MaxLines(1),
 					s.MinWidth(0),
 					s.Shrink(1),
@@ -123,7 +120,52 @@ func (kb *tagKeyboard) bindChip(key tagKey, chip ui.Element, edits *tagEdits, ho
 		ime.endChip(id)
 	})
 
-	guard := mount.GuardPress(chip, nil, nil, func() bool { return !edits.canEdit() })
+	var (
+		pressActive   bool
+		pressFocused  bool
+		suppressClick bool
+		suppressSeq   uint64
+	)
+	ui.Watch(chip.Focused, func(in, was bool) {
+		if was && !in && pressActive {
+			pressActive = false
+			suppressClick = true
+		}
+	})
+	chip.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button == 0 && edits.canEdit() {
+				pressActive = true
+				pressFocused = ui.Untrack(chip.Focused)
+				suppressClick = false
+			} else {
+				pressActive = false
+				suppressClick = true
+			}
+		case ui.PointerRelease:
+			if ev.Button != 0 {
+				pressActive = false
+				suppressClick = true
+				return
+			}
+			ok := pressActive && !suppressClick && edits.canEdit() && (!pressFocused || ui.Untrack(chip.Focused))
+			pressActive = false
+			if !ok {
+				suppressClick = true
+				suppressSeq++
+				seq := suppressSeq
+				c.Post(func() {
+					if suppressSeq == seq {
+						suppressClick = false
+					}
+				})
+			}
+		case ui.PointerCancel:
+			pressActive = false
+			suppressClick = false
+		}
+	})
 	chip.OnHover(hovered.Set).OnPress(pressed.Set)
 	chip.OnFocus(func(focused bool) {
 		if !focused {
@@ -139,7 +181,9 @@ func (kb *tagKeyboard) bindChip(key tagKey, chip ui.Element, edits *tagEdits, ho
 		edits.remove(key)
 	}
 	chip.OnClick(func() {
-		if guard.AllowClick() {
+		blocked := suppressClick
+		suppressClick = false
+		if !blocked && chip.Valid() && edits.canEdit() {
 			remove()
 		}
 	})

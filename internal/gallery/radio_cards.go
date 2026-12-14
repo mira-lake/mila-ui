@@ -145,14 +145,16 @@ func (s *State) renderRadioCards(index int, d *radioCardDemo, adopt bool) {
 
 func renderRadioChoices(index int, d *radioCardDemo) {
 	c := ui.Current()
-	o := radiocard.Options{LabelFunc: browserLabel("radioCardGroupLabel"), DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get}
+	o := radiocard.Options{Label: browserLabel("radioCardGroupLabel")}
 	if index == 3 {
 		o.Layout = radiocard.List
 	}
 	if index == 4 {
 		o.Preview = radioLayoutPreview
 	}
-	radiocard.RadioCards(d.Selected, func() []radiocard.Option { return radioOptions(index, d, c.Locale()) }, o)
+	galleryWithReduced(d.Reduced, func() {
+		radiocard.RadioCards(d.Selected, func() []radiocard.Option { return radioOptions(index, d, c.Locale()) }, o).Disabled(d.Disabled)
+	}, style.Width(style.Fill))
 }
 
 func radioCardCode(index int, d *radioCardDemo, locale string) string {
@@ -181,10 +183,16 @@ appearance.ThemePicker(&model.Picker, host.Options, appearance.ThemePickerOption
 			}
 			b.WriteString("},\n")
 		}
-		b.WriteString("}\nradiocard.RadioCards(model.Selected, options, radiocard.Options{\n")
-		fmt.Fprintf(&b, "    Label: %q, Disabled: %t, ReduceMotion: %t,\n", radioCopy(locale, "GroupLabel"), d.Disabled.Get(), d.Reduced.Get())
+		b.WriteString("}\n")
+		indent := ""
+		if d.Reduced.Get() {
+			b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
+			indent = "    "
+		}
+		fmt.Fprintf(&b, "%sradiocard.RadioCards(model.Selected, options, radiocard.Options{\n", indent)
+		fmt.Fprintf(&b, "%s    Label: prop.Str(%q),\n", indent, radioCopy(locale, "GroupLabel"))
 		if index == 3 {
-			b.WriteString("    Layout: radiocard.List,\n")
+			fmt.Fprintf(&b, "%s    Layout: radiocard.List,\n", indent)
 		}
 		if index == 4 {
 			b.WriteString(`    Preview: func(id string) {
@@ -207,7 +215,13 @@ appearance.ThemePicker(&model.Picker, host.Options, appearance.ThemePickerOption
     },
 `)
 		}
-		b.WriteString("})")
+		fmt.Fprintf(&b, "%s})", indent)
+		if d.Disabled.Get() {
+			b.WriteString(".Disabled(true)")
+		}
+		if d.Reduced.Get() {
+			b.WriteString("\n})")
+		}
 		return b.String()
 	})
 }
@@ -230,10 +244,10 @@ func (s *State) radioCardSections(index int) documentDetail {
 			},
 			Settings: func() {
 				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-					checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: browserLabel("radioCardDisable")})
-					checkbox.Checkbox(d.Reduced, checkbox.Options{LabelFunc: browserLabel("radioCardReduced")})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: browserLabel("radioCardDisable")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: browserLabel("radioCardReduced")})
 					if index != 6 {
-						checkbox.Checkbox(d.Reversed, checkbox.Options{LabelFunc: browserLabel("radioCardReverse")})
+						checkbox.Checkbox(d.Reversed, checkbox.Options{Label: browserLabel("radioCardReverse")})
 					}
 				})
 			},

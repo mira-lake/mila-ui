@@ -52,7 +52,9 @@ func stoppedToolOutcome(status string) (string, func() *ui.SVG) {
 
 func toolCallPlanMark(completed, total int) func() {
 	return func() {
-		progressring.Ring(progressring.Options{Total: total, Completed: completed, Size: 16, Color: s.Palette.TextMuted, ReduceMotion: true})
+		galleryReduced(true, func() {
+			progressring.Ring(total, completed, progressring.Options{Size: 16, Color: func() s.Color { return s.Palette.TextMuted }})
+		})
 	}
 }
 

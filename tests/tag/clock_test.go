@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
 )
 
@@ -15,7 +16,7 @@ func TestPaintBeforeUnixEpoch(t *testing.T) {
 	makeView := func() func() {
 		return func() {
 			on := ui.NewSignal(true)
-			o := tag.Options{Icon: icons.ArrowRight(), Spin: true}
+			o := tag.Options{Icon: icons.ArrowRight, Spin: prop.True}
 			tag.Tag("Working", o)
 			tag.CheckableTag(on, "Active", o)
 		}

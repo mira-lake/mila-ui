@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
@@ -18,18 +19,19 @@ type clusterControl struct {
 	items         *ui.Memo[*preparedItems]
 	closeBtn      ui.Element
 	buttons       map[string]ui.Element
-	hoverOpen     func() bool
+	hoverOpen     bool
 	openedByHover *ui.Signal[bool]
 	onSelect      func(string)
 }
 
 func (ctrl *clusterControl) triggerDisabled() bool {
 	a := &ctrl.anchor
-	return !ctrl.alive || a.ownUnavailable.Peek() || !a.trigger.Valid() || a.probe.IsDisabledSync()
+	return !ctrl.alive || !a.trigger.Valid() || a.hidden.Peek() || paintutil.DisabledNow(a.trigger, a.disProbe)
 }
 
 func (ctrl *clusterControl) paintDisabled() bool {
-	return ctrl.anchor.ownUnavailable.Peek() || ctrl.anchor.probe.Peek()
+	a := &ctrl.anchor
+	return a.hidden.Peek() || a.disabled.Peek() || paintutil.DisabledNow(a.trigger, a.disProbe)
 }
 
 func (ctrl *clusterControl) setHoverOwner(on bool) {
@@ -43,7 +45,7 @@ func (ctrl *clusterControl) resetHover() {
 }
 
 func (ctrl *clusterControl) hoverEnabledNow() bool {
-	if !ctrl.hoverOpen() || ctrl.triggerDisabled() {
+	if !ctrl.hoverOpen || ctrl.triggerDisabled() {
 		return false
 	}
 	host := ctrl.anchor.host
@@ -230,8 +232,10 @@ func (ctrl *clusterControl) focusedButton() ui.Element {
 	return ui.Element{}
 }
 
-// Probe inside the host without scrolling. Restore the focused menu button
-// before flushing any changes made by focus handlers.
+// Probe inside trigger without scrolling. Restore the focused menu button
+// before flushing any changes made by focus handlers. Because focusProbe is a
+// child of trigger, both direct trigger.Disabled and ancestor Disabled reject
+// focus synchronously without blurring an unrelated focused control.
 func (ctrl *clusterControl) probeFocus(keepOpen bool, target ui.Element) bool {
 	a := &ctrl.anchor
 	restore := ctrl.focusedButton()

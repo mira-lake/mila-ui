@@ -131,7 +131,7 @@ func NewInputHub() *InputHub {
 func (h *InputHub) Wrap(build func()) ui.Element {
 	box := ui.Box().PassThrough(true)
 	if h != nil {
-		box.ObserveInput(h.Dispatch)
+		box.ObserveInput(func(ev ui.InputEvent) { h.Dispatch(ev) })
 	}
 	if build != nil {
 		box.Children(build)
@@ -255,7 +255,7 @@ func NewHoverHub() *HoverHub {
 func (h *HoverHub) Wrap(build func()) ui.Element {
 	box := ui.Box()
 	if h != nil {
-		box.OnHover(h.Dispatch)
+		box.OnHover(func(in bool) { h.Dispatch(in) })
 	}
 	if build != nil {
 		box.Children(build)
@@ -388,7 +388,7 @@ func registerScopeKey(c *ui.Context, scope ui.Element, fn func(ui.KeyEvent) bool
 		// Install ONE forwarding handler on scope (SDK OnKey chains via
 		// beforeKey, so native scope.OnKey handlers stay intact in both orders).
 		// Keep hub strongly reachable only through scope's own OnKey slot.
-		scope.OnKey(hub.dispatch)
+		scope.OnKey(func(k ui.KeyEvent) bool { return hub.dispatch(k) })
 	}
 
 	var once sync.Once

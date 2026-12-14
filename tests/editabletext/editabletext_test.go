@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/editabletext"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -41,25 +42,25 @@ func setup(t *testing.T) (*fixture, *testkit.Harness) {
 			labels := [2]string{"First", "Second"}
 			for i := range 2 {
 				idx := i
-				editabletext.Text(&f.state[idx], editabletext.Source{}, editabletext.Options{
-					Label:         labels[idx],
-					SourceFunc:    f.source[idx].Get,
-					MultilineFunc: f.multiline.Get,
-					ReadOnlyFunc:  f.readonly.Get,
-					DisabledFunc:  f.disabled.Get,
-					OnConfirm: func(q editabletext.Change) error {
-						if f.reject || strings.TrimSpace(q.Value) == "" {
-							return errors.New("Enter a name")
-						}
-						f.changes = append(f.changes, q)
-						if f.adopt {
-							cur := f.source[idx].Peek()
-							cur.Value = q.Value
-							cur.Revision++
-							f.source[idx].Set(cur)
-						}
-						return nil // Deliberately do not adopt unless f.adopt: the host owns the displayed value.
-					},
+				ui.DynamicOn(f.multiline.Get, func(multi bool) {
+					editabletext.Text(&f.state[idx], f.source[idx].Get, editabletext.Options{
+						Label:     prop.Str(labels[idx]),
+						Multiline: multi,
+						ReadOnly:  f.readonly.Get,
+						OnConfirm: func(q editabletext.Change) error {
+							if f.reject || strings.TrimSpace(q.Value) == "" {
+								return errors.New("Enter a name")
+							}
+							f.changes = append(f.changes, q)
+							if f.adopt {
+								cur := f.source[idx].Peek()
+								cur.Value = q.Value
+								cur.Revision++
+								f.source[idx].Set(cur)
+							}
+							return nil // Deliberately do not adopt unless f.adopt: the host owns the displayed value.
+						},
+					}).Disabled(f.disabled)
 				})
 			}
 			ui.Button("Outside")
@@ -306,7 +307,7 @@ func TestReadOnlyCopiesAndMissingHandlerCannotActivate(t *testing.T) {
 	var state editabletext.State
 	source := editabletext.Source{ID: "project/title", Value: "Copy this title"}
 	h := testkit.New(t, func() {
-		editabletext.Text(&state, source, editabletext.Options{Label: "Title"})
+		editabletext.Text(&state, source, editabletext.Options{Label: prop.Str("Title")})
 	}, testkit.WithSize(300, 120))
 	h.MustClick("Title")
 	h.Key(ui.Cmd, ui.KeyA)
@@ -383,7 +384,7 @@ func TestDescriptionReadingReturnsToBeginningAfterConfirmation(t *testing.T) {
 func TestEmptyReaderDoesNotCopyPlaceholderAsValue(t *testing.T) {
 	var state editabletext.State
 	h := testkit.New(t, func() {
-		editabletext.Text(&state, editabletext.Source{ID: "project/title"}, editabletext.Options{Label: "Title", Placeholder: "Add text"})
+		editabletext.Text(&state, editabletext.Source{ID: "project/title"}, editabletext.Options{Label: prop.Str("Title"), Placeholder: prop.Str("Add text")})
 	}, testkit.WithSize(300, 120))
 	h.SetClipboard("existing clipboard")
 	h.MustClick("Title")
@@ -427,7 +428,7 @@ func TestEditingSurfaceUsesSemanticFocusAndLiveThemeSwitch(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300), s.Padding(12)).Children(func() {
 			editabletext.Text(&state, editabletext.Source{ID: "title", Value: "Project"}, editabletext.Options{
-				Label:     "Title",
+				Label:     prop.Str("Title"),
 				OnConfirm: func(editabletext.Change) error { return nil },
 			})
 		})
@@ -459,15 +460,14 @@ func TestStaticClosuresRTLAndNonClobberingRoot(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(320), s.Padding(12)).Direction(ui.RightToLeft).Children(func() {
 			editabletext.Text(&state, editabletext.Source{ID: "rtl/title", Value: "Project"}, editabletext.Options{
-				LabelFunc:       func() string { return "Title" },
-				PlaceholderFunc: func() string { return "Placeholder" },
-				FontSizeFunc:    func() float32 { return 14 },
-				FontWeightFunc:  func() s.Weight { return s.Medium },
-				MultilineFunc:   func() bool { return false },
-				MaxLinesFunc:    func() int { return 3 },
-				ReadOnlyFunc:    func() bool { return false },
-				DisabledFunc:    func() bool { return false },
-				OnConfirm:       func(editabletext.Change) error { return nil },
+				Label:       prop.Str("Title"),
+				Placeholder: prop.Str("Placeholder"),
+				FontSize:    14,
+				FontWeight:  s.Medium,
+				Multiline:   false,
+				MaxLines:    3,
+				ReadOnly:    prop.False,
+				OnConfirm:   func(editabletext.Change) error { return nil },
 			}).Disabled(callerDisabled).Draw(func(*ui.Painter, ui.Rect) {
 				callerDraws++
 			})
@@ -492,5 +492,49 @@ func TestStaticClosuresRTLAndNonClobberingRoot(t *testing.T) {
 	h.SettleFrames(2)
 	if state.Editing() {
 		t.Fatal("caller-owned Disabled on root did not retire active draft")
+	}
+}
+
+func TestEditableTextDisabledContract(t *testing.T) {
+	var opens int
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			var state editabletext.State
+			return editabletext.Text(&state, editabletext.Source{ID: "item/1", Revision: 1, Value: "Alpha"}, editabletext.Options{
+				Label: prop.Str("Contract title"),
+				OnConfirm: func(editabletext.Change) error {
+					opens++
+					return nil
+				},
+			})
+		},
+		Trigger: func(h *testkit.Harness) {
+			info, ok := h.AccessNamed("Contract title")
+			if !ok {
+				return
+			}
+			h.ClickAt(testkit.AccessCenter(info))
+			h.Type("Beta")
+			h.Key(0, ui.KeyEnter)
+		},
+		Fires: func() int { return opens },
+	})
+}
+
+func TestEditableTextNativeUndoSyncsDraftAndClearsError(t *testing.T) {
+	f, h := setup(t)
+	h.MustClick("First")
+	h.Type("Changed")
+	if f.state[0].Draft() != "Changed" {
+		t.Fatalf("draft after typing = %q, want Changed", f.state[0].Draft())
+	}
+	f.reject = true
+	h.Key(0, ui.KeyEnter)
+	if f.state[0].Error() == "" {
+		t.Fatal("expected rejection error")
+	}
+	h.Key(ui.Cmd, ui.KeyZ)
+	if f.state[0].Draft() != "First title" || f.state[0].Error() != "" {
+		t.Fatalf("native undo did not sync draft or clear error: draft=%q err=%q", f.state[0].Draft(), f.state[0].Error())
 	}
 }

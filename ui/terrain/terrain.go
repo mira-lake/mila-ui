@@ -319,16 +319,23 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 					o.LeadingControls()
 				}
 				ui.Box().Style(mygostyle.Grow(1))
-				segmented.Segmented(mode, []segmented.SegmentOption{
-					{ID: "perspective", Label: i18n.Text("terrainPerspective", nil)}, {ID: "top", Label: i18n.Text("terrainTop", nil)},
-				}, segmented.Options{Label: i18n.Text("terrainView", nil), Size: button.Small, DisabledFunc: unavailable, ReduceMotionFunc: reduced.Get, OnChange: func(id string) {
-					if unavailable() {
-						return
-					}
-					s.TopView = id == "top"
-					m.setView(s.TopView, narrow())
-					m.refresh()
-				}})
+				viewCtx := ui.Current()
+				theme.WithReducedMotion(reduced, func() {
+					segmented.Segmented(mode, func() []segmented.SegmentOption {
+						loc := i18n.ResolveLocaleIn(viewCtx)
+						return []segmented.SegmentOption{
+							{ID: "perspective", Label: i18n.TextFor(loc, "terrainPerspective", nil)},
+							{ID: "top", Label: i18n.TextFor(loc, "terrainTop", nil)},
+						}
+					}, segmented.Options{Label: i18n.Live(viewCtx, "terrainView"), Size: button.Small, OnChange: func(id string) {
+						if unavailable() {
+							return
+						}
+						s.TopView = id == "top"
+						m.setView(s.TopView, narrow())
+						m.refresh()
+					}}).Disabled(unavailable)
+				})
 			})
 			ui.Dynamic(func() {
 				tok := tokens.Get()

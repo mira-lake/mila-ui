@@ -3,7 +3,7 @@ package actioncluster
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/clustercore"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -177,46 +177,38 @@ type Item struct {
 
 // Options configures a floating action cluster rendered by Cluster.
 // Its zero value is safe: LayoutAuto, SizeMedium, click/keyboard toggle, and
-// localized fallback accessible labels. Reactive *Func fields override their
-// corresponding static fields when non-nil.
+// localized fallback accessible labels. Disable a cluster by chaining Disabled
+// on the returned trigger element or an ancestor, and configure reduced motion
+// via theme.WithReducedMotion or motion.Adopt.
 type Options struct {
 	// Label sets the trigger accessible name and tooltip while collapsed.
-	// When empty or whitespace-only, Cluster resolves a localized default:
+	// When nil, empty, or whitespace-only, Cluster resolves a localized default:
 	// Chinese ("zh*") locales use the Chinese catalog, other locales prefer any
 	// host-registered mila.* override matching c.Locale(), and unmatched locales
 	// fall back to English.
-	Label string
-	// LabelFunc reactively overrides Label when non-nil.
-	LabelFunc func() string
+	Label prop.Text
 	// CloseLabel sets the trigger accessible name and tooltip while expanded.
-	// When empty or whitespace-only, it uses the same localized fallback rules as
-	// Label.
-	CloseLabel string
-	// CloseLabelFunc reactively overrides CloseLabel when non-nil.
-	CloseLabelFunc func() string
+	// When nil, empty, or whitespace-only, it uses the same localized fallback
+	// rules as Label.
+	CloseLabel prop.Text
 	// Icon optionally replaces the default vector "+" trigger glyph while
-	// collapsed. When both Icon and CloseIcon are nil, the built-in "+" smoothly
-	// rotates 45 degrees into "x". When only one of Icon or CloseIcon is set, the
-	// omitted side uses the built-in "+" or "x" and cross-fades with rotation.
-	Icon *ui.SVG
+	// collapsed. When both Icon and CloseIcon are nil (or return nil), the
+	// built-in "+" smoothly rotates 45 degrees into "x". When only one returns
+	// non-nil, the omitted side uses the built-in "+" or "x" and cross-fades
+	// with rotation.
+	Icon func() *ui.SVG
 	// CloseIcon optionally replaces the default vector "x" glyph while expanded.
 	// See Icon for single-sided override behavior.
-	CloseIcon *ui.SVG
+	CloseIcon func() *ui.SVG
 	// Layout selects the expansion geometry (defaults to LayoutAuto).
 	Layout Layout
-	// LayoutFunc reactively overrides Layout when non-nil.
-	LayoutFunc func() Layout
 	// Size selects the circle diameter ladder (defaults to SizeMedium).
 	Size Size
-	// SizeFunc reactively overrides Size when non-nil.
-	SizeFunc func() Size
 	// Orbit optionally overrides the radial separation for fan and corner layouts
 	// (including LayoutAuto when it picks a fan or corner) in DIPs. Non-positive
 	// or non-finite values derive spacing from Size, and small values expand to
 	// avoid overlapping circles. Straight-line layouts (LayoutLine*) ignore Orbit.
 	Orbit float32
-	// OrbitFunc reactively overrides Orbit when non-nil.
-	OrbitFunc func() float32
 	// HoverOpen optionally opens the cluster by setting open.Set(true) after a
 	// brief pointer dwell over the trigger (when hover input is available) and
 	// retracts (open.Set(false)) after a short grace period once the pointer
@@ -224,64 +216,6 @@ type Options struct {
 	// ownership of open until dismissed, and clicking closed suppresses immediate
 	// hover re-opening until the pointer leaves the trigger.
 	HoverOpen bool
-	// HoverOpenFunc reactively overrides HoverOpen when non-nil.
-	HoverOpenFunc func() bool
-	// Disabled makes the trigger unavailable and closes any open expansion.
-	Disabled bool
-	// DisabledFunc reactively overrides Disabled when non-nil.
-	DisabledFunc func() bool
-	// ReduceMotion snaps transitions immediately in addition to system
-	// Preferences.ReduceMotion.
-	ReduceMotion bool
-	// ReduceMotionFunc reactively overrides ReduceMotion when non-nil.
-	ReduceMotionFunc func() bool
 	// OnSelect runs whenever an enabled item is activated, before Item.OnAction.
 	OnSelect func(id string)
-}
-
-func (o Options) label() string {
-	return readers.Resolve(o.Label, o.LabelFunc)
-}
-
-func (o Options) closeLabel() string {
-	if o.CloseLabelFunc != nil {
-		return o.CloseLabelFunc()
-	}
-	return o.CloseLabel
-}
-
-func (o Options) layout() Layout {
-	if o.LayoutFunc != nil {
-		return o.LayoutFunc()
-	}
-	return o.Layout
-}
-
-func (o Options) size() Size {
-	if o.SizeFunc != nil {
-		return o.SizeFunc()
-	}
-	return o.Size
-}
-
-func (o Options) orbit() float32 {
-	if o.OrbitFunc != nil {
-		return o.OrbitFunc()
-	}
-	return o.Orbit
-}
-
-func (o Options) hoverOpen() bool {
-	if o.HoverOpenFunc != nil {
-		return o.HoverOpenFunc()
-	}
-	return o.HoverOpen
-}
-
-func (o Options) disabled() bool {
-	return readers.Resolve(o.Disabled, o.DisabledFunc)
-}
-
-func (o Options) reduceMotion() bool {
-	return readers.Resolve(o.ReduceMotion, o.ReduceMotionFunc)
 }

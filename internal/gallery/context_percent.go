@@ -330,9 +330,9 @@ func (s *State) contextPercentSections() documentDetail {
 							d.lastFeedback.Set("")
 						})
 				})
-				checkbox.Checkbox(d.Unknown, checkbox.Options{Label: percentCopy(c.Locale(), "Unknown")})
-				checkbox.Checkbox(d.Categories, checkbox.Options{Label: percentCopy(c.Locale(), "Categories")})
-				checkbox.Checkbox(d.Fail, checkbox.Options{Label: windowCopy(c.Locale(), "FailNext")})
+				checkbox.Checkbox(d.Unknown, checkbox.Options{Label: func() string { return percentCopy(c.Locale(), "Unknown") }})
+				checkbox.Checkbox(d.Categories, checkbox.Options{Label: func() string { return percentCopy(c.Locale(), "Categories") }})
+				checkbox.Checkbox(d.Fail, checkbox.Options{Label: func() string { return windowCopy(c.Locale(), "FailNext") }})
 				ui.Text(percentCopy(c.Locale(), "Bands")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 			},
 			Feedback: func() {

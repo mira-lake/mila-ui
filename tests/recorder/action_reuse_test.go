@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 )
 
@@ -15,14 +16,19 @@ func TestRecorderSecondaryPressCancelsAction(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 			recorder.Recorder(recorder.Options{
-				Phase: recorder.Recording, CancelLabel: "Discard", ConfirmLabel: "Finish",
-				OnCancel: action, OnConfirm: action, ReduceMotion: true,
+				Phase:        constPhase(recorder.Recording),
+				CancelLabel:  prop.Str("Discard"),
+				ConfirmLabel: prop.Str("Finish"),
+				OnCancel:     action,
+				OnConfirm:    action,
 			})
 			recorder.Recorder(recorder.Options{
-				Expansion: recorder.InPlace, StartLabel: "Record", OnStart: action, ReduceMotion: true,
+				Expansion:  recorder.InPlace,
+				StartLabel: prop.Str("Record"),
+				OnStart:    action,
 			})
 		})
-	}, testkit.WithSize(400, 140))
+	}, testkit.WithSize(400, 140), testkit.WithReduceMotion(true))
 	center := func(name string) ui.Point {
 		r := h.MustAccessByRole(ui.RoleButton, name).Bounds
 		return pt(r.X+r.W/2, r.Y+r.H/2)

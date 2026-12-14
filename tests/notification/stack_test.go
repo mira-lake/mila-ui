@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/notification"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -25,7 +26,7 @@ func TestCollapsibleStackFoldExpandGapAndDismiss(t *testing.T) {
 			var state notification.State
 			closes := 0
 			h := testkit.New(t, func() {
-				notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
+				notification.NotificationViewport(&state, notification.NotificationViewportOptions{
 					Stack:     notification.NotificationStackCollapsible,
 					Placement: placement,
 				})
@@ -38,7 +39,7 @@ func TestCollapsibleStackFoldExpandGapAndDismiss(t *testing.T) {
 				{"n3", "Storage at 92%", "Exports pause once workspace storage reaches the limit.", ""},
 				{"n4", "Payment declined", "Card ending 4242 needs verification.", "Retry"},
 			} {
-				state.Show(notification.Options{
+				state.Show(notification.Notice{
 					ID:          item.id,
 					Title:       item.title,
 					Description: item.body,
@@ -138,12 +139,12 @@ func TestExpandedStackLastCardExitsAndReopens(t *testing.T) {
 	var state notification.State
 	closes := 0
 	h := testkit.New(t, func() {
-		notification.NotificationViewport(&state)
+		notification.NotificationViewport(&state, notification.NotificationViewportOptions{})
 	}, testkit.WithSize(640, 480), testkit.WithMode(theme.AppearanceDark))
 
 	px, py := 600, 42
 	background := h.Image().RGBAAt(px, py)
-	state.Show(notification.Options{ID: "export", Title: title, Duration: -1, OnClose: func() { closes++ }})
+	state.Show(notification.Notice{ID: "export", Title: title, Duration: -1, OnClose: func() { closes++ }})
 	h.Frame()
 	h.AssertBudget("enter animation is pure paint", testkit.Budget{
 		Made:     testkit.Zero,
@@ -167,7 +168,7 @@ func TestExpandedStackLastCardExitsAndReopens(t *testing.T) {
 		t.Fatalf("last card should be inert while its exit still paints: closes=%d live=%t painted=%t", closes, h.HasText(title), h.Image().RGBAAt(px, py) != background)
 	}
 
-	state.Show(notification.Options{ID: "export", Title: title, Duration: -1, OnClose: func() { closes++ }})
+	state.Show(notification.Notice{ID: "export", Title: title, Duration: -1, OnClose: func() { closes++ }})
 	h.Frame()
 	h.Advance(300 * time.Millisecond)
 	if !h.HasText(title) || closes != 1 || h.FrameRequested() || h.Animating() {
@@ -181,7 +182,7 @@ func TestCollapsibleStackKeyboardFocusHandoffAndPause(t *testing.T) {
 	h := testkit.New(t, func() {
 		theme.WithReducedMotion(ui.NewSignal(true), func() {
 			button.Button("Trigger", button.Options{}).OnClick(func() {
-				state.Show(notification.Options{
+				state.Show(notification.Notice{
 					ID:             "back",
 					Title:          "Older notice",
 					Action:         "Review",
@@ -189,7 +190,7 @@ func TestCollapsibleStackKeyboardFocusHandoffAndPause(t *testing.T) {
 					NoPauseOnHover: true,
 					OnAction:       func() { actions++ },
 				})
-				state.Show(notification.Options{
+				state.Show(notification.Notice{
 					ID:             "front",
 					Title:          "Newest notice",
 					Action:         "Open",
@@ -199,7 +200,7 @@ func TestCollapsibleStackKeyboardFocusHandoffAndPause(t *testing.T) {
 				})
 			})
 		})
-		notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
+		notification.NotificationViewport(&state, notification.NotificationViewportOptions{
 			Stack:     notification.NotificationStackCollapsible,
 			Placement: notification.NotificationBottomEnd,
 		})
@@ -249,12 +250,12 @@ func TestCollapsibleStackSameIDUpdateCountdownAndIdleSettle(t *testing.T) {
 	var state notification.State
 	closes := 0
 	h := testkit.New(t, func() {
-		notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
+		notification.NotificationViewport(&state, notification.NotificationViewportOptions{
 			Stack:     notification.NotificationStackCollapsible,
 			Placement: notification.NotificationTopEnd,
 		})
 	}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceDark))
-	state.Show(notification.Options{
+	state.Show(notification.Notice{
 		ID:           "bg",
 		Title:        "Background sync",
 		Description:  "Paused on hover.",
@@ -262,7 +263,7 @@ func TestCollapsibleStackSameIDUpdateCountdownAndIdleSettle(t *testing.T) {
 		ShowProgress: true,
 		OnClose:      func() { closes++ },
 	})
-	state.Show(notification.Options{
+	state.Show(notification.Notice{
 		ID:          "job",
 		Title:       "Indexing release notes",
 		Description: "Preparing searchable archive across 14 packages.",
@@ -277,7 +278,7 @@ func TestCollapsibleStackSameIDUpdateCountdownAndIdleSettle(t *testing.T) {
 	h.Advance(400 * time.Millisecond)
 
 	// Same-ID update replaces copy, removes Action, starts 1s hover-independent timer, without calling OnClose.
-	state.Show(notification.Options{
+	state.Show(notification.Notice{
 		ID:             "job",
 		Title:          "Archive ready",
 		Description:    "All 14 packages indexed.",
@@ -322,13 +323,13 @@ func TestCollapsibleStackSmallViewportAndNativeToastCoexistence(t *testing.T) {
 	var ctx *ui.Context
 	h := testkit.New(t, func() {
 		ctx = ui.Current()
-		notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
+		notification.NotificationViewport(&state, notification.NotificationViewportOptions{
 			Stack:     notification.NotificationStackCollapsible,
 			Placement: notification.NotificationTopEnd,
 		})
 	}, testkit.WithSize(320, 180))
 	ctx.Toast("Saved locally")
-	state.Show(notification.Options{
+	state.Show(notification.Notice{
 		ID:          "long",
 		Title:       " Configuration snapshot exported",
 		Description: "Wrapped multi-line copy stays reachable inside compact windows without clipping the close control.",
@@ -358,12 +359,14 @@ func TestViewportMarginOffsetsAndFits(t *testing.T) {
 		marginSig := ui.NewSignal(notification.NotificationInsets{})
 		var viewport ui.Element
 		h := testkit.New(t, func() {
-			viewport = notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
-				Stack:      mode,
-				MarginFunc: marginSig.Get,
+			ui.DynamicOn(marginSig.Get, func(m notification.NotificationInsets) {
+				viewport = notification.NotificationViewport(&state, notification.NotificationViewportOptions{
+					Stack:  mode,
+					Margin: m,
+				})
 			})
 		}, testkit.WithSize(320, 240))
-		state.Show(notification.Options{Title: "Margin notice", Action: "Review", Duration: -1})
+		state.Show(notification.Notice{Title: "Margin notice", Action: "Review", Duration: -1})
 		h.Frame()
 		if !viewport.Valid() {
 			t.Fatalf("mode %v: expected valid viewport element", mode)
@@ -386,19 +389,19 @@ func TestCollapsibleStackRemountAndIdle(t *testing.T) {
 	closes := 0
 	h := testkit.New(t, func() {
 		ui.Show(mounted, func() {
-			notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
+			notification.NotificationViewport(&state, notification.NotificationViewportOptions{
 				Stack: notification.NotificationStackCollapsible,
 			})
 		})
 	}, testkit.WithSize(500, 320))
-	state.Show(notification.Options{
+	state.Show(notification.Notice{
 		ID:           "transient",
 		Title:        "Transient",
 		Duration:     time.Second,
 		ShowProgress: true,
 		OnClose:      func() { closes++ },
 	})
-	state.Show(notification.Options{
+	state.Show(notification.Notice{
 		ID:       "persistent",
 		Title:    "Persistent",
 		Action:   "Inspect",
@@ -441,13 +444,13 @@ func TestCollapsibleStackRemountDoesNotRestoreDismissedFocus(t *testing.T) {
 		ui.Button("Mount").OnClick(func() { mounted.Set(true) })
 		ui.Shortcut(0, ui.KeyF8, func() { state.Dismiss("newer") })
 		ui.Show(mounted, func() {
-			notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
+			notification.NotificationViewport(&state, notification.NotificationViewportOptions{
 				Stack: notification.NotificationStackCollapsible,
 			})
 		})
 	}, testkit.WithSize(500, 320), testkit.WithReduceMotion(true))
-	state.Show(notification.Options{Title: "Older", Duration: -1, Action: "Inspect"})
-	state.Show(notification.Options{
+	state.Show(notification.Notice{Title: "Older", Duration: -1, Action: "Inspect"})
+	state.Show(notification.Notice{
 		ID:       "newer",
 		Title:    "Newer",
 		Duration: -1,
@@ -482,13 +485,15 @@ func BenchmarkNotificationStackAfterChurn(b *testing.B) {
 			var state notification.State
 			modeSig := ui.NewSignal(notification.NotificationStackExpanded)
 			tt := ui.NewTesterWith(func() {
-				notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
-					StackFunc: modeSig.Get,
+				ui.DynamicOn(modeSig.Get, func(mode notification.NotificationStackMode) {
+					notification.NotificationViewport(&state, notification.NotificationViewportOptions{
+						Stack: mode,
+					})
 				})
 			}, 240, 120, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 			defer tt.Close()
 			for i := 0; i < tc.history; i++ {
-				state.Show(notification.Options{ID: "notice", Title: "Ready", Action: "Open", Duration: -1})
+				state.Show(notification.Notice{ID: "notice", Title: "Ready", Action: "Open", Duration: -1})
 				tt.Frame()
 				state.Dismiss("notice")
 				tt.Frame()
@@ -513,19 +518,20 @@ func TestViewportStateReplacementRetiresOldCountdown(t *testing.T) {
 		closedA, closedB, actions := 0, 0, 0
 		h := testkit.New(t, func() {
 			ui.Button("Start new timer").OnClick(func() {
-				b.Show(notification.Options{
+				b.Show(notification.Notice{
 					Title:          "New notice",
 					Duration:       600 * time.Millisecond,
 					NoPauseOnHover: true,
 					OnClose:        func() { closedB++ },
 				})
 			})
-			notification.NotificationViewportWithOptions(nil, notification.NotificationViewportOptions{
-				Stack:     mode,
-				StateFunc: stateSig.Get,
+			ui.DynamicOn(stateSig.Get, func(st *notification.State) {
+				notification.NotificationViewport(st, notification.NotificationViewportOptions{
+					Stack: mode,
+				})
 			})
 		}, testkit.WithSize(640, 400))
-		a.Show(notification.Options{
+		a.Show(notification.Notice{
 			Title:    "Old notice",
 			Duration: time.Second,
 			Action:   "Old action",
@@ -534,6 +540,7 @@ func TestViewportStateReplacementRetiresOldCountdown(t *testing.T) {
 		})
 		h.Frame()
 
+		a.DismissAll()
 		stateSig.Set(&b)
 		h.Frame()
 		if closedA != 1 || h.HasText("Old notice") || h.HasText("Old action") {
@@ -557,11 +564,13 @@ func TestNotificationNonFiniteMarginsUseDefault(t *testing.T) {
 	var state notification.State
 	marginSig := ui.NewSignal(notification.NotificationInsets{})
 	h := testkit.New(t, func() {
-		notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
-			MarginFunc: marginSig.Get,
+		ui.DynamicOn(marginSig.Get, func(m notification.NotificationInsets) {
+			notification.NotificationViewport(&state, notification.NotificationViewportOptions{
+				Margin: m,
+			})
 		})
 	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
-	state.Show(notification.Options{Title: "Notice", Duration: -1})
+	state.Show(notification.Notice{Title: "Notice", Duration: -1})
 	h.Frame()
 
 	want, ok := h.Find("Notice")
@@ -583,13 +592,13 @@ func TestCountdownDoesNotRepaintOutsideScrollClip(t *testing.T) {
 	var state notification.State
 	bottomSig := ui.NewSignal(float32(0))
 	h := testkit.New(t, func() {
-		notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
-			MarginFunc: func() notification.NotificationInsets {
-				return notification.NotificationInsets{Bottom: bottomSig.Get()}
-			},
+		ui.DynamicOn(bottomSig.Get, func(bottom float32) {
+			notification.NotificationViewport(&state, notification.NotificationViewportOptions{
+				Margin: notification.NotificationInsets{Bottom: bottom},
+			})
 		})
 	}, testkit.WithSize(640, 400))
-	state.Show(notification.Options{
+	state.Show(notification.Notice{
 		Title:          "Clipped countdown",
 		Duration:       5 * time.Second,
 		ShowProgress:   true,
@@ -632,12 +641,13 @@ func TestNotificationViewportToggleReduceMotionMidRunAndButtons(t *testing.T) {
 	var state notification.State
 	reduceMotion := ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
-			ReduceMotionFunc: reduceMotion.Get,
+		motion.Adopt(func() motion.Policy {
+			return motion.Policy{ReduceMotion: reduceMotion.Get()}
 		})
+		notification.NotificationViewport(&state, notification.NotificationViewportOptions{})
 	}, testkit.WithSize(640, 400))
 	h.SetLocale("en")
-	state.Show(notification.Options{
+	state.Show(notification.Notice{
 		ID:       "n-rm",
 		Title:    "Build finished",
 		Action:   "Inspect",
@@ -695,21 +705,21 @@ func TestNotificationViewportToggleReduceMotionMidRunAndButtons(t *testing.T) {
 	}
 }
 
-func TestNotificationStaticClosureOptionsZeroStaticEffects(t *testing.T) {
+func TestNotificationStaticOptionsZeroStaticEffects(t *testing.T) {
 	var state notification.State
 	h := testkit.New(t, func() {
-		notification.NotificationViewportWithOptions(nil, notification.NotificationViewportOptions{
-			StackFunc:        func() notification.NotificationStackMode { return notification.NotificationStackCollapsible },
-			PlacementFunc:    func() notification.Placement { return notification.NotificationBottomEnd },
-			MarginFunc:       func() notification.NotificationInsets { return notification.NotificationInsets{Top: 4} },
-			ReduceMotionFunc: func() bool { return true },
-			StateFunc:        func() *notification.State { return &state },
+		theme.WithReducedMotion(ui.NewSignal(true), func() {
+			notification.NotificationViewport(&state, notification.NotificationViewportOptions{
+				Stack:     notification.NotificationStackCollapsible,
+				Placement: notification.NotificationBottomEnd,
+				Margin:    notification.NotificationInsets{Top: 4},
+			})
 		})
 	}, testkit.WithSize(400, 300))
-	state.Show(notification.Options{Title: "Static closure", Duration: -1})
+	state.Show(notification.Notice{Title: "Static options", Duration: -1})
 	h.Frame()
 
-	if !h.HasText("Static closure") {
-		t.Fatal("missing notification with constant closure options")
+	if !h.HasText("Static options") {
+		t.Fatal("missing notification with static options")
 	}
 }

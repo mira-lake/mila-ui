@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/spoiler"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -32,11 +33,11 @@ const spoilerAccount = "reader@example.com"
 const spoilerSubscription = "https://example.com/subscription/demo-only"
 
 func spoilerOptions(index int, language string) spoiler.Options {
-	o := spoiler.Options{Label: spoilerCopy(language, "Label"), Width: 320}
+	o := spoiler.Options{Label: prop.Str(spoilerCopy(language, "Label")), Width: 320}
 	switch index {
 	case 1:
 		o.Variant = spoiler.Veil
-		o.Label = spoilerCopy(language, "Account")
+		o.Label = prop.Str(spoilerCopy(language, "Account"))
 	case 2:
 		o.Variant = spoiler.Pixel
 	}
@@ -47,7 +48,7 @@ func renderSpoilerField(state *spoiler.State, value, label, copyLabel string) {
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
 		ui.Text(label).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 		ui.Row().Style(style.Width(style.Fill), style.MaxWidth(352), style.MinWidth(0), style.Gap(4), style.Align(style.Start)).Children(func() {
-			spoiler.Text(state, value, spoiler.Options{Label: label, Variant: spoiler.Veil, Width: 320})
+			spoiler.Text(state, value, spoiler.Options{Label: prop.Str(label), Variant: spoiler.Veil, Width: 320})
 
 			button.CopyButton(copyLabel, value, button.CopyButtonOptions{
 				Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
@@ -84,7 +85,7 @@ var spoilerUsage = sync.OnceValue(func() map[string][3]string {
 				var code strings.Builder
 				code.WriteString("// model.Value and model.URL are retained spoiler.State fields.\nui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {\n")
 				fields := []struct{ key, field, value, label, copy string }{
-					{"account", "Value", spoilerAccount, o.Label, spoilerCopy(language, "Copy")},
+					{"account", "Value", spoilerAccount, prop.ReadText(o.Label), spoilerCopy(language, "Copy")},
 					{"subscription", "URL", spoilerSubscription, spoilerCopy(language, "Subscription"), spoilerCopy(language, "CopySubscription")},
 				}
 				for _, field := range fields {
@@ -93,7 +94,7 @@ var spoilerUsage = sync.OnceValue(func() map[string][3]string {
         ui.Row().Style(style.Width(style.Fill), style.MaxWidth(352), style.MinWidth(0), style.Gap(4), style.Align(style.Start)).Children(func() {
 
             spoiler.Text(&model.%s, %q, spoiler.Options{
-                Label: %q, Variant: spoiler.Veil, Width: 320,
+                Label: prop.Str(%q), Variant: spoiler.Veil, Width: 320,
             })
 
             button.CopyButton(%q, %q, button.CopyButtonOptions{
@@ -116,8 +117,8 @@ var spoilerUsage = sync.OnceValue(func() map[string][3]string {
 			forms[index] = fmt.Sprintf(`// model.Value is a retained spoiler.State for this record and window.
 
 spoiler.Text(&model.Value, %q, spoiler.Options{
-    Label: %q, Variant: %s, Width: 320,
-})`, spoilerCopy(language, "Body"), o.Label, variantName)
+    Label: prop.Str(%q), Variant: %s, Width: 320,
+})`, spoilerCopy(language, "Body"), prop.ReadText(o.Label), variantName)
 		}
 		result[language] = forms
 	}

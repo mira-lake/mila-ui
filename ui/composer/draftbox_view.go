@@ -9,8 +9,10 @@ import (
 
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/progressring"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -121,16 +123,15 @@ func renderDraftSlotIndicator(
 			return
 		}
 
-		progressring.Ring(progressring.Options{
-			Total:        slots,
-			Completed:    active + 1,
-			MaxSegments:  1,
-			Size:         16,
-			StrokeWidth:  2,
-			Color:        accent,
-			ReduceMotion: true,
-			Label:        label,
-		})
+		theme.WithReducedMotion(readers.FlagOf(prop.True), func() {
+			progressring.Ring(slots, active+1, progressring.Options{
+				MaxSegments: 1,
+				Size:        16,
+				StrokeWidth: 2,
+				Color:       func() s.Color { return accent },
+				Label:       prop.Str(label),
+			})
+		}).Style(s.NoShrink(true))
 		ui.Textf("%d/%d", active+1, slots).
 			Style(s.FontSize(tok.Typography.Micro), s.FontWeight(600), s.FontFeatures("tnum"), s.LineHeight(1), s.TextColor(tok.Text.Muted), s.SingleLine(true)).AccessHidden(true)
 	})

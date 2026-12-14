@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -24,9 +25,8 @@ func TestKeycapUsesSemanticSurfaceAndEdge(t *testing.T) {
 				h := testkit.New(t, func() {
 					ui.Row().Style(s.Padding(12)).Children(func() {
 						shortcut.Kbd("Space", shortcut.KbdOptions{
-							SpokenLabel: "Space key",
-							PressedFunc: pressed.Get,
-						})
+							Pressed: pressed.Get,
+						}).Label("Space key")
 					})
 				}, testkit.WithSize(180, 80), testkit.WithMode(mode), testkit.WithHighContrast(hc))
 
@@ -71,17 +71,18 @@ func TestRecorderFocusRingSurvivesStatusBorders(t *testing.T) {
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20), s.Gap(12)).Children(func() {
 						shortcut.Recorder(chord, &state, shortcut.RecorderOptions{
-							BindingID:          "edit",
-							Label:              "Edit",
-							RecordingPrompt:    "Capture",
+							BindingID:          prop.Str("edit"),
+							Label:              prop.Str("Edit"),
+							RecordingPrompt:    prop.Str("Capture"),
 							Compact:            compact,
-							ReduceMotion:       true,
 							HideConflictBanner: true,
-							Bindings:           []shortcut.Binding{{ID: "other", Label: "Other", Chord: shortcut.NewChord(ui.Ctrl, ui.KeyB)}},
+							Bindings: func() []shortcut.Binding {
+								return []shortcut.Binding{{ID: "other", Label: "Other", Chord: shortcut.NewChord(ui.Ctrl, ui.KeyB)}}
+							},
 						})
 						ui.Button("Next")
 					})
-				}, testkit.WithSize(400, 180), testkit.WithMode(mode))
+				}, testkit.WithSize(400, 180), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 				h.Key(0, ui.KeyTab)
 				h.Key(0, ui.KeyEnter)

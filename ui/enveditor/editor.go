@@ -225,6 +225,7 @@ func (e *editor) sync(values []Variable) {
 		}
 		r.index.Set(i + 1)
 		r.syncedKey = v.Key
+		r.syncedValue = v.Value
 		r.key.Set(v.Key)
 		r.value.Set(v.Value)
 		var code string
@@ -336,14 +337,25 @@ func (e *editor) row(r *rowState) {
 				})
 			})
 			ui.Column().Style(s.Basis(0), s.Grow(1.8), s.MinWidth(0)).Children(func() {
-				value := textarea.TextArea(r.value, textarea.Options{ValueFunc: func() *ui.Signal[string] { return r.value }, Size: theme.ControlSmall, MinLines: 1, MaxLines: 3,
-					LabelFunc: func() string { return fmt.Sprintf("%s %d", e.text("Value"), r.index.Get()) }, Placeholder: "value", ReadOnlyFunc: e.readOnly, InvalidFunc: valueInvalid})
+				value := textarea.TextArea(r.value, textarea.Options{Size: theme.ControlSmall, MinLines: 1, MaxLines: 3,
+					Label: func() string { return fmt.Sprintf("%s %d", e.text("Value"), r.index.Get()) }, Placeholder: prop.Str("value"), ReadOnly: e.readOnly, Invalid: valueInvalid})
 				ui.OnCleanup(func() { value.ReadOnly(true) })
-				value.OnChange(edit).Description(func() string {
+				var inValueOnChange bool
+				value.OnChange(func() {
+					inValueOnChange = true
+					edit()
+					inValueOnChange = false
+				}).Description(func() string {
 					if valueInvalid() {
 						return problem()
 					}
 					return ""
+				})
+				// Forward signal updates from undo/redo that bypass OnChange.
+				ui.Watch(r.value.Get, func(next, _ string) {
+					if !inValueOnChange && next != r.syncedValue {
+						edit()
+					}
 				})
 			})
 			remove := button.IconButton(func() string { return e.text("Remove") + ": " + label() }, icons.Trash2(), button.Style{Variant: button.Quiet, Size: button.Small}).Disabled(e.blocked)

@@ -90,7 +90,7 @@ func WorktreeHoverCardContent(o WorktreeHoverCardOptions) ui.Element {
 				ui.Icon(icons.GitBranch()).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.NoShrink(true), s.TextColor(tok.Text.Secondary)).AccessHidden(true)
 				ui.Text(o.Branch).Style(s.Grow(1), s.MinWidth(0), s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Label), s.FontWeight(600), s.TextColor(tok.Text.Primary), s.SingleLine(true), s.Ellipsis("…")).Selectable()
 				tag.Tag(stateText, tag.Options{
-					Tone: stateTagTone,
+					Tone: func() tag.Tone { return stateTagTone },
 					Size: tag.TagMicro,
 				}).Style(s.Height(18), s.Padding(0, theme.SpaceInline), s.Radius(tok.Radius.Control), s.Justify(s.Center))
 			})

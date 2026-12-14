@@ -1095,38 +1095,39 @@ func (ctrl *listController) mountOrdinalSlot(rec *rowRecord, allowDivider bool) 
 			ordValFn := func() float64 {
 				return float64(rec.snapSig.Get().displayOrd)
 			}
-			motion.NumericText(ordTextFn, ordValFn, motion.NumericOptions{
-				Animation:        &ordinalSpring,
-				ReduceMotionFunc: func() bool { return rec.snapSig.Get().reduced },
-			}).Style(
-				s.FontWeight(s.Medium),
-				s.NoShrink(true),
-				s.Dynamic(func() s.Attr {
-					st := rec.snapSig.Get()
-					tok := tokens.Get()
-					selection := reorderSelection(tok, st.accent)
-					ordCol := tok.Text.Muted
-					if st.visActive && st.index == st.visFrom {
-						ordCol = selection.Text
-					} else if st.pinnedRow {
-						ordCol = tok.Text.Tertiary
-					}
-					if st.selectedRow {
-						hovered := !st.visActive && rec.hoveredSig.Get()
-						fill := selection.Surface
-						if hovered && !st.disabled {
-							fill = selection.SurfaceHover
+			theme.WithReducedMotion(readers.Func[bool](func() bool { return rec.snapSig.Get().reduced }), func() {
+				motion.NumericText(ordTextFn, ordValFn, motion.NumericOptions{
+					Animation: &ordinalSpring,
+				}).Style(
+					s.FontWeight(s.Medium),
+					s.NoShrink(true),
+					s.Dynamic(func() s.Attr {
+						st := rec.snapSig.Get()
+						tok := tokens.Get()
+						selection := reorderSelection(tok, st.accent)
+						ordCol := tok.Text.Muted
+						if st.visActive && st.index == st.visFrom {
+							ordCol = selection.Text
+						} else if st.pinnedRow {
+							ordCol = tok.Text.Tertiary
 						}
-						trayBg := resolveTrayBg(tok, st.surface)
-						selBg := theme.Composite(paintutil.Color(tok.Native, fill), paintutil.Color(tok.Native, trayBg))
-						ordCol = selectionSupportingInk(tok, selection, ordCol, selBg)
-					}
-					return s.Of(
-						s.FontSize(tok.Typography.Caption),
-						s.TextColor(ordCol),
-					)
-				}),
-			)
+						if st.selectedRow {
+							hovered := !st.visActive && rec.hoveredSig.Get()
+							fill := selection.Surface
+							if hovered && !st.disabled {
+								fill = selection.SurfaceHover
+							}
+							trayBg := resolveTrayBg(tok, st.surface)
+							selBg := theme.Composite(paintutil.Color(tok.Native, fill), paintutil.Color(tok.Native, trayBg))
+							ordCol = selectionSupportingInk(tok, selection, ordCol, selBg)
+						}
+						return s.Of(
+							s.FontSize(tok.Typography.Caption),
+							s.TextColor(ordCol),
+						)
+					}),
+				)
+			}).Style(s.NoShrink(true))
 		})
 	})
 }
@@ -1292,13 +1293,13 @@ func (ctrl *listController) mountGroupHeaderRow(rec *rowRecord) {
 						Size:       tag.TagMicro,
 						Pill:       true,
 						Borderless: true,
-						ToneFunc: func() tag.Tone {
+						Tone: func() tag.Tone {
 							if rec.snapSig.Get().isDisallowedGroup {
 								return tag.TagDanger
 							}
 							return tag.TagNeutral
 						},
-						ColorFunc: func() s.Color {
+						Color: func() s.Color {
 							st := rec.snapSig.Get()
 							if st.isTargetGroup {
 								return reorderSelection(tokens.Get(), st.accent).Mark

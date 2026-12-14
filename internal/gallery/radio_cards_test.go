@@ -111,11 +111,17 @@ func TestRadioCardsGalleryFormsUsageAndIsolation(t *testing.T) {
 			t.Fatal("selection regenerated static source")
 		}
 		d.Disabled.Set(true)
-		if !strings.Contains(radioCardCode(i, d, "zh-Hans"), "Disabled: true") {
+		wantDisabled := ".Disabled(true)"
+		wantReduced := "theme.WithReducedMotion(ui.NewSignal(true)"
+		if i == 6 {
+			wantDisabled = "Disabled: true"
+			wantReduced = "ReduceMotion: true"
+		}
+		if !strings.Contains(radioCardCode(i, d, "zh-Hans"), wantDisabled) {
 			t.Fatal("usage did not follow disabled setting")
 		}
 		d.Reduced.Set(true)
-		if !strings.Contains(radioCardCode(i, d, "zh-Hans"), "ReduceMotion: true") {
+		if !strings.Contains(radioCardCode(i, d, "zh-Hans"), wantReduced) {
 			t.Fatal("usage did not follow the reduced-motion setting")
 		}
 		d.Reversed.Set(!d.Reversed.Peek())

@@ -6,14 +6,16 @@ import (
 	"testing"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tableofcontents"
 )
 
 func TestActiveRowRemainsVisibleAfterDirectoryResize(t *testing.T) {
 	var state tableofcontents.State
-	height := ui.NewSignal(float32(320))
+	height := ui.NewSignal(float32(340))
 	items := make([]tableofcontents.Item, 20)
 	for i := range items {
 		items[i] = tableofcontents.Item{ID: fmt.Sprint(i), Label: fmt.Sprintf("Chapter %d", i), Level: 1, Position: float32(i * 100)}
@@ -24,11 +26,11 @@ func TestActiveRowRemainsVisibleAfterDirectoryResize(t *testing.T) {
 		ctx = ui.Current()
 		ctx.DisableAnimations()
 		tableofcontents.Navigation(&state, items, reading, tableofcontents.Options{
-			Label:        "Directory",
-			HeightReader: height,
-			ReduceMotion: true,
-		})
-	}, testkit.WithSize(280, 420))
+			Label: prop.Str("Directory"),
+		}).Style(s.Dynamic(func() s.Attr {
+			return s.Height(height.Get())
+		}))
+	}, testkit.WithSize(280, 420), testkit.WithReduceMotion(true))
 	assertVisible := func() {
 		t.Helper()
 		directory, ok := h.AccessByRole(ui.RoleNavigation, "Directory")
@@ -43,7 +45,7 @@ func TestActiveRowRemainsVisibleAfterDirectoryResize(t *testing.T) {
 	}
 	assertVisible()
 	ctx.DisableAnimations()
-	height.Set(100)
+	height.Set(120)
 	h.Frame()
 	h.Advance(time.Second)
 	assertVisible()
@@ -57,8 +59,10 @@ func TestNonfiniteHeightUsesDefaultViewport(t *testing.T) {
 	items := chapters("Heading")
 	heightSig := ui.NewSignal(float32(0))
 	h := testkit.New(t, func() {
-		tableofcontents.Navigation(&state, items, tableofcontents.Reading{}, tableofcontents.Options{
-			HeightReader: heightSig,
+		ui.DynamicOn(heightSig.Get, func(ht float32) {
+			tableofcontents.Navigation(&state, items, tableofcontents.Reading{}, tableofcontents.Options{
+				Height: ht,
+			})
 		})
 	}, testkit.WithSize(300, 700))
 	for _, height := range []float64{0, math.Inf(1), math.NaN(), math.Inf(-1)} {

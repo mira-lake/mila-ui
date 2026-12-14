@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/iconpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestSearchResultsFollowBoundEdit(t *testing.T) {
@@ -33,7 +34,7 @@ func TestSearchResultsFollowBoundEdit(t *testing.T) {
 	}
 	tt = testkit.New(t, func() {
 		ctx = ui.Current()
-		iconpicker.Picker(value, &s, iconpicker.Options{Catalog: cat})
+		iconpicker.Picker(value, &s, iconpicker.Options{Catalog: func() *iconpicker.Catalog { return cat }})
 		ui.Shortcut(0, ui.KeyF8, func() {
 			check()
 			checked = true
@@ -62,7 +63,7 @@ func TestSearchClearKeepsPickerKeyboardContract(t *testing.T) {
 	value := ui.NewSignal("folder")
 	tt := testkit.New(t, func() {
 		iconpicker.Picker(value, &s, iconpicker.Options{
-			Label: "Icon", SearchLabel: "Find icons", ClearSearchLabel: "Clear query",
+			Label: prop.Str("Icon"), SearchLabel: prop.Str("Find icons"), ClearSearchLabel: prop.Str("Clear query"),
 		})
 	}, testkit.WithSize(380, 450)).Tester
 	tt.Type("folder")
@@ -90,8 +91,10 @@ func TestSearchClearIgnoresReleaseAfterOwnerRetires(t *testing.T) {
 			tt := testkit.New(t, func() {
 				route := ui.Column().Style(st.Width(260))
 				route.Children(func() {
-					iconpicker.Picker(value, nil, iconpicker.Options{StateFunc: state.Get,
-						Label: "Icon", SearchLabel: "Find icons", ClearSearchLabel: "Clear query", Catalog: cat,
+					ui.DynamicOn(state.Get, func(cur *iconpicker.State) {
+						iconpicker.Picker(value, cur, iconpicker.Options{
+							Label: prop.Str("Icon"), SearchLabel: prop.Str("Find icons"), ClearSearchLabel: prop.Str("Clear query"), Catalog: func() *iconpicker.Catalog { return cat },
+						})
 					})
 				})
 				// Defer owner availability until after the popup has been built.
@@ -127,7 +130,9 @@ func TestPickerRetiresStateOnReplacementAndUnmount(t *testing.T) {
 	value, changes, escapes := ui.NewSignal("folder"), 0, 0
 	tt := testkit.New(t, func() {
 		ui.Show(func() bool { return state.Get() != nil }, func() {
-			iconpicker.Picker(value, nil, iconpicker.Options{StateFunc: state.Get, Catalog: cat, OnChange: func(string) { changes++ }})
+			ui.DynamicOn(state.Get, func(cur *iconpicker.State) {
+				iconpicker.Picker(value, cur, iconpicker.Options{Catalog: func() *iconpicker.Catalog { return cat }, OnChange: func(string) { changes++ }})
+			})
 		})
 		ui.Shortcut(0, ui.KeyEscape, func() { escapes++ })
 	}, testkit.WithSize(380, 450)).Tester
@@ -165,7 +170,7 @@ func TestScrollAwayReleasesTriggerFocus(t *testing.T) {
 	value, escapes := ui.NewSignal("folder"), 0
 	tt := testkit.New(t, func() {
 		ui.ScrollView().Style(st.Width(280), st.Height(175)).TrackScroll(scroll).Children(func() {
-			iconpicker.Picker(value, &state, iconpicker.Options{Label: "Icon", Catalog: cat})
+			iconpicker.Picker(value, &state, iconpicker.Options{Label: prop.Str("Icon"), Catalog: func() *iconpicker.Catalog { return cat }})
 			ui.Box().Style(st.Height(650), st.Shrink(0))
 		})
 		ui.Shortcut(0, ui.KeyEscape, func() { escapes++ })

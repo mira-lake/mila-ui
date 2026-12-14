@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -29,7 +30,7 @@ func TestSpinnerSizesAndIndeterminateSemantics(t *testing.T) {
 	for _, size := range []spinner.Size{spinner.XSmall, spinner.Small, spinner.Medium, spinner.Large, spinner.XLarge, 0, 255} {
 		t.Run(fmt.Sprintf("size=%d", size), func(t *testing.T) {
 			h := testkit.New(t, func() {
-				spinner.Spinner(spinner.Options{Size: size, Label: "Saving"})
+				spinner.Spinner(spinner.Options{Size: size, Label: prop.Str("Saving")})
 			}, testkit.WithSize(100, 100))
 
 			n := h.MustAccessByRole(ui.RoleProgress, "Saving")
@@ -57,12 +58,18 @@ func TestSpinnerPaintMotionBudgetAndWindowRest(t *testing.T) {
 		instance, system bool
 	}{
 		{"regular", false, false},
-		{"instance reduced", true, false},
+		{"scoped reduced", true, false},
 		{"system reduced", false, true},
 	} {
 		t.Run(mode.name, func(t *testing.T) {
 			h := testkit.New(t, func() {
-				spinner.Spinner(spinner.Options{Size: spinner.XLarge, ReduceMotion: mode.instance})
+				if mode.instance {
+					theme.WithReducedMotion(ui.NewSignal(true), func() {
+						spinner.Spinner(spinner.Options{Size: spinner.XLarge})
+					})
+				} else {
+					spinner.Spinner(spinner.Options{Size: spinner.XLarge})
+				}
 			}, testkit.WithSize(100, 100), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(mode.system))
 
 			first := bytes.Clone(h.Image().Pix)
@@ -105,8 +112,10 @@ func TestSpinnerPaintMotionBudgetAndWindowRest(t *testing.T) {
 func TestSpinnerReducedMotionAlongsideRegularMotion(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Children(func() {
-			spinner.Spinner(spinner.Options{Size: spinner.XLarge, Label: "Regular"})
-			spinner.Spinner(spinner.Options{Size: spinner.XLarge, Label: "Reduced", ReduceMotion: true})
+			spinner.Spinner(spinner.Options{Size: spinner.XLarge, Label: prop.Str("Regular")})
+			theme.WithReducedMotion(ui.NewSignal(true), func() {
+				spinner.Spinner(spinner.Options{Size: spinner.XLarge, Label: prop.Str("Reduced")})
+			})
 		})
 	}, testkit.WithSize(100, 100))
 
@@ -205,12 +214,14 @@ func TestSpinnerReactiveTrackColorLabelAndRedundantSemantics(t *testing.T) {
 	label := ui.NewSignal("Saving")
 
 	h := testkit.New(t, func() {
-		spinner.Spinner(spinner.Options{
-			Size:          spinner.XLarge,
-			ColorFunc:     col.Get,
-			HideTrackFunc: hideTrack.Get,
-			LabelFunc:     label.Get,
-		}).AccessHidden(true)
+		ui.DynamicOn(hideTrack.Get, func(ht bool) {
+			spinner.Spinner(spinner.Options{
+				Size:      spinner.XLarge,
+				Color:     col.Get,
+				HideTrack: ht,
+				Label:     label.Get,
+			}).AccessHidden(true)
+		})
 	}, testkit.WithSize(100, 100))
 
 	if _, ok := h.AccessByRole(ui.RoleProgress, "Saving"); ok {
@@ -255,11 +266,13 @@ func TestSpinnerTrackUsesAppearanceBorderAndLiveSwitch(t *testing.T) {
 						s.Justify(s.Center),
 						s.Background(func() s.Color { return tks.Get().Surface.Canvas }),
 					).Children(func() {
-						spinner.Spinner(spinner.Options{
-							Size:          spinner.XLarge,
-							Label:         "Loading",
-							Color:         s.Hex("#bb3577"),
-							HideTrackFunc: hideTrack.Get,
+						ui.DynamicOn(hideTrack.Get, func(ht bool) {
+							spinner.Spinner(spinner.Options{
+								Size:      spinner.XLarge,
+								Label:     prop.Str("Loading"),
+								Color:     func() s.Color { return s.Hex("#bb3577") },
+								HideTrack: ht,
+							})
 						})
 					})
 				}, testkit.WithSize(72, 72), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: mode, HighContrast: hc}))
@@ -292,7 +305,7 @@ func TestSpinnerTrackUsesAppearanceBorderAndLiveSwitch(t *testing.T) {
 				s.Width(64), s.Height(64), s.Align(s.Center), s.Justify(s.Center),
 				s.Background(func() s.Color { return tks.Get().Surface.Canvas }),
 			).Children(func() {
-				spinner.Spinner(spinner.Options{Size: spinner.XLarge, Label: "Root"})
+				spinner.Spinner(spinner.Options{Size: spinner.XLarge, Label: prop.Str("Root")})
 			})
 			oled := ui.NewSignal(theme.Resolve(theme.AppearanceBlack, false))
 			theme.WithTokens(oled, func() {
@@ -301,7 +314,7 @@ func TestSpinnerTrackUsesAppearanceBorderAndLiveSwitch(t *testing.T) {
 					s.Width(64), s.Height(64), s.Align(s.Center), s.Justify(s.Center),
 					s.Background(func() s.Color { return st.Get().Surface.Canvas }),
 				).Children(func() {
-					spinner.Spinner(spinner.Options{Size: spinner.XLarge, Label: "Scoped"})
+					spinner.Spinner(spinner.Options{Size: spinner.XLarge, Label: prop.Str("Scoped")})
 				})
 			})
 		})
@@ -341,11 +354,11 @@ func TestSpinnerDynamicNativeThemedSubtreeAndCallerDraw(t *testing.T) {
 	callerDraws := 0
 	h := testkit.New(t, func() {
 		ui.Themed(subTheme).Style(s.Width(64), s.Height(64), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			spinner.Spinner(spinner.Options{Size: spinner.XLarge, Label: "Themed", ReduceMotion: true}).Draw(func(*ui.Painter, ui.Rect) {
+			spinner.Spinner(spinner.Options{Size: spinner.XLarge, Label: prop.Str("Themed")}).Draw(func(*ui.Painter, ui.Rect) {
 				callerDraws++
 			})
 		})
-	}, testkit.WithSize(72, 72), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(72, 72), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	h.SetWindowActive(false)
 	if callerDraws == 0 {

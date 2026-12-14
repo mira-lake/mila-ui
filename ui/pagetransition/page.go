@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
 // Effect selects the motion used when one page replaces another.
@@ -43,41 +44,23 @@ const (
 )
 
 // Options configures a page region. The zero value is a peer-to-peer Fade.
-// Keep the effect and direction in host state beside the current page.
+// Keep the direction in host state beside the current page. Reduced motion is
+// inherited from the active theme scope, window motion policy, and system
+// preferences; under reduced motion, Slide and Rise fall back to Fade while
+// None remains instant.
 type Options struct {
-	// Effect chooses the motion. Values outside the declared effects use Fade.
+	// Effect chooses the transition motion. Values outside the declared effects
+	// use Fade.
 	Effect Effect
-	// EffectFunc optionally supplies a reactive Effect reader (for example
-	// sig.Get). When non-nil, it takes precedence over Effect.
-	EffectFunc func() Effect
-	// Direction chooses the side for Slide. The zero value is Forward; values
-	// outside the declared directions also use Forward.
-	Direction Direction
-	// DirectionFunc optionally supplies a reactive Direction reader. When
-	// non-nil, it takes precedence over Direction.
-	DirectionFunc func() Direction
-	// ReduceMotion selects the reduced-motion fade for new swaps even when
-	// the desktop does not ask for less motion. An in-flight slide can finish.
-	// The system preference is always respected.
-	ReduceMotion bool
-	// ReduceMotionFunc optionally supplies a reactive per-instance
-	// reduced-motion predicate. When non-nil, true suppresses sliding/rising.
-	ReduceMotionFunc func() bool
+	// Direction optionally supplies a reactive navigation direction for Slide.
+	// A nil reader or value outside the declared directions uses Forward.
+	Direction func() Direction
 }
 
 type pageEntry struct {
 	seq  int
 	key  any
 	kind motionKind
-}
-
-type regionSnap struct {
-	page      any
-	effect    Effect
-	direction Direction
-	reduced   bool
-	layout    ui.Direction
-	visible   bool
 }
 
 func normalizeEffect(e Effect, reduced bool) Effect {
@@ -138,12 +121,16 @@ func mountRegion(o Options, binding pageBinding) ui.Element {
 		return root
 	}
 
-	reduced := mount.ForceReduced(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := motion.Reduced(false)
 	inView := root.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
 
-	readEffect := readers.Live(o.Effect, o.EffectFunc)
-	readDirection := readers.Live(o.Direction, o.DirectionFunc)
+	readDirection := func() Direction {
+		if o.Direction != nil {
+			return o.Direction()
+		}
+		return Forward
+	}
 
 	var initPage any
 	readers.Untrack(func() { initPage = page() })
@@ -223,18 +210,27 @@ func mountRegion(o Options, binding pageBinding) ui.Element {
 		})
 	})
 
+	type regionKey struct {
+		page      any
+		effect    Effect
+		direction Direction
+		reduced   bool
+		layout    ui.Direction
+		visible   bool
+	}
+
 	initialized := false
-	readers.WatchSnapshot(func() regionSnap {
+	readers.WatchAny(func() any {
 		red := reduced.Get()
-		return regionSnap{
+		return regionKey{
 			page:      page(),
-			effect:    normalizeEffect(readEffect(), red),
+			effect:    normalizeEffect(o.Effect, red),
 			direction: readDirection(),
 			reduced:   red,
 			layout:    mount.Direction(c, root),
 			visible:   inView.Get() && !winHidden.Get(),
 		}
-	}, func(in, _ regionSnap) {
+	}, func(raw, _ any) {
 		if !alive {
 			return
 		}
@@ -242,6 +238,7 @@ func mountRegion(o Options, binding pageBinding) ui.Element {
 			initialized = true
 			return
 		}
+		in := raw.(regionKey)
 
 		// If the region became invisible while waiting for a sequential exit,
 		// cancel the timer and mount the pending page immediately.

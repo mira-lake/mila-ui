@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -330,12 +331,11 @@ func (s *State) worktreeMenuSections() documentDetail {
 							}
 						})
 					})
-					checkbox.Checkbox(d.HasRemote, checkbox.Options{Label: worktreeMenuCopy(locale, "OptHasRemote")})
+					checkbox.Checkbox(d.HasRemote, checkbox.Options{Label: prop.Str(worktreeMenuCopy(locale, "OptHasRemote"))})
 					checkbox.Checkbox(d.Locked, checkbox.Options{
-						Label:        worktreeMenuCopy(locale, "OptLocked"),
-						DisabledFunc: func() bool { return worktreeMenuPreset(d.Preset.Get()) == wtPresetPrimary },
-					})
-					checkbox.Checkbox(d.ExternalApps, checkbox.Options{Label: worktreeMenuCopy(locale, "OptExternalApps")})
+						Label: prop.Str(worktreeMenuCopy(locale, "OptLocked")),
+					}).Disabled(func() bool { return worktreeMenuPreset(d.Preset.Get()) == wtPresetPrimary })
+					checkbox.Checkbox(d.ExternalApps, checkbox.Options{Label: prop.Str(worktreeMenuCopy(locale, "OptExternalApps"))})
 				})
 			},
 			Feedback: func() {

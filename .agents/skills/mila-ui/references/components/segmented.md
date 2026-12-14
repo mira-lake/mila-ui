@@ -16,15 +16,15 @@ Single-choice segmented control built on native radio semantics with animated se
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/segmented`.
-- `segmented.Segmented[T](selected, options, o) ui.Element` takes `ui.Reader[T]` for `T ~string` and `ui.ListValue[segmented.SegmentOption]`.
-- `segmented.StyleChoice(item, selected) ui.Element` requires `ui.BoolValue` (`~bool`, `func() bool`, `*ui.Signal[bool]`, `*ui.Memo[bool]` or `*ui.Async[bool]`). For a `ui.Reader[bool]` variable, pass its `Get` method as a function.
-- Types: `segmented.SegmentOption` (`ID`, `Label`, `Description`, `Icon`, `Disabled`, `Width`, `MenuOpen`, `MenuLabel`, `RenderMenu func(parts *ui.MenuParts)`) and `segmented.Options` (`Label`, `Size`, `Block`, `Vertical`, `Round`, `IconOnly`, `Disabled`, `ReduceMotion`, `OnChange`, plus reactive `*Func` overrides `LabelFunc`, `SizeFunc`, `BlockFunc`, `VerticalFunc`, `RoundFunc`, `IconOnlyFunc`, `DisabledFunc`, `ReduceMotionFunc`).
+- `segmented.Segmented[T](selected, options, o) ui.Element` takes `*ui.Signal[T]` for `T ~string` and `ui.ListValue[segmented.SegmentOption]`.
+- `segmented.StyleChoice(item, selected) ui.Element` accepts `ui.BoolValue` (`~bool`, `func() bool`, `*ui.Signal[bool]`, or `*ui.Memo[bool]`). For a `ui.Reader[bool]` variable, pass its `Get` method as a function.
+- Types: `segmented.SegmentOption` (`ID`, `Label`, `Description`, `Icon`, `Disabled`, `Width`, `MenuOpen`, `MenuLabel`, `RenderMenu func(parts *ui.MenuParts)`) and `segmented.Options` (`Label prop.Text`, `Size theme.ControlSize`, `Block`, `Vertical`, `Round`, `IconOnly`, `OnChange`). Disable via native `.Disabled(...)` on the returned element, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Forms: `Segmented-01..Segmented-08` (text, icon+text, icon-only, equal-width `Block`, `Size` Small/Medium/Large, `Round` capsule, `Vertical` stack, fixed-width integrated dropdown menu segment).
 
 ## State, Identity & Host Ownership
 
-- Supply unique, nonempty sibling `SegmentOption.ID` values. A static slice is shallow-copied at mount. For a live list, pass `func() []segmented.SegmentOption` or a `*ui.Signal`, `*ui.Memo` or `*ui.Async` of that slice.
-- Pass a writable `*ui.Signal[T]` (`T ~string`) for interactive selection, or a read-only `ui.Reader[T]` (or `nil`) for a disabled display; retain any `SegmentOption.MenuOpen` (`*ui.Signal[bool]`) on host state. No retained widget state struct or public `Close()` method exists on `ui/segmented`.
+- Supply unique, nonempty sibling `SegmentOption.ID` values. A static slice is shallow-copied at mount. For a live list, pass `func() []segmented.SegmentOption`, `*ui.Signal`, or `*ui.Memo` of that slice.
+- Pass a writable `*ui.Signal[T]` (`T ~string`) for interactive selection, or `nil` for a disabled display; retain any `SegmentOption.MenuOpen` (`*ui.Signal[bool]`) on host state. No retained widget state struct or public `Close()` method exists on `ui/segmented`.
 - Host owns persistence, view switching, menu item selection (typically updating `selected`, option label, and calling `Set(false)` on `MenuOpen`), and `Options.OnChange(id)` side effects (called after native radio input updates the writable signal).
 
 ## Key Contracts & Pitfalls
@@ -32,9 +32,9 @@ Single-choice segmented control built on native radio semantics with animated se
 - `Tab` enters the segmented control as a single group stop; `Left`/`Right` (or `Up`/`Down` when `Vertical: true`) and `Home`/`End` move selection across enabled options.
 - `SegmentOption.Width > 0` pins a horizontal non-`Block` segment's width in DIPs, clipping overlong labels with an ellipsis and tooltip so dynamic label renames never resize or shift neighboring segments.
 - Pairing `SegmentOption.MenuOpen` (`*ui.Signal[bool]`) with `SegmentOption.RenderMenu(parts *ui.MenuParts)` embeds a divider-free dropdown chevron inside the shared segment capsule and sliding thumb: clicking an unselected segment selects it directly, clicking the chevron or an already-selected segment toggles `*MenuOpen`, and disabling or hiding the window closes it.
-- `Options.Size` defaults to `button.Medium` (`36` DIP item height), with `button.Mini` (`20`), `button.Compact` (`24`), `button.Small` (`28`), and `button.Large` (`44`) sharing control heights with `ui/button` and `ui/input`.
+- `Options.Size` defaults to `theme.ControlMedium` (`36` DIP item height), with `theme.ControlMini` (`20`), `theme.ControlCompact` (`24`), `theme.ControlSmall` (`28`), and `theme.ControlLarge` (`44`) sharing control heights with `ui/button` and `ui/input`.
 - `Options.Block: true` splits available parent width equally and wraps cleanly if uniform minimum item widths exceed a single row (falling back to zero minimum width when the track itself is narrower); `Options.IconOnly` items stay square unless no `Icon` is provided (which falls back to text).
-- `Options.ReduceMotion` (or `ReduceMotionFunc`) and system `ReduceMotion` snap the sliding indicator immediately with zero idle frames.
+- Scoped `theme.WithReducedMotion`, window motion policy (`motion.Adopt`), and system `ReduceMotion` snap the sliding indicator immediately with zero idle frames.
 
 ## Related & Next Hop
 

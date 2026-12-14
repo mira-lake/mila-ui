@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -94,7 +95,10 @@ func renderDivider(index int, d *dividerDemo, preview bool) {
 		}
 		if index >= 4 {
 			activity("EventBefore")
-			divider.Divider(dividerEventOptions(d, index == 5))
+			open := ui.NewSignal(false)
+			ui.DynamicOn(d.alignment().Get, func(a divider.Alignment) {
+				divider.Divider(dividerEventOptions(d, index == 5, a, open))
+			})
 			if index == 4 {
 				ui.Show(d.Expanded, func() {
 					ui.Text(dividerCopy(locale, "Summary")).Style(body, style.TextColor(style.Palette.TextMuted), style.LineHeight(1.7))
@@ -108,34 +112,40 @@ func renderDivider(index int, d *dividerDemo, preview bool) {
 		align := d.alignment()
 		if index == 3 {
 			ui.Show(d.Expanded, func() { activity("Earlier") })
-			divider.Divider(divider.Options{AlignReader: align, Content: func() {
-				label := func() string {
-					if d.Expanded.Get() {
-						return dividerCopy(locale, "HideEarlier")
-					}
-					return dividerCopy(locale, "ShowEarlier")
-				}
-				button.Button(label, button.Options{
-					Icon: func() *ui.SVG {
+			ui.DynamicOn(align.Get, func(a divider.Alignment) {
+				divider.Divider(divider.Options{Align: a, Content: func() {
+					label := func() string {
 						if d.Expanded.Get() {
-							return icons.ChevronDown()
+							return dividerCopy(locale, "HideEarlier")
 						}
-						return icons.ChevronUp()
-					},
-					Style: button.Style{Size: button.Small, Variant: button.Quiet},
-				}).Expanded(d.Expanded).OnClick(d.toggle)
-			}})
+						return dividerCopy(locale, "ShowEarlier")
+					}
+					button.Button(label, button.Options{
+						Icon: func() *ui.SVG {
+							if d.Expanded.Get() {
+								return icons.ChevronDown()
+							}
+							return icons.ChevronUp()
+						},
+						Style: button.Style{Size: button.Small, Variant: button.Quiet},
+					}).Expanded(d.Expanded).OnClick(d.toggle)
+				}})
+			})
 			activity("Latest")
 			if !preview {
-				divider.Divider(divider.Options{AlignReader: align, Content: func() {
-					tag.Tag(dividerCopy(locale, "Unread"), tag.Options{Tone: tag.TagNeutral, Borderless: true})
-				}})
+				ui.DynamicOn(align.Get, func(a divider.Alignment) {
+					divider.Divider(divider.Options{Align: a, Content: func() {
+						tag.Tag(dividerCopy(locale, "Unread"), tag.Options{Tone: func() tag.Tone { return tag.TagNeutral }, Borderless: true})
+					}})
+				})
 				activity("Review")
 			}
 			return
 		}
 		activity("Previous")
-		divider.Divider(divider.Options{Variant: dividerVariant(index), AlignReader: align, Text: dividerCopy(locale, "Today")})
+		ui.DynamicOn(align.Get, func(a divider.Alignment) {
+			divider.Divider(divider.Options{Variant: dividerVariant(index), Align: a, Text: prop.Str(dividerCopy(locale, "Today"))})
+		})
 		activity("Latest")
 	})
 }
@@ -162,7 +172,7 @@ divider.Divider(divider.Options{
             return %q
         }
         button.Button(label, button.Options{
-            IconFunc: func() *ui.SVG {
+            Icon: func() *ui.SVG {
                 if model.Expanded.Get() { return icons.ChevronDown() }
                 return icons.ChevronUp()
             },
@@ -174,7 +184,7 @@ divider.Divider(divider.Options{
 divider.Divider(divider.Options{
     Align: divider.%s,
     Content: func() {
-        tag.Tag(%q, tag.Options{Tone: tag.TagNeutral, Borderless: true})
+        tag.Tag(%q, tag.Options{Tone: func() tag.Tone { return tag.TagNeutral }, Borderless: true})
     },
 })`, dividerCopy(locale, "Earlier"), align, dividerCopy(locale, "ShowEarlier"), dividerCopy(locale, "HideEarlier"), align, dividerCopy(locale, "Unread"))
 		}
@@ -182,7 +192,7 @@ divider.Divider(divider.Options{
 		return fmt.Sprintf(`divider.Divider(divider.Options{
     Variant: divider.%s,
     Align: divider.%s,
-    Text: %q,
+    Text: prop.Str(%q),
 })`, variant, align, dividerCopy(locale, "Today"))
 	})
 }
@@ -202,7 +212,7 @@ func (s *State) dividerSections(index int) documentDetail {
 					{ID: "start", Label: dividerCopy(c.Locale(), "Start")},
 					{ID: "center", Label: dividerCopy(c.Locale(), "Center")},
 					{ID: "end", Label: dividerCopy(c.Locale(), "End")},
-				}, segmented.Options{Label: dividerCopy(c.Locale(), "Alignment"), Size: button.Small}).Style(style.AlignSelf(style.Start))
+				}, segmented.Options{Label: func() string { return dividerCopy(c.Locale(), "Alignment") }, Size: button.Small}).Style(style.AlignSelf(style.Start))
 			},
 		}},
 		BuildCode: func() string { return dividerUsage(index, d, s.locale) },

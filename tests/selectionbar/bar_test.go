@@ -12,9 +12,12 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/selectionbar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func constInt(v int) func() int { return func() int { return v } }
 
 func barActions(calls map[string]int, destructive bool) []selectionbar.Action {
 	actions := []selectionbar.Action{
@@ -36,12 +39,10 @@ func TestBarAppearsForHostCountAndReportsActionsOnly(t *testing.T) {
 	clears := 0
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
-			selectionbar.Bar(selectionbar.Options{
-				CountFunc:  count.Get,
-				Total:      12,
-				Noun:       "project",
-				NounPlural: "projects",
-				Actions:    barActions(calls, true),
+			selectionbar.Bar(count, barActions(calls, true), selectionbar.Options{
+				Total:      constInt(12),
+				Noun:       prop.Str("project"),
+				NounPlural: prop.Str("projects"),
 				OnClear:    func() { clears++ },
 			})
 		})
@@ -91,12 +92,10 @@ func TestBarKeepsActionPositionsAcrossCountChanges(t *testing.T) {
 	calls := map[string]int{}
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
-			selectionbar.Bar(selectionbar.Options{
-				CountFunc:  count.Get,
-				Total:      12,
-				Noun:       "project",
-				NounPlural: "projects",
-				Actions:    barActions(calls, true),
+			selectionbar.Bar(count, barActions(calls, true), selectionbar.Options{
+				Total:      constInt(12),
+				Noun:       prop.Str("project"),
+				NounPlural: prop.Str("projects"),
 				OnClear:    func() {},
 			})
 		})
@@ -122,12 +121,10 @@ func TestBarMotionPaintsWithoutRebuildingAndExitCleansUp(t *testing.T) {
 	calls := map[string]int{}
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
-			selectionbar.Bar(selectionbar.Options{
-				CountFunc:  count.Get,
-				Total:      12,
-				Noun:       "project",
-				NounPlural: "projects",
-				Actions:    barActions(calls, true),
+			selectionbar.Bar(count, barActions(calls, true), selectionbar.Options{
+				Total:      constInt(12),
+				Noun:       prop.Str("project"),
+				NounPlural: prop.Str("projects"),
 				OnClear:    func() {},
 			})
 		})
@@ -175,12 +172,10 @@ func TestBarFocusStaysInCollectionAndReturnsAfterClear(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20), s.Gap(8)).Children(func() {
 			ui.Button("Collection").Ref(&collection).AutoFocus()
-			selectionbar.Bar(selectionbar.Options{
-				CountFunc:   count.Get,
-				Total:       12,
-				Noun:        "project",
-				NounPlural:  "projects",
-				Actions:     barActions(map[string]int{}, false),
+			selectionbar.Bar(count, barActions(map[string]int{}, false), selectionbar.Options{
+				Total:       constInt(12),
+				Noun:        prop.Str("project"),
+				NounPlural:  prop.Str("projects"),
 				OnClear:     func() { count.Set(0) },
 				ReturnFocus: &collection,
 			})
@@ -216,12 +211,10 @@ func TestBarDoesNotStealFocusWhenSelectionClearsElsewhere(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20), s.Gap(8)).Children(func() {
 			ui.Button("Editor").Ref(&editor).AutoFocus()
-			selectionbar.Bar(selectionbar.Options{
-				CountFunc:   count.Get,
-				Total:       12,
-				Noun:        "project",
-				NounPlural:  "projects",
-				Actions:     barActions(map[string]int{}, false),
+			selectionbar.Bar(count, barActions(map[string]int{}, false), selectionbar.Options{
+				Total:       constInt(12),
+				Noun:        prop.Str("project"),
+				NounPlural:  prop.Str("projects"),
 				OnClear:     func() { count.Set(0) },
 				ReturnFocus: &editor,
 			})
@@ -242,16 +235,18 @@ func TestBarDoesNotStealFocusWhenSelectionClearsElsewhere(t *testing.T) {
 
 func TestBarKeyboardSkipsDisabledAndBusyActions(t *testing.T) {
 	calls := map[string]int{}
+	count := ui.NewSignal(2)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
-			selectionbar.Bar(selectionbar.Options{
-				Count: 2, Total: 12, Noun: "project", NounPlural: "projects",
-				Actions: []selectionbar.Action{
-					{ID: "archive", Label: "Archive", OnClick: func() { calls["archive"]++ }},
-					{ID: "merge", Label: "Merge", Disabled: true, OnClick: func() { calls["merge"]++ }},
-					{ID: "export", Label: "Export", Busy: true, OnClick: func() { calls["export"]++ }},
-				},
-				OnClear: func() {},
+			selectionbar.Bar(count, []selectionbar.Action{
+				{ID: "archive", Label: "Archive", OnClick: func() { calls["archive"]++ }},
+				{ID: "merge", Label: "Merge", Disabled: true, OnClick: func() { calls["merge"]++ }},
+				{ID: "export", Label: "Export", Busy: true, OnClick: func() { calls["export"]++ }},
+			}, selectionbar.Options{
+				Total:      constInt(12),
+				Noun:       prop.Str("project"),
+				NounPlural: prop.Str("projects"),
+				OnClear:    func() {},
 			})
 		})
 	}, testkit.WithSize(700, 300))
@@ -287,6 +282,7 @@ func TestBarKeyboardSkipsDisabledAndBusyActions(t *testing.T) {
 
 func TestBarNarrowWidthWrapsEveryActionIntoView(t *testing.T) {
 	calls := map[string]int{}
+	count := ui.NewSignal(3)
 	actions := []selectionbar.Action{
 		{ID: "archive", Label: "Archive selected projects and notify owners", Icon: icons.Archive(), OnClick: func() { calls["archive"]++ }},
 		{ID: "review", Label: "Mark every selected project reviewed", Icon: icons.CheckCheck(), OnClick: func() { calls["review"]++ }},
@@ -294,9 +290,11 @@ func TestBarNarrowWidthWrapsEveryActionIntoView(t *testing.T) {
 	}
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(10)).Children(func() {
-			selectionbar.Bar(selectionbar.Options{
-				Count: 3, Total: 12, Noun: "project", NounPlural: "projects",
-				Actions: actions, OnClear: func() { calls["clear"]++ },
+			selectionbar.Bar(count, actions, selectionbar.Options{
+				Total:      constInt(12),
+				Noun:       prop.Str("project"),
+				NounPlural: prop.Str("projects"),
+				OnClear:    func() { calls["clear"]++ },
 			})
 		})
 	}, testkit.WithSize(240, 400))
@@ -326,23 +324,25 @@ func TestBarNarrowWidthWrapsEveryActionIntoView(t *testing.T) {
 	}
 }
 
-func TestBarActionIdentitySurvivesLabelSwap(t *testing.T) {
+func TestBarActionIdentitySurvivesLabelSwapAndDuplicateIDsStayIsolated(t *testing.T) {
 	a, b := 0, 0
 	first := ui.NewSignal(true)
+	count := ui.NewSignal(2)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
-			selectionbar.Bar(selectionbar.Options{
-				Count: 2, Total: 12, Noun: "project", NounPlural: "projects",
-				ActionsFunc: func() []selectionbar.Action {
-					firstLabel, secondLabel := "Archive first", "Archive second"
-					if !first.Get() {
-						firstLabel, secondLabel = "Archive second", "Archive first"
-					}
-					return []selectionbar.Action{
-						{Label: firstLabel, OnClick: func() { a++ }},
-						{ID: "position-0", Label: secondLabel, OnClick: func() { b++ }},
-					}
-				},
+			selectionbar.Bar(count, func() []selectionbar.Action {
+				firstLabel, secondLabel := "Archive first", "Archive second"
+				if !first.Get() {
+					firstLabel, secondLabel = "Archive second", "Archive first"
+				}
+				return []selectionbar.Action{
+					{Label: firstLabel, OnClick: func() { a++ }},
+					{ID: "position-0", Label: secondLabel, OnClick: func() { b++ }},
+				}
+			}, selectionbar.Options{
+				Total:      constInt(12),
+				Noun:       prop.Str("project"),
+				NounPlural: prop.Str("projects"),
 			})
 		})
 	}, testkit.WithSize(700, 300))
@@ -356,6 +356,26 @@ func TestBarActionIdentitySurvivesLabelSwap(t *testing.T) {
 	if a != 2 || b != 1 {
 		t.Fatalf("labels steered callbacks: a=%d b=%d", a, b)
 	}
+
+	// Duplicate IDs are disallowed by contract, yet must never overwrite
+	// earlier entries or misdispatch callbacks if a caller passes them.
+	dupFirst, dupSecond := 0, 0
+	dupCount := ui.NewSignal(2)
+	h2 := testkit.New(t, func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
+			selectionbar.Bar(dupCount, []selectionbar.Action{
+				{ID: "same", Label: "First action", OnClick: func() { dupFirst++ }},
+				{ID: "same", Label: "Second action", OnClick: func() { dupSecond++ }},
+			}, selectionbar.Options{})
+		})
+	}, testkit.WithSize(500, 180))
+	h2.SetLocale("en")
+	h2.Advance(time.Second)
+	h2.MustClick("First action")
+	h2.MustClick("Second action")
+	if dupFirst != 1 || dupSecond != 1 {
+		t.Fatalf("duplicate IDs misdispatched callbacks: first=%d second=%d", dupFirst, dupSecond)
+	}
 }
 
 func TestBarMultipleInstancesStayIndependent(t *testing.T) {
@@ -364,13 +384,11 @@ func TestBarMultipleInstancesStayIndependent(t *testing.T) {
 	calls := map[string]int{}
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20), s.Gap(8)).Children(func() {
-			selectionbar.Bar(selectionbar.Options{
-				CountFunc: one.Get, Total: 12, Noun: "report", NounPlural: "reports",
-				Actions: []selectionbar.Action{{ID: "archive", Label: "Archive one", OnClick: func() { calls["one"]++ }}},
+			selectionbar.Bar(one, []selectionbar.Action{{ID: "archive", Label: "Archive one", OnClick: func() { calls["one"]++ }}}, selectionbar.Options{
+				Total: constInt(12), Noun: prop.Str("report"), NounPlural: prop.Str("reports"),
 			})
-			selectionbar.Bar(selectionbar.Options{
-				CountFunc: two.Get, Total: 12, Noun: "report", NounPlural: "reports",
-				Actions: []selectionbar.Action{{ID: "archive", Label: "Archive two", OnClick: func() { calls["two"]++ }}},
+			selectionbar.Bar(two, []selectionbar.Action{{ID: "archive", Label: "Archive two", OnClick: func() { calls["two"]++ }}}, selectionbar.Options{
+				Total: constInt(12), Noun: prop.Str("report"), NounPlural: prop.Str("reports"),
 			})
 		})
 	}, testkit.WithSize(700, 300))
@@ -394,13 +412,12 @@ func TestBarReducedMotionSettlesAndEmptyStateDoesNotMount(t *testing.T) {
 	count := ui.NewSignal(2)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
-			selectionbar.Bar(selectionbar.Options{
-				CountFunc:    count.Get,
-				Total:        12,
-				Noun:         "project",
-				NounPlural:   "projects",
-				Actions:      barActions(map[string]int{}, false),
-				ReduceMotion: true,
+			theme.WithReducedMotion(ui.NewSignal(true), func() {
+				selectionbar.Bar(count, barActions(map[string]int{}, false), selectionbar.Options{
+					Total:      constInt(12),
+					Noun:       prop.Str("project"),
+					NounPlural: prop.Str("projects"),
+				})
 			})
 		})
 	}, testkit.WithSize(700, 300), testkit.WithReduceMotion(true))
@@ -421,17 +438,22 @@ func TestBarReducedMotionSettlesAndEmptyStateDoesNotMount(t *testing.T) {
 }
 
 func TestBarZeroAndNilHostInputsStayInert(t *testing.T) {
+	neg := ui.NewSignal(-3)
+	pos := ui.NewSignal(2)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
-			selectionbar.Bar(selectionbar.Options{Count: -3})
-			selectionbar.Bar(selectionbar.Options{
-				Count: 2, Total: 4,
-				Actions: []selectionbar.Action{{ID: "noop", Label: "Unavailable"}},
+			selectionbar.Bar(nil, []selectionbar.Action{{ID: "nil", Label: "Never"}}, selectionbar.Options{})
+			selectionbar.Bar(neg, []selectionbar.Action(nil), selectionbar.Options{})
+			selectionbar.Bar(pos, []selectionbar.Action{{ID: "noop", Label: "Unavailable"}}, selectionbar.Options{
+				Total: constInt(4),
 			})
 		})
 	}, testkit.WithSize(500, 300))
 	h.SetLocale("en")
 	h.Advance(time.Second)
+	if h.HasText("Never") {
+		t.Fatal("nil count signal rendered actions")
+	}
 	if !h.HasText("Unavailable") {
 		t.Fatal("nil-callback action disappeared instead of staying readable")
 	}
@@ -451,7 +473,7 @@ func TestBarDefaultNounsFollowWindowLanguage(t *testing.T) {
 			count := ui.NewSignal(1)
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
-					selectionbar.Bar(selectionbar.Options{CountFunc: count.Get, Total: 3})
+					selectionbar.Bar(count, []selectionbar.Action(nil), selectionbar.Options{Total: constInt(3)})
 				})
 			}, testkit.WithSize(500, 200))
 			h.SetLocale(language)
@@ -478,6 +500,7 @@ func TestBarDefaultNounsFollowWindowLanguage(t *testing.T) {
 
 func TestBarFloatingWithinBoundedHost(t *testing.T) {
 	calls := map[string]int{}
+	count := ui.NewSignal(2)
 	var container ui.Element
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
@@ -494,11 +517,12 @@ func TestBarFloatingWithinBoundedHost(t *testing.T) {
 					s.Bottom(10),
 					s.Align(s.Center),
 				).Children(func() {
-					selectionbar.Bar(selectionbar.Options{
-						Count: 2, Total: 12, Noun: "project", NounPlural: "projects",
-						Actions:  barActions(calls, false),
-						OnClear:  func() {},
-						Floating: true,
+					selectionbar.Bar(count, barActions(calls, false), selectionbar.Options{
+						Total:      constInt(12),
+						Noun:       prop.Str("project"),
+						NounPlural: prop.Str("projects"),
+						OnClear:    func() {},
+						Floating:   true,
 					})
 				})
 			})
@@ -525,11 +549,13 @@ func TestBarFloatingWithinBoundedHost(t *testing.T) {
 
 func TestBarLongActionLabelsClipWithFullAccessibleName(t *testing.T) {
 	label := strings.Repeat("archive every selected project and notify its owners ", 3)
+	count := ui.NewSignal(3)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(10)).Children(func() {
-			selectionbar.Bar(selectionbar.Options{
-				Count: 3, Total: 12, Noun: "project", NounPlural: "projects",
-				Actions: []selectionbar.Action{{ID: "archive", Label: label, OnClick: func() {}}},
+			selectionbar.Bar(count, []selectionbar.Action{{ID: "archive", Label: label, OnClick: func() {}}}, selectionbar.Options{
+				Total:      constInt(12),
+				Noun:       prop.Str("project"),
+				NounPlural: prop.Str("projects"),
 			})
 		})
 	}, testkit.WithSize(240, 300))
@@ -550,10 +576,11 @@ func TestBarReversesDuringExitWithoutLosingSelection(t *testing.T) {
 	calls := map[string]int{}
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
-			selectionbar.Bar(selectionbar.Options{
-				CountFunc: count.Get, Total: 12, Noun: "project", NounPlural: "projects",
-				Actions: []selectionbar.Action{{ID: "archive", Label: "Archive", OnClick: func() { calls["archive"]++ }}},
-				OnClear: func() { count.Set(0) },
+			selectionbar.Bar(count, []selectionbar.Action{{ID: "archive", Label: "Archive", OnClick: func() { calls["archive"]++ }}}, selectionbar.Options{
+				Total:      constInt(12),
+				Noun:       prop.Str("project"),
+				NounPlural: prop.Str("projects"),
+				OnClear:    func() { count.Set(0) },
 			})
 		})
 	}, testkit.WithSize(700, 300))
@@ -577,7 +604,7 @@ func TestBarReversesDuringExitWithoutLosingSelection(t *testing.T) {
 func TestBarDecrementKeepsDirectionAcrossFrame(t *testing.T) {
 	count := ui.NewSignal(3)
 	h := testkit.New(t, func() {
-		selectionbar.Bar(selectionbar.Options{CountFunc: count.Get, Total: 12})
+		selectionbar.Bar(count, []selectionbar.Action(nil), selectionbar.Options{Total: constInt(12)})
 	}, testkit.WithSize(400, 160))
 	h.Advance(time.Second)
 	count.Set(2)
@@ -593,15 +620,17 @@ func TestBarDecrementKeepsDirectionAcrossFrame(t *testing.T) {
 	}
 }
 
-func TestBarInstanceReducedMotionMatchesSystemPreference(t *testing.T) {
+func TestBarScopedReducedMotionMatchesSystemPreference(t *testing.T) {
 	render := func(system bool) []byte {
 		count := ui.NewSignal(1)
 		h := testkit.New(t, func() {
-			selectionbar.Bar(selectionbar.Options{
-				CountFunc:    count.Get,
-				Total:        12,
-				ReduceMotion: !system,
-			})
+			if !system {
+				theme.WithReducedMotion(ui.NewSignal(true), func() {
+					selectionbar.Bar(count, []selectionbar.Action(nil), selectionbar.Options{Total: constInt(12)})
+				})
+				return
+			}
+			selectionbar.Bar(count, []selectionbar.Action(nil), selectionbar.Options{Total: constInt(12)})
 		}, testkit.WithSize(400, 160), testkit.WithReduceMotion(system))
 		h.Advance(time.Second)
 		count.Set(2)
@@ -610,7 +639,7 @@ func TestBarInstanceReducedMotionMatchesSystemPreference(t *testing.T) {
 		return slices.Clone(h.Image().Pix)
 	}
 	if !bytes.Equal(render(false), render(true)) {
-		t.Fatal("instance reduced motion still moves count content unlike the system preference")
+		t.Fatal("scoped reduced motion still moves count content unlike the system preference")
 	}
 }
 
@@ -624,10 +653,8 @@ func TestBarExternalAndDelayedClearRecoverOnlyFocusInsideBar(t *testing.T) {
 				ui.Column().Style(s.Size(s.Fill)).Children(func() {
 					ui.Button("Unrelated")
 					ui.Button("Collection").Ref(&collection)
-					selectionbar.Bar(selectionbar.Options{
-						CountFunc:   count.Get,
+					selectionbar.Bar(count, []selectionbar.Action{{ID: "archive", Label: "Archive", OnClick: func() { requested = true }}}, selectionbar.Options{
 						ReturnFocus: &collection,
-						Actions:     []selectionbar.Action{{ID: "archive", Label: "Archive", OnClick: func() { requested = true }}},
 					})
 				})
 			}, testkit.WithSize(500, 200))
@@ -660,11 +687,12 @@ func TestBarCompactHostContainsLongNounAndActions(t *testing.T) {
 		t.Run(fmt.Sprint(width), func(t *testing.T) {
 			noun := strings.Repeat("selected document ", 8)
 			action := "Archive selected documents and notify owners"
+			count := ui.NewSignal(123456789)
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(10)).Children(func() {
-					selectionbar.Bar(selectionbar.Options{
-						Count: 123456789, Total: 123456789, Noun: noun,
-						Actions: []selectionbar.Action{{ID: "archive", Label: action, OnClick: func() {}}},
+					selectionbar.Bar(count, []selectionbar.Action{{ID: "archive", Label: action, OnClick: func() {}}}, selectionbar.Options{
+						Total: constInt(123456789),
+						Noun:  prop.Str(noun),
 					})
 				})
 			}, testkit.WithSize(width, 300))
@@ -681,24 +709,17 @@ func TestBarCompactHostContainsLongNounAndActions(t *testing.T) {
 }
 
 func TestBarLiveReductionSettlesSpatialEntranceAndKeepsFocus(t *testing.T) {
-	visible := ui.NewSignal(false)
+	count := ui.NewSignal(0)
 	reduce := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
-			selectionbar.Bar(selectionbar.Options{
-				CountFunc: func() int {
-					if visible.Get() {
-						return 2
-					}
-					return 0
-				},
-				ReduceMotionFunc: reduce.Get,
-				Actions:          []selectionbar.Action{{ID: "archive", Label: "Archive", OnClick: func() {}}},
+			theme.WithReducedMotion(reduce, func() {
+				selectionbar.Bar(count, []selectionbar.Action{{ID: "archive", Label: "Archive", OnClick: func() {}}}, selectionbar.Options{})
 			})
 		})
 	}, testkit.WithSize(400, 160))
 	h.SetLocale("en")
-	visible.Set(true)
+	count.Set(2)
 	h.Frame()
 	h.Advance(40 * time.Millisecond)
 	h.Key(0, ui.KeyTab)
@@ -736,10 +757,8 @@ func TestBarExitSnapshotIsolatedFromInPlaceHostMutationAndShrink(t *testing.T) {
 	}
 	actionsSig := ui.NewSignalFunc(actions, nil)
 	h := testkit.New(t, func() {
-		selectionbar.Bar(selectionbar.Options{
-			CountFunc:   count.Get,
-			Total:       10,
-			ActionsFunc: actionsSig.Get,
+		selectionbar.Bar(count, actionsSig, selectionbar.Options{
+			Total: constInt(10),
 		})
 	}, testkit.WithSize(640, 160))
 	h.SetLocale("en")
@@ -796,12 +815,10 @@ func TestBarThemesRTLAndUnmountCancelsExitTimer(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
 					ui.Show(mounted, func() {
-						selectionbar.Bar(selectionbar.Options{
-							CountFunc: count.Get,
-							Total:     8,
-							Floating:  true,
-							Actions:   []selectionbar.Action{{ID: "a", Label: "Apply", OnClick: func() {}}},
-							OnClear:   func() { count.Set(0) },
+						selectionbar.Bar(count, []selectionbar.Action{{ID: "a", Label: "Apply", OnClick: func() {}}}, selectionbar.Options{
+							Total:    constInt(8),
+							Floating: true,
+							OnClear:  func() { count.Set(0) },
 						}).Draw(func(*ui.Painter, ui.Rect) {
 							rootDrawn = true
 						})
@@ -835,16 +852,12 @@ func TestBarOffscreenAndConstantClosuresStayIdleAndClean(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.ScrollView().Style(s.Width(400), s.Height(100)).Children(func() {
 			ui.Box().Style(s.Height(600), s.NoShrink(true))
-			selectionbar.Bar(selectionbar.Options{
-				CountFunc:        count.Get,
-				TotalFunc:        func() int { return 10 },
-				NounFunc:         func() string { return "item" },
-				NounPluralFunc:   func() string { return "items" },
-				FloatingFunc:     func() bool { return false },
-				ReduceMotionFunc: func() bool { return false },
-				ActionsFunc: func() []selectionbar.Action {
-					return []selectionbar.Action{{ID: "a", Label: "Apply", OnClick: func() {}}}
-				},
+			selectionbar.Bar(count, func() []selectionbar.Action {
+				return []selectionbar.Action{{ID: "a", Label: "Apply", OnClick: func() {}}}
+			}, selectionbar.Options{
+				Total:      constInt(10),
+				Noun:       prop.Str("item"),
+				NounPlural: prop.Str("items"),
 			})
 		})
 	}, testkit.WithSize(420, 120))
@@ -860,4 +873,29 @@ func TestBarOffscreenAndConstantClosuresStayIdleAndClean(t *testing.T) {
 	if h.FrameRequested() || h.Animating() || h.Timers() != 0 {
 		t.Fatalf("offscreen exit kept frames or timers: req=%v anim=%v timers=%d", h.FrameRequested(), h.Animating(), h.Timers())
 	}
+}
+
+func TestBarDisabledContract(t *testing.T) {
+	count := ui.NewSignal(2)
+	total := ui.NewSignal(8)
+	fires := 0
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			return selectionbar.Bar(count, []selectionbar.Action{
+				{ID: "archive", Label: "Archive", OnClick: func() { fires++ }},
+			}, selectionbar.Options{
+				Total:   total.Get,
+				Noun:    prop.Str("item"),
+				OnClear: func() {},
+			})
+		},
+		ChurnInternal: func(h *testkit.Harness) {
+			total.Set(12)
+			h.Frame()
+		},
+		Trigger: func(h *testkit.Harness) {
+			h.ClickAt(h.MustFind("Archive").Center())
+		},
+		Fires: func() int { return fires },
+	})
 }

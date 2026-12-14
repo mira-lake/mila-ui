@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -130,12 +131,12 @@ func (d *codeBlockDemo) presentation(index int) (string, codeblock.Options) {
 	if d.ColorMode.Get() == "auto" {
 		mode = codeblock.CodeColorAuto
 	}
-	o := codeblock.Options{Style: codeblock.CodeStyle(d.Style.Get()), ColorMode: mode, Title: codeBlockFilename(d.Language.Get()), Language: language, Copy: true}
+	o := codeblock.Options{Style: codeblock.CodeStyle(d.Style.Get()), ColorMode: mode, Title: func() string { return codeBlockFilename(d.Language.Get()) }, Language: prop.Str(language), Copy: true}
 	if index == 2 {
 		o.Height = 200
 	}
 	if index == 3 {
-		o.Title, o.Collapsible, o.Height = "original.json", true, 180
+		o.Title, o.Collapsible, o.Height = prop.Str("original.json"), true, 180
 	}
 	if index == 5 {
 		o.Controls, o.Collapsible = true, true
@@ -147,7 +148,7 @@ func (d *codeBlockDemo) presentation(index int) (string, codeblock.Options) {
 		o.Controls, o.Collapsible, o.Height = true, true, 240
 	}
 	if index == 8 {
-		o.Title, o.Height, o.Controls = "large.ts", 300, true
+		o.Title, o.Height, o.Controls = prop.Str("large.ts"), 300, true
 	}
 	return source, o
 }
@@ -165,14 +166,20 @@ func renderCodeBlockWithStyle(index int, d *codeBlockDemo, globalStyle codeblock
 	}
 	options := readers.MemoFunc(func() presentation { source, config := d.presentation(index); return presentation{source, config} }, nil)
 	o := options.Peek().Options
-	o.LanguageFunc = func() string { return options.Get().Language }
-	o.TitleFunc = func() string { return options.Get().Title }
-	o.ColorModeFunc = func() codeblock.CodeColorMode { return options.Get().ColorMode }
-	o.HighlightsFunc = func() []codeblock.CodeLineRange { return options.Get().Highlights }
-	if index < 9 && globalStyle != codeblock.CodeStyleAuto {
-		o.Style = globalStyle
-	} else {
-		o.StyleFunc = func() codeblock.CodeStyle { return options.Get().Style }
+	o.Language = func() string { return prop.ReadText(options.Get().Language) }
+	o.Title = func() string { return prop.ReadText(options.Get().Title) }
+	syncLive := func(st *codeblock.State, fixedStyle codeblock.CodeStyle) {
+		apply := func(p presentation) {
+			if fixedStyle != codeblock.CodeStyleAuto {
+				st.SetStyle(fixedStyle)
+			} else {
+				st.SetStyle(p.Style)
+			}
+			st.SetColorMode(p.ColorMode)
+			st.SetHighlights(p.Highlights)
+		}
+		apply(options.Peek())
+		readers.WatchFunc(options.Get, func(p, _ presentation) { apply(p) }, nil)
 	}
 	if index == 10 {
 		ui.Column().Style(style.Width(style.Fill), style.Gap(24)).Children(func() {
@@ -180,9 +187,12 @@ func renderCodeBlockWithStyle(index int, d *codeBlockDemo, globalStyle codeblock
 				ui.Column().Key(panel.ID).Style(style.Width(style.Fill), style.Gap(8)).Children(func() {
 					ui.Text(panel.Label).Style(paintutil.BodySize(theme.TokensOf()), style.FontWeight(500))
 					local := o
-					local.Style, local.StyleFunc = codeblock.CodeStyle(panel.ID), nil
-					local.StateFunc = func() *codeblock.State { return d.comparisonReader(panel.ID) }
-					codeblock.CodeBlock(nil, func() string { return options.Get().source }, local)
+					panelStyle := codeblock.CodeStyle(panel.ID)
+					local.Style = panelStyle
+					ui.DynamicOn(func() *codeblock.State { return d.comparisonReader(panel.ID) }, func(st *codeblock.State) {
+						syncLive(st, panelStyle)
+						codeblock.CodeBlock(st, func() string { return options.Get().source }, local)
+					})
 				})
 			}
 		})
@@ -190,24 +200,32 @@ func renderCodeBlockWithStyle(index int, d *codeBlockDemo, globalStyle codeblock
 	}
 	if index == 5 {
 		o.Actions = func() {
-			button.IconButton(codeBlockCopy(c.Locale(), "CopyName"), icons.FileText(), button.Style{Variant: button.Quiet, Size: button.Small}).Style(style.Width(24), style.Height(24)).KeepFocus().OnClick(func() { c.WriteClipboard(o.Title) })
+			button.IconButton(codeBlockCopy(c.Locale(), "CopyName"), icons.FileText(), button.Style{Variant: button.Quiet, Size: button.Small}).Style(style.Width(24), style.Height(24)).KeepFocus().OnClick(func() { c.WriteClipboard(prop.ReadText(options.Peek().Title)) })
 		}
 	}
-	o.StateFunc = func() *codeblock.State { return d.reader(index) }
-	codeblock.CodeBlock(nil, func() string { return options.Get().source }, o)
+	fixed := codeblock.CodeStyleAuto
+	if index < 9 && globalStyle != codeblock.CodeStyleAuto {
+		fixed = globalStyle
+		o.Style = globalStyle
+	}
+	ui.DynamicOn(func() *codeblock.State { return d.reader(index) }, func(st *codeblock.State) {
+		syncLive(st, fixed)
+		codeblock.CodeBlock(st, func() string { return options.Get().source }, o)
+	})
 }
 
 // The toolbar and the settings row edit the same reader preference.
 func codePreference(label string, read func() bool, write func(bool)) {
 	value := ui.NewSignal(ui.Untrack(read))
 	ui.Watch(read, func(on, _ bool) { value.Set(on) })
-	checkbox.Checkbox(value, checkbox.Options{Label: label}).OnChange(func() { write(value.Peek()) })
+	checkbox.Checkbox(value, checkbox.Options{Label: prop.Str(label)}).OnChange(func() { write(value.Peek()) })
 }
 
 func codeBlockCode(index int, d *codeBlockDemo) string {
 	r := d.reader(index)
 	_, o := d.presentation(index)
-	key := codeBlockConfig{Index: index, Language: o.Language, Title: o.Title, Wrap: r.Wrap(), Numbers: r.LineNumbers(), Collapsed: r.Collapsed(), Highlight: d.Highlight.Get(), Style: o.Style, ColorMode: o.ColorMode}
+	title, language := prop.ReadText(o.Title), prop.ReadText(o.Language)
+	key := codeBlockConfig{Index: index, Language: language, Title: title, Wrap: r.Wrap(), Numbers: r.LineNumbers(), Collapsed: r.Collapsed(), Highlight: d.Highlight.Get(), Style: o.Style, ColorMode: o.ColorMode}
 	if index == 10 {
 		for i, style := range codeBlockComparisonStyles {
 			r := d.comparisonReader(style.ID)
@@ -253,16 +271,16 @@ styles := []codeblock.CodeStyle{codeblock.CodeStyleMila, codeblock.CodeStyleClas
 ui.Column().Style(style.Width(style.Fill), style.Gap(24)).Children(func() {
     for i, style := range styles {
         codeblock.CodeBlock(&readers[i], source, codeblock.Options{
-            Title: %s, Language: %s, Style: style, ColorMode: %s,
+            Title: prop.Str(%s), Language: prop.Str(%s), Style: style, ColorMode: %s,
             Copy: true, Controls: true, Collapsible: true, Height: 240,
         })
     }
 })`, key.Comparison[0].Wrap, key.Comparison[0].Numbers, key.Comparison[0].Collapsed,
 				key.Comparison[1].Wrap, key.Comparison[1].Numbers, key.Comparison[1].Collapsed,
 				key.Comparison[2].Wrap, key.Comparison[2].Numbers, key.Comparison[2].Collapsed,
-				strconv.Quote(o.Title), strconv.Quote(o.Language), codeColorConstant(o.ColorMode))
+				strconv.Quote(title), strconv.Quote(language), codeColorConstant(o.ColorMode))
 		}
-		return fmt.Sprintf("// Retain this state per original code object and window.\nvar state codeblock.State\nstate.SetWrap(%t)\nstate.SetLineNumbers(%t)\nstate.SetCollapsed(%t)\n\n// In View, under a stable key. source is the host's exact snapshot.\ncodeblock.CodeBlock(&state, source, codeblock.Options{\n    Title: %s, Language: %s, Copy: true,\n    Collapsible: %t, Controls: %t,\n%s})", r.Wrap(), r.LineNumbers(), r.Collapsed(), strconv.Quote(o.Title), strconv.Quote(o.Language), o.Collapsible, o.Controls, extra)
+		return fmt.Sprintf("// Retain this state per original code object and window.\nvar state codeblock.State\nstate.SetWrap(%t)\nstate.SetLineNumbers(%t)\nstate.SetCollapsed(%t)\n\n// In View, under a stable key. source is the host's exact snapshot.\ncodeblock.CodeBlock(&state, source, codeblock.Options{\n    Title: prop.Str(%s), Language: prop.Str(%s), Copy: true,\n    Collapsible: %t, Controls: %t,\n%s})", r.Wrap(), r.LineNumbers(), r.Collapsed(), strconv.Quote(title), strconv.Quote(language), o.Collapsible, o.Controls, extra)
 	})
 }
 
@@ -298,10 +316,10 @@ func (s *State) codeBlockSections(index int) documentDetail {
 						codePreference(codeBlockCopy(c.Locale(), "Numbers"), func() bool { return reader().LineNumbers() }, func(on bool) { d.reader(index).SetLineNumbers(on) })
 					}
 					if index == 6 {
-						checkbox.Checkbox(d.Highlight, checkbox.Options{Label: codeBlockCopy(c.Locale(), "Highlight")})
+						checkbox.Checkbox(d.Highlight, checkbox.Options{Label: func() string { return codeBlockCopy(c.Locale(), "Highlight") }})
 					}
 					if index == 4 {
-						checkbox.Checkbox(d.Unknown, checkbox.Options{Label: codeBlockCopy(c.Locale(), "Unknown")})
+						checkbox.Checkbox(d.Unknown, checkbox.Options{Label: func() string { return codeBlockCopy(c.Locale(), "Unknown") }})
 					}
 				})
 				if index == 4 || index >= 9 {

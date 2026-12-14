@@ -8,7 +8,7 @@ Free-text tag entry field (`taginput.Input`) that turns typed values into remova
 
 ## Use / Do Not Use
 
-- Use `taginput.Input` for free entry or local suggestions. `SuggestionsFunc` takes precedence over `Options.Suggestions`. A nil result enables free entry. Even an empty non-nil slice enables completion.
+- Use `taginput.Input` for free entry or local suggestions (`Options.Suggestions func() []string`). A nil getter or nil slice enables free entry; even an empty non-nil slice enables completion.
 - Use `ui/picker` when selection is restricted to a finite catalog without free-text creation, or `ui/tag` (`CheckableTag` / `AnimatedTags`) for fixed pill toggles.
 - In free entry, `Options.Comma` commits a draft ending in an ASCII comma. Interior commas stay literal. A paste creates at most one tag. Commas stay literal throughout completion mode.
 
@@ -16,7 +16,7 @@ Free-text tag entry field (`taginput.Input`) that turns typed values into remova
 
 - Import `github.com/mira-lake/mila-ui/ui/taginput`.
 - Primary call & types: `taginput.Input(state, values, o) ui.Element` with `*taginput.State` (`taginput.NewState`, `State.Draft *ui.Signal[string]`, `State.EnsureDraft()`), `*ui.Signal[[]string]`, and `taginput.Options`.
-- Static vs reactive options: `Options` pairs `Label`, `Placeholder`, `Description`, `Disabled`, `ReadOnly`, `Invalid`, `Comma`, `ReduceMotion`, and `Suggestions` with reactive `*Func` counterparts (`LabelFunc`, `PlaceholderFunc`, `DescriptionFunc`, `DisabledFunc`, `ReadOnlyFunc`, `InvalidFunc`, `CommaFunc`, `ReduceMotionFunc`, `SuggestionsFunc`).
+- Options & modifiers: `taginput.Options` uses `prop.Text` (`Label`, `Placeholder`, `Description`), `prop.Bool` (`ReadOnly`, `Invalid`), `Comma`, `OnChange`, and `Suggestions func() []string`. Disable the field via native `.Disabled(...)` on the returned element, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Forms: `TagInput-01..02` (free tag entry with `Comma`, `ReadOnly`, and `Disabled` states; local substring `Suggestions` popup with explicit **Create** row).
 
 ## State, Identity & Host Ownership
@@ -24,7 +24,7 @@ Free-text tag entry field (`taginput.Input`) that turns typed values into remova
 - Keep one `*taginput.State` per mounted instance and window (zero value is ready—`Input` initializes `State.Draft` on mount if nil; never share a `State` across windows).
 - Caller owns both `*taginput.State` (holding uncommitted `State.Draft`) and the confirmed `*ui.Signal[[]string]` slice; call `Set(next)` or `Set(text)` on `State.Draft` directly from host code to replace or clear them (even while `Disabled` or `ReadOnly`). Passing `nil` for `state` or `values` renders a disabled, read-only field without panicking.
 - No public `Close()` method exists on `taginput.State`; popup and edge-transition states clean up automatically on unmount.
-- The host owns business validation, persistence, and `Options.Suggestions` / `SuggestionsFunc` (returning `nil` disables completion, while returning a non-nil empty slice keeps completion and creation active).
+- The host owns business validation, persistence, and `Options.Suggestions` (returning `nil` disables completion, while returning a non-nil empty slice keeps completion and creation active).
 
 ## Key Contracts & Pitfalls
 

@@ -35,20 +35,20 @@ func (ctrl *clusterControl) mountItem(key string, shortcutHost ui.Element, tr *c
 		ctrl.st.setItemHovered(key, false)
 	})
 
-	readers.WatchSnapshot(func() ui.AccessRole {
+	readers.WatchInt(func() int {
 		it := read().item
 		if it.KeepOpen || it.Active {
-			return ui.RoleMenuItemCheckBox
+			return int(ui.RoleMenuItemCheckBox)
 		}
-		return ui.RoleMenuItem
-	}, func(role, _ ui.AccessRole) {
+		return int(ui.RoleMenuItem)
+	}, func(role, _ int) {
 		if ctrl.alive && btn.Valid() {
 			// Role alone leaves the cached accessibility subtree unchanged.
-			btn.Role(role).Repaint()
+			btn.Role(ui.AccessRole(role)).Repaint()
 		}
 	})
 	btn.Checked(func() bool { return read().item.Active })
-	ctrl.bindFocusRing(btn, look)
+	paintutil.BindFocusRing(btn, look.tokens, nil)
 	attachClusterTooltip(btn, label, look.tokens)
 
 	btn.OnHover(func(in bool) {
@@ -60,8 +60,14 @@ func (ctrl *clusterControl) mountItem(key string, shortcutHost ui.Element, tr *c
 		ctrl.syncHoverLeave()
 	})
 	activate := func() { ctrl.activateItemByKey(key) }
-	bindClusterClick(btn, ctrl.anchor.probe, pressed, activate)
+	bindOverlayClick(btn, pressed, activate)
 
+	mountItemShortcut(c, shortcutHost, read, activate)
+	ctrl.mountItemFace(c, btn, peek, read, hovered, pressed, tr, look, layout)
+	mountItemShortcutBadge(key, read, tr.animating, look, layout)
+}
+
+func mountItemShortcut(c *ui.Context, shortcutHost ui.Element, read func() resolvedItem, activate func()) {
 	// The DynamicOn owner retires the old shortcut even if the button
 	// itself stays mounted under the same key.
 	ui.DynamicOn(func() ui.Key {
@@ -79,7 +85,17 @@ func (ctrl *clusterControl) mountItem(key string, shortcutHost ui.Element, tr *c
 			})
 		}
 	})
+}
 
+func (ctrl *clusterControl) mountItemFace(
+	c *ui.Context,
+	btn ui.Element,
+	peek, read func() resolvedItem,
+	hovered, pressed *ui.Signal[bool],
+	tr *clusterTransition,
+	look *clusterAppearance,
+	layout *clusterLayout,
+) {
 	var face ui.Element
 	btn.Children(func() {
 		face = clusterFace().Hidden(tr.animating)
@@ -104,30 +120,61 @@ func (ctrl *clusterControl) mountItem(key string, shortcutHost ui.Element, tr *c
 		})
 	})
 
-	type faceState struct {
-		palette                          clusterPalette
+	type itemFaceKey struct {
+		palette                          *clusterPalette
 		icon                             *ui.SVG
 		active, disabled, danger         bool
 		status                           StatusTone
 		pulse, reduced, hovered, pressed bool
 		animating, unavailable           bool
 	}
-	readers.WatchSnapshot(func() faceState {
+	var (
+		last    itemFaceKey
+		faceRev uint64
+		sampled bool
+	)
+	readers.WatchUint64(func() uint64 {
 		cur := read().item
-		return faceState{
-			*look.palette.Get(), cur.Icon,
-			cur.Active, cur.Disabled, cur.Danger, cur.Status,
-			cur.Pulse, tr.reduced.Get(), hovered.Get(), pressed.Get(),
-			tr.animating.Get(), ctrl.anchor.unavailable.Get(),
+		next := itemFaceKey{
+			palette:     look.palette.Get(),
+			icon:        cur.Icon,
+			active:      cur.Active,
+			disabled:    cur.Disabled,
+			danger:      cur.Danger,
+			status:      cur.Status,
+			pulse:       cur.Pulse,
+			reduced:     tr.reduced.Get(),
+			hovered:     hovered.Get(),
+			pressed:     pressed.Get(),
+			animating:   tr.animating.Get(),
+			unavailable: ctrl.anchor.unavailable.Get(),
 		}
-	}, func(_, _ faceState) {
+		if !sampled {
+			sampled = true
+			last = next
+			return faceRev
+		}
+		if next != last {
+			last = next
+			faceRev++
+		}
+		return faceRev
+	}, func(_, _ uint64) {
 		if ctrl.alive && face.Valid() && !tr.animating.Peek() {
 			face.Repaint()
 		}
 	})
+}
 
+func mountItemShortcutBadge(
+	key string,
+	read func() resolvedItem,
+	animating *ui.Signal[bool],
+	look *clusterAppearance,
+	layout *clusterLayout,
+) {
 	ui.Show(func() bool {
-		return !tr.animating.Get() && read().hasShortcut
+		return !animating.Get() && read().hasShortcut
 	}, func() {
 		ui.Box().
 			Style(
@@ -141,7 +188,9 @@ func (ctrl *clusterControl) mountItem(key string, shortcutHost ui.Element, tr *c
 			Children(func() {
 				ui.Text(func() string { return read().badgeText }).
 					Style(
-						s.Dynamic(func() s.Attr { return look.tokens.Get().Typography.Attr(theme.TextMono) }),
+						s.Font(func() string { return look.tokens.Get().Typography.MonoFont }),
+						s.FontSize(func() float32 { return look.tokens.Get().Typography.Micro }),
+						s.LineHeight(theme.LineHeightCompact),
 						s.FontWeight(600),
 						s.NoWrap(true),
 						s.TextColor(func() s.Color { return look.palette.Get().badgeText }),

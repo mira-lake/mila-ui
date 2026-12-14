@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -17,8 +18,8 @@ func TestCheckboxAndIconCheckboxOLEDUsePureWhiteMinimalism(t *testing.T) {
 	iconChecked := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12)).Children(func() {
-			checkbox.Checkbox(checked, checkbox.Options{Label: "Accept"})
-			checkbox.IconCheckbox(iconChecked, checkbox.IconCheckboxOptions{Label: "Favorite", Icon: icons.Star(), CheckedIcon: icons.Star()})
+			checkbox.Checkbox(checked, checkbox.Options{Label: prop.Str("Accept")})
+			checkbox.IconCheckbox(iconChecked, checkbox.IconCheckboxOptions{Label: prop.Str("Favorite"), Icon: icons.Star, CheckedIcon: icons.Star})
 		})
 	}, testkit.WithSize(260, 140), testkit.WithMode(theme.AppearanceBlack))
 	h.Frame()

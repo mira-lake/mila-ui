@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/filetree"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -63,8 +64,8 @@ func TestFileTreeNestedWithAppearanceIsolatesWindowAndRestoresTrailing(t *testin
 						trailingHC = tok.HighContrast
 						trailingAccent = tok.AccentSeed()
 						badge.Badge(badge.Options{
-							Label: item.ID,
-							Tone:  badge.BadgeAccent,
+							Label: prop.Str(item.ID),
+							Tone:  func() badge.Tone { return badge.BadgeAccent },
 						})
 					},
 				})
@@ -141,7 +142,7 @@ func TestFileTreeRootLevelTrailingPreservesAccentAndOverlay(t *testing.T) {
 							tok := theme.TokensOf().Peek()
 							gotAccent = tok.AccentSeed()
 							gotMode = tok.Mode
-							badge.Badge(badge.Options{Label: item.ID, Tone: badge.BadgeAccent})
+							badge.Badge(badge.Options{Label: prop.Str(item.ID), Tone: func() badge.Tone { return badge.BadgeAccent }})
 						},
 					})
 				}, testkit.WithSize(320, 160), testkit.WithMode(mode))

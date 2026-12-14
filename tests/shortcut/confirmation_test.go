@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 )
 
@@ -44,14 +45,12 @@ func newConflictEditor(t *testing.T, footer bool) *conflictEditor {
 	e.onChangeFn = func(d shortcut.ChangeDetail) { e.changes = append(e.changes, d) }
 
 	opts := shortcut.RecorderOptions{
-		ValueFunc:              e.value.Get,
-		BindingIDFunc:          e.bindingID.Get,
-		ScopeFunc:              e.scope.Get,
-		Label:                  "Open",
-		Platform:               shortcut.PlatformStandard,
-		HideConflictBannerFunc: e.hideBanner.Get,
-		ReduceMotion:           true,
-		BindingsFunc:           e.bindings.Get,
+		BindingID:          e.bindingID.Get,
+		Scope:              e.scope.Get,
+		Label:              prop.Str("Open"),
+		Platform:           shortcut.PlatformStandard,
+		HideConflictBanner: footer,
+		Bindings:           e.bindings.Get,
 		OnChange: func(d shortcut.ChangeDetail) {
 			if e.onChangeFn != nil {
 				e.onChangeFn(d)
@@ -68,12 +67,14 @@ func newConflictEditor(t *testing.T, footer bool) *conflictEditor {
 			}
 		}
 		ui.Column().Style(s.Width(600)).Children(func() {
-			shortcut.Recorder(nil, &e.state, opts).Key("recorder")
-			ui.Show(e.hideBanner.Get, func() {
-				shortcut.ConflictBanner(nil, &e.state, opts).Key("footer")
+			ui.DynamicOn(func() *ui.Signal[shortcut.Chord] { return e.value.Get() }, func(v *ui.Signal[shortcut.Chord]) {
+				shortcut.Recorder(v, &e.state, opts).Key("recorder")
+				if footer {
+					shortcut.ConflictBanner(v, &e.state, opts).Key("footer")
+				}
 			})
 		})
-	}, testkit.WithSize(640, 280))
+	}, testkit.WithSize(640, 280), testkit.WithReduceMotion(true))
 	e.h.SetLocale("en")
 	t.Cleanup(e.state.Close)
 	return e
@@ -150,21 +151,18 @@ func TestPendingConflictRequiresConfirmationOfDisplayedBinding(t *testing.T) {
 				var state shortcut.RecorderState
 				valSig := ui.NewSignal(ui.NewSignal(initial))
 				idSig := ui.NewSignal("open")
-				hideSig := ui.NewSignal(footer)
 				bindingsSig := ui.NewSignalFunc([]shortcut.Binding{{ID: "print", Label: "Print", Chord: cand}}, slices.Equal)
 				var changes []shortcut.ChangeDetail
 				onChangeFn := func(d shortcut.ChangeDetail) { changes = append(changes, d) }
 
 				opts := shortcut.RecorderOptions{
-					ValueFunc:              valSig.Get,
-					BindingIDFunc:          idSig.Get,
-					Scope:                  "editor",
-					Label:                  "Open",
-					Platform:               shortcut.PlatformStandard,
-					HideConflictBannerFunc: hideSig.Get,
-					ReduceMotion:           true,
-					BindingsFunc:           bindingsSig.Get,
-					OnChange:               func(d shortcut.ChangeDetail) { onChangeFn(d) },
+					BindingID:          idSig.Get,
+					Scope:              prop.Str("editor"),
+					Label:              prop.Str("Open"),
+					Platform:           shortcut.PlatformStandard,
+					HideConflictBanner: footer,
+					Bindings:           bindingsSig.Get,
+					OnChange:           func(d shortcut.ChangeDetail) { onChangeFn(d) },
 				}
 				if detector == "function" {
 					opts.ConflictFunc = func(ch shortcut.Chord, id, scope string) *shortcut.Conflict {
@@ -176,12 +174,14 @@ func TestPendingConflictRequiresConfirmationOfDisplayedBinding(t *testing.T) {
 				}
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(600)).Children(func() {
-						shortcut.Recorder(nil, &state, opts).Key("recorder")
-						ui.Show(hideSig.Get, func() {
-							shortcut.ConflictBanner(nil, &state, opts).Key("footer")
+						ui.DynamicOn(func() *ui.Signal[shortcut.Chord] { return valSig.Get() }, func(v *ui.Signal[shortcut.Chord]) {
+							shortcut.Recorder(v, &state, opts).Key("recorder")
+							if footer {
+								shortcut.ConflictBanner(v, &state, opts).Key("footer")
+							}
 						})
 					})
-				}, testkit.WithSize(640, 280))
+				}, testkit.WithSize(640, 280), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 				t.Cleanup(state.Close)
 
@@ -305,12 +305,11 @@ func TestConflictConfirmationRechecksHostAfterBuilding(t *testing.T) {
 				restart := false
 				var changes []shortcut.ChangeDetail
 				opts := shortcut.RecorderOptions{
-					BindingID:          "open",
-					Scope:              "editor",
-					Label:              "Open",
+					BindingID:          prop.Str("open"),
+					Scope:              prop.Str("editor"),
+					Label:              prop.Str("Open"),
 					Platform:           shortcut.PlatformStandard,
 					HideConflictBanner: footer,
-					ReduceMotion:       true,
 					ConflictFunc: func(shortcut.Chord, string, string) *shortcut.Conflict {
 						if restart {
 							state.Start()
@@ -327,7 +326,7 @@ func TestConflictConfirmationRechecksHostAfterBuilding(t *testing.T) {
 							shortcut.ConflictBanner(val, &state, opts).Key("footer")
 						}
 					})
-				}, testkit.WithSize(640, 280))
+				}, testkit.WithSize(640, 280), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 				t.Cleanup(state.Close)
 
@@ -401,13 +400,45 @@ func TestNewRecordingRetiresPressedConfirmation(t *testing.T) {
 
 func TestPendingConflictFollowsBannerPlacement(t *testing.T) {
 	testConflictLayouts(t, func(t *testing.T, footer bool) {
-		e := newConflictEditor(t, footer)
-		e.record(t)
-		e.hideBanner.Set(!footer)
-		e.h.Frame()
-		e.h.MustClick("Use anyway")
-		if e.curChord() != e.candidate || len(e.changes) != 1 || e.changes[0].Conflict == nil || e.changes[0].Conflict.ID != "print" {
-			t.Fatalf("changed banner placement: value=%v changes=%+v", e.curChord(), e.changes)
+		initial := shortcut.NewChord(ui.Ctrl, ui.KeyK)
+		cand := shortcut.NewChord(ui.Ctrl, ui.KeyP)
+		val := ui.NewSignal(initial)
+		var state shortcut.RecorderState
+		inFooter := ui.NewSignal(footer)
+		var changes []shortcut.ChangeDetail
+		opts := shortcut.RecorderOptions{
+			BindingID:          prop.Str("open"),
+			Scope:              prop.Str("editor"),
+			Label:              prop.Str("Open"),
+			Platform:           shortcut.PlatformStandard,
+			HideConflictBanner: true,
+			Bindings:           func() []shortcut.Binding { return []shortcut.Binding{{ID: "print", Label: "Print", Chord: cand}} },
+			OnChange:           func(d shortcut.ChangeDetail) { changes = append(changes, d) },
+		}
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(600)).Children(func() {
+				shortcut.Recorder(val, &state, opts).Key("recorder")
+				ui.Show(func() bool { return !inFooter.Get() }, func() {
+					shortcut.ConflictBanner(val, &state, opts).Key("inline-slot")
+				})
+				ui.Show(inFooter.Get, func() {
+					shortcut.ConflictBanner(val, &state, opts).Key("footer-slot")
+				})
+			})
+		}, testkit.WithSize(640, 280), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+		t.Cleanup(state.Close)
+
+		h.MustClick("Open: Control + K")
+		h.Key(cand.Modifiers, cand.Key)
+		if !state.HasConflict() || !h.HasText("Already used by Print") {
+			t.Fatalf("expected pending conflict before placement move: texts=%q", h.Texts())
+		}
+		inFooter.Set(!footer)
+		h.Frame()
+		h.MustClick("Use anyway")
+		if val.Peek() != cand || len(changes) != 1 || changes[0].Conflict == nil || changes[0].Conflict.ID != "print" {
+			t.Fatalf("changed banner placement: value=%v changes=%+v", val.Peek(), changes)
 		}
 	})
 }
@@ -429,54 +460,43 @@ func TestStandaloneConflictBannerSwappingBetweenTwoPendingStates(t *testing.T) {
 
 	winA := testkit.New(t, func() {
 		shortcut.Recorder(valA, &stateA, shortcut.RecorderOptions{
-			BindingID:          "act.a",
-			Label:              "Action A",
+			BindingID:          prop.Str("act.a"),
+			Label:              prop.Str("Action A"),
 			Platform:           shortcut.PlatformStandard,
 			HideConflictBanner: true,
-			ReduceMotion:       true,
-			Bindings:           []shortcut.Binding{{ID: "print", Label: "Print", Chord: candA}},
+			Bindings:           func() []shortcut.Binding { return []shortcut.Binding{{ID: "print", Label: "Print", Chord: candA}} },
 			OnChange:           func(d shortcut.ChangeDetail) { changesA = append(changesA, d) },
 		}).Key("rec-a")
-	}, testkit.WithSize(420, 140))
+	}, testkit.WithSize(420, 140), testkit.WithReduceMotion(true))
 	winA.SetLocale("en")
 
 	winB := testkit.New(t, func() {
 		shortcut.Recorder(valB, &stateB, shortcut.RecorderOptions{
-			BindingID:          "act.b",
-			Label:              "Action B",
+			BindingID:          prop.Str("act.b"),
+			Label:              prop.Str("Action B"),
 			Platform:           shortcut.PlatformStandard,
 			HideConflictBanner: true,
-			ReduceMotion:       true,
-			Bindings:           []shortcut.Binding{{ID: "find", Label: "Find", Chord: candB}},
+			Bindings:           func() []shortcut.Binding { return []shortcut.Binding{{ID: "find", Label: "Find", Chord: candB}} },
 			OnChange:           func(d shortcut.ChangeDetail) { changesB = append(changesB, d) },
 		}).Key("rec-b")
-	}, testkit.WithSize(420, 140))
+	}, testkit.WithSize(420, 140), testkit.WithReduceMotion(true))
 	winB.SetLocale("en")
 
 	footer := testkit.New(t, func() {
-		shortcut.ConflictBanner(nil, nil, shortcut.RecorderOptions{
-			ValueFunc: func() *ui.Signal[shortcut.Chord] {
-				if selectB.Get() {
-					return valB
-				}
-				return valA
-			},
-			StateFunc: func() *shortcut.RecorderState {
-				if selectB.Get() {
-					return &stateB
-				}
-				return &stateA
-			},
-			BindingIDFunc: func() string {
-				if selectB.Get() {
-					return "act.b"
-				}
-				return "act.a"
-			},
-			Platform:     shortcut.PlatformStandard,
-			ReduceMotion: true,
-		}).Key("shared-footer")
-	}, testkit.WithSize(560, 160))
+		ui.DynamicOn(selectB.Get, func(useB bool) {
+			if useB {
+				shortcut.ConflictBanner(valB, &stateB, shortcut.RecorderOptions{
+					BindingID: prop.Str("act.b"),
+					Platform:  shortcut.PlatformStandard,
+				}).Key("shared-footer")
+				return
+			}
+			shortcut.ConflictBanner(valA, &stateA, shortcut.RecorderOptions{
+				BindingID: prop.Str("act.a"),
+				Platform:  shortcut.PlatformStandard,
+			}).Key("shared-footer")
+		})
+	}, testkit.WithSize(560, 160), testkit.WithReduceMotion(true))
 	footer.SetLocale("en")
 
 	recordBoth := func() {

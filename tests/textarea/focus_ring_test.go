@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -41,9 +42,9 @@ func TestTextAreaFocusRingAndReadOnlyAcrossAppearances(t *testing.T) {
 					}),
 				).Children(func() {
 					textarea.TextArea(val, textarea.Options{
-						Label:        "Notes",
-						InvalidFunc:  invalid.Get,
-						ReadOnlyFunc: readOnly.Get,
+						Label:    prop.Str("Notes"),
+						Invalid:  invalid.Get,
+						ReadOnly: readOnly.Get,
 					})
 				})
 			}, testkit.WithSize(360, 180), testkit.WithMode(mode))

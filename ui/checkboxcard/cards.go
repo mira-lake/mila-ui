@@ -5,9 +5,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -39,16 +40,13 @@ const (
 // MinCardWidth defaults to 160 DIPs; narrow parents shrink to one column.
 // OnChange receives the original item ID and updated value once per native edit.
 // Rendering, external value updates, and changes to availability do not emit it.
+// Disable the group by chaining Disabled on the returned element or an ancestor,
+// and configure reduced motion via theme.WithReducedMotion or motion.Adopt.
 type Options struct {
-	Label            string
-	LabelFunc        func() string
-	Layout           Layout
-	MinCardWidth     float32
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-	OnChange         func(id string, checked bool)
+	Label        prop.Text
+	Layout       Layout
+	MinCardWidth float32
+	OnChange     func(id string, checked bool)
 }
 
 var cardFaceAnim = ui.Animation{Duration: theme.DurationNormal, Ease: ui.EaseOut}
@@ -64,15 +62,16 @@ func CheckboxCards[V ui.ListValue[Option]](options V, o Options) ui.Element {
 }
 
 func mountCards(options readers.List[Option], o Options) ui.Element {
-	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := motion.Reduced(false)
 	group := ui.Column().Role(ui.RoleGroup)
 	g := &choiceface.CardGroup{
-		Label: o.Label, LabelFunc: o.LabelFunc,
-		Disabled: o.Disabled && o.DisabledFunc == nil, DisabledFunc: o.DisabledFunc,
-		Grid: o.Layout == Grid, List: o.Layout == List, MinWidth: o.MinCardWidth,
+		LabelFunc: o.Label,
+		Grid:      o.Layout == Grid,
+		List:      o.Layout == List,
+		MinWidth:  o.MinCardWidth,
 	}
 	choiceface.MountCards(group, g, options,
-		func(o Option) choiceface.CardOption { return choiceface.CardOption(o) },
+		func(opt Option) choiceface.CardOption { return choiceface.CardOption(opt) },
 		func(item *choiceface.Card) {
 			mountCard(g, item, reduced, o.OnChange)
 		})
@@ -153,13 +152,8 @@ func mountCard(g *choiceface.CardGroup, item *choiceface.Card, reduced ui.Reader
 				},
 			}).Style(s.MarginTop(2), s.AlignSelf(s.Start))
 		})
-
-		// Non-clobbering hover sensor covering card bounds including 1px border.
-		ui.Box().Style(
-			s.Position(s.Absolute),
-			s.Top(-1), s.Right(-1), s.Bottom(-1), s.Left(-1),
-		).AccessHidden(true).OnHover(hovered.Set)
 	})
+	paintutil.HoverLayer(card, -1, hovered.Set, nil)
 }
 
 func selectionProgress(card ui.Element, readChecked func() bool, disabled, reduced ui.Reader[bool]) *ui.Animated {
@@ -172,30 +166,42 @@ func selectionProgress(card ui.Element, readChecked func() bool, disabled, reduc
 	}
 	progressAnim := ui.NewAnimated(initProgress, cardFaceAnim)
 
-	type cardMotionEnv struct {
-		checked  bool
-		disabled bool
-		reduced  bool
-		hidden   bool
-		active   bool
-		inView   bool
-	}
+	const (
+		flagChecked = 1 << iota
+		flagDisabled
+		flagReduced
+		flagHidden
+		flagActive
+		flagInView
+	)
 	motionInit := false
-	readers.WatchSnapshot(func() cardMotionEnv {
-		return cardMotionEnv{
-			checked:  readChecked(),
-			disabled: disabled.Get(),
-			reduced:  reduced.Get(),
-			hidden:   hidden.Get(),
-			active:   active.Get(),
-			inView:   inView.Get(),
+	readers.WatchInt(func() int {
+		bits := 0
+		if readChecked() {
+			bits |= flagChecked
 		}
-	}, func(next, _ cardMotionEnv) {
+		if disabled.Get() {
+			bits |= flagDisabled
+		}
+		if reduced.Get() {
+			bits |= flagReduced
+		}
+		if hidden.Get() {
+			bits |= flagHidden
+		}
+		if active.Get() {
+			bits |= flagActive
+		}
+		if inView.Get() {
+			bits |= flagInView
+		}
+		return bits
+	}, func(next, _ int) {
 		target := float32(0)
-		if next.checked {
+		if next&flagChecked != 0 {
 			target = 1
 		}
-		snap := next.reduced || next.disabled || next.hidden || !next.active || !next.inView
+		snap := next&(flagReduced|flagDisabled|flagHidden) != 0 || next&flagActive == 0 || next&flagInView == 0
 		if !motionInit || snap {
 			motionInit = true
 			paintutil.Snap(progressAnim, target)

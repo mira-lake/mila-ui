@@ -50,7 +50,7 @@ func TestBackdropGalleryRegistrationAndControls(t *testing.T) {
 	}
 
 	code := s.Backdrops.Forms[0].source()
-	for _, want := range []string{"CellSize:     48", "CellGap:      6", "NoEdgeFade:   true", "ReduceMotion: true"} {
+	for _, want := range []string{"CellSize:   48", "CellGap:    6", "NoEdgeFade: true", "theme.WithReducedMotion"} {
 		if !strings.Contains(code, want) {
 			t.Fatalf("generated code missing %q:\n%s", want, code)
 		}
@@ -74,7 +74,7 @@ func TestBackdropDismissAndRestore(t *testing.T) {
 		t.Fatal("dismissal did not update only the form and its current source")
 	}
 	mustClick(t, tt, backdropCopy("zh-Hans", "Restore"))
-	if !tt.HasText("dismissed := ui.NewSignal(false)") || !tt.HasText("DismissedReader: dismissed") || !tt.HasText(backdropCopy("zh-Hans", "Dismiss")) {
+	if !tt.HasText("dismissed := ui.NewSignal(false)") || !tt.HasText("Dismissed:  dismissed.Get") || !tt.HasText(backdropCopy("zh-Hans", "Dismiss")) {
 		t.Fatal("restore did not clear dismissal")
 	}
 }

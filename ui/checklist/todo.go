@@ -541,13 +541,16 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 						if hc {
 							ringSize = 16
 						}
-						progressring.Ring(progressring.Options{
-							TotalFunc:        func() int { return snapMemo.Get().total },
-							CompletedFunc:    func() int { return snapMemo.Get().done },
-							InProgressFunc:   func() int { return snapMemo.Get().active },
-							Size:             ringSize,
-							ReduceMotionFunc: triggerRingStatic.Get,
-						}).AccessHidden(true)
+						theme.WithReducedMotion(triggerRingStatic, func() {
+							progressring.Ring(
+								func() int { return snapMemo.Get().total },
+								func() int { return snapMemo.Get().done },
+								progressring.Options{
+									InProgress: func() int { return snapMemo.Get().active },
+									Size:       ringSize,
+								},
+							).AccessHidden(true)
+						}).Style(s.NoShrink(true))
 					})
 				})
 				ui.Show(func() bool { return snapMemo.Get().total == 0 }, func() {
@@ -560,10 +563,11 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 					})).AccessHidden(true)
 				})
 				ui.Show(func() bool { return !readHideCount() }, func() {
-					motion.NumericText(countText.Get, countVal.Get, motion.NumericOptions{
-						Tempo:            motion.NumericDefault,
-						ReduceMotionFunc: readReduceOpt,
-					}).Style(s.SingleLine(true))
+					theme.WithReducedMotion(readers.Func[bool](readReduceOpt), func() {
+						motion.NumericText(countText.Get, countVal.Get, motion.NumericOptions{
+							Tempo: motion.NumericDefault,
+						}).Style(s.SingleLine(true))
+					})
 				})
 			},
 		}).Style(
@@ -829,14 +833,17 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 						panelRingStatic := ui.NewMemo(func() bool {
 							return readReduceOpt() || effectiveDisabled.Get() || winHidden.Get() || !winActive.Get() || !openSig.Get()
 						})
-						progressring.Ring(progressring.Options{
-							TotalFunc:        func() int { return snapMemo.Get().total },
-							CompletedFunc:    func() int { return snapMemo.Get().done },
-							InProgressFunc:   func() int { return snapMemo.Get().active },
-							Size:             progressring.Medium,
-							CenterFunc:       func() string { return fmt.Sprint(snapMemo.Get().done) },
-							ReduceMotionFunc: panelRingStatic.Get,
-						}).AccessHidden(true)
+						theme.WithReducedMotion(panelRingStatic, func() {
+							progressring.Ring(
+								func() int { return snapMemo.Get().total },
+								func() int { return snapMemo.Get().done },
+								progressring.Options{
+									InProgress: func() int { return snapMemo.Get().active },
+									Size:       progressring.Medium,
+									Center:     func() string { return fmt.Sprint(snapMemo.Get().done) },
+								},
+							).AccessHidden(true)
+						}).Style(s.NoShrink(true))
 					})
 					ui.Text(titleMemo.Get).Style(
 						s.Grow(1),
@@ -847,10 +854,11 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 							return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Primary))
 						}),
 					)
-					motion.NumericText(countText.Get, countVal.Get, motion.NumericOptions{
-						Tempo:            motion.NumericDefault,
-						ReduceMotionFunc: readReduceOpt,
-					}).Style(paintutil.Caption(panelTokens)).Description(summaryText.Get)
+					theme.WithReducedMotion(readers.Func[bool](readReduceOpt), func() {
+						motion.NumericText(countText.Get, countVal.Get, motion.NumericOptions{
+							Tempo: motion.NumericDefault,
+						}).Style(paintutil.Caption(panelTokens)).Description(summaryText.Get)
+					})
 
 					closeBtn := button.IconButton(
 						func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "todoClose", nil) },

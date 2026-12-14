@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -84,7 +85,7 @@ func TestSliderNaNAndStepConsistency(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
 			slider.RangeSlider(low, high, 0, 100, slider.Options{
-				Label:    "Budget",
+				Label:    prop.Str("Budget"),
 				Step:     10,
 				OnChange: func() { changes++ },
 			})

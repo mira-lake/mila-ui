@@ -7,7 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -70,30 +70,21 @@ type TitleBarOptions struct {
 	// Chrome selects the target platform chrome style. Zero (ChromeAuto)
 	// resolves via ResolveChromeStyle.
 	Chrome ChromeStyle
-	// ChromeFunc optionally supplies a reactive ChromeStyle override; when
-	// non-nil it takes precedence over Chrome.
-	ChromeFunc func() ChromeStyle
 	// Height overrides the bar height in DIPs. Non-positive or non-finite values
 	// default to 34 DIP, matching ShellLayout's default TitleBarHeight.
 	Height float32
-	// HeightFunc optionally supplies a reactive bar height override.
-	HeightFunc func() float32
 	// RailWidth sets the leading alignment width in DIPs when macOS traffic-light
 	// clearance is not active. Non-positive or non-finite values default to
 	// 44 DIP so Leading centers directly above a 44-DIP navigation rail.
 	RailWidth float32
-	// RailWidthFunc optionally supplies a reactive rail alignment width override.
-	RailWidthFunc func() float32
 	// Background overrides the title bar surface fill. When unset or transparent,
 	// TitleBar uses ChromeSurface for the active theme tokens.
 	Background s.Color
-	// BackgroundFunc optionally supplies a reactive background color override.
-	BackgroundFunc func() s.Color
 	// Leading renders optional leading controls (for example a sidebar toggle).
 	Leading func()
-	// ShowLeadingFunc optionally controls whether Leading mounts when Leading
-	// is non-nil. When nil, Leading is shown whenever Leading != nil.
-	ShowLeadingFunc func() bool
+	// HideLeading optionally hides Leading reactively when Leading is non-nil.
+	// Nil defaults to false, showing Leading whenever Leading != nil.
+	HideLeading prop.Bool
 	// Center renders optional centered content inside the open draggable bar.
 	Center func()
 	// Trailing renders optional controls before right-edge Windows caption controls.
@@ -102,9 +93,7 @@ type TitleBarOptions struct {
 	// Close caption buttons on the right edge when resolved chrome is ChromeWindows.
 	WindowControls *WindowControlsOptions
 	// Label optionally sets an accessible landmark label on the title bar.
-	Label string
-	// LabelFunc optionally supplies a reactive accessible landmark label.
-	LabelFunc func() string
+	Label prop.Text
 }
 
 // ChromeSurface returns the shared desktop shell chrome fill token used by
@@ -118,16 +107,9 @@ func ChromeSurface(tok theme.Tokens) s.Color {
 	return tok.RestingSurface(fill)
 }
 
-func defaultTitleBarBackground(tok theme.Tokens) s.Color {
-	return ChromeSurface(tok)
-}
-
-func effectiveTitleBarBackground(bg s.Color, tok *theme.Tokens) s.Color {
+func effectiveTitleBarBackground(bg s.Color, tok theme.Tokens) s.Color {
 	if !bg.IsSet() || (!bg.Themed() && bg.A == 0) {
-		if tok == nil {
-			tok = theme.TokensPtrFor(nil)
-		}
-		return defaultTitleBarBackground(*tok)
+		return ChromeSurface(tok)
 	}
 	return bg
 }
@@ -142,44 +124,26 @@ func effectiveTitleBarBackground(bg s.Color, tok *theme.Tokens) s.Color {
 // ChromeWeb, TitleBar returns a hidden zero-footprint element without invoking
 // slot callbacks or rendering caption controls.
 func TitleBar(o TitleBarOptions) ui.Element {
-	c := ui.Current()
-	barReader := c.TitleBar()
-
-	readChrome := func() ChromeStyle {
-		if o.ChromeFunc != nil {
-			return o.ChromeFunc()
-		}
-		return o.Chrome
-	}
-	readShowLeading := func() bool {
-		if o.Leading == nil {
-			return false
-		}
-		if o.ShowLeadingFunc != nil {
-			return o.ShowLeadingFunc()
-		}
-		return true
-	}
-
-	// Fast-path static ChromeWeb: return a zero-footprint hidden element without
-	// invoking any slot callbacks or mounting caption controls.
-	if o.ChromeFunc == nil && ResolveChromeStyle(o.Chrome) == ChromeWeb {
+	if ResolveChromeStyle(o.Chrome) == ChromeWeb {
 		return ui.Box().Style(s.Width(0), s.Height(0), s.Shrink(0)).Hidden(true).AccessHidden(true)
 	}
+
+	c := ui.Current()
+	barReader := c.TitleBar()
+	coreChrome := toCoreChromeStyle(o.Chrome)
 
 	planMemo := ui.NewMemoFunc(func() *splitcore.TitleBarPlan {
 		bar := barReader.Get()
 		value := splitcore.PlanTitleBar(splitcore.TitleBarInput{
-			Chrome:            toCoreChromeStyle(readChrome()),
+			Chrome:            coreChrome,
 			GOOS:              runtime.GOOS,
-			Height:            readers.Resolve(o.Height, o.HeightFunc),
-			RailWidth:         readers.Resolve(o.RailWidth, o.RailWidthFunc),
+			Height:            o.Height,
+			RailWidth:         o.RailWidth,
 			SystemLeftInset:   bar.Left,
 			SystemRightInset:  bar.Right,
-			HasLeading:        readShowLeading(),
+			HasLeading:        o.Leading != nil && !prop.ReadBool(o.HideLeading),
 			HasWindowControls: o.WindowControls != nil,
 		})
-
 		return &value
 	}, func(a, b *splitcore.TitleBarPlan) bool { return *a == *b })
 
@@ -187,13 +151,6 @@ func TitleBar(o TitleBarOptions) ui.Element {
 
 	row := ui.Row().Direction(ui.LeftToRight).DragWindow()
 	tokens := paintutil.ObserveTheme(row)
-
-	readBG := func() s.Color {
-		if o.BackgroundFunc != nil {
-			return o.BackgroundFunc()
-		}
-		return o.Background
-	}
 
 	row.Style(
 		s.Align(s.Center),
@@ -204,7 +161,7 @@ func TitleBar(o TitleBarOptions) ui.Element {
 			if !p.Visible {
 				return s.Of(s.Width(0), s.Height(0))
 			}
-			bg := effectiveTitleBarBackground(readBG(), tokens.Get())
+			bg := effectiveTitleBarBackground(o.Background, *tokens.Get())
 			return s.Of(
 				s.Width(s.Fill),
 				s.Height(p.Height),
@@ -218,9 +175,9 @@ func TitleBar(o TitleBarOptions) ui.Element {
 		return !visibleMemo.Get()
 	})
 
-	if o.Label != "" || o.LabelFunc != nil {
+	if o.Label != nil {
 		row.Role(ui.RoleRegion).Label(func() string {
-			return readers.Resolve(o.Label, o.LabelFunc)
+			return prop.ReadText(o.Label)
 		})
 	}
 

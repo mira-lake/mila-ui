@@ -604,7 +604,7 @@ func (s *State) composerAttachmentsSections() documentDetail {
 						{ID: "compact", Label: composerAttachmentsCopy(locale, "ThresholdCompact")},
 						{ID: "off", Label: composerAttachmentsCopy(locale, "ThresholdOff")},
 					}, segmented.Options{
-						Label: composerAttachmentsCopy(locale, "ThresholdLabel"),
+						Label: prop.Str(composerAttachmentsCopy(locale, "ThresholdLabel")),
 						Size:  button.Small,
 					})
 				})

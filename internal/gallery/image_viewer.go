@@ -17,6 +17,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -528,7 +529,7 @@ func renderImageViewerStage(index int, d *imageViewerDemo, windowKey string, act
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
 				ui.Icon(icons.Image()).Style(style.Size(15), style.Shrink(0), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Brand.Primary })))
 				ui.Text(func() string { return item.Get().Title }).Style(style.Grow(1), style.MinWidth(0), style.FontSize(13), style.FontWeight(style.Semibold), style.SingleLine(true), style.Ellipsis("…"))
-				tag.Tag(func() string { return item.Get().Metadata }, tag.Options{Tone: tag.TagNeutral})
+				tag.Tag(func() string { return item.Get().Metadata }, tag.Options{Tone: func() tag.Tone { return tag.TagNeutral }})
 			})
 			ui.Text(imageViewerCopy(locale, fmt.Sprintf("Lead%d", index))).Style(style.FontSize(13), style.LineHeight(1.55), paintutil.SecondaryText(theme.TokensOf()))
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(12), style.Justify(style.Center), style.Align(style.Center), theme.Style(func(t *theme.Tokens) style.Attr {
@@ -630,18 +631,19 @@ func (s *State) imageViewerSections(index int) documentDetail {
 				locale := c.Locale()
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 					if index == 1 {
-						segmented.Segmented(d.Specimen, []segmented.SegmentOption{
-							{ID: "tall", Label: imageViewerCopy(locale, "SpecTall")},
-							{ID: "wide", Label: imageViewerCopy(locale, "SpecWide")},
-							{ID: "compact", Label: imageViewerCopy(locale, "SpecCompact")},
-						}, segmented.Options{
-							Label:            imageViewerCopy(locale, "SpecLabel"),
-							Size:             button.Small,
-							ReduceMotionFunc: d.Reduced.Get,
-						}).Key("specimen-switcher")
+						galleryWithReduced(d.Reduced, func() {
+							segmented.Segmented(d.Specimen, []segmented.SegmentOption{
+								{ID: "tall", Label: imageViewerCopy(locale, "SpecTall")},
+								{ID: "wide", Label: imageViewerCopy(locale, "SpecWide")},
+								{ID: "compact", Label: imageViewerCopy(locale, "SpecCompact")},
+							}, segmented.Options{
+								Label: prop.Str(imageViewerCopy(locale, "SpecLabel")),
+								Size:  button.Small,
+							}).Key("specimen-switcher")
+						})
 					}
-					checkbox.Checkbox(d.ShowCaption, checkbox.Options{Label: imageViewerCopy(locale, "ShowCaption")})
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: imageViewerCopy(locale, "Reduced")})
+					checkbox.Checkbox(d.ShowCaption, checkbox.Options{Label: prop.Str(imageViewerCopy(locale, "ShowCaption"))})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(imageViewerCopy(locale, "Reduced"))})
 				})
 			},
 			Feedback: d.feedback,

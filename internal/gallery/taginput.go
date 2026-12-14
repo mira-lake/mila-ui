@@ -51,14 +51,15 @@ func renderTagInputMode(d *tagInputDemo, suggestions bool) {
 	c := ui.Current()
 	d.seed()
 	opts := taginput.Options{
-		LabelFunc:       pickerText("tagInputLabel"),
-		PlaceholderFunc: pickerText("tagInputPlaceholder"),
-		DescriptionFunc: pickerText("tagInputHelp"),
-		Comma:           true, DisabledFunc: d.Disabled.Get, ReadOnlyFunc: d.ReadOnly.Get, ReduceMotionFunc: d.Reduced.Get,
+		Label:       pickerText("tagInputLabel"),
+		Placeholder: pickerText("tagInputPlaceholder"),
+		Description: pickerText("tagInputHelp"),
+		Comma:       true,
+		ReadOnly:    d.ReadOnly.Get,
 	}
 	if suggestions {
-		opts.SuggestionsFunc = func() []string { return tagInputSuggestions(c.Locale()) }
-		opts.DescriptionFunc = pickerText("tagInputSuggestionsHelp")
+		opts.Suggestions = func() []string { return tagInputSuggestions(c.Locale()) }
+		opts.Description = pickerText("tagInputSuggestionsHelp")
 	}
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(func() float32 {
 		if d.Narrow.Get() {
@@ -66,7 +67,9 @@ func renderTagInputMode(d *tagInputDemo, suggestions bool) {
 		}
 		return 460
 	})).Children(func() {
-		taginput.Input(&d.State, d.Values, opts)
+		galleryWithReduced(d.Reduced.Get, func() {
+			taginput.Input(&d.State, d.Values, opts).Disabled(d.Disabled.Get)
+		})
 	})
 }
 
@@ -75,19 +78,25 @@ func (d *tagInputDemo) source(suggestions bool) string {
 	directory := ""
 	if suggestions {
 		help = "Choose a tag or Create. Escape closes suggestions."
-		directory = "\n    Suggestions: []string{\"design-system\", \"design-review\", \"release\"},"
+		directory = "\n    Suggestions: func() []string { return []string{\"design-system\", \"design-review\", \"release\"} },"
 	}
 	width := 460
 	if d.Narrow.Get() {
 		width = 240
 	}
-	return fmt.Sprintf(`var draftState taginput.State
-tags := ui.NewSignalFunc([]string{"release", "web"}, nil)
-taginput.Input(&draftState, tags, taginput.Options{
-    Label: "Project tags", Placeholder: "Add a tag…", Comma: true,%s
-    Description: %q,
-    Disabled: %t, ReadOnly: %t, ReduceMotion: %t,
-}).Style(style.MaxWidth(%d))`, directory, help, d.Disabled.Get(), d.ReadOnly.Get(), d.Reduced.Get(), width)
+	readOnlyExpr := "prop.False"
+	if d.ReadOnly.Get() {
+		readOnlyExpr = "prop.True"
+	}
+	call := fmt.Sprintf(`taginput.Input(&draftState, tags, taginput.Options{
+    Label: prop.Str("Project tags"), Placeholder: prop.Str("Add a tag…"), Comma: true,%s
+    Description: prop.Str(%q),
+    ReadOnly: %s,
+}).Disabled(%t).Style(style.MaxWidth(%d))`, directory, help, readOnlyExpr, d.Disabled.Get(), width)
+	if d.Reduced.Get() {
+		call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", call)
+	}
+	return fmt.Sprintf("var draftState taginput.State\ntags := ui.NewSignalFunc([]string{\"release\", \"web\"}, nil)\n%s", call)
 }
 
 func (s *State) tagInputSections(suggestions bool) documentDetail {
@@ -113,10 +122,10 @@ func (s *State) tagInputSections(suggestions bool) documentDetail {
 			Settings: func() {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-					checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: pickerText("tagInputDisabled")})
-					checkbox.Checkbox(d.ReadOnly, checkbox.Options{LabelFunc: pickerText("tagInputReadOnly")})
-					checkbox.Checkbox(d.Narrow, checkbox.Options{LabelFunc: pickerText("tagInputNarrow")})
-					checkbox.Checkbox(d.Reduced, checkbox.Options{LabelFunc: pickerText("tagInputReduced")})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: pickerText("tagInputDisabled")})
+					checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: pickerText("tagInputReadOnly")})
+					checkbox.Checkbox(d.Narrow, checkbox.Options{Label: pickerText("tagInputNarrow")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: pickerText("tagInputReduced")})
 				})
 				button.ActionGroup().Children(func() {
 					opts := button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}}

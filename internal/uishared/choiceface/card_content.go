@@ -3,7 +3,6 @@ package choiceface
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -102,40 +101,41 @@ func (c *Card) optional(field func(CardOption) string, render func(func() ui.Ele
 
 func (c *Card) title(progress func() float32) {
 	g := c.group
-	type title struct {
-		label string
-		icon  *ui.SVG
-	}
-	read := func() title {
-		o := c.Read()
-		return title{o.Label, o.Icon}
-	}
-	render := func(t title) {
+	renderTitle := func(icon *ui.SVG, live bool) {
 		var attrs []s.Attr
 		if g.Compact {
 			attrs = []s.Attr{s.FontWeight(s.Medium), paintutil.CaptionSize(g.Tokens), s.SingleLine(true), s.Ellipsis("…")}
 		} else {
 			attrs = []s.Attr{s.FontWeight(s.Semibold), paintutil.BodySize(g.Tokens)}
 		}
-		if g.Compact || t.icon != nil {
+		if g.Compact || icon != nil {
 			attrs = append(attrs, s.MinWidth(0), s.Shrink(1))
 		}
-		if t.icon == nil {
-			ui.Text(t.label).Style(attrs...)
+		labelEl := func() {
+			if live {
+				ui.Text(func() string { return c.Read().Label }).Style(attrs...)
+				return
+			}
+			ui.Text(c.Read().Label).Style(attrs...)
+		}
+		if icon == nil {
+			labelEl()
 			return
 		}
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline), s.Align(s.Center)).Children(func() {
-			ui.Icon(t.icon).Style(s.Size(theme.IconDefault), s.NoShrink(true), s.Dynamic(func() s.Attr {
+			ui.Icon(icon).Style(s.Size(theme.IconDefault), s.NoShrink(true), s.Dynamic(func() s.Attr {
 				tok := g.Tokens.Get()
 				ink := tok.Text.Muted.Mix(tok.Selection.Mark, progress())
 				return s.Of(s.TextColor(ink), s.Disabled(s.TextColor(tok.Disabled.Icon)))
 			}))
-			ui.Text(t.label).Style(attrs...)
+			labelEl()
 		})
 	}
 	if c.live {
-		mount.Keyed(read, render)
+		ui.DynamicOn(func() *ui.SVG { return c.Read().Icon }, func(icon *ui.SVG) {
+			renderTitle(icon, true)
+		})
 	} else {
-		render(read())
+		renderTitle(c.Read().Icon, false)
 	}
 }

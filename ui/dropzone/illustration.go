@@ -1,13 +1,14 @@
 package dropzone
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 var (
@@ -35,16 +36,6 @@ var (
 	)
 )
 
-type illVisibilityKey struct {
-	show    bool
-	settled bool
-}
-
-type sheetDrawKey struct {
-	tok *theme.Tokens
-	rtl bool
-}
-
 type sheetPoseTargets struct {
 	rot float32
 	x   float32
@@ -66,14 +57,19 @@ func (v *dropzoneView) mountPromptIllustration() {
 	initOpen := ui.Untrack(openTarget)
 	openAnim := newTrackedAnimated(initOpen, smoothSpring, openTarget, v.effReduced.Get)
 	visible := ui.NewSignal(initOpen > 0.01).OwnedWrite()
-	readers.WatchSnapshot(func() illVisibilityKey {
-		sh := showIll.Get()
-		st := openAnim.Settled()
-		return illVisibilityKey{show: sh, settled: st}
-	}, func(k, _ illVisibilityKey) {
-		if k.show {
+	readers.WatchUint64(func() uint64 {
+		var bits uint64
+		if showIll.Get() {
+			bits |= 1
+		}
+		if openAnim.Settled() {
+			bits |= 2
+		}
+		return bits
+	}, func(bits, _ uint64) {
+		if bits&1 != 0 {
 			visible.Set(true)
-		} else if k.settled {
+		} else if bits&2 != 0 {
 			visible.Set(false)
 		}
 	})
@@ -91,14 +87,14 @@ func (v *dropzoneView) mountPromptIllustration() {
 		stage := ui.Box().BaseStyle(illStageBase)
 
 		mountSheet := func(poseFn func(dragging, hovered bool) sheetPoseTargets, withArrow bool) {
-			type sheetWatchState struct {
-				rot     float32
-				x       float32
-				y       float32
+			type sheetWatchKey struct {
+				rotBits uint32
+				xBits   uint32
+				yBits   uint32
 				rtl     bool
 				reduced bool
 			}
-			readSheet := func() sheetWatchState {
+			readSheet := func() sheetWatchKey {
 				drag := v.dragging.Get()
 				hov := v.promptHovered.Get()
 				rtl := v.rtlReader.Get()
@@ -108,25 +104,36 @@ func (v *dropzoneView) mountPromptIllustration() {
 					p.rot = -p.rot
 					p.x = -p.x
 				}
-				return sheetWatchState{rot: p.rot, x: p.x, y: p.y, rtl: rtl, reduced: red}
+				return sheetWatchKey{
+					rotBits: math.Float32bits(p.rot),
+					xBits:   math.Float32bits(p.x),
+					yBits:   math.Float32bits(p.y),
+					rtl:     rtl,
+					reduced: red,
+				}
 			}
-			var initSheet sheetWatchState
+			var initSheet sheetWatchKey
 			readers.Untrack(func() { initSheet = readSheet() })
-			rotAnim := ui.NewAnimated(initSheet.rot, snappySpring)
-			txAnim := ui.NewAnimated(initSheet.x, snappySpring)
-			tyAnim := ui.NewAnimated(initSheet.y, snappySpring)
+			rotAnim := ui.NewAnimated(math.Float32frombits(initSheet.rotBits), snappySpring)
+			txAnim := ui.NewAnimated(math.Float32frombits(initSheet.xBits), snappySpring)
+			tyAnim := ui.NewAnimated(math.Float32frombits(initSheet.yBits), snappySpring)
 			sheetInit := false
-			readers.WatchSnapshot(readSheet, func(next, prev sheetWatchState) {
+			readers.WatchAny(func() any { return readSheet() }, func(nextVal, prevVal any) {
+				next := nextVal.(sheetWatchKey)
+				prev, _ := prevVal.(sheetWatchKey)
+				rot := math.Float32frombits(next.rotBits)
+				tx := math.Float32frombits(next.xBits)
+				ty := math.Float32frombits(next.yBits)
 				if !sheetInit || next.reduced || next.rtl != prev.rtl {
 					sheetInit = true
-					rotAnim.Jump(next.rot)
-					txAnim.Jump(next.x)
-					tyAnim.Jump(next.y)
+					rotAnim.Jump(rot)
+					txAnim.Jump(tx)
+					tyAnim.Jump(ty)
 					return
 				}
-				rotAnim.Animate(next.rot, snappySpring)
-				txAnim.Animate(next.x, snappySpring)
-				tyAnim.Animate(next.y, snappySpring)
+				rotAnim.Animate(rot, snappySpring)
+				txAnim.Animate(tx, snappySpring)
+				tyAnim.Animate(ty, snappySpring)
 			})
 
 			card := ui.Box().BaseStyle(illSheetBase).Style(
@@ -135,7 +142,7 @@ func (v *dropzoneView) mountPromptIllustration() {
 				s.BorderColor(func() s.Color {
 					tok := v.tokReader.Get()
 					if v.dragging.Get() {
-						return resolveAccentColor(v.accentRead(), tok)
+						return resolveAccentColor(v.options.Accent, tok)
 					}
 					return tok.Border.Subtle
 				}),
@@ -146,10 +153,17 @@ func (v *dropzoneView) mountPromptIllustration() {
 				card.Style(illFrontSheetExtra)
 			}
 
+			type sheetDrawKey struct {
+				tokenStamp uint64
+				rtl        bool
+			}
 			cardDrawInit := false
-			readers.WatchSnapshot(func() sheetDrawKey {
-				return sheetDrawKey{tok: v.tokReader.Get(), rtl: v.rtlReader.Get()}
-			}, func(_, _ sheetDrawKey) {
+			readers.WatchAny(func() any {
+				return sheetDrawKey{
+					tokenStamp: paintutil.TokenStamp(v.tokReader.Get()),
+					rtl:        v.rtlReader.Get(),
+				}
+			}, func(_, _ any) {
 				if !cardDrawInit {
 					cardDrawInit = true
 					return
@@ -193,7 +207,7 @@ func (v *dropzoneView) mountPromptIllustration() {
 							s.TextColor(func() s.Color {
 								tok := v.tokReader.Get()
 								if v.dragging.Get() {
-									return resolveAccentColor(v.accentRead(), tok)
+									return resolveAccentColor(v.options.Accent, tok)
 								}
 								return tok.Text.Muted
 							}),

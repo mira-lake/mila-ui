@@ -312,7 +312,7 @@ func TestResizableUsageTracksPresentation(t *testing.T) {
 	for mode, name := range []string{"SplitBoth", "SplitMain", "SplitSide"} {
 		d.Mode.Set([]string{"both", "only-a", "only-b"}[mode])
 		code := resizableCode(5, &d)
-		if !strings.Contains(code, "Mode: split."+name) {
+		if !strings.Contains(code, "Mode: func() split.SplitMode { return split."+name+" }") {
 			t.Fatalf("usage does not match presentation: %s", name)
 		}
 		d.First.Set(d.First.Peek() + 10)

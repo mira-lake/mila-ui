@@ -431,31 +431,33 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 						}
 						return cur.CheckedLeafCount()
 					}
+					countSig := ui.NewSignal(readers.UntrackValue(checkedCount)).OwnedWrite()
+					ui.Watch(checkedCount, func(next, _ int) {
+						countSig.Set(next)
+					})
+					readNoun, _, _ := readers.InitialString(o.BulkNoun, o.BulkNounFunc)
+					readNounPlural, _, _ := readers.InitialString(o.BulkNounPlural, o.BulkNounPluralFunc)
+					actionsFn := func() []selectionbar.Action {
+						src := readBulkActions()
+						if !isDisabled() {
+							return src
+						}
+						guarded := make([]selectionbar.Action, len(src))
+						for i, act := range src {
+							act.Disabled = true
+							act.OnClick = nil
+							guarded[i] = act
+						}
+						return guarded
+					}
 					barOpts := selectionbar.Options{
-						CountFunc: checkedCount,
-						TotalFunc: func() int {
+						Total: func() int {
 							return max(checkedCount(), readTotalLeaves())
 						},
-						Noun:           o.BulkNoun,
-						NounFunc:       o.BulkNounFunc,
-						NounPlural:     o.BulkNounPlural,
-						NounPluralFunc: o.BulkNounPluralFunc,
-						ActionsFunc: func() []selectionbar.Action {
-							src := readBulkActions()
-							if !isDisabled() {
-								return src
-							}
-							guarded := make([]selectionbar.Action, len(src))
-							for i, act := range src {
-								act.Disabled = true
-								act.OnClick = nil
-								guarded[i] = act
-							}
-							return guarded
-						},
-						Floating:        true,
-						ReturnFocusFunc: func() ui.Element { return returnFocus },
-						ReduceMotion:    o.Tree.ReduceMotion, ReduceMotionFunc: o.Tree.ReduceMotionFunc,
+						Noun:        readNoun,
+						NounPlural:  readNounPlural,
+						Floating:    true,
+						ReturnFocus: &returnFocus,
 						OnClear: func() {
 							if isDisabledNow() {
 								return
@@ -467,6 +469,9 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 							}
 						},
 					}
+					renderBar := func() {
+						selectionbar.Bar(countSig, actionsFn, barOpts)
+					}
 					ui.Box().Style(
 						s.Position(s.Absolute),
 						s.Left(0),
@@ -474,7 +479,14 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 						s.Bottom(12),
 						s.Align(s.Center),
 					).PassThrough(true).Children(func() {
-						selectionbar.Bar(barOpts)
+						if o.Tree.ReduceMotion || o.Tree.ReduceMotionFunc != nil {
+							localRed := readers.Func[bool](func() bool {
+								return o.Tree.ReduceMotion || (o.Tree.ReduceMotionFunc != nil && o.Tree.ReduceMotionFunc())
+							})
+							theme.WithReducedMotion(localRed, renderBar)
+						} else {
+							renderBar()
+						}
 					})
 				}
 

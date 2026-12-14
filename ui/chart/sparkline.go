@@ -373,20 +373,22 @@ func sparklineRenderReadout(s *SparklineState, cfg chartcore.SparklineReadoutCon
 		value := ui.Row().Style(style.Align(style.Baseline))
 		shown := value.InView(ui.InViewOptions{})
 		value.Children(func() {
-			motion.NumericText(func() string { return data.Get().primary }, func() float64 { return data.Get().number }, motion.NumericOptions{
-				Tempo: motion.NumericMetric, ReduceMotionFunc: func() bool { return reduced.Get() || !shown.Get() || !active.Get() },
-			}).Style(style.FontWeight(600), style.FontFeatures("tnum"), style.NoWrap(true), style.Dynamic(func() style.Attr {
-				t := tokens.Get()
-				size := float32(21)
-				if inline {
-					size = t.Typography.Label
-				}
-				color := t.Text.Primary
-				if data.Get().missing {
-					color = t.Text.Secondary
-				}
-				return style.Of(style.FontSize(size), style.TextColor(color))
-			}))
+			theme.WithReducedMotion(readers.Func[bool](func() bool { return reduced.Get() || !shown.Get() || !active.Get() }), func() {
+				motion.NumericText(func() string { return data.Get().primary }, func() float64 { return data.Get().number }, motion.NumericOptions{
+					Tempo: motion.NumericMetric,
+				}).Style(style.FontWeight(600), style.FontFeatures("tnum"), style.NoWrap(true), style.Dynamic(func() style.Attr {
+					t := tokens.Get()
+					size := float32(21)
+					if inline {
+						size = t.Typography.Label
+					}
+					color := t.Text.Primary
+					if data.Get().missing {
+						color = t.Text.Secondary
+					}
+					return style.Of(style.FontSize(size), style.TextColor(color))
+				}))
+			})
 		})
 	})
 	ui.Show(func() bool { return data.Get().secondary != "" }, func() {

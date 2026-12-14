@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/helptip"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -423,7 +424,7 @@ helptip.HelpTip(helptip.Options{
 							segmented.Segmented(d.TriggerKey, []segmented.SegmentOption{
 								{ID: "click", Label: helpTipCopy(locale, "TriggerClick")},
 								{ID: "hover", Label: helpTipCopy(locale, "TriggerHover")},
-							}, segmented.Options{Label: helpTipCopy(locale, "SettingTrigger"), Size: button.Small})
+							}, segmented.Options{Label: prop.Str(helpTipCopy(locale, "SettingTrigger")), Size: button.Small})
 						})
 						ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
 							ui.Text(helpTipCopy(locale, "SettingPlacement")).Style(cardCaption(), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted })))
@@ -432,11 +433,11 @@ helptip.HelpTip(helptip.Options{
 								{ID: "below-end", Label: helpTipCopy(locale, "PlaceBelowEnd")},
 								{ID: "below-start", Label: helpTipCopy(locale, "PlaceBelowStart")},
 								{ID: "above-end", Label: helpTipCopy(locale, "PlaceAboveEnd")},
-							}, segmented.Options{Label: helpTipCopy(locale, "SettingPlacement"), Size: button.Small})
+							}, segmented.Options{Label: prop.Str(helpTipCopy(locale, "SettingPlacement")), Size: button.Small})
 						})
 						ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-							checkbox.Checkbox(d.Disabled, checkbox.Options{Label: helpTipCopy(locale, "OptDisabled")})
-							checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: helpTipCopy(locale, "OptReduceMotion")})
+							checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(helpTipCopy(locale, "OptDisabled"))})
+							checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: prop.Str(helpTipCopy(locale, "OptReduceMotion"))})
 						})
 					})
 				},
@@ -500,9 +501,9 @@ helptip.HelpTip(options)`
 					c := ui.Current()
 					locale := c.Locale()
 					ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-						checkbox.Checkbox(d.ShowInline, checkbox.Options{Label: helpTipCopy(locale, "OptShowInline")})
-						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: helpTipCopy(locale, "OptDisabled")})
-						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: helpTipCopy(locale, "OptReduceMotion")})
+						checkbox.Checkbox(d.ShowInline, checkbox.Options{Label: prop.Str(helpTipCopy(locale, "OptShowInline"))})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(helpTipCopy(locale, "OptDisabled"))})
+						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: prop.Str(helpTipCopy(locale, "OptReduceMotion"))})
 					})
 				},
 			}},
@@ -541,8 +542,8 @@ helptip.HelpTip(helptip.Options{
 					c := ui.Current()
 					locale := c.Locale()
 					ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: helpTipCopy(locale, "OptDisabled")})
-						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: helpTipCopy(locale, "OptReduceMotion")})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(helpTipCopy(locale, "OptDisabled"))})
+						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: prop.Str(helpTipCopy(locale, "OptReduceMotion"))})
 					})
 				},
 			}},

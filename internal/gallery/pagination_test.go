@@ -96,12 +96,12 @@ func TestPaginationInteractiveStageAndSourceCache(t *testing.T) {
 	}
 
 	click(ui.RoleRadio, "12 pages")
-	if demo.PageCount.Peek() != 12 || !strings.Contains(demo.source(0, "en"), "PageCount:    12") {
+	if demo.PageCount.Peek() != 12 || !strings.Contains(demo.source(0, "en"), "table.PageNav(page, 12,") {
 		t.Fatalf("preset 12 pages not reflected: count=%d", demo.PageCount.Peek())
 	}
 
 	click(ui.RoleCheckBox, "Busy")
-	if !demo.Busy.Peek() || !strings.Contains(demo.source(0, "en"), "Busy:         true") {
+	if !demo.Busy.Peek() || !strings.Contains(demo.source(0, "en"), "Busy:         prop.True") {
 		t.Fatal("Busy setting did not update PageNav and its snippet")
 	}
 	if nav, ok := tt.AccessByRole(ui.RoleNavigation, "Pagination"); !ok || !nav.Busy {
@@ -263,7 +263,7 @@ func TestPaginationCopyAtSecondPage(t *testing.T) {
 			tt.SetLocale("en")
 			mustClick(t, tt, tc.first)
 			code := d.source(1, "en")
-			for _, part := range []string{"page := ui.NewSignal(2)", "loaded := ui.NewSignal(20)", "table.Pagination(func() table.PageOptions", "Page: page.Get()", "Loaded: loaded.Get()", "HasMore: hasMore", "page.Set(", "loaded.Set("} {
+			for _, part := range []string{"page := ui.NewSignal(2)", "loaded := ui.NewSignal(20)", "table.Pagination(table.PageOptions{", "Page:     page.Get", "Loaded:   loaded.Get", "HasMore: func() bool", "page.Set(", "loaded.Set("} {
 				if !strings.Contains(code, part) {
 					t.Fatalf("second page source lacks %q:\n%s", part, code)
 				}

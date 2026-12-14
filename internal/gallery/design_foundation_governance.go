@@ -164,14 +164,15 @@ func (s *State) foundationGovernanceSections() []documentReadingSection {
 							ui.Column().Key("marker-segment").Style(style.Grow(1), style.MinWidth(210), style.Padding(uitheme.SpaceControl), style.Gap(uitheme.SpaceTight), foundationPanel()).Children(func() {
 								foundationText(foundationCopy(locale, "SelectionMarkerSegmentTitle"), uitheme.TextLabel, foundationPrimary).Style(style.FontWeight(600))
 								foundationText(foundationCopy(locale, "SelectionMarkerSegmentDesc"), uitheme.TextCaption, foundationSecondary)
-								segmented.Segmented(segChoice, []segmented.SegmentOption{
-									{ID: "preview", Label: foundationCopy(locale, "SelectionMarkerSegPreview")},
-									{ID: "code", Label: foundationCopy(locale, "SelectionMarkerSegCode")},
-								}, segmented.Options{
-									Label:        foundationCopy(locale, "SelectionMarkerSegmentTitle"),
-									Size:         button.Small,
-									ReduceMotion: true,
-								}).Key("marker-segmented-control")
+								galleryReduced(true, func() {
+									segmented.Segmented(segChoice, []segmented.SegmentOption{
+										{ID: "preview", Label: foundationCopy(locale, "SelectionMarkerSegPreview")},
+										{ID: "code", Label: foundationCopy(locale, "SelectionMarkerSegCode")},
+									}, segmented.Options{
+										Label: prop.Str(foundationCopy(locale, "SelectionMarkerSegmentTitle")),
+										Size:  button.Small,
+									}).Key("marker-segmented-control")
+								})
 							})
 						})
 					},
@@ -357,7 +358,7 @@ ui.Icon(icons.Check()).Style(style.Width(theme.IconSmall), style.Height(theme.Ic
 // The segmented control draws its own active outline.
 mode := ui.NewSignal("preview")
 options := []segmented.SegmentOption{{ID: "preview", Label: "Preview"}, {ID: "code", Label: "Code"}}
-segmented.Segmented(mode, options, segmented.Options{Label: "View", Size: button.Small})`
+segmented.Segmented(mode, options, segmented.Options{Label: prop.Str("View"), Size: button.Small})`
 
 const foundationRecipesCode = `tokens := theme.TokensOf()
 ui.Column().Style(style.Padding(theme.SpaceControl), theme.Style(func(tok *theme.Tokens) style.Attr { return tok.Recipes.Panel }))

@@ -48,8 +48,8 @@ func TestIconPickerLocalizedCatalogAndSource(t *testing.T) {
 		wantSample string
 		wantLabel  string
 	}{
-		{"zh-Hans", `"files": "文件"`, `Label: "项目图标"`},
-		{"en", `"files": "Files"`, `Label: "Project icon"`},
+		{"zh-Hans", `"files": "文件"`, `Label: prop.Str("项目图标")`},
+		{"en", `"files": "Files"`, `Label: prop.Str("Project icon")`},
 	} {
 		t.Run(tc.locale, func(t *testing.T) {
 			tt := newGalleryTester(t, s.View, 1280, 900)
@@ -59,7 +59,7 @@ func TestIconPickerLocalizedCatalogAndSource(t *testing.T) {
 			for _, want := range []string{
 				"iconpicker.DefaultCatalog()",
 				"iconpicker.NewCatalog(base.Entries(), cats)",
-				"Catalog: m.Catalog",
+				"Catalog: func() *iconpicker.Catalog { return m.Catalog }",
 				tc.wantSample,
 				tc.wantLabel,
 			} {

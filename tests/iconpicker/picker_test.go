@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/iconpicker"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -104,7 +105,7 @@ func TestExplicitConfirmationAndCancellation(t *testing.T) {
 			tt := testkit.New(t, func() {
 				theme.AdoptAppearance(appearance)
 				ui.Column().Style(st.Width(260)).Children(func() {
-					iconpicker.Picker(value, &s, iconpicker.Options{Label: "Project", OnChange: func(string) { changes++ }})
+					iconpicker.Picker(value, &s, iconpicker.Options{Label: prop.Str("Project"), OnChange: func(string) { changes++ }})
 					ui.Button("Next")
 				})
 			}, testkit.WithSize(400, 550), testkit.WithoutTheme()).Tester
@@ -138,7 +139,7 @@ func TestReplacementAndBoundedGrid(t *testing.T) {
 	source := ui.NewSignal(cat)
 	built := 0
 	tt := testkit.New(t, func() {
-		iconpicker.Picker(value, &s, iconpicker.Options{Label: "Icon", CatalogFunc: source.Get})
+		iconpicker.Picker(value, &s, iconpicker.Options{Label: prop.Str("Icon"), Catalog: source.Get})
 	}, testkit.WithSize(380, 450)).Tester
 	click(t, tt, ui.RolePopUpButton, "Icon")
 	for _, e := range cat.Entries() {
@@ -184,7 +185,7 @@ func TestKeyboardFocusAndIME(t *testing.T) {
 	changes := 0
 	tt := testkit.New(t, func() {
 		ui.Column().Style(st.Width(240)).Children(func() {
-			iconpicker.Picker(value, &s, iconpicker.Options{Label: "Project", Clearable: true, OnChange: func(string) { changes++ }})
+			iconpicker.Picker(value, &s, iconpicker.Options{Label: prop.Str("Project"), Clearable: true, OnChange: func(string) { changes++ }})
 			ui.Button("Next")
 		})
 	}, testkit.WithSize(320, 360)).Tester
@@ -223,7 +224,7 @@ func TestKeyboardFocusAndIME(t *testing.T) {
 func TestCategoryIntersectionAndIdle(t *testing.T) {
 	var s iconpicker.State
 	v := ui.NewSignal("folder")
-	tt := testkit.New(t, func() { iconpicker.Picker(v, &s, iconpicker.Options{Label: "Icon"}) }, testkit.WithSize(280, 240)).Tester
+	tt := testkit.New(t, func() { iconpicker.Picker(v, &s, iconpicker.Options{Label: prop.Str("Icon")}) }, testkit.WithSize(280, 240)).Tester
 	click(t, tt, ui.RolePopUpButton, "Icon")
 	s.Category.Set("time")
 	s.Query.Set("alarm-clock-check")
@@ -248,7 +249,7 @@ func BenchmarkPicker(b *testing.B) {
 		b.Run(scenario, func(b *testing.B) {
 			var s iconpicker.State
 			v := ui.NewSignal("folder")
-			tt := ui.NewTester(func() { iconpicker.Picker(v, &s, iconpicker.Options{Label: "Icon"}) }, 380, 450)
+			tt := ui.NewTester(func() { iconpicker.Picker(v, &s, iconpicker.Options{Label: prop.Str("Icon")}) }, 380, 450)
 			defer tt.Close()
 			if scenario != "closed" {
 				s.Open.Set(true)
@@ -283,8 +284,8 @@ func TestInstancesAndDisable(t *testing.T) {
 	disabled := ui.NewSignal(false)
 	tt := testkit.New(t, func() {
 		ui.Column().Style(st.Width(200)).Children(func() {
-			iconpicker.Picker(av, &a, iconpicker.Options{Label: "A", DisabledFunc: disabled.Get})
-			iconpicker.Picker(bv, &b, iconpicker.Options{Label: "B"})
+			iconpicker.Picker(av, &a, iconpicker.Options{Label: prop.Str("A")}).Disabled(disabled)
+			iconpicker.Picker(bv, &b, iconpicker.Options{Label: prop.Str("B")})
 		})
 	}, testkit.WithSize(280, 300)).Tester
 	click(t, tt, ui.RolePopUpButton, "A")
@@ -314,7 +315,7 @@ func TestFullDirectoryEndAndViewport(t *testing.T) {
 	var s iconpicker.State
 	v := ui.NewSignal("folder")
 	tt := testkit.New(t, func() {
-		ui.Column().Style(st.Width(180)).Children(func() { iconpicker.Picker(v, &s, iconpicker.Options{Label: "Icon"}) })
+		ui.Column().Style(st.Width(180)).Children(func() { iconpicker.Picker(v, &s, iconpicker.Options{Label: prop.Str("Icon")}) })
 	}, testkit.WithSize(240, 240)).Tester
 	click(t, tt, ui.RolePopUpButton, "Icon")
 	input, ok := tt.AccessByRole(ui.RoleTextField, "搜索图标")
@@ -341,7 +342,7 @@ func TestShortViewportFitsWrappedUnavailableNotice(t *testing.T) {
 			var s iconpicker.State
 			value := ui.NewSignal("unavailable")
 			tt := testkit.New(t, func() {
-				iconpicker.Picker(value, &s, iconpicker.Options{Label: "Icon", Clearable: true, UnavailableText: notice})
+				iconpicker.Picker(value, &s, iconpicker.Options{Label: prop.Str("Icon"), Clearable: true, UnavailableText: prop.Str(notice)})
 			}, testkit.WithSize(width, height)).Tester
 			tt.SetDirection(direction)
 			click(t, tt, ui.RolePopUpButton, "Icon")
@@ -412,7 +413,7 @@ func TestInlineGroupsNavigationAndSearch(t *testing.T) {
 	changes := 0
 	tt := testkit.New(t, func() {
 		ui.Column().Style(st.Width(160)).Children(func() {
-			iconpicker.Picker(value, &s, iconpicker.Options{Catalog: cat, Label: "Icon", OnChange: func(string) { changes++ }})
+			iconpicker.Picker(value, &s, iconpicker.Options{Catalog: func() *iconpicker.Catalog { return cat }, Label: prop.Str("Icon"), OnChange: func(string) { changes++ }})
 		})
 	}, testkit.WithSize(280, 400)).Tester
 	click(t, tt, ui.RolePopUpButton, "Icon")
@@ -451,7 +452,7 @@ func TestScrollThenClickUsesCanonicalName(t *testing.T) {
 	var s iconpicker.State
 	value := ui.NewSignal("")
 	tt := testkit.New(t, func() {
-		iconpicker.Picker(value, &s, iconpicker.Options{Label: "Icon"})
+		iconpicker.Picker(value, &s, iconpicker.Options{Label: prop.Str("Icon")})
 	}, testkit.WithSize(380, 450)).Tester
 	click(t, tt, ui.RolePopUpButton, "Icon")
 	tt.Type("camera")
@@ -481,7 +482,7 @@ func BenchmarkPickerFirstMount(b *testing.B) {
 		s := iconpicker.State{Open: ui.NewSignal(true)}
 		value := ui.NewSignal("folder")
 		ui.NewTester(func() {
-			iconpicker.Picker(value, &s, iconpicker.Options{Label: "Icon"})
+			iconpicker.Picker(value, &s, iconpicker.Options{Label: prop.Str("Icon")})
 		}, 380, 450).Close()
 	}
 }
@@ -491,7 +492,7 @@ func TestSearchClearAndValueClearAreDistinct(t *testing.T) {
 	value := ui.NewSignal("folder")
 	changes := 0
 	tt := testkit.New(t, func() {
-		iconpicker.Picker(value, &s, iconpicker.Options{Label: "Icon", Clearable: true, OnChange: func(string) { changes++ }})
+		iconpicker.Picker(value, &s, iconpicker.Options{Label: prop.Str("Icon"), Clearable: true, OnChange: func(string) { changes++ }})
 	}, testkit.WithSize(380, 450)).Tester
 	click(t, tt, ui.RolePopUpButton, "Icon")
 	tt.Type("zzzzzz")
@@ -517,7 +518,7 @@ func TestKeyboardCurrentNameAndInitialRows(t *testing.T) {
 	var s iconpicker.State
 	value := ui.NewSignal("folder")
 	tt := testkit.New(t, func() {
-		iconpicker.Picker(value, &s, iconpicker.Options{Label: "Icon"})
+		iconpicker.Picker(value, &s, iconpicker.Options{Label: prop.Str("Icon")})
 	}, testkit.WithSize(380, 450)).Tester
 	click(t, tt, ui.RolePopUpButton, "Icon")
 	grid, _ := tt.AccessByRole(ui.RoleList, "Icon")
@@ -548,7 +549,7 @@ func TestPickerLabelsFollowLocale(t *testing.T) {
 	var state iconpicker.State
 	value := ui.NewSignal("")
 	source, unit, title := ui.NewSignal(catalog), ui.NewSignal(""), ui.NewSignal("")
-	options := iconpicker.Options{CatalogFunc: source.Get, CountTextFunc: unit.Get, LabelFunc: title.Get, Clearable: true}
+	options := iconpicker.Options{Catalog: source.Get, CountText: unit.Get, Label: title.Get, Clearable: true}
 	tt := testkit.New(t, func() {
 		iconpicker.Picker(value, &state, options)
 	}, testkit.WithSize(380, 450)).Tester
@@ -607,7 +608,7 @@ func TestUncategorizedIconCanBeSearchedAndFilteredAsOther(t *testing.T) {
 	var s iconpicker.State
 	value := ui.NewSignal("")
 	tt := testkit.New(t, func() {
-		iconpicker.Picker(value, &s, iconpicker.Options{Catalog: cat})
+		iconpicker.Picker(value, &s, iconpicker.Options{Catalog: func() *iconpicker.Catalog { return cat }})
 	}, testkit.WithSize(380, 450)).Tester
 	click(t, tt, ui.RolePopUpButton, "图标")
 	s.Query.Set("other")
@@ -655,7 +656,7 @@ func TestTabOntoTriggerDismissesAndPointerStillToggles(t *testing.T) {
 	var s iconpicker.State
 	value := ui.NewSignal("folder")
 	tt := testkit.New(t, func() {
-		iconpicker.Picker(value, &s, iconpicker.Options{Label: "Project"})
+		iconpicker.Picker(value, &s, iconpicker.Options{Label: prop.Str("Project")})
 	}, testkit.WithSize(380, 450)).Tester
 	click(t, tt, ui.RolePopUpButton, "Project")
 	click(t, tt, ui.RolePopUpButton, "Project")
@@ -676,8 +677,8 @@ func TestTwoOpenPickersKeepIndependentPopupIdentities(t *testing.T) {
 	av, bv := ui.NewSignal("folder"), ui.NewSignal("heart")
 	tt := testkit.New(t, func() {
 		ui.Row().Style(st.Gap(30)).Children(func() {
-			iconpicker.Picker(av, &a, iconpicker.Options{Label: "First"})
-			iconpicker.Picker(bv, &b, iconpicker.Options{Label: "Second"})
+			iconpicker.Picker(av, &a, iconpicker.Options{Label: prop.Str("First")})
+			iconpicker.Picker(bv, &b, iconpicker.Options{Label: prop.Str("Second")})
 		})
 	}, testkit.WithSize(720, 520)).Tester
 	if !a.Open.Peek() || !b.Open.Peek() {
@@ -715,8 +716,8 @@ func TestIconPickerPopupRetiresOnUnavailableOwnerAndBlocksAdoption(t *testing.T)
 					Disabled(func() bool { return unavailable.Get() && mode == "ancestor-disabled" })
 				route.Children(func() {
 					iconpicker.Picker(value, &s, iconpicker.Options{
-						Label:     "Project",
-						Catalog:   cat,
+						Label:     prop.Str("Project"),
+						Catalog:   func() *iconpicker.Catalog { return cat },
 						Clearable: true,
 						OnChange:  func(string) { changes++ },
 					})
@@ -758,6 +759,11 @@ func TestIconPickerPopupRetiresOnUnavailableOwnerAndBlocksAdoption(t *testing.T)
 			}
 			if _, ok := tt.AccessByRole(ui.RolePopup, "Project"); ok {
 				t.Fatalf("%s: popup remained mounted after becoming unavailable", mode)
+			}
+			// Ancestor disabled transitions retire the popup after layout; allow one
+			// presentation frame for the removed layer to clear before checking idle.
+			if mode == "ancestor-disabled" || mode == "late-ancestor-disabled" {
+				tt.Frame()
 			}
 			if n := tt.Timers(); n != 0 {
 				t.Fatalf("%s: retired icon picker left %d timers", mode, n)
@@ -813,8 +819,8 @@ func TestIconPickerFocusRingUnclippedAndCoexistsWithSelection(t *testing.T) {
 				theme.AdoptAppearance(app)
 				ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.Padding(16), st.Background(tok.Surface.Canvas)).Children(func() {
 					iconpicker.Picker(value, &s, iconpicker.Options{
-						Label:   "Icon",
-						Catalog: cat,
+						Label:   prop.Str("Icon"),
+						Catalog: func() *iconpicker.Catalog { return cat },
 					})
 				})
 			}, testkit.WithSize(400, 420), testkit.WithoutTheme(), testkit.WithReduceMotion(true)).Tester
@@ -873,7 +879,7 @@ func TestIconPickerOLEDHoverKeepsTileBoundsStableAndCoexistsWithFocus(t *testing
 		theme.AdoptAppearance(app)
 		ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.Padding(16), st.Background(tok.Surface.Canvas)).Children(func() {
 			iconpicker.Picker(value, &s, iconpicker.Options{
-				Label: "Icon",
+				Label: prop.Str("Icon"),
 			})
 		})
 	}, testkit.WithSize(400, 360), testkit.WithoutTheme(), testkit.WithReduceMotion(true)).Tester
@@ -925,7 +931,7 @@ func TestIconPickerHighContrastFocusRingUnclippedAtScrollEdges(t *testing.T) {
 				theme.AdoptAppearance(app)
 				ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.Padding(16), st.Background(tok.Surface.Canvas)).Children(func() {
 					iconpicker.Picker(value, &s, iconpicker.Options{
-						Label: "Icon",
+						Label: prop.Str("Icon"),
 					})
 				})
 			}, testkit.WithSize(400, 320), testkit.WithoutTheme(), testkit.WithReduceMotion(true)).Tester
@@ -1026,7 +1032,7 @@ func TestIconPickerInitialViewportFitsWholeRowsWithoutBottomSliver(t *testing.T)
 			tt := testkit.New(t, func() {
 				theme.AdoptAppearance(app)
 				ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill), st.Padding(40)).Children(func() {
-					iconpicker.Picker(value, &state, iconpicker.Options{Label: "Icon", Clearable: true})
+					iconpicker.Picker(value, &state, iconpicker.Options{Label: prop.Str("Icon"), Clearable: true})
 				})
 			}, testkit.WithSize(640, 640), testkit.WithoutTheme()).Tester
 			if err := tt.Click("Icon"); err != nil {

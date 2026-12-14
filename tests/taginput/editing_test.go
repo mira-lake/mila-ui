@@ -9,7 +9,7 @@ import (
 )
 
 func TestChipInputFollowsCurrentCommaMode(t *testing.T) {
-	f := newIMEField(t, taginput.Options{Comma: true, Suggestions: []string{}})
+	f := newIMEField(t, taginput.Options{Comma: true, Suggestions: func() []string { return []string{} }})
 	f.values.Set([]string{"北Σ"})
 	f.setDraft("北")
 	f.Key(ui.Shift, ui.KeyTab)
@@ -63,12 +63,11 @@ func TestChipNavigationAndRemovalAfterDuplicateReorder(t *testing.T) {
 func TestHoverReusesTagSuggestions(t *testing.T) {
 	reads := 0
 	f := newIMEField(t, taginput.Options{
-		SuggestionsFunc: func() []string {
+		Suggestions: func() []string {
 			reads++
 			return []string{"beta", "delta"}
 		},
-		ReduceMotion: true,
-	})
+	}, true)
 	f.Type("e")
 	before, made := reads, f.Stats().Made
 	f.MustHover("Remove alpha")
@@ -83,7 +82,7 @@ func TestHoverReusesTagSuggestions(t *testing.T) {
 
 func TestChipHoverBindingCost(t *testing.T) {
 	measure := func(n int) int {
-		f := newIMEField(t, taginput.Options{ReduceMotion: true})
+		f := newIMEField(t, taginput.Options{}, true)
 		tags := make([]string, n)
 		for i := range tags {
 			tags[i] = fmt.Sprintf("tag%d", i)

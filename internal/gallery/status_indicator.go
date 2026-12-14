@@ -80,7 +80,7 @@ func (d *statusIndicatorSettings) detail(locale string) documentDetail {
 					})
 				}
 			})
-			checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: galleryText(c.Locale(), "indicatorReduceMotion")})
+			checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "indicatorReduceMotion") }})
 		},
 	}}
 	for _, spec := range indicatorSpecs {

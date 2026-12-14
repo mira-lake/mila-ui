@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 )
 
@@ -43,7 +44,7 @@ func TestSliderInputBatchedComposition(t *testing.T) {
 					})
 					slider.SliderInput(value, 0, 100, slider.SliderInputOptions{
 						Options:    slider.Options{OnChange: func() { changes++ }},
-						InputLabel: "Exact level",
+						InputLabel: prop.Str("Exact level"),
 					})
 				})
 			}, testkit.WithSize(340, 120))

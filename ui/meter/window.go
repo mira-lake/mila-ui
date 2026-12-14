@@ -362,7 +362,7 @@ func mountContextWindow(readSnap func() ContextSnapshot, o ContextWindowOptions)
 					return lbl
 				}
 				tag.Tag(readModel, tag.Options{
-					IconFunc:   readModelIcon,
+					Icon:       readModelIcon,
 					Borderless: true,
 				}).Style(
 					s.MinHeight(20),

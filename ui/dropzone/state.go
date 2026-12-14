@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/dropzonecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // Rules configures validation and upload hooks synced with State.
@@ -119,25 +120,17 @@ func (s *State) Sync(c *ui.Context, o Options) bool {
 		return false
 	}
 	locale := i18n.ResolveLocaleIn(c)
-	accept := o.Accept
-	if o.AcceptFunc != nil {
-		accept = o.AcceptFunc()
+	var maxFiles int
+	if o.MaxFiles != nil {
+		maxFiles = o.MaxFiles()
 	}
-	singleFile := o.SingleFile
-	if o.SingleFileFunc != nil {
-		singleFile = o.SingleFileFunc()
-	}
-	maxFiles := o.MaxFiles
-	if o.MaxFilesFunc != nil {
-		maxFiles = o.MaxFilesFunc()
-	}
-	maxSize := o.MaxSize
-	if o.MaxSizeFunc != nil {
-		maxSize = o.MaxSizeFunc()
+	var maxSize int64
+	if o.MaxSize != nil {
+		maxSize = o.MaxSize()
 	}
 	s.Configure(Rules{
-		Accept:     accept,
-		SingleFile: singleFile,
+		Accept:     prop.ReadText(o.Accept),
+		SingleFile: prop.ReadBool(o.SingleFile),
 		MaxFiles:   maxFiles,
 		MaxSize:    maxSize,
 		Locale:     locale,

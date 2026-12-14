@@ -182,7 +182,7 @@ func TestBubbleFormattingTrackerPlacementAndOutline(t *testing.T) {
 		for _, op := range slidercore.AppendBubbleOutline(extOps[:0], ep.Left, ep.Top, ep.Width, slidercore.BubbleCapsuleHeight, slidercore.BubbleCapsuleRadius, ep.TipX, slidercore.BubbleTipWidth, slidercore.BubbleTipHeight, ep.Flipped) {
 			if !slidercore.IsFinite32(op.X1) || !slidercore.IsFinite32(op.Y1) ||
 				!slidercore.IsFinite32(op.X2) || !slidercore.IsFinite32(op.Y2) ||
-				!slidercore.IsFinite32(op.X3) || !slidercore.IsFinite32(op.Y3) {
+				!slidercore.IsFinite32(op.X) || !slidercore.IsFinite32(op.Y) {
 				t.Fatalf("extreme outline op non-finite: %+v", op)
 			}
 		}
@@ -240,7 +240,7 @@ func TestElasticWakeDensityPullCommitAndZeroAllocs(t *testing.T) {
 	var barBuf [slidercore.ElasticMaxSegments]slidercore.ElasticBar
 
 	// Initial frame snaps cleanly with zero animation.
-	wake.Prepare(t0, false, 48, false, false, false, false, false, 0.2)
+	wake.Prepare(t0, 48, false, false, false, false, false, 0.2)
 	frame, bars := slidercore.ComputeElasticFrame(slidercore.ElasticFrameInput{
 		Now: t0, Rect: rect, Segments: 48, Metrics: metrics, At: 0.2, Pointer: 0.2,
 	}, &wake, barBuf[:0])
@@ -250,7 +250,7 @@ func TestElasticWakeDensityPullCommitAndZeroAllocs(t *testing.T) {
 
 	// Distant track click triggers local ripple and animates.
 	t1 := t0.Add(16 * time.Millisecond)
-	wake.Prepare(t1, false, 48, false, true, false, false, false, 0.8)
+	wake.Prepare(t1, 48, false, true, false, false, false, 0.8)
 	frame, _ = slidercore.ComputeElasticFrame(slidercore.ElasticFrameInput{
 		Now: t1, Rect: rect, Segments: 48, Metrics: metrics, At: 0.8, Pointer: 0.8, Bloom: 1,
 	}, &wake, barBuf[:0])
@@ -260,12 +260,12 @@ func TestElasticWakeDensityPullCommitAndZeroAllocs(t *testing.T) {
 
 	// Continuous drag sweep backward triggers wake + lit fade, then settles cleanly to zero idle spin.
 	t2 := t1.Add(16 * time.Millisecond)
-	wake.Prepare(t2, false, 48, false, true, true, false, false, 0.7)
+	wake.Prepare(t2, 48, false, true, true, false, false, 0.7)
 	_, _ = slidercore.ComputeElasticFrame(slidercore.ElasticFrameInput{
 		Now: t2, Rect: rect, Segments: 48, Metrics: metrics, At: 0.7, Pointer: 0.7, Bloom: 1, Hold: 1,
 	}, &wake, barBuf[:0])
 	t3 := t2.Add(16 * time.Millisecond)
-	wake.Prepare(t3, false, 48, false, true, true, false, false, 0.4)
+	wake.Prepare(t3, 48, false, true, true, false, false, 0.4)
 	frame, _ = slidercore.ComputeElasticFrame(slidercore.ElasticFrameInput{
 		Now: t3, Rect: rect, Segments: 48, Metrics: metrics, At: 0.4, Pointer: 0.4, Bloom: 1, Hold: 1,
 	}, &wake, barBuf[:0])
@@ -275,8 +275,8 @@ func TestElasticWakeDensityPullCommitAndZeroAllocs(t *testing.T) {
 
 	// Multiple rapid edits before paint coalesce into one pending sweep, and cancel clears wasPressed.
 	t4 := t3.Add(16 * time.Millisecond)
-	wake.Prepare(t4, false, 48, false, true, true, false, false, 0.405)
-	wake.Prepare(t4.Add(4*time.Millisecond), false, 48, false, true, true, true, false, 0.41)
+	wake.Prepare(t4, 48, false, true, true, false, false, 0.405)
+	wake.Prepare(t4.Add(4*time.Millisecond), 48, false, true, true, true, false, 0.41)
 	_, _ = slidercore.ComputeElasticFrame(slidercore.ElasticFrameInput{
 		Now: t4.Add(8 * time.Millisecond), Rect: rect, Segments: 48, Metrics: metrics, At: 0.41, Pointer: 0.41,
 	}, &wake, barBuf[:0])
@@ -300,7 +300,7 @@ func TestElasticWakeDensityPullCommitAndZeroAllocs(t *testing.T) {
 
 	// Resize across narrow width boundary + external edit snap + out-of-bounds accessors.
 	narrowRect := slidercore.Rect{X: 0, Y: 0, W: 60, H: 48}
-	wake.Prepare(cur.Add(16*time.Millisecond), false, 48, false, false, false, false, false, 0.5)
+	wake.Prepare(cur.Add(16*time.Millisecond), 48, false, false, false, false, false, 0.5)
 	frame, _ = slidercore.ComputeElasticFrame(slidercore.ElasticFrameInput{
 		Now: cur.Add(16 * time.Millisecond), Rect: narrowRect, Segments: 48, Metrics: metrics, At: 0.5, Pointer: 0.5, Disabled: true,
 	}, &wake, barBuf[:0])

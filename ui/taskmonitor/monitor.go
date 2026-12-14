@@ -161,12 +161,14 @@ func (m *monitor) badge() {
 		}
 		count := func() int { _, n := m.counts.Get().badge(); return n }
 		number := func() {
-			motion.NumericText(func() string { return fmt.Sprint(count()) }, func() float64 { return float64(count()) }, motion.NumericOptions{Tempo: motion.NumericCompact, ReduceMotionFunc: m.reduced.Get}).Style(s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr {
-				if status == TaskCompleted {
-					return s.Of(s.FontSize(t.Typography.Micro), s.TextColor(t.Text.Muted))
-				}
-				return s.Of(s.FontSize(t.Typography.Micro), s.FontWeight(s.Semibold), s.LineHeight(1), s.TextColor(tone(t).Text))
-			}))
+			theme.WithReducedMotion(m.reduced, func() {
+				motion.NumericText(func() string { return fmt.Sprint(count()) }, func() float64 { return float64(count()) }, motion.NumericOptions{Tempo: motion.NumericCompact}).Style(s.SingleLine(true), theme.Style(func(t *theme.Tokens) s.Attr {
+					if status == TaskCompleted {
+						return s.Of(s.FontSize(t.Typography.Micro), s.TextColor(t.Text.Muted))
+					}
+					return s.Of(s.FontSize(t.Typography.Micro), s.FontWeight(s.Semibold), s.LineHeight(1), s.TextColor(tone(t).Text))
+				}))
+			})
 		}
 		if status == TaskCompleted {
 			number()

@@ -286,8 +286,8 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 					{ID: "flat", Label: text("settingsDemoSurfaceFlat")},
 				}
 			}, segmented.Options{
-				LabelFunc: settingsLabel("settingsDemoSurfaceLabel"),
-				Size:      button.Small,
+				Label: settingsLabel("settingsDemoSurfaceLabel"),
+				Size:  button.Small,
 			}).Key("surface-seg")
 			btn := button.Button(settingsLabel("settingsDemoSimulateEdits"), button.Options{
 				Icon:  icons.SlidersHorizontal,
@@ -359,8 +359,8 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 						{ID: "all", Label: text("settingsDemoNotifyAll")},
 					}
 				}, segmented.Options{
-					LabelFunc: settingsLabel("settingsDemoNotify"),
-					Size:      button.Small,
+					Label: settingsLabel("settingsDemoNotify"),
+					Size:  button.Small,
 				}).Key("seg")
 			}).Key("notify")
 
@@ -374,9 +374,9 @@ func (d *settingsPrimitivesDemo) renderSectionsShowcase() {
 				OnReset:      func() { d.contextBudget.Set(60) },
 			}, func() {
 				d.contextBudgetEdit.ElasticSlider(d.contextBudget, 20, 100, slider.ElasticSliderOptions{
-					LabelFunc: settingsLabel("settingsDemoBudget"),
-					Step:      5,
-					Slim:      true,
+					Label: settingsLabel("settingsDemoBudget"),
+					Step:  5,
+					Slim:  true,
 				}).Key("sl")
 			}).Key("budget")
 		}).Key("general")
@@ -514,8 +514,8 @@ func (d *settingsPrimitivesDemo) renderSubNavShowcase() {
 					{ID: "horizontal", Label: text("settingsDemoOrientHorizontal")},
 				}
 			}, segmented.Options{
-				LabelFunc: settingsLabel("settingsDemoOrientLabel"),
-				Size:      button.Small,
+				Label: settingsLabel("settingsDemoOrientLabel"),
+				Size:  button.Small,
 			}).Key("nav-orient")
 			btn := button.Button(pinLabel, button.Options{
 				Icon: func() *ui.SVG {
@@ -600,8 +600,8 @@ func (d *settingsPrimitivesDemo) renderModelsPanel() {
 					{ID: "max", Label: text("settingsDemoEffortMax")},
 				}
 			}, segmented.Options{
-				LabelFunc: settingsLabel("settingsDemoEffort"),
-				Size:      button.Small,
+				Label: settingsLabel("settingsDemoEffort"),
+				Size:  button.Small,
 			}).Key("seg")
 		}).Key("effort")
 
@@ -612,9 +612,9 @@ func (d *settingsPrimitivesDemo) renderModelsPanel() {
 			OnReset:      func() { d.temperature.Set(30) },
 		}, func() {
 			d.temperatureEdit.ElasticSlider(d.temperature, 0, 100, slider.ElasticSliderOptions{
-				LabelFunc: settingsLabel("settingsDemoTemp"),
-				Step:      5,
-				Slim:      true,
+				Label: settingsLabel("settingsDemoTemp"),
+				Step:  5,
+				Slim:  true,
 			}).Key("sl")
 		}).Key("temp")
 
@@ -665,8 +665,8 @@ func (d *settingsPrimitivesDemo) renderModelsPanel() {
 			OnReset:         func() { d.retryLimit.Set(2) },
 		}, func() {
 			slider.Slider(d.retryLimit, 0, 5, slider.Options{
-				LabelFunc: settingsLabel("settingsDemoRetryLimit"),
-				Step:      1,
+				Label: settingsLabel("settingsDemoRetryLimit"),
+				Step:  1,
 				Marks: []slider.SliderMark{
 					{Value: 0, Label: "0"},
 					{Value: 1, Label: "1"},
@@ -725,8 +725,8 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel() {
 						{ID: "compact", Label: text("settingsDemoDensityCompact")},
 					}
 				}, segmented.Options{
-					LabelFunc: settingsLabel("settingsDemoDensity"),
-					Size:      button.Small,
+					Label: settingsLabel("settingsDemoDensity"),
+					Size:  button.Small,
 				}).Key("seg")
 			}).Key("density")
 
@@ -737,9 +737,9 @@ func (d *settingsPrimitivesDemo) renderAppearancePinnedPanel() {
 				OnReset:      func() { d.fontScale.Set(100) },
 			}, func() {
 				d.fontScaleEdit.ElasticSlider(d.fontScale, 85, 125, slider.ElasticSliderOptions{
-					LabelFunc: settingsLabel("settingsDemoFontScale"),
-					Step:      5,
-					Slim:      true,
+					Label: settingsLabel("settingsDemoFontScale"),
+					Step:  5,
+					Slim:  true,
 				}).Key("sl")
 			}).Key("scale")
 

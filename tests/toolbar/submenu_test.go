@@ -312,7 +312,7 @@ func TestOverflowMenuGapAfterFlip(t *testing.T) {
 func TestOverflowSubmenuKeepsRichEntry(t *testing.T) {
 	entry := ui.NewSignalFunc(menu.Entry{
 		ID: "editor", Label: "Editor", Prefix: "E", Description: "Ready", InlineDescription: true,
-		Avatar:       &badge.PresenceAvatarOptions{Monogram: "AV", Presence: badge.PresenceOnline, StatusLabel: "Connected"},
+		Avatar:       &badge.AvatarItem{Monogram: "AV", Presence: badge.PresenceOnline, StatusLabel: "Connected"},
 		TrailingIcon: icons.Download(), Highlight: &menu.MenuHighlight{Background: s.Hex("#133457"), Text: s.Hex("#ffffff")},
 	}, nil)
 	h := testkit.New(t, func() {
@@ -587,7 +587,7 @@ func TestInlineSubmenuIconWithCheckedWidth(t *testing.T) {
 		t.Fatalf("Icon+Checked menu width %.1f != Icon-only width %.1f (extra trailing mark reserved)", iconChecked, iconOnly)
 	}
 
-	avatar := &badge.PresenceAvatarOptions{Monogram: "AV", Presence: badge.PresenceOnline}
+	avatar := &badge.AvatarItem{Monogram: "AV", Presence: badge.PresenceOnline}
 	avatarOnly := measure(menu.Entry{ID: "acct", Label: "Owner", Avatar: avatar, Shortcut: shortcut})
 	avatarChecked := measure(menu.Entry{ID: "acct", Label: "Owner", Avatar: avatar, Checked: checked, Shortcut: shortcut})
 	if avatarOnly >= 340 {

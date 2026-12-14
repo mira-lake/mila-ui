@@ -143,7 +143,11 @@ func TestBadgeCodeCacheZeroAllocOnInteractiveMutations(t *testing.T) {
 		}
 		d.Disabled.Set(true)
 		after := badgeCode(i, &d, "en")
-		if after == before || !strings.Contains(after, "Disabled: true") {
+		want := ".Disabled(true)"
+		if i == 5 {
+			want = "Disabled: true"
+		}
+		if after == before || !strings.Contains(after, want) {
 			t.Fatalf("badgeCode(%d) did not invalidate on Disabled setting change: %s", i, after)
 		}
 	}

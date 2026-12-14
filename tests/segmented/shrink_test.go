@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 )
 
@@ -21,9 +22,9 @@ func TestSegmentedHorizontalShrinksInColumnUnlessBlock(t *testing.T) {
 	selVert := ui.NewSignal("day")
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Gap(16)).Children(func() {
-			segmented.Segmented(selCompact, options, segmented.Options{Label: "Compact"})
-			segmented.Segmented(selBlock, options, segmented.Options{Label: "Block", Block: true})
-			segmented.Segmented(selVert, options, segmented.Options{Label: "Vertical", Vertical: true})
+			segmented.Segmented(selCompact, options, segmented.Options{Label: prop.Str("Compact")})
+			segmented.Segmented(selBlock, options, segmented.Options{Label: prop.Str("Block"), Block: true})
+			segmented.Segmented(selVert, options, segmented.Options{Label: prop.Str("Vertical"), Vertical: true})
 		})
 	}, testkit.WithSize(680, 420))
 	tt.Frame()

@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/meter"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
@@ -543,7 +544,7 @@ func (d *composerTopTray) renderExecutionControls() {
 			{ID: "completed", Label: workCopy(locale, "Completed")},
 			{ID: "stopped", Label: workCopy(locale, "Stopped")},
 			{ID: "failed", Label: workCopy(locale, "Failed")},
-		}, segmented.Options{Label: workCopy(locale, "ExecutionSettings"), Size: button.Small, OnChange: func(v string) { d.WorkingExecKey = v; d.changed.Notify() }}).Key("working-phase")
+		}, segmented.Options{Label: prop.Str(workCopy(locale, "ExecutionSettings")), Size: button.Small, OnChange: func(v string) { d.WorkingExecKey = v; d.changed.Notify() }}).Key("working-phase")
 	})
 }
 

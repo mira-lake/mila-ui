@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -24,7 +25,7 @@ func TestRadioCardsOptionDisabledBeforeRelease(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		radiocard.RadioCards(selected, options, radiocard.Options{
-			Label: "Plan",
+			Label: prop.Str("Plan"),
 			OnChange: func(id string) {
 				if selected.Peek() != id {
 					t.Fatalf("callback ran before the binding updated: selected %q, callback %q", selected.Peek(), id)
@@ -91,9 +92,9 @@ func TestDisabledSelectionKeepsItsMarkWithoutAnActiveAccent(t *testing.T) {
 					radiocard.RadioCards(selected, []radiocard.Option{
 						{ID: "a", Label: "Alpha"},
 						{ID: "b", Label: "Beta"},
-					}, radiocard.Options{Label: "Plan", DisabledFunc: disabled.Get, ReduceMotion: true})
+					}, radiocard.Options{Label: prop.Str("Plan")}).Disabled(disabled)
 				})
-			}, testkit.WithSize(460, 150), testkit.WithAppearanceOptions(o))
+			}, testkit.WithSize(460, 150), testkit.WithAppearanceOptions(o), testkit.WithReduceMotion(true))
 
 			r := radioMotionBounds(t, h, "Alpha")
 			b := radioMotionBounds(t, h, "Beta")
@@ -141,9 +142,9 @@ func TestRadioCardDisabledTitleOutranksSupportAndMeta(t *testing.T) {
 					radiocard.RadioCards(selected, []radiocard.Option{
 						{ID: "a", Label: "Desktop plan", Description: "Immediate notifications", Meta: "Included"},
 						{ID: "b", Label: "Mobile push", Description: "Deliver reminders away", Meta: "Locked", DisabledReason: "Bind mobile device"},
-					}, radiocard.Options{Layout: radiocard.List, ReduceMotion: true})
+					}, radiocard.Options{Layout: radiocard.List})
 				})
-			}, testkit.WithSize(560, 260), testkit.WithAppearanceOptions(o))
+			}, testkit.WithSize(560, 260), testkit.WithAppearanceOptions(o), testkit.WithReduceMotion(true))
 
 			enabledCard := radioMotionBounds(t, h, "Desktop plan")
 			disabledCard := radioMotionBounds(t, h, "Mobile push")
@@ -194,9 +195,9 @@ func TestRadioCardHoverStaysQuieterThanSelected(t *testing.T) {
 					radiocard.RadioCards(selected, []radiocard.Option{
 						{ID: "a", Label: "Alpha"},
 						{ID: "b", Label: "Beta"},
-					}, radiocard.Options{Label: "Plan", ReduceMotion: true})
+					}, radiocard.Options{Label: prop.Str("Plan")})
 				})
-			}, testkit.WithSize(460, 150), testkit.WithMode(mode))
+			}, testkit.WithSize(460, 150), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 
 			selBox := radioMotionBounds(t, h, "Alpha")
 			hovBox := radioMotionBounds(t, h, "Beta")
@@ -231,15 +232,15 @@ func TestRadioCardsLiveThemeSwitchAndScopedTokens(t *testing.T) {
 			radiocard.RadioCards(selA, []radiocard.Option{
 				{ID: "a", Label: "RootAlpha"},
 				{ID: "b", Label: "RootBeta"},
-			}, radiocard.Options{Label: "RootGroup", ReduceMotion: true})
+			}, radiocard.Options{Label: prop.Str("RootGroup")})
 			theme.WithTokens(ui.NewSignal(darkTok), func() {
 				radiocard.RadioCards(selB, []radiocard.Option{
 					{ID: "a", Label: "ScopedAlpha"},
 					{ID: "b", Label: "ScopedBeta"},
-				}, radiocard.Options{Label: "ScopedGroup", ReduceMotion: true})
+				}, radiocard.Options{Label: prop.Str("ScopedGroup")})
 			})
 		})
-	}, testkit.WithSize(460, 280), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(460, 280), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	rootBox := radioMotionBounds(t, h, "RootAlpha")
 	scopedBox := radioMotionBounds(t, h, "ScopedAlpha")
@@ -268,9 +269,9 @@ func TestRadioCardsLiveThemeSwitchAndScopedTokens(t *testing.T) {
 			radiocard.RadioCards(selT, []radiocard.Option{
 				{ID: "a", Label: "ThemedAlpha"},
 				{ID: "b", Label: "ThemedBeta"},
-			}, radiocard.Options{Label: "ThemedGroup", ReduceMotion: true})
+			}, radiocard.Options{Label: prop.Str("ThemedGroup")})
 		})
-	}, testkit.WithSize(460, 160), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(460, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	box := radioMotionBounds(t, hThemed, "ThemedAlpha")
 	tx, ty := int(box.X+box.W/2), int(box.Y+8)

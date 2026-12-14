@@ -710,7 +710,7 @@ func (s *State) renderNamedPreview(id string) {
 	case "spinner-arc":
 		ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.Center), style.Gap(24)).Children(func() {
 			for _, size := range []spinner.Size{spinner.Small, spinner.Medium, spinner.Large} {
-				spinner.Spinner(spinner.Options{Size: size, Color: style.Palette.Text}).Key(size)
+				spinner.Spinner(spinner.Options{Size: size, Color: func() style.Color { return style.Palette.Text }}).Key(size)
 			}
 		})
 	case "ai-todo-popover":

@@ -57,7 +57,6 @@ type BubbleFrameInput struct {
 	Disabled     bool
 	Visible      bool
 	WindowActive bool
-	Rotated      bool
 	Pressed      bool
 	FocusVisible bool
 	HasFocus     bool
@@ -107,28 +106,20 @@ type BubblePlacement struct {
 type PathOpKind = kernelbase.PathOpKind
 
 const (
-	// PathMoveTo starts a subpath at (X1, Y1).
+	// PathMoveTo starts a subpath at (X, Y).
 	PathMoveTo = kernelbase.PathMoveTo
-	// PathLineTo adds a straight segment to (X1, Y1).
+	// PathLineTo adds a straight segment to (X, Y).
 	PathLineTo = kernelbase.PathLineTo
-	// PathQuadTo adds a quadratic Bezier curve with control (X1, Y1) to (X2, Y2).
+	// PathQuadTo adds a quadratic Bezier curve with control (X1, Y1) to (X, Y).
 	PathQuadTo = kernelbase.PathQuadTo
-	// PathCubeTo adds a cubic Bezier curve with controls (X1, Y1), (X2, Y2) to (X3, Y3).
+	// PathCubeTo adds a cubic Bezier curve with controls (X1, Y1), (X2, Y2) to (X, Y).
 	PathCubeTo = kernelbase.PathCubeTo
 	// PathClose closes the current subpath.
 	PathClose = kernelbase.PathClose
 )
 
 // PathOp is a single UI-independent vector path command.
-type PathOp struct {
-	Kind PathOpKind
-	X1   float32
-	Y1   float32
-	X2   float32
-	Y2   float32
-	X3   float32
-	Y3   float32
-}
+type PathOp = kernelbase.PathOp
 
 // BubbleTracker maintains floating value bubble anchor retention, keyboard-step
 // dwell expiration, and velocity-driven tilt inertia across frames. The zero
@@ -186,7 +177,7 @@ func (b *BubbleTracker) KeyStepRemaining(now time.Time, eligible bool) (bool, ti
 // ResolveFrame centralizes reset, keyboard-step dwell consumption, motion
 // settlement, and bubble activation for single and range sliders.
 func (b *BubbleTracker) ResolveFrame(in BubbleFrameInput) BubbleFrameDecision {
-	if in.Rotated || in.Disabled {
+	if in.Disabled {
 		b.Reset()
 	}
 	if in.KeyStepFired && !in.Disabled && !in.HideBubble && in.Visible && in.WindowActive {
@@ -197,7 +188,7 @@ func (b *BubbleTracker) ResolveFrame(in BubbleFrameInput) BubbleFrameDecision {
 		b.ArmKeyStep(at, in.KeyStepHold)
 	}
 	still := in.Reduced || in.Instant || in.Disabled || !in.Visible || !in.WindowActive
-	hardCut := in.Rotated || in.Disabled || !in.Visible || !in.WindowActive || in.HideBubble
+	hardCut := in.Disabled || !in.Visible || !in.WindowActive || in.HideBubble
 	keyActive, remaining := b.KeyStepRemaining(
 		in.Now,
 		in.HasFocus && !in.Pressed && !in.Disabled && !in.HideBubble && in.Visible && in.WindowActive,
@@ -434,19 +425,19 @@ func AppendBubbleOutline(dst []PathOp, ox, oy, w, ch, r, tipX, tipW, tipH float3
 
 	if !flipped {
 		return append(dst,
-			PathOp{Kind: PathMoveTo, X1: f(ox64 + r64), Y1: f(oy64)},
-			PathOp{Kind: PathLineTo, X1: f(ox64 + w64 - r64), Y1: f(oy64)},
-			PathOp{Kind: PathCubeTo, X1: f(ox64 + w64 - r64 + k), Y1: f(oy64), X2: f(ox64 + w64), Y2: f(oy64 + r64 - k), X3: f(ox64 + w64), Y3: f(oy64 + r64)},
-			PathOp{Kind: PathLineTo, X1: f(ox64 + w64), Y1: f(oy64 + ch64 - r64)},
-			PathOp{Kind: PathCubeTo, X1: f(ox64 + w64), Y1: f(oy64 + ch64 - r64 + k), X2: f(ox64 + w64 - r64 + k), Y2: f(oy64 + ch64), X3: f(ox64 + w64 - r64), Y3: f(oy64 + ch64)},
-			PathOp{Kind: PathLineTo, X1: f(ox64 + tipRightOuter), Y1: f(oy64 + ch64)},
-			PathOp{Kind: PathQuadTo, X1: f(ox64 + tipRightCtrl), Y1: f(oy64 + ch64), X2: f(ox64 + tipX64 + apex), Y2: f(oy64 + ch64 + tipH64 - apex*0.7)},
-			PathOp{Kind: PathQuadTo, X1: f(ox64 + tipX64), Y1: f(oy64 + ch64 + tipH64 + 0.3), X2: f(ox64 + tipX64 - apex), Y2: f(oy64 + ch64 + tipH64 - apex*0.7)},
-			PathOp{Kind: PathQuadTo, X1: f(ox64 + tipLeftCtrl), Y1: f(oy64 + ch64), X2: f(ox64 + tipLeftOuter), Y2: f(oy64 + ch64)},
-			PathOp{Kind: PathLineTo, X1: f(ox64 + r64), Y1: f(oy64 + ch64)},
-			PathOp{Kind: PathCubeTo, X1: f(ox64 + r64 - k), Y1: f(oy64 + ch64), X2: f(ox64), Y2: f(oy64 + ch64 - r64 + k), X3: f(ox64), Y3: f(oy64 + ch64 - r64)},
-			PathOp{Kind: PathLineTo, X1: f(ox64), Y1: f(oy64 + r64)},
-			PathOp{Kind: PathCubeTo, X1: f(ox64), Y1: f(oy64 + r64 - k), X2: f(ox64 + r64 - k), Y2: f(oy64), X3: f(ox64 + r64), Y3: f(oy64)},
+			PathOp{Kind: PathMoveTo, X: f(ox64 + r64), Y: f(oy64)},
+			PathOp{Kind: PathLineTo, X: f(ox64 + w64 - r64), Y: f(oy64)},
+			PathOp{Kind: PathCubeTo, X1: f(ox64 + w64 - r64 + k), Y1: f(oy64), X2: f(ox64 + w64), Y2: f(oy64 + r64 - k), X: f(ox64 + w64), Y: f(oy64 + r64)},
+			PathOp{Kind: PathLineTo, X: f(ox64 + w64), Y: f(oy64 + ch64 - r64)},
+			PathOp{Kind: PathCubeTo, X1: f(ox64 + w64), Y1: f(oy64 + ch64 - r64 + k), X2: f(ox64 + w64 - r64 + k), Y2: f(oy64 + ch64), X: f(ox64 + w64 - r64), Y: f(oy64 + ch64)},
+			PathOp{Kind: PathLineTo, X: f(ox64 + tipRightOuter), Y: f(oy64 + ch64)},
+			PathOp{Kind: PathQuadTo, X1: f(ox64 + tipRightCtrl), Y1: f(oy64 + ch64), X: f(ox64 + tipX64 + apex), Y: f(oy64 + ch64 + tipH64 - apex*0.7)},
+			PathOp{Kind: PathQuadTo, X1: f(ox64 + tipX64), Y1: f(oy64 + ch64 + tipH64 + 0.3), X: f(ox64 + tipX64 - apex), Y: f(oy64 + ch64 + tipH64 - apex*0.7)},
+			PathOp{Kind: PathQuadTo, X1: f(ox64 + tipLeftCtrl), Y1: f(oy64 + ch64), X: f(ox64 + tipLeftOuter), Y: f(oy64 + ch64)},
+			PathOp{Kind: PathLineTo, X: f(ox64 + r64), Y: f(oy64 + ch64)},
+			PathOp{Kind: PathCubeTo, X1: f(ox64 + r64 - k), Y1: f(oy64 + ch64), X2: f(ox64), Y2: f(oy64 + ch64 - r64 + k), X: f(ox64), Y: f(oy64 + ch64 - r64)},
+			PathOp{Kind: PathLineTo, X: f(ox64), Y: f(oy64 + r64)},
+			PathOp{Kind: PathCubeTo, X1: f(ox64), Y1: f(oy64 + r64 - k), X2: f(ox64 + r64 - k), Y2: f(oy64), X: f(ox64 + r64), Y: f(oy64)},
 			PathOp{Kind: PathClose},
 		)
 	}
@@ -454,19 +445,19 @@ func AppendBubbleOutline(dst []PathOp, ox, oy, w, ch, r, tipX, tipW, tipH float3
 	top := oy64 + tipH64
 	bot := top + ch64
 	return append(dst,
-		PathOp{Kind: PathMoveTo, X1: f(ox64 + r64), Y1: f(top)},
-		PathOp{Kind: PathLineTo, X1: f(ox64 + tipLeftOuter), Y1: f(top)},
-		PathOp{Kind: PathQuadTo, X1: f(ox64 + tipLeftCtrl), Y1: f(top), X2: f(ox64 + tipX64 - apex), Y2: f(oy64 + apex*0.7)},
-		PathOp{Kind: PathQuadTo, X1: f(ox64 + tipX64), Y1: f(oy64 - 0.3), X2: f(ox64 + tipX64 + apex), Y2: f(oy64 + apex*0.7)},
-		PathOp{Kind: PathQuadTo, X1: f(ox64 + tipRightCtrl), Y1: f(top), X2: f(ox64 + tipRightOuter), Y2: f(top)},
-		PathOp{Kind: PathLineTo, X1: f(ox64 + w64 - r64), Y1: f(top)},
-		PathOp{Kind: PathCubeTo, X1: f(ox64 + w64 - r64 + k), Y1: f(top), X2: f(ox64 + w64), Y2: f(top + r64 - k), X3: f(ox64 + w64), Y3: f(top + r64)},
-		PathOp{Kind: PathLineTo, X1: f(ox64 + w64), Y1: f(bot - r64)},
-		PathOp{Kind: PathCubeTo, X1: f(ox64 + w64), Y1: f(bot - r64 + k), X2: f(ox64 + w64 - r64 + k), Y2: f(bot), X3: f(ox64 + w64 - r64), Y3: f(bot)},
-		PathOp{Kind: PathLineTo, X1: f(ox64 + r64), Y1: f(bot)},
-		PathOp{Kind: PathCubeTo, X1: f(ox64 + r64 - k), Y1: f(bot), X2: f(ox64), Y2: f(bot - r64 + k), X3: f(ox64), Y3: f(bot - r64)},
-		PathOp{Kind: PathLineTo, X1: f(ox64), Y1: f(top + r64)},
-		PathOp{Kind: PathCubeTo, X1: f(ox64), Y1: f(top + r64 - k), X2: f(ox64 + r64 - k), Y2: f(top), X3: f(ox64 + r64), Y3: f(top)},
+		PathOp{Kind: PathMoveTo, X: f(ox64 + r64), Y: f(top)},
+		PathOp{Kind: PathLineTo, X: f(ox64 + tipLeftOuter), Y: f(top)},
+		PathOp{Kind: PathQuadTo, X1: f(ox64 + tipLeftCtrl), Y1: f(top), X: f(ox64 + tipX64 - apex), Y: f(oy64 + apex*0.7)},
+		PathOp{Kind: PathQuadTo, X1: f(ox64 + tipX64), Y1: f(oy64 - 0.3), X: f(ox64 + tipX64 + apex), Y: f(oy64 + apex*0.7)},
+		PathOp{Kind: PathQuadTo, X1: f(ox64 + tipRightCtrl), Y1: f(top), X: f(ox64 + tipRightOuter), Y: f(top)},
+		PathOp{Kind: PathLineTo, X: f(ox64 + w64 - r64), Y: f(top)},
+		PathOp{Kind: PathCubeTo, X1: f(ox64 + w64 - r64 + k), Y1: f(top), X2: f(ox64 + w64), Y2: f(top + r64 - k), X: f(ox64 + w64), Y: f(top + r64)},
+		PathOp{Kind: PathLineTo, X: f(ox64 + w64), Y: f(bot - r64)},
+		PathOp{Kind: PathCubeTo, X1: f(ox64 + w64), Y1: f(bot - r64 + k), X2: f(ox64 + w64 - r64 + k), Y2: f(bot), X: f(ox64 + w64 - r64), Y: f(bot)},
+		PathOp{Kind: PathLineTo, X: f(ox64 + r64), Y: f(bot)},
+		PathOp{Kind: PathCubeTo, X1: f(ox64 + r64 - k), Y1: f(bot), X2: f(ox64), Y2: f(bot - r64 + k), X: f(ox64), Y: f(bot - r64)},
+		PathOp{Kind: PathLineTo, X: f(ox64), Y: f(top + r64)},
+		PathOp{Kind: PathCubeTo, X1: f(ox64), Y1: f(top + r64 - k), X2: f(ox64 + r64 - k), Y2: f(top), X: f(ox64 + r64), Y: f(top)},
 		PathOp{Kind: PathClose},
 	)
 }

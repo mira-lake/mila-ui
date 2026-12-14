@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/iconpicker"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func makeCatalog(t *testing.T, entries ...iconpicker.Entry) *iconpicker.Catalog {
@@ -48,7 +49,7 @@ func TestCatalogReplacementReleasesSnapshot(t *testing.T) {
 				value.Set(tag[:len("folder")])
 			}
 			tt := testkit.New(t, func() {
-				iconpicker.Picker(value, &s, iconpicker.Options{CatalogFunc: source.Get, DisabledFunc: disabled.Get})
+				iconpicker.Picker(value, &s, iconpicker.Options{Catalog: source.Get}).Disabled(disabled)
 			}, testkit.WithSize(400, 450)).Tester
 			if tc.open {
 				click(t, tt, ui.RolePopUpButton, "图标")
@@ -121,7 +122,7 @@ func TestReplacedCatalogReleasesGroupKeysAndLabels(t *testing.T) {
 			var s iconpicker.State
 			value := ui.NewSignal("")
 			tt := testkit.New(t, func() {
-				iconpicker.Picker(value, &s, iconpicker.Options{CatalogFunc: source.Get})
+				iconpicker.Picker(value, &s, iconpicker.Options{Catalog: source.Get})
 			}, testkit.WithSize(400, 450)).Tester
 			click(t, tt, ui.RolePopUpButton, "图标")
 			tt.Key(0, ui.KeyDown)
@@ -180,7 +181,7 @@ func TestReplacementReleasesUnrenderedGroupStorage(t *testing.T) {
 	state.Open.Set(true)
 	value := ui.NewSignal("")
 	h := testkit.New(t, func() {
-		iconpicker.Picker(value, state, iconpicker.Options{CatalogFunc: source.Get, CountText: "results"})
+		iconpicker.Picker(value, state, iconpicker.Options{Catalog: source.Get, CountText: prop.Str("results")})
 	}, testkit.WithSize(400, 450))
 	h.MustAccessByRole(ui.RoleStatus, "201 results")
 	h.MustAccessByRole(ui.RoleHeading, "First")
@@ -213,7 +214,7 @@ func TestReplacementKeepsHighlightByNameUntilConfirmation(t *testing.T) {
 		builds++
 		ui.Column().Hidden(hidden).Children(func() {
 			iconpicker.Picker(value, &s, iconpicker.Options{
-				CatalogFunc: source.Get, OnChange: func(string) { changes++ },
+				Catalog: source.Get, OnChange: func(string) { changes++ },
 			})
 		})
 	}, testkit.WithSize(400, 450)).Tester

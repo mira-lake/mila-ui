@@ -7,6 +7,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 )
 
@@ -15,13 +16,12 @@ func TestElasticSliderCommitsOncePerEdit(t *testing.T) {
 	var previews, commits []float64
 	h := testkit.New(t, func() {
 		slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-			Label:        "Level",
-			Step:         5,
-			ReduceMotion: true,
-			OnChange:     func() { previews = append(previews, value.Peek()) },
-			OnCommit:     func() { commits = append(commits, value.Peek()) },
+			Label:    prop.Str("Level"),
+			Step:     5,
+			OnChange: func() { previews = append(previews, value.Peek()) },
+			OnCommit: func() { commits = append(commits, value.Peek()) },
 		})
-	}, testkit.WithSize(400, 100))
+	}, testkit.WithSize(400, 100), testkit.WithReduceMotion(true))
 	r := sliderAccess(t, h, ui.RoleSlider, "Level").Bounds
 	x := func(v float32) float32 { return r.X + r.W*v/100 }
 	y := r.Y + r.H/2
@@ -51,11 +51,11 @@ func TestElasticSliderCommitsOncePerEdit(t *testing.T) {
 }
 
 func TestElasticSliderDiscardsInterruptedPreview(t *testing.T) {
-	for _, interrupt := range []string{"cancel", "disable", "hide", "unmount", "rebind"} {
+	for _, interrupt := range []string{"cancel", "disable", "hide", "unmount", "remount"} {
 		t.Run(interrupt, func(t *testing.T) {
 			value := ui.NewSignal(50.0)
 			other := ui.NewSignal(30.0)
-			source := ui.NewSignal(value)
+			useOther := ui.NewSignal(false)
 			mounted := ui.NewSignal(true)
 			hidden := ui.NewSignal(false)
 			disabled := ui.NewSignal(false)
@@ -63,16 +63,20 @@ func TestElasticSliderDiscardsInterruptedPreview(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Show(mounted, func() {
 					ui.Column().Hidden(hidden).Disabled(disabled).Children(func() {
-						slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-							Label:        "Level",
-							Step:         5,
-							ReduceMotion: true,
-							ValueFunc:    source.Get,
-							OnCommit:     func() { commits++ },
+						ui.DynamicOn(useOther.Get, func(alt bool) {
+							sig := value
+							if alt {
+								sig = other
+							}
+							slider.ElasticSlider(sig, 0, 100, slider.ElasticSliderOptions{
+								Label:    prop.Str("Level"),
+								Step:     5,
+								OnCommit: func() { commits++ },
+							})
 						})
 					})
 				})
-			}, testkit.WithSize(400, 100))
+			}, testkit.WithSize(400, 100), testkit.WithReduceMotion(true))
 			r := sliderAccess(t, h, ui.RoleSlider, "Level").Bounds
 			x, y := r.X+r.W*.8, r.Y+r.H/2
 			pressXY(h, x, y)
@@ -88,8 +92,8 @@ func TestElasticSliderDiscardsInterruptedPreview(t *testing.T) {
 				hidden.Set(true)
 			case "unmount":
 				mounted.Set(false)
-			case "rebind":
-				source.Set(other)
+			case "remount":
+				useOther.Set(true)
 			}
 			h.Frame()
 			h.Frame()
@@ -106,24 +110,24 @@ func TestElasticSliderDiscardsInterruptedPreview(t *testing.T) {
 	}
 }
 
-func TestElasticSliderDoesNotCommitAWithdrawnCallback(t *testing.T) {
+func TestElasticSliderRemountWithoutCommitDoesNotCommitOldGesture(t *testing.T) {
 	value := ui.NewSignal(50.0)
 	enabled := ui.NewSignal(true)
 	commits := 0
 	commitFn := func() { commits++ }
 	h := testkit.New(t, func() {
-		slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-			Label:        "Level",
-			Step:         5,
-			ReduceMotion: true,
-			OnCommitFunc: func() func() {
-				if enabled.Get() {
-					return commitFn
-				}
-				return nil
-			},
+		ui.DynamicOn(enabled.Get, func(withCommit bool) {
+			var cb func()
+			if withCommit {
+				cb = commitFn
+			}
+			slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
+				Label:    prop.Str("Level"),
+				Step:     5,
+				OnCommit: cb,
+			})
 		})
-	}, testkit.WithSize(400, 100))
+	}, testkit.WithSize(400, 100), testkit.WithReduceMotion(true))
 	r := sliderAccess(t, h, ui.RoleSlider, "Level").Bounds
 	x, y := r.X+r.W*.8, r.Y+r.H/2
 	pressXY(h, x, y)
@@ -146,7 +150,7 @@ func TestElasticSliderWindowInactivePreservesUnfinishedCommit(t *testing.T) {
 	var commits []float64
 	h := testkit.New(t, func() {
 		slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-			Label:    "Level",
+			Label:    prop.Str("Level"),
 			Step:     5,
 			OnCommit: func() { commits = append(commits, value.Peek()) },
 		})
@@ -192,7 +196,7 @@ func TestElasticSliderExternalWriteDuringDragWinsAndCancelsCommit(t *testing.T) 
 	commits := 0
 	h := testkit.New(t, func() {
 		slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-			Label:    "Level",
+			Label:    prop.Str("Level"),
 			Step:     5,
 			OnCommit: func() { commits++ },
 		})
@@ -230,11 +234,11 @@ func TestElasticSliderExternalWriteDuringDragWinsAndCancelsCommit(t *testing.T) 
 }
 
 func TestElasticSliderOnCancelInterruptsAndGuards(t *testing.T) {
-	for _, interrupt := range []string{"cancel", "disable", "hide", "window-hide", "unmount", "rebind"} {
+	for _, interrupt := range []string{"cancel", "disable", "hide", "window-hide", "unmount", "remount"} {
 		t.Run(interrupt, func(t *testing.T) {
 			value := ui.NewSignal(50.0)
 			other := ui.NewSignal(30.0)
-			source := ui.NewSignal(value)
+			useOther := ui.NewSignal(false)
 			mounted := ui.NewSignal(true)
 			hidden := ui.NewSignal(false)
 			disabled := ui.NewSignal(false)
@@ -242,17 +246,21 @@ func TestElasticSliderOnCancelInterruptsAndGuards(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Show(mounted, func() {
 					ui.Column().Hidden(hidden).Disabled(disabled).Children(func() {
-						slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-							Label:        "Level",
-							Step:         5,
-							ReduceMotion: true,
-							ValueFunc:    source.Get,
-							OnCommit:     func() { commits++ },
-							OnCancel:     func() { cancels++ },
+						ui.DynamicOn(useOther.Get, func(alt bool) {
+							sig := value
+							if alt {
+								sig = other
+							}
+							slider.ElasticSlider(sig, 0, 100, slider.ElasticSliderOptions{
+								Label:    prop.Str("Level"),
+								Step:     5,
+								OnCommit: func() { commits++ },
+								OnCancel: func() { cancels++ },
+							})
 						})
 					})
 				})
-			}, testkit.WithSize(400, 100))
+			}, testkit.WithSize(400, 100), testkit.WithReduceMotion(true))
 			r := sliderAccess(t, h, ui.RoleSlider, "Level").Bounds
 			x, y := r.X+r.W*.8, r.Y+r.H/2
 			pressXY(h, x, y)
@@ -270,8 +278,8 @@ func TestElasticSliderOnCancelInterruptsAndGuards(t *testing.T) {
 				h.SetWindowHidden(true)
 			case "unmount":
 				mounted.Set(false)
-			case "rebind":
-				source.Set(other)
+			case "remount":
+				useOther.Set(true)
 			}
 			h.Frame()
 			h.Frame()
@@ -298,13 +306,12 @@ func TestElasticSliderOnCancelInterruptsAndGuards(t *testing.T) {
 		commits, cancels := 0, 0
 		h := testkit.New(t, func() {
 			slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-				Label:        "Level",
-				Step:         5,
-				ReduceMotion: true,
-				OnCommit:     func() { commits++ },
-				OnCancel:     func() { cancels++ },
+				Label:    prop.Str("Level"),
+				Step:     5,
+				OnCommit: func() { commits++ },
+				OnCancel: func() { cancels++ },
 			})
-		}, testkit.WithSize(400, 100))
+		}, testkit.WithSize(400, 100), testkit.WithReduceMotion(true))
 		r := sliderAccess(t, h, ui.RoleSlider, "Level").Bounds
 		x := func(v float32) float32 { return r.X + r.W*v/100 }
 		y := r.Y + r.H/2

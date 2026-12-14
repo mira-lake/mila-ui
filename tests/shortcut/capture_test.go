@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 )
 
@@ -60,10 +61,9 @@ func TestRecorderCompositionAtKeyDown(t *testing.T) {
 				ui.Shortcut(0, ui.KeyEscape, func() { hostKeys++ })
 				shortcut.Recorder(value, &state, shortcut.RecorderOptions{
 					AllowSingleKey: true,
-					ReduceMotion:   true,
 					OnChange:       func(d shortcut.ChangeDetail) { changes = append(changes, d) },
 				})
-			}, testkit.WithSize(480, 160))
+			}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
 			state.Start()
 			h.Frame()
 			for _, send := range tc.batch {
@@ -95,20 +95,28 @@ func TestRecorderInteractionsBelongToBinding(t *testing.T) {
 				scopeSig := ui.NewSignal("editor")
 				var changes []shortcut.ChangeDetail
 				h := testkit.New(t, func() {
-					shortcut.Recorder(nil, nil, shortcut.RecorderOptions{
-						ValueFunc:     valSig.Get,
-						StateFunc:     stateSig.Get,
-						BindingIDFunc: idSig.Get,
-						ScopeFunc:     scopeSig.Get,
-						Label:         "Open",
-						Platform:      shortcut.PlatformStandard,
-						Clearable:     true,
-						HasReset:      true,
-						ResetValue:    reset,
-						ReduceMotion:  true,
-						OnChange:      func(d shortcut.ChangeDetail) { changes = append(changes, d) },
+					ui.DynamicOn(func() int {
+						slot := 0
+						if valSig.Get() == b {
+							slot |= 1
+						}
+						if stateSig.Get() == &second {
+							slot |= 2
+						}
+						return slot
+					}, func(int) {
+						shortcut.Recorder(valSig.Peek(), stateSig.Peek(), shortcut.RecorderOptions{
+							BindingID:  idSig.Get,
+							Scope:      scopeSig.Get,
+							Label:      prop.Str("Open"),
+							Platform:   shortcut.PlatformStandard,
+							Clearable:  true,
+							HasReset:   prop.True,
+							ResetValue: func() shortcut.Chord { return reset },
+							OnChange:   func(d shortcut.ChangeDetail) { changes = append(changes, d) },
+						})
 					})
-				}, testkit.WithSize(480, 160))
+				}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 				var target ui.Point
 				if action == "recording" {
@@ -172,13 +180,12 @@ func TestRecordingReplacementStartsWithFreshInput(t *testing.T) {
 	valSig := ui.NewSignal(a)
 	stateSig := ui.NewSignal(&first)
 	h := testkit.New(t, func() {
-		shortcut.Recorder(nil, nil, shortcut.RecorderOptions{
-			ValueFunc:      valSig.Get,
-			StateFunc:      stateSig.Get,
-			AllowSingleKey: true,
-			ReduceMotion:   true,
+		ui.DynamicOn(func() bool { return valSig.Get() == b && stateSig.Get() == &second }, func(bool) {
+			shortcut.Recorder(valSig.Peek(), stateSig.Peek(), shortcut.RecorderOptions{
+				AllowSingleKey: true,
+			})
 		})
-	}, testkit.WithSize(480, 160))
+	}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
 	first.Start()
 	h.Frame()
 	valSig.Set(b)
@@ -200,8 +207,8 @@ func TestRecorderEditMenuShortcut(t *testing.T) {
 	var state shortcut.RecorderState
 	value := ui.NewSignal(shortcut.Chord{})
 	h := testkit.New(t, func() {
-		shortcut.Recorder(value, &state, shortcut.RecorderOptions{ReduceMotion: true})
-	}, testkit.WithSize(480, 160))
+		shortcut.Recorder(value, &state, shortcut.RecorderOptions{})
+	}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
 	state.Start()
 	h.Frame()
 	h.Command("copy")
@@ -227,10 +234,10 @@ func TestRecorderAfterNativeDragEscape(t *testing.T) {
 			bound := ui.NewSignal(shortcut.Chord{})
 			h := testkit.New(t, func() {
 				ui.Column().Children(func() {
-					shortcut.Recorder(bound, &state, shortcut.RecorderOptions{ReduceMotion: true, Compact: key == "raw"})
+					shortcut.Recorder(bound, &state, shortcut.RecorderOptions{Compact: key == "raw"})
 					ui.Box().Style(s.Size(100, 50)).Label("Drag").OnHover(func(bool) {}).KeepFocus().Drag("item")
 				})
-			}, testkit.WithSize(480, 160))
+			}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
 			state.Start()
 			h.Frame()
 			r := h.MustFind("Drag")
@@ -259,10 +266,10 @@ func TestRecorderRetiredEscapeDoesNotRequestAnotherFrame(t *testing.T) {
 	bound := ui.NewSignal(shortcut.Chord{})
 	h := testkit.New(t, func() {
 		ui.Column().Children(func() {
-			shortcut.Recorder(bound, &state, shortcut.RecorderOptions{ReduceMotion: true})
+			shortcut.Recorder(bound, &state, shortcut.RecorderOptions{})
 			ui.Box().Style(s.Size(100, 50)).Label("Drag").KeepFocus().Drag("item")
 		})
-	}, testkit.WithSize(480, 160))
+	}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
 	state.Start()
 	h.Frame()
 	r := h.MustFind("Drag")
@@ -281,11 +288,10 @@ func TestRecorderLiveModifierPreviewDuringCapture(t *testing.T) {
 	var state shortcut.RecorderState
 	h := testkit.New(t, func() {
 		shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-			Label:        "Palette",
-			Platform:     shortcut.PlatformStandard,
-			ReduceMotion: true,
+			Label:    prop.Str("Palette"),
+			Platform: shortcut.PlatformStandard,
 		})
-	}, testkit.WithSize(480, 160))
+	}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	trig := h.MustAccessByRole(ui.RoleButton, "Palette: Control + K")
@@ -356,11 +362,10 @@ func TestRecorderModifierPreviewReconcilesDroppedKeyup(t *testing.T) {
 	var state shortcut.RecorderState
 	h := testkit.New(t, func() {
 		shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-			Label:        "Palette",
-			Platform:     shortcut.PlatformStandard,
-			ReduceMotion: true,
+			Label:    prop.Str("Palette"),
+			Platform: shortcut.PlatformStandard,
 		})
-	}, testkit.WithSize(480, 160))
+	}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	startRecording := func() {
@@ -425,10 +430,10 @@ func TestRecorderRequiresMatchingPrimaryPress(t *testing.T) {
 	changes := 0
 	h := testkit.New(t, func() {
 		shortcut.Recorder(value, &state, shortcut.RecorderOptions{
-			Label: "Open", Platform: shortcut.PlatformStandard, Clearable: true, ReduceMotion: true,
+			Label: prop.Str("Open"), Platform: shortcut.PlatformStandard, Clearable: true,
 			OnChange: func(shortcut.ChangeDetail) { changes++ },
 		})
-	}, testkit.WithSize(480, 160))
+	}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	trigger, clear := h.MustFind("Open: Control + P").Center(), h.MustFind("Clear shortcut").Center()
 	for _, button := range []int{1, 2} {
@@ -457,10 +462,10 @@ func TestRecorderKeepFocusChecksAncestorOnRelease(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().KeepFocus().Disabled(disabled).Children(func() {
 			shortcut.Recorder(value, &state, shortcut.RecorderOptions{
-				Label: "Open", Platform: shortcut.PlatformStandard, Clearable: true, ReduceMotion: true,
+				Label: prop.Str("Open"), Platform: shortcut.PlatformStandard, Clearable: true,
 			})
 		})
-	}, testkit.WithSize(480, 160))
+	}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	clear := h.MustFind("Clear shortcut").Center()
 	h.Press(clear, 0)

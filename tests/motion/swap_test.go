@@ -143,7 +143,7 @@ func TestTextSwapStableWidthPaintBudgetAccessibilityAndRapidInterrupt(t *testing
 				).Children(func() {
 					motion.TextSwap(label, motion.TextSwapOptions{
 						Direction: dir,
-						ColorFunc: func() s.Color { return tok.Get().Text.Primary },
+						Color:     func() s.Color { return tok.Get().Text.Primary },
 					})
 					ui.Text("0.8 s").Style(
 						s.FontSize(12),
@@ -241,9 +241,10 @@ func TestTextSwapGuardsAndAccessHidden(t *testing.T) {
 				h := testkit.New(t, func() {
 					tok := theme.TokensOf()
 					ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Disabled(disabled).Children(func() {
-						motion.TextSwap(label, motion.TextSwapOptions{
-							ReduceMotionFunc: optReduce.Get,
-							ColorFunc:        func() s.Color { return tok.Get().Text.Primary },
+						theme.WithReducedMotion(optReduce, func() {
+							motion.TextSwap(label, motion.TextSwapOptions{
+								Color: func() s.Color { return tok.Get().Text.Primary },
+							})
 						})
 					})
 				}, testkit.WithSize(320, 64), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(tc.sysReduce))
@@ -279,7 +280,7 @@ func TestTextSwapGuardsAndAccessHidden(t *testing.T) {
 					btn.Children(func() {
 						motion.TextSwap(label, motion.TextSwapOptions{
 							AccessHidden: true,
-							ColorFunc:    func() s.Color { return tok.Get().Text.Primary },
+							Color:        func() s.Color { return tok.Get().Text.Primary },
 							Shift:        float32(math.NaN()),
 							Duration:     -time.Millisecond,
 						})
@@ -335,15 +336,15 @@ func TestTextSwapControllerOwnerScopedGatingAndDisabledTrees(t *testing.T) {
 			tok := theme.TokensOf()
 			owner := ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16))
 			ctrl = motion.NewTextSwap(owner, func() string { return st.Get().label }, motion.TextSwapStepOptions{
-				ColorFunc:                func() s.Color { return tok.Get().Text.Primary },
-				Visible:                  func() bool { return st.Get().visible },
-				Suppress:                 func() bool { return st.Get().suppress },
-				AllowEnterFromHiddenFunc: func() bool { return st.Get().allowEnter },
+				Color:                func() s.Color { return tok.Get().Text.Primary },
+				Visible:              func() bool { return st.Get().visible },
+				Suppress:             func() bool { return st.Get().suppress },
+				AllowEnterFromHidden: func() bool { return st.Get().allowEnter },
 			})
 			owner.Children(func() {
 				ui.Show(func() bool { return st.Get().visible }, func() {
 					motion.RenderTextSwap(ctrl, motion.TextSwapOptions{
-						ColorFunc: func() s.Color { return tok.Get().Text.Primary },
+						Color: func() s.Color { return tok.Get().Text.Primary },
 					})
 				})
 			})
@@ -372,11 +373,11 @@ func TestTextSwapControllerOwnerScopedGatingAndDisabledTrees(t *testing.T) {
 			tok := theme.TokensOf()
 			owner := ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Hidden(routeHidden)
 			ctrl = motion.NewTextSwap(owner, label, motion.TextSwapStepOptions{
-				ColorFunc: func() s.Color { return tok.Get().Text.Primary },
+				Color: func() s.Color { return tok.Get().Text.Primary },
 			})
 			owner.Children(func() {
 				motion.RenderTextSwap(ctrl, motion.TextSwapOptions{
-					ColorFunc: func() s.Color { return tok.Get().Text.Primary },
+					Color: func() s.Color { return tok.Get().Text.Primary },
 				})
 			})
 		}, testkit.WithSize(260, 64), testkit.WithMode(theme.AppearanceDark))
@@ -494,7 +495,7 @@ func TestTextSwapExitGhostExcludedFromSelectionAndFocus(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8)).Selectable().Children(func() {
 				ui.Text("First").Style(s.TextColor(func() s.Color { return tok.Get().Text.Primary }))
 				motion.TextSwap(label, motion.TextSwapOptions{
-					ColorFunc: func() s.Color { return tok.Get().Text.Primary },
+					Color: func() s.Color { return tok.Get().Text.Primary },
 				})
 				ui.Text("Last").Style(s.TextColor(func() s.Color { return tok.Get().Text.Primary }))
 			})
@@ -518,7 +519,7 @@ func TestTextSwapExitGhostExcludedFromSelectionAndFocus(t *testing.T) {
 			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
 				ui.Button("Before")
 				motion.TextSwap(label, motion.TextSwapOptions{
-					ColorFunc: func() s.Color { return tok.Get().Text.Primary },
+					Color: func() s.Color { return tok.Get().Text.Primary },
 					Build: func(txt string, _ s.Color, _ bool) ui.Element {
 						return ui.Button(txt)
 					},
@@ -549,7 +550,7 @@ func TestTextSwapRapidInterruptionPreservesMaxWidthAndReleasesReservations(t *te
 			s.Padding(16), s.Gap(8), s.Align(s.Center),
 		).Children(func() {
 			motion.TextSwap(label, motion.TextSwapOptions{
-				ColorFunc: func() s.Color { return tok.Get().Text.Primary },
+				Color: func() s.Color { return tok.Get().Text.Primary },
 			})
 			ui.Text("0.8 s").Style(
 				s.FontSize(12),
@@ -613,11 +614,13 @@ func TestTextSwapStaticConstantMeasuredWidthStabilityAndCallerDraw(t *testing.T)
 			t.Run(tc.name, func(t *testing.T) {
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Padding(12)).Hidden(tc.hidden).Children(func() {
-						motion.TextSwap("Ready", motion.TextSwapOptions{ReduceMotion: tc.reduce})
-						motion.TextSwap(statusLabel("Named"), motion.TextSwapOptions{ReduceMotion: tc.reduce})
-						host := ui.Box()
-						ctrl := motion.NewTextSwap(host, "OwnerStatic", motion.TextSwapStepOptions{ReduceMotion: tc.reduce})
-						host.Children(func() { ctrl.Render(motion.TextSwapOptions{}) })
+						theme.WithReducedMotion(ui.NewSignal(tc.reduce), func() {
+							motion.TextSwap("Ready", motion.TextSwapOptions{})
+							motion.TextSwap(statusLabel("Named"), motion.TextSwapOptions{})
+							host := ui.Box()
+							ctrl := motion.NewTextSwap(host, "OwnerStatic", motion.TextSwapStepOptions{})
+							host.Children(func() { ctrl.Render(motion.TextSwapOptions{}) })
+						})
 					})
 				}, testkit.WithSize(240, 120), testkit.WithMode(theme.AppearanceDark))
 				if h.Animating() || h.FrameRequested() {
@@ -639,10 +642,10 @@ func TestTextSwapStaticConstantMeasuredWidthStabilityAndCallerDraw(t *testing.T)
 		h := testkit.New(t, func() {
 			ui.Column().Selectable().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
 				motion.TextSwap(label, motion.TextSwapOptions{
-					ColorFunc: colorSig.Get,
+					Color: colorSig.Get,
 				})
 				motion.TextSwap(label, motion.TextSwapOptions{
-					ColorFunc: colorSig.Get,
+					Color: colorSig.Get,
 					Build: func(txt string, _ s.Color, ghost bool) ui.Element {
 						if !ghost {
 							inMounts[txt]++

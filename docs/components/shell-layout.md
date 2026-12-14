@@ -81,8 +81,8 @@ height is capped at 80% of `Conversation`, and both dimensions also respect the
 space remaining after the inset. A host may supply its own scrolling card stack.
 Surface appearance and all labels/content belong to the caller.
 
-`Navigation` and `Tool` use flush-seam 1 DIP dividers with 9 DIP hit targets,
-sharing reveal and clamp logic with `WorkbenchLayout`. Drag/capture, Tab focus,
+`Navigation` and `Tool` use flush-seam 1 DIP dividers with 9 DIP hit targets
+and shared reveal and clamp logic. Drag/capture, Tab focus,
 arrow keys and double-click reset work natively on each divider (`RoleSplitter`).
 Toggling `NavigationClosed` or `ToolClosed` in `WorkbenchAll` animates
 `Navigation` and `Tool` using the shared `motion.NewPanelReveal` push reveal

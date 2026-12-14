@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -117,7 +118,9 @@ func renderMorphIconPreview(d *morphIconDemo) {
 				}
 				return style.Of(style.Radius(tok.Radius.Control), style.Background(bg), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(border))
 			})).Children(func() {
-				icons.Morph(item.variant, active, icons.MorphOptions{Size: 18, Color: style.Palette.Text, ReduceMotion: true})
+				galleryReduced(true, func() {
+					icons.Morph(item.variant, active, icons.MorphOptions{Size: 18, Color: func() style.Color { return style.Palette.Text }})
+				})
 			})
 		}
 	})
@@ -217,11 +220,11 @@ func renderMorphIcon(d *morphIconDemo, contentWidth func() float32) {
 					button.Button(label, button.Options{
 						Style: button.Style{Variant: item.variant, Size: size, IconOnly: iconOnly},
 						Content: func() {
-							opt := icons.MorphOptions{Size: theme.IconDefault, ReduceMotionFunc: d.Reduced.Get}
+							opt := icons.MorphOptions{Size: theme.IconDefault}
 							if small {
 								opt.Size = theme.IconSmall
 							}
-							opt.ColorFunc = theme.Color(func(tok *theme.Tokens) style.Color {
+							opt.Color = theme.Color(func(tok *theme.Tokens) style.Color {
 								switch item.variant {
 								case button.Primary:
 									return tok.Action.OnPrimary
@@ -232,9 +235,11 @@ func renderMorphIcon(d *morphIconDemo, contentWidth func() float32) {
 								}
 							})
 							if item.icon == icons.MorphCheck && item.variant == button.Primary {
-								opt.CheckColorFunc = theme.Color(func(tok *theme.Tokens) style.Color { return tok.Action.Primary })
+								opt.CheckColor = theme.Color(func(tok *theme.Tokens) style.Color { return tok.Action.Primary })
 							}
-							icons.Morph(item.icon, item.on, opt)
+							galleryWithReduced(d.Reduced.Get, func() {
+								icons.Morph(item.icon, item.on, opt)
+							})
 							if !iconOnly {
 								ui.Text(label).Style(style.FontWeight(500), style.SingleLine(true), theme.Style(func(tok *theme.Tokens) style.Attr {
 									if small {
@@ -264,7 +269,9 @@ func renderMorphTile(d *morphIconDemo, item morphIconMeta, on *ui.Signal[bool], 
 		Content: func() {
 			ui.Box().Style(style.Width(44), style.Height(44), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
 				size := func() float32 { return morphIconSizeDIP(d.Size.Get()) }
-				icons.Morph(item.variant, on, icons.MorphOptions{Color: style.Palette.Text, ReduceMotionFunc: d.Reduced.Get}).Style(style.Width(size), style.Height(size))
+				galleryWithReduced(d.Reduced.Get, func() {
+					icons.Morph(item.variant, on, icons.MorphOptions{Color: func() style.Color { return style.Palette.Text }}).Style(style.Width(size), style.Height(size))
+				})
 			})
 			ui.Column().Style(style.Align(style.Center), style.Justify(style.Center), style.Gap(2)).Children(func() {
 				ui.Text(item.title).Style(theme.TextRoleStyle(theme.TextLabel), style.FontWeight(600), style.TextColor(style.Palette.Text), style.SingleLine(true))
@@ -303,22 +310,20 @@ func (d *morphIconDemo) source() string {
 	return d.code.build(key, func() string {
 		size := morphIconSizeDIP(key.Size)
 		return fmt.Sprintf(`// open and playing are *ui.Signal[bool] values retained by the host.
-icons.Morph(icons.MorphMenu, open, icons.MorphOptions{
-    Size:         %g,
-    ReduceMotion: %t,
-})
-
-// Composed inside a host button that owns focus, actions, and accessible labels.
 theme.WithReducedMotion(ui.NewSignal(%t), func() {
+    icons.Morph(icons.MorphMenu, open, icons.MorphOptions{
+        Size: %g,
+    })
+
+    // Composed inside a host button that owns focus, actions, and accessible labels.
     button.StyleButton(ui.ButtonBase().Style(style.Direction(style.Horizontal), style.Align(style.Center), style.Justify(style.Center)).
         Role(ui.RoleToggleButton).Checked(playing).
         Label("Toggle playback").
         OnClick(func() { playing.Set(!playing.Peek()) }).
         Children(func() {
             icons.Morph(icons.MorphPlay, playing, icons.MorphOptions{
-                Size:         theme.IconDefault,
-                ColorFunc:    theme.Color(func(tok *theme.Tokens) style.Color { return tok.Action.OnPrimary }),
-                ReduceMotion: %t,
+                Size:  theme.IconDefault,
+                Color: theme.Color(func(tok *theme.Tokens) style.Color { return tok.Action.OnPrimary }),
             })
             ui.Text(func() string {
                 if playing.Get() {
@@ -327,7 +332,7 @@ theme.WithReducedMotion(ui.NewSignal(%t), func() {
                 return "Play"
             }).Style(theme.TextRoleStyle(theme.TextBody), style.FontWeight(500))
         }), button.Style{Variant: button.Primary, Size: button.Medium})
-})`, size, key.Reduced, key.Reduced, key.Reduced)
+})`, key.Reduced, size)
 	})
 }
 
@@ -346,14 +351,16 @@ func (s *State) morphIconSections() documentDetail {
 			Settings: func() {
 				locale := ui.Current().Locale()
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-					segmented.Segmented(d.Size, []segmented.SegmentOption{
-						{ID: "14", Label: "14 DIP"},
-						{ID: "16", Label: "16 DIP"},
-						{ID: "20", Label: "20 DIP"},
-						{ID: "24", Label: "24 DIP"},
-					}, segmented.Options{Label: morphIconCopy(locale, "SizeLabel"), Size: button.Small, ReduceMotionFunc: d.Reduced.Get})
+					galleryWithReduced(d.Reduced.Get, func() {
+						segmented.Segmented(d.Size, []segmented.SegmentOption{
+							{ID: "14", Label: "14 DIP"},
+							{ID: "16", Label: "16 DIP"},
+							{ID: "20", Label: "20 DIP"},
+							{ID: "24", Label: "24 DIP"},
+						}, segmented.Options{Label: prop.Str(morphIconCopy(locale, "SizeLabel")), Size: button.Small})
+					})
 
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: morphIconCopy(locale, "ReduceMotion")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(morphIconCopy(locale, "ReduceMotion"))})
 				})
 			},
 		}},

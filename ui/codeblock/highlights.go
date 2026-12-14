@@ -156,6 +156,7 @@ type highlightPaintState struct {
 
 type highlightApplyResult struct {
 	changed       bool
+	staticChanged bool
 	step          codeblockcore.PulseStep
 	pulseBase     s.Color
 	pulseLine     int
@@ -286,6 +287,7 @@ func applyCodeHighlights(
 
 	return highlightApplyResult{
 		changed:       pulseChanged,
+		staticChanged: staticChanged,
 		step:          step,
 		pulseBase:     pulseBase,
 		pulseLine:     pulseLine,

@@ -17,23 +17,23 @@ Tactile keycap badges (`Kbd`, `Keys`), platform-aware `Chord` parsing/formatting
 
 - Import `github.com/mira-lake/mila-ui/ui/shortcut`.
 - Display & chord helpers: `shortcut.Kbd(text, o)` (`S ui.StringValue`), `shortcut.Keys(chord, o)` (`V ChordSource`), `shortcut.NewChord(mods, key)`, `shortcut.ParseChord(text)`, `shortcut.ParseChordFor(text, platform)`, `shortcut.MustParseChord(text)`, `shortcut.EventChord(ev)`, `shortcut.ResolveEventKey(ev)`, `shortcut.IndexBindings(bindings, scopesOverlap)`, and `shortcut.ScopesCollide(scopeA, scopeB)`.
-- Recorder entry points: `shortcut.Recorder(value, state, o)` (`*ui.Signal[Chord]`, `*RecorderState`, `RecorderOptions`) and `shortcut.ConflictBanner(value, state, o)` with `shortcut.RecorderOptions`, `shortcut.KbdOptions`, `shortcut.KeysOptions`, `shortcut.Binding`, `shortcut.Conflict`, `shortcut.BindingIndex`, and `shortcut.ChangeDetail`. Non-nil `*Func` option fields (including `ValueFunc`, `StateFunc`, `BindingIDFunc`, `ScopeFunc`, `BindingsFunc`, `BindingIndexFunc`, `ActiveConflictsFunc`, `DisabledFunc`) override their static counterparts reactively.
+- Recorder entry points: `shortcut.Recorder(value, state, o)` (`*ui.Signal[Chord]`, `*RecorderState`, `RecorderOptions`) and `shortcut.ConflictBanner(value, state, o)` with `shortcut.RecorderOptions` (`BindingID`, `Scope`, `Label`, `Placeholder`, `RecordingPrompt` `prop.Text`; `HasReset prop.Bool`; `ResetValue func() shortcut.Chord`; `BindingIndex func() *shortcut.BindingIndex`; `Bindings func() []shortcut.Binding`; `ActiveConflicts func() []shortcut.Conflict`; `ConflictFunc`; `ScopesOverlap`; `OnChange`), `shortcut.KbdOptions`, `shortcut.KeysOptions`, `shortcut.Binding`, `shortcut.Conflict`, `shortcut.BindingIndex`, and `shortcut.ChangeDetail`. Disable via native `.Disabled(...)` on the returned element.
 - Key enums: `shortcut.PlatformAuto`, `shortcut.PlatformStandard`, `shortcut.PlatformMac`, `shortcut.CapMedium`, `shortcut.CapSmall`, `shortcut.ChangeRecorded`, `shortcut.ChangeUseAnyway`, `shortcut.ChangeCleared`, `shortcut.ChangeReset`.
 - Forms: `ShortcutKeys-01` (tactile keycaps, chords, and live physical presses) and `ShortcutRecorder-01..03` (basic capture lifecycle, comfortable two-line scoped conflict resolution, compact right-aligned settings row).
 
 ## State, Identity & Host Ownership
 
 - Retain `*ui.Signal[shortcut.Chord]` and `*shortcut.RecorderState` in caller-owned storage; give each mounted recorder its own `RecorderState` (zero value is ready; never copy an active state or share one pointer across controls). A `nil` `state` uses mount-local fallback state for `Recorder` (and renders no `ConflictBanner`). Use a stable `.Key(...)` on the returned element when switching or listing sibling recorders.
-- Swapping `RecorderOptions.ValueFunc` or `RecorderOptions.StateFunc` retires active capture and pending conflicts cleanly so a pending capture cannot write into the replacement signal.
+- Wrap `shortcut.Recorder` and `shortcut.ConflictBanner` in `ui.DynamicOn` when switching `value` or `state` owners so active capture and pending conflicts retire cleanly and cannot write into the replacement signal.
 - Call `RecorderState.Close()` on the UI thread when retiring a recorder to cancel active capture, clear focus requests, and discard any unconfirmed candidate while leaving the host's stored `Chord` intact.
 - The host owns persistence, command dispatch (`ui.Shortcut` inside `ui.DynamicOn`), and conflict coexistence policy when `OnChange` delivers `ChangeDetail{Reason: ChangeUseAnyway}`.
 
 ## Key Contracts & Pitfalls
 
 - Capture arms only on the active trigger, tracks `InputCompose`/`InputText` to exclude composition keystrokes, and uses `ObserveInput`/`OnKey` so bound chords record without firing window commands or closing parent modals.
-- Pressing `Escape`, moving focus via `Tab`/`Shift+Tab`, clicking outside, setting `Disabled: true`, hiding, or unmounting cancels capture without mutating the bound `*ui.Signal[Chord]`.
+- Pressing `Escape`, moving focus via `Tab`/`Shift+Tab`, clicking outside, disabling via `.Disabled(true)`, hiding, or unmounting cancels capture without mutating the bound `*ui.Signal[Chord]`.
 - Non-modifier keys require at least one modifier unless `AllowSingleKey` is true (`F1`–`F12` are always accepted); set `Clearable` for `Backspace`/`Delete` clearing and `HasReset`/`ResetValue` for restore.
-- Supply `BindingID`, `Scope`, and either `BindingIndex` (`BindingIndexFunc` over a shared `IndexBindings` memo) or `Bindings` (`BindingsFunc`) for built-in collision checks; when using custom `ConflictFunc`, also supply `ActiveConflicts` / `ActiveConflictsFunc` so idle badges stay consistent.
+- Supply `BindingID`, `Scope`, and either `BindingIndex` (returning a shared `IndexBindings` memo) or `Bindings` for built-in collision checks; when using custom `ConflictFunc`, also supply `ActiveConflicts` so idle badges stay consistent.
 - Set `HideConflictBanner: true` on `shortcut.RecorderOptions` when using `shortcut.ConflictBanner` below compact right-aligned rows.
 
 ## Related & Next Hop

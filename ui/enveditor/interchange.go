@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -114,7 +115,7 @@ func (e *editor) importPanel() {
 		ui.Text(e.message("PasteTitle")).Style(theme.TextRoleStyle(theme.TextBody), s.FontWeight(s.Medium))
 		ui.Text(e.message("PasteHelp")).Style(caption())
 		invalid := func() bool { return e.problem.Get() != "" }
-		area := textarea.TextArea(e.pasteText, textarea.Options{LabelFunc: e.message("PasteTitle"), Placeholder: "APP_URL=https://example.com\nREGION=eu-west", MinLines: 4, MaxLines: 7, InvalidFunc: invalid})
+		area := textarea.TextArea(e.pasteText, textarea.Options{Label: e.message("PasteTitle"), Placeholder: prop.Str("APP_URL=https://example.com\nREGION=eu-west"), MinLines: 4, MaxLines: 7, Invalid: invalid})
 		ui.OnCleanup(func() { area.ReadOnly(true) })
 		area.OnChange(func() { e.problem.Set("") })
 		e.pasteInput = area.Element.OnKey(func(k ui.KeyEvent) bool { return k.Key == ui.KeyEscape && k.Mods != 0 })

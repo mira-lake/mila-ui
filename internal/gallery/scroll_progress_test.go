@@ -124,8 +124,8 @@ func TestScrollProgressCodeCacheTooltipAndIsolatedAppearances(t *testing.T) {
 
 	enLabel := scrollProgressCopy("en", "BackToTop")
 	src := scrollProgressUsageCode(&a, "en")
-	if !strings.Contains(src, fmt.Sprintf("Label: %q", enLabel)) || !strings.Contains(src, fmt.Sprintf("Tooltip: %q", enLabel)) {
-		t.Fatalf("English BackToTop snippet missing localized Label/Tooltip:\n%s", src)
+	if !strings.Contains(src, fmt.Sprintf("Label: prop.Str(%q)", enLabel)) || !strings.Contains(src, "OnClick:") {
+		t.Fatalf("English BackToTop snippet missing localized Label/OnClick:\n%s", src)
 	}
 	if allocs := testing.AllocsPerRun(50, func() { _ = scrollProgressUsageCode(&a, "en") }); allocs != 0 {
 		t.Fatalf("scrollProgressUsageCode allocated when unchanged: %g", allocs)
@@ -133,7 +133,7 @@ func TestScrollProgressCodeCacheTooltipAndIsolatedAppearances(t *testing.T) {
 
 	zhLabel := scrollProgressCopy("zh-Hans", "BackToTop")
 	zhSrc := scrollProgressUsageCode(&a, "zh-Hans")
-	if zhSrc == src || !strings.Contains(zhSrc, fmt.Sprintf("Label: %q", zhLabel)) || !strings.Contains(zhSrc, fmt.Sprintf("Tooltip: %q", zhLabel)) {
+	if zhSrc == src || !strings.Contains(zhSrc, fmt.Sprintf("Label: prop.Str(%q)", zhLabel)) || !strings.Contains(zhSrc, "OnClick:") {
 		t.Fatalf("switching locale en -> zh-Hans did not localize BackToTop snippet:\n%s", zhSrc)
 	}
 	if strings.Contains(zhSrc, enLabel) {
@@ -142,8 +142,8 @@ func TestScrollProgressCodeCacheTooltipAndIsolatedAppearances(t *testing.T) {
 
 	a.BackToTop.Set(false)
 	noTopSrc := scrollProgressUsageCode(&a, "en")
-	if strings.Contains(noTopSrc, `Tooltip:`) || noTopSrc == src {
-		t.Fatalf("disabling BackToTop did not remove Tooltip:\n%s", noTopSrc)
+	if strings.Contains(noTopSrc, `OnClick:`) || noTopSrc == src {
+		t.Fatalf("disabling BackToTop did not remove OnClick:\n%s", noTopSrc)
 	}
 
 	// Appearance presets are cached per demo instance and never shared across windows.

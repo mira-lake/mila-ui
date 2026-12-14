@@ -343,9 +343,9 @@ func (s *State) stepperSections(index int) documentDetail {
 				c := ui.Current()
 				ui.Column().Style(style.Width(style.Fill), style.Gap(theme.SpaceControl)).Children(func() {
 					ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
-						checkbox.Checkbox(d.Details, checkbox.Options{LabelFunc: browserLabel("stepDetails")})
-						checkbox.Checkbox(d.Reduced, checkbox.Options{LabelFunc: browserLabel("stepReduced")})
-						checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: browserLabel("stepDisabled")})
+						checkbox.Checkbox(d.Details, checkbox.Options{Label: browserLabel("stepDetails")})
+						checkbox.Checkbox(d.Reduced, checkbox.Options{Label: browserLabel("stepReduced")})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: browserLabel("stepDisabled")})
 					})
 
 					ui.Text(browserLabel("stepUpdateLabel")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))

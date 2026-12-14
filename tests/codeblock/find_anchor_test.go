@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestCodeBlockFindBarAnchorsTopRightWithoutCoveringLeadingCode(t *testing.T) {
@@ -15,8 +16,8 @@ func TestCodeBlockFindBarAnchorsTopRightWithoutCoveringLeadingCode(t *testing.T)
 	var state codeblock.State
 	tt := testkit.New(t, func() {
 		codeblock.CodeBlock(&state, source, codeblock.Options{
-			Title:    "sample.ts",
-			Language: "typescript",
+			Title:    prop.Str("sample.ts"),
+			Language: prop.Str("typescript"),
 			Height:   240,
 			Controls: true,
 		})
@@ -59,8 +60,8 @@ func TestCodeBlockFindBarRTLAndNarrowHostStayInsideWithEndGutter(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(0, 16)).Children(func() {
 					codeblock.CodeBlock(&state, source, codeblock.Options{
-						Title:    "sample.ts",
-						Language: "typescript",
+						Title:    prop.Str("sample.ts"),
+						Language: prop.Str("typescript"),
 						Height:   240,
 						Controls: true,
 					})
@@ -99,8 +100,8 @@ func TestCodeBlockChainedRTLHostKeepsFindBarInsideWithEndGutter(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(0, 16)).Children(func() {
 			codeblock.CodeBlock(&state, source, codeblock.Options{
-				Title:    "sample.ts",
-				Language: "typescript",
+				Title:    prop.Str("sample.ts"),
+				Language: prop.Str("typescript"),
 				Height:   240,
 				Controls: true,
 			}).Direction(ui.RightToLeft)

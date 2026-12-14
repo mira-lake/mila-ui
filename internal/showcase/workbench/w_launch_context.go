@@ -108,10 +108,12 @@ func (s *State) renderLaunchLocation(f *launchForm, locale string, reduced bool)
 				}
 				return ns.nodeID
 			})
-			tag.Tag(func() string { return node.Get() + " · " + wbText(locale, "单节点", "Single-node") }, tag.Options{
-				Tone: tag.TagNeutral, Variant: tag.Subtle,
-				IconFunc: func() *ui.SVG { return nodeHostIcon(node.Get()) }, ReduceMotion: reduced,
-			}).Key("wb-launch-node-locked").Tooltip(wbText(locale, "该项目绑定到单节点，不可跨节点切换", "Bound strictly to this single node"))
+			wbWithReduced(reduced, func() {
+				tag.Tag(func() string { return node.Get() + " · " + wbText(locale, "单节点", "Single-node") }, tag.Options{
+					Tone: func() tag.Tone { return tag.TagNeutral }, Variant: tag.Subtle,
+					Icon: func() *ui.SVG { return nodeHostIcon(node.Get()) },
+				}).Key("wb-launch-node-locked").Tooltip(wbText(locale, "该项目绑定到单节点，不可跨节点切换", "Bound strictly to this single node"))
+			})
 		default:
 			node := f.selection(s, &ns.nodeID)
 			picker.Select(node, func() []picker.SelectOption {

@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -14,35 +15,27 @@ import (
 // batch edits, and nil leaves are shown unchecked. Disabled branches make all
 // descendants unavailable without changing values.
 type Item struct {
-	ID, Label, Description string
-	LabelFunc              func() string
-	DescriptionFunc        func() string
-	Checked                ui.Reader[bool]
-	Disabled               bool
-	DisabledFunc           func() bool
-	Children               []Item
+	ID          string
+	Label       prop.Text
+	Description prop.Text
+	Checked     ui.Reader[bool]
+	Disabled    prop.Bool
+	Children    []Item
 }
 
 // CheckboxGroupOptions supplies an all-selector and its finite choice hierarchy.
 // Only enabled, writable leaves participate in aggregate state and batch changes;
 // disabled choices remain visible with their real values. OnChange runs once
 // after a leaf or a batch changes values. It never runs just from rendering.
+// Disable the group by chaining Disabled on the returned element or an ancestor,
+// and configure reduced motion via theme.WithReducedMotion or motion.Adopt.
 type CheckboxGroupOptions struct {
 	// Inline wraps immediate choices horizontally; nested groups keep their own layout.
-	Inline           bool
-	Label            string
-	LabelFunc        func() string
-	Description      string
-	DescriptionFunc  func() string
-	Items            []Item
-	ItemsFunc        func() []Item
-	Color            s.Color
-	ColorFunc        func() s.Color
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-	OnChange         func()
+	Inline      bool
+	Label       prop.Text
+	Description prop.Text
+	Color       func() s.Color
+	OnChange    func()
 }
 
 // CheckboxGroup composes the shared native checkbox faces in a named group.
@@ -52,68 +45,72 @@ type CheckboxGroupOptions struct {
 // not its Changed notice. This is finite nested selection, not an expandable
 // tree with arrow-key navigation. Keep leaf signals and stable item IDs with
 // the caller across reorder, locale, and appearance changes.
-func CheckboxGroup(o CheckboxGroupOptions) ui.Element {
-	return checkboxGroup(o)
+func CheckboxGroup[V ui.ListValue[Item]](items V, o CheckboxGroupOptions) ui.Element {
+	return mountCheckboxGroup(readers.ListOf[Item](items), o)
 }
 
-func itemCallerDisabled(item Item, tracked bool) bool {
-	if item.DisabledFunc != nil {
-		if tracked {
-			return item.DisabledFunc()
-		}
-		return ui.Untrack(item.DisabledFunc)
+func itemDisabled(item Item, tracked bool) bool {
+	if item.Disabled == nil {
+		return false
 	}
-	return item.Disabled
+	if tracked {
+		return item.Disabled()
+	}
+	return ui.Untrack(item.Disabled)
 }
 
-func eligibleLeafSignals(items []Item, parentDisabled bool, tracked bool) []*ui.Signal[bool] {
-	var leaves []*ui.Signal[bool]
+func appendEligibleLeaves(dst []*ui.Signal[bool], items []Item, tracked bool) []*ui.Signal[bool] {
 	for _, item := range items {
-		itemDis := parentDisabled || itemCallerDisabled(item, tracked)
-		if itemDis {
+		if itemDisabled(item, tracked) {
 			continue
 		}
 		if len(item.Children) > 0 {
-			leaves = append(leaves, eligibleLeafSignals(item.Children, false, tracked)...)
+			dst = appendEligibleLeaves(dst, item.Children, tracked)
 		} else if sig, ok := item.Checked.(*ui.Signal[bool]); ok && sig != nil {
-			leaves = append(leaves, sig)
+			dst = append(dst, sig)
 		}
 	}
-	return leaves
+	return dst
 }
 
-func hasDynamicItemDisabled(items []Item) bool {
+func hasLiveItemDisabled(items []Item) bool {
 	for _, item := range items {
-		if item.DisabledFunc != nil {
+		if item.Disabled != nil {
 			return true
 		}
-		if len(item.Children) > 0 && hasDynamicItemDisabled(item.Children) {
+		if len(item.Children) > 0 && hasLiveItemDisabled(item.Children) {
 			return true
 		}
 	}
 	return false
 }
 
-func checkboxGroup(o CheckboxGroupOptions) ui.Element {
-	readItems := readers.Live(o.Items, o.ItemsFunc)
-	peekItems := func() []Item {
-		if o.ItemsFunc != nil {
-			return readers.UntrackValue(o.ItemsFunc)
+func mountCheckboxGroup(list readers.List[Item], o CheckboxGroupOptions) ui.Element {
+	liveList := list.Live != nil
+	readItems := func() []Item {
+		if liveList {
+			return list.Live()
 		}
-		return o.Items
+		return list.Static
 	}
-	readGroupDisabled := readers.Live(o.Disabled, o.DisabledFunc)
-	peekGroupDisabled := func() bool {
-		if o.DisabledFunc != nil {
-			return ui.Untrack(o.DisabledFunc)
+	peekItems := func() []Item {
+		if liveList {
+			return readers.UntrackValue(list.Live)
 		}
-		return o.Disabled
+		return list.Static
 	}
 
-	itemsDynamic := o.ItemsFunc != nil || hasDynamicItemDisabled(o.Items)
-	var staticLeaves []*ui.Signal[bool]
-	if !itemsDynamic {
-		staticLeaves = eligibleLeafSignals(o.Items, false, false)
+	itemsDynamic := liveList || hasLiveItemDisabled(list.Static)
+	var (
+		staticLeaves []*ui.Signal[bool]
+		leavesMemo   *ui.Memo[[]*ui.Signal[bool]]
+	)
+	if itemsDynamic {
+		leavesMemo = ui.NewMemoFunc(func() []*ui.Signal[bool] {
+			return appendEligibleLeaves(nil, readItems(), true)
+		}, nil)
+	} else {
+		staticLeaves = appendEligibleLeaves(nil, list.Static, false)
 	}
 
 	// Disabling this group gates input without changing its aggregate display.
@@ -121,8 +118,8 @@ func checkboxGroup(o CheckboxGroupOptions) ui.Element {
 	if itemsDynamic || len(staticLeaves) > 0 {
 		aggregate := ui.NewMemo(func() uint8 {
 			leaves := staticLeaves
-			if itemsDynamic {
-				leaves = eligibleLeafSignals(readItems(), false, true)
+			if leavesMemo != nil {
+				leaves = leavesMemo.Get()
 			}
 			if len(leaves) == 0 {
 				return uint8(ui.CheckOff)
@@ -142,261 +139,192 @@ func checkboxGroup(o CheckboxGroupOptions) ui.Element {
 				return uint8(ui.CheckMixed)
 			}
 		})
-		aggregateReader = readers.Func[ui.CheckState](func() ui.CheckState {
-			return ui.CheckState(aggregate.Get())
-		})
-	}
-
-	groupStaticDisabled := o.DisabledFunc == nil && o.Disabled
-	parentStaticDisabled := groupStaticDisabled || (!itemsDynamic && len(staticLeaves) == 0)
-	var parentDisabledFn func() bool
-	if !parentStaticDisabled {
-		if itemsDynamic {
-			parentDisabledMemo := ui.NewMemo(func() bool {
-				if readGroupDisabled() {
-					return true
-				}
-				return len(eligibleLeafSignals(readItems(), false, true)) == 0
-			})
-			parentDisabledFn = parentDisabledMemo.Get
-		} else if o.DisabledFunc != nil {
-			parentDisabledFn = o.DisabledFunc
+		aggregateReader = readers.Pair[ui.CheckState]{
+			Read:   func() ui.CheckState { return ui.CheckState(aggregate.Get()) },
+			Sample: func() ui.CheckState { return ui.CheckState(aggregate.Peek()) },
 		}
 	}
 
 	group := ui.Column().Role(ui.RoleGroup).Style(s.MinWidth(0), s.Gap(theme.SpaceMicro))
-	if o.LabelFunc != nil {
-		group.Label(o.LabelFunc)
-	} else {
+	if o.Label != nil {
 		group.Label(o.Label)
 	}
 
 	group.Children(func() {
-		allBox, allUnavailable := buildCheckboxState(aggregateReader, Options{
-			Label:            o.Label,
-			LabelFunc:        o.LabelFunc,
-			Description:      o.Description,
-			DescriptionFunc:  o.DescriptionFunc,
-			Color:            o.Color,
-			ColorFunc:        o.ColorFunc,
-			Disabled:         parentStaticDisabled,
-			DisabledFunc:     parentDisabledFn,
-			ReduceMotion:     o.ReduceMotion,
-			ReduceMotionFunc: o.ReduceMotionFunc,
-		})
-		allBox.OnClick(func() {
-			if allUnavailable() || peekGroupDisabled() || aggregateReader == nil {
-				return
-			}
-			leaves := eligibleLeafSignals(peekItems(), false, false)
-			if len(leaves) == 0 {
-				return
-			}
-			nextChecked := aggregateReader.Peek() != ui.CheckOn
-			for _, sig := range leaves {
-				sig.Set(nextChecked)
-			}
-			if o.OnChange != nil {
-				o.OnChange()
-			}
-		})
-
-		var choices ui.Element
-		if o.Inline {
-			choices = ui.Row().Style(
-				s.Direction(s.Horizontal),
-				s.Wrap(true),
-				s.GapX(theme.SpaceSection),
-				s.GapY(theme.SpaceTight),
-				s.MinWidth(0),
-				s.Width(s.Fill),
-				s.PaddingStart(30),
-			)
-		} else {
-			choices = ui.Column().Style(
-				s.Gap(theme.SpaceMicro),
-				s.MinWidth(0),
-				s.Width(s.Fill),
-				s.PaddingStart(30),
-			)
-		}
-
-		renderStaticItem := func(item Item) {
-			itemStaticDis, itemDisFn := combineDisabled(o.Disabled, o.DisabledFunc, item.Disabled, item.DisabledFunc)
-			if len(item.Children) > 0 {
-				checkboxGroup(CheckboxGroupOptions{
-					Label:            item.Label,
-					LabelFunc:        item.LabelFunc,
-					Description:      item.Description,
-					DescriptionFunc:  item.DescriptionFunc,
-					Items:            item.Children,
-					Color:            o.Color,
-					ColorFunc:        o.ColorFunc,
-					Disabled:         itemStaticDis,
-					DisabledFunc:     itemDisFn,
-					ReduceMotion:     o.ReduceMotion,
-					ReduceMotionFunc: o.ReduceMotionFunc,
-					OnChange:         o.OnChange,
-				})
-				return
-			}
-			e := Checkbox(item.Checked, Options{
-				Label:            item.Label,
-				LabelFunc:        item.LabelFunc,
-				Description:      item.Description,
-				DescriptionFunc:  item.DescriptionFunc,
-				Color:            o.Color,
-				ColorFunc:        o.ColorFunc,
-				Disabled:         itemStaticDis,
-				DisabledFunc:     itemDisFn,
-				ReduceMotion:     o.ReduceMotion,
-				ReduceMotionFunc: o.ReduceMotionFunc,
-			})
-			if o.OnChange != nil {
-				e.OnChange(o.OnChange)
-			}
-		}
-
-		choices.Children(func() {
-			if o.ItemsFunc != nil {
-				// Index dynamic items by collision-safe sibling key so reorder
-				// and text updates preserve checkbox identity and focus, while
-				// leaf/branch or signal-identity changes rebuild the inner control.
-				type itemSnapshot struct {
-					keys  []string
-					byKey map[string]Item
-				}
-				itemIndex := ui.NewMemoFunc(func() *itemSnapshot {
-					list := readItems()
-					idx := &itemSnapshot{make([]string, len(list)), make(map[string]Item, len(list))}
-					for i, it := range list {
-						k := keyutil.SafeKey("item-", it.ID)
-						idx.keys[i] = k
-						if _, exists := idx.byKey[k]; !exists {
-							idx.byKey[k] = it
-						}
-					}
-					return idx
-				}, nil)
-
-				type itemShape struct {
-					branch  bool
-					checked ui.Reader[bool]
-				}
-
-				ui.For[string, string](func() []string { return itemIndex.Get().keys }, func(k string) string { return k }, func(k string) {
-					readItem := func() Item { return itemIndex.Get().byKey[k] }
-					lastShape := &itemShape{}
-					shapeMemo := ui.NewMemoFunc(func() *itemShape {
-						if it, ok := itemIndex.Get().byKey[k]; ok {
-							lastShape = &itemShape{branch: len(it.Children) > 0, checked: it.Checked}
-						}
-						return lastShape
-					}, func(a, b *itemShape) bool {
-						if a.branch != b.branch {
-							return false
-						}
-						if a.branch {
-							return true
-						}
-						return readers.Same(a.checked, b.checked)
-					})
-					itemStaticDis, itemDisFn := dynamicItemDisabled(o.Disabled, o.DisabledFunc, readItem)
-
-					ui.DynamicOn(shapeMemo.Get, func(*itemShape) {
-						cur, ok := itemIndex.Peek().byKey[k]
-						if !ok {
-							return
-						}
-						if len(cur.Children) > 0 {
-							checkboxGroup(CheckboxGroupOptions{
-								Label:            cur.Label,
-								LabelFunc:        dynamicItemLabel(readItem),
-								Description:      cur.Description,
-								DescriptionFunc:  dynamicItemDesc(readItem),
-								ItemsFunc:        func() []Item { return readItem().Children },
-								Color:            o.Color,
-								ColorFunc:        o.ColorFunc,
-								Disabled:         itemStaticDis,
-								DisabledFunc:     itemDisFn,
-								ReduceMotion:     o.ReduceMotion,
-								ReduceMotionFunc: o.ReduceMotionFunc,
-								OnChange:         o.OnChange,
-							})
-							return
-						}
-						e := Checkbox(cur.Checked, Options{
-							LabelFunc:        dynamicItemLabel(readItem),
-							DescriptionFunc:  dynamicItemDesc(readItem),
-							Color:            o.Color,
-							ColorFunc:        o.ColorFunc,
-							Disabled:         itemStaticDis,
-							DisabledFunc:     itemDisFn,
-							ReduceMotion:     o.ReduceMotion,
-							ReduceMotionFunc: o.ReduceMotionFunc,
-						})
-						if o.OnChange != nil {
-							e.OnChange(o.OnChange)
-						}
-					})
-				})
-			} else {
-				for _, item := range o.Items {
-					renderStaticItem(item)
-				}
-			}
-		})
+		mountSelectAllBox(aggregateReader, leavesMemo, staticLeaves, itemsDynamic, peekItems, o)
+		mountGroupChoices(list, o)
 	})
 
 	return group
 }
 
-func combineDisabled(parentStatic bool, parentFn func() bool, childStatic bool, childFn func() bool) (bool, func() bool) {
-	if (parentFn == nil && parentStatic) || (childFn == nil && childStatic) {
-		return true, nil
+func mountSelectAllBox(
+	aggregateReader ui.Reader[ui.CheckState],
+	leavesMemo *ui.Memo[[]*ui.Signal[bool]],
+	staticLeaves []*ui.Signal[bool],
+	itemsDynamic bool,
+	peekItems func() []Item,
+	o CheckboxGroupOptions,
+) {
+	allBox, allUnavailable := buildCheckboxState(aggregateReader, false, Options{
+		Label:       o.Label,
+		Description: o.Description,
+		Color:       o.Color,
+	})
+	if itemsDynamic {
+		allBox.Disabled(func() bool { return len(leavesMemo.Get()) == 0 })
+	} else if len(staticLeaves) == 0 {
+		allBox.Disabled(true)
 	}
-	if parentFn == nil && childFn == nil {
-		return false, nil
+	allBox.OnClick(func() {
+		if allUnavailable() || aggregateReader == nil {
+			return
+		}
+		leaves := appendEligibleLeaves(nil, peekItems(), false)
+		if len(leaves) == 0 {
+			return
+		}
+		nextChecked := aggregateReader.Peek() != ui.CheckOn
+		for _, sig := range leaves {
+			sig.Set(nextChecked)
+		}
+		if o.OnChange != nil {
+			o.OnChange()
+		}
+	})
+}
+
+func mountGroupChoices(list readers.List[Item], o CheckboxGroupOptions) {
+	var choices ui.Element
+	if o.Inline {
+		choices = ui.Row().Style(
+			s.Direction(s.Horizontal),
+			s.Wrap(true),
+			s.GapX(theme.SpaceSection),
+			s.GapY(theme.SpaceTight),
+			s.MinWidth(0),
+			s.Width(s.Fill),
+			s.PaddingStart(30),
+		)
+	} else {
+		choices = ui.Column().Style(
+			s.Gap(theme.SpaceMicro),
+			s.MinWidth(0),
+			s.Width(s.Fill),
+			s.PaddingStart(30),
+		)
 	}
-	return false, func() bool {
-		if parentFn != nil && parentFn() {
-			return true
+
+	choices.Children(func() {
+		if list.Live != nil {
+			mountLiveItems(list.Live, o)
+			return
 		}
-		if childFn != nil && childFn() {
-			return true
+		for _, item := range list.Static {
+			renderStaticItem(item, o)
 		}
-		return false
+	})
+}
+
+func renderStaticItem(item Item, o CheckboxGroupOptions) {
+	if len(item.Children) > 0 {
+		el := mountCheckboxGroup(readers.List[Item]{Static: item.Children}, CheckboxGroupOptions{
+			Label:       item.Label,
+			Description: item.Description,
+			Color:       o.Color,
+			OnChange:    o.OnChange,
+		})
+		if item.Disabled != nil {
+			el.Disabled(item.Disabled)
+		}
+		return
+	}
+	el, _ := buildCheckboxBool(item.Checked, Options{
+		Label:       item.Label,
+		Description: item.Description,
+		Color:       o.Color,
+	}, nil)
+	if item.Disabled != nil {
+		el.Disabled(item.Disabled)
+	}
+	if o.OnChange != nil {
+		el.OnChange(o.OnChange)
 	}
 }
 
-func dynamicItemLabel(read func() Item) func() string {
-	return func() string {
-		it := read()
-		if it.LabelFunc != nil {
-			return it.LabelFunc()
-		}
-		return it.Label
+func mountLiveItems(readItems func() []Item, o CheckboxGroupOptions) {
+	// Index dynamic items by collision-safe sibling key so reorder
+	// and text updates preserve checkbox identity and focus, while
+	// leaf/branch or signal-identity changes rebuild the inner control.
+	type itemSnapshot struct {
+		keys  []string
+		byKey map[string]Item
 	}
-}
+	itemIndex := ui.NewMemoFunc(func() *itemSnapshot {
+		list := readItems()
+		idx := &itemSnapshot{make([]string, len(list)), make(map[string]Item, len(list))}
+		for i, it := range list {
+			k := keyutil.SafeKey("item-", it.ID)
+			idx.keys[i] = k
+			if _, exists := idx.byKey[k]; !exists {
+				idx.byKey[k] = it
+			}
+		}
+		return idx
+	}, nil)
 
-func dynamicItemDesc(read func() Item) func() string {
-	return func() string {
-		it := read()
-		if it.DescriptionFunc != nil {
-			return it.DescriptionFunc()
-		}
-		return it.Description
+	type itemShape struct {
+		branch  bool
+		checked ui.Reader[bool]
 	}
-}
 
-func dynamicItemDisabled(parentStatic bool, parentFn func() bool, read func() Item) (bool, func() bool) {
-	if parentFn == nil && parentStatic {
-		return true, nil
-	}
-	return false, func() bool {
-		if parentFn != nil && parentFn() {
-			return true
-		}
-		return itemCallerDisabled(read(), true)
-	}
+	ui.For(func() []string { return itemIndex.Get().keys }, func(k string) string { return k }, func(k string) {
+		readItem := func() Item { return itemIndex.Get().byKey[k] }
+		lastShape := &itemShape{}
+		shapeMemo := ui.NewMemoFunc(func() *itemShape {
+			if it, ok := itemIndex.Get().byKey[k]; ok {
+				lastShape = &itemShape{branch: len(it.Children) > 0, checked: it.Checked}
+			}
+			return lastShape
+		}, func(a, b *itemShape) bool {
+			if a.branch != b.branch {
+				return false
+			}
+			if a.branch {
+				return true
+			}
+			return readers.Same(a.checked, b.checked)
+		})
+		itemDis := func() bool { return prop.ReadBool(readItem().Disabled) }
+		itemLabel := func() string { return prop.ReadText(readItem().Label) }
+		itemDesc := func() string { return prop.ReadText(readItem().Description) }
+
+		ui.DynamicOn(shapeMemo.Get, func(*itemShape) {
+			cur, ok := itemIndex.Peek().byKey[k]
+			if !ok {
+				return
+			}
+			if len(cur.Children) > 0 {
+				el := mountCheckboxGroup(readers.List[Item]{
+					Live: func() []Item { return readItem().Children },
+				}, CheckboxGroupOptions{
+					Label:       itemLabel,
+					Description: itemDesc,
+					Color:       o.Color,
+					OnChange:    o.OnChange,
+				})
+				el.Disabled(itemDis)
+				return
+			}
+			el, _ := buildCheckboxBool(cur.Checked, Options{
+				Label:       itemLabel,
+				Description: itemDesc,
+				Color:       o.Color,
+			}, nil)
+			el.Disabled(itemDis)
+			if o.OnChange != nil {
+				el.OnChange(o.OnChange)
+			}
+		})
+	})
 }

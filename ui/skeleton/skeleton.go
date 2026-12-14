@@ -21,14 +21,11 @@ const (
 )
 
 // Style configures placeholder motion. Share a value across a composition.
-// ReduceMotion (or ReduceMotionFunc) and the window/system preference make
-// every animation static. Unknown Animation values are static. Motion only
-// repaints visible placeholders.
+// Scoped reduced-motion settings (theme.WithReducedMotion, motion.Adopt, and
+// system preferences) make every animation static. Unknown Animation values
+// are static. Motion only repaints visible placeholders.
 type Style struct {
-	Animation        Animation
-	AnimationFunc    func() Animation
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	Animation Animation
 }
 
 // Group presents one noninteractive loading status around decorative children.

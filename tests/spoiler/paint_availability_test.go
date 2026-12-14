@@ -40,12 +40,11 @@ func TestCoverPaintAvailability(t *testing.T) {
 					wrap := ui.Box().Style(
 						s.Position(s.Absolute),
 						s.Left(left), s.Top(top),
-					).Disabled(func() bool { return paused.Get() == "late-wrap" })
+					).Disabled(func() bool { return paused.Get() == "wrap" })
 					wrap.Children(func() {
 						el := spoiler.Text(state, "Concealed value", spoiler.Options{
-							Width:        140,
-							Variant:      tc.variant,
-							DisabledFunc: func() bool { return paused.Get() == "explicit" },
+							Width:   140,
+							Variant: tc.variant,
 						})
 						el.Disabled(func() bool { return paused.Get() == "chained" })
 					})
@@ -53,7 +52,7 @@ func TestCoverPaintAvailability(t *testing.T) {
 				scroll.Disabled(func() bool { return paused.Get() == "late ancestor" || paused.Get() == "ancestor" })
 			}, testkit.WithSize(clipW+20, clipH+24), testkit.WithMode(theme.AppearanceLight))
 
-			for _, reason := range []string{"inactive", "hidden", "past right", "past bottom", "explicit", "ancestor", "chained", "late ancestor"} {
+			for _, reason := range []string{"inactive", "hidden", "past right", "past bottom", "wrap", "ancestor", "chained", "late ancestor"} {
 				paused.Set(reason)
 				switch reason {
 				case "inactive":

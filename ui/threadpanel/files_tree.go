@@ -60,20 +60,21 @@ func renderFilesTreePane(
 			{ID: filesFilterModeAll, Label: allLabel},
 			{ID: filesFilterModeChanged, Label: changedLabel},
 		}
-		segmented.Segmented(ui.NewSignal(state.treeFilterMode), filterOpts, segmented.Options{
-			Label:        filterLabel,
-			Size:         button.Compact,
-			Block:        true,
-			ReduceMotion: reduced,
-			OnChange: func(id string) {
-				defer state.Refresh()
-				next := id == filesFilterModeChanged
-				if prefs.FilterChangedOnly != next {
-					prefs.FilterChangedOnly = next
-					notifyFilesPrefsChange(o.OnPrefsChange, prefs)
-				}
-			},
-		}).Key("files-filter")
+		withPanelReduced(reduced, func() {
+			segmented.Segmented(ui.NewSignal(state.treeFilterMode), filterOpts, segmented.Options{
+				Label: prop.Str(filterLabel),
+				Size:  button.Compact,
+				Block: true,
+				OnChange: func(id string) {
+					defer state.Refresh()
+					next := id == filesFilterModeChanged
+					if prefs.FilterChangedOnly != next {
+						prefs.FilterChangedOnly = next
+						notifyFilesPrefsChange(o.OnPrefsChange, prefs)
+					}
+				},
+			}).Key("files-filter")
+		}, s.Width(s.Fill), s.MinWidth(0))
 	})
 
 	if prefs.FilterChangedOnly && len(state.Tree.Nodes) == 0 {

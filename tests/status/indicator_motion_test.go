@@ -216,7 +216,7 @@ func TestRunningSymbolFadesTrackAndArcTogether(t *testing.T) {
 			ui.DynamicOn(refSig.Get, func(ref bool) {
 				if ref {
 					spinner.Spinner(spinner.Options{
-						ColorFunc: func() s.Color { return status.StatusRunning.ColorForTokens(*tokens.Get()) },
+						Color: func() s.Color { return status.StatusRunning.ColorForTokens(*tokens.Get()) },
 					}).Style(s.Size(18, 18), s.Opacity(float32(alpha)/255))
 					return
 				}

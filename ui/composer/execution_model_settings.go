@@ -5,10 +5,12 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -114,17 +116,21 @@ func renderExecutionModelSettings(read func() ExecutionOptions) {
 					}
 					return tok.Status.Neutral
 				}
-				tag.Tag(effortName, tag.Options{
-					Tone: tag.TagNeutral, Size: tag.TagMicro, Pill: true,
-					BorderlessFunc: func() bool { return !tokens.Get().Traits.StrokeElevation },
-					ColorFunc:      func() s.Color { return tagMark(tokens.Get(), tone()) },
-				}).Style(s.Padding(1, 7), s.Dynamic(func() s.Attr {
-					t := tone()
-					if tokens.Get().Traits.StrokeElevation {
-						return s.Of(s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Border))
-					}
-					return s.Background(t.Surface)
-				}))
+				mount.Keyed(func() bool { return tokens.Get().Traits.StrokeElevation }, func(stroke bool) {
+					tag.Tag(effortName, tag.Options{
+						Tone:       func() tag.Tone { return tag.TagNeutral },
+						Size:       tag.TagMicro,
+						Pill:       true,
+						Borderless: !stroke,
+						Color:      func() s.Color { return tagMark(tokens.Get(), tone()) },
+					}).Style(s.Padding(1, 7), s.Dynamic(func() s.Attr {
+						t := tone()
+						if tokens.Get().Traits.StrokeElevation {
+							return s.Of(s.Background(t.Surface), s.BorderWidth(1), s.BorderColor(t.Border))
+						}
+						return s.Background(t.Surface)
+					}))
+				})
 			}
 		})
 	})
@@ -207,20 +213,28 @@ func ReasoningLevelRenderer() ExecutionLevelRenderer {
 			renderExecutionEffortUnsupported()
 			return
 		}
-		label := ctx.Label
-		if label == "" {
-			label = i18n.Text("composerEffortLabel", nil)
+		label := prop.Str(ctx.Label)
+		if label == nil {
+			label = i18n.Live(ui.Current(), "composerEffortLabel")
+		}
+		speed := ctx.Speed
+		if speed == slider.ReasoningSpeedStandard && ctx.Fast {
+			speed = slider.ReasoningSpeedFast
+		}
+		build := func() {
+			slider.ReasoningSlider(levelSelection(ctx), ctx.Levels, slider.ReasoningSliderOptions{
+				Label:    label,
+				Speed:    func() slider.ReasoningSpeed { return speed },
+				OnChange: ctx.OnSelect,
+			}).Disabled(ctx.Disabled)
 		}
 		slot := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0))
 		slot.Children(func() {
-			slider.ReasoningSlider(levelSelection(ctx), ctx.Levels, slider.ReasoningSliderOptions{
-				Label:        label,
-				Fast:         ctx.Fast,
-				Speed:        ctx.Speed,
-				Disabled:     ctx.Disabled,
-				ReduceMotion: ctx.ReduceMotion,
-				OnChange:     ctx.OnSelect,
-			})
+			if ctx.ReduceMotion {
+				theme.WithReducedMotion(readers.FlagOf(prop.True), build).Style(s.Width(s.Fill), s.MinWidth(0))
+			} else {
+				build()
+			}
 		})
 	}
 }
@@ -237,12 +251,17 @@ func levelSelection(ctx ExecutionLevelContext) *ui.Signal[string] {
 
 func renderDefaultExecutionLevel(ctx ExecutionLevelContext) {
 	if len(ctx.Levels) > 0 {
-		slider.BasicReasoningSlider(levelSelection(ctx), ctx.Levels, slider.BasicReasoningSliderOptions{
-			Label:        ctx.Label,
-			Disabled:     ctx.Disabled,
-			ReduceMotion: ctx.ReduceMotion,
-			OnChange:     ctx.OnSelect,
-		})
+		build := func() {
+			slider.BasicReasoningSlider(levelSelection(ctx), ctx.Levels, slider.BasicReasoningSliderOptions{
+				Label:    prop.Str(ctx.Label),
+				OnChange: ctx.OnSelect,
+			}).Disabled(ctx.Disabled)
+		}
+		if ctx.ReduceMotion {
+			theme.WithReducedMotion(readers.FlagOf(prop.True), build).Style(s.Width(s.Fill), s.MinWidth(0))
+		} else {
+			build()
+		}
 		return
 	}
 	renderExecutionEffortUnsupported()

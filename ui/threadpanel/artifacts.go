@@ -307,13 +307,13 @@ func renderArtifactsListPane(state *ArtifactsState, ordered []Artifact, now time
 }
 
 func renderVersionBadge(verTag string, reduced bool) {
-	badge.Badge(badge.Options{
-		Text:         verTag,
-		Tone:         badge.BadgeNeutral,
-		Size:         badge.BadgeSmall,
-		Decorative:   true,
-		ReduceMotion: reduced,
-	}).Key("ver-badge").Style(s.NoShrink(true))
+	withPanelReduced(reduced, func() {
+		badge.Text(verTag, badge.Options{
+			Tone:       func() badge.Tone { return badge.BadgeNeutral },
+			Size:       badge.BadgeSmall,
+			Decorative: true,
+		}).Key("ver-badge").Style(s.NoShrink(true))
+	}, s.NoShrink(true))
 }
 
 func listTrailingWidth(hasMultiVersion, hasTimestamps bool, measuredTimeWidth float32) float32 {
@@ -518,9 +518,9 @@ func renderArtifactsPreviewBody(state *ArtifactsState, item Artifact, rev Artifa
 		state.activeCodeKey = codeKey
 		source := truncatePreviewContent(rev.Content)
 		codeblock.CodeBlock(&state.CodeState, source, codeblock.Options{
-			Title:     pathBaseOrTitle(rev.Path, item.Title),
-			Language:  rev.Language,
-			Label:     item.Title,
+			Title:     prop.Str(pathBaseOrTitle(rev.Path, item.Title)),
+			Language:  prop.Str(rev.Language),
+			Label:     prop.Str(item.Title),
 			Copy:      true,
 			Compact:   true,
 			Controls:  true,
@@ -601,16 +601,16 @@ func renderArtifactsProvenance(state *ArtifactsState, item Artifact, rev Artifac
 	descItems := make([]descriptions.DescriptionItem, 0, 4)
 	descItems = append(descItems, descriptions.DescriptionItem{
 		ID:         "source",
-		Label:      sourceHeading,
-		Value:      sourceLabel,
-		Detail:     item.TurnExcerpt,
+		Label:      prop.Str(sourceHeading),
+		Value:      prop.Str(sourceLabel),
+		Detail:     prop.Str(item.TurnExcerpt),
 		SingleLine: true,
 	})
 	if hasRev && !rev.UpdatedAt.IsZero() {
 		updatedAt := rev.UpdatedAt
 		descItems = append(descItems, descriptions.DescriptionItem{
 			ID:         "updated",
-			Label:      updatedLabel,
+			Label:      prop.Str(updatedLabel),
 			SingleLine: true,
 			Content: func() {
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(theme.SpaceInline)).Children(func() {
@@ -629,8 +629,8 @@ func renderArtifactsProvenance(state *ArtifactsState, item Artifact, rev Artifac
 	if hasRev && rev.SizeLabel != "" {
 		descItems = append(descItems, descriptions.DescriptionItem{
 			ID:         "size",
-			Label:      sizeLabel,
-			Value:      rev.SizeLabel,
+			Label:      prop.Str(sizeLabel),
+			Value:      prop.Str(rev.SizeLabel),
 			SingleLine: true,
 		})
 	}
@@ -639,7 +639,7 @@ func renderArtifactsProvenance(state *ArtifactsState, item Artifact, rev Artifac
 		itemID := item.ID
 		descItems = append(descItems, descriptions.DescriptionItem{
 			ID:         "path",
-			Label:      pathLabel,
+			Label:      prop.Str(pathLabel),
 			SingleLine: true,
 			Content: func() {
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
@@ -667,11 +667,10 @@ func renderArtifactsProvenance(state *ArtifactsState, item Artifact, rev Artifac
 			},
 		}, func() {
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight), s.Padding(theme.SpaceMicro, 0)).Children(func() {
-				descriptions.Descriptions(descriptions.Options{
-					Label:      sourceHeading,
+				descriptions.Descriptions(descItems, descriptions.Options{
+					Label:      prop.Str(sourceHeading),
 					Compact:    true,
 					LabelWidth: artifactsProvenanceLabelWidth,
-					Items:      descItems,
 				}).Key("provenance-desc")
 				if item.SourceTurnID != "" {
 					itemID := item.ID

@@ -32,7 +32,7 @@ func TestToolbarInheritedDisabledFace(t *testing.T) {
 						{ID: "pin", Label: "Pin", Checked: checked, Pinned: true},
 						{ID: "sync", Label: "Sync", Checked: checked, Switch: true, Pinned: true},
 						{ID: "send", Label: "Send", Variant: toolbar.VariantPrimary, Pinned: true},
-						{ID: "read", Label: "Read recent updates", Badge: &badge.Options{Dot: true}},
+						{ID: "read", Label: "Read recent updates", Badge: &badge.Item{Dot: true}},
 					}}}, toolbar.Options{
 						Width:        285,
 						MoreLabel:    "More",

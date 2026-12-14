@@ -14,18 +14,24 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/clipboard"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // CodeLineRange emphasizes logical lines, numbered from one, inclusively.
 // Invalid ranges are ignored. Emphasis is display metadata, not source text.
-type CodeLineRange struct{ First, Last int }
+type CodeLineRange struct {
+	// First is the 1-based inclusive starting logical line number.
+	First int
+	// Last is the 1-based inclusive ending logical line number.
+	Last int
+}
 
 // Options configures a read-only code display. Copy is an explicit opt-in
 // original-source action; Actions is a build-scoped host toolbar slot.
@@ -39,56 +45,100 @@ type CodeLineRange struct{ First, Last int }
 // the outer border, scales the header below the host row, and sizes short
 // snapshots to their content while keeping standard button roles intact.
 //
-// Optional *Func fields reactively override their static counterparts when
-// non-nil. When StateFunc returns nil, an independent local State is allocated
-// instead of falling back to the static state parameter.
+// Disable the block using native Element.Disabled on the returned element or an
+// ancestor container, and configure reduced motion via theme.WithReducedMotion
+// or motion.Adopt. Update Style, ColorMode, or Highlights dynamically via State
+// setters without remounting.
 type Options struct {
-	StateFunc func() *State
-
-	Title, Language, Label      string
-	TitleFunc                   func() string
-	LanguageFunc                func() string
-	LabelFunc                   func() string
-	Copy, Collapsible, Controls bool
-	CopyFunc                    func() bool
-	CollapsibleFunc             func() bool
-	ControlsFunc                func() bool
-	HideHeader, Compact         bool
-	HideHeaderFunc              func() bool
-	CompactFunc                 func() bool
-	Embedded                    bool
-	EmbeddedFunc                func() bool
+	// Title sets the header title text.
+	Title prop.Text
+	// Language sets the declared syntax language (unknown names render as plain text).
+	Language prop.Text
+	// Label sets the accessible name for the code viewport.
+	Label prop.Text
+	// Copy shows an explicit original-source copy action in the header.
+	Copy bool
+	// Collapsible enables collapsing and expanding the code body from the header.
+	Collapsible bool
+	// Controls adds native find, soft-wrap, and line-number actions to the header.
+	Controls bool
+	// HideHeader hides the header bar completely.
+	HideHeader bool
+	// Compact selects the dense header and content-sized viewport layout.
+	Compact bool
+	// Embedded softens borders and header scale for placement inside an enclosing card.
+	Embedded bool
 	// FollowOutput follows incoming snapshots while the reader is at the end.
 	// Scrolling back or selecting text pauses following. The header then
 	// offers a jump to the latest output.
-	FollowOutput      bool
-	FollowOutputFunc  func() bool
-	ReduceMotion      bool
-	ReduceMotionFunc  func() bool
-	Disabled          bool
-	DisabledFunc      func() bool
-	Height, MaxHeight float32
-	HeightFunc        func() float32
-	MaxHeightFunc     func() float32
-	Style             CodeStyle
-	StyleFunc         func() CodeStyle
-	ColorMode         CodeColorMode
-	ColorModeFunc     func() CodeColorMode
-	Theme             *editor.Theme
-	ThemeFunc         func() *editor.Theme
-	Highlights        []CodeLineRange
-	HighlightsFunc    func() []CodeLineRange
-	Actions           func()
+	FollowOutput prop.Bool
+	// Height fixes the body viewport height in DIPs when positive.
+	Height float32
+	// MaxHeight caps automatic body viewport height in DIPs (320 by default).
+	MaxHeight float32
+	// Style selects the initial syntax palette (override live via State.SetStyle).
+	Style CodeStyle
+	// ColorMode pins light or dark appearance for this block (override live via State.SetColorMode).
+	ColorMode CodeColorMode
+	// Theme optionally overrides the native code palette and its chrome roles.
+	Theme *editor.Theme
+	// Highlights emphasizes 1-based inclusive line ranges (override live via State.SetHighlights).
+	Highlights []CodeLineRange
+	// Actions builds optional host toolbar items inside the header.
+	Actions func()
 }
 
-func attachClickGuard(b ui.Element, isDisabled func() bool, currentGen func() uint64, action func()) {
-	guard := mount.GuardPress(b, nil, currentGen, isDisabled)
-	bindClick(b, guard, action)
+func installToolPressGuard(b ui.Element, isDisabled func() bool) func() bool {
+	c := ui.Current()
+	var (
+		pressed       bool
+		suppressClick bool
+		suppressSeq   uint64
+	)
+	b.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button == 0 && (isDisabled == nil || !isDisabled()) {
+				pressed = true
+				suppressClick = false
+			} else {
+				pressed = false
+				suppressClick = true
+			}
+		case ui.PointerRelease:
+			if ev.Button != 0 {
+				pressed = false
+				suppressClick = true
+				return
+			}
+			ok := pressed && !suppressClick && (isDisabled == nil || !isDisabled())
+			pressed = false
+			if !ok {
+				suppressClick = true
+				suppressSeq++
+				seq := suppressSeq
+				c.Post(func() {
+					if suppressSeq == seq {
+						suppressClick = false
+					}
+				})
+			}
+		case ui.PointerCancel:
+			pressed = false
+			suppressClick = false
+		}
+	})
+	return func() bool {
+		blocked := suppressClick
+		suppressClick = false
+		return !blocked && b.Valid() && (isDisabled == nil || !isDisabled())
+	}
 }
 
-func bindClick(b ui.Element, guard *mount.PressGuard, action func()) {
+func bindToolClick(b ui.Element, isDisabled func() bool, action func()) {
+	allow := installToolPressGuard(b, isDisabled)
 	b.OnClick(func() {
-		if guard.AllowClick() {
+		if allow() {
 			action()
 		}
 	})
@@ -96,12 +146,10 @@ func bindClick(b ui.Element, guard *mount.PressGuard, action func()) {
 
 func buildCodeBlockCopyTool(
 	c *ui.Context,
-	source func() copySourceKey,
+	sourceRev *ui.Signal[uint64],
 	text func() string,
 	isDisabled func() bool,
-	currentGen func() uint64,
-	reduced ui.Reader[bool],
-	suffix string,
+	readSuffix func() string,
 ) (ui.Element, ui.Reader[clipboard.Status]) {
 	const feedbackDuration = 2 * time.Second
 	status := ui.NewSignal(clipboard.Idle).OwnedWrite()
@@ -112,6 +160,10 @@ func buildCodeBlockCopyTool(
 			key = "codeBlockCopied"
 		case clipboard.Failed:
 			key = "copyFailed"
+		}
+		suffix := ""
+		if readSuffix != nil {
+			suffix = readSuffix()
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil) + suffix
 	})
@@ -159,9 +211,9 @@ func buildCodeBlockCopyTool(
 		}
 	}
 
-	if source != nil {
+	if sourceRev != nil {
 		initialized := false
-		readers.WatchSnapshot(source, func(_, _ copySourceKey) {
+		ui.Watch(sourceRev.Get, func(_, _ uint64) {
 			if initialized {
 				retire()
 			}
@@ -209,11 +261,11 @@ func buildCodeBlockCopyTool(
 		})
 	}
 
-	attachClickGuard(b, isDisabled, currentGen, start)
+	bindToolClick(b, isDisabled, start)
 	b.Busy(func() bool { return status.Get() == clipboard.Pending })
 	pendingHost.Disabled(func() bool { return status.Get() == clipboard.Pending })
-	readers.WatchSnapshot(status.Get, func(next, prev clipboard.Status) {
-		if prev == clipboard.Pending && next != clipboard.Pending && restoreFocusPending {
+	readers.WatchInt(func() int { return int(status.Get()) }, func(next, prev int) {
+		if clipboard.Status(prev) == clipboard.Pending && clipboard.Status(next) != clipboard.Pending && restoreFocusPending {
 			restoreFocusPending = false
 			if !unmounted && !ui.Untrack(c.Root().FocusWithin) && (isDisabled == nil || !isDisabled()) {
 				b.Focus()
@@ -228,6 +280,7 @@ type resolvedBlockAppearance struct {
 	app        *theme.Appearance
 	syntax     *editor.Theme
 	tok        theme.Tokens
+	tokPtr     *theme.Tokens
 	parentTok  *theme.Tokens
 	style      CodeStyle
 	colorMode  CodeColorMode
@@ -237,100 +290,65 @@ type resolvedBlockAppearance struct {
 }
 
 // CodeBlock displays exact source through a retained, native read-only editor.
-// With a nil state and no StateFunc, CodeBlock keeps local state until unmount.
+// With a nil state, CodeBlock keeps local state until unmount.
 // Height is the body viewport; when zero it estimates short logical content up
 // to MaxHeight (320 by default). Wrapped extra rows scroll within that viewport.
 func CodeBlock[S ui.StringValue](state *State, source S, o Options) ui.Element {
-	return mountCodeBlock(state, readers.StringGetter(source), o)
+	var reactive bool
+	switch v := any(source).(type) {
+	case *ui.Signal[string]:
+		reactive = v != nil
+	case func() string:
+		reactive = v != nil
+	}
+	return mountCodeBlock(state, readers.StringGetter(source), reactive, o)
 }
 
-func mountCodeBlock(state *State, readSource func() string, o Options) ui.Element {
+func mountCodeBlock(state *State, readSource func() string, sourceReactive bool, o Options) ui.Element {
 	c := ui.Current()
+	st := state
+	if st == nil {
+		st = &State{}
+	}
 
-	readTitle := readers.Live(o.Title, o.TitleFunc)
-	readLanguage := readers.Live(o.Language, o.LanguageFunc)
-	readLabel := readers.Live(o.Label, o.LabelFunc)
-	readCopy := readers.Live(o.Copy, o.CopyFunc)
-	readCollapsible := readers.Live(o.Collapsible, o.CollapsibleFunc)
-	readControls := readers.Live(o.Controls, o.ControlsFunc)
-	readHideHeader := readers.Live(o.HideHeader, o.HideHeaderFunc)
-	readCompact := readers.Live(o.Compact, o.CompactFunc)
-	readEmbedded := readers.Live(o.Embedded, o.EmbeddedFunc)
-	readFollowOutput := readers.Live(o.FollowOutput, o.FollowOutputFunc)
-	readOwnDis := readers.Live(o.Disabled, o.DisabledFunc)
-	readHeight := readers.Live(o.Height, o.HeightFunc)
-	readMaxHeight := readers.Live(o.MaxHeight, o.MaxHeightFunc)
-	readStyle := readers.Live(o.Style, o.StyleFunc)
-	readColorMode := readers.Live(o.ColorMode, o.ColorModeFunc)
-	readTheme := readers.Live(o.Theme, o.ThemeFunc)
-	readHighlights := readers.Live(o.Highlights, o.HighlightsFunc)
-
-	// Keep outer root free of internal Disabled(...) so caller-chained .Disabled(true)
-	// is never overwritten; internal o.Disabled/o.DisabledFunc lives on inner.
-	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0))
+	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Overflow(s.Clip))
 	hoverHub := overlay.NewHoverHub()
-	root.OnHover(hoverHub.Dispatch)
-	probe := paintutil.ObserveHost(root)
-	parentTokens := probe.Tokens().WithPreferences(c)
+	root.OnHover(func(on bool) { hoverHub.Dispatch(on) })
 
-	isDisabledNow := func() bool {
-		return ui.Untrack(readOwnDis) || probe.IsDisabledSync()
+	parentTokens := paintutil.ObserveTheme(root)
+	if scoped, ok := parentTokens.(paintutil.ScopedTokens); ok {
+		parentTokens = scoped.WithPreferences(c)
 	}
+
+	watch, _ := paintutil.PassiveCanvas(root, paintutil.WatchDisabledStyle)
+	watchSize := watch.Size()
 	effectiveDisabled := ui.NewMemo(func() bool {
-		return readOwnDis() || probe.Get()
+		return watchSize.Get().Width > 0
 	})
-	reducedMotion := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
-
-	mountForState := func(st *State, ownerGen uint64) {
-		mountBlockBody(blockBodyDeps{
-			c:        c,
-			root:     root,
-			hoverHub: hoverHub,
-			st:       st,
-			ownerGen: ownerGen,
-
-			parentTokens:      parentTokens,
-			effectiveDisabled: effectiveDisabled,
-			reducedMotion:     reducedMotion,
-			isDisabledNow:     isDisabledNow,
-			readSource:        readSource,
-			readTitle:         readTitle,
-			readLanguage:      readLanguage,
-			readLabel:         readLabel,
-			readCopy:          readCopy,
-			readCollapsible:   readCollapsible,
-			readControls:      readControls,
-			readHideHeader:    readHideHeader,
-			readCompact:       readCompact,
-			readEmbedded:      readEmbedded,
-			readFollowOutput:  readFollowOutput,
-			readOwnDis:        readOwnDis,
-			readHeight:        readHeight,
-			readMaxHeight:     readMaxHeight,
-			readStyle:         readStyle,
-			readColorMode:     readColorMode,
-			readTheme:         readTheme,
-			readHighlights:    readHighlights,
-			actions:           o.Actions,
-		})
-	}
-
-	if o.StateFunc != nil {
-		mount.StateChildren(root, o.StateFunc, func(st *State, gen uint64) {
-			if st == nil {
-				st = &State{}
-			}
-			mountForState(st, gen)
-		})
-	} else {
-		st := state
-		if st == nil {
-			st = &State{}
+	isDisabledNow := func() bool {
+		if !root.Valid() {
+			return true
 		}
-		root.Children(func() {
-			mountForState(st, 1)
-		})
+		if _, _, laidOut := root.WindowToLocal(0, 0); laidOut {
+			return paintutil.DisabledNow(root, watch)
+		}
+		return false
 	}
+	reducedMotion := motion.Reduced(false)
+
+	mountBlockBody(blockBodyDeps{
+		c:                 c,
+		root:              root,
+		hoverHub:          hoverHub,
+		st:                st,
+		opts:              o,
+		parentTokens:      parentTokens,
+		effectiveDisabled: effectiveDisabled,
+		reducedMotion:     reducedMotion,
+		isDisabledNow:     isDisabledNow,
+		readSource:        readSource,
+		sourceReactive:    sourceReactive,
+	})
 
 	return root
 }
@@ -340,37 +358,14 @@ type blockBodyDeps struct {
 	root     ui.Element
 	hoverHub *overlay.HoverHub
 	st       *State
-	ownerGen uint64
+	opts     Options
 
 	parentTokens      ui.Reader[*theme.Tokens]
 	effectiveDisabled *ui.Memo[bool]
 	reducedMotion     ui.Reader[bool]
 	isDisabledNow     func() bool
-
-	readSource       func() string
-	readTitle        func() string
-	readLanguage     func() string
-	readLabel        func() string
-	readCopy         func() bool
-	readCollapsible  func() bool
-	readControls     func() bool
-	readHideHeader   func() bool
-	readCompact      func() bool
-	readEmbedded     func() bool
-	readFollowOutput func() bool
-	readOwnDis       func() bool
-	readHeight       func() float32
-	readMaxHeight    func() float32
-	readStyle        func() CodeStyle
-	readColorMode    func() CodeColorMode
-	readTheme        func() *editor.Theme
-	readHighlights   func() []CodeLineRange
-	actions          func()
-}
-
-type blockSourceSnap struct {
-	source    string
-	followOpt bool
+	readSource        func() string
+	sourceReactive    bool
 }
 
 type blockEditorSyncSnap struct {
@@ -401,25 +396,17 @@ type blockHighlightSyncSnap struct {
 	locateRev   uint64
 }
 
-type blockHeaderMeta struct {
-	hideHeader  bool
-	compact     bool
-	embedded    bool
-	collapsible bool
-	controls    bool
-	copyOn      bool
-}
-
 func mountBlockBody(d blockBodyDeps) {
 	c := d.c
 	st := d.st
+	o := d.opts
 	alive := true
 
 	// Seed initial source and view configuration synchronously before creating
 	// sourceSig or mounting editor.View so first-frame layout, selection, and
 	// RenderFindBar are ready with zero owned signal writes.
 	initSource := ui.Untrack(d.readSource)
-	initFollowOpt := ui.Untrack(d.readFollowOutput)
+	initFollowOpt := readers.PeekBool(o.FollowOutput)
 	initChanged := !st.ready || initSource != st.source
 	initFollow := initFollowOpt && initChanged && st.atEnd() && !st.hasSelection()
 	initPrefix := ""
@@ -437,6 +424,9 @@ func mountBlockBody(d blockBodyDeps) {
 	wrapSig := st.wrapSignal()
 	lineNumbersSig := st.lineNumbersSignal()
 	collapsedSig := st.collapsedSignal()
+	styleSig := st.styleSignal()
+	colorModeSig := st.colorModeSignal()
+	highlightsSig := st.highlightsSignal()
 	sourceSig := st.sourceSignal()
 	locateSig := st.locateSignal()
 	wrappedBottomSig := ui.NewSignal[float64](0)
@@ -461,9 +451,11 @@ func mountBlockBody(d blockBodyDeps) {
 
 	appMemo := ui.NewMemoFunc(func() *resolvedBlockAppearance {
 		parentTok := d.parentTokens.Get()
-		style := d.readStyle()
-		mode := d.readColorMode()
-		custom := d.readTheme()
+		_ = styleSig.Get()
+		_ = colorModeSig.Get()
+		style := st.styleOr(o.Style)
+		mode := st.colorModeOr(o.ColorMode)
+		custom := o.Theme
 		app, syntax := st.appearance.ResolveFor(parentTok, style, mode, custom)
 		localTok := app.Tokens()
 		effStyle := resolveStyleForScheme(style, localTok.SyntaxScheme)
@@ -475,7 +467,7 @@ func mountBlockBody(d blockBodyDeps) {
 		if app.Theme != nil {
 			nativeSnap = *app.Theme
 		}
-		return &resolvedBlockAppearance{
+		res := &resolvedBlockAppearance{
 			app:        &appCopy,
 			syntax:     syntax,
 			tok:        localTok,
@@ -486,11 +478,32 @@ func mountBlockBody(d blockBodyDeps) {
 			hasCustom:  custom != nil,
 			nativeSnap: nativeSnap,
 		}
+		res.tokPtr = &res.tok
+		return res
+	}, nil)
+	localTokens := ui.NewMemoFunc(func() *theme.Tokens {
+		return appMemo.Get().tokPtr
 	}, nil)
 
+	// Style the outer root frame directly without a double inner wrapper shell.
+	if o.Embedded {
+		d.root.Style(
+			s.Background(func() s.Color { return appMemo.Get().app.Theme.Background }),
+			s.BorderWidth(theme.BorderWidthBase),
+			paintutil.BorderHairline(localTokens),
+			paintutil.PanelRadius(localTokens),
+		)
+	} else {
+		d.root.Style(
+			s.Background(func() s.Color { return appMemo.Get().app.Theme.Background }),
+			paintutil.CodeFrame(localTokens, false, o.Compact),
+		)
+	}
+
 	// Keep State's hostWidth synced with root's observed width for OverlayFindBar.
-	readers.WatchSnapshot(d.root.Size().Get, func(size, _ ui.Size) {
-		if w := size.Width; alive && w > 0 && math.Abs(float64(w-st.hostWidth)) > 0.5 {
+	rootSize := d.root.Size()
+	ui.Watch(func() float32 { return rootSize.Get().Width }, func(w, _ float32) {
+		if alive && w > 0 && math.Abs(float64(w-st.hostWidth)) > 0.5 {
 			st.setHostWidth(w)
 		}
 	})
@@ -502,13 +515,13 @@ func mountBlockBody(d blockBodyDeps) {
 		return d.hoverHub.Hovered().Get()
 	})
 	collapsedMemo := ui.NewMemo(func() bool {
-		return d.readCollapsible() && collapsedSig.Get()
+		return o.Collapsible && collapsedSig.Get()
 	})
 	quietToolbarMemo := ui.NewMemo(func() bool {
-		return d.readEmbedded() && !hoveredMemo.Get() && !focusedMemo.Get()
+		return o.Embedded && !hoveredMemo.Get() && !focusedMemo.Get()
 	})
 	showLatestMemo := ui.NewMemo(func() bool {
-		return d.readFollowOutput() && !atEndSig.Get()
+		return prop.ReadBool(o.FollowOutput) && !atEndSig.Get()
 	})
 
 	// Apply initial editor options before mounting editor.View so first layout
@@ -534,9 +547,15 @@ func mountBlockBody(d blockBodyDeps) {
 		st.view.Label = codeblockcore.AccessibleLabel(snap.label, snap.title, labelFallback)
 		st.view.Placeholder = i18n.TextFor(snap.locale, "codeBlockEmpty", nil)
 		st.view.Theme = resolveEffectiveSyntax(st, snap.app, snap.language, snap.focused)
-		st.setResolvedTheme(snap.app.app.Theme)
 		if refresh {
+			st.setResolvedTheme(snap.app.app.Theme)
 			st.view.Refresh()
+		} else if st.themeSig != nil && st.themeSig.Peek() != snap.app.app.Theme {
+			c.Post(func() {
+				if alive {
+					st.setResolvedTheme(st.appearance.local.Theme)
+				}
+			})
 		}
 	}
 
@@ -544,9 +563,9 @@ func mountBlockBody(d blockBodyDeps) {
 	readers.Untrack(func() {
 		initEditorSnap = blockEditorSyncSnap{
 			app:         appMemo.Peek(),
-			language:    d.readLanguage(),
-			label:       d.readLabel(),
-			title:       d.readTitle(),
+			language:    prop.ReadText(o.Language),
+			label:       prop.ReadText(o.Label),
+			title:       prop.ReadText(o.Title),
 			locale:      i18n.ResolveLocaleIn(c),
 			wrap:        wrapSig.Peek(),
 			lineNumbers: lineNumbersSig.Peek(),
@@ -557,13 +576,13 @@ func mountBlockBody(d blockBodyDeps) {
 	applyEditorOptions(initEditorSnap, false)
 
 	var (
-		viewEl       ui.Element
-		panels       *codechrome.PanelParts
-		curFindBtn   ui.Element
-		curFindGuard *mount.PressGuard
-		paintState   highlightPaintState
-		seenInView   bool
-		inViewSig    = ui.NewSignal(true)
+		viewEl         ui.Element
+		panels         *codechrome.PanelParts
+		curFindBtn     ui.Element
+		allowFindClick func() bool
+		paintState     highlightPaintState
+		seenInView     bool
+		inViewSig      = ui.NewSignal(true)
 	)
 	toggleFind := func() {
 		if !alive || st.collapsed || d.isDisabledNow() {
@@ -582,13 +601,17 @@ func mountBlockBody(d blockBodyDeps) {
 		if !alive || panels == nil {
 			return
 		}
-		if ui.Untrack(d.readControls) && !ui.Untrack(d.readHideHeader) && curFindBtn.Valid() {
+		if o.Controls && !o.HideHeader && curFindBtn.Valid() {
 			panels.Bind(&st.view, curFindBtn, ui.Element{}, ui.Element{})
 			// Re-install our guarded OnClick after panels.Bind so Find goes
 			// through the same primary-press capture and zero-frame ancestor
 			// disabled guard as the rest of the toolbar.
-			if curFindGuard != nil {
-				bindClick(curFindBtn, curFindGuard, toggleFind)
+			if allowFindClick != nil {
+				curFindBtn.OnClick(func() {
+					if allowFindClick() {
+						toggleFind()
+					}
+				})
 			}
 			return
 		}
@@ -597,73 +620,23 @@ func mountBlockBody(d blockBodyDeps) {
 
 	var syncHighlights func(snap *blockHighlightSyncSnap, refresh bool)
 
-	scoped := theme.WithAppearance(func() *theme.Appearance { return appMemo.Get().app }, func() {
-		inner := ui.Column().
-			Disabled(d.readOwnDis).
-			Style(
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.Overflow(s.Clip),
-				s.Dynamic(func() s.Attr {
-					app := appMemo.Get()
-					tok := app.tok
-					compact := d.readCompact()
-					embedded := d.readEmbedded()
-					border := tok.Border.Base
-					radius := tok.Radius.Card
-					if compact {
-						border = tok.Border.Subtle
-					}
-					if embedded {
-						radius = tok.Radius.Panel
-						border = tok.Border.Hairline
-					}
-					return s.Of(
-						s.Background(app.app.Theme.Background),
-						s.BorderWidth(theme.BorderWidthBase),
-						s.BorderColor(border),
-						s.Radius(radius),
-					)
-				}),
-			)
-		inner.Children(func() {
-			mount.Keyed(func() blockHeaderMeta {
-				return blockHeaderMeta{
-					hideHeader:  d.readHideHeader(),
-					compact:     d.readCompact(),
-					embedded:    d.readEmbedded(),
-					collapsible: d.readCollapsible(),
-					controls:    d.readControls(),
-					copyOn:      d.readCopy(),
-				}
-			}, func(hm blockHeaderMeta) {
-				if hm.hideHeader {
-					curFindBtn = ui.Element{}
-					curFindGuard = nil
-					if panels != nil {
-						c.Post(bindPanelsToFind)
-					}
-					return
-				}
-				findEl, findGuard := buildCodeBlockHeader(headerDeps{
+	d.root.Children(func() {
+		scoped := theme.WithAppearance(func() *theme.Appearance { return appMemo.Get().app }, func() {
+			if !o.HideHeader {
+				curFindBtn, allowFindClick = buildCodeBlockHeader(headerDeps{
 					c:              c,
 					st:             st,
+					opts:           o,
 					wrapSig:        wrapSig,
 					lineNumbersSig: lineNumbersSig,
 					collapsedSig:   collapsedSig,
 					sourceSig:      sourceSig,
-					ownerGen:       d.ownerGen,
-					meta:           hm,
-					appMemo:        appMemo,
+					localTokens:    localTokens,
 					collapsed:      collapsedMemo,
 					quietToolbar:   quietToolbarMemo,
 					showLatest:     showLatestMemo,
-					reduced:        d.reducedMotion,
 					effectiveDis:   d.effectiveDisabled,
 					isDisNow:       d.isDisabledNow,
-					readTitle:      d.readTitle,
-					readLanguage:   d.readLanguage,
-					actions:        d.actions,
 					onJumpLatest: func() {
 						end := st.view.Buffer.Len()
 						st.view.Select(end, end)
@@ -671,12 +644,7 @@ func mountBlockBody(d blockBodyDeps) {
 						atEndSig.Set(true)
 					},
 				})
-				curFindBtn = findEl
-				curFindGuard = findGuard
-				if panels != nil {
-					c.Post(bindPanelsToFind)
-				}
-			})
+			}
 
 			body := ui.Column().
 				Style(s.Width(s.Fill), s.MinWidth(0)).
@@ -698,20 +666,17 @@ func mountBlockBody(d blockBodyDeps) {
 					}
 				})
 
+				compactOrEmbedded := o.Compact || o.Embedded
 				heightMemo := ui.NewMemo(func() float32 {
 					_ = sourceSig.Get()
-					hOpt := d.readHeight()
-					maxHOpt := d.readMaxHeight()
-					compactOrEmbedded := d.readCompact() || d.readEmbedded()
 					wrap := wrapSig.Get()
-					app := appMemo.Get()
-					fontSize := app.tok.Typography.Label
+					fontSize := localTokens.Get().Typography.Label
 					wb := float64(0)
-					if codeblockcore.NeedsWrappedHeight(hOpt, compactOrEmbedded, wrap) {
+					if codeblockcore.NeedsWrappedHeight(o.Height, compactOrEmbedded, wrap) {
 						wb = wrappedBottomSig.Get()
 					}
 					height, limit, autoHeight := codeblockcore.ViewportHeight(
-						hOpt, maxHOpt, fontSize, st.view.LineHeight,
+						o.Height, o.MaxHeight, fontSize, st.view.LineHeight,
 						st.lines, compactOrEmbedded, wb,
 					)
 					if compactOrEmbedded && autoHeight && panels.FindOpen().Get() {
@@ -722,21 +687,18 @@ func mountBlockBody(d blockBodyDeps) {
 				viewEl.Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
-					s.Dynamic(func() s.Attr {
-						return s.Height(heightMemo.Get())
-					}),
+					s.Height(heightMemo.Get),
 				)
 
 				var wrapCache wrapMetricsCache
 				needsWB := func() bool {
-					return codeblockcore.NeedsWrappedHeight(ui.Untrack(d.readHeight), ui.Untrack(d.readCompact) || ui.Untrack(d.readEmbedded), st.wrap)
+					return codeblockcore.NeedsWrappedHeight(o.Height, compactOrEmbedded, st.wrap)
 				}
 				attachGutterHighlightOverlay(c, viewEl, st, panels, &paintState, &wrapCache, needsWB, wrappedBottomSig, atEndSig, &alive)
 			})
 		})
+		scoped.Key("cb-state-"+strconv.FormatUint(st.stateID(), 16)).Style(s.Width(s.Fill), s.MinWidth(0))
 	})
-	scoped.Key("cb-owner-"+strconv.FormatUint(d.ownerGen, 16)).
-		Style(s.Width(s.Fill), s.MinWidth(0))
 
 	// Bind initial header Find toggle to codechrome PanelParts.
 	bindPanelsToFind()
@@ -754,77 +716,71 @@ func mountBlockBody(d blockBodyDeps) {
 	}
 	if initFollow {
 		st.pendingFollowEnd = true
-		if st.wrap {
-			st.view.ScrollTo(max(0, st.lines-1))
-		} else {
-			st.view.ScrollTo(max(0, st.lines-1))
-		}
+		st.view.ScrollTo(max(0, st.lines-1))
 	}
 
-	// Reactive source & FollowOutput watch. Tracks caller-provided source and
-	// follow options only so direct st.SetSource calls are not reverted by a
-	// static source string.
-	sourceWatchInit := false
-	source := ui.NewMemoFunc(func() *blockSourceSnap {
-		return &blockSourceSnap{
-			source:    d.readSource(),
-			followOpt: d.readFollowOutput(),
-		}
-	}, func(a, b *blockSourceSnap) bool { return *a == *b })
-	readers.WatchSnapshot(source.Get, func(snap, _ *blockSourceSnap) {
-		if !alive {
-			return
-		}
-		if !sourceWatchInit {
-			sourceWatchInit = true
-			return
-		}
-		changed := !st.ready || snap.source != st.source
-		follow := snap.followOpt && changed && (st.pendingFollowEnd || st.atEnd()) && !st.hasSelection()
-		prefix := ""
-		if snap.followOpt && changed {
-			prefix = codeblockcore.RestoredPrefix(st.source, snap.source)
-		}
-		if changed {
-			st.setSource(snap.source, len(prefix), true)
-			st.view.Refresh()
-		}
-		if st.pendingScrollLine > 0 {
-			st.restoreReadingScroll = false
-		} else if st.restoreReadingScroll {
-			if prefix != "" {
-				line := st.view.Buffer.Snapshot().LineOf(st.viewOffset(len(prefix)))
-				st.readingScroll += st.view.LineTop(line)
+	// Reactive source & FollowOutput watch. Installed only for dynamic source
+	// inputs so static string sources allocate zero effects and direct
+	// st.SetSource calls are never reverted.
+	if d.sourceReactive {
+		srcMemo := ui.NewMemo(d.readSource)
+		sourceWatchInit := false
+		ui.Watch(srcMemo.Get, func(nextSrc, _ string) {
+			if !alive {
+				return
 			}
-			st.view.SetScrollY(st.readingScroll)
-			st.restoreReadingScroll = false
-		}
-		if follow {
-			if viewH := st.view.ViewportHeight(); viewH > 0 {
-				st.pendingFollowEnd = false
-				if target := codeblockcore.EndScrollY(st.view.LineTop(st.lines), viewH); target >= 0 {
-					st.view.SetScrollY(target)
-					st.readingScroll = st.view.ScrollY()
+			if !sourceWatchInit {
+				sourceWatchInit = true
+				return
+			}
+			followOpt := ui.Untrack(func() bool { return prop.ReadBool(o.FollowOutput) })
+			changed := !st.ready || nextSrc != st.source
+			follow := followOpt && changed && (st.pendingFollowEnd || st.atEnd()) && !st.hasSelection()
+			prefix := ""
+			if followOpt && changed {
+				prefix = codeblockcore.RestoredPrefix(st.source, nextSrc)
+			}
+			if changed {
+				st.setSource(nextSrc, len(prefix), true)
+				st.view.Refresh()
+			}
+			if st.pendingScrollLine > 0 {
+				st.restoreReadingScroll = false
+			} else if st.restoreReadingScroll {
+				if prefix != "" {
+					line := st.view.Buffer.Snapshot().LineOf(st.viewOffset(len(prefix)))
+					st.readingScroll += st.view.LineTop(line)
 				}
-			} else {
-				st.pendingFollowEnd = true
-				st.view.ScrollTo(max(0, st.lines-1))
+				st.view.SetScrollY(st.readingScroll)
+				st.restoreReadingScroll = false
 			}
-			atEndSig.Set(true)
-		} else {
-			st.pendingFollowEnd = false
-			atEndSig.Set(st.atEnd())
-		}
-	})
+			if follow {
+				if viewH := st.view.ViewportHeight(); viewH > 0 {
+					st.pendingFollowEnd = false
+					if target := codeblockcore.EndScrollY(st.view.LineTop(st.lines), viewH); target >= 0 {
+						st.view.SetScrollY(target)
+						st.readingScroll = st.view.ScrollY()
+					}
+				} else {
+					st.pendingFollowEnd = true
+					st.view.ScrollTo(max(0, st.lines-1))
+				}
+				atEndSig.Set(true)
+			} else {
+				st.pendingFollowEnd = false
+				atEndSig.Set(st.atEnd())
+			}
+		})
+	}
 
 	// Reactive editor options watch (theme, font, wrap, line numbers, language, label, focus).
 	editorWatchInit := false
 	readers.WatchFunc(func() blockEditorSyncSnap {
 		return blockEditorSyncSnap{
 			app:         appMemo.Get(),
-			language:    d.readLanguage(),
-			label:       d.readLabel(),
-			title:       d.readTitle(),
+			language:    prop.ReadText(o.Language),
+			label:       prop.ReadText(o.Label),
+			title:       prop.ReadText(o.Title),
 			locale:      i18n.ResolveLocaleIn(c),
 			wrap:        wrapSig.Get(),
 			lineNumbers: lineNumbersSig.Get(),
@@ -837,7 +793,6 @@ func mountBlockBody(d blockBodyDeps) {
 		}
 		if !editorWatchInit {
 			editorWatchInit = true
-			applyEditorOptions(snap, false)
 			return
 		}
 		applyEditorOptions(snap, true)
@@ -845,9 +800,10 @@ func mountBlockBody(d blockBodyDeps) {
 
 	// Reactive highlights and locate-pulse driver.
 	highlightSnapMemo := ui.NewMemoFunc(func() *blockHighlightSyncSnap {
+		_ = highlightsSig.Get()
 		return &blockHighlightSyncSnap{
 			app:         appMemo.Get(),
-			highlights:  slices.Clone(d.readHighlights()),
+			highlights:  slices.Clone(st.highlightsOr(o.Highlights)),
 			lineNumbers: lineNumbersSig.Get(),
 			collapsed:   collapsedMemo.Get(),
 			reduced:     d.reducedMotion.Get(),
@@ -856,7 +812,7 @@ func mountBlockBody(d blockBodyDeps) {
 			winActive:   winActive.Get(),
 			inView:      inViewSig.Get(),
 			focused:     focusedMemo.Get(),
-			language:    d.readLanguage(),
+			language:    prop.ReadText(o.Language),
 			sourceRev:   sourceSig.Get(),
 			locateRev:   locateSig.Get(),
 		}
@@ -904,10 +860,10 @@ func mountBlockBody(d blockBodyDeps) {
 			lineNumbers:   snap.lineNumbers,
 		}
 		if res.changed {
-			if refresh {
+			if refresh && (!paused || res.staticChanged) {
 				st.view.Refresh()
 			}
-			if !hidden && viewEl.Valid() {
+			if !hidden && (!paused || res.staticChanged) && viewEl.Valid() {
 				viewEl.Repaint()
 			}
 		} else if refresh && !hidden && !paused && viewEl.Valid() && (res.pulseLine >= 0 || maskTrailing) {
@@ -932,9 +888,11 @@ func mountBlockBody(d blockBodyDeps) {
 					return false
 				}
 				curSnap := highlightSnapMemo.Peek()
-				if curSnap.collapsed || curSnap.winHidden || !curSnap.inView || !curSnap.winActive || curSnap.disabled || !st.pulse.Active() {
+				if curSnap.collapsed || curSnap.winHidden || !curSnap.inView || !curSnap.winActive || curSnap.disabled || d.isDisabledNow() || !st.pulse.Active() {
 					pulseLoop = nil
-					syncHighlights(curSnap, true)
+					if !d.isDisabledNow() {
+						syncHighlights(curSnap, true)
+					}
 					return false
 				}
 				eff := resolveEffectiveSyntax(st, curSnap.app, curSnap.language, curSnap.focused)
@@ -972,14 +930,14 @@ func mountBlockBody(d blockBodyDeps) {
 	}
 
 	highlightWatchInit := false
-	readers.WatchSnapshot(highlightSnapMemo.Get, func(snap, _ *blockHighlightSyncSnap) {
+	readers.WatchFunc(highlightSnapMemo.Get, func(snap, _ *blockHighlightSyncSnap) {
 		if !alive {
 			return
 		}
 		refresh := highlightWatchInit
 		highlightWatchInit = true
 		syncHighlights(snap, refresh)
-	})
+	}, nil)
 }
 
 func resolveEffectiveSyntax(st *State, app *resolvedBlockAppearance, language string, focused bool) *editor.Theme {
@@ -1029,72 +987,62 @@ func resolveEffectiveSyntax(st *State, app *resolvedBlockAppearance, language st
 type headerDeps struct {
 	c              *ui.Context
 	st             *State
+	opts           Options
 	wrapSig        *ui.Signal[bool]
 	lineNumbersSig *ui.Signal[bool]
 	collapsedSig   *ui.Signal[bool]
 	sourceSig      *ui.Signal[uint64]
-	ownerGen       uint64
-	meta           blockHeaderMeta
-	appMemo        *ui.Memo[*resolvedBlockAppearance]
+	localTokens    ui.Reader[*theme.Tokens]
 	collapsed      *ui.Memo[bool]
 	quietToolbar   *ui.Memo[bool]
 	showLatest     *ui.Memo[bool]
-	reduced        ui.Reader[bool]
 	effectiveDis   *ui.Memo[bool]
 	isDisNow       func() bool
-	readTitle      func() string
-	readLanguage   func() string
-	actions        func()
 	onJumpLatest   func()
 }
 
-type copySourceKey struct {
-	st  *State
-	rev uint64
-}
-
-func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *mount.PressGuard) {
+func buildCodeBlockHeader(hd headerDeps) (find ui.Element, allowFind func() bool) {
 	c := hd.c
 	st := hd.st
-	hm := hd.meta
-	genFn := func() uint64 { return hd.ownerGen }
+	o := hd.opts
+	readTitle := func() string { return prop.ReadText(o.Title) }
+	readLanguage := func() string { return prop.ReadText(o.Language) }
+
+	minH := float32(36)
+	padV, padH, gap := float32(4), float32(8), float32(6)
+	if o.Compact {
+		minH, padV, padH, gap = 26, 1, 5, 4
+	} else if o.Embedded {
+		minH, padV, padH, gap = 28, 2, 8, 6
+	}
 
 	row := ui.Row().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
 		s.Align(s.Center),
-		s.Dynamic(func() s.Attr {
-			tok := hd.appMemo.Get().tok
-			minH := float32(36)
-			padV, padH, gap := float32(4), float32(8), float32(6)
-			if hm.compact {
-				minH, padV, padH, gap = 26, 1, 5, 4
-			} else if hm.embedded {
-				minH, padV, padH, gap = 28, 2, 8, 6
-			}
-			var borderAttr s.Attr
-			if hm.embedded && !hd.collapsed.Get() {
-				borderAttr = s.Of(
-					s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
-					s.BorderColor(tok.Border.Hairline),
-				)
+		s.MinHeight(minH),
+		s.Padding(padV, padH),
+		s.Gap(gap),
+	)
+	if o.Embedded {
+		row.Style(s.Dynamic(func() s.Attr {
+			if hd.collapsed.Get() {
+				return s.Attr{}
 			}
 			return s.Of(
-				s.MinHeight(minH),
-				s.Padding(padV, padH),
-				s.Gap(gap),
-				borderAttr,
+				s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
+				s.BorderColor(hd.localTokens.Get().Border.Hairline),
 			)
-		}),
-	)
+		}))
+	}
 
 	row.Children(func() {
-		if hm.compact {
-			buildCompactBlockTitle(hd)
-		} else if hm.embedded {
-			hasTitle := ui.NewMemo(func() bool { return hd.readTitle() != "" })
+		if o.Compact {
+			buildCompactBlockTitle(hd, readTitle)
+		} else if o.Embedded {
+			hasTitle := ui.NewMemo(func() bool { return readTitle() != "" })
 			ui.Show(hasTitle, func() {
-				ui.Text(hd.readTitle).
+				ui.Text(readTitle).
 					Style(
 						s.MinWidth(0),
 						s.Grow(1),
@@ -1102,12 +1050,10 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *mount.Pres
 						s.Ellipsis("…"),
 						s.Overflow(s.Clip),
 						s.FontWeight(500),
-						s.Dynamic(func() s.Attr {
-							tok := hd.appMemo.Get().tok
-							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-						}),
+						paintutil.CaptionSize(hd.localTokens),
+						paintutil.MutedText(hd.localTokens),
 					).
-					Tooltip(hd.readTitle)
+					Tooltip(readTitle)
 			}, func() {
 				ui.Spacer()
 			})
@@ -1117,14 +1063,12 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *mount.Pres
 					s.Width(14),
 					s.Height(14),
 					s.Shrink(0),
-					s.Dynamic(func() s.Attr {
-						return s.TextColor(hd.appMemo.Get().tok.Text.Muted)
-					}),
+					paintutil.MutedText(hd.localTokens),
 				).
 				AccessHidden(true)
-			hasTitle := ui.NewMemo(func() bool { return hd.readTitle() != "" })
+			hasTitle := ui.NewMemo(func() bool { return readTitle() != "" })
 			ui.Show(hasTitle, func() {
-				ui.Text(hd.readTitle).
+				ui.Text(readTitle).
 					Style(
 						s.MinWidth(0),
 						s.Grow(1),
@@ -1132,12 +1076,9 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *mount.Pres
 						s.Ellipsis("…"),
 						s.Overflow(s.Clip),
 						s.FontWeight(500),
-						s.Dynamic(func() s.Attr {
-							tok := hd.appMemo.Get().tok
-							return s.FontSize(tok.Typography.Body)
-						}),
+						paintutil.BodySize(hd.localTokens),
 					).
-					Tooltip(hd.readTitle)
+					Tooltip(readTitle)
 			}, func() {
 				ui.Spacer()
 			})
@@ -1145,16 +1086,16 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *mount.Pres
 
 		showLangMemo := ui.NewMemo(func() bool {
 			_ = hd.sourceSig.Get()
-			_ = hd.readLanguage()
-			if !hm.compact {
+			_ = readLanguage()
+			if !o.Compact {
 				return true
 			}
-			return hm.controls && st.view.Buffer != nil && st.view.Buffer.Language() != nil
+			return o.Controls && st.view.Buffer != nil && st.view.Buffer.Language() != nil
 		})
 		ui.Show(showLangMemo, func() {
 			langLabel := func() string {
 				_ = hd.sourceSig.Get()
-				optLang := hd.readLanguage()
+				optLang := readLanguage()
 				var detected string
 				if st.view.Buffer != nil {
 					if l := st.view.Buffer.Language(); l != nil {
@@ -1167,6 +1108,10 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *mount.Pres
 				}
 				return codeblockcore.LanguageLabel(optLang, detected, plainFallback)
 			}
+			langSize := paintutil.CaptionSize(hd.localTokens)
+			if o.Embedded {
+				langSize = paintutil.MicroSize(hd.localTokens)
+			}
 			ui.Text(langLabel).
 				Style(
 					s.MaxWidth(90),
@@ -1174,14 +1119,8 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *mount.Pres
 					s.SingleLine(true),
 					s.Ellipsis("…"),
 					s.Overflow(s.Clip),
-					s.Dynamic(func() s.Attr {
-						tok := hd.appMemo.Get().tok
-						sz := tok.Typography.Caption
-						if hm.embedded {
-							sz = tok.Typography.Micro
-						}
-						return s.Of(s.FontSize(sz), s.TextColor(tok.Text.Muted))
-					}),
+					langSize,
+					paintutil.MutedText(hd.localTokens),
 				).
 				Tooltip(langLabel)
 		})
@@ -1194,7 +1133,7 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *mount.Pres
 						return s.Attr{}
 					}
 					if hd.quietToolbar.Get() && !hd.effectiveDis.Get() {
-						return s.TextColor(hd.appMemo.Get().tok.Text.Muted)
+						return s.TextColor(hd.localTokens.Get().Text.Muted)
 					}
 					return s.Attr{}
 				}))
@@ -1202,7 +1141,7 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *mount.Pres
 
 			actionTool := func(key string, labelFn func() string, glyph *ui.SVG, active func() bool, action func()) ui.Element {
 				fullLabel := func() string {
-					return codeblockcore.CompactToolLabel(labelFn(), hm.compact, hd.readTitle())
+					return codeblockcore.CompactToolLabel(labelFn(), o.Compact, readTitle())
 				}
 				b := codechrome.QuietTool(fullLabel, glyph).Key(key)
 				if active != nil {
@@ -1210,7 +1149,7 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *mount.Pres
 				}
 				applyQuietTint(b, active)
 				if action != nil {
-					attachClickGuard(b, hd.isDisNow, genFn, action)
+					bindToolClick(b, hd.isDisNow, action)
 				}
 				return b
 			}
@@ -1219,12 +1158,12 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *mount.Pres
 				labelFn := func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), labelKey, nil)
 				}
-				if !hm.compact {
+				if !o.Compact {
 					actionTool(key, labelFn, glyph, checked.Get, toggle)
 					return
 				}
 				fullLabel := func() string {
-					return codeblockcore.CompactToolLabel(labelFn(), true, hd.readTitle())
+					return codeblockcore.CompactToolLabel(labelFn(), true, readTitle())
 				}
 				b := choiceinput.Checkbox(checked, hd.effectiveDis).
 					Key(key).
@@ -1241,17 +1180,17 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *mount.Pres
 				codechrome.StyleActiveToolWhen(b, checked.Get, .1)
 				applyQuietTint(b, checked.Get)
 				button.RenderContent(b, fullLabel, button.Options{Style: bStyle, Icon: func() *ui.SVG { return glyph }})
-				attachClickGuard(b, hd.isDisNow, genFn, toggle)
+				bindToolClick(b, hd.isDisNow, toggle)
 			}
 
-			if hm.controls {
+			if o.Controls {
 				findLabel := func() string {
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), "codeBlockFind", nil)
 				}
 				// Isolate collapsed-disabled on find's own wrapper so external disabled
 				// flags stay independent from PanelParts.Bind.
 				find = actionTool("find", findLabel, icons.Search(), nil, nil).Disabled(hd.collapsed.Get)
-				findGuard = mount.GuardPress(find, nil, genFn, hd.isDisNow)
+				allowFind = installToolPressGuard(find, hd.isDisNow)
 			}
 
 			ui.Show(hd.showLatest, func() {
@@ -1262,44 +1201,41 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *mount.Pres
 				b.Tooltip(latestLabel)
 			})
 
-			if hm.compact || hm.controls {
+			if o.Compact || o.Controls {
 				choiceTool("wrap", "codeBlockWrap", icons.WrapText(), hd.wrapSig, func() {
 					st.SetWrap(!st.wrap)
 				})
 			}
 
-			if hm.controls {
+			if o.Controls {
 				choiceTool("numbers", "codeBlockNumbers", icons.ListOrdered(), hd.lineNumbersSig, func() {
 					st.SetLineNumbers(!st.lineNumbers)
 				})
 			}
 
-			if hd.actions != nil {
+			if o.Actions != nil {
 				ui.Row().Key("host").Style(s.Gap(2), s.Shrink(0), s.Align(s.Center)).Children(func() {
-					hd.actions()
+					o.Actions()
 				})
 			}
 
-			if hm.copyOn {
+			if o.Copy {
 				readSuffix := func() string {
-					return codeblockcore.CompactToolSuffix(hm.compact, hd.readTitle())
+					return codeblockcore.CompactToolSuffix(o.Compact, readTitle())
 				}
-				copySrc := func() copySourceKey { return copySourceKey{st: st, rev: hd.sourceSig.Get()} }
-				ui.DynamicOn(readSuffix, func(suffix string) {
-					b, copyStatus := buildCodeBlockCopyTool(c, copySrc, st.sourceUntracked, hd.isDisNow, genFn, hd.reduced, suffix)
-					b.Key("copy")
-					isSucceeded := func() bool { return copyStatus.Get() == clipboard.Succeeded }
-					codechrome.StyleActiveToolWhen(b, isSucceeded, .1)
-					b.Style(s.Dynamic(func() s.Attr {
-						if copyStatus.Get() == clipboard.Idle && hd.quietToolbar.Get() && !hd.effectiveDis.Get() {
-							return s.TextColor(hd.appMemo.Get().tok.Text.Muted)
-						}
-						return s.Attr{}
-					}))
-				})
+				b, copyStatus := buildCodeBlockCopyTool(c, hd.sourceSig, func() string { return st.sourceUntracked() }, hd.isDisNow, readSuffix)
+				b.Key("copy")
+				isSucceeded := func() bool { return copyStatus.Get() == clipboard.Succeeded }
+				codechrome.StyleActiveToolWhen(b, isSucceeded, .1)
+				b.Style(s.Dynamic(func() s.Attr {
+					if copyStatus.Get() == clipboard.Idle && hd.quietToolbar.Get() && !hd.effectiveDis.Get() {
+						return s.TextColor(hd.localTokens.Get().Text.Muted)
+					}
+					return s.Attr{}
+				}))
 			}
 
-			if hm.collapsible && !hm.compact {
+			if o.Collapsible && !o.Compact {
 				collapseLabel := func() string {
 					key := "codeBlockCollapse"
 					if hd.collapsedSig.Get() {
@@ -1308,7 +1244,7 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *mount.Pres
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
 				}
 				fullLabel := func() string {
-					return codeblockcore.CompactToolLabel(collapseLabel(), hm.compact, hd.readTitle())
+					return codeblockcore.CompactToolLabel(collapseLabel(), o.Compact, readTitle())
 				}
 				bStyle := button.Style{
 					Variant:  button.Quiet,
@@ -1327,19 +1263,19 @@ func buildCodeBlockHeader(hd headerDeps) (find ui.Element, findGuard *mount.Pres
 					},
 				}).Key("collapse").KeepFocus()
 				applyQuietTint(b, nil)
-				attachClickGuard(b, hd.isDisNow, genFn, func() {
+				bindToolClick(b, hd.isDisNow, func() {
 					st.SetCollapsed(!st.collapsed)
 				})
 			}
 		})
 	})
-	return find, findGuard
+	return find, allowFind
 }
 
-func buildCompactBlockTitle(hd headerDeps) {
+func buildCompactBlockTitle(hd headerDeps, readTitle func() string) {
 	st := hd.st
-	if !hd.meta.collapsible {
-		ui.Text(hd.readTitle).
+	if !hd.opts.Collapsible {
+		ui.Text(readTitle).
 			Style(
 				s.Grow(1),
 				s.MinWidth(0),
@@ -1347,15 +1283,13 @@ func buildCompactBlockTitle(hd headerDeps) {
 				s.SingleLine(true),
 				s.Ellipsis("…"),
 				s.FontWeight(500),
-				s.Dynamic(func() s.Attr {
-					tok := hd.appMemo.Get().tok
-					return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-				}),
+				paintutil.CaptionSize(hd.localTokens),
+				paintutil.MutedText(hd.localTokens),
 			).
-			Tooltip(hd.readTitle)
+			Tooltip(readTitle)
 		return
 	}
-	b := button.Button(hd.readTitle, button.Options{
+	b := button.Button(readTitle, button.Options{
 		Style: button.Style{
 			Variant: button.Quiet,
 			Size:    button.Compact,
@@ -1367,9 +1301,7 @@ func buildCompactBlockTitle(hd headerDeps) {
 						s.Width(12),
 						s.Height(12),
 						s.Shrink(0),
-						s.Dynamic(func() s.Attr {
-							return s.TextColor(hd.appMemo.Get().tok.Text.Muted)
-						}),
+						paintutil.MutedText(hd.localTokens),
 					).
 					AccessHidden(true)
 			}, func() {
@@ -1378,22 +1310,18 @@ func buildCompactBlockTitle(hd headerDeps) {
 						s.Width(12),
 						s.Height(12),
 						s.Shrink(0),
-						s.Dynamic(func() s.Attr {
-							return s.TextColor(hd.appMemo.Get().tok.Text.Muted)
-						}),
+						paintutil.MutedText(hd.localTokens),
 					).
 					AccessHidden(true)
 			})
-			ui.Text(hd.readTitle).
+			ui.Text(readTitle).
 				Style(
 					s.MinWidth(0),
 					s.SingleLine(true),
 					s.Ellipsis("…"),
 					s.FontWeight(500),
-					s.Dynamic(func() s.Attr {
-						tok := hd.appMemo.Get().tok
-						return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-					}),
+					paintutil.CaptionSize(hd.localTokens),
+					paintutil.MutedText(hd.localTokens),
 				)
 		},
 	}).
@@ -1401,7 +1329,7 @@ func buildCompactBlockTitle(hd headerDeps) {
 		Role(ui.RoleDisclosure).
 		Expanded(func() bool { return !hd.collapsedSig.Get() }).
 		Style(s.Grow(1), s.MinWidth(0), s.Padding(0, 3), s.Gap(4), s.Justify(s.Start))
-	attachClickGuard(b, hd.isDisNow, func() uint64 { return hd.ownerGen }, func() {
+	bindToolClick(b, hd.isDisNow, func() {
 		st.SetCollapsed(!st.collapsed)
 	})
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -24,10 +25,9 @@ const (
 type HexagonExitStyle string
 
 const (
-	// HexagonExitRipple expands a radial wavefront outward from
-	// (ExitOriginX, ExitOriginY), briefly catching a restrained rim glow along
-	// the wave ring while dissolving cells behind it to transparent. It is the
-	// zero-value default.
+	// HexagonExitRipple expands a radial wavefront outward from ExitOrigin,
+	// briefly catching a restrained rim glow along the wave ring while
+	// dissolving cells behind it to transparent. It is the zero-value default.
 	HexagonExitRipple HexagonExitStyle = "ripple"
 
 	// HexagonExitZoomFade pairs a calm global fade-out with a subtle outward
@@ -57,20 +57,14 @@ func toCoreExitStyle(style HexagonExitStyle) backdropcore.ExitStyle {
 // edge falloff is enabled (set NoEdgeFade to paint flush to the clipped
 // container bounds), FadeDuration defaults to 1 second, Dismissed is false,
 // ExitStyle defaults to HexagonExitRipple, ExitOrigin defaults to (0.5, 0.48),
-// and ExitDuration defaults to 340 milliseconds.
-//
-// Optional *Reader fields update a mounted backdrop reactively in place without
-// remounting body or losing descendant state. When non-nil (and not typed-nil),
-// a *Reader takes precedence over its corresponding static field.
+// and ExitDuration defaults to 340 milliseconds. Configure reduced motion via
+// theme.WithReducedMotion or motion.Adopt.
 type HexagonOptions struct {
 	// CellSize sets the nominal pointy-top hexagon size in DIPs. Together with
 	// CellGap it sets the horizontal center-to-center lattice pitch
 	// (CellSize + CellGap). Non-positive or non-finite values default to 72;
 	// values are clamped to [28, 160].
 	CellSize float32
-
-	// CellSizeReader optionally supplies a reactive CellSize in DIPs.
-	CellSizeReader ui.Reader[float32]
 
 	// CellGap sets the inter-cell spacing parameter in DIPs. Together with
 	// CellSize it sets the lattice pitch (CellSize + CellGap), while the single
@@ -80,79 +74,42 @@ type HexagonOptions struct {
 	// clamped to [1, 16].
 	CellGap float32
 
-	// CellGapReader optionally supplies a reactive CellGap in DIPs.
-	CellGapReader ui.Reader[float32]
-
 	// NoEdgeFade disables soft perimeter falloff so cells paint at full
 	// resting intensity up to the clipped container edge.
 	NoEdgeFade bool
-
-	// NoEdgeFadeReader optionally supplies a reactive NoEdgeFade flag.
-	NoEdgeFadeReader ui.Reader[bool]
 
 	// FadeDuration controls how long a lit cell takes to fade back to its
 	// resting color after the pointer leaves it. Non-positive values default
 	// to 1 second; values are clamped to [150ms, 4s].
 	FadeDuration time.Duration
 
-	// FadeDurationReader optionally supplies a reactive FadeDuration.
-	FadeDurationReader ui.Reader[time.Duration]
-
-	// ReduceMotion disables pointer hover lighting, trail transitions, and
-	// animated exit choreography for this backdrop in addition to window and
-	// system reduced-motion settings.
-	ReduceMotion bool
-
-	// ReduceMotionReader optionally supplies a reactive ReduceMotion override.
-	ReduceMotionReader ui.Reader[bool]
-
 	// Dismissed hides the honeycomb when true. Transitioning from false to true
 	// plays one finite exit animation selected by ExitStyle over ExitDuration
-	// (or clears immediately under ReduceMotion) and invokes OnExitComplete
+	// (or clears immediately under reduced motion) and invokes OnExitComplete
 	// once. Transitioning from true back to false restores the resting
-	// honeycomb cleanly. While settled at Dismissed: true, the backdrop skips
+	// honeycomb cleanly. While settled at Dismissed == true, the backdrop skips
 	// painting cells and requests zero animation frames.
-	Dismissed bool
-
-	// DismissedReader optionally supplies a reactive Dismissed flag so hosts can
-	// trigger exit choreography and restore the honeycomb without remounting body.
-	DismissedReader ui.Reader[bool]
+	Dismissed prop.Bool
 
 	// ExitStyle selects the geometric choreography played when Dismissed
 	// transitions from false to true. Empty or unrecognized values default to
 	// HexagonExitRipple.
 	ExitStyle HexagonExitStyle
 
-	// ExitStyleReader optionally supplies a reactive ExitStyle.
-	ExitStyleReader ui.Reader[HexagonExitStyle]
-
-	// ExitOriginX sets the optional normalized horizontal origin in (0, 1] for
-	// HexagonExitRipple. Non-positive, out-of-range, or non-finite values
-	// default to 0.5.
-	ExitOriginX float32
-
-	// ExitOriginXReader optionally supplies a reactive ExitOriginX.
-	ExitOriginXReader ui.Reader[float32]
-
-	// ExitOriginY sets the optional normalized vertical origin in (0, 1] for
-	// HexagonExitRipple. Non-positive, out-of-range, or non-finite values
-	// default to 0.48.
-	ExitOriginY float32
-
-	// ExitOriginYReader optionally supplies a reactive ExitOriginY.
-	ExitOriginYReader ui.Reader[float32]
+	// ExitOrigin optionally supplies the normalized origin in (0, 1] x (0, 1]
+	// for HexagonExitRipple, sampled without tracking at the false -> true
+	// Dismissed edge. Non-positive, out-of-range, or non-finite coordinates
+	// default to (0.5, 0.48).
+	ExitOrigin func() ui.Point
 
 	// ExitDuration overrides the duration of the Dismissed exit choreography.
 	// Non-positive values default to 340 milliseconds; positive values are
 	// clamped to [120ms, 1200ms].
 	ExitDuration time.Duration
 
-	// ExitDurationReader optionally supplies a reactive ExitDuration.
-	ExitDurationReader ui.Reader[time.Duration]
-
 	// OnExitComplete is invoked once after a false -> true Dismissed transition
-	// finishes (including immediately under ReduceMotion). It never fires when
-	// the backdrop is initially mounted with Dismissed: true.
+	// finishes (including immediately under reduced motion). It never fires when
+	// the backdrop is initially mounted with Dismissed == true.
 	OnExitComplete func()
 }
 
@@ -162,29 +119,10 @@ type hexPalette struct {
 	activeRim  s.Color
 }
 
-type hexConfig struct {
-	spec         backdropcore.HexSpec
-	metrics      backdropcore.HexMetrics
-	reduced      bool
-	dismissed    bool
-	exitStyle    backdropcore.ExitStyle
-	exitOriginX  float32
-	exitOriginY  float32
-	exitDuration time.Duration
-	winHidden    bool
-	winActive    bool
-	inView       bool
-	pace         motion.FramePace
-	tokens       *theme.Tokens
-}
-
 type hexState struct {
 	trail           backdropcore.Trail
 	spec            backdropcore.HexSpec
 	metrics         backdropcore.HexMetrics
-	lastCellSize    float32
-	lastCellGap     float32
-	geometryReady   bool
 	lastDisabled    bool
 	disabledUnknown bool
 	lastReduced     bool
@@ -299,11 +237,12 @@ func resolveHexPalette(tok *theme.Tokens) hexPalette {
 	}
 }
 
-func hexValue[T any](value T, reader ui.Reader[T]) func() T {
-	if readers.IsNil(reader) {
-		return readers.Fixed(value)
+func sampleExitOrigin(origin func() ui.Point) (float32, float32) {
+	if origin == nil {
+		return backdropcore.NormalizeExitOrigin(0, 0)
 	}
-	return reader.Get
+	pt := readers.UntrackValue(origin)
+	return backdropcore.NormalizeExitOrigin(pt.X, pt.Y)
 }
 
 // Hexagon builds a clipped container that paints a responsive pointy-top
@@ -315,9 +254,9 @@ func hexValue[T any](value T, reader ui.Reader[T]) func() T {
 // pointer motion inside their bounds and release the backdrop's previously lit
 // cell to fade cleanly.
 //
-// Set HexagonOptions.Dismissed or DismissedReader to transition cleanly out of
-// the resting honeycomb using ExitStyle (HexagonExitRipple, HexagonExitZoomFade,
-// or HexagonExitSweep) while keeping body mounted with stable identity.
+// Set HexagonOptions.Dismissed to transition cleanly out of the resting
+// honeycomb using ExitStyle (HexagonExitRipple, HexagonExitZoomFade, or
+// HexagonExitSweep) while keeping body mounted with stable identity.
 //
 // Give the container a bounded parent or chain explicit dimensions on the
 // returned element. body may be nil for a standalone backdrop box.
@@ -327,19 +266,23 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 	pace := motion.PaceOf(motion.CadenceInteractive)
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
+	reduced := motion.Reduced(false)
 
-	readCellSize := hexValue(o.CellSize, o.CellSizeReader)
-	readCellGap := hexValue(o.CellGap, o.CellGapReader)
-	readNoEdgeFade := hexValue(o.NoEdgeFade, o.NoEdgeFadeReader)
-	readFadeDuration := hexValue(o.FadeDuration, o.FadeDurationReader)
-	readDismissed := hexValue(o.Dismissed, o.DismissedReader)
-	readExitStyle := hexValue(o.ExitStyle, o.ExitStyleReader)
-	readExitOriginX := hexValue(o.ExitOriginX, o.ExitOriginXReader)
-	readExitOriginY := hexValue(o.ExitOriginY, o.ExitOriginYReader)
-	readExitDuration := hexValue(o.ExitDuration, o.ExitDurationReader)
-	reduced := motion.Reduced(hexValue(o.ReduceMotion, o.ReduceMotionReader))
+	spec := backdropcore.NormalizeSpec(backdropcore.HexSpec{
+		CellSize:     o.CellSize,
+		CellGap:      o.CellGap,
+		NoEdgeFade:   o.NoEdgeFade,
+		FadeDuration: o.FadeDuration,
+	})
+	metrics := backdropcore.ComputeMetrics(spec)
+	exitStyle := toCoreExitStyle(o.ExitStyle)
+	exitDuration := backdropcore.NormalizeExitDuration(o.ExitDuration)
 
-	st := &hexState{disabledUnknown: true}
+	st := &hexState{
+		spec:            spec,
+		metrics:         metrics,
+		disabledUnknown: true,
+	}
 	alive := true
 
 	root := ui.Box().Style(
@@ -350,31 +293,6 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 		s.Overflow(s.Clip),
 	)
 	inView := root.InView(ui.InViewOptions{})
-
-	readConfig := func() hexConfig {
-		spec := backdropcore.NormalizeSpec(backdropcore.HexSpec{
-			CellSize:     readCellSize(),
-			CellGap:      readCellGap(),
-			NoEdgeFade:   readNoEdgeFade(),
-			FadeDuration: readFadeDuration(),
-		})
-		ox, oy := backdropcore.NormalizeExitOrigin(readExitOriginX(), readExitOriginY())
-		return hexConfig{
-			spec:         spec,
-			metrics:      backdropcore.ComputeMetrics(spec),
-			reduced:      reduced.Get(),
-			dismissed:    readDismissed(),
-			exitStyle:    toCoreExitStyle(readExitStyle()),
-			exitOriginX:  ox,
-			exitOriginY:  oy,
-			exitDuration: backdropcore.NormalizeExitDuration(readExitDuration()),
-			winHidden:    winHidden.Get(),
-			winActive:    winActive.Get(),
-			inView:       inView.Get(),
-			pace:         pace.Get(),
-			tokens:       tokens.Get(),
-		}
-	}
 
 	var (
 		gridLayer  ui.Element
@@ -514,10 +432,8 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 
 		gridLayer.Children(func() {
 			trailLayer = ui.Box().Style(paintutil.CanvasStyle)
-			if !readers.IsNil(o.DismissedReader) {
-				trailLayer.IgnoreInput(readDismissed)
-			} else if o.Dismissed {
-				trailLayer.IgnoreInput(true)
+			if o.Dismissed != nil {
+				trailLayer.IgnoreInput(o.Dismissed)
 			}
 
 			trailLayer.OnHover(func(in bool) {
@@ -580,17 +496,47 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 		})
 	})
 
-	readers.WatchSnapshot(readConfig, func(cfg, prev hexConfig) {
+	var (
+		watchRev   uint64
+		curRed     bool
+		curDis     bool
+		curHidden  bool
+		curActive  bool
+		curInView  bool
+		curPace    motion.FramePace
+		curTokStmp uint64
+		hasSample  bool
+
+		prevRed     bool
+		prevDis     bool
+		prevActive  bool
+		prevPace    motion.FramePace
+		prevTokStmp uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		red := reduced.Get()
+		dis := prop.ReadBool(o.Dismissed)
+		hid := winHidden.Get()
+		act := winActive.Get()
+		iv := inView.Get()
+		pc := pace.Get()
+		ts := paintutil.TokenStamp(tokens.Get())
+		if !hasSample || red != curRed || dis != curDis || hid != curHidden || act != curActive || iv != curInView || pc != curPace || ts != curTokStmp {
+			curRed, curDis, curHidden, curActive, curInView, curPace, curTokStmp = red, dis, hid, act, iv, pc, ts
+			hasSample = true
+			watchRev++
+		}
+		return watchRev
+	}, func(_, _ uint64) {
 		if !alive {
 			return
 		}
 		now := c.Now()
 		wasInit := st.initialized
-		geomChanged := st.geometryReady && (st.lastCellSize != cfg.spec.CellSize || st.lastCellGap != cfg.spec.CellGap)
-		leftView := (st.lastInView && !cfg.inView) || (!st.lastWinHidden && cfg.winHidden)
-		enteredView := (!st.lastInView && cfg.inView) || (st.lastWinHidden && !cfg.winHidden)
-		st.lastInView = cfg.inView
-		st.lastWinHidden = cfg.winHidden
+		leftView := (st.lastInView && !curInView) || (!st.lastWinHidden && curHidden)
+		enteredView := (!st.lastInView && curInView) || (st.lastWinHidden && !curHidden)
+		st.lastInView = curInView
+		st.lastWinHidden = curHidden
 		if leftView {
 			// While offscreen or hidden, cached paintDisabled may grow stale if an
 			// ancestor toggles Disabled; wait for a fresh enabled paint before
@@ -601,31 +547,26 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 			}
 		}
 
-		st.spec = cfg.spec
-		st.metrics = cfg.metrics
-		st.lastCellSize = cfg.spec.CellSize
-		st.lastCellGap = cfg.spec.CellGap
-		st.geometryReady = true
-		st.lastReduced = cfg.reduced
+		st.lastReduced = curRed
 
-		canDeliverNow := cfg.inView && !cfg.winHidden && !st.disabledUnknown && !st.lastDisabled && (sched == nil || !sched.Disabled())
-		instantExit := cfg.reduced || st.lastDisabled || cfg.winHidden || c.Instant()
+		canDeliverNow := curInView && !curHidden && !st.disabledUnknown && !st.lastDisabled && (sched == nil || !sched.Disabled())
+		instantExit := curRed || st.lastDisabled || curHidden || c.Instant()
 
 		if !st.initialized {
 			st.initialized = true
-			st.lastDismissed = cfg.dismissed
-			if cfg.dismissed {
+			st.lastDismissed = curDis
+			if curDis {
 				st.exiting = false
 				st.exitNotifyPending = false
 				st.exitNotified = true
 			}
-		} else if cfg.dismissed != st.lastDismissed {
-			st.lastDismissed = cfg.dismissed
+		} else if curDis != st.lastDismissed {
+			st.lastDismissed = curDis
 			st.cancelExitTimer()
 			if sched != nil {
 				sched.CancelAll()
 			}
-			if cfg.dismissed {
+			if curDis {
 				st.clearTrail()
 				st.hovered = false
 				st.pressing = false
@@ -637,14 +578,15 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 						scheduleExitComplete()
 					}
 				} else {
+					ox, oy := sampleExitOrigin(o.ExitOrigin)
 					st.exiting = true
 					st.exitNotifyPending = false
 					st.exitNotified = false
 					st.exitStart = now
-					st.exitDuration = cfg.exitDuration
-					st.exitStyle = cfg.exitStyle
-					st.exitOriginX = cfg.exitOriginX
-					st.exitOriginY = cfg.exitOriginY
+					st.exitDuration = exitDuration
+					st.exitStyle = exitStyle
+					st.exitOriginX = ox
+					st.exitOriginY = oy
 					st.exitCancel = c.After(st.exitDuration, onExitDeadline)
 				}
 			} else {
@@ -664,31 +606,20 @@ func Hexagon(o HexagonOptions, body func()) ui.Element {
 			}
 		}
 
-		if !cfg.dismissed {
-			if cfg.reduced || st.lastDisabled || len(st.activeTouches) > 0 || st.pressing {
-				st.clearTrail()
-			} else if geomChanged {
-				st.trail.Clear()
-				if st.hovered && st.hasMousePos && trailLayer.Valid() {
-					reprojectHoveredPointer(trailLayer, trailLayer.LayoutBounds(), st, cfg.metrics, now)
-				}
-			}
+		if !curDis && (curRed || st.lastDisabled || len(st.activeTouches) > 0 || st.pressing) {
+			st.clearTrail()
 		}
 
 		// Avoid scheduling redundant repaints solely on post-frame visibility
 		// transitions when no other backdrop config changed and nothing is
 		// pending or exiting.
 		onlyVisibilityChange := wasInit &&
-			cfg.spec == prev.spec &&
-			cfg.reduced == prev.reduced &&
-			cfg.dismissed == prev.dismissed &&
-			cfg.exitStyle == prev.exitStyle &&
-			cfg.exitOriginX == prev.exitOriginX &&
-			cfg.exitOriginY == prev.exitOriginY &&
-			cfg.exitDuration == prev.exitDuration &&
-			cfg.pace == prev.pace &&
-			cfg.tokens == prev.tokens &&
-			cfg.winActive == prev.winActive
+			curRed == prevRed &&
+			curDis == prevDis &&
+			curPace == prevPace &&
+			curTokStmp == prevTokStmp &&
+			curActive == prevActive
+		prevRed, prevDis, prevActive, prevPace, prevTokStmp = curRed, curDis, curActive, curPace, curTokStmp
 		if onlyVisibilityChange && (leftView || (enteredView && !st.exitNotifyPending && !st.exiting)) {
 			return
 		}

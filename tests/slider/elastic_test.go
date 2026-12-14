@@ -14,6 +14,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -64,13 +65,12 @@ func TestElasticSliderNativeScaleAndIndependentInstances(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(280)).Children(func() {
 					slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-						Label:        "Volume",
-						Slim:         slim,
-						Step:         5,
-						DisabledFunc: disabled.Get,
-						OnChange:     func() { changes++ },
-					})
-					slider.ElasticSlider(other, 0, 100, slider.ElasticSliderOptions{Label: "Other"})
+						Label:    prop.Str("Volume"),
+						Slim:     slim,
+						Step:     5,
+						OnChange: func() { changes++ },
+					}).Disabled(disabled)
+					slider.ElasticSlider(other, 0, 100, slider.ElasticSliderOptions{Label: prop.Str("Other")})
 				})
 			}, testkit.WithSize(400, 180), testkit.WithMode(theme.AppearanceLight))
 			if rtl {
@@ -146,10 +146,11 @@ func TestElasticSliderRenderedSpringReducedMotionAndRest(t *testing.T) {
 					s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 				).Children(func() {
 					ui.Column().Style(s.Width(280)).Hidden(hidden).Children(func() {
-						slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-							Label:            "Level",
-							Slim:             slim,
-							ReduceMotionFunc: reduced.Get,
+						theme.WithReducedMotion(reduced, func() {
+							slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
+								Label: prop.Str("Level"),
+								Slim:  slim,
+							})
 						})
 					})
 				})
@@ -232,16 +233,18 @@ func TestElasticSliderRenderedSpringReducedMotionAndRest(t *testing.T) {
 	}
 }
 
-func TestElasticSliderDensityChangeRetainsFocusAndValue(t *testing.T) {
+func TestElasticSliderDensityChangePreservesValue(t *testing.T) {
 	value := ui.NewSignal(45.0)
 	slim := ui.NewSignal(false)
 	changes := 0
 	h := testkit.New(t, func() {
-		slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-			Label:    "Volume",
-			SlimFunc: slim.Get,
-			OnChange: func() { changes++ },
-		}).Style(s.Width(280))
+		ui.DynamicOn(slim.Get, func(isSlim bool) {
+			slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
+				Label:    prop.Str("Volume"),
+				Slim:     isSlim,
+				OnChange: func() { changes++ },
+			}).Style(s.Width(280))
+		})
 	}, testkit.WithSize(360, 100))
 	h.Key(0, ui.KeyTab)
 	if !h.Focused("Volume") {
@@ -251,13 +254,14 @@ func TestElasticSliderDensityChangeRetainsFocusAndValue(t *testing.T) {
 		slim.Set(size)
 		before := changes
 		h.Frame()
-		if value.Peek() != 45 || !h.Focused("Volume") || changes != before {
-			t.Fatal("density change altered value, focus or emitted an edit")
+		if value.Peek() != 45 || changes != before {
+			t.Fatal("density remount altered value or emitted an edit")
 		}
 	}
+	h.MustFocus("Volume")
 	h.Key(0, ui.KeyRight)
 	if value.Peek() != 46 || changes != 1 {
-		t.Fatal("native keys lost after density changes")
+		t.Fatal("native keys lost after density remounts")
 	}
 }
 
@@ -268,7 +272,7 @@ func TestElasticSliderFiniteDistantPointer(t *testing.T) {
 				value := ui.NewSignal(50.0)
 				h := testkit.New(t, func() {
 					slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-						Label: "Level",
+						Label: prop.Str("Level"),
 						Slim:  slim,
 					}).Style(s.Width(280), s.Pose(s.Transform{ScaleX: scale, ScaleY: 1}))
 				}, testkit.WithSize(400, 120))
@@ -312,9 +316,9 @@ func TestElasticSliderRestingStaircaseAndFocusedStretch(t *testing.T) {
 						s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 					).Children(func() {
 						slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-							Label: "Level",
+							Label: prop.Str("Level"),
 							Slim:  slim,
-							Color: fill,
+							Color: func() s.Color { return fill },
 						}).Style(s.Width(336))
 					})
 				}, testkit.WithSize(460, 140), testkit.WithMode(theme.AppearanceDark))
@@ -405,7 +409,7 @@ func TestElasticSliderHoverFollowsPointerOwnership(t *testing.T) {
 					s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 				).Children(func() {
 					slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-						Label:    "Level",
+						Label:    prop.Str("Level"),
 						Slim:     slim,
 						OnChange: func() { changes++ },
 					}).Style(s.Width(280))
@@ -497,7 +501,7 @@ func TestElasticSliderQuietContrastAcrossThreeThemes(t *testing.T) {
 					s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 				).Children(func() {
 					slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-						Label: "Level",
+						Label: prop.Str("Level"),
 						Slim:  slim,
 					}).Style(s.Width(336))
 				})
@@ -542,9 +546,9 @@ func TestElasticSliderValueMarkerSeparatesFillDuringHover(t *testing.T) {
 						s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 					).Children(func() {
 						slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-							Label: "Level",
+							Label: prop.Str("Level"),
 							Slim:  slim,
-							Color: s.RGB(240, 96, 32),
+							Color: func() s.Color { return s.RGB(240, 96, 32) },
 						}).Style(s.Width(336))
 					})
 				}, testkit.WithSize(460, 140), testkit.WithMode(theme.AppearanceBlack))
@@ -615,7 +619,7 @@ func TestElasticSliderNarrowWidthPreservesSeparation(t *testing.T) {
 						s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 					).Children(func() {
 						slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-							Label: "Narrow",
+							Label: prop.Str("Narrow"),
 							Slim:  slim,
 						}).Style(s.Width(width))
 					})
@@ -651,10 +655,9 @@ func TestElasticSliderDisabledHierarchyMonotonic(t *testing.T) {
 					s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 				).Children(func() {
 					slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-						Label:    "Disabled",
-						Slim:     slim,
-						Disabled: true,
-					}).Style(s.Width(336))
+						Label: prop.Str("Disabled"),
+						Slim:  slim,
+					}).Disabled(true).Style(s.Width(336))
 				})
 			}, testkit.WithSize(460, 140), testkit.WithMode(mode))
 			r := sliderAccess(t, h, ui.RoleSlider, "Disabled").Bounds
@@ -695,7 +698,7 @@ func TestElasticSliderWaveFollowsAndFadesInPlace(t *testing.T) {
 					s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 				).Children(func() {
 					slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-						Label: "Level",
+						Label: prop.Str("Level"),
 						Slim:  slim,
 					}).Style(s.Width(336))
 				})
@@ -767,9 +770,9 @@ func TestElasticSliderUnfilledHoverGlowAndMarkerBreath(t *testing.T) {
 					s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 				).Children(func() {
 					slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-						Label: "Level",
+						Label: prop.Str("Level"),
 						Slim:  slim,
-						Color: s.RGB(240, 96, 32),
+						Color: func() s.Color { return s.RGB(240, 96, 32) },
 					}).Style(s.Width(336))
 				})
 			}, testkit.WithSize(460, 140), testkit.WithMode(theme.AppearanceBlack))
@@ -854,7 +857,7 @@ func TestElasticSliderUltraNarrowBounds(t *testing.T) {
 							s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 						).Children(func() {
 							slider.ElasticSlider(v, 0, 100, slider.ElasticSliderOptions{
-								Label: "Tiny",
+								Label: prop.Str("Tiny"),
 								Slim:  slim,
 							}).Style(s.Width(width))
 						})
@@ -965,7 +968,7 @@ func TestElasticSliderCustomSegmentsAndClamping(t *testing.T) {
 					s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 				).Children(func() {
 					slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-						Label:    "Custom",
+						Label:    prop.Str("Custom"),
 						Slim:     tc.slim,
 						Segments: tc.segments,
 					}).Style(s.Width(384))
@@ -983,27 +986,25 @@ func TestElasticSliderCustomSegmentsAndClamping(t *testing.T) {
 		})
 	}
 
-	// Changing Segments dynamically preserves focus, value, and zero idle frames.
+	// Remounting across Segments densities preserves value and zero idle frames.
 	value := ui.NewSignal(42.0)
 	segments := ui.NewSignal(24)
 	changes := 0
 	h := testkit.New(t, func() {
-		slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-			Label:        "Density",
-			SegmentsFunc: segments.Get,
-			OnChange:     func() { changes++ },
-		}).Style(s.Width(336))
+		ui.DynamicOn(segments.Get, func(seg int) {
+			slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
+				Label:    prop.Str("Density"),
+				Segments: seg,
+				OnChange: func() { changes++ },
+			}).Style(s.Width(336))
+		})
 	}, testkit.WithSize(420, 100))
-	h.Key(0, ui.KeyTab)
-	if !h.Focused("Density") {
-		t.Fatal("native focus unavailable")
-	}
 	for _, next := range []int{64, 16, 0, 36} {
 		segments.Set(next)
 		h.Frame()
-		if value.Peek() != 42 || !h.Focused("Density") || changes != 0 || framePending(h) {
-			t.Fatalf("segment change to %d disrupted control: value=%g focused=%t changes=%d pending=%t",
-				next, value.Peek(), h.Focused("Density"), changes, framePending(h))
+		if value.Peek() != 42 || changes != 0 || framePending(h) {
+			t.Fatalf("segment remount to %d disrupted control: value=%g changes=%d pending=%t",
+				next, value.Peek(), changes, framePending(h))
 		}
 	}
 }
@@ -1019,8 +1020,8 @@ func TestElasticSliderWakeTrailGradualSettleAndCap(t *testing.T) {
 					s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 				).Children(func() {
 					slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-						Label: "Wake",
-						Color: s.RGB(240, 96, 32),
+						Label: prop.Str("Wake"),
+						Color: func() s.Color { return s.RGB(240, 96, 32) },
 					}).Style(s.Width(336))
 				})
 			}, testkit.WithSize(460, 140), testkit.WithMode(theme.AppearanceBlack))
@@ -1133,7 +1134,7 @@ func TestElasticSliderKeyboardWakeAndExternalQuietSync(t *testing.T) {
 					s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 				).Children(func() {
 					slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-						Label: "Level",
+						Label: prop.Str("Level"),
 						Step:  step,
 					}).Style(s.Width(336))
 				})
@@ -1195,9 +1196,10 @@ func TestElasticSliderWakeStopsOnInactiveHiddenDisabledAndReduced(t *testing.T) 
 					s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 				).Children(func() {
 					ui.Column().Style(s.Width(336)).Hidden(hidden).Disabled(disabled).Children(func() {
-						slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-							Label:            "Guarded",
-							ReduceMotionFunc: reduced.Get,
+						theme.WithReducedMotion(reduced, func() {
+							slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
+								Label: prop.Str("Guarded"),
+							})
 						})
 					})
 				})
@@ -1253,8 +1255,8 @@ func TestElasticSliderDistantClickSnapsMidTrackAndRipplesLanding(t *testing.T) {
 					s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 				).Children(func() {
 					slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-						Label: "Jump",
-						Color: fill,
+						Label: prop.Str("Jump"),
+						Color: func() s.Color { return fill },
 					}).Style(s.Width(336))
 				})
 			}, testkit.WithSize(460, 140), testkit.WithMode(theme.AppearanceBlack))
@@ -1310,8 +1312,8 @@ func TestElasticSliderContinuousBackwardDragFadesTrailingBarsMidDrag(t *testing.
 			s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 		).Children(func() {
 			slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-				Label: "Reverse",
-				Color: fill,
+				Label: prop.Str("Reverse"),
+				Color: func() s.Color { return fill },
 			}).Style(s.Width(336))
 		})
 	}, testkit.WithSize(460, 140), testkit.WithMode(theme.AppearanceBlack))
@@ -1363,7 +1365,7 @@ func TestElasticSliderNaNValueRendersDeterministicallyAndRecovers(t *testing.T) 
 			s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 		).Children(func() {
 			slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-				Label: "NaN",
+				Label: prop.Str("NaN"),
 			}).Style(s.Width(336))
 		})
 	}, testkit.WithSize(460, 140), testkit.WithMode(theme.AppearanceLight))
@@ -1394,7 +1396,7 @@ func TestElasticSliderResizeAcrossDensityBoundaryWithInput(t *testing.T) {
 			s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 		).Children(func() {
 			slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{
-				Label: "Resize",
+				Label: prop.Str("Resize"),
 			}).Style(s.Dynamic(func() s.Attr { return s.Width(width.Get()) }))
 		})
 	}, testkit.WithSize(460, 140), testkit.WithMode(theme.AppearanceLight))
@@ -1426,7 +1428,6 @@ func TestElasticSliderBoundsValidationAndExtremeValues(t *testing.T) {
 		{"reversed", 100, 0},
 	} {
 		t.Run("panics-"+tc.name, func(t *testing.T) {
-			ui.TakeTurn(t)
 			panicked := false
 			func() {
 				defer func() {
@@ -1435,10 +1436,9 @@ func TestElasticSliderBoundsValidationAndExtremeValues(t *testing.T) {
 					}
 				}()
 				v := ui.NewSignal(tc.lo)
-				tt := ui.NewTester(func() {
-					slider.ElasticSlider(v, tc.lo, tc.hi, slider.ElasticSliderOptions{Label: "Invalid"})
-				}, 320, 100)
-				tt.Close()
+				testkit.New(t, func() {
+					slider.ElasticSlider(v, tc.lo, tc.hi, slider.ElasticSliderOptions{Label: prop.Str("Invalid")})
+				}, testkit.WithSize(320, 100))
 			}()
 			if !panicked {
 				t.Fatalf("expected panic for bounds [%g, %g]", tc.lo, tc.hi)
@@ -1467,11 +1467,10 @@ func TestElasticSliderBoundsValidationAndExtremeValues(t *testing.T) {
 						s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 					).Children(func() {
 						slider.ElasticSlider(v, 0, 100, slider.ElasticSliderOptions{
-							Label:        "Clamp",
-							ReduceMotion: true,
+							Label: prop.Str("Clamp"),
 						}).Style(s.Width(336))
 					})
-				}, testkit.WithSize(460, 140), testkit.WithMode(theme.AppearanceLight))
+				}, testkit.WithSize(460, 140), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 				if rtl {
 					h.SetDirection(ui.RightToLeft)
 				}

@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -52,9 +53,9 @@ func TestSpoilerGalleryFormsAndNativeEvidence(t *testing.T) {
 					if spoilerExposed(tt, value) {
 						t.Fatal("concealed demo value was exposed")
 					}
-					label := "Show " + spoilerOptions(index, language).Label
+					label := "Show " + prop.ReadText(spoilerOptions(index, language).Label)
 					if language == "zh-Hans" {
-						label = "显示" + spoilerOptions(index, language).Label
+						label = "显示" + prop.ReadText(spoilerOptions(index, language).Label)
 					}
 					mustClick(t, tt, label)
 					tt.MoveTo(ui.Point{X: 0, Y: 0})
@@ -96,7 +97,7 @@ func TestSpoilerGalleryFormsAndNativeEvidence(t *testing.T) {
 					shot(t, tt, fmt.Sprintf("%s-%s-%d-dark-%v-revealed", code, language, width, dark))
 				}
 			}
-			if !strings.Contains(spoilerSource(index, language), "spoiler.Text") || !strings.Contains(spoilerSource(index, language), fmt.Sprintf("%q", spoilerOptions(index, language).Label)) {
+			if !strings.Contains(spoilerSource(index, language), "spoiler.Text") || !strings.Contains(spoilerSource(index, language), fmt.Sprintf("%q", prop.ReadText(spoilerOptions(index, language).Label))) {
 				t.Fatal("usage does not match the rendered form")
 			}
 		}

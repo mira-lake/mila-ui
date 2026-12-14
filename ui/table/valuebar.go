@@ -1,6 +1,8 @@
 package table
 
 import (
+	"math"
+	"reflect"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -10,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -45,40 +48,39 @@ const (
 )
 
 // ValueBarOptions configures one numeric bar cell inside a Table.
-// Callers supply the numeric Value, the column's shared Scale (maximum positive
-// value across the column), and the formatted readout Text.
+// Callers pass the numeric value positionally to ValueBarCell, along with the
+// column's shared Scale (maximum positive value across the column) and the
+// formatted readout Text.
 //
 // Known zero values render Text cleanly without a bar or baseline hairline.
-// Unknown values (Unknown == true, nonfinite, or negative Value) render
-// UnknownText (default "—") in muted ink without a bar.
+// Unknown values (Unknown == true, nonfinite, or negative value) render
+// UnknownText (default "—") in muted ink without a bar. Reduced motion is
+// inherited from theme.WithReducedMotion, motion.Adopt, and system preferences.
 type ValueBarOptions struct {
-	// Value is the row's measured nonnegative numeric value for this column.
-	// Nonfinite or negative values are treated as unknown.
-	Value float64
-	// Scale is the shared positive maximum for all rows in this metric column.
-	// When Scale is nonfinite or <= 0, positive values draw no bar width while
-	// still rendering their formatted text. Values above Scale use the maximum
-	// bar width and retain their original readout.
-	Scale float64
-	// Text is the caller-formatted exact readout, rendered with tabular
+	// Scale reads the shared positive maximum for all rows in this metric column.
+	// When Scale is nil, nonfinite, or <= 0, positive values draw no bar width
+	// while still rendering their formatted text. Values above Scale use the
+	// maximum bar width and retain their original readout.
+	Scale func() float64
+	// Text reads the caller-formatted exact readout, rendered with tabular
 	// numerals aligned to the column's trailing edge. Assistive technology
 	// always receives Text (plus Unit) from the first frame even while visual
 	// count-up animation is in progress.
-	Text string
+	Text prop.Text
 	// FormatValue optionally formats an intermediate nonnegative value during
 	// the entrance count-up (for example func(v float64) string { return fmt.Sprintf("%.1f%%", v*100) }).
 	// When nil, ValueBarCell animates Text only when Text contains a single
-	// unambiguous decimal span whose magnitude matches Value; otherwise Text
+	// unambiguous decimal span whose magnitude matches value; otherwise Text
 	// is displayed verbatim throughout the entrance.
 	FormatValue func(value float64) string
-	// Unit is an optional muted unit suffix placed beside Text (for example
+	// Unit optionally reads a muted unit suffix placed beside Text (for example
 	// "h" or "M"). Omit Unit when the unit is already included in Text.
-	Unit string
+	Unit prop.Text
 	// Unknown marks an unavailable observation explicitly so it stays distinct
 	// from a measured zero value.
-	Unknown bool
+	Unknown prop.Bool
 	// UnknownText replaces the default em-dash ("—") shown for unknown values.
-	UnknownText string
+	UnknownText prop.Text
 	// Tone chooses the low-contrast bar fill family. Zero is ValueBarNeutral.
 	Tone ValueBarTone
 	// Anchor chooses whether the bar grows from the trailing edge (ValueBarEnd,
@@ -91,7 +93,7 @@ type ValueBarOptions struct {
 	// EntranceKey optionally identifies an entrance generation. Changing it
 	// on a cell with motion enabled replays the bar sweep and count-up (for
 	// example after a dataset swap) without moving rows or alignment.
-	EntranceKey string
+	EntranceKey prop.Text
 	// EntranceDuration optionally overrides the one-shot entrance duration.
 	// Nonpositive values use the default (2100ms).
 	EntranceDuration time.Duration
@@ -102,22 +104,6 @@ type ValueBarOptions struct {
 	// MinHeight sets the minimum cell content height in DIPs. Nonpositive or
 	// nonfinite values default to 26 DIPs.
 	MinHeight float32
-	// ReduceMotion skips bar entrance and value transitions, snapping directly
-	// to the target length and exact readout. System Preferences.ReduceMotion,
-	// Context.Instant(), hidden or inactive windows, offscreen hosts, and
-	// disabled cells also snap. Set this field independently of Table's row
-	// motion option.
-	ReduceMotion bool
-}
-
-// ValueBarOptionsValue is what ValueBarCell accepts: a static ValueBarOptions
-// value, or a function, signal, memo, or async value yielding ValueBarOptions.
-type ValueBarOptionsValue interface {
-	ValueBarOptions |
-		func() ValueBarOptions |
-		*ui.Signal[ValueBarOptions] |
-		*ui.Memo[ValueBarOptions] |
-		*ui.Async[ValueBarOptions]
 }
 
 const valueBarUpdateDuration = 260 * time.Millisecond
@@ -125,6 +111,63 @@ const valueBarUpdateDuration = 260 * time.Millisecond
 var (
 	valueBarUpdateAnim = ui.Animation{Duration: valueBarUpdateDuration, Ease: tablecore.ValueBarEase}
 )
+
+func zeroFloat64() float64 { return 0 }
+
+func floatSource(value any) (func() float64, bool, float64) {
+	switch v := value.(type) {
+	case float64:
+		return func() float64 { return v }, false, v
+	case float32:
+		f := float64(v)
+		return func() float64 { return f }, false, f
+	case int:
+		f := float64(v)
+		return func() float64 { return f }, false, f
+	case func() float64:
+		if v == nil {
+			return zeroFloat64, false, 0
+		}
+		return v, true, readers.UntrackValue(v)
+	case ui.Reader[float64]:
+		if readers.IsNil(v) {
+			return zeroFloat64, false, 0
+		}
+		return func() float64 { return v.Get() }, true, v.Peek()
+	default:
+		rv := reflect.ValueOf(value)
+		if rv.CanFloat() {
+			f := rv.Float()
+			return func() float64 { return f }, false, f
+		}
+		if rv.CanInt() {
+			f := float64(rv.Int())
+			return func() float64 { return f }, false, f
+		}
+		return zeroFloat64, false, 0
+	}
+}
+
+func canonicalFloat64Bits(v float64) uint64 {
+	if math.IsNaN(v) {
+		return 0x7ff8000000000001
+	}
+	return math.Float64bits(v)
+}
+
+func readFloat64(fn func() float64) float64 {
+	if fn == nil {
+		return 0
+	}
+	return fn()
+}
+
+func peekFloat64(fn func() float64) float64 {
+	if fn == nil {
+		return 0
+	}
+	return ui.Untrack(fn)
+}
 
 // ValueBarScale returns the largest finite nonnegative value across n rows for
 // a shared metric column scale, skipping unknown, nonfinite, or negative
@@ -146,12 +189,12 @@ func ValueBarScale(n int, at func(i int) (value float64, known bool)) float64 {
 // technology receives exact Text and Unit from the first frame, and readout ink
 // keeps full semantic token contrast throughout. Caller Draw and DrawOver slots
 // on the returned root element are never overwritten.
-func ValueBarCell[V ValueBarOptionsValue](o V) ui.Element {
-	readOpts, optsDyn, initOpts := readers.Source[ValueBarOptions](o)
-	return mountValueBarCell(readOpts, optsDyn, initOpts)
+func ValueBarCell[V ui.FloatValue](value V, o ValueBarOptions) ui.Element {
+	readVal, valDyn, initVal := floatSource(value)
+	return mountValueBarCell(readVal, valDyn, initVal, o)
 }
 
-func mountValueBarCell(readOpts func() ValueBarOptions, optsDyn bool, initOpts ValueBarOptions) ui.Element {
+func mountValueBarCell(readVal func() float64, valDyn bool, initVal float64, o ValueBarOptions) ui.Element {
 	c := ui.Current()
 
 	clock, shared := activeTableEntranceClock(c)
@@ -163,7 +206,8 @@ func mountValueBarCell(readOpts func() ValueBarOptions, optsDyn bool, initOpts V
 
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
-	sysReduced := motion.Reduced(false)
+	cellReduced := motion.Reduced(false)
+	readWinRed, readCellRed, peekWinRed, peekCellRed := resolveEntranceReduced(clock, shared, cellReduced)
 	interactivePace := motion.PaceOf(motion.CadenceInteractive)
 
 	root := ui.Row().Style(
@@ -177,86 +221,58 @@ func mountValueBarCell(readOpts func() ValueBarOptions, optsDyn bool, initOpts V
 
 	rtlReader := mount.WatchRTL(c, root)
 	paintutil.RepaintOnWindowState(root)
+	tokens := paintutil.ObserveTheme(root)
+	disProbe := paintutil.DisabledProbe(root)
+	disNow := func() bool {
+		return disProbe.Valid() && paintutil.DisabledNow(root, disProbe)
+	}
 
-	resolvePlan := func(opts ValueBarOptions, rtl bool) tablecore.ValueBarPlan {
+	resolvePlan := func(val, scale float64, unknown bool, unkText string, rtl bool) tablecore.ValueBarPlan {
 		return tablecore.ResolveValueBar(tablecore.ValueBarInput{
-			Value:       opts.Value,
-			Scale:       opts.Scale,
-			Unknown:     opts.Unknown,
-			UnknownText: opts.UnknownText,
-			AnchorEnd:   opts.Anchor == ValueBarEnd,
-			MinHeight:   opts.MinHeight,
+			Value:       val,
+			Scale:       scale,
+			Unknown:     unknown,
+			UnknownText: unkText,
+			AnchorEnd:   o.Anchor == ValueBarEnd,
+			MinHeight:   o.MinHeight,
 			RTL:         rtl,
 		})
 	}
 
-	textAnimatesFor := func(opts ValueBarOptions, plan tablecore.ValueBarPlan, entP float32) (string, bool) {
+	textAnimatesFor := func(val float64, text string, plan tablecore.ValueBarPlan, entP float32) (string, bool) {
 		if plan.IsUnknown || plan.IsZero || entP >= 1 {
-			return opts.Text, false
+			return text, false
 		}
-		return tablecore.FormatValueBarEntranceText(opts.Text, opts.Value, entP, opts.FormatValue)
+		return tablecore.FormatValueBarEntranceText(text, val, entP, o.FormatValue)
 	}
 
-	curOpts := initOpts
+	curVal := initVal
+	curScale := peekFloat64(o.Scale)
+	curText := readers.PeekText(o.Text)
+	curUnknown := readers.PeekBool(o.Unknown)
+	curUnkText := readers.PeekText(o.UnknownText)
+	curKey := readers.PeekText(o.EntranceKey)
 	curRTL := rtlReader.Peek()
-	curPlan := resolvePlan(initOpts, curRTL)
-	curWinInst := sysReduced.Peek() || winHidden.Peek() || !winActive.Peek() || c.Instant()
-	curCellInst := initOpts.ReduceMotion
+	curPlan := resolvePlan(curVal, curScale, curUnknown, curUnkText, curRTL)
+	curWinInst := peekWinRed() || winHidden.Peek() || !winActive.Peek() || c.Instant()
+	curCellInst := (!curWinInst && peekCellRed())
 	curInView := false
 	seenInView := false
 
-	// Defer stamping a fresh entrance origin until the first painted frame so
-	// Frame 0 renders at progress 0 even when mount ran before the frame tick,
-	// while still advancing elapsed time if the cell or its enclosing Table sat
-	// hidden past the first frame before it was painted.
-	pendingOrigin := c.Now()
-	if shared && !clock.started && !clock.createdAt.IsZero() {
-		pendingOrigin = clock.createdAt
-	}
-	needOriginStamp := true
-	initEntP := float32(0)
-	if curWinInst || curCellInst || (shared && clock.started && clock.key == initOpts.EntranceKey) {
-		initEntP, _ = clock.sample(shared, cellState, c.Now(), normalizeEntranceInput(
-			ValueBarEntranceOptions{
-				RowIndex:     initOpts.RowIndex,
-				EntranceKey:  initOpts.EntranceKey,
-				Duration:     initOpts.EntranceDuration,
-				Stagger:      initOpts.EntranceStagger,
-				ReduceMotion: curCellInst,
-			}, curCellInst, curWinInst,
-		))
-		needOriginStamp = false
-	} else if shared && !clock.started && !clock.createdAt.IsZero() && motion.EntranceDelayed(clock.createdAt, c.Now()) {
-		// The table mounted while hidden (for example inside Hidden(true)) and
-		// virtualized rows materialized only after the entrance window elapsed.
-		_, _ = clock.sample(shared, cellState, clock.createdAt, normalizeEntranceInput(
-			ValueBarEntranceOptions{
-				RowIndex:     initOpts.RowIndex,
-				EntranceKey:  initOpts.EntranceKey,
-				Duration:     initOpts.EntranceDuration,
-				Stagger:      initOpts.EntranceStagger,
-				ReduceMotion: false,
-			}, false, false,
-		))
-		initEntP, _ = clock.sample(shared, cellState, c.Now(), normalizeEntranceInput(
-			ValueBarEntranceOptions{
-				RowIndex:     initOpts.RowIndex,
-				EntranceKey:  initOpts.EntranceKey,
-				Duration:     initOpts.EntranceDuration,
-				Stagger:      initOpts.EntranceStagger,
-				ReduceMotion: curCellInst,
-			}, curCellInst, curWinInst,
-		))
-		needOriginStamp = false
-	}
+	var origin entranceOrigin
+	initEntP := origin.init(
+		c, clock, shared, cellState,
+		o.RowIndex, curKey, o.EntranceDuration, o.EntranceStagger,
+		curCellInst, curWinInst,
+	)
 
 	_, initTarget := ratioState.Step(
 		curPlan.HasPositiveBar, curPlan.TargetRatio, initEntP,
-		initOpts.EntranceKey, curWinInst || curCellInst, false,
+		curKey, curWinInst || curCellInst, false,
 	)
 	ratioAnim := ui.NewAnimated(initTarget, valueBarUpdateAnim)
 
-	_, initTextAnim := textAnimatesFor(initOpts, curPlan, initEntP)
+	_, initTextAnim := textAnimatesFor(curVal, curText, curPlan, initEntP)
 	initNativeOp := float32(1)
 	if initTextAnim && !curWinInst && !curCellInst {
 		initNativeOp = 0
@@ -265,7 +281,8 @@ func mountValueBarCell(readOpts func() ValueBarOptions, optsDyn bool, initOpts V
 
 	// Static cells that cannot animate on mount skip InView subscription so
 	// Frame 1 finishes completely idle with zero follow-up frames.
-	staticIdle := !optsDyn && (curWinInst || curCellInst || curPlan.IsUnknown || curPlan.IsZero || initEntP >= 1 || (!curPlan.HasPositiveBar && !initTextAnim))
+	staticIdle := !valDyn && o.EntranceKey == nil && o.Unknown == nil &&
+		(curWinInst || curCellInst || curPlan.IsUnknown || curPlan.IsZero || initEntP >= 1 || (!curPlan.HasPositiveBar && !initTextAnim))
 
 	var inView ui.Reader[bool]
 	if !staticIdle {
@@ -304,41 +321,16 @@ func mountValueBarCell(readOpts func() ValueBarOptions, optsDyn bool, initOpts V
 		nativeTextOpacity.Jump(op)
 	}
 
-	var probe *paintutil.HostProbe
 	sampleLiveEntrance := func(now time.Time, paintDisabled, fromDraw bool) (float32, time.Duration) {
-		winInst := sysReduced.Peek() || winHidden.Peek() || !winActive.Peek() || c.Instant()
+		winInst := peekWinRed() || winHidden.Peek() || !winActive.Peek() || c.Instant()
 		offAfterSeen := !fromDraw && seenInView && !curInView
-		cellInst := curOpts.ReduceMotion || paintDisabled || probe.IsDisabledSync() || offAfterSeen
-		if needOriginStamp && !winInst && !cellInst {
-			needOriginStamp = false
-			if motion.EntranceDelayed(pendingOrigin, now) {
-				_, _ = clock.sample(shared, cellState, pendingOrigin, normalizeEntranceInput(
-					ValueBarEntranceOptions{
-						RowIndex:     curOpts.RowIndex,
-						EntranceKey:  curOpts.EntranceKey,
-						Duration:     curOpts.EntranceDuration,
-						Stagger:      curOpts.EntranceStagger,
-						ReduceMotion: false,
-					}, false, false,
-				))
-			}
-		} else if winInst || cellInst {
-			needOriginStamp = false
-		}
-		return clock.sample(shared, cellState, now, normalizeEntranceInput(
-			ValueBarEntranceOptions{
-				RowIndex:     curOpts.RowIndex,
-				EntranceKey:  curOpts.EntranceKey,
-				Duration:     curOpts.EntranceDuration,
-				Stagger:      curOpts.EntranceStagger,
-				ReduceMotion: cellInst,
-			}, cellInst, winInst,
-		))
+		cellInst := (!winInst && peekCellRed()) || paintDisabled || disNow() || offAfterSeen
+		return origin.sample(
+			clock, shared, cellState, now,
+			o.RowIndex, curKey, o.EntranceDuration, o.EntranceStagger,
+			cellInst, winInst,
+		)
 	}
-
-	probe = paintutil.NewHostProbe(false, nil, nil)
-	probe.Attach(root)
-	tokens := probe.Tokens()
 
 	ui.Watch(ratioAnim.Settled, func(settled, _ bool) {
 		if settled {
@@ -346,10 +338,7 @@ func mountValueBarCell(readOpts func() ValueBarOptions, optsDyn bool, initOpts V
 		}
 	})
 
-	root.Style(s.MinHeight(func() float32 {
-		opts := readOpts()
-		return resolvePlan(opts, rtlReader.Get()).MinHeight
-	}))
+	root.Style(s.MinHeight(curPlan.MinHeight))
 
 	repaintVisuals := func() {
 		if barCanvas.Valid() {
@@ -414,15 +403,15 @@ func mountValueBarCell(readOpts func() ValueBarOptions, optsDyn bool, initOpts V
 				return
 			}
 			drawnRatio := ratioAnim.Peek()
-			disNow := paintDis || probe.IsDisabledSync()
-			if disNow {
+			dis := paintDis || disNow()
+			if dis {
 				stopTimers()
 				drawnRatio = curPlan.TargetRatio
 				if ratioAnimMoving && !ratioStopPosted {
 					ratioStopPosted = true
 					c.Post(func() {
 						ratioStopPosted = false
-						if alive && probe.IsDisabledSync() && ratioAnimMoving {
+						if alive && disNow() && ratioAnimMoving {
 							ratioAnim.Stop()
 							ratioAnimMoving = false
 						}
@@ -431,7 +420,7 @@ func mountValueBarCell(readOpts func() ValueBarOptions, optsDyn bool, initOpts V
 			}
 			entP, delay := sampleLiveEntrance(p.Now(), paintDis, true)
 			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-			fill := paintutil.Color(p.Theme(), valueBarColors(*tok, curOpts.Tone))
+			fill := paintutil.Color(p.Theme(), valueBarColors(*tok, o.Tone))
 
 			if bar, ok := tablecore.ResolveValueBarRect(
 				tablecore.Rect{X: r.X, Y: r.Y, W: r.W, H: r.H},
@@ -440,8 +429,8 @@ func mountValueBarCell(readOpts func() ValueBarOptions, optsDyn bool, initOpts V
 				p.Fill(ui.Rect{X: bar.Rect.X, Y: bar.Rect.Y, W: bar.Rect.W, H: bar.Rect.H}, fill, bar.Radius)
 			}
 
-			winInst := sysReduced.Peek() || winHidden.Peek() || !winActive.Peek() || c.Instant()
-			cellInst := curOpts.ReduceMotion || disNow
+			winInst := peekWinRed() || winHidden.Peek() || !winActive.Peek() || c.Instant()
+			cellInst := (!winInst && peekCellRed()) || dis
 			if entP < 1 && curPlan.HasPositiveBar && !winInst && !cellInst {
 				if delay > 0 {
 					scheduleStagger(delay)
@@ -453,22 +442,16 @@ func mountValueBarCell(readOpts func() ValueBarOptions, optsDyn bool, initOpts V
 
 		// Text slot + optional pure-paint count-up overlay.
 		ui.Show(func() bool {
-			opts := readOpts()
-			return resolvePlan(opts, rtlReader.Get()).IsUnknown
+			return resolvePlan(readVal(), readFloat64(o.Scale), prop.ReadBool(o.Unknown), prop.ReadText(o.UnknownText), rtlReader.Get()).IsUnknown
 		}, func() {
 			ui.Text(func() string {
-				opts := readOpts()
-				return resolvePlan(opts, rtlReader.Get()).UnknownText
-			}).Style(s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(
-					s.FontSize(tok.Typography.Body),
-					s.FontWeight(s.Regular),
-					s.FontFeatures("tnum"),
-					s.TextColor(tok.Text.Muted),
-					s.SingleLine(true),
-				)
-			}))
+				return resolvePlan(readVal(), readFloat64(o.Scale), prop.ReadBool(o.Unknown), prop.ReadText(o.UnknownText), rtlReader.Get()).UnknownText
+			}).Style(
+				paintutil.MutedBody(tokens),
+				s.FontWeight(s.Regular),
+				s.FontFeatures("tnum"),
+				s.SingleLine(true),
+			)
 		}, func() {
 			textSlot = ui.Box().Style(
 				s.MinWidth(0),
@@ -480,13 +463,11 @@ func mountValueBarCell(readOpts func() ValueBarOptions, optsDyn bool, initOpts V
 				// Native settled text always remains in layout & accessibility
 				// so exact Text is read from frame 0 and Unit never shifts.
 				ui.Text(func() string {
-					opts := readOpts()
-					return opts.Text
+					return prop.ReadText(o.Text)
 				}).Style(
 					s.Dynamic(func() s.Attr {
 						tok := tokens.Get()
-						opts := readOpts()
-						plan := resolvePlan(opts, rtlReader.Get())
+						plan := resolvePlan(readVal(), readFloat64(o.Scale), prop.ReadBool(o.Unknown), prop.ReadText(o.UnknownText), rtlReader.Get())
 						col := tok.Text.Primary
 						weight := s.Medium
 						if plan.IsZero {
@@ -523,13 +504,13 @@ func mountValueBarCell(readOpts func() ValueBarOptions, optsDyn bool, initOpts V
 						return
 					}
 					entP, delay := sampleLiveEntrance(p.Now(), paintDis, true)
-					displayText, animates := textAnimatesFor(curOpts, curPlan, entP)
+					displayText, animates := textAnimatesFor(curVal, curText, curPlan, entP)
 					if !animates {
 						if nativeTextOpacity.Peek() != 1 {
-							if paintDis || probe.IsDisabledSync() {
+							if paintDis || disNow() {
 								// While disabled, paint the settled readout
 								// directly without posting a follow-up frame.
-								displayText = curOpts.Text
+								displayText = curText
 							} else {
 								c.Post(func() {
 									if alive {
@@ -578,8 +559,8 @@ func mountValueBarCell(readOpts func() ValueBarOptions, optsDyn bool, initOpts V
 					ty := r.Y + (r.H-lay.Height)/2
 					p.Text(lay, tx, ty, valCol)
 
-					winInst := sysReduced.Peek() || winHidden.Peek() || !winActive.Peek() || c.Instant()
-					cellInst := curOpts.ReduceMotion || paintDis || probe.IsDisabledSync()
+					winInst := peekWinRed() || winHidden.Peek() || !winActive.Peek() || c.Instant()
+					cellInst := (!winInst && peekCellRed()) || paintDis || disNow()
 					if entP < 1 && !winInst && !cellInst {
 						if delay > 0 {
 							scheduleStagger(delay)
@@ -590,39 +571,36 @@ func mountValueBarCell(readOpts func() ValueBarOptions, optsDyn bool, initOpts V
 				})
 			})
 
-			hasUnit := ui.NewMemo(func() bool {
-				opts := readOpts()
-				return opts.Unit != ""
-			})
-			ui.Show(hasUnit, func() {
-				ui.Text(func() string {
-					opts := readOpts()
-					return opts.Unit
-				}).Style(s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					opts := readOpts()
-					plan := resolvePlan(opts, rtlReader.Get())
-					col := tok.Text.Tertiary
-					if plan.IsZero {
-						col = tok.Text.Muted
-					}
-					return s.Of(
-						s.FontSize(tok.Typography.Body),
-						s.FontWeight(s.Regular),
-						s.FontFeatures("tnum"),
-						s.TextColor(col),
-						s.SingleLine(true),
-						s.NoShrink(true),
-					)
-				}))
-			})
+			if o.Unit != nil {
+				ui.Show(func() bool {
+					_ = winHidden.Get()
+					return o.Unit() != ""
+				}, func() {
+					ui.Text(o.Unit).Style(s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						plan := resolvePlan(readVal(), readFloat64(o.Scale), prop.ReadBool(o.Unknown), prop.ReadText(o.UnknownText), rtlReader.Get())
+						col := tok.Text.Tertiary
+						if plan.IsZero {
+							col = tok.Text.Muted
+						}
+						return s.Of(
+							s.FontSize(tok.Typography.Body),
+							s.FontWeight(s.Regular),
+							s.FontFeatures("tnum"),
+							s.TextColor(col),
+							s.SingleLine(true),
+							s.NoShrink(true),
+						)
+					}))
+				})
+			}
 		})
 	})
 
 	// Repaint barCanvas on pure-paint ratioAnim frames (Made==0, Measured==0),
 	// and stop immediately outside Draw if an ancestor disabled root before paint.
 	ui.Watch(ratioAnim.Get, func(_, _ float32) {
-		if probe.IsDisabledSync() {
+		if disNow() {
 			stopTimers()
 			if ratioAnimMoving {
 				ratioAnim.Stop()
@@ -640,44 +618,67 @@ func mountValueBarCell(readOpts func() ValueBarOptions, optsDyn bool, initOpts V
 	})
 
 	type cellSnap struct {
-		opts      ValueBarOptions
-		tok       *theme.Tokens
+		valBits   uint64
+		scaleBits uint64
+		text      string
+		unknown   bool
+		unkText   string
+		key       string
+		tokStamp  uint64
 		rtl       bool
-		sysRed    bool
+		winRed    bool
+		cellRed   bool
 		winHidden bool
 		winActive bool
 		inView    bool
 	}
 
-	prevKey := initOpts.EntranceKey
+	prevKey := curKey
 	firstWatch := true
-	readers.WatchFunc(func() cellSnap {
-		opts := readOpts()
+	readers.WatchAny(func() any {
+		val := readVal()
+		scale := readFloat64(o.Scale)
 		iv := false
 		if inView != nil {
 			iv = inView.Get()
 		}
 		return cellSnap{
-			opts:      opts,
-			tok:       tokens.Get(),
+			valBits:   canonicalFloat64Bits(val),
+			scaleBits: canonicalFloat64Bits(scale),
+			text:      prop.ReadText(o.Text),
+			unknown:   prop.ReadBool(o.Unknown),
+			unkText:   prop.ReadText(o.UnknownText),
+			key:       prop.ReadText(o.EntranceKey),
+			tokStamp:  paintutil.TokenStamp(tokens.Get()),
 			rtl:       rtlReader.Get(),
-			sysRed:    sysReduced.Get(),
+			winRed:    readWinRed(),
+			cellRed:   readCellRed(),
 			winHidden: winHidden.Get(),
 			winActive: winActive.Get(),
 			inView:    iv,
 		}
-	}, func(next, prev cellSnap) {
-		curOpts = next.opts
+	}, func(rawNext, rawPrev any) {
+		next := rawNext.(cellSnap)
+		var prev cellSnap
+		if rawPrev != nil {
+			prev = rawPrev.(cellSnap)
+		}
+		curVal = math.Float64frombits(next.valBits)
+		curScale = math.Float64frombits(next.scaleBits)
+		curText = next.text
+		curUnknown = next.unknown
+		curUnkText = next.unkText
+		curKey = next.key
 		curRTL = next.rtl
-		curPlan = resolvePlan(next.opts, next.rtl)
+		curPlan = resolvePlan(curVal, curScale, curUnknown, curUnkText, curRTL)
 		curInView = next.inView
 		if next.inView {
 			seenInView = true
 		}
-		disNow := probe.IsDisabledSync()
-		curWinInst = next.sysRed || next.winHidden || !next.winActive || c.Instant()
+		dis := disNow()
+		curWinInst = next.winRed || next.winHidden || !next.winActive || c.Instant()
 		offAfterSeen := seenInView && !next.inView
-		curCellInst = next.opts.ReduceMotion || disNow || offAfterSeen
+		curCellInst = (!curWinInst && next.cellRed) || dis || offAfterSeen
 
 		if firstWatch {
 			firstWatch = false
@@ -685,24 +686,23 @@ func mountValueBarCell(readOpts func() ValueBarOptions, optsDyn bool, initOpts V
 		}
 
 		instant := curWinInst || curCellInst
-		keyChanged := next.opts.EntranceKey != prevKey
-		prevKey = next.opts.EntranceKey
+		keyChanged := next.key != prevKey
+		prevKey = next.key
 
 		// When a new EntranceKey arrives while motion is enabled, defer the
 		// clock origin stamp to the upcoming frame's Draw so Frame 0 starts
 		// cleanly at 0 without jumping ahead by a refresh tick.
-		if keyChanged && !curWinInst && !next.opts.ReduceMotion && !disNow {
-			needOriginStamp = true
-			pendingOrigin = c.Now()
+		if keyChanged && !curWinInst && !next.cellRed && !dis {
+			origin.reset(c.Now())
 			stopTimers()
 			_, target := ratioState.Step(
 				curPlan.HasPositiveBar, curPlan.TargetRatio, 0,
-				next.opts.EntranceKey, false, next.inView,
+				next.key, false, next.inView,
 			)
 			ratioAnim.Stop()
 			ratioAnim.Jump(target)
 			ratioAnimMoving = false
-			_, textAnim := textAnimatesFor(next.opts, curPlan, 0)
+			_, textAnim := textAnimatesFor(curVal, curText, curPlan, 0)
 			if textAnim {
 				setNativeOpacity(0)
 			} else {
@@ -720,17 +720,17 @@ func mountValueBarCell(readOpts func() ValueBarOptions, optsDyn bool, initOpts V
 			ratioAnim.Jump(curPlan.TargetRatio)
 			ratioAnimMoving = false
 			if offAfterSeen || instant {
-				_, _ = sampleLiveEntrance(c.Now(), disNow, false)
+				_, _ = sampleLiveEntrance(c.Now(), dis, false)
 				setNativeOpacity(1)
 			}
 			return
 		}
 
-		entP, delay := sampleLiveEntrance(c.Now(), disNow, false)
+		entP, delay := sampleLiveEntrance(c.Now(), dis, false)
 
 		op, target := ratioState.Step(
 			curPlan.HasPositiveBar, curPlan.TargetRatio, entP,
-			next.opts.EntranceKey, instant, next.inView || staticIdle,
+			next.key, instant, next.inView || staticIdle,
 		)
 		if op == tablecore.ValueBarRatioAnimate && (next.inView || staticIdle) && !instant {
 			ratioAnimMoving = true
@@ -741,7 +741,7 @@ func mountValueBarCell(readOpts func() ValueBarOptions, optsDyn bool, initOpts V
 			ratioAnimMoving = false
 		}
 
-		_, textAnim := textAnimatesFor(next.opts, curPlan, entP)
+		_, textAnim := textAnimatesFor(curVal, curText, curPlan, entP)
 		if textAnim && !instant {
 			setNativeOpacity(0)
 		} else {
@@ -759,24 +759,23 @@ func mountValueBarCell(readOpts func() ValueBarOptions, optsDyn bool, initOpts V
 		// Skip redundant post-Frame-1 repaint when only InView flipped from
 		// false to true for a cell that already settled or draws no bar/count-up.
 		onlyInitialInView := !prev.inView && next.inView &&
-			next.tok == prev.tok &&
+			next.tokStamp == prev.tokStamp &&
 			next.rtl == prev.rtl &&
-			next.sysRed == prev.sysRed &&
+			next.winRed == prev.winRed &&
+			next.cellRed == prev.cellRed &&
 			next.winHidden == prev.winHidden &&
 			next.winActive == prev.winActive &&
 			!keyChanged &&
-			next.opts.Value == prev.opts.Value &&
-			next.opts.Scale == prev.opts.Scale &&
-			next.opts.Text == prev.opts.Text &&
-			next.opts.Unknown == prev.opts.Unknown &&
-			next.opts.Tone == prev.opts.Tone &&
-			next.opts.Anchor == prev.opts.Anchor &&
-			next.opts.ReduceMotion == prev.opts.ReduceMotion
+			next.valBits == prev.valBits &&
+			next.scaleBits == prev.scaleBits &&
+			next.text == prev.text &&
+			next.unknown == prev.unknown &&
+			next.unkText == prev.unkText
 		if onlyInitialInView && (entP >= 1 || instant || (!curPlan.HasPositiveBar && !textAnim)) {
 			return
 		}
 		repaintVisuals()
-	}, nil)
+	})
 
 	return root
 }

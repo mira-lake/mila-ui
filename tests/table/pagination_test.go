@@ -13,6 +13,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -25,16 +26,38 @@ func tableFrameActive(h *testkit.Harness) bool {
 
 func TestPaginationIntentsAndAvailability(t *testing.T) {
 	next, previous := 0, 0
-	pageOpts := ui.NewSignalFunc(table.PageOptions{
-		Page: 1, PageSize: 5, Loaded: 5, Total: -1, HasMore: true,
-		OnNext:     func() { next++ },
-		OnPrevious: func() { previous++ },
-	}, nil)
-	status := ui.NewSignal(table.CollectionStatus{Count: 5, Error: "offline"})
+	page := ui.NewSignal(1)
+	busy := ui.NewSignal(false)
+	hasMore := ui.NewSignal(true)
+	more := ui.NewSignal(false)
+
+	type noticeState struct {
+		count            int
+		unknown, loading bool
+		errText          string
+	}
+	status := ui.NewSignal(noticeState{count: 5, errText: "offline"})
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill)).Children(func() {
-			table.Pagination(pageOpts)
-			table.CollectionNotice(status)
+			ui.DynamicOn(more.Get, func(isMore bool) {
+				table.Pagination(table.PageOptions{
+					Page:       page.Get,
+					PageSize:   func() int { return 5 },
+					Loaded:     func() int { return 5 },
+					Total:      func() int { return -1 },
+					HasMore:    hasMore.Get,
+					More:       isMore,
+					Busy:       busy.Get,
+					OnNext:     func() { next++ },
+					OnPrevious: func() { previous++ },
+				})
+			})
+			table.CollectionNotice(table.CollectionNoticeOptions{
+				Count:   func() int { return status.Get().count },
+				Unknown: func() bool { return status.Get().unknown },
+				Loading: func() bool { return status.Get().loading },
+				Error:   func() string { return status.Get().errText },
+			})
 			ui.Text("retained row")
 		})
 	}, testkit.WithSize(390, 844), testkit.WithMode(theme.AppearanceDark))
@@ -60,25 +83,21 @@ func TestPaginationIntentsAndAvailability(t *testing.T) {
 		t.Fatalf("positive unknown rendered as zero: %v", h.Texts())
 	}
 
-	cur := pageOpts.Peek()
-	cur.Busy = true
-	pageOpts.Set(cur)
+	busy.Set(true)
 	h.Frame()
 	_ = h.Click("下一页")
 	if next != 1 {
 		t.Fatal("busy executed")
 	}
 
-	cur.Busy = false
-	cur.More = true
-	pageOpts.Set(cur)
+	busy.Set(false)
+	more.Set(true)
 	h.Frame()
 	if err := h.Click("加载更多"); err != nil {
 		t.Fatal(err)
 	}
 
-	cur.HasMore = false
-	pageOpts.Set(cur)
+	hasMore.Set(false)
 	h.Frame()
 	_ = h.Click("加载更多")
 	if next != 2 {
@@ -90,7 +109,7 @@ func TestPaginationIntentsAndAvailability(t *testing.T) {
 	if !h.HasText("Load more") {
 		t.Fatal("expected localized English Load more button")
 	}
-	for _, st := range []table.CollectionStatus{{Unknown: true}, {Loading: true}, {Count: 0}} {
+	for _, st := range []noticeState{{unknown: true}, {loading: true}, {count: 0}} {
 		status.Set(st)
 		h.Frame()
 		if _, ok := h.Find("retained row"); !ok {
@@ -100,11 +119,21 @@ func TestPaginationIntentsAndAvailability(t *testing.T) {
 }
 
 func TestCollectionNoticeAndQueryBarFollowLocale(t *testing.T) {
-	status := ui.NewSignal(table.CollectionStatus{Count: 2, Error: "host service offline"})
+	type noticeState struct {
+		count            int
+		unknown, loading bool
+		errText          string
+	}
+	status := ui.NewSignal(noticeState{count: 2, errText: "host service offline"})
 	h := testkit.New(t, func() {
 		ui.Column().Children(func() {
 			table.QueryBar(func() { ui.Text("Caller filter") })
-			table.CollectionNotice(status)
+			table.CollectionNotice(table.CollectionNoticeOptions{
+				Count:   func() int { return status.Get().count },
+				Unknown: func() bool { return status.Get().unknown },
+				Loading: func() bool { return status.Get().loading },
+				Error:   func() string { return status.Get().errText },
+			})
 		})
 	}, testkit.WithSize(700, 280), testkit.WithMode(theme.AppearanceLight))
 	h.SetLocale("zh-Hans")
@@ -117,15 +146,15 @@ func TestCollectionNoticeAndQueryBarFollowLocale(t *testing.T) {
 		t.Fatal("missing English query toolbar name")
 	}
 	for _, tc := range []struct {
-		status table.CollectionStatus
+		status noticeState
 		text   string
 	}{
-		{table.CollectionStatus{Count: 2, Error: "host service offline"}, "Couldn’t refresh results: host service offline. Previous results are still available."},
-		{table.CollectionStatus{Error: "offline"}, "Couldn’t load results: offline. There are no results to display."},
-		{table.CollectionStatus{Loading: true, Count: 2}, "Refreshing results. Previous results are still available."},
-		{table.CollectionStatus{Loading: true}, "Loading results…"},
-		{table.CollectionStatus{Unknown: true}, "Results haven’t been loaded. The total is unknown."},
-		{table.CollectionStatus{}, "No matches"},
+		{noticeState{count: 2, errText: "host service offline"}, "Couldn’t refresh results: host service offline. Previous results are still available."},
+		{noticeState{errText: "offline"}, "Couldn’t load results: offline. There are no results to display."},
+		{noticeState{loading: true, count: 2}, "Refreshing results. Previous results are still available."},
+		{noticeState{loading: true}, "Loading results…"},
+		{noticeState{unknown: true}, "Results haven’t been loaded. The total is unknown."},
+		{noticeState{}, "No matches"},
 	} {
 		status.Set(tc.status)
 		h.Frame()
@@ -142,11 +171,14 @@ func TestPaginationFooterKeepsActionsStableAcrossDigitCount(t *testing.T) {
 			loaded := ui.NewSignal(9)
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
-					table.Pagination(func() table.PageOptions {
-						return table.PageOptions{
-							Page: page.Get(), PageSize: 1, Loaded: loaded.Get(), Total: 100,
-							HasMore: true, OnPrevious: func() {}, OnNext: func() {},
-						}
+					table.Pagination(table.PageOptions{
+						Page:       page.Get,
+						PageSize:   func() int { return 1 },
+						Loaded:     loaded.Get,
+						Total:      func() int { return 100 },
+						HasMore:    prop.True,
+						OnPrevious: func() {},
+						OnNext:     func() {},
 					})
 				})
 			}, testkit.WithSize(width, 240), testkit.WithMode(theme.AppearanceLight))
@@ -176,15 +208,11 @@ func TestPageNavWindowRulesAndBoundaries(t *testing.T) {
 	var intents []int
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
-			table.PageNav(func() table.PageNavOptions {
-				return table.PageNavOptions{
-					Page:      page.Get(),
-					PageCount: pageCount.Get(),
-					OnPageChange: func(next int) {
-						intents = append(intents, next)
-						page.Set(next)
-					},
-				}
+			table.PageNav(page.Get, pageCount.Get, table.PageNavOptions{
+				OnPageChange: func(next int) {
+					intents = append(intents, next)
+					page.Set(next)
+				},
 			})
 		})
 	}, testkit.WithSize(480, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
@@ -251,15 +279,11 @@ func TestPageNavClickFiveSlidesOutSixAndSettles(t *testing.T) {
 	var intents []int
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
-			table.PageNav(func() table.PageNavOptions {
-				return table.PageNavOptions{
-					Page:      page.Get(),
-					PageCount: 6,
-					OnPageChange: func(next int) {
-						intents = append(intents, next)
-						page.Set(next)
-					},
-				}
+			table.PageNav(page.Get, 6, table.PageNavOptions{
+				OnPageChange: func(next int) {
+					intents = append(intents, next)
+					page.Set(next)
+				},
 			})
 		})
 	}, testkit.WithSize(480, 200), testkit.WithMode(theme.AppearanceLight))
@@ -334,15 +358,11 @@ func TestPageNavRapidConsecutiveAndReverseClicks(t *testing.T) {
 	var intents []int
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
-			table.PageNav(func() table.PageNavOptions {
-				return table.PageNavOptions{
-					Page:      page.Get(),
-					PageCount: 12,
-					OnPageChange: func(next int) {
-						intents = append(intents, next)
-						page.Set(next)
-					},
-				}
+			table.PageNav(page.Get, 12, table.PageNavOptions{
+				OnPageChange: func(next int) {
+					intents = append(intents, next)
+					page.Set(next)
+				},
 			})
 		})
 	}, testkit.WithSize(520, 200), testkit.WithMode(theme.AppearanceDark))
@@ -399,16 +419,13 @@ func TestPageNavExternalUpdatesKeyboardFocusAndReduceMotion(t *testing.T) {
 	callbacks := 0
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
-			table.PageNav(func() table.PageNavOptions {
-				return table.PageNavOptions{
-					Page:         callerPage.Get(),
-					PageCount:    pageCount.Get(),
-					ReduceMotion: reduceMotion.Get(),
+			theme.WithReducedMotion(reduceMotion, func() {
+				table.PageNav(callerPage.Get, pageCount.Get, table.PageNavOptions{
 					OnPageChange: func(next int) {
 						callbacks++
 						callerPage.Set(next)
 					},
-				}
+				})
 			})
 		})
 	}, testkit.WithSize(520, 200), testkit.WithMode(theme.AppearanceLight))
@@ -471,11 +488,8 @@ func TestPageNavFarJumpEntersNearDestination(t *testing.T) {
 	page := ui.NewSignal(2)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
-			table.PageNav(func() table.PageNavOptions {
-				return table.PageNavOptions{
-					Page: page.Get(), PageCount: 50,
-					OnPageChange: func(next int) { page.Set(next) },
-				}
+			table.PageNav(page.Get, 50, table.PageNavOptions{
+				OnPageChange: func(next int) { page.Set(next) },
 			})
 			ui.Button("Last page").OnClick(func() { page.Set(50) })
 			ui.Button("First page").OnClick(func() { page.Set(1) })
@@ -516,12 +530,8 @@ func TestPageNavLargeRangeStaysBounded(t *testing.T) {
 	page := ui.NewSignal(1)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
-			table.PageNav(func() table.PageNavOptions {
-				return table.PageNavOptions{
-					Page:         page.Get(),
-					PageCount:    1000,
-					OnPageChange: func(next int) { page.Set(next) },
-				}
+			table.PageNav(page.Get, 1000, table.PageNavOptions{
+				OnPageChange: func(next int) { page.Set(next) },
 			})
 		})
 	}, testkit.WithSize(520, 200), testkit.WithMode(theme.AppearanceLight))
@@ -551,8 +561,8 @@ func TestPageNavLargePageGeometry(t *testing.T) {
 				count += 10
 			}
 			h := testkit.New(t, func() {
-				table.PageNav(table.PageNavOptions{Page: page, PageCount: count, ReduceMotion: true, OnPageChange: func(int) {}})
-			}, testkit.WithSize(500, 100), testkit.WithMode(theme.AppearanceLight))
+				table.PageNav(page, count, table.PageNavOptions{OnPageChange: func(int) {}})
+			}, testkit.WithSize(500, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			h.SetLocale("zh-Hans")
 			start := min(page-2, count-4)
 			assertPageNavPitch(t, h, start, 5)
@@ -568,12 +578,8 @@ func TestPageNavLargePageMotionGeometry(t *testing.T) {
 		t.Run(fmt.Sprint(base), func(t *testing.T) {
 			page := ui.NewSignal(base)
 			h := testkit.New(t, func() {
-				table.PageNav(func() table.PageNavOptions {
-					return table.PageNavOptions{
-						Page:         page.Get(),
-						PageCount:    base + 10,
-						OnPageChange: func(next int) { page.Set(next) },
-					}
+				table.PageNav(page.Get, base+10, table.PageNavOptions{
+					OnPageChange: func(next int) { page.Set(next) },
 				})
 			}, testkit.WithSize(500, 100), testkit.WithMode(theme.AppearanceLight))
 			h.SetLocale("zh-Hans")
@@ -699,11 +705,8 @@ func TestPageNavSkipsFadedPagesInKeyboardOrder(t *testing.T) {
 	var intents []int
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
-			table.PageNav(func() table.PageNavOptions {
-				return table.PageNavOptions{
-					Page: page.Get(), PageCount: 100,
-					OnPageChange: func(next int) { intents = append(intents, next) },
-				}
+			table.PageNav(page.Get, 100, table.PageNavOptions{
+				OnPageChange: func(next int) { intents = append(intents, next) },
 			})
 		})
 	}, testkit.WithSize(520, 200), testkit.WithMode(theme.AppearanceLight))
@@ -749,24 +752,31 @@ func TestPageNavSkipsFadedPagesInKeyboardOrder(t *testing.T) {
 }
 
 func TestPageNavAvailabilityAndMaxIntIntent(t *testing.T) {
-	opts := ui.NewSignalFunc(table.PageNavOptions{Page: math.MaxInt - 1, PageCount: math.MaxInt, ReduceMotion: true}, nil)
+	page := ui.NewSignal(math.MaxInt - 1)
+	busy := ui.NewSignal(false)
+	disabled := ui.NewSignal(false)
+	hasCB := ui.NewSignal(true)
 	var intents []int
 	accept := false
 	onChange := func(next int) {
 		intents = append(intents, next)
 		if accept {
-			cur := opts.Peek()
-			cur.Page = next
-			opts.Set(cur)
+			page.Set(next)
 		}
 	}
-	cur := opts.Peek()
-	cur.OnPageChange = onChange
-	opts.Set(cur)
 
 	h := testkit.New(t, func() {
-		table.PageNav(opts)
-	}, testkit.WithSize(520, 200), testkit.WithMode(theme.AppearanceLight))
+		ui.DynamicOn(hasCB.Get, func(withCB bool) {
+			var cb func(int)
+			if withCB {
+				cb = onChange
+			}
+			table.PageNav(page.Get, math.MaxInt, table.PageNavOptions{
+				Busy:         busy.Get,
+				OnPageChange: cb,
+			}).Disabled(disabled)
+		})
+	}, testkit.WithSize(520, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("zh-Hans")
 
 	click := func(label string) {
@@ -775,11 +785,11 @@ func TestPageNavAvailabilityAndMaxIntIntent(t *testing.T) {
 			t.Fatal(err)
 		}
 	}
-	current := func(page int) {
+	current := func(p int) {
 		t.Helper()
-		info, ok := h.AccessByRole(ui.RoleButton, "第 "+groupPageDigits(page)+" 页")
+		info, ok := h.AccessByRole(ui.RoleButton, "第 "+groupPageDigits(p)+" 页")
 		if !ok || info.Current != ui.CurrentPage {
-			t.Fatalf("page %d is not current: %+v", page, info)
+			t.Fatalf("page %d is not current: %+v", p, info)
 		}
 	}
 	click("下一页")
@@ -788,17 +798,16 @@ func TestPageNavAvailabilityAndMaxIntIntent(t *testing.T) {
 		t.Fatalf("host rejection got intents %v", intents)
 	}
 	for _, state := range []struct {
-		busy, disabled bool
-		callback       func(int)
+		busy, disabled, withCB bool
 	}{
-		{true, false, onChange},
-		{true, true, onChange},
-		{false, true, onChange},
-		{false, false, nil},
+		{true, false, true},
+		{true, true, true},
+		{false, true, true},
+		{false, false, false},
 	} {
-		cur := opts.Peek()
-		cur.Busy, cur.Disabled, cur.OnPageChange = state.busy, state.disabled, state.callback
-		opts.Set(cur)
+		busy.Set(state.busy)
+		disabled.Set(state.disabled)
+		hasCB.Set(state.withCB)
 		h.Frame()
 		nav, ok := h.AccessByRole(ui.RoleNavigation, "分页导航")
 		next, hasNext := h.AccessByRole(ui.RoleButton, "下一页")
@@ -814,9 +823,9 @@ func TestPageNavAvailabilityAndMaxIntIntent(t *testing.T) {
 	}
 
 	accept = true
-	cur = opts.Peek()
-	cur.Busy, cur.Disabled, cur.OnPageChange = false, false, onChange
-	opts.Set(cur)
+	busy.Set(false)
+	disabled.Set(false)
+	hasCB.Set(true)
 	h.Frame()
 	click("下一页")
 	current(math.MaxInt)
@@ -825,12 +834,10 @@ func TestPageNavAvailabilityAndMaxIntIntent(t *testing.T) {
 		t.Fatalf("MaxInt boundary: next=%+v intents=%v", last, intents)
 	}
 
-	cur = opts.Peek()
-	cur.Page = math.MinInt
-	opts.Set(cur)
+	page.Set(math.MinInt)
 	h.Frame()
 	current(1)
-	if opts.Peek().Page != math.MinInt || len(intents) != 2 || tableFrameActive(h) {
+	if page.Peek() != math.MinInt || len(intents) != 2 || tableFrameActive(h) {
 		t.Fatal("clamping MinInt mutated the host, emitted an intent, or left pending motion")
 	}
 }
@@ -844,10 +851,8 @@ func TestPageNavMotionRestartsFromRest(t *testing.T) {
 			mounted := ui.NewSignal(true)
 			h := testkit.New(t, func() {
 				ui.Show(mounted, func() {
-					table.PageNav(func() table.PageNavOptions {
-						return table.PageNavOptions{
-							Page: page.Get(), PageCount: count.Get(), ReduceMotion: reduced.Get(),
-						}
+					theme.WithReducedMotion(reduced, func() {
+						table.PageNav(page.Get, count.Get, table.PageNavOptions{})
 					})
 				})
 			}, testkit.WithSize(520, 200), testkit.WithMode(theme.AppearanceLight))
@@ -909,10 +914,8 @@ func TestPageNavDropsMotionWhileUnavailable(t *testing.T) {
 			disabled := ui.NewSignal(false)
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill)).Hidden(hidden).Disabled(disabled).Children(func() {
-					table.PageNav(func() table.PageNavOptions {
-						return table.PageNavOptions{
-							Page: page.Get(), PageCount: 20, OnPageChange: func(int) {},
-						}
+					table.PageNav(page.Get, 20, table.PageNavOptions{
+						OnPageChange: func(int) {},
 					})
 				})
 			}, testkit.WithSize(380, 160), testkit.WithMode(theme.AppearanceLight))
@@ -947,14 +950,20 @@ func TestPageNavDropsMotionWhileUnavailable(t *testing.T) {
 }
 
 func TestPaginationBusyDistinguishesFromExhaustedDisabled(t *testing.T) {
-	opts := ui.NewSignalFunc(table.PageOptions{
-		Page: 1, PageSize: 10, Loaded: 10, Total: -1,
-		HasMore: true, More: true, Busy: true,
-		OnNext: func() {},
-	}, nil)
+	busy := ui.NewSignal(true)
+	hasMore := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
-			table.Pagination(opts)
+			table.Pagination(table.PageOptions{
+				Page:     func() int { return 1 },
+				PageSize: func() int { return 10 },
+				Loaded:   func() int { return 10 },
+				Total:    func() int { return -1 },
+				HasMore:  hasMore.Get,
+				More:     true,
+				Busy:     busy.Get,
+				OnNext:   func() {},
+			})
 		})
 	}, testkit.WithSize(640, 140), testkit.WithMode(theme.AppearanceLight))
 	h.SetLocale("en")
@@ -975,10 +984,8 @@ func TestPaginationBusyDistinguishesFromExhaustedDisabled(t *testing.T) {
 	}
 
 	h.SetLocale("en")
-	cur := opts.Peek()
-	cur.Busy = false
-	cur.HasMore = false
-	opts.Set(cur)
+	busy.Set(false)
+	hasMore.Set(false)
 	h.Frame()
 	exhaustedBtn, ok := h.AccessByRole(ui.RoleButton, "Load more")
 	if !ok || !exhaustedBtn.Disabled || exhaustedBtn.Busy {
@@ -992,12 +999,10 @@ func TestPaginationBusyDistinguishesFromExhaustedDisabled(t *testing.T) {
 		t.Fatal("busy and exhausted disabled pagination rendered identical pixels")
 	}
 
-	cur.HasMore = true
-	cur.Busy = true
-	opts.Set(cur)
+	hasMore.Set(true)
+	busy.Set(true)
 	h.Frame()
-	cur.Busy = false
-	opts.Set(cur)
+	busy.Set(false)
 	h.Frame()
 	h.Advance(200 * time.Millisecond)
 	if tableFrameActive(h) {
@@ -1017,9 +1022,14 @@ func TestPaginationBusySteadyUnderReduceMotionAndDisabledAncestor(t *testing.T) 
 		t.Run(tc.name, func(t *testing.T) {
 			nextCalls := 0
 			opts := table.PageOptions{
-				Page: 1, PageSize: 10, Loaded: 10, Total: -1,
-				HasMore: true, More: true, Busy: true,
-				OnNext: func() { nextCalls++ },
+				Page:     func() int { return 1 },
+				PageSize: func() int { return 10 },
+				Loaded:   func() int { return 10 },
+				Total:    func() int { return -1 },
+				HasMore:  prop.True,
+				More:     true,
+				Busy:     prop.True,
+				OnNext:   func() { nextCalls++ },
 			}
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Disabled(tc.disabledAncestor).Children(func() {
@@ -1062,17 +1072,11 @@ func TestPageNavDisabledActivePageContrastIsDimmed(t *testing.T) {
 				ui.Box().Style(s.Size(s.Fill), s.Align(s.Center), s.Justify(s.Center), s.Dynamic(func() s.Attr {
 					return s.Background(tok.Get().Surface.Canvas)
 				})).Children(func() {
-					table.PageNav(func() table.PageNavOptions {
-						return table.PageNavOptions{
-							Page:         2,
-							PageCount:    6,
-							Disabled:     disabled.Get(),
-							ReduceMotion: true,
-							OnPageChange: func(int) {},
-						}
-					})
+					table.PageNav(2, 6, table.PageNavOptions{
+						OnPageChange: func(int) {},
+					}).Disabled(disabled)
 				})
-			}, testkit.WithSize(320, 80), testkit.WithMode(mode))
+			}, testkit.WithSize(320, 80), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			tok := h.Tokens().Peek()
 
@@ -1101,37 +1105,41 @@ func TestPageNavDisabledActivePageContrastIsDimmed(t *testing.T) {
 }
 
 func TestTableStaticNilConstantClosuresAndStyleTreeRow(t *testing.T) {
-	var nilPageOpts *ui.Signal[table.PageOptions]
-	var nilNavOpts *ui.Signal[table.PageNavOptions]
-	var nilStatus *ui.Signal[table.CollectionStatus]
-	var nilValBar *ui.Signal[table.ValueBarOptions]
-	var nilEntrance *ui.Signal[table.ValueBarEntranceOptions]
+	var nilInt func() int
+	var nilFloat *ui.Signal[float64]
 
 	treeSelected := ui.NewSignal(false)
+	reduced := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Gap(4)).Children(func() {
-			table.Pagination(nilPageOpts)
-			table.Pagination(func() table.PageOptions { return table.PageOptions{Page: 1, Loaded: 1, Total: 1} })
-			table.PageNav(nilNavOpts)
-			table.PageNav(func() table.PageNavOptions { return table.PageNavOptions{Page: 1, PageCount: 3, ReduceMotion: true} })
-			table.CollectionNotice(nilStatus)
-			table.CollectionNotice(func() table.CollectionStatus { return table.CollectionStatus{Count: 0} })
-			table.ValueBarCell(nilValBar)
-			table.ValueBarCell(func() table.ValueBarOptions {
-				return table.ValueBarOptions{Value: 10, Scale: 20, Text: "10", ReduceMotion: true}
+			table.Pagination(table.PageOptions{})
+			table.Pagination(table.PageOptions{Page: func() int { return 1 }, Loaded: func() int { return 1 }, Total: func() int { return 1 }})
+			table.PageNav(nilInt, nilInt, table.PageNavOptions{})
+			theme.WithReducedMotion(reduced, func() {
+				table.PageNav(1, 3, table.PageNavOptions{})
 			})
-			_ = table.ValueBarEntranceProgress(ui.Box().Style(s.Size(20, 20)), nilEntrance)
-			_ = table.ValueBarEntranceProgress(ui.Box().Style(s.Size(20, 20)), func() table.ValueBarEntranceOptions {
-				return table.ValueBarEntranceOptions{ReduceMotion: true}
+			table.CollectionNotice(table.CollectionNoticeOptions{})
+			table.CollectionNotice(table.CollectionNoticeOptions{Count: func() int { return 0 }})
+			table.ValueBarCell(nilFloat, table.ValueBarOptions{})
+			theme.WithReducedMotion(reduced, func() {
+				table.ValueBarCell(10, table.ValueBarOptions{
+					Scale: func() float64 { return 20 },
+					Text:  prop.Str("10"),
+				})
+			})
+			_ = table.ValueBarEntranceProgress(ui.Box().Style(s.Size(20, 20)), table.ValueBarEntranceOptions{})
+			theme.WithReducedMotion(reduced, func() {
+				_ = table.ValueBarEntranceProgress(ui.Box().Style(s.Size(20, 20)), table.ValueBarEntranceOptions{})
 			})
 			table.Table([]string{"a"}, func(v string) string { return v }, []ui.TableColumn{{ID: "c", Title: "Col", Width: 100}},
 				func(v string, _ int) { ui.Text(v) }, table.Options{}).Style(s.Height(80))
-			table.Table([]string{"b"}, func(v string) string { return v }, []ui.TableColumn{{ID: "c", Title: "Col", Width: 100}},
-				func(v string, _ int) { ui.Text(v) }, table.Options{
-					ReduceMotionFunc:          func() bool { return true },
-					HideSortColumnSurfaceFunc: func() bool { return false },
-					SubtleSelectionFunc:       func() bool { return true },
-				}).Style(s.Height(80))
+			theme.WithReducedMotion(reduced, func() {
+				table.Table([]string{"b"}, func(v string) string { return v }, []ui.TableColumn{{ID: "c", Title: "Col", Width: 100}},
+					func(v string, _ int) { ui.Text(v) }, table.Options{
+						HideSortColumnSurface: prop.False,
+						SubtleSelection:       prop.True,
+					}).Style(s.Height(80))
+			})
 			row := ui.Row().Children(func() { ui.Text("tree-node") })
 			table.StyleTreeRow(row, 1, treeSelected)
 		})
@@ -1152,8 +1160,12 @@ func TestPaginationAndPageNavOffElementReleaseDoesNotSwallowKeyboard(t *testing.
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
 				table.Pagination(table.PageOptions{
-					Page: 1, PageSize: 10, Loaded: 10, Total: 30, HasMore: true,
-					OnNext: func() { nextCalls++ },
+					Page:     func() int { return 1 },
+					PageSize: func() int { return 10 },
+					Loaded:   func() int { return 10 },
+					Total:    func() int { return 30 },
+					HasMore:  prop.True,
+					OnNext:   func() { nextCalls++ },
 				})
 			})
 		}, testkit.WithSize(420, 120), testkit.WithMode(theme.AppearanceLight))
@@ -1191,12 +1203,11 @@ func TestPaginationAndPageNavOffElementReleaseDoesNotSwallowKeyboard(t *testing.
 		var intents []int
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
-				table.PageNav(table.PageNavOptions{
-					Page: 2, PageCount: 8, ReduceMotion: true,
+				table.PageNav(2, 8, table.PageNavOptions{
 					OnPageChange: func(p int) { intents = append(intents, p) },
 				})
 			})
-		}, testkit.WithSize(420, 120), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(420, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		nextBtn := h.MustAccessByRole(ui.RoleButton, "Next page")

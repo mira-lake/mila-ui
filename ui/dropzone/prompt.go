@@ -5,9 +5,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type promptText struct{ heading, description, drop, note string }
@@ -88,16 +88,9 @@ var (
 	)
 )
 
-type noteVisibilityKey struct {
-	compact bool
-	settled bool
-}
-
 func (v *dropzoneView) mountPrompt(zoneRadius *ui.Animated) {
 	rowsInside := ui.NewMemo(func() bool {
-		in := v.inside.Get()
-		cnt := v.itemCount.Get()
-		return in && cnt > 0
+		return v.inside && v.itemCount.Get() > 0
 	})
 
 	padTopTarget := func() float32 {
@@ -129,9 +122,7 @@ func (v *dropzoneView) mountPrompt(zoneRadius *ui.Animated) {
 	btn := ui.ButtonBase().BaseStyle(promptTriggerBase).DimDisabled(false)
 	v.triggerSlot.Bind(btn)
 
-	readers.WatchSnapshot(v.tokReader.Get, func(tok, _ *theme.Tokens) {
-		tok.ConfigureFocusRing(btn, false)
-	})
+	paintutil.BindFocusRing(btn, v.tokReader, nil)
 
 	btn.Style(
 		s.Radius(func() float32 { return zoneRadius.Get() }),
@@ -214,14 +205,19 @@ func (v *dropzoneView) mountPrompt(zoneRadius *ui.Animated) {
 		initNote := ui.Untrack(noteTarget)
 		noteOpen := newTrackedAnimated(initNote, smoothSpring, noteTarget, v.effReduced.Get)
 		noteVisible := ui.NewSignal(initNote > 0.01).OwnedWrite()
-		readers.WatchSnapshot(func() noteVisibilityKey {
-			c := v.compact.Get()
-			st := noteOpen.Settled()
-			return noteVisibilityKey{compact: c, settled: st}
-		}, func(k, _ noteVisibilityKey) {
-			if !k.compact {
+		readers.WatchUint64(func() uint64 {
+			var bits uint64
+			if v.compact.Get() {
+				bits |= 1
+			}
+			if noteOpen.Settled() {
+				bits |= 2
+			}
+			return bits
+		}, func(bits, _ uint64) {
+			if bits&1 == 0 {
 				noteVisible.Set(true)
-			} else if k.settled {
+			} else if bits&2 != 0 {
 				noteVisible.Set(false)
 			}
 		})

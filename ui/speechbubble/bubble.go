@@ -268,11 +268,39 @@ func (m *message) plain() {
 		ui.Show(func() bool { return m.lines.Get() < 0 }, func() {
 			ui.Text(m.text.Get).PreserveSpaces().Style(s.MinWidth(0)).Selectable()
 		}, func() {
-			expandabletext.Text(m.expanded, m.text.Get, expandabletext.Options{
-				LinesFunc: m.lines.Get, FontFunc: func() string { return m.tokens.Get().Typography.ReadingFont }, FontSizeFunc: m.readingSize, LineHeight: theme.LineHeightBody,
-				FadeBackgroundFunc: func() s.Color { return m.background(m.tokens.Get()) }, MoreLabelFunc: m.more, LessLabelFunc: m.less,
-				ReduceMotion: m.ReduceMotion, ReduceMotionFunc: m.ReduceMotionFunc,
-			})
+			type textGeomKey struct {
+				lines int
+				font  string
+				size  float32
+			}
+			renderText := func() {
+				mount.KeyedAny(func() any {
+					return textGeomKey{
+						lines: m.lines.Get(),
+						font:  m.tokens.Get().Typography.ReadingFont,
+						size:  m.readingSize(),
+					}
+				}, func(v any) {
+					k := v.(textGeomKey)
+					expandabletext.Text(m.expanded, m.text.Get, expandabletext.Options{
+						Lines:          k.lines,
+						Font:           k.font,
+						FontSize:       k.size,
+						LineHeight:     theme.LineHeightBody,
+						FadeBackground: func() s.Color { return m.background(m.tokens.Get()) },
+						MoreLabel:      m.more,
+						LessLabel:      m.less,
+					})
+				})
+			}
+			if m.ReduceMotion || m.ReduceMotionFunc != nil {
+				localRed := readers.Func[bool](func() bool {
+					return m.ReduceMotion || (m.ReduceMotionFunc != nil && m.ReduceMotionFunc())
+				})
+				theme.WithReducedMotion(localRed, renderText)
+			} else {
+				renderText()
+			}
 		})
 	})
 }

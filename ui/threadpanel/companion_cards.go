@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/progressring"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -117,40 +118,40 @@ func EnvironmentCard(expanded *bool, o EnvironmentCardOptions) ui.Element {
 		if o.Environment != "" {
 			items = append(items, descriptions.DescriptionItem{
 				ID:         "env",
-				Label:      labels.Environment,
+				Label:      prop.Str(labels.Environment),
 				SingleLine: true,
-				Value:      o.Environment,
+				Value:      prop.Str(o.Environment),
 			})
 		}
 		if o.Node != "" {
 			items = append(items, descriptions.DescriptionItem{
 				ID:         "node",
-				Label:      labels.Node,
+				Label:      prop.Str(labels.Node),
 				SingleLine: true,
-				Value:      o.Node,
+				Value:      prop.Str(o.Node),
 			})
 		}
 		if o.Branch != "" {
 			items = append(items, descriptions.DescriptionItem{
 				ID:         "branch",
-				Label:      labels.Branch,
+				Label:      prop.Str(labels.Branch),
 				SingleLine: true,
-				Value:      o.Branch,
+				Value:      prop.Str(o.Branch),
 			})
 		}
 		if o.Model != "" {
 			items = append(items, descriptions.DescriptionItem{
 				ID:         "model",
-				Label:      labels.Model,
+				Label:      prop.Str(labels.Model),
 				SingleLine: true,
-				Value:      o.Model,
+				Value:      prop.Str(o.Model),
 			})
 		}
 		if o.Directory != "" {
 			dir := o.Directory
 			items = append(items, descriptions.DescriptionItem{
 				ID:         "dir",
-				Label:      labels.Directory,
+				Label:      prop.Str(labels.Directory),
 				SingleLine: true,
 				Content: func() {
 					descriptions.PathValue(dir, descriptions.PathValueOptions{
@@ -162,11 +163,10 @@ func EnvironmentCard(expanded *bool, o EnvironmentCardOptions) ui.Element {
 		}
 		items = append(items, o.ExtraItems...)
 
-		descriptions.Descriptions(descriptions.Options{
-			Label:      labels.Title,
+		descriptions.Descriptions(items, descriptions.Options{
+			Label:      prop.Str(labels.Title),
 			Compact:    true,
 			LabelWidth: labelWidth,
-			Items:      items,
 		})
 	})
 }
@@ -511,7 +511,7 @@ func renderCompanionWorkerHoverCard(
 
 func renderCompanionKindTag(text string) {
 	tag.Tag(text, tag.Options{
-		Tone: tag.TagNeutral,
+		Tone: func() tag.Tone { return tag.TagNeutral },
 		Size: tag.TagMicro,
 	}).Key("kind").Style(style.MinHeight(18)).Style(style.MaxWidth(72)).Style(style.Padding(0, theme.SpaceInline)).
 		Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.Radius(tok.Radius.Control) })).Role(ui.RoleGroup).Label(text)
@@ -558,12 +558,12 @@ func CompanionPlanCard(expanded *bool, items []checklist.TodoItem, o CompanionPl
 	return card.ExpandableCard(fieldSignal(expanded), card.ExpandableCardOptions{
 		Title: labels.Title,
 		Leading: func() {
-			progressring.Ring(progressring.Options{
-				Total:      total,
-				Completed:  done,
-				InProgress: active,
-				Size:       progressring.Medium,
-				Center:     fmt.Sprint(done),
+			withPanelReduced(o.ReduceMotion, func() {
+				progressring.Ring(total, done, progressring.Options{
+					InProgress: func() int { return active },
+					Size:       progressring.Medium,
+					Center:     prop.Str(fmt.Sprint(done)),
+				})
 			})
 		},
 		Summary: func() {

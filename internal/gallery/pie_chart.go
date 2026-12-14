@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -287,11 +288,11 @@ func (s *State) pieChartSections(index int) documentDetail {
 				lang := ui.Current().Locale()
 				d.controls(func() {
 					if index == 2 {
-						checkbox.Checkbox(d.HideReadout, checkbox.Options{Label: pieCopy(lang, "HideReadout")})
+						checkbox.Checkbox(d.HideReadout, checkbox.Options{Label: prop.Str(pieCopy(lang, "HideReadout"))})
 					}
-					checkbox.Checkbox(d.Missing, checkbox.Options{Label: lineCopy(lang, "Missing")})
-					checkbox.Checkbox(d.Zero, checkbox.Options{Label: areaCopy(lang, "Zero")})
-					checkbox.Checkbox(d.Reversed, checkbox.Options{Label: barCopy(lang, "Reverse")})
+					checkbox.Checkbox(d.Missing, checkbox.Options{Label: prop.Str(lineCopy(lang, "Missing"))})
+					checkbox.Checkbox(d.Zero, checkbox.Options{Label: prop.Str(areaCopy(lang, "Zero"))})
+					checkbox.Checkbox(d.Reversed, checkbox.Options{Label: prop.Str(barCopy(lang, "Reverse"))})
 				}, nil)
 			},
 		}},

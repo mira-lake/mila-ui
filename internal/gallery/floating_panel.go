@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -687,7 +688,7 @@ func floatingPanelSettings(d *floatingPanelDemo) {
 				{ID: "auto", Label: floatingPanelCopy(locale, "PlacementAuto")},
 				{ID: "right", Label: floatingPanelCopy(locale, "PlacementRight")},
 				{ID: "above", Label: floatingPanelCopy(locale, "PlacementAbove")},
-			}, segmented.Options{Label: floatingPanelCopy(locale, "PlacementLabel"), Size: button.Small})
+			}, segmented.Options{Label: prop.Str(floatingPanelCopy(locale, "PlacementLabel")), Size: button.Small})
 		})
 		ui.Column().Style(style.Gap(5), style.MinWidth(0)).Children(func() {
 			ui.Text(floatingPanelCopy(locale, "BackdropLabel")).Style(cardCaption(), style.TextColor(style.Palette.TextMuted))
@@ -695,9 +696,9 @@ func floatingPanelSettings(d *floatingPanelDemo) {
 				{ID: "scrim", Label: floatingPanelCopy(locale, "BackdropScrim")},
 				{ID: "none", Label: floatingPanelCopy(locale, "BackdropNone")},
 				{ID: "blur", Label: floatingPanelCopy(locale, "BackdropBlur")},
-			}, segmented.Options{Label: floatingPanelCopy(locale, "BackdropLabel"), Size: button.Small})
+			}, segmented.Options{Label: prop.Str(floatingPanelCopy(locale, "BackdropLabel")), Size: button.Small})
 		})
-		checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: floatingPanelCopy(locale, "ReduceMotion")})
+		checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: prop.Str(floatingPanelCopy(locale, "ReduceMotion"))})
 	})
 }
 

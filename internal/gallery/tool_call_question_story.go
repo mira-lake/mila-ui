@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -719,7 +720,7 @@ func renderToolCallQuestionStory(d *toolCallQuestionStoryDemo, prefs *toolCallIc
 					{ID: qStoryModeInteractive, Label: text("callQuestionStoryInteractive")},
 				}, segmented.Options{
 					Size:     button.Small,
-					Label:    text("callQuestionStoryMode"),
+					Label:    prop.Str(text("callQuestionStoryMode")),
 					OnChange: func(id string) { d.setMode(id); reset() },
 				})
 				segmented.Segmented(ui.NewSignal(d.speed), []segmented.SegmentOption{
@@ -728,7 +729,7 @@ func renderToolCallQuestionStory(d *toolCallQuestionStoryDemo, prefs *toolCallIc
 					{ID: qStorySpeed4x, Label: "4×"},
 				}, segmented.Options{
 					Size:     button.Small,
-					Label:    text("callStorySpeed"),
+					Label:    prop.Str(text("callStorySpeed")),
 					OnChange: func(id string) { d.speed = id; d.lastTick = time.Time{}; tick() },
 				})
 			}, func() { d.paused = !d.paused; d.lastTick = time.Time{}; tick() }, func() { d.skipToEnd(frame.now()); reset() }, func() { d.replayFromStart(); reset() })

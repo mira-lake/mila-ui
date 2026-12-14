@@ -29,7 +29,7 @@ func TestOpaqueFadeMatchesAlphaMaskThroughReversal(t *testing.T) {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Background(bg)).Children(func() {
 					o := expandabletext.Options{Lines: 3}
 					if mode == 1 {
-						o.FadeBackground = bg
+						o.FadeBackground = func() s.Color { return bg }
 					}
 					expandabletext.Text(open, strings.Repeat("Keep every word and the original line breaks.\n", 12), o)
 				})
@@ -83,9 +83,9 @@ func TestFoldedFadeRemeasuresAfterResize(t *testing.T) {
 			value := strings.Repeat("The complete sentence stays available. ", 4)
 			h := testkit.New(t, func() {
 				expandabletext.Text(open, value, expandabletext.Options{
-					Lines: 2, ReduceMotion: true, FadeBackground: tc.background,
+					Lines: 2, FadeBackground: func() s.Color { return tc.background },
 				}).Style(s.MaxWidth(s.Percent(100)))
-			}, testkit.WithSize(180, 500))
+			}, testkit.WithSize(180, 500), testkit.WithReduceMotion(true))
 			h.Frame()
 			if _, ok := h.Find("展开更多"); !ok {
 				t.Fatal("narrow text should overflow")

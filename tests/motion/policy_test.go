@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestWindowPolicyLifetimeAndCleanup(t *testing.T) {
@@ -39,7 +40,7 @@ func TestWindowPolicyLifetimeAndCleanup(t *testing.T) {
 	}
 
 	// Second independent window stays isolated and cleans up on Close.
-	other := ui.NewTester(func() {
+	other := testkit.New(t, func() {
 		if got := motion.PolicyOf().Peek(); got != (motion.Policy{}) {
 			t.Fatalf("unadopted window policy = %+v, want zero", got)
 		}
@@ -47,7 +48,7 @@ func TestWindowPolicyLifetimeAndCleanup(t *testing.T) {
 		if got := motion.PolicyOf().Peek(); got.MaxFPS != motion.FPS30 {
 			t.Fatalf("other window policy = %+v, want FPS30", got)
 		}
-	}, 40, 40)
+	}, testkit.WithSize(40, 40), testkit.WithoutTheme())
 	if got := motion.ActiveScopeCount(); got != 2 {
 		t.Fatalf("ActiveScopeCount() with 2 windows = %d, want 2", got)
 	}
@@ -187,8 +188,7 @@ func TestMotionReducedConvergenceAndZeroAlloc(t *testing.T) {
 	h.Close()
 
 	// Warm PolicyOf / Reduced(false) / PaceOf on an adopted window allocate zero times.
-	ui.TakeTurn(t)
-	tt := ui.NewTester(func() {
+	allocH := testkit.New(t, func() {
 		motion.Adopt(motion.Policy{})
 		if n := testing.AllocsPerRun(100, func() {
 			_ = motion.PolicyOf()
@@ -197,8 +197,8 @@ func TestMotionReducedConvergenceAndZeroAlloc(t *testing.T) {
 		}); n != 0 {
 			t.Fatalf("adopted PolicyOf/Reduced/PaceOf allocated %v times", n)
 		}
-	}, 40, 40)
-	tt.Close()
+	}, testkit.WithSize(40, 40), testkit.WithoutTheme())
+	allocH.Close()
 }
 
 func TestMotionCurvesAndTransitionPresets(t *testing.T) {
@@ -308,9 +308,9 @@ func TestWindowPolicyLateAdoptAndProviderRemount(t *testing.T) {
 				return "policy-full"
 			})
 			motion.TextShimmer("Live status", motion.TextShimmerOptions{
-				Active:         true,
-				BaseColor:      s.RGB(90, 90, 90),
-				HighlightColor: s.RGB(255, 255, 255),
+				Active:         prop.True,
+				BaseColor:      func() s.Color { return s.RGB(90, 90, 90) },
+				HighlightColor: func() s.Color { return s.RGB(255, 255, 255) },
 				FontSize:       16,
 			})
 			ui.Show(showProvider.Get, func() {

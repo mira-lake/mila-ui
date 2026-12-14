@@ -49,58 +49,55 @@ func buildMetadataCode(index int, d *metadataDemo, language string) string {
 	t := func(key string) string { return metadataText(language, key) }
 	labelWidth := metadataLabelWidth(language)
 	if index >= 2 {
-		return fmt.Sprintf(`descriptions.Descriptions(descriptions.Options{
-    Label: %q, Compact: true, LabelWidth: %g,
-    Items: []descriptions.DescriptionItem{
-        {ID: "channel", Label: %q, Icon: icons.GitBranch(), SingleLine: true, Content: func() {
-            %s
-        }},
-    },
-}).Style(style.MaxWidth(%g))`, t("Profile"), labelWidth, t("Channel"), strings.ReplaceAll(metadataSelectSource(d, index == 3, true, language), "\n", "\n            "), metadataWidth(index, d.Narrow.Get()))
+		return fmt.Sprintf(`descriptions.Descriptions([]descriptions.DescriptionItem{
+    {ID: "channel", Label: prop.Str(%q), Icon: icons.GitBranch, SingleLine: true, Content: func() {
+        %s
+    }},
+}, descriptions.Options{
+    Label: prop.Str(%q), Compact: true, LabelWidth: %g,
+}).Style(style.MaxWidth(%g))`, t("Channel"), strings.ReplaceAll(metadataSelectSource(d, index == 3, true, language), "\n", "\n        "), t("Profile"), labelWidth, metadataWidth(index, d.Narrow.Get()))
 	}
 	name, note := metadataContent(d, language)
 	if index == 0 {
-		return fmt.Sprintf(`descriptions.Descriptions(descriptions.Options{
-    Label: %q, Compact: true, LabelWidth: %g,
-    Items: []descriptions.DescriptionItem{
-        {ID: "object", Label: %q, Icon: icons.Box(), Value: %q, SingleLine: true},
-        {ID: "collection", Label: %q, Icon: icons.BookOpen(), Value: %q, SingleLine: true},
-        {ID: "edition", Label: %q, Icon: icons.Tag(), Value: "2026.11", SingleLine: true},
-        {ID: "path", Label: %q, Icon: icons.FolderOpen(), SingleLine: true, Content: func() {
-            descriptions.PathValue(%q, descriptions.PathValueOptions{Compact: true})
-        }},
-        {ID: "notes", Label: %q, Icon: icons.FileText(), Value: %q},
-    },
-})`, t("Profile"), labelWidth, t("Object"), name, t("Collection"), t("CollectionName"), t("Edition"), t("Directory"), metadataPath, t("Notes"), note)
+		return fmt.Sprintf(`descriptions.Descriptions([]descriptions.DescriptionItem{
+    {ID: "object", Label: prop.Str(%q), Icon: icons.Box, Value: prop.Str(%q), SingleLine: true},
+    {ID: "collection", Label: prop.Str(%q), Icon: icons.BookOpen, Value: prop.Str(%q), SingleLine: true},
+    {ID: "edition", Label: prop.Str(%q), Icon: icons.Tag, Value: prop.Str("2026.11"), SingleLine: true},
+    {ID: "path", Label: prop.Str(%q), Icon: icons.FolderOpen, SingleLine: true, Content: func() {
+        descriptions.PathValue(%q, descriptions.PathValueOptions{Compact: true})
+    }},
+    {ID: "notes", Label: prop.Str(%q), Icon: icons.FileText, Value: prop.Str(%q)},
+}, descriptions.Options{
+    Label: prop.Str(%q), Compact: true, LabelWidth: %g,
+})`, t("Object"), name, t("Collection"), t("CollectionName"), t("Edition"), t("Directory"), metadataPath, t("Notes"), note, t("Profile"), labelWidth)
 	}
 	return fmt.Sprintf(`// Retain model.Selected; host.ChannelChanged handles selection intent.
 path := %q
-descriptions.Descriptions(descriptions.Options{
-    Label: %q, Compact: true, LabelWidth: %g,
-    Items: []descriptions.DescriptionItem{
-        {ID: "object", Label: %q, Icon: icons.Box(), SingleLine: true, Content: func() {
-            link.Link("Northstar Archive", "https://example.com/collections/northstar", link.Options{}).Style(style.SingleLine(true), style.FontSize(13))
-        }},
-        {ID: "availability", Label: %q, Icon: icons.Shield(), SingleLine: true, Content: func() {
-            ui.Row().Children(func() {
-                tag.Tag(%q, tag.Options{Tone: tag.TagSuccess}).Role(ui.RoleStatus).Label(%q)
-            })
-        }},
-        {ID: "path", Label: %q, Icon: icons.FolderOpen(), SingleLine: true, Content: func() {
-            ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
-                descriptions.PathValue(path, descriptions.PathValueOptions{Compact: true}).Style(style.Grow(1))
+descriptions.Descriptions([]descriptions.DescriptionItem{
+    {ID: "object", Label: prop.Str(%q), Icon: icons.Box, SingleLine: true, Content: func() {
+        link.Link("Northstar Archive", "https://example.com/collections/northstar", link.Options{}).Style(style.SingleLine(true), style.FontSize(13))
+    }},
+    {ID: "availability", Label: prop.Str(%q), Icon: icons.Shield, SingleLine: true, Content: func() {
+        ui.Row().Children(func() {
+            tag.Tag(%q, tag.Options{Tone: func() tag.Tone { return tag.TagSuccess }}).Role(ui.RoleStatus).Label(%q)
+        })
+    }},
+    {ID: "path", Label: prop.Str(%q), Icon: icons.FolderOpen, SingleLine: true, Content: func() {
+        ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
+            descriptions.PathValue(path, descriptions.PathValueOptions{Compact: true}).Style(style.Grow(1))
 
-                theme.WithReducedMotion(ui.NewSignal(true), func() {
-                    button.CopyButton(%q, path, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}}).Style(
-                        style.Width(24), style.Height(24), style.NoShrink(true), style.TextColor(style.Palette.TextMuted),
-                        style.Hover(style.TextColor(style.Palette.Text)), style.Focused(style.TextColor(style.Palette.Text)))
-                })
+            theme.WithReducedMotion(ui.NewSignal(true), func() {
+                button.CopyButton(%q, path, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}}).Style(
+                    style.Width(24), style.Height(24), style.NoShrink(true), style.TextColor(style.Palette.TextMuted),
+                    style.Hover(style.TextColor(style.Palette.Text)), style.Focused(style.TextColor(style.Palette.Text)))
             })
-        }},
-        {ID: "channel", Label: %q, Icon: icons.GitBranch(), SingleLine: true, Content: func() {
-            %s
-        }},
-        {ID: "notes", Label: %q, Icon: icons.FileText(), Value: %q},
-    },
-})`, metadataPath, t("Profile"), labelWidth, t("Object"), t("Availability"), t("Ready"), t("Ready"), t("Directory"), t("CopyPath"), t("Channel"), strings.ReplaceAll(metadataSelectSource(d, false, false, language), "\n", "\n            "), t("Notes"), note)
+        })
+    }},
+    {ID: "channel", Label: prop.Str(%q), Icon: icons.GitBranch, SingleLine: true, Content: func() {
+        %s
+    }},
+    {ID: "notes", Label: prop.Str(%q), Icon: icons.FileText, Value: prop.Str(%q)},
+}, descriptions.Options{
+    Label: prop.Str(%q), Compact: true, LabelWidth: %g,
+})`, metadataPath, t("Object"), t("Availability"), t("Ready"), t("Ready"), t("Directory"), t("CopyPath"), t("Channel"), strings.ReplaceAll(metadataSelectSource(d, false, false, language), "\n", "\n        "), t("Notes"), note, t("Profile"), labelWidth)
 }

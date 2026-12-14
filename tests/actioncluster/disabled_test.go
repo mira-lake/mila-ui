@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/actioncluster"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestClusterChainedDisableBeforeActivation(t *testing.T) {
@@ -26,11 +27,11 @@ func TestClusterChainedDisableBeforeActivation(t *testing.T) {
 					items := sampleItems(&calls)
 					items[0].KeepOpen = via == "shortcut"
 					actioncluster.Cluster(open, items, actioncluster.Options{
-						Label: "Open", ReduceMotion: true,
+						Label:    prop.Str("Open"),
 						OnSelect: func(id string) { calls = append(calls, id) },
 					}).Disabled(disabled)
 				})
-			}, testkit.WithSize(480, 360))
+			}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
 			h.Frame()
 			item, ok := h.AccessNamed("Quick note")
 			if !ok {
@@ -97,17 +98,17 @@ func TestClusterChainedDisableBeforeActivation(t *testing.T) {
 	}
 }
 
-func TestClusterDisabledLayers(t *testing.T) {
+func TestClusterDisabledLayersAndContract(t *testing.T) {
 	open := ui.NewSignal(false)
-	own, chain, ancestor := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+	chain, ancestor := ui.NewSignal(false), ui.NewSignal(false)
 	var calls []string
 	h := testkit.New(t, func() {
 		ui.Box().Style(fillCenter()).Disabled(ancestor).Children(func() {
 			actioncluster.Cluster(open, sampleItems(&calls), actioncluster.Options{
-				Label: "Open", HoverOpen: true, ReduceMotion: true, DisabledFunc: own.Get,
+				Label: prop.Str("Open"), HoverOpen: true,
 			}).Disabled(chain)
 		})
-	}, testkit.WithSize(480, 360))
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
 	checkDisabled := func() {
 		t.Helper()
 		h.Frame()
@@ -124,11 +125,6 @@ func TestClusterDisabledLayers(t *testing.T) {
 		h.MoveTo(ui.Point{X: 8, Y: 8})
 	}
 	chain.Set(true)
-	own.Set(true)
-	chain.Set(false)
-	checkDisabled()
-	chain.Set(true)
-	own.Set(false)
 	checkDisabled()
 	ancestor.Set(true)
 	chain.Set(false)
@@ -158,4 +154,27 @@ func TestClusterDisabledLayers(t *testing.T) {
 	if !open.Peek() || len(calls) > 0 {
 		t.Fatalf("disabled item acted: open=%v, calls=%v", open.Peek(), calls)
 	}
+
+	// Native Disabled contract via AssertDisabledContractWith.
+	toggles := 0
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			op := ui.NewSignal(false)
+			ui.Watch(op.Get, func(on, prev bool) {
+				if on != prev {
+					toggles++
+				}
+			})
+			return actioncluster.Cluster(op, []actioncluster.Item{
+				{ID: "note", Label: "Quick note"},
+			}, actioncluster.Options{
+				Label:      prop.Str("Open"),
+				CloseLabel: prop.Str("Close"),
+			})
+		},
+		Trigger: func(h *testkit.Harness) {
+			h.ClickAt(h.MustAccessNamed("Open").Bounds.Center())
+		},
+		Fires: func() int { return toggles },
+	})
 }

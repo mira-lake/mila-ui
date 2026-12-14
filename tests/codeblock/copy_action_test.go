@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestCodeBlockStaticNilStatePersistsUntilUnmount(t *testing.T) {
@@ -15,7 +16,7 @@ func TestCodeBlockStaticNilStatePersistsUntilUnmount(t *testing.T) {
 		ui.Button("Keep focus")
 		ui.Show(shown, func() {
 			codeblock.CodeBlock(nil, source, codeblock.Options{
-				Title: "Reader", Copy: true, Collapsible: true, Height: 100,
+				Title: prop.Str("Reader"), Copy: true, Collapsible: true, Height: 100,
 			})
 		})
 	}, testkit.WithSize(480, 320))

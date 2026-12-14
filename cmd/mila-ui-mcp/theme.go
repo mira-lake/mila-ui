@@ -52,10 +52,11 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 						strings.HasPrefix(name, "Apply") ||
 						strings.HasPrefix(name, "Paint") ||
 						strings.HasPrefix(name, "Contrast") ||
+						strings.HasPrefix(name, "Recipe") ||
 						hasName(name, "AccentOf", "Catalog", "ChartOf", "Composite", "DefaultAccent", "DiffOf", "FormatHex", "TintPercent", "TintAmount", "ScaleAlpha", "WithAlpha8", "RelativeLuminance", "NestedRadius", "OuterRadius", "ZoomLevels", "StepZoom")
 				}),
 				Methods: slices.DeleteFunc(slices.Clone(api.Methods), func(d declaration) bool {
-					return !hasName(d.Receiver, "Tokens", "ContrastKind", "Tint", "*Tint", "ShadowSpec", "TypographyTokens", "TextStyle", "ControlSize", "*Recipes")
+					return !hasName(d.Receiver, "Tokens", "ContrastKind", "Tint", "*Tint", "ShadowSpec", "TypographyTokens", "TextStyle", "ControlSize", "Recipes", "*Recipes", "RowSurface", "*RowSurface")
 				}),
 				Constants: selectDeclarations(api.Constants, func(name string) bool {
 					return strings.HasPrefix(name, "DefaultTint") ||
@@ -91,6 +92,8 @@ func listThemeTokens(source fs.FS, section string) (themeContract, error) {
 				}),
 				Functions: selectDeclarations(api.Functions, func(name string) bool {
 					return strings.Contains(name, "Appearance") ||
+						strings.Contains(name, "ReduceMotion") ||
+						strings.Contains(name, "ReducedMotion") ||
 						strings.HasPrefix(name, "Preset") ||
 						hasName(name, "Theme", "ModeOf", "Adopt", "AdoptOptions", "WithOptions", "WithReducedMotion", "Resolve", "ResolveOptions", "SyntaxSchemeFor", "TraitsFor")
 				}),

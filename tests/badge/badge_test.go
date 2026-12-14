@@ -2,7 +2,6 @@ package badge_test
 
 import (
 	"bytes"
-	"context"
 	"fmt"
 	"image/color"
 	"math"
@@ -16,8 +15,68 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func toneConst(v badge.Tone) func() badge.Tone {
+	return func() badge.Tone { return v }
+}
+
+func presenceConst(v badge.BadgePresence) func() badge.BadgePresence {
+	return func() badge.BadgePresence { return v }
+}
+
+func colorConst(v s.Color) func() s.Color {
+	return func() s.Color { return v }
+}
+
+func iconConst(v *ui.SVG) func() *ui.SVG {
+	return func() *ui.SVG { return v }
+}
+
+func itemToOptions(v badge.Item) badge.Options {
+	var icon func() *ui.SVG
+	if v.Icon != nil {
+		icon = iconConst(v.Icon)
+	}
+	var pres func() badge.BadgePresence
+	if v.Presence != badge.PresenceNone {
+		pres = presenceConst(v.Presence)
+	}
+	var tone func() badge.Tone
+	if v.Tone != badge.BadgeDanger {
+		tone = toneConst(v.Tone)
+	}
+	var col func() s.Color
+	if v.Color.IsSet() {
+		col = colorConst(v.Color)
+	}
+	var cut func() s.Color
+	if v.CutoutColor.IsSet() {
+		cut = colorConst(v.CutoutColor)
+	}
+	return badge.Options{
+		Max:         v.Max,
+		ShowZero:    v.ShowZero,
+		Text:        prop.Str(v.Text),
+		Icon:        icon,
+		Subtle:      v.Subtle,
+		Dot:         v.Dot,
+		Presence:    pres,
+		Invisible:   prop.Flag(v.Invisible),
+		Tone:        tone,
+		Color:       col,
+		Size:        v.Size,
+		Anchor:      v.Anchor,
+		Overlap:     v.Overlap,
+		Offset:      v.Offset,
+		CutoutColor: cut,
+		NoCutout:    v.NoCutout,
+		Label:       prop.Str(v.Label),
+		Decorative:  v.Decorative,
+	}
+}
 
 func TestBadgeCountOverflowAndZeroVisibility(t *testing.T) {
 	if got := badge.FormatBadgeCount(4, 0); got != "4" {
@@ -32,13 +91,13 @@ func TestBadgeCountOverflowAndZeroVisibility(t *testing.T) {
 	if got := badge.FormatBadgeCount(1200, badge.BadgeNoMax); got != "1200" {
 		t.Fatalf("FormatBadgeCount(1200, BadgeNoMax) = %q, want 1200", got)
 	}
-	if badge.BadgeVisible(badge.Options{Count: 0}) {
+	if badge.BadgeVisible(badge.Item{Count: 0}) {
 		t.Fatal("zero count without ShowZero should be hidden")
 	}
-	if !badge.BadgeVisible(badge.Options{Count: 0, ShowZero: true}) {
+	if !badge.BadgeVisible(badge.Item{Count: 0, ShowZero: true}) {
 		t.Fatal("zero count with ShowZero should be visible")
 	}
-	if badge.BadgeVisible(badge.Options{Count: 9, Invisible: true}) {
+	if badge.BadgeVisible(badge.Item{Count: 9, Invisible: true}) {
 		t.Fatal("Invisible should hide positive count")
 	}
 
@@ -46,15 +105,15 @@ func TestBadgeCountOverflowAndZeroVisibility(t *testing.T) {
 	showZero := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Gap(20), s.Padding(20)).Children(func() {
-			badge.BadgeBox(func() badge.Options {
-				return badge.Options{Count: count.Get(), ShowZero: showZero.Get()}
-			}, func() {
-				ui.Icon(icons.Mail()).Style(s.Width(20), s.Height(20)).Label("Zero mail")
+			ui.DynamicOn(showZero.Get, func(sz bool) {
+				badge.BadgeBox(count.Get, badge.Options{ShowZero: sz}, func() {
+					ui.Icon(icons.Mail()).Style(s.Width(20), s.Height(20)).Label("Zero mail")
+				})
 			})
-			badge.BadgeBox(badge.Options{Count: 120}, func() {
+			badge.BadgeBox(120, badge.Options{}, func() {
 				ui.Icon(icons.Mail()).Style(s.Width(20), s.Height(20)).Label("Overflow mail")
 			})
-			badge.Badge(badge.Options{Text: "NEW", Tone: badge.BadgeAccent})
+			badge.Text("NEW", badge.Options{Tone: toneConst(badge.BadgeAccent)})
 		})
 	}, testkit.WithSize(420, 160), testkit.WithMode(theme.AppearanceDark))
 
@@ -78,9 +137,7 @@ func TestBadgeVisibilityPreservesTargetGeometryAndSettles(t *testing.T) {
 	showUnread := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(24), s.Gap(16), s.Align(s.Center)).Children(func() {
-			badge.BadgeBox(func() badge.Options {
-				return badge.Options{Count: 4, Tone: badge.BadgeAccent, Invisible: invisible.Get()}
-			}, func() {
+			badge.BadgeBox(4, badge.Options{Tone: toneConst(badge.BadgeAccent), Invisible: invisible.Get}, func() {
 				ui.Box().Style(s.Width(24), s.Height(24), s.Align(s.Center), s.Justify(s.Center)).Label("Mail target").Children(func() {
 					ui.Icon(icons.Mail()).Style(s.Width(20), s.Height(20)).AccessHidden(true)
 				})
@@ -123,20 +180,18 @@ func TestBadgeVisibilityPreservesTargetGeometryAndSettles(t *testing.T) {
 func TestBadgeDotAndPresenceAccessibility(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(20), s.Gap(12)).Children(func() {
-			badge.BadgeBox(badge.Options{Dot: true, Tone: badge.BadgeBrand}, func() {
+			badge.BadgeBox(-1, badge.Options{Dot: true, Tone: toneConst(badge.BadgeBrand)}, func() {
 				ui.Icon(icons.Bell()).Style(s.Width(20), s.Height(20)).Label("Notifications")
 			})
-			badge.PresenceAvatar(badge.PresenceAvatarOptions{
-				Name:     "Aniseed Alpha",
-				Presence: badge.PresenceOnline,
+			badge.PresenceAvatar("Aniseed Alpha", badge.PresenceAvatarOptions{
+				Presence: presenceConst(badge.PresenceOnline),
 			})
-			badge.PresenceAvatar(badge.PresenceAvatarOptions{
-				Name:     "runner CLI",
-				Icon:     icons.Terminal(),
+			badge.PresenceAvatar("runner CLI", badge.PresenceAvatarOptions{
+				Icon:     iconConst(icons.Terminal()),
 				Shape:    badge.AvatarTile,
-				Presence: badge.PresenceOffline,
+				Presence: presenceConst(badge.PresenceOffline),
 			})
-			badge.StatusBadge("Regional Gateway", badge.Options{Presence: badge.PresenceOnline})
+			badge.StatusBadge("Regional Gateway", badge.Options{Presence: presenceConst(badge.PresenceOnline)})
 		})
 	}, testkit.WithSize(420, 280), testkit.WithMode(theme.AppearanceDark))
 
@@ -157,15 +212,15 @@ func TestBadgeHostButtonDescriptionAndDecorativeComposition(t *testing.T) {
 	clicks := 0
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(16), s.Gap(16), s.Align(s.Center)).Children(func() {
-			mailOpts := ui.NewMemo(func() badge.Options {
-				return badge.Options{Count: unread.Get(), Tone: badge.BadgeAccent, Decorative: true}
+			mailItem := ui.NewMemo(func() badge.Item {
+				return badge.Item{Count: unread.Get(), Tone: badge.BadgeAccent, Decorative: true}
 			})
-			badge.BadgeBox(mailOpts, func() {
+			badge.BadgeBox(unread.Get, badge.Options{Tone: toneConst(badge.BadgeAccent), Decorative: true}, func() {
 				ui.Button("Mail").Description(func() string {
-					return badge.AccessibleSummary(mailOpts.Get())
+					return badge.AccessibleSummary(mailItem.Get())
 				}).OnClick(func() { clicks++ })
 			})
-			badge.Badge(badge.Options{Count: 12, Tone: badge.BadgeNeutral})
+			badge.Count(12, badge.Options{Tone: toneConst(badge.BadgeNeutral)})
 		})
 	}, testkit.WithSize(360, 100), testkit.WithMode(theme.AppearanceDark))
 
@@ -200,11 +255,11 @@ func TestBadgeCornerOverflowTextFits(t *testing.T) {
 					attr := s.Of(s.Font(tok.Typography.UIFont), s.FontSize(fontSize), s.FontWeight(s.Semibold), s.FontFeatures("tnum"))
 					measured = c.ShapeText(text, attr, 0).Width
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(40)).Children(func() {
-						badge.BadgeBox(badge.Options{Count: capVal + 1, Max: capVal, Size: size, ReduceMotion: true}, func() {
+						badge.BadgeBox(capVal+1, badge.Options{Max: capVal, Size: size}, func() {
 							ui.Icon(icons.Bell()).Style(s.Width(20), s.Height(20))
 						})
 					})
-				}, testkit.WithSize(300, 180), testkit.WithMode(mode))
+				}, testkit.WithSize(300, 180), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 				bounds := h.MustFind(text)
 				if bounds.W+.1 < measured {
 					t.Fatalf("mode=%v size=%v cap=%d: count bounds=%v measured=%v", mode, size, capVal, bounds, measured)
@@ -217,73 +272,98 @@ func TestBadgeCornerOverflowTextFits(t *testing.T) {
 func TestBadgeDisplayAndAccessibleSummaryPriority(t *testing.T) {
 	for _, test := range []struct {
 		name          string
-		opts          badge.Options
+		item          badge.Item
 		visible       bool
 		text, summary string
 	}{
-		{name: "empty labeled badge", opts: badge.Options{Label: "Unread"}},
-		{name: "hidden overrides all", opts: badge.Options{Invisible: true, Label: "Unread", Text: "new", Dot: true, Presence: badge.PresenceOnline, Count: 123}},
-		{name: "negative count is not zero", opts: badge.Options{Count: math.MinInt, ShowZero: true}},
-		{name: "zero", opts: badge.Options{ShowZero: true}, visible: true, text: "0", summary: "0"},
-		{name: "exact cap", opts: badge.Options{Count: 99}, visible: true, text: "99", summary: "99"},
-		{name: "overflow", opts: badge.Options{Count: math.MaxInt}, visible: true, text: "99+", summary: "99+"},
-		{name: "uncapped", opts: badge.Options{Count: math.MaxInt, Max: -2}, visible: true, text: strconv.Itoa(math.MaxInt), summary: strconv.Itoa(math.MaxInt)},
-		{name: "presence and zero", opts: badge.Options{Presence: badge.PresenceOnline, ShowZero: true}, visible: true, text: "0", summary: "0"},
-		{name: "negative count leaves presence dot", opts: badge.Options{Presence: badge.PresenceOnline, Count: -1, ShowZero: true}, visible: true, summary: "Online"},
-		{name: "text before count and presence", opts: badge.Options{Text: "new", Count: 3, Presence: badge.PresenceOnline}, visible: true, text: "new", summary: "new"},
-		{name: "dot before text and count", opts: badge.Options{Dot: true, Text: "new", Count: 3}, visible: true, summary: "Unread notification"},
-		{name: "presence before unread dot", opts: badge.Options{Dot: true, Presence: badge.PresenceOnline, Count: 3}, visible: true, summary: "Online"},
-		{name: "presence preset", opts: badge.PresenceBadge(badge.PresenceOnline), visible: true, summary: "Online"},
-		{name: "unset presence preset", opts: badge.PresenceBadge(badge.PresenceNone)},
-		{name: "label before visible text", opts: badge.Options{Text: "new", Label: "Release"}, visible: true, text: "new", summary: "Release"},
-		{name: "decorative configuration supports caller summary", opts: badge.Options{Count: 3, Decorative: true}, visible: true, text: "3", summary: "3"},
+		{name: "empty labeled badge", item: badge.Item{Label: "Unread"}},
+		{name: "hidden overrides all", item: badge.Item{Invisible: true, Label: "Unread", Text: "new", Dot: true, Presence: badge.PresenceOnline, Count: 123}},
+		{name: "negative count is not zero", item: badge.Item{Count: math.MinInt, ShowZero: true}},
+		{name: "zero", item: badge.Item{ShowZero: true}, visible: true, text: "0", summary: "0"},
+		{name: "exact cap", item: badge.Item{Count: 99}, visible: true, text: "99", summary: "99"},
+		{name: "overflow", item: badge.Item{Count: math.MaxInt}, visible: true, text: "99+", summary: "99+"},
+		{name: "uncapped", item: badge.Item{Count: math.MaxInt, Max: -2}, visible: true, text: strconv.Itoa(math.MaxInt), summary: strconv.Itoa(math.MaxInt)},
+		{name: "presence and zero", item: badge.Item{Presence: badge.PresenceOnline, ShowZero: true}, visible: true, text: "0", summary: "0"},
+		{name: "negative count leaves presence dot", item: badge.Item{Presence: badge.PresenceOnline, Count: -1, ShowZero: true}, visible: true, summary: "Online"},
+		{name: "text before count and presence", item: badge.Item{Text: "new", Count: 3, Presence: badge.PresenceOnline}, visible: true, text: "new", summary: "new"},
+		{name: "dot before text and count", item: badge.Item{Dot: true, Text: "new", Count: 3}, visible: true, summary: "Unread notification"},
+		{name: "presence before unread dot", item: badge.Item{Dot: true, Presence: badge.PresenceOnline, Count: 3}, visible: true, summary: "Online"},
+		{name: "label before visible text", item: badge.Item{Text: "new", Label: "Release"}, visible: true, text: "new", summary: "Release"},
+		{name: "decorative configuration supports caller summary", item: badge.Item{Count: 3, Decorative: true}, visible: true, text: "3", summary: "3"},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			if got := badge.BadgeVisible(test.opts); got != test.visible {
+			if got := badge.BadgeVisible(test.item); got != test.visible {
 				t.Errorf("BadgeVisible = %v, want %v", got, test.visible)
 			}
-			if got := badge.BadgeDisplayText(test.opts); got != test.text {
+			if got := badge.BadgeDisplayText(test.item); got != test.text {
 				t.Errorf("BadgeDisplayText = %q, want %q", got, test.text)
 			}
 			var ctx *ui.Context
 			h := testkit.New(t, func() {
 				ctx = ui.Current()
-				badge.Badge(test.opts)
+				badge.Count(test.item.Count, itemToOptions(test.item))
 			}, testkit.WithSize(300, 80))
 			h.SetLocale("en")
 			h.Frame()
-			summary := badge.AccessibleSummaryIn(ctx, test.opts)
+			summary := badge.AccessibleSummaryIn(ctx, test.item)
 			if summary != test.summary {
 				t.Errorf("AccessibleSummary = %q, want %q", summary, test.summary)
 			}
 			if test.summary != "" {
-				if _, ok := h.AccessNamed(test.summary); ok == test.opts.Decorative {
-					t.Errorf("native accessible name %q present = %v, decorative = %v", test.summary, ok, test.opts.Decorative)
+				if _, ok := h.AccessNamed(test.summary); ok == test.item.Decorative {
+					t.Errorf("native accessible name %q present = %v, decorative = %v", test.summary, ok, test.item.Decorative)
 				}
 			}
 		})
 	}
+
+	// PresenceBadge preset returns dot options for active presence and empty for PresenceNone.
+	hPres := testkit.New(t, func() {
+		ui.Row().Style(s.Gap(8)).Children(func() {
+			badge.Badge(badge.PresenceBadge(badge.PresenceOnline))
+			badge.Badge(badge.PresenceBadge(badge.PresenceNone))
+		})
+	}, testkit.WithSize(160, 60))
+	hPres.SetLocale("en")
+	hPres.Frame()
+	hPres.MustAccessNamed("Online")
 }
 
 func TestBadgeBoxTargetKeysAndFocusSurviveVisibilityChanges(t *testing.T) {
-	opts := ui.NewSignal(badge.Options{Dot: true, ReduceMotion: true})
+	invisible := ui.NewSignal(false)
+	count := ui.NewSignal(-1)
+	isDot := ui.NewSignal(true)
 	var clicks int
 	hovered := false
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(12)).Children(func() {
-			badge.BadgeBox(opts, func() {
+			badge.BadgeBox(count.Get, badge.Options{
+				Invisible: invisible.Get,
+				Text: func() string {
+					if isDot.Get() {
+						return ""
+					}
+					return ""
+				},
+				Presence: func() badge.BadgePresence {
+					if isDot.Get() {
+						return badge.PresenceOnline
+					}
+					return badge.PresenceNone
+				},
+			}, func() {
 				ui.Button("Open inbox").Style(s.Width(100), s.Height(32)).
 					OnHover(func(in bool) { hovered = in }).
 					OnClick(func() { clicks++ })
 			})
 		})
-	}, testkit.WithSize(240, 90))
+	}, testkit.WithSize(240, 90), testkit.WithReduceMotion(true))
 
 	target := h.MustAccessByRole(ui.RoleButton, "Open inbox")
-	pt := ui.Point{X: target.Bounds.X + target.Bounds.W - 2, Y: target.Bounds.Y + 2}
+	pt := ui.Point{X: target.Bounds.X + target.Bounds.W - 2, Y: target.Bounds.Y + target.Bounds.H - 2}
 	h.SetLocale("en")
 	h.Frame()
-	dot := h.MustAccessByRole(ui.RoleStatus, "Unread notification")
+	dot := h.MustAccessByRole(ui.RoleStatus, "Online")
 	if pt.X < dot.Bounds.X || pt.X >= dot.Bounds.X+dot.Bounds.W || pt.Y < dot.Bounds.Y || pt.Y >= dot.Bounds.Y+dot.Bounds.H {
 		t.Fatalf("test point (%v, %v) does not overlap dot bounds %v", pt.X, pt.Y, dot.Bounds)
 	}
@@ -295,14 +375,11 @@ func TestBadgeBoxTargetKeysAndFocusSurviveVisibilityChanges(t *testing.T) {
 	if clicks != 1 {
 		t.Fatalf("overlapping dot blocked the target's click: got %d clicks", clicks)
 	}
-	o := opts.Peek()
-	o.Invisible = true
-	opts.Set(o)
+	invisible.Set(true)
 	h.Frame()
-	o.Invisible = false
-	o.Dot = false
-	o.Count = 12
-	opts.Set(o)
+	isDot.Set(false)
+	count.Set(12)
+	invisible.Set(false)
 	h.Frame()
 	target = h.MustAccessByRole(ui.RoleButton, "Open inbox")
 	if !target.Focused {
@@ -316,10 +393,10 @@ func TestBadgeBoxTargetKeysAndFocusSurviveVisibilityChanges(t *testing.T) {
 }
 
 func TestBadgeBoxExitKeepsVisualWithoutAnnouncement(t *testing.T) {
-	opts := ui.NewSignal(badge.Options{Count: 42, Label: "Unread mail", Offset: [2]float32{12, 8}})
+	count := ui.NewSignal(42)
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(24)).Children(func() {
-			badge.BadgeBox(opts, func() {
+			badge.BadgeBox(count.Get, badge.Options{Label: prop.Str("Unread mail"), Offset: [2]float32{12, 8}}, func() {
 				ui.Icon(icons.Mail()).Style(s.Width(20), s.Height(20))
 			})
 		})
@@ -327,10 +404,7 @@ func TestBadgeBoxExitKeepsVisualWithoutAnnouncement(t *testing.T) {
 
 	h.MustAccessNamed("Unread mail")
 	before := h.MustFind("42")
-	next := opts.Peek()
-	next.Count = 0
-	next.Anchor = badge.BadgeBottomStart
-	opts.Set(next)
+	count.Set(0)
 	h.Frame()
 	outgoing, ok := h.Find("42")
 	if !ok {
@@ -368,24 +442,25 @@ func TestBadgeBoxExitKeepsVisualWithoutAnnouncement(t *testing.T) {
 
 func TestBadgeBoxVisibilityMotionPreferences(t *testing.T) {
 	for _, mode := range []struct {
-		name           string
-		option, system bool
+		name          string
+		scope, system bool
 	}{
-		{name: "option", option: true},
+		{name: "scope", scope: true},
 		{name: "system", system: true},
 		{name: "animated"},
 	} {
 		t.Run(mode.name, func(t *testing.T) {
-			opts := ui.NewSignal(badge.Options{ReduceMotion: mode.option})
+			count := ui.NewSignal(0)
+			reduced := ui.NewSignal(mode.scope)
 			h := testkit.New(t, func() {
 				ui.Row().Style(s.Padding(24)).Children(func() {
-					badge.BadgeBox(opts, func() { ui.Box().Style(s.Width(32), s.Height(32)) })
+					theme.WithReducedMotion(reduced, func() {
+						badge.BadgeBox(count.Get, badge.Options{}, func() { ui.Box().Style(s.Width(32), s.Height(32)) })
+					})
 				})
 			}, testkit.WithSize(240, 90), testkit.WithReduceMotion(mode.system))
-			instant := mode.option || mode.system
-			o := opts.Peek()
-			o.Count = 42
-			opts.Set(o)
+			instant := mode.scope || mode.system
+			count.Set(42)
 			if instant {
 				h.Frame()
 				if !h.HasText("42") || h.FrameRequested() {
@@ -400,8 +475,7 @@ func TestBadgeBoxVisibilityMotionPreferences(t *testing.T) {
 					t.Fatal("indicator did not settle visible")
 				}
 			}
-			o.Count = 0
-			opts.Set(o)
+			count.Set(0)
 			if instant {
 				h.Frame()
 				if h.HasText("42") || h.FrameRequested() {
@@ -416,8 +490,7 @@ func TestBadgeBoxVisibilityMotionPreferences(t *testing.T) {
 					t.Fatal("indicator did not settle hidden")
 				}
 			}
-			o.ReduceMotion = false
-			opts.Set(o)
+			reduced.Set(false)
 			h.SetPreferences(ui.Preferences{})
 			h.Frame()
 			if h.HasText("42") || h.FrameRequested() {
@@ -429,10 +502,19 @@ func TestBadgeBoxVisibilityMotionPreferences(t *testing.T) {
 
 func TestStatusBadgeNarrowLabelAndAccessibility(t *testing.T) {
 	const label = "Synchronization gateway"
-	opts := ui.NewSignal(badge.Options{Presence: badge.PresenceOnline})
+	invisible := ui.NewSignal(false)
+	customLabel := ui.NewSignal("")
+	decorative := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(82)).Children(func() {
-			badge.StatusBadge(label, opts)
+			ui.DynamicOn(decorative.Get, func(decor bool) {
+				badge.StatusBadge(label, badge.Options{
+					Presence:   presenceConst(badge.PresenceOnline),
+					Invisible:  invisible.Get,
+					Label:      customLabel.Get,
+					Decorative: decor,
+				})
+			})
 		})
 	}, testkit.WithSize(240, 90))
 
@@ -446,21 +528,17 @@ func TestStatusBadgeNarrowLabelAndAccessibility(t *testing.T) {
 	if bounds.X+bounds.W > 82.1 {
 		t.Fatalf("status text overflows its row: bounds=%v", bounds)
 	}
-	o := opts.Peek()
-	o.Invisible = true
-	opts.Set(o)
+	invisible.Set(true)
 	h.Frame()
 	if _, ok := h.AccessNamed(label + ", Online"); ok {
 		t.Error("hidden status indicator is still announced")
 	}
 	h.MustAccessNamed(label)
-	o.Invisible = false
-	o.Label = "Custom status"
-	opts.Set(o)
+	invisible.Set(false)
+	customLabel.Set("Custom status")
 	h.Frame()
 	h.MustAccessNamed("Custom status")
-	o.Decorative = true
-	opts.Set(o)
+	decorative.Set(true)
 	h.Frame()
 	for _, name := range []string{label, label + ", Online", "Custom status"} {
 		if _, ok := h.AccessNamed(name); ok {
@@ -470,14 +548,18 @@ func TestStatusBadgeNarrowLabelAndAccessibility(t *testing.T) {
 }
 
 func TestPresenceAvatarHidesCustomStatusWithIndicator(t *testing.T) {
-	opts := ui.NewSignal(badge.PresenceAvatarOptions{Name: "Build runner", Presence: badge.PresenceOnline, StatusLabel: "Ready"})
-	h := testkit.New(t, func() { badge.PresenceAvatar(opts) }, testkit.WithSize(120, 80))
+	invisible := ui.NewSignal(false)
+	h := testkit.New(t, func() {
+		badge.PresenceAvatar("Build runner", badge.PresenceAvatarOptions{
+			Presence:    presenceConst(badge.PresenceOnline),
+			StatusLabel: prop.Str("Ready"),
+			Invisible:   invisible.Get,
+		})
+	}, testkit.WithSize(120, 80))
 	h.SetLocale("en")
 	h.Frame()
 	h.MustAccessByRole(ui.RoleImage, "Build runner, Ready")
-	o := opts.Peek()
-	o.Invisible = true
-	opts.Set(o)
+	invisible.Set(true)
 	h.Frame()
 	if _, ok := h.AccessNamed("Build runner, Ready"); ok {
 		t.Error("hidden presence indicator still exposes its custom status")
@@ -486,10 +568,10 @@ func TestPresenceAvatarHidesCustomStatusWithIndicator(t *testing.T) {
 }
 
 func BenchmarkBadgeVisibleOverflow(b *testing.B) {
-	opts := [2]badge.Options{{Count: 1240, Max: 999}, {Count: 128}}
+	items := [2]badge.Item{{Count: 1240, Max: 999}, {Count: 128}}
 	b.ReportAllocs()
 	for i := range b.N {
-		if !badge.BadgeVisible(opts[i%len(opts)]) {
+		if !badge.BadgeVisible(items[i%len(items)]) {
 			b.Fatal("overflow count is hidden")
 		}
 	}
@@ -499,7 +581,7 @@ func BenchmarkBadgeBoxRebuild(b *testing.B) {
 	h := testkit.New(b, func() {
 		ui.Row().Style(s.Gap(20), s.Padding(16)).Children(func() {
 			for range 6 {
-				badge.BadgeBox(badge.Options{Count: 1240, Max: 999}, func() {
+				badge.BadgeBox(1240, badge.Options{Max: 999}, func() {
 					ui.Box().Style(s.Width(32), s.Height(32))
 				})
 			}
@@ -527,13 +609,13 @@ func TestBadgeSemanticPaintAcrossAppearances(t *testing.T) {
 					opts  badge.Options
 					tone  theme.Tone
 				}{
-					{"Danger", badge.Options{Tone: badge.BadgeDanger}, tok.Status.Danger},
-					{"Brand", badge.Options{Tone: badge.BadgeBrand}, tok.Accent.Brand},
-					{"Accent", badge.Options{Tone: badge.BadgeAccent}, tok.ToneFromSeed(customNative.Accent)},
-					{"Success", badge.Options{Tone: badge.BadgeSuccess}, tok.Status.Success},
-					{"Warning", badge.Options{Tone: badge.BadgeWarning}, tok.Status.Warning},
-					{"Neutral", badge.Options{Tone: badge.BadgeNeutral}, tok.Status.Neutral},
-					{"Custom", badge.Options{Tone: badge.BadgeWarning, Presence: badge.PresenceError, Color: seed}, tok.ToneFromSeed(seed)},
+					{"Danger", badge.Options{Tone: toneConst(badge.BadgeDanger)}, tok.Status.Danger},
+					{"Brand", badge.Options{Tone: toneConst(badge.BadgeBrand)}, tok.Accent.Brand},
+					{"Accent", badge.Options{Tone: toneConst(badge.BadgeAccent)}, tok.ToneFromSeed(customNative.Accent)},
+					{"Success", badge.Options{Tone: toneConst(badge.BadgeSuccess)}, tok.Status.Success},
+					{"Warning", badge.Options{Tone: toneConst(badge.BadgeWarning)}, tok.Status.Warning},
+					{"Neutral", badge.Options{Tone: toneConst(badge.BadgeNeutral)}, tok.Status.Neutral},
+					{"Custom", badge.Options{Tone: toneConst(badge.BadgeWarning), Presence: presenceConst(badge.PresenceError), Color: colorConst(seed)}, tok.ToneFromSeed(seed)},
 				}
 				h := testkit.New(t, func() {
 					theme.AdoptAppearance(appearance)
@@ -545,12 +627,12 @@ func TestBadgeSemanticPaintAcrossAppearances(t *testing.T) {
 						ui.Row().Style(s.Gap(4)).Children(func() {
 							for _, tc := range cases {
 								o := tc.opts
-								o.Text, o.Label = "88", tc.label
-								badge.Badge(o)
+								o.Label = prop.Str(tc.label)
+								badge.Text("88", o)
 							}
 						})
-						badge.Badge(badge.Options{Presence: badge.PresenceOnline, Label: "Online"})
-						badge.PresenceAvatar(badge.PresenceAvatarOptions{Name: "Runner"})
+						badge.Badge(badge.Options{Presence: presenceConst(badge.PresenceOnline), Label: prop.Str("Online")})
+						badge.PresenceAvatar("Runner", badge.PresenceAvatarOptions{})
 					})
 				}, testkit.WithSize(320, 100), testkit.WithoutTheme())
 
@@ -597,8 +679,12 @@ func TestBadgeBoxCutoutUsesScopedSurface(t *testing.T) {
 		tok := theme.TokensOf().Peek()
 		canvas, raised, base := tok.Surface.Canvas, tok.Surface.Raised, tok.Surface.Base
 		dot := func(label string, override s.Color, noCutout bool) {
-			badge.BadgeBox(badge.Options{
-				Label: label, Dot: true, CutoutColor: override, NoCutout: noCutout, ReduceMotion: true,
+			var cut func() s.Color
+			if override.IsSet() {
+				cut = colorConst(override)
+			}
+			badge.BadgeBox(-1, badge.Options{
+				Label: prop.Str(label), Dot: true, CutoutColor: cut, NoCutout: noCutout,
 			}, func() {
 				ui.Box().Style(s.Width(28), s.Height(28), s.Background(tok.Surface.Inset))
 			})
@@ -620,7 +706,7 @@ func TestBadgeBoxCutoutUsesScopedSurface(t *testing.T) {
 			})
 			dot("Canvas again", s.Transparent, false)
 		})
-	}, testkit.WithSize(380, 100), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(380, 100), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 
 	tok := h.Tokens().Peek()
 	canvas, raised, base := tok.Surface.Canvas, tok.Surface.Raised, tok.Surface.Base
@@ -662,9 +748,7 @@ func TestBadgeBoxSettlesMidExitWhenUnavailable(t *testing.T) {
 					row.Hidden(unavailable.Get)
 				}
 				row.Children(func() {
-					badge.BadgeBox(func() badge.Options {
-						return badge.Options{Count: count.Get()}
-					}, func() { ui.Box().Style(s.Width(32), s.Height(32)) })
+					badge.BadgeBox(count.Get, badge.Options{}, func() { ui.Box().Style(s.Width(32), s.Height(32)) })
 				})
 			}, testkit.WithSize(240, 90))
 			count.Set(0)
@@ -698,14 +782,13 @@ func TestBadgeNonFiniteGeometryUsesDefaults(t *testing.T) {
 	value := ui.NewSignal(float32(0))
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(20), s.Gap(35)).Children(func() {
-			badge.BadgeBox(func() badge.Options {
-				v := value.Get()
-				return badge.Options{Count: 42, Offset: [2]float32{v, v}}
-			}, func() {
-				ui.Box().Style(s.Width(36), s.Height(36))
+			ui.DynamicOn(value.Get, func(v float32) {
+				badge.BadgeBox(42, badge.Options{Offset: [2]float32{v, v}}, func() {
+					ui.Box().Style(s.Width(36), s.Height(36))
+				})
 			})
-			badge.PresenceAvatar(func() badge.PresenceAvatarOptions {
-				return badge.PresenceAvatarOptions{Name: "Avatar", Size: value.Get(), Shape: badge.AvatarTile}
+			ui.DynamicOn(value.Get, func(v float32) {
+				badge.PresenceAvatar("Avatar", badge.PresenceAvatarOptions{Size: v, Shape: badge.AvatarTile})
 			})
 		})
 	}, testkit.WithSize(240, 100))
@@ -730,14 +813,10 @@ func TestBadgeCountRollsAndSettles(t *testing.T) {
 	count := ui.NewSignal(9)
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(24), s.Gap(24), s.Align(s.Center)).Children(func() {
-			badge.BadgeBox(func() badge.Options {
-				return badge.Options{Count: count.Get(), Max: 99, Tone: badge.BadgeBrand}
-			}, func() {
+			badge.BadgeBox(count.Get, badge.Options{Max: 99, Tone: toneConst(badge.BadgeBrand)}, func() {
 				ui.Box().Style(s.Width(32), s.Height(32))
 			})
-			badge.Badge(func() badge.Options {
-				return badge.Options{Count: count.Get(), Max: 99, Tone: badge.BadgeNeutral}
-			})
+			badge.Count(count.Get, badge.Options{Max: 99, Tone: toneConst(badge.BadgeNeutral)})
 		})
 	}, testkit.WithSize(260, 100), testkit.WithMode(theme.AppearanceDark))
 
@@ -797,27 +876,27 @@ func TestBadgeCountRollsAndSettles(t *testing.T) {
 
 func TestBadgeCountMotionGuardsAndStaticText(t *testing.T) {
 	for _, tc := range []struct {
-		name                                string
-		optReduce, sysReduce, disable, hide bool
+		name                                  string
+		scopeReduce, sysReduce, disable, hide bool
 	}{
-		{name: "option-reduce", optReduce: true},
+		{name: "scope-reduce", scopeReduce: true},
 		{name: "system-reduce", sysReduce: true},
 		{name: "disabled", disable: true},
 		{name: "window-hidden", hide: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			count := ui.NewSignal(4)
-			optReduce := ui.NewSignal(tc.optReduce)
+			scopeReduce := ui.NewSignal(tc.scopeReduce)
 			disabled := ui.NewSignal(tc.disable)
 			h := testkit.New(t, func() {
 				ui.Row().Style(s.Padding(24), s.Gap(20)).Disabled(disabled.Get).Children(func() {
-					badge.BadgeBox(func() badge.Options {
-						return badge.Options{Count: count.Get(), ReduceMotion: optReduce.Get()}
-					}, func() {
-						ui.Box().Style(s.Width(32), s.Height(32))
-					})
-					badge.Badge(func() badge.Options {
-						return badge.Options{Count: count.Get(), ReduceMotion: optReduce.Get()}
+					theme.WithReducedMotion(scopeReduce, func() {
+						ui.Row().Style(s.Gap(20)).Children(func() {
+							badge.BadgeBox(count.Get, badge.Options{}, func() {
+								ui.Box().Style(s.Width(32), s.Height(32))
+							})
+							badge.Count(count.Get, badge.Options{})
+						})
 					})
 				})
 			}, testkit.WithSize(260, 100), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(tc.sysReduce))
@@ -836,7 +915,7 @@ func TestBadgeCountMotionGuardsAndStaticText(t *testing.T) {
 			}
 
 			// Restoring motion without another count change must not replay a stale roll.
-			optReduce.Set(false)
+			scopeReduce.Set(false)
 			disabled.Set(false)
 			if tc.sysReduce {
 				h.SetPreferences(ui.Preferences{})
@@ -855,7 +934,7 @@ func TestBadgeCountMotionGuardsAndStaticText(t *testing.T) {
 	// Static text badges never run numeric rolling when their label changes.
 	label := ui.NewSignal("NEW")
 	h := testkit.New(t, func() {
-		badge.Badge(func() badge.Options { return badge.Options{Text: label.Get(), Tone: badge.BadgeBrand} })
+		badge.Text(label, badge.Options{Tone: toneConst(badge.BadgeBrand)})
 	}, testkit.WithSize(160, 60), testkit.WithMode(theme.AppearanceDark))
 	label.Set("v2")
 	h.Frame()
@@ -870,14 +949,10 @@ func TestBadgeSettlesOnLateParentDisabled(t *testing.T) {
 	h := testkit.New(t, func() {
 		row := ui.Row().Style(s.Padding(24), s.Gap(20))
 		row.Children(func() {
-			badge.BadgeBox(func() badge.Options {
-				return badge.Options{Count: count.Get(), Tone: badge.BadgeBrand}
-			}, func() {
+			badge.BadgeBox(count.Get, badge.Options{Tone: toneConst(badge.BadgeBrand)}, func() {
 				ui.Box().Style(s.Width(32), s.Height(32))
 			})
-			badge.Badge(func() badge.Options {
-				return badge.Options{Count: count.Get(), Tone: badge.BadgeNeutral}
-			})
+			badge.Count(count.Get, badge.Options{Tone: toneConst(badge.BadgeNeutral)})
 		})
 		row.Disabled(lateDisabled.Get)
 	}, testkit.WithSize(260, 100), testkit.WithMode(theme.AppearanceDark))
@@ -900,9 +975,7 @@ func TestDotExitUnderLateDisabledAncestor(t *testing.T) {
 	h := testkit.New(t, func() {
 		row := ui.Row().Style(s.Padding(12))
 		row.Children(func() {
-			badge.BadgeBox(func() badge.Options {
-				return badge.Options{Dot: true, Invisible: hidden.Get()}
-			}, func() { ui.Box().Style(s.Width(32), s.Height(32)) })
+			badge.BadgeBox(-1, badge.Options{Dot: true, Invisible: hidden.Get}, func() { ui.Box().Style(s.Width(32), s.Height(32)) })
 		})
 		row.Disabled(hidden.Get)
 	}, testkit.WithSize(80, 80))
@@ -917,44 +990,39 @@ func TestDotExitUnderLateDisabledAncestor(t *testing.T) {
 
 func TestBadgeIconSubtleAutoAnchorAndUnknownPreset(t *testing.T) {
 	t.Run("Icon pure and with count or text", func(t *testing.T) {
-		if !badge.BadgeVisible(badge.Options{Icon: icons.Check()}) {
+		if !badge.BadgeVisible(badge.Item{Icon: icons.Check()}) {
 			t.Fatal("BadgeVisible must be true for non-nil Icon")
 		}
-		if badge.BadgeVisible(badge.Options{Icon: icons.Check(), Invisible: true}) {
+		if badge.BadgeVisible(badge.Item{Icon: icons.Check(), Invisible: true}) {
 			t.Fatal("BadgeVisible must be false when Invisible is true")
 		}
 		showIcon := ui.NewSignal(true)
 		h := testkit.New(t, func() {
 			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12), s.Align(s.Center)).Children(func() {
 				badge.Badge(badge.Options{
-					Icon:  icons.Check(),
-					Tone:  badge.BadgeSuccess,
-					Label: "Verified",
+					Icon:  iconConst(icons.Check()),
+					Tone:  toneConst(badge.BadgeSuccess),
+					Label: prop.Str("Verified"),
 				})
-				badge.Badge(badge.Options{
-					Icon:  icons.Bell(),
-					Count: 7,
-					Tone:  badge.BadgeDanger,
-					Label: "7 alerts",
+				badge.Count(7, badge.Options{
+					Icon:  iconConst(icons.Bell()),
+					Tone:  toneConst(badge.BadgeDanger),
+					Label: prop.Str("7 alerts"),
 				})
-				badge.Badge(badge.Options{
-					Icon: icons.Star(),
-					Text: "PRO",
-					Tone: badge.BadgeBrand,
+				badge.Text("PRO", badge.Options{
+					Icon: iconConst(icons.Star()),
+					Tone: toneConst(badge.BadgeBrand),
 				})
-				badge.BadgeBox(func() badge.Options {
-					return badge.Options{
-						Icon:         icons.Check(),
-						Invisible:    !showIcon.Get(),
-						Tone:         badge.BadgeSuccess,
-						Label:        "Corner verified",
-						ReduceMotion: true,
-					}
+				badge.BadgeBox(-1, badge.Options{
+					Icon:      iconConst(icons.Check()),
+					Invisible: func() bool { return !showIcon.Get() },
+					Tone:      toneConst(badge.BadgeSuccess),
+					Label:     prop.Str("Corner verified"),
 				}, func() {
 					ui.Box().Style(s.Width(32), s.Height(32))
 				})
 			})
-		}, testkit.WithSize(360, 80), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(360, 80), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 		pure := h.MustAccessNamed("Verified")
 		if math.Abs(float64(pure.Bounds.W-pure.Bounds.H)) > 0.5 || math.Abs(float64(pure.Bounds.H-18)) > 0.5 {
@@ -987,11 +1055,10 @@ func TestBadgeIconSubtleAutoAnchorAndUnknownPreset(t *testing.T) {
 						s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(12),
 						s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 					).Children(func() {
-						badge.Badge(badge.Options{
-							Text:   "BETA",
-							Tone:   badge.BadgeBrand,
+						badge.Text("BETA", badge.Options{
+							Tone:   toneConst(badge.BadgeBrand),
 							Subtle: true,
-							Label:  "Subtle badge",
+							Label:  prop.Str("Subtle badge"),
 						})
 					})
 				}, testkit.WithSize(200, 64), testkit.WithMode(mode))
@@ -1027,17 +1094,17 @@ func TestBadgeIconSubtleAutoAnchorAndUnknownPreset(t *testing.T) {
 	t.Run("BadgeAnchorAuto defaults and explicit TopEnd override on presence", func(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24), s.Gap(32)).Children(func() {
-				badge.BadgeBox(badge.Options{Count: 3, Label: "CountAuto", ReduceMotion: true}, func() {
+				badge.BadgeBox(3, badge.Options{Label: prop.Str("CountAuto")}, func() {
 					ui.Box().Style(s.Width(36), s.Height(36)).Label("HostA")
 				})
-				badge.BadgeBox(badge.Options{Presence: badge.PresenceOnline, Label: "PresenceAuto", ReduceMotion: true}, func() {
+				badge.BadgeBox(-1, badge.Options{Presence: presenceConst(badge.PresenceOnline), Label: prop.Str("PresenceAuto")}, func() {
 					ui.Box().Style(s.Width(36), s.Height(36)).Label("HostB")
 				})
-				badge.BadgeBox(badge.Options{Presence: badge.PresenceOnline, Anchor: badge.BadgeTopEnd, Label: "PresenceTop", ReduceMotion: true}, func() {
+				badge.BadgeBox(-1, badge.Options{Presence: presenceConst(badge.PresenceOnline), Anchor: badge.BadgeTopEnd, Label: prop.Str("PresenceTop")}, func() {
 					ui.Box().Style(s.Width(36), s.Height(36)).Label("HostC")
 				})
 			})
-		}, testkit.WithSize(320, 100), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(320, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 		hostA := h.MustFind("HostA")
 		countAuto := h.MustFind("CountAuto")
@@ -1064,8 +1131,8 @@ func TestBadgeIconSubtleAutoAnchorAndUnknownPreset(t *testing.T) {
 				DarkPreset:  theme.PresetID(fmt.Sprintf("custom-preset-%d", i)),
 			}
 			h := testkit.New(t, func() {
-				badge.Badge(badge.Options{Count: i + 1, Tone: badge.BadgeAccent, ReduceMotion: true})
-			}, testkit.WithSize(80, 40), testkit.WithAppearanceOptions(o))
+				badge.Count(i+1, badge.Options{Tone: toneConst(badge.BadgeAccent)})
+			}, testkit.WithSize(80, 40), testkit.WithAppearanceOptions(o), testkit.WithReduceMotion(true))
 			if !h.HasText(strconv.Itoa(i + 1)) {
 				t.Fatalf("custom preset %d badge missing count", i)
 			}
@@ -1094,14 +1161,12 @@ func TestBadgeAccentFollowsRawLiveThemeAccentSeed(t *testing.T) {
 			h := testkit.New(t, func() {
 				theme.AdoptAppearance(app)
 				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Align(s.Center), s.Justify(s.Center), s.Background(tok.Surface.Canvas)).Children(func() {
-					badge.Badge(badge.Options{
-						Text:         "88",
-						Label:        "LiveAccentBadge",
-						Tone:         badge.BadgeAccent,
-						ReduceMotion: true,
+					badge.Text("88", badge.Options{
+						Label: prop.Str("LiveAccentBadge"),
+						Tone:  toneConst(badge.BadgeAccent),
 					})
 				})
-			}, testkit.WithSize(160, 72), testkit.WithoutTheme())
+			}, testkit.WithSize(160, 72), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 			bounds := h.MustFind("LiveAccentBadge")
 			got := h.Image().RGBAAt(int(bounds.X+bounds.W/2), int(bounds.Y)+2)
 			if got != wantFill {
@@ -1117,9 +1182,7 @@ func TestBadgeDynamicCountSkipsFramesWhenOffscreenOrHidden(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(200), s.Height(100), s.Overflow(s.Scroll), s.Gap(0)).Children(func() {
 				ui.Box().Style(s.Width(200), s.Height(400), s.NoShrink(true))
-				badge.Badge(func() badge.Options {
-					return badge.Options{Count: count.Get()}
-				})
+				badge.Count(count.Get, badge.Options{})
 			})
 		}, testkit.WithSize(220, 120))
 
@@ -1157,9 +1220,7 @@ func TestBadgeDynamicCountSkipsFramesWhenOffscreenOrHidden(t *testing.T) {
 		hidden := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			ui.Column().Hidden(hidden.Get).Style(s.Padding(16)).Children(func() {
-				badge.Badge(func() badge.Options {
-					return badge.Options{Count: count.Get()}
-				})
+				badge.Count(count.Get, badge.Options{})
 			})
 		}, testkit.WithSize(160, 80))
 
@@ -1185,12 +1246,10 @@ func TestBadgeConstantClosureProducesZeroStaticEffects(t *testing.T) {
 	for _, reduce := range []bool{true, false} {
 		t.Run(fmt.Sprintf("reduce=%t", reduce), func(t *testing.T) {
 			h := testkit.New(t, func() {
-				ui.Row().Style(s.Padding(16), s.Gap(12)).Children(func() {
-					badge.Badge(func() badge.Options {
-						return badge.Options{Count: 1, ReduceMotion: reduce}
-					})
-					badge.Badge(func() badge.Options {
-						return badge.Options{Count: 2, ReduceMotion: reduce, Disabled: true}
+				theme.WithReducedMotion(ui.NewSignal(reduce), func() {
+					ui.Row().Style(s.Padding(16), s.Gap(12)).Children(func() {
+						badge.Count(func() int { return 1 }, badge.Options{})
+						badge.Count(func() int { return 2 }, badge.Options{}).Disabled(true)
 					})
 				})
 			}, testkit.WithSize(200, 80))
@@ -1206,42 +1265,135 @@ func TestBadgeConstantClosureProducesZeroStaticEffects(t *testing.T) {
 	}
 }
 
-func TestBadgeOptionsValueConcreteTypesAndReaderMethodValue(t *testing.T) {
-	optSig := ui.NewSignal(badge.Options{Count: 4})
-	optMemo := ui.NewMemo(func() badge.Options { return badge.Options{Count: optSig.Get().Count + 1} })
-	var optReader ui.Reader[badge.Options] = optSig
-
-	avSig := ui.NewSignal(badge.PresenceAvatarOptions{Name: "Node A", Presence: badge.PresenceOnline})
-	avMemo := ui.NewMemo(func() badge.PresenceAvatarOptions { return avSig.Get() })
-	var avReader ui.Reader[badge.PresenceAvatarOptions] = avSig
+func TestBadgeSourceTypesAndDisabledContract(t *testing.T) {
+	countSig := ui.NewSignal(4)
+	nameSig := ui.NewSignal("Node A")
+	nameMemo := ui.NewMemo(func() string { return nameSig.Get() + "!" })
 
 	h := testkit.New(t, func() {
-		optAsync := ui.NewAsync(func() int { return 7 }, func(_ context.Context, k int) (badge.Options, error) {
-			return badge.Options{Count: k}, nil
-		})
-		avAsync := ui.NewAsync(func() string { return "Node B" }, func(_ context.Context, name string) (badge.PresenceAvatarOptions, error) {
-			return badge.PresenceAvatarOptions{Name: name, Presence: badge.PresenceBusy}, nil
-		})
 		ui.Row().Style(s.Padding(12), s.Gap(8)).Children(func() {
-			badge.Badge(badge.Options{Count: 1})
-			badge.Badge(func() badge.Options { return badge.Options{Count: 2} })
-			badge.Badge(optSig)
-			badge.Badge(optMemo)
-			badge.Badge(optAsync)
-			badge.Badge(optReader.Get)
-
-			badge.PresenceAvatar(badge.PresenceAvatarOptions{Name: "Static", Presence: badge.PresenceOnline})
-			badge.PresenceAvatar(func() badge.PresenceAvatarOptions {
-				return badge.PresenceAvatarOptions{Name: "Func", Presence: badge.PresenceOnline}
-			})
-			badge.PresenceAvatar(avSig)
-			badge.PresenceAvatar(avMemo)
-			badge.PresenceAvatar(avAsync)
-			badge.PresenceAvatar(avReader.Get)
+			badge.Count(1, badge.Options{})
+			badge.Count(func() int { return 2 }, badge.Options{})
+			badge.Count(countSig.Get, badge.Options{})
+			badge.Text("NEW", badge.Options{Text: prop.Str("ignored")})
+			badge.Text(nameSig, badge.Options{})
+			badge.Text(nameMemo, badge.Options{})
+			badge.PresenceAvatar("Static", badge.PresenceAvatarOptions{Presence: presenceConst(badge.PresenceOnline)})
+			badge.PresenceAvatar(nameSig, badge.PresenceAvatarOptions{Presence: presenceConst(badge.PresenceOnline)})
 		})
 	}, testkit.WithSize(480, 100))
 
-	if !h.HasText("1") || !h.HasText("2") || !h.HasText("4") || !h.HasText("5") {
-		t.Fatal("badge OptionsValue concrete types / reader.Get did not render expected counts")
+	for _, want := range []string{"1", "2", "4", "NEW", "Node A", "Node A!"} {
+		if !h.HasText(want) {
+			t.Fatalf("missing expected badge text %q", want)
+		}
 	}
+
+	t.Run("BadgeBox with interactive target", func(t *testing.T) {
+		unread := ui.NewSignal(3)
+		clicks := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return badge.BadgeBox(unread.Get, badge.Options{Tone: toneConst(badge.BadgeAccent), Decorative: true}, func() {
+					ui.Button("Inbox").OnClick(func() { clicks++ })
+				})
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				unread.Set(unread.Peek() + 1)
+				h.Frame()
+			},
+			Trigger: func(h *testkit.Harness) {
+				h.MustClickAccess("Inbox")
+			},
+			Fires: func() int { return clicks },
+		})
+	})
+
+	t.Run("StatusBadge", func(t *testing.T) {
+		tone := ui.NewSignal(badge.BadgeSuccess)
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return badge.StatusBadge("Worker", badge.Options{Tone: tone.Get, Label: prop.Str("Worker status")})
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				tone.Set(badge.BadgeWarning)
+				h.Frame()
+			},
+		})
+	})
+
+	t.Run("PresenceAvatar", func(t *testing.T) {
+		bg := ui.NewSignal(s.Hex("#3366cc"))
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return badge.PresenceAvatar("Node", badge.PresenceAvatarOptions{
+					Presence:   presenceConst(badge.PresenceOnline),
+					Background: bg.Get,
+				})
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				bg.Set(s.Hex("#228855"))
+				h.Frame()
+			},
+		})
+	})
+}
+
+func TestBadgeSuppressesAnimationsWhileWindowInactive(t *testing.T) {
+	boxCount := ui.NewSignal(0)
+	pillCount := ui.NewSignal(5)
+
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Padding(24), s.Gap(24), s.Align(s.Center)).Children(func() {
+			badge.BadgeBox(boxCount.Get, badge.Options{Tone: toneConst(badge.BadgeAccent)}, func() {
+				ui.Box().Style(s.Size(36))
+			})
+			badge.Count(pillCount.Get, badge.Options{Tone: toneConst(badge.BadgeAccent)})
+		})
+	}, testkit.WithSize(280, 120))
+	h.SettleFrames(2)
+
+	// Deactivate window: enter, count width transition, and exit must all settle
+	// immediately with zero animation frames.
+	h.SetWindowActive(false)
+	h.Frame()
+
+	boxCount.Set(4)
+	pillCount.Set(999)
+	h.Frame()
+	if h.Animating() || h.FrameRequested() {
+		t.Fatal("badge started animation frames while window was inactive (0->4 / 5->999)")
+	}
+	if !h.HasText("4") || !h.HasText("99+") {
+		t.Fatalf("inactive badge transitions did not settle to final text: texts=%v", h.Texts())
+	}
+
+	boxCount.Set(0)
+	pillCount.Set(1)
+	h.Frame()
+	if h.Animating() || h.FrameRequested() {
+		t.Fatal("badge exit/shrink animated while window was inactive")
+	}
+	if h.HasText("4") || !h.HasText("1") {
+		t.Fatalf("inactive badge exit did not settle immediately: texts=%v", h.Texts())
+	}
+
+	// Re-activate window, start a live badge enter animation, then deactivate mid-flight.
+	h.SetWindowActive(true)
+	h.Frame()
+	boxCount.Set(7)
+	h.Frame()
+	if !h.Animating() && !h.FrameRequested() {
+		t.Fatal("expected active window badge enter to animate")
+	}
+
+	h.SetWindowActive(false)
+	h.Frame()
+	if h.Animating() || h.FrameRequested() {
+		t.Fatal("deactivating window mid-animation did not settle badge immediately")
+	}
+	if !h.HasText("7") {
+		t.Fatalf("settled badge missing text 7 after mid-flight deactivation: texts=%v", h.Texts())
+	}
+	h.AssertClean()
 }

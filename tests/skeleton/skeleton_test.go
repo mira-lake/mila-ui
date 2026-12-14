@@ -156,14 +156,16 @@ func TestMotionOnlyPaintsAndReducedMotionFreezes(t *testing.T) {
 				reduceLocal := ui.NewSignal(false)
 				hidden := ui.NewSignal(false)
 				mounted := ui.NewSignal(true)
-				st := skeleton.Style{Animation: animation, ReduceMotionFunc: reduceLocal.Get}
+				st := skeleton.Style{Animation: animation}
 
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(240)).Hidden(hidden).Children(func() {
 						ui.Show(mounted, func() {
-							skeleton.Group("Loading report", func() {
-								skeleton.Block(skeleton.BlockOptions{Style: st, Height: 18, Radius: 4})
-								skeleton.Paragraph(skeleton.ParagraphOptions{Style: st})
+							theme.WithReducedMotion(reduceLocal, func() {
+								skeleton.Group("Loading report", func() {
+									skeleton.Block(skeleton.BlockOptions{Style: st, Height: 18, Radius: 4})
+									skeleton.Paragraph(skeleton.ParagraphOptions{Style: st})
+								})
 							})
 						})
 					})
@@ -585,11 +587,9 @@ func TestPaintBeforeUnixEpoch(t *testing.T) {
 }
 
 func TestSkeletonStaticWindowActiveZeroRepaintCallerDrawAndDynamicThemed(t *testing.T) {
-	// Static / ReduceMotion:true skeletons must not subscribe to PaceOf or window-active repaints.
-	for _, st := range []skeleton.Style{
-		{Animation: skeleton.Static},
-		{Animation: skeleton.Pulse, ReduceMotion: true},
-	} {
+	// Static skeletons must not subscribe to PaceOf or window-active repaints.
+	{
+		st := skeleton.Style{Animation: skeleton.Static}
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(120), s.Gap(8)).Children(func() {
 				skeleton.Block(skeleton.BlockOptions{Height: 16, Style: st})
@@ -652,7 +652,9 @@ func TestSkeletonStaticWindowActiveZeroRepaintCallerDrawAndDynamicThemed(t *test
 func TestPlaceholderSwitchToStatic(t *testing.T) {
 	animation := ui.NewSignal(skeleton.Shimmer)
 	h := testkit.New(t, func() {
-		skeleton.Circle(40, skeleton.Style{AnimationFunc: animation.Get})
+		ui.DynamicOn(animation.Get, func(anim skeleton.Animation) {
+			skeleton.Circle(40, skeleton.Style{Animation: anim})
+		})
 	}, testkit.WithSize(50, 50))
 	if got, ok := h.NextTimer(); !ok || got != time.Second/30 || h.Timers() != 1 {
 		t.Fatalf("ambient timer: count=%d delay=%v", h.Timers(), got)

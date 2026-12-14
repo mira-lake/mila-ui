@@ -169,10 +169,10 @@ func (s *State) commandPaletteSections() documentDetail {
 				scope := ui.Column().Style(style.Gap(12))
 				d.shortcuts(scope)
 				scope.Children(func() {
-					checkbox.Checkbox(d.Loading, checkbox.Options{LabelFunc: label("Loading")})
-					checkbox.Checkbox(d.Failed, checkbox.Options{LabelFunc: label("Failed")})
-					checkbox.Checkbox(d.NoSearch, checkbox.Options{LabelFunc: label("NoSearch")})
-					checkbox.Checkbox(d.ShowScopes, checkbox.Options{LabelFunc: label("ShowScopes")})
+					checkbox.Checkbox(d.Loading, checkbox.Options{Label: label("Loading")})
+					checkbox.Checkbox(d.Failed, checkbox.Options{Label: label("Failed")})
+					checkbox.Checkbox(d.NoSearch, checkbox.Options{Label: label("NoSearch")})
+					checkbox.Checkbox(d.ShowScopes, checkbox.Options{Label: label("ShowScopes")})
 					ui.Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
 						ui.Text(func() string { return galleryText(c.Locale(), "dialogWidth") }).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 						for _, width := range []float32{400, 640} {

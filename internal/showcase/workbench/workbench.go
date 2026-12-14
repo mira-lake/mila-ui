@@ -3,6 +3,7 @@ package workbench
 import (
 	"strings"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
@@ -10,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/quotapool"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/split"
+	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
 
@@ -237,6 +239,17 @@ func wbText(locale, zh, en string) string {
 
 func wbProp(locale, zh, en string) prop.Text {
 	return prop.Str(wbText(locale, zh, en))
+}
+
+func wbWithReduced(reduced bool, build func(), attrs ...style.Attr) {
+	if !reduced {
+		build()
+		return
+	}
+	el := theme.WithReducedMotion(ui.NewSignal(true), build)
+	if len(attrs) > 0 {
+		el.Style(attrs...)
+	}
 }
 
 // wbWorkspaceSurface identifies the authoritative top-level B1 surface,

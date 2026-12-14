@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
 
 func TestPixelEmitCullsToVisibleViewport(t *testing.T) {
@@ -159,7 +160,7 @@ func TestCoverMathGuardsNonFiniteInputs(t *testing.T) {
 		fromPointer: true,
 	}
 	origin, far := f.wave(ui.Rect{X: 10, Y: 20, W: 200, H: 28})
-	if !finite32(origin.X) || !finite32(origin.Y) || !finite32(far) || far < 1 {
+	if !uimath.IsFinite(origin.X) || !uimath.IsFinite(origin.Y) || !uimath.IsFinite(far) || far < 1 {
 		t.Fatalf("wave returned non-finite geometry: origin=%+v far=%v", origin, far)
 	}
 	if got := coverLines(ui.Rect{W: 100, H: nan}); got != 1 {

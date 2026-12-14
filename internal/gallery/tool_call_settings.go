@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -531,7 +532,7 @@ func (s *toolCallIconSettings) render() {
 						{ID: "quiet", Label: text("callStyleQuiet"), Description: text("callStyleQuietDesc")},
 						{ID: "soft", Label: text("callStyleSoft"), Description: text("callStyleSoftDesc")},
 					}, radiocard.Options{
-						Label:        text("callStyleCardSection"),
+						Label:        prop.Str(text("callStyleCardSection")),
 						MinCardWidth: 184,
 						Preview: func(id string) {
 							ui.DynamicOn(tokens.Get, func(_ *theme.Tokens) { renderToolCardStylePreview(id) })
@@ -553,7 +554,7 @@ func (s *toolCallIconSettings) render() {
 						{ID: "contained", Label: text("callStyleContained"), Description: text("callStyleContainedDesc")},
 						{ID: "separated", Label: text("callStyleSeparated"), Description: text("callStyleSeparatedDesc")},
 					}, radiocard.Options{
-						Label:        text("callStyleGroupSection"),
+						Label:        prop.Str(text("callStyleGroupSection")),
 						MinCardWidth: 240,
 						Preview: func(id string) {
 							mount.Keyed(s.readCardStyle, func(cs card.ToolCallStyle) {

@@ -651,6 +651,7 @@ func mountUsageInspectionHeadline(
 	activeIdx ui.Reader[int],
 	tokens ui.Reader[*theme.Tokens],
 	instantMemo ui.Reader[bool],
+	localReduced ui.Reader[bool],
 ) {
 	headlineMemo := readers.Memo(func() struct {
 		val     float64
@@ -693,7 +694,7 @@ func mountUsageInspectionHeadline(
 		s.Align(s.Baseline),
 		s.Gap(theme.SpaceInline),
 	).Children(func() {
-		metricText(text, value, instantMemo.Get).Style(
+		metricText(text, value, localReduced).Style(
 			s.FontWeight(s.Semibold),
 			s.NoShrink(true),
 			s.SingleLine(true),

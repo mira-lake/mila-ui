@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/actioncluster"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestClusterSameKeyReplacementDuringPress(t *testing.T) {
@@ -22,11 +23,10 @@ func TestClusterSameKeyReplacementDuringPress(t *testing.T) {
 		ui.Shortcut(0, ui.KeyN, func() { hostKeys++ })
 		ui.Box().Style(fillCenter()).Children(func() {
 			actioncluster.Cluster(open, items, actioncluster.Options{
-				ReduceMotion: true,
-				OnSelect:     func(id string) { calls = append(calls, id) },
+				OnSelect: func(id string) { calls = append(calls, id) },
 			})
 		})
-	}, testkit.WithSize(480, 360))
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
 	h.Frame()
 	original, ok := h.AccessByRole(ui.RoleMenuItem, "Original")
 	if !ok {
@@ -61,10 +61,10 @@ func TestClusterExplicitReopenAfterHover(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(fillCenter()).Children(func() {
 			actioncluster.Cluster(open, []actioncluster.Item{{ID: "note", Label: "Note"}}, actioncluster.Options{
-				Label: "Open", HoverOpen: true, ReduceMotion: true,
+				Label: prop.Str("Open"), HoverOpen: true,
 			})
 		})
-	}, testkit.WithSize(480, 360))
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
 	h.MoveTo(h.MustAccessNamed("Open").Bounds.Center())
 	h.Advance(220 * time.Millisecond)
 	h.MustAccessNamed("Note")
@@ -106,7 +106,7 @@ func TestClusterActionReopensAfterSelection(t *testing.T) {
 					open.Set(true)
 				},
 			}}, actioncluster.Options{
-				Label: "Open", CloseLabel: "Close", ReduceMotion: true,
+				Label: prop.Str("Open"), CloseLabel: prop.Str("Close"),
 				OnSelect: func(id string) {
 					if open.Peek() {
 						t.Error("open during OnSelect")
@@ -115,7 +115,7 @@ func TestClusterActionReopensAfterSelection(t *testing.T) {
 				},
 			})
 		})
-	}, testkit.WithSize(480, 360))
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
 	h.Frame()
 	if err := h.Focus("Note"); err != nil {
 		t.Fatal(err)
@@ -139,10 +139,10 @@ func TestClusterHoverLeaveCanceledByReentry(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(fillCenter()).Children(func() {
 			actioncluster.Cluster(open, sampleItems(&calls), actioncluster.Options{
-				Label: "Open", HoverOpen: true, ReduceMotion: true,
+				Label: prop.Str("Open"), HoverOpen: true,
 			})
 		})
-	}, testkit.WithSize(480, 360))
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
 	trigger, ok := h.AccessNamed("Open")
 	if !ok {
 		t.Fatal("missing trigger")

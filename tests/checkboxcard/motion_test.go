@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/checkboxcard"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -36,7 +37,7 @@ func TestCheckboxCardsCornerMarkSwellsAndTracesCheckStroke(t *testing.T) {
 				).Children(func() {
 					checkboxcard.CheckboxCards([]checkboxcard.Option{
 						{ID: "alerts", Label: "Alerts", Description: "Instant delivery.", Checked: checked},
-					}, checkboxcard.Options{Label: "Channels", Layout: checkboxcard.List})
+					}, checkboxcard.Options{Label: prop.Str("Channels"), Layout: checkboxcard.List})
 				})
 			}, testkit.WithSize(360, 140), testkit.WithMode(mode))
 
@@ -127,7 +128,7 @@ func TestCheckboxCardsDisabledAndLateDisabledSnapOuterAndCorner(t *testing.T) {
 				return []checkboxcard.Option{
 					{ID: "a", Label: "Alpha", Checked: checked, Disabled: optDisabled.Get()},
 				}
-			}, checkboxcard.Options{Label: "Channels", Layout: checkboxcard.List}).Disabled(lateDisabled.Get)
+			}, checkboxcard.Options{Label: prop.Str("Channels"), Layout: checkboxcard.List}).Disabled(lateDisabled.Get)
 		})
 	}, testkit.WithSize(320, 140))
 

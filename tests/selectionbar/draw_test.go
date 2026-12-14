@@ -13,10 +13,8 @@ func TestBarAvailabilityAndCapture(t *testing.T) {
 	disabled := ui.NewSignal(true)
 	var actions, clears int
 	h := testkit.New(t, func() {
-		selectionbar.Bar(selectionbar.Options{
-			CountFunc: count.Get,
-			Actions:   []selectionbar.Action{{Label: "Archive", OnClick: func() { actions++ }}},
-			OnClear:   func() { clears++ },
+		selectionbar.Bar(count, []selectionbar.Action{{Label: "Archive", OnClick: func() { actions++ }}}, selectionbar.Options{
+			OnClear: func() { clears++ },
 		}).Disabled(disabled)
 	}, testkit.WithReduceMotion(true))
 	h.SetLocale("en")

@@ -6,13 +6,26 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func withPanelReduced(reduced bool, build func(), attrs ...s.Attr) {
+	if !reduced {
+		build()
+		return
+	}
+	el := theme.WithReducedMotion(readers.FlagOf(prop.True), build)
+	if len(attrs) > 0 {
+		el.Style(attrs...)
+	}
+}
 
 const artifactViewDefaultMaxWidth float32 = 780
 
@@ -95,12 +108,12 @@ func renderArtifactView(state *ArtifactViewState, artifact *Artifact, o Artifact
 		ui.Row().Key("artifact-view-bar").Style(s.Width(s.Fill), s.Height(fileViewSubHeaderHeight), s.NoShrink(true), s.MinWidth(0), s.Padding(0, theme.SpaceControl), s.Gap(theme.SpaceMicro), s.Align(s.Center), s.Background(tok.Surface.Subtle), s.BorderColor(seamColor(tok)), s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
 			ui.Icon(icons.Layers()).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.TextColor(tok.Text.Muted), s.NoShrink(true)).AccessHidden(true)
 			ui.Text(artifact.Title).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(tok.Text.Primary), s.SingleLine(true), s.Ellipsis("…"), s.NoShrink(true))
-			badge.Badge(badge.Options{
-				Text:         revLabel,
-				Tone:         badge.BadgeNeutral,
-				Size:         badge.BadgeSmall,
-				ReduceMotion: reduced,
-			}).Key("rev")
+			withPanelReduced(reduced, func() {
+				badge.Text(revLabel, badge.Options{
+					Tone: func() badge.Tone { return badge.BadgeNeutral },
+					Size: badge.BadgeSmall,
+				}).Key("rev")
+			}, s.NoShrink(true))
 			if rev.Path != "" {
 				ui.Text(rev.Path).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0)).Tooltip(rev.Path)
 			}
@@ -118,9 +131,9 @@ func renderArtifactView(state *ArtifactViewState, artifact *Artifact, o Artifact
 					}).Key("artifact-view-md")
 				case ArtifactKindData:
 					codeblock.CodeBlock(&state.Code, rev.Content, codeblock.Options{
-						Title:    path.Base(rev.Path),
-						Language: rev.Language,
-						Label:    artifact.Title,
+						Title:    prop.Str(path.Base(rev.Path)),
+						Language: prop.Str(rev.Language),
+						Label:    prop.Str(artifact.Title),
 						Copy:     true,
 					}).Key("artifact-view-code")
 				default:

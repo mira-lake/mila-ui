@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/markdowneditor"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -217,21 +218,21 @@ func renderMarkdownEditorSettings(d *markdownEditorDemo) {
 				{ID: "doc", Label: mdEditorCopy(locale, "SampleDoc")},
 				{ID: "table", Label: mdEditorCopy(locale, "SampleTable")},
 			}, segmented.Options{
-				Label: mdEditorCopy(locale, "SampleLabel"),
+				Label: prop.Str(mdEditorCopy(locale, "SampleLabel")),
 				Size:  button.Small,
 				OnChange: func(id string) {
 					d.loadSample(locale, id)
 				},
 			})
-			checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: mdEditorCopy(locale, "ReadOnly")})
-			checkbox.Checkbox(d.HideToolbar, checkbox.Options{Label: mdEditorCopy(locale, "HideToolbar")})
+			checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: prop.Str(mdEditorCopy(locale, "ReadOnly"))})
+			checkbox.Checkbox(d.HideToolbar, checkbox.Options{Label: prop.Str(mdEditorCopy(locale, "HideToolbar"))})
 			ui.Text(func() string {
 				return galleryText(locale, "mdEditorSavedReceipt", map[string]any{"count": d.SaveCount.Get()})
 			}).Hidden(func() bool { return d.SaveCount.Get() == 0 }).Style(paintutil.CaptionSize(tok), style.FontFeatures("tnum"), style.TextColor(func() style.Color { return tok.Get().Status.Success.Text }))
 			return
 		}
-		checkbox.Checkbox(d.HideStatus, checkbox.Options{Label: mdEditorCopy(locale, "HideStatus")})
-		checkbox.Checkbox(d.FullWidth, checkbox.Options{Label: mdEditorCopy(locale, "FullWidth")})
+		checkbox.Checkbox(d.HideStatus, checkbox.Options{Label: prop.Str(mdEditorCopy(locale, "HideStatus"))})
+		checkbox.Checkbox(d.FullWidth, checkbox.Options{Label: prop.Str(mdEditorCopy(locale, "FullWidth"))})
 		ui.Text(func() string {
 			return galleryText(locale, "mdEditorPopoutReceipt", map[string]any{"count": d.PopoutCount.Get()})
 		}).Hidden(func() bool { return d.PopoutCount.Get() == 0 }).Style(paintutil.CaptionSize(tok), style.FontFeatures("tnum"), paintutil.SecondaryText(tok))

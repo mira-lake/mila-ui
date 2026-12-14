@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/link"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -121,35 +122,35 @@ func renderMetadata(index int, d *metadataDemo) {
 	ui.Column().Style(style.Width(style.Fill), style.MaxWidth(width), style.MinWidth(0)).Children(func() {
 		if index >= 2 {
 			language := ui.Untrack(c.Locale)
-			descriptions.Descriptions(descriptions.Options{Compact: true, LabelWidth: metadataLabelWidth(language), Items: []descriptions.DescriptionItem{
-				{ID: "channel", LabelReader: ui.NewMemo(func() string { return t("Channel") }), Icon: icons.GitBranch(), SingleLine: true, Content: func() {
+			descriptions.Descriptions([]descriptions.DescriptionItem{
+				{ID: "channel", Label: func() string { return t("Channel") }, Icon: icons.GitBranch, SingleLine: true, Content: func() {
 					picker.Select(d.Selected, func() []picker.SelectOption { return metadataChoices(c.Locale()) }, metadataSelectOptions(d, index == 3))
 				}},
-			}}).Label(func() string { return t("Profile") })
+			}, descriptions.Options{Compact: true, LabelWidth: metadataLabelWidth(language)}).Label(func() string { return t("Profile") })
 			return
 		}
 		name := ui.NewMemo(func() string { v, _ := metadataContent(d, c.Locale()); return v })
 		note := ui.NewMemo(func() string { _, v := metadataContent(d, c.Locale()); return v })
 		items := []descriptions.DescriptionItem{
-			{ID: "object", Label: t("Object"), Icon: icons.Box(), ValueReader: name, SingleLine: true},
-			{ID: "collection", Label: t("Collection"), Icon: icons.BookOpen(), Value: t("CollectionName"), SingleLine: true},
-			{ID: "edition", Label: t("Edition"), Icon: icons.Tag(), Value: "2026.11", SingleLine: true},
-			{ID: "path", Label: t("Directory"), Icon: icons.FolderOpen(), SingleLine: true, Content: func() {
+			{ID: "object", Label: prop.Str(t("Object")), Icon: icons.Box, Value: name.Get, SingleLine: true},
+			{ID: "collection", Label: prop.Str(t("Collection")), Icon: icons.BookOpen, Value: prop.Str(t("CollectionName")), SingleLine: true},
+			{ID: "edition", Label: prop.Str(t("Edition")), Icon: icons.Tag, Value: prop.Str("2026.11"), SingleLine: true},
+			{ID: "path", Label: prop.Str(t("Directory")), Icon: icons.FolderOpen, SingleLine: true, Content: func() {
 				descriptions.PathValue(metadataPath, descriptions.PathValueOptions{Compact: true})
 			}},
-			{ID: "notes", Label: t("Notes"), Icon: icons.FileText(), ValueReader: note},
+			{ID: "notes", Label: prop.Str(t("Notes")), Icon: icons.FileText, Value: note.Get},
 		}
 		if index == 1 {
 			items = []descriptions.DescriptionItem{
-				{ID: "object", Label: t("Object"), Icon: icons.Box(), SingleLine: true, Content: func() {
+				{ID: "object", Label: prop.Str(t("Object")), Icon: icons.Box, SingleLine: true, Content: func() {
 					link.Link("Northstar Archive", "https://example.com/collections/northstar", link.Options{}).Style(style.SingleLine(true), style.FontSize(13))
 				}},
-				{ID: "availability", Label: t("Availability"), Icon: icons.Shield(), SingleLine: true, Content: func() {
+				{ID: "availability", Label: prop.Str(t("Availability")), Icon: icons.Shield, SingleLine: true, Content: func() {
 					ui.Row().Children(func() {
-						tag.Tag(t("Ready"), tag.Options{Tone: tag.TagSuccess}).Role(ui.RoleStatus).Label(t("Ready"))
+						tag.Tag(t("Ready"), tag.Options{Tone: func() tag.Tone { return tag.TagSuccess }}).Role(ui.RoleStatus).Label(t("Ready"))
 					})
 				}},
-				{ID: "path", Label: t("Directory"), Icon: icons.FolderOpen(), SingleLine: true, Content: func() {
+				{ID: "path", Label: prop.Str(t("Directory")), Icon: icons.FolderOpen, SingleLine: true, Content: func() {
 					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(6), style.Align(style.Center)).Children(func() {
 						descriptions.PathValue(metadataPath, descriptions.PathValueOptions{Compact: true}).Style(style.Grow(1))
 
@@ -158,15 +159,15 @@ func renderMetadata(index int, d *metadataDemo) {
 							style.Hover(style.TextColor(style.Palette.Text)), style.Focused(style.TextColor(style.Palette.Text)))
 					})
 				}},
-				{ID: "channel", LabelReader: ui.NewMemo(func() string { return t("Channel") }), Icon: icons.GitBranch(), SingleLine: true, Content: func() {
+				{ID: "channel", Label: func() string { return t("Channel") }, Icon: icons.GitBranch, SingleLine: true, Content: func() {
 					o := metadataSelectOptions(d, false)
 					o.Clearable = false
 					picker.Select(d.Selected, metadataChoices(c.Locale()), o)
 				}},
-				{ID: "notes", Label: t("Notes"), Icon: icons.FileText(), ValueReader: note},
+				{ID: "notes", Label: prop.Str(t("Notes")), Icon: icons.FileText, Value: note.Get},
 			}
 		}
-		descriptions.Descriptions(descriptions.Options{Label: t("Profile"), Compact: true, LabelWidth: metadataLabelWidth(c.Locale()), Items: items})
+		descriptions.Descriptions(items, descriptions.Options{Label: prop.Str(t("Profile")), Compact: true, LabelWidth: metadataLabelWidth(c.Locale())})
 	})
 }
 
@@ -183,14 +184,14 @@ func (s *State) metadataSections(index int) documentDetail {
 			Settings: func() {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-					checkbox.Checkbox(d.Narrow, checkbox.Options{Label: metadataText(c.Locale(), "Narrow")})
+					checkbox.Checkbox(d.Narrow, checkbox.Options{Label: func() string { return metadataText(c.Locale(), "Narrow") }})
 					if index < 2 {
-						checkbox.Checkbox(d.LongText, checkbox.Options{Label: metadataText(c.Locale(), "LongText")})
+						checkbox.Checkbox(d.LongText, checkbox.Options{Label: func() string { return metadataText(c.Locale(), "LongText") }})
 					}
 					if index >= 2 {
-						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "selectDisabled")})
-						checkbox.Checkbox(d.Loading, checkbox.Options{Label: galleryText(c.Locale(), "selectLoading")})
-						checkbox.Checkbox(d.Failed, checkbox.Options{Label: galleryText(c.Locale(), "selectFailed")})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "selectDisabled") }})
+						checkbox.Checkbox(d.Loading, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "selectLoading") }})
+						checkbox.Checkbox(d.Failed, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "selectFailed") }})
 					}
 				})
 				if index > 0 {

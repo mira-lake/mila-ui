@@ -141,9 +141,9 @@ callers size it to fit the available host width and give it a meaningful name.
 - `Content` replaces `Text` and runs synchronously inside a bounded native row.
   Compose buttons, tags, icons or compact controls there. Custom children must
   fit the available width; allow text to shrink or controls to wrap as needed.
-  The caller owns data, child state and action execution. Bind `VariantReader`
-  and `AlignReader` to change presentation while keeping both slots mounted.
-  Use `TextReader` for a changing label without a custom `Content` slot.
+  The caller owns data, child state and action execution. Bind `Text` (`prop.Text`)
+  for a changing label without a custom `Content` slot, and wrap structural
+  `Variant` or `Align` switches in `ui.DynamicOn`.
 - Set `Orientation: ui.Vertical` for a plain 1 DIP vertical rule. It ignores
   text and slots. `Length` fixes a plain rule's span, and `Decorative: true`
   hides it from assistive technology.

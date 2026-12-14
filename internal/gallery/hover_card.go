@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -274,7 +275,7 @@ func renderHoverCardInline(d *hoverCardDemo) {
 						Subtitle:  "feat/overlay-focus",
 						Monospace: true,
 						Status: func() {
-							tag.Tag(hoverCardCopy(locale, "RefSessionTag"), tag.Options{Tone: tag.TagSuccess})
+							tag.Tag(hoverCardCopy(locale, "RefSessionTag"), tag.Options{Tone: func() tag.Tone { return tag.TagSuccess }})
 						},
 						Body: hoverCardCopy(locale, "RefSessionBody"),
 						Metrics: []hovercard.Metric{
@@ -722,9 +723,9 @@ func (s *State) hoverCardSections(index int) documentDetail {
 				c := ui.Current()
 				locale := c.Locale()
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: hoverCardCopy(locale, "Reduced")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(hoverCardCopy(locale, "Reduced"))})
 					if index == 0 {
-						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: hoverCardCopy(locale, "Disabled")})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(hoverCardCopy(locale, "Disabled"))})
 					}
 				})
 			},

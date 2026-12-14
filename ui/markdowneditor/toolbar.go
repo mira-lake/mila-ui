@@ -244,19 +244,21 @@ func (v *view) modeSwitch(compact bool) {
 	ui.DynamicOn(func() uint64 { v.revisionSignal().Get(); return v.generation }, func(owner uint64) {
 		selected := ui.NewSignal(readers.UntrackValue(v.Mode))
 		readers.WatchSnapshot(v.Mode, func(m, _ Mode) { selected.Set(m) })
-		segmented.Segmented(selected, func() []segmented.SegmentOption {
-			return []segmented.SegmentOption{
-				{ID: string(ModeRich), Label: v.text("ModeRich")},
-				{ID: string(ModeSource), Label: v.text("ModeSource")},
-			}
-		}, segmented.Options{
-			LabelFunc: v.label("ModeLabel"), Size: button.Compact, ReduceMotionFunc: v.reduced,
-			OnChange: func(id string) {
-				if owner == v.generation {
-					v.changeMode(normalizeMode(Mode(id)))
+		theme.WithReducedMotion(readers.Func[bool](v.reduced), func() {
+			segmented.Segmented(selected, func() []segmented.SegmentOption {
+				return []segmented.SegmentOption{
+					{ID: string(ModeRich), Label: v.text("ModeRich")},
+					{ID: string(ModeSource), Label: v.text("ModeSource")},
 				}
-				selected.Set(v.Mode())
-			},
+			}, segmented.Options{
+				Label: v.label("ModeLabel"), Size: button.Compact,
+				OnChange: func(id string) {
+					if owner == v.generation {
+						v.changeMode(normalizeMode(Mode(id)))
+					}
+					selected.Set(v.Mode())
+				},
+			}).Style(s.NoShrink(true))
 		}).Style(s.NoShrink(true))
 	})
 }

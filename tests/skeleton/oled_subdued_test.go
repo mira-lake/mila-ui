@@ -19,10 +19,11 @@ func TestSkeletonOLEDBaseStaysSubduedCharcoal(t *testing.T) {
 	var block ui.Element
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
-			block = skeleton.Block(skeleton.BlockOptions{
-				Width:  220,
-				Height: 24,
-				Style:  skeleton.Style{ReduceMotion: true},
+			theme.WithReducedMotion(ui.NewSignal(true), func() {
+				block = skeleton.Block(skeleton.BlockOptions{
+					Width:  220,
+					Height: 24,
+				})
 			})
 		})
 	}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceBlack))

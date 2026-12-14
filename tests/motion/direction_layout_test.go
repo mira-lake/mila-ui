@@ -9,22 +9,28 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestOverlayPanelPhysicalEdgesStayLive(t *testing.T) {
-	edge := ui.NewSignal(motion.PanelEdgeLeft)
-	size := ui.NewSignal(float32(80))
+	type spec struct {
+		edge motion.PanelRevealEdge
+		size float32
+	}
+	cur := ui.NewSignal(spec{motion.PanelEdgeLeft, 80})
 	var body ui.Element
-	mounts := 0
 	h := testkit.New(t, func() {
-		ui.Box().Style(s.Size(s.Fill)).Children(func() {
-			motion.PanelReveal(true, motion.PanelRevealOptions{
-				Mode: motion.PanelRevealOverlay, EdgeFunc: edge.Get, SizeFunc: size.Get, ReduceMotion: true,
-			}, func() {
-				mounts++
-				body = ui.Box().Style(s.Size(s.Fill))
+		theme.WithReducedMotion(ui.NewSignal(true), func() {
+			ui.Box().Style(s.Size(s.Fill)).Children(func() {
+				ui.DynamicOn(cur.Get, func(sp spec) {
+					motion.PanelReveal(true, motion.PanelRevealOptions{
+						Mode: motion.PanelRevealOverlay, Edge: sp.edge, Size: sp.size,
+					}, func() {
+						body = ui.Box().Style(s.Size(s.Fill))
+					})
+				})
 			})
-		})
+		}).Style(s.Size(s.Fill))
 	}, testkit.WithSize(360, 240))
 	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		h.SetDirection(dir)
@@ -38,11 +44,10 @@ func TestOverlayPanelPhysicalEdgesStayLive(t *testing.T) {
 			{motion.PanelEdgeTop, 70, ui.Rect{W: 360, H: 70}},
 			{motion.PanelEdgeBottom, 60, ui.Rect{Y: 180, W: 360, H: 60}},
 		} {
-			edge.Set(tc.edge)
-			size.Set(tc.size)
+			cur.Set(spec{tc.edge, tc.size})
 			h.Frame()
-			if got := body.LayoutBounds(); got != tc.want || mounts != 1 || h.Timers() != 0 {
-				t.Fatalf("%v edge %d: got %v, want %v, mounts=%d timers=%d", dir, tc.edge, got, tc.want, mounts, h.Timers())
+			if got := body.LayoutBounds(); got != tc.want || h.Timers() != 0 {
+				t.Fatalf("%v edge %d: got %v, want %v, timers=%d", dir, tc.edge, got, tc.want, h.Timers())
 			}
 		}
 	}
@@ -51,21 +56,19 @@ func TestOverlayPanelPhysicalEdgesStayLive(t *testing.T) {
 func TestPushPanelKeepsPhysicalEdgeDuringReveal(t *testing.T) {
 	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		t.Run(dir.String(), func(t *testing.T) {
-			open := ui.NewSignal(false)
-			edge := ui.NewSignal(motion.PanelEdgeRight)
-			disabled := ui.NewSignal(false)
-			var slot, body ui.Element
-			h := testkit.New(t, func() {
-				ui.Row().Style(s.Size(s.Fill)).Direction(dir).Disabled(disabled).Children(func() {
-					slot = motion.PanelReveal(open, motion.PanelRevealOptions{
-						Mode: motion.PanelRevealPush, EdgeFunc: edge.Get, Size: 160,
-					}, func() {
-						body = ui.Box().Style(s.Size(s.Fill))
-					})
-				})
-			}, testkit.WithSize(360, 240))
 			for _, side := range []motion.PanelRevealEdge{motion.PanelEdgeRight, motion.PanelEdgeLeft} {
-				edge.Set(side)
+				open := ui.NewSignal(false)
+				disabled := ui.NewSignal(false)
+				var slot, body ui.Element
+				h := testkit.New(t, func() {
+					ui.Row().Style(s.Size(s.Fill)).Direction(dir).Disabled(disabled).Children(func() {
+						slot = motion.PanelReveal(open, motion.PanelRevealOptions{
+							Mode: motion.PanelRevealPush, Edge: side, Size: 160,
+						}, func() {
+							body = ui.Box().Style(s.Size(s.Fill))
+						})
+					})
+				}, testkit.WithSize(360, 240))
 				open.Set(true)
 				h.Frame()
 				h.Advance(60 * time.Millisecond)
@@ -85,6 +88,7 @@ func TestPushPanelKeepsPhysicalEdgeDuringReveal(t *testing.T) {
 				h.SettleFrames(2)
 				disabled.Set(false)
 				h.SettleFrames(2)
+				h.Close()
 			}
 		})
 	}

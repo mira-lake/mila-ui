@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -156,7 +157,7 @@ func (d *valueBarTableDemo) prepare() {
 
 func (d *valueBarTableDemo) replay() { d.EntranceGen.Update(func(n int) int { return n + 1 }) }
 
-func renderValueBarCostCell(cost float64, known bool, timing func() table.ValueBarEntranceOptions) {
+func renderValueBarCostCell(cost float64, known bool, timing table.ValueBarEntranceOptions) {
 	tok := theme.TokensOf()
 	cell := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(26), style.Align(style.Center), style.Justify(style.End))
 	if !validNonnegativeMetric(cost, known) || cost == 0 {
@@ -257,41 +258,60 @@ func renderValueBarTable(d *valueBarTableDemo, compact bool) {
 			})
 		}
 
-		table.Table(func() []string { return snap.Get().ids }, stringKey, columns, func(id string, col int) {
-			row := snap.Peek().byID[id]
-			timing := func() table.ValueBarEntranceOptions {
-				index := snap.Get().pos[id]
-				return table.ValueBarEntranceOptions{RowIndex: index, EntranceKey: entranceKey.Get(), Duration: d.entranceDuration(), Stagger: d.entranceStagger(), ReduceMotion: d.Reduced.Get()}
-			}
-			switch columns[col].ID {
-			case "model":
-				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(26), style.Align(style.Center), style.Gap(8)).Children(func() {
-					ui.Box().Style(style.Width(16), style.Height(16), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-						if row.Icon != nil {
-							ui.Icon(row.Icon).Style(style.Width(14), style.Height(14), paintutil.TertiaryText(tok)).AccessHidden(true)
+		type timingCfg struct {
+			dur, stag time.Duration
+		}
+		galleryWithReduced(d.Reduced.Get, func() {
+			ui.DynamicOn(func() timingCfg {
+				return timingCfg{dur: d.entranceDuration(), stag: d.entranceStagger()}
+			}, func(cfg timingCfg) {
+				table.Table(func() []string { return snap.Get().ids }, stringKey, columns, func(id string, col int) {
+					row := snap.Peek().byID[id]
+					rowIndex := snap.Peek().pos[id]
+					timing := table.ValueBarEntranceOptions{
+						RowIndex:    rowIndex,
+						EntranceKey: entranceKey.Get,
+						Duration:    cfg.dur,
+						Stagger:     cfg.stag,
+					}
+					switch columns[col].ID {
+					case "model":
+						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(26), style.Align(style.Center), style.Gap(8)).Children(func() {
+							ui.Box().Style(style.Width(16), style.Height(16), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
+								if row.Icon != nil {
+									ui.Icon(row.Icon).Style(style.Width(14), style.Height(14), paintutil.TertiaryText(tok)).AccessHidden(true)
+								}
+							})
+							ui.Text(row.Name).Style(style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
+						})
+					case "hours", "tokens":
+						value, known, scale, unit, tone := row.Hours, row.HoursKnown, hoursScale, "h", table.ValueBarAccent
+						if columns[col].ID == "tokens" {
+							value, known, scale, unit, tone = row.TokensM, row.TokensKnown, tokensScale, "M", table.ValueBarNeutral
 						}
-					})
-					ui.Text(row.Name).Style(style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
-				})
-			case "hours", "tokens":
-				value, known, scale, unit, tone := row.Hours, row.HoursKnown, hoursScale, "h", table.ValueBarAccent
-				if columns[col].ID == "tokens" {
-					value, known, scale, unit, tone = row.TokensM, row.TokensKnown, tokensScale, "M", table.ValueBarNeutral
-				}
-				text := fmt.Sprintf("%.1f", value)
-				table.ValueBarCell(func() table.ValueBarOptions {
-					t := timing()
-					return table.ValueBarOptions{Value: value, Scale: scale, Text: text, Unit: unit, Unknown: !validNonnegativeMetric(value, known), Tone: tone,
-						RowIndex: t.RowIndex, EntranceKey: t.EntranceKey, EntranceDuration: t.Duration, EntranceStagger: t.Stagger, ReduceMotion: t.ReduceMotion}
-				})
-			case "cost":
-				renderValueBarCostCell(row.CostUSD, row.CostKnown, timing)
-			}
-		}, table.Options{
-			Label:            tableCopy(locale, "ValueBarCaption"),
-			ReduceMotionFunc: d.Reduced.Get, Sort: d.Sort, Layout: d.Layout,
-			HideSortColumnSurface: true,
-		}).RowLabel(func(id string) string { return snap.Peek().byID[id].Name }).KeepOffset(true).Style(style.Height(height))
+						text := fmt.Sprintf("%.1f", value)
+						table.ValueBarCell(value, table.ValueBarOptions{
+							Scale:            func() float64 { return scale },
+							Text:             prop.Str(text),
+							Unit:             prop.Str(unit),
+							Unknown:          func() bool { return !validNonnegativeMetric(value, known) },
+							Tone:             tone,
+							RowIndex:         rowIndex,
+							EntranceKey:      entranceKey.Get,
+							EntranceDuration: cfg.dur,
+							EntranceStagger:  cfg.stag,
+						})
+					case "cost":
+						renderValueBarCostCell(row.CostUSD, row.CostKnown, timing)
+					}
+				}, table.Options{
+					Label:                 prop.Str(tableCopy(locale, "ValueBarCaption")),
+					Sort:                  d.Sort,
+					Layout:                d.Layout,
+					HideSortColumnSurface: prop.True,
+				}).RowLabel(func(id string) string { return snap.Peek().byID[id].Name }).KeepOffset(true).Style(style.Height(height))
+			})
+		})
 	})
 }
 
@@ -316,6 +336,11 @@ func valueBarTableCode(d *valueBarTableDemo) string {
 			}
 			barTiming = fmt.Sprintf("\n            EntranceDuration: %d*time.Millisecond, EntranceStagger: %s,", durMs, staggerExpr)
 			costTiming = fmt.Sprintf("\n            Duration: %d*time.Millisecond, Stagger: %s,", durMs, staggerExpr)
+		}
+		reduceWrapOpen, reduceWrapClose := "", ""
+		if d.Reduced.Get() {
+			reduceWrapOpen = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n"
+			reduceWrapClose = "\n})"
 		}
 		return fmt.Sprintf(`sortOrder := ui.NewSignal(ui.SortOrder{Column: "hours", Descending: true})
 entranceKey := ui.NewSignal("initial") // Set a new key to replay.
@@ -388,7 +413,7 @@ columns := []ui.TableColumn{
     {ID: "cost", Title: "Est. cost", Width: 96, MinWidth: 80, Align: style.End, Sortable: true},
 }
 
-table.Table(items, func(row modelRow) string { return row.ID }, columns, func(row modelRow, col int) {
+%stable.Table(items.Get, func(row modelRow) string { return row.ID }, columns, func(row modelRow, col int) {
     switch columns[col].ID {
     case "model":
         ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(26), style.Align(style.Center), style.Gap(8)).Children(func() {
@@ -400,25 +425,25 @@ table.Table(items, func(row modelRow) string { return row.ID }, columns, func(ro
             ui.Text(row.Name).Style(style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0))
         })
     case "hours":
-        table.ValueBarCell(func() table.ValueBarOptions { return table.ValueBarOptions{
-            Value: row.Hours, Scale: hoursScale,
-            Text: fmt.Sprintf("%%.1f", row.Hours), Unit: "h",
-            Unknown: !validMetric(row.Hours, row.HoursKnown), Tone: table.ValueBarAccent,
-            RowIndex: positions.Get()[row.ID], EntranceKey: entranceKey.Get(), ReduceMotion: %t,%s
-        } })
+        table.ValueBarCell(row.Hours, table.ValueBarOptions{
+            Scale: func() float64 { return hoursScale },
+            Text: prop.Str(fmt.Sprintf("%%.1f", row.Hours)), Unit: prop.Str("h"),
+            Unknown: func() bool { return !validMetric(row.Hours, row.HoursKnown) }, Tone: table.ValueBarAccent,
+            RowIndex: positions.Get()[row.ID], EntranceKey: entranceKey.Get,%s
+        })
     case "tokens":
-        table.ValueBarCell(func() table.ValueBarOptions { return table.ValueBarOptions{
-            Value: row.TokensM, Scale: tokensScale,
-            Text: fmt.Sprintf("%%.1f", row.TokensM), Unit: "M",
-            Unknown: !validMetric(row.TokensM, row.TokensKnown), Tone: table.ValueBarNeutral,
-            RowIndex: positions.Get()[row.ID], EntranceKey: entranceKey.Get(), ReduceMotion: %t,%s
-        } })
+        table.ValueBarCell(row.TokensM, table.ValueBarOptions{
+            Scale: func() float64 { return tokensScale },
+            Text: prop.Str(fmt.Sprintf("%%.1f", row.TokensM)), Unit: prop.Str("M"),
+            Unknown: func() bool { return !validMetric(row.TokensM, row.TokensKnown) }, Tone: table.ValueBarNeutral,
+            RowIndex: positions.Get()[row.ID], EntranceKey: entranceKey.Get,%s
+        })
     case "cost":
         cell := ui.Row().Style(style.Width(style.Fill), style.MinHeight(26), style.Align(style.Center), style.Justify(style.End))
         valid := validMetric(row.CostUSD, row.CostKnown)
-        p := table.ValueBarEntranceProgress(cell, func() table.ValueBarEntranceOptions { return table.ValueBarEntranceOptions{
-            RowIndex: positions.Get()[row.ID], EntranceKey: entranceKey.Get(), ReduceMotion: %t, Static: !valid || row.CostUSD <= 0,%s
-        } })
+        p := table.ValueBarEntranceProgress(cell, table.ValueBarEntranceOptions{
+            RowIndex: positions.Get()[row.ID], EntranceKey: entranceKey.Get, Static: !valid || row.CostUSD <= 0,%s
+        })
         if !valid {
             cell.Children(func() { ui.Text("—").Style(style.TextColor(style.Palette.TextMuted)) })
             return
@@ -440,8 +465,8 @@ table.Table(items, func(row modelRow) string { return row.ID }, columns, func(ro
         })
     }
 }, table.Options{
-    Label: "Model usage ranking", Sort: sortOrder, ReduceMotion: %t, HideSortColumnSurface: true,
-}).RowLabel(func(row modelRow) string { return row.Name }).KeepOffset(true).Style(style.Height(308))`, empty, d.Reduced.Get(), barTiming, d.Reduced.Get(), barTiming, d.Reduced.Get(), costTiming, d.Reduced.Get())
+    Label: prop.Str("Model usage ranking"), Sort: sortOrder, HideSortColumnSurface: prop.True,
+}).RowLabel(func(row modelRow) string { return row.Name }).KeepOffset(true).Style(style.Height(308))%s`, empty, reduceWrapOpen, barTiming, barTiming, costTiming, reduceWrapClose)
 	})
 }
 
@@ -462,34 +487,32 @@ func (s *State) tableValueBarsSections() documentDetail {
 				stagLabel := tableCopy(locale, "ValueBarStagger")
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(14)).Children(func() {
 					ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-						checkbox.Checkbox(d.Reduced, checkbox.Options{Label: tableCopy(locale, "ReduceMotion")})
-						checkbox.Checkbox(d.Empty, checkbox.Options{Label: tableCopy(locale, "Empty")})
+						checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(tableCopy(locale, "ReduceMotion"))})
+						checkbox.Checkbox(d.Empty, checkbox.Options{Label: prop.Str(tableCopy(locale, "Empty"))})
 					})
 					ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(20)).Children(func() {
 						ui.Column().Style(style.MinWidth(220), style.Grow(1), style.Gap(6)).Children(func() {
 							ui.Text(durLabel).Style(paintutil.CaptionSize(tok), paintutil.SecondaryText(tok))
 							slider.SliderInput(d.DurationMs, 100, 3000, slider.SliderInputOptions{
 								Options: slider.Options{
-									Label:        durLabel,
-									Step:         1,
-									DisabledFunc: d.Reduced.Get,
-									OnChange:     d.replay,
+									Label:    prop.Str(durLabel),
+									Step:     1,
+									OnChange: d.replay,
 								},
-								InputLabel: durLabel,
-							})
+								InputLabel: prop.Str(durLabel),
+							}).Disabled(d.Reduced.Get)
 						})
 
 						ui.Column().Style(style.MinWidth(220), style.Grow(1), style.Gap(6)).Children(func() {
 							ui.Text(stagLabel).Style(paintutil.CaptionSize(tok), paintutil.SecondaryText(tok))
 							slider.SliderInput(d.StaggerMs, 0, 300, slider.SliderInputOptions{
 								Options: slider.Options{
-									Label:        stagLabel,
-									Step:         1,
-									DisabledFunc: d.Reduced.Get,
-									OnChange:     d.replay,
+									Label:    prop.Str(stagLabel),
+									Step:     1,
+									OnChange: d.replay,
 								},
-								InputLabel: stagLabel,
-							})
+								InputLabel: prop.Str(stagLabel),
+							}).Disabled(d.Reduced.Get)
 						})
 					})
 				})

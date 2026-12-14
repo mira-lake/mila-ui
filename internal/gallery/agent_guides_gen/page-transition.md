@@ -16,9 +16,8 @@ Bounded, clipped container that animates host-driven page swaps using fade, dire
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/pagetransition`.
-- Primary call: `pagetransition.Region(page, o, body)` (`page` is `func() K` for a comparable key `K`, `body` is `func(K)`) with `pagetransition.Options`.
-- Effects & directions: `pagetransition.Effect` (`pagetransition.Fade`, `pagetransition.Slide`, `pagetransition.Rise`, `pagetransition.None`) and `pagetransition.Direction` (`pagetransition.Forward`, `pagetransition.Back`, `pagetransition.Across`).
-- Reactive overrides on `pagetransition.Options`: `EffectFunc`, `DirectionFunc`, and `ReduceMotionFunc` override `Effect`, `Direction`, and `ReduceMotion` reactively when non-nil.
+- Primary call: `pagetransition.Region(page, o, body)` (`page` is `func() K` for a comparable key `K`, `body` is `func(K)`) with `pagetransition.Options` (`Effect`, `Direction func() pagetransition.Direction`).
+- Effects & directions: `pagetransition.Effect` (`pagetransition.Fade`, `pagetransition.Slide`, `pagetransition.Rise`, `pagetransition.None`) and `pagetransition.Direction` (`pagetransition.Forward`, `pagetransition.Back`, `pagetransition.Across`). Configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Forms: `PageTransition-01` (interactive comparison of `Fade`, `Slide`, `Rise`, and `None` across `Forward`, `Back`, and `Across` directions).
 
 ## State, Identity & Host Ownership
@@ -31,7 +30,7 @@ Bounded, clipped container that animates host-driven page swaps using fade, dire
 - `pagetransition.Slide` overlaps entering and leaving pages at full opacity (`240 ms` enter / `160 ms` exit), so every page body under `Slide` must paint its own opaque background to avoid see-through text.
 - `pagetransition.Fade` (`160 ms` enter / `90 ms` exit) and `pagetransition.Rise` (`180 ms` enter / `90 ms` exit) finish exiting the old page before mounting the new page; leaving pages stop accepting input immediately, and `Region` does not move keyboard focus itself—call `.Focus()` on a mounted `ui.Element` once the new page mounts or keep focus on external navigation.
 - Give `pagetransition.Region` a bounded parent (`Region` applies `Grow(1)`, `MinWidth(0)`, `MinHeight(0)`, and `Overflow(Clip)`); place scrolling and page chrome inside `body`.
-- `Options.ReduceMotion`, `ReduceMotionFunc`, and window/system `ReduceMotion` downgrade animated swaps to a calm in-place `Fade` (while `pagetransition.None` stays instant); hidden or offscreen regions swap immediately and cancel any pending exit timer. Use `pagetransition.None` for very dense trees that exceed frame budgets when duplicating the leaving subtree.
+- Scoped `theme.WithReducedMotion`, window motion policy (`motion.Adopt`), and system `ReduceMotion` downgrade animated swaps to a calm in-place `Fade` (while `pagetransition.None` stays instant); hidden or offscreen regions swap immediately and cancel any pending exit timer. Use `pagetransition.None` for very dense trees that exceed frame budgets when duplicating the leaving subtree.
 
 ## Related & Next Hop
 

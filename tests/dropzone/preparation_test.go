@@ -16,6 +16,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 var preparationFormatOnce sync.Once
@@ -66,8 +67,8 @@ func blockPreparation(t *testing.T) *decodeProbe {
 func preparationView(t *testing.T, s *dropzone.State) *testkit.Harness {
 	t.Helper()
 	tt := testkit.New(t, func() {
-		dropzone.View(s, dropzone.Options{Label: "Attachments", MaxFiles: 20, ReduceMotion: true})
-	}, testkit.WithSize(640, 480))
+		dropzone.View(s, dropzone.Options{Label: prop.Str("Attachments"), MaxFiles: func() int { return 20 }})
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 	return tt
@@ -92,8 +93,8 @@ func TestSingleFilePasteDuringEarlierDropCompletion(t *testing.T) {
 			s.FlushAsync()
 		})
 		tt := testkit.New(t, func() {
-			dropzone.View(s, dropzone.Options{Label: "Attachments", SingleFile: true, ReduceMotion: true})
-		}, testkit.WithSize(640, 480))
+			dropzone.View(s, dropzone.Options{Label: prop.Str("Attachments"), SingleFile: prop.True})
+		}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 		dir := t.TempDir()
@@ -235,10 +236,10 @@ func TestPreparationAdoptsInInputOrder(t *testing.T) {
 			accept := ui.NewSignal("image/*")
 			view := testkit.New(t, func() {
 				dropzone.View(s, dropzone.Options{
-					Label: "Attachments", AcceptFunc: accept.Get, SingleFile: tc.single, MaxFiles: 1, ReduceMotion: true,
+					Label: prop.Str("Attachments"), Accept: accept.Get, SingleFile: prop.Flag(tc.single), MaxFiles: func() int { return 1 },
 					OnChange: func(items []dropzone.ItemSummary) { adopted = append(adopted, items[0].Name) },
 				})
-			}, testkit.WithSize(640, 480))
+			}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 			view.SetLocale("en")
 			view.Frame()
 			dir := t.TempDir()
@@ -321,24 +322,24 @@ func TestPreparationPreviewBudgetPreservesAttachment(t *testing.T) {
 func TestPreparationSkipsPreviewsRejectedByValidation(t *testing.T) {
 	p := blockPreparation(t)
 	close(p.release)
-	for _, o := range []dropzone.Options{{Accept: ".pdf"}, {MaxSize: 1}} {
+	for _, o := range []dropzone.Options{{Accept: prop.Str(".pdf")}, {MaxSize: func() int64 { return 1 }}} {
 		s := dropzone.NewState()
 		func() {
 			defer s.Close()
-			o.Label, o.ReduceMotion = "Attachments", true
+			o.Label = prop.Str("Attachments")
 			tt := testkit.New(t, func() {
 				dropzone.View(s, o)
-			}, testkit.WithSize(640, 480))
+			}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 			path := writeTempFile(t, t.TempDir(), "invalid.png", []byte("mila-dz-test"))
 			dropPreparation(t, tt, path)
 			s.FlushAsync()
 			if p.calls.Load() != 0 || s.OwnedThumbnailCount() != 0 {
 				t.Fatal("validation-rejected image entered the decoder")
 			}
-			if o.Accept != "" && (s.Len() != 0 || s.Error() == "") {
+			if prop.ReadText(o.Accept) != "" && (s.Len() != 0 || s.Error() == "") {
 				t.Fatal("type rejection was lost")
 			}
-			if o.MaxSize > 0 && (s.Len() != 1 || s.Items()[0].Status != dropzone.StatusFailed) {
+			if o.MaxSize != nil && o.MaxSize() > 0 && (s.Len() != 1 || s.Items()[0].Status != dropzone.StatusFailed) {
 				t.Fatal("size failure row was lost")
 			}
 		}()

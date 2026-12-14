@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -116,7 +117,50 @@ const (
 	badgeCircularInsetPct float32 = 14.64466
 )
 
-// Options configures a standalone Badge, StatusBadge or corner BadgeBox.
+// Item is a resolved, comparable badge specification used by visibility and
+// accessibility helpers as well as list-driven hosts.
+type Item struct {
+	Count       int
+	Max         int
+	ShowZero    bool
+	Text        string
+	Icon        *ui.SVG
+	Subtle      bool
+	Dot         bool
+	Presence    BadgePresence
+	Invisible   bool
+	Tone        Tone
+	Color       s.Color
+	Size        Size
+	Anchor      BadgeAnchor
+	Overlap     BadgeOverlap
+	Offset      [2]float32
+	CutoutColor s.Color
+	NoCutout    bool
+	Label       string
+	Decorative  bool
+}
+
+// AvatarItem is a resolved, comparable presence avatar specification for
+// list-driven hosts.
+type AvatarItem struct {
+	Name        string
+	Monogram    string
+	Icon        *ui.SVG
+	Image       *ui.Bitmap
+	Background  s.Color
+	Foreground  s.Color
+	Shape       AvatarShape
+	Size        float32
+	Presence    BadgePresence
+	Invisible   bool
+	CutoutColor s.Color
+	StatusLabel string
+	Decorative  bool
+}
+
+// Options configures a standalone Badge, Count, Text, StatusBadge or corner
+// BadgeBox.
 //
 // Counts, unread flags and presence states are caller-supplied facts; Badge
 // never infers unread totals or polls network/process health on its own.
@@ -135,72 +179,131 @@ const (
 //
 // Subtle switches pill badges from solid Fill/OnFill styling to quiet
 // Surface/Text/Border tokens from the resolved tone.
-// When Color.A > 0, Color seeds a solid tone in place of Tone or Presence,
-// with matched foreground ink for pills and a contrast-fitted mark for dots.
-// For BadgeBox, a zero CutoutColor uses the enclosing WithCutoutColor value
-// or the theme canvas. NoCutout suppresses the ring.
+// When Color evaluates to a color with A > 0, it seeds a solid tone in place of
+// Tone or Presence, with matched foreground ink for pills and a contrast-fitted
+// mark for dots. For BadgeBox, a zero CutoutColor uses the enclosing
+// WithCutoutColor value or the theme canvas. NoCutout suppresses the ring.
 type Options struct {
-	Count        int
-	Max          int
-	ShowZero     bool
-	Text         string
-	Icon         *ui.SVG
-	Subtle       bool
-	Dot          bool
-	Presence     BadgePresence
-	Invisible    bool
-	Tone         Tone
-	Color        s.Color
-	Size         Size
-	Anchor       BadgeAnchor
-	Overlap      BadgeOverlap
-	Offset       [2]float32
-	CutoutColor  s.Color
-	NoCutout     bool
-	Label        string
-	Decorative   bool
-	Disabled     bool
-	ReduceMotion bool
-}
-
-// OptionsValue is what Badge, BadgeBox, and StatusBadge accept: a static
-// Options value, or a function, signal, memo, or async value yielding Options.
-type OptionsValue interface {
-	Options | func() Options | *ui.Signal[Options] | *ui.Memo[Options] | *ui.Async[Options]
+	Max         int
+	ShowZero    bool
+	Text        prop.Text
+	Icon        func() *ui.SVG
+	Subtle      bool
+	Dot         bool
+	Presence    func() BadgePresence
+	Invisible   prop.Bool
+	Tone        func() Tone
+	Color       func() s.Color
+	Size        Size
+	Anchor      BadgeAnchor
+	Overlap     BadgeOverlap
+	Offset      [2]float32
+	CutoutColor func() s.Color
+	NoCutout    bool
+	Label       prop.Text
+	Decorative  bool
 }
 
 // PresenceAvatarOptions configures a collaborator avatar or CLI/server node
 // tile paired with a corner presence indicator and surface cutout ring.
 type PresenceAvatarOptions struct {
-	Name         string
-	Monogram     string
-	Icon         *ui.SVG
-	Image        *ui.Bitmap
-	Background   s.Color
-	Foreground   s.Color
-	Shape        AvatarShape
-	Size         float32
-	Presence     BadgePresence
-	Invisible    bool
-	CutoutColor  s.Color
-	StatusLabel  string
-	Decorative   bool
-	Disabled     bool
-	ReduceMotion bool
+	Monogram    prop.Text
+	Icon        func() *ui.SVG
+	Image       func() *ui.Bitmap
+	Background  func() s.Color
+	Foreground  func() s.Color
+	Shape       AvatarShape
+	Size        float32
+	Presence    func() BadgePresence
+	Invisible   prop.Bool
+	CutoutColor func() s.Color
+	StatusLabel prop.Text
+	Decorative  bool
 }
 
-// PresenceAvatarOptionsValue is what PresenceAvatar accepts: a static
-// PresenceAvatarOptions value, or a function, signal, memo, or async value.
-type PresenceAvatarOptionsValue interface {
-	PresenceAvatarOptions | func() PresenceAvatarOptions | *ui.Signal[PresenceAvatarOptions] | *ui.Memo[PresenceAvatarOptions] | *ui.Async[PresenceAvatarOptions]
+func noCount() int { return -1 }
+
+func normalizeInt[N prop.IntValue](n N) (func() int, bool) {
+	switch x := any(n).(type) {
+	case int:
+		return func() int { return x }, false
+	case func() int:
+		if x == nil {
+			return noCount, false
+		}
+		return x, true
+	default:
+		return noCount, false
+	}
+}
+
+func optionsDynamic(countLive, textLive bool, o Options) bool {
+	return countLive || textLive ||
+		o.Text != nil || o.Icon != nil || o.Presence != nil ||
+		o.Invisible != nil || o.Tone != nil || o.Color != nil ||
+		o.CutoutColor != nil || o.Label != nil
+}
+
+func resolveItem(count int, textOverride func() string, o Options) Item {
+	text := prop.ReadText(o.Text)
+	if textOverride != nil {
+		text = textOverride()
+	}
+	var icon *ui.SVG
+	if o.Icon != nil {
+		icon = o.Icon()
+	}
+	var presence BadgePresence
+	if o.Presence != nil {
+		presence = o.Presence()
+	}
+	var tone Tone
+	if o.Tone != nil {
+		tone = o.Tone()
+	}
+	var col s.Color
+	if o.Color != nil {
+		col = o.Color()
+	}
+	var cutout s.Color
+	if o.CutoutColor != nil {
+		cutout = o.CutoutColor()
+	}
+	return Item{
+		Count:       count,
+		Max:         o.Max,
+		ShowZero:    o.ShowZero,
+		Text:        text,
+		Icon:        icon,
+		Subtle:      o.Subtle,
+		Dot:         o.Dot,
+		Presence:    presence,
+		Invisible:   prop.ReadBool(o.Invisible),
+		Tone:        tone,
+		Color:       col,
+		Size:        o.Size,
+		Anchor:      o.Anchor,
+		Overlap:     o.Overlap,
+		Offset:      o.Offset,
+		CutoutColor: cutout,
+		NoCutout:    o.NoCutout,
+		Label:       prop.ReadText(o.Label),
+		Decorative:  o.Decorative,
+	}
 }
 
 // PresenceBadge returns a corner Options preconfigured for circular avatars
 // or endpoint tiles (bottom-end circular rim dot). PresenceNone hides the indicator.
 func PresenceBadge(presence BadgePresence) Options {
+	if presence == PresenceNone {
+		return Options{
+			Anchor:  BadgeBottomEnd,
+			Overlap: BadgeCircular,
+		}
+	}
 	return Options{
-		Presence: presence,
-		Dot:      presence != PresenceNone,
+		Presence: func() BadgePresence { return presence },
+		Dot:      true,
 		Anchor:   BadgeBottomEnd,
 		Overlap:  BadgeCircular,
 	}
@@ -248,28 +351,28 @@ func FormatBadgeCount(count, maxCap int) string {
 	return strconv.Itoa(count)
 }
 
-func badgeHasCount(o Options) bool {
-	return o.Count > 0 || (o.Count == 0 && o.ShowZero)
+func itemHasCount(v Item) bool {
+	return v.Count > 0 || (v.Count == 0 && v.ShowZero)
 }
 
 // BadgeDisplayText returns the visible text rendered inside a pill badge, or ""
-// when o renders as a dot or is currently hidden.
-func BadgeDisplayText(o Options) string {
-	if o.Invisible || o.Dot {
+// when v renders as a dot or is currently hidden.
+func BadgeDisplayText(v Item) string {
+	if v.Invisible || v.Dot {
 		return ""
 	}
-	if o.Text != "" {
-		return o.Text
+	if v.Text != "" {
+		return v.Text
 	}
-	if badgeHasCount(o) {
-		return FormatBadgeCount(o.Count, o.Max)
+	if itemHasCount(v) {
+		return FormatBadgeCount(v.Count, v.Max)
 	}
 	return ""
 }
 
-// BadgeVisible reports whether o currently displays a visible indicator.
-func BadgeVisible(o Options) bool {
-	return !o.Invisible && (o.Dot || o.Presence != PresenceNone || o.Icon != nil || o.Text != "" || badgeHasCount(o))
+// BadgeVisible reports whether v currently displays a visible indicator.
+func BadgeVisible(v Item) bool {
+	return !v.Invisible && (v.Dot || v.Presence != PresenceNone || v.Icon != nil || v.Text != "" || itemHasCount(v))
 }
 
 // AccessibleSummary returns the visible badge's accessible description, preferring
@@ -278,47 +381,47 @@ func BadgeVisible(o Options) bool {
 // rendered indicator's accessibility node, so a parent can expose this summary.
 // Call AccessibleSummaryIn with a captured *ui.Context when evaluating inside a
 // reactive binding that may flush outside a window turn.
-func AccessibleSummary(o Options) string {
-	if !BadgeVisible(o) {
+func AccessibleSummary(v Item) string {
+	if !BadgeVisible(v) {
 		return ""
 	}
-	if o.Label != "" {
-		return o.Label
+	if v.Label != "" {
+		return v.Label
 	}
-	if txt := BadgeDisplayText(o); txt != "" {
+	if txt := BadgeDisplayText(v); txt != "" {
 		return txt
 	}
-	return AccessibleSummaryIn(ui.Current(), o)
+	return AccessibleSummaryIn(ui.Current(), v)
 }
 
 // AccessibleSummaryIn returns the visible badge's accessible description using
 // locale from c (or the library default locale when c is nil).
-func AccessibleSummaryIn(c *ui.Context, o Options) string {
-	if !BadgeVisible(o) {
+func AccessibleSummaryIn(c *ui.Context, v Item) string {
+	if !BadgeVisible(v) {
 		return ""
 	}
-	if o.Label != "" {
-		return o.Label
+	if v.Label != "" {
+		return v.Label
 	}
-	if txt := BadgeDisplayText(o); txt != "" {
+	if txt := BadgeDisplayText(v); txt != "" {
 		return txt
 	}
-	if o.Presence != PresenceNone {
-		return PresenceTextIn(c, o.Presence)
+	if v.Presence != PresenceNone {
+		return PresenceTextIn(c, v.Presence)
 	}
-	if o.Dot {
+	if v.Dot {
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "badgeUnread", nil)
 	}
 	return ""
 }
 
-func badgeTone(tok *theme.Tokens, accent s.Color, o Options) theme.Tone {
-	seed := paintutil.TokenColor(tok, o.Color)
+func badgeTone(tok *theme.Tokens, accent s.Color, v Item) theme.Tone {
+	seed := paintutil.TokenColor(tok, v.Color)
 	if seed.A != 0 {
 		return tok.ToneFromSeed(seed)
 	}
-	if o.Presence != PresenceNone {
-		switch o.Presence {
+	if v.Presence != PresenceNone {
+		switch v.Presence {
 		case PresenceOnline:
 			return tok.Status.Success
 		case PresenceOffline:
@@ -333,7 +436,7 @@ func badgeTone(tok *theme.Tokens, accent s.Color, o Options) theme.Tone {
 			return theme.Tone{}
 		}
 	}
-	switch o.Tone {
+	switch v.Tone {
 	case BadgeBrand:
 		return tok.Accent.Brand
 	case BadgeAccent:
@@ -353,46 +456,56 @@ func badgeTone(tok *theme.Tokens, accent s.Color, o Options) theme.Tone {
 	}
 }
 
-type indicatorShapeKey struct {
-	visible  bool
-	isDot    bool
-	isCount  bool
-	hasIcon  bool
-	hasText  bool
-	iconOnly bool
-	hasLabel bool
-	decor    bool
-}
+const (
+	shapeVisible int = 1 << iota
+	shapeDot
+	shapeCount
+	shapeIcon
+	shapeText
+	shapeIconOnly
+	shapeLabel
+	shapeDecor
+)
 
-func classifyIndicator(o Options, text string) indicatorShapeKey {
-	if !BadgeVisible(o) && text == "" {
-		return indicatorShapeKey{}
+func classifyIndicator(v Item, text string) int {
+	if !BadgeVisible(v) && text == "" {
+		return 0
 	}
-	isDot := o.Dot || (text == "" && o.Icon == nil)
+	isDot := v.Dot || (text == "" && v.Icon == nil)
 	if isDot {
-		return indicatorShapeKey{
-			visible: true,
-			isDot:   true,
-			decor:   o.Decorative,
+		k := shapeVisible | shapeDot
+		if v.Decorative {
+			k |= shapeDecor
 		}
+		return k
 	}
-	hasIcon := o.Icon != nil
+	hasIcon := v.Icon != nil
 	hasText := text != ""
-	isCount := hasText && o.Text == "" && badgeHasCount(o)
-	return indicatorShapeKey{
-		visible:  true,
-		isDot:    false,
-		isCount:  isCount,
-		hasIcon:  hasIcon,
-		hasText:  hasText,
-		iconOnly: hasIcon && !hasText,
-		hasLabel: o.Label != "",
-		decor:    o.Decorative,
+	isCount := hasText && v.Text == "" && itemHasCount(v)
+	k := shapeVisible
+	if isCount {
+		k |= shapeCount
 	}
+	if hasIcon {
+		k |= shapeIcon
+	}
+	if hasText {
+		k |= shapeText
+	}
+	if hasIcon && !hasText {
+		k |= shapeIconOnly
+	}
+	if v.Label != "" {
+		k |= shapeLabel
+	}
+	if v.Decorative {
+		k |= shapeDecor
+	}
+	return k
 }
 
 type indicatorEnv struct {
-	opts      Options
+	item      Item
 	text      string
 	cutout    s.Color
 	ringWidth float32
@@ -400,7 +513,8 @@ type indicatorEnv struct {
 
 func renderIndicator(
 	c *ui.Context,
-	probe *paintutil.HostProbe,
+	tokens ui.Reader[*theme.Tokens],
+	disabled ui.Reader[bool],
 	readEnv func() indicatorEnv,
 	envDyn bool,
 	cutoutScope func() s.Color,
@@ -408,35 +522,42 @@ func renderIndicator(
 ) ui.Element {
 	if !envDyn {
 		initEnv := readers.UntrackValue(readEnv)
-		initKey := classifyIndicator(initEnv.opts, initEnv.text)
-		if !initKey.visible {
+		initKey := classifyIndicator(initEnv.item, initEnv.text)
+		if initKey&shapeVisible == 0 {
 			return ui.Box().Style(s.Width(0), s.Height(0), s.NoShrink(true)).AccessHidden(true)
 		}
-		return buildIndicatorNode(c, probe, readEnv, false, initKey, cutoutScope, corner)
+		return buildIndicatorNode(c, tokens, disabled, readEnv, false, initKey, cutoutScope, corner)
 	}
 
-	return ui.Row().Style(s.Direction(s.Horizontal), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-		mount.Keyed(func() indicatorShapeKey {
+	row := ui.Row().Style(s.Direction(s.Horizontal), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center))
+	if tokens == nil {
+		tokens = paintutil.ObserveTheme(row)
+	}
+	if disabled == nil {
+		disabled = paintutil.EffectiveDisabled(row)
+	}
+	return row.Children(func() {
+		mount.KeyedInt(func() int {
 			env := readEnv()
-			return classifyIndicator(env.opts, env.text)
-		}, func(k indicatorShapeKey) {
-			if !k.visible {
+			return classifyIndicator(env.item, env.text)
+		}, func(k int) {
+			if k&shapeVisible == 0 {
 				ui.Box().Style(s.Width(0), s.Height(0), s.NoShrink(true)).AccessHidden(true)
 				return
 			}
-			buildIndicatorNode(c, probe, readEnv, true, k, cutoutScope, corner)
+			buildIndicatorNode(c, tokens, disabled, readEnv, true, k, cutoutScope, corner)
 		})
 	})
 }
 
 func outsideRing(float32, float32, ui.Rect) bool { return false }
 
-func indicatorInk(tok *theme.Tokens, o Options) s.Color {
-	if o.Disabled {
+func indicatorInk(tok *theme.Tokens, v Item, isDisabled bool) s.Color {
+	if isDisabled {
 		return tok.Text.Muted
 	}
-	tone := badgeTone(tok, tok.AccentSeed(), o)
-	if o.Subtle {
+	tone := badgeTone(tok, tok.AccentSeed(), v)
+	if v.Subtle {
 		return tone.Text
 	}
 	return tone.OnFill
@@ -444,17 +565,16 @@ func indicatorInk(tok *theme.Tokens, o Options) s.Color {
 
 func buildIndicatorNode(
 	c *ui.Context,
-	probe *paintutil.HostProbe,
+	tokens ui.Reader[*theme.Tokens],
+	disabled ui.Reader[bool],
 	readEnv func() indicatorEnv,
 	envDyn bool,
-	key indicatorShapeKey,
+	key int,
 	cutoutScope func() s.Color,
 	corner bool,
 ) ui.Element {
 	alive := true
 	ui.OnCleanup(func() { alive = false })
-
-	tokens := probe.Tokens()
 
 	var innerRingColor s.Color
 	var innerRingInset float32
@@ -473,28 +593,36 @@ func buildIndicatorNode(
 		})
 	}
 
-	if key.isDot {
-		dot := ui.Box().Style(
+	if key&shapeDot != 0 {
+		dot := ui.Box()
+		if tokens == nil {
+			tokens = paintutil.ObserveTheme(dot)
+		}
+		if disabled == nil {
+			disabled = paintutil.EffectiveDisabled(dot)
+		}
+		dot.Style(
 			s.NoShrink(true),
 			s.Radius(theme.RadiusPill),
 			s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
+				isDis := disabled.Get()
 				env := readEnv()
-				o := env.opts
-				tone := badgeTone(tok, tok.AccentSeed(), o)
+				v := env.item
+				tone := badgeTone(tok, tok.AccentSeed(), v)
 				dotD := float32(8)
-				if o.Size == BadgeSmall {
+				if v.Size == BadgeSmall {
 					dotD = 7
-				} else if o.Overlap == BadgeCircular || o.Presence != PresenceNone {
+				} else if v.Overlap == BadgeCircular || v.Presence != PresenceNone {
 					dotD = 10
 				}
 				total := dotD + 2*env.ringWidth
 				bg, innerRing := tone.Mark, s.Transparent
-				seed := paintutil.TokenColor(tok, o.Color)
-				if seed.A != 0 && !o.Disabled {
+				seed := paintutil.TokenColor(tok, v.Color)
+				if seed.A != 0 && !isDis {
 					hostCol := paintutil.TokenColor(tok, env.cutout)
 					if hostCol.A == 0 {
-						hostCol = paintutil.TokenColor(tok, o.CutoutColor)
+						hostCol = paintutil.TokenColor(tok, v.CutoutColor)
 					}
 					if hostCol.A == 0 && cutoutScope != nil {
 						hostCol = paintutil.TokenColor(tok, cutoutScope())
@@ -502,7 +630,7 @@ func buildIndicatorNode(
 					backdrop := theme.Composite(hostCol, tok.Surface.Canvas)
 					bg = paintutil.FitInk(bg, backdrop, theme.ContrastNonText, tok.Text.Primary)
 				}
-				if o.Presence == PresenceOffline && seed.A == 0 {
+				if v.Presence == PresenceOffline && seed.A == 0 {
 					if tok.Traits.FlatRestingSurfaces {
 						bg = tone.Mark.Mix(tok.Text.Primary, .35)
 						innerRing = tone.Text
@@ -510,7 +638,7 @@ func buildIndicatorNode(
 						innerRing = tone.Border
 					}
 				}
-				if o.Disabled {
+				if isDis {
 					bg = tok.Disabled.Border
 					if innerRing.A != 0 {
 						innerRing = tok.Disabled.Text
@@ -535,19 +663,19 @@ func buildIndicatorNode(
 		)
 		dot.Children(mountRing)
 
-		if key.decor {
+		if key&shapeDecor != 0 {
 			dot.AccessHidden(true)
 		} else if envDyn {
 			dot.Role(ui.RoleStatus).Label(func() string {
-				return AccessibleSummaryIn(c, readEnv().opts)
+				return AccessibleSummaryIn(c, readEnv().item)
 			})
 		} else {
-			initO := readers.UntrackValue(readEnv).opts
-			if initO.Label != "" {
-				dot.Role(ui.RoleStatus).Label(initO.Label)
-			} else if summary := ui.Untrack(func() string { return AccessibleSummaryIn(c, initO) }); summary != "" {
+			initV := readers.UntrackValue(readEnv).item
+			if initV.Label != "" {
+				dot.Role(ui.RoleStatus).Label(initV.Label)
+			} else if summary := ui.Untrack(func() string { return AccessibleSummaryIn(c, initV) }); summary != "" {
 				dot.Role(ui.RoleStatus).Label(func() string {
-					return AccessibleSummaryIn(c, initO)
+					return AccessibleSummaryIn(c, initV)
 				})
 			} else {
 				dot.AccessHidden(true)
@@ -558,12 +686,19 @@ func buildIndicatorNode(
 
 	var meas textmeasure.Single
 	pill := ui.Row()
+	if tokens == nil {
+		tokens = paintutil.ObserveTheme(pill)
+	}
+	if disabled == nil {
+		disabled = paintutil.EffectiveDisabled(pill)
+	}
 	inView := pill.InView(ui.InViewOptions{})
 	baseReduced := motion.Reduced(false)
 	winHidden := c.WindowHidden()
-	still := func(o Options) bool {
-		red, disabled, hidden := baseReduced.Get(), probe.Get(), winHidden.Get()
-		return o.ReduceMotion || red || o.Disabled || disabled || hidden
+	winActive := c.WindowActive()
+	still := func() bool {
+		red, isDis, hidden, active := baseReduced.Get(), disabled.Get(), winHidden.Get(), winActive.Get()
+		return red || isDis || hidden || !active
 	}
 
 	widthTrans := &ui.Transition{
@@ -580,17 +715,18 @@ func buildIndicatorNode(
 		s.Radius(theme.RadiusPill),
 		s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
+			isDis := disabled.Get()
 			env := readEnv()
-			o := env.opts
+			v := env.item
 			text := env.text
-			tone := badgeTone(tok, tok.AccentSeed(), o)
+			tone := badgeTone(tok, tok.AccentSeed(), v)
 			bg, edge := tone.Fill, s.Transparent
-			if o.Subtle {
+			if v.Subtle {
 				bg, edge = tone.Surface, tone.Border
 			}
-			if o.Disabled {
+			if isDis {
 				bg = tok.Disabled.Surface
-				if o.Subtle {
+				if v.Subtle {
 					edge = tok.Disabled.Border
 				}
 			}
@@ -600,14 +736,14 @@ func buildIndicatorNode(
 			padX := float32(5)
 			iconSize := float32(11)
 			iconGap := float32(3)
-			if o.Size == BadgeSmall {
+			if v.Size == BadgeSmall {
 				pillH = 15
 				fontSize = max(9, tok.Typography.Micro-1)
 				padX = 4
 				iconSize = 9
 				iconGap = 2
 			}
-			hasIcon := o.Icon != nil
+			hasIcon := v.Icon != nil
 			iconOnly := hasIcon && text == ""
 			if iconOnly || (!hasIcon && utf8.RuneCountInString(text) <= 1) {
 				padX = 0
@@ -622,7 +758,7 @@ func buildIndicatorNode(
 			var contentW float32
 			if text != "" {
 				feat := ""
-				if key.isCount {
+				if key&shapeCount != 0 {
 					feat = "tnum"
 				}
 				contentW = meas.MeasureIn(c, textmeasure.Key{
@@ -650,10 +786,10 @@ func buildIndicatorNode(
 			if hasIcon && text != "" {
 				attrs = append(attrs, s.Gap(iconGap))
 			}
-			if key.isCount {
+			if key&shapeCount != 0 {
 				attrs = append(attrs, s.Overflow(s.Clip))
 				// Initial visibility settlement alone must not trigger layout.
-				if !still(o) && inView.Peek() {
+				if !still() && inView.Peek() {
 					attrs = append(attrs, ui.Animate(widthTrans))
 				}
 			}
@@ -675,19 +811,19 @@ func buildIndicatorNode(
 		}),
 	)
 
-	if key.decor {
+	if key&shapeDecor != 0 {
 		pill.AccessHidden(true)
-	} else if key.hasLabel {
+	} else if key&shapeLabel != 0 {
 		if envDyn {
-			label := func() string { return readEnv().opts.Label }
+			label := func() string { return readEnv().item.Label }
 			pill.Label(label)
-			if key.iconOnly {
+			if key&shapeIconOnly != 0 {
 				pill.Tooltip(label)
 			}
 		} else {
-			lbl := readers.UntrackValue(readEnv).opts.Label
+			lbl := readers.UntrackValue(readEnv).item.Label
 			pill.Label(lbl)
-			if key.iconOnly {
+			if key&shapeIconOnly != 0 {
 				pill.Tooltip(lbl)
 			}
 		}
@@ -696,21 +832,21 @@ func buildIndicatorNode(
 	pill.Children(func() {
 		mountRing()
 
-		if key.hasIcon {
+		if key&shapeIcon != 0 {
 			var ic ui.Element
 			if envDyn {
-				ic = ui.Icon(func() *ui.SVG { return readEnv().opts.Icon })
+				ic = ui.Icon(func() *ui.SVG { return readEnv().item.Icon })
 			} else {
-				ic = ui.Icon(readers.UntrackValue(readEnv).opts.Icon)
+				ic = ui.Icon(readers.UntrackValue(readEnv).item.Icon)
 			}
 			ic.AccessHidden(true).Style(
 				s.NoShrink(true),
 				s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
-					o := readEnv().opts
-					fg := indicatorInk(tok, o)
+					v := readEnv().item
+					fg := indicatorInk(tok, v, disabled.Get())
 					iconSize := float32(11)
-					if o.Size == BadgeSmall {
+					if v.Size == BadgeSmall {
 						iconSize = 9
 					}
 					return s.Of(s.Width(iconSize), s.Height(iconSize), s.TextColor(fg))
@@ -718,19 +854,18 @@ func buildIndicatorNode(
 			)
 		}
 
-		if key.hasText {
+		if key&shapeText != 0 {
 			var lbl ui.Element
 			if !envDyn {
 				lbl = ui.Text(readers.UntrackValue(readEnv).text)
-				if key.isCount {
+				if key&shapeCount != 0 {
 					lbl.Style(s.FontFeatures("tnum"))
 				}
 			} else {
 				text := func() string { return readEnv().text }
-				if key.isCount {
-					lbl = motion.NumericText(text, func() float64 { return float64(readEnv().opts.Count) }, motion.NumericOptions{
-						Tempo:            motion.NumericCompact,
-						ReduceMotionFunc: func() bool { return still(readEnv().opts) || !inView.Get() },
+				if key&shapeCount != 0 {
+					lbl = motion.NumericText(text, func() float64 { return float64(readEnv().item.Count) }, motion.NumericOptions{
+						Tempo: motion.NumericCompact,
 					})
 				} else {
 					lbl = ui.Text(text)
@@ -743,16 +878,16 @@ func buildIndicatorNode(
 				s.NoShrink(true),
 				s.Dynamic(func() s.Attr {
 					tok := tokens.Get()
-					o := readEnv().opts
-					fg := indicatorInk(tok, o)
+					v := readEnv().item
+					fg := indicatorInk(tok, v, disabled.Get())
 					fontSize := tok.Typography.Micro
-					if o.Size == BadgeSmall {
+					if v.Size == BadgeSmall {
 						fontSize = max(9, tok.Typography.Micro-1)
 					}
 					return s.Of(s.FontSize(fontSize), s.TextColor(fg))
 				}),
 			)
-			if key.decor || key.hasLabel {
+			if key&(shapeDecor|shapeLabel) != 0 {
 				lbl.AccessHidden(true)
 			}
 		}
@@ -761,52 +896,62 @@ func buildIndicatorNode(
 	return pill
 }
 
-// Badge renders a standalone inline count pill, text badge or status dot.
-// When BadgeVisible(o) is false, an empty hidden placeholder is returned so
-// callers can render Badge unconditionally inside dynamic rows.
-func Badge[V OptionsValue](o V) ui.Element {
-	return mountBadge(o)
+// Count renders a standalone inline count pill (with optional o.Text override
+// falling back to formatted n). When n is non-positive without ShowZero and no
+// other indicator is configured, an empty hidden placeholder is returned.
+func Count[N prop.IntValue](n N, o Options) ui.Element {
+	readCount, countLive := normalizeInt(n)
+	return mountBadge(readCount, countLive, nil, false, o)
 }
 
-func mountBadge(o any) ui.Element {
+// Text renders a standalone inline text badge. The positional text argument is
+// authoritative and overrides o.Text.
+func Text[S ui.StringValue](text S, o Options) ui.Element {
+	readText, textLive, _ := readers.String(text)
+	return mountBadge(noCount, false, readText, textLive, o)
+}
+
+// Badge renders a standalone count-free inline badge (dot, presence dot, icon,
+// or o.Text pill). When invisible, an empty hidden placeholder is returned so
+// callers can render Badge unconditionally inside dynamic rows.
+func Badge(o Options) ui.Element {
+	return mountBadge(noCount, false, nil, false, o)
+}
+
+func mountBadge(readCount func() int, countLive bool, readText func() string, textLive bool, o Options) ui.Element {
 	c := ui.Current()
-	readOpts, optsDyn, _ := readers.LiveSource[Options](o)
-	probe := paintutil.NewHostProbe(optsDyn, nil, nil)
+	dyn := optionsDynamic(countLive, textLive, o)
 	readEnv := func() indicatorEnv {
-		opts := readOpts()
+		item := resolveItem(readCount(), readText, o)
 		ring := float32(0)
-		cut := opts.CutoutColor
-		if cut.A != 0 && !opts.NoCutout {
+		cut := item.CutoutColor
+		if cut.A != 0 && !item.NoCutout {
 			ring = 1.5
 		}
 		return indicatorEnv{
-			opts:      opts,
-			text:      BadgeDisplayText(opts),
+			item:      item,
+			text:      BadgeDisplayText(item),
 			cutout:    cut,
 			ringWidth: ring,
 		}
 	}
-
-	el := renderIndicator(c, probe, readEnv, optsDyn, captureCutoutColor(c), false)
-	probe.AttachLeaf(el)
-	return el
+	return renderIndicator(c, nil, nil, readEnv, dyn, captureCutoutColor(c), false)
 }
 
 // StatusBadge renders an inline status dot paired with a text label (for
 // example CLI, server, worker or build status rows). Invisible hides the dot
 // and its inferred status, leaving the row label. Decorative hides the entire
 // row from assistive technology.
-func StatusBadge[S ui.StringValue, V OptionsValue](label S, o V) ui.Element {
+func StatusBadge[S ui.StringValue](label S, o Options) ui.Element {
 	readLabel, labelDyn, initLabel := readers.String(label)
 	return mountStatusBadge(readLabel, labelDyn, initLabel, o)
 }
 
-func mountStatusBadge(readLabel func() string, labelDyn bool, initLabel string, o any) ui.Element {
+func mountStatusBadge(readLabel func() string, labelDyn bool, initLabel string, o Options) ui.Element {
 	c := ui.Current()
-	readOpts, optsDyn, initOpts := readers.LiveSource[Options](o)
 	cutoutScope := captureCutoutColor(c)
-	probe := paintutil.NewHostProbe(false, nil, nil)
-	tokens := probe.Tokens()
+	optsDyn := optionsDynamic(false, false, o)
+	initItem := ui.Untrack(func() Item { return resolveItem(-1, nil, o) })
 
 	row := ui.Row().Style(
 		s.Direction(s.Horizontal),
@@ -814,29 +959,23 @@ func mountStatusBadge(readLabel func() string, labelDyn bool, initLabel string, 
 		s.Gap(theme.SpaceInline),
 		s.Align(s.Center),
 	)
-	if optsDyn {
-		row.Disabled(func() bool { return readOpts().Disabled }).
-			AccessHidden(func() bool { return readOpts().Decorative })
-	} else {
-		if initOpts.Disabled {
-			row.Disabled(true)
-		}
-		if initOpts.Decorative {
-			row.AccessHidden(true)
-		}
+	if o.Decorative {
+		row.AccessHidden(true)
 	}
+	tokens := paintutil.ObserveTheme(row)
+	disabled := paintutil.EffectiveDisabled(row)
 
 	computeAccLabel := func() string {
-		opts := readOpts()
-		if opts.Decorative {
+		if o.Decorative {
 			return ""
 		}
+		item := resolveItem(-1, nil, o)
 		lbl := readLabel()
 		acc := lbl
-		if opts.Label != "" {
-			acc = opts.Label
-		} else if !opts.Invisible && opts.Presence != PresenceNone {
-			status := PresenceTextIn(c, opts.Presence)
+		if item.Label != "" {
+			acc = item.Label
+		} else if !item.Invisible && item.Presence != PresenceNone {
+			status := PresenceTextIn(c, item.Presence)
 			if lbl == "" {
 				acc = status
 			} else if status != "" && !strings.Contains(lbl, status) {
@@ -845,27 +984,27 @@ func mountStatusBadge(readLabel func() string, labelDyn bool, initLabel string, 
 		}
 		return acc
 	}
-	if optsDyn || labelDyn || (!initOpts.Decorative && !initOpts.Invisible && initOpts.Presence != PresenceNone && initOpts.Label == "") {
-		row.Label(computeAccLabel)
-	} else if acc := ui.Untrack(computeAccLabel); acc != "" {
-		row.Label(acc)
+	if !o.Decorative {
+		if optsDyn || labelDyn || (!initItem.Invisible && initItem.Presence != PresenceNone && initItem.Label == "") {
+			row.Label(computeAccLabel)
+		} else if acc := ui.Untrack(computeAccLabel); acc != "" {
+			row.Label(acc)
+		}
 	}
 
-	probe.AttachLeaf(row)
 	row.Children(func() {
-
 		dotReadEnv := func() indicatorEnv {
-			opts := readOpts()
-			opts.Dot = true
-			opts.Decorative = true
-			return indicatorEnv{opts: opts}
+			item := resolveItem(-1, nil, o)
+			item.Dot = true
+			item.Decorative = true
+			return indicatorEnv{item: item}
 		}
-		if optsDyn {
-			ui.Show(func() bool { return !readOpts().Invisible }, func() {
-				renderIndicator(c, probe, dotReadEnv, true, cutoutScope, false)
+		if o.Invisible != nil {
+			ui.Show(func() bool { return !prop.ReadBool(o.Invisible) }, func() {
+				renderIndicator(c, tokens, disabled, dotReadEnv, optsDyn, cutoutScope, false)
 			})
-		} else if !initOpts.Invisible {
-			renderIndicator(c, probe, dotReadEnv, false, cutoutScope, false)
+		} else {
+			renderIndicator(c, tokens, disabled, dotReadEnv, optsDyn, cutoutScope, false)
 		}
 
 		var txt ui.Element
@@ -881,7 +1020,7 @@ func mountStatusBadge(readLabel func() string, labelDyn bool, initLabel string, 
 			s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
 				fg := tok.Text.Primary
-				if readOpts().Disabled {
+				if disabled.Get() {
 					fg = tok.Text.Muted
 				}
 				return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(fg))

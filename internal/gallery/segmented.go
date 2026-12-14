@@ -126,8 +126,8 @@ func segmentedLabelKey(index int) string {
 	return label
 }
 
-func segmentedSettings(index int, d *segmentedDemo) segmented.Options {
-	return segmented.Options{Block: index == 3, IconOnly: index == 2, Round: index == 5, Vertical: index == 6, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get}
+func segmentedSettings(index int) segmented.Options {
+	return segmented.Options{Block: index == 3, IconOnly: index == 2, Round: index == 5, Vertical: index == 6}
 }
 
 func renderSegmentMenu(parts *ui.MenuParts, d *segmentedDemo, locale string) {
@@ -164,8 +164,8 @@ func renderSegmented(index int, d *segmentedDemo) {
 		})
 	}
 	options := readers.MemoFunc(func() []segmented.SegmentOption { return segmentedOptions(index, d, c.Locale()) }, nil)
-	o := segmentedSettings(index, d)
-	o.LabelFunc = browserLabel(segmentedLabelKey(index))
+	o := segmentedSettings(index)
+	o.Label = browserLabel(segmentedLabelKey(index))
 	container := ui.Column().Style(style.MinWidth(0), style.Gap(theme.SpaceControl), style.Align(style.Center))
 	if o.Block {
 		container.Style(style.Width(style.Fill))
@@ -173,14 +173,23 @@ func renderSegmented(index int, d *segmentedDemo) {
 		container.Style(style.MaxWidth(520))
 	}
 	container.Children(func() {
-		if index == 4 {
-			for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
-				o.Size = size
-				segmented.Segmented(d.Selected, options.Get, o)
+		galleryWithReduced(d.Reduced.Get, func() {
+			if index == 4 {
+				ui.Column().Style(style.MinWidth(0), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
+					for _, size := range []button.Size{button.Small, button.Medium, button.Large} {
+						o.Size = size
+						segmented.Segmented(d.Selected, options.Get, o).Disabled(d.Disabled.Get)
+					}
+				})
+			} else {
+				segmented.Segmented(d.Selected, options.Get, o).Disabled(d.Disabled.Get)
 			}
-		} else {
-			segmented.Segmented(d.Selected, options.Get, o)
-		}
+		}, func() style.Attr {
+			if o.Block {
+				return style.Width(style.Fill)
+			}
+			return style.Of()
+		}())
 	})
 }
 
@@ -233,7 +242,11 @@ func segmentedCode(index int, d *segmentedDemo, locale string) string {
         },
 `, option.ID, option.Disabled, option.MenuLabel)
 			}
-			fmt.Fprintf(&b, "    }\n}\nsegmented.Segmented(model.Selected, options, segmented.Options{\n    Label: %q,\n    Disabled: %t, ReduceMotion: %t,\n})", segmentedCopy(locale, "MenuGroup"), key.Disabled, key.Reduced)
+			call := fmt.Sprintf("segmented.Segmented(model.Selected, options, segmented.Options{\n    Label: prop.Str(%q),\n}).Disabled(%t)", segmentedCopy(locale, "MenuGroup"), key.Disabled)
+			if key.Reduced {
+				call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
+			}
+			fmt.Fprintf(&b, "    }\n}\n%s", call)
 			return b.String()
 		}
 		var b strings.Builder
@@ -246,33 +259,39 @@ func segmentedCode(index int, d *segmentedDemo, locale string) string {
 			b.WriteString("},\n")
 		}
 		b.WriteString("}\n")
-		o := segmentedSettings(index, d)
-		o.Label = galleryText(locale, segmentedLabelKey(index))
+		o := segmentedSettings(index)
+		label := galleryText(locale, segmentedLabelKey(index))
+		var call strings.Builder
 		indent := ""
 		if index == 4 {
-			b.WriteString("for _, size := range []button.Size{button.Small, button.Medium, button.Large} {\n")
+			call.WriteString("for _, size := range []button.Size{button.Small, button.Medium, button.Large} {\n")
 			indent = "    "
 		}
-		fmt.Fprintf(&b, "%ssegmented.Segmented(model.Selected, options, segmented.Options{\n%s    Label: %q,\n", indent, indent, o.Label)
+		fmt.Fprintf(&call, "%ssegmented.Segmented(model.Selected, options, segmented.Options{\n%s    Label: prop.Str(%q),\n", indent, indent, label)
 		if index == 4 {
-			fmt.Fprintf(&b, "%s    Size: size,\n", indent)
+			fmt.Fprintf(&call, "%s    Size: size,\n", indent)
 		}
 		if o.Block {
-			fmt.Fprintf(&b, "%s    Block: true,\n", indent)
+			fmt.Fprintf(&call, "%s    Block: true,\n", indent)
 		}
 		if o.IconOnly {
-			fmt.Fprintf(&b, "%s    IconOnly: true,\n", indent)
+			fmt.Fprintf(&call, "%s    IconOnly: true,\n", indent)
 		}
 		if o.Round {
-			fmt.Fprintf(&b, "%s    Round: true,\n", indent)
+			fmt.Fprintf(&call, "%s    Round: true,\n", indent)
 		}
 		if o.Vertical {
-			fmt.Fprintf(&b, "%s    Vertical: true,\n", indent)
+			fmt.Fprintf(&call, "%s    Vertical: true,\n", indent)
 		}
-		fmt.Fprintf(&b, "%s    Disabled: %t, ReduceMotion: %t,\n%s})", indent, d.Disabled.Get(), d.Reduced.Get(), indent)
+		fmt.Fprintf(&call, "%s}).Disabled(%t)", indent, d.Disabled.Get())
 		if index == 4 {
-			b.WriteString("\n}")
+			call.WriteString("\n}")
 		}
+		body := call.String()
+		if d.Reduced.Get() {
+			body = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n})"
+		}
+		b.WriteString(body)
 		return b.String()
 	})
 }
@@ -291,12 +310,12 @@ func (s *State) segmentedSections(index int) documentDetail {
 			},
 			Settings: func() {
 				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-					checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: browserLabel("segmentedDisable")})
-					checkbox.Checkbox(d.BlockLast, checkbox.Options{LabelFunc: browserLabel("segmentedBlockLast")})
-					checkbox.Checkbox(d.Reduced, checkbox.Options{LabelFunc: browserLabel("segmentedReduced")})
-					checkbox.Checkbox(d.Reversed, checkbox.Options{LabelFunc: browserLabel("segmentedReverse")})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: browserLabel("segmentedDisable")})
+					checkbox.Checkbox(d.BlockLast, checkbox.Options{Label: browserLabel("segmentedBlockLast")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: browserLabel("segmentedReduced")})
+					checkbox.Checkbox(d.Reversed, checkbox.Options{Label: browserLabel("segmentedReverse")})
 					if index != 2 {
-						checkbox.Checkbox(d.Long, checkbox.Options{LabelFunc: browserLabel("segmentedLongSetting")})
+						checkbox.Checkbox(d.Long, checkbox.Options{Label: browserLabel("segmentedLongSetting")})
 					}
 				})
 			},

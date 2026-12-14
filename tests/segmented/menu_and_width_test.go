@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -96,9 +97,8 @@ func TestSegmentedFixedWidthAndIntegratedMenu(t *testing.T) {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Gap(12)).Hidden(hidden).Children(func() {
 			ui.Row().Style(s.Align(s.Center), s.Gap(8)).Children(func() {
 				segmented.Segmented(selected, options, segmented.Options{
-					Label:        "Launch mode",
-					Size:         button.Compact,
-					ReduceMotion: true,
+					Label: prop.Str("Launch mode"),
+					Size:  button.Compact,
 					OnChange: func(string) {
 						changes++
 					},
@@ -241,12 +241,11 @@ func TestSegmentedMenuThumbCoversUnifiedCapsule(t *testing.T) {
 							},
 						},
 					}, segmented.Options{
-						Label:        "Mode",
-						Size:         button.Medium,
-						ReduceMotion: true,
+						Label: prop.Str("Mode"),
+						Size:  button.Medium,
 					})
 				})
-			}, testkit.WithSize(480, 160), testkit.WithMode(tc.mode))
+			}, testkit.WithSize(480, 160), testkit.WithMode(tc.mode), testkit.WithReduceMotion(true))
 
 			radio := tt.MustAccessByRole(ui.RoleRadio, "Agent CLI")
 			trig := tt.MustAccessByRole(ui.RoleMenuButton, "CLI mode")
@@ -300,9 +299,9 @@ func TestSegmentedMenuUnifiedCapsuleRTL(t *testing.T) {
 						})
 					},
 				},
-			}, segmented.Options{Label: "Mode", Size: button.Medium, ReduceMotion: true})
+			}, segmented.Options{Label: prop.Str("Mode"), Size: button.Medium})
 		})
-	}, testkit.WithSize(480, 160), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(480, 160), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 
 	radio := tt.MustAccessByRole(ui.RoleRadio, "CLI")
 	trig := tt.MustAccessByRole(ui.RoleMenuButton, "CLI mode")

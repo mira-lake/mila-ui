@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/checkboxcard"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -24,7 +25,7 @@ func TestCheckboxCardsOLEDWhiteCheckAndInlineIconLayout(t *testing.T) {
 				{ID: "plain", Label: "Digest", Description: "Daily summary delivered each morning.", Checked: off},
 				{ID: "locked", Label: "Webhook", Description: "Requires workspace owner access.", Disabled: true, Checked: locked},
 			}, checkboxcard.Options{
-				Label:  "Channels",
+				Label:  prop.Str("Channels"),
 				Layout: checkboxcard.List,
 			})
 		})

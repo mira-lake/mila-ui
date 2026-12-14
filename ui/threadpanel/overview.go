@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/list"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -210,7 +211,7 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 		parentChoices := overviewSelectChoices(data.ParentOptions)
 		items = append(items, descriptions.DescriptionItem{
 			ID:         "parent",
-			Label:      parentLabel,
+			Label:      prop.Str(parentLabel),
 			SingleLine: true,
 			Content: func() {
 				choice := ui.NewSignal(state.Parent)
@@ -244,7 +245,7 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 			}
 			items = append(items, descriptions.DescriptionItem{
 				ID:         "notify",
-				Label:      notifyLabel,
+				Label:      prop.Str(notifyLabel),
 				SingleLine: true,
 				Content: func() {
 					choice := ui.NewSignal(state.Notify)
@@ -268,22 +269,22 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 
 	if data.Project != "" {
 		items = append(items, descriptions.DescriptionItem{
-			ID: "project", Label: panelText("threadPanelOverviewProject", nil), SingleLine: true, Value: data.Project,
+			ID: "project", Label: func() string { return panelText("threadPanelOverviewProject", nil) }, SingleLine: true, Value: prop.Str(data.Project),
 		})
 	}
 	if data.Environment != "" {
 		items = append(items, descriptions.DescriptionItem{
-			ID: "environment", Label: panelText("threadPanelOverviewEnvironment", nil), SingleLine: true, Value: data.Environment,
+			ID: "environment", Label: func() string { return panelText("threadPanelOverviewEnvironment", nil) }, SingleLine: true, Value: prop.Str(data.Environment),
 		})
 	}
 	if data.Machine != "" {
 		items = append(items, descriptions.DescriptionItem{
-			ID: "machine", Label: panelText("threadPanelOverviewMachine", nil), SingleLine: true, Value: data.Machine,
+			ID: "machine", Label: func() string { return panelText("threadPanelOverviewMachine", nil) }, SingleLine: true, Value: prop.Str(data.Machine),
 		})
 	}
 	if data.Directory != "" {
 		items = append(items, descriptions.DescriptionItem{
-			ID: "directory", Label: panelText("threadPanelOverviewDirectory", nil), SingleLine: true,
+			ID: "directory", Label: func() string { return panelText("threadPanelOverviewDirectory", nil) }, SingleLine: true,
 			Content: func() {
 				overviewPath(data.Directory, panelText("threadPanelOverviewCopyDirectory", nil), reduced)
 			},
@@ -291,7 +292,7 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 	}
 	if data.Branch != "" {
 		items = append(items, descriptions.DescriptionItem{
-			ID: "branch", Label: panelText("threadPanelGitBranch", nil), SingleLine: true,
+			ID: "branch", Label: func() string { return panelText("threadPanelGitBranch", nil) }, SingleLine: true,
 			Content: func() {
 				overviewPath(data.Branch, panelText("threadPanelOverviewCopyBranch", nil), reduced)
 			},
@@ -302,7 +303,7 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 		baseChoices := overviewSelectChoices(data.BaseOptions)
 		items = append(items, descriptions.DescriptionItem{
 			ID:         "base",
-			Label:      baseLabel,
+			Label:      prop.Str(baseLabel),
 			SingleLine: true,
 			Content: func() {
 				choice := ui.NewSignal(state.Base)
@@ -326,7 +327,7 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 	if data.Branch != "" || len(data.BaseOptions) > 0 || data.Ahead > 0 || data.Behind > 0 {
 		statusDesc := overviewComparisonLabel(state.Base, data)
 		items = append(items, descriptions.DescriptionItem{
-			ID: "git", Label: panelText("threadPanelOverviewGitStatus", nil), SingleLine: true,
+			ID: "git", Label: func() string { return panelText("threadPanelOverviewGitStatus", nil) }, SingleLine: true,
 			Content: func() {
 				ui.Textf("↑ %d   ↓ %d", data.Ahead, data.Behind).
 					Style(s.FontSize(tok.Typography.Label), s.FontFeatures("tnum")).
@@ -336,7 +337,7 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 	}
 	if data.PullRequest != "" {
 		items = append(items, descriptions.DescriptionItem{
-			ID: "pr", Label: panelText("threadPanelOverviewPullRequest", nil), SingleLine: true, Value: data.PullRequest,
+			ID: "pr", Label: func() string { return panelText("threadPanelOverviewPullRequest", nil) }, SingleLine: true, Value: prop.Str(data.PullRequest),
 		})
 	}
 	if len(items) == 0 {
@@ -348,7 +349,7 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 	for i, item := range items {
 		w := ui.Untrack(func() float32 {
 			return state.metaLabelWidthCache.Measure(textmeasure.Key{
-				Text: item.Label,
+				Text: prop.ReadText(item.Label),
 				Font: tok.Typography.UIFont,
 				Size: tok.Typography.Label,
 			})
@@ -378,11 +379,10 @@ func renderOverviewMetadata(state *OverviewState, data OverviewData, o OverviewO
 		}
 		items[i].SingleLine = w <= textBudget
 	}
-	descriptions.Descriptions(descriptions.Options{
-		Label:      panelText("threadPanelOverviewMetadata", nil),
+	descriptions.Descriptions(items, descriptions.Options{
+		Label:      func() string { return panelText("threadPanelOverviewMetadata", nil) },
 		Compact:    true,
 		LabelWidth: labelWidth,
-		Items:      items,
 	}).Style(s.Padding(0, 12, 12)).Style(s.BorderWidth(0, 0, 1, 0)).Style(s.BorderColor(seamColor(tok)))
 }
 

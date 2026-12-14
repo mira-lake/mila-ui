@@ -49,7 +49,7 @@ func TestSegmentedGalleryFormsCodeAndIsolation(t *testing.T) {
 		if i == 7 {
 			wantLong = segmentedCopy("zh-Hans", "MenuContainer")
 		}
-		if !strings.Contains(source, "Disabled: true, ReduceMotion: true") || !strings.Contains(source, wantLong) {
+		if !strings.Contains(source, ".Disabled(true)") || !strings.Contains(source, "theme.WithReducedMotion") || !strings.Contains(source, wantLong) {
 			t.Fatal("settings not represented in usage")
 		}
 		if i == 7 && (!strings.Contains(source, "parts.RadioItem") || !strings.Contains(source, "model.MenuOpen.Set(false)")) {

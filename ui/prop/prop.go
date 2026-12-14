@@ -8,6 +8,13 @@ type Text = func() string
 // A nil Bool represents false unless a component documents another default.
 type Bool = func() bool
 
+// IntValue accepts either a static int or a live func() int reader (such as
+// sig.Get) for positional integer inputs on controls like badges, progress
+// rings, and pagination bars.
+type IntValue interface {
+	int | func() int
+}
+
 // Str returns a constant Text reader yielding s.
 // It returns nil when s == "" so unset and empty values share one zero path.
 func Str(s string) Text {

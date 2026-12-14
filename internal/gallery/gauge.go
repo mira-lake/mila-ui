@@ -7,10 +7,10 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/gauge"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -51,24 +51,33 @@ func (d *gaugeDemo) ensure(index int) {
 	d.Reduced = ui.NewSignal(false)
 	d.Replay = ui.NewSignal(0)
 }
-func gaugeOptions(index int, d *gaugeDemo, language string) gauge.Options {
-	d.ensure(index)
-	o := gauge.Options{Label: gaugeCopy(language, "Label"), Value: d.Value.Get(), Unknown: d.Unknown.Get(), ReduceMotion: d.Reduced.Get()}
+
+type gaugeSpec struct {
+	Label      string
+	Detail     string
+	Unit       string
+	Min, Max   float64
+	Compact    bool
+	Thresholds []gauge.GaugeThreshold
+}
+
+func gaugeSpecFor(index int, language string) gaugeSpec {
+	sp := gaugeSpec{Label: gaugeCopy(language, "Label")}
 	switch index {
 	case 1:
-		o.Label = gaugeCopy(language, "Disk")
-		o.Thresholds = gaugeThresholds(language, 0, 70, 90)
+		sp.Label = gaugeCopy(language, "Disk")
+		sp.Thresholds = gaugeThresholds(language, 0, 70, 90)
 	case 2:
-		o.Label = gaugeCopy(language, "Temperature")
-		o.Min = -20
-		o.Max = 120
-		o.Unit = "°C"
-		o.Detail = gaugeCopy(language, "RangeDetail")
+		sp.Label = gaugeCopy(language, "Temperature")
+		sp.Min = -20
+		sp.Max = 120
+		sp.Unit = "°C"
+		sp.Detail = gaugeCopy(language, "RangeDetail")
 	case 3:
-		o.Compact = true
-		o.Thresholds = gaugeThresholds(language, 0, 70, 90)
+		sp.Compact = true
+		sp.Thresholds = gaugeThresholds(language, 0, 70, 90)
 	}
-	return o
+	return sp
 }
 func gaugeThresholds(language string, low, warn, critical float64) []gauge.GaugeThreshold {
 	return []gauge.GaugeThreshold{{From: low, Tone: gauge.GaugeSuccess, Label: gaugeCopy(language, "Healthy")}, {From: warn, Tone: gauge.GaugeWarning, Label: gaugeCopy(language, "Warning")}, {From: critical, Tone: gauge.GaugeDanger, Label: gaugeCopy(language, "Critical")}}
@@ -77,12 +86,25 @@ func renderGauge(index int, d *gaugeDemo) {
 	c := ui.Current()
 	d.ensure(index)
 	locale := c.Locale()
-	ui.DynamicOn(d.Replay.Get, func(_ int) {
-		o := readers.UntrackValue(func() gauge.Options { return gaugeOptions(index, d, locale) })
-		// The static flag forces reduced motion for the entire mount.
-		o.ReduceMotion = false
-		o.ValueFunc, o.UnknownFunc, o.ReduceMotionFunc = d.Value.Get, d.Unknown.Get, d.Reduced.Get
-		gauge.Gauge(o)
+	sp := gaugeSpecFor(index, locale)
+	o := gauge.Options{
+		Label:   prop.Str(sp.Label),
+		Detail:  prop.Str(sp.Detail),
+		Unit:    prop.Str(sp.Unit),
+		Compact: sp.Compact,
+		Unknown: d.Unknown.Get,
+	}
+	if sp.Min != 0 || sp.Max != 0 {
+		o.Min = func() float64 { return sp.Min }
+		o.Max = func() float64 { return sp.Max }
+	}
+	if len(sp.Thresholds) > 0 {
+		o.Thresholds = func() []gauge.GaugeThreshold { return sp.Thresholds }
+	}
+	galleryWithReduced(d.Reduced, func() {
+		ui.DynamicOn(d.Replay.Get, func(_ int) {
+			gauge.Gauge(d.Value.Get, o)
+		})
 	})
 }
 func (d *gaugeDemo) source(index int, language string) string {
@@ -92,35 +114,41 @@ func (d *gaugeDemo) source(index int, language string) string {
 		return d.code.text
 	}
 	return d.code.build(cacheKey, func() string {
-		o := gaugeOptions(index, d, language)
+		sp := gaugeSpecFor(index, language)
+		val := d.Value.Peek()
+		unknown := d.Unknown.Peek()
+		reduced := d.Reduced.Peek()
 		var b strings.Builder
-		fmt.Fprintf(&b, "gauge.Gauge(gauge.Options{\n    Label: %q, Value: %g,\n", o.Label, o.Value)
-		if o.Min != 0 || o.Max != 0 {
-			fmt.Fprintf(&b, "    Min: %g, Max: %g,\n", o.Min, o.Max)
+		if reduced {
+			b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
 		}
-		if o.Unit != "" {
-			fmt.Fprintf(&b, "    Unit: %q,\n", o.Unit)
+		fmt.Fprintf(&b, "gauge.Gauge(%g, gauge.Options{\n    Label: prop.Str(%q),\n", val, sp.Label)
+		if sp.Min != 0 || sp.Max != 0 {
+			fmt.Fprintf(&b, "    Min: func() float64 { return %g }, Max: func() float64 { return %g },\n", sp.Min, sp.Max)
 		}
-		if o.Detail != "" {
-			fmt.Fprintf(&b, "    Detail: %q,\n", o.Detail)
+		if sp.Unit != "" {
+			fmt.Fprintf(&b, "    Unit: prop.Str(%q),\n", sp.Unit)
 		}
-		if o.Compact {
+		if sp.Detail != "" {
+			fmt.Fprintf(&b, "    Detail: prop.Str(%q),\n", sp.Detail)
+		}
+		if sp.Compact {
 			b.WriteString("    Compact: true,\n")
 		}
-		if o.Unknown {
-			b.WriteString("    Unknown: true,\n")
+		if unknown {
+			b.WriteString("    Unknown: prop.True,\n")
 		}
-		if o.ReduceMotion {
-			b.WriteString("    ReduceMotion: true,\n")
-		}
-		if len(o.Thresholds) > 0 {
-			b.WriteString("    Thresholds: []gauge.GaugeThreshold{\n")
-			for _, t := range o.Thresholds {
-				fmt.Fprintf(&b, "        {From: %g, Tone: %s, Label: %q},\n", t.From, map[gauge.Tone]string{gauge.GaugeSuccess: "gauge.GaugeSuccess", gauge.GaugeWarning: "gauge.GaugeWarning", gauge.GaugeDanger: "gauge.GaugeDanger"}[t.Tone], t.Label)
+		if len(sp.Thresholds) > 0 {
+			b.WriteString("    Thresholds: func() []gauge.GaugeThreshold {\n        return []gauge.GaugeThreshold{\n")
+			for _, t := range sp.Thresholds {
+				fmt.Fprintf(&b, "            {From: %g, Tone: %s, Label: %q},\n", t.From, map[gauge.Tone]string{gauge.GaugeSuccess: "gauge.GaugeSuccess", gauge.GaugeWarning: "gauge.GaugeWarning", gauge.GaugeDanger: "gauge.GaugeDanger"}[t.Tone], t.Label)
 			}
-			b.WriteString("    },\n")
+			b.WriteString("        }\n    },\n")
 		}
 		b.WriteString("})")
+		if reduced {
+			b.WriteString("\n})")
+		}
 		return b.String()
 	})
 }
@@ -148,16 +176,16 @@ func (s *State) gaugeSections(index int) documentDetail {
 					unit = "°C"
 				}
 				ui.Column().Style(style.Width(style.Fill), style.MaxWidth(420), style.Gap(theme.SpaceControl)).Children(func() {
-					slider.Slider(d.Value, minVal, maxVal, slider.Options{Label: gaugeCopy(c.Locale(), "DemoValue"), Step: 1})
+					slider.Slider(d.Value, minVal, maxVal, slider.Options{Label: func() string { return gaugeCopy(c.Locale(), "DemoValue") }, Step: 1})
 					ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
 						for _, v := range presets {
 							button.Button(fmt.Sprintf("%.0f%s", v, unit), button.Options{}).OnClick(func() { d.Value.Set(v) })
 						}
 						button.Button(gaugeCopy(c.Locale(), "Replay"), button.Options{}).OnClick(func() { d.Replay.Set(d.Replay.Peek() + 1) })
 					})
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: gaugeCopy(c.Locale(), "Reduced")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: func() string { return gaugeCopy(c.Locale(), "Reduced") }})
 					if index == 4 {
-						checkbox.Checkbox(d.Unknown, checkbox.Options{Label: gaugeCopy(c.Locale(), "Unknown")})
+						checkbox.Checkbox(d.Unknown, checkbox.Options{Label: func() string { return gaugeCopy(c.Locale(), "Unknown") }})
 					}
 				})
 			},

@@ -72,7 +72,7 @@ func (s *State) holdMenuSections() documentDetail {
 			},
 			Settings: func() {
 				c := ui.Current()
-				checkbox.Checkbox(d.Disabled, checkbox.Options{Label: menuCopy(c.Locale(), "HoldDisabled")})
+				checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return menuCopy(c.Locale(), "HoldDisabled") }})
 			},
 			Feedback: func() {
 				c := ui.Current()

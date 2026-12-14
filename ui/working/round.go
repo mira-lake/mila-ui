@@ -21,19 +21,32 @@ func metricsRoundDetailButton(open *ui.Signal[bool], opts ui.Reader[MetricsOptio
 	label := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "metricsDetails", nil) }
 	alert := readers.Memo(func() MetricTone { return snapshotAlertTone(opts.Get().Snapshot.Metrics) })
 	var b ui.Element
-	badge.BadgeBox(func() badge.Options {
-		palette, hasAlert := metricTonePalette(tokens.Get(), alert.Get())
-		offsetX := float32(-3)
-		if c.Direction() == ui.RightToLeft {
-			offsetX = 3
-		}
-		return badge.Options{
-			Dot: true, Invisible: !hasAlert, NoCutout: true, Anchor: badge.BadgeTopEnd,
-			Size: badge.BadgeSmall, Color: palette.Mark, Offset: [2]float32{offsetX, 3}, Decorative: true,
-		}
-	}, func() {
+	ui.Box().Style(s.Size(compactDetailButtonSize), s.NoShrink(true)).Children(func() {
 		b = button.IconButton(label, icons.ChartNoAxesColumn(), button.Style{Size: button.Small, Variant: button.Quiet}).
 			Style(s.Size(compactDetailButtonSize), s.MinHeight(compactDetailButtonSize), detailInk(open, alert))
+		ui.Box().
+			Style(s.Position(s.Absolute), s.Top(3), s.Bottom(0), s.InsetStart(0), s.InsetEnd(3), s.ZIndex(1)).
+			IgnoreInput(true).
+			PassThrough(true).
+			Children(func() {
+				badge.BadgeBox(-1, badge.Options{
+					Dot: true,
+					Invisible: func() bool {
+						_, hasAlert := metricTonePalette(tokens.Get(), alert.Get())
+						return !hasAlert
+					},
+					NoCutout: true,
+					Anchor:   badge.BadgeTopEnd,
+					Size:     badge.BadgeSmall,
+					Color: func() s.Color {
+						palette, _ := metricTonePalette(tokens.Get(), alert.Get())
+						return palette.Mark
+					},
+					Decorative: true,
+				}, func() {
+					ui.Box().Style(s.Size(s.Fill)).IgnoreInput(true).PassThrough(true)
+				}).Style(s.Size(s.Fill)).IgnoreInput(true).PassThrough(true)
+			})
 	})
 	return b
 }

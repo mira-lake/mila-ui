@@ -57,7 +57,7 @@ func TestSkeletonSettingsAndModuleIsolation(t *testing.T) {
 	mustClick(t, tt, skeletonCopy("zh-Hans", "Animation2"))
 	mustClick(t, tt, skeletonCopy("zh-Hans", "Reduced"))
 	d := &s.Skeletons.Forms[0]
-	if skeleton.Animation(d.animation.Peek()) != skeleton.Shimmer || !d.reduced.Peek() || !strings.Contains(d.source(0, "en"), "Animation: skeleton.Shimmer, ReduceMotion: true") {
+	if skeleton.Animation(d.animation.Peek()) != skeleton.Shimmer || !d.reduced.Peek() || !strings.Contains(d.source(0, "en"), "Animation: skeleton.Shimmer") || !strings.Contains(d.source(0, "en"), "theme.WithReducedMotion(ui.NewSignal(true)") {
 		t.Fatal("settings and usage disagree")
 	}
 	if s.Skeletons.Forms[1].Style.Animation != skeleton.Static || s.Skeletons.Modules[0].reduced != nil && s.Skeletons.Modules[0].reduced.Peek() {
@@ -113,7 +113,7 @@ func TestCopiedSkeletons(t *testing.T) {
 					if loaded && index != 7 {
 						continue
 					}
-					d := skeletonDemo{Style: skeleton.Style{Animation: skeleton.Animation(animation), ReduceMotion: true}}
+					d := skeletonDemo{Style: skeleton.Style{Animation: skeleton.Animation(animation)}, Reduced: true}
 					d.init()
 					d.loaded.Set(loaded)
 					tt := newGalleryTester(t, func() {

@@ -6,12 +6,14 @@ import (
 	"image/color"
 	"math"
 	"slices"
+	"strconv"
 	"testing"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -135,39 +137,40 @@ func TestValueBarCellEntranceMotionSettlesAndRespectsReduceMotion(t *testing.T) 
 			return table.ValueBarScale(len(rs), func(i int) (float64, bool) { return rs[i].value, rs[i].known })
 		})
 		rowIndex := func(id string) int {
-			for i, item := range rows.Get() {
+			for i, item := range rows.Peek() {
 				if item.id == id {
 					return i
 				}
 			}
 			return 0
 		}
-		table.Table(rows, func(r barTestRow) string { return r.id }, columns, func(r barTestRow, col int) {
-			if columns[col].ID == "name" {
-				ui.Text(r.name).Style(s.SingleLine(true))
-				return
+		rowByID := func(id string, fallback barTestRow) barTestRow {
+			for _, item := range rows.Get() {
+				if item.id == id {
+					return item
+				}
 			}
-			id := r.id
-			table.ValueBarCell(func() table.ValueBarOptions {
+			return fallback
+		}
+		theme.WithReducedMotion(reduced, func() {
+			table.Table(rows, func(r barTestRow) string { return r.id }, columns, func(r barTestRow, col int) {
+				if columns[col].ID == "name" {
+					ui.Text(r.name).Style(s.SingleLine(true))
+					return
+				}
+				id := r.id
 				idx := rowIndex(id)
-				rs := rows.Get()
-				cur := r
-				if idx >= 0 && idx < len(rs) && rs[idx].id == id {
-					cur = rs[idx]
-				}
-				return table.ValueBarOptions{
-					Value:        cur.value,
-					Scale:        scale.Get(),
-					Text:         fmt.Sprintf("%.1f", cur.value),
-					Unit:         "h",
-					Unknown:      !cur.known,
-					Tone:         table.ValueBarAccent,
-					RowIndex:     idx,
-					EntranceKey:  entranceKey.Get(),
-					ReduceMotion: reduced.Get(),
-				}
-			}).Label("bar-" + r.id)
-		}, table.Options{Label: "Usage", ReduceMotionFunc: reduced.Get}).Style(s.Height(280))
+				table.ValueBarCell(func() float64 { return rowByID(id, r).value }, table.ValueBarOptions{
+					Scale:       scale.Get,
+					Text:        func() string { return fmt.Sprintf("%.1f", rowByID(id, r).value) },
+					Unit:        prop.Str("h"),
+					Unknown:     func() bool { return !rowByID(id, r).known },
+					Tone:        table.ValueBarAccent,
+					RowIndex:    idx,
+					EntranceKey: entranceKey.Get,
+				}).Label("bar-" + r.id)
+			}, table.Options{Label: prop.Str("Usage")}).Style(s.Height(280))
+		}).Style(s.Width(s.Fill))
 	}, testkit.WithSize(440, 320), testkit.WithMode(theme.AppearanceLight))
 
 	for _, label := range []string{"Top Model", "Mid Model", "Tiny Model", "Zero Model", "Unknown Model", "—"} {
@@ -307,20 +310,19 @@ func TestValueBarVirtualizedScrollAndHiddenSemantics(t *testing.T) {
 					case "name":
 						ui.Text(r.name).Style(s.SingleLine(true))
 					case "val":
-						table.ValueBarCell(table.ValueBarOptions{
-							Value:       r.value,
-							Scale:       scale,
-							Text:        fmt.Sprintf("%.1f", r.value),
-							Unit:        "h",
+						table.ValueBarCell(r.value, table.ValueBarOptions{
+							Scale:       func() float64 { return scale },
+							Text:        prop.Str(fmt.Sprintf("%.1f", r.value)),
+							Unit:        prop.Str("h"),
 							Tone:        table.ValueBarAccent,
 							RowIndex:    rowIdx,
-							EntranceKey: "v1",
+							EntranceKey: prop.Str("v1"),
 						}).Label("vbar-" + r.id)
 					case "cost":
 						cell := ui.Row().Style(s.Width(s.Fill), s.MinHeight(26), s.Align(s.Center), s.Justify(s.End)).Label("vcost-" + r.id)
 						p := table.ValueBarEntranceProgress(cell, table.ValueBarEntranceOptions{
 							RowIndex:    rowIdx,
-							EntranceKey: "v1",
+							EntranceKey: prop.Str("v1"),
 						})
 						cell.Children(func() {
 							exact := fmt.Sprintf("$%.2f", r.value)
@@ -333,7 +335,7 @@ func TestValueBarVirtualizedScrollAndHiddenSemantics(t *testing.T) {
 							}).Style(s.FontFeatures("tnum"), s.SingleLine(true)).Label(exact)
 						})
 					}
-				}, table.Options{Label: "Virtualized"}).Style(s.Height(240))
+				}, table.Options{Label: prop.Str("Virtualized")}).Style(s.Height(240))
 			})
 		})
 	}, testkit.WithSize(460, 280), testkit.WithMode(theme.AppearanceLight))
@@ -417,22 +419,17 @@ func TestValueBarMidEntranceUpdateAndStateTransitions(t *testing.T) {
 					return out
 				}
 			}
-			table.ValueBarCell(func() table.ValueBarOptions {
-				v := rowVals[row].Get()
-				k := rowKnown[row].Get()
-				return table.ValueBarOptions{
-					Value:       v,
-					Scale:       scaleOverride.Get(),
-					Text:        fmt.Sprintf("%.1f", v),
-					FormatValue: formatFn,
-					Unit:        "h",
-					Unknown:     !k,
-					Tone:        table.ValueBarAccent,
-					RowIndex:    row,
-					EntranceKey: "v1",
-				}
+			table.ValueBarCell(rowVals[row], table.ValueBarOptions{
+				Scale:       scaleOverride.Get,
+				Text:        func() string { return fmt.Sprintf("%.1f", rowVals[row].Get()) },
+				FormatValue: formatFn,
+				Unit:        prop.Str("h"),
+				Unknown:     func() bool { return !rowKnown[row].Get() },
+				Tone:        table.ValueBarAccent,
+				RowIndex:    row,
+				EntranceKey: prop.Str("v1"),
 			}).Label("cell-" + ids[row])
-		}, table.Options{Label: "Sync"}).Style(s.Height(320))
+		}, table.Options{Label: prop.Str("Sync")}).Style(s.Height(320))
 	}, testkit.WithSize(380, 360), testkit.WithMode(theme.AppearanceLight))
 
 	canvas := h.Tokens().Peek().Surface.Canvas
@@ -504,11 +501,11 @@ func TestValueBarMidEntranceUpdateAndStateTransitions(t *testing.T) {
 }
 
 func TestValueBarFormatValueAndAmbiguousTemplates(t *testing.T) {
-	renderCellPixels := func(t *testing.T, opts table.ValueBarOptions, advance time.Duration) []color.RGBA {
+	renderCellPixels := func(t *testing.T, val float64, opts table.ValueBarOptions, reduced bool, advance time.Duration) []color.RGBA {
 		t.Helper()
 		h := testkit.New(t, func() {
-			table.ValueBarCell(opts).Label("sample")
-		}, testkit.WithSize(260, 48), testkit.WithMode(theme.AppearanceLight))
+			table.ValueBarCell(val, opts).Label("sample")
+		}, testkit.WithSize(260, 48), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(reduced))
 		if advance > 0 {
 			h.Advance(advance)
 		}
@@ -517,9 +514,9 @@ func TestValueBarFormatValueAndAmbiguousTemplates(t *testing.T) {
 
 	staticRef := func(t *testing.T, text string) []color.RGBA {
 		t.Helper()
-		return renderCellPixels(t, table.ValueBarOptions{
-			Value: 1, Scale: 0, Text: text, ReduceMotion: true,
-		}, 0)
+		return renderCellPixels(t, 1, table.ValueBarOptions{
+			Text: prop.Str(text),
+		}, true, 0)
 	}
 
 	verbatimCases := []struct {
@@ -542,15 +539,15 @@ func TestValueBarFormatValueAndAmbiguousTemplates(t *testing.T) {
 	for _, tc := range verbatimCases {
 		t.Run("verbatim/"+tc.name, func(t *testing.T) {
 			want := staticRef(t, tc.text)
-			gotFrame0 := renderCellPixels(t, table.ValueBarOptions{
-				Value: tc.value, Scale: 0, Text: tc.text, EntranceKey: "k1",
-			}, 0)
+			gotFrame0 := renderCellPixels(t, tc.value, table.ValueBarOptions{
+				Text: prop.Str(tc.text), EntranceKey: prop.Str("k1"),
+			}, false, 0)
 			if !slices.Equal(gotFrame0, want) {
 				t.Fatalf("%s (%q) did not render verbatim on frame 0", tc.name, tc.text)
 			}
-			gotMid := renderCellPixels(t, table.ValueBarOptions{
-				Value: tc.value, Scale: 0, Text: tc.text, EntranceKey: "k1",
-			}, 500*time.Millisecond)
+			gotMid := renderCellPixels(t, tc.value, table.ValueBarOptions{
+				Text: prop.Str(tc.text), EntranceKey: prop.Str("k1"),
+			}, false, 500*time.Millisecond)
 			if !slices.Equal(gotMid, want) {
 				t.Fatalf("%s (%q) altered text during entrance", tc.name, tc.text)
 			}
@@ -570,15 +567,15 @@ func TestValueBarFormatValueAndAmbiguousTemplates(t *testing.T) {
 	}
 	for _, tc := range animatedCases {
 		t.Run("animated/"+tc.name, func(t *testing.T) {
-			gotFrame0 := renderCellPixels(t, table.ValueBarOptions{
-				Value: tc.value, Scale: 0, Text: tc.text, EntranceKey: "k1",
-			}, 0)
+			gotFrame0 := renderCellPixels(t, tc.value, table.ValueBarOptions{
+				Text: prop.Str(tc.text), EntranceKey: prop.Str("k1"),
+			}, false, 0)
 			if !slices.Equal(gotFrame0, staticRef(t, tc.wantFrame0)) {
 				t.Fatalf("%s did not render %q on frame 0", tc.name, tc.wantFrame0)
 			}
-			gotSettled := renderCellPixels(t, table.ValueBarOptions{
-				Value: tc.value, Scale: 0, Text: tc.text, EntranceKey: "k1",
-			}, 2500*time.Millisecond)
+			gotSettled := renderCellPixels(t, tc.value, table.ValueBarOptions{
+				Text: prop.Str(tc.text), EntranceKey: prop.Str("k1"),
+			}, false, 2500*time.Millisecond)
 			if !slices.Equal(gotSettled, staticRef(t, tc.text)) {
 				t.Fatalf("%s did not settle to %q", tc.name, tc.text)
 			}
@@ -586,16 +583,17 @@ func TestValueBarFormatValueAndAmbiguousTemplates(t *testing.T) {
 	}
 
 	t.Run("animated/multiple-groups-midway", func(t *testing.T) {
-		opts := table.ValueBarOptions{Value: 1_234_567.89, Text: "$1,234,567.89 USD"}
-		got := renderCellPixels(t, opts, time.Second)
+		val := 1_234_567.89
+		opts := table.ValueBarOptions{Text: prop.Str("$1,234,567.89 USD")}
+		got := renderCellPixels(t, val, opts, false, time.Second)
 
 		var current float64
 		opts.FormatValue = func(v float64) string {
 			current = v
 			return ""
 		}
-		renderCellPixels(t, opts, time.Second)
-		if current < 1_000_000 || current >= opts.Value {
+		renderCellPixels(t, val, opts, false, time.Second)
+		if current < 1_000_000 || current >= val {
 			t.Fatalf("expected a seven-digit intermediate value, got %v", current)
 		}
 		digits := fmt.Sprintf("%.2f", current)
@@ -607,22 +605,20 @@ func TestValueBarFormatValueAndAmbiguousTemplates(t *testing.T) {
 
 	var seen []string
 	opts := table.ValueBarOptions{
-		Value:       0.123,
-		Scale:       0,
-		Text:        "12.3%",
-		EntranceKey: "k1",
+		Text:        prop.Str("12.3%"),
+		EntranceKey: prop.Str("k1"),
 		FormatValue: func(v float64) string {
 			out := fmt.Sprintf("%.1f%%", v*100)
 			seen = append(seen, out)
 			return out
 		},
 	}
-	gotFrame0 := renderCellPixels(t, opts, 0)
+	gotFrame0 := renderCellPixels(t, 0.123, opts, false, 0)
 	if !slices.Equal(gotFrame0, staticRef(t, "0.0%")) {
 		t.Fatal("FormatValue percentage did not render 0.0% on frame 0")
 	}
 	seen = nil
-	gotSettled := renderCellPixels(t, opts, 2500*time.Millisecond)
+	gotSettled := renderCellPixels(t, 0.123, opts, false, 2500*time.Millisecond)
 	if !slices.Equal(gotSettled, staticRef(t, "12.3%")) {
 		t.Fatal("FormatValue percentage did not settle to 12.3%")
 	}
@@ -643,11 +639,11 @@ func TestValueBarAccessibilityAndHighContrastFrame0(t *testing.T) {
 				ui.Text("Model Alpha 4").Style(s.SingleLine(true))
 				return
 			}
-			table.ValueBarCell(table.ValueBarOptions{
-				Value: 142.6, Scale: 142.6, Text: "142.6", Unit: "h",
-				Tone: table.ValueBarAccent, RowIndex: 0, EntranceKey: "hc",
+			table.ValueBarCell(142.6, table.ValueBarOptions{
+				Scale: func() float64 { return 142.6 }, Text: prop.Str("142.6"), Unit: prop.Str("h"),
+				Tone: table.ValueBarAccent, RowIndex: 0, EntranceKey: prop.Str("hc"),
 			})
-		}, table.Options{Label: "Usage"}).Style(s.Height(120))
+		}, table.Options{Label: prop.Str("Usage")}).Style(s.Height(120))
 	}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithHighContrast(true))
 
 	if _, ok := h.AccessNamed("142.6"); !ok {
@@ -697,13 +693,13 @@ func TestValueBarTinyPositiveAndUnderflowSliver(t *testing.T) {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Gap(6), s.Dynamic(func() s.Attr {
 			return s.Background(tok.Get().Surface.Canvas)
 		})).Children(func() {
-			table.ValueBarCell(table.ValueBarOptions{
-				Value: 1e-9, Scale: 1, Text: "0.000000001",
-				Tone: table.ValueBarAccent, EntranceKey: "sliver",
+			table.ValueBarCell(1e-9, table.ValueBarOptions{
+				Scale: func() float64 { return 1 }, Text: prop.Str("0.000000001"),
+				Tone: table.ValueBarAccent, EntranceKey: prop.Str("sliver"),
 			}).Label("tiny-1e-9")
-			table.ValueBarCell(table.ValueBarOptions{
-				Value: 1e-300, Scale: 1e300, Text: "<0.001",
-				Tone: table.ValueBarAccent, EntranceKey: "sliver",
+			table.ValueBarCell(1e-300, table.ValueBarOptions{
+				Scale: func() float64 { return 1e300 }, Text: prop.Str("<0.001"),
+				Tone: table.ValueBarAccent, EntranceKey: prop.Str("sliver"),
 			}).Label("underflow")
 		})
 	}, testkit.WithSize(300, 120), testkit.WithMode(theme.AppearanceLight))
@@ -727,10 +723,9 @@ func TestValueBarTinyPositiveAndUnderflowSliver(t *testing.T) {
 
 func TestValueBarExtremeStaggerDoesNotPanic(t *testing.T) {
 	h := testkit.New(t, func() {
-		table.ValueBarCell(table.ValueBarOptions{
-			Value:            42,
-			Scale:            100,
-			Text:             "42.0",
+		table.ValueBarCell(42, table.ValueBarOptions{
+			Scale:            func() float64 { return 100 },
+			Text:             prop.Str("42.0"),
 			RowIndex:         2,
 			EntranceDuration: time.Duration(math.MaxInt64),
 			EntranceStagger:  time.Duration(math.MaxInt64),
@@ -758,24 +753,24 @@ func TestValueBarCellThreeThemesZeroVsUnknownAndAnchors(t *testing.T) {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Gap(6), s.Dynamic(func() s.Attr {
 					return s.Background(tok.Get().Surface.Canvas)
 				})).Children(func() {
-					table.ValueBarCell(table.ValueBarOptions{
-						Value: 80, Scale: 100, Text: "80.0", Unit: "h",
-						Tone: table.ValueBarAccent, Anchor: table.ValueBarEnd, ReduceMotion: true,
+					table.ValueBarCell(80, table.ValueBarOptions{
+						Scale: func() float64 { return 100 }, Text: prop.Str("80.0"), Unit: prop.Str("h"),
+						Tone: table.ValueBarAccent, Anchor: table.ValueBarEnd,
 					}).Label("pos-end")
-					table.ValueBarCell(table.ValueBarOptions{
-						Value: 80, Scale: 100, Text: "80.0", Unit: "h",
-						Tone: table.ValueBarNeutral, Anchor: table.ValueBarStart, ReduceMotion: true,
+					table.ValueBarCell(80, table.ValueBarOptions{
+						Scale: func() float64 { return 100 }, Text: prop.Str("80.0"), Unit: prop.Str("h"),
+						Tone: table.ValueBarNeutral, Anchor: table.ValueBarStart,
 					}).Label("pos-start")
-					table.ValueBarCell(table.ValueBarOptions{
-						Value: 0, Scale: 100, Text: "0.0", Unit: "h",
-						Tone: table.ValueBarAccent, ReduceMotion: true,
+					table.ValueBarCell(0, table.ValueBarOptions{
+						Scale: func() float64 { return 100 }, Text: prop.Str("0.0"), Unit: prop.Str("h"),
+						Tone: table.ValueBarAccent,
 					}).Label("zero")
-					table.ValueBarCell(table.ValueBarOptions{
-						Value: math.NaN(), Scale: 100, Unknown: true, UnknownText: "N/A",
-						Tone: table.ValueBarAccent, ReduceMotion: true,
+					table.ValueBarCell(math.NaN(), table.ValueBarOptions{
+						Scale: func() float64 { return 100 }, Unknown: prop.True, UnknownText: prop.Str("N/A"),
+						Tone: table.ValueBarAccent,
 					}).Label("unk")
 				})
-			}, testkit.WithSize(300, 200), testkit.WithMode(tc.mode))
+			}, testkit.WithSize(300, 200), testkit.WithMode(tc.mode), testkit.WithReduceMotion(true))
 
 			tok := h.Tokens().Peek()
 			if !h.HasText("N/A") {
@@ -834,10 +829,9 @@ func TestValueBarCellThreeThemesZeroVsUnknownAndAnchors(t *testing.T) {
 
 func TestValueBarCellSystemReduceMotionAndNonfiniteGuards(t *testing.T) {
 	h := testkit.New(t, func() {
-		table.ValueBarCell(table.ValueBarOptions{
-			Value:     50,
-			Scale:     math.NaN(),
-			Text:      "50.0",
+		table.ValueBarCell(50, table.ValueBarOptions{
+			Scale:     func() float64 { return math.NaN() },
+			Text:      prop.Str("50.0"),
 			MinHeight: float32(math.NaN()),
 			Tone:      table.ValueBarBrand,
 		}).Label("nonfinite")
@@ -848,8 +842,8 @@ func TestValueBarCellSystemReduceMotionAndNonfiniteGuards(t *testing.T) {
 	}
 
 	sysH := testkit.New(t, func() {
-		table.ValueBarCell(table.ValueBarOptions{
-			Value: 100, Scale: 100, Text: "100.0", Unit: "h",
+		table.ValueBarCell(100, table.ValueBarOptions{
+			Scale: func() float64 { return 100 }, Text: prop.Str("100.0"), Unit: prop.Str("h"),
 			Tone: table.ValueBarAccent,
 		}).Label("sys-reduced")
 	}, testkit.WithSize(260, 80), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
@@ -862,11 +856,11 @@ func TestValueBarCellSystemReduceMotionAndNonfiniteGuards(t *testing.T) {
 	subTheme := ui.NewSignal(theme.Theme(false))
 	dynH := testkit.New(t, func() {
 		ui.Themed(subTheme).Children(func() {
-			table.ValueBarCell(table.ValueBarOptions{
-				Value: 80, Scale: 100, Text: "80.0", Tone: table.ValueBarAccent, ReduceMotion: true,
+			table.ValueBarCell(80, table.ValueBarOptions{
+				Scale: func() float64 { return 100 }, Text: prop.Str("80.0"), Tone: table.ValueBarAccent,
 			}).Label("dyn-themed")
 		})
-	}, testkit.WithSize(260, 80), testkit.WithoutTheme())
+	}, testkit.WithSize(260, 80), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	lightPix := cloneRectPixels(dynH.Image(), mustAccessBounds(t, dynH, "dyn-themed"))
 	subTheme.Set(theme.Theme(true))
 	dynH.Frame()
@@ -880,7 +874,7 @@ func TestTableHideSortColumnSurfaceKeepsCanvasBackground(t *testing.T) {
 	sort := ui.NewSignal(ui.SortOrder{Column: "hours", Descending: true})
 
 	h := testkit.New(t, func() {
-		table.Table([]int{0, 1}, func(i int) int { return i }, []ui.TableColumn{
+		table.Table([]int{0, 1}, func(i int) string { return strconv.Itoa(i) }, []ui.TableColumn{
 			{ID: "name", Title: "Model", Width: 160, Sortable: true},
 			{ID: "hours", Title: "Hours", Width: 180, Align: s.End, Sortable: true},
 		}, func(row, col int) {
@@ -890,12 +884,11 @@ func TestTableHideSortColumnSurfaceKeepsCanvasBackground(t *testing.T) {
 			}
 			ui.Text(fmt.Sprintf("%d.0 h", row+1)).Style(s.Height(28))
 		}, table.Options{
-			Label:                 "Ranking",
+			Label:                 prop.Str("Ranking"),
 			Sort:                  sort,
-			ReduceMotion:          true,
-			HideSortColumnSurface: true,
+			HideSortColumnSurface: prop.True,
 		}).Style(s.Height(160))
-	}, testkit.WithSize(380, 200), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(380, 200), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 
 	tok := h.Tokens().Peek()
 	header, ok := h.AccessByRole(ui.RoleColumnHeader, "Hours")

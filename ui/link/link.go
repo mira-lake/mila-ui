@@ -11,184 +11,212 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// Options styles native navigation. Underline (or UnderlineFunc) keeps the
-// underline visible; otherwise MyGo shows it on hover. Disabled (or
-// DisabledFunc) disables navigation in addition to an empty url. Icon (or
-// IconFunc) and External (or ExternalFunc) decorate standalone links by
-// installing DrawOver on the returned element (leaving Draw available to
-// callers); undecorated links leave both Draw and DrawOver untouched so native
-// inline wrapping inside RichText stays intact. External marks a resource
-// outside the current app; it does not force a tab, launch a second URL, or
-// replace the host's navigation policy.
+// Options styles native navigation. Underline keeps the underline visible;
+// otherwise MyGo shows it on hover. Icon and External decorate standalone
+// links by installing DrawOver on the returned element (leaving Draw available
+// to callers); undecorated links leave both Draw and DrawOver untouched so
+// native inline wrapping inside RichText stays intact. External marks a
+// resource outside the current app; it does not force a tab, launch a second
+// URL, or replace the host's navigation policy.
+//
+// Disable a link by chaining Disabled on the returned element or an ancestor
+// container. An empty url renders a non-focusable disabled link run without
+// binding Element.Disabled on the returned element.
 type Options struct {
-	Disabled      bool
-	DisabledFunc  func() bool
-	Underline     bool
-	UnderlineFunc func() bool
-	External      bool
-	ExternalFunc  func() bool
-	Icon          *ui.SVG
-	IconFunc      func() *ui.SVG
+	Underline bool
+	External  bool
+	Icon      func() *ui.SVG
 }
 
 // Link navigates to url with native MyGo Link semantics: a router-relative path
 // inside a Router, otherwise the host's URL opener. Give it a meaningful label.
-// An empty destination is disabled. Click and Enter activate; Space retains
-// native scrolling. Standalone links with Icon or External reserve DrawOver to
-// paint icon slots (leaving Draw free); undecorated links leave both Draw and
-// DrawOver available.
+// An empty destination is unavailable and non-focusable. Click and Enter
+// activate; Space retains native scrolling. Standalone links with Icon or
+// External reserve DrawOver to paint icon slots (leaving Draw free);
+// undecorated links leave both Draw and DrawOver available.
 func Link[S ui.StringValue](label S, url string, o Options) ui.Element {
 	return Navigation(label, url, o, false)
 }
 
 // Navigation builds a native link with optional muted ancestor styling.
-// Empty destinations are disabled; navigation and external opening follow Link's
-// host-owned routing contract. Standalone links with Icon or External reserve
-// DrawOver to paint icon slots (leaving Draw free); undecorated links leave
-// both Draw and DrawOver available.
+// Empty destinations are unavailable and non-focusable; navigation and external
+// opening follow Link's host-owned routing contract. Standalone links with Icon
+// or External reserve DrawOver to paint icon slots (leaving Draw free);
+// undecorated links leave both Draw and DrawOver available.
 func Navigation[S ui.StringValue](label S, url string, o Options, muted bool) ui.Element {
 	read, dynamic, initial := readers.String(label)
 	return mountLink(read, dynamic, initial, url, o, muted)
 }
 
+var linkLayoutBase = s.Of(
+	s.AlignSelf(s.Start),
+	s.MaxWidth(s.Percent(100)),
+)
+
+// mountLink builds the native link element without binding Element.Disabled on
+// the returned node so caller-chained Disabled bindings remain authoritative.
+// Mid-press ancestor-disable cancellation relies on MyGo's native
+// pointer-release dispatch rather than mutating the root element's disabled flag.
 func mountLink(readLabel func() string, labelDyn bool, initLabel, url string, o Options, muted bool) ui.Element {
 	c := ui.Current()
 	tokens := theme.TokensOf()
+	emptyURL := url == ""
 
 	var el ui.Element
-	if labelDyn {
-		el = ui.Link(readLabel, url).Label(readLabel)
-	} else {
-		el = ui.Link(initLabel, url).Label(initLabel)
-	}
-
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-
-	if url == "" || o.Disabled {
-		el.Disabled(true)
-	} else {
-		// Guard against an ancestor disabling between pointer press and
-		// release: disabling an ancestor drops focus immediately, so if focus
-		// left during an active press, toggle own Disabled before native
-		// release click dispatch runs, then restore on the next tick.
-		suppressRelease := ui.NewSignal(false).OwnedWrite()
-		if o.DisabledFunc != nil {
-			disFn := o.DisabledFunc
-			el.Disabled(func() bool { return disFn() || suppressRelease.Get() })
+	if emptyURL {
+		if labelDyn {
+			el = ui.Text(readLabel).Label(readLabel)
 		} else {
-			el.Disabled(suppressRelease)
+			el = ui.Text(initLabel).Label(initLabel)
 		}
-		var pointerPressed bool
-		el.OnPointer(func(ev ui.PointerEvent) {
-			switch ev.Kind {
-			case ui.PointerPress:
-				pointerPressed = true
-			case ui.PointerRelease:
-				if pointerPressed && !ui.Untrack(el.Focused) {
-					suppressRelease.Set(true)
-					c.Post(func() {
-						if alive {
-							suppressRelease.Set(false)
-						}
-					})
-				}
-				pointerPressed = false
-			case ui.PointerCancel:
-				pointerPressed = false
-			}
-		})
+		el.Role(ui.RoleLink).AccessDisabled(true)
+	} else {
+		if labelDyn {
+			el = ui.Link(readLabel, url).Label(readLabel)
+		} else {
+			el = ui.Link(initLabel, url).Label(initLabel)
+		}
 	}
 	el.DimDisabled(false)
 
-	hasDecor := o.Icon != nil || o.IconFunc != nil || o.External || o.ExternalFunc != nil
-
-	scoped := paintutil.ScopedTokens{Base: tokens}
-	if hasDecor {
-		scoped.Override = ui.NewSignal[*ui.Theme](nil).OwnedWrite()
-	}
-	readUnderline := readers.Live(o.Underline, o.UnderlineFunc)
-	readExternal := readers.Live(o.External, o.ExternalFunc)
-	readIcon := readers.Live(o.Icon, o.IconFunc)
-
-	el.Style(
-		s.AlignSelf(s.Start),
-		s.MaxWidth(s.Percent(100)),
-		s.Dynamic(func() s.Attr {
-			tok := scoped.Get()
-			base, hover := tok.Action.InlineText, tok.Action.InlineHover
-			if muted {
-				base, hover = tok.Text.Muted, tok.Text.Primary
-			}
-			underline := readUnderline()
-			attrs := make([]s.Attr, 0, 8)
-			attrs = append(attrs,
-				s.TextColor(base),
-				s.Hover(s.TextColor(hover), s.Underline(true)),
-				s.Pressed(s.TextColor(hover)),
-				s.Disabled(s.TextColor(tok.Disabled.Text), s.Cursor(s.CursorDefault), s.Underline(underline)),
-			)
-			if underline {
-				attrs = append(attrs, s.Underline(true))
-			}
-			if hasDecor {
-				const slot = theme.IconSmall + theme.SpaceInline
-				startIcon := readIcon()
-				ext := readExternal()
-				if startIcon != nil {
-					attrs = append(attrs, s.PaddingStart(slot))
-				}
-				if ext {
-					attrs = append(attrs, s.PaddingEnd(slot))
-				}
-				if startIcon != nil || ext {
-					attrs = append(attrs, s.MinHeight(theme.IconSmall))
-				}
-			}
-			return s.Of(attrs...)
-		}),
-	)
-
-	if o.ExternalFunc != nil || o.External {
+	if o.External {
 		el.Description(func() string {
-			if readExternal() {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "linkExternal", nil)
-			}
-			return ""
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "linkExternal", nil)
 		})
 	}
 
-	ui.Effect(func() {
-		tok := scoped.Get()
-		_ = c.Theme()
-		if alive && el.Valid() {
-			tok.ConfigureFocusRing(el, false)
-		}
-	})
-
+	hasDecor := o.Icon != nil || o.External
 	if !hasDecor {
+		el.Style(
+			linkLayoutBase,
+			theme.Style(func(tok *theme.Tokens) s.Attr {
+				return buildLinkStyle(tok, muted, o.Underline, emptyURL)
+			}),
+		)
+		if !emptyURL {
+			paintutil.BindFocusRing(el, tokens, nil)
+		}
 		return el
 	}
 
-	var curIcon *ui.SVG
-	var curExternal, curRTL bool
-	initialized := false
-	ui.Effect(func() {
-		icon := readIcon()
-		ext := readExternal()
-		dir := mount.Direction(c, el)
-		_ = scoped.Get()
-		if !alive {
-			return
+	scoped := paintutil.ScopedTokens{
+		Base:     tokens,
+		Override: ui.NewSignal[*ui.Theme](nil).OwnedWrite(),
+	}
+	applyDecoratedStyle(el, scoped, o, muted, emptyURL)
+	if !emptyURL {
+		paintutil.BindFocusRing(el, scoped, nil)
+	}
+	attachLinkDecorations(c, el, tokens, scoped, o, muted, emptyURL)
+	return el
+}
+
+func buildLinkStyle(tok *theme.Tokens, muted, underline, emptyURL bool) s.Attr {
+	if tok == nil {
+		return s.Attr{}
+	}
+	if emptyURL {
+		if underline {
+			return s.Of(
+				s.TextColor(tok.Disabled.Text),
+				s.Cursor(s.CursorDefault),
+				s.Underline(true),
+			)
 		}
-		curIcon = icon
-		curExternal = ext
-		curRTL = dir == ui.RightToLeft
+		return s.Of(
+			s.TextColor(tok.Disabled.Text),
+			s.Cursor(s.CursorDefault),
+		)
+	}
+	base, hover := tok.Action.InlineText, tok.Action.InlineHover
+	if muted {
+		base, hover = tok.Text.Muted, tok.Text.Primary
+	}
+	disabledAttr := s.Disabled(
+		s.TextColor(tok.Disabled.Text),
+		s.Cursor(s.CursorDefault),
+		s.Underline(underline),
+	)
+	if underline {
+		return s.Of(
+			s.TextColor(base),
+			s.Underline(true),
+			s.Hover(s.TextColor(hover), s.Underline(true)),
+			s.Pressed(s.TextColor(hover)),
+			disabledAttr,
+		)
+	}
+	return s.Of(
+		s.TextColor(base),
+		s.Hover(s.TextColor(hover), s.Underline(true)),
+		s.Pressed(s.TextColor(hover)),
+		disabledAttr,
+	)
+}
+
+func applyDecoratedStyle(el ui.Element, scoped paintutil.ScopedTokens, o Options, muted, emptyURL bool) {
+	const slot = theme.IconSmall + theme.SpaceInline
+	attrs := make([]s.Attr, 0, 5)
+	attrs = append(attrs, linkLayoutBase)
+	if o.External {
+		attrs = append(attrs, s.PaddingEnd(slot), s.MinHeight(theme.IconSmall))
+	}
+	if o.Icon != nil {
+		iconFn := o.Icon
+		attrs = append(attrs, s.Dynamic(func() s.Attr {
+			base := buildLinkStyle(scoped.Get(), muted, o.Underline, emptyURL)
+			if iconFn() != nil {
+				if o.External {
+					return s.Of(base, s.PaddingStart(slot))
+				}
+				return s.Of(base, s.PaddingStart(slot), s.MinHeight(theme.IconSmall))
+			}
+			return base
+		}))
+	} else {
+		attrs = append(attrs, s.Dynamic(func() s.Attr {
+			return buildLinkStyle(scoped.Get(), muted, o.Underline, emptyURL)
+		}))
+	}
+	el.Style(attrs...)
+}
+
+func attachLinkDecorations(
+	c *ui.Context,
+	el ui.Element,
+	tokens ui.Reader[*theme.Tokens],
+	scoped paintutil.ScopedTokens,
+	o Options,
+	muted, emptyURL bool,
+) {
+	alive := mount.Alive()
+	var (
+		initialized bool
+		curIcon     *ui.SVG
+		curRTL      bool
+		lastStamp   uint64
+		rev         uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		var icon *ui.SVG
+		if o.Icon != nil {
+			icon = o.Icon()
+		}
+		rtl := mount.Direction(c, el) == ui.RightToLeft
+		stamp := paintutil.TokenStamp(scoped.Get())
+		if !initialized || icon != curIcon || rtl != curRTL || stamp != lastStamp {
+			curIcon = icon
+			curRTL = rtl
+			lastStamp = stamp
+			rev++
+		}
+		return rev
+	}, func(_, _ uint64) {
 		if !initialized {
 			initialized = true
 			return
 		}
-		if el.Valid() {
+		if *alive && el.Valid() {
 			el.Repaint()
 		}
 	})
@@ -205,11 +233,11 @@ func mountLink(readLabel func() string, labelDyn bool, initLabel, url string, o 
 		}
 		if !paintutil.SameTheme(nt, scoped.Override.Peek()) {
 			if nt != nil {
-				copy := *nt
-				nt = &copy
+				cp := *nt
+				nt = &cp
 			}
 			c.Post(func() {
-				if alive {
+				if *alive {
 					scoped.Override.Set(nt)
 				}
 			})
@@ -220,14 +248,14 @@ func mountLink(readLabel func() string, labelDyn bool, initLabel, url string, o 
 			ink, hover = tok.Text.Muted, tok.Text.Primary
 		}
 		switch {
-		case p.Disabled():
+		case emptyURL || p.Disabled():
 			ink = tok.Disabled.Text
 		case p.Pressed() || p.Hovered():
 			ink = hover
 		}
 
 		var endIcon *ui.SVG
-		if curExternal {
+		if o.External {
 			endIcon = icons.ExternalLink()
 		}
 		for _, item := range [...]struct {
@@ -249,6 +277,4 @@ func mountLink(readLabel func() string, labelDyn bool, initLabel, url string, o 
 			}, ink)
 		}
 	})
-
-	return el
 }

@@ -390,8 +390,8 @@ func (s *State) messageImagesSections() documentDetail {
 			Settings: func() {
 				c := ui.Current()
 				ui.Text(messageCopy(c.Locale(), "ImageCount"))
-				slider.Slider(d.ImageCount, 1, 8, slider.Options{Label: messageCopy(c.Locale(), "ImageCount"), Step: 1})
-				checkbox.Checkbox(d.IncludeFiles, checkbox.Options{Label: messageCopy(c.Locale(), "IncludeFiles")})
+				slider.Slider(d.ImageCount, 1, 8, slider.Options{Label: func() string { return messageCopy(c.Locale(), "ImageCount") }, Step: 1})
+				checkbox.Checkbox(d.IncludeFiles, checkbox.Options{Label: func() string { return messageCopy(c.Locale(), "IncludeFiles") }})
 			},
 		}},
 		BuildCode: func() string { return messageImagesSource(d, s.locale) },

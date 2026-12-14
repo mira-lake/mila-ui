@@ -172,30 +172,30 @@ func mountTreeMultiTags(
 						}
 						return pickercore.ResolveLabel(tagID, false, "", missing)
 					}
-					chip := tag.Tag(readLabel, tag.Options{
-						Borderless: true,
-						DisabledFunc: func() bool {
-							return ro.readDisabled() || ro.readLoading() || ro.readError() != "" || probe.Get()
-						},
-						ReduceMotionFunc: ro.reduced.Get,
-						CloseLabelFunc: func() string {
-							return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectRemove", map[string]any{"label": readLabel()})
-						},
-						OnClose: func() {
-							if available != nil && !available() {
-								return
-							}
-							if updated, removed := pickercore.RemoveID(selected.Peek(), tagID); removed {
-								selected.Set(updated)
-								if onRemoved != nil {
-									onRemoved()
+					theme.WithReducedMotion(ro.reduced, func() {
+						chip := tag.Tag(readLabel, tag.Options{
+							Borderless: true,
+							CloseLabel: func() string {
+								return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectRemove", map[string]any{"label": readLabel()})
+							},
+							OnClose: func() {
+								if available != nil && !available() {
+									return
 								}
-								ro.notifyChange()
-							}
-						},
+								if updated, removed := pickercore.RemoveID(selected.Peek(), tagID); removed {
+									selected.Set(updated)
+									if onRemoved != nil {
+										onRemoved()
+									}
+									ro.notifyChange()
+								}
+							},
+						}).Disabled(func() bool {
+							return ro.readDisabled() || ro.readLoading() || ro.readError() != "" || probe.Get()
+						})
+						chip.Style(s.Height(treeMultiChipHeight)).Tooltip(readLabel)
+						styleSelectChip(chip, tokens)
 					})
-					chip.Style(s.Height(treeMultiChipHeight)).Tooltip(readLabel)
-					styleSelectChip(chip, tokens)
 				})
 			})
 	})
@@ -429,14 +429,15 @@ func mountMultiTreeRow(
 				}, func(kind int) {
 					switch kind {
 					case 1:
-						cb := checkbox.CheckboxState(checkSig, checkbox.Options{
-							LabelFunc:        func() string { nd, _, _, _ := readNode(); return nd.Label },
-							HideLabel:        true,
-							ReduceMotionFunc: reduced.Get,
-							DisabledFunc:     func() bool { return blocked },
-							ColorFunc:        func() s.Color { return tokens.Get().Selection.Mark },
-						})
-						cb.Style(s.Width(20), s.Height(s.Px(selectRowMinHeight))).TabStop(false)
+						var cb ui.Element
+						theme.WithReducedMotion(reduced, func() {
+							cb = checkbox.CheckboxState(checkSig, checkbox.Options{
+								Label:     func() string { nd, _, _, _ := readNode(); return nd.Label },
+								HideLabel: true,
+								Color:     func() s.Color { return tokens.Get().Selection.Mark },
+							}).Disabled(blocked)
+							cb.Style(s.Width(20), s.Height(s.Px(selectRowMinHeight))).TabStop(false)
+						}).Style(s.NoShrink(true))
 						if !blocked {
 							cbGuard := guardPickerPress(cb, probe, nil)
 							cb.OnClick(func() {

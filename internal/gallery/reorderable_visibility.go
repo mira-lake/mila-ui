@@ -82,7 +82,7 @@ func (d *reorderListDemo) visibilityItem(language, id string) reorderlist.Item {
 	}
 	item.Trailing = func() {
 		tag.Tag(reorderListCopy(language, "VisibilityMode"), tag.Options{
-			Tone:    tag.TagNeutral,
+			Tone:    func() tag.Tone { return tag.TagNeutral },
 			Variant: tag.Subtle,
 		})
 	}
@@ -213,7 +213,7 @@ func (m *ModelPrefs) View(initial []reorderlist.Group) {
                 visible := ui.NewSignal(group.ID == "visible")
                 m.Visible[item.ID] = visible
                 groups[gi].Items[i].Trailing = func() {
-                    tag.Tag(%q, tag.Options{Tone: tag.TagNeutral, Variant: tag.Subtle})
+                    tag.Tag(%q, tag.Options{Tone: func() tag.Tone { return tag.TagNeutral }, Variant: tag.Subtle})
                 }
                 groups[gi].Items[i].Actions = func() {
                     toggle.Switch(visible, toggle.SwitchOptions{Label: "Show " + item.Title, Disabled: %t, ReduceMotion: %t}).OnChange(func() {

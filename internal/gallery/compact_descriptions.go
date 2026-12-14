@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 const compactDescriptionsID = "descriptions-compact-bordered"
@@ -34,20 +35,20 @@ func (d *compactDescriptionsDemo) init() {
 	}
 }
 
-func compactDescriptionsOptions(d *compactDescriptionsDemo, language string) descriptions.Options {
+func compactDescriptionsOptions(d *compactDescriptionsDemo, language string) ([]descriptions.DescriptionItem, descriptions.Options) {
 	d.init()
 	// Keep the original bordered example's data and column treatment, so the
 	// denser form is directly comparable without adding another visual system.
-	o := descriptionOptions(2, language)
+	items, o := descriptionOptions(2, language)
 	o.Compact = true
-	o.Label = galleryText(language, "compactBorderedDescriptionsLabel")
+	o.Label = prop.Str(galleryText(language, "compactBorderedDescriptionsLabel"))
 	for i, key := range []string{"Name", "Model", "Mode", "Region"} {
-		o.Items[i].Label = galleryText(language, "compactBorderedDescriptions"+key)
+		items[i].Label = prop.Str(galleryText(language, "compactBorderedDescriptions"+key))
 	}
 	if d.LongText.Get() {
-		o.Items = append(o.Items, descriptions.DescriptionItem{ID: "note", Label: galleryText(language, "compactBorderedDescriptionsNote"), Value: galleryText(language, "compactBorderedDescriptionsLongValue")})
+		items = append(items, descriptions.DescriptionItem{ID: "note", Label: prop.Str(galleryText(language, "compactBorderedDescriptionsNote")), Value: prop.Str(galleryText(language, "compactBorderedDescriptionsLongValue"))})
 	}
-	return o
+	return items, o
 }
 
 func compactDescriptionsWidth(d *compactDescriptionsDemo) float32 {
@@ -60,10 +61,15 @@ func compactDescriptionsWidth(d *compactDescriptionsDemo) float32 {
 func renderCompactDescriptions(d *compactDescriptionsDemo) {
 	d.init()
 	c := ui.Current()
+	items := readers.MemoFunc(func() []descriptions.DescriptionItem {
+		list, _ := compactDescriptionsOptions(d, c.Locale())
+		return list
+	}, nil)
 	ui.Column().Style(style.Width(style.Fill), style.MaxWidth(func() float32 { return compactDescriptionsWidth(d) }), style.MinWidth(0)).Children(func() {
-		descriptions.Descriptions(descriptions.Options{
-			Label: galleryText(c.Locale(), "compactBorderedDescriptionsLabel"), Compact: true, Bordered: true,
-			ItemsReader: readers.MemoFunc(func() []descriptions.DescriptionItem { return compactDescriptionsOptions(d, c.Locale()).Items }, nil),
+		descriptions.Descriptions(items.Get, descriptions.Options{
+			Label:    func() string { return galleryText(c.Locale(), "compactBorderedDescriptionsLabel") },
+			Compact:  true,
+			Bordered: true,
 		})
 	})
 }
@@ -75,13 +81,13 @@ func compactDescriptionsSource(d *compactDescriptionsDemo, language string) stri
 		return d.code.text
 	}
 	return d.code.build(key, func() string {
-		o := compactDescriptionsOptions(d, language)
+		items, o := compactDescriptionsOptions(d, language)
 		var source strings.Builder
-		fmt.Fprintf(&source, "ui.Column().Style(style.Width(style.Fill), style.MaxWidth(%g), style.MinWidth(0)).Children(func() {\n    descriptions.Descriptions(descriptions.Options{\n        Label: %q, Compact: true, Bordered: true,\n        Items: []descriptions.DescriptionItem{\n", compactDescriptionsWidth(d), o.Label)
-		for _, item := range o.Items {
-			fmt.Fprintf(&source, "            {ID: %q, Label: %q, Value: %q},\n", item.ID, item.Label, item.Value)
+		fmt.Fprintf(&source, "ui.Column().Style(style.Width(style.Fill), style.MaxWidth(%g), style.MinWidth(0)).Children(func() {\n    descriptions.Descriptions([]descriptions.DescriptionItem{\n", compactDescriptionsWidth(d))
+		for _, item := range items {
+			fmt.Fprintf(&source, "        {ID: %q, Label: prop.Str(%q), Value: prop.Str(%q)},\n", item.ID, prop.ReadText(item.Label), prop.ReadText(item.Value))
 		}
-		source.WriteString("        },\n    })\n})")
+		fmt.Fprintf(&source, "    }, descriptions.Options{\n        Label: prop.Str(%q), Compact: true, Bordered: true,\n    })\n})", prop.ReadText(o.Label))
 		return source.String()
 	})
 }
@@ -102,8 +108,8 @@ func (s *State) compactDescriptionsSections() documentDetail {
 			Settings: func() {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-					checkbox.Checkbox(d.Narrow, checkbox.Options{Label: metadataText(c.Locale(), "Narrow")})
-					checkbox.Checkbox(d.LongText, checkbox.Options{Label: metadataText(c.Locale(), "LongText")})
+					checkbox.Checkbox(d.Narrow, checkbox.Options{Label: func() string { return metadataText(c.Locale(), "Narrow") }})
+					checkbox.Checkbox(d.LongText, checkbox.Options{Label: func() string { return metadataText(c.Locale(), "LongText") }})
 				})
 			},
 		}},

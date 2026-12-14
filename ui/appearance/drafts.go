@@ -185,55 +185,59 @@ func (p *panel) readingSizeRow(sc *settings.Scope) {
 			})
 		},
 	}, func() {
-		slider.ElasticSlider(nil, float64(theme.ReadingSizeMin), float64(theme.ReadingSizeMax), slider.ElasticSliderOptions{
-			LabelFunc: title, Step: 1, Slim: true, ValueFunc: source.Get, DisabledFunc: p.disabled, ReduceMotionFunc: p.reduced,
-			OnChange: func() {
-				if !valid() || !p.enabled() {
-					return
-				}
-				size := float32(math.Round(source.Peek().Peek()))
-				last = base
-				last.theme.Mode = normalizeMode(last.theme.Mode)
-				if float64(size) == readingSize(base.theme) {
-					size = base.theme.Typography.ReadingSize
-				}
-				last.theme.Typography.ReadingSize = size
-				editing = true
-				p.updateTheme(func(t *theme.AppearanceOptions) { t.Typography.ReadingSize = size })
-				if !p.current() {
-					return
-				}
-				now := peek()
-				if now != last && now != base {
-					sync(now)
-					return
-				}
-				last = now
-				if float64(source.Peek().Peek()) == readingSize(base.theme) {
-					editing = false
-					base = now
-				}
-			},
-			OnCommit: func() {
-				if !valid() {
-					return
-				}
-				editing = false
-				base = peek()
-				source.Peek().Set(readingSize(base.theme))
-			},
-			OnCancel: func() {
-				if !editing || !valid() {
-					return
-				}
-				editing = false
-				if cb := p.opts.OnThemeChange; cb != nil && last != base {
-					restore := base.theme
-					restore.Mode = normalizeMode(restore.Mode)
-					cb(restore)
-				}
-			},
-		})
+		theme.WithReducedMotion(readers.Func[bool](p.reduced), func() {
+			ui.DynamicOn(source.Get, func(sig *ui.Signal[float64]) {
+				slider.ElasticSlider(sig, float64(theme.ReadingSizeMin), float64(theme.ReadingSizeMax), slider.ElasticSliderOptions{
+					Label: title, Step: 1, Slim: true,
+					OnChange: func() {
+						if !valid() || !p.enabled() {
+							return
+						}
+						size := float32(math.Round(source.Peek().Peek()))
+						last = base
+						last.theme.Mode = normalizeMode(last.theme.Mode)
+						if float64(size) == readingSize(base.theme) {
+							size = base.theme.Typography.ReadingSize
+						}
+						last.theme.Typography.ReadingSize = size
+						editing = true
+						p.updateTheme(func(t *theme.AppearanceOptions) { t.Typography.ReadingSize = size })
+						if !p.current() {
+							return
+						}
+						now := peek()
+						if now != last && now != base {
+							sync(now)
+							return
+						}
+						last = now
+						if float64(source.Peek().Peek()) == readingSize(base.theme) {
+							editing = false
+							base = now
+						}
+					},
+					OnCommit: func() {
+						if !valid() {
+							return
+						}
+						editing = false
+						base = peek()
+						source.Peek().Set(readingSize(base.theme))
+					},
+					OnCancel: func() {
+						if !editing || !valid() {
+							return
+						}
+						editing = false
+						if cb := p.opts.OnThemeChange; cb != nil && last != base {
+							restore := base.theme
+							restore.Mode = normalizeMode(restore.Mode)
+							cb(restore)
+						}
+					},
+				}).Disabled(p.disabled)
+			})
+		}).Style(s.Width(s.Fill), s.MinWidth(0))
 		scale := theme.Style(func(t *theme.Tokens) s.Attr {
 			return s.Of(s.FontSize(t.Typography.Micro), s.FontFeatures("tnum"), s.TextColor(t.Text.Muted))
 		})

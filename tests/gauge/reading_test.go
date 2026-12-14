@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/gauge"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestGaugeSettledPaintPreservesExactReading(t *testing.T) {
@@ -18,37 +19,42 @@ func TestGaugeSettledPaintPreservesExactReading(t *testing.T) {
 		for _, reduced := range []bool{false, true} {
 			t.Run(fmt.Sprintf("compact=%t/reduced=%t", compact, reduced), func(t *testing.T) {
 				for _, tc := range []struct {
-					name            string
-					actual, painted gauge.Options
-					fact            string
+					name                string
+					actualVal, paintVal float64
+					actual, painted     gauge.Options
+					fact                string
 				}{
 					{
-						name: "threshold-round-trip",
-						actual: gauge.Options{Value: 29, Thresholds: []gauge.GaugeThreshold{
+						name:      "threshold-round-trip",
+						actualVal: 29,
+						actual: gauge.Options{Thresholds: constThresholds([]gauge.GaugeThreshold{
 							{From: 0, Label: "Normal", Tone: gauge.GaugeSuccess},
 							{From: 29, Label: "High", Tone: gauge.GaugeWarning},
-						}},
-						painted: gauge.Options{Value: 29, Thresholds: []gauge.GaugeThreshold{
+						})},
+						paintVal: 29,
+						painted: gauge.Options{Thresholds: constThresholds([]gauge.GaugeThreshold{
 							{From: 0, Label: "Normal", Tone: gauge.GaugeSuccess},
 							{From: 28, Label: "High", Tone: gauge.GaugeWarning},
-						}},
+						})},
 						fact: "29% · High",
 					},
 					{
-						name:    "range-endpoint-cancellation",
-						actual:  gauge.Options{Min: -1e17, Max: 1, Value: 1, Unit: "u"},
-						painted: gauge.Options{Max: 1, Value: 1, Unit: "u"},
-						fact:    "1u",
+						name:      "range-endpoint-cancellation",
+						actualVal: 1,
+						actual:    gauge.Options{Min: constFloat(-1e17), Max: constFloat(1), Unit: prop.Str("u")},
+						paintVal:  1,
+						painted:   gauge.Options{Max: constFloat(1), Unit: prop.Str("u")},
+						fact:      "1u",
 					},
 				} {
 					t.Run(tc.name, func(t *testing.T) {
-						makeHarness := func(o gauge.Options) *testkit.Harness {
-							o.Compact, o.ReduceMotion = compact, reduced
+						makeHarness := func(v float64, o gauge.Options) *testkit.Harness {
+							o.Compact = compact
 							return testkit.New(t, func() {
-								gauge.Gauge(o).Style(s.AlignSelf(s.Start))
-							}, testkit.WithSize(480, 240))
+								gauge.Gauge(v, o).Style(s.AlignSelf(s.Start))
+							}, testkit.WithSize(480, 240), testkit.WithReduceMotion(reduced))
 						}
-						actual, painted := makeHarness(tc.actual), makeHarness(tc.painted)
+						actual, painted := makeHarness(tc.actualVal, tc.actual), makeHarness(tc.paintVal, tc.painted)
 						actual.Advance(time.Second)
 						painted.Advance(time.Second)
 						fact := actual.MustAccessByRole(ui.RoleMeter, "")
@@ -69,21 +75,22 @@ func TestGaugeSettledPaintPreservesExactReading(t *testing.T) {
 func TestGaugeFiniteBoundsAndEqualThresholdStarts(t *testing.T) {
 	for _, tc := range []struct {
 		name string
+		val  float64
 		o    gauge.Options
 		want string
 	}{
-		{"overflowing-range", gauge.Options{Min: -math.MaxFloat64, Max: math.MaxFloat64}, ""},
-		{"nonfinite-bound", gauge.Options{Max: math.Inf(1)}, ""},
-		{"equal-starts", gauge.Options{Min: -20, Max: 120, Value: 36, Unit: "°C", Thresholds: []gauge.GaugeThreshold{
+		{"overflowing-range", 0, gauge.Options{Min: constFloat(-math.MaxFloat64), Max: constFloat(math.MaxFloat64)}, ""},
+		{"nonfinite-bound", 0, gauge.Options{Max: constFloat(math.Inf(1))}, ""},
+		{"equal-starts", 36, gauge.Options{Min: constFloat(-20), Max: constFloat(120), Unit: prop.Str("°C"), Thresholds: constThresholds([]gauge.GaugeThreshold{
 			{From: 36, Label: "First"},
 			{From: math.Inf(-1), Label: "Invalid"},
 			{From: 0, Label: "Lower"},
 			{From: 36, Label: "Last"},
-		}}, "36°C · Last"},
+		})}, "36°C · Last"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			tc.o.Label, tc.o.ReduceMotion = "Reading", true
-			h := testkit.New(t, func() { gauge.Gauge(tc.o) }, testkit.WithSize(240, 240))
+			tc.o.Label = prop.Str("Reading")
+			h := testkit.New(t, func() { gauge.Gauge(tc.val, tc.o) }, testkit.WithSize(240, 240), testkit.WithReduceMotion(true))
 			fact, ok := h.AccessByRole(ui.RoleMeter, "Reading")
 			if tc.want == "" {
 				if ok {
@@ -105,12 +112,12 @@ func TestGaugeFiniteBoundsAndEqualThresholdStarts(t *testing.T) {
 func TestGaugeAnimatedPercentFollowsRingAcrossFiniteRanges(t *testing.T) {
 	makeHarness := func(lo, hi float64, compact bool) *testkit.Harness {
 		return testkit.New(t, func() {
-			gauge.Gauge(gauge.Options{
-				Value: hi, Min: lo, Max: hi, Decimals: 1, Compact: compact,
-				Thresholds: []gauge.GaugeThreshold{
+			gauge.Gauge(hi, gauge.Options{
+				Min: constFloat(lo), Max: constFloat(hi), Decimals: 1, Compact: compact,
+				Thresholds: constThresholds([]gauge.GaugeThreshold{
 					{From: lo, Label: "Available", Tone: gauge.GaugeSuccess},
 					{From: hi, Label: "Full", Tone: gauge.GaugeWarning},
-				},
+				}),
 			})
 		}, testkit.WithSize(240, 240))
 	}
@@ -155,12 +162,11 @@ func TestGaugeSettledThresholdDoesNotFlashOnRetarget(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			value := ui.NewSignal(tc.from)
 			h := testkit.New(t, func() {
-				gauge.Gauge(gauge.Options{
-					ValueFunc:  value.Get,
-					Min:        tc.lo,
-					Max:        tc.hi,
-					Unit:       tc.unit,
-					Thresholds: []gauge.GaugeThreshold{{From: tc.from, Label: "Reached", Tone: gauge.GaugeWarning}},
+				gauge.Gauge(value, gauge.Options{
+					Min:        constFloat(tc.lo),
+					Max:        constFloat(tc.hi),
+					Unit:       prop.Str(tc.unit),
+					Thresholds: constThresholds([]gauge.GaugeThreshold{{From: tc.from, Label: "Reached", Tone: gauge.GaugeWarning}}),
 				})
 			}, testkit.WithSize(240, 240))
 			h.Advance(time.Second)

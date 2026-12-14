@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -42,13 +43,11 @@ func (s *State) mountShell(locale string, host Host) {
 	tokens := theme.TokensOf()
 	reduced := motion.Reduced(false)
 	chrome := resolveChromeStyle(host.Chrome)
-	width := func() float32 { return size.Get().Width }
 	ui.DynamicOn(s.inSettings, func(settings bool) {
 		s.registerWorkbenchShortcuts(locale, size.Peek().Width)
 		opts := split.ShellLayoutOptions{
-			WidthFunc: width, TitleBarHeight: shellTitleBarHeight, RailWidth: shellRailWidth,
-			ReduceMotionFunc: reduced.Get,
-			DragCollapseFunc: func() bool {
+			TitleBarHeight: shellTitleBarHeight, RailWidth: shellRailWidth,
+			DragCollapse: func() bool {
 				s.observeWorkspace()
 				return s.dragCollapse
 			},
@@ -80,11 +79,10 @@ func (s *State) workspaceLayout(locale string, host Host, o *split.ShellLayoutOp
 	o.NavigationMin, o.NavigationMax = shellNavMinWidth, shellNavMaxWidth
 	o.NavigationMaxRatio, o.ToolMin = shellNavMaxRatio, shellToolMinWidth
 	o.ConversationMin = shellConversationMin
-	o.CardsClosedFunc = func() bool {
+	o.CardsClosed = func() bool {
 		s.observeWorkspace()
 		return s.cardsClosed
 	}
-	o.Pane = split.WorkbenchAll
 	slots.Navigation = func() {
 		s.renderNavSidebar(locale, split.ChromeSurface(*tokens.Peek()), reduced.Peek(), host)
 	}
@@ -111,11 +109,11 @@ func (s *State) settingsLayout(locale string, host Host, o *split.ShellLayoutOpt
 	o.NavigationMaxRatio = 0.28
 	o.ToolMin, o.ToolMax, o.ToolMaxRatio = settingsStageMinWidth, settingsStageMaxWidth, 0.48
 	o.ConversationMin = 440
-	o.NavigationClosedFunc = func() bool {
+	o.NavigationClosed = func() bool {
 		s.observeWorkspace()
 		return s.settings.navCollapsed
 	}
-	o.ToolClosedFunc = func() bool {
+	o.ToolClosed = func() bool {
 		s.observeWorkspace()
 		return !canMount() || s.settings.stageClosed
 	}
@@ -129,7 +127,7 @@ func (s *State) settingsLayout(locale string, host Host, o *split.ShellLayoutOpt
 			s.workspaceChanged()
 		}
 	}
-	o.CardsClosed, o.Pane = true, split.WorkbenchAll
+	o.CardsClosed = prop.True
 	slots.Navigation = func() {
 		s.renderSettingsNavSidebar(locale, split.ChromeSurface(*tokens.Peek()), reduced.Peek())
 	}
@@ -138,7 +136,7 @@ func (s *State) settingsLayout(locale string, host Host, o *split.ShellLayoutOpt
 		s.renderSettingsCenterCanvas(locale, w, s.settingsCanMountStagePane(w), split.ChromeSurface(*t), t.Surface.Canvas, reduced.Peek(), host)
 	}
 	slots.Tool = func() {
-		ui.Show(func() bool { return !o.ToolClosedFunc() }, func() {
+		ui.Show(func() bool { return !o.ToolClosed() }, func() {
 			t := tokens.Peek()
 			s.renderSettingsStagePane(locale, true, s.settingsActiveHasStageContent(), split.ChromeSurface(*t), t.Surface.Canvas, reduced.Peek())
 		})

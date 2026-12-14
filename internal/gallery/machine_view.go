@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/machineview"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -318,11 +319,11 @@ func (d *machineViewDemo) settings() {
 			})
 		})
 		ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
-			checkbox.Checkbox(d.BlockStyle, checkbox.Options{Label: machineViewCopy(locale, "OptBlockStyle")})
-			checkbox.Checkbox(d.Flat, checkbox.Options{Label: machineViewCopy(locale, "OptFlat")})
-			checkbox.Checkbox(d.HideHeader, checkbox.Options{Label: machineViewCopy(locale, "OptHideHeader")})
-			checkbox.Checkbox(d.HideLegend, checkbox.Options{Label: machineViewCopy(locale, "OptHideLegend")})
-			checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: machineViewCopy(locale, "OptReduceMotion")})
+			checkbox.Checkbox(d.BlockStyle, checkbox.Options{Label: prop.Str(machineViewCopy(locale, "OptBlockStyle"))})
+			checkbox.Checkbox(d.Flat, checkbox.Options{Label: prop.Str(machineViewCopy(locale, "OptFlat"))})
+			checkbox.Checkbox(d.HideHeader, checkbox.Options{Label: prop.Str(machineViewCopy(locale, "OptHideHeader"))})
+			checkbox.Checkbox(d.HideLegend, checkbox.Options{Label: prop.Str(machineViewCopy(locale, "OptHideLegend"))})
+			checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: prop.Str(machineViewCopy(locale, "OptReduceMotion"))})
 		})
 	})
 }

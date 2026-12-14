@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -1142,11 +1143,12 @@ func TestExecutionPanelThreeTierSpeedModes(t *testing.T) {
 					ctxSpeed = ctx.Speed
 					val := ctx.SelectedID
 
-					slider.ReasoningSlider(ui.NewSignal(val), ctx.Levels, slider.ReasoningSliderOptions{
-						Label:        "Effort",
-						Speed:        ctx.Speed,
-						ReduceMotion: true,
-						OnChange:     ctx.OnSelect,
+					theme.WithReducedMotion(ui.NewSignal(true), func() {
+						slider.ReasoningSlider(ui.NewSignal(val), ctx.Levels, slider.ReasoningSliderOptions{
+							Label:    prop.Str("Effort"),
+							Speed:    func() slider.ReasoningSpeed { return ctx.Speed },
+							OnChange: ctx.OnSelect,
+						})
 					})
 				},
 			}

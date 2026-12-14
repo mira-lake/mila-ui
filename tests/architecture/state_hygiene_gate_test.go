@@ -263,20 +263,22 @@ var boundedGlobalMaps = map[string]int{
 // Each entry names the declaration that owns the single insertion site.
 // Registries tied to live objects also need a matching removal site.
 var transientGlobalMaps = map[string]int{
-	"internal/uishared/overlay/hub.go:winTables":              1, // Both references are weak. The final slot removes the window.
-	"internal/uishared/codechrome/chrome.go:panelDispatchers": 1, // The active mount restores the editor hooks.
-	"internal/uishared/handlepool/pool.go:heldFocusByWin":     1, // Consuming a ticket or retiring the window drops it.
-	"internal/uishared/hold/hold.go:contextHubs":              1, // Window cleanup drops the weak key.
-	"internal/uishared/mount/mount.go:windows":                1, // The last binding prunes the window.
-	"ui/codeeditor/panel_bindings.go:mounted":                 1, // A new owner retires the old hooks before installing its own.
-	"ui/diffviewer/panel_bindings.go:mounted":                 1, // The active viewer releases its hooks on cleanup.
-	"ui/menu/hold.go:menuHoldHubs":                            1, // Window cleanup drops the weak key.
-	"ui/motion/policy.go:scopes":                              1, // Released by the last reader or provider.
-	"ui/settings/subnav_card.go:cardHosts":                    1, // The synchronous builder defers a matching pop.
-	"ui/status/bar_state.go:barWinTips":                       1, // Weak keys and values with generation-checked cleanup.
-	"ui/table/valuebar_entrance.go:activeTableClocks":         1, // Popped when the table builder returns.
-	"ui/table/valuebar_entrance.go:entranceHosts":             1, // Each mounted reader removes itself on cleanup.
-	"ui/theme/scope.go:scopes":                                1, // The final provider releases the scoped theme.
+	"internal/uishared/overlay/hub.go:winTables":                                1, // Both references are weak. The final slot removes the window.
+	"internal/uishared/codechrome/chrome.go:panelDispatchers":                   1, // The active mount restores the editor hooks.
+	"internal/uishared/codechrome/panel_dispatcher.go:mountedEditorDispatchers": 1, // Active mount retires prior dispatcher and Release deletes on cleanup.
+	"internal/uishared/handlepool/pool.go:heldFocusByWin":                       1, // Consuming a ticket or retiring the window drops it.
+	"internal/uishared/hold/hold.go:contextHubs":                                1, // Window cleanup drops the weak key.
+	"internal/uishared/mount/mount.go:windows":                                  1, // The last binding prunes the window.
+	"ui/codeeditor/panel_bindings.go:mounted":                                   1, // A new owner retires the old hooks before installing its own.
+	"ui/diffviewer/panel_bindings.go:mounted":                                   1, // The active viewer releases its hooks on cleanup.
+	"ui/menu/hold.go:menuHoldHubs":                                              1, // Window cleanup drops the weak key.
+	"ui/motion/policy.go:scopes":                                                1, // Released by the last reader or provider.
+	"ui/settings/subnav_card.go:cardHosts":                                      1, // The synchronous builder defers a matching pop.
+	"ui/slider/range.go:rangePointerRemountCtx":                                 1, // Weak context+signal keys pruned on growth and deleted when consumed on remount.
+	"ui/status/bar_state.go:barWinTips":                                         1, // Weak keys and values with generation-checked cleanup.
+	"ui/table/entrance_clock.go:activeTableClocks":                              1, // Popped and deleted when the table builder returns.
+	"ui/table/valuebar_entrance.go:entranceHosts":                               1, // Each mounted reader removes itself on cleanup.
+	"ui/theme/scope.go:scopes":                                                  1, // The final provider releases the scoped theme.
 }
 
 type globalMap struct {

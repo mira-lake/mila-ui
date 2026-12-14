@@ -57,8 +57,8 @@ func (s *State) actionButtonDetail(id string) documentDetail {
 		Settings: func() {
 			c := ui.Current()
 			ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-				checkbox.Checkbox(d.Disabled, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen01")})
-				checkbox.Checkbox(d.Reduced, checkbox.Options{Label: galleryText(c.Locale(), "buttonSpecimen02")})
+				checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "buttonSpecimen01") }})
+				checkbox.Checkbox(d.Reduced, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "buttonSpecimen02") }})
 			})
 		},
 	}

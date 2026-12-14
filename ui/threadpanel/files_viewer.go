@@ -354,10 +354,11 @@ func renderFilesHTMLViewer(
 func renderFilesLoadingState(reduced bool) {
 	tok := *theme.TokensOf().Peek()
 	ui.Column().Key("files-loading").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Align(s.Center), s.Justify(s.Center), s.Padding(theme.SpaceSection), s.Gap(theme.SpaceTight)).Children(func() {
-		spinner.Spinner(spinner.Options{
-			Size:         spinner.Medium,
-			ReduceMotion: reduced,
-		}).Key("spinner").AccessHidden(true)
+		withPanelReduced(reduced, func() {
+			spinner.Spinner(spinner.Options{
+				Size: spinner.Medium,
+			}).Key("spinner").AccessHidden(true)
+		})
 		ui.Text(panelText("threadPanelFilesLoading", nil)).
 			Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted)).Role(ui.RoleStatus)
 	})

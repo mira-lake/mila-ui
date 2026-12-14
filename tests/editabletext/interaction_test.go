@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/editabletext"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestCompositionDoesNotConfirmDraft(t *testing.T) {
@@ -76,10 +77,11 @@ func TestDraftRetiresWhenFieldBecomesUnavailable(t *testing.T) {
 				})
 				parent.Children(func() {
 					ui.Show(func() bool { return !removedSig.Get() }, func() {
-						editabletext.Text(&original, source, editabletext.Options{
-							Label:     "Name",
-							StateFunc: stateSig.Get,
-							OnConfirm: func(editabletext.Change) error { confirms++; return nil },
+						ui.DynamicOn(stateSig.Get, func(cur *editabletext.State) {
+							editabletext.Text(cur, source, editabletext.Options{
+								Label:     prop.Str("Name"),
+								OnConfirm: func(editabletext.Change) error { confirms++; return nil },
+							})
 						})
 					})
 				})
@@ -127,10 +129,11 @@ func TestPendingConfirmPressCannotCrossStateSwap(t *testing.T) {
 	source := editabletext.Source{ID: "project/title", Value: "Project"}
 	confirms := 0
 	h := testkit.New(t, func() {
-		editabletext.Text(&first, source, editabletext.Options{
-			Label:     "Title",
-			StateFunc: stateSig.Get,
-			OnConfirm: func(editabletext.Change) error { confirms++; return nil },
+		ui.DynamicOn(stateSig.Get, func(cur *editabletext.State) {
+			editabletext.Text(cur, source, editabletext.Options{
+				Label:     prop.Str("Title"),
+				OnConfirm: func(editabletext.Change) error { confirms++; return nil },
+			})
 		})
 	}, testkit.WithSize(360, 200))
 	h.SetLocale("en")
@@ -160,10 +163,12 @@ func TestEditableTextInvalidFontSizeUsesDefaultGeometry(t *testing.T) {
 	var state editabletext.State
 	sizeSig := ui.NewSignal(float32(0))
 	h := testkit.New(t, func() {
-		editabletext.Text(&state, editabletext.Source{ID: "name", Value: "Project"}, editabletext.Options{
-			Label:        "Name",
-			FontSizeFunc: sizeSig.Get,
-			OnConfirm:    func(editabletext.Change) error { return nil },
+		ui.DynamicOn(sizeSig.Get, func(sz float32) {
+			editabletext.Text(&state, editabletext.Source{ID: "name", Value: "Project"}, editabletext.Options{
+				Label:     prop.Str("Name"),
+				FontSize:  sz,
+				OnConfirm: func(editabletext.Change) error { return nil },
+			})
 		})
 	}, testkit.WithSize(360, 220))
 	before := h.MustFind("Name")
@@ -186,7 +191,7 @@ func TestDraftReplacementCannotOpenInsideHiddenRoute(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Hidden(hiddenSig).Children(func() {
 					editabletext.Text(&state, source, editabletext.Options{
-						Label:     "Name",
+						Label:     prop.Str("Name"),
 						OnConfirm: func(editabletext.Change) error { return nil },
 					})
 				})

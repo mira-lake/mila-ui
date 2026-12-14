@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -905,8 +906,8 @@ func TestToolCallStabilityIdentityAccessibilityAndArcContinuity(t *testing.T) {
 				})
 				spinner.Spinner(spinner.Options{
 					Size:  spinner.Small,
-					Color: tok.Peek().Status.Info.Mark,
-					Label: "ArcRef",
+					Color: func() s.Color { return tok.Get().Status.Info.Mark },
+					Label: prop.Str("ArcRef"),
 				})
 			})
 		}, testkit.WithSize(420, 120), testkit.WithMode(theme.AppearanceDark))

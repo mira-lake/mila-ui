@@ -6,11 +6,12 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -33,7 +34,7 @@ type popup struct {
 	list     *ui.ListElement[string, string]
 	cursor   *ui.Signal[int]
 	revision uint64
-	rtl      *ui.Memo[bool]
+	rtl      ui.Reader[bool]
 }
 
 func (f *field) mountPanel(panel ui.Element, bounds ui.Reader[ui.Rect]) {
@@ -46,8 +47,10 @@ func (f *field) mountPanel(panel ui.Element, bounds ui.Reader[ui.Rect]) {
 		st.active = canonicalName(f.value.Peek())
 	}
 	catalog := ui.NewMemo(func() *Catalog {
-		if cat := readers.Resolve(o.Catalog, o.CatalogFunc); cat != nil {
-			return cat
+		if o.Catalog != nil {
+			if cat := o.Catalog(); cat != nil {
+				return cat
+			}
 		}
 		return DefaultCatalog()
 	})
@@ -68,40 +71,40 @@ func (f *field) mountPanel(panel ui.Element, bounds ui.Reader[ui.Rect]) {
 		_, ok := catalog.Get().index[v]
 		return v != "" && !ok
 	})
-	notice := label(o.UnavailableText, o.UnavailableTextFunc, "iconPickerUnavailable")
-	metrics := readers.Memo(func() panelMetrics {
+	notice := labelProp(o.UnavailableText, "iconPickerUnavailable")
+	metrics := ui.NewMemoFunc(func() *panelMetrics {
 		tok := f.tokens.Get()
 		var h float32
 		if missing.Get() {
 			h = c.ShapeText(notice(), s.FontSize(tok.Typography.Micro), max(1, innerWidth())).Height
 		}
 		_ = bounds.Get()
-		return measurePanel(win.Get().Height, f.trigger.Bounds(), gridRowHeightFor(tok), h, empty.Get())
-	})
-	p.rtl = ui.NewMemo(func() bool {
-		dir := c.Direction()
-		f.trigger.Children(func() { dir = readers.UntrackValue(c.Direction) })
-		return dir == ui.RightToLeft
-	})
-	ui.Watch(p.rtl.Get, func(right, _ bool) {
-		if right {
-			panel.Direction(ui.RightToLeft)
-		} else {
-			panel.Direction(ui.LeftToRight)
-		}
-	})
-	panel.Label(f.title).Style(s.Overflow(s.Visible), s.Dynamic(func() s.Attr {
-		return s.Of(s.Width(width.Get()), s.Height(metrics.Get().height))
-	}))
+		m := measurePanel(win.Get().Height, f.trigger.Bounds(), gridRowHeightFor(tok), h, empty.Get())
+		return &m
+	}, func(a, b *panelMetrics) bool { return *a == *b })
+
+	dir := mount.WatchDirection(c, f.trigger)
+	mount.MirrorDirection(panel, dir)
+	p.rtl = mount.WatchRTL(c, f.trigger)
+
+	panel.Label(f.title).Style(
+		s.Overflow(s.Visible),
+		s.Width(width.Get),
+		s.Height(func() float32 { return metrics.Get().height }),
+	)
 	// A native anchored layer is capped at the room on its side. When
 	// neither side fits, let the panel extend back over the trigger.
-	body := ui.Column().Style(s.Position(s.Absolute), s.InsetStart(0), s.Dynamic(func() s.Attr { return s.Top(metrics.Get().top) }))
-	body.MaterialFunc(func() ui.Material { return f.tokens.Get().FloatingMaterial() }).
-		Style(s.Dynamic(func() s.Attr {
-			return s.Of(f.tokens.Get().FloatingStyle(), s.Direction(s.Vertical), s.Padding(panelPadding),
-				s.Gap(panelGap), s.Width(width.Get()), s.Height(metrics.Get().height))
-		}))
-	panel.ObserveInput(func(ev ui.InputEvent) {
+	body := paintutil.FloatingSurface(ui.Column(), f.tokens).Style(
+		s.Position(s.Absolute),
+		s.InsetStart(0),
+		s.Top(func() float32 { return metrics.Get().top }),
+		s.Direction(s.Vertical),
+		s.Padding(panelPadding),
+		s.Gap(panelGap),
+		s.Width(width.Get),
+		s.Height(func() float32 { return metrics.Get().height }),
+	)
+	panel.ObserveInput(func(_ ui.InputEvent) {
 		// The popup is a separate tree. Retire before its editor or buttons
 		// see an event dispatched after the anchor became unavailable.
 		if !p.act() {
@@ -113,7 +116,7 @@ func (f *field) mountPanel(panel ui.Element, bounds ui.Reader[ui.Rect]) {
 			st.dismiss()
 		}
 	})
-	panel.OnShortcut(0, ui.KeyEscape, p.cancel)
+	panel.OnShortcut(0, ui.KeyEscape, func() { p.cancel() })
 	body.Children(func() {
 		p.mountSearch()
 		ui.Show(missing, func() {
@@ -125,7 +128,7 @@ func (f *field) mountPanel(panel ui.Element, bounds ui.Reader[ui.Rect]) {
 		p.groupedGrid(empty)
 		ui.Show(empty, func() {
 			ui.Box().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0), s.Overflow(s.Clip), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-				ui.Text(label(o.EmptyText, o.EmptyTextFunc, "iconPickerEmpty")).Role(ui.RoleStatus).
+				ui.Text(labelProp(o.EmptyText, "iconPickerEmpty")).Role(ui.RoleStatus).
 					Style(paintutil.Caption(f.tokens))
 			})
 		})
@@ -171,7 +174,7 @@ func (p *popup) captionStyle() s.Attr {
 
 func (p *popup) mountSearch() {
 	o, query := p.opts, p.state.Query
-	title := label(o.SearchLabel, o.SearchLabelFunc, "iconPickerSearch")
+	title := labelProp(o.SearchLabel, "iconPickerSearch")
 	ui.Row().Style(s.Width(s.Fill), s.Height(theme.ControlHeightSmall), s.NoShrink(true),
 		s.Gap(theme.SpaceMicro), s.Align(s.Center)).FocusGroup(ui.Horizontal).Children(func() {
 		ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
@@ -211,7 +214,7 @@ func (p *popup) mountSearch() {
 			})
 		})
 		ui.Show(func() bool { return query.Get() != "" }, func() {
-			clear := label(o.ClearSearchLabel, o.ClearSearchLabelFunc, "iconPickerClearSearch")
+			clear := labelProp(o.ClearSearchLabel, "iconPickerClearSearch")
 			b := button.IconButton(clear, icons.X(), button.Style{Size: button.Small, Variant: button.Quiet}).KeepFocus()
 			p.bindClick(b, &p.revision, func() {
 				if p.act() {
@@ -232,17 +235,19 @@ func (p *popup) mountFooter() {
 			if i := p.cursor.Get(); p.list.Focused() && i >= 0 && i < len(g.names) {
 				return g.names[i]
 			}
-			if unit := readers.Resolve(o.CountText, o.CountTextFunc); unit != "" {
+			if unit := prop.ReadText(o.CountText); unit != "" {
 				return fmt.Sprintf("%d %s", len(g.names), unit)
 			}
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "iconPickerCount", map[string]any{"count": len(g.names)})
 		})
 		ui.Text(reading).Role(ui.RoleStatus).Tooltip(reading).Style(p.captionStyle(), s.SingleLine(true), s.MinWidth(0), s.Grow(1))
-		ui.Show(func() bool { return readers.Resolve(o.Clearable, o.ClearableFunc) && p.value.Get() != "" }, func() {
-			clear := label(o.ClearLabel, o.ClearLabelFunc, "iconPickerClear")
-			b := button.Button(clear, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}})
-			p.bindClick(b, &p.revision, func() { p.confirm("") })
-		})
+		if o.Clearable {
+			ui.Show(func() bool { return p.value.Get() != "" }, func() {
+				clear := labelProp(o.ClearLabel, "iconPickerClear")
+				b := button.Button(clear, button.Options{Style: button.Style{Size: button.Small, Variant: button.Quiet}})
+				p.bindClick(b, &p.revision, func() { p.confirm("") })
+			})
+		}
 	})
 }
 
@@ -271,7 +276,7 @@ func (p *popup) confirm(name string) {
 		return
 	}
 	if name == "" {
-		if p.value.Peek() == "" || !ui.Untrack(func() bool { return readers.Resolve(p.opts.Clearable, p.opts.ClearableFunc) }) {
+		if p.value.Peek() == "" || !p.opts.Clearable {
 			return
 		}
 	} else if p.data.Peek().index(name) < 0 {

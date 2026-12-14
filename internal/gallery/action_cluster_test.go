@@ -50,8 +50,7 @@ func TestActionClusterUsageSourceParityAndCaching(t *testing.T) {
 		`actioncluster.LayoutLineUp`,
 		`Status: botStatus(`,
 		`Pulse: model.BotBuildOn.Get()`,
-		`HoverOpen:    false`,
-		`ReduceMotion: false`,
+		`HoverOpen: false`,
 		`toggleGuardBot`,
 	} {
 		if !strings.Contains(railDefault, want) {
@@ -65,7 +64,7 @@ func TestActionClusterUsageSourceParityAndCaching(t *testing.T) {
 	rail.HoverOpen.Set(true)
 	rail.ReduceMotion.Set(true)
 	railToggled := rail.source(2)
-	if railToggled == railDefault || !strings.Contains(railToggled, "HoverOpen:    true") || !strings.Contains(railToggled, "ReduceMotion: true") {
+	if railToggled == railDefault || !strings.Contains(railToggled, "HoverOpen: true") || !strings.Contains(railToggled, "theme.WithReducedMotion") {
 		t.Fatalf("ActionCluster-03 snippet did not reflect HoverOpen/ReduceMotion toggles:\n%s", railToggled)
 	}
 }

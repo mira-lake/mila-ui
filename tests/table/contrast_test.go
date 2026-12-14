@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -45,11 +46,11 @@ func TestValueBarAccentUsesPrimaryTone(t *testing.T) {
 						}
 						h := testkit.New(t, func() {
 							ui.Box().Style(s.Size(s.Fill), s.Background(tok.Surface.Base)).Children(func() {
-								table.ValueBarCell(table.ValueBarOptions{
-									Value: 1, Scale: 1, Text: "1", Tone: role, ReduceMotion: true,
+								table.ValueBarCell(1, table.ValueBarOptions{
+									Scale: func() float64 { return 1 }, Text: prop.Str("1"), Tone: role,
 								}).Style(s.Width(120), s.Height(30))
 							})
-						}, testkit.WithSize(120, 30), testkit.WithAppearanceOptions(o))
+						}, testkit.WithSize(120, 30), testkit.WithAppearanceOptions(o), testkit.WithReduceMotion(true))
 						wantComp := theme.Composite(want, tok.Surface.Base)
 						got := h.Image().RGBAAt(50, 15)
 						if pixelRGBDiff(got, color.RGBA{R: wantComp.R, G: wantComp.G, B: wantComp.B, A: 255}) > 3 {

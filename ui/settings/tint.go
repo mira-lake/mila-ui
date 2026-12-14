@@ -234,52 +234,60 @@ func renderTintRow(readSurface func() SectionSurface, nested bool, edit *SliderE
 		DisabledFunc:     effectiveDisMemo.Get,
 		ReduceMotionFunc: readReduce,
 	}, readResetOwner, func() {
-		slider.ElasticSlider(activeEdit.draftSig.Peek(), 0, 100, slider.ElasticSliderOptions{
-			ValueFunc:        activeEdit.draftSig.Get,
-			LabelFunc:        titleMemo.Get,
-			StepFunc:         step,
-			Slim:             true,
-			DisabledFunc:     effectiveDisMemo.Get,
-			ReduceMotionFunc: readReduce,
-			OnChange: func() {
-				activeEdit.activeDragDraft = activeEdit.draftSig.Peek()
-				if o.OnChange != nil {
-					o.OnChange()
-				}
-			},
-			OnCommit: func() {
-				sig := activeTintSig.Peek()
-				d := activeEdit.draftSig.Peek()
-				activeEdit.activeDragDraft = nil
-				if sig == nil || d == nil || activeEdit.tintSrc != sig || sig.Peek() != activeEdit.tintBase {
-					return
-				}
-				dv := d.Peek()
-				next := theme.TintPercent(float32(dv))
-				activeEdit.tintBase = next
-				activeEdit.base = dv
-				sig.Set(next)
-				activeEdit.bump()
-				if o.OnCommit != nil {
-					o.OnCommit()
-				}
-			},
-			OnCancel: func() {
-				dragDraft := activeEdit.activeDragDraft
-				activeEdit.activeDragDraft = nil
-				sig := activeTintSig.Peek()
-				curDraft := activeEdit.draftSig.Peek()
-				if sig == nil || curDraft == nil || activeEdit.tintSrc != sig || sig.Peek() != activeEdit.tintBase {
-					return
-				}
-				if dragDraft != nil && dragDraft != curDraft {
-					return
-				}
-				if o.OnCancel != nil {
-					o.OnCancel()
-				}
-			},
-		})
+		type tintSliderKey struct {
+			draft *ui.Signal[float64]
+			step  float64
+		}
+		theme.WithReducedMotion(readers.Func[bool](readReduce), func() {
+			mount.KeyedAny(func() any {
+				return tintSliderKey{draft: activeEdit.draftSig.Get(), step: step()}
+			}, func(v any) {
+				k := v.(tintSliderKey)
+				slider.ElasticSlider(k.draft, 0, 100, slider.ElasticSliderOptions{
+					Label: titleMemo.Get,
+					Step:  k.step,
+					Slim:  true,
+					OnChange: func() {
+						activeEdit.activeDragDraft = activeEdit.draftSig.Peek()
+						if o.OnChange != nil {
+							o.OnChange()
+						}
+					},
+					OnCommit: func() {
+						sig := activeTintSig.Peek()
+						d := activeEdit.draftSig.Peek()
+						activeEdit.activeDragDraft = nil
+						if sig == nil || d == nil || activeEdit.tintSrc != sig || sig.Peek() != activeEdit.tintBase {
+							return
+						}
+						dv := d.Peek()
+						next := theme.TintPercent(float32(dv))
+						activeEdit.tintBase = next
+						activeEdit.base = dv
+						sig.Set(next)
+						activeEdit.bump()
+						if o.OnCommit != nil {
+							o.OnCommit()
+						}
+					},
+					OnCancel: func() {
+						dragDraft := activeEdit.activeDragDraft
+						activeEdit.activeDragDraft = nil
+						sig := activeTintSig.Peek()
+						curDraft := activeEdit.draftSig.Peek()
+						if sig == nil || curDraft == nil || activeEdit.tintSrc != sig || sig.Peek() != activeEdit.tintBase {
+							return
+						}
+						if dragDraft != nil && dragDraft != curDraft {
+							return
+						}
+						if o.OnCancel != nil {
+							o.OnCancel()
+						}
+					},
+				}).Disabled(effectiveDisMemo.Get)
+			})
+		}).Style(s.Width(s.Fill), s.MinWidth(0))
 
 		ui.Row().Style(
 			s.Width(s.Fill),

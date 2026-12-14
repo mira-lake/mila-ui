@@ -812,31 +812,32 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 		env.o.OnScopeChange(curItem.ID, nextScope)
 	}
 
-	recOpts := shortcut.RecorderOptions{
-		BindingIDFunc: func() string {
-			e := entryMemo.Get()
-			if e.invalid {
-				return ""
-			}
-			return e.item.ID
-		},
-		ScopeFunc:          func() string { return entryMemo.Get().item.Scope },
-		LabelFunc:          func() string { return entryMemo.Get().item.Title },
-		PlatformFunc:       env.readPlatform,
-		Compact:            true,
-		AutoHideActions:    true,
-		HideConflictBanner: true,
-		HideActionButtons:  true,
-		DisabledFunc: func() bool {
-			return chordReadOnlyMemo.Get() || env.probe.IsDisabledSync()
-		},
-		Clearable:        true,
-		HasResetFunc:     func() bool { return !entryMemo.Get().item.Custom },
-		ResetValueFunc:   func() shortcut.Chord { return entryMemo.Get().item.Default },
-		ReduceMotionFunc: env.reduced.Get,
-		BindingIndexFunc: func() *shortcut.BindingIndex { return env.meta.Get().bindingIndex },
-		ScopesOverlap:    env.o.ScopesOverlap,
-		OnChange:         handleChordChange,
+	recDisabled := func() bool {
+		return chordReadOnlyMemo.Get() || env.probe.IsDisabledSync()
+	}
+	recOptsFor := func(platform shortcut.Platform) shortcut.RecorderOptions {
+		return shortcut.RecorderOptions{
+			BindingID: func() string {
+				e := entryMemo.Get()
+				if e.invalid {
+					return ""
+				}
+				return e.item.ID
+			},
+			Scope:              func() string { return entryMemo.Get().item.Scope },
+			Label:              func() string { return entryMemo.Get().item.Title },
+			Platform:           platform,
+			Compact:            true,
+			AutoHideActions:    true,
+			HideConflictBanner: true,
+			HideActionButtons:  true,
+			Clearable:          true,
+			HasReset:           func() bool { return !entryMemo.Get().item.Custom },
+			ResetValue:         func() shortcut.Chord { return entryMemo.Get().item.Default },
+			BindingIndex:       func() *shortcut.BindingIndex { return env.meta.Get().bindingIndex },
+			ScopesOverlap:      env.o.ScopesOverlap,
+			OnChange:           handleChordChange,
+		}
 	}
 
 	whenChoices := func() []picker.SelectOption { return env.meta.Get().whenChoices }
@@ -1077,7 +1078,11 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 					label := func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutClear", nil) }
 					renderAction(label, icons.X(), 26, shortcut.ChangeCleared)
 				})
-				shortcut.Recorder(rec.chordSig, &rec.state, recOpts)
+				theme.WithReducedMotion(env.reduced, func() {
+					mount.Keyed(func() uint8 { return uint8(env.readPlatform()) }, func(raw uint8) {
+						shortcut.Recorder(rec.chordSig, &rec.state, recOptsFor(shortcut.Platform(raw))).Disabled(recDisabled)
+					})
+				}).Style(s.NoShrink(true))
 			})
 		})
 		ui.Show(env.isNarrow, func() {
@@ -1102,7 +1107,11 @@ func renderRow(env *panelEnv, st *State, filteredMemo *ui.Memo[*filteredSnapshot
 			})
 		})
 		ui.Show(hasConflict, func() {
-			shortcut.ConflictBanner(rec.chordSig, &rec.state, recOpts)
+			theme.WithReducedMotion(env.reduced, func() {
+				mount.Keyed(func() uint8 { return uint8(env.readPlatform()) }, func(raw uint8) {
+					shortcut.ConflictBanner(rec.chordSig, &rec.state, recOptsFor(shortcut.Platform(raw))).Disabled(recDisabled)
+				})
+			})
 		})
 	})
 }

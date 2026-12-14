@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/timer"
 )
@@ -114,7 +115,7 @@ func (d *toolCallDemo) navigation() {
 	options = append(options, segmented.SegmentOption{ID: "index", Label: galleryText(c.Locale(), "callCardIndex")})
 	segmented.Segmented(ui.NewSignal(d.page), options, segmented.Options{
 		OnChange: func(id string) { d.page = id; d.updateRoute() },
-		Size:     button.Small, Label: galleryText(c.Locale(), "callOverviewSection"),
+		Size:     button.Small, Label: func() string { return galleryText(c.Locale(), "callOverviewSection") },
 	})
 }
 
@@ -221,7 +222,7 @@ func (d *toolCallDemo) renderCases(active bool) {
 			{ID: "session", Label: text("callSessionHistory")},
 			{ID: "directory", Label: text("callSessionDirectory")},
 			{ID: "practice", Label: text("callInventoryExercises")},
-		}, segmented.Options{Size: button.Small, Label: text("callSessionCases"), OnChange: func(id string) { d.selectedCase = id }})
+		}, segmented.Options{Size: button.Small, Label: prop.Str(text("callSessionCases")), OnChange: func(id string) { d.selectedCase = id }})
 		ui.DynamicOn(selected.Get, func(id string) {
 			switch id {
 			case "directory":
@@ -373,7 +374,7 @@ func (d *toolCallDemo) renderExercise(active bool) {
 				if record.kind == callWrite {
 					language = ""
 				}
-				record.reader.sourceBlock("cmd", o.SummaryFunc, true, codeblock.Options{Language: language, Title: text("callInputBlock")})
+				record.reader.sourceBlock("cmd", o.SummaryFunc, true, codeblock.Options{Language: prop.Str(language), Title: prop.Str(text("callInputBlock"))})
 				ui.Show(func() bool { return view.Get().result == "callStarting" }, func() {
 					toolCallNotice(text("callFeedbackBlock"), text("callAwaitingOutput"))
 				}, func() {
@@ -389,7 +390,7 @@ func (d *toolCallDemo) renderExercise(active bool) {
 						default:
 							return "+ " + text("callCheckOutput")
 						}
-					}, false, codeblock.Options{Title: text("callFeedbackBlock")})
+					}, false, codeblock.Options{Title: prop.Str(text("callFeedbackBlock"))})
 				})
 				if record.kind != callWrite {
 					ui.Show(func() bool { return !o.BusyFunc() }, func() {

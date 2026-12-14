@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -69,8 +70,8 @@ func TestExecutionEffectsHandoffWorkbenchUsesDefaultArcAndSettles(t *testing.T) 
 				ui.Box().Key("arc-ref-bg").Style(s.Background(tok.Surface.Base), s.Padding(4)).Children(func() {
 					spinner.Spinner(spinner.Options{
 						Size:  spinner.Small,
-						Color: tok.Status.Info.Mark,
-						Label: "ArcRef",
+						Color: func() s.Color { return tok.Status.Info.Mark },
+						Label: prop.Str("ArcRef"),
 					})
 				})
 			})

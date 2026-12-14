@@ -25,15 +25,11 @@ type coverFrame struct {
 	idlePace       motion.FramePace
 }
 
-func finite32(v float32) bool {
-	return !math.IsNaN(float64(v)) && !math.IsInf(float64(v), 0)
-}
-
 func finitePoint(pt ui.Point) ui.Point {
-	if !finite32(pt.X) {
+	if !uimath.IsFinite(pt.X) {
 		pt.X = 0
 	}
-	if !finite32(pt.Y) {
+	if !uimath.IsFinite(pt.Y) {
 		pt.Y = 0
 	}
 	return pt
@@ -76,7 +72,7 @@ func coverBand(r ui.Rect, index, lines int, rtl bool) ui.Rect {
 }
 
 func coverLines(r ui.Rect) int {
-	if !finite32(r.H) || r.H <= 0 {
+	if !uimath.IsFinite(r.H) || r.H <= 0 {
 		return 1
 	}
 	return max(1, int((r.H-8)/coverBandStep+.5))
@@ -124,7 +120,7 @@ func smoothEdgeFade(pos, size, margin float32) float32 {
 
 func (f coverFrame) paint(p *ui.Painter, r ui.Rect, amount float32, animating bool) {
 	amount = uimath.Clamp01Finite(amount)
-	if amount >= 1 || !finite32(r.W) || !finite32(r.H) || r.W <= 16 || r.H <= 0 {
+	if amount >= 1 || !uimath.IsFinite(r.W) || !uimath.IsFinite(r.H) || r.W <= 16 || r.H <= 0 {
 		return
 	}
 	if f.animate && !animating && amount <= 0 {
@@ -229,7 +225,7 @@ const (
 )
 
 func visibleBandRange(r, visible ui.Rect, lines int, margin float32) (first, last int) {
-	if lines <= 0 || !finite32(visible.Y) || !finite32(visible.H) || visible.H <= 0 {
+	if lines <= 0 || !uimath.IsFinite(visible.Y) || !uimath.IsFinite(visible.H) || visible.H <= 0 {
 		return 0, 0
 	}
 	bandTop := r.Y + coverBandTop
@@ -254,7 +250,7 @@ type veilBandDraw struct {
 }
 
 func (f coverFrame) emitVeil(r, visible ui.Rect, lines int, origin ui.Point, far, amount, t float32, emit func(veilBandDraw)) {
-	if !paintutil.VisibleOverlap(r, visible) || !finite32(r.W) || !finite32(r.H) || r.W <= 16 || r.H <= 0 {
+	if !paintutil.VisibleOverlap(r, visible) || !uimath.IsFinite(r.W) || !uimath.IsFinite(r.H) || r.W <= 16 || r.H <= 0 {
 		return
 	}
 	first, last := visibleBandRange(r, visible, lines, veilBandMargin)
@@ -323,7 +319,7 @@ func (f coverFrame) emitPixel(
 	emitHover func(band ui.Rect, color s.Color),
 	emitCell func(cell ui.Rect, color s.Color),
 ) {
-	if !paintutil.VisibleOverlap(r, visible) || !finite32(r.W) || !finite32(r.H) || r.W <= 16 || r.H <= 0 {
+	if !paintutil.VisibleOverlap(r, visible) || !uimath.IsFinite(r.W) || !uimath.IsFinite(r.H) || r.W <= 16 || r.H <= 0 {
 		return
 	}
 	ptr := finitePoint(f.pointer)
@@ -426,7 +422,7 @@ type frostBlobDraw struct {
 }
 
 func (f coverFrame) emitFrost(r, visible ui.Rect, lines int, origin ui.Point, far, amount, t float32, emit func(frostBandDraw)) {
-	if !paintutil.VisibleOverlap(r, visible) || !finite32(r.W) || !finite32(r.H) || r.W <= 16 || r.H <= 0 {
+	if !paintutil.VisibleOverlap(r, visible) || !uimath.IsFinite(r.W) || !uimath.IsFinite(r.H) || r.W <= 16 || r.H <= 0 {
 		return
 	}
 	first, last := visibleBandRange(r, visible, lines, frostBlurMargin)
@@ -466,7 +462,7 @@ func (f coverFrame) emitFrost(r, visible ui.Rect, lines int, origin ui.Point, fa
 // blur, producing a continuous frosted-glass texture without discrete pills.
 func (f coverFrame) paintFrost(p *ui.Painter, r ui.Rect, amount float32, animating bool) {
 	amount = uimath.Clamp01Finite(amount)
-	if amount >= 1 || !finite32(r.W) || !finite32(r.H) || r.W <= 16 || r.H <= 0 {
+	if amount >= 1 || !uimath.IsFinite(r.W) || !uimath.IsFinite(r.H) || r.W <= 16 || r.H <= 0 {
 		return
 	}
 	if f.animate && !animating && amount <= 0 {

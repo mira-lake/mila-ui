@@ -222,7 +222,7 @@ func renderToolCallRollText(
 	build func(text string, ink s.Color, ghost bool) ui.Element,
 ) ui.Element {
 	wrap := ctrl.Render(motion.TextSwapOptions{
-		ColorFunc:    colorFunc,
+		Color:        colorFunc,
 		AccessHidden: true,
 		Build:        build,
 	})

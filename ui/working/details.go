@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -236,7 +237,7 @@ func groupedDetails(opts ui.Reader[MetricsOptions], locale string, basisOpen *ui
 				for i, m := range metrics {
 					toned := m.effectiveTone() != MetricToneDefault
 					sub := metricDetailSubtext(m)
-					list[i] = descriptions.DescriptionItem{ID: m.ID, Label: m.Label, Value: m.value(false), Detail: sub}
+					list[i] = descriptions.DescriptionItem{ID: m.ID, Label: prop.Str(m.Label), Value: prop.Str(m.value(false)), Detail: prop.Str(sub)}
 					if toned {
 						id := m.ID
 						list[i].Content = func() {
@@ -256,7 +257,7 @@ func groupedDetails(opts ui.Reader[MetricsOptions], locale string, basisOpen *ui
 				}
 				return list
 			}, nil)
-			list := descriptions.Descriptions(descriptions.Options{Label: name, ItemsReader: items, Compact: true, ValueEnd: true, LabelWidth: 104})
+			list := descriptions.Descriptions(items.Get, descriptions.Options{Label: prop.Str(name), Compact: true, ValueEnd: true, LabelWidth: 104})
 			if name == "" {
 				list.Label(title)
 			}

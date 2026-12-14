@@ -349,7 +349,7 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 			switch kind {
 			case branchRunningSpinner:
 				spinner.Spinner(spinner.Options{
-					ColorFunc: func() s.Color {
+					Color: func() s.Color {
 						tok := tokens.Get()
 						col := paintutil.Color(tok.Native, readColor())
 						return theme.WithAlpha8(col, 255)

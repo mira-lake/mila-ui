@@ -132,7 +132,7 @@ func (s *State) breadcrumbSections(index int) documentDetail {
 			},
 			Settings: func() {
 				c := ui.Current()
-				checkbox.Checkbox(d.disabled(), checkbox.Options{Label: breadcrumbCopy(c.Locale(), "Disabled")})
+				checkbox.Checkbox(d.disabled(), checkbox.Options{Label: func() string { return breadcrumbCopy(c.Locale(), "Disabled") }})
 			},
 		}},
 		BuildCode: func() string { return breadcrumbCode(index, d, s.locale, s.sourceRef()) },

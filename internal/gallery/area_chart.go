@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	uichart "github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 var areaChartIDs = []string{"area-basic", "area-gradient", "area-overlay", "area-stacked", "area-normalized"}
@@ -190,10 +191,10 @@ func (s *State) areaChartSections(index int) documentDetail {
 			Settings: func() {
 				lang := ui.Current().Locale()
 				d.controls(func() {
-					checkbox.Checkbox(d.Points, checkbox.Options{Label: lineCopy(lang, "Points")})
-					checkbox.Checkbox(d.Missing, checkbox.Options{Label: lineCopy(lang, "Missing")})
-					checkbox.Checkbox(d.Zero, checkbox.Options{Label: areaCopy(lang, "Zero")})
-					checkbox.Checkbox(d.Negative, checkbox.Options{Label: areaCopy(lang, "Negative")})
+					checkbox.Checkbox(d.Points, checkbox.Options{Label: prop.Str(lineCopy(lang, "Points"))})
+					checkbox.Checkbox(d.Missing, checkbox.Options{Label: prop.Str(lineCopy(lang, "Missing"))})
+					checkbox.Checkbox(d.Zero, checkbox.Options{Label: prop.Str(areaCopy(lang, "Zero"))})
+					checkbox.Checkbox(d.Negative, checkbox.Options{Label: prop.Str(areaCopy(lang, "Negative"))})
 				}, nil)
 			},
 		}},

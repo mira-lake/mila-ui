@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/spinner"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestOrbitPaintAvailability(t *testing.T) {
@@ -23,12 +24,19 @@ func TestOrbitPaintAvailability(t *testing.T) {
 				motion.Adopt(motion.Policy{MaxFPS: 5})
 				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 					scroll := ui.ScrollView().Style(s.Width(clipW), s.Height(clipH)).Scrollbars(false).Children(func() {
-						el := spinner.Spinner(spinner.Options{ReduceMotion: kind == "reduced"}).Style(
-							s.Position(s.Absolute),
-							s.Left(left),
-							s.Top(top),
-						)
-						el.Disabled(func() bool { return paused.Get() == "chained" })
+						mount := func() {
+							el := spinner.Spinner(spinner.Options{}).Style(
+								s.Position(s.Absolute),
+								s.Left(left),
+								s.Top(top),
+							)
+							el.Disabled(func() bool { return paused.Get() == "chained" })
+						}
+						if kind == "reduced" {
+							theme.WithReducedMotion(ui.NewSignal(true), mount)
+						} else {
+							mount()
+						}
 					})
 					scroll.Disabled(func() bool {
 						r := paused.Get()
@@ -88,7 +96,9 @@ func TestPaintWakeupsRespectWindowPace(t *testing.T) {
 		h := testkit.New(t, func() {
 			motion.Adopt(motion.Policy{MaxFPS: fps})
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-				spinner.Spinner(spinner.Options{ReduceMotion: true})
+				theme.WithReducedMotion(ui.NewSignal(true), func() {
+					spinner.Spinner(spinner.Options{})
+				})
 			}).DrawOver(func(p *ui.Painter, _ ui.Rect) {
 				paints++
 				p.RepaintAfter(time.Hour)
@@ -113,7 +123,13 @@ func TestSpinnerInstantDisableCancelsTimersWithoutDrain(t *testing.T) {
 	for _, reduced := range []bool{false, true} {
 		h := testkit.New(t, func() {
 			ui.Column().Disabled(true).Children(func() {
-				spinner.Spinner(spinner.Options{ReduceMotion: reduced})
+				if reduced {
+					theme.WithReducedMotion(ui.NewSignal(true), func() {
+						spinner.Spinner(spinner.Options{})
+					})
+				} else {
+					spinner.Spinner(spinner.Options{})
+				}
 			})
 		}, testkit.WithSize(80, 80))
 		if h.Timers() != 0 || h.Animating() || h.FrameRequested() {
@@ -128,10 +144,12 @@ func TestSpinnerInstantDisableCancelsTimersWithoutDrain(t *testing.T) {
 		disabled := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			col := ui.Column().Children(func() {
-				sp := spinner.Spinner(spinner.Options{ReduceMotion: true})
-				if !ancestor {
-					sp.Disabled(disabled)
-				}
+				theme.WithReducedMotion(ui.NewSignal(true), func() {
+					sp := spinner.Spinner(spinner.Options{})
+					if !ancestor {
+						sp.Disabled(disabled)
+					}
+				})
 			})
 			if ancestor {
 				col.Disabled(disabled)

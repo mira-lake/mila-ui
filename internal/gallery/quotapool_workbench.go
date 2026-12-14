@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/quotapool"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
@@ -169,7 +170,7 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 								{ID: "submerged", Label: quotaPoolCopy(locale, "VariantSubmergedShort")},
 								{ID: "badge", Label: quotaPoolCopy(locale, "VariantBadgeShort")},
 							}, segmented.Options{
-								Label: quotaPoolCopy(locale, "FieldStyle"),
+								Label: prop.Str(quotaPoolCopy(locale, "FieldStyle")),
 								Size:  button.Small,
 							})
 						})
@@ -184,7 +185,7 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 								{ID: "used", Label: quotaPoolCopy(locale, "DisplayModeUsed")},
 								{ID: "remaining", Label: quotaPoolCopy(locale, "DisplayModeRemaining")},
 							}, segmented.Options{
-								Label: quotaPoolCopy(locale, "FieldDisplayMode"),
+								Label: prop.Str(quotaPoolCopy(locale, "FieldDisplayMode")),
 								Size:  button.Small,
 							})
 						})
@@ -220,7 +221,7 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 								{ID: "semantic", Label: quotaPoolCopy(locale, "ColorSemantic")},
 								{ID: "custom", Label: quotaPoolCopy(locale, "ColorCustom")},
 							}, segmented.Options{
-								Label: quotaPoolCopy(locale, "FieldColorMode"),
+								Label: prop.Str(quotaPoolCopy(locale, "FieldColorMode")),
 								Size:  button.Small,
 							})
 						})
@@ -303,7 +304,7 @@ func renderQuotaPoolWorkbench(d *quotaPoolWorkbenchDemo, width, height float32, 
 										ModifiedFunc: func() bool { return math.Round(value.Get()) != initial },
 										OnReset:      func() { value.Set(initial) },
 									}, func() {
-										slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{Label: label, Step: 1, Slim: true})
+										slider.ElasticSlider(value, 0, 100, slider.ElasticSliderOptions{Label: prop.Str(label), Step: 1, Slim: true})
 									})
 								}
 								level("Antigravity · 5h", "Antigravity 5h", d.AGYPrimary, 85)

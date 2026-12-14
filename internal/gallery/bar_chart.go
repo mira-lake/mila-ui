@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 var barChartIDs = []string{"bar-basic", "bar-ranking", "bar-grouped", "bar-stacked", "bar-normalized", "bar-diverging", "bar-target"}
@@ -233,9 +234,9 @@ func (s *State) barChartSections(index int) documentDetail {
 			Settings: func() {
 				lang := ui.Current().Locale()
 				d.controls(func() {
-					checkbox.Checkbox(d.Missing, checkbox.Options{Label: lineCopy(lang, "Missing")})
-					checkbox.Checkbox(d.Zero, checkbox.Options{Label: areaCopy(lang, "Zero")})
-					checkbox.Checkbox(d.Reversed, checkbox.Options{Label: barCopy(lang, "Reverse")})
+					checkbox.Checkbox(d.Missing, checkbox.Options{Label: prop.Str(lineCopy(lang, "Missing"))})
+					checkbox.Checkbox(d.Zero, checkbox.Options{Label: prop.Str(areaCopy(lang, "Zero"))})
+					checkbox.Checkbox(d.Reversed, checkbox.Options{Label: prop.Str(barCopy(lang, "Reverse"))})
 				}, nil)
 			},
 		}},

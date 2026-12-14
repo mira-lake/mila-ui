@@ -287,20 +287,28 @@ func LaunchCanvas(state *LaunchState, o LaunchCanvasOptions) ui.Element {
 	})
 	root.DrawOver(func(_ *ui.Painter, r ui.Rect) { state.canvasRect = r })
 	return root.Children(func() {
-		backdrop.Hexagon(backdrop.HexagonOptions{NoEdgeFade: true, DismissedReader: active, ExitStyle: o.ExitStyle, ExitOriginX: 0.5, ExitOriginYReader: origin, ExitDuration: exitDur, ReduceMotionReader: reduced}, func() {
-			ui.Box().Key("launch-stage").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
-				if o.SessionView != nil {
-					ui.Show(active, func() {
-						alpha := func() float32 {
-							return launchEaseOutCubic(clampLaunch01((progress.Get() - launchSessionFadeFrom) / (launchSessionFadeTo - launchSessionFadeFrom)))
-						}
-						ui.Box().Key("launch-session-view").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0), ui.LiveOpacity(alpha), ui.LivePose(func() style.Transform { return style.Transform{Y: launchSessionSettle * (1 - alpha())} })).Children(o.SessionView)
-					})
-				}
-				alpha := func() float32 { return 1 - launchEaseOutCubic(clampLaunch01(progress.Get()/launchOutFadeEnd)) }
-				ui.Show(func() bool { return alpha() > launchAlphaCutoff }, func() { renderLaunchSurface(state, o, maxW, pad, active, alpha) })
-			})
-		}).Key("launch-backdrop")
+		theme.WithReducedMotion(reduced, func() {
+			backdrop.Hexagon(backdrop.HexagonOptions{
+				NoEdgeFade:   true,
+				Dismissed:    active.Get,
+				ExitStyle:    o.ExitStyle,
+				ExitOrigin:   func() ui.Point { return ui.Point{X: 0.5, Y: origin.Get()} },
+				ExitDuration: exitDur,
+			}, func() {
+				ui.Box().Key("launch-stage").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
+					if o.SessionView != nil {
+						ui.Show(active, func() {
+							alpha := func() float32 {
+								return launchEaseOutCubic(clampLaunch01((progress.Get() - launchSessionFadeFrom) / (launchSessionFadeTo - launchSessionFadeFrom)))
+							}
+							ui.Box().Key("launch-session-view").Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0), ui.LiveOpacity(alpha), ui.LivePose(func() style.Transform { return style.Transform{Y: launchSessionSettle * (1 - alpha())} })).Children(o.SessionView)
+						})
+					}
+					alpha := func() float32 { return 1 - launchEaseOutCubic(clampLaunch01(progress.Get()/launchOutFadeEnd)) }
+					ui.Show(func() bool { return alpha() > launchAlphaCutoff }, func() { renderLaunchSurface(state, o, maxW, pad, active, alpha) })
+				})
+			}).Key("launch-backdrop")
+		}).Style(style.Size(style.Fill), style.MinWidth(0), style.MinHeight(0))
 	})
 }
 

@@ -536,12 +536,12 @@ func (s *State) codeEditorDetail(index int) documentDetail {
 			c := ui.Current()
 			if index != 8 && index != 9 && index != 10 {
 				ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-					checkbox.Checkbox(d.wrap, checkbox.Options{Label: codeBlockCopy(c.Locale(), "Wrap")}).OnChange(func() {
+					checkbox.Checkbox(d.wrap, checkbox.Options{Label: func() string { return codeBlockCopy(c.Locale(), "Wrap") }}).OnChange(func() {
 						state.SoftWrap = d.wrap.Peek()
 						state.Refresh()
 						d.revision.Set(d.revision.Peek() + 1)
 					})
-					checkbox.Checkbox(d.readOnly, checkbox.Options{Label: editorCopy(c.Locale(), "ReadOnly")})
+					checkbox.Checkbox(d.readOnly, checkbox.Options{Label: func() string { return editorCopy(c.Locale(), "ReadOnly") }})
 				})
 			}
 			if index == 5 {

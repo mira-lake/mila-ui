@@ -7,41 +7,34 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Options configures a plain-text preview. Lines defaults to three. FontSize
 // defaults to the current theme; LineHeight is a multiplier, defaulting to 1.6.
-// Font defaults to the theme family. Empty MoreLabel and LessLabel use the
-// current locale. ReduceMotion also honors the system. Optional *Func fields
-// override their static counterparts reactively when non-nil.
+// Font defaults to the theme family. Nil or empty MoreLabel and LessLabel use
+// the current locale. Reduced motion follows scoped theme.WithReducedMotion,
+// window motion policy, and system preferences. Disable the control by chaining
+// Element.Disabled on the returned element or an ancestor.
 // Lines is a maximum line-box budget; trailing empty preview lines are omitted.
 // The component has no content slot: links are literal, never hidden controls.
 type Options struct {
-	Lines            int
-	LinesFunc        func() int
-	FontSize         float32
-	FontSizeFunc     func() float32
-	LineHeight       float32
-	LineHeightFunc   func() float32
-	Font             string
-	FontFunc         func() string
-	MoreLabel        string
-	MoreLabelFunc    func() string
-	LessLabel        string
-	LessLabelFunc    func() string
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-	// FadeBackground uses a painted edge over this opaque host surface instead
-	// of masking the entire text viewport. Translucent or unset values keep the
-	// alpha mask.
-	FadeBackground     s.Color
-	FadeBackgroundFunc func() s.Color
+	Lines      int
+	FontSize   float32
+	LineHeight float32
+	Font       string
+	MoreLabel  prop.Text
+	LessLabel  prop.Text
+	// FadeBackground supplies an opaque host surface color for a painted fade
+	// edge instead of masking the entire text viewport. Nil, translucent, or
+	// unset colors keep the alpha mask.
+	FadeBackground func() s.Color
 	// Duration sets the height transition time; nonpositive values use 240 ms.
 	Duration time.Duration
 	// Ease uses native easing; nil uses ui.EaseOut. Use a monotone 0..1 curve.
@@ -54,7 +47,7 @@ type fadePaintState struct {
 	fadeHeight float32
 }
 
-type fadeWatchSnap struct {
+type fadeWatchState struct {
 	maskOn    bool
 	maskFade  float32
 	maskStart float32
@@ -76,22 +69,22 @@ func Text[S ui.StringValue](expanded *ui.Signal[bool], value S, o Options) ui.El
 
 func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue bool, staticValue string, o Options) ui.Element {
 	c := ui.Current()
-	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
-	readLines := func() int {
-		if lines := readers.Resolve(o.Lines, o.LinesFunc); lines > 0 {
-			return lines
-		}
-		return 3
+	reduced := motion.Reduced(false)
+	lines := o.Lines
+	if lines <= 0 {
+		lines = 3
 	}
+	lineHeight := positive(o.LineHeight, 1.6)
+	hasStaticSize := o.FontSize > 0 && !math.IsNaN(float64(o.FontSize)) && !math.IsInf(float64(o.FontSize), 0)
 	readFontSize := func(tok *theme.Tokens) float32 {
-		return positive(readers.Resolve(o.FontSize, o.FontSizeFunc), tok.Typography.Body)
-	}
-	readLineHeight := func() float32 {
-		return positive(readers.Resolve(o.LineHeight, o.LineHeightFunc), 1.6)
+		if hasStaticSize {
+			return o.FontSize
+		}
+		return tok.Typography.Body
 	}
 	readFont := func(tok *theme.Tokens) string {
-		if font := readers.Resolve(o.Font, o.FontFunc); font != "" {
-			return font
+		if o.Font != "" {
+			return o.Font
 		}
 		return tok.Typography.UIFont
 	}
@@ -104,8 +97,8 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 
 	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4))
 	inView := root.InView(ui.InViewOptions{})
-	probe := paintutil.ObserveHost(root)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(root)
+	disabled := paintutil.EffectiveDisabled(root)
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 
@@ -132,14 +125,12 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 			_ = c.Locale()
 			_ = c.Zoom()
 			val := readValue()
-			lines := readLines()
 			size := readFontSize(tok)
-			leading := readLineHeight()
 			family := readFont(tok)
 			if w <= 0 {
 				return &measurement{}
 			}
-			attr := textShapeAttr(family, size, leading)
+			attr := textShapeAttr(family, size, lineHeight)
 			m := measureText(c, val, attr, w, lines)
 			m.overflow = m.overflow && expanded != nil
 			return &m
@@ -152,32 +143,41 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 			settledSig.Set(settled)
 		})
 
-		type animSnap struct {
-			m      measurement
-			open   bool
-			snap   bool
-			target float32
-		}
-		readers.WatchSnapshot(func() animSnap {
+		var (
+			animHasPrev bool
+			prevM       measurement
+			prevTarget  float32
+			nextM       measurement
+			nextSnap    bool
+			nextTarget  float32
+			animRev     uint64
+		)
+		readers.WatchUint64(func() uint64 {
 			m := *measureMemo.Get()
 			open := readOpen()
-			snap := reduced.Get() || probe.Get() || winHidden.Get() || !winActive.Get() || !inView.Get()
+			snap := reduced.Get() || disabled.Get() || winHidden.Get() || !winActive.Get() || !inView.Get()
 			target := m.full
 			if m.overflow && !open {
 				target = m.preview
 			}
-			return animSnap{m: m, open: open, snap: snap, target: target}
-		}, func(next, prev animSnap) {
-			switch {
-			case !next.m.primed || next.m != prev.m:
-				heightAnim.Jump(next.target)
-			case next.snap:
-				if !heightAnim.Settled() || heightAnim.Peek() != next.target {
-					heightAnim.Jump(next.target)
-				}
-			case next.target != prev.target:
-				heightAnim.Animate(next.target, anim)
+			if !animHasPrev || m != nextM || snap != nextSnap || target != nextTarget {
+				nextM, nextSnap, nextTarget = m, snap, target
+				animRev++
 			}
+			return animRev
+		}, func(_, _ uint64) {
+			m, snap, target := nextM, nextSnap, nextTarget
+			switch {
+			case !m.primed || !animHasPrev || m != prevM:
+				heightAnim.Jump(target)
+			case snap:
+				if !heightAnim.Settled() || heightAnim.Peek() != target {
+					heightAnim.Jump(target)
+				}
+			case target != prevTarget:
+				heightAnim.Animate(target, anim)
+			}
+			prevM, prevTarget, animHasPrev = m, target, true
 		})
 
 		unclamped := func(m measurement) bool {
@@ -200,7 +200,7 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 			if !m.primed {
 				if !readOpen() {
 					tok := tokens.Get()
-					limit := float32(readLines()) * readFontSize(tok) * readLineHeight()
+					limit := float32(lines) * readFontSize(tok) * lineHeight
 					return s.MaxHeight(limit)
 				}
 				return s.Attr{}
@@ -215,18 +215,23 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 			return s.Attr{}
 		}))
 
-		bodyTextStyle := s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			return s.Of(
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.NoShrink(true),
-				s.Font(readFont(tok)),
-				s.FontSize(readFontSize(tok)),
-				s.FontWeight(s.Regular),
-				s.LineHeight(readLineHeight()),
-			)
-		})
+		fontAttr := s.Font(o.Font)
+		if o.Font == "" {
+			fontAttr = s.Font(func() string { return tokens.Get().Typography.UIFont })
+		}
+		sizeAttr := paintutil.BodySize(tokens)
+		if hasStaticSize {
+			sizeAttr = s.FontSize(o.FontSize)
+		}
+		bodyTextStyle := s.Of(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.NoShrink(true),
+			fontAttr,
+			sizeAttr,
+			s.FontWeight(s.Regular),
+			s.LineHeight(lineHeight),
+		)
 
 		clip.Children(func() {
 			ui.DynamicOn(readSelectable, func(sel bool) {
@@ -245,37 +250,51 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 			})
 		})
 
-		var paintState fadePaintState
-		readers.WatchSnapshot(func() fadeWatchSnap {
+		var (
+			paintState fadePaintState
+			fadeInit   bool
+			prevMaskOn bool
+			nextFade   fadeWatchState
+			fadeRev    uint64
+		)
+		readers.WatchUint64(func() uint64 {
 			m := *measureMemo.Get()
 			tok := tokens.Get()
-			bg := paintutil.Color(tok.Native, readers.Resolve(o.FadeBackground, o.FadeBackgroundFunc))
-			if unclamped(m) {
-				return fadeWatchSnap{}
+			var rawBG s.Color
+			if o.FadeBackground != nil {
+				rawBG = o.FadeBackground()
 			}
-			h := heightAnim.Get()
-			if h >= m.full {
-				return fadeWatchSnap{}
-			}
-			fade := min(float32(1), (m.full-h)/max(1, m.fadeHeight))
-			if bg.IsSet() && bg.A == 255 {
-				return fadeWatchSnap{
-					paint: fadePaintState{bg: bg, fade: fade, fadeHeight: m.fadeHeight},
+			bg := paintutil.Color(tok.Native, rawBG)
+			var st fadeWatchState
+			if !unclamped(m) {
+				if h := heightAnim.Get(); h < m.full {
+					fade := min(float32(1), (m.full-h)/max(1, m.fadeHeight))
+					if bg.IsSet() && bg.A == 255 {
+						st.paint = fadePaintState{bg: bg, fade: fade, fadeHeight: m.fadeHeight}
+					} else {
+						// Alpha-only mask using opaque control border coverage even when the
+						// host overrides its canvas with a translucent color.
+						start := max(float32(0), 1-m.fadeHeight/max(1, h))
+						st = fadeWatchState{
+							maskOn:    true,
+							maskFade:  fade,
+							maskStart: start,
+							maskColor: paintutil.Color(tok.Native, tok.Border.Control),
+						}
+					}
 				}
 			}
-			// Alpha-only mask using opaque control border coverage even when the
-			// host overrides its canvas with a translucent color.
-			start := max(float32(0), 1-m.fadeHeight/max(1, h))
-			return fadeWatchSnap{
-				maskOn:    true,
-				maskFade:  fade,
-				maskStart: start,
-				maskColor: paintutil.Color(tok.Native, tok.Border.Control),
+			if !fadeInit || st != nextFade {
+				fadeInit = true
+				nextFade = st
+				fadeRev++
 			}
-		}, func(next, prev fadeWatchSnap) {
+			return fadeRev
+		}, func(_, _ uint64) {
 			if !clip.Valid() {
 				return
 			}
+			next := nextFade
 			if next.maskOn {
 				clip.Mask(ui.Mask{
 					Image: ui.LinearGradient{
@@ -287,9 +306,10 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 						},
 					},
 				})
-			} else if prev.maskOn {
+			} else if prevMaskOn {
 				clip.Mask()
 			}
+			prevMaskOn = next.maskOn
 			if paintState != next.paint {
 				paintState = next.paint
 				clip.Repaint()
@@ -314,16 +334,16 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 		})
 
 		ui.Show(func() bool { return measureMemo.Get().overflow }, func() {
-			label := func(value string, override func() string, key string) *ui.Memo[string] {
+			label := func(override prop.Text, key string) *ui.Memo[string] {
 				return ui.NewMemo(func() string {
-					if text := readers.Resolve(value, override); text != "" {
+					if text := prop.ReadText(override); text != "" {
 						return text
 					}
 					return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
 				})
 			}
-			moreMemo := label(o.MoreLabel, o.MoreLabelFunc, "expandableTextMore")
-			lessMemo := label(o.LessLabel, o.LessLabelFunc, "expandableTextLess")
+			moreMemo := label(o.MoreLabel, "expandableTextMore")
+			lessMemo := label(o.LessLabel, "expandableTextLess")
 			labelMemo := ui.NewMemo(func() string {
 				if readOpen() {
 					return lessMemo.Get()
@@ -391,28 +411,29 @@ func mountText(expanded *ui.Signal[bool], readValue func() string, dynamicValue 
 					)
 				},
 			})
-			b.Style(s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				borderW := float32(0)
-				if tok.Traits.StrongBorders {
-					borderW = theme.BorderWidthBase
-				}
-				return s.Of(
-					s.AlignSelf(s.Start),
-					s.Padding(2, 4),
-					s.MarginStart(-4),
-					s.Gap(5),
-					s.BorderWidth(borderW),
-					s.TextColor(tok.Text.Muted),
-					s.Hover(s.TextColor(tok.Action.OnGhost)),
-					s.Pressed(s.TextColor(tok.Action.OnGhost)),
-					s.Disabled(s.TextColor(tok.Disabled.Text)),
-				)
-			})).Expanded(readOpen)
+			b.Style(
+				s.AlignSelf(s.Start),
+				s.Padding(2, 4),
+				s.MarginStart(-4),
+				s.Gap(5),
+				s.BorderWidth(func() float32 {
+					if tokens.Get().Traits.StrongBorders {
+						return theme.BorderWidthBase
+					}
+					return 0
+				}),
+				theme.Style(func(tok *theme.Tokens) s.Attr {
+					return s.Of(
+						tok.Recipes.MutedAction,
+						s.Pressed(s.TextColor(tok.Action.OnGhost)),
+						s.Disabled(s.TextColor(tok.Disabled.Text)),
+					)
+				}),
+			).Expanded(readOpen)
 
-			guard := mount.GuardPress(b, probe, nil, nil)
+			disSentinel := paintutil.DisabledProbe(b)
 			b.OnClick(func() {
-				if expanded == nil || !guard.AllowClick() {
+				if expanded == nil || disabled.Peek() || paintutil.DisabledNow(b, disSentinel) {
 					return
 				}
 				expanded.Set(!expanded.Peek())

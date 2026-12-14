@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -201,7 +202,7 @@ func (d *reorderListDemo) priorities(language string, compact bool) []reorderlis
 		if !compact && d.GuardTop.Get() && len(items) == 0 {
 			it.Trailing = func() {
 				tag.Tag(reorderListCopy(language, "GuardedBadge"), tag.Options{
-					Tone:    tag.TagBrand,
+					Tone:    func() tag.Tone { return tag.TagBrand },
 					Variant: tag.Subtle,
 				})
 			}
@@ -230,12 +231,12 @@ func (d *reorderListDemo) commands(language string, compact bool) func() []reord
 			it.Trailing = func() {
 				if locked {
 					tag.Tag(reorderListCopy(language, "PinnedBadge"), tag.Options{
-						Tone:    tag.TagNeutral,
+						Tone:    func() tag.Tone { return tag.TagNeutral },
 						Variant: tag.Outline,
 					})
 				}
 				tag.Tag(shortcut, tag.Options{
-					Tone:    tag.TagNeutral,
+					Tone:    func() tag.Tone { return tag.TagNeutral },
 					Variant: tag.Subtle,
 				})
 			}
@@ -392,34 +393,34 @@ func (s *State) reorderListSections(index int) documentDetail {
 							{ID: "inset", Label: reorderListCopy(lang, "SurfaceInset")},
 							{ID: "flush", Label: reorderListCopy(lang, "SurfaceFlush")},
 						}, segmented.Options{
-							Label: reorderListCopy(lang, "Surface"),
+							Label: prop.Str(reorderListCopy(lang, "Surface")),
 							Size:  button.Small,
 						})
-						checkbox.Checkbox(d.RowDrag, checkbox.Options{Label: reorderListCopy(lang, "RowDrag")})
+						checkbox.Checkbox(d.RowDrag, checkbox.Options{Label: prop.Str(reorderListCopy(lang, "RowDrag"))})
 					})
 					ui.Row().Style(style.Wrap(true), style.Gap(12)).Children(func() {
-						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: reorderListCopy(lang, "Disabled")})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(reorderListCopy(lang, "Disabled"))})
 						if index < 2 {
-							checkbox.Checkbox(d.Wrap, checkbox.Options{Label: reorderListCopy(lang, "Wrap")})
+							checkbox.Checkbox(d.Wrap, checkbox.Options{Label: prop.Str(reorderListCopy(lang, "Wrap"))})
 						} else if index < 4 {
-							checkbox.Checkbox(d.Narrow, checkbox.Options{Label: reorderListCopy(lang, "Narrow")})
+							checkbox.Checkbox(d.Narrow, checkbox.Options{Label: prop.Str(reorderListCopy(lang, "Narrow"))})
 						}
 						if index == 0 || index == 3 {
 							if index == 0 {
-								checkbox.Checkbox(d.HideNumbers, checkbox.Options{Label: reorderListCopy(lang, "HideNumbers")})
+								checkbox.Checkbox(d.HideNumbers, checkbox.Options{Label: prop.Str(reorderListCopy(lang, "HideNumbers"))})
 							}
 							if index == 3 {
-								checkbox.Checkbox(d.ShowGroupNumbers, checkbox.Options{Label: reorderListCopy(lang, "ShowGroupNumbers")})
-								checkbox.Checkbox(d.RejectIncoming, checkbox.Options{Label: reorderListCopy(lang, "RejectIncoming")})
+								checkbox.Checkbox(d.ShowGroupNumbers, checkbox.Options{Label: prop.Str(reorderListCopy(lang, "ShowGroupNumbers"))})
+								checkbox.Checkbox(d.RejectIncoming, checkbox.Options{Label: prop.Str(reorderListCopy(lang, "RejectIncoming"))})
 							}
 							guardLabel := reorderListCopy(lang, "GuardTop")
 							if index == 3 {
 								guardLabel = reorderListCopy(lang, "DeclineMoves")
 							}
-							checkbox.Checkbox(d.GuardTop, checkbox.Options{Label: guardLabel})
+							checkbox.Checkbox(d.GuardTop, checkbox.Options{Label: prop.Str(guardLabel)})
 						}
-						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: reorderListCopy(lang, "ReduceMotion")})
-						checkbox.Checkbox(d.Wide, checkbox.Options{Label: reorderListCopy(lang, "Wide")})
+						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: prop.Str(reorderListCopy(lang, "ReduceMotion"))})
+						checkbox.Checkbox(d.Wide, checkbox.Options{Label: prop.Str(reorderListCopy(lang, "Wide"))})
 					})
 					button.ActionGroup().Children(func() {
 						button.Button(reorderListCopy(lang, "FocusFirst"), button.Options{
@@ -582,7 +583,7 @@ func (m *CommandOrderEditor) View(initial []CommandEntry) {
             items[i] = reorderlist.Item{
                 ID: cmd.ID, Title: cmd.Title, Detail: cmd.Detail, Disabled: cmd.Locked,
                 Trailing: func() {
-                    tag.Tag(cmd.Shortcut, tag.Options{Tone: tag.TagNeutral, Variant: tag.Subtle})
+                    tag.Tag(cmd.Shortcut, tag.Options{Tone: func() tag.Tone { return tag.TagNeutral }, Variant: tag.Subtle})
                 },
                 Actions: func() {
                     toggle.Switch(cmd.Enabled, toggle.SwitchOptions{Label: cmd.Title}).

@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/taginput"
 )
 
@@ -18,9 +19,9 @@ func TestChoiceUsesHostDraft(t *testing.T) {
 			var reads []string
 			h := testkit.New(t, func() {
 				taginput.Input(state, values, taginput.Options{
-					Label: "Tags",
+					Label: prop.Str("Tags"),
 					Comma: true,
-					SuggestionsFunc: func() []string {
+					Suggestions: func() []string {
 						d := state.Draft.Get()
 						reads = append(reads, d)
 						if d == "x" {
@@ -66,7 +67,8 @@ func TestChoiceRespectsHostCallback(t *testing.T) {
 			h := testkit.New(t, func() {
 				var next ui.Element
 				taginput.Input(state, values, taginput.Options{
-					Label: "Tags", Suggestions: []string{"beta", "delta"},
+					Label:       prop.Str("Tags"),
+					Suggestions: func() []string { return []string{"beta", "delta"} },
 					OnChange: func(v []string) {
 						calls++
 						if !slices.Equal(v, []string{"beta"}) || state.Draft.Peek() != "" {
@@ -102,7 +104,7 @@ func TestChoiceRespectsHostCallback(t *testing.T) {
 func TestChoiceClosesUntilNewInput(t *testing.T) {
 	for _, query := range []string{"e", ""} {
 		t.Run("query-"+query, func(t *testing.T) {
-			f := newIMEField(t, taginput.Options{Suggestions: []string{"beta", "delta"}})
+			f := newIMEField(t, taginput.Options{Suggestions: func() []string { return []string{"beta", "delta"} }})
 			if query != "" {
 				f.Type(query)
 			} else {
@@ -178,7 +180,7 @@ func TestChipPasteDuringComposition(t *testing.T) {
 }
 
 func TestChoiceDoesNotReserveUserText(t *testing.T) {
-	f := newIMEField(t, taginput.Options{Comma: true, Suggestions: []string{"candidate:x,"}})
+	f := newIMEField(t, taginput.Options{Comma: true, Suggestions: func() []string { return []string{"candidate:x,"} }})
 	f.Type("candidate:x,")
 	f.Key(0, ui.KeyEnter)
 	f.check(t, "", 1, "alpha", "candidate:x,")
@@ -205,7 +207,7 @@ func TestChipPressWithParentShortcut(t *testing.T) {
 			calls++
 			next.Focus()
 		}).Children(func() {
-			taginput.Input(state, values, taginput.Options{Label: "Tags"})
+			taginput.Input(state, values, taginput.Options{Label: prop.Str("Tags")})
 			next = ui.Button("Next")
 		})
 	}, testkit.WithSize(420, 240))

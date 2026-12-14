@@ -1,6 +1,8 @@
 package slider
 
 import (
+	"math"
+	"slices"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -9,6 +11,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -23,54 +27,22 @@ type SliderMark struct {
 // Step zero is continuous; a positive Step divides Max-Min into equal
 // intervals, including both ends. Marks label positions without changing the
 // allowed values. Icons decorate the endpoints; Label supplies the control's
-// accessible name. Reactive *Func fields take precedence over their static
-// counterparts.
+// accessible name. Disable the slider by chaining Disabled on the returned
+// element or an ancestor; reduced motion follows theme.WithReducedMotion.
 type Options struct {
-	Label         string
-	LabelFunc     func() string
-	Step          float64
-	StepFunc      func() float64
-	Marks         []SliderMark
-	MarksFunc     func() []SliderMark
-	StartIcon     *ui.SVG
-	StartIconFunc func() *ui.SVG
-	EndIcon       *ui.SVG
-	EndIconFunc   func() *ui.SVG
-	Disabled      bool
-	DisabledFunc  func() bool
-	OnChange      func()
+	Label     prop.Text
+	Step      float64
+	Marks     []SliderMark
+	StartIcon *ui.SVG
+	EndIcon   *ui.SVG
+	OnChange  func()
 	// FormatBubble formats the value shown in the floating bubble while
 	// dragging or adjusting with the keyboard. When nil, the value is
 	// formatted automatically from the step and range precision.
-	FormatBubble     func(float64) string
-	FormatBubbleFunc func() func(float64) string
+	FormatBubble func(float64) string
 	// HideBubble disables the floating value bubble while keeping the
 	// precision track and hollow ring thumb.
-	HideBubble     bool
-	HideBubbleFunc func() bool
-	// ReduceMotion disables spring overshoot and velocity-driven bubble tilt,
-	// combining with the window's reduced-motion preference.
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-
-	// ValueFunc optionally returns the active value signal for Slider so host
-	// owner swaps preserve the mounted control's identity while retiring active
-	// drag capture and bubble state cleanly.
-	ValueFunc func() *ui.Signal[float64]
-	// LowFunc and HighFunc optionally return the active endpoint signals for
-	// RangeSlider across owner swaps.
-	LowFunc  func() *ui.Signal[float64]
-	HighFunc func() *ui.Signal[float64]
-	// MinFunc and MaxFunc optionally supply reactive scale bounds overriding
-	// the static min and max arguments.
-	MinFunc func() float64
-	MaxFunc func() float64
-}
-
-type sliderScaleState struct {
-	minVal float64
-	maxVal float64
-	step   float64
+	HideBubble bool
 }
 
 // Slider sets a caller-owned value with a precision monochrome track, hollow
@@ -81,46 +53,37 @@ type sliderScaleState struct {
 // of max-min.
 func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Element {
 	c := ui.Current()
-	readMin, minDyn := optFloat64(minVal, o.MinFunc)
-	readMax, maxDyn := optFloat64(maxVal, o.MaxFunc)
-	readStep, stepDyn := optFloat64(o.Step, o.StepFunc)
-	readMarks, marksDyn := optMarks(o.Marks, o.MarksFunc)
-	readDis, _ := readers.Option(o.Disabled, o.DisabledFunc)
-	readHideBubble, _ := readers.Option(o.HideBubble, o.HideBubbleFunc)
-	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
+	marks := slices.Clone(o.Marks)
+	checkSliderBoundsValues(minVal, maxVal, o.Step, marks)
 
-	initMin, initMax, initStep := ui.Untrack(readMin), ui.Untrack(readMax), ui.Untrack(readStep)
-	initMarks := readers.UntrackValue(readMarks)
-	checkSliderBoundsValues(initMin, initMax, initStep, initMarks)
-
-	readValSig, valSigDyn, valFallback := resolveFloatSignal(value, o.ValueFunc, initMin)
-
-	readFormat := func() func(float64) string {
-		if o.FormatBubbleFunc != nil {
-			return o.FormatBubbleFunc()
-		}
-		return o.FormatBubble
+	valSig := value
+	if valSig == nil {
+		valSig = ui.NewSignal(minVal).OwnedWrite()
+	}
+	reduced := motion.Reduced(false)
+	ticks := slidercore.TickCount(minVal, maxVal, o.Step)
+	accStep := accessStepFor(minVal, maxVal, o.Step)
+	heightFactor := float32(5)
+	if ticks > 0 {
+		heightFactor = 7
 	}
 
-	var control ui.Element
-	sliderLayout(readMin, readMax, readMarks, marksDyn, o, func(track ui.Element) {
-		// Apply component-managed Disabled on the enclosing track wrapper so
-		// dynamic DisabledFunc updates never clear caller-chained control.Disabled(true).
-		applyConditionalDisabled(track, o.Disabled, o.DisabledFunc)
-
-		control = ui.Box().
+	return sliderLayout(minVal, maxVal, marks, o.StartIcon, o.EndIcon, func() (ui.Element, ui.Reader[*theme.Tokens], ui.Reader[bool]) {
+		control := ui.Box().
 			Focusable().
 			Role(ui.RoleSlider).
 			Orientation(ui.Horizontal).
 			FocusRing(false).
 			DimDisabled(false)
 
-		bindLabel(control, o.Label, o.LabelFunc)
+		bindPropLabel(control, o.Label)
 		if o.OnChange != nil {
 			control.OnChange(o.OnChange)
 		}
 
-		probe := observeSlider(control, readDis)
+		baseTokens := theme.TokensOf()
+		tokens := paintutil.ObserveTheme(control)
+		disReader, isDisabled := observeControlDisabled(control)
 		rtlReader := mount.WatchRTL(c, control, func(bool) {
 			control.Repaint()
 		})
@@ -133,81 +96,56 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 
 		hoverAnim := ui.NewAnimated(0, precisionThumbAnim)
 		activeAnim := ui.NewAnimated(0, precisionThumbAnim)
-		readers.WatchSnapshot(func() [2]float32 {
-			return [2]float32{hoverAnim.Get(), activeAnim.Get()}
-		}, func(_, _ [2]float32) {
-			control.Repaint()
+		springInit := false
+		readers.WatchUint64(func() uint64 {
+			return uint64(math.Float32bits(hoverAnim.Get()))<<32 | uint64(math.Float32bits(activeAnim.Get()))
+		}, func(_, _ uint64) {
+			if springInit {
+				control.Repaint()
+			}
+			springInit = true
 		})
 
 		pressedSig := ui.NewSignal(false).OwnedWrite()
 		hoveredSig := ui.NewSignal(false).OwnedWrite()
 		keyStepRevSig := ui.NewSignal(uint64(0)).OwnedWrite()
-		rebindRevSig := ui.NewSignal(uint64(0)).OwnedWrite()
 
 		var (
 			activeDrag      bool
-			dragOwner       *ui.Signal[float64]
-			dragMin         float64
-			dragMax         float64
-			dragStep        float64
 			hasLastOwnWrite bool
 			lastOwnWrite    float64
 			seenInView      bool
-			lastOwner       = ui.Untrack(readValSig)
 			pendingKeyStep  bool
 			keyStepAt       time.Time
-			pendingRotated  bool
 		)
 
-		isDisabled := func() bool {
-			return ui.Untrack(readDis) || probe.IsDisabledSync()
-		}
-
-		curScale := func() (float64, float64, float64) {
-			return ui.Untrack(readMin), ui.Untrack(readMax), ui.Untrack(readStep)
-		}
-
 		curInset := func() float32 {
-			return paintutil.NativeSpace(probe.Tokens().Peek(), 2.5)
+			return paintutil.NativeSpace(tokens.Peek(), 2.5)
 		}
 
 		retireDrag := func() {
 			if activeDrag {
 				activeDrag = false
-				dragOwner = nil
 				pressedSig.Set(false)
 			}
 		}
 
-		applyUserValue := func(sig *ui.Signal[float64], next float64) {
-			if sig == nil {
-				return
-			}
-			cur := sig.Peek()
+		applyUserValue := func(next float64) {
+			cur := valSig.Peek()
 			if slidercore.SameFloat(cur, next) {
 				return
 			}
 			lastOwnWrite = next
 			hasLastOwnWrite = true
-			sig.Set(next)
+			valSig.Set(next)
 			control.SetChanged()
 		}
 
-		// Style: width/height reacts to theme spacing and ticks.
 		control.Style(
 			s.Width(s.Fill),
 			s.MinWidth(0),
 			s.Shrink(1),
-			s.Dynamic(func() s.Attr {
-				tok := probe.Tokens().Get()
-				lo, hi, st := readMin(), readMax(), readStep()
-				ticks := slidercore.TickCount(lo, hi, st)
-				height := paintutil.NativeSpace(tok, 5)
-				if ticks > 0 {
-					height = paintutil.NativeSpace(tok, 7)
-				}
-				return s.Height(height)
-			}),
+			s.Height(func() float32 { return paintutil.NativeSpace(tokens.Get(), heightFactor) }),
 		)
 
 		control.OnHover(func(in bool) {
@@ -239,15 +177,11 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 				if isDisabled() {
 					return
 				}
-				sig := ui.Untrack(readValSig)
-				lo, hi, st := curScale()
 				activeDrag = true
-				dragOwner = sig
-				dragMin, dragMax, dragStep = lo, hi, st
 				pressedSig.Set(true)
-				lx, _, _ := pointerLocalPos(control, ev)
-				next := valueAtTrackX(lx, control.LayoutBounds().W, curInset(), rtlReader.Peek(), lo, hi, st)
-				applyUserValue(sig, next)
+				lx, _, _ := sliderPointerLocal(control, ev)
+				next := valueAtTrackX(lx, control.LayoutBounds().W, curInset(), rtlReader.Peek(), minVal, maxVal, o.Step)
+				applyUserValue(next)
 			case ui.PointerMove:
 				if !activeDrag || ev.Button != 0 {
 					return
@@ -256,31 +190,18 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 					retireDrag()
 					return
 				}
-				sig := ui.Untrack(readValSig)
-				lo, hi, st := curScale()
-				if sig != dragOwner || !sameScale(lo, hi, st, dragMin, dragMax, dragStep) {
-					retireDrag()
-					pendingRotated = true
-					rebindRevSig.Set(rebindRevSig.Peek() + 1)
-					return
-				}
-				lx, _, _ := pointerLocalPos(control, ev)
-				next := valueAtTrackX(lx, control.LayoutBounds().W, curInset(), rtlReader.Peek(), lo, hi, st)
-				applyUserValue(sig, next)
+				lx, _, _ := sliderPointerLocal(control, ev)
+				next := valueAtTrackX(lx, control.LayoutBounds().W, curInset(), rtlReader.Peek(), minVal, maxVal, o.Step)
+				applyUserValue(next)
 			case ui.PointerRelease:
 				if !activeDrag || ev.Button != 0 {
 					retireDrag()
 					return
 				}
-				sig := ui.Untrack(readValSig)
-				lo, hi, st := curScale()
-				if !isDisabled() && sig == dragOwner && sameScale(lo, hi, st, dragMin, dragMax, dragStep) {
-					lx, _, _ := pointerLocalPos(control, ev)
-					next := valueAtTrackX(lx, control.LayoutBounds().W, curInset(), rtlReader.Peek(), lo, hi, st)
-					applyUserValue(sig, next)
-				} else if sig != dragOwner || !sameScale(lo, hi, st, dragMin, dragMax, dragStep) {
-					pendingRotated = true
-					rebindRevSig.Set(rebindRevSig.Peek() + 1)
+				if !isDisabled() {
+					lx, _, _ := sliderPointerLocal(control, ev)
+					next := valueAtTrackX(lx, control.LayoutBounds().W, curInset(), rtlReader.Peek(), minVal, maxVal, o.Step)
+					applyUserValue(next)
 				}
 				retireDrag()
 			case ui.PointerCancel:
@@ -303,217 +224,155 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			keyStepAt = c.Now()
 			keyStepRevSig.Set(keyStepRevSig.Peek() + 1)
 
-			sig := ui.Untrack(readValSig)
-			lo, hi, st := curScale()
-			if next, changed := singleApplyKey(sig.Peek(), lo, hi, st, action); changed {
-				applyUserValue(sig, next)
+			if next, changed := singleApplyKey(valSig.Peek(), minVal, maxVal, o.Step, action); changed {
+				applyUserValue(next)
 			}
 			return true
 		})
 
-		// Watch scale, value, owner swap, and external writes.
-		type accessSnap struct {
-			sig    *ui.Signal[float64]
-			val    float64
-			minVal float64
-			maxVal float64
-			step   float64
-		}
-		readers.WatchFunc(func() accessSnap {
-			sig := readValSig()
-			lo, hi, st := readMin(), readMax(), readStep()
-			if minDyn || maxDyn || stepDyn || marksDyn {
-				checkSliderBoundsValues(lo, hi, st, readMarks())
-			}
-			return accessSnap{
-				sig:    sig,
-				val:    sig.Get(),
-				minVal: lo,
-				maxVal: hi,
-				step:   st,
-			}
-		}, func(next, _ accessSnap) {
-			if valSigDyn && next.sig != lastOwner {
-				lastOwner = next.sig
-				hasLastOwnWrite = false
-				if next.sig == valFallback {
-					valFallback.Set(next.minVal)
-					next.val = next.minVal
-				}
-				retireDrag()
-				pendingRotated = true
-				rebindRevSig.Set(rebindRevSig.Peek() + 1)
-			} else if activeDrag && !sameScale(next.minVal, next.maxVal, next.step, dragMin, dragMax, dragStep) {
-				// Scale contract changed mid-drag: retire gesture and bubble cleanly.
-				retireDrag()
-				pendingRotated = true
-				rebindRevSig.Set(rebindRevSig.Peek() + 1)
-			} else if activeDrag && hasLastOwnWrite && !slidercore.SameFloat(next.val, lastOwnWrite) {
-				// External host write while dragging supersedes the held drag.
+		// Watch value changes (nil equality handles same-batch host rejection).
+		readers.WatchFunc(valSig.Get, func(val, _ float64) {
+			if activeDrag && hasLastOwnWrite && !slidercore.SameFloat(val, lastOwnWrite) {
 				retireDrag()
 			}
-			lastOwnWrite = next.val
+			lastOwnWrite = val
 			hasLastOwnWrite = true
-			control.Range(next.minVal, next.maxVal, next.val)
-			control.Step(accessStepFor(next.minVal, next.maxVal, next.step))
+			control.Range(minVal, maxVal, val)
+			control.Step(accStep)
 			control.Repaint()
-		}, func(a, b accessSnap) bool {
-			return a.sig == b.sig &&
-				slidercore.SameFloat(a.val, b.val) &&
-				slidercore.SameFloat(a.minVal, b.minVal) &&
-				slidercore.SameFloat(a.maxVal, b.maxVal) &&
-				slidercore.SameFloat(a.step, b.step)
-		})
+		}, nil)
 
 		// Watch interruptions (disable, hidden, offscreen) to retire active drag.
 		interruptInit := false
-		readers.WatchSnapshot(func() [3]bool {
-			dis := readDis() || probe.Get()
-			iv := inView.Get()
-			wh := winHidden.Get()
-			return [3]bool{dis, iv, wh}
-		}, func(st, prev [3]bool) {
-			dis, iv, wh := st[0], st[1], st[2]
+		readers.WatchInt(func() int {
+			bits := 0
+			if disReader.Get() {
+				bits |= 1
+			}
+			if inView.Get() {
+				bits |= 2
+			}
+			if winHidden.Get() {
+				bits |= 4
+			}
+			return bits
+		}, func(bits, prev int) {
+			dis, iv, wh := bits&1 != 0, bits&2 != 0, bits&4 != 0
 			if iv {
 				seenInView = true
 			}
-			cut := dis || wh || (seenInView && !iv)
-			if cut {
+			if dis || wh || (seenInView && !iv) {
 				retireDrag()
 			}
-			if interruptInit && dis != prev[0] && iv && !wh {
+			if interruptInit && (bits&1) != (prev&1) && iv && !wh {
 				control.Repaint()
 			}
 			interruptInit = true
 		})
 
-		bubble := newSliderBubbleController(c, control, probe)
+		bubble := newSliderBubbleController(c, control, baseTokens)
 
 		// Watch thumb animation targets and floating bubble state.
-		type visualSnap struct {
-			sig          *ui.Signal[float64]
-			val          float64
-			minVal       float64
-			maxVal       float64
-			step         float64
-			label        string
-			disabled     bool
-			visible      bool
-			windowActive bool
-			reduced      bool
-			hideBubble   bool
-			pressed      bool
-			hovered      bool
-			focused      bool
-			focusVisible bool
-			rtl          bool
-			size         ui.Size
-			winSize      ui.Size
-			tok          *theme.Tokens
-			keyStepRev   uint64
-			keyStepTick  uint64
-			rebindRev    uint64
-		}
-		visualInit := false
-		readers.WatchFunc(func() visualSnap {
-			sig := readValSig()
-			val := sig.Get()
-			lo, hi, st := readMin(), readMax(), readStep()
-			dis := readDis() || probe.Get()
+		var (
+			curVal      float64
+			curLabel    string
+			curDis      bool
+			curVis      bool
+			curWinAct   bool
+			curReduced  bool
+			curPressed  bool
+			curHovered  bool
+			curFocused  bool
+			curFocusVis bool
+			curRTL      bool
+			curWidth    float32
+			visualInit  bool
+		)
+		readers.WatchFunc(func() uint64 {
+			val := valSig.Get()
+			dis := disReader.Get()
 			iv := inView.Get()
 			wh := winHidden.Get()
 			wa := winActive.Get()
 			red := reduced.Get()
-			hide := readHideBubble()
 			pressed := pressedSig.Get() && !dis && iv && !wh && wa
 			hovered := hoveredSig.Get() && !dis && wa
 			hasFocus := control.Focused() && !dis && wa
 			focusVis := control.FocusVisible() && !dis && wa
 			rtl := rtlReader.Get()
 			sz := ctrlSize.Get()
-			ws := winSize.Get()
-			tok := probe.Tokens().Get()
-			ksRev := keyStepRevSig.Get()
-			ksTick := bubble.keyStepTickSig.Get()
-			rbRev := rebindRevSig.Get()
+			_ = winSize.Get()
+			tokStamp := paintutil.TokenStamp(tokens.Get())
+			_ = keyStepRevSig.Get()
+			_ = bubble.keyStepTickSig.Get()
 
 			var label string
-			if !hide && !dis {
-				formatFn := readFormat()
-				label = slidercore.FormatBubbleValue(val, lo, hi, st, formatFn)
+			if !o.HideBubble && !dis {
+				label = slidercore.FormatBubbleValue(val, minVal, maxVal, o.Step, o.FormatBubble)
 			}
-			return visualSnap{
-				sig:          sig,
-				val:          val,
-				minVal:       lo,
-				maxVal:       hi,
-				step:         st,
-				label:        label,
-				disabled:     dis,
-				visible:      iv && !wh,
-				windowActive: wa,
-				reduced:      red,
-				hideBubble:   hide,
-				pressed:      pressed,
-				hovered:      hovered,
-				focused:      hasFocus,
-				focusVisible: focusVis,
-				rtl:          rtl,
-				size:         sz,
-				winSize:      ws,
-				tok:          tok,
-				keyStepRev:   ksRev,
-				keyStepTick:  ksTick,
-				rebindRev:    rbRev,
-			}
-		}, func(vs, prev visualSnap) {
+
+			curVal = val
+			curLabel = label
+			curDis = dis
+			curVis = iv && !wh
+			curWinAct = wa
+			curReduced = red
+			curPressed = pressed
+			curHovered = hovered
+			curFocused = hasFocus
+			curFocusVis = focusVis
+			curRTL = rtl
+			curWidth = sz.Width
+
+			h := uint64(14695981039346656037)
+			h = hashFloat64(h, val)
+			h = hashMix(h, hashBoolBits(dis, wa, pressed, hovered, focusVis, rtl))
+			h = hashMix(h, tokStamp)
+			return h
+		}, func(repaintKey, prevKey uint64) {
 			ksFired := pendingKeyStep
 			ksAt := keyStepAt
 			pendingKeyStep = false
 
-			rotated := pendingRotated
-			pendingRotated = false
-
-			inset := paintutil.NativeSpace(vs.tok, 2.5)
-			cyOffset := inset
-			visFrac := slidercore.VisualFraction(vs.val, vs.minVal, vs.maxVal, vs.rtl)
-			localX := slidercore.ThumbCenterX(0, vs.size.Width, inset, visFrac)
-			pal := resolvePrecisionPalette(vs.tok, vs.tok.Native, vs.disabled)
+			tok := tokens.Peek()
+			inset := paintutil.NativeSpace(tok, 2.5)
+			visFrac := slidercore.VisualFraction(curVal, minVal, maxVal, curRTL)
+			localX := slidercore.ThumbCenterX(0, curWidth, inset, visFrac)
+			pal := resolvePrecisionPalette(tok, tok.Native, curDis)
 
 			bf := bubble.update(bubbleUpdateInput{
 				now:          c.Now(),
-				hideBubble:   vs.hideBubble,
-				reduced:      vs.reduced,
-				disabled:     vs.disabled,
-				visible:      vs.visible,
-				windowActive: vs.windowActive,
-				rotated:      rotated,
-				pressed:      vs.pressed,
-				focusVisible: vs.focusVisible,
-				hasFocus:     vs.focused,
+				hideBubble:   o.HideBubble,
+				reduced:      curReduced,
+				disabled:     curDis,
+				visible:      curVis,
+				windowActive: curWinAct,
+				pressed:      curPressed,
+				focusVisible: curFocusVis,
+				hasFocus:     curFocused,
 				keyStepFired: ksFired,
 				keyStepAt:    ksAt,
-				value:        vs.val,
-				minVal:       vs.minVal,
-				maxVal:       vs.maxVal,
-				step:         vs.step,
+				value:        curVal,
+				minVal:       minVal,
+				maxVal:       maxVal,
+				step:         o.Step,
 				thumbIdx:     0,
 				localX:       localX,
-				cy:           cyOffset,
-				label:        vs.label,
-				tok:          vs.tok,
+				cy:           inset,
+				label:        curLabel,
+				tok:          tok,
 				pal:          pal,
 			})
 
 			hoverTarget := float32(0)
-			if vs.hovered || vs.pressed {
+			if curHovered || curPressed {
 				hoverTarget = 1
 			}
 			activeTarget := float32(0)
-			if vs.pressed || vs.focusVisible {
+			if curPressed || curFocusVis {
 				activeTarget = 1
 			}
-			if bf.Still || rotated {
+			if bf.Still {
 				if hoverAnim.Peek() != hoverTarget || !ui.Untrack(hoverAnim.Settled) {
 					hoverAnim.Jump(hoverTarget)
 				}
@@ -528,20 +387,9 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 					activeAnim.Animate(activeTarget, precisionThumbAnim)
 				}
 			}
-			needRepaint := visualInit && (!slidercore.SameFloat(vs.val, prev.val) ||
-				!slidercore.SameFloat(vs.minVal, prev.minVal) ||
-				!slidercore.SameFloat(vs.maxVal, prev.maxVal) ||
-				!slidercore.SameFloat(vs.step, prev.step) ||
-				vs.disabled != prev.disabled ||
-				vs.windowActive != prev.windowActive ||
-				vs.pressed != prev.pressed ||
-				vs.hovered != prev.hovered ||
-				vs.focusVisible != prev.focusVisible ||
-				vs.rtl != prev.rtl ||
-				vs.tok != prev.tok ||
-				rotated)
+			needRepaint := visualInit && repaintKey != prevKey
 			visualInit = true
-			if needRepaint && vs.visible {
+			if needRepaint && curVis {
 				control.Repaint()
 			}
 		}, nil)
@@ -550,13 +398,11 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 			if winHidden.Peek() || !paintutil.VisibleOverlap(r, p.Visible()) {
 				return
 			}
-			drawDis := ui.Untrack(readDis) || p.Disabled()
-			tok := paintutil.PaintTokens(probe.Tokens().Base.Peek(), p.Theme())
+			drawDis := p.Disabled()
+			tok := paintutil.PaintTokens(baseTokens.Peek(), p.Theme())
 			pal := resolvePrecisionPalette(tok, p.Theme(), drawDis)
-			lo, hi, st := curScale()
-			val := ui.Untrack(readValSig).Peek()
+			val := valSig.Peek()
 			rtl := rtlReader.Peek()
-			ticks := slidercore.TickCount(lo, hi, st)
 			inset := paintutil.NativeSpace(tok, 2.5)
 			cy := r.Y + inset
 
@@ -566,71 +412,89 @@ func Slider(value *ui.Signal[float64], minVal, maxVal float64, o Options) ui.Ele
 				drawHover, drawActive, drawFocused = 0, 0, false
 			}
 
-			visFrac := slidercore.VisualFraction(val, lo, hi, rtl)
+			visFrac := slidercore.VisualFraction(val, minVal, maxVal, rtl)
 			thumbX := slidercore.ThumbCenterX(r.X, r.W, inset, visFrac)
 			fillStart := slidercore.PrecisionFillStart(r.X, r.W, inset, rtl)
 			paintPrecisionTrack(p, r, inset, cy, pal, ticks, fillStart, thumbX)
 			paintPrecisionThumb(p, thumbX, cy, drawHover, drawActive, drawFocused, pal)
 		})
+
+		return control, tokens, disReader
 	})
-	return control
 }
 
 func sliderLayout(
-	readMin, readMax func() float64,
-	readMarks func() []SliderMark,
-	marksDyn bool,
-	o Options,
-	build func(ui.Element),
-) {
-	tokens := theme.TokensOf()
-	readStart, startDyn := readers.Option(o.StartIcon, o.StartIconFunc)
-	readEnd, endDyn := readers.Option(o.EndIcon, o.EndIconFunc)
-
-	endpoint := func(read func() *ui.SVG, dyn bool) {
-		buildIcon := func() {
-			ui.Box().Style(s.Width(theme.IconLarge), s.Height(36), s.Justify(s.Center), s.Align(s.Center)).Children(func() {
-				var icon ui.Element
-				if dyn {
-					icon = ui.Icon(read)
-				} else {
-					icon = ui.Icon(ui.Untrack(read))
-				}
-				icon.AccessHidden(true).Style(s.Width(theme.IconLarge), s.Height(theme.IconLarge), paintutil.MutedText(tokens))
-			})
-		}
-		if dyn {
-			ui.Show(func() bool { return read() != nil }, buildIcon)
-		} else if ui.Untrack(read) != nil {
-			buildIcon()
-		}
-
-	}
-
+	minVal, maxVal float64,
+	marks []SliderMark,
+	startIcon, endIcon *ui.SVG,
+	build func() (ui.Element, ui.Reader[*theme.Tokens], ui.Reader[bool]),
+) ui.Element {
+	var (
+		control   ui.Element
+		tokens    ui.Reader[*theme.Tokens]
+		disReader ui.Reader[bool]
+		startEl   ui.Element
+		endEl     ui.Element
+		markEls   []ui.Element
+	)
 	ui.Row().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
 		s.Align(s.Start),
 		s.Gap(theme.SpaceControl),
 	).Children(func() {
-		endpoint(readStart, startDyn)
+		if startIcon != nil {
+			ui.Box().Style(s.Width(theme.IconLarge), s.Height(36), s.Justify(s.Center), s.Align(s.Center)).Children(func() {
+				startEl = ui.Icon(startIcon).AccessHidden(true).Style(s.Width(theme.IconLarge), s.Height(theme.IconLarge))
+			})
+		}
 		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-			track := ui.Row().DimDisabled(false).Style(
+			ui.Row().DimDisabled(false).Style(
 				s.Width(s.Fill),
 				s.MinWidth(0),
 				s.MinHeight(36),
 				s.Align(s.Center),
-			)
-			track.Children(func() { build(track) })
-			buildMarks := func() { sliderMarks(readMin, readMax, readMarks, marksDyn, tokens) }
-			if marksDyn {
-				ui.Show(func() bool { return len(readMarks()) > 0 }, buildMarks)
-			} else if len(readers.UntrackValue(readMarks)) > 0 {
-				buildMarks()
+			).Children(func() {
+				control, tokens, disReader = build()
+			})
+			if len(marks) > 0 {
+				markEls = sliderMarks(minVal, maxVal, marks, tokens)
 			}
 		})
-		endpoint(readEnd, endDyn)
+		if endIcon != nil {
+			ui.Box().Style(s.Width(theme.IconLarge), s.Height(36), s.Justify(s.Center), s.Align(s.Center)).Children(func() {
+				endEl = ui.Icon(endIcon).AccessHidden(true).Style(s.Width(theme.IconLarge), s.Height(theme.IconLarge))
+			})
+		}
 	})
+	if startEl.Valid() || endEl.Valid() {
+		iconInk := s.TextColor(func() s.Color {
+			tok := tokens.Get()
+			if disReader.Get() {
+				return tok.Disabled.Icon
+			}
+			return tok.Text.Muted
+		})
+		if startEl.Valid() {
+			startEl.Style(iconInk)
+		}
+		if endEl.Valid() {
+			endEl.Style(iconInk)
+		}
+	}
+	if len(markEls) > 0 {
+		markInk := s.TextColor(func() s.Color {
+			tok := tokens.Get()
+			if disReader.Get() {
+				return tok.Disabled.Text
+			}
+			return tok.Text.Muted
+		})
+		for _, m := range markEls {
+			m.Style(markInk)
+		}
+	}
+	return control
 }
 
 // Keep row positions stable while the number of items stays the same.
@@ -647,56 +511,35 @@ func forPositions(count func() int, build func(int)) {
 }
 
 func sliderMarks(
-	readMin, readMax func() float64,
-	readMarks func() []SliderMark,
-	marksDyn bool,
+	minVal, maxVal float64,
+	marks []SliderMark,
 	tokens ui.Reader[*theme.Tokens],
-) {
+) []ui.Element {
+	markEls := make([]ui.Element, 0, len(marks))
 	// Match the thumb's half-width inset, not the surrounding hit rectangle.
 	ui.Box().AccessHidden(true).Style(
 		s.Width(s.Fill),
 		s.Height(20),
-		s.Dynamic(func() s.Attr {
-			return s.PaddingX(paintutil.NativeSpace(tokens.Get(), 2.5))
-		}),
+		s.PaddingX(func() float32 { return paintutil.NativeSpace(tokens.Get(), 2.5) }),
 	).Children(func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(20)).Children(func() {
-			renderMark := func(mark SliderMark) {
-				ui.Text(mark.Label).Style(
+			for _, mark := range marks {
+				place := slidercore.ComputeMarkPlacement(mark.Value, minVal, maxVal, 48)
+				el := ui.Text(mark.Label).Style(
 					s.Position(s.Absolute),
 					s.Top(0),
 					s.Width(48),
 					s.SingleLine(true),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						lo, hi := readMin(), readMax()
-						place := slidercore.ComputeMarkPlacement(mark.Value, lo, hi, 48)
-						return s.Of(
-							s.InsetStart(s.Percent(place.StartPercent)),
-							s.MarginStart(place.MarginStart),
-							s.FontSize(tok.Typography.Caption),
-							s.TextColor(tok.Text.Muted),
-							s.TextAlign(toStyleAlign(place.Align)),
-						)
-					}),
+					s.InsetStart(s.Percent(place.StartPercent)),
+					s.MarginStart(place.MarginStart),
+					s.TextAlign(toStyleAlign(place.Align)),
+					paintutil.CaptionSize(tokens),
 				)
+				markEls = append(markEls, el)
 			}
-			if !marksDyn {
-				for _, mark := range readers.UntrackValue(readMarks) {
-					renderMark(mark)
-				}
-				return
-			}
-			forPositions(func() int { return len(readMarks()) }, func(i int) {
-				mount.Keyed(func() SliderMark {
-					if marks := readMarks(); i < len(marks) {
-						return marks[i]
-					}
-					return SliderMark{}
-				}, renderMark)
-			})
 		})
 	})
+	return markEls
 }
 
 func toCoreRect(r ui.Rect) slidercore.Rect {

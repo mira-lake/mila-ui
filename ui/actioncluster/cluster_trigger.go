@@ -3,47 +3,92 @@ package actioncluster
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-type clusterAnchor struct {
-	host, trigger  ui.Element
-	probe          *paintutil.HostProbe
-	focusProbe     ui.Element
-	guard          func() bool
-	bounds         *ui.Signal[ui.Rect]
-	pressed        *ui.Signal[bool]
-	ownUnavailable *ui.Memo[bool]
+var disabledLayoutStyle = s.Of(
+	s.Position(s.Absolute),
+	s.Size(0),
+	s.Disabled(s.Width(1)),
+)
 
-	unavailable *ui.Memo[bool]
+type clusterAnchor struct {
+	host, trigger ui.Element
+	focusProbe    ui.Element
+	disProbe      ui.Element
+	guard         func() bool
+	bounds        *ui.Signal[*ui.Rect]
+	pressed       *ui.Signal[bool]
+	hidden        ui.Reader[bool]
+	disabled      ui.Reader[bool]
+	unavailable   *ui.Memo[bool]
 }
 
-func newClusterAnchor(disabled *ui.Memo[bool], hidden ui.Reader[bool]) clusterAnchor {
-	own := ui.NewMemo(func() bool { return disabled.Get() || hidden.Get() })
-	ancestor := paintutil.NewHostProbe(true, own.Peek, nil)
+func newClusterAnchor(hidden ui.Reader[bool]) clusterAnchor {
 	return clusterAnchor{
-		bounds:         ui.NewSignal(ui.Rect{}),
-		pressed:        ui.NewSignal(false),
-		ownUnavailable: own,
-		probe:          ancestor,
-		unavailable:    ui.NewMemo(func() bool { return own.Get() || ancestor.Get() }),
+		bounds:  ui.NewSignalFunc[*ui.Rect](nil, nil),
+		pressed: ui.NewSignal(false),
+		hidden:  hidden,
 	}
+}
+
+func (a *clusterAnchor) readBounds() ui.Rect {
+	if r := a.bounds.Get(); r != nil {
+		return *r
+	}
+	return ui.Rect{}
+}
+
+func (a *clusterAnchor) peekBounds() ui.Rect {
+	if r := a.bounds.Peek(); r != nil {
+		return *r
+	}
+	return ui.Rect{}
+}
+
+func (a *clusterAnchor) setBounds(b ui.Rect) {
+	cp := b
+	a.bounds.Set(&cp)
 }
 
 func (a *clusterAnchor) changedBounds() (ui.Rect, bool) {
 	b := a.trigger.Bounds()
-	return b, b.W > 0 && b.H > 0 && b != a.bounds.Peek()
+	return b, b.W > 0 && b.H > 0 && b != a.peekBounds()
+}
+
+func observeDisabled(target ui.Element) ui.Reader[bool] {
+	if !target.Valid() {
+		return paintutil.EffectiveDisabled(target)
+	}
+	leaf, ok := paintutil.PassiveLeaf(target, disabledLayoutStyle)
+	if !ok {
+		return paintutil.EffectiveDisabled(target)
+	}
+	alive := mount.Alive()
+	size := leaf.Size()
+	return readers.Pair[bool]{
+		Read: func() bool {
+			sz := size.Get()
+			return !*alive || !target.Valid() || !leaf.Valid() || sz.Width > 0
+		},
+		Sample: func() bool {
+			return !*alive || !target.Valid() || !leaf.Valid() || size.Peek().Width > 0
+		},
+	}
 }
 
 type clusterAppearance struct {
-	tokens          ui.Reader[*theme.Tokens]
-	palette         *ui.Memo[*clusterPalette]
-	size            func() Size
-	icon, closeIcon *ui.SVG
-	labels          func() (string, string)
+	tokens    ui.Reader[*theme.Tokens]
+	palette   *ui.Memo[*clusterPalette]
+	size      Size
+	icon      func() *ui.SVG
+	closeIcon func() *ui.SVG
+	labels    func() (string, string)
 }
 
 func newClusterAppearance(c *ui.Context, o Options, tokens ui.Reader[*theme.Tokens]) *clusterAppearance {
@@ -53,10 +98,39 @@ func newClusterAppearance(c *ui.Context, o Options, tokens ui.Reader[*theme.Toke
 			value := resolvePalette(tokens.Get(), c.Preferences().HighContrast)
 			return &value
 		}, func(a, b *clusterPalette) bool { return *a == *b }),
-		size: o.size,
-		icon: o.Icon, closeIcon: o.CloseIcon,
-		labels: func() (string, string) { return fallbackLabels(c, o.label(), o.closeLabel()) },
+		size:      o.Size,
+		icon:      o.Icon,
+		closeIcon: o.CloseIcon,
+		labels:    func() (string, string) { return fallbackLabels(c, prop.ReadText(o.Label), prop.ReadText(o.CloseLabel)) },
 	}
+}
+
+func (look *clusterAppearance) readIcon() *ui.SVG {
+	if look.icon == nil {
+		return nil
+	}
+	return look.icon()
+}
+
+func (look *clusterAppearance) readCloseIcon() *ui.SVG {
+	if look.closeIcon == nil {
+		return nil
+	}
+	return look.closeIcon()
+}
+
+func (look *clusterAppearance) peekIcon() *ui.SVG {
+	if look.icon == nil {
+		return nil
+	}
+	return readers.UntrackValue(look.icon)
+}
+
+func (look *clusterAppearance) peekCloseIcon() *ui.SVG {
+	if look.closeIcon == nil {
+		return nil
+	}
+	return readers.UntrackValue(look.closeIcon)
 }
 
 func (look *clusterAppearance) closeLabel() string {
@@ -64,21 +138,14 @@ func (look *clusterAppearance) closeLabel() string {
 	return label
 }
 
-func (ctrl *clusterControl) bindFocusRing(btn ui.Element, look *clusterAppearance) {
-	readers.WatchSnapshot(look.tokens.Get, func(tok, _ *theme.Tokens) {
-		if ctrl.alive && btn.Valid() && tok != nil {
-			tok.ConfigureFocusRing(btn, false)
-		}
-	})
-}
-
-func (ctrl *clusterControl) mountTrigger(look *clusterAppearance, active *ui.Signal[bool]) {
+func (ctrl *clusterControl) mountTrigger(c *ui.Context, o Options, active *ui.Signal[bool]) *clusterAppearance {
 	a := &ctrl.anchor
 	hovered := ui.NewSignal(false)
-	diameter := func() s.Length { return s.Px(look.size().TriggerDiameter()) }
+	diameter := s.Px(o.Size.TriggerDiameter())
 
-	// Keep the option binding independent of Disabled on the returned button.
-	a.host = ui.Box().Disabled(a.ownUnavailable).Style(s.Shrink(0), s.Position(s.Relative), s.Size(diameter))
+	// Host carries hover tracking, viewport visibility, and stable overlay ownership
+	// without touching caller-owned Disabled or event slots on the returned trigger.
+	a.host = ui.Box().Style(s.Shrink(0), s.Position(s.Relative), s.Size(diameter))
 	a.host.OnHover(func(in bool) {
 		if ctrl.alive {
 			ctrl.st.hostHovered = in
@@ -87,8 +154,20 @@ func (ctrl *clusterControl) mountTrigger(look *clusterAppearance, active *ui.Sig
 		}
 	})
 
+	var look *clusterAppearance
 	a.host.Children(func() {
 		trigger := ui.ButtonBase().
+			Role(ui.RoleMenuButton).
+			HasPopup(ui.PopupMenu).
+			Expanded(ctrl.open)
+		a.trigger = trigger
+		a.disProbe = paintutil.DisabledProbe(trigger)
+		a.disabled = observeDisabled(trigger)
+		a.unavailable = ui.NewMemo(func() bool { return a.hidden.Get() || a.disabled.Get() })
+		tokens := paintutil.ObserveTheme(trigger)
+		look = newClusterAppearance(c, o, tokens)
+
+		trigger.
 			Style(
 				s.Shrink(0), s.Position(s.Relative), s.Size(diameter),
 				s.Radius(theme.RadiusPill),
@@ -120,9 +199,6 @@ func (ctrl *clusterControl) mountTrigger(look *clusterAppearance, active *ui.Sig
 					return []s.BoxShadow{look.tokens.Get().Shadow.Floating.BoxShadow()}
 				}),
 			).
-			Role(ui.RoleMenuButton).
-			HasPopup(ui.PopupMenu).
-			Expanded(ctrl.open).
 			Label(func() string {
 				expanded := ctrl.open.Get()
 				label, closeLabel := look.labels()
@@ -131,9 +207,9 @@ func (ctrl *clusterControl) mountTrigger(look *clusterAppearance, active *ui.Sig
 				}
 				return label
 			})
-		a.trigger = trigger
+
 		overlay.BindAnchorLifecycle(trigger)
-		ctrl.bindFocusRing(trigger, look)
+		paintutil.BindFocusRing(trigger, look.tokens, nil)
 		attachClusterTooltip(trigger, func() string {
 			if ctrl.open.Get() {
 				return ""
@@ -141,10 +217,15 @@ func (ctrl *clusterControl) mountTrigger(look *clusterAppearance, active *ui.Sig
 			label, _ := look.labels()
 			return label
 		}, look.tokens)
-		trigger.OnKey(ctrl.triggerKey)
-		bindTriggerClick(trigger, a, ctrl.toggle)
 
-		// The internal foreground leaves the trigger's paint slots available.
+		clearPointer := bindTriggerClick(trigger, a, func() { ctrl.toggle() })
+		trigger.OnKey(func(k ui.KeyEvent) bool {
+			clearPointer()
+			return ctrl.triggerKey(k)
+		})
+
+		// Internal foreground, focus sentinel, and bounds probe leave all
+		// caller-facing slots on trigger available.
 		var face ui.Element
 		trigger.Children(func() {
 			face = clusterFace().DimDisabled(false).Hidden(active)
@@ -156,24 +237,73 @@ func (ctrl *clusterControl) mountTrigger(look *clusterAppearance, active *ui.Sig
 				unavail := a.unavailable.Peek() || p.Disabled()
 				hov := !unavail && hovered.Peek()
 				prs := !unavail && a.pressed.Peek()
-				paintTriggerForeground(p, r, pal.triggerPalette, look.size().IconSize(), 0, look.icon, look.closeIcon, hov, prs, unavail)
+				paintTriggerForeground(p, r, pal.triggerPalette, look.size.IconSize(), 0, look.peekIcon(), look.peekCloseIcon(), hov, prs, unavail)
 			})
+
+			// Non-tabbable internal focus sentinel inside trigger lets
+			// floating-layer activations verify live self or ancestor
+			// availability synchronously before paint without clobbering focus
+			// when disabled.
+			a.focusProbe = ui.Box().
+				Style(s.Position(s.Absolute), s.InsetStart(0), s.Top(0), s.Width(0), s.Height(0)).
+				Focusable().
+				TabStop(false).
+				PassThrough(true).
+				AccessHidden(true).
+				DimDisabled(false)
 		})
 
-		type faceState struct {
-			palette                       clusterPalette
-			size                          Size
+		if boundsProbe, ok := paintutil.PassiveLeaf(trigger, paintutil.ProbeStyle); ok {
+			boundsProbe.Draw(func(_ *ui.Painter, _ ui.Rect) {
+				if !ctrl.alive || !a.trigger.Valid() {
+					return
+				}
+				if b, changed := a.changedBounds(); changed {
+					c.Post(func() {
+						if ctrl.alive {
+							a.setBounds(b)
+						}
+					})
+				}
+			})
+		}
+
+		type triggerFaceKey struct {
+			palette                       *clusterPalette
+			icon, closeIcon               *ui.SVG
 			hovered, pressed, unavailable bool
 		}
-		readers.WatchSnapshot(func() faceState {
-			return faceState{*look.palette.Get(), look.size(), hovered.Get(), a.pressed.Get(), a.unavailable.Get()}
-		}, func(_, _ faceState) {
+		var (
+			last    triggerFaceKey
+			faceRev uint64
+			sampled bool
+		)
+		readers.WatchUint64(func() uint64 {
+			next := triggerFaceKey{
+				palette:     look.palette.Get(),
+				icon:        look.readIcon(),
+				closeIcon:   look.readCloseIcon(),
+				hovered:     hovered.Get(),
+				pressed:     a.pressed.Get(),
+				unavailable: a.unavailable.Get(),
+			}
+			if !sampled {
+				sampled = true
+				last = next
+				return faceRev
+			}
+			if next != last {
+				last = next
+				faceRev++
+			}
+			return faceRev
+		}, func(_, _ uint64) {
 			if ctrl.alive && face.Valid() && !active.Peek() {
 				face.Repaint()
 			}
 		})
-		ctrl.trackAnchor()
 	})
+	return look
 }
 
 func clusterFace() ui.Element {
@@ -184,59 +314,9 @@ func clusterFace() ui.Element {
 		AccessHidden(true)
 }
 
-func (ctrl *clusterControl) trackAnchor() {
-	c := ui.Current()
-	a := &ctrl.anchor
-	// Non-tabbable internal focus sentinel inside host lets floating-layer
-	// activations verify live ancestor availability synchronously before paint.
-	// PassThrough keeps it out of pointer hit-testing without marking it inert.
-	a.focusProbe = ui.Box().
-		Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(0), s.Height(0)).
-		Focusable().
-		TabStop(false).
-		PassThrough(true).
-		AccessHidden(true).
-		DimDisabled(false)
-
-	a.probe.BeforePaint = func() {
-		if !ctrl.alive || !a.trigger.Valid() {
-			return
-		}
-		if b, changed := a.changedBounds(); changed {
-			c.Post(func() {
-				if ctrl.alive {
-					a.bounds.Set(b)
-				}
-			})
-		}
-	}
-	a.probe.Attach(a.trigger)
-	a.probe.IsOpen = ctrl.open.Peek
-	a.probe.Close = func() { ctrl.open.Set(false) }
-}
-
 func attachClusterTooltip(anchor ui.Element, label func() string, tokens ui.Reader[*theme.Tokens]) {
-	c := ui.Current()
 	ui.TooltipBase(anchor, label, func(tip ui.Element) {
-		tip.Style(s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			t := c.Theme()
-			attrs := []s.Attr{
-				s.MaxWidth(t.Space(80)),
-				s.Padding(t.Space(1.25), t.Space(2)),
-				s.Radius(t.Space(1.25)),
-				s.Background(tok.Surface.Inverse),
-				s.TextColor(tok.Text.OnInverse),
-				s.FontSize(tok.Typography.Label),
-			}
-			if tok.Traits.StrokeElevation {
-				attrs = append(attrs, s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Control))
-			}
-			if !tok.Traits.SuppressShadows {
-				attrs = append(attrs, tok.Shadow.Card.Attr())
-			}
-			return s.Of(attrs...)
-		}))
+		tip.Style(paintutil.LabelTipStyle(tokens))
 		ui.Text(label)
 	})
 }

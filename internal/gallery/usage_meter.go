@@ -276,9 +276,9 @@ func (s *State) usageMeterDetail(index int) documentDetail {
 					} else {
 						button.ToggleButton(d.Added, usageCopy(c.Locale(), "Consume"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Style(style.AlignSelf(style.Start))
 					}
-					checkbox.Checkbox(d.Unknown, checkbox.Options{Label: usageCopy(c.Locale(), "ReadingUnknown")})
+					checkbox.Checkbox(d.Unknown, checkbox.Options{Label: func() string { return usageCopy(c.Locale(), "ReadingUnknown") }})
 				} else if index == 5 {
-					checkbox.Checkbox(d.Known, checkbox.Options{Label: usageCopy(c.Locale(), "Known")})
+					checkbox.Checkbox(d.Known, checkbox.Options{Label: func() string { return usageCopy(c.Locale(), "Known") }})
 				} else {
 					addKey := "Add"
 					if index == 6 {
@@ -286,7 +286,7 @@ func (s *State) usageMeterDetail(index int) documentDetail {
 					}
 					button.ToggleButton(d.Added, usageCopy(c.Locale(), addKey), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Style(style.AlignSelf(style.Start))
 					if index == 6 {
-						checkbox.Checkbox(d.Unknown, checkbox.Options{Label: usageCopy(c.Locale(), "UnknownContext")})
+						checkbox.Checkbox(d.Unknown, checkbox.Options{Label: func() string { return usageCopy(c.Locale(), "UnknownContext") }})
 					}
 				}
 			},

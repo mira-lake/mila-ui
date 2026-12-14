@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/tableofcontents"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func chapters(prefix string) []tableofcontents.Item {
@@ -39,10 +40,8 @@ func TestRevealAfterHeadingLayout(t *testing.T) {
 				ctx = ui.Current()
 				ctx.DisableAnimations()
 				ui.Show(mounted.Get, func() {
-					tableofcontents.Navigation(&state, nil, tableofcontents.Reading{}, tableofcontents.Options{
-						Height:        112,
-						ItemsReader:   itemsSig,
-						ReadingReader: readingSig,
+					tableofcontents.Navigation(&state, itemsSig, readingSig.Get, tableofcontents.Options{
+						Height: 112,
 					})
 				}, func() {
 					ui.Text("Other page")
@@ -110,9 +109,8 @@ func TestManualDirectoryScrollSuppressesRevealAfterIdle(t *testing.T) {
 	h := testkit.New(t, func() {
 		ctx = ui.Current()
 		ctx.DisableAnimations()
-		tableofcontents.Navigation(&state, items, tableofcontents.Reading{}, tableofcontents.Options{
-			Height:        112,
-			ReadingReader: readingSig,
+		tableofcontents.Navigation(&state, items, readingSig.Get, tableofcontents.Options{
+			Height: 112,
 		})
 	}, testkit.WithSize(280, 250))
 
@@ -157,9 +155,8 @@ func TestHiddenDirectoryWaitsForLayoutWithoutPolling(t *testing.T) {
 		ctx = ui.Current()
 		ctx.DisableAnimations()
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Hidden(hidden).Children(func() {
-			tableofcontents.Navigation(&state, items, tableofcontents.Reading{}, tableofcontents.Options{
-				Height:        112,
-				ReadingReader: readingSig,
+			tableofcontents.Navigation(&state, items, readingSig.Get, tableofcontents.Options{
+				Height: 112,
 			})
 		})
 	}, testkit.WithSize(280, 250))
@@ -190,10 +187,9 @@ func TestKeyboardRevealRespectsReducedMotion(t *testing.T) {
 	items := chapters("Section")
 	h := testkit.New(t, func() {
 		tableofcontents.Navigation(&state, items, tableofcontents.Reading{Max: 1900}, tableofcontents.Options{
-			Height:       112,
-			ReduceMotion: true,
+			Height: 112,
 		})
-	}, testkit.WithSize(250, 220))
+	}, testkit.WithSize(250, 220), testkit.WithReduceMotion(true))
 
 	if err := h.Click(items[0].Label); err != nil {
 		t.Fatal(err)
@@ -217,10 +213,10 @@ func TestManualScrollAtBoundaryCancelsPendingReveal(t *testing.T) {
 	readingSig := ui.NewSignal(tableofcontents.Reading{Max: 1900, Height: 100})
 	reduceSig := ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		tableofcontents.Navigation(&state, items, tableofcontents.Reading{}, tableofcontents.Options{
-			Height:             112,
-			ReadingReader:      readingSig,
-			ReduceMotionReader: reduceSig,
+		theme.WithReducedMotion(reduceSig, func() {
+			tableofcontents.Navigation(&state, items, readingSig.Get, tableofcontents.Options{
+				Height: 112,
+			})
 		})
 	}, testkit.WithSize(250, 220))
 
@@ -247,9 +243,10 @@ func TestReducingMotionDuringKeyboardRevealKeepsFocusTarget(t *testing.T) {
 	items := chapters("Section")
 	reduceSig := ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		tableofcontents.Navigation(&state, items, tableofcontents.Reading{Max: 1900}, tableofcontents.Options{
-			Height:             112,
-			ReduceMotionReader: reduceSig,
+		theme.WithReducedMotion(reduceSig, func() {
+			tableofcontents.Navigation(&state, items, tableofcontents.Reading{Max: 1900}, tableofcontents.Options{
+				Height: 112,
+			})
 		})
 	}, testkit.WithSize(250, 220))
 
@@ -286,11 +283,12 @@ func TestDefaultLandmarkFollowsLocale(t *testing.T) {
 func TestResizeDuringSmoothKeyboardRevealKeepsFocusTarget(t *testing.T) {
 	var state tableofcontents.State
 	items := chapters("Section")
-	heightSig := ui.NewSignal(float32(160))
+	heightSig := ui.NewSignal(float32(190))
 	h := testkit.New(t, func() {
-		tableofcontents.Navigation(&state, items, tableofcontents.Reading{Y: 0, Max: 1900, Height: 100}, tableofcontents.Options{
-			HeightReader: heightSig,
-		})
+		tableofcontents.Navigation(&state, items, tableofcontents.Reading{Y: 0, Max: 1900, Height: 100}, tableofcontents.Options{}).
+			Style(s.Dynamic(func() s.Attr {
+				return s.Height(heightSig.Get())
+			}))
 	}, testkit.WithSize(260, 240))
 
 	if err := h.Click(items[0].Label); err != nil {
@@ -303,7 +301,7 @@ func TestResizeDuringSmoothKeyboardRevealKeepsFocusTarget(t *testing.T) {
 	}
 
 	// Shrink the directory viewport mid-glide while reading remains at row 0.
-	heightSig.Set(84)
+	heightSig.Set(114)
 	h.Frame()
 	h.Advance(2 * time.Second)
 
@@ -373,11 +371,12 @@ func TestRowReflowAndGrowthDuringSmoothGlideTracksUpdatedTarget(t *testing.T) {
 	t.Run("viewport-growth-brings-target-in-view", func(t *testing.T) {
 		var state tableofcontents.State
 		items := chapters("Section")[:10]
-		heightSig := ui.NewSignal(float32(96))
+		heightSig := ui.NewSignal(float32(126))
 		h := testkit.New(t, func() {
-			tableofcontents.Navigation(&state, items, tableofcontents.Reading{Y: 0, Max: 900, Height: 100}, tableofcontents.Options{
-				HeightReader: heightSig,
-			})
+			tableofcontents.Navigation(&state, items, tableofcontents.Reading{Y: 0, Max: 900, Height: 100}, tableofcontents.Options{}).
+				Style(s.Dynamic(func() s.Attr {
+					return s.Height(heightSig.Get())
+				}))
 		}, testkit.WithSize(240, 420))
 
 		if err := h.Click(items[0].Label); err != nil {
@@ -390,7 +389,7 @@ func TestRowReflowAndGrowthDuringSmoothGlideTracksUpdatedTarget(t *testing.T) {
 		}
 
 		// Expand height so the entire list fits in view mid-glide.
-		heightSig.Set(340)
+		heightSig.Set(370)
 		h.Frame()
 		h.Advance(2 * time.Second)
 

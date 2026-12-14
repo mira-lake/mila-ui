@@ -33,12 +33,6 @@ type placeholderFrame struct {
 }
 
 func styleCanAnimate(style Style) bool {
-	if style.ReduceMotion {
-		return false
-	}
-	if style.AnimationFunc != nil {
-		return true
-	}
 	return style.Animation == Pulse || style.Animation == Shimmer
 }
 
@@ -52,7 +46,7 @@ func newPlaceholderPaint(box, canvas ui.Element, style Style, needDirection bool
 		canAnimate: canAnimate,
 	}
 	if canAnimate {
-		st.reduced = mount.ForceReduced(style.ReduceMotion, style.ReduceMotionFunc)
+		st.reduced = motion.Reduced(false)
 		st.pace = motion.PaceOf(motion.CadenceAmbient)
 		timer := paintutil.NewRepaintTimer(canvas)
 		// Draw can skip every line when the clip shows only a paragraph gap.
@@ -67,7 +61,7 @@ func newPlaceholderPaint(box, canvas ui.Element, style Style, needDirection bool
 		})
 	}
 
-	trackDir := needDirection || (canAnimate && (style.AnimationFunc != nil || style.Animation == Shimmer))
+	trackDir := needDirection || (canAnimate && style.Animation == Shimmer)
 	if trackDir {
 		// Subscribe to window and subtree direction changes while querying box's
 		// effective subtree direction so explicit Direction overrides stay honored.
@@ -88,9 +82,6 @@ func newPlaceholderPaint(box, canvas ui.Element, style Style, needDirection bool
 		if canAnimate {
 			_ = st.reduced.Get()
 			_ = st.pace.Get()
-			if style.AnimationFunc != nil {
-				st.animation = style.AnimationFunc()
-			}
 		}
 		if stateInit && canvas.Valid() {
 			canvas.Repaint()
@@ -124,16 +115,12 @@ func (st *placeholderPaint) frame(p *ui.Painter, r ui.Rect, disabled bool) place
 	if !st.canAnimate {
 		return frame
 	}
-	anim := st.animation
-	if anim != Pulse && anim != Shimmer {
-		return frame
-	}
 	if disabled || st.reduced.Peek() || p.ReduceMotion() || !paintutil.PaintActive(st.c, r, p.Visible()) {
 		return frame
 	}
 	// Resolve the shared clock once for all visible lines in a Draw.
 	phase := paintutil.CyclePhase(p.Now(), cycle)
-	if anim == Pulse {
+	if st.animation == Pulse {
 		strength := paintutil.CosineAtPhase(phase)
 		frame.color = base.Mix(shine, strength)
 	} else {

@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -384,7 +385,7 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 					{ID: "compact", Label: foundationCopy(locale, "RadiusCompact")},
 					{ID: "soft", Label: foundationCopy(locale, "RadiusSoft")},
 				}, segmented.Options{
-					Label: foundationCopy(locale, "TryOnRadiusLabel"),
+					Label: prop.Str(foundationCopy(locale, "TryOnRadiusLabel")),
 					Size:  button.Small,
 					OnChange: func(id string) {
 						s.setRadiusStyle(foundationRadiusFromID(id))
@@ -404,7 +405,7 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 					{ID: "solid", Label: foundationCopy(locale, "MaterialSolid")},
 					{ID: "translucent", Label: foundationCopy(locale, "MaterialTranslucent")},
 				}, segmented.Options{
-					Label: foundationCopy(locale, "TryOnMaterialLabel"),
+					Label: prop.Str(foundationCopy(locale, "TryOnMaterialLabel")),
 					Size:  button.Small,
 					OnChange: func(id string) {
 						if id == "translucent" {
@@ -424,7 +425,7 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 					{ID: "40", Label: foundationCopy(locale, "TryOnTint40")},
 					{ID: "100", Label: foundationCopy(locale, "TryOnTint100")},
 				}, segmented.Options{
-					Label: foundationCopy(locale, "TryOnTintLabel"),
+					Label: prop.Str(foundationCopy(locale, "TryOnTintLabel")),
 					Size:  button.Small,
 					OnChange: func(id string) {
 						s.setAppearanceTint(foundationTintFromID(id))
@@ -438,7 +439,7 @@ func (s *State) renderThemeControlDeck(st *foundationTryOnState, opts ui.Reader[
 						{ID: "workbench", Label: foundationCopy(locale, "TryOnLayout2Up")},
 						{ID: "panorama", Label: foundationCopy(locale, "TryOnLayout4Up")},
 					}, segmented.Options{
-						Label: foundationCopy(locale, "TryOnLayoutLabel"),
+						Label: prop.Str(foundationCopy(locale, "TryOnLayoutLabel")),
 						Size:  button.Small,
 					}).Key("layout-seg")
 				})

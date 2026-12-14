@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -17,13 +18,13 @@ func TestDescriptionsResponsivePairsAndFullWidth(t *testing.T) {
 	for _, width := range []float32{280, 760} {
 		modelValue := "Sol with a long caller-formatted model description that wraps across lines"
 		items := []descriptions.DescriptionItem{
-			{ID: "a", Label: "Model", Value: modelValue},
-			{ID: "b", Label: "Region", Value: "US West"},
-			{ID: "c", Label: "Note", Value: "Full row", FullWidth: true},
+			{ID: "a", Label: prop.Str("Model"), Value: prop.Str(modelValue)},
+			{ID: "b", Label: prop.Str("Region"), Value: prop.Str("US West")},
+			{ID: "c", Label: prop.Str("Note"), Value: prop.Str("Full row"), FullWidth: true},
 		}
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-				descriptions.Descriptions(descriptions.Options{Items: items, MinColumnWidth: 240})
+				descriptions.Descriptions(items, descriptions.Options{MinColumnWidth: 240})
 			})
 		}, testkit.WithSize(width, 600), testkit.WithMode(theme.AppearanceLight))
 
@@ -55,19 +56,18 @@ func TestDescriptionsExactUpdatesAndNativeContentIdentity(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-			descriptions.Descriptions(descriptions.Options{
-				Label:    "Readings",
+			descriptions.Descriptions([]descriptions.DescriptionItem{
+				{ID: "rate", Label: prop.Str("Rate"), Value: valueSig.Get},
+				{ID: "zero", Label: prop.Str("Zero"), Value: prop.Str("0 Token")},
+				{ID: "unknown", Label: prop.Str("Cost"), Value: prop.Str("Unknown")},
+				{ID: "empty", Label: prop.Str("Empty")},
+				{ID: "rich", Label: prop.Str("Native slot"), Content: func() {
+					ui.Button("Native action").Ref(&rich).OnClick(func() { clicks++ })
+				}},
+			}, descriptions.Options{
+				Label:    prop.Str("Readings"),
 				Compact:  true,
 				ValueEnd: true,
-				Items: []descriptions.DescriptionItem{
-					{ID: "rate", Label: "Rate", ValueReader: valueSig},
-					{ID: "zero", Label: "Zero", Value: "0 Token"},
-					{ID: "unknown", Label: "Cost", Value: "Unknown"},
-					{ID: "empty", Label: "Empty", Value: ""},
-					{ID: "rich", Label: "Native slot", Content: func() {
-						ui.Button("Native action").Ref(&rich).OnClick(func() { clicks++ })
-					}},
-				},
 			})
 		})
 	}, testkit.WithSize(320, 600), testkit.WithMode(theme.AppearanceDark))
@@ -103,13 +103,12 @@ func TestDescriptionsLongContentAndVerticalOrder(t *testing.T) {
 				path := "/workspace/project/a-very-long-unbroken-component-name/description-list"
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
-						descriptions.Descriptions(descriptions.Options{
+						descriptions.Descriptions([]descriptions.DescriptionItem{
+							{ID: "path", Label: prop.Str("Workspace"), Value: prop.Str(path), Detail: prop.Str("Caller-provided location")},
+							{ID: "next", Label: prop.Str("Next"), Value: prop.Str("Ready")},
+						}, descriptions.Options{
 							Vertical: vertical,
 							Bordered: bordered,
-							Items: []descriptions.DescriptionItem{
-								{ID: "path", Label: "Workspace", Value: path, Detail: "Caller-provided location"},
-								{ID: "next", Label: "Next", Value: "Ready"},
-							},
 						})
 					})
 				}, testkit.WithSize(280, 700), testkit.WithMode(theme.AppearanceLight))
@@ -136,14 +135,13 @@ func TestDescriptionsLiveThemeModeAndHighContrastSwitch(t *testing.T) {
 	var root ui.Element
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
-			root = descriptions.Descriptions(descriptions.Options{
-				Label:      "Specs",
+			root = descriptions.Descriptions([]descriptions.DescriptionItem{
+				{ID: "model", Label: prop.Str("Model"), Value: prop.Str("Sol")},
+				{ID: "region", Label: prop.Str("Region"), Value: prop.Str("US West")},
+			}, descriptions.Options{
+				Label:      prop.Str("Specs"),
 				Bordered:   true,
 				LabelWidth: 110,
-				Items: []descriptions.DescriptionItem{
-					{ID: "model", Label: "Model", Value: "Sol"},
-					{ID: "region", Label: "Region", Value: "US West"},
-				},
 			})
 		})
 	}, testkit.WithSize(480, 200), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight}))

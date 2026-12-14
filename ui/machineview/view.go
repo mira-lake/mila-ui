@@ -676,11 +676,11 @@ func renderFleetHealthPill(c *ui.Context, summaryMemo *ui.Memo[*Summary], dictMe
 	}, func(a, b *healthPillSpec) bool { return *a == *b })
 
 	tag.Tag(func() string { return pillMemo.Get().text }, tag.Options{
-		ToneFunc:  func() tag.Tone { return pillMemo.Get().tone },
-		ColorFunc: func() s.Color { return pillMemo.Get().color },
-		Size:      tag.TagMicro,
-		Pill:      true,
-		Dot:       true,
+		Tone:  func() tag.Tone { return pillMemo.Get().tone },
+		Color: func() s.Color { return pillMemo.Get().color },
+		Size:  tag.TagMicro,
+		Pill:  true,
+		Dot:   true,
 	}).Style(s.FontFeatures("tnum")).Role(ui.RoleStatus).Label(func() string { return pillMemo.Get().text })
 }
 

@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	uichart "github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 var lineChartIDs = []string{"line-basic", "line-smooth", "line-multiple", "line-step", "line-threshold", "line-live"}
@@ -217,11 +218,11 @@ func (s *State) lineChartSections(index int) documentDetail {
 			Settings: func() {
 				lang := ui.Current().Locale()
 				d.controls(func() {
-					checkbox.Checkbox(d.Points, checkbox.Options{Label: lineCopy(lang, "Points")})
-					checkbox.Checkbox(d.Missing, checkbox.Options{Label: lineCopy(lang, "Missing")})
+					checkbox.Checkbox(d.Points, checkbox.Options{Label: prop.Str(lineCopy(lang, "Points"))})
+					checkbox.Checkbox(d.Missing, checkbox.Options{Label: prop.Str(lineCopy(lang, "Missing"))})
 				}, func() {
 					if index == 5 {
-						checkbox.Checkbox(d.Paused, checkbox.Options{Label: lineCopy(lang, "Pause")})
+						checkbox.Checkbox(d.Paused, checkbox.Options{Label: prop.Str(lineCopy(lang, "Pause"))})
 						button.Button(lineCopy(lang, "Reset"), button.Options{Style: button.Style{Size: button.Small}}).OnClick(d.resetSamples)
 					}
 				})

@@ -61,7 +61,7 @@ func renderOverviewArtifactDetails(state *OverviewState, data OverviewData, art 
 	}
 	descItems := []descriptions.DescriptionItem{
 		{
-			ID: "version", Label: panelText("threadPanelArtifactsVersion", nil), SingleLine: true,
+			ID: "version", Label: func() string { return panelText("threadPanelArtifactsVersion", nil) }, SingleLine: true,
 			Content: func() {
 				picker.Select(versionID, options, picker.SelectOptions{
 					Label:        panelText("threadPanelArtifactsVersion", nil),
@@ -75,7 +75,7 @@ func renderOverviewArtifactDetails(state *OverviewState, data OverviewData, art 
 			},
 		},
 		{
-			ID: "source", Label: panelText("threadPanelArtifactsSource", nil), SingleLine: true,
+			ID: "source", Label: func() string { return panelText("threadPanelArtifactsSource", nil) }, SingleLine: true,
 			Content: func() {
 				if art.SourceAgent == "" {
 					ui.Text(panelText("threadPanelOverviewCurrentThread", nil)).Style(s.FontSize(tok.Typography.Label))
@@ -99,22 +99,21 @@ func renderOverviewArtifactDetails(state *OverviewState, data OverviewData, art 
 	}
 	if updatedText != "" {
 		descItems = append(descItems, descriptions.DescriptionItem{
-			ID: "updated", Label: panelText("threadPanelOverviewUpdated", nil), SingleLine: true, Value: updatedText,
+			ID: "updated", Label: func() string { return panelText("threadPanelOverviewUpdated", nil) }, SingleLine: true, Value: prop.Str(updatedText),
 		})
 	}
 	if revision.Path != "" {
 		descItems = append(descItems, descriptions.DescriptionItem{
-			ID: "path", Label: panelText("threadPanelOverviewArtifactLocation", nil), SingleLine: true,
+			ID: "path", Label: func() string { return panelText("threadPanelOverviewArtifactLocation", nil) }, SingleLine: true,
 			Content: func() {
 				overviewPath(revision.Path, panelText("threadPanelOverviewCopyArtifactPath", nil), reduced)
 			},
 		})
 	}
-	descriptions.Descriptions(descriptions.Options{
-		Label:      panelText("threadPanelOverviewArtifactDetails", nil),
+	descriptions.Descriptions(descItems, descriptions.Options{
+		Label:      func() string { return panelText("threadPanelOverviewArtifactDetails", nil) },
 		Compact:    true,
 		LabelWidth: 76,
-		Items:      descItems,
 	})
 }
 

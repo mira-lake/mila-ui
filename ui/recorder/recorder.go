@@ -1,6 +1,7 @@
 package recorder
 
 import (
+	"math"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -8,11 +9,12 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/recordercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -79,37 +81,46 @@ const (
 	InPlace
 )
 
-// Options configures a controlled recording strip. Samples is amplitude
-// history ordered oldest to newest; only its newest 56 values are displayed.
-// Values are clamped to [0,1], and nonfinite values are treated as silence.
+// Options configures a controlled recording strip.
+//
+// Phase, Elapsed, Samples, and SlideBounds are live getters read reactively;
+// nil defaults to Idle, 0, nil, and window bounds respectively. Samples is
+// amplitude history ordered oldest to newest; only its newest 56 values are
+// displayed, clamped to [0,1] with nonfinite values treated as silence.
 // Elapsed is supplied by the caller and never advances on its own.
-// Size selects 40-DIP (SizeDefault), 36-DIP (SizeMedium) or 28-DIP (SizeSmall)
-// geometry. Width defaults to 320 DIPs. Centered shrinks to the available
-// parent width; Sliding modes keep a fixed square slot matching Size.
-// SlideBounds optionally supplies the allowed horizontal area in window DIPs;
-// its zero value uses the window. Width is capped to the selected side's space.
-// Provide at least twice the slot width on one side, including the anchor;
-// narrow strips omit time, then the waveform. Even a fixed direction reverses
-// when only the other side fits both actions. Ancestors must allow the capsule
-// to paint within that area without clipping.
+//
+// Appearance, Size, Expansion, Width, and action callbacks are mount-stable
+// configuration. Size selects 40-DIP (SizeDefault), 36-DIP (SizeMedium) or
+// 28-DIP (SizeSmall) geometry. Width defaults to 320 DIPs. Centered shrinks
+// to the available parent width; Sliding modes keep a fixed square slot
+// matching Size. SlideBounds optionally supplies the allowed horizontal area
+// in window DIPs. Provide at least twice the slot width on one side, including
+// the anchor; narrow strips omit time, then the waveform. Even a fixed
+// direction reverses when only the other side fits both actions. Ancestors
+// must allow the capsule to paint within that area without clipping.
 //
 // OnStart, OnConfirm and OnCancel are deferred native input actions. Set Phase
-// in the caller after accepting the action. Confirm requests stopping capture;
-// the caller may show Processing or return straight to Idle. These callbacks do
-// not run from rendering, animation or elapsed-time changes. Nil callbacks
-// disable their corresponding actions. All labels have localized defaults.
+// in the caller after accepting the action. Nil callbacks disable their
+// corresponding actions. All button labels have localized defaults. Chain
+// Element.Disabled and Element.Label on the returned element, and configure
+// reduced motion via theme.WithReducedMotion or motion.Adopt.
 type Options struct {
-	Phase                                                   Phase
-	Appearance                                              Appearance
-	Size                                                    Size
-	Expansion                                               Expansion
-	Elapsed                                                 time.Duration
-	Samples                                                 []float32
-	Width                                                   float32
-	SlideBounds                                             ui.Rect
-	Disabled, ReduceMotion                                  bool
-	Label, StartLabel, CancelLabel, ConfirmLabel, BusyLabel string
-	OnStart, OnConfirm, OnCancel                            func()
+	Appearance Appearance
+	Size       Size
+	Expansion  Expansion
+	Width      float32
+
+	Phase       func() Phase
+	Elapsed     func() time.Duration
+	Samples     func() []float32
+	SlideBounds func() ui.Rect
+
+	StartLabel   prop.Text
+	CancelLabel  prop.Text
+	ConfirmLabel prop.Text
+	BusyLabel    prop.Text
+
+	OnStart, OnConfirm, OnCancel func()
 }
 
 type recorderMetrics struct {
@@ -163,83 +174,63 @@ var recorderExpandAnim = ui.Animation{
 // while focus is inside the active strip. Opening transfers trigger focus to
 // Cancel, or to Finish if Cancel is unavailable. Processing moves focus from
 // Finish to Cancel when available. Closing returns strip focus to the microphone.
-// Disabled blocks input without changing caller state. The caller owns capture
-// and result handling, including when the presentation is hidden or removed.
-// System or explicit reduced motion removes expansion, smoothing and shimmer.
-func Recorder[V OptionsValue](o V) ui.Element {
-	return mountRecorder(o)
-}
-
-func mountRecorder(o any) ui.Element {
+// Disable the control with native Element.Disabled on the returned element or an
+// ancestor; configure reduced motion via theme.WithReducedMotion or motion.Adopt.
+func Recorder(o Options) ui.Element {
 	c := ui.Current()
-	readOpts, optsDyn, initOpts := readers.Source[Options](o)
-	if !optsDyn {
-		if initOpts.Expansion == InPlace {
-			return inPlaceRecorder(c, readOpts, false, initOpts, false)
-		}
-		return stripRecorder(c, readOpts, false, initOpts, false, nil)
+	reduced := motion.Reduced(false)
+	if o.Expansion == InPlace {
+		return inPlaceRecorder(c, o, reduced)
 	}
-
-	initCorePhase := recordercore.NormalizePhase(recordercore.Phase(initOpts.Phase))
-	stripShownSig := ui.NewSignal(initCorePhase != recordercore.PhaseIdle).OwnedWrite()
-	shell := ui.Row().Style(
-		s.Align(s.Center),
-		s.Justify(s.Center),
-		s.Dynamic(func() s.Attr {
-			opts := readOpts()
-			if opts.Expansion == InPlace {
-				return s.NoShrink(true)
-			}
-			if recordercore.IsSliding(recordercore.Expansion(opts.Expansion)) {
-				z := 1
-				if stripShownSig.Get() || recordercore.NormalizePhase(recordercore.Phase(opts.Phase)) != recordercore.PhaseIdle {
-					z = 2
-				}
-				return s.Of(s.NoShrink(true), s.ZIndex(z))
-			}
-			return s.Of(s.MinWidth(0), s.Shrink(1))
-		}),
-	).DimDisabled(false)
-
-	restoreFocus := false
-	shell.Children(func() {
-		begin := func() (Options, bool) {
-			want := restoreFocus
-			restoreFocus = false
-			ui.OnCleanup(func() {
-				if shell.Valid() {
-					restoreFocus = ui.Untrack(shell.FocusWithin)
-				}
-			})
-			return sampleOptions(readOpts), want
-		}
-		ui.Show(func() bool {
-			return readOpts().Expansion == InPlace
-		}, func() {
-			cur, want := begin()
-			inPlaceRecorder(c, readOpts, true, cur, want)
-		}, func() {
-			cur, want := begin()
-			stripRecorder(c, readOpts, true, cur, want, stripShownSig)
-		})
-	})
-	return shell
+	return stripRecorder(c, o, reduced)
 }
 
-func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpts Options, focusOnMount bool, hostShownSig *ui.Signal[bool]) ui.Element {
+func stripRecorder(c *ui.Context, o Options, reduced ui.Reader[bool]) ui.Element {
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 	winSize := c.Size()
-	reduced := mount.OptionsReduced(optsDyn, initOpts.ReduceMotion, func() bool { return readOpts().ReduceMotion })
+
+	readPhase := func() recordercore.Phase { return readCorePhase(o.Phase) }
+	readElapsed := func() time.Duration {
+		if o.Elapsed == nil {
+			return 0
+		}
+		return o.Elapsed()
+	}
+	readSamples := func() []float32 {
+		if o.Samples == nil {
+			return nil
+		}
+		return o.Samples()
+	}
+	readSlideBounds := func() ui.Rect {
+		if o.SlideBounds == nil {
+			return ui.Rect{}
+		}
+		return sanitizeSlideBounds(o.SlideBounds())
+	}
 
 	var m recorderMotion
-	var scopeSlot, anchorSlot, cancelSlot handlepool.Slot
+	var anchorSlot, cancelSlot handlepool.Slot
 
-	initCorePhase := recordercore.NormalizePhase(recordercore.Phase(initOpts.Phase))
-	root, ownDisFn := recorderRoot(c, readOpts, optsDyn, initOpts)
-	scopeSlot.Bind(root)
+	root := recorderRoot(c, readPhase)
 	alive := true
 	ui.OnCleanup(func() { alive = false })
+
+	tokens := paintutil.ObserveTheme(root)
+	effDis := paintutil.EffectiveDisabled(root)
+	disProbe := paintutil.DisabledProbe(root)
+
+	isDisabledSync := func() bool {
+		ui.Flush()
+		if disProbe.Valid() {
+			return paintutil.DisabledNow(root, disProbe)
+		}
+		return effDis.Peek()
+	}
+
+	metrics := metricsFor(o.Size, tokens.Peek().Typography)
+	sliding := recordercore.IsSliding(recordercore.Expansion(o.Expansion))
 
 	anchorBoundsSig := ui.NewSignal(ui.Rect{}).OwnedWrite()
 	committedWidthSig := ui.NewSignal(float32(0)).OwnedWrite()
@@ -254,32 +245,20 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 	var (
 		ringStopFn func()
 		expandAnim *ui.Animated
-		curTarget  float32
-		curMetrics recorderMetrics
-		curSliding bool
 		curShowStr bool
 		curSigW    float32
 	)
 
-	probe := paintutil.NewHostProbe(true, ownDisFn, func(dis bool) {
-		if dis && ringStopFn != nil {
-			ringStopFn()
-		}
-		if dis && expandAnim != nil {
-			expandAnim.Stop()
-		}
-	})
-	probe.Attach(root)
 	// A transformed clip keeps the measured bounds current when an ancestor moves.
 	measure, _ := paintutil.PassiveCanvas(root, paintutil.ProbeStyle)
 	measure.Draw(func(p *ui.Painter, r ui.Rect) {
-		if curSliding {
+		if sliding {
 			p.Transform(ui.Identity, func() { p.Clip(r, 0, func() {}) })
 		}
 		if !alive {
 			return
 		}
-		if curSliding {
+		if sliding {
 			if r != anchorBoundsSig.Peek() && r.W > 0 {
 				nextR := r
 				c.Post(func() {
@@ -288,7 +267,7 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 					}
 				})
 			}
-		} else if curShowStr && r.W > 0 && recordercore.CrossedStripThresholds(curSigW, r.W, curMetrics.Metrics) {
+		} else if curShowStr && r.W > 0 && recordercore.CrossedStripThresholds(curSigW, r.W, metrics.Metrics) {
 			nextW := r.W
 			c.Post(func() {
 				if alive {
@@ -297,63 +276,62 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 			})
 		}
 	})
-	tokens := probe.Tokens()
 
-	readEffectiveDisabled := func() bool {
-		o := readOpts()
-		return probe.Get() || o.Disabled
-	}
 	readLiveDisabled := func() bool {
-		o := sampleOptions(readOpts)
-		blocked := o.Disabled || probe.IsDisabledSync()
-		refreshActions(&m.ActionSlots, o, blocked || winHidden.Peek())
+		blocked := isDisabledSync()
+		var ph recordercore.Phase
+		readers.Untrack(func() { ph = readPhase() })
+		refreshActions(&m.ActionSlots, ph, o, blocked || winHidden.Peek())
 		return blocked
 	}
-	readCorePhase := func() recordercore.Phase {
-		o := readOpts()
-		return recordercore.NormalizePhase(recordercore.Phase(o.Phase))
-	}
-	readMetrics := func() recorderMetrics {
-		o := readOpts()
-		return metricsFor(o.Size, tokens.Get().Typography)
-	}
 
-	initMetrics := metricsFor(initOpts.Size, tokens.Peek().Typography)
-	curMetrics = initMetrics
-	initSliding := recordercore.IsSliding(recordercore.Expansion(initOpts.Expansion))
-	curSliding = initSliding
-	initDisabled := initOpts.Disabled
-	initFrame := m.core.BeginFrame(initCorePhase, c.Now(), initDisabled, winHidden.Peek(), reduced.Peek())
-	curTarget = initFrame.TargetAmount
-	refreshActions(&m.ActionSlots, initOpts, initFrame.Unavailable)
+	var (
+		initCorePhase   recordercore.Phase
+		initElapsed     time.Duration
+		initSamples     []float32
+		initSlideBounds ui.Rect
+	)
+	readers.Untrack(func() {
+		initCorePhase = readPhase()
+		initElapsed = readElapsed()
+		initSamples = readSamples()
+		initSlideBounds = readSlideBounds()
+	})
+	initFrame := m.core.BeginFrame(initCorePhase, c.Now(), false, winHidden.Peek(), reduced.Peek())
+	refreshActions(&m.ActionSlots, initCorePhase, o, initFrame.Unavailable)
 
 	initAmount := initFrame.TargetAmount
 	expandAnim = ui.NewAnimated(initAmount, recorderExpandAnim)
-	visPhase0, visElapsed0, visSamples0, showStrip0 := m.core.ResolveContent(initCorePhase, initOpts.Elapsed, initOpts.Samples, initAmount)
+	visPhase0, visElapsed0, visSamples0, showStrip0 := m.core.ResolveContent(initCorePhase, initElapsed, initSamples, initAmount)
 	curShowStr = showStrip0
 	m.core.CommitPhase(initCorePhase)
 
 	normInitSamples, normInitCount := recordercore.NormalizeSamples(visSamples0)
-	wantInitCancelFocus := focusOnMount && !initDisabled && !probe.IsDisabledSync() && initCorePhase != recordercore.PhaseIdle && initOpts.OnCancel != nil
-	wantInitAnchorFocus := focusOnMount && !initDisabled && !probe.IsDisabledSync() && !wantInitCancelFocus && recordercore.HasAnchorAction(initCorePhase, initOpts.OnStart != nil, initOpts.OnConfirm != nil)
 	var (
 		resetSeq         uint64
 		processingAt     = initFrame.ProcessingAt
 		anchorHovered    bool
-		anchorFocusSuppr = wantInitAnchorFocus
-		showAnchorTip    = ui.NewSignal(!wantInitAnchorFocus).OwnedWrite()
-		showCancelTip    = ui.NewSignal(!wantInitCancelFocus).OwnedWrite()
+		anchorFocusSuppr bool
+		showAnchorTip    = ui.NewSignal(true).OwnedWrite()
+		showCancelTip    = ui.NewSignal(true).OwnedWrite()
 		showStripSig     = ui.NewSignal(showStrip0).OwnedWrite()
 		visPhaseSig      = ui.NewSignal(visPhase0).OwnedWrite()
 		visElapsedSig    = ui.NewSignal(visElapsed0).OwnedWrite()
-		waveInputSig     = ui.NewSignal(waveformInput{
+		curWaveInput     = waveformInput{
 			samples:  normInitSamples,
 			count:    normInitCount,
 			resetSeq: 0,
 			reduced:  reduced.Peek(),
 			paused:   winHidden.Peek() || !winActive.Peek() || initFrame.Unavailable,
-		}).OwnedWrite()
+		}
+		waveRevSig = ui.NewSignal(uint64(0)).OwnedWrite()
 	)
+	setWaveInput := func(next waveformInput) {
+		if curWaveInput != next {
+			curWaveInput = next
+			waveRevSig.Set(waveRevSig.Peek() + 1)
+		}
+	}
 
 	scheduleOneShotMeasure := func() {
 		if !alive {
@@ -379,12 +357,12 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 		extent         float32
 		hideUnmeasured bool
 	}
-	computePlacement := func(o Options, ph recordercore.Phase, amt float32, met recorderMetrics, winW float32, anchorR ui.Rect) placementSnap {
-		width := recordercore.NormalizeWidth(o.Width, met.Metrics)
-		if !recordercore.IsSliding(recordercore.Expansion(o.Expansion)) {
+	computePlacement := func(ph recordercore.Phase, sb ui.Rect, amt float32, winW float32, anchorR ui.Rect) placementSnap {
+		width := recordercore.NormalizeWidth(o.Width, metrics.Metrics)
+		if !sliding {
 			return placementSnap{right: false, extent: width}
 		}
-		res := resolveSlidePlacement(&m, winW, o.SlideBounds, anchorR, o.Expansion, ph, width, amt, met)
+		res := resolveSlidePlacement(&m, winW, sb, anchorR, o.Expansion, ph, width, amt, metrics)
 		if res.NeedsMeasure {
 			scheduleOneShotMeasure()
 		}
@@ -394,7 +372,7 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 			hideUnmeasured: res.HideUnmeasured,
 		}
 	}
-	initPlace := computePlacement(initOpts, initCorePhase, initAmount, initMetrics, winSize.Peek().Width, ui.Rect{})
+	initPlace := computePlacement(initCorePhase, initSlideBounds, initAmount, winSize.Peek().Width, ui.Rect{})
 	placeSig := ui.NewSignal(initPlace).OwnedWrite()
 
 	curSigW = initPlace.extent
@@ -403,50 +381,61 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 	// Disabled properties so FocusWithin is inspected while the old control still
 	// holds focus across Recording -> Processing and active -> Idle transitions.
 	type stripWatchSnap struct {
-		opts      Options
-		tok       *theme.Tokens
-		reduced   bool
-		winHidden bool
-		winActive bool
-		ancDis    bool
-		winW      float32
-		anchorR   ui.Rect
-		commW     float32
+		phase       recordercore.Phase
+		elapsed     time.Duration
+		samples     [recordercore.WaveformBars]float32
+		sampleCount int
+		slideBounds ui.Rect
+		tokStamp    uint64
+		reduced     bool
+		winHidden   bool
+		winActive   bool
+		ancDis      bool
+		winW        float32
+		anchorR     ui.Rect
+		commW       float32
 	}
 	firstStripWatch := true
-	readers.WatchFunc(func() stripWatchSnap {
-		o := readOpts()
+	readers.WatchAny(func() any {
+		ns, nc := recordercore.NormalizeSamples(readSamples())
 		return stripWatchSnap{
-			opts:      o,
-			tok:       tokens.Get(),
-			reduced:   reduced.Get(),
-			winHidden: winHidden.Get(),
-			winActive: winActive.Get(),
-			ancDis:    probe.Get(),
-			winW:      winSize.Get().Width,
-			anchorR:   anchorBoundsSig.Get(),
-			commW:     committedWidthSig.Get(),
+			phase:       readPhase(),
+			elapsed:     readElapsed(),
+			samples:     ns,
+			sampleCount: nc,
+			slideBounds: readSlideBounds(),
+			tokStamp:    paintutil.TokenStamp(tokens.Get()),
+			reduced:     reduced.Get(),
+			winHidden:   winHidden.Get(),
+			winActive:   winActive.Get(),
+			ancDis:      effDis.Get(),
+			winW:        winSize.Get().Width,
+			anchorR:     anchorBoundsSig.Get(),
+			commW:       committedWidthSig.Get(),
 		}
-	}, func(next, _ stripWatchSnap) {
+	}, func(nextAny, _ any) {
 		if firstStripWatch {
 			firstStripWatch = false
 			return
 		}
-		o := next.opts
-		ph := recordercore.NormalizePhase(recordercore.Phase(o.Phase))
-		met := metricsFor(o.Size, next.tok.Typography)
-		curMetrics = met
-		sliding := recordercore.IsSliding(recordercore.Expansion(o.Expansion))
-		curSliding = sliding
-		dis := o.Disabled || next.ancDis
+		next := nextAny.(stripWatchSnap)
+		ph := next.phase
+		dis := next.ancDis
+		if dis {
+			if ringStopFn != nil {
+				ringStopFn()
+			}
+			if expandAnim != nil {
+				expandAnim.Stop()
+			}
+		}
 
 		frame := m.core.BeginFrame(ph, c.Now(), dis, next.winHidden, next.reduced)
-		moveFocus := frame.PhaseChanged && ui.Untrack(scopeSlot.FocusWithin)
+		moveFocus := frame.PhaseChanged && ui.Untrack(root.FocusWithin)
 		paused := next.winHidden || !next.winActive || frame.Unavailable
 		processingAt = frame.ProcessingAt
-		curTarget = frame.TargetAmount
 
-		refreshActions(&m.ActionSlots, o, frame.Unavailable)
+		refreshActions(&m.ActionSlots, ph, o, frame.Unavailable)
 
 		if frame.SuppressMotion {
 			expandAnim.Jump(frame.TargetAmount)
@@ -463,15 +452,13 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 			// under ReduceMotion where expandAnim already jumped to 1.
 			placeAmt = 0
 		}
-		pl := computePlacement(o, ph, placeAmt, met, next.winW, next.anchorR)
+		pl := computePlacement(ph, next.slideBounds, placeAmt, next.winW, next.anchorR)
 		placeSig.Set(pl)
 
-		visPhase, visElapsed, visSamples, showStrip := m.core.ResolveContent(ph, o.Elapsed, o.Samples, amt)
+		rawSamples := next.samples[recordercore.WaveformBars-next.sampleCount:]
+		visPhase, visElapsed, visSamples, showStrip := m.core.ResolveContent(ph, next.elapsed, rawSamples, amt)
 		curShowStr = showStrip
 		showStripSig.Set(showStrip)
-		if hostShownSig != nil {
-			hostShownSig.Set(showStrip)
-		}
 		visPhaseSig.Set(visPhase)
 		visElapsedSig.Set(visElapsed)
 
@@ -479,7 +466,7 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 			resetSeq++
 		}
 		ns, nc := recordercore.NormalizeSamples(visSamples)
-		waveInputSig.Set(waveformInput{
+		setWaveInput(waveformInput{
 			samples:  ns,
 			count:    nc,
 			resetSeq: resetSeq,
@@ -513,34 +500,34 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 		}
 
 		m.core.CommitPhase(ph)
-	}, nil)
+	})
 
 	// Mirror expandAnim settlement into showStripSig and exit snapshot cleanup
 	// via ui.Watch (never reading Settled() inside Draw).
-	readers.WatchSnapshot(func() struct {
-		amt     float32
-		settled bool
-	} {
-		return struct {
-			amt     float32
-			settled bool
-		}{
-			amt:     expandAnim.Get(),
-			settled: expandAnim.Settled(),
+	readers.WatchUint64(func() uint64 {
+		amt := expandAnim.Get()
+		bits := uint64(math.Float32bits(amt))
+		if expandAnim.Settled() {
+			bits |= 1 << 32
 		}
-	}, func(next, _ struct {
-		amt     float32
-		settled bool
-	}) {
-		o := sampleOptions(readOpts)
-		ph := recordercore.NormalizePhase(recordercore.Phase(o.Phase))
-		visPhase, visElapsed, visSamples, showStrip := m.core.ResolveContent(ph, o.Elapsed, o.Samples, next.amt)
+		return bits
+	}, func(next, _ uint64) {
+		amt := math.Float32frombits(uint32(next))
+		settled := next&(1<<32) != 0
+		var (
+			ph      recordercore.Phase
+			elapsed time.Duration
+			samples []float32
+		)
+		readers.Untrack(func() {
+			ph = readPhase()
+			elapsed = readElapsed()
+			samples = readSamples()
+		})
+		visPhase, visElapsed, visSamples, showStrip := m.core.ResolveContent(ph, elapsed, samples, amt)
 		curShowStr = showStrip
 		if showStripSig.Peek() != showStrip {
 			showStripSig.Set(showStrip)
-		}
-		if hostShownSig != nil && hostShownSig.Peek() != showStrip {
-			hostShownSig.Set(showStrip)
 		}
 		if visPhaseSig.Peek() != visPhase {
 			visPhaseSig.Set(visPhase)
@@ -548,24 +535,21 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 		if visElapsedSig.Peek() != visElapsed {
 			visElapsedSig.Set(visElapsed)
 		}
-		if !showStrip && next.settled {
+		if !showStrip && settled {
 			ns, nc := recordercore.NormalizeSamples(visSamples)
-			cur := waveInputSig.Peek()
+			cur := curWaveInput
 			if cur.count != nc || cur.samples != ns {
 				cur.samples = ns
 				cur.count = nc
-				waveInputSig.Set(cur)
+				setWaveInput(cur)
 			}
 		}
 	})
 
-	readLayout := func() (recordercore.StripLayout, placementSnap, recorderMetrics, float32, bool) {
-		o := readOpts()
-		met := readMetrics()
-		sliding := recordercore.IsSliding(recordercore.Expansion(o.Expansion))
+	readLayout := func() (recordercore.StripLayout, placementSnap, float32) {
 		pl := placeSig.Get()
 		amt := expandAnim.Get()
-		ph := recordercore.NormalizePhase(recordercore.Phase(o.Phase))
+		ph := readPhase()
 		sigW := pl.extent
 		if !sliding {
 			if cw := committedWidthSig.Get(); cw > 0 {
@@ -573,12 +557,12 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 			}
 		}
 		curSigW = sigW
-		layout := recordercore.ResolveStripLayout(ph != recordercore.PhaseIdle, visPhaseSig.Get(), sigW, amt, met.Metrics)
-		return layout, pl, met, amt, sliding
+		layout := recordercore.ResolveStripLayout(ph != recordercore.PhaseIdle, visPhaseSig.Get(), sigW, amt, metrics.Metrics)
+		return layout, pl, amt
 	}
 
 	root.Value(func() string {
-		if readCorePhase() == recordercore.PhaseIdle {
+		if readPhase() == recordercore.PhaseIdle {
 			return ""
 		}
 		return m.core.FormatElapsed(visElapsedSig.Get())
@@ -587,26 +571,24 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 	root.Style(
 		s.Align(s.Center),
 		s.Justify(s.Center),
+		s.Height(metrics.Slot),
+		s.MinWidth(metrics.Slot),
 		s.Dynamic(func() s.Attr {
-			_, pl, met, amt, sliding := readLayout()
-			span := recordercore.StripSpan(met.Slot, pl.extent, amt)
+			_, pl, amt := readLayout()
+			span := recordercore.StripSpan(metrics.Slot, pl.extent, amt)
 			if sliding {
 				z := 1
 				if showStripSig.Get() {
 					z = 2
 				}
 				return s.Of(
-					s.Height(met.Slot),
-					s.MinWidth(met.Slot),
-					s.Width(met.Slot),
-					s.MaxWidth(met.Slot),
+					s.Width(metrics.Slot),
+					s.MaxWidth(metrics.Slot),
 					s.NoShrink(true),
 					s.ZIndex(z),
 				)
 			}
 			return s.Of(
-				s.Height(met.Slot),
-				s.MinWidth(met.Slot),
 				s.Width(span),
 				s.MaxWidth(pl.extent),
 				s.Shrink(1),
@@ -615,11 +597,7 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 	)
 
 	root.Children(func() {
-		pane := ui.Row()
-		if optsDyn {
-			pane.Disabled(func() bool { return readOpts().Disabled })
-		}
-		pane.DimDisabled(false)
+		pane := ui.Row().DimDisabled(false)
 
 		// Handle Escape only while active and cancelable so unavailable or idle
 		// strips never swallow Escape meant for an enclosing dialog or popover.
@@ -636,85 +614,84 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 			return true
 		})
 
-		pane.Style(s.Dynamic(func() s.Attr {
-			o := readOpts()
-			tok := tokens.Get()
-			layout, pl, met, amt, sliding := readLayout()
-			span := recordercore.StripSpan(met.Slot, pl.extent, amt)
+		pane.Style(
+			s.MinWidth(0),
+			s.Height(metrics.Slot),
+			s.Radius(metrics.Slot/2),
+			s.BorderWidth(1),
+			s.Dynamic(func() s.Attr {
+				tok := tokens.Get()
+				layout, pl, amt := readLayout()
+				span := recordercore.StripSpan(metrics.Slot, pl.extent, amt)
 
-			fill := paintutil.Color(tok.Native, tok.Surface.Base)
-			edge := paintutil.Color(tok.Native, tok.Border.Subtle)
-			if o.Appearance == Soft {
-				fill, edge = paintutil.Color(tok.Native, tok.Surface.Subtle), s.Transparent
-				if tok.Traits.StrokeElevation {
-					edge = paintutil.Color(tok.Native, tok.Border.Subtle)
+				fill := paintutil.Color(tok.Native, tok.Surface.Base)
+				edge := paintutil.Color(tok.Native, tok.Border.Subtle)
+				if o.Appearance == Soft {
+					fill, edge = paintutil.Color(tok.Native, tok.Surface.Subtle), s.Transparent
+					if tok.Traits.StrokeElevation {
+						edge = paintutil.Color(tok.Native, tok.Border.Subtle)
+					}
 				}
-			}
-			fill = fill.Mix(paintutil.Color(tok.Native, tok.Surface.Raised), amt)
-			if o.Appearance == Quiet {
-				if layout.QuietReveal <= 0 {
-					fill, edge = s.Transparent, s.Transparent
+				fill = fill.Mix(paintutil.Color(tok.Native, tok.Surface.Raised), amt)
+				if o.Appearance == Quiet {
+					if layout.QuietReveal <= 0 {
+						fill, edge = s.Transparent, s.Transparent
+					} else {
+						fill, edge = fill.Alpha(layout.QuietReveal), edge.Alpha(layout.QuietReveal)
+					}
+				}
+				shadow := tok.Shadow.Subtle
+				shadow.Color = paintutil.Color(tok.Native, shadow.Color).Alpha(amt)
+
+				op := float32(1)
+				if pl.hideUnmeasured {
+					op = 0
+				}
+
+				var geom s.Attr
+				if sliding {
+					side := s.Right(0)
+					if pl.right {
+						side = s.Left(0)
+					}
+					geom = s.Of(s.Position(s.Absolute), s.Top(0), s.Width(span), side)
 				} else {
-					fill, edge = fill.Alpha(layout.QuietReveal), edge.Alpha(layout.QuietReveal)
+					geom = s.Grow(1)
 				}
-			}
-			shadow := tok.Shadow.Subtle
-			shadow.Color = paintutil.Color(tok.Native, shadow.Color).Alpha(amt)
-
-			op := float32(1)
-			if pl.hideUnmeasured {
-				op = 0
-			} else if o.Disabled {
-				op = 0.45
-			}
-
-			attrs := []s.Attr{
-				s.MinWidth(0),
-				s.Height(met.Slot),
-				s.Radius(met.Slot / 2),
-				s.Background(fill),
-				s.BorderWidth(1),
-				s.BorderColor(edge),
-				s.Opacity(op),
-				shadow.Attr(),
-			}
-			if sliding {
-				attrs = append(attrs, s.Position(s.Absolute), s.Top(0), s.Width(span))
-				if pl.right {
-					attrs = append(attrs, s.Left(0))
-				} else {
-					attrs = append(attrs, s.Right(0))
-				}
-			} else {
-				attrs = append(attrs, s.Grow(1))
-			}
-			return s.Of(attrs...)
-		}))
+				return s.Of(
+					s.Background(fill),
+					s.BorderColor(edge),
+					s.Opacity(op),
+					shadow.Attr(),
+					geom,
+				)
+			}),
+		)
 
 		pane.Children(func() {
 			ui.Show(showStripSig, func() {
 				// The clipped signal stays opaque through most of its travel.
 				// Its actions become inert immediately when the host closes it.
 				strip := ui.Row().Direction(ui.LeftToRight)
-				idle := func() bool { return readCorePhase() == recordercore.PhaseIdle }
+				idle := func() bool { return readPhase() == recordercore.PhaseIdle }
 				strip.Disabled(idle).AccessHidden(idle)
 
 				strip.Style(
 					s.Position(s.Absolute),
 					s.Top(0),
 					s.MinWidth(0),
+					s.Height(metrics.Inner),
+					s.Padding(0, metrics.StripPadX),
+					s.Gap(metrics.StripGap),
 					s.Align(s.Center),
 					s.Overflow(s.ClipX),
 					s.Dynamic(func() s.Attr {
-						layout, pl, met, _, _ := readLayout()
-						pos := s.Of(s.Left(0), s.Right(met.Inner), s.Justify(s.Start))
+						layout, pl, _ := readLayout()
+						pos := s.Of(s.Left(0), s.Right(metrics.Inner), s.Justify(s.Start))
 						if pl.right {
-							pos = s.Of(s.Left(met.Inner), s.Right(0), s.Justify(s.End))
+							pos = s.Of(s.Left(metrics.Inner), s.Right(0), s.Justify(s.End))
 						}
 						return s.Of(
-							s.Height(met.Inner),
-							s.Padding(0, met.StripPadX),
-							s.Gap(met.StripGap),
 							s.Opacity(layout.StripOpacity),
 							pos,
 						)
@@ -724,31 +701,28 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 				renderCancel := func() {
 					b := recorderButton(
 						c,
-						probe,
-						func() string { return readOpts().CancelLabel },
+						o.CancelLabel,
 						"recorderCancel",
 						icons.X(),
+						o.OnCancel != nil,
+						func() bool { return effDis.Get() || winHidden.Get() || readPhase() == recordercore.PhaseIdle },
 						func() bool {
-							o := readOpts()
-							return o.OnCancel != nil
+							return readLiveDisabled() || winHidden.Peek() || ui.Untrack(func() bool { return readPhase() == recordercore.PhaseIdle })
 						},
-						func() bool { return readEffectiveDisabled() || winHidden.Get() },
-						func() bool { return readLiveDisabled() || winHidden.Peek() },
 						func() {
 							if m.CanDispatch(recordercore.ActionCancel) {
 								m.TriggerCancel()
 							}
 						},
 						showCancelTip,
-						reduced,
-						readMetrics,
+						metrics,
 					)
 					cancelSlot.Bind(b)
 				}
 
 				renderSignal := func() {
 					ui.Show(func() bool {
-						layout, _, _, _, _ := readLayout()
+						layout, _, _ := readLayout()
 						return layout.ShowSignal
 					}, func() {
 						ui.Show(func() bool {
@@ -756,24 +730,21 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 						}, func() {
 							processingLabel(
 								c,
-								func() string {
-									o := readOpts()
-									return o.BusyLabel
-								},
-								reduced,
+								o.BusyLabel,
 								func() bool {
-									return !winHidden.Get() && winActive.Get() && !readEffectiveDisabled()
+									return !winHidden.Get() && winActive.Get() && !effDis.Get()
 								},
 								processingAt,
 								func() bool { return placeSig.Get().right },
-								readMetrics,
+								o.Size,
 								tokens,
 							)
 						}, func() {
 							waveform(
 								c,
-								waveInputSig.Get,
-								readMetrics,
+								waveRevSig,
+								func() waveformInput { return curWaveInput },
+								metrics.Metrics,
 								tokens,
 							)
 						})
@@ -782,11 +753,15 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 
 				renderTime := func() {
 					ui.Show(func() bool {
-						layout, _, _, _, _ := readLayout()
+						layout, _, _ := readLayout()
 						return layout.ShowTime
 					}, func() {
 						readingFn := func() string {
 							return m.core.FormatElapsed(visElapsedSig.Get())
+						}
+						fontAttr := paintutil.CaptionSize(tokens)
+						if metrics.Size == recordercore.SizeSmall {
+							fontAttr = paintutil.MicroSize(tokens)
 						}
 						ui.Text(readingFn).
 							Tooltip(readingFn).
@@ -797,16 +772,10 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 								s.TextAlign(s.End),
 								s.SingleLine(true),
 								s.Ellipsis("…"),
-								s.Dynamic(func() s.Attr {
-									met := readMetrics()
-									tok := tokens.Get()
-									return s.Of(
-										s.FontSize(met.timeFontSize),
-										s.TextColor(tok.Text.Muted),
-										s.MinWidth(met.TimeMinWidth),
-										s.MaxWidth(met.TimeMaxWidth),
-									)
-								}),
+								fontAttr,
+								paintutil.MutedText(tokens),
+								s.MinWidth(metrics.TimeMinWidth),
+								s.MaxWidth(metrics.TimeMaxWidth),
 							)
 					})
 				}
@@ -830,18 +799,17 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 				anchor := recorderAnchor(anchorDeps{
 					c:                c,
 					m:                &m,
-					probe:            probe,
+					o:                o,
+					metrics:          metrics,
 					activeTarget:     activeTarget,
-					readOpts:         readOpts,
-					readPhase:        readCorePhase,
+					readPhase:        readPhase,
 					readVisiblePhase: visPhaseSig.Get,
-					readDisabled:     readEffectiveDisabled,
+					readDisabled:     effDis.Get,
 					readLiveDisabled: readLiveDisabled,
 					readPaused: func() bool {
-						return winHidden.Get() || !winActive.Get() || readEffectiveDisabled()
+						return winHidden.Get() || !winActive.Get() || effDis.Get()
 					},
 					readRight:        func() bool { return placeSig.Get().right },
-					readMetrics:      readMetrics,
 					readProcessingAt: func() time.Time { return processingAt },
 					expandAnim:       expandAnim,
 					reduced:          reduced,
@@ -850,15 +818,8 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 					onHoverChanged: func(in bool) {
 						anchorHovered = in
 						allow := m.core.SyncAnchorTooltip(false, anchorSlot.Bounds().W > 0, in)
-						if in && !anchorFocusSuppr {
-							showAnchorTip.Set(allow)
-						} else if !in {
-							anchorFocusSuppr = false
-							showAnchorTip.Set(allow)
-						} else {
-							anchorFocusSuppr = false
-							showAnchorTip.Set(allow)
-						}
+						anchorFocusSuppr = false
+						showAnchorTip.Set(allow)
 					},
 					onFocusChanged: func(focused bool) {
 						if !focused && anchorFocusSuppr {
@@ -870,61 +831,41 @@ func stripRecorder(c *ui.Context, readOpts func() Options, optsDyn bool, initOpt
 				})
 				anchorSlot.Bind(anchor)
 			}
-			if optsDyn {
-
+			if o.Phase != nil {
 				ui.Show(func() bool {
-					return readCorePhase() != recordercore.PhaseIdle
+					return readPhase() != recordercore.PhaseIdle
 				}, func() {
 					mountAnchor(true)
 				}, func() {
 					mountAnchor(false)
 				})
 			} else {
-				mountAnchor(initCorePhase != recordercore.PhaseIdle)
+				mountAnchor(false)
 			}
 		})
 	})
 
-	if wantInitCancelFocus {
-		if el := cancelSlot.Element(); el.Valid() {
-			el.Focus(ui.FocusOptions{PreventScroll: true})
-		} else {
-			cancelSlot.RequestFocus()
-		}
-	} else if wantInitAnchorFocus {
-		if el := anchorSlot.Element(); el.Valid() {
-			el.Focus(ui.FocusOptions{PreventScroll: true})
-		} else {
-			anchorSlot.RequestFocus()
-		}
-	}
-
-	_ = curTarget
 	return root
 }
 
 func recorderButton(
 	c *ui.Context,
-	probe *paintutil.HostProbe,
-	readLabelOverride func() string,
+	labelOverride prop.Text,
 	key string,
 	icon *ui.SVG,
-	readHasHandler func() bool,
+	hasHandler bool,
 	readUnavailable func() bool,
 	readLiveUnavailable func() bool,
 	action func(),
 	showTooltip *ui.Signal[bool],
-	reduced ui.Reader[bool],
-	readMetrics func() recorderMetrics,
+	metrics recorderMetrics,
 ) ui.Element {
-	initMetrics := sampleMetrics(readMetrics)
 	labelFn := func() string {
-		val := readLabelOverride()
-		return recorderLabelFor(i18n.ResolveLocaleIn(c), val, key)
+		return recorderLabelFor(i18n.ResolveLocaleIn(c), prop.ReadText(labelOverride), key)
 	}
 	btnStyle := button.Style{
 		Variant:  button.Quiet,
-		Size:     initMetrics.buttonSize,
+		Size:     metrics.buttonSize,
 		IconOnly: true,
 	}
 	// Icon-only buttons use the label for their tooltip. Keep the accessible
@@ -934,7 +875,7 @@ func recorderButton(
 			return labelFn()
 		}
 		return ""
-	}, button.Options{Style: btnStyle, Icon: func() *ui.SVG { return icon }}).Disabled(func() bool { return !readHasHandler() })
+	}, button.Options{Style: btnStyle, Icon: func() *ui.SVG { return icon }})
 	b.Label(labelFn).
 		Description(func() string {
 			if !showTooltip.Get() {
@@ -952,30 +893,37 @@ func recorderButton(
 			showTooltip.Set(true)
 		}
 	})
-	b.Style(s.Dynamic(func() s.Attr {
-		m := readMetrics()
-		return s.Of(
-			s.Width(m.CancelSize),
-			s.Height(m.CancelSize),
-			s.Radius(m.CancelSize/2),
-		)
-	}))
+	b.Style(
+		s.Width(metrics.CancelSize),
+		s.Height(metrics.CancelSize),
+		s.Radius(metrics.CancelSize/2),
+	)
+	if !hasHandler {
+		b.Disabled(true)
+		return b
+	}
 
-	generation := mount.OwnerGeneration(func() bool { return !readUnavailable() && readHasHandler() })
-	guard := mount.GuardPress(b, probe, generation, func() bool { return readLiveUnavailable() || !ui.Untrack(readHasHandler) })
+	readArmed := func() uint8 {
+		if readUnavailable() {
+			return 0
+		}
+		return 1
+	}
+	peekArmed := func() uint8 {
+		if readLiveUnavailable() {
+			return 0
+		}
+		return 1
+	}
 	b.OnKey(func(ev ui.KeyEvent) bool {
 		if ev.Mods == 0 && (ev.Key == ui.KeyEnter || ev.Key == ui.KeySpace) {
-			if !ev.Repeat && !readLiveUnavailable() && ui.Untrack(readHasHandler) {
+			if !ev.Repeat && peekArmed() != 0 {
 				action()
 			}
 			return true
 		}
 		return false
 	})
-	b.OnClick(func() {
-		if guard.AllowClick() {
-			action()
-		}
-	})
+	bindRecorderPress(c, b, readArmed, peekArmed, func(uint8) { action() })
 	return b
 }

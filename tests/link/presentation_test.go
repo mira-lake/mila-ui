@@ -71,12 +71,12 @@ func TestLinkDecorationSlotsShareNativeFocusAndActivation(t *testing.T) {
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		for _, decoration := range []struct {
 			name     string
-			icon     *ui.SVG
+			icon     func() *ui.SVG
 			external bool
 		}{
-			{"icon", icons.BookOpen(), false},
+			{"icon", icons.BookOpen, false},
 			{"external", nil, true},
-			{"both", icons.BookOpen(), true},
+			{"both", icons.BookOpen, true},
 		} {
 			t.Run(fmt.Sprintf("%v/%s", direction, decoration.name), func(t *testing.T) {
 				h := testkit.New(t, func() {
@@ -114,7 +114,7 @@ func TestNavigationUsesCurrentThemeAndScopedTokens(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 					link.Navigation("Project guide", "archive:guide", link.Options{
-						Icon: icons.BookOpen(), External: true, Underline: true,
+						Icon: icons.BookOpen, External: true, Underline: true,
 					}, muted).Style(s.FontSize(28), s.FontWeight(s.Bold))
 					ui.Button("Continue")
 				})
@@ -164,7 +164,7 @@ func TestNavigationUsesCurrentThemeAndScopedTokens(t *testing.T) {
 	hThemed := testkit.New(t, func() {
 		ui.Themed(subTheme).Style(s.Padding(20)).Children(func() {
 			link.Link("Project guide", "archive:guide", link.Options{
-				Icon: icons.BookOpen(), External: true, Underline: true,
+				Icon: icons.BookOpen, External: true, Underline: true,
 			}).Style(s.FontSize(24), s.FontWeight(s.Bold))
 		})
 	}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceLight))
@@ -199,7 +199,6 @@ func containsLinkInk(img *image.RGBA, bounds ui.Rect, ink s.Color) bool {
 func BenchmarkLinkPaint(b *testing.B) {
 	for _, kind := range []string{"native", "plain", "decorated", "muted"} {
 		b.Run(kind, func(b *testing.B) {
-			icon := icons.BookOpen()
 			tt := ui.NewTester(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
 					switch kind {
@@ -209,7 +208,7 @@ func BenchmarkLinkPaint(b *testing.B) {
 						link.Link("Project guide", "archive:guide", link.Options{})
 					default:
 						link.Navigation("Project guide", "archive:guide", link.Options{
-							Icon: icon, External: true,
+							Icon: icons.BookOpen, External: true,
 						}, kind == "muted")
 					}
 				})

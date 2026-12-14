@@ -73,7 +73,7 @@ func TestNotificationIgnoresSubtreeAppearanceAndLiveSwitchesWindowTheme(t *testi
 							ui.Box().Style(s.Size(16, 16))
 						})
 					})
-					notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
+					notification.NotificationViewport(&state, notification.NotificationViewportOptions{
 						Stack: stack,
 					})
 				}, testkit.WithSize(480, 240), testkit.WithoutTheme())
@@ -82,7 +82,7 @@ func TestNotificationIgnoresSubtreeAppearanceAndLiveSwitchesWindowTheme(t *testi
 					notification.NotificationWarning,
 					tc.tone,
 				} {
-					state.Show(notification.Options{Title: "Update", Tone: tone, Duration: -1})
+					state.Show(notification.Notice{Title: "Update", Tone: tone, Duration: -1})
 				}
 				h.Frame()
 				h.Advance(time.Second)
@@ -136,11 +136,11 @@ func TestNotificationOverlayTint(t *testing.T) {
 				h := testkit.New(t, func() {
 					theme.AdoptAppearance(app)
 					ui.Box().Style(s.Size(s.Fill), s.Background(s.RGB(120, 160, 200)))
-					notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
+					notification.NotificationViewport(&state, notification.NotificationViewportOptions{
 						Stack: stack,
 					})
 				}, testkit.WithSize(480, 240), testkit.WithoutTheme())
-				state.Show(notification.Options{
+				state.Show(notification.Notice{
 					Title:    "Update",
 					Tone:     notification.NotificationSuccess,
 					Duration: -1,
@@ -178,11 +178,11 @@ func TestNotificationAdoptedAppearance(t *testing.T) {
 				h := testkit.New(t, func() {
 					theme.AdoptAppearance(appSig)
 					ui.Box().Style(s.Size(s.Fill), s.Background(s.RGB(120, 160, 200)))
-					notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
+					notification.NotificationViewport(&state, notification.NotificationViewportOptions{
 						Stack: stack,
 					})
 				}, testkit.WithSize(480, 240), testkit.WithoutTheme())
-				state.Show(notification.Options{
+				state.Show(notification.Notice{
 					Title:    "Update",
 					Tone:     notification.NotificationInfo,
 					Duration: -1,
@@ -258,12 +258,12 @@ func TestNotificationEquivalentThemeKeepsFoldAnimation(t *testing.T) {
 		h := testkit.New(t, func() {
 			theme.AdoptAppearance(appSig)
 			ui.Box().Style(s.Size(s.Fill), s.Background(s.RGB(120, 160, 200)))
-			notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
+			notification.NotificationViewport(&state, notification.NotificationViewportOptions{
 				Stack: notification.NotificationStackCollapsible,
 			})
 		}, testkit.WithSize(480, 240), testkit.WithoutTheme())
-		state.Show(notification.Options{Title: "Update", Tone: notification.NotificationInfo, Duration: -1})
-		state.Show(notification.Options{Title: "Update", Tone: notification.NotificationWarning, Duration: -1})
+		state.Show(notification.Notice{Title: "Update", Tone: notification.NotificationInfo, Duration: -1})
+		state.Show(notification.Notice{Title: "Update", Tone: notification.NotificationWarning, Duration: -1})
 		h.Frame()
 		h.Advance(time.Second)
 

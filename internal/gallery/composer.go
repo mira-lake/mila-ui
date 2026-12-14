@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -542,10 +543,9 @@ func (s *State) composerSections() documentDetail {
 						ui.Text(composerCopy(locale, setting.key)).
 							Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted))
 						segmented.Segmented(setting.value, setting.choices, segmented.Options{
-							Label:        composerCopy(locale, setting.key),
-							Size:         button.Small,
-							DisabledFunc: func() bool { return setting.key == "DraftSlotsLabel" && !d.DraftBoxEnabled.Get() },
-						})
+							Label: prop.Str(composerCopy(locale, setting.key)),
+							Size:  button.Small,
+						}).Disabled(func() bool { return setting.key == "DraftSlotsLabel" && !d.DraftBoxEnabled.Get() })
 					})
 				}
 

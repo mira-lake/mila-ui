@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestDropzoneDirectionAndDisabledBounds(t *testing.T) {
@@ -18,11 +19,11 @@ func TestDropzoneDirectionAndDisabledBounds(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.ScrollView().Style(s.Size(s.Fill)).TrackScroll(scroll).Children(func() {
 			dropzone.View(st, dropzone.Options{
-				Label: "Upload", ReduceMotion: true,
+				Label:       prop.Str("Upload"),
 				OnPickFiles: func(dropzone.PickerRequest) { picks++ },
 			}).Disabled(disabled)
 		})
-	}, testkit.WithSize(480, 320))
+	}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft, ui.LeftToRight} {
 		h.SetDirection(dir)
 		h.Frame()

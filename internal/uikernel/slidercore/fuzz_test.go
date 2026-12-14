@@ -125,7 +125,7 @@ func FuzzElasticWakeAndFrame(f *testing.F) {
 		t0 := time.Unix(5000, 0)
 		rect := slidercore.Rect{X: 0, Y: 0, W: width, H: height}
 
-		wake.Prepare(t0, false, segments, rtl, true, true, false, still, at1)
+		wake.Prepare(t0, segments, rtl, true, true, false, still, at1)
 		frame1, bars1 := slidercore.ComputeElasticFrame(slidercore.ElasticFrameInput{
 			Now: t0, Rect: rect, Segments: segments, Metrics: metrics,
 			At: at1, Pointer: at1, Bloom: bloom, Hold: hold, Pull: pull,
@@ -140,7 +140,7 @@ func FuzzElasticWakeAndFrame(f *testing.F) {
 
 		dt := time.Duration(dtMs) * time.Millisecond
 		t1 := t0.Add(dt)
-		wake.Prepare(t1, false, segments, rtl, true, true, false, still, at2)
+		wake.Prepare(t1, segments, rtl, true, true, false, still, at2)
 		frame2, bars2 := slidercore.ComputeElasticFrame(slidercore.ElasticFrameInput{
 			Now: t1, Rect: rect, Segments: segments, Metrics: metrics,
 			At: at2, Pointer: at2, Bloom: bloom, Hold: hold, Pull: pull,
@@ -202,7 +202,7 @@ func FuzzBubblePlacementAndTilt(f *testing.F) {
 		for _, op := range ops {
 			if !slidercore.IsFinite32(op.X1) || !slidercore.IsFinite32(op.Y1) ||
 				!slidercore.IsFinite32(op.X2) || !slidercore.IsFinite32(op.Y2) ||
-				!slidercore.IsFinite32(op.X3) || !slidercore.IsFinite32(op.Y3) {
+				!slidercore.IsFinite32(op.X) || !slidercore.IsFinite32(op.Y) {
 				t.Fatalf("non-finite path op: %+v", op)
 			}
 		}

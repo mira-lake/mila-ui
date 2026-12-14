@@ -10,10 +10,10 @@ import (
 // tagKeyboard belongs to one mounted field. Each keyed row registers its
 // focus target only for the lifetime of that row.
 type tagKeyboard struct {
-	input     *ui.TextInputElement
-	chips     map[tagKey]ui.Element
-	direction ui.Direction
-	ime       *imeTracker
+	input *ui.TextInputElement
+	chips map[tagKey]ui.Element
+	rtl   ui.Reader[bool]
+	ime   *imeTracker
 }
 
 // FocusTakesText sees disabled ancestors even before their next paint.
@@ -50,7 +50,7 @@ func (kb *tagKeyboard) focusNeighbor(edits *tagEdits, key tagKey, offset int) {
 }
 
 func (kb *tagKeyboard) previousKey() ui.Key {
-	if kb.direction == ui.RightToLeft {
+	if kb.rtl != nil && kb.rtl.Peek() {
 		return ui.KeyRight
 	}
 	return ui.KeyLeft
@@ -126,6 +126,25 @@ func (kb *tagKeyboard) bindEditor(hub *overlay.InputHub, edits *tagEdits, cb *su
 	input.OnKey(func(k ui.KeyEvent) bool {
 		return kb.editorKey(k, edits, cb)
 	})
+	var lastDraft string
+	draftReady := false
+	ui.Watch(edits.draft.Get, func(next, _ string) {
+		if !draftReady {
+			draftReady = true
+			lastDraft = next
+			return
+		}
+		if next == lastDraft {
+			return
+		}
+		lastDraft = next
+		// Native undo/redo mutates the bound draft signal directly without
+		// firing OnChange; reset stale preedit markers on empty draft.
+		if next == "" {
+			kb.ime.preeditComma = false
+		}
+	})
+
 	input.OnChange(func() {
 		edits.duplicate.Set("")
 		if cb != nil {
@@ -140,6 +159,7 @@ func (kb *tagKeyboard) bindEditor(hub *overlay.InputHub, edits *tagEdits, cb *su
 			edits.draft.Set(text)
 		}
 		if !edits.canEdit() {
+			lastDraft = edits.draft.Peek()
 			return
 		}
 		composing := kb.composing()
@@ -147,6 +167,7 @@ func (kb *tagKeyboard) bindEditor(hub *overlay.InputHub, edits *tagEdits, cb *su
 		if edits.commitComma("", edits.draft.Peek(), suppress) && cb != nil {
 			cb.text.Set(edits.draft.Peek())
 		}
+		lastDraft = edits.draft.Peek()
 	})
 	input.OnSubmit(func() {
 		if !kb.composing() {

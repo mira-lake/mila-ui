@@ -69,7 +69,10 @@ func (p *PanelParts) PanelBounds() ui.Rect {
 
 type staticBoolReader bool
 
-func (r staticBoolReader) Get() bool  { return bool(r) }
+// Get returns the constant boolean value.
+func (r staticBoolReader) Get() bool { return bool(r) }
+
+// Peek returns the constant boolean value without tracking dependencies.
 func (r staticBoolReader) Peek() bool { return bool(r) }
 
 type panelDispatcher struct {

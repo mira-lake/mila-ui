@@ -1,14 +1,12 @@
 package workbench
 
 import (
-	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/split"
-	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
 
@@ -82,15 +80,14 @@ func (s *State) renderTitleBar(locale string, chrome ChromeStyle, host Host) {
 			OnClose:          host.OnExit,
 		}
 		if host.OnToggleMaximize != nil {
-			controls.MaximizedFunc = host.IsMaximized
+			controls.Maximized = host.IsMaximized
 		}
 	}
-	tokens, reduced := theme.TokensOf(), motion.Reduced(false)
+	reduced := motion.Reduced(false)
 	split.TitleBar(split.TitleBarOptions{
 		Chrome:         chrome,
 		Height:         shellTitleBarHeight,
 		RailWidth:      shellRailWidth,
-		BackgroundFunc: func() style.Color { return split.ChromeSurface(*tokens.Get()) },
 		WindowControls: controls,
 		Leading:        func() { s.renderSidebarToggleButton(locale, button.Compact, reduced.Peek()) },
 	}).Key("wb-titlebar")

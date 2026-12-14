@@ -12,10 +12,12 @@ import (
 
 	"github.com/mira-lake/mila-ui/internal/uishared/dashpath"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -114,18 +116,16 @@ func (s *State) invalidateAttachmentViewer() {
 // Read the validation inputs in the owning effect. Only these rules
 // survive detachment; upload and selection hooks belong to the mount.
 func attachmentRules(o dropzone.Options) dropzone.Rules {
-	r := dropzone.Rules{Accept: o.Accept, SingleFile: o.SingleFile, MaxSize: o.MaxSize, MaxFiles: o.MaxFiles, Locale: i18n.ResolveLocaleIn(ui.Current())}
-	if o.AcceptFunc != nil {
-		r.Accept = o.AcceptFunc()
+	r := dropzone.Rules{
+		Accept:     prop.ReadText(o.Accept),
+		SingleFile: prop.ReadBool(o.SingleFile),
+		Locale:     i18n.ResolveLocaleIn(ui.Current()),
 	}
-	if o.SingleFileFunc != nil {
-		r.SingleFile = o.SingleFileFunc()
+	if o.MaxFiles != nil {
+		r.MaxFiles = o.MaxFiles()
 	}
-	if o.MaxFilesFunc != nil {
-		r.MaxFiles = o.MaxFilesFunc()
-	}
-	if o.MaxSizeFunc != nil {
-		r.MaxSize = o.MaxSizeFunc()
+	if o.MaxSize != nil {
+		r.MaxSize = o.MaxSize()
 	}
 	return r
 }
@@ -313,7 +313,15 @@ func renderPreparingAttachmentChip(tok theme.Tokens, palette composerPalette, re
 			style.Align(style.Center), style.Radius(tok.Radius.Control), style.Background(palette.chipBg),
 			style.BorderWidth(1), style.BorderColor(palette.chipBorder)).
 		Role(ui.RoleStatus).Label(label).Children(func() {
-		spinner.Spinner(spinner.Options{Size: spinner.XSmall, Color: tok.Text.Muted, ReduceMotion: reduced}).AccessHidden(true)
+		renderSpin := func() {
+			muted := tok.Text.Muted
+			spinner.Spinner(spinner.Options{Size: spinner.XSmall, Color: func() style.Color { return muted }}).AccessHidden(true)
+		}
+		if reduced {
+			theme.WithReducedMotion(readers.FlagOf(prop.True), renderSpin).Style(style.NoShrink(true))
+		} else {
+			renderSpin()
+		}
 		ui.Text(label).Style(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Muted), style.SingleLine(true)).AccessHidden(true)
 	})
 }

@@ -10,11 +10,12 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type badgeExitSnapshot struct {
-	opts Options
+	item Item
 	text string
 }
 
@@ -107,16 +108,17 @@ var (
 )
 
 // BadgeBox wraps target without changing target's layout dimensions and anchors
-// a corner count, dot or presence badge over it. Toggling Invisible (or Count
-// dropping to zero without ShowZero) scales the badge smoothly around its
+// a corner count, dot or presence badge over it. Pass a negative n (such as -1)
+// for count-free overlays (dot, icon, presence, or o.Text). Toggling Invisible
+// (or n dropping to zero without ShowZero) scales the badge smoothly around its
 // corner anchor and omits the overlay node once settled at zero. The overlay
 // leaves pointer input to the target.
-func BadgeBox[V OptionsValue](o V, target func()) ui.Element {
-	read, dynamic, initial := readers.LiveSource[Options](o)
-	return mountBadgeBox(read, dynamic, initial, target)
+func BadgeBox[N prop.IntValue](n N, o Options, target func()) ui.Element {
+	readCount, countLive := normalizeInt(n)
+	return mountBadgeBox(readCount, countLive, o, target)
 }
 
-func mountBadgeBox(readOpts func() Options, optsDyn bool, initOpts Options, target func()) ui.Element {
+func mountBadgeBox(readCount func() int, countLive bool, o Options, target func()) ui.Element {
 	c := ui.Current()
 	cutoutScope := captureCutoutColor(c)
 	alive := true
@@ -128,22 +130,20 @@ func mountBadgeBox(readOpts func() Options, optsDyn bool, initOpts Options, targ
 		s.Align(s.Center),
 		s.Justify(s.Center),
 	)
-	if optsDyn {
-		wrap.Disabled(func() bool { return readOpts().Disabled })
-	} else if initOpts.Disabled {
-		wrap.Disabled(true)
-	}
 
-	probe := paintutil.NewHostProbe(true, func() bool { return readOpts().Disabled }, nil)
-	probe.AttachLeaf(wrap)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(wrap)
+	disabled := paintutil.EffectiveDisabled(wrap)
 	dirSig := mount.WatchDirection(c, wrap)
 
-	initVisible := BadgeVisible(initOpts)
+	readItem := func() Item {
+		return resolveItem(readCount(), nil, o)
+	}
+	initItem := ui.Untrack(readItem)
+	initVisible := BadgeVisible(initItem)
 	initSnap := badgeExitSnapshot{}
 	initScale := float32(0)
 	if initVisible {
-		initSnap = badgeExitSnapshot{opts: initOpts, text: BadgeDisplayText(initOpts)}
+		initSnap = badgeExitSnapshot{item: initItem, text: BadgeDisplayText(initItem)}
 		initScale = 1
 	}
 
@@ -151,45 +151,60 @@ func mountBadgeBox(readOpts func() Options, optsDyn bool, initOpts Options, targ
 	scaleAnim := ui.NewAnimated(initScale, badgeEnterAnim)
 	inView := wrap.InView(ui.InViewOptions{})
 	winHidden := c.WindowHidden()
-	reduced := motion.Reduced(func() bool { return readOpts().ReduceMotion })
+	winActive := c.WindowActive()
+	reduced := motion.Reduced(false)
 
-	type boxEnv struct {
-		opts      Options
-		visible   bool
-		reduced   bool
-		disabled  bool
-		winHidden bool
-		inView    bool
-	}
 	initialized := false
-	readers.WatchSnapshot(func() boxEnv {
-		opts := readOpts()
-		return boxEnv{
-			opts:      opts,
-			visible:   BadgeVisible(opts),
-			reduced:   reduced.Get(),
-			disabled:  opts.Disabled || probe.Get(),
-			winHidden: winHidden.Get(),
-			inView:    inView.Get(),
+	var (
+		prevItem                                                                 Item
+		prevVisible, prevReduced, prevDisabled, prevHidden, prevActive, prevView bool
+	)
+	ui.Effect(func() {
+		item := readItem()
+		vis := BadgeVisible(item)
+		isRed := reduced.Get()
+		isDis := disabled.Get()
+		isHidden := winHidden.Get()
+		isActive := winActive.Get()
+		isInView := inView.Get()
+		if !alive {
+			return
 		}
-	}, func(next, _ boxEnv) {
+		if initialized &&
+			item == prevItem &&
+			vis == prevVisible &&
+			isRed == prevReduced &&
+			isDis == prevDisabled &&
+			isHidden == prevHidden &&
+			isActive == prevActive &&
+			isInView == prevView {
+			return
+		}
+		prevItem = item
+		prevVisible = vis
+		prevReduced = isRed
+		prevDisabled = isDis
+		prevHidden = isHidden
+		prevActive = isActive
+		prevView = isInView
+
 		targetScale := float32(0)
-		if next.visible {
+		if vis {
 			targetScale = 1
-			lastSnap.Set(badgeExitSnapshot{opts: next.opts, text: BadgeDisplayText(next.opts)})
+			lastSnap.Set(badgeExitSnapshot{item: item, text: BadgeDisplayText(item)})
 		}
-		instant := next.reduced || next.disabled || next.winHidden || !next.inView
+		instant := isRed || isDis || isHidden || !isActive || !isInView
 		if !initialized || instant {
 			initialized = true
 			paintutil.Snap(scaleAnim, targetScale)
-			if !next.visible {
+			if !vis {
 				lastSnap.Set(badgeExitSnapshot{})
 			}
 			return
 		}
 		if scaleAnim.Target() != targetScale || scaleAnim.Peek() != targetScale {
 			anim := badgeExitAnim
-			if next.visible {
+			if vis {
 				anim = badgeEnterAnim
 			}
 			scaleAnim.Animate(targetScale, anim)
@@ -200,11 +215,12 @@ func mountBadgeBox(readOpts func() Options, optsDyn bool, initOpts Options, targ
 		if !alive || !settled {
 			return
 		}
-		if scaleAnim.Peek() <= 0.01 && !BadgeVisible(readers.UntrackValue(readOpts)) {
+		if scaleAnim.Peek() <= 0.01 && !BadgeVisible(ui.Untrack(readItem)) {
 			lastSnap.Set(badgeExitSnapshot{})
 		}
 	})
 
+	_ = countLive
 	wrap.Children(func() {
 		if target != nil {
 			target()
@@ -213,13 +229,13 @@ func mountBadgeBox(readOpts func() Options, optsDyn bool, initOpts Options, targ
 		ui.Show(func() bool { return scaleAnim.Get() > 0.01 }, func() {
 			readOverlayEnv := func() indicatorEnv {
 				snap := lastSnap.Get()
-				renderOpts := snap.opts
+				renderItem := snap.item
 				// The outgoing glyph is paint-only while it scales away.
-				renderOpts.Decorative = renderOpts.Decorative || !BadgeVisible(readOpts())
+				renderItem.Decorative = renderItem.Decorative || !BadgeVisible(readItem())
 
 				tok := tokens.Get()
-				cutout := paintutil.TokenColor(tok, renderOpts.CutoutColor)
-				if !renderOpts.NoCutout && cutout.A == 0 {
+				cutout := paintutil.TokenColor(tok, renderItem.CutoutColor)
+				if !renderItem.NoCutout && cutout.A == 0 {
 					if cutoutScope != nil {
 						cutout = paintutil.TokenColor(tok, cutoutScope())
 					}
@@ -228,14 +244,14 @@ func mountBadgeBox(readOpts func() Options, optsDyn bool, initOpts Options, targ
 					}
 				}
 				ringWidth := float32(0)
-				if !renderOpts.NoCutout && cutout.A != 0 {
+				if !renderItem.NoCutout && cutout.A != 0 {
 					ringWidth = 2
-					if renderOpts.Size == BadgeSmall {
+					if renderItem.Size == BadgeSmall {
 						ringWidth = 1.5
 					}
 				}
 				return indicatorEnv{
-					opts:      renderOpts,
+					item:      renderItem,
 					text:      snap.text,
 					cutout:    cutout,
 					ringWidth: ringWidth,
@@ -247,10 +263,10 @@ func mountBadgeBox(readOpts func() Options, optsDyn bool, initOpts Options, targ
 				s.ZIndex(1),
 				s.Dynamic(func() s.Attr {
 					snap := lastSnap.Get()
-					renderOpts := snap.opts
-					anchor := cornerAnchor(renderOpts)
+					renderItem := snap.item
+					anchor := cornerAnchor(renderItem)
 					insetPct := float32(0)
-					if renderOpts.Overlap == BadgeCircular {
+					if renderItem.Overlap == BadgeCircular {
 						insetPct = badgeCircularInsetPct
 					}
 					x := s.InsetStart(s.Percent(insetPct))
@@ -265,14 +281,14 @@ func mountBadgeBox(readOpts func() Options, optsDyn bool, initOpts Options, targ
 				}),
 				ui.LivePose(func() s.Transform {
 					snap := lastSnap.Get()
-					renderOpts := snap.opts
-					anchor := cornerAnchor(renderOpts)
+					renderItem := snap.item
+					anchor := cornerAnchor(renderItem)
 					rtl := dirSig.Get() == ui.RightToLeft
 					onRight := (anchor == BadgeTopEnd || anchor == BadgeBottomEnd) != rtl
 					onBottom := anchor == BadgeBottomEnd || anchor == BadgeBottomStart
 
 					overhang := float32(50)
-					if renderOpts.Size == BadgeSmall && renderOpts.Overlap == BadgeRectangular {
+					if renderItem.Size == BadgeSmall && renderItem.Overlap == BadgeRectangular {
 						overhang = 34
 					}
 					tx, ty := -overhang, -overhang
@@ -284,8 +300,8 @@ func mountBadgeBox(readOpts func() Options, optsDyn bool, initOpts Options, targ
 					}
 					sc := scaleAnim.Get()
 					tr := s.Transform{
-						X:        badgeOffset(renderOpts.Offset[0]),
-						Y:        badgeOffset(renderOpts.Offset[1]),
+						X:        badgeOffset(renderItem.Offset[0]),
+						Y:        badgeOffset(renderItem.Offset[1]),
 						XPercent: tx,
 						YPercent: ty,
 					}
@@ -296,7 +312,7 @@ func mountBadgeBox(readOpts func() Options, optsDyn bool, initOpts Options, targ
 				}),
 			)
 			overlayWrap.Children(func() {
-				renderIndicator(c, probe, readOverlayEnv, true, cutoutScope, true)
+				renderIndicator(c, tokens, disabled, readOverlayEnv, true, cutoutScope, true)
 			})
 		})
 	})
@@ -311,11 +327,11 @@ func badgeOffset(v float32) float32 {
 	return 0
 }
 
-func cornerAnchor(o Options) BadgeAnchor {
-	if o.Anchor != BadgeAnchorAuto {
-		return o.Anchor
+func cornerAnchor(v Item) BadgeAnchor {
+	if v.Anchor != BadgeAnchorAuto {
+		return v.Anchor
 	}
-	if o.Presence != PresenceNone {
+	if v.Presence != PresenceNone {
 		return BadgeBottomEnd
 	}
 	return BadgeTopEnd

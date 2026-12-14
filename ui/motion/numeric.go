@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 )
@@ -40,12 +41,6 @@ type NumericOptions struct {
 	// Animation overrides Tempo when non-nil. A negative Duration disables
 	// rolling and updates immediately.
 	Animation *ui.Animation
-	// ReduceMotion suppresses rolling for this instance, converging with the
-	// window policy and system ReduceMotion preference.
-	ReduceMotion bool
-	// ReduceMotionFunc optionally supplies a reactive per-instance reduced-motion
-	// predicate (for example sig.Get). When non-nil, true suppresses rolling.
-	ReduceMotionFunc func() bool
 	// InheritFontFeatures keeps the surrounding text's OpenType features
 	// instead of assigning "tnum" for this readout.
 	InheritFontFeatures bool
@@ -131,13 +126,6 @@ type numericRollFrame struct {
 	newText string
 }
 
-type numericSnap struct {
-	text       string
-	value      float64
-	finite     bool
-	suppressed bool
-}
-
 // NumericText creates a native text readout displaying text with tabular
 // numerals ("tnum") and direction-aware per-digit rolling driven by value.
 // Increasing values roll upward and decreasing values roll downward (unless
@@ -156,12 +144,12 @@ func NumericText[S ui.StringValue, V ui.FloatValue](text S, value V, o NumericOp
 
 func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readText func() string, initText string, readVal func() float64, initVal float64) ui.Element {
 	instantAnim := anim.Duration < 0
-	reduced := combineReduceSource(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := Reduced(false)
 	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
 
 	initFinite := finiteFloat64(initVal)
 
-	disabledSig := ui.NewSignal(false).OwnedWrite()
 	rollSig := ui.NewSignal(numericRollFrame{newText: initText}).OwnedWrite()
 	animSpec := anim
 	if instantAnim {
@@ -170,8 +158,18 @@ func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readTe
 	progress := ui.NewAnimated(1, animSpec)
 
 	alive := true
+	var rollLoop *ui.FrameLoop
+	stopRollLoop := func() {
+		if rollLoop != nil {
+			rollLoop.Stop()
+		}
+	}
 	ui.OnCleanup(func() {
 		alive = false
+		if rollLoop != nil {
+			rollLoop.Stop()
+			rollLoop = nil
+		}
 		progress.Stop()
 	})
 
@@ -184,23 +182,18 @@ func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readTe
 		hostAttrs = append(hostAttrs, s.FontFeatures("tnum"))
 	}
 	host := ui.Box().Style(hostAttrs...)
-	mountDisabledProbe(host, func(d bool) {
-		if !alive || d == lastDisabled {
-			return
+	inView := host.InView(ui.InViewOptions{})
+	disProbe := paintutil.DisabledProbe(host)
+	isDisabledNow := func() bool {
+		if !paintutil.DisabledNow(host, disProbe) {
+			return false
 		}
-		lastDisabled = d
-		if d && rollSig.Peek().rolling {
-			c.Post(func() {
-				if alive {
-					disabledSig.Set(true)
-				}
-			})
-		} else if !d && disabledSig.Peek() {
-			c.Post(func() {
-				if alive {
-					disabledSig.Set(false)
-				}
-			})
+		_, _, ok := host.WindowToLocal(0, 0)
+		return ok || lastDisabled
+	}
+	mountDisabledProbe(host, func(d bool) {
+		if alive {
+			lastDisabled = d
 		}
 	})
 
@@ -294,18 +287,42 @@ func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readTe
 	lastText := initText
 	lastVal := initVal
 	valid := initFinite
+	sampledText := initText
+	sampledVal := float64(0)
+	if initFinite {
+		sampledVal = initVal
+	}
+	var sampleVer uint64
 
 	settleImmediate := func(txt string) {
-		if !progress.Settled() || progress.Peek() != 1 {
-			progress.Jump(1)
-		}
+		stopRollLoop()
+		paintutil.Snap(progress, 1)
 		cur := rollSig.Peek()
 		if cur.rolling || cur.newText != txt {
 			rollSig.Set(numericRollFrame{rolling: false, oldText: cur.oldText, newText: txt})
 		}
 	}
 
-	readers.WatchSnapshot(func() numericSnap {
+	rollLoop = ui.OnFrame(func(ui.Frame) bool {
+		if !alive || !rollSig.Peek().rolling {
+			return false
+		}
+		ui.Flush()
+		if isDisabledNow() {
+			settleImmediate(lastText)
+			return false
+		}
+		return true
+	})
+	rollLoop.Stop()
+
+	startRollLoop := func() {
+		if alive && rollLoop != nil {
+			rollLoop.Start()
+		}
+	}
+
+	readers.WatchUint64(func() uint64 {
 		curText := readText()
 		curVal := readVal()
 		fin := finiteFloat64(curVal)
@@ -313,39 +330,48 @@ func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readTe
 		if fin {
 			normVal = curVal
 		}
-		sup := instantAnim || reduced.Get() || winHidden.Get() || disabledSig.Get()
-		return numericSnap{
-			text:       curText,
-			value:      normVal,
-			finite:     fin,
-			suppressed: sup,
+		if curText != sampledText || normVal != sampledVal {
+			sampledText = curText
+			sampledVal = normVal
+			sampleVer++
 		}
-	}, func(next, _ numericSnap) {
+		var bits uint64
+		if fin {
+			bits |= 1 << 0
+		}
+		if instantAnim || reduced.Get() || winHidden.Get() || !winActive.Get() || !inView.Get() {
+			bits |= 1 << 1
+		}
+		return (sampleVer << 2) | bits
+	}, func(next, _ uint64) {
 		if !initialized {
 			initialized = true
 			return
 		}
-		suppressed := next.suppressed || lastDisabled
-		if !next.finite {
+		fin := next&(1<<0) != 0
+		suppressed := next&(1<<1) != 0 || isDisabledNow()
+		curText := sampledText
+		curVal := sampledVal
+		if !fin {
 			valid = false
-			lastText = next.text
-			settleImmediate(next.text)
+			lastText = curText
+			settleImmediate(curText)
 			return
 		}
 
-		valueChanged := valid && next.value != lastVal
-		textChanged := next.text != lastText
+		valueChanged := valid && curVal != lastVal
+		textChanged := curText != lastText
 		formatOnly := valid && !valueChanged && textChanged
 		firstFiniteAfterInvalid := !valid
 		prevText := lastText
-		down := !o.RollUpOnly && valueChanged && next.value < lastVal
+		down := !o.RollUpOnly && valueChanged && curVal < lastVal
 
-		lastVal = next.value
+		lastVal = curVal
 		valid = true
-		lastText = next.text
+		lastText = curText
 
 		if suppressed || firstFiniteAfterInvalid || (formatOnly && !o.AnimateFormatChanges) {
-			settleImmediate(next.text)
+			settleImmediate(curText)
 			return
 		}
 
@@ -357,12 +383,15 @@ func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readTe
 			rolling: true,
 			down:    down,
 			oldText: prevText,
-			newText: next.text,
+			newText: curText,
 		})
 		progress.Jump(0)
 		progress.Animate(1, anim)
 		if ui.Untrack(progress.Settled) {
-			rollSig.Set(numericRollFrame{rolling: false, newText: next.text})
+			stopRollLoop()
+			rollSig.Set(numericRollFrame{rolling: false, newText: curText})
+		} else {
+			startRollLoop()
 		}
 	})
 
@@ -370,6 +399,7 @@ func mountNumericText(c *ui.Context, o NumericOptions, anim ui.Animation, readTe
 		if !alive || !settled {
 			return
 		}
+		stopRollLoop()
 		cur := rollSig.Peek()
 		if !cur.rolling {
 			return
@@ -402,28 +432,24 @@ func applyNumeric(el ui.Element, value any, o NumericOptions) ui.Element {
 	if anim.Duration < 0 {
 		return el
 	}
-	if o.ReduceMotion {
-		return el
-	}
 
 	c := ui.Current()
 	readVal, valDyn, initVal := floatSource(value)
-	reduced := combineReduceSource(false, o.ReduceMotionFunc)
+	reduced := Reduced(false)
 	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
 	moving := el.Transitioning()
-
-	type applySnap struct {
-		value      float64
-		finite     bool
-		suppressed bool
-		moving     bool
-	}
 
 	installed := false
 	activeRoll := false
 	valid := finiteFloat64(initVal)
+	sampledVal := float64(0)
+	if valid {
+		sampledVal = initVal
+	}
+	var sampleVer uint64
 
-	readers.WatchSnapshot(func() applySnap {
+	readers.WatchUint64(func() uint64 {
 		curVal := initVal
 		if valDyn {
 			curVal = readVal()
@@ -433,22 +459,33 @@ func applyNumeric(el ui.Element, value any, o NumericOptions) ui.Element {
 		if fin {
 			normVal = curVal
 		}
-		sup := reduced.Get() || winHidden.Get()
-		return applySnap{
-			value:      normVal,
-			finite:     fin,
-			suppressed: sup,
-			moving:     moving.Get(),
+		if normVal != sampledVal {
+			sampledVal = normVal
+			sampleVer++
 		}
-	}, func(next, _ applySnap) {
+		var bits uint64
+		if fin {
+			bits |= 1 << 0
+		}
+		if reduced.Get() || winHidden.Get() || !winActive.Get() {
+			bits |= 1 << 1
+		}
+		if moving.Get() {
+			bits |= 1 << 2
+		}
+		return (sampleVer << 3) | bits
+	}, func(next, _ uint64) {
 		if !el.Valid() {
 			return
 		}
-		if !next.finite || next.suppressed {
-			if !next.finite {
+		fin := next&(1<<0) != 0
+		suppressed := next&(1<<1) != 0
+		isMoving := next&(1<<2) != 0
+		if !fin || suppressed {
+			if !fin {
 				valid = false
 			}
-			if installed && (activeRoll || next.moving) {
+			if installed && (activeRoll || isMoving) {
 				// Replacing ContentTransition clears cm.old immediately so any
 				// in-flight transition snaps cleanly on the same text node.
 				el.ContentTransition(ui.ContentTransition{Animation: instantNumericAnim})
@@ -469,7 +506,7 @@ func applyNumeric(el ui.Element, value any, o NumericOptions) ui.Element {
 					if !el.Valid() {
 						return
 					}
-					if reduced.Peek() || winHidden.Peek() || !finiteFloat64(ui.Untrack(readVal)) {
+					if reduced.Peek() || winHidden.Peek() || !winActive.Peek() || !finiteFloat64(ui.Untrack(readVal)) {
 						return
 					}
 					el.ContentTransition(ui.ContentTransition{Numeric: true, Animation: anim})

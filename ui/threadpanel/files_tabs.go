@@ -295,11 +295,10 @@ func renderFilesTabItem(
 					txt.Style(s.Italic(true))
 				}
 				if showDirty {
-					unsavedLabel := panelText("threadPanelFilesUnsaved", nil)
 					badge.Badge(badge.Options{
 						Dot:   true,
-						Tone:  badge.BadgeWarning,
-						Label: unsavedLabel,
+						Tone:  func() badge.Tone { return badge.BadgeWarning },
+						Label: func() string { return panelText("threadPanelFilesUnsaved", nil) },
 					}).Key("dirty-dot").Style(s.Width(6), s.Height(6))
 				}
 			},
@@ -482,7 +481,7 @@ func renderFilesTabOverflow(
 								if isActive && activeDirty {
 									badge.Badge(badge.Options{
 										Dot:        true,
-										Tone:       badge.BadgeWarning,
+										Tone:       func() badge.Tone { return badge.BadgeWarning },
 										Decorative: true,
 									}).Style(s.Width(6), s.Height(6))
 								}
@@ -579,8 +578,8 @@ func renderFilesRow2Header(
 							unsavedLabel := panelText("threadPanelFilesUnsaved", nil)
 							badge.Badge(badge.Options{
 								Dot:   true,
-								Tone:  badge.BadgeWarning,
-								Label: unsavedLabel,
+								Tone:  func() badge.Tone { return badge.BadgeWarning },
+								Label: func() string { return panelText("threadPanelFilesUnsaved", nil) },
 							}).Key("dirty-dot").Style(s.Width(6), s.Height(6)).Tooltip(unsavedLabel)
 						}
 						ui.Dynamic(func() {
@@ -731,22 +730,23 @@ func renderFilesRow2Header(
 					} else {
 						state.dualModeSel = "source"
 					}
-					segmented.Segmented(fieldSignal(&state.dualModeSel), []segmented.SegmentOption{
-						{ID: "preview", Label: panelText("threadPanelFilesViewPreview", nil)},
-						{ID: "source", Label: panelText("markdownEditorModeSource", nil)},
-					}, segmented.Options{
-						Label:        panelText("markdownEditorModeLabel", nil),
-						Size:         button.Compact,
-						ReduceMotion: reduced,
-						OnChange: func(id string) {
-							defer state.Refresh()
-							nextDisable := id != "preview"
-							if prefs.DisablePreview != nextDisable {
-								prefs.DisablePreview = nextDisable
-								notifyFilesPrefsChange(o.OnPrefsChange, prefs)
-							}
-						},
-					}).Key("preview-toggle").Style(s.NoShrink(true))
+					withPanelReduced(reduced, func() {
+						segmented.Segmented(fieldSignal(&state.dualModeSel), []segmented.SegmentOption{
+							{ID: "preview", Label: panelText("threadPanelFilesViewPreview", nil)},
+							{ID: "source", Label: panelText("markdownEditorModeSource", nil)},
+						}, segmented.Options{
+							Label: func() string { return panelText("markdownEditorModeLabel", nil) },
+							Size:  button.Compact,
+							OnChange: func(id string) {
+								defer state.Refresh()
+								nextDisable := id != "preview"
+								if prefs.DisablePreview != nextDisable {
+									prefs.DisablePreview = nextDisable
+									notifyFilesPrefsChange(o.OnPrefsChange, prefs)
+								}
+							},
+						}).Key("preview-toggle").Style(s.NoShrink(true))
+					}, s.NoShrink(true))
 				}
 			}
 		})
@@ -915,22 +915,23 @@ func renderFilesMarkdownRow2Actions(
 	}
 
 	state.mdModeSel = string(readers.UntrackValue(state.Markdown.Mode))
-	segmented.Segmented(fieldSignal(&state.mdModeSel), []segmented.SegmentOption{
-		{ID: string(markdowneditor.ModeRich), Label: panelText("markdownEditorModeRich", nil)},
-		{ID: string(markdowneditor.ModeSource), Label: panelText("markdownEditorModeSource", nil)},
-	}, segmented.Options{
-		Label:        panelText("markdownEditorModeLabel", nil),
-		Size:         button.Compact,
-		ReduceMotion: reduced,
-		OnChange: func(id string) {
-			defer state.Refresh()
-			next := markdowneditor.ModeRich
-			if id == string(markdowneditor.ModeSource) {
-				next = markdowneditor.ModeSource
-			}
-			if next != readers.UntrackValue(state.Markdown.Mode) {
-				state.Markdown.SetMode(next)
-			}
-		},
-	}).Key("md-mode-switch").Style(s.NoShrink(true))
+	withPanelReduced(reduced, func() {
+		segmented.Segmented(fieldSignal(&state.mdModeSel), []segmented.SegmentOption{
+			{ID: string(markdowneditor.ModeRich), Label: panelText("markdownEditorModeRich", nil)},
+			{ID: string(markdowneditor.ModeSource), Label: panelText("markdownEditorModeSource", nil)},
+		}, segmented.Options{
+			Label: func() string { return panelText("markdownEditorModeLabel", nil) },
+			Size:  button.Compact,
+			OnChange: func(id string) {
+				defer state.Refresh()
+				next := markdowneditor.ModeRich
+				if id == string(markdowneditor.ModeSource) {
+					next = markdowneditor.ModeSource
+				}
+				if next != readers.UntrackValue(state.Markdown.Mode) {
+					state.Markdown.SetMode(next)
+				}
+			},
+		}).Key("md-mode-switch").Style(s.NoShrink(true))
+	}, s.NoShrink(true))
 }

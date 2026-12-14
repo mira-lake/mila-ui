@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -235,9 +236,9 @@ func (d *speechBubbleInlineDemo) settings() {
 	locale := ui.Current().Locale()
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(16), style.GapY(8)).Children(func() {
-			checkbox.Checkbox(d.Long, checkbox.Options{Label: galleryText(locale, "bubbleInlineSettingLong")})
-			checkbox.Checkbox(d.Queued, checkbox.Options{Label: galleryText(locale, "bubbleInlineSettingQueued")})
-			checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: galleryText(locale, "bubbleInlineSettingReadOnly")})
+			checkbox.Checkbox(d.Long, checkbox.Options{Label: prop.Str(galleryText(locale, "bubbleInlineSettingLong"))})
+			checkbox.Checkbox(d.Queued, checkbox.Options{Label: prop.Str(galleryText(locale, "bubbleInlineSettingQueued"))})
+			checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: prop.Str(galleryText(locale, "bubbleInlineSettingReadOnly"))})
 		})
 		settings.Section(settings.SectionOptions{
 			Title: galleryText(locale, "bubbleInlineTintSectionTitle"),

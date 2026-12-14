@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -95,7 +96,7 @@ func TestScopedReduceMotionPausesWidgetAndPeekUntracked(t *testing.T) {
 			theme.WithReducedMotion(scoped, func() {
 				red = motion.Reduced(false)
 				motion.TextShimmer("Working", motion.TextShimmerOptions{
-					Active: true,
+					Active: prop.True,
 				})
 				ui.Watch(func() int {
 					watchRuns++

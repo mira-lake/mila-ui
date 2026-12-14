@@ -64,7 +64,7 @@ func TestBlurOutUpKeyedUpdateBudgetAndScripts(t *testing.T) {
 					s.Padding(24),
 				).Children(func() {
 					motion.BlurOutUp(label, motion.BlurOutUpOptions{
-						Key:  replay,
+						Key:  func() any { return replay.Get() },
 						Mode: tc.mode,
 					}).Style(
 						s.FontSize(20), s.FontWeight(600),
@@ -234,13 +234,14 @@ func TestBlurOutUpMotionGuardsAndLateDisable(t *testing.T) {
 						s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 						s.Padding(20),
 					).Disabled(disabled).Children(func() {
-						motion.BlurOutUp(label, motion.BlurOutUpOptions{
-							Mode:             mode,
-							ReduceMotionFunc: optReduce.Get,
-						}).Style(
-							s.FontSize(18),
-							s.TextColor(func() s.Color { return tok.Get().Text.Primary }),
-						)
+						theme.WithReducedMotion(optReduce, func() {
+							motion.BlurOutUp(label, motion.BlurOutUpOptions{
+								Mode: mode,
+							}).Style(
+								s.FontSize(18),
+								s.TextColor(func() s.Color { return tok.Get().Text.Primary }),
+							)
+						})
 					})
 				}, testkit.WithSize(360, 90), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(tc.sysReduce))
 
@@ -287,13 +288,14 @@ func TestBlurOutUpMotionGuardsAndLateDisable(t *testing.T) {
 					s.Padding(20),
 				)
 				col.Children(func() {
-					motion.BlurOutUp(label, motion.BlurOutUpOptions{
-						Mode:             mode,
-						ReduceMotionFunc: optReduce.Get,
-					}).Style(
-						s.FontSize(18),
-						s.TextColor(func() s.Color { return tok.Get().Text.Primary }),
-					)
+					theme.WithReducedMotion(optReduce, func() {
+						motion.BlurOutUp(label, motion.BlurOutUpOptions{
+							Mode: mode,
+						}).Style(
+							s.FontSize(18),
+							s.TextColor(func() s.Color { return tok.Get().Text.Primary }),
+						)
+					})
 				})
 				col.Disabled(lateDisabled)
 			}, testkit.WithSize(360, 90), testkit.WithMode(theme.AppearanceDark))
@@ -496,7 +498,7 @@ func TestBlurOutUpSameTextReplayPreservesSelection(t *testing.T) {
 					s.Padding(20),
 				).Children(func() {
 					motion.BlurOutUp("Selectable headline", motion.BlurOutUpOptions{
-						Key:  replay,
+						Key:  func() any { return replay.Get() },
 						Mode: mode,
 					}).Style(
 						s.FontSize(18),
@@ -621,7 +623,7 @@ func TestBlurOutUpStaggeredPhasesCustomStaggerAndCallerDraw(t *testing.T) {
 				s.Padding(20),
 			).Children(func() {
 				motion.BlurOutUp("M       M", motion.BlurOutUpOptions{
-					Key:      replay,
+					Key:      func() any { return replay.Get() },
 					Mode:     motion.BlurOutUpGrapheme,
 					Duration: 500 * time.Millisecond,
 					Stagger:  160 * time.Millisecond,
@@ -671,7 +673,7 @@ func TestBlurOutUpStaggeredPhasesCustomStaggerAndCallerDraw(t *testing.T) {
 					s.Padding(20),
 				).Children(func() {
 					motion.BlurOutUp("First Second Third Fourth", motion.BlurOutUpOptions{
-						Key:      replay,
+						Key:      func() any { return replay.Get() },
 						Mode:     motion.BlurOutUpStaggered,
 						Duration: 500 * time.Millisecond,
 						Stagger:  stagger,

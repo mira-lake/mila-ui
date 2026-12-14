@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
@@ -137,7 +138,7 @@ func renderComposerInputSettingsSection(d *composerInputPreferences, showOrchest
 					{ID: "enter", Label: "Enter"},
 					{ID: "mod-enter", Label: "Ctrl+Enter"},
 				}, segmented.Options{
-					Label: composerSettingsCopy(locale, "SendTitle"),
+					Label: prop.Str(composerSettingsCopy(locale, "SendTitle")),
 					Size:  button.Small,
 					Block: true,
 				}).Key("submit-shortcut-seg")
@@ -170,7 +171,7 @@ func renderComposerInputSettingsSection(d *composerInputPreferences, showOrchest
 						{ID: "single", Label: composerSettingsCopy(locale, "EscapeStopSingle")},
 						{ID: "off", Label: composerSettingsCopy(locale, "EscapeStopOff")},
 					}, segmented.Options{
-						Label: composerSettingsCopy(locale, "EscapeStopTitle"),
+						Label: prop.Str(composerSettingsCopy(locale, "EscapeStopTitle")),
 						Size:  button.Small,
 						Block: true,
 					}).Key("escape-stop-seg")
@@ -191,7 +192,7 @@ func renderComposerInputSettingsSection(d *composerInputPreferences, showOrchest
 					{ID: "monochrome", Label: composerSettingsCopy(locale, "UsageBorderMonochrome")},
 					{ID: "semantic", Label: composerSettingsCopy(locale, "UsageBorderSemantic")},
 				}, segmented.Options{
-					Label: composerSettingsCopy(locale, "UsageBorderTitle"),
+					Label: prop.Str(composerSettingsCopy(locale, "UsageBorderTitle")),
 					Size:  button.Small,
 					Block: true,
 				}).Key("usage-border-seg")
@@ -252,11 +253,10 @@ func renderComposerDraftBoxSettingsSection(d *composerInputPreferences) {
 					{ID: "4", Label: "4"},
 					{ID: "6", Label: "6"},
 				}, segmented.Options{
-					Label:        composerSettingsCopy(locale, "DraftSlotsTitle"),
-					Size:         button.Small,
-					Block:        true,
-					DisabledFunc: inverted(d.DraftBoxEnabled),
-				}).Key("draft-box-slots-seg")
+					Label: prop.Str(composerSettingsCopy(locale, "DraftSlotsTitle")),
+					Size:  button.Small,
+					Block: true,
+				}).Disabled(inverted(d.DraftBoxEnabled)).Key("draft-box-slots-seg")
 			})
 		}).Key("draft-box-slots")
 
@@ -288,16 +288,15 @@ func renderComposerDraftBoxSettingsSection(d *composerInputPreferences) {
 			OnReset:      func() { d.DraftPrevChord.Set(composer.DefaultDraftPrevShortcut()); d.DraftPrevRec.Cancel() },
 		}, func() {
 			shortcut.Recorder(d.DraftPrevChord, &d.DraftPrevRec, shortcut.RecorderOptions{
-				BindingID:       "draft-prev",
-				Scope:           "composer",
-				Label:           composerSettingsCopy(locale, "DraftPrevTitle"),
-				Size:            button.Small,
+				BindingID:       prop.Str("draft-prev"),
+				Scope:           prop.Str("composer"),
+				Label:           prop.Str(composerSettingsCopy(locale, "DraftPrevTitle")),
+				Size:            theme.ControlSmall,
 				Compact:         true,
 				AutoHideActions: true,
-				HasReset:        true,
-				ResetValue:      composer.DefaultDraftPrevShortcut(),
-				DisabledFunc:    inverted(d.DraftBoxEnabled),
-				BindingsFunc:    draftBindings,
+				HasReset:        prop.True,
+				ResetValue:      composer.DefaultDraftPrevShortcut,
+				Bindings:        draftBindings,
 				OnChange: func(detail shortcut.ChangeDetail) {
 					if d.isReservedComposerChord(detail.Current) {
 						d.DraftPrevChord.Set(detail.Previous)
@@ -306,7 +305,7 @@ func renderComposerDraftBoxSettingsSection(d *composerInputPreferences) {
 						}
 					}
 				},
-			}).Key("draft-prev-rec")
+			}).Disabled(inverted(d.DraftBoxEnabled)).Key("draft-prev-rec")
 		}).Key("draft-prev-shortcut")
 
 		s.Row(settings.RowOptions{
@@ -317,16 +316,15 @@ func renderComposerDraftBoxSettingsSection(d *composerInputPreferences) {
 			OnReset:      func() { d.DraftNextChord.Set(composer.DefaultDraftNextShortcut()); d.DraftNextRec.Cancel() },
 		}, func() {
 			shortcut.Recorder(d.DraftNextChord, &d.DraftNextRec, shortcut.RecorderOptions{
-				BindingID:       "draft-next",
-				Scope:           "composer",
-				Label:           composerSettingsCopy(locale, "DraftNextTitle"),
-				Size:            button.Small,
+				BindingID:       prop.Str("draft-next"),
+				Scope:           prop.Str("composer"),
+				Label:           prop.Str(composerSettingsCopy(locale, "DraftNextTitle")),
+				Size:            theme.ControlSmall,
 				Compact:         true,
 				AutoHideActions: true,
-				HasReset:        true,
-				ResetValue:      composer.DefaultDraftNextShortcut(),
-				DisabledFunc:    inverted(d.DraftBoxEnabled),
-				BindingsFunc:    draftBindings,
+				HasReset:        prop.True,
+				ResetValue:      composer.DefaultDraftNextShortcut,
+				Bindings:        draftBindings,
 				OnChange: func(detail shortcut.ChangeDetail) {
 					if d.isReservedComposerChord(detail.Current) {
 						d.DraftNextChord.Set(detail.Previous)
@@ -335,7 +333,7 @@ func renderComposerDraftBoxSettingsSection(d *composerInputPreferences) {
 						}
 					}
 				},
-			}).Key("draft-next-rec")
+			}).Disabled(inverted(d.DraftBoxEnabled)).Key("draft-next-rec")
 		}).Key("draft-next-shortcut")
 	}).Key("composer-draftbox-settings-card")
 }
@@ -366,7 +364,7 @@ func renderComposerAttachmentsSettingsSection(d *composerInputPreferences) {
 					{ID: "collapse", Label: composerSettingsCopy(locale, "LongPasteCollapse")},
 					{ID: "direct", Label: composerSettingsCopy(locale, "LongPasteDirect")},
 				}, segmented.Options{
-					Label: composerSettingsCopy(locale, "LongPasteTitle"),
+					Label: prop.Str(composerSettingsCopy(locale, "LongPasteTitle")),
 					Size:  button.Small,
 					Block: true,
 				}).Key("long-paste-seg")
@@ -455,7 +453,7 @@ func renderComposerCompletionSettingsSection(d *composerInputPreferences) {
 					{ID: "file", Label: composerSettingsCopy(locale, "OrderFilesFirst")},
 					{ID: "folder", Label: composerSettingsCopy(locale, "OrderFoldersFirst")},
 				}, segmented.Options{
-					Label: composerSettingsCopy(locale, "MentionOrderTitle"),
+					Label: prop.Str(composerSettingsCopy(locale, "MentionOrderTitle")),
 					Size:  button.Small,
 					Block: true,
 				}).Key("mention-order-seg")
@@ -474,7 +472,7 @@ func renderComposerCompletionSettingsSection(d *composerInputPreferences) {
 					{ID: "model", Label: composerSettingsCopy(locale, "OrderModelsFirst")},
 					{ID: "session", Label: composerSettingsCopy(locale, "OrderSessionsFirst")},
 				}, segmented.Options{
-					Label: composerSettingsCopy(locale, "EntityOrderTitle"),
+					Label: prop.Str(composerSettingsCopy(locale, "EntityOrderTitle")),
 					Size:  button.Small,
 					Block: true,
 				}).Key("entity-order-seg")
@@ -603,11 +601,10 @@ func renderComposerQueueSettingsSection(q *composerQueuePreferences, submitShort
 					{ID: "queue", Label: composerSettingsCopy(locale, "FollowUpQueue")},
 					{ID: "steer", Label: composerSettingsCopy(locale, "FollowUpSteer")},
 				}, segmented.Options{
-					Label:        composerSettingsCopy(locale, "FollowUpTitle"),
-					Size:         button.Small,
-					Block:        true,
-					DisabledFunc: inverted(q.QueueEnabled),
-				}).Key("follow-up-seg")
+					Label: prop.Str(composerSettingsCopy(locale, "FollowUpTitle")),
+					Size:  button.Small,
+					Block: true,
+				}).Disabled(inverted(q.QueueEnabled)).Key("follow-up-seg")
 			})
 		}).Key("follow-up-mode")
 
@@ -624,11 +621,10 @@ func renderComposerQueueSettingsSection(q *composerQueuePreferences, submitShort
 					{ID: "fifo", Label: composerSettingsCopy(locale, "QueuePriorityFIFO")},
 					{ID: "user-first", Label: composerSettingsCopy(locale, "QueuePriorityUserFirst")},
 				}, segmented.Options{
-					Label:        composerSettingsCopy(locale, "QueuePriorityTitle"),
-					Size:         button.Small,
-					Block:        true,
-					DisabledFunc: inverted(q.QueueEnabled),
-				}).Key("queue-priority-seg")
+					Label: prop.Str(composerSettingsCopy(locale, "QueuePriorityTitle")),
+					Size:  button.Small,
+					Block: true,
+				}).Disabled(inverted(q.QueueEnabled)).Key("queue-priority-seg")
 			})
 		}).Key("queue-priority")
 
@@ -755,7 +751,7 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 					Style(composerCaptionSize(), style.FontWeight(600), style.TextColor(style.Palette.Text), style.SingleLine(true))
 				ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(6)).Children(func() {
 					segmented.Segmented(d.StageWidthKey, composerWidthOptions(locale), segmented.Options{
-						Label: composerSettingsCopy(locale, "PreviewWidthLabel"),
+						Label: prop.Str(composerSettingsCopy(locale, "PreviewWidthLabel")),
 						Size:  button.Small,
 					}).Key("preview-width-seg")
 
@@ -763,7 +759,7 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 						{ID: "idle", Label: composerSettingsCopy(locale, "PreviewIdle")},
 						{ID: "streaming", Label: composerSettingsCopy(locale, "PreviewStreaming")},
 					}, segmented.Options{
-						Label: composerSettingsCopy(locale, "LiveStageTitle"),
+						Label: prop.Str(composerSettingsCopy(locale, "LiveStageTitle")),
 						Size:  button.Small,
 						OnChange: func(string) {
 							defer d.receipt.Notify()
@@ -810,10 +806,9 @@ func renderComposerSettings(d *composerSettingsDemo, compactPreview bool) {
 					Style(composerCaptionSize(), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.NoShrink(true))
 				ui.Box().Style(style.Grow(1), style.MinWidth(120), style.MaxWidth(240)).Children(func() {
 					slider.Slider(d.UsageRemaining, 0, 100, slider.Options{
-						Label:        composerSettingsCopy(locale, "UsageSimLabel"),
-						Step:         1,
-						DisabledFunc: textEquals(d.UsageBorderMode, "off"),
-					}).Key("preview-usage-remaining-slider")
+						Label: prop.Str(composerSettingsCopy(locale, "UsageSimLabel")),
+						Step:  1,
+					}).Disabled(textEquals(d.UsageBorderMode, "off")).Key("preview-usage-remaining-slider")
 				})
 
 				ui.Textf("%.0f%%", d.UsageRemaining).

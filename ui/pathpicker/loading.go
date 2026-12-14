@@ -5,15 +5,21 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/spinner"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Rotate the static spinner with a single cancellable clock. The picker
 // freezes on reduced motion, including the spinner's stepped animation.
 func (h *binding) loadingIndicator() {
 	angle := ui.NewSignal(float32(0))
-	glyph := spinner.Spinner(spinner.Options{Size: spinner.Small, ReduceMotion: true}).Disabled(true).DimDisabled(false).AccessHidden(true).Style(s.Rotate(angle))
+	var glyph ui.Element
+	theme.WithReducedMotion(readers.FlagOf(prop.True), func() {
+		glyph = spinner.Spinner(spinner.Options{Size: spinner.Small}).Disabled(true).DimDisabled(false).AccessHidden(true).Style(s.Rotate(angle))
+	})
 	visible := glyph.InView(ui.InViewOptions{})
 	pace := motion.PaceOf(motion.CadenceAmbient)
 	c := h.c

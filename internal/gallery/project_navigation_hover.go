@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
@@ -357,11 +358,11 @@ func (s *State) projectNavigationHoverDetail() documentDetail {
 								segmented.Segmented(d.WarmMode, []segmented.SegmentOption{
 									{ID: "calm", Label: navHoverCopy(locale, "WarmCalm")},
 									{ID: "instant", Label: navHoverCopy(locale, "WarmInstant")},
-								}, segmented.Options{Label: label, Size: button.Small, Block: true})
+								}, segmented.Options{Label: prop.Str(label), Size: button.Small, Block: true})
 							})
 						})
 
-						checkbox.Checkbox(d.Reduced, checkbox.Options{Label: navHoverCopy(locale, "Reduced")})
+						checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(navHoverCopy(locale, "Reduced"))})
 
 						ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceInline)).Children(func() {
 							fieldLabel := navHoverCopy(locale, "FieldOrderTitle")

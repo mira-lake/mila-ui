@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/badge"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -24,7 +25,12 @@ func TestCustomBadgeDotReadsOnHostSurface(t *testing.T) {
 						const label = "Status"
 						h := testkit.New(t, func() {
 							ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(host), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-								badge.Badge(badge.Options{Dot: true, Label: label, Color: seed, CutoutColor: host})
+								badge.Badge(badge.Options{
+									Dot:         true,
+									Label:       prop.Str(label),
+									Color:       func() s.Color { return seed },
+									CutoutColor: func() s.Color { return host },
+								})
 							})
 						}, testkit.WithSize(64, 48), testkit.WithAppearanceOptions(o))
 						dot := h.MustAccessByRole(ui.RoleStatus, label)

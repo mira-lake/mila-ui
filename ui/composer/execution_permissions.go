@@ -5,11 +5,12 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -46,14 +47,20 @@ func renderExecutionPermissions(o ExecutionOptions, useSegments bool) {
 				})
 			}
 
-			segmented.Segmented(permID, segOpts, segmented.Options{
-				Label:        permLabel,
-				Size:         button.Small,
-				Block:        true,
-				Disabled:     o.Disabled,
-				ReduceMotion: o.ReduceMotion,
-				OnChange:     request,
-			})
+			c := ui.Current()
+			buildSeg := func() {
+				segmented.Segmented(permID, segOpts, segmented.Options{
+					Label:    i18n.Live(c, "composerPermissionLabel"),
+					Size:     button.Small,
+					Block:    true,
+					OnChange: request,
+				}).Disabled(o.Disabled)
+			}
+			if o.ReduceMotion {
+				theme.WithReducedMotion(readers.FlagOf(prop.True), buildSeg).Style(s.Width(s.Fill), s.MinWidth(0))
+			} else {
+				buildSeg()
+			}
 			return
 		}
 

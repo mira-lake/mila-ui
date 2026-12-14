@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/progressring"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestProgressRingDisabledAncestorStopsBreathingAndTransitions(t *testing.T) {
@@ -17,13 +18,11 @@ func TestProgressRingDisabledAncestorStopsBreathingAndTransitions(t *testing.T) 
 	completed := ui.NewSignal(1)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Disabled(disabled).Children(func() {
-			progressring.Ring(progressring.Options{
-				Total:         4,
-				CompletedFunc: completed.Get,
-				InProgress:    1,
-				Size:          progressring.Large,
-				Center:        "1",
-				Label:         "Steps",
+			progressring.Ring(4, completed.Get, progressring.Options{
+				InProgress: func() int { return 1 },
+				Size:       progressring.Large,
+				Center:     prop.Str("1"),
+				Label:      prop.Str("Steps"),
 			})
 		})
 	}, testkit.WithSize(120, 120))
@@ -56,7 +55,10 @@ func TestProgressRingLateDisabledAndResume(t *testing.T) {
 			disabled := ui.NewSignal(false)
 			h := testkit.New(t, func() {
 				col := ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-					ring := progressring.Ring(progressring.Options{Total: 4, Completed: 1, InProgress: 1, Label: "Steps"})
+					ring := progressring.Ring(4, 1, progressring.Options{
+						InProgress: func() int { return 1 },
+						Label:      prop.Str("Steps"),
+					})
 					if !ancestor {
 						ring.Disabled(disabled)
 					}
@@ -91,8 +93,8 @@ func TestProgressRingPacedPaintLifecycle(t *testing.T) {
 		motion.Adopt(policy)
 		ui.Box().Style(s.Width(40), s.Height(40), s.Overflow(s.Clip)).Hidden(hidden).Children(func() {
 			ui.Show(mounted, func() {
-				progressring.Ring(progressring.Options{
-					Total: 5, CompletedFunc: done.Get, InProgress: 1,
+				progressring.Ring(5, done.Get, progressring.Options{
+					InProgress: func() int { return 1 },
 				}).Style(s.Position(s.Absolute), s.Left(left), s.Top(0))
 			})
 		})

@@ -44,7 +44,7 @@ type SidebarNode struct {
 	// IconColor overrides icon ink when nontransparent; danger retains priority.
 	// The zero value follows the row's normal theme and selection colors.
 	IconColor                s.Color
-	IconBadge, TrailingBadge *badge.Options
+	IconBadge, TrailingBadge *badge.Item
 	Section, Fixed           bool
 	// Heading renders only a non-interactive partition label. It skips child
 	// rows, icons, badges, status, activation, and trailing slots. If rows
@@ -737,14 +737,13 @@ func renderSidebarRowLeading(
 			bo := *n.IconBadge
 			bo.Size = badge.BadgeSmall
 			bo.Decorative = true
-			bo.Disabled = bo.Disabled || rowDisabled
 			if !bo.CutoutColor.IsSet() && !bo.NoCutout {
 				bo.CutoutColor = theme.Composite(rowFill, tok.Surface.Canvas)
 			}
 
-			badge.BadgeBox(bo, func() {
+			badge.BadgeBox(bo.Count, sidebarBadgeOptions(bo), func() {
 				ui.Icon(n.Icon).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.NoShrink(true), s.TextColor(iconColor)).AccessHidden(true)
-			})
+			}).Disabled(rowDisabled)
 		} else {
 			ui.Icon(n.Icon).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault), s.NoShrink(true), s.TextColor(iconColor)).AccessHidden(true)
 		}

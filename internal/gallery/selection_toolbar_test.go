@@ -55,7 +55,7 @@ func TestSelectionToolbarUsageMatchesMotionAndPlacement(t *testing.T) {
 	for _, floating := range []bool{false, true} {
 		before := selectionToolbarCode(floating, false, "en")
 		after := selectionToolbarCode(floating, true, "en")
-		if before == after || !strings.Contains(after, "ReduceMotion: true") || !strings.Contains(before, "ReduceMotion: false") {
+		if before == after || !strings.Contains(after, "theme.WithReducedMotion") || strings.Contains(before, "theme.WithReducedMotion") {
 			t.Fatal("usage does not reflect the example's motion setting")
 		}
 		if !strings.Contains(after, "Disabled: allReviewed()") {

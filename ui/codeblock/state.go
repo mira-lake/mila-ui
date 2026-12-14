@@ -1,6 +1,7 @@
 package codeblock
 
 import (
+	"slices"
 	"strings"
 	"sync/atomic"
 	"weak"
@@ -24,14 +25,28 @@ type State struct {
 	lineNumbers bool
 	collapsed   bool
 
+	styleOverride         CodeStyle
+	hasStyleOverride      bool
+	colorModeOverride     CodeColorMode
+	hasColorModeOverride  bool
+	highlightsOverride    []CodeLineRange
+	hasHighlightsOverride bool
+
 	wrapSig        *ui.Signal[bool]
 	lineNumbersSig *ui.Signal[bool]
 	collapsedSig   *ui.Signal[bool]
+	styleRev       *ui.Signal[uint64]
+	colorModeRev   *ui.Signal[uint64]
+	highlightsRev  *ui.Signal[uint64]
 	sourceRev      *ui.Signal[uint64]
 	selectRev      *ui.Signal[uint64]
 	locateRev      *ui.Signal[uint64]
 	themeSig       *ui.Signal[*ui.Theme]
 	hostWidthSig   *ui.Signal[float32]
+
+	styleSeq      uint64
+	colorModeSeq  uint64
+	highlightsSeq uint64
 
 	instanceID              uint64
 	source                  string
@@ -155,7 +170,7 @@ func (st *State) setResolvedTheme(t *ui.Theme) {
 	if st == nil {
 		return
 	}
-	if st.themeSig != nil {
+	if st.themeSig != nil && st.themeSig.Peek() != t {
 		st.themeSig.Set(t)
 	}
 }
@@ -204,6 +219,103 @@ func (st *State) Collapsed() bool {
 		return false
 	}
 	return st.collapsedSignal().Get()
+}
+
+func (st *State) styleSignal() *ui.Signal[uint64] {
+	if st.styleRev == nil {
+		st.styleRev = ui.NewSignal(st.styleSeq)
+	}
+	return st.styleRev
+}
+
+func (st *State) colorModeSignal() *ui.Signal[uint64] {
+	if st.colorModeRev == nil {
+		st.colorModeRev = ui.NewSignal(st.colorModeSeq)
+	}
+	return st.colorModeRev
+}
+
+func (st *State) highlightsSignal() *ui.Signal[uint64] {
+	if st.highlightsRev == nil {
+		st.highlightsRev = ui.NewSignal(st.highlightsSeq)
+	}
+	return st.highlightsRev
+}
+
+// SetStyle overrides the block's syntax palette reactively without remounting.
+func (st *State) SetStyle(style CodeStyle) {
+	if st == nil || (st.hasStyleOverride && st.styleOverride == style) {
+		return
+	}
+	st.styleOverride = style
+	st.hasStyleOverride = true
+	st.styleSeq++
+	if st.styleRev != nil {
+		st.styleRev.Set(st.styleSeq)
+	}
+}
+
+// SetColorMode overrides the block's light/dark appearance mode reactively without remounting.
+func (st *State) SetColorMode(mode CodeColorMode) {
+	if st == nil || (st.hasColorModeOverride && st.colorModeOverride == mode) {
+		return
+	}
+	st.colorModeOverride = mode
+	st.hasColorModeOverride = true
+	st.colorModeSeq++
+	if st.colorModeRev != nil {
+		st.colorModeRev.Set(st.colorModeSeq)
+	}
+}
+
+// SetHighlights replaces the emphasized logical line ranges reactively without remounting.
+func (st *State) SetHighlights(ranges []CodeLineRange) {
+	if st == nil {
+		return
+	}
+	cloned := slices.Clone(ranges)
+	if st.hasHighlightsOverride && slices.Equal(st.highlightsOverride, cloned) {
+		return
+	}
+	st.highlightsOverride = cloned
+	st.hasHighlightsOverride = true
+	st.highlightsSeq++
+	if st.highlightsRev != nil {
+		st.highlightsRev.Set(st.highlightsSeq)
+	}
+}
+
+// Highlights returns a caller-owned copy of the currently emphasized logical line ranges.
+func (st *State) Highlights() []CodeLineRange {
+	if st == nil {
+		return nil
+	}
+	_ = st.highlightsSignal().Get()
+	if st.hasHighlightsOverride {
+		return slices.Clone(st.highlightsOverride)
+	}
+	return slices.Clone(st.highlights)
+}
+
+func (st *State) styleOr(fallback CodeStyle) CodeStyle {
+	if st.hasStyleOverride {
+		return st.styleOverride
+	}
+	return fallback
+}
+
+func (st *State) colorModeOr(fallback CodeColorMode) CodeColorMode {
+	if st.hasColorModeOverride {
+		return st.colorModeOverride
+	}
+	return fallback
+}
+
+func (st *State) highlightsOr(fallback []CodeLineRange) []CodeLineRange {
+	if st.hasHighlightsOverride {
+		return st.highlightsOverride
+	}
+	return fallback
 }
 
 // SetCollapsed updates the collapsed presentation state reactively.
@@ -324,8 +436,8 @@ func (st *State) resetSource(source string, prefixBytes int) int {
 			Whitespace:      editor.WhitespaceNone,
 			Font:            editor.Font{Size: 13},
 			LineHeight:      1.5,
-			RenderFindBar:   st.renderFindBar,
-			RenderGoToLine:  st.renderGoToLine,
+			RenderFindBar:   func(bar ui.Element, f *editor.FindBar) { st.renderFindBar(bar, f) },
+			RenderGoToLine:  func(bar ui.Element, g *editor.GoToLineBar) { st.renderGoToLine(bar, g) },
 		}
 	} else {
 		st.view.Buffer.Reset(source)
@@ -508,7 +620,8 @@ func (st *State) ResolvedTheme() *ui.Theme {
 	if st == nil {
 		return nil
 	}
-	return st.themeSignal().Get()
+	_ = st.themeSignal().Get()
+	return st.appearance.local.Theme
 }
 
 func swallowPanelNavKeys(k ui.KeyEvent) bool {

@@ -252,9 +252,11 @@ func (e projectAutomationEditor) setup() {
 		input.Input(text, input.Options{
 			Label: wbProp(locale, "建树后脚本", "Setup command"), Placeholder: prop.Str("pnpm install"), Size: button.Small,
 		}).Style(e.ink.mono)
-		checkbox.Checkbox(wait, checkbox.Options{
-			Label: wbText(locale, "等前置脚本完成后再启动 Agent", "Wait for setup before starting Agent"), ReduceMotion: e.reduced,
-		}).OnChange(func() { h.WaitBeforeAgent = wait.Peek(); e.edited() })
+		wbWithReduced(e.reduced, func() {
+			checkbox.Checkbox(wait, checkbox.Options{
+				Label: wbProp(locale, "等前置脚本完成后再启动 Agent", "Wait for setup before starting Agent"),
+			}).OnChange(func() { h.WaitBeforeAgent = wait.Peek(); e.edited() })
+		})
 	})
 }
 
@@ -316,7 +318,9 @@ func (e projectAutomationEditor) text(field *string) *ui.Signal[string] {
 
 func (e projectAutomationEditor) check(field *bool, label string) *ui.Signal[bool] {
 	v := ui.NewSignal(*field)
-	checkbox.Checkbox(v, checkbox.Options{Label: label, ReduceMotion: e.reduced}).OnChange(func() { *field = v.Peek() })
+	wbWithReduced(e.reduced, func() {
+		checkbox.Checkbox(v, checkbox.Options{Label: prop.Str(label)}).OnChange(func() { *field = v.Peek() })
+	})
 	return v
 }
 
@@ -456,14 +460,19 @@ func (e projectAutomationEditor) copies() {
 					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Align(s.Center), s.Gap(theme.SpaceTight)).Children(func() {
 						if e.node != "" {
 							for _, pat := range d.Automation.CopyPatterns {
-								tag.Tag(pat+" · "+wbText(locale, "通用", "shared"), tag.Options{Tone: tag.TagNeutral, Variant: tag.Subtle, ReduceMotion: e.reduced})
+								p := pat
+								wbWithReduced(e.reduced, func() {
+									tag.Tag(p+" · "+wbText(locale, "通用", "shared"), tag.Options{Tone: func() tag.Tone { return tag.TagNeutral }, Variant: tag.Subtle})
+								})
 							}
 						}
 						ui.For(func() []string { e.automation.Get(); return e.cfg.CopyPatterns }, stringKey, func(pattern string) {
-							tag.Tag(pattern, tag.Options{
-								Tone: tag.TagNeutral, Variant: tag.Outline, ReduceMotion: e.reduced,
-								CloseLabel: wbText(locale, "移除复制规则 · "+pattern, "Remove copy pattern · "+pattern),
-								OnClose:    func() { d.removeCopyPattern(pattern); e.automation.Notify() },
+							wbWithReduced(e.reduced, func() {
+								tag.Tag(pattern, tag.Options{
+									Tone: func() tag.Tone { return tag.TagNeutral }, Variant: tag.Outline,
+									CloseLabel: wbProp(locale, "移除复制规则 · "+pattern, "Remove copy pattern · "+pattern),
+									OnClose:    func() { d.removeCopyPattern(pattern); e.automation.Notify() },
+								})
 							})
 						})
 					})

@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -25,7 +26,7 @@ func TestDropzoneRowActionButtonsHaveAdequateSpacing(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(20)).Children(func() {
 			dropzone.View(st, dropzone.Options{
-				Label:    "Upload",
+				Label:    prop.Str("Upload"),
 				OnUpload: upload,
 			})
 		})
@@ -64,7 +65,7 @@ func TestDropzoneAdversarialSiblingItemIDsDoNotCollide(t *testing.T) {
 	})
 	defer st.Close()
 	tt := testkit.New(t, func() {
-		dropzone.View(st, dropzone.Options{Label: "Upload"})
+		dropzone.View(st, dropzone.Options{Label: prop.Str("Upload")})
 	}, testkit.WithSize(520, 300))
 	tt.SetLocale("en")
 	tt.Frame()

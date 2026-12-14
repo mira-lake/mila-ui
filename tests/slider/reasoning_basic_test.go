@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -33,14 +34,13 @@ func TestBasicReasoningSliderClickLabelsAndKeyboardLTRAndRTL(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(288), s.Padding(16)).Children(func() {
 					slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
-						Label:        "Reasoning effort",
-						ReduceMotion: true,
+						Label: prop.Str("Reasoning effort"),
 						OnChange: func(id string) {
 							changed = append(changed, id)
 						},
 					})
 				})
-			}, testkit.WithSize(340, 140), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(340, 140), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			if rtl {
 				h.SetDirection(ui.RightToLeft)
 			}
@@ -101,14 +101,13 @@ func TestBasicReasoningSliderDragCaptureAndReduceMotion(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(288), s.Padding(16)).Children(func() {
 					slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
-						Label:        "Reasoning effort",
-						ReduceMotion: reduceMotion,
+						Label: prop.Str("Reasoning effort"),
 						OnChange: func(id string) {
 							changes = append(changes, id)
 						},
 					})
 				})
-			}, testkit.WithSize(340, 140), testkit.WithMode(theme.AppearanceDark))
+			}, testkit.WithSize(340, 140), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(reduceMotion))
 			h.Frame()
 
 			track := sliderAccess(t, h, ui.RoleSlider, "Reasoning effort")
@@ -173,7 +172,7 @@ func TestBasicReasoningSliderAdaptiveReadoutAndNarrowDensity(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(300), s.Padding(8)).Children(func() {
 				slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
-					Label: "Reasoning effort",
+					Label: prop.Str("Reasoning effort"),
 				})
 			})
 		}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceDark))
@@ -201,11 +200,10 @@ func TestBasicReasoningSliderAdaptiveReadoutAndNarrowDensity(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(220), s.Padding(8)).Children(func() {
 				slider.BasicReasoningSlider(selected, longLevels, slider.BasicReasoningSliderOptions{
-					Label:        "Reasoning effort",
-					ReduceMotion: true,
+					Label: prop.Str("Reasoning effort"),
 				})
 			})
-		}, testkit.WithSize(260, 120), testkit.WithMode(theme.AppearanceDark))
+		}, testkit.WithSize(260, 120), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 		h.Frame()
 
 		if !h.HasText("Extended Reasoning") {
@@ -243,11 +241,10 @@ func TestBasicReasoningSliderAdaptiveReadoutAndNarrowDensity(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(200), s.Padding(8)).Children(func() {
 				slider.BasicReasoningSlider(selected, dense, slider.BasicReasoningSliderOptions{
-					Label:        "Reasoning effort",
-					ReduceMotion: true,
+					Label: prop.Str("Reasoning effort"),
 				})
 			})
-		}, testkit.WithSize(240, 120), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(240, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		h.Frame()
 
 		if !h.HasText("High") || !h.HasText("5 / 7") {
@@ -264,7 +261,7 @@ func TestBasicReasoningSliderEdgeCasesAndIsolation(t *testing.T) {
 	// Empty levels slice returns zero ui.Element cleanly.
 	emptySel := ui.NewSignal("low")
 	emptyH := testkit.New(t, func() {
-		el := slider.BasicReasoningSlider(emptySel, []slider.ReasoningLevel(nil), slider.BasicReasoningSliderOptions{Label: "Empty"})
+		el := slider.BasicReasoningSlider(emptySel, []slider.ReasoningLevel(nil), slider.BasicReasoningSliderOptions{Label: prop.Str("Empty")})
 		if el.Valid() {
 			t.Fatalf("expected zero ui.Element for empty levels")
 		}
@@ -277,7 +274,7 @@ func TestBasicReasoningSliderEdgeCasesAndIsolation(t *testing.T) {
 	singleSel := ui.NewSignal("auto")
 	singleH := testkit.New(t, func() {
 		ui.Column().Style(s.Width(240), s.Padding(8)).Children(func() {
-			slider.BasicReasoningSlider(singleSel, singleLevels, slider.BasicReasoningSliderOptions{Label: "Single"})
+			slider.BasicReasoningSlider(singleSel, singleLevels, slider.BasicReasoningSliderOptions{Label: prop.Str("Single")})
 		})
 	}, testkit.WithSize(280, 120), testkit.WithMode(theme.AppearanceDark))
 	singleH.Frame()
@@ -302,12 +299,11 @@ func TestBasicReasoningSliderEdgeCasesAndIsolation(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300), s.Gap(12)).Children(func() {
 			slider.BasicReasoningSlider(selA, levels, slider.BasicReasoningSliderOptions{
-				Label:        "Basic A",
-				DisabledFunc: disabled.Get,
-				OnChange:     func(string) { changes++ },
-			})
+				Label:    prop.Str("Basic A"),
+				OnChange: func(string) { changes++ },
+			}).Disabled(disabled)
 			slider.BasicReasoningSlider(selB, levels, slider.BasicReasoningSliderOptions{
-				Label: "Basic B",
+				Label: prop.Str("Basic B"),
 			})
 		})
 	}, testkit.WithSize(340, 220), testkit.WithMode(theme.AppearanceLight))
@@ -354,7 +350,7 @@ func TestBasicReasoningSliderNeutralPaletteAcrossAppearances(t *testing.T) {
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(288), s.Padding(16)).Children(func() {
 						slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
-							Label: "Reasoning effort",
+							Label: prop.Str("Reasoning effort"),
 						})
 					})
 				}, testkit.WithSize(340, 120), testkit.WithMode(tc.mode))
@@ -404,7 +400,7 @@ func TestBasicReasoningSliderMaxedPixelFieldLifecycle(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(300), s.Padding(16)).Children(func() {
 				slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
-					Label: "Reasoning effort",
+					Label: prop.Str("Reasoning effort"),
 				})
 			})
 		}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceDark))
@@ -467,13 +463,14 @@ func TestBasicReasoningSliderMaxedPixelFieldLifecycle(t *testing.T) {
 				selected := ui.NewSignal("xhigh")
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(300), s.Padding(16)).Children(func() {
-						slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
-							Label:        "Reasoning effort",
-							ReduceMotion: tc.reduce,
-							Disabled:     tc.disabled,
+						el := slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
+							Label: prop.Str("Reasoning effort"),
 						})
+						if tc.disabled {
+							el.Disabled(true)
+						}
 					})
-				}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceDark))
+				}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(tc.reduce))
 				h.Frame()
 				h.Frame()
 				if framePending(h) {
@@ -488,7 +485,7 @@ func TestBasicReasoningSliderMaxedPixelFieldLifecycle(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(300), s.Padding(16)).Children(func() {
 				slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
-					Label: "Reasoning effort",
+					Label: prop.Str("Reasoning effort"),
 				})
 			})
 		}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceDark))
@@ -535,20 +532,18 @@ func TestBasicAndCapsuleReasoningSlidersShareExactHeightContract(t *testing.T) {
 		ui.Row().Style(s.Width(640), s.Padding(16), s.Gap(20)).Children(func() {
 			ui.Column().Style(s.Width(280)).Children(func() {
 				slider.BasicReasoningSlider(selBasic, levels, slider.BasicReasoningSliderOptions{
-					Label:        "Basic Bar",
-					ReduceMotion: true,
+					Label: prop.Str("Basic Bar"),
 				})
 				ui.ButtonBase().Style(s.Width(100), s.Height(20)).Label("After Basic")
 			})
 			ui.Column().Style(s.Width(280)).Children(func() {
 				slider.ReasoningSlider(selCapsule, levels, slider.ReasoningSliderOptions{
-					Label:        "Capsule Bar",
-					ReduceMotion: true,
+					Label: prop.Str("Capsule Bar"),
 				})
 				ui.ButtonBase().Style(s.Width(100), s.Height(20)).Label("After Capsule")
 			})
 		})
-	}, testkit.WithSize(660, 140), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(660, 140), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.Frame()
 
 	basicSl := sliderAccess(t, h, ui.RoleSlider, "Basic Bar")
@@ -580,11 +575,10 @@ func TestBasicReasoningSliderFullStopFillsFlushToTrackEdges(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300), s.Padding(16)).Children(func() {
 			slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
-				Label:        "Flush Check",
-				ReduceMotion: true,
+				Label: prop.Str("Flush Check"),
 			})
 		})
-	}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.Frame()
 
 	track := sliderAccess(t, h, ui.RoleSlider, "Flush Check")
@@ -606,7 +600,7 @@ func TestBasicReasoningSliderFastFlickDoesNotOvershootTrack(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(360), s.Padding(40)).Children(func() {
 					slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
-						Label: "Flick Check",
+						Label: prop.Str("Flick Check"),
 					})
 				})
 			}, testkit.WithSize(440, 140), testkit.WithMode(theme.AppearanceDark))
@@ -660,14 +654,13 @@ func TestBasicReasoningSliderLevelSwapEndsStaleDragCapture(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(288), s.Padding(16)).Children(func() {
 			slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
-				Label:        "Reasoning effort",
-				ReduceMotion: true,
+				Label: prop.Str("Reasoning effort"),
 				OnChange: func(id string) {
 					changes = append(changes, id)
 				},
 			})
 		})
-	}, testkit.WithSize(340, 140), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(340, 140), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.Frame()
 
 	track := sliderAccess(t, h, ui.RoleSlider, "Reasoning effort")
@@ -728,11 +721,10 @@ func TestBasicReasoningSliderNarrowTwoStopCollapsesInsteadOfOverlappingClicks(t 
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(44), s.Padding(0)).Children(func() {
 					slider.BasicReasoningSlider(selected, twoStops, slider.BasicReasoningSliderOptions{
-						Label:        "Tiny",
-						ReduceMotion: true,
+						Label: prop.Str("Tiny"),
 					})
 				})
-			}, testkit.WithSize(120, 120), testkit.WithMode(theme.AppearanceDark))
+			}, testkit.WithSize(120, 120), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 			if rtl {
 				h.SetDirection(ui.RightToLeft)
 			}
@@ -753,9 +745,10 @@ func TestBasicReasoningSliderClearSelectionAndWindowTransitions(t *testing.T) {
 	reduce := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300), s.Padding(16)).Children(func() {
-			slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
-				Label:            "Reasoning effort",
-				ReduceMotionFunc: reduce.Get,
+			theme.WithReducedMotion(reduce, func() {
+				slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
+					Label: prop.Str("Reasoning effort"),
+				})
 			})
 		})
 	}, testkit.WithSize(340, 120), testkit.WithMode(theme.AppearanceDark))

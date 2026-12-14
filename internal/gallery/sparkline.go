@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	uichart "github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -777,16 +778,16 @@ func (s *State) sparklineSections(index int) documentDetail {
 				ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
 					ui.Row().Style(style.Wrap(true), style.Gap(12)).Children(func() {
 						if index != 2 {
-							checkbox.Checkbox(d.Area, checkbox.Options{Label: sparklineCopy(lang, "Area")})
-							checkbox.Checkbox(d.IncludeZero, checkbox.Options{Label: sparklineCopy(lang, "IncludeZero")})
+							checkbox.Checkbox(d.Area, checkbox.Options{Label: prop.Str(sparklineCopy(lang, "Area"))})
+							checkbox.Checkbox(d.IncludeZero, checkbox.Options{Label: prop.Str(sparklineCopy(lang, "IncludeZero"))})
 						}
 						if index == 1 {
-							checkbox.Checkbox(d.StaticRows, checkbox.Options{Label: sparklineCopy(lang, "StaticRows")})
+							checkbox.Checkbox(d.StaticRows, checkbox.Options{Label: prop.Str(sparklineCopy(lang, "StaticRows"))})
 						} else {
-							checkbox.Checkbox(d.Missing, checkbox.Options{Label: sparklineCopy(lang, "Missing")})
+							checkbox.Checkbox(d.Missing, checkbox.Options{Label: prop.Str(sparklineCopy(lang, "Missing"))})
 						}
-						checkbox.Checkbox(d.Reduced, checkbox.Options{Label: sparklineCopy(lang, "Reduced")})
-						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: sparklineCopy(lang, "Disabled")})
+						checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(sparklineCopy(lang, "Reduced"))})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(sparklineCopy(lang, "Disabled"))})
 					})
 
 					ui.Row().Style(style.Wrap(true), style.Gap(8), style.Align(style.Center)).Children(func() {

@@ -5,8 +5,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceface"
 	"github.com/mira-lake/mila-ui/internal/uishared/choiceinput"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -36,29 +37,26 @@ const (
 // caption size. Compact switches to tighter 8-DIP group and card rhythm, 10×12
 // card padding, single-line caption titles, and a vertically centered 14-DIP
 // radio indicator. OnChange runs after native input updates the caller-owned
-// selected ID.
+// selected ID. Disable the group by chaining Disabled on the returned element
+// or an ancestor, and configure reduced motion via theme.WithReducedMotion or
+// motion.Adopt.
 type Options struct {
-	Label            string
-	LabelFunc        func() string
-	Layout           Layout
-	MinCardWidth     float32
-	DescriptionSize  float32
-	Compact          bool
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-	Preview          func(id string)
-	OnChange         func(id string)
+	Label           prop.Text
+	Layout          Layout
+	MinCardWidth    float32
+	DescriptionSize float32
+	Compact         bool
+	Preview         func(id string)
+	OnChange        func(id string)
 }
 
 // RadioCards selects one original ID using native radio group roving-tab and
 // arrow-key behavior, including dynamically loaded, appended, reordered, or
-// removed options. Pass a writable *ui.Signal[T] to allow user selection, or a
-// read-only ui.Reader[T] (or nil) for a read-only display. Unknown, removed, or
-// newly disabled values are preserved until the host or an explicit user choice
+// removed options. Pass a writable *ui.Signal[T] to allow user selection; a nil
+// signal renders an unavailable, disabled display. Unknown, removed, or newly
+// disabled values are preserved until the host or an explicit user choice
 // changes them. Rendering never selects a default.
-func RadioCards[T ~string, V ui.ListValue[Option]](selected ui.Reader[T], options V, o Options) ui.Element {
+func RadioCards[T ~string, V ui.ListValue[Option]](selected *ui.Signal[T], options V, o Options) ui.Element {
 	return mountCards(bindSelection(selected), readers.ListOf[Option](options), o)
 }
 
@@ -67,29 +65,35 @@ type selection struct {
 	input  func(string, ui.Reader[bool]) ui.Element
 	choose func(string, ui.Element)
 	peek   func() string
+	nilSig bool
 }
 
-func bindSelection[T ~string](selected ui.Reader[T]) selection {
-	b := selection{input: func(id string, blocked ui.Reader[bool]) ui.Element {
-		return choiceinput.Radio(selected, T(id), blocked)
-	}}
-	if !readers.IsNil(selected) {
-		b.read = func() string { return string(selected.Get()) }
-	}
-	if sig, _ := selected.(*ui.Signal[T]); sig != nil {
-		b.peek = func() string { return string(sig.Peek()) }
-		b.choose = func(id string, el ui.Element) {
-			if sig.Peek() != T(id) {
-				sig.Set(T(id))
-				el.SetChanged()
-			}
+func bindSelection[T ~string](selected *ui.Signal[T]) selection {
+	if selected == nil {
+		return selection{
+			nilSig: true,
+			input: func(id string, blocked ui.Reader[bool]) ui.Element {
+				return choiceinput.Radio[T](nil, T(id), blocked)
+			},
 		}
 	}
-	return b
+	return selection{
+		read: func() string { return string(selected.Get()) },
+		peek: func() string { return string(selected.Peek()) },
+		input: func(id string, blocked ui.Reader[bool]) ui.Element {
+			return choiceinput.Radio(selected, T(id), blocked)
+		},
+		choose: func(id string, el ui.Element) {
+			if selected.Peek() != T(id) {
+				selected.Set(T(id))
+				el.SetChanged()
+			}
+		},
+	}
 }
 
 func mountCards(selected selection, list readers.List[Option], o Options) ui.Element {
-	reduced := mount.ForceReduced(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := motion.Reduced(false)
 	owner := &radioCardMotionOwner{}
 	matchTrans := &ui.Transition{
 		Match:     radioCardRingMatch{owner: owner},
@@ -104,12 +108,20 @@ func mountCards(selected selection, list readers.List[Option], o Options) ui.Ele
 	// FocusGroup keeps a single Tab stop even when the group starts empty.
 	group := ui.Column().Role(ui.RoleRadioGroup).FocusGroup(ui.Horizontal | ui.Vertical)
 	g := &choiceface.CardGroup{
-		Label: o.Label, LabelFunc: o.LabelFunc, Disabled: o.Disabled, DisabledFunc: o.DisabledFunc,
-		Grid: o.Layout == Grid, List: o.Layout == List, MinWidth: o.MinCardWidth,
-		Radio: true, Compact: o.Compact, DescriptionSize: o.DescriptionSize,
+		LabelFunc:       o.Label,
+		Grid:            o.Layout == Grid,
+		List:            o.Layout == List,
+		MinWidth:        o.MinCardWidth,
+		Radio:           true,
+		Compact:         o.Compact,
+		DescriptionSize: o.DescriptionSize,
+		Choose:          selected.choose,
 	}
-	g.Choose = selected.choose
-	choiceface.MountCards(group, g, list, cardOption, func(item *choiceface.Card) {
+	mapOption := cardOption
+	if selected.nilSig {
+		mapOption = cardOptionDisabled
+	}
+	choiceface.MountCards(group, g, list, mapOption, func(item *choiceface.Card) {
 		id := item.ID
 		tokens := g.Tokens
 		var chosenMemo *ui.Memo[bool]
@@ -131,6 +143,9 @@ func mountCards(selected selection, list readers.List[Option], o Options) ui.Ele
 			return 0
 		}
 		item.Configure(card, progress)
+		if selected.nilSig {
+			card.TabStop(false)
+		}
 		if o.OnChange != nil && selected.peek != nil {
 			onChange := o.OnChange
 			card.OnChange(func() {
@@ -165,6 +180,12 @@ func cardOption(o Option) choiceface.CardOption {
 		ID: o.ID, Label: o.Label, Description: o.Description, Meta: o.Meta, Icon: o.Icon,
 		Disabled: o.Disabled, DisabledReason: o.DisabledReason,
 	}
+}
+
+func cardOptionDisabled(o Option) choiceface.CardOption {
+	opt := cardOption(o)
+	opt.Disabled = true
+	return opt
 }
 
 // A nonzero-sized local identity scopes the shared ring to one radio group,

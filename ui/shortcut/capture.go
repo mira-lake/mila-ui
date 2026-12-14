@@ -10,7 +10,7 @@ func (st *recorderController) observeInput(ev ui.InputEvent) {
 	if !st.alive || st.duplicateMount {
 		return
 	}
-	if !st.bindingMatchesLive() {
+	if !st.identityMatchesLive() {
 		return
 	}
 	state := st.mountedState
@@ -46,9 +46,7 @@ func (st *recorderController) acceptCapturedChord(ch shortcutcore.Chord) {
 	if state == nil || !st.alive || st.duplicateMount {
 		return
 	}
-	clearable := ui.Untrack(st.readClearable)
-	allowSingle := ui.Untrack(st.readAllowSingle)
-	switch state.core.ClassifyCapture(ch, clearable, allowSingle) {
+	switch state.core.ClassifyCapture(ch, st.o.Clearable, st.o.AllowSingleKey) {
 	case shortcutcore.CaptureCanceledEscape:
 		state.pendingUI = nil
 		state.bump()
@@ -70,10 +68,10 @@ func (st *recorderController) handleTriggerKey(ev ui.KeyEvent) bool {
 	if state == nil {
 		return false
 	}
-	// If the caller already switched the bound signal/state/id/scope before a
-	// frame flush remounted this trigger, retire the stale session cleanly and
-	// swallow the key without mutating either the old or new binding.
-	if !st.bindingMatchesLive() {
+	// If the caller already changed BindingID or Scope before a frame flush
+	// reconciled this trigger, retire the stale session cleanly and swallow
+	// the key without mutating the binding.
+	if !st.identityMatchesLive() {
 		if state.recordingPeek() {
 			state.Cancel()
 			return true
@@ -88,6 +86,7 @@ func (st *recorderController) handleTriggerKey(ev ui.KeyEvent) bool {
 		if ev.Key == ui.KeyTab && ev.Mods&^ui.Shift == 0 {
 			return false
 		}
+		accept := func(ch shortcutcore.Chord) { st.acceptCapturedChord(ch) }
 		if ev.Key == ui.KeyUnknown {
 			inEv := ui.InputEvent{
 				Kind:     ui.InputKeyDown,
@@ -98,14 +97,14 @@ func (st *recorderController) handleTriggerKey(ev ui.KeyEvent) bool {
 				Repeat:   ev.Repeat,
 			}
 			if state.core.HandleRawKey(toCoreInputEvent(inEv)) {
-				state.core.DeliverPresses(shortcutcore.Chord{}, false, st.acceptCapturedChord)
+				state.core.DeliverPresses(shortcutcore.Chord{}, false, accept)
 				return true
 			}
 			return false
 		}
 		named := toCoreChord(NewChord(ev.Mods, ev.Key))
 		if named.Key != shortcutcore.KeyUnknown {
-			state.core.DeliverPresses(named, ev.Repeat, st.acceptCapturedChord)
+			state.core.DeliverPresses(named, ev.Repeat, accept)
 		}
 		return true
 	}
@@ -115,7 +114,7 @@ func (st *recorderController) handleTriggerKey(ev ui.KeyEvent) bool {
 		return false
 	}
 	if ev.Mods == 0 && !ev.Repeat && (ev.Key == ui.KeyBackspace || ev.Key == ui.KeyDelete) {
-		if ui.Untrack(st.readClearable) && !boundChord(st.mountedValue).IsZero() && st.trigger.Valid() && ui.Untrack(st.trigger.Focused) {
+		if st.o.Clearable && !boundChord(st.mountedValue).IsZero() && st.trigger.Valid() && ui.Untrack(st.trigger.Focused) {
 			st.commit(Chord{}, ChangeCleared, nil, false)
 			return true
 		}

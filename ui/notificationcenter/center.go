@@ -96,7 +96,7 @@ func Center(state *State, o Options) ui.Element {
 		}, func(a, b *Labels) bool { return *a == *b })
 		current := func() bool { return o.StateFunc == nil || ui.Untrack(func() bool { return o.StateFunc() == st }) }
 		tr := renderBellTrigger(BellButtonOptions{
-			CountFunc: st.UnreadCount, ActiveFunc: st.Open.Get,
+			CountFunc: func() int { return st.UnreadCount() }, ActiveFunc: st.Open.Get,
 			Disabled: o.Disabled, DisabledFunc: o.DisabledFunc, ReduceMotion: o.ReduceMotion, ReduceMotionFunc: o.ReduceMotionFunc,
 			LabelFunc: func() string {
 				l := words.Get()
@@ -295,13 +295,19 @@ func (v *inbox) viewFilter(unread bool) ui.Element {
 			return s.Of(s.FontSize(t.Typography.Caption), s.FontWeight(500), s.TextColor(t.Text.Muted))
 		}))
 		if unread {
-			badge.Badge(func() badge.Options {
-				tone := badge.BadgeNeutral
-				if selected() {
-					tone = badge.BadgeAccent
-				}
-				return badge.Options{Count: st.UnreadCount(), Subtle: true, Tone: tone, Size: badge.BadgeSmall, Decorative: true, ReduceMotion: v.reduced.Get()}
-			})
+			theme.WithReducedMotion(v.reduced, func() {
+				badge.Count(func() int { return st.UnreadCount() }, badge.Options{
+					Subtle: true,
+					Tone: func() badge.Tone {
+						if selected() {
+							return badge.BadgeAccent
+						}
+						return badge.BadgeNeutral
+					},
+					Size:       badge.BadgeSmall,
+					Decorative: true,
+				})
+			}).Style(s.NoShrink(true))
 		}
 	}}).Style(s.Height(26), s.MinWidth(52), s.Padding(0, 10), s.Gap(5), theme.Style(func(t *theme.Tokens) s.Attr {
 		if selected() {

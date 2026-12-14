@@ -220,7 +220,7 @@ fresh closure remounts the panel's children and can reset editor undo history.
   updates with zero lingering frame requests.
 - **Scope boundary**: `OnReorder` covers horizontal reordering within one tab
   strip only. Multi-pane splitting and workbench layouts belong to `ui/split`
-  (`SplitLayout`, `WorkbenchLayout`, `ShellLayout`).
+  (`SplitLayout`, `ShellLayout`).
 
 ## Close and add are host intents
 

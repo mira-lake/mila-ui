@@ -197,7 +197,7 @@ func mountToolGroupFilters(
 		items := make([]toolbar.Item, len(ordered))
 		for i, f := range ordered {
 			sig := st.checkedSigs[f.ID]
-			b := badge.Options{Count: f.Count, Max: badge.BadgeNoMax, Tone: badge.BadgeNeutral}
+			b := badge.Item{Count: f.Count, Max: badge.BadgeNoMax, Tone: badge.BadgeNeutral}
 			items[i] = toolbar.Item{
 				ID:      f.ID,
 				Label:   f.Label,

@@ -17,7 +17,7 @@ Embedded Lucide 1.66.0 SVG glyphs, file-type and folder icons, animated semantic
 
 - Import `github.com/mira-lake/mila-ui/ui/icons` and `github.com/mira-lake/mila-ui/ui/icons/brands`.
 - Static lookup: `icons.ByName`, `icons.Must`, `icons.NameOf`, `icons.Names`; brand lookup `brands.ByName`, `brands.Must`, `brands.NameOf`, `brands.Names`.
-- Morphing & animated APIs: `icons.Morph(variant, active, o)` (`variant` accepts `icons.MorphVariantSource`, static or reactive; `active` accepts `ui.BoolValue`) with `icons.MorphOptions` (`Size`, `StrokeWidth`, `Color`/`ColorFunc`, `CheckColor`/`CheckColorFunc`, `Duration`, `ReduceMotion`/`ReduceMotionFunc`), `icons.MorphVariants`, `icons.MorphVariantByName`, `icons.PaintMorph`, `icons.AnimatedByName`, `icons.AnimatedFor`, `icons.AnimatedNames`.
+- Morphing & animated APIs: `icons.Morph(variant, active, o)` (`variant` is `icons.MorphVariant`; `active` accepts `ui.BoolValue`) with `icons.MorphOptions` (`Size`, `StrokeWidth`, `Color func() style.Color`, `CheckColor func() style.Color`, `Duration`), `icons.MorphVariants`, `icons.MorphVariantByName`, `icons.PaintMorph`, `icons.AnimatedByName`, `icons.AnimatedFor`, `icons.AnimatedNames`. Configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - File-type icons: `icons.DrawFileType(name, size, tint)` (`name` accepts `ui.StringValue`), `icons.DrawFolder(open, size, tint)` (`open` accepts `ui.BoolValue`), `icons.NewFileTypePalette`, `icons.FileTypePalette`.
 - Forms: `MorphIcon-01` (interactive 8-variant morphing icon matrix, mid-flight reversal, sizing, reduced motion, and button composition).
 
@@ -31,8 +31,8 @@ Embedded Lucide 1.66.0 SVG glyphs, file-type and folder icons, animated semantic
 ## Key Contracts & Pitfalls
 
 - Flipping `active` mid-flight reverses smoothly from current interpolated progress without jumping to an endpoint (`<= 1e-4` remaining distance snaps immediately; larger reversals scale duration proportionally); once settled, `icons.Morph` schedules zero animation frames.
-- Motion snaps immediately under `icons.MorphOptions.ReduceMotion`, `ReduceMotionFunc`, system `ReduceMotion`, instant updates, hidden/inactive windows, offscreen clipping, or disabled ancestors.
-- `icons.MorphCheck` automatically selects the highest-contrast checkmark cutout color against its resolved fill unless `MorphOptions.CheckColor` or `CheckColorFunc` is supplied.
+- Motion snaps immediately under scoped `theme.WithReducedMotion`, window motion policy (`motion.Adopt`), system `ReduceMotion`, instant updates, hidden/inactive windows, offscreen clipping, or disabled ancestors.
+- `icons.MorphCheck` automatically selects the highest-contrast checkmark cutout color against its resolved fill unless `MorphOptions.CheckColor` returns a non-zero color.
 - Passing an invalid `icons.MorphVariant` to `icons.Morph` or `icons.PaintMorph` is a safe no-op that clears local motion state and renders an empty sized `AccessHidden(true)` box without drawing or animating.
 
 ## Related & Next Hop

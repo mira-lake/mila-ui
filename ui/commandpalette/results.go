@@ -258,7 +258,7 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 							return keys[i]
 						}
 						return ""
-					}, shortcut.KbdOptions{Size: shortcut.CapSmall, MutedFunc: func() bool { return !selected.Get() && !hover.Get() && !press.Get() }}).AccessHidden(true)
+					}, shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: func() bool { return !selected.Get() && !hover.Get() && !press.Get() }}).AccessHidden(true)
 				}
 			})
 		})

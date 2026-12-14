@@ -204,19 +204,26 @@ func (st *cliSessionState) renderHeader(locale string, reduced bool) {
 	ui.Icon(icon).Style(s.Size(theme.IconSmall), s.TextColor(primary), s.NoShrink(true)).AccessHidden(true)
 	ui.Text(name).Style(theme.TextRoleStyle(theme.TextLabel), s.FontWeight(600), s.TextColor(primary), s.SingleLine(true), s.NoShrink(true))
 	if st.modelLabel != "" {
-		tag.Tag(st.modelLabel, tag.Options{
-			Tone: tag.TagNeutral, Variant: tag.Subtle, ReduceMotion: reduced,
-		}).Key("wb-cli-model")
+		wbWithReduced(reduced, func() {
+			tag.Tag(st.modelLabel, tag.Options{
+				Tone: func() tag.Tone { return tag.TagNeutral }, Variant: tag.Subtle,
+			}).Key("wb-cli-model")
+		}, s.NoShrink(true))
 	}
 	if st.node != "" {
-		tag.Tag(st.node, tag.Options{
-			Tone: tag.TagNeutral, Variant: tag.Subtle, Icon: nodeHostIcon(st.node), ReduceMotion: reduced,
-		}).Key("wb-cli-node")
+		nodeName := st.node
+		wbWithReduced(reduced, func() {
+			tag.Tag(nodeName, tag.Options{
+				Tone: func() tag.Tone { return tag.TagNeutral }, Variant: tag.Subtle, Icon: func() *ui.SVG { return nodeHostIcon(nodeName) },
+			}).Key("wb-cli-node")
+		}, s.NoShrink(true))
 	}
 	if st.branch != "" {
-		tag.Tag(st.branch, tag.Options{
-			Tone: tag.TagNeutral, Variant: tag.Outline, Icon: icons.GitBranch(), ReduceMotion: reduced,
-		}).Key("wb-cli-branch")
+		wbWithReduced(reduced, func() {
+			tag.Tag(st.branch, tag.Options{
+				Tone: func() tag.Tone { return tag.TagNeutral }, Variant: tag.Outline, Icon: icons.GitBranch,
+			}).Key("wb-cli-branch")
+		}, s.NoShrink(true))
 	}
 	if st.dir != "" {
 		ui.Text(st.dir).Style(s.SingleLine(true), s.Ellipsis("…"), s.Grow(1), s.MinWidth(0),
@@ -226,9 +233,11 @@ func (st *cliSessionState) renderHeader(locale string, reduced bool) {
 	} else {
 		ui.Box().Style(s.Grow(1), s.MinWidth(0))
 	}
-	tag.Tag(wbText(locale, "运行中", "Running"), tag.Options{
-		Tone: tag.TagSuccess, Variant: tag.Subtle, ReduceMotion: reduced,
-	}).Key("wb-cli-status")
+	wbWithReduced(reduced, func() {
+		tag.Tag(wbText(locale, "运行中", "Running"), tag.Options{
+			Tone: func() tag.Tone { return tag.TagSuccess }, Variant: tag.Subtle,
+		}).Key("wb-cli-status")
+	}, s.NoShrink(true))
 }
 
 func cliLineStyle(tok *theme.Tokens, kind cliTerminalLineKind) s.Attr {

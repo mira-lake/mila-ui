@@ -16,8 +16,7 @@ Collapsible edge-panel reveal animation (`motion.PanelReveal`) supporting flex p
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/motion`.
-- Primary call: `motion.PanelReveal(open, o, body)` (`open` accepts any `ui.BoolValue`, static or reactive) with `motion.PanelRevealOptions`, `motion.PanelRevealMode` (`motion.PanelRevealPush`, `motion.PanelRevealOverlay`), and `motion.PanelRevealEdge` (`motion.PanelEdgeRight`, `motion.PanelEdgeLeft`, `motion.PanelEdgeTop`, `motion.PanelEdgeBottom`).
-- Reactive overrides on `PanelRevealOptions`: `EdgeFunc`, `SizeFunc`, `DisableBlurFunc`, and `ReduceMotionFunc` override their static counterparts when non-nil.
+- Primary call: `motion.PanelReveal(open, o, body)` (`open` accepts any `ui.BoolValue`, static or reactive) with `motion.PanelRevealOptions` (`Mode`, `Edge`, `Size`, `OpenDuration`, `CloseDuration`, `Blur`, `DisableBlur`, `UnmountOnClose`, `ZIndex`), `motion.PanelRevealMode` (`motion.PanelRevealPush`, `motion.PanelRevealOverlay`), and `motion.PanelRevealEdge` (`motion.PanelEdgeRight`, `motion.PanelEdgeLeft`, `motion.PanelEdgeTop`, `motion.PanelEdgeBottom`). Configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Controller API (`motion.NewPanelReveal(host, open, motion.PanelRevealStepOptions{...})`): `PanelRevealController.Frame()` returns `ui.Reader[motion.PanelRevealFrame]` (`Open`, `Progress`, `Opacity`, `Blur`, `Active`, `Visible`, `Closing`, `Edge`, plus `SlidePercent()`); `PanelRevealController.WatchDisabled(probe)`, `PanelRevealController.ApplyContent(layer)`, `PanelRevealController.ApplyOverlayPose(layer)`, and `PanelRevealController.Snap()` support custom split/overlay integration.
 - Forms: `PanelReveal-01` (push-layout and persistent edge-overlay reveals across all four physical edges with retained drafts and reduced motion).
 
@@ -30,10 +29,10 @@ Collapsible edge-panel reveal animation (`motion.PanelReveal`) supporting flex p
 ## Key Contracts & Pitfalls
 
 - Initial mounts settle immediately at the requested `open` state (even `open: true`) with `Active: false` and zero entrance animation; passing `body == nil` is safe.
-- Specify `PanelRevealOptions.Size` (or `SizeFunc`) in DIPs whenever `body` uses `Fill` or must animate smoothly on its first cold open from a closed initial state (`Size <= 0` measures `body`'s intrinsic extent; in push mode, a cold open from closed settles immediately once to harvest the measurement).
+- Specify `PanelRevealOptions.Size` in DIPs whenever `body` uses `Fill` or must animate smoothly on its first cold open from a closed initial state (`Size <= 0` measures `body`'s intrinsic extent; in push mode, a cold open from closed settles immediately once to harvest the measurement).
 - In `PanelRevealPush` mode, place left/right panels in a horizontal `ui.Row` (`Gap(0)`, `Align(Stretch)`) and top/bottom panels in a vertical `ui.Column` (`Gap(0)`, `Align(Stretch)`).
 - In `PanelRevealOverlay` mode, paint the panel's background, border, radius, and shadow inside `body`, keep the parent bounded (and `.Style(s.Overflow(s.Clip))` if rounded), and chain `s.Top(...)` / `s.ZIndex(...)` on the returned host element (`ZIndex` defaults to `2`).
-- Blur (`3.5 DIP` default, clamped to `24`, or `0` with `DisableBlur`) clears at `72%` progress ahead of open settlement; settled open and settled closed panels apply zero blur and schedule zero idle frames. `ReduceMotion`, `ReduceMotionFunc`, disabled ancestors, hidden routes, and hidden/inactive windows settle immediately.
+- Blur (`3.5 DIP` default, clamped to `24`, or `0` with `DisableBlur`) clears at `72%` progress ahead of open settlement; settled open and settled closed panels apply zero blur and schedule zero idle frames. Scoped `theme.WithReducedMotion`, window/system reduced motion, disabled ancestors, hidden routes, and hidden/inactive windows settle immediately.
 
 ## Related & Next Hop
 

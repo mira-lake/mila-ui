@@ -2,7 +2,6 @@ package shortcut
 
 import (
 	"slices"
-	"strconv"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -15,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -22,31 +22,26 @@ func renderRecorderView(st *recorderController) {
 	c := st.c
 	outer := st.outer
 
-	readSmall := func() bool {
-		return st.readSize() == button.Small
+	small := st.o.Size == button.Small
+	capSize := CapMedium
+	if small || st.o.Compact {
+		capSize = CapSmall
 	}
-	readCapSize := func() CapSize {
-		if readSmall() || st.readCompact() {
-			return CapSmall
-		}
-		return CapMedium
+	controlHeight := st.o.Size.Height()
+	if st.o.Compact && st.o.Size == button.Medium {
+		controlHeight = 30
 	}
-	readControlHeight := func() float32 {
-		sz := st.readSize()
-		if st.readCompact() && sz == button.Medium {
-			return 30
-		}
-		return sz.Height()
+	actionSize := float32(26)
+	if small {
+		actionSize = 24
 	}
+	leadingActions := st.o.Compact && st.o.AutoHideActions
+
 	readEffectiveDisabled := func() bool {
-		return st.dupSig.Get() || st.readOwnDis()
+		return st.dupSig.Get() || st.effDisabled.Get()
 	}
 	readCurrent := func() Chord {
-		_ = st.bindingGenSig.Get()
-		if st.dupSig.Get() {
-			return boundChordTracked(st.readValue())
-		}
-		return boundChordTracked(st.mountedValue)
+		return boundChordTracked(st.displayValue)
 	}
 	readRecording := func() bool {
 		cur := st.stateSig.Get()
@@ -75,396 +70,383 @@ func renderRecorderView(st *recorderController) {
 		return activeConflictsText(
 			c,
 			cur,
-			st.readID(),
-			st.readScope(),
+			prop.ReadText(st.o.BindingID),
+			prop.ReadText(st.o.Scope),
 			st.o,
-			st.readActiveConflicts(),
-			st.readBindingIndex(),
-			st.readBindings(),
+			readActiveConflictsSlice(st.o.ActiveConflicts),
+			readBindingIndexPtr(st.o.BindingIndex),
+			readBindingsSlice(st.o.Bindings),
 		)
 	})
 
 	outer.Children(func() {
-		ui.For(func() []string {
-			return []string{"shortcut-bar-" + strconv.FormatUint(st.bindingGenSig.Get(), 10)}
-		}, func(k string) string { return k }, func(string) {
-			gen := st.bindingGenSig.Peek()
-			barHovered := ui.NewSignal(false).OwnedWrite()
-			triggerHovered := ui.NewSignal(false).OwnedWrite()
-			triggerFocused := ui.NewSignal(false).OwnedWrite()
+		barHovered := ui.NewSignal(false).OwnedWrite()
+		triggerHovered := ui.NewSignal(false).OwnedWrite()
+		triggerFocused := ui.NewSignal(false).OwnedWrite()
 
-			var bar, trigger ui.Element
+		var bar, trigger ui.Element
 
-			readBarActive := func() bool {
-				return barHovered.Get() || (bar.Valid() && bar.FocusWithin())
+		readBarActive := func() bool {
+			return barHovered.Get() || (bar.Valid() && bar.FocusWithin())
+		}
+
+		var barSurfaceAttr s.Attr
+		if st.o.Compact {
+			barSurfaceAttr = s.Of(
+				s.Width(s.Auto),
+				s.MinHeight(0),
+				s.Padding(0),
+				s.BorderWidth(0),
+				s.Background(s.Transparent),
+				s.BorderColor(s.Transparent),
+				s.Justify(s.End),
+			)
+		} else {
+			barSurfaceAttr = s.Of(
+				s.Width(s.Fill),
+				s.MinHeight(controlHeight),
+				s.Padding(0, 4, 0, 10),
+				s.BorderWidth(theme.BorderWidthBase),
+				s.Justify(s.Start),
+				s.Dynamic(func() s.Attr {
+					tok := st.tokReader.Get()
+					bg, edge := resolveRecorderSurfaceColors(
+						*tok,
+						false,
+						small,
+						readEffectiveDisabled(),
+						readCurrent(),
+						readRecording(),
+						readHasConflict(),
+						triggerHovered.Get(),
+						triggerFocused.Get(),
+					)
+					return s.Of(
+						s.Radius(tok.Radius.Control),
+						s.Background(bg),
+						s.BorderColor(edge),
+					)
+				}),
+			)
+		}
+
+		bar = ui.Row().
+			Style(
+				s.MinWidth(0),
+				s.Align(s.Center),
+				s.Gap(theme.SpaceMicro),
+				barSurfaceAttr,
+			).
+			Disabled(st.dupSig).
+			OnHover(func(in bool) { barHovered.Set(in) })
+
+		bar.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			if st.o.Compact || !triggerFocused.Peek() || st.isUnavailable() || !st.winActive.Peek() || p.Disabled() {
+				return
+			}
+			tok := paintutil.PaintTokens(st.tokReader.Peek(), p.Theme())
+			tok.PaintFocusRing(p, r, tok.Radius.Control, false)
+		})
+
+		st.bar = bar
+
+		isDisabledNow := func() bool { return st.isDisabledNow() }
+		identityKey := func() string { return st.identityKey() }
+
+		mountActionButton := func(key, labelKey string, icon *ui.SVG, onClick func()) {
+			hoveredSig := ui.NewSignal(false).OwnedWrite()
+			focusedSig := ui.NewSignal(false).OwnedWrite()
+			btn := button.Button(func() string {
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), labelKey, nil)
+			}, button.Options{
+				Icon: func() *ui.SVG { return icon },
+				Style: button.Style{
+					Variant:  button.Quiet,
+					Size:     button.Small,
+					IconOnly: true,
+				},
+			}).Key(key).
+				Style(
+					s.NoShrink(true),
+					s.Width(actionSize),
+					s.Height(actionSize),
+					s.Dynamic(func() s.Attr {
+						if !hoveredSig.Get() && !focusedSig.Get() {
+							return s.TextColor(st.tokReader.Get().Text.Muted)
+						}
+						return s.Attr{}
+					}),
+				).
+				Tooltip(func() string {
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), labelKey, nil)
+				}).
+				OnHover(func(in bool) { hoveredSig.Set(in) }).
+				OnFocus(func(in bool) { focusedSig.Set(in) })
+
+			blocked := bindActionGuard(btn, isDisabledNow, identityKey)
+			btn.OnClick(func() {
+				if blocked() || !st.alive || st.duplicateMount || !st.identityMatchesLive() || !st.isInteractive() {
+					return
+				}
+				onClick()
+			})
+		}
+
+		mountCancelRecButton := func() {
+			cancelLabel := func() string {
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutCancelRecording", nil)
+			}
+			btn := button.Button(cancelLabel, button.Options{
+				Icon: icons.X,
+				Style: button.Style{
+					Variant:  button.Quiet,
+					Size:     button.Small,
+					IconOnly: true,
+				},
+			}).Key("cancel-rec").
+				Style(
+					s.NoShrink(true),
+					s.Width(actionSize),
+					s.Height(actionSize),
+				).
+				Tooltip(cancelLabel).
+				KeepFocus()
+
+			blocked := bindActionGuard(btn, isDisabledNow, identityKey)
+			btn.OnClick(func() {
+				if blocked() || !st.alive || st.duplicateMount || st.isUnavailable() {
+					return
+				}
+				if st.mountedState != nil && st.mountedState.recordingPeek() {
+					st.mountedState.cancelRestoreFocus()
+					st.applyPendingFocus()
+				}
+			})
+		}
+
+		reset := func() {
+			var next Chord
+			readers.Untrack(func() { next = readResetChord(st.o.ResetValue) })
+			st.commit(next, ChangeReset, nil, true)
+		}
+		clearChord := func() { st.commit(Chord{}, ChangeCleared, nil, true) }
+		showActions := func() bool {
+			return !st.dupSig.Get() && !readRecording() && !st.o.HideActionButtons
+		}
+		showReset := func() bool {
+			return showActions() && prop.ReadBool(st.o.HasReset) && !readCurrent().Equal(readResetChord(st.o.ResetValue))
+		}
+		showClear := func() bool { return showActions() && st.o.Clearable && !readCurrent().IsZero() }
+		mountReset := func() { mountActionButton("reset", "shortcutReset", icons.RotateCcw(), reset) }
+		mountClear := func() { mountActionButton("clear", "shortcutClear", icons.X(), clearChord) }
+
+		bar.Children(func() {
+			if leadingActions {
+				ui.Show(func() bool { return !readEffectiveDisabled() && readRecording() }, mountCancelRecButton)
+				ui.Show(showReset, mountReset)
+				ui.Show(func() bool { return showClear() && readBarActive() }, mountClear)
+				if small {
+					ui.Show(func() bool { return showClear() && !readBarActive() }, func() {
+						ui.Box().Key("clear-space").
+							Style(s.NoShrink(true), s.Width(actionSize), s.Height(actionSize)).
+							AccessHidden(true)
+					})
+				}
 			}
 
-			bar = ui.Row().
-				Style(
+			// Leading compact conflict badge.
+			if st.o.Compact {
+				ui.Show(func() bool {
+					return activeConflictMemo.Get() != ""
+				}, func() {
+					renderActiveConflictBadge(st.tokReader, small, activeConflictMemo.Get)
+				})
+			}
+
+			// Trigger button.
+			var triggerStyle s.Attr
+			if !st.o.Compact {
+				triggerStyle = s.Of(
+					s.MinHeight(controlHeight-2),
 					s.MinWidth(0),
-					s.Align(s.Center),
-					s.Gap(theme.SpaceMicro),
+					s.Grow(1),
+					s.Padding(2, 6, 2, 0),
+					s.Justify(s.Start),
+					s.BorderWidth(0),
+					s.Background(s.Transparent),
+					s.BorderColor(s.Transparent),
+					s.Cursor(s.CursorPointer),
+					s.Disabled(s.Cursor(s.CursorDefault)),
+				)
+			} else {
+				padY := float32(3)
+				recMinW := float32(120)
+				emptyMinW := float32(72)
+				if small {
+					padY = 2
+					recMinW = 112
+					emptyMinW = 60
+				}
+				triggerStyle = s.Of(
+					s.MinHeight(controlHeight),
+					s.Grow(0),
+					s.Justify(s.Center),
+					s.BorderWidth(theme.BorderWidthBase),
 					s.Dynamic(func() s.Attr {
 						tok := st.tokReader.Get()
-						if st.readCompact() {
-							return s.Of(
-								s.Width(s.Auto),
-								s.MinHeight(0),
-								s.Padding(0),
-								s.BorderWidth(0),
-								s.Background(s.Transparent),
-								s.BorderColor(s.Transparent),
-								s.Justify(s.End),
-							)
+						dis := readEffectiveDisabled()
+						cursor := s.CursorPointer
+						if dis {
+							cursor = s.CursorDefault
+						}
+						cur := readCurrent()
+						rec := readRecording()
+						var padX, minW float32
+						switch {
+						case rec:
+							padX, minW = 10, recMinW
+						case cur.IsZero():
+							padX, minW = 8, emptyMinW
+						default:
+							padX, minW = 5, 0
 						}
 						bg, edge := resolveRecorderSurfaceColors(
 							*tok,
-							false,
-							readSmall(),
-							readEffectiveDisabled(),
-							readCurrent(),
-							readRecording(),
+							true,
+							small,
+							dis,
+							cur,
+							rec,
 							readHasConflict(),
 							triggerHovered.Get(),
 							triggerFocused.Get(),
 						)
 						return s.Of(
-							s.Width(s.Fill),
-							s.MinHeight(readControlHeight()),
-							s.Padding(0, 4, 0, 10),
+							s.Cursor(cursor),
+							s.MinWidth(minW),
+							s.Padding(padY, padX),
 							s.Radius(tok.Radius.Control),
-							s.BorderWidth(theme.BorderWidthBase),
 							s.Background(bg),
 							s.BorderColor(edge),
-							s.Justify(s.Start),
 						)
 					}),
-				).
-				Disabled(readEffectiveDisabled).
-				OnHover(func(in bool) { barHovered.Set(in) })
+				)
+			}
 
-			bar.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				if ui.Untrack(st.readCompact) || !triggerFocused.Peek() || st.isUnavailable() || !st.winActive.Peek() || p.Disabled() {
+			trigger = ui.Row().Key("trigger").
+				Style(
+					s.Align(s.Center),
+					s.Gap(theme.SpaceInline),
+					triggerStyle,
+				).
+				Focusable().
+				FocusRing(false).
+				Role(ui.RoleButton).
+				Checked(readRecording).
+				Label(func() string {
+					base := st.readLabel() + ": "
+					switch {
+					case readRecording():
+						return base + st.readRecordingPrompt()
+					case readCurrent().IsZero():
+						return base + st.readPlaceholder()
+					default:
+						return base + readCurrent().Spoken(st.o.Platform)
+					}
+				}).
+				Description(func() string {
+					cur := st.stateSig.Get()
+					if cur != nil && cur.Recording() {
+						cur.trackMods()
+						env := hostEnv()
+						held := cur.core.SyncHeldModifiers(toCoreMods(c.Modifiers()), env)
+						if held != 0 {
+							return shortcutcore.ModifierSpoken(held, toCorePlatform(st.o.Platform), env)
+						}
+						return ""
+					}
+					return activeConflictMemo.Get()
+				}).
+				Disabled(st.dupSig)
+
+			st.trigger = trigger
+
+			trigger.DrawOver(func(p *ui.Painter, r ui.Rect) {
+				if !st.o.Compact || !triggerFocused.Peek() || st.isUnavailable() || !st.winActive.Peek() || p.Disabled() {
 					return
 				}
 				tok := paintutil.PaintTokens(st.tokReader.Peek(), p.Theme())
 				tok.PaintFocusRing(p, r, tok.Radius.Control, false)
 			})
 
-			st.bar = bar
-
-			readActionSize := func() float32 {
-				if readSmall() {
-					return 24
+			triggerBlocked := bindActionGuard(trigger, isDisabledNow, identityKey)
+			trigger.OnHover(func(in bool) { triggerHovered.Set(in) })
+			trigger.OnFocus(func(in bool) {
+				triggerFocused.Set(in)
+				if bar.Valid() {
+					bar.Repaint()
 				}
-				return 26
-			}
-
-			mountActionButton := func(key, labelKey string, icon *ui.SVG, onClick func()) {
-				hoveredSig := ui.NewSignal(false).OwnedWrite()
-				focusedSig := ui.NewSignal(false).OwnedWrite()
-				btn := button.Button(func() string {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), labelKey, nil)
-				}, button.Options{
-					Icon: func() *ui.SVG { return icon },
-					Style: button.Style{
-						Variant:  button.Quiet,
-						Size:     button.Small,
-						IconOnly: true,
-					},
-				}).Key(key).
-					Style(
-						s.NoShrink(true),
-						s.Dynamic(func() s.Attr {
-							sz := readActionSize()
-							attrs := []s.Attr{s.Width(sz), s.Height(sz)}
-							if !hoveredSig.Get() && !focusedSig.Get() {
-								tok := st.tokReader.Get()
-								attrs = append(attrs, s.TextColor(tok.Text.Muted))
-							}
-							return s.Of(attrs...)
-						}),
-					).
-					Tooltip(func() string {
-						return i18n.TextFor(i18n.ResolveLocaleIn(c), labelKey, nil)
-					}).
-					OnHover(func(in bool) { hoveredSig.Set(in) }).
-					OnFocus(func(in bool) { focusedSig.Set(in) })
-
-				blocked := mount.GuardSelfRelease(btn, st.probe)
-				btn.OnClick(func() {
-					if blocked() || !st.alive || st.duplicateMount || gen != st.localMount.gen || !st.bindingMatchesLive() || !st.isInteractive() {
-						return
-					}
-					onClick()
-				})
-			}
-
-			mountCancelRecButton := func() {
-				cancelLabel := func() string {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutCancelRecording", nil)
+				if trigger.Valid() {
+					trigger.Repaint()
 				}
-				btn := button.Button(cancelLabel, button.Options{
-					Icon: icons.X,
-					Style: button.Style{
-						Variant:  button.Quiet,
-						Size:     button.Small,
-						IconOnly: true,
-					},
-				}).Key("cancel-rec").
-					Style(
-						s.NoShrink(true),
-						s.Dynamic(func() s.Attr {
-							sz := readActionSize()
-							return s.Of(s.Width(sz), s.Height(sz))
-						}),
-					).
-					Tooltip(cancelLabel).
-					KeepFocus()
-
-				blocked := mount.GuardSelfRelease(btn, st.probe)
-				btn.OnClick(func() {
-					if blocked() || !st.alive || st.duplicateMount || gen != st.localMount.gen || st.isUnavailable() {
-						return
+				if !in && st.alive && !st.duplicateMount && st.mountedState != nil && st.mountedState.recordingPeek() {
+					if !st.mountedState.core.TakeFocusTrigger(true) {
+						st.mountedState.Cancel()
 					}
-					if st.mountedState != nil && st.mountedState.recordingPeek() {
-						st.mountedState.cancelRestoreFocus()
-						st.applyPendingFocus()
-					}
-				})
-			}
-
-			reset := func() {
-				var next Chord
-				readers.Untrack(func() { next = st.readResetValue() })
-				st.commit(next, ChangeReset, nil, true)
-			}
-			clearChord := func() { st.commit(Chord{}, ChangeCleared, nil, true) }
-			showActions := func() bool {
-				return !readEffectiveDisabled() && !readRecording() && !st.readHideActions()
-			}
-			showReset := func() bool { return showActions() && st.readHasReset() && !readCurrent().Equal(st.readResetValue()) }
-			showClear := func() bool { return showActions() && st.readClearable() && !readCurrent().IsZero() }
-			mountReset := func() { mountActionButton("reset", "shortcutReset", icons.RotateCcw(), reset) }
-			mountClear := func() { mountActionButton("clear", "shortcutClear", icons.X(), clearChord) }
-			readLeadingActions := func() bool {
-				return st.readCompact() && st.readAutoHide()
-			}
-
-			bar.Children(func() {
-				ui.Show(func() bool { return readLeadingActions() && !readEffectiveDisabled() && readRecording() }, mountCancelRecButton)
-				ui.Show(func() bool { return readLeadingActions() && showReset() }, mountReset)
-				ui.Show(func() bool { return readLeadingActions() && showClear() && readBarActive() }, mountClear)
-				ui.Show(func() bool { return readLeadingActions() && showClear() && !readBarActive() && readSmall() }, func() {
-					ui.Box().Key("clear-space").
-						Style(
-							s.NoShrink(true),
-							s.Dynamic(func() s.Attr {
-								sz := readActionSize()
-								return s.Of(s.Width(sz), s.Height(sz))
-							}),
-						).
-						AccessHidden(true)
-				})
-
-				// Leading compact conflict badge.
-				ui.Show(func() bool {
-					return st.readCompact() && activeConflictMemo.Get() != ""
-				}, func() {
-					renderActiveConflictBadge(st.tokReader, readSmall, activeConflictMemo.Get)
-				})
-
-				// Trigger button.
-				trigger = ui.Row().Key("trigger").
-					Style(
-						s.Align(s.Center),
-						s.Gap(theme.SpaceInline),
-						s.Dynamic(func() s.Attr {
-							tok := st.tokReader.Get()
-							dis := readEffectiveDisabled()
-							cursor := s.CursorPointer
-							if dis {
-								cursor = s.CursorDefault
-							}
-							compact := st.readCompact()
-							small := readSmall()
-							ch := readControlHeight()
-							if !compact {
-								return s.Of(
-									s.Cursor(cursor),
-									s.MinHeight(ch-2),
-									s.MinWidth(0),
-									s.Grow(1),
-									s.Padding(2, 6, 2, 0),
-									s.Justify(s.Start),
-									s.BorderWidth(0),
-									s.Background(s.Transparent),
-									s.BorderColor(s.Transparent),
-								)
-							}
-							padY := float32(3)
-							recMinW := float32(120)
-							emptyMinW := float32(72)
-							if small {
-								padY = 2
-								recMinW = 112
-								emptyMinW = 60
-							}
-							cur := readCurrent()
-							rec := readRecording()
-							var padX, minW float32
-							switch {
-							case rec:
-								padX, minW = 10, recMinW
-							case cur.IsZero():
-								padX, minW = 8, emptyMinW
-							default:
-								padX, minW = 5, 0
-							}
-							bg, edge := resolveRecorderSurfaceColors(
-								*tok,
-								true,
-								small,
-								dis,
-								cur,
-								rec,
-								readHasConflict(),
-								triggerHovered.Get(),
-								triggerFocused.Get(),
-							)
-							return s.Of(
-								s.Cursor(cursor),
-								s.MinHeight(ch),
-								s.MinWidth(minW),
-								s.Grow(0),
-								s.Padding(padY, padX),
-								s.Justify(s.Center),
-								s.Radius(tok.Radius.Control),
-								s.BorderWidth(theme.BorderWidthBase),
-								s.Background(bg),
-								s.BorderColor(edge),
-							)
-						}),
-					).
-					Focusable().
-					Disabled(readEffectiveDisabled).
-					FocusRing(false).
-					Role(ui.RoleButton).
-					Checked(readRecording).
-					Label(func() string {
-						base := st.readLabel() + ": "
-						switch {
-						case readRecording():
-							return base + st.readRecordingPrompt()
-						case readCurrent().IsZero():
-							return base + st.readPlaceholder()
-						default:
-							return base + readCurrent().Spoken(st.readPlatform())
-						}
-					}).
-					Description(func() string {
-						curState := st.stateSig.Get()
-						if curState != nil && curState.Recording() {
-							curState.trackMods()
-							env := hostEnv()
-							held := curState.core.SyncHeldModifiers(toCoreMods(c.Modifiers()), env)
-							if held != 0 {
-								return shortcutcore.ModifierSpoken(held, toCorePlatform(st.readPlatform()), env)
-							}
-							return ""
-						}
-						return activeConflictMemo.Get()
-					})
-
-				st.trigger = trigger
-
-				trigger.DrawOver(func(p *ui.Painter, r ui.Rect) {
-					if !ui.Untrack(st.readCompact) || !triggerFocused.Peek() || st.isUnavailable() || !st.winActive.Peek() || p.Disabled() {
-						return
-					}
-					tok := paintutil.PaintTokens(st.tokReader.Peek(), p.Theme())
-					tok.PaintFocusRing(p, r, tok.Radius.Control, false)
-				})
-
-				triggerBlocked := mount.GuardSelfRelease(trigger, st.probe)
-				trigger.OnHover(func(in bool) { triggerHovered.Set(in) })
-				trigger.OnFocus(func(in bool) {
-					triggerFocused.Set(in)
-					if bar.Valid() {
-						bar.Repaint()
-					}
-					if trigger.Valid() {
-						trigger.Repaint()
-					}
-					if !in && st.alive && !st.duplicateMount && st.mountedState != nil && st.mountedState.recordingPeek() {
-						if !st.mountedState.core.TakeFocusTrigger(true) {
-							st.mountedState.Cancel()
-						}
-					}
-				})
-				trigger.OnClick(func() {
-					if triggerBlocked() || !st.alive || st.duplicateMount || gen != st.localMount.gen || !st.bindingMatchesLive() || !st.isInteractive() {
-						return
-					}
-					curState := st.mountedState
-					if curState == nil || curState.recordingPeek() {
-						return
-					}
-					curState.pendingUI = nil
-					curState.core.StartImmediate()
-					curState.bump()
-					trigger.Focus()
-					c.Announce(i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutRecordingAnnounce", nil))
-				})
-				bar.ObserveInput(func(ev ui.InputEvent) {
-					if ui.Untrack(trigger.Focused) {
-						st.observeInput(ev)
-					}
-				})
-				trigger.OnKey(st.handleTriggerKey)
-
-				renderRecorderTriggerBody(st, trigger, readCapSize, readCurrent, readRecording, readEffectiveDisabled)
-
-				// Trailing conflict badge (non-compact).
-				ui.Show(func() bool {
-					return !st.readCompact() && activeConflictMemo.Get() != ""
-				}, func() {
-					renderActiveConflictBadge(st.tokReader, readSmall, activeConflictMemo.Get)
-				})
-
-				ui.Show(func() bool { return !readLeadingActions() && !readEffectiveDisabled() && readRecording() }, mountCancelRecButton)
-				ui.Show(func() bool { return !readLeadingActions() && showClear() }, mountClear)
-				ui.Show(func() bool { return !readLeadingActions() && showReset() }, mountReset)
+				}
 			})
+			trigger.OnClick(func() {
+				if triggerBlocked() || !st.alive || st.duplicateMount || !st.identityMatchesLive() || !st.isInteractive() {
+					return
+				}
+				curState := st.mountedState
+				if curState == nil || curState.recordingPeek() {
+					return
+				}
+				curState.pendingUI = nil
+				curState.core.StartImmediate()
+				curState.bump()
+				trigger.Focus()
+				c.Announce(i18n.TextFor(i18n.ResolveLocaleIn(c), "shortcutRecordingAnnounce", nil))
+			})
+			bar.ObserveInput(func(ev ui.InputEvent) {
+				if ui.Untrack(trigger.Focused) {
+					st.observeInput(ev)
+				}
+			})
+			trigger.OnKey(func(ev ui.KeyEvent) bool { return st.handleTriggerKey(ev) })
+
+			renderRecorderTriggerBody(st, trigger, capSize, readCurrent, readRecording, readEffectiveDisabled)
+
+			// Trailing conflict badge (non-compact).
+			if !st.o.Compact {
+				ui.Show(func() bool {
+					return activeConflictMemo.Get() != ""
+				}, func() {
+					renderActiveConflictBadge(st.tokReader, small, activeConflictMemo.Get)
+				})
+			}
+
+			if !leadingActions {
+				ui.Show(func() bool { return !readEffectiveDisabled() && readRecording() }, mountCancelRecButton)
+				ui.Show(showClear, mountClear)
+				ui.Show(showReset, mountReset)
+			}
 		})
 
-		type inlineBannerKey struct {
-			show  bool
-			state *RecorderState
-		}
 		// Inline conflict banner when HideConflictBanner is false.
-		mount.Keyed(func() inlineBannerKey {
-			if st.readHideBanner() || !readHasConflict() {
-				return inlineBannerKey{}
-			}
-			return inlineBannerKey{show: true, state: st.stateSig.Get()}
-		}, func(k inlineBannerKey) {
-			if !k.show || k.state == nil {
-				return
-			}
-			renderConflictBanner(c, k.state, st.o, conflictBannerReaders{
-				tokReader:    st.tokReader,
-				probe:        st.probe,
-				readOwnDis:   st.readOwnDis,
-				readPlatform: st.readPlatform,
-				readSize:     st.readSize,
-				readSuppress: st.readSuppressReserved,
-				reduced:      st.reduced,
-				matchesLive: func(cur *RecorderState) bool {
-					return st.alive && !st.duplicateMount && st.mountedState == cur && st.bindingMatchesLive()
-				},
+		if !st.o.HideConflictBanner {
+			ui.Show(readHasConflict, func() {
+				renderConflictBanner(c, st.mountedState, st.o, conflictBannerEnv{
+					tokReader:     st.tokReader,
+					isDisabledNow: func() bool { return st.isDisabledNow() },
+					identityKey:   func() string { return st.identityKey() },
+					matchesLive: func(cur *RecorderState) bool {
+						return st.alive && !st.duplicateMount && st.mountedState == cur && st.identityMatchesLive()
+					},
+				})
 			})
-		})
+		}
 
 		// Inline validation / reserved-shortcut notice when not in conflict.
 		ui.Show(func() bool {
@@ -482,7 +464,8 @@ func renderRecorderView(st *recorderController) {
 					return ""
 				}
 			}
-			readToneColor := func(tok *theme.Tokens) s.Color {
+			readToneColor := func() s.Color {
+				tok := st.tokReader.Get()
 				switch readNotice() {
 				case NoticeModifierRequired, NoticeReservedSystem:
 					return tok.Status.Warning.Text
@@ -498,20 +481,12 @@ func renderRecorderView(st *recorderController) {
 						s.Width(theme.IconSmall),
 						s.Height(theme.IconSmall),
 						s.NoShrink(true),
-						s.Dynamic(func() s.Attr {
-							tok := st.tokReader.Get()
-							return s.TextColor(readToneColor(tok))
-						}),
+						s.TextColor(readToneColor),
 					).AccessHidden(true)
 					ui.Text(readNoteText).Style(
 						s.MinWidth(0),
-						s.Dynamic(func() s.Attr {
-							tok := st.tokReader.Get()
-							return s.Of(
-								s.FontSize(tok.Typography.Caption),
-								s.TextColor(readToneColor(tok)),
-							)
-						}),
+						paintutil.CaptionSize(st.tokReader),
+						s.TextColor(readToneColor),
 					)
 				})
 		})
@@ -560,7 +535,7 @@ func resolveRecorderSurfaceColors(
 func renderRecorderTriggerBody(
 	st *recorderController,
 	trigger ui.Element,
-	readCapSize func() CapSize,
+	capSize CapSize,
 	readCurrent func() Chord,
 	readRecording func() bool,
 	readEffectiveDisabled func() bool,
@@ -568,21 +543,28 @@ func renderRecorderTriggerBody(
 	c := st.c
 	pulsePace := motion.PaceOf(motion.CadenceAmbient)
 
+	dotSize := float32(7)
+	modsGap := float32(5)
+	if capSize == CapSmall {
+		dotSize = 6
+		modsGap = 4
+	}
+
 	heldMods := func() []string {
 		if !readRecording() {
 			return nil
 		}
-		curState := st.stateSig.Get()
-		if curState == nil {
+		cur := st.stateSig.Get()
+		if cur == nil {
 			return nil
 		}
-		curState.trackMods()
+		cur.trackMods()
 		env := hostEnv()
-		held := curState.core.SyncHeldModifiers(toCoreMods(c.Modifiers()), env)
+		held := cur.core.SyncHeldModifiers(toCoreMods(c.Modifiers()), env)
 		if held == 0 {
 			return nil
 		}
-		return shortcutcore.AppendModifierParts(nil, held, toCorePlatform(st.readPlatform()), env)
+		return shortcutcore.AppendModifierParts(nil, held, toCorePlatform(st.o.Platform), env)
 	}
 	mods := ui.NewMemoFunc(func() *[]string { return new(heldMods()) }, func(a, b *[]string) bool { return slices.Equal(*a, *b) })
 
@@ -592,34 +574,13 @@ func renderRecorderTriggerBody(
 				Style(s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceInline)).
 				Children(func() {
 					dot := ui.Box().
-						Style(
-							s.NoShrink(true),
-							s.Dynamic(func() s.Attr {
-								sz := float32(7)
-								if readCapSize() == CapSmall {
-									sz = 6
-								}
-								return s.Of(s.Width(sz), s.Height(sz))
-							}),
-						).
+						Style(s.NoShrink(true), s.Width(dotSize), s.Height(dotSize)).
 						AccessHidden(true)
 
 					dotInView := dot.InView(ui.InViewOptions{})
+					pacer := mount.NewFramePacer(c, dot)
 					dotAlive := true
-					var stopTimer func()
-					timerArmed := false
-
-					cancelPulse := func() {
-						if stopTimer != nil {
-							stopTimer()
-							stopTimer = nil
-						}
-						timerArmed = false
-					}
-					ui.OnCleanup(func() {
-						dotAlive = false
-						cancelPulse()
-					})
+					ui.OnCleanup(func() { dotAlive = false })
 
 					dot.Draw(func(p *ui.Painter, r ui.Rect) {
 						tok := paintutil.PaintTokens(st.tokReader.Peek(), p.Theme())
@@ -633,48 +594,43 @@ func renderRecorderTriggerBody(
 						if active {
 							wave := paintutil.CosinePulse(p.Now().Truncate(time.Millisecond), time.Second)
 							alpha = 0.42 + 0.58*wave
-							if !timerArmed {
-								fps := pulsePace.Peek().EffectiveFPS(p.Accelerated())
-								interval, _ := motion.FrameInterval(fps)
-								timerArmed = true
-								stopTimer = c.After(motion.FrameDelayOrDefault(interval), func() {
-									timerArmed = false
-									stopTimer = nil
-									if dotAlive && dot.Valid() {
-										dot.Repaint()
-									}
-								})
-							}
+							pacer.Request(p, pulsePace.Peek())
 						} else {
-							cancelPulse()
+							pacer.Cancel()
 						}
 						p.Fill(r, emphasis.Alpha(alpha), min(r.W, r.H)/2)
 					})
 
-					type dotGateSnap struct {
-						reduced   bool
-						winActive bool
-						winHidden bool
-						inView    bool
-						disabled  bool
-						tok       *theme.Tokens
-					}
 					dotInit := false
-					readers.WatchSnapshot(func() dotGateSnap {
-						return dotGateSnap{
-							reduced:   st.reduced.Get(),
-							winActive: st.winActive.Get(),
-							winHidden: st.winHidden.Get(),
-							inView:    dotInView.Get(),
-							disabled:  readEffectiveDisabled(),
-							tok:       st.tokReader.Get(),
-						}
-					}, func(next, _ dotGateSnap) {
+					var prevRed, prevAct, prevHid, prevInView, prevDis bool
+					prevStamp := paintutil.TokenStamp(nil)
+					ui.Effect(func() {
+						red := st.reduced.Get()
+						act := st.winActive.Get()
+						hid := st.winHidden.Get()
+						inV := dotInView.Get()
+						dis := readEffectiveDisabled()
+						stamp := paintutil.TokenStamp(st.tokReader.Get())
 						if !dotAlive {
 							return
 						}
-						if next.reduced || !next.winActive || next.winHidden || !next.inView || next.disabled {
-							cancelPulse()
+						if dotInit &&
+							red == prevRed &&
+							act == prevAct &&
+							hid == prevHid &&
+							inV == prevInView &&
+							dis == prevDis &&
+							stamp == prevStamp {
+							return
+						}
+						prevRed = red
+						prevAct = act
+						prevHid = hid
+						prevInView = inV
+						prevDis = dis
+						prevStamp = stamp
+						if red || !act || hid || !inV || dis {
+							pacer.Cancel()
 						}
 						if !dotInit {
 							dotInit = true
@@ -685,32 +641,24 @@ func renderRecorderTriggerBody(
 						}
 					})
 
+					inlineTextColor := func() s.Color { return st.tokReader.Get().Action.InlineText }
+
 					ui.Show(func() bool { return len(*mods.Get()) > 0 }, func() {
 						ui.Row().Style(
 							s.Align(s.Center),
 							s.NoShrink(true),
-							s.Gap(func() float32 {
-								if readCapSize() == CapSmall {
-									return 4
-								}
-								return 5
-							}),
+							s.Gap(modsGap),
 						).Children(func() {
-							ui.For(func() []string { return *mods.Get() }, func(part string) string { return part }, func(part string) {
+							mount.ForStrings(func() []string { return *mods.Get() }, func(part string) {
 								mountKbd(capText{static: part}, KbdOptions{
-									SizeFunc: readCapSize,
-									Pressed:  true,
+									Size:    capSize,
+									Pressed: prop.True,
 								}, true, st.tokReader)
 							})
 							ui.Text("…").Style(
 								s.SingleLine(true),
-								s.Dynamic(func() s.Attr {
-									tok := st.tokReader.Get()
-									return s.Of(
-										s.FontSize(tok.Typography.Caption),
-										s.TextColor(tok.Action.InlineText),
-									)
-								}),
+								paintutil.CaptionSize(st.tokReader),
+								s.TextColor(inlineTextColor),
 							).AccessHidden(true)
 						})
 					})
@@ -719,13 +667,8 @@ func renderRecorderTriggerBody(
 						ui.Text(st.readRecordingPrompt).Style(
 							s.SingleLine(true),
 							s.FontWeight(s.Medium),
-							s.Dynamic(func() s.Attr {
-								tok := st.tokReader.Get()
-								return s.Of(
-									s.FontSize(tok.Typography.Caption),
-									s.TextColor(tok.Action.InlineText),
-								)
-							}),
+							paintutil.CaptionSize(st.tokReader),
+							s.TextColor(inlineTextColor),
 						).AccessHidden(true)
 					})
 				})
@@ -740,9 +683,9 @@ func renderRecorderTriggerBody(
 
 		ui.Show(func() bool { return !readRecording() && !readCurrent().IsZero() }, func() {
 			mountKeyCaps(readCurrent, KeysOptions{
-				PlatformFunc: st.readPlatform,
-				SizeFunc:     readCapSize,
-				MutedFunc:    readEffectiveDisabled,
+				Platform: st.o.Platform,
+				Size:     capSize,
+				Muted:    readEffectiveDisabled,
 			}, true, st.tokReader).Key("bound-body")
 		})
 	})

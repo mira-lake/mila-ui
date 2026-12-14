@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -25,75 +26,58 @@ import (
 // hover/scrub, Bar continues painting until settled, and a scrub-enabled
 // scrollable bar hovered at 0% paints its expanded track strip. By default Bar
 // passes pointer events through to content underneath and never takes keyboard
-// focus. When BarOptions.Scrub (or ScrubFunc) is set on a scrollable, enabled
-// bar with an active seek target (OnSeek != nil, or !HasProgress && Scroll != nil),
-// a 10 DIP edge strip thickens smoothly on hover and lets primary clicks or
-// drags seek directly without stealing focus.
+// focus. When BarOptions.Scrub is set on a scrollable, enabled bar with an
+// active seek target (OnSeek != nil, or Progress == nil && Scroll != nil), a
+// 10 DIP edge strip thickens smoothly on hover and lets primary clicks or drags
+// seek directly without stealing focus.
 func Bar(o BarOptions) ui.Element {
 	c := ui.Current()
+	pos := normalizePosition(o.Position)
 	thickness := finiteClamped(o.Thickness, DefaultBarThickness, minBarThickness, maxBarThickness)
 	expandedThickness := min(max(thickness+2, barScrubMinExpanded), maxBarThickness)
+	explicit := o.Progress != nil
+	hasSeekTarget := o.OnSeek != nil || (!explicit && o.Scroll != nil)
+	scrubRequested := o.Scrub && hasSeekTarget
 
-	readLabel := func() string { return resolveLabel(c, readers.Resolve(o.Label, o.LabelFunc)) }
+	readLabel := func() string { return resolveLabel(c, prop.ReadText(o.Label)) }
 
 	tokens := theme.TokensOf()
-	reduced := mount.ForceReduced(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := motion.Reduced(false)
 	pace := motion.PaceOf(motion.CadenceInteractive)
 	winActive := c.WindowActive()
 	winHidden := c.WindowHidden()
 
-	probe := paintutil.NewHostProbe(true, nil, nil)
-
 	type barModel struct {
-		scroll           *ui.ScrollState
-		explicit         bool
-		target           float32
-		scrollable       bool
-		pos              Position
-		scrubRequested   bool
-		explicitDisabled bool
-		noSpring         bool
-		reduced          bool
-		color            s.Color
-		trackColor       s.Color
+		target     float32
+		scrollable bool
+		reduced    bool
 	}
 
 	modelMemo := ui.NewMemoFunc(func() *barModel {
-		sc := readers.Resolve(o.Scroll, o.ScrollFunc)
-		hasProg := readers.Resolve(o.HasProgress, o.HasProgressFunc)
-		prog := readers.Resolve(o.Progress, o.ProgressFunc)
-		frac, scrollable := resolveSource(sc, prog, hasProg)
-		explicit := hasProg || sc == nil
-		hasSeekTarget := o.OnSeek != nil || (!hasProg && sc != nil)
+		frac, scrollable := resolveSource(o.Scroll, o.Progress)
 		return &barModel{
-			scroll:           sc,
-			explicit:         explicit,
-			target:           frac,
-			scrollable:       scrollable,
-			pos:              normalizePosition(readers.Resolve(o.Position, o.PositionFunc)),
-			scrubRequested:   readers.Resolve(o.Scrub, o.ScrubFunc) && hasSeekTarget,
-			explicitDisabled: readers.Resolve(o.Disabled, o.DisabledFunc),
-			noSpring:         readers.Resolve(o.NoSpring, o.NoSpringFunc),
-			reduced:          reduced.Get(),
-			color:            readers.Resolve(o.Color, o.ColorFunc),
-			trackColor:       readers.Resolve(o.TrackColor, o.TrackColorFunc),
+			target:     frac,
+			scrollable: scrollable,
+			reduced:    reduced.Get(),
 		}
 	}, func(a, b *barModel) bool { return *a == *b })
-
-	canScrubMemo := ui.NewMemo(func() bool {
-		m := modelMemo.Get()
-		return m.scrubRequested && m.scrollable && !m.explicitDisabled && !probe.Get()
-	})
 
 	st := &barState{
 		rtl: ui.Untrack(func() bool { return c.Direction() == ui.RightToLeft }),
 	}
 
-	box := ui.Box().Style(
+	box := ui.Box()
+	disabled := paintutil.EffectiveDisabled(box)
+	syncDisProbe := paintutil.DisabledProbe(box)
+
+	canScrubMemo := ui.NewMemo(func() bool {
+		return scrubRequested && modelMemo.Get().scrollable && !disabled.Get()
+	})
+
+	box.Style(
 		s.Position(s.Absolute),
 		s.ZIndex(1),
 		s.Dynamic(func() s.Attr {
-			pos := modelMemo.Get().pos
 			hitSize := thickness
 			if canScrubMemo.Get() {
 				hitSize = max(thickness, barScrubHitSize)
@@ -105,12 +89,10 @@ func Bar(o BarOptions) ui.Element {
 		Label(readLabel).
 		Range(0, 1, func() float64 { return float64(modelMemo.Get().target) }).
 		Value(func() string { return formatPercent(modelMemo.Get().target) }).
-		Disabled(func() bool { return modelMemo.Get().explicitDisabled }).
 		KeepFocus().
 		PassThrough(func() bool { return !canScrubMemo.Get() }).
 		IgnoreInput(func() bool { return !canScrubMemo.Get() })
 
-	probe.Attach(box)
 	inView := box.InView(ui.InViewOptions{})
 	alive := true
 	ui.OnCleanup(func() {
@@ -142,8 +124,11 @@ func Bar(o BarOptions) ui.Element {
 			if !alive {
 				return
 			}
-			m := modelMemo.Peek()
-			scrubEligible := canScrubMemo.Peek() && !probe.IsDisabledSync() && !winHidden.Peek() && winActive.Peek() && (!st.seenInView || inView.Peek())
+			scrubEligible := canScrubMemo.Peek() &&
+				!paintutil.DisabledNow(box, syncDisProbe) &&
+				!winHidden.Peek() &&
+				winActive.Peek() &&
+				(!st.seenInView || inView.Peek())
 
 			switch ev.Kind {
 			case ui.PointerPress:
@@ -154,16 +139,14 @@ func Bar(o BarOptions) ui.Element {
 					st.endScrub(true)
 					return
 				}
-				frac, ok := scrubFraction(ev.X, ev.Y, surface.LayoutBounds(), m.pos, st.rtl)
+				frac, ok := scrubFraction(ev.X, ev.Y, surface.LayoutBounds(), pos, st.rtl)
 				if !ok {
 					return
 				}
 				st.scrubbing = true
 				st.dragCut = false
-				st.activeScroll = m.scroll
-				st.activeExplicit = m.explicit
 				st.hasLastSeek = false
-				applyScrubSeek(m.scroll, m.explicit, o.OnSeek, st, frac)
+				applyScrubSeek(o.Scroll, explicit, o.OnSeek, st, frac)
 				st.spring.forceSnap = true
 				surface.Repaint()
 
@@ -171,14 +154,13 @@ func Bar(o BarOptions) ui.Element {
 				if !st.scrubbing || st.dragCut {
 					return
 				}
-				sameSource := m.explicit == st.activeExplicit && (m.explicit || m.scroll == st.activeScroll)
-				if !scrubEligible || !sameSource {
+				if !scrubEligible {
 					st.endScrub(true)
 					surface.Repaint()
 					return
 				}
-				if frac, ok := scrubFraction(ev.X, ev.Y, surface.LayoutBounds(), m.pos, st.rtl); ok {
-					applyScrubSeek(m.scroll, m.explicit, o.OnSeek, st, frac)
+				if frac, ok := scrubFraction(ev.X, ev.Y, surface.LayoutBounds(), pos, st.rtl); ok {
+					applyScrubSeek(o.Scroll, explicit, o.OnSeek, st, frac)
 					st.spring.forceSnap = true
 					surface.Repaint()
 				}
@@ -195,10 +177,9 @@ func Bar(o BarOptions) ui.Element {
 				if !st.scrubbing {
 					return
 				}
-				sameSource := m.explicit == st.activeExplicit && (m.explicit || m.scroll == st.activeScroll)
-				if scrubEligible && sameSource {
-					if frac, ok := scrubFraction(ev.X, ev.Y, surface.LayoutBounds(), m.pos, st.rtl); ok {
-						applyScrubSeek(m.scroll, m.explicit, o.OnSeek, st, frac)
+				if scrubEligible {
+					if frac, ok := scrubFraction(ev.X, ev.Y, surface.LayoutBounds(), pos, st.rtl); ok {
+						applyScrubSeek(o.Scroll, explicit, o.OnSeek, st, frac)
 						st.spring.forceSnap = true
 					}
 				}
@@ -212,8 +193,8 @@ func Bar(o BarOptions) ui.Element {
 		})
 
 		surface.Draw(func(p *ui.Painter, r ui.Rect) {
-			lateDis := p.Disabled()
-			if lateDis && st.scrubbing {
+			disabledNow := p.Disabled()
+			if disabledNow && st.scrubbing {
 				st.endScrub(true)
 			}
 
@@ -222,14 +203,13 @@ func Bar(o BarOptions) ui.Element {
 			}
 
 			m := modelMemo.Peek()
-			disabledNow := m.explicitDisabled || lateDis
 			paintActive := paintutil.PaintActive(c, r, p.Visible())
 			if st.scrubbing && (!canScrubMemo.Peek() || disabledNow || !paintActive || !m.scrollable || st.dragCut) {
 				st.endScrub(true)
 			}
 
 			reducedNow := m.reduced || p.ReduceMotion()
-			snapDraw := reducedNow || m.noSpring || c.Instant()
+			snapDraw := reducedNow || o.NoSpring || c.Instant()
 			snapHover := reducedNow || c.Instant()
 			curPace := pace.Peek()
 
@@ -251,7 +231,7 @@ func Bar(o BarOptions) ui.Element {
 			}
 
 			curThick := thickness + (expandedThickness-thickness)*hoverFrac
-			edge := barEdgeRect(r, m.pos, curThick)
+			edge := barEdgeRect(r, pos, curThick)
 			if edge.W <= 0 || edge.H <= 0 {
 				return
 			}
@@ -265,8 +245,8 @@ func Bar(o BarOptions) ui.Element {
 				if highContrast {
 					trackInk = tok.Border.Base
 				}
-				if hasVisibleColor(m.trackColor) {
-					trackInk = m.trackColor
+				if hasVisibleColor(o.TrackColor) {
+					trackInk = o.TrackColor
 				}
 				if disabledNow {
 					trackInk = tok.Disabled.Border
@@ -280,15 +260,15 @@ func Bar(o BarOptions) ui.Element {
 			}
 
 			ink := tok.Text.Primary
-			if hasVisibleColor(m.color) {
-				ink = m.color
+			if hasVisibleColor(o.Color) {
+				ink = o.Color
 			}
 			if disabledNow {
 				ink = tok.Disabled.Text
 			}
 			ink = paintutil.Color(t, ink)
 
-			fill, radii := barFillGeometry(edge, m.pos, st.rtl, shown)
+			fill, radii := barFillGeometry(edge, pos, st.rtl, shown)
 			if fill.W <= 0 || fill.H <= 0 {
 				return
 			}
@@ -309,55 +289,56 @@ func Bar(o BarOptions) ui.Element {
 		}
 	})
 
-	type barWatchSnap struct {
-		model         *barModel
-		paintDisabled bool
-		tok           *theme.Tokens
-		prefsHC       bool
-		winActive     bool
-		winHidden     bool
-		inView        bool
-		pace          motion.FramePace
+	type barWatchKey struct {
+		model     *barModel
+		disabled  bool
+		tokStamp  uint64
+		prefsHC   bool
+		winActive bool
+		winHidden bool
+		inView    bool
+		pace      motion.FramePace
 	}
 
 	watchInit := false
 	dirtyWhileOffscreen := false
-	readers.WatchSnapshot(func() barWatchSnap {
-		return barWatchSnap{
-			model:         modelMemo.Get(),
-			paintDisabled: probe.Get(),
-			tok:           tokens.Get(),
-			prefsHC:       c.Preferences().HighContrast,
-			winActive:     winActive.Get(),
-			winHidden:     winHidden.Get(),
-			inView:        inView.Get(),
-			pace:          pace.Get(),
+	readers.WatchAny(func() any {
+		return barWatchKey{
+			model:     modelMemo.Get(),
+			disabled:  disabled.Get(),
+			tokStamp:  paintutil.TokenStamp(tokens.Get()),
+			prefsHC:   c.Preferences().HighContrast,
+			winActive: winActive.Get(),
+			winHidden: winHidden.Get(),
+			inView:    inView.Get(),
+			pace:      pace.Get(),
 		}
-	}, func(next, prev barWatchSnap) {
+	}, func(rawNext, rawPrev any) {
 		if !alive {
 			return
 		}
+		next := rawNext.(barWatchKey)
 		if next.inView {
 			st.seenInView = true
 		}
-		disabledNow := next.model.explicitDisabled || next.paintDisabled
 		offscreen := st.seenInView && !next.inView
-		snap := next.model.reduced || next.model.noSpring || c.Instant() || next.winHidden || !next.winActive || disabledNow || !next.model.scrollable || offscreen || st.scrubbing
+		snap := next.model.reduced || o.NoSpring || c.Instant() || next.winHidden || !next.winActive || next.disabled || !next.model.scrollable || offscreen || st.scrubbing
 
-		rebound := st.spring.updateSource(next.model.scroll, next.model.explicit, snap)
-		if st.scrubbing && (rebound || disabledNow || !next.model.scrollable || !next.model.scrubRequested || next.winHidden || !next.winActive || offscreen) {
+		st.spring.requestSnap(snap)
+		if st.scrubbing && (next.disabled || !next.model.scrollable || !scrubRequested || next.winHidden || !next.winActive || offscreen) {
 			st.endScrub(true)
 		}
 		if !watchInit {
 			watchInit = true
 			return
 		}
+		prev := rawPrev.(barWatchKey)
 
 		// Only repaint when visible and a visual input changed (avoid waking
 		// an already-settled idle bar solely because InView flipped true).
 		changedVisual := next.model != prev.model ||
-			next.paintDisabled != prev.paintDisabled ||
-			next.tok != prev.tok ||
+			next.disabled != prev.disabled ||
+			next.tokStamp != prev.tokStamp ||
 			next.prefsHC != prev.prefsHC ||
 			next.winActive != prev.winActive ||
 			next.pace != prev.pace ||

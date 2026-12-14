@@ -470,8 +470,18 @@ func TestHexagonOriginShiftReprojectsStationaryPointer(t *testing.T) {
 }
 
 func TestHexagonReduceMotionSuppressesHoverLighting(t *testing.T) {
-	opts := backdrop.HexagonOptions{ReduceMotion: true}
-	h := renderBackdrop(t, theme.AppearanceLight, false, opts, nil)
+	h := testkit.New(t, func() {
+		tok := theme.TokensOf()
+		ui.Box().Style(
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Padding(20),
+			s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+		).Children(func() {
+			theme.WithReducedMotion(ui.NewSignal(true), func() {
+				backdrop.Hexagon(backdrop.HexagonOptions{}, nil)
+			}).Style(s.Width(s.Fill), s.Height(s.Fill))
+		})
+	}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceLight))
 	rest := cloneImage(h.Image())
 
 	h.MoveTo(ui.Point{X: 300, Y: 200})
@@ -484,14 +494,24 @@ func TestHexagonReduceMotionSuppressesHoverLighting(t *testing.T) {
 	}
 }
 
-func TestHexagonGeometryChangeClearsStaleTrailAndReprojects(t *testing.T) {
+func TestHexagonDynamicGeometryRemountStartsClean(t *testing.T) {
 	cellSize := ui.NewSignal(float32(72))
-	opts := backdrop.HexagonOptions{
-		CellSizeReader: cellSize,
-		CellGap:        3,
-		FadeDuration:   time.Second,
-	}
-	h := renderBackdrop(t, theme.AppearanceDark, false, opts, nil)
+	h := testkit.New(t, func() {
+		tok := theme.TokensOf()
+		ui.Box().Style(
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Padding(20),
+			s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
+		).Children(func() {
+			ui.DynamicOn(cellSize.Get, func(sz float32) {
+				backdrop.Hexagon(backdrop.HexagonOptions{
+					CellSize:     sz,
+					CellGap:      3,
+					FadeDuration: time.Second,
+				}, nil)
+			})
+		})
+	}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceDark))
 
 	h.MoveTo(ui.Point{X: 300, Y: 200})
 	h.MoveTo(ui.Point{X: 375, Y: 200})
@@ -502,15 +522,13 @@ func TestHexagonGeometryChangeClearsStaleTrailAndReprojects(t *testing.T) {
 	h.Frame()
 	drainBackdropPacer(h)
 	if backdropScheduled(h) {
-		t.Fatal("changing CellSize must clear stale decaying trail cells")
+		t.Fatal("remounting with new CellSize must not carry stale decaying trail cells")
 	}
-	litNew := cloneImage(h.Image())
-	h.MoveTo(ui.Point{X: 4, Y: 4})
-	h.Advance(1100 * time.Millisecond)
-	drainBackdropPacer(h)
 	restNew := cloneImage(h.Image())
+	h.MoveTo(ui.Point{X: 376, Y: 200})
+	litNew := cloneImage(h.Image())
 	if pixelDiffInRect(litNew, restNew, image.Rect(345, 170, 405, 230)) == 0 {
-		t.Fatal("stationary pointer should light the new cell size immediately after CellSize change")
+		t.Fatal("hovering after CellSize remount should light the new cell size immediately")
 	}
 }
 
@@ -737,12 +755,8 @@ func TestHexagonLiveThemeSwitchAndRTL(t *testing.T) {
 	}
 }
 
-func TestHexagonTypedNilReadersAndCallerCallbacksPreserved(t *testing.T) {
+func TestHexagonNilOptionsAndCallerCallbacksPreserved(t *testing.T) {
 	var (
-		nilFloat  *ui.Signal[float32]
-		nilBool   *ui.Signal[bool]
-		nilDur    *ui.Memo[time.Duration]
-		nilStyle  *ui.Async[backdrop.HexagonExitStyle]
 		drawOvers int
 		observed  int
 		completed int
@@ -754,18 +768,9 @@ func TestHexagonTypedNilReadersAndCallerCallbacksPreserved(t *testing.T) {
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.Show(mounted, func() {
 				backdrop.Hexagon(backdrop.HexagonOptions{
-					CellSizeReader:     nilFloat,
-					CellGapReader:      nilFloat,
-					NoEdgeFadeReader:   nilBool,
-					FadeDurationReader: nilDur,
-					ReduceMotionReader: nilBool,
-					DismissedReader:    dismissed,
-					ExitStyleReader:    nilStyle,
-					ExitOriginXReader:  nilFloat,
-					ExitOriginYReader:  nilFloat,
-					ExitDurationReader: nilDur,
-					ExitDuration:       260 * time.Millisecond,
-					OnExitComplete:     func() { completed++ },
+					Dismissed:      dismissed.Get,
+					ExitDuration:   260 * time.Millisecond,
+					OnExitComplete: func() { completed++ },
 				}, nil).DrawOver(func(_ *ui.Painter, _ ui.Rect) {
 					drawOvers++
 				}).ObserveInput(func(ev ui.InputEvent) {

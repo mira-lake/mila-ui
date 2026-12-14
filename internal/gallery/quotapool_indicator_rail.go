@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/quotapool"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/slider"
@@ -101,7 +102,7 @@ func renderQuotaPoolIndicatorShowcase(d *quotaPoolIndicatorDemo, variant quotapo
 					}).
 						Style(s.Width(128), paintutil.CaptionSize(theme.TokensOf()), s.FontWeight(500), s.FontFeatures("tnum"))
 					slider.ElasticSlider(d.Primary, 0, 100, slider.ElasticSliderOptions{
-						Label: quotaPoolCopy(locale, "PrimaryLevel"), Step: 1, Slim: true,
+						Label: prop.Str(quotaPoolCopy(locale, "PrimaryLevel")), Step: 1, Slim: true,
 					}).Style(s.Grow(1))
 				})
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(10)).Children(func() {
@@ -110,15 +111,15 @@ func renderQuotaPoolIndicatorShowcase(d *quotaPoolIndicatorDemo, variant quotapo
 					}).
 						Style(s.Width(128), paintutil.CaptionSize(theme.TokensOf()), s.FontWeight(500), s.FontFeatures("tnum"))
 					slider.ElasticSlider(d.Secondary, 0, 100, slider.ElasticSliderOptions{
-						Label: quotaPoolCopy(locale, "SecondaryLevel"), Step: 1, Slim: true, DisabledFunc: inverted(d.HasSecondary),
-					}).Style(s.Grow(1))
+						Label: prop.Str(quotaPoolCopy(locale, "SecondaryLevel")), Step: 1, Slim: true,
+					}).Disabled(inverted(d.HasSecondary)).Style(s.Grow(1))
 				})
 				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(12), s.Align(s.Center)).Children(func() {
 					segmented.Segmented(d.SizeKey, []segmented.SegmentOption{
 						{ID: "36", Label: "36"},
 						{ID: "48", Label: "48"},
 						{ID: "64", Label: "64"},
-					}, segmented.Options{Label: quotaPoolCopy(locale, "FieldSize"), Size: button.Small})
+					}, segmented.Options{Label: prop.Str(quotaPoolCopy(locale, "FieldSize")), Size: button.Small})
 
 					segmented.Segmented(d.BrandKey, []segmented.SegmentOption{
 						{ID: "gemini", Label: "AGY"},
@@ -126,7 +127,7 @@ func renderQuotaPoolIndicatorShowcase(d *quotaPoolIndicatorDemo, variant quotapo
 						{ID: "claude", Label: "Claude"},
 						{ID: "kimi", Label: "Kimi"},
 						{ID: "opencode", Label: "OpenCode"},
-					}, segmented.Options{Label: quotaPoolCopy(locale, "FieldProvider"), Size: button.Small})
+					}, segmented.Options{Label: prop.Str(quotaPoolCopy(locale, "FieldProvider")), Size: button.Small})
 				})
 				ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Gap(16), s.Align(s.Center)).Children(func() {
 					if variant == quotapool.VariantCornerBadge {
@@ -233,7 +234,7 @@ func renderQuotaPoolRailDemo(d *quotaPoolRailDemo, compactPreview bool) {
 				{ID: "submerged", Label: quotaPoolCopy(locale, "VariantSubmergedShort")},
 				{ID: "badge", Label: quotaPoolCopy(locale, "VariantBadgeShort")},
 			}, segmented.Options{
-				Label: quotaPoolCopy(locale, "FieldStyle"),
+				Label: prop.Str(quotaPoolCopy(locale, "FieldStyle")),
 				Size:  button.Small,
 			})
 			ui.Show(func() bool { return d.variant() == quotapool.VariantCornerBadge }, func() {

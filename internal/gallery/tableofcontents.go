@@ -88,8 +88,8 @@ func (d *contentsDemo) navigation(height float32) {
 		}
 		return tableofcontents.Reading{Y: scroll.Y(), Max: scroll.MaxY(), Height: 460, Offset: 20, ActiveID: active}
 	})
-	tableofcontents.Navigation(&d.nav, nil, tableofcontents.Reading{}, tableofcontents.Options{
-		ItemsReader: items, ReadingReader: reading, Label: galleryText(ui.Current().Locale(), "tocLabel"), Height: height,
+	tableofcontents.Navigation(&d.nav, items.Get, reading.Get, tableofcontents.Options{
+		Label: func() string { return galleryText(ui.Current().Locale(), "tocLabel") }, Height: height,
 		OnNavigate: func(id string) { d.reader.ScrollToHeading(id, 20) },
 	})
 }
@@ -123,8 +123,8 @@ reading := ui.NewMemo(func() tableofcontents.Reading {
         ActiveID: reader.NavigationHeading(),
     }
 })
-tableofcontents.Navigation(&directory, nil, tableofcontents.Reading{}, tableofcontents.Options{
-    ItemsReader: items, ReadingReader: reading, Height: 370,
+tableofcontents.Navigation(&directory, items.Get, reading.Get, tableofcontents.Options{
+    Height: 370,
     OnNavigate: func(id string) { reader.ScrollToHeading(id, 20) },
 })`,
 	}

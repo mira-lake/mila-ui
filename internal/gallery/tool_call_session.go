@@ -18,6 +18,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -162,7 +163,7 @@ func (row *sessionRowState) liveDetail(read func() sessionItem, openFile func(to
 					return *v
 				}
 				return ""
-			}, false, codeblock.Options{Title: text("callFeedbackBlock"), LanguageFunc: func() string {
+			}, false, codeblock.Options{Title: prop.Str(text("callFeedbackBlock")), Language: func() string {
 				v := read()
 				if lang := v.readLanguage(); lang != "" {
 					return lang
@@ -198,7 +199,11 @@ func (s *sessionRowState) feedback(key, language, value string) {
 }
 
 func (s *sessionRowState) block(key, title, language, value string, wrap bool) {
-	s.renderBlock(key, value, wrap, codeblock.Options{Title: title, Language: language})
+	o := codeblock.Options{Title: prop.Str(title)}
+	if language != "" {
+		o.Language = prop.Str(language)
+	}
+	s.renderBlock(key, value, wrap, o)
 }
 
 func (s *sessionRowState) renderBlock(key, value string, wrap bool, options codeblock.Options) {
@@ -218,8 +223,8 @@ func (s *sessionRowState) sourceBlock(key string, source func() string, wrap boo
 		state.SetLineNumbers(multiline)
 		s.blocks[key] = state
 	}
-	if options.Language == "" && options.LanguageFunc == nil {
-		options.LanguageFunc = func() string { return snapshotLanguage(source()) }
+	if options.Language == nil {
+		options.Language = func() string { return snapshotLanguage(source()) }
 	}
 	options.Controls, options.Copy, options.Embedded, options.MaxHeight = true, true, true, 300
 	codeblock.CodeBlock(state, source, options)
@@ -406,7 +411,7 @@ func (i *sessionItem) detailWithOpener(row *sessionRowState, openFile func(toolC
 					lang = l.Name
 				}
 			}
-			opts := codeblock.Options{Title: title, Language: lang}
+			opts := codeblock.Options{Title: prop.Str(title), Language: prop.Str(lang)}
 			if multi && openFile != nil {
 				src := change.Content
 				if src == "" {

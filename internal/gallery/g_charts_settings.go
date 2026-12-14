@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // Each surface owns its controls. Snapshot changes, presentation settings and
@@ -54,8 +55,8 @@ func (d *chartSettings) controls(extra, actions func()) {
 	ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
 		ui.Row().Style(style.Wrap(true), style.Gap(12)).Children(func() {
 			extra()
-			checkbox.Checkbox(d.Reduced, checkbox.Options{Label: lineCopy(lang, "Reduced")})
-			checkbox.Checkbox(d.Disabled, checkbox.Options{Label: lineCopy(lang, "Disabled")})
+			checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(lineCopy(lang, "Reduced"))})
+			checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(lineCopy(lang, "Disabled"))})
 		})
 		ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
 			for mode := range 4 {

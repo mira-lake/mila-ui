@@ -175,7 +175,7 @@ func (s *State) speechBubbleSections(index int) documentDetail {
 		settings = func() {
 			c := ui.Current()
 			ui.Text(bubbleCopy(c.Locale(), "PreviewLines"))
-			slider.Slider(lines, 2, 12, slider.Options{Label: bubbleCopy(c.Locale(), "PreviewLines"), Step: 1, OnChange: func() { *saved = lines.Peek() }})
+			slider.Slider(lines, 2, 12, slider.Options{Label: func() string { return bubbleCopy(c.Locale(), "PreviewLines") }, Step: 1, OnChange: func() { *saved = lines.Peek() }})
 		}
 	}
 	return documentDetail{

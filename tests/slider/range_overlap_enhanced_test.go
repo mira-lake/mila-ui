@@ -9,6 +9,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -29,7 +30,7 @@ func TestRangeSliderSeparatesOverlappingThumbs(t *testing.T) {
 				var changes [][2]float64
 				h := testkit.New(t, func() {
 					slider.RangeSlider(low, high, 0, 100, slider.Options{
-						Label:    "Budget",
+						Label:    prop.Str("Budget"),
 						Step:     5,
 						OnChange: func() { changes = append(changes, [2]float64{low.Peek(), high.Peek()}) },
 					})
@@ -117,7 +118,7 @@ func TestRangeSliderOverlapContinuousGrab(t *testing.T) {
 	changes := 0
 	h := testkit.New(t, func() {
 		slider.RangeSlider(low, high, 0, 100, slider.Options{
-			Label:    "Budget",
+			Label:    prop.Str("Budget"),
 			OnChange: func() { changes++ },
 		})
 	}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceLight))

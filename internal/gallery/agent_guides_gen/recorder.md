@@ -16,7 +16,7 @@ Controlled voice capture trigger and waveform capsule supporting centered expans
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/recorder`.
-- Primary call: `recorder.Recorder(o)` where `o` satisfies `recorder.OptionsValue` (`recorder.Options`, `func() recorder.Options`, `*ui.Signal[recorder.Options]`, `*ui.Memo[recorder.Options]`, or `*ui.Async[recorder.Options]`). Pass a reactive `OptionsValue` (such as `func() recorder.Options` reading signals) when `Phase`, `Elapsed`, `Samples`, or `SlideBounds` change while mounted.
+- Primary call: `recorder.Recorder(o)` configured with `recorder.Options` (`Appearance`, `Size`, `Expansion`, `Width`; reactive getters `Phase func() recorder.Phase`, `Elapsed func() time.Duration`, `Samples func() []float32`, `SlideBounds func() ui.Rect`; `StartLabel`, `CancelLabel`, `ConfirmLabel`, `BusyLabel` `prop.Text`; and `OnStart`, `OnConfirm`, `OnCancel`). Disable via native `.Disabled(...)` on the returned element, and configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Enums: `recorder.Phase` (`recorder.Idle`, `recorder.Recording`, `recorder.Processing`), `recorder.Expansion` (`recorder.Centered`, `recorder.SlideLeft`, `recorder.SlideRight`, `recorder.SlideAuto`, `recorder.InPlace`), `recorder.Appearance` (`recorder.Outline`, `recorder.Soft`, `recorder.Quiet`), `recorder.Size` (`recorder.SizeDefault`, `recorder.SizeMedium`, `recorder.SizeSmall`).
 - Forms: `Recorder-01..Recorder-03` (centered expansion, sliding toolbar recorder with bounds/alignment options, fixed-footprint `InPlace` recorder beside `button.SendButton`).
 

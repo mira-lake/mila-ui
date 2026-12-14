@@ -71,8 +71,10 @@ func TestAnimatedTagsInterruptAndSnap(t *testing.T) {
 			reduced := ui.NewSignal(false)
 			selected := ui.NewSignalFunc([]string(nil), slices.Equal)
 			tt := testkit.New(t, func() {
-				tag.AnimatedTags(selected, sampleAnimatedItems()[:1], tag.AnimatedTagsOptions{
-					ReduceMotionFunc: reduced.Get, ShowClear: true,
+				theme.WithReducedMotion(reduced, func() {
+					tag.AnimatedTags(selected, sampleAnimatedItems()[:1], tag.AnimatedTagsOptions{
+						ShowClear: true,
+					})
 				})
 			}, testkit.WithSize(380, 280))
 			tt.SetLocale("en")
@@ -109,12 +111,14 @@ func TestAnimatedTagsPressOwnership(t *testing.T) {
 	items := ui.NewSignalFunc(sampleAnimatedItems()[:3], slices.Equal)
 	tt := testkit.New(t, func() {
 		ui.Column().KeepFocus().Style(s.Width(420), s.Translate(22, 12)).Children(func() {
-			tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{
-				DisabledFunc: own.Get, ShowClear: true, ReduceMotion: true,
-				OnChange: func([]string) { edits++ },
-			}).Disabled(chain)
+			ui.Column().Disabled(own).Children(func() {
+				tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{
+					ShowClear: true,
+					OnChange:  func([]string) { edits++ },
+				}).Disabled(chain)
+			})
 		})
-	}, testkit.WithSize(480, 300))
+	}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	a := rectCenter(tt.MustAccessByRole(ui.RoleButton, "Remove Code Search").Bounds)
 	b := rectCenter(tt.MustAccessByRole(ui.RoleButton, "Add Terminal").Bounds)
@@ -168,12 +172,14 @@ func TestAnimatedTagsNeutralAndExplicitTones(t *testing.T) {
 			tone := ui.NewSignal(tag.TagNeutral)
 			variant := ui.NewSignal(tag.Subtle)
 			tt := testkit.New(t, func() {
-				tag.AnimatedTags(sel, []tag.AnimatedItem{
-					{ID: "n", Label: "Neutral"},
-					{ID: "s", Label: "Success", Tone: tag.TagSuccess},
-					{ID: "c", Label: "Custom", Color: s.Palette.Danger},
-				}, tag.AnimatedTagsOptions{VariantFunc: variant.Get, ToneFunc: tone.Get, ReduceMotion: true})
-			}, testkit.WithSize(430, 280), testkit.WithMode(mode))
+				ui.DynamicOn(variant.Get, func(v tag.Variant) {
+					tag.AnimatedTags(sel, []tag.AnimatedItem{
+						{ID: "n", Label: "Neutral"},
+						{ID: "s", Label: "Success", Tone: tag.TagSuccess},
+						{ID: "c", Label: "Custom", Color: s.Palette.Danger},
+					}, tag.AnimatedTagsOptions{Variant: v, Tone: tone.Get})
+				})
+			}, testkit.WithSize(430, 280), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tok := theme.Resolve(mode, false)
 			check := func(label string, want s.Color) {
@@ -218,14 +224,13 @@ func TestAnimatedTagsReplaceWhileSpaceHeld(t *testing.T) {
 			}
 			return first.Get()
 		}, tag.AnimatedTagsOptions{
-			ReduceMotion: true,
 			OnChange: func(next []string) {
 				changes = append(changes, slices.Clone(next))
 				selected.Set([]string{"terminal"})
 				second.Set([]tag.AnimatedItem{{ID: "terminal", Label: "Shell"}})
 			},
 		})
-	}, testkit.WithSize(450, 300))
+	}, testkit.WithSize(450, 300), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Key(0, ui.KeyTab)
 	tt.KeyPress(0, ui.KeySpace)
@@ -280,7 +285,9 @@ func TestAnimatedTagsCatalogExitAndReturn(t *testing.T) {
 	reduced := ui.NewSignal(false)
 	selected := ui.NewSignalFunc([]string{"search"}, slices.Equal)
 	tt := testkit.New(t, func() {
-		tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{ReduceMotionFunc: reduced.Get})
+		theme.WithReducedMotion(reduced, func() {
+			tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{})
+		})
 	}, testkit.WithSize(380, 280))
 	tt.SetLocale("en")
 	items.Set(sampleAnimatedItems()[1:3])
@@ -310,9 +317,11 @@ func TestAnimatedTagsReduceAndClearTogether(t *testing.T) {
 	const newHint = "Click tags below to add them here"
 	mount := func(selected *ui.Signal[[]string]) *testkit.Harness {
 		tt := testkit.New(t, func() {
-			tag.AnimatedTags(selected, sampleAnimatedItems()[:2], tag.AnimatedTagsOptions{
-				ReduceMotionFunc: func() bool { return len(selected.Get()) == 0 },
-				ShowClear:        true,
+			emptyMemo := ui.NewMemo(func() bool { return len(selected.Get()) == 0 })
+			theme.WithReducedMotion(emptyMemo, func() {
+				tag.AnimatedTags(selected, sampleAnimatedItems()[:2], tag.AnimatedTagsOptions{
+					ShowClear: true,
+				})
 			})
 		}, testkit.WithSize(380, 280))
 		tt.SetLocale("en")
@@ -380,7 +389,6 @@ func TestAnimatedTagsKeyboardAfterCatalogChange(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Show(mounted, func() {
 					control = tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{
-						ReduceMotion: tc.reduce,
 						OnChange: func(next []string) {
 							if !slices.Equal(next, []string{"terminal"}) {
 								t.Fatalf("unexpected transfer %v", next)
@@ -408,7 +416,7 @@ func TestAnimatedTagsKeyboardAfterCatalogChange(t *testing.T) {
 						}
 					})
 				}
-			}, testkit.WithSize(440, 300))
+			}, testkit.WithSize(440, 300), testkit.WithReduceMotion(tc.reduce))
 			tt.SetLocale("en")
 			tt.Key(0, ui.KeyTab)
 			if !tt.Focused("Remove Code Search") {

@@ -363,11 +363,12 @@ func foundationControlAlignment(locale string, bench *foundationAlignBench) {
 						field.Key("input")
 						bench.selections[i].bind(field, r.text)
 					})
-					segmented.Segmented(r.seg, r.segItems, segmented.Options{
-						Label:        r.id,
-						Size:         r.size,
-						ReduceMotion: true,
-					}).Key("seg")
+					galleryReduced(true, func() {
+						segmented.Segmented(r.seg, r.segItems, segmented.Options{
+							Label: prop.Str(r.id),
+							Size:  r.size,
+						}).Key("seg")
+					})
 				})
 			})
 		}
@@ -406,7 +407,7 @@ options := []segmented.SegmentOption{{ID: "light", Label: "Light"}, {ID: "dark",
 ui.Row().Style(style.Gap(theme.SpaceTight), style.Align(style.Center)).Children(func() {
     button.Button("Apply", button.Options{Style: button.Style{Variant: button.Primary, Size: button.Medium}})
     input.Input(query, input.Options{Label: prop.Str("Filter"), Size: button.Medium})
-    segmented.Segmented(mode, options, segmented.Options{Label: "Mode", Size: button.Medium})
+    segmented.Segmented(mode, options, segmented.Options{Label: prop.Str("Mode"), Size: button.Medium})
 })`
 
 const foundationMotionScaleCode = `// Follow the window policy and the system setting for reduced motion.

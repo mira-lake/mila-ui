@@ -613,7 +613,7 @@ func (s *State) sidebarDetail(index int) documentDetail {
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 					if index == 1 {
 						withIcons := ui.NewSignal(d.WithIcons)
-						checkbox.Checkbox(withIcons, checkbox.Options{Label: galleryText(c.Locale(), "sidebarSections06")}).OnChange(func() {
+						checkbox.Checkbox(withIcons, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "sidebarSections06") }}).OnChange(func() {
 							d.WithIcons = withIcons.Peek()
 							d.syncIcons(index)
 							d.changed.Notify()
@@ -621,7 +621,7 @@ func (s *State) sidebarDetail(index int) documentDetail {
 					}
 
 					disabled := ui.NewSignal(d.Disabled)
-					checkbox.Checkbox(disabled, checkbox.Options{Label: navCopy(c.Locale(), "Disabled")}).OnChange(func() {
+					checkbox.Checkbox(disabled, checkbox.Options{Label: func() string { return navCopy(c.Locale(), "Disabled") }}).OnChange(func() {
 						d.Disabled = disabled.Peek()
 						d.changed.Notify()
 					})

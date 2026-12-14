@@ -213,10 +213,9 @@ func PageHeader(o PageHeaderOptions) ui.Element {
 
 					ui.Show(hasContext, func() {
 						tag.Tag(readContext, tag.Options{
-							Size:         tag.TagMicro,
-							Pill:         true,
-							DisabledFunc: ownDisabled,
-						}).Tooltip(readContext).Style(
+							Size: tag.TagMicro,
+							Pill: true,
+						}).Disabled(ownDisabled).Tooltip(readContext).Style(
 							s.Shrink(1),
 							s.MinWidth(0),
 							s.MaxWidth(s.Percent(100)),

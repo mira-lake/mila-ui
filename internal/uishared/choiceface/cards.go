@@ -1,7 +1,6 @@
 package choiceface
 
 import (
-	"slices"
 	"strconv"
 	"strings"
 
@@ -25,8 +24,29 @@ type CardOption struct {
 }
 
 func (o CardOption) description() string {
-	details := []string{o.Description, o.Meta, o.DisabledReason}
-	return strings.Join(slices.DeleteFunc(details, func(s string) bool { return s == "" }), "; ")
+	var b strings.Builder
+	for _, part := range [3]string{o.Description, o.Meta, o.DisabledReason} {
+		if part == "" {
+			continue
+		}
+		if b.Len() > 0 {
+			b.WriteString("; ")
+		}
+		b.WriteString(part)
+	}
+	return b.String()
+}
+
+func sameStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 // CardGroup holds the layout and availability shared by the native inputs.
@@ -40,15 +60,24 @@ type CardGroup struct {
 	MinWidth, DescriptionSize float32
 
 	// Choose commits a keyboard selection in a writable radio group.
-	Choose func(id string, el ui.Element)
-	radios map[string]ui.Element
-	host   *paintutil.HostProbe
-	Tokens ui.Reader[*theme.Tokens]
-	gap    float32
+	Choose           func(id string, el ui.Element)
+	radios           map[string]ui.Element
+	groupEl          ui.Element
+	disabledSentinel ui.Element
+	avail            ui.Reader[bool]
+	Tokens           ui.Reader[*theme.Tokens]
+	gap              float32
 }
 
 func (g *CardGroup) disabled() bool {
 	return g.Disabled || g.DisabledFunc != nil && g.DisabledFunc()
+}
+
+func (g *CardGroup) isDisabledSync() bool {
+	if g.disabledSentinel.Valid() {
+		return paintutil.DisabledNow(g.groupEl, g.disabledSentinel)
+	}
+	return g.avail != nil && g.avail.Peek()
 }
 
 // Card follows a single ID for the lifetime of its native control.
@@ -60,16 +89,14 @@ type Card struct {
 	live     bool
 }
 
-// Input guards both native choices against a canceled gesture or a
-// disabled ancestor, including changes between paints.
+// Input binds the card's availability reader to the native choice control.
 func (c *Card) Input(native func(blocked ui.Reader[bool]) ui.Element) ui.Element {
-	var guard *mount.PressGuard
-	el := native(readers.Pair[bool]{
-		Read:   c.unavailable,
-		Sample: func() bool { return !guard.AllowClick() },
+	return native(readers.Pair[bool]{
+		Read: func() bool { return c.unavailable() },
+		Sample: func() bool {
+			return ui.Untrack(func() bool { return c.unavailable() }) || c.group.isDisabledSync()
+		},
 	})
-	guard = mount.GuardPress(el, c.group.host, nil, func() bool { return ui.Untrack(c.unavailable) })
-	return el
 }
 
 func (c *Card) unavailable() bool {
@@ -98,9 +125,10 @@ func (g *CardGroup) attach(group ui.Element) {
 		group.Style(s.Direction(s.Horizontal), s.Wrap(true))
 	}
 
-	g.host = paintutil.NewHostProbe(true, g.disabled, nil)
-	g.host.Attach(group)
-	g.Tokens = ui.NewMemo(g.host.Tokens().Get)
+	g.groupEl = group
+	g.disabledSentinel = paintutil.DisabledProbe(group)
+	g.avail = paintutil.EffectiveDisabled(group)
+	g.Tokens = paintutil.ObserveTheme(group)
 }
 
 // MountCards keeps the native input through content changes and reorders.
@@ -194,7 +222,7 @@ func (g *CardGroup) mountLive(index *ui.Memo[*cardIndex], build func(*Card)) {
 	var keyVer uint64
 	keys := ui.NewMemo(func() uint64 {
 		next := index.Get().keys
-		if !slices.Equal(curKeys, next) {
+		if !sameStrings(curKeys, next) {
 			curKeys = next
 			keyVer++
 		}
@@ -240,7 +268,7 @@ func (g *CardGroup) bindKeys(group ui.Element, read func() *cardIndex) {
 			return false
 		}
 		ui.Flush()
-		if g.host.IsDisabledSync() || ui.Untrack(g.disabled) {
+		if g.isDisabledSync() || ui.Untrack(func() bool { return g.disabled() }) {
 			return false
 		}
 		if (k.Key == ui.KeyLeft || k.Key == ui.KeyRight) && mount.Direction(ctx, group) == ui.RightToLeft {
@@ -251,9 +279,13 @@ func (g *CardGroup) bindKeys(group ui.Element, read func() *cardIndex) {
 			return false
 		}
 		n := len(idx.ids)
-		at := slices.IndexFunc(idx.ids, func(id string) bool {
-			return ui.Untrack(g.radios[id].Focused)
-		})
+		at := -1
+		for i, id := range idx.ids {
+			if ui.Untrack(g.radios[id].Focused) {
+				at = i
+				break
+			}
+		}
 		if at < 0 {
 			return false
 		}
@@ -296,7 +328,7 @@ func sameCard(a, b CardOption) bool {
 
 func (g *CardGroup) mount(id string, read func() CardOption, live bool, build func(*Card)) {
 	c := &Card{ID: id, Read: read, live: live, group: g}
-	c.Disabled = ui.NewMemo(func() bool { return c.unavailable() || g.host.Get() })
+	c.Disabled = ui.NewMemo(func() bool { return c.unavailable() || (g.avail != nil && g.avail.Get()) })
 	build(c)
 }
 
@@ -318,9 +350,10 @@ func (c *Card) Configure(el ui.Element, progress func() float32) {
 		el.Label(o.Label).Description(o.description())
 	}
 	if c.live || g.DisabledFunc != nil {
-		el.Disabled(c.unavailable)
+		unavail := func() bool { return c.unavailable() }
+		el.Disabled(unavail)
 		if !g.Radio {
-			el.IgnoreInput(c.unavailable)
+			el.IgnoreInput(unavail)
 		}
 	} else if c.unavailable() {
 		el.Disabled(true)

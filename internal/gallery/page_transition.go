@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/pagetransition"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -76,14 +77,6 @@ func pageTransitionDirection(value string) pagetransition.Direction {
 	}
 }
 
-func pageTransitionOptions(d *pageTransitionDemo) pagetransition.Options {
-	return pagetransition.Options{
-		EffectFunc:       func() pagetransition.Effect { return pageTransitionEffect(d.Effect.Get()) },
-		DirectionFunc:    func() pagetransition.Direction { return pageTransitionDirection(d.Direction.Get()) },
-		ReduceMotionFunc: d.Reduced.Get,
-	}
-}
-
 func pageTransitionLabel(label string, control func()) {
 	ui.Column().Style(style.Gap(5), style.MinWidth(0)).Children(func() {
 		ui.Text(label).Style(theme.Style(func(tok *theme.Tokens) style.Attr {
@@ -123,22 +116,22 @@ func pageTransitionSettings(d *pageTransitionDemo) {
 	ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.End)).Children(func() {
 		pageTransitionLabel(pageTransitionCopy(locale, "Effect"), func() {
 			segmented.Segmented(d.Effect, pageTransitionEffectOptions(locale), segmented.Options{
-				Label: pageTransitionCopy(locale, "Effect"), Size: button.Small,
+				Label: prop.Str(pageTransitionCopy(locale, "Effect")), Size: button.Small,
 			})
 		})
 		pageTransitionLabel(pageTransitionCopy(locale, "Direction"), func() {
 			segmented.Segmented(d.Direction, func() []segmented.SegmentOption { return pageTransitionDirectionOptions(locale, directionDisabled()) }, segmented.Options{
-				Label: pageTransitionCopy(locale, "Direction"), Size: button.Small, DisabledFunc: directionDisabled,
-			})
+				Label: prop.Str(pageTransitionCopy(locale, "Direction")), Size: button.Small,
+			}).Disabled(directionDisabled)
 		})
-		checkbox.Checkbox(d.Reduced, checkbox.Options{Label: pageTransitionCopy(locale, "ReduceMotion")})
+		checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(pageTransitionCopy(locale, "ReduceMotion"))})
 	})
 }
 
 func pageTransitionNavigation(d *pageTransitionDemo) {
 	locale := ui.Current().Locale()
 	segmented.Segmented(d.Page, pageTransitionPageOptions(locale), segmented.Options{
-		Label: pageTransitionCopy(locale, "Page"), Size: button.Small,
+		Label: prop.Str(pageTransitionCopy(locale, "Page")), Size: button.Small,
 	})
 }
 
@@ -279,9 +272,16 @@ func renderPageTransition(d *pageTransitionDemo, preview bool) {
 			})
 			ui.Box().Style(style.Width(style.Fill), style.Height(1), style.Background(style.Palette.Border))
 			ui.Column().Style(style.Width(style.Fill), style.Height(height)).Children(func() {
-				pagetransition.Region(d.Page.Get, pageTransitionOptions(d), func(page string) {
-					pageTransitionPage(page, preview)
-				})
+				galleryWithReduced(d.Reduced.Get, func() {
+					ui.DynamicOn(func() pagetransition.Effect { return pageTransitionEffect(d.Effect.Get()) }, func(effect pagetransition.Effect) {
+						pagetransition.Region(d.Page.Get, pagetransition.Options{
+							Effect:    effect,
+							Direction: func() pagetransition.Direction { return pageTransitionDirection(d.Direction.Get()) },
+						}, func(page string) {
+							pageTransitionPage(page, preview)
+						})
+					})
+				}, style.Width(style.Fill), style.Grow(1), style.MinHeight(0))
 			})
 		})
 	})
@@ -294,23 +294,24 @@ func pageTransitionCode(d *pageTransitionDemo) string {
 	}
 	return d.code.build(key, func() string {
 		var b strings.Builder
-		b.WriteString("// Store the current page in model.Page, a *ui.Signal[string].\n")
-
 		b.WriteString("pagetransition.Region(model.Page.Get, pagetransition.Options{\n")
 		fmt.Fprintf(&b, "    Effect: pagetransition.%s,\n", map[string]string{
 			"fade": "Fade", "slide": "Slide", "rise": "Rise", "none": "None",
 		}[key.Effect])
-		fmt.Fprintf(&b, "    Direction: pagetransition.%s,\n", map[string]string{
+		fmt.Fprintf(&b, "    Direction: func() pagetransition.Direction { return pagetransition.%s },\n", map[string]string{
 			"forward": "Forward", "back": "Back",
 		}[key.Direction])
-		fmt.Fprintf(&b, "    ReduceMotion: %t,\n", key.Reduced)
 		b.WriteString("}, func(page string) {\n")
 		b.WriteString("    switch page {\n")
 		b.WriteString("    case \"conversation\":\n        conversationPage()\n")
 		b.WriteString("    case \"changes\":\n        changesPage()\n")
 		b.WriteString("    }\n")
 		b.WriteString("}).Style(style.Grow(1), style.MinHeight(0))")
-		return b.String()
+		call := b.String()
+		if key.Reduced {
+			call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
+		}
+		return "// Store the current page in model.Page, a *ui.Signal[string].\n" + call
 	})
 }
 

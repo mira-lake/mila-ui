@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestCodeBlockOffsetClamping(t *testing.T) {
@@ -266,7 +267,7 @@ func TestCodeBlockIndependentKeyedFindAndHiddenLifetime(t *testing.T) {
 				}
 				col.Children(func() {
 					codeblock.CodeBlock(&readers[idx], strings.Repeat("needle\r\n", 100), codeblock.Options{
-						Title: "source", Height: 120, Controls: true, Collapsible: true,
+						Title: prop.Str("source"), Height: 120, Controls: true, Collapsible: true,
 					}).Key("reader")
 				})
 			}
@@ -406,7 +407,7 @@ func TestCodeBlockSourceChangeLocateRetentionAndClearing(t *testing.T) {
 				codeblock.CodeBlock(&st, source, codeblock.Options{
 					Height:       160,
 					HideHeader:   true,
-					FollowOutput: true,
+					FollowOutput: prop.True,
 				})
 			}, testkit.WithSize(400, 200))
 			tt.Frame()

@@ -256,15 +256,15 @@ func (s *State) dialogSections(index int) documentDetail {
 							{ID: "440", Label: "440"},
 							{ID: "640", Label: "640"},
 						}, segmented.Options{
-							Label: dialogCopy(c.Locale(), "Width"),
+							Label: func() string { return dialogCopy(c.Locale(), "Width") },
 							Size:  button.Small,
 						})
 					})
 					if index == 0 {
-						checkbox.Checkbox(d.Footerless, checkbox.Options{Label: dialogCopy(c.Locale(), "Footerless")})
+						checkbox.Checkbox(d.Footerless, checkbox.Options{Label: func() string { return dialogCopy(c.Locale(), "Footerless") }})
 					}
 					if index == 2 {
-						checkbox.Checkbox(d.Busy, checkbox.Options{Label: dialogCopy(c.Locale(), "Busy")})
+						checkbox.Checkbox(d.Busy, checkbox.Options{Label: func() string { return dialogCopy(c.Locale(), "Busy") }})
 					}
 				})
 			},

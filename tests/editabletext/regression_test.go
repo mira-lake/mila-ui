@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/editabletext"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestConfirmAncestorDisabledBetweenPressAndReleaseBlocksNoFrame(t *testing.T) {
@@ -17,9 +18,8 @@ func TestConfirmAncestorDisabledBetweenPressAndReleaseBlocksNoFrame(t *testing.T
 
 	h := testkit.New(t, func() {
 		ui.Column().Disabled(parentDisabled.Get).Style(s.Width(300), s.Padding(12)).Children(func() {
-			editabletext.Text(&st, editabletext.Source{}, editabletext.Options{
-				Label:      "Title",
-				SourceFunc: src.Get,
+			editabletext.Text(&st, src.Get, editabletext.Options{
+				Label: prop.Str("Title"),
 				OnConfirm: func(ch editabletext.Change) error {
 					changes = append(changes, ch)
 					cur := src.Peek()

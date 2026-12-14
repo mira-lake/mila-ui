@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
@@ -52,21 +53,21 @@ func (f *basicReasoningPixelField) shouldPaint() bool {
 
 // paint advances and renders the neutral pixel field inside trackRect, clipped
 // to fillRect (caller already clips to trackRect with trackRadius).
-func (f *basicReasoningPixelField) paint(p *ui.Painter, pacer *ambientPacer, trackRect, fillRect ui.Rect, controlTopY float32, paused bool, pace motion.FramePace) {
+func (f *basicReasoningPixelField) paint(p *ui.Painter, pacer *mount.FramePacer, trackRect, fillRect ui.Rect, controlTopY float32, paused bool, pace motion.FramePace) {
 	coreTrack, coreFill := toCoreRect(trackRect), toCoreRect(fillRect)
 	if !slidercore.ValidPixelRects(coreTrack, coreFill) {
-		pacer.stop()
+		pacer.Cancel()
 		return
 	}
 	now := p.Now()
 	if !f.core.AdvanceExitFade(now) {
-		pacer.stop()
+		pacer.Cancel()
 		return
 	}
 	// Cull against the actual filled region so exposing only the unfilled track
 	// cannot keep a fading or hidden pixel field scheduling frames.
 	if !paintutil.VisibleOverlap(fillRect, p.Visible()) {
-		pacer.stop()
+		pacer.Cancel()
 		return
 	}
 	res := f.core.Step(now, coreTrack, coreFill, controlTopY, paused)
@@ -74,9 +75,9 @@ func (f *basicReasoningPixelField) paint(p *ui.Painter, pacer *ambientPacer, tra
 		f.draw(p, trackRect, fillRect, res.Fade, res.LitFade)
 	}
 	if res.RequestFrame {
-		pacer.request(p, pace)
+		pacer.Request(p, pace)
 	} else {
-		pacer.stop()
+		pacer.Cancel()
 	}
 }
 

@@ -230,16 +230,18 @@ func mountIndicator(root ui.Element, pools ui.Reader[Pool], o IndicatorOptions, 
 	})
 	face.Children(func() {
 		ui.Show(func() bool { return projection.Get().CenterText != "" }, func() {
-			motion.NumericText(func() string { return projection.Get().CenterText }, func() float64 {
-				proj := projection.Get()
-				if proj.PrimaryTier == metercore.HealthUnknown {
-					return math.NaN()
-				}
-				return proj.PrimaryVal
-			}, motion.NumericOptions{Animation: &centerNumAnim, ReduceMotionFunc: still.Get}).Style(
-				s.FontSize(func() float32 { return projection.Get().CenterFontSize }), s.FontWeight(600), s.SingleLine(true),
-				s.TextColor(func() s.Color { return centerNumeralColor(h.tokens.Get(), projection.Get().PrimaryTier, primary.Get()) }),
-			).AccessHidden(true)
+			theme.WithReducedMotion(still, func() {
+				motion.NumericText(func() string { return projection.Get().CenterText }, func() float64 {
+					proj := projection.Get()
+					if proj.PrimaryTier == metercore.HealthUnknown {
+						return math.NaN()
+					}
+					return proj.PrimaryVal
+				}, motion.NumericOptions{Animation: &centerNumAnim}).Style(
+					s.FontSize(func() float32 { return projection.Get().CenterFontSize }), s.FontWeight(600), s.SingleLine(true),
+					s.TextColor(func() s.Color { return centerNumeralColor(h.tokens.Get(), projection.Get().PrimaryTier, primary.Get()) }),
+				).AccessHidden(true)
+			})
 		})
 		ui.Show(func() bool { return projection.Get().Badge != "" }, func() {
 			ui.Box().Style(s.Position(s.Absolute), s.Bottom(-1), s.InsetEnd(-1), s.Align(s.Center), s.Justify(s.Center),

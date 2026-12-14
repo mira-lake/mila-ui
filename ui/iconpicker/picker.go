@@ -7,153 +7,133 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Options configures the trigger, catalog and localized tool labels. A nil
-// Catalog uses the embedded vocabulary. Empty labels use the current locale.
-// ClearSearchLabel names query-only clearing. CountText supplies an optional
-// unit appended after the count. Non-nil Func fields override the corresponding
-// options or Picker arguments reactively. Replacing the value signal or State
-// retires the previous popup. OnChange runs once after a changed explicit
-// choice or clear, never for browsing.
+// Catalog (or one returning nil) uses the embedded vocabulary. Nil or empty
+// labels use the current locale. ClearSearchLabel names query-only clearing.
+// CountText supplies an optional unit appended after the count. OnChange runs
+// once after a changed explicit choice or clear, never for browsing. Disabled
+// state is controlled via the returned element's .Disabled(...) method.
 type Options struct {
-	Label, Placeholder, SearchLabel, EmptyText, ClearLabel, UnavailableText string
-	ClearSearchLabel, CountText                                             string
-	Catalog                                                                 *Catalog
-	Disabled, Clearable, IconOnly                                           bool
-	OnChange                                                                func(string)
-
-	LabelFunc, PlaceholderFunc, SearchLabelFunc, EmptyTextFunc               func() string
-	ClearLabelFunc, UnavailableTextFunc, ClearSearchLabelFunc, CountTextFunc func() string
-	CatalogFunc                                                              func() *Catalog
-	DisabledFunc, ClearableFunc, IconOnlyFunc                                func() bool
-	StateFunc                                                                func() *State
-	ValueFunc                                                                func() *ui.Signal[string]
+	// Label supplies the accessible name for the trigger, popover, and grid.
+	Label prop.Text
+	// Placeholder supplies the trigger label shown when no icon is selected.
+	Placeholder prop.Text
+	// SearchLabel supplies the accessible name and placeholder for the search box.
+	SearchLabel prop.Text
+	// EmptyText supplies the status message shown when no icons match the filter.
+	EmptyText prop.Text
+	// ClearLabel supplies the label for the button clearing the selected icon.
+	ClearLabel prop.Text
+	// UnavailableText supplies the notice shown when the selected icon is absent from the catalog.
+	UnavailableText prop.Text
+	// ClearSearchLabel supplies the accessible name for clearing the search query.
+	ClearSearchLabel prop.Text
+	// CountText supplies an optional unit appended after the candidate count.
+	CountText prop.Text
+	// Catalog optionally supplies a reactive candidate catalog; nil uses DefaultCatalog().
+	Catalog func() *Catalog
+	// Clearable shows an explicit action in the footer to clear a non-empty selection.
+	Clearable bool
+	// IconOnly renders the trigger as a square icon-only button without text or chevron.
+	IconOnly bool
+	// OnChange runs once after an explicit user selection or clear changes value.
+	OnChange func(string)
 }
 
-func label(v string, read func() string, key string) func() string {
+func labelProp(p prop.Text, key string) func() string {
 	c := ui.Current()
 	return func() string {
-		if text := readers.Resolve(v, read); text != "" {
+		if text := prop.ReadText(p); text != "" {
 			return text
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
 	}
 }
 
-type owner struct {
-	state *State
-	value *ui.Signal[string]
-}
-
 // Picker edits a caller-owned canonical icon name through a native popover.
 // Arrows move the highlight. A click or grid Enter confirms. Search Enter
 // never selects, including during IME composition. Escape, outside press and
 // Tab away dismiss without adoption. Missing values remain readable.
-// A nil value disables the picker. A nil state uses local presentation.
+// A nil value locks out the picker. A nil state uses local presentation.
 func Picker(value *ui.Signal[string], state *State, o Options) ui.Element {
-	if o.CatalogFunc != nil {
-		o.Catalog = nil
+	if state == nil {
+		state = NewState()
 	}
-	if o.ValueFunc != nil {
-		value = nil
+	state.init()
+	ui.OnCleanup(func() { state.dismiss() })
+	writable := value != nil
+	if !writable {
+		value = ui.NewSignal("")
 	}
-	if o.StateFunc != nil {
-		state = nil
+	c := ui.Current()
+	f := &field{
+		state:    state,
+		value:    value,
+		writable: writable,
+		opts:     o,
+		title:    labelProp(o.Label, "iconPickerLabel"),
 	}
-	root := ui.Row().Style(s.MinWidth(0))
-	if o.IconOnlyFunc != nil {
-		root.Style(s.Dynamic(func() s.Attr {
-			if o.IconOnlyFunc() {
-				return s.Width(button.Medium.Height())
-			}
-			return s.Width(s.Auto)
-		}))
-	} else if o.IconOnly {
-		root.Style(s.Width(button.Medium.Height()))
-	}
-	root.Children(func() {
-		if o.StateFunc == nil && o.ValueFunc == nil {
-			mountPicker(owner{state, value}, o)
-			return
-		}
-		mount.Keyed(func() owner {
-			return owner{readers.Resolve(state, o.StateFunc), readers.Resolve(value, o.ValueFunc)}
-		}, func(src owner) { mountPicker(src, o) })
-	})
-	return root
+	f.trigger = f.mountTrigger()
+	f.attachTriggerStyling()
+	f.observeAnchor(c)
+	ui.PopoverBase(f.trigger, state.Open, func(panel ui.Element) {
+		f.panel = panel
+		ui.OnCleanup(func() { f.panel = ui.Element{} })
+		anchorLayout := overlay.WatchAnchorLayout(f.trigger)
+		f.mountPanel(panel, anchorLayout.Bounds())
+	}, ui.Placement{EdgeMargin: edgeMargin})
+	return f.trigger
 }
 
 type field struct {
-	owner
-	opts     Options
-	trigger  ui.Element
-	tokens   ui.Reader[*theme.Tokens]
-	title    func() string
-	disabled *ui.Memo[bool]
-	probe    *paintutil.HostProbe
-	pressing bool
-	revision uint64
-	visible  ui.Reader[bool]
-	panel    ui.Element
+	state       *State
+	value       *ui.Signal[string]
+	writable    bool
+	opts        Options
+	trigger     ui.Element
+	tokens      ui.Reader[*theme.Tokens]
+	disSentinel ui.Element
+	title       func() string
+	pressing    bool
+	revision    uint64
+	visible     ui.Reader[bool]
+	panel       ui.Element
 }
 
-func mountPicker(src owner, o Options) {
-	if src.state == nil {
-		src.state = NewState()
+func (f *field) disabledNowNoFlush() bool {
+	if !f.writable || !f.trigger.Valid() {
+		return true
 	}
-	st := src.state
-	st.init()
-	mount.Bind(src, func(old owner) { old.state.dismiss() })
-	writable := src.value != nil
-	if !writable {
-		src.value = ui.NewSignal("")
+	if !f.disSentinel.Valid() {
+		return false
 	}
-	c := ui.Current()
-	f := &field{owner: src, opts: o, title: label(o.Label, o.LabelFunc, "iconPickerLabel")}
-	f.disabled = ui.NewMemo(func() bool {
-		return !writable || readers.Resolve(o.Disabled, o.DisabledFunc) || !c.WindowActive().Get()
-	})
-	f.probe = paintutil.NewHostProbe(false, nil, nil)
-	f.tokens = f.probe.Tokens()
-	f.trigger = f.mountTrigger()
-	f.probe.Attach(f.trigger)
-	bounds := f.observeAnchor()
-	ui.PopoverBase(f.trigger, st.Open, func(panel ui.Element) {
-		f.panel = panel
-		ui.OnCleanup(func() { f.panel = ui.Element{} })
-		f.mountPanel(panel, bounds)
-	}, ui.Placement{EdgeMargin: edgeMargin})
+	if !paintutil.DisabledNow(f.trigger, f.disSentinel) {
+		return false
+	}
+	_, _, ok := f.trigger.WindowToLocal(0, 0)
+	return ok
 }
 
-// observeAnchor keeps the popup aligned with the painted trigger, including
-// transforms and local themes. Only an open popup needs position updates.
-func (f *field) observeAnchor() ui.Reader[ui.Rect] {
-	c := ui.Current()
-	bounds := ui.NewSignal(ui.Rect{})
-	var latest ui.Rect
-	var queued bool
-	f.probe.BeforePaint = func() {
-		if !f.state.Open.Peek() || !f.trigger.Valid() {
-			return
-		}
-		latest = f.trigger.Bounds()
-		if queued || latest == bounds.Peek() {
-			return
-		}
-		queued = true
-		c.Post(func() {
-			queued = false
-			if f.trigger.Valid() && f.state.Open.Peek() {
-				bounds.Set(latest)
-			}
-		})
+func (f *field) disabledNowSync() bool {
+	if !f.writable || !f.trigger.Valid() {
+		return true
 	}
+	ui.Flush()
+	return f.disabledNowNoFlush()
+}
+
+// observeAnchor watches trigger visibility, disabled state, and pointer presses
+// so an open popup retires before paint whenever its anchor becomes unavailable.
+func (f *field) observeAnchor(c *ui.Context) {
 	f.visible = f.trigger.InView(ui.InViewOptions{})
 	mount.ObserveRelease(f.trigger, func(e ui.InputEvent) {
 		if e.Kind == ui.InputPointerDown && e.Button == 0 {
@@ -164,34 +144,36 @@ func (f *field) observeAnchor() ui.Reader[ui.Rect] {
 
 	// Retire the popup during layout, before the next paint.
 	watch, _ := paintutil.PassiveCanvas(f.trigger, paintutil.WatchDisabledStyle)
+	f.disSentinel = watch
 	size := watch.Size()
-	type availability struct{ open, blocked bool }
-	readers.WatchSnapshot(func() availability {
-		_ = size.Get()
-		_ = bounds.Get()
-		blocked := c.WindowHidden().Get() || f.disabled.Get() || f.probe.IsDisabledSync() ||
+	readers.WatchInt(func() int {
+		sz := size.Get()
+		blocked := !f.writable || c.WindowHidden().Get() || !c.WindowActive().Get() ||
+			sz.Width > 0 || f.disabledNowNoFlush() ||
 			(!f.visible.Get() && f.trigger.LayoutBounds().H > 0)
-		return availability{f.state.Open.Get(), blocked}
-	}, func(next, prev availability) {
-		if next.blocked {
+		var bits int
+		if f.state.Open.Get() {
+			bits |= 1
+		}
+		if blocked {
+			bits |= 2
+		}
+		return bits
+	}, func(next, _ int) {
+		openNow := next&1 != 0
+		blocked := next&2 != 0
+		if blocked {
 			f.revision++
-			if next.open {
+			if openNow {
 				f.releaseFocus()
 				f.state.dismiss()
 			}
-		} else if next.open && !prev.open {
-			f.probe.Repaint()
-		}
-		if !next.open && prev.open {
-			bounds.Set(ui.Rect{})
 		}
 	})
-	return bounds
 }
 
 func (f *field) mountTrigger() ui.Element {
 	o := f.opts
-	compact := ui.NewMemo(func() bool { return readers.Resolve(o.IconOnly, o.IconOnlyFunc) })
 	display := ui.NewMemo(func() string {
 		v := f.value.Get()
 		if name := canonicalName(v); name != "" {
@@ -199,7 +181,8 @@ func (f *field) mountTrigger() ui.Element {
 		}
 		return strings.Clone(v)
 	})
-	placeholder := label(o.Placeholder, o.PlaceholderFunc, "iconPickerPlaceholder")
+	placeholder := labelProp(o.Placeholder, "iconPickerPlaceholder")
+	var chevron ui.Element
 	b := button.Button(f.title, button.Options{
 		Style: button.Style{Variant: button.Neutral, Size: button.Medium},
 		Content: func() {
@@ -213,43 +196,59 @@ func (f *field) mountTrigger() ui.Element {
 				}
 				return icons.CircleHelp()
 			}).Style(s.Width(16), s.Height(16)).AccessHidden(true)
-			ui.Show(func() bool { return !compact.Get() }, func() {
+			if !o.IconOnly {
 				ui.Text(func() string {
 					if text := display.Get(); text != "" {
 						return text
 					}
 					return placeholder()
 				}).Style(s.SingleLine(true), s.MinWidth(0), s.Grow(1)).AccessHidden(true)
-				ui.Icon(icons.ChevronsUpDown()).Style(s.Width(14), s.Height(14),
-					paintutil.MutedText(f.tokens)).AccessHidden(true)
-			})
-		},
-	}).Disabled(f.disabled.Get).Style(s.Grow(1), s.MinWidth(0), s.Shrink(1), s.Gap(8), s.Dynamic(func() s.Attr {
-		if !compact.Get() {
-			return s.Padding(0, 12)
-		}
-		a := s.Of(s.Padding(0), s.Justify(s.Center))
-		if display.Get() == "" {
-			return s.Of(a, s.TextColor(f.tokens.Get().Text.Muted), s.BorderColor(s.Transparent))
-		}
-		return a
-	})).Value(display).Role(ui.RolePopUpButton).HasPopup(ui.PopupDialog)
-	b.Tooltip(func() string {
-		if compact.Get() && !f.state.Open.Get() {
-			return f.title()
-		}
-		return ""
-	})
-	b.DrawOver(func(p *ui.Painter, r ui.Rect) {
-		if compact.Peek() && display.Peek() == "" {
-			t := paintutil.PaintTokens(f.tokens.Peek(), p.Theme())
-			edge := t.Border.Control
-			if p.Disabled() {
-				edge = t.Disabled.Border
+				chevron = ui.Icon(icons.ChevronsUpDown()).Style(s.Width(14), s.Height(14)).AccessHidden(true)
 			}
-			p.StrokeDashed(r, edge, t.Radius.Control, theme.BorderWidthBase)
-		}
-	})
+		},
+	}).Value(display).Role(ui.RolePopUpButton).HasPopup(ui.PopupDialog)
+	f.tokens = paintutil.ObserveTheme(b)
+	if chevron.Valid() {
+		chevron.Style(paintutil.MutedText(f.tokens))
+	}
+
+	if o.IconOnly {
+		b.Style(
+			s.Width(button.Medium.Height()),
+			s.MinWidth(0),
+			s.Padding(0),
+			s.Justify(s.Center),
+			s.Dynamic(func() s.Attr {
+				if display.Get() == "" {
+					return s.Of(s.TextColor(f.tokens.Get().Text.Muted), s.BorderColor(s.Transparent))
+				}
+				return s.Attr{}
+			}),
+		)
+		b.Tooltip(func() string {
+			if !f.state.Open.Get() {
+				return f.title()
+			}
+			return ""
+		})
+		b.DrawOver(func(p *ui.Painter, r ui.Rect) {
+			if display.Peek() == "" {
+				t := paintutil.PaintTokens(f.tokens.Peek(), p.Theme())
+				edge := t.Border.Control
+				if p.Disabled() || !f.writable {
+					edge = t.Disabled.Border
+				}
+				p.StrokeDashed(r, edge, t.Radius.Control, theme.BorderWidthBase)
+			}
+		})
+	} else {
+		b.Style(s.MinWidth(0), s.Gap(8), s.Padding(0, 12))
+	}
+
+	if !f.writable {
+		mount.BindLockout(b, prop.True, nil, prop.True, ui.KeyDown)
+	}
+
 	f.bindClick(b, &f.revision, func() {
 		if f.enabled() {
 			f.state.Open.Set(!f.state.Open.Peek())
@@ -263,9 +262,18 @@ func (f *field) mountTrigger() ui.Element {
 	return b
 }
 
+func (f *field) attachTriggerStyling() {
+	if !f.writable {
+		f.trigger.Style(
+			paintutil.DisabledText(f.tokens),
+			s.BorderColor(func() s.Color { return f.tokens.Get().Disabled.Border }),
+		)
+	}
+}
+
 func (f *field) enabled() bool {
-	ui.Flush()
-	return f.trigger.Valid() && !f.disabled.Peek() && !ui.Current().WindowHidden().Peek() && !f.probe.IsDisabledSync()
+	c := ui.Current()
+	return !f.disabledNowSync() && !c.WindowHidden().Peek() && c.WindowActive().Peek()
 }
 
 func (f *field) releaseFocus() {
@@ -275,9 +283,57 @@ func (f *field) releaseFocus() {
 }
 
 func (f *field) bindClick(el ui.Element, revision *uint64, action func()) {
-	guard := mount.GuardPress(el, f.probe, func() uint64 { return *revision }, nil)
+	c := ui.Current()
+	var (
+		pressed       bool
+		pressRev      uint64
+		suppressClick bool
+		suppressSeq   uint64
+	)
+	ui.Watch(el.Focused, func(in, was bool) {
+		if was && !in && pressed {
+			pressed = false
+			suppressClick = true
+		}
+	})
+	el.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button == 0 {
+				pressed = true
+				pressRev = *revision
+				suppressClick = false
+			} else {
+				pressed = false
+				suppressClick = true
+			}
+		case ui.PointerRelease:
+			if ev.Button != 0 {
+				pressed = false
+				suppressClick = true
+				return
+			}
+			ok := pressed && pressRev == *revision && !suppressClick && !f.disabledNowNoFlush()
+			pressed = false
+			if !ok {
+				suppressClick = true
+				suppressSeq++
+				seq := suppressSeq
+				c.Post(func() {
+					if suppressSeq == seq {
+						suppressClick = false
+					}
+				})
+			}
+		case ui.PointerCancel:
+			pressed = false
+			suppressClick = false
+		}
+	})
 	el.OnClick(func() {
-		if guard.AllowClick() && el.Valid() {
+		blocked := suppressClick
+		suppressClick = false
+		if !blocked && el.Valid() && !f.disabledNowSync() {
 			action()
 		}
 	})

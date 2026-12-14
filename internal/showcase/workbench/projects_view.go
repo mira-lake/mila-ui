@@ -176,16 +176,17 @@ func renderProjectCollection(
 		}
 	}, func(a, b *emptyState) bool { return *a == *b })
 	headerActions := func() {
-		segmented.Segmented(scope, []segmented.SegmentOption{
-			{ID: projectFilterAll, Label: wbText(locale, "全部", "All")},
-			{ID: projectFilterGlobal, Label: wbText(locale, "全局", "Global")},
-			{ID: projectFilterSingle, Label: wbText(locale, "单节点", "Single")},
-			{ID: projectFilterHidden, Label: wbText(locale, "已隐藏", "Hidden")},
-		}, segmented.Options{
-			Label:        wbText(locale, "筛选范围", "Filter scope"),
-			Size:         button.Small,
-			ReduceMotion: reduced,
-		})
+		wbWithReduced(reduced, func() {
+			segmented.Segmented(scope, []segmented.SegmentOption{
+				{ID: projectFilterAll, Label: wbText(locale, "全部", "All")},
+				{ID: projectFilterGlobal, Label: wbText(locale, "全局", "Global")},
+				{ID: projectFilterSingle, Label: wbText(locale, "单节点", "Single")},
+				{ID: projectFilterHidden, Label: wbText(locale, "已隐藏", "Hidden")},
+			}, segmented.Options{
+				Label: wbProp(locale, "筛选范围", "Filter scope"),
+				Size:  button.Small,
+			})
+		}, s.NoShrink(true))
 
 		addButton := button.Button(wbText(locale, "新增项目", "New project"), button.Options{
 			Style: button.Style{
@@ -319,7 +320,7 @@ func renderProjectNameCell(ink projectInk, meta projectTreeRowMeta, locale strin
 		b := meta.binding
 		ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceTight)).Children(func() {
 			tag.Tag(b.NodeID, tag.Options{
-				Tone:       tag.TagNeutral,
+				Tone:       func() tag.Tone { return tag.TagNeutral },
 				Variant:    tag.Subtle,
 				Size:       tag.TagMicro,
 				Monospace:  true,
@@ -354,7 +355,7 @@ func renderProjectNameCell(ink projectInk, meta projectTreeRowMeta, locale strin
 
 		if proj.Prefix != "" {
 			tag.Tag(proj.Prefix, tag.Options{
-				Tone:       tag.TagNeutral,
+				Tone:       func() tag.Tone { return tag.TagNeutral },
 				Variant:    tag.Subtle,
 				Size:       tag.TagMicro,
 				Monospace:  true,
@@ -364,7 +365,7 @@ func renderProjectNameCell(ink projectInk, meta projectTreeRowMeta, locale strin
 
 		if proj.Hidden {
 			tag.Tag(wbText(locale, "已隐藏", "Hidden"), tag.Options{
-				Tone:       tag.TagNeutral,
+				Tone:       func() tag.Tone { return tag.TagNeutral },
 				Variant:    tag.Subtle,
 				Size:       tag.TagMicro,
 				Borderless: true,

@@ -13,8 +13,11 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func constColor(c s.Color) func() s.Color { return func() s.Color { return c } }
 
 // shimmerScheduled reports whether TextShimmer has a frame or pacer timer
 // scheduled for its next sweep step.
@@ -35,7 +38,7 @@ func TestTextShimmerWaitsForFirstLabel(t *testing.T) {
 					return "", ctx.Err()
 				}
 			})
-			motion.TextShimmer(label, motion.TextShimmerOptions{Active: true}).Style(s.Width(140), s.Height(36))
+			motion.TextShimmer(label, motion.TextShimmerOptions{Active: prop.True}).Style(s.Width(140), s.Height(36))
 		})
 		synctest.Wait()
 		h.Frame()
@@ -54,7 +57,7 @@ func TestTextShimmerWaitsForFirstLabel(t *testing.T) {
 func TestTextShimmerRestsWithoutVisibleText(t *testing.T) {
 	label := ui.NewSignal("Ready")
 	h := testkit.New(t, func() {
-		motion.TextShimmer(label, motion.TextShimmerOptions{Active: true}).Style(s.Width(140), s.Height(36))
+		motion.TextShimmer(label, motion.TextShimmerOptions{Active: prop.True}).Style(s.Width(140), s.Height(36))
 	}, testkit.WithSize(160, 40), testkit.WithMode(theme.AppearanceDark))
 
 	for _, txt := range []string{"", " \t\n\u00a0\u3000", "\u200b", "\u200c", "\u200d", "\u2060", "\ufeff", "\u200b \u200d"} {
@@ -110,13 +113,13 @@ func TestTextShimmerAnimatesPaintOnlyAcrossModesAndCJK(t *testing.T) {
 						s.Padding(16), s.Align(s.Center),
 					).Children(func() {
 						motion.TextShimmer(ph.text, motion.TextShimmerOptions{
-							Active:             true,
-							Period:             motion.ShimmerPeriodFast,
-							BaseColorFunc:      func() s.Color { return tok.Get().Text.Muted },
-							HighlightColorFunc: func() s.Color { return tok.Get().Text.Primary },
-							FontSize:           14,
-							FontWeight:         500,
-							SingleLine:         true,
+							Active:         prop.True,
+							Period:         motion.ShimmerPeriodFast,
+							BaseColor:      func() s.Color { return tok.Get().Text.Muted },
+							HighlightColor: func() s.Color { return tok.Get().Text.Primary },
+							FontSize:       14,
+							FontWeight:     500,
+							SingleLine:     true,
 						}).Role(ui.RoleStatus).Busy(true)
 					})
 				}, testkit.WithSize(240, 64), testkit.WithMode(m.mode))
@@ -166,10 +169,11 @@ func TestTextShimmerGuardsPauseOffscreenAndLateDisable(t *testing.T) {
 				s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 				s.Padding(16),
 			).Children(func() {
-				motion.TextShimmer("Thinking…", motion.TextShimmerOptions{
-					ActiveFunc:       active.Get,
-					ReduceMotionFunc: optReduce.Get,
-					FontSize:         14,
+				theme.WithReducedMotion(optReduce, func() {
+					motion.TextShimmer("Thinking…", motion.TextShimmerOptions{
+						Active:   active.Get,
+						FontSize: 14,
+					})
 				})
 			})
 		}, testkit.WithSize(240, 64), testkit.WithMode(theme.AppearanceDark))
@@ -217,7 +221,7 @@ func TestTextShimmerGuardsPauseOffscreenAndLateDisable(t *testing.T) {
 			sc.Children(func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
 					motion.TextShimmer("转写中…", motion.TextShimmerOptions{
-						Active:     true,
+						Active:     prop.True,
 						FontSize:   14,
 						SingleLine: true,
 					})
@@ -304,9 +308,9 @@ func TestTextShimmerExitingTextRemainsVisibleInInactiveWindow(t *testing.T) {
 		).Children(func() {
 			ui.Show(shown, func() {
 				motion.TextShimmer("Loading", motion.TextShimmerOptions{
-					Active:         true,
-					BaseColor:      s.RGB(220, 220, 220),
-					HighlightColor: s.RGB(255, 255, 255),
+					Active:         prop.True,
+					BaseColor:      constColor(s.RGB(220, 220, 220)),
+					HighlightColor: constColor(s.RGB(255, 255, 255)),
 				}).Style(
 					ui.Animate(&ui.Transition{Animation: ui.Animation{Duration: time.Second}}),
 					s.Exit(s.Opacity(0)),
@@ -341,7 +345,7 @@ func TestTextShimmerNonFiniteAndZeroDefaults(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(12)).Children(func() {
 			motion.TextShimmer("Loading…", motion.TextShimmerOptions{
-				Active:   true,
+				Active:   prop.True,
 				Period:   -time.Second,
 				FontSize: float32(math.NaN()),
 				Spread:   float32(math.Inf(1)),
@@ -383,24 +387,29 @@ func TestTextShimmerSingleLineTruncationNewlineAndReduceMotionParity(t *testing.
 					s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 					s.Padding(12),
 				).Children(func() {
-					motion.TextShimmer(tc.text, motion.TextShimmerOptions{
-						ActiveFunc: active.Get,
-						BaseColorFunc: func() s.Color {
-							return tok.Get().Text.Primary
-						},
-						HighlightColorFunc: func() s.Color {
-							if distinct.Get() {
-								return tok.Get().Text.Muted
-							}
-							return tok.Get().Text.Primary
-						},
-						FontSize:         14,
-						SingleLine:       true,
-						Ellipsis:         tc.ellipsis,
-						TextAlign:        tc.align,
-						Spread:           0.01,
-						ReduceMotionFunc: reduced.Get,
-					}).Style(s.Width(boxW))
+					var ell prop.Text
+					if tc.ellipsis != "" {
+						ell = prop.Str(tc.ellipsis)
+					}
+					theme.WithReducedMotion(reduced, func() {
+						motion.TextShimmer(tc.text, motion.TextShimmerOptions{
+							Active: active.Get,
+							BaseColor: func() s.Color {
+								return tok.Get().Text.Primary
+							},
+							HighlightColor: func() s.Color {
+								if distinct.Get() {
+									return tok.Get().Text.Muted
+								}
+								return tok.Get().Text.Primary
+							},
+							FontSize:   14,
+							SingleLine: true,
+							Ellipsis:   ell,
+							TextAlign:  tc.align,
+							Spread:     0.01,
+						}).Style(s.Width(boxW))
+					})
 				})
 			}, testkit.WithSize(260, 64), testkit.WithMode(theme.AppearanceDark))
 
@@ -481,13 +490,13 @@ func TestTextShimmerPaddingAndBorderContentInsetParity(t *testing.T) {
 					s.Padding(8),
 				).Children(func() {
 					el := motion.TextShimmer(tc.text, motion.TextShimmerOptions{
-						ActiveFunc:         active.Get,
-						BaseColorFunc:      func() s.Color { return tok.Get().Text.Primary },
-						HighlightColorFunc: func() s.Color { return tok.Get().Text.Primary },
-						FontSize:           14,
-						TextAlign:          s.Start,
-						SingleLine:         true,
-						Spread:             0.01,
+						Active:         active.Get,
+						BaseColor:      func() s.Color { return tok.Get().Text.Primary },
+						HighlightColor: func() s.Color { return tok.Get().Text.Primary },
+						FontSize:       14,
+						TextAlign:      s.Start,
+						SingleLine:     true,
+						Spread:         0.01,
 					})
 					tc.pad(el, tok.Peek().Border.Base)
 				})
@@ -531,13 +540,13 @@ func TestTextShimmerExactWidthCacheAndTransformedLoop(t *testing.T) {
 						s.Padding(8),
 					).Children(func() {
 						motion.TextShimmer(tc.text, motion.TextShimmerOptions{
-							ActiveFunc:         active.Get,
-							BaseColorFunc:      func() s.Color { return tok.Get().Text.Primary },
-							HighlightColorFunc: func() s.Color { return tok.Get().Text.Primary },
-							FontSize:           14,
-							TextAlign:          tc.align,
-							SingleLine:         tc.singleLine,
-							Spread:             0.01,
+							Active:         active.Get,
+							BaseColor:      func() s.Color { return tok.Get().Text.Primary },
+							HighlightColor: func() s.Color { return tok.Get().Text.Primary },
+							FontSize:       14,
+							TextAlign:      tc.align,
+							SingleLine:     tc.singleLine,
+							Spread:         0.01,
 						}).Style(s.Width(width))
 					})
 				}, testkit.WithSize(200, 90), testkit.WithMode(theme.AppearanceDark))
@@ -568,12 +577,12 @@ func TestTextShimmerExactWidthCacheAndTransformedLoop(t *testing.T) {
 			).Children(func() {
 				ui.Box().Style(s.Translate(12, 4), s.Scale(1.05)).Children(func() {
 					motion.TextShimmer("思考中…", motion.TextShimmerOptions{
-						Active:             true,
-						Period:             motion.ShimmerPeriodFast,
-						BaseColorFunc:      func() s.Color { return tok.Get().Text.Muted },
-						HighlightColorFunc: func() s.Color { return tok.Get().Text.Primary },
-						FontSize:           14,
-						SingleLine:         true,
+						Active:         prop.True,
+						Period:         motion.ShimmerPeriodFast,
+						BaseColor:      func() s.Color { return tok.Get().Text.Muted },
+						HighlightColor: func() s.Color { return tok.Get().Text.Primary },
+						FontSize:       14,
+						SingleLine:     true,
 					})
 				})
 			})
@@ -605,10 +614,10 @@ func TestTextShimmerRestsWhenClipMissesText(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Width(width), s.Height(40), s.Overflow(s.Clip)).Children(func() {
 			motion.TextShimmer("Ready", motion.TextShimmerOptions{
-				Active:         true,
+				Active:         prop.True,
 				TextAlign:      s.End,
-				BaseColor:      s.RGB(70, 70, 70),
-				HighlightColor: s.RGB(220, 220, 220),
+				BaseColor:      constColor(s.RGB(70, 70, 70)),
+				HighlightColor: constColor(s.RGB(220, 220, 220)),
 			}).Style(s.Width(180), s.NoShrink(true))
 		})
 	}, testkit.WithSize(200, 40), testkit.WithMode(theme.AppearanceDark))
@@ -632,11 +641,11 @@ func TestTextShimmerClampsHugeSpreadAndBoundsSoftwareStrips(t *testing.T) {
 				s.Background(s.RGB(0, 0, 0)), s.Padding(12),
 			).Children(func() {
 				motion.TextShimmer(text, motion.TextShimmerOptions{
-					Active:         true,
+					Active:         prop.True,
 					Period:         motion.ShimmerPeriodFast,
 					Started:        start,
-					BaseColor:      s.RGB(70, 70, 70),
-					HighlightColor: s.RGB(255, 255, 255),
+					BaseColor:      constColor(s.RGB(70, 70, 70)),
+					HighlightColor: constColor(s.RGB(255, 255, 255)),
 					FontSize:       16,
 					Spread:         spread,
 					SingleLine:     true,
@@ -669,10 +678,10 @@ func TestTextShimmerClampsHugeSpreadAndBoundsSoftwareStrips(t *testing.T) {
 			s.Background(s.RGB(0, 0, 0)), s.Padding(12),
 		).Children(func() {
 			motion.TextShimmer("A wide status line spanning several hundred DIPs on software rendering", motion.TextShimmerOptions{
-				Active:         true,
+				Active:         prop.True,
 				Period:         motion.ShimmerPeriodFast,
-				BaseColor:      s.RGB(70, 70, 70),
-				HighlightColor: s.RGB(255, 255, 255),
+				BaseColor:      constColor(s.RGB(70, 70, 70)),
+				HighlightColor: constColor(s.RGB(255, 255, 255)),
 				FontSize:       14,
 				Spread:         1e5,
 				SingleLine:     true,
@@ -731,11 +740,11 @@ func TestTextShimmerNestedOppositeDirectionsAndThemedSubtree(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGB(0, 0, 0)), s.Padding(16)).Children(func() {
 				ui.Box().Direction(ui.RightToLeft).Children(func() {
 					host = motion.TextShimmer(label, motion.TextShimmerOptions{
-						ActiveFunc:     active.Get,
+						Active:         active.Get,
 						Period:         1000 * time.Millisecond,
 						Started:        start,
-						BaseColor:      s.RGB(70, 70, 70),
-						HighlightColor: s.RGB(255, 255, 255),
+						BaseColor:      constColor(s.RGB(70, 70, 70)),
+						HighlightColor: constColor(s.RGB(255, 255, 255)),
 						FontSize:       18,
 						Spread:         26,
 						SingleLine:     true,
@@ -770,11 +779,11 @@ func TestTextShimmerNestedOppositeDirectionsAndThemedSubtree(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGB(0, 0, 0)), s.Padding(16)).Children(func() {
 				ui.Box().Direction(ui.LeftToRight).Children(func() {
 					host = motion.TextShimmer(label, motion.TextShimmerOptions{
-						Active:         true,
+						Active:         prop.True,
 						Period:         1000 * time.Millisecond,
 						Started:        start,
-						BaseColor:      s.RGB(70, 70, 70),
-						HighlightColor: s.RGB(255, 255, 255),
+						BaseColor:      constColor(s.RGB(70, 70, 70)),
+						HighlightColor: constColor(s.RGB(255, 255, 255)),
 						FontSize:       18,
 						Spread:         26,
 						SingleLine:     true,
@@ -810,7 +819,7 @@ func TestTextShimmerNestedOppositeDirectionsAndThemedSubtree(t *testing.T) {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				ui.Themed(subTheme).Style(s.Padding(16), s.Width(240), s.Height(64)).Children(func() {
 					host = motion.TextShimmer(label, motion.TextShimmerOptions{
-						ActiveFunc: active.Get,
+						Active:     active.Get,
 						FontSize:   18,
 						SingleLine: true,
 					})
@@ -859,7 +868,7 @@ func TestTextShimmerPauseAndUnmount(t *testing.T) {
 	active := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Show(mounted, func() {
-			motion.TextShimmer("Working", motion.TextShimmerOptions{ActiveFunc: active.Get})
+			motion.TextShimmer("Working", motion.TextShimmerOptions{Active: active.Get})
 		})
 	}, testkit.WithSize(152, 44))
 	for _, enabled := range []*ui.Signal[bool]{active, mounted} {

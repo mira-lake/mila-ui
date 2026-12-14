@@ -15,9 +15,26 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func tagTone(v tag.Tone) func() tag.Tone { return func() tag.Tone { return v } }
+
+func tagColor(v s.Color) func() s.Color {
+	if !v.IsSet() {
+		return nil
+	}
+	return func() s.Color { return v }
+}
+
+func tagIcon(v *ui.SVG) func() *ui.SVG {
+	if v == nil {
+		return nil
+	}
+	return func() *ui.SVG { return v }
+}
 
 func encodeSubImage(t *testing.T, img image.Image, r ui.Rect) []byte {
 	t.Helper()
@@ -52,23 +69,22 @@ func TestTagBasicClosablePreventDefaultAndCustomIcons(t *testing.T) {
 
 			ui.Show(showTag2, func() {
 				tag.Tag("Tag 2", tag.Options{
-					CloseIcon: icons.CircleX(),
+					CloseIcon: icons.CircleX,
 					OnClose:   func() { showTag2.Set(false) },
 				})
 			})
 
 			ui.Show(showTag3, func() {
 				tag.Tag("Tag 3", tag.Options{
-					CloseIcon:  icons.Trash2(),
-					CloseLabel: "Delete Tag 3",
+					CloseIcon:  icons.Trash2,
+					CloseLabel: prop.Str("Delete Tag 3"),
 					OnClose:    func() { showTag3.Set(false) },
 				})
 			})
 
 			tag.Tag("Locked", tag.Options{
-				DisabledFunc: disabledClose.Get,
-				OnClose:      func() { disabledFired++ },
-			})
+				OnClose: func() { disabledFired++ },
+			}).Disabled(disabledClose)
 		})
 	}, testkit.WithSize(640, 160), testkit.WithMode(theme.AppearanceDark))
 
@@ -176,21 +192,23 @@ func TestTagStatusVariantsColorsAndPaintDrivenSpin(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16), s.Gap(10), s.Width(600)).Children(func() {
 			ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
-				tag.Tag("success", tag.Options{Tone: tag.TagSuccess, Icon: icons.CircleCheck()})
-				tag.Tag("processing", tag.Options{Tone: tag.TagProcessing, Icon: icons.RefreshCw(), Spin: true, ReduceMotionFunc: reduceOpt.Get})
-				tag.Tag("warning", tag.Options{Tone: tag.TagWarning, Icon: icons.CircleAlert()})
-				tag.Tag("error", tag.Options{Tone: tag.TagDanger, Icon: icons.CircleX()})
-				tag.Tag("default", tag.Options{Tone: tag.TagNeutral, Icon: icons.Clock()})
+				tag.Tag("success", tag.Options{Tone: tagTone(tag.TagSuccess), Icon: icons.CircleCheck})
+				theme.WithReducedMotion(reduceOpt, func() {
+					tag.Tag("processing", tag.Options{Tone: tagTone(tag.TagProcessing), Icon: icons.RefreshCw, Spin: prop.True})
+				})
+				tag.Tag("warning", tag.Options{Tone: tagTone(tag.TagWarning), Icon: icons.CircleAlert})
+				tag.Tag("error", tag.Options{Tone: tagTone(tag.TagDanger), Icon: icons.CircleX})
+				tag.Tag("default", tag.Options{Tone: tagTone(tag.TagNeutral), Icon: icons.Clock})
 			})
 			ui.Row().Style(s.Gap(8), s.Wrap(true)).Children(func() {
 				for _, v := range []tag.Variant{tag.Solid, tag.Outline, tag.Subtle} {
-					tag.Tag("brand", tag.Options{Tone: tag.TagBrand, Variant: v})
-					tag.Tag("violet", tag.Options{Color: s.Hex("#7c3aed"), Variant: v})
-					tag.Tag("amber", tag.Options{Color: s.Hex("#fde047"), Variant: v, Borderless: v == tag.Subtle})
+					tag.Tag("brand", tag.Options{Tone: tagTone(tag.TagBrand), Variant: v})
+					tag.Tag("violet", tag.Options{Color: tagColor(s.Hex("#7c3aed")), Variant: v})
+					tag.Tag("amber", tag.Options{Color: tagColor(s.Hex("#fde047")), Variant: v, Borderless: v == tag.Subtle})
 				}
 			})
 			ui.Box().Style(s.Width(110)).Children(func() {
-				tag.Tag("Long classification label that truncates cleanly", tag.Options{Icon: icons.Tag()})
+				tag.Tag("Long classification label that truncates cleanly", tag.Options{Icon: icons.Tag})
 			})
 		})
 	}, testkit.WithSize(620, 260), testkit.WithMode(theme.AppearanceDark))
@@ -253,8 +271,8 @@ func TestLinkTagNavigationHeightAndRTL(t *testing.T) {
 		router.View(func(route *ui.Route) {
 			ui.Row().Style(s.Padding(16), s.Gap(8), s.Align(s.Center)).Children(func() {
 				tag.Tag("Tag 1", tag.Options{})
-				tag.LinkTag("Changelog", "/changelog", tag.LinkTagOptions{Tone: tag.TagBrand, Icon: icons.BookOpen(), DisabledFunc: disabled.Get})
-				tag.LinkTag("Docs", extURL, tag.LinkTagOptions{External: true, DisabledFunc: disabled.Get})
+				tag.LinkTag("Changelog", "/changelog", tag.LinkTagOptions{Tone: tagTone(tag.TagBrand), Icon: icons.BookOpen}).Disabled(disabled)
+				tag.LinkTag("Docs", extURL, tag.LinkTagOptions{External: true}).Disabled(disabled)
 				if route.Path() == "/changelog" {
 					ui.Text("Reached changelog")
 				}
@@ -319,21 +337,20 @@ func TestCheckableTagToggleKeyboardReadOnlyAndReleaseGuard(t *testing.T) {
 	movies := ui.NewSignal(false)
 	books := ui.NewSignal(true)
 	roSource := ui.NewSignal(true)
-	roMemo := ui.NewMemo(roSource.Get)
 	disabled := ui.NewSignal(false)
 	ancestorDis := ui.NewSignal(false)
 	changes := 0
 
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(16), s.Gap(8)).Children(func() {
-			tag.CheckableTag(movies, "Movies", tag.Options{Icon: icons.Sparkles()}).OnChange(func() {
+			tag.CheckableTag(movies, "Movies", tag.Options{Icon: icons.Sparkles}).OnChange(func() {
 				changes++
 			})
 			ui.Box().Disabled(ancestorDis).Children(func() {
-				tag.CheckableTag(books, "Books", tag.Options{Tone: tag.TagSuccess, Variant: tag.Solid, DisabledFunc: disabled.Get})
+				tag.CheckableTag(books, "Books", tag.Options{Tone: tagTone(tag.TagSuccess), Variant: tag.Solid}).Disabled(disabled)
 			})
 			tag.CheckableTag(nil, "NilSafe", tag.Options{})
-			tag.CheckableTag(roMemo, "ReadOnly", tag.Options{})
+			tag.CheckableTag(roSource, "ReadOnly", tag.Options{}).Disabled(true)
 			ui.Button("Next")
 		})
 	}, testkit.WithSize(560, 120), testkit.WithMode(theme.AppearanceDark))
@@ -420,7 +437,7 @@ func TestTagSpinStopsWhenDisabledByAncestor(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			disabled := ui.NewSignal(false)
 			checked := ui.NewSignal(true)
-			opts := tag.Options{Tone: tag.TagProcessing, Icon: icons.RefreshCw(), Spin: true}
+			opts := tag.Options{Tone: tagTone(tag.TagProcessing), Icon: icons.RefreshCw, Spin: prop.True}
 			tt := testkit.New(t, func() {
 				ui.Row().Style(s.Padding(16)).Disabled(disabled).Children(func() {
 					if checkable {
@@ -483,7 +500,7 @@ func TestTagInkContrastAcrossAppearances(t *testing.T) {
 									name := fmt.Sprintf("%s %d", tc.name, variant)
 									link := func() {
 										tag.LinkTag(name, "/status", tag.LinkTagOptions{
-											Icon: glyph, Variant: variant, Tone: tc.tone, Color: tc.seed, ReduceMotion: true,
+											Icon: tagIcon(glyph), Variant: variant, Tone: tagTone(tc.tone), Color: tagColor(tc.seed),
 										})
 									}
 									if mode == theme.AppearanceBlack && variant == tag.Subtle {
@@ -495,7 +512,7 @@ func TestTagInkContrastAcrossAppearances(t *testing.T) {
 							})
 						}
 					})
-				}, testkit.WithSize(450, 240), testkit.WithAppearanceOptions(appOpts))
+				}, testkit.WithSize(450, 240), testkit.WithAppearanceOptions(appOpts), testkit.WithReduceMotion(true))
 
 				for _, tc := range cases {
 					for _, variant := range variants {
@@ -567,17 +584,17 @@ func TestOutlineTagInkOnRestingAndPressedParents(t *testing.T) {
 						s.Dynamic(func() s.Attr { return s.Background(parentSig.Get()) }),
 					).Children(func() {
 						for _, tc := range cases {
-							o := tag.Options{Variant: tag.Outline, Tone: tag.TagProcessing, Color: tc.seed, Icon: glyph, ReduceMotion: true}
+							o := tag.Options{Variant: tag.Outline, Tone: tagTone(tag.TagProcessing), Color: tagColor(tc.seed), Icon: tagIcon(glyph)}
 							ui.Row().Style(s.Gap(8)).Children(func() {
 								tag.Tag("Status", o).Label(tc.name + " status")
 								tag.LinkTag(tc.name+" link", "/status", tag.LinkTagOptions{
-									Variant: o.Variant, Tone: o.Tone, Color: o.Color, Icon: glyph, ReduceMotion: true,
+									Variant: o.Variant, Tone: o.Tone, Color: o.Color, Icon: tagIcon(glyph),
 								})
 								tag.CheckableTag(checked, tc.name+" filter", o)
 							})
 						}
 					})
-				}, testkit.WithSize(560, 140), testkit.WithAppearanceOptions(appOpts))
+				}, testkit.WithSize(560, 140), testkit.WithAppearanceOptions(appOpts), testkit.WithReduceMotion(true))
 
 				for _, backdrop := range []struct {
 					name string
@@ -629,16 +646,16 @@ func TestDisabledTagInkContrast(t *testing.T) {
 				checked := ui.NewSignal(true)
 				tt := testkit.New(t, func() {
 					ui.Row().Style(s.Padding(16)).Children(func() {
-						options := tag.Options{Icon: glyph, Tone: tag.TagDanger, Variant: tag.Solid, Disabled: true}
+						options := tag.Options{Icon: tagIcon(glyph), Tone: tagTone(tag.TagDanger), Variant: tag.Solid}
 						switch form {
 						case "static":
-							tag.Tag("Repository", options).Label("Tag under test")
+							tag.Tag("Repository", options).Disabled(true).Label("Tag under test")
 						case "link":
 							tag.LinkTag("Repository", "/docs", tag.LinkTagOptions{
-								Icon: glyph, Tone: tag.TagProcessing, Disabled: true,
-							}).Label("Tag under test")
+								Icon: tagIcon(glyph), Tone: tagTone(tag.TagProcessing),
+							}).Disabled(true).Label("Tag under test")
 						case "checkable":
-							tag.CheckableTag(checked, "Repository", options).Label("Tag under test")
+							tag.CheckableTag(checked, "Repository", options).Disabled(true).Label("Tag under test")
 						}
 					})
 				}, testkit.WithSize(170, 60), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: mode, HighContrast: hc}))
@@ -664,7 +681,7 @@ func TestTagNarrowWrappingCloseTarget(t *testing.T) {
 			closed := 0
 			tt := testkit.New(t, func() {
 				ui.Row().Style(s.Width(width), s.Wrap(true)).Children(func() {
-					tag.Tag(label, tag.Options{Icon: icons.Tag(), CloseLabel: "Remove item", OnClose: func() { closed++ }})
+					tag.Tag(label, tag.Options{Icon: icons.Tag, CloseLabel: prop.Str("Remove item"), OnClose: func() { closed++ }})
 				})
 			}, testkit.WithSize(width, 70))
 			tt.SetDirection(dir)
@@ -688,7 +705,7 @@ func TestTagSpinnerDoesNotRepaintOutsideClip(t *testing.T) {
 			s.Overflow(s.Clip),
 		).Children(func() {
 			ui.Box().Style(s.Position(s.Absolute), s.Left(0), s.Top(0), s.Width(120)).Children(func() {
-				tag.Tag("Processing", tag.Options{Tone: tag.TagProcessing, Icon: icons.RefreshCw(), Spin: true})
+				tag.Tag("Processing", tag.Options{Tone: tagTone(tag.TagProcessing), Icon: icons.RefreshCw, Spin: prop.True})
 			})
 		})
 	}, testkit.WithSize(180, 80))
@@ -741,10 +758,10 @@ func TestOLEDCheckableTagSelectedCrisperThanResting(t *testing.T) {
 			s.Align(s.Center),
 			s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 		).Children(func() {
-			tag.CheckableTag(selected, "Selected", tag.Options{Tone: tag.TagProcessing, ReduceMotion: true})
-			tag.CheckableTag(resting, "Resting", tag.Options{Tone: tag.TagProcessing, ReduceMotion: true})
+			tag.CheckableTag(selected, "Selected", tag.Options{Tone: tagTone(tag.TagProcessing)})
+			tag.CheckableTag(resting, "Resting", tag.Options{Tone: tagTone(tag.TagProcessing)})
 		})
-	}, testkit.WithSize(260, 64), testkit.WithMode(theme.AppearanceBlack))
+	}, testkit.WithSize(260, 64), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
 
 	selNode := tt.MustAccessByRole(ui.RoleCheckBox, "Selected")
 	restNode := tt.MustAccessByRole(ui.RoleCheckBox, "Resting")
@@ -776,7 +793,7 @@ func TestDarkAndOLEDSolidWarningTagUsesCrispAmberWithDarkInk(t *testing.T) {
 					s.Justify(s.Center),
 					s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 				).Children(func() {
-					tag.Tag("Warning", tag.Options{Tone: tag.TagWarning, Variant: tag.Solid, Icon: glyph})
+					tag.Tag("Warning", tag.Options{Tone: tagTone(tag.TagWarning), Variant: tag.Solid, Icon: tagIcon(glyph)})
 				})
 			}, testkit.WithSize(160, 64), testkit.WithMode(mode))
 			bounds := tt.MustFind("Warning")
@@ -801,13 +818,13 @@ func TestTagPillDotCheckableAndOutlineInkEquivalence(t *testing.T) {
 		tok := theme.Resolve(theme.AppearanceLight, false)
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Gap(8), s.Background(tok.Surface.Canvas)).Children(func() {
-				tag.Tag("Plain", tag.Options{Tone: tag.TagSuccess}).Label("Plain tag")
-				tag.Tag("Live", tag.Options{Tone: tag.TagSuccess, Pill: true, Dot: true, CloseLabel: "Close Live", OnClose: func() { closed++ }}).Label("Pill dot tag")
-				tag.Tag("IconWins", tag.Options{Tone: tag.TagSuccess, Dot: true, Icon: icons.Check()}).Label("Icon wins tag")
-				tag.Tag("SpinWins", tag.Options{Tone: tag.TagSuccess, Dot: true, Spin: true}).Label("Spin wins tag")
-				tag.CheckableTag(checked, "Filter", tag.Options{Tone: tag.TagSuccess, Pill: true, Dot: true, ReduceMotion: true})
+				tag.Tag("Plain", tag.Options{Tone: tagTone(tag.TagSuccess)}).Label("Plain tag")
+				tag.Tag("Live", tag.Options{Tone: tagTone(tag.TagSuccess), Pill: true, Dot: true, CloseLabel: prop.Str("Close Live"), OnClose: func() { closed++ }}).Label("Pill dot tag")
+				tag.Tag("IconWins", tag.Options{Tone: tagTone(tag.TagSuccess), Dot: true, Icon: icons.Check}).Label("Icon wins tag")
+				tag.Tag("SpinWins", tag.Options{Tone: tagTone(tag.TagSuccess), Dot: true, Spin: prop.True}).Label("Spin wins tag")
+				tag.CheckableTag(checked, "Filter", tag.Options{Tone: tagTone(tag.TagSuccess), Pill: true, Dot: true})
 			})
-		}, testkit.WithSize(320, 220), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(320, 220), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 		pillRect := tt.MustFind("Pill dot tag")
 		img := tt.Image()
@@ -864,11 +881,10 @@ func TestTagPillDotCheckableAndOutlineInkEquivalence(t *testing.T) {
 					ui.Row().Style(s.Size(s.Fill, s.Fill), s.Padding(12), s.Gap(8), s.Background(tok.Surface.Canvas)).Children(func() {
 						for i, tone := range []tag.Tone{tag.TagNeutral, tag.TagBrand, tag.TagProcessing, tag.TagSuccess, tag.TagWarning, tag.TagDanger} {
 							tag.Tag("A", tag.Options{
-								Tone:     tone,
-								Variant:  tag.Outline,
-								Icon:     glyph,
-								Disabled: disabled,
-							}).Label(fmt.Sprintf("outline-%d", i))
+								Tone:    tagTone(tone),
+								Variant: tag.Outline,
+								Icon:    tagIcon(glyph),
+							}).Disabled(disabled).Label(fmt.Sprintf("outline-%d", i))
 						}
 					})
 				}, testkit.WithSize(480, 60), testkit.WithMode(mode))
@@ -911,28 +927,24 @@ func TestTagProcessingFollowsRawLiveThemeAccentSeed(t *testing.T) {
 				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12), s.Gap(8), s.Background(tok.Surface.Canvas)).Children(func() {
 					ui.Row().Style(s.Gap(8)).Children(func() {
 						tag.Tag("Proc", tag.Options{
-							Tone:         tag.TagProcessing,
-							Variant:      tag.Solid,
-							ReduceMotion: true,
+							Tone:    tagTone(tag.TagProcessing),
+							Variant: tag.Solid,
 						}).Label("ProcTag")
 						tag.LinkTag("Link", "https://example.com", tag.LinkTagOptions{
-							Tone:         tag.TagProcessing,
-							Variant:      tag.Solid,
-							ReduceMotion: true,
+							Tone:    tagTone(tag.TagProcessing),
+							Variant: tag.Solid,
 						}).Label("ProcLink")
 						tag.CheckableTag(checked, "Check", tag.Options{
-							Tone:         tag.TagProcessing,
-							Variant:      tag.Solid,
-							ReduceMotion: true,
+							Tone:    tagTone(tag.TagProcessing),
+							Variant: tag.Solid,
 						}).Label("ProcCheck")
 					})
 					tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{
-						Tone:         tag.TagProcessing,
-						Variant:      tag.Solid,
-						ReduceMotion: true,
+						Tone:    tagTone(tag.TagProcessing),
+						Variant: tag.Solid,
 					})
 				})
-			}, testkit.WithSize(360, 160), testkit.WithoutTheme())
+			}, testkit.WithSize(360, 160), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Frame()
 			img := tt.Image()
@@ -964,19 +976,16 @@ func TestTagConstantClosuresCallerDisabledAndDynamicThemedSubtree(t *testing.T) 
 			ui.Row().Style(s.Gap(8)).Children(func() {
 				// Constant closures + typed-nil inputs must produce zero StaticEffects and never panic.
 				tag.Tag(typedNilStr, tag.Options{
-					ToneFunc:         func() tag.Tone { return tag.TagBrand },
-					VariantFunc:      func() tag.Variant { return tag.Subtle },
-					ReduceMotionFunc: func() bool { return true },
+					Tone:    tagTone(tag.TagBrand),
+					Variant: tag.Subtle,
 				})
-				tag.CheckableTag(typedNilBool, func() string { return "TypedNil" }, tag.Options{
-					DisabledFunc: func() bool { return false },
-				})
-				// Caller-owned .Disabled(true) must stay disabled when Options.Disabled is unset.
+				tag.CheckableTag(typedNilBool, func() string { return "TypedNil" }, tag.Options{})
+				// Caller-owned .Disabled(true) must stay disabled.
 				tag.CheckableTag(checked, "CallerDis", tag.Options{}).Disabled(true)
-				tag.Tag("ThemedTag", tag.Options{Tone: tag.TagNeutral, Variant: tag.Subtle}).Label("ThemedTag")
+				tag.Tag("ThemedTag", tag.Options{Tone: tagTone(tag.TagNeutral), Variant: tag.Subtle}).Label("ThemedTag")
 			})
 		})
-	}, testkit.WithSize(420, 100), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(420, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	tt.SettleFrames(2)
 	if info := tt.MustAccessByRole(ui.RoleCheckBox, "CallerDis"); !info.Disabled {
@@ -995,4 +1004,105 @@ func TestTagConstantClosuresCallerDisabledAndDynamicThemedSubtree(t *testing.T) 
 	if blackPx != (color.RGBA{A: 255}) || darkPx == blackPx {
 		t.Fatalf("dynamic ui.Themed(signal) switch did not update Tag face: dark=%v black=%v", darkPx, blackPx)
 	}
+}
+
+func TestTagDisabledContracts(t *testing.T) {
+	t.Run("closable Tag", func(t *testing.T) {
+		closed := 0
+		tone := ui.NewSignal(tag.TagBrand)
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return tag.Tag("Removable", tag.Options{
+					Tone:       tone.Get,
+					CloseLabel: prop.Str("Remove Removable"),
+					OnClose:    func() { closed++ },
+				})
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				tone.Set(tag.TagSuccess)
+				h.Frame()
+			},
+			Trigger: func(h *testkit.Harness) {
+				h.MustClickAccess("Remove Removable")
+			},
+			Fires: func() int { return closed },
+		})
+	})
+
+	t.Run("LinkTag", func(t *testing.T) {
+		tone := ui.NewSignal(tag.TagBrand)
+		opened := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return tag.LinkTag("Docs", "https://example.com/docs", tag.LinkTagOptions{
+					Tone:     tone.Get,
+					External: true,
+				})
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				tone.Set(tag.TagSuccess)
+				h.Frame()
+			},
+			Trigger: func(h *testkit.Harness) {
+				before := len(h.OpenedURLs())
+				h.MustClickAccess("Docs")
+				if len(h.OpenedURLs()) > before {
+					opened++
+				}
+			},
+			Fires: func() int { return opened },
+		})
+	})
+
+	t.Run("CheckableTag", func(t *testing.T) {
+		checked := ui.NewSignal(false)
+		changes := 0
+		tone := ui.NewSignal(tag.TagBrand)
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return tag.CheckableTag(checked, "Filter", tag.Options{Tone: tone.Get}).OnChange(func() {
+					changes++
+				})
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				tone.Set(tag.TagSuccess)
+				h.Frame()
+			},
+			Trigger: func(h *testkit.Harness) {
+				h.MustClickAccess("Filter")
+			},
+			Fires: func() int { return changes },
+		})
+	})
+
+	t.Run("AnimatedTags", func(t *testing.T) {
+		selected := ui.NewSignalFunc([]string{"go"}, slices.Equal)
+		items := []tag.AnimatedItem{
+			{ID: "go", Label: "Go"},
+			{ID: "rust", Label: "Rust"},
+		}
+		changes := 0
+		tone := ui.NewSignal(tag.TagBrand)
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return tag.AnimatedTags(selected, items, tag.AnimatedTagsOptions{
+					Tone:      tone.Get,
+					ShowClear: true,
+					OnChange:  func([]string) { changes++ },
+				})
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				tone.Set(tag.TagSuccess)
+				h.Frame()
+			},
+			Trigger: func(h *testkit.Harness) {
+				if slices.Contains(selected.Peek(), "rust") {
+					h.MustClickAccess("移除 Rust")
+					return
+				}
+				h.MustClickAccess("添加 Rust")
+			},
+			Fires: func() int { return changes },
+		})
+	})
 }

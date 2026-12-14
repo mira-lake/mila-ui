@@ -40,24 +40,13 @@ type NotificationInsets struct {
 
 // NotificationViewportOptions configures the window's single toast viewport.
 // The zero value renders an expanded column at the top trailing corner.
-// Optional *Func fields override their static counterparts reactively when non-nil.
 type NotificationViewportOptions struct {
 	Stack     NotificationStackMode
-	StackFunc func() NotificationStackMode
-
-	Placement     Placement
-	PlacementFunc func() Placement
+	Placement Placement
 
 	// Margin adds positive physical-edge offsets to the default 16 DIP card margin.
 	// Zero and negative values add no offset; available width and height shrink accordingly.
-	Margin     NotificationInsets
-	MarginFunc func() NotificationInsets
-
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-
-	// StateFunc optionally overrides the state parameter reactively.
-	StateFunc func() *State
+	Margin NotificationInsets
 }
 
 const (
@@ -108,7 +97,6 @@ type viewportController struct {
 	viewportEl    ui.Element
 	tokens        ui.Reader[*theme.Tokens]
 	reduced       ui.Reader[bool]
-	localReduced  bool
 	winSize       ui.Reader[ui.Size]
 	compact       *ui.Memo[bool]
 	expanded      *ui.Memo[bool]
@@ -124,9 +112,9 @@ type viewportController struct {
 	gapHovered    bool
 	hoverFlushGen uint64
 
-	readStack     func() NotificationStackMode
-	readPlacement func() Placement
-	readMargin    func() NotificationInsets
+	stack     NotificationStackMode
+	placement Placement
+	margin    NotificationInsets
 }
 
 func (vp *viewportController) forgetSeq(id string) {
@@ -311,26 +299,6 @@ func (vp *viewportController) bumpFocusPending() {
 	}
 }
 
-func (vp *viewportController) attachState(next *State) {
-	prev := vp.state
-	if prev == next {
-		if next != nil {
-			next.ctx = vp.c
-			next.vp = vp
-		}
-		return
-	}
-	if prev != nil {
-		prev.retire()
-	}
-	vp.state = next
-	if next != nil {
-		next.ctx = vp.c
-		next.vp = vp
-		next.reconcileAfterMount()
-	}
-}
-
 func viewportWidth(winW float32, margin NotificationInsets) float32 {
 	return min(384+2*scrollShadowPadding, max(0, winW-2*viewportOuterGutter-margin.Left-margin.Right))
 }
@@ -339,67 +307,41 @@ func viewportMaxHeight(winH float32, margin NotificationInsets) float32 {
 	return max(0, winH-2*viewportOuterGutter-margin.Top-margin.Bottom)
 }
 
-// NotificationViewportWithOptions styles the window's one native toast viewport
-// with the selected stack presentation, placement and optional appearance.
-// Rebinding dismisses the previous state's notices and clears its focus tracking.
-// Call once in the window's root view, outside conditional pages.
-// A nil state still renders native toasts without host-managed timers or focus tracking.
-func NotificationViewportWithOptions(st *State, o NotificationViewportOptions) ui.Element {
+// NotificationViewport styles the window's one native toast viewport with the
+// selected stack presentation, placement and optional margin offsets.
+// Call once in the window's root view, outside conditional pages. It does not
+// steal focus or block the rest of the window. A nil state still renders native
+// toasts without host-managed timers or focus tracking.
+func NotificationViewport(st *State, o NotificationViewportOptions) ui.Element {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	winSize := c.Size()
-
-	var reduced ui.Reader[bool]
-	if o.ReduceMotionFunc != nil {
-		reduced = motion.Reduced(o.ReduceMotionFunc)
-	} else {
-		reduced = motion.Reduced(o.ReduceMotion)
-	}
-
-	readStack := func() NotificationStackMode { return o.Stack }
-	if o.StackFunc != nil {
-		readStack = o.StackFunc
-	}
-	readPlacement := func() Placement { return o.Placement }
-	if o.PlacementFunc != nil {
-		readPlacement = o.PlacementFunc
-	}
-	readMargin := func() NotificationInsets { return sanitizeInsets(o.Margin) }
-	if o.MarginFunc != nil {
-		fn := o.MarginFunc
-		readMargin = func() NotificationInsets { return sanitizeInsets(fn()) }
-	}
-	readState := func() *State { return st }
-	if o.StateFunc != nil {
-		readState = o.StateFunc
-	}
+	reduced := motion.Reduced(false)
+	margin := sanitizeInsets(o.Margin)
 
 	vp := &viewportController{
-		c:             c,
-		tokens:        tokens,
-		reduced:       reduced,
-		localReduced:  o.ReduceMotion || o.ReduceMotionFunc != nil,
-		winSize:       winSize,
-		mountedSig:    ui.NewSignal(true).OwnedWrite(),
-		hoveredSig:    ui.NewSignal(false).OwnedWrite(),
-		cardsSig:      ui.NewSignalFunc[[]mountedCard](nil, nil).OwnedWrite(),
-		focusPendSig:  ui.NewSignal(uint64(0)).OwnedWrite(),
-		readStack:     readStack,
-		readPlacement: readPlacement,
-		readMargin:    readMargin,
+		c:            c,
+		tokens:       tokens,
+		reduced:      reduced,
+		winSize:      winSize,
+		mountedSig:   ui.NewSignal(true).OwnedWrite(),
+		hoveredSig:   ui.NewSignal(false).OwnedWrite(),
+		cardsSig:     ui.NewSignalFunc[[]mountedCard](nil, nil).OwnedWrite(),
+		focusPendSig: ui.NewSignal(uint64(0)).OwnedWrite(),
+		stack:        o.Stack,
+		placement:    o.Placement,
+		margin:       margin,
 	}
 
 	vp.compact = ui.NewMemo(func() bool {
-		w := viewportWidth(winSize.Get().Width, readMargin())
+		w := viewportWidth(winSize.Get().Width, vp.margin)
 		return w-2*scrollShadowPadding < compactCardWidth
 	})
 
-	var initState *State
-	readers.Untrack(func() { initState = readState() })
-	if initState != nil {
-		initState.ctx = c
-		initState.vp = vp
-		vp.state = initState
+	if st != nil {
+		st.setContext(c)
+		st.vp = vp
+		vp.state = st
 	}
 
 	var viewportEl ui.Element
@@ -422,27 +364,25 @@ func NotificationViewportWithOptions(st *State, o NotificationViewportOptions) u
 
 		v.Style(s.Dynamic(func() s.Attr {
 			sz := winSize.Get()
-			margin := readMargin()
-			stack := readStack()
-			bottom := readPlacement() == NotificationBottomEnd
+			bottom := vp.placement == NotificationBottomEnd
 			red := reduced.Get()
 			rtl := c.Direction() == ui.RightToLeft
 			cards := vp.cardsSig.Get()
 			n := len(cards)
 			exp := vp.expanded.Get()
 
-			w := viewportWidth(sz.Width, margin)
-			maxH := viewportMaxHeight(sz.Height, margin)
+			w := viewportWidth(sz.Width, vp.margin)
+			maxH := viewportMaxHeight(sz.Height, vp.margin)
 
 			var anchorV s.Attr
 			if bottom {
-				anchorV = s.Bottom(viewportOuterGutter + margin.Bottom)
+				anchorV = s.Bottom(viewportOuterGutter + vp.margin.Bottom)
 			} else {
-				anchorV = s.Top(viewportOuterGutter + margin.Top)
+				anchorV = s.Top(viewportOuterGutter + vp.margin.Top)
 			}
-			end := margin.Right
+			end := vp.margin.Right
 			if rtl {
-				end = margin.Left
+				end = vp.margin.Left
 			}
 			anchorH := s.InsetEnd(viewportOuterGutter + end)
 
@@ -460,7 +400,7 @@ func NotificationViewportWithOptions(st *State, o NotificationViewportOptions) u
 				)
 			}
 
-			collapsible := stack == NotificationStackCollapsible
+			collapsible := vp.stack == NotificationStackCollapsible
 			var padAttr s.Attr
 			var gapAttr s.Attr
 			var revAttr s.Attr
@@ -518,7 +458,7 @@ func NotificationViewportWithOptions(st *State, o NotificationViewportOptions) u
 					s.Insets(scrollShadowPadding),
 					s.ZIndex(-1),
 				).
-				OnHover(vp.setGapHover)
+				OnHover(func(in bool) { vp.setGapHover(in) })
 		})
 	}, func(parts ui.ToastParts) {
 		if vp.unmounted {
@@ -536,26 +476,11 @@ func NotificationViewportWithOptions(st *State, o NotificationViewportOptions) u
 		notificationCard(c, vp, curState, parts, clock, seq)
 	})
 
-	// Observe reactive StateFunc swaps (always reading mountedSig so static
-	// closures never trip StaticEffects).
-	if o.StateFunc != nil {
-		readers.WatchSnapshot(func() *State {
-			if !vp.mountedSig.Get() {
-				return nil
-			}
-			return readState()
-		}, func(next, _ *State) {
-			if vp.unmounted {
-				return
-			}
-			vp.attachState(next)
-		})
-	}
-	if initState != nil {
+	if st != nil {
 		// Reconcile any elapsed time from a previous unmount once mounted.
 		c.Post(func() {
-			if !vp.unmounted && vp.state == initState {
-				initState.reconcileAfterMount()
+			if !vp.unmounted && vp.state == st {
+				st.reconcileAfterMount()
 			}
 		})
 	}
@@ -563,24 +488,25 @@ func NotificationViewportWithOptions(st *State, o NotificationViewportOptions) u
 	// Keep managed countdown timers synced with hover, focus, cards, and window state.
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
-	readers.WatchSnapshot(func() [5]int {
-		mounted := vp.mountedSig.Get()
-		hov := vp.hoveredSig.Get()
-		hid := winHidden.Get()
-		act := winActive.Get()
-		n := len(vp.cardsSig.Get())
-		foc := 0
+	readers.WatchUint64(func() uint64 {
+		var bits uint64
+		if vp.mountedSig.Get() {
+			bits |= 1 << 0
+		}
+		if vp.hoveredSig.Get() {
+			bits |= 1 << 1
+		}
+		if winHidden.Get() {
+			bits |= 1 << 2
+		}
+		if winActive.Get() {
+			bits |= 1 << 3
+		}
 		if viewportEl.Valid() && viewportEl.FocusWithin() {
-			foc = 1
+			bits |= 1 << 4
 		}
-		b := func(v bool) int {
-			if v {
-				return 1
-			}
-			return 0
-		}
-		return [5]int{b(mounted) + b(hov)<<1 + b(hid)<<2 + b(act)<<3, foc, n, 0, 0}
-	}, func(_, _ [5]int) {
+		return bits | (uint64(len(vp.cardsSig.Get())) << 8)
+	}, func(_, _ uint64) {
 		if vp.unmounted || vp.state == nil {
 			return
 		}
@@ -600,6 +526,8 @@ func NotificationViewportWithOptions(st *State, o NotificationViewportOptions) u
 			vp.state.pauseAllForUnmount()
 			vp.state.vp = nil
 		}
+		vp.viewportEl = ui.Element{}
+		vp.c = nil
 	})
 
 	return viewportEl

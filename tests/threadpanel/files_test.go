@@ -1090,11 +1090,11 @@ func TestFilesPanelRevealSeqHighlightAndHiddenDrawerNoStaleSweep(t *testing.T) {
 	if !tt.HasText("main.go") {
 		t.Fatal("RevealSeq did not expand collapsed src ancestor for main.go")
 	}
-	if !tt.FrameRequested() {
+	if !tt.FrameRequested() && tt.Timers() == 0 {
 		t.Fatal("expected pending frame for active FilesPanel reveal sweep")
 	}
 	tt.Advance(600 * time.Millisecond)
-	if tt.FrameRequested() {
+	if tt.FrameRequested() || tt.Timers() != 0 {
 		t.Fatal("FilesPanel reveal sweep left pending idle frames after expiry")
 	}
 

@@ -24,6 +24,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/table"
 )
 ```
@@ -54,7 +55,7 @@ key := func(r project) string { return r.ID }
 columns := []ui.TableColumn{{ID: "name", Title: "Project", Sortable: true}}
 table.Table(rows, key, columns, func(r project, col int) {
 	ui.Text(r.Name)
-}, table.Options{Label: "Projects", Sort: order}).
+}, table.Options{Label: prop.Str("Projects"), Sort: order}).
 	SelectMany(selected).KeepOffset(true).Style(s.Height(318))
 ```
 
@@ -62,8 +63,8 @@ A click chooses a row, Ctrl/Cmd-click changes one choice, and Shift-click
 extends the choice. Up/Down, Home/End and native range shortcuts remain MyGo's.
 Column headers request sorting through `Sort`/`SortBy`; the host then supplies
 rows in that order. Interactive cell contents retain their own native actions.
-`table.Options.ReduceMotion` flushes row position animation. System ReduceMotion
-is also respected.
+Scoped `theme.WithReducedMotion`, window `motion.Adopt`, and system
+`ReduceMotion` flush row position animation immediately.
 
 ## Reuse with other native collections
 
@@ -183,7 +184,7 @@ ui.Dynamic(func() {
 	}
 	table.Table(rows, key, columns, func(r project, col int) {
 		renderCellByID(r, columns[col].ID)
-	}, table.Options{HeaderCell: headerCell, Label: "Projects", Layout: layout, Sort: order}).
+	}, table.Options{HeaderCell: headerCell, Label: prop.Str("Projects"), Layout: layout, Sort: order}).
 		SelectMany(selected).KeepOffset(true).Style(s.Height(336))
 })
 ```
@@ -267,16 +268,14 @@ hoursScale := table.ValueBarScale(len(rows), func(i int) (float64, bool) {
 })
 renderHours := func(row int) {
 	r := rows[row]
-	table.ValueBarCell(table.ValueBarOptions{
-		Value:        r.Hours,
-		Scale:        hoursScale,
-		Text:         fmt.Sprintf("%.1f", r.Hours),
-		Unit:         "h",
-		Unknown:      !r.Known,
-		Tone:         table.ValueBarAccent,
-		RowIndex:     row,
-		EntranceKey:  entranceKey,
-		ReduceMotion: reduceMotion,
+	table.ValueBarCell(r.Hours, table.ValueBarOptions{
+		Scale:       func() float64 { return hoursScale },
+		Text:        prop.Str(fmt.Sprintf("%.1f", r.Hours)),
+		Unit:        prop.Str("h"),
+		Unknown:     prop.Flag(!r.Known),
+		Tone:        table.ValueBarAccent,
+		RowIndex:    row,
+		EntranceKey: entranceKey,
 	})
 }
 ```
@@ -329,12 +328,9 @@ host.Children(func() {
 The shared clock preserves the settled generation when virtual rows leave
 and return or keyed rows reorder. Inside a `Hidden(true)` container the table stays mounted and elapsed entrance time
 continues advancing, matching native MyGo `Hidden` semantics; unmounting and
-remounting the table starts a fresh entrance. Enabling
-system `Preferences.ReduceMotion` or `Context.Instant()` settles the shared
-clock, as does hiding or deactivating the window. For a host-level motion
-setting, pass it to `ValueBarOptions.ReduceMotion` and
-`ValueBarEntranceOptions.ReduceMotion` as well as to
-`table.Options.ReduceMotion`, which only controls row motion.
+remounting the table starts a fresh entrance. Enabling system `Preferences.ReduceMotion`, `Context.Instant()`, window
+`motion.Adopt`, or scoped `theme.WithReducedMotion` settles both row motion
+and the shared entrance clock, as does hiding or deactivating the window.
 
 The entrance uses native MyGo layout, canvas painting and `ui.OnFrame`.
 

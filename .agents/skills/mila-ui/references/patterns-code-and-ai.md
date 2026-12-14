@@ -42,8 +42,8 @@ retain `markdown.FocusRailState` and use `markdown.FocusRail` with
 
 ```go
 codeblock.CodeBlock(&w.codeState, src, codeblock.Options{
-    Title:    "main.go",
-    Language: "go",
+    Title:    prop.Str("main.go"),
+    Language: prop.Str("go"),
     Style:    codeblock.CodeStyleTokyoNight,
     Copy:     true,
     Controls: true,
@@ -88,7 +88,7 @@ composer.Composer(&w.composerState, composer.Options{
 - In `SpeechBubble-05`, `speechbubble.Options.InlineTags` highlights half-open UTF-8 byte ranges `[Start, End)` in `Text` when `Content == nil`.
 - **Quota pools & workbench shell (`ui/quotapool`, `ui/split`, `ui/commandpalette`, `ui/searchresults`)**:
   - `quotapool.Rail` / `Indicator` (`QuotaPool-01`..`04`): retain `quotapool.RailState` (`Close()` on retire); supports `VariantCornerBadge` and `VariantSubmergedLogo`.
-  - `split.WorkbenchLayout` / `ShellLayout` (`ShellLayout-01`): multi-pane **Layout, Overlays & Settings** layout; allocate bounded height or `Grow(1)`. See the Gallery `ThreadInfo-01` composition (`internal/gallery/threadinfo.go`) for composing session metadata, collaboration trees, git commits, and artifacts.
+  - `split.ShellLayout` (`ShellLayout-01`): multi-pane **Layout, Overlays & Settings** layout; allocate bounded height or `Grow(1)`. See the Gallery `ThreadInfo-01` composition (`internal/gallery/threadinfo.go`) for composing session metadata, collaboration trees, git commits, and artifacts.
   - `commandpalette.Palette` (`CommandPalette-01`) hands off workspace text queries to `searchresults.Panel` (`SearchResults-01`).
 
 ## 3. Common Anti-Patterns

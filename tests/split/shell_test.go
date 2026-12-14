@@ -19,12 +19,10 @@ func TestShellLayoutFloatingCardsAndIndependentWidths(t *testing.T) {
 	var a1, a2, b1, b2, c1, c2 ui.Element
 
 	h := testkit.New(t, func() {
-		size := ui.Current().Size()
 		split.ShellLayout(split.ShellLayoutOptions{
-			WidthFunc:       func() float32 { return size.Get().Width },
 			NavigationWidth: navigation,
 			ToolWidth:       tool,
-			CardsClosedFunc: closed.Get,
+			CardsClosed:     closed.Get,
 		}, split.ShellLayoutSlots{
 			NavigationRail: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a1) },
 			Navigation:     func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a2) },
@@ -83,7 +81,6 @@ func TestShellLayoutRetainsSlotsAndRecoveryControls(t *testing.T) {
 	var switchEl ui.Element
 
 	h := testkit.New(t, func() {
-		size := ui.Current().Size()
 		slot := func(i int) func() {
 			return func() {
 				mounts[i]++
@@ -91,12 +88,11 @@ func TestShellLayoutRetainsSlotsAndRecoveryControls(t *testing.T) {
 			}
 		}
 		split.ShellLayout(split.ShellLayoutOptions{
-			WidthFunc:            func() float32 { return size.Get().Width },
-			NavigationWidth:      navigation,
-			ToolWidth:            tool,
-			NavigationClosedFunc: navClosed.Get,
-			ToolClosedFunc:       toolClosed.Get,
-			PaneFunc:             pane.Get,
+			NavigationWidth:  navigation,
+			ToolWidth:        tool,
+			NavigationClosed: navClosed.Get,
+			ToolClosed:       toolClosed.Get,
+			Pane:             pane.Get,
 		}, split.ShellLayoutSlots{
 			NavigationRail: slot(0), Navigation: slot(1), Conversation: slot(2), Cards: slot(3), Tool: slot(4),
 			ToolSwitch: func() { slot(5)(); ui.Button("recover C1").Ref(&switchEl) },

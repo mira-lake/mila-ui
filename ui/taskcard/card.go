@@ -550,7 +550,7 @@ func mountPhaseMark(
 
 func renderAttentionChip(tokens ui.Reader[*theme.Tokens], readLabel func() string) ui.Element {
 	chip := tag.Tag(readLabel, tag.Options{
-		Tone:    tag.TagWarning,
+		Tone:    func() tag.Tone { return tag.TagWarning },
 		Variant: tag.Subtle,
 		Size:    tag.TagMicro,
 		Dot:     true,
@@ -567,7 +567,7 @@ func renderAttentionChip(tokens ui.Reader[*theme.Tokens], readLabel func() strin
 
 func renderFailedChip(tokens ui.Reader[*theme.Tokens], readLabel func() string) ui.Element {
 	chip := tag.Tag(readLabel, tag.Options{
-		Tone:    tag.TagDanger,
+		Tone:    func() tag.Tone { return tag.TagDanger },
 		Variant: tag.Subtle,
 		Size:    tag.TagMicro,
 	}).AccessHidden(true)

@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
 )
 
@@ -29,9 +30,8 @@ func TestSpinningIconPaintAvailability(t *testing.T) {
 					scroll.Disabled(func() bool { return paused.Get() == "ancestor" || paused.Get() == "late ancestor" })
 					scroll.Children(func() {
 						o := tag.Options{
-							Icon:         icons.ArrowRight(),
-							Spin:         true,
-							DisabledFunc: func() bool { return paused.Get() == "explicit" },
+							Icon: icons.ArrowRight,
+							Spin: prop.True,
 						}
 						var el ui.Element
 						if kind == "tag" {
@@ -97,7 +97,7 @@ func TestPaintWakeupsRespectWindowPace(t *testing.T) {
 		tt := testkit.New(t, func() {
 			motion.Adopt(ui.NewSignal(motion.Policy{MaxFPS: fps}))
 			ui.Box().Style(s.Size(s.Fill, s.Fill)).Children(func() {
-				tag.Tag("Spin", tag.Options{Icon: icons.ArrowRight(), Spin: true})
+				tag.Tag("Spin", tag.Options{Icon: icons.ArrowRight, Spin: prop.True})
 			})
 		}, testkit.WithSize(400, 250))
 

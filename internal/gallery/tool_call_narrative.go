@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -66,7 +67,7 @@ func renderStoryControls(pos *storyClock, prefs *toolCallIconSettings, gap float
 				{ID: "soft", Label: text("callStyleSoft")},
 			}, segmented.Options{
 				Size:     button.Small,
-				Label:    text("callStyleCardSection"),
+				Label:    prop.Str(text("callStyleCardSection")),
 				OnChange: func(string) { prefs.savePersisted() },
 			})
 			segmented.Segmented(prefs.groupStyle, []segmented.SegmentOption{
@@ -74,7 +75,7 @@ func renderStoryControls(pos *storyClock, prefs *toolCallIconSettings, gap float
 				{ID: "separated", Label: text("callStyleSeparated")},
 			}, segmented.Options{
 				Size:     button.Small,
-				Label:    text("callStyleGroupSection"),
+				Label:    prop.Str(text("callStyleGroupSection")),
 				OnChange: func(string) { prefs.savePersisted() },
 			})
 		})
@@ -267,7 +268,7 @@ func renderToolCallStory(story *toolCallStoryDemo, prefs *toolCallIconSettings, 
 					{ID: narrativeSpeed8x, Label: "8×"},
 				}, segmented.Options{
 					Size:  button.Small,
-					Label: text("callStorySpeed"),
+					Label: prop.Str(text("callStorySpeed")),
 					// Switching speed rescales only future progression.
 					OnChange: func(id string) { story.speed = id; story.lastTick = time.Time{}; tick() },
 				})

@@ -8,39 +8,17 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// CodeStyle selects a shared code palette, independently of its language.
-// Empty follows the active preset. Unknown values use CodeStyleMila.
-type CodeStyle string
-
-const (
-	// CodeStyleAuto selects the syntax palette paired with the active preset.
-	CodeStyleAuto       CodeStyle = ""
-	CodeStyleMila       CodeStyle = "mila"
-	CodeStyleClassic    CodeStyle = "classic"
-	CodeStyleCatppuccin CodeStyle = "catppuccin"
-	CodeStyleGitHub     CodeStyle = "github"
-	CodeStyleTokyoNight CodeStyle = "tokyo-night"
-	CodeStyleDracula    CodeStyle = "dracula"
-)
-
-// CodeStyles returns the built-in code styles in display order as a caller-owned slice.
-func CodeStyles() []CodeStyle {
-	builtIn := codeblockcore.BuiltInStyles()
-	out := make([]CodeStyle, len(builtIn))
-	for i, st := range builtIn {
-		out[i] = CodeStyle(st)
-	}
-	return out
-}
-
 // CodeColorMode chooses the appearance of one code surface, without changing
 // its window. Empty and unknown values follow the enclosing UI theme.
 type CodeColorMode string
 
 const (
-	CodeColorAuto  CodeColorMode = ""
+	// CodeColorAuto follows the enclosing UI appearance.
+	CodeColorAuto CodeColorMode = ""
+	// CodeColorLight pins the code surface to a light palette.
 	CodeColorLight CodeColorMode = "light"
-	CodeColorDark  CodeColorMode = "dark"
+	// CodeColorDark pins the code surface to a dark palette.
+	CodeColorDark CodeColorMode = "dark"
 )
 
 // CodeTheme returns the shared Mila code palette. The result belongs to the
@@ -56,20 +34,6 @@ func CodeThemeFor(t *ui.Theme, style CodeStyle) *editor.Theme {
 	}
 	style = resolveStyleForScheme(style, theme.TokensFor(t).SyntaxScheme)
 	return codeThemeFromFace(ApplyFace(t, style, t.Dark), style)
-}
-
-// ResolveStyle normalizes unknown and empty styles to CodeStyleMila.
-func ResolveStyle(style CodeStyle) CodeStyle {
-	return CodeStyle(codeblockcore.ResolveStyle(codeblockcore.Style(style)))
-}
-
-// ResolveStyleFor selects the preset's paired syntax palette for the automatic style.
-func ResolveStyleFor(style CodeStyle, preset theme.PresetID) CodeStyle {
-	return resolveStyleForScheme(style, theme.SyntaxSchemeFor(preset))
-}
-
-func resolveStyleForScheme(style CodeStyle, scheme theme.SyntaxScheme) CodeStyle {
-	return CodeStyle(codeblockcore.ResolveStyleForScheme(codeblockcore.Style(style), codeblockcore.SyntaxScheme(scheme)))
 }
 
 // ApplyFace returns a copy of parent with the selected code palette and mode.

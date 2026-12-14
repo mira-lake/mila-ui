@@ -93,20 +93,22 @@ func (f *projectAddForm) refreshSource() {
 func (f *projectAddForm) body() {
 	locale, ink := f.locale, f.ink
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceGroup)).Children(func() {
-		segmented.Segmented(f.mode, []segmented.SegmentOption{
-			{ID: string(projectAddModeExisting), Label: wbText(locale, "目录", "Directory"), Icon: icons.FolderOpen()},
-			{ID: string(projectAddModeClone), Label: wbText(locale, "克隆仓库", "Clone repository"), Icon: icons.Download()},
-		}, segmented.Options{
-			Label: wbText(locale, "添加方式", "Add mode"), Size: button.Small, Block: true, ReduceMotion: f.reduced,
-			OnChange: func(id string) {
-				if !f.current() {
-					return
-				}
-				f.syncDraftAddModeChange(projectAddMode(id))
-				f.resetPathPickerForNode(f.Draft.NodeID)
-				f.refreshSource()
-			},
-		})
+		wbWithReduced(f.reduced, func() {
+			segmented.Segmented(f.mode, []segmented.SegmentOption{
+				{ID: string(projectAddModeExisting), Label: wbText(locale, "目录", "Directory"), Icon: icons.FolderOpen()},
+				{ID: string(projectAddModeClone), Label: wbText(locale, "克隆仓库", "Clone repository"), Icon: icons.Download()},
+			}, segmented.Options{
+				Label: wbProp(locale, "添加方式", "Add mode"), Size: button.Small, Block: true,
+				OnChange: func(id string) {
+					if !f.current() {
+						return
+					}
+					f.syncDraftAddModeChange(projectAddMode(id))
+					f.resetPathPickerForNode(f.Draft.NodeID)
+					f.refreshSource()
+				},
+			})
+		}, s.Width(s.Fill), s.MinWidth(0))
 		ui.DynamicOn(func() projectAddMode { return projectAddMode(f.mode.Get()) }, func(mode projectAddMode) {
 			clone := mode == projectAddModeClone
 			if clone {
@@ -256,13 +258,14 @@ func (f *projectAddForm) initialization(in nodeDirInspection) {
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
 		if in.Kind == dirInspectPlainFolder {
 			initGit := ui.NewSignal(f.Draft.InitGit)
-			checkbox.Checkbox(initGit, checkbox.Options{
-				Label:        wbText(locale, "初始化为 Git 仓库（自动创建初始提交以启用 Worktree）", "Initialize as Git repo (creates initial commit for Worktrees)"),
-				ReduceMotion: f.reduced,
-			}).OnChange(func() {
-				if f.current() {
-					f.Draft.InitGit = initGit.Peek()
-				}
+			wbWithReduced(f.reduced, func() {
+				checkbox.Checkbox(initGit, checkbox.Options{
+					Label: wbProp(locale, "初始化为 Git 仓库（自动创建初始提交以启用 Worktree）", "Initialize as Git repo (creates initial commit for Worktrees)"),
+				}).OnChange(func() {
+					if f.current() {
+						f.Draft.InitGit = initGit.Peek()
+					}
+				})
 			})
 			f.addScope(true)
 			ui.Text(wbText(locale, "普通文件夹与本地无远端仓库默认单节点", "Plain folders and local-only repos default to single-node")).Style(ink.captionStyle, ink.muted)
@@ -301,41 +304,45 @@ func renderProjectAddInspectionStatus(
 		return
 	case dirInspectGitRepo:
 		if canonID, _, okRemote := parseCanonicalGitRemote(strings.TrimSpace(insp.RemoteURL)); okRemote {
-			tag.Tag(wbText(locale,
-				fmt.Sprintf("Git 仓库 · 已识别远端 (%s)", canonID),
-				fmt.Sprintf("Git repo · remote detected (%s)", canonID)), tag.Options{
-				Tone:         tag.TagSuccess,
-				Variant:      tag.Subtle,
-				Icon:         icons.GitBranch(),
-				ReduceMotion: reduced,
+			wbWithReduced(reduced, func() {
+				tag.Tag(wbText(locale,
+					fmt.Sprintf("Git 仓库 · 已识别远端 (%s)", canonID),
+					fmt.Sprintf("Git repo · remote detected (%s)", canonID)), tag.Options{
+					Tone:    func() tag.Tone { return tag.TagSuccess },
+					Variant: tag.Subtle,
+					Icon:    icons.GitBranch,
+				})
 			})
 			return
 		}
 		if insp.Unborn {
-			tag.Tag(wbText(locale,
-				"Git 仓库 · 尚无提交（首次提交后可建 Worktree）",
-				"Git repo · no commits yet (commit once to use Worktrees)"), tag.Options{
-				Tone:         tag.TagWarning,
-				Variant:      tag.Subtle,
-				Icon:         icons.TriangleAlert(),
-				ReduceMotion: reduced,
+			wbWithReduced(reduced, func() {
+				tag.Tag(wbText(locale,
+					"Git 仓库 · 尚无提交（首次提交后可建 Worktree）",
+					"Git repo · no commits yet (commit once to use Worktrees)"), tag.Options{
+					Tone:    func() tag.Tone { return tag.TagWarning },
+					Variant: tag.Subtle,
+					Icon:    icons.TriangleAlert,
+				})
 			})
 			return
 		}
-		tag.Tag(wbText(locale,
-			"Git 仓库 · 仅本地（支持本地 Worktree）",
-			"Git repo · local only (local Worktrees supported)"), tag.Options{
-			Tone:         tag.TagNeutral,
-			Variant:      tag.Subtle,
-			Icon:         icons.GitBranch(),
-			ReduceMotion: reduced,
+		wbWithReduced(reduced, func() {
+			tag.Tag(wbText(locale,
+				"Git 仓库 · 仅本地（支持本地 Worktree）",
+				"Git repo · local only (local Worktrees supported)"), tag.Options{
+				Tone:    func() tag.Tone { return tag.TagNeutral },
+				Variant: tag.Subtle,
+				Icon:    icons.GitBranch,
+			})
 		})
 	case dirInspectPlainFolder:
-		tag.Tag(wbText(locale, "普通文件夹", "Plain folder"), tag.Options{
-			Tone:         tag.TagNeutral,
-			Variant:      tag.Subtle,
-			Icon:         icons.Folder(),
-			ReduceMotion: reduced,
+		wbWithReduced(reduced, func() {
+			tag.Tag(wbText(locale, "普通文件夹", "Plain folder"), tag.Options{
+				Tone:    func() tag.Tone { return tag.TagNeutral },
+				Variant: tag.Subtle,
+				Icon:    icons.Folder,
+			})
 		})
 	case dirInspectGitSubdir:
 		surface.Banner(surface.BannerOptions{

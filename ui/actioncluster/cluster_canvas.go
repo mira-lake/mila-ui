@@ -27,6 +27,8 @@ func (tr *clusterTransition) mountCanvas(ctrl *clusterControl, look *clusterAppe
 	// The full-window canvas stays put when the action circles move.
 	ui.Effect(func() {
 		look.palette.Get()
+		_ = look.readIcon()
+		_ = look.readCloseIcon()
 		ctrl.items.Get()
 		layout.snap.Get()
 		tr.animating.Get()
@@ -76,7 +78,7 @@ func (tr *clusterTransition) mountCanvas(ctrl *clusterControl, look *clusterAppe
 		paintInFlight := wasAnimating || tr.animating.Peek() || !ctrl.open.Peek()
 		trigger := st.liquidGeometry(*lay)
 		paintLiquidCluster(p, pal, trigger, st.paintCircles, st.paintProgress, st.paintBridges,
-			items, st.motion.Trigger.Value, lay.iconSize, look.icon, look.closeIcon, paintInFlight)
+			items, st.motion.Trigger.Value, lay.iconSize, look.peekIcon(), look.peekCloseIcon(), paintInFlight)
 	})
 }
 

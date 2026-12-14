@@ -142,19 +142,21 @@ func projectDialogButtons(locale string, reduced bool, label func() string, canc
 
 func (f *projectForm) scopePicker(disableGlobal func() bool) {
 	locale := f.locale
-	segmented.Segmented(f.scope, func() []segmented.SegmentOption {
-		return []segmented.SegmentOption{
-			{ID: string(projectScopeGlobal), Label: wbText(locale, "全局节点", "Global"), Icon: icons.Globe(), Disabled: disableGlobal()},
-			{ID: string(projectScopeSingleNode), Label: wbText(locale, "单节点", "Single-node"), Icon: icons.Laptop()},
-		}
-	}, segmented.Options{
-		Label: wbText(locale, "节点范围", "Node scope"), Size: button.Small, ReduceMotion: f.reduced,
-		OnChange: func(id string) {
-			if f.current() {
-				f.syncDraftScopeChange(projectScope(id))
-				f.refresh()
+	wbWithReduced(f.reduced, func() {
+		segmented.Segmented(f.scope, func() []segmented.SegmentOption {
+			return []segmented.SegmentOption{
+				{ID: string(projectScopeGlobal), Label: wbText(locale, "全局节点", "Global"), Icon: icons.Globe(), Disabled: disableGlobal()},
+				{ID: string(projectScopeSingleNode), Label: wbText(locale, "单节点", "Single-node"), Icon: icons.Laptop()},
 			}
-		},
+		}, segmented.Options{
+			Label: wbProp(locale, "节点范围", "Node scope"), Size: button.Small,
+			OnChange: func(id string) {
+				if f.current() {
+					f.syncDraftScopeChange(projectScope(id))
+					f.refresh()
+				}
+			},
+		})
 	})
 }
 

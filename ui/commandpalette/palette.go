@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -290,5 +291,5 @@ func buildDialog(p *State, items []Item, o Options, back, panel ui.Element, live
 }
 
 func keycap(label string) {
-	shortcut.Kbd(label, shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true}).AccessHidden(true)
+	shortcut.Kbd(label, shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: prop.True}).AccessHidden(true)
 }

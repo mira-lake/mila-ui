@@ -35,16 +35,15 @@ const (
 	ReasoningSpeedUltrafast = 2
 )
 
-// EffectiveReasoningSpeed resolves the active reasoning speed tier from an
-// explicit speed value and the legacy fast boolean.
-func EffectiveReasoningSpeed(speed int, fast bool) int {
-	if speed != ReasoningSpeedStandard {
+// NormalizeReasoningSpeed resolves a reasoning speed tier to one of the
+// recognized constants, defaulting unknown values to ReasoningSpeedStandard.
+func NormalizeReasoningSpeed(speed int) int {
+	switch speed {
+	case ReasoningSpeedFast, ReasoningSpeedUltrafast:
 		return speed
+	default:
+		return ReasoningSpeedStandard
 	}
-	if fast {
-		return ReasoningSpeedFast
-	}
-	return ReasoningSpeedStandard
 }
 
 // FindReasoningIndex returns the index of the first stop with non-empty ID

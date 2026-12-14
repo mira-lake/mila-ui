@@ -116,7 +116,9 @@ func renderResizable(index int, d *resizableDemo, width func() float32) {
 	a, b, third := region("A"), region("B"), region("C")
 
 	if index == 5 {
-		split.SplitLayout(split.Options{WidthFunc: width, SideWidth: d.First, Reset: 180, ModeFunc: d.mode}, a, b).Style(style.Height(style.Fill))
+		ui.DynamicOn(width, func(w float32) {
+			split.SplitLayout(split.Options{Width: w, SideWidth: d.First, Reset: 180, Mode: d.mode}, a, b).Style(style.Height(style.Fill))
+		})
 		return
 	}
 	content := ui.Themed(splitSpecimenTheme()).Style(style.Width(style.Fill), style.Height(style.Fill))
@@ -171,11 +173,11 @@ func buildResizableCode(index int, d *resizableDemo) string {
 }).Reset(180).Style(style.Width(style.Fill), style.Height(style.Fill))`
 	default:
 		mode := []string{"split.SplitBoth", "split.SplitMain", "split.SplitSide"}[d.mode()]
-		return prefix + fmt.Sprintf(`// Initialize SideWidth with ui.NewSignal(float32(180)). Read the current local content width in availableWidth.
+		return prefix + fmt.Sprintf(`// Initialize SideWidth with ui.NewSignal(float32(180)). Leave Width zero to fill the parent container.
 
 split.SplitLayout(split.Options{
-    WidthFunc: availableWidth, SideWidth: model.SideWidth,
-    Reset: 180, Mode: %s,
+    SideWidth: model.SideWidth,
+    Reset: 180, Mode: func() split.SplitMode { return %s },
 }, paneA, paneB).Style(style.Height(style.Fill))`, mode)
 	}
 }
@@ -220,7 +222,7 @@ func (s *State) resizableSections(index int) documentDetail {
 							{ID: "only-a", Label: layoutCopy(c.Locale(), "OnlyA")},
 							{ID: "only-b", Label: layoutCopy(c.Locale(), "OnlyB")},
 						}, segmented.Options{
-							Label: layoutCopy(c.Locale(), "Title5"),
+							Label: func() string { return layoutCopy(c.Locale(), "Title5") },
 							Size:  button.Small,
 						})
 					}

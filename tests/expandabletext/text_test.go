@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/expandabletext"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,12 +21,11 @@ func TestDisclosureLabelsFollowLocale(t *testing.T) {
 	less := ui.NewSignal("")
 	h := testkit.New(t, func() {
 		expandabletext.Text(expanded, "one\ntwo\nthree", expandabletext.Options{
-			Lines:         1,
-			ReduceMotion:  true,
-			MoreLabelFunc: more.Get,
-			LessLabelFunc: less.Get,
+			Lines:     1,
+			MoreLabel: more.Get,
+			LessLabel: less.Get,
 		}).Style(s.Width(240))
-	}, testkit.WithSize(400, 300))
+	}, testkit.WithSize(400, 300), testkit.WithReduceMotion(true))
 	h.Frame()
 
 	for _, tc := range []struct{ locale, more, less string }{
@@ -60,13 +60,12 @@ func TestMeasuredOverflowAndHostState(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill)).Children(func() {
 			expandabletext.Text(open, value, expandabletext.Options{
-				Lines:        3,
-				ReduceMotion: true,
+				Lines: 3,
 			}).Style(s.Dynamic(func() s.Attr {
 				return s.Width(width.Get())
 			}))
 		})
-	}, testkit.WithSize(800, 1200))
+	}, testkit.WithSize(800, 1200), testkit.WithReduceMotion(true))
 	h.Advance(time.Second)
 
 	if _, ok := h.Find("展开更多"); !ok {
@@ -107,16 +106,17 @@ func TestWidthTypographyAndIndependentIdentity(t *testing.T) {
 				if id == "b" {
 					open = b
 				}
-				expandabletext.Text(open, body, expandabletext.Options{
-					Lines:        2,
-					FontSizeFunc: size.Get,
-					ReduceMotion: true,
-				}).Style(s.Dynamic(func() s.Attr {
-					return s.Width(width.Get())
-				}))
+				ui.DynamicOn(size.Get, func(sz float32) {
+					expandabletext.Text(open, body, expandabletext.Options{
+						Lines:    2,
+						FontSize: sz,
+					}).Style(s.Dynamic(func() s.Attr {
+						return s.Width(width.Get())
+					}))
+				})
 			})
 		})
-	}, testkit.WithSize(900, 1000))
+	}, testkit.WithSize(900, 1000), testkit.WithReduceMotion(true))
 	h.Frame()
 	if _, ok := h.Find("展开更多"); !ok {
 		t.Fatal("narrow text should overflow")
@@ -175,20 +175,26 @@ func TestDisclosureMotionPreferences(t *testing.T) {
 	value := strings.Repeat("A paragraph with enough text to wrap. ", 12)
 	for _, mode := range []struct {
 		name           string
-		option, system bool
+		scoped, system bool
 	}{
-		{name: "option", option: true},
+		{name: "scoped", scoped: true},
 		{name: "system", system: true},
 		{name: "animated"},
 	} {
 		t.Run(mode.name, func(t *testing.T) {
 			open := ui.NewSignal(false)
 			h := testkit.New(t, func() {
-				expandabletext.Text(open, value, expandabletext.Options{
-					ReduceMotion: mode.option,
-					Duration:     duration,
-					Ease:         ui.Linear,
-				}).Style(s.Width(300))
+				mount := func() {
+					expandabletext.Text(open, value, expandabletext.Options{
+						Duration: duration,
+						Ease:     ui.Linear,
+					}).Style(s.Width(300))
+				}
+				if mode.scoped {
+					theme.WithReducedMotion(ui.NewSignal(true), mount)
+				} else {
+					mount()
+				}
 			}, testkit.WithSize(500, 800), testkit.WithReduceMotion(mode.system))
 			h.Frame()
 
@@ -208,7 +214,7 @@ func TestDisclosureMotionPreferences(t *testing.T) {
 				if opening && end <= start || !opening && end >= start {
 					t.Fatalf("%q did not move to the expected endpoint: %v -> %v", label, start, end)
 				}
-				if mode.option || mode.system {
+				if mode.scoped || mode.system {
 					if first != end || mid != end || pending {
 						t.Fatalf("%q did not jump to %v: first=%v, midpoint=%v, pending=%v", label, end, first, mid, pending)
 					}
@@ -236,9 +242,9 @@ func TestNativeSelectionAndKeyboard(t *testing.T) {
 	open := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(12)).Children(func() {
-			expandabletext.Text(open, value, expandabletext.Options{ReduceMotion: true}).Style(s.Width(320))
+			expandabletext.Text(open, value, expandabletext.Options{}).Style(s.Width(320))
 		})
-	}, testkit.WithSize(600, 800))
+	}, testkit.WithSize(600, 800), testkit.WithReduceMotion(true))
 	h.Frame()
 	h.Key(0, ui.KeyTab)
 	h.Key(0, ui.KeySpace)
@@ -283,7 +289,7 @@ func TestFirstFoldedPaintBoundsText(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(260)).Children(func() {
 				expandabletext.Text(open, value, expandabletext.Options{
-					Lines: 2, FontSize: 20, LineHeight: 1.5, ReduceMotion: true,
+					Lines: 2, FontSize: 20, LineHeight: 1.5,
 				})
 				ui.Box().Style(s.Size(5, 5)).Draw(func(_ *ui.Painter, r ui.Rect) {
 					if firstPaintY < 0 {
@@ -291,7 +297,7 @@ func TestFirstFoldedPaintBoundsText(t *testing.T) {
 					}
 				})
 			})
-		}, testkit.WithSize(500, 1500))
+		}, testkit.WithSize(500, 1500), testkit.WithReduceMotion(true))
 		h.Frame()
 		if initial && firstPaintY <= 60 || !initial && firstPaintY != 60 {
 			t.Fatalf("open=%v: sibling first painted at Y=%v for a 60-DIP preview", initial, firstPaintY)
@@ -384,9 +390,9 @@ func TestPreviewTrimsOnlyTrailingEmptyLineBoxes(t *testing.T) {
 		open := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			expandabletext.Text(open, value, expandabletext.Options{
-				Lines: tc.lines, FontSize: 20, LineHeight: 1.5, ReduceMotion: true,
+				Lines: tc.lines, FontSize: 20, LineHeight: 1.5,
 			}).Style(s.Width(500))
-		}, testkit.WithSize(600, 700))
+		}, testkit.WithSize(600, 700), testkit.WithReduceMotion(true))
 		h.Frame()
 		toggle, ok := h.Find("展开更多")
 		if !ok || toggle.Y != tc.wantY {
@@ -425,8 +431,8 @@ func TestConfigurableTransitionDurationAndEasing(t *testing.T) {
 
 		fullOpen := ui.NewSignal(true)
 		fullH := testkit.New(t, func() {
-			expandabletext.Text(fullOpen, value, expandabletext.Options{ReduceMotion: true}).Style(s.Width(300))
-		}, testkit.WithSize(500, 1000))
+			expandabletext.Text(fullOpen, value, expandabletext.Options{}).Style(s.Width(300))
+		}, testkit.WithSize(500, 1000), testkit.WithReduceMotion(true))
 		fullH.Frame()
 		full := fullH.MustFind("收起")
 
@@ -454,9 +460,9 @@ func TestMeasuredLineBudgetForTallGlyphs(t *testing.T) {
 	value := "中文😀\nSecond line"
 	h := testkit.New(t, func() {
 		expandabletext.Text(open, value, expandabletext.Options{
-			Lines: 2, FontSize: 32, LineHeight: .2, ReduceMotion: true,
+			Lines: 2, FontSize: 32, LineHeight: .2,
 		}).Style(s.Width(700))
-	}, testkit.WithSize(800, 600))
+	}, testkit.WithSize(800, 600), testkit.WithReduceMotion(true))
 	h.Frame()
 	if _, ok := h.Find("展开更多"); ok {
 		t.Fatal("exactly two measured rows must not expose a redundant disclosure with small leading")
@@ -468,9 +474,9 @@ func TestUnicodeWhitespaceAndLeadingBlankPreview(t *testing.T) {
 	value := "\u2003\nFirst 😀\n\u00a0\nLast paragraph"
 	h := testkit.New(t, func() {
 		expandabletext.Text(open, value, expandabletext.Options{
-			Lines: 3, FontSize: 20, LineHeight: 1.5, ReduceMotion: true,
+			Lines: 3, FontSize: 20, LineHeight: 1.5,
 		}).Style(s.Width(500))
-	}, testkit.WithSize(600, 700))
+	}, testkit.WithSize(600, 700), testkit.WithReduceMotion(true))
 	h.Frame()
 	toggle, ok := h.Find("展开更多")
 	if !ok || toggle.Y != 64 {
@@ -487,10 +493,10 @@ func TestDisclosureMountingPreservesSiblingFocus(t *testing.T) {
 	var tail ui.Element
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill)).Children(func() {
-			expandabletext.Text(open, value, expandabletext.Options{ReduceMotion: true}).Style(s.Width(300))
+			expandabletext.Text(open, value, expandabletext.Options{}).Style(s.Width(300))
 			tail = ui.Button("Tail action")
 		})
-	}, testkit.WithSize(500, 1000))
+	}, testkit.WithSize(500, 1000), testkit.WithReduceMotion(true))
 	h.Frame()
 	h.MustClick("Tail action")
 	for _, next := range []string{strings.Repeat("Long 中文 content. ", 30), "Short text again"} {
@@ -545,10 +551,10 @@ func TestToggleReservesThemeFontWidth(t *testing.T) {
 		expected = c.ShapeText(label, s.Of(s.Font(host.Font), s.FontSize(theme.TokensFor(nil).Typography.Label)), 0).Width
 		ui.Column().Style(s.Padding(12)).Children(func() {
 			expandabletext.Text(open, "one\ntwo\nthree", expandabletext.Options{
-				Lines: 1, MoreLabel: label, LessLabel: "less", ReduceMotion: true,
+				Lines: 1, MoreLabel: prop.Str(label), LessLabel: prop.Str("less"),
 			})
 		})
-	}, testkit.WithSize(440, 240), testkit.WithoutTheme())
+	}, testkit.WithSize(440, 240), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	h.Frame()
 	btn := h.MustAccessByRole(ui.RoleButton, label)
 	if math.Abs(float64(btn.Bounds.W-(expected+8+5+12))) > 2 {
@@ -562,11 +568,10 @@ func TestBodyTextMatchesToggleReadingEdge(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
 			expandabletext.Text(open, value, expandabletext.Options{
-				Lines:        2,
-				ReduceMotion: true,
+				Lines: 2,
 			}).Style(s.Width(360))
 		})
-	}, testkit.WithSize(480, 320))
+	}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 	h.Frame()
 	body := h.MustFind(value)
 	toggle := h.MustAccessByRole(ui.RoleButton, "展开更多")
@@ -583,9 +588,9 @@ func TestSubpixelWidthJitterDoesNotInvalidate(t *testing.T) {
 		ui.Column().Style(s.Dynamic(func() s.Attr {
 			return s.Width(width.Get())
 		})).Children(func() {
-			expandabletext.Text(open, value, expandabletext.Options{Lines: 2, ReduceMotion: true})
+			expandabletext.Text(open, value, expandabletext.Options{Lines: 2})
 		})
-	}, testkit.WithSize(400, 300))
+	}, testkit.WithSize(400, 300), testkit.WithReduceMotion(true))
 	h.Frame()
 	if h.FrameRequested() || h.Animating() {
 		t.Fatal("initial layout did not settle")
@@ -625,12 +630,11 @@ func TestStaticNilAndTypedNilInputsStayClean(t *testing.T) {
 			expandabletext.Text(open, nilMemo, expandabletext.Options{})
 			expandabletext.Text(open, nilAsync, expandabletext.Options{})
 			expandabletext.Text(open, constClosure, expandabletext.Options{
-				LinesFunc:        func() int { return 2 },
-				ReduceMotionFunc: func() bool { return true },
+				Lines: 2,
 			})
 			expandabletext.Text(nil, customString("named string"), expandabletext.Options{})
 		})
-	}, testkit.WithSize(400, 400))
+	}, testkit.WithSize(400, 400), testkit.WithReduceMotion(true))
 	h.Frame()
 	if !h.HasText("fixed constant text") || !h.HasText("named string") {
 		t.Fatalf("missing static/constant-closure texts: %v", h.Texts())
@@ -669,12 +673,42 @@ func TestOffscreenAndLiveThemeSwitchAndNonClobberingRoot(t *testing.T) {
 	// Verify caller Draw hook on returned root is preserved when visible.
 	open2 := ui.NewSignal(false)
 	h2 := testkit.New(t, func() {
-		expandabletext.Text(open2, value, expandabletext.Options{Lines: 2, ReduceMotion: true}).
+		expandabletext.Text(open2, value, expandabletext.Options{Lines: 2}).
 			Style(s.Width(300)).
 			Draw(func(*ui.Painter, ui.Rect) { rootDrawn = true })
-	}, testkit.WithSize(400, 300))
+	}, testkit.WithSize(400, 300), testkit.WithReduceMotion(true))
 	h2.Frame()
 	if !rootDrawn {
 		t.Fatal("caller Draw hook on returned root was clobbered")
 	}
+}
+
+func TestExpandableTextDisabledContract(t *testing.T) {
+	value := strings.Repeat("Long expandable paragraph designed to wrap past two lines cleanly. ", 8)
+	var open *ui.Signal[bool]
+	var fires int
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			open = ui.NewSignal(false)
+			fires = 0
+			ui.Watch(open.Get, func(next, prev bool) {
+				if next != prev {
+					fires++
+				}
+			})
+			return expandabletext.Text(open, value, expandabletext.Options{
+				Lines:     2,
+				MoreLabel: prop.Str("Show more"),
+				LessLabel: prop.Str("Show less"),
+			}).Style(s.Width(280))
+		},
+		Trigger: func(h *testkit.Harness) {
+			label := "Show more"
+			if open.Peek() {
+				label = "Show less"
+			}
+			h.MustClickAccess(label)
+		},
+		Fires: func() int { return fires },
+	})
 }

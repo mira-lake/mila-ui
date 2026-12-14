@@ -81,10 +81,12 @@ func (h *binding) field() {
 			// Compact inline status indicator inside the field when creating or missing.
 			if !o.Disabled && value.Peek() != "" {
 				if sess.target.WillCreate {
+					plusIcon := icons.Plus()
+					infoMark := tok.Status.Info.Mark
 					tag.Tag(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerCreateConfirm", nil), tag.Options{
 						Size:  tag.TagMicro,
-						Icon:  icons.Plus(),
-						Color: tok.Status.Info.Mark,
+						Icon:  func() *ui.SVG { return plusIcon },
+						Color: func() s.Color { return infoMark },
 					}).Style(s.Height(20), s.Padding(0, 6), s.MarginEnd(4), s.Gap(3), s.Background(neutralFace(tok, tok.Status.Info.Surface)), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Status.Info.Border)).
 						Tooltip(i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerWillCreateHint", nil))
 				} else if sess.target.NotFound {

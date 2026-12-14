@@ -32,17 +32,19 @@ func TestGaugeGalleryRegistrationUsageAndRenders(t *testing.T) {
 					if !tt.HasText(code) {
 						t.Fatal("missing identity")
 					}
-					options := gaugeOptions(i, &s.Gauges.Forms[i], "zh-Hans")
+					sp := gaugeSpecFor(i, "zh-Hans")
+					d := &s.Gauges.Forms[i]
+					d.ensure(i)
 					role := ui.RoleMeter
-					if options.Unknown {
+					if d.Unknown.Peek() {
 						role = ui.RoleGroup
 					}
-					a, ok := tt.AccessByRole(role, options.Label)
+					a, ok := tt.AccessByRole(role, sp.Label)
 					if !ok || a.Bounds.W <= 0 || a.Bounds.X < 0 || a.Bounds.X+a.Bounds.W > float32(width)+1 {
 						t.Fatalf("gauge outside viewport: %+v", a)
 					}
-					source := s.Gauges.Forms[i].source(i, "zh-Hans")
-					if !strings.Contains(source, "gauge.Gauge(gauge.Options{") || !strings.Contains(source, fmt.Sprintf("Value: %g", options.Value)) {
+					source := d.source(i, "zh-Hans")
+					if !strings.Contains(source, fmt.Sprintf("gauge.Gauge(%g, gauge.Options{", d.Value.Peek())) {
 						t.Fatal("usage differs from reading")
 					}
 					if allocs := testing.AllocsPerRun(20, func() { s.Gauges.Forms[i].source(i, "zh-Hans") }); allocs != 0 {
@@ -88,7 +90,7 @@ func TestGaugeGalleryControlsAndHiddenState(t *testing.T) {
 	if s.Gauges.Forms[1].Value.Peek() != 85 {
 		t.Fatal("hidden reading lost")
 	}
-	if !strings.Contains(s.Gauges.Forms[1].source(1, "zh-Hans"), "Value: 85") {
+	if !strings.Contains(s.Gauges.Forms[1].source(1, "zh-Hans"), "gauge.Gauge(85, gauge.Options{") {
 		t.Fatal("usage cache did not update")
 	}
 }
@@ -235,7 +237,7 @@ func TestGaugeContinuousReadingsAndReplay(t *testing.T) {
 		d.Value.Set(want)
 		tt.Frame()
 		reading, ok := tt.AccessByRole(ui.RoleMeter, label)
-		if !ok || reading.Now != want || !strings.Contains(d.source(4, "en"), fmt.Sprintf("Value: %g", want)) {
+		if !ok || reading.Now != want || !strings.Contains(d.source(4, "en"), fmt.Sprintf("gauge.Gauge(%g, gauge.Options{", want)) {
 			t.Fatalf("want %g, got %+v", want, reading)
 		}
 	}
@@ -249,7 +251,7 @@ func TestGaugeContinuousReadingsAndReplay(t *testing.T) {
 	tt.Frame()
 	first := slices.Clone(tt.Image().Pix)
 	tt.Advance(80 * time.Millisecond)
-	if slices.Equal(first, tt.Image().Pix) || strings.Contains(d.source(4, "en"), "ReduceMotion: true") {
+	if slices.Equal(first, tt.Image().Pix) || strings.Contains(d.source(4, "en"), "WithReducedMotion") {
 		t.Fatal("replay made reduced motion permanent")
 	}
 	tt.Advance(3 * time.Second)

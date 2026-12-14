@@ -102,19 +102,13 @@ type RecorderState struct {
 	core      shortcutcore.Recorder
 	pendingUI *pendingConflictUI
 	mount     *recorderMount
+	handoff   *recorderController
 	rev       *ui.Signal[uint64]
 	modRev    *ui.Signal[uint64]
 }
 
-type recorderBinding struct {
-	value     *ui.Signal[Chord]
-	state     *RecorderState
-	id, scope string
-}
-
 type recorderMount struct {
-	recorderBinding
-	gen   uint64
+	state *RecorderState
 	owner *recorderController
 }
 
@@ -164,10 +158,17 @@ func (s *RecorderState) trackMods() {
 
 // Close cancels active capture when the native recorder owner is removed.
 func (m *recorderMount) Close() error {
-	if m.state != nil && m.state.mount == m {
-		m.state.Close()
+	s := m.state
+	if s != nil && s.mount == m {
+		s.Cancel()
+		s.mount = nil
+		if next := s.handoff; next != nil && next.alive {
+			s.handoff = nil
+			next.promoteOwner(s)
+		}
 	}
-	m.recorderBinding = recorderBinding{}
+	m.state = nil
+	m.owner = nil
 	return nil
 }
 
@@ -179,8 +180,10 @@ func (s *RecorderState) Close() {
 		return
 	}
 	s.Cancel()
+	s.handoff = nil
 	if s.mount != nil {
-		s.mount.recorderBinding = recorderBinding{}
+		s.mount.state = nil
+		s.mount.owner = nil
 		s.mount = nil
 	}
 }

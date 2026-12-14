@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -157,20 +158,20 @@ func (s *State) sessionStatusDetail() documentDetail {
 							d.Unread.Set(true)
 						}
 					}})
-					checkbox.Checkbox(d.Unread, checkbox.Options{Label: sessionStatusCopy(locale, "Unread")}).OnChange(func() {
+					checkbox.Checkbox(d.Unread, checkbox.Options{Label: prop.Str(sessionStatusCopy(locale, "Unread"))}).OnChange(func() {
 						if !d.Unread.Peek() && d.Tone.Peek() == string(status.SessionUnread) {
 							d.Tone.Set(string(status.SessionIdle))
 						}
 					})
-					checkbox.Checkbox(d.QueuePaused, checkbox.Options{Label: sessionStatusCopy(locale, "QueuePaused")})
+					checkbox.Checkbox(d.QueuePaused, checkbox.Options{Label: prop.Str(sessionStatusCopy(locale, "QueuePaused"))})
 
 					segmented.Segmented(d.Semantics, navDotSemanticsOptions(locale), segmented.Options{
-						Label: navWorkbenchCopy(locale, "DotSemanticsLabel"), Size: button.Small, Block: true,
+						Label: prop.Str(navWorkbenchCopy(locale, "DotSemanticsLabel")), Size: button.Small, Block: true,
 					})
 					segmented.Segmented(d.Saturation, navDotSaturationOptions(locale), segmented.Options{
-						Label: navWorkbenchCopy(locale, "DotSaturationLabel"), Size: button.Small, Block: true,
+						Label: prop.Str(navWorkbenchCopy(locale, "DotSaturationLabel")), Size: button.Small, Block: true,
 					})
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: sessionStatusCopy(locale, "Reduced")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(sessionStatusCopy(locale, "Reduced"))})
 					ui.Text(sessionStatusCopy(locale, "ReadRule")).Style(sessionCaptionSize(), style.TextColor(style.Palette.TextMuted))
 				},
 			},

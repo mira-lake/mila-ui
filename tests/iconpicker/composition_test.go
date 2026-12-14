@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/iconpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // sameFrame checks both a painted frame and a clock-only Tester step.
@@ -32,7 +33,7 @@ func TestEscapeAfterCompositionBetweenBuildsReturnsFocus(t *testing.T) {
 		_ = ui.Untrack(ctx.KeysDown)
 		builds++
 		iconpicker.Picker(value, &state, iconpicker.Options{
-			Label: "Project", OnChange: func(string) { changes++ },
+			Label: prop.Str("Project"), OnChange: func(string) { changes++ },
 		})
 	}, testkit.WithSize(380, 450)).Tester
 	click(t, tt, ui.RolePopUpButton, "Project")
@@ -84,7 +85,7 @@ func TestSearchPreeditKeysBetweenBuilds(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ctx = ui.Current()
 				_ = ui.Untrack(ctx.KeysDown)
-				iconpicker.Picker(value, &s, iconpicker.Options{Catalog: cat, OnChange: func(string) { changes++ }})
+				iconpicker.Picker(value, &s, iconpicker.Options{Catalog: func() *iconpicker.Catalog { return cat }, OnChange: func(string) { changes++ }})
 			}, testkit.WithSize(380, 450)).Tester
 			tt.Type("s")
 			client := tt.TextInputState().Client

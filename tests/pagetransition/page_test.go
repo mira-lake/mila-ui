@@ -21,7 +21,6 @@ func transitionScheduled(h *testkit.Harness) bool {
 type harness struct {
 	t         *testkit.Harness
 	page      *ui.Signal[string]
-	effect    *ui.Signal[pagetransition.Effect]
 	direction *ui.Signal[pagetransition.Direction]
 	reduced   *ui.Signal[bool]
 	width     *ui.Signal[float32]
@@ -36,7 +35,6 @@ func newHarness(t *testing.T, effect pagetransition.Effect, direction pagetransi
 	t.Helper()
 	h := &harness{
 		page:      ui.NewSignal("a"),
-		effect:    ui.NewSignal(effect),
 		direction: ui.NewSignal(direction),
 		reduced:   ui.NewSignal(false),
 		width:     ui.NewSignal(float32(480)),
@@ -53,27 +51,28 @@ func newHarness(t *testing.T, effect pagetransition.Effect, direction pagetransi
 		).Children(func() {
 			ui.Button("Navigation")
 			ui.Show(h.mounted, func() {
-				pagetransition.Region(h.page.Get, pagetransition.Options{
-					EffectFunc:       h.effect.Get,
-					DirectionFunc:    h.direction.Get,
-					ReduceMotionFunc: h.reduced.Get,
-				}, func(page string) {
-					ui.OnCleanup(func() {
-						h.closed = append(h.closed, page)
-					})
-					ui.Column().Style(
-						s.Width(s.Fill),
-						s.Height(s.Fill),
-						s.Background(func() s.Color { return tok.Get().Surface.Base }),
-						s.Padding(24),
-						s.Gap(12),
-					).Children(func() {
-						ui.Text("Page " + page).Style(s.FontSize(24))
-						h.actionFocus = ui.Button("Action " + strings.ToUpper(page)).
-							Style(s.Width(s.Fill)).
-							OnClick(func() { h.clicks = append(h.clicks, page) })
-					})
-				}).Style(s.Grow(1))
+				theme.WithReducedMotion(h.reduced, func() {
+					pagetransition.Region(h.page.Get, pagetransition.Options{
+						Effect:    effect,
+						Direction: h.direction.Get,
+					}, func(page string) {
+						ui.OnCleanup(func() {
+							h.closed = append(h.closed, page)
+						})
+						ui.Column().Style(
+							s.Width(s.Fill),
+							s.Height(s.Fill),
+							s.Background(func() s.Color { return tok.Get().Surface.Base }),
+							s.Padding(24),
+							s.Gap(12),
+						).Children(func() {
+							ui.Text("Page " + page).Style(s.FontSize(24))
+							h.actionFocus = ui.Button("Action " + strings.ToUpper(page)).
+								Style(s.Width(s.Fill)).
+								OnClick(func() { h.clicks = append(h.clicks, page) })
+						})
+					}).Style(s.Grow(1))
+				}).Style(s.Grow(1), s.Width(s.Fill), s.MinHeight(0), s.Direction(s.Vertical))
 			})
 		})
 	}, baseOpts...)
@@ -322,26 +321,30 @@ func TestOnlyTheCurrentPageTakesInput(t *testing.T) {
 	h.t.MustAccessByRole(ui.RoleButton, "Action B")
 }
 
-func TestNoneInterruptsAnAnimatedSwap(t *testing.T) {
-	h := newHarness(t, pagetransition.Slide, pagetransition.Forward)
-	h.goTo("b")
-	h.t.Advance(40 * time.Millisecond)
-	h.effect.Set(pagetransition.None)
-	h.goTo("c")
-	if !h.t.HasText("Page c") || transitionScheduled(h.t) {
-		t.Fatal("None did not replace the moving pages immediately")
+func TestInstantNavigationInterruptsAnAnimatedSwap(t *testing.T) {
+	page := ui.NewSignal("a")
+	var closed []string
+	var ctx *ui.Context
+	h := testkit.New(t, func() {
+		ctx = ui.Current()
+		pagetransition.Region(page.Get, pagetransition.Options{
+			Effect: pagetransition.Slide,
+		}, func(p string) {
+			ui.OnCleanup(func() { closed = append(closed, p) })
+			ui.Text("Page " + p)
+		}).Style(s.Grow(1))
+	}, testkit.WithSize(480, 360))
+	page.Set("b")
+	h.Frame()
+	h.Advance(40 * time.Millisecond)
+	ctx.DisableAnimations()
+	page.Set("c")
+	h.Frame()
+	if !h.HasText("Page c") || transitionScheduled(h) {
+		t.Fatal("instant navigation did not replace the moving pages immediately")
 	}
-	if !slices.Contains(h.closed, "a") || !slices.Contains(h.closed, "b") || len(h.closed) != 2 {
-		t.Fatalf("None did not release both old pages: %v", h.closed)
-	}
-	h.effect.Set(pagetransition.Slide)
-	h.t.Frame()
-	if transitionScheduled(h.t) || len(h.closed) != 2 {
-		t.Fatal("changing the effect remounted the current page")
-	}
-	h.goTo("d")
-	if !transitionScheduled(h.t) {
-		t.Fatal("subsequent changes did not resume animation")
+	if !slices.Contains(closed, "a") || !slices.Contains(closed, "b") || len(closed) != 2 {
+		t.Fatalf("instant navigation did not release both old pages: %v", closed)
 	}
 }
 
@@ -370,7 +373,7 @@ func TestSlideUsesLogicalDirectionAndSubtreeOverride(t *testing.T) {
 		ui.Column().Direction(ui.LeftToRight).Style(s.Width(300), s.Height(200)).Children(func() {
 			pagetransition.Region(page.Get, pagetransition.Options{
 				Effect:    pagetransition.Slide,
-				Direction: pagetransition.Forward,
+				Direction: func() pagetransition.Direction { return pagetransition.Forward },
 			}, func(p string) {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 					ui.Text("Sub " + p)
@@ -461,8 +464,10 @@ func TestNilSafeAndThemeNeutrality(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
 			h := testkit.New(t, func() {
-				pagetransition.Region[string](nil, pagetransition.Options{ReduceMotion: true}, nil)
-				pagetransition.Region(func() string { return "only" }, pagetransition.Options{ReduceMotion: true}, nil)
+				theme.WithReducedMotion(ui.NewSignal(true), func() {
+					pagetransition.Region[string](nil, pagetransition.Options{}, nil)
+					pagetransition.Region(func() string { return "only" }, pagetransition.Options{}, nil)
+				})
 			}, testkit.WithSize(200, 120), testkit.WithMode(mode))
 			if transitionScheduled(h) {
 				t.Fatal("static/nil region scheduled frames")
@@ -476,10 +481,9 @@ func TestHiddenOrOffscreenRegionSwapsImmediatelyWithoutTimers(t *testing.T) {
 	// 1. Swapping pages inside a hidden parent swaps immediately with zero timers.
 	hidden := ui.NewSignal(false)
 	page := ui.NewSignal("a")
-	effect := ui.NewSignal(pagetransition.Fade)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300), s.Height(200)).Hidden(hidden).Children(func() {
-			pagetransition.Region(page.Get, pagetransition.Options{EffectFunc: effect.Get}, func(p string) {
+			pagetransition.Region(page.Get, pagetransition.Options{Effect: pagetransition.Fade}, func(p string) {
 				ui.Text("Page " + p)
 			})
 		})
@@ -523,10 +527,8 @@ func TestHiddenOrOffscreenRegionSwapsImmediatelyWithoutTimers(t *testing.T) {
 
 	// 3. Repeated interrupted sequential swaps settle cleanly with zero leaked timers.
 	for i := range 20 {
-		effect.Set(pagetransition.Fade)
 		page.Set(string(rune('d' + i%5)))
 		h.Frame()
-		effect.Set(pagetransition.Slide)
 		page.Set(string(rune('m' + i%5)))
 		h.Frame()
 	}

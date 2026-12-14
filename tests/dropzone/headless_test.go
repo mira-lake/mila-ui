@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestHeadlessSyncEnqueueAndSequences(t *testing.T) {
@@ -28,9 +29,9 @@ func TestHeadlessSyncEnqueueAndSequences(t *testing.T) {
 	var uploaded []string
 	var ctx *ui.Context
 	opts := dropzone.Options{
-		Accept:   "image/*,text/*",
-		MaxFiles: 4,
-		MaxSize:  1 << 20,
+		Accept:   prop.Str("image/*,text/*"),
+		MaxFiles: func() int { return 4 },
+		MaxSize:  func() int64 { return 1 << 20 },
 		OnUpload: func(item dropzone.Item, attempt dropzone.UploadAttempt) func() {
 			uploaded = append(uploaded, item.Name)
 			attempt.Complete()
@@ -115,7 +116,7 @@ func TestTextSafeClipboardAttachmentHelpers(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ctx = ui.Current()
 		ui.Watch(ctx.Locale, func(_, _ string) {
-			st.Sync(ctx, dropzone.Options{MaxFiles: 6})
+			st.Sync(ctx, dropzone.Options{MaxFiles: func() int { return 6 }})
 		})
 		// Simulate a headless composer that checks clipboard attachments before text paste.
 		ui.Shortcut(ui.Cmd, ui.KeyV, func() {
@@ -377,8 +378,8 @@ func TestFolderOnlyDropSurfacesLocalizedRefusal(t *testing.T) {
 	st := dropzone.NewState()
 	defer st.Close()
 	tt := testkit.New(t, func() {
-		dropzone.View(st, dropzone.Options{Label: "Drop target", ReduceMotion: true})
-	}, testkit.WithSize(640, 420))
+		dropzone.View(st, dropzone.Options{Label: prop.Str("Drop target")})
+	}, testkit.WithSize(640, 420), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 

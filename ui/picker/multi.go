@@ -885,30 +885,28 @@ func mountUnavailableSelectedChips(
 						readLabel := func() string {
 							return selectLabel(snapMemo.Get(), id, ro.readMissing(), true).text
 						}
-						chip := tag.Tag(readLabel, tag.Options{
-							Borderless:   true,
-							DisabledFunc: func() bool { return ro.readDisabled() || ro.readLoading() || ro.readError() != "" || probe.Get() },
-							ReduceMotionFunc: func() bool {
-								return ro.reduced.Get()
-							},
-							CloseLabelFunc: func() string {
-								return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectRemove", map[string]any{"label": readLabel()})
-							},
-							OnClose: func() {
-								if canAct == nil || !canAct() {
-									return
-								}
-								if updated, removed := pickercore.RemoveID(multiple.Peek(), id); removed {
-									multiple.Set(updated)
-									if onRemoved != nil {
-										onRemoved()
+						theme.WithReducedMotion(ro.reduced, func() {
+							chip := tag.Tag(readLabel, tag.Options{
+								Borderless: true,
+								CloseLabel: func() string {
+									return i18n.TextFor(i18n.ResolveLocaleIn(c), "selectRemove", map[string]any{"label": readLabel()})
+								},
+								OnClose: func() {
+									if canAct == nil || !canAct() {
+										return
 									}
-									ro.notifyChange()
-								}
-							},
+									if updated, removed := pickercore.RemoveID(multiple.Peek(), id); removed {
+										multiple.Set(updated)
+										if onRemoved != nil {
+											onRemoved()
+										}
+										ro.notifyChange()
+									}
+								},
+							}).Disabled(func() bool { return ro.readDisabled() || ro.readLoading() || ro.readError() != "" || probe.Get() })
+							chip.Style(s.Height(treeMultiChipHeight)).Tooltip(readLabel)
+							styleSelectChip(chip, tokens)
 						})
-						chip.Style(s.Height(treeMultiChipHeight)).Tooltip(readLabel)
-						styleSelectChip(chip, tokens)
 					})
 				})
 			divider.Divider(divider.Options{Hairline: true, Decorative: true}).Style(s.Margin(2, 0, 4, 0))

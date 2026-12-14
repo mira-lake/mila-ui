@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -20,7 +21,7 @@ func TestTableReorderCapabilityAndIdle(t *testing.T) {
 			{ID: "name", Title: "Name"},
 		}, func(row string, _ int) {
 			ui.Text(row).Style(s.Height(32))
-		}, table.Options{Label: "Records"}).KeepOffset(true).Style(s.Height(260))
+		}, table.Options{Label: prop.Str("Records")}).KeepOffset(true).Style(s.Height(260))
 	}, testkit.WithSize(400, 320), testkit.WithMode(theme.AppearanceLight))
 
 	before := h.MustFind("Alpha")
@@ -58,14 +59,15 @@ func TestTableMotionInterruptions(t *testing.T) {
 
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill)).Hidden(hidden).Children(func() {
-					tbl = table.Table(rows, func(r string) string { return r }, []ui.TableColumn{
-						{ID: "name", Title: "Name"},
-					}, func(row string, _ int) {
-						ui.Text(row).Style(s.Height(30))
-					}, table.Options{
-						Label:            "Records",
-						ReduceMotionFunc: reduced.Get,
-					}).KeepOffset(true).Style(s.Height(280))
+					theme.WithReducedMotion(reduced, func() {
+						tbl = table.Table(rows, func(r string) string { return r }, []ui.TableColumn{
+							{ID: "name", Title: "Name"},
+						}, func(row string, _ int) {
+							ui.Text(row).Style(s.Height(30))
+						}, table.Options{
+							Label: prop.Str("Records"),
+						}).KeepOffset(true).Style(s.Height(280))
+					}).Style(s.Width(s.Fill))
 				})
 			}, testkit.WithSize(400, 360), testkit.WithMode(theme.AppearanceLight))
 

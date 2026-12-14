@@ -260,7 +260,7 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 					tick()
 				})
 				checkbox.Checkbox(marker, checkbox.Options{
-					Label: galleryText(c.Locale(), "callEffectMarkerOnly"),
+					Label: func() string { return galleryText(c.Locale(), "callEffectMarkerOnly") },
 				})
 			})
 			card.ToolGroup(transitionGroup, card.ToolGroupOptions{
@@ -366,7 +366,7 @@ func (d *executionEffectsDemo) render(prefs *toolCallIconSettings, active bool) 
 						busy.Set(next)
 					}
 				})
-				cb := checkbox.Checkbox(accent, checkbox.Options{Label: galleryText(c.Locale(), "callIconBusyAccentTitle")})
+				cb := checkbox.Checkbox(accent, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "callIconBusyAccentTitle") }})
 				if prefs != nil {
 					cb.OnChange(prefs.savePersisted)
 				}

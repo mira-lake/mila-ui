@@ -349,24 +349,26 @@ func TestPanelRevealUnmountOnCloseAndAutoSize(t *testing.T) {
 						return 0
 					}),
 				)
-				motion.PanelReveal(open, motion.PanelRevealOptions{
-					Mode:     motion.PanelRevealPush,
-					EdgeFunc: edge.Get,
-				}, func() {
-					panelEl = ui.Box().Style(
-						s.Width(func() s.Length {
-							if horiz.Get() {
-								return s.Px(bodyW.Get())
-							}
-							return s.Fill
-						}),
-						s.Height(func() s.Length {
-							if horiz.Get() {
+				ui.DynamicOn(edge.Get, func(curEdge motion.PanelRevealEdge) {
+					motion.PanelReveal(open, motion.PanelRevealOptions{
+						Mode: motion.PanelRevealPush,
+						Edge: curEdge,
+					}, func() {
+						panelEl = ui.Box().Style(
+							s.Width(func() s.Length {
+								if horiz.Get() {
+									return s.Px(bodyW.Get())
+								}
 								return s.Fill
-							}
-							return s.Px(bodyH.Get())
-						}),
-					)
+							}),
+							s.Height(func() s.Length {
+								if horiz.Get() {
+									return s.Fill
+								}
+								return s.Px(bodyH.Get())
+							}),
+						)
+					})
 				})
 			})
 		}, testkit.WithSize(500, 320), testkit.WithMode(theme.AppearanceLight))
@@ -503,21 +505,20 @@ func TestPanelRevealNaturalExtentCanShrinkToZero(t *testing.T) {
 }
 
 func TestPanelRevealExplicitSizeDoesNotOverwriteNaturalMeasurement(t *testing.T) {
-	type state struct {
-		open bool
-		size float32
-	}
-	st := ui.NewSignal(state{open: true, size: 0})
+	open := ui.NewSignal(true)
+	size := ui.NewSignal(float32(0))
 
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			motion.PanelReveal(
-				func() bool { return st.Get().open },
-				motion.PanelRevealOptions{SizeFunc: func() float32 { return st.Get().size }},
-				func() {
-					ui.Box().Style(s.Width(180), s.Height(s.Fill))
-				},
-			)
+			ui.DynamicOn(size.Get, func(sz float32) {
+				motion.PanelReveal(
+					open,
+					motion.PanelRevealOptions{Size: sz},
+					func() {
+						ui.Box().Style(s.Width(180), s.Height(s.Fill))
+					},
+				)
+			})
 			ui.Text("neighbor")
 		})
 	}, testkit.WithSize(500, 80), testkit.WithMode(theme.AppearanceDark))
@@ -525,15 +526,19 @@ func TestPanelRevealExplicitSizeDoesNotOverwriteNaturalMeasurement(t *testing.T)
 	if got := h.MustFind("neighbor").X; got != 180 {
 		t.Fatalf("initial natural X=%v, want 180", got)
 	}
-	st.Set(state{open: true, size: 240})
+	size.Set(240)
 	h.Frame()
 	if got := h.MustFind("neighbor").X; got != 240 {
 		t.Fatalf("explicit size X=%v, want 240", got)
 	}
 
-	// Clearing explicit Size and closing atomically must animate down from
-	// the last natural measurement (180), not the temporary explicit 240.
-	st.Set(state{open: false, size: 0})
+	// Switching back to natural measurement and closing animates cleanly from 180.
+	size.Set(0)
+	h.Frame()
+	if got := h.MustFind("neighbor").X; got != 180 {
+		t.Fatalf("restored natural X=%v, want 180", got)
+	}
+	open.Set(false)
 	h.Frame()
 	if !h.Animating() && !h.FrameRequested() {
 		t.Fatal("closing back to natural measurement did not animate")
@@ -638,18 +643,19 @@ func TestPanelRevealControllerEnvelopesReversalAndGuards(t *testing.T) {
 			t.Run(tc.name, func(t *testing.T) {
 				open := ui.NewSignal(false)
 				h := testkit.New(t, func() {
-					ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-						ui.Box().Style(s.Grow(1), s.Height(s.Fill))
-						motion.PanelReveal(open, motion.PanelRevealOptions{
-							Mode:         motion.PanelRevealPush,
-							Edge:         motion.PanelEdgeRight,
-							Size:         180,
-							ReduceMotion: tc.optReduce,
-							Blur:         float32(math.NaN()),
-						}, func() {
-							ui.Text("Guard Panel")
+					theme.WithReducedMotion(ui.NewSignal(tc.optReduce), func() {
+						ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+							ui.Box().Style(s.Grow(1), s.Height(s.Fill))
+							motion.PanelReveal(open, motion.PanelRevealOptions{
+								Mode: motion.PanelRevealPush,
+								Edge: motion.PanelEdgeRight,
+								Size: 180,
+								Blur: float32(math.NaN()),
+							}, func() {
+								ui.Text("Guard Panel")
+							})
 						})
-					})
+					}).Style(s.Size(s.Fill))
 				}, testkit.WithSize(500, 300), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(tc.sysReduce))
 
 				if tc.hide {
@@ -763,46 +769,53 @@ func TestPanelRevealControllerEnvelopesReversalAndGuards(t *testing.T) {
 	})
 
 	t.Run("oneshot-snap-and-disable-blur-on-reversal", func(t *testing.T) {
-		type state struct {
-			open        bool
-			disableBlur bool
-		}
-		st := ui.NewSignal(state{open: false, disableBlur: false})
-		var ctrl *motion.PanelRevealController
+		open := ui.NewSignal(false)
+		var ctrl, noBlurCtrl *motion.PanelRevealController
 
 		h := testkit.New(t, func() {
 			host := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
 			ctrl = motion.NewPanelReveal(
 				host,
-				func() bool { return st.Get().open },
+				open,
 				motion.PanelRevealStepOptions{
-					Edge:            motion.PanelEdgeRight,
-					DisableBlurFunc: func() bool { return st.Get().disableBlur },
+					Edge: motion.PanelEdgeRight,
+				},
+			)
+			noBlurCtrl = motion.NewPanelReveal(
+				host,
+				open,
+				motion.PanelRevealStepOptions{
+					Edge:        motion.PanelEdgeRight,
+					DisableBlur: true,
 				},
 			)
 		}, testkit.WithSize(400, 300), testkit.WithMode(theme.AppearanceDark))
 
 		// 1. One-shot Snap must not suppress a toggle on the next frame.
 		ctrl.Snap()
+		noBlurCtrl.Snap()
 		h.Frame()
-		st.Set(state{open: true, disableBlur: false})
+		open.Set(true)
 		h.Frame()
 		if !ctrl.Frame().Peek().Active || (!h.Animating() && !h.FrameRequested()) {
 			t.Fatalf("one-shot Snap poisoned next toggle: frame=%+v", ctrl.Frame().Peek())
 		}
 
-		// 2. Mid-open with active blur -> reverse AND set DisableBlur=true on the same clock.
+		// 2. Mid-open with active blur on ctrl and zero blur on noBlurCtrl -> reverse.
 		h.Advance(16 * time.Millisecond)
 		if ctrl.Frame().Peek().Blur <= 0 {
 			t.Fatalf("expected active blur before reversal: %+v", ctrl.Frame().Peek())
 		}
-		st.Set(state{open: false, disableBlur: true})
-		if b := ctrl.Frame().Peek().Blur; b != 0 {
+		if b := noBlurCtrl.Frame().Peek().Blur; b != 0 {
+			t.Fatalf("DisableBlur=true leaked blur=%v during open", b)
+		}
+		open.Set(false)
+		if b := noBlurCtrl.Frame().Peek().Blur; b != 0 {
 			t.Fatalf("DisableBlur=true on reversal leaked blur=%v", b)
 		}
 		for _, step := range []time.Duration{16 * time.Millisecond, 32 * time.Millisecond, 48 * time.Millisecond} {
 			h.Advance(step)
-			if b := ctrl.Frame().Peek().Blur; b != 0 {
+			if b := noBlurCtrl.Frame().Peek().Blur; b != 0 {
 				t.Fatalf("DisableBlur=true leaked blur=%v after %v", b, step)
 			}
 		}
@@ -830,27 +843,27 @@ func TestPanelRevealControllerEnvelopesReversalAndGuards(t *testing.T) {
 							})
 						})
 					}
-					if tc.mode == motion.PanelRevealOverlay {
-						ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(func() s.Color { return tok.Get().Surface.Canvas })).Children(func() {
-							ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
-							motion.PanelReveal(open, motion.PanelRevealOptions{
-								Mode:             tc.mode,
-								Edge:             motion.PanelEdgeRight,
-								Size:             200,
-								ReduceMotionFunc: reduce.Get,
-							}, panelBody)
-						})
-					} else {
-						ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(0), s.Background(func() s.Color { return tok.Get().Surface.Canvas })).Children(func() {
-							ui.Box().Style(s.Grow(1), s.Height(s.Fill))
-							motion.PanelReveal(open, motion.PanelRevealOptions{
-								Mode:             tc.mode,
-								Edge:             motion.PanelEdgeRight,
-								Size:             200,
-								ReduceMotionFunc: reduce.Get,
-							}, panelBody)
-						})
-					}
+					theme.WithReducedMotion(reduce, func() {
+						if tc.mode == motion.PanelRevealOverlay {
+							ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(func() s.Color { return tok.Get().Surface.Canvas })).Children(func() {
+								ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
+								motion.PanelReveal(open, motion.PanelRevealOptions{
+									Mode: tc.mode,
+									Edge: motion.PanelEdgeRight,
+									Size: 200,
+								}, panelBody)
+							})
+						} else {
+							ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(0), s.Background(func() s.Color { return tok.Get().Surface.Canvas })).Children(func() {
+								ui.Box().Style(s.Grow(1), s.Height(s.Fill))
+								motion.PanelReveal(open, motion.PanelRevealOptions{
+									Mode: tc.mode,
+									Edge: motion.PanelEdgeRight,
+									Size: 200,
+								}, panelBody)
+							})
+						}
+					}).Style(s.Size(s.Fill))
 				}, testkit.WithSize(600, 360), testkit.WithMode(theme.AppearanceDark))
 
 				// Initial closed: zero blur layers drawn.

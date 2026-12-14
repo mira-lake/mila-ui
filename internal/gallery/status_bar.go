@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -374,12 +375,12 @@ func (d *statusBarDemo) settings() {
 			})
 		})
 		ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
-			checkbox.Checkbox(d.BlockStyle, checkbox.Options{Label: statusBarCopy(locale, "OptBlockStyle")})
-			checkbox.Checkbox(d.ShowLegend, checkbox.Options{Label: statusBarCopy(locale, "OptLegend")})
-			checkbox.Checkbox(d.ShowCounts, checkbox.Options{Label: statusBarCopy(locale, "OptCounts")})
-			checkbox.Checkbox(d.Compact, checkbox.Options{Label: statusBarCopy(locale, "OptCompact")})
-			checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: statusBarCopy(locale, "OptReduceMotion")})
-			checkbox.Checkbox(d.Disabled, checkbox.Options{Label: statusBarCopy(locale, "OptDisabled")})
+			checkbox.Checkbox(d.BlockStyle, checkbox.Options{Label: prop.Str(statusBarCopy(locale, "OptBlockStyle"))})
+			checkbox.Checkbox(d.ShowLegend, checkbox.Options{Label: prop.Str(statusBarCopy(locale, "OptLegend"))})
+			checkbox.Checkbox(d.ShowCounts, checkbox.Options{Label: prop.Str(statusBarCopy(locale, "OptCounts"))})
+			checkbox.Checkbox(d.Compact, checkbox.Options{Label: prop.Str(statusBarCopy(locale, "OptCompact"))})
+			checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: prop.Str(statusBarCopy(locale, "OptReduceMotion"))})
+			checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(statusBarCopy(locale, "OptDisabled"))})
 		})
 	})
 }

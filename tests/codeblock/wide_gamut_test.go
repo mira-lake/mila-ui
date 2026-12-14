@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -88,7 +89,7 @@ func TestCodeBlockWideGamutPassThrough(t *testing.T) {
 	var st codeblock.State
 	testkit.New(t, func() {
 		codeblock.CodeBlock(&st, "func demo() { _ = \"ok\" }\n", codeblock.Options{
-			Language: "go",
+			Language: prop.Str("go"),
 			Height:   120,
 			Theme:    custom,
 		})
@@ -263,15 +264,17 @@ func TestCodeBlockWideOnlyHighlightAndGutterCacheInvalidation(t *testing.T) {
 	for k := range custom.Tokens {
 		custom.Tokens[k].Color = s.RGB(255, 255, 255)
 	}
-	customSig := ui.NewSignalFunc(custom, nil)
+	customRev := ui.NewSignal(0)
 	var st codeblock.State
 	st.SetLineNumbers(true)
 	tt := testkit.New(t, func() {
-		codeblock.CodeBlock(&st, "line 1\nline 2\nline 3\n", codeblock.Options{
-			HideHeader: true,
-			Height:     140,
-			ThemeFunc:  customSig.Get,
-			Highlights: []codeblock.CodeLineRange{{First: 1, Last: 2}},
+		ui.DynamicOn(customRev.Get, func(_ int) {
+			codeblock.CodeBlock(&st, "line 1\nline 2\nline 3\n", codeblock.Options{
+				HideHeader: true,
+				Height:     140,
+				Theme:      custom,
+				Highlights: []codeblock.CodeLineRange{{First: 1, Last: 2}},
+			})
 		})
 	}, testkit.WithSize(400, 160), testkit.WithMode(theme.AppearanceBlack))
 
@@ -285,7 +288,7 @@ func TestCodeBlockWideOnlyHighlightAndGutterCacheInvalidation(t *testing.T) {
 
 	custom.LineNumber = wideInk
 	custom.Selection = wideHighlight
-	customSig.Notify()
+	customRev.Set(1)
 	st.ScrollTo(2)
 	tt.Frame()
 
@@ -301,7 +304,7 @@ func TestCodeBlockWideOnlyHighlightAndGutterCacheInvalidation(t *testing.T) {
 
 	custom.LineNumber = wideInk.SRGB()
 	custom.Selection = wideHighlight.SRGB()
-	customSig.Notify()
+	customRev.Set(2)
 	tt.Frame()
 
 	if st.Editor().LineBackgrounds[0].Color != wideHighlight.SRGB() {
@@ -309,13 +312,13 @@ func TestCodeBlockWideOnlyHighlightAndGutterCacheInvalidation(t *testing.T) {
 	}
 
 	custom.Background = wideBg.SRGB()
-	customSig.Notify()
+	customRev.Set(3)
 	tt.Frame()
 	if st.ResolvedTheme().Background != wideBg.SRGB() {
 		t.Fatalf("initial sRGB custom Background = %+v, want %+v", st.ResolvedTheme().Background, wideBg.SRGB())
 	}
 	custom.Background = wideBg
-	customSig.Notify()
+	customRev.Set(4)
 	tt.Frame()
 	if st.ResolvedTheme().Background != wideBg {
 		t.Fatalf("wide-only Background update did not invalidate appearance cache: got %+v, want %+v", st.ResolvedTheme().Background, wideBg)

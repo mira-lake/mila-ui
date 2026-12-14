@@ -428,7 +428,13 @@ func renderCompletionList(
 			tok := *tokens.Peek()
 			if o.Completion.Loading && len(session.matches) == 0 {
 				ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(8), s.Padding(10, 8)).Children(func() {
-					spinner.Spinner(spinner.Options{Size: spinner.Small, ReduceMotion: o.ReduceMotion}).AccessHidden(true)
+					if o.ReduceMotion {
+						theme.WithReducedMotion(readers.FlagOf(prop.True), func() {
+							spinner.Spinner(spinner.Options{Size: spinner.Small}).AccessHidden(true)
+						}).Style(s.NoShrink(true))
+					} else {
+						spinner.Spinner(spinner.Options{Size: spinner.Small}).AccessHidden(true)
+					}
 					ui.Text(i18n.Text("composerCompletionLoading", nil)).
 						Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
 				})

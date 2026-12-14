@@ -241,12 +241,12 @@ func (s *State) colorPickerSections() documentDetail {
 							{ID: "dark", Label: colorPickerCopy(loc, "BackdropDark")},
 							{ID: "unknown", Label: colorPickerCopy(loc, "BackdropUnknown")},
 						}
-					}, segmented.Options{LabelFunc: label, Size: button.Small})
+					}, segmented.Options{Label: label, Size: button.Small})
 				})
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-					checkbox.Checkbox(d.ReadOnly, checkbox.Options{LabelFunc: pickerText("colorPickerDemoReadOnly")})
-					checkbox.Checkbox(d.Reduced, checkbox.Options{LabelFunc: pickerText("colorPickerDemoReduced")})
-					checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: pickerText("colorPickerDemoDisabled")})
+					checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: pickerText("colorPickerDemoReadOnly")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: pickerText("colorPickerDemoReduced")})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: pickerText("colorPickerDemoDisabled")})
 				})
 			},
 			Feedback: func() {

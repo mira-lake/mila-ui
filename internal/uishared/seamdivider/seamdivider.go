@@ -8,6 +8,8 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -82,16 +84,6 @@ func (d seamDrag) delta(rail ui.Element, at ui.Point) (float32, bool) {
 	}
 	x, _, ok := rail.WindowToLocal(at.X, at.Y)
 	return x - x0, ok
-}
-
-type seamWatchSnapshot struct {
-	visible    bool
-	hideVisual bool
-	width      *ui.Signal[float32]
-	hoverColor s.Color
-	tok        *theme.Tokens
-	hidden     bool
-	inView     bool
 }
 
 func sanitizePositive(v float32) float32 {
@@ -524,30 +516,65 @@ func Render(opts Options) ui.Reader[bool] {
 		rtl = next == ui.RightToLeft
 	})
 
-	var watchInit bool
-	ui.Watch(func() seamWatchSnapshot {
+	var (
+		seeded      bool
+		lastVis     bool
+		lastHideVis bool
+		lastWidth   *ui.Signal[float32]
+		lastHover   s.Color
+		lastTok     uint64
+		lastHidden  bool
+		lastInView  bool
+		needRepaint bool
+		watchVer    uint64
+	)
+	readers.WatchUint64(func() uint64 {
 		sp := specMemo.Get()
-		return seamWatchSnapshot{
-			visible:    sp.Visible,
-			hideVisual: sp.HideVisual,
-			width:      sp.Width,
-			hoverColor: sp.HoverColor,
-			tok:        tokens.Get(),
-			hidden:     hidden.Get(),
-			inView:     inView.Get(),
+		tokStamp := paintutil.TokenStamp(tokens.Get())
+		hid := hidden.Get()
+		iv := inView.Get()
+		if !seeded {
+			seeded = true
+			lastVis = sp.Visible
+			lastHideVis = sp.HideVisual
+			lastWidth = sp.Width
+			lastHover = sp.HoverColor
+			lastTok = tokStamp
+			lastHidden = hid
+			lastInView = iv
+			return 0
 		}
-	}, func(next, _ seamWatchSnapshot) {
-		if next.inView {
+		visChanged := sp.Visible != lastVis ||
+			sp.HideVisual != lastHideVis ||
+			sp.HoverColor != lastHover ||
+			tokStamp != lastTok ||
+			hid != lastHidden
+		if visChanged || sp.Width != lastWidth || iv != lastInView {
+			lastVis = sp.Visible
+			lastHideVis = sp.HideVisual
+			lastWidth = sp.Width
+			lastHover = sp.HoverColor
+			lastTok = tokStamp
+			lastHidden = hid
+			lastInView = iv
+			if visChanged {
+				needRepaint = true
+			}
+			watchVer++
+		}
+		return watchVer
+	}, func(next, _ uint64) {
+		if lastInView {
 			seenInView = true
 		}
-		lostView := seenInView && !next.inView
-		if drag.width != nil && (!next.visible || next.width != drag.width || next.hidden || lostView) {
+		lostView := seenInView && !lastInView
+		if drag.width != nil && (!lastVis || lastWidth != drag.width || lastHidden || lostView) {
 			rollback()
 		}
-		if watchInit && handle.Valid() {
+		if next > 0 && needRepaint && handle.Valid() {
+			needRepaint = false
 			handle.Repaint()
 		}
-		watchInit = true
 	})
 
 	ui.OnCleanup(func() {

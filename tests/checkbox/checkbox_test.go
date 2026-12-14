@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -36,11 +37,10 @@ func TestCheckboxNativeInputDescriptionAndDisabled(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300)).Children(func() {
 			checkbox.Checkbox(checked, checkbox.Options{
-				Label:           "Notifications",
-				DescriptionFunc: description.Get,
-				DisabledFunc:    disabled.Get,
-				Invalid:         true,
-			}).OnChange(func() { changes++ })
+				Label:       prop.Str("Notifications"),
+				Description: description.Get,
+				Invalid:     prop.True,
+			}).Disabled(disabled).OnChange(func() { changes++ })
 			ui.Button("Next")
 		})
 	}, testkit.WithSize(320, 300), testkit.WithMode(theme.AppearanceDark))
@@ -84,7 +84,7 @@ func TestCheckboxAncestorDisableBetweenPressAndReleaseBlocksEdit(t *testing.T) {
 	changes := 0
 	h := testkit.New(t, func() {
 		ui.Column().Disabled(parentDisabled.Get).Style(s.Width(300), s.Padding(16)).Children(func() {
-			checkbox.Checkbox(checked, checkbox.Options{Label: "Accept"}).OnChange(func() { changes++ })
+			checkbox.Checkbox(checked, checkbox.Options{Label: prop.Str("Accept")}).OnChange(func() { changes++ })
 		})
 	}, testkit.WithSize(320, 120))
 
@@ -105,13 +105,12 @@ func TestCheckboxMixedAndIconSemantics(t *testing.T) {
 	disabled := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Column().Children(func() {
-			checkbox.CheckboxState(state, checkbox.Options{Label: "All", DisabledFunc: disabled.Get})
+			checkbox.CheckboxState(state, checkbox.Options{Label: prop.Str("All")}).Disabled(disabled)
 			checkbox.IconCheckbox(on, checkbox.IconCheckboxOptions{
-				Label:        "Favorite",
-				Icon:         icons.Heart(),
-				CheckedIcon:  icons.HeartFilled(),
-				DisabledFunc: disabled.Get,
-			})
+				Label:       prop.Str("Favorite"),
+				Icon:        icons.Heart,
+				CheckedIcon: icons.HeartFilled,
+			}).Disabled(disabled)
 		})
 	}, testkit.WithSize(300, 180))
 
@@ -161,7 +160,7 @@ func TestIconCheckboxTooltipDoesNotRepeatAccessibleName(t *testing.T) {
 	checked := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			checkbox.IconCheckbox(checked, checkbox.IconCheckboxOptions{Label: label})
+			checkbox.IconCheckbox(checked, checkbox.IconCheckboxOptions{Label: prop.Str(label)})
 		})
 	}, testkit.WithSize(200, 120))
 
@@ -208,7 +207,7 @@ func TestCheckboxStateColorsUseOpaqueFill(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Current().SetTheme(&customNative)
 				fill, ink = checkbox.StateColors(tc.color)
-				checkbox.CheckboxState(state, checkbox.Options{Label: "Select all", Color: tc.color, HideLabel: true})
+				checkbox.CheckboxState(state, checkbox.Options{Label: prop.Str("Select all"), Color: func() s.Color { return tc.color }, HideLabel: true})
 			}, testkit.WithSize(100, 100), testkit.WithoutTheme())
 			if fill != tc.fill || ink != tc.markInk {
 				t.Errorf("StateColors = (%v, %v), want (%v, %v)", fill, ink, tc.fill, tc.markInk)
@@ -245,11 +244,10 @@ func TestCheckboxMarkAndFocusAcrossAppearances(t *testing.T) {
 						s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 					).Children(func() {
 						checkbox.Checkbox(checked, checkbox.Options{
-							Label:        "Select",
-							HideLabel:    true,
-							InvalidFunc:  invalid.Get,
-							DisabledFunc: disabled.Get,
-						})
+							Label:     prop.Str("Select"),
+							HideLabel: true,
+							Invalid:   invalid.Get,
+						}).Disabled(disabled)
 					})
 				}, testkit.WithSize(100, 100), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: mode, HighContrast: highContrast}))
 
@@ -281,7 +279,7 @@ func TestCheckboxMarkAndFocusAcrossAppearances(t *testing.T) {
 					t.Fatal("invalid state did not paint independent focus and boundary colors")
 				}
 				disabled.Set(true)
-				h.Frame()
+				h.SettleFrames(2)
 				if !hasColor(9, 13, tok.Disabled.Surface) || !checkboxAccess(t, h, "Select").Disabled {
 					t.Fatal("disabled checked mark did not use the disabled surface")
 				}
@@ -301,17 +299,10 @@ func TestCheckboxStateAdoptsValueAfterInterruptedPress(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Children(func() {
 					ui.Show(mounted, func() {
-						derived := ui.NewMemo(func() ui.CheckState { return adopted.Get() })
-						checkbox.CheckboxState(derived, checkbox.Options{
-							Label:        label,
-							HideLabel:    true,
-							DisabledFunc: disabled.Get,
-						}).OnClick(func() {
-							if derived.Peek() == ui.CheckOn {
-								adopted.Set(ui.CheckOff)
-							} else {
-								adopted.Set(ui.CheckOn)
-							}
+						checkbox.CheckboxState(adopted, checkbox.Options{
+							Label:     prop.Str(label),
+							HideLabel: true,
+						}).Disabled(disabled).OnChange(func() {
 							changes++
 						})
 					})
@@ -369,17 +360,15 @@ func TestCheckboxGroupDerivesMixedSkipsDisabledAndNotifiesOnce(t *testing.T) {
 	changes := 0
 	disabled := ui.NewSignal(false)
 	items := ui.NewSignalFunc([]checkbox.Item{
-		{ID: "a", Label: "First", Checked: first},
-		{ID: "b", Label: "Second", Checked: second},
-		{ID: "locked", Label: "Locked", Checked: locked, Disabled: true},
+		{ID: "a", Label: prop.Str("First"), Checked: first},
+		{ID: "b", Label: prop.Str("Second"), Checked: second},
+		{ID: "locked", Label: prop.Str("Locked"), Checked: locked, Disabled: prop.True},
 	}, func(_, _ []checkbox.Item) bool { return false })
 	h := testkit.New(t, func() {
-		checkbox.CheckboxGroup(checkbox.CheckboxGroupOptions{
-			Label:        "All",
-			ItemsFunc:    items.Get,
-			DisabledFunc: disabled.Get,
-			OnChange:     func() { changes++ },
-		})
+		checkbox.CheckboxGroup(items, checkbox.CheckboxGroupOptions{
+			Label:    prop.Str("All"),
+			OnChange: func() { changes++ },
+		}).Disabled(disabled)
 	}, testkit.WithSize(400, 400))
 
 	if !checkboxAccess(t, h, "All").Mixed {
@@ -426,17 +415,17 @@ func TestCheckboxNestedSelectionAndEmptyAvailability(t *testing.T) {
 	b := ui.NewSignal(false)
 	locked := ui.NewSignal(true)
 	items := ui.NewSignalFunc([]checkbox.Item{
-		{ID: "branch", Label: "Branch", Children: []checkbox.Item{
-			{ID: "a", Label: "A", Checked: a},
-			{ID: "b", Label: "B", Checked: b},
+		{ID: "branch", Label: prop.Str("Branch"), Children: []checkbox.Item{
+			{ID: "a", Label: prop.Str("A"), Checked: a},
+			{ID: "b", Label: prop.Str("B"), Checked: b},
 		}},
-		{ID: "frozen", Label: "Frozen branch", Disabled: true, Children: []checkbox.Item{
-			{ID: "lock", Label: "Frozen value", Checked: locked},
+		{ID: "frozen", Label: prop.Str("Frozen branch"), Disabled: prop.True, Children: []checkbox.Item{
+			{ID: "lock", Label: prop.Str("Frozen value"), Checked: locked},
 		}},
-		{ID: "nil", Label: "Unavailable"},
+		{ID: "nil", Label: prop.Str("Unavailable")},
 	}, func(_, _ []checkbox.Item) bool { return false })
 	h := testkit.New(t, func() {
-		checkbox.CheckboxGroup(checkbox.CheckboxGroupOptions{Label: "Root", ItemsFunc: items.Get})
+		checkbox.CheckboxGroup(items, checkbox.CheckboxGroupOptions{Label: prop.Str("Root")})
 	}, testkit.WithSize(300, 500))
 
 	if !checkboxAccess(t, h, "Root").Mixed || !checkboxAccess(t, h, "Branch").Mixed || !checkboxAccess(t, h, "Frozen value").Disabled {
@@ -468,9 +457,9 @@ func TestCheckboxWrapAndCustomColorsRetainState(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Dynamic(func() s.Attr { return s.Width(width.Get()) })).Children(func() {
 					checkbox.Checkbox(on, checkbox.Options{
-						Label:       label,
-						Description: strings.Repeat("描述内容 ", 12),
-						ColorFunc:   colorSig.Get,
+						Label:       prop.Str(label),
+						Description: prop.Str(strings.Repeat("描述内容 ", 12)),
+						Color:       colorSig.Get,
 					})
 				})
 			}, testkit.WithSize(700, 800), testkit.WithMode(mode))
@@ -503,10 +492,10 @@ func TestCheckboxNilPointersAndReduceMotionPropagation(t *testing.T) {
 		var typedNilState *ui.Signal[ui.CheckState]
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
-				checkbox.Checkbox(nil, checkbox.Options{Label: "NilBool"}).OnChange(func() { changes++ })
-				checkbox.Checkbox(typedNilBool, checkbox.Options{Label: "NilBoolForced"}).Disabled(false).OnChange(func() { changes++ })
-				checkbox.CheckboxState(typedNilState, checkbox.Options{Label: "NilState"}).Disabled(false).OnChange(func() { changes++ })
-				checkbox.IconCheckbox(typedNilBool, checkbox.IconCheckboxOptions{Label: "NilIcon", Icon: icons.Heart(), CheckedIcon: icons.HeartFilled()}).Disabled(false).OnChange(func() { changes++ })
+				checkbox.Checkbox(nil, checkbox.Options{Label: prop.Str("NilBool")}).OnChange(func() { changes++ })
+				checkbox.Checkbox(typedNilBool, checkbox.Options{Label: prop.Str("NilBoolForced")}).Disabled(false).OnChange(func() { changes++ })
+				checkbox.CheckboxState(typedNilState, checkbox.Options{Label: prop.Str("NilState")}).Disabled(false).OnChange(func() { changes++ })
+				checkbox.IconCheckbox(typedNilBool, checkbox.IconCheckboxOptions{Label: prop.Str("NilIcon"), Icon: icons.Heart, CheckedIcon: icons.HeartFilled}).Disabled(false).OnChange(func() { changes++ })
 			})
 		}, testkit.WithSize(280, 220))
 
@@ -526,31 +515,30 @@ func TestCheckboxNilPointersAndReduceMotionPropagation(t *testing.T) {
 		}
 	})
 
-	t.Run("ReduceMotion option snaps Checkbox IconCheckbox and nested CheckboxGroup immediately", func(t *testing.T) {
+	t.Run("Scoped ReduceMotion snaps Checkbox IconCheckbox and nested CheckboxGroup immediately", func(t *testing.T) {
 		leafA := ui.NewSignal(false)
 		leafB := ui.NewSignal(false)
 		iconOn := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			tokens := theme.TokensOf()
-			ui.Column().Style(
-				s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8),
-				s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
-			).Children(func() {
-				checkbox.IconCheckbox(iconOn, checkbox.IconCheckboxOptions{
-					Label:        "Fav",
-					Icon:         icons.Heart(),
-					CheckedIcon:  icons.HeartFilled(),
-					ReduceMotion: true,
-				})
-				checkbox.CheckboxGroup(checkbox.CheckboxGroupOptions{
-					Label:        "All",
-					ReduceMotion: true,
-					Items: []checkbox.Item{
-						{ID: "a", Label: "LeafA", Checked: leafA},
-						{ID: "branch", Label: "Branch", Children: []checkbox.Item{
-							{ID: "b", Label: "LeafB", Checked: leafB},
+			theme.WithReducedMotion(ui.NewSignal(true), func() {
+				ui.Column().Style(
+					s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Gap(8),
+					s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
+				).Children(func() {
+					checkbox.IconCheckbox(iconOn, checkbox.IconCheckboxOptions{
+						Label:       prop.Str("Fav"),
+						Icon:        icons.Heart,
+						CheckedIcon: icons.HeartFilled,
+					})
+					checkbox.CheckboxGroup([]checkbox.Item{
+						{ID: "a", Label: prop.Str("LeafA"), Checked: leafA},
+						{ID: "branch", Label: prop.Str("Branch"), Children: []checkbox.Item{
+							{ID: "b", Label: prop.Str("LeafB"), Checked: leafB},
 						}},
-					},
+					}, checkbox.CheckboxGroupOptions{
+						Label: prop.Str("All"),
+					})
 				})
 			})
 		}, testkit.WithSize(280, 260), testkit.WithMode(theme.AppearanceDark))
@@ -578,7 +566,7 @@ func TestCheckboxDynamicNativeThemedSubtreeUpdatesLive(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Themed(subTheme).Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
-			checkbox.Checkbox(checked, checkbox.Options{Label: "Accept", HideLabel: true})
+			checkbox.Checkbox(checked, checkbox.Options{Label: prop.Str("Accept"), HideLabel: true})
 		})
 	}, testkit.WithSize(100, 100), testkit.WithMode(theme.AppearanceLight))
 
@@ -605,11 +593,9 @@ func TestCheckboxStateHostDisabledNotClearedByInterruptedRelease(t *testing.T) {
 	var el ui.Element
 
 	h := testkit.New(t, func() {
-		derived := ui.NewMemo(func() ui.CheckState { return adopted.Get() })
 		ui.Column().Style(s.Padding(16), s.Gap(8)).Children(func() {
-			el = checkbox.CheckboxState(derived, checkbox.Options{Label: "Aggregate"}).OnClick(func() {
+			el = checkbox.CheckboxState(adopted, checkbox.Options{Label: prop.Str("Aggregate")}).OnChange(func() {
 				clicks++
-				adopted.Set(ui.CheckOn)
 			})
 			ui.Button("After")
 		})
@@ -649,9 +635,10 @@ func TestCheckboxGroupSelectAllAncestorDisableBetweenPressAndRelease(t *testing.
 
 	h := testkit.New(t, func() {
 		ui.Column().Disabled(parentDis.Get).Style(s.Padding(16)).Children(func() {
-			checkbox.CheckboxGroup(checkbox.CheckboxGroupOptions{
-				Label:    "All items",
-				Items:    []checkbox.Item{{ID: "a", Label: "Alpha", Checked: leaf}},
+			checkbox.CheckboxGroup([]checkbox.Item{
+				{ID: "a", Label: prop.Str("Alpha"), Checked: leaf},
+			}, checkbox.CheckboxGroupOptions{
+				Label:    prop.Str("All items"),
 				OnChange: func() { changes++ },
 			})
 		})
@@ -674,7 +661,7 @@ func TestCheckboxOffElementAbortedReleaseDoesNotBlockNextSpace(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Disabled(parentDis.Get).Style(s.Width(240), s.Height(160), s.Padding(16)).Children(func() {
-			checkbox.Checkbox(checked, checkbox.Options{Label: "Enable"}).OnChange(func() { changes++ })
+			checkbox.Checkbox(checked, checkbox.Options{Label: prop.Str("Enable")}).OnChange(func() { changes++ })
 		})
 	}, testkit.WithSize(260, 180))
 
@@ -700,96 +687,66 @@ func TestCheckboxOffElementAbortedReleaseDoesNotBlockNextSpace(t *testing.T) {
 	}
 }
 
-func TestCheckboxFuncOverridesStaticDisabledAndReduceMotion(t *testing.T) {
-	disFn := ui.NewSignal(false)
-	redFn := ui.NewSignal(false)
-	single := ui.NewSignal(false)
-	iconOn := ui.NewSignal(false)
-	leaf := ui.NewSignal(false)
-
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(320), s.Padding(16), s.Gap(8)).Children(func() {
-			checkbox.Checkbox(single, checkbox.Options{
-				Label:            "Single",
-				Disabled:         true,
-				DisabledFunc:     disFn.Get,
-				ReduceMotion:     true,
-				ReduceMotionFunc: redFn.Get,
-			})
-			checkbox.IconCheckbox(iconOn, checkbox.IconCheckboxOptions{
-				Label:            "Star",
-				Icon:             icons.Heart(),
-				CheckedIcon:      icons.HeartFilled(),
-				Disabled:         true,
-				DisabledFunc:     disFn.Get,
-				ReduceMotion:     true,
-				ReduceMotionFunc: redFn.Get,
-			})
-			checkbox.CheckboxGroup(checkbox.CheckboxGroupOptions{
-				Label:            "Group",
-				Disabled:         true,
-				DisabledFunc:     disFn.Get,
-				ReduceMotion:     true,
-				ReduceMotionFunc: redFn.Get,
-				Items: []checkbox.Item{
-					{
-						ID:           "leaf",
-						Label:        "Leaf",
-						Checked:      leaf,
-						Disabled:     true,
-						DisabledFunc: disFn.Get,
-					},
-				},
-			})
+func TestCheckboxDisabledContractAllConstructors(t *testing.T) {
+	t.Run("Checkbox", func(t *testing.T) {
+		checked := ui.NewSignal(false)
+		fires := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return checkbox.Checkbox(checked, checkbox.Options{Label: prop.Str("Single")}).OnChange(func() { fires++ })
+			},
+			Trigger: func(h *testkit.Harness) { checkboxClick(t, h, "Single") },
+			Fires:   func() int { return fires },
 		})
-	}, testkit.WithSize(360, 260))
+	})
 
-	// With *Func returning false, static true fields must be overridden.
-	for _, name := range []string{"Single", "Star", "Group", "Leaf"} {
-		a := checkboxAccess(t, h, name)
-		if a.Disabled || !a.Focusable {
-			t.Fatalf("%s unexpectedly disabled when DisabledFunc=false: %+v", name, a)
-		}
-	}
+	t.Run("CheckboxState", func(t *testing.T) {
+		state := ui.NewSignal(ui.CheckMixed)
+		fires := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return checkbox.CheckboxState(state, checkbox.Options{Label: prop.Str("Tri")}).OnChange(func() { fires++ })
+			},
+			Trigger: func(h *testkit.Harness) { checkboxClick(t, h, "Tri") },
+			Fires:   func() int { return fires },
+		})
+	})
 
-	checkboxClick(t, h, "Single")
-	if !single.Peek() {
-		t.Fatal("Single did not toggle when DisabledFunc overrode Disabled:true")
-	}
-	if !h.FrameRequested() {
-		t.Fatal("Single did not animate when ReduceMotionFunc=false overrode ReduceMotion:true")
-	}
-	h.Advance(300 * time.Millisecond)
+	t.Run("IconCheckbox", func(t *testing.T) {
+		on := ui.NewSignal(false)
+		fires := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return checkbox.IconCheckbox(on, checkbox.IconCheckboxOptions{
+					Label:       prop.Str("Star"),
+					Icon:        icons.Heart,
+					CheckedIcon: icons.HeartFilled,
+				}).OnChange(func() { fires++ })
+			},
+			Trigger: func(h *testkit.Harness) { checkboxClick(t, h, "Star") },
+			Fires:   func() int { return fires },
+		})
+	})
 
-	checkboxClick(t, h, "Star")
-	if !iconOn.Peek() {
-		t.Fatal("Star did not toggle when DisabledFunc=false")
-	}
-	checkboxClick(t, h, "Group")
-	if !leaf.Peek() {
-		t.Fatal("Group select-all did not include leaf when DisabledFunc=false overrode Disabled:true")
-	}
-
-	// Switching DisabledFunc to true disables all controls dynamically.
-	disFn.Set(true)
-	h.Frame()
-	for _, name := range []string{"Single", "Star", "Group", "Leaf"} {
-		if !checkboxAccess(t, h, name).Disabled {
-			t.Fatalf("%s did not disable when DisabledFunc flipped true", name)
-		}
-	}
-
-	// Re-enabling and turning ReduceMotionFunc=true snaps without requesting frames.
-	disFn.Set(false)
-	redFn.Set(true)
-	h.Frame()
-	checkboxClick(t, h, "Single")
-	if single.Peek() || h.FrameRequested() {
-		t.Fatalf("Single with ReduceMotionFunc=true: checked=%v pending=%v", single.Peek(), h.FrameRequested())
-	}
+	t.Run("CheckboxGroup", func(t *testing.T) {
+		leaf := ui.NewSignal(false)
+		fires := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return checkbox.CheckboxGroup([]checkbox.Item{
+					{ID: "leaf", Label: prop.Str("Leaf"), Checked: leaf},
+				}, checkbox.CheckboxGroupOptions{
+					Label:    prop.Str("Group"),
+					OnChange: func() { fires++ },
+				})
+			},
+			Trigger: func(h *testkit.Harness) { checkboxClick(t, h, "Leaf") },
+			Fires:   func() int { return fires },
+		})
+	})
 }
 
-func TestCheckboxReadOnlyBoolReadersAreDisabledAndNonTabbable(t *testing.T) {
+func TestCheckboxGroupReadOnlyBoolReadersAreDisabledAndNonTabbable(t *testing.T) {
 	source := ui.NewSignal(true)
 	memo := ui.NewMemo(func() bool { return source.Get() })
 	asyncKey := ui.NewSignal(1)
@@ -808,13 +765,17 @@ func TestCheckboxReadOnlyBoolReadersAreDisabledAndNonTabbable(t *testing.T) {
 			return k%2 == 1, nil
 		})
 		ui.Column().Style(s.Width(300), s.Padding(16), s.Gap(8)).Children(func() {
-			checkbox.Checkbox(memo, checkbox.Options{Label: "MemoBox"}).OnChange(func() { changes++ })
-			checkbox.Checkbox(asyncVal, checkbox.Options{Label: "AsyncBox"}).OnChange(func() { changes++ })
-			checkbox.Checkbox(typedNil, checkbox.Options{Label: "NilBox"}).OnChange(func() { changes++ })
-			checkbox.IconCheckbox(memo, checkbox.IconCheckboxOptions{Label: "MemoIcon", Icon: icons.Heart(), CheckedIcon: icons.HeartFilled()}).OnChange(func() { changes++ })
-			checkbox.Checkbox(writable, checkbox.Options{Label: "WritableBox"}).OnChange(func() { changes++ })
+			checkbox.CheckboxGroup([]checkbox.Item{
+				{ID: "memo", Label: prop.Str("MemoBox"), Checked: memo},
+				{ID: "async", Label: prop.Str("AsyncBox"), Checked: asyncVal},
+				{ID: "nil", Label: prop.Str("NilBox"), Checked: typedNil},
+				{ID: "rw", Label: prop.Str("WritableBox"), Checked: writable},
+			}, checkbox.CheckboxGroupOptions{
+				Label:    prop.Str("Readers"),
+				OnChange: func() { changes++ },
+			})
 		})
-	}, testkit.WithSize(320, 280))
+	}, testkit.WithSize(320, 320))
 
 	// Let async fetch settle and drain Post callbacks.
 	select {
@@ -828,7 +789,7 @@ func TestCheckboxReadOnlyBoolReadersAreDisabledAndNonTabbable(t *testing.T) {
 	}
 	h.Frame()
 
-	for _, name := range []string{"MemoBox", "AsyncBox", "NilBox", "MemoIcon"} {
+	for _, name := range []string{"MemoBox", "AsyncBox", "NilBox"} {
 		a := checkboxAccess(t, h, name)
 		if a.Role != ui.RoleCheckBox || !a.Disabled || a.Focusable {
 			t.Fatalf("%s read-only access = %+v, want disabled non-focusable checkbox", name, a)
@@ -836,8 +797,8 @@ func TestCheckboxReadOnlyBoolReadersAreDisabledAndNonTabbable(t *testing.T) {
 		checkboxClick(t, h, name)
 		h.Key(0, ui.KeySpace)
 	}
-	if !checkboxAccess(t, h, "MemoBox").Checked || !checkboxAccess(t, h, "MemoIcon").Checked {
-		t.Fatal("Memo-bound read-only checkboxes did not reflect true value")
+	if !checkboxAccess(t, h, "MemoBox").Checked {
+		t.Fatal("Memo-bound read-only checkbox did not reflect true value")
 	}
 	if !asyncVal.Peek() || !checkboxAccess(t, h, "AsyncBox").Checked {
 		t.Fatalf("Async-bound read-only checkbox did not reflect true value: peek=%v acc=%+v", asyncVal.Peek(), checkboxAccess(t, h, "AsyncBox"))
@@ -853,7 +814,8 @@ func TestCheckboxReadOnlyBoolReadersAreDisabledAndNonTabbable(t *testing.T) {
 		t.Fatal("MemoBox did not stay live-synced and disabled after source update")
 	}
 
-	// Tab skips all read-only checkboxes and lands directly on the writable one.
+	// Tab skips all read-only checkboxes (after group select-all) and reaches WritableBox.
+	h.Key(0, ui.KeyTab)
 	h.Key(0, ui.KeyTab)
 	w := checkboxAccess(t, h, "WritableBox")
 	if !w.Focused || w.Disabled {
@@ -873,15 +835,14 @@ func TestCheckboxGroupDynamicSameIDTransitionsLeafBranchAndSignal(t *testing.T) 
 	changes := 0
 
 	items := ui.NewSignalFunc([]checkbox.Item{
-		{ID: "node", Label: "Node", Checked: sigA},
+		{ID: "node", Label: prop.Str("Node"), Checked: sigA},
 	}, func(_, _ []checkbox.Item) bool { return false })
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(320), s.Padding(16)).Children(func() {
-			checkbox.CheckboxGroup(checkbox.CheckboxGroupOptions{
-				Label:     "Root",
-				ItemsFunc: items.Get,
-				OnChange:  func() { changes++ },
+			checkbox.CheckboxGroup(items, checkbox.CheckboxGroupOptions{
+				Label:    prop.Str("Root"),
+				OnChange: func() { changes++ },
 			})
 		})
 	}, testkit.WithSize(360, 260))
@@ -896,10 +857,10 @@ func TestCheckboxGroupDynamicSameIDTransitionsLeafBranchAndSignal(t *testing.T) 
 	items.Set([]checkbox.Item{
 		{
 			ID:    "node",
-			Label: "Node branch",
+			Label: prop.Str("Node branch"),
 			Children: []checkbox.Item{
-				{ID: "c1", Label: "Child 1", Checked: child1},
-				{ID: "c2", Label: "Child 2", Checked: child2},
+				{ID: "c1", Label: prop.Str("Child 1"), Checked: child1},
+				{ID: "c2", Label: prop.Str("Child 2"), Checked: child2},
 			},
 		},
 	})
@@ -923,7 +884,7 @@ func TestCheckboxGroupDynamicSameIDTransitionsLeafBranchAndSignal(t *testing.T) 
 
 	// Step 3: same ID transitions back to leaf bound to sigB (initially true).
 	items.Set([]checkbox.Item{
-		{ID: "node", Label: "Node leaf B", Checked: sigB},
+		{ID: "node", Label: prop.Str("Node leaf B"), Checked: sigB},
 	})
 	h.Frame()
 

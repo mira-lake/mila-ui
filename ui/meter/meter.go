@@ -192,11 +192,15 @@ func UsageMeter(o UsageMeterOptions) ui.Element {
 		ui.Text(readLabel).Style(s.FontWeight(s.Medium), s.MinWidth(0)).Hidden(func() bool { return readLabel() == "" })
 	}
 
+	var localReduced ui.Reader[bool]
+	if o.ReduceMotion || o.ReduceMotionFunc != nil {
+		localReduced = reduced
+	}
 	overview := func() {
 		ui.Show(func() bool { return planMemo.Get().plan.Classification.Valid }, func() {
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
 				renderLabel()
-				mountUsageInspectionHeadline(c, &alive, probe, readUsed, readLimit, readUnit, trackDataMemo, activeIdxMemo, tokens, availability.instant)
+				mountUsageInspectionHeadline(c, &alive, probe, readUsed, readLimit, readUnit, trackDataMemo, activeIdxMemo, tokens, availability.instant, localReduced)
 			})
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline)).Children(func() {
 				mountUsageTrack(c, &alive, trackDataMemo, ic, activeIdxMemo, tokens, availability.disabled, availability.unavailable, availability.instant, usageTrackConfig{

@@ -3,6 +3,7 @@ package appearance
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/picker"
 	"github.com/mira-lake/mila-ui/ui/segmented"
@@ -66,9 +67,11 @@ func (p *panel) segments(row settings.RowOptions, read func() string, list func(
 			apply(id)
 		}
 	})
-	segmented.Segmented(v, list, segmented.Options{
-		LabelFunc: row.TitleFunc, Size: button.Small, DisabledFunc: row.DisabledFunc, ReduceMotionFunc: p.reduced,
-		OnChange: func(string) { change() },
+	theme.WithReducedMotion(readers.Func[bool](p.reduced), func() {
+		segmented.Segmented(v, list, segmented.Options{
+			Label: row.TitleFunc, Size: button.Small,
+			OnChange: func(string) { change() },
+		}).Disabled(row.DisabledFunc)
 	})
 }
 

@@ -244,7 +244,7 @@ func (s *State) timerSections(index int) documentDetail {
 			Settings: func() {
 				c := ui.Current()
 				ui.Column().Style(style.Gap(theme.SpaceControl)).Children(func() {
-					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: timerCopy(c.Locale(), "Disabled")})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return timerCopy(c.Locale(), "Disabled") }})
 					if index == 5 {
 						ui.Row().Style(style.Gap(theme.SpaceInline)).Children(func() {
 							for _, seconds := range []int{15, 60} {

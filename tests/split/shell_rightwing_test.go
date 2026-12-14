@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -28,9 +29,7 @@ func TestShellRightWingGeometryBoundsAndReset(t *testing.T) {
 	var a1, a2, b1, c1, c2 ui.Element
 
 	h := testkit.New(t, func() {
-		size := ui.Current().Size()
 		split.ShellLayout(split.ShellLayoutOptions{
-			WidthFunc:            func() float32 { return size.Get().Width },
 			RailWidth:            52,
 			HeaderHeight:         38,
 			CardsMaxWidth:        280,
@@ -45,13 +44,11 @@ func TestShellRightWingGeometryBoundsAndReset(t *testing.T) {
 			ToolMax:              800,
 			ToolMaxRatio:         0.55,
 			ConversationMin:      420,
-			DragCollapse:         false,
 			OnNavigationCollapse: func() { navCollapsed++; navClosed.Set(true) },
 			OnToolCollapse:       func() { toolCollapsed++; toolClosed.Set(true) },
-			NavigationClosedFunc: navClosed.Get,
-			ToolClosedFunc:       toolClosed.Get,
-			CardsClosed:          true,
-			ReduceMotion:         true,
+			NavigationClosed:     navClosed.Get,
+			ToolClosed:           toolClosed.Get,
+			CardsClosed:          prop.True,
 		}, split.ShellLayoutSlots{
 			NavigationRail: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a1) },
 			Navigation:     func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a2) },
@@ -191,9 +188,7 @@ func TestShellRightWingDragCollapseOptIn(t *testing.T) {
 	var c1 ui.Element
 
 	h := testkit.New(t, func() {
-		size := ui.Current().Size()
 		split.ShellLayout(split.ShellLayoutOptions{
-			WidthFunc:            func() float32 { return size.Get().Width },
 			RailWidth:            52,
 			HeaderHeight:         38,
 			NavigationWidth:      navW,
@@ -207,13 +202,12 @@ func TestShellRightWingDragCollapseOptIn(t *testing.T) {
 			ToolMax:              800,
 			ToolMaxRatio:         0.55,
 			ConversationMin:      420,
-			DragCollapse:         true,
+			DragCollapse:         prop.True,
 			OnNavigationCollapse: func() { navCollapsed++; navClosed.Set(true) },
 			OnToolCollapse:       func() { toolCollapsed++; toolClosed.Set(true) },
-			NavigationClosedFunc: navClosed.Get,
-			ToolClosedFunc:       toolClosed.Get,
-			CardsClosed:          true,
-			ReduceMotion:         true,
+			NavigationClosed:     navClosed.Get,
+			ToolClosed:           toolClosed.Get,
+			CardsClosed:          prop.True,
 		}, split.ShellLayoutSlots{
 			Tool: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&c1) },
 		}).Key("rw-collapse").Style(s.Height(s.Fill))
@@ -289,8 +283,7 @@ func TestShellRightWingHairlineTJunctions(t *testing.T) {
 					ToolMax:            800,
 					ToolMaxRatio:       0.55,
 					ConversationMin:    420,
-					CardsClosed:        true,
-					ReduceMotion:       true,
+					CardsClosed:        prop.True,
 				}, split.ShellLayoutSlots{
 					NavigationRail: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)) },
 					Navigation:     func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)) },
@@ -348,12 +341,10 @@ func TestShellRightWingSinglePaneKeepsC2ReachableAndPreservesIdentities(t *testi
 	var c2El, a2El ui.Element
 
 	h := testkit.New(t, func() {
-		size := ui.Current().Size()
 		slot := func(i int) func() {
 			return func() { mounts[i]++; ui.Box() }
 		}
 		split.ShellLayout(split.ShellLayoutOptions{
-			WidthFunc:          func() float32 { return size.Get().Width },
 			RailWidth:          52,
 			HeaderHeight:       38,
 			NavigationWidth:    navW,
@@ -365,8 +356,7 @@ func TestShellRightWingSinglePaneKeepsC2ReachableAndPreservesIdentities(t *testi
 			ToolMax:            800,
 			ToolMaxRatio:       0.55,
 			ConversationMin:    420,
-			PaneFunc:           pane.Get,
-			ReduceMotion:       true,
+			Pane:               pane.Get,
 		}, split.ShellLayoutSlots{
 			NavigationRail: slot(0),
 			Navigation:     func() { slot(1)(); ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a2El) },
@@ -403,97 +393,70 @@ func TestShellRightWingSinglePaneKeepsC2ReachableAndPreservesIdentities(t *testi
 	}
 }
 
-func TestShellRightWingAndBoundedWorkbenchAnimateReveal(t *testing.T) {
-	for _, tc := range []struct {
-		name      string
-		rightWing bool
-	}{
-		{"right-wing", true},
-		{"bounded-workbench", false},
-	} {
-		t.Run(tc.name, func(t *testing.T) {
-			navW := ui.NewSignal(float32(260))
-			toolW := ui.NewSignal(float32(340))
-			navClosed := ui.NewSignal(false)
-			toolClosed := ui.NewSignal(false)
-			var b1 ui.Element
+func TestShellRightWingAnimateReveal(t *testing.T) {
+	navW := ui.NewSignal(float32(260))
+	toolW := ui.NewSignal(float32(340))
+	navClosed := ui.NewSignal(false)
+	toolClosed := ui.NewSignal(false)
+	var b1 ui.Element
 
-			h := testkit.New(t, func() {
-				size := ui.Current().Size()
-				if tc.rightWing {
-					split.ShellLayout(split.ShellLayoutOptions{
-						WidthFunc:            func() float32 { return size.Get().Width },
-						RailWidth:            52,
-						HeaderHeight:         38,
-						NavigationWidth:      navW,
-						ToolWidth:            toolW,
-						NavigationMin:        220,
-						NavigationMax:        420,
-						ToolMin:              280,
-						ToolMax:              800,
-						ConversationMin:      420,
-						NavigationClosedFunc: navClosed.Get,
-						ToolClosedFunc:       toolClosed.Get,
-					}, split.ShellLayoutSlots{
-						Conversation: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&b1) },
-					}).Key("anim-shell").Style(s.Height(s.Fill))
-				} else {
-					split.WorkbenchLayout(split.WorkbenchLayoutOptions{
-						WidthFunc:            func() float32 { return size.Get().Width },
-						NavigationWidth:      navW,
-						ToolWidth:            toolW,
-						NavigationMin:        220,
-						NavigationMax:        420,
-						ToolMin:              280,
-						ToolMax:              800,
-						ConversationMin:      420,
-						NavigationClosedFunc: navClosed.Get,
-						ToolClosedFunc:       toolClosed.Get,
-					}, func() {}, func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&b1) }, func() {}).Key("anim-shell").Style(s.Height(s.Fill))
-				}
-			}, testkit.WithSize(1440, 900), testkit.WithMode(theme.AppearanceDark))
-			h.Frame()
-			initBW := b1.Bounds().W
+	h := testkit.New(t, func() {
+		split.ShellLayout(split.ShellLayoutOptions{
+			RailWidth:        52,
+			HeaderHeight:     38,
+			NavigationWidth:  navW,
+			ToolWidth:        toolW,
+			NavigationMin:    220,
+			NavigationMax:    420,
+			ToolMin:          280,
+			ToolMax:          800,
+			ConversationMin:  420,
+			NavigationClosed: navClosed.Get,
+			ToolClosed:       toolClosed.Get,
+		}, split.ShellLayoutSlots{
+			Conversation: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&b1) },
+		}).Key("anim-shell").Style(s.Height(s.Fill))
+	}, testkit.WithSize(1440, 900), testkit.WithMode(theme.AppearanceDark))
+	h.Frame()
+	initBW := b1.Bounds().W
 
-			// Close A2 and advance ~48ms -> B1 must grow strictly between initial and fully-closed width.
-			navClosed.Set(true)
-			h.Frame()
-			if !h.FrameRequested() {
-				t.Fatal("closing A2 did not start reveal animation")
-			}
-			h.Advance(32 * time.Millisecond)
-			closedTargetBW := initBW + navW.Peek() + 1
-			midBW := b1.Bounds().W
-			if !(midBW > initBW+1 && midBW < closedTargetBW-1) {
-				t.Fatalf("A2 close skipped reveal animation at 64ms: B1.W=%v (init=%v target=%v)", midBW, initBW, closedTargetBW)
-			}
+	// Close A2 and advance ~48ms -> B1 must grow strictly between initial and fully-closed width.
+	navClosed.Set(true)
+	h.Frame()
+	if !h.FrameRequested() {
+		t.Fatal("closing A2 did not start reveal animation")
+	}
+	h.Advance(32 * time.Millisecond)
+	closedTargetBW := initBW + navW.Peek() + 1
+	midBW := b1.Bounds().W
+	if !(midBW > initBW+1 && midBW < closedTargetBW-1) {
+		t.Fatalf("A2 close skipped reveal animation at 64ms: B1.W=%v (init=%v target=%v)", midBW, initBW, closedTargetBW)
+	}
 
-			// Reverse mid-flight -> reopen A2 and settle cleanly back to initBW.
-			navClosed.Set(false)
-			h.Frame()
-			h.Advance(32 * time.Millisecond)
-			if bw := b1.Bounds().W; !(bw < midBW && bw > initBW) {
-				t.Fatalf("A2 mid-flight reversal failed: mid=%v now=%v init=%v", midBW, bw, initBW)
-			}
-			h.Advance(400 * time.Millisecond)
-			if !almostEq(b1.Bounds().W, initBW) {
-				t.Fatalf("A2 did not settle back to initial B1.W=%v: got %v", initBW, b1.Bounds().W)
-			}
+	// Reverse mid-flight -> reopen A2 and settle cleanly back to initBW.
+	navClosed.Set(false)
+	h.Frame()
+	h.Advance(32 * time.Millisecond)
+	if bw := b1.Bounds().W; !(bw < midBW && bw > initBW) {
+		t.Fatalf("A2 mid-flight reversal failed: mid=%v now=%v init=%v", midBW, bw, initBW)
+	}
+	h.Advance(400 * time.Millisecond)
+	if !almostEq(b1.Bounds().W, initBW) {
+		t.Fatalf("A2 did not settle back to initial B1.W=%v: got %v", initBW, b1.Bounds().W)
+	}
 
-			// Start closing C1 and focus navigation divider via Tab -> must snap cleanly.
-			toolClosed.Set(true)
-			h.Frame()
-			h.Advance(24 * time.Millisecond)
-			c1ClosedTargetBW := initBW + toolW.Peek() + 1
-			if bw := b1.Bounds().W; !(bw > initBW+1 && bw < c1ClosedTargetBW-1) {
-				t.Fatalf("C1 close skipped reveal animation at 56ms: B1.W=%v (init=%v target=%v)", bw, initBW, c1ClosedTargetBW)
-			}
-			h.Key(0, ui.KeyTab)
-			h.Frame()
-			if !almostEq(b1.Bounds().W, c1ClosedTargetBW) {
-				t.Fatalf("focusing divider via Tab did not snap active C1 close: B1.W=%v want %v", b1.Bounds().W, c1ClosedTargetBW)
-			}
-		})
+	// Start closing C1 and focus navigation divider via Tab -> must snap cleanly.
+	toolClosed.Set(true)
+	h.Frame()
+	h.Advance(24 * time.Millisecond)
+	c1ClosedTargetBW := initBW + toolW.Peek() + 1
+	if bw := b1.Bounds().W; !(bw > initBW+1 && bw < c1ClosedTargetBW-1) {
+		t.Fatalf("C1 close skipped reveal animation at 56ms: B1.W=%v (init=%v target=%v)", bw, initBW, c1ClosedTargetBW)
+	}
+	h.Key(0, ui.KeyTab)
+	h.Frame()
+	if !almostEq(b1.Bounds().W, c1ClosedTargetBW) {
+		t.Fatalf("focusing divider via Tab did not snap active C1 close: B1.W=%v want %v", b1.Bounds().W, c1ClosedTargetBW)
 	}
 }
 
@@ -505,9 +468,7 @@ func TestShellRightWingCompressedEdgeCasesAndDisabledGuard(t *testing.T) {
 		var a2 ui.Element
 
 		h := testkit.New(t, func() {
-			size := ui.Current().Size()
 			split.ShellLayout(split.ShellLayoutOptions{
-				WidthFunc:            func() float32 { return size.Get().Width },
 				RailWidth:            52,
 				HeaderHeight:         38,
 				NavigationWidth:      navW,
@@ -521,9 +482,8 @@ func TestShellRightWingCompressedEdgeCasesAndDisabledGuard(t *testing.T) {
 				ToolMax:              800,
 				ToolMaxRatio:         0.55,
 				ConversationMin:      420,
-				DragCollapse:         true,
+				DragCollapse:         prop.True,
 				OnNavigationCollapse: func() { collapsed++ },
-				ReduceMotion:         true,
 			}, split.ShellLayoutSlots{
 				Navigation: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a2) },
 			}).Key("rw-tight").Style(s.Height(s.Fill))
@@ -573,9 +533,8 @@ func TestShellRightWingCompressedEdgeCasesAndDisabledGuard(t *testing.T) {
 				ToolMin:              280,
 				ToolMax:              800,
 				ConversationMin:      420,
-				DragCollapse:         true,
+				DragCollapse:         prop.True,
 				OnNavigationCollapse: func() { collapsed++ },
-				ReduceMotion:         true,
 			}, split.ShellLayoutSlots{}).Key("rw-disabled").Style(s.Height(s.Fill)).Disabled(disabled)
 		}, testkit.WithSize(1200, 600), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 		h.Frame()
@@ -608,8 +567,7 @@ func TestShellRightWingCompressedEdgeCasesAndDisabledGuard(t *testing.T) {
 				ToolWidth:       toolW,
 				NavigationMin:   1e30,
 				ConversationMin: 420,
-				ToolClosed:      true,
-				ReduceMotion:    true,
+				ToolClosed:      prop.True,
 			}, split.ShellLayoutSlots{
 				Navigation:   func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a2) },
 				Conversation: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&b1) },
@@ -634,7 +592,6 @@ func TestShellLateDisabledReenableRestoresDividers(t *testing.T) {
 				Width:           1200,
 				NavigationWidth: navW,
 				ToolWidth:       toolW,
-				ReduceMotion:    true,
 			}, split.ShellLayoutSlots{}).Key("rw-late-disabled").Style(s.Height(s.Fill))
 		})
 		parent.Disabled(lateDisabled)
@@ -648,7 +605,7 @@ func TestShellLateDisabledReenableRestoresDividers(t *testing.T) {
 		}
 	}
 
-	// Disable parent after Children: splitters hide and settle cleanly.
+	// Disable parent after Children: splitters become disabled and settle cleanly.
 	lateDisabled.Set(true)
 	h.Frame()
 	h.Frame()
@@ -656,12 +613,12 @@ func TestShellLateDisabledReenableRestoresDividers(t *testing.T) {
 		t.Fatal("late disable left pending frames")
 	}
 	for _, name := range []string{"Navigation divider", "Tool divider"} {
-		if _, ok := h.AccessByRole(ui.RoleSplitter, name); ok {
-			t.Fatalf("disabled shell still exposed %q", name)
+		if node, ok := h.AccessByRole(ui.RoleSplitter, name); !ok || !node.Disabled {
+			t.Fatalf("disabled shell splitter %q expected Disabled=true, got ok=%v %+v", name, ok, node)
 		}
 	}
 
-	// Re-enable parent: splitters return cleanly and settle.
+	// Re-enable parent: splitters return enabled cleanly and settle.
 	lateDisabled.Set(false)
 	h.Frame()
 	h.Frame()
@@ -670,7 +627,7 @@ func TestShellLateDisabledReenableRestoresDividers(t *testing.T) {
 	}
 	for _, name := range []string{"Navigation divider", "Tool divider"} {
 		node, ok := h.AccessByRole(ui.RoleSplitter, name)
-		if !ok || node.Offscreen {
+		if !ok || node.Disabled || node.Offscreen {
 			t.Fatalf("re-enabled shell failed to restore %q: %+v", name, node)
 		}
 	}
@@ -691,12 +648,9 @@ func TestShellFullWidthTitleBarAndWebMode(t *testing.T) {
 		var tb, a1, a2, b1, c1 ui.Element
 
 		h := testkit.New(t, func() {
-			size := ui.Current().Size()
 			split.ShellLayout(split.ShellLayoutOptions{
-				WidthFunc:       func() float32 { return size.Get().Width },
 				NavigationWidth: navW,
 				ToolWidth:       toolW,
-				ReduceMotion:    true,
 			}, split.ShellLayoutSlots{
 				TitleBar:       func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&tb) },
 				NavigationRail: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a1) },
@@ -732,12 +686,9 @@ func TestShellFullWidthTitleBarAndWebMode(t *testing.T) {
 		var a1, a2, b1, c1 ui.Element
 
 		h := testkit.New(t, func() {
-			size := ui.Current().Size()
 			split.ShellLayout(split.ShellLayoutOptions{
-				WidthFunc:       func() float32 { return size.Get().Width },
 				NavigationWidth: navW,
 				ToolWidth:       toolW,
-				ReduceMotion:    true,
 			}, split.ShellLayoutSlots{
 				NavigationRail: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a1) },
 				Navigation:     func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a2) },
@@ -773,7 +724,6 @@ func TestShellTitleBarShortContainerClipsAndProtectsSiblings(t *testing.T) {
 							TitleBarHeight:  34,
 							NavigationWidth: navW,
 							ToolWidth:       toolW,
-							ReduceMotion:    true,
 						}, split.ShellLayoutSlots{
 							TitleBar: func() {
 								ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(markerColor))
@@ -818,16 +768,13 @@ func TestShellDynamicTitleBarAndToolSwitchTogglePreservesIdentity(t *testing.T) 
 	draft := ui.NewSignal("keep-me")
 
 	h := testkit.New(t, func() {
-		size := ui.Current().Size()
 		parent := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
 		parent.Children(func() {
 			split.ShellLayout(split.ShellLayoutOptions{
-				WidthFunc:          func() float32 { return size.Get().Width },
-				NavigationWidth:    navW,
-				ToolWidth:          toolW,
-				ReduceMotion:       true,
-				ShowTitleBarFunc:   showTitleBar.Get,
-				ShowToolSwitchFunc: showToolSwitch.Get,
+				NavigationWidth: navW,
+				ToolWidth:       toolW,
+				HideTitleBar:    func() bool { return !showTitleBar.Get() },
+				HideToolSwitch:  func() bool { return !showToolSwitch.Get() },
 			}, split.ShellLayoutSlots{
 				TitleBar: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)) },
 				Conversation: func() {
@@ -904,14 +851,14 @@ func TestShellDynamicTitleBarAndToolSwitchTogglePreservesIdentity(t *testing.T) 
 	lateDisabled.Set(true)
 	h.Frame()
 	h.Frame()
-	if _, ok := h.AccessByRole(ui.RoleSplitter, "Navigation divider"); ok {
-		t.Fatal("disabled shell still exposed Navigation divider")
+	if node, ok := h.AccessByRole(ui.RoleSplitter, "Navigation divider"); !ok || !node.Disabled {
+		t.Fatalf("disabled shell splitter expected Disabled=true, got ok=%v %+v", ok, node)
 	}
 	lateDisabled.Set(false)
 	h.Frame()
 	h.Frame()
 	div, ok := h.AccessByRole(ui.RoleSplitter, "Navigation divider")
-	if !ok || div.Offscreen {
+	if !ok || div.Disabled || div.Offscreen {
 		t.Fatalf("re-enabled shell did not restore Navigation divider: %+v", div)
 	}
 	rx, ry := div.Bounds.X+div.Bounds.W/2, div.Bounds.Y+div.Bounds.H/2

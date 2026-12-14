@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -28,7 +29,7 @@ func TestIconCheckboxTooltipInversePerimeter(t *testing.T) {
 						s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center),
 						s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 					).Children(func() {
-						checkbox.IconCheckbox(checked, checkbox.IconCheckboxOptions{Label: label})
+						checkbox.IconCheckbox(checked, checkbox.IconCheckboxOptions{Label: prop.Str(label)})
 					})
 				}, testkit.WithSize(200, 144), testkit.WithAppearanceOptions(o))
 

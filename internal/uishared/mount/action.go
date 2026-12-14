@@ -80,7 +80,7 @@ func NewScheduler(host ui.Element, opts ...SchedulerOptions) *Scheduler {
 	if len(opts) == 1 && !readers.IsNil(opts[0].Disabled) {
 		sc.disabledSrc = opts[0].Disabled
 	}
-	ui.OnCleanup(sc.Close)
+	ui.OnCleanup(func() { sc.Close() })
 	if !host.Valid() {
 		return sc
 	}
@@ -150,7 +150,7 @@ func (sc *Scheduler) Schedule(action func()) (cancel func()) {
 	sc.pending = append(sc.pending, item)
 	if !sc.postScheduled {
 		sc.postScheduled = true
-		sc.c.Post(sc.drain)
+		sc.c.Post(func() { sc.drain() })
 	}
 	return cancel
 }

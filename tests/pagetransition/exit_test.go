@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/pagetransition"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestReducedSlideExit(t *testing.T) {
@@ -17,18 +18,19 @@ func TestReducedSlideExit(t *testing.T) {
 			page := ui.NewSignal(0)
 			reduced := ui.NewSignal(source == "initial")
 			h := testkit.New(t, func() {
-				pagetransition.Region(page.Get, pagetransition.Options{
-					Effect: pagetransition.Slide,
-					ReduceMotionFunc: func() bool {
-						return reduced.Get() || source == "same frame" && page.Get() == 2
-					},
-				}, func(key int) {
-					fills := [...]s.Color{s.Hex("#ff0000"), s.Hex("#00ff00"), s.Hex("#0000ff")}
-					titles := [...]string{"Old", "Intermediate", "New"}
-					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(fills[key])).Children(func() {
-						ui.Text(titles[key])
-					})
-				}).Style(s.Background(s.Hex("#000000")))
+				theme.WithReducedMotion(ui.NewMemo(func() bool {
+					return reduced.Get() || source == "same frame" && page.Get() == 2
+				}), func() {
+					pagetransition.Region(page.Get, pagetransition.Options{
+						Effect: pagetransition.Slide,
+					}, func(key int) {
+						fills := [...]s.Color{s.Hex("#ff0000"), s.Hex("#00ff00"), s.Hex("#0000ff")}
+						titles := [...]string{"Old", "Intermediate", "New"}
+						ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(fills[key])).Children(func() {
+							ui.Text(titles[key])
+						})
+					}).Style(s.Background(s.Hex("#000000")))
+				}).Style(s.Size(s.Fill), s.Direction(s.Vertical))
 			}, testkit.WithSize(240, 120))
 
 			before, ok := h.Find("Old")
@@ -87,16 +89,17 @@ func TestReducedSlideExit(t *testing.T) {
 
 func TestMotionSettingsKeepEditor(t *testing.T) {
 	draft := ui.NewSignal("original")
-	effect := ui.NewSignal(pagetransition.Slide)
 	direction := ui.NewSignal(pagetransition.Forward)
 	reduced := ui.NewSignal(false)
 	var editor ui.Element
 	h := testkit.New(t, func() {
-		pagetransition.Region(func() int { return 0 }, pagetransition.Options{
-			EffectFunc: effect.Get, DirectionFunc: direction.Get, ReduceMotionFunc: reduced.Get,
-		}, func(int) {
-			ui.TextInput(draft).Label("Draft").Ref(&editor)
-		})
+		theme.WithReducedMotion(reduced, func() {
+			pagetransition.Region(func() int { return 0 }, pagetransition.Options{
+				Effect: pagetransition.Slide, Direction: direction.Get,
+			}, func(int) {
+				ui.TextInput(draft).Label("Draft").Ref(&editor)
+			})
+		}).Style(s.Size(s.Fill), s.Direction(s.Vertical))
 	})
 	h.MustClick("Draft")
 	h.Key(ui.Ctrl, ui.KeyA)
@@ -108,7 +111,6 @@ func TestMotionSettingsKeepEditor(t *testing.T) {
 	h.SetReduceMotion(true)
 	h.Frame()
 	reduced.Set(false)
-	effect.Set(pagetransition.None)
 	h.Frame()
 	if !editor.Valid() || editor.ID() != id || !h.Focused("Draft") || draft.Peek() != "edited" {
 		t.Fatal("changing motion settings replaced the editor or lost focus or text")
@@ -148,11 +150,13 @@ func TestReducedSwapRespectsDisabledRegionAndInstantChange(t *testing.T) {
 	h := testkit.New(t, func() {
 		c = ui.Current()
 		ui.Column().Style(s.Size(s.Fill)).Disabled(ancestor).Children(func() {
-			pagetransition.Region(page.Get, pagetransition.Options{
-				Effect: pagetransition.Slide, ReduceMotionFunc: reduced.Get,
-			}, func(key string) {
-				ui.Button(key)
-			}).Disabled(disabled)
+			theme.WithReducedMotion(reduced, func() {
+				pagetransition.Region(page.Get, pagetransition.Options{
+					Effect: pagetransition.Slide,
+				}, func(key string) {
+					ui.Button(key)
+				}).Disabled(disabled)
+			}).Style(s.Size(s.Fill), s.Direction(s.Vertical))
 		})
 	})
 	reduced.Set(true)
@@ -203,4 +207,18 @@ func TestRestoredSlideUsesCurrentDirectionAndTiming(t *testing.T) {
 	if len(h.closed) != 2 || h.closed[1] != "b" {
 		t.Fatalf("the outgoing page did not finish its slide: closed=%v", h.closed)
 	}
+}
+
+func TestRegionDisabledContract(t *testing.T) {
+	page := ui.NewSignal("a")
+	fires := 0
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			return pagetransition.Region(page.Get, pagetransition.Options{Effect: pagetransition.None}, func(p string) {
+				ui.Button("Run " + p).OnClick(func() { fires++ })
+			})
+		},
+		Trigger: func(h *testkit.Harness) { h.MustClick("Run a") },
+		Fires:   func() int { return fires },
+	})
 }

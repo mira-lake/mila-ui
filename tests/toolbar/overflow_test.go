@@ -68,7 +68,7 @@ func TestToolbarFoldedMenuFollowsGroupEdits(t *testing.T) {
 	files[0], edit[0] = edit[0], files[0]
 	save := &edit[0]
 	save.Label = "Save workspace changes"
-	save.Badge = &badge.Options{Count: 3, Label: "Pending edits"}
+	save.Badge = &badge.Item{Count: 3, Label: "Pending edits"}
 	save.Shortcut = &menu.MenuShortcut{Hint: "Shift+S", Modifiers: ui.Shift, Key: ui.KeyS}
 	save.OnClick = func() { calls = append(calls, "updated") }
 	rev.Set(2)
@@ -198,9 +198,9 @@ func TestToolbarScrolledMenuActivatesUpdatedItemByKey(t *testing.T) {
 }
 
 func TestToolbarFoldedBadgePriorityAndManualOverride(t *testing.T) {
-	danger := badge.Options{Dot: true, Tone: badge.BadgeDanger}
-	warning := badge.Options{Dot: true, Tone: badge.BadgeWarning}
-	other := badge.Options{Dot: true, Tone: badge.BadgeWarning, Color: s.Hex("#776655")}
+	danger := badge.Item{Dot: true, Tone: badge.BadgeDanger}
+	warning := badge.Item{Dot: true, Tone: badge.BadgeWarning}
+	other := badge.Item{Dot: true, Tone: badge.BadgeWarning, Color: s.Hex("#776655")}
 	groups := []toolbar.Group{{Items: []toolbar.Item{
 		{ID: "muted", Label: "Unavailable", Disabled: true, Badge: &danger},
 		{ID: "pin", Label: "Pin", Icon: icons.Lock(), Pinned: true, IconBadge: &danger},
@@ -208,7 +208,7 @@ func TestToolbarFoldedBadgePriorityAndManualOverride(t *testing.T) {
 		{ID: "check", Label: "Check", IconBadge: &warning, Badge: &other},
 		{ID: "later", Label: "Later", Badge: &other},
 	}}}
-	moreBadge := ui.NewSignal[*badge.Options](nil)
+	moreBadge := ui.NewSignal[*badge.Item](nil)
 	summary := ui.NewSignal(toolbar.OverflowSummaryDot)
 	h := testkit.New(t, func() {
 		toolbar.Toolbar(nil, groups, toolbar.Options{
@@ -226,7 +226,7 @@ func TestToolbarFoldedBadgePriorityAndManualOverride(t *testing.T) {
 	if !bytes.Equal(auto, tt.Image().Pix) {
 		t.Fatal("automatic summary differs from the first enabled folded warning")
 	}
-	moreBadge.Set(&badge.Options{Text: "Manual", Label: "Override"})
+	moreBadge.Set(&badge.Item{Text: "Manual", Label: "Override"})
 	summary.Set(toolbar.OverflowSummaryNone)
 	tt.Frame()
 	if !strings.Contains(mustAccess(t, tt, ui.RoleMenuButton, "More").Description, "Override") || !tt.HasText("Manual") {

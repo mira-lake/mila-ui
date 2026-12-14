@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/compare"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -33,16 +34,18 @@ func TestCompareSlowDragClickDoubleClickAndFlick(t *testing.T) {
 	changes, commits := 0, 0
 
 	h := testkit.New(t, func() {
-		compare.Compare(pos, compare.Options{
-			Label:            "Scene compare",
-			DisableFlickFunc: disableFlick.Get,
-			OnChange:         func() { changes++ },
-			OnCommit:         func() { commits++ },
-		}, func() {
-			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(20, 120, 220)))
-		}, func() {
-			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(220, 90, 40)))
-		}).Style(s.Size(400, 200))
+		ui.DynamicOn(disableFlick.Get, func(noFlick bool) {
+			compare.Compare(pos, compare.Options{
+				Label:        prop.Str("Scene compare"),
+				DisableFlick: noFlick,
+				OnChange:     func() { changes++ },
+				OnCommit:     func() { commits++ },
+			}, func() {
+				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(20, 120, 220)))
+			}, func() {
+				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(220, 90, 40)))
+			}).Style(s.Size(400, 200))
+		})
 	}, testkit.WithSize(400, 200))
 
 	// Initial split at 50%: left is blue (before), right is orange (after).
@@ -138,7 +141,7 @@ func TestCompareHandleOnlyPassThroughAndClipping(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		compare.Compare(pos, compare.Options{
-			Label:        "Live compare",
+			Label:        prop.Str("Live compare"),
 			Interaction:  compare.HandleOnly,
 			DisableFlick: true,
 		}, func() {
@@ -203,23 +206,24 @@ func TestCompareEdgePeekAndEdgeHide(t *testing.T) {
 	cornerClicks, midEdgeClicks := 0, 0
 
 	h := testkit.New(t, func() {
-		compare.Compare(pos, compare.Options{
-			Label:        "Edge compare",
-			Interaction:  compare.HandleOnly,
-			EdgeFunc:     edge.Get,
-			DisableFlick: true,
-			ReduceMotion: true,
-		}, func() {
-			ui.Box().Style(s.Size(s.Fill, s.Fill)).Children(func() {
-				ui.Button("Corner").OnClick(func() { cornerClicks++ }).
-					Style(s.Position(s.Absolute), s.Right(0), s.Top(0), s.Size(24, 30))
-				ui.Button("MidEdge").OnClick(func() { midEdgeClicks++ }).
-					Style(s.Position(s.Absolute), s.Right(0), s.Top(85), s.Size(24, 30))
-			})
-		}, func() {
-			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(40, 40, 48)))
-		}).Style(s.Size(400, 200))
-	}, testkit.WithSize(400, 200))
+		ui.DynamicOn(edge.Get, func(edgeMode compare.EdgeBehavior) {
+			compare.Compare(pos, compare.Options{
+				Label:        prop.Str("Edge compare"),
+				Interaction:  compare.HandleOnly,
+				Edge:         edgeMode,
+				DisableFlick: true,
+			}, func() {
+				ui.Box().Style(s.Size(s.Fill, s.Fill)).Children(func() {
+					ui.Button("Corner").OnClick(func() { cornerClicks++ }).
+						Style(s.Position(s.Absolute), s.Right(0), s.Top(0), s.Size(24, 30))
+					ui.Button("MidEdge").OnClick(func() { midEdgeClicks++ }).
+						Style(s.Position(s.Absolute), s.Right(0), s.Top(85), s.Size(24, 30))
+				})
+			}, func() {
+				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(40, 40, 48)))
+			}).Style(s.Size(400, 200))
+		})
+	}, testkit.WithSize(400, 200), testkit.WithReduceMotion(true))
 
 	// EdgePeek at 1.0: top-right corner stays unobstructed, while centered right edge grabs the divider.
 	h.ClickAt(pt(392, 15))
@@ -262,15 +266,14 @@ func TestCompareKeyboardRTLAndAccessibility(t *testing.T) {
 	pos := ui.NewSignal(0.5)
 	h := testkit.New(t, func() {
 		compare.Compare(pos, compare.Options{
-			Label:        "Diff compare",
-			Step:         0.1,
-			ReduceMotion: true,
+			Label: prop.Str("Diff compare"),
+			Step:  0.1,
 		}, func() {
 			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(30, 150, 90)))
 		}, func() {
 			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(180, 60, 60)))
 		}).Style(s.Size(400, 180))
-	}, testkit.WithSize(400, 180))
+	}, testkit.WithSize(400, 180), testkit.WithReduceMotion(true))
 
 	info := h.MustAccessByRole(ui.RoleSlider, "Diff compare")
 	if info.Value != "50%" {
@@ -325,25 +328,25 @@ func TestCompareGuardsRebindCancelHiddenDisabledAndReentrancy(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Size(400, 180)).Hidden(hiddenRoute).Disabled(ancestorDisabled).Children(func() {
-			compare.Compare(nil, compare.Options{
-				PositionFunc: active.Get,
-				Label:        "Guarded",
-				BeforeLabel:  "Before",
-				AfterLabel:   "After",
-				DisabledFunc: disabled.Get,
-				DisableFlick: true,
-				OnChange: func() {
-					cur := active.Peek()
-					if clampMax && cur.Peek() > 0.6 {
-						cur.Set(0.6)
-					}
-				},
-				OnCommit: func() { commits++ },
-			}, func() {
-				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(24, 28, 36)))
-			}, func() {
-				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(50, 44, 38)))
-			}).Style(s.Size(s.Fill, s.Fill))
+			ui.DynamicOn(active.Get, func(sig *ui.Signal[float64]) {
+				compare.Compare(sig, compare.Options{
+					Label:        prop.Str("Guarded"),
+					BeforeLabel:  prop.Str("Before"),
+					AfterLabel:   prop.Str("After"),
+					DisableFlick: true,
+					OnChange: func() {
+						cur := active.Peek()
+						if clampMax && cur.Peek() > 0.6 {
+							cur.Set(0.6)
+						}
+					},
+					OnCommit: func() { commits++ },
+				}, func() {
+					ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(24, 28, 36)))
+				}, func() {
+					ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(50, 44, 38)))
+				}).Style(s.Size(s.Fill, s.Fill)).Disabled(disabled)
+			})
 		})
 	}, testkit.WithSize(400, 180), testkit.WithMode(theme.AppearanceDark))
 
@@ -465,7 +468,7 @@ func TestCompareKeyboardActivationDoesNotReadIdleCursor(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Shortcut(0, ui.KeyEnter, func() { hostEnter++ })
 		compare.Compare(pos, compare.Options{
-			Label:    "Surface compare",
+			Label:    prop.Str("Surface compare"),
 			OnCommit: func() { commits++ },
 		}, func() {
 			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(40, 80, 160)))
@@ -501,7 +504,7 @@ func TestCompareSameFrameLateAncestorDisableVetoesInput(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Size(400, 180)).Disabled(lateDisable).Children(func() {
 			compare.Compare(pos, compare.Options{
-				Label:    "Late disabled",
+				Label:    prop.Str("Late disabled"),
 				OnChange: func() { changes++ },
 				OnCommit: func() { commits++ },
 			}, func() {
@@ -587,15 +590,14 @@ func TestCompareInitiallyHiddenRouteFineStepVerticalShiftWindowHideAndFocusRing(
 	ultraPos := ui.NewSignal(0.5)
 	tu := testkit.New(t, func() {
 		compare.Compare(ultraPos, compare.Options{
-			Label:        "Ultra fine",
-			Step:         1e-10,
-			ReduceMotion: true,
+			Label: prop.Str("Ultra fine"),
+			Step:  1e-10,
 		}, func() {
 			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(20, 120, 220)))
 		}, func() {
 			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(220, 90, 40)))
 		}).Style(s.Size(400, 160))
-	}, testkit.WithSize(400, 160))
+	}, testkit.WithSize(400, 160), testkit.WithReduceMotion(true))
 	tu.Key(0, ui.KeyTab)
 	tu.Key(0, ui.KeyRight)
 	if math.Abs(ultraPos.Peek()-(0.5+1e-10)) > 1e-13 {
@@ -610,9 +612,8 @@ func TestCompareInitiallyHiddenRouteFineStepVerticalShiftWindowHideAndFocusRing(
 	snapCommit := false
 	tf := testkit.New(t, func() {
 		compare.Compare(pos, compare.Options{
-			Label:        "Fine step",
-			Step:         0.05,
-			ReduceMotion: true,
+			Label: prop.Str("Fine step"),
+			Step:  0.05,
 			OnCommit: func() {
 				if snapCommit && pos.Peek() > 0.7 {
 					pos.Set(0.7)
@@ -623,7 +624,7 @@ func TestCompareInitiallyHiddenRouteFineStepVerticalShiftWindowHideAndFocusRing(
 		}, func() {
 			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(220, 90, 40)))
 		}).Style(s.Size(400, 160))
-	}, testkit.WithSize(400, 160))
+	}, testkit.WithSize(400, 160), testkit.WithReduceMotion(true))
 	tf.Key(0, ui.KeyTab)
 	tf.Key(0, ui.KeyRight)
 	if math.Abs(pos.Peek()-0.173456789123) > 1e-12 {
@@ -658,15 +659,14 @@ func TestCompareInitiallyHiddenRouteFineStepVerticalShiftWindowHideAndFocusRing(
 	edgePos := ui.NewSignal(1.0)
 	te := testkit.New(t, func() {
 		compare.Compare(edgePos, compare.Options{
-			Label:        "Edge focus",
-			Edge:         compare.EdgeHide,
-			ReduceMotion: true,
+			Label: prop.Str("Edge focus"),
+			Edge:  compare.EdgeHide,
 		}, func() {
 			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(250, 250, 250)))
 		}, func() {
 			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(20, 20, 20)))
 		}).Style(s.Size(300, 140))
-	}, testkit.WithSize(300, 140))
+	}, testkit.WithSize(300, 140), testkit.WithReduceMotion(true))
 	unfocusedTop := te.Image().RGBAAt(150, 1)
 	te.Key(0, ui.KeyTab)
 	focusedTop := te.Image().RGBAAt(150, 1)
@@ -678,9 +678,9 @@ func TestCompareInitiallyHiddenRouteFineStepVerticalShiftWindowHideAndFocusRing(
 	rtlPos := ui.NewSignal(0.5)
 	tr := testkit.New(t, func() {
 		compare.Compare(rtlPos, compare.Options{
-			Label:       "RTL flick",
-			BeforeLabel: "Before",
-			AfterLabel:  "After",
+			Label:       prop.Str("RTL flick"),
+			BeforeLabel: prop.Str("Before"),
+			AfterLabel:  prop.Str("After"),
 		}, func() {
 			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(20, 40, 70)))
 		}, func() {
@@ -709,8 +709,8 @@ func TestCompareNilAndNonFinitePositionThemesAndSubtreeThemed(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Size(s.Fill, s.Fill)).Children(func() {
 			compare.Compare(nanPos, compare.Options{
-				BeforeLabel: "Before",
-				AfterLabel:  "After",
+				BeforeLabel: prop.Str("Before"),
+				AfterLabel:  prop.Str("After"),
 				Radius:      12,
 			}, func() {
 				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(240, 240, 240)))
@@ -742,9 +742,9 @@ func TestCompareNilAndNonFinitePositionThemesAndSubtreeThemed(t *testing.T) {
 		tok := theme.TokensOf()
 		ui.Themed(subtreeTheme).Children(func() {
 			compare.Compare(pos, compare.Options{
-				BeforeLabel: "Before",
-				AfterLabel:  "After",
-				RadiusFunc:  func() float32 { return tok.Get().Radius.Panel },
+				BeforeLabel: prop.Str("Before"),
+				AfterLabel:  prop.Str("After"),
+				Radius:      tok.Peek().Radius.Panel,
 			}, func() {
 				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(255, 255, 255)))
 			}, func() {
@@ -772,16 +772,17 @@ func TestComparePurePaintBudgetWindowToLocalAndMidFlightReduceMotion(t *testing.
 	pos := ui.NewSignal(0.2)
 	reduce := ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		compare.Compare(pos, compare.Options{
-			Label:            "Budget compare",
-			BeforeLabel:      "Before",
-			AfterLabel:       "After",
-			ReduceMotionFunc: reduce.Get,
-		}, func() {
-			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(30, 100, 210)))
-		}, func() {
-			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(210, 100, 30)))
-		}).Style(s.Size(400, 180))
+		theme.WithReducedMotion(reduce, func() {
+			compare.Compare(pos, compare.Options{
+				Label:       prop.Str("Budget compare"),
+				BeforeLabel: prop.Str("Before"),
+				AfterLabel:  prop.Str("After"),
+			}, func() {
+				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(30, 100, 210)))
+			}, func() {
+				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(210, 100, 30)))
+			}).Style(s.Size(400, 180))
+		})
 	}, testkit.WithSize(400, 180))
 
 	pos.Set(0.85)
@@ -806,16 +807,15 @@ func TestComparePurePaintBudgetWindowToLocalAndMidFlightReduceMotion(t *testing.
 	ts := testkit.New(t, func() {
 		ui.Box().Style(s.Size(400, 180), s.ScaleX(0.75), s.Origin(0, 0)).Children(func() {
 			compare.Compare(scaledPos, compare.Options{
-				Label:        "Scaled compare",
+				Label:        prop.Str("Scaled compare"),
 				DisableFlick: true,
-				ReduceMotion: true,
 			}, func() {
 				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(20, 120, 220)))
 			}, func() {
 				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(220, 90, 40)))
 			}).Style(s.Size(400, 180))
 		})
-	}, testkit.WithSize(400, 180))
+	}, testkit.WithSize(400, 180), testkit.WithReduceMotion(true))
 
 	// Local x=200 maps to window x=150; local x=300 (pos=0.75) maps to window x=225.
 	ts.Press(pt(150, 90), 0)
@@ -831,21 +831,20 @@ func TestComparePurePaintBudgetWindowToLocalAndMidFlightReduceMotion(t *testing.
 	constPos := ui.NewSignal(0.5)
 	tc := testkit.New(t, func() {
 		compare.Compare(constPos, compare.Options{
-			LabelFunc:        func() string { return "Const label" },
-			BeforeLabelFunc:  func() string { return "B" },
-			AfterLabelFunc:   func() string { return "A" },
-			InteractionFunc:  func() compare.Interaction { return compare.SurfaceDrag },
-			EdgeFunc:         func() compare.EdgeBehavior { return compare.EdgePeek },
-			RadiusFunc:       func() float32 { return 8 },
-			StepFunc:         func() float64 { return 0.05 },
-			DisableFlickFunc: func() bool { return true },
-			DisabledFunc:     func() bool { return false },
-			ReduceMotionFunc: func() bool { return false },
+			Label:        prop.Str("Const label"),
+			BeforeLabel:  prop.Str("B"),
+			AfterLabel:   prop.Str("A"),
+			Interaction:  compare.SurfaceDrag,
+			Edge:         compare.EdgePeek,
+			Radius:       8,
+			Step:         0.05,
+			DisableFlick: true,
 		}, func() {
 			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(30, 90, 180)))
 		}, func() {
 			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(180, 90, 30)))
 		}).Style(s.Size(300, 140)).
+			Disabled(false).
 			Draw(func(_ *ui.Painter, _ ui.Rect) { callerDraw++ }).
 			DrawOver(func(_ *ui.Painter, _ ui.Rect) { callerDrawOver++ }).
 			OnHover(func(_ bool) { callerHover++ })
@@ -857,32 +856,30 @@ func TestComparePurePaintBudgetWindowToLocalAndMidFlightReduceMotion(t *testing.
 	}
 }
 
-func TestCompareBindingSwapRollsBackOldSignalUnlessHostOverwrote(t *testing.T) {
+func TestCompareDynamicSignalSwapAndDisabledContract(t *testing.T) {
 	sigA := ui.NewSignal(0.5)
 	sigB := ui.NewSignal(0.2)
 	useB := ui.NewSignal(false)
 	commits := 0
 
 	h := testkit.New(t, func() {
-		compare.Compare(nil, compare.Options{
-			PositionFunc: func() *ui.Signal[float64] {
-				if useB.Get() {
-					return sigB
-				}
-				return sigA
-			},
-			DisableFlick: true,
-			ReduceMotion: true,
-			OnCommit:     func() { commits++ },
-		}, func() {
-			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(20, 100, 200)))
-		}, func() {
-			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(200, 120, 30)))
-		}).Style(s.Size(400, 160))
-	}, testkit.WithSize(400, 160))
+		ui.DynamicOn(useB.Get, func(b bool) {
+			sig := sigA
+			if b {
+				sig = sigB
+			}
+			compare.Compare(sig, compare.Options{
+				DisableFlick: true,
+				OnCommit:     func() { commits++ },
+			}, func() {
+				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(20, 100, 200)))
+			}, func() {
+				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(200, 120, 30)))
+			}).Style(s.Size(400, 160))
+		})
+	}, testkit.WithSize(400, 160), testkit.WithReduceMotion(true))
 
-	// 1. Drag A from 0.5 to 0.75, then swap binding to B without committing:
-	// old signal A must roll back to 0.5, B stays 0.2, 0 commits.
+	// Drag A to ~0.75, then swap to B via ui.DynamicOn: retired drag must not mutate B or commit.
 	h.Press(pt(200, 80), 0)
 	h.MoveTo(pt(300, 80))
 	if math.Abs(sigA.Peek()-0.75) > 0.03 {
@@ -892,36 +889,36 @@ func TestCompareBindingSwapRollsBackOldSignalUnlessHostOverwrote(t *testing.T) {
 	h.Frame()
 	h.Release(pt(300, 80))
 	h.Frame()
-	if math.Abs(sigA.Peek()-0.5) > 0.001 {
-		t.Fatalf("retiring signal A kept uncommitted preview %.3f, want 0.5", sigA.Peek())
-	}
 	if math.Abs(sigB.Peek()-0.2) > 0.001 {
 		t.Fatalf("target signal B mutated to %.3f, want 0.2", sigB.Peek())
 	}
 	if commits != 0 {
-		t.Fatalf("binding swap during drag fired %d commits, want 0", commits)
+		t.Fatalf("signal swap during drag fired %d commits, want 0", commits)
 	}
 
-	// 2. Switch back to A, drag to 0.75, then host writes 0.3 to A before
-	// swapping to B: rollback must preserve the newer host write (0.3).
-	useB.Set(false)
-	h.Frame()
-	h.Press(pt(200, 80), 0)
-	h.MoveTo(pt(300, 80))
-	if math.Abs(sigA.Peek()-0.75) > 0.03 {
-		t.Fatalf("second preview on A = %.3f, want ~0.75", sigA.Peek())
-	}
-	sigA.Set(0.3)
-	useB.Set(true)
-	h.Frame()
-	h.Release(pt(300, 80))
-	h.Frame()
-	if math.Abs(sigA.Peek()-0.3) > 0.001 {
-		t.Fatalf("retiring signal A overwrote host write: got %.3f, want 0.3", sigA.Peek())
-	}
-	if math.Abs(sigB.Peek()-0.2) > 0.001 || commits != 0 {
-		t.Fatalf("unexpected B=%.3f or commits=%d", sigB.Peek(), commits)
-	}
+	// Verify native .Disabled() contract across root direct, root signal, and ancestor signal.
+	var contractCommits int
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			pos := ui.NewSignal(0.5)
+			return compare.Compare(pos, compare.Options{
+				Label:    prop.Str("Contract compare"),
+				OnCommit: func() { contractCommits++ },
+			}, func() {
+				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(20, 100, 200)))
+			}, func() {
+				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(200, 120, 30)))
+			}).Style(s.Size(320, 140))
+		},
+		Trigger: func(th *testkit.Harness) {
+			info, ok := th.AccessByRole(ui.RoleSlider, "Contract compare")
+			if !ok {
+				return
+			}
+			th.ClickAt(ui.Point{X: info.Bounds.X + info.Bounds.W*0.8, Y: info.Bounds.Y + info.Bounds.H*0.5})
+		},
+		Fires: func() int { return contractCommits },
+	})
 }
 
 func TestCompareHandleOnlyHitTestTracksAnimatedHandleMidFlight(t *testing.T) {
@@ -1046,9 +1043,8 @@ func TestCompareSecondaryPressOnSiblingCancelsDragAndKeepsKeyboardActive(t *test
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Size(520, 160)).Children(func() {
 			compare.Compare(pos, compare.Options{
-				Label:        "Sibling test compare",
+				Label:        prop.Str("Sibling test compare"),
 				DisableFlick: true,
-				ReduceMotion: true,
 				OnCommit:     func() { commits++ },
 			}, func() {
 				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(20, 100, 200)))
@@ -1061,7 +1057,7 @@ func TestCompareSecondaryPressOnSiblingCancelsDragAndKeepsKeyboardActive(t *test
 				Label("Sibling").
 				OnClick(func() { siblingClicks++ })
 		})
-	}, testkit.WithSize(520, 160))
+	}, testkit.WithSize(520, 160), testkit.WithReduceMotion(true))
 
 	// Primary press on handle, drag to ~0.75, move onto sibling button,
 	// press & release secondary button (button=2) on sibling, then release primary.

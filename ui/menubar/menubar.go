@@ -21,7 +21,7 @@ import (
 type MenuBarMenu struct {
 	ID, Label        string
 	Icon             *ui.SVG
-	IconBadge, Badge *badge.Options
+	IconBadge, Badge *badge.Item
 	Disabled         bool
 	Groups           []menupkg.MenuGroup
 }
@@ -744,21 +744,19 @@ func menuBarTriggerContent(
 	}
 
 	ui.Show(hasIconWithBadge, func() {
-		badgeOpts := func() badge.Options {
+		mountMenubarBadgeBox(func() badge.Item {
 			m := readMenu.Get()
 			if m.IconBadge == nil {
-				return badge.Options{}
+				return badge.Item{}
 			}
 			bo := *m.IconBadge
 			bo.Size = badge.BadgeSmall
 			bo.Decorative = true
-			bo.Disabled = bo.Disabled || disabled.Get()
 			if bo.CutoutColor.A == 0 && !bo.NoCutout {
 				bo.CutoutColor = cutoutColor()
 			}
 			return bo
-		}
-		badge.BadgeBox(badgeOpts, func() {
+		}, disabled.Get, func() {
 			ui.DynamicOn(readIcon.Get, func(svg *ui.SVG) {
 				if svg == nil {
 					return
@@ -780,32 +778,93 @@ func menuBarTriggerContent(
 	ui.Text(func() string { return readMenu.Get().Label })
 
 	ui.Show(hasIconBadgeFallback, func() {
-		badge.Badge(func() badge.Options {
+		mountMenubarBadge(func() badge.Item {
 			m := readMenu.Get()
 			if m.IconBadge == nil {
-				return badge.Options{}
+				return badge.Item{}
 			}
 			bo := *m.IconBadge
 			bo.Size = badge.BadgeSmall
 			bo.Decorative = true
 			bo.NoCutout = true
-			bo.Disabled = bo.Disabled || disabled.Get()
 			return bo
-		})
+		}, disabled.Get)
 	})
 
 	ui.Show(hasBadge, func() {
-		badge.Badge(func() badge.Options {
+		mountMenubarBadge(func() badge.Item {
 			m := readMenu.Get()
 			if m.Badge == nil {
-				return badge.Options{}
+				return badge.Item{}
 			}
 			bo := *m.Badge
 			bo.Size = badge.BadgeSmall
 			bo.Decorative = true
 			bo.NoCutout = true
-			bo.Disabled = bo.Disabled || disabled.Get()
 			return bo
-		})
+		}, disabled.Get)
+	})
+}
+
+type menubarBadgeStaticKey struct {
+	max        int
+	showZero   bool
+	subtle     bool
+	dot        bool
+	size       badge.Size
+	anchor     badge.BadgeAnchor
+	overlap    badge.BadgeOverlap
+	offset     [2]float32
+	noCutout   bool
+	decorative bool
+}
+
+func menubarBadgeStaticKeyOf(v badge.Item) menubarBadgeStaticKey {
+	return menubarBadgeStaticKey{
+		max:        v.Max,
+		showZero:   v.ShowZero,
+		subtle:     v.Subtle,
+		dot:        v.Dot,
+		size:       v.Size,
+		anchor:     v.Anchor,
+		overlap:    v.Overlap,
+		offset:     v.Offset,
+		noCutout:   v.NoCutout,
+		decorative: v.Decorative,
+	}
+}
+
+func menubarBadgeOptionsFrom(k menubarBadgeStaticKey, read func() badge.Item) badge.Options {
+	return badge.Options{
+		Max:         k.max,
+		ShowZero:    k.showZero,
+		Text:        func() string { return read().Text },
+		Icon:        func() *ui.SVG { return read().Icon },
+		Subtle:      k.subtle,
+		Dot:         k.dot,
+		Presence:    func() badge.BadgePresence { return read().Presence },
+		Invisible:   func() bool { return read().Invisible },
+		Tone:        func() badge.Tone { return read().Tone },
+		Color:       func() s.Color { return read().Color },
+		Size:        k.size,
+		Anchor:      k.anchor,
+		Overlap:     k.overlap,
+		Offset:      k.offset,
+		CutoutColor: func() s.Color { return read().CutoutColor },
+		NoCutout:    k.noCutout,
+		Label:       func() string { return read().Label },
+		Decorative:  k.decorative,
+	}
+}
+
+func mountMenubarBadge(read func() badge.Item, readDisabled func() bool) {
+	mount.KeyedAny(func() any { return menubarBadgeStaticKeyOf(read()) }, func(v any) {
+		badge.Count(func() int { return read().Count }, menubarBadgeOptionsFrom(v.(menubarBadgeStaticKey), read)).Disabled(readDisabled)
+	})
+}
+
+func mountMenubarBadgeBox(read func() badge.Item, readDisabled func() bool, target func()) {
+	mount.KeyedAny(func() any { return menubarBadgeStaticKeyOf(read()) }, func(v any) {
+		badge.BadgeBox(func() int { return read().Count }, menubarBadgeOptionsFrom(v.(menubarBadgeStaticKey), read), target).Disabled(readDisabled)
 	})
 }

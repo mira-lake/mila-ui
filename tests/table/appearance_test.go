@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -28,21 +29,20 @@ func TestTableNativeSelectionAndSortSurfaces(t *testing.T) {
 				t.Run(fmt.Sprintf("%s/hc=%v/cells=%v/quiet=%v", options.Mode, options.HighContrast, cells, quiet), func(t *testing.T) {
 					tok := theme.ResolveOptions(options, false)
 					palette := tok.Native
-					selection := ui.NewSet[int]()
+					selection := ui.NewSet[string]()
 					colRange := ui.NewSignal(ui.ColumnRange{})
 					sort := ui.NewSignal(ui.SortOrder{Column: "name"})
 					items := []int{0, 1}
 
 					h := testkit.New(t, func() {
-						tbl := table.Table(items, func(r int) int { return r }, []ui.TableColumn{
+						tbl := table.Table(items, func(r int) string { return fmt.Sprint(r) }, []ui.TableColumn{
 							{ID: "name", Title: "Name", Width: 180, Sortable: true},
 							{ID: "score", Title: "Score", Width: 160, Sortable: true},
 						}, func(row, col int) {
 							ui.Text(fmt.Sprintf("row%d/col%d", row, col)).Style(s.Height(30))
 						}, table.Options{
-							Label:           "Records",
-							ReduceMotion:    true,
-							SubtleSelection: quiet,
+							Label:           prop.Str("Records"),
+							SubtleSelection: prop.Flag(quiet),
 							Sort:            sort,
 							CellSelect:      cells,
 						}).SelectMany(selection).RowLabel(func(row int) string {
@@ -51,7 +51,7 @@ func TestTableNativeSelectionAndSortSurfaces(t *testing.T) {
 						if cells {
 							tbl.CellSelect(colRange)
 						}
-					}, testkit.WithSize(400, 300), testkit.WithAppearanceOptions(options))
+					}, testkit.WithSize(400, 300), testkit.WithAppearanceOptions(options), testkit.WithReduceMotion(true))
 
 					// Sorted surface follows stable column ID reactively.
 					for _, active := range []string{"name", "score"} {
@@ -76,7 +76,7 @@ func TestTableNativeSelectionAndSortSurfaces(t *testing.T) {
 					h.MustClick("row0/col1")
 					h.MoveTo(pt(390, 290))
 					h.Frame()
-					if selection.PeekLen() != 1 || !selection.PeekHas(0) {
+					if selection.PeekLen() != 1 || !selection.PeekHas("0") {
 						t.Fatal("click did not select row 0")
 					}
 
@@ -151,27 +151,22 @@ func TestTableSubtleSelectionPreservesInlineBadgeAndCheckboxColors(t *testing.T)
 					}, func(r struct{ id, name, status string }, col int) {
 						switch col {
 						case 0:
-							st := ui.NewMemo(func() ui.CheckState {
-								if sel.Has(r.id) {
-									return ui.CheckOn
-								}
-								return ui.CheckOff
-							})
-							checkbox.CheckboxState(st, checkbox.Options{Label: "Select " + r.id, HideLabel: true})
+							checked := ui.NewSignal(ui.Untrack(func() bool { return sel.Has(r.id) }))
+							ui.Watch(func() bool { return sel.Has(r.id) }, func(v, _ bool) { checked.Set(v) })
+							checkbox.Checkbox(checked, checkbox.Options{Label: prop.Str("Select " + r.id), HideLabel: true})
 						case 1:
 							ui.Text(r.name).Style(s.Height(30))
 						case 2:
-							badge.StatusBadge(r.status, badge.Options{Tone: badge.BadgeAccent})
+							badge.StatusBadge(r.status, badge.Options{Tone: func() badge.Tone { return badge.BadgeAccent }})
 						}
 					}, table.Options{
-						Label:           "Projects",
-						ReduceMotion:    true,
-						SubtleSelection: true,
+						Label:           prop.Str("Projects"),
+						SubtleSelection: prop.True,
 					}).SelectMany(sel).RowLabel(func(r struct{ id, name, status string }) string {
 						return r.name
 					}).Style(s.Height(180))
 				})
-			}, testkit.WithSize(440, 240), testkit.WithMode(mode))
+			}, testkit.WithSize(440, 240), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 			h.MoveTo(pt(2, 2))
 			h.Frame()
 			img := h.Image()
@@ -233,12 +228,11 @@ func TestTableSubtleSelectionPreservesResizeGripAccent(t *testing.T) {
 						}, func(r string, col int) {
 							ui.Text(fmt.Sprintf("%s-c%d", r, col)).Style(s.Height(28))
 						}, table.Options{
-							Label:           "Projects",
-							ReduceMotion:    true,
-							SubtleSelection: subtle,
+							Label:           prop.Str("Projects"),
+							SubtleSelection: prop.Flag(subtle),
 						}).SelectMany(sel).Style(s.Height(180))
 					})
-				}, testkit.WithSize(440, 240), testkit.WithMode(mode))
+				}, testkit.WithSize(440, 240), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 				h.MoveTo(pt(2, 2))
 				h.Frame()
 
@@ -285,9 +279,9 @@ func TestTableLiveThemeSwitchUpdatesCanvasAndBorder(t *testing.T) {
 				{ID: "name", Title: "Name", Width: 200},
 			}, func(r string, _ int) {
 				ui.Text(r).Style(s.Height(28))
-			}, table.Options{Label: "Records", ReduceMotion: true}).Style(s.Height(160))
+			}, table.Options{Label: prop.Str("Records")}).Style(s.Height(160))
 		})
-	}, testkit.WithSize(300, 200), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(300, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		h.SetMode(mode)

@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textarea"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -383,8 +384,8 @@ func renderInlineDraftCard(state *ChangesState, o ChangesOptions, reduced bool) 
 	ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(theme.SpaceHairline, theme.SpaceTight)).Children(func() {
 		ui.Column().Key("draft-card").Style(s.Width(s.Fill), s.Height(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceMicro, theme.SpaceTight), s.Gap(theme.SpaceMicro), s.Background(tok.Surface.Raised), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Base), s.Radius(tok.Radius.Control)).Children(func() {
 			ed := textarea.TextArea(draft, textarea.Options{
-				Label:       panelText("threadPanelChangesAddNote", nil),
-				Placeholder: placeholder,
+				Label:       func() string { return panelText("threadPanelChangesAddNote", nil) },
+				Placeholder: prop.Str(placeholder),
 				MinLines:    2,
 				MaxLines:    2,
 				FillHeight:  true,

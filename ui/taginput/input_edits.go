@@ -64,7 +64,7 @@ type tagEdits struct {
 
 	canEdit    func() bool
 	completion *ui.Memo[bool]
-	comma      func() bool
+	comma      bool
 	onChange   func([]string)
 }
 
@@ -126,7 +126,7 @@ func (e *tagEdits) commit(draft string, allowNew bool) {
 // Text from a chip has not entered the draft yet. Keep the prefix separate
 // so a normal insertion needs only the native editor's undoable edit.
 func (e *tagEdits) commitComma(prefix, text string, suppress bool) bool {
-	if e.completion.Peek() || !e.comma() || suppress {
+	if e.completion.Peek() || !e.comma || suppress {
 		return false
 	}
 	value, ok := strings.CutSuffix(text, ",")

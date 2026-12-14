@@ -72,8 +72,8 @@ floatingpanel.Panel(&w.renameState, floatingpanel.PanelOptions{
 
 ### Toasts & Persistent Inbox (`ui/notification`, `ui/notificationcenter`)
 
-- Mount one `notification.NotificationViewportWithOptions(&w.toastState, notification.NotificationViewportOptions{Stack: notification.NotificationStackCollapsible})` at the root window layer (`Notification-01`..`07`).
-- Emit from the same window state with `id := w.toastState.Show(notification.Options{Title: "Saved"})`. Retain the returned ID for dismissal.
+- Mount one `notification.NotificationViewport(&w.toastState, notification.NotificationViewportOptions{Stack: notification.NotificationStackCollapsible})` at the root window layer (`Notification-01`..`07`).
+- Emit from the same window state with `id := w.toastState.Show(notification.Notice{Title: "Saved"})`. Retain the returned ID for dismissal.
 - Use `notificationcenter.Center` (`NotificationCenter-01`) when users need a searchable/filterable inbox with host-handled `OnIntent` / `OnAction` IDs.
 
 ## 3. Common Anti-Patterns

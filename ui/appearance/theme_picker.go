@@ -93,14 +93,15 @@ func (u controls) themeCards(value ui.Reader[theme.AppearanceOptions], o ThemePi
 			{ID: string(black), Label: m.modeLabel(black), Description: m.text("appearanceModeBlackSubtitle")},
 		}
 	}
-	radiocard.RadioCards(modeVal, modeOptions, radiocard.Options{
-		LabelFunc: u.title("appearanceModeTitle", o.Label, o.LabelFunc), MinCardWidth: 168,
-		DisabledFunc: u.disabled, ReduceMotionFunc: u.reduced,
-		Preview: func(id string) {
-			renderModeMiniature(candidateTokens(value, theme.AppearanceMode(id), ""))
-		},
-		OnChange: func(string) { changeMode() },
-	})
+	theme.WithReducedMotion(readers.Func[bool](u.reduced), func() {
+		radiocard.RadioCards(modeVal, modeOptions, radiocard.Options{
+			Label: u.title("appearanceModeTitle", o.Label, o.LabelFunc), MinCardWidth: 168,
+			Preview: func(id string) {
+				renderModeMiniature(candidateTokens(value, theme.AppearanceMode(id), ""))
+			},
+			OnChange: func(string) { changeMode() },
+		}).Disabled(u.disabled)
+	}).Style(s.Width(s.Fill), s.MinWidth(0))
 	presetLabel := u.title("appearancePresetTitle", o.PresetLabel, o.PresetLabelFunc)
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
 		ui.DynamicOn(mode.Get, func(id string) {
@@ -138,11 +139,13 @@ func (u controls) themeCards(value ui.Reader[theme.AppearanceOptions], o ThemePi
 				}
 				o.OnChange(next)
 			})
-			radiocard.RadioCards(preset, choices, radiocard.Options{
-				LabelFunc: presetLabel, Compact: true, MinCardWidth: 140, DisabledFunc: u.disabled, ReduceMotionFunc: u.reduced,
-				Preview:  func(id string) { renderPresetSwatchTile(candidateTokens(value, polarity, id)) },
-				OnChange: func(string) { changePreset() },
-			})
+			theme.WithReducedMotion(readers.Func[bool](u.reduced), func() {
+				radiocard.RadioCards(preset, choices, radiocard.Options{
+					Label: presetLabel, Compact: true, MinCardWidth: 140,
+					Preview:  func(id string) { renderPresetSwatchTile(candidateTokens(value, polarity, id)) },
+					OnChange: func(string) { changePreset() },
+				}).Disabled(u.disabled)
+			}).Style(s.Width(s.Fill), s.MinWidth(0))
 		})
 	})
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type zoneHost struct {
@@ -40,11 +41,12 @@ func newZoneHost(t *testing.T, cause string, items ...dropzone.Item) *zoneHost {
 					Hidden(func() bool { return h.suspended.Get() && cause == "route" }).
 					Children(func() {
 						group := dropzone.View(h.state, dropzone.Options{
-							Label:        "Attachments",
-							DisabledFunc: func() bool { return h.suspended.Get() && cause == "option" },
-							ReduceMotion: true,
-							OnPickFiles:  func(dropzone.PickerRequest) { h.picks++ },
+							Label:       prop.Str("Attachments"),
+							OnPickFiles: func(dropzone.PickerRequest) { h.picks++ },
 						})
+						if cause == "root" {
+							group.Disabled(h.suspended)
+						}
 						h.inView = group.InView(ui.InViewOptions{})
 					})
 				if cause == "late ancestor" {
@@ -53,7 +55,7 @@ func newZoneHost(t *testing.T, cause string, items ...dropzone.Item) *zoneHost {
 				ui.Box().Style(s.Height(900))
 			})
 		})
-	}, testkit.WithSize(480, 460))
+	}, testkit.WithSize(480, 460), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 	if !h.inView.Peek() || h.scroll.MaxY() < 400 {
@@ -109,7 +111,7 @@ func (h *zoneHost) checkSuspended(t *testing.T) {
 		if h.inView.Peek() || found {
 			t.Fatal("hidden route still shows the target")
 		}
-	case "ancestor", "late ancestor", "option":
+	case "ancestor", "late ancestor", "root":
 		if !found || !info.Disabled {
 			t.Fatal("visible target lost its disabled state")
 		}
@@ -124,7 +126,7 @@ func TestUnavailableTargetRejectsPasteAndDrop(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, cause := range []string{"option", "ancestor", "late ancestor", "route", "scroll", "window"} {
+	for _, cause := range []string{"root", "ancestor", "late ancestor", "route", "scroll", "window"} {
 		t.Run(cause, func(t *testing.T) {
 			h := newZoneHost(t, cause)
 			btn, ok := h.AccessByRole(ui.RoleButton, "Attachments")
@@ -207,7 +209,7 @@ func TestDisabledSurfaceFollowsAncestor(t *testing.T) {
 		disabled = h.Image().RGBAAt(x, y)
 		return active, disabled
 	}
-	active, disabled := colors("option")
+	active, disabled := colors("root")
 	if active == disabled {
 		t.Fatal("explicitly disabling the prompt did not change its surface")
 	}
@@ -226,9 +228,9 @@ func TestAnnouncementOnMountRequiresVisibleTarget(t *testing.T) {
 		hide := ui.NewSignal(hidden)
 		tt := testkit.New(t, func() {
 			ui.Column().Hidden(hide).Children(func() {
-				dropzone.View(st, dropzone.Options{ReduceMotion: true})
+				dropzone.View(st, dropzone.Options{})
 			})
-		}, testkit.WithSize(500, 400))
+		}, testkit.WithSize(500, 400), testkit.WithReduceMotion(true))
 		announcements := tt.Announcements()
 		if (!hidden && len(announcements) != 1) || (hidden && len(announcements) != 0) {
 			t.Errorf("mounted hidden = %t, announcements = %v", hidden, announcements)

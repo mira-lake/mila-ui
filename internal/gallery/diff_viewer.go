@@ -189,7 +189,7 @@ func (d *diffViewerDemo) renderNote(a editor.DiffAnnotation) {
 	note := d.Notes[a.Key.(string)]
 	ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(8), style.Gap(4), style.Background(style.Palette.Surface)).Children(func() {
 		ui.Text(diffCopy(c.Locale(), "Note")).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
-		field := textarea.TextArea(note, textarea.Options{Label: diffCopy(c.Locale(), "Draft"), MinLines: 2, MaxLines: 2}).Style(style.Width(style.Fill))
+		field := textarea.TextArea(note, textarea.Options{Label: func() string { return diffCopy(c.Locale(), "Draft") }, MinLines: 2, MaxLines: 2}).Style(style.Width(style.Fill))
 		// A route can retire the field before cleanup runs. Remember the
 		// draft while it owns focus and forget it on an explicit move.
 		field.OnFocus(func(focused bool) {

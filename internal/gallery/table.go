@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -211,37 +212,44 @@ func renderTable(d *tableDemo, compact bool) {
 					return
 				}
 				all := readers.Memo(func() ui.CheckState { return d.allState(len(snap.Get().ids)) })
-				checkbox.CheckboxState(all, checkbox.Options{Label: tableCopy(locale, "SelectAll"), HideLabel: true, DisabledFunc: func() bool { return len(snap.Get().ids) == 0 }}).Style(style.Height(28)).
+				allSig := ui.NewSignal(ui.Untrack(all.Get)).OwnedWrite()
+				ui.Watch(all.Get, func(v, _ ui.CheckState) { allSig.Set(v) })
+				checkbox.CheckboxState(allSig, checkbox.Options{Label: prop.Str(tableCopy(locale, "SelectAll")), HideLabel: true}).
+					Disabled(func() bool { return len(snap.Get().ids) == 0 }).Style(style.Height(28)).
 					OnClick(func() { d.selectAll(len(snap.Peek().ids), all.Peek() != ui.CheckOn) })
 			}
-			tbl := table.Table(func() []string { return snap.Get().ids }, stringKey, columns, func(id string, col int) {
-				row := snap.Peek().byID[id]
-				if columns[col].ID == "selection" {
-					value := readers.Memo(func() ui.CheckState {
-						if d.Selected.Has(id) {
-							return ui.CheckOn
-						}
-						return ui.CheckOff
-					})
-					checkbox.CheckboxState(value, checkbox.Options{Label: tableCopy(locale, "SelectRow", map[string]any{"name": row.Name}), HideLabel: true}).OnClick(func() { d.Selected.Toggle(id) })
-					return
-				}
-				ui.Row().Style(style.MinHeight(32), style.MinWidth(0), style.Align(style.Center)).Children(func() {
-					switch columns[col].ID {
-					case "name":
-						ui.Text(row.Name).Style(style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"))
-					case "owner":
-						ui.Text(row.Owner).Style(style.SingleLine(true), style.Ellipsis("…"))
-					case "status":
-						tag.Tag(tableCopy(locale, row.Status), tag.Options{Tone: row.Tone, Borderless: true})
-					case "due":
-						ui.Textf("11 / %02d", row.Due).Style(style.FontFeatures("tnum"), style.SingleLine(true))
-					case "score":
-						ui.Text(fmt.Sprint(row.Score)).Style(style.FontFeatures("tnum"), style.FontWeight(600), style.SingleLine(true))
+			galleryWithReduced(d.Reduced, func() {
+				tbl := table.Table(func() []string { return snap.Get().ids }, stringKey, columns, func(id string, col int) {
+					row := snap.Peek().byID[id]
+					if columns[col].ID == "selection" {
+						value := readers.Memo(func() ui.CheckState {
+							if d.Selected.Has(id) {
+								return ui.CheckOn
+							}
+							return ui.CheckOff
+						})
+						rowSig := ui.NewSignal(ui.Untrack(value.Get)).OwnedWrite()
+						ui.Watch(value.Get, func(v, _ ui.CheckState) { rowSig.Set(v) })
+						checkbox.CheckboxState(rowSig, checkbox.Options{Label: prop.Str(tableCopy(locale, "SelectRow", map[string]any{"name": row.Name})), HideLabel: true}).OnClick(func() { d.Selected.Toggle(id) })
+						return
 					}
-				})
-			}, table.Options{HeaderCell: headerCell, Label: tableCopy(locale, "Caption"), ReduceMotionFunc: d.Reduced.Get, Sort: d.Sort, Layout: d.Layout, SubtleSelection: true}).RowLabel(func(id string) string { return snap.Peek().byID[id].Name }).KeepOffset(true).SelectMany(d.Selected).Style(style.Height(height))
-			tbl.Rows.TrackScroll(d.Scroll)
+					ui.Row().Style(style.MinHeight(32), style.MinWidth(0), style.Align(style.Center)).Children(func() {
+						switch columns[col].ID {
+						case "name":
+							ui.Text(row.Name).Style(style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"))
+						case "owner":
+							ui.Text(row.Owner).Style(style.SingleLine(true), style.Ellipsis("…"))
+						case "status":
+							tag.Tag(tableCopy(locale, row.Status), tag.Options{Tone: func() tag.Tone { return row.Tone }, Borderless: true})
+						case "due":
+							ui.Textf("11 / %02d", row.Due).Style(style.FontFeatures("tnum"), style.SingleLine(true))
+						case "score":
+							ui.Text(fmt.Sprint(row.Score)).Style(style.FontFeatures("tnum"), style.FontWeight(600), style.SingleLine(true))
+						}
+					})
+				}, table.Options{HeaderCell: headerCell, Label: prop.Str(tableCopy(locale, "Caption")), Sort: d.Sort, Layout: d.Layout, SubtleSelection: prop.True}).RowLabel(func(id string) string { return snap.Peek().byID[id].Name }).KeepOffset(true).SelectMany(d.Selected).Style(style.Height(height))
+				tbl.Rows.TrackScroll(d.Scroll)
+			}, style.Width(style.Fill))
 		}
 		if d.Managed {
 			readers.WatchFunc(d.Layout.Get, func(layout, _ ui.TableLayout) {
@@ -292,6 +300,27 @@ func tableCode(d *tableDemo) string {
 		if d.Managed {
 			columnSettings = columnSettingsUsage
 		}
+		tableCall := `    table.Table(items.Get, func(row Project) string { return row.ID }, columns, func(row Project, col int) {
+        if columns[col].ID == "selection" {
+            checked := ui.NewMemo(func() ui.CheckState {
+                if selected.Has(row.ID) { return ui.CheckOn }
+                return ui.CheckOff
+            })
+            rowState := ui.NewSignal(ui.Untrack(checked.Get)).OwnedWrite()
+            ui.Watch(checked.Get, func(v, _ ui.CheckState) { rowState.Set(v) })
+            checkbox.CheckboxState(rowState, checkbox.Options{
+                Label: prop.Str("Select " + row.Name), HideLabel: true,
+            }).OnClick(func() { selected.Toggle(row.ID) })
+            return
+        }
+        renderProjectCellByID(row, columns[col].ID) // Switch on name/owner/status/due/score.
+    }, table.Options{
+        HeaderCell: headerCell, Sort: sort, Layout: layout,
+        Label: prop.Str("Project health"), SubtleSelection: prop.True,
+    }).RowLabel(func(row Project) string { return row.Name }).SelectMany(selected).KeepOffset(true).Style(style.Height(336))`
+		if d.Reduced.Get() {
+			tableCall = "    theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + tableCall + "\n    })"
+		}
 		return fmt.Sprintf(`// Supply sourceRows and compareProjects for the sortable fields.
 selected := ui.NewSet[string]()
 sort := ui.NewSignal(ui.SortOrder{})
@@ -325,33 +354,19 @@ build := func(columns []ui.TableColumn) {
             if checked == len(rows) { return ui.CheckOn }
             return ui.CheckMixed
         })
-        checkbox.CheckboxState(all, checkbox.Options{
-            Label: "Select all projects", HideLabel: true,
-            DisabledFunc: func() bool { return len(items.Get()) == 0 },
-        }).Style(style.Height(28)).OnClick(func() {
+        allState := ui.NewSignal(ui.Untrack(all.Get)).OwnedWrite()
+        ui.Watch(all.Get, func(v, _ ui.CheckState) { allState.Set(v) })
+        checkbox.CheckboxState(allState, checkbox.Options{
+            Label: prop.Str("Select all projects"), HideLabel: true,
+        }).Disabled(func() bool { return len(items.Get()) == 0 }).Style(style.Height(28)).OnClick(func() {
             on := all.Peek() != ui.CheckOn
             for _, row := range items.Peek() { selected.Set(row.ID, on) }
         })
     }
-    table.Table(items, func(row Project) string { return row.ID }, columns, func(row Project, col int) {
-        if columns[col].ID == "selection" {
-            checked := ui.NewMemo(func() ui.CheckState {
-                if selected.Has(row.ID) { return ui.CheckOn }
-                return ui.CheckOff
-            })
-            checkbox.CheckboxState(checked, checkbox.Options{
-                Label: "Select " + row.Name, HideLabel: true,
-            }).OnClick(func() { selected.Toggle(row.ID) })
-            return
-        }
-        renderProjectCellByID(row, columns[col].ID) // Switch on name/owner/status/due/score.
-    }, table.Options{
-        HeaderCell: headerCell, Sort: sort, Layout: layout,
-        Label: "Project health", ReduceMotion: %t, SubtleSelection: true,
-    }).RowLabel(func(row Project) string { return row.Name }).SelectMany(selected).KeepOffset(true).Style(style.Height(336))
+%s
 }
 %s
-// To restore the supplied order, call sort.Set(ui.SortOrder{}).`, empty, d.Reduced.Get(), columnSettings)
+// To restore the supplied order, call sort.Set(ui.SortOrder{}).`, empty, tableCall, columnSettings)
 	})
 }
 
@@ -378,8 +393,8 @@ func (s *State) tableSectionsFor(d *tableDemo) documentDetail {
 			Settings: func() {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: tableCopy(c.Locale(), "ReduceMotion")})
-					checkbox.Checkbox(d.Empty, checkbox.Options{Label: tableCopy(c.Locale(), "Empty")}).OnChange(func() { d.Selected.Clear() })
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: func() string { return tableCopy(c.Locale(), "ReduceMotion") }})
+					checkbox.Checkbox(d.Empty, checkbox.Options{Label: func() string { return tableCopy(c.Locale(), "Empty") }}).OnChange(func() { d.Selected.Clear() })
 				})
 			},
 		}},

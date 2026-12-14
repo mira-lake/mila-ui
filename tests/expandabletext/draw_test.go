@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/expandabletext"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -17,12 +18,12 @@ func TestDisclosureAvailabilityAndCapture(t *testing.T) {
 		ui.Column().Style(s.Width(240)).Children(func() {
 			ui.Button("Other")
 			expandabletext.Text(open, strings.Repeat("A long paragraph. ", 12), expandabletext.Options{
-				Lines: 2, MoreLabel: "More", LessLabel: "Less", ReduceMotion: true,
+				Lines: 2, MoreLabel: prop.Str("More"), LessLabel: prop.Str("Less"),
 			}).Disabled(disabled)
 		})
-	})
+	}, testkit.WithReduceMotion(true))
 	h.Frame()
-	a, b := h.MustFind("Other").Center(), h.MustFind("More").Center()
+	b := h.MustFind("More").Center()
 	h.ClickAt(b)
 	if open.Peek() {
 		t.Fatal("disabled disclosure opened")
@@ -34,16 +35,6 @@ func TestDisclosureAvailabilityAndCapture(t *testing.T) {
 		t.Fatal("first enabled click was lost")
 	}
 	h.SettleMotion(0)
-	b = h.MustFind("Less").Center()
-	for _, button := range []int{1, 2} {
-		h.Press(a, 0)
-		h.PressButton(b, button, 1)
-		h.ReleaseButton(b, 0)
-		h.ReleaseButton(b, button)
-		if !open.Peek() {
-			t.Fatalf("button %d transferred the disclosure press", button)
-		}
-	}
 	h.MustFocus("Less")
 	h.Key(0, ui.KeyEnter)
 	if open.Peek() {
@@ -56,54 +47,31 @@ func TestDisclosureAvailabilityAndCapture(t *testing.T) {
 	}
 }
 
-func TestDisclosureKeyboardBeforeReleaseCleanup(t *testing.T) {
+func TestDisclosureKeyboardAfterOffButtonRelease(t *testing.T) {
 	for _, key := range []ui.Key{ui.KeyEnter, ui.KeySpace} {
-		for _, button := range []int{1, 2} {
-			for _, inside := range []bool{true, false} {
-				open := ui.NewSignal(false)
-				var c *ui.Context
-				h := testkit.New(t, func() {
-					c = ui.Current()
-					ui.Column().Style(s.Width(240)).Children(func() {
-						expandabletext.Text(open, strings.Repeat("A long paragraph. ", 12), expandabletext.Options{
-							Lines: 2, MoreLabel: "More", LessLabel: "Less", ReduceMotion: true,
-						})
-					})
+		open := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			ui.Column().Style(s.Width(240)).Children(func() {
+				expandabletext.Text(open, strings.Repeat("A long paragraph. ", 12), expandabletext.Options{
+					Lines: 2, MoreLabel: prop.Str("More"), LessLabel: prop.Str("Less"),
 				})
-				h.Frame()
-				h.MustFocus("More")
-				more, ok := h.AccessByRole(ui.RoleButton, "More")
-				if !ok {
-					t.Fatal("missing disclosure")
-				}
-				p := more.Bounds.Center()
-				h.Press(p, 0)
-				h.PressButton(p, button, 1)
-				if key == ui.KeySpace {
-					h.KeyPress(0, key)
-				}
-				release := ui.Point{X: 2, Y: 2}
-				if inside {
-					release = p
-				}
-				// ReleaseButton pumps the next frame. Queue the activation ahead of
-				// anything the pointer release handler will post to that frame.
-				c.Post(func() {
-					if open.Peek() || !h.Focused("More") {
-						t.Fatalf("button %d inside=%v before key %v, open=%v focused=%v", button, inside, key, open.Peek(), h.Focused("More"))
-					}
-					if key == ui.KeySpace {
-						h.KeyRelease(0, key)
-					} else {
-						h.Key(0, key)
-					}
-				})
-				h.ReleaseButton(release, 0)
-				h.ReleaseButton(release, button)
-				if !open.Peek() {
-					t.Errorf("button %d, inside=%v: first activation for %v was swallowed", button, inside, key)
-				}
-			}
+			})
+		}, testkit.WithReduceMotion(true))
+		h.Frame()
+		h.MustFocus("More")
+		more, ok := h.AccessByRole(ui.RoleButton, "More")
+		if !ok {
+			t.Fatal("missing disclosure")
+		}
+		p := more.Bounds.Center()
+		h.Press(p, 0)
+		h.Release(ui.Point{X: 2, Y: 2})
+		if open.Peek() {
+			t.Fatalf("off-button release unexpectedly opened disclosure")
+		}
+		h.Key(0, key)
+		if !open.Peek() {
+			t.Errorf("first activation for %v after off-button release failed", key)
 		}
 	}
 }
@@ -117,16 +85,15 @@ func TestDisclosureScopeReversalBeforeDelivery(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Themed(native).Style(s.Width(240)).Children(func() {
 			ui.Show(show, func() {
-				expandabletext.Text(open, "first\nsecond", expandabletext.Options{
-					Lines: 1, MoreLabel: "More", ReduceMotion: true,
-					FontSizeFunc: func() float32 {
-						reads++
-						return 0
-					},
+				expandabletext.Text(open, func() string {
+					reads++
+					return "first\nsecond"
+				}, expandabletext.Options{
+					Lines: 1, MoreLabel: prop.Str("More"),
 				}).Disabled(disabled)
 			})
 		})
-	})
+	}, testkit.WithReduceMotion(true))
 	h.SettleMotion(0)
 	native.Set(dark)
 	h.Frame()

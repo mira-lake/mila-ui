@@ -313,7 +313,7 @@ func TestTextAreaGalleryKeepsDraftUndoAndSeparateForms(t *testing.T) {
 	}
 	tt.SetLocale("zh-Hans")
 	mustClick(t, tt, "设为只读")
-	if !strings.Contains(inputCode("textarea-auto", d), "ReadOnly: true") || !strings.Contains(inputCode("textarea-auto", d), "MinLines: 3, MaxLines: 8") {
+	if !strings.Contains(inputCode("textarea-auto", d), "ReadOnly: prop.True") || !strings.Contains(inputCode("textarea-auto", d), "MinLines: 3, MaxLines: 8") {
 		t.Fatal("multiline usage does not match the actual options")
 	}
 	retained := d.Value.Get()
@@ -359,7 +359,7 @@ func TestTextAreaGalleryInvalidSettingAndCopiedUsage(t *testing.T) {
 			tt.Frame()
 			mustClick(t, tt, copyLabel)
 			source := tt.Clipboard()
-			if !strings.Contains(source, "textarea.TextArea(") || !strings.Contains(source, "Invalid: true") || !strings.Contains(source, tc.bounds) {
+			if !strings.Contains(source, "textarea.TextArea(") || !strings.Contains(source, "Invalid: prop.True") || !strings.Contains(source, tc.bounds) {
 				t.Fatalf("copied code did not match the active editor: %s", source)
 			}
 			s.documentState().Scroll.ScrollTo(0, 0)

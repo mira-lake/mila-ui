@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -34,16 +35,17 @@ func TestSegmentedNativeIdentityKeyboardAndAvailability(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Gap(16)).Children(func() {
 			ui.Button("Before")
-			segmented.Segmented(selected, options, segmented.Options{
-				Label:        "Mode",
-				DisabledFunc: disabled.Get,
-				VerticalFunc: vertical.Get,
-				OnChange: func(id string) {
-					if id != selected.Peek() {
-						t.Error("callback before binding")
-					}
-					changes++
-				},
+			ui.DynamicOn(vertical.Get, func(vert bool) {
+				segmented.Segmented(selected, options, segmented.Options{
+					Label:    prop.Str("Mode"),
+					Vertical: vert,
+					OnChange: func(id string) {
+						if id != selected.Peek() {
+							t.Error("callback before binding")
+						}
+						changes++
+					},
+				}).Disabled(disabled)
 			})
 			ui.Button("After")
 		})
@@ -145,13 +147,12 @@ func TestSegmentedActualParentGeometry(t *testing.T) {
 									{ID: "a", Label: "较长的中文显示方式需要完整阅读", Icon: icons.List()},
 									{ID: "b", Label: "Grid", Icon: icons.LayoutGrid()},
 								}, segmented.Options{
-									Label:        "Geometry",
-									Block:        block,
-									Vertical:     vertical,
-									ReduceMotion: true,
+									Label:    prop.Str("Geometry"),
+									Block:    block,
+									Vertical: vertical,
 								})
 							})
-						}, testkit.WithSize(900, 700), testkit.WithMode(mode))
+						}, testkit.WithSize(900, 700), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 						tt.Frame()
 						first := tt.MustAccessByRole(ui.RoleRadio, "较长的中文显示方式需要完整阅读")
 						second := tt.MustAccessByRole(ui.RoleRadio, "Grid")
@@ -188,8 +189,8 @@ func TestSegmentedIconNamesAndIndependentGroups(t *testing.T) {
 	}
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Gap(16)).Children(func() {
-			segmented.Segmented(a, options, segmented.Options{Label: "A", IconOnly: true})
-			segmented.Segmented(b, options, segmented.Options{Label: "B", Round: true})
+			segmented.Segmented(a, options, segmented.Options{Label: prop.Str("A"), IconOnly: true})
+			segmented.Segmented(b, options, segmented.Options{Label: prop.Str("B"), Round: true})
 		})
 	}, testkit.WithSize(600, 400))
 
@@ -234,13 +235,12 @@ func TestSegmentedWideEnglishLabelsStaySingleLine(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Width(tc.width), s.Align(s.Center)).Children(func() {
 					segmented.Segmented(selected, options, segmented.Options{
-						Label:        "Appearance",
-						Size:         tc.size,
-						Block:        tc.block,
-						ReduceMotion: true,
+						Label: prop.Str("Appearance"),
+						Size:  tc.size,
+						Block: tc.block,
 					})
 				})
-			}, testkit.WithSize(1280, 320))
+			}, testkit.WithSize(1280, 320), testkit.WithReduceMotion(true))
 			tt.Frame()
 			var bounds []ui.Rect
 			for _, opt := range options {
@@ -297,14 +297,13 @@ func TestSegmentedNarrowContainerNoOverflowAndBlockEquality(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Width(narrowW)).Children(func() {
 					segmented.Segmented(selected, options, segmented.Options{
-						Label:        "Narrow",
-						Block:        tc.block,
-						Round:        tc.round,
-						IconOnly:     tc.iconOnly,
-						ReduceMotion: true,
+						Label:    prop.Str("Narrow"),
+						Block:    tc.block,
+						Round:    tc.round,
+						IconOnly: tc.iconOnly,
 					})
 				})
-			}, testkit.WithSize(400, 400))
+			}, testkit.WithSize(400, 400), testkit.WithReduceMotion(true))
 			tt.Frame()
 			var bounds []ui.Rect
 			for _, opt := range options {
@@ -339,13 +338,12 @@ func TestSegmentedLocaleMutationInheritedFontAndRTL(t *testing.T) {
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Width(360)).Children(func() {
 				segmented.Segmented(selected, options, segmented.Options{
-					Label:        "Appearance",
-					Size:         button.Small,
-					Block:        true,
-					ReduceMotion: true,
+					Label: prop.Str("Appearance"),
+					Size:  button.Small,
+					Block: true,
 				})
 			})
-		}, testkit.WithSize(600, 240))
+		}, testkit.WithSize(600, 240), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 		mono := tt.MustAccessByRole(ui.RoleRadio, "Monochrome")
@@ -401,13 +399,12 @@ func TestSegmentedLocaleMutationInheritedFontAndRTL(t *testing.T) {
 			ui.Current().SetTheme(custom)
 			ui.Column().Style(s.Width(240)).Children(func() {
 				segmented.Segmented(selected, options, segmented.Options{
-					Label:        "Mono",
-					Size:         button.Small,
-					Block:        true,
-					ReduceMotion: true,
+					Label: prop.Str("Mono"),
+					Size:  button.Small,
+					Block: true,
 				})
 			})
-		}, testkit.WithSize(600, 240))
+		}, testkit.WithSize(600, 240), testkit.WithReduceMotion(true))
 		tt.Frame()
 		for _, opt := range options {
 			item := tt.MustAccessByRole(ui.RoleRadio, opt.Label)
@@ -429,12 +426,11 @@ func TestSegmentedLocaleMutationInheritedFontAndRTL(t *testing.T) {
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Width(320)).Children(func() {
 				segmented.Segmented(selected, options, segmented.Options{
-					Label:        "RTL",
-					Block:        true,
-					ReduceMotion: true,
+					Label: prop.Str("RTL"),
+					Block: true,
 				})
 			})
-		}, testkit.WithSize(600, 240))
+		}, testkit.WithSize(600, 240), testkit.WithReduceMotion(true))
 		tt.SetDirection(ui.RightToLeft)
 		tt.Frame()
 		first := tt.MustAccessByRole(ui.RoleRadio, "Standard")
@@ -477,14 +473,13 @@ func TestSegmentedAutoWidthNoSpuriousWrapAndResizeRecovery(t *testing.T) {
 					})
 					ui.Row().Style(s.NoShrink(true), s.Align(s.Center)).Children(func() {
 						segmented.Segmented(selected, options, segmented.Options{
-							Label:        "Range",
-							Size:         button.Small,
-							ReduceMotion: true,
+							Label: prop.Str("Range"),
+							Size:  button.Small,
 						})
 					})
 				})
 			})
-		}, testkit.WithSize(600, 240))
+		}, testkit.WithSize(600, 240), testkit.WithReduceMotion(true))
 		tt.Frame()
 		first := tt.MustAccessByRole(ui.RoleRadio, pair[0])
 		second := tt.MustAccessByRole(ui.RoleRadio, pair[1])
@@ -507,12 +502,11 @@ func TestSegmentedAutoWidthNoSpuriousWrapAndResizeRecovery(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Dynamic(func() s.Attr { return s.Width(width.Get()) })).Children(func() {
 			segmented.Segmented(selected, options, segmented.Options{
-				Label:        "Resize",
-				Size:         button.Small,
-				ReduceMotion: true,
+				Label: prop.Str("Resize"),
+				Size:  button.Small,
 			})
 		})
-	}, testkit.WithSize(400, 320))
+	}, testkit.WithSize(400, 320), testkit.WithReduceMotion(true))
 	tt.Frame()
 	tt.Frame()
 	aNarrow := tt.MustAccessByRole(ui.RoleRadio, "Alpha")
@@ -544,12 +538,11 @@ func TestSegmentedAutoWidthNoSpuriousWrapAndResizeRecovery(t *testing.T) {
 		ttEmpty := testkit.New(t, func() {
 			ui.Column().Style(s.Dynamic(func() s.Attr { return s.Width(boxW.Get()) })).Children(func() {
 				segmented.Segmented(sel, opts, segmented.Options{
-					Label:        "Empty",
-					Size:         button.Small,
-					ReduceMotion: true,
+					Label: prop.Str("Empty"),
+					Size:  button.Small,
 				})
 			})
-		}, testkit.WithSize(240, 200))
+		}, testkit.WithSize(240, 200), testkit.WithReduceMotion(true))
 		ttEmpty.Frame()
 		ttEmpty.Frame()
 		radios := collectRoleNodes(ttEmpty.AccessAll(), ui.RoleRadio)
@@ -592,12 +585,11 @@ func TestSegmentedAutoWidthNoSpuriousWrapAndResizeRecovery(t *testing.T) {
 		ttIconEmpty := testkit.New(t, func() {
 			ui.Column().Style(s.Width(boxW)).Children(func() {
 				segmented.Segmented(sel, opts, segmented.Options{
-					Label:        "IconEmpty",
-					Size:         button.Small,
-					ReduceMotion: true,
+					Label: prop.Str("IconEmpty"),
+					Size:  button.Small,
 				})
 			})
-		}, testkit.WithSize(240, 200))
+		}, testkit.WithSize(240, 200), testkit.WithReduceMotion(true))
 		ttIconEmpty.Frame()
 		ttIconEmpty.Frame()
 		radios := collectRoleNodes(ttIconEmpty.AccessAll(), ui.RoleRadio)
@@ -636,7 +628,9 @@ func BenchmarkSegmentedRebuild(b *testing.B) {
 		{ID: "c", Label: "Month"},
 	}
 	tt := ui.NewTester(func() {
-		segmented.Segmented(selected, options, segmented.Options{Label: "Range", ReduceMotion: true})
+		theme.WithReducedMotion(ui.NewSignal(true), func() {
+			segmented.Segmented(selected, options, segmented.Options{Label: prop.Str("Range")})
+		})
 	}, 520, 120)
 	b.ReportAllocs()
 	b.ResetTimer()

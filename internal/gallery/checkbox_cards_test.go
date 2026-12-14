@@ -41,7 +41,7 @@ func TestCheckboxCardsCatalogUsageAndStateIsolation(t *testing.T) {
 		d.Disabled.Set(true)
 		d.Reduced.Set(true)
 		source := checkboxCardCode(index, d, "en")
-		if !strings.Contains(source, "Disabled: true") || !strings.Contains(source, "ReduceMotion: true") || !strings.Contains(source, "Checked: model.") {
+		if !strings.Contains(source, ".Disabled(true)") || !strings.Contains(source, "theme.WithReducedMotion(ui.NewSignal(true)") || !strings.Contains(source, "Checked: model.") {
 			t.Fatal("usage stale")
 		}
 		if index == 2 && !strings.Contains(source, "Layout: checkboxcard.List") {

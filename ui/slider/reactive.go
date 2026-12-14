@@ -2,199 +2,73 @@ package slider
 
 import (
 	"math"
-	"slices"
-	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/slidercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
-func optFloat64(static float64, fn func() float64) (read func() float64, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemoFunc(fn, slidercore.SameFloat)
-		return m.Get, true
-	}
-	return readers.Fixed(static), false
-}
+var disabledLayoutStyle = s.Of(s.Position(s.Absolute), s.Size(0), s.Disabled(s.Width(1)))
 
-func optMarks(static []SliderMark, fn func() []SliderMark) (read func() []SliderMark, dynamic bool) {
-	if fn != nil {
-		m := ui.NewMemoFunc(func() *[]SliderMark {
-			marks := slices.Clone(fn())
-			return &marks
-		}, func(a, b *[]SliderMark) bool { return slices.Equal(*a, *b) })
-		return func() []SliderMark { return *m.Get() }, true
-	}
-	return readers.Fixed(slices.Clone(static)), false
-}
-
-func resolveFloatSignal(static *ui.Signal[float64], fn func() *ui.Signal[float64], fallbackVal float64) (read func() *ui.Signal[float64], dynamic bool, fallback *ui.Signal[float64]) {
-	fallback = ui.NewSignal(fallbackVal).OwnedWrite()
-	if fn != nil {
-		// Dynamic source: nil maps to an isolated local fallback signal, never
-		// back to static, so A -> nil -> A cleanly retires active gestures and
-		// bubbles without mutating A.
-		m := ui.NewMemo(func() *ui.Signal[float64] {
-			if sig := fn(); sig != nil {
-				return sig
-			}
-			return fallback
+// observeLayoutDisabled attaches a passive zero-size layout leaf that reports
+// el's effective disabled state after layout without replacing Draw.
+func observeLayoutDisabled(el ui.Element) ui.Reader[bool] {
+	if leaf, ok := paintutil.PassiveLeaf(el, disabledLayoutStyle); ok {
+		sz := leaf.Size()
+		return ui.NewMemo(func() bool {
+			return sz.Get().Width > 0
 		})
-		return m.Get, true, fallback
 	}
-	if static != nil {
-		return func() *ui.Signal[float64] { return static }, false, fallback
-	}
-	return func() *ui.Signal[float64] { return fallback }, false, fallback
+	return ui.NewSignal(false)
 }
 
-func resolveStringSignal(static *ui.Signal[string], fn func() *ui.Signal[string]) (read func() *ui.Signal[string], dynamic bool, fallback *ui.Signal[string]) {
-	fallback = ui.NewSignal("").OwnedWrite()
-	if fn != nil {
-		m := ui.NewMemo(func() *ui.Signal[string] {
-			if sig := fn(); sig != nil {
-				return sig
-			}
-			return fallback
-		})
-		return m.Get, true, fallback
+// observeControlDisabled attaches both a layout-convergent reactive disabled
+// reader and a synchronous disabled probe (covering zero-frame ancestor
+// disables before pointer or key input).
+func observeControlDisabled(el ui.Element) (ui.Reader[bool], func() bool) {
+	reader := observeLayoutDisabled(el)
+	probe := paintutil.DisabledProbe(el)
+	isDisabled := func() bool {
+		return paintutil.DisabledNow(el, probe)
 	}
-	if static != nil {
-		return func() *ui.Signal[string] { return static }, false, fallback
-	}
-	return func() *ui.Signal[string] { return fallback }, false, fallback
+	return reader, isDisabled
 }
 
-// applyConditionalDisabled binds Disabled onto el only when the component
-// explicitly requests disabled state or a reactive DisabledFunc, never
-// overwriting caller-chained Disabled(true) with a static false.
-func applyConditionalDisabled(el ui.Element, static bool, fn func() bool) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		el.Disabled(m)
-		return
-	}
-	if static {
-		el.Disabled(true)
+func bindPropLabel(el ui.Element, label prop.Text) {
+	if label != nil {
+		el.Label(ui.NewMemo(label))
 	}
 }
 
-func bindLabel(el ui.Element, static string, fn func() string) {
-	if fn != nil {
-		m := ui.NewMemo(fn)
-		el.Label(m)
-		return
+// sliderPointerLocal maps ev.Window into el's local coordinates via
+// paintutil.PointerLocal, falling back to directional saturation for extreme
+// synthetic coordinates (>1e6 DIP or overflowed inverse transforms) so drags
+// clamp cleanly to endpoints without NaN propagation.
+func sliderPointerLocal(el ui.Element, ev ui.PointerEvent) (lx, ly float32, ok bool) {
+	if pt, valid := paintutil.PointerLocal(el, ev); valid {
+		return pt.X, pt.Y, true
 	}
-	if static != "" {
-		el.Label(static)
-	}
-}
-
-func observeSlider(host ui.Element, disabled func() bool) *paintutil.HostProbe {
-	probe := paintutil.NewHostProbe(true, disabled, nil)
-	probe.Attach(host)
-	return probe
-}
-
-// ambientPacer schedules cancelable paint-only repaints matching a resolved
-// motion.FramePace so pausing, hiding, clipping, disabling, or unmounting
-// stops scheduled wakeups immediately without residual timers.
-type ambientPacer struct {
-	c      *ui.Context
-	el     ui.Element
-	alive  bool
-	cancel func()
-	dueAt  time.Time
-	fire   func()
-}
-
-func newAmbientPacer(c *ui.Context, el ui.Element) *ambientPacer {
-	ap := &ambientPacer{
-		c:     c,
-		el:    el,
-		alive: true,
-	}
-	ap.fire = func() {
-		ap.cancel = nil
-		ap.dueAt = time.Time{}
-		if ap.alive && ap.el.Valid() {
-			ap.el.Repaint()
+	const far float32 = 1e9
+	clamp := func(v, fallback float32) float32 {
+		if slidercore.IsFinite32(v) && v >= -far && v <= far {
+			return v
 		}
+		if math.IsInf(float64(v), 1) || (!math.IsNaN(float64(fallback)) && fallback > 0) {
+			return far
+		}
+		if math.IsInf(float64(v), -1) || (!math.IsNaN(float64(fallback)) && fallback < 0) {
+			return -far
+		}
+		return 0
 	}
-	ui.OnCleanup(func() {
-		ap.alive = false
-		ap.stop()
-	})
-	return ap
-}
-
-func (ap *ambientPacer) stop() {
-	if ap.cancel != nil {
-		ap.cancel()
-		ap.cancel = nil
-		ap.dueAt = time.Time{}
-	}
-}
-
-func (ap *ambientPacer) request(p *ui.Painter, pace motion.FramePace) {
-	if !ap.alive || p == nil {
-		ap.stop()
-		return
-	}
-	fps := pace.EffectiveFPS(p.Accelerated())
-	if fps <= 0 {
-		ap.stop()
-		p.AnimationFrame()
-		return
-	}
-	delay := motion.BoundedFrameDelay(fps, time.Hour)
-	now := p.Now()
-	at := now.Add(delay)
-	if ap.cancel != nil && !at.Before(ap.dueAt) {
-		return
-	}
-	ap.stop()
-	ap.dueAt = at
-	ap.cancel = ap.c.After(delay, ap.fire)
-}
-
-// pointerLocalPos maps ev.Window into el's layout box via WindowToLocal so
-// dragging tracks 1:1 under scaled or transformed ancestors. Non-finite inverse
-// results from extreme distant window coordinates saturate cleanly so sliders
-// clamp to endpoints without NaN propagation.
-func pointerLocalPos(el ui.Element, ev ui.PointerEvent) (lx, ly float32, ok bool) {
 	if el.Valid() {
-		x, y, valid := el.WindowToLocal(ev.Window.X, ev.Window.Y)
-		if valid {
-			if slidercore.IsFinite32(x) && slidercore.IsFinite32(y) {
-				return x, y, true
-			}
-			// Extreme window coordinates (e.g., ±MaxFloat32 under a scale < 1)
-			// can overflow float32 during inverse transform. Preserve direction.
-			lx = sanitizeExtremeCoord(x, ev.Window.X)
-			ly = sanitizeExtremeCoord(y, ev.Window.Y)
-			return lx, ly, true
+		if x, y, valid := el.WindowToLocal(ev.Window.X, ev.Window.Y); valid {
+			return clamp(x, ev.Window.X), clamp(y, ev.Window.Y), true
 		}
 	}
-	return sanitizeExtremeCoord(ev.X, ev.Window.X), sanitizeExtremeCoord(ev.Y, ev.Window.Y), true
-}
-
-func sanitizeExtremeCoord(v, fallback float32) float32 {
-	if slidercore.IsFinite32(v) {
-		return v
-	}
-	const big = 1e9
-	if math.IsInf(float64(v), 1) || (!math.IsNaN(float64(fallback)) && fallback > 0) {
-		return big
-	}
-	if math.IsInf(float64(v), -1) || (!math.IsNaN(float64(fallback)) && fallback < 0) {
-		return -big
-	}
-	return 0
+	return clamp(ev.X, ev.Window.X), clamp(ev.Y, ev.Window.Y), true
 }
 
 func isSliderKey(k ui.Key, mods ui.Modifiers) bool {
@@ -299,12 +173,6 @@ func accessStepFor(minVal, maxVal, step float64) float64 {
 	return keyStep
 }
 
-func sameScale(minA, maxA, stepA, minB, maxB, stepB float64) bool {
-	return slidercore.SameFloat(minA, minB) &&
-		slidercore.SameFloat(maxA, maxB) &&
-		slidercore.SameFloat(stepA, stepB)
-}
-
 func toStyleAlign(a slidercore.Align) s.Alignment {
 	switch a {
 	case slidercore.AlignStart:
@@ -314,4 +182,38 @@ func toStyleAlign(a slidercore.Align) s.Alignment {
 	default:
 		return s.Center
 	}
+}
+
+func hashMix(h, v uint64) uint64 {
+	h ^= v
+	h *= 1099511628211
+	return h
+}
+
+func hashFloat64(h uint64, v float64) uint64 {
+	if math.IsNaN(v) {
+		return hashMix(h, 0x7ff8000000000001)
+	}
+	if v == 0 {
+		v = 0
+	}
+	return hashMix(h, math.Float64bits(v))
+}
+
+func hashBoolBits(flags ...bool) uint64 {
+	var bits uint64
+	for i, flag := range flags {
+		if flag {
+			bits |= 1 << uint(i)
+		}
+	}
+	return bits
+}
+
+func hashColor(h uint64, c s.Color) uint64 {
+	v := uint64(c.R) | uint64(c.G)<<8 | uint64(c.B)<<16 | uint64(c.A)<<24
+	if c.IsSet() {
+		v |= 1 << 32
+	}
+	return hashMix(h, v)
 }

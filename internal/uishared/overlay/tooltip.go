@@ -15,6 +15,8 @@ type LabelTip struct {
 	Style   s.Attr
 }
 
+// Mount attaches hover and focus-visible tooltip presentation to anchor without
+// adding a second accessible description.
 func (t LabelTip) Mount(anchor ui.Element, hovered ui.Reader[bool]) {
 	open := ui.NewSignal(false).OwnedWrite()
 	dismissed := ui.NewSignal(false).OwnedWrite()
@@ -28,19 +30,37 @@ func (t LabelTip) Mount(anchor ui.Element, hovered ui.Reader[bool]) {
 			open.Set(true)
 		}
 	}
-	type state struct{ hover, focus, dismissed, available bool }
-	readers.WatchSnapshot(func() state {
+	readers.WatchInt(func() int {
 		hover, focus := hovered.Get(), anchor.FocusVisible()
-		return state{hover, focus, dismissed.Get(), (hover || focus) && available()}
-	}, func(next, _ state) {
+		dis := dismissed.Get()
+		avail := (hover || focus) && available()
+		bits := 0
+		if hover {
+			bits |= 1
+		}
+		if focus {
+			bits |= 2
+		}
+		if dis {
+			bits |= 4
+		}
+		if avail {
+			bits |= 8
+		}
+		return bits
+	}, func(next, _ int) {
+		hover := next&1 != 0
+		focus := next&2 != 0
+		dis := next&4 != 0
+		avail := next&8 != 0
 		switch {
-		case !next.available || next.dismissed:
+		case !avail || dis:
 			dwell.Reset()
 			open.Set(false)
-			if !next.hover && !next.focus {
+			if !hover && !focus {
 				dismissed.Set(false)
 			}
-		case next.focus:
+		case focus:
 			dwell.Reset()
 			open.Set(true)
 		case !open.Peek():

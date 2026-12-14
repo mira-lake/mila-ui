@@ -1,7 +1,6 @@
 package tableofcontents
 
 import (
-	"slices"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -13,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -37,25 +37,22 @@ func (st *State) Close() {
 	*st = State{}
 }
 
+// ReadingValue is the positional scroll progress accepted by Navigation:
+// either a static Reading snapshot or a reactive getter returning one.
+type ReadingValue interface {
+	Reading | func() Reading
+}
+
 // Options configures navigation. OnNavigate receives a heading identity; the
-// host performs the real scroll using the same Offset as Reading. ReduceMotion
-// makes the reading marker and directory scroll immediate. Height bounds the
-// directory independently.
-//
-// Optional *Reader fields supply reactive overrides (for example *ui.Signal or
-// *ui.Memo) so live document, scroll progress, label, height, or motion-policy
-// updates apply in place without remounting rows or dropping keyboard focus.
-// Nil and typed-nil readers fall back to their static counterparts.
+// host performs the real scroll using the same Offset as Reading. Height bounds
+// the directory independently (nonpositive or nonfinite values default to
+// MaxHeight 360 DIP). Reduced motion follows scoped theme.WithReducedMotion,
+// window motion policy, and system preferences. Disable navigation by chaining
+// Element.Disabled on the returned element or an ancestor.
 type Options struct {
-	Label              string
-	LabelReader        ui.Reader[string]
-	Height             float32
-	HeightReader       ui.Reader[float32]
-	ReduceMotion       bool
-	ReduceMotionReader ui.Reader[bool]
-	ItemsReader        ui.Reader[[]Item]
-	ReadingReader      ui.Reader[Reading]
-	OnNavigate         func(string)
+	Label      prop.Text
+	Height     float32
+	OnNavigate func(string)
 }
 
 func viewportHeightAttr(h float32) s.Attr {
@@ -66,38 +63,40 @@ func viewportHeightAttr(h float32) s.Attr {
 }
 
 // Navigation draws a compact directory whose labels and continuous lane share
-// actual native row bounds. Items and reading must describe one document revision.
-// Tab visits native buttons; arrows and Home/End move focus within this landmark.
-// A nil state uses element-local fallback state scoped to the mounted navigation.
-func Navigation(st *State, items []Item, r Reading, o Options) ui.Element {
+// actual native row bounds. Items and reading must describe one document
+// revision; passing reactive sources updates active headings and scroll
+// progress in place without remounting rows or dropping keyboard focus. Tab
+// visits native buttons; arrows and Home/End move focus within this landmark.
+// A nil state uses element-local fallback state scoped to the mounted
+// navigation.
+func Navigation[L ui.ListValue[Item], R ReadingValue](st *State, items L, reading R, o Options) ui.Element {
+	list := readers.ListOf[Item](items)
+	var (
+		staticReading Reading
+		readReading   func() Reading
+	)
+	switch v := any(reading).(type) {
+	case Reading:
+		staticReading = v
+	case func() Reading:
+		readReading = v
+	}
+	return mountNavigation(st, list.Static, list.Live, staticReading, readReading, o)
+}
+
+func mountNavigation(
+	st *State,
+	staticItems []Item,
+	readItems func() []Item,
+	staticReading Reading,
+	readReading func() Reading,
+	o Options,
+) ui.Element {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	policyReduced := motion.Reduced(false)
 	winActive := c.WindowActive()
 	winHidden := c.WindowHidden()
-
-	var (
-		labelR   ui.Reader[string]
-		heightR  ui.Reader[float32]
-		reduceR  ui.Reader[bool]
-		itemsR   ui.Reader[[]Item]
-		readingR ui.Reader[Reading]
-	)
-	if !readers.IsNil(o.LabelReader) {
-		labelR = o.LabelReader
-	}
-	if !readers.IsNil(o.HeightReader) {
-		heightR = o.HeightReader
-	}
-	if !readers.IsNil(o.ReduceMotionReader) {
-		reduceR = o.ReduceMotionReader
-	}
-	if !readers.IsNil(o.ItemsReader) {
-		itemsR = o.ItemsReader
-	}
-	if !readers.IsNil(o.ReadingReader) {
-		readingR = o.ReadingReader
-	}
 
 	if st == nil {
 		st = &State{}
@@ -108,23 +107,21 @@ func Navigation(st *State, items []Item, r Reading, o Options) ui.Element {
 		snapMemo   *ui.Memo[*tocSnapshot]
 		staticSnap tocSnapshot
 	)
-	if itemsR != nil || readingR != nil {
-		staticItems := slices.Clone(items)
-		staticReading := r
+	if readItems != nil || readReading != nil {
 		snapMemo = ui.NewMemoFunc(func() *tocSnapshot {
 			curItems := staticItems
-			if itemsR != nil {
-				curItems = itemsR.Get()
+			if readItems != nil {
+				curItems = readItems()
 			}
 			curReading := staticReading
-			if readingR != nil {
-				curReading = readingR.Get()
+			if readReading != nil {
+				curReading = readReading()
 			}
 			snap := buildSnapshot(curItems, curReading)
 			return &snap
 		}, func(a, b *tocSnapshot) bool { return equalSnapshots(*a, *b) })
 	} else {
-		staticSnap = buildSnapshot(items, r)
+		staticSnap = buildSnapshot(staticItems, staticReading)
 	}
 
 	peekSnap := func() tocSnapshot {
@@ -134,55 +131,25 @@ func Navigation(st *State, items []Item, r Reading, o Options) ui.Element {
 		return staticSnap
 	}
 
-	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Role(ui.RoleNavigation)
-	switch {
-	case labelR != nil:
-		root.Label(func() string {
-			if v := labelR.Get(); v != "" {
-				return v
-			}
-			return i18n.Text("contentsTitle", nil)
-		})
-	case o.Label != "":
-		root.Label(o.Label)
-	default:
-		root.Label(func() string {
-			return i18n.Text("contentsTitle", nil)
-		})
+	readLabel := func() string {
+		if v := prop.ReadText(o.Label); v != "" {
+			return v
+		}
+		return i18n.Text("contentsTitle", nil)
 	}
 
+	root := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Role(ui.RoleNavigation).Label(readLabel)
 	inView := root.InView(ui.InViewOptions{})
 
 	root.Children(func() {
-		headerStyle := []s.Attr{
+		ui.Text(readLabel).Style(
+			s.NoShrink(true),
 			s.FontWeight(s.Semibold),
 			s.MarginBottom(10),
 			paintutil.Caption(tokens),
-		}
-		switch {
-		case labelR != nil:
-			ui.Text(func() string {
-				if v := labelR.Get(); v != "" {
-					return v
-				}
-				return i18n.Text("contentsTitle", nil)
-			}).Style(headerStyle...)
-		case o.Label != "":
-			ui.Text(o.Label).Style(headerStyle...)
-		default:
-			ui.Text(func() string {
-				return i18n.Text("contentsTitle", nil)
-			}).Style(headerStyle...)
-		}
+		)
 
-		heightAttr := viewportHeightAttr(o.Height)
-		if heightR != nil {
-			heightAttr = s.Dynamic(func() s.Attr {
-				return viewportHeightAttr(heightR.Get())
-			})
-		}
-
-		viewport := ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), heightAttr)
+		viewport := ui.ScrollView().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), viewportHeightAttr(o.Height))
 		vpSize := viewport.Size()
 		viewport.OnScroll(func(ui.ScrollEvent) bool {
 			st.cancelForManualScroll(c.Now())
@@ -193,22 +160,23 @@ func Navigation(st *State, items []Item, r Reading, o Options) ui.Element {
 			column := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.PaddingTop(6), s.PaddingBottom(6))
 
 			initialSnap := peekSnap()
-			initialTok := tokens.Peek()
 			lane := &laneGeometry{
 				value:  float64(initialSnap.target),
 				target: initialSnap.target,
 				stamp:  c.Now(),
-				rtl:    ui.Untrack(func() bool { return c.Direction() == ui.RightToLeft }),
-				base:   initialTok.Border.Hairline,
-				accent: initialTok.Selection.Mark,
+				base:   tokens.Peek().Border.Hairline,
+				accent: tokens.Peek().Selection.Mark,
 			}
+			rtlSig := mount.WatchRTL(c, column, func(rtl bool) {
+				if !lane.disposed {
+					lane.rtl = rtl
+					column.Repaint()
+				}
+			})
+			lane.rtl = rtlSig.Peek()
 
 			isReducedPeek := func() bool {
-				optRed := o.ReduceMotion
-				if reduceR != nil {
-					optRed = reduceR.Peek()
-				}
-				return optRed || policyReduced.Peek() || c.Instant() || lane.disabled ||
+				return policyReduced.Peek() || c.Instant() || lane.disabled ||
 					winHidden.Peek() || !winActive.Peek() || !inView.Peek()
 			}
 
@@ -285,10 +253,6 @@ func Navigation(st *State, items []Item, r Reading, o Options) ui.Element {
 				hasPrevSnap bool
 			)
 			ui.Effect(func() {
-				optRed := o.ReduceMotion
-				if reduceR != nil {
-					optRed = reduceR.Get()
-				}
 				polRed := policyReduced.Get()
 				hidden := winHidden.Get()
 				activeWin := winActive.Get()
@@ -319,7 +283,7 @@ func Navigation(st *State, items []Item, r Reading, o Options) ui.Element {
 					column.Repaint()
 				}
 
-				reduced := optRed || polRed || hidden || !activeWin || !visible || lane.disabled
+				reduced := polRed || hidden || !activeWin || !visible || lane.disabled
 				if !visible && seenInView {
 					if snapChanged {
 						// A document or progress change while already offscreen runs before the
@@ -351,26 +315,22 @@ func Navigation(st *State, items []Item, r Reading, o Options) ui.Element {
 				}
 			})
 
-			ui.Effect(func() {
-				_ = c.Direction()
-				_ = tokens.Get()
+			readers.WatchUint64(func() uint64 {
+				return paintutil.TokenStamp(tokens.Get())
+			}, func(_, _ uint64) {
 				if !lane.disposed {
 					column.Repaint()
 				}
 			})
 
-			var dirRow, dirProbe ui.Element
-
 			column.DrawOver(func(p *ui.Painter, box ui.Rect) {
-				if !dirRow.Valid() || !dirProbe.Valid() || !viewport.Valid() {
+				if !viewport.Valid() {
 					return
 				}
 				if !lane.disposed {
 					tok := paintutil.WindowTokens(p, tokens.Peek(), winActive.Peek())
 					lane.base, lane.accent = tok.Border.Hairline, tok.Selection.Mark
-					if rb, pb := dirRow.LayoutBounds(), dirProbe.LayoutBounds(); rb.W > 0 && pb.W > 0 {
-						lane.rtl = pb.X > rb.X+0.5
-					}
+					lane.rtl = rtlSig.Peek()
 					disabled := p.Disabled()
 					becameDisabled := disabled && !lane.disabled
 					lane.disabled = disabled
@@ -448,16 +408,6 @@ func Navigation(st *State, items []Item, r Reading, o Options) ui.Element {
 			}
 
 			column.Children(func() {
-				// Out-of-flow 2x1 probe resolves the effective subtree direction
-				// (honoring both window SetDirection and ancestor Direction overrides).
-				dirRow = ui.Row().Style(
-					s.Position(s.Absolute), s.Top(0), s.InsetStart(0),
-					s.Width(2), s.Height(1),
-				).PassThrough(true).IgnoreInput(true).AccessHidden(true)
-				dirRow.Children(func() {
-					dirProbe = ui.Box().Style(s.Width(1), s.Height(1)).PassThrough(true).IgnoreInput(true).AccessHidden(true)
-				})
-
 				rowBaseStyle := []s.Attr{
 					s.Width(s.Fill),
 					s.MinWidth(0),
@@ -564,7 +514,7 @@ func Navigation(st *State, items []Item, r Reading, o Options) ui.Element {
 					attachKeyNav(b, rowKey)
 				}
 				if snapMemo != nil {
-					ui.For[string, string](func() []string { return snapMemo.Get().keys }, func(k string) string { return k }, func(rowKey string) {
+					mount.ForStrings(func() []string { return snapMemo.Get().keys }, func(rowKey string) {
 						view := ui.NewMemoFunc(func() *rowView {
 							snap := snapMemo.Get()
 							idx, ok := snap.indexByKey[rowKey]

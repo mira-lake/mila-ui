@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -118,18 +119,18 @@ func panelRevealSettings(d *panelRevealDemo) {
 	ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.End)).Children(func() {
 		pageTransitionLabel(panelRevealCopy(locale, "Mode"), func() {
 			segmented.Segmented(d.Mode, panelRevealModeOptions(locale), segmented.Options{
-				Label: panelRevealCopy(locale, "Mode"),
+				Label: prop.Str(panelRevealCopy(locale, "Mode")),
 				Size:  button.Small,
 			})
 		})
 		pageTransitionLabel(panelRevealCopy(locale, "Edge"), func() {
 			segmented.Segmented(d.Edge, panelRevealEdgeOptions(locale), segmented.Options{
-				Label: panelRevealCopy(locale, "Edge"),
+				Label: prop.Str(panelRevealCopy(locale, "Edge")),
 				Size:  button.Small,
 			})
 		})
 		checkbox.Checkbox(d.Reduced, checkbox.Options{
-			Label: panelRevealCopy(locale, "ReduceMotion"),
+			Label: prop.Str(panelRevealCopy(locale, "ReduceMotion")),
 		})
 	})
 }
@@ -399,11 +400,13 @@ func renderPanelReveal(d *panelRevealDemo) {
 			// Stage body: push uses flex flow with zero gap; overlay keeps main untouched.
 			stage := ui.Box().Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0), style.Overflow(style.Clip))
 			stage.Children(func() {
-				ui.DynamicOn(func() [2]string { return [2]string{d.Mode.Get(), d.Edge.Get()} }, func(layout [2]string) {
-					mode, _ := panelRevealMode(layout[0])
-					edge, _ := panelRevealEdge(layout[1])
-					renderPanelLayout(d, mode, edge)
-				})
+				galleryWithReduced(d.Reduced, func() {
+					ui.DynamicOn(func() [2]string { return [2]string{d.Mode.Get(), d.Edge.Get()} }, func(layout [2]string) {
+						mode, _ := panelRevealMode(layout[0])
+						edge, _ := panelRevealEdge(layout[1])
+						renderPanelLayout(d, mode, edge)
+					})
+				}, style.Width(style.Fill), style.Height(style.Fill))
 			})
 		})
 	})
@@ -425,7 +428,7 @@ func renderPanelLayout(d *panelRevealDemo, mode motion.PanelRevealMode, edge mot
 		size = 152
 	}
 	reveal := func() {
-		motion.PanelReveal(d.Open, motion.PanelRevealOptions{Mode: mode, Edge: edge, Size: size, ReduceMotionFunc: d.Reduced.Get}, func() {
+		motion.PanelReveal(d.Open, motion.PanelRevealOptions{Mode: mode, Edge: edge, Size: size}, func() {
 			renderPanelRevealInspector(d, mode, edge, horizontal)
 		})
 	}
@@ -532,39 +535,48 @@ func panelRevealCode(d *panelRevealDemo) string {
 		var reveal strings.Builder
 
 		reveal.WriteString("    motion.PanelReveal(model.Open, motion.PanelRevealOptions{\n")
-		fmt.Fprintf(&reveal, "        Mode:         motion.%s,\n", modeName)
-		fmt.Fprintf(&reveal, "        Edge:         motion.%s,\n", edgeName)
-		fmt.Fprintf(&reveal, "        Size:         %d,\n", size)
-		fmt.Fprintf(&reveal, "        ReduceMotion: %t,\n", key.Reduced)
+		fmt.Fprintf(&reveal, "        Mode: motion.%s,\n", modeName)
+		fmt.Fprintf(&reveal, "        Edge: motion.%s,\n", edgeName)
+		fmt.Fprintf(&reveal, "        Size: %d,\n", size)
 		reveal.WriteString("    }, func() {\n")
 		reveal.WriteString("        inspectorPanel()\n")
 		reveal.WriteString("    })\n")
 		revealBlock := reveal.String()
 
-		var b strings.Builder
-		b.WriteString("// Store model.Open as a *ui.Signal[bool] to keep the inspector mounted while closed.\n")
+		var body strings.Builder
 		if mode == motion.PanelRevealOverlay {
-			b.WriteString("ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip)).Children(func() {\n")
-			b.WriteString("    mainWorkspace()\n")
-			b.WriteString(revealBlock)
-			b.WriteString("})")
-			return b.String()
+			body.WriteString("ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Overflow(style.Clip)).Children(func() {\n")
+			body.WriteString("    mainWorkspace()\n")
+			body.WriteString(revealBlock)
+			body.WriteString("})")
+		} else {
+			mainSlot := "    ui.Box().Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0)).Children(func() { mainWorkspace() })\n"
+			if edge == motion.PanelEdgeTop || edge == motion.PanelEdgeBottom {
+				body.WriteString("ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(0), style.Align(style.Stretch)).Children(func() {\n")
+			} else {
+				body.WriteString("ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(0), style.Align(style.Stretch)).Direction(ui.LeftToRight).Children(func() {\n")
+			}
+			if edge == motion.PanelEdgeLeft || edge == motion.PanelEdgeTop {
+				body.WriteString(revealBlock)
+				body.WriteString(mainSlot)
+			} else {
+				body.WriteString(mainSlot)
+				body.WriteString(revealBlock)
+			}
+			body.WriteString("})")
 		}
 
-		mainSlot := "    ui.Box().Style(style.Grow(1), style.MinWidth(0), style.MinHeight(0)).Children(func() { mainWorkspace() })\n"
-		if edge == motion.PanelEdgeTop || edge == motion.PanelEdgeBottom {
-			b.WriteString("ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(0), style.Align(style.Stretch)).Children(func() {\n")
+		var b strings.Builder
+		b.WriteString("// Store model.Open as a *ui.Signal[bool] to keep the inspector mounted while closed.\n")
+		if key.Reduced {
+			b.WriteString("theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
+			for _, line := range strings.Split(body.String(), "\n") {
+				b.WriteString("    " + line + "\n")
+			}
+			b.WriteString("})")
 		} else {
-			b.WriteString("ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(0), style.Align(style.Stretch)).Direction(ui.LeftToRight).Children(func() {\n")
+			b.WriteString(body.String())
 		}
-		if edge == motion.PanelEdgeLeft || edge == motion.PanelEdgeTop {
-			b.WriteString(revealBlock)
-			b.WriteString(mainSlot)
-		} else {
-			b.WriteString(mainSlot)
-			b.WriteString(revealBlock)
-		}
-		b.WriteString("})")
 		return b.String()
 	})
 }

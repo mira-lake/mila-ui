@@ -15,13 +15,10 @@ import (
 
 // PathValueOptions controls the density and font family of a read-only path
 // display. Compact matches compact Descriptions typography; Mono switches to
-// the active theme's monospace font stack. Optional CompactReader and
-// MonoReader update those flags reactively in place without remounting.
+// the active theme's monospace font stack.
 type PathValueOptions struct {
-	Compact       bool
-	Mono          bool
-	CompactReader ui.Reader[bool]
-	MonoReader    ui.Reader[bool]
+	Compact bool
+	Mono    bool
 }
 
 type pathDrawState struct {
@@ -62,21 +59,6 @@ func PathValue[V ui.StringValue](value V, o PathValueOptions) ui.Element {
 func mountPathValue(readValue func() string, o PathValueOptions) ui.Element {
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	hasCompactReader := !readers.IsNil(o.CompactReader)
-	hasMonoReader := !readers.IsNil(o.MonoReader)
-
-	isCompact := func() bool {
-		if hasCompactReader {
-			return o.CompactReader.Get()
-		}
-		return o.Compact
-	}
-	isMono := func() bool {
-		if hasMonoReader {
-			return o.MonoReader.Get()
-		}
-		return o.Mono
-	}
 
 	box := ui.Box().
 		Style(
@@ -85,7 +67,7 @@ func mountPathValue(readValue func() string, o PathValueOptions) ui.Element {
 			s.Height(func() s.Length {
 				tok := tokens.Get()
 				size := tok.Typography.Body
-				if isCompact() {
+				if o.Compact {
 					size = tok.Typography.Label
 				}
 				return s.Px(size * 1.5)
@@ -97,17 +79,17 @@ func mountPathValue(readValue func() string, o PathValueOptions) ui.Element {
 
 	var state pathDrawState
 	var watchInit bool
-	readers.WatchSnapshot(func() pathDrawState {
+	ui.Effect(func() {
 		tok := tokens.Get()
 		size := tok.Typography.Body
-		if isCompact() {
+		if o.Compact {
 			size = tok.Typography.Label
 		}
 		font := tok.Typography.UIFont
-		if isMono() {
+		if o.Mono {
 			font = tok.Typography.MonoFont
 		}
-		return pathDrawState{
+		next := pathDrawState{
 			text:   readValue(),
 			font:   font,
 			locale: c.Locale(),
@@ -116,7 +98,9 @@ func mountPathValue(readValue func() string, o PathValueOptions) ui.Element {
 			color:  tok.Text.Primary,
 			rtl:    mount.Direction(c, box) == ui.RightToLeft,
 		}
-	}, func(next, _ pathDrawState) {
+		if watchInit && next == state {
+			return
+		}
 		state = next
 		if watchInit && box.Valid() {
 			box.Repaint()

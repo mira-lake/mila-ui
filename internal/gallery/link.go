@@ -45,28 +45,31 @@ func newLinkFamily() linkFamily {
 
 func linkCopy(language, key string) string { return galleryText(language, "link"+key) }
 
-func linkDemoOptions(index int, d *linkDemo) link.Options {
-	o := link.Options{DisabledFunc: d.Disabled.Get, UnderlineFunc: d.Underline.Get}
-	if index == 2 {
-		o.Icon = icons.BookOpen()
-		o.ExternalFunc = d.External.Get
-	}
-	return o
-}
-
 func renderLink(index int, d *linkDemo) {
 	c := ui.Current()
-	o := linkDemoOptions(index, d)
-	if index == 1 {
-		tokens := theme.TokensOf()
-		ui.RichText(func() {
-			ui.Text(linkCopy(c.Locale(), "Before"))
-			link.Link(linkCopy(c.Locale(), "InlineLabel"), repositoryURL, o)
-			ui.Text(linkCopy(c.Locale(), "After"))
-		}).Style(style.Width(style.Fill), style.MinWidth(0), paintutil.BodySize(tokens), style.LineHeight(1.7))
-	} else {
-		link.Link(linkCopy(c.Locale(), "Label"), repositoryURL, o)
+	type linkCfg struct {
+		underline bool
+		external  bool
 	}
+	ui.DynamicOn(func() linkCfg {
+		return linkCfg{underline: d.Underline.Get(), external: index == 2 && d.External.Get()}
+	}, func(cfg linkCfg) {
+		o := link.Options{Underline: cfg.underline}
+		if index == 2 {
+			o.Icon = icons.BookOpen
+			o.External = cfg.external
+		}
+		if index == 1 {
+			tokens := theme.TokensOf()
+			ui.RichText(func() {
+				ui.Text(linkCopy(c.Locale(), "Before"))
+				link.Link(linkCopy(c.Locale(), "InlineLabel"), repositoryURL, o).Disabled(d.Disabled.Get)
+				ui.Text(linkCopy(c.Locale(), "After"))
+			}).Style(style.Width(style.Fill), style.MinWidth(0), paintutil.BodySize(tokens), style.LineHeight(1.7))
+		} else {
+			link.Link(linkCopy(c.Locale(), "Label"), repositoryURL, o).Disabled(d.Disabled.Get)
+		}
+	})
 }
 
 func linkCode(index int, d *linkDemo, language string) string {
@@ -75,16 +78,16 @@ func linkCode(index int, d *linkDemo, language string) string {
 		return d.code.text
 	}
 	return d.code.build(key, func() string {
-		options := fmt.Sprintf("link.Options{Disabled: %t, Underline: %t", key.disabled, key.underline)
+		options := fmt.Sprintf("link.Options{Underline: %t", key.underline)
 		if index == 2 {
-			options += fmt.Sprintf(", Icon: icons.BookOpen(), External: %t", key.external)
+			options += fmt.Sprintf(", Icon: icons.BookOpen, External: %t", key.external)
 		}
 		options += "}"
 		var b strings.Builder
 		if index == 1 {
-			fmt.Fprintf(&b, "tokens := theme.TokensOf()\nui.RichText(func() {\n    ui.Text(%q)\n    link.Link(%q, %q, %s)\n    ui.Text(%q)\n}).Style(style.Width(style.Fill), style.MinWidth(0), style.FontSize(func() float32 { return tokens.Get().Typography.Body }), style.LineHeight(1.7))", linkCopy(language, "Before"), linkCopy(language, "InlineLabel"), repositoryURL, options, linkCopy(language, "After"))
+			fmt.Fprintf(&b, "tokens := theme.TokensOf()\nui.RichText(func() {\n    ui.Text(%q)\n    link.Link(%q, %q, %s).Disabled(%t)\n    ui.Text(%q)\n}).Style(style.Width(style.Fill), style.MinWidth(0), style.FontSize(func() float32 { return tokens.Get().Typography.Body }), style.LineHeight(1.7))", linkCopy(language, "Before"), linkCopy(language, "InlineLabel"), repositoryURL, options, key.disabled, linkCopy(language, "After"))
 		} else {
-			fmt.Fprintf(&b, "link.Link(%q, %q, %s)", linkCopy(language, "Label"), repositoryURL, options)
+			fmt.Fprintf(&b, "link.Link(%q, %q, %s).Disabled(%t)", linkCopy(language, "Label"), repositoryURL, options, key.disabled)
 		}
 		return b.String()
 	})
@@ -115,10 +118,10 @@ func (s *State) linkSections(index int) documentDetail {
 			Settings: func() {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: linkCopy(c.Locale(), "Disabled")})
-					checkbox.Checkbox(d.Underline, checkbox.Options{Label: linkCopy(c.Locale(), "Underline")})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return linkCopy(c.Locale(), "Disabled") }})
+					checkbox.Checkbox(d.Underline, checkbox.Options{Label: func() string { return linkCopy(c.Locale(), "Underline") }})
 					if index == 2 {
-						checkbox.Checkbox(d.External, checkbox.Options{Label: linkCopy(c.Locale(), "External")})
+						checkbox.Checkbox(d.External, checkbox.Options{Label: func() string { return linkCopy(c.Locale(), "External") }})
 					}
 				})
 			},

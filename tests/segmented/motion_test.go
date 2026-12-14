@@ -13,6 +13,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -24,11 +25,14 @@ func segmentedFaceCenter(t *testing.T, tt *testkit.Harness) float64 {
 	img := tt.Image()
 	tok := theme.TokensFor(theme.Theme(false))
 	face := theme.Composite(tok.Selection.Surface, tok.Surface.Base)
+	dimmedFace := face.Mix(tok.Surface.Base, 0.5)
 	sum, count := 0.0, 0
 	y := int(group.Bounds.Y) + 9
 	for x := int(group.Bounds.X) + 4; x < int(group.Bounds.X+group.Bounds.W)-4; x++ {
 		p := img.RGBAAt(x, y)
-		if absChannel(p.R, face.R) <= 1 && absChannel(p.G, face.G) <= 1 && absChannel(p.B, face.B) <= 1 {
+		activeMatch := absChannel(p.R, face.R) <= 1 && absChannel(p.G, face.G) <= 1 && absChannel(p.B, face.B) <= 1
+		dimmedMatch := absChannel(p.R, dimmedFace.R) <= 1 && absChannel(p.G, dimmedFace.G) <= 1 && absChannel(p.B, dimmedFace.B) <= 1
+		if activeMatch || dimmedMatch {
 			sum += float64(x)
 			count++
 		}
@@ -68,13 +72,14 @@ func TestSegmentedFaceTravelRetargetResizeAndReduction(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
 			ui.Column().Hidden(hidden).Children(func() {
-				segmented.Segmented(selected, []segmented.SegmentOption{
-					{ID: "a", Label: "Day"},
-					{ID: "b", Label: "Longer week"},
-					{ID: "c", Label: "Month"},
-				}, segmented.Options{
-					Label:            "Motion",
-					ReduceMotionFunc: reduced.Get,
+				theme.WithReducedMotion(reduced, func() {
+					segmented.Segmented(selected, []segmented.SegmentOption{
+						{ID: "a", Label: "Day"},
+						{ID: "b", Label: "Longer week"},
+						{ID: "c", Label: "Month"},
+					}, segmented.Options{
+						Label: prop.Str("Motion"),
+					})
 				})
 			})
 		})
@@ -130,7 +135,7 @@ func TestSegmentedFaceTravelRetargetResizeAndReduction(t *testing.T) {
 	tt.MustClick("Day")
 	a = radioMotionBounds(t, tt, "Day")
 	if math.Abs(segmentedFaceCenter(t, tt)-float64(a.X+a.W/2)) > 2 || tt.FrameRequested() {
-		t.Fatal("instance reduction did not place face immediately")
+		t.Fatal("scoped reduction did not place face immediately")
 	}
 	hidden.Set(true)
 	tt.Frame()
@@ -166,14 +171,15 @@ func TestSegmentedBlockFaceLayoutHiddenAndReducedSettling(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill)).Hidden(hidden).Children(func() {
-				segmented.Segmented(selected, []segmented.SegmentOption{
-					{ID: "a", Label: "Day"},
-					{ID: "b", Label: "Week"},
-					{ID: "c", Label: "Month"},
-				}, segmented.Options{
-					Label:            "Motion",
-					Block:            true,
-					ReduceMotionFunc: reduced.Get,
+				theme.WithReducedMotion(reduced, func() {
+					segmented.Segmented(selected, []segmented.SegmentOption{
+						{ID: "a", Label: "Day"},
+						{ID: "b", Label: "Week"},
+						{ID: "c", Label: "Month"},
+					}, segmented.Options{
+						Label: prop.Str("Motion"),
+						Block: true,
+					})
 				})
 			})
 		})
@@ -214,7 +220,7 @@ func TestSegmentedBlockFaceLayoutHiddenAndReducedSettling(t *testing.T) {
 
 func TestSegmentedRejectedSelectionAndInterruptingReduction(t *testing.T) {
 	for _, system := range []bool{false, true} {
-		name := "instance"
+		name := "scoped"
 		if system {
 			name = "system"
 		}
@@ -224,21 +230,22 @@ func TestSegmentedRejectedSelectionAndInterruptingReduction(t *testing.T) {
 			reduce := ui.NewSignal(false)
 			var changes []string
 			tt := testkit.New(t, func() {
-				segmented.Segmented(selected, []segmented.SegmentOption{
-					{ID: "a", Label: "Day"},
-					{ID: "b", Label: "Longer week"},
-				}, segmented.Options{
-					Label:            "Motion",
-					ReduceMotionFunc: reduce.Get,
-					OnChange: func(id string) {
-						if id != selected.Peek() {
-							t.Fatalf("callback observed %q, selected %q", id, selected.Peek())
-						}
-						changes = append(changes, id)
-						if reject {
-							selected.Set("a")
-						}
-					},
+				theme.WithReducedMotion(reduce, func() {
+					segmented.Segmented(selected, []segmented.SegmentOption{
+						{ID: "a", Label: "Day"},
+						{ID: "b", Label: "Longer week"},
+					}, segmented.Options{
+						Label: prop.Str("Motion"),
+						OnChange: func(id string) {
+							if id != selected.Peek() {
+								t.Fatalf("callback observed %q, selected %q", id, selected.Peek())
+							}
+							changes = append(changes, id)
+							if reject {
+								selected.Set("a")
+							}
+						},
+					})
 				})
 			}, testkit.WithSize(520, 160))
 
@@ -286,8 +293,8 @@ func TestSegmentedRestingFaceFollowsAppearanceAndLiveTheme(t *testing.T) {
 				segmented.Segmented(selected, []segmented.SegmentOption{
 					{ID: "day", Label: "Day"},
 					{ID: "week", Label: "Week"},
-				}, segmented.Options{ReduceMotion: true})
-			}, testkit.WithSize(300, 100), testkit.WithAppearanceOptions(options))
+				}, segmented.Options{})
+			}, testkit.WithSize(300, 100), testkit.WithAppearanceOptions(options), testkit.WithReduceMotion(true))
 
 			for _, label := range []string{"Day", "Week"} {
 				box := radioMotionBounds(t, tt, label)
@@ -321,9 +328,9 @@ func TestSegmentedRestingFaceFollowsAppearanceAndLiveTheme(t *testing.T) {
 				segmented.Segmented(selected, []segmented.SegmentOption{
 					{ID: "day", Label: "Day"},
 					{ID: "week", Label: "Week"},
-				}, segmented.Options{ReduceMotion: true})
+				}, segmented.Options{})
 			})
-		}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 		box := radioMotionBounds(t, tt, "Day")
 		x, y := int(box.X+box.W/2), int(box.Y+5)
@@ -349,8 +356,8 @@ func TestSegmentedRestingFaceFollowsAppearanceAndLiveTheme(t *testing.T) {
 			segmented.Segmented(selected, []segmented.SegmentOption{
 				{ID: "day", Label: "Day"},
 				{ID: "week", Label: "Week"},
-			}, segmented.Options{ReduceMotion: true})
-		}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceLight))
+			}, segmented.Options{})
+		}, testkit.WithSize(300, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 		box := radioMotionBounds(t, tt, "Day")
 		x, y := int(box.X+box.W/2), int(box.Y+5)
@@ -375,7 +382,7 @@ func TestSegmentedStillGateWindowBackgroundHiddenAndAncestorDisabled(t *testing.
 				{ID: "a", Label: "Day"},
 				{ID: "b", Label: "Week"},
 				{ID: "c", Label: "Month"},
-			}, segmented.Options{Label: "Motion"})
+			}, segmented.Options{Label: prop.Str("Motion")})
 		})
 	}, testkit.WithSize(520, 160))
 
@@ -462,7 +469,7 @@ func TestSegmentedLateDisabledStillGateAndRecovery(t *testing.T) {
 				{ID: "a", Label: "Day"},
 				{ID: "b", Label: "Week"},
 				{ID: "c", Label: "Month"},
-			}, segmented.Options{Label: "Motion"})
+			}, segmented.Options{Label: prop.Str("Motion")})
 		})
 		parent.Disabled(lateDisabled)
 	}, testkit.WithSize(520, 160))

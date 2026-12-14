@@ -169,29 +169,28 @@ func TestShellLayoutPreservedAcrossZoomRoundTrip(t *testing.T) {
 		theme.AdoptAppearance(app)
 		c.SetZoom(zoom)
 		ui.Effect(func() { observedZoom = c.Zoom() })
-		size := c.Size()
-		split.ShellLayout(split.ShellLayoutOptions{
-			WidthFunc:       func() float32 { return size.Get().Width },
-			NavigationWidth: navWidth,
-			ToolWidth:       toolWidth,
-			ReduceMotion:    true,
-		}, split.ShellLayoutSlots{
-			NavigationRail: func() {
-				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() { ui.Text("R") })
-			},
-			Navigation: func() {
-				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10)).Children(func() { ui.Text("Projects") })
-			},
-			Conversation: func() {
-				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16)).Children(func() { ui.Text("Conversation main") })
-			},
-			Tool: func() {
-				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10)).Children(func() { ui.Text("Inspector") })
-			},
-			ToolSwitch: func() {
-				ui.Text("Tools")
-			},
-		}).Key("shell").Style(style.Height(style.Fill))
+		galleryReduced(true, func() {
+			split.ShellLayout(split.ShellLayoutOptions{
+				NavigationWidth: navWidth,
+				ToolWidth:       toolWidth,
+			}, split.ShellLayoutSlots{
+				NavigationRail: func() {
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Align(style.Center), style.Justify(style.Center)).Children(func() { ui.Text("R") })
+				},
+				Navigation: func() {
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10)).Children(func() { ui.Text("Projects") })
+				},
+				Conversation: func() {
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16)).Children(func() { ui.Text("Conversation main") })
+				},
+				Tool: func() {
+					ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(10)).Children(func() { ui.Text("Inspector") })
+				},
+				ToolSwitch: func() {
+					ui.Text("Tools")
+				},
+			}).Key("shell").Style(style.Height(style.Fill))
+		}, style.Width(style.Fill), style.Height(style.Fill))
 	}, 1440, 900, ui.TesterOptions{
 		Preferences: ui.Preferences{ReduceMotion: true},
 	})

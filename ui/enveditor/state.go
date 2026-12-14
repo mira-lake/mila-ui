@@ -17,12 +17,12 @@ type State struct {
 }
 
 type rowState struct {
-	id                string
-	draft             *envcore.RowDraft
-	key, value, issue *ui.Signal[string]
-	index             *ui.Signal[int]
-	field             ui.Element
-	syncedKey         string
+	id                     string
+	draft                  *envcore.RowDraft
+	key, value, issue      *ui.Signal[string]
+	index                  *ui.Signal[int]
+	field                  ui.Element
+	syncedKey, syncedValue string
 }
 
 func coreVariablesAt(values []Variable) (int, func(int) envcore.Variable) {

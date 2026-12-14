@@ -84,13 +84,13 @@ func renderGitCommitMeta(commit GitCommit, now time.Time, detailLabel string, re
 	metaItems := []descriptions.DescriptionItem{
 		{
 			ID:         "author",
-			Label:      authorLabel,
-			Value:      author,
+			Label:      prop.Str(authorLabel),
+			Value:      prop.Str(author),
 			SingleLine: true,
 		},
 		{
 			ID:         "date",
-			Label:      dateLabel,
+			Label:      prop.Str(dateLabel),
 			SingleLine: true,
 			Content: func() {
 				if commit.Timestamp.IsZero() {
@@ -112,7 +112,7 @@ func renderGitCommitMeta(commit GitCommit, now time.Time, detailLabel string, re
 		},
 		{
 			ID:         "sha",
-			Label:      shaLabel,
+			Label:      prop.Str(shaLabel),
 			SingleLine: true,
 			Content: func() {
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro), s.Align(s.Center)).Children(func() {
@@ -128,11 +128,10 @@ func renderGitCommitMeta(commit GitCommit, now time.Time, detailLabel string, re
 		},
 	}
 
-	descriptions.Descriptions(descriptions.Options{
-		Label:      detailLabel,
+	descriptions.Descriptions(metaItems, descriptions.Options{
+		Label:      prop.Str(detailLabel),
 		Compact:    true,
 		LabelWidth: labelWidth,
-		Items:      metaItems,
 	}).Key("detail-meta").Style(s.Padding(0, theme.SpaceGroup, theme.SpaceControl)).Style(s.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Style(s.BorderColor(seam))
 }
 

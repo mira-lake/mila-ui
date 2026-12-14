@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/actioncluster"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -65,16 +66,15 @@ func TestClusterClickOpenSelectAndOutsideDismiss(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(fillCenter()).Children(func() {
 			actioncluster.Cluster(open, sampleItems(&actions), actioncluster.Options{
-				Label:        "Quick actions",
-				CloseLabel:   "Close actions",
-				Layout:       actioncluster.LayoutFanUp,
-				ReduceMotion: true,
+				Label:      prop.Str("Quick actions"),
+				CloseLabel: prop.Str("Close actions"),
+				Layout:     actioncluster.LayoutFanUp,
 				OnSelect: func(id string) {
 					selected = append(selected, id)
 				},
 			})
 		})
-	}, testkit.WithSize(480, 360))
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
 
 	if _, ok := findAccess(h, "Quick note"); ok {
 		t.Fatal("items should not be mounted while collapsed")
@@ -144,12 +144,11 @@ func TestClusterKeepOpenActiveAndDisabledItems(t *testing.T) {
 					},
 				}
 			}, actioncluster.Options{
-				Layout:       actioncluster.LayoutLineDown,
-				ReduceMotion: true,
-				OnSelect:     func(id string) { hits = append(hits, id) },
+				Layout:   actioncluster.LayoutLineDown,
+				OnSelect: func(id string) { hits = append(hits, id) },
 			})
 		})
-	}, testkit.WithSize(480, 360))
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
 	h.Frame()
 
 	if err := h.Click("Guard bot"); err != nil {
@@ -178,14 +177,13 @@ func TestClusterKeyboardTabEnterDownShortcutsAndEscape(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(fillCenter()).Children(func() {
 			actioncluster.Cluster(open, sampleItems(&actions), actioncluster.Options{
-				Label:        "Quick actions",
-				CloseLabel:   "Close actions",
-				Layout:       actioncluster.LayoutFanUp,
-				ReduceMotion: true,
-				OnSelect:     func(id string) { selected = append(selected, id) },
+				Label:      prop.Str("Quick actions"),
+				CloseLabel: prop.Str("Close actions"),
+				Layout:     actioncluster.LayoutFanUp,
+				OnSelect:   func(id string) { selected = append(selected, id) },
 			})
 		})
-	}, testkit.WithSize(480, 360))
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
 
 	// Tab to trigger, Enter opens (focus remains on trigger), then Down must
 	// hand off to overlay navigation instead of being swallowed by host trigger.
@@ -239,12 +237,11 @@ func TestClusterDuplicateShortcutsOnlyRenderOneBadge(t *testing.T) {
 				{ID: "first", Label: "First A", Icon: icons.FileText(), Shortcut: "a", KeepOpen: true},
 				{ID: "second", Label: "Second A", Icon: icons.Terminal(), Shortcut: "A", KeepOpen: true},
 			}, actioncluster.Options{
-				Layout:       actioncluster.LayoutFanUp,
-				ReduceMotion: true,
-				OnSelect:     func(id string) { hits = append(hits, id) },
+				Layout:   actioncluster.LayoutFanUp,
+				OnSelect: func(id string) { hits = append(hits, id) },
 			})
 		})
-	}, testkit.WithSize(420, 300))
+	}, testkit.WithSize(420, 300), testkit.WithReduceMotion(true))
 	h.Frame()
 
 	countA := 0
@@ -270,13 +267,12 @@ func TestClusterTranslatedParentAndResizeStayAlignedAndIdle(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(fillCenter(), s.Translate(40, 20)).Children(func() {
 			actioncluster.Cluster(open, sampleItems(&actions), actioncluster.Options{
-				Label:        "Quick actions",
-				CloseLabel:   "Close actions",
-				Layout:       actioncluster.LayoutFanUp,
-				ReduceMotion: true,
+				Label:      prop.Str("Quick actions"),
+				CloseLabel: prop.Str("Close actions"),
+				Layout:     actioncluster.LayoutFanUp,
 			})
 		})
-	}, testkit.WithSize(480, 360))
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
 
 	trig, ok := findAccess(h, "Quick actions")
 	if !ok {
@@ -329,12 +325,11 @@ func TestClusterTightViewportMultiItemAllHittable(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(fillCenter()).Children(func() {
 			actioncluster.Cluster(open, items, actioncluster.Options{
-				Layout:       actioncluster.LayoutLineDown,
-				ReduceMotion: true,
-				OnSelect:     func(id string) { hits = append(hits, id) },
+				Layout:   actioncluster.LayoutLineDown,
+				OnSelect: func(id string) { hits = append(hits, id) },
 			})
 		})
-	}, testkit.WithSize(320, 240))
+	}, testkit.WithSize(320, 240), testkit.WithReduceMotion(true))
 	h.Frame()
 
 	for _, it := range items {
@@ -360,9 +355,8 @@ func TestClusterStableIdentityAcrossInsertAndSyncReopen(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(fillCenter()).Children(func() {
 			actioncluster.Cluster(open, items, actioncluster.Options{
-				Label:        "Quick actions",
-				Layout:       actioncluster.LayoutFanUp,
-				ReduceMotion: true,
+				Label:  prop.Str("Quick actions"),
+				Layout: actioncluster.LayoutFanUp,
 				OnSelect: func(id string) {
 					if id == "reopen" && reopenOnSelect {
 						open.Set(true)
@@ -370,7 +364,7 @@ func TestClusterStableIdentityAcrossInsertAndSyncReopen(t *testing.T) {
 				},
 			})
 		})
-	}, testkit.WithSize(480, 360))
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
 	h.Frame()
 
 	// Focus beta, then prepend a new item before it: focus must remain on beta.
@@ -573,14 +567,13 @@ func TestClusterHoverCorridorAutoRetractAndEscapeSuppression(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(fillCenter()).Children(func() {
 			actioncluster.Cluster(open, sampleItems(&actions), actioncluster.Options{
-				Label:        "Hover actions",
-				CloseLabel:   "Close actions",
-				Layout:       actioncluster.LayoutLineUp,
-				HoverOpen:    true,
-				ReduceMotion: true,
+				Label:      prop.Str("Hover actions"),
+				CloseLabel: prop.Str("Close actions"),
+				Layout:     actioncluster.LayoutLineUp,
+				HoverOpen:  true,
 			})
 		})
-	}, testkit.WithSize(420, 320))
+	}, testkit.WithSize(420, 320), testkit.WithReduceMotion(true))
 
 	trig, ok := findAccess(h, "Hover actions")
 	if !ok {
@@ -652,10 +645,10 @@ func TestClusterNilOpenAndUnmountReset(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(fillCenter()).Children(func() {
 			ui.Show(mounted.Get, func() {
-				actioncluster.Cluster(open, sampleItems(&actions), actioncluster.Options{ReduceMotion: true})
+				actioncluster.Cluster(open, sampleItems(&actions), actioncluster.Options{})
 			})
 		})
-	}, testkit.WithSize(320, 240))
+	}, testkit.WithSize(320, 240), testkit.WithReduceMotion(true))
 	h.Frame()
 	if !open.Peek() {
 		t.Fatal("expected mounted cluster to stay open")
@@ -710,8 +703,8 @@ func TestClusterLandingFramePaintsForegroundInBothDirections(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(fillCenter(), s.Background(theme.Color(func(tok *theme.Tokens) s.Color { return tok.Surface.Canvas }))).Children(func() {
 			actioncluster.Cluster(open, sampleItems(&actions), actioncluster.Options{
-				Label:      "Quick actions",
-				CloseLabel: "Close actions",
+				Label:      prop.Str("Quick actions"),
+				CloseLabel: prop.Str("Close actions"),
 				Layout:     actioncluster.LayoutLineUp,
 			})
 		})
@@ -828,16 +821,15 @@ func TestClusterShortcutsYieldToFocusedTextInput(t *testing.T) {
 			ui.Button("Other control")
 			ui.Box().Style(s.Height(120), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				actioncluster.Cluster(open, items, actioncluster.Options{
-					Label:        "Hover actions",
-					CloseLabel:   "Close actions",
-					Layout:       actioncluster.LayoutFanUp,
-					HoverOpen:    true,
-					ReduceMotion: true,
-					OnSelect:     func(id string) { selected = append(selected, id) },
+					Label:      prop.Str("Hover actions"),
+					CloseLabel: prop.Str("Close actions"),
+					Layout:     actioncluster.LayoutFanUp,
+					HoverOpen:  true,
+					OnSelect:   func(id string) { selected = append(selected, id) },
 				})
 			})
 		})
-	}, testkit.WithSize(420, 320))
+	}, testkit.WithSize(420, 320), testkit.WithReduceMotion(true))
 
 	// Expand the HoverOpen cluster via pointer dwell so no backdrop intercepts clicks.
 	trig, ok := findAccess(h, "Hover actions")
@@ -918,16 +910,15 @@ func TestClusterShortcutsYieldToCustomTextReceiver(t *testing.T) {
 				OnClick(func() {})
 			ui.Box().Style(s.Height(120), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				actioncluster.Cluster(open, items, actioncluster.Options{
-					Label:        "Hover actions",
-					CloseLabel:   "Close actions",
-					Layout:       actioncluster.LayoutFanUp,
-					HoverOpen:    true,
-					ReduceMotion: true,
-					OnSelect:     func(id string) { selected = append(selected, id) },
+					Label:      prop.Str("Hover actions"),
+					CloseLabel: prop.Str("Close actions"),
+					Layout:     actioncluster.LayoutFanUp,
+					HoverOpen:  true,
+					OnSelect:   func(id string) { selected = append(selected, id) },
 				})
 			})
 		})
-	}, testkit.WithSize(420, 320))
+	}, testkit.WithSize(420, 320), testkit.WithReduceMotion(true))
 	h.Frame()
 
 	// Focus the custom text receiver via Tab so FocusTakesText() is true while
@@ -963,12 +954,11 @@ func TestClusterFallbackLabelsLocaleAndOverrides(t *testing.T) {
 				actioncluster.Cluster(open, []actioncluster.Item{
 					{ID: "a", Label: "Item A", Icon: icons.FileText()},
 				}, actioncluster.Options{
-					Label:        label,
-					CloseLabel:   closeLabel,
-					ReduceMotion: true,
+					Label:      prop.Str(label),
+					CloseLabel: prop.Str(closeLabel),
 				})
 			})
-		}, testkit.WithSize(320, 240))
+		}, testkit.WithSize(320, 240), testkit.WithReduceMotion(true))
 		h.SetLocale(locale)
 		if _, ok := findAccess(h, wantOpen); !ok {
 			t.Fatalf("collapsed trigger label want %q not found in locale %q", wantOpen, locale)
@@ -1035,12 +1025,11 @@ func TestClusterShortcutWithSuffixedExplicitID(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(fillCenter()).Children(func() {
 			actioncluster.Cluster(open, items, actioncluster.Options{
-				Label:        "Actions",
-				ReduceMotion: true,
-				OnSelect:     func(id string) { selected = id },
+				Label:    prop.Str("Actions"),
+				OnSelect: func(id string) { selected = id },
 			})
 		})
-	}, testkit.WithSize(480, 360))
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
 	h.Frame()
 	h.Key(0, ui.KeyT)
 	if selected != "a#1" {
@@ -1062,11 +1051,10 @@ func TestClusterPressThenAncestorDisableDoesNotActivate(t *testing.T) {
 		})
 		ui.Box().Style(fillCenter()).Disabled(ancDisabled).Children(func() {
 			actioncluster.Cluster(open, sampleItems(&actions), actioncluster.Options{
-				Label:        "Quick actions",
-				ReduceMotion: true,
+				Label: prop.Str("Quick actions"),
 			})
 		})
-	}, testkit.WithSize(400, 300))
+	}, testkit.WithSize(400, 300), testkit.WithReduceMotion(true))
 
 	trig, ok := findAccess(h, "Quick actions")
 	if !ok {
@@ -1102,12 +1090,11 @@ func TestClusterExpandedItemsBlockedOnNoFrameAncestorDisable(t *testing.T) {
 							OnAction: func() { actions = append(actions, "note") },
 						},
 					}, actioncluster.Options{
-						Label:        "Quick actions",
-						ReduceMotion: true,
-						OnSelect:     func(id string) { selected = append(selected, id) },
+						Label:    prop.Str("Quick actions"),
+						OnSelect: func(id string) { selected = append(selected, id) },
 					})
 				})
-			}, testkit.WithSize(420, 320))
+			}, testkit.WithSize(420, 320), testkit.WithReduceMotion(true))
 			h.Frame()
 
 			itemAcc, ok := findAccess(h, "Quick note")
@@ -1172,16 +1159,15 @@ func TestClusterShortcutsDoNotSwallowPrintableKeyForCustomTextClient(t *testing.
 			ui.Button("Other control")
 			ui.Box().Style(s.Height(120), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				actioncluster.Cluster(open, items, actioncluster.Options{
-					Label:        "Hover actions",
-					CloseLabel:   "Close actions",
-					Layout:       actioncluster.LayoutFanUp,
-					HoverOpen:    true,
-					ReduceMotion: true,
-					OnSelect:     func(id string) { selected = append(selected, id) },
+					Label:      prop.Str("Hover actions"),
+					CloseLabel: prop.Str("Close actions"),
+					Layout:     actioncluster.LayoutFanUp,
+					HoverOpen:  true,
+					OnSelect:   func(id string) { selected = append(selected, id) },
 				})
 			})
 		})
-	}, testkit.WithSize(420, 320))
+	}, testkit.WithSize(420, 320), testkit.WithReduceMotion(true))
 	h.Frame()
 
 	for range 6 {
@@ -1225,13 +1211,12 @@ func TestClusterCallerSlotsPreservedAndTypedNilItems(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(fillCenter()).Children(func() {
 			trig := actioncluster.Cluster(open, nilItems, actioncluster.Options{
-				Label:        "Empty cluster",
-				ReduceMotion: true,
+				Label: prop.Str("Empty cluster"),
 			})
 			trig.DrawOver(func(_ *ui.Painter, _ ui.Rect) { callerDraws++ })
 			trig.OnHover(func(_ bool) { callerHovers++ })
 		})
-	}, testkit.WithSize(320, 240))
+	}, testkit.WithSize(320, 240), testkit.WithReduceMotion(true))
 
 	if callerDraws == 0 {
 		t.Fatal("caller DrawOver on returned trigger was clobbered")
@@ -1254,7 +1239,9 @@ func BenchmarkClusterFrame(b *testing.B) {
 			items := sampleItems(&actions)
 			tt := ui.NewTester(func() {
 				ui.Box().Style(fillCenter()).Children(func() {
-					actioncluster.Cluster(open, items, actioncluster.Options{ReduceMotion: true})
+					theme.WithReducedMotion(ui.NewSignal(true), func() {
+						actioncluster.Cluster(open, items, actioncluster.Options{})
+					})
 				})
 			}, 480, 360)
 			defer tt.Close()
@@ -1315,7 +1302,9 @@ func BenchmarkClusterReorderScaling(b *testing.B) {
 			itemsSig := ui.NewSignalFunc(fwd, func(_, _ []actioncluster.Item) bool { return false })
 			tt := ui.NewTester(func() {
 				ui.Box().Style(fillCenter()).Children(func() {
-					actioncluster.Cluster(open, itemsSig, actioncluster.Options{ReduceMotion: true})
+					theme.WithReducedMotion(ui.NewSignal(true), func() {
+						actioncluster.Cluster(open, itemsSig, actioncluster.Options{})
+					})
 				})
 			}, 600, 600)
 			defer tt.Close()

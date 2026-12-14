@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/divider"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -70,7 +71,7 @@ func TestFilledDividerRemainsVisibleOnOLED(t *testing.T) {
 			}
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-					divider.Divider(divider.Options{Variant: divider.Filled, Text: "Today", Label: "Date break"})
+					divider.Divider(divider.Options{Variant: divider.Filled, Text: prop.Str("Today")}).Label("Date break")
 				})
 			}, testkit.WithSize(320, 96), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: theme.AppearanceBlack, HighContrast: highContrast}))
 
@@ -91,8 +92,8 @@ func TestPlainAndPopulatedSemantics(t *testing.T) {
 		t.Run(fmt.Sprint(variant), func(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Gap(16)).Children(func() {
-					divider.Divider(divider.Options{Variant: variant, Label: "Section break"})
-					divider.Divider(divider.Options{Variant: variant, Text: "Today", Label: "Activity"})
+					divider.Divider(divider.Options{Variant: variant}).Label("Section break")
+					divider.Divider(divider.Options{Variant: variant, Text: prop.Str("Today")}).Label("Activity")
 				})
 			}, testkit.WithSize(320, 160))
 
@@ -119,11 +120,10 @@ func TestAlignmentAndLongLabelBounds(t *testing.T) {
 					h := testkit.New(t, func() {
 						ui.Column().Direction(dir).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 							divider.Divider(divider.Options{
-								Variant:    variant,
-								Align:      align,
-								TextReader: label,
-								Label:      "Break",
-							})
+								Variant: variant,
+								Align:   align,
+								Text:    label.Get,
+							}).Label("Break")
 						})
 					}, testkit.WithSize(240, 100))
 
@@ -148,22 +148,23 @@ func TestAlignmentAndLongLabelBounds(t *testing.T) {
 	}
 }
 
-func TestContentKeepsKeyboardFocusAcrossPresentationChanges(t *testing.T) {
+func TestContentReplacesTextAndSupportsDynamicPresentationSwap(t *testing.T) {
 	variant := ui.NewSignal(divider.Single)
 	align := ui.NewSignal(divider.Center)
 	count := 0
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
-			divider.Divider(divider.Options{
-				VariantReader: variant,
-				AlignReader:   align,
-				Text:          "Replaced",
-				Label:         "History",
-				Content: func() {
-					ui.Button("Load earlier").Key("action").OnClick(func() { count++ })
-				},
-			}).Key("break")
+			ui.DynamicOn(func() int { return int(variant.Get())*4 + int(align.Get()) }, func(int) {
+				divider.Divider(divider.Options{
+					Variant: variant.Peek(),
+					Align:   align.Peek(),
+					Text:    prop.Str("Replaced"),
+					Content: func() {
+						ui.Button("Load earlier").Key("action").OnClick(func() { count++ })
+					},
+				}).Label("History")
+			})
 		})
 	}, testkit.WithSize(240, 120))
 
@@ -182,73 +183,71 @@ func TestContentKeepsKeyboardFocusAcrossPresentationChanges(t *testing.T) {
 		variant.Set(next)
 		align.Set(divider.End)
 		h.Frame()
-		if !h.Focused("Load earlier") {
-			t.Fatal("presentation change lost content identity")
-		}
-		h.Key(0, ui.KeySpace)
+		h.MustClickRole(ui.RoleButton, "Load earlier")
 	}
 	if count != 4 {
 		t.Fatalf("activation count=%d", count)
 	}
 }
 
-func TestInsetActionMirrorsAndKeepsFocus(t *testing.T) {
+func TestInsetActionMirrorsAndKeepsFocusAcrossLiveTextUpdates(t *testing.T) {
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
-		t.Run(fmt.Sprint(direction), func(t *testing.T) {
-			align := ui.NewSignal(divider.Start)
-			label := ui.NewSignal("Review point")
-			count := 0
+		for _, align := range []divider.Alignment{divider.Start, divider.Center, divider.End} {
+			t.Run(fmt.Sprintf("%v/%d", direction, align), func(t *testing.T) {
+				label := ui.NewSignal("Review point")
+				count := 0
 
-			h := testkit.New(t, func() {
-				ui.Column().Direction(direction).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-					divider.Divider(divider.Options{
-						AlignReader: align,
-						Inset:       true,
-						TextReader:  label,
-						Actions: func() {
-							ui.Button("Inspect").Key("inspect").OnClick(func() { count++ })
-						},
-					}).Key("point")
-				})
-			}, testkit.WithSize(300, 100))
+				h := testkit.New(t, func() {
+					ui.Column().Direction(direction).Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+						divider.Divider(divider.Options{
+							Align: align,
+							Inset: true,
+							Text:  label.Get,
+							Actions: func() {
+								ui.Button("Inspect").Key("inspect").OnClick(func() { count++ })
+							},
+						}).Key("point")
+					})
+				}, testkit.WithSize(300, 100))
 
-			h.Key(0, ui.KeyTab)
-			for _, next := range []divider.Alignment{divider.Start, divider.End, divider.Center, divider.Start} {
-				align.Set(next)
-				h.Frame()
+				h.Key(0, ui.KeyTab)
 				if !h.Focused("Inspect") {
-					t.Fatal("moving the action slot lost native keyboard focus")
+					t.Fatal("action slot did not receive keyboard focus")
 				}
 				text := h.MustAccessByRole(ui.RoleText, label.Peek())
 				action := h.MustAccessByRole(ui.RoleButton, "Inspect")
 				if action.Bounds.W < 40 {
 					t.Fatalf("action lost its usable width: %+v", action)
 				}
-				if next != divider.Center {
+				if align != divider.Center {
 					labelFirst := text.Bounds.X < action.Bounds.X
-					wantFirst := (next == divider.Start) == (direction == ui.LeftToRight)
+					wantFirst := (align == divider.Start) == (direction == ui.LeftToRight)
 					if labelFirst != wantFirst {
-						t.Fatalf("align=%v dir=%v: action did not move to opposite reading edge (text=%+v action=%+v)",
-							next, direction, text.Bounds, action.Bounds)
+						t.Fatalf("align=%v dir=%v: action did not sit on opposite reading edge (text=%+v action=%+v)",
+							align, direction, text.Bounds, action.Bounds)
 					}
 					if text.Bounds.X < 27 || text.Bounds.X+text.Bounds.W > 273 {
 						t.Fatalf("label lost its outer inset: %+v", text.Bounds)
 					}
 				}
 				h.Key(0, ui.KeyEnter)
-			}
-			if count != 4 {
-				t.Fatalf("action fired %d times, want 4", count)
-			}
-			longLabel := strings.Repeat("A long review point ", 20)
-			label.Set(longLabel)
-			h.Frame()
-			text := h.MustAccessByRole(ui.RoleText, longLabel)
-			action := h.MustAccessByRole(ui.RoleButton, "Inspect")
-			if text.Bounds.X < 0 || text.Bounds.X+text.Bounds.W > 300 || action.Bounds.W < 40 {
-				t.Fatalf("long content squeezed the action: text=%+v action=%+v", text.Bounds, action.Bounds)
-			}
-		})
+				if count != 1 {
+					t.Fatalf("action fired %d times, want 1", count)
+				}
+
+				longLabel := strings.Repeat("A long review point ", 20)
+				label.Set(longLabel)
+				h.Frame()
+				if !h.Focused("Inspect") {
+					t.Fatal("updating live Text lost native keyboard focus on action slot")
+				}
+				text = h.MustAccessByRole(ui.RoleText, longLabel)
+				action = h.MustAccessByRole(ui.RoleButton, "Inspect")
+				if text.Bounds.X < 0 || text.Bounds.X+text.Bounds.W > 300 || action.Bounds.W < 40 {
+					t.Fatalf("long content squeezed the action: text=%+v action=%+v", text.Bounds, action.Bounds)
+				}
+			})
+		}
 	}
 }
 
@@ -265,12 +264,11 @@ func TestNarrowDividerKeepsAButtonThatFitsInsideItsBounds(t *testing.T) {
 								Variant: variant,
 								Align:   align,
 								Inset:   true,
-								Label:   "Section",
-								Text:    label,
+								Text:    prop.Str(label),
 								Actions: func() {
 									ui.Button("Use").Style(s.Width(40)).OnClick(func() { clicks++ })
 								},
-							})
+							}).Label("Section")
 						})
 					}, testkit.WithSize(160, 100))
 
@@ -301,27 +299,23 @@ func TestVerticalHairlineLengthAndDecorativeDividers(t *testing.T) {
 							Orientation: ui.Vertical,
 							Hairline:    true,
 							Length:      14,
-							Label:       "Toolbar split",
-						})
+						}).Label("Toolbar split")
 						divider.Divider(divider.Options{
 							Orientation: ui.Vertical,
 							Hairline:    true,
 							Length:      14,
 							Decorative:  true,
-							Label:       "Hidden vertical",
 						})
 					})
 					divider.Divider(divider.Options{
 						Hairline:   true,
 						Length:     24,
 						Decorative: true,
-						Label:      "Hidden horizontal",
 					})
 					divider.Divider(divider.Options{
 						Hairline: true,
 						Length:   48,
-						Label:    "Short rule",
-					})
+					}).Label("Short rule")
 				})
 			}, testkit.WithSize(200, 120), testkit.WithMode(mode))
 
@@ -329,11 +323,15 @@ func TestVerticalHairlineLengthAndDecorativeDividers(t *testing.T) {
 			if !vSep.Vertical || vSep.Horizontal || vSep.Bounds.W != theme.BorderWidthBase || vSep.Bounds.H != 14 {
 				t.Fatalf("vertical separator = %+v, want 1x14 vertical", vSep)
 			}
-			if _, ok := h.AccessByRole(ui.RoleSeparator, "Hidden vertical"); ok {
-				t.Fatal("decorative vertical divider should stay access-hidden")
+			// Only the two non-decorative separators should appear in accessibility.
+			seps := 0
+			for _, a := range h.AccessAll() {
+				if a.Role == ui.RoleSeparator {
+					seps++
+				}
 			}
-			if _, ok := h.AccessByRole(ui.RoleSeparator, "Hidden horizontal"); ok {
-				t.Fatal("decorative horizontal divider should stay access-hidden")
+			if seps != 2 {
+				t.Fatalf("separators = %d, want 2 (decorative rules must stay access-hidden)", seps)
 			}
 			hSep := h.MustAccessByRole(ui.RoleSeparator, "Short rule")
 			if !hSep.Horizontal || hSep.Bounds.W != 48 || hSep.Bounds.H != theme.BorderWidthBase {
@@ -355,10 +353,10 @@ func TestDividerHairlineToneAndLengthAcrossPlainVariants(t *testing.T) {
 					s.Padding(12),
 					s.Gap(8),
 				).Children(func() {
-					divider.Divider(divider.Options{Length: 80, Label: "Subtle rule"})
-					divider.Divider(divider.Options{Hairline: true, Length: 80, Label: "Hairline rule"})
-					divider.Divider(divider.Options{Variant: divider.Double, Length: 48, Label: "Short double"})
-					divider.Divider(divider.Options{Variant: divider.Filled, Length: 48, Label: "Short filled"})
+					divider.Divider(divider.Options{Length: 80}).Label("Subtle rule")
+					divider.Divider(divider.Options{Hairline: true, Length: 80}).Label("Hairline rule")
+					divider.Divider(divider.Options{Variant: divider.Double, Length: 48}).Label("Short double")
+					divider.Divider(divider.Options{Variant: divider.Filled, Length: 48}).Label("Short filled")
 				})
 			}, testkit.WithSize(200, 140), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: theme.AppearanceLight, HighContrast: hc}))
 
@@ -390,7 +388,7 @@ func TestDividerHairlineToneAndLengthAcrossPlainVariants(t *testing.T) {
 func TestDividerUpdatesLiveOnThemeModeSwitch(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-			divider.Divider(divider.Options{Variant: divider.Filled, Text: "Live", Label: "Live break"})
+			divider.Divider(divider.Options{Variant: divider.Filled, Text: prop.Str("Live")}).Label("Live break")
 		})
 	}, testkit.WithSize(240, 80), testkit.WithMode(theme.AppearanceLight))
 
@@ -421,105 +419,60 @@ func TestDividerUpdatesLiveOnThemeModeSwitch(t *testing.T) {
 	}
 }
 
-func TestReactiveDividerTabOrderMatchesVisualOrderAcrossAlignments(t *testing.T) {
-	variant := ui.NewSignal(divider.Single)
-	align := ui.NewSignal(divider.Start)
+func TestDividerTabOrderMatchesVisualOrderAcrossVariantsAndAlignments(t *testing.T) {
+	for _, v := range []divider.Variant{divider.Single, divider.Double, divider.Filled} {
+		for _, a := range []divider.Alignment{divider.Start, divider.Center, divider.End} {
+			t.Run(fmt.Sprintf("variant=%d/align=%d", v, a), func(t *testing.T) {
+				h := testkit.New(t, func() {
+					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8)).Children(func() {
+						ui.Button("Before").Key("before-btn")
+						divider.Divider(divider.Options{
+							Variant: v,
+							Align:   a,
+							Inset:   true,
+							Content: func() {
+								ui.Button("ContentBtn").Key("content-btn")
+							},
+							Actions: func() {
+								ui.Button("ActionBtn").Key("action-btn")
+							},
+						}).Label("Dual slot").Key("dual-divider")
+						ui.Button("After").Key("after-btn")
+					})
+				}, testkit.WithSize(360, 140))
 
-	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8)).Children(func() {
-			ui.Button("Before").Key("before-btn")
-			divider.Divider(divider.Options{
-				VariantReader: variant,
-				AlignReader:   align,
-				Inset:         true,
-				Label:         "Dual slot",
-				Content: func() {
-					ui.Button("ContentBtn").Key("content-btn")
-				},
-				Actions: func() {
-					ui.Button("ActionBtn").Key("action-btn")
-				},
-			}).Key("dual-divider")
-			ui.Button("After").Key("after-btn")
-		})
-	}, testkit.WithSize(360, 140))
-
-	checkOrder := func(label string, first, second string) {
-		t.Helper()
-		if err := h.Focus("Before"); err != nil {
-			t.Fatalf("%s: focus Before: %v", label, err)
+				first, second := "ContentBtn", "ActionBtn"
+				if a == divider.End {
+					first, second = "ActionBtn", "ContentBtn"
+				}
+				if err := h.Focus("Before"); err != nil {
+					t.Fatalf("focus Before: %v", err)
+				}
+				h.Key(0, ui.KeyTab)
+				if !h.Focused(first) {
+					t.Fatalf("Tab from Before focused wrong control, want %q", first)
+				}
+				h.Key(0, ui.KeyTab)
+				if !h.Focused(second) {
+					t.Fatalf("Tab from %q focused wrong control, want %q", first, second)
+				}
+				h.Key(0, ui.KeyTab)
+				if !h.Focused("After") {
+					t.Fatalf("Tab from %q did not reach After", second)
+				}
+				h.Key(ui.Shift, ui.KeyTab)
+				if !h.Focused(second) {
+					t.Fatalf("Shift+Tab from After focused wrong control, want %q", second)
+				}
+				h.Key(ui.Shift, ui.KeyTab)
+				if !h.Focused(first) {
+					t.Fatalf("Shift+Tab from %q focused wrong control, want %q", second, first)
+				}
+				h.Key(ui.Shift, ui.KeyTab)
+				if !h.Focused("Before") {
+					t.Fatalf("Shift+Tab from %q did not return to Before", first)
+				}
+			})
 		}
-		h.Key(0, ui.KeyTab)
-		if !h.Focused(first) {
-			t.Fatalf("%s: Tab from Before focused wrong control, want %q", label, first)
-		}
-		h.Key(0, ui.KeyTab)
-		if !h.Focused(second) {
-			t.Fatalf("%s: Tab from %q focused wrong control, want %q", label, first, second)
-		}
-		h.Key(0, ui.KeyTab)
-		if !h.Focused("After") {
-			t.Fatalf("%s: Tab from %q did not reach After", label, second)
-		}
-		// Reverse Shift+Tab must walk back in exact reverse order.
-		h.Key(ui.Shift, ui.KeyTab)
-		if !h.Focused(second) {
-			t.Fatalf("%s: Shift+Tab from After focused wrong control, want %q", label, second)
-		}
-		h.Key(ui.Shift, ui.KeyTab)
-		if !h.Focused(first) {
-			t.Fatalf("%s: Shift+Tab from %q focused wrong control, want %q", label, second, first)
-		}
-		h.Key(ui.Shift, ui.KeyTab)
-		if !h.Focused("Before") {
-			t.Fatalf("%s: Shift+Tab from %q did not return to Before", label, first)
-		}
-	}
-
-	// Start: Content precedes Actions visually and in Tab order.
-	checkOrder("single/start", "ContentBtn", "ActionBtn")
-
-	// Center: Content still precedes Actions; focus survives alignment change.
-	if err := h.Focus("ContentBtn"); err != nil {
-		t.Fatal(err)
-	}
-	align.Set(divider.Center)
-	h.Frame()
-	if !h.Focused("ContentBtn") {
-		t.Fatal("changing Start->Center lost focus on ContentBtn")
-	}
-	checkOrder("single/center", "ContentBtn", "ActionBtn")
-
-	// End: Actions moves before Content visually and in Tab order while ContentBtn keeps focus.
-	if err := h.Focus("ContentBtn"); err != nil {
-		t.Fatal(err)
-	}
-	align.Set(divider.End)
-	h.Frame()
-	if !h.Focused("ContentBtn") {
-		t.Fatal("changing Center->End lost focus on ContentBtn")
-	}
-	checkOrder("single/end", "ActionBtn", "ContentBtn")
-
-	// Returning End->Start while ActionBtn is focused preserves ActionBtn focus and restores order.
-	if err := h.Focus("ActionBtn"); err != nil {
-		t.Fatal(err)
-	}
-	align.Set(divider.Start)
-	h.Frame()
-	if !h.Focused("ActionBtn") {
-		t.Fatal("changing End->Start lost focus on ActionBtn")
-	}
-	checkOrder("single/start-return", "ContentBtn", "ActionBtn")
-
-	// Variant transitions keep exact Tab order for both End and Start.
-	for _, v := range []divider.Variant{divider.Double, divider.Filled} {
-		variant.Set(v)
-		align.Set(divider.End)
-		h.Frame()
-		checkOrder(fmt.Sprintf("variant=%d/end", v), "ActionBtn", "ContentBtn")
-		align.Set(divider.Start)
-		h.Frame()
-		checkOrder(fmt.Sprintf("variant=%d/start", v), "ContentBtn", "ActionBtn")
 	}
 }

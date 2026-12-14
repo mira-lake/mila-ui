@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -25,11 +26,11 @@ func sampleReasoningLevels() []slider.ReasoningLevel {
 func renderTestReasoningSlider[V ui.ListValue[slider.ReasoningLevel]](kind string, selected *ui.Signal[string], levels V, onChange func(string)) ui.Element {
 	if kind == "basic" {
 		return slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
-			Label: "Effort", ReduceMotion: true, OnChange: onChange,
+			Label: prop.Str("Effort"), OnChange: onChange,
 		})
 	}
 	return slider.ReasoningSlider(selected, levels, slider.ReasoningSliderOptions{
-		Label: "Effort", ReduceMotion: true, OnChange: onChange,
+		Label: prop.Str("Effort"), OnChange: onChange,
 	})
 }
 
@@ -70,7 +71,7 @@ func TestReasoningSliderFirstStopSelection(t *testing.T) {
 							homeKeys++
 						}
 					})
-				}, testkit.WithSize(320, 120))
+				}, testkit.WithSize(320, 120), testkit.WithReduceMotion(true))
 				h.Frame()
 				if tc.removeCurrent {
 					if got := sliderAccess(t, h, ui.RoleSlider, "Effort").Now; got != 2 {
@@ -120,7 +121,7 @@ func TestReasoningSliderClickLabelsAndKeyboard(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(280), s.Padding(16)).Children(func() {
 				slider.ReasoningSlider(selected, levels, slider.ReasoningSliderOptions{
-					Label: "Reasoning effort",
+					Label: prop.Str("Reasoning effort"),
 					OnChange: func(id string) {
 						changed = append(changed, id)
 					},
@@ -184,10 +185,16 @@ func TestReasoningSliderFastIndependenceAndFrameBudget(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(280), s.Padding(16)).Children(func() {
-			slider.ReasoningSlider(selected, levels, slider.ReasoningSliderOptions{
-				Label:            "Effort",
-				FastFunc:         fast.Get,
-				ReduceMotionFunc: reduceMotion.Get,
+			theme.WithReducedMotion(reduceMotion, func() {
+				slider.ReasoningSlider(selected, levels, slider.ReasoningSliderOptions{
+					Label: prop.Str("Effort"),
+					Speed: func() slider.ReasoningSpeed {
+						if fast.Get() {
+							return slider.ReasoningSpeedFast
+						}
+						return slider.ReasoningSpeedStandard
+					},
+				})
 			})
 		})
 	}, testkit.WithSize(340, 140), testkit.WithMode(theme.AppearanceDark))
@@ -235,7 +242,7 @@ func TestReasoningSliderEdgeCasesAndDisabled(t *testing.T) {
 	// Statically empty levels slice renders nothing cleanly and returns zero Element.
 	emptySel := ui.NewSignal("low")
 	emptyH := testkit.New(t, func() {
-		el := slider.ReasoningSlider(emptySel, []slider.ReasoningLevel(nil), slider.ReasoningSliderOptions{Label: "Empty"})
+		el := slider.ReasoningSlider(emptySel, []slider.ReasoningLevel(nil), slider.ReasoningSliderOptions{Label: prop.Str("Empty")})
 		if el.Valid() {
 			t.Fatalf("expected zero ui.Element for empty levels")
 		}
@@ -245,10 +252,9 @@ func TestReasoningSliderEdgeCasesAndDisabled(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(280), s.Padding(16)).Children(func() {
 			slider.ReasoningSlider(selected, levels, slider.ReasoningSliderOptions{
-				Label:        "Effort",
-				DisabledFunc: disabled.Get,
-				OnChange:     func(string) { changes++ },
-			})
+				Label:    prop.Str("Effort"),
+				OnChange: func(string) { changes++ },
+			}).Disabled(disabled)
 		})
 	}, testkit.WithSize(340, 140), testkit.WithMode(theme.AppearanceLight))
 	h.Frame()
@@ -292,7 +298,7 @@ func TestReasoningSliderSixStopsLayoutAndUltraOnly(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(288), s.Padding(0)).Children(func() {
 			slider.ReasoningSlider(selected, levels, slider.ReasoningSliderOptions{
-				Label: "Reasoning effort",
+				Label: prop.Str("Reasoning effort"),
 			})
 		})
 	}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceDark))
@@ -336,10 +342,11 @@ func TestReasoningSliderUltrafastSpeedAndReduceMotion(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(288), s.Padding(16)).Children(func() {
-			slider.ReasoningSlider(selected, levels, slider.ReasoningSliderOptions{
-				Label:            "Effort",
-				SpeedFunc:        speed.Get,
-				ReduceMotionFunc: reduceMotion.Get,
+			theme.WithReducedMotion(reduceMotion, func() {
+				slider.ReasoningSlider(selected, levels, slider.ReasoningSliderOptions{
+					Label: prop.Str("Effort"),
+					Speed: speed.Get,
+				})
 			})
 		})
 	}, testkit.WithSize(340, 140), testkit.WithMode(theme.AppearanceDark))
@@ -374,8 +381,8 @@ func TestReasoningSliderSiblingKeysIsolated(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(300), s.Gap(12)).Children(func() {
-			slider.ReasoningSlider(selA, levels, slider.ReasoningSliderOptions{Label: "Slider A"})
-			slider.ReasoningSlider(selB, levels, slider.ReasoningSliderOptions{Label: "Slider B"})
+			slider.ReasoningSlider(selA, levels, slider.ReasoningSliderOptions{Label: prop.Str("Slider A")})
+			slider.ReasoningSlider(selB, levels, slider.ReasoningSliderOptions{Label: prop.Str("Slider B")})
 		})
 	}, testkit.WithSize(340, 220), testkit.WithMode(theme.AppearanceDark))
 	h.Frame()
@@ -413,11 +420,10 @@ func TestReasoningSliderHitTestMatchesPaintedInsetLTRAndRTL(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Direction(tc.dir).Style(s.Width(288), s.Padding(16)).Children(func() {
 					slider.ReasoningSlider(selected, levels, slider.ReasoningSliderOptions{
-						Label:        "Effort",
-						ReduceMotion: true,
+						Label: prop.Str("Effort"),
 					})
 				})
-			}, testkit.WithSize(340, 140), testkit.WithMode(theme.AppearanceDark))
+			}, testkit.WithSize(340, 140), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 			h.Frame()
 
 			sl := sliderAccess(t, h, ui.RoleSlider, "Effort")
@@ -484,7 +490,7 @@ func TestReasoningSliderStaleAndSingleStopActivation(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(288), s.Padding(16)).Children(func() {
 			slider.ReasoningSlider(selected, levels, slider.ReasoningSliderOptions{
-				Label: "Stale Effort",
+				Label: prop.Str("Stale Effort"),
 				OnChange: func(string) {
 					changes++
 				},
@@ -508,7 +514,7 @@ func TestReasoningSliderStaleAndSingleStopActivation(t *testing.T) {
 	hSingle := testkit.New(t, func() {
 		ui.Column().Style(s.Width(240), s.Padding(16)).Children(func() {
 			slider.ReasoningSlider(singleSel, singleLevels, slider.ReasoningSliderOptions{
-				Label: "Single Effort",
+				Label: prop.Str("Single Effort"),
 				OnChange: func(string) {
 					singleChanges++
 				},
@@ -531,7 +537,7 @@ func TestReasoningEmptyCatalogDoesNotRekeyNextControl(t *testing.T) {
 	var sibling ui.Element
 	h := testkit.New(t, func() {
 		ui.Column().Children(func() {
-			slider.ReasoningSlider(selected, levels, slider.ReasoningSliderOptions{Label: "Effort"})
+			slider.ReasoningSlider(selected, levels, slider.ReasoningSliderOptions{Label: prop.Str("Effort")})
 			sibling = ui.Button("Next control")
 		})
 	}, testkit.WithSize(340, 140))
@@ -559,12 +565,11 @@ func TestReasoningSliderSemanticTrackAcrossAppearances(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 					slider.ReasoningSlider(selected, sampleReasoningLevels(), slider.ReasoningSliderOptions{
-						Label:        "Reasoning effort",
-						Speed:        slider.ReasoningSpeedUltrafast,
-						ReduceMotion: true,
+						Label: prop.Str("Reasoning effort"),
+						Speed: func() slider.ReasoningSpeed { return slider.ReasoningSpeedUltrafast },
 					})
 				})
-			}, testkit.WithSize(440, 120), testkit.WithAppearanceOptions(o))
+			}, testkit.WithSize(440, 120), testkit.WithAppearanceOptions(o), testkit.WithReduceMotion(true))
 			r := sliderAccess(t, h, ui.RoleSlider, "Reasoning effort").Bounds
 			pixel := func(x, y float32) color.RGBA { return h.Image().RGBAAt(int(x), int(y)) }
 			y := r.Y + r.H/2 - 6
@@ -609,12 +614,11 @@ func TestReasoningSliderAmbientGlowsMirrorInRTL(t *testing.T) {
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 						slider.ReasoningSlider(selected, sampleReasoningLevels(), slider.ReasoningSliderOptions{
-							Label:        "Reasoning effort",
-							Speed:        speed,
-							ReduceMotion: true,
+							Label: prop.Str("Reasoning effort"),
+							Speed: func() slider.ReasoningSpeed { return speed },
 						})
 					})
-				}, testkit.WithSize(440, 120), testkit.WithMode(mode))
+				}, testkit.WithSize(440, 120), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 				r := sliderAccess(t, h, ui.RoleSlider, "Reasoning effort").Bounds
 				ltr := h.Image()
 				h.SetDirection(ui.RightToLeft)
@@ -644,14 +648,13 @@ func TestReasoningSliderLevelSwapEndsStaleDragCapture(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(288), s.Padding(16)).Children(func() {
 			slider.ReasoningSlider(selected, levels, slider.ReasoningSliderOptions{
-				Label:        "Reasoning effort",
-				ReduceMotion: true,
+				Label: prop.Str("Reasoning effort"),
 				OnChange: func(id string) {
 					changes = append(changes, id)
 				},
 			})
 		})
-	}, testkit.WithSize(340, 140), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(340, 140), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.Frame()
 
 	track := sliderAccess(t, h, ui.RoleSlider, "Reasoning effort")
@@ -724,7 +727,7 @@ func TestReasoningSliderLevelIDBoundariesDuringDrag(t *testing.T) {
 			}
 			h := testkit.New(t, func() {
 				renderTestReasoningSlider(kind, selected, levels, onChange)
-			}, testkit.WithSize(320, 140))
+			}, testkit.WithSize(320, 140), testkit.WithReduceMotion(true))
 			h.Frame()
 			r := sliderAccess(t, h, ui.RoleSlider, "Effort").Bounds
 			x, y := r.X+r.W-16, r.Y+r.H/2
@@ -773,11 +776,10 @@ func TestReasoningSliderNarrowAndLongLabelsCompactFallbackLTRAndRTL(t *testing.T
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(width), s.Padding(0)).Children(func() {
 						slider.ReasoningSlider(selected, sixStops, slider.ReasoningSliderOptions{
-							Label:        "Reasoning effort",
-							ReduceMotion: true,
+							Label: prop.Str("Reasoning effort"),
 						})
 					})
-				}, testkit.WithSize(width+40, 120), testkit.WithMode(theme.AppearanceDark))
+				}, testkit.WithSize(width+40, 120), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 				if rtl {
 					h.SetDirection(ui.RightToLeft)
 				}
@@ -803,11 +805,10 @@ func TestReasoningSliderNarrowAndLongLabelsCompactFallbackLTRAndRTL(t *testing.T
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(220), s.Padding(8)).Children(func() {
 					slider.ReasoningSlider(selected, longStops, slider.ReasoningSliderOptions{
-						Label:        "Reasoning effort",
-						ReduceMotion: true,
+						Label: prop.Str("Reasoning effort"),
 					})
 				})
-			}, testkit.WithSize(260, 120), testkit.WithMode(theme.AppearanceDark))
+			}, testkit.WithSize(260, 120), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 			if rtl {
 				h.SetDirection(ui.RightToLeft)
 			}
@@ -826,11 +827,10 @@ func TestReasoningSliderNarrowAndLongLabelsCompactFallbackLTRAndRTL(t *testing.T
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(320), s.Padding(0)).Children(func() {
 					slider.ReasoningSlider(selected, sixStops, slider.ReasoningSliderOptions{
-						Label:        "Reasoning effort",
-						ReduceMotion: true,
+						Label: prop.Str("Reasoning effort"),
 					})
 				})
-			}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceDark))
+			}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 			if rtl {
 				h.SetDirection(ui.RightToLeft)
 			}

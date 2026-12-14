@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -49,7 +50,7 @@ func (d *workingBarDemo) settings(index int) {
 	edits := d.edits()
 	toggle := func(key string, field *bool) {
 		checked := ui.NewSignal(*field)
-		checkbox.Checkbox(checked, checkbox.Options{Label: workCopy(locale, key)}).OnChange(func() {
+		checkbox.Checkbox(checked, checkbox.Options{Label: prop.Str(workCopy(locale, key))}).OnChange(func() {
 			*field = checked.Peek()
 			edits.Notify()
 		})

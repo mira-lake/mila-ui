@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -23,8 +24,8 @@ func TestKeycapSlotsStayStableAcrossGlyphsAndPresses(t *testing.T) {
 			ui.Row().Style(s.Gap(4)).Children(func() {
 				for i, label := range labels {
 					els[i] = shortcut.Kbd(label, shortcut.KbdOptions{
-						Size:        size,
-						PressedFunc: pressed.Get,
+						Size:    size,
+						Pressed: pressed.Get,
 					}).Key(label)
 				}
 			})
@@ -185,7 +186,7 @@ func TestKeysAndKbdAccessibilityAndLocalization(t *testing.T) {
 	chord := shortcut.NewChord(ui.Ctrl|ui.Shift, ui.KeyP)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Gap(8)).Children(func() {
-			shortcut.Kbd("⇧", shortcut.KbdOptions{SpokenLabel: "Shift"})
+			shortcut.Kbd("⇧", shortcut.KbdOptions{}).Label("Shift")
 			shortcut.Keys(chord, shortcut.KeysOptions{Platform: shortcut.PlatformStandard})
 			shortcut.Keys(shortcut.Chord{}, shortcut.KeysOptions{ShowEmpty: true})
 		})
@@ -215,13 +216,12 @@ func TestRecorderCaptureSuppressesWindowAndOverlayShortcutsAndRestoresAfter(t *t
 				}).
 				Children(func() {
 					shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-						BindingID:    "nav.palette",
-						Label:        "Command Palette",
-						Platform:     shortcut.PlatformStandard,
-						Clearable:    true,
-						HasReset:     true,
-						ResetValue:   shortcut.NewChord(ui.Ctrl, ui.KeyB),
-						ReduceMotion: true,
+						BindingID:  prop.Str("nav.palette"),
+						Label:      prop.Str("Command Palette"),
+						Platform:   shortcut.PlatformStandard,
+						Clearable:  true,
+						HasReset:   prop.True,
+						ResetValue: func() shortcut.Chord { return shortcut.NewChord(ui.Ctrl, ui.KeyB) },
 						OnChange: func(d shortcut.ChangeDetail) {
 							changes = append(changes, d)
 						},
@@ -229,7 +229,7 @@ func TestRecorderCaptureSuppressesWindowAndOverlayShortcutsAndRestoresAfter(t *t
 					button.Button("Other Action", button.Options{}).Key("other")
 				})
 		})
-	}, testkit.WithSize(640, 320), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(640, 320), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	h.Key(ui.Ctrl, ui.KeyK)
@@ -299,19 +299,17 @@ func TestRecorderTabBlurModifierClearAndReset(t *testing.T) {
 		ui.Column().Style(s.Padding(16), s.Gap(12)).Children(func() {
 			ui.Show(mounted.Get, func() {
 				shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-					BindingID:    "file.picker",
-					Label:        "File Picker",
-					Platform:     shortcut.PlatformStandard,
-					Clearable:    true,
-					HasReset:     true,
-					ResetValue:   defaultChord,
-					DisabledFunc: disabled.Get,
-					ReduceMotion: true,
-				}).Key("rec")
+					BindingID:  prop.Str("file.picker"),
+					Label:      prop.Str("File Picker"),
+					Platform:   shortcut.PlatformStandard,
+					Clearable:  true,
+					HasReset:   prop.True,
+					ResetValue: func() shortcut.Chord { return defaultChord },
+				}).Key("rec").Disabled(disabled)
 			})
 			button.Button("Next Control", button.Options{}).Key("next")
 		})
-	}, testkit.WithSize(640, 320))
+	}, testkit.WithSize(640, 320), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	trigger := h.MustAccessByRole(ui.RoleButton, "File Picker: Control + P")
@@ -396,25 +394,23 @@ func TestRecorderScopeAwareConflictsDoNotSilentlyUnbindOthers(t *testing.T) {
 		}
 		ui.Column().Style(s.Padding(16), s.Gap(12)).Children(func() {
 			shortcut.Recorder(terminalFind, &terminalState, shortcut.RecorderOptions{
-				BindingID:    "terminal.find",
-				Label:        "Terminal: Find",
-				Scope:        "terminalFocus",
-				Platform:     shortcut.PlatformStandard,
-				ReduceMotion: true,
-				BindingsFunc: readBindings,
-				OnChange:     func(d shortcut.ChangeDetail) { lastChange = d },
+				BindingID: prop.Str("terminal.find"),
+				Label:     prop.Str("Terminal: Find"),
+				Scope:     prop.Str("terminalFocus"),
+				Platform:  shortcut.PlatformStandard,
+				Bindings:  readBindings,
+				OnChange:  func(d shortcut.ChangeDetail) { lastChange = d },
 			}).Key("terminal")
 			shortcut.Recorder(editorFind, &editorState, shortcut.RecorderOptions{
-				BindingID:    "editor.find",
-				Label:        "Editor: Find",
-				Scope:        "editorFocus",
-				Platform:     shortcut.PlatformStandard,
-				ReduceMotion: true,
-				BindingsFunc: readBindings,
-				OnChange:     func(d shortcut.ChangeDetail) { lastChange = d },
+				BindingID: prop.Str("editor.find"),
+				Label:     prop.Str("Editor: Find"),
+				Scope:     prop.Str("editorFocus"),
+				Platform:  shortcut.PlatformStandard,
+				Bindings:  readBindings,
+				OnChange:  func(d shortcut.ChangeDetail) { lastChange = d },
 			}).Key("editor")
 		})
-	}, testkit.WithSize(720, 420), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(720, 420), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	termBtn := h.MustAccessByRole(ui.RoleButton, "Terminal: Find: Control + R")
@@ -473,16 +469,15 @@ func TestRecorderConflictEscapeIsolationAndRowFooterBanner(t *testing.T) {
 			}
 		}
 		recOpts := shortcut.RecorderOptions{
-			BindingID:          "nav.diff",
-			Label:              "Diff Panel: Toggle",
-			Scope:              "rightPanelOpen && !terminalFocus",
+			BindingID:          prop.Str("nav.diff"),
+			Label:              prop.Str("Diff Panel: Toggle"),
+			Scope:              prop.Str("rightPanelOpen && !terminalFocus"),
 			Platform:           shortcut.PlatformStandard,
 			Compact:            true,
 			AutoHideActions:    true,
 			HideConflictBanner: true,
 			Clearable:          true,
-			ReduceMotion:       true,
-			BindingsFunc:       readBindings,
+			Bindings:           readBindings,
 		}
 		ui.Column().Style(s.Width(520), s.Padding(16), s.Gap(8)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Justify(s.SpaceBetween), s.Align(s.Center), s.Gap(16)).Children(func() {
@@ -491,7 +486,7 @@ func TestRecorderConflictEscapeIsolationAndRowFooterBanner(t *testing.T) {
 			})
 			shortcut.ConflictBanner(diffChord, &diffState, recOpts)
 		})
-	}, testkit.WithSize(560, 260), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(560, 260), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 
@@ -528,16 +523,15 @@ func TestRecorderConflictEscapeIsolationAndRowFooterBanner(t *testing.T) {
 	var narrowState shortcut.RecorderState
 	narrowH := testkit.New(t, func() {
 		opts := shortcut.RecorderOptions{
-			BindingID:          "nav.diff",
-			Label:              "Diff Panel: Toggle",
-			Scope:              "rightPanelOpen && !terminalFocus",
+			BindingID:          prop.Str("nav.diff"),
+			Label:              prop.Str("Diff Panel: Toggle"),
+			Scope:              prop.Str("rightPanelOpen && !terminalFocus"),
 			Platform:           shortcut.PlatformStandard,
 			Compact:            true,
 			HideConflictBanner: true,
 			HideActionButtons:  true,
 			Clearable:          true,
-			ReduceMotion:       true,
-			BindingsFunc: func() []shortcut.Binding {
+			Bindings: func() []shortcut.Binding {
 				return []shortcut.Binding{
 					{ID: "nav.diff", Label: "Diff Panel: Toggle", Scope: "rightPanelOpen && !terminalFocus", Chord: narrowChord.Get()},
 					{ID: "thread.close", Label: "Close Thread / Archive Session", Scope: "Always", Chord: closeChord},
@@ -548,7 +542,7 @@ func TestRecorderConflictEscapeIsolationAndRowFooterBanner(t *testing.T) {
 			shortcut.Recorder(narrowChord, &narrowState, opts).Key("rec")
 			shortcut.ConflictBanner(narrowChord, &narrowState, opts)
 		})
-	}, testkit.WithSize(300, 260), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(300, 260), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	narrowH.SetLocale("en")
 	narrowH.Frame()
 
@@ -572,27 +566,27 @@ func TestRecorderCompactAutoHideActionsKeepsRightEdgeFlush(t *testing.T) {
 			ui.Row().Key("a").Style(s.Width(s.Fill), s.Justify(s.SpaceBetween), s.Align(s.Center)).Children(func() {
 				ui.Text("Command Palette")
 				shortcut.Recorder(rowA, &stateA, shortcut.RecorderOptions{
-					BindingID:       "a",
-					Label:           "Command Palette",
+					BindingID:       prop.Str("a"),
+					Label:           prop.Str("Command Palette"),
 					Platform:        shortcut.PlatformStandard,
 					Compact:         true,
 					AutoHideActions: true,
 					Clearable:       true,
-					HasReset:        true,
-					ResetValue:      shortcut.NewChord(ui.Ctrl, ui.KeyK),
+					HasReset:        prop.True,
+					ResetValue:      func() shortcut.Chord { return shortcut.NewChord(ui.Ctrl, ui.KeyK) },
 				})
 			})
 			ui.Row().Key("b").Style(s.Width(s.Fill), s.Justify(s.SpaceBetween), s.Align(s.Center)).Children(func() {
 				ui.Text("Editor Find")
 				shortcut.Recorder(rowB, &stateB, shortcut.RecorderOptions{
-					BindingID:       "b",
-					Label:           "Editor Find",
+					BindingID:       prop.Str("b"),
+					Label:           prop.Str("Editor Find"),
 					Platform:        shortcut.PlatformStandard,
 					Compact:         true,
 					AutoHideActions: true,
 					Clearable:       true,
-					HasReset:        true,
-					ResetValue:      defaultB,
+					HasReset:        prop.True,
+					ResetValue:      func() shortcut.Chord { return defaultB },
 				})
 			})
 		})
@@ -628,11 +622,11 @@ func TestSmallCompactRecorderKeepsItsWidthAsClearAppears(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Row().Style(s.Width(330), s.Justify(s.End)).Children(func() {
 					outer = shortcut.Recorder(value, &state, shortcut.RecorderOptions{
-						Label: "Forward", Platform: shortcut.PlatformStandard, Size: button.Small, Compact: true,
-						AutoHideActions: true, Clearable: true, HasReset: true, ReduceMotion: true,
+						Label: prop.Str("Forward"), Platform: shortcut.PlatformStandard, Size: button.Small, Compact: true,
+						AutoHideActions: true, Clearable: true, HasReset: prop.True,
 					})
 				})
-			}, testkit.WithSize(330, 100), testkit.WithMode(mode))
+			}, testkit.WithSize(330, 100), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			h.Frame()
 			label := "Forward: " + value.Peek().Spoken(shortcut.PlatformStandard)
@@ -660,11 +654,10 @@ func TestRecorderCodeFallbackAndIMESafety(t *testing.T) {
 	var state shortcut.RecorderState
 	h := testkit.New(t, func() {
 		shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-			Label:        "Capture Fallback",
-			Platform:     shortcut.PlatformStandard,
-			ReduceMotion: true,
+			Label:    prop.Str("Capture Fallback"),
+			Platform: shortcut.PlatformStandard,
 		})
-	}, testkit.WithSize(480, 160))
+	}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	// 1. Shift-only raw HID digit fallback (Key == KeyUnknown, Code == CodeDigit1).
@@ -724,14 +717,12 @@ func TestRecorderCancelFocusIsolationAndDuplicateMountSafety(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Gap(8)).Children(func() {
 			shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-				Label:        "Primary",
-				Platform:     shortcut.PlatformStandard,
-				DisabledFunc: disabled.Get,
-				ReduceMotion: true,
-			}).Key("rec")
+				Label:    prop.Str("Primary"),
+				Platform: shortcut.PlatformStandard,
+			}).Key("rec").Disabled(disabled)
 			button.Button("Other", button.Options{}).Key("other")
 		})
-	}, testkit.WithSize(480, 200))
+	}, testkit.WithSize(480, 200), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	state.Start()
@@ -752,18 +743,15 @@ func TestRecorderCancelFocusIsolationAndDuplicateMountSafety(t *testing.T) {
 	dupH := testkit.New(t, func() {
 		ui.Column().Style(s.Gap(8)).Children(func() {
 			shortcut.Recorder(chordA, &shared, shortcut.RecorderOptions{
-				Label:        "First",
-				Platform:     shortcut.PlatformStandard,
-				ReduceMotion: true,
+				Label:    prop.Str("First"),
+				Platform: shortcut.PlatformStandard,
 			}).Key("first")
 			shortcut.Recorder(chordB, &shared, shortcut.RecorderOptions{
-				Label:        "Second",
-				Platform:     shortcut.PlatformStandard,
-				Disabled:     true,
-				ReduceMotion: true,
-			}).Key("second")
+				Label:    prop.Str("Second"),
+				Platform: shortcut.PlatformStandard,
+			}).Key("second").Disabled(true)
 		})
-	}, testkit.WithSize(480, 200), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(480, 200), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	dupH.SetLocale("en")
 
 	firstBtn := dupH.MustAccessByRole(ui.RoleButton, "First: Control + A")
@@ -790,12 +778,11 @@ func TestKbdDefaultSpokenLabelsAndRecorderCheckedState(t *testing.T) {
 			shortcut.Kbd("⌥", shortcut.KbdOptions{})
 			shortcut.Kbd("⏎", shortcut.KbdOptions{})
 			shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-				Label:        "Palette",
-				Platform:     shortcut.PlatformStandard,
-				ReduceMotion: true,
+				Label:    prop.Str("Palette"),
+				Platform: shortcut.PlatformStandard,
 			}).Key("rec")
 		})
-	}, testkit.WithSize(480, 240), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(480, 240), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	for _, want := range []string{"Command", "Option", "Enter"} {
@@ -868,16 +855,15 @@ func TestRecorderPersistentConflictBadgeLifecycle(t *testing.T) {
 				}
 				ui.Column().Style(s.Width(560), s.Padding(16), s.Gap(12)).Children(func() {
 					optsA := shortcut.RecorderOptions{
-						BindingID:          "nav.palette",
-						Label:              "Command Palette",
-						Scope:              "Always",
+						BindingID:          prop.Str("nav.palette"),
+						Label:              prop.Str("Command Palette"),
+						Scope:              prop.Str("Always"),
 						Platform:           shortcut.PlatformStandard,
 						Compact:            compact,
 						AutoHideActions:    compact,
 						HideConflictBanner: compact,
 						Clearable:          true,
-						ReduceMotion:       true,
-						BindingsFunc:       readBindings,
+						Bindings:           readBindings,
 					}
 					shortcut.Recorder(palette, &paletteState, optsA).Key("palette")
 					if compact {
@@ -885,23 +871,22 @@ func TestRecorderPersistentConflictBadgeLifecycle(t *testing.T) {
 					}
 
 					optsB := shortcut.RecorderOptions{
-						BindingID:          "editor.find",
-						Label:              "Editor: Find",
-						Scope:              "editorFocus",
+						BindingID:          prop.Str("editor.find"),
+						Label:              prop.Str("Editor: Find"),
+						Scope:              prop.Str("editorFocus"),
 						Platform:           shortcut.PlatformStandard,
 						Compact:            compact,
 						AutoHideActions:    compact,
 						HideConflictBanner: compact,
 						Clearable:          true,
-						ReduceMotion:       true,
-						BindingsFunc:       readBindings,
+						Bindings:           readBindings,
 					}
 					shortcut.Recorder(editorFind, &editorState, optsB).Key("editor")
 					if compact {
 						shortcut.ConflictBanner(editorFind, &editorState, optsB)
 					}
 				})
-			}, testkit.WithSize(600, 320), testkit.WithMode(theme.AppearanceDark))
+			}, testkit.WithSize(600, 320), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 
 			if _, ok := h.AccessByRole(ui.RoleStatus, "Already used by Editor: Find (editorFocus)"); ok {
@@ -987,13 +972,12 @@ func TestRecorderBindingIndexAndCustomConflictRuleConsistency(t *testing.T) {
 	recordingPhase := false
 	h := testkit.New(t, func() {
 		shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-			BindingID:    "a",
-			Label:        "Palette",
-			Scope:        "Always",
-			Platform:     shortcut.PlatformStandard,
-			Compact:      true,
-			ReduceMotion: true,
-			BindingsFunc: func() []shortcut.Binding {
+			BindingID: prop.Str("a"),
+			Label:     prop.Str("Palette"),
+			Scope:     prop.Str("Always"),
+			Platform:  shortcut.PlatformStandard,
+			Compact:   true,
+			Bindings: func() []shortcut.Binding {
 				return []shortcut.Binding{
 					{ID: "a", Label: "Palette", Scope: "Always", Chord: bound.Get()},
 					{ID: "b", Label: "Search", Scope: "editorFocus", Chord: shared},
@@ -1008,9 +992,9 @@ func TestRecorderBindingIndexAndCustomConflictRuleConsistency(t *testing.T) {
 				}
 				return &shortcut.Conflict{ID: "custom", Label: "Custom Action", Scope: "editor"}
 			},
-			ActiveConflictsFunc: active.Get,
+			ActiveConflicts: active.Get,
 		})
-	}, testkit.WithSize(480, 200), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(480, 200), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 
@@ -1060,17 +1044,16 @@ func TestCompactLeadingConflictBadgeSameFrameTransitions(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Width(420), s.Padding(16), s.Justify(s.End)).Children(func() {
 			shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-				BindingID:       "self",
-				Label:           "Run",
-				Scope:           "Always",
+				BindingID:       prop.Str("self"),
+				Label:           prop.Str("Run"),
+				Scope:           prop.Str("Always"),
 				Platform:        shortcut.PlatformStandard,
 				Compact:         true,
 				AutoHideActions: true,
 				Clearable:       true,
-				HasReset:        true,
-				ResetValueFunc:  resetTo.Get,
-				ReduceMotion:    true,
-				BindingsFunc: func() []shortcut.Binding {
+				HasReset:        prop.True,
+				ResetValue:      resetTo.Get,
+				Bindings: func() []shortcut.Binding {
 					return []shortcut.Binding{
 						{ID: "self", Label: "Run", Scope: "Always", Chord: bound.Get()},
 						{ID: "actA", Label: "Action A", Scope: "Always", Chord: chordA},
@@ -1079,7 +1062,7 @@ func TestCompactLeadingConflictBadgeSameFrameTransitions(t *testing.T) {
 				},
 			}).Key("compact")
 		})
-	}, testkit.WithSize(480, 160), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(480, 160), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	t.Cleanup(state.Close)
 
@@ -1167,13 +1150,12 @@ func TestShortcutContractsFocusTakesTextNilSourcesThemesRTLAndCallerSlots(t *tes
 		ui.Column().Style(s.Gap(8), s.Padding(8)).Children(func() {
 			ui.TextInput(textVal).Label("Filter")
 			shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-				Label:        "Palette",
-				Platform:     shortcut.PlatformStandard,
-				Clearable:    true,
-				ReduceMotion: true,
+				Label:     prop.Str("Palette"),
+				Platform:  shortcut.PlatformStandard,
+				Clearable: true,
 			})
 		})
-	}, testkit.WithSize(400, 160))
+	}, testkit.WithSize(400, 160), testkit.WithReduceMotion(true))
 	hText.MustClick("Filter")
 	hText.Type("hello")
 	hText.Key(0, ui.KeyBackspace)
@@ -1186,7 +1168,6 @@ func TestShortcutContractsFocusTakesTextNilSourcesThemesRTLAndCallerSlots(t *tes
 	var nilStrFn func() string
 	var nilChordSig *ui.Signal[shortcut.Chord]
 	var nilChordMemo *ui.Memo[shortcut.Chord]
-	var nilChordAsync *ui.Async[shortcut.Chord]
 	var nilChordFn func() shortcut.Chord
 	subTheme := ui.NewSignal(theme.Theme(false))
 	reduce := ui.NewSignal(false)
@@ -1196,29 +1177,28 @@ func TestShortcutContractsFocusTakesTextNilSourcesThemesRTLAndCallerSlots(t *tes
 
 	h := testkit.New(t, func() {
 		ui.Themed(subTheme).Children(func() {
-			ui.Column().Style(s.Gap(6), s.Padding(8)).Children(func() {
-				shortcut.Kbd(nilStrSig, shortcut.KbdOptions{
-					SizeFunc:        func() shortcut.CapSize { return shortcut.CapSmall },
-					PressedFunc:     func() bool { return false },
-					MutedFunc:       func() bool { return false },
-					SpokenLabelFunc: func() string { return "Empty" },
+			theme.WithReducedMotion(reduce, func() {
+				ui.Column().Style(s.Gap(6), s.Padding(8)).Children(func() {
+					shortcut.Kbd(nilStrSig, shortcut.KbdOptions{
+						Size:    shortcut.CapSmall,
+						Pressed: prop.False,
+						Muted:   prop.False,
+					}).Label("Empty")
+					shortcut.Kbd(nilStrFn, shortcut.KbdOptions{})
+					shortcut.Keys(nilChordSig, shortcut.KeysOptions{
+						ShowEmpty:   true,
+						LivePressed: true,
+					})
+					shortcut.Keys(nilChordMemo, shortcut.KeysOptions{})
+					shortcut.Keys(nilChordFn, shortcut.KeysOptions{})
+					shortcut.Recorder(recVal, &recState, shortcut.RecorderOptions{
+						Label:    prop.Str("Const"),
+						Platform: shortcut.PlatformStandard,
+					}).Draw(func(_ *ui.Painter, _ ui.Rect) { callerDraw++ }).
+						DrawOver(func(_ *ui.Painter, _ ui.Rect) { callerDrawOver++ }).
+						OnHover(func(_ bool) { callerHover++ })
+					shortcut.ConflictBanner(nil, nil, shortcut.RecorderOptions{})
 				})
-				shortcut.Kbd(nilStrFn, shortcut.KbdOptions{})
-				shortcut.Keys(nilChordSig, shortcut.KeysOptions{
-					ShowEmptyFunc: func() bool { return true },
-					LivePressed:   true,
-				})
-				shortcut.Keys(nilChordMemo, shortcut.KeysOptions{})
-				shortcut.Keys(nilChordAsync, shortcut.KeysOptions{})
-				shortcut.Keys(nilChordFn, shortcut.KeysOptions{})
-				shortcut.Recorder(recVal, &recState, shortcut.RecorderOptions{
-					LabelFunc:        func() string { return "Const" },
-					PlatformFunc:     func() shortcut.Platform { return shortcut.PlatformStandard },
-					ReduceMotionFunc: reduce.Get,
-				}).Draw(func(_ *ui.Painter, _ ui.Rect) { callerDraw++ }).
-					DrawOver(func(_ *ui.Painter, _ ui.Rect) { callerDrawOver++ }).
-					OnHover(func(_ bool) { callerHover++ })
-				shortcut.ConflictBanner(nil, nil, shortcut.RecorderOptions{})
 			})
 		})
 	}, testkit.WithSize(480, 260))
@@ -1272,7 +1252,7 @@ func TestKeysLivePressedGatedByDisabledAndWindowActiveInsideClickableParent(t *t
 				})
 			shortcut.Keys(explicitChord, shortcut.KeysOptions{
 				Platform: shortcut.PlatformStandard,
-				Pressed:  true,
+				Pressed:  prop.True,
 			}).Key("explicit-pressed").Ref(&explicitEl)
 		})
 	}, testkit.WithSize(360, 160), testkit.WithMode(theme.AppearanceLight))
@@ -1333,4 +1313,39 @@ func TestKeysLivePressedGatedByDisabledAndWindowActiveInsideClickableParent(t *t
 		t.Fatalf("inactive window Keys kept LivePressed highlight: got %v, want %v", inactivePx, unpressedPx)
 	}
 	h.KeyRelease(0, ui.KeyK)
+}
+
+func TestRecorderDisabledContract(t *testing.T) {
+	bound := ui.NewSignal(shortcut.NewChord(ui.Ctrl, ui.KeyK))
+	hasReset := ui.NewSignal(false)
+	var activeState *shortcut.RecorderState
+	starts := 0
+
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			st := &shortcut.RecorderState{}
+			t.Cleanup(st.Close)
+			activeState = st
+			return shortcut.Recorder(bound, st, shortcut.RecorderOptions{
+				Label:      prop.Str("Palette"),
+				Platform:   shortcut.PlatformStandard,
+				Clearable:  true,
+				HasReset:   hasReset.Get,
+				ResetValue: func() shortcut.Chord { return shortcut.NewChord(ui.Ctrl, ui.KeyP) },
+			})
+		},
+		ChurnInternal: func(h *testkit.Harness) {
+			hasReset.Set(!hasReset.Peek())
+			h.Frame()
+		},
+		Trigger: func(h *testkit.Harness) {
+			h.MustClickAccess("Palette: Control + K")
+			if activeState != nil && activeState.Recording() {
+				starts++
+				activeState.Cancel()
+				h.Frame()
+			}
+		},
+		Fires: func() int { return starts },
+	})
 }

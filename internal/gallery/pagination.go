@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -112,24 +113,33 @@ func renderPaginationStage(d *paginationDemo, index int) {
 					"start": (page-1)*10 + 1, "end": page * 10, "total": count * 10,
 				})
 			}).Style(paintutil.CaptionSize(tok), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted))
-			table.PageNav(func() table.PageNavOptions {
-				return table.PageNavOptions{
-					Page: d.Page.Get(), PageCount: d.PageCount.Get(), Disabled: d.Disabled.Get(), Busy: d.Busy.Get(), ReduceMotion: d.Reduced.Get(),
+			galleryWithReduced(d.Reduced.Get, func() {
+				table.PageNav(d.Page.Get, d.PageCount.Get, table.PageNavOptions{
+					Busy:         d.Busy.Get,
 					OnPageChange: func(next int) { d.Page.Set(next) },
-				}
+				}).Disabled(d.Disabled.Get)
 			})
 		})
 		return
 	}
 	ui.Column().Style(style.Width(style.Fill), style.MinHeight(92), style.Justify(style.Center)).Children(func() {
-		table.Pagination(func() table.PageOptions {
-			total := -1
-			if d.KnownTotal.Get() {
-				total = 30
-			}
-			return table.PageOptions{Page: d.StatusPage.Get(), PageSize: 10, Loaded: d.Loaded.Get(), Total: total, HasMore: d.hasMore(), More: d.More.Get(), Busy: d.Busy.Get(),
-				OnPrevious: func() { d.StatusPage.Set(max(1, d.StatusPage.Peek()-1)) }, OnNext: d.next,
-			}
+		ui.DynamicOn(d.More.Get, func(more bool) {
+			table.Pagination(table.PageOptions{
+				Page:     d.StatusPage.Get,
+				PageSize: func() int { return 10 },
+				Loaded:   d.Loaded.Get,
+				Total: func() int {
+					if d.KnownTotal.Get() {
+						return 30
+					}
+					return -1
+				},
+				HasMore:    d.hasMore,
+				More:       more,
+				Busy:       d.Busy.Get,
+				OnPrevious: func() { d.StatusPage.Set(max(1, d.StatusPage.Peek()-1)) },
+				OnNext:     d.next,
+			})
 		})
 	})
 }
@@ -142,21 +152,22 @@ func renderPaginationSettings(d *paginationDemo, index int) {
 		pageCountID := ui.NewSignal(strconv.Itoa(d.PageCount.Peek()))
 		ui.Watch(d.PageCount.Get, func(n, _ int) { pageCountID.Set(strconv.Itoa(n)) })
 		ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
-			segmented.Segmented(pageCountID, []segmented.SegmentOption{
-				{ID: "3", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 3})},
-				{ID: "6", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 6})},
-				{ID: "12", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 12})},
-				{ID: "50", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 50})},
-			}, segmented.Options{
-				Label:            galleryText(lang, "catalog_pagination_pages_name"),
-				Size:             button.Small,
-				ReduceMotionFunc: d.Reduced.Get,
-				OnChange: func(id string) {
-					if preset, err := strconv.Atoi(id); err == nil && preset > 0 {
-						d.PageCount.Set(preset)
-						d.Page.Set(min(max(d.Page.Peek(), 1), preset))
-					}
-				},
+			galleryWithReduced(d.Reduced.Get, func() {
+				segmented.Segmented(pageCountID, []segmented.SegmentOption{
+					{ID: "3", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 3})},
+					{ID: "6", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 6})},
+					{ID: "12", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 12})},
+					{ID: "50", Label: galleryText(lang, "paginationDemoPresetPages", map[string]any{"count": 50})},
+				}, segmented.Options{
+					Label: prop.Str(galleryText(lang, "catalog_pagination_pages_name")),
+					Size:  button.Small,
+					OnChange: func(id string) {
+						if preset, err := strconv.Atoi(id); err == nil && preset > 0 {
+							d.PageCount.Set(preset)
+							d.Page.Set(min(max(d.Page.Peek(), 1), preset))
+						}
+					},
+				})
 			})
 
 			ui.Row().Key("jump-actions").Style(style.Align(style.Center), style.Gap(6)).Children(func() {
@@ -173,15 +184,15 @@ func renderPaginationSettings(d *paginationDemo, index int) {
 
 			ui.Row().Key("page-flags").Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
 				checkbox.Checkbox(d.Disabled, checkbox.Options{
-					Label: galleryText(lang, "paginationDemoDisabled"),
+					Label: prop.Str(galleryText(lang, "paginationDemoDisabled")),
 				})
 
 				checkbox.Checkbox(d.Busy, checkbox.Options{
-					Label: galleryText(lang, "paginationDemoBusy"),
+					Label: prop.Str(galleryText(lang, "paginationDemoBusy")),
 				})
 
 				checkbox.Checkbox(d.Reduced, checkbox.Options{
-					Label: galleryText(lang, "paginationDemoReduceMotion"),
+					Label: prop.Str(galleryText(lang, "paginationDemoReduceMotion")),
 				})
 			})
 		})
@@ -209,7 +220,7 @@ func renderPaginationSettings(d *paginationDemo, index int) {
 
 		ui.Row().Key("load-mode-flags").Style(style.Wrap(true), style.Align(style.Center), style.Gap(12)).Children(func() {
 			checkbox.Checkbox(d.Busy, checkbox.Options{
-				Label: galleryText(lang, "paginationDemoBusy"),
+				Label: prop.Str(galleryText(lang, "paginationDemoBusy")),
 			})
 
 			button.StyleButton(ui.Button(galleryText(lang, "paginationDemoReset")), button.Style{
@@ -246,17 +257,20 @@ func (d *paginationDemo) source(index int, language string) string {
 
 func buildPaginationCode(d *paginationDemo, index int) string {
 	if index == 0 {
-		return fmt.Sprintf(`page := ui.NewSignal(%d)
-table.PageNav(func() table.PageNavOptions { return table.PageNavOptions{
-	Page:         page.Get(),
-	PageCount:    %d,
-	Disabled:     %t,
-	Busy:         %t,
-	ReduceMotion: %t,
+		busyExpr := "prop.False"
+		if d.Busy.Get() {
+			busyExpr = "prop.True"
+		}
+		call := fmt.Sprintf(`table.PageNav(page, %d, table.PageNavOptions{
+	Busy:         %s,
 	OnPageChange: func(next int) {
 		page.Set(next)
 	},
-} })`, d.Page.Get(), d.PageCount.Get(), d.Disabled.Get(), d.Busy.Get(), d.Reduced.Get())
+}).Disabled(%t)`, d.PageCount.Get(), busyExpr, d.Disabled.Get())
+		if d.Reduced.Get() {
+			call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n\t%s\n})", call)
+		}
+		return fmt.Sprintf("page := ui.NewSignal(%d)\n%s", d.Page.Get(), call)
 	}
 	total := -1
 	if d.KnownTotal.Get() {
@@ -268,29 +282,33 @@ busy := ui.NewSignal(%t)
 const pageSize, available = 10, 30
 const appendMode = %t
 
-table.Pagination(func() table.PageOptions {
-    hasMore := page.Get()*pageSize < available
-    if appendMode {
-        hasMore = loaded.Get() < available
-    }
-    return table.PageOptions{
-        Page: page.Get(), PageSize: pageSize, Loaded: loaded.Get(), Total: %d,
-        HasMore: hasMore, More: appendMode, Busy: busy.Get(),
-        OnPrevious: func() {
-            page.Set(max(1, page.Peek()-1))
-        },
-        OnNext: func() {
-            if appendMode {
-                count := min(available, loaded.Peek()+pageSize)
-                loaded.Set(count)
-                page.Set((count+pageSize-1)/pageSize)
-            } else {
-                next := page.Peek()+1
-                page.Set(next)
-                loaded.Set(max(loaded.Peek(), next*pageSize))
-            }
-        },
-    }
+table.Pagination(table.PageOptions{
+    Page:     page.Get,
+    PageSize: func() int { return pageSize },
+    Loaded:   loaded.Get,
+    Total:    func() int { return %d },
+    HasMore: func() bool {
+        if appendMode {
+            return loaded.Get() < available
+        }
+        return page.Get()*pageSize < available
+    },
+    More: appendMode,
+    Busy: busy.Get,
+    OnPrevious: func() {
+        page.Set(max(1, page.Peek()-1))
+    },
+    OnNext: func() {
+        if appendMode {
+            count := min(available, loaded.Peek()+pageSize)
+            loaded.Set(count)
+            page.Set((count+pageSize-1)/pageSize)
+        } else {
+            next := page.Peek() + 1
+            page.Set(next)
+            loaded.Set(max(loaded.Peek(), next*pageSize))
+        }
+    },
 })`, d.StatusPage.Get(), d.Loaded.Get(), d.Busy.Get(), d.More.Get(), total)
 }
 

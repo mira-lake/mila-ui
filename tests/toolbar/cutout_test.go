@@ -16,7 +16,7 @@ import (
 func TestHoveredBadgeCutoutMatchesCompositedSurface(t *testing.T) {
 	host := theme.Theme(false)
 	host.SurfaceHover = s.RGBA(20, 90, 160, .35)
-	bo := ui.NewSignal(badge.Options{Dot: true, ReduceMotion: true})
+	bo := ui.NewSignal(badge.Item{Dot: true})
 	var state toolbar.State
 	h := testkit.New(t, func() {
 		ui.Current().SetTheme(host)
@@ -24,7 +24,7 @@ func TestHoveredBadgeCutoutMatchesCompositedSurface(t *testing.T) {
 			cur := bo.Get()
 			return []toolbar.Group{{ID: "tools", Items: []toolbar.Item{{ID: "action", Label: "Action", Icon: icons.Pin(), IconBadge: &cur}}}}
 		}, toolbar.Options{ReduceMotion: true})
-	}, testkit.WithSize(360, 240))
+	}, testkit.WithSize(360, 240), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
 	r, ok := tt.Find("Action")

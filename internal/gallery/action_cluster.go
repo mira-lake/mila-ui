@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -309,18 +310,31 @@ func renderActionClusterFan(d *actionClusterDemo) {
 	ui.Column().Style(style.Width(style.Fill), style.Gap(12)).Children(func() {
 		stage := ui.Box().Key("fan-stage").Style(style.Width(style.Fill), style.Height(252), style.Dynamic(func() style.Attr { return tokens.Get().InsetStyle() })).Style(style.Align(style.Center), style.Justify(style.Center))
 		stage.Children(func() {
-			actioncluster.Cluster(d.FanOpen, items, actioncluster.Options{
-				Label:            actionClusterCopy(locale, "OpenQuick"),
-				CloseLabel:       actionClusterCopy(locale, "CloseQuick"),
-				LayoutFunc:       func() actioncluster.Layout { return actionClusterLayoutValue(d.LayoutKey.Get()) },
-				SizeFunc:         func() actioncluster.Size { return actionClusterSizeValue(d.SizeKey.Get()) },
-				HoverOpenFunc:    d.HoverOpen.Get,
-				ReduceMotionFunc: d.ReduceMotion.Get,
-
-				OnSelect: func(id string) {
-					d.FanCount.Set(d.FanCount.Peek() + 1)
-					d.FanLast.Set(id)
-				},
+			type fanCfg struct {
+				layout actioncluster.Layout
+				size   actioncluster.Size
+				hover  bool
+			}
+			galleryWithReduced(d.ReduceMotion.Get, func() {
+				ui.DynamicOn(func() fanCfg {
+					return fanCfg{
+						layout: actionClusterLayoutValue(d.LayoutKey.Get()),
+						size:   actionClusterSizeValue(d.SizeKey.Get()),
+						hover:  d.HoverOpen.Get(),
+					}
+				}, func(cfg fanCfg) {
+					actioncluster.Cluster(d.FanOpen, items, actioncluster.Options{
+						Label:      prop.Str(actionClusterCopy(locale, "OpenQuick")),
+						CloseLabel: prop.Str(actionClusterCopy(locale, "CloseQuick")),
+						Layout:     cfg.layout,
+						Size:       cfg.size,
+						HoverOpen:  cfg.hover,
+						OnSelect: func(id string) {
+							d.FanCount.Set(d.FanCount.Peek() + 1)
+							d.FanLast.Set(id)
+						},
+					})
+				})
 			})
 		})
 
@@ -421,16 +435,16 @@ func renderActionClusterCorner(d *actionClusterDemo) {
 			})
 
 			ui.Box().Key("corner-slot").Style(style.Position(style.Absolute), style.Right(18), style.Bottom(18)).Children(func() {
-				actioncluster.Cluster(d.CornerOpen, items, actioncluster.Options{
-					Label:            actionClusterCopy(locale, "CornerTrigger"),
-					CloseLabel:       actionClusterCopy(locale, "CloseQuick"),
-					Layout:           actioncluster.LayoutCornerTopLeft,
-					Size:             actioncluster.SizeMedium,
-					ReduceMotionFunc: d.ReduceMotion.Get,
-
-					OnSelect: func(id string) {
-						d.CornerLast.Set(id)
-					},
+				galleryWithReduced(d.ReduceMotion.Get, func() {
+					actioncluster.Cluster(d.CornerOpen, items, actioncluster.Options{
+						Label:      prop.Str(actionClusterCopy(locale, "CornerTrigger")),
+						CloseLabel: prop.Str(actionClusterCopy(locale, "CloseQuick")),
+						Layout:     actioncluster.LayoutCornerTopLeft,
+						Size:       actioncluster.SizeMedium,
+						OnSelect: func(id string) {
+							d.CornerLast.Set(id)
+						},
+					})
 				})
 			})
 		})
@@ -523,17 +537,17 @@ func renderActionClusterRail(d *actionClusterDemo, width float32) {
 			ui.Row().Style(style.Width(style.Fill), style.Align(style.Center), style.Justify(style.SpaceBetween), style.Gap(8)).Children(func() {
 				clusterHeading(locale, "HeaderTitle", "HeaderHint")
 
-				actioncluster.Cluster(d.HeaderOpen, headerItems, actioncluster.Options{
-					Label:            actionClusterCopy(locale, "HeaderTrigger"),
-					CloseLabel:       actionClusterCopy(locale, "CloseQuick"),
-					Icon:             icons.SlidersHorizontal(),
-					Layout:           actioncluster.LayoutLineDown,
-					Size:             actioncluster.SizeSmall,
-					ReduceMotionFunc: d.ReduceMotion.Get,
-
-					OnSelect: func(id string) {
-						d.HeaderLast.Set(id)
-					},
+				galleryWithReduced(d.ReduceMotion.Get, func() {
+					actioncluster.Cluster(d.HeaderOpen, headerItems, actioncluster.Options{
+						Label:      prop.Str(actionClusterCopy(locale, "HeaderTrigger")),
+						CloseLabel: prop.Str(actionClusterCopy(locale, "CloseQuick")),
+						Icon:       icons.SlidersHorizontal,
+						Layout:     actioncluster.LayoutLineDown,
+						Size:       actioncluster.SizeSmall,
+						OnSelect: func(id string) {
+							d.HeaderLast.Set(id)
+						},
+					})
 				})
 			})
 
@@ -583,18 +597,20 @@ func renderActionClusterRail(d *actionClusterDemo, width float32) {
 				})
 
 				ui.Box().Key("bot-slot").Style(style.Position(style.Absolute), style.Right(16), style.Bottom(16)).Children(func() {
-					actioncluster.Cluster(d.BotOpen, botItems, actioncluster.Options{
-						Label:            actionClusterCopy(locale, "BotTrigger"),
-						CloseLabel:       actionClusterCopy(locale, "CloseQuick"),
-						Icon:             icons.Bot(),
-						Layout:           actioncluster.LayoutLineUp,
-						Size:             actioncluster.SizeSmall,
-						HoverOpenFunc:    d.HoverOpen.Get,
-						ReduceMotionFunc: d.ReduceMotion.Get,
-
-						OnSelect: func(id string) {
-							d.BotLast.Set(id)
-						},
+					galleryWithReduced(d.ReduceMotion.Get, func() {
+						ui.DynamicOn(d.HoverOpen.Get, func(hover bool) {
+							actioncluster.Cluster(d.BotOpen, botItems, actioncluster.Options{
+								Label:      prop.Str(actionClusterCopy(locale, "BotTrigger")),
+								CloseLabel: prop.Str(actionClusterCopy(locale, "CloseQuick")),
+								Icon:       icons.Bot,
+								Layout:     actioncluster.LayoutLineUp,
+								Size:       actioncluster.SizeSmall,
+								HoverOpen:  hover,
+								OnSelect: func(id string) {
+									d.BotLast.Set(id)
+								},
+							})
+						})
 					})
 				})
 			})
@@ -625,12 +641,12 @@ actioncluster.Cluster(model.Open, func() []actioncluster.Item {
         {ID: "task", Label: "New task", Icon: icons.ListPlus(), Shortcut: "3"},
     }
 }, actioncluster.Options{
-    Label:    "Quick tools",
+    Label:    prop.Str("Quick tools"),
     Layout:   actioncluster.LayoutCornerTopLeft,
     OnSelect: handleQuickTool,
 })`
 		case 2:
-			return fmt.Sprintf(`// Maintenance stack: fixed top-right drop rail with independent controlled open state.
+			body := fmt.Sprintf(`// Maintenance stack: fixed top-right drop rail with independent controlled open state.
 actioncluster.Cluster(model.HeaderOpen, func() []actioncluster.Item {
     return []actioncluster.Item{
         {ID: "compact", Label: "Compact context", Icon: icons.Minimize2(), Active: model.Compact.Get(), KeepOpen: true},
@@ -638,12 +654,11 @@ actioncluster.Cluster(model.HeaderOpen, func() []actioncluster.Item {
         {ID: "keepalive", Label: "Auto keep-alive", Icon: icons.Sparkles(), Active: model.KeepAlive.Get(), KeepOpen: true},
     }
 }, actioncluster.Options{
-    Label:        "Session tools",
-    Icon:         icons.SlidersHorizontal(),
-    Layout:       actioncluster.LayoutLineDown,
-    Size:         actioncluster.SizeSmall,
-    ReduceMotion: %t,
-    OnSelect:     toggleSessionTool,
+    Label:    prop.Str("Session tools"),
+    Icon:     icons.SlidersHorizontal,
+    Layout:   actioncluster.LayoutLineDown,
+    Size:     actioncluster.SizeSmall,
+    OnSelect: toggleSessionTool,
 })
 
 // Guard bot stack: upward rail with live status indicators, pulse, and independent open state.
@@ -660,27 +675,29 @@ actioncluster.Cluster(model.BotOpen, func() []actioncluster.Item {
         {ID: "alert-guard", Label: "Alert guard", Icon: icons.Bell(), Active: model.BotAlertOn.Get(), Status: botStatus(model.BotAlertOn.Get(), actioncluster.StatusWarning), Pulse: model.BotAlertOn.Get(), KeepOpen: true},
     }
 }, actioncluster.Options{
-    Label:        "Guard bots",
-    Icon:         icons.Bot(),
-    Layout:       actioncluster.LayoutLineUp,
-    Size:         actioncluster.SizeSmall,
-    HoverOpen:    %t,
-    ReduceMotion: %t,
-    OnSelect:     toggleGuardBot,
-})`, d.ReduceMotion.Get(), d.HoverOpen.Get(), d.ReduceMotion.Get())
+    Label:     prop.Str("Guard bots"),
+    Icon:      icons.Bot,
+    Layout:    actioncluster.LayoutLineUp,
+    Size:      actioncluster.SizeSmall,
+    HoverOpen: %t,
+    OnSelect:  toggleGuardBot,
+})`, d.HoverOpen.Get())
+			if d.ReduceMotion.Get() {
+				return fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(body, "\n", "\n    "))
+			}
+			return body
 		default:
-			return fmt.Sprintf(`// Floating circular trigger expanding with liquid metaball adhesion.
+			body := fmt.Sprintf(`// Floating circular trigger expanding with liquid metaball adhesion.
 actioncluster.Cluster(model.Open, []actioncluster.Item{
     {ID: "new-file", Label: "New file", Icon: icons.FilePlus(), Shortcut: %q},
     {ID: "add-image", Label: "Add image", Icon: icons.Image(), Shortcut: %q},
     {ID: "new-folder", Label: "New folder", Icon: icons.FolderPlus(), Shortcut: %q},
 }, actioncluster.Options{
-    Label:        "Quick actions",
-    Layout:       %s,
-    Size:         %s,
-    HoverOpen:    %t,
-    ReduceMotion: %t,
-    OnSelect:     handleAction,
+    Label:     prop.Str("Quick actions"),
+    Layout:    %s,
+    Size:      %s,
+    HoverOpen: %t,
+    OnSelect:  handleAction,
 })`,
 				actionClusterShortcut(d.ShowShortcut.Get(), "1"),
 				actionClusterShortcut(d.ShowShortcut.Get(), "2"),
@@ -688,8 +705,11 @@ actioncluster.Cluster(model.Open, []actioncluster.Item{
 				actionClusterLayoutGoName(d.LayoutKey.Get()),
 				actionClusterSizeGoName(d.SizeKey.Get()),
 				d.HoverOpen.Get(),
-				d.ReduceMotion.Get(),
 			)
+			if d.ReduceMotion.Get() {
+				return fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(body, "\n", "\n    "))
+			}
+			return body
 		}
 	})
 }
@@ -711,31 +731,33 @@ func (s *State) actionClusterSections(index int) documentDetail {
 		settings = func() {
 			c := ui.Current()
 			ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
-				segmented.Segmented(d.LayoutKey, []segmented.SegmentOption{
-					{ID: "fan-up", Label: actionClusterCopy(c.Locale(), "OptFanUp")},
-					{ID: "corner-tl", Label: actionClusterCopy(c.Locale(), "OptCornerTL")},
-					{ID: "line-down", Label: actionClusterCopy(c.Locale(), "OptLineDown")},
-					{ID: "line-left", Label: actionClusterCopy(c.Locale(), "OptLineLeft")},
-					{ID: "auto", Label: actionClusterCopy(c.Locale(), "OptAuto")},
-				}, segmented.Options{Label: actionClusterCopy(c.Locale(), "LayoutLabel"), Size: button.Small, ReduceMotionFunc: d.ReduceMotion.Get})
+				galleryWithReduced(d.ReduceMotion.Get, func() {
+					segmented.Segmented(d.LayoutKey, []segmented.SegmentOption{
+						{ID: "fan-up", Label: actionClusterCopy(c.Locale(), "OptFanUp")},
+						{ID: "corner-tl", Label: actionClusterCopy(c.Locale(), "OptCornerTL")},
+						{ID: "line-down", Label: actionClusterCopy(c.Locale(), "OptLineDown")},
+						{ID: "line-left", Label: actionClusterCopy(c.Locale(), "OptLineLeft")},
+						{ID: "auto", Label: actionClusterCopy(c.Locale(), "OptAuto")},
+					}, segmented.Options{Label: func() string { return actionClusterCopy(c.Locale(), "LayoutLabel") }, Size: button.Small})
 
-				segmented.Segmented(d.SizeKey, []segmented.SegmentOption{
-					{ID: "small", Label: "36"},
-					{ID: "medium", Label: "44"},
-					{ID: "large", Label: "52"},
-				}, segmented.Options{Label: actionClusterCopy(c.Locale(), "SizeLabel"), Size: button.Small, ReduceMotionFunc: d.ReduceMotion.Get})
+					segmented.Segmented(d.SizeKey, []segmented.SegmentOption{
+						{ID: "small", Label: "36"},
+						{ID: "medium", Label: "44"},
+						{ID: "large", Label: "52"},
+					}, segmented.Options{Label: func() string { return actionClusterCopy(c.Locale(), "SizeLabel") }, Size: button.Small})
+				})
 
-				checkbox.Checkbox(d.ShowShortcut, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptShortcuts")})
-				checkbox.Checkbox(d.HoverOpen, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptHover")})
-				checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptReduceMotion")})
+				checkbox.Checkbox(d.ShowShortcut, checkbox.Options{Label: func() string { return actionClusterCopy(c.Locale(), "OptShortcuts") }})
+				checkbox.Checkbox(d.HoverOpen, checkbox.Options{Label: func() string { return actionClusterCopy(c.Locale(), "OptHover") }})
+				checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: func() string { return actionClusterCopy(c.Locale(), "OptReduceMotion") }})
 			})
 		}
 	} else if index == 2 {
 		settings = func() {
 			c := ui.Current()
 			ui.Row().Style(style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
-				checkbox.Checkbox(d.HoverOpen, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptBotHover")})
-				checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: actionClusterCopy(c.Locale(), "OptReduceMotion")})
+				checkbox.Checkbox(d.HoverOpen, checkbox.Options{Label: func() string { return actionClusterCopy(c.Locale(), "OptBotHover") }})
+				checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: func() string { return actionClusterCopy(c.Locale(), "OptReduceMotion") }})
 			})
 		}
 	}

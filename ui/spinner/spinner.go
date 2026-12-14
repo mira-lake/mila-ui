@@ -6,11 +6,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/spinnerpaint"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -31,24 +30,19 @@ const (
 	XLarge Size = 32
 )
 
-// Options configures one indeterminate loading circle. Color (or ColorFunc)
-// defaults to the active theme's muted text; pass the surrounding text color
-// to match a status row. HideTrack (or HideTrackFunc) removes the faint
-// full-circle track. ReduceMotion (or ReduceMotionFunc) and the window/system
-// preference slow the orbit into discrete steps instead of implying that work
-// has stopped. Label (or LabelFunc) defaults to the library's localized Loading
-// label. Chain AccessHidden(true) on the returned element beside an existing
-// status label.
+// Options configures one indeterminate loading circle. Color defaults to the
+// active theme's muted text when nil or zero; pass a getter returning the
+// surrounding text color to match a status row. HideTrack removes the faint
+// full-circle track. Scoped reduced-motion settings (theme.WithReducedMotion,
+// motion.Adopt, and system preferences) slow the orbit into discrete steps
+// instead of implying that work has stopped. Label defaults to the library's
+// localized Loading label when nil or empty. Chain AccessHidden(true) on the
+// returned element beside an existing status label.
 type Options struct {
-	Size             Size
-	Color            s.Color
-	ColorFunc        func() s.Color
-	Label            string
-	LabelFunc        func() string
-	HideTrack        bool
-	HideTrackFunc    func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	Size      Size
+	Color     func() s.Color
+	Label     prop.Text
+	HideTrack bool
 }
 
 func resolveSize(sz Size) float32 {
@@ -71,7 +65,7 @@ func Spinner(o Options) ui.Element {
 	c := ui.Current()
 	diameter := resolveSize(o.Size)
 	tokens := theme.TokensOf()
-	reduced := mount.ForceReduced(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := motion.Reduced(false)
 	pace := motion.PaceOf(motion.CadenceAmbient)
 
 	box := ui.Box().Style(
@@ -80,11 +74,13 @@ func Spinner(o Options) ui.Element {
 		s.NoShrink(true),
 	).Role(ui.RoleProgress).Range(0, 1, -1)
 
-	if o.LabelFunc == nil && o.Label != "" {
-		box.Label(o.Label)
+	if o.Label == nil {
+		box.Label(func() string {
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "spinnerLoading", nil)
+		})
 	} else {
 		box.Label(func() string {
-			if v := readers.Resolve(o.Label, o.LabelFunc); v != "" {
+			if v := o.Label(); v != "" {
 				return v
 			}
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "spinnerLoading", nil)
@@ -149,16 +145,18 @@ func Spinner(o Options) ui.Element {
 		}
 	})
 
-	curColor := o.Color
-	curHideTrack := o.HideTrack
+	var curColor s.Color
 	initialized := false
 	ui.Effect(func() {
 		_ = tokens.Get()
 		_ = c.Theme()
 		_ = reduced.Get()
 		_ = pace.Get()
-		curColor = readers.Resolve(o.Color, o.ColorFunc)
-		curHideTrack = readers.Resolve(o.HideTrack, o.HideTrackFunc)
+		if o.Color != nil {
+			curColor = o.Color()
+		} else {
+			curColor = s.Color{}
+		}
 		if initialized && canvas.Valid() {
 			canvas.Repaint()
 		}
@@ -181,7 +179,7 @@ func Spinner(o Options) ui.Element {
 			ink = t.Resolve(ink)
 		}
 		track := tok.Border.Hairline
-		if curHideTrack {
+		if o.HideTrack {
 			track = s.Transparent
 		}
 		head := -math.Pi / 2

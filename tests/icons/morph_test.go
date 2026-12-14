@@ -20,6 +20,13 @@ func morphScheduled(h *testkit.Harness) bool {
 	return h.Animating() || h.FrameRequested() || h.Timers() > 0
 }
 
+func fixedColor(c s.Color) func() s.Color {
+	if !c.IsSet() {
+		return nil
+	}
+	return func() s.Color { return c }
+}
+
 func TestMorphVariantCatalogAndLookup(t *testing.T) {
 	variants := icons.MorphVariants()
 	wantNames := []string{"sidebar", "list", "grid", "compact", "menu", "search", "play", "check"}
@@ -59,7 +66,9 @@ func TestMorphVariantCatalogAndLookup(t *testing.T) {
 	variant := ui.NewSignal(icons.MorphMenu)
 	active := ui.NewSignal(true)
 	h := testkit.New(t, func() {
-		icons.Morph(variant, active, icons.MorphOptions{Size: 24})
+		ui.DynamicOn(variant.Get, func(v icons.MorphVariant) {
+			icons.Morph(v, active, icons.MorphOptions{Size: 24})
+		})
 	}, testkit.WithSize(32, 32), testkit.WithMode(theme.AppearanceDark))
 
 	if morphScheduled(h) {
@@ -174,7 +183,7 @@ func TestMorphMidFlightReversalPaintBudgetAndZeroIdleFrames(t *testing.T) {
 				ui.Box().Style(s.Width(24), s.Height(24), s.Background(bg)).Children(func() {
 					icons.Morph(variant, active, icons.MorphOptions{
 						Size:  24,
-						Color: ink,
+						Color: fixedColor(ink),
 					})
 				})
 			}, testkit.WithSize(24, 24), testkit.WithoutTheme())
@@ -251,7 +260,7 @@ func TestMorphSubMillisecondDurationBound(t *testing.T) {
 		ui.Box().Style(s.Width(24), s.Height(24), s.Background(bg)).Children(func() {
 			icons.Morph(icons.MorphSidebar, active, icons.MorphOptions{
 				Size:     24,
-				Color:    ink,
+				Color:    fixedColor(ink),
 				Duration: 500 * time.Microsecond,
 			})
 		})
@@ -276,24 +285,25 @@ func TestMorphReduceMotionAndInstant(t *testing.T) {
 		icons.PaintMorph(p, r, icons.MorphMenu, 1, ink)
 	})
 
-	t.Run("option_reduce_motion", func(t *testing.T) {
+	t.Run("scoped_reduce_motion", func(t *testing.T) {
 		active := ui.NewSignal(false)
 		h := testkit.New(t, func() {
-			ui.Box().Style(s.Width(24), s.Height(24), s.Background(bg)).Children(func() {
-				icons.Morph(icons.MorphMenu, active, icons.MorphOptions{
-					Size:         24,
-					Color:        ink,
-					ReduceMotion: true,
+			theme.WithReducedMotion(ui.NewSignal(true), func() {
+				ui.Box().Style(s.Width(24), s.Height(24), s.Background(bg)).Children(func() {
+					icons.Morph(icons.MorphMenu, active, icons.MorphOptions{
+						Size:  24,
+						Color: fixedColor(ink),
+					})
 				})
 			})
 		}, testkit.WithSize(24, 24), testkit.WithoutTheme())
 		active.Set(true)
 		h.Frame()
 		if morphScheduled(h) {
-			t.Fatal("option ReduceMotion scheduled frames")
+			t.Fatal("scoped ReduceMotion scheduled frames")
 		}
 		if !bytes.Equal(h.Image().Pix, activeRef.Pix) {
-			t.Fatal("option ReduceMotion did not snap immediately to active pose")
+			t.Fatal("scoped ReduceMotion did not snap immediately to active pose")
 		}
 	})
 
@@ -303,7 +313,7 @@ func TestMorphReduceMotionAndInstant(t *testing.T) {
 			ui.Box().Style(s.Width(24), s.Height(24), s.Background(bg)).Children(func() {
 				icons.Morph(icons.MorphMenu, active, icons.MorphOptions{
 					Size:  24,
-					Color: ink,
+					Color: fixedColor(ink),
 				})
 			})
 		}, testkit.WithSize(24, 24), testkit.WithoutTheme())
@@ -334,7 +344,7 @@ func TestMorphDormancyHiddenOffscreenInactiveAndDisabled(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Box().Style(s.Width(24), s.Height(24), s.Background(bg)).Children(func() {
 				ui.Box().Style(s.Width(24), s.Height(24)).Hidden(hidden).Children(func() {
-					icons.Morph(icons.MorphGrid, active, icons.MorphOptions{Size: 24, Color: ink})
+					icons.Morph(icons.MorphGrid, active, icons.MorphOptions{Size: 24, Color: fixedColor(ink)})
 				})
 			})
 		}, testkit.WithSize(24, 24), testkit.WithoutTheme())
@@ -389,7 +399,7 @@ func TestMorphDormancyHiddenOffscreenInactiveAndDisabled(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(24), s.Height(24), s.Overflow(s.Clip), s.Background(bg)).Children(func() {
 				ui.Box().Style(s.Width(24), s.Height(spacer), s.NoShrink(true))
-				icons.Morph(icons.MorphPlay, active, icons.MorphOptions{Size: 24, Color: ink})
+				icons.Morph(icons.MorphPlay, active, icons.MorphOptions{Size: 24, Color: fixedColor(ink)})
 			})
 		}, testkit.WithSize(24, 24), testkit.WithoutTheme())
 		activeRef := renderIconImage(t, 24, func(p *ui.Painter, r ui.Rect) {
@@ -417,7 +427,7 @@ func TestMorphDormancyHiddenOffscreenInactiveAndDisabled(t *testing.T) {
 		active := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			ui.Box().Style(s.Width(24), s.Height(24), s.Background(bg)).Children(func() {
-				icons.Morph(icons.MorphSidebar, active, icons.MorphOptions{Size: 24, Color: ink})
+				icons.Morph(icons.MorphSidebar, active, icons.MorphOptions{Size: 24, Color: fixedColor(ink)})
 			})
 		}, testkit.WithSize(24, 24), testkit.WithoutTheme())
 		activeRef := renderIconImage(t, 24, func(p *ui.Painter, r ui.Rect) {
@@ -462,7 +472,7 @@ func TestMorphDormancyHiddenOffscreenInactiveAndDisabled(t *testing.T) {
 			outer := ui.Box().Style(s.Width(24), s.Height(24), s.Background(bg)).Disabled(earlyDisabled).DimDisabled(false)
 			outer.Children(func() {
 				wrap := ui.Box().Style(s.Width(24), s.Height(24)).DimDisabled(false).Children(func() {
-					icons.Morph(icons.MorphCheck, active, icons.MorphOptions{Size: 24, Color: ink})
+					icons.Morph(icons.MorphCheck, active, icons.MorphOptions{Size: 24, Color: fixedColor(ink)})
 				})
 				wrap.Disabled(lateDisabled)
 			})
@@ -559,7 +569,7 @@ func TestMorphThemesDPIAndCheckmarkContrast(t *testing.T) {
 						ink = app.Theme.Resolve(app.Theme.Text)
 					}
 					checkOn := renderThemeIconScaled(t, app.Theme, 24, scale, func() {
-						icons.Morph(icons.MorphCheck, true, icons.MorphOptions{Size: 24, Color: tc.color})
+						icons.Morph(icons.MorphCheck, true, icons.MorphOptions{Size: 24, Color: fixedColor(tc.color)})
 					})
 					solidBox := renderThemeIconScaled(t, app.Theme, 24, scale, func() {
 						ui.Box().Style(s.Width(24), s.Height(24)).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -585,7 +595,7 @@ func TestMorphThemesDPIAndCheckmarkContrast(t *testing.T) {
 		customTheme.Surface = s.RGB(24, 26, 30)
 
 		checkOn := renderThemeIconScaled(t, customTheme, 24, 1, func() {
-			icons.Morph(icons.MorphCheck, true, icons.MorphOptions{Size: 24, Color: customTheme.Text})
+			icons.Morph(icons.MorphCheck, true, icons.MorphOptions{Size: 24, Color: fixedColor(customTheme.Text)})
 		})
 		solidBox := renderThemeIconScaled(t, customTheme, 24, 1, func() {
 			ui.Box().Style(s.Width(24), s.Height(24)).Draw(func(p *ui.Painter, r ui.Rect) {
@@ -675,7 +685,9 @@ func TestMorphHostButtonCompositionAndVariantChange(t *testing.T) {
 		).Label("Toggle playback").OnClick(func() {
 			toggled.Set(!toggled.Peek())
 		}).Children(func() {
-			icons.Morph(variant, toggled, icons.MorphOptions{Size: 16})
+			ui.DynamicOn(variant.Get, func(v icons.MorphVariant) {
+				icons.Morph(v, toggled, icons.MorphOptions{Size: 16})
+			})
 		})
 	}, testkit.WithSize(48, 48), testkit.WithMode(theme.AppearanceDark))
 
@@ -707,7 +719,7 @@ func TestMorphNonFiniteSizeAndStrokeFallback(t *testing.T) {
 				icons.Morph(icons.MorphSearch, true, icons.MorphOptions{
 					Size:        bad,
 					StrokeWidth: bad,
-					Color:       s.RGB(235, 240, 248),
+					Color:       fixedColor(s.RGB(235, 240, 248)),
 				})
 			})
 		}, testkit.WithSize(24, 24), testkit.WithoutTheme())
@@ -754,7 +766,7 @@ func TestMorphNamedBoolAsyncAndLatePolicyAdopt(t *testing.T) {
 	t.Run("named-bool", func(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Box().Style(s.Width(24), s.Height(24), s.Background(bg)).Children(func() {
-				icons.Morph(icons.MorphPlay, toggleFlag(true), icons.MorphOptions{Size: 24, Color: ink})
+				icons.Morph(icons.MorphPlay, toggleFlag(true), icons.MorphOptions{Size: 24, Color: fixedColor(ink)})
 			})
 		}, testkit.WithSize(24, 24), testkit.WithoutTheme())
 		if !bytes.Equal(h.Image().Pix, activeRef.Pix) {
@@ -768,11 +780,12 @@ func TestMorphNamedBoolAsyncAndLatePolicyAdopt(t *testing.T) {
 			asyncActive := ui.NewAsync[struct{}, bool](nil, func(_ context.Context, _ struct{}) (bool, error) {
 				return <-release, nil
 			})
-			ui.Box().Style(s.Width(24), s.Height(24), s.Background(bg)).Children(func() {
-				icons.Morph(icons.MorphPlay, asyncActive, icons.MorphOptions{
-					Size:         24,
-					Color:        ink,
-					ReduceMotion: true,
+			theme.WithReducedMotion(ui.NewSignal(true), func() {
+				ui.Box().Style(s.Width(24), s.Height(24), s.Background(bg)).Children(func() {
+					icons.Morph(icons.MorphPlay, asyncActive, icons.MorphOptions{
+						Size:  24,
+						Color: fixedColor(ink),
+					})
 				})
 			})
 		}, testkit.WithSize(24, 24), testkit.WithoutTheme())
@@ -796,7 +809,7 @@ func TestMorphNamedBoolAsyncAndLatePolicyAdopt(t *testing.T) {
 		showPolicy := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			ui.Box().Style(s.Width(24), s.Height(24), s.Background(bg)).Children(func() {
-				icons.Morph(icons.MorphPlay, active, icons.MorphOptions{Size: 24, Color: ink})
+				icons.Morph(icons.MorphPlay, active, icons.MorphOptions{Size: 24, Color: fixedColor(ink)})
 				ui.Show(showPolicy.Get, func() {
 					motion.Adopt(motion.Policy{ReduceMotion: true})
 				})

@@ -38,3 +38,22 @@ func TestSkillPackageGuideMatchesMCP(t *testing.T) {
 	}
 	t.Fatalf("missing public package row for %s", pkg)
 }
+
+func TestSkillIndexIncludesPropTypes(t *testing.T) {
+	source := checkout(t)
+	var index strings.Builder
+	if err := writeSkillIndex(&index, source); err != nil {
+		t.Fatal(err)
+	}
+	const prefix = "| `ui/prop` | "
+	for line := range strings.SplitSeq(index.String(), "\n") {
+		if strings.HasPrefix(line, prefix) {
+			columns := strings.Split(line, " | ")
+			if len(columns) < 3 || !strings.Contains(columns[2], "`Bool`") || !strings.Contains(columns[2], "`Text`") {
+				t.Fatalf("ui/prop selected API = %q, want Bool and Text", columns[2])
+			}
+			return
+		}
+	}
+	t.Fatal("missing public package row for ui/prop")
+}

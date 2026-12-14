@@ -263,10 +263,12 @@ func (s *State) appearanceSegments(width float32) {
 		}
 		return items
 	}
-	segmented.Segmented(selected, choices, segmented.Options{
-		LabelFunc: settingsLabel("shellAppearance"), Size: button.Small, IconOnlyFunc: compact.Get,
-		OnChange: func(id string) { s.selectAppearance(theme.AppearanceMode(id)) },
-	}).Key("showcase-theme").Style(style.NoShrink(true))
+	ui.DynamicOn(compact.Get, func(iconOnly bool) {
+		segmented.Segmented(selected, choices, segmented.Options{
+			Label: settingsLabel("shellAppearance"), Size: button.Small, IconOnly: iconOnly,
+			OnChange: func(id string) { s.selectAppearance(theme.AppearanceMode(id)) },
+		}).Key("showcase-theme").Style(style.NoShrink(true))
+	})
 }
 
 func (s *State) zoomIndicatorBadge() {

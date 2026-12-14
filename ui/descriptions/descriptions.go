@@ -2,6 +2,8 @@ package descriptions
 
 import (
 	"reflect"
+	"slices"
+	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -9,54 +11,53 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // DescriptionItem is one read-only field. ID must be stable and unique within
-// the list. Value is caller-formatted, including units or missing-value wording;
-// an empty string stays empty. Content, when set, replaces Value and builds
-// immediately in the current scope. Detail is optional supporting text.
-// FullWidth starts a separate full row in a flowing multicolumn list.
-// Icon decorates the label; lists containing any icon reserve that slot for
-// every label. SingleLine ellipsizes the label and plain value while retaining
-// their original text for selection, accessibility and tooltips. It does not
-// constrain Content or Detail.
+// reactive lists (static lists may omit IDs). Value is caller-formatted,
+// including units or missing-value wording; an empty string stays empty.
+// Content, when set, replaces Value and builds immediately in the current
+// scope. Detail is optional supporting text. FullWidth starts a separate full
+// row in a flowing multicolumn list. Icon decorates the label; lists
+// containing any non-nil icon reserve that slot for every label. SingleLine
+// ellipsizes the label and plain value while retaining their original text for
+// selection, accessibility and tooltips. It does not constrain Content or
+// Detail.
 //
-// Optional LabelReader, ValueReader, DetailReader, and IconReader update a
-// mounted field in place without remounting Content or losing focus.
+// Label, Value, Detail, and Icon accept reactive getters (or prop.Str for
+// static text) and update a mounted field in place without remounting Content
+// or losing focus.
 //
-// In reactive ItemsReader lists, switching a row with the same ID between
-// Content and plain Value—or replacing Content with a different function—
-// updates the value slot automatically. When replacing a closure created by
-// the same factory function with different captured state or behavior, set a
-// distinct ContentKey to remount that value slot while preserving sibling rows
-// and keeping reorder focus intact when ContentKey stays unchanged.
+// In reactive item lists, switching a row with the same ID between Content and
+// plain Value—or replacing Content with a different function—updates the value
+// slot automatically. When replacing a closure created by the same factory
+// function with different captured state or behavior, set a distinct
+// ContentKey to remount that value slot while preserving sibling rows and
+// keeping reorder focus intact when ContentKey stays unchanged.
 type DescriptionItem struct {
-	ID, Label, Value, Detail string
-	LabelReader              ui.Reader[string]
-	ValueReader              ui.Reader[string]
-	DetailReader             ui.Reader[string]
-	Icon                     *ui.SVG
-	IconReader               ui.Reader[*ui.SVG]
-	Content                  func()
-	ContentKey               string
-	FullWidth, SingleLine    bool
+	ID         string
+	Label      prop.Text
+	Value      prop.Text
+	Detail     prop.Text
+	Icon       func() *ui.SVG
+	Content    func()
+	ContentKey string
+	FullWidth  bool
+	SingleLine bool
 }
 
-// Options controls one read-only field list. Compact reduces row
-// spacing; Bordered adds a frame, row dividers and a shaded label column.
-// Vertical places labels above values. ValueEnd aligns plain values to the
-// trailing edge, useful for numeric readings. LabelWidth defaults to 112 DIPs
-// and is capped at 42 percent of each field's width.
-// MinColumnWidth > 0 enables native flex wrapping: fields prefer this width,
-// share the available row and shrink to one column in a narrow container.
-// ItemsReader optionally supplies a reactive item list keyed by
-// DescriptionItem.ID so reordering or updating fields preserves mounted
-// Content identity and keyboard focus.
+// Options controls one read-only field list. Label optionally supplies the
+// accessible name for the list. Compact reduces row spacing; Bordered adds a
+// frame, row dividers and a shaded label column. Vertical places labels above
+// values. ValueEnd aligns plain values to the trailing edge, useful for
+// numeric readings. LabelWidth defaults to 112 DIPs and is capped at 42
+// percent of each field's width. MinColumnWidth > 0 enables native flex
+// wrapping: fields prefer this width, share the available row and shrink to
+// one column in a narrow container.
 type Options struct {
-	Label                                 string
-	Items                                 []DescriptionItem
-	ItemsReader                           ui.Reader[[]DescriptionItem]
+	Label                                 prop.Text
 	Compact, Bordered, Vertical, ValueEnd bool
 	LabelWidth, MinColumnWidth            float32
 }
@@ -93,29 +94,16 @@ type rowSnapshot struct {
 	isLast bool
 }
 
-type contentSlotKey struct {
-	hasContent bool
-	contentKey string
-	funcPtr    uintptr
-}
-
-func makeContentSlotKey(item DescriptionItem) contentSlotKey {
+func makeContentSlotKey(item DescriptionItem) string {
 	if item.Content == nil {
-		return contentSlotKey{}
+		return ""
 	}
-	return contentSlotKey{
-		hasContent: true,
-		contentKey: item.ContentKey,
-		funcPtr:    reflect.ValueOf(item.Content).Pointer(),
-	}
+	return strconv.FormatUint(uint64(reflect.ValueOf(item.Content).Pointer()), 16) + "\x00" + item.ContentKey
 }
 
 func anyLiveIcon(items []DescriptionItem) bool {
 	for _, item := range items {
-		if item.Icon != nil {
-			return true
-		}
-		if !readers.IsNil(item.IconReader) && item.IconReader.Get() != nil {
+		if item.Icon != nil && item.Icon() != nil {
 			return true
 		}
 	}
@@ -126,8 +114,15 @@ func anyLiveIcon(items []DescriptionItem) bool {
 // following theme.TokensOf() reactively across Light, Dark, Pure Black OLED,
 // and HighContrast switches. It owns no data, selection model, clock or
 // actions. Text remains selectable; optional Content retains the native
-// behavior of its supplied controls.
-func Descriptions(o Options) ui.Element {
+// behavior of its supplied controls. Reactive item lists require stable unique
+// DescriptionItem.ID values so reordering or updates preserve Content identity
+// and keyboard focus.
+func Descriptions[V ui.ListValue[DescriptionItem]](items V, o Options) ui.Element {
+	list := readers.ListOf[DescriptionItem](items)
+	return mountDescriptions(list.Static, list.Live, o)
+}
+
+func mountDescriptions(staticItems []DescriptionItem, liveItems func() []DescriptionItem, o Options) ui.Element {
 	tokens := theme.TokensOf()
 	minColWidth := o.MinColumnWidth
 	if !uimath.FinitePositive(minColWidth) {
@@ -155,25 +150,28 @@ func Descriptions(o Options) ui.Element {
 		)
 	}
 	root.Role(ui.RoleList)
-	if o.Label != "" {
+	if o.Label != nil {
 		root.Label(o.Label)
 	}
 	if o.Bordered {
-		root.Style(
-			s.Overflow(s.Clip),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				if minColWidth > 0 {
+		if minColWidth > 0 {
+			root.Style(
+				s.Overflow(s.Clip),
+				theme.Style(func(tok *theme.Tokens) s.Attr {
 					return s.Of(tok.Recipes.Panel, s.Background(dividerColor(tok)))
-				}
-				return tok.Recipes.Panel
-			}),
-		)
+				}),
+			)
+		} else {
+			root.Style(
+				s.Overflow(s.Clip),
+				paintutil.Panel(tokens),
+			)
+		}
 	}
 
-	if !readers.IsNil(o.ItemsReader) {
+	if liveItems != nil {
 		snapMemo := ui.NewMemoFunc(func() *itemsSnapshot {
-			items := o.ItemsReader.Get()
+			items := slices.Clone(liveItems())
 			ids := make([]string, len(items))
 			byID := make(map[string]int, len(items))
 			for i, item := range items {
@@ -187,7 +185,7 @@ func Descriptions(o Options) ui.Element {
 		})
 
 		return root.Children(func() {
-			ui.For[string, string](func() []string { return snapMemo.Get().ids }, func(id string) string { return id }, func(id string) {
+			mount.ForStrings(func() []string { return snapMemo.Get().ids }, func(id string) {
 				snap := snapMemo.Peek()
 				var initial DescriptionItem
 				if idx, ok := snap.byID[id]; ok && idx >= 0 && idx < len(snap.items) {
@@ -213,123 +211,81 @@ func Descriptions(o Options) ui.Element {
 		})
 	}
 
-	hasStaticIcon := false
-	hasIconReader := false
-	for _, item := range o.Items {
+	hasIconSlot := false
+	for _, item := range staticItems {
 		if item.Icon != nil {
-			hasStaticIcon = true
+			hasIconSlot = true
 			break
 		}
-		if !readers.IsNil(item.IconReader) {
-			hasIconReader = true
-		}
 	}
-	reactiveWithIcons := !hasStaticIcon && hasIconReader
-	readWithIcons := func() bool { return hasStaticIcon }
-	if reactiveWithIcons {
-		items := o.Items
+	readWithIcons := func() bool { return false }
+	if hasIconSlot {
 		withIconsMemo := ui.NewMemo(func() bool {
-			return anyLiveIcon(items)
+			return anyLiveIcon(staticItems)
 		})
 		readWithIcons = withIconsMemo.Get
 	}
 	return root.Children(func() {
-		for i, item := range o.Items {
-			buildStaticField(item, i == len(o.Items)-1, readWithIcons, reactiveWithIcons, o, minColWidth, labelWidth, tokens)
+		for i, item := range staticItems {
+			buildStaticField(item, i == len(staticItems)-1, readWithIcons, hasIconSlot, o, minColWidth, labelWidth, tokens)
 		}
 	})
 }
 
 func buildStaticField(item DescriptionItem, isLast bool, readWithIcons func() bool, reactiveWithIcons bool, o Options, minColWidth, labelWidth float32, tokens ui.Reader[*theme.Tokens]) {
-	hasLabelReader := !readers.IsNil(item.LabelReader)
-	hasValueReader := !readers.IsNil(item.ValueReader)
-	hasDetailReader := !readers.IsNil(item.DetailReader)
-	hasIconReader := !readers.IsNil(item.IconReader)
+	hasLabel := item.Label != nil
+	hasValue := item.Value != nil
+	hasDetail := item.Detail != nil
+	hasIcon := item.Icon != nil
 
-	readLabel := func() string {
-		if hasLabelReader {
-			return item.LabelReader.Get()
-		}
-		return item.Label
-	}
-	readValue := func() string {
-		if hasValueReader {
-			return item.ValueReader.Get()
-		}
-		return item.Value
-	}
-	readDetail := func() string {
-		if hasDetailReader {
-			return item.DetailReader.Get()
-		}
-		return item.Detail
-	}
+	readLabel := func() string { return prop.ReadText(item.Label) }
+	readValue := func() string { return prop.ReadText(item.Value) }
+	readDetail := func() string { return prop.ReadText(item.Detail) }
 	readIcon := func() *ui.SVG {
-		if hasIconReader {
-			return item.IconReader.Get()
+		if item.Icon != nil {
+			return item.Icon()
 		}
-		return item.Icon
+		return nil
 	}
 
 	field := newFieldContainer(item.ID, o, minColWidth, item.FullWidth, nil, func() bool { return isLast }, tokens)
-	if hasLabelReader {
-		field.Label(readLabel)
-	} else {
+	if hasLabel {
 		field.Label(item.Label)
+	} else {
+		field.Label("")
 	}
 
 	field.Children(func() {
 		buildLabelColumn(o, labelWidth, tokens,
 			readWithIcons, reactiveWithIcons,
 			func() bool { return item.SingleLine },
-			readLabel, hasLabelReader,
-			readDetail, hasDetailReader,
-			readIcon, hasIconReader,
+			readLabel, hasLabel,
+			readDetail, hasDetail,
+			readIcon, hasIcon,
 		)
 		if o.Bordered && !o.Vertical {
 			buildOLEDColumnDivider(tokens)
 		}
 		buildValueColumn(o, tokens,
-			item.Content, nil, nil,
+			item.Content, nil,
 			func() bool { return item.SingleLine },
-			readValue, hasValueReader,
-			readDetail, hasDetailReader,
+			readValue, hasValue,
+			readDetail, hasDetail,
 		)
 	})
 }
 
 func buildReactiveField(rowMemo *ui.Memo[*rowSnapshot], initial DescriptionItem, readWithIcons func() bool, o Options, minColWidth, labelWidth float32, tokens ui.Reader[*theme.Tokens]) {
-	readLabel := func() string {
-		cur := rowMemo.Get().item
-		if !readers.IsNil(cur.LabelReader) {
-			return cur.LabelReader.Get()
-		}
-		return cur.Label
-	}
-	readValue := func() string {
-		cur := rowMemo.Get().item
-		if !readers.IsNil(cur.ValueReader) {
-			return cur.ValueReader.Get()
-		}
-		return cur.Value
-	}
-	readDetail := func() string {
-		cur := rowMemo.Get().item
-		if !readers.IsNil(cur.DetailReader) {
-			return cur.DetailReader.Get()
-		}
-		return cur.Detail
-	}
+	readLabel := func() string { return prop.ReadText(rowMemo.Get().item.Label) }
+	readValue := func() string { return prop.ReadText(rowMemo.Get().item.Value) }
+	readDetail := func() string { return prop.ReadText(rowMemo.Get().item.Detail) }
 	readIcon := func() *ui.SVG {
-		cur := rowMemo.Get().item
-		if !readers.IsNil(cur.IconReader) {
-			return cur.IconReader.Get()
+		if fn := rowMemo.Get().item.Icon; fn != nil {
+			return fn()
 		}
-		return cur.Icon
+		return nil
 	}
 	readSingleLine := func() bool { return rowMemo.Get().item.SingleLine }
-	readContentKey := func() contentSlotKey { return makeContentSlotKey(rowMemo.Get().item) }
-	peekContent := func() func() { return rowMemo.Peek().item.Content }
 
 	field := newFieldContainer(initial.ID, o, minColWidth, initial.FullWidth, func() bool { return rowMemo.Get().item.FullWidth }, func() bool { return rowMemo.Get().isLast }, tokens)
 	field.Label(readLabel)
@@ -346,7 +302,7 @@ func buildReactiveField(rowMemo *ui.Memo[*rowSnapshot], initial DescriptionItem,
 			buildOLEDColumnDivider(tokens)
 		}
 		buildValueColumn(o, tokens,
-			nil, readContentKey, peekContent,
+			nil, rowMemo,
 			readSingleLine,
 			readValue, true,
 			readDetail, true,
@@ -633,8 +589,7 @@ func buildValueColumn(
 	o Options,
 	tokens ui.Reader[*theme.Tokens],
 	content func(),
-	readContentKey func() contentSlotKey,
-	peekContent func() func(),
+	rowMemo *ui.Memo[*rowSnapshot],
 	readSingleLine func() bool,
 	readValue func() string,
 	reactiveValue bool,
@@ -673,10 +628,12 @@ func buildValueColumn(
 	}))
 
 	value.Children(func() {
-		if readContentKey != nil {
-			mount.Keyed(readContentKey, func(k contentSlotKey) {
-				if k.hasContent {
-					if fn := peekContent(); fn != nil {
+		if rowMemo != nil {
+			mount.KeyedString(func() string {
+				return makeContentSlotKey(rowMemo.Get().item)
+			}, func(k string) {
+				if k != "" {
+					if fn := rowMemo.Peek().item.Content; fn != nil {
 						fn()
 					}
 					return

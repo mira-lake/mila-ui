@@ -160,7 +160,7 @@ func TestShortcutCatalogFormsAndOwnerIsolation(t *testing.T) {
 		t.Fatalf("expected compact single-line trigger height <= 30 DIP, got %v", compactTrigger.Bounds.H)
 	}
 	snippet := shortcutCode(3, compact, "en")
-	if !strings.Contains(snippet, "row := &rows[i]") || !strings.Contains(snippet, "Size:               button.Small") {
+	if !strings.Contains(snippet, "row := &rows[i]") || !strings.Contains(snippet, "Size:               theme.ControlSmall") {
 		t.Fatalf("unexpected ShortcutRecorder-03 snippet:\n%s", snippet)
 	}
 
@@ -335,7 +335,7 @@ func TestShortcutUsageSourceUsesPrecomputedBindingIndex(t *testing.T) {
 		if !strings.Contains(src, "shortcut.IndexBindings(") {
 			t.Fatalf("index=%d snippet comment should document host IndexBindings rebuild:\n%s", index, src)
 		}
-		if !strings.Contains(src, "BindingIndexFunc:   bindingIndex.Get") || strings.Contains(src, "Bindings:           bindings") {
+		if !strings.Contains(src, "BindingIndex:       bindingIndex.Get") || strings.Contains(src, "Bindings:           bindings") {
 			t.Fatalf("index=%d snippet should pass BindingIndex instead of Bindings:\n%s", index, src)
 		}
 		indexPos := strings.Index(src, "bindingIndex := host.BindingIndex()")

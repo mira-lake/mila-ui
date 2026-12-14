@@ -119,7 +119,7 @@ func cardOptions(index int, d *expandableCardDemo) card.ExpandableCardOptions {
 			return 1
 		}
 		o.Leading = func() {
-			progressring.Ring(progressring.Options{Total: 5, CompletedFunc: done.Get, InProgressFunc: active, Size: progressring.Large, CenterFunc: func() string { return fmt.Sprint(done.Get()) }})
+			progressring.Ring(5, done.Get, progressring.Options{InProgress: active, Size: progressring.Large, Center: func() string { return fmt.Sprint(done.Get()) }})
 		}
 		o.Description = cardCopy(c.Locale(), "PlanDescription")
 		o.Summary = func() {
@@ -229,7 +229,7 @@ active := func() int {
 		}
 		fmt.Fprintf(&b, "card.ExpandableCard(model.Open, card.ExpandableCardOptions{\n    Title: %q,\n", cardCopy(locale, fmt.Sprintf("Heading%d", index)))
 		if index == 2 {
-			b.WriteString("    Leading: func() {\n        progressring.Ring(progressring.Options{Total: 5, CompletedFunc: done.Get, InProgressFunc: active, Size: progressring.Large, CenterFunc: func() string { return fmt.Sprint(done.Get()) }})\n    },\n")
+			b.WriteString("    Leading: func() {\n        progressring.Ring(5, done.Get, progressring.Options{InProgress: active, Size: progressring.Large, Center: func() string { return fmt.Sprint(done.Get()) }})\n    },\n")
 		} else {
 			fmt.Fprintf(&b, "    Icon: %s,\n", iconSource(expandableCardIcon(index)))
 		}
@@ -292,10 +292,10 @@ func (s *State) expandableCardSections(index int) documentDetail {
 				button.ToggleButton(d.More, cardCopy(c.Locale(), "Advance"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Style(style.AlignSelf(style.Start))
 			}
 			if index == 7 {
-				checkbox.Checkbox(d.More, checkbox.Options{Label: cardCopy(c.Locale(), "StripMore")})
+				checkbox.Checkbox(d.More, checkbox.Options{Label: func() string { return cardCopy(c.Locale(), "StripMore") }})
 			}
 			if index == 1 || index == 2 || index == 5 || index == 6 {
-				checkbox.Checkbox(d.Long, checkbox.Options{Label: cardCopy(c.Locale(), "Long")})
+				checkbox.Checkbox(d.Long, checkbox.Options{Label: func() string { return cardCopy(c.Locale(), "Long") }})
 			}
 
 			if index == 5 || index == 6 {

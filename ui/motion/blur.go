@@ -10,6 +10,7 @@ import (
 	"github.com/go-text/typesetting/segmenter"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 const (
@@ -40,11 +41,12 @@ const (
 // 10 DIP vertical travel, 6 DIP Gaussian blur sigma, 28ms segment stagger,
 // settling quietly on initial mount and animating whenever text or Key changes.
 type BlurOutUpOptions struct {
-	// Key identifies the current presentation revision. Pass a signal, memo,
-	// func() any, or static comparable value. Changing the key replays the
-	// reveal even when text is unchanged. Non-reflexive values such as NaN
-	// normalize to a single stable sentinel.
-	Key any
+	// Key optionally identifies the current presentation revision. Pass a getter
+	// returning a comparable value (for example func() any { return rev.Get() });
+	// nil disables keyed replay. Changing the key replays the reveal even when
+	// text is unchanged. Non-reflexive values such as NaN normalize to a single
+	// stable sentinel.
+	Key func() any
 	// Mode selects staggered word/CJK, per-grapheme, or whole-label motion.
 	Mode BlurOutUpMode
 	// RevealOnMount plays the reveal once when the element first becomes
@@ -61,14 +63,8 @@ type BlurOutUpOptions struct {
 	Blur float32
 	// SingleLine constrains the text to a single line.
 	SingleLine bool
-	// Ellipsis sets the truncation marker when SingleLine overflows.
-	Ellipsis string
-	// ReduceMotion suppresses animated blur and vertical travel for this
-	// instance, converging with the window policy and system ReduceMotion.
-	ReduceMotion bool
-	// ReduceMotionFunc optionally supplies a reactive per-instance reduced-motion
-	// predicate (for example sig.Get).
-	ReduceMotionFunc func() bool
+	// Ellipsis optionally sets the truncation marker when SingleLine overflows.
+	Ellipsis prop.Text
 }
 
 func blurDuration(o BlurOutUpOptions) time.Duration {
@@ -292,13 +288,6 @@ func blurSegmentEase(elapsed time.Duration, order int, step, dur time.Duration) 
 	return uimath.Clamp01(EaseOutExpo(float32(float64(segElapsed) / float64(dur))))
 }
 
-type blurWatchSnap struct {
-	text        string
-	key         any
-	inView      bool
-	unavailable bool
-}
-
 // BlurOutUp renders text with an airy blur-and-rise entrance on keyed updates
 // or optional mount reveals while keeping native shaping, bidi/RTL ordering,
 // text selection across same-text replays, and accessibility intact. In
@@ -322,7 +311,7 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, i
 	wholeSpec := ui.Animation{Duration: dur, Ease: EaseOutExpo}
 
 	readKey, keyDyn, initKey := replayKeySource(o.Key)
-	reduced := combineReduceSource(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := Reduced(false)
 	winActive := c.WindowActive()
 	winHidden := c.WindowHidden()
 
@@ -370,7 +359,7 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, i
 		leafAttrs := []s.Attr{s.MinWidth(0)}
 		if o.SingleLine {
 			leafAttrs = append(leafAttrs, s.SingleLine(true))
-			if o.Ellipsis != "" {
+			if o.Ellipsis != nil {
 				leafAttrs = append(leafAttrs, s.Ellipsis(o.Ellipsis))
 			}
 		}
@@ -475,34 +464,46 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, i
 	initialized := false
 	lastText := initText
 	lastKey := initKey
+	var sampledText = initText
+	var sampledKey = initKey
+	var contentVer uint64
 
-	readers.WatchSnapshot(func() blurWatchSnap {
+	readers.WatchUint64(func() uint64 {
 		curText := readText()
 		curKey := initKey
 		if keyDyn {
 			curKey = readKey()
 		}
-		unavail := reduced.Get() || winHidden.Get() || !winActive.Get() || disabledSig.Get()
-		return blurWatchSnap{
-			text:        curText,
-			key:         curKey,
-			inView:      inView.Get(),
-			unavailable: unavail,
+		if curText != sampledText || curKey != sampledKey {
+			sampledText = curText
+			sampledKey = curKey
+			contentVer++
 		}
-	}, func(next, _ blurWatchSnap) {
+		var bits uint64
+		if inView.Get() {
+			bits |= 1 << 0
+		}
+		if reduced.Get() || winHidden.Get() || !winActive.Get() || disabledSig.Get() {
+			bits |= 1 << 1
+		}
+		return (contentVer << 2) | bits
+	}, func(next, _ uint64) {
 		if !initialized {
 			initialized = true
 			return
 		}
-		unavailable := next.unavailable || lastDisabled
-		changed := next.text != lastText || next.key != lastKey
+		curInView := next&(1<<0) != 0
+		unavailable := next&(1<<1) != 0 || lastDisabled
+		curText := sampledText
+		curKey := sampledKey
+		changed := curText != lastText || curKey != lastKey
 		if changed {
-			lastText = next.text
-			lastKey = next.key
-			textSig.Set(next.text)
+			lastText = curText
+			lastKey = curKey
+			textSig.Set(curText)
 			pendingMount.Set(false)
-			if !unavailable && next.inView && next.text != "" {
-				startReveal(next.text)
+			if !unavailable && curInView && curText != "" {
+				startReveal(curText)
 				return
 			}
 			if !progress.Settled() || progress.Peek() < 1 {
@@ -512,21 +513,21 @@ func mountBlurOutUp(c *ui.Context, o BlurOutUpOptions, readText func() string, i
 		}
 
 		if pendingMount.Peek() {
-			if unavailable || next.text == "" {
+			if unavailable || curText == "" {
 				pendingMount.Set(false)
 				if !progress.Settled() || progress.Peek() < 1 {
 					progress.Jump(1)
 				}
 				return
 			}
-			if next.inView {
+			if curInView {
 				pendingMount.Set(false)
-				startReveal(next.text)
+				startReveal(curText)
 				return
 			}
 		}
 
-		if unavailable || !next.inView || next.text == "" {
+		if unavailable || !curInView || curText == "" {
 			if !progress.Settled() || progress.Peek() < 1 {
 				progress.Jump(1)
 			}

@@ -579,7 +579,7 @@ func TestControlMenuSearchDisabledAncestorsCategoryRetentionAndActiveHiddenVisib
 									ID:      "rich-leaf",
 									Label:   "canary-build",
 									Value:   "v2",
-									Badge:   &badge.Options{Text: "Beta", Tone: badge.BadgeNeutral},
+									Badge:   &badge.Item{Text: "Beta", Tone: badge.BadgeNeutral},
 									Checked: richFlag,
 									Control: menu.MenuControlCheckbox,
 								},
@@ -705,7 +705,7 @@ func TestCheckedIconlessRowHasOneIconBadge(t *testing.T) {
 	open := ui.NewSignal(false)
 	checked := ui.NewSignal(true)
 	h := testkit.New(t, func() {
-		menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{{ID: "flag", Label: "Flag", Checked: checked, IconBadge: &badge.Options{Text: "New"}}}}}, menu.Options{Label: "Actions"})
+		menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{{ID: "flag", Label: "Flag", Checked: checked, IconBadge: &badge.Item{Text: "New"}}}}}, menu.Options{Label: "Actions"})
 	}, testkit.WithSize(360, 240))
 	tt := h.Tester
 	menuClick(t, tt, "Actions")

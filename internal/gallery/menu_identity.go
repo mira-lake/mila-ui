@@ -40,14 +40,14 @@ func (d *identityMenuDemo) init() {
 
 func identityMenuConfig(language string, index int, d *identityMenuDemo) ([]menu.MenuGroup, menu.Options) {
 	copy := func(key string) string { return identityMenuCopy(language, key) }
-	identity := &menu.MenuIdentity{Name: copy("Team"), Detail: "studio@example.com", Avatar: badge.PresenceAvatarOptions{Monogram: "S", Background: style.Hex("#dce7f5"), Foreground: style.Hex("#315a88"), Shape: badge.AvatarTile}}
+	identity := &menu.MenuIdentity{Name: copy("Team"), Detail: "studio@example.com", Avatar: badge.AvatarItem{Monogram: "S", Background: style.Hex("#dce7f5"), Foreground: style.Hex("#315a88"), Shape: badge.AvatarTile}}
 	o := menu.Options{Label: copy("TeamActions"), TriggerIdentity: identity, HeaderIdentity: identity, Width: 288, MaxHeight: 440}
 	if index == 0 {
 		return []menu.MenuGroup{
 			{ID: "workspace", Items: []menu.Entry{
 				{ID: "overview", Label: copy("Overview"), Icon: icons.LayoutDashboard()},
 				{ID: "projects", Label: copy("Projects"), Icon: icons.Folder()},
-				{ID: "messages", Label: copy("Messages"), Icon: icons.MessageSquare(), Badge: &badge.Options{Count: 12, Tone: badge.BadgeNeutral}},
+				{ID: "messages", Label: copy("Messages"), Icon: icons.MessageSquare(), Badge: &badge.Item{Count: 12, Tone: badge.BadgeNeutral}},
 				{ID: "members", Label: copy("Members"), Icon: icons.Users()},
 			}},
 			{ID: "settings", Label: copy("Workspace"), Items: []menu.Entry{
@@ -61,7 +61,7 @@ func identityMenuConfig(language string, index int, d *identityMenuDemo) ([]menu
 	backgrounds := []style.Color{style.Hex("#e9dfd5"), style.Hex("#dfebdc"), style.Hex("#e8e0f2")}
 	items := make([]menu.Entry, len(ids))
 	for i, id := range ids {
-		avatar := &badge.PresenceAvatarOptions{Name: names[i], Background: backgrounds[i]}
+		avatar := &badge.AvatarItem{Name: names[i], Background: backgrounds[i]}
 		items[i] = menu.Entry{ID: id, Label: names[i], Description: strings.ToLower(strings.Fields(names[i])[0]) + "@example.com", Avatar: avatar}
 	}
 	o.Label = copy("AccountActions")
@@ -115,13 +115,13 @@ func renderIdentityMenu(index int, d *identityMenuDemo) {
 	})
 }
 
-func identityAvatarSource(a badge.PresenceAvatarOptions) string {
+func identityAvatarSource(a badge.AvatarItem) string {
 	shape := "badge.AvatarCircle"
 	if a.Shape == badge.AvatarTile {
 		shape = "badge.AvatarTile"
 	}
 	var b strings.Builder
-	fmt.Fprintf(&b, "badge.PresenceAvatarOptions{Name: %q, Monogram: %q, Shape: %s", a.Name, a.Monogram, shape)
+	fmt.Fprintf(&b, "badge.AvatarItem{Name: %q, Monogram: %q, Shape: %s", a.Name, a.Monogram, shape)
 	color := func(field string, c style.Color) {
 		if c.IsSet() {
 			fmt.Fprintf(&b, ", %s: style.RGBA(%d, %d, %d, %g)", field, c.R, c.G, c.B, float32(c.A)/255)
@@ -185,7 +185,7 @@ func buildIdentityMenuCode(language string, index int, d *identityMenuDemo) stri
 				fmt.Fprintf(&b, ", Avatar: &%s, Selected: selected_%s", identityAvatarSource(*e.Avatar), e.ID)
 			}
 			if e.Badge != nil {
-				fmt.Fprintf(&b, ", Badge: &badge.Options{Count: %d, Tone: badge.BadgeNeutral}", e.Badge.Count)
+				fmt.Fprintf(&b, ", Badge: &badge.Item{Count: %d, Tone: badge.BadgeNeutral}", e.Badge.Count)
 			}
 			b.WriteString("},\n")
 		}
@@ -223,7 +223,7 @@ func (s *State) identityMenuSections(index int) documentDetail {
 			},
 			Settings: func() {
 				c := ui.Current()
-				checkbox.Checkbox(d.Disabled, checkbox.Options{Label: menuCopy(c.Locale(), "Disabled")})
+				checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return menuCopy(c.Locale(), "Disabled") }})
 			},
 			Feedback: func() {
 				c := ui.Current()

@@ -42,7 +42,7 @@ directory scrolling suppresses automatic reveal for two seconds; no timer runs
 while it is idle. Narrow parents put a shorter directory above the full article.
 Rows wrap naturally and the measured lane follows their actual heights.
 
-`Options.ReduceMotion` and the native reduced-motion preference disable marker
+Scoped `theme.WithReducedMotion`, window `motion.Adopt`, and the native reduced-motion preference disable marker
 easing. The full lane's sampled geometry and native path are cached by measured
 rows and levels. The read stroke and marker use those same points; source text is
 never parsed by the directory. The directory tracks viewport changes without
@@ -82,15 +82,14 @@ reading := ui.NewMemo(func() tableofcontents.Reading {
 		ActiveID: reader.NavigationHeading(),
 	}
 })
-tableofcontents.Navigation(&directory, nil, tableofcontents.Reading{}, tableofcontents.Options{
-	Label: "On this page", Height: 320,
-	ItemsReader: items, ReadingReader: reading,
+tableofcontents.Navigation(&directory, items, reading, tableofcontents.Options{
+	Label: prop.Str("On this page"), Height: 320,
 	OnNavigate: func(id string) { reader.ScrollToHeading(id, offset) },
 })
 ```
 
-`ItemsReader` and `ReadingReader` override the static arguments. Keeping them
-separate lets scrolling update progress without rebuilding the heading list.
+Passing `items` (`ui.ListValue[Item]`) and `reading` (`ReadingValue`) separately
+lets scrolling update progress without rebuilding the heading list.
 Caller-owned headings from other content engines can use the directory directly.
 
 Current text uses the strongest native text role and weight; read text is quieter,

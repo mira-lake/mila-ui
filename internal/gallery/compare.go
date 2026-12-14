@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/compare"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -195,17 +196,17 @@ func renderCompareSliderDemo(d *compareSliderDemo, compact bool) {
 							{ID: "panel", Label: fmt.Sprintf("%.0f", tokens.Get().Radius.Panel)},
 							{ID: "large", Label: "14"},
 						}
-					}, segmented.Options{Label: compareCopy(locale, "SettingRadius"), Size: button.Small})
+					}, segmented.Options{Label: prop.Str(compareCopy(locale, "SettingRadius")), Size: button.Small})
 				})
 				pageTransitionLabel(compareCopy(locale, "SettingEdge"), func() {
 					segmented.Segmented(d.Edge, []segmented.SegmentOption{
 						{ID: "peek", Label: compareCopy(locale, "EdgePeek")},
 						{ID: "hide", Label: compareCopy(locale, "EdgeHide")},
-					}, segmented.Options{Label: compareCopy(locale, "SettingEdge"), Size: button.Small})
+					}, segmented.Options{Label: prop.Str(compareCopy(locale, "SettingEdge")), Size: button.Small})
 				})
-				checkbox.Checkbox(d.ShowLabels, checkbox.Options{Label: compareCopy(locale, "OptLabels")})
-				checkbox.Checkbox(d.DisableFlick, checkbox.Options{Label: compareCopy(locale, "OptDisableFlick")})
-				checkbox.Checkbox(d.Reduced, checkbox.Options{Label: compareCopy(locale, "OptReduceMotion")})
+				checkbox.Checkbox(d.ShowLabels, checkbox.Options{Label: prop.Str(compareCopy(locale, "OptLabels"))})
+				checkbox.Checkbox(d.DisableFlick, checkbox.Options{Label: prop.Str(compareCopy(locale, "OptDisableFlick"))})
+				checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(compareCopy(locale, "OptReduceMotion"))})
 			})
 		}
 
@@ -215,24 +216,38 @@ func renderCompareSliderDemo(d *compareSliderDemo, compact bool) {
 			return style.Of(style.Width(style.Fill), style.Height(height), style.Radius(radius()), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Subtle), style.Overflow(style.Clip))
 		}))
 		frame.Children(func() {
-			compare.Compare(d.Position, compare.Options{
-				Label:            compareCopy(locale, "SliderAria"),
-				BeforeLabelFunc:  label("LabelBefore"),
-				AfterLabelFunc:   label("LabelAfter"),
-				Interaction:      compare.SurfaceDrag,
-				EdgeFunc:         func() compare.EdgeBehavior { return compareEdgeValue(d.Edge.Get()) },
-				RadiusFunc:       radius,
-				DisableFlickFunc: d.DisableFlick.Get,
-				ReduceMotionFunc: d.Reduced.Get,
-				OnCommit: func() {
-					d.LastCommit.Set(d.Position.Peek())
-					d.Commits++
-				},
-			}, func() {
-				renderCompareBlueprintScene(false, compact)
-			}, func() {
-				renderCompareBlueprintScene(true, compact)
-			}).Style(style.Width(style.Fill), style.Height(style.Fill))
+			type compareCfg struct {
+				edge         compare.EdgeBehavior
+				radius       float32
+				disableFlick bool
+			}
+			galleryWithReduced(d.Reduced.Get, func() {
+				ui.DynamicOn(func() compareCfg {
+					return compareCfg{
+						edge:         compareEdgeValue(d.Edge.Get()),
+						radius:       radius(),
+						disableFlick: d.DisableFlick.Get(),
+					}
+				}, func(cfg compareCfg) {
+					compare.Compare(d.Position, compare.Options{
+						Label:        prop.Str(compareCopy(locale, "SliderAria")),
+						BeforeLabel:  label("LabelBefore"),
+						AfterLabel:   label("LabelAfter"),
+						Interaction:  compare.SurfaceDrag,
+						Edge:         cfg.edge,
+						Radius:       cfg.radius,
+						DisableFlick: cfg.disableFlick,
+						OnCommit: func() {
+							d.LastCommit.Set(d.Position.Peek())
+							d.Commits++
+						},
+					}, func() {
+						renderCompareBlueprintScene(false, compact)
+					}, func() {
+						renderCompareBlueprintScene(true, compact)
+					}).Style(style.Width(style.Fill), style.Height(style.Fill))
+				})
+			}, style.Width(style.Fill), style.Height(style.Fill))
 		})
 
 		if !compact {
@@ -281,9 +296,9 @@ func renderCompareLiveDemo(d *compareLiveDemo, compact bool) {
 					segmented.Segmented(d.Edge, []segmented.SegmentOption{
 						{ID: "peek", Label: compareCopy(locale, "EdgePeek")},
 						{ID: "hide", Label: compareCopy(locale, "EdgeHide")},
-					}, segmented.Options{Label: compareCopy(locale, "SettingEdge"), Size: button.Small})
+					}, segmented.Options{Label: prop.Str(compareCopy(locale, "SettingEdge")), Size: button.Small})
 				})
-				checkbox.Checkbox(d.Reduced, checkbox.Options{Label: compareCopy(locale, "OptReduceMotion")})
+				checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(compareCopy(locale, "OptReduceMotion"))})
 				ui.Box().Style(style.Grow(1))
 				ui.Row().Style(style.MinHeight(theme.ControlHeightMedium), style.Align(style.Center), style.Gap(6)).Children(func() {
 					for _, preset := range []struct {
@@ -309,17 +324,26 @@ func renderCompareLiveDemo(d *compareLiveDemo, compact bool) {
 			return style.Of(style.Width(style.Fill), style.Height(height), style.Radius(tok.Radius.Panel), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Subtle), style.Overflow(style.Clip))
 		}))
 		frame.Children(func() {
-			compare.Compare(d.Position, compare.Options{
-				Label:            compareCopy(locale, "LiveAria"),
-				Interaction:      compare.HandleOnly,
-				EdgeFunc:         func() compare.EdgeBehavior { return compareEdgeValue(d.Edge.Get()) },
-				RadiusFunc:       func() float32 { return tokens.Get().Radius.Panel },
-				ReduceMotionFunc: d.Reduced.Get,
-			}, func() {
-				renderCompareStructuredPane(d.Tasks, d.Runs, d.BeforeScroll, compact)
-			}, func() {
-				renderCompareConsolePane(d.AfterScroll, compact)
-			}).Style(style.Width(style.Fill), style.Height(style.Fill))
+			type liveCfg struct {
+				edge   compare.EdgeBehavior
+				radius float32
+			}
+			galleryWithReduced(d.Reduced.Get, func() {
+				ui.DynamicOn(func() liveCfg {
+					return liveCfg{edge: compareEdgeValue(d.Edge.Get()), radius: tokens.Get().Radius.Panel}
+				}, func(cfg liveCfg) {
+					compare.Compare(d.Position, compare.Options{
+						Label:       prop.Str(compareCopy(locale, "LiveAria")),
+						Interaction: compare.HandleOnly,
+						Edge:        cfg.edge,
+						Radius:      cfg.radius,
+					}, func() {
+						renderCompareStructuredPane(d.Tasks, d.Runs, d.BeforeScroll, compact)
+					}, func() {
+						renderCompareConsolePane(d.AfterScroll, compact)
+					}).Style(style.Width(style.Fill), style.Height(style.Fill))
+				})
+			}, style.Width(style.Fill), style.Height(style.Fill))
 		})
 	})
 }
@@ -338,7 +362,7 @@ func renderCompareWipeDemo(d *compareWipeDemo, compact bool) {
 					segmented.Segmented(d.Pane, []segmented.SegmentOption{
 						{ID: "before", Label: compareCopy(locale, "ShowStructured")},
 						{ID: "after", Label: compareCopy(locale, "ShowConsole")},
-					}, segmented.Options{Label: compareCopy(locale, "SettingPane"), Size: button.Small})
+					}, segmented.Options{Label: prop.Str(compareCopy(locale, "SettingPane")), Size: button.Small})
 				})
 				button.Button(compareCopy(locale, "ToggleSweep"), button.Options{
 					Style: button.Style{Variant: button.Primary, Size: button.Medium},
@@ -355,9 +379,9 @@ func renderCompareWipeDemo(d *compareWipeDemo, compact bool) {
 						{ID: "fast", Label: compareCopy(locale, "TempoFast")},
 						{ID: "standard", Label: compareCopy(locale, "TempoStandard")},
 						{ID: "deliberate", Label: compareCopy(locale, "TempoSlow")},
-					}, segmented.Options{Label: compareCopy(locale, "SettingTempo"), Size: button.Small})
+					}, segmented.Options{Label: prop.Str(compareCopy(locale, "SettingTempo")), Size: button.Small})
 				})
-				checkbox.Checkbox(d.Reduced, checkbox.Options{Label: compareCopy(locale, "OptReduceMotion")})
+				checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(compareCopy(locale, "OptReduceMotion"))})
 			})
 		}
 
@@ -365,15 +389,24 @@ func renderCompareWipeDemo(d *compareWipeDemo, compact bool) {
 			return style.Of(style.Width(style.Fill), style.Height(height), style.Radius(tok.Radius.Panel), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Subtle), style.Overflow(style.Clip))
 		}))
 		frame.Children(func() {
-			compare.Wipe(func() compare.Pane { return comparePaneValue(d.Pane.Get()) }, compare.WipeOptions{
-				RadiusFunc:       func() float32 { return tokens.Get().Radius.Panel },
-				DurationFunc:     func() time.Duration { return compareWipeDuration(d.Tempo.Get()) },
-				ReduceMotionFunc: d.Reduced.Get,
-			}, func() {
-				renderCompareStructuredPane(d.Tasks, d.Runs, d.BeforeScroll, compact)
-			}, func() {
-				renderCompareConsolePane(d.AfterScroll, compact)
-			}).Style(style.Width(style.Fill), style.Height(style.Fill))
+			type wipeCfg struct {
+				radius   float32
+				duration time.Duration
+			}
+			galleryWithReduced(d.Reduced.Get, func() {
+				ui.DynamicOn(func() wipeCfg {
+					return wipeCfg{radius: tokens.Get().Radius.Panel, duration: compareWipeDuration(d.Tempo.Get())}
+				}, func(cfg wipeCfg) {
+					compare.Wipe(func() compare.Pane { return comparePaneValue(d.Pane.Get()) }, compare.WipeOptions{
+						Radius:   cfg.radius,
+						Duration: cfg.duration,
+					}, func() {
+						renderCompareStructuredPane(d.Tasks, d.Runs, d.BeforeScroll, compact)
+					}, func() {
+						renderCompareConsolePane(d.AfterScroll, compact)
+					}).Style(style.Width(style.Fill), style.Height(style.Fill))
+				})
+			}, style.Width(style.Fill), style.Height(style.Fill))
 		})
 	})
 }
@@ -385,33 +418,36 @@ func compareSliderCode(d *compareSliderDemo) string {
 	}
 	return d.code.build(key, func() string {
 		var b strings.Builder
-		b.WriteString("// model.Position is a *ui.Signal[float64].\n")
-		if key.Radius == "panel" {
-			b.WriteString("tokens := theme.TokensOf()\n")
-		}
 		b.WriteString("compare.Compare(model.Position, compare.Options{\n")
-		b.WriteString("    Label: \"Scene comparison\",\n")
+		b.WriteString("    Label: prop.Str(\"Scene comparison\"),\n")
 		if key.ShowLabels {
-			b.WriteString("    BeforeLabel: \"Wireframe\",\n")
-			b.WriteString("    AfterLabel:  \"Rendered\",\n")
+			b.WriteString("    BeforeLabel: prop.Str(\"Wireframe\"),\n")
+			b.WriteString("    AfterLabel:  prop.Str(\"Rendered\"),\n")
 		}
 		if key.Edge == "hide" {
 			b.WriteString("    Edge: compare.EdgeHide,\n")
 		}
 		switch key.Radius {
-		case "panel":
-			b.WriteString("    RadiusFunc: func() float32 { return tokens.Get().Radius.Panel },\n")
 		case "large":
 			b.WriteString("    Radius: 14,\n")
 		}
 		if key.DisableFlick {
 			b.WriteString("    DisableFlick: true,\n")
 		}
-		if key.Reduced {
-			b.WriteString("    ReduceMotion: true,\n")
+		if key.Radius == "panel" {
+			b.WriteString("}, func() {\n    wireframeView()\n}, func() {\n    renderedView()\n}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))")
+		} else {
+			b.WriteString("}, func() {\n    wireframeView()\n}, func() {\n    renderedView()\n}).Style(style.Height(300))")
 		}
-		b.WriteString("}, func() {\n    wireframeView()\n}, func() {\n    renderedView()\n}).Style(style.Height(300))")
-		return b.String()
+		call := b.String()
+		if key.Reduced {
+			call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
+		}
+		prefix := "// model.Position is a *ui.Signal[float64].\n"
+		if key.Radius == "panel" {
+			prefix += "tokens := theme.TokensOf()\n"
+		}
+		return prefix + call
 	})
 }
 
@@ -422,18 +458,18 @@ func compareLiveCode(d *compareLiveDemo) string {
 	}
 	return d.code.build(key, func() string {
 		var b strings.Builder
-		b.WriteString("// model.Split is a *ui.Signal[float64].\ntokens := theme.TokensOf()\ncompare.Compare(model.Split, compare.Options{\n")
-		b.WriteString("    Label:       \"Workspace comparison\",\n")
+		b.WriteString("compare.Compare(model.Split, compare.Options{\n")
+		b.WriteString("    Label:       prop.Str(\"Workspace comparison\"),\n")
 		b.WriteString("    Interaction: compare.HandleOnly,\n")
 		if key.Edge == "hide" {
 			b.WriteString("    Edge:        compare.EdgeHide,\n")
 		}
-		b.WriteString("    RadiusFunc:  func() float32 { return tokens.Get().Radius.Panel },\n")
+		b.WriteString("}, func() {\n    structuredView()\n}, func() {\n    consoleView()\n}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))")
+		call := b.String()
 		if key.Reduced {
-			b.WriteString("    ReduceMotion: true,\n")
+			call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
 		}
-		b.WriteString("}, func() {\n    structuredView()\n}, func() {\n    consoleView()\n}).Style(style.Height(300))")
-		return b.String()
+		return "// model.Split is a *ui.Signal[float64].\ntokens := theme.TokensOf()\n" + call
 	})
 }
 
@@ -448,20 +484,23 @@ func compareWipeCode(d *compareWipeDemo) string {
 		if key.Pane == "after" {
 			initial = "compare.After"
 		}
-		fmt.Fprintf(&b, "// Retain model.Pane (a signal initialized to %s) and toggle it from any button or shortcut.\n", initial)
-		b.WriteString("tokens := theme.TokensOf()\ncompare.Wipe(model.Pane, compare.WipeOptions{\n")
-		b.WriteString("    RadiusFunc: func() float32 { return tokens.Get().Radius.Panel },\n")
 		switch key.Tempo {
 		case "fast":
+			b.WriteString("compare.Wipe(model.Pane.Get, compare.WipeOptions{\n")
 			b.WriteString("    Duration: theme.DurationSlow,\n")
+			b.WriteString("}, func() {\n    structuredView()\n}, func() {\n    consoleView()\n}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))")
 		case "deliberate":
+			b.WriteString("compare.Wipe(model.Pane.Get, compare.WipeOptions{\n")
 			b.WriteString("    Duration: 640 * time.Millisecond,\n")
+			b.WriteString("}, func() {\n    structuredView()\n}, func() {\n    consoleView()\n}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))")
+		default:
+			b.WriteString("compare.Wipe(model.Pane.Get, compare.WipeOptions{}, func() {\n    structuredView()\n}, func() {\n    consoleView()\n}).Style(style.Height(300), style.Radius(func() float32 { return tokens.Get().Radius.Panel }))")
 		}
+		call := b.String()
 		if key.Reduced {
-			b.WriteString("    ReduceMotion: true,\n")
+			call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
 		}
-		b.WriteString("}, func() {\n    structuredView()\n}, func() {\n    consoleView()\n}).Style(style.Height(300))")
-		return b.String()
+		return fmt.Sprintf("// Retain model.Pane (a signal initialized to %s) and toggle it from any button or shortcut.\ntokens := theme.TokensOf()\n%s", initial, call)
 	})
 }
 

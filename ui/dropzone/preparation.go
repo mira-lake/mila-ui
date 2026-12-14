@@ -2,7 +2,6 @@ package dropzone
 
 import (
 	"bytes"
-	"slices"
 	"strings"
 	"sync"
 
@@ -121,6 +120,15 @@ func (s *State) EnqueuePNGBytes(c *ui.Context, name string, pngBytes []byte) boo
 	return true
 }
 
+func hasMIME(formats []transfer.Format, target transfer.Format) bool {
+	for _, f := range formats {
+		if f == target {
+			return true
+		}
+	}
+	return false
+}
+
 // HasClipboardAttachment reports whether the clipboard currently offers attachable
 // files or PNG image data without reading payload bytes or consuming plain-text paste.
 // When allowWithText is false and plain text is also offered alongside PNG data,
@@ -130,13 +138,13 @@ func (s *State) HasClipboardAttachment(c *ui.Context, allowWithText bool) bool {
 		return false
 	}
 	formats := c.Clipboard().Formats()
-	if slices.Contains(formats, transfer.FileList) || slices.Contains(formats, transfer.URIList) {
+	if hasMIME(formats, transfer.FileList) || hasMIME(formats, transfer.URIList) {
 		return true
 	}
-	if !slices.Contains(formats, transfer.PNG) {
+	if !hasMIME(formats, transfer.PNG) {
 		return false
 	}
-	if !allowWithText && slices.Contains(formats, transfer.Text) {
+	if !allowWithText && hasMIME(formats, transfer.Text) {
 		return false
 	}
 	return true
@@ -152,9 +160,9 @@ func (s *State) PasteClipboard(c *ui.Context, allowWithText bool) bool {
 	}
 	cb := c.Clipboard()
 	formats := cb.Formats()
-	hasFiles := slices.Contains(formats, transfer.FileList) || slices.Contains(formats, transfer.URIList)
-	hasPNG := slices.Contains(formats, transfer.PNG)
-	hasText := slices.Contains(formats, transfer.Text)
+	hasFiles := hasMIME(formats, transfer.FileList) || hasMIME(formats, transfer.URIList)
+	hasPNG := hasMIME(formats, transfer.PNG)
+	hasText := hasMIME(formats, transfer.Text)
 	if !hasFiles && !hasPNG {
 		return false
 	}

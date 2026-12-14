@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -28,7 +29,7 @@ func TestDisabledProbeReverseSampleCancelsInFlightPost(t *testing.T) {
 				})
 			}
 		}).Children(func() {
-			TextArea(value, Options{Label: "Draft"})
+			TextArea(value, Options{Label: prop.Str("Draft")})
 		})
 	}, 320, 160)
 	defer tt.Close()

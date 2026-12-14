@@ -34,7 +34,10 @@ type staticOwner[T comparable] struct {
 	v Owner[T]
 }
 
-func (s staticOwner[T]) Get() Owner[T]  { return s.v }
+// Get returns the fixed owner snapshot.
+func (s staticOwner[T]) Get() Owner[T] { return s.v }
+
+// Peek returns the fixed owner snapshot without tracking dependencies.
 func (s staticOwner[T]) Peek() Owner[T] { return s.v }
 
 // StaticOwner keeps a fixed target for the lifetime of the control without

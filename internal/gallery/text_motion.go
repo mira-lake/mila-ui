@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -161,36 +162,35 @@ func formatGroupedInt(v int) string {
 
 func renderTextMotionPreview(d *textMotionDemo) {
 	locale := ui.Current().Locale()
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
-		headline, _ := textMotionBlurText("zh")
-		if locale == "en" {
-			headline, _ = textMotionBlurText("en")
-		}
+	galleryWithReduced(d.Reduced.Get, func() {
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8)).Children(func() {
+			headline, _ := textMotionBlurText("zh")
+			if locale == "en" {
+				headline, _ = textMotionBlurText("en")
+			}
 
-		motion.BlurOutUp(headline, motion.BlurOutUpOptions{
-			Key:              d.BlurKey,
-			Mode:             motion.BlurOutUpStaggered,
-			SingleLine:       true,
-			Ellipsis:         "…",
-			ReduceMotionFunc: d.Reduced.Get,
-		}).Style(style.FontSize(15), style.FontWeight(600), style.TextColor(style.Palette.Text))
-		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10), style.Align(style.Center)).Children(func() {
-			motion.TextShimmer(func() string { return textMotionShimmerText(d.ShimmerPhrase.Get()) }, motion.TextShimmerOptions{
-				ActiveFunc:         d.ShimmerActive.Get,
-				Period:             motion.ShimmerPeriodDefault,
-				BaseColorFunc:      theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted }),
-				HighlightColorFunc: theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary }),
-				FontSize:           13,
-				FontWeight:         500,
-				SingleLine:         true,
-				ReduceMotionFunc:   d.Reduced.Get,
+			motion.BlurOutUp(headline, motion.BlurOutUpOptions{
+				Key:        func() any { return d.BlurKey.Get() },
+				Mode:       motion.BlurOutUpStaggered,
+				SingleLine: true,
+				Ellipsis:   prop.Str("…"),
+			}).Style(style.FontSize(15), style.FontWeight(600), style.TextColor(style.Palette.Text))
+			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(10), style.Align(style.Center)).Children(func() {
+				motion.TextShimmer(func() string { return textMotionShimmerText(d.ShimmerPhrase.Get()) }, motion.TextShimmerOptions{
+					Active:         d.ShimmerActive.Get,
+					Period:         motion.ShimmerPeriodDefault,
+					BaseColor:      theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted }),
+					HighlightColor: theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary }),
+					FontSize:       13,
+					FontWeight:     500,
+					SingleLine:     true,
+				})
+				ui.Box().Style(style.Grow(1), style.MinWidth(0))
+				renderMotionSwap(d, locale, motion.TextSwapUp, true)
+				motion.NumericText(func() string { return formatGroupedInt(d.NumericValue.Get()) }, func() float64 { return float64(d.NumericValue.Get()) }, motion.NumericOptions{
+					Tempo: motion.NumericCompact,
+				}).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(style.Palette.Text))
 			})
-			ui.Box().Style(style.Grow(1), style.MinWidth(0))
-			renderMotionSwap(d, locale, motion.TextSwapUp, true)
-			motion.NumericText(func() string { return formatGroupedInt(d.NumericValue.Get()) }, func() float64 { return float64(d.NumericValue.Get()) }, motion.NumericOptions{
-				Tempo:            motion.NumericCompact,
-				ReduceMotionFunc: d.Reduced.Get,
-			}).Style(style.FontSize(13), style.FontWeight(600), style.TextColor(style.Palette.Text))
 		})
 	})
 }
@@ -198,176 +198,174 @@ func renderTextMotionPreview(d *textMotionDemo) {
 func renderTextMotion(d *textMotionDemo) {
 	locale := ui.Current().Locale()
 
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
-		// 1. BlurOutUp
-		ui.Column().Key("blur-panel").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 18), style.Gap(12), theme.Style((*theme.Tokens).PanelStyle)).Children(func() {
-			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
-				ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
-					ui.Text("BlurOutUp").Style(theme.TextRoleStyle(theme.TextLabel), style.FontWeight(600), style.TextColor(style.Palette.Text))
-					ui.Text(textMotionCopy(locale, "BlurHint")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
-				})
+	galleryWithReduced(d.Reduced.Get, func() {
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(16)).Children(func() {
+			// 1. BlurOutUp
+			ui.Column().Key("blur-panel").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 18), style.Gap(12), theme.Style((*theme.Tokens).PanelStyle)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
+					ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
+						ui.Text("BlurOutUp").Style(theme.TextRoleStyle(theme.TextLabel), style.FontWeight(600), style.TextColor(style.Palette.Text))
+						ui.Text(textMotionCopy(locale, "BlurHint")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+					})
 
-				button.Button(textMotionCopy(locale, "Replay"), button.Options{
-					Icon:  icons.RotateCw,
-					Style: button.Style{Variant: button.Neutral, Size: button.Small},
-				}).OnClick(func() { d.BlurKey.Set(d.BlurKey.Peek() + 1) })
-			})
-
-			stage := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(18, 16), style.Gap(6), theme.Style(motionStageStyle))
-			stage.Children(func() {
-				headline := func() string {
-					v, _ := textMotionBlurText(d.BlurPhrase.Get())
-					return v
-				}
-				subtitle := func() string {
-					_, v := textMotionBlurText(d.BlurPhrase.Get())
-					return v
-				}
-				// A mode switch starts a fresh reveal, while the initial headline is settled.
-				first := true
-				ui.DynamicOn(d.BlurMode.Get, func(name string) {
-					mode, _ := textMotionBlurMode(name)
-					motion.BlurOutUp(headline, motion.BlurOutUpOptions{Key: d.BlurKey, Mode: mode, RevealOnMount: !first, ReduceMotionFunc: d.Reduced.Get}).Style(style.FontSize(22), style.FontWeight(600), style.LineHeight(1.35), style.TextColor(style.Palette.Text))
-					first = false
-				})
-				motion.BlurOutUp(subtitle, motion.BlurOutUpOptions{
-					Key:              d.BlurKey,
-					Mode:             motion.BlurOutUpWhole,
-					Duration:         480 * time.Millisecond,
-					Distance:         6,
-					Blur:             4,
-					ReduceMotionFunc: d.Reduced.Get,
-				}).Style(style.FontSize(13), style.LineHeight(1.5), paintutil.SecondaryText(theme.TokensOf()))
-			})
-
-			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
-				segmented.Segmented(d.BlurPhrase, []segmented.SegmentOption{
-					{ID: "zh", Label: textMotionCopy(locale, "PhraseZH")},
-					{ID: "en", Label: textMotionCopy(locale, "PhraseEN")},
-					{ID: "mixed", Label: textMotionCopy(locale, "PhraseMixed")},
-				}, segmented.Options{Label: textMotionCopy(locale, "PhraseLabel"), Size: button.Small, ReduceMotionFunc: d.Reduced.Get})
-
-				segmented.Segmented(d.BlurMode, []segmented.SegmentOption{
-					{ID: "staggered", Label: textMotionCopy(locale, "ModeStaggered")},
-					{ID: "grapheme", Label: textMotionCopy(locale, "ModeGrapheme")},
-					{ID: "whole", Label: textMotionCopy(locale, "ModeWhole")},
-				}, segmented.Options{
-					Label:            textMotionCopy(locale, "ModeLabel"),
-					Size:             button.Small,
-					ReduceMotionFunc: d.Reduced.Get,
-					OnChange:         func(string) { d.BlurKey.Set(d.BlurKey.Peek() + 1) },
-				})
-			})
-		})
-
-		// 2. TextShimmer
-		ui.Column().Key("shimmer-panel").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 18), style.Gap(12), theme.Style((*theme.Tokens).PanelStyle)).Children(func() {
-			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
-				ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
-					ui.Text("TextShimmer").Style(theme.TextRoleStyle(theme.TextLabel), style.FontWeight(600), style.TextColor(style.Palette.Text))
-					ui.Text(textMotionCopy(locale, "ShimmerHint")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
-				})
-
-				checkbox.Checkbox(d.ShimmerActive, checkbox.Options{Label: textMotionCopy(locale, "ShimmerActive")})
-			})
-
-			renderTextMotionShimmerStage(d)
-			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
-				segmented.Segmented(d.ShimmerPhrase, []segmented.SegmentOption{
-					{ID: "zh-think", Label: "思考中…"},
-					{ID: "en-think", Label: "Thinking…"},
-					{ID: "zh-transcribe", Label: "转写中…"},
-					{ID: "zh-short", Label: "处理"},
-					{ID: "en-compile", Label: "Compiling…"},
-				}, segmented.Options{Label: textMotionCopy(locale, "PhraseLabel"), Size: button.Small, ReduceMotionFunc: d.Reduced.Get})
-
-				segmented.Segmented(d.ShimmerCadence, []segmented.SegmentOption{
-					{ID: "default", Label: "1.8s"},
-					{ID: "fast", Label: "1.2s"},
-				}, segmented.Options{Label: textMotionCopy(locale, "CadenceLabel"), Size: button.Small, ReduceMotionFunc: d.Reduced.Get})
-			})
-		})
-
-		// 3. TextSwap
-		ui.Column().Key("swap-panel").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 18), style.Gap(12), theme.Style((*theme.Tokens).PanelStyle)).Children(func() {
-			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
-				ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
-					ui.Text("TextSwap").Style(theme.TextRoleStyle(theme.TextLabel), style.FontWeight(600), style.TextColor(style.Palette.Text))
-					ui.Text(textMotionCopy(locale, "SwapHint")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
-				})
-				ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
-					button.Button(textMotionCopy(locale, "SwapNext"), button.Options{
+					button.Button(textMotionCopy(locale, "Replay"), button.Options{
+						Icon:  icons.RotateCw,
 						Style: button.Style{Variant: button.Neutral, Size: button.Small},
-					}).OnClick(func() { d.SwapIndex.Set((d.SwapIndex.Peek() + 1) % 3) })
+					}).OnClick(func() { d.BlurKey.Set(d.BlurKey.Peek() + 1) })
+				})
 
-					button.Button(textMotionCopy(locale, "SwapToggle"), button.Options{
-						Style: button.Style{Variant: button.Quiet, Size: button.Small},
-					}).OnClick(func() {
-						if d.SwapIndex.Peek() == 1 {
-							d.SwapIndex.Set(2)
-						} else {
-							d.SwapIndex.Set(1)
-						}
+				stage := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(18, 16), style.Gap(6), theme.Style(motionStageStyle))
+				stage.Children(func() {
+					headline := func() string {
+						v, _ := textMotionBlurText(d.BlurPhrase.Get())
+						return v
+					}
+					subtitle := func() string {
+						_, v := textMotionBlurText(d.BlurPhrase.Get())
+						return v
+					}
+					// A mode switch starts a fresh reveal, while the initial headline is settled.
+					first := true
+					ui.DynamicOn(d.BlurMode.Get, func(name string) {
+						mode, _ := textMotionBlurMode(name)
+						motion.BlurOutUp(headline, motion.BlurOutUpOptions{Key: func() any { return d.BlurKey.Get() }, Mode: mode, RevealOnMount: !first}).Style(style.FontSize(22), style.FontWeight(600), style.LineHeight(1.35), style.TextColor(style.Palette.Text))
+						first = false
+					})
+					motion.BlurOutUp(subtitle, motion.BlurOutUpOptions{
+						Key:      func() any { return d.BlurKey.Get() },
+						Mode:     motion.BlurOutUpWhole,
+						Duration: 480 * time.Millisecond,
+						Distance: 6,
+						Blur:     4,
+					}).Style(style.FontSize(13), style.LineHeight(1.5), paintutil.SecondaryText(theme.TokensOf()))
+				})
+
+				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
+					segmented.Segmented(d.BlurPhrase, []segmented.SegmentOption{
+						{ID: "zh", Label: textMotionCopy(locale, "PhraseZH")},
+						{ID: "en", Label: textMotionCopy(locale, "PhraseEN")},
+						{ID: "mixed", Label: textMotionCopy(locale, "PhraseMixed")},
+					}, segmented.Options{Label: prop.Str(textMotionCopy(locale, "PhraseLabel")), Size: button.Small})
+
+					segmented.Segmented(d.BlurMode, []segmented.SegmentOption{
+						{ID: "staggered", Label: textMotionCopy(locale, "ModeStaggered")},
+						{ID: "grapheme", Label: textMotionCopy(locale, "ModeGrapheme")},
+						{ID: "whole", Label: textMotionCopy(locale, "ModeWhole")},
+					}, segmented.Options{
+						Label:    prop.Str(textMotionCopy(locale, "ModeLabel")),
+						Size:     button.Small,
+						OnChange: func(string) { d.BlurKey.Set(d.BlurKey.Peek() + 1) },
 					})
 				})
 			})
 
-			stage := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(12, 14), style.Gap(10), style.Align(style.Center), theme.Style(motionStageStyle))
-			stage.Children(func() {
-				ui.DynamicOn(d.SwapDirection.Get, func(direction string) {
-					dir := motion.TextSwapUp
-					if direction == "down" {
-						dir = motion.TextSwapDown
-					}
-					renderMotionSwap(d, locale, dir, false)
+			// 2. TextShimmer
+			ui.Column().Key("shimmer-panel").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 18), style.Gap(12), theme.Style((*theme.Tokens).PanelStyle)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
+					ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
+						ui.Text("TextShimmer").Style(theme.TextRoleStyle(theme.TextLabel), style.FontWeight(600), style.TextColor(style.Palette.Text))
+						ui.Text(textMotionCopy(locale, "ShimmerHint")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+					})
+
+					checkbox.Checkbox(d.ShimmerActive, checkbox.Options{Label: prop.Str(textMotionCopy(locale, "ShimmerActive"))})
+				})
+
+				renderTextMotionShimmerStage(d)
+				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(10), style.Align(style.Center)).Children(func() {
+					segmented.Segmented(d.ShimmerPhrase, []segmented.SegmentOption{
+						{ID: "zh-think", Label: "思考中…"},
+						{ID: "en-think", Label: "Thinking…"},
+						{ID: "zh-transcribe", Label: "转写中…"},
+						{ID: "zh-short", Label: "处理"},
+						{ID: "en-compile", Label: "Compiling…"},
+					}, segmented.Options{Label: prop.Str(textMotionCopy(locale, "PhraseLabel")), Size: button.Small})
+
+					segmented.Segmented(d.ShimmerCadence, []segmented.SegmentOption{
+						{ID: "default", Label: "1.8s"},
+						{ID: "fast", Label: "1.2s"},
+					}, segmented.Options{Label: prop.Str(textMotionCopy(locale, "CadenceLabel")), Size: button.Small})
 				})
 			})
-			segmented.Segmented(d.SwapDirection, []segmented.SegmentOption{
-				{ID: "up", Label: textMotionCopy(locale, "DirUp")},
-				{ID: "down", Label: textMotionCopy(locale, "DirDown")},
-			}, segmented.Options{Label: textMotionCopy(locale, "DirLabel"), Size: button.Small, ReduceMotionFunc: d.Reduced.Get})
-		})
 
-		// 4. NumericText (coherence with existing rolling numeric primitive)
-		ui.Column().Key("numeric-panel").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 18), style.Gap(12), theme.Style((*theme.Tokens).PanelStyle)).Children(func() {
-			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
-				ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
-					ui.Text("NumericText").Style(theme.TextRoleStyle(theme.TextLabel), style.FontWeight(600), style.TextColor(style.Palette.Text))
-					ui.Text(textMotionCopy(locale, "NumericHint")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
-				})
-				ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
-					for _, step := range []struct {
-						id, label string
-						delta     int
-					}{
-						{"m10", "−10", -10},
-						{"m1", "−1", -1},
-						{"p1", "+1", 1},
-						{"p10", "+10", 10},
-					} {
-						button.Button(step.label, button.Options{
+			// 3. TextSwap
+			ui.Column().Key("swap-panel").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 18), style.Gap(12), theme.Style((*theme.Tokens).PanelStyle)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
+					ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
+						ui.Text("TextSwap").Style(theme.TextRoleStyle(theme.TextLabel), style.FontWeight(600), style.TextColor(style.Palette.Text))
+						ui.Text(textMotionCopy(locale, "SwapHint")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+					})
+					ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
+						button.Button(textMotionCopy(locale, "SwapNext"), button.Options{
+							Style: button.Style{Variant: button.Neutral, Size: button.Small},
+						}).OnClick(func() { d.SwapIndex.Set((d.SwapIndex.Peek() + 1) % 3) })
+
+						button.Button(textMotionCopy(locale, "SwapToggle"), button.Options{
 							Style: button.Style{Variant: button.Quiet, Size: button.Small},
-						}).Key(step.id).OnClick(func() {
-							d.NumericValue.Set(d.NumericValue.Peek() + step.delta)
-							d.NumericBadge.Set(max(0, d.NumericBadge.Peek()+step.delta))
+						}).OnClick(func() {
+							if d.SwapIndex.Peek() == 1 {
+								d.SwapIndex.Set(2)
+							} else {
+								d.SwapIndex.Set(1)
+							}
 						})
-					}
+					})
 				})
+
+				stage := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(12, 14), style.Gap(10), style.Align(style.Center), theme.Style(motionStageStyle))
+				stage.Children(func() {
+					ui.DynamicOn(d.SwapDirection.Get, func(direction string) {
+						dir := motion.TextSwapUp
+						if direction == "down" {
+							dir = motion.TextSwapDown
+						}
+						renderMotionSwap(d, locale, dir, false)
+					})
+				})
+				segmented.Segmented(d.SwapDirection, []segmented.SegmentOption{
+					{ID: "up", Label: textMotionCopy(locale, "DirUp")},
+					{ID: "down", Label: textMotionCopy(locale, "DirDown")},
+				}, segmented.Options{Label: prop.Str(textMotionCopy(locale, "DirLabel")), Size: button.Small})
 			})
 
-			stage := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(14, 16), style.Gap(16), style.Align(style.Center), theme.Style(motionStageStyle))
-			stage.Children(func() {
-				motion.NumericText(func() string { return formatGroupedInt(d.NumericValue.Get()) }, func() float64 { return float64(d.NumericValue.Get()) }, motion.NumericOptions{
-					Tempo:            motion.NumericMetric,
-					ReduceMotionFunc: d.Reduced.Get,
-				}).Style(style.FontSize(24), style.FontWeight(600), style.TextColor(style.Palette.Text))
-				pill := ui.Row().Style(style.Padding(2, 8), style.Radius(theme.RadiusPill), style.Align(style.Center))
-				pill.Style(theme.Style(func(tok *theme.Tokens) style.Attr { return tok.ToneSurfaceStyle(tok.Accent.Blue, false) }))
-				pill.Children(func() {
-					motion.NumericText(func() string { return strconv.Itoa(d.NumericBadge.Get()) }, func() float64 { return float64(d.NumericBadge.Get()) }, motion.NumericOptions{
-						Tempo:            motion.NumericCompact,
-						ReduceMotionFunc: d.Reduced.Get,
-					}).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Accent.Blue.Text })))
+			// 4. NumericText (coherence with existing rolling numeric primitive)
+			ui.Column().Key("numeric-panel").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(16, 18), style.Gap(12), theme.Style((*theme.Tokens).PanelStyle)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(8), style.Align(style.Center), style.Justify(style.SpaceBetween)).Children(func() {
+					ui.Column().Style(style.Gap(2), style.MinWidth(0)).Children(func() {
+						ui.Text("NumericText").Style(theme.TextRoleStyle(theme.TextLabel), style.FontWeight(600), style.TextColor(style.Palette.Text))
+						ui.Text(textMotionCopy(locale, "NumericHint")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
+					})
+					ui.Row().Style(style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {
+						for _, step := range []struct {
+							id, label string
+							delta     int
+						}{
+							{"m10", "−10", -10},
+							{"m1", "−1", -1},
+							{"p1", "+1", 1},
+							{"p10", "+10", 10},
+						} {
+							button.Button(step.label, button.Options{
+								Style: button.Style{Variant: button.Quiet, Size: button.Small},
+							}).Key(step.id).OnClick(func() {
+								d.NumericValue.Set(d.NumericValue.Peek() + step.delta)
+								d.NumericBadge.Set(max(0, d.NumericBadge.Peek()+step.delta))
+							})
+						}
+					})
+				})
+
+				stage := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(14, 16), style.Gap(16), style.Align(style.Center), theme.Style(motionStageStyle))
+				stage.Children(func() {
+					motion.NumericText(func() string { return formatGroupedInt(d.NumericValue.Get()) }, func() float64 { return float64(d.NumericValue.Get()) }, motion.NumericOptions{
+						Tempo: motion.NumericMetric,
+					}).Style(style.FontSize(24), style.FontWeight(600), style.TextColor(style.Palette.Text))
+					pill := ui.Row().Style(style.Padding(2, 8), style.Radius(theme.RadiusPill), style.Align(style.Center))
+					pill.Style(theme.Style(func(tok *theme.Tokens) style.Attr { return tok.ToneSurfaceStyle(tok.Accent.Blue, false) }))
+					pill.Children(func() {
+						motion.NumericText(func() string { return strconv.Itoa(d.NumericBadge.Get()) }, func() float64 { return float64(d.NumericBadge.Get()) }, motion.NumericOptions{
+							Tempo: motion.NumericCompact,
+						}).Style(style.FontSize(12), style.FontWeight(600), style.TextColor(theme.Color(func(tok *theme.Tokens) style.Color { return tok.Accent.Blue.Text })))
+					})
 				})
 			})
 		})
@@ -383,27 +381,25 @@ func renderTextMotionShimmerStage(d *textMotionDemo) {
 				period = motion.ShimmerPeriodFast
 			}
 			motion.TextShimmer(func() string { return textMotionShimmerText(d.ShimmerPhrase.Get()) }, motion.TextShimmerOptions{
-				ActiveFunc:         d.ShimmerActive.Get,
-				Period:             period,
-				BaseColorFunc:      theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted }),
-				HighlightColorFunc: theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary }),
-				FontSize:           16,
-				FontWeight:         500,
-				SingleLine:         true,
-				ReduceMotionFunc:   d.Reduced.Get,
+				Active:         d.ShimmerActive.Get,
+				Period:         period,
+				BaseColor:      theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted }),
+				HighlightColor: theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary }),
+				FontSize:       16,
+				FontWeight:     500,
+				SingleLine:     true,
 			}).Role(ui.RoleStatus).Busy(d.ShimmerActive)
 
 			ui.Row().Style(style.Width(style.Fill), style.Wrap(true), style.Gap(14), style.Align(style.Center)).Children(func() {
 				for _, text := range []string{"思考中…", "转写中…", "处理", "Thinking…"} {
 					motion.TextShimmer(text, motion.TextShimmerOptions{
-						ActiveFunc:         d.ShimmerActive.Get,
-						Period:             period,
-						BaseColorFunc:      theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted }),
-						HighlightColorFunc: theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary }),
-						FontSize:           13,
-						FontWeight:         400,
-						SingleLine:         true,
-						ReduceMotionFunc:   d.Reduced.Get,
+						Active:         d.ShimmerActive.Get,
+						Period:         period,
+						BaseColor:      theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted }),
+						HighlightColor: theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary }),
+						FontSize:       13,
+						FontWeight:     400,
+						SingleLine:     true,
 					})
 				}
 			})
@@ -440,12 +436,12 @@ func renderMotionSwap(d *textMotionDemo, locale string, direction motion.TextSwa
 		}
 		return base
 	})).Children(func() {
-		motion.TextSwap(func() string { return current.Get().status }, motion.TextSwapOptions{Direction: direction, ColorFunc: func() style.Color { return current.Get().tone.Text }, ReduceMotionFunc: d.Reduced.Get}).Style(style.FontSize(size), style.FontWeight(500))
+		motion.TextSwap(func() string { return current.Get().status }, motion.TextSwapOptions{Direction: direction, Color: func() style.Color { return current.Get().tone.Text }}).Style(style.FontSize(size), style.FontWeight(500))
 	})
 	if compact {
 		return
 	}
-	motion.TextSwap(func() string { return current.Get().summary }, motion.TextSwapOptions{Direction: direction, Color: style.Palette.Text, ReduceMotionFunc: d.Reduced.Get}).Style(style.FontSize(13), style.FontWeight(500), style.Shrink(1))
+	motion.TextSwap(func() string { return current.Get().summary }, motion.TextSwapOptions{Direction: direction, Color: func() style.Color { return style.Palette.Text }}).Style(style.FontSize(13), style.FontWeight(500), style.Shrink(1))
 	ui.Text(func() string { return current.Get().elapsed }).Style(style.Font(func() string { return tokens.Get().Typography.MonoFont }), style.FontSize(12), style.FontFeatures("tnum"), style.TextColor(style.Palette.TextMuted), style.NoShrink(true))
 }
 
@@ -474,39 +470,38 @@ func (d *textMotionDemo) source() string {
 		if key.SwapDirection == "down" {
 			dirName = "TextSwapDown"
 		}
-		return fmt.Sprintf(`reduceMotion := %t
-// Pass the replay counter signal as the key.
+		body := fmt.Sprintf(`// Pass the replay counter signal getter as the key.
 motion.BlurOutUp(%q, motion.BlurOutUpOptions{
-    Key:          replayCount,
-    Mode:         motion.%s,
-    ReduceMotion: reduceMotion,
+    Key:  func() any { return replayCount.Get() },
+    Mode: motion.%s,
 }).Style(style.FontSize(22), style.FontWeight(600), style.TextColor(style.Palette.Text))
 
 // Busy status shimmer across English and short CJK phrases.
 busy := ui.NewSignal(%t)
 motion.TextShimmer(%q, motion.TextShimmerOptions{
-    ActiveFunc:         busy.Get,
-    Period:             motion.%s,
-    BaseColorFunc:      theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted }),
-    HighlightColorFunc: theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary }),
-    FontSize:           14,
-    SingleLine:         true,
-    ReduceMotion:       reduceMotion,
+    Active:         busy.Get,
+    Period:         motion.%s,
+    BaseColor:      theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Muted }),
+    HighlightColor: theme.Color(func(t *theme.Tokens) style.Color { return t.Text.Primary }),
+    FontSize:       14,
+    SingleLine:     true,
 }).Role(ui.RoleStatus).Busy(busy)
 
 // Bind statusLabel to the current status signal.
 motion.TextSwap(statusLabel, motion.TextSwapOptions{
-    Direction:    motion.%s,
-    Color:        style.Palette.Text,
-    ReduceMotion: reduceMotion,
+    Direction: motion.%s,
+    Color:     func() style.Color { return style.Palette.Text },
 }).Style(style.FontSize(13))
 
 // Use count.Set(next) to roll from the displayed value in either direction.
-count := ui.NewSignal(%d)
 motion.NumericText(func() string { return strconv.Itoa(count.Get()) }, func() float64 { return float64(count.Get()) }, motion.NumericOptions{
-    Tempo:        motion.NumericMetric,
-    ReduceMotion: reduceMotion,
-}).Style(style.FontSize(24), style.FontWeight(600))`, key.Reduced, headline, blurModeName, key.ShimmerActive, textMotionShimmerText(key.ShimmerPhrase), periodName, dirName, key.NumericValue)
+    Tempo: motion.NumericMetric,
+}).Style(style.FontSize(24), style.FontWeight(600))`, headline, blurModeName, key.ShimmerActive, textMotionShimmerText(key.ShimmerPhrase), periodName, dirName)
+		prefix := fmt.Sprintf("count := ui.NewSignal(%d)\n", key.NumericValue)
+		if key.Reduced {
+			return prefix + "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(body, "\n", "\n    ") + "\n})"
+		}
+		return prefix + body
 	})
 }
 
@@ -525,7 +520,7 @@ func (s *State) textMotionSections() documentDetail {
 			Settings: func() {
 				locale := ui.Current().Locale()
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: textMotionCopy(locale, "ReduceMotion")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(textMotionCopy(locale, "ReduceMotion"))})
 				})
 			},
 		}},

@@ -254,8 +254,10 @@ func renderGoal(state *GoalState, cfg *ui.Memo[*GoalOptions], w float32, enabled
 					ui.Icon(icons.Goal()).Style(style.Width(14), style.Height(14), style.TextColor(accentCol), style.NoShrink(true)).AccessHidden(true)
 					ui.Text(goalLabel).Style(paintutil.BodySize(tokens), style.FontWeight(600), style.SingleLine(true), style.NoShrink(true))
 					tag.Tag(statusText, tag.Options{
-						Tone: tag.TagNeutral, Size: tag.TagMicro, Pill: true,
-						ColorFunc: func() style.Color { return tagMark(tokens.Get(), tone()) },
+						Tone:  func() tag.Tone { return tag.TagNeutral },
+						Size:  tag.TagMicro,
+						Pill:  true,
+						Color: func() style.Color { return tagMark(tokens.Get(), tone()) },
 					}).Style(style.Height(20), style.Padding(0, 7), style.BorderWidth(1), style.Dynamic(func() style.Attr {
 						t := tone()
 						return style.Of(style.Background(t.Surface), style.BorderColor(t.Border))

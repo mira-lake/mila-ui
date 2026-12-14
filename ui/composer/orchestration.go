@@ -307,15 +307,16 @@ func renderOrchestrationRail(
 						})
 					}
 					pillBg := tok.Surface.Subtle
+					tagTone := tag.TagNeutral
+					if paused {
+						pillBg = neutralFace(tok, tok.Surface.Base)
+						tagTone = tag.TagWarning
+					}
 					tagOpts := tag.Options{
-						Tone:       tag.TagNeutral,
+						Tone:       func() tag.Tone { return tagTone },
 						Size:       tag.TagMicro,
 						Pill:       true,
 						Borderless: !paused,
-					}
-					if paused {
-						pillBg = neutralFace(tok, tok.Surface.Base)
-						tagOpts.Tone = tag.TagWarning
 					}
 					// Count changes must leave the start of the scroll track in place.
 					summaryW := orchSummaryWidth
@@ -547,7 +548,7 @@ func renderCheckoutBanner(state *State, o Options, tok theme.Tokens, narrow bool
 		Actions: func() {
 			if state.HasStashedDraft() && !narrow {
 				tag.Tag(stashedHint, tag.Options{
-					Tone: tag.TagNeutral,
+					Tone: func() tag.Tone { return tag.TagNeutral },
 					Size: tag.TagMicro,
 					Pill: true,
 				}).Style(style.Height(18)).Style(style.Padding(0, 6)).Style(style.Background(surfaceBase)).Style(style.BorderWidth(1), style.BorderColor(selectionBorder))

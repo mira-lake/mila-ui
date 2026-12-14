@@ -45,7 +45,7 @@ func TestCheckboxCatalogIndependentExamplesAndMatchingCode(t *testing.T) {
 				t.Fatal("disabled setting reset/leaked")
 			}
 			code := checkboxCode(index, d, "zh-Hans")
-			if !strings.Contains(code, "Disabled: true") {
+			if !strings.Contains(code, ".Disabled(true)") {
 				t.Fatal("code missed disabled")
 			}
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\nfunc view(){\n"+code+"\n}", 0); err != nil {

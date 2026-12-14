@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -144,7 +145,7 @@ func (d *projectNavigationForm) render(compact bool) {
 	})
 	type projection struct {
 		nodes  []sidebar.SidebarNode
-		badges map[string]badge.Options
+		badges map[string]projectMoreBadge
 	}
 	tokens := theme.TokensOf()
 	window := ui.NewMemo(func() *projection {
@@ -172,16 +173,15 @@ func (d *projectNavigationForm) render(compact bool) {
 		o.OnToggle = func(string, bool) { d.changed.Notify() }
 		o.Trailing = func(id string, row ui.Element) {
 			if strings.HasPrefix(id, "project-more:") {
-				label := func() string { return window.Get().badges[id].Label }
+				label := func() string { return window.Get().badges[id].label }
 				row.Style(style.Margin(4, 0, 6, 0)).Label(label).Tooltip(label)
 				ui.Box().Style(projectTailStyle()).Children(func() {
-					ui.Show(func() bool { return window.Get().badges[id].Count > 0 }, func() {
-						badge.Badge(func() badge.Options {
-							b := window.Get().badges[id]
-							b.Decorative = true
-							b.Disabled = d.Disabled
-							return b
-						})
+					ui.Show(func() bool { return window.Get().badges[id].count > 0 }, func() {
+						badge.Count(func() int { return window.Get().badges[id].count }, badge.Options{
+							Size:       badge.BadgeSmall,
+							Color:      func() style.Color { return window.Get().badges[id].color },
+							Decorative: true,
+						}).Disabled(d.Disabled)
 					})
 				})
 				return
@@ -219,7 +219,7 @@ func (s *State) projectNavigationDetail() documentDetail {
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
 					disabled := ui.NewSignal(d.Disabled)
 					ui.Watch(func() bool { d.changed.Get(); return d.Disabled }, func(v, _ bool) { disabled.Set(v) })
-					checkbox.Checkbox(disabled, checkbox.Options{Label: navCopy(locale, "Disabled")}).OnChange(func() { d.Disabled = disabled.Peek(); d.changed.Notify() })
+					checkbox.Checkbox(disabled, checkbox.Options{Label: prop.Str(navCopy(locale, "Disabled"))}).OnChange(func() { d.Disabled = disabled.Peek(); d.changed.Notify() })
 					button.Button(holdCopy(locale, "Reset"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Small}, Icon: icons.RotateCcw}).OnClick(d.reset)
 				})
 			},

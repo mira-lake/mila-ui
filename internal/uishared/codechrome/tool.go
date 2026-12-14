@@ -1,11 +1,10 @@
 package codechrome
 
 import (
-	"reflect"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -25,7 +24,7 @@ func quietIconBase() ui.Element {
 }
 
 func renderQuietIcon[S ui.StringValue](b ui.Element, label S, glyph *ui.SVG) {
-	readLabel, dyn, initLabel := stringSource(label)
+	readLabel, dyn, initLabel := readers.MemoString(label)
 	if dyn {
 		b.Label(readLabel).Tooltip(readLabel)
 		button.RenderContent(b, readLabel, button.Options{Style: quietIconStyle, Icon: func() *ui.SVG { return glyph }})
@@ -48,7 +47,7 @@ func StyleActiveToolWhen[V ui.BoolValue](b ui.Element, active V, alpha float32) 
 	if !b.Valid() {
 		return b
 	}
-	readActive, activeDyn, initActive := boolSource(active)
+	readActive, activeDyn, initActive := readers.MemoBool(active)
 	if !activeDyn && !initActive {
 		return b
 	}
@@ -79,81 +78,6 @@ func StyleActiveToolWhen[V ui.BoolValue](b ui.Element, active V, alpha float32) 
 }
 
 func constEmptyString() string { return "" }
-func constFalse() bool         { return false }
-func constTrue() bool          { return true }
-
-func stringSource[S ui.StringValue](v S) (read func() string, dynamic bool, initial string) {
-	switch x := any(v).(type) {
-	case string:
-		if x == "" {
-			return constEmptyString, false, ""
-		}
-		return func() string { return x }, false, x
-	case func() string:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		m := ui.NewMemo(x)
-		return m.Get, true, m.Peek()
-	case *ui.Signal[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[string]:
-		if x == nil {
-			return constEmptyString, false, ""
-		}
-		return x.Get, true, x.Peek()
-	default:
-		val := reflect.ValueOf(v).String()
-		if val == "" {
-			return constEmptyString, false, ""
-		}
-		return func() string { return val }, false, val
-	}
-}
-
-func boolSource[V ui.BoolValue](v V) (read func() bool, dynamic bool, initial bool) {
-	switch x := any(v).(type) {
-	case bool:
-		if x {
-			return constTrue, false, true
-		}
-		return constFalse, false, false
-	case func() bool:
-		if x == nil {
-			return constFalse, false, false
-		}
-		m := ui.NewMemo(x)
-		return m.Get, true, m.Peek()
-	case *ui.Signal[bool]:
-		if x == nil {
-			return constFalse, false, false
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Memo[bool]:
-		if x == nil {
-			return constFalse, false, false
-		}
-		return x.Get, true, x.Peek()
-	case *ui.Async[bool]:
-		if x == nil {
-			return constFalse, false, false
-		}
-		return x.Get, true, x.Peek()
-	default:
-		if reflect.ValueOf(v).Bool() {
-			return constTrue, false, true
-		}
-		return constFalse, false, false
-	}
-}
 
 func resolveColor(t *ui.Theme, c s.Color) s.Color {
 	if t != nil && c.Themed() {
@@ -299,6 +223,7 @@ func attachThemeProbe(c *ui.Context, host ui.Element) *themeProbe {
 	return p
 }
 
+// Tokens returns the effective theme token reader observed by the probe.
 func (p *themeProbe) Tokens() ui.Reader[*theme.Tokens] {
 	if p == nil || p.baseTokens == nil {
 		return theme.TokensOf()

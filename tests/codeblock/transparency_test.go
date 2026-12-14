@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -52,7 +53,7 @@ func TestCodeBlockTranslucentThemeFindControls(t *testing.T) {
 			custom.Background = custom.Background.Alpha(.8)
 			tt := testkit.New(t, func() {
 				codeblock.CodeBlock(&state, "let value = 42;", codeblock.Options{
-					Title: "custom.ts", Controls: true, Language: "typescript", Theme: custom,
+					Title: prop.Str("custom.ts"), Controls: true, Language: prop.Str("typescript"), Theme: custom,
 				})
 			}, testkit.WithSize(480, 300), testkit.WithMode(mode))
 			if state.ResolvedTheme().Dark != !parentDark {

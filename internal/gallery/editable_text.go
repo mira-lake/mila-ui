@@ -77,14 +77,16 @@ func renderEditableText(index int, d *editableTextDemo) {
 				label := func() string { return editableFieldLabel(index, i, c.Locale()) }
 				ui.Text(label).Style(style.PaddingStart(6), paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
 				o := editabletext.Options{
-					LabelFunc: label, PlaceholderFunc: func() string { return editableCopy(c.Locale(), "Placeholder") }, Multiline: index == 1,
-					ReadOnlyFunc: d.ReadOnly.Get, DisabledFunc: d.Disabled.Get, SourceFunc: func() editabletext.Source { return *d.Sources[i].Get() },
-					OnConfirm: func(q editabletext.Change) error { return d.confirm(index, c.Locale(), q) },
+					Label:       label,
+					Placeholder: func() string { return editableCopy(c.Locale(), "Placeholder") },
+					Multiline:   index == 1,
+					ReadOnly:    d.ReadOnly.Get,
+					OnConfirm:   func(q editabletext.Change) error { return d.confirm(index, c.Locale(), q) },
 				}
 				if index == 0 {
 					o.FontSize, o.FontWeight = 20, 600
 				}
-				editabletext.Text(&d.Fields[i], editabletext.Source{}, o)
+				editabletext.Text(&d.Fields[i], func() editabletext.Source { return *d.Sources[i].Get() }, o).Disabled(d.Disabled.Get)
 			})
 		}
 	})
@@ -106,9 +108,9 @@ func (s *State) editableTextSections(index int) documentDetail {
 			Settings: func() {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(12)).Children(func() {
-					checkbox.Checkbox(d.ReadOnly, checkbox.Options{LabelFunc: func() string { return editableCopy(c.Locale(), "ReadOnly") }})
-					checkbox.Checkbox(d.Disabled, checkbox.Options{LabelFunc: func() string { return editableCopy(c.Locale(), "Disabled") }})
-					checkbox.Checkbox(d.Narrow, checkbox.Options{LabelFunc: func() string { return editableCopy(c.Locale(), "Narrow") }})
+					checkbox.Checkbox(d.ReadOnly, checkbox.Options{Label: func() string { return editableCopy(c.Locale(), "ReadOnly") }})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: func() string { return editableCopy(c.Locale(), "Disabled") }})
+					checkbox.Checkbox(d.Narrow, checkbox.Options{Label: func() string { return editableCopy(c.Locale(), "Narrow") }})
 				})
 				ui.Row().Style(style.Wrap(true), style.Gap(8)).Children(func() {
 					for _, action := range []string{"Replace", "Clear", "External", "Switch"} {
@@ -183,6 +185,10 @@ func (m *Example) View() {
 `, count, count, width)
 	for i := range count {
 		src := *d.Sources[i].Get()
+		readOnlyExpr := "prop.False"
+		if d.ReadOnly.Get() {
+			readOnlyExpr = "prop.True"
+		}
 		fmt.Fprintf(&b, `        ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(5)).Children(func() {
             if m.Sources[%d] == nil {
                 m.Sources[%d] = ui.NewSignal(editabletext.Source{ID: %q, Revision: %d, Value: %q})
@@ -190,10 +196,10 @@ func (m *Example) View() {
             field := m.Sources[%d]
             label := %q
             ui.Text(label).Style(style.PaddingStart(6), style.FontSize(12), style.TextColor(style.Palette.TextMuted))
-            editabletext.Text(&m.Fields[%d], editabletext.Source{}, editabletext.Options{
-                SourceFunc: field.Get, Label: label, Placeholder: %q,
-                Multiline: %t, ReadOnly: %t, Disabled: %t,
-`, i, i, src.ID, src.Revision, src.Value, i, editableFieldLabel(index, i, language), i, editableCopy(language, "Placeholder"), index == 1, d.ReadOnly.Get(), d.Disabled.Get())
+            editabletext.Text(&m.Fields[%d], field.Get, editabletext.Options{
+                Label: prop.Str(label), Placeholder: prop.Str(%q),
+                Multiline: %t, ReadOnly: %s,
+`, i, i, src.ID, src.Revision, src.Value, i, editableFieldLabel(index, i, language), i, editableCopy(language, "Placeholder"), index == 1, readOnlyExpr)
 		if index == 0 {
 			b.WriteString("                FontSize: 20, FontWeight: 600,\n")
 		}
@@ -207,9 +213,9 @@ func (m *Example) View() {
                     field.Set(current)
                     return nil
                 },
-            })
+            }).Disabled(%t)
         })
-`, index == 0, editableCopy(language, "Required"), editableCopy(language, "TooLong"), editableCopy(language, "Changed"))
+`, index == 0, editableCopy(language, "Required"), editableCopy(language, "TooLong"), editableCopy(language, "Changed"), d.Disabled.Get())
 	}
 	b.WriteString("    })\n}\n")
 	return b.String()

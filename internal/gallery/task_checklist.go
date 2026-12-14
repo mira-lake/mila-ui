@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/checklist"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -161,7 +162,7 @@ func (f *taskChecklistFamily) detail(locale string, module bool) documentDetail 
 						Value *ui.Signal[bool]
 					}{{"checklistShowDetails", d.Details}, {"checklistShowActions", d.Actions}, {"checklistReduced", d.Reduced}} {
 						text := galleryText(c.Locale(), control.Key)
-						checkbox.Checkbox(control.Value, checkbox.Options{Label: text}).Label(controlLabel(text))
+						checkbox.Checkbox(control.Value, checkbox.Options{Label: prop.Str(text)}).Label(controlLabel(text))
 					}
 				})
 				button.ActionGroup().Children(func() {

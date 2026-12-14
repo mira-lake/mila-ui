@@ -7,10 +7,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -39,31 +39,28 @@ const (
 
 var centerAnimation = ui.Animation{Duration: arcDuration}
 
-// Options configures a discrete-or-continuous progress ring. Total (or
-// TotalFunc) is the caller-supplied step count (<= 0 draws an empty track; 1
-// draws an unbroken ring; larger totals draw up to MaxSegments evenly spaced
-// arcs if diameter and stroke allow visible gaps). Completed clamps to
-// [0, Total] and InProgress to the remaining slots after completion. Size
-// defaults to Large and positive finite sizes clamp to 16–64 DIP. StrokeWidth
-// defaults to a proportional width and is capped at one quarter of the
-// diameter. Center (or CenterFunc) optionally displays short text (such as the
-// completed count) inside rings at least 22 DIP wide. Label (or LabelFunc)
-// names the accessible indicator. Color (or ColorFunc) overrides the theme's
-// completed arc and tints the active arc toward the same color.
+// Options configures a discrete-or-continuous progress ring.
+// InProgress optionally reports active slots clamped to the remaining capacity
+// after completion. MaxSegments defaults to 8, or 6 below 22 DIP. Size defaults
+// to Large and positive finite sizes clamp to 16–64 DIP. StrokeWidth defaults
+// to a proportional width capped at one quarter of the diameter. Center
+// optionally displays short text (such as the completed count) inside rings at
+// least 22 DIP wide. Label names the accessible indicator. Color overrides the
+// theme's completed arc and tints the active arc toward the same color.
 type Options struct {
-	Total, Completed, InProgress             int
-	TotalFunc, CompletedFunc, InProgressFunc func() int
-	MaxSegments                              int
-	MaxSegmentsFunc                          func() int
-	Size, StrokeWidth                        float32
-	Center                                   string
-	CenterFunc                               func() string
-	Label                                    string
-	LabelFunc                                func() string
-	Color                                    s.Color
-	ColorFunc                                func() s.Color
-	ReduceMotion                             bool
-	ReduceMotionFunc                         func() bool
+	InProgress  func() int
+	MaxSegments int
+	Size        float32
+	StrokeWidth float32
+	Center      prop.Text
+	Label       prop.Text
+	Color       func() s.Color
+}
+
+type ringCounts struct {
+	total      int
+	completed  int
+	inProgress int
 }
 
 type ringTrack struct {
@@ -243,53 +240,64 @@ func segmentTarget(i, completed, inProgress int) float32 {
 }
 
 // Ring renders a compact monochrome progress ring with smooth pure-paint value
-// transitions. In-progress arcs breathe gently only while visible in an active
+// transitions. Total is the caller-supplied step count (<= 0 draws an empty
+// track; 1 draws an unbroken ring; larger totals draw up to MaxSegments evenly
+// spaced arcs if diameter and stroke allow visible gaps). Completed clamps to
+// [0, Total]. In-progress arcs breathe gently only while visible in an active
 // window; completed, empty, inactive, offscreen, hidden, disabled, and
 // reduced-motion rings schedule no idle frames. Segments light clockwise
 // starting from twelve o'clock. MaxSegments defaults to 8, or 6 below 22 DIP.
 // The ring switches to a continuous arc when the count or stroke leaves too
 // little space for gaps. Painting occurs on an internal child so callers may
 // chain Draw or DrawOver on the returned element without clobbering the ring.
-func Ring(o Options) ui.Element {
+func Ring[T, C prop.IntValue](total T, completed C, o Options) ui.Element {
+	totalFn, totalLive := normalizeInt(total)
+	completedFn, completedLive := normalizeInt(completed)
+	return mountRing(totalFn, totalLive, completedFn, completedLive, o)
+}
+
+func normalizeInt[V prop.IntValue](v V) (func() int, bool) {
+	switch x := any(v).(type) {
+	case int:
+		return func() int { return x }, false
+	case func() int:
+		if x == nil {
+			return func() int { return 0 }, false
+		}
+		return x, true
+	default:
+		return func() int { return 0 }, false
+	}
+}
+
+func mountRing(readRawTotal func() int, totalLive bool, readRawCompleted func() int, completedLive bool, o Options) ui.Element {
 	c := ui.Current()
 	diameter, stroke := resolveGeometry(o.Size, o.StrokeWidth)
+	maxSegs := resolveMaxSegments(o.MaxSegments, diameter)
 	tokens := theme.TokensOf()
-	reduced := mount.ForceReduced(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := motion.Reduced(false)
 	ambientPace := motion.PaceOf(motion.CadenceAmbient)
 	interactivePace := motion.PaceOf(motion.CadenceInteractive)
 	winActive := c.WindowActive()
 	winHidden := c.WindowHidden()
 
-	readRawTotal := func() int {
-		if o.TotalFunc != nil {
-			return o.TotalFunc()
-		}
-		return o.Total
-	}
-	readRawCompleted := func() int {
-		if o.CompletedFunc != nil {
-			return o.CompletedFunc()
-		}
-		return o.Completed
-	}
 	readRawInProgress := func() int {
-		if o.InProgressFunc != nil {
-			return o.InProgressFunc()
+		if o.InProgress != nil {
+			return o.InProgress()
 		}
-		return o.InProgress
-	}
-	readRawMaxSegs := func() int {
-		if o.MaxSegmentsFunc != nil {
-			return o.MaxSegmentsFunc()
-		}
-		return o.MaxSegments
+		return 0
 	}
 	readColor := func() s.Color {
-		if o.ColorFunc != nil {
-			return o.ColorFunc()
+		if o.Color != nil {
+			return o.Color()
 		}
-		return o.Color
+		return s.Color{}
 	}
+
+	counts := ui.NewMemo(func() ringCounts {
+		total, completed, inProgress := resolveCounts(readRawTotal(), readRawCompleted(), readRawInProgress())
+		return ringCounts{total: total, completed: completed, inProgress: inProgress}
+	})
 
 	box := ui.Box().Style(
 		s.Width(diameter),
@@ -300,59 +308,51 @@ func Ring(o Options) ui.Element {
 	)
 
 	applyLabel := func(el ui.Element) {
-		switch {
-		case o.LabelFunc != nil:
-			labelFn := o.LabelFunc
+		if o.Label != nil {
+			labelFn := o.Label
 			el.Label(func() string {
 				if v := labelFn(); v != "" {
 					return v
 				}
 				return i18n.TextFor(i18n.ResolveLocaleIn(c), "progressRingLabel", nil)
 			})
-		case o.Label != "":
-			el.Label(o.Label)
-		default:
-			el.Label(func() string {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "progressRingLabel", nil)
-			})
+			return
 		}
+		el.Label(func() string {
+			return i18n.TextFor(i18n.ResolveLocaleIn(c), "progressRingLabel", nil)
+		})
 	}
 
-	initTotal, initCompleted, initInProgress := resolveCounts(
-		ui.Untrack(readRawTotal),
-		ui.Untrack(readRawCompleted),
-		ui.Untrack(readRawInProgress),
-	)
-	initMaxSegs := resolveMaxSegments(ui.Untrack(readRawMaxSegs), diameter)
-	initGap := segmentGap(initTotal, initMaxSegs, diameter, stroke)
+	initCounts := counts.Peek()
+	initGap := segmentGap(initCounts.total, maxSegs, diameter, stroke)
 	var initDone, initEnd float32
-	if initTotal > 0 {
-		initDone = float32(float64(initCompleted) / float64(initTotal))
-		initEnd = float32(float64(initCompleted+initInProgress) / float64(initTotal))
+	if initCounts.total > 0 {
+		initDone = float32(float64(initCounts.completed) / float64(initCounts.total))
+		initEnd = float32(float64(initCounts.completed+initCounts.inProgress) / float64(initCounts.total))
 	}
 
 	st := &ringMotion{
-		total:      initTotal,
-		completed:  initCompleted,
-		inProgress: initInProgress,
+		total:      initCounts.total,
+		completed:  initCounts.completed,
+		inProgress: initCounts.inProgress,
 		gap:        initGap,
 		color:      readers.UntrackValue(readColor),
 		lastDone:   initDone,
 		lastEnd:    initEnd,
 	}
 	if initGap > 0 {
-		st.resizeSegments(initTotal)
-		for i := range initTotal {
-			st.segTracks[i].snap(segmentTarget(i, initCompleted, initInProgress))
+		st.resizeSegments(initCounts.total)
+		for i := range initCounts.total {
+			st.segTracks[i].snap(segmentTarget(i, initCounts.completed, initCounts.inProgress))
 		}
-		st.lastSegmentCount = initTotal
+		st.lastSegmentCount = initCounts.total
 	} else {
 		st.doneTrack.snap(initDone)
 		st.endTrack.snap(initEnd)
 	}
 
 	alive := true
-	hasCenter := diameter >= 22 && (o.Center != "" || o.CenterFunc != nil)
+	hasCenter := diameter >= 22 && o.Center != nil
 	var center centerTheme
 	inView := box.InView(ui.InViewOptions{})
 	if hasCenter {
@@ -376,23 +376,23 @@ func Ring(o Options) ui.Element {
 			meter := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).Role(ui.RoleMeter)
 			applyLabel(meter)
 			ui.Effect(func() {
-				total, completed, _ := resolveCounts(readRawTotal(), readRawCompleted(), readRawInProgress())
+				cnt := counts.Get()
 				locale := i18n.ResolveLocaleIn(c)
-				if !alive || !meter.Valid() || total <= 0 {
+				if !alive || !meter.Valid() || cnt.total <= 0 {
 					return
 				}
-				meter.Range(0, float64(total), float64(completed)).
-					Value(i18n.TextFor(locale, "progressRingCount", map[string]any{"done": completed, "total": total}))
+				meter.Range(0, float64(cnt.total), float64(cnt.completed)).
+					Value(i18n.TextFor(locale, "progressRingCount", map[string]any{"done": cnt.completed, "total": cnt.total}))
 			})
 		}
 		mountGroup := func() {
 			grp := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).Role(ui.RoleGroup).Value("0")
 			applyLabel(grp)
 		}
-		if o.TotalFunc != nil {
-			hasTotal := ui.NewMemo(func() bool { return readRawTotal() > 0 })
+		if totalLive {
+			hasTotal := ui.NewMemo(func() bool { return counts.Get().total > 0 })
 			ui.Show(hasTotal, mountMeter, mountGroup)
-		} else if initTotal > 0 {
+		} else if initCounts.total > 0 {
 			mountMeter()
 		} else {
 			mountGroup()
@@ -402,23 +402,14 @@ func Ring(o Options) ui.Element {
 			fontSize := max(10, min(16, diameter*.41))
 			numOpts := motion.NumericOptions{
 				Animation: &centerAnimation,
-				ReduceMotionFunc: func() bool {
-					return !inView.Get() || !winActive.Get() || winHidden.Get() || reduced.Get()
-				},
 			}
 			var num ui.Element
-			if o.CenterFunc != nil {
-				num = motion.NumericText(o.CenterFunc, func() float64 {
-					_, done, _ := resolveCounts(readRawTotal(), readRawCompleted(), readRawInProgress())
-					return float64(done)
-				}, numOpts)
-			} else if o.CompletedFunc != nil || o.TotalFunc != nil {
+			if totalLive || completedLive || o.InProgress != nil {
 				num = motion.NumericText(o.Center, func() float64 {
-					_, done, _ := resolveCounts(readRawTotal(), readRawCompleted(), readRawInProgress())
-					return float64(done)
+					return float64(counts.Get().completed)
 				}, numOpts)
 			} else {
-				num = motion.NumericText(o.Center, float64(initCompleted), numOpts)
+				num = motion.NumericText(o.Center, float64(initCounts.completed), numOpts)
 			}
 			num.Style(
 				s.FontSize(fontSize),
@@ -473,37 +464,16 @@ func Ring(o Options) ui.Element {
 		cancelFrame = c.After(motion.BoundedFrameDelay(fps, 0), repaint)
 	}
 
-	type ringSnapshot struct {
-		total       int
-		completed   int
-		inProgress  int
-		maxSegs     int
-		color       s.Color
-		reduced     bool
-		locale      string
-		tok         *theme.Tokens
-		native      *ui.Theme
-		ambient     motion.FramePace
-		interactive motion.FramePace
-	}
-
 	initialized := false
-	readers.WatchSnapshot(func() ringSnapshot {
-		total, completed, inProgress := resolveCounts(readRawTotal(), readRawCompleted(), readRawInProgress())
-		return ringSnapshot{
-			total:       total,
-			completed:   completed,
-			inProgress:  inProgress,
-			maxSegs:     resolveMaxSegments(readRawMaxSegs(), diameter),
-			color:       readColor(),
-			reduced:     reduced.Get(),
-			locale:      i18n.ResolveLocaleIn(c),
-			tok:         tokens.Get(),
-			native:      c.Theme(),
-			ambient:     ambientPace.Get(),
-			interactive: interactivePace.Get(),
-		}
-	}, func(in, _ ringSnapshot) {
+	ui.Effect(func() {
+		cnt := counts.Get()
+		col := readColor()
+		isRed := reduced.Get()
+		_ = i18n.ResolveLocaleIn(c)
+		_ = paintutil.TokenStamp(tokens.Get())
+		_ = c.Theme()
+		_ = ambientPace.Get()
+		_ = interactivePace.Get()
 		if !alive {
 			return
 		}
@@ -512,36 +482,36 @@ func Ring(o Options) ui.Element {
 			return
 		}
 
-		gap := segmentGap(in.total, in.maxSegs, diameter, stroke)
+		gap := segmentGap(cnt.total, maxSegs, diameter, stroke)
 		var doneTarget, endTarget float32
-		if in.total > 0 {
-			doneTarget = float32(float64(in.completed) / float64(in.total))
-			endTarget = float32(float64(in.completed+in.inProgress) / float64(in.total))
+		if cnt.total > 0 {
+			doneTarget = float32(float64(cnt.completed) / float64(cnt.total))
+			endTarget = float32(float64(cnt.completed+cnt.inProgress) / float64(cnt.total))
 		}
 
-		instant := in.reduced || st.disabled || c.Instant() || winHidden.Peek()
+		instant := isRed || st.disabled || c.Instant() || winHidden.Peek()
 		now := c.Now()
 
-		st.total = in.total
-		st.completed = in.completed
-		st.inProgress = in.inProgress
+		st.total = cnt.total
+		st.completed = cnt.completed
+		st.inProgress = cnt.inProgress
 		st.gap = gap
-		st.color = in.color
+		st.color = col
 
 		if gap > 0 {
-			animate := !instant && st.lastSegmentCount == in.total
-			st.resizeSegments(in.total)
-			for i := range in.total {
-				target := segmentTarget(i, in.completed, in.inProgress)
+			animate := !instant && st.lastSegmentCount == cnt.total
+			st.resizeSegments(cnt.total)
+			for i := range cnt.total {
+				target := segmentTarget(i, cnt.completed, cnt.inProgress)
 				if animate {
 					st.segTracks[i].animateTo(now, target, segmentDuration, false)
 				} else {
 					st.segTracks[i].snap(target)
 				}
 			}
-			st.lastSegmentCount = in.total
+			st.lastSegmentCount = cnt.total
 		} else {
-			if instant || in.total == 0 {
+			if instant || cnt.total == 0 {
 				st.doneTrack.snap(doneTarget)
 				st.endTrack.snap(endTarget)
 			} else {
@@ -556,7 +526,7 @@ func Ring(o Options) ui.Element {
 			st.lastSegmentCount = 0
 		}
 		st.lastDone, st.lastEnd = doneTarget, endTarget
-		if instant || (in.inProgress == 0 && !st.anyActive()) {
+		if instant || (cnt.inProgress == 0 && !st.anyActive()) {
 			st.lastWave = 0
 		}
 		if canvas.Valid() {

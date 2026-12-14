@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 )
 
@@ -17,9 +18,9 @@ func TestRecorderCancelButtonKeepsTriggerFocus(t *testing.T) {
 	var state shortcut.RecorderState
 	h := testkit.New(t, func() {
 		shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-			Label: "Palette", Platform: shortcut.PlatformStandard, ReduceMotion: true,
+			Label: prop.Str("Palette"), Platform: shortcut.PlatformStandard,
 		})
-	}, testkit.WithSize(480, 160))
+	}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	state.Start()
 	h.Frame()
@@ -38,10 +39,12 @@ func TestRecorderConflictEscapeFromClearButton(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Shortcut(0, ui.KeyEscape, func() { escapeHits++ })
 		shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-			Label: "Palette", Platform: shortcut.PlatformStandard, Clearable: true, ReduceMotion: true,
-			Bindings: []shortcut.Binding{{ID: "preview", Label: "Preview", Chord: conflicting}},
+			Label: prop.Str("Palette"), Platform: shortcut.PlatformStandard, Clearable: true,
+			Bindings: func() []shortcut.Binding {
+				return []shortcut.Binding{{ID: "preview", Label: "Preview", Chord: conflicting}}
+			},
 		})
-	}, testkit.WithSize(480, 240))
+	}, testkit.WithSize(480, 240), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	state.Start()
 	h.Frame()
@@ -72,11 +75,11 @@ func TestRecorderCaptureDoesNotResumeAfterVisibilityChanges(t *testing.T) {
 					ui.Column().Hidden(func() bool { return blocked.Get() && mode == "ancestor hidden" }).Children(func() {
 						ui.Show(func() bool { return !blocked.Get() || mode != "unmounted" }, func() {
 							shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-								Label:        "Palette",
-								Platform:     shortcut.PlatformStandard,
-								DisabledFunc: func() bool { return blocked.Get() && mode == "disabled" },
-								OnChange:     func(shortcut.ChangeDetail) { changes++ },
-							}).Key("recorder")
+								Label:    prop.Str("Palette"),
+								Platform: shortcut.PlatformStandard,
+								OnChange: func(shortcut.ChangeDetail) { changes++ },
+							}).Key("recorder").
+								Disabled(func() bool { return blocked.Get() && mode == "disabled" })
 						})
 					})
 					button.Button("Other", button.Options{})
@@ -185,11 +188,10 @@ func TestDisabledStandaloneConflictBannerDiscardsCandidate(t *testing.T) {
 	h := testkit.New(t, func() {
 		shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
 			HideConflictBanner: true,
-			ReduceMotion:       true,
-			Bindings:           []shortcut.Binding{{ID: "preview", Chord: candidate}},
+			Bindings:           func() []shortcut.Binding { return []shortcut.Binding{{ID: "preview", Chord: candidate}} },
 		})
-		shortcut.ConflictBanner(bound, &state, shortcut.RecorderOptions{DisabledFunc: disabled.Get})
-	}, testkit.WithSize(480, 240))
+		shortcut.ConflictBanner(bound, &state, shortcut.RecorderOptions{}).Disabled(disabled)
+	}, testkit.WithSize(480, 240), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	state.Start()
 	h.Frame()
@@ -220,12 +222,19 @@ func TestRecorderReservedNoticeFollowsOptions(t *testing.T) {
 			plat := ui.NewSignal(shortcut.PlatformStandard)
 			suppress := ui.NewSignal(false)
 			h := testkit.New(t, func() {
-				shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-					PlatformFunc:                plat.Get,
-					SuppressReservedWarningFunc: suppress.Get,
-					ReduceMotion:                true,
+				ui.DynamicOn(func() [2]int {
+					sFlag := 0
+					if suppress.Get() {
+						sFlag = 1
+					}
+					return [2]int{int(plat.Get()), sFlag}
+				}, func([2]int) {
+					shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
+						Platform:                plat.Peek(),
+						SuppressReservedWarning: suppress.Peek(),
+					})
 				})
-			}, testkit.WithSize(480, 160))
+			}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
 			state.Start()
 			h.Frame()
 			h.Key(scenario.mods, scenario.key)
@@ -258,13 +267,14 @@ func TestRecorderConflictDiscardedOnHiddenRouteAndBannerLifecycle(t *testing.T) 
 			if mode == "detached-banner-hidden" || mode == "detached-banner-unmount" || mode == "detached-banner-initially-hidden" {
 				seedH := testkit.New(t, func() {
 					shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-						Label:              "Palette",
+						Label:              prop.Str("Palette"),
 						Platform:           shortcut.PlatformStandard,
 						HideConflictBanner: true,
-						ReduceMotion:       true,
-						Bindings:           []shortcut.Binding{{ID: "preview", Label: "Preview", Chord: candidate}},
+						Bindings: func() []shortcut.Binding {
+							return []shortcut.Binding{{ID: "preview", Label: "Preview", Chord: candidate}}
+						},
 					}).Key("seed-recorder")
-				}, testkit.WithSize(480, 160))
+				}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
 				seedH.SetLocale("en")
 				state.Start()
 				seedH.Frame()
@@ -277,7 +287,7 @@ func TestRecorderConflictDiscardedOnHiddenRouteAndBannerLifecycle(t *testing.T) 
 					ui.Column().Hidden(hideRoute).Children(func() {
 						ui.Show(mountBanner.Get, func() {
 							shortcut.ConflictBanner(bound, &state, shortcut.RecorderOptions{
-								Label:    "Palette",
+								Label:    prop.Str("Palette"),
 								Platform: shortcut.PlatformStandard,
 							}).Key("banner")
 						})
@@ -310,31 +320,33 @@ func TestRecorderConflictDiscardedOnHiddenRouteAndBannerLifecycle(t *testing.T) 
 					if mode == "inline-hidden" {
 						ui.Column().Hidden(hideRoute).Children(func() {
 							shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-								Label:        "Palette",
-								Platform:     shortcut.PlatformStandard,
-								ReduceMotion: true,
-								Bindings:     []shortcut.Binding{{ID: "preview", Label: "Preview", Chord: candidate}},
+								Label:    prop.Str("Palette"),
+								Platform: shortcut.PlatformStandard,
+								Bindings: func() []shortcut.Binding {
+									return []shortcut.Binding{{ID: "preview", Label: "Preview", Chord: candidate}}
+								},
 							}).Key("recorder")
 						})
 						return
 					}
 					shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-						Label:              "Palette",
+						Label:              prop.Str("Palette"),
 						Platform:           shortcut.PlatformStandard,
 						HideConflictBanner: true,
-						ReduceMotion:       true,
-						Bindings:           []shortcut.Binding{{ID: "preview", Label: "Preview", Chord: candidate}},
+						Bindings: func() []shortcut.Binding {
+							return []shortcut.Binding{{ID: "preview", Label: "Preview", Chord: candidate}}
+						},
 					}).Key("recorder")
 					ui.Column().Hidden(hideRoute).Children(func() {
 						ui.Show(mountBanner.Get, func() {
 							shortcut.ConflictBanner(bound, &state, shortcut.RecorderOptions{
-								Label:    "Palette",
+								Label:    prop.Str("Palette"),
 								Platform: shortcut.PlatformStandard,
 							}).Key("banner")
 						})
 					})
 				})
-			}, testkit.WithSize(480, 260))
+			}, testkit.WithSize(480, 260), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 
 			state.Start()
@@ -374,18 +386,19 @@ func TestRecorderConflictDiscardedOnHiddenRouteAndBannerLifecycle(t *testing.T) 
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Gap(8)).Children(func() {
 				shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-					Label:              "Palette",
+					Label:              prop.Str("Palette"),
 					Platform:           shortcut.PlatformStandard,
 					HideConflictBanner: true,
-					ReduceMotion:       true,
-					Bindings:           []shortcut.Binding{{ID: "preview", Label: "Preview", Chord: candidate}},
+					Bindings: func() []shortcut.Binding {
+						return []shortcut.Binding{{ID: "preview", Label: "Preview", Chord: candidate}}
+					},
 				}).Key("recorder")
 				shortcut.ConflictBanner(bound, &state, shortcut.RecorderOptions{
-					Label:    "Palette",
+					Label:    prop.Str("Palette"),
 					Platform: shortcut.PlatformStandard,
 				}).Key("banner")
 			})
-		}, testkit.WithSize(480, 260))
+		}, testkit.WithSize(480, 260), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 		state.Start()
 		h.Frame()
@@ -412,9 +425,9 @@ func TestConflictFooterRequiresLiveRecordingOwner(t *testing.T) {
 			retired := ui.NewSignal(false)
 			changes := 0
 			opts := shortcut.RecorderOptions{
+				BindingID:          prop.Str("open"),
 				HideConflictBanner: true,
-				ReduceMotion:       true,
-				Bindings:           []shortcut.Binding{{ID: "print", Chord: candidate}},
+				Bindings:           func() []shortcut.Binding { return []shortcut.Binding{{ID: "print", Chord: candidate}} },
 				OnChange:           func(shortcut.ChangeDetail) { changes++ },
 			}
 			h := testkit.New(t, func() {
@@ -425,15 +438,15 @@ func TestConflictFooterRequiresLiveRecordingOwner(t *testing.T) {
 							Hidden(func() bool { return retired.Get() && retire == "hidden" })
 					})
 					footerOpts := opts
-					footerOpts.ValueFunc = func() *ui.Signal[shortcut.Chord] {
+					footerOpts.BindingID = func() string {
 						if retired.Get() && retire == "footer binding" {
-							return alternate
+							return "other"
 						}
-						return bound
+						return "open"
 					}
-					shortcut.ConflictBanner(nil, &state, footerOpts).Key("footer")
+					shortcut.ConflictBanner(bound, &state, footerOpts).Key("footer")
 				})
-			}, testkit.WithSize(640, 280))
+			}, testkit.WithSize(640, 280), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			state.Start()
 			h.Frame()
@@ -470,15 +483,14 @@ func TestConflictFooterTracksRecorderLookup(t *testing.T) {
 			var changes []shortcut.ChangeDetail
 			source := func() {
 				shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-					BindingID:          "open",
+					BindingID:          prop.Str("open"),
 					HideConflictBanner: true,
-					ReduceMotion:       true,
 					ConflictFunc:       func(shortcut.Chord, string, string) *shortcut.Conflict { return current.Get() },
 				}).Key("recorder")
 			}
 			footer := func() {
 				shortcut.ConflictBanner(bound, &state, shortcut.RecorderOptions{
-					BindingID: "open",
+					BindingID: prop.Str("open"),
 					OnChange:  func(d shortcut.ChangeDetail) { changes = append(changes, d) },
 				}).Key("footer")
 			}
@@ -489,7 +501,7 @@ func TestConflictFooterTracksRecorderLookup(t *testing.T) {
 					}
 					source()
 				})
-			}, testkit.WithSize(640, 280))
+			}, testkit.WithSize(640, 280), testkit.WithReduceMotion(true))
 			src.SetLocale("en")
 			record := func() {
 				state.Start()
@@ -536,10 +548,10 @@ func TestUnavailableRecorderRejectsStart(t *testing.T) {
 			state.Start()
 			h := testkit.New(t, func() {
 				ui.Column().Hidden(func() bool { return !available.Get() && mode == "hidden on mount" }).Children(func() {
-					shortcut.Recorder(value, &state, shortcut.RecorderOptions{ReduceMotion: true}).
+					shortcut.Recorder(value, &state, shortcut.RecorderOptions{}).
 						Disabled(func() bool { return !available.Get() && mode == "disabled after build" })
 				})
-			}, testkit.WithSize(480, 160))
+			}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
 			if mode == "inactive window" {
 				h.SetWindowActive(false)
 				state.Start()
@@ -608,15 +620,15 @@ func TestRecorderDuplicateMountIsolatesHostValueAndCallback(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Gap(8)).Children(func() {
 			shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-				Label: "Primary", Platform: shortcut.PlatformStandard, Clearable: true, ReduceMotion: true,
+				Label: prop.Str("Primary"), Platform: shortcut.PlatformStandard, Clearable: true,
 				OnChange: func(shortcut.ChangeDetail) { primaryChanges++ },
 			}).Key("first-mount")
 			shortcut.Recorder(bound, &state, shortcut.RecorderOptions{
-				Label: "Duplicate", Platform: shortcut.PlatformStandard, Clearable: true, ReduceMotion: true,
+				Label: prop.Str("Duplicate"), Platform: shortcut.PlatformStandard, Clearable: true,
 				OnChange: func(shortcut.ChangeDetail) { secondChanges++ },
 			}).Key("second-mount")
 		})
-	}, testkit.WithSize(480, 240))
+	}, testkit.WithSize(480, 240), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 
@@ -659,12 +671,11 @@ func TestPendingConflictClearedOnWindowDeactivationAndUnrelatedFocusLoss(t *test
 			changes := 0
 
 			opts := shortcut.RecorderOptions{
-				BindingID:          "open",
-				Label:              "Open",
+				BindingID:          prop.Str("open"),
+				Label:              prop.Str("Open"),
 				Platform:           shortcut.PlatformStandard,
 				HideConflictBanner: footer,
-				ReduceMotion:       true,
-				Bindings:           []shortcut.Binding{{ID: "print", Label: "Print", Chord: candidate}},
+				Bindings:           func() []shortcut.Binding { return []shortcut.Binding{{ID: "print", Label: "Print", Chord: candidate}} },
 				OnChange:           func(shortcut.ChangeDetail) { changes++ },
 			}
 
@@ -678,7 +689,7 @@ func TestPendingConflictClearedOnWindowDeactivationAndUnrelatedFocusLoss(t *test
 						Style(s.Size(140, 32)).
 						Label("Unrelated Control")
 				})
-			}, testkit.WithSize(600, 280))
+			}, testkit.WithSize(600, 280), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 
 			recordPending := func() {

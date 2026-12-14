@@ -191,7 +191,7 @@ func mountSelectedChips(summary ui.Reader[selectSummary], choices *ui.Memo[*sele
 			return selectLabel(choices.Get(), id, ro.readMissing(), open)
 		}
 		chip := tag.Tag(func() string { return read().text }, tag.Options{
-			IconFunc:   func() *ui.SVG { return read().icon },
+			Icon:       func() *ui.SVG { return read().icon },
 			Borderless: true,
 		})
 		chip.Style(s.Dynamic(func() s.Attr {

@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/settings"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
@@ -569,7 +570,7 @@ func renderNavWorkbenchSideControls(d *navWorkbenchDemo, openFullSettings func()
 				ui.Text(label).Style(paintutil.LabelSize(theme.TokensOf()), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
 				ui.Box().Style(style.Width(188), style.NoShrink(true)).Children(func() {
 					segmented.Segmented(d.DotSemantics, navDotSemanticsOptions(locale), segmented.Options{
-						Label: label, Size: button.Small, Block: true,
+						Label: prop.Str(label), Size: button.Small, Block: true,
 					})
 				})
 			})
@@ -578,7 +579,7 @@ func renderNavWorkbenchSideControls(d *navWorkbenchDemo, openFullSettings func()
 				ui.Text(label).Style(paintutil.LabelSize(theme.TokensOf()), style.TextColor(style.Palette.Text), style.SingleLine(true)).AccessHidden(true)
 				ui.Box().Style(style.Width(220), style.NoShrink(true)).Children(func() {
 					segmented.Segmented(d.DotSaturation, navDotSaturationOptions(locale), segmented.Options{
-						Label: label, Size: button.Small, Block: true,
+						Label: prop.Str(label), Size: button.Small, Block: true,
 					})
 				})
 			})
@@ -603,7 +604,7 @@ func renderNavWorkbenchSideControls(d *navWorkbenchDemo, openFullSettings func()
 				})
 			})
 
-			checkbox.Checkbox(d.Reduced, checkbox.Options{Label: navHoverCopy(locale, "Reduced")})
+			checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(navHoverCopy(locale, "Reduced"))})
 		})
 	})
 }

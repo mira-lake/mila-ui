@@ -120,23 +120,24 @@ func (s *State) renderInterfaceConversationTab(locale string, reduced bool) {
 					Description:  wbText(locale, "控制右上角缓存策略控件的初始状态；单个会话仍可随时单独切换。", "Sets the initial cache policy for new sessions; individual sessions can override it anytime."),
 					ModifiedFunc: func() bool { return policy.Get() != string(threadpanel.CachePolicyOff) },
 				}, func() {
-					segmented.Segmented(policyVal, []segmented.SegmentOption{
-						{ID: "off", Label: wbText(locale, "关闭", "Off")},
-						{ID: string(threadpanel.CachePolicyAutoCompact), Label: wbText(locale, "自动压缩", "Auto compact")},
-						{ID: string(threadpanel.CachePolicyKeepWarm), Label: wbText(locale, "定时保活", "Keep warm")},
-					}, segmented.Options{
-						Label:        wbText(locale, "新会话默认缓存策略", "Default session cache policy"),
-						Size:         button.Compact,
-						ReduceMotion: reduced,
-						OnChange: func(id string) {
-							switch mode := threadpanel.CachePolicyMode(id); mode {
-							case threadpanel.CachePolicyAutoCompact, threadpanel.CachePolicyKeepWarm:
-								setPolicy(mode)
-							default:
-								setPolicy(threadpanel.CachePolicyOff)
-							}
-						},
-					}).Key("seg-default-cache")
+					wbWithReduced(reduced, func() {
+						segmented.Segmented(policyVal, []segmented.SegmentOption{
+							{ID: "off", Label: wbText(locale, "关闭", "Off")},
+							{ID: string(threadpanel.CachePolicyAutoCompact), Label: wbText(locale, "自动压缩", "Auto compact")},
+							{ID: string(threadpanel.CachePolicyKeepWarm), Label: wbText(locale, "定时保活", "Keep warm")},
+						}, segmented.Options{
+							Label: wbProp(locale, "新会话默认缓存策略", "Default session cache policy"),
+							Size:  button.Compact,
+							OnChange: func(id string) {
+								switch mode := threadpanel.CachePolicyMode(id); mode {
+								case threadpanel.CachePolicyAutoCompact, threadpanel.CachePolicyKeepWarm:
+									setPolicy(mode)
+								default:
+									setPolicy(threadpanel.CachePolicyOff)
+								}
+							},
+						}).Key("seg-default-cache")
+					}, style.NoShrink(true))
 				}).Key("row-default-cache")
 			}).Key("sec-conv-cache")
 		}).Key("iface-conv-pinned")

@@ -393,33 +393,46 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	view := b.frame.Get
 	svc := ui.Current()
 	display := ui.NewSignal(state.ed.editorText)
+	lineBounds := func(o Options) (int, int) {
+		lo := o.MinLines
+		if lo <= 0 {
+			lo = composerDefaultMinLines
+		}
+		hi := o.MaxLines
+		if hi <= 0 {
+			hi = composerDefaultMaxLines
+		}
+		if hi < lo {
+			hi = lo
+		}
+		return lo, hi
+	}
+	initLo, initHi := lineBounds(b.frame.Peek().o)
 	editor := textarea.TextArea(display, textarea.Options{
-		LabelFunc: func() string {
+		Label: func() string {
 			if v := view().o.Label; v != "" {
 				return v
 			}
 			return i18n.TextFor(i18n.ResolveLocaleIn(svc), "composerLabel", nil)
 		},
-		PlaceholderFunc: func() string {
+		Placeholder: func() string {
 			if v := view().o.Placeholder; v != "" {
 				return v
 			}
 			return i18n.TextFor(i18n.ResolveLocaleIn(svc), "composerPlaceholder", nil)
 		},
-		MinLinesFunc: func() int {
-			if v := view().o.MinLines; v > 0 {
-				return v
-			}
-			return composerDefaultMinLines
-		},
-		MaxLinesFunc: func() int {
-			if v := view().o.MaxLines; v > 0 {
-				return v
-			}
-			return composerDefaultMaxLines
-		},
-		ReadOnlyFunc: func() bool { return view().o.ReadOnly || view().o.Disabled },
-		Borderless:   true, FillHeightFunc: fill,
+		MinLines:   initLo,
+		MaxLines:   initHi,
+		ReadOnly:   func() bool { return view().o.ReadOnly || view().o.Disabled },
+		Borderless: true,
+	})
+	lastLo, lastHi := initLo, initHi
+	ui.Effect(func() {
+		lo, hi := lineBounds(view().o)
+		if editor.Valid() && (lo != lastLo || hi != lastHi) {
+			lastLo, lastHi = lo, hi
+			editor.Lines(lo, hi)
+		}
 	})
 	b.editor = editor
 	b.display = display
@@ -439,7 +452,11 @@ func (b *composerBinding) mountEditor(wrap ui.Element, slot string, fill func() 
 	state.ed.editorHandle = editor.Element
 	editor.Key(slot).Style(s.Dynamic(func() s.Attr {
 		f := view()
-		return s.Of(s.PaddingEnd(f.clearance), s.TextColor(f.tok.Text.Primary), s.PlaceholderColor(f.tok.Text.Muted), s.SelectionColor(f.tok.Selection.TextSurface))
+		grow := float32(0)
+		if fill() {
+			grow = 1
+		}
+		return s.Of(s.Grow(grow), s.PaddingEnd(f.clearance), s.TextColor(f.tok.Text.Primary), s.PlaceholderColor(f.tok.Text.Muted), s.SelectionColor(f.tok.Selection.TextSurface))
 	}))
 	lines := editor.TrackLines()
 	editor.TextRanges(func() []ui.TextRange { return state.cachedHighlightRanges(view().palette) })

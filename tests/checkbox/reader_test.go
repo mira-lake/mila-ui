@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type checkedMap map[string]*ui.Signal[bool]
@@ -19,12 +20,11 @@ func TestCheckboxGroupWrappedReader(t *testing.T) {
 	label := ui.NewSignal("Before")
 	source := ui.NewSignal(checked)
 	h := testkit.New(t, func() {
-		checkbox.CheckboxGroup(checkbox.CheckboxGroupOptions{
-			Label: "Root",
-			ItemsFunc: func() []checkbox.Item {
-				binding := struct{ ui.Reader[bool] }{checkedMap{"leaf": source.Get()}}
-				return []checkbox.Item{{ID: "a", Label: label.Get(), Checked: binding}}
-			},
+		checkbox.CheckboxGroup(func() []checkbox.Item {
+			binding := struct{ ui.Reader[bool] }{checkedMap{"leaf": source.Get()}}
+			return []checkbox.Item{{ID: "a", Label: prop.Str(label.Get()), Checked: binding}}
+		}, checkbox.CheckboxGroupOptions{
+			Label: prop.Str("Root"),
 		})
 	})
 	if !checkboxAccess(t, h, "Before").Checked {

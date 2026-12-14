@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -19,17 +20,17 @@ func TestSegmentedDisabledFaceAndSizeProportions(t *testing.T) {
 			size := ui.NewSignal(button.Small)
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
-					segmented.Segmented(selected, []segmented.SegmentOption{
-						{ID: "a", Label: "Day"},
-						{ID: "b", Label: "Week"},
-					}, segmented.Options{
-						Label:        "Range",
-						DisabledFunc: disabled.Get,
-						SizeFunc:     size.Get,
-						ReduceMotion: true,
+					ui.DynamicOn(size.Get, func(sz button.Size) {
+						segmented.Segmented(selected, []segmented.SegmentOption{
+							{ID: "a", Label: "Day"},
+							{ID: "b", Label: "Week"},
+						}, segmented.Options{
+							Label: prop.Str("Range"),
+							Size:  sz,
+						}).Disabled(disabled)
 					})
 				})
-			}, testkit.WithSize(400, 100), testkit.WithMode(mode))
+			}, testkit.WithSize(400, 100), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 
 			small := radioMotionBounds(t, tt, "Day")
 			size.Set(button.Large)

@@ -5,7 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -25,32 +25,20 @@ import (
 // theme.ControlSmall uses tighter padding, a 1.4 line height, and a 28-DIP
 // minimum height unless Borderless or FillHeight is set.
 //
-// Optional *Func fields override their static counterparts reactively when non-nil.
+// Disable the editor by chaining Disabled on the returned *ui.TextAreaElement
+// or an ancestor container. To switch the bound signal or mount-time geometry,
+// remount inside ui.DynamicOn.
 type Options struct {
-	Label           string
-	LabelFunc       func() string
-	Placeholder     string
-	PlaceholderFunc func() string
-	Size            theme.ControlSize
-	SizeFunc        func() theme.ControlSize
-	MinLines        int
-	MinLinesFunc    func() int
-	MaxLines        int
-	MaxLinesFunc    func() int
-	MaxLength       int
-	MaxLengthFunc   func() int
-	Disabled        bool
-	DisabledFunc    func() bool
-	ReadOnly        bool
-	ReadOnlyFunc    func() bool
-	Invalid         bool
-	InvalidFunc     func() bool
-	Borderless      bool
-	BorderlessFunc  func() bool
-	FillHeight      bool
-	FillHeightFunc  func() bool
-	// ValueFunc optionally swaps the bound *ui.Signal[string] reactively while mounted.
-	ValueFunc func() *ui.Signal[string]
+	Label       prop.Text
+	Placeholder prop.Text
+	Size        theme.ControlSize
+	MinLines    int
+	MaxLines    int
+	MaxLength   int
+	ReadOnly    prop.Bool
+	Invalid     prop.Bool
+	Borderless  bool
+	FillHeight  bool
 }
 
 var (
@@ -58,189 +46,112 @@ var (
 		s.Position(s.Absolute),
 		s.Insets(-theme.BorderWidthBase),
 	)
+	borderlessBaseStyle = s.Of(
+		s.MinWidth(0),
+		s.Width(s.Fill),
+		s.Background(s.Transparent),
+		s.BorderWidth(0),
+		s.BorderColor(s.Transparent),
+		s.Radius(0),
+		s.Padding(0),
+		s.MinHeight(0),
+		s.LineHeight(1.5),
+		s.ZIndex(0),
+		s.Disabled(
+			s.Background(s.Transparent),
+			s.BorderColor(s.Transparent),
+		),
+	)
 )
-
-type textareaChromeSnap struct {
-	tok           *theme.Tokens
-	borderless    bool
-	focused       bool
-	disabled      bool
-	readOnly      bool
-	invalid       bool
-	gutter        float32
-	inlinePadding float32
-}
 
 // TextArea edits caller-owned text with native wrapping, selection, undo and
 // scrolling. Enter inserts a newline; this control adds no sending action.
-// It returns a stable *ui.TextAreaElement (including across ValueFunc owner swaps)
-// so caller labels, handles, Disabled, OnChange, OnTextKey, OnPaste, TextRanges,
-// and TrackLines target the actual editor directly. Passing a nil value creates
-// a local fallback draft.
+// It returns the underlying *ui.TextAreaElement so caller labels, handles,
+// Disabled, OnChange, OnSubmit, OnTextKey, OnPaste, TextRanges, and TrackLines
+// target the actual editor directly. Passing a nil value creates a local
+// fallback draft.
 func TextArea(value *ui.Signal[string], o Options) *ui.TextAreaElement {
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-
-	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
-	readPlaceholder, placeholderDyn := readers.Option(o.Placeholder, o.PlaceholderFunc)
-	readSize, _ := readers.Option(o.Size, o.SizeFunc)
-	readMinLines, minLinesDyn := readers.Option(o.MinLines, o.MinLinesFunc)
-	readMaxLines, maxLinesDyn := readers.Option(o.MaxLines, o.MaxLinesFunc)
-	readMaxLen, maxLenDyn := readers.Option(o.MaxLength, o.MaxLengthFunc)
-	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
-	readRO, roDyn := readers.Option(o.ReadOnly, o.ReadOnlyFunc)
-	readInv, invDyn := readers.Option(o.Invalid, o.InvalidFunc)
-	readBorderless, borderlessDyn := readers.Option(o.Borderless, o.BorderlessFunc)
-	readFillHeight, fillHeightDyn := readers.Option(o.FillHeight, o.FillHeightFunc)
-
-	fallback := ui.NewSignal("")
-	var ta *ui.TextAreaElement
-	mountEditor := func() {
-		if o.ValueFunc != nil {
-			ta = bindSwappableTextArea(fallback, ui.NewMemo(o.ValueFunc), &alive)
-		} else {
-			sig := value
-			if sig == nil {
-				sig = fallback
-			}
-			ta = ui.TextAreaBase(sig)
-		}
+	if value == nil {
+		value = ui.NewSignal("")
 	}
-	if ownDisDyn || o.Disabled {
-		// Keep component-managed Disabled on an enclosing layout-transparent
-		// wrapper so its flag never overwrites caller-chained ta.Disabled(true).
-		host := ui.Column().DimDisabled(false).Style(
-			s.Width(s.Fill),
-			s.MinWidth(0),
-			s.Dynamic(func() s.Attr {
-				if readFillHeight() {
-					return s.Of(s.Grow(1), s.MinHeight(0))
-				}
-				return s.Attr{}
-			}),
-		)
-		if ownDisDyn {
-			host.Disabled(readOwnDis)
-		} else {
-			host.Disabled(true)
-		}
-		host.Children(mountEditor)
-	} else {
-		mountEditor()
-	}
-
-	if !o.Borderless || borderlessDyn {
-		ta = input.StyleFace(ta)
-	}
-
-	probe := paintutil.NewHostProbe(true, readOwnDis, nil)
-	probe.Attach(ta.Element)
-	tokens := probe.Tokens()
-
-	disabledMemo := ui.NewMemo(func() bool {
-		return readOwnDis() || probe.Get()
-	})
-	readOnlyMemo := ui.NewMemo(readRO)
-	invalidMemo := ui.NewMemo(readInv)
-	focusedMemo := ui.NewMemo(func() bool {
-		return !disabledMemo.Get() && ta.Element.Focused()
-	})
-
+	ta := ui.TextAreaBase(value)
 	ta.Element.FocusRing(false).DimDisabled(false)
 
-	if labelDyn {
-		ta.Element.Label(readLabel)
-	} else if o.Label != "" {
+	if o.Label != nil {
 		ta.Element.Label(o.Label)
 	}
-	if placeholderDyn {
-		ta.Placeholder(readPlaceholder)
-	} else if o.Placeholder != "" {
+	if o.Placeholder != nil {
 		ta.Placeholder(o.Placeholder)
 	}
-	if roDyn {
-		ta.ReadOnly(readOnlyMemo)
-	} else if o.ReadOnly {
-		ta.ReadOnly(true)
+	if o.ReadOnly != nil {
+		ta.ReadOnly(o.ReadOnly)
 	}
-	if invDyn {
-		ta.Element.Invalid(invalidMemo)
-	} else if o.Invalid {
-		ta.Element.Invalid(true)
+	if o.Invalid != nil {
+		ta.Element.Invalid(o.Invalid)
 	}
-	if maxLenDyn {
-		ui.Watch(readMaxLen, func(n, _ int) {
-			if alive && ta.Valid() {
-				ta.MaxLength(n)
-			}
-		})
-	} else if o.MaxLength > 0 {
+	if o.MaxLength > 0 {
 		ta.MaxLength(o.MaxLength)
 	}
+	lo, hi := normalizeLineBounds(o.MinLines, o.MaxLines)
+	ta.Lines(lo, hi)
 
-	if minLinesDyn || maxLinesDyn {
-		readers.WatchSnapshot(func() [2]int {
-			lo, hi := normalizeLineBounds(readMinLines(), readMaxLines())
-			return [2]int{lo, hi}
-		}, func(bounds, _ [2]int) {
-			if alive && ta.Valid() {
-				ta.Lines(bounds[0], bounds[1])
-			}
-		})
-	} else {
-		lo, hi := normalizeLineBounds(o.MinLines, o.MaxLines)
-		ta.Lines(lo, hi)
+	tokens := paintutil.ObserveTheme(ta.Element)
+	if o.Borderless {
+		applyBorderlessStyle(ta.Element, tokens, o.FillHeight)
+		return ta
 	}
 
-	ta.Element.Style(s.Dynamic(func() s.Attr {
+	disabled := paintutil.EffectiveDisabled(ta.Element)
+	gutter, inlinePadding, lineHeight, minH := borderedMetrics(o.Size, o.FillHeight)
+	applyBorderedStyle(ta.Element, tokens, disabled, o.ReadOnly, o.Invalid, gutter, inlinePadding, lineHeight, minH, o.FillHeight)
+	attachScrollMaskAndFocusRing(ta.Element, tokens, disabled, o.ReadOnly, o.Invalid, gutter, inlinePadding)
+	return ta
+}
+
+func applyBorderlessStyle(el ui.Element, tokens ui.Reader[*theme.Tokens], fillHeight bool) {
+	attrs := make([]s.Attr, 0, 4)
+	attrs = append(attrs,
+		borderlessBaseStyle,
+		paintutil.BodySize(tokens),
+		paintutil.EditorInk(tokens),
+	)
+	if fillHeight {
+		attrs = append(attrs, s.Grow(1))
+	}
+	el.Style(attrs...)
+}
+
+func applyBorderedStyle(
+	el ui.Element,
+	tokens ui.Reader[*theme.Tokens],
+	disabled ui.Reader[bool],
+	readOnly prop.Bool,
+	invalid prop.Bool,
+	gutter, inlinePadding, lineHeight, minH float32,
+	fillHeight bool,
+) {
+	attrs := make([]s.Attr, 0, 11)
+	attrs = append(attrs,
+		s.MinWidth(0),
+		s.Width(s.Fill),
+		s.Padding(gutter, inlinePadding),
+		s.MinHeight(minH),
+		s.LineHeight(lineHeight),
+		s.BorderWidth(theme.BorderWidthBase),
+		paintutil.BodySize(tokens),
+		paintutil.ControlRadius(tokens),
+		paintutil.EditorInk(tokens),
+	)
+	if fillHeight {
+		attrs = append(attrs, s.Grow(1))
+	}
+	attrs = append(attrs, s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
-		borderless := readBorderless()
-		sz := readSize()
-		fillHeight := readFillHeight()
-		dis := disabledMemo.Get()
-		ro := readOnlyMemo.Get()
-		inv := invalidMemo.Get()
-		foc := focusedMemo.Get()
+		dis := disabled.Get()
+		ro := prop.ReadBool(readOnly)
+		inv := prop.ReadBool(invalid)
+		foc := !dis && el.Focused()
 
-		var growAttr s.Attr
-		if fillHeightDyn {
-			if fillHeight {
-				growAttr = s.Grow(1)
-			} else {
-				growAttr = s.Grow(0)
-			}
-		} else if o.FillHeight {
-			growAttr = s.Grow(1)
-		}
-
-		if borderless {
-			return s.Of(
-				s.MinWidth(0),
-				s.Width(s.Fill),
-				s.Background(s.Transparent),
-				s.BorderWidth(0),
-				s.BorderColor(s.Transparent),
-				s.Radius(0),
-				s.Padding(0),
-				s.MinHeight(0),
-				s.FontSize(tok.Typography.Body),
-				s.LineHeight(1.5),
-				s.TextColor(tok.Text.Primary),
-				s.PlaceholderColor(tok.Text.Muted),
-				s.CaretColor(tok.Text.Primary),
-				s.SelectionColor(tok.Selection.TextSurface),
-				s.ZIndex(0),
-				growAttr,
-				s.Disabled(
-					s.Background(s.Transparent),
-					s.BorderColor(s.Transparent),
-					s.TextColor(tok.Disabled.Text),
-					s.PlaceholderColor(tok.Disabled.Text),
-				),
-			)
-		}
-
-		gutter, inlinePadding, lineHeight, minH := borderedMetrics(sz, fillHeight)
 		bg, edge := tok.Surface.Inset, tok.Border.Control
 		if ro && !dis {
 			bg, edge = tok.Disabled.Surface, tok.Disabled.Border
@@ -252,100 +163,110 @@ func TextArea(value *ui.Signal[string], o Options) *ui.TextAreaElement {
 			bg, edge = tok.Disabled.Surface, tok.Disabled.Border
 		}
 		z := 0
-		if foc && !dis {
+		if foc {
 			z = 1
 		}
 		return s.Of(
-			s.MinWidth(0),
-			s.Width(s.Fill),
-			s.Padding(gutter, inlinePadding),
-			s.MinHeight(minH),
-			s.FontSize(tok.Typography.Body),
-			s.LineHeight(lineHeight),
-			s.Radius(tok.Radius.Control),
-			s.BorderWidth(theme.BorderWidthBase),
 			s.Background(bg),
 			s.BorderColor(edge),
-			s.TextColor(tok.Text.Primary),
-			s.PlaceholderColor(tok.Text.Muted),
-			s.CaretColor(tok.Text.Primary),
-			s.SelectionColor(tok.Selection.TextSurface),
 			s.ZIndex(z),
-			growAttr,
 			s.Disabled(
 				s.Background(tok.Disabled.Surface),
 				s.BorderColor(tok.Disabled.Border),
-				s.TextColor(tok.Disabled.Text),
-				s.PlaceholderColor(tok.Disabled.Text),
 			),
 		)
 	}))
+	el.Style(attrs...)
+}
 
-	if !o.Borderless || borderlessDyn {
-		var overlayCanvas ui.Element
-		ta.Element.Children(func() {
-			overlayCanvas = ui.Box().
-				PassThrough(true).
-				IgnoreInput(true).
-				AccessHidden(true).
-				DimDisabled(false)
-			if borderlessDyn {
-				overlayCanvas.Style(s.Dynamic(func() s.Attr {
-					if readBorderless() {
-						return paintutil.CanvasStyle
-					}
-					return borderedCanvasStyle
-				}))
-			} else {
-				overlayCanvas.Style(borderedCanvasStyle)
-			}
-		})
-		readChrome := paintutil.Bind(func() textareaChromeSnap {
-			tok := tokens.Get()
-			borderless := readBorderless()
-			sz := readSize()
-			fillHeight := readFillHeight()
-			gutter, inlinePadding, _, _ := borderedMetrics(sz, fillHeight)
-			return textareaChromeSnap{
-				tok:           tok,
-				borderless:    borderless,
-				focused:       focusedMemo.Get(),
-				disabled:      disabledMemo.Get(),
-				readOnly:      readOnlyMemo.Get(),
-				invalid:       invalidMemo.Get(),
-				gutter:        gutter,
-				inlinePadding: inlinePadding,
-			}
-		}, overlayCanvas)
-		if overlayCanvas.Valid() {
-			overlayCanvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
-				snap := readChrome()
-				if snap.borderless || r.W <= 0 || r.H <= 0 {
-					return
-				}
-				tok := paintutil.PaintTokens(snap.tok, p.Theme())
-				disabledNow := p.Disabled() || snap.disabled
-				mask := tok.Surface.Inset
-				if disabledNow || snap.readOnly {
-					mask = tok.Disabled.Surface
-				}
-				mask = paintutil.Color(p.Theme(), mask)
-				// MyGo paints scrolled text through vertical padding up to the border.
-				// Cover that spill while keeping the editor, border, and scrollbar intact.
-				width := r.W - 2*snap.inlinePadding
-				height := min(snap.gutter, (r.H-2)/2)
-				if width > 0 && height > 0 {
-					p.Fill(ui.Rect{X: r.X + snap.inlinePadding, Y: r.Y + 1, W: width, H: height}, mask, 0)
-					p.Fill(ui.Rect{X: r.X + snap.inlinePadding, Y: r.Y + r.H - 1 - height, W: width, H: height}, mask, 0)
-				}
-				if snap.focused && !disabledNow {
-					tok.PaintFocusRing(p, r, tok.Radius.Control, snap.invalid)
-				}
-			})
-		}
+func attachScrollMaskAndFocusRing(
+	el ui.Element,
+	tokens ui.Reader[*theme.Tokens],
+	disabled ui.Reader[bool],
+	readOnly prop.Bool,
+	invalid prop.Bool,
+	gutter, inlinePadding float32,
+) {
+	var overlayCanvas ui.Element
+	el.Children(func() {
+		overlayCanvas = ui.Box().
+			Style(borderedCanvasStyle).
+			PassThrough(true).
+			IgnoreInput(true).
+			AccessHidden(true).
+			DimDisabled(false)
+	})
+	if !overlayCanvas.Valid() {
+		return
 	}
 
-	return ta
+	var (
+		initialized bool
+		lastStamp   uint64
+		lastFlags   uint8
+		rev         uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		stamp := paintutil.TokenStamp(tokens.Get())
+		dis := disabled.Get()
+		ro := prop.ReadBool(readOnly)
+		inv := prop.ReadBool(invalid)
+		foc := !dis && el.Focused()
+		var flags uint8
+		if dis {
+			flags |= 1
+		}
+		if ro {
+			flags |= 2
+		}
+		if inv {
+			flags |= 4
+		}
+		if foc {
+			flags |= 8
+		}
+		if !initialized || stamp != lastStamp || flags != lastFlags {
+			lastStamp, lastFlags = stamp, flags
+			rev++
+		}
+		return rev
+	}, func(_, _ uint64) {
+		if !initialized {
+			initialized = true
+			return
+		}
+		if overlayCanvas.Valid() {
+			overlayCanvas.Repaint()
+		}
+	})
+
+	overlayCanvas.DrawOver(func(p *ui.Painter, r ui.Rect) {
+		if r.W <= 0 || r.H <= 0 {
+			return
+		}
+		tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+		disabledNow := p.Disabled() || disabled.Peek()
+		ro := readers.PeekBool(readOnly)
+		inv := readers.PeekBool(invalid)
+		foc := !disabledNow && ui.Untrack(el.Focused)
+
+		mask := tok.Surface.Inset
+		if disabledNow || ro {
+			mask = tok.Disabled.Surface
+		}
+		mask = paintutil.Color(p.Theme(), mask)
+		// MyGo paints scrolled text through vertical padding up to the border.
+		// Cover that spill while keeping the editor, border, and scrollbar intact.
+		width := r.W - 2*inlinePadding
+		height := min(gutter, (r.H-2)/2)
+		if width > 0 && height > 0 {
+			p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + 1, W: width, H: height}, mask, 0)
+			p.Fill(ui.Rect{X: r.X + inlinePadding, Y: r.Y + r.H - 1 - height, W: width, H: height}, mask, 0)
+		}
+		if foc {
+			tok.PaintFocusRing(p, r, tok.Radius.Control, inv)
+		}
+	})
 }
 
 func normalizeLineBounds(minLines, maxLines int) (int, int) {
@@ -367,116 +288,4 @@ func borderedMetrics(sz theme.ControlSize, fillHeight bool) (gutter, inlinePaddi
 		}
 	}
 	return gutter, inlinePadding, lineHeight, minH
-}
-
-// bindSwappableTextArea mounts one stable *ui.TextAreaElement backed by a
-// ui.TextBuffer synchronized to the current owner. Caller-attached Disabled,
-// OnChange, OnSubmit, OnTextKey, OnPaste, TextRanges, TrackLines, and LabelledBy
-// remain attached across ValueFunc swaps. Switching owners blurs the focused
-// editor without touching caller-owned Disabled and resets the buffer
-// unconditionally so undo/redo history and active IME composition retire cleanly.
-func bindSwappableTextArea(
-	fallback *ui.Signal[string],
-	owner ui.Reader[*ui.Signal[string]],
-	alive *bool,
-) *ui.TextAreaElement {
-	curOwner := owner.Peek()
-	curSig := fallback
-	if curOwner != nil {
-		curSig = curOwner
-	}
-	buf := ui.NewTextBuffer(curSig.Peek())
-	lastBufVer := buf.Version()
-	ta := ui.TextAreaBufferBase(buf)
-
-	writeBack := func(ver uint64) {
-		if !*alive {
-			return
-		}
-		// Reject stale edits from the previous document if ValueFunc already
-		// switched owners inside the same ui.Batch before valSync installed
-		// the new document into buf.
-		liveOrig := owner.Peek()
-		if liveOrig != curOwner {
-			return
-		}
-		lastBufVer = ver
-		sig := curSig
-		if sig == nil {
-			return
-		}
-		txt := buf.String()
-		if sig.Peek() != txt {
-			sig.Set(txt)
-		}
-	}
-
-	// Register sync OnChange first so user edits (typing, paste, cut, undo,
-	// redo, ReplaceText) update the active signal before caller callbacks run.
-	ta.OnChange(func() {
-		writeBack(buf.Version())
-	})
-
-	// Mirror TextKey.SetText writes (which mutate buf without OnChange).
-	ui.Watch(buf.Edits, func(ver, _ uint64) {
-		if ver == lastBufVer {
-			return
-		}
-		writeBack(ver)
-	})
-
-	type valSyncSnap struct {
-		orig *ui.Signal[string]
-		val  string
-	}
-	syncInit := false
-	readers.WatchSnapshot(func() valSyncSnap {
-		orig := owner.Get()
-		sig := fallback
-		if orig != nil {
-			sig = orig
-		}
-		return valSyncSnap{orig: orig, val: sig.Get()}
-	}, func(next, _ valSyncSnap) {
-		if !*alive {
-			return
-		}
-		if !syncInit {
-			syncInit = true
-			return
-		}
-		if next.orig != curOwner {
-			curOwner = next.orig
-			if next.orig == nil {
-				curSig = fallback
-				fallback.Set("")
-				next.val = ""
-			} else {
-				curSig = next.orig
-			}
-			// Blur focused editor without modifying caller-owned Disabled.
-			// Focused() can only be true while IgnoreInput is false.
-			if ta.Valid() && ui.Untrack(ta.Element.Focused) {
-				ta.Element.IgnoreInput(true)
-				ta.Element.IgnoreInput(false)
-			}
-			// Always replace buffer content so buf.version advances and native
-			// textEdit clears undo/redo history and active IME composition even
-			// when the new owner holds identical text.
-			buf.Set(next.val)
-			lastBufVer = buf.Version()
-			// Explicitly collapse any prior non-empty selection on owner swaps
-			// so re-focusing and typing never replaces a stale range in the new doc.
-			if ta.Valid() {
-				ta.SetTextSelection(0, 0)
-			}
-			return
-		}
-		if buf.String() != next.val {
-			buf.Set(next.val)
-			lastBufVer = buf.Version()
-		}
-	})
-
-	return ta
 }

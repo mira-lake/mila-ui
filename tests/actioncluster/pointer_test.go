@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/actioncluster"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestClusterRejectsStolenPress(t *testing.T) {
@@ -34,12 +35,11 @@ func TestClusterRejectsStolenPress(t *testing.T) {
 							calls = append(calls, "external")
 						})
 						actioncluster.Cluster(open, sampleItems(&calls), actioncluster.Options{
-							Label: "Open", CloseLabel: "Close", Layout: actioncluster.LayoutFanUp,
-							ReduceMotion: true,
-							OnSelect:     func(id string) { calls = append(calls, id) },
+							Label: prop.Str("Open"), CloseLabel: prop.Str("Close"), Layout: actioncluster.LayoutFanUp,
+							OnSelect: func(id string) { calls = append(calls, id) },
 						})
 					})
-				}, testkit.WithSize(480, 360))
+				}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
 				h.Frame()
 				point := func(name string) ui.Point {
 					if name == "Backdrop" {
@@ -82,7 +82,7 @@ func TestClusterCanceledPressAndKeyboard(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(fillCenter()).Children(func() {
 			trigger := actioncluster.Cluster(open, sampleItems(&actions), actioncluster.Options{
-				Label: "Open", CloseLabel: "Close", ReduceMotion: true,
+				Label: prop.Str("Open"), CloseLabel: prop.Str("Close"),
 			})
 			trigger.OnPointer(func(ev ui.PointerEvent) {
 				if ev.Kind == ui.PointerRelease {
@@ -94,7 +94,7 @@ func TestClusterCanceledPressAndKeyboard(t *testing.T) {
 				}
 			})
 		})
-	}, testkit.WithSize(480, 360))
+	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true))
 	trigger, ok := h.AccessNamed("Open")
 	if !ok {
 		t.Fatal("missing trigger")

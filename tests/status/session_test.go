@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"fmt"
 	"image/color"
+	"slices"
 	"testing"
 	"time"
 
@@ -740,4 +741,57 @@ func TestSessionUnreadTokenNativeParity(t *testing.T) {
 			}
 		}
 	}
+}
+
+func TestSessionWorkerFamilyBadgeMaxFuncReactive(t *testing.T) {
+	countSig := ui.NewSignal(15)
+	maxSig := ui.NewSignal(99)
+	toneSig := ui.NewSignal(status.SessionWorkerFamily)
+
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Padding(12), s.Gap(12)).Children(func() {
+			status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{
+				CountFunc: countSig.Get,
+				Tone:      status.SessionWorkerFamily,
+				MaxFunc:   maxSig.Get,
+			})
+			status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{
+				CountFunc: countSig.Get,
+				ToneFunc:  toneSig.Get,
+				MaxFunc:   maxSig.Get,
+			})
+		})
+	}, testkit.WithSize(240, 80), testkit.WithMode(theme.AppearanceDark))
+	tt.SetLocale("en")
+
+	if !slices.Contains(tt.Texts(), "15") || slices.Contains(tt.Texts(), "9+") {
+		t.Fatalf("initial Family badge texts = %v, want 15", tt.Texts())
+	}
+
+	// Lower MaxFunc below current count: Family badges must switch to "9+" live.
+	maxSig.Set(9)
+	tt.Frame()
+	if !slices.Contains(tt.Texts(), "9+") || slices.Contains(tt.Texts(), "15") {
+		t.Fatalf("after MaxFunc -> 9: texts = %v, want 9+ without 15", tt.Texts())
+	}
+	// Accessible summary still reports exact count.
+	if _, ok := tt.AccessByRole(ui.RoleGroup, "15 total related workers"); !ok {
+		t.Fatal("Family badge lost exact accessible count after MaxFunc change")
+	}
+
+	// Raise MaxFunc above current count: must return to "15".
+	maxSig.Set(20)
+	tt.Frame()
+	if !slices.Contains(tt.Texts(), "15") || slices.Contains(tt.Texts(), "9+") {
+		t.Fatalf("after MaxFunc -> 20: texts = %v, want 15", tt.Texts())
+	}
+
+	// Non-positive MaxFunc falls back to default 99.
+	maxSig.Set(0)
+	countSig.Set(120)
+	tt.Frame()
+	if !slices.Contains(tt.Texts(), "99+") {
+		t.Fatalf("after MaxFunc -> 0 with count 120: texts = %v, want 99+", tt.Texts())
+	}
+	tt.AssertClean()
 }

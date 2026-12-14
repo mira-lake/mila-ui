@@ -2,12 +2,12 @@ package segmented
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-var (
-	segmentedSpring = ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationSlow, Bounce: .08}}
-)
+var segmentedSpring = ui.Animation{Spring: ui.SpringOptions{Duration: theme.DurationSlow, Bounce: .08}}
 
 type thumbMotion struct {
 	group        ui.Element
@@ -97,6 +97,171 @@ func (m *thumbMotion) animateTo(from, to ui.Rect) {
 	}
 }
 
+func (m *thumbMotion) watch(
+	c *ui.Context,
+	selection segmentSelection,
+	stillReader ui.Reader[bool],
+	groupDisabled ui.Reader[bool],
+	tokens ui.Reader[*theme.Tokens],
+	thumbDimmed ui.Reader[bool],
+	optTable *ui.Memo[*optionLookup],
+	inView ui.Reader[bool],
+) {
+	// Drive pure-paint thumb repaints ONLY while springs advance.
+	var (
+		lastX, lastY, lastW, lastH float32
+		lastSettled                bool
+		poseRev                    uint64
+		poseSampled                bool
+	)
+	readers.WatchUint64(func() uint64 {
+		x := m.animX.Get()
+		y := m.animY.Get()
+		w := m.animW.Get()
+		h := m.animH.Get()
+		settled := m.animX.Settled() && m.animY.Settled() && m.animW.Settled() && m.animH.Settled()
+		if !poseSampled {
+			poseSampled = true
+			lastX, lastY, lastW, lastH, lastSettled = x, y, w, h, settled
+			return poseRev
+		}
+		if x != lastX || y != lastY || w != lastW || h != lastH || settled != lastSettled {
+			lastX, lastY, lastW, lastH, lastSettled = x, y, w, h, settled
+			poseRev++
+		}
+		return poseRev
+	}, func(next, _ uint64) {
+		if next == 0 || m.suppressTick {
+			return
+		}
+		if lastSettled {
+			m.animating = false
+		}
+		if m.canvas.Valid() {
+			m.canvas.Repaint()
+		}
+	})
+
+	// Coordinate selection changes, mid-flight still interrupts, option table
+	// changes, and appearance changes without causing extra layout/measure frames.
+	type thumbState struct {
+		selID    string
+		still    bool
+		tokStamp uint64
+		dim      bool
+		optGen   uint64
+	}
+	var (
+		cur, prev thumbState
+		stateRev  uint64
+		sampled   bool
+	)
+	readers.WatchUint64(func() uint64 {
+		next := thumbState{
+			selID:    selection.read(),
+			still:    stillReader.Get(),
+			tokStamp: paintutil.TokenStamp(tokens.Get()),
+			dim:      thumbDimmed.Get(),
+			optGen:   optTable.Get().gen,
+		}
+		if !sampled {
+			sampled = true
+			cur, prev = next, next
+			return stateRev
+		}
+		if next != cur {
+			prev = cur
+			cur = next
+			stateRev++
+		}
+		return stateRev
+	}, func(next, _ uint64) {
+		if next == 0 {
+			m.lastID = cur.selID
+			return
+		}
+		visualChanged := cur.tokStamp != prev.tokStamp || cur.dim != prev.dim || cur.optGen != prev.optGen
+		m.reconcile(c, inView, cur.selID, cur.still || groupDisabled.Peek(), visualChanged)
+	})
+}
+
+func (m *thumbMotion) reconcile(c *ui.Context, inView ui.Reader[bool], selID string, stillNow, visualChanged bool) {
+	target, hasTarget := m.targetRect(selID)
+
+	if stillNow {
+		if m.animating {
+			if hasTarget {
+				m.snapValues(target)
+			} else {
+				m.stopNow()
+			}
+			m.repaintOrDefer(c, inView)
+		} else if selID != m.lastID || visualChanged {
+			if hasTarget {
+				m.lastRect = target
+			}
+			m.animsSynced = false
+			m.repaintOrDefer(c, inView)
+		}
+		m.lastID = selID
+		return
+	}
+
+	// Flush deferred resting repaint when returning from hidden/offscreen state.
+	if m.pendingPaint {
+		m.pendingPaint = false
+		if hasTarget {
+			m.lastRect = target
+		}
+		m.animsSynced = false
+		if m.canvas.Valid() {
+			m.canvas.Repaint()
+		}
+	}
+
+	// Selection changed while foreground & active: slide from current pose.
+	if selID != m.lastID {
+		m.lastID = selID
+		if !hasTarget {
+			m.stopNow()
+			m.hasPos = false
+			m.animsSynced = false
+			if m.canvas.Valid() {
+				m.canvas.Repaint()
+			}
+			return
+		}
+		if !m.hasPos {
+			m.hasPos = true
+			m.lastRect = target
+			m.animsSynced = false
+			if m.canvas.Valid() {
+				m.canvas.Repaint()
+			}
+			return
+		}
+		m.animateTo(m.lastRect, target)
+		if m.canvas.Valid() {
+			m.canvas.Repaint()
+		}
+		return
+	}
+
+	if visualChanged && m.canvas.Valid() {
+		m.canvas.Repaint()
+	}
+}
+
+func (m *thumbMotion) repaintOrDefer(c *ui.Context, inView ui.Reader[bool]) {
+	if inView.Peek() && !c.WindowHidden().Peek() {
+		if m.canvas.Valid() {
+			m.canvas.Repaint()
+		}
+		return
+	}
+	m.pendingPaint = true
+}
+
 func (m *thumbMotion) paintThumb(
 	p *ui.Painter,
 	r ui.Rect,
@@ -107,6 +272,7 @@ func (m *thumbMotion) paintThumb(
 	dimmed bool,
 ) {
 	stillNow = stillNow || p.Disabled()
+	dimmed = dimmed || p.Disabled()
 	m.pendingPaint = false
 
 	target, hasTarget := m.targetRect(curID)

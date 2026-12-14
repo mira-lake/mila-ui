@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
@@ -250,8 +251,12 @@ func renderTreeTable(index int, d *treeTableDemo, compact bool) {
 		}
 		if index > 0 {
 			all := readers.Memo(d.Model.AllCheckState)
+			allSig := ui.NewSignal(ui.Untrack(all.Get)).OwnedWrite()
+			ui.Watch(all.Get, func(v, _ ui.CheckState) { allSig.Set(v) })
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(12), style.Align(style.Center)).Children(func() {
-				checkbox.CheckboxState(all, checkbox.Options{Label: treeTableCopy(locale, "SelectAll"), DisabledFunc: func() bool { return !d.Model.HasSelectableRows() }}).OnClick(func() { d.Model.SetAllChecked(all.Peek() != ui.CheckOn) })
+				checkbox.CheckboxState(allSig, checkbox.Options{Label: prop.Str(treeTableCopy(locale, "SelectAll"))}).
+					Disabled(func() bool { return !d.Model.HasSelectableRows() }).
+					OnClick(func() { d.Model.SetAllChecked(all.Peek() != ui.CheckOn) })
 
 				ui.Text(func() string {
 					return treeTableCopy(locale, "SelectedSummary", map[string]any{"count": d.Model.CheckedLeafCount(), "monthly": formatTreeMoney(d.selectedMonthly())})
@@ -331,11 +336,11 @@ func (s *State) treeTableSections(index int) documentDetail {
 			Settings: func() {
 				c := ui.Current()
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-					checkbox.Checkbox(d.ChevronOnly, checkbox.Options{Label: treeTableCopy(c.Locale(), "ChevronOnly")})
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: treeTableCopy(c.Locale(), "ReduceMotion")})
-					checkbox.Checkbox(d.Empty, checkbox.Options{Label: treeTableCopy(c.Locale(), "Empty")}).OnChange(func() { d.setEmpty(index) })
+					checkbox.Checkbox(d.ChevronOnly, checkbox.Options{Label: func() string { return treeTableCopy(c.Locale(), "ChevronOnly") }})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: func() string { return treeTableCopy(c.Locale(), "ReduceMotion") }})
+					checkbox.Checkbox(d.Empty, checkbox.Options{Label: func() string { return treeTableCopy(c.Locale(), "Empty") }}).OnChange(func() { d.setEmpty(index) })
 					if index == 2 {
-						checkbox.Checkbox(d.FailFirst, checkbox.Options{Label: treeTableCopy(c.Locale(), "FailFirst")})
+						checkbox.Checkbox(d.FailFirst, checkbox.Options{Label: func() string { return treeTableCopy(c.Locale(), "FailFirst") }})
 					}
 				})
 			},

@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -120,10 +121,10 @@ func TestExampleReadingFlowContentAnchors(t *testing.T) {
 				c.SetTheme(theme.Theme(dark))
 				ui.Column().Style(style.Width(float32(width))).Children(func() {
 					s.documentExample(documentExampleOptions{ID: "alignment", Label: "Alignment", Code: "value := true", Preview: func() {
-						checkbox.Checkbox(primary, checkbox.Options{Label: "Primary visible label"}).Label("Primary control")
+						checkbox.Checkbox(primary, checkbox.Options{Label: prop.Str("Primary visible label")}).Label("Primary control")
 					}, Settings: func() {
 						ui.Column().Children(func() {
-							checkbox.Checkbox(setting, checkbox.Options{Label: "Setting visible label"}).Label("Setting control")
+							checkbox.Checkbox(setting, checkbox.Options{Label: prop.Str("Setting visible label")}).Label("Setting control")
 							documentTextButton("Reset", style.Start).Label("Reset action").OnClick(func() { primary.Set(false); clicks++ })
 						})
 					}, Feedback: func() { ui.Text("Feedback text") }})

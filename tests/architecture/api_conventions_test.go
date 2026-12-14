@@ -217,7 +217,7 @@ func isResourceClose(obj types.Object) bool {
 // structs still participate in the cleanup contract. Mount scopes and
 // previews borrow the host binding or state that created them.
 var borrowedResourceFields = map[string]string{
-	"badge.PresenceAvatarOptions.Image":                 "*" + mygoUIImportPath + ".Bitmap",
+	"badge.AvatarItem.Image":                            "*" + mygoUIImportPath + ".Bitmap",
 	"composer.AttachmentOptions.Files":                  "*" + milaUIPrefix + "dropzone.State",
 	"composer.AttachmentOptions.ImageViewer":            "*" + milaUIPrefix + "imageviewer.State",
 	"composer.ContextOptions.State":                     "*" + milaUIPrefix + "meter.ContextCapacityState",

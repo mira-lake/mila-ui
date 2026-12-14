@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -191,7 +192,7 @@ func (s *State) sessionRuntimeBadgesDetail() documentDetail {
 								}, picker.SelectOptions{Label: label})
 							})
 						})
-						checkbox.Checkbox(d.Worktree, checkbox.Options{Label: sessionRuntimeCopy(locale, "WorktreeToggle")})
+						checkbox.Checkbox(d.Worktree, checkbox.Options{Label: prop.Str(sessionRuntimeCopy(locale, "WorktreeToggle"))})
 						ui.Text(sessionRuntimeCopy(locale, "TermRule")).Style(sessionCaptionSize(), style.TextColor(style.Palette.TextMuted))
 					})
 				},

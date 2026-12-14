@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 )
 
@@ -389,7 +390,7 @@ func renderComposerOrchestrationControls(d *composerOrchestrationDemo) {
 				{ID: "above", Label: composerOrchCopy(locale, "PlacementAbove")},
 				{ID: "card", Label: composerOrchCopy(locale, "PlacementCard")},
 			}, segmented.Options{
-				Label: composerOrchCopy(locale, "PlacementLabel"),
+				Label: prop.Str(composerOrchCopy(locale, "PlacementLabel")),
 				Size:  button.Small,
 			}).Key("placement-seg")
 

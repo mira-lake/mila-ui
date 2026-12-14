@@ -10,49 +10,41 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // ElasticSliderOptions configures a segmented horizontal slider. Color defaults
-// to the theme's foreground. Step follows Options' scale contract. Reactive
-// *Func fields take precedence over their static counterparts.
+// to the theme's foreground when nil or returning an unset color. Step follows
+// Options' scale contract. Disable the slider by chaining Disabled on the
+// returned element or an ancestor; reduced motion follows
+// theme.WithReducedMotion.
 type ElasticSliderOptions struct {
-	Label     string
-	LabelFunc func() string
-	Step      float64
-	StepFunc  func() float64
-	Color     s.Color
-	ColorFunc func() s.Color
+	Label prop.Text
+	Step  float64
+	// Color optionally supplies a live fill color for the active ticks and
+	// indicator. Nil or an unset s.Color defaults to the theme's foreground.
+	Color func() s.Color
 	// Slim uses finer, more closely spaced ticks without shrinking the hit area.
-	Slim     bool
-	SlimFunc func() bool
+	Slim bool
 	// Segments overrides the tick count when positive (clamped to 12..64).
 	// Zero selects the default density for standard (48) or Slim (56) mode.
 	// Narrow layouts reduce drawn density automatically to keep gaps distinct.
-	Segments         int
-	SegmentsFunc     func() int
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	Segments int
 	// OnChange reports each user value change, including pointer previews.
 	OnChange func()
 	// OnCommit reports a changed value once on primary pointer release, or
 	// immediately after a keyboard or accessibility edit. When supplied,
 	// canceling or retiring the control discards an unfinished pointer preview.
-	OnCommit     func()
-	OnCommitFunc func() func()
-	// OnCancel reports when an active pointer drag preview is aborted before
-	// commit (via pointer cancel, disabling, hiding, bound-signal replacement,
-	// or unmount). It never fires on normal commit or when the value did not
-	// change from drag start.
-	OnCancel     func()
-	OnCancelFunc func() func()
-	// ValueFunc optionally returns the live value signal across owner swaps.
-	ValueFunc func() *ui.Signal[float64]
-	// MinFunc and MaxFunc optionally supply reactive scale bounds.
-	MinFunc func() float64
-	MaxFunc func() float64
+	OnCommit func()
+	// OnCancel reports when an active pointer drag preview is aborted and
+	// rolled back to its drag-start value before commit (via Escape, pointer
+	// cancel, press outside, disabling, hiding, window hide, or unmount/remount).
+	// It applies only when OnCommit is also configured; without OnCommit, live
+	// drag edits are not tracked as uncommitted previews. It never fires on a
+	// normal commit, when the value did not change from drag start, or when a
+	// newer external host write replaced the preview before abort.
+	OnCancel func()
 }
 
 var (
@@ -130,68 +122,66 @@ func resolveElasticPalette(tok *theme.Tokens, native *ui.Theme, custom s.Color, 
 // numeric range. The returned element is the focusable slider control.
 func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOptions) ui.Element {
 	c := ui.Current()
-	readMin, minDyn := optFloat64(lo, o.MinFunc)
-	readMax, maxDyn := optFloat64(hi, o.MaxFunc)
-	readStep, stepDyn := optFloat64(o.Step, o.StepFunc)
-	readColor, _ := readers.Option(o.Color, o.ColorFunc)
-	readSlim, _ := readers.Option(o.Slim, o.SlimFunc)
-	readSegments, _ := readers.Option(o.Segments, o.SegmentsFunc)
-	readDis, _ := readers.Option(o.Disabled, o.DisabledFunc)
-	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
+	checkSliderBoundsValues(lo, hi, o.Step, nil)
+
+	valSig := value
+	if valSig == nil {
+		valSig = ui.NewSignal(lo).OwnedWrite()
+	}
+	reduced := motion.Reduced(false)
 	pace := motion.PaceOf(motion.CadenceInteractive)
+	segments := slidercore.ElasticResolveSegments(o.Slim, o.Segments)
+	metrics := slidercore.ElasticPresetMetrics(o.Slim)
+	accStep := accessStepFor(lo, hi, o.Step)
 
-	initMin, initMax, initStep := ui.Untrack(readMin), ui.Untrack(readMax), ui.Untrack(readStep)
-	checkSliderBoundsValues(initMin, initMax, initStep, nil)
+	readColor := func() s.Color {
+		if o.Color == nil {
+			return s.Color{}
+		}
+		return o.Color()
+	}
 
-	readValSig, valSigDyn, valFallback := resolveFloatSignal(value, o.ValueFunc, initMin)
-
-	readCommit := readers.Replacement(o.OnCommit, o.OnCommitFunc)
-	readCancel := readers.Replacement(o.OnCancel, o.OnCancelFunc)
-
-	// Keep component-managed Disabled on an enclosing wrapper so dynamic
-	// DisabledFunc updates never clear caller-chained el.Disabled(true).
-	host := ui.Box().Style(s.Width(s.Fill), s.MinWidth(0)).DimDisabled(false)
-	applyConditionalDisabled(host, o.Disabled, o.DisabledFunc)
-
-	var el ui.Element
 	escapeScopeSig := ui.NewSignal(false).OwnedWrite()
-	var retireDrag func(abortCommit, isRebound bool)
+	var retireDrag func(abortCommit bool)
 	var activeDrag bool
-	host.Children(func() {
-		el = ui.Box().
-			Focusable().
-			Role(ui.RoleSlider).
-			Orientation(ui.Horizontal).
-			FocusRing(false).
-			DimDisabled(false).
-			Style(
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.Height(48),
-			)
 
-		// Conditional window Escape shortcut active only while dragging with
-		// non-text focus (such as a KeepFocus drag when a button holds focus).
+	el := ui.Box().
+		Focusable().
+		Role(ui.RoleSlider).
+		Orientation(ui.Horizontal).
+		FocusRing(false).
+		DimDisabled(false).
+		Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Height(48),
+		)
+
+	// Conditional window Escape shortcut active only while dragging with
+	// non-text focus (such as a KeepFocus drag when a button holds focus).
+	el.Children(func() {
 		ui.Show(escapeScopeSig, func() {
 			ui.Shortcut(0, ui.KeyEscape, func() {
 				if activeDrag && !c.FocusTakesText() {
-					retireDrag(true, false)
+					retireDrag(true)
 				}
 			})
 		})
 	})
 
-	bindLabel(el, o.Label, o.LabelFunc)
+	bindPropLabel(el, o.Label)
 	if o.OnChange != nil {
 		el.OnChange(o.OnChange)
 	}
 
-	probe := observeSlider(el, readDis)
-	pacer := newAmbientPacer(c, el)
-	var prepareWake func(rebound, userEdited, canceled bool)
+	baseTokens := theme.TokensOf()
+	tokens := paintutil.ObserveTheme(el)
+	disReader, isDisabled := observeControlDisabled(el)
+	pacer := mount.NewFramePacer(c, el)
+	var prepareWake func(userEdited, canceled bool)
 	rtlReader := mount.WatchRTL(c, el, func(bool) {
 		if prepareWake != nil {
-			prepareWake(false, false, false)
+			prepareWake(false, false)
 		}
 		el.Repaint()
 	})
@@ -208,24 +198,14 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		wake                 slidercore.ElasticWake
 		commitState          elasticCommitState
 		dragKeepFocusVisible bool
-		dragOwner            *ui.Signal[float64]
-		dragMin              float64
-		dragMax              float64
-		dragStep             float64
 		hasLastOwnWrite      bool
 		lastOwnWrite         float64
-		lastOwner            = ui.Untrack(readValSig)
 		seenInView           bool
-		lastPointer          = slidercore.VisualFraction(ui.Untrack(readValSig).Peek(), initMin, initMax, rtlReader.Peek())
+		lastPointer          = slidercore.VisualFraction(valSig.Peek(), lo, hi, rtlReader.Peek())
 		rawPull              float32
 	)
 
-	pressedSig := ui.NewSignal(false).OwnedWrite()
 	hoveredSig := ui.NewSignal(false).OwnedWrite()
-
-	isDisabled := func() bool {
-		return ui.Untrack(readDis) || probe.IsDisabledSync()
-	}
 
 	isOffscreen := func() bool {
 		return seenInView && !inView.Peek()
@@ -235,17 +215,8 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		return reduced.Peek() || isDisabled() || winHidden.Peek() || !winActive.Peek() || isOffscreen()
 	}
 
-	curScale := func() (float64, float64, float64) {
-		return ui.Untrack(readMin), ui.Untrack(readMax), ui.Untrack(readStep)
-	}
-
-	curSegments := func() int {
-		return slidercore.ElasticResolveSegments(ui.Untrack(readSlim), ui.Untrack(readSegments))
-	}
-
 	curAt := func() float32 {
-		minV, maxV, _ := curScale()
-		return slidercore.VisualFraction(ui.Untrack(readValSig).Peek(), minV, maxV, rtlReader.Peek())
+		return slidercore.VisualFraction(valSig.Peek(), lo, hi, rtlReader.Peek())
 	}
 
 	syncAnims := func() {
@@ -258,7 +229,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 
 		if still {
 			rawPull = 0
-			pacer.stop()
+			pacer.Cancel()
 			if bloomAnim.Peek() != 0 || !ui.Untrack(bloomAnim.Settled) {
 				bloomAnim.Jump(0)
 			}
@@ -307,68 +278,61 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 	}
 
 	// Pure-paint repaint trigger for spring channels.
-	readers.WatchSnapshot(func() [3]float32 {
-		return [3]float32{bloomAnim.Get(), holdAnim.Get(), pullAnim.Get()}
-	}, func(v, _ [3]float32) {
-		if v[0] <= 0.001 && !hoveredSig.Peek() && !activeDrag {
+	springInit := false
+	readers.WatchFunc(func() uint64 {
+		_ = bloomAnim.Get()
+		_ = holdAnim.Get()
+		_ = pullAnim.Get()
+		return 0
+	}, func(_, _ uint64) {
+		if bloomAnim.Peek() <= 0.001 && !hoveredSig.Peek() && !activeDrag {
 			lastPointer = curAt()
 		}
-		el.Repaint()
-	})
+		if springInit {
+			el.Repaint()
+		}
+		springInit = true
+	}, nil)
 
-	prepareWake = func(rebound, userEdited, canceled bool) {
+	prepareWake = func(userEdited, canceled bool) {
 		pressed := activeDrag && !isDisabled() && winActive.Peek() && !winHidden.Peek()
 		still := isStill()
 		if still {
-			pacer.stop()
+			pacer.Cancel()
 		}
-		wake.Prepare(c.Now(), rebound, curSegments(), rtlReader.Peek(), userEdited, pressed, canceled, still, curAt())
+		wake.Prepare(c.Now(), segments, rtlReader.Peek(), userEdited, pressed, canceled, still, curAt())
 	}
 
-	retireDrag = func(abortCommit, isRebound bool) {
+	retireDrag = func(abortCommit bool) {
 		wasDragging := activeDrag
 		activeDrag = false
 		dragKeepFocusVisible = false
-		dragOwner = nil
 		rawPull = 0
 		if escapeScopeSig.Peek() {
 			escapeScopeSig.Set(false)
 		}
-		if pressedSig.Peek() {
-			pressedSig.Set(false)
-		}
 		if abortCommit {
-			var restored bool
-			var restoredVal float64
-			if isRebound {
-				restored, restoredVal = commitState.abortStored()
-			} else {
-				restored, restoredVal = commitState.abortWith(readers.UntrackValue(readCancel))
-			}
-			if restored {
+			if restored, restoredVal := commitState.abort(o.OnCancel); restored {
 				lastOwnWrite = restoredVal
 				hasLastOwnWrite = true
 			}
 		}
 		if wasDragging {
-			prepareWake(false, false, abortCommit)
+			prepareWake(false, abortCommit)
 		}
 		syncAnims()
 	}
 
-	applyUserValue := func(sig *ui.Signal[float64], next float64, isPointer bool) bool {
-		if sig == nil {
-			return false
-		}
-		cur := sig.Peek()
+	applyUserValue := func(next float64, isPointer bool) bool {
+		cur := valSig.Peek()
 		if slidercore.SameFloat(cur, next) {
 			return false
 		}
 		lastOwnWrite = next
 		hasLastOwnWrite = true
-		sig.Set(next)
+		valSig.Set(next)
 		if isPointer {
-			commitState.preview(next, readers.UntrackValue(readCancel))
+			commitState.preview(next)
 		}
 		el.SetChanged()
 		return true
@@ -417,7 +381,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 			if activeDrag {
 				// Losing focus mid-drag (e.g. SurfaceBlur) cancels the press and
 				// discards any uncommitted preview.
-				retireDrag(true, false)
+				retireDrag(true)
 			}
 		}
 		el.Repaint()
@@ -425,7 +389,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 
 	el.OnPressOutside(func() {
 		if activeDrag {
-			retireDrag(true, false)
+			retireDrag(true)
 		}
 	})
 
@@ -434,37 +398,32 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		case ui.PointerPress:
 			if ev.Button != 0 {
 				if activeDrag {
-					retireDrag(true, false)
+					retireDrag(true)
 				}
 				return
 			}
 			if isDisabled() {
 				return
 			}
-			sig := ui.Untrack(readValSig)
-			minV, maxV, st := curScale()
 			activeDrag = true
-			dragOwner = sig
-			dragMin, dragMax, dragStep = minV, maxV, st
-			pressedSig.Set(true)
 			escapeScopeSig.Set(!c.FocusTakesText())
-			if readers.UntrackValue(readCommit) != nil {
-				commitState.begin(sig, sig.Peek(), readers.UntrackValue(readCancel))
+			if o.OnCommit != nil {
+				commitState.begin(valSig, valSig.Peek())
 			} else {
 				commitState.clear()
 			}
-			lx, _, _ := pointerLocalPos(el, ev)
-			next := valueAtTrackX(lx, el.LayoutBounds().W, 0, rtlReader.Peek(), minV, maxV, st)
-			applyUserValue(sig, next, true)
+			lx, _, _ := sliderPointerLocal(el, ev)
+			next := valueAtTrackX(lx, el.LayoutBounds().W, 0, rtlReader.Peek(), lo, hi, o.Step)
+			applyUserValue(next, true)
 			updatePointerCoords(lx, true)
-			prepareWake(false, true, false)
+			prepareWake(true, false)
 			syncAnims()
 		case ui.PointerMove:
 			if ev.Button != 0 {
 				// Non-primary drags must not edit or pull, and moving outside
 				// the bounds while holding a secondary button clears hover.
 				r := el.LayoutBounds()
-				lx, ly, ok := pointerLocalPos(el, ev)
+				lx, ly, ok := sliderPointerLocal(el, ev)
 				inside := ok && lx >= 0 && lx <= r.W && ly >= 0 && ly <= r.H
 				if hoveredSig.Peek() != inside {
 					hoveredSig.Set(inside)
@@ -476,24 +435,14 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 				return
 			}
 			if isDisabled() {
-				retireDrag(true, false)
+				retireDrag(true)
 				return
 			}
-			sig := ui.Untrack(readValSig)
-			minV, maxV, st := curScale()
-			if sig != dragOwner {
-				retireDrag(true, true)
-				return
-			}
-			if !sameScale(minV, maxV, st, dragMin, dragMax, dragStep) {
-				retireDrag(true, false)
-				return
-			}
-			lx, _, _ := pointerLocalPos(el, ev)
-			next := valueAtTrackX(lx, el.LayoutBounds().W, 0, rtlReader.Peek(), minV, maxV, st)
-			applyUserValue(sig, next, true)
+			lx, _, _ := sliderPointerLocal(el, ev)
+			next := valueAtTrackX(lx, el.LayoutBounds().W, 0, rtlReader.Peek(), lo, hi, o.Step)
+			applyUserValue(next, true)
 			updatePointerCoords(lx, true)
-			prepareWake(false, true, false)
+			prepareWake(true, false)
 			syncAnims()
 		case ui.PointerRelease:
 			if ev.Button != 0 {
@@ -502,45 +451,33 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 			if !activeDrag {
 				return
 			}
-			sig := ui.Untrack(readValSig)
-			minV, maxV, st := curScale()
-			sameOwner := sig == dragOwner
-			validOwner := !isDisabled() && sameOwner && sameScale(minV, maxV, st, dragMin, dragMax, dragStep)
-			if validOwner {
-				lx, _, _ := pointerLocalPos(el, ev)
-				next := valueAtTrackX(lx, el.LayoutBounds().W, 0, rtlReader.Peek(), minV, maxV, st)
-				applyUserValue(sig, next, true)
+			valid := !isDisabled()
+			if valid {
+				lx, _, _ := sliderPointerLocal(el, ev)
+				next := valueAtTrackX(lx, el.LayoutBounds().W, 0, rtlReader.Peek(), lo, hi, o.Step)
+				applyUserValue(next, true)
 				updatePointerCoords(lx, false)
 			}
 			activeDrag = false
 			dragKeepFocusVisible = false
-			dragOwner = nil
 			rawPull = 0
 			if escapeScopeSig.Peek() {
 				escapeScopeSig.Set(false)
 			}
-			pressedSig.Set(false)
-			if validOwner && commitState.release(sig.Peek()) {
-				if cb := readers.UntrackValue(readCommit); cb != nil {
-					cb()
+			if valid && commitState.release(valSig.Peek()) {
+				if o.OnCommit != nil {
+					o.OnCommit()
 				}
-			} else if !validOwner {
-				if sameOwner {
-					if restored, restoredVal := commitState.abortWith(readers.UntrackValue(readCancel)); restored {
-						lastOwnWrite = restoredVal
-						hasLastOwnWrite = true
-					}
-				} else {
-					if restored, restoredVal := commitState.abortStored(); restored {
-						lastOwnWrite = restoredVal
-						hasLastOwnWrite = true
-					}
+			} else if !valid {
+				if restored, restoredVal := commitState.abort(o.OnCancel); restored {
+					lastOwnWrite = restoredVal
+					hasLastOwnWrite = true
 				}
 			}
-			prepareWake(false, false, !validOwner)
+			prepareWake(false, !valid)
 			syncAnims()
 		case ui.PointerCancel:
-			retireDrag(true, false)
+			retireDrag(true)
 		}
 	})
 
@@ -549,7 +486,7 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 			return false
 		}
 		if ev.Key == ui.KeyEscape && ev.Mods == 0 && activeDrag {
-			retireDrag(true, false)
+			retireDrag(true)
 			return true
 		}
 		if ev.Mods != 0 {
@@ -560,154 +497,96 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 			return false
 		}
 		if activeDrag {
-			retireDrag(false, false)
+			retireDrag(false)
 			commitState.clear()
 		}
-		sig := ui.Untrack(readValSig)
-		minV, maxV, st := curScale()
-		if next, changed := singleApplyKey(sig.Peek(), minV, maxV, st, action); changed {
-			applyUserValue(sig, next, false)
-			prepareWake(false, true, false)
-			if cb := readers.UntrackValue(readCommit); cb != nil {
-				cb()
+		if next, changed := singleApplyKey(valSig.Peek(), lo, hi, o.Step, action); changed {
+			applyUserValue(next, false)
+			prepareWake(true, false)
+			if o.OnCommit != nil {
+				o.OnCommit()
 			}
 			syncAnims()
 		}
 		return true
 	})
 
-	// Watch scale, value, owner swaps, and external host writes.
-	type elasticAccessSnap struct {
-		sig    *ui.Signal[float64]
-		val    float64
-		minVal float64
-		maxVal float64
-		step   float64
-	}
-	readers.WatchFunc(func() elasticAccessSnap {
-		sig := readValSig()
-		minV, maxV, st := readMin(), readMax(), readStep()
-		if minDyn || maxDyn || stepDyn {
-			checkSliderBoundsValues(minV, maxV, st, nil)
-		}
-		return elasticAccessSnap{
-			sig:    sig,
-			val:    sig.Get(),
-			minVal: minV,
-			maxVal: maxV,
-			step:   st,
-		}
-	}, func(next, _ elasticAccessSnap) {
-		rebound := valSigDyn && next.sig != lastOwner
-		if rebound {
-			lastOwner = next.sig
-			hasLastOwnWrite = false
-			if next.sig == valFallback {
-				valFallback.Set(next.minVal)
-				next.val = next.minVal
-			}
-			retireDrag(true, true)
-			prepareWake(true, false, true)
-		} else if activeDrag && !sameScale(next.minVal, next.maxVal, next.step, dragMin, dragMax, dragStep) {
-			retireDrag(true, false)
-			prepareWake(false, false, true)
-		} else if activeDrag && hasLastOwnWrite && !slidercore.SameFloat(next.val, lastOwnWrite) {
+	// Watch external host writes (nil equality handles same-batch rejection).
+	readers.WatchFunc(valSig.Get, func(val, _ float64) {
+		if activeDrag && hasLastOwnWrite && !slidercore.SameFloat(val, lastOwnWrite) {
 			// External host assignment supersedes held drag without rolling
 			// back the host's newer value or firing OnCancel/OnCommit.
-			retireDrag(true, false)
-			prepareWake(false, false, false)
-		} else if !activeDrag && (!hasLastOwnWrite || !slidercore.SameFloat(next.val, lastOwnWrite)) {
+			retireDrag(true)
+			prepareWake(false, false)
+		} else if !activeDrag && (!hasLastOwnWrite || !slidercore.SameFloat(val, lastOwnWrite)) {
 			// Quiet external sync: update indicator without launching wake frames.
-			prepareWake(false, false, false)
+			prepareWake(false, false)
 		}
-		lastOwnWrite = next.val
+		lastOwnWrite = val
 		hasLastOwnWrite = true
-		el.Range(next.minVal, next.maxVal, next.val)
-		el.Step(accessStepFor(next.minVal, next.maxVal, next.step))
+		el.Range(lo, hi, val)
+		el.Step(accStep)
 		el.Repaint()
-	}, func(a, b elasticAccessSnap) bool {
-		return a.sig == b.sig &&
-			slidercore.SameFloat(a.val, b.val) &&
-			slidercore.SameFloat(a.minVal, b.minVal) &&
-			slidercore.SameFloat(a.maxVal, b.maxVal) &&
-			slidercore.SameFloat(a.step, b.step)
-	})
+	}, nil)
 
-	// Watch reactive commit/cancel callbacks so withdrawing OnCommit retires any
-	// pending commit immediately and replacing OnCancel updates the active owner's
-	// stored cancel callback even across non-nil -> non-nil closure swaps.
-	if o.OnCommitFunc != nil || o.OnCancelFunc != nil {
-		readers.WatchFunc(func() [2]func() {
-			_ = pressedSig.Get()
-			return [2]func(){readCommit(), readCancel()}
-		}, func(next, _ [2]func()) {
-			if next[0] == nil {
-				commitState.clear()
-			} else {
-				commitState.updateCancel(ui.Untrack(readValSig), next[1])
-			}
-		}, func(_, _ [2]func()) bool { return false })
-	}
+	// Watch interruptions, reduced motion, window activity, color, and theme changes.
+	var (
+		envInit       bool
+		prevInView    bool
+		prevOtherHash uint64
+		curDis        bool
+		curInView     bool
+		curWinHidden  bool
+		curWinActive  bool
+		curReduced    bool
+		curOtherHash  uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		dis := disReader.Get()
+		iv := inView.Get()
+		wh := winHidden.Get()
+		wa := winActive.Get()
+		red := reduced.Get()
+		rtl := rtlReader.Get()
+		col := readColor()
+		fvis := el.FocusVisible()
+		tokStamp := paintutil.TokenStamp(tokens.Get())
 
-	// Watch interruptions, reduced motion, window activity, slim/segments, color,
-	// and theme changes.
-	type elasticEnvSnap struct {
-		disabled     bool
-		inView       bool
-		windowHidden bool
-		windowActive bool
-		reduced      bool
-		rtl          bool
-		slim         bool
-		segments     int
-		color        s.Color
-		focusVis     bool
-		tok          *theme.Tokens
-	}
-	envInit := false
-	readers.WatchSnapshot(func() elasticEnvSnap {
-		return elasticEnvSnap{
-			disabled:     readDis() || probe.Get(),
-			inView:       inView.Get(),
-			windowHidden: winHidden.Get(),
-			windowActive: winActive.Get(),
-			reduced:      reduced.Get(),
-			rtl:          rtlReader.Get(),
-			slim:         readSlim(),
-			segments:     readSegments(),
-			color:        readColor(),
-			focusVis:     el.FocusVisible(),
-			tok:          probe.Tokens().Get(),
-		}
-	}, func(next, prev elasticEnvSnap) {
-		firstInView := envInit && !prev.inView && next.inView && !seenInView
-		if next.inView {
+		other := uint64(14695981039346656037)
+		other = hashMix(other, hashBoolBits(dis, wh, wa, red, rtl, fvis))
+		other = hashColor(other, col)
+		other = hashMix(other, tokStamp)
+
+		curDis = dis
+		curInView = iv
+		curWinHidden = wh
+		curWinActive = wa
+		curReduced = red
+		curOtherHash = other
+
+		return hashMix(other, hashBoolBits(iv))
+	}, func(_, _ uint64) {
+		firstInView := envInit && !prevInView && curInView && !seenInView
+		if curInView {
 			seenInView = true
 		}
-		cut := next.disabled || next.windowHidden || (seenInView && !next.inView)
+		cut := curDis || curWinHidden || (seenInView && !curInView)
 		if cut && activeDrag {
 			envInit = true
-			retireDrag(true, false)
+			prevInView = curInView
+			prevOtherHash = curOtherHash
+			retireDrag(true)
 			return
 		}
-		if cut || next.reduced || !next.windowActive {
-			pacer.stop()
-			prepareWake(false, false, false)
+		if cut || curReduced || !curWinActive {
+			pacer.Cancel()
+			prepareWake(false, false)
 		}
-		onlyInitialInView := firstInView &&
-			next.disabled == prev.disabled &&
-			next.windowHidden == prev.windowHidden &&
-			next.windowActive == prev.windowActive &&
-			next.reduced == prev.reduced &&
-			next.rtl == prev.rtl &&
-			next.slim == prev.slim &&
-			next.segments == prev.segments &&
-			next.color == prev.color &&
-			next.focusVis == prev.focusVis &&
-			next.tok == prev.tok &&
-			!activeDrag && !hoveredSig.Peek()
+		onlyInitialInView := firstInView && curOtherHash == prevOtherHash && !activeDrag && !hoveredSig.Peek()
 		wasInit := envInit
 		envInit = true
+		prevInView = curInView
+		prevOtherHash = curOtherHash
 		if !wasInit || onlyInitialInView {
 			return
 		}
@@ -718,33 +597,24 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 		if activeDrag || commitState.sig != nil {
 			activeDrag = false
 			dragKeepFocusVisible = false
-			dragOwner = nil
-			if commitState.sig == ui.Untrack(readValSig) {
-				commitState.abortWith(readers.UntrackValue(readCancel))
-			} else {
-				commitState.abortStored()
-			}
+			commitState.abort(o.OnCancel)
 		}
 	})
 
 	el.Draw(func(p *ui.Painter, r ui.Rect) {
 		if r.W <= 0 || r.H <= 0 || winHidden.Peek() || !paintutil.VisibleOverlap(r, p.Visible()) {
-			pacer.stop()
+			pacer.Cancel()
 			return
 		}
-		drawDis := ui.Untrack(readDis) || p.Disabled()
-		tok := paintutil.PaintTokens(probe.Tokens().Base.Peek(), p.Theme())
+		drawDis := p.Disabled()
+		tok := paintutil.PaintTokens(baseTokens.Peek(), p.Theme())
 		pal := resolveElasticPalette(tok, p.Theme(), readers.UntrackValue(readColor), drawDis)
 		focus := tok.Focus
 		focus.Ring = paintutil.Color(p.Theme(), focus.Ring)
 		focus.Halo = paintutil.Color(p.Theme(), focus.Halo)
 
-		minV, maxV, _ := curScale()
 		rtl := rtlReader.Peek()
-		at := slidercore.VisualFraction(ui.Untrack(readValSig).Peek(), minV, maxV, rtl)
-		slim := ui.Untrack(readSlim)
-		segments := slidercore.ElasticResolveSegments(slim, ui.Untrack(readSegments))
-		metrics := slidercore.ElasticPresetMetrics(slim)
+		at := slidercore.VisualFraction(valSig.Peek(), lo, hi, rtl)
 
 		wa := winActive.Peek()
 		paintActive := paintutil.PaintActive(c, r, p.Visible())
@@ -778,9 +648,9 @@ func ElasticSlider(value *ui.Signal[float64], lo, hi float64, o ElasticSliderOpt
 			return
 		}
 		if frame.Animating {
-			pacer.request(p, pace.Peek())
+			pacer.Request(p, pace.Peek())
 		} else {
-			pacer.stop()
+			pacer.Cancel()
 		}
 
 		for _, bar := range bars {

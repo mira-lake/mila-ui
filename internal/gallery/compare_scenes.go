@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -252,7 +253,7 @@ func renderCompareStructuredPane(tasks [3]*ui.Signal[bool], runs *ui.Signal[int]
 				return s.Of(s.Width(s.Fill), s.Padding(8, 10), s.Gap(10), s.Align(s.Center), s.Radius(tok.Radius.Card), s.Background(rowBg(tok)), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(tok.Border.Subtle))
 			})).Children(func() {
 				checkbox.Checkbox(tasks[i], checkbox.Options{
-					Label: compareCopy(locale, itemKeys[i]),
+					Label: prop.Str(compareCopy(locale, itemKeys[i])),
 				})
 				ui.Box().Style(s.Grow(1))
 				tone := func(tok *theme.Tokens) theme.Tone {

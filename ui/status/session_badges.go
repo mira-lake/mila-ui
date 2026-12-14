@@ -105,7 +105,7 @@ func SessionRuntimeTag(o SessionRuntimeOptions) ui.Element {
 	tokens := probe.Tokens()
 	tagOpts := tag.Options{
 		Size: tag.TagMicro,
-		ColorFunc: func() s.Color {
+		Color: func() s.Color {
 			tok := *tokens.Get()
 			tone := tok.TintTone(sessionRuntimeTone(tok, readKind()), readTint())
 			return tone.Mark
@@ -194,7 +194,7 @@ func SessionWorkerBadge(o SessionWorkerBadgeOptions) ui.Element {
 	c := ui.Current()
 	readCount, countDyn, initCount := readers.Initial(o.Count, o.CountFunc)
 	readTone, toneDyn, initTone := readers.Initial(o.Tone, o.ToneFunc)
-	readMax, _, _ := readers.Initial(o.Max, o.MaxFunc)
+	readMax, maxDyn, _ := readers.Initial(o.Max, o.MaxFunc)
 	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
 	readTint, _, _ := readers.Initial(o.Tint, o.TintFunc)
 
@@ -215,7 +215,7 @@ func SessionWorkerBadge(o SessionWorkerBadgeOptions) ui.Element {
 			}
 			return tok.TintTone(tok.Accent.Purple, readTint())
 		}
-		return renderSessionCountBadge(c, readCount, countDyn, readMax, readLabel, labelKey, toneFn, glyph)
+		return renderSessionCountBadge(c, readCount, countDyn, readMax, maxDyn, readLabel, labelKey, toneFn, glyph)
 	}
 
 	// Dynamic tone switches between dot-based Active and icon-based Family badges.
@@ -237,7 +237,7 @@ func SessionWorkerBadge(o SessionWorkerBadgeOptions) ui.Element {
 				}
 				return tok.TintTone(tok.Accent.Purple, readTint())
 			}
-			renderSessionCountBadge(c, readCount, false, readMax, readLabel, labelKey, toneFn, glyph)
+			renderSessionCountBadge(c, readCount, false, readMax, maxDyn, readLabel, labelKey, toneFn, glyph)
 		})
 	})
 	return host
@@ -248,6 +248,7 @@ func renderSessionCountBadge(
 	curCount func() int,
 	hideOnNonPositive bool,
 	curMax func() int,
+	maxDyn bool,
 	curLabel func() string,
 	labelKey string,
 	toneFn func(theme.Tokens) theme.Tone,
@@ -261,31 +262,47 @@ func renderSessionCountBadge(
 	})
 
 	if glyph != nil {
-		readBadge := func() badge.Options {
-			limit := curMax()
-			if limit <= 0 {
-				limit = badge.BadgeDefaultMax
+		resolveLimit := func(v int) int {
+			if v <= 0 {
+				return badge.BadgeDefaultMax
 			}
-			return badge.Options{
-				Count:  curCount(),
+			return v
+		}
+		mountBadge := func(limit int) ui.Element {
+			el := badge.Count(curCount, badge.Options{
 				Max:    limit,
-				Icon:   glyph,
+				Icon:   func() *ui.SVG { return glyph },
 				Subtle: true,
-				Tone:   badge.BadgeNeutral,
-				Label:  labelMemo.Get(),
-			}
-		}
-		el := badge.Badge(readBadge).Role(ui.RoleGroup).Tooltip(labelMemo)
+				Tone:   func() badge.Tone { return badge.BadgeNeutral },
+				Label:  labelMemo.Get,
+			}).Role(ui.RoleGroup).Tooltip(labelMemo)
 
-		tokens := paintutil.ObserveTheme(el)
-		el.Style(s.Dynamic(func() s.Attr {
-			tok := *tokens.Get()
-			return microBadgeAttr(tok, toneFn(tok))
-		}))
-		if hideOnNonPositive {
-			el.Hidden(func() bool { return curCount() <= 0 })
+			tokens := paintutil.ObserveTheme(el)
+			el.Style(s.Dynamic(func() s.Attr {
+				tok := *tokens.Get()
+				return microBadgeAttr(tok, toneFn(tok))
+			}))
+			return el
 		}
-		return el
+		if !maxDyn {
+			el := mountBadge(resolveLimit(readers.UntrackValue(curMax)))
+			if hideOnNonPositive {
+				el.Hidden(func() bool { return curCount() <= 0 })
+			}
+			return el
+		}
+		host := ui.Row().Style(s.NoShrink(true))
+		if hideOnNonPositive {
+			host.Hidden(func() bool { return curCount() <= 0 })
+		}
+		host.Children(func() {
+			ui.DynamicOn(func() int {
+				return resolveLimit(curMax())
+			}, func(limit int) {
+				mountBadge(limit)
+			})
+		})
+		return host
 	}
 
 	el := ui.Row().Style(
@@ -349,7 +366,7 @@ type SessionRunningBadgeOptions struct {
 func SessionRunningBadge(o SessionRunningBadgeOptions) ui.Element {
 	c := ui.Current()
 	readCount, countDyn, initCount := readers.Initial(o.Count, o.CountFunc)
-	readMax, _, _ := readers.Initial(o.Max, o.MaxFunc)
+	readMax, maxDyn, _ := readers.Initial(o.Max, o.MaxFunc)
 	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
 	readTint, _, _ := readers.Initial(o.Tint, o.TintFunc)
 
@@ -357,7 +374,7 @@ func SessionRunningBadge(o SessionRunningBadgeOptions) ui.Element {
 		return ui.Element{}
 	}
 
-	return renderSessionCountBadge(c, readCount, countDyn, readMax, readLabel, "sessionRunningCount", func(tok theme.Tokens) theme.Tone {
+	return renderSessionCountBadge(c, readCount, countDyn, readMax, maxDyn, readLabel, "sessionRunningCount", func(tok theme.Tokens) theme.Tone {
 		return tok.TintTone(tok.Status.Info, readTint())
 	}, nil)
 }
@@ -381,14 +398,14 @@ type SessionShellBadgeOptions struct {
 func SessionShellBadge(o SessionShellBadgeOptions) ui.Element {
 	c := ui.Current()
 	readCount, countDyn, initCount := readers.Initial(o.Count, o.CountFunc)
-	readMax, _, _ := readers.Initial(o.Max, o.MaxFunc)
+	readMax, maxDyn, _ := readers.Initial(o.Max, o.MaxFunc)
 	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
 
 	if !countDyn && initCount <= 0 {
 		return ui.Element{}
 	}
 
-	return renderSessionCountBadge(c, readCount, countDyn, readMax, readLabel, "sessionShellCount", func(tok theme.Tokens) theme.Tone {
+	return renderSessionCountBadge(c, readCount, countDyn, readMax, maxDyn, readLabel, "sessionShellCount", func(tok theme.Tokens) theme.Tone {
 		return tok.Status.Neutral
 	}, icons.Terminal())
 }
@@ -423,15 +440,13 @@ func SessionWorktreeBadge(o SessionWorktreeOptions) ui.Element {
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "sessionWorktree", nil)
 	})
 
-	readBadge := func() badge.Options {
-		return badge.Options{
-			Icon:   icons.GitBranch(),
-			Subtle: true,
-			Tone:   badge.BadgeNeutral,
-			Label:  labelMemo.Get(),
-		}
-	}
-	el := badge.Badge(readBadge).Role(ui.RoleGroup)
+	branchIcon := icons.GitBranch()
+	el := badge.Badge(badge.Options{
+		Icon:   func() *ui.SVG { return branchIcon },
+		Subtle: true,
+		Tone:   func() badge.Tone { return badge.BadgeNeutral },
+		Label:  labelMemo.Get,
+	}).Role(ui.RoleGroup)
 
 	tokens := paintutil.ObserveTheme(el)
 

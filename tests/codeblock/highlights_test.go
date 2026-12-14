@@ -13,27 +13,27 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestBlackCodeBlockHighlightsUseNativeGutter(t *testing.T) {
 	parent := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack}).Theme
 	var st codeblock.State
-	styleSig := ui.NewSignal(codeblock.CodeStyleAuto)
 	themeSig := ui.NewSignal[*editor.Theme](nil)
-	highlightsSig := ui.NewSignalFunc([]codeblock.CodeLineRange{
+	st.SetHighlights([]codeblock.CodeLineRange{
 		{First: 0, Last: 1}, {First: 2, Last: 3}, {First: 4, Last: 99}, {First: 5, Last: 5},
-	}, nil)
+	})
 	const source = "package sample\r\n\r\nvar answer = 42\r\n"
 	tt := testkit.New(t, func() {
-		codeblock.CodeBlock(&st, source, codeblock.Options{
-			Title:          "sample.go",
-			Language:       "go",
-			Controls:       true,
-			Height:         140,
-			StyleFunc:      styleSig.Get,
-			ThemeFunc:      themeSig.Get,
-			HighlightsFunc: highlightsSig.Get,
+		ui.DynamicOn(themeSig.Get, func(custom *editor.Theme) {
+			codeblock.CodeBlock(&st, source, codeblock.Options{
+				Title:    prop.Str("sample.go"),
+				Language: prop.Str("go"),
+				Controls: true,
+				Height:   140,
+				Theme:    custom,
+			})
 		})
 	}, testkit.WithSize(440, 190), testkit.WithMode(theme.AppearanceBlack))
 	e := st.Editor()
@@ -64,20 +64,20 @@ func TestBlackCodeBlockHighlightsUseNativeGutter(t *testing.T) {
 		t.Error("native gutter mark did not paint on the blank line with line numbers hidden")
 	}
 	st.Select(0, len(source))
-	styleSig.Set(codeblock.CodeStyleClassic)
+	st.SetStyle(codeblock.CodeStyleClassic)
 	tt.Frame()
 	if len(e.GutterMarks) != 0 || len(e.LineBackgrounds) != 2 || st.SelectedSource() != source {
 		t.Fatalf("named style: row fills %v, marks %v, selection %q", e.LineBackgrounds, e.GutterMarks, st.SelectedSource())
 	}
 	custom := &editor.Theme{Background: s.Hex("#121315")}
-	styleSig.Set(codeblock.CodeStyleMila)
+	st.SetStyle(codeblock.CodeStyleMila)
 	themeSig.Set(custom)
 	tt.Frame()
 	if len(e.GutterMarks) != 0 || len(e.LineBackgrounds) != 2 || e.Theme != custom {
 		t.Fatalf("custom style: row fills %v, marks %v, theme %p", e.LineBackgrounds, e.GutterMarks, e.Theme)
 	}
 	themeSig.Set(nil)
-	highlightsSig.Set(nil)
+	st.SetHighlights(nil)
 	tt.Frame()
 	if len(e.GutterMarks) != 0 || len(e.LineBackgrounds) != 0 {
 		t.Fatal("switching back to OLED with no highlights left stale emphasis")
@@ -178,7 +178,9 @@ func TestCodeBlockScrollToRecomputesAfterWrapAndResize(t *testing.T) {
 	var st codeblock.State
 	st.SetLineNumbers(true)
 	tt := testkit.New(t, func() {
-		codeblock.CodeBlock(&st, source, codeblock.Options{HeightFunc: height.Get, HideHeader: true})
+		ui.DynamicOn(height.Get, func(h float32) {
+			codeblock.CodeBlock(&st, source, codeblock.Options{Height: h, HideHeader: true})
+		})
 	}, testkit.WithSize(320, 420))
 	st.ScrollTo(300)
 	st.SetWrap(true)
@@ -351,7 +353,7 @@ func TestCodeBlockWashPreservesResolvedSyntaxContrast(t *testing.T) {
 				const source = "package demo\n// note\nvar sample = 1\nvar other = 2"
 				tt := testkit.New(t, func() {
 					codeblock.CodeBlock(&state, source, codeblock.Options{
-						HideHeader: true, Language: "go", Height: 116,
+						HideHeader: true, Language: prop.Str("go"), Height: 116,
 						Highlights: []codeblock.CodeLineRange{{First: 2, Last: 2}, {First: 2, Last: 3}},
 					})
 				}, testkit.WithSize(360, 132), testkit.WithAppearanceOptions(theme.AppearanceOptions{

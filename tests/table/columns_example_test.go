@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/table"
 )
 
@@ -71,7 +72,7 @@ func ExampleColumnLayout_columnsMenu() {
 					case "score":
 						ui.Text(project.Score)
 					}
-				}, table.Options{Label: "Projects", Layout: layoutSig}).
+				}, table.Options{Label: prop.Str("Projects"), Layout: layoutSig}).
 					SelectMany(selected).KeepOffset(true).Style(s.Height(200))
 			})
 		})

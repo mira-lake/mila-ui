@@ -430,27 +430,28 @@ func renderSessionTranscript(
 							"WorkingBar already includes a quick Todo trigger. Which default card set should the companion panel show?")).
 							Style(wbLabelSize(tok), s.FontWeight(500), wbPrimaryText(tok))
 
-						radiocard.RadioCards(t.qaChoice, []radiocard.Option{
-							{
-								ID:          "three-cards",
-								Label:       wbText(locale, "默认 3 张卡（执行环境 / 上下文 / 协作）", "Default 3 cards (Environment / Context / Collaboration)"),
-								Description: wbText(locale, "执行计划留在面板设置里按需开启，减少与 WorkingBar 重复。", "Keep Execution plan optional in panel settings to avoid duplicating WorkingBar."),
-								Meta:        wbText(locale, "推荐", "Recommended"),
-							},
-							{
-								ID:          "four-cards",
-								Label:       wbText(locale, "保留全部 4 张卡，执行计划默认折起", "Keep all 4 cards with Execution plan folded"),
-								Description: wbText(locale, "在右侧始终露出单行进度摘要，点击即可展开完整清单。", "Always show a single-line plan summary in the companion pane that expands on click."),
-							},
-						}, radiocard.Options{
-							Label:        wbText(locale, "辅助面板默认卡片配置", "Companion default cards"),
-							Layout:       radiocard.List,
-							Compact:      true,
-							ReduceMotion: reduced,
-							OnChange: func(_ string) {
-								t.qaConfirmed.Set(false)
-							},
-						}).Key("qa-options")
+						wbWithReduced(reduced, func() {
+							radiocard.RadioCards(t.qaChoice, []radiocard.Option{
+								{
+									ID:          "three-cards",
+									Label:       wbText(locale, "默认 3 张卡（执行环境 / 上下文 / 协作）", "Default 3 cards (Environment / Context / Collaboration)"),
+									Description: wbText(locale, "执行计划留在面板设置里按需开启，减少与 WorkingBar 重复。", "Keep Execution plan optional in panel settings to avoid duplicating WorkingBar."),
+									Meta:        wbText(locale, "推荐", "Recommended"),
+								},
+								{
+									ID:          "four-cards",
+									Label:       wbText(locale, "保留全部 4 张卡，执行计划默认折起", "Keep all 4 cards with Execution plan folded"),
+									Description: wbText(locale, "在右侧始终露出单行进度摘要，点击即可展开完整清单。", "Always show a single-line plan summary in the companion pane that expands on click."),
+								},
+							}, radiocard.Options{
+								Label:   wbProp(locale, "辅助面板默认卡片配置", "Companion default cards"),
+								Layout:  radiocard.List,
+								Compact: true,
+								OnChange: func(_ string) {
+									t.qaConfirmed.Set(false)
+								},
+							}).Key("qa-options")
+						}, s.Width(s.Fill), s.MinWidth(0))
 
 						ui.Row().Key("qa-actions").Style(s.Width(s.Fill), s.Align(s.Center), s.Justify(s.End), s.Gap(theme.SpaceTight)).Children(func() {
 							confirmLabel := func() string {

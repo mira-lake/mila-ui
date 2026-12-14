@@ -16,14 +16,13 @@ In-place object-bound plain text reader and editor (`Text`) supporting click/F2 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/editabletext`.
-- Primary call: `editabletext.Text(st, source, o) ui.Element` with `*editabletext.State`, `editabletext.Source`, `editabletext.Options`, and `editabletext.Change`.
-- Static vs reactive options: `Options` pairs `Source`, `State`, `Label`, `Placeholder`, `FontSize`, `FontWeight`, `Multiline`, `MaxLines`, `ReadOnly`, and `Disabled` with reactive `*Func` overrides (`SourceFunc`, `StateFunc`, `LabelFunc`, `PlaceholderFunc`, `FontSizeFunc`, `FontWeightFunc`, `MultilineFunc`, `MaxLinesFunc`, `ReadOnlyFunc`, `DisabledFunc`).
+- Primary call: `editabletext.Text(st, source, o) ui.Element` with `*editabletext.State`, `source` (`editabletext.SourceValue`: static `editabletext.Source` or a `func() editabletext.Source` getter from a signal or memo, not `*ui.Signal` or `*ui.Memo` directly), `editabletext.Options` (`Label`, `Placeholder` `prop.Text`; `FontSize`, `FontWeight`, `Multiline`, `MaxLines`; `ReadOnly prop.Bool`; `OnConfirm func(Change) error`), and `editabletext.Change`. Disable via native `.Disabled(...)` on the returned element or an ancestor.
 - Forms: `EditableText-01..02` (single-line editable names, multiline editable description).
 
 ## State, Identity & Host Ownership
 
-- Retain one `*editabletext.State` per field at a stable address (never copy after use or share across views; zero value is ready). Passing `nil` for both `st` and `Options.StateFunc` panics (`StateFunc` swaps owners when non-nil).
-- Set a stable non-empty `Source.ID` (never derived from `Source.Value`) and bump `Source.Revision` on every external replacement, even if `Value` is unchanged; bind changing sources via `Options.SourceFunc`.
+- Retain one `*editabletext.State` per field at a stable address (never copy after use or share across views; zero value is ready). Passing `nil` for `st` panics; wrap in `ui.DynamicOn` when switching `*editabletext.State` owners.
+- Set a stable non-empty `Source.ID` (never derived from `Source.Value`) and bump `Source.Revision` on every external replacement, even if `Value` is unchanged; pass a reactive `func() editabletext.Source` getter (from a signal or memo) as `source`.
 - No public `Close()` method exists on `ui/editabletext`; release `*editabletext.State` when retiring the host object.
 - The host owns persistence and adoption: `Options.OnConfirm(Change)` receives untrimmed `Change.Value` with `Change.ID` and `Change.Revision`; check both before adopting asynchronously.
 

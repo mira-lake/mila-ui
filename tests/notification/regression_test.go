@@ -2,8 +2,10 @@ package notification_test
 
 import (
 	"fmt"
+	"runtime"
 	"testing"
 	"time"
+	"weak"
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
@@ -16,7 +18,7 @@ func TestNotificationPreMountSameIDUpdateAndMountHandoff(t *testing.T) {
 		var oldAct, newAct, oldClose, newClose int
 		h := testkit.New(t, func() {
 			ui.Button("Open old").OnClick(func() {
-				state.Show(notification.Options{
+				state.Show(notification.Notice{
 					ID:          "sync",
 					Title:       "Old title",
 					Description: "Old detail",
@@ -27,7 +29,7 @@ func TestNotificationPreMountSameIDUpdateAndMountHandoff(t *testing.T) {
 				})
 			})
 			ui.Button("Open new").OnClick(func() {
-				state.Show(notification.Options{
+				state.Show(notification.Notice{
 					ID:          "sync",
 					Title:       "New title",
 					Description: "New detail",
@@ -70,7 +72,7 @@ func TestNotificationPreMountSameIDUpdateAndMountHandoff(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Button("Host").OnClick(func() {})
 			ui.Button("Show v1").OnClick(func() {
-				state.Show(notification.Options{
+				state.Show(notification.Notice{
 					ID:             "job",
 					Title:          "Job v1",
 					Action:         "Inspect",
@@ -81,7 +83,7 @@ func TestNotificationPreMountSameIDUpdateAndMountHandoff(t *testing.T) {
 				})
 			})
 			ui.Button("Show v2").OnClick(func() {
-				state.Show(notification.Options{
+				state.Show(notification.Notice{
 					ID:             "job",
 					Title:          "Job v2",
 					Action:         "Inspect",
@@ -92,7 +94,7 @@ func TestNotificationPreMountSameIDUpdateAndMountHandoff(t *testing.T) {
 				})
 			})
 			ui.Button("Show v3").OnClick(func() {
-				state.Show(notification.Options{
+				state.Show(notification.Notice{
 					ID:             "job",
 					Title:          "Job v3",
 					Tone:           notification.NotificationSuccess,
@@ -104,7 +106,7 @@ func TestNotificationPreMountSameIDUpdateAndMountHandoff(t *testing.T) {
 				})
 			})
 			ui.Show(mountViewport, func() {
-				notification.NotificationViewport(&state)
+				notification.NotificationViewport(&state, notification.NotificationViewportOptions{})
 			})
 		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 
@@ -147,7 +149,7 @@ func TestNotificationPreMountSameIDUpdateAndMountHandoff(t *testing.T) {
 		h.AssertBudget("post-mount same-ID update mounts zero elements", testkit.Budget{
 			Made: testkit.Zero,
 		}, func() {
-			state.Show(notification.Options{
+			state.Show(notification.Notice{
 				ID:             "job",
 				Title:          "Job v3",
 				Tone:           notification.NotificationSuccess,
@@ -176,11 +178,11 @@ func TestNotificationNativeToastSameIDIsolation(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ctx = ui.Current()
-		notification.NotificationViewport(&state)
+		notification.NotificationViewport(&state, notification.NotificationViewportOptions{})
 	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 
 	// Show managed and native toasts with the exact same business ID "sync".
-	gotID := state.Show(notification.Options{
+	gotID := state.Show(notification.Notice{
 		ID:             "sync",
 		Title:          "Managed v1",
 		Action:         "Managed action",
@@ -221,7 +223,7 @@ func TestNotificationNativeToastSameIDIsolation(t *testing.T) {
 	}
 
 	// Updating managed "sync" must not overwrite native "sync".
-	state.Show(notification.Options{
+	state.Show(notification.Notice{
 		ID:             "sync",
 		Title:          "Managed v2",
 		Action:         "Managed action",
@@ -245,7 +247,7 @@ func TestNotificationNativeToastSameIDIsolation(t *testing.T) {
 	}
 
 	// Re-open managed "sync" and verify native CloseToast("sync") only closes native.
-	state.Show(notification.Options{
+	state.Show(notification.Notice{
 		ID:             "sync",
 		Title:          "Managed v3",
 		Action:         "Managed action",
@@ -300,17 +302,17 @@ func TestNotificationPushedOutCardPreservesOrderAfterChurn(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ctx = ui.Current()
-		notification.NotificationViewportWithOptions(&state, notification.NotificationViewportOptions{
+		notification.NotificationViewport(&state, notification.NotificationViewportOptions{
 			Stack: notification.NotificationStackExpanded,
 		})
 	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 
 	// Keep one sticky notice open and churn transient notices first.
-	state.Show(notification.Options{ID: "sticky", Title: "Sticky", Duration: -1})
+	state.Show(notification.Notice{ID: "sticky", Title: "Sticky", Duration: -1})
 	h.Frame()
 	for i := 0; i < 40; i++ {
 		id := fmt.Sprintf("churn-%d", i)
-		state.Show(notification.Options{ID: id, Title: id, Duration: -1})
+		state.Show(notification.Notice{ID: id, Title: id, Duration: -1})
 		h.Frame()
 		state.Dismiss(id)
 		h.Frame()
@@ -346,16 +348,16 @@ func TestNotificationPushedOutCardPreservesOrderAfterChurn(t *testing.T) {
 	var ctx2 *ui.Context
 	h2 := testkit.New(t, func() {
 		ctx2 = ui.Current()
-		notification.NotificationViewportWithOptions(&st2, notification.NotificationViewportOptions{
+		notification.NotificationViewport(&st2, notification.NotificationViewportOptions{
 			Stack: notification.NotificationStackCollapsible,
 		})
 	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 
-	st2.Show(notification.Options{ID: "sticky", Title: "Sticky", Duration: -1})
+	st2.Show(notification.Notice{ID: "sticky", Title: "Sticky", Duration: -1})
 	h2.Frame()
 	for i := 0; i < 40; i++ {
 		id := fmt.Sprintf("c-%d", i)
-		st2.Show(notification.Options{ID: id, Title: id, Duration: -1})
+		st2.Show(notification.Notice{ID: id, Title: id, Duration: -1})
 		h2.Frame()
 		st2.Dismiss(id)
 		h2.Frame()
@@ -380,4 +382,147 @@ func TestNotificationPushedOutCardPreservesOrderAfterChurn(t *testing.T) {
 	if !(frontBox.Y < backBox.Y) {
 		t.Fatalf("re-shown Sticky jumped ahead of newer Native 2 in collapsible stack: front.Y=%v sticky.Y=%v", frontBox.Y, backBox.Y)
 	}
+}
+
+func TestNotificationReplacePauseResumeNearExpiry(t *testing.T) {
+	var state notification.State
+	closed := 0
+	h := testkit.New(t, func() {
+		notification.NotificationViewport(&state, notification.NotificationViewportOptions{})
+	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+
+	state.Show(notification.Notice{
+		ID:             "exp",
+		Title:          "Initial",
+		Duration:       200 * time.Millisecond,
+		NoPauseOnHover: false,
+		OnClose:        func() { closed++ },
+	})
+	h.Frame()
+	h.MoveTo(ui.Point{X: 2, Y: 390})
+	h.Advance(150 * time.Millisecond)
+
+	// Hover to pause right near expiry, then replace same ID with a longer deadline.
+	r, ok := h.Find("Initial")
+	if !ok {
+		t.Fatal("initial notice missing before pause")
+	}
+	h.MoveTo(r.Center())
+	h.Frame()
+	state.Show(notification.Notice{
+		ID:             "exp",
+		Title:          "Extended",
+		Duration:       time.Second,
+		NoPauseOnHover: true,
+		OnClose:        func() { closed++ },
+	})
+	h.Frame()
+	h.MoveTo(ui.Point{X: 2, Y: 390})
+	h.Advance(400 * time.Millisecond)
+	if !h.HasText("Extended") || closed != 0 {
+		t.Fatalf("extended notice closed early: texts=%v closed=%d", h.Texts(), closed)
+	}
+	h.Advance(700 * time.Millisecond)
+	if h.HasText("Extended") || closed != 1 {
+		t.Fatalf("extended notice failed to expire at new deadline: texts=%v closed=%d", h.Texts(), closed)
+	}
+}
+
+func TestNotificationUnmountReleasesElementHandlesAndGuardsSameIDRemount(t *testing.T) {
+	t.Run("unmount releases context strongly held by actionEl and closeEl", func(t *testing.T) {
+		var state notification.State
+		var weakCtx weak.Pointer[ui.Context]
+
+		t.Run("window", func(t *testing.T) {
+			shown := ui.NewSignal(true)
+			h := testkit.New(t, func() {
+				weakCtx = weak.Make(ui.Current())
+				ui.Show(shown, func() {
+					notification.NotificationViewport(&state, notification.NotificationViewportOptions{})
+				})
+			}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+
+			state.Show(notification.Notice{
+				ID:           "retain-check",
+				Title:        "Retain check",
+				Action:       "Undo",
+				Duration:     5 * time.Second,
+				ShowProgress: true,
+			})
+			h.Frame()
+			if !h.HasText("Undo") {
+				t.Fatal("notification action button did not mount")
+			}
+
+			shown.Set(false)
+			h.Frame()
+		})
+
+		collected := false
+		for range 50 {
+			runtime.GC()
+			if weakCtx.Value() == nil {
+				collected = true
+				break
+			}
+			time.Sleep(2 * time.Millisecond)
+		}
+		runtime.KeepAlive(&state)
+		if !collected {
+			t.Fatal("unmounted notification State still strongly retains closed *ui.Context via card element handles")
+		}
+	})
+
+	t.Run("same-ID card remount preserves newer handles on stale cleanup", func(t *testing.T) {
+		var state notification.State
+		gen := ui.NewSignal(0)
+		h := testkit.New(t, func() {
+			ui.DynamicOn(gen.Get, func(int) {
+				notification.NotificationViewport(&state, notification.NotificationViewportOptions{})
+			})
+		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+
+		state.Show(notification.Notice{
+			ID:       "keep",
+			Title:    "Keep notice",
+			Action:   "Retry",
+			Duration: -1,
+		})
+		state.Show(notification.Notice{
+			ID:       "close-me",
+			Title:    "Close notice",
+			Action:   "DismissMe",
+			Duration: -1,
+		})
+		h.Frame()
+
+		// Remount viewport so new cards mount for the same IDs and stale card cleanups run.
+		gen.Set(1)
+		h.Frame()
+		if !h.HasText("Retry") || !h.HasText("Close notice") {
+			t.Fatalf("remounted cards missing: texts=%v", h.Texts())
+		}
+
+		// Tab to "Close notice"'s action button and dismiss via Escape;
+		// focus handoff must land on "keep"'s new "Retry" actionEl handle.
+		for range 6 {
+			h.Key(0, ui.KeyTab)
+			if h.Focused("DismissMe") {
+				break
+			}
+		}
+		if !h.Focused("DismissMe") {
+			t.Fatal("failed to focus Close notice action button after viewport remount")
+		}
+		h.Key(0, ui.KeyEscape)
+		h.Frame()
+		h.Frame()
+		if h.HasText("Close notice") {
+			t.Fatal("Close notice was not dismissed")
+		}
+		if !h.Focused("Retry") {
+			t.Fatal("focus handoff after same-ID remount did not focus new Retry actionEl (clobbered by stale cleanup)")
+		}
+	})
 }

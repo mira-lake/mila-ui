@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/gauge"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -37,16 +38,27 @@ func assertGaugeSettled(t *testing.T, h *testkit.Harness) {
 	}
 }
 
+func constFloat(v float64) func() float64 {
+	return func() float64 { return v }
+}
+
+func constThresholds(ts []gauge.GaugeThreshold) func() []gauge.GaugeThreshold {
+	return func() []gauge.GaugeThreshold { return ts }
+}
+
+func constTone(t gauge.Tone) func() gauge.Tone {
+	return func() gauge.Tone { return t }
+}
+
 func TestGaugePaintOnlyRetargetAndSettled(t *testing.T) {
 	value := ui.NewSignal(67.0)
 	h := testkit.New(t, func() {
-		gauge.Gauge(gauge.Options{
-			Label:     "Usage",
-			ValueFunc: value.Get,
-			Thresholds: []gauge.GaugeThreshold{
+		gauge.Gauge(value, gauge.Options{
+			Label: prop.Str("Usage"),
+			Thresholds: constThresholds([]gauge.GaugeThreshold{
 				{From: 0, Label: "Normal"},
 				{From: 70, Label: "High", Tone: gauge.GaugeWarning},
-			},
+			}),
 		})
 	}, testkit.WithSize(240, 240))
 
@@ -81,25 +93,25 @@ func TestGaugePaintOnlyRetargetAndSettled(t *testing.T) {
 func TestGaugeInvalidUnknownAndZero(t *testing.T) {
 	cases := []struct {
 		name  string
+		val   float64
 		o     gauge.Options
 		want  string
 		known bool
 	}{
-		{"zero", gauge.Options{}, "0%", true},
-		{"clamp", gauge.Options{Value: 150}, "100%", true},
-		{"units", gauge.Options{Value: 36, Min: -20, Max: 120, Unit: "°C", Decimals: 1}, "36.0°C", true},
-		{"nan", gauge.Options{Value: math.NaN()}, "", false},
-		{"infinity", gauge.Options{Value: math.Inf(1)}, "", false},
-		{"bounds", gauge.Options{Min: 5, Max: 5}, "", false},
-		{"reverse", gauge.Options{Min: 20, Max: 10}, "", false},
-		{"unknown", gauge.Options{Unknown: true}, "", false},
-		{"negative-size", gauge.Options{Value: 50, Size: -20}, "50%", true},
+		{"zero", 0, gauge.Options{}, "0%", true},
+		{"clamp", 150, gauge.Options{}, "100%", true},
+		{"units", 36, gauge.Options{Min: constFloat(-20), Max: constFloat(120), Unit: prop.Str("°C"), Decimals: 1}, "36.0°C", true},
+		{"nan", math.NaN(), gauge.Options{}, "", false},
+		{"infinity", math.Inf(1), gauge.Options{}, "", false},
+		{"bounds", 0, gauge.Options{Min: constFloat(5), Max: constFloat(5)}, "", false},
+		{"reverse", 0, gauge.Options{Min: constFloat(20), Max: constFloat(10)}, "", false},
+		{"unknown", 0, gauge.Options{Unknown: prop.True}, "", false},
+		{"negative-size", 50, gauge.Options{Size: -20}, "50%", true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			tc.o.Label = "Reading"
-			tc.o.ReduceMotion = true
-			h := testkit.New(t, func() { gauge.Gauge(tc.o) }, testkit.WithSize(240, 240))
+			tc.o.Label = prop.Str("Reading")
+			h := testkit.New(t, func() { gauge.Gauge(tc.val, tc.o) }, testkit.WithSize(240, 240), testkit.WithReduceMotion(true))
 			a, ok := h.AccessByRole(ui.RoleMeter, "Reading")
 			if tc.known {
 				if !ok || a.Value != tc.want {
@@ -124,8 +136,8 @@ func TestGaugeCompactStableBoundsAndIndependentWindows(t *testing.T) {
 	valueB := ui.NewSignal(100.0)
 
 	a := testkit.New(t, func() {
-		gauge.Gauge(gauge.Options{Label: "Context", ValueFunc: valueA.Get, Compact: true, Decimals: 1, ReduceMotion: true})
-	}, testkit.WithSize(390, 80))
+		gauge.Gauge(valueA, gauge.Options{Label: prop.Str("Context"), Compact: true, Decimals: 1})
+	}, testkit.WithSize(390, 80), testkit.WithReduceMotion(true))
 	r := a.MustAccessNamed("Context")
 	a.AssertBudget("compact value change keeps bounds", testkit.Budget{Made: testkit.Zero, Measured: testkit.Zero}, func() {
 		valueA.Set(100)
@@ -137,8 +149,8 @@ func TestGaugeCompactStableBoundsAndIndependentWindows(t *testing.T) {
 	}
 
 	b := testkit.New(t, func() {
-		gauge.Gauge(gauge.Options{Label: "Context", ValueFunc: valueB.Get, Compact: true, Decimals: 1, ReduceMotion: true})
-	}, testkit.WithSize(390, 80))
+		gauge.Gauge(valueB, gauge.Options{Label: prop.Str("Context"), Compact: true, Decimals: 1})
+	}, testkit.WithSize(390, 80), testkit.WithReduceMotion(true))
 	valueA.Set(25)
 	a.Frame()
 	aa := a.MustAccessNamed("Context")
@@ -154,8 +166,8 @@ func TestGaugeFullReadingCoversTrack(t *testing.T) {
 		t.Run(fmt.Sprintf("compact=%t", compact), func(t *testing.T) {
 			value := ui.NewSignal(0.0)
 			h := testkit.New(t, func() {
-				gauge.Gauge(gauge.Options{ValueFunc: value.Get, Compact: compact, ReduceMotion: true})
-			}, testkit.WithSize(240, 240), testkit.WithMode(theme.AppearanceLight))
+				gauge.Gauge(value, gauge.Options{Compact: compact})
+			}, testkit.WithSize(240, 240), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			trackPixels := func() int {
 				n := 0
 				p := h.Image().Pix
@@ -181,7 +193,7 @@ func TestGaugeFullReadingCoversTrack(t *testing.T) {
 func TestGaugeSystemReducedMotionAndDisabledStopAnimation(t *testing.T) {
 	value := ui.NewSignal(67.0)
 	h := testkit.New(t, func() {
-		gauge.Gauge(gauge.Options{Label: "Usage", ValueFunc: value.Get})
+		gauge.Gauge(value, gauge.Options{Label: prop.Str("Usage")})
 	}, testkit.WithSize(240, 240))
 	h.Advance(80 * time.Millisecond)
 	h.SetReduceMotion(true)
@@ -197,7 +209,7 @@ func TestGaugeSystemReducedMotionAndDisabledStopAnimation(t *testing.T) {
 	val2 := ui.NewSignal(67.0)
 	h2 := testkit.New(t, func() {
 		ui.Column().Style(s.Width(240), s.Height(240)).Disabled(disabled).Children(func() {
-			gauge.Gauge(gauge.Options{Label: "Usage", ValueFunc: val2.Get})
+			gauge.Gauge(val2, gauge.Options{Label: prop.Str("Usage")})
 		})
 	}, testkit.WithSize(240, 240))
 	h2.Advance(80 * time.Millisecond)
@@ -214,14 +226,12 @@ func TestGaugeAppearancesLiveThemeSwitchAndScopedTokens(t *testing.T) {
 		for _, hc := range []bool{false, true} {
 			t.Run(fmt.Sprintf("%s/hc=%t", mode, hc), func(t *testing.T) {
 				h := testkit.New(t, func() {
-					gauge.Gauge(gauge.Options{
-						Label:        "Load",
-						Detail:       "Last 5m",
-						Value:        75,
-						Tone:         gauge.GaugeAccent,
-						ReduceMotion: true,
+					gauge.Gauge(75.0, gauge.Options{
+						Label:  prop.Str("Load"),
+						Detail: prop.Str("Last 5m"),
+						Tone:   constTone(gauge.GaugeAccent),
 					})
-				}, testkit.WithSize(240, 240), testkit.WithMode(mode), testkit.WithHighContrast(hc))
+				}, testkit.WithSize(240, 240), testkit.WithMode(mode), testkit.WithHighContrast(hc), testkit.WithReduceMotion(true))
 				h.MustAccessByRole(ui.RoleMeter, "Load")
 				assertGaugeSettled(t, h)
 			})
@@ -231,12 +241,12 @@ func TestGaugeAppearancesLiveThemeSwitchAndScopedTokens(t *testing.T) {
 	darkTok := theme.Resolve(theme.AppearanceDark, false)
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Gap(12), s.Padding(8)).Children(func() {
-			gauge.Gauge(gauge.Options{Label: "Root", Value: 60, Size: 100, ReduceMotion: true})
+			gauge.Gauge(60.0, gauge.Options{Label: prop.Str("Root"), Size: 100})
 			theme.WithTokens(ui.NewSignal(darkTok), func() {
-				gauge.Gauge(gauge.Options{Label: "Scoped", Value: 60, Size: 100, ReduceMotion: true})
+				gauge.Gauge(60.0, gauge.Options{Label: prop.Str("Scoped"), Size: 100})
 			})
 		})
-	}, testkit.WithSize(260, 160), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(260, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	before := bytes.Clone(h.Image().Pix)
 	h.SetMode(theme.AppearanceBlack)
@@ -248,9 +258,9 @@ func TestGaugeAppearancesLiveThemeSwitchAndScopedTokens(t *testing.T) {
 	subTheme := ui.NewSignal(ui.LightTheme())
 	hThemed := testkit.New(t, func() {
 		ui.Themed(subTheme).Style(s.Padding(8)).Children(func() {
-			gauge.Gauge(gauge.Options{Label: "Sub", Value: 0, Size: 100, ReduceMotion: true})
+			gauge.Gauge(0.0, gauge.Options{Label: prop.Str("Sub"), Size: 100})
 		})
-	}, testkit.WithSize(140, 140), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(140, 140), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	lightPix := bytes.Clone(hThemed.Image().Pix)
 	subTheme.Set(ui.DarkTheme())
@@ -276,14 +286,14 @@ func TestGaugeAppearancesLiveThemeSwitchAndScopedTokens(t *testing.T) {
 func TestGaugeMeterToGroupClearsRangeAndBoundaryLayoutWidths(t *testing.T) {
 	// 1. Meter -> Group clears stale Min/Max/Now to match a freshly mounted empty Group.
 	fresh := testkit.New(t, func() {
-		gauge.Gauge(gauge.Options{Label: "Reading", Unknown: true, ReduceMotion: true})
-	}, testkit.WithSize(240, 240))
+		gauge.Gauge(0.0, gauge.Options{Label: prop.Str("Reading"), Unknown: prop.True})
+	}, testkit.WithSize(240, 240), testkit.WithReduceMotion(true))
 	wantEmpty := fresh.MustAccessByRole(ui.RoleGroup, "Reading")
 
 	val := ui.NewSignal(42.0)
 	h := testkit.New(t, func() {
-		gauge.Gauge(gauge.Options{Label: "Reading", ValueFunc: val.Get, Min: 10, Max: 90, ReduceMotion: true})
-	}, testkit.WithSize(240, 240))
+		gauge.Gauge(val, gauge.Options{Label: prop.Str("Reading"), Min: constFloat(10), Max: constFloat(90)})
+	}, testkit.WithSize(240, 240), testkit.WithReduceMotion(true))
 	meter := h.MustAccessByRole(ui.RoleMeter, "Reading")
 	if meter.Min != 10 || meter.Max != 90 || meter.Now != 42 {
 		t.Fatalf("initial meter range = (%v, %v, %v)", meter.Min, meter.Max, meter.Now)
@@ -301,8 +311,8 @@ func TestGaugeMeterToGroupClearsRangeAndBoundaryLayoutWidths(t *testing.T) {
 
 	// 2. Negative finite Size clamps to 80 DIP (zero/NaN/Inf default to 144 DIP).
 	hNeg := testkit.New(t, func() {
-		gauge.Gauge(gauge.Options{Label: "Small", Value: 50, Size: -20, ReduceMotion: true}).Style(s.AlignSelf(s.Start))
-	}, testkit.WithSize(240, 240))
+		gauge.Gauge(50.0, gauge.Options{Label: prop.Str("Small"), Size: -20}).Style(s.AlignSelf(s.Start))
+	}, testkit.WithSize(240, 240), testkit.WithReduceMotion(true))
 	if b := hNeg.MustAccessByRole(ui.RoleMeter, "Small").Bounds; b.W != 80 {
 		t.Fatalf("negative finite Size width = %v, want 80", b.W)
 	}
@@ -311,15 +321,13 @@ func TestGaugeMeterToGroupClearsRangeAndBoundaryLayoutWidths(t *testing.T) {
 	// ordinary finite value updates keep Measured == 0.
 	cVal := ui.NewSignal(10.0)
 	hCompact := testkit.New(t, func() {
-		gauge.Gauge(gauge.Options{
-			Label:        "Compact",
-			ValueFunc:    cVal.Get,
-			Min:          0,
-			Max:          100,
-			Compact:      true,
-			ReduceMotion: true,
+		gauge.Gauge(cVal, gauge.Options{
+			Label:   prop.Str("Compact"),
+			Min:     constFloat(0),
+			Max:     constFloat(100),
+			Compact: true,
 		}).Style(s.AlignSelf(s.Start))
-	}, testkit.WithSize(300, 80))
+	}, testkit.WithSize(300, 80), testkit.WithReduceMotion(true))
 
 	hCompact.AssertBudget("compact finite value update zero measure", testkit.Budget{
 		Made:     testkit.Zero,

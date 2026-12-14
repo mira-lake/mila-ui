@@ -5,10 +5,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/splitcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,18 +19,14 @@ const defaultWindowCaptionIconSize float32 = 13
 type WindowControlsOptions struct {
 	// ButtonWidth overrides each caption button width in DIPs. Zero uses 46 DIP.
 	ButtonWidth float32
-	// ButtonWidthFunc optionally supplies a reactive caption button width.
-	ButtonWidthFunc func() float32
 	// Maximized switches the middle button between Maximize and Restore.
-	Maximized bool
-	// MaximizedFunc optionally supplies a reactive maximized state override.
-	MaximizedFunc func() bool
+	Maximized prop.Bool
 	// MinimizeLabel, MaximizeLabel, RestoreLabel, and CloseLabel optionally
 	// override the localized default accessible names and tooltips.
-	MinimizeLabel string
-	MaximizeLabel string
-	RestoreLabel  string
-	CloseLabel    string
+	MinimizeLabel prop.Text
+	MaximizeLabel prop.Text
+	RestoreLabel  prop.Text
+	CloseLabel    prop.Text
 	// OnMinimize, OnToggleMaximize, and OnClose run when their caption buttons
 	// are activated.
 	OnMinimize       func()
@@ -39,12 +34,9 @@ type WindowControlsOptions struct {
 	OnClose          func()
 	// MinimizeDisabled, MaximizeDisabled, and CloseDisabled optionally disable
 	// individual caption buttons even when a callback is provided.
-	MinimizeDisabled     bool
-	MinimizeDisabledFunc func() bool
-	MaximizeDisabled     bool
-	MaximizeDisabledFunc func() bool
-	CloseDisabled        bool
-	CloseDisabledFunc    func() bool
+	MinimizeDisabled prop.Bool
+	MaximizeDisabled prop.Bool
+	CloseDisabled    prop.Bool
 }
 
 // WindowControls renders desktop Minimize, Maximize/Restore, and Close caption
@@ -57,84 +49,73 @@ func WindowControls(o WindowControlsOptions) ui.Element {
 		s.Align(s.Stretch),
 	)
 	tokens := paintutil.ObserveTheme(row)
+	width := splitcore.WindowCaptionWidth(o.ButtonWidth)
 
-	widthMemo := ui.NewMemo(func() float32 {
-		return splitcore.WindowCaptionWidth(readers.Resolve(o.ButtonWidth, o.ButtonWidthFunc))
-	})
-	maxMemo := ui.NewMemo(func() bool {
-		return readers.Resolve(o.Maximized, o.MaximizedFunc)
-	})
-
+	readMaximized := func() bool {
+		return prop.ReadBool(o.Maximized)
+	}
 	minLabelMemo := ui.NewMemo(func() string {
-		if o.MinimizeLabel != "" {
-			return o.MinimizeLabel
+		if l := prop.ReadText(o.MinimizeLabel); l != "" {
+			return l
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "windowControlMinimize", nil)
 	})
 	maxLabelMemo := ui.NewMemo(func() string {
-		if maxMemo.Get() {
-			if o.RestoreLabel != "" {
-				return o.RestoreLabel
+		if readMaximized() {
+			if l := prop.ReadText(o.RestoreLabel); l != "" {
+				return l
 			}
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "windowControlRestore", nil)
 		}
-		if o.MaximizeLabel != "" {
-			return o.MaximizeLabel
+		if l := prop.ReadText(o.MaximizeLabel); l != "" {
+			return l
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "windowControlMaximize", nil)
 	})
 	closeLabelMemo := ui.NewMemo(func() string {
-		if o.CloseLabel != "" {
-			return o.CloseLabel
+		if l := prop.ReadText(o.CloseLabel); l != "" {
+			return l
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "windowControlClose", nil)
 	})
 
-	minDisabled := ui.NewMemo(func() bool {
-		return readers.Resolve(o.MinimizeDisabled, o.MinimizeDisabledFunc) || o.OnMinimize == nil
-	})
-	maxDisabled := ui.NewMemo(func() bool {
-		return readers.Resolve(o.MaximizeDisabled, o.MaximizeDisabledFunc) || o.OnToggleMaximize == nil
-	})
-	closeDisabled := ui.NewMemo(func() bool {
-		return readers.Resolve(o.CloseDisabled, o.CloseDisabledFunc) || o.OnClose == nil
-	})
-
 	return row.Children(func() {
-		renderWindowCaptionButton("win-min", tokens, widthMemo, minLabelMemo, func() *ui.SVG { return icons.Minus() }, false, minDisabled, o.OnMinimize)
-		renderWindowCaptionButton("win-max", tokens, widthMemo, maxLabelMemo, func() *ui.SVG {
-			if maxMemo.Get() {
+		renderWindowCaptionButton(c, "win-min", tokens, width, minLabelMemo, func() *ui.SVG { return icons.Minus() }, false, o.MinimizeDisabled, o.OnMinimize)
+		renderWindowCaptionButton(c, "win-max", tokens, width, maxLabelMemo, func() *ui.SVG {
+			if readMaximized() {
 				return icons.Copy()
 			}
 			return icons.Square()
-		}, false, maxDisabled, o.OnToggleMaximize)
-		renderWindowCaptionButton("win-close", tokens, widthMemo, closeLabelMemo, func() *ui.SVG { return icons.X() }, true, closeDisabled, o.OnClose)
+		}, false, o.MaximizeDisabled, o.OnToggleMaximize)
+		renderWindowCaptionButton(c, "win-close", tokens, width, closeLabelMemo, func() *ui.SVG { return icons.X() }, true, o.CloseDisabled, o.OnClose)
 	})
 }
 
 func renderWindowCaptionButton(
+	c *ui.Context,
 	key string,
 	tokens ui.Reader[*theme.Tokens],
-	width ui.Reader[float32],
+	width float32,
 	label ui.Reader[string],
 	iconFn func() *ui.SVG,
 	danger bool,
-	disabled ui.Reader[bool],
+	disabledProp prop.Bool,
 	onClick func(),
 ) {
-	hidePress := ui.NewSignal(false)
+	if tokens == nil {
+		tokens = theme.TokensOf()
+	}
+	hidePress := ui.NewSignal(false).OwnedWrite()
 	btn := ui.ButtonBase().
 		Key(key).
 		Style(
+			s.Width(width),
 			s.Height(s.Fill),
 			s.Shrink(0),
 			s.Align(s.Center),
 			s.Justify(s.Center),
 			s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
-				if tok == nil {
-					tok = theme.TokensPtrFor(nil)
-				}
 				hoverBG := tok.Action.GhostHover
 				pressBG := tok.Action.GhostPressed
 				activeIcon := tok.Text.Primary
@@ -144,7 +125,6 @@ func renderWindowCaptionButton(
 					activeIcon = tok.Status.Danger.OnFill
 				}
 				return s.Of(
-					s.Width(width.Get()),
 					s.Cursor(s.CursorPointer),
 					s.Background(s.Transparent),
 					s.TextColor(tok.Text.Secondary),
@@ -160,19 +140,18 @@ func renderWindowCaptionButton(
 		).
 		Label(label.Get).
 		Tooltip(label.Get).
-		Disabled(disabled.Get).
 		DimDisabled(false)
 
-	ui.Effect(func() {
-		tok := tokens.Get()
-		if tok == nil {
-			tok = theme.TokensPtrFor(nil)
-		}
-		tok.ConfigureFocusRing(btn, false)
-	})
+	if onClick == nil {
+		btn.Disabled(true)
+	} else if disabledProp != nil {
+		btn.Disabled(disabledProp)
+	}
+
+	paintutil.BindFocusRing(btn, tokens, nil)
 
 	if onClick != nil {
-		bindCaptionInput(btn, hidePress, disabled, onClick)
+		bindCaptionInput(c, btn, hidePress, disabledProp, onClick)
 	}
 
 	btn.Children(func() {
@@ -185,38 +164,128 @@ func renderWindowCaptionButton(
 	})
 }
 
-func bindCaptionInput(btn ui.Element, hidePress *ui.Signal[bool], disabled ui.Reader[bool], onClick func()) {
-	// Capture can move to another button without resetting the native pressed style.
-	var held bool
-	var generation uint64
-	cancel := func() {
-		if held {
-			held = false
-			generation++
+func bindCaptionInput(c *ui.Context, btn ui.Element, hidePress *ui.Signal[bool], disabledProp prop.Bool, onClick func()) {
+	probe := paintutil.DisabledProbe(btn)
+	effDis := paintutil.EffectiveDisabled(btn)
+	var alive = true
+	var pointerActive, pointerCanceled, pointerReleased bool
+	var spaceActive, spaceCanceled bool
+	var blockClick bool
+
+	ui.OnCleanup(func() { alive = false })
+
+	isDisabledNow := func() bool {
+		if !alive || !btn.Valid() {
+			return true
+		}
+		if disabledProp != nil && ui.Untrack(disabledProp) {
+			return true
+		}
+		return paintutil.DisabledNow(btn, probe)
+	}
+
+	cancelPointer := func() {
+		if pointerActive {
+			pointerCanceled = true
 			hidePress.Set(true)
 		}
 	}
-	btn.OnPressOutside(cancel).OnFocus(func(focused bool) {
+
+	ui.Watch(effDis.Get, func(dis, _ bool) {
+		if dis {
+			cancelPointer()
+			if spaceActive {
+				spaceCanceled = true
+			}
+		}
+	})
+
+	btn.OnPressOutside(cancelPointer).OnFocus(func(focused bool) {
 		if !focused {
-			cancel()
+			cancelPointer()
+			if spaceActive {
+				spaceCanceled = true
+			}
 		}
 	})
 	btn.OnPress(func(down bool) {
-		held = down
 		if down {
 			hidePress.Set(false)
 		}
 	})
-	btn.OnPointer(func(ev ui.PointerEvent) {
-		if ev.Kind == ui.PointerPress && ev.Button == 0 {
-			held = true
-			hidePress.Set(false)
+
+	btn.ObserveInput(func(ev ui.InputEvent) {
+		if !alive || !btn.Valid() {
+			return
+		}
+		switch ev.Kind {
+		case ui.InputPointerUp:
+			if ev.Button == 0 && !ev.Canceled {
+				pointerReleased = true
+			}
+		case ui.InputKeyDown:
+			blockClick = false
+			if ev.Key == ui.KeySpace && !ev.Repeat && ui.Untrack(btn.Focused) {
+				spaceActive = true
+				spaceCanceled = isDisabledNow()
+			}
+		case ui.InputKeyUp:
+			if ev.Key == ui.KeySpace {
+				blockClick = false
+				if spaceActive && (spaceCanceled || isDisabledNow()) {
+					blockClick = true
+					c.Post(func() { blockClick = false })
+				}
+				spaceActive = false
+				spaceCanceled = false
+			}
 		}
 	})
-	guard := mount.GuardPress(btn, paintutil.ObserveHost(btn), func() uint64 { return generation }, disabled.Peek)
-	btn.OnClick(func() {
-		if guard.AllowClick() {
-			onClick()
+
+	btn.OnPointer(func(ev ui.PointerEvent) {
+		if !alive {
+			return
 		}
+		switch ev.Kind {
+		case ui.PointerPress:
+			blockClick = false
+			pointerActive = false
+			pointerCanceled = false
+			pointerReleased = false
+			if ev.Button == 0 {
+				hidePress.Set(false)
+				pointerActive = true
+				pointerCanceled = isDisabledNow()
+			}
+		case ui.PointerRelease:
+			if ev.Button == 0 {
+				ui.Flush()
+				if !pointerActive || pointerCanceled || !pointerReleased || isDisabledNow() {
+					blockClick = true
+					c.Post(func() { blockClick = false })
+				}
+			}
+			pointerActive = false
+			pointerCanceled = false
+			pointerReleased = false
+		case ui.PointerCancel:
+			cancelPointer()
+			pointerActive = false
+			pointerReleased = false
+			blockClick = false
+		}
+	})
+
+	btn.OnClick(func() {
+		if !alive {
+			return
+		}
+		ui.Flush()
+		blocked := blockClick
+		blockClick = false
+		if blocked || isDisabledNow() {
+			return
+		}
+		onClick()
 	})
 }

@@ -200,7 +200,7 @@ func unreadBadge(m bellMetrics, count ui.Reader[int], visual ui.Reader[pose], in
 		font := tokens.Get().Typography
 		return max(m.badgeMinWidth, c.ShapeText(text.Get(), s.Of(s.Font(font.UIFont), s.FontSize(font.Micro), s.FontWeight(600), s.FontFeatures("tnum")), 0).Width+m.badgePadX)
 	})
-	pill := badge.Badge(badge.Options{Dot: true, Decorative: true, Tone: badge.BadgeNeutral})
+	pill := badge.Badge(badge.Options{Dot: true, Decorative: true, Tone: func() badge.Tone { return badge.BadgeNeutral }})
 	pill.Style(s.Position(s.Absolute), s.InsetEnd(s.Offset(m.badgeOffsetEnd)), s.Top(s.Offset(m.badgeOffsetTop)), s.Height(m.badgeHeight), s.Width(width), s.Radius(theme.RadiusPill),
 		s.Background(func() s.Color { return tokens.Get().Text.Primary }), s.Overflow(s.Clip), s.Align(s.Center), s.Justify(s.Center),
 		ui.LivePose(func() s.Transform { return s.Transform{Scale: visual.Get().scale} }),
@@ -208,9 +208,11 @@ func unreadBadge(m bellMetrics, count ui.Reader[int], visual ui.Reader[pose], in
 		motion.Animate(&ui.Transition{Width: true, Position: true, Animation: motion.SpringNumericCompact}, instant.Get),
 	).Hidden(func() bool { return count.Get() == 0 }).IgnoreInput(true)
 	pill.Children(func() {
-		motion.NumericText(text, func() float64 { return float64(count.Get()) }, motion.NumericOptions{Tempo: motion.NumericCompact, ReduceMotionFunc: instant.Get}).
-			Style(paintutil.MicroSize(tokens), s.FontWeight(600), s.LineHeight(1),
-				s.TextColor(func() s.Color { return tokens.Get().Surface.Canvas }), s.SingleLine(true)).AccessHidden(true)
+		theme.WithReducedMotion(instant, func() {
+			motion.NumericText(text, func() float64 { return float64(count.Get()) }, motion.NumericOptions{Tempo: motion.NumericCompact}).
+				Style(paintutil.MicroSize(tokens), s.FontWeight(600), s.LineHeight(1),
+					s.TextColor(func() s.Color { return tokens.Get().Surface.Canvas }), s.SingleLine(true)).AccessHidden(true)
+		})
 	})
 	return pill
 }

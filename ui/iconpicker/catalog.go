@@ -14,13 +14,22 @@ import (
 )
 
 // Category gives a stable category ID and its host-localized display label.
-type Category struct{ ID, Label string }
+type Category struct {
+	// ID is the stable machine identifier for the category.
+	ID string
+	// Label is the localized display heading for the category.
+	Label string
+}
 
 // Entry describes a canonical embedded icon and its semantic search metadata.
 // Categories contain stable IDs, never display labels. Tags are search terms.
 type Entry struct {
-	Name             string
-	Categories, Tags []string
+	// Name is the canonical embedded icon name.
+	Name string
+	// Categories lists the stable category IDs this icon belongs to.
+	Categories []string
+	// Tags lists additional search keywords matched by the picker query.
+	Tags []string
 }
 
 // Catalog is an immutable candidate snapshot. Construct another snapshot when

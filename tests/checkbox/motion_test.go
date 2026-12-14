@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -25,7 +26,7 @@ func TestCheckboxPressSwellPreservesLayoutAndSettles(t *testing.T) {
 					s.Width(s.Fill), s.Height(s.Fill), s.Padding(20),
 					s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 				).Children(func() {
-					checkbox.Checkbox(checked, checkbox.Options{Label: "Tactile"})
+					checkbox.Checkbox(checked, checkbox.Options{Label: prop.Str("Tactile")})
 				})
 			}, testkit.WithSize(220, 96), testkit.WithMode(mode))
 
@@ -86,7 +87,7 @@ func TestCheckboxStrokeDrawsInRetractsAndHandlesRapidClicks(t *testing.T) {
 			s.Width(s.Fill), s.Height(s.Fill), s.Padding(20),
 			s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 		).Children(func() {
-			checkbox.CheckboxState(state, checkbox.Options{Label: "Select all", HideLabel: true})
+			checkbox.CheckboxState(state, checkbox.Options{Label: prop.Str("Select all"), HideLabel: true})
 		})
 	}, testkit.WithSize(100, 100), testkit.WithMode(theme.AppearanceLight))
 
@@ -157,7 +158,7 @@ func TestCheckboxReduceMotionAndDisabledSnapImmediately(t *testing.T) {
 			s.Width(s.Fill), s.Height(s.Fill), s.Padding(20),
 			s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 		).Children(func() {
-			checkbox.Checkbox(checked, checkbox.Options{Label: "Instant", HideLabel: true, DisabledFunc: disabled.Get})
+			checkbox.Checkbox(checked, checkbox.Options{Label: prop.Str("Instant"), HideLabel: true}).Disabled(disabled)
 		})
 	}, testkit.WithSize(100, 100), testkit.WithMode(theme.AppearanceDark))
 
@@ -178,7 +179,7 @@ func TestCheckboxReduceMotionAndDisabledSnapImmediately(t *testing.T) {
 	h.Key(0, ui.KeySpace)
 	h.Advance(40 * time.Millisecond)
 	disabled.Set(true)
-	h.Frame()
+	h.SettleFrames(2)
 	disabledNow := bytes.Clone(h.Image().Pix)
 	h.Advance(500 * time.Millisecond)
 	if !bytes.Equal(disabledNow, h.Image().Pix) {
@@ -195,7 +196,7 @@ func TestCheckboxLateDisabledStopsAllChannels(t *testing.T) {
 			s.Width(s.Fill), s.Height(s.Fill), s.Padding(20),
 			s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 		).Children(func() {
-			checkbox.Checkbox(checked, checkbox.Options{Label: "Late", HideLabel: true}).Disabled(late.Get)
+			checkbox.Checkbox(checked, checkbox.Options{Label: prop.Str("Late"), HideLabel: true}).Disabled(late.Get)
 		})
 	}, testkit.WithSize(100, 100), testkit.WithMode(theme.AppearanceLight))
 
@@ -244,7 +245,7 @@ func TestIconCheckboxPressSwellPreservesTargetBounds(t *testing.T) {
 			s.Dynamic(func() s.Attr { return s.Background(tokens.Get().Surface.Canvas) }),
 		).Children(func() {
 			checkbox.IconCheckbox(checked, checkbox.IconCheckboxOptions{
-				Label: "Favorite", Icon: icons.Heart(), CheckedIcon: icons.HeartFilled(),
+				Label: prop.Str("Favorite"), Icon: icons.Heart, CheckedIcon: icons.HeartFilled,
 			})
 		})
 	}, testkit.WithSize(120, 120), testkit.WithMode(theme.AppearanceLight))

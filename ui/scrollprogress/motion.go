@@ -96,30 +96,14 @@ func (s *scalarSpring) advance(dt, omega float64) {
 }
 
 type springState struct {
-	scalar       scalarSpring
-	forceSnap    bool
-	hasSource    bool
-	lastScroll   *ui.ScrollState
-	lastExplicit bool
+	scalar    scalarSpring
+	forceSnap bool
 }
 
-func (s *springState) willRebind(scroll *ui.ScrollState, explicit bool) bool {
-	return s.hasSource && (s.lastExplicit != explicit || (!explicit && s.lastScroll != scroll))
-}
-
-func (s *springState) updateSource(scroll *ui.ScrollState, explicit, snap bool) bool {
-	rebound := s.willRebind(scroll, explicit)
-	if rebound || snap {
+func (s *springState) requestSnap(snap bool) {
+	if snap {
 		s.forceSnap = true
 	}
-	s.hasSource = true
-	s.lastExplicit = explicit
-	if explicit {
-		s.lastScroll = nil
-	} else {
-		s.lastScroll = scroll
-	}
-	return rebound
 }
 
 func (s *springState) samplePaint(p *ui.Painter, c *ui.Context, r ui.Rect, liveTarget float32, liveScrollable, snap, disabledNow bool, pace motion.FramePace) float32 {
@@ -135,21 +119,18 @@ func (s *springState) samplePaint(p *ui.Painter, c *ui.Context, r ui.Rect, liveT
 }
 
 type barState struct {
-	spring         springState
-	hover          scalarSpring
-	scrubbing      bool
-	dragCut        bool
-	activeScroll   *ui.ScrollState
-	activeExplicit bool
-	hasLastSeek    bool
-	lastSeek       float32
-	rtl            bool
-	seenInView     bool
+	spring      springState
+	hover       scalarSpring
+	scrubbing   bool
+	dragCut     bool
+	hasLastSeek bool
+	lastSeek    float32
+	rtl         bool
+	seenInView  bool
 }
 
 func (s *barState) endScrub(cut bool) {
 	s.scrubbing = false
 	s.dragCut = cut
-	s.activeScroll = nil
 	s.hasLastSeek = false
 }

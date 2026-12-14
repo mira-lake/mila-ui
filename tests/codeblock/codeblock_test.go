@@ -15,6 +15,7 @@ import (
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -82,7 +83,7 @@ func TestCodeBlockReadonlyAndOriginalClipboard(t *testing.T) {
 	initial := "\tpackage sample  \r\n\n// 中文\r\n"
 	sourceSig := ui.NewSignal(initial)
 	tt := testkit.New(t, func() {
-		codeblock.CodeBlock(&st, sourceSig, codeblock.Options{Title: "sample.go", Language: "go", Copy: true})
+		codeblock.CodeBlock(&st, sourceSig, codeblock.Options{Title: prop.Str("sample.go"), Language: prop.Str("go"), Copy: true})
 	}, testkit.WithSize(480, 300))
 	clickCodeBody(t, tt.Tester, "sample.go")
 	tt.Key(ui.Ctrl, ui.KeyA)
@@ -123,13 +124,15 @@ func TestCodeBlockPresentationKeepsNativeReadingState(t *testing.T) {
 	source := strings.Repeat("// A long original line stays readable without editing it.\n", 300)
 	hiddenHeader := ui.NewSignal(false)
 	tt := testkit.New(t, func() {
-		codeblock.CodeBlock(&st, source, codeblock.Options{
-			Title:          "sample.go",
-			Language:       "go",
-			Copy:           true,
-			Collapsible:    true,
-			HideHeaderFunc: hiddenHeader.Get,
-			Height:         160,
+		ui.DynamicOn(hiddenHeader.Get, func(hide bool) {
+			codeblock.CodeBlock(&st, source, codeblock.Options{
+				Title:       prop.Str("sample.go"),
+				Language:    prop.Str("go"),
+				Copy:        true,
+				Collapsible: true,
+				HideHeader:  hide,
+				Height:      160,
+			})
 		})
 	}, testkit.WithSize(480, 400))
 	st.Select(10, 30)
@@ -204,7 +207,7 @@ func TestCodeBlockFollowsOutputUntilReading(t *testing.T) {
 			source := ui.NewSignal("")
 			tt := testkit.New(t, func() {
 				codeblock.CodeBlock(&st, source, codeblock.Options{
-					Title: "Output", Compact: true, Controls: true, Copy: true, MaxHeight: 140, FollowOutput: true,
+					Title: prop.Str("Output"), Compact: true, Controls: true, Copy: true, MaxHeight: 140, FollowOutput: prop.True,
 				})
 			}, testkit.WithSize(360, 320))
 			tt.SetLocale("en")
@@ -263,7 +266,7 @@ func TestCodeBlockLanguageAndSharedTheme(t *testing.T) {
 	var st codeblock.State
 	language := ui.NewSignal("go")
 	tt := testkit.New(t, func() {
-		codeblock.CodeBlock(&st, "package sample\n", codeblock.Options{LanguageFunc: language.Get})
+		codeblock.CodeBlock(&st, "package sample\n", codeblock.Options{Language: language.Get})
 	}, testkit.WithSize(320, 220))
 	buffer := st.Editor().Buffer
 	st.Select(0, 7)
@@ -292,7 +295,7 @@ func TestCodeBlockNarrowToolbarAndNativeFind(t *testing.T) {
 			title := "a-very-long-original-file-name-that-does-not-fit.tsx"
 			tt := testkit.New(t, func() {
 				codeblock.CodeBlock(&st, "const a = 1;\nreturn a;\nreturn a + 1;\n", codeblock.Options{
-					Title: title, Language: "typescript", Height: 220, Copy: true, Collapsible: true, Controls: true,
+					Title: prop.Str(title), Language: prop.Str("typescript"), Height: 220, Copy: true, Collapsible: true, Controls: true,
 				})
 			}, testkit.WithSize(width, 320))
 			for _, label := range []string{"查找代码", "自动换行", "显示行号", "复制原文", "收起代码"} {
@@ -343,7 +346,7 @@ func BenchmarkCodeBlockReading(b *testing.B) {
 			var st codeblock.State
 			source := strings.Repeat("const value = 42; // original code\n", lines)
 			tt := testkit.New(b, func() {
-				codeblock.CodeBlock(&st, source, codeblock.Options{Language: "typescript", Height: 260, Copy: true})
+				codeblock.CodeBlock(&st, source, codeblock.Options{Language: prop.Str("typescript"), Height: 260, Copy: true})
 			}, testkit.WithSize(600, 340))
 			tt.Frame()
 			b.ReportAllocs()
@@ -440,7 +443,7 @@ func TestCodeBlockCollapsedCopyUsesCurrentSnapshot(t *testing.T) {
 	st.SetCollapsed(true)
 	source := ui.NewSignal("old\r\n")
 	tt := testkit.New(t, func() {
-		codeblock.CodeBlock(&st, source, codeblock.Options{Title: "source", Copy: true, Collapsible: true})
+		codeblock.CodeBlock(&st, source, codeblock.Options{Title: prop.Str("source"), Copy: true, Collapsible: true})
 	}, testkit.WithSize(420, 240))
 	for _, snapshot := range []string{"old\r\n", "\t中文  \r\n9007199254740993\n", ""} {
 		source.Set(snapshot)
@@ -482,7 +485,7 @@ func TestCompactBlockSizesShortAndLongContent(t *testing.T) {
 	var st codeblock.State
 	source := ui.NewSignal("ok")
 	tt := testkit.New(t, func() {
-		codeblock.CodeBlock(&st, source, codeblock.Options{Compact: true, Controls: true, Title: "Result", MaxHeight: 140})
+		codeblock.CodeBlock(&st, source, codeblock.Options{Compact: true, Controls: true, Title: prop.Str("Result"), MaxHeight: 140})
 	}, testkit.WithSize(360, 360))
 	body, ok := tt.AccessByRole(ui.RoleTextField, "Result")
 	if !ok || body.Bounds.H < 19 || body.Bounds.H > 40 {
@@ -517,7 +520,7 @@ func TestCompactBlockSizesShortAndLongContent(t *testing.T) {
 func TestCompactBlockChoicesKeepReadingFocus(t *testing.T) {
 	var st codeblock.State
 	tt := testkit.New(t, func() {
-		codeblock.CodeBlock(&st, "sample", codeblock.Options{Compact: true, Controls: true, Title: "Result"})
+		codeblock.CodeBlock(&st, "sample", codeblock.Options{Compact: true, Controls: true, Title: prop.Str("Result")})
 	}, testkit.WithSize(360, 160))
 	body, ok := tt.AccessByRole(ui.RoleTextField, "Result")
 	if !ok {
@@ -553,7 +556,7 @@ func TestEmbeddedBlockSizesContentAndKeepsStandardButtonRoles(t *testing.T) {
 	var st codeblock.State
 	source := "go test ./tests/export"
 	tt := testkit.New(t, func() {
-		codeblock.CodeBlock(&st, source, codeblock.Options{Embedded: true, Controls: true, Copy: true, Title: "Input", Language: "sh", MaxHeight: 160})
+		codeblock.CodeBlock(&st, source, codeblock.Options{Embedded: true, Controls: true, Copy: true, Title: prop.Str("Input"), Language: prop.Str("sh"), MaxHeight: 160})
 	}, testkit.WithSize(360, 360))
 	body, ok := tt.AccessByRole(ui.RoleTextField, "Input")
 	if !ok || body.Bounds.H < 19 || body.Bounds.H > 40 {
@@ -586,7 +589,7 @@ func TestEmbeddedCodeBlockDiffHunkAndOLEDAdaptiveBorder(t *testing.T) {
 		ui.Current().SetTheme(oled)
 		ui.Column().Style(s.Size(s.Fill), s.Background(oled.Background), s.Padding(12)).Children(func() {
 			codeblock.CodeBlock(&st, diff, codeblock.Options{
-				Embedded: true, Controls: true, Copy: true, Title: "patch.diff", Language: "diff", MaxHeight: 160,
+				Embedded: true, Controls: true, Copy: true, Title: prop.Str("patch.diff"), Language: prop.Str("diff"), MaxHeight: 160,
 			})
 		})
 	}, testkit.WithSize(400, 220), testkit.WithoutTheme())

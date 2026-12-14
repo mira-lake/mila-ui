@@ -3,7 +3,7 @@
 `backdrop.Hexagon` wraps a clipped container and paints a calm pointy-top
 hexagonal honeycomb pattern behind caller-provided content. It is built for
 empty workspaces, new-session welcome surfaces, and quiet landing panes where
-the host updates `DismissedReader` in place to run a finite geometric exit
+the host updates `Dismissed` (`prop.Bool`) in place to run a finite geometric exit
 choreography before swapping or revealing active workspace content.
 
 Pass a signal initialized with `ui.NewSignal(false)`. In the welcome action,
@@ -22,7 +22,7 @@ func welcome(dismissed *ui.Signal[bool], welcomeContent, onExitComplete func()) 
 	backdrop.Hexagon(backdrop.HexagonOptions{
 		CellSize:        72,
 		CellGap:         3,
-		DismissedReader: dismissed,
+		Dismissed:       dismissed.Get,
 		ExitStyle:       backdrop.HexagonExitZoomFade,
 		OnExitComplete:  onExitComplete,
 	}, welcomeContent).Style(s.Grow(1), s.MinHeight(0))
@@ -42,12 +42,12 @@ sizing such as `s.Grow(1)` with `s.MinHeight(0)` or `s.Height(360)`. Passing `ni
 ## Interaction, exit choreography, and motion contract
 
 - **Zero idle frames**: At rest, once pointer trail decay finishes, and once `Dismissed` settles, the backdrop schedules zero animation frames.
-- **In-place dismissal (`Dismissed`)**: Keep the `Hexagon` mounted and change `DismissedReader` from false to true to play one finite exit choreography (`HexagonExitRipple`, `HexagonExitZoomFade`, or `HexagonExitSweep`) over `ExitDuration` (default `340ms`, clamped `[120ms, 1200ms]`), then invoke `OnExitComplete` once when the backdrop is visible and enabled. Mounting initially with `Dismissed: true` skips animation and never invokes `OnExitComplete`. Setting the dismissal signal back to `false` restores the resting honeycomb cleanly (and cancels any in-flight or pending completion notification).
+- **In-place dismissal (`Dismissed`)**: Keep the `Hexagon` mounted and change `Dismissed` from false to true to play one finite exit choreography (`HexagonExitRipple`, `HexagonExitZoomFade`, or `HexagonExitSweep`) over `ExitDuration` (default `340ms`, clamped `[120ms, 1200ms]`), then invoke `OnExitComplete` once when the backdrop is visible and enabled. Mounting initially with `Dismissed: prop.True` skips animation and never invokes `OnExitComplete`. Setting the dismissal signal back to `false` restores the resting honeycomb cleanly (and cancels any in-flight or pending completion notification).
 - **Body mount semantics**: `body` remains mounted while the signal changes so caller controls do not silently unmount mid-exit; when settled dismissed, grid painting and pointer-trail input are skipped completely.
 - **Single-cell lighting and dual-speed trail**: Moving a hover-capable pointer across exposed backdrop space immediately lights the hexagon directly under the pointer—both its soft interior fill and crisp inner rim—then fades the interior first (~45% of `FadeDuration`) while the outer rim lingers across the full `FadeDuration` (default `1s`, clamped to `[150ms, 4s]`).
 - **Foreground preservation**: The honeycomb paints underneath `body` without intercepting clicks, typing, touch scrolling, or focus inside foreground controls. When a foreground control takes hover, the previous cell fades.
 - **Touch safety**: Touch taps, native touch points, and finger drags clear hover lighting immediately so cells never remain stuck in a lit state after release.
-- **Reduced motion & disabled ancestors**: Setting `HexagonOptions.ReduceMotion`, window policy reduced motion, or system reduced motion suppresses hover lighting and settles `Dismissed: false -> true` immediately while still firing `OnExitComplete` once. If an ancestor is disabled during dismissal, the completion notification is held until the subtree re-enables (or cancelled if `Dismissed` reverts to `false` first).
+- **Reduced motion & disabled ancestors**: Scoped `theme.WithReducedMotion`, window policy reduced motion (`motion.Adopt`), or system reduced motion suppresses hover lighting and settles `Dismissed` `false -> true` immediately while still firing `OnExitComplete` once. If an ancestor is disabled during dismissal, the completion notification is held until the subtree re-enables (or cancelled if `Dismissed` reverts to `false` first).
 
 ## Geometry, appearance, and perimeter falloff
 

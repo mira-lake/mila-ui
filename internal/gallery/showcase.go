@@ -72,10 +72,12 @@ func (s *State) noticeViewport() {
 		o := s.NoticeFamily.viewportOptions(top, d.Width, d.Height)
 		return noticeGeometry{o.Stack, o.Placement, o.Margin}
 	})
-	notification.NotificationViewportWithOptions(&s.NoticeFamily.Stack, notification.NotificationViewportOptions{
-		StackFunc:     func() notification.NotificationStackMode { return options.Get().stack },
-		PlacementFunc: func() notification.Placement { return options.Get().placement },
-		MarginFunc:    func() notification.NotificationInsets { return options.Get().margin },
+	ui.DynamicOn(options.Get, func(g noticeGeometry) {
+		notification.NotificationViewport(&s.NoticeFamily.Stack, notification.NotificationViewportOptions{
+			Stack:     g.stack,
+			Placement: g.placement,
+			Margin:    g.margin,
+		})
 	})
 }
 

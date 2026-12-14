@@ -436,8 +436,8 @@ func renderFileViewMarkdown(
 					ui.Show(func() bool { return !readOnly && state.Markdown.Dirty() && !autoSaveActive }, func() {
 						badge.Badge(badge.Options{
 							Dot:   true,
-							Tone:  badge.BadgeWarning,
-							Label: panelText("threadPanelFilesUnsaved", nil),
+							Tone:  func() badge.Tone { return badge.BadgeWarning },
+							Label: func() string { return panelText("threadPanelFilesUnsaved", nil) },
 						}).Key("dirty").Style(style.Width(6), style.Height(6))
 					})
 				})
@@ -532,8 +532,8 @@ func renderFileViewStandard(
 					if dirty && !autoSaveActive {
 						badge.Badge(badge.Options{
 							Dot:   true,
-							Tone:  badge.BadgeWarning,
-							Label: panelText("threadPanelFilesUnsaved", nil),
+							Tone:  func() badge.Tone { return badge.BadgeWarning },
+							Label: func() string { return panelText("threadPanelFilesUnsaved", nil) },
 						}).Key("dirty").Style(style.Width(6), style.Height(6))
 					}
 				})

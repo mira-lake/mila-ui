@@ -273,34 +273,35 @@ func renderAddDialog(env *panelEnv, st *State) {
 				})
 
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Start), s.Gap(4)).Children(func() {
-					shortcut.Recorder(addChordDraft, &st.AddRecorder, shortcut.RecorderOptions{
-						BindingID:         "",
-						ScopeFunc:         effectiveScopeMemo.Get,
-						LabelFunc:         func() string { return kbTextIn(c, "FieldShortcut") },
-						PlatformFunc:      env.readPlatform,
-						Clearable:         true,
-						HideActionButtons: true,
-						DisabledFunc:      syncHostDisabled,
-						ReduceMotionFunc:  env.reduced.Get,
-						BindingIndexFunc:  func() *shortcut.BindingIndex { return env.meta.Get().bindingIndex },
-						ScopesOverlap:     env.o.ScopesOverlap,
-						OnChange: func(detail shortcut.ChangeDetail) {
-							if syncHostDisabledPeek() {
-								addChordDraft.Set(st.AddChordSignal().Peek())
-								st.AddRecorder.Cancel()
-								st.AddRecorder.DismissNotice()
-								return
-							}
-							st.SetAddChord(detail.Current)
-							st.clearAddConfirmation()
-							if detail.Reason == shortcut.ChangeUseAnyway {
-								d := env.data.Peek()
-								curScope := effectiveAddScope(st.AddScopeSignal().Peek(), d.Scopes)
-								conflicts := FindConflicts(d.Items, "", curScope, detail.Current, env.o.ScopesOverlap)
-								st.addConfirmation.Record(curScope, toCoreChord(detail.Current), conflictIdentities(conflicts))
-							}
-							st.SetAddError("")
-						},
+					theme.WithReducedMotion(env.reduced, func() {
+						mount.Keyed(func() uint8 { return uint8(env.readPlatform()) }, func(raw uint8) {
+							shortcut.Recorder(addChordDraft, &st.AddRecorder, shortcut.RecorderOptions{
+								Scope:             effectiveScopeMemo.Get,
+								Label:             func() string { return kbTextIn(c, "FieldShortcut") },
+								Platform:          shortcut.Platform(raw),
+								Clearable:         true,
+								HideActionButtons: true,
+								BindingIndex:      func() *shortcut.BindingIndex { return env.meta.Get().bindingIndex },
+								ScopesOverlap:     env.o.ScopesOverlap,
+								OnChange: func(detail shortcut.ChangeDetail) {
+									if syncHostDisabledPeek() {
+										addChordDraft.Set(st.AddChordSignal().Peek())
+										st.AddRecorder.Cancel()
+										st.AddRecorder.DismissNotice()
+										return
+									}
+									st.SetAddChord(detail.Current)
+									st.clearAddConfirmation()
+									if detail.Reason == shortcut.ChangeUseAnyway {
+										d := env.data.Peek()
+										curScope := effectiveAddScope(st.AddScopeSignal().Peek(), d.Scopes)
+										conflicts := FindConflicts(d.Items, "", curScope, detail.Current, env.o.ScopesOverlap)
+										st.addConfirmation.Record(curScope, toCoreChord(detail.Current), conflictIdentities(conflicts))
+									}
+									st.SetAddError("")
+								},
+							}).Disabled(syncHostDisabled).Style(s.Width(s.Fill), s.MinWidth(0))
+						})
 					}).Style(s.Grow(1), s.MinWidth(0))
 
 					ui.Show(func() bool {

@@ -89,10 +89,11 @@ func TestNumericTextMotionGuardsAndNoStaleReplay(t *testing.T) {
 
 			h := testkit.New(t, func() {
 				ui.Row().Style(s.Padding(20)).Disabled(disabled).Children(func() {
-					motion.NumericText(text, value, motion.NumericOptions{
-						Tempo:            motion.NumericDefault,
-						ReduceMotionFunc: optReduce.Get,
-					}).Style(s.FontSize(14))
+					theme.WithReducedMotion(optReduce, func() {
+						motion.NumericText(text, value, motion.NumericOptions{
+							Tempo: motion.NumericDefault,
+						}).Style(s.FontSize(14))
+					})
 				})
 			}, testkit.WithSize(200, 80), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(tc.sysReduce))
 
@@ -462,19 +463,20 @@ func TestApplyNumericReactiveSuppressionOnSameNode(t *testing.T) {
 	var node ui.Element
 
 	h := testkit.New(t, func() {
-		ui.Row().Style(
-			s.Width(s.Fill), s.Height(s.Fill),
-			s.Background(s.RGB(0, 0, 0)), s.Padding(16),
-		).Children(func() {
-			textMounts++
-			node = motion.ApplyNumeric(
-				ui.Text(label).Style(s.FontSize(22), s.TextColor(s.RGB(255, 255, 255))),
-				value,
-				motion.NumericOptions{
-					Tempo:            motion.NumericCompact,
-					ReduceMotionFunc: reduce.Get,
-				},
-			)
+		theme.WithReducedMotion(reduce, func() {
+			ui.Row().Style(
+				s.Width(s.Fill), s.Height(s.Fill),
+				s.Background(s.RGB(0, 0, 0)), s.Padding(16),
+			).Children(func() {
+				textMounts++
+				node = motion.ApplyNumeric(
+					ui.Text(label).Style(s.FontSize(22), s.TextColor(s.RGB(255, 255, 255))),
+					value,
+					motion.NumericOptions{
+						Tempo: motion.NumericCompact,
+					},
+				)
+			})
 		})
 	}, testkit.WithSize(200, 80), testkit.WithoutTheme())
 
@@ -558,4 +560,57 @@ func TestApplyNumericReactiveSuppressionOnSameNode(t *testing.T) {
 	if textMounts != 1 {
 		t.Fatalf("ApplyNumeric remounted native text node: mounts=%d", textMounts)
 	}
+}
+
+func TestNumericTextMidRollWatchRerunPreservesFrameLoop(t *testing.T) {
+	type reading struct {
+		text string
+		val  float64
+	}
+	st := ui.NewSignal(reading{"10", 10})
+	disabled := ui.NewSignal(false)
+
+	h := testkit.New(t, func() {
+		ui.Row().Style(
+			s.Width(s.Fill), s.Height(s.Fill),
+			s.Background(s.RGB(0, 0, 0)), s.Padding(12),
+		).Disabled(disabled).Children(func() {
+			motion.NumericText(
+				func() string { return st.Get().text },
+				func() float64 { return st.Get().val },
+				motion.NumericOptions{Tempo: motion.NumericCompact},
+			).Style(s.FontSize(18), s.TextColor(s.RGB(255, 255, 255)))
+		})
+	}, testkit.WithSize(200, 80), testkit.WithoutTheme())
+
+	if h.Animating() || h.FrameRequested() {
+		t.Fatal("initial mount of NumericText scheduled frames unexpectedly")
+	}
+
+	// Start a roll 10 -> 20.
+	st.Set(reading{"20", 20})
+	h.Frame()
+	h.Advance(32 * time.Millisecond)
+	if !h.Animating() && !h.FrameRequested() {
+		t.Fatal("expected NumericText animating after value change")
+	}
+
+	// Trigger a second reactive watch re-run mid-roll with unchanged formatted
+	// text (val changes 20 -> 20.001) so the watch callback re-runs without
+	// starting a new roll. The mount-scoped FrameLoop must survive.
+	st.Set(reading{"20", 20.001})
+	h.Frame()
+	if !h.Animating() && !h.FrameRequested() {
+		t.Fatal("second watch re-run prematurely stopped NumericText animation")
+	}
+
+	// Now disable the ancestor mid-roll: the surviving FrameLoop must detect
+	// the disabled ancestor and settle immediately.
+	disabled.Set(true)
+	h.Frame()
+	h.Frame()
+	if h.Animating() || h.FrameRequested() {
+		t.Fatal("NumericText FrameLoop died after second watch re-run and missed mid-roll ancestor disable")
+	}
+	h.AssertClean()
 }

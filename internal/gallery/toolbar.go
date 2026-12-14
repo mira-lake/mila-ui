@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
@@ -226,19 +227,25 @@ func toolbarBuildGroups(locale string, index int, d *toolbarDemo) []toolbar.Grou
 			},
 		}
 	case 2:
-		reviewBadge := badge.Options{
+		reviewBadge := badge.Item{
 			Count: d.ReviewCount.Get(),
 			Tone:  badge.BadgeBrand,
 			Label: toolbarCopy(locale, "BadgeReviewsLabel"),
 		}
-		runnerBadge := badge.PresenceBadge(badge.BadgePresence(d.RunnerState.Get()))
-		alertBadge := badge.Options{
+		runnerPresence := badge.BadgePresence(d.RunnerState.Get())
+		runnerBadge := badge.Item{
+			Presence: runnerPresence,
+			Dot:      runnerPresence != badge.PresenceNone,
+			Anchor:   badge.BadgeBottomEnd,
+			Overlap:  badge.BadgeCircular,
+		}
+		alertBadge := badge.Item{
 			Dot:       true,
 			Invisible: !d.AlertUnread.Get(),
 			Tone:      badge.BadgeDanger,
 			Label:     toolbarCopy(locale, "BadgeAlertsLabel"),
 		}
-		releaseBadge := badge.Options{
+		releaseBadge := badge.Item{
 			Text:  "NEW",
 			Tone:  badge.BadgeAccent,
 			Label: toolbarCopy(locale, "BadgeReleaseLabel"),
@@ -470,9 +477,8 @@ func renderToolbarStage(index int, d *toolbarDemo, maxAvail float32) {
 					}
 				})
 				checkbox.Checkbox(d.AlertUnread, checkbox.Options{
-					Label:        toolbarCopy(locale, "ToggleAlertDot"),
-					DisabledFunc: d.Disabled.Get,
-				})
+					Label: prop.Str(toolbarCopy(locale, "ToggleAlertDot")),
+				}).Disabled(d.Disabled.Get)
 			})
 		}
 
@@ -595,7 +601,7 @@ func toolbarCode(index int, d *toolbarDemo, language string) string {
 				sum = "toolbar.OverflowSummaryNone"
 			}
 			return fmt.Sprintf(
-				"var state toolbar.State\nreviewBadge := badge.Options{Count: %d, Tone: badge.BadgeBrand, Label: %q}\nrunnerBadge := badge.PresenceBadge(host.RunnerPresence)\nalertBadge := badge.Options{Dot: true, Invisible: !host.AlertUnread, Tone: badge.BadgeDanger}\ngroups := []toolbar.Group{\n    {ID: \"triage\", Items: []toolbar.Item{\n        {ID: \"reviews\", Label: %q, Icon: icons.MessageSquare(), ShowLabel: true, Badge: &reviewBadge},\n        {ID: \"runner\", Label: %q, Icon: icons.Server(), ShowLabel: true, IconBadge: &runnerBadge},\n    }},\n    {ID: \"signals\", Items: []toolbar.Item{\n        {ID: \"alerts\", Label: %q, Icon: icons.Bell(), IconBadge: &alertBadge},\n    }},\n}\ntoolbar.Toolbar(&state, groups, toolbar.Options{\n    Label: %q, OverflowSummary: %s, Size: %s, Chrome: %t, Disabled: %t, ReduceMotion: %t, OnAction: host.Dispatch,\n})",
+				"var state toolbar.State\nreviewBadge := badge.Item{Count: %d, Tone: badge.BadgeBrand, Label: %q}\nrunnerBadge := badge.Item{Presence: host.RunnerPresence, Dot: host.RunnerPresence != badge.PresenceNone, Anchor: badge.BadgeBottomEnd, Overlap: badge.BadgeCircular}\nalertBadge := badge.Item{Dot: true, Invisible: !host.AlertUnread, Tone: badge.BadgeDanger}\ngroups := []toolbar.Group{\n    {ID: \"triage\", Items: []toolbar.Item{\n        {ID: \"reviews\", Label: %q, Icon: icons.MessageSquare(), ShowLabel: true, Badge: &reviewBadge},\n        {ID: \"runner\", Label: %q, Icon: icons.Server(), ShowLabel: true, IconBadge: &runnerBadge},\n    }},\n    {ID: \"signals\", Items: []toolbar.Item{\n        {ID: \"alerts\", Label: %q, Icon: icons.Bell(), IconBadge: &alertBadge},\n    }},\n}\ntoolbar.Toolbar(&state, groups, toolbar.Options{\n    Label: %q, OverflowSummary: %s, Size: %s, Chrome: %t, Disabled: %t, ReduceMotion: %t, OnAction: host.Dispatch,\n})",
 				d.ReviewCount.Get(),
 				toolbarCopy(language, "BadgeReviewsLabel"),
 				toolbarCopy(language, "ActReviews"),
@@ -643,12 +649,12 @@ func (s *State) toolbarSections(index int) documentDetail {
 				c := ui.Current()
 				locale := c.Locale()
 				ui.Row().Style(style.Wrap(true), style.Gap(16), style.Align(style.Center)).Children(func() {
-					checkbox.Checkbox(d.Small, checkbox.Options{Label: toolbarCopy(locale, "OptSmall")})
-					checkbox.Checkbox(d.Chrome, checkbox.Options{Label: toolbarCopy(locale, "OptChrome")})
-					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: toolbarCopy(locale, "OptDisabled")})
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: toolbarCopy(locale, "OptReduceMotion")})
+					checkbox.Checkbox(d.Small, checkbox.Options{Label: prop.Str(toolbarCopy(locale, "OptSmall"))})
+					checkbox.Checkbox(d.Chrome, checkbox.Options{Label: prop.Str(toolbarCopy(locale, "OptChrome"))})
+					checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(toolbarCopy(locale, "OptDisabled"))})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: prop.Str(toolbarCopy(locale, "OptReduceMotion"))})
 					if index == 2 {
-						checkbox.Checkbox(d.HideSummary, checkbox.Options{Label: toolbarCopy(locale, "OptHideSummary")})
+						checkbox.Checkbox(d.HideSummary, checkbox.Options{Label: prop.Str(toolbarCopy(locale, "OptHideSummary"))})
 					}
 				})
 			},

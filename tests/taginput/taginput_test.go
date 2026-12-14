@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/taginput"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -21,7 +22,7 @@ func TestConfirmationDuplicateFocusAndRemoval(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(280)).Children(func() {
 			taginput.Input(&state, values, taginput.Options{
-				Label: "Tags",
+				Label: prop.Str("Tags"),
 				Comma: true,
 				OnChange: func(next []string) {
 					calls++
@@ -93,10 +94,10 @@ func newTagHost(initial []string) *tagHost {
 func (th *tagHost) harness(t *testing.T, o taginput.Options) *testkit.Harness {
 	t.Helper()
 	var state taginput.State
-	o.Label, o.ReduceMotion = "Tags", true
+	o.Label = prop.Str("Tags")
 	h := testkit.New(t, func() {
 		taginput.Input(&state, th.values, o)
-	}, testkit.WithSize(420, 180))
+	}, testkit.WithSize(420, 180), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	return h
 }
@@ -141,8 +142,13 @@ func TestRemovalUsesCurrentTagIdentity(t *testing.T) {
 			t.Run(action.name+"/"+tc.name, func(t *testing.T) {
 				host := newTagHost([]string{"alpha", "beta", "gamma"})
 				var changes [][]string
+				var sugFn func() []string
+				if action.suggestions != nil {
+					list := slices.Clone(action.suggestions)
+					sugFn = func() []string { return list }
+				}
 				h := host.harness(t, taginput.Options{
-					Suggestions: action.suggestions,
+					Suggestions: sugFn,
 					OnChange: func(next []string) {
 						changes = append(changes, next)
 					},
@@ -241,13 +247,12 @@ func TestIMEExternalUpdatesAndInstanceIsolation(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(260)).Children(func() {
 			taginput.Input(&a, av, taginput.Options{
-				Label:        "First",
-				Comma:        true,
-				DisabledFunc: disabled.Get,
-				ReadOnlyFunc: readonly.Get,
-				OnChange:     func([]string) { calls++ },
-			})
-			taginput.Input(&b, bv, taginput.Options{Label: "Second"})
+				Label:    prop.Str("First"),
+				Comma:    true,
+				ReadOnly: readonly.Get,
+				OnChange: func([]string) { calls++ },
+			}).Disabled(disabled)
+			taginput.Input(&b, bv, taginput.Options{Label: prop.Str("Second")})
 		})
 	}, testkit.WithSize(350, 350))
 	h.SetLocale("en")
@@ -315,9 +320,9 @@ func TestWrappingLongTagsAndStableEditor(t *testing.T) {
 	width := ui.NewSignal(float32(220))
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(func() s.Length { return s.Px(width.Get()) })).Children(func() {
-			taginput.Input(&state, values, taginput.Options{Label: "Tags", ReduceMotion: true})
+			taginput.Input(&state, values, taginput.Options{Label: prop.Str("Tags")})
 		})
-	}, testkit.WithSize(520, 500))
+	}, testkit.WithSize(520, 500), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	editor, ok := h.AccessByRole(ui.RoleTextField, "Tags")
@@ -366,12 +371,11 @@ func TestDuplicateFeedbackEndsWithoutChangingDraft(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(260)).Children(func() {
 					taginput.Input(&state, values, taginput.Options{
-						Label:        "Tags",
-						ReadOnlyFunc: readonly.Get,
-						DisabledFunc: disabled.Get,
-						Description:  "Add project tags",
-						OnChange:     func([]string) { calls++ },
-					})
+						Label:       prop.Str("Tags"),
+						ReadOnly:    readonly.Get,
+						Description: prop.Str("Add project tags"),
+						OnChange:    func([]string) { calls++ },
+					}).Disabled(disabled)
 					ui.Button("Outside")
 				})
 			}, testkit.WithSize(320, 220))
@@ -411,9 +415,9 @@ func TestOnlyTruncatedTagsHaveHoverAndKeyboardTooltips(t *testing.T) {
 	width := ui.NewSignal(float32(170))
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(func() s.Length { return s.Px(width.Get()) })).Children(func() {
-			taginput.Input(&state, values, taginput.Options{Label: "Tags", ReduceMotion: true})
+			taginput.Input(&state, values, taginput.Options{Label: prop.Str("Tags")})
 		})
-	}, testkit.WithSize(600, 240))
+	}, testkit.WithSize(600, 240), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 
@@ -464,10 +468,10 @@ func TestSuggestionsSelectionCreationAndHostChanges(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(240)).Children(func() {
 			taginput.Input(&state, values, taginput.Options{
-				Label:           "Tags",
-				SuggestionsFunc: directory.Get,
-				Comma:           true,
-				OnChange:        func([]string) { calls++ },
+				Label:       prop.Str("Tags"),
+				Suggestions: directory.Get,
+				Comma:       true,
+				OnChange:    func([]string) { calls++ },
 			})
 			ui.Button("Outside")
 		})
@@ -536,8 +540,8 @@ func TestSuggestionCompositionAndDirectoryChange(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(240)).Children(func() {
 			taginput.Input(&state, values, taginput.Options{
-				Label:           "Tags",
-				SuggestionsFunc: directory.Get,
+				Label:       prop.Str("Tags"),
+				Suggestions: directory.Get,
 			})
 		})
 	}, testkit.WithSize(400, 400))
@@ -569,11 +573,10 @@ func TestExplicitCreationBesideMatchesAndDuplicate(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(240)).Children(func() {
 			taginput.Input(&state, values, taginput.Options{
-				Label:        "Tags",
-				Suggestions:  []string{"设计系统", "设计评审"},
-				DisabledFunc: disabled.Get,
-				ReadOnlyFunc: readonly.Get,
-			})
+				Label:       prop.Str("Tags"),
+				Suggestions: func() []string { return []string{"设计系统", "设计评审"} },
+				ReadOnly:    readonly.Get,
+			}).Disabled(disabled)
 		})
 	}, testkit.WithSize(400, 400))
 	h.SetLocale("en")
@@ -623,8 +626,8 @@ func TestSuggestionsPopupFitsWindowAndField(t *testing.T) {
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(460)).Children(func() {
 						taginput.Input(&state, values, taginput.Options{
-							Label:       "Tags",
-							Suggestions: []string{"Alpha", "Beta"},
+							Label:       prop.Str("Tags"),
+							Suggestions: func() []string { return []string{"Alpha", "Beta"} },
 						})
 					})
 				}, testkit.WithSize(width, 300), testkit.WithAppearanceOptions(options))
@@ -648,8 +651,8 @@ func TestSuggestionPointerDoesNotTurnRemovedOptionIntoCreation(t *testing.T) {
 	directory := ui.NewSignalFunc([]string{"release"}, nil)
 	h := testkit.New(t, func() {
 		taginput.Input(&state, values, taginput.Options{
-			Label:           "Tags",
-			SuggestionsFunc: directory.Get,
+			Label:       prop.Str("Tags"),
+			Suggestions: directory.Get,
 		})
 	}, testkit.WithSize(360, 260))
 	h.SetLocale("en")
@@ -683,8 +686,8 @@ func TestSuggestionsUseConsistentUnicodeFold(t *testing.T) {
 	values := ui.NewSignalFunc([]string(nil), slices.Equal)
 	h := testkit.New(t, func() {
 		taginput.Input(&state, values, taginput.Options{
-			Label:       "Tags",
-			Suggestions: []string{"finalς", "FINALΣ", "finalσ"},
+			Label:       prop.Str("Tags"),
+			Suggestions: func() []string { return []string{"finalς", "FINALΣ", "finalσ"} },
 		})
 	}, testkit.WithSize(360, 260))
 	h.SetLocale("en")
@@ -711,11 +714,10 @@ func TestSuggestionsNativeEditingAndPopupLifetime(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Children(func() {
 			taginput.Input(&state, values, taginput.Options{
-				Label:        "Tags",
-				Suggestions:  directory,
-				ReadOnlyFunc: readOnly.Get,
-				DisabledFunc: disabled.Get,
-			})
+				Label:       prop.Str("Tags"),
+				Suggestions: func() []string { return directory },
+				ReadOnly:    readOnly.Get,
+			}).Disabled(disabled)
 			ui.Button("Outside")
 		})
 	}, testkit.WithSize(360, 340))
@@ -792,8 +794,8 @@ func TestRowTurnoverKeepsNodesBounded(t *testing.T) {
 	var state taginput.State
 	values := ui.NewSignalFunc([]string{"Initial row"}, slices.Equal)
 	h := testkit.New(t, func() {
-		taginput.Input(&state, values, taginput.Options{ReduceMotion: true})
-	}, testkit.WithSize(640, 480))
+		taginput.Input(&state, values, taginput.Options{})
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	h.Frame()
 	wantNodes := len(h.Access().Nodes)
 	for i := range 10 {
@@ -812,8 +814,8 @@ func TestRowTurnoverKeepsNodesBounded(t *testing.T) {
 func TestDisabledTagInputWithoutStateKeepsNodesBounded(t *testing.T) {
 	values := ui.NewSignalFunc([]string{"Existing tag"}, slices.Equal)
 	h := testkit.New(t, func() {
-		taginput.Input(nil, values, taginput.Options{ReduceMotion: true})
-	}, testkit.WithSize(400, 250))
+		taginput.Input(nil, values, taginput.Options{})
+	}, testkit.WithSize(400, 250), testkit.WithReduceMotion(true))
 	wantNodes := len(h.Access().Nodes)
 	for range 10 {
 		h.Frame()
@@ -842,16 +844,15 @@ func TestTagInputSuggestionsPopupRetiresOnUnavailableOwner(t *testing.T) {
 					})
 				route.Children(func() {
 					taginput.Input(&state, values, taginput.Options{
-						Label:        "Tags",
-						Suggestions:  directory,
-						ReduceMotion: true,
-						OnChange:     func([]string) { changes++ },
+						Label:       prop.Str("Tags"),
+						Suggestions: func() []string { return directory },
+						OnChange:    func([]string) { changes++ },
 					})
 				})
 				if mode == "late-ancestor-disabled" {
 					route.Disabled(unavailable)
 				}
-			}, testkit.WithSize(360, 320))
+			}, testkit.WithSize(360, 320), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 
 			if err := h.Click("Tags"); err != nil {
@@ -944,9 +945,8 @@ func TestTagInputFocusRingAcrossAppearancesAndInvalid(t *testing.T) {
 					s.Background(tok.Surface.Canvas),
 				).Children(func() {
 					taginput.Input(&state, values, taginput.Options{
-						Label:        "Tags",
-						InvalidFunc:  invalid.Get,
-						ReduceMotion: true,
+						Label:   prop.Str("Tags"),
+						Invalid: invalid.Get,
 					})
 				})
 			}, testkit.WithSize(360, 180), testkit.WithAppearanceOptions(opts), testkit.WithReduceMotion(true))
@@ -1027,13 +1027,12 @@ func TestArmedTagTypingDisarmsAndEnterNeverDeletes(t *testing.T) {
 		ui.Shortcut(ui.Alt, ui.KeyK, func() { hostShortcuts++ })
 		ui.Column().Style(s.Width(320)).Children(func() {
 			taginput.Input(&state, values, taginput.Options{
-				Label:        "Tags",
-				Comma:        true,
-				ReduceMotion: true,
-				OnChange:     func([]string) { calls++ },
+				Label:    prop.Str("Tags"),
+				Comma:    true,
+				OnChange: func([]string) { calls++ },
 			})
 		})
-	}, testkit.WithSize(400, 240))
+	}, testkit.WithSize(400, 240), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	if err := h.Click("Tags"); err != nil {
@@ -1167,12 +1166,11 @@ func TestArmedTagTypingWithSuggestionsOpensPopup(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(320)).Children(func() {
 			taginput.Input(&state, values, taginput.Options{
-				Label:        "Tags",
-				Suggestions:  suggestions,
-				ReduceMotion: true,
+				Label:       prop.Str("Tags"),
+				Suggestions: func() []string { return suggestions },
 			})
 		})
-	}, testkit.WithSize(400, 300))
+	}, testkit.WithSize(400, 300), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	if err := h.Click("Tags"); err != nil {
@@ -1206,8 +1204,8 @@ func TestLargeTagSetTurnoverKeepsNodesBounded(t *testing.T) {
 	}
 	values := ui.NewSignalFunc(makeBatch("init", 16), slices.Equal)
 	h := testkit.New(t, func() {
-		taginput.Input(&state, values, taginput.Options{Label: "Tags", ReduceMotion: true})
-	}, testkit.WithSize(640, 480))
+		taginput.Input(&state, values, taginput.Options{Label: prop.Str("Tags")})
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	h.Frame()
 	baseline := len(h.Access().Nodes)
 
@@ -1243,12 +1241,11 @@ func TestChipPressThenAncestorDisableDoesNotRemove(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(320)).Disabled(ancDisabled).Children(func() {
 			taginput.Input(&state, values, taginput.Options{
-				Label:        "Tags",
-				ReduceMotion: true,
-				OnChange:     func([]string) { calls++ },
+				Label:    prop.Str("Tags"),
+				OnChange: func([]string) { calls++ },
 			})
 		})
-	}, testkit.WithSize(400, 240))
+	}, testkit.WithSize(400, 240), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	chip, ok := h.AccessByRole(ui.RoleButton, "Remove web")
@@ -1274,14 +1271,15 @@ func TestArmedChipHandlesNativePasteCommand(t *testing.T) {
 
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(320), s.Padding(12)).Children(func() {
-				taginput.Input(&state, values, taginput.Options{
-					Label:        "Tags",
-					CommaFunc:    commaOn.Get,
-					ReduceMotion: true,
-					OnChange:     func([]string) { changes++ },
+				ui.DynamicOn(commaOn.Get, func(comma bool) {
+					taginput.Input(&state, values, taginput.Options{
+						Label:    prop.Str("Tags"),
+						Comma:    comma,
+						OnChange: func([]string) { changes++ },
+					})
 				})
 			})
-		}, testkit.WithSize(380, 220))
+		}, testkit.WithSize(380, 220), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		// Focus editor, then press Left on empty draft to arm the last chip.
@@ -1333,9 +1331,12 @@ func TestArmedChipHandlesNativePasteCommand(t *testing.T) {
 			t.Fatalf("comma paste commit failed: values=%v changes=%d draft=%q", values.Peek(), changes, state.Draft.Peek())
 		}
 
-		// With CommaCommit=false, trailing comma stays in draft without committing.
+		// With Comma=false, trailing comma stays in draft without committing.
 		commaOn.Set(false)
 		h.Frame()
+		if err := h.Click("Tags"); err != nil {
+			t.Fatal(err)
+		}
 		h.Key(0, ui.KeyLeft)
 		if !h.Focused("Remove infra") {
 			t.Fatal("failed to arm newest chip")
@@ -1357,11 +1358,10 @@ func TestArmedChipHandlesNativePasteCommand(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(320), s.Padding(12)).Disabled(ancDisabled).Children(func() {
 				taginput.Input(&state, values, taginput.Options{
-					Label:        "Tags",
-					ReduceMotion: true,
+					Label: prop.Str("Tags"),
 				})
 			})
-		}, testkit.WithSize(380, 220))
+		}, testkit.WithSize(380, 220), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		if err := h.Click("Tags"); err != nil {
@@ -1436,8 +1436,10 @@ func BenchmarkTagInputHotFrame200Tags(b *testing.B) {
 	}
 	values := ui.NewSignalFunc(vals, slices.Equal)
 	tt := ui.NewTester(func() {
-		ui.Column().Style(s.Width(480)).Children(func() {
-			taginput.Input(&state, values, taginput.Options{Label: "Tags", ReduceMotion: true})
+		theme.WithReducedMotion(ui.NewSignal(true), func() {
+			ui.Column().Style(s.Width(480)).Children(func() {
+				taginput.Input(&state, values, taginput.Options{Label: prop.Str("Tags")})
+			})
 		})
 	}, 540, 800)
 	defer tt.Close()
@@ -1445,5 +1447,57 @@ func BenchmarkTagInputHotFrame200Tags(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		tt.Frame()
+	}
+}
+
+func TestTagInputDisabledContract(t *testing.T) {
+	var state taginput.State
+	values := ui.NewSignalFunc([]string{"a", "b", "c", "d"}, slices.Equal)
+	invalid := ui.NewSignal(false)
+	changes := 0
+
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			return taginput.Input(&state, values, taginput.Options{
+				Label:    prop.Str("Tags"),
+				Invalid:  invalid.Get,
+				OnChange: func([]string) { changes++ },
+			})
+		},
+		ChurnInternal: func(h *testkit.Harness) {
+			invalid.Set(!invalid.Peek())
+			h.Frame()
+		},
+		Trigger: func(h *testkit.Harness) {
+			if btn, ok := h.AccessByRole(ui.RoleButton, ""); ok {
+				h.ClickAt(btn.Bounds.Center())
+			}
+		},
+		Fires: func() int {
+			return changes
+		},
+	})
+}
+
+func TestTagInputFreeEntryNativeUndoClearsDuplicateFeedback(t *testing.T) {
+	var state taginput.State
+	values := ui.NewSignalFunc([]string{"alpha"}, slices.Equal)
+	h := testkit.New(t, func() {
+		taginput.Input(&state, values, taginput.Options{
+			Label: prop.Str("Tags"),
+		})
+	}, testkit.WithSize(360, 180), testkit.WithReduceMotion(true))
+	h.SetLocale("en")
+
+	h.MustClick("Tags")
+	h.Type("alpha")
+	h.Key(0, ui.KeyEnter)
+	if !h.HasText("alpha is already added.") {
+		t.Fatalf("missing duplicate warning; texts=%v", h.Texts())
+	}
+	h.Command("undo")
+	h.Frame()
+	if h.HasText("alpha is already added.") {
+		t.Fatalf("native undo left stale duplicate warning; draft=%q texts=%v", state.Draft.Peek(), h.Texts())
 	}
 }

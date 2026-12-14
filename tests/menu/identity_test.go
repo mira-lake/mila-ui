@@ -26,8 +26,8 @@ func TestIdentityMenuSelectionFooterAndFocus(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Padding(20)).Children(func() {
 				menu.DropdownMenu(open, []menu.MenuGroup{{ID: "accounts", Label: "Your accounts", Items: []menu.Entry{
-					{ID: "ada", Label: "Ada Morgan", Avatar: &badge.PresenceAvatarOptions{Name: "Ada Morgan"}, Selected: adaSel},
-					{ID: "sam", Label: "Sam Rivera", Description: "sam@example.com", Avatar: &badge.PresenceAvatarOptions{Name: "Sam Rivera"}, Selected: samSel},
+					{ID: "ada", Label: "Ada Morgan", Avatar: &badge.AvatarItem{Name: "Ada Morgan"}, Selected: adaSel},
+					{ID: "sam", Label: "Sam Rivera", Description: "sam@example.com", Avatar: &badge.AvatarItem{Name: "Sam Rivera"}, Selected: samSel},
 				}}}, menu.Options{
 					Label:               "Switch account",
 					TriggerIdentityFunc: readIdentity,
@@ -87,7 +87,7 @@ func TestIdentityRadioAndAvatarDescriptionAreHostOwned(t *testing.T) {
 			ID:       "sam",
 			Label:    "Sam",
 			Selected: selected,
-			Avatar:   &badge.PresenceAvatarOptions{Name: "Sam", Presence: badge.PresenceOnline, StatusLabel: "Available"},
+			Avatar:   &badge.AvatarItem{Name: "Sam", Presence: badge.PresenceOnline, StatusLabel: "Available"},
 		}}}}, menu.Options{Label: "People", OnAction: func(string) { calls++ }})
 	}, testkit.WithSize(500, 400))
 	tt := h.Tester

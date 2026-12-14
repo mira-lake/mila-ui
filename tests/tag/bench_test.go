@@ -29,13 +29,12 @@ func BenchmarkOutlineTagsFrame(b *testing.B) {
 			ui.Row().Style(s.Width(s.Fill), s.Wrap(true), s.Padding(12), s.Gap(6)).Children(func() {
 				for i := range n {
 					tag.Tag(labels[i], tag.Options{
-						Tone:         tones[i%len(tones)],
-						Variant:      tag.Outline,
-						ReduceMotion: true,
+						Tone:    tagTone(tones[i%len(tones)]),
+						Variant: tag.Outline,
 					})
 				}
 			})
-		}, testkit.WithSize(720, 260))
+		}, testkit.WithSize(720, 260), testkit.WithReduceMotion(true))
 		tt.Frame()
 		b.ReportAllocs()
 		b.ResetTimer()

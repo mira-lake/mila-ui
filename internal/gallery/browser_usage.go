@@ -26,10 +26,10 @@ func browserUsage() map[string]string {
     Name: call.Name, Summary: call.Summary, Status: call.Status,
     Detail: func() {
         codeblock.CodeBlock(&row.Input, call.Command, codeblock.Options{
-            Title: "Input", Language: "sh", Controls: true, Copy: true, MaxHeight: 300,
+            Title: prop.Str("Input"), Language: prop.Str("sh"), Controls: true, Copy: true, MaxHeight: 300,
         })
         codeblock.CodeBlock(&row.Output, call.Result, codeblock.Options{
-            Title: "Output", Language: call.ResultLanguage, Controls: true, Copy: true, MaxHeight: 300,
+            Title: prop.Str("Output"), Language: prop.Str(call.ResultLanguage), Controls: true, Copy: true, MaxHeight: 300,
         })
     },
 }).Key(call.ID)`,

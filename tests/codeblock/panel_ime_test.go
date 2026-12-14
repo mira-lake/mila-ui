@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestReaderPanelCandidateKeys(t *testing.T) {
@@ -30,7 +31,7 @@ func TestReaderPanelCandidateKeys(t *testing.T) {
 						mark = ""
 					}
 				}).Children(func() {
-					codeblock.CodeBlock(&state, source, codeblock.Options{Label: "Source", Height: 220})
+					codeblock.CodeBlock(&state, source, codeblock.Options{Label: prop.Str("Source"), Height: 220})
 				})
 			}, testkit.WithSize(700, 420))
 			tt.SetLocale("en")
@@ -74,7 +75,7 @@ func TestReaderPanelCandidateKeys(t *testing.T) {
 						arrived++
 					}
 				}).Children(func() {
-					codeblock.CodeBlock(&state, source, codeblock.Options{Label: "Source", Height: 220})
+					codeblock.CodeBlock(&state, source, codeblock.Options{Label: prop.Str("Source"), Height: 220})
 				})
 			}, testkit.WithSize(700, 420))
 			tt.SetLocale("en")

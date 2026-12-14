@@ -55,7 +55,7 @@ scroll := ui.NewScrollState()
 c := ui.Current()
 type projection struct {
     nodes []sidebar.SidebarNode
-    badges map[string]badge.Options
+    badges map[string]badge.Item
 }
 window := ui.NewMemo(func() *projection {
     changed.Get()
@@ -155,11 +155,11 @@ buildTrailing := func(id string, row ui.Element) {
         row.Style(style.Margin(4, 0, 6, 0)).Label(label).Tooltip(label)
         ui.Box().Style(slot).Children(func() {
             ui.Show(func() bool { return window.Get().badges[id].Count > 0 }, func() {
-                badge.Badge(func() badge.Options {
-                    b := window.Get().badges[id]
-                    b.Decorative, b.Disabled = true, options().Disabled
-                    return b
-                })
+                badge.Count(func() int { return window.Get().badges[id].Count }, badge.Options{
+                    Size:       badge.BadgeSmall,
+                    Color:      func() style.Color { return window.Get().badges[id].Color },
+                    Decorative: true,
+                }).Disabled(options().Disabled)
             })
         })
         return
@@ -249,7 +249,7 @@ buildTrailing := func(id string, row ui.Element) {
 func projectNavigationWindowCode(language string) string {
 	source := `// Project disclosure stays with the original model; the visible list is a projection.
 displayNodes := slices.Clone(model.Nodes)
-moreBadges := make(map[string]badge.Options)
+moreBadges := make(map[string]badge.Item)
 for i := range displayNodes {
     project := &displayNodes[i]
     projectID := project.ID
@@ -278,9 +278,9 @@ for i := range displayNodes {
     more := sidebar.SidebarNode{ID: "project-more:" + projectID, Label: label, Icon: icon,
         OnActivate: func() { model.ShowAll[projectID] = !model.ShowAll[projectID]; changed.Notify() },
     }
-    moreBadges[more.ID] = badge.Options{Label: label}
+    moreBadges[more.ID] = badge.Item{Label: label}
     if unread > 0 {
-        moreBadges[more.ID] = badge.Options{Size: badge.BadgeSmall, Count: unread, Color: status.SessionUnreadColor(c.Theme()),
+        moreBadges[more.ID] = badge.Item{Size: badge.BadgeSmall, Count: unread, Color: status.SessionUnreadColor(c.Theme()),
             Label: label + " · " + HIDDEN_UNREAD_LABEL + " · " + strconv.Itoa(unread)}
     }
     project.Children = append(project.Children, more)

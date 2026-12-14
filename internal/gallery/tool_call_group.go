@@ -266,7 +266,7 @@ func (d *executionGroupDemo) render(prefs *toolCallIconSettings, active bool) {
 		{ID: "navigation", Label: galleryText(c.Locale(), "callGroupLong")},
 		{ID: "approval", Label: galleryText(c.Locale(), "callGroupApproval")},
 		{ID: "files", Label: galleryText(c.Locale(), "callGroupFileHistory")},
-	}, segmented.Options{Size: button.Small, Label: galleryText(c.Locale(), "callSessionSource"),
+	}, segmented.Options{Size: button.Small, Label: func() string { return galleryText(c.Locale(), "callSessionSource") },
 		OnChange: reset,
 	}).Style(s.AlignSelf(s.Center))
 	ui.DynamicOn(run.Get, func(_ int) { d.renderSource(prefs, active, func() { reset(d.source) }) })

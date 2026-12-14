@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/slider"
 )
@@ -216,7 +217,7 @@ func (s *State) modelSelectorSessionSections() documentDetail {
 						{ID: "wide", Label: composerToolbarCopy(locale, "ExecLayoutWide")},
 						{ID: "narrow", Label: composerToolbarCopy(locale, "ExecLayoutNarrow")},
 					}, segmented.Options{
-						Label: composerToolbarCopy(locale, "ExecPanelLayout"),
+						Label: prop.Str(composerToolbarCopy(locale, "ExecPanelLayout")),
 						Size:  button.Small,
 					})
 				})
@@ -228,7 +229,7 @@ func (s *State) modelSelectorSessionSections() documentDetail {
 						{ID: "default", Label: composerToolbarCopy(locale, "ExecLevelDefault")},
 						{ID: "custom", Label: composerToolbarCopy(locale, "ExecLevelCustom")},
 					}, segmented.Options{
-						Label: composerToolbarCopy(locale, "ExecLevelSlot"),
+						Label: prop.Str(composerToolbarCopy(locale, "ExecLevelSlot")),
 						Size:  button.Small,
 					})
 				})

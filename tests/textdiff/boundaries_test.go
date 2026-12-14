@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -104,7 +105,7 @@ func TestSourceDisplayHasPlainTextFrameCost(t *testing.T) {
 		{textdiff.ReplacementOnly, after},
 	} {
 		h := testkit.New(t, func() {
-			textdiff.View(cmp, textdiff.Options{Display: tc.mode, Description: "Source text"}).Key("source")
+			textdiff.View(cmp, textdiff.Options{Display: tc.mode, Description: prop.Str("Source text")}).Key("source")
 		}, testkit.WithSize(480, 240), testkit.WithMode(theme.AppearanceLight))
 
 		plain := testkit.New(t, func() {

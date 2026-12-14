@@ -18,6 +18,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -236,7 +237,7 @@ func TestImageAttachmentOpensAndInvalidatesImageViewer(t *testing.T) {
 func TestWholeCardFileDropAndValidationFeedback(t *testing.T) {
 	f, tt := setupAttachments(t, 760, 480, func(f *attachmentFixture) {
 		f.dzOpts = dropzone.Options{
-			Accept: "image/*,.go",
+			Accept: prop.Str("image/*,.go"),
 		}
 	})
 

@@ -1,6 +1,7 @@
 package dropzone
 
 import (
+	"math"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -30,9 +31,9 @@ var (
 	}
 )
 
-type animTargetState struct {
-	target  float32
-	reduced bool
+type animTargetKey struct {
+	targetBits uint32
+	reduced    bool
 }
 
 // newTrackedAnimated creates an Animated value that starts settled at init,
@@ -41,26 +42,28 @@ type animTargetState struct {
 func newTrackedAnimated(init float32, anim ui.Animation, target func() float32, reduced func() bool) *ui.Animated {
 	x := ui.NewAnimated(init, anim)
 	initialized := false
-	readers.WatchSnapshot(func() animTargetState {
+	readers.WatchAny(func() any {
 		t := target()
 		r := reduced()
-		return animTargetState{target: t, reduced: r}
-	}, func(next, _ animTargetState) {
+		return animTargetKey{targetBits: math.Float32bits(t), reduced: r}
+	}, func(nextVal, _ any) {
+		next := nextVal.(animTargetKey)
+		val := math.Float32frombits(next.targetBits)
 		if !initialized {
 			initialized = true
-			x.Jump(next.target)
+			x.Jump(val)
 			return
 		}
 		if next.reduced {
-			x.Jump(next.target)
+			x.Jump(val)
 			return
 		}
-		x.Animate(next.target, anim)
+		x.Animate(val, anim)
 	})
 	return x
 }
 
-type nudgeWatchState struct {
+type nudgeWatchKey struct {
 	seq     uint64
 	reduced bool
 	rtl     bool
@@ -73,12 +76,13 @@ func newRefusalNudge(seq func() uint64, reduced func() bool, rtl func() bool, pl
 	x := ui.NewAnimated(0, ui.Animation{})
 	var skipped uint64
 	initialized := false
-	readers.WatchSnapshot(func() nudgeWatchState {
+	readers.WatchAny(func() any {
 		sq := seq()
 		r := reduced()
 		d := rtl()
-		return nudgeWatchState{seq: sq, reduced: r, rtl: d}
-	}, func(next, _ nudgeWatchState) {
+		return nudgeWatchKey{seq: sq, reduced: r, rtl: d}
+	}, func(nextVal, _ any) {
+		next := nextVal.(nudgeWatchKey)
 		if !initialized {
 			initialized = true
 			if playInitial && !next.reduced && next.seq != 0 {

@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -24,14 +25,14 @@ func StyleChoice[S ui.BoolValue](item ui.Element, selected S) ui.Element {
 func mountStyleChoice(item ui.Element, readSel func() bool) ui.Element {
 	c := ui.Current()
 	dirReader := mount.WatchDirection(c, item)
+	tokens := paintutil.ObserveTheme(item)
 
-	probe, overlay := attachOverlayProbe(item, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens) {
+	overlay := attachOverlayCanvas(item, tokens, func(p *ui.Painter, r ui.Rect, tok *theme.Tokens) {
 		if !ui.Untrack(readSel) {
 			return
 		}
 		tok.PaintSelectionMark(p, r, dirReader.Peek())
 	})
-	tokens := probe.Tokens()
 
 	item.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
@@ -63,29 +64,34 @@ func mountStyleChoice(item ui.Element, readSel func() bool) ui.Element {
 		)
 	}))
 
-	ui.Effect(func() {
-		tok := tokens.Get()
-		tok.ConfigureFocusRing(item, false)
-	})
+	paintutil.BindFocusRing(item, tokens, nil)
 
 	if overlay.Valid() {
-		type markKey struct {
-			tok *theme.Tokens
-			sel bool
-			dir ui.Direction
-		}
-		initialized := false
-		readers.WatchSnapshot(func() markKey {
-			return markKey{
-				tok: tokens.Get(),
-				sel: readSel(),
-				dir: dirReader.Get(),
+		var (
+			lastStamp uint64
+			lastSel   bool
+			lastDir   ui.Direction
+			rev       uint64
+			sampled   bool
+		)
+		readers.WatchUint64(func() uint64 {
+			st := paintutil.TokenStamp(tokens.Get())
+			sel := readSel()
+			dir := dirReader.Get()
+			if !sampled {
+				sampled = true
+				lastStamp, lastSel, lastDir = st, sel, dir
+				return rev
 			}
-		}, func(_, _ markKey) {
-			if initialized && overlay.Valid() {
+			if st != lastStamp || sel != lastSel || dir != lastDir {
+				lastStamp, lastSel, lastDir = st, sel, dir
+				rev++
+			}
+			return rev
+		}, func(next, _ uint64) {
+			if next > 0 && overlay.Valid() {
 				overlay.Repaint()
 			}
-			initialized = true
 		})
 	}
 	return item

@@ -7,6 +7,7 @@ import (
 	mygostyle "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -52,13 +53,14 @@ func terrainSummary(s *ActivityTerrainState, o ActivityTerrainOptions, m *terrai
 					}
 					ui.Text(i18n.Text(key, nil)).Style(mygostyle.FontSize(tok.Typography.Caption), mygostyle.TextColor(tok.Text.Tertiary))
 				})
-				motion.NumericText(value, amount, motion.NumericOptions{
-					Animation:            &ui.Animation{Duration: 350 * time.Millisecond},
-					InheritFontFeatures:  true,
-					AnimateFormatChanges: true,
-					RollUpOnly:           true,
-					ReduceMotionFunc:     func() bool { return reduced() || unavailable() },
-				}).Style(mygostyle.FontSize(26), mygostyle.FontWeight(600), mygostyle.NoWrap(true), mygostyle.TextColor(tok.Text.Primary))
+				theme.WithReducedMotion(readers.Func[bool](reduced), func() {
+					motion.NumericText(value, amount, motion.NumericOptions{
+						Animation:            &ui.Animation{Duration: 350 * time.Millisecond},
+						InheritFontFeatures:  true,
+						AnimateFormatChanges: true,
+						RollUpOnly:           true,
+					}).Style(mygostyle.FontSize(26), mygostyle.FontWeight(600), mygostyle.NoWrap(true), mygostyle.TextColor(tok.Text.Primary))
+				})
 				ui.Text(o.UnitFunc).Style(mygostyle.FontSize(tok.Typography.Caption), mygostyle.TextColor(tok.Text.Tertiary))
 			})
 		}

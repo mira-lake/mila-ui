@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/dropzone"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -39,26 +40,22 @@ func TestDropzoneMyGo1NilAndConstantClosures(t *testing.T) {
 		ui.Column().Style(s.Padding(12), s.Gap(8), s.Width(s.Fill)).Children(func() {
 			// Zero-value Options with nil state.
 			dropzone.View(nil, dropzone.Options{})
-			// Constant-returning closures on every *Func field must never trigger StaticEffects.
+			// Constant-returning closures on every prop/func field must never trigger StaticEffects.
 			dropzone.View(typedNilState, dropzone.Options{
-				StateFunc:                    func() *dropzone.State { return nil },
-				LabelFunc:                    func() string { return "Static label" },
-				DescriptionFunc:              func() string { return "Static description" },
-				NoteFunc:                     func() string { return "Static note" },
-				DropLabelFunc:                func() string { return "Static drop" },
-				AcceptFunc:                   func() string { return ".pdf" },
-				SingleFileFunc:               func() bool { return false },
-				MaxFilesFunc:                 func() int { return 3 },
-				MaxSizeFunc:                  func() int64 { return 1024 },
-				ListPlacementFunc:            func() dropzone.ListPlacement { return dropzone.ListBelow },
-				CompactAtFunc:                func() int { return 2 },
-				AccentFunc:                   func() s.Color { return s.Color{} },
-				DisabledFunc:                 func() bool { return false },
-				ReduceMotionFunc:             func() bool { return true },
-				PickerUnavailableMessageFunc: func() string { return "Static unavailable" },
+				Label:                    prop.Str("Static label"),
+				Description:              prop.Str("Static description"),
+				Note:                     prop.Str("Static note"),
+				DropLabel:                prop.Str("Static drop"),
+				Accept:                   prop.Str(".pdf"),
+				SingleFile:               prop.False,
+				MaxFiles:                 func() int { return 3 },
+				MaxSize:                  func() int64 { return 1024 },
+				ListPlacement:            dropzone.ListBelow,
+				CompactAt:                2,
+				PickerUnavailableMessage: prop.Str("Static unavailable"),
 			})
 		})
-	}, testkit.WithSize(560, 480))
+	}, testkit.WithSize(560, 480), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 	if !tt.HasText("Static label") || !tt.HasText("Static description") || !tt.HasText("Static note") {
@@ -69,69 +66,55 @@ func TestDropzoneMyGo1NilAndConstantClosures(t *testing.T) {
 	}
 }
 
-func TestDropzoneMyGo1FuncOverridePrecedenceAndStateClose(t *testing.T) {
+func TestDropzoneMyGo1ReactivePropsAndStateClose(t *testing.T) {
 	st := dropzone.NewState()
 	defer st.Close()
 
 	disSig := ui.NewSignal(false)
 	labelSig := ui.NewSignal("Alpha Drop")
-	placementSig := ui.NewSignal(dropzone.ListBelow)
-	compactSig := ui.NewSignal(0)
 	pickerMsgSig := ui.NewSignal("Picker A")
 	picks := 0
 
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(12), s.Width(s.Fill)).Children(func() {
 			dropzone.View(st, dropzone.Options{
-				Label:                    "Ignored Static Label",
-				LabelFunc:                labelSig.Get,
-				Disabled:                 true, // Static true MUST be overridden by DisabledFunc returning false.
-				DisabledFunc:             disSig.Get,
-				ReduceMotion:             true,
+				Label:                    labelSig.Get,
 				ListPlacement:            dropzone.ListInside,
-				ListPlacementFunc:        placementSig.Get,
-				CompactAtFunc:            compactSig.Get,
-				PickerUnavailableMessage: "Ignored",
-				PickerUnavailableMessageFunc: func() string {
-					return pickerMsgSig.Get()
-				},
-				OnPickFiles: func(dropzone.PickerRequest) { picks++ },
-			})
+				CompactAt:                1,
+				PickerUnavailableMessage: pickerMsgSig.Get,
+				OnPickFiles:              func(dropzone.PickerRequest) { picks++ },
+			}).Disabled(disSig)
 		})
-	}, testkit.WithSize(560, 420))
+	}, testkit.WithSize(560, 420), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
-	// DisabledFunc(false) overrides static Disabled(true).
 	if err := tt.Click("Alpha Drop"); err != nil {
 		t.Fatal(err)
 	}
 	if picks != 1 {
-		t.Fatalf("DisabledFunc(false) did not override static Disabled(true): picks=%d", picks)
+		t.Fatalf("enabled dropzone did not fire OnPickFiles: picks=%d", picks)
 	}
 
-	// Dynamic LabelFunc updates reactively.
+	// Dynamic Label updates reactively.
 	labelSig.Set("Beta Drop")
 	tt.Frame()
 	if !tt.HasText("Beta Drop") {
-		t.Fatal("LabelFunc update did not reflect")
+		t.Fatal("Label update did not reflect")
 	}
 
-	// Dynamic ListPlacementFunc and CompactAtFunc update live.
+	// Adding an item reaches CompactAt=1 with ListInside.
 	st.AddCandidates([]dropzone.Candidate{{Name: "a.txt", Size: 10}})
 	tt.Frame()
-	placementSig.Set(dropzone.ListInside)
-	compactSig.Set(1)
-	tt.Frame()
 	if !tt.HasText("a.txt") {
-		t.Fatal("item disappeared after dynamic ListPlacementFunc/CompactAtFunc change")
+		t.Fatal("item missing after add in ListInside/CompactAt=1")
 	}
 
-	// Flipping DisabledFunc to true disables interaction.
+	// Flipping native .Disabled(true) disables interaction.
 	disSig.Set(true)
 	tt.Frame()
 	if info, ok := tt.AccessByRole(ui.RoleButton, "Beta Drop"); !ok || !info.Disabled {
-		t.Fatalf("DisabledFunc(true) did not disable button: ok=%v info=%+v", ok, info)
+		t.Fatalf(".Disabled(true) did not disable button: ok=%v info=%+v", ok, info)
 	}
 	box, _ := tt.Find("Beta Drop")
 	tt.ClickAt(ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2})
@@ -139,7 +122,7 @@ func TestDropzoneMyGo1FuncOverridePrecedenceAndStateClose(t *testing.T) {
 		t.Fatalf("disabled dropzone fired OnPickFiles: picks=%d", picks)
 	}
 
-	// Re-enable via DisabledFunc, then Close State: closed State MUST remain mandatory-disabled.
+	// Re-enable via .Disabled(false), then Close State: closed State MUST remain mandatory-disabled.
 	disSig.Set(false)
 	tt.Frame()
 	st.Close()
@@ -165,12 +148,11 @@ func TestDropzoneMyGo1ThemesLiveSwitchAndScopedThemed(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16), s.Width(s.Fill)).Children(func() {
 			dropzone.View(st, dropzone.Options{
-				Label:        "Upload deck",
-				ReduceMotion: true,
-				OnUpload:     func(dropzone.Item, dropzone.UploadAttempt) func() { return nil },
+				Label:    prop.Str("Upload deck"),
+				OnUpload: func(dropzone.Item, dropzone.UploadAttempt) func() { return nil },
 			})
 		})
-	}, testkit.WithSize(560, 420), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(560, 420), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -196,9 +178,9 @@ func TestDropzoneMyGo1ThemesLiveSwitchAndScopedThemed(t *testing.T) {
 	// HighContrast appearance renders cleanly with zero idle frames.
 	hc := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16), s.Width(s.Fill)).Children(func() {
-			dropzone.View(st, dropzone.Options{Label: "HC drop", ReduceMotion: true})
+			dropzone.View(st, dropzone.Options{Label: prop.Str("HC drop")})
 		})
-	}, testkit.WithSize(560, 420), testkit.WithMode(theme.AppearanceDark), testkit.WithHighContrast(true))
+	}, testkit.WithSize(560, 420), testkit.WithMode(theme.AppearanceDark), testkit.WithHighContrast(true), testkit.WithReduceMotion(true))
 	hc.SetLocale("en")
 	hc.Frame()
 	if hc.FrameRequested() {
@@ -213,10 +195,10 @@ func TestDropzoneMyGo1ThemesLiveSwitchAndScopedThemed(t *testing.T) {
 	ttScoped := testkit.New(t, func() {
 		ui.Themed(scopedTheme).Children(func() {
 			ui.Column().Style(s.Padding(16), s.Width(s.Fill)).Children(func() {
-				dropzone.View(stScoped, dropzone.Options{Label: "Scoped zone", ReduceMotion: true})
+				dropzone.View(stScoped, dropzone.Options{Label: prop.Str("Scoped zone")})
 			})
 		})
-	}, testkit.WithSize(480, 320), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(480, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	ttScoped.SetLocale("en")
 	ttScoped.Frame()
 
@@ -242,10 +224,11 @@ func TestDropzoneMyGo1PurePaintBudgetAndMidFlightReduceMotion(t *testing.T) {
 	reduceSig := ui.NewSignal(false)
 
 	tt := testkit.New(t, func() {
-		ui.Column().Style(s.Padding(16), s.Width(s.Fill)).Children(func() {
-			dropzone.View(st, dropzone.Options{
-				Label:            "Animated target",
-				ReduceMotionFunc: reduceSig.Get,
+		theme.WithReducedMotion(reduceSig, func() {
+			ui.Column().Style(s.Padding(16), s.Width(s.Fill)).Children(func() {
+				dropzone.View(st, dropzone.Options{
+					Label: prop.Str("Animated target"),
+				})
 			})
 		})
 	}, testkit.WithSize(560, 420))
@@ -338,7 +321,7 @@ func TestDropzoneMyGo1OffscreenAndHiddenZeroIdleFrames(t *testing.T) {
 					ui.ScrollView().Style(s.Size(s.Fill, s.Fill)).Children(func() {
 						ui.Box().Style(s.Height(1000))
 						dropzone.View(st, dropzone.Options{
-							Label: "Offscreen target",
+							Label: prop.Str("Offscreen target"),
 							OnUpload: func(_ dropzone.Item, a dropzone.UploadAttempt) func() {
 								attempt = a
 								return nil
@@ -348,7 +331,7 @@ func TestDropzoneMyGo1OffscreenAndHiddenZeroIdleFrames(t *testing.T) {
 				} else {
 					ui.Column().Hidden(true).Style(s.Width(s.Fill)).Children(func() {
 						dropzone.View(st, dropzone.Options{
-							Label: "Hidden target",
+							Label: prop.Str("Hidden target"),
 							OnUpload: func(_ dropzone.Item, a dropzone.UploadAttempt) func() {
 								attempt = a
 								return nil
@@ -398,9 +381,8 @@ func TestDropzoneMyGo1CallerSlotsAndDisabledOwnership(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16), s.Width(s.Fill)).Children(func() {
 			el := dropzone.View(st, dropzone.Options{
-				Label:        "Caller owned root",
-				ReduceMotion: true,
-				OnPickFiles:  func(dropzone.PickerRequest) { picks++ },
+				Label:       prop.Str("Caller owned root"),
+				OnPickFiles: func(dropzone.PickerRequest) { picks++ },
 			})
 			el.Disabled(callerDis).
 				Draw(func(_ *ui.Painter, _ ui.Rect) { drawCalls++ }).
@@ -408,7 +390,7 @@ func TestDropzoneMyGo1CallerSlotsAndDisabledOwnership(t *testing.T) {
 				OnHover(func(bool) { hoverEvents++ }).
 				ObserveInput(func(ui.InputEvent) { observeEvents++ })
 		})
-	}, testkit.WithSize(520, 340))
+	}, testkit.WithSize(520, 340), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -457,9 +439,9 @@ func TestDropzoneMyGo1SubtreeRTLAndMultiDropzonePasteIsolation(t *testing.T) {
 
 	ttRTL := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(8)).Direction(ui.RightToLeft).Children(func() {
-			dropzone.View(stRTL, dropzone.Options{Label: "Subtree RTL", ReduceMotion: true})
+			dropzone.View(stRTL, dropzone.Options{Label: prop.Str("Subtree RTL")})
 		})
-	}, testkit.WithSize(280, 320))
+	}, testkit.WithSize(280, 320), testkit.WithReduceMotion(true))
 	ttRTL.SetLocale("en")
 	ttRTL.SetDirection(ui.LeftToRight)
 	ttRTL.Frame()
@@ -494,15 +476,15 @@ func TestDropzoneMyGo1SubtreeRTLAndMultiDropzonePasteIsolation(t *testing.T) {
 	ttMulti := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(12), s.Gap(12), s.Width(s.Fill)).Children(func() {
 			dropzone.View(stA, dropzone.Options{
-				Label: "Zone A", ReduceMotion: true,
+				Label:       prop.Str("Zone A"),
 				OnPickFiles: func(dropzone.PickerRequest) {},
 			})
 			dropzone.View(stB, dropzone.Options{
-				Label: "Zone B", ReduceMotion: true,
+				Label:       prop.Str("Zone B"),
 				OnPickFiles: func(dropzone.PickerRequest) {},
 			})
 		})
-	}, testkit.WithSize(520, 560))
+	}, testkit.WithSize(520, 560), testkit.WithReduceMotion(true))
 	ttMulti.SetLocale("en")
 	ttMulti.Frame()
 
@@ -604,8 +586,7 @@ func TestDropzoneZeroFrameAncestorDisableDuringPressAndDrop(t *testing.T) {
 		tt := testkit.New(t, func() {
 			ui.Column().Disabled(parentDis).Style(s.Padding(12), s.Width(s.Fill)).Children(func() {
 				dropzone.View(st, dropzone.Options{
-					Label:        "Upload zone",
-					ReduceMotion: true,
+					Label: prop.Str("Upload zone"),
 					OnUpload: func(it dropzone.Item, a dropzone.UploadAttempt) func() {
 						uploads++
 						if it.Name == "active.txt" {
@@ -615,7 +596,7 @@ func TestDropzoneZeroFrameAncestorDisableDuringPressAndDrop(t *testing.T) {
 					},
 				})
 			})
-		}, testkit.WithSize(560, 420))
+		}, testkit.WithSize(560, 420), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 
 		st.AddCandidates([]dropzone.Candidate{{Name: "active.txt", Size: 16}})
@@ -672,29 +653,35 @@ func TestDropzoneZeroFrameAncestorDisableDuringPressAndDrop(t *testing.T) {
 		}
 	})
 
-	t.Run("own-disabled-immediate-drop-rejected", func(t *testing.T) {
+	t.Run("root-disabled-zero-frame-drop-rejected", func(t *testing.T) {
 		st := dropzone.NewState()
 		defer st.Close()
 		ownDis := ui.NewSignal(false)
 		tt := testkit.New(t, func() {
 			dropzone.View(st, dropzone.Options{
-				Label:        "Drop target",
-				DisabledFunc: ownDis.Get,
-				ReduceMotion: true,
-			})
-		}, testkit.WithSize(480, 320))
+				Label: prop.Str("Drop target"),
+			}).Disabled(ownDis)
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		box := tt.MustFind("Drop target")
 		pt := ui.Point{X: box.X + box.W/2, Y: box.Y + box.H/2}
 
 		ownDis.Set(true)
-		// ZERO intermediate Frame() before DropFiles!
+		// ZERO intermediate Frame() before DropFiles: handler rejects synchronously via DisabledNow.
+		_ = tt.DropFiles(pt, droppedPath)
+		st.FlushAsync()
+		if st.Len() != 0 {
+			t.Fatalf("root-disabled dropzone enqueued dropped file before frame: len=%d", st.Len())
+		}
+		// After settling, drop target is unregistered and DropFiles returns false.
+		tt.Frame()
+		tt.Frame()
 		if tt.DropFiles(pt, droppedPath) {
-			t.Fatal("own-disabled dropzone accepted immediate DropFiles")
+			t.Fatal("settled root-disabled dropzone still registered for DropFiles")
 		}
 		st.FlushAsync()
 		if st.Len() != 0 {
-			t.Fatalf("own-disabled dropzone enqueued dropped file: len=%d", st.Len())
+			t.Fatalf("settled root-disabled dropzone enqueued dropped file: len=%d", st.Len())
 		}
 	})
 }
@@ -725,8 +712,7 @@ func TestDropzoneProbeNeverMutatesDuringMeasureOrDraw(t *testing.T) {
 					inDraw = true
 				})
 			dz := dropzone.View(st, dropzone.Options{
-				Label:        "Probe target",
-				ReduceMotion: true,
+				Label: prop.Str("Probe target"),
 			})
 			ui.Box().Style(probeStyle).
 				Measure(func(_, _ float32) (float32, float32) {
@@ -750,7 +736,7 @@ func TestDropzoneProbeNeverMutatesDuringMeasureOrDraw(t *testing.T) {
 				}
 			})
 		})
-	}, testkit.WithSize(520, 360))
+	}, testkit.WithSize(520, 360), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	box := tt.MustFind("Probe target")
@@ -791,12 +777,11 @@ func TestDropzoneConcurrentBackgroundPreparationRace(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Show(mounted, func() {
 			dropzone.View(st, dropzone.Options{
-				Label:        "Async zone",
-				MaxFiles:     20,
-				ReduceMotion: true,
+				Label:    prop.Str("Async zone"),
+				MaxFiles: func() int { return 20 },
 			})
 		})
-	}, testkit.WithSize(520, 400))
+	}, testkit.WithSize(520, 400), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	// Interleave background preparation workers (EnqueuePaths / EnqueuePNGBytes)
@@ -851,7 +836,7 @@ func TestDropzoneWindowInactiveAndPerRowOffscreenZeroFrames(t *testing.T) {
 		st := dropzone.NewState()
 		defer st.Close()
 		tt := testkit.New(t, func() {
-			dropzone.View(st, dropzone.Options{Label: "Active target"})
+			dropzone.View(st, dropzone.Options{Label: prop.Str("Active target")})
 		}, testkit.WithSize(480, 320))
 		tt.SetLocale("en")
 		if err := tt.Click("Active target"); err != nil {
@@ -881,8 +866,8 @@ func TestDropzoneWindowInactiveAndPerRowOffscreenZeroFrames(t *testing.T) {
 		tt := testkit.New(t, func() {
 			ui.ScrollView().Style(s.Size(s.Fill, s.Fill)).Children(func() {
 				dropzone.View(st, dropzone.Options{
-					Label:    "Long list zone",
-					MaxFiles: 20,
+					Label:    prop.Str("Long list zone"),
+					MaxFiles: func() int { return 20 },
 					OnUpload: func(it dropzone.Item, a dropzone.UploadAttempt) func() {
 						if it.Name == "bottom.pdf" {
 							bottomAttempt = a
@@ -960,11 +945,10 @@ func TestDropzonePasteShortcutFallbackAndIsolation(t *testing.T) {
 		ui.Column().Style(s.Padding(12), s.Gap(12), s.Width(s.Fill)).Children(func() {
 			ui.TextInput(textVal).Label("Notes").Style(s.Width(240))
 			dropzone.View(st, dropzone.Options{
-				Label:        "Paste target",
-				ReduceMotion: true,
+				Label: prop.Str("Paste target"),
 			})
 		})
-	}, testkit.WithSize(520, 420))
+	}, testkit.WithSize(520, 420), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	box := tt.MustFind("Paste target")
@@ -1013,10 +997,10 @@ func TestDropzoneHoverPointerMoveZeroBorderRepaints(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16), s.Width(s.Fill)).Children(func() {
 			dropzone.View(st, dropzone.Options{
-				Label: "Hover target",
+				Label: prop.Str("Hover target"),
 			})
 		})
-	}, testkit.WithSize(520, 360))
+	}, testkit.WithSize(520, 360), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	box := tt.MustFind("Hover target")
@@ -1052,4 +1036,30 @@ func TestDropzoneHoverPointerMoveZeroBorderRepaints(t *testing.T) {
 	}
 	tt.DragFilesOut()
 	tt.Advance(500 * time.Millisecond)
+}
+
+func TestDropzoneDisabledContract(t *testing.T) {
+	st := dropzone.NewState()
+	defer st.Close()
+	label := ui.NewSignal("Upload files")
+	var picks int
+
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			return dropzone.View(st, dropzone.Options{
+				Label:       label.Get,
+				OnPickFiles: func(dropzone.PickerRequest) { picks++ },
+			})
+		},
+		ChurnInternal: func(*testkit.Harness) {
+			st.SetError("temp")
+			st.ClearError()
+		},
+		Trigger: func(h *testkit.Harness) {
+			if info, ok := h.AccessByRole(ui.RoleButton, "Upload files"); ok {
+				h.ClickAt(info.Bounds.Center())
+			}
+		},
+		Fires: func() int { return picks },
+	})
 }

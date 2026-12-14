@@ -48,19 +48,21 @@ func (m launchModeControl) render(locale string, reduced bool, changed func(mode
 			},
 		}, true)
 	}
-	segmented.Segmented(m.selected, func() []segmented.SegmentOption {
-		label := "CLI"
-		if m.kind.Get() == launchCLIKindShell {
-			label = "Shell"
-		}
-		return []segmented.SegmentOption{
-			{ID: launchModeChat, Label: wbText(locale, "对话", "Chat"), Width: 60},
-			{ID: launchModeCLI, Label: label, Width: 60, MenuOpen: m.menuOpen, MenuLabel: menuLabel, RenderMenu: renderMenu},
-		}
-	}, segmented.Options{
-		Label: wbText(locale, "启动方式", "Launch mode"), Size: button.Compact, ReduceMotion: reduced,
-		OnChange: func(id string) { changed(id, m.kind.Peek()) },
-	}).Key("wb-launch-mode")
+	wbWithReduced(reduced, func() {
+		segmented.Segmented(m.selected, func() []segmented.SegmentOption {
+			label := "CLI"
+			if m.kind.Get() == launchCLIKindShell {
+				label = "Shell"
+			}
+			return []segmented.SegmentOption{
+				{ID: launchModeChat, Label: wbText(locale, "对话", "Chat"), Width: 60},
+				{ID: launchModeCLI, Label: label, Width: 60, MenuOpen: m.menuOpen, MenuLabel: menuLabel, RenderMenu: renderMenu},
+			}
+		}, segmented.Options{
+			Label: wbProp(locale, "启动方式", "Launch mode"), Size: button.Compact,
+			OnChange: func(id string) { changed(id, m.kind.Peek()) },
+		}).Key("wb-launch-mode")
+	})
 }
 
 func (m launchModeControl) prompt(locale string, reduced bool) composer.Options {

@@ -11,8 +11,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestSegmentedCurrentBindingCallbackAndOptionMetadata(t *testing.T) {
@@ -35,9 +35,8 @@ func TestSegmentedCurrentBindingCallbackAndOptionMetadata(t *testing.T) {
 		ui.DynamicOn(modelIdx.Get, func(idx int) {
 			bound := models[idx]
 			segmented.Segmented(bound, options, segmented.Options{
-				Label:        "Mode",
-				IconOnly:     true,
-				ReduceMotion: true,
+				Label:    prop.Str("Mode"),
+				IconOnly: true,
 				OnChange: func(id string) {
 					if id != string(bound.Peek()) {
 						t.Errorf("callback value %q precedes binding %q", id, bound.Peek())
@@ -46,7 +45,7 @@ func TestSegmentedCurrentBindingCallbackAndOptionMetadata(t *testing.T) {
 				},
 			})
 		})
-	}, testkit.WithSize(520, 160))
+	}, testkit.WithSize(520, 160), testkit.WithReduceMotion(true))
 
 	tt.Key(0, ui.KeyTab)
 	if !tt.Focused("Beta") {
@@ -126,11 +125,10 @@ func TestSegmentedMemoOptionsKeepPressAndFollowReorder(t *testing.T) {
 	tt := testkit.New(t, func() {
 		items := ui.NewMemoFunc(options.Get, nil)
 		segmented.Segmented(selected, items, segmented.Options{
-			Label:        "Mode",
-			ReduceMotion: true,
-			OnChange:     func(id string) { changes = append(changes, id) },
+			Label:    prop.Str("Mode"),
+			OnChange: func(id string) { changes = append(changes, id) },
 		})
-	}, testkit.WithSize(400, 120))
+	}, testkit.WithSize(400, 120), testkit.WithReduceMotion(true))
 
 	pt := segCenter(tt.MustAccessByRole(ui.RoleRadio, "Beta").Bounds)
 	tt.Press(pt, 0)
@@ -179,15 +177,14 @@ func TestSegmentedInheritedDisabledAndNativeDirections(t *testing.T) {
 								{ID: "c", Label: "Blocked", Disabled: true},
 								{ID: "d", Label: "Delta"},
 							}, segmented.Options{
-								Label:        "Mode",
-								Vertical:     vertical,
-								ReduceMotion: true,
-								OnChange:     func(string) { changes++ },
+								Label:    prop.Str("Mode"),
+								Vertical: vertical,
+								OnChange: func(string) { changes++ },
 							})
 						})
 						ui.Button("After")
 					})
-				}, testkit.WithSize(520, 400))
+				}, testkit.WithSize(520, 400), testkit.WithReduceMotion(true))
 
 				tt.SetDirection(direction)
 				tt.Key(0, ui.KeyTab)
@@ -268,8 +265,7 @@ func TestSegmentedReleaseUsesCurrentAvailabilityAndBinding(t *testing.T) {
 			})
 			tt := testkit.New(t, func() {
 				segmented.Segmented(selected, options, segmented.Options{
-					Label:        "Mode",
-					ReduceMotion: true,
+					Label: prop.Str("Mode"),
 					OnChange: func(id string) {
 						if mode(id) != selected.Peek() {
 							t.Fatalf("callback value %q precedes binding %q", id, selected.Peek())
@@ -277,7 +273,7 @@ func TestSegmentedReleaseUsesCurrentAvailabilityAndBinding(t *testing.T) {
 						changes = append(changes, id)
 					},
 				})
-			}, testkit.WithSize(510, 150))
+			}, testkit.WithSize(510, 150), testkit.WithReduceMotion(true))
 
 			b := radioMotionBounds(t, tt, "Beta")
 			pt := ui.Point{X: b.X + b.W/2, Y: b.Y + b.H/2}
@@ -321,9 +317,8 @@ func TestQueuedReleaseAfterGroupDisabled(t *testing.T) {
 			{ID: "a", Label: "Alpha"},
 			{ID: "b", Label: "Beta"},
 		}, segmented.Options{
-			DisabledFunc: disabled.Get,
-			OnChange:     func(string) { changes++ },
-		})
+			OnChange: func(string) { changes++ },
+		}).Disabled(disabled)
 	}, testkit.WithSize(500, 200))
 
 	b := tt.MustAccessByRole(ui.RoleRadio, "Beta").Bounds
@@ -361,11 +356,8 @@ func TestQueuedReleaseAfterAncestorDisabled(t *testing.T) {
 	}
 }
 
-func TestSegmentedReadOnlyNilConstantClosuresAndCallerOwnership(t *testing.T) {
+func TestSegmentedNilSignalsAndDisabledContract(t *testing.T) {
 	var typedNilSig *ui.Signal[string]
-	var typedNilMemo *ui.Memo[string]
-	source := ui.NewSignal("b")
-	readOnly := ui.NewMemo(func() string { return source.Get() })
 	callerDisabled := ui.NewSignal(true)
 	writable := ui.NewSignal("a")
 	callerClicks := 0
@@ -373,60 +365,25 @@ func TestSegmentedReadOnlyNilConstantClosuresAndCallerOwnership(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(12), s.Gap(8)).Children(func() {
 			// Nil and typed-nil selected signals must never panic and must render disabled.
-			segmented.Segmented[string](nil, []segmented.SegmentOption{{ID: "a", Label: "NilA"}}, segmented.Options{Label: "NilGroup"})
-			segmented.Segmented(typedNilSig, []segmented.SegmentOption{{ID: "a", Label: "TypedNilSig"}}, segmented.Options{Label: "TypedNilSigGroup"})
-			segmented.Segmented(typedNilMemo, []segmented.SegmentOption{{ID: "a", Label: "TypedNilMemo"}}, segmented.Options{Label: "TypedNilMemoGroup"})
-
-			// Read-only Memo must reflect value reactively and render disabled without accepting clicks.
-			segmented.Segmented(readOnly, []segmented.SegmentOption{
-				{ID: "a", Label: "ReadOnlyA"},
-				{ID: "b", Label: "ReadOnlyB"},
-			}, segmented.Options{
-				Label:            "ReadOnlyGroup",
-				DisabledFunc:     func() bool { return false }, // constant closure; read-only still wins
-				LabelFunc:        func() string { return "ReadOnlyGroup" },
-				SizeFunc:         func() theme.ControlSize { return theme.ControlMedium },
-				BlockFunc:        func() bool { return false },
-				VerticalFunc:     func() bool { return false },
-				RoundFunc:        func() bool { return false },
-				IconOnlyFunc:     func() bool { return false },
-				ReduceMotionFunc: func() bool { return true },
-				OnChange:         func(string) { t.Error("read-only segmented emitted OnChange") },
-			})
+			segmented.Segmented[string](nil, []segmented.SegmentOption{{ID: "a", Label: "NilA"}}, segmented.Options{Label: prop.Str("NilGroup")})
+			segmented.Segmented(typedNilSig, []segmented.SegmentOption{{ID: "a", Label: "TypedNilSig"}}, segmented.Options{Label: prop.Str("TypedNilSigGroup")})
 
 			// Caller-owned Disabled on returned group must not be overwritten by Segmented.
 			segmented.Segmented(writable, []segmented.SegmentOption{
 				{ID: "a", Label: "OwnedA"},
 				{ID: "b", Label: "OwnedB"},
 			}, segmented.Options{
-				Label:        "CallerOwned",
-				ReduceMotion: true,
-				OnChange:     func(string) { callerClicks++ },
+				Label:    prop.Str("CallerOwned"),
+				OnChange: func(string) { callerClicks++ },
 			}).Disabled(callerDisabled)
 		})
-	}, testkit.WithSize(600, 480))
+	}, testkit.WithSize(600, 320), testkit.WithReduceMotion(true))
 
 	if n := tt.MustAccessByRole(ui.RoleRadio, "NilA"); !n.Disabled {
 		t.Fatalf("nil selected should be disabled: %+v", n)
 	}
 	if n := tt.MustAccessByRole(ui.RoleRadio, "TypedNilSig"); !n.Disabled {
 		t.Fatalf("typed-nil signal should be disabled: %+v", n)
-	}
-	if n := tt.MustAccessByRole(ui.RoleRadio, "TypedNilMemo"); !n.Disabled {
-		t.Fatalf("typed-nil memo should be disabled: %+v", n)
-	}
-	roB := tt.MustAccessByRole(ui.RoleRadio, "ReadOnlyB")
-	if !roB.Checked || !roB.Disabled {
-		t.Fatalf("read-only memo radio should be checked and disabled: %+v", roB)
-	}
-	tt.Click("ReadOnlyA")
-	if source.Peek() != "b" {
-		t.Fatal("read-only segmented mutated source")
-	}
-	source.Set("a")
-	tt.Frame()
-	if roA := tt.MustAccessByRole(ui.RoleRadio, "ReadOnlyA"); !roA.Checked || !roA.Disabled {
-		t.Fatalf("read-only memo failed to track update: %+v", roA)
 	}
 
 	// Caller-owned Disabled(true) stays honored until caller flips it false.
@@ -443,4 +400,23 @@ func TestSegmentedReadOnlyNilConstantClosuresAndCallerOwnership(t *testing.T) {
 	if writable.Peek() != "b" || callerClicks != 1 {
 		t.Fatalf("re-enabled caller-owned segmented failed: %q/%d", writable.Peek(), callerClicks)
 	}
+
+	// Native Disabled contract via AssertDisabledContractWith.
+	fires := 0
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			sel := ui.NewSignal("a")
+			return segmented.Segmented(sel, []segmented.SegmentOption{
+				{ID: "a", Label: "Alpha"},
+				{ID: "b", Label: "Beta"},
+			}, segmented.Options{
+				Label:    prop.Str("Contract"),
+				OnChange: func(string) { fires++ },
+			})
+		},
+		Trigger: func(h *testkit.Harness) {
+			h.ClickAt(segCenter(h.MustAccessByRole(ui.RoleRadio, "Beta").Bounds))
+		},
+		Fires: func() int { return fires },
+	})
 }

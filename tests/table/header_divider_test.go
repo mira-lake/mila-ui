@@ -3,11 +3,13 @@ package table_test
 import (
 	"fmt"
 	"image/color"
+	"strconv"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/table"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -23,14 +25,13 @@ func TestTableLastHeaderColumnOmitsTrailingDividerAndKeepsResize(t *testing.T) {
 			}
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
-					table.Table([]int{0, 1}, func(r int) int { return r }, cols, func(_, _ int) {
+					table.Table([]int{0, 1}, func(r int) string { return strconv.Itoa(r) }, cols, func(_, _ int) {
 						ui.Text("Cell")
 					}, table.Options{
-						Label:        "Team",
-						ReduceMotion: true,
+						Label: prop.Str("Team"),
 					}).Style(s.Size(s.Fill))
 				})
-			}, testkit.WithSize(560, 260), testkit.WithMode(mode))
+			}, testkit.WithSize(560, 260), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 			h.Frame()
 			img := h.Image()
 
@@ -84,15 +85,14 @@ func TestTableFixedFirstColumnWithOrderTrailingFixedMasksActualLastColumn(t *tes
 	}
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
-			table.Table([]int{0, 1}, func(r int) int { return r }, cols, func(_, _ int) {
+			table.Table([]int{0, 1}, func(r int) string { return strconv.Itoa(r) }, cols, func(_, _ int) {
 				ui.Text("Cell")
 			}, table.Options{
-				Label:        "Team",
-				ReduceMotion: true,
-				Layout:       layout,
+				Label:  prop.Str("Team"),
+				Layout: layout,
 			}).Style(s.Size(s.Fill))
 		})
-	}, testkit.WithSize(580, 260), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(580, 260), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.Frame()
 	img := h.Image()
 
@@ -163,11 +163,10 @@ func TestTableHeaderCellHooksPreservedAlongsideResizeGripMask(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
-			table.Table([]int{0, 1}, func(r int) int { return r }, cols, func(_, _ int) {
+			table.Table([]int{0, 1}, func(r int) string { return strconv.Itoa(r) }, cols, func(_, _ int) {
 				ui.Text("Cell")
 			}, table.Options{
-				Label:        "Hooks",
-				ReduceMotion: true,
+				Label: prop.Str("Hooks"),
 				HeaderCell: func(el ui.Element, col int) {
 					if col != 1 {
 						return
@@ -194,7 +193,7 @@ func TestTableHeaderCellHooksPreservedAlongsideResizeGripMask(t *testing.T) {
 				},
 			}).Style(s.Size(s.Fill))
 		})
-	}, testkit.WithSize(420, 200), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(420, 200), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.Frame()
 
 	last := h.MustAccessByRole(ui.RoleColumnHeader, "Status")
@@ -256,14 +255,13 @@ func TestTableWideColumnThemeAndWidthUpdatesKeepLastMask(t *testing.T) {
 	}, ui.TableLayout.Equal)
 
 	h := testkit.New(t, func() {
-		table.Table([]int{0}, func(r int) int { return r }, cols, func(_, col int) {
+		table.Table([]int{0}, func(r int) string { return strconv.Itoa(r) }, cols, func(_, col int) {
 			ui.Text(cols[col].ID)
 		}, table.Options{
-			Label:        "Wide",
-			Layout:       layoutSig,
-			ReduceMotion: true,
+			Label:  prop.Str("Wide"),
+			Layout: layoutSig,
 		}).Style(s.Size(s.Fill))
-	}, testkit.WithSize(480, 180), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(480, 180), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	// Theme toggle and single-column width change must complete cleanly without
 	// per-header O(C^2) order recomputation.

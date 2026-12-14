@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -228,7 +229,9 @@ func (v *panelView) statusBar() {
 	status := ui.NewMemo(v.status)
 	ui.Row().Style(v.barStyle(statusBarHeight, 0, 6), s.Background(v.listBackground)).Children(func() {
 		ui.Show(v.state.Loading, func() {
-			spinner.Spinner(spinner.Options{Size: spinner.XSmall, ReduceMotionFunc: v.reduce}).AccessHidden(true)
+			theme.WithReducedMotion(readers.Func[bool](v.reduce), func() {
+				spinner.Spinner(spinner.Options{Size: spinner.XSmall}).AccessHidden(true)
+			}).Style(s.NoShrink(true))
 		})
 		ui.Text(status).Style(
 			s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"),
@@ -263,7 +266,7 @@ func (v *panelView) hint(key string, keys ...string) {
 	label := func() string { return strings.Join(keys, " ") + " " + v.text(key) }
 	ui.Row().Style(s.MaxWidth(s.Fill), s.MinWidth(0), s.NoShrink(true), s.Gap(5), s.Align(s.Center)).Role(ui.RoleGroup).Label(label).Children(func() {
 		for _, k := range keys {
-			shortcut.Kbd(k, shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: true}).AccessHidden(true)
+			shortcut.Kbd(k, shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: prop.True}).AccessHidden(true)
 		}
 		ui.Text(v.label(key)).Style(s.MinWidth(0), paintutil.MicroSize(v.tokens), s.TextColor(v.muted), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
 	})

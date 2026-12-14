@@ -49,7 +49,7 @@ func (s *State) renderCompanionStageContent(locale string) {
 			ui.Show(disabled, func() {
 				tag.Tag(wbText(locale, "浮层胶囊模式", "Popover only"), tag.Options{Size: tag.TagMicro}).Key("b2-mode-pill")
 			}, func() {
-				tag.Tag(wbText(locale, "宽屏常驻停靠", "Docked on wide"), tag.Options{Size: tag.TagMicro, Tone: tag.TagBrand}).Key("b2-mode-pill")
+				tag.Tag(wbText(locale, "宽屏常驻停靠", "Docked on wide"), tag.Options{Size: tag.TagMicro, Tone: func() tag.Tone { return tag.TagBrand }}).Key("b2-mode-pill")
 			})
 		})
 		ui.Column().Key("b2-stage-mock").Style(theme.Style(func(tok *theme.Tokens) style.Attr {

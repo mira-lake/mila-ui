@@ -247,7 +247,7 @@ func (s *State) heatmapSections(index int) documentDetail {
 							chartChoiceButton(heatmapCopy(c.Locale(), []string{"Compact", "Comfortable", "Large"}[i]), func() bool { return d.CellSize.Get() == size }, button.Primary, func() { d.CellSize.Set(size) })
 						}
 					}
-					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: heatmapCopy(c.Locale(), "ReduceMotion")})
+					checkbox.Checkbox(d.Reduced, checkbox.Options{Label: func() string { return heatmapCopy(c.Locale(), "ReduceMotion") }})
 					if index == 3 {
 						for tone, key := range []string{"Blue", "Clay", "Violet"} {
 							chartChoice(heatmapCopy(c.Locale(), key), d.Tone, tone, button.Primary)

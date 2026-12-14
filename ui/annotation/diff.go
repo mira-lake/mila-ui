@@ -1,10 +1,13 @@
 package annotation
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/annotationcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/textdiff"
@@ -116,16 +119,17 @@ func renderRevisionBar(c *ui.Context, st *State, reducedMemo ui.Reader[bool]) {
 		).
 		Children(func() {
 			sourceChangedNotice(c).Key("notice").Style(s.Grow(1), s.MinWidth(180))
-			segmented.Segmented(diffSig, segOpts, segmented.Options{
-				LabelFunc: func() string {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationViewMode", nil)
-				},
-				Size:             theme.ControlSmall,
-				ReduceMotionFunc: reducedMemo.Get,
-				OnChange: func(mode string) {
-					st.setDiffView(mode)
-				},
-			}).Key("revision-view")
+			theme.WithReducedMotion(reducedMemo, func() {
+				segmented.Segmented(diffSig, segOpts, segmented.Options{
+					Label: func() string {
+						return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationViewMode", nil)
+					},
+					Size: theme.ControlSmall,
+					OnChange: func(mode string) {
+						st.setDiffView(mode)
+					},
+				}).Key("revision-view")
+			})
 		})
 }
 
@@ -162,13 +166,17 @@ func renderRevisionDiff(
 			return annotationcore.HeadingFontSize(sizeMemo.Get(), row.heading)
 		})
 		if row.comparison != nil {
-			v := textdiff.View(row.comparison, textdiff.Options{
-				FontSizeReader:   pSizeMemo,
-				LineHeightReader: heightMemo,
-			}).Key(row.key)
-			if row.heading > 0 {
-				v.Style(s.FontWeight(600)).Role(ui.RoleHeading).Level(row.heading)
-			}
+			mount.Keyed(func() uint64 {
+				return uint64(math.Float32bits(pSizeMemo.Get()))<<32 | uint64(math.Float32bits(heightMemo.Get()))
+			}, func(bits uint64) {
+				v := textdiff.View(row.comparison, textdiff.Options{
+					FontSize:   math.Float32frombits(uint32(bits >> 32)),
+					LineHeight: math.Float32frombits(uint32(bits)),
+				}).Key(row.key)
+				if row.heading > 0 {
+					v.Style(s.FontWeight(600)).Role(ui.RoleHeading).Level(row.heading)
+				}
+			})
 		} else {
 			spans := row.spans
 			v := ui.Spans(spans).

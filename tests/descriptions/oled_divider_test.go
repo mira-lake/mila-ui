@@ -8,13 +8,14 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestDescriptionsBorderedOLEDVerticalLabelDivider(t *testing.T) {
 	items := []descriptions.DescriptionItem{
-		{ID: "model", Label: "Model", Value: "Sol"},
-		{ID: "region", Label: "Region", Value: "US West"},
+		{ID: "model", Label: prop.Str("Model"), Value: prop.Str("Sol")},
+		{ID: "region", Label: prop.Str("Region"), Value: prop.Str("US West")},
 	}
 	for _, hc := range []bool{false, true} {
 		tok := theme.Resolve(theme.AppearanceBlack, hc)
@@ -27,9 +28,8 @@ func TestDescriptionsBorderedOLEDVerticalLabelDivider(t *testing.T) {
 
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
-				descriptions.Descriptions(descriptions.Options{
-					Label:      "Specs",
-					Items:      items,
+				descriptions.Descriptions(items, descriptions.Options{
+					Label:      prop.Str("Specs"),
 					Bordered:   true,
 					LabelWidth: 110,
 				})

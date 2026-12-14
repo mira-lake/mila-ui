@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // Position selects which container edge Bar attaches to.
@@ -60,12 +61,12 @@ const (
 
 // BarOptions configures an edge-attached scroll progress hairline.
 //
-// When HasProgress (or HasProgressFunc) is true, or when the active Scroll
-// state is nil, Progress (or ProgressFunc) supplies the fraction directly
-// (non-finite values map to 0; values clamp to [0, 1]). Otherwise
-// Scroll.Y() / Scroll.MaxY() is read reactively and clamped to [0, 1], with
-// non-scrollable states (MaxY() <= 0 or non-finite) resolving immediately to 0.
-// Any non-nil *ui.ScrollState must be constructed with ui.NewScrollState().
+// When Progress is non-nil, it supplies the progress fraction directly
+// (non-finite values map to 0; values clamp to [0, 1]) and takes precedence
+// over Scroll. Otherwise Scroll.Y() / Scroll.MaxY() is read reactively and
+// clamped to [0, 1], with non-scrollable or nil Scroll states resolving
+// immediately to 0. Any non-nil *ui.ScrollState must be constructed with
+// ui.NewScrollState().
 //
 // Zero values attach a passive 2 DIP monochrome hairline to the Top edge using
 // the active theme's primary ink (tok.Text.Primary) with critically damped
@@ -77,117 +78,85 @@ const (
 // resting bars never paint a track. Empty Label falls back to a localized
 // accessible name.
 //
-// Set Scrub (or ScrubFunc) to enable a subtle 10 DIP edge hit target that
-// expands smoothly on hover and lets primary pointer clicks or drags seek
-// without stealing keyboard focus. When HasProgress is false and both Scroll
-// and OnSeek are non-nil, scrubbing invokes Scroll.ScrollTo immediately and
-// also invokes OnSeek(fraction). When HasProgress is true, Scrub requires a
-// non-nil OnSeek (with HasProgress true and OnSeek nil, Scrub has no seek
-// target and stays passive). Set NoSpring (or NoSpringFunc) to snap directly
-// to the current scroll ratio without spring damping.
+// Set Scrub to enable a subtle 10 DIP edge hit target that expands smoothly on
+// hover and lets primary pointer clicks or drags seek without stealing keyboard
+// focus. When Progress is nil and both Scroll and OnSeek are non-nil, scrubbing
+// invokes Scroll.ScrollTo immediately and also invokes OnSeek(fraction). When
+// Progress is non-nil, Scrub requires a non-nil OnSeek (otherwise Scrub has no
+// seek target and stays passive). Set NoSpring to snap directly to the current
+// scroll ratio without spring damping. Chain Element.Disabled on the returned
+// element or an ancestor to disable scrubbing, and scope reduced motion via
+// theme.WithReducedMotion or motion.Adopt.
 type BarOptions struct {
-	Scroll           *ui.ScrollState
-	ScrollFunc       func() *ui.ScrollState
-	Progress         float32
-	ProgressFunc     func() float32
-	HasProgress      bool
-	HasProgressFunc  func() bool
-	Position         Position
-	PositionFunc     func() Position
-	Thickness        float32
-	Color            s.Color
-	ColorFunc        func() s.Color
-	TrackColor       s.Color
-	TrackColorFunc   func() s.Color
-	Label            string
-	LabelFunc        func() string
-	Scrub            bool
-	ScrubFunc        func() bool
-	OnSeek           func(float32)
-	Disabled         bool
-	DisabledFunc     func() bool
-	NoSpring         bool
-	NoSpringFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	Scroll     *ui.ScrollState
+	Progress   func() float32
+	Position   Position
+	Thickness  float32
+	Color      s.Color
+	TrackColor s.Color
+	Label      prop.Text
+	Scrub      bool
+	OnSeek     func(float32)
+	NoSpring   bool
 }
 
 // RingOptions configures a compact hollow circular scroll progress indicator.
 //
-// Data source rules match BarOptions: HasProgress (or HasProgressFunc) or a
-// nil active Scroll reads Progress (or ProgressFunc) directly; otherwise
-// Scroll.Y() / Scroll.MaxY() is read reactively and clamped to [0, 1]. Any
-// non-nil *ui.ScrollState must be constructed with ui.NewScrollState().
+// Data source rules match BarOptions: a non-nil Progress supplies the fraction
+// directly; otherwise Scroll.Y() / Scroll.MaxY() is read reactively and clamped
+// to [0, 1]. Any non-nil *ui.ScrollState must be constructed with
+// ui.NewScrollState().
 //
 // Zero values render a 22 DIP hollow circle with a 1.75 DIP stroke (Size clamps
 // to [14, 64] DIP; StrokeWidth clamps to [1, Size*0.25] DIP). Empty Label falls
-// back to a localized accessible name. When OnClick (and OnClickFunc) produces
-// nil, Ring renders as a passive, non-focusable, pointer pass-through indicator
-// (ui.RoleProgress) and Tooltip is ignored. When non-nil, Ring renders as a
-// native focusable circular button (ui.RoleButton) supporting pointer clicks,
-// keyboard activation (Enter/Space), and optional Tooltip while keeping the
-// same minimal hollow appearance at rest.
+// back to a localized accessible name. When OnClick is nil, Ring renders as a
+// passive, non-focusable, pointer pass-through indicator (ui.RoleProgress).
+// When OnClick is non-nil, Ring renders as a native focusable circular button
+// (ui.RoleButton) supporting pointer clicks and keyboard activation
+// (Enter/Space) while keeping the same minimal hollow appearance at rest;
+// chain Element.Tooltip or Element.Disabled directly on the returned element.
 type RingOptions struct {
-	Scroll           *ui.ScrollState
-	ScrollFunc       func() *ui.ScrollState
-	Progress         float32
-	ProgressFunc     func() float32
-	HasProgress      bool
-	HasProgressFunc  func() bool
-	Size             float32
-	StrokeWidth      float32
-	Color            s.Color
-	ColorFunc        func() s.Color
-	TrackColor       s.Color
-	TrackColorFunc   func() s.Color
-	Label            string
-	LabelFunc        func() string
-	Tooltip          string
-	TooltipFunc      func() string
-	OnClick          func()
-	OnClickFunc      func() func()
-	Disabled         bool
-	DisabledFunc     func() bool
-	NoSpring         bool
-	NoSpringFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	Scroll      *ui.ScrollState
+	Progress    func() float32
+	Size        float32
+	StrokeWidth float32
+	Color       s.Color
+	TrackColor  s.Color
+	Label       prop.Text
+	OnClick     func()
+	NoSpring    bool
 }
 
 // ScrollOptions configures the composable Scroll container wrapper.
 //
 // Zero values render a clipped scrollable container bound to the supplied
 // *ui.ScrollState with MyGo's native vertical scrollbar intact and a default
-// Top Bar. Set HideScrollbar (or HideScrollbarFunc) to hide MyGo's native
-// vertical scrollbar while keeping wheel, trackpad, keyboard, and programmatic
-// scrolling active.
+// Top Bar. Set HideScrollbar to hide MyGo's native vertical scrollbar while
+// keeping wheel, trackpad, keyboard, and programmatic scrolling active.
 //
 // Set NoBar to omit Bar, or ShowRing to mount a compact Ring inset inside the
 // top-trailing corner (top-right in LTR, top-left in RTL). RingInset defaults
 // to 14 DIP when non-positive or non-finite (keeping the default corner Ring
 // clear of a 10 DIP Scrub edge strip) and clamps to [4, 64] DIP; smaller
 // custom insets (4..9 DIP) can overlap a Scrub strip. Bar and Ring inherit
-// scroll unless overridden via their own Scroll, ScrollFunc, HasProgress, or
-// HasProgressFunc fields; setting NoSpring / NoSpringFunc or ReduceMotion /
-// ReduceMotionFunc on ScrollOptions applies to both indicators (logical OR
-// with each child's flag).
+// scroll unless overridden via their own Scroll or Progress fields; setting
+// NoSpring on ScrollOptions applies to both indicators.
 type ScrollOptions struct {
-	HideScrollbar     bool
-	HideScrollbarFunc func() bool
-	NoBar             bool
-	Bar               BarOptions
-	ShowRing          bool
-	Ring              RingOptions
-	RingInset         float32
-	NoSpring          bool
-	NoSpringFunc      func() bool
-	ReduceMotion      bool
-	ReduceMotionFunc  func() bool
+	HideScrollbar bool
+	NoBar         bool
+	Bar           BarOptions
+	ShowRing      bool
+	Ring          RingOptions
+	RingInset     float32
+	NoSpring      bool
 }
 
-func resolveSource(scroll *ui.ScrollState, progress float32, hasProgress bool) (fraction float32, scrollable bool) {
-	if hasProgress || scroll == nil {
-		return uimath.Clamp01Finite(progress), true
+func resolveSource(scroll *ui.ScrollState, progress func() float32) (fraction float32, scrollable bool) {
+	if progress != nil {
+		return uimath.Clamp01Finite(progress()), true
+	}
+	if scroll == nil {
+		return 0, false
 	}
 	y := float64(scroll.Y())
 	maxY := float64(scroll.MaxY())
@@ -215,22 +184,6 @@ func resolveLabel(c *ui.Context, explicit string) string {
 		return explicit
 	}
 	return i18n.TextFor(i18n.ResolveLocaleIn(c), "scrollProgressLabel", nil)
-}
-
-func combineBoolFuncs(staticA bool, fnA func() bool, staticB bool, fnB func() bool) (bool, func() bool) {
-	if staticA || staticB {
-		return true, nil
-	}
-	if fnA == nil && fnB == nil {
-		return false, nil
-	}
-	if fnA != nil && fnB == nil {
-		return false, fnA
-	}
-	if fnA == nil && fnB != nil {
-		return false, fnB
-	}
-	return false, func() bool { return fnA() || fnB() }
 }
 
 func hasVisibleColor(c s.Color) bool {

@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checklist"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/progressring"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -176,9 +177,10 @@ func TestExpandableCardLeadingSlot(t *testing.T) {
 			card.ExpandableCard(open, card.ExpandableCardOptions{
 				Title: "Execution Plan",
 				Leading: func() {
-					progressring.Ring(progressring.Options{
-						Total: 5, Completed: 3, InProgress: 1,
-						Size: progressring.Large, Center: "3",
+					progressring.Ring(5, 3, progressring.Options{
+						InProgress: func() int { return 1 },
+						Size:       progressring.Large,
+						Center:     prop.Str("3"),
 					})
 				},
 			}, func() { ui.Text("Details") })

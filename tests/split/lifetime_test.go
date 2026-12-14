@@ -16,12 +16,10 @@ func TestSplitNativeRailLifetime(t *testing.T) {
 	width := ui.NewSignal(float32(480))
 	mode := ui.NewSignal(split.SplitBoth)
 	h := testkit.New(t, func() {
-		size := ui.Current().Size()
 		split.SplitLayout(split.Options{
-			WidthFunc: func() float32 { return size.Get().Width },
 			SideWidth: width,
 			Reset:     480,
-			ModeFunc:  mode.Get,
+			Mode:      mode.Get,
 		}, func() { ui.Text("main") }, func() { ui.Text("side") }).Key("split").Style(s.Height(s.Fill))
 	}, testkit.WithSize(720, 240), testkit.WithMode(theme.AppearanceLight))
 
@@ -139,7 +137,7 @@ func TestSplitReopenedRailRequiresNewPress(t *testing.T) {
 					Width:     720,
 					SideWidth: width,
 					Reset:     180,
-					ModeFunc:  mode.Get,
+					Mode:      mode.Get,
 				}, func() { ui.Text("main") }, func() { ui.Text("side") }).Style(s.Height(s.Fill))
 			}, testkit.WithSize(720, 240), testkit.WithMode(theme.AppearanceLight))
 
@@ -210,7 +208,6 @@ func TestSplitRetainsPanesAcrossModesAndKeyedReorder(t *testing.T) {
 	order := ui.NewSignalFunc([]int{0, 1}, slices.Equal)
 
 	h := testkit.New(t, func() {
-		size := ui.Current().Size()
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 			ui.For(order, func(i int) string { return layouts[i].key }, func(i int) {
 				d := &layouts[i]
@@ -234,10 +231,9 @@ func TestSplitRetainsPanesAcrossModesAndKeyedReorder(t *testing.T) {
 					}
 				}
 				split.SplitLayout(split.Options{
-					WidthFunc: func() float32 { return size.Get().Width },
 					SideWidth: d.width,
 					Reset:     180,
-					ModeFunc:  d.mode.Get,
+					Mode:      d.mode.Get,
 				}, pane(0), pane(1)).Style(s.Height(160))
 			})
 		})
@@ -306,7 +302,7 @@ func TestSplitSlotsMountOnceAndSettleWhenIdle(t *testing.T) {
 			Width:     720,
 			SideWidth: width,
 			Reset:     180,
-			ModeFunc:  mode.Get,
+			Mode:      mode.Get,
 		}, func() { slots[0]++; ui.Text("main") }, func() { slots[1]++; ui.Text("side") }).Key("split").Style(s.Height(s.Fill))
 	}, testkit.WithSize(720, 240), testkit.WithMode(theme.AppearanceLight))
 

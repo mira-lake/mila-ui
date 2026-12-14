@@ -107,7 +107,7 @@ func mountContextPercent(readSnap func() ContextSnapshot, snapDyn bool, reduced 
 	}))
 
 	root.Children(func() {
-		metricText(reading.text, reading.value, reduceFn)
+		metricText(reading.text, reading.value, nil)
 	})
 
 	return root
@@ -145,13 +145,13 @@ func buildContextPercent(
 	c *ui.Context,
 	readSnap func() ContextSnapshot,
 	tokens ui.Reader[*theme.Tokens],
-	reduceFunc func() bool,
+	reduced ui.Reader[bool],
 ) ui.Element {
-	return newPercentReading(c, readSnap).build(tokens, reduceFunc)
+	return newPercentReading(c, readSnap).build(tokens, reduced)
 }
 
-func (reading percentMemo) build(tokens ui.Reader[*theme.Tokens], reduceFunc func() bool) ui.Element {
-	return metricText(reading.text, reading.value, reduceFunc).Style(
+func (reading percentMemo) build(tokens ui.Reader[*theme.Tokens], reduced ui.Reader[bool]) ui.Element {
+	return metricText(reading.text, reading.value, reduced).Style(
 		s.FontWeight(s.Medium),
 		s.Dynamic(func() s.Attr {
 			tok := tokens.Get()

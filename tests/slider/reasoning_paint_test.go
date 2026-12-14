@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 )
 
@@ -23,8 +24,8 @@ func ultrafastReasoningView(wholePaints *int) func() {
 				(*wholePaints)++
 			})
 			slider.ReasoningSlider(selected, levels, slider.ReasoningSliderOptions{
-				Label: "Effort",
-				Speed: slider.ReasoningSpeedUltrafast,
+				Label: prop.Str("Effort"),
+				Speed: func() slider.ReasoningSpeed { return slider.ReasoningSpeedUltrafast },
 			})
 		})
 	}
@@ -127,12 +128,12 @@ func TestReasoningSlidersLargeStopCountRepaintAndLabels(t *testing.T) {
 				})
 				if kind == "basic" {
 					slider.BasicReasoningSlider(selected, levels, slider.BasicReasoningSliderOptions{
-						Label: "Effort",
+						Label: prop.Str("Effort"),
 					})
 				} else {
 					slider.ReasoningSlider(selected, levels, slider.ReasoningSliderOptions{
-						Label: "Effort",
-						Speed: slider.ReasoningSpeedFast,
+						Label: prop.Str("Effort"),
+						Speed: func() slider.ReasoningSpeed { return slider.ReasoningSpeedFast },
 					})
 				}
 			})

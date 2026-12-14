@@ -71,7 +71,7 @@ func TestLocaleNormalizationHandlesWhitespaceAndEmpty(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ctx = ui.Current()
 		ui.Watch(ctx.Locale, func(_, _ string) {
-			sSync.Sync(ctx, dropzone.Options{MaxSize: 4})
+			sSync.Sync(ctx, dropzone.Options{MaxSize: func() int64 { return 4 }})
 		})
 	}, testkit.WithSize(200, 100))
 	tt.SetLocale("   ")

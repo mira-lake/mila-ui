@@ -100,11 +100,19 @@ func animatedMarkMotion(reduced, hovered, selected bool) s.Attr {
 // the transferring face during the fast part of that movement.
 func animateTransfer(btn ui.Element, selected, reduced func() bool) {
 	soft := ui.NewAnimated(0, ui.Animation{})
-	type state struct{ selected, reduced bool }
-	readers.WatchSnapshot(func() state { return state{selected(), reduced()} }, func(next, prev state) {
-		if next.reduced {
+	readers.WatchInt(func() int {
+		bits := 0
+		if selected() {
+			bits |= 1
+		}
+		if reduced() {
+			bits |= 2
+		}
+		return bits
+	}, func(next, prev int) {
+		if next&2 != 0 {
 			soft.Jump(0)
-		} else if next.selected != prev.selected && btn.LayoutBounds().W > 0 {
+		} else if (next&1) != (prev&1) && btn.LayoutBounds().W > 0 {
 			soft.Play([]ui.Keyframe{
 				{Value: soft.Peek()},
 				{At: theme.DurationPress, Value: 1, Ease: ui.EaseOut},

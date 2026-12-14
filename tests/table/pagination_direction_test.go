@@ -21,19 +21,16 @@ func TestPageNavRTLPointerAndKeyboardOrder(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(12)).Direction(ui.RightToLeft).Children(func() {
-			table.PageNav(func() table.PageNavOptions {
-				return table.PageNavOptions{
-					Page: page.Get(), PageCount: 19, ReduceMotion: true,
-					OnPageChange: func(next int) {
-						intents = append(intents, next)
-						if accept {
-							page.Set(next)
-						}
-					},
-				}
+			table.PageNav(page.Get, 19, table.PageNavOptions{
+				OnPageChange: func(next int) {
+					intents = append(intents, next)
+					if accept {
+						page.Set(next)
+					}
+				},
 			})
 		})
-	}, testkit.WithSize(420, 100), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(420, 100), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 
@@ -69,11 +66,8 @@ func TestPageNavHeldSlotDuringDirectionChange(t *testing.T) {
 	var intents []int
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			table.PageNav(func() table.PageNavOptions {
-				return table.PageNavOptions{
-					Page: page.Get(), PageCount: 19,
-					OnPageChange: func(p int) { intents = append(intents, p) },
-				}
+			table.PageNav(page.Get, 19, table.PageNavOptions{
+				OnPageChange: func(p int) { intents = append(intents, p) },
 			})
 		})
 	}, testkit.WithSize(420, 100), testkit.WithMode(theme.AppearanceLight))
@@ -101,7 +95,7 @@ func TestPageNavHeldSlotDuringDirectionChange(t *testing.T) {
 func TestPageNavMirrorsChevronsAndCurrentMark(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			table.PageNav(table.PageNavOptions{Page: 2, PageCount: 5, OnPageChange: func(int) {}})
+			table.PageNav(2, 5, table.PageNavOptions{OnPageChange: func(int) {}})
 		})
 	}, testkit.WithSize(420, 100), testkit.WithMode(theme.AppearanceLight))
 	h.SetLocale("en")
@@ -135,17 +129,13 @@ func TestPageNavMirrorsMovingNumerals(t *testing.T) {
 
 	reference := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			table.PageNav(func() table.PageNavOptions {
-				return table.PageNavOptions{Page: pageRef.Get(), PageCount: 19}
-			})
+			table.PageNav(pageRef.Get, 19, table.PageNavOptions{})
 		})
 	}, testkit.WithSize(width, 100), testkit.WithMode(theme.AppearanceLight))
 
 	moving := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-			table.PageNav(func() table.PageNavOptions {
-				return table.PageNavOptions{Page: pageMov.Get(), PageCount: 19}
-			})
+			table.PageNav(pageMov.Get, 19, table.PageNavOptions{})
 		})
 	}, testkit.WithSize(width, 100), testkit.WithMode(theme.AppearanceLight))
 

@@ -12,9 +12,14 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/scrollprogress"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func constProg(v float32) func() float32 {
+	return func() float32 { return v }
+}
 
 func motionScheduled(h *testkit.Harness) bool {
 	return h.Animating() || h.FrameRequested() || h.Timers() > 0
@@ -48,16 +53,20 @@ func TestBarZeroAndNonScrollableSilentInvisible(t *testing.T) {
 		makeOptions func(sc *ui.ScrollState) scrollprogress.BarOptions
 	}{
 		{name: "zero-value", makeOptions: func(*ui.ScrollState) scrollprogress.BarOptions { return scrollprogress.BarOptions{} }},
-		{name: "explicit-zero", makeOptions: func(*ui.ScrollState) scrollprogress.BarOptions { return scrollprogress.BarOptions{Progress: 0} }},
-		{name: "explicit-negative", makeOptions: func(*ui.ScrollState) scrollprogress.BarOptions { return scrollprogress.BarOptions{Progress: -0.5} }},
+		{name: "explicit-zero", makeOptions: func(*ui.ScrollState) scrollprogress.BarOptions {
+			return scrollprogress.BarOptions{Progress: constProg(0)}
+		}},
+		{name: "explicit-negative", makeOptions: func(*ui.ScrollState) scrollprogress.BarOptions {
+			return scrollprogress.BarOptions{Progress: constProg(-0.5)}
+		}},
 		{name: "explicit-nan", makeOptions: func(*ui.ScrollState) scrollprogress.BarOptions {
-			return scrollprogress.BarOptions{Progress: float32(math.NaN())}
+			return scrollprogress.BarOptions{Progress: constProg(float32(math.NaN()))}
 		}},
 		{name: "explicit-inf", makeOptions: func(*ui.ScrollState) scrollprogress.BarOptions {
-			return scrollprogress.BarOptions{Progress: float32(math.Inf(1))}
+			return scrollprogress.BarOptions{Progress: constProg(float32(math.Inf(1)))}
 		}},
 		{name: "explicit-neginf", makeOptions: func(*ui.ScrollState) scrollprogress.BarOptions {
-			return scrollprogress.BarOptions{Progress: float32(math.Inf(-1))}
+			return scrollprogress.BarOptions{Progress: constProg(float32(math.Inf(-1)))}
 		}},
 		{name: "scroll-unbound", makeOptions: func(sc *ui.ScrollState) scrollprogress.BarOptions { return scrollprogress.BarOptions{Scroll: sc} }},
 		{name: "scroll-non-scrollable", mountScroll: true, contentH: 40, makeOptions: func(sc *ui.ScrollState) scrollprogress.BarOptions { return scrollprogress.BarOptions{Scroll: sc} }},
@@ -116,10 +125,10 @@ func TestBarPositionsThicknessClampingAndRTL(t *testing.T) {
 					s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 				).Children(func() {
 					scrollprogress.Bar(scrollprogress.BarOptions{
-						Progress:  0.5,
+						Progress:  constProg(0.5),
 						Position:  tc.pos,
 						Thickness: tc.thickness,
-						Label:     "Reading bar",
+						Label:     prop.Str("Reading bar"),
 						NoSpring:  true,
 					})
 				})
@@ -155,7 +164,7 @@ func TestBarPositionsThicknessClampingAndRTL(t *testing.T) {
 				s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 			).Children(func() {
 				scrollprogress.Bar(scrollprogress.BarOptions{
-					Progress: 0.5,
+					Progress: constProg(0.5),
 					NoSpring: true,
 				})
 			})
@@ -182,10 +191,10 @@ func TestBarPositionsThicknessClampingAndRTL(t *testing.T) {
 				s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 			).Children(func() {
 				ui.Box().Direction(ui.RightToLeft).Style(s.Width(200), s.Height(40)).Children(func() {
-					scrollprogress.Bar(scrollprogress.BarOptions{Progress: 0.5, NoSpring: true})
+					scrollprogress.Bar(scrollprogress.BarOptions{Progress: constProg(0.5), NoSpring: true})
 				})
 				ui.Box().Direction(ui.LeftToRight).Style(s.Width(200), s.Height(40)).Children(func() {
-					scrollprogress.Bar(scrollprogress.BarOptions{Progress: 0.5, NoSpring: true})
+					scrollprogress.Bar(scrollprogress.BarOptions{Progress: constProg(0.5), NoSpring: true})
 				})
 			})
 		}, testkit.WithSize(200, 80), testkit.WithMode(theme.AppearanceDark))
@@ -228,17 +237,17 @@ func TestBarAndRingBoundToLiveScrollContainer(t *testing.T) {
 					s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 				).Children(func() {
 					if placement == "before-scroll" {
-						scrollprogress.Bar(scrollprogress.BarOptions{Scroll: scroll, Label: "Doc bar", NoSpring: true})
+						scrollprogress.Bar(scrollprogress.BarOptions{Scroll: scroll, Label: prop.Str("Doc bar"), NoSpring: true})
 					}
 					ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(scroll).Children(func() {
 						ui.Box().Style(s.Width(s.Fill), s.Height(contentHeight), s.NoShrink(true))
 					})
 					if placement == "after-scroll" {
-						scrollprogress.Bar(scrollprogress.BarOptions{Scroll: scroll, Label: "Doc bar", NoSpring: true})
+						scrollprogress.Bar(scrollprogress.BarOptions{Scroll: scroll, Label: prop.Str("Doc bar"), NoSpring: true})
 					}
 					scrollprogress.Ring(scrollprogress.RingOptions{
 						Scroll:   scroll,
-						Label:    "Doc ring",
+						Label:    prop.Str("Doc ring"),
 						NoSpring: true,
 					}).Style(s.Position(s.Absolute), s.Top(12), s.Right(12))
 				})
@@ -310,12 +319,16 @@ func TestHasProgressOverridesNonNilScroll(t *testing.T) {
 			ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(scroll).Scrollbars(false).Children(func() {
 				ui.Box().Style(s.Width(s.Fill), s.Height(460), s.NoShrink(true))
 			})
-			scrollprogress.Bar(scrollprogress.BarOptions{
-				Scroll:          scroll,
-				ProgressFunc:    override.Get,
-				HasProgressFunc: hasProgress.Get,
-				Label:           "Virtual bar",
-				NoSpring:        true,
+			ui.DynamicOn(hasProgress.Get, func(useExplicit bool) {
+				opts := scrollprogress.BarOptions{
+					Scroll:   scroll,
+					Label:    prop.Str("Virtual bar"),
+					NoSpring: true,
+				}
+				if useExplicit {
+					opts.Progress = override.Get
+				}
+				scrollprogress.Bar(opts)
 			})
 		})
 	}, testkit.WithSize(200, 60), testkit.WithMode(theme.AppearanceDark))
@@ -355,8 +368,8 @@ func TestRingPassivePassThroughAndInteractiveButton(t *testing.T) {
 			ui.Box().Style(s.Width(80), s.Height(80)).Children(func() {
 				ui.Button("Underneath").Style(s.Width(s.Fill), s.Height(s.Fill)).OnClick(func() { underClicks++ })
 				scrollprogress.Ring(scrollprogress.RingOptions{
-					Progress: 0.65,
-					Label:    "Passive ring",
+					Progress: constProg(0.65),
+					Label:    prop.Str("Passive ring"),
 					NoSpring: true,
 				}).Style(s.Position(s.Absolute), s.Top(25), s.Left(25))
 			})
@@ -392,18 +405,19 @@ func TestRingPassivePassThroughAndInteractiveButton(t *testing.T) {
 				s.Width(100), s.Height(100),
 				s.Align(s.Center), s.Justify(s.Center),
 			).Children(func() {
-				scrollprogress.Ring(scrollprogress.RingOptions{
-					Progress:     0.72,
-					Label:        "Back to top",
-					Tooltip:      "Scroll back to top",
-					DisabledFunc: disabled.Get,
-					OnClickFunc: func() func() {
-						if interactive.Get() {
-							return func() { clicks++ }
-						}
-						return nil
-					},
-					NoSpring: true,
+				ui.DynamicOn(interactive.Get, func(on bool) {
+					opts := scrollprogress.RingOptions{
+						Progress: constProg(0.72),
+						Label:    prop.Str("Back to top"),
+						NoSpring: true,
+					}
+					if on {
+						opts.OnClick = func() { clicks++ }
+					}
+					el := scrollprogress.Ring(opts).Disabled(disabled)
+					if on {
+						el.Tooltip("Scroll back to top")
+					}
 				})
 			})
 		}, testkit.WithSize(100, 100), testkit.WithMode(theme.AppearanceDark))
@@ -470,10 +484,10 @@ func TestRingSizeClampingAndClockwiseGeometry(t *testing.T) {
 	} {
 		h := testkit.New(t, func() {
 			scrollprogress.Ring(scrollprogress.RingOptions{
-				Progress:    0.5,
+				Progress:    constProg(0.5),
 				Size:        tc.size,
 				StrokeWidth: tc.stroke,
-				Label:       "Ring",
+				Label:       prop.Str("Ring"),
 				NoSpring:    true,
 			})
 		}, testkit.WithSize(100, 100), testkit.WithMode(theme.AppearanceDark))
@@ -494,11 +508,11 @@ func TestRingSizeClampingAndClockwiseGeometry(t *testing.T) {
 			s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 		).Children(func() {
 			scrollprogress.Ring(scrollprogress.RingOptions{
-				ProgressFunc: progress.Get,
-				Size:         40,
-				StrokeWidth:  4,
-				Label:        "Sweep",
-				NoSpring:     true,
+				Progress:    progress.Get,
+				Size:        40,
+				StrokeWidth: 4,
+				Label:       prop.Str("Sweep"),
+				NoSpring:    true,
 			})
 		})
 	}, testkit.WithSize(80, 80), testkit.WithMode(theme.AppearanceDark))
@@ -555,8 +569,8 @@ func TestSpringSmoothingPaintOnlyAndZeroIdleFrames(t *testing.T) {
 			s.Width(s.Fill), s.Height(s.Fill),
 			s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 		).Children(func() {
-			scrollprogress.Bar(scrollprogress.BarOptions{ProgressFunc: progress.Get})
-			scrollprogress.Ring(scrollprogress.RingOptions{ProgressFunc: progress.Get}).Style(
+			scrollprogress.Bar(scrollprogress.BarOptions{Progress: progress.Get})
+			scrollprogress.Ring(scrollprogress.RingOptions{Progress: progress.Get}).Style(
 				s.Position(s.Absolute), s.Top(16), s.Right(16),
 			)
 		})
@@ -609,8 +623,8 @@ func TestSpringSmoothingPaintOnlyAndZeroIdleFrames(t *testing.T) {
 			s.Width(s.Fill), s.Height(s.Fill),
 			s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 		).Children(func() {
-			scrollprogress.Bar(scrollprogress.BarOptions{Progress: 0.8, NoSpring: true})
-			scrollprogress.Ring(scrollprogress.RingOptions{Progress: 0.8, NoSpring: true}).Style(
+			scrollprogress.Bar(scrollprogress.BarOptions{Progress: constProg(0.8), NoSpring: true})
+			scrollprogress.Ring(scrollprogress.RingOptions{Progress: constProg(0.8), NoSpring: true}).Style(
 				s.Position(s.Absolute), s.Top(16), s.Right(16),
 			)
 		})
@@ -639,16 +653,21 @@ func TestMotionSuppressionConditions(t *testing.T) {
 			}
 			h := testkit.New(t, func() {
 				ctx = ui.Current()
-				scrollprogress.Bar(scrollprogress.BarOptions{
-					ProgressFunc: progress.Get,
-					NoSpring:     mode == "no-spring",
-					ReduceMotion: mode == "option-reduce",
-				})
-				scrollprogress.Ring(scrollprogress.RingOptions{
-					ProgressFunc: progress.Get,
-					NoSpring:     mode == "no-spring",
-					ReduceMotion: mode == "option-reduce",
-				}).Style(s.Position(s.Absolute), s.Top(16), s.Right(16))
+				mount := func() {
+					scrollprogress.Bar(scrollprogress.BarOptions{
+						Progress: progress.Get,
+						NoSpring: mode == "no-spring",
+					})
+					scrollprogress.Ring(scrollprogress.RingOptions{
+						Progress: progress.Get,
+						NoSpring: mode == "no-spring",
+					}).Style(s.Position(s.Absolute), s.Top(16), s.Right(16))
+				}
+				if mode == "option-reduce" {
+					theme.WithReducedMotion(ui.NewSignal(true), mount).Style(s.Size(s.Fill))
+				} else {
+					mount()
+				}
 			}, opts...)
 
 			if mode == "instant-frame" {
@@ -667,8 +686,8 @@ func TestMotionSuppressionConditions(t *testing.T) {
 	t.Run("window-inactive", func(t *testing.T) {
 		progress := ui.NewSignal(float32(0.1))
 		h := testkit.New(t, func() {
-			scrollprogress.Bar(scrollprogress.BarOptions{ProgressFunc: progress.Get})
-			scrollprogress.Ring(scrollprogress.RingOptions{ProgressFunc: progress.Get}).Style(
+			scrollprogress.Bar(scrollprogress.BarOptions{Progress: progress.Get})
+			scrollprogress.Ring(scrollprogress.RingOptions{Progress: progress.Get}).Style(
 				s.Position(s.Absolute), s.Top(16), s.Right(16),
 			)
 		}, testkit.WithSize(200, 100), testkit.WithMode(theme.AppearanceDark))
@@ -708,8 +727,8 @@ func TestMotionSuppressionConditions(t *testing.T) {
 					col.Disabled(disabled)
 				}
 				col.Children(func() {
-					scrollprogress.Bar(scrollprogress.BarOptions{ProgressFunc: progress.Get})
-					scrollprogress.Ring(scrollprogress.RingOptions{ProgressFunc: progress.Get}).Style(
+					scrollprogress.Bar(scrollprogress.BarOptions{Progress: progress.Get})
+					scrollprogress.Ring(scrollprogress.RingOptions{Progress: progress.Get}).Style(
 						s.Position(s.Absolute), s.Top(16), s.Right(16),
 					)
 				})
@@ -745,8 +764,8 @@ func TestMotionSuppressionConditions(t *testing.T) {
 		progress := ui.NewSignal(float32(0.1))
 		h := testkit.New(t, func() {
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Hidden(hidden).Children(func() {
-				scrollprogress.Bar(scrollprogress.BarOptions{ProgressFunc: progress.Get})
-				scrollprogress.Ring(scrollprogress.RingOptions{ProgressFunc: progress.Get}).Style(
+				scrollprogress.Bar(scrollprogress.BarOptions{Progress: progress.Get})
+				scrollprogress.Ring(scrollprogress.RingOptions{Progress: progress.Get}).Style(
 					s.Position(s.Absolute), s.Top(16), s.Right(16),
 				)
 			})
@@ -774,7 +793,7 @@ func TestMotionSuppressionConditions(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.ScrollView().Style(s.Width(120), s.Height(60)).Children(func() {
 				ui.Box().Style(s.Height(300), s.NoShrink(true))
-				scrollprogress.Ring(scrollprogress.RingOptions{ProgressFunc: progress.Get})
+				scrollprogress.Ring(scrollprogress.RingOptions{Progress: progress.Get})
 			})
 		}, testkit.WithSize(120, 60), testkit.WithMode(theme.AppearanceDark))
 		progress.Set(0.9)
@@ -799,10 +818,12 @@ func TestMotionSuppressionConditions(t *testing.T) {
 					ui.Box().Style(s.Width(s.Fill), s.Height(500), s.NoShrink(true))
 				})
 			})
-			scrollprogress.Bar(scrollprogress.BarOptions{ScrollFunc: active.Get})
-			scrollprogress.Ring(scrollprogress.RingOptions{ScrollFunc: active.Get}).Style(
-				s.Position(s.Absolute), s.Top(16), s.Right(16),
-			)
+			ui.DynamicOn(active.Get, func(sc *ui.ScrollState) {
+				scrollprogress.Bar(scrollprogress.BarOptions{Scroll: sc})
+				scrollprogress.Ring(scrollprogress.RingOptions{Scroll: sc}).Style(
+					s.Position(s.Absolute), s.Top(16), s.Right(16),
+				)
+			})
 		}, testkit.WithSize(200, 100), testkit.WithMode(theme.AppearanceDark))
 		docA.ScrollTo(0, 360) // 90%
 		docB.ScrollTo(0, 40)  // 10%
@@ -824,8 +845,8 @@ func TestMotionSuppressionConditions(t *testing.T) {
 		progress := ui.NewSignal(float32(0.1))
 		h := testkit.New(t, func() {
 			ui.Show(show, func() {
-				scrollprogress.Bar(scrollprogress.BarOptions{ProgressFunc: progress.Get})
-				scrollprogress.Ring(scrollprogress.RingOptions{ProgressFunc: progress.Get}).Style(
+				scrollprogress.Bar(scrollprogress.BarOptions{Progress: progress.Get})
+				scrollprogress.Ring(scrollprogress.RingOptions{Progress: progress.Get}).Style(
 					s.Position(s.Absolute), s.Top(16), s.Right(16),
 				)
 			})
@@ -856,15 +877,15 @@ func TestMonochromeContrastAcrossAppearancesAndLiveSwitch(t *testing.T) {
 						s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 					).Children(func() {
 						scrollprogress.Bar(scrollprogress.BarOptions{
-							Progress:  1,
+							Progress:  constProg(1),
 							Thickness: 3,
 							NoSpring:  true,
 						})
 						scrollprogress.Ring(scrollprogress.RingOptions{
-							Progress:    0.5,
+							Progress:    constProg(0.5),
 							Size:        40,
 							StrokeWidth: 4,
-							Label:       "Contrast ring",
+							Label:       prop.Str("Contrast ring"),
 							NoSpring:    true,
 						}).Style(s.Position(s.Absolute), s.Top(20), s.Left(20))
 					})
@@ -904,9 +925,9 @@ func TestMonochromeContrastAcrossAppearancesAndLiveSwitch(t *testing.T) {
 				s.Width(s.Fill), s.Height(s.Fill),
 				s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 			).Children(func() {
-				scrollprogress.Bar(scrollprogress.BarOptions{Progress: 1, Thickness: 3, NoSpring: true})
+				scrollprogress.Bar(scrollprogress.BarOptions{Progress: constProg(1), Thickness: 3, NoSpring: true})
 				scrollprogress.Ring(scrollprogress.RingOptions{
-					Progress: 0.5, Size: 40, StrokeWidth: 4, NoSpring: true,
+					Progress: constProg(0.5), Size: 40, StrokeWidth: 4, NoSpring: true,
 				}).Style(s.Position(s.Absolute), s.Top(20), s.Left(20))
 			})
 		}, testkit.WithSize(120, 80), testkit.WithMode(theme.AppearanceLight))
@@ -936,18 +957,18 @@ func TestCustomAndSymbolicColorOverrides(t *testing.T) {
 			s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 		).Children(func() {
 			scrollprogress.Bar(scrollprogress.BarOptions{
-				Progress:  1,
+				Progress:  constProg(1),
 				Thickness: 4,
 				Color:     customInk,
 				NoSpring:  true,
 			})
 			scrollprogress.Ring(scrollprogress.RingOptions{
-				Progress:    0.5,
+				Progress:    constProg(0.5),
 				Size:        40,
 				StrokeWidth: 4,
 				Color:       customInk,
 				TrackColor:  customTrack,
-				Label:       "Custom",
+				Label:       prop.Str("Custom"),
 				NoSpring:    true,
 			}).Style(s.Position(s.Absolute), s.Top(20), s.Left(20))
 		})
@@ -976,7 +997,7 @@ func TestCustomAndSymbolicColorOverrides(t *testing.T) {
 			s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 		).Children(func() {
 			scrollprogress.Bar(scrollprogress.BarOptions{
-				Progress:  1,
+				Progress:  constProg(1),
 				Thickness: 4,
 				Color:     s.Palette.Accent,
 				NoSpring:  true,
@@ -1012,11 +1033,11 @@ func TestWheelScrollAndInteractiveBackToTop(t *testing.T) {
 			})
 			scrollprogress.Bar(scrollprogress.BarOptions{
 				Scroll: scroll,
-				Label:  "Article bar",
+				Label:  prop.Str("Article bar"),
 			}).Key("bar")
 			scrollprogress.Ring(scrollprogress.RingOptions{
 				Scroll:  scroll,
-				Label:   "Back to top",
+				Label:   prop.Str("Back to top"),
 				OnClick: func() { scroll.ScrollTo(0, 0, ui.Smooth) },
 			}).Key("ring").Style(s.Position(s.Absolute), s.Top(12), s.Right(12))
 		})
@@ -1077,11 +1098,11 @@ func TestBarVerticalEdgesRightAndLeft(t *testing.T) {
 					s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 				).Children(func() {
 					scrollprogress.Bar(scrollprogress.BarOptions{
-						ProgressFunc: progress.Get,
-						Position:     tc.pos,
-						Thickness:    tc.thickness,
-						Label:        "Vertical bar",
-						NoSpring:     true,
+						Progress:  progress.Get,
+						Position:  tc.pos,
+						Thickness: tc.thickness,
+						Label:     prop.Str("Vertical bar"),
+						NoSpring:  true,
 					})
 				})
 			}, testkit.WithSize(200, 120), testkit.WithMode(theme.AppearanceDark))
@@ -1135,7 +1156,7 @@ func TestBarScrubClickDragHoverAndCancellation(t *testing.T) {
 						Scroll:   scroll,
 						Position: scrollprogress.Right,
 						Scrub:    true,
-						Label:    "Edge scrub",
+						Label:    prop.Str("Edge scrub"),
 					}).Key("scrub-bar")
 				})
 			})
@@ -1236,15 +1257,14 @@ func TestBarScrubClickDragHoverAndCancellation(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				scrollprogress.Bar(scrollprogress.BarOptions{
-					ProgressFunc: progress.Get,
-					HasProgress:  true,
-					Position:     scrollprogress.Top,
-					Scrub:        true,
+					Progress: progress.Get,
+					Position: scrollprogress.Top,
+					Scrub:    true,
 					OnSeek: func(f float32) {
 						sought = append(sought, f)
 						progress.Set(f)
 					},
-					Label: "Virtual scrub",
+					Label: prop.Str("Virtual scrub"),
 				})
 			})
 		}, testkit.WithSize(200, 80), testkit.WithMode(theme.AppearanceDark))
@@ -1317,11 +1337,12 @@ func TestBarScrubClickDragHoverAndCancellation(t *testing.T) {
 				ui.ScrollView().Style(s.Position(s.Absolute), s.Insets(0)).TrackScroll(docB).Scrollbars(false).Children(func() {
 					ui.Box().Style(s.Width(s.Fill), s.Height(600), s.NoShrink(true))
 				})
-				scrollprogress.Bar(scrollprogress.BarOptions{
-					ScrollFunc:   active.Get,
-					Position:     scrollprogress.Right,
-					Scrub:        true,
-					DisabledFunc: disabled.Get,
+				ui.DynamicOn(active.Get, func(sc *ui.ScrollState) {
+					scrollprogress.Bar(scrollprogress.BarOptions{
+						Scroll:   sc,
+						Position: scrollprogress.Right,
+						Scrub:    true,
+					}).Disabled(disabled)
 				})
 			})
 		}, testkit.WithSize(120, 200), testkit.WithMode(theme.AppearanceDark))
@@ -1443,14 +1464,13 @@ func TestBarScrubClickDragHoverAndCancellation(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
 				scrollprogress.Bar(scrollprogress.BarOptions{
-					Progress:    0.2,
-					HasProgress: true,
-					Position:    scrollprogress.Top,
-					Scrub:       true,
+					Progress: constProg(0.2),
+					Position: scrollprogress.Top,
+					Scrub:    true,
 					OnSeek: func(f float32) {
 						requested = append(requested, f)
 					},
-					Label: "Locked virtual bar",
+					Label: prop.Str("Locked virtual bar"),
 				})
 			})
 		}, testkit.WithSize(200, 80), testkit.WithMode(theme.AppearanceDark))
@@ -1495,7 +1515,7 @@ func TestBarScrubClickDragHoverAndCancellation(t *testing.T) {
 						Position: scrollprogress.Top,
 						Scrub:    true,
 						OnSeek:   func(float32) { seeks++ },
-						Label:    "Late disabled scrub bar",
+						Label:    prop.Str("Late disabled scrub bar"),
 					}).Key("bar")
 				})
 				wrap.Disabled(lateDisabled)
@@ -1568,13 +1588,12 @@ func TestBarSeeksToCapturedReleaseAndDiscardsInterrupted(t *testing.T) {
 						ui.Box().Style(s.Width(s.Fill), s.Height(1072), s.NoShrink(true))
 					})
 					scrollprogress.Bar(scrollprogress.BarOptions{
-						Scroll:       scroll,
-						Scrub:        true,
-						ReduceMotion: true,
-						OnSeek:       func(v float32) { sought = append(sought, v) },
+						Scroll: scroll,
+						Scrub:  true,
+						OnSeek: func(v float32) { sought = append(sought, v) },
 					})
 				})
-			}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceDark))
+			}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 			h.SettleFrames(2)
 
 			rest := h.Image().RGBAAt(5, 3)
@@ -1610,13 +1629,12 @@ func TestBarSeeksToCapturedReleaseAndDiscardsInterrupted(t *testing.T) {
 					ui.Box().Style(s.Width(s.Fill), s.Height(1072), s.NoShrink(true))
 				})
 				scrollprogress.Bar(scrollprogress.BarOptions{
-					Scroll:       scroll,
-					Scrub:        true,
-					ReduceMotion: true,
-					OnSeek:       func(v float32) { sought = append(sought, v) },
+					Scroll: scroll,
+					Scrub:  true,
+					OnSeek: func(v float32) { sought = append(sought, v) },
 				})
 			})
-		}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceDark))
+		}, testkit.WithSize(320, 120), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 		h.SettleFrames(2)
 
 		h.PressButton(ui.Point{X: 20, Y: 4}, 0, 1)
@@ -1645,11 +1663,11 @@ func TestScrollContainerWrapperAndHideScrollbar(t *testing.T) {
 				Bar: scrollprogress.BarOptions{
 					Position: scrollprogress.Right,
 					Scrub:    true,
-					Label:    "Wrapped bar",
+					Label:    prop.Str("Wrapped bar"),
 				},
 				ShowRing: showRing,
 				Ring: scrollprogress.RingOptions{
-					Label:   "Wrapped ring",
+					Label:   prop.Str("Wrapped ring"),
 					OnClick: func() { clicks++ },
 				},
 				NoSpring: true,
@@ -1721,8 +1739,8 @@ func TestScrollContainerWrapperAndHideScrollbar(t *testing.T) {
 
 	hNil := testkit.New(t, func() {
 		scrollprogress.Scroll(nil, scrollprogress.ScrollOptions{
-			HideScrollbarFunc: func() bool { return true },
-			ShowRing:          true,
+			HideScrollbar: true,
+			ShowRing:      true,
 		}, nil).Style(s.Width(160), s.Height(100))
 	}, testkit.WithSize(160, 100), testkit.WithMode(theme.AppearanceDark))
 	hNil.Frame()
@@ -1738,12 +1756,10 @@ func TestRingHoverArrowAppearsOnlyWhenClickableAndHovered(t *testing.T) {
 			h := testkit.New(t, func() {
 				tok := theme.TokensOf()
 				o := scrollprogress.RingOptions{
-					Progress:     0.6,
-					HasProgress:  true,
-					Size:         28,
-					Label:        "Ring",
-					NoSpring:     true,
-					ReduceMotion: true,
+					Progress: constProg(0.6),
+					Size:     28,
+					Label:    prop.Str("Ring"),
+					NoSpring: true,
 				}
 				if interactive {
 					o.OnClick = func() {}
@@ -1755,7 +1771,7 @@ func TestRingHoverArrowAppearsOnlyWhenClickableAndHovered(t *testing.T) {
 				).Children(func() {
 					scrollprogress.Ring(o)
 				})
-			}, testkit.WithSize(100, 100), testkit.WithMode(theme.AppearanceDark))
+			}, testkit.WithSize(100, 100), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 
 			canvas := rgbaOf(h.Tokens().Peek().Surface.Canvas)
 			role := ui.RoleProgress
@@ -1803,15 +1819,15 @@ func TestBarAndRingNonClobberingCallbacks(t *testing.T) {
 			s.Background(func() s.Color { return tok.Get().Surface.Canvas }),
 		).Children(func() {
 			bar := scrollprogress.Bar(scrollprogress.BarOptions{
-				Progress: 0.5,
+				Progress: constProg(0.5),
 				NoSpring: true,
 			})
 			bar.Draw(func(*ui.Painter, ui.Rect) { barDraw++ })
 			bar.DrawOver(func(*ui.Painter, ui.Rect) { barOver++ })
 
 			ring := scrollprogress.Ring(scrollprogress.RingOptions{
-				Progress: 0.5,
-				Label:    "Action ring",
+				Progress: constProg(0.5),
+				Label:    prop.Str("Action ring"),
 				OnClick:  func() { clicks++ },
 				NoSpring: true,
 			}).Style(s.Position(s.Absolute), s.Top(20), s.Left(20))
@@ -1839,30 +1855,30 @@ func TestDynamicNativeThemedSiblingSubtrees(t *testing.T) {
 		ui.Row().Style(s.Width(s.Fill), s.Height(s.Fill), s.Gap(8), s.Padding(8)).Children(func() {
 			paneA = ui.Themed(themeA).Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
 				scrollprogress.Bar(scrollprogress.BarOptions{
-					Progress:  0.65,
+					Progress:  constProg(0.65),
 					Thickness: 4,
 					NoSpring:  true,
 				})
 				scrollprogress.Ring(scrollprogress.RingOptions{
-					Progress:    0.65,
+					Progress:    constProg(0.65),
 					Size:        28,
 					StrokeWidth: 3,
-					Label:       "Ring A",
+					Label:       prop.Str("Ring A"),
 					OnClick:     func() {},
 					NoSpring:    true,
 				}).Style(s.Position(s.Absolute), s.Top(20), s.Left(20))
 			})
 			paneB = ui.Themed(themeB).Style(s.Grow(1), s.Height(s.Fill)).Children(func() {
 				scrollprogress.Bar(scrollprogress.BarOptions{
-					Progress:  0.65,
+					Progress:  constProg(0.65),
 					Thickness: 4,
 					NoSpring:  true,
 				})
 				scrollprogress.Ring(scrollprogress.RingOptions{
-					Progress:    0.65,
+					Progress:    constProg(0.65),
 					Size:        28,
 					StrokeWidth: 3,
-					Label:       "Ring B",
+					Label:       prop.Str("Ring B"),
 					OnClick:     func() {},
 					NoSpring:    true,
 				}).Style(s.Position(s.Absolute), s.Top(20), s.Left(20))
@@ -1959,74 +1975,47 @@ func TestDynamicNativeThemedSiblingSubtrees(t *testing.T) {
 	}
 }
 
-func TestScrollHideScrollbarFuncIgnoresWindowVisibilityToggles(t *testing.T) {
-	t.Run("signal-backed", func(t *testing.T) {
-		hide := ui.NewSignal(false)
-		calls := 0
-		scroll := ui.NewScrollState()
-		h := testkit.New(t, func() {
-			scrollprogress.Scroll(scroll, scrollprogress.ScrollOptions{
-				HideScrollbarFunc: func() bool {
-					calls++
-					return hide.Get()
-				},
-				NoSpring: true,
-			}, func() {
-				ui.Box().Style(s.Width(s.Fill), s.Height(600))
-			}).Style(s.Width(200), s.Height(100))
-		}, testkit.WithSize(220, 120), testkit.WithMode(theme.AppearanceLight))
-
-		afterMount := calls
-		if afterMount == 0 {
-			t.Fatal("HideScrollbarFunc was never evaluated on mount")
-		}
-
-		// Toggling unrelated window visibility/activity must not re-invoke HideScrollbarFunc.
-		h.SetWindowHidden(true)
-		h.Frame()
-		h.SetWindowHidden(false)
-		h.Frame()
-		h.SetWindowActive(false)
-		h.Frame()
-		h.SetWindowActive(true)
-		h.Frame()
-		if calls != afterMount {
-			t.Fatalf("HideScrollbarFunc ran %d times across window visibility toggles, want %d", calls, afterMount)
-		}
-
-		// Mutating the real dependency signal still updates HideScrollbarFunc once.
-		hide.Set(true)
-		h.Frame()
-		if calls != afterMount+1 {
-			t.Fatalf("HideScrollbarFunc call count after signal change = %d, want %d", calls, afterMount+1)
-		}
+func TestScrollProgressDisabledContract(t *testing.T) {
+	t.Run("InteractiveRing", func(t *testing.T) {
+		fires := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return scrollprogress.Ring(scrollprogress.RingOptions{
+					Progress: constProg(0.5),
+					Label:    prop.Str("Top"),
+					OnClick:  func() { fires++ },
+					NoSpring: true,
+				})
+			},
+			Trigger: func(h *testkit.Harness) { h.MustClick("Top") },
+			Fires:   func() int { return fires },
+		})
 	})
 
-	t.Run("static-callback", func(t *testing.T) {
-		calls := 0
-		scroll := ui.NewScrollState()
-		h := testkit.New(t, func() {
-			scrollprogress.Scroll(scroll, scrollprogress.ScrollOptions{
-				HideScrollbarFunc: func() bool {
-					calls++
-					return true
-				},
-				NoSpring: true,
-			}, func() {
-				ui.Box().Style(s.Width(s.Fill), s.Height(600))
-			}).Style(s.Width(200), s.Height(100))
-		}, testkit.WithSize(220, 120), testkit.WithMode(theme.AppearanceLight))
-
-		if calls != 1 {
-			t.Fatalf("static HideScrollbarFunc call count on mount = %d, want 1", calls)
-		}
-		h.SetWindowHidden(true)
-		h.Frame()
-		h.SetWindowHidden(false)
-		h.Frame()
-		if calls != 1 {
-			t.Fatalf("static HideScrollbarFunc re-ran on window visibility toggle: calls=%d, want 1", calls)
-		}
+	t.Run("ScrubBar", func(t *testing.T) {
+		fires := 0
+		prog := ui.NewSignal(float32(0.2))
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return scrollprogress.Bar(scrollprogress.BarOptions{
+					Progress: prog.Get,
+					Scrub:    true,
+					Label:    prop.Str("Seek bar"),
+					OnSeek: func(v float32) {
+						fires++
+						prog.Set(v)
+					},
+					NoSpring: true,
+				})
+			},
+			Trigger: func(h *testkit.Harness) {
+				info := h.MustAccessByRole(ui.RoleProgress, "Seek bar")
+				pt := ui.Point{X: info.Bounds.X + info.Bounds.W*0.75, Y: info.Bounds.Y + info.Bounds.H/2}
+				h.PressButton(pt, 0, 1)
+				h.ReleaseButton(pt, 0)
+			},
+			Fires: func() int { return fires },
+		})
 	})
 }
 
@@ -2034,8 +2023,8 @@ func BenchmarkScrollProgressUpdate(b *testing.B) {
 	ui.TakeTurn(b)
 	progress := ui.NewSignal(float32(0.25))
 	tt := ui.NewTester(func() {
-		scrollprogress.Bar(scrollprogress.BarOptions{ProgressFunc: progress.Get, NoSpring: true})
-		scrollprogress.Ring(scrollprogress.RingOptions{ProgressFunc: progress.Get, NoSpring: true}).Style(
+		scrollprogress.Bar(scrollprogress.BarOptions{Progress: progress.Get, NoSpring: true})
+		scrollprogress.Ring(scrollprogress.RingOptions{Progress: progress.Get, NoSpring: true}).Style(
 			s.Position(s.Absolute), s.Top(12), s.Right(12),
 		)
 	}, 240, 120)

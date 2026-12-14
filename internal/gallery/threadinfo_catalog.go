@@ -35,8 +35,8 @@ func (d *threadInfoModel) detail(locale string) documentDetail {
 		},
 		Settings: func() {
 			ui.Row().Style(style.Wrap(true), style.Gap(16)).Children(func() {
-				checkbox.Checkbox(d.Narrow, checkbox.Options{LabelFunc: threadInfoLabel("Narrow")})
-				checkbox.Checkbox(d.Extras, checkbox.Options{LabelFunc: threadInfoLabel("RelatedSections")})
+				checkbox.Checkbox(d.Narrow, checkbox.Options{Label: threadInfoLabel("Narrow")})
+				checkbox.Checkbox(d.Extras, checkbox.Options{Label: threadInfoLabel("RelatedSections")})
 			})
 		},
 		Feedback: threadInfoFeedback("NavigationRequest", func() string {

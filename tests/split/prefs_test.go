@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -178,9 +179,7 @@ func TestShellLayoutPrefsDragCommitResetAndCollapse(t *testing.T) {
 	var a2, c1 ui.Element
 
 	h := testkit.New(t, func() {
-		size := ui.Current().Size()
 		split.ShellLayout(split.ShellLayoutOptions{
-			WidthFunc:            func() float32 { return size.Get().Width },
 			RailWidth:            52,
 			Prefs:                prefs,
 			OnPrefsChange:        func(p split.ShellLayoutPrefs) { changes = append(changes, p) },
@@ -189,11 +188,10 @@ func TestShellLayoutPrefsDragCommitResetAndCollapse(t *testing.T) {
 			ToolMin:              280,
 			ToolMax:              600,
 			ConversationMin:      320,
-			DragCollapse:         true,
+			DragCollapse:         prop.True,
 			OnNavigationCollapse: func() { navCollapsed++ },
 			OnToolCollapse:       func() { toolCollapsed++ },
-			CardsClosed:          true,
-			ReduceMotion:         true,
+			CardsClosed:          prop.True,
 		}, split.ShellLayoutSlots{
 			NavigationRail: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)) },
 			Navigation:     func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a2) },
@@ -311,17 +309,14 @@ func TestShellLayoutPrefsDragCollapseWithoutLegacyCollapseCallbacks(t *testing.T
 	var a2 ui.Element
 
 	h := testkit.New(t, func() {
-		size := ui.Current().Size()
 		split.ShellLayout(split.ShellLayoutOptions{
-			WidthFunc:       func() float32 { return size.Get().Width },
 			RailWidth:       52,
 			Prefs:           prefs,
 			OnPrefsChange:   func(p split.ShellLayoutPrefs) { changes = append(changes, p) },
 			NavigationMin:   220,
 			ConversationMin: 320,
-			DragCollapse:    true,
-			CardsClosed:     true,
-			ReduceMotion:    true,
+			DragCollapse:    prop.True,
+			CardsClosed:     prop.True,
 		}, split.ShellLayoutSlots{
 			NavigationRail: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)) },
 			Navigation:     func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a2) },
@@ -355,25 +350,22 @@ func TestShellLayoutLegacyDragCollapseWithOnlyOnPrefsChange(t *testing.T) {
 	var a2, c1 ui.Element
 
 	h := testkit.New(t, func() {
-		size := ui.Current().Size()
 		split.ShellLayout(split.ShellLayoutOptions{
-			WidthFunc:            func() float32 { return size.Get().Width },
-			RailWidth:            52,
-			NavigationWidth:      navW,
-			ToolWidth:            toolW,
-			NavigationClosedFunc: navClosed.Get,
-			ToolClosedFunc:       toolClosed.Get,
-			NavigationMin:        220,
-			ToolMin:              280,
-			ConversationMin:      320,
-			DragCollapse:         true,
+			RailWidth:        52,
+			NavigationWidth:  navW,
+			ToolWidth:        toolW,
+			NavigationClosed: navClosed.Get,
+			ToolClosed:       toolClosed.Get,
+			NavigationMin:    220,
+			ToolMin:          280,
+			ConversationMin:  320,
+			DragCollapse:     prop.True,
 			OnPrefsChange: func(p split.ShellLayoutPrefs) {
 				changes = append(changes, p)
 				navClosed.Set(p.NavigationClosed)
 				toolClosed.Set(p.ToolClosed)
 			},
-			CardsClosed:  true,
-			ReduceMotion: true,
+			CardsClosed: prop.True,
 		}, split.ShellLayoutSlots{
 			NavigationRail: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)) },
 			Navigation:     func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a2) },
@@ -418,7 +410,7 @@ func TestShellLayoutLegacyDragCollapseWithOnlyOnPrefsChange(t *testing.T) {
 func TestShellLayoutDragRollbackOnCancelEscapeInterruptAndSourceSwap(t *testing.T) {
 	prefsA := ui.NewSignal(split.ShellLayoutPrefs{NavigationWidth: 280, ToolWidth: 360})
 	prefsB := ui.NewSignal(split.ShellLayoutPrefs{NavigationWidth: 310, ToolWidth: 390})
-	activePrefs := ui.NewSignal(prefsA)
+	useB := ui.NewSignal(false)
 	mounted := ui.NewSignal(true)
 	disabled := ui.NewSignal(false)
 	var changes []split.ShellLayoutPrefs
@@ -426,29 +418,32 @@ func TestShellLayoutDragRollbackOnCancelEscapeInterruptAndSourceSwap(t *testing.
 	var a2 ui.Element
 
 	h := testkit.New(t, func() {
-		size := ui.Current().Size()
 		ui.Show(mounted, func() {
 			ui.Box().Key("host").Style(s.Width(s.Fill), s.Height(s.Fill)).Disabled(disabled).Children(func() {
-				split.ShellLayout(split.ShellLayoutOptions{
-					WidthFunc:            func() float32 { return size.Get().Width },
-					RailWidth:            52,
-					PrefsFunc:            activePrefs.Get,
-					OnPrefsChange:        func(p split.ShellLayoutPrefs) { changes = append(changes, p) },
-					NavigationMin:        220,
-					NavigationMax:        420,
-					ToolMin:              280,
-					ToolMax:              600,
-					ConversationMin:      320,
-					DragCollapse:         true,
-					OnNavigationCollapse: func() { navCollapsed++ },
-					CardsClosed:          true,
-					ReduceMotion:         true,
-				}, split.ShellLayoutSlots{
-					NavigationRail: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)) },
-					Navigation:     func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a2) },
-					Conversation:   func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)) },
-					Tool:           func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)) },
-				}).Key("shell-rollback").Style(s.Height(s.Fill))
+				ui.DynamicOn(useB.Get, func(b bool) {
+					active := prefsA
+					if b {
+						active = prefsB
+					}
+					split.ShellLayout(split.ShellLayoutOptions{
+						RailWidth:            52,
+						Prefs:                active,
+						OnPrefsChange:        func(p split.ShellLayoutPrefs) { changes = append(changes, p) },
+						NavigationMin:        220,
+						NavigationMax:        420,
+						ToolMin:              280,
+						ToolMax:              600,
+						ConversationMin:      320,
+						DragCollapse:         prop.True,
+						OnNavigationCollapse: func() { navCollapsed++ },
+						CardsClosed:          prop.True,
+					}, split.ShellLayoutSlots{
+						NavigationRail: func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)) },
+						Navigation:     func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Ref(&a2) },
+						Conversation:   func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)) },
+						Tool:           func() { ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)) },
+					}).Key("shell-rollback").Style(s.Height(s.Fill))
+				})
 			})
 		}, func() {
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
@@ -521,7 +516,7 @@ func TestShellLayoutDragRollbackOnCancelEscapeInterruptAndSourceSwap(t *testing.
 	if !almostEq(prefsA.Peek().NavigationWidth, 320) {
 		t.Fatalf("mid-drag width before swap = %v, want 320", prefsA.Peek().NavigationWidth)
 	}
-	activePrefs.Set(prefsB)
+	useB.Set(true)
 	h.Frame()
 	h.MoveTo(ui.Point{X: navSeam + 80, Y: 300})
 	h.Release(ui.Point{X: navSeam + 80, Y: 300})
@@ -571,18 +566,24 @@ func TestShellLayoutDragRollbackOnCancelEscapeInterruptAndSourceSwap(t *testing.
 func TestSplitLayoutDragRollbackOnEscapeSwapAndUnmount(t *testing.T) {
 	wA := ui.NewSignal(float32(200))
 	wB := ui.NewSignal(float32(250))
-	target := ui.NewSignal(wA)
+	useB := ui.NewSignal(false)
 	mounted := ui.NewSignal(true)
 	var commits []float32
 
 	h := testkit.New(t, func() {
 		ui.Show(mounted, func() {
-			split.SplitLayout(split.Options{
-				Width:         600,
-				SideWidthFunc: target.Get,
-				Reset:         240,
-				OnWidthCommit: func(w float32) { commits = append(commits, w) },
-			}, func() { ui.Text("main") }, func() { ui.Text("side") }).Key("split-rollback").Style(s.Height(300))
+			ui.DynamicOn(useB.Get, func(b bool) {
+				sig := wA
+				if b {
+					sig = wB
+				}
+				split.SplitLayout(split.Options{
+					Width:         600,
+					SideWidth:     sig,
+					Reset:         240,
+					OnWidthCommit: func(w float32) { commits = append(commits, w) },
+				}, func() { ui.Text("main") }, func() { ui.Text("side") }).Key("split-rollback").Style(s.Height(300))
+			})
 		}, func() {
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill))
 		})
@@ -617,7 +618,7 @@ func TestSplitLayoutDragRollbackOnEscapeSwapAndUnmount(t *testing.T) {
 	if wA.Peek() != 230 {
 		t.Fatalf("mid-drag wA before swap = %v, want 230", wA.Peek())
 	}
-	target.Set(wB)
+	useB.Set(true)
 	h.Frame()
 	h.MoveTo(ui.Point{X: r.X - 50, Y: 150})
 	h.Release(ui.Point{X: r.X - 50, Y: 150})

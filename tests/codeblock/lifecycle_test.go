@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestCodeBlockPanelPaddingKeepsKeysOutOfReader(t *testing.T) {
@@ -26,7 +27,7 @@ func TestCodeBlockPanelPaddingKeepsKeysOutOfReader(t *testing.T) {
 				var state codeblock.State
 				const source = "first line\nsecond line\nthird line\nfourth line\n"
 				tt := testkit.New(t, func() {
-					codeblock.CodeBlock(&state, source, codeblock.Options{Label: "Source", Controls: controls, Height: 240})
+					codeblock.CodeBlock(&state, source, codeblock.Options{Label: prop.Str("Source"), Controls: controls, Height: 240})
 				}, testkit.WithSize(700, 420))
 				tt.SetLocale("en")
 				tt.Frame()
@@ -78,7 +79,7 @@ func TestCodeBlockEditorQueryBeforeFirstSource(t *testing.T) {
 	buffer := view.Buffer
 	tt := testkit.New(t, func() {
 		codeblock.CodeBlock(&st, "α needle\r\nneedle", codeblock.Options{
-			Title: "source", Controls: true, Height: 160,
+			Title: prop.Str("source"), Controls: true, Height: 160,
 		}).Key("reader")
 	}, testkit.WithSize(400, 250))
 	if !view.ReadOnly || view.Buffer != buffer {
@@ -103,7 +104,7 @@ func TestCodeBlockFindFocusAfterUnmount(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Show(mounted.Get, func() {
 			codeblock.CodeBlock(&st, source, codeblock.Options{
-				Title: "source", Controls: true, Height: 160,
+				Title: prop.Str("source"), Controls: true, Height: 160,
 			}).Key("reader")
 		}, func() {
 			ui.Button("Other").Key("other")
@@ -153,13 +154,14 @@ func TestCodeBlockOwnerReplacementDoesNotCarryNativeFocus(t *testing.T) {
 	var first, second codeblock.State
 	shown := ui.NewSignal(&first)
 	tt := testkit.New(t, func() {
-		codeblock.CodeBlock(nil, "needle\nneedle", codeblock.Options{
-			StateFunc: shown.Get,
-			Title:     "source",
-			Controls:  true,
-			Copy:      true,
-			Height:    140,
-		}).Key("reader")
+		ui.For(func() []*codeblock.State { return []*codeblock.State{shown.Get()} }, func(st *codeblock.State) *codeblock.State { return st }, func(st *codeblock.State) {
+			codeblock.CodeBlock(st, "needle\nneedle", codeblock.Options{
+				Title:    prop.Str("source"),
+				Controls: true,
+				Copy:     true,
+				Height:   140,
+			})
+		})
 	}, testkit.WithSize(400, 250))
 	clickCodeBody(t, tt.Tester, "source")
 	tt.Key(ui.Ctrl, ui.KeyF)
@@ -187,7 +189,7 @@ func TestCodeBlockNonfiniteHeightsUseContentDefaults(t *testing.T) {
 				var state codeblock.State
 				tt := testkit.New(t, func() {
 					codeblock.CodeBlock(&state, "single line", codeblock.Options{
-						Label: "source", Compact: compact, Height: value, MaxHeight: value,
+						Label: prop.Str("source"), Compact: compact, Height: value, MaxHeight: value,
 					})
 				}, testkit.WithSize(260, 300))
 				tt.Frame()
@@ -209,7 +211,7 @@ func TestCodeBlockNarrowRTLToolbarKeepsCopyAndCollapseReachable(t *testing.T) {
 	var state codeblock.State
 	tt := testkit.New(t, func() {
 		codeblock.CodeBlock(&state, source, codeblock.Options{
-			Title: "Long source name", Language: "go", Controls: true, Collapsible: true, Copy: true,
+			Title: prop.Str("Long source name"), Language: prop.Str("go"), Controls: true, Collapsible: true, Copy: true,
 			Height: 120,
 		})
 	}, testkit.WithSize(240, 260))

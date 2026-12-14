@@ -16,15 +16,15 @@ Compact document-heading directory (`tableofcontents.Navigation`) with a continu
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/tableofcontents`.
-- Primary call & helper: `tableofcontents.Navigation(st, items, r, o)` (`func Navigation(st *State, items []Item, r Reading, o Options) ui.Element`) and `tableofcontents.Progress(items, r)` returning `(activeIndex int, fraction float32)`.
-- Types: `tableofcontents.State`, `tableofcontents.Item` (`ID`, `Label`, `Level`, `Position`), `tableofcontents.Reading` (`Y`, `Max`, `Height`, `Offset`, `ActiveID`), `tableofcontents.Options` (`Label`, `LabelReader`, `Height`, `HeightReader`, `ReduceMotion`, `ReduceMotionReader`, `ItemsReader`, `ReadingReader`, `OnNavigate`).
+- Primary call & helper: `tableofcontents.Navigation(st, items, reading, o)` (`items` satisfies `ui.ListValue[tableofcontents.Item]`; `reading` satisfies `tableofcontents.ReadingValue`: static `tableofcontents.Reading` or a `func() tableofcontents.Reading` getter from a signal or memo, not `*ui.Signal` or `*ui.Memo` directly) and `tableofcontents.Progress(items, r)` returning `(activeIndex int, fraction float32)`.
+- Types: `tableofcontents.State`, `tableofcontents.Item` (`ID`, `Label`, `Level`, `Position`), `tableofcontents.Reading` (`Y`, `Max`, `Height`, `Offset`, `ActiveID`), `tableofcontents.Options` (`Label prop.Text`, `Height`, `OnNavigate`). Configure reduced motion via `theme.WithReducedMotion` or `motion.Adopt`.
 - Forms: `TableOfContents-01` (side-by-side or stacked article table of contents paired with `markdown.MarkdownReader`).
 
 ## State, Identity & Host Ownership
 
 - Retain one `*tableofcontents.State` per mounted directory and window (never copy after first use); passing `nil` falls back to element-local state scoped to the mounted navigation.
-- Caller owns `[]tableofcontents.Item` (in document order with measured content `Position` in DIPs) and `tableofcontents.Reading` derived from the article's `*ui.ScrollState`.
-- Pass reactive `ui.Reader` values (`ItemsReader`, `ReadingReader`, `LabelReader`, `HeightReader`, `ReduceMotionReader`) on `Options` to override the corresponding static arguments in place without remounting rows or dropping focus (keeping `ItemsReader` and `ReadingReader` separate lets scrolling update progress without rebuilding headings). Nil and typed-nil readers fall back to their static counterparts.
+- Caller owns `items` (`ui.ListValue[tableofcontents.Item]` in document order with measured content `Position` in DIPs) and `reading` (`tableofcontents.ReadingValue` derived from the article's `*ui.ScrollState`).
+- Pass a reactive `ui.ListValue` for `items` and a `func() tableofcontents.Reading` getter (from a signal or memo) for `reading` (keeping them separate lets scrolling update progress without rebuilding headings) so updates apply in place without remounting rows or dropping focus.
 - Call `tableofcontents.State.Close()` (nil-safe and idempotent; also bound to unmount) to release retained row references and reset transient navigation state when retiring the document.
 - The host owns heading extraction, document scrolling inside `Options.OnNavigate(id)`, and matching `Reading.Offset` to the jump target offset.
 
@@ -32,8 +32,8 @@ Compact document-heading directory (`tableofcontents.Navigation`) with a continu
 
 - Pass the exact same top `Offset` used in `Reading.Offset` when scrolling the article inside `Options.OnNavigate` (e.g., `markdown.State.ScrollToHeading`), and pass `markdown.State.NavigationHeading()` as `Reading.ActiveID` so clicked short headings near the bottom stay active after scrolling settles.
 - Give each `Item` a unique nonempty `ID`; duplicate IDs keep separate focus slots in document order, while unique IDs are required for unambiguous navigation. Never reuse stale `Position` offsets after source replacement (`Progress` returns `-1` before the first heading and advances down through the viewport near the bottom).
-- Bound directory height explicitly via `Options.Height` / `HeightReader` (default max height 360 DIP) or container constraints; manual scrolling inside the directory pauses auto-reveal of the active row for 2s without running an idle timer.
-- `Options.ReduceMotion` / `ReduceMotionReader` or system reduced motion snaps marker easing and directory reveal immediately.
+- Bound directory height explicitly via `Options.Height` (default max height 360 DIP) or container constraints; manual scrolling inside the directory pauses auto-reveal of the active row for 2s without running an idle timer.
+- Scoped `theme.WithReducedMotion`, window `motion.Adopt`, and system reduced motion snap marker easing and directory reveal immediately.
 
 ## Related & Next Hop
 

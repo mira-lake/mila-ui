@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 //go:embed recordings/command-output-stream.json
@@ -121,10 +122,10 @@ func (r *commandOutputReplay) render(width float32, prefs *toolCallIconSettings,
 	o.ElapsedFunc = func() string { return toolCallElapsed(elapsedTime.Get()) }
 	o.SummaryFunc = func() string { return text("callStreamCommand") }
 	o.Detail = func() {
-		r.row.renderBlock("cmd", commandStream.Command, true, codeblock.Options{Title: text("callInputBlock"), Language: "sh", Compact: true})
+		r.row.renderBlock("cmd", commandStream.Command, true, codeblock.Options{Title: prop.Str(text("callInputBlock")), Language: prop.Str("sh"), Compact: true})
 		r.row.sourceBlock("out", output.Get, false, codeblock.Options{
-			Title: text("callFeedbackBlock"), Compact: true, FollowOutputFunc: replayed.Get,
-			LanguageFunc: func() string { return "" }, // recorded plain text
+			Title: prop.Str(text("callFeedbackBlock")), Compact: true, FollowOutput: replayed.Get,
+			Language: func() string { return "" }, // recorded plain text
 		})
 		ui.Show(inverted(running), func() { toolCallExit(commandStream.ExitCode) })
 	}

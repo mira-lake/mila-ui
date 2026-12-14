@@ -278,8 +278,8 @@ func (d *taskMonitorDemo) preview(width float32) {
 func (d *taskMonitorDemo) settings() {
 	c := ui.Current()
 	ui.Row().Style(style.Wrap(true), style.Gap(12)).Children(func() {
-		checkbox.Checkbox(d.flat, checkbox.Options{Label: galleryText(c.Locale(), "taskMonitorSettingFlat")})
-		checkbox.Checkbox(d.hideWhenEmpty, checkbox.Options{Label: galleryText(c.Locale(), "taskMonitorSettingHideEmpty")})
+		checkbox.Checkbox(d.flat, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "taskMonitorSettingFlat") }})
+		checkbox.Checkbox(d.hideWhenEmpty, checkbox.Options{Label: func() string { return galleryText(c.Locale(), "taskMonitorSettingHideEmpty") }})
 	})
 	button.ActionGroup().Children(func() {
 		for _, action := range []struct {

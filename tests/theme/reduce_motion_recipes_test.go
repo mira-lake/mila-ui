@@ -298,3 +298,71 @@ func TestRecipesExpandedHelpersAndSelectableRow(t *testing.T) {
 		t.Fatalf("SyntaxSchemeFor(Moon) = %v, want SyntaxDefault", got)
 	}
 }
+
+func TestWithReducedMotionInsideRawThemedUpdatesFontAndSpacing(t *testing.T) {
+	base := *theme.Theme(false)
+	base.FontSize = 12
+	base.Spacing = 4
+	base.Radius = 4
+	rawTheme := ui.NewSignal(&base)
+	reduced := ui.NewSignal(true)
+
+	var (
+		tokReader ui.Reader[*theme.Tokens]
+		textEl    ui.Element
+		btnEl     ui.Element
+	)
+	h := testkit.New(t, func() {
+		ui.Themed(rawTheme).Style(s.Size(s.Fill), s.Padding(8)).Children(func() {
+			theme.WithReducedMotion(reduced, func() {
+				tokReader = theme.TokensOf()
+				ui.Column().Style(s.Align(s.Start), s.Gap(4)).Children(func() {
+					textEl = ui.Text("Metrics probe")
+					btnEl = ui.Button("Spaced")
+				})
+			})
+		})
+	}, testkit.WithSize(320, 200), testkit.WithoutTheme())
+	h.SettleFrames(2)
+
+	initTextBounds := textEl.Bounds()
+	initBtnBounds := btnEl.Bounds()
+	if initTextBounds.H <= 0 || initBtnBounds.H <= 0 {
+		t.Fatalf("invalid initial bounds: text=%+v btn=%+v", initTextBounds, initBtnBounds)
+	}
+	if !tokReader.Peek().ReduceMotion {
+		t.Fatal("WithReducedMotion inside raw ui.Themed did not enable ReduceMotion")
+	}
+
+	// First mutate Spacing only (same FontSize) to verify spacing diffs trigger restyle+layout.
+	spaced := base
+	spaced.Spacing = 12
+	rawTheme.Set(&spaced)
+	h.SettleFrames(3)
+
+	spacedBtnBounds := btnEl.Bounds()
+	if spacedBtnBounds.W <= initBtnBounds.W+4 || spacedBtnBounds.H <= initBtnBounds.H+4 {
+		t.Fatalf("spacing-only change in raw ui.Themed was swallowed: btn bounds before=%+v after=%+v", initBtnBounds, spacedBtnBounds)
+	}
+
+	// Now mutate FontSize and Radius as well.
+	grown := spaced
+	grown.FontSize = 24
+	grown.Radius = 10
+	rawTheme.Set(&grown)
+	h.SettleFrames(3)
+
+	nextTextBounds := textEl.Bounds()
+	nextBtnBounds := btnEl.Bounds()
+	if nextTextBounds.H <= initTextBounds.H+4 {
+		t.Fatalf("font size change in raw ui.Themed was swallowed: text height before=%g after=%g", initTextBounds.H, nextTextBounds.H)
+	}
+	if nextBtnBounds.H <= spacedBtnBounds.H+4 || nextBtnBounds.W <= spacedBtnBounds.W+4 {
+		t.Fatalf("font change in raw ui.Themed was swallowed: btn bounds before=%+v after=%+v", spacedBtnBounds, nextBtnBounds)
+	}
+	cur := tokReader.Peek()
+	if !cur.ReduceMotion || cur.Native == nil || cur.Native.FontSize != 24 || cur.Native.Spacing != 12 {
+		t.Fatalf("derived tokens did not reflect updated raw native metrics: %+v (native=%+v)", cur, cur.Native)
+	}
+	h.AssertClean()
+}

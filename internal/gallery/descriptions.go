@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/descriptions"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -21,41 +22,42 @@ const groupedDescriptionsWidth = 560
 func descriptionsIndex(id string) int      { return slices.Index(descriptionsIDs, id) }
 func descCopy(language, key string) string { return galleryText(language, "descriptions"+key) }
 
-func descriptionOptions(index int, language string) descriptions.Options {
+func descriptionOptions(index int, language string) ([]descriptions.DescriptionItem, descriptions.Options) {
 	t := func(key string) string { return descCopy(language, key) }
-	o := descriptions.Options{Label: t("Profile"), Items: []descriptions.DescriptionItem{
-		{ID: "name", Label: t("Name"), Value: "Editor"},
-		{ID: "model", Label: t("Model"), Value: "Sol"},
-		{ID: "mode", Label: t("Mode"), Value: "Build"},
-		{ID: "region", Label: t("Region"), Value: "US West"},
-	}}
+	items := []descriptions.DescriptionItem{
+		{ID: "name", Label: prop.Str(t("Name")), Value: prop.Str("Editor")},
+		{ID: "model", Label: prop.Str(t("Model")), Value: prop.Str("Sol")},
+		{ID: "mode", Label: prop.Str(t("Mode")), Value: prop.Str("Build")},
+		{ID: "region", Label: prop.Str(t("Region")), Value: prop.Str("US West")},
+	}
+	o := descriptions.Options{Label: prop.Str(t("Profile"))}
 	switch index {
 	case 1:
-		o.Compact, o.ValueEnd, o.Label = true, true, t("Readings")
-		o.Items = []descriptions.DescriptionItem{
-			{ID: "time", Label: t("Elapsed"), Value: "84 s"},
-			{ID: "tokens", Label: t("Tokens"), Value: "24,800 Token"},
-			{ID: "speed", Label: t("Speed"), Value: "≈ 42.2 Token/s"},
-			{ID: "cache", Label: t("Cache"), Value: "0 Token"},
-			{ID: "cost", Label: t("Cost"), Value: t("Unknown")},
+		o.Compact, o.ValueEnd, o.Label = true, true, prop.Str(t("Readings"))
+		items = []descriptions.DescriptionItem{
+			{ID: "time", Label: prop.Str(t("Elapsed")), Value: prop.Str("84 s")},
+			{ID: "tokens", Label: prop.Str(t("Tokens")), Value: prop.Str("24,800 Token")},
+			{ID: "speed", Label: prop.Str(t("Speed")), Value: prop.Str("≈ 42.2 Token/s")},
+			{ID: "cache", Label: prop.Str(t("Cache")), Value: prop.Str("0 Token")},
+			{ID: "cost", Label: prop.Str(t("Cost")), Value: prop.Str(t("Unknown"))},
 		}
 	case 2:
 		o.Bordered = true
 	case 3:
 		o.MinColumnWidth = 240
-		o.Items = append(o.Items, descriptions.DescriptionItem{ID: "version", Label: t("Version"), Value: "v0.10.0"}, descriptions.DescriptionItem{ID: "updated", Label: t("Updated"), Value: "2026-11-12 19:00"})
-		o.Items = append(o.Items, descriptions.DescriptionItem{ID: "note", Label: t("Note"), Value: t("LongValue"), FullWidth: true})
+		items = append(items, descriptions.DescriptionItem{ID: "version", Label: prop.Str(t("Version")), Value: prop.Str("v0.10.0")}, descriptions.DescriptionItem{ID: "updated", Label: prop.Str(t("Updated")), Value: prop.Str("2026-11-12 19:00")})
+		items = append(items, descriptions.DescriptionItem{ID: "note", Label: prop.Str(t("Note")), Value: prop.Str(t("LongValue")), FullWidth: true})
 	case 4:
 		o.Vertical, o.MinColumnWidth = true, 100
 	case 5:
-		o.Label = t("Environment")
-		o.Items = []descriptions.DescriptionItem{
-			{ID: "platform", Label: t("Platform"), Value: "Linux · amd64"},
-			{ID: "workspace", Label: t("Workspace"), Value: "/workspace/editor/examples/components/read-only-description-list"},
-			{ID: "note", Label: t("Note"), Value: t("LongValue"), Detail: t("Supporting"), FullWidth: true},
+		o.Label = prop.Str(t("Environment"))
+		items = []descriptions.DescriptionItem{
+			{ID: "platform", Label: prop.Str(t("Platform")), Value: prop.Str("Linux · amd64")},
+			{ID: "workspace", Label: prop.Str(t("Workspace")), Value: prop.Str("/workspace/editor/examples/components/read-only-description-list")},
+			{ID: "note", Label: prop.Str(t("Note")), Value: prop.Str(t("LongValue")), Detail: prop.Str(t("Supporting")), FullWidth: true},
 		}
 	}
-	return o
+	return items, o
 }
 
 func renderDescriptions(index int) {
@@ -75,13 +77,16 @@ func renderDescriptions(index int) {
 		if index == 5 {
 			tokens := theme.TokensOf()
 			ui.Text(descCopy(c.Locale(), "Connection")).Style(paintutil.BodySize(tokens), style.FontWeight(600))
-			status := descriptions.DescriptionItem{ID: "status", Label: descCopy(c.Locale(), "Status"), Content: func() {
-				ui.Row().Children(func() { tag.Tag(descCopy(c.Locale(), "Connected"), tag.Options{Tone: tag.TagSuccess}) })
+			status := descriptions.DescriptionItem{ID: "status", Label: func() string { return descCopy(c.Locale(), "Status") }, Content: func() {
+				ui.Row().Children(func() {
+					tag.Tag(descCopy(c.Locale(), "Connected"), tag.Options{Tone: func() tag.Tone { return tag.TagSuccess }})
+				})
 			}}
-			descriptions.Descriptions(descriptions.Options{Label: descCopy(c.Locale(), "Connection"), Items: []descriptions.DescriptionItem{status, {ID: "endpoint", Label: descCopy(c.Locale(), "Endpoint"), Value: "local-worker"}}})
+			descriptions.Descriptions([]descriptions.DescriptionItem{status, {ID: "endpoint", Label: func() string { return descCopy(c.Locale(), "Endpoint") }, Value: prop.Str("local-worker")}}, descriptions.Options{Label: func() string { return descCopy(c.Locale(), "Connection") }})
 			ui.Text(descCopy(c.Locale(), "Environment")).Style(paintutil.BodySize(tokens), style.FontWeight(600))
 		}
-		descriptions.Descriptions(descriptionOptions(index, c.Locale()))
+		items, opts := descriptionOptions(index, c.Locale())
+		descriptions.Descriptions(items, opts)
 	})
 }
 
@@ -106,12 +111,23 @@ func descriptionsSource(index int, language string) string {
 }
 
 func buildDescriptionsSource(index int, language string) string {
-	o := descriptionOptions(index, language)
+	items, o := descriptionOptions(index, language)
 	var b strings.Builder
 	if index == 5 {
-		fmt.Fprintf(&b, "ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(%d), style.AlignSelf(style.Center), style.Gap(24)).Children(func() {\n    ui.Text(%q).Style(style.FontWeight(600))\n    descriptions.Descriptions(descriptions.Options{\n        Label: %q, Items: []descriptions.DescriptionItem{\n            {ID: \"status\", Label: %q, Content: func() {\n                ui.Row().Children(func() { tag.Tag(%q, tag.Options{Tone: tag.TagSuccess}) })\n            }},\n            {ID: \"endpoint\", Label: %q, Value: \"local-worker\"},\n        },\n    })\n    ui.Text(%q).Style(style.FontWeight(600))\n", groupedDescriptionsWidth, descCopy(language, "Connection"), descCopy(language, "Connection"), descCopy(language, "Status"), descCopy(language, "Connected"), descCopy(language, "Endpoint"), descCopy(language, "Environment"))
+		fmt.Fprintf(&b, "ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.MaxWidth(%d), style.AlignSelf(style.Center), style.Gap(24)).Children(func() {\n    ui.Text(%q).Style(style.FontWeight(600))\n    descriptions.Descriptions([]descriptions.DescriptionItem{\n        {ID: \"status\", Label: prop.Str(%q), Content: func() {\n            ui.Row().Children(func() { tag.Tag(%q, tag.Options{Tone: func() tag.Tone { return tag.TagSuccess }}) })\n        }},\n        {ID: \"endpoint\", Label: prop.Str(%q), Value: prop.Str(\"local-worker\")},\n    }, descriptions.Options{Label: prop.Str(%q)})\n    ui.Text(%q).Style(style.FontWeight(600))\n", groupedDescriptionsWidth, descCopy(language, "Connection"), descCopy(language, "Status"), descCopy(language, "Connected"), descCopy(language, "Endpoint"), descCopy(language, "Connection"), descCopy(language, "Environment"))
 	}
-	fmt.Fprintf(&b, "descriptions.Descriptions(descriptions.Options{\n    Label: %q,\n", o.Label)
+	b.WriteString("descriptions.Descriptions([]descriptions.DescriptionItem{\n")
+	for _, item := range items {
+		fmt.Fprintf(&b, "    {ID: %q, Label: prop.Str(%q), Value: prop.Str(%q)", item.ID, prop.ReadText(item.Label), prop.ReadText(item.Value))
+		if detail := prop.ReadText(item.Detail); detail != "" {
+			fmt.Fprintf(&b, ", Detail: prop.Str(%q)", detail)
+		}
+		if item.FullWidth {
+			b.WriteString(", FullWidth: true")
+		}
+		b.WriteString("},\n")
+	}
+	fmt.Fprintf(&b, "}, descriptions.Options{\n    Label: prop.Str(%q),\n", prop.ReadText(o.Label))
 	if o.Compact {
 		b.WriteString("    Compact: true, ValueEnd: true,\n")
 	}
@@ -124,18 +140,7 @@ func buildDescriptionsSource(index int, language string) string {
 	if o.MinColumnWidth > 0 {
 		fmt.Fprintf(&b, "    MinColumnWidth: %g,\n", o.MinColumnWidth)
 	}
-	b.WriteString("    Items: []descriptions.DescriptionItem{\n")
-	for _, item := range o.Items {
-		fmt.Fprintf(&b, "        {ID: %q, Label: %q, Value: %q", item.ID, item.Label, item.Value)
-		if item.Detail != "" {
-			fmt.Fprintf(&b, ", Detail: %q", item.Detail)
-		}
-		if item.FullWidth {
-			b.WriteString(", FullWidth: true")
-		}
-		b.WriteString("},\n")
-	}
-	b.WriteString("    },\n})")
+	b.WriteString("})")
 	if index == 5 {
 		b.WriteString("\n})")
 	}

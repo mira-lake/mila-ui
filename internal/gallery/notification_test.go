@@ -39,8 +39,8 @@ func TestNotificationGalleryRegistrationAndUsage(t *testing.T) {
 			if i == 2 && !strings.Contains(source, "Duration: -1") {
 				t.Fatal("persistent demo differs from code")
 			}
-			if i == 6 && (!strings.Contains(source, "NotificationViewportWithOptions") || !strings.Contains(source, "NotificationStackCollapsible")) {
-				t.Fatal("collapsible stack usage omits NotificationViewportWithOptions or NotificationStackCollapsible")
+			if i == 6 && (!strings.Contains(source, "NotificationViewport(&notices, notification.NotificationViewportOptions{") || !strings.Contains(source, "NotificationStackCollapsible")) {
+				t.Fatal("collapsible stack usage omits NotificationViewport options or NotificationStackCollapsible")
 			}
 			if allocs := testing.AllocsPerRun(20, func() { s.NoticeFamily.Forms[i].source(i, "zh-Hans", false) }); allocs != 0 {
 				t.Fatalf("cached source allocated: %v", allocs)
@@ -223,14 +223,16 @@ func TestNotificationViewportFollowsLivePlacement(t *testing.T) {
 			options := f.viewportOptions(browserToolbarHeight, 640, 800)
 			return noticeGeometry{options.Stack, options.Placement, options.Margin}
 		})
-		notification.NotificationViewportWithOptions(&f.Stack, notification.NotificationViewportOptions{
-			StackFunc:     func() notification.NotificationStackMode { return geometry.Get().stack },
-			PlacementFunc: func() notification.Placement { return geometry.Get().placement },
-			MarginFunc:    func() notification.NotificationInsets { return geometry.Get().margin },
+		ui.DynamicOn(geometry.Get, func(g noticeGeometry) {
+			notification.NotificationViewport(&f.Stack, notification.NotificationViewportOptions{
+				Stack:     g.stack,
+				Placement: g.placement,
+				Margin:    g.margin,
+			})
 		})
 	}, 640, 800, ui.TesterOptions{Preferences: ui.Preferences{ReduceMotion: true}})
 	const title = "Pinned update"
-	f.Stack.Show(notification.Options{ID: "pinned", Title: title, Duration: -1})
+	f.Stack.Show(notification.Notice{ID: "pinned", Title: title, Duration: -1})
 	check := func(bottom bool) {
 		t.Helper()
 		tt.Advance(time.Second)

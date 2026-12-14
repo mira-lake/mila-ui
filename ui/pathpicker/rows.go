@@ -356,10 +356,11 @@ func renderStatusCard(o Options, c *ui.Context, tok theme.Tokens, spec statusCar
 				ui.Text(spec.detail).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted), s.LineHeight(theme.LineHeightCaption), s.TextAlign(s.Center))
 			}
 			if spec.pathPreview != "" {
+				mark := spec.tone.Mark
 				tag.Tag(spec.pathPreview, tag.Options{
 					Size:      tag.TagMicro,
 					Monospace: true,
-					Color:     spec.tone.Mark,
+					Color:     func() s.Color { return mark },
 				}).Style(s.MaxWidth(s.Percent(96)), s.Padding(3, 8), s.Background(neutralFace(tok, spec.tone.Surface)), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(spec.tone.Border))
 			}
 			if spec.errorText != "" {

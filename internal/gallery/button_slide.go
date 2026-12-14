@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -235,10 +236,10 @@ func (s *State) slideConfirmDetail() documentDetail {
 					c := ui.Current()
 					locale := c.Locale()
 					ui.Row().Style(style.Wrap(true), style.Align(style.Center), style.Gap(16)).Children(func() {
-						checkbox.Checkbox(d.Async, checkbox.Options{Label: slideConfirmCopy(locale, "OptAsync")})
-						checkbox.Checkbox(d.Large, checkbox.Options{Label: slideConfirmCopy(locale, "OptLarge")})
-						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: slideConfirmCopy(locale, "OptDisabled")})
-						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: slideConfirmCopy(locale, "OptReduced")})
+						checkbox.Checkbox(d.Async, checkbox.Options{Label: prop.Str(slideConfirmCopy(locale, "OptAsync"))})
+						checkbox.Checkbox(d.Large, checkbox.Options{Label: prop.Str(slideConfirmCopy(locale, "OptLarge"))})
+						checkbox.Checkbox(d.Disabled, checkbox.Options{Label: prop.Str(slideConfirmCopy(locale, "OptDisabled"))})
+						checkbox.Checkbox(d.ReduceMotion, checkbox.Options{Label: prop.Str(slideConfirmCopy(locale, "OptReduced"))})
 						button.Button(slideConfirmCopy(locale, "Reset"), button.Options{
 							Style: button.Style{Size: button.Small},
 							Icon:  icons.RotateCcw,

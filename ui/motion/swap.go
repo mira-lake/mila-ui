@@ -1,12 +1,14 @@
 package motion
 
 import (
+	"math"
 	"time"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/uimath"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 const (
@@ -36,17 +38,10 @@ type TextSwapOptions struct {
 	Duration time.Duration
 	// Shift overrides the vertical travel distance in DIPs (default 7).
 	Shift float32
-	// Color supplies the current label color so outgoing layers preserve their
-	// prior semantic tone during a status change. Unset inherits surrounding color.
-	Color s.Color
-	// ColorFunc optionally supplies a reactive label color; when non-nil it
-	// takes precedence over Color.
-	ColorFunc func() s.Color
-	// ReduceMotion suppresses animated swapping for this instance, converging
-	// with the system ReduceMotion preference.
-	ReduceMotion bool
-	// ReduceMotionFunc optionally supplies a reactive reduced-motion override.
-	ReduceMotionFunc func() bool
+	// Color optionally supplies the current label color so outgoing layers
+	// preserve their prior semantic tone during a status change. Nil or zero
+	// inherits surrounding color.
+	Color func() s.Color
 	// AccessHidden marks the visual swap layers hidden from assistive
 	// technology when an enclosing control already owns the accessible label.
 	AccessHidden bool
@@ -66,33 +61,22 @@ type TextSwapStepOptions struct {
 	Duration time.Duration
 	// Shift overrides the vertical travel distance in DIPs (default 7).
 	Shift float32
-	// Color supplies the current label color stored for the outgoing ghost.
-	Color s.Color
-	// ColorFunc optionally supplies a reactive label color; when non-nil it
-	// takes precedence over Color.
-	ColorFunc func() s.Color
+	// Color optionally supplies the current label color stored for the outgoing ghost.
+	Color func() s.Color
 	// Visible optionally reports whether the logical label slot is currently
 	// shown. When nil, visibility follows text != "". Hiding the slot cancels
 	// any in-flight swap immediately. Host/route visibility is tracked
 	// independently via owner.InView.
-	Visible func() bool
+	Visible prop.Bool
 	// Suppress optionally reports whether updates should advance the tracked
 	// baseline without starting a new swap.
-	Suppress func() bool
-	// AllowEnterFromHidden allows a subtle directional fade-in when Visible
-	// transitions from false to true with non-empty text.
-	AllowEnterFromHidden bool
-	// AllowEnterFromHiddenFunc optionally supplies a reactive AllowEnterFromHidden
-	// gate; when non-nil it takes precedence over AllowEnterFromHidden.
-	AllowEnterFromHiddenFunc func() bool
+	Suppress prop.Bool
+	// AllowEnterFromHidden optionally allows a subtle directional fade-in when
+	// Visible transitions from false to true with non-empty text (nil means false).
+	AllowEnterFromHidden prop.Bool
 	// Cancel optionally terminates any in-flight swap and updates the baseline
 	// immediately while true.
-	Cancel func() bool
-	// ReduceMotion suppresses animated swapping for this instance, converging
-	// with the system ReduceMotion preference.
-	ReduceMotion bool
-	// ReduceMotionFunc optionally supplies a reactive reduced-motion override.
-	ReduceMotionFunc func() bool
+	Cancel prop.Bool
 }
 
 type textSwapPose struct {
@@ -267,18 +251,23 @@ func NewTextSwap[S ui.StringValue](owner ui.Element, text S, o TextSwapStepOptio
 
 func newTextSwap(owner ui.Element, readText func() string, initText string, o TextSwapStepOptions) *TextSwapController {
 	c := ui.Current()
-	readColor := readers.Live(o.Color, o.ColorFunc)
+	readColor := func() s.Color {
+		if o.Color != nil {
+			return o.Color()
+		}
+		return s.Color{}
+	}
 	readVisible := func(cur string) bool {
 		if o.Visible != nil {
 			return o.Visible()
 		}
 		return cur != ""
 	}
-	readSuppress := readers.Live(false, o.Suppress)
-	readAllowEnter := readers.Live(o.AllowEnterFromHidden, o.AllowEnterFromHiddenFunc)
-	readCancel := readers.Live(false, o.Cancel)
+	readSuppress := func() bool { return prop.ReadBool(o.Suppress) }
+	readAllowEnter := func() bool { return prop.ReadBool(o.AllowEnterFromHidden) }
+	readCancel := func() bool { return prop.ReadBool(o.Cancel) }
 
-	reduced := combineReduceSource(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := Reduced(false)
 	dur := swapDuration(o.Duration)
 	sh := swapShift(o.Shift)
 	anim := ui.Animation{Duration: dur, Ease: ui.Linear}
@@ -324,48 +313,69 @@ func newTextSwap(owner ui.Element, readText func() string, initText string, o Te
 		ctrl.progress.Stop()
 	})
 
-	type stepInputs struct {
-		text       string
-		color      s.Color
-		visible    bool
-		suppress   bool
-		allowEnter bool
-		cancel     bool
-		reduced    bool
-		inView     bool
-		winHidden  bool
-		winActive  bool
-		disTick    int
-	}
+	sampledText := initText
+	sampledColor := initColor
+	var auxVer uint64
 
-	readers.WatchSnapshot(func() stepInputs {
+	readers.WatchUint64(func() uint64 {
 		txt := readText()
-		return stepInputs{
-			text:       txt,
-			color:      readColor(),
-			visible:    readVisible(txt),
-			suppress:   readSuppress(),
-			allowEnter: readAllowEnter(),
-			cancel:     readCancel(),
-			reduced:    reduced.Get(),
-			inView:     inView.Get(),
-			winHidden:  winHidden.Get(),
-			winActive:  winActive.Get(),
-			disTick:    ctrl.disableTick.Get(),
+		col := readColor()
+		if txt != sampledText || col != sampledColor {
+			sampledText = txt
+			sampledColor = col
+			auxVer++
 		}
-	}, func(in, _ stepInputs) {
+		var bits uint64
+		if readVisible(txt) {
+			bits |= 1 << 0
+		}
+		if readSuppress() {
+			bits |= 1 << 1
+		}
+		if readAllowEnter() {
+			bits |= 1 << 2
+		}
+		if readCancel() {
+			bits |= 1 << 3
+		}
+		if reduced.Get() {
+			bits |= 1 << 4
+		}
+		if inView.Get() {
+			bits |= 1 << 5
+		}
+		if winHidden.Get() {
+			bits |= 1 << 6
+		}
+		if winActive.Get() {
+			bits |= 1 << 7
+		}
+		disTick := uint64(uint32(ctrl.disableTick.Get()))
+		return (auxVer << 40) | (disTick << 8) | bits
+	}, func(next, _ uint64) {
 		if !ctrl.alive {
 			return
 		}
+		curText := sampledText
+		curColor := sampledColor
+		vis := next&(1<<0) != 0
+		sup := next&(1<<1) != 0
+		allowEnter := next&(1<<2) != 0
+		cancel := next&(1<<3) != 0
+		red := next&(1<<4) != 0
+		iv := next&(1<<5) != 0
+		hid := next&(1<<6) != 0
+		winAct := next&(1<<7) != 0
+
 		disabledNow := ctrl.ownerDisabled || ctrl.renderDisabled
-		unavailable := in.cancel || !in.visible || !in.inView || in.reduced || in.winHidden || !in.winActive || disabledNow
-		textOrColorChanged := in.text != ctrl.lastText || in.color != ctrl.lastColor
+		unavailable := cancel || !vis || !iv || red || hid || !winAct || disabledNow
+		textOrColorChanged := curText != ctrl.lastText || curColor != ctrl.lastColor
 
 		if unavailable {
 			wasRolling := ctrl.rolling
-			ctrl.lastText = in.text
-			ctrl.lastColor = in.color
-			ctrl.lastVisible = in.visible
+			ctrl.lastText = curText
+			ctrl.lastColor = curColor
+			ctrl.lastVisible = vis
 			ctrl.finish()
 			if ctrl.progress.Peek() != 1 || !ui.Untrack(ctrl.progress.Settled) {
 				ctrl.progress.Jump(1)
@@ -377,8 +387,8 @@ func newTextSwap(owner ui.Element, readText func() string, initText string, o Te
 		}
 
 		started := false
-		if !in.suppress {
-			if ctrl.lastVisible && in.text != ctrl.lastText && ctrl.lastText != "" && in.text != "" {
+		if !sup {
+			if ctrl.lastVisible && curText != ctrl.lastText && ctrl.lastText != "" && curText != "" {
 				nextEnter := textSwapPose{}
 				nextExit := textSwapPose{alpha: 1}
 				if ctrl.rolling {
@@ -386,7 +396,7 @@ func newTextSwap(owner ui.Element, readText func() string, initText string, o Te
 					curEnter := ctrl.snap.enterPose(curP)
 					curExit := ctrl.snap.exitPose(curP)
 					nextExit = curEnter
-					if in.text == ctrl.oldText && curExit.alpha > 0 {
+					if curText == ctrl.oldText && curExit.alpha > 0 {
 						nextEnter = curExit
 					}
 				}
@@ -395,18 +405,18 @@ func newTextSwap(owner ui.Element, readText func() string, initText string, o Te
 				ctrl.oldText = ctrl.lastText
 				ctrl.oldColor = ctrl.lastColor
 				started = true
-			} else if !ctrl.lastVisible && in.allowEnter && in.text != "" {
+			} else if !ctrl.lastVisible && allowEnter && curText != "" {
 				ctrl.oldText = ""
-				ctrl.oldColor = in.color
+				ctrl.oldColor = curColor
 				ctrl.snap.enterFrom = textSwapPose{}
 				ctrl.snap.exitFrom = textSwapPose{}
 				started = true
 			}
 		}
 
-		ctrl.lastText = in.text
-		ctrl.lastColor = in.color
-		ctrl.lastVisible = in.visible
+		ctrl.lastText = curText
+		ctrl.lastColor = curColor
+		ctrl.lastVisible = vis
 
 		if started {
 			ctrl.rolling = true
@@ -477,13 +487,10 @@ func mountTextSwap(read func() string, initial string, o TextSwapOptions) ui.Ele
 		wrap.AccessHidden(true)
 	}
 	ctrl := newTextSwap(wrap, read, initial, TextSwapStepOptions{
-		Direction:        o.Direction,
-		Duration:         o.Duration,
-		Shift:            o.Shift,
-		Color:            o.Color,
-		ColorFunc:        o.ColorFunc,
-		ReduceMotion:     o.ReduceMotion,
-		ReduceMotionFunc: o.ReduceMotionFunc,
+		Direction: o.Direction,
+		Duration:  o.Duration,
+		Shift:     o.Shift,
+		Color:     o.Color,
 	})
 	return populateTextSwap(wrap, ctrl, o)
 }
@@ -509,7 +516,12 @@ func populateTextSwap(wrap ui.Element, ctrl *TextSwapController, o TextSwapOptio
 		}
 	})
 
-	readFallbackColor := readers.Live(o.Color, o.ColorFunc)
+	readFallbackColor := func() s.Color {
+		if o.Color != nil {
+			return o.Color()
+		}
+		return s.Color{}
+	}
 	readIncomingColor := func() s.Color {
 		if c := ctrl.colorSig.Get(); c.IsSet() {
 			return c
@@ -533,32 +545,31 @@ func populateTextSwap(wrap ui.Element, ctrl *TextSwapController, o TextSwapOptio
 		return s.Px(0)
 	}))
 
-	type widthWatch struct {
-		rolling  bool
-		ghostGen uint64
-		width    float32
-	}
-	readers.WatchSnapshot(func() widthWatch {
-		return widthWatch{
-			rolling:  ctrl.rollingSig.Get(),
-			ghostGen: ctrl.ghostGen.Get(),
-			width:    wrapSize.Get().Width,
+	readers.WatchUint64(func() uint64 {
+		var bits uint64
+		if ctrl.rollingSig.Get() {
+			bits = 1
 		}
-	}, func(w, _ widthWatch) {
+		gen := ctrl.ghostGen.Get() & ((1 << 31) - 1)
+		wBits := uint64(math.Float32bits(wrapSize.Get().Width))
+		return (wBits << 32) | (gen << 1) | bits
+	}, func(packed, _ uint64) {
 		if !renderAlive || !ctrl.alive {
 			return
 		}
-		if !w.rolling {
+		rolling := packed&1 != 0
+		width := math.Float32frombits(uint32(packed >> 32))
+		if !rolling {
 			maxRollingW = 0
 			if reservedWidthSig.Peek() != 0 {
 				reservedWidthSig.Set(0)
 			}
-			if w.width > 0 {
-				lastSettledW = w.width
+			if width > 0 {
+				lastSettledW = width
 			}
 			return
 		}
-		nextMax := max(maxRollingW, lastSettledW, w.width)
+		nextMax := max(maxRollingW, lastSettledW, width)
 		if nextMax > maxRollingW {
 			maxRollingW = nextMax
 			if reservedWidthSig.Peek() != maxRollingW {

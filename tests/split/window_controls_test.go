@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -20,11 +21,11 @@ func TestWindowControlsLabelsCallbacksAndDisabled(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Width(240), s.Height(38), s.Justify(s.End)).Children(func() {
 			split.WindowControls(split.WindowControlsOptions{
-				MaximizedFunc:        maximized.Get,
-				MinimizeDisabledFunc: minDisabled.Get,
-				OnMinimize:           func() { minCalls++ },
-				OnToggleMaximize:     func() { maxCalls++; maximized.Set(!maximized.Peek()) },
-				OnClose:              func() { closeCalls++ },
+				Maximized:        maximized.Get,
+				MinimizeDisabled: minDisabled.Get,
+				OnMinimize:       func() { minCalls++ },
+				OnToggleMaximize: func() { maxCalls++; maximized.Set(!maximized.Peek()) },
+				OnClose:          func() { closeCalls++ },
 			})
 		})
 	}, testkit.WithSize(260, 80), testkit.WithMode(theme.AppearanceLight))
@@ -77,7 +78,7 @@ func TestWindowControlsLateDisabledAndNonFiniteWidth(t *testing.T) {
 		host.Children(func() {
 			split.WindowControls(split.WindowControlsOptions{
 				ButtonWidth: float32(math.NaN()),
-				CloseLabel:  "Close",
+				CloseLabel:  prop.Str("Close"),
 				OnClose:     func() { closeCalls++ },
 			}).Ref(&barEl)
 		})
@@ -248,9 +249,9 @@ func TestWindowControlsCanceledClose(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Height(40)).Children(func() {
 			split.WindowControls(split.WindowControlsOptions{
-				CloseLabel:    "Close",
+				CloseLabel:    prop.Str("Close"),
 				OnClose:       func() { calls++ },
-				MinimizeLabel: "Minimize",
+				MinimizeLabel: prop.Str("Minimize"),
 				OnMinimize:    func() { t.Error("unexpected minimize") },
 			})
 		})
@@ -301,9 +302,9 @@ func TestWindowControlsDisabledDuringPress(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Height(40)).KeepFocus().Disabled(ancestor).Children(func() {
 			split.WindowControls(split.WindowControlsOptions{
-				CloseLabel:        "Close",
-				OnClose:           func() { calls++ },
-				CloseDisabledFunc: local.Get,
+				CloseLabel:    prop.Str("Close"),
+				OnClose:       func() { calls++ },
+				CloseDisabled: local.Get,
 			}).Disabled(chain).OnHover(func(over bool) {
 				if over && disableOnReturn {
 					chain.Set(true)

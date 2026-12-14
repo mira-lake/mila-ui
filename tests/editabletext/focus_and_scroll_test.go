@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/editabletext"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -43,9 +44,8 @@ func TestEditableTextPostCommitBlurClearsFocusAndPreservesLeftGutter(t *testing.
 			s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 		).Children(func() {
 			ui.Column().Style(s.Width(240)).Children(func() {
-				editabletext.Text(&state, editabletext.Source{}, editabletext.Options{
-					Label:      "Title",
-					SourceFunc: src.Get,
+				editabletext.Text(&state, src.Get, editabletext.Options{
+					Label: prop.Str("Title"),
 					OnConfirm: func(q editabletext.Change) error {
 						cur := src.Peek()
 						cur.Value = q.Value

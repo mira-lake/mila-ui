@@ -20,8 +20,8 @@ func TestWipeInitialMountSweepReversalAndStateRetention(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		tok := theme.TokensOf()
-		compare.Wipe(active, compare.WipeOptions{
-			RadiusFunc: func() float32 { return tok.Get().Radius.Panel },
+		compare.Wipe(active.Get, compare.WipeOptions{
+			Radius: tok.Peek().Radius.Panel,
 		}, func() {
 			localCount = ui.NewSignal(0)
 			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(24, 110, 210))).Children(func() {
@@ -119,12 +119,12 @@ func TestWipeReduceMotionHiddenAndRTL(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Size(400, 160)).Hidden(hiddenRoute).Children(func() {
-			compare.Wipe(active, compare.WipeOptions{
-				ReduceMotionFunc: reduced.Get,
-			}, func() {
-				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(20, 100, 200)))
-			}, func() {
-				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(200, 120, 30)))
+			theme.WithReducedMotion(reduced, func() {
+				compare.Wipe(active.Get, compare.WipeOptions{}, func() {
+					ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(20, 100, 200)))
+				}, func() {
+					ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(200, 120, 30)))
+				}).Style(s.Size(s.Fill, s.Fill))
 			}).Style(s.Size(s.Fill, s.Fill))
 		})
 	}, testkit.WithSize(400, 160))
@@ -177,7 +177,7 @@ func TestWipeInitiallyHiddenAndLateAncestorDisableRecovery(t *testing.T) {
 	hidden := ui.NewSignal(true)
 	th := testkit.New(t, func() {
 		ui.Box().Style(s.Size(400, 160)).Hidden(hidden).Children(func() {
-			compare.Wipe(active, compare.WipeOptions{}, func() {
+			compare.Wipe(active.Get, compare.WipeOptions{}, func() {
 				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(20, 100, 200)))
 			}, func() {
 				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(200, 120, 30)))
@@ -201,7 +201,7 @@ func TestWipeInitiallyHiddenAndLateAncestorDisableRecovery(t *testing.T) {
 	lateDisabled := ui.NewSignal(true)
 	td := testkit.New(t, func() {
 		ui.Box().Style(s.Size(400, 160)).Disabled(lateDisabled).DimDisabled(false).Children(func() {
-			compare.Wipe(pane, compare.WipeOptions{}, func() {
+			compare.Wipe(pane.Get, compare.WipeOptions{}, func() {
 				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(20, 100, 200)))
 			}, func() {
 				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(200, 120, 30)))
@@ -241,25 +241,18 @@ func TestWipeInitiallyHiddenAndLateAncestorDisableRecovery(t *testing.T) {
 	}
 }
 
-func TestWipeNilTypedNilPaneSourcesAndCallerSlots(t *testing.T) {
-	var nilSig *ui.Signal[compare.Pane]
-	var nilMemo *ui.Memo[compare.Pane]
-	var nilAsync *ui.Async[compare.Pane]
+func TestWipeNilPaneSourcesAndCallerSlots(t *testing.T) {
 	var nilFn func() compare.Pane
 	callerDrawOver := 0
 
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Size(s.Fill, s.Fill)).Children(func() {
 			compare.Wipe(compare.Before, compare.WipeOptions{
-				DurationFunc:     func() time.Duration { return 200 * time.Millisecond },
-				RadiusFunc:       func() float32 { return 6 },
-				ReduceMotionFunc: func() bool { return false },
+				Duration: 200 * time.Millisecond,
+				Radius:   6,
 			}, nil, nil).Style(s.Size(80, 80)).DrawOver(func(_ *ui.Painter, _ ui.Rect) {
 				callerDrawOver++
 			})
-			compare.Wipe(nilSig, compare.WipeOptions{}, nil, nil).Style(s.Size(80, 80))
-			compare.Wipe(nilMemo, compare.WipeOptions{}, nil, nil).Style(s.Size(80, 80))
-			compare.Wipe(nilAsync, compare.WipeOptions{}, nil, nil).Style(s.Size(80, 80))
 			compare.Wipe(nilFn, compare.WipeOptions{}, nil, nil).Style(s.Size(80, 80))
 		})
 	}, testkit.WithSize(400, 80))
@@ -278,7 +271,7 @@ func TestWipeEndpointSweepPaintsDistinctHairlineAndZeroLayoutBudget(t *testing.T
 	active := ui.NewSignal(compare.Before)
 
 	h := testkit.New(t, func() {
-		compare.Wipe(active, compare.WipeOptions{
+		compare.Wipe(active.Get, compare.WipeOptions{
 			Duration: 240 * time.Millisecond,
 		}, func() {
 			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(beforeCol.R, beforeCol.G, beforeCol.B)))
@@ -351,7 +344,7 @@ func TestWipeMidAnimationAncestorDisableSettlesCleanly(t *testing.T) {
 	disabled := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Size(400, 160)).Disabled(disabled).DimDisabled(false).Children(func() {
-			compare.Wipe(active, compare.WipeOptions{
+			compare.Wipe(active.Get, compare.WipeOptions{
 				Duration: 240 * time.Millisecond,
 			}, func() {
 				ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(20, 100, 200)))

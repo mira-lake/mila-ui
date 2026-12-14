@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/card"
 	"github.com/mira-lake/mila-ui/ui/codeblock"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
 )
@@ -105,7 +106,7 @@ func (d *toolCallFileDrawer) render() {
 					segmented.Segmented(d.mode, []segmented.SegmentOption{
 						{ID: string(toolCallFileViewSource), Label: text("callOpenSource")},
 						{ID: string(toolCallFileViewDiff), Label: text("callViewModeDiff")},
-					}, segmented.Options{Size: button.Small, Label: text("callFileDrawerView")})
+					}, segmented.Options{Size: button.Small, Label: prop.Str(text("callFileDrawerView"))})
 				} else {
 					ui.Text(modeLabel).Style(s.FontSize(12), s.FontWeight(500), s.TextColor(s.Palette.TextMuted))
 				}
@@ -124,11 +125,11 @@ func (d *toolCallFileDrawer) render() {
 			ui.DynamicOn(d.mode.Get, func(mode string) {
 				if mode == string(toolCallFileViewDiff) && hasDiff {
 					codeblock.CodeBlock(diffCode, target.Diff, codeblock.Options{
-						Title: target.Path, Language: "diff", Controls: true, Copy: true, MaxHeight: 560,
+						Title: prop.Str(target.Path), Language: prop.Str("diff"), Controls: true, Copy: true, MaxHeight: 560,
 					})
 				} else if hasSource {
 					codeblock.CodeBlock(sourceCode, target.Source, codeblock.Options{
-						Title: target.Path, Language: target.Language, Controls: true, Copy: true, MaxHeight: 560,
+						Title: prop.Str(target.Path), Language: prop.Str(target.Language), Controls: true, Copy: true, MaxHeight: 560,
 					})
 				}
 			})
