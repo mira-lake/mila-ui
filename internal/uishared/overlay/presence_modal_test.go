@@ -158,3 +158,37 @@ func TestMountModalHostRetiresOnDisabledAndUnmount(t *testing.T) {
 		t.Fatal("expected MountModalHost to close open on unmount")
 	}
 }
+
+func TestMountModalHostFrame1SizeBeforeInViewStaysOpen(t *testing.T) {
+	ui.TakeTurn(t)
+	open := ui.NewSignal(true)
+	hideHost := ui.NewSignal(false)
+
+	tt := ui.NewTester(func() {
+		// Register Size before any InView watcher in this window so MyGo
+		// publishes Size signals ahead of InView on Frame 1.
+		early := ui.Box().Style(s.Size(20, 20))
+		_ = early.Size()
+		ui.Box().Style(s.Size(300, 200)).Hidden(hideHost).Children(func() {
+			overlay.MountModalHost(ui.Current(), open, func(back, panel ui.Element, _ func() bool) {
+				back.Style(s.Size(300, 200))
+				panel.Modal().Style(s.Size(160, 100))
+			})
+		})
+	}, 400, 300)
+	defer tt.Close()
+	tt.Frame()
+	tt.Frame()
+
+	if !open.Peek() {
+		t.Fatal("MountModalHost prematurely closed on Frame 1 when Size published before InView")
+	}
+
+	// Genuinely hiding the host container still retires open after signals settle.
+	hideHost.Set(true)
+	tt.Frame()
+	tt.Frame()
+	if open.Peek() {
+		t.Fatal("MountModalHost did not close open when host became hidden")
+	}
+}

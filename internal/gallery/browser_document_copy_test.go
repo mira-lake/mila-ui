@@ -38,7 +38,7 @@ func TestCollapsedGoCopyReusesGeneratedSource(t *testing.T) {
 	}
 	mustClick(t, tt, copyLabel)
 	first := tt.Clipboard()
-	if !strings.Contains(first, "ReduceMotion: false") {
+	if !strings.Contains(first, "status.StatusIndicator(") || strings.Contains(first, "theme.WithReducedMotion(") {
 		t.Fatalf("initial clipboard = %q", first)
 	}
 	for range 4 {
@@ -53,7 +53,7 @@ func TestCollapsedGoCopyReusesGeneratedSource(t *testing.T) {
 		t.Fatalf("stale receipt present = %v, source builds = %d, want false and two builds", ok, builds)
 	}
 	mustClick(t, tt, copyLabel)
-	if got := tt.Clipboard(); got == first || !strings.Contains(got, "ReduceMotion: true") || builds != 2 {
+	if got := tt.Clipboard(); got == first || !strings.Contains(got, "theme.WithReducedMotion(ui.NewSignal(true), func() {") || builds != 2 {
 		t.Fatalf("updated clipboard = %q, source builds = %d", got, builds)
 	}
 }
@@ -85,17 +85,17 @@ func TestDocumentSourceFollowsEditsOnlyWhenNeeded(t *testing.T) {
 		t.Fatalf("unopened source generated %d times", builds)
 	}
 	mustClick(t, tt, action("documentCode01"))
-	if !strings.Contains(strings.Join(tt.Texts(), "\n"), "ReduceMotion: true") || builds != 1 {
+	if !strings.Contains(strings.Join(tt.Texts(), "\n"), "theme.WithReducedMotion(ui.NewSignal(true), func() {") || builds != 1 {
 		t.Fatalf("expanded code missed first edit: builds=%d, texts=%v", builds, tt.Texts())
 	}
 	reduced.Set(false)
 	tt.Frame()
-	if !strings.Contains(strings.Join(tt.Texts(), "\n"), "ReduceMotion: false") || builds != 2 {
+	if joined := strings.Join(tt.Texts(), "\n"); !strings.Contains(joined, "status.StatusIndicator(") || strings.Contains(joined, "theme.WithReducedMotion(") || builds != 2 {
 		t.Fatalf("expanded code went stale: builds=%d, texts=%v", builds, tt.Texts())
 	}
 	mustClick(t, tt, action("documentCode02"))
 	mustClick(t, tt, action("documentCodeCopy"))
-	if !strings.Contains(tt.Clipboard(), "ReduceMotion: false") {
+	if clip := tt.Clipboard(); !strings.Contains(clip, "status.StatusIndicator(") || strings.Contains(clip, "theme.WithReducedMotion(") {
 		t.Fatal("copy did not reuse current source")
 	}
 	reduced.Set(true)

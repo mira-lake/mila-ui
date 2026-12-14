@@ -13,15 +13,7 @@ import (
 )
 
 func receiveChildren(tr *treetablecore.Tree, req treetablecore.Request, rows []treetablecore.Row, loadErr error) error {
-	_, err := treetablecore.ReceiveChildrenFunc(tr, req, rows, loadErr, func(r treetablecore.Row) treetablecore.RowInput[treetablecore.Row] {
-		return treetablecore.RowInput[treetablecore.Row]{
-			ID:          r.ID,
-			Label:       r.Label,
-			Children:    r.Children,
-			HasChildren: r.HasChildren,
-			Disabled:    r.Disabled,
-		}
-	})
+	_, err := tr.ReceiveChildren(req, treetablecore.RowSlice(rows), loadErr)
 	return err
 }
 
@@ -72,8 +64,8 @@ func TestNilTreeSafeQueriesAndErrors(t *testing.T) {
 		t.Fatal("nil tree check queries/mutations failed")
 	}
 	if tr.OrderDirty(treetablecore.SortOrder{}) || tr.PrepareOrder(treetablecore.SortOrder{}, nil, nil) ||
-		tr.RootOrder() != nil || tr.ChildrenOrder(treetablecore.Key{}) != nil ||
-		tr.VisibleIndex(treetablecore.Key{}, nil) != -1 || tr.VisibleKeys(nil) != nil {
+		tr.RootOrder() != nil || tr.ChildrenOrder("") != nil ||
+		tr.VisibleIndex("", nil) != -1 || tr.VisibleKeys(nil) != nil {
 		t.Fatal("nil tree order queries failed")
 	}
 	tr.ForEachLoadedBranch(func(string) { t.Fatal("unexpected callback on nil tree") })
@@ -115,7 +107,7 @@ func TestNewAndReplaceRowsValidationAndAtomicity(t *testing.T) {
 	}
 
 	// Default label falls back to ID and DisplayLabel detaches once.
-	if err := tr.ReplaceRows([]treetablecore.Row{{ID: "id-only"}}); err != nil {
+	if err := tr.ReplaceRows(treetablecore.RowSlice{{ID: "id-only"}}); err != nil {
 		t.Fatal(err)
 	}
 	if got := tr.Label("id-only"); got != "id-only" {
@@ -125,18 +117,24 @@ func TestNewAndReplaceRowsValidationAndAtomicity(t *testing.T) {
 	if n.DisplayLabel() != "id-only" || !n.LabelDetached || n.DisplayLabel() != "id-only" {
 		t.Fatal("DisplayLabel failed to detach")
 	}
-	if got := (treetablecore.Key{Row: n}).String(); got != "row:id-only" {
-		t.Fatalf("row key string = %q", got)
+	if got := treetablecore.RowKey(n.ID); got != "row:id-only" || treetablecore.IsNoticeKey(got) || treetablecore.KeyRowID(got) != "id-only" {
+		t.Fatalf("row key encoding = %q", got)
 	}
-	if got := (treetablecore.Key{Row: n, Notice: true}).String(); got != "notice:id-only" {
-		t.Fatalf("notice key string = %q", got)
+	if got := treetablecore.NoticeKey(n.ID); got != "notice:id-only" || !treetablecore.IsNoticeKey(got) || treetablecore.KeyRowID(got) != "id-only" {
+		t.Fatalf("notice key encoding = %q", got)
 	}
-	if got := (treetablecore.Key{}).String(); got != "" {
-		t.Fatalf("empty key string = %q", got)
+	if got := treetablecore.RowKey("notice:colon"); treetablecore.IsNoticeKey(got) || treetablecore.KeyRowID(got) != "notice:colon" {
+		t.Fatalf("collision-free row key encoding failed: %q", got)
+	}
+	if got := treetablecore.NoticeKey("row:colon"); !treetablecore.IsNoticeKey(got) || treetablecore.KeyRowID(got) != "row:colon" {
+		t.Fatalf("collision-free notice key encoding failed: %q", got)
+	}
+	if treetablecore.RowKey("") != "" || treetablecore.NoticeKey("") != "" || treetablecore.KeyRowID("") != "" {
+		t.Fatal("empty key encoding failed")
 	}
 
 	// Invalid replacement preserves previous snapshot.
-	if err := tr.ReplaceRows([]treetablecore.Row{{ID: "ok", Children: []treetablecore.Row{{ID: "ok"}}}}); err == nil {
+	if err := tr.ReplaceRows(treetablecore.RowSlice{{ID: "ok", Children: []treetablecore.Row{{ID: "ok"}}}}); err == nil {
 		t.Fatal("accepted duplicate nested ID")
 	}
 	if tr.Label("id-only") != "id-only" {
@@ -229,7 +227,7 @@ func TestRequestAndReceiveChildrenLifecycle(t *testing.T) {
 	if !ok {
 		t.Fatal("could not start in-flight refresh")
 	}
-	if err := tr.ReplaceRows(sampleRows()); err != nil {
+	if err := tr.ReplaceRows(treetablecore.RowSlice(sampleRows())); err != nil {
 		t.Fatal(err)
 	}
 	if err := receiveChildren(tr, inflight, nil, nil); !errors.Is(err, treetablecore.ErrStaleRequest) {
@@ -246,7 +244,7 @@ func TestRequestAndReceiveChildrenLifecycle(t *testing.T) {
 	if _, ok := tr.RequestChildren("api"); ok {
 		t.Fatal("RequestChildren succeeded after Close")
 	}
-	if err := tr.ReplaceRows(sampleRows()); !errors.Is(err, treetablecore.ErrClosed) {
+	if err := tr.ReplaceRows(treetablecore.RowSlice(sampleRows())); !errors.Is(err, treetablecore.ErrClosed) {
 		t.Fatalf("ReplaceRows after Close = %v", err)
 	}
 	if err := receiveChildren(tr, finalReq, nil, nil); !errors.Is(err, treetablecore.ErrStaleRequest) {

@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -46,15 +47,16 @@ func TestStyleMenuPanelTracksSameAxisPlacementChange(t *testing.T) {
 	above := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20), s.Justify(s.Center), s.Align(s.Start)).Children(func() {
-			menu.DropdownMenu(open, []menu.MenuGroup{{ID: "g", Items: []menu.Entry{{ID: "open", Label: "Open"}}}}, menu.Options{
-				Label: "Actions",
-				PlacementFunc: func() menu.Placement {
-					if above.Get() {
-						return menu.MenuAboveStart
-					}
-					return menu.MenuBelowStart
-				},
-				OnAction: func(string) {},
+			ui.DynamicOn(above.Get, func(isAbove bool) {
+				pl := menu.MenuBelowStart
+				if isAbove {
+					pl = menu.MenuAboveStart
+				}
+				menu.DropdownMenu(open, []menu.MenuGroup{{ID: "g", Items: []menu.Entry{{ID: "open", Label: "Open"}}}}, menu.Options{
+					Label:     prop.Str("Actions"),
+					Placement: pl,
+					OnAction:  func(string) {},
+				})
 			})
 		})
 	}, testkit.WithSize(520, 320), testkit.WithMode(theme.AppearanceLight))
@@ -68,8 +70,10 @@ func TestStyleMenuPanelTracksSameAxisPlacementChange(t *testing.T) {
 		t.Fatalf("initial below placement drifted: trigger=%v panel=%v gap=%g", trigger, panel, gap)
 	}
 
-	// Switch from below to above on the same vertical axis while open.
+	// Switch from below to above via DynamicOn.
 	above.Set(true)
+	tt.Frame()
+	open.Set(true)
 	for frame := 0; frame < 3; frame++ {
 		tt.Frame()
 		trigger = menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
@@ -79,8 +83,10 @@ func TestStyleMenuPanelTracksSameAxisPlacementChange(t *testing.T) {
 		}
 	}
 
-	// Switch back from above to below while still open.
+	// Switch back from above to below via DynamicOn.
 	above.Set(false)
+	tt.Frame()
+	open.Set(true)
 	for frame := 0; frame < 3; frame++ {
 		tt.Frame()
 		trigger = menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
@@ -101,7 +107,7 @@ func TestDropdownMenuAboveClampsHeightInShortViewport(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16), s.Justify(s.End), s.Align(s.End)).Children(func() {
 				menu.DropdownMenu(open, []menu.MenuGroup{{ID: "cmds", Items: items}}, menu.Options{
-					Label:     "Commands",
+					Label:     prop.Str("Commands"),
 					Placement: placement,
 					OnAction:  func(string) {},
 				})
@@ -129,7 +135,7 @@ func TestDropdownMenuCentersInRowAndAvoidsEmptySpaceHover(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Row().Style(s.Width(s.Fill), s.Padding(16), s.Gap(12), s.Align(s.Center)).Children(func() {
 				ui.Button("Tall").Style(s.Height(48))
-				menu.DropdownMenu(open, menuChoices(), menu.Options{Label: "Actions", OnAction: func(string) {}})
+				menu.DropdownMenu(open, menuChoices(), menu.Options{Label: prop.Str("Actions"), OnAction: func(string) {}})
 			})
 		}, testkit.WithSize(480, 240), testkit.WithMode(theme.AppearanceLight))
 		tt := h.Tester
@@ -147,7 +153,7 @@ func TestDropdownMenuCentersInRowAndAvoidsEmptySpaceHover(t *testing.T) {
 		open := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
-				menu.DropdownMenu(open, menuChoices(), menu.Options{Label: "Actions", Hover: true, OnAction: func(string) {}})
+				menu.DropdownMenu(open, menuChoices(), menu.Options{Label: prop.Str("Actions"), Hover: true, OnAction: func(string) {}})
 			})
 		}, testkit.WithSize(520, 280), testkit.WithMode(theme.AppearanceLight))
 		tt := h.Tester
@@ -220,9 +226,11 @@ func TestDropdownMenuAutoWidensForInlineDescriptionAndBadge(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 			menu.DropdownMenu(open, groups, menu.Options{
-				Label:    "Models",
+				Label:    prop.Str("Models"),
 				OnAction: func(string) {},
-				Footer:   []menu.MenuFooterAction{{ID: "manage", Label: "Manage", Icon: icons.SlidersHorizontal()}},
+				Footer: func() []menu.MenuFooterAction {
+					return []menu.MenuFooterAction{{ID: "manage", Label: "Manage", Icon: icons.SlidersHorizontal()}}
+				},
 			})
 		})
 	}, testkit.WithSize(720, 360), testkit.WithMode(theme.AppearanceLight))
@@ -251,7 +259,7 @@ func TestDropdownMenuAccountsForIconAndSubtleBadgeWidths(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 				menu.DropdownMenu(open, groups, menu.Options{
-					Label:    "Actions",
+					Label:    prop.Str("Actions"),
 					OnAction: func(string) {},
 				})
 			})

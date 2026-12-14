@@ -28,10 +28,9 @@ func renderViewerAppearance(t *testing.T, window *ui.Theme, appearance *theme.Ap
 		}
 		ui.Box().Style(s.Size(s.Fill), s.Background(s.RGB(188, 180, 172)))
 		imageviewer.Viewer(&state, imageviewer.Options{
-			ReduceMotion: true,
-			Actions:      func() { ui.Button("Save") },
+			Actions: func() { ui.Button("Save") },
 		})
-	}, testkit.WithSize(width, 400), testkit.WithoutTheme())
+	}, testkit.WithSize(width, 400), testkit.WithoutTheme(), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
 	h.SetLocale("en")
 	if _, ok := h.AccessByRole(ui.RoleButton, "Close image viewer"); !ok || !h.HasText(item.Metadata) {
 		t.Fatal("missing viewer toolbar or metadata")

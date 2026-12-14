@@ -15,6 +15,7 @@ import (
 type windowOwners struct {
 	byType         map[reflect.Type]map[any]*rawBinding
 	inputObservers map[ui.Element]*inputObserverChain
+	releaseLeaves  map[ui.Element]ui.Element
 	cleanup        runtime.Cleanup
 }
 
@@ -24,8 +25,9 @@ type inputObserverEntry struct {
 }
 
 type inputObserverChain struct {
-	nextID  uint64
-	entries []inputObserverEntry
+	nextID      uint64
+	releaseHost ui.Element
+	entries     []inputObserverEntry
 }
 
 func (ch *inputObserverChain) dispatch(ev ui.InputEvent) {
@@ -54,6 +56,10 @@ func getOrCreateWindowOwnersLocked(c *ui.Context, wp weak.Pointer[ui.Context]) *
 }
 
 func observeInput(c *ui.Context, el ui.Element, fn func(ui.InputEvent)) {
+	observeInputForHost(c, el, ui.Element{}, fn)
+}
+
+func observeInputForHost(c *ui.Context, el, releaseHost ui.Element, fn func(ui.InputEvent)) {
 	if c == nil || !el.Valid() || fn == nil {
 		return
 	}
@@ -66,8 +72,10 @@ func observeInput(c *ui.Context, el ui.Element, fn func(ui.InputEvent)) {
 	ch := wo.inputObservers[el]
 	first := ch == nil
 	if first {
-		ch = &inputObserverChain{}
+		ch = &inputObserverChain{releaseHost: releaseHost}
 		wo.inputObservers[el] = ch
+	} else if !ch.releaseHost.Valid() && releaseHost.Valid() {
+		ch.releaseHost = releaseHost
 	}
 	ch.nextID++
 	id := ch.nextID
@@ -90,9 +98,12 @@ func observeInput(c *ui.Context, el ui.Element, fn func(ui.InputEvent)) {
 				}
 				if len(ch.entries) == 0 {
 					delete(wo.inputObservers, el)
+					if ch.releaseHost.Valid() && wo.releaseLeaves[ch.releaseHost] == el {
+						delete(wo.releaseLeaves, ch.releaseHost)
+					}
 				}
 			}
-			if len(wo.byType) == 0 && len(wo.inputObservers) == 0 {
+			if len(wo.byType) == 0 && len(wo.inputObservers) == 0 && len(wo.releaseLeaves) == 0 {
 				cleanup = wo.cleanup
 				delete(windows, wp)
 			}
@@ -100,6 +111,39 @@ func observeInput(c *ui.Context, el ui.Element, fn func(ui.InputEvent)) {
 		windowsMu.Unlock()
 		cleanup.Stop()
 	})
+}
+
+func observeReleaseLeaf(c *ui.Context, host ui.Element, makeLeaf func(ui.Element) (ui.Element, bool), fn func(ui.InputEvent)) (ui.Element, bool) {
+	if c == nil || !host.Valid() || fn == nil {
+		return ui.Element{}, false
+	}
+	wp := weak.Make(c)
+	windowsMu.Lock()
+	var leaf ui.Element
+	if wo := windows[wp]; wo != nil && wo.releaseLeaves != nil {
+		if existing, ok := wo.releaseLeaves[host]; ok && existing.Valid() {
+			leaf = existing
+		}
+	}
+	windowsMu.Unlock()
+
+	if !leaf.Valid() {
+		created, ok := makeLeaf(host)
+		if !ok {
+			return ui.Element{}, false
+		}
+		leaf = created
+		windowsMu.Lock()
+		wo := getOrCreateWindowOwnersLocked(c, wp)
+		if wo.releaseLeaves == nil {
+			wo.releaseLeaves = make(map[ui.Element]ui.Element)
+		}
+		wo.releaseLeaves[host] = leaf
+		windowsMu.Unlock()
+	}
+
+	observeInputForHost(c, leaf, host, fn)
+	return leaf, true
 }
 
 type windowCleanupTarget struct {
@@ -172,7 +216,7 @@ func pruneEmptyOwnersRaw(wp weak.Pointer[ui.Context], typ reflect.Type, active m
 		if cur := wo.byType[typ]; cur != nil && len(cur) == 0 {
 			delete(wo.byType, typ)
 		}
-		if len(wo.byType) == 0 && len(wo.inputObservers) == 0 {
+		if len(wo.byType) == 0 && len(wo.inputObservers) == 0 && len(wo.releaseLeaves) == 0 {
 			cleanup = wo.cleanup
 			delete(windows, wp)
 		}

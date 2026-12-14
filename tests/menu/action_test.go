@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -31,19 +32,21 @@ func TestActionMenuConfirmationAndIdentity(t *testing.T) {
 				row.Children(func() {
 					ui.Text("Same title")
 					menu.ActionMenu(states[idx], menu.ActionMenuOptions{
-						ObjectID:     id,
-						Title:        "Same title",
-						TriggerLabel: "menu " + id,
-						CancelLabel:  "Cancel",
-						OutcomeFunc:  outcome.Get,
-						Actions: []menu.ActionItem{
-							{ID: "pin", Label: "Pin", OnInvoke: func(target string) { calls = append(calls, "pin:"+target) }},
-							{ID: "nested", Label: "Tools", Section: 1, Children: []menu.ActionItem{{ID: "copy", Label: "Copy", OnInvoke: func(target string) { calls = append(calls, "copy:"+target) }}}},
-							{ID: "disabled", Label: "Unavailable", Disabled: true, Reason: "No executor", Section: 1},
-							{ID: "archive", Label: "Archive", ConfirmLabel: "Confirm archive", Section: 2, OnInvoke: func(target string) {
-								calls = append(calls, "archive:"+target)
-								outcome.Set("Failed; original retained")
-							}},
+						ObjectID:     prop.Str(id),
+						Title:        prop.Str("Same title"),
+						TriggerLabel: prop.Str("menu " + id),
+						CancelLabel:  prop.Str("Cancel"),
+						Outcome:      outcome.Get,
+						Actions: func() []menu.ActionItem {
+							return []menu.ActionItem{
+								{ID: "pin", Label: "Pin", OnInvoke: func(target string) { calls = append(calls, "pin:"+target) }},
+								{ID: "nested", Label: "Tools", Section: 1, Children: []menu.ActionItem{{ID: "copy", Label: "Copy", OnInvoke: func(target string) { calls = append(calls, "copy:"+target) }}}},
+								{ID: "disabled", Label: "Unavailable", Disabled: true, Reason: "No executor", Section: 1},
+								{ID: "archive", Label: "Archive", ConfirmLabel: "Confirm archive", Section: 2, OnInvoke: func(target string) {
+									calls = append(calls, "archive:"+target)
+									outcome.Set("Failed; original retained")
+								}},
+							}
 						},
 					}, row)
 				})
@@ -121,8 +124,10 @@ func TestActionMenuConfirmationIgnoresRepeatedActivation(t *testing.T) {
 			calls := 0
 			h := testkit.New(t, func() {
 				menu.ActionMenu(&state, menu.ActionMenuOptions{
-					ObjectID: "original", TriggerLabel: "Actions", CancelLabel: "Cancel",
-					Actions: []menu.ActionItem{{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm delete", OnInvoke: func(string) { calls++ }}},
+					ObjectID: prop.Str("original"), TriggerLabel: prop.Str("Actions"), CancelLabel: prop.Str("Cancel"),
+					Actions: func() []menu.ActionItem {
+						return []menu.ActionItem{{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm delete", OnInvoke: func(string) { calls++ }}}
+					},
 				}, ui.Element{})
 			}, testkit.WithSize(500, 320))
 			tt := h.Tester
@@ -163,9 +168,9 @@ func TestActionMenuOutOfRangeSectionsDoNotInflateCommandLayout(t *testing.T) {
 		var state menu.ActionMenuState
 		h := testkit.New(t, func() {
 			menu.ActionMenu(&state, menu.ActionMenuOptions{
-				ObjectID:     "obj",
-				TriggerLabel: "Actions",
-				Actions:      actions,
+				ObjectID:     prop.Str("obj"),
+				TriggerLabel: prop.Str("Actions"),
+				Actions:      func() []menu.ActionItem { return actions },
 			}, ui.Element{})
 		}, testkit.WithSize(900, 320))
 		tt := h.Tester

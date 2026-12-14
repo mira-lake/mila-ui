@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -42,7 +43,7 @@ func TestMenuInlineControlsUseSharedSpringMotionAndRespectReduceMotion(t *testin
 							{ID: "sw", Label: "Compact view", Checked: swOn, Control: menu.MenuControlSwitch},
 							{ID: "cb", Label: "Include draft", Checked: cbOn, Control: menu.MenuControlCheckbox},
 						},
-					}}, menu.Options{Label: "View"})
+					}}, menu.Options{Label: prop.Str("View")})
 				})
 			}, testkit.WithSize(360, 260), testkit.WithMode(mode))
 			tt := h.Tester
@@ -130,34 +131,35 @@ func TestDropdownMenuOptionsReduceMotionPropagatesToTriggerAndInlineControls(t *
 		angle := ui.NewSignal[float32](0)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-				menu.DropdownMenu(open, []menu.MenuGroup{{
-					ID:    "actions",
-					Items: []menu.Entry{{ID: "run", Label: "Run"}},
-				}}, menu.Options{
-					Label:            "Actions",
-					Trigger:          button.Options{Icon: icons.ChevronDown, IconAngle: angle.Get},
-					ReduceMotionFunc: reduceMotion.Get,
+				theme.WithReducedMotion(reduceMotion, func() {
+					menu.DropdownMenu(open, []menu.MenuGroup{{
+						ID:    "actions",
+						Items: []menu.Entry{{ID: "run", Label: "Run"}},
+					}}, menu.Options{
+						Label:   prop.Str("Actions"),
+						Trigger: button.Options{Icon: icons.ChevronDown, IconAngle: angle.Get},
+					})
 				})
 			})
 		}, testkit.WithSize(240, 120))
 		tt := h.Tester
 		tt.Frame()
 
-		// With menu.Options.ReduceMotion=false, trigger icon rotation animates.
+		// With scoped ReduceMotion=false, trigger icon rotation animates.
 		angle.Set(180)
 		tt.Frame()
 		if !tt.FrameRequested() && !tt.Animating() {
-			t.Fatal("expected trigger button motion when menu.Options.ReduceMotion=false")
+			t.Fatal("expected trigger button motion when ReduceMotion=false")
 		}
 		tt.Advance(time.Second)
 
-		// With menu.Options.ReduceMotion=true (and OS ReduceMotion still false),
-		// Trigger.Style.ReduceMotion inherits true and snaps immediately.
+		// With scoped ReduceMotion=true (and OS ReduceMotion still false),
+		// trigger button inherits true and snaps immediately.
 		reduceMotion.Set(true)
 		angle.Set(0)
 		tt.Frame()
 		if tt.FrameRequested() || tt.Animating() {
-			t.Fatal("menu.Options.ReduceMotion=true did not propagate to trigger button motion")
+			t.Fatal("scoped ReduceMotion=true did not propagate to trigger button motion")
 		}
 	})
 
@@ -173,18 +175,24 @@ func TestDropdownMenuOptionsReduceMotionPropagatesToTriggerAndInlineControls(t *
 			swOn := ui.NewSignal(false)
 			cbOn := ui.NewSignal(false)
 			reduceMotion := ui.NewSignal(false)
+			var trigID func() *menu.MenuIdentity
+			if tc.identity != nil {
+				id := tc.identity
+				trigID = func() *menu.MenuIdentity { return id }
+			}
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-					menu.DropdownMenu(open, []menu.MenuGroup{{
-						ID: "controls",
-						Items: []menu.Entry{
-							{ID: "sw", Label: "Compact view", Checked: swOn, Control: menu.MenuControlSwitch},
-							{ID: "cb", Label: "Include draft", Checked: cbOn, Control: menu.MenuControlCheckbox},
-						},
-					}}, menu.Options{
-						Label:            "View",
-						TriggerIdentity:  tc.identity,
-						ReduceMotionFunc: reduceMotion.Get,
+					theme.WithReducedMotion(reduceMotion, func() {
+						menu.DropdownMenu(open, []menu.MenuGroup{{
+							ID: "controls",
+							Items: []menu.Entry{
+								{ID: "sw", Label: "Compact view", Checked: swOn, Control: menu.MenuControlSwitch},
+								{ID: "cb", Label: "Include draft", Checked: cbOn, Control: menu.MenuControlCheckbox},
+							},
+						}}, menu.Options{
+							Label:           prop.Str("View"),
+							TriggerIdentity: trigID,
+						})
 					})
 				})
 			}, testkit.WithSize(360, 260))

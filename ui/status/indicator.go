@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -26,46 +27,42 @@ const symbolRevealDuration = 160 * time.Millisecond
 type State uint8
 
 const (
+	// StatusUnknown represents an unknown or unrecognized status.
 	StatusUnknown State = iota
+	// StatusPending represents a queued or waiting item.
 	StatusPending
+	// StatusRunning represents an actively executing item.
 	StatusRunning
+	// StatusDone represents a completed item.
 	StatusDone
+	// StatusFailed represents a failed item.
 	StatusFailed
 )
 
-// StateSource is any static or reactive source of a [State].
-type StateSource interface {
-	State | func() State | *ui.Signal[State] | *ui.Memo[State] | *ui.Async[State]
-}
-
-// StatusIndicatorOptions supplies one noninteractive task or operation status.
-// Label is optional caller-localized task text; without it the state name shows.
-// ReduceMotion additionally disables motion for this instance. System reduced
-// motion is always respected. The host owns the state and any real operation.
-// Reactive *Func overrides take precedence over their static counterparts.
+// StatusIndicatorOptions supplies optional presentation settings for
+// [StatusIndicator]. Label is optional caller-localized task text; without it
+// the state name shows. System and scoped reduced motion are always respected.
+// The host owns the state and any real operation.
 type StatusIndicatorOptions struct {
-	State            State
-	StateFunc        func() State
-	Label            string
-	LabelFunc        func() string
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	Label prop.Text
 }
 
 // StatusIndicator presents a fixed-size circular marker with wrapping text.
 // Running uses the shared arc-glow spinner. A visible marker entering Done
-// gently reveals the check.
+// gently reveals the check. A nil state getter defaults to [StatusUnknown].
 // Motion never advances state, dispatches work or claims an authoritative result.
 // This is a status, not a checkbox, button or numerical progress bar.
-func StatusIndicator(o StatusIndicatorOptions) ui.Element {
+func StatusIndicator(state func() State, o StatusIndicatorOptions) ui.Element {
 	c := ui.Current()
-	readState, _, _ := readers.Initial(o.State, o.StateFunc)
-	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
+	readState := state
+	if readState == nil {
+		readState = func() State { return StatusUnknown }
+	}
 
 	nameFn := func() string {
 		st := readState()
 		stateText := st.TextIn(c)
-		if lbl := readLabel(); lbl != "" {
+		if lbl := prop.ReadText(o.Label); lbl != "" {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "indicatorAccessible", map[string]any{"label": lbl, "state": stateText})
 		}
 		return stateText
@@ -88,34 +85,23 @@ func StatusIndicator(o StatusIndicatorOptions) ui.Element {
 			s.Radius(theme.RadiusPill),
 			s.Align(s.Center),
 			s.Justify(s.Center),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Background(readState().tone(*tok).Surface)
+			s.Background(func() s.Color {
+				return readState().tone(*tokens.Get()).Surface
 			}),
 		).AccessHidden(true)
 
-		SymbolWith(marker, SymbolOptions{
-			State:            o.State,
-			StateFunc:        o.StateFunc,
-			GlyphFunc:        func() *ui.SVG { return readState().Glyph() },
-			ColorFunc:        func() s.Color { return readState().tone(*tokens.Get()).Mark },
-			Size:             theme.IconDefault,
-			ReduceMotion:     o.ReduceMotion,
-			ReduceMotionFunc: o.ReduceMotionFunc,
+		Symbol(marker, state, SymbolOptions{
+			Glyph: func() *ui.SVG { return readState().Glyph() },
+			Color: func() s.Color { return readState().tone(*tokens.Get()).Mark },
+			Size:  theme.IconDefault,
 		})
 
-		var text ui.Element
-		if !labelDyn && initLabel != "" {
-			text = ui.Text(initLabel)
-		} else {
-			text = ui.Text(func() string {
-				if lbl := readLabel(); lbl != "" {
-					return lbl
-				}
-				return readState().TextIn(c)
-			})
-		}
-		text.Style(s.MinWidth(0), s.Grow(1), s.LineHeight(1.6), paintutil.BodySize(tokens)).AccessHidden(true)
+		ui.Text(func() string {
+			if lbl := prop.ReadText(o.Label); lbl != "" {
+				return lbl
+			}
+			return readState().TextIn(c)
+		}).Style(s.MinWidth(0), s.Grow(1), s.LineHeight(1.6), paintutil.BodySize(tokens)).AccessHidden(true)
 	})
 	return row
 }
@@ -183,57 +169,13 @@ func (st State) tone(tok theme.Tokens) theme.Tone {
 }
 
 // SymbolOptions configures a decorative status symbol mounted inside a caller's
-// marker element via [SymbolWith]. Reactive *Func overrides take precedence over
-// their static counterparts. When both Glyph/GlyphFunc and Text/TextFunc are
-// empty, the state's default glyph is rendered.
+// marker element via [Symbol]. When both Glyph and Text evaluate empty, the
+// state's default glyph is rendered.
 type SymbolOptions struct {
-	State            State
-	StateFunc        func() State
-	Glyph            *ui.SVG
-	GlyphFunc        func() *ui.SVG
-	Text             string
-	TextFunc         func() string
-	Color            s.Color
-	ColorFunc        func() s.Color
-	Size             float32
-	SizeFunc         func() float32
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-}
-
-// Symbol builds a decorative status glyph or text inside marker. The caller
-// owns marker geometry. Running spins and Done reveals its check unless reduced
-// is true or the system requests reduced motion. When glyph is nil and text is
-// empty, state's default glyph is used. No animation changes the supplied status.
-func Symbol[V StateSource, S ui.StringValue, C s.ColorValue, B ui.BoolValue](
-	marker ui.Element, state V, glyph *ui.SVG, text S, color C, size float32, reduced B,
-) {
-	readText, textDyn, initText := readers.MemoString(text)
-	readRed, redDyn, initRed := readers.MemoBool(reduced)
-	o := SymbolOptions{Glyph: glyph, Size: size, Text: initText, ReduceMotion: initRed}
-	mountSymbol(marker, o, state, color, readText, textDyn, readRed, redDyn)
-}
-
-func mountSymbol(marker ui.Element, o SymbolOptions, state, color any, text func() string, textDyn bool, reduce func() bool, redDyn bool) {
-	if !marker.Valid() {
-		return
-	}
-	readState, stateDyn, initState := readers.ComparableSource[State](state)
-	readColor, colorDyn, initColor := readers.ComparableSource[s.Color](color)
-	o.State, o.Color = initState, initColor
-	if stateDyn {
-		o.StateFunc = readState
-	}
-	if colorDyn {
-		o.ColorFunc = readColor
-	}
-	if textDyn {
-		o.TextFunc = text
-	}
-	if redDyn {
-		o.ReduceMotionFunc = reduce
-	}
-	SymbolWith(marker, o)
+	Glyph func() *ui.SVG
+	Text  prop.Text
+	Color func() s.Color
+	Size  float32
 }
 
 // The marker observes the transition even when its check canvas is absent.
@@ -243,26 +185,22 @@ type completionReveal struct {
 	pace  ui.Reader[motion.FramePace]
 }
 
-func markerMotion(state State, dynamic, local bool, fn func() bool) ui.Reader[bool] {
-	// Only a running marker or a change to Done can start motion.
-	if !dynamic && state != StatusRunning {
-		return motion.Reduced(true)
-	}
-	return mount.Reduced(local, fn)
-}
-
-func watchCompletion(marker ui.Element, probe *paintutil.HostProbe, readState func() State, dynamic bool, reduced ui.Reader[bool]) *completionReveal {
+func watchCompletion(marker ui.Element, readState func() State, dynamic bool, reduced ui.Reader[bool]) *completionReveal {
 	if !dynamic {
 		return nil
 	}
 	reveal := &completionReveal{pace: motion.PaceOf(motion.CadenceInteractive)}
 
 	c := ui.Current()
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
 	inView := marker.InView(ui.InViewOptions{})
+	markerDis := paintutil.DisabledProbe(marker)
+	ui.OnCleanup(func() { markerDis = ui.Element{} })
 	ui.Watch(func() bool {
 		red := reduced.Get()
-		hidden := c.WindowHidden().Get()
-		active := c.WindowActive().Get()
+		hidden := winHidden.Get()
+		active := winActive.Get()
 		visible := inView.Get()
 		return visible && active && !hidden && !red
 	}, func(available, _ bool) {
@@ -272,10 +210,13 @@ func watchCompletion(marker ui.Element, probe *paintutil.HostProbe, readState fu
 	})
 
 	initialized := false
-	readers.WatchSnapshot(readState, func(next, _ State) {
+	readers.WatchInt(func() int {
+		_ = winHidden.Get()
+		return int(readState())
+	}, func(next, _ int) {
 		reveal.start = time.Time{}
-		if initialized && next == StatusDone && inView.Peek() && c.WindowActive().Peek() &&
-			!c.WindowHidden().Peek() && !reduced.Peek() && !probe.Peek() {
+		if initialized && State(next) == StatusDone && inView.Peek() && winActive.Peek() &&
+			!winHidden.Peek() && !reduced.Peek() && !paintutil.DisabledNow(marker, markerDis) {
 			reveal.start = c.Now()
 		}
 		initialized = true
@@ -296,35 +237,47 @@ func (reveal *completionReveal) progress(p *ui.Painter, timer *paintutil.Repaint
 	return 1
 }
 
-// SymbolWith builds a decorative status glyph or text inside marker with full
-// reactive *Func option overrides.
-func SymbolWith(marker ui.Element, o SymbolOptions) {
+// Symbol builds a decorative status glyph or text inside marker. The caller
+// owns marker geometry. Running spins and Done reveals its check unless reduced
+// motion is active. When Glyph is nil (or returns nil) and Text is empty, the
+// state's default glyph is used. A nil state getter defaults to [StatusUnknown].
+// No animation changes the supplied status.
+func Symbol(marker ui.Element, state func() State, o SymbolOptions) {
 	if !marker.Valid() {
 		return
 	}
-	readState, stateDyn, initState := readers.Initial(o.State, o.StateFunc)
-	readGlyph := readers.Value(o.Glyph, o.GlyphFunc)
-	readText := readers.Value(o.Text, o.TextFunc)
-	readColor := readers.Value(o.Color, o.ColorFunc)
-	readSize := readers.Value(o.Size, o.SizeFunc)
-	reduced := markerMotion(initState, stateDyn, o.ReduceMotion, o.ReduceMotionFunc)
+	stateDyn := state != nil
+	readState := state
+	if readState == nil {
+		readState = func() State { return StatusUnknown }
+	}
+	readGlyph := o.Glyph
+	if readGlyph == nil {
+		readGlyph = func() *ui.SVG { return nil }
+	}
+	readColor := o.Color
+	if readColor == nil {
+		readColor = func() s.Color { return s.Color{} }
+	}
+
+	var reduced ui.Reader[bool]
+	if stateDyn {
+		reduced = motion.Reduced(false)
+	}
 
 	c := ui.Current()
-	probe := paintutil.NewHostProbe(false, nil, nil)
-	probe.Attach(marker)
-	tokens := probe.Tokens()
-	completion := watchCompletion(marker, probe, readState, stateDyn, reduced)
+	tokens := paintutil.ObserveTheme(marker)
+	completion := watchCompletion(marker, readState, stateDyn, reduced)
 
-	type branchKind uint8
 	const (
-		branchStatic branchKind = iota
+		branchStatic = iota
 		branchRunningSpinner
 		branchRunningTransparent
 	)
 
-	readBranch := func() branchKind {
+	readBranch := func() int {
 		st := readState()
-		red := reduced.Get()
+		red := reduced == nil || reduced.Get()
 		tok := tokens.Get()
 		col := paintutil.Color(tok.Native, readColor())
 		if st == StatusRunning && !red {
@@ -345,7 +298,7 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 		}
 	}()
 	marker.Children(func() {
-		mount.Keyed(readBranch, func(kind branchKind) {
+		mount.KeyedInt(readBranch, func(kind int) {
 			switch kind {
 			case branchRunningSpinner:
 				spinner.Spinner(spinner.Options{
@@ -354,21 +307,25 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 						col := paintutil.Color(tok.Native, readColor())
 						return theme.WithAlpha8(col, 255)
 					},
-				}).Style(s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					sz := readSize()
-					col := paintutil.Color(tok.Native, readColor())
-					alpha := float32(1)
-					if col.A < 255 {
-						alpha = float32(col.A) / 255
-					}
-					return s.Of(s.Width(sz), s.Height(sz), s.NoShrink(true), s.Opacity(alpha))
-				})).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+				}).Style(
+					s.Width(o.Size),
+					s.Height(o.Size),
+					s.NoShrink(true),
+					s.Opacity(func() float32 {
+						tok := tokens.Get()
+						col := paintutil.Color(tok.Native, readColor())
+						if col.A < 255 {
+							return float32(col.A) / 255
+						}
+						return 1
+					}),
+				).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 			default:
-				canvas := ui.Box().Style(s.Dynamic(func() s.Attr {
-					sz := readSize()
-					return s.Of(s.Width(sz), s.Height(sz), s.NoShrink(true))
-				})).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+				canvas := ui.Box().Style(
+					s.Width(o.Size),
+					s.Height(o.Size),
+					s.NoShrink(true),
+				).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 				if kind == branchRunningTransparent {
 					return
 				}
@@ -382,11 +339,12 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 				ui.Effect(func() {
 					_ = readState()
 					_ = readGlyph()
-					_ = readText()
+					_ = prop.ReadText(o.Text)
 					_ = readColor()
-					_ = readSize()
 					_ = tokens.Get()
-					_ = reduced.Get()
+					if reduced != nil {
+						_ = reduced.Get()
+					}
 					if completion != nil {
 						_ = completion.pace.Get()
 					}
@@ -398,7 +356,7 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 
 				canvas.Draw(func(p *ui.Painter, r ui.Rect) {
 					st := readers.UntrackValue(readState)
-					txt := ui.Untrack(readText)
+					txt := readers.PeekText(o.Text)
 					gl := readers.UntrackValue(readGlyph)
 					if gl == nil && txt == "" {
 						gl = st.Glyph()
@@ -415,7 +373,7 @@ func SymbolWith(marker ui.Element, o SymbolOptions) {
 
 					reveal := float32(1)
 					if completion != nil {
-						if st != StatusDone || p.Disabled() || reduced.Peek() || p.ReduceMotion() || !paintutil.PaintActive(c, r, p.Visible()) {
+						if st != StatusDone || p.Disabled() || (reduced != nil && reduced.Peek()) || p.ReduceMotion() || !paintutil.PaintActive(c, r, p.Visible()) {
 							completion.start = time.Time{}
 						}
 						reveal = completion.progress(p, timer, symbolRevealDuration)

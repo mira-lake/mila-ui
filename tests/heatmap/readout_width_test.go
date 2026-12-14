@@ -6,10 +6,12 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/heatmap"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestActivityHeatmapReadoutShrinkWrapsContent(t *testing.T) {
 	var state heatmap.ActivityHeatmapState
+	state.SetCellSize(14)
 	if err := state.Replace("2025-01-01", "2025-01-03", []heatmap.HeatmapDay{
 		{Date: "2025-01-01", Value: 2},
 		{Date: "2025-01-02", Value: 7},
@@ -19,11 +21,9 @@ func TestActivityHeatmapReadoutShrinkWrapsContent(t *testing.T) {
 	}
 	h := testkit.New(t, func() {
 		heatmap.ActivityHeatmap(&state, heatmap.ActivityHeatmapOptions{
-			Label:        "Activity",
-			CellSize:     14,
-			ReduceMotion: true,
+			Label: prop.Str("Activity"),
 		})
-	}, testkit.WithSize(480, 260))
+	}, testkit.WithSize(480, 260), testkit.WithReduceMotion(true))
 	h.Frame()
 	cell, ok := h.AccessByRole(ui.RoleButton, "2025-01-02 · 7")
 	if !ok {

@@ -16,7 +16,7 @@ func TestPastePreeditEscape(t *testing.T) {
 
 	var mark bool
 	tt = testkit.New(t, func() {
-		enveditor.Editor(&state, nil, enveditor.Options{Environment: true, OnChange: func([]enveditor.Variable) { t.Fatal("Escape changed the host variables") }}).ObserveInput(func(ev ui.InputEvent) {
+		enveditor.Editor(&state, []enveditor.Variable(nil), enveditor.Options{Environment: true, OnChange: func([]enveditor.Variable) { t.Fatal("Escape changed the host variables") }}).ObserveInput(func(ev ui.InputEvent) {
 			if mark && ev.Kind == ui.InputKeyDown {
 				mark = false
 				tt.Compose("ni", 2)

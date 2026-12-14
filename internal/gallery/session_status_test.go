@@ -44,7 +44,9 @@ func TestSessionStatusStandardRegistrationAndOwnership(t *testing.T) {
 		t.Fatal("the reduced-motion standard kept requesting frames")
 	}
 	source := sessionStatusSource(&s.SessionStatuses.Form)
-	if !strings.Contains(source, `"waiting"`) || !strings.Contains(source, "Unread: false, QueuePaused: true, ReservePauseSlot: true, ReduceMotion: true") {
+	if !strings.Contains(source, `"waiting"`) ||
+		!strings.Contains(source, "Unread: prop.False, QueuePaused: prop.True, ReservePauseSlot: true") ||
+		!strings.Contains(source, "theme.WithReducedMotion(ui.NewSignal(true), func() {") {
 		t.Fatalf("usage did not match the demonstrated status: %s", source)
 	}
 	if allocations := testing.AllocsPerRun(20, func() { sessionStatusSource(&s.SessionStatuses.Form) }); allocations != 0 {
@@ -136,7 +138,7 @@ func TestSessionRuntimeBadgesRegistrationAndOwnership(t *testing.T) {
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
 	source := sessionRuntimeSource(&s.SessionRuntimeBadges.Form)
-	if !strings.Contains(source, `status.RuntimeShell`) || !strings.Contains(source, `Profile: "zsh"`) {
+	if !strings.Contains(source, `status.RuntimeShell`) || !strings.Contains(source, `Profile: prop.Str("zsh")`) {
 		t.Fatalf("unexpected generated runtime source: %s", source)
 	}
 	if allocations := testing.AllocsPerRun(20, func() { sessionRuntimeSource(&s.SessionRuntimeBadges.Form) }); allocations != 0 {
@@ -231,7 +233,7 @@ func TestSessionDemoLiveBindings(t *testing.T) {
 	if !tt.HasText("pwsh") || !tt.HasText("99+") || tt.HasText("Agent") || !strings.Contains(strings.Join(tt.Texts(), "\n"), sessionStatusCopy("en", "QueuePausedShort")) {
 		t.Fatalf("session update did not reach the row: %v", tt.Texts())
 	}
-	if source := sessionRuntimeSource(&badges); strings.Contains(source, "SessionWorktreeBadge") || !strings.Contains(source, "Count: 120") {
+	if source := sessionRuntimeSource(&badges); strings.Contains(source, "SessionWorktreeBadge") || !strings.Contains(source, "SessionWorkerBadge(120,") {
 		t.Fatalf("runtime source did not follow the row: %s", source)
 	}
 	badges.WorkerCount.Set("0")

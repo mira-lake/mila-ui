@@ -371,78 +371,81 @@ func renderFloatingRename(d *floatingPanelDemo, preview bool) {
 	})
 
 	source := func() floatingpanel.Source { return *d.Sessions[d.ActiveSession.Get()].source.Get() }
-	floatingpanel.TextPanel(&d.RenameState, floatingpanel.Source{}, floatingpanel.TextPanelOptions{
-		SourceFunc: source,
-		PanelOptions: floatingpanel.PanelOptions{
-			Title:            floatingPanelCopy(locale, "RenameTitle"),
-			Subtitle:         "Atlas Workspace",
-			Icon:             icons.Pencil(),
-			Width:            380,
-			PlacementFunc:    func() floatingpanel.Placement { return floatingPanelPlacement(d.Placement.Get()) },
-			BackdropFunc:     func() floatingpanel.BackdropStyle { return floatingPanelBackdrop(d.Backdrop.Get()) },
-			ReduceMotionFunc: d.ReduceMotion.Get,
-
-			OnClose: d.stopSuggestion,
-		},
-		Label:       floatingPanelCopy(locale, "RenameFieldLabel"),
-		Placeholder: floatingPanelCopy(locale, "RenamePlaceholder"),
-		SubmitLabel: floatingPanelCopy(locale, "SaveButton"),
-		BusyFunc:    d.AIBusy.Get,
-		BusyText:    floatingPanelCopy(locale, "AIBusyText"),
-		Actions: func() {
-			prefix := d.ProjectPrefix
-
-			button.Button(floatingPanelCopy(locale, "InsertPrefix")+" "+prefix, button.Options{
-				Style: button.Style{
-					Variant: button.Neutral,
-					Size:    button.Small,
+	galleryWithReducedOverlay(d.ReduceMotion, func() {
+		ui.DynamicOn(func() uint16 {
+			return (uint16(floatingPanelPlacement(d.Placement.Get())) << 8) | uint16(floatingPanelBackdrop(d.Backdrop.Get()))
+		}, func(packed uint16) {
+			floatingpanel.TextPanel(&d.RenameState, source, floatingpanel.TextPanelOptions{
+				PanelOptions: floatingpanel.PanelOptions{
+					Title:     prop.Str(floatingPanelCopy(locale, "RenameTitle")),
+					Subtitle:  prop.Str("Atlas Workspace"),
+					Icon:      icons.Pencil(),
+					Width:     380,
+					Placement: floatingpanel.Placement(packed >> 8),
+					Backdrop:  floatingpanel.BackdropStyle(packed & 0xff),
+					OnClose:   d.stopSuggestion,
 				},
-				Icon: func() *ui.SVG { return icons.Must("tag") },
-			}).Disabled(func() bool { return d.AIBusy.Get() || strings.HasPrefix(d.RenameState.Draft(), prefix) }).OnClick(func() {
-				draft := d.RenameState.Draft()
-				if !strings.HasPrefix(draft, prefix) {
-					d.RenameState.ReplaceDraft(source().ID, prefix+draft)
-				}
-			})
+				Label:       prop.Str(floatingPanelCopy(locale, "RenameFieldLabel")),
+				Placeholder: prop.Str(floatingPanelCopy(locale, "RenamePlaceholder")),
+				SubmitLabel: prop.Str(floatingPanelCopy(locale, "SaveButton")),
+				Busy:        d.AIBusy.Get,
+				BusyText:    prop.Str(floatingPanelCopy(locale, "AIBusyText")),
+				Actions: func() {
+					prefix := d.ProjectPrefix
 
-			button.LoadingButton(floatingPanelCopy(locale, "AIRename"), button.Options{
-				Style: button.Style{
-					Variant: button.Neutral,
-					Size:    button.Small,
-					Busy:    d.AIBusy.Get,
+					button.Button(floatingPanelCopy(locale, "InsertPrefix")+" "+prefix, button.Options{
+						Style: button.Style{
+							Variant: button.Neutral,
+							Size:    button.Small,
+						},
+						Icon: func() *ui.SVG { return icons.Must("tag") },
+					}).Disabled(func() bool { return d.AIBusy.Get() || strings.HasPrefix(d.RenameState.Draft(), prefix) }).OnClick(func() {
+						draft := d.RenameState.Draft()
+						if !strings.HasPrefix(draft, prefix) {
+							d.RenameState.ReplaceDraft(source().ID, prefix+draft)
+						}
+					})
+
+					button.LoadingButton(floatingPanelCopy(locale, "AIRename"), button.Options{
+						Style: button.Style{
+							Variant: button.Neutral,
+							Size:    button.Small,
+							Busy:    d.AIBusy.Get,
+						},
+						Icon: func() *ui.SVG { return icons.Must("sparkles") },
+					}).KeepFocus().OnClick(d.suggest)
+					ui.Show(func() bool { return d.RenameState.Draft() != source().Value && !d.AIBusy.Get() }, func() {
+						button.Button(floatingPanelCopy(locale, "ResetOriginal"), button.Options{
+							Style: button.Style{
+								Variant: button.Quiet,
+								Size:    button.Small,
+							},
+							Icon: func() *ui.SVG { return icons.Must("rotate-ccw") },
+						}).OnClick(func() {
+							src := source()
+							d.RenameState.ReplaceDraft(src.ID, src.Value)
+						})
+					})
 				},
-				Icon: func() *ui.SVG { return icons.Must("sparkles") },
-			}).KeepFocus().OnClick(d.suggest)
-			ui.Show(func() bool { return d.RenameState.Draft() != source().Value && !d.AIBusy.Get() }, func() {
-				button.Button(floatingPanelCopy(locale, "ResetOriginal"), button.Options{
-					Style: button.Style{
-						Variant: button.Quiet,
-						Size:    button.Small,
-					},
-					Icon: func() *ui.SVG { return icons.Must("rotate-ccw") },
-				}).OnClick(func() {
-					src := source()
-					d.RenameState.ReplaceDraft(src.ID, src.Value)
-				})
+				OnConfirm: func(ch floatingpanel.Change) error {
+					active := &d.Sessions[d.ActiveSession.Peek()]
+					if ch.ID != active.ID || ch.Revision != active.Revision {
+						return errors.New(galleryText(locale, "editableTextChanged"))
+					}
+					trimmed := strings.TrimSpace(ch.Value)
+					if trimmed == "" {
+						return errors.New(floatingPanelCopy(locale, "ErrorRequired"))
+					}
+					if utf8.RuneCountInString(ch.Value) > 120 {
+						return errors.New(floatingPanelCopy(locale, "ErrorTooLong"))
+					}
+					active.Title = ch.Value
+					active.Revision++
+					active.publish()
+					return nil
+				},
 			})
-		},
-		OnConfirm: func(ch floatingpanel.Change) error {
-			active := &d.Sessions[d.ActiveSession.Peek()]
-			if ch.ID != active.ID || ch.Revision != active.Revision {
-				return errors.New(galleryText(locale, "editableTextChanged"))
-			}
-			trimmed := strings.TrimSpace(ch.Value)
-			if trimmed == "" {
-				return errors.New(floatingPanelCopy(locale, "ErrorRequired"))
-			}
-			if utf8.RuneCountInString(ch.Value) > 120 {
-				return errors.New(floatingPanelCopy(locale, "ErrorTooLong"))
-			}
-			active.Title = ch.Value
-			active.Revision++
-			active.publish()
-			return nil
-		},
+		})
 	})
 }
 
@@ -493,47 +496,51 @@ func renderFloatingNote(d *floatingPanelDemo, preview bool) {
 		})
 	})
 
-	floatingpanel.TextPanel(&d.NoteState, floatingpanel.Source{}, floatingpanel.TextPanelOptions{
-		SourceFunc: func() floatingpanel.Source { return *d.NoteSource.Get() },
-		PanelOptions: floatingpanel.PanelOptions{
-			Title:            floatingPanelCopy(locale, "AddNote"),
-			Subtitle:         floatingPanelCopy(locale, "NoteSubtitle"),
-			Width:            360,
-			PlacementFunc:    func() floatingpanel.Placement { return floatingPanelPlacement(d.Placement.Get()) },
-			BackdropFunc:     func() floatingpanel.BackdropStyle { return floatingPanelBackdrop(d.Backdrop.Get()) },
-			ReduceMotionFunc: d.ReduceMotion.Get,
-		},
-		Label:            floatingPanelCopy(locale, "NoteFieldLabel"),
-		Placeholder:      floatingPanelCopy(locale, "NotePlaceholder"),
-		Multiline:        true,
-		MinLines:         3,
-		MaxLines:         6,
-		SubmitLabel:      floatingPanelCopy(locale, "SubmitNote"),
-		ConfirmUnchanged: true,
-		Actions: func() {
-			button.Button(floatingPanelCopy(locale, "InsertChecklist"), button.Options{
-				Style: button.Style{Variant: button.Neutral, Size: button.Small},
-				Icon:  func() *ui.SVG { return icons.Must("list-todo") },
-			}).OnClick(func() {
-				cur := d.NoteState.Draft()
-				if cur != "" && !strings.HasSuffix(cur, "\n") {
-					cur += "\n"
-				}
-				d.NoteState.ReplaceDraft(d.NoteSource.Peek().ID, cur+"- [ ] ")
+	galleryWithReducedOverlay(d.ReduceMotion, func() {
+		ui.DynamicOn(func() uint16 {
+			return (uint16(floatingPanelPlacement(d.Placement.Get())) << 8) | uint16(floatingPanelBackdrop(d.Backdrop.Get()))
+		}, func(packed uint16) {
+			floatingpanel.TextPanel(&d.NoteState, func() floatingpanel.Source { return *d.NoteSource.Get() }, floatingpanel.TextPanelOptions{
+				PanelOptions: floatingpanel.PanelOptions{
+					Title:     prop.Str(floatingPanelCopy(locale, "AddNote")),
+					Subtitle:  prop.Str(floatingPanelCopy(locale, "NoteSubtitle")),
+					Width:     360,
+					Placement: floatingpanel.Placement(packed >> 8),
+					Backdrop:  floatingpanel.BackdropStyle(packed & 0xff),
+				},
+				Label:            prop.Str(floatingPanelCopy(locale, "NoteFieldLabel")),
+				Placeholder:      prop.Str(floatingPanelCopy(locale, "NotePlaceholder")),
+				Multiline:        true,
+				MinLines:         3,
+				MaxLines:         6,
+				SubmitLabel:      prop.Str(floatingPanelCopy(locale, "SubmitNote")),
+				ConfirmUnchanged: true,
+				Actions: func() {
+					button.Button(floatingPanelCopy(locale, "InsertChecklist"), button.Options{
+						Style: button.Style{Variant: button.Neutral, Size: button.Small},
+						Icon:  func() *ui.SVG { return icons.Must("list-todo") },
+					}).OnClick(func() {
+						cur := d.NoteState.Draft()
+						if cur != "" && !strings.HasSuffix(cur, "\n") {
+							cur += "\n"
+						}
+						d.NoteState.ReplaceDraft(d.NoteSource.Peek().ID, cur+"- [ ] ")
+					})
+				},
+				OnConfirm: func(ch floatingpanel.Change) error {
+					trimmed := strings.TrimSpace(ch.Value)
+					if trimmed == "" {
+						return errors.New(floatingPanelCopy(locale, "NoteRequired"))
+					}
+					d.Notes.Set(append([]string{trimmed}, d.Notes.Peek()...))
+					src := *d.NoteSource.Peek()
+					src.Revision++
+					src.Value = ""
+					d.NoteSource.Set(new(src))
+					return nil
+				},
 			})
-		},
-		OnConfirm: func(ch floatingpanel.Change) error {
-			trimmed := strings.TrimSpace(ch.Value)
-			if trimmed == "" {
-				return errors.New(floatingPanelCopy(locale, "NoteRequired"))
-			}
-			d.Notes.Set(append([]string{trimmed}, d.Notes.Peek()...))
-			src := *d.NoteSource.Peek()
-			src.Revision++
-			src.Value = ""
-			d.NoteSource.Set(new(src))
-			return nil
-		},
+		})
 	})
 }
 
@@ -595,30 +602,35 @@ func renderFloatingForm(d *floatingPanelDemo, preview bool) {
 		d.FormState.Close()
 	}
 
-	floatingpanel.Panel(&d.FormState, floatingpanel.PanelOptions{
-		Title:            floatingPanelCopy(locale, "FormTitle"),
-		Subtitle:         floatingPanelCopy(locale, "FormSubtitle"),
-		Icon:             icons.Must("sliders-horizontal"),
-		Width:            380,
-		PlacementFunc:    func() floatingpanel.Placement { return floatingPanelPlacement(d.Placement.Get()) },
-		BackdropFunc:     func() floatingpanel.BackdropStyle { return floatingPanelBackdrop(d.Backdrop.Get()) },
-		ShowCloseButton:  true,
-		Configure:        d.configureForm,
-		ReduceMotionFunc: d.ReduceMotion.Get,
-	}, func() {
-		renderCompactField("field-name", floatingPanelCopy(locale, "ProjectNameLabel"), floatingPanelCopy(locale, "ProjectNamePlaceholder"), d.DraftName, d.FormError, false, func() {
-			d.FormError.Set("")
-		}, applyForm).Ref(&nameField).AutoFocus()
-		renderCompactField("field-prefix", floatingPanelCopy(locale, "ProjectPrefixLabel"), "atlas-", d.DraftTag, nil, false, nil, applyForm)
-		renderCompactField("field-summary", floatingPanelCopy(locale, "ProjectSummaryLabel"), floatingPanelCopy(locale, "ProjectSummaryPlaceholder"), d.DraftSummary, nil, true, nil, applyForm)
-	}, func() {
-		button.Button(floatingPanelCopy(locale, "CancelButton"), button.Options{
-			Style: button.Style{Variant: button.Quiet, Size: button.Small},
-		}).OnClick(func() { d.FormState.Close() })
+	galleryWithReducedOverlay(d.ReduceMotion, func() {
+		ui.DynamicOn(func() uint16 {
+			return (uint16(floatingPanelPlacement(d.Placement.Get())) << 8) | uint16(floatingPanelBackdrop(d.Backdrop.Get()))
+		}, func(packed uint16) {
+			floatingpanel.Panel(&d.FormState, floatingpanel.PanelOptions{
+				Title:           prop.Str(floatingPanelCopy(locale, "FormTitle")),
+				Subtitle:        prop.Str(floatingPanelCopy(locale, "FormSubtitle")),
+				Icon:            icons.Must("sliders-horizontal"),
+				Width:           380,
+				Placement:       floatingpanel.Placement(packed >> 8),
+				Backdrop:        floatingpanel.BackdropStyle(packed & 0xff),
+				ShowCloseButton: true,
+				Configure:       d.configureForm,
+			}, func() {
+				renderCompactField("field-name", floatingPanelCopy(locale, "ProjectNameLabel"), floatingPanelCopy(locale, "ProjectNamePlaceholder"), d.DraftName, d.FormError, false, func() {
+					d.FormError.Set("")
+				}, applyForm).Ref(&nameField).AutoFocus()
+				renderCompactField("field-prefix", floatingPanelCopy(locale, "ProjectPrefixLabel"), "atlas-", d.DraftTag, nil, false, nil, applyForm)
+				renderCompactField("field-summary", floatingPanelCopy(locale, "ProjectSummaryLabel"), floatingPanelCopy(locale, "ProjectSummaryPlaceholder"), d.DraftSummary, nil, true, nil, applyForm)
+			}, func() {
+				button.Button(floatingPanelCopy(locale, "CancelButton"), button.Options{
+					Style: button.Style{Variant: button.Quiet, Size: button.Small},
+				}).OnClick(func() { d.FormState.Close() })
 
-		button.Button(floatingPanelCopy(locale, "ApplyButton"), button.Options{
-			Style: button.Style{Variant: button.Primary, Size: button.Small},
-		}).OnClick(applyForm)
+				button.Button(floatingPanelCopy(locale, "ApplyButton"), button.Options{
+					Style: button.Style{Variant: button.Primary, Size: button.Small},
+				}).OnClick(applyForm)
+			})
+		})
 	})
 }
 
@@ -720,21 +732,18 @@ func floatingPanelCode(index int, locale string, d *floatingPanelDemo) string {
 		backdrop := map[string]string{
 			"blur": "BackdropBlur", "scrim": "BackdropScrim", "none": "BackdropNone",
 		}[key.Backdrop]
+		wrapReduced := func(call string) string {
+			if !key.ReduceMotion {
+				return call
+			}
+			return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
+		}
 		switch index {
 		case 0:
-			return fmt.Sprintf(`// Keep model.Source as a *ui.Signal[floatingpanel.Source] and advance Revision on edits.
-row.Anchor.Bind(ui.Row().Focusable()).Children(func() {
-    ui.Text(func() string { return model.Source.Get().Value })
-    button.IconButton("Rename", icons.Pencil(), smallQuiet).OnClick(func() {
-        model.Rename.OpenDraft(&row.Anchor, model.Source.Peek())
-    })
-})
-floatingpanel.TextPanel(&model.Rename, floatingpanel.Source{}, floatingpanel.TextPanelOptions{
-    SourceFunc: model.Source.Get,
+			panelCall := fmt.Sprintf(`floatingpanel.TextPanel(&model.Rename, model.Source.Get, floatingpanel.TextPanelOptions{
     PanelOptions: floatingpanel.PanelOptions{
-        Title: "Rename session", Subtitle: "Atlas Workspace",
+        Title: prop.Str("Rename session"), Subtitle: prop.Str("Atlas Workspace"),
         Placement: floatingpanel.%s, Backdrop: floatingpanel.%s,
-        ReduceMotion: %v,
     },
     Actions: func() {
         button.Button("+ atlas-", smallNeutral).OnClick(func() {
@@ -753,18 +762,20 @@ floatingpanel.TextPanel(&model.Rename, floatingpanel.Source{}, floatingpanel.Tex
     },
     // ConfirmRename checks the current ID and revision, then adopts the change or returns an error.
     OnConfirm: model.ConfirmRename,
-})`, placement, backdrop, key.ReduceMotion)
-		case 1:
-			return fmt.Sprintf(`// Keep the current note source in model.Source, a *ui.Signal[floatingpanel.Source].
-// Press Cmd+Enter or Ctrl+Enter to submit the multiline draft.
-floatingpanel.Trigger(&model.Note, "Add note", floatingpanel.TriggerOptions{
-    OnOpen: func() { model.Note.OpenDraft(model.Note.Anchor(), model.Source.Peek()) },
+})`, placement, backdrop)
+			return fmt.Sprintf(`// Keep model.Source as a *ui.Signal[floatingpanel.Source] and advance Revision on edits.
+row.Anchor.Bind(ui.Row().Focusable()).Children(func() {
+    ui.Text(func() string { return model.Source.Get().Value })
+    button.IconButton("Rename", icons.Pencil(), smallQuiet).OnClick(func() {
+        model.Rename.OpenDraft(&row.Anchor, model.Source.Peek())
+    })
 })
-floatingpanel.TextPanel(&model.Note, floatingpanel.Source{}, floatingpanel.TextPanelOptions{
-    SourceFunc: model.Source.Get,
+%s`, wrapReduced(panelCall))
+		case 1:
+			panelCall := fmt.Sprintf(`floatingpanel.TextPanel(&model.Note, model.Source.Get, floatingpanel.TextPanelOptions{
     PanelOptions: floatingpanel.PanelOptions{
-        Title: "Add note", Placement: floatingpanel.%s,
-        Backdrop: floatingpanel.%s, ReduceMotion: %v,
+        Title: prop.Str("Add note"), Placement: floatingpanel.%s,
+        Backdrop: floatingpanel.%s,
     },
     Multiline: true, MinLines: 3, MaxLines: 6,
     ConfirmUnchanged: true, // route blank submission through OnConfirm validation
@@ -778,19 +789,17 @@ floatingpanel.TextPanel(&model.Note, floatingpanel.Source{}, floatingpanel.TextP
         })
     },
     OnConfirm: model.AppendNote,
-})`, placement, backdrop, key.ReduceMotion)
-		default:
-			return fmt.Sprintf(`// Composable floating panel opened via Trigger for compact multi-field editing.
-floatingpanel.Trigger(&model.Form, "Edit project", floatingpanel.TriggerOptions{
-    OnOpen: func() {
-        model.ResetDraft()
-        model.Form.Open(model.Form.Anchor())
-    },
+})`, placement, backdrop)
+			return fmt.Sprintf(`// Keep the current note source in model.Source, a *ui.Signal[floatingpanel.Source].
+// Press Cmd+Enter or Ctrl+Enter to submit the multiline draft.
+floatingpanel.Trigger(&model.Note, "Add note", floatingpanel.TriggerOptions{
+    OnOpen: func() { model.Note.OpenDraft(model.Note.Anchor(), model.Source.Peek()) },
 })
-floatingpanel.Panel(&model.Form, floatingpanel.PanelOptions{
-    Title: "Edit project", ShowCloseButton: true,
+%s`, wrapReduced(panelCall))
+		default:
+			panelCall := fmt.Sprintf(`floatingpanel.Panel(&model.Form, floatingpanel.PanelOptions{
+    Title: prop.Str("Edit project"), ShowCloseButton: true,
     Placement: floatingpanel.%s, Backdrop: floatingpanel.%s,
-    ReduceMotion: %v,
 }, func() {
     ui.TextInputBase(model.DraftName).Label("Project name").AutoFocus()
     ui.TextInputBase(model.DraftPrefix).Label("Session prefix")
@@ -798,7 +807,15 @@ floatingpanel.Panel(&model.Form, floatingpanel.PanelOptions{
 }, func() {
     button.Button("Cancel", quietSmall).OnClick(model.Form.Close)
     button.Button("Apply", primarySmall).OnClick(model.Apply)
-})`, placement, backdrop, key.ReduceMotion)
+})`, placement, backdrop)
+			return fmt.Sprintf(`// Composable floating panel opened via Trigger for compact multi-field editing.
+floatingpanel.Trigger(&model.Form, "Edit project", floatingpanel.TriggerOptions{
+    OnOpen: func() {
+        model.ResetDraft()
+        model.Form.Open(model.Form.Anchor())
+    },
+})
+%s`, wrapReduced(panelCall))
 		}
 	})
 }

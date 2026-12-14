@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type swatchHost struct {
@@ -37,26 +38,27 @@ func newSwatchHost(t *testing.T, swatches []s.Color) *swatchHost {
 	}
 	h.tt = testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill)).Disabled(h.disabled).Hidden(h.hidden).Children(func() {
-			colorpicker.ColorPicker(h.state, h.color, colorpicker.Options{
-				ReadOnlyFunc:    h.readOnly.Get,
-				SwatchesFunc:    h.swatches.Get,
-				MaxSwatchesFunc: h.max.Get,
-				ReduceMotion:    true,
-				OnChange:        func(s.Color) { h.changes++ },
-				OnOpenChange: func(open bool) {
-					if h.onOpenChange != nil {
-						h.onOpenChange(open)
-					}
-				},
-				OnSwatchesChange: func(next []s.Color) {
-					h.proposals++
-					if !h.reject {
-						h.swatches.Set(next)
-					}
-				},
+			ui.DynamicOn(h.max.Get, func(maxN int) {
+				colorpicker.ColorPicker(h.state, h.color, colorpicker.Options{
+					ReadOnly:    h.readOnly.Get,
+					Swatches:    h.swatches.Get,
+					MaxSwatches: maxN,
+					OnChange:    func(s.Color) { h.changes++ },
+					OnOpenChange: func(open bool) {
+						if h.onOpenChange != nil {
+							h.onOpenChange(open)
+						}
+					},
+					OnSwatchesChange: func(next []s.Color) {
+						h.proposals++
+						if !h.reject {
+							h.swatches.Set(next)
+						}
+					},
+				})
 			})
 		})
-	}, testkit.WithSize(420, 560))
+	}, testkit.WithSize(420, 560), testkit.WithReduceMotion(true))
 	h.tt.SetLocale("en")
 	return h
 }
@@ -301,10 +303,9 @@ func TestSwatchCrossSlotDragNeverBouncesFocusThroughThirdNode(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Gap(8)).Children(func() {
 			trig := colorpicker.ColorPicker(st, col, colorpicker.Options{
-				Label:            "Accent",
-				SwatchesFunc:     swatches.Get,
+				Label:            prop.Str("Accent"),
+				Swatches:         swatches.Get,
 				OnSwatchesChange: swatches.Set,
-				ReduceMotion:     true,
 			})
 			trig.OnFocus(func(focused bool) {
 				if focused {
@@ -318,7 +319,7 @@ func TestSwatchCrossSlotDragNeverBouncesFocusThroughThirdNode(t *testing.T) {
 				}
 			})
 		})
-	}, testkit.WithSize(420, 620))
+	}, testkit.WithSize(420, 620), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	if err := tt.Focus("Select swatch #FF0000"); err != nil {

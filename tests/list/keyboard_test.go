@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/list"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestFocusedRowControlDoesNotSubmitAnotherSelectedItem(t *testing.T) {
@@ -22,7 +23,7 @@ func TestFocusedRowControlDoesNotSubmitAnotherSelectedItem(t *testing.T) {
 	}
 	h := testkit.New(t, func() {
 		list.List(&state, items, list.Options{
-			SelectedID:   "a",
+			SelectedID:   prop.Str("a"),
 			ActionsWidth: 100,
 			OnActivate:   func(id string) { activated = append(activated, id) },
 		})
@@ -47,7 +48,7 @@ func TestDeferredFocusAppliesWhenListBecomesVisible(t *testing.T) {
 	items := []list.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}}
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill)).Hidden(hidden).Children(func() {
-			list.List(&state, items, list.Options{Label: "Deferred", SelectedID: "a"})
+			list.List(&state, items, list.Options{Label: prop.Str("Deferred"), SelectedID: prop.Str("a")})
 		})
 	}, testkit.WithSize(320, 180))
 	hidden.Set(true)

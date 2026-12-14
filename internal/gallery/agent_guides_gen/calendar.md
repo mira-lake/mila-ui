@@ -17,16 +17,16 @@ Inline single-day, multi-date, range, and unit calendars (`Calendar`) alongside 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/calendar`.
-- Primary calls: `calendar.Calendar(s, o)` (`*State`, `Options`), `calendar.DatePicker(s, value, o)` (`*DateFieldState`, `*ui.Signal[time.Time]`, `DatePickerOptions`), `calendar.DateRangePicker(s, value, o)` (`*DateFieldState`, `*ui.Signal[DateRange]`, `DateRangePickerOptions`), and `calendar.ShiftMonth(d, n)`. Non-nil `*Func` option fields (`ValueFunc`, `StateFunc`, `ModeFunc`, `ConstraintsFunc`, `TodayFunc`, `WeekStartsOnFunc`, `MonthsFunc`, `DisabledFunc`, `ReadOnlyFunc`, `ShowTodayFunc`, `LabelFunc`, `PlaceholderFunc`, `ClearableFunc`, `ConfirmFunc`, `PresetsFunc`) override their static counterparts reactively.
+- Primary calls: `calendar.Calendar(state, value, o)` (`*State`, `*ui.Signal[CalendarValue]`, `Options`), `calendar.DatePicker(state, value, o)` (`*DateFieldState`, `*ui.Signal[time.Time]`, `DatePickerOptions`), `calendar.DateRangePicker(state, value, o)` (`*DateFieldState`, `*ui.Signal[DateRange]`, `DateRangePickerOptions`), and `calendar.ShiftMonth(d, n)`. Dynamic option fields use `prop.Text`, `prop.Bool`, and getter functions directly (`Label`, `Placeholder`, `ReadOnly`, `Constraints`, `Today`, `Presets`); disable via `.Disabled(...)` on the returned `ui.Element` and control reduced motion via `theme.WithReducedMotion`.
 - Types & modes: `calendar.State`, `calendar.DateFieldState` (`Open`, `OpenSignal`, `SetOpen`), `calendar.Options`, `calendar.DatePickerOptions`, `calendar.DateRangePickerOptions`, `calendar.CalendarValue`, `calendar.DateRange`, `calendar.DateRangePreset`, `calendar.DateConstraints`, and `calendar.CalendarMode` (`calendar.CalendarDay`, `calendar.CalendarMultiple`, `calendar.CalendarRange`, `calendar.CalendarWeek`, `calendar.CalendarMonth`, `calendar.CalendarQuarter`, `calendar.CalendarYear`).
 - Forms: `Calendar-01..03` (single day, multiple dates, date range), `DatePicker-01..08` (basic, clearable, constrained, confirm-gated, week, month, quarter, year pickers), and `DateRangePicker-01..03` (two-month range, preset shortcuts, constrained max-span range).
 
 ## State, Identity & Host Ownership
 
 - Retain one `*calendar.State` per inline `calendar.Calendar`, and one `*calendar.DateFieldState` per `calendar.DatePicker` or `calendar.DateRangePicker` in the window; never share a state across objects or windows. Use a stable `.Key(...)` on the returned element when rendering multiple or dynamically switched calendars/pickers.
-- Passing `nil` `state` (with nil `StateFunc`) to `Calendar`, or `nil` `state`/`value` (with nil `StateFunc`/`ValueFunc`) to `DatePicker`/`DateRangePicker`, returns a zero `ui.Element{}`; a `StateFunc` or `ValueFunc` returning `nil` disables the field.
+- Passing `nil` `state` or `nil` `value` to `Calendar`, `DatePicker`, or `DateRangePicker` returns a zero `ui.Element{}`; swap owners cleanly with `ui.DynamicOn`. Construct `Calendar`'s `*ui.Signal[CalendarValue]` with `ui.NewSignalFunc(CalendarValue{}, nil)` because `CalendarValue` contains a `Days` slice.
 - No public `Close()` method exists on `ui/calendar`; popover dismissal, unavailability, unmount, or owner swaps automatically discard pending drafts.
-- Caller owns `Options.Value`/`ValueFunc`, `*ui.Signal[time.Time]`, `*ui.Signal[DateRange]`, and `OnChange` side effects (`DatePicker` and `DateRangePicker` write the bound signal before calling `OnChange` on explicit adoption); `State` retains only local browsed month and focus, never clearing host selections on appearance changes.
+- Caller owns the bound signal (`*ui.Signal[CalendarValue]`, `*ui.Signal[time.Time]`, `*ui.Signal[DateRange]`) and `OnChange` side effects (`Calendar`, `DatePicker`, and `DateRangePicker` write the bound signal before calling `OnChange` on explicit adoption); `State` retains only local browsed month and focus, never clearing host selections on appearance changes.
 
 ## Key Contracts & Pitfalls
 
@@ -34,7 +34,7 @@ Inline single-day, multi-date, range, and unit calendars (`Calendar`) alongside 
 - In `calendar.DateRangePicker`, the bound `*ui.Signal[DateRange]` mutates only on `Apply` or `Clear`; picking an earlier second day automatically orders endpoints, a third pick starts a fresh range, and missing, reversed, blocked, or over-`MaxDays` candidates cannot be applied.
 - `DateConstraints.AllowsRange` enforces inclusive `Min`/`Max`, `DisabledDate`, and `MaxDays` (0 = unlimited); when `DisabledDate` is non-nil, ranges exceeding 3660 days fail closed to bound render cost—keep `DisabledDate` pure and fast.
 - `DatePickerOptions.ShowToday` picks today (or keeps it in draft when `Confirm: true`), whereas on `calendar.Options` (in multiple/range modes) and `DateRangePickerOptions` `ShowToday` navigates without mutating selection.
-- `ReadOnly: true` allows keyboard/month inspection while blocking value edits and `Clear`; `WeekStartsOn: nil` inherits the window region (`ui.Current().Region()`).
+- `ReadOnly` (a `prop.Bool` getter such as `prop.True`) allows keyboard/month inspection while blocking value edits and `Clear`; `WeekStartsOn: nil` inherits the window region (`ui.Current().Region()`).
 
 ## Layout & Sizing
 

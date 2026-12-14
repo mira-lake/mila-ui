@@ -17,13 +17,13 @@ func (ctrl *listController) hideDeliveryProbes() {
 
 func (ctrl *listController) clearPendingDelivery() {
 	ctrl.pendingCommit = nil
-	ctrl.pendingCommitState = nil
 	ctrl.pendingCommitIdx = -1
 	ctrl.hideDeliveryProbes()
 }
 
 func (ctrl *listController) scheduleCommitDelivery() {
-	if !ctrl.alive {
+	c := ctrl.ctx()
+	if !ctrl.alive || c == nil {
 		return
 	}
 	st := ctrl.curState
@@ -31,7 +31,7 @@ func (ctrl *listController) scheduleCommitDelivery() {
 		return
 	}
 	commit := st.drag.Commit
-	if ctrl.pendingCommit == commit && ctrl.pendingCommitState == st {
+	if ctrl.pendingCommit == commit {
 		return
 	}
 	ctrl.hideDeliveryProbes()
@@ -49,10 +49,9 @@ func (ctrl *listController) scheduleCommitDelivery() {
 			return
 		}
 		ctrl.deliverRetryQueued = true
-		gen := ctrl.stateGen
-		ctrl.c.Post(func() {
+		c.Post(func() {
 			ctrl.deliverRetryQueued = false
-			if !ctrl.alive || ctrl.stateGen != gen || ctrl.curState != st || st.drag.Commit != commit {
+			if !ctrl.alive || st.drag.Commit != commit {
 				return
 			}
 			ctrl.scheduleCommitDelivery()
@@ -60,8 +59,6 @@ func (ctrl *listController) scheduleCommitDelivery() {
 		return
 	}
 	ctrl.pendingCommit = commit
-	ctrl.pendingCommitState = st
-	ctrl.pendingCommitGen = ctrl.stateGen
 	ctrl.pendingCommitIdx = idx
 	ctrl.deliveryProbes[idx].Hidden(false)
 }
@@ -71,14 +68,8 @@ func (ctrl *listController) onDeliveryProbeVisible(idx int) {
 		return
 	}
 	commit := ctrl.pendingCommit
-	st := ctrl.pendingCommitState
-	gen := ctrl.pendingCommitGen
 	ctrl.pendingCommit = nil
-	ctrl.pendingCommitState = nil
 	ctrl.pendingCommitIdx = -1
-	if ctrl.stateGen != gen || ctrl.curState != st {
-		return
-	}
 	ctrl.tryDeliverPendingCommit(commit)
 }
 
@@ -91,13 +82,14 @@ func (ctrl *listController) tryDeliverPendingCommit(p *reordercore.MoveCommit) {
 	// CanMove policy state) before validating availability and snapshot.
 	ui.Flush()
 	ctrl.refreshSnapshot(false)
-	if !ctrl.alive || ctrl.curState != st || st.drag.Commit != p {
+	if !ctrl.alive || st.drag.Commit != p {
 		return
 	}
 
 	available := ctrl.checkAvailableSync()
 	snap := ctrl.snap
-	valid := available && ctrl.canReorder && reordercore.CommitValidFor(p, itemSlice(snap.items), snap.config.movableAt, snap.config.matchSnapshot)
+	movableAt := func(i int) bool { return snap.config.movableAt(i) }
+	valid := available && ctrl.canReorder && reordercore.CommitValidFor(p, itemSlice(snap.items), movableAt, snap.config.matchSnapshot)
 	if !available || !valid || snap.onReorder == nil {
 		st.drag.Commit = nil
 		ctrl.clearDragVisualAndPoses(false)
@@ -108,17 +100,15 @@ func (ctrl *listController) tryDeliverPendingCommit(p *reordercore.MoveCommit) {
 	// Advance commit through layout-verified ready state for TryDeliverCommit.
 	p.Phase = reordercore.PhaseReady
 	var canMove func(reordercore.Move) bool
-	if ctrl.flatCanMove != nil && !ctrl.grouped {
+	if ctrl.opts.CanMove != nil && !ctrl.grouped {
 		canMove = func(m reordercore.Move) bool {
-			return ctrl.flatCanMove(fromCoreMove(m))
+			return ctrl.opts.CanMove(fromCoreMove(m))
 		}
 	}
-	ctrl.deliveringMove = true
 	delivered := st.drag.TryDeliverCommit(p, available, valid, canMove, func(m reordercore.Move) {
 		snap.onReorder(fromCoreMove(m))
 	})
 	if !delivered {
-		ctrl.deliveringMove = false
 		st.drag.Commit = nil
 		ctrl.clearDragVisualAndPoses(false)
 		st.bump()
@@ -126,7 +116,6 @@ func (ctrl *listController) tryDeliverPendingCommit(p *reordercore.MoveCommit) {
 	}
 	// If the host policy canceled inside CanMove / DeliverGroupMove, clear cleanly.
 	if st.drag.Commit == nil {
-		ctrl.deliveringMove = false
 		ctrl.clearDragVisualAndPoses(false)
 		st.bump()
 		return
@@ -135,33 +124,35 @@ func (ctrl *listController) tryDeliverPendingCommit(p *reordercore.MoveCommit) {
 	// immediately observes adoption vs host decline on the launch frame.
 	ui.Flush()
 	ctrl.refreshSnapshot(true)
-	ctrl.deliveringMove = false
 }
 
 func (ctrl *listController) reconcileAfterDelivery() {
+	c := ctrl.ctx()
 	st := ctrl.curState
-	if st == nil || st.drag.Commit == nil || st.drag.Commit.Phase != reordercore.PhaseDelivered {
+	if c == nil || st == nil || st.drag.Commit == nil || st.drag.Commit.Phase != reordercore.PhaseDelivered {
 		return
 	}
 	snap := ctrl.snap
 	var isHeader func(int) bool
-	if snap.config.grouped {
-		isHeader = snap.config.layout.IsHeader
+	if snap.config.grouped && snap.config.layout != nil {
+		layout := snap.config.layout
+		isHeader = func(i int) bool { return layout.IsHeader(i) }
 	}
-	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.current.surface))
+	movableAt := func(i int) bool { return snap.config.movableAt(i) }
+	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.opts.Surface))
 	res := reordercore.ReconcileCommit(
 		&st.drag,
 		&st.identity,
 		itemSlice(snap.items),
 		ctrl.canReorder,
 		ctrl.curReduced,
-		snap.config.movableAt,
+		movableAt,
 		snap.config.matchSnapshot,
 		topPad,
 		gap,
-		ctrl.current.compact,
+		ctrl.opts.Compact,
 		isHeader,
-		ctrl.c.Now(),
+		c.Now(),
 		dropGlowHold,
 	)
 
@@ -180,9 +171,9 @@ func (ctrl *listController) reconcileAfterDelivery() {
 			}
 			title := snap.items[res.MovedTo].Title
 			if title == "" {
-				title = i18n.TextFor(i18n.ResolveLocaleIn(ctrl.c), "reorderListUntitled", map[string]any{"position": position})
+				title = i18n.TextFor(i18n.ResolveLocaleIn(c), "reorderListUntitled", map[string]any{"position": position})
 			}
-			ctrl.c.Announce(i18n.TextFor(i18n.ResolveLocaleIn(ctrl.c), "reorderListMoved", map[string]any{
+			c.Announce(i18n.TextFor(i18n.ResolveLocaleIn(c), "reorderListMoved", map[string]any{
 				"title": title, "position": position, "total": total,
 			}))
 		}
@@ -198,24 +189,24 @@ func (ctrl *listController) reconcileAfterDelivery() {
 
 func (ctrl *listController) scheduleDropGlowTimer() {
 	ctrl.stopDropGlowTimer()
+	c := ctrl.ctx()
 	st := ctrl.curState
-	if st == nil || st.drag.DropGlowID == "" {
+	if c == nil || st == nil || st.drag.DropGlowID == "" {
 		return
 	}
 	if !ctrl.canAnimateNow() {
 		st.drag.DropGlowID = ""
-		st.drag.DropGlowUntil = ctrl.c.Now()
+		st.drag.DropGlowUntil = c.Now()
 		return
 	}
-	wait := st.drag.DropGlowUntil.Sub(ctrl.c.Now())
+	wait := st.drag.DropGlowUntil.Sub(c.Now())
 	if wait <= 0 {
 		st.drag.DropGlowID = ""
 		return
 	}
-	gen := ctrl.stateGen
-	ctrl.dropGlowCancel = ctrl.c.After(wait+dragmotion.TimerTickPad, func() {
+	ctrl.dropGlowCancel = c.After(wait+dragmotion.TimerTickPad, func() {
 		ctrl.dropGlowCancel = nil
-		if !ctrl.alive || ctrl.stateGen != gen || ctrl.curState != st {
+		if !ctrl.alive {
 			return
 		}
 		if st.drag.DropGlowID != "" {

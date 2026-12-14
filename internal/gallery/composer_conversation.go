@@ -857,7 +857,7 @@ func (s *State) renderConversationControls(d *composerConversationDemo) {
 		})
 	})
 	surface.Dialog(d.settingsOpen, surface.DialogOptions{
-		Title: galleryText(locale, "composerConversationSettingsTitle"), Width: 680,
+		Title: prop.Str(galleryText(locale, "composerConversationSettingsTitle")), Width: 680,
 	}, func() {
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(22)).Children(func() {
 			renderComposerInputSettingsSection(&d.preferences, true)
@@ -876,10 +876,11 @@ func (d *composerConversationDemo) renderMessages(widthKey func() string) {
 	userBubbleMax := func() float32 { _, _, w, _ := conversationColumnWidths(widthKey()); return w }
 	// The transcript needs a stable selection target from the first layout
 	// while the bubble measures whether the message needs disclosure.
-	bubble := func(o speechbubble.Options) ui.Element {
-		if o.Text != "" {
+	bubble := func(text string, o speechbubble.Options) ui.Element {
+		if text != "" {
+			o.Text = prop.Str(text)
 			o.Content = func() {
-				ui.Text(o.Text).PreserveSpaces().Style(style.MinWidth(0)).Selectable()
+				ui.Text(text).PreserveSpaces().Style(style.MinWidth(0)).Selectable()
 			}
 		}
 		return speechbubble.Bubble(o)
@@ -894,35 +895,37 @@ func (d *composerConversationDemo) renderMessages(widthKey func() string) {
 			ui.Text(galleryText(locale, "composerOriginalSizeTopic")).Role(ui.RoleHeading).
 				Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Section) }), style.FontWeight(600))
 			for _, exchange := range conversationExchanges {
-				bubble(speechbubble.Options{
-					Text:         galleryText(locale, exchange.request),
-					MaxWidthFunc: userBubbleMax,
-				}).Key(exchange.request)
+				exchange := exchange
+				ui.DynamicOn(userBubbleMax, func(maxW float32) {
+					bubble(galleryText(locale, exchange.request), speechbubble.Options{
+						MaxWidth: maxW,
+					}).Key(exchange.request)
+				})
 
-				bubble(speechbubble.Options{
-					Text:      galleryText(locale, exchange.response),
+				bubble(galleryText(locale, exchange.response), speechbubble.Options{
 					Alignment: speechbubble.Start,
 					Unframed:  true,
 					FullWidth: true,
 				}).Key(exchange.response)
 			}
 			renderUserBubble := func(key string, msg composerConversationMessage, queued bool) {
-				opts := speechbubble.Options{
-					Text:            msg.text,
-					AttachmentCount: len(msg.attachments),
-					Queued:          queued,
-					MaxWidthFunc:    userBubbleMax,
-				}
-				if len(msg.attachments) != 0 {
-					opts.Attachments = func() {
-						ui.Column().Style(style.Width(style.Fill), style.Gap(3)).Children(func() {
-							for _, name := range msg.attachments {
-								ui.Text(name).Style(style.TextColor(style.Palette.TextMuted), composerCaptionSize())
-							}
-						})
+				ui.DynamicOn(userBubbleMax, func(maxW float32) {
+					opts := speechbubble.Options{
+						AttachmentCount: len(msg.attachments),
+						Queued:          prop.Flag(queued),
+						MaxWidth:        maxW,
 					}
-				}
-				bubble(opts).Key(key)
+					if len(msg.attachments) != 0 {
+						opts.Attachments = func() {
+							ui.Column().Style(style.Width(style.Fill), style.Gap(3)).Children(func() {
+								for _, name := range msg.attachments {
+									ui.Text(name).Style(style.TextColor(style.Palette.TextMuted), composerCaptionSize())
+								}
+							})
+						}
+					}
+					bubble(msg.text, opts).Key(key)
+				})
 			}
 			ui.For(func() []int { return rowIndices(d.latestMessageID.Get()) }, intKey, func(i int) {
 				msg := d.messages[i]

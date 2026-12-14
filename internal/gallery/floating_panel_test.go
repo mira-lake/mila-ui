@@ -498,13 +498,13 @@ func TestFloatingPanelPreviewDetailModuleIsolationAndSnippets(t *testing.T) {
 
 	// Verify code snippets highlight the distinguishing calls for all 3 forms.
 	code0 := floatingPanelCode(0, "en", &s.FloatingPanels.Forms[0])
-	for _, want := range []string{"row.Anchor.Bind(", "OpenDraft", "SourceFunc: model.Source.Get", "DraftToken()", "ReplaceDraftForToken", "win.Update"} {
+	for _, want := range []string{"row.Anchor.Bind(", "OpenDraft", "floatingpanel.TextPanel(&model.Rename, model.Source.Get,", "DraftToken()", "ReplaceDraftForToken", "win.Update"} {
 		if !strings.Contains(code0, want) {
 			t.Fatalf("FloatingPanel-01 snippet missing %q:\n%s", want, code0)
 		}
 	}
 	code1 := floatingPanelCode(1, "en", &s.FloatingPanels.Forms[1])
-	for _, want := range []string{"ConfirmUnchanged: true", "SourceFunc: model.Source.Get", "Add checklist item", "ReplaceDraft"} {
+	for _, want := range []string{"ConfirmUnchanged: true", "floatingpanel.TextPanel(&model.Note, model.Source.Get,", "Add checklist item", "ReplaceDraft"} {
 		if !strings.Contains(code1, want) {
 			t.Fatalf("FloatingPanel-02 snippet missing %q:\n%s", want, code1)
 		}

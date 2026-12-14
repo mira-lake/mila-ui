@@ -10,7 +10,7 @@ import (
 	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -416,7 +416,7 @@ type paragraph struct {
 
 func (m *message) paragraph() *paragraph {
 	text := m.text.Get()
-	tags := normalizeInlineTags(text, readers.Resolve(m.InlineTags, m.InlineTagsFunc))
+	tags := normalizeInlineTags(text, m.InlineTags)
 	p := &paragraph{keys: make([]string, 0, len(tags)), runs: make(map[string]inlineRun, len(tags)), originals: make(map[int]string, len(tags))}
 	seen := make(map[inlineTagKey]int, len(tags))
 	cursor, offset := 0, 0
@@ -443,9 +443,9 @@ func (m *message) paragraph() *paragraph {
 
 func (m *message) inline(cropped ui.Reader[bool]) {
 	data := m.runs
-	actions := readers.Live(m.OnInlineTagClick, m.OnInlineTagClickFunc)
+	interactive := m.OnInlineTagClick != nil
 	tones := ui.NewMemoFunc(func() *inlineToneTable {
-		return &inlineToneTable{tok: m.tokens.Get(), tint: readers.Resolve(m.InlineTagTint, m.InlineTagTintFunc)}
+		return &inlineToneTable{tok: m.tokens.Get(), tint: m.InlineTagTint}
 	}, nil)
 	box := ui.Column().Style(s.MinWidth(0)).Selectable()
 	box.Children(func() {
@@ -456,44 +456,45 @@ func (m *message) inline(cropped ui.Reader[bool]) {
 					item := data.Get().runs[k].tag
 					return &item
 				}, func(a, b *resolvedInlineTag) bool { return *a == *b })
-				ui.DynamicOn(func() bool { return actions() != nil }, func(interactive bool) {
-					chip := ui.Row().Label(func() string { return tag.Get().display }).Tooltip(func() string { return tag.Get().tag.Detail }).DimDisabled(false)
-					if interactive {
-						chip.Role(ui.RoleButton).Focusable().Style(s.Cursor(s.CursorPointer)).Disabled(func() bool { return tag.Get().tag.Disabled })
-						readers.WatchSnapshot(m.tokens.Get, func(tok, _ *theme.Tokens) {
-							if chip.Valid() {
-								tok.ConfigureFocusRing(chip, false)
-							}
-						})
-						bindClick(chip, func() bool {
-							return !cropped.Peek() && !tag.Peek().tag.Disabled
-						}, func() {
-							if action := readers.UntrackValue(actions); action != nil {
-								action(tag.Peek().tag)
-							}
-						})
+				chip := ui.Row().Label(func() string { return tag.Get().display }).Tooltip(func() string { return tag.Get().tag.Detail }).DimDisabled(false)
+				if interactive {
+					chip.Role(ui.RoleButton).Focusable().Style(s.Cursor(s.CursorPointer)).Disabled(func() bool { return tag.Get().tag.Disabled })
+					paintutil.BindFocusRing(chip, m.tokens, nil)
+					bindProtectedClick(chip, func() bool {
+						return !cropped.Peek() && !tag.Peek().tag.Disabled
+					}, func() {
+						m.OnInlineTagClick(tag.Peek().tag)
+					})
+				}
+				layout := m.chipLayout(tag)
+				chip.Style(s.Width(func() float32 { return layout.Get().width }), s.Height(inlineChipHeight), s.BaselineShift(-inlineChipDescent), s.Overflow(s.Clip))
+				firstRepaint := true
+				ui.Effect(func() {
+					_ = layout.Get()
+					_ = paintutil.TokenStamp(m.tokens.Get())
+					_ = m.queued.Get()
+					_ = m.rtl.Get()
+					_ = chip.Focused()
+					if firstRepaint {
+						firstRepaint = false
+						return
 					}
-					layout := m.chipLayout(tag)
-					chip.Style(s.Width(func() float32 { return layout.Get().width }), s.Height(inlineChipHeight), s.BaselineShift(-inlineChipDescent), s.Overflow(s.Clip))
-					ui.Effect(func() {
-						_ = layout.Get()
-						_ = tones.Get()
-						_ = m.queued.Get()
-						_ = m.rtl.Get()
-						_ = chip.Focused()
+					if chip.Valid() {
 						chip.Repaint()
-					})
-					chip.Draw(func(p *ui.Painter, r ui.Rect) {
-						item := *layout.Peek()
-						tt := tones.Peek()
-						t := tt.tok
-						if native := p.Theme(); native != nil && (t.Native == nil || *native != *t.Native) {
-							t = theme.TokensPtrFor(native)
-							tt = &inlineToneTable{tok: t, tint: tt.tint}
-						}
-						item.colors = resolveInlineChipColors(t, tt.tone(tag.Peek().tag.Kind), m.queued.Peek(), interactive, p.Disabled(), p.Hovered(), p.Pressed(), ui.Untrack(chip.Focused))
-						paintInlineChip(p, item, r, m.rtl.Peek(), t.Radius.Small)
-					})
+					}
+				})
+				chip.Draw(func(p *ui.Painter, r ui.Rect) {
+					item := *layout.Peek()
+					tt := tones.Peek()
+					t := paintutil.PaintTokens(tt.tok, p.Theme())
+					if t != tt.tok {
+						tt = &inlineToneTable{tok: t, tint: m.InlineTagTint}
+					}
+					item.colors = resolveInlineChipColors(t, tt.tone(tag.Peek().tag.Kind), m.queued.Peek(), interactive, p.Disabled(), p.Hovered(), p.Pressed(), ui.Untrack(chip.Focused))
+					paintInlineChip(p, item, r, m.rtl.Peek(), t.Radius.Small)
+				})
+				ui.OnCleanup(func() {
+					chip = ui.Element{}
 				})
 			})
 			ui.Text(func() string { return data.Get().tail })
@@ -512,7 +513,7 @@ func (m *message) chipLayout(tag ui.Reader[*resolvedInlineTag]) ui.Reader[*inlin
 		t := m.tokens.Get()
 		item := tag.Get()
 		w := m.rowSize.Get().Width
-		if cap := m.width(); cap > 0 && (w <= 0 || cap < w) {
+		if cap := m.maxWidth; cap > 0 && (w <= 0 || cap < w) {
 			w = cap
 		}
 		if !m.Unframed && w > 0 {

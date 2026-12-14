@@ -14,6 +14,7 @@ import (
 
 	mygochart "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
@@ -39,7 +40,7 @@ if err != nil {
 
 view := func() {
 	chart.LineChart(&state, chart.LineChartOptions{
-		Label: "Generation speed", Unit: "Token/s", Height: 250,
+		Label: prop.Str("Generation speed"), Unit: prop.Str("Token/s"), Height: 250,
 		Curve:       mygochart.CurveMonotone,
 		FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
 	})
@@ -93,9 +94,9 @@ Disabled blocks plot and legend input while keeping observations readable.
 
 ## Appearance and states
 
-Use signal getters for options that change while the plot stays mounted.
-For example, `CurveFunc`, `ShowPointsFunc`, `ThresholdsFunc`, `LoadingFunc` and
-`ErrorFunc` take precedence over the corresponding fixed values.
+Dynamic option fields (`Label`, `Description`, `Unit`, `Range`, `Thresholds`,
+`Loading`, `Error`) accept getter functions directly. Disable via `.Disabled(...)`
+on the returned `ui.Element` and swap static curve/point settings with `ui.DynamicOn`.
 
 - `Curve`: native linear, monotone (no overshoot), step-before/after/midpoint.
 - `ShowPoints`: display each sample; singleton series always show their point.
@@ -114,7 +115,7 @@ For example, `CurveFunc`, `ShowPointsFunc`, `ThresholdsFunc`, `LoadingFunc` and
 - `Series.Color`: optional stable host color; defaults use native theme roles.
 - `Loading` and `Error`: host facts; existing observations remain readable.
   Empty is distinct from a valid all-zero or all-missing observation range.
-- `ReduceMotion`: snaps immediately, as does the system preference.
+- Reduced motion (`theme.WithReducedMotion` or the system preference): snaps immediately.
 
 Line and Area share the projection and interpolation of clipped curves.
 See the [shared clipping code](../../ui/chart/trend_clip.go) and

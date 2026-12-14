@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,16 +23,16 @@ func TestOverlayAppearanceFollowsWindow(t *testing.T) {
 		build func(*ui.Signal[bool], func())
 	}{
 		{name: "Dialog", build: func(open *ui.Signal[bool], body func()) {
-			surface.Dialog(open, surface.DialogOptions{Title: "Dialog"}, body, nil, nil)
+			surface.Dialog(open, surface.DialogOptions{Title: prop.Str("Dialog")}, body, nil, nil)
 		}},
 		{name: "AlertDialog", build: func(open *ui.Signal[bool], body func()) {
-			surface.AlertDialog(open, surface.DialogOptions{Title: "Alert"}, body, nil, nil)
+			surface.AlertDialog(open, surface.DialogOptions{Title: prop.Str("Alert")}, body, nil, nil)
 		}},
 		{name: "Drawer", build: func(open *ui.Signal[bool], body func()) {
-			surface.Drawer(open, surface.DrawerOptions{Title: "Drawer"}, body, nil, nil)
+			surface.Drawer(open, surface.DrawerOptions{Title: prop.Str("Drawer")}, body, nil, nil)
 		}},
 		{name: "Surface", build: func(open *ui.Signal[bool], body func()) {
-			surface.Surface(open, surface.Options{Label: "Surface"}, nil, body, nil, nil)
+			surface.Surface(open, surface.Options{Label: prop.Str("Surface")}, nil, body, nil, nil)
 		}},
 		{name: "Popover", build: func(open *ui.Signal[bool], body func()) {
 			surface.Popover(ui.Button("Anchor"), open, body)
@@ -124,10 +125,10 @@ func TestSurfaceOverlaysFollowDynamicNativeThemedSubtree(t *testing.T) {
 		build func(*ui.Signal[bool], func())
 	}{
 		{"Dialog", func(open *ui.Signal[bool], body func()) {
-			surface.Dialog(open, surface.DialogOptions{Title: "Themed"}, body, nil, nil)
+			surface.Dialog(open, surface.DialogOptions{Title: prop.Str("Themed")}, body, nil, nil)
 		}},
 		{"Drawer", func(open *ui.Signal[bool], body func()) {
-			surface.Drawer(open, surface.DrawerOptions{Title: "Themed"}, body, nil, nil)
+			surface.Drawer(open, surface.DrawerOptions{Title: prop.Str("Themed")}, body, nil, nil)
 		}},
 		{"Popover", func(open *ui.Signal[bool], body func()) {
 			surface.Popover(ui.Button("Anchor"), open, body)

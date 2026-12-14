@@ -1,10 +1,8 @@
 package hovercard_test
 
 import (
-	"context"
 	"slices"
 	"testing"
-	"testing/synctest"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -62,7 +60,7 @@ func TestHoverCardCloseCancelsPostedHover(t *testing.T) {
 			hovered := ui.NewSignal(false)
 			h := testkit.New(t, func() {
 				hovercard.HoverCard(ui.Button("Anchor"), hovercard.Options{
-					Scope: &scope, Hovered: hovered, OpenDelay: tc.delay,
+					Scope: &scope, Hovered: hovered.Get, OpenDelay: tc.delay,
 					OnOpenChange: func(open bool) { events = append(events, open) },
 				}, func() { ui.Text("Preview") })
 			}, testkit.WithSize(540, 360))
@@ -96,20 +94,14 @@ func TestHoverCardOpenCallbackDisablesPreview(t *testing.T) {
 	builds := 0
 	hovered, disabled := ui.NewSignal(false), ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		panel = hovercard.HoverCard(ui.Button("Anchor"), func() hovercard.Options {
-			off := disabled.Get()
-			return hovercard.Options{
-				Scope: &scope, Hovered: hovered, Disabled: off, OpenDelay: -1,
-				OnOpenChange: func(open bool) {
-					if off {
-						t.Error("aborted opening notified the replacement callback")
-					}
-					events = append(events, open)
-					if open {
-						disabled.Set(true)
-					}
-				},
-			}
+		panel = hovercard.HoverCard(ui.Button("Anchor"), hovercard.Options{
+			Scope: &scope, Hovered: hovered.Get, Disabled: disabled.Get, OpenDelay: -1,
+			OnOpenChange: func(open bool) {
+				events = append(events, open)
+				if open {
+					disabled.Set(true)
+				}
+			},
 		}, func() { builds++ })
 	}, testkit.WithSize(540, 360))
 	h.MoveTo(ui.Point{X: 510, Y: 335})
@@ -129,7 +121,7 @@ func TestHoverCardInstantExitRetiresContent(t *testing.T) {
 	h := testkit.New(t, func() {
 		c = ui.Current()
 		hovercard.HoverCard(ui.Button("Anchor"), hovercard.Options{
-			Scope: &scope, Hovered: hovered, OpenDelay: -1, CloseDelay: -1,
+			Scope: &scope, Hovered: hovered.Get, OpenDelay: -1, CloseDelay: -1,
 		}, func() {
 			ui.OnCleanup(func() { cleanups++ })
 			ui.Text("Preview")
@@ -150,73 +142,6 @@ func TestHoverCardInstantExitRetiresContent(t *testing.T) {
 	}
 }
 
-func TestHoverCardAsyncFirstOptions(t *testing.T) {
-	for _, mode := range []string{"external", "pointer", "focus", "disabled"} {
-		t.Run(mode, func(t *testing.T) {
-			synctest.Test(t, func(t *testing.T) {
-				var scope hovercard.Scope
-				var panel ui.Reader[ui.Element]
-				builds := 0
-				gate := make(chan struct{})
-				h := testkit.New(t, func() {
-					opts := hovercard.Options{ID: "preview", Scope: &scope, Disabled: mode == "disabled", OpenDelay: hovercard.DefaultOpenDelay}
-					if mode == "external" {
-						opts.Hovered = ui.NewSignal(true)
-					}
-					source := ui.NewAsync(nil, func(ctx context.Context, _ struct{}) (hovercard.Options, error) {
-						select {
-						case <-gate:
-							return opts, nil
-						case <-ctx.Done():
-							return hovercard.Options{}, ctx.Err()
-						}
-					})
-					panel = hovercard.HoverCard(ui.Button("Anchor"), source, func() {
-						builds++
-						ui.Text("Preview")
-					})
-				}, testkit.WithSize(540, 360))
-				h.MoveTo(ui.Point{X: 510, Y: 335})
-				h.Advance(time.Second)
-				idle := h.Timers()
-				switch mode {
-				case "pointer", "disabled":
-					moveToHoverTrigger(t, h, "Anchor")
-				case "focus":
-					h.Key(0, ui.KeyTab)
-				}
-				h.Advance(hovercard.DefaultOpenDelay / 2)
-				if builds != 0 || panel.Peek() != (ui.Element{}) || h.Timers() != idle {
-					t.Errorf("pending source started a preview: builds=%d timers=%d, want %d", builds, h.Timers(), idle)
-				}
-				close(gate)
-				synctest.Wait()
-				h.Frame()
-				if mode == "focus" {
-					if !scope.IsOpen() || !panel.Peek().Valid() {
-						t.Fatal("focused trigger did not open immediately with the first options")
-					}
-					return
-				}
-				h.Advance(hovercard.DefaultOpenDelay / 2)
-				if builds != 0 || scope.IsOpen() {
-					t.Fatal("pending time counted toward the first dwell")
-				}
-				h.Advance(time.Second)
-				if mode == "disabled" {
-					if builds != 0 || scope.IsOpen() || panel.Peek() != (ui.Element{}) || h.Timers() != idle {
-						t.Fatal("disabled first options opened a preview or left a timer")
-					}
-					return
-				}
-				if scope.ActiveID() != "preview" || !panel.Peek().Valid() || builds != 1 {
-					t.Fatalf("first options missed held hover: active=%q builds=%d", scope.ActiveID(), builds)
-				}
-			})
-		})
-	}
-}
-
 func TestHoverCardRemountKeepsHostKeyOrder(t *testing.T) {
 	var scope hovercard.Scope
 	mounted := ui.NewSignal(false)
@@ -230,7 +155,7 @@ func TestHoverCardRemountKeepsHostKeyOrder(t *testing.T) {
 		})
 		ui.Show(mounted, func() {
 			hovercard.HoverCard(anchor, hovercard.Options{
-				Scope: &scope, ReduceMotion: true, OpenDelay: -1,
+				Scope: &scope, OpenDelay: -1,
 				OnOpenChange: func(open bool) {
 					if !open {
 						order = append(order, "close")
@@ -238,7 +163,7 @@ func TestHoverCardRemountKeepsHostKeyOrder(t *testing.T) {
 				},
 			}, func() { ui.Text("Preview") })
 		})
-	}, testkit.WithSize(540, 360))
+	}, testkit.WithSize(540, 360), testkit.WithReduceMotion(true))
 	for range 4 {
 		mounted.Set(true)
 		h.Frame()

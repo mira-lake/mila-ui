@@ -540,7 +540,15 @@ func copiedFields(t *testing.T, source, pkg, name string) []map[string]ast.Expr 
 
 func copiedString(t *testing.T, fields map[string]ast.Expr, name string) string {
 	t.Helper()
-	value, ok := fields[name].(*ast.BasicLit)
+	expr := fields[name]
+	if call, ok := expr.(*ast.CallExpr); ok && len(call.Args) == 1 {
+		if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
+			if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "prop" && sel.Sel.Name == "Str" {
+				expr = call.Args[0]
+			}
+		}
+	}
+	value, ok := expr.(*ast.BasicLit)
 	if !ok {
 		t.Fatalf("field %s is missing a string literal", name)
 	}

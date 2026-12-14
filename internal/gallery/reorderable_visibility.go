@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -39,30 +40,35 @@ func renderVisibilityReorder(d *reorderListDemo, preview bool) {
 				g := *d.Groups.Get()
 				return reorderListCopy(lang, "VisibilitySummary", map[string]any{"total": len(g[0].Items) + len(g[1].Items), "hidden": len(g[1].Items)})
 			}).Style(paintutil.CaptionSize(tok), s.TextColor(s.Palette.TextMuted))
-			opts := reorderlist.Options{
-				SurfaceFunc:      d.surface,
-				DragHandleFunc:   d.dragHandle,
-				Label:            reorderListCopy(lang, "Section4"),
-				EmptyMessage:     reorderListCopy(lang, "Empty"),
-				DisabledFunc:     d.Disabled.Get,
-				ReduceMotionFunc: d.ReduceMotion.Get,
-				MaxHeight:        420,
+			key := func() uint64 {
+				return uint64(d.surface())<<1 | uint64(d.dragHandle())
 			}
-
-			reorderlist.Groups(&d.State, groups, reorderlist.GroupOptions{
-				List: opts,
-				OnMove: func(m reorderlist.GroupMove) {
-					beforeGroup := d.visibilityGroupOf(m.ID)
-					d.Groups.Set(new(reorderlist.ApplyGroupMove(*d.Groups.Peek(), m)))
-					d.syncVisibility()
-					afterGroup := d.visibilityGroupOf(m.ID)
-					if slot := visibilityModelSlot(m.ID); slot >= 0 && beforeGroup != afterGroup {
-						d.setVisibilityReceipt(lang, slot, afterGroup == "visible")
-					} else {
-						d.LastReceipt.Set(reorderListCopy(lang, "VisibilityMovedReceipt"))
+			galleryWithReduced(d.ReduceMotion, func() {
+				ui.DynamicOn(key, func(k uint64) {
+					opts := reorderlist.Options{
+						Surface:      reorderlist.Surface(k >> 1),
+						DragHandle:   reorderlist.DragHandle(k & 1),
+						Label:        prop.Str(reorderListCopy(lang, "Section4")),
+						EmptyMessage: prop.Str(reorderListCopy(lang, "Empty")),
+						MaxHeight:    420,
 					}
-				},
-			})
+
+					reorderlist.Groups(&d.State, groups, reorderlist.GroupOptions{
+						List: opts,
+						OnMove: func(m reorderlist.GroupMove) {
+							beforeGroup := d.visibilityGroupOf(m.ID)
+							d.Groups.Set(new(reorderlist.ApplyGroupMove(*d.Groups.Peek(), m)))
+							d.syncVisibility()
+							afterGroup := d.visibilityGroupOf(m.ID)
+							if slot := visibilityModelSlot(m.ID); slot >= 0 && beforeGroup != afterGroup {
+								d.setVisibilityReceipt(lang, slot, afterGroup == "visible")
+							} else {
+								d.LastReceipt.Set(reorderListCopy(lang, "VisibilityMovedReceipt"))
+							}
+						},
+					}).Disabled(d.Disabled.Get)
+				})
+			}, s.Width(s.Fill), s.MinWidth(0))
 		})
 	})
 }
@@ -75,10 +81,11 @@ func (d *reorderListDemo) visibilityItem(language, id string) reorderlist.Item {
 	spec := reorderModelSpecs[slot]
 	title := reorderListCopy(language, spec.key+"Title")
 	item := reorderlist.Item{
-		ID:     spec.id,
-		Title:  title,
-		Detail: spec.slug,
-		Icon:   spec.icon(),
+		ID:       spec.id,
+		Revision: 1,
+		Title:    title,
+		Detail:   spec.slug,
+		Icon:     spec.icon(),
 	}
 	item.Trailing = func() {
 		tag.Tag(reorderListCopy(language, "VisibilityMode"), tag.Options{
@@ -185,8 +192,23 @@ func visibilityModelSlot(id string) int {
 
 func visibilityReorderSource(d *reorderListDemo, language string) string {
 	suffix := ""
+	if d.Disabled.Get() {
+		suffix += ".Disabled(true)"
+	}
 	if !d.Wide.Get() {
-		suffix = ".Style(style.MaxWidth(600))"
+		suffix += ".Style(style.MaxWidth(600))"
+	}
+	groupsCall := fmt.Sprintf(`    reorderlist.Groups(&m.List, m.Groups, reorderlist.GroupOptions{
+        List: reorderlist.Options{
+            %s%sLabel: prop.Str(%q), MaxHeight: 420,
+        },
+        OnMove: func(mv reorderlist.GroupMove) {
+            m.Groups.Set(reorderlist.ApplyGroupMove(m.Groups.Peek(), mv))
+            m.SyncVisible()
+        },
+    })%s`, d.surfaceCode(), d.handleCode(), reorderListCopy(language, "Section4"), suffix)
+	if d.ReduceMotion.Get() {
+		groupsCall = "    theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + groupsCall + "\n    })"
 	}
 	return fmt.Sprintf(`type ModelPrefs struct {
     List reorderlist.State
@@ -228,14 +250,6 @@ func (m *ModelPrefs) View(initial []reorderlist.Group) {
         }
         m.Groups = ui.NewSignalFunc(groups, nil)
     }
-    reorderlist.Groups(&m.List, m.Groups, reorderlist.GroupOptions{
-        List: reorderlist.Options{
-            %s%sLabel: %q, MaxHeight: 420, Disabled: %t, ReduceMotion: %t,
-        },
-        OnMove: func(mv reorderlist.GroupMove) {
-            m.Groups.Set(reorderlist.ApplyGroupMove(m.Groups.Peek(), mv))
-            m.SyncVisible()
-        },
-    })%s
-}`, reorderListCopy(language, "VisibilityMode"), d.Disabled.Get(), d.ReduceMotion.Get(), d.surfaceCode(), d.handleCode(), reorderListCopy(language, "Section4"), d.Disabled.Get(), d.ReduceMotion.Get(), suffix)
+%s
+}`, reorderListCopy(language, "VisibilityMode"), d.Disabled.Get(), d.ReduceMotion.Get(), groupsCall)
 }

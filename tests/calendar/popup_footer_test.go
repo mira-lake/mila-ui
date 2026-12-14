@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -25,12 +26,15 @@ func TestCalendarConfirmedRangeFooterStaysVisible(t *testing.T) {
 				ui.Column().Style(s.Padding(20)).Children(func() {
 					ui.Box().Style(s.Height(viewport.offset), s.NoShrink(true))
 					calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{
-						Label: "Period", Today: today, ShowToday: true, Months: 2,
-						Presets: []calendar.DateRangePreset{
+						Label:     prop.Str("Period"),
+						Today:     constTime(today),
+						ShowToday: true,
+						Months:    2,
+						Presets: constRangePresets([]calendar.DateRangePreset{
 							{ID: "today", Label: "Today", Range: calendar.DateRange{Start: today, End: today}},
 							{ID: "week", Label: "Last seven", Range: original},
 							{ID: "month", Label: "This month", Range: calendar.DateRange{Start: calDay(2026, 11, 1), End: calDay(2026, 11, 30)}},
-						},
+						}),
 					})
 				})
 			}, testkit.WithSize(viewport.width, viewport.height), testkit.WithMode(theme.AppearanceLight))
@@ -82,7 +86,11 @@ func TestCalendarNarrowPopupKeepsLastColumnUsable(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Padding(12)).Children(func() {
 					calendar.DatePicker(&state, value, calendar.DatePickerOptions{
-						Label: "Due", Today: today, Mode: tc.mode, WeekStartsOn: &first, ShowToday: true,
+						Label:        prop.Str("Due"),
+						Today:        constTime(today),
+						Mode:         tc.mode,
+						WeekStartsOn: &first,
+						ShowToday:    true,
 					})
 				})
 			}, testkit.WithSize(320, 650), testkit.WithMode(theme.AppearanceLight))
@@ -117,7 +125,12 @@ func TestDateRangePickerSixWeekVisibilityAndViewportPlacement(t *testing.T) {
 			ui.Column().Style(s.Padding(20)).Children(func() {
 				ui.Box().Style(s.Height(390), s.NoShrink(true))
 				calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{
-					Label: "Period", Today: today, WeekStartsOn: &first, ShowToday: true, Months: 2, Presets: presets,
+					Label:        prop.Str("Period"),
+					Today:        constTime(today),
+					WeekStartsOn: &first,
+					ShowToday:    true,
+					Months:       2,
+					Presets:      constRangePresets(presets),
 				})
 			})
 		}, testkit.WithSize(1440, 900), testkit.WithMode(theme.AppearanceLight))
@@ -161,7 +174,12 @@ func TestDateRangePickerSixWeekVisibilityAndViewportPlacement(t *testing.T) {
 					ui.Column().Style(s.Padding(16)).Children(func() {
 						ui.Box().Style(s.Height(tc.topOffset), s.NoShrink(true))
 						calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{
-							Label: "Period", Today: today, WeekStartsOn: &first, ShowToday: true, Months: 2, Presets: presets,
+							Label:        prop.Str("Period"),
+							Today:        constTime(today),
+							WeekStartsOn: &first,
+							ShowToday:    true,
+							Months:       2,
+							Presets:      constRangePresets(presets),
 						})
 					})
 				}, testkit.WithSize(390, 844), testkit.WithMode(theme.AppearanceLight))
@@ -191,7 +209,12 @@ func TestDateRangePickerSixWeekVisibilityAndViewportPlacement(t *testing.T) {
 			ui.Column().Style(s.Padding(12)).Children(func() {
 				ui.Box().Style(s.Height(20), s.NoShrink(true))
 				calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{
-					Label: "Period", Today: today, WeekStartsOn: &first, ShowToday: true, Months: 2, Presets: presets,
+					Label:        prop.Str("Period"),
+					Today:        constTime(today),
+					WeekStartsOn: &first,
+					ShowToday:    true,
+					Months:       2,
+					Presets:      constRangePresets(presets),
 				})
 			})
 		}, testkit.WithSize(390, 380), testkit.WithMode(theme.AppearanceLight))
@@ -238,7 +261,12 @@ func TestDateRangePickerSixWeekVisibilityAndViewportPlacement(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Padding(16)).Children(func() {
 					calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{
-						Label: "Period", Today: today, WeekStartsOn: &first, ShowToday: true, Months: 2, Presets: many,
+						Label:        prop.Str("Period"),
+						Today:        constTime(today),
+						WeekStartsOn: &first,
+						ShowToday:    true,
+						Months:       2,
+						Presets:      constRangePresets(many),
 					})
 				})
 			}, testkit.WithSize(390, 900), testkit.WithMode(theme.AppearanceLight))
@@ -278,7 +306,12 @@ func TestDateRangePickerSixWeekVisibilityAndViewportPlacement(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Padding(12)).Children(func() {
 					calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{
-						Label: "Period", Today: today, WeekStartsOn: &first, ShowToday: true, Months: 2, Presets: many,
+						Label:        prop.Str("Period"),
+						Today:        constTime(today),
+						WeekStartsOn: &first,
+						ShowToday:    true,
+						Months:       2,
+						Presets:      constRangePresets(many),
 					})
 				})
 			}, testkit.WithSize(390, 460), testkit.WithMode(theme.AppearanceLight))
@@ -321,7 +354,12 @@ func TestDateRangePickerSixWeekVisibilityAndViewportPlacement(t *testing.T) {
 				ui.Column().Style(s.Padding(12)).Children(func() {
 					ui.Box().Style(s.Height(424), s.NoShrink(true))
 					calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{
-						Label: "Period", Today: today, WeekStartsOn: &first, ShowToday: true, Months: 2, Presets: wrapped,
+						Label:        prop.Str("Period"),
+						Today:        constTime(today),
+						WeekStartsOn: &first,
+						ShowToday:    true,
+						Months:       2,
+						Presets:      constRangePresets(wrapped),
 					})
 				})
 			}, testkit.WithSize(390, 920), testkit.WithMode(theme.AppearanceLight))

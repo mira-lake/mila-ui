@@ -32,7 +32,7 @@ func TestInformationListCatalogAndNativeRoutes(t *testing.T) {
 			}
 			d.Disabled.Set(true)
 			d.Wide.Set(true)
-			if source = listSource(index, language, &d); !strings.Contains(source, "Disabled: true") || strings.Contains(source, "MaxWidth(380)") {
+			if source = listSource(index, language, &d); !strings.Contains(source, ".Disabled(true)") || strings.Contains(source, "MaxWidth(380)") {
 				t.Fatal("usage did not follow settings")
 			}
 			if dir := os.Getenv("MILA_LIST_USAGE"); dir != "" {

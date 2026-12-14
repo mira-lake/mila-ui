@@ -88,7 +88,7 @@ func TestActivityTerrainGalleryMetricAndStatusOwnership(t *testing.T) {
 		t.Fatal("source mismatches adopted metric")
 	}
 	d.Reduced.Set(true)
-	if source := d.source(0, "zh-Hans"); !strings.Contains(source, "ReduceMotion: true") {
+	if source := d.source(0, "zh-Hans"); !strings.Contains(source, "theme.WithReducedMotion(ui.NewSignal(true), func() {") {
 		t.Fatal("source omitted reduced motion")
 	}
 	states := family.form(3)
@@ -205,7 +205,7 @@ func TestActivityTerrainMetricKeyboardAndReadout(t *testing.T) {
 		if !tt.HasExactText(terrainQuantity(summary.Total)) || !tt.HasExactText(terrainQuantity(slices.Max(summary.DayTotals[:]))+" "+unit) {
 			t.Fatalf("stale summary for %s: %v", unit, tt.Texts())
 		}
-		if source := d.source(0, "zh-Hans"); !strings.Contains(source, "UnitFunc: unit.Get") || !strings.Contains(source, fmt.Sprintf("ui.NewSignal(%q)", unit)) {
+		if source := d.source(0, "zh-Hans"); !strings.Contains(source, "Unit: unit.Get") || !strings.Contains(source, fmt.Sprintf("ui.NewSignal(%q)", unit)) {
 			t.Fatalf("source did not adopt %s", unit)
 		}
 	}

@@ -283,6 +283,7 @@ func TestCalendarRangeEndSlotParityWithOracle(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			var state calendar.State
+			val := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: tc.start}})
 			calls := 0
 			counting := false
 			origDisabled := tc.constraints.DisabledDate
@@ -296,15 +297,14 @@ func TestCalendarRangeEndSlotParityWithOracle(t *testing.T) {
 			consTick := ui.NewSignal(0)
 
 			tt := testkit.New(t, func() {
-				calendar.Calendar(&state, calendar.Options{
+				calendar.Calendar(&state, val, calendar.Options{
 					Mode:   calendar.CalendarRange,
 					Months: tc.months,
-					Value:  calendar.CalendarValue{DateRange: calendar.DateRange{Start: tc.start}},
-					ConstraintsFunc: func() calendar.DateConstraints {
+					Constraints: func() calendar.DateConstraints {
 						_ = consTick.Get()
 						return constraints
 					},
-					Today: tc.start,
+					Today: constTime(tc.start),
 				})
 			}, testkit.WithSize(tc.width, 460), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
@@ -385,18 +385,18 @@ func TestCalendarRangeEndFallbackOnMismatchedLocation(t *testing.T) {
 	start := time.Date(2026, time.April, 10, 0, 0, 0, 0, time.UTC)
 	today := time.Date(2026, time.May, 10, 0, 0, 0, 0, east)
 	var state calendar.State
+	val := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: start}})
 	constraints := calendar.DateConstraints{
 		DisabledDate: func(d time.Time) bool {
 			return d.Location() == east && d.Month() == time.May && d.Day() == 15
 		},
 	}
 	tt := testkit.New(t, func() {
-		calendar.Calendar(&state, calendar.Options{
+		calendar.Calendar(&state, val, calendar.Options{
 			Mode:        calendar.CalendarRange,
 			ShowToday:   true,
-			Value:       calendar.CalendarValue{DateRange: calendar.DateRange{Start: start}},
-			Today:       today,
-			Constraints: constraints,
+			Today:       constTime(today),
+			Constraints: constConstraints(constraints),
 		})
 	}, testkit.WithSize(420, 460), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
@@ -428,15 +428,15 @@ func TestCalendarRangeEndFallbackOnMismatchedLocation(t *testing.T) {
 func TestCalendarRangeZeroTimeCrossingYearZero(t *testing.T) {
 	start := time.Date(1, time.January, 2, 0, 0, 0, 0, time.UTC)
 	var state calendar.State
+	val := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: start}})
 	constraints := calendar.DateConstraints{
 		DisabledDate: func(time.Time) bool { return false },
 	}
 	tt := testkit.New(t, func() {
-		calendar.Calendar(&state, calendar.Options{
+		calendar.Calendar(&state, val, calendar.Options{
 			Mode:        calendar.CalendarRange,
-			Value:       calendar.CalendarValue{DateRange: calendar.DateRange{Start: start}},
-			Today:       start,
-			Constraints: constraints,
+			Today:       constTime(start),
+			Constraints: constConstraints(constraints),
 		})
 	}, testkit.WithSize(420, 460), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
@@ -475,6 +475,7 @@ func TestCalendarRangeMaxDaysMaxIntNoOverflow(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			start := time.Date(2026, time.June, 10, 0, 0, 0, 0, time.UTC)
 			var state calendar.State
+			val := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: start}})
 			constraints := calendar.DateConstraints{
 				MaxDays: math.MaxInt,
 			}
@@ -484,11 +485,10 @@ func TestCalendarRangeMaxDaysMaxIntNoOverflow(t *testing.T) {
 				}
 			}
 			tt := testkit.New(t, func() {
-				calendar.Calendar(&state, calendar.Options{
+				calendar.Calendar(&state, val, calendar.Options{
 					Mode:        calendar.CalendarRange,
-					Value:       calendar.CalendarValue{DateRange: calendar.DateRange{Start: start}},
-					Today:       start,
-					Constraints: constraints,
+					Today:       constTime(start),
+					Constraints: constConstraints(constraints),
 				})
 			}, testkit.WithSize(420, 460), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
@@ -528,12 +528,12 @@ func TestCalendarRangeMaxDaysMaxIntNoOverflow(t *testing.T) {
 		start := time.Date(2026, time.June, 10, 0, 0, 0, 0, time.UTC)
 		minDate := time.Date(2026, time.May, 10, 0, 0, 0, 0, time.UTC)
 		var s2 calendar.State
+		val2 := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: start}})
 		tt2 := testkit.New(t, func() {
-			calendar.Calendar(&s2, calendar.Options{
+			calendar.Calendar(&s2, val2, calendar.Options{
 				Mode:        calendar.CalendarRange,
-				Value:       calendar.CalendarValue{DateRange: calendar.DateRange{Start: start}},
-				Today:       start,
-				Constraints: calendar.DateConstraints{Min: minDate, MaxDays: math.MaxInt},
+				Today:       constTime(start),
+				Constraints: constConstraints(calendar.DateConstraints{Min: minDate, MaxDays: math.MaxInt}),
 			})
 		}, testkit.WithSize(420, 460), testkit.WithMode(theme.AppearanceLight))
 		tt2.SetLocale("en")
@@ -551,6 +551,7 @@ func TestCalendarRangeKeyboardLongSpanCallBudget(t *testing.T) {
 	start := time.Date(2024, time.January, 1, 0, 0, 0, 0, time.UTC)
 	cutoff := time.Date(2025, time.July, 1, 0, 0, 0, 0, time.UTC)
 	var state calendar.State
+	val := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: start}})
 	calls := 0
 	counting := false
 	constraints := calendar.DateConstraints{
@@ -562,11 +563,10 @@ func TestCalendarRangeKeyboardLongSpanCallBudget(t *testing.T) {
 		},
 	}
 	tt := testkit.New(t, func() {
-		calendar.Calendar(&state, calendar.Options{
+		calendar.Calendar(&state, val, calendar.Options{
 			Mode:        calendar.CalendarRange,
-			Value:       calendar.CalendarValue{DateRange: calendar.DateRange{Start: start}},
-			Today:       start,
-			Constraints: constraints,
+			Today:       constTime(start),
+			Constraints: constConstraints(constraints),
 		})
 	}, testkit.WithSize(420, 460), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")

@@ -139,8 +139,8 @@ func (u controls) sampleTools(st *ThemePickerState, v ui.Reader[*SettingsValue])
 	})
 	row := s.Of(s.Width(s.Fill), s.MinWidth(0), s.Wrap(true), s.Gap(6), s.Align(s.Center))
 	ui.Row().Style(row).Children(func() {
-		status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: 2})
-		status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: status.RuntimeAgent})
+		status.SessionWorkerBadge(2, status.SessionWorkerBadgeOptions{})
+		status.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeAgent }, status.SessionRuntimeOptions{})
 		tokens := theme.TokensOf()
 		ui.Row().Style(s.Padding(2, 7), s.Align(s.Center), theme.Style(func(t *theme.Tokens) s.Attr {
 			return s.Of(s.Radius(t.Radius.Small), s.Background(t.Surface.Overlay), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(t.Border.Subtle))

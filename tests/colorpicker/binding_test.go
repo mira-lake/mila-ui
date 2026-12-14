@@ -2,12 +2,14 @@ package colorpicker_test
 
 import (
 	"math"
+	"runtime"
 	"testing"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -31,15 +33,12 @@ func TestRebindingDuringDragCancelsCapture(t *testing.T) {
 				target := ui.NewSignal(a)
 				changes := make(map[*ui.Signal[s.Color]]int)
 				tt := testkit.New(t, func() {
-					colorpicker.ColorPicker(state, nil, colorpicker.Options{
-						ColorFunc:    target.Get,
-						ReduceMotion: true,
-						OnChangeFunc: func() func(s.Color) {
-							bound := target.Get()
-							return func(s.Color) { changes[bound]++ }
-						},
+					ui.DynamicOn(target.Get, func(col *ui.Signal[s.Color]) {
+						colorpicker.ColorPicker(state, col, colorpicker.Options{
+							OnChange: func(s.Color) { changes[col]++ },
+						})
 					})
-				}, testkit.WithSize(420, 560))
+				}, testkit.WithSize(420, 560), testkit.WithReduceMotion(true))
 				tt.SetLocale("en")
 				box := pickerPart(t, tt, ui.RoleSlider, slider).Bounds
 				pt1 := ui.Point{X: box.X + box.W*0.2, Y: box.Y + box.H/2}
@@ -79,12 +78,12 @@ func TestRebindingRetiresFocusedDraft(t *testing.T) {
 			target := ui.NewSignal(a)
 			changes := 0
 			tt := testkit.New(t, func() {
-				colorpicker.ColorPicker(state, nil, colorpicker.Options{
-					ColorFunc:    target.Get,
-					ReduceMotion: true,
-					OnChange:     func(s.Color) { changes++ },
+				ui.DynamicOn(target.Get, func(col *ui.Signal[s.Color]) {
+					colorpicker.ColorPicker(state, col, colorpicker.Options{
+						OnChange: func(s.Color) { changes++ },
+					})
 				})
-			}, testkit.WithSize(420, 560))
+			}, testkit.WithSize(420, 560), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			if !state.Invalid() || state.Draft() != "pending" {
 				t.Fatal("first mount discarded the caller's pending draft")
@@ -124,12 +123,11 @@ func TestPickerUsesWindowAppearanceForTriggerPopupAndMenu(t *testing.T) {
 	tt := testkit.New(t, func() {
 		theme.AdoptAppearance(adopted)
 		colorpicker.ColorPicker(state, value, colorpicker.Options{
-			Label:            "Accent",
-			ReduceMotion:     true,
-			SwatchesFunc:     func() []s.Color { return []s.Color{value.Get()} },
+			Label:            prop.Str("Accent"),
+			Swatches:         func() []s.Color { return []s.Color{value.Get()} },
 			OnSwatchesChange: func([]s.Color) {},
 		})
-	}, testkit.WithSize(420, 560), testkit.WithoutTheme())
+	}, testkit.WithSize(420, 560), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	checkFace := func(role ui.AccessRole, name string, inset float32, want s.Color) {
@@ -174,8 +172,8 @@ func TestChannelSlidersMirrorPointerAndShiftArrows(t *testing.T) {
 	state := colorpicker.NewState(true, colorpicker.FormatHex)
 	value := ui.NewSignal(s.Hex("#FF0000"))
 	tt := testkit.New(t, func() {
-		colorpicker.ColorPicker(state, value, colorpicker.Options{ReduceMotion: true})
-	}, testkit.WithSize(420, 560))
+		colorpicker.ColorPicker(state, value, colorpicker.Options{})
+	}, testkit.WithSize(420, 560), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.SetDirection(ui.RightToLeft)
 	for _, tc := range []struct{ name, end, stepped string }{
@@ -194,5 +192,109 @@ func TestChannelSlidersMirrorPointerAndShiftArrows(t *testing.T) {
 		if got := pickerPart(t, tt, ui.RoleSlider, tc.name).Value; got != tc.end {
 			t.Fatalf("RTL %s Shift+Left = %s, want %s", tc.name, got, tc.end)
 		}
+	}
+}
+
+func TestColorPickerCallerObserveInputDoesNotBreakMouseOpen(t *testing.T) {
+	state := &colorpicker.State{}
+	col := ui.NewSignal(s.Hex("#3B82F6"))
+	callerObserved := 0
+
+	tt := testkit.New(t, func() {
+		colorpicker.ColorPicker(state, col, colorpicker.Options{
+			Label: prop.Str("Accent"),
+		}).ObserveInput(func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerUp {
+				callerObserved++
+			}
+		})
+	}, testkit.WithSize(420, 560), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+
+	trig := pickerPart(t, tt, ui.RoleColorWell, "Accent")
+	tt.ClickAt(trig.Bounds.Center())
+	tt.Frame()
+	if !state.Open() || callerObserved != 1 {
+		t.Fatalf("caller ObserveInput broke ColorPicker mouse open: open=%v callerObserved=%d", state.Open(), callerObserved)
+	}
+}
+
+func TestColorPickerNilSignalLockoutAndCallerDisabled(t *testing.T) {
+	state := &colorpicker.State{}
+	callerDis := ui.NewSignal(false)
+
+	tt := testkit.New(t, func() {
+		ui.Row().Style(s.Gap(8)).Children(func() {
+			ui.Button("Before")
+			colorpicker.ColorPicker(state, nil, colorpicker.Options{
+				Label: prop.Str("Missing Color"),
+			}).Disabled(callerDis)
+			ui.Button("After")
+		})
+	}, testkit.WithSize(480, 160), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+
+	trig := pickerPart(t, tt, ui.RoleColorWell, "Missing Color")
+	if !trig.Disabled {
+		t.Fatalf("nil-color ColorPicker not announced disabled: %+v", trig)
+	}
+	if err := tt.Focus("Before"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("After") {
+		t.Fatal("Tab did not skip nil-color ColorPicker")
+	}
+	tt.ClickAt(trig.Bounds.Center())
+	tt.Frame()
+	if state.Open() {
+		t.Fatal("clicking nil-color ColorPicker opened popover")
+	}
+	if got := tt.StaticEffects(); len(got) != 0 {
+		t.Fatalf("nil-color ColorPicker triggered static effects: %v", got)
+	}
+}
+
+func TestColorPickerRebindAfterOldSignalGCResetsStaleDraft(t *testing.T) {
+	state := colorpicker.NewState(true, colorpicker.FormatHex)
+	mounted := ui.NewSignal(true)
+	var currentSig *ui.Signal[s.Color]
+	mountA := func() {
+		currentSig = ui.NewSignal(s.Hex("#3B82F6"))
+	}
+	mountA()
+
+	tt := testkit.New(t, func() {
+		ui.Show(mounted, func() {
+			colorpicker.ColorPicker(state, currentSig, colorpicker.Options{
+				Label: prop.Str("Brand"),
+			})
+		})
+	}, testkit.WithSize(420, 560), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+
+	if err := tt.Click("Color value"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("stale-draft")
+	if !state.Invalid() || state.Draft() != "stale-draft" {
+		t.Fatalf("expected invalid stale-draft, got invalid=%v draft=%q", state.Invalid(), state.Draft())
+	}
+
+	// Unmount and drop all strong references to the original signal, then GC.
+	mounted.Set(false)
+	currentSig = nil
+	tt.Frame()
+	for range 3 {
+		runtime.GC()
+	}
+
+	// Remount onto a brand new signal carrying the SAME initial sRGB color.
+	currentSig = ui.NewSignal(s.Hex("#3B82F6"))
+	mounted.Set(true)
+	tt.Frame()
+	if state.Invalid() || state.Draft() != "#3B82F6" {
+		t.Fatalf("remount after GC of old signal kept stale draft: invalid=%v draft=%q", state.Invalid(), state.Draft())
 	}
 }

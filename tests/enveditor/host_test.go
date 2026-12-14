@@ -227,7 +227,9 @@ func TestReplacementEditorRetiresHeldButton(t *testing.T) {
 	source := ui.NewSignalFunc(rows, nil)
 	calls := 0
 	tt := testkit.New(t, func() {
-		enveditor.Editor(nil, source, enveditor.Options{StateFunc: owner.Get, Environment: true, OnChange: func(next []enveditor.Variable) { calls++; rows = next; source.Set(next) }})
+		ui.DynamicOn(owner.Get, func(st *enveditor.State) {
+			enveditor.Editor(st, source, enveditor.Options{Environment: true, OnChange: func(next []enveditor.Variable) { calls++; rows = next; source.Set(next) }})
+		})
 	}, testkit.WithSize(640, 480)).Tester
 	tt.SetLocale("en")
 	release := pressButton(t, tt, "Remove: Variable name 1")
@@ -268,13 +270,15 @@ func TestEditorMixedButtonRelease(t *testing.T) {
 
 func TestEditorSignalBindingsAndDisableLayers(t *testing.T) {
 	rows := ui.NewSignalFunc([]enveditor.Variable{{ID: "id", Key: "OLD", Value: "draft"}}, nil)
-	disabled, outer := ui.NewSignal(false), ui.NewSignal(false)
+	ancestorDis, outer := ui.NewSignal(false), ui.NewSignal(false)
 	var state enveditor.State
 	calls := 0
 	h := testkit.New(t, func() {
-		enveditor.Editor(&state, rows, enveditor.Options{
-			DisabledFunc: disabled.Get, OnChange: func(next []enveditor.Variable) { calls++; rows.Set(next) },
-		}).Disabled(outer)
+		ui.Column().Disabled(ancestorDis).Children(func() {
+			enveditor.Editor(&state, rows, enveditor.Options{
+				OnChange: func(next []enveditor.Variable) { calls++; rows.Set(next) },
+			}).Disabled(outer)
+		})
 	})
 	h.SetLocale("en")
 	h.AssertBudget("external row update", testkit.Budget{Made: testkit.Zero}, func() {
@@ -288,7 +292,7 @@ func TestEditorSignalBindingsAndDisableLayers(t *testing.T) {
 	if calls != 2 || rows.Peek()[0].Key != "NEW" {
 		t.Fatal("key undo did not reach host")
 	}
-	for _, sig := range []*ui.Signal[bool]{disabled, outer} {
+	for _, sig := range []*ui.Signal[bool]{ancestorDis, outer} {
 		release := pressButton(t, h.Tester, "Add variable")
 		sig.Set(true)
 		release()
@@ -301,5 +305,56 @@ func TestEditorSignalBindingsAndDisableLayers(t *testing.T) {
 	h.MustClick("Add variable")
 	if calls != 3 || !h.Focused("Variable name 2") {
 		t.Fatal("enable did not restore editing")
+	}
+}
+
+func TestEnvEditorDisabledContract(t *testing.T) {
+	var rows *ui.Signal[[]enveditor.Variable]
+	calls := 0
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			var state enveditor.State
+			rows = ui.NewSignalFunc([]enveditor.Variable(nil), nil)
+			return enveditor.Editor(&state, rows, enveditor.Options{
+				Environment: true,
+				OnChange: func(next []enveditor.Variable) {
+					calls++
+					rows.Set(next)
+				},
+			})
+		},
+		ChurnInternal: func(h *testkit.Harness) {
+			rows.Set([]enveditor.Variable{{ID: "a", Key: "APP", Value: "churned"}})
+			h.Frame()
+			rows.Set(nil)
+			h.Frame()
+		},
+		Trigger: func(h *testkit.Harness) {
+			if btn, ok := h.AccessByRole(ui.RoleButton, "添加变量"); ok && btn.Bounds.W > 0 && btn.Bounds.H > 0 {
+				h.ClickAt(testkit.AccessCenter(btn))
+			}
+		},
+		Fires: func() int { return calls },
+	})
+}
+
+func TestRejectedEditAndUndoEmitNoDuplicateOnChange(t *testing.T) {
+	f, tt := setup(t)
+	// First accepted edit to build native undo history.
+	click(t, tt, "Variable name 1")
+	tt.Key(ui.Ctrl, ui.KeyA)
+	tt.Type("RENAMED")
+	if f.changes != 1 || f.values[0].Key != "RENAMED" {
+		t.Fatalf("accepted edit failed: changes=%d rows=%+v", f.changes, f.values)
+	}
+	// Reject undo: host must see exactly one proposal and field must revert cleanly.
+	f.adopt = false
+	tt.Key(ui.Ctrl, ui.KeyZ)
+	tt.Frame()
+	if f.changes != 2 || f.values[0].Key != "RENAMED" {
+		t.Fatalf("rejected undo emitted duplicate or mutated host: changes=%d rows=%+v", f.changes, f.values)
+	}
+	if field, _ := tt.AccessByRole(ui.RoleTextField, "Variable name 1"); field.Value != "RENAMED" {
+		t.Fatalf("rejected undo did not restore field buffer: %+v", field)
 	}
 }

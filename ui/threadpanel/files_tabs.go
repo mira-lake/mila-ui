@@ -381,7 +381,7 @@ func renderFilesTabItem(
 
 	rootPath := data.RootPath
 	menu.ContextMenu(tabBox, fieldSignal(state.tabMenuFlag(tabPath)), groups, menu.ContextMenuOptions{
-		Label: name,
+		Label: prop.Str(name),
 		OnAction: func(id string) {
 			if handleCopyPathAction(id, rootPath, tabPath, o.OnCopyPath) {
 				return
@@ -633,7 +633,7 @@ func renderFilesRow2Header(
 				})
 			}
 			menu.ContextMenu(pathBtn, fieldSignal(&state.pathMenuOpen), pathGroups, menu.ContextMenuOptions{
-				Label: displayPath,
+				Label: prop.Str(displayPath),
 				OnAction: func(id string) {
 					if handleCopyPathAction(id, rootPath, docPath, onCopy) {
 						return
@@ -782,24 +782,25 @@ func renderFilesFrontmatterTrigger(state *FilesState, reduced bool) {
 		}
 	})
 
-	hovercard.HoverCard(btn, hovercard.Options{
-		Placement:    hovercard.BottomStart,
-		Width:        280,
-		MaxHeight:    240,
-		Interactive:  false,
-		ReduceMotion: reduced,
-	}, func() {
-		ctok := *theme.TokensOf().Peek()
-		previewBg := ctok.RestingSurface(ctok.Surface.Inset)
-		ui.Column().Key("frontmatter-card").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
-			ui.Row().Key("frontmatter-card-header").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
-				ui.Icon(icons.Braces()).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.TextColor(ctok.Text.Muted), s.NoShrink(true)).AccessHidden(true)
-				ui.Text(pillLabel).Style(s.FontSize(ctok.Typography.Caption), s.FontWeight(600), s.TextColor(ctok.Text.Primary), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+	withPanelOverlayReduced(reduced, func() {
+		hovercard.HoverCard(btn, hovercard.Options{
+			Placement:   hovercard.BottomStart,
+			Width:       280,
+			MaxHeight:   240,
+			Interactive: false,
+		}, func() {
+			ctok := *theme.TokensOf().Peek()
+			previewBg := ctok.RestingSurface(ctok.Surface.Inset)
+			ui.Column().Key("frontmatter-card").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
+				ui.Row().Key("frontmatter-card-header").Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
+					ui.Icon(icons.Braces()).Style(s.Width(theme.IconSmall), s.Height(theme.IconSmall), s.TextColor(ctok.Text.Muted), s.NoShrink(true)).AccessHidden(true)
+					ui.Text(pillLabel).Style(s.FontSize(ctok.Typography.Caption), s.FontWeight(600), s.TextColor(ctok.Text.Primary), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+				})
+				ui.Box().Key("frontmatter-card-body").Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceTight), s.Background(previewBg), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(ctok.Border.Hairline), s.Radius(ctok.Radius.Control)).Children(func() {
+					ui.Text(trimmed).Style(s.Font(ctok.Typography.MonoFont), s.FontSize(ctok.Typography.Micro), s.TextColor(ctok.Text.Secondary))
+				})
+				ui.Text(hintLabel).Style(s.FontSize(ctok.Typography.Micro), s.TextColor(ctok.Text.Muted), s.SingleLine(true))
 			})
-			ui.Box().Key("frontmatter-card-body").Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceTight), s.Background(previewBg), s.BorderWidth(theme.BorderWidthBase), s.BorderColor(ctok.Border.Hairline), s.Radius(ctok.Radius.Control)).Children(func() {
-				ui.Text(trimmed).Style(s.Font(ctok.Typography.MonoFont), s.FontSize(ctok.Typography.Micro), s.TextColor(ctok.Text.Secondary))
-			})
-			ui.Text(hintLabel).Style(s.FontSize(ctok.Typography.Micro), s.TextColor(ctok.Text.Muted), s.SingleLine(true))
 		})
 	})
 }

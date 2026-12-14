@@ -175,14 +175,14 @@ func TestNativeSelectionRevealScrollAndIntents(t *testing.T) {
 	width := ui.NewSignal(float32(900))
 	tt := testkit.New(t, func() {
 		ui.Current().SetTheme(theme.Theme(true))
-		searchresults.Panel(&s, searchresults.Options{WidthFunc: width.Get, OnSearch: func(r searchresults.Request) { searches++ }, OnOpen: func(r searchresults.Result) { opens++ }, Preview: func(p searchresults.Preview) ui.Element {
+		searchresults.Panel(&s, searchresults.Options{OnSearch: func(r searchresults.Request) { searches++ }, OnOpen: func(r searchresults.Result) { opens++ }, Preview: func(p searchresults.Preview) ui.Element {
 			p.OnReveal(func(r searchresults.Result) {
 				m := r.Match()
 				reader.Select(m.Start, m.End)
 				reader.Refresh()
 			})
 			return codeeditor.CodeEditor(&reader, codeeditor.Options{Title: doc.Title(), Label: "preview", Height: 240})
-		}})
+		}}).Style(style.Width(width.Get))
 	}, testkit.WithSize(900, 520), testkit.WithoutTheme())
 	tt.SetLocale("en")
 	tt.Frame()
@@ -296,7 +296,7 @@ func BenchmarkSearchResultsRebuild(b *testing.B) {
 			}
 			var s searchresults.State
 			s.Apply(s.Begin("hit"), searchresults.Batch{Results: rows, Complete: true})
-			tt := testkit.New(b, func() { searchresults.Panel(&s, searchresults.Options{Width: 900, ReduceMotion: true}) }, testkit.WithSize(900, 500), testkit.WithoutTheme())
+			tt := testkit.New(b, func() { searchresults.Panel(&s, searchresults.Options{Width: 900}) }, testkit.WithSize(900, 500), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 			tt.Advance(time.Second)
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -321,8 +321,15 @@ func TestFadePaintsWithoutViewLoop(t *testing.T) {
 			builds := 0
 			tt := testkit.New(t, func() {
 				builds++
-				e := ui.Box().Style(style.Size(120, 60), style.Background(style.RGB(90, 120, 150)))
-				searchresults.FadePreview(e, reveal.Get, mode.local)
+				buildBox := func() {
+					e := ui.Box().Style(style.Size(120, 60), style.Background(style.RGB(90, 120, 150)))
+					searchresults.FadePreview(e, reveal.Get)
+				}
+				if mode.local {
+					theme.WithReducedMotion(ui.NewSignal(true), buildBox)
+				} else {
+					buildBox()
+				}
 			}, testkit.WithSize(160, 80), testkit.WithReduceMotion(mode.system))
 			settled := tt.Image().RGBAAt(20, 20)
 			before := builds
@@ -387,8 +394,8 @@ func TestHoverDoesNotImpersonateCurrentMatch(t *testing.T) {
 		s.Apply(s.Begin("hit"), searchresults.Batch{Results: rows, Complete: true})
 		tt := testkit.New(t, func() {
 			ui.Current().SetTheme(app.Theme)
-			searchresults.Panel(&s, searchresults.Options{Width: 900, ReduceMotion: true})
-		}, testkit.WithSize(900, 500), testkit.WithoutTheme())
+			searchresults.Panel(&s, searchresults.Options{Width: 900})
+		}, testkit.WithSize(900, 500), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 		first, ok := tt.Find("copy.go · ui/copy.go · 1:1")
 		if !ok {
 			t.Fatal("first row missing")
@@ -420,8 +427,8 @@ func TestStateHintsRetryAndPreviewIdentity(t *testing.T) {
 	var s searchresults.State
 	submissions := 0
 	tt := testkit.New(t, func() {
-		searchresults.Panel(&s, searchresults.Options{Width: 430, ReduceMotion: true, OnSearch: func(searchresults.Request) { submissions++ }, OnOpen: func(searchresults.Result) {}})
-	}, testkit.WithSize(450, 500))
+		searchresults.Panel(&s, searchresults.Options{Width: 430, OnSearch: func(searchresults.Request) { submissions++ }, OnOpen: func(searchresults.Result) {}})
+	}, testkit.WithSize(450, 500), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	request := s.Begin("hit")
 	tt.Frame()
@@ -537,9 +544,9 @@ func TestNarrowListKeepsAllLocalizedKeyHintsVisible(t *testing.T) {
 				s.Apply(s.Begin("hit"), searchresults.Batch{Results: hits(t, doc, "hit"), Complete: true})
 				tt := testkit.New(t, func() {
 					searchresults.Panel(&s, searchresults.Options{
-						Width: width, ReduceMotion: true, OnOpen: func(searchresults.Result) {},
+						Width: width, OnOpen: func(searchresults.Result) {},
 					})
-				}, testkit.WithSize(900, 500), testkit.WithoutTheme())
+				}, testkit.WithSize(900, 500), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 				tt.SetLocale(sample.locale)
 				for _, hint := range sample.hints {
 					entry, ok := tt.AccessByRole(ui.RoleGroup, hint)
@@ -580,8 +587,8 @@ func TestNativeResultsPreserveSelectionAndScrollAcrossReceipts(t *testing.T) {
 	req := s.Begin("hit")
 	s.Apply(req, searchresults.Batch{Results: rows})
 	tt := testkit.New(t, func() {
-		searchresults.Panel(&s, searchresults.Options{Width: 900, ReduceMotion: true})
-	}, testkit.WithSize(900, 500), testkit.WithoutTheme())
+		searchresults.Panel(&s, searchresults.Options{Width: 900})
+	}, testkit.WithSize(900, 500), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -623,12 +630,11 @@ func TestNativeWidePointerAndNarrowFocusRecovery(t *testing.T) {
 	width := ui.NewSignal(float32(900))
 	tt := testkit.New(t, func() {
 		searchresults.Panel(&s, searchresults.Options{
-			WidthFunc: width.Get, ReduceMotion: true,
 			Preview: func(p searchresults.Preview) ui.Element {
 				return codeeditor.CodeEditor(&reader, codeeditor.Options{Label: "preview", Height: 220})
 			},
-		})
-	}, testkit.WithSize(900, 500), testkit.WithoutTheme())
+		}).Style(style.Width(width.Get))
+	}, testkit.WithSize(900, 500), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	row, ok := tt.Find("notes · notes · 2:1")
 	if !ok {
@@ -664,8 +670,8 @@ func TestControlsOnlyNarrowPreviewCanReturnWithKeyboard(t *testing.T) {
 	var s searchresults.State
 	s.Apply(s.Begin("hit"), searchresults.Batch{Results: hits(t, doc, "hit"), Complete: true})
 	tt := testkit.New(t, func() {
-		searchresults.Panel(&s, searchresults.Options{Width: 430, ReduceMotion: true})
-	}, testkit.WithSize(900, 500), testkit.WithoutTheme())
+		searchresults.Panel(&s, searchresults.Options{Width: 430})
+	}, testkit.WithSize(900, 500), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	if err := tt.Click("Search files"); err != nil {
 		t.Fatal(err)
@@ -701,8 +707,8 @@ func TestBlackAppearanceKeepsPureBlackRowInteriors(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	tt := testkit.New(t, func() {
 		ui.Current().SetTheme(app.Theme)
-		searchresults.Panel(&s, searchresults.Options{Width: 900, ReduceMotion: true})
-	}, testkit.WithSize(900, 500), testkit.WithoutTheme())
+		searchresults.Panel(&s, searchresults.Options{Width: 900})
+	}, testkit.WithSize(900, 500), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	first, ok := tt.Find("copy.go · ui/copy.go · 1:1")
 	if !ok {
 		t.Fatal("first row missing")
@@ -733,23 +739,67 @@ func TestBlackAppearanceKeepsPureBlackRowInteriors(t *testing.T) {
 
 func TestPanelInvalidDimensionsUseDefaults(t *testing.T) {
 	var s searchresults.State
-	width, height := ui.NewSignal(float32(0)), ui.NewSignal(float32(0))
 	tt := testkit.New(t, func() {
-		searchresults.Panel(&s, searchresults.Options{WidthFunc: width.Get, HeightFunc: height.Get}).Label("Search panel")
+		searchresults.Panel(&s, searchresults.Options{}).Label("Search panel")
 	}, testkit.WithSize(680, 540))
 	baseline, ok := tt.Find("Search panel")
 	if !ok {
 		t.Fatal("default search panel missing")
 	}
 	for _, invalid := range []float32{float32(math.NaN()), float32(math.Inf(1)), float32(math.Inf(-1))} {
-		width.Set(invalid)
-		height.Set(invalid)
-		tt.Frame()
-		got, ok := tt.Find("Search panel")
+		var st searchresults.State
+		cur := testkit.New(t, func() {
+			searchresults.Panel(&st, searchresults.Options{Width: invalid, Height: invalid}).Label("Search panel")
+		}, testkit.WithSize(680, 540))
+		got, ok := cur.Find("Search panel")
 		if !ok || got != baseline {
 			t.Fatalf("dimension %v produced %+v, default bounds %+v", invalid, got, baseline)
 		}
 	}
+}
+
+func TestPanelDisabledContract(t *testing.T) {
+	doc := searchresults.NewDocument("a", "1", "copy.go", "ui/copy.go", "hit\nhit")
+	rows := hits(t, doc, "hit")
+	makeState := func() *searchresults.State {
+		st := new(searchresults.State)
+		req := st.Begin("hit")
+		st.Apply(req, searchresults.Batch{Results: rows, Complete: true})
+		return st
+	}
+	states := []*searchresults.State{makeState(), makeState()}
+	phase := 0
+	var (
+		active *searchresults.State
+		fires  int
+	)
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			active = states[phase]
+			phase++
+			return searchresults.Panel(active, searchresults.Options{
+				Width:    320,
+				Height:   148,
+				OnSearch: func(searchresults.Request) { fires++ },
+				OnOpen:   func(searchresults.Result) { fires++ },
+			})
+		},
+		ChurnInternal: func(h *testkit.Harness) {
+			active.Select(rows[1].ID())
+			h.SettleFrames(1)
+			active.Select(rows[0].ID())
+		},
+		Trigger: func(h *testkit.Harness) {
+			for _, node := range h.AccessAll() {
+				if node.Role == ui.RoleButton && !node.Offscreen && node.Bounds.W > 0 && node.Bounds.H > 0 {
+					h.ClickAt(testkit.AccessCenter(node))
+					h.SettleFrames(1)
+					return
+				}
+			}
+		},
+		Fires: func() int { return fires },
+	})
 }
 
 func cropRectBytes(img *image.RGBA, r image.Rectangle) []byte {
@@ -777,15 +827,14 @@ func TestSearchResultsFileTypeIconsAndIconTint(t *testing.T) {
 		tt := testkit.New(t, func() {
 			ui.Current().SetTheme(theme.Theme(true))
 			searchresults.Panel(&s, searchresults.Options{
-				Width:        900,
-				Height:       360,
-				ReduceMotion: true,
-				IconTint:     tint,
+				Width:    900,
+				Height:   360,
+				IconTint: tint,
 				Preview: func(_ searchresults.Preview) ui.Element {
 					return ui.Box().Style(style.Size(style.Fill))
 				},
 			})
-		}, testkit.WithSize(900, 380), testkit.WithoutTheme())
+		}, testkit.WithSize(900, 380), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 		if selectTitle != "" {
 			if err := tt.Click(selectTitle); err != nil {
 				t.Fatalf("selecting %q: %v", selectTitle, err)

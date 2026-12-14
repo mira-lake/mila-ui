@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/status"
@@ -43,11 +44,13 @@ var indicatorSpecs = []indicatorSpec{
 }
 
 func indicatorCode(symbol, label string, reduced bool) string {
-	return fmt.Sprintf(`status.StatusIndicator(status.StatusIndicatorOptions{
-    State: %s,
-    Label: %q,
-    ReduceMotion: %t,
-})`, symbol, label, reduced)
+	call := fmt.Sprintf(`status.StatusIndicator(func() status.State { return %s }, status.StatusIndicatorOptions{
+    Label: prop.Str(%q),
+})`, symbol, label)
+	if reduced {
+		return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + call + "\n})"
+	}
+	return call
 }
 
 func (d *statusIndicatorSettings) detail(locale string) documentDetail {
@@ -60,7 +63,9 @@ func (d *statusIndicatorSettings) detail(locale string) documentDetail {
 		Title: galleryText(locale, "indicatorChangesTitle"),
 		Preview: func(_ float32) {
 			c := ui.Current()
-			status.StatusIndicator(status.StatusIndicatorOptions{StateFunc: func() status.State { return status.State(d.State.Get()) }, Label: galleryText(c.Locale(), "indicatorSample"), ReduceMotionFunc: d.ReduceMotion.Get})
+			galleryWithReduced(d.ReduceMotion, func() {
+				status.StatusIndicator(func() status.State { return status.State(d.State.Get()) }, status.StatusIndicatorOptions{Label: func() string { return galleryText(c.Locale(), "indicatorSample") }})
+			})
 		},
 		Settings: func() {
 			c := ui.Current()
@@ -73,7 +78,7 @@ func (d *statusIndicatorSettings) detail(locale string) documentDetail {
 						}
 						return button.Quiet
 					}, func(v button.Variant) {
-						button.Button(galleryText(c.Locale(), spec.TitleKey), button.Options{Style: button.Style{
+						button.Button(func() string { return galleryText(c.Locale(), spec.TitleKey) }, button.Options{Style: button.Style{
 							Size:    button.Small,
 							Variant: v,
 						}}).OnClick(func() { d.State.Set(uint8(spec.State)) })
@@ -84,18 +89,25 @@ func (d *statusIndicatorSettings) detail(locale string) documentDetail {
 		},
 	}}
 	for _, spec := range indicatorSpecs {
+		spec := spec
 		stages = append(stages, documentStage{
 			ID:    spec.ID,
 			Title: galleryText(locale, spec.TitleKey),
 			Preview: func(_ float32) {
-				status.StatusIndicator(status.StatusIndicatorOptions{State: spec.State})
+				status.StatusIndicator(func() status.State { return spec.State }, status.StatusIndicatorOptions{})
 			},
 		})
 	}
 	return documentDetail{
 		Stages: stages,
 		BuildCode: func() string {
-			key := statusIndicatorCodeKey{language: locale, state: status.State(d.State.Get()), reduceMotion: d.ReduceMotion.Get()}
+			lang := locale
+			if c := mount.CurrentOrNil(); c != nil {
+				if cur := c.Locale(); cur != "" {
+					lang = cur
+				}
+			}
+			key := statusIndicatorCodeKey{language: lang, state: status.State(d.State.Get()), reduceMotion: d.ReduceMotion.Get()}
 			if d.code.matches(key) {
 				return d.code.text
 			}
@@ -114,7 +126,7 @@ func (d *statusIndicatorSettings) detail(locale string) documentDetail {
 				b.WriteString(indicatorCode(symbol, galleryText(key.language, "indicatorSample"), key.reduceMotion))
 				b.WriteString("\n\n// All task status phases")
 				for _, spec := range indicatorSpecs {
-					fmt.Fprintf(&b, "\nstatus.StatusIndicator(status.StatusIndicatorOptions{State: %s})", spec.Symbol)
+					fmt.Fprintf(&b, "\nstatus.StatusIndicator(func() status.State { return %s }, status.StatusIndicatorOptions{})", spec.Symbol)
 				}
 				return b.String()
 			})

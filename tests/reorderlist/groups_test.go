@@ -25,7 +25,7 @@ func BenchmarkGroupsMovePolicy(b *testing.B) {
 			var state reorderlist.State
 			calls := 0
 			options := reorderlist.GroupOptions{
-				List: reorderlist.Options{Height: 240, ReduceMotion: true},
+				List: reorderlist.Options{Height: 240},
 				CanMove: func(reorderlist.GroupMove) bool {
 					calls++
 					return false
@@ -34,7 +34,7 @@ func BenchmarkGroupsMovePolicy(b *testing.B) {
 			}
 			tt := testkit.New(b, func() {
 				reorderlist.Groups(&state, groups, options)
-			}, testkit.WithSize(400, 280))
+			}, testkit.WithSize(400, 280), testkit.WithReduceMotion(true))
 			tt.Advance(time.Second)
 			calls = 0
 			b.ReportAllocs()
@@ -64,14 +64,14 @@ func TestGroupsTransferEmptyCancelRejectMutationAndFocus(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Show(mounted, func() {
 			reorderlist.Groups(&state, groups, reorderlist.GroupOptions{
-				List: reorderlist.Options{Compact: true, DisabledFunc: disabled.Get},
+				List: reorderlist.Options{Compact: true},
 				OnMove: func(m reorderlist.GroupMove) {
 					moves = append(moves, m)
 					if adopt {
 						groups.Set(reorderlist.ApplyGroupMove(groups.Peek(), m))
 					}
 				},
-			})
+			}).Disabled(disabled)
 		})
 		ui.Show(func() bool { return !mounted.Get() }, func() {
 			ui.Text("Unmounted")
@@ -307,10 +307,10 @@ func TestGroupsRevealAfterHostTransferUsesDestinationBounds(t *testing.T) {
 			}, nil)
 			tt := testkit.New(t, func() {
 				reorderlist.Groups(&state, groups, reorderlist.GroupOptions{
-					List:   reorderlist.Options{Height: 145, Compact: true, ReduceMotion: reduced},
+					List:   reorderlist.Options{Height: 145, Compact: true},
 					OnMove: func(reorderlist.GroupMove) { t.Error("host transfer emitted a move intent") },
 				})
-			}, testkit.WithSize(400, 300))
+			}, testkit.WithSize(400, 300), testkit.WithReduceMotion(reduced))
 			tt.SetLocale("en")
 			tt.Frame()
 			_, _, before := gripCenter(t, tt, "Alpha", 1, 4)
@@ -374,7 +374,7 @@ func TestGroupedPointerDropReversalAndNativeChildIdentity(t *testing.T) {
 			Children(func() { ui.Text("Value") })
 	}
 	groups := ui.NewSignalFunc([]reorderlist.Group{
-		{ID: "a", Title: "Favorites", Items: []reorderlist.Item{{ID: "x", Title: "One", Actions: buildAction}}},
+		{ID: "a", Title: "Favorites", Items: []reorderlist.Item{{ID: "x", Revision: 1, Title: "One", Actions: buildAction}}},
 		{ID: "b", Title: "Available"},
 	}, nil)
 	tt := testkit.New(t, func() {
@@ -449,10 +449,9 @@ func TestInvalidGroupedItemIDLeavesBodyAndActionsUsable(t *testing.T) {
 			{ID: "second", Title: "Second group", Items: []reorderlist.Item{{ID: "valid", Title: "Valid item"}}},
 		}
 		reorderlist.Groups(&state, groups, reorderlist.GroupOptions{
-			List:   reorderlist.Options{ReduceMotion: true},
 			OnMove: func(reorderlist.GroupMove) { t.Error("invalid identities allowed a move") },
 		})
-	}, testkit.WithSize(640, 480))
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	if !tt.HasText("Invalid item") {
 		t.Fatal("invalid item ID replaced the item body with a group header")
@@ -479,7 +478,6 @@ func TestGroupsCheckLivePermissionsAtDelivery(t *testing.T) {
 				var moves []reorderlist.GroupMove
 				permit := true
 				options := reorderlist.GroupOptions{
-					List:   reorderlist.Options{ReduceMotion: true},
 					OnMove: func(m reorderlist.GroupMove) { moves = append(moves, m) },
 				}
 				if change == "policy" || change == "cancel in policy" {
@@ -495,7 +493,7 @@ func TestGroupsCheckLivePermissionsAtDelivery(t *testing.T) {
 					ui.Column().Style(s.Width(s.Fill)).Children(func() {
 						reorderlist.Groups(&state, groups, options)
 					})
-				}, testkit.WithSize(500, 440))
+				}, testkit.WithSize(500, 440), testkit.WithReduceMotion(true))
 				tt.SetLocale("en")
 
 				applyChange := func() {

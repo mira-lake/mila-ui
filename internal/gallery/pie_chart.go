@@ -8,7 +8,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -81,11 +80,11 @@ func (k pieDemoKey) snapshot() chart.PieChartSnapshot {
 }
 
 func (d *pieChartDemo) options(index int, language string) chart.PieChartOptions {
-	o := chart.PieChartOptions{Label: pieCopy(language, "ChartLabel"), Description: pieCopy(language, "Keys"), Unit: "kToken", Height: 260, Donut: index > 0, ShowTotal: index >= 2, CenterLabel: pieCopy(language, "VisibleTotal"), DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get, LoadingFunc: d.loading, ErrorFunc: func() string { return d.failure(language) }, FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) }}
+	o := chart.PieChartOptions{Label: prop.Str(pieCopy(language, "ChartLabel")), Description: prop.Str(pieCopy(language, "Keys")), Unit: prop.Str("kToken"), Height: 260, Donut: index > 0, ShowTotal: index >= 2, CenterLabel: prop.Str(pieCopy(language, "VisibleTotal")), Loading: d.loading, Error: func() string { return d.failure(language) }, FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) }}
 
 	if index == 3 {
-		o.Description = pieCopy(language, "LinkKeys")
-		o.SelectedIDFunc = d.SelectedID.Get
+		o.Description = prop.Str(pieCopy(language, "LinkKeys"))
+		o.SelectedID = d.SelectedID.Get
 		o.OnActivate = func(id string) {
 			if d.SelectedID.Peek() == id {
 				d.SelectedID.Set("")
@@ -116,23 +115,35 @@ func renderPieChart(index int, d *pieChartDemo, compact bool) {
 	})
 	o := d.options(index, language)
 	if compact {
-		o.Label, o.Description = "", ""
+		o.Label, o.Description = nil, nil
 		o.Height, o.HideLegend, o.HideReadout = 96, true, true
-		o.ShowTotal, o.ReduceMotion = false, true
-		o.ReduceMotionFunc = nil
+		o.ShowTotal = false
 	}
-	type layout struct{ Empty, Hide bool }
-	mount.Keyed(func() layout {
-		return layout{d.empty(), o.HideReadout || index == 2 && d.HideReadout.Get()}
-	}, func(view layout) {
-		opts := o
-		opts.HideReadout = view.Hide
-		state := &d.Chart
-		if view.Empty {
-			state = &d.Empty
-		}
-		chart.PieChart(state, opts)
-	})
+	mountChart := func() {
+		ui.DynamicOn(func() uint8 {
+			var bits uint8
+			if d.empty() {
+				bits |= 1
+			}
+			if o.HideReadout || index == 2 && d.HideReadout.Get() {
+				bits |= 2
+			}
+			return bits
+		}, func(bits uint8) {
+			opts := o
+			opts.HideReadout = bits&2 != 0
+			state := &d.Chart
+			if bits&1 != 0 {
+				state = &d.Empty
+			}
+			chart.PieChart(state, opts).Disabled(d.Disabled.Get)
+		})
+	}
+	if compact {
+		galleryWithReduced(prop.True, mountChart, style.Width(style.Fill), style.MinWidth(0))
+	} else {
+		galleryWithReduced(d.Reduced, mountChart, style.Width(style.Fill), style.MinWidth(0))
+	}
 	if index == 3 && !compact {
 		ui.Show(func() bool { return !d.empty() }, func() { d.details(language) })
 	}
@@ -232,24 +243,38 @@ func (d *pieChartDemo) source(index int, language string) string {
 		if index == 3 {
 			b.WriteString("selected := ui.NewSignal(\"\")\n")
 		}
-		b.WriteString("\n// View\nchart.PieChart(&model.Chart, chart.PieChartOptions{\n")
+		b.WriteString("\n// View\n")
 		description := pieCopy(language, "Keys")
 		if index == 3 {
 			description = pieCopy(language, "LinkKeys")
 		}
-		fmt.Fprintf(&b, "    Label: %q, Description: %q, Unit: \"kToken\", Height: 260,\n    Donut: %t, ShowTotal: %t, CenterLabel: %q,\n", pieCopy(language, "ChartLabel"), description, index > 0, index >= 2, pieCopy(language, "VisibleTotal"))
-		if index == 2 {
-			fmt.Fprintf(&b, "    HideReadout: %t,\n", d.HideReadout.Get())
+		loadStr := "prop.False"
+		if d.Mode.Get() == 1 {
+			loadStr = "prop.True"
 		}
-		fmt.Fprintf(&b, "    Disabled: %t, ReduceMotion: %t, Loading: %t, Error: %q,\n    FormatValue: func(v float64) string { return fmt.Sprintf(\"%%.0f\", v) },\n", d.Disabled.Get(), d.Reduced.Get(), d.Mode.Get() == 1, map[bool]string{true: lineCopy(language, "Failure")}[d.Mode.Get() == 2])
+		var callBuf strings.Builder
+		callBuf.WriteString("chart.PieChart(&model.Chart, chart.PieChartOptions{\n")
+		fmt.Fprintf(&callBuf, "    Label: prop.Str(%q), Description: prop.Str(%q), Unit: prop.Str(\"kToken\"), Height: 260,\n    Donut: %t, ShowTotal: %t, CenterLabel: prop.Str(%q),\n", pieCopy(language, "ChartLabel"), description, index > 0, index >= 2, pieCopy(language, "VisibleTotal"))
+		if index == 2 {
+			fmt.Fprintf(&callBuf, "    HideReadout: %t,\n", d.HideReadout.Get())
+		}
+		fmt.Fprintf(&callBuf, "    Loading: %s, Error: prop.Str(%q),\n    FormatValue: func(v float64) string { return fmt.Sprintf(\"%%.0f\", v) },\n", loadStr, map[bool]string{true: lineCopy(language, "Failure")}[d.Mode.Get() == 2])
 		if index == 3 {
-			b.WriteString(`    SelectedIDFunc: selected.Get,
+			callBuf.WriteString(`    SelectedID: selected.Get,
     OnActivate: func(id string) {
         if selected.Peek() == id { selected.Set("") } else { selected.Set(id) }
     },
 `)
 		}
-		b.WriteString("})")
+		callBuf.WriteString("})")
+		if d.Disabled.Get() {
+			callBuf.WriteString(".Disabled(true)")
+		}
+		call := callBuf.String()
+		if d.Reduced.Get() {
+			call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
+		}
+		b.WriteString(call)
 		if index == 3 {
 			b.WriteString(`
 // Match the legend's first-seen order in this initial snapshot.

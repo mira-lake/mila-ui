@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestHeldTextPanelSaveWithConcurrentStateChange(t *testing.T) {
@@ -34,14 +35,13 @@ func TestHeldTextPanelSaveWithConcurrentStateChange(t *testing.T) {
 					Hidden(func() bool { return delivered.Get() && event == "hidden" }).
 					Disabled(func() bool { return delivered.Get() && event == "disabled" })
 				route.Children(func() {
-					floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
+					floatingpanel.TextPanel(&state, constSource(source), floatingpanel.TextPanelOptions{
 						PanelOptions: floatingpanel.PanelOptions{
-							Title:        "Edit",
-							ReduceMotion: true,
-							OnClose:      func() { closes++ },
+							Title:   prop.Str("Edit"),
+							OnClose: func() { closes++ },
 						},
-						Label:            "Name",
-						BusyFunc:         func() bool { return delivered.Get() && event == "busy" },
+						Label:            prop.Str("Name"),
+						Busy:             func() bool { return delivered.Get() && event == "busy" },
 						ConfirmUnchanged: true,
 						OnConfirm: func(ch floatingpanel.Change) error {
 							changes = append(changes, ch)
@@ -52,7 +52,7 @@ func TestHeldTextPanelSaveWithConcurrentStateChange(t *testing.T) {
 						},
 					})
 				})
-			}, testkit.WithSize(640, 400))
+			}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 
 			release := pressAction(t, tt, "Save")

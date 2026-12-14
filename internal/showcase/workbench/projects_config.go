@@ -132,7 +132,7 @@ func renderProjectConfigDialog(
 ) {
 	f := newProjectConfig(state, projects, nodes, locale, reduced)
 	surface.Dialog(ui.NewSignal(true), surface.DialogOptions{
-		TitleFunc: f.title, Icon: icons.SlidersHorizontal(), Width: projectsConfigFallbackWidth, OnDismiss: f.cancel,
+		Title: f.title, Icon: icons.SlidersHorizontal(), Width: projectsConfigFallbackWidth, OnDismiss: f.cancel,
 	}, func() { f.sections(false, onRemoved) }, func() { f.actions(f.saveLabel, onSaved) }, f.owner)
 }
 
@@ -158,7 +158,7 @@ func (f *projectConfig) sections(fillHeight bool, onRemoved func(string)) {
 	}
 	wrap.Children(func() {
 		ui.Show(func() bool { return f.message.Get() != "" }, func() {
-			surface.Banner(surface.BannerOptions{Tone: surface.BannerDanger, Icon: icons.TriangleAlert(), MessageFunc: f.message.Get})
+			surface.Banner(surface.BannerOptions{Tone: wbBannerTone(surface.BannerDanger), Icon: icons.TriangleAlert, Message: f.message.Get})
 		})
 		nav := settings.SubNavLayout(f.tab, f.navItems, subOpts, func(activeID string) {
 			settings.Page(settings.PageOptions{MaxWidth: projectsConfigPageMaxWidth, Gap: 20}, func() {

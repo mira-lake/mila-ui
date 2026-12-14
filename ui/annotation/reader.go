@@ -753,19 +753,22 @@ func mountReaderState(d readerStateDeps) {
 			}
 		})
 
-		popDisabledMemo := ui.NewMemo(func() bool {
-			return !availableMemo.Get() || d.readEmbedded()
-		})
 		surface.PopoverWith(ui.Element{}, popOpenSig, surface.PopoverOptions{
 			AnchorReader: activeDraftAnchor,
-			WidthFunc: func() float32 {
-				return min(360, d.readerWidth(24))
-			},
+			Width:        360,
 			MaxHeight:    226,
 			Padding:      12,
 			Gap:          8,
-			DisabledFunc: popDisabledMemo.Get,
 			Configure: func(panel ui.Element) {
+				panel.Style(s.Dynamic(func() s.Attr {
+					sz := c.Size().Get()
+					w := min(float32(360), d.readerWidth(24))
+					if sz.Width > 0 {
+						edge := min(float32(12), max(0, min(sz.Width, sz.Height)/4))
+						w = min(w, max(0, sz.Width-2*edge))
+					}
+					return s.Width(w)
+				}))
 				panel.OnKey(func(k ui.KeyEvent) bool {
 					if k.Key == ui.KeyEscape && k.Mods == 0 && availableNow() && st.core.HasOpenSelection() {
 						st.Cancel()

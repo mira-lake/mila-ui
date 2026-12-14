@@ -26,6 +26,7 @@ import (
 	"fmt"
 
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type MetricCard struct {
@@ -45,12 +46,12 @@ func (m *MetricCard) Load() error {
 
 func (m *MetricCard) View() {
 	chart.Sparkline(&m.Trend, chart.SparklineOptions{
-		Label:     "Output speed",
+		Label:     prop.Str("Output speed"),
 		ShowValue: true,
-		Change:    "+18 tok/s",
-		Unit:      "tok/s",
+		Change:    prop.Str("+18 tok/s"),
+		Unit:      prop.Str("tok/s"),
 		Area:      true,
-		Tone:      chart.SparklineAccent,
+		Tone:      func() chart.SparklineTone { return chart.SparklineAccent },
 		FormatValue: func(v float64) string {
 			return fmt.Sprintf("%.0f", v)
 		},
@@ -99,12 +100,13 @@ the latest finite sample. An explicit `Value` overrides that reading.
   snapshot preserves animation progress. Rendering and scrubbing leave caller
   slices untouched. The host owns data collection.
 
-Use `RangeFunc`, `DisabledFunc` and `ReduceMotionFunc` to bind changing options
-to signal getters. Each getter overrides its corresponding fixed option.
+Dynamic option fields (`Label`, `Description`, `Value`, `Change`, `Unit`, `Range`,
+`Tone`, `Color`) accept getter functions directly. Disable via `.Disabled(...)` on
+the returned `ui.Element` and control reduced motion via `theme.WithReducedMotion`.
 
 - `SparklineLine` fits the observed `min..max` span with breathing room by
   default; set `IncludeZero: true` when zero-anchored magnitude matters, or pass
-  an explicit `Range: &LineChartRange{Min, Max}`. Graphics clip to the plot
+  a `Range` getter returning `&LineChartRange{Min, Max}`. Graphics clip to the plot
   and readouts report the original samples.
 - An explicit range requires ascending endpoints, a finite span and endpoint
   magnitudes at most `math.MaxFloat64 / 8`. An invalid range clears inspection
@@ -115,7 +117,7 @@ to signal getters. Each getter overrides its corresponding fixed option.
 
 ## Inspection, activation, and table ergonomics
 
-When `Static` is `false` (default) and `Disabled` is `false`:
+When `Static` is `false` (default) and the sparkline element is enabled:
 
 - **Pointer hover** scrubs the nearest sample slot across horizontal plot
   movement (reporting missing `NaN` slots honestly rather than fabricating or
@@ -128,7 +130,7 @@ When `Static` is `false` (default) and `Disabled` is `false`:
   one sample slot, `PageDown`/`PageUp` jump by roughly one-sixth of the window
   (`max(1, (n+5)/6)`), `Home`/`End` jump to the first or last sample slot, and
   `Escape` or focus loss clears inspection back to the resting reading.
-- **Mode transitions**: disabling the plot through `DisabledFunc` or mounting it
+- **Mode transitions**: disabling the plot via `.Disabled(...)` or mounting it
   with `Static: true` clears active inspection and reports `""` through
   `OnInspect`. To change `Static` at runtime, use `ui.DynamicOn` around the
   sparkline and keep its state outside that subtree.
@@ -151,7 +153,7 @@ baseline bar rise) and data transitions take 240 ms. The cursor glides over
 120 ms and the tabular
 readout uses the 320 ms `motion.NumericMetric` spring. Rapid mid-flight
 `Replace` calls continue from the currently painted geometry.
-Both `ReduceMotion: true` and system reduced-motion preferences
+Both `theme.WithReducedMotion` and system reduced-motion preferences
 snap immediately. Once settled, the sparkline requests zero animation frames at
 rest. See [Web accessibility support](../architecture/publish-web.md#web-accessibility-support).
 

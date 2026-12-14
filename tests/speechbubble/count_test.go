@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 )
 
@@ -20,16 +21,15 @@ func TestBubbleAttachmentCountFollowsDisclosureAndHostUpdates(t *testing.T) {
 			count := ui.NewSignal(4)
 			expanded := ui.NewSignal(false)
 			tt := testkit.New(t, func() {
-				speechbubble.Bubble(speechbubble.Options{
-					Text: strings.Repeat("Message line.\n", 10), Expanded: expanded,
-					AttachmentCountFunc: count.Get, Attachments: func() {
-						ui.DynamicOn(count.Get, func(n int) {
+				ui.DynamicOn(count.Get, func(n int) {
+					speechbubble.Bubble(speechbubble.Options{
+						Text: prop.Str(strings.Repeat("Message line.\n", 10)), Expanded: expanded,
+						AttachmentCount: n, Attachments: func() {
 							for range n {
-
-								speechbubble.Attachment(speechbubble.AttachmentOptions{Name: "notes.pdf"})
+								speechbubble.Attachment(speechbubble.AttachmentOptions{Name: prop.Str("notes.pdf")})
 							}
-						})
-					},
+						},
+					})
 				})
 			}, testkit.WithSize(260, 1000))
 			tt.SetLocale(locale.language)

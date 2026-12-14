@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestDirectoryAndRailClickResolveImmutableIDAcrossInPlaceReorder(t *testing.T) {
@@ -21,12 +22,11 @@ func TestDirectoryAndRailClickResolveImmutableIDAcrossInPlaceReorder(t *testing.
 		h := testkit.New(t, func() {
 			messagenav.Directory(&state, entriesSig, messagenav.DirectoryOptions{
 				Options: messagenav.Options{
-					ReduceMotion: true,
-					OnNavigate:   func(id string) { jumps = append(jumps, id) },
+					OnNavigate: func(id string) { jumps = append(jumps, id) },
 				},
 				Numbered: true,
 			})
-		}, testkit.WithSize(400, 320))
+		}, testkit.WithSize(400, 320), testkit.WithReduceMotion(true))
 
 		row, ok := h.AccessByRole(ui.RoleButton, "Second prompt")
 		if !ok {
@@ -51,10 +51,9 @@ func TestDirectoryAndRailClickResolveImmutableIDAcrossInPlaceReorder(t *testing.
 		var jumps []string
 		h := testkit.New(t, func() {
 			messagenav.Rail(&state, entriesSig, messagenav.Options{
-				ReduceMotion: true,
-				OnNavigate:   func(id string) { jumps = append(jumps, id) },
+				OnNavigate: func(id string) { jumps = append(jumps, id) },
 			})
-		}, testkit.WithSize(320, 240))
+		}, testkit.WithSize(320, 240), testkit.WithReduceMotion(true))
 
 		row, ok := h.Find("Second turn")
 		if !ok {
@@ -96,14 +95,13 @@ func TestFilteredDirectorySwapAndDeleteRevalidateLiveSource(t *testing.T) {
 			h := testkit.New(t, func() {
 				messagenav.Directory(&state, entriesSig, messagenav.DirectoryOptions{
 					Options: messagenav.Options{
-						Label:        "Contents",
-						ReduceMotion: true,
-						OnNavigate:   func(id string) { jumps = append(jumps, id) },
+						Label:      prop.Str("Contents"),
+						OnNavigate: func(id string) { jumps = append(jumps, id) },
 					},
 					Search:   true,
 					Numbered: true,
 				})
-			}, testkit.WithSize(400, 320))
+			}, testkit.WithSize(400, 320), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 
 			mutateNow := func() {
@@ -152,14 +150,13 @@ func TestUniqueEmptyIDClickAndKeyboardParity(t *testing.T) {
 		h := testkit.New(t, func() {
 			messagenav.Directory(&state, entries, messagenav.DirectoryOptions{
 				Options: messagenav.Options{
-					Label:        "Contents",
-					ReduceMotion: true,
-					OnNavigate:   func(id string) { jumps = append(jumps, id) },
+					Label:      prop.Str("Contents"),
+					OnNavigate: func(id string) { jumps = append(jumps, id) },
 				},
 				Search:   true,
 				Numbered: true,
 			})
-		}, testkit.WithSize(400, 320))
+		}, testkit.WithSize(400, 320), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		if err := h.Click("Root entry"); err != nil {
@@ -180,11 +177,10 @@ func TestUniqueEmptyIDClickAndKeyboardParity(t *testing.T) {
 		var jumps []string
 		h := testkit.New(t, func() {
 			messagenav.Rail(&state, entries, messagenav.Options{
-				Label:        "Turns",
-				ReduceMotion: true,
-				OnNavigate:   func(id string) { jumps = append(jumps, id) },
+				Label:      prop.Str("Turns"),
+				OnNavigate: func(id string) { jumps = append(jumps, id) },
 			})
-		}, testkit.WithSize(320, 240))
+		}, testkit.WithSize(320, 240), testkit.WithReduceMotion(true))
 
 		if err := h.Click("Root turn"); err != nil {
 			t.Fatal(err)

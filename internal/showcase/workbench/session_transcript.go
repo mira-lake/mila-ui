@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/markdown"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/radiocard"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -251,9 +252,9 @@ func renderSessionTranscript(
 				})
 			}
 			speechbubble.Bubble(speechbubble.Options{
-				Text:       user1Text,
+				Text:       prop.Str(user1Text),
 				Alignment:  speechbubble.End,
-				Metadata:   "17:12",
+				Metadata:   prop.Str("17:12"),
 				InlineTags: tags1,
 				OnInlineTagClick: func(tag speechbubble.InlineTag) {
 					if act.OnOpenFile != nil && tag.Detail != "" {
@@ -390,11 +391,11 @@ func renderSessionTranscript(
 		t.bindAnchor(turn2, "turn-2")
 		turn2.Children(func() {
 			speechbubble.Bubble(speechbubble.Options{
-				Text: wbText(locale,
+				Text: wbProp(locale,
 					"输入框上方接上 WorkingBar 之后，右侧辅助面板还要默认展开执行计划吗？直接点 WorkingBar 上的 Todo 按钮更顺手。",
 					"With WorkingBar wired above the composer, should the companion panel still show Execution plan by default when the quick Todo button is right there?"),
 				Alignment: speechbubble.End,
-				Metadata:  "17:28",
+				Metadata:  prop.Str("17:28"),
 			}).Key("turn-2-user")
 
 			// Interactive Q&A card built strictly from public card.ToolCall + radiocard.RadioCards + button.Button.
@@ -528,17 +529,17 @@ func renderSessionTranscript(
 					ui.Column().Key("extra-atts").Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
 						for idx, a := range atts {
 							speechbubble.Attachment(speechbubble.AttachmentOptions{
-								Name:     a.name,
-								Metadata: a.metadata,
+								Name:     prop.Str(a.name),
+								Metadata: prop.Str(a.metadata),
 							}).Key(fmt.Sprintf("att-%d", idx))
 						}
 					})
 				}
 			}
 			bubbleEl := speechbubble.Bubble(speechbubble.Options{
-				Text:            m.text,
+				Text:            prop.Str(m.text),
 				Alignment:       speechbubble.End,
-				Metadata:        wbText(locale, "刚刚", "Just now"),
+				Metadata:        wbProp(locale, "刚刚", "Just now"),
 				Attachments:     attFn,
 				AttachmentCount: len(m.attachments),
 			})

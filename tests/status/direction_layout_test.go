@@ -7,7 +7,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestBarTooltipStaysOverPhysicalSegment(t *testing.T) {
@@ -15,9 +17,12 @@ func TestBarTooltipStaysOverPhysicalSegment(t *testing.T) {
 		{ID: "first", Status: status.BarOperational, Description: "First"},
 		{ID: "last", Status: status.BarOperational, Description: "Last"},
 	}
+	reduced := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Column().Direction(ui.RightToLeft).Style(s.Width(s.Fill), s.Padding(20, 80, 20, 40)).Children(func() {
-			status.Bar(status.BarOptions{Label: "Health", Segments: segs, Style: status.BarStyleStrip, ReduceMotion: true})
+			theme.WithReducedMotion(reduced, func() {
+				status.Bar(segs, status.BarOptions{Label: prop.Str("Health"), Style: status.BarStyleStrip})
+			})
 		})
 	}, testkit.WithSize(600, 180))
 	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {

@@ -11,6 +11,10 @@ import (
 
 // Group is a host-owned ordered collection. IDs must be nonempty and unique;
 // item IDs must be unique across all groups and must not contain NUL.
+// Revision optionally versions the group's HeaderActions slot closure: when
+// non-zero and unchanged across group updates, mounted HeaderActions subtrees
+// are preserved without remounting; leave zero to rebuild non-nil HeaderActions
+// whenever the groups snapshot changes.
 // RejectIncoming prevents transfers into this group, while allowing its items
 // to leave or reorder. Empty groups keep a visible receiving header and can
 // display a quiet EmptyMessage placeholder. Collapsed hides this group's items
@@ -18,6 +22,7 @@ import (
 // HeaderActions builds synchronously within the current scope.
 type Group struct {
 	ID             string
+	Revision       uint64
 	Title          string
 	Description    string
 	Icon           *ui.SVG
@@ -44,11 +49,9 @@ type GroupMove struct {
 // per-group two-digit 1-based ordinals. OnToggleCollapse makes group headers
 // interactive fold toggles whose collapsed state remains host-owned. OnMove
 // fires once on a valid drop or keyboard move.
-// Optional *Func fields override their static counterparts reactively when non-nil.
 type GroupOptions struct {
 	List             Options
 	ShowNumbers      bool
-	ShowNumbersFunc  func() bool
 	CanMove          func(GroupMove) bool
 	OnToggleCollapse func(groupID string, collapsed bool)
 	OnMove           func(GroupMove)
@@ -56,6 +59,7 @@ type GroupOptions struct {
 
 type groupHeaderMeta struct {
 	id             string
+	revision       uint64
 	title          string
 	description    string
 	icon           *ui.SVG
@@ -121,13 +125,8 @@ func Groups[V ui.ListValue[Group]](state *State, groups V, o GroupOptions) ui.El
 }
 
 func mountGroups(state *State, readGroups func() *revision[Group], o GroupOptions) ui.Element {
-	readShowNumbers := readers.Value(o.ShowNumbers, o.ShowNumbersFunc)
 	opts := o.List
 	opts.HideNumbers = !o.ShowNumbers
-	opts.HideNumbersFunc = nil
-	if o.ShowNumbersFunc != nil {
-		opts.HideNumbersFunc = func() bool { return !readShowNumbers() }
-	}
 	opts.CanMove = nil
 	opts.OnReorder = nil
 
@@ -143,7 +142,6 @@ func mountGroups(state *State, readGroups func() *revision[Group], o GroupOption
 		gs := vg.items
 		layout := reordercore.BuildGroupLayout(&st.groupLayout, groupSlice(gs))
 		items, headers := groupRenderRows(gs, layout)
-		showNums := ui.Untrack(readShowNumbers)
 
 		previewing, from, to := st.drag.PreviewVisualOrderMatching(len(items), layout.FullSnapshot)
 
@@ -152,8 +150,12 @@ func mountGroups(state *State, readGroups func() *revision[Group], o GroupOption
 			layout:           layout,
 			headers:          headers,
 			onToggleCollapse: o.OnToggleCollapse,
-			normalizeTarget:  layout.NormalizeTarget,
-			groupTitle:       layout.GroupTitle,
+			normalizeTarget: func(from, raw int) int {
+				return layout.NormalizeTarget(from, raw)
+			},
+			groupTitle: func(i int) string {
+				return layout.GroupTitle(i)
+			},
 			matchSnapshot: func(snap []string) bool {
 				return reordercore.GroupsMatchSnapshot(groupSlice(gs), snap)
 			},
@@ -161,7 +163,7 @@ func mountGroups(state *State, readGroups func() *revision[Group], o GroupOption
 				return layout.Position(i, previewing, from, to)
 			},
 		}
-		if showNums {
+		if o.ShowNumbers {
 			cfg.ordinal = func(i int) int {
 				return layout.Ordinal(i, previewing, from, to)
 			}
@@ -217,11 +219,13 @@ func groupRenderRows(groups []Group, layout *reordercore.GroupLayout) ([]Item, [
 			g := groups[r.GroupIdx]
 			rows[i] = Item{
 				ID:       r.ID,
+				Revision: g.Revision,
 				Title:    fmt.Sprintf("%s · %d", g.Title, len(g.Items)),
 				Disabled: true,
 			}
 			meta[r.GroupIdx] = groupHeaderMeta{
 				id:             g.ID,
+				revision:       g.Revision,
 				title:          g.Title,
 				description:    g.Description,
 				icon:           g.Icon,

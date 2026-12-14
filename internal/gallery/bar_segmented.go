@@ -222,12 +222,18 @@ func renderBarSegmented(index int, d *barSegmentedDemo, compact bool) {
 	}, nil)
 
 	plot := chart.BarChartOptions{
-		Height: 96, Mode: chart.BarStacked, HorizontalFunc: d.Horizontal.Get, Segmented: true,
-		HideLabel: true, HideValueAxis: true, HideLegend: true, HideHelp: true, ReduceMotion: true,
+		Height: 96, Mode: chart.BarStacked, Segmented: true,
+		HideLabel: true, HideValueAxis: true, HideLegend: true, HideHelp: true,
 		FormatValue: formatCompactTokens,
 	}
 	if compact {
-		chart.BarChart(&d.Chart, plot)
+		galleryReduced(true, func() {
+			ui.DynamicOn(d.Horizontal.Get, func(horizontal bool) {
+				opts := plot
+				opts.Horizontal = horizontal
+				chart.BarChart(&d.Chart, opts)
+			})
+		}, style.Width(style.Fill), style.MinWidth(0))
 		return
 	}
 
@@ -292,10 +298,9 @@ func renderBarSegmented(index int, d *barSegmentedDemo, compact bool) {
 				d.seriesToggle(&rows[i], hovered)
 			}
 		})
-		plot.Label = barSegmentedCopy(lang, "PlotLabel")
+		plot.Label = prop.Str(barSegmentedCopy(lang, "PlotLabel"))
 		plot.ShowShares, plot.SortReadoutByValue = true, true
-		plot.DisabledFunc, plot.ReduceMotionFunc = d.Disabled.Get, d.Reduced.Get
-		plot.HighlightSeriesIDFunc = func() string {
+		plot.HighlightSeriesID = func() string {
 			if d.Disabled.Get() || !inView.Get() || c.WindowHidden().Get() {
 				return ""
 			}
@@ -313,12 +318,24 @@ func renderBarSegmented(index int, d *barSegmentedDemo, compact bool) {
 			}
 			return focus
 		}
+		plotKey := func() uint64 {
+			horiz := d.Horizontal.Get()
+			h := barSegmentedPlotHeight(barSegmentedRange(d.Range.Get()), horiz)
+			k := uint64(math.Float32bits(h)) << 1
+			if horiz {
+				k |= 1
+			}
+			return k
+		}
 		slot.Children(func() {
-			ui.DynamicOn(func() float32 { return barSegmentedPlotHeight(barSegmentedRange(d.Range.Get()), d.Horizontal.Get()) }, func(height float32) {
-				opts := plot
-				opts.Height = height
-				chart.BarChart(&d.Chart, opts)
-			})
+			galleryWithReduced(d.Reduced, func() {
+				ui.DynamicOn(plotKey, func(k uint64) {
+					opts := plot
+					opts.Height = math.Float32frombits(uint32(k >> 1))
+					opts.Horizontal = k&1 != 0
+					chart.BarChart(&d.Chart, opts).Disabled(d.Disabled.Get)
+				})
+			}, style.Width(style.Fill), style.MinWidth(0))
 		})
 	})
 }
@@ -450,14 +467,15 @@ highlighted := func() string {
 }
 `)
 		fmt.Fprintf(&b, `plotSlot.Children(func() {
-    chart.BarChart(&model.Chart, chart.BarChartOptions{
-        Label: %q, Height: %g,
-        Mode: chart.BarStacked, Horizontal: %t,
-        Segmented: true, HideLabel: true, HideValueAxis: true, HideLegend: true, HideHelp: true,
-        ShowShares: true, SortReadoutByValue: true,
-        HighlightSeriesIDFunc: highlighted,
-        Disabled: disabled, ReduceMotion: reduced,
-        FormatValue: formatTokens,
+    theme.WithReducedMotion(ui.NewSignal(reduced), func() {
+        chart.BarChart(&model.Chart, chart.BarChartOptions{
+            Label: prop.Str(%q), Height: %g,
+            Mode: chart.BarStacked, Horizontal: %t,
+            Segmented: true, HideLabel: true, HideValueAxis: true, HideLegend: true, HideHelp: true,
+            ShowShares: true, SortReadoutByValue: true,
+            HighlightSeriesID: highlighted,
+            FormatValue: formatTokens,
+        }).Disabled(disabled)
     })
 })`, barSegmentedCopy(language, "PlotLabel"), plotHeight, key.Horizontal)
 		return b.String()

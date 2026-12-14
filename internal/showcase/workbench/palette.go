@@ -65,11 +65,10 @@ func (d *navState) renderPalette(locale string, palette *commandpalette.State, o
 		{ID: wbScopeActions, Label: wbText(locale, "操作", "Actions")},
 		{ID: wbScopeWorktrees, Label: wbText(locale, "Worktree", "Worktrees")},
 	}
-	commandpalette.Palette(palette, nil, commandpalette.Options{
-		ItemsFunc:   func() []commandpalette.Item { return *items.Get() },
-		Title:       wbText(locale, "搜索工作台", "Search workspace"),
-		Placeholder: wbText(locale, "搜索会话、操作或 Worktree…", "Search sessions, actions, or Worktrees…"),
-		Scopes:      scopes,
+	commandpalette.Palette(palette, func() []commandpalette.Item { return *items.Get() }, commandpalette.Options{
+		Title:       wbProp(locale, "搜索工作台", "Search workspace"),
+		Placeholder: wbProp(locale, "搜索会话、操作或 Worktree…", "Search sessions, actions, or Worktrees…"),
+		Scopes:      func() []commandpalette.Scope { return scopes },
 		OnChoose:    choose,
 	}).Key("wb-command-palette")
 }

@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/list"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestListFocusSurvivesDisabledReload(t *testing.T) {
@@ -18,7 +19,7 @@ func TestListFocusSurvivesDisabledReload(t *testing.T) {
 		ui.Column().Children(func() {
 			ui.Button("Other")
 			list.List(&st, rows, list.Options{
-				Label: "Records", SelectedID: "0", OnActivate: func(string) { activated++ },
+				Label: prop.Str("Records"), SelectedID: prop.Str("0"), OnActivate: func(string) { activated++ },
 			}).Style(s.Height(84)).Disabled(disabled)
 		})
 	})
@@ -54,7 +55,7 @@ func TestListFocusOnVisibleReplacement(t *testing.T) {
 		ui.Column().Children(func() {
 			ui.Button("Other")
 			ui.Show(show, func() {
-				list.List(&st, numberedItems(2), list.Options{Label: "Records"}).Style(s.Height(84), s.Invisible(hidden))
+				list.List(&st, numberedItems(2), list.Options{Label: prop.Str("Records")}).Style(s.Height(84), s.Invisible(hidden))
 			})
 		})
 	})
@@ -81,7 +82,7 @@ func TestListFocusOnlyAfterPaint(t *testing.T) {
 	var owner ui.Element
 	var sampling, sampled, focusedDuringPaint bool
 	h := testkit.New(t, func() {
-		owner = list.List(&st, numberedItems(2), list.Options{Label: "Records"}).Style(s.Height(84))
+		owner = list.List(&st, numberedItems(2), list.Options{Label: prop.Str("Records")}).Style(s.Height(84))
 		owner.DrawOver(func(*ui.Painter, ui.Rect) {
 			if sampling && owner.Valid() {
 				sampled = true
@@ -103,7 +104,7 @@ func TestListTitleCaptureAfterFocus(t *testing.T) {
 	var activated []string
 	h := testkit.New(t, func() {
 		list.List(&st, numberedItems(2), list.Options{
-			Label: "Records", OnActivate: func(id string) { activated = append(activated, id) },
+			Label: prop.Str("Records"), OnActivate: func(id string) { activated = append(activated, id) },
 		}).Style(s.Width(260), s.Height(84))
 	})
 	st.Focus()

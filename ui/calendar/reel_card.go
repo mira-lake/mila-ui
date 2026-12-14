@@ -3,6 +3,7 @@ package calendar
 import (
 	"fmt"
 	"time"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -11,11 +12,12 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 type reelCardSnap struct {
-	sessionGen    uint64
 	state         *DateReelState
 	valueSig      *ui.Signal[time.Time]
 	value         time.Time
@@ -62,16 +64,15 @@ func (sn *reelCardSnap) columnByKey(key string) (int, calendarcore.ReelColSpec, 
 }
 
 type reelCardCtrl struct {
-	c            *ui.Context
+	ctx          weak.Pointer[ui.Context]
+	alive        *bool
 	root         ui.Element
 	tokens       ui.Reader[*theme.Tokens]
 	rtlReader    ui.Reader[bool]
 	reduceRead   ui.Reader[bool]
-	readOwnDis   func() bool
-	stateMemo    ui.Reader[*DateReelState]
-	valueSource  *ui.Memo[*ui.Signal[time.Time]]
-	sessionSig   *ui.Signal[uint64]
-	probe        *paintutil.HostProbe
+	state        *DateReelState
+	valueSig     *ui.Signal[time.Time]
+	effDis       ui.Reader[bool]
 	popupAction  func() bool
 	popupCommit  func() bool
 	onConfirm    func(time.Time)
@@ -90,66 +91,64 @@ func (ctrl *reelCardCtrl) abortAllDrags() {
 	}
 }
 
+func observeReelDisabled(root ui.Element) ui.Reader[bool] {
+	eff := paintutil.EffectiveDisabled(root)
+	probe := paintutil.DisabledProbe(root)
+	alive := mount.Alive()
+	checkSync := func(painted bool) bool {
+		if !*alive || !root.Valid() {
+			return true
+		}
+		if probe.Valid() {
+			if !paintutil.DisabledNow(root, probe) {
+				return false
+			}
+			_, _, rootOK := root.WindowToLocal(0, 0)
+			if rootOK {
+				return true
+			}
+		}
+		return painted
+	}
+	return readers.Pair[bool]{
+		Read: func() bool {
+			return checkSync(eff.Get())
+		},
+		Sample: func() bool {
+			return checkSync(eff.Peek())
+		},
+	}
+}
+
 func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelOptions, fixedWidth float32, popupAction func() bool, popupCommit func() bool) ui.Element {
 	c := ui.Current()
-
-	var localState *DateReelState
-	fallbackState := func() *DateReelState {
-		if localState == nil {
-			localState = &DateReelState{}
-		}
-		return localState
+	ctx := weak.Make(c)
+	if state == nil {
+		state = &DateReelState{}
 	}
 
-	readStateRaw := readers.Live(state, o.StateFunc)
-	stateMemo := ui.NewMemo(func() *DateReelState {
-		if st := readStateRaw(); st != nil {
-			return st
-		}
-		return fallbackState()
-	})
-	valueSource := ui.NewMemo(readers.Live(value, o.ValueFunc))
-	readTitle := readers.Value(o.Title, o.TitleFunc)
-	readLabel := readers.Value(o.Label, o.LabelFunc)
-	readConfirmLabel := readers.Value(o.ConfirmLabel, o.ConfirmLabelFunc)
-	readCancelLabel := readers.Value(o.CancelLabel, o.CancelLabelFunc)
-	readLayout := readers.Value(o.Layout, o.LayoutFunc)
-	readClock := readers.Value(o.Clock, o.ClockFunc)
-	readMinuteStep := readers.Value(o.MinuteStep, o.MinuteStepFunc)
-	constraints := constraintsMemo(o.Constraints, o.ConstraintsFunc)
-	todaySource := todayMemo(o.Today, o.TodayFunc)
-	readPresets := readers.Live(o.Presets, o.PresetsFunc)
-	readAccent := readers.Value(o.Accent, o.AccentFunc)
-	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
-	readReadOnly := readers.Value(o.ReadOnly, o.ReadOnlyFunc)
-	readShowCancel := readers.Value(o.ShowCancel, o.ShowCancelFunc)
-	reduceReader := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
-
 	root := ui.Column().Role(ui.RoleGroup)
-
-	probe := paintutil.ObserveHost(root)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(root)
+	effDis := observeReelDisabled(root)
+	reduceReader := motion.Reduced(false)
 	rtlReader := mount.WatchRTL(c, root)
 	winHidden := c.WindowHidden()
 	winActive := c.WindowActive()
 	inView := root.InView(ui.InViewOptions{})
 	rootSize := root.Size()
 	winSize := c.Size()
+	alive := mount.Alive()
 
-	mount.BindReader(stateMemo, (*DateReelState).detach)
-
-	sessionSig := ui.NewSignal(uint64(1)).OwnedWrite()
 	ctrl := &reelCardCtrl{
-		c:            c,
+		ctx:          ctx,
+		alive:        alive,
 		root:         root,
 		tokens:       tokens,
 		rtlReader:    rtlReader,
 		reduceRead:   reduceReader,
-		readOwnDis:   readOwnDis,
-		stateMemo:    stateMemo,
-		valueSource:  valueSource,
-		sessionSig:   sessionSig,
-		probe:        probe,
+		state:        state,
+		valueSig:     value,
+		effDis:       effDis,
 		popupAction:  popupAction,
 		popupCommit:  popupCommit,
 		onConfirm:    o.OnConfirm,
@@ -158,38 +157,29 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		dragAborters: make(map[string]func() bool, calendarcore.MaxReelColumns),
 	}
 
+	// Claim ownership of state; on DynamicOn remounts sharing state with a new
+	// binding, retire the previous mount cleanly and reset the draft so the new
+	// mount re-seeds even when initial wall moments are equal.
+	if prev := state.owner; prev != nil && prev != ctrl {
+		prev.abortAllDrags()
+		mount.Blur(prev.root)
+		reqFocus := state.core.RequestFocus
+		state.core = calendarcore.ReelState{RequestFocus: reqFocus}
+		state.bump()
+	}
+	state.owner = ctrl
+
 	ui.OnCleanup(func() {
 		ctrl.abortAllDrags()
+		mount.Blur(ctrl.root)
 		ctrl.colSlots.Clear()
-	})
-
-	// Key each edit session jointly by (*DateReelState, *ui.Signal[time.Time]).
-	// Swapping either binding aborts active drags, blurs focus, advances the
-	// session generation, and resets the draft so a prior binding's preview can
-	// never carry over or submit into a new signal (even when both signals hold
-	// equal initial wall moments).
-	type ownerPair struct {
-		st  *DateReelState
-		val *ui.Signal[time.Time]
-	}
-	ownerInit := false
-	readers.WatchSnapshot(func() ownerPair {
-		return ownerPair{st: stateMemo.Get(), val: valueSource.Get()}
-	}, func(next, prev ownerPair) {
-		if ownerInit && (next.st != prev.st || next.val != prev.val) {
-			ctrl.abortAllDrags()
-			sessionSig.Set(sessionSig.Peek() + 1)
-			mount.Blur(root)
-			if prev.st != nil && prev.st != next.st {
-				prev.st.detach()
-			}
-			if next.st != nil && next.st == prev.st && next.val != prev.val {
-				reqFocus := next.st.core.RequestFocus
-				next.st.core = calendarcore.ReelState{RequestFocus: reqFocus}
-				next.st.bump()
-			}
+		clear(ctrl.motions)
+		clear(ctrl.dragAborters)
+		ctrl.root = ui.Element{}
+		if state.owner == ctrl {
+			state.owner = nil
+			state.detach()
 		}
-		ownerInit = true
 	})
 
 	offscreenMemo := ui.NewMemo(func() bool {
@@ -204,11 +194,10 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		shortViewport bool
 	}
 	cardMetricsMemo := ui.NewMemoFunc(func() *cardMetricsSnap {
-		layout := readLayout()
 		ws := winSize.Get()
 		rs := rootSize.Get()
 		cardMaxW, estW, pad, compact, shortViewport := calendarcore.CardLayoutMetrics(
-			calendarcore.ReelLayout(layout), ws.Width, ws.Height, rs.Width, fixedWidth,
+			calendarcore.ReelLayout(o.Layout), ws.Width, ws.Height, rs.Width, fixedWidth,
 		)
 		return &cardMetricsSnap{
 			cardMaxW:      cardMaxW,
@@ -220,27 +209,31 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 	}, func(a, b *cardMetricsSnap) bool { return *a == *b })
 
 	ctrl.snapMemo = ui.NewMemoFunc(func() *reelCardSnap {
-		sessGen := sessionSig.Get()
-		st := stateMemo.Get()
-		_ = st.version()
-		tok := tokens.Get()
-		valSig := valueSource.Get()
-		var val time.Time
-		if valSig != nil {
-			val = valSig.Get()
+		curCtx := ctrl.ctx.Value()
+		if curCtx == nil {
+			return nil
 		}
-		layout := readLayout()
-		clock := readClock()
-		step := readMinuteStep()
-		cons := *constraints.Get()
-		today := *todaySource.Get()
-		presets := readPresets()
-		accent := readAccent()
-		ownDis := readOwnDis()
-		probeDis := probe.Get()
-		disabled := ownDis || probeDis
-		readOnly := readReadOnly()
-		showCancel := readShowCancel()
+		_ = state.version()
+		tok := tokens.Get()
+		var val time.Time
+		if value != nil {
+			val = value.Get()
+		}
+		cons := readConstraints(o.Constraints)
+		today := readToday(o.Today)
+		var presets []DateReelPreset
+		if o.Presets != nil {
+			if raw := o.Presets(); len(raw) > 0 {
+				presets = make([]DateReelPreset, len(raw))
+				copy(presets, raw)
+			}
+		}
+		var accent s.Color
+		if o.Accent != nil {
+			accent = o.Accent()
+		}
+		disabled := effDis.Get()
+		readOnly := prop.ReadBool(o.ReadOnly)
 		rtl := rtlReader.Get()
 		wh := winHidden.Get()
 		wa := winActive.Get()
@@ -252,13 +245,13 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		unavailable := disabled || inactive || offscreen
 		reduced := prefRed || unavailable
 
-		now := reelReferenceNow(c, val, today)
-		domain := newReelDomain(c, now, layout, clock, cons, step)
+		now := reelReferenceNow(curCtx, val, today)
+		domain := newReelDomain(curCtx, now, o.Layout, o.Clock, cons, o.MinuteStep)
 
 		focusedCol := func() int {
-			for i := 0; i < st.core.LastColCount; i++ {
-				if i < len(st.metrics.colBuf) {
-					key := st.metrics.colBuf[i].Key
+			for i := 0; i < state.core.LastColCount; i++ {
+				if i < len(state.metrics.colBuf) {
+					key := state.metrics.colBuf[i].Key
 					if key != "" && ui.Untrack(func() bool { return ctrl.colSlots.Focused(key) }) {
 						return i
 					}
@@ -268,48 +261,47 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 		}
 		valid := false
 		if popupAction == nil || ui.Untrack(popupAction) {
-			valid = st.update(val, now, domain, unavailable, readOnly, reduced, focusedCol)
+			valid = state.update(val, now, domain, unavailable, readOnly, reduced, focusedCol)
 		}
 		if disabled || inactive {
-			st.core.RequestFocus = false
+			state.core.RequestFocus = false
 		}
 
 		cardMaxW, estW, pad, compact, shortViewport := cm.cardMaxW, cm.estW, cm.pad, cm.compact, cm.shortViewport
 		contentW := max(1, estW-2*pad)
 		rowH, fontSize, stageH, radius := calendarcore.StageMetrics(compact, shortViewport)
-		specsSlice, fittedFontSize, dateGap, colonW := st.metrics.measureColumns(c, tok, domain, contentW, fontSize)
+		specsSlice, fittedFontSize, dateGap, colonW := state.metrics.measureColumns(curCtx, tok, domain, contentW, fontSize)
 		specs := make([]calendarcore.ReelColSpec, len(specsSlice))
 		copy(specs, specsSlice)
 
-		groupLabel := readLabel()
+		groupLabel := prop.ReadText(o.Label)
 		if groupLabel == "" {
-			groupLabel = reelModeText(c, layout, "Label")
+			groupLabel = reelModeText(curCtx, o.Layout, "Label")
 		}
-		confirmText := readConfirmLabel()
+		confirmText := prop.ReadText(o.ConfirmLabel)
 		if confirmText == "" {
-			confirmText = reelText(c, "Confirm", nil)
+			confirmText = reelText(curCtx, "Confirm", nil)
 		}
-		cancelText := readCancelLabel()
+		cancelText := prop.ReadText(o.CancelLabel)
 		if cancelText == "" {
-			cancelText = reelText(c, "Reset", nil)
+			cancelText = reelText(curCtx, "Reset", nil)
 		}
 		headline := ""
 		detail := ""
 		if domain.Layout == calendarcore.ReelTime {
-			headline = formatReelTime(c, st.core.Draft, domain.TwentyFour)
+			headline = formatReelTime(curCtx, state.core.Draft, domain.TwentyFour)
 		} else {
-			headline = formatReelHeadline(c, st.core.Draft, domain.Today, domain.TwentyFour)
-			detail = formatReelDetail(c, st.core.Draft)
+			headline = formatReelHeadline(curCtx, state.core.Draft, domain.Today, domain.TwentyFour)
+			detail = formatReelDetail(curCtx, state.core.Draft)
 		}
 
 		return &reelCardSnap{
-			sessionGen:    sessGen,
-			state:         st,
-			valueSig:      valSig,
+			state:         state,
+			valueSig:      value,
 			value:         val,
 			now:           now,
 			domain:        domain,
-			draft:         st.core.Draft,
+			draft:         state.core.Draft,
 			specs:         specs,
 			cardMaxW:      cardMaxW,
 			estW:          estW,
@@ -328,9 +320,9 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 			reduced:       reduced,
 			unavailable:   unavailable,
 			canConfirm:    valid && !readOnly && !disabled,
-			showCancel:    showCancel,
+			showCancel:    o.ShowCancel,
 			rtl:           rtl,
-			title:         readTitle(),
+			title:         prop.ReadText(o.Title),
 			label:         groupLabel,
 			headline:      headline,
 			detail:        detail,
@@ -383,69 +375,64 @@ func dateReelCard(state *DateReelState, value *ui.Signal[time.Time], o DateReelO
 	return root
 }
 
-func (ctrl *reelCardCtrl) summary(sn *reelCardSnap, moment time.Time) string {
+func (ctrl *reelCardCtrl) summary(c *ui.Context, sn *reelCardSnap, moment time.Time) string {
 	if sn.domain.Layout == calendarcore.ReelTime {
-		return formatReelTime(ctrl.c, moment, sn.domain.TwentyFour)
+		return formatReelTime(c, moment, sn.domain.TwentyFour)
 	}
-	return formatReelHeadline(ctrl.c, moment, sn.domain.Today, sn.domain.TwentyFour)
+	return formatReelHeadline(c, moment, sn.domain.Today, sn.domain.TwentyFour)
 }
 
-func (ctrl *reelCardCtrl) commit(expectedGen uint64, expectedState *DateReelState, expectedVal *ui.Signal[time.Time], confirmed time.Time) {
+func (ctrl *reelCardCtrl) beginAction(requireConfirm bool) (*reelCardSnap, *ui.Context, bool) {
+	if !*ctrl.alive || ctrl.state.owner != ctrl || ctrl.effDis.Peek() {
+		return nil, nil, false
+	}
 	sn := ctrl.snapMemo.Peek()
-	curGen := ctrl.sessionSig.Peek()
-	curState := ctrl.stateMemo.Peek()
-	curVal := ctrl.valueSource.Peek()
-	if sn == nil || sn.state == nil || !sn.canConfirm || ui.Untrack(ctrl.readOwnDis) || ctrl.probe.Peek() || !sn.domain.Allowed(confirmed) {
-		return
+	if sn == nil || sn.state != ctrl.state {
+		return nil, nil, false
 	}
-	if sn.sessionGen != curGen || sn.state != curState || sn.valueSig != curVal {
-		return
-	}
-	if expectedGen != 0 && (expectedGen != curGen || expectedState != curState || expectedVal != curVal) {
-		return
+	if requireConfirm {
+		if !sn.canConfirm {
+			return nil, nil, false
+		}
+	} else if sn.disabled {
+		return nil, nil, false
 	}
 	if ctrl.popupCommit != nil {
 		if !ctrl.popupCommit() {
-			return
+			return nil, nil, false
 		}
 	} else if ctrl.popupAction != nil && !ctrl.popupAction() {
+		return nil, nil, false
+	}
+	return sn, ctrl.ctx.Value(), true
+}
+
+func (ctrl *reelCardCtrl) commit(confirmed time.Time) {
+	sn, c, ok := ctrl.beginAction(true)
+	if !ok || !sn.domain.Allowed(confirmed) {
 		return
 	}
 	sn.state.core.Commit(confirmed, sn.domain)
-	if curVal != nil {
-		curVal.Set(confirmed)
+	if ctrl.valueSig != nil {
+		ctrl.valueSig.Set(confirmed)
 	}
 	sn.state.bump()
-	ctrl.c.Announce(fmt.Sprintf("%s — %s", sn.confirmText, ctrl.summary(sn, confirmed)))
+	if c != nil {
+		c.Announce(fmt.Sprintf("%s — %s", sn.confirmText, ctrl.summary(c, sn, confirmed)))
+	}
 	if ctrl.onConfirm != nil {
 		ctrl.onConfirm(confirmed)
 	}
 }
 
-func (ctrl *reelCardCtrl) resetSession(expectedGen uint64, expectedState *DateReelState, expectedVal *ui.Signal[time.Time]) {
-	sn := ctrl.snapMemo.Peek()
-	curGen := ctrl.sessionSig.Peek()
-	curState := ctrl.stateMemo.Peek()
-	curVal := ctrl.valueSource.Peek()
-	if sn == nil || sn.state == nil || sn.disabled || ui.Untrack(ctrl.readOwnDis) || ctrl.probe.Peek() {
-		return
-	}
-	if sn.sessionGen != curGen || sn.state != curState || sn.valueSig != curVal {
-		return
-	}
-	if expectedGen != 0 && (expectedGen != curGen || expectedState != curState || expectedVal != curVal) {
-		return
-	}
-	if ctrl.popupCommit != nil {
-		if !ctrl.popupCommit() {
-			return
-		}
-	} else if ctrl.popupAction != nil && !ctrl.popupAction() {
+func (ctrl *reelCardCtrl) resetSession() {
+	sn, _, ok := ctrl.beginAction(false)
+	if !ok {
 		return
 	}
 	var val time.Time
-	if curVal != nil {
-		val = curVal.Peek()
+	if ctrl.valueSig != nil {
+		val = ctrl.valueSig.Peek()
 	}
 	sn.state.reset(val, sn.now, sn.domain, sn.reduced)
 	if ctrl.onCancel != nil {
@@ -454,6 +441,9 @@ func (ctrl *reelCardCtrl) resetSession(expectedGen uint64, expectedState *DateRe
 }
 
 func (ctrl *reelCardCtrl) tryAnnounce() {
+	if !*ctrl.alive {
+		return
+	}
 	sn := ctrl.snapMemo.Peek()
 	if sn == nil || sn.state == nil || sn.unavailable {
 		return
@@ -472,7 +462,9 @@ func (ctrl *reelCardCtrl) tryAnnounce() {
 		}
 	}
 	if spoken, ok := sn.state.core.ConsumeAnnouncement(sn.headline, sn.detail); ok {
-		ctrl.c.Announce(spoken)
+		if c := ctrl.ctx.Value(); c != nil {
+			c.Announce(spoken)
+		}
 	}
 }
 
@@ -492,15 +484,7 @@ func (ctrl *reelCardCtrl) renderHeader() {
 					return sn.title
 				}
 				return ""
-			}).Style(s.Dynamic(func() s.Attr {
-				tok := ctrl.tokens.Get()
-				return s.Of(
-					s.FontSize(tok.Typography.Label),
-					s.FontWeight(s.Regular),
-					s.TextColor(tok.Text.Secondary),
-					s.SingleLine(true),
-				)
-			}))
+			}).Style(paintutil.SecondaryLabel(ctrl.tokens), s.FontWeight(s.Regular), s.SingleLine(true))
 		})
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(2)).AccessHidden(true).Children(func() {
 			ui.Text(func() string {
@@ -508,36 +492,26 @@ func (ctrl *reelCardCtrl) renderHeader() {
 					return sn.headline
 				}
 				return ""
-			}).Style(s.Dynamic(func() s.Attr {
-				tok := ctrl.tokens.Get()
-				sn := ctrl.snapMemo.Get()
-				sz := float32(20)
-				if sn != nil && sn.compact {
-					sz = 17
-				}
-				return s.Of(
-					s.FontSize(sz),
-					s.FontWeight(s.Medium),
-					s.FontFeatures("tnum"),
-					s.TextColor(tok.Text.Primary),
-					s.SingleLine(true),
-				)
-			}))
+			}).Style(
+				paintutil.PrimaryText(ctrl.tokens),
+				s.FontWeight(s.Medium),
+				s.FontFeatures("tnum"),
+				s.SingleLine(true),
+				s.FontSize(func() float32 {
+					tok := ctrl.tokens.Get()
+					if sn := ctrl.snapMemo.Get(); sn != nil && sn.compact {
+						return tok.Typography.Subheading
+					}
+					return tok.Typography.Heading
+				}),
+			)
 			ui.Show(hasDetail, func() {
 				ui.Text(func() string {
 					if sn := ctrl.snapMemo.Get(); sn != nil {
 						return sn.detail
 					}
 					return ""
-				}).Style(s.Dynamic(func() s.Attr {
-					tok := ctrl.tokens.Get()
-					return s.Of(
-						s.FontSize(tok.Typography.Label),
-						s.FontWeight(s.Regular),
-						s.TextColor(tok.Text.Secondary),
-						s.SingleLine(true),
-					)
-				}))
+				}).Style(paintutil.SecondaryLabel(ctrl.tokens), s.FontWeight(s.Regular), s.SingleLine(true))
 			})
 		})
 	})

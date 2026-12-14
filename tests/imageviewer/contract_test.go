@@ -13,19 +13,12 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestImageViewerNilTypedNilAndConstantClosureInputs(t *testing.T) {
-	var nilViewerFn func() imageviewer.Options
-	var nilViewerSig *ui.Signal[imageviewer.Options]
-	var nilViewerMemo *ui.Memo[imageviewer.Options]
-	var nilViewerAsync *ui.Async[imageviewer.Options]
-
 	var nilItemFn func() imageviewer.Item
-	var nilItemSig *ui.Signal[imageviewer.Item]
-	var nilThumbFn func() imageviewer.ThumbnailOptions
-	var nilThumbSig *ui.Signal[imageviewer.ThumbnailOptions]
 
 	var st imageviewer.State
 	item := imageviewer.Item{
@@ -37,22 +30,13 @@ func TestImageViewerNilTypedNilAndConstantClosureInputs(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(12), s.Gap(8)).Children(func() {
 			imageviewer.Viewer(nil, imageviewer.Options{})
-			imageviewer.Viewer(&st, nilViewerFn)
-			imageviewer.Viewer(&st, nilViewerSig)
-			imageviewer.Viewer(&st, nilViewerMemo)
-			imageviewer.Viewer(&st, nilViewerAsync)
-			imageviewer.Viewer(&st, func() imageviewer.Options {
-				return imageviewer.Options{ReduceMotion: true}
-			})
+			imageviewer.Viewer(&st, imageviewer.Options{})
 
 			imageviewer.Thumbnail(nil, item, imageviewer.ThumbnailOptions{})
-			imageviewer.Thumbnail(&st, nilItemFn, nilThumbFn)
-			imageviewer.Thumbnail(&st, nilItemSig, nilThumbSig)
-			imageviewer.Thumbnail(&st, func() imageviewer.Item { return item }, func() imageviewer.ThumbnailOptions {
-				return imageviewer.ThumbnailOptions{ReduceMotion: true}
-			})
+			imageviewer.Thumbnail(&st, nilItemFn, imageviewer.ThumbnailOptions{})
+			imageviewer.Thumbnail(&st, func() imageviewer.Item { return item }, imageviewer.ThumbnailOptions{})
 		})
-	}, testkit.WithSize(480, 400), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(480, 400), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Advance(time.Second)
 	if h.FrameRequested() {
@@ -122,11 +106,11 @@ func TestImageViewerLiveThemeSwitchAndDynamicThemedSubtree(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Gap(12), s.Background(s.Palette.Background)).Children(func() {
 			ui.Themed(subTheme).Children(func() {
-				imageviewer.Thumbnail(&state, item, imageviewer.ThumbnailOptions{ReduceMotion: true})
+				imageviewer.Thumbnail(&state, item, imageviewer.ThumbnailOptions{})
 			})
-			imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+			imageviewer.Viewer(&state, imageviewer.Options{})
 		})
-	}, testkit.WithSize(720, 480), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(720, 480), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	lightThumb := bytes.Clone(h.Image().Pix)
@@ -168,17 +152,17 @@ func TestImageViewerNonClobberingRootSlotsAndDragCancellation(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(20)).Children(func() {
-			imageviewer.Thumbnail(&state, item, imageviewer.ThumbnailOptions{ReduceMotion: true}).
+			imageviewer.Thumbnail(&state, item, imageviewer.ThumbnailOptions{}).
 				DrawOver(func(_ *ui.Painter, _ ui.Rect) { thumbDraws++ }).
 				OnHover(func(in bool) {
 					if in {
 						thumbHovers++
 					}
 				})
-			imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true}).
+			imageviewer.Viewer(&state, imageviewer.Options{}).
 				DrawOver(func(_ *ui.Painter, _ ui.Rect) { viewerDraws++ })
 		})
-	}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(800, 600), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	if thumbDraws == 0 || viewerDraws == 0 {
@@ -241,7 +225,6 @@ func TestImageViewerFocusNotStolenByActionsInputSpaceHoldOrUpperDialog(t *testin
 		blurCount := 0
 		h := testkit.New(t, func() {
 			imageviewer.Viewer(&state, imageviewer.Options{
-				ReduceMotion: true,
 				Actions: func() {
 					ui.TextInput(textSig).Label("Note").Style(s.Width(120)).OnFocus(func(focused bool) {
 						if !focused {
@@ -250,7 +233,7 @@ func TestImageViewerFocusNotStolenByActionsInputSpaceHoldOrUpperDialog(t *testin
 					})
 				},
 			})
-		}, testkit.WithSize(960, 600))
+		}, testkit.WithSize(960, 600), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		if err := h.Focus("Note"); err != nil {
@@ -286,7 +269,6 @@ func TestImageViewerFocusNotStolenByActionsInputSpaceHoldOrUpperDialog(t *testin
 		blurs := 0
 		h := testkit.New(t, func() {
 			imageviewer.Viewer(&state, imageviewer.Options{
-				ReduceMotion: true,
 				Actions: func() {
 					ui.Button("Run action").OnFocus(func(focused bool) {
 						if !focused {
@@ -295,7 +277,7 @@ func TestImageViewerFocusNotStolenByActionsInputSpaceHoldOrUpperDialog(t *testin
 					}).OnClick(func() { clicks++ })
 				},
 			})
-		}, testkit.WithSize(960, 600))
+		}, testkit.WithSize(960, 600), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		if err := h.Focus("Run action"); err != nil {
@@ -323,7 +305,7 @@ func TestImageViewerFocusNotStolenByActionsInputSpaceHoldOrUpperDialog(t *testin
 		upperOpen := ui.NewSignal(false)
 		upperBlurs := 0
 		h := testkit.New(t, func() {
-			imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+			imageviewer.Viewer(&state, imageviewer.Options{})
 			ui.Dialog(upperOpen, func(panel ui.Element) {
 				panel.Label("Confirm sheet").Children(func() {
 					ui.Button("Confirm upper").AutoFocus().OnFocus(func(focused bool) {
@@ -333,7 +315,7 @@ func TestImageViewerFocusNotStolenByActionsInputSpaceHoldOrUpperDialog(t *testin
 					})
 				})
 			})
-		}, testkit.WithSize(960, 600))
+		}, testkit.WithSize(960, 600), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		upperOpen.Set(true)
@@ -364,12 +346,11 @@ func TestImageViewerActionsTextInputKeepsDigitsNumpadAndArrows(t *testing.T) {
 	textSig := ui.NewSignal("")
 	h := testkit.New(t, func() {
 		imageviewer.Viewer(&state, imageviewer.Options{
-			ReduceMotion: true,
 			Actions: func() {
 				ui.TextInput(textSig).Label("Rename").Style(s.Width(140))
 			},
 		})
-	}, testkit.WithSize(960, 600))
+	}, testkit.WithSize(960, 600), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	// Start zoomed so both scale and pan would change if any shortcut leaked.
@@ -542,16 +523,21 @@ func TestImageViewerSwappingNonNilActionsWhileOpenUpdatesWideAndNarrow(t *testin
 				Title:  "Swap actions",
 			})
 			aClicks, bClicks := 0, 0
-			optsSig := ui.NewSignalFunc(imageviewer.Options{
-				ReduceMotion: true,
-				Actions: func() {
-					ui.Button("Action A").Key("act-a").OnClick(func() { aClicks++ })
-				},
-			}, nil)
+			actSig := ui.NewSignal("a")
 
 			h := testkit.New(t, func() {
-				imageviewer.Viewer(&state, optsSig)
-			}, testkit.WithSize(tc.width, 520))
+				imageviewer.Viewer(&state, imageviewer.Options{
+					Actions: func() {
+						ui.DynamicOn(actSig.Get, func(which string) {
+							if which == "a" {
+								ui.Button("Action A").Key("act-a").OnClick(func() { aClicks++ })
+								return
+							}
+							ui.Button("Action B").Key("act-b").OnClick(func() { bClicks++ })
+						})
+					},
+				})
+			}, testkit.WithSize(tc.width, 520), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 
 			if !h.HasText("Action A") {
@@ -561,12 +547,7 @@ func TestImageViewerSwappingNonNilActionsWhileOpenUpdatesWideAndNarrow(t *testin
 				t.Fatal(err)
 			}
 
-			optsSig.Set(imageviewer.Options{
-				ReduceMotion: true,
-				Actions: func() {
-					ui.Button("Action B").Key("act-b").OnClick(func() { bClicks++ })
-				},
-			})
+			actSig.Set("b")
 			h.Frame()
 
 			if h.HasText("Action A") {
@@ -615,8 +596,8 @@ func TestImageViewerClosedSnapshotReleasesItemReferences(t *testing.T) {
 	t.Run("instant_close", func(t *testing.T) {
 		var state imageviewer.State
 		h := testkit.New(t, func() {
-			imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
-		}, testkit.WithSize(640, 480))
+			imageviewer.Viewer(&state, imageviewer.Options{})
+		}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 		wp := openFresh(&state, "instant")
 		h.Frame()
 		state.Close()
@@ -659,8 +640,8 @@ func TestImageViewerSecondaryPressOnSiblingToolbarClearsStageDrag(t *testing.T) 
 		Title:  "Sibling cancel",
 	})
 	h := testkit.New(t, func() {
-		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
-	}, testkit.WithSize(900, 600))
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(900, 600), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	state.ActualSize()
@@ -721,16 +702,16 @@ func TestImageViewerTriggerSwapDoesNotReleaseNewOwner(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(16), s.Gap(24)).Children(func() {
 			ui.Show(mountA, func() {
-				imageviewer.Thumbnail(&state, itemA, imageviewer.ThumbnailOptions{
-					Label: "Thumb A", Width: 100, Height: 80, ReduceMotion: true,
+				imageviewer.Thumbnail(&state, itemA.Get, imageviewer.ThumbnailOptions{
+					Label: prop.Str("Thumb A"), Width: 100, Height: 80,
 				}).Key("thumb-a")
 			})
 			imageviewer.Thumbnail(&state, itemB, imageviewer.ThumbnailOptions{
-				Label: "Thumb B", Width: 100, Height: 80, ReduceMotion: true,
+				Label: prop.Str("Thumb B"), Width: 100, Height: 80,
 			}).Key("thumb-b")
 		})
-		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
-	}, testkit.WithSize(640, 480))
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	bRect, ok := h.Find("Thumb B")
@@ -815,7 +796,7 @@ func TestImageViewerExitTimerMatchesDurationWithoutRearming(t *testing.T) {
 				ui.Box().Style(s.Size(s.Fill), s.Background(canvas)).Children(func() {
 					if tc.withTrigger {
 						imageviewer.Thumbnail(&state, item, imageviewer.ThumbnailOptions{
-							Label: "Open " + tc.name, Width: 96, Height: 72,
+							Label: prop.Str("Open " + tc.name), Width: 96, Height: 72,
 						})
 					}
 					imageviewer.Viewer(&state, imageviewer.Options{})
@@ -866,4 +847,70 @@ func TestImageViewerExitTimerMatchesDurationWithoutRearming(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestImageViewerDisabledContracts(t *testing.T) {
+	item := imageviewer.Item{
+		Origin: imageviewer.Origin{Window: "w", Source: "disabled", Item: "img"},
+		Image:  solidBitmap(200, 120),
+		Title:  "Disabled specimen",
+	}
+
+	t.Run("thumbnail", func(t *testing.T) {
+		var st imageviewer.State
+		var fires int
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return imageviewer.Thumbnail(&st, item, imageviewer.ThumbnailOptions{
+					Label:  prop.Str("Open specimen"),
+					OnOpen: func(imageviewer.Request) { fires++ },
+				})
+			},
+			Trigger: func(h *testkit.Harness) {
+				if r, ok := h.Find("Open specimen"); ok {
+					h.ClickAt(r.Center())
+				}
+			},
+			Fires: func() int { return fires },
+		})
+	})
+
+	t.Run("viewer", func(t *testing.T) {
+		var st imageviewer.State
+		dis := ui.NewSignal(false)
+		var fires int
+		h := testkit.New(t, func() {
+			st.Open(item)
+			imageviewer.Viewer(&st, imageviewer.Options{
+				Actions: func() {
+					ui.Button("Export").OnClick(func() { fires++ })
+				},
+			}).Disabled(dis)
+		}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
+		h.SetLocale("en")
+
+		if _, ok := h.AccessByRole(ui.RoleDialog, "Disabled specimen"); !ok {
+			t.Fatal("viewer dialog missing before disable")
+		}
+		dis.Set(true)
+		h.SettleFrames(2)
+		if _, ok := h.AccessByRole(ui.RoleDialog, "Disabled specimen"); ok {
+			t.Fatal("disabled viewer kept dialog open")
+		}
+		if !st.IsOpen() {
+			t.Fatal("disabling viewer owner should suspend presentation without closing state")
+		}
+
+		dis.Set(false)
+		h.SettleFrames(2)
+		if _, ok := h.AccessByRole(ui.RoleDialog, "Disabled specimen"); !ok {
+			t.Fatal("viewer dialog did not restore after re-enable")
+		}
+		if err := h.Click("Export"); err != nil {
+			t.Fatal(err)
+		}
+		if fires != 1 {
+			t.Fatalf("restored viewer action fires=%d, want 1", fires)
+		}
+	})
 }

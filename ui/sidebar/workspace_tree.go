@@ -48,6 +48,18 @@ type WorkspaceWorktree struct {
 	Sessions     []WorkspaceSession
 }
 
+// SessionStatus describes one observed session's execution tone and status
+// dot presentation in a [WorkspaceSession] or [SessionHoverCardOptions].
+type SessionStatus struct {
+	Tone             status.SessionTone
+	Unread           bool
+	QueuePaused      bool
+	ReservePauseSlot bool
+	Semantics        status.SessionDotSemantics
+	Saturation       status.SessionDotSaturation
+	Label            string
+}
+
 // WorkspaceSession describes one persistent single-line session row
 // (such as RuntimeAgent or resumable RuntimeCLI) in a [WorkspaceTree].
 type WorkspaceSession struct {
@@ -55,7 +67,7 @@ type WorkspaceSession struct {
 	Title         string
 	ProviderIcon  *ui.SVG
 	Runtime       status.SessionRuntimeKind
-	Status        status.SessionStatusOptions
+	Status        SessionStatus
 	ActiveWorkers int
 	Disabled      bool
 	// Exiting marks an accepted-archive row still showing its brief check

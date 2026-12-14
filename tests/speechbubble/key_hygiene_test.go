@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -49,7 +50,7 @@ func TestSpeechBubbleInlineTagAdversarialKeysDoNotCollide(t *testing.T) {
 		ui.Current().SetTheme(theme.Theme(false))
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
 			speechbubble.Bubble(speechbubble.Options{
-				Text:       text,
+				Text:       prop.Str(text),
 				InlineTags: tags,
 				OnInlineTagClick: func(tag speechbubble.InlineTag) {
 					clicked = append(clicked, tag.ID)

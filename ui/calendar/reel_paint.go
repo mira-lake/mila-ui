@@ -51,7 +51,6 @@ type reelPaintSlot struct {
 }
 
 func attachReelDrumDraw(
-	c *ui.Context,
 	drum ui.Element,
 	colKey string,
 	ctrl *reelCardCtrl,
@@ -61,8 +60,9 @@ func attachReelDrumDraw(
 		if r.W <= 0 || r.H <= 0 || !paintutil.VisibleOverlap(r, painter.Visible()) {
 			return
 		}
+		c := ctrl.ctx.Value()
 		sn := ctrl.snapMemo.Peek()
-		if sn == nil || sn.state == nil {
+		if c == nil || sn == nil || sn.state == nil {
 			return
 		}
 		idx, spec, ok := sn.columnByKey(colKey)
@@ -136,12 +136,7 @@ func attachReelDrumDraw(
 			count++
 		}
 
-		font := ""
-		if tok.Native != nil && tok.Native.Font != "" {
-			font = tok.Native.Font
-		} else {
-			font = tok.Typography.UIFont
-		}
+		font := reelFontFamily(tok)
 		var fontAttr s.Attr
 		if font != "" {
 			fontAttr = s.Font(font)

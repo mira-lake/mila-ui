@@ -109,7 +109,7 @@ func (m *coreModel) view() {
 			surface.Popover(anchor, m.popOpen, func() {
 				ui.Text("Quick inspection")
 			})
-			menu.DropdownMenu(m.menuOpen, menuGroups, menu.Options{Label: "More"})
+			menu.DropdownMenu(m.menuOpen, menuGroups, menu.Options{Label: prop.Str("More")})
 		})
 		divider.Divider(divider.Options{})
 		tabs.Tabs(m.activeTab, tabItems, tabs.Options{Label: "Sections"})

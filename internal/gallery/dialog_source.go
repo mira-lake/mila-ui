@@ -3,6 +3,8 @@ package gallery
 import (
 	"fmt"
 	"strings"
+
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func (d *dialogDemo) source(index int, language string) string {
@@ -43,7 +45,7 @@ func (d *dialogDemo) source(index int, language string) string {
 			body = fmt.Sprintf(`ui.Text(%q).Style(style.LineHeight(1.6))
         button.StyleButton(ui.Button(%q), button.Style{}).AutoFocus().OnClick(func() { m.Child.Set(true) })
         ui.OnCleanup(func() { m.Child.Set(false) })
-        surface.Dialog(m.Child, surface.DialogOptions{Title: %q, Description: %q, Width: 360}, func() {
+        surface.Dialog(m.Child, surface.DialogOptions{Title: prop.Str(%q), Description: prop.Str(%q), Width: 360}, func() {
             ui.Text(%q).Style(style.LineHeight(1.6))
         }, func() {
             button.StyleButton(ui.Button(%q), button.Style{Variant: button.Primary}).AutoFocus().OnClick(func() { m.Child.Set(false) })
@@ -76,7 +78,7 @@ func (d *dialogDemo) source(index int, language string) string {
 		if index == 2 {
 			validation = "\n    if strings.TrimSpace(m.Value.Peek()) == \"\" { return }"
 		}
-		imports := []string{`"github.com/egoist/mygo/ui"`, `"github.com/mira-lake/mila-ui/ui/button"`, `"github.com/mira-lake/mila-ui/ui/surface"`}
+		imports := []string{`"github.com/egoist/mygo/ui"`, `"github.com/mira-lake/mila-ui/ui/button"`, `"github.com/mira-lake/mila-ui/ui/prop"`, `"github.com/mira-lake/mila-ui/ui/surface"`}
 		if index != 2 {
 			imports = append(imports, `"github.com/egoist/mygo/style"`)
 		}
@@ -87,7 +89,7 @@ func (d *dialogDemo) source(index int, language string) string {
 			imports = append(imports, `"github.com/mira-lake/mila-ui/ui/icons"`)
 		}
 		if index == 2 {
-			imports = append(imports, `"strings"`, `"github.com/mira-lake/mila-ui/ui/input"`, `"github.com/mira-lake/mila-ui/ui/prop"`)
+			imports = append(imports, `"strings"`, `"github.com/mira-lake/mila-ui/ui/input"`)
 		}
 		if index == 3 {
 			imports = append(imports, `"fmt"`)
@@ -116,7 +118,7 @@ func (m *DialogExample) View() {
         button.StyleButton(ui.Button(%q), button.Style{}).OnClick(func() { m.Open.Set(true) })
     })
     surface.%s(m.Open, surface.DialogOptions{
-        Title: %q, Description: %q, Width: %.0f%s,
+        Title: prop.Str(%q), Description: prop.Str(%q), Width: %.0f%s,
     }, func() {
         %s
     }, %s, m.Scroll)
@@ -128,6 +130,6 @@ func (m *DialogExample) submit() {
     // This example records local intent only.
     m.Confirmed.Set(true)
     m.Open.Set(false)
-}`, strings.Join(imports, "\n    "), d.Busy.Get(), dialogCopy(language, "Open"), entry, o.Title, o.Description, o.Width, icon, body, actions, validation)
+}`, strings.Join(imports, "\n    "), d.Busy.Get(), dialogCopy(language, "Open"), entry, prop.ReadText(o.Title), prop.ReadText(o.Description), o.Width, icon, body, actions, validation)
 	})
 }

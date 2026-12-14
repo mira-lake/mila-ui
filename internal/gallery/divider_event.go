@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -43,7 +44,7 @@ func dividerEventAction(d *dividerDemo, popover bool, open *ui.Signal[bool]) {
 		anchor.Focus()
 	}
 	title := dividerCopy(locale, "SummaryTitle")
-	surface.PopoverWith(anchor, open, surface.PopoverOptions{Role: ui.RoleDialog, Label: title}, func() {
+	surface.PopoverWith(anchor, open, surface.PopoverOptions{Role: ui.RoleDialog, Label: prop.Str(title)}, func() {
 		body := paintutil.BodySize(tokens)
 		ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Align(s.Center)).Children(func() {
 			ui.Text(title).Style(s.Grow(1), body, s.FontWeight(600)).Role(ui.RoleHeading)
@@ -132,7 +133,7 @@ divider.Divider(divider.Options{
         })
         anchor.HasPopup(ui.PopupDialog).Expanded(open).OnClick(func() { open.Set(!open.Peek()) })
         title := %q
-        surface.PopoverWith(anchor, open, surface.PopoverOptions{Role: ui.RoleDialog, Label: title}, func() {
+        surface.PopoverWith(anchor, open, surface.PopoverOptions{Role: ui.RoleDialog, Label: prop.Str(title)}, func() {
             body := style.FontSize(func() float32 { return tokens.Get().Typography.Body })
             ui.Row().Style(style.Width(style.Fill), style.Gap(12), style.Align(style.Center)).Children(func() {
                 ui.Text(title).Style(style.Grow(1), body, style.FontWeight(600)).Role(ui.RoleHeading)

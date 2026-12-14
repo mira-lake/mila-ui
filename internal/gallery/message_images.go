@@ -16,6 +16,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
 	"github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -100,9 +101,9 @@ func (d *messageImagesDemo) seed() {
 	}
 	m.Images = ui.NewSignal(new(images))
 	m.Files = []messageFile{
-		{ID: "spec", Card: speechbubble.AttachmentOptions{Name: "design-spec.pdf", Metadata: "1.8 MB"}},
-		{ID: "notes", Card: speechbubble.AttachmentOptions{Name: "project-notes.docx", Metadata: "340 KB"}},
-		{ID: "trace", Card: speechbubble.AttachmentOptions{Name: "trace.json", Metadata: "24 KB"}},
+		{ID: "spec", Card: speechbubble.AttachmentOptions{Name: prop.Str("design-spec.pdf"), Metadata: prop.Str("1.8 MB")}},
+		{ID: "notes", Card: speechbubble.AttachmentOptions{Name: prop.Str("project-notes.docx"), Metadata: prop.Str("340 KB")}},
+		{ID: "trace", Card: speechbubble.AttachmentOptions{Name: prop.Str("trace.json"), Metadata: prop.Str("24 KB")}},
 	}
 	d.Messages = ui.NewSignal(&[]*imageMessage{m})
 }
@@ -249,47 +250,50 @@ func renderMessageImagesWithStyle(d *messageImagesDemo, codeStyle codeblock.Code
 				return
 			}
 			body := messageCopy(locale, "Body0")
-			speechbubble.Bubble(speechbubble.Options{
-				Text: body, Expanded: m.Expanded, MaxWidth: 334,
-				AttachmentCountFunc: func() int {
-					n := len(d.images(m))
-					if d.IncludeFiles.Get() {
-						n += len(m.Files)
-					}
-					return n
-				},
-				Metadata: messageCopy(locale, "Meta0"),
-				Actions: func() {
-					button.CopyButton(messageCopy(locale, "Copy"), body, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
-				},
-				Attachments: func() {
-					ui.Column().Style(style.Width(300), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Gap(12)).Children(func() {
-						type imageRows struct {
-							ids  []string
-							byID map[string]*messageImage
-						}
-						images := ui.NewMemo(func() *imageRows {
-							list := d.images(m)
-							rows := &imageRows{ids: make([]string, len(list)), byID: make(map[string]*messageImage, len(list))}
-							for i, im := range list {
-								rows.ids[i], rows.byID[im.ID] = im.ID, im
+			attachCount := func() int {
+				n := len(d.images(m))
+				if d.IncludeFiles.Get() {
+					n += len(m.Files)
+				}
+				return n
+			}
+			ui.DynamicOn(attachCount, func(count int) {
+				speechbubble.Bubble(speechbubble.Options{
+					Text: prop.Str(body), Expanded: m.Expanded, MaxWidth: 334,
+					AttachmentCount: count,
+					Metadata:        prop.Str(messageCopy(locale, "Meta0")),
+					Actions: func() {
+						button.CopyButton(messageCopy(locale, "Copy"), body, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
+					},
+					Attachments: func() {
+						ui.Column().Style(style.Width(300), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Gap(12)).Children(func() {
+							type imageRows struct {
+								ids  []string
+								byID map[string]*messageImage
 							}
-							return rows
-						})
-						ui.For(func() []string { return images.Get().ids }, stringKey, func(id string) {
-							mount.Keyed(func() *messageImage { return images.Get().byID[id] }, func(im *messageImage) {
-								if im != nil {
-									renderMessageThumbnail(d, m, im)
+							images := ui.NewMemo(func() *imageRows {
+								list := d.images(m)
+								rows := &imageRows{ids: make([]string, len(list)), byID: make(map[string]*messageImage, len(list))}
+								for i, im := range list {
+									rows.ids[i], rows.byID[im.ID] = im.ID, im
+								}
+								return rows
+							})
+							ui.For(func() []string { return images.Get().ids }, stringKey, func(id string) {
+								mount.Keyed(func() *messageImage { return images.Get().byID[id] }, func(im *messageImage) {
+									if im != nil {
+										renderMessageThumbnail(d, m, im)
+									}
+								})
+							})
+							ui.Show(d.IncludeFiles, func() {
+								for _, file := range m.Files {
+									speechbubble.Attachment(file.Card).Key(file.ID)
 								}
 							})
 						})
-						ui.Show(d.IncludeFiles, func() {
-							for _, file := range m.Files {
-								speechbubble.Attachment(file.Card).Key(file.ID)
-							}
-						})
-					})
-				},
+					},
+				})
 			})
 		}
 		type messageRows struct {
@@ -331,47 +335,56 @@ func messageImageLabel(locale string, m *imageMessage, im *messageImage) string 
 func renderMessageThumbnail(d *messageImagesDemo, m *imageMessage, im *messageImage) {
 	locale := ui.Current().Locale()
 	failed := func() bool { return im.image() == nil && im.Failed }
-	o := speechbubble.AttachmentOptions{
-		Name: im.Name, ImageFunc: im.image,
-		UnavailableFunc: failed,
-		MetadataFunc: func() string {
-			if im.image() != nil {
-				return im.Size
-			}
-			if im.Failed {
-				return messageCopy(locale, "FailedRetry")
-			}
-			return messageCopy(locale, "Loading")
-		},
-	}
-	o.OnOpenFunc = func() func() {
+	mode := func() uint8 {
 		if im.image() != nil {
-			return func() {
+			return 1
+		}
+		if im.Failed {
+			return 2
+		}
+		return 0
+	}
+	ui.DynamicOn(mode, func(state uint8) {
+		o := speechbubble.AttachmentOptions{
+			Name:        prop.Str(im.Name),
+			Image:       im.image,
+			Unavailable: failed,
+			Metadata: func() string {
+				if im.image() != nil {
+					return im.Size
+				}
+				if im.Failed {
+					return messageCopy(locale, "FailedRetry")
+				}
+				return messageCopy(locale, "Loading")
+			},
+		}
+		switch state {
+		case 1:
+			o.OnOpen = func() {
 				if _, live := d.find(d.origin(m, im)); live == im && im.Image.Peek() != nil {
 					d.Viewer.Open(d.item(m, im, locale))
 				}
 			}
-		}
-		if !im.Failed {
-			return nil
-		}
-		return func() {
-			if _, live := d.find(d.origin(m, im)); live == im && im.Failed && im.Image.Peek() == nil {
-				im.Failed = false
-				im.Image.Set(sharedImageViewerAssets().compact)
+		case 2:
+			o.OnOpen = func() {
+				if _, live := d.find(d.origin(m, im)); live == im && im.Failed && im.Image.Peek() == nil {
+					im.Failed = false
+					im.Image.Set(sharedImageViewerAssets().compact)
+				}
 			}
 		}
-	}
-	card := im.Trigger.Bind(speechbubble.Attachment(o))
-	card.Label(func() string {
-		if im.image() != nil {
-			return messageImageLabel(locale, m, im)
-		}
-		if im.Failed {
-			return messageCopy(locale, "RetryNamed", map[string]any{"name": im.Name})
-		}
-		return im.Name
-	}).FocusBind(d.focus, m.ID+"\x00"+im.ID)
+		card := im.Trigger.Bind(speechbubble.Attachment(o))
+		card.Label(func() string {
+			if im.image() != nil {
+				return messageImageLabel(locale, m, im)
+			}
+			if im.Failed {
+				return messageCopy(locale, "RetryNamed", map[string]any{"name": im.Name})
+			}
+			return im.Name
+		}).FocusBind(d.focus, m.ID+"\x00"+im.ID)
+	})
 }
 
 func (s *State) messageImagesSections() documentDetail {
@@ -411,14 +424,15 @@ func messageImagesSource(d *messageImagesDemo, locale string) string {
 images := message.Images[:%d]
 attachmentCount := len(images)%s
 speechbubble.Bubble(speechbubble.Options{
-    Text: body, Expanded: message.Expanded, PreviewLines: 6,
+    Text: prop.Str(body), Expanded: message.Expanded, PreviewLines: 6,
     Alignment: speechbubble.End, MaxWidth: 334,
     AttachmentCount: attachmentCount,
     Attachments: func() {
         ui.Column().Style(style.Width(300), style.MaxWidth(style.Percent(100)), style.MinWidth(0), style.Gap(12)).Children(func() {
             for _, original := range images {
                 original.Trigger.Bind(speechbubble.Attachment(speechbubble.AttachmentOptions{
-                    Name: original.Name, Metadata: original.Size, Image: original.Image,
+                    Name: prop.Str(original.Name), Metadata: prop.Str(original.Size),
+                    Image: func() ui.ImageSource { return original.Image },
                     OnOpen: func() {
                         viewer.Open(imageviewer.Item{
                             Origin: imageviewer.Origin{Window: windowIncarnation, Source: message.ID, Item: original.ID},

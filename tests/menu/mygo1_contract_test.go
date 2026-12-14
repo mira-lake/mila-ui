@@ -10,7 +10,6 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/menu"
-	"github.com/mira-lake/mila-ui/ui/menubar"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -61,8 +60,8 @@ func TestMenuSameIDClosureReplacementAndInPlaceSliceMutation(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(12), s.Gap(12)).Children(func() {
 			menu.DropdownMenu(open, groupsSig, menu.Options{
-				Label:      "Actions",
-				FooterFunc: footerSig.Get,
+				Label:  prop.Str("Actions"),
+				Footer: footerSig.Get,
 				OnAction: func(id string) {
 					log = append(log, "dd:"+id)
 				},
@@ -70,9 +69,9 @@ func TestMenuSameIDClosureReplacementAndInPlaceSliceMutation(t *testing.T) {
 			row := ui.Row().Style(s.Padding(4)).Label("Action Row")
 			row.Children(func() {
 				menu.ActionMenu(actionSt, menu.ActionMenuOptions{
-					ObjectID:     "obj-1",
-					TriggerLabel: "Row Actions",
-					ActionsFunc:  actionsSig.Get,
+					ObjectID:     prop.Str("obj-1"),
+					TriggerLabel: prop.Str("Row Actions"),
+					Actions:      actionsSig.Get,
 				}, row)
 			})
 		})
@@ -130,7 +129,7 @@ func TestMenuCallerDisabledOwnershipPreserved(t *testing.T) {
 				Label("Disabled Context Host")
 			menu.ContextMenu(ctxTarget, ctxOpen, []menu.MenuGroup{{
 				Items: []menu.Entry{{ID: "a", Label: "Item A"}},
-			}}, menu.ContextMenuOptions{Disabled: false})
+			}}, menu.ContextMenuOptions{Disabled: prop.False})
 
 			actTarget := ui.Row().
 				Style(s.Width(140), s.Height(36)).
@@ -139,10 +138,10 @@ func TestMenuCallerDisabledOwnershipPreserved(t *testing.T) {
 				Label("Disabled Action Host")
 			actTarget.Children(func() {
 				menu.ActionMenu(actSt, menu.ActionMenuOptions{
-					ObjectID:    "o1",
+					ObjectID:    prop.Str("o1"),
 					ContextOnly: true,
-					Disabled:    false,
-					Actions:     []menu.ActionItem{{ID: "x", Label: "Do X"}},
+					Disabled:    prop.False,
+					Actions:     func() []menu.ActionItem { return []menu.ActionItem{{ID: "x", Label: "Do X"}} },
 				}, actTarget)
 			})
 
@@ -192,7 +191,7 @@ func TestMenuOnDismissSynchronousReopenAndProgrammaticSilence(t *testing.T) {
 			menu.DropdownMenu(ddOpen, []menu.MenuGroup{{
 				Items: []menu.Entry{{ID: "go", Label: "Run DD"}},
 			}}, menu.Options{
-				Label:    "DD",
+				Label:    prop.Str("DD"),
 				OnAction: func(string) {},
 				OnDismiss: func() {
 					ddDismisses++
@@ -205,8 +204,8 @@ func TestMenuOnDismissSynchronousReopenAndProgrammaticSilence(t *testing.T) {
 			menu.ContextMenu(target, ctxOpen, []menu.MenuGroup{{
 				Items: []menu.Entry{{ID: "c", Label: "Run Ctx"}},
 			}}, menu.ContextMenuOptions{
-				DisabledFunc: ctxDis.Get,
-				OnAction:     func(string) {},
+				Disabled: ctxDis.Get,
+				OnAction: func(string) {},
 				OnDismiss: func() {
 					ctxDismisses++
 					if ctxReopen {
@@ -217,9 +216,11 @@ func TestMenuOnDismissSynchronousReopenAndProgrammaticSilence(t *testing.T) {
 			row := ui.Row().Label("ActHost")
 			row.Children(func() {
 				menu.ActionMenu(actSt, menu.ActionMenuOptions{
-					ObjectID:     "1",
-					TriggerLabel: "ActTrig",
-					Actions:      []menu.ActionItem{{ID: "a", Label: "Run Act", OnInvoke: func(string) {}}},
+					ObjectID:     prop.Str("1"),
+					TriggerLabel: prop.Str("ActTrig"),
+					Actions: func() []menu.ActionItem {
+						return []menu.ActionItem{{ID: "a", Label: "Run Act", OnInvoke: func(string) {}}}
+					},
 					OnDismiss: func() {
 						actDismisses++
 						if actReopen {
@@ -300,7 +301,7 @@ func TestMenuDynamicThemedAndSymbolicHighlightColors(t *testing.T) {
 							Text:       s.Palette.Text,
 						},
 					}},
-				}}, menu.Options{Label: "Theme Menu"})
+				}}, menu.Options{Label: prop.Str("Theme Menu")})
 			})
 		})
 	}, testkit.WithSize(400, 260))
@@ -348,41 +349,35 @@ func TestMenuNilTypedNilAndConstantClosures(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(8), s.Gap(8)).Children(func() {
 			// Nil & typed-nil inputs must never panic.
-			menu.DropdownMenu(nil, nilGroupsSig, menu.Options{Label: "NilOpen"})
-			menu.DropdownMenu(open1, nilGroupsFn, menu.Options{Label: "NilFn"})
-			menu.ActionMenu(nilActState, menu.ActionMenuOptions{TriggerLabel: "NilState"}, ui.Element{})
+			menu.DropdownMenu(nil, nilGroupsSig, menu.Options{Label: prop.Str("NilOpen")})
+			menu.DropdownMenu(open1, nilGroupsFn, menu.Options{Label: prop.Str("NilFn")})
+			menu.ActionMenu(nilActState, menu.ActionMenuOptions{TriggerLabel: prop.Str("NilState")}, ui.Element{})
 			menu.StyleMenuPanel(ui.Element{})
 			menu.StyleMenuItem(ui.Element{})
 
 			// Constant closures must never report StaticEffects.
 			menu.DropdownMenu(open2, func() []menu.MenuGroup { return staticGroups }, menu.Options{
-				LabelFunc:        func() string { return "ConstDD" },
-				PlacementFunc:    func() menu.Placement { return menu.MenuBelowStart },
-				WidthFunc:        func() float32 { return 220 },
-				MaxHeightFunc:    func() float32 { return 260 },
-				ReduceMotionFunc: func() bool { return true },
-				OpenFunc:         func() *ui.Signal[bool] { return open2 },
+				Label:     prop.Str("ConstDD"),
+				Placement: menu.MenuBelowStart,
+				Width:     220,
+				MaxHeight: 260,
 			})
 			ctxHost := ui.Box().Style(s.Width(80), s.Height(28)).Label("ConstCtx")
 			menu.ContextMenu(ctxHost, open3, func() []menu.MenuGroup { return staticGroups }, menu.ContextMenuOptions{
-				DisabledFunc:     func() bool { return false },
-				ReduceMotionFunc: func() bool { return true },
+				Disabled: prop.False,
 			})
 			actHost := ui.Row().Label("ConstActHost")
 			actHost.Children(func() {
 				menu.ActionMenu(actSt, menu.ActionMenuOptions{
-					ObjectIDFunc:      func() string { return "id1" },
-					TitleFunc:         func() string { return "Title" },
-					DetailFunc:        func() string { return "Detail" },
-					TriggerLabelFunc:  func() string { return "ConstAct" },
-					ActionsFunc:       func() []menu.ActionItem { return staticActions },
-					ContextTargetFunc: func() ui.Element { return actHost },
-					StateFunc:         func() *menu.ActionMenuState { return actSt },
-					ReduceMotionFunc:  func() bool { return true },
-				}, ui.Element{})
+					ObjectID:     prop.Str("id1"),
+					Title:        prop.Str("Title"),
+					Detail:       prop.Str("Detail"),
+					TriggerLabel: prop.Str("ConstAct"),
+					Actions:      func() []menu.ActionItem { return staticActions },
+				}, actHost)
 			})
 		})
-	}, testkit.WithSize(460, 320))
+	}, testkit.WithSize(460, 320), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
 	menuClick(t, tt, "ConstDD")
@@ -417,7 +412,7 @@ func TestMenuSubtreeRTLPropagation(t *testing.T) {
 						}},
 					}},
 				}}, menu.Options{
-					Label:    "RTL Menu",
+					Label:    prop.Str("RTL Menu"),
 					OnAction: func(id string) { picked = id },
 				})
 			})
@@ -457,7 +452,7 @@ func TestMenuSearchIMEAndShortcutIsolation(t *testing.T) {
 						},
 					}},
 				}},
-			}}, menu.Options{Label: "SearchMenu"})
+			}}, menu.Options{Label: prop.Str("SearchMenu")})
 		})
 	}, testkit.WithSize(480, 340))
 	tt := h.Tester
@@ -502,32 +497,34 @@ func TestMenuReduceMotionOffscreenAndWindowIdleZeroFrames(t *testing.T) {
 	reduce := ui.NewSignal(true)
 
 	h := testkit.New(t, func() {
-		ui.Row().Style(s.Padding(12), s.Gap(12)).Children(func() {
-			menu.DropdownMenu(open, []menu.MenuGroup{{
-				Items: []menu.Entry{{
-					ID:      "sw",
-					Label:   "Toggle Switch",
-					Control: menu.MenuControlSwitch,
-					Checked: sw,
-				}},
-			}}, menu.Options{
-				Label:            "HoverDD",
-				Hover:            true,
-				ReduceMotionFunc: reduce.Get,
-			})
-			row := ui.Row().Label("HoldRow")
-			row.Children(func() {
-				menu.ActionMenu(actSt, menu.ActionMenuOptions{
-					ObjectID:         "h1",
-					TriggerLabel:     "HoldMenu",
-					ReduceMotionFunc: reduce.Get,
-					Actions: []menu.ActionItem{{
-						ID:           "del",
-						Label:        "Hold Delete",
-						HoldDuration: time.Second,
-						OnInvoke:     func(string) {},
+		theme.WithReducedMotion(reduce, func() {
+			ui.Row().Style(s.Padding(12), s.Gap(12)).Children(func() {
+				menu.DropdownMenu(open, []menu.MenuGroup{{
+					Items: []menu.Entry{{
+						ID:      "sw",
+						Label:   "Toggle Switch",
+						Control: menu.MenuControlSwitch,
+						Checked: sw,
 					}},
-				}, row)
+				}}, menu.Options{
+					Label: prop.Str("HoverDD"),
+					Hover: true,
+				})
+				row := ui.Row().Label("HoldRow")
+				row.Children(func() {
+					menu.ActionMenu(actSt, menu.ActionMenuOptions{
+						ObjectID:     prop.Str("h1"),
+						TriggerLabel: prop.Str("HoldMenu"),
+						Actions: func() []menu.ActionItem {
+							return []menu.ActionItem{{
+								ID:           "del",
+								Label:        "Hold Delete",
+								HoldDuration: time.Second,
+								OnInvoke:     func(string) {},
+							}}
+						},
+					}, row)
+				})
 			})
 		})
 	}, testkit.WithSize(480, 320))
@@ -565,27 +562,28 @@ func TestHoldActionCompetingPointerPressCancelsPrimaryAndSpaceHolds(t *testing.T
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
 			menu.ActionMenu(st, menu.ActionMenuOptions{
-				ObjectID:     "obj-hold",
-				Title:        "Hold Header",
-				TriggerLabel: "HoldActions",
-				ReduceMotion: true,
-				Actions: []menu.ActionItem{
-					{
-						ID:           "purge",
-						Label:        "Purge Item",
-						Danger:       true,
-						HoldDuration: 400 * time.Millisecond,
-						OnInvoke:     func(string) { invokes++ },
-					},
-					{
-						ID:       "sibling",
-						Label:    "Sibling Action",
-						OnInvoke: func(string) {},
-					},
+				ObjectID:     prop.Str("obj-hold"),
+				Title:        prop.Str("Hold Header"),
+				TriggerLabel: prop.Str("HoldActions"),
+				Actions: func() []menu.ActionItem {
+					return []menu.ActionItem{
+						{
+							ID:           "purge",
+							Label:        "Purge Item",
+							Danger:       true,
+							HoldDuration: 400 * time.Millisecond,
+							OnInvoke:     func(string) { invokes++ },
+						},
+						{
+							ID:       "sibling",
+							Label:    "Sibling Action",
+							OnInvoke: func(string) {},
+						},
+					}
 				},
 			}, ui.Element{})
 		})
-	}, testkit.WithSize(420, 320))
+	}, testkit.WithSize(420, 320), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
 	// 1) Primary pointer hold interrupted by middle-button press on a sibling item (stealing capture)
@@ -707,20 +705,20 @@ func TestContextAndActionMenuTargetRebindIsolationHostPreservationDirectionAndDi
 				})
 
 				targetSig.Set(elA)
-				menu.ContextMenu(ui.Element{}, open, []menu.MenuGroup{{
-					ID:          "g",
-					Label:       "GroupStart",
-					ActionLabel: "GroupEnd",
-					OnAction:    func() {},
-					Items:       []menu.Entry{{ID: "act", Label: "SharedAction"}},
-				}}, menu.ContextMenuOptions{
-					Label:        "SharedCtx",
-					TargetFunc:   targetSig.Get,
-					ReduceMotion: true,
-					OnAction:     func(string) {},
+				ui.DynamicOn(targetSig.Get, func(tg ui.Element) {
+					menu.ContextMenu(tg, open, []menu.MenuGroup{{
+						ID:          "g",
+						Label:       "GroupStart",
+						ActionLabel: "GroupEnd",
+						OnAction:    func() {},
+						Items:       []menu.Entry{{ID: "act", Label: "SharedAction"}},
+					}}, menu.ContextMenuOptions{
+						Label:    prop.Str("SharedCtx"),
+						OnAction: func(string) {},
+					})
 				})
 			})
-		}, testkit.WithSize(520, 340))
+		}, testkit.WithSize(520, 340), testkit.WithReduceMotion(true))
 		tt := h.Tester
 		h.SettleFrames(2)
 
@@ -829,20 +827,22 @@ func TestContextAndActionMenuTargetRebindIsolationHostPreservationDirectionAndDi
 				})
 
 				targetSig.Set(elA)
-				menu.ActionMenu(st, menu.ActionMenuOptions{
-					ObjectID:          "o-rebind",
-					TriggerLabel:      "ActTrig",
-					ContextTargetFunc: targetSig.Get,
-					ReduceMotion:      true,
-					Actions: []menu.ActionItem{{
-						ID:       "run",
-						Command:  "CMD",
-						Label:    "RunItem",
-						OnInvoke: func(string) {},
-					}},
-				}, ui.Element{})
+				ui.DynamicOn(targetSig.Get, func(tg ui.Element) {
+					menu.ActionMenu(st, menu.ActionMenuOptions{
+						ObjectID:     prop.Str("o-rebind"),
+						TriggerLabel: prop.Str("ActTrig"),
+						Actions: func() []menu.ActionItem {
+							return []menu.ActionItem{{
+								ID:       "run",
+								Command:  "CMD",
+								Label:    "RunItem",
+								OnInvoke: func(string) {},
+							}}
+						},
+					}, tg)
+				})
 			})
-		}, testkit.WithSize(520, 340))
+		}, testkit.WithSize(520, 340), testkit.WithReduceMotion(true))
 		tt := h.Tester
 		h.SettleFrames(2)
 
@@ -936,15 +936,14 @@ func TestMenusBlockZeroFrameAncestorDisableBeforeDispatch(t *testing.T) {
 								{ID: "chk", Label: "CheckItem", Checked: chk, KeepOpen: true, Control: menu.MenuControlCheckbox},
 							},
 						}}, menu.Options{
-							Label:        "ZeroFrameDD",
-							Width:        240,
-							ReduceMotion: true,
-							Footer:       []menu.MenuFooterAction{{ID: "foot", Label: "FooterCmd"}},
-							OnAction:     func(string) { actions++ },
-							OnDismiss:    func() { dismisses++ },
+							Label:     prop.Str("ZeroFrameDD"),
+							Width:     240,
+							Footer:    func() []menu.MenuFooterAction { return []menu.MenuFooterAction{{ID: "foot", Label: "FooterCmd"}} },
+							OnAction:  func(string) { actions++ },
+							OnDismiss: func() { dismisses++ },
 						})
 					})
-				}, testkit.WithSize(460, 360))
+				}, testkit.WithSize(460, 360), testkit.WithReduceMotion(true))
 				tt := h.Tester
 
 				menuClick(t, tt, "ZeroFrameDD")
@@ -991,13 +990,12 @@ func TestMenusBlockZeroFrameAncestorDisableBeforeDispatch(t *testing.T) {
 								{ID: "chk", Label: "CtxCheck", Checked: chk, KeepOpen: true, Control: menu.MenuControlCheckbox},
 							},
 						}}, menu.ContextMenuOptions{
-							Label:        "ZeroFrameCtx",
-							ReduceMotion: true,
-							OnAction:     func(string) { actions++ },
-							OnDismiss:    func() { dismisses++ },
+							Label:     prop.Str("ZeroFrameCtx"),
+							OnAction:  func(string) { actions++ },
+							OnDismiss: func() { dismisses++ },
 						})
 					})
-				}, testkit.WithSize(460, 340))
+				}, testkit.WithSize(460, 340), testkit.WithReduceMotion(true))
 				tt := h.Tester
 
 				if err := tt.RightClick("CtxAnchor"); err != nil {
@@ -1031,18 +1029,19 @@ func TestMenusBlockZeroFrameAncestorDisableBeforeDispatch(t *testing.T) {
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Padding(16)).Disabled(ancDis).Children(func() {
 						menu.ActionMenu(st, menu.ActionMenuOptions{
-							ObjectID:     "obj-zf",
-							TriggerLabel: "ZeroFrameAct",
-							CancelLabel:  "Cancel",
-							ReduceMotion: true,
-							Actions: []menu.ActionItem{
-								{ID: "run", Label: "QuickRun", OnInvoke: func(string) { invokes++ }},
-								{ID: "del", Label: "ConfirmDel", ConfirmLabel: "ReallyDel", OnInvoke: func(string) { invokes++ }},
-								{ID: "hold", Label: "HoldPurge", HoldDuration: 300 * time.Millisecond, OnInvoke: func(string) { invokes++ }},
+							ObjectID:     prop.Str("obj-zf"),
+							TriggerLabel: prop.Str("ZeroFrameAct"),
+							CancelLabel:  prop.Str("Cancel"),
+							Actions: func() []menu.ActionItem {
+								return []menu.ActionItem{
+									{ID: "run", Label: "QuickRun", OnInvoke: func(string) { invokes++ }},
+									{ID: "del", Label: "ConfirmDel", ConfirmLabel: "ReallyDel", OnInvoke: func(string) { invokes++ }},
+									{ID: "hold", Label: "HoldPurge", HoldDuration: 300 * time.Millisecond, OnInvoke: func(string) { invokes++ }},
+								}
 							},
 						}, ui.Element{})
 					})
-				}, testkit.WithSize(460, 340))
+				}, testkit.WithSize(460, 340), testkit.WithReduceMotion(true))
 				tt := h.Tester
 
 				menuClick(t, tt, "ZeroFrameAct")
@@ -1119,10 +1118,10 @@ func TestStyleMenuItemSafeOnLeafAndInvalidElements(t *testing.T) {
 	menu.StyleMenuItem(deadEl)
 }
 
-func TestProjectedSubmenuParentReorderRoutesToOriginalBranch(t *testing.T) {
+func TestSubmenuParentReorderRoutesToOriginalBranch(t *testing.T) {
 	for _, backingMode := range []string{"shared-backing", "independent-backing"} {
 		t.Run(backingMode, func(t *testing.T) {
-			open := ui.NewSignal("")
+			open := ui.NewSignal(false)
 			chkA := ui.NewSignal(false)
 			chkX := ui.NewSignal(false)
 			deepChkA := ui.NewSignal(false)
@@ -1173,9 +1172,8 @@ func TestProjectedSubmenuParentReorderRoutesToOriginalBranch(t *testing.T) {
 
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
-					menubar.MenuBar(open, func() []menubar.MenuBarMenu {
-						return []menubar.MenuBarMenu{{ID: "root", Label: "ProjectedRoot", Groups: groupsSig.Get()}}
-					}, menubar.Options{
+					menu.DropdownMenu(open, groupsSig, menu.Options{
+						Label:    prop.Str("ProjectedRoot"),
 						Width:    240,
 						OnAction: func(id string) { actions = append(actions, id) },
 					})
@@ -1267,7 +1265,7 @@ func TestSubmenuSearchDoesNotStealOtherEditorShortcutsAndGuardsIME(t *testing.T)
 							},
 						}},
 					}},
-				}}, menu.Options{Label: "SearchHost", ReduceMotion: true})
+				}}, menu.Options{Label: prop.Str("SearchHost")})
 
 				otherIn = ui.TextInputBase(otherVal)
 				otherIn.Label("OtherEditor").Style(s.Width(200), s.Height(32))
@@ -1279,7 +1277,7 @@ func TestSubmenuSearchDoesNotStealOtherEditorShortcutsAndGuardsIME(t *testing.T)
 					return false
 				})
 			})
-		}, testkit.WithSize(540, 360))
+		}, testkit.WithSize(540, 360), testkit.WithReduceMotion(true))
 		tt := h.Tester
 
 		menuClick(t, tt, "SearchHost")
@@ -1389,14 +1387,13 @@ func TestMenuHighlightAccentTextUpdateRefreshesRowPixels(t *testing.T) {
 						},
 					}},
 				}}, menu.Options{
-					Label:        "HighlightMenu",
-					Width:        220,
-					ReduceMotion: true,
-					OnAction:     func(string) {},
+					Label:    prop.Str("HighlightMenu"),
+					Width:    220,
+					OnAction: func(string) {},
 				})
 			})
 		})
-	}, testkit.WithSize(360, 240))
+	}, testkit.WithSize(360, 240), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
 	menuClick(t, tt, "HighlightMenu")
@@ -1434,15 +1431,16 @@ func TestDropdownMenuFooterWithoutOnActionDisabledAndDoesNotClose(t *testing.T) 
 					KeepOpen: true,
 				}},
 			}}, menu.Options{
-				Label:        "FooterMenu",
-				Width:        240,
-				ReduceMotion: true,
-				Footer: []menu.MenuFooterAction{
-					{ID: "manage", Label: "ManageFooter"},
+				Label: prop.Str("FooterMenu"),
+				Width: 240,
+				Footer: func() []menu.MenuFooterAction {
+					return []menu.MenuFooterAction{
+						{ID: "manage", Label: "ManageFooter"},
+					}
 				},
 			})
 		})
-	}, testkit.WithSize(420, 300))
+	}, testkit.WithSize(420, 300), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
 	menuClick(t, tt, "FooterMenu")
@@ -1466,7 +1464,7 @@ func TestDropdownMenuFooterWithoutOnActionDisabledAndDoesNotClose(t *testing.T) 
 	}
 }
 
-func TestDropdownAndActionMenuKeepStableTriggerAcrossDynamicBindingSwaps(t *testing.T) {
+func TestDropdownAndActionMenuDynamicBindingSwapViaDynamicOn(t *testing.T) {
 	openA := ui.NewSignal(false)
 	openB := ui.NewSignal(false)
 	openSig := ui.NewSignal(openA)
@@ -1478,44 +1476,48 @@ func TestDropdownAndActionMenuKeepStableTriggerAcrossDynamicBindingSwaps(t *test
 	var ddTrig, actTrig ui.Element
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16), s.Gap(12)).Children(func() {
-			ddTrig = menu.DropdownMenu(nil, []menu.MenuGroup{{
-				Items: []menu.Entry{{ID: "a", Label: "Alpha"}},
-			}}, menu.Options{
-				Label:        "StableDD",
-				OpenFunc:     openSig.Get,
-				ReduceMotion: true,
-				OnAction:     func(string) {},
+			ui.DynamicOn(openSig.Get, func(op *ui.Signal[bool]) {
+				ddTrig = menu.DropdownMenu(op, []menu.MenuGroup{{
+					Items: []menu.Entry{{ID: "a", Label: "Alpha"}},
+				}}, menu.Options{
+					Label:    prop.Str("StableDD"),
+					OnAction: func(string) {},
+				})
+				if ddTrig.Valid() {
+					ddTrig.Style(s.Width(177))
+				}
 			})
-			ddTrig.Style(s.Width(177))
 
-			actTrig = menu.ActionMenu(nil, menu.ActionMenuOptions{
-				ObjectID:     "stable-obj",
-				TriggerLabel: "StableAct",
-				StateFunc:    stSig.Get,
-				ReduceMotion: true,
-				Actions:      []menu.ActionItem{{ID: "x", Label: "DoX", OnInvoke: func(string) {}}},
-			}, ui.Element{})
-			actTrig.Style(s.Width(144))
+			ui.DynamicOn(stSig.Get, func(st *menu.ActionMenuState) {
+				actTrig = menu.ActionMenu(st, menu.ActionMenuOptions{
+					ObjectID:     prop.Str("stable-obj"),
+					TriggerLabel: prop.Str("StableAct"),
+					Actions:      func() []menu.ActionItem { return []menu.ActionItem{{ID: "x", Label: "DoX", OnInvoke: func(string) {}}} },
+				}, ui.Element{})
+				if actTrig.Valid() {
+					actTrig.Style(s.Width(144))
+				}
+			})
 		})
-	}, testkit.WithSize(420, 300))
+	}, testkit.WithSize(420, 300), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
 	if !ddTrig.Valid() || !actTrig.Valid() {
 		t.Fatalf("initial triggers invalid: dd=%v act=%v", ddTrig.Valid(), actTrig.Valid())
 	}
 
-	// Swap DropdownMenu open signal A -> B while focused: handle, focus, and caller style stay intact.
-	ddTrig.Focus()
+	// Swap DropdownMenu open signal A -> B via DynamicOn: retires A and binds B.
+	openA.Set(true)
 	tt.Frame()
 	openSig.Set(openB)
 	tt.Frame()
-	if !ddTrig.Valid() || !ddTrig.Focused() {
-		t.Fatalf("DropdownMenu trigger lost validity/focus across A->B swap: valid=%v focused=%v", ddTrig.Valid(), ddTrig.Focused())
+	if openA.Peek() || !ddTrig.Valid() {
+		t.Fatalf("DropdownMenu swap failed: openA=%v valid=%v", openA.Peek(), ddTrig.Valid())
 	}
 	if w := ddTrig.Bounds().W; w < 176.5 || w > 177.5 {
 		t.Fatalf("DropdownMenu caller width lost across A->B swap: got %.1f want 177", w)
 	}
-	// Swap A -> nil -> A: hides layout slot while nil, then restores the same handle & style.
+	// Swap B -> nil -> A: removes layout slot while nil, then restores cleanly.
 	openSig.Set(nil)
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleMenuButton, "StableDD"); ok {
@@ -1530,13 +1532,13 @@ func TestDropdownAndActionMenuKeepStableTriggerAcrossDynamicBindingSwaps(t *test
 		t.Fatalf("DropdownMenu caller width lost after nil->A restore: got %.1f want 177", w)
 	}
 
-	// Swap ActionMenu state A -> B while focused: handle, focus, and caller style stay intact.
-	actTrig.Focus()
+	// Swap ActionMenu state A -> B via DynamicOn: retires A and binds B.
+	stA.Open.Set(true)
 	tt.Frame()
 	stSig.Set(stB)
 	tt.Frame()
-	if !actTrig.Valid() || !actTrig.Focused() {
-		t.Fatalf("ActionMenu trigger lost validity/focus across A->B swap: valid=%v focused=%v", actTrig.Valid(), actTrig.Focused())
+	if stA.IsOpen() || !actTrig.Valid() {
+		t.Fatalf("ActionMenu swap failed: stAOpen=%v valid=%v", stA.IsOpen(), actTrig.Valid())
 	}
 	if w := actTrig.Bounds().W; w < 143.5 || w > 144.5 {
 		t.Fatalf("ActionMenu caller width lost across A->B swap: got %.1f want 144", w)
@@ -1581,13 +1583,12 @@ func TestSubmenuRemovingSearchPlaceholderClearsQueryImmediately(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
 			menu.DropdownMenu(open, groupsFn, menu.Options{
-				Label:        "ClearSearchDD",
-				Width:        240,
-				ReduceMotion: true,
-				OnAction:     func(string) {},
+				Label:    prop.Str("ClearSearchDD"),
+				Width:    240,
+				OnAction: func(string) {},
 			})
 		})
-	}, testkit.WithSize(560, 360))
+	}, testkit.WithSize(560, 360), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
 	menuClick(t, tt, "ClearSearchDD")
@@ -1632,18 +1633,17 @@ func TestMenuTopLevelClosureCaptureVsLiveGroupAndItemReplacement(t *testing.T) {
 	}}, nil)
 
 	opts := menu.Options{
-		Label:        "BoundaryDD",
-		Width:        240,
-		ReduceMotion: true,
-		OnAction:     func(id string) { activeTopAction(id) },
-		OnDismiss:    func() { activeTopDismiss() },
+		Label:     prop.Str("BoundaryDD"),
+		Width:     240,
+		OnAction:  func(id string) { activeTopAction(id) },
+		OnDismiss: func() { activeTopDismiss() },
 	}
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
 			menu.DropdownMenu(open, groupsSig, opts)
 		})
-	}, testkit.WithSize(420, 320))
+	}, testkit.WithSize(420, 320), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
 	// Mutating local opts fields after mount has no effect because opts was passed by value;
@@ -1677,4 +1677,63 @@ func TestMenuTopLevelClosureCaptureVsLiveGroupAndItemReplacement(t *testing.T) {
 	if groupV1 != 0 || groupV2 != 1 {
 		t.Fatalf("live group header OnAction counts = v1:%d v2:%d, want 0/1", groupV1, groupV2)
 	}
+}
+
+func TestMenuDisabledContract(t *testing.T) {
+	t.Run("DropdownMenu", func(t *testing.T) {
+		var open *ui.Signal[bool]
+		var fires int
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				open = ui.NewSignal(false)
+				fires = 0
+				return menu.DropdownMenu(open, []menu.MenuGroup{{
+					Items: []menu.Entry{{ID: "run", Label: "Run"}},
+				}}, menu.Options{
+					Label:    prop.Str("ContractDD"),
+					OnAction: func(string) { fires++ },
+				})
+			},
+			Trigger: func(h *testkit.Harness) {
+				if err := h.Click("ContractDD"); err != nil {
+					return
+				}
+				if open.Peek() {
+					_ = h.Click("Run")
+				}
+			},
+			Fires: func() int { return fires },
+		})
+	})
+
+	t.Run("ActionMenu", func(t *testing.T) {
+		var st *menu.ActionMenuState
+		var fires int
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				st = menu.NewActionMenuState()
+				fires = 0
+				return menu.ActionMenu(st, menu.ActionMenuOptions{
+					ObjectID:     prop.Str("obj"),
+					TriggerLabel: prop.Str("ContractAct"),
+					Actions: func() []menu.ActionItem {
+						return []menu.ActionItem{{
+							ID:       "run",
+							Label:    "RunAct",
+							OnInvoke: func(string) { fires++ },
+						}}
+					},
+				}, ui.Element{})
+			},
+			Trigger: func(h *testkit.Harness) {
+				if err := h.Click("ContractAct"); err != nil {
+					return
+				}
+				if st.IsOpen() {
+					_ = h.Click("RunAct")
+				}
+			},
+			Fires: func() int { return fires },
+		})
+	})
 }

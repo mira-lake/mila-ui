@@ -221,6 +221,7 @@ func (d *reorderListDemo) commands(language string, compact bool) func() []reord
 		detail := reorderListCopy(language, spec.key+"Detail")
 		it := reorderlist.Item{
 			ID:       spec.id,
+			Revision: 1,
 			Title:    title,
 			Detail:   detail,
 			Disabled: spec.locked,
@@ -326,39 +327,51 @@ func renderReorderableList(index int, d *reorderListDemo, compact bool) {
 			frame.Style(d.limitWidth(maxW))
 		}
 		frame.Children(func() {
-			opts := reorderlist.Options{
-				SurfaceFunc:      d.surface,
-				DragHandleFunc:   d.dragHandle,
-				Label:            reorderListCopy(language, fmt.Sprintf("Section%d", index)),
-				EmptyMessage:     reorderListCopy(language, "Empty"),
-				DisabledFunc:     d.Disabled.Get,
-				WrapFunc:         d.Wrap.Get,
-				HideNumbersFunc:  d.HideNumbers.Get,
-				ReduceMotionFunc: d.ReduceMotion.Get,
-				OnReorder: func(m reorderlist.Move) {
-					if index == 0 && d.GuardTop.Get() && (m.From == 0 || m.To == 0) {
-						d.LastReceipt.Set(reorderListCopy(language, "DeclinedReceipt", map[string]any{
-							"from": m.From + 1,
-							"to":   m.To + 1,
-						}))
-						return
-					}
-					d.Order.Set(new(reorderlist.MoveSlice(*d.Order.Peek(), m.From, m.To)))
-					if compact {
-						return
-					}
-					d.LastReceipt.Set(reorderListCopy(language, "MovedReceipt", map[string]any{
-						"id":   m.ID,
-						"from": m.From + 1,
-						"to":   m.To + 1,
-					}))
-				},
+			key := func() uint64 {
+				k := uint64(d.surface())<<3 | uint64(d.dragHandle())<<2
+				if d.Wrap.Get() {
+					k |= 1 << 1
+				}
+				if d.HideNumbers.Get() {
+					k |= 1
+				}
+				return k
 			}
-			if index == 1 && !compact {
-				opts.MaxHeight = 324
-			}
+			galleryWithReduced(d.ReduceMotion, func() {
+				ui.DynamicOn(key, func(k uint64) {
+					opts := reorderlist.Options{
+						Surface:      reorderlist.Surface(k >> 3),
+						DragHandle:   reorderlist.DragHandle((k >> 2) & 1),
+						Label:        prop.Str(reorderListCopy(language, fmt.Sprintf("Section%d", index))),
+						EmptyMessage: prop.Str(reorderListCopy(language, "Empty")),
+						Wrap:         k&(1<<1) != 0,
+						HideNumbers:  k&1 != 0,
+						OnReorder: func(m reorderlist.Move) {
+							if index == 0 && d.GuardTop.Get() && (m.From == 0 || m.To == 0) {
+								d.LastReceipt.Set(reorderListCopy(language, "DeclinedReceipt", map[string]any{
+									"from": m.From + 1,
+									"to":   m.To + 1,
+								}))
+								return
+							}
+							d.Order.Set(new(reorderlist.MoveSlice(*d.Order.Peek(), m.From, m.To)))
+							if compact {
+								return
+							}
+							d.LastReceipt.Set(reorderListCopy(language, "MovedReceipt", map[string]any{
+								"id":   m.ID,
+								"from": m.From + 1,
+								"to":   m.To + 1,
+							}))
+						},
+					}
+					if index == 1 && !compact {
+						opts.MaxHeight = 324
+					}
 
-			reorderlist.List(&d.State, items, opts)
+					reorderlist.List(&d.State, items, opts).Disabled(d.Disabled.Get)
+				})
+			}, style.Width(style.Fill), style.MinWidth(0))
 		})
 	})
 }
@@ -551,14 +564,23 @@ func reorderListSource(index int, language string, d *reorderListDemo) string {
 		}
 		b.WriteString("        }, nil)\n    }\n")
 
-		fmt.Fprintf(&b, "    reorderlist.List(&m.List, m.Items, reorderlist.Options{\n        %s%sLabel: %q,\n        Disabled: %t, Wrap: %t, HideNumbers: %t, ReduceMotion: %t,\n", d.surfaceCode(), d.handleCode(), reorderListCopy(language, "Section0"), d.Disabled.Get(), d.Wrap.Get(), d.HideNumbers.Get(), d.ReduceMotion.Get())
+		if d.ReduceMotion.Get() {
+			b.WriteString("    theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
+		}
+		fmt.Fprintf(&b, "    reorderlist.List(&m.List, m.Items, reorderlist.Options{\n        %s%sLabel: prop.Str(%q),\n        Wrap: %t, HideNumbers: %t,\n", d.surfaceCode(), d.handleCode(), reorderListCopy(language, "Section0"), d.Wrap.Get(), d.HideNumbers.Get())
 		if d.GuardTop.Get() {
 			b.WriteString("        OnReorder: func(mv reorderlist.Move) {\n            if mv.From == 0 || mv.To == 0 {\n                return // Host policy keeps slot #1 locked.\n            }\n            m.Items.Set(reorderlist.MoveSlice(m.Items.Peek(), mv.From, mv.To))\n        },\n    })")
 		} else {
 			b.WriteString("        OnReorder: func(mv reorderlist.Move) {\n            m.Items.Set(reorderlist.MoveSlice(m.Items.Peek(), mv.From, mv.To))\n        },\n    })")
 		}
+		if d.Disabled.Get() {
+			b.WriteString(".Disabled(true)")
+		}
 		if !d.Wide.Get() {
 			b.WriteString(".Style(style.MaxWidth(560))")
+		}
+		if d.ReduceMotion.Get() {
+			b.WriteString("\n    })")
 		}
 		b.WriteString("\n}")
 		return b.String()
@@ -602,15 +624,24 @@ func (m *CommandOrderEditor) View(initial []CommandEntry) {
         m.Items = ui.NewSignalFunc(items, nil)
     }
 `)
+	if d.ReduceMotion.Get() {
+		b.WriteString("    theme.WithReducedMotion(ui.NewSignal(true), func() {\n")
+	}
 	fmt.Fprintf(&b, `    reorderlist.List(&m.List, m.Items, reorderlist.Options{
-        %s%sLabel: %q,
-        MaxHeight: 324, Disabled: %t, Wrap: %t, ReduceMotion: %t,
+        %s%sLabel: prop.Str(%q),
+        MaxHeight: 324, Wrap: %t,
         OnReorder: func(mv reorderlist.Move) {
             m.Items.Set(reorderlist.MoveSlice(m.Items.Peek(), mv.From, mv.To))
         },
-    })`, d.surfaceCode(), d.handleCode(), reorderListCopy(language, "Section1"), d.Disabled.Get(), d.Wrap.Get(), d.ReduceMotion.Get())
+    })`, d.surfaceCode(), d.handleCode(), reorderListCopy(language, "Section1"), d.Wrap.Get())
+	if d.Disabled.Get() {
+		b.WriteString(".Disabled(true)")
+	}
 	if !d.Wide.Get() {
 		b.WriteString(".Style(style.MaxWidth(600))")
+	}
+	if d.ReduceMotion.Get() {
+		b.WriteString("\n    })")
 	}
 	b.WriteString("\n}")
 	return b.String()

@@ -735,8 +735,8 @@ func renderToolCallQuestionStory(d *toolCallQuestionStoryDemo, prefs *toolCallIc
 			}, func() { d.paused = !d.paused; d.lastTick = time.Time{}; tick() }, func() { d.skipToEnd(frame.now()); reset() }, func() { d.replayFromStart(); reset() })
 			// Turn 1: User opening bubble.
 			speechbubble.Bubble(speechbubble.Options{
-				Text:         text("callQuestionStoryUserTurn1"),
-				Metadata:     galleryText(locale, "callStoryTurn", map[string]any{"turn": 1}),
+				Text:         prop.Str(text("callQuestionStoryUserTurn1")),
+				Metadata:     prop.Str(galleryText(locale, "callStoryTurn", map[string]any{"turn": 1})),
 				Alignment:    speechbubble.End,
 				MaxWidth:     640,
 				PreviewLines: -1,

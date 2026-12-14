@@ -9,9 +9,11 @@ import (
 	"testing/synctest"
 	"time"
 
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func railTurns(n int) []messagenav.Entry {
@@ -34,10 +36,9 @@ func TestRailKeyboardPreviewAcrossSourceChanges(t *testing.T) {
 	var jumps []string
 	h := testkit.New(t, func() {
 		messagenav.Rail(&state, source, messagenav.Options{
-			ReduceMotion: true,
-			OnNavigate:   func(id string) { jumps = append(jumps, id) },
+			OnNavigate: func(id string) { jumps = append(jumps, id) },
 		})
-	}, testkit.WithSize(420, 240))
+	}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
 	if err := h.Click("Start"); err != nil {
 		t.Fatal(err)
 	}
@@ -81,8 +82,8 @@ func TestRailClickKeepsDisplayedCursor(t *testing.T) {
 	var state messagenav.State
 	var jumps []string
 	h := testkit.New(t, func() {
-		messagenav.Rail(&state, entries, messagenav.Options{ReduceMotion: true, OnNavigate: func(id string) { jumps = append(jumps, id) }})
-	}, testkit.WithSize(420, 240))
+		messagenav.Rail(&state, entries, messagenav.Options{OnNavigate: func(id string) { jumps = append(jumps, id) }})
+	}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
 	pt := h.MustFind("Root").Center()
 	h.Press(pt, 0)
 	entries[1], entries[2] = entries[2], entries[1]
@@ -115,8 +116,8 @@ func checkFirstAsyncPage(t *testing.T, height float32, mount func(*messagenav.St
 				}
 				return railTurns(100), nil
 			})
-			mount(&state, source, messagenav.Options{ActiveID: "99", Height: height, ReduceMotion: true})
-		}, testkit.WithSize(420, 240))
+			mount(&state, source, messagenav.Options{ActiveID: prop.Str("99"), Height: height})
+		}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
 		if _, ok := h.Find("Turn 99"); ok {
 			t.Fatal("last row visible before first page arrived")
 		}
@@ -146,8 +147,8 @@ func TestRailWaitsForActiveIDWithoutHidingRows(t *testing.T) {
 					return "99", nil
 				}
 			})
-			messagenav.Rail(&state, railTurns(100), messagenav.Options{ActiveIDFunc: active.Get, Height: 96, ReduceMotion: true})
-		}, testkit.WithSize(420, 240))
+			messagenav.Rail(&state, railTurns(100), messagenav.Options{ActiveID: active.Get, Height: 96})
+		}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
 		h.MustFind("Turn 0")
 		close(release)
 		synctest.Wait()
@@ -167,8 +168,8 @@ func TestRailKeyboardAfterPressedRowRetires(t *testing.T) {
 			var state messagenav.State
 			var jumps []string
 			h := testkit.New(t, func() {
-				messagenav.Rail(&state, source, messagenav.Options{ReduceMotion: true, OnNavigate: func(id string) { jumps = append(jumps, id) }})
-			}, testkit.WithSize(420, 240))
+				messagenav.Rail(&state, source, messagenav.Options{OnNavigate: func(id string) { jumps = append(jumps, id) }})
+			}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
 			h.MustClick("First")
 			pt := h.MustFind("Last").Center()
 			h.Press(pt, 0)
@@ -197,13 +198,13 @@ func TestRailActiveIDDoesNotPublishSourceEdits(t *testing.T) {
 			active := ui.NewSignal("a")
 			var state messagenav.NavigatorState
 			h := testkit.New(t, func() {
-				opts := messagenav.Options{ActiveIDFunc: active.Get, ReduceMotion: true}
+				opts := messagenav.Options{ActiveID: active.Get}
 				if surface == "rail" {
 					messagenav.Rail(&state.Rail, source, opts)
 				} else {
 					messagenav.Navigator(&state, source, messagenav.NavigatorOptions{Options: opts})
 				}
-			}, testkit.WithSize(420, 240))
+			}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
 			entries[1].Detail = "Edited"
 			active.Set("b")
 			h.Frame()
@@ -227,8 +228,8 @@ func TestRailPreviewRechecksViewport(t *testing.T) {
 			height := ui.NewSignal[float32](144)
 			var state messagenav.State
 			h := testkit.New(t, func() {
-				messagenav.Rail(&state, entries, messagenav.Options{HeightFunc: height.Get, ReduceMotion: true})
-			}, testkit.WithSize(420, 240))
+				messagenav.Rail(&state, entries, messagenav.Options{}).Style(s.Height(height.Get))
+			}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
 			h.MustClick("Turn 6")
 			h.MoveTo(ui.Point{X: 380, Y: 210})
 			h.Key(0, ui.KeyDown)
@@ -267,8 +268,8 @@ func TestRailHoverAfterInspectedRowRemoved(t *testing.T) {
 	source := ui.NewSignalFunc(entries, nil)
 	var state messagenav.State
 	h := testkit.New(t, func() {
-		messagenav.Rail(&state, source, messagenav.Options{ReduceMotion: true})
-	}, testkit.WithSize(420, 240))
+		messagenav.Rail(&state, source, messagenav.Options{})
+	}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
 	h.MustClick("First")
 	h.MoveTo(ui.Point{X: 380, Y: 210})
 	h.Key(0, ui.KeyDown)
@@ -293,8 +294,8 @@ func TestRailEqualReplacementRevalidatesLiveID(t *testing.T) {
 	var state messagenav.State
 	var jumps []string
 	h := testkit.New(t, func() {
-		messagenav.Rail(&state, source, messagenav.Options{ReduceMotion: true, OnNavigate: func(id string) { jumps = append(jumps, id) }})
-	}, testkit.WithSize(420, 240))
+		messagenav.Rail(&state, source, messagenav.Options{OnNavigate: func(id string) { jumps = append(jumps, id) }})
+	}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
 	h.MustClick("First")
 	h.Key(0, ui.KeyDown)
 	next := slices.Clone(entries)
@@ -312,8 +313,8 @@ func TestRailGraceRefreshKeepsOriginalDeadline(t *testing.T) {
 	source := ui.NewSignalFunc(entries, nil)
 	var state messagenav.State
 	h := testkit.New(t, func() {
-		messagenav.Rail(&state, source, messagenav.Options{ReduceMotion: true})
-	}, testkit.WithSize(420, 240))
+		messagenav.Rail(&state, source, messagenav.Options{})
+	}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
 	row, ok := h.Find("Start")
 	if !ok {
 		t.Fatal("missing first tick")
@@ -352,10 +353,10 @@ func TestRailSimultaneousActiveAndSource(t *testing.T) {
 				source.Set(next)
 			})
 			messagenav.Rail(&state, func() []messagenav.Entry { return source.Get() }, messagenav.Options{
-				Height: 96, ActiveIDFunc: active.Get, ReduceMotion: true,
+				Height: 96, ActiveID: active.Get,
 			})
 		})
-	}, testkit.WithSize(420, 240))
+	}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
 	h.MustClick("Move")
 	row := h.MustAccessByRole(ui.RoleButton, "Turn 1")
 	if row.Offscreen || row.Current != ui.CurrentLocation || row.Bounds.H <= 0 {
@@ -380,7 +381,7 @@ func BenchmarkRailSourceAndHover(b *testing.B) {
 					messagenav.Rail(&state, func() []messagenav.Entry {
 						reads++
 						return source.Get()
-					}, messagenav.Options{Height: 144, ActiveIDFunc: active.Get})
+					}, messagenav.Options{Height: 144, ActiveID: active.Get})
 				}, testkit.WithSize(420, 240))
 				points := [2]ui.Point{h.MustFind(entries[n-2].Label).Center(), h.MustFind(entries[n-1].Label).Center()}
 				if op == "hover" {

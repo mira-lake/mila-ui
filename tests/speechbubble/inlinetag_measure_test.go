@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -17,7 +18,7 @@ func TestInlineChipUpdatesWidthWhenFontSizeChanges(t *testing.T) {
 	tt := testkit.New(t, func() {
 		theme.AdoptAppearance(app)
 		speechbubble.Bubble(speechbubble.Options{
-			Text: text, FullWidth: true, PreviewLines: -1,
+			Text: prop.Str(text), FullWidth: true, PreviewLines: -1,
 			InlineTags:       []speechbubble.InlineTag{{End: len(text), Label: text}},
 			OnInlineTagClick: func(speechbubble.InlineTag) {},
 		})

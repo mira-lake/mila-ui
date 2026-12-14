@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/heatmap"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -118,18 +119,20 @@ func renderHeatmap(index int, d *heatmapDemo) {
 	if index == 1 {
 		unit = "tokens"
 	}
+	ui.Watch(d.CellSize.Get, func(sz, _ float32) {
+		d.Chart.SetCellSize(sz)
+	})
 	o := heatmap.ActivityHeatmapOptions{
-		Label: heatmapCopy(lang, "ChartLabel"), ShowLegend: true, FormatValue: heatmapNumber,
-		UnitFunc:         func() string { return fmt.Sprintf("%s · %d", unit, d.Year.Get()) },
-		ReduceMotionFunc: d.Reduced.Get, CellSizeFunc: d.CellSize.Get,
+		Label: prop.Str(heatmapCopy(lang, "ChartLabel")), ShowLegend: true, FormatValue: heatmapNumber,
+		Unit:     func() string { return fmt.Sprintf("%s · %d", unit, d.Year.Get()) },
 		OnSelect: func(day heatmap.HeatmapDay) { d.selected.Set(day.Date) },
 	}
 	switch index {
 	case 2:
-		o.Thresholds = [3]float64{3, 6, 10}
+		o.Thresholds = func() [3]float64 { return [3]float64{3, 6, 10} }
 		o.WeekStartsOn = time.Monday
 	case 3:
-		o.ColorFunc = theme.Color(func(t *theme.Tokens) style.Color {
+		o.Color = theme.Color(func(t *theme.Tokens) style.Color {
 			switch d.Tone.Get() {
 			case 1:
 				return t.Brand.Primary
@@ -140,8 +143,8 @@ func renderHeatmap(index int, d *heatmapDemo) {
 			}
 		})
 	case 5:
-		o.LoadingFunc = func() bool { return d.Status.Get() == 1 }
-		o.ErrorFunc = func() string {
+		o.Loading = func() bool { return d.Status.Get() == 1 }
+		o.Error = func() string {
 			if d.Status.Get() == 2 {
 				return heatmapCopy(lang, "Failed")
 			}
@@ -164,7 +167,11 @@ func renderHeatmap(index int, d *heatmapDemo) {
 				return style.MaxWidth(676)
 			}
 			return style.Attr{}
-		})).Children(func() { heatmap.ActivityHeatmap(&d.Chart, o) })
+		})).Children(func() {
+			galleryWithReduced(d.Reduced, func() {
+				heatmap.ActivityHeatmap(&d.Chart, o)
+			}, style.Width(style.Fill), style.MinWidth(0))
+		})
 		if index == 1 {
 			ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl)).Children(func() {
 				caption := style.Of(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
@@ -198,31 +205,40 @@ for date := start; !date.After(end); date = date.AddDate(0, 0, 1) {
 }
 `, start, end, " · 0 "+heatmapCopy(language, "Activities"))
 		}
-		extra := fmt.Sprintf("    Unit: %q, FormatValue: formatQuantity,\n", heatmapCopy(language, "Activities")+fmt.Sprintf(" · %d", d.Year.Get()))
+		extra := fmt.Sprintf("    Unit: prop.Str(%q), FormatValue: formatQuantity,\n", heatmapCopy(language, "Activities")+fmt.Sprintf(" · %d", d.Year.Get()))
 		switch index {
 		case 1:
-			extra = fmt.Sprintf("    Unit: %q, FormatValue: formatTokens,\n", fmt.Sprintf("tokens · %d", d.Year.Get()))
+			extra = fmt.Sprintf("    Unit: prop.Str(%q), FormatValue: formatTokens,\n", fmt.Sprintf("tokens · %d", d.Year.Get()))
 		case 2:
-			extra += "    Thresholds: [3]float64{3, 6, 10}, WeekStartsOn: time.Monday,\n"
+			extra += "    Thresholds: func() [3]float64 { return [3]float64{3, 6, 10} }, WeekStartsOn: time.Monday,\n"
 		case 3:
-			extra += []string{"    ColorFunc: theme.Color(func(t *theme.Tokens) style.Color { return t.Chart.Series[0] }),\n", "    ColorFunc: theme.Color(func(t *theme.Tokens) style.Color { return t.Brand.Primary }),\n", "    Color: style.Hex(\"#9671c9\"),\n"}[d.Tone.Get()]
+			extra += []string{"    Color: theme.Color(func(t *theme.Tokens) style.Color { return t.Chart.Series[0] }),\n", "    Color: theme.Color(func(t *theme.Tokens) style.Color { return t.Brand.Primary }),\n", "    Color: func() style.Color { return style.Hex(\"#9671c9\") },\n"}[d.Tone.Get()]
 		case 5:
-			extra += fmt.Sprintf("    Loading: %t, Error: %q,\n", d.Status.Get() == 1, map[bool]string{true: heatmapCopy(language, "Failed")}[d.Status.Get() == 2])
+			loadStr := "prop.False"
+			if d.Status.Get() == 1 {
+				loadStr = "prop.True"
+			}
+			extra += fmt.Sprintf("    Loading: %s, Error: prop.Str(%q),\n", loadStr, map[bool]string{true: heatmapCopy(language, "Failed")}[d.Status.Get() == 2])
 		}
+		setCell := ""
 		if d.CellSize.Get() > 0 {
-			extra += fmt.Sprintf("    CellSize: %g,\n", d.CellSize.Get())
+			setCell = fmt.Sprintf("chart.SetCellSize(%g)\n", d.CellSize.Get())
+		}
+		call := fmt.Sprintf(`heatmap.ActivityHeatmap(&chart, heatmap.ActivityHeatmapOptions{
+    Label: prop.Str(%q), ShowLegend: true,
+%s    OnSelect: func(day heatmap.HeatmapDay) { openDay(day.Date) },
+})`, heatmapCopy(language, "ChartLabel"), extra)
+		if d.Reduced.Get() {
+			call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
 		}
 		return fmt.Sprintf(`// Keep chart on the window model. Adopt host data outside rendering.
 var chart heatmap.ActivityHeatmapState
-%sif err := chart.Replace(%q, %q, days); err != nil {
+%s%sif err := chart.Replace(%q, %q, days); err != nil {
     return err
 }
 
 // In the view; missing dates in days mean zero activity.
-heatmap.ActivityHeatmap(&chart, heatmap.ActivityHeatmapOptions{
-    Label: %q, ShowLegend: true, ReduceMotion: %t,
-%s    OnSelect: func(day heatmap.HeatmapDay) { openDay(day.Date) },
-})`, fixture, start, end, heatmapCopy(language, "ChartLabel"), d.Reduced.Get(), extra)
+%s`, fixture, setCell, start, end, call)
 	})
 }
 func (s *State) heatmapSections(index int) documentDetail {

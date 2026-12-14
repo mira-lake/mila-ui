@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/selectionbar"
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
@@ -39,19 +40,21 @@ func TestCollectionViewBatchToggleAndFloatingSelectionBar(t *testing.T) {
 		}, func(id string, _ int) {
 			ui.Text(id).Style(s.SingleLine(true))
 		}, treetable.CollectionOptions{
-			Title:             "Archived",
+			Title:             prop.Str("Archived"),
 			Query:             query,
-			SearchPlaceholder: "Search items",
+			SearchPlaceholder: prop.Str("Search items"),
 			BatchMode:         batchMode,
-			TotalLeaves:       2,
-			BulkNoun:          "item",
-			BulkNounPlural:    "items",
-			BulkActions: []selectionbar.Action{
-				{ID: "restore", Label: "Restore", Icon: icons.RotateCcw(), OnClick: func() { bulkCalls++ }},
+			TotalLeaves:       func() int { return 2 },
+			BulkNoun:          prop.Str("item"),
+			BulkNounPlural:    prop.Str("items"),
+			BulkActions: func() []selectionbar.Action {
+				return []selectionbar.Action{
+					{ID: "restore", Label: "Restore", Icon: icons.RotateCcw(), OnClick: func() { bulkCalls++ }},
+				}
 			},
-			Tree: treetable.Options{Label: "Archived", ReduceMotion: true},
+			Tree: treetable.Options{Label: prop.Str("Archived")},
 		})
-	}, testkit.WithSize(900, 500))
+	}, testkit.WithSize(900, 500), testkit.WithReduceMotion(true))
 
 	// Resting state hides checkboxes and floating bulk actions.
 	if err := h.Click("选择 Project A"); err == nil {
@@ -106,10 +109,10 @@ func TestCollectionViewExpandsFullWidthByDefault(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		treetable.CollectionView(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.CollectionOptions{
-			Title: "Projects",
-			Tree:  treetable.Options{Label: "Projects", ReduceMotion: true},
+			Title: prop.Str("Projects"),
+			Tree:  treetable.Options{Label: prop.Str("Projects")},
 		})
-	}, testkit.WithSize(1600, 600))
+	}, testkit.WithSize(1600, 600), testkit.WithReduceMotion(true))
 
 	treeNode, ok := h.AccessByRole(ui.RoleTreeGrid, "Projects")
 	if !ok {
@@ -151,22 +154,24 @@ func TestCollectionViewDisabledBlocksFloatingSelectionBarAndEmptyAction(t *testi
 			}, func(id string, _ int) {
 				ui.Text(id).Style(s.SingleLine(true))
 			}, treetable.CollectionOptions{
-				Title:            "Archived",
+				Title:            prop.Str("Archived"),
 				BatchMode:        batchMode,
-				TotalLeaves:      1,
-				BulkNoun:         "item",
-				BulkNounPlural:   "items",
-				EmptyFunc:        empty.Get,
-				EmptyTitle:       "No results",
-				EmptyActionLabel: "Clear filter",
+				TotalLeaves:      func() int { return 1 },
+				BulkNoun:         prop.Str("item"),
+				BulkNounPlural:   prop.Str("items"),
+				Empty:            empty.Get,
+				EmptyTitle:       prop.Str("No results"),
+				EmptyActionLabel: prop.Str("Clear filter"),
 				OnEmptyAction:    func() { emptyCalls++ },
-				BulkActions: []selectionbar.Action{
-					{ID: "restore", Label: "Restore", Icon: icons.RotateCcw(), OnClick: func() { bulkCalls++ }},
+				BulkActions: func() []selectionbar.Action {
+					return []selectionbar.Action{
+						{ID: "restore", Label: "Restore", Icon: icons.RotateCcw(), OnClick: func() { bulkCalls++ }},
+					}
 				},
-				Tree: treetable.Options{Label: "Archived", DisabledFunc: disabled.Get, ReduceMotion: true},
-			})
+				Tree: treetable.Options{Label: prop.Str("Archived")},
+			}).Disabled(disabled)
 		})
-	}, testkit.WithSize(900, 500))
+	}, testkit.WithSize(900, 500), testkit.WithReduceMotion(true))
 
 	// Select leaf while enabled so the floating SelectionBar mounts.
 	if err := h.Click("选择 Session 1"); err != nil {

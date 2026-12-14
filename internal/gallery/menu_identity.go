@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 var identityMenuIDs = [2]string{"menu-team", "menu-account"}
@@ -41,7 +42,8 @@ func (d *identityMenuDemo) init() {
 func identityMenuConfig(language string, index int, d *identityMenuDemo) ([]menu.MenuGroup, menu.Options) {
 	copy := func(key string) string { return identityMenuCopy(language, key) }
 	identity := &menu.MenuIdentity{Name: copy("Team"), Detail: "studio@example.com", Avatar: badge.AvatarItem{Monogram: "S", Background: style.Hex("#dce7f5"), Foreground: style.Hex("#315a88"), Shape: badge.AvatarTile}}
-	o := menu.Options{Label: copy("TeamActions"), TriggerIdentity: identity, HeaderIdentity: identity, Width: 288, MaxHeight: 440}
+	idFn := func() *menu.MenuIdentity { return identity }
+	o := menu.Options{Label: prop.Str(copy("TeamActions")), TriggerIdentity: idFn, HeaderIdentity: idFn, Width: 288, MaxHeight: 440}
 	if index == 0 {
 		return []menu.MenuGroup{
 			{ID: "workspace", Items: []menu.Entry{
@@ -64,8 +66,9 @@ func identityMenuConfig(language string, index int, d *identityMenuDemo) ([]menu
 		avatar := &badge.AvatarItem{Name: names[i], Background: backgrounds[i]}
 		items[i] = menu.Entry{ID: id, Label: names[i], Description: strings.ToLower(strings.Fields(names[i])[0]) + "@example.com", Avatar: avatar}
 	}
-	o.Label = copy("AccountActions")
-	o.Footer = []menu.MenuFooterAction{{ID: "add", Label: copy("Add"), Icon: icons.Plus()}, {ID: "manage", Label: copy("Manage"), Icon: icons.Settings()}}
+	o.Label = prop.Str(copy("AccountActions"))
+	footer := []menu.MenuFooterAction{{ID: "add", Label: copy("Add"), Icon: icons.Plus()}, {ID: "manage", Label: copy("Manage"), Icon: icons.Settings()}}
+	o.Footer = func() []menu.MenuFooterAction { return footer }
 	return []menu.MenuGroup{{ID: "accounts", Label: copy("Accounts"), Items: items}}, o
 }
 
@@ -89,7 +92,7 @@ func renderIdentityMenu(index int, d *identityMenuDemo) {
 			}
 			return &menu.MenuIdentity{Name: selected.Label, Detail: identityMenuCopy(language, "Personal"), Avatar: *selected.Avatar}
 		})
-		o.TriggerIdentityFunc, o.HeaderIdentityFunc = identity.Get, identity.Get
+		o.TriggerIdentity, o.HeaderIdentity = identity.Get, identity.Get
 	}
 	o.OnAction = func(id string) {
 		for _, group := range groups {
@@ -104,9 +107,11 @@ func renderIdentityMenu(index int, d *identityMenuDemo) {
 			}
 		}
 		// Footer actions disclose a local choice; the host owns destination routing.
-		for _, action := range o.Footer {
-			if action.ID == id {
-				d.Last.Set(action.Label)
+		if o.Footer != nil {
+			for _, action := range o.Footer() {
+				if action.ID == id {
+					d.Last.Set(action.Label)
+				}
 			}
 		}
 	}
@@ -171,7 +176,7 @@ func buildIdentityMenuCode(language string, index int, d *identityMenuDemo) stri
 		}
 		b.WriteString("    }\n})\n")
 	} else {
-		fmt.Fprintf(&b, "identity := %s\n", identitySource(o.TriggerIdentity))
+		fmt.Fprintf(&b, "identity := %s\n", identitySource(o.TriggerIdentity()))
 	}
 	b.WriteString("groups := []menu.MenuGroup{\n")
 	for _, group := range groups {
@@ -192,13 +197,15 @@ func buildIdentityMenuCode(language string, index int, d *identityMenuDemo) stri
 		b.WriteString("}},\n")
 	}
 	b.WriteString("}\n")
-	identityFields := "TriggerIdentity: identity, HeaderIdentity: identity"
+	identityFields := "TriggerIdentity: func() *menu.MenuIdentity { return identity }, HeaderIdentity: func() *menu.MenuIdentity { return identity }"
 	if index == 1 {
-		identityFields = "TriggerIdentityFunc: identity.Get, HeaderIdentityFunc: identity.Get"
+		identityFields = "TriggerIdentity: identity.Get, HeaderIdentity: identity.Get"
 	}
-	fmt.Fprintf(&b, "menu.DropdownMenu(model.Open, groups, menu.Options{\nLabel: %q, %s, Width: 288, MaxHeight: 440,\n", o.Label, identityFields)
-	if len(o.Footer) > 0 {
-		fmt.Fprintf(&b, "Footer: []menu.MenuFooterAction{{ID: \"add\", Label: %q, Icon: icons.Plus()}, {ID: \"manage\", Label: %q, Icon: icons.Settings()}},\n", o.Footer[0].Label, o.Footer[1].Label)
+	fmt.Fprintf(&b, "menu.DropdownMenu(model.Open, groups, menu.Options{\nLabel: prop.Str(%q), %s, Width: 288, MaxHeight: 440,\n", prop.ReadText(o.Label), identityFields)
+	if o.Footer != nil {
+		if footer := o.Footer(); len(footer) > 0 {
+			fmt.Fprintf(&b, "Footer: func() []menu.MenuFooterAction { return []menu.MenuFooterAction{{ID: \"add\", Label: %q, Icon: icons.Plus()}, {ID: \"manage\", Label: %q, Icon: icons.Settings()}} },\n", footer[0].Label, footer[1].Label)
+		}
 	}
 	b.WriteString("OnAction: func(id string) {\n")
 	if index == 1 {

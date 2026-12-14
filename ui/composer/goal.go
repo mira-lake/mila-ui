@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -229,7 +230,7 @@ func renderGoal(state *GoalState, cfg *ui.Memo[*GoalOptions], w float32, enabled
 
 	panelWidth := min(float32(344), max(float32(220), w-24))
 
-	surface.PopoverWith(trigger, state.open, surface.PopoverOptions{Label: goalLabel, Role: ui.RoleDialog,
+	surface.PopoverWith(trigger, state.open, surface.PopoverOptions{Label: prop.Str(goalLabel), Role: ui.RoleDialog,
 		Placement: surface.PlacementAboveEnd,
 		Width:     panelWidth,
 		MaxHeight: 380,

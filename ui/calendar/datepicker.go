@@ -2,8 +2,9 @@ package calendar
 
 import (
 	"fmt"
-	"hash/maphash"
+	"slices"
 	"time"
+	"weak"
 
 	"github.com/egoist/mygo/i18n"
 	s "github.com/egoist/mygo/style"
@@ -15,47 +16,39 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
-	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // DatePickerOptions describes a date field. Zero time means no selection.
 // Day, Week, Month, Quarter and Year are supported units. Confirm keeps picks
 // local until Apply. ReadOnly allows inspection but blocks changes and clear.
-// Optional *Func fields override their static counterparts reactively when non-nil.
+// Disable the picker via native Element.Disabled on the returned trigger or an
+// ancestor container.
 type DatePickerOptions struct {
 	// OnChange runs after a valid pick, Apply or Clear, including same-value adoption.
-	OnChange         func(time.Time)
-	Label            string
-	LabelFunc        func() string
-	Placeholder      string
-	PlaceholderFunc  func() string
-	Mode             CalendarMode
-	ModeFunc         func() CalendarMode
-	Constraints      DateConstraints
-	ConstraintsFunc  func() DateConstraints
-	Today            time.Time
-	TodayFunc        func() time.Time
-	WeekStartsOn     *time.Weekday
-	WeekStartsOnFunc func() *time.Weekday
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReadOnly         bool
-	ReadOnlyFunc     func() bool
-	Clearable        bool
-	ClearableFunc    func() bool
-	Confirm          bool
-	ConfirmFunc      func() bool
-
+	OnChange func(time.Time)
+	// Label displays an optional caption above the trigger and names the trigger and popup.
+	Label prop.Text
+	// Placeholder overrides the empty-value trigger text.
+	Placeholder prop.Text
+	// Mode selects Day, Week, Month, Quarter, or Year selection.
+	Mode CalendarMode
+	// Constraints dynamically restricts selectable dates.
+	Constraints func() DateConstraints
+	// Today optionally supplies a deterministic local-day reference.
+	Today func() time.Time
+	// WeekStartsOn overrides the first weekday when non-nil; nil follows Context.Region.
+	WeekStartsOn *time.Weekday
+	// ReadOnly allows opening and navigating without modifying value.
+	ReadOnly prop.Bool
+	// Clearable adds an inline clear button when a value is present.
+	Clearable bool
+	// Confirm keeps picks in a local draft until Apply is activated.
+	Confirm bool
 	// ShowToday adds a current-day/unit pick. Confirm keeps it in the draft;
 	// otherwise it adopts and closes. DateRangePicker uses navigation only.
-	ShowToday     bool
-	ShowTodayFunc func() bool
-
-	// StateFunc optionally supplies a reactive *DateFieldState overriding state.
-	StateFunc func() *DateFieldState
-	// ValueFunc optionally supplies a reactive *ui.Signal[time.Time] overriding value.
-	ValueFunc func() *ui.Signal[time.Time]
+	ShowToday bool
 }
 
 // DateRangePreset is a caller-labelled, inclusive range. The host computes
@@ -69,38 +62,31 @@ type DateRangePreset struct {
 
 // DateRangePickerOptions adds shortcuts and an optional two-month view.
 // Two months collapse to one in windows narrower than 700 DIP.
-// Optional *Func fields override their static counterparts reactively when non-nil.
+// Disable the picker via native Element.Disabled on the returned trigger or an
+// ancestor container.
 type DateRangePickerOptions struct {
 	// OnChange runs after Apply or Clear, including same-value adoption.
-	OnChange         func(DateRange)
-	Label            string
-	LabelFunc        func() string
-	Placeholder      string
-	PlaceholderFunc  func() string
-	Constraints      DateConstraints
-	ConstraintsFunc  func() DateConstraints
-	Today            time.Time
-	TodayFunc        func() time.Time
-	WeekStartsOn     *time.Weekday
-	WeekStartsOnFunc func() *time.Weekday
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReadOnly         bool
-	ReadOnlyFunc     func() bool
-	Clearable        bool
-	ClearableFunc    func() bool
+	OnChange func(DateRange)
+	// Label displays an optional caption above the trigger and names the trigger and popup.
+	Label prop.Text
+	// Placeholder overrides the empty-value trigger text.
+	Placeholder prop.Text
+	// Constraints dynamically restricts selectable ranges and preset availability.
+	Constraints func() DateConstraints
+	// Today optionally supplies a deterministic local-day reference.
+	Today func() time.Time
+	// WeekStartsOn overrides the first weekday when non-nil; nil follows Context.Region.
+	WeekStartsOn *time.Weekday
+	// ReadOnly allows opening and navigating without modifying value.
+	ReadOnly prop.Bool
+	// Clearable adds an inline clear button when a range is present.
+	Clearable bool
 	// ShowToday navigates to today without adopting a range.
-	ShowToday     bool
-	ShowTodayFunc func() bool
-	Presets       []DateRangePreset
-	PresetsFunc   func() []DateRangePreset
-	Months        int
-	MonthsFunc    func() int
-
-	// StateFunc optionally supplies a reactive *DateFieldState overriding state.
-	StateFunc func() *DateFieldState
-	// ValueFunc optionally supplies a reactive *ui.Signal[DateRange] overriding value.
-	ValueFunc func() *ui.Signal[DateRange]
+	ShowToday bool
+	// Presets dynamically supplies optional quick-pick ranges above the calendar.
+	Presets func() []DateRangePreset
+	// Months chooses 1 or 2 visible months (2 collapses to 1 below 700 DIP).
+	Months int
 }
 
 var (
@@ -184,48 +170,41 @@ func dateDisplay(c *ui.Context, d time.Time, mode CalendarMode) string {
 // DatePicker binds the caller's date signal only on a valid pick or explicit
 // Apply or Clear. Navigation never changes value. Returned Element is the
 // native trigger. Selecting a unit returns its first civil day; no time-of-day
-// is retained. Passing a nil state (with nil StateFunc) or nil value (with nil
-// ValueFunc) returns an empty element.
+// is retained. Passing a nil state or nil value returns an empty element.
 func DatePicker(state *DateFieldState, value *ui.Signal[time.Time], o DatePickerOptions) ui.Element {
-	if (state == nil && o.StateFunc == nil) || (value == nil && o.ValueFunc == nil) {
+	if state == nil || value == nil {
 		return ui.Element{}
 	}
 	c := ui.Current()
-	valueSource := ui.NewMemo(readers.Live(value, o.ValueFunc))
-	readValID := func() any {
-		if sig := valueSource.Get(); sig != nil {
-			return sig
-		}
-		return nil
-	}
-	readModeRaw := readers.Value(o.Mode, o.ModeFunc)
-	readFirst := readers.Value(o.WeekStartsOn, o.WeekStartsOnFunc)
+	ctx := weak.Make(c)
+	mode := CalendarMode(calendarcore.NormalizePickerMode(calendarcore.Mode(o.Mode)))
+	fixedFirst := copyWeekdayPtr(o.WeekStartsOn)
 
-	normMode := func() CalendarMode {
-		return CalendarMode(calendarcore.NormalizePickerMode(calendarcore.Mode(readModeRaw())))
-	}
 	readCalValue := func() CalendarValue {
-		sig := valueSource.Get()
-		if sig == nil {
-			return CalendarValue{}
-		}
-		d := sig.Get()
+		d := value.Get()
 		if d.IsZero() {
 			return CalendarValue{}
 		}
 		return CalendarValue{
-			DateRange: fromCoreRange(calendarcore.DateUnit(d, calendarcore.Mode(normMode()), calendarFirst(c, readFirst()))),
+			DateRange: fromCoreRange(calendarcore.DateUnit(d, calendarcore.Mode(mode), calendarFirst(ctx.Value(), fixedFirst))),
 		}
 	}
 
-	fieldOpts := o
-	fieldOpts.ModeFunc = normMode
-	return dateField(state, readValID, o.ValueFunc != nil, readCalValue, fieldOpts, nil, nil, 1, nil, func(targetValID any, v CalendarValue) {
-		sig, ok := targetValID.(*ui.Signal[time.Time])
-		if !ok || sig == nil || sig != valueSource.Peek() {
-			return
-		}
-		sig.Set(v.Start)
+	cfg := dateFieldConfig{
+		label:        o.Label,
+		placeholder:  o.Placeholder,
+		mode:         mode,
+		constraints:  o.Constraints,
+		today:        o.Today,
+		weekStartsOn: fixedFirst,
+		readOnly:     o.ReadOnly,
+		clearable:    o.Clearable,
+		confirm:      o.Confirm,
+		showToday:    o.ShowToday,
+		months:       1,
+	}
+	return dateField(state, readCalValue, cfg, func(v CalendarValue) {
+		value.Set(v.Start)
 		if o.OnChange != nil {
 			o.OnChange(v.Start)
 		}
@@ -235,60 +214,50 @@ func DatePicker(state *DateFieldState, value *ui.Signal[time.Time], o DatePicker
 // DateRangePicker binds inclusive endpoints only on Apply or explicit Clear.
 // Missing/reversed/blocked/overlong candidates cannot be applied. Picking an
 // earlier endpoint orders the two selected days; a third pick starts a new range.
-// Passing a nil state (with nil StateFunc) or nil value (with nil ValueFunc)
-// returns an empty element.
+// Passing a nil state or nil value returns an empty element.
 func DateRangePicker(state *DateFieldState, value *ui.Signal[DateRange], o DateRangePickerOptions) ui.Element {
-	if (state == nil && o.StateFunc == nil) || (value == nil && o.ValueFunc == nil) {
+	if state == nil || value == nil {
 		return ui.Element{}
 	}
-	valueSource := ui.NewMemo(readers.Live(value, o.ValueFunc))
-	readValID := func() any {
-		if sig := valueSource.Get(); sig != nil {
-			return sig
-		}
-		return nil
-	}
 	readCalValue := func() CalendarValue {
-		sig := valueSource.Get()
-		if sig == nil {
-			return CalendarValue{}
-		}
-		return CalendarValue{DateRange: sig.Get()}
+		return CalendarValue{DateRange: value.Get()}
 	}
-	opts := DatePickerOptions{
-		Label:            o.Label,
-		LabelFunc:        o.LabelFunc,
-		Placeholder:      o.Placeholder,
-		PlaceholderFunc:  o.PlaceholderFunc,
-		Constraints:      o.Constraints,
-		ConstraintsFunc:  o.ConstraintsFunc,
-		Today:            o.Today,
-		TodayFunc:        o.TodayFunc,
-		WeekStartsOn:     o.WeekStartsOn,
-		WeekStartsOnFunc: o.WeekStartsOnFunc,
-		Disabled:         o.Disabled,
-		DisabledFunc:     o.DisabledFunc,
-		ReadOnly:         o.ReadOnly,
-		ReadOnlyFunc:     o.ReadOnlyFunc,
-		Clearable:        o.Clearable,
-		ClearableFunc:    o.ClearableFunc,
-		ShowToday:        o.ShowToday,
-		ShowTodayFunc:    o.ShowTodayFunc,
-		StateFunc:        o.StateFunc,
-		Mode:             CalendarRange,
-		Confirm:          true,
+	cfg := dateFieldConfig{
+		label:        o.Label,
+		placeholder:  o.Placeholder,
+		mode:         CalendarRange,
+		constraints:  o.Constraints,
+		today:        o.Today,
+		weekStartsOn: copyWeekdayPtr(o.WeekStartsOn),
+		readOnly:     o.ReadOnly,
+		clearable:    o.Clearable,
+		confirm:      true,
+		showToday:    o.ShowToday,
+		presets:      o.Presets,
+		months:       o.Months,
 	}
-	return dateField(state, readValID, o.ValueFunc != nil, readCalValue, opts, o.Presets, o.PresetsFunc, o.Months, o.MonthsFunc, func(targetValID any, v CalendarValue) {
-		sig, ok := targetValID.(*ui.Signal[DateRange])
-		if !ok || sig == nil || sig != valueSource.Peek() {
-			return
-		}
+	return dateField(state, readCalValue, cfg, func(v CalendarValue) {
 		r := DateRange{calendarcore.Civil(v.Start), calendarcore.Civil(v.End)}
-		sig.Set(r)
+		value.Set(r)
 		if o.OnChange != nil {
 			o.OnChange(r)
 		}
 	})
+}
+
+type dateFieldConfig struct {
+	label        prop.Text
+	placeholder  prop.Text
+	mode         CalendarMode
+	constraints  func() DateConstraints
+	today        func() time.Time
+	weekStartsOn *time.Weekday
+	readOnly     prop.Bool
+	clearable    bool
+	confirm      bool
+	showToday    bool
+	presets      func() []DateRangePreset
+	months       int
 }
 
 type datePresetIndex struct {
@@ -296,371 +265,120 @@ type datePresetIndex struct {
 	byKey map[string]DateRangePreset
 }
 
-type dateFieldSession struct {
-	st    *DateFieldState
-	valID any
-	gen   uint64
-}
-
-// Session keys contain state and signal pointers. A process-local seed
-// distinguishes live bindings without printing or retaining their addresses.
-var pickerSessionSeed = maphash.MakeSeed()
-
-// String returns the compact key shown in the automation tree.
-func (k dateFieldSession) String() string {
-	return fmt.Sprintf("date-field-%016x", maphash.Comparable(pickerSessionSeed, k))
+type datePanelLayoutSnap struct {
+	edge, panelW, padH, padV, innerW, presetsCap float32
+	wideFooter                                   bool
+	room                                         float32
 }
 
 func dateField(
 	state *DateFieldState,
-	readValID func() any,
-	valDyn bool,
 	readValue func() CalendarValue,
-	o DatePickerOptions,
-	staticPresets []DateRangePreset,
-	presetsFunc func() []DateRangePreset,
-	staticMonths int,
-	monthsFunc func() int,
-	adopt func(targetValID any, v CalendarValue),
+	cfg dateFieldConfig,
+	adopt func(CalendarValue),
 ) ui.Element {
 	c := ui.Current()
+	ctx := weak.Make(c)
+	state.ensureSignals()
 
-	stateMemo := ui.NewMemo(readers.Live(state, o.StateFunc))
-	valIDMemo := readers.Func[any](readValID)
-	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
-	readPlaceholder := readers.Value(o.Placeholder, o.PlaceholderFunc)
-	readMode := readers.Value(o.Mode, o.ModeFunc)
-	constraints := constraintsMemo(o.Constraints, o.ConstraintsFunc)
-	todaySource := todayMemo(o.Today, o.TodayFunc)
-	readWeekStartsOn := readers.Value(o.WeekStartsOn, o.WeekStartsOnFunc)
-	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
-	readReadOnly := readers.Value(o.ReadOnly, o.ReadOnlyFunc)
-	readClearable := readers.Value(o.Clearable, o.ClearableFunc)
-	readConfirm, confirmDyn := readers.Option(o.Confirm, o.ConfirmFunc)
-	readShowToday := readers.Value(o.ShowToday, o.ShowTodayFunc)
-	presetsSource := ui.NewMemoFunc(func() *[]DateRangePreset { return new(readers.Resolve(staticPresets, presetsFunc)) }, nil)
-	readMonths := readers.Value(staticMonths, monthsFunc)
+	ownerToken := new(int)
+	if state.owner != nil {
+		// Replacing an already-mounted binding sharing state discards the prior
+		// draft so an in-flight session can never commit into the new binding.
+		state.dismiss()
+	}
+	state.owner = ownerToken
 
 	valueMemo := calendarValueMemo(readValue)
-
-	mount.BindReader(stateMemo, (*DateFieldState).dismiss)
-
-	var anchor ui.Element
-	var anchorProbe *paintutil.HostProbe
-	var tokens ui.Reader[*theme.Tokens]
+	var presetsSource *ui.Memo[*[]DateRangePreset]
+	if cfg.presets != nil {
+		presetsSource = ui.NewMemoFunc(func() *[]DateRangePreset {
+			return new(slices.Clone(cfg.presets()))
+		}, nil)
+	}
 
 	root := ui.Column().BaseStyle(dateFieldRootBase)
-	rootProbe := paintutil.ObserveHost(root)
-	tokens = rootProbe.Tokens()
 
-	captionSig := ui.NewSignal(ui.Element{}).OwnedWrite()
-
-	popupOpenSig := ui.NewSignal(false).OwnedWrite()
-	activeSessionSig := ui.NewSignal(dateFieldSession{}).OwnedWrite()
-	var activeSession dateFieldSession
-	var sessionSeq uint64
-
-	missingBinding := func() bool {
-		return stateMemo.Get() == nil || valIDMemo.Get() == nil
-	}
-	missingBindingPeek := func() bool {
-		return stateMemo.Peek() == nil || valIDMemo.Peek() == nil
-	}
-	ownOrMissingDis := func() bool {
-		return readOwnDis() || missingBinding()
-	}
-
-	root.Children(func() {
-		if labelDyn {
-			hasLabel := ui.NewMemo(func() bool { return readLabel() != "" })
-			ui.Show(hasLabel, func() {
-				el := ui.Text(readLabel).Style(s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(s.FontSize(tok.Typography.Body), s.FontWeight(s.Medium))
-				}))
-				captionSig.Set(el)
-				ui.OnCleanup(func() {
-					if captionSig.Peek() == el {
-						captionSig.Set(ui.Element{})
-					}
-				})
-			})
-		} else if o.Label != "" {
-			el := ui.Text(o.Label).Style(s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Body), s.FontWeight(s.Medium))
-			}))
-			captionSig.Set(el)
+	displayMemo := ui.NewMemoFunc(func() *fieldDisplay {
+		val := valueMemo.Get()
+		cNow := ctx.Value()
+		var txt string
+		if (cfg.mode == CalendarWeek || cfg.mode == CalendarRange) && !val.Start.IsZero() {
+			txt = dateDisplay(cNow, val.Start, CalendarDay) + " – " + dateDisplay(cNow, val.End, CalendarDay)
+		} else {
+			txt = dateDisplay(cNow, val.Start, cfg.mode)
 		}
-
-		effDis := func() bool {
-			return ownOrMissingDis() || rootProbe.Get() || anchorProbe.Get()
+		isPh := txt == ""
+		if isPh {
+			txt = prop.ReadText(cfg.placeholder)
+			if txt == "" {
+				txt = calendarTextFor(cNow, "Placeholder")
+			}
 		}
-		showClearMemo := ui.NewMemo(func() bool {
-			return readClearable() && !valueMemo.Get().Start.IsZero() && !effDis()
-		})
+		return &fieldDisplay{text: txt, placeholder: isPh}
+	}, func(a, b *fieldDisplay) bool { return *a == *b })
 
-		displayMemo := ui.NewMemoFunc(func() *fieldDisplay {
-			val := valueMemo.Get()
-			mode := readMode()
-			var txt string
-			if (mode == CalendarWeek || mode == CalendarRange) && !val.Start.IsZero() {
-				txt = dateDisplay(c, val.Start, CalendarDay) + " – " + dateDisplay(c, val.End, CalendarDay)
+	trig := mountDateTrigger(
+		root,
+		triggerOptions{
+			label:        cfg.label,
+			triggerStyle: dateFieldTriggerBase,
+			clearLabel:   func() string { return calendarTextFor(ctx.Value(), "Clear") },
+			clearable:    cfg.clearable,
+			hasValue:     func() bool { return !valueMemo.Get().Start.IsZero() },
+			readOnly:     cfg.readOnly,
+		},
+		displayMemo,
+		func() {
+			if state.openPeek() {
+				state.dismiss()
 			} else {
-				txt = dateDisplay(c, val.Start, mode)
+				state.SetOpen(true)
 			}
-			isPh := txt == ""
-			if isPh {
-				txt = readPlaceholder()
-				if txt == "" {
-					txt = calendarTextFor(c, "Placeholder")
-				}
-			}
-			return &fieldDisplay{text: txt, placeholder: isPh}
-		}, func(a, b *fieldDisplay) bool { return *a == *b })
-
-		ui.Row().BaseStyle(dateFieldTriggerRowBase).Children(func() {
-			opts := button.Options{
-				Content: func() {
-					ui.Icon(icons.Calendar()).BaseStyle(dateFieldIconBase).AccessHidden(true)
-					ui.Text(func() string { return displayMemo.Get().text }).
-						BaseStyle(dateFieldTextBase).
-						Style(s.Dynamic(func() s.Attr {
-							dm := displayMemo.Get()
-							if dm.placeholder && !effDis() {
-								return s.TextColor(tokens.Get().Text.Muted)
-							}
-							return s.Attr{}
-						}))
-					ui.Show(showClearMemo, func() {
-						ui.Box().BaseStyle(dateFieldClearSpacerBase).AccessHidden(true)
-					})
-					ui.Icon(icons.ChevronDown()).BaseStyle(dateFieldIconBase).AccessHidden(true)
-				},
-			}
-			anchor = button.Button(readLabel, opts).
-				Role(ui.RolePopUpButton).
-				Style(dateFieldTriggerBase)
-			if ownDisDyn || valDyn || o.StateFunc != nil {
-				anchor.Disabled(ownOrMissingDis)
-			} else if o.Disabled {
-				anchor.Disabled(true)
-			}
-
-			anchorProbe = paintutil.NewHostProbe(true, ownOrMissingDis, nil)
-			anchorProbe.Attach(anchor)
-			tokens = anchorProbe.Tokens()
-			anchorReleaseBlocked := mount.GuardRelease(anchor, anchorProbe.IsDisabledSync).ConsumeBlocked
-
-			readers.WatchSnapshot(captionSig.Get, func(capEl, _ ui.Element) {
-				if anchor.Valid() && capEl.Valid() {
-					anchor.LabelledBy(capEl)
-				}
-			})
-
-			anchor.OnClick(func() {
-				if anchorReleaseBlocked() {
-					return
-				}
-				st := stateMemo.Peek()
-				if st == nil || valIDMemo.Peek() == nil || ui.Untrack(effDis) {
-					return
-				}
-				if st.openPeek() {
-					st.dismiss()
-				} else {
-					st.SetOpen(true)
-				}
-			})
-
-			ui.Show(showClearMemo, func() {
-				attachInlineClearButton(
-					tokens,
-					func() string { return calendarTextFor(c, "Clear") },
-					func() bool { return ownOrMissingDis() || readReadOnly() || rootProbe.Get() || anchorProbe.Get() },
-					func() any { return dateFieldSession{st: stateMemo.Peek(), valID: valIDMemo.Peek()} },
-					func(pressKey any) {
-						st := stateMemo.Peek()
-						valID := valIDMemo.Peek()
-						if st == nil || valID == nil {
-							return
-						}
-						if pk, ok := pressKey.(dateFieldSession); ok && (pk.st != st || pk.valID != valID) {
-							return
-						}
-						if ui.Untrack(readOwnDis) || ui.Untrack(readReadOnly) || rootProbe.Peek() || anchorProbe.Peek() {
-							return
-						}
-						st.dismiss()
-						adopt(valID, CalendarValue{})
-					},
-				)
-			})
-		})
-	})
-
-	// Synchronize caller-owned (DateFieldState, valueSignal) session identity with popupOpenSig.
-	type stateOpenSnap struct {
-		st    *DateFieldState
-		valID any
-		open  bool
-		seq   uint64
-	}
-	initialized := false
-	readers.WatchSnapshot(func() stateOpenSnap {
-		st := stateMemo.Get()
-		valID := valIDMemo.Get()
-		if st == nil {
-			return stateOpenSnap{valID: valID}
-		}
-		st.ensureSignals()
-		return stateOpenSnap{
-			st:    st,
-			valID: valID,
-			open:  st.openSig.Get(),
-			seq:   st.openSeq.Get(),
-		}
-	}, func(next, prev stateOpenSnap) {
-		swapped := initialized && (next.st != prev.st || next.valID != prev.valID)
-		initialized = true
-
-		if swapped {
-			mount.Blur(root)
-			if prev.st != nil && prev.st != next.st && (prev.st.openPeek() || prev.st.presented) {
-				prev.st.dismiss()
-			}
-			// If value signal swapped while the same field state was open, discard the
-			// prior binding's draft immediately so A's edits can never apply into B.
-			if next.st != nil && next.st == prev.st && (next.st.openPeek() || next.st.presented) {
-				next.st.dismiss()
-				activeSession = dateFieldSession{}
-				activeSessionSig.Set(dateFieldSession{})
-				popupOpenSig.Set(false)
-				return
-			}
-		}
-
-		if next.st == nil || next.valID == nil || !next.open {
-			if next.st != nil && (next.st.presented || next.st.openPeek()) {
-				next.st.dismiss()
-			}
-			activeSession = dateFieldSession{}
-			if swapped || next.st == nil || next.valID == nil {
-				activeSessionSig.Set(dateFieldSession{})
-			}
-			popupOpenSig.Set(false)
-			return
-		}
-		if ui.Untrack(readOwnDis) || anchorProbe.Peek() || rootProbe.Peek() {
-			next.st.dismiss()
-			activeSession = dateFieldSession{}
-			activeSessionSig.Set(dateFieldSession{})
-			popupOpenSig.Set(false)
-			return
-		}
-		if !next.st.presented || activeSession.st != next.st || activeSession.valID != next.valID {
-			sessionSeq++
-			var mode CalendarMode
-			readers.Untrack(func() { mode = readMode() })
-			next.st.beginDraft(
-				*valueMemo.Peek(),
-				calendarToday(c, *todaySource.Peek()),
-				mode,
-			)
-			activeSession = dateFieldSession{st: next.st, valID: next.valID, gen: sessionSeq}
-			activeSessionSig.Set(activeSession)
-		}
-		popupOpenSig.Set(true)
-	})
-
-	// Mirror PopoverBase-initiated dismissal (Escape / outside press) back to DateFieldState.
-	ui.Watch(popupOpenSig.Get, func(open, prev bool) {
-		if !open && prev {
-			activeSession = dateFieldSession{}
-			if st := stateMemo.Peek(); st != nil && (st.openPeek() || st.presented) {
-				st.dismiss()
-			}
-		}
-	})
-
-	ownDisReader := readers.Pair[bool]{
-		Read: func() bool { return readOwnDis() || missingBinding() || anchorProbe.Get() || rootProbe.Get() },
-		Sample: func() bool {
-			return ui.Untrack(readOwnDis) || missingBindingPeek() || anchorProbe.Peek() || rootProbe.Peek()
 		},
-	}
-	act := overlay.WatchAnchorWith(anchor, overlay.WatchAnchorOptions{
-		Open:     popupOpenSig,
-		Disabled: ownDisReader,
-		Discard: func() {
-			activeSession = dateFieldSession{}
-			activeSessionSig.Set(dateFieldSession{})
-			if st := stateMemo.Peek(); st != nil {
-				st.dismiss()
+		func() {
+			state.dismiss()
+			adopt(CalendarValue{})
+		},
+	)
+
+	pop := bindDatePopup(trig.anchor, trig.disabled, popupLifecycle{
+		openSig:     state.openSig,
+		openSeq:     state.openSeq,
+		isPresented: func() bool { return state.presented },
+		onBegin: func() {
+			state.beginDraft(*valueMemo.Peek(), calendarToday(ctx.Value(), peekToday(cfg.today)), cfg.mode)
+		},
+		onClose: func() {
+			if state.openPeek() || state.presented {
+				state.dismiss()
+			}
+		},
+		onDiscard: func() {
+			if state.openPeek() || state.presented {
+				state.dismiss()
 			}
 		},
 	})
-	anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(anchor), ownDisReader)
+
+	ui.OnCleanup(func() {
+		if state.owner == ownerToken {
+			state.owner = nil
+			state.dismiss()
+		}
+	})
 
 	initSize := c.Size().Peek()
 	initEdge := min(float32(12), max(0, min(initSize.Width, initSize.Height)/4))
 
-	ui.PopoverBase(anchor, popupOpenSig, func(panel ui.Element) {
-		type panelLayoutSnap struct {
-			edge, panelW, padH, padV, innerW, presetsCap float32
-			wideFooter                                   bool
-			room                                         float32
-		}
-		panelLayoutMemo := ui.NewMemoFunc(func() *panelLayoutSnap {
-			ws := c.Size().Get()
-			st := stateMemo.Get()
-			zoom := false
-			if st != nil {
-				_ = st.calendar.version()
-				zoom = st.calendar.nav.Zoom
-			}
-			metrics := calendarLayoutMetrics()
-			mode := calendarcore.Mode(readMode())
-			confirm := readConfirm()
-			months := readMonths()
-			edge, panelW, padH, innerW, wideFooter := calendarcore.DatePopoverPanelMetrics(
-				ws.Width, ws.Height, months, mode, zoom, confirm, metrics,
-			)
-			aRect := anchorLayout.Bounds().Get()
-			if aRect.W <= 0 && aRect.H <= 0 && anchor.Valid() {
-				aRect = anchor.Bounds()
-			}
-			const gap = float32(6)
-			above, below := overlay.VerticalRoom(ws.Height, aRect, edge, gap)
-			presets := *presetsSource.Get()
-			presetsH := float32(0)
-			if len(presets) > 0 {
-				presetsH = calendarcore.EstimateDatePresetsHeight(len(presets), func(i int) string { return presets[i].Label }, innerW, metrics)
-			}
-			naturalH := calendarcore.DatePopoverNaturalHeight(confirm, mode, presetsH, wideFooter, zoom, metrics)
-			_, room := calendarcore.ChooseDatePopoverPlacement(ws.Height, toCoreRect(aRect), above, below, edge, naturalH)
-			padV := calendarcore.DatePopoverVerticalPadding(room, metrics)
-			presetsCap := calendarcore.DatePopoverPresetsCap(room, padV, confirm, mode, wideFooter, metrics)
-			return &panelLayoutSnap{
-				edge:       edge,
-				panelW:     panelW,
-				padH:       padH,
-				padV:       padV,
-				innerW:     innerW,
-				presetsCap: presetsCap,
-				wideFooter: wideFooter,
-				room:       room,
-			}
-		}, func(a, b *panelLayoutSnap) bool { return *a == *b })
-
-		if labelDyn || o.Label != "" {
-			panel.Label(readLabel)
-		}
+	ui.PopoverBase(trig.anchor, pop.openSig, func(panel ui.Element) {
+		panelLayoutMemo := buildDatePanelLayoutMemo(ctx, state, trig.anchor, pop.anchorLayout, presetsSource, cfg)
+		mount.BindLabel(panel, cfg.label)
 		panel.MaterialFunc(func() ui.Material {
-			return tokens.Get().FloatingMaterial()
+			return trig.tokens.Get().FloatingMaterial()
 		})
 		panel.Style(s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
+			tok := trig.tokens.Get()
 			pl := panelLayoutMemo.Get()
 			return s.Of(
 				tok.FloatingStyle(),
@@ -672,228 +390,59 @@ func dateField(
 			)
 		}))
 
-		// Key the popup content jointly by (DateFieldState, valueSignal, sessionGen)
-		// so swapping either state or value signal while open immediately unmounts
-		// the superseded session's buttons and discards any in-flight press.
-		mount.Session(func() (dateFieldSession, bool) {
-			sess := activeSessionSig.Get()
-			return sess, sess.st != nil && sess.valID != nil
-		}, func(opened dateFieldSession) {
-			openedState := opened.st
+		mount.Session(func() (uint64, bool) {
+			gen := pop.sessionSig.Get()
+			return gen, gen != 0
+		}, func(openedGen uint64) {
 			edit := func() bool {
-				if opened.st == nil || opened.valID == nil || opened != activeSession ||
-					opened.st != stateMemo.Peek() || opened.valID != valIDMemo.Peek() || !opened.st.openPeek() {
+				if openedGen == 0 || openedGen != pop.activeGen() || !state.openPeek() {
 					return false
 				}
-				return act() && !ui.Untrack(readReadOnly) && !ui.Untrack(readOwnDis) && !rootProbe.Peek() && !anchorProbe.Peek()
+				return pop.act() && !readers.PeekBool(cfg.readOnly) && !trig.disabled.Peek()
 			}
 			commitClose := func(v CalendarValue) {
 				if !edit() {
 					return
 				}
-				if !verifyAnchorLiveForClose(anchor) {
-					openedState.dismiss()
+				if !verifyAnchorLiveForClose(trig.anchor) {
+					state.dismiss()
 					return
 				}
-				openedState.dismiss()
-				adopt(opened.valID, v)
+				state.dismiss()
+				adopt(v)
 			}
 
-			presetIndexMemo := ui.NewMemoFunc(func() *datePresetIndex {
-				ps := *presetsSource.Get()
-				if len(ps) == 0 {
-					return &datePresetIndex{}
-				}
-				seen := make(presetOccurrences, len(ps))
-				keys := make([]string, len(ps))
-				byKey := make(map[string]DateRangePreset, len(ps))
-				for i, p := range ps {
-					k := seen.key(p.ID, i)
-					keys[i] = k
-					byKey[k] = p
-				}
-				return &datePresetIndex{keys: keys, byKey: byKey}
-			}, nil)
-
-			renderPresets := func() {
-				ui.ScrollView().
-					KeepScrollbars(true).
-					Style(s.Dynamic(func() s.Attr {
-						pl := panelLayoutMemo.Get()
-						return s.Of(
-							s.Width(s.Fill),
-							s.MinWidth(0),
-							s.MinHeight(0),
-							s.MaxHeight(pl.presetsCap),
-							s.NoShrink(true),
-							s.Overflow(s.Clip),
-						)
-					})).
-					Children(func() {
-						ui.Row().BaseStyle(datePresetsRowBase).Children(func() {
-							ui.For(func() []string { return presetIndexMemo.Get().keys }, func(k string) string { return k }, func(k string) {
-								key := k
-								presetBtn := button.Button(
-									func() string { return presetIndexMemo.Get().byKey[key].Label },
-									button.Options{
-										Style: button.Style{
-											Variant: button.Quiet,
-											Size:    button.Small,
-										},
-									},
-								).Disabled(func() bool {
-									p, ok := presetIndexMemo.Get().byKey[key]
-									if !ok {
-										return true
-									}
-									return readReadOnly() || !constraints.Get().AllowsRange(p.Range)
-								})
-								mount.BindGuardedClick(presetBtn, nil, func() {
-									if !edit() {
-										return
-									}
-									if p, ok := presetIndexMemo.Peek().byKey[key]; ok {
-										if !constraints.Peek().AllowsRange(p.Range) {
-											return
-										}
-										openedState.setDraft(CalendarValue{DateRange: p.Range})
-									}
-								})
-							})
-						})
-					})
-			}
-
-			if presetsFunc != nil {
-				hasPresets := ui.NewMemo(func() bool {
-					return len(presetIndexMemo.Get().keys) > 0
-				})
-				ui.Show(hasPresets, renderPresets)
-			} else if len(staticPresets) > 0 {
-				renderPresets()
+			if presetsSource != nil {
+				mountDateRangePresets(state, presetsSource, panelLayoutMemo, cfg, edit)
 			}
 
 			ui.ScrollView().
 				BaseStyle(dateCalendarScrollBase).
 				KeepScrollbars(true).
 				Children(func() {
-					calendarView(&openedState.calendar, Options{
-						LabelFunc:        readLabel,
-						ValueFunc:        func() CalendarValue { return openedState.draftGet() },
-						ModeFunc:         readMode,
-						ConstraintsFunc:  func() DateConstraints { return *constraints.Get() },
-						TodayFunc:        func() time.Time { return calendarToday(c, *todaySource.Get()) },
-						WeekStartsOnFunc: readWeekStartsOn,
-						MonthsFunc:       readMonths,
-						ReadOnlyFunc:     readReadOnly,
-						ShowTodayFunc:    readShowToday,
-						OnChange: func(v CalendarValue) {
-							if !edit() {
-								return
-							}
-							if ui.Untrack(readConfirm) {
-								openedState.setDraft(v)
-							} else {
-								commitClose(v)
-							}
-						},
-					}, func(tok *theme.Tokens) s.Color {
-						return theme.WithAlpha8(tok.Surface.Overlay, 255)
-					})
-				})
-
-			renderFooter := func() {
-				summaryText := func() string {
-					if readMode() != CalendarRange {
-						return ""
-					}
-					d := openedState.draftGet()
-					if d.Start.IsZero() {
-						return ""
-					}
-					if !d.End.IsZero() {
-						return dateDisplay(c, d.Start, CalendarDay) + " – " + dateDisplay(c, d.End, CalendarDay)
-					}
-					return dateDisplay(c, d.Start, CalendarDay) + " – " + calendarTextFor(c, "End")
-				}
-				hasSummary := ui.NewMemo(func() bool { return summaryText() != "" })
-				wideFooterMemo := ui.NewMemo(func() bool { return panelLayoutMemo.Get().wideFooter })
-
-				renderActions := func() {
-					button.ActionGroup().Style(s.Justify(s.End)).Children(func() {
-						cancelBtn := button.Button(
-							func() string { return calendarTextFor(c, "Cancel") },
-							button.Options{Style: button.Style{Variant: button.Quiet}},
-						)
-						mount.BindGuardedClick(cancelBtn, nil, func() {
-							if opened == activeSession && openedState == stateMemo.Peek() {
-								openedState.dismiss()
-							}
-						})
-						applyBtn := button.Button(
-							func() string { return calendarTextFor(c, "Apply") },
-							button.Options{
-								Style: button.Style{
-									Variant: button.Primary,
-								},
-							},
-						).Disabled(func() bool {
-							return readReadOnly() || !constraints.Get().AllowsRange(openedState.draftGet().DateRange)
-						})
-						mount.BindGuardedClick(applyBtn, nil, func() {
-							if !edit() {
-								return
-							}
-							v := openedState.draft
-							if !constraints.Peek().AllowsRange(v.DateRange) {
-								return
-							}
+					cal := calendarView(&state.calendar, func() CalendarValue { return state.draftGet() }, Options{
+						Mode:         cfg.mode,
+						Constraints:  cfg.constraints,
+						Today:        func() time.Time { return calendarToday(ctx.Value(), readToday(cfg.today)) },
+						WeekStartsOn: cfg.weekStartsOn,
+						Months:       cfg.months,
+						ReadOnly:     cfg.readOnly,
+						ShowToday:    cfg.showToday,
+					}, true, func(v CalendarValue) {
+						if !edit() {
+							return
+						}
+						if cfg.confirm {
+							state.setDraft(v)
+						} else {
 							commitClose(v)
-						})
+						}
 					})
-				}
-
-				ui.Column().BaseStyle(dateFooterColBase).Children(func() {
-					divider.Divider(divider.Options{Hairline: true, Decorative: true})
-					ui.Show(wideFooterMemo, func() {
-						ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(theme.SpaceControl)).Children(func() {
-							ui.Show(hasSummary, func() {
-								ui.Text(summaryText).Style(s.Dynamic(func() s.Attr {
-									tok := tokens.Get()
-									return s.Of(
-										s.Grow(1),
-										s.MinWidth(0),
-										s.SingleLine(true),
-										s.FontSize(tok.Typography.Caption),
-										s.FontFeatures("tnum"),
-										s.TextColor(tok.Text.Muted),
-									)
-								}))
-							}, func() {
-								ui.Box().Style(s.Grow(1), s.MinWidth(0))
-							})
-							renderActions()
-						})
-					}, func() {
-						ui.Show(hasSummary, func() {
-							ui.Text(summaryText).Style(s.Dynamic(func() s.Attr {
-								tok := tokens.Get()
-								return s.Of(
-									s.FontSize(tok.Typography.Caption),
-									s.FontFeatures("tnum"),
-									s.TextColor(tok.Text.Muted),
-								)
-							}))
-						})
-						ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(renderActions)
-					})
+					mount.BindLabel(cal, cfg.label)
 				})
-			}
 
-			if confirmDyn {
-				ui.Show(readConfirm, renderFooter)
-			} else if o.Confirm {
-				renderFooter()
+			if cfg.confirm {
+				mountDateFieldFooter(ctx, trig.tokens, state, panelLayoutMemo, cfg, openedGen, pop.activeGen, edit, commitClose)
 			}
 		})
 	}, ui.Placement{
@@ -903,44 +452,222 @@ func dateField(
 		EdgeMargin: initEdge,
 	})
 
-	return anchor
+	return trig.anchor
 }
 
-func attachInlineClearButton(
-	tokens ui.Reader[*theme.Tokens],
-	label func() string,
-	disabled func() bool,
-	snapshotKey func() any,
-	onClick func(pressKey any),
+func buildDatePanelLayoutMemo(
+	ctx weak.Pointer[ui.Context],
+	state *DateFieldState,
+	anchor ui.Element,
+	anchorLayout *overlay.AnchorLayout,
+	presetsSource *ui.Memo[*[]DateRangePreset],
+	cfg dateFieldConfig,
+) *ui.Memo[*datePanelLayoutSnap] {
+	return ui.NewMemoFunc(func() *datePanelLayoutSnap {
+		c := ctx.Value()
+		if c == nil {
+			return &datePanelLayoutSnap{}
+		}
+		ws := c.Size().Get()
+		_ = state.calendar.version()
+		zoom := state.calendar.nav.Zoom
+		metrics := calendarLayoutMetrics()
+		mode := calendarcore.Mode(cfg.mode)
+		edge, panelW, padH, innerW, wideFooter := calendarcore.DatePopoverPanelMetrics(
+			ws.Width, ws.Height, cfg.months, mode, zoom, cfg.confirm, metrics,
+		)
+		aRect := anchorLayout.Bounds().Get()
+		if aRect.W <= 0 && aRect.H <= 0 && anchor.Valid() {
+			aRect = anchor.Bounds()
+		}
+		const gap = float32(6)
+		above, below := overlay.VerticalRoom(ws.Height, aRect, edge, gap)
+		presetsH := float32(0)
+		if presetsSource != nil {
+			presets := *presetsSource.Get()
+			if len(presets) > 0 {
+				presetsH = calendarcore.EstimateDatePresetsHeight(len(presets), func(i int) string { return presets[i].Label }, innerW, metrics)
+			}
+		}
+		naturalH := calendarcore.DatePopoverNaturalHeight(cfg.confirm, mode, presetsH, wideFooter, zoom, metrics)
+		_, room := calendarcore.ChooseDatePopoverPlacement(ws.Height, toCoreRect(aRect), above, below, edge, naturalH)
+		padV := calendarcore.DatePopoverVerticalPadding(room, metrics)
+		presetsCap := calendarcore.DatePopoverPresetsCap(room, padV, cfg.confirm, mode, wideFooter, metrics)
+		return &datePanelLayoutSnap{
+			edge:       edge,
+			panelW:     panelW,
+			padH:       padH,
+			padV:       padV,
+			innerW:     innerW,
+			presetsCap: presetsCap,
+			wideFooter: wideFooter,
+			room:       room,
+		}
+	}, func(a, b *datePanelLayoutSnap) bool { return *a == *b })
+}
+
+func mountDateRangePresets(
+	state *DateFieldState,
+	presetsSource *ui.Memo[*[]DateRangePreset],
+	panelLayoutMemo ui.Reader[*datePanelLayoutSnap],
+	cfg dateFieldConfig,
+	edit func() bool,
 ) {
-	ui.Box().
-		BaseStyle(dateFieldClearWrapBase).
-		PassThrough(true).
-		Style(s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			clearInset := paintutil.NativeSpace(tok, 3) + theme.IconDefault + 4
-			return s.InsetEnd(clearInset)
-		})).
-		Children(func() {
-			clearBtn := button.IconButton(label, icons.X(), button.Style{
-				Variant: button.Quiet,
-				Size:    button.Small,
-			}).Disabled(disabled).Style(s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
+	presetIndexMemo := ui.NewMemoFunc(func() *datePresetIndex {
+		ps := *presetsSource.Get()
+		if len(ps) == 0 {
+			return &datePresetIndex{}
+		}
+		seen := make(presetOccurrences, len(ps))
+		keys := make([]string, len(ps))
+		byKey := make(map[string]DateRangePreset, len(ps))
+		for i, p := range ps {
+			k := seen.key(p.ID, i)
+			keys[i] = k
+			byKey[k] = p
+		}
+		return &datePresetIndex{keys: keys, byKey: byKey}
+	}, nil)
+
+	hasPresets := ui.NewMemo(func() bool {
+		return len(presetIndexMemo.Get().keys) > 0
+	})
+	ui.Show(hasPresets, func() {
+		ui.ScrollView().
+			KeepScrollbars(true).
+			Style(s.Dynamic(func() s.Attr {
+				pl := panelLayoutMemo.Get()
 				return s.Of(
-					s.Width(22),
-					s.Height(22),
-					s.Radius(tok.Radius.Small),
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.MinHeight(0),
+					s.MaxHeight(pl.presetsCap),
+					s.NoShrink(true),
+					s.Overflow(s.Clip),
 				)
-			}))
-			blocked := mount.GuardTargetRelease(clearBtn, nil, func() func() bool {
-				key := snapshotKey()
-				return func() bool { return snapshotKey() == key }
+			})).
+			Children(func() {
+				ui.Row().BaseStyle(datePresetsRowBase).Children(func() {
+					mount.ForStrings(func() []string { return presetIndexMemo.Get().keys }, func(key string) {
+						presetBtn := button.Button(
+							func() string { return presetIndexMemo.Get().byKey[key].Label },
+							button.Options{
+								Style: button.Style{
+									Variant: button.Quiet,
+									Size:    button.Small,
+								},
+							},
+						).Disabled(func() bool {
+							p, ok := presetIndexMemo.Get().byKey[key]
+							if !ok {
+								return true
+							}
+							return prop.ReadBool(cfg.readOnly) || !readConstraints(cfg.constraints).AllowsRange(p.Range)
+						})
+						mount.BindGuardedClick(presetBtn, nil, func() {
+							if !edit() {
+								return
+							}
+							if p, ok := presetIndexMemo.Peek().byKey[key]; ok {
+								if !peekConstraints(cfg.constraints).AllowsRange(p.Range) {
+									return
+								}
+								state.setDraft(CalendarValue{DateRange: p.Range})
+							}
+						})
+					})
+				})
 			})
-			clearBtn.OnClick(func() {
-				if !blocked() && !disabled() {
-					onClick(snapshotKey())
+	})
+}
+
+func mountDateFieldFooter(
+	ctx weak.Pointer[ui.Context],
+	tokens ui.Reader[*theme.Tokens],
+	state *DateFieldState,
+	panelLayoutMemo ui.Reader[*datePanelLayoutSnap],
+	cfg dateFieldConfig,
+	openedGen uint64,
+	activeGen func() uint64,
+	edit func() bool,
+	commitClose func(CalendarValue),
+) {
+	summaryText := func() string {
+		if cfg.mode != CalendarRange {
+			return ""
+		}
+		d := state.draftGet()
+		if d.Start.IsZero() {
+			return ""
+		}
+		c := ctx.Value()
+		if !d.End.IsZero() {
+			return dateDisplay(c, d.Start, CalendarDay) + " – " + dateDisplay(c, d.End, CalendarDay)
+		}
+		return dateDisplay(c, d.Start, CalendarDay) + " – " + calendarTextFor(c, "End")
+	}
+	hasSummary := ui.NewMemo(func() bool { return summaryText() != "" })
+	wideFooterMemo := ui.NewMemo(func() bool { return panelLayoutMemo.Get().wideFooter })
+
+	renderActions := func() {
+		button.ActionGroup().Style(s.Justify(s.End)).Children(func() {
+			cancelBtn := button.Button(
+				func() string { return calendarTextFor(ctx.Value(), "Cancel") },
+				button.Options{Style: button.Style{Variant: button.Quiet}},
+			)
+			mount.BindGuardedClick(cancelBtn, nil, func() {
+				if openedGen == activeGen() {
+					state.dismiss()
 				}
 			})
+			applyBtn := button.Button(
+				func() string { return calendarTextFor(ctx.Value(), "Apply") },
+				button.Options{
+					Style: button.Style{
+						Variant: button.Primary,
+					},
+				},
+			).Disabled(func() bool {
+				return prop.ReadBool(cfg.readOnly) || !readConstraints(cfg.constraints).AllowsRange(state.draftGet().DateRange)
+			})
+			mount.BindGuardedClick(applyBtn, nil, func() {
+				if !edit() {
+					return
+				}
+				v := state.draft
+				if !peekConstraints(cfg.constraints).AllowsRange(v.DateRange) {
+					return
+				}
+				commitClose(v)
+			})
 		})
+	}
+
+	ui.Column().BaseStyle(dateFooterColBase).Children(func() {
+		divider.Divider(divider.Options{Hairline: true, Decorative: true})
+		ui.Show(wideFooterMemo, func() {
+			ui.Row().Style(s.Width(s.Fill), s.Align(s.Center), s.Gap(theme.SpaceControl)).Children(func() {
+				ui.Show(hasSummary, func() {
+					ui.Text(summaryText).Style(
+						s.Grow(1),
+						s.MinWidth(0),
+						s.SingleLine(true),
+						s.FontFeatures("tnum"),
+						paintutil.MutedCaption(tokens),
+					)
+				}, func() {
+					ui.Box().Style(s.Grow(1), s.MinWidth(0))
+				})
+				renderActions()
+			})
+		}, func() {
+			ui.Show(hasSummary, func() {
+				ui.Text(summaryText).Style(
+					s.FontFeatures("tnum"),
+					paintutil.MutedCaption(tokens),
+				)
+			})
+			ui.Row().Style(s.Width(s.Fill), s.Justify(s.End)).Children(renderActions)
+		})
+	})
 }

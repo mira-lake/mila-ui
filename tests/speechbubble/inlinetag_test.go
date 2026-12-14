@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -37,7 +38,7 @@ func TestInlineTagsRenderFourKindsAndCopyFidelity(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
 			speechbubble.Bubble(speechbubble.Options{
-				Text:       body,
+				Text:       prop.Str(body),
 				InlineTags: tags,
 			})
 		})
@@ -65,7 +66,7 @@ func TestInlineTagsZeroValuePlainTextFallback(t *testing.T) {
 	body := "Plain message without any inline tags."
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
-			speechbubble.Bubble(speechbubble.Options{Text: body})
+			speechbubble.Bubble(speechbubble.Options{Text: prop.Str(body)})
 		})
 	}, testkit.WithSize(640, 300))
 	tt.Frame()
@@ -100,7 +101,7 @@ func TestInlineTagsInvalidOutOfRangeOverlappingUnsorted(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
 			speechbubble.Bubble(speechbubble.Options{
-				Text:       body,
+				Text:       prop.Str(body),
 				InlineTags: tags,
 				OnInlineTagClick: func(tag speechbubble.InlineTag) {
 					clicked = append(clicked, tag.ID)
@@ -143,18 +144,18 @@ func TestInlineTagsClickKeyboardDisabledAndReadOnly(t *testing.T) {
 	readOnly := ui.NewSignal(false)
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
-			onClick := func() func(speechbubble.InlineTag) {
-				if readOnly.Get() {
-					return nil
+			ui.DynamicOn(readOnly.Get, func(ro bool) {
+				var onClick func(speechbubble.InlineTag)
+				if !ro {
+					onClick = func(tag speechbubble.InlineTag) {
+						clicked = append(clicked, tag)
+					}
 				}
-				return func(tag speechbubble.InlineTag) {
-					clicked = append(clicked, tag)
-				}
-			}
-			speechbubble.Bubble(speechbubble.Options{
-				Text:                 body,
-				InlineTags:           tags,
-				OnInlineTagClickFunc: onClick,
+				speechbubble.Bubble(speechbubble.Options{
+					Text:             prop.Str(body),
+					InlineTags:       tags,
+					OnInlineTagClick: onClick,
+				})
 			})
 		})
 	}, testkit.WithSize(640, 300))
@@ -209,7 +210,7 @@ func TestInlineTagsDisclosureCollapsedInertAndExpand(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
 			speechbubble.Bubble(speechbubble.Options{
-				Text:         body,
+				Text:         prop.Str(body),
 				PreviewLines: 3,
 				Expanded:     expanded,
 				InlineTags:   tags,
@@ -253,7 +254,7 @@ func TestInlineTagsNarrow390NoOverflowAndLineHeight(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
 			speechbubble.Bubble(speechbubble.Options{
-				Text:       body,
+				Text:       prop.Str(body),
 				InlineTags: tags,
 			})
 		})
@@ -272,7 +273,7 @@ func TestInlineTagsNarrow390NoOverflowAndLineHeight(t *testing.T) {
 	// Verify single-line height with inline tag stays within body line height budget.
 	plainTT := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
-			speechbubble.Bubble(speechbubble.Options{Text: "Run command now"})
+			speechbubble.Bubble(speechbubble.Options{Text: prop.Str("Run command now")})
 		})
 	}, testkit.WithSize(640, 200))
 	plainTT.Frame()
@@ -282,7 +283,7 @@ func TestInlineTagsNarrow390NoOverflowAndLineHeight(t *testing.T) {
 	tagTT := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
 			speechbubble.Bubble(speechbubble.Options{
-				Text:       tagBody,
+				Text:       prop.Str(tagBody),
 				InlineTags: []speechbubble.InlineTag{makeTag(tagBody, "/plan", "cmd", speechbubble.TagCommand, "")},
 			})
 		})
@@ -326,8 +327,8 @@ func TestInlineTagsQueuedOLEDUnframedRTLAndHiddenWindow(t *testing.T) {
 				}
 				col.Children(func() {
 					speechbubble.Bubble(speechbubble.Options{
-						Text:             body,
-						Queued:           tc.queued,
+						Text:             prop.Str(body),
+						Queued:           prop.Flag(tc.queued),
 						Unframed:         tc.unframed,
 						InlineTags:       tags,
 						OnInlineTagClick: func(speechbubble.InlineTag) {},
@@ -364,7 +365,7 @@ func TestInlineTagTintConcentrationLevels(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
 					speechbubble.Bubble(speechbubble.Options{
-						Text:          body,
+						Text:          prop.Str(body),
 						InlineTags:    tags,
 						InlineTagTint: tc.tint,
 					})
@@ -423,7 +424,7 @@ func TestInlineTagsDuplicateAndAnonymousKeysNoPanic(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
 			speechbubble.Bubble(speechbubble.Options{
-				Text:       body,
+				Text:       prop.Str(body),
 				InlineTags: tags,
 				OnInlineTagClick: func(tag speechbubble.InlineTag) {
 					clicked = append(clicked, tag.ID)
@@ -449,16 +450,19 @@ func TestInlineTagsAnonymousReplacementCancelsPress(t *testing.T) {
 		{Start: strings.Index(body, "/foo"), End: strings.Index(body, "/foo") + len("/foo"), Kind: speechbubble.TagCommand},
 	}
 	var clicked []string
-	source := ui.NewSignal(body)
-	items := ui.NewSignalFunc(tags, nil)
+	rev := ui.NewSignal(0)
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
-			speechbubble.Bubble(speechbubble.Options{
-				TextFunc:       source.Get,
-				InlineTagsFunc: items.Get,
-				OnInlineTagClick: func(tag speechbubble.InlineTag) {
-					clicked = append(clicked, body[tag.Start:tag.End])
-				},
+			ui.DynamicOn(rev.Get, func(_ int) {
+				curBody := body
+				curTags := tags
+				speechbubble.Bubble(speechbubble.Options{
+					Text:       prop.Str(curBody),
+					InlineTags: curTags,
+					OnInlineTagClick: func(tag speechbubble.InlineTag) {
+						clicked = append(clicked, curBody[tag.Start:tag.End])
+					},
+				})
 			})
 		})
 	}, testkit.WithSize(480, 200))
@@ -474,8 +478,7 @@ func TestInlineTagsAnonymousReplacementCancelsPress(t *testing.T) {
 	tags = []speechbubble.InlineTag{
 		{Start: strings.Index(body, "/bar"), End: strings.Index(body, "/bar") + len("/bar"), Kind: speechbubble.TagCommand},
 	}
-	source.Set(body)
-	items.Set(tags)
+	rev.Set(1)
 	tt.Frame()
 	tt.Release(ui.Point{X: cx, Y: cy})
 	if len(clicked) != 0 {
@@ -493,7 +496,7 @@ func TestInlineTagsPressThenCollapseOrHideSuppressesClick(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
 			speechbubble.Bubble(speechbubble.Options{
-				Text:         body,
+				Text:         prop.Str(body),
 				PreviewLines: 3,
 				Expanded:     expanded,
 				InlineTags:   tags,
@@ -569,7 +572,7 @@ func TestInlineTagsManyChipsSub43WidthAndInheritedDisabled(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
 			speechbubble.Bubble(speechbubble.Options{
-				Text:         b.String(),
+				Text:         prop.Str(b.String()),
 				PreviewLines: -1,
 				InlineTags:   tags,
 			})
@@ -588,7 +591,7 @@ func TestInlineTagsManyChipsSub43WidthAndInheritedDisabled(t *testing.T) {
 	narrowTT := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill)).Disabled(true).Children(func() {
 			speechbubble.Bubble(speechbubble.Options{
-				Text:       body,
+				Text:       prop.Str(body),
 				Unframed:   true,
 				MaxWidth:   25,
 				InlineTags: oneTag,
@@ -618,7 +621,7 @@ func TestInlineTagsCopyUnicodeAstralAndLiteralObjectChar(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
 			speechbubble.Bubble(speechbubble.Options{
-				Text:       body,
+				Text:       prop.Str(body),
 				InlineTags: tags,
 			})
 		})

@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	mygochart "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
@@ -40,12 +41,14 @@ on the UI thread. Invalid updates preserve the previous data, inspection
 and series visibility. An empty snapshot clears the chart.
 
 ```go
-chart.AreaChart(&state, chart.AreaChartOptions{
-	LineChartOptions: chart.LineChartOptions{
-		Label: "Daily usage", Unit: "kToken", Height: 250,
-		Curve: mygochart.CurveMonotone,
-	},
-	ModeFunc: mode.Get,
+ui.DynamicOn(mode.Get, func(m chart.AreaChartMode) {
+	chart.AreaChart(&state, chart.AreaChartOptions{
+		LineChartOptions: chart.LineChartOptions{
+			Label: prop.Str("Daily usage"), Unit: prop.Str("kToken"), Height: 250,
+			Curve: mygochart.CurveMonotone,
+		},
+		Mode: m,
+	})
 })
 ```
 
@@ -56,10 +59,10 @@ and share the same legend, keyboard navigation and host callbacks. Use
 with original IDs to change the presentation of this chart.
 
 Call `mode.Set(chart.AreaNormalized)` from an action to switch the mounted
-chart to percentages. `ModeFunc` and `GradientFunc` take precedence over
-`Mode` and `Gradient`. Bind shared settings such as `CurveFunc`,
-`RangeFunc`, `ThresholdsFunc`, `LoadingFunc`, `ErrorFunc`, `DisabledFunc`
-and `ReduceMotionFunc` inside `LineChartOptions`.
+chart to percentages via `ui.DynamicOn`. Bind shared dynamic settings (`Label`,
+`Description`, `Unit`, `Range`, `Thresholds`, `Loading`, `Error`) directly
+inside `LineChartOptions`, disable via `.Disabled(...)` on the returned
+`ui.Element`, and control reduced motion via `theme.WithReducedMotion`.
 
 ## Modes
 
@@ -140,7 +143,7 @@ through its final frame. Colors, gradient and inspection emphasis remain live.
 The painter still flattens and draws the cached paths.
 Line and Area share finite paint-only transitions and reduced-motion handling.
 Loading and error messages leave accepted observations visible. To block
-input during a refresh, also bind `DisabledFunc` to the busy signal.
+input during a refresh, chain `.Disabled(busy.Get)` on the returned `ui.Element`.
 The host supplies new data. Area charts have no sampling timer.
 
 `AreaChart` exposes no export or zoom controls. The shared trend axis samples
@@ -164,6 +167,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func main() {
@@ -193,7 +197,7 @@ func main() {
 					publish()
 				})
 				chart.AreaChart(&state, chart.AreaChartOptions{
-					LineChartOptions: chart.LineChartOptions{Label: "Daily usage", Height: 280},
+					LineChartOptions: chart.LineChartOptions{Label: prop.Str("Daily usage"), Height: 280},
 					Mode:             chart.AreaStacked,
 				})
 			})

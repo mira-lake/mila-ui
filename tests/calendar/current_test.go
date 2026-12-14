@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -41,8 +42,12 @@ func TestCalendarCurrentUnitShortcutAdoption(t *testing.T) {
 				tt := testkit.New(t, func() {
 					ui.Column().Style(s.Padding(16)).Children(func() {
 						calendar.DatePicker(&state, value, calendar.DatePickerOptions{
-							Label: "Due", Mode: tc.mode, Today: today, ShowToday: true,
-							WeekStartsOn: &first, Confirm: confirm,
+							Label:        prop.Str("Due"),
+							Mode:         tc.mode,
+							Today:        constTime(today),
+							ShowToday:    true,
+							WeekStartsOn: &first,
+							Confirm:      confirm,
 							OnChange: func(d time.Time) {
 								events++
 								if d != value.Peek() {
@@ -105,15 +110,23 @@ func TestCalendarCurrentShortcutValidatesWholeUnit(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var state calendar.State
+			val := newCalValue(calendar.CalendarValue{})
 			events := 0
 			tt := testkit.New(t, func() {
-				calendar.Calendar(&state, calendar.Options{
-					Mode: tc.mode, Today: calDay(2026, 11, 12), ShowToday: true,
-					Constraints: tc.constraints, ReadOnly: tc.readOnly, Disabled: tc.disabled,
-					OnChange: func(calendar.CalendarValue) { events++ },
+				el := calendar.Calendar(&state, val, calendar.Options{
+					Mode:        tc.mode,
+					Today:       constTime(calDay(2026, 11, 12)),
+					ShowToday:   true,
+					Constraints: constConstraints(tc.constraints),
+					ReadOnly:    prop.Flag(tc.readOnly),
+					OnChange:    func(calendar.CalendarValue) { events++ },
 				})
+				if tc.disabled {
+					el.Disabled(true)
+				}
 			}, testkit.WithSize(390, 650), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
+			tt.Frame()
 			b, ok := tt.AccessByRole(ui.RoleButton, tc.label)
 			if !ok || !b.Disabled {
 				t.Fatal("invalid current-unit shortcut is enabled", b, tt.Texts())
@@ -131,12 +144,16 @@ func TestCalendarCollectionCurrentActionOnlyNavigates(t *testing.T) {
 		t.Run(fmt.Sprint(mode), func(t *testing.T) {
 			var state calendar.State
 			original := calendar.CalendarValue{DateRange: calendar.DateRange{Start: calDay(2025, 1, 3)}, Days: []time.Time{calDay(2025, 1, 3)}}
-			value := ui.NewSignalFunc(original, nil)
+			value := newCalValue(original)
 			events := 0
 			tt := testkit.New(t, func() {
-				calendar.Calendar(&state, calendar.Options{
-					Mode: mode, ValueFunc: value.Get, Today: calDay(2026, 11, 12), ShowToday: true, Months: 2,
-					ReadOnly: true, OnChange: func(v calendar.CalendarValue) { value.Set(v); events++ },
+				calendar.Calendar(&state, value, calendar.Options{
+					Mode:      mode,
+					Today:     constTime(calDay(2026, 11, 12)),
+					ShowToday: true,
+					Months:    2,
+					ReadOnly:  prop.Flag(true),
+					OnChange:  func(_ calendar.CalendarValue) { events++ },
 				})
 			}, testkit.WithSize(900, 500), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
@@ -164,12 +181,14 @@ func TestCalendarCurrentShortcutWeekStartAndZoom(t *testing.T) {
 	for _, first := range []time.Weekday{time.Sunday, time.Monday} {
 		t.Run(first.String(), func(t *testing.T) {
 			var state calendar.State
-			value := ui.NewSignalFunc(calendar.CalendarValue{}, nil)
+			value := newCalValue(calendar.CalendarValue{})
 			today := calDay(2027, 1, 3) // Sunday; Monday-first week begins in 2026.
 			tt := testkit.New(t, func() {
-				calendar.Calendar(&state, calendar.Options{
-					Mode: calendar.CalendarWeek, Today: today, ShowToday: true, WeekStartsOn: &first,
-					ValueFunc: value.Get, OnChange: func(v calendar.CalendarValue) { value.Set(v) },
+				calendar.Calendar(&state, value, calendar.Options{
+					Mode:         calendar.CalendarWeek,
+					Today:        constTime(today),
+					ShowToday:    true,
+					WeekStartsOn: &first,
 				})
 			}, testkit.WithSize(390, 650), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")

@@ -1,14 +1,9 @@
 package reorderlist
 
 import (
-	"strconv"
-	"sync/atomic"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/reordercore"
 )
-
-var reorderStateSeq atomic.Uint64
 
 // State retains one mounted reorderable list's scroll viewport, previous order
 // for host-driven reorder transitions, focus/reveal requests, and in-flight
@@ -16,7 +11,6 @@ var reorderStateSeq atomic.Uint64
 // zero value is ready to use. All methods are nil-safe and reactive getters
 // subscribe inside MyGo reactive scopes.
 type State struct {
-	id             uint64
 	rev            *ui.Signal[uint64]
 	groupSeen      map[string]bool
 	scroll         *ui.ScrollState
@@ -66,13 +60,6 @@ func (s *State) track() {
 	}
 	s.ensureSignals()
 	_ = s.rev.Get()
-}
-
-func (s *State) keyID() string {
-	if s.id == 0 {
-		s.id = reorderStateSeq.Add(1)
-	}
-	return strconv.FormatUint(s.id, 10)
 }
 
 // FocusHandle requests keyboard focus on the grip handle of the item with the

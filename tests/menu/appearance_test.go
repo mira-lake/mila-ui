@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -56,12 +57,12 @@ func (h *appearanceHost) openMenu(t *testing.T, form string, adopt bool) *ui.Tes
 					m.Item().FocusRing(false).Label("More").Style(s.Height(36))
 				})
 			case "DropdownMenu":
-				menu.DropdownMenu(open, groups, menu.Options{Label: "Actions", OnAction: invoke})
+				menu.DropdownMenu(open, groups, menu.Options{Label: prop.Str("Actions"), OnAction: invoke})
 			case "ContextMenu":
 				target := ui.Box().Style(s.Size(100, 32)).TabStop(true)
-				menu.ContextMenu(target, open, groups, menu.ContextMenuOptions{Label: "Actions", OnAction: invoke})
+				menu.ContextMenu(target, open, groups, menu.ContextMenuOptions{Label: prop.Str("Actions"), OnAction: invoke})
 			case "ActionMenu":
-				menu.ActionMenu(&state, menu.ActionMenuOptions{TriggerLabel: "Actions", ObjectID: "record", Actions: actions}, ui.Element{})
+				menu.ActionMenu(&state, menu.ActionMenuOptions{TriggerLabel: prop.Str("Actions"), ObjectID: prop.Str("record"), Actions: func() []menu.ActionItem { return actions }}, ui.Element{})
 			}
 		})
 	}, testkit.WithSize(680, 240), testkit.WithoutTheme())

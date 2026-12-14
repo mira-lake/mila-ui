@@ -4,7 +4,6 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
 type fieldDisplay struct {
@@ -12,18 +11,44 @@ type fieldDisplay struct {
 	placeholder bool
 }
 
-func constraintsMemo(value DateConstraints, override func() DateConstraints) *ui.Memo[*DateConstraints] {
-	read := readers.Live(value, override)
-	return ui.NewMemoFunc(func() *DateConstraints { return new(read()) }, nil)
+func readConstraints(fn func() DateConstraints) DateConstraints {
+	if fn == nil {
+		return DateConstraints{}
+	}
+	return fn()
 }
 
-func todayMemo(value time.Time, override func() time.Time) *ui.Memo[*time.Time] {
-	read := readers.Live(value, override)
-	return ui.NewMemoFunc(func() *time.Time { return new(read()) }, func(a, b *time.Time) bool { return *a == *b })
+func peekConstraints(fn func() DateConstraints) DateConstraints {
+	if fn == nil {
+		return DateConstraints{}
+	}
+	return ui.Untrack(fn)
+}
+
+func readToday(fn func() time.Time) time.Time {
+	if fn == nil {
+		return time.Time{}
+	}
+	return fn()
+}
+
+func peekToday(fn func() time.Time) time.Time {
+	if fn == nil {
+		return time.Time{}
+	}
+	return ui.Untrack(fn)
+}
+
+func copyWeekdayPtr(w *time.Weekday) *time.Weekday {
+	if w == nil {
+		return nil
+	}
+	cp := *w
+	return &cp
 }
 
 func calendarValueMemo(read func() CalendarValue) *ui.Memo[*CalendarValue] {
-	return ui.NewMemoFunc(func() *CalendarValue { return new(read()) }, func(a, b *CalendarValue) bool {
+	return ui.NewMemoFunc(func() *CalendarValue { return new(cloneCalendarValue(read())) }, func(a, b *CalendarValue) bool {
 		return calendarValueEqual(*a, *b)
 	})
 }

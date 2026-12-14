@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/egoist/mygo/style"
@@ -124,16 +125,23 @@ func renderCommandPalette(d *commandPaletteDemo, compact bool) {
 		}
 	}
 	// A nil search handler gives Tab back to native focus traversal.
-	ui.DynamicOn(d.NoSearch.Get, func(noSearch bool) {
+	paletteKey := func() uint64 {
+		k := uint64(math.Float32bits(d.Width.Get())) << 1
+		if d.NoSearch.Get() {
+			k |= 1
+		}
+		return k
+	}
+	ui.DynamicOn(paletteKey, func(_ uint64) {
 		o := commandpalette.Options{
-			WidthFunc: d.Width.Get, LoadingFunc: d.Loading.Get,
-			ErrorFunc: func() string {
+			Width: d.Width.Peek(), Loading: d.Loading.Get,
+			Error: func() string {
 				if d.Failed.Get() {
 					return paletteCopy(c.Locale(), "Error")
 				}
 				return ""
 			},
-			ItemsFunc: items.Get, ScopesFunc: scopes,
+			Scopes: scopes,
 			OnChoose: func(id string) {
 				for _, item := range items.Peek() {
 					if item.ID == id {
@@ -143,10 +151,10 @@ func renderCommandPalette(d *commandPaletteDemo, compact bool) {
 				}
 			},
 		}
-		if !noSearch {
+		if !d.NoSearch.Peek() {
 			o.OnSearch = func(query string) { d.Receipt.Set(paletteCopy(c.Locale(), "SearchRequested") + query) }
 		}
-		commandpalette.Palette(&d.Palette, nil, o)
+		commandpalette.Palette(&d.Palette, items.Get, o)
 	})
 }
 
@@ -247,16 +255,22 @@ func (d *commandPaletteDemo) buildSource(language string) string {
 	scopes := ""
 	if d.ShowScopes.Get() {
 		scopes = fmt.Sprintf(`
-    options.Scopes = []commandpalette.Scope{
-        {ID: "", Label: %q},
-        {ID: "suggestions", Label: %q},
-        {ID: "recent", Label: %q},
-        {ID: "navigation", Label: %q},
+    options.Scopes = func() []commandpalette.Scope {
+        return []commandpalette.Scope{
+            {ID: "", Label: %q},
+            {ID: "suggestions", Label: %q},
+            {ID: "recent", Label: %q},
+            {ID: "navigation", Label: %q},
+        }
     }`, paletteCopy(language, "ScopeAll"), paletteCopy(language, "Suggestions"), paletteCopy(language, "Recent"), paletteCopy(language, "Navigation"))
 	}
 	errorText := ""
 	if d.Failed.Get() {
 		errorText = paletteCopy(language, "Error")
+	}
+	loadingExpr := "prop.False"
+	if d.Loading.Get() {
+		loadingExpr = "prop.True"
 	}
 	return fmt.Sprintf(`import (
     "github.com/egoist/mygo/style"
@@ -264,6 +278,7 @@ func (d *commandPaletteDemo) buildSource(language string) string {
     "github.com/mira-lake/mila-ui/ui/button"
     "github.com/mira-lake/mila-ui/ui/commandpalette"
     "github.com/mira-lake/mila-ui/ui/icons"
+    "github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type CommandPaletteExample struct {
@@ -284,7 +299,7 @@ func (m *CommandPaletteExample) View() {
     })
     ui.Shortcut(ui.Cmd, ui.KeyK, open)
     if ui.Ctrl != ui.Cmd { ui.Shortcut(ui.Ctrl, ui.KeyK, open) }
-    options := commandpalette.Options{Width: %.0f, Loading: %t, Error: %q,
+    options := commandpalette.Options{Width: %.0f, Loading: %s, Error: prop.Str(%q),
         OnChoose: func(id string) {
             // Replace this receipt with the host's command dispatch.
             for _, item := range items { if item.ID == id { m.Receipt.Set(%q + item.Label); return } }
@@ -292,5 +307,5 @@ func (m *CommandPaletteExample) View() {
     }%s%s
     commandpalette.Palette(&m.Palette, items, options)
 }
-`, entries.String(), paletteCopy(language, "Open"), d.Width.Get(), d.Loading.Get(), errorText, paletteCopy(language, "Chosen"), search, scopes)
+`, entries.String(), paletteCopy(language, "Open"), d.Width.Get(), loadingExpr, errorText, paletteCopy(language, "Chosen"), search, scopes)
 }

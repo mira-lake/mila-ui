@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/quotapool"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/split"
+	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/threadpanel"
 )
@@ -250,6 +251,20 @@ func wbWithReduced(reduced bool, build func(), attrs ...style.Attr) {
 	if len(attrs) > 0 {
 		el.Style(attrs...)
 	}
+}
+
+func wbWithReducedOverlay(reduced bool, build func()) {
+	if !reduced {
+		build()
+		return
+	}
+	theme.WithReducedMotion(ui.NewSignal(true), build).
+		Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Size(1)).
+		PassThrough(true).IgnoreInput(true).AccessHidden(true)
+}
+
+func wbBannerTone(t surface.BannerTone) func() surface.BannerTone {
+	return func() surface.BannerTone { return t }
 }
 
 // wbWorkspaceSurface identifies the authoritative top-level B1 surface,

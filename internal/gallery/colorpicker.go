@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -73,10 +74,12 @@ func (d *colorPickerDemo) backdropColor() style.Color {
 
 func (d *colorPickerDemo) options() colorpicker.Options {
 	return colorpicker.Options{
-		LabelFunc:      pickerText("colorPickerDemoLabel"),
-		BackgroundFunc: d.backdropColor, ShowContrast: true,
-		SwatchesFunc: func() []style.Color { return *d.Swatches.Get() }, MaxSwatches: 7,
-		ReadOnlyFunc: d.ReadOnly.Get, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get,
+		Label:            pickerText("colorPickerDemoLabel"),
+		Background:       d.backdropColor,
+		ShowContrast:     true,
+		Swatches:         func() []style.Color { return *d.Swatches.Get() },
+		MaxSwatches:      7,
+		ReadOnly:         d.ReadOnly.Get,
 		OnSwatchesChange: func(v []style.Color) { d.Swatches.Set(new(v)) },
 	}
 }
@@ -84,7 +87,9 @@ func (d *colorPickerDemo) options() colorpicker.Options {
 func renderColorPickerPreview(d *colorPickerDemo) {
 	d.ensureSeeded()
 	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.MinHeight(72), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-		colorpicker.ColorPicker(&d.State, d.Color, d.options())
+		galleryWithReduced(d.Reduced, func() {
+			colorpicker.ColorPicker(&d.State, d.Color, d.options()).Disabled(d.Disabled.Get)
+		})
 	})
 }
 
@@ -100,7 +105,9 @@ func renderColorPicker(d *colorPickerDemo) {
 			return style.Of(style.Direction(style.Horizontal), style.Align(style.Start), style.Gap(20))
 		})).Children(func() {
 			ui.Column().Style(style.Shrink(0), style.MinWidth(0), style.Gap(10)).Children(func() {
-				colorpicker.ColorPicker(&d.State, d.Color, d.options())
+				galleryWithReduced(d.Reduced, func() {
+					colorpicker.ColorPicker(&d.State, d.Color, d.options()).Disabled(d.Disabled.Get)
+				})
 				button.ActionGroup().Children(func() {
 					disabled := func() bool { return d.Disabled.Get() || d.ReadOnly.Get() }
 					opts := button.Options{Style: button.Style{
@@ -200,21 +207,30 @@ func (d *colorPickerDemo) source() string {
 		background := ""
 		switch key.Backdrop {
 		case "paper":
-			background = `Background: style.Hex("#ffffff"), `
+			background = `Background: func() style.Color { return style.Hex("#ffffff") }, `
 		case "dark":
-			background = `Background: style.Hex("#272725"), `
+			background = `Background: func() style.Color { return style.Hex("#272725") }, `
 		}
-		return fmt.Sprintf(`// Retain pickerState (colorpicker.State) and these signals on the window model.
-// accent := ui.NewSignal(style.Hex("#2563eb"))
-// savedSwatches := ui.NewSignalFunc([]style.Color{}, nil)
-colorpicker.ColorPicker(&pickerState, accent, colorpicker.Options{
-    Label: "Accent",
+		roExpr := "prop.False"
+		if key.ReadOnly {
+			roExpr = "prop.True"
+		}
+		disSuffix := ""
+		if key.Disabled {
+			disSuffix = ".Disabled(true)"
+		}
+		call := fmt.Sprintf(`colorpicker.ColorPicker(&pickerState, accent, colorpicker.Options{
+    Label: prop.Str("Accent"),
     %sShowContrast: true,
-    SwatchesFunc: savedSwatches.Get, MaxSwatches: 7,
-    ReadOnly: %t, Disabled: %t, ReduceMotion: %t,
+    Swatches: savedSwatches.Get, MaxSwatches: 7,
+    ReadOnly: %s,
     OnChange: applyAccent,
     OnSwatchesChange: savedSwatches.Set,
-})`, background, key.ReadOnly, key.Disabled, key.Reduced)
+})%s`, background, roExpr, disSuffix)
+		if key.Reduced {
+			call = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
+		}
+		return "// Retain pickerState (colorpicker.State) and these signals on the window model.\n// accent := ui.NewSignal(style.Hex(\"#2563eb\"))\n// savedSwatches := ui.NewSignalFunc([]style.Color{}, nil)\n" + call
 	})
 }
 

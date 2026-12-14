@@ -13,6 +13,7 @@ Example imports for this page:
 ```go
 import (
 	"github.com/mira-lake/mila-ui/ui/heatmap"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
@@ -44,14 +45,16 @@ longest nonzero streak and earliest maximum day.
 ## Render
 
 Mount the grid once in the view. The host supplies `openDay func(string)`.
-For controls that change the grid in place, pass signal getters to
-`CellSizeFunc`, `WeekStartsOnFunc` or `ShowLegendFunc`. Use `StateFunc` to
-switch between independent activity states.
+Dynamic option fields (`Label`, `Unit`, `Color`, `Thresholds`, `Loading`, `Error`)
+accept getter functions directly; call `activity.SetCellSize(dip)` on the state
+to resize cells in place, and use `ui.DynamicOn` to switch between independent
+activity states.
 
 ```go
+activity.SetCellSize(24)
 heatmap.ActivityHeatmap(&activity, heatmap.ActivityHeatmapOptions{
-	Label: "Daily token usage in 2025", Unit: "tokens · 2025",
-	ShowLegend: true, CellSize: 24,
+	Label: prop.Str("Daily token usage in 2025"), Unit: prop.Str("tokens · 2025"),
+	ShowLegend: true,
 	OnSelect: func(day heatmap.HeatmapDay) { openDay(day.Date) },
 })
 ```
@@ -72,8 +75,8 @@ leaves the day group once. Native focus scrolling reveals the focused date.
 An adopted selection uses a thin neutral inner outline; the native blue outer
 ring identifies keyboard focus, which may browse another date without selecting it.
 Escape dismisses the active readout; choosing a different date shows it again.
-Omitted `CellSize` keeps the dense 9-DIP squares and 3-DIP gaps. Set
-`CellSize: 24` for an enlarged flat calendar with 24-DIP squares, 4-DIP gaps
+Default cell size keeps the dense 9-DIP squares and 3-DIP gaps. Call
+`activity.SetCellSize(24)` for an enlarged flat calendar with 24-DIP squares, 4-DIP gaps
 and 4-DIP corners. Finite positive sizes clamp to 9–32 DIPs; zero, negative
 and nonfinite sizes use 9. Gaps grow from 3 DIPs to one sixth of the cell side;
 corners grow from 2 DIPs to at most 4. Typography stays at its normal reading
@@ -103,9 +106,9 @@ to roll changed digits. The readout shows the current day label. Text and
 `Summary` expose exact facts throughout. `FormatValue` is an optional pure
 total formatter. The host supplies day labels.
 The cell sweep is paint-driven and settles within 600 ms.
-System or explicit `ReduceMotion` snaps to the supplied state without replay.
+System or scoped `theme.WithReducedMotion` snaps to the supplied state without replay.
 
-`Disabled` blocks day activation. `Loading` or a nonempty `Error` also blocks
+Disabling the returned `ui.Element` (via `.Disabled(...)`) blocks day activation. `Loading` or a nonempty `Error` also blocks
 activation, retains the visible snapshot and shows the corresponding status;
 loading does not start a loop. A reserved line below the summary holds status text or the floating readout,
 so the calendar and surrounding controls keep their positions.

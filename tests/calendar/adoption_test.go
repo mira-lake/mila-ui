@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -17,12 +18,13 @@ func TestCalendarMultiplePayloadDoesNotAliasCallerDays(t *testing.T) {
 	backing := make([]time.Time, 2, 4)
 	backing[0], backing[1] = today.AddDate(0, 0, 2), today
 	original := slices.Clone(backing)
-	value := calendar.CalendarValue{Days: backing}
+	value := newCalValue(calendar.CalendarValue{Days: backing})
 	var state calendar.State
 	var got calendar.CalendarValue
 	tt := testkit.New(t, func() {
-		calendar.Calendar(&state, calendar.Options{
-			Today: today, Mode: calendar.CalendarMultiple, Value: value,
+		calendar.Calendar(&state, value, calendar.Options{
+			Today:    constTime(today),
+			Mode:     calendar.CalendarMultiple,
 			OnChange: func(v calendar.CalendarValue) { got = v },
 		})
 	}, testkit.WithSize(390, 650), testkit.WithMode(theme.AppearanceLight))
@@ -32,9 +34,12 @@ func TestCalendarMultiplePayloadDoesNotAliasCallerDays(t *testing.T) {
 		t.Fatal("multiple removal mutated the caller's backing array", backing, got)
 	}
 	got.Days[0] = time.Time{}
-	if !slices.Equal(backing, original) {
-		t.Fatal("emitted multiple payload aliases caller days")
+	if !slices.Equal(backing, original) || value.Peek().Days[0] != backing[0] {
+		t.Fatal("emitted multiple payload aliases caller or signal days")
 	}
+	// Restore caller's capacity-4 backing slice to verify insertion also detaches.
+	value.Set(calendar.CalendarValue{Days: backing})
+	tt.Frame()
 	calClick(t, tt.Tester, "November 13, 2026")
 	if len(got.Days) != 3 || got.Days[0].Day() != 12 || got.Days[1].Day() != 13 || got.Days[2].Day() != 14 || !slices.Equal(backing, original) {
 		t.Fatal("multiple insertion failed detached sorting", backing, got)
@@ -44,12 +49,18 @@ func TestCalendarMultiplePayloadDoesNotAliasCallerDays(t *testing.T) {
 func TestCalendarRangeDraftSequence(t *testing.T) {
 	today := calDay(2026, 11, 12)
 	var state calendar.State
-	value := ui.NewSignalFunc(calendar.CalendarValue{}, nil)
+	value := newCalValue(calendar.CalendarValue{})
 	events := 0
 	tt := testkit.New(t, func() {
-		calendar.Calendar(&state, calendar.Options{
-			Today: today, ValueFunc: value.Get, Mode: calendar.CalendarRange,
-			OnChange: func(v calendar.CalendarValue) { value.Set(v); events++ },
+		calendar.Calendar(&state, value, calendar.Options{
+			Today: constTime(today),
+			Mode:  calendar.CalendarRange,
+			OnChange: func(v calendar.CalendarValue) {
+				if v.DateRange != value.Peek().DateRange {
+					t.Fatal("OnChange preceded value binding")
+				}
+				events++
+			},
 		})
 	}, testkit.WithSize(390, 650), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
@@ -77,7 +88,9 @@ func TestCalendarPickerRetainsCandidateAndReopensLatestHost(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Padding(16)).Children(func() {
 					calendar.DatePicker(&state, day, calendar.DatePickerOptions{
-						Label: "Due", Today: today, Confirm: true,
+						Label:   prop.Str("Due"),
+						Today:   constTime(today),
+						Confirm: true,
 						OnChange: func(d time.Time) {
 							events++
 							if d != day.Peek() {
@@ -140,8 +153,10 @@ func TestCalendarRangeApplyUsesCurrentConstraints(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Padding(16)).Children(func() {
 					calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{
-						Label: "Period", Today: today, ConstraintsFunc: current.Get,
-						OnChange: func(calendar.DateRange) { events++ },
+						Label:       prop.Str("Period"),
+						Today:       constTime(today),
+						Constraints: current.Get,
+						OnChange:    func(calendar.DateRange) { events++ },
 					})
 				})
 			}, testkit.WithSize(390, 650), testkit.WithMode(theme.AppearanceLight))
@@ -178,7 +193,10 @@ func TestCalendarDatePickerCollectionModeFallback(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Padding(16)).Children(func() {
 					calendar.DatePicker(&state, day, calendar.DatePickerOptions{
-						Label: "Due", Today: today, Mode: tc.mode, OnChange: func(time.Time) { events++ },
+						Label:    prop.Str("Due"),
+						Today:    constTime(today),
+						Mode:     tc.mode,
+						OnChange: func(time.Time) { events++ },
 					})
 				})
 			}, testkit.WithSize(390, 650), testkit.WithMode(theme.AppearanceLight))

@@ -27,13 +27,6 @@ const (
 
 var nextCardToken atomic.Uint64
 
-type scopeView struct {
-	activeToken  uint64
-	activeID     string
-	pendingToken uint64
-	closeEpoch   uint64
-}
-
 type scopeCallbacks struct {
 	token           uint64
 	onEvict         func()
@@ -64,33 +57,28 @@ type Scope struct {
 	pendingCB *scopeCallbacks
 	exitCB    *scopeCallbacks
 
-	viewSig *ui.Signal[scopeView]
+	lastActiveToken uint64
+	lastActiveID    string
+	verSig          *ui.Signal[uint64]
 }
 
-func (s *Scope) ensureSig() *ui.Signal[scopeView] {
-	if s.viewSig == nil {
-		s.viewSig = ui.NewSignal(scopeView{
-			activeToken:  s.activeToken,
-			activeID:     s.activeID,
-			pendingToken: s.pendingToken,
-			closeEpoch:   s.closeEpoch,
-		}).OwnedWrite()
+func (s *Scope) ensureSig() *ui.Signal[uint64] {
+	if s.verSig == nil {
+		s.lastActiveToken = s.activeToken
+		s.lastActiveID = s.activeID
+		s.verSig = ui.NewSignal(uint64(0)).OwnedWrite()
 	}
-	return s.viewSig
+	return s.verSig
 }
 
 func (s *Scope) publish() {
-	if s == nil || s.viewSig == nil {
+	if s == nil || s.verSig == nil {
 		return
 	}
-	next := scopeView{
-		activeToken:  s.activeToken,
-		activeID:     s.activeID,
-		pendingToken: s.pendingToken,
-		closeEpoch:   s.closeEpoch,
-	}
-	if s.viewSig.Peek() != next {
-		s.viewSig.Set(next)
+	if s.lastActiveToken != s.activeToken || s.lastActiveID != s.activeID {
+		s.lastActiveToken = s.activeToken
+		s.lastActiveID = s.activeID
+		s.verSig.Set(s.verSig.Peek() + 1)
 	}
 }
 
@@ -100,7 +88,8 @@ func (s *Scope) IsOpen() bool {
 	if s == nil {
 		return false
 	}
-	return s.ensureSig().Get().activeToken != 0
+	_ = s.ensureSig().Get()
+	return s.activeToken != 0
 }
 
 // ActiveID returns the Options.ID (or generated local identifier) of the
@@ -110,11 +99,11 @@ func (s *Scope) ActiveID() string {
 	if s == nil {
 		return ""
 	}
-	v := s.ensureSig().Get()
-	if v.activeToken == 0 {
+	_ = s.ensureSig().Get()
+	if s.activeToken == 0 {
 		return ""
 	}
-	return v.activeID
+	return s.activeID
 }
 
 // Close immediately dismisses any open HoverCard in s, cancels pending hover,

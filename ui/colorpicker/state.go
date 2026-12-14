@@ -1,6 +1,8 @@
 package colorpicker
 
 import (
+	"weak"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
@@ -139,7 +141,7 @@ type State struct {
 	format       Format
 	rev          *ui.Signal[uint64]
 	draftSig     *ui.Signal[string]
-	boundColor   *ui.Signal[s.Color]
+	lastColor    weak.Pointer[ui.Signal[s.Color]]
 	seeded       bool
 	hsv          colorcore.HSVA
 	lastRGBA     colorcore.RGBA8
@@ -148,7 +150,6 @@ type State struct {
 	manualDraft  bool
 	invalid      bool
 	gamutClamped bool
-	bindGen      uint64
 }
 
 // NewState constructs a State with initial open and format values.
@@ -324,7 +325,6 @@ func (st *State) Close() {
 	st.ensureSignals()
 	st.open = false
 	st.gamutClamped = false
-	st.bindGen++
 	st.bump()
 }
 
@@ -347,32 +347,27 @@ func (st *State) normalizeDraftTextResolved(color s.Color, native *ui.Theme) {
 	st.invalid = false
 }
 
-// bindResolved reconciles st against the active color signal pointer and
-// theme-resolved value. Returns true if the signal pointer changed (rebind).
-func (st *State) bindResolved(colorSig *ui.Signal[s.Color], native *ui.Theme) (rebound bool) {
+// mountColor seeds st for the mounted color signal, clearing stale draft and
+// gamut-clamped state when the same *State is remounted onto a different signal.
+func (st *State) mountColor(colorSig *ui.Signal[s.Color], native *ui.Theme) {
 	st.ensureSignals()
-	if st.bindGen == 0 {
-		st.bindGen = 1
+	var zeroWeak weak.Pointer[ui.Signal[s.Color]]
+	nextWeak := zeroWeak
+	if colorSig != nil {
+		nextWeak = weak.Make(colorSig)
 	}
-	if st.boundColor != colorSig {
-		if st.boundColor != nil {
-			rebound = true
-			st.bindGen++
-			st.seeded = false
-			st.manualDraft = false
-			st.gamutClamped = false
-		}
-		st.boundColor = colorSig
-		st.bindGen++
+	if st.lastColor != zeroWeak && st.lastColor != nextWeak {
+		st.seeded = false
+		st.manualDraft = false
+		st.gamutClamped = false
 	}
 	if colorSig != nil {
+		st.lastColor = nextWeak
 		st.syncResolved(colorSig.Peek(), native, true)
+		if st.draftSig.Peek() != st.draft {
+			st.draftSig.Set(st.draft)
+		}
 	}
-	return rebound
-}
-
-func (st *State) clearInteraction() {
-	st.bindGen++
 }
 
 func (st *State) syncValue(color s.Color) bool {
@@ -480,4 +475,8 @@ func formatResolvedColor(native *ui.Theme, c s.Color, format Format) string {
 
 func fromCoreRGBA(c colorcore.RGBA8) s.Color {
 	return theme.SRGBA8(c.R, c.G, c.B, c.A)
+}
+
+func packRGBA8(c colorcore.RGBA8) uint64 {
+	return uint64(c.R)<<24 | uint64(c.G)<<16 | uint64(c.B)<<8 | uint64(c.A)
 }

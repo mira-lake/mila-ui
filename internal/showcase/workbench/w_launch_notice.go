@@ -82,16 +82,16 @@ func (s *State) renderLaunchNotice(f *launchForm, locale string, reduced bool) {
 		return a.key == b.key && a.message == b.message && slices.Equal(a.ahead, b.ahead) && slices.Equal(a.baselines, b.baselines)
 	})
 	ui.DynamicOn(func() string { return notice.Get().key }, func(key string) {
-		opts := surface.BannerOptions{MessageFunc: func() string { return notice.Get().message }}
+		opts := surface.BannerOptions{Message: func() string { return notice.Get().message }}
 		switch key {
 		case "wb-launch-error-banner":
-			opts.Tone, opts.Icon = surface.BannerDanger, icons.TriangleAlert()
+			opts.Tone, opts.Icon = wbBannerTone(surface.BannerDanger), icons.TriangleAlert
 		case "wb-launch-unborn-note":
-			opts.Borderless, opts.Icon = true, icons.Info()
+			opts.Borderless, opts.Icon = true, icons.Info
 		case "wb-launch-autoclone-note":
-			opts.Borderless, opts.Icon = true, icons.Globe()
+			opts.Borderless, opts.Icon = true, icons.Globe
 		case "wb-launch-drift-banner":
-			opts.Tone = surface.BannerWarning
+			opts.Tone = wbBannerTone(surface.BannerWarning)
 			opts.Actions = func() { s.renderLaunchDriftActions(f, notice, locale, reduced) }
 		default:
 			return

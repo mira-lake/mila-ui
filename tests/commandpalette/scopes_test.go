@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -40,8 +41,8 @@ func TestPaletteScopesFilterPointerFocusAndReset(t *testing.T) {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		ui.Button("Open").OnClick(func() { s.Open.Set(true) })
 		commandpalette.Palette(&s, items, commandpalette.Options{
-			Title:         "Search",
-			Scopes:        scopes,
+			Title:         prop.Str("Search"),
+			Scopes:        func() []commandpalette.Scope { return scopes },
 			OnScopeChange: func(id string) { scopeChanges = append(scopeChanges, id) },
 			OnChoose:      func(id string) { chosen = append(chosen, id) },
 		})
@@ -138,8 +139,8 @@ func TestPaletteScopesKeyboardNavigationAndDisabledSkip(t *testing.T) {
 	tt := tester(t, func() {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
 		commandpalette.Palette(&s, sampleScopedItems(), commandpalette.Options{
-			Title:         "Search",
-			Scopes:        scopes,
+			Title:         prop.Str("Search"),
+			Scopes:        func() []commandpalette.Scope { return scopes },
 			OnScopeChange: func(id string) { scopeChanges = append(scopeChanges, id) },
 		})
 	}, 800, 640)
@@ -194,13 +195,15 @@ func TestPaletteScopesEdgeCasesHostFilteredAndAppearances(t *testing.T) {
 	tt := tester(t, func() {
 		theme.Adopt(mode)
 		commandpalette.Palette(&s, sampleScopedItems(), commandpalette.Options{
-			Title:            "Search",
-			HostFilteredFunc: hostFiltered.Get,
-			Scopes: []commandpalette.Scope{
-				{ID: "blank", Label: "   "},
-				{ID: "empty", Label: "Empty"},
-				{ID: "empty", Label: "Duplicate Empty"},
-				{ID: "sessions", Label: "Sessions"},
+			Title:        prop.Str("Search"),
+			HostFiltered: hostFiltered.Get,
+			Scopes: func() []commandpalette.Scope {
+				return []commandpalette.Scope{
+					{ID: "blank", Label: "   "},
+					{ID: "empty", Label: "Empty"},
+					{ID: "empty", Label: "Duplicate Empty"},
+					{ID: "sessions", Label: "Sessions"},
+				}
 			},
 			OnScopeChange: func(id string) { hostScopeChanges = append(hostScopeChanges, id) },
 			OnSearch:      func(q string) { searchQueries = append(searchQueries, q) },

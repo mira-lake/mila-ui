@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -25,17 +26,17 @@ func TestRunningPaintAvailability(t *testing.T) {
 			paints := 0
 			tt := testkit.New(t, func() {
 				tokens := theme.TokensOf()
+				running := func() status.State { return status.StatusRunning }
 				build := func() ui.Element {
 					if kind == "indicator" {
-						return status.StatusIndicator(status.StatusIndicatorOptions{State: status.StatusRunning, Label: "Job"})
+						return status.StatusIndicator(running, status.StatusIndicatorOptions{Label: prop.Str("Job")})
 					}
 					marker := ui.Box().Style(s.Size(22, 22), s.Align(s.Center), s.Justify(s.Center)).
 						Disabled(func() bool { return pausedSig.Get() == "explicit" })
-					status.SymbolWith(marker, status.SymbolOptions{
-						State:     status.StatusRunning,
-						Glyph:     status.StatusRunning.Glyph(),
-						ColorFunc: func() s.Color { return status.StatusRunning.ColorForTokens(*tokens.Get()) },
-						Size:      17,
+					status.Symbol(marker, running, status.SymbolOptions{
+						Glyph: func() *ui.SVG { return status.StatusRunning.Glyph() },
+						Color: func() s.Color { return status.StatusRunning.ColorForTokens(*tokens.Get()) },
+						Size:  17,
 					})
 					return marker
 				}
@@ -109,11 +110,10 @@ func TestDisabledCompletionSkipsReveal(t *testing.T) {
 					if placement == "direct" {
 						marker.Disabled(disSig)
 					}
-					status.SymbolWith(marker, status.SymbolOptions{
-						StateFunc: stateSig.Get,
-						GlyphFunc: func() *ui.SVG { return stateSig.Get().Glyph() },
-						ColorFunc: func() s.Color { return stateSig.Get().ColorForTokens(*tokens.Get()) },
-						Size:      16,
+					status.Symbol(marker, stateSig.Get, status.SymbolOptions{
+						Glyph: func() *ui.SVG { return stateSig.Get().Glyph() },
+						Color: func() s.Color { return stateSig.Get().ColorForTokens(*tokens.Get()) },
+						Size:  16,
 					})
 					if placement == "late marker" {
 						marker.Disabled(disSig)
@@ -173,10 +173,9 @@ func TestTransparentRunningSymbolKeepsItsSpace(t *testing.T) {
 			marker.Children(func() {
 				ui.Show(mountedSig, func() {
 					inner := ui.Box().Style(s.Align(s.Center), s.Justify(s.Center))
-					status.SymbolWith(inner, status.SymbolOptions{
-						State: status.StatusRunning,
-						Glyph: status.StatusRunning.Glyph(),
-						ColorFunc: func() s.Color {
+					status.Symbol(inner, func() status.State { return status.StatusRunning }, status.SymbolOptions{
+						Glyph: func() *ui.SVG { return status.StatusRunning.Glyph() },
+						Color: func() s.Color {
 							if !visibleSig.Get() {
 								return s.Transparent
 							}
@@ -221,10 +220,9 @@ func TestRunningSymbolFadesTrackAndArcTogether(t *testing.T) {
 					return
 				}
 				inner := ui.Box().Style(s.Align(s.Center), s.Justify(s.Center))
-				status.SymbolWith(inner, status.SymbolOptions{
-					State: status.StatusRunning,
-					Glyph: status.StatusRunning.Glyph(),
-					ColorFunc: func() s.Color {
+				status.Symbol(inner, func() status.State { return status.StatusRunning }, status.SymbolOptions{
+					Glyph: func() *ui.SVG { return status.StatusRunning.Glyph() },
+					Color: func() s.Color {
 						return theme.WithAlpha8(status.StatusRunning.ColorForTokens(*tokens.Get()), alpha)
 					},
 					Size: 18,
@@ -245,16 +243,14 @@ func TestRunningSymbolFadesTrackAndArcTogether(t *testing.T) {
 func TestStaticMarkersHaveNoWindowMotionSubscriptions(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Children(func() {
-			for _, state := range []status.State{status.StatusPending, status.StatusDone} {
-				status.StatusIndicator(status.StatusIndicatorOptions{State: state})
-				status.TaskMarker(status.TaskMarkerOptions{State: state})
-			}
+			status.StatusIndicator(nil, status.StatusIndicatorOptions{})
+			status.TaskMarker(nil, status.TaskMarkerOptions{})
 		})
 	}, testkit.WithSize(260, 160))
 	if n := motion.ActiveScopeCount(); n != 0 {
-		t.Fatalf("static markers opened %d motion scopes", n)
+		t.Fatalf("nil-state markers opened %d motion scopes", n)
 	}
-	tt.AssertBudget("static markers ignore window activation", testkit.Budget{
+	tt.AssertBudget("nil-state markers ignore window activation", testkit.Budget{
 		Made: testkit.Zero, Measured: testkit.Zero, Bindings: testkit.Zero,
 	}, func() {
 		tt.SetWindowActive(false)

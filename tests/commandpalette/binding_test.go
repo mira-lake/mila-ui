@@ -8,7 +8,7 @@ import (
 
 func TestMissingBindingRendersNoControl(t *testing.T) {
 	tester(t, func() {
-		if commandpalette.Palette(nil, nil, commandpalette.Options{}).Valid() {
+		if commandpalette.Palette(nil, []commandpalette.Item(nil), commandpalette.Options{}).Valid() {
 			t.Error("unexpected control for missing binding")
 		}
 	}, 200, 120)

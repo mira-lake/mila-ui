@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -28,10 +29,10 @@ func TestNavigatorKeepsScrolledTextClearOfFooter(t *testing.T) {
 				chosen := ""
 				h := testkit.New(t, func() {
 					messagenav.Navigator(&state, entries, messagenav.NavigatorOptions{
-						Options: messagenav.Options{ReduceMotion: true, OnNavigate: func(id string) { chosen = id }},
+						Options: messagenav.Options{OnNavigate: func(id string) { chosen = id }},
 						Prefs:   prefsSig,
 					})
-				}, testkit.WithSize(640, float32(height)), testkit.WithMode(mode))
+				}, testkit.WithSize(640, float32(height)), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 				first, ok := h.Find(entries[0].Detail)
 				if !ok {
@@ -95,16 +96,16 @@ func TestNavigatorSearchNumberPinAndOriginalHistory(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(30)).Children(func() {
 			messagenav.Navigator(&state, entries, messagenav.NavigatorOptions{
-				Options:    messagenav.Options{Label: "Turns", ActiveID: "turn-a", ReduceMotion: true, OnNavigate: func(id string) { chosen = id }},
+				Options:    messagenav.Options{Label: prop.Str("Turns"), ActiveID: prop.Str("turn-a"), OnNavigate: func(id string) { chosen = id }},
 				Prefs:      prefsSig,
-				TotalTurns: 2,
-				SavedTurns: 3,
+				TotalTurns: func() int { return 2 },
+				SavedTurns: func() int { return 3 },
 				OnRefresh:  func() { refreshes++ },
 				OnLatest:   func() { chosen = "latest" },
 			})
 			ui.Button("Reader action").Style(s.MarginStart(440)).OnClick(func() { outside++ })
 		})
-	}, testkit.WithSize(800, 650))
+	}, testkit.WithSize(800, 650), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	if err := h.Click("Open turn directory"); err != nil {
 		t.Fatal(err)
@@ -235,12 +236,12 @@ func TestNavigatorSearchStartsAtFirstMatchWithPinnedFocus(t *testing.T) {
 	h := testkit.New(t, func() {
 		messagenav.Navigator(&state, entries, messagenav.NavigatorOptions{
 			Options: messagenav.Options{
-				Label: "Turns", ActiveID: "chapter", ReduceMotion: true,
+				Label: prop.Str("Turns"), ActiveID: prop.Str("chapter"),
 				OnNavigate: func(id string) { chosen = append(chosen, id) },
 			},
 			Prefs: prefsSig,
 		})
-	}, testkit.WithSize(360, 540))
+	}, testkit.WithSize(360, 540), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	if err := h.Click("Open turn directory"); err != nil {
 		t.Fatal(err)
@@ -275,11 +276,11 @@ func TestNavigatorEscapeFromRailClosesPinnedPanel(t *testing.T) {
 	h := testkit.New(t, func() {
 		messagenav.Navigator(&state, entries, messagenav.NavigatorOptions{
 			Options: messagenav.Options{
-				Label: "Turns", ReduceMotion: true, OnNavigate: func(id string) { chosen = append(chosen, id) },
+				Label: prop.Str("Turns"), OnNavigate: func(id string) { chosen = append(chosen, id) },
 			},
 			Prefs: prefsSig,
 		})
-	}, testkit.WithSize(800, 550))
+	}, testkit.WithSize(800, 550), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	if err := h.Click("Open turn directory"); err != nil {
 		t.Fatal(err)
@@ -301,13 +302,12 @@ func TestNavigatorSmallWindowAndHostFailure(t *testing.T) {
 	state.SetOpen(true)
 	h := testkit.New(t, func() {
 		messagenav.Navigator(&state, []messagenav.Entry{{ID: "a", Round: 1, Label: "A long source prompt that wraps in the narrow directory"}}, messagenav.NavigatorOptions{
-			Options:    messagenav.Options{ReduceMotion: true},
-			TotalTurns: -1, SavedTurns: -1,
-			Error:      "Index unavailable",
-			Refreshing: true,
+			TotalTurns: func() int { return -1 }, SavedTurns: func() int { return -1 },
+			Error:      prop.Str("Index unavailable"),
+			Refreshing: prop.True,
 			OnRefresh:  func() { t.Fatal("busy refresh activated") },
 		})
-	}, testkit.WithSize(300, 400))
+	}, testkit.WithSize(300, 400), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	panel, ok := h.AccessByRole(ui.RolePopup, "Turns & chapters")
 	if !ok || panel.Bounds.X < 0 || panel.Bounds.Y < 0 || panel.Bounds.X+panel.Bounds.W > 300 || panel.Bounds.Y+panel.Bounds.H > 400 {
@@ -331,15 +331,15 @@ func TestNavigatorKeepsDistinctPopupOwnersAcrossResizeAndReopen(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Justify(s.SpaceBetween)).Children(func() {
 			messagenav.Navigator(&first, []messagenav.Entry{{ID: "a", Round: 4, Label: "First source"}}, messagenav.NavigatorOptions{
-				Options: messagenav.Options{Label: "First directory", ReduceMotion: true},
+				Options: messagenav.Options{Label: prop.Str("First directory")},
 				Prefs:   firstPrefs,
 			})
 			messagenav.Navigator(&second, []messagenav.Entry{{ID: "b", Round: 7, Label: "Second source"}}, messagenav.NavigatorOptions{
-				Options: messagenav.Options{Label: "Second directory", ReduceMotion: true},
+				Options: messagenav.Options{Label: prop.Str("Second directory")},
 				Prefs:   secondPrefs,
 			})
 		})
-	}, testkit.WithSize(820, 500))
+	}, testkit.WithSize(820, 500), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	second.SetOpen(true)
 	h.Frame()
@@ -392,8 +392,10 @@ func BenchmarkNavigatorRebuild(b *testing.B) {
 					state.Directory.SetQuery(fmt.Sprintf("#%d", count))
 				}
 				tt := ui.NewTester(func() {
-					messagenav.Navigator(&state, entries, messagenav.NavigatorOptions{
-						Options: messagenav.Options{ActiveID: entries[count-1].ID, ReduceMotion: true},
+					theme.WithReducedMotion(ui.NewSignal(true), func() {
+						messagenav.Navigator(&state, entries, messagenav.NavigatorOptions{
+							Options: messagenav.Options{ActiveID: prop.Str(entries[count-1].ID)},
+						})
 					})
 				}, 640, 480)
 				defer tt.Close()
@@ -416,10 +418,11 @@ func TestNavigatorUnmountClosesReplacementAndRemovesItsPaintedPopup(t *testing.T
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Background(s.Hex("#ccddee"))).Children(func() {
 			ui.Show(mounted, func() {
-				messagenav.Navigator(ownerSig.Peek(), []messagenav.Entry(nil), messagenav.NavigatorOptions{
-					Options:     messagenav.Options{Label: "Sources"},
-					PanelHeight: 200,
-					StateFunc:   ownerSig.Get,
+				ui.DynamicOn(ownerSig.Get, func(st *messagenav.NavigatorState) {
+					messagenav.Navigator(st, []messagenav.Entry(nil), messagenav.NavigatorOptions{
+						Options:     messagenav.Options{Label: prop.Str("Sources")},
+						PanelHeight: 200,
+					})
 				})
 			})
 		})
@@ -472,10 +475,10 @@ func TestNavigatorLatestArrowFollowsReadingDirection(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(20)).Children(func() {
 			messagenav.Navigator(&state, []messagenav.Entry{{ID: "first", Round: 1, Label: "Opening"}}, messagenav.NavigatorOptions{
-				Options: messagenav.Options{ReduceMotion: true}, Prefs: prefsSig, OnLatest: func() {},
+				Prefs: prefsSig, OnLatest: func() {},
 			})
 		})
-	}, testkit.WithSize(640, 600), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(640, 600), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		h.SetDirection(dir)
@@ -531,14 +534,14 @@ func TestNavigatorRetiresDirectoryWithUnavailableTrigger(t *testing.T) {
 				}
 				route.Children(func() {
 					messagenav.Navigator(&state, []messagenav.Entry(nil), messagenav.NavigatorOptions{
-						Options: messagenav.Options{Label: "Sources", ReduceMotion: true},
+						Options: messagenav.Options{Label: prop.Str("Sources")},
 						Prefs:   prefsSig,
 					})
 				})
 				if cause == "disabled after children" {
 					route.Disabled(unavailable)
 				}
-			}, testkit.WithSize(640, 480))
+			}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			if err := h.Click("Open turn directory"); err != nil {
 				t.Fatal(err)
@@ -588,7 +591,6 @@ func TestNavigatorReleaseAsParentDisables(t *testing.T) {
 				route := ui.Column().Style(s.Size(s.Fill, s.Fill))
 				route.Children(func() {
 					messagenav.Navigator(&state, []messagenav.Entry(nil), messagenav.NavigatorOptions{
-						Options:       messagenav.Options{ReduceMotion: true},
 						Prefs:         prefsSig,
 						OnPrefsChange: func(messagenav.NavigatorPrefs) { calls++ },
 						OnRefresh:     func() { calls++ },
@@ -596,7 +598,7 @@ func TestNavigatorReleaseAsParentDisables(t *testing.T) {
 					})
 				})
 				route.Disabled(disabled)
-			}, testkit.WithSize(640, 600))
+			}, testkit.WithSize(640, 600), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			row, ok := h.Find(action)
 			if !ok {
@@ -628,10 +630,10 @@ func TestNavigatorCentersActiveTurnOnOpen(t *testing.T) {
 	var state messagenav.NavigatorState
 	h := testkit.New(t, func() {
 		messagenav.Navigator(&state, entries, messagenav.NavigatorOptions{
-			Options:     messagenav.Options{Label: "Turns", ActiveID: "turn-8", ReduceMotion: true},
+			Options:     messagenav.Options{Label: prop.Str("Turns"), ActiveID: prop.Str("turn-8")},
 			PanelHeight: 340,
 		})
-	}, testkit.WithSize(640, 500))
+	}, testkit.WithSize(640, 500), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	if err := h.Click("Open turn directory"); err != nil {
 		t.Fatal(err)
@@ -675,13 +677,12 @@ func TestDirectorySearchHighlightsFirstMatchBeforeEnter(t *testing.T) {
 	h := testkit.New(t, func() {
 		messagenav.Navigator(&state, entries, messagenav.NavigatorOptions{
 			Options: messagenav.Options{
-				Label:        "Turns",
-				ActiveID:     "t1",
-				ReduceMotion: true,
-				OnNavigate:   func(id string) { navigated = id },
+				Label:      prop.Str("Turns"),
+				ActiveID:   prop.Str("t1"),
+				OnNavigate: func(id string) { navigated = id },
 			},
 		})
-	}, testkit.WithSize(640, 500))
+	}, testkit.WithSize(640, 500), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	if err := h.Click("Open turn directory"); err != nil {
 		t.Fatal(err)

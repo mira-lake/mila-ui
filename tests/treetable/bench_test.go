@@ -6,6 +6,7 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
@@ -26,7 +27,7 @@ func BenchmarkTreeTableScroll10000(b *testing.B) {
 	st.SetExpanded("root", true)
 	columns := []ui.TableColumn{{ID: "name", Title: "Name"}}
 	tt := ui.NewTester(func() {
-		treetable.TreeTable(st, columns, nil, treetable.Options{ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
+		treetable.TreeTable(st, columns, nil, treetable.Options{}).Style(s.Size(s.Fill, s.Fill))
 	}, 420, 210)
 	delta := float32(600)
 	b.ReportAllocs()
@@ -71,7 +72,7 @@ func BenchmarkTreeTableRebuild(b *testing.B) {
 			columns := []ui.TableColumn{{ID: "name", Title: "Name"}, {ID: "value", Title: "Value", Width: 100}}
 			tt := ui.NewTester(func() {
 				ui.Current().SetTheme(th)
-				treetable.TreeTable(model, columns, nil, treetable.Options{Label: "Resources", ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
+				treetable.TreeTable(model, columns, nil, treetable.Options{Label: prop.Str("Resources")}).Style(s.Size(s.Fill, s.Fill))
 			}, 800, 480)
 			b.ReportAllocs()
 			b.ResetTimer()
@@ -140,7 +141,7 @@ func BenchmarkTreeTableExpandedDisabledBranches(b *testing.B) {
 			}
 			columns := []ui.TableColumn{{ID: "name", Title: "Name"}}
 			tt := ui.NewTester(func() {
-				treetable.TreeTable(st, columns, nil, treetable.Options{ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
+				treetable.TreeTable(st, columns, nil, treetable.Options{}).Style(s.Size(s.Fill, s.Fill))
 			}, 320, 120)
 			b.ReportAllocs()
 			for b.Loop() {

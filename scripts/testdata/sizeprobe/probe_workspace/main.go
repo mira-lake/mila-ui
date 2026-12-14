@@ -83,7 +83,7 @@ func (m *workspaceModel) view() {
 				filetree.FileTree(m.files, filetree.Options{Label: prop.Str("Explorer")})
 				treetable.TreeTable(m.tree, columns, func(id string, _ int) {
 					ui.Text(m.tree.Label(id))
-				}, treetable.Options{Label: "Structure"})
+				}, treetable.Options{Label: prop.Str("Structure")})
 			})
 		}, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Gap(theme.SpaceControl)).Children(func() {
@@ -100,7 +100,7 @@ func (m *workspaceModel) view() {
 				})
 			})
 		})
-		commandpalette.Palette(m.palette, commands, commandpalette.Options{Placeholder: "Run a command"})
+		commandpalette.Palette(m.palette, commands, commandpalette.Options{Placeholder: prop.Str("Run a command")})
 	})
 }
 

@@ -106,8 +106,9 @@ type State struct {
 	pendingFocus *Anchor
 	cancelFocus  *Anchor
 
-	// Lazily initialized atomic snapshot signal (off-window safe).
-	snapSig *ui.Signal[stateSnapshot]
+	// Lazily initialized revision signal paired with lastSnap (off-window safe).
+	verSig   *ui.Signal[uint64]
+	lastSnap stateSnapshot
 
 	closeSeq    uint64
 	focusReqSeq uint64
@@ -129,11 +130,12 @@ func (s *State) snapshot() stateSnapshot {
 	}
 }
 
-func (s *State) snapSignal() *ui.Signal[stateSnapshot] {
-	if s.snapSig == nil {
-		s.snapSig = ui.NewSignal(s.snapshot())
+func (s *State) verSignal() *ui.Signal[uint64] {
+	if s.verSig == nil {
+		s.lastSnap = s.snapshot()
+		s.verSig = ui.NewSignal(uint64(0))
 	}
-	return s.snapSig
+	return s.verSig
 }
 
 func (s *State) scrollState() *ui.ScrollState {
@@ -144,12 +146,13 @@ func (s *State) scrollState() *ui.ScrollState {
 }
 
 func (s *State) syncSignals() {
-	if s == nil || s.snapSig == nil {
+	if s == nil || s.verSig == nil {
 		return
 	}
 	next := s.snapshot()
-	if s.snapSig.Peek() != next {
-		s.snapSig.Set(next)
+	if s.lastSnap != next {
+		s.lastSnap = next
+		s.verSig.Set(s.verSig.Peek() + 1)
 	}
 }
 
@@ -189,7 +192,8 @@ func (s *State) IsOpen() bool {
 	if s == nil {
 		return false
 	}
-	return s.snapSignal().Get().open
+	_ = s.verSignal().Get()
+	return s.core.IsOpen()
 }
 
 // Open opens the floating panel anchored to anchor. Passing nil uses State's
@@ -295,7 +299,8 @@ func (s *State) Draft() string {
 	if s == nil {
 		return ""
 	}
-	return s.snapSignal().Get().draft
+	_ = s.verSignal().Get()
+	return s.core.Draft
 }
 
 // SetDraft updates the current unconfirmed text draft, clears any stale error,
@@ -318,7 +323,7 @@ func (s *State) DraftToken() DraftToken {
 	if s == nil {
 		return DraftToken{}
 	}
-	_ = s.snapSignal().Get()
+	_ = s.verSignal().Get()
 	tok := s.core.DraftToken()
 	if !tok.Valid() {
 		return DraftToken{}
@@ -379,7 +384,8 @@ func (s *State) Error() string {
 	if s == nil {
 		return ""
 	}
-	return s.snapSignal().Get().errText
+	_ = s.verSignal().Get()
+	return s.core.Error()
 }
 
 // SetError displays an inline validation message inside an open TextPanel and
@@ -409,5 +415,6 @@ func (s *State) Source() Source {
 	if s == nil {
 		return Source{}
 	}
-	return s.snapSignal().Get().source
+	_ = s.verSignal().Get()
+	return fromCoreSource(s.core.ActiveSource())
 }

@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -32,7 +33,7 @@ func TestTrailingIconModesAtRestAndHighlight(t *testing.T) {
 						TrailingIcon: icons.AppWindow(),
 					}},
 				}}, menu.Options{
-					Label:            "Actions",
+					Label:            prop.Str("Actions"),
 					Width:            240,
 					TrailingIconMode: mode,
 					OnAction:         func(string) {},

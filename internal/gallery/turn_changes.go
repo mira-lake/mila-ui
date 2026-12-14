@@ -466,7 +466,7 @@ func (d *turnChangesDrawerState) render(locale string, samples ui.Reader[[]turnC
 		return ""
 	}
 	surface.Drawer(d.open, surface.DrawerOptions{
-		TitleFunc: title, DescriptionFunc: description, Side: surface.DrawerRight, Width: 640,
+		Title: title, Description: description, Side: surface.DrawerRight, Width: 640,
 	}, func() {
 		ui.Show(func() bool { return d.allMode.Get() && len(samples.Get()) > 1 }, func() {
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Gap(6), style.Align(style.Center)).Children(func() {

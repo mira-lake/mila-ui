@@ -10,7 +10,7 @@ import (
 
 func TestTrendReadoutKeepsPlotCoordinates(t *testing.T) {
 	tt, st := thresholdPlot(t, false, &chart.LineChartOptions{
-		Thresholds: []chart.LineChartThreshold{{Label: "Limit", Value: 85}},
+		Thresholds: staticThresholds(chart.LineChartThreshold{Label: "Limit", Value: 85}),
 	})
 	var offsets [2]float32
 	for pass, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft, ui.LeftToRight} {

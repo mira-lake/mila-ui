@@ -33,7 +33,7 @@ func newActionPanel(t *testing.T, width float32, rows []searchresults.Result) *a
 			}
 		}).Children(func() {
 			searchresults.Panel(&p.state, searchresults.Options{
-				Width: width, ReduceMotion: true,
+				Width:  width,
 				OnOpen: func(r searchresults.Result) { p.opened = append(p.opened, r) },
 				Preview: func(_ searchresults.Preview) ui.Element {
 					return ui.Box().Style(style.Size(style.Fill)).Label("Reader").TabStop(true)
@@ -47,7 +47,7 @@ func newActionPanel(t *testing.T, width float32, rows []searchresults.Result) *a
 				}
 			})
 		})
-	}, testkit.WithSize(900, 520))
+	}, testkit.WithSize(900, 520), testkit.WithReduceMotion(true))
 	p.tester.SetLocale("en")
 	return p
 }

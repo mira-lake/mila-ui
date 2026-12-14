@@ -8,7 +8,9 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func finitePositiveRect(r ui.Rect) bool {
@@ -28,8 +30,8 @@ func TestChartNonFiniteDimensionsFallbackCleanly(t *testing.T) {
 		}
 		for _, bad := range badVals {
 			var element ui.Element
-			tt := newPlotTester(t, func() {
-				element = chart.LineChart(&s, chart.LineChartOptions{Height: bad, ReduceMotion: true})
+			tt := newReducedPlotTester(t, func() {
+				element = chart.LineChart(&s, chart.LineChartOptions{Height: bad})
 			}, 480, 360)
 			tt.Frame()
 			_ = tt.Image()
@@ -50,8 +52,8 @@ func TestChartNonFiniteDimensionsFallbackCleanly(t *testing.T) {
 		}
 		for _, bad := range badVals {
 			var element ui.Element
-			tt := newPlotTester(t, func() {
-				element = chart.AreaChart(&s, chart.AreaChartOptions{Height: bad, ReduceMotion: true})
+			tt := newReducedPlotTester(t, func() {
+				element = chart.AreaChart(&s, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{Height: bad}})
 			}, 480, 360)
 			tt.Frame()
 			_ = tt.Image()
@@ -69,8 +71,8 @@ func TestChartNonFiniteDimensionsFallbackCleanly(t *testing.T) {
 		}
 		for _, bad := range badVals {
 			var element ui.Element
-			tt := newPlotTester(t, func() {
-				element = chart.BarChart(&s, chart.BarChartOptions{Height: bad, ReduceMotion: true})
+			tt := newReducedPlotTester(t, func() {
+				element = chart.BarChart(&s, chart.BarChartOptions{Height: bad})
 			}, 480, 360)
 			tt.Frame()
 			_ = tt.Image()
@@ -88,8 +90,8 @@ func TestChartNonFiniteDimensionsFallbackCleanly(t *testing.T) {
 		}
 		for _, bad := range badVals {
 			var element ui.Element
-			tt := newPlotTester(t, func() {
-				element = chart.PieChart(&s, chart.PieChartOptions{Height: bad, ReduceMotion: true})
+			tt := newReducedPlotTester(t, func() {
+				element = chart.PieChart(&s, chart.PieChartOptions{Height: bad})
 			}, 480, 360)
 			tt.Frame()
 			_ = tt.Image()
@@ -108,16 +110,15 @@ func TestChartNonFiniteDimensionsFallbackCleanly(t *testing.T) {
 		for _, inline := range []bool{false, true} {
 			for _, bad := range badVals {
 				var element ui.Element
-				tt := newPlotTester(t, func() {
+				tt := newReducedPlotTester(t, func() {
 					element = chart.Sparkline(&s, chart.SparklineOptions{
-						Label:        "Throughput",
-						Unit:         "tok/s",
+						Label:        prop.Str("Throughput"),
+						Unit:         prop.Str("tok/s"),
 						ShowValue:    true,
 						Inline:       inline,
 						Width:        bad,
 						Height:       bad,
 						ReadoutWidth: bad,
-						ReduceMotion: true,
 					})
 				}, 420, 200)
 				tt.Frame()
@@ -132,19 +133,19 @@ func TestChartNonFiniteDimensionsFallbackCleanly(t *testing.T) {
 }
 
 type motionFixture struct {
-	build  func(func() bool) ui.Element
+	build  func() ui.Element
 	revise func(float64) error
 }
 
 func chartMotionFixture(kind string) motionFixture {
-	domain := &chart.LineChartRange{Min: 0, Max: 100}
+	domain := staticRange(&chart.LineChartRange{Min: 0, Max: 100})
 	switch kind {
 	case "Sparkline", "SparklineInline":
 		var state chart.SparklineState
 		data := sparklineSample()
-		return motionFixture{func(disabled func() bool) ui.Element {
+		return motionFixture{func() ui.Element {
 			return chart.Sparkline(&state, chart.SparklineOptions{
-				Label: "Plot", ShowValue: true, Inline: kind == "SparklineInline", Height: 48, Range: domain, DisabledFunc: disabled,
+				Label: prop.Str("Plot"), ShowValue: true, Inline: kind == "SparklineInline", Height: 48, Range: domain,
 			})
 		}, func(v float64) error {
 			data.Points[3].Value = v
@@ -153,8 +154,8 @@ func chartMotionFixture(kind string) motionFixture {
 	case "PieChart":
 		var state chart.PieChartState
 		data := pieData()
-		return motionFixture{func(disabled func() bool) ui.Element {
-			return chart.PieChart(&state, chart.PieChartOptions{Label: "Plot", HideLegend: true, Height: 100, DisabledFunc: disabled})
+		return motionFixture{func() ui.Element {
+			return chart.PieChart(&state, chart.PieChartOptions{Label: prop.Str("Plot"), HideLegend: true, Height: 100})
 		}, func(v float64) error {
 			data.Items[0].Value = v
 			return state.Replace(data)
@@ -166,8 +167,8 @@ func chartMotionFixture(kind string) motionFixture {
 		if kind == "BarTarget" {
 			value = &data.Targets[0].Value
 		}
-		return motionFixture{func(disabled func() bool) ui.Element {
-			return chart.BarChart(&state, chart.BarChartOptions{Label: "Plot", HideLegend: true, Height: 120, Range: domain, DisabledFunc: disabled})
+		return motionFixture{func() ui.Element {
+			return chart.BarChart(&state, chart.BarChartOptions{Label: prop.Str("Plot"), HideLegend: true, Height: 120, Range: domain})
 		}, func(v float64) error {
 			*value = v
 			return state.Replace(data)
@@ -175,8 +176,8 @@ func chartMotionFixture(kind string) motionFixture {
 	default:
 		var state chart.LineChartState
 		data := lineData()
-		return motionFixture{func(disabled func() bool) ui.Element {
-			o := chart.LineChartOptions{Label: "Plot", HideLegend: true, Height: 120, Range: domain, DisabledFunc: disabled}
+		return motionFixture{func() ui.Element {
+			o := chart.LineChartOptions{Label: prop.Str("Plot"), HideLegend: true, Height: 120, Range: domain}
 			if kind == "AreaChart" {
 				return chart.AreaChart(&state, chart.AreaChartOptions{LineChartOptions: o})
 			}
@@ -190,7 +191,7 @@ func chartMotionFixture(kind string) motionFixture {
 
 func TestChartMotionAvailability(t *testing.T) {
 	for _, kind := range []string{"Sparkline", "SparklineInline", "LineChart", "AreaChart", "PieChart", "BarChart", "BarTarget"} {
-		for _, pause := range []string{"inactive", "minimized", "clip-margin", "layout-clip", "offscreen", "hidden-route", "option", "ancestor", "late-ancestor", "chained"} {
+		for _, pause := range []string{"inactive", "minimized", "clip-margin", "layout-clip", "offscreen", "hidden-route", "ancestor", "late-ancestor", "chained"} {
 			t.Run(kind+"/"+pause, func(t *testing.T) {
 				plot := chartMotionFixture(kind)
 				revise := func(v float64) {
@@ -216,7 +217,7 @@ func TestChartMotionAvailability(t *testing.T) {
 						}
 						parent := ui.Column().Style(style.Width(style.Fill)).Hidden(func() bool { return paused.Get() && pause == "hidden-route" }).Disabled(func() bool { return paused.Get() && pause == "ancestor" })
 						parent.Children(func() {
-							element := plot.build(func() bool { return paused.Get() && pause == "option" })
+							element := plot.build()
 							if pause == "chained" {
 								element.Disabled(paused)
 							}
@@ -306,7 +307,7 @@ func TestChartMotionAvailability(t *testing.T) {
 
 func TestChartEnabledWithNewRevision(t *testing.T) {
 	for _, kind := range []string{"Sparkline", "LineChart", "AreaChart", "PieChart", "BarChart", "BarTarget"} {
-		for _, gate := range []string{"option", "ancestor", "late-ancestor", "chained"} {
+		for _, gate := range []string{"ancestor", "late-ancestor", "chained"} {
 			t.Run(kind+"/"+gate, func(t *testing.T) {
 				plot := chartMotionFixture(kind)
 				disabled := ui.NewSignal(true)
@@ -316,7 +317,7 @@ func TestChartEnabledWithNewRevision(t *testing.T) {
 				view := newPlotTester(t, func() {
 					parent := ui.Column().Style(style.Width(style.Fill)).Disabled(func() bool { return disabled.Get() && gate == "ancestor" })
 					parent.Children(func() {
-						e := plot.build(func() bool { return disabled.Get() && gate == "option" })
+						e := plot.build()
 						if gate == "chained" {
 							e.Disabled(disabled)
 						}
@@ -363,7 +364,7 @@ func TestSparklineClippedNumericReadout(t *testing.T) {
 	view := newPlotTester(t, func() {
 		ui.ScrollView().Style(style.Direction(style.Horizontal), style.Overflow(style.ScrollX), style.Width(230), style.Height(60)).Scrollbars(false).TrackScroll(scroll).Children(func() {
 			ui.Row().Children(func() {
-				chart.Sparkline(&state, chart.SparklineOptions{Inline: true, ShowValue: true, Static: true, Change: "Change"})
+				chart.Sparkline(&state, chart.SparklineOptions{Inline: true, ShowValue: true, Static: true, Change: prop.Str("Change")})
 				ui.Box().Style(style.Width(400))
 			})
 		})
@@ -434,5 +435,73 @@ func TestSparklineRestoredNumericReadout(t *testing.T) {
 	view.Advance(time.Second)
 	if bytes.Equal(start, mid) || bytes.Equal(mid, digits()) {
 		t.Fatal("first restored number did not roll through an intermediate value")
+	}
+}
+
+func TestChartDisabledContracts(t *testing.T) {
+	for _, kind := range []string{"LineChart", "AreaChart", "BarChart", "PieChart", "Sparkline"} {
+		t.Run(kind, func(t *testing.T) {
+			fires := 0
+			testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+				Build: func() ui.Element {
+					hit := func(string) { fires++ }
+					switch kind {
+					case "LineChart":
+						var st chart.LineChartState
+						if err := st.Replace(lineData()); err != nil {
+							t.Fatal(err)
+						}
+						return chart.LineChart(&st, chart.LineChartOptions{
+							Label: prop.Str("ContractPlot"), Height: 120, HideLegend: true, OnActivate: hit,
+						})
+					case "AreaChart":
+						var st chart.AreaChartState
+						if err := st.Replace(lineData()); err != nil {
+							t.Fatal(err)
+						}
+						return chart.AreaChart(&st, chart.AreaChartOptions{
+							LineChartOptions: chart.LineChartOptions{
+								Label: prop.Str("ContractPlot"), Height: 120, HideLegend: true, OnActivate: hit,
+							},
+						})
+					case "BarChart":
+						var st chart.BarChartState
+						if err := st.Replace(barData()); err != nil {
+							t.Fatal(err)
+						}
+						return chart.BarChart(&st, chart.BarChartOptions{
+							Label: prop.Str("ContractPlot"), Height: 120, HideLegend: true, OnActivate: hit,
+						})
+					case "PieChart":
+						var st chart.PieChartState
+						if err := st.Replace(pieData()); err != nil {
+							t.Fatal(err)
+						}
+						return chart.PieChart(&st, chart.PieChartOptions{
+							Label: prop.Str("ContractPlot"), Height: 120, HideLegend: true, HideReadout: true, OnActivate: hit,
+						})
+					default:
+						var st chart.SparklineState
+						if err := st.Replace(sparklineSample()); err != nil {
+							t.Fatal(err)
+						}
+						return chart.Sparkline(&st, chart.SparklineOptions{
+							Label: prop.Str("ContractPlot"), Width: 200, Height: 60, OnActivate: hit,
+						})
+					}
+				},
+				Trigger: func(h *testkit.Harness) {
+					if plot, ok := h.AccessByRole(ui.RoleGroup, "ContractPlot"); ok && plot.Bounds.W > 0 && plot.Bounds.H > 0 {
+						pt := testkit.AccessCenter(plot)
+						if kind == "PieChart" {
+							pt.X += 20
+							pt.Y -= 20
+						}
+						h.ClickAt(pt)
+					}
+				},
+				Fires: func() int { return fires },
+			})
+		})
 	}
 }

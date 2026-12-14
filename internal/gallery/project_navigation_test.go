@@ -81,7 +81,7 @@ func TestProjectNavigationLongTitlesAndResidency(t *testing.T) {
 				if resident == tt.Image().RGBAAt(x, y+6) {
 					t.Fatal("resident idle conversation lost its solid gray dot")
 				}
-				d.Observations["conversation-tests"] = status.SessionStatusOptions{Tone: status.SessionOffline}
+				d.Observations["conversation-tests"] = projectNavObservation{Tone: status.SessionOffline}
 				d.changed.Notify()
 				tt.Frame()
 				offline, ok := tt.AccessByRole(ui.RoleTreeItem, label+" · "+offlineText)
@@ -162,7 +162,7 @@ func TestProjectNavigationLiveUpdatesKeepOrderAndScroll(t *testing.T) {
 		id, label := fmt.Sprintf("live-%d", i), fmt.Sprintf("会话 %02d", i)
 		d.Nodes[0].Children = append(d.Nodes[0].Children, sidebar.SidebarNode{ID: id, Label: label})
 		d.ItemLabels[id] = label
-		d.Observations[id] = status.SessionStatusOptions{Tone: status.SessionIdle}
+		d.Observations[id] = projectNavObservation{Tone: status.SessionIdle}
 	}
 	tt := newGalleryTester(t, func() {
 		ui.Show(visible, func() { d.render(false) })
@@ -181,7 +181,7 @@ func TestProjectNavigationLiveUpdatesKeepOrderAndScroll(t *testing.T) {
 		before[i] = n.ID
 	}
 	for i, tone := range []status.SessionTone{status.SessionRunning, status.SessionWaiting, status.SessionIdle} {
-		d.Observations["live-5"] = status.SessionStatusOptions{Tone: tone, Unread: i != 2}
+		d.Observations["live-5"] = projectNavObservation{Tone: tone, Unread: i != 2}
 		d.changed.Notify()
 		tt.Frame()
 		after, ok := tt.Find("会话 05")
@@ -680,7 +680,7 @@ func TestProjectNavigationUnreadReadReceiptAndExecution(t *testing.T) {
 			if o := d.Observations["conversation-notes"]; o.Unread || o.Tone != status.SessionIdle {
 				t.Fatal("opening idle unread did not restore its idle state")
 			}
-			d.Observations["conversation-notes"] = status.SessionStatusOptions{Tone: status.SessionUnread}
+			d.Observations["conversation-notes"] = projectNavObservation{Tone: status.SessionUnread}
 			d.changed.Notify()
 			tt.Frame()
 			if err := tt.Click("设计记录与整理"); err != nil {
@@ -1112,7 +1112,7 @@ func TestCopiedProjectActions(t *testing.T) {
 		t.Run(scenario, func(t *testing.T) {
 			var model struct {
 				Nodes []sidebar.SidebarNode
-				Observations map[string]status.SessionStatusOptions
+				Observations map[string]sidebar.SessionStatus
 				RowMenus map[string]*menu.ActionMenuState
 				Archives map[string]*button.UndoButtonState
 				Archived map[string]bool

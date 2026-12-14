@@ -1,6 +1,8 @@
 package pathpicker
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/pathcore"
@@ -10,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/helptip"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -41,51 +44,60 @@ func renderPathCompletionPopover(h *binding, anchor ui.Element) {
 	popupAvailable := func() bool {
 		return h.popup.Peek() && h.allowed() && !readers.Resolve(h.opts.ReadOnly, h.opts.ReadOnlyFunc)
 	}
-	surface.PopoverWith(anchor, h.popup, surface.PopoverOptions{
-		WidthFunc: func() float32 { return room.Get().w }, MaxHeightFunc: func() float32 { return room.Get().height },
-		PlacementFunc: func() surface.Placement { return room.Get().place }, NoPadding: true, NoScroll: true,
-		LabelFunc: func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerPopupLabel", nil) },
-		Configure: func(panel ui.Element) {
-			panel.KeepFocus().ObserveInput(func(ui.InputEvent) {
-				if !popupAvailable() {
-					h.popup.Set(false)
-				}
-			})
-		},
-		OnDismiss: func() {
-			state.popupOpen = false
-			state.popupDismissed = true
-			state.dismissedText = state.inputText
-			state.changed()
-		},
-	}, func() {
-		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Shrink(0), s.Align(s.Center), s.Gap(6), s.Padding(7, 10), s.BorderWidth(0, 0, 1, 0), s.BorderColor(func() s.Color { v := h.view.Get(); return dividerColor(*v.tok, v.high) })).Children(func() {
-				ui.DynamicOn(h.view.Get, func(v *view) {
-					tok, sess, inputOpts, reduced := *v.tok, &v.sess, v.Options, v.reduced
-					ui.Icon(icons.FolderOpen()).Style(s.Width(12.5), s.Height(12.5), s.TextColor(tok.Text.Muted), s.Shrink(0)).AccessHidden(true)
-					displayDir := pathcore.CompactHome(sess.parts.Dir, inputOpts.HomePath, sess.style)
-					ui.Text(displayDir).Style(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Micro), s.FontWeight(600), s.TextColor(tok.Text.Secondary), s.SingleLine(true), s.MinWidth(0), s.Grow(1), s.Ellipsis("…"))
-
-					// Dotfiles quick toggle inside popover (unified icon + dot pill grammar).
-					autoDot := !state.showHidden && pathcore.ShouldRevealHidden(false, sess.parts.Query)
-					dotBtn := renderDotfilesToggle(c, state, tok, autoDot, reduced, false, true)
-					h.click(dotBtn, func() {
+	ui.DynamicOn(func() uint64 {
+		b := room.Get()
+		return (uint64(math.Float32bits(b.w)) << 32) | uint64(math.Float32bits(b.height))
+	}, func(bits uint64) {
+		w := math.Float32frombits(uint32(bits >> 32))
+		mh := math.Float32frombits(uint32(bits))
+		ui.DynamicOn(func() surface.Placement { return room.Get().place }, func(pl surface.Placement) {
+			surface.PopoverWith(anchor, h.popup, surface.PopoverOptions{
+				Width: w, MaxHeight: mh,
+				Placement: pl, NoPadding: true, NoScroll: true,
+				Label: func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "pathPickerPopupLabel", nil) },
+				Configure: func(panel ui.Element) {
+					panel.KeepFocus().ObserveInput(func(ui.InputEvent) {
 						if !popupAvailable() {
-							return
+							h.popup.Set(false)
 						}
-						state.showHidden = !state.showHidden
-						h.focus()
 					})
+				},
+				OnDismiss: func() {
+					state.popupOpen = false
+					state.popupDismissed = true
+					state.dismissedText = state.inputText
+					state.changed()
+				},
+			}, func() {
+				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0)).Children(func() {
+					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Shrink(0), s.Align(s.Center), s.Gap(6), s.Padding(7, 10), s.BorderWidth(0, 0, 1, 0), s.BorderColor(func() s.Color { v := h.view.Get(); return dividerColor(*v.tok, v.high) })).Children(func() {
+						ui.DynamicOn(h.view.Get, func(v *view) {
+							tok, sess, inputOpts, reduced := *v.tok, &v.sess, v.Options, v.reduced
+							ui.Icon(icons.FolderOpen()).Style(s.Width(12.5), s.Height(12.5), s.TextColor(tok.Text.Muted), s.Shrink(0)).AccessHidden(true)
+							displayDir := pathcore.CompactHome(sess.parts.Dir, inputOpts.HomePath, sess.style)
+							ui.Text(displayDir).Style(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Micro), s.FontWeight(600), s.TextColor(tok.Text.Secondary), s.SingleLine(true), s.MinWidth(0), s.Grow(1), s.Ellipsis("…"))
+
+							// Dotfiles quick toggle inside popover (unified icon + dot pill grammar).
+							autoDot := !state.showHidden && pathcore.ShouldRevealHidden(false, sess.parts.Query)
+							dotBtn := renderDotfilesToggle(c, state, tok, autoDot, reduced, false, true)
+							h.click(dotBtn, func() {
+								if !popupAvailable() {
+									return
+								}
+								state.showHidden = !state.showHidden
+								h.focus()
+							})
+						})
+						ui.DynamicOn(func() string { return i18n.ResolveLocaleIn(c) }, func(string) { h.completionHelp() })
+					})
+					ui.DynamicOn(h.view.Get, func(v *view) {
+						if v.sess.parts.Query == "" && (len(v.Favorites) > 0 || len(v.Recent) > 0) {
+							renderPopoverQuickPlaces(c, state, v.Options, *v.tok, &v.sess, popupAvailable, v.high)
+						}
+					})
+					renderDirectoryViewport(h, true, popupAvailable)
 				})
-				ui.DynamicOn(func() string { return i18n.ResolveLocaleIn(c) }, func(string) { h.completionHelp() })
 			})
-			ui.DynamicOn(h.view.Get, func(v *view) {
-				if v.sess.parts.Query == "" && (len(v.Favorites) > 0 || len(v.Recent) > 0) {
-					renderPopoverQuickPlaces(c, state, v.Options, *v.tok, &v.sess, popupAvailable, v.high)
-				}
-			})
-			renderDirectoryViewport(h, true, popupAvailable)
 		})
 	})
 }
@@ -196,6 +208,6 @@ func (h *binding) completionHelp() {
 	})
 	surface.PopoverWith(trigger, h.help, surface.PopoverOptions{
 		Width: 268, MaxHeight: 360, Placement: surface.PlacementBelowEnd, Role: ui.RoleTooltip,
-		Label: st.helpTitle, Configure: func(p ui.Element) { p.KeepFocus() },
+		Label: prop.Str(st.helpTitle), Configure: func(p ui.Element) { p.KeepFocus() },
 	}, content)
 }

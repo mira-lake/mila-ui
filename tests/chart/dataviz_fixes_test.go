@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	native "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -29,15 +30,14 @@ func TestAreaChartOLEDGradientVisibilityWithoutQuadraticFade(t *testing.T) {
 		t.Fatal(err)
 	}
 	blackApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		theme.AdoptAppearance(blackApp)
 		chart.AreaChart(&s, chart.AreaChartOptions{
 			LineChartOptions: chart.LineChartOptions{
-				Label:        "OLED Area",
-				Height:       240,
-				Curve:        native.CurveMonotone,
-				Range:        &chart.LineChartRange{Min: 0, Max: 100},
-				ReduceMotion: true,
+				Label:  prop.Str("OLED Area"),
+				Height: 240,
+				Curve:  native.CurveMonotone,
+				Range:  staticRange(&chart.LineChartRange{Min: 0, Max: 100}),
 			},
 			Mode:     chart.AreaOverlay,
 			Gradient: true,
@@ -85,14 +85,13 @@ func TestAreaChartSignedZeroBaselineIsSolid(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 	tok := app.Tokens()
 	baseCol := tok.Chart.Baseline
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		theme.AdoptAppearance(app)
 		chart.AreaChart(&s, chart.AreaChartOptions{
 			LineChartOptions: chart.LineChartOptions{
-				Label:        "Signed Stack",
-				Height:       240,
-				Range:        &chart.LineChartRange{Min: -50, Max: 50},
-				ReduceMotion: true,
+				Label:  prop.Str("Signed Stack"),
+				Height: 240,
+				Range:  staticRange(&chart.LineChartRange{Min: -50, Max: 50}),
 			},
 			Mode: chart.AreaStacked,
 		})
@@ -143,13 +142,12 @@ func TestLineChartTinyPositiveDomainDoesNotTreatNonZeroAsZeroBaseline(t *testing
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	tok := app.Tokens()
 	baseCol := tok.Chart.Baseline
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		theme.AdoptAppearance(app)
 		chart.LineChart(&s, chart.LineChartOptions{
-			Label:        "Tiny Positive",
-			Height:       240,
-			Range:        &chart.LineChartRange{Min: 1e-13, Max: 5e-13},
-			ReduceMotion: true,
+			Label:  prop.Str("Tiny Positive"),
+			Height: 240,
+			Range:  staticRange(&chart.LineChartRange{Min: 1e-13, Max: 5e-13}),
 		})
 	}, 560, 360)
 	tt.Frame()
@@ -188,13 +186,12 @@ func TestAreaChartNormalizedAccessibilityUnitOrder(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		chart.AreaChart(&s, chart.AreaChartOptions{
 			LineChartOptions: chart.LineChartOptions{
-				Label:        "Share",
-				Unit:         "kToken",
-				ReduceMotion: true,
-				FormatValue:  func(v float64) string { return fmt.Sprintf("%.1f", v) },
+				Label:       prop.Str("Share"),
+				Unit:        prop.Str("kToken"),
+				FormatValue: func(v float64) string { return fmt.Sprintf("%.1f", v) },
 			},
 			Mode: chart.AreaNormalized,
 		})
@@ -238,14 +235,13 @@ func TestLineChartCrosshairGapsAroundThresholdPill(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 	tok := app.Tokens()
 	cursorCol := tok.Chart.Cursor
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		theme.AdoptAppearance(app)
 		chart.LineChart(&s, chart.LineChartOptions{
-			Label:        "Threshold",
-			Height:       240,
-			Range:        &chart.LineChartRange{Min: 0, Max: 100},
-			Thresholds:   []chart.LineChartThreshold{{Label: "Target speed", Value: 60}},
-			ReduceMotion: true,
+			Label:      prop.Str("Threshold"),
+			Height:     240,
+			Range:      staticRange(&chart.LineChartRange{Min: 0, Max: 100}),
+			Thresholds: staticThresholds(chart.LineChartThreshold{Label: "Target speed", Value: 60}),
 		})
 	}, 600, 360)
 	tt.Frame()
@@ -291,13 +287,12 @@ func TestLineChartOLEDDimmedSeriesRemainsDiscernible(t *testing.T) {
 		t.Fatal(err)
 	}
 	blackApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		theme.AdoptAppearance(blackApp)
 		chart.LineChart(&s, chart.LineChartOptions{
-			Label:        "Multi OLED",
-			Height:       240,
-			Range:        &chart.LineChartRange{Min: 0, Max: 100},
-			ReduceMotion: true,
+			Label:  prop.Str("Multi OLED"),
+			Height: 240,
+			Range:  staticRange(&chart.LineChartRange{Min: 0, Max: 100}),
 		})
 	}, 600, 360)
 	tt.Frame()
@@ -333,14 +328,13 @@ func TestPieChartLegendHoverSynchronizesCenterAndReadout(t *testing.T) {
 	}}); err != nil {
 		t.Fatal(err)
 	}
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		chart.PieChart(&s, chart.PieChartOptions{
-			Label:        "Model share",
-			Unit:         "kToken",
-			Donut:        true,
-			ShowTotal:    true,
-			CenterLabel:  "Visible total",
-			ReduceMotion: true,
+			Label:       prop.Str("Model share"),
+			Unit:        prop.Str("kToken"),
+			Donut:       true,
+			ShowTotal:   true,
+			CenterLabel: prop.Str("Visible total"),
 		})
 	}, 540, 460)
 	tt.SetLocale("en")
@@ -376,16 +370,16 @@ func TestSparklineDeltaColorDecoupledAndOLEDBarContrast(t *testing.T) {
 		_ = negState.Replace(chart.SparklineSnapshot{Points: []chart.SparklinePoint{{ID: "0", Value: 60}, {ID: "1", Value: 50}}})
 		app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight})
 		tok := app.Tokens()
-		tt := newPlotTester(t, func() {
+		tt := newReducedPlotTester(t, func() {
 			theme.AdoptAppearance(app)
 			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(tok.Surface.Canvas), style.Padding(16), style.Gap(16)).Children(func() {
 				// Accent line with positive delta must use Success.Text, not blue/gray.
 				chart.Sparkline(&posState, chart.SparklineOptions{
-					Label: "Cache", Change: "+12.5%", Tone: chart.SparklineAccent, ReduceMotion: true,
+					Label: prop.Str("Cache"), Change: prop.Str("+12.5%"), Tone: staticTone(chart.SparklineAccent),
 				})
 				// Warning line with negative delta must use Danger.Text, not warning amber.
 				chart.Sparkline(&negState, chart.SparklineOptions{
-					Label: "Latency", Change: "-14.0%", Tone: chart.SparklineWarning, ReduceMotion: true,
+					Label: prop.Str("Latency"), Change: prop.Str("-14.0%"), Tone: staticTone(chart.SparklineWarning),
 				})
 			})
 		}, 420, 320)
@@ -424,11 +418,11 @@ func TestSparklineDeltaColorDecoupledAndOLEDBarContrast(t *testing.T) {
 		}})
 		blackApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
 		tok := blackApp.Tokens()
-		tt := newPlotTester(t, func() {
+		tt := newReducedPlotTester(t, func() {
 			theme.AdoptAppearance(blackApp)
 			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(tok.Surface.Canvas), style.Padding(16)).Children(func() {
 				chart.Sparkline(&s, chart.SparklineOptions{
-					Label: "Daily", Kind: chart.SparklineBar, Tone: chart.SparklineAccent, Height: 60, ReduceMotion: true,
+					Label: prop.Str("Daily"), Kind: chart.SparklineBar, Tone: staticTone(chart.SparklineAccent), Height: 60,
 				})
 			})
 		}, 320, 180)
@@ -468,12 +462,11 @@ func TestChartFloatingReadoutAvoidsHoveredAnchorAndStaysInBounds(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		tt := newPlotTester(t, func() {
+		tt := newReducedPlotTester(t, func() {
 			chart.LineChart(&s, chart.LineChartOptions{
-				Label:        "Peak Line",
-				Height:       240,
-				Range:        &chart.LineChartRange{Min: 0, Max: 100},
-				ReduceMotion: true,
+				Label:  prop.Str("Peak Line"),
+				Height: 240,
+				Range:  staticRange(&chart.LineChartRange{Min: 0, Max: 100}),
 			})
 		}, 520, 360)
 		tt.Frame()
@@ -525,12 +518,11 @@ func TestChartFloatingReadoutAvoidsHoveredAnchorAndStaysInBounds(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		tt := newPlotTester(t, func() {
+		tt := newReducedPlotTester(t, func() {
 			chart.LineChart(&s, chart.LineChartOptions{
-				Label:        "Flip Line",
-				Height:       240,
-				Range:        &chart.LineChartRange{Min: 0, Max: 100},
-				ReduceMotion: true,
+				Label:  prop.Str("Flip Line"),
+				Height: 240,
+				Range:  staticRange(&chart.LineChartRange{Min: 0, Max: 100}),
 			})
 		}, 680, 360)
 		tt.Frame()
@@ -568,12 +560,11 @@ func TestChartFloatingReadoutAvoidsHoveredAnchorAndStaysInBounds(t *testing.T) {
 		}); err != nil {
 			t.Fatal(err)
 		}
-		tt := newPlotTester(t, func() {
+		tt := newReducedPlotTester(t, func() {
 			chart.BarChart(&s, chart.BarChartOptions{
-				Label:        "Bars",
-				Height:       240,
-				Range:        &chart.LineChartRange{Min: 0, Max: 100},
-				ReduceMotion: true,
+				Label:  prop.Str("Bars"),
+				Height: 240,
+				Range:  staticRange(&chart.LineChartRange{Min: 0, Max: 100}),
 			})
 		}, 680, 380)
 		tt.Frame()

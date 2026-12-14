@@ -24,7 +24,7 @@ Escape dismisses the preview without reopening a resting pointer's card; moving
 to another source or leaving the rail enables pointer previews again. Preview
 metadata is one line, titles are at most three and details at most six, with
 native ellipsis. Reading the full source remains a host navigation action.
-The system reduced-motion preference and `Options.ReduceMotion` disable wave
+The system reduced-motion preference and `theme.WithReducedMotion` disable wave
 movement and preview motion. Idle views do not request animation frames. The
 fine-pointer gutter is 36 DIPs wide with 12 DIP row spacing and a start-aligned
 28×28 DIP trigger whose glyph mirrors in RTL so its stem aligns directly above
@@ -59,9 +59,8 @@ uses native measured anchors and `ScrollState.ScrollTo` with `ui.Smooth`.
 
 ## Using the integrated navigator
 
-Use `Options.ReduceMotion` for a fixed preference or `ReduceMotionFunc` for a
-live override. In this view, `currentAnchor` is a string signal and
-`totalTurns` and `savedTurns` are integer signals. The host supplies
+Control reduced motion with `theme.WithReducedMotion`. In this view, `currentAnchor`
+is a string signal and `totalTurns` and `savedTurns` are integer signals. The host supplies
 `locateOriginalAnchor` (`func(string)`), `refreshIndex` and `returnToLatest`
 (both `func()`).
 
@@ -69,6 +68,7 @@ live override. In this view, `currentAnchor` is a string signal and
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
@@ -85,16 +85,16 @@ anchors := ui.NewSignalFunc([]messagenav.Entry{
 }, nil)
 messagenav.Navigator(&navigation, anchors, messagenav.NavigatorOptions{
 	Options: messagenav.Options{
-		Label:        "Turns & chapters",
-		Height:       320,
-		ActiveIDFunc: currentAnchor.Get,
-		OnNavigate:   locateOriginalAnchor,
+		Label:      prop.Str("Turns & chapters"),
+		Height:     320,
+		ActiveID:   currentAnchor.Get,
+		OnNavigate: locateOriginalAnchor,
 	},
-	Prefs:          prefs,
-	TotalTurnsFunc: totalTurns.Get,
-	SavedTurnsFunc: savedTurns.Get,
-	OnRefresh:      refreshIndex,
-	OnLatest:       returnToLatest,
+	Prefs:      prefs,
+	TotalTurns: totalTurns.Get,
+	SavedTurns: savedTurns.Get,
+	OnRefresh:  refreshIndex,
+	OnLatest:   returnToLatest,
 })
 ```
 

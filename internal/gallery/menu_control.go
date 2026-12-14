@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -491,7 +492,7 @@ func renderControlMenu(d *controlMenuDemo, compact bool) {
 			maxHeight = 460
 		}
 		menu.DropdownMenu(d.Open, func() []menu.MenuGroup { return d.groups(locale) }, menu.Options{
-			Label: controlMenuCopy(locale, "TriggerLabel"), Width: 264, MaxHeight: maxHeight,
+			Label: prop.Str(controlMenuCopy(locale, "TriggerLabel")), Width: 264, MaxHeight: maxHeight,
 			Trigger:  button.Options{Icon: icons.SlidersHorizontal, Style: button.Style{Variant: button.Neutral, Size: button.Small}},
 			OnAction: func(id string) { d.handleAction(locale, id) },
 		})
@@ -573,14 +574,17 @@ func renderControlMenu(d *controlMenuDemo, compact bool) {
 					}
 					if it.Subtasks > 0 {
 						ui.Show(func() bool { return d.ShowSubtasks.Get() && d.ShowSubBadge.Get() }, func() {
-							status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: it.Subtasks, Tint: theme.TintPercent(60)})
+							status.SessionWorkerBadge(it.Subtasks, status.SessionWorkerBadgeOptions{Tint: func() theme.Tint { return theme.TintPercent(60) }})
 						})
 					}
 					ui.Show(d.ShowUpdated, func() {
 						ui.Textf("%dm", it.UpdatedMin).Style(micro, style.FontFeatures("tnum"), muted, style.SingleLine(true))
 					})
 					ui.Show(d.ShowStatus, func() {
-						status.SessionStatusDot(status.SessionStatusOptions{Tone: it.Tone, ReduceMotion: true})
+						galleryWithReduced(prop.True, func() {
+							tone := it.Tone
+							status.SessionStatusDot(func() status.SessionTone { return tone }, status.SessionStatusOptions{})
+						})
 					})
 				})
 			})
@@ -618,7 +622,7 @@ groups := []menu.MenuGroup{
     },
 }
 menu.DropdownMenu(model.Open, groups, menu.Options{
-    Label: "View options", Width: 264, MaxHeight: 480, OnAction: handleAction,
+    Label: prop.Str("View options"), Width: 264, MaxHeight: 480, OnAction: handleAction,
 })`, d.SortBy.Get(), d.visiblePropCount()))
 }
 

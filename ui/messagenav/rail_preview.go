@@ -9,11 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 )
 
-type railAnchorBand struct {
-	top    float32
-	height float32
-}
-
 // The core uses "" for no hover, while the list also accepts an empty ID.
 const previewIDPrefix = ":"
 
@@ -27,8 +22,9 @@ type railPreviewRequest struct {
 }
 
 type railPreviewTarget struct {
-	entry Entry
-	band  railAnchorBand
+	entry  Entry
+	top    float32
+	height float32
 }
 
 func (v *railViewport) target(key entryRowKey) (railPreviewTarget, bool) {
@@ -41,11 +37,15 @@ func (v *railViewport) target(key entryRowKey) (railPreviewTarget, bool) {
 		return railPreviewTarget{}, false
 	}
 	d := v.dims.Peek()
+	h := d.height
+	if v.measuredH > 0 {
+		h = v.measuredH
+	}
 	top := float32(idx)*d.pitch - ui.Untrack(v.scroll.Y)
-	if top+d.pitch <= 0 || top >= d.height {
+	if top+d.pitch <= 0 || top >= h {
 		return railPreviewTarget{}, false
 	}
-	return railPreviewTarget{entry, railAnchorBand{top: top, height: d.pitch}}, true
+	return railPreviewTarget{entry: entry, top: top, height: d.pitch}, true
 }
 
 func toCorePreviewEntry(e Entry) messagenavcore.Entry {
@@ -100,38 +100,38 @@ const (
 // One clock and one card per mount. A fading card still paints the last
 // entry but no longer owns Escape or exposes a tooltip to accessibility.
 type railPreview struct {
-	phase      *ui.Signal[previewPhase]
-	entry      *ui.Signal[Entry]
-	anchor     *ui.Signal[railAnchorBand]
-	fade       *ui.Animated
-	reduced    ui.Reader[bool]
-	reducedDyn bool
-	cancel     func()
-	retired    bool
+	phase        *ui.Signal[previewPhase]
+	entry        *ui.Signal[*Entry]
+	anchorTop    *ui.Signal[float32]
+	anchorHeight *ui.Signal[float32]
+	fade         *ui.Animated
+	reduced      ui.Reader[bool]
+	cancel       func()
+	retired      bool
 }
 
-func newRailPreview(reduced ui.Reader[bool], dynamic bool) *railPreview {
+var emptyEntry Entry
+
+func newRailPreview(reduced ui.Reader[bool]) *railPreview {
 	p := &railPreview{
-		phase:      ui.NewSignal(previewHidden).OwnedWrite(),
-		entry:      ui.NewSignal(Entry{}).OwnedWrite(),
-		anchor:     ui.NewSignal(railAnchorBand{height: 12}).OwnedWrite(),
-		fade:       ui.NewAnimated(1, previewExitAnim),
-		reduced:    reduced,
-		reducedDyn: dynamic,
+		phase:        ui.NewSignal(previewHidden).OwnedWrite(),
+		entry:        ui.NewSignal(&emptyEntry).OwnedWrite(),
+		anchorTop:    ui.NewSignal[float32](0).OwnedWrite(),
+		anchorHeight: ui.NewSignal[float32](12).OwnedWrite(),
+		fade:         ui.NewAnimated(1, previewExitAnim),
+		reduced:      reduced,
 	}
 	ui.Watch(p.fade.Settled, func(settled, _ bool) {
 		if settled && p.phase.Peek() == previewFading && p.fade.Peek() <= 0.01 {
 			p.phase.Set(previewHidden)
-			p.entry.Set(Entry{})
+			p.entry.Set(&emptyEntry)
 		}
 	})
-	if dynamic {
-		ui.Watch(reduced.Get, func(red, _ bool) {
-			if red && p.phase.Peek() == previewFading {
-				p.hide()
-			}
-		})
-	}
+	ui.Watch(reduced.Get, func(red, _ bool) {
+		if red && p.phase.Peek() == previewFading {
+			p.hide()
+		}
+	})
 	return p
 }
 
@@ -148,7 +148,7 @@ func (p *railPreview) stopTimer() {
 
 func (p *railPreview) hide() {
 	p.phase.Set(previewHidden)
-	p.entry.Set(Entry{})
+	p.entry.Set(&emptyEntry)
 	p.fade.Jump(1)
 }
 
@@ -202,8 +202,12 @@ func (p *railPreview) bind(core *messagenavcore.State, view *railViewport, read 
 			p.close()
 			return
 		}
-		p.anchor.Set(target.band)
-		p.entry.Set(target.entry)
+		p.anchorTop.Set(target.top)
+		p.anchorHeight.Set(target.height)
+		if cur := p.entry.Peek(); cur == nil || *cur != target.entry {
+			next := target.entry
+			p.entry.Set(&next)
+		}
 		p.fade.Jump(1)
 		p.phase.Set(previewOpen)
 	}

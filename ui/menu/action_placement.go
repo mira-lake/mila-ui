@@ -7,10 +7,28 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
+const (
+	actionPlaceNone = iota
+	actionPlaceBelow
+	actionPlaceAfterLTR
+	actionPlaceAfterRTL
+)
+
+func actionPlacementFor(kind int) ui.Placement {
+	switch kind {
+	case actionPlaceAfterLTR:
+		return toUIPlacement(MenuAfter, false, 4, 12)
+	case actionPlaceAfterRTL:
+		return toUIPlacement(MenuAfter, true, 4, 12)
+	default:
+		return toUIPlacement(MenuBelowStart, false, 4, 12)
+	}
+}
+
 type actionPlacement struct {
 	submenu *ui.Signal[ui.Element]
-	current ui.Placement
-	next    ui.Reader[ui.Placement]
+	current int
+	next    ui.Reader[int]
 	focused rowSlot
 	restore ui.Element
 }
@@ -43,7 +61,7 @@ func watchActionPlacement(
 	trigger ui.Element,
 	viewport ui.Reader[ui.Size],
 	dir ui.Reader[ui.Direction],
-	maxHeight func() float32,
+	maxHeight float32,
 	estimate ui.Reader[float32],
 	mount func(ui.Placement, *actionPlacement),
 ) {
@@ -59,7 +77,7 @@ func watchActionPlacement(
 		room := probe.Size()
 		size := trigger.Size()
 		p := &actionPlacement{submenu: ui.NewSignal(ui.Element{}).OwnedWrite()}
-		p.next = readers.Memo(func() ui.Placement {
+		p.next = ui.NewMemo(func() int {
 			// Replacing the root while a submenu owns focus would tear down
 			// its native keyboard path. Apply the latest side on return.
 			if p.submenu.Get().Valid() {
@@ -69,19 +87,22 @@ func watchActionPlacement(
 			_ = size.Get()
 			r := trigger.Bounds()
 			if r.W <= 0 || r.H <= 0 {
-				return ui.Placement{}
+				return actionPlaceNone
 			}
-			if menucore.ShouldAttachActionMenuAfter(viewport.Get().Height, toCoreRect(r), maxHeight(), estimate.Get()) {
-				return toUIPlacement(MenuAfter, dir.Get() == ui.RightToLeft, 4, 12)
+			if menucore.ShouldAttachActionMenuAfter(viewport.Get().Height, toCoreRect(r), maxHeight, estimate.Get()) {
+				if dir.Get() == ui.RightToLeft {
+					return actionPlaceAfterRTL
+				}
+				return actionPlaceAfterLTR
 			}
-			return below
+			return actionPlaceBelow
 		})
-		readers.WatchSnapshot(p.next.Get, func(pl, _ ui.Placement) {
-			p.current = pl
-			if pl.Side == 0 {
+		readers.WatchInt(p.next.Get, func(kind, _ int) {
+			p.current = kind
+			if kind == actionPlaceNone {
 				return
 			}
-			mount(pl, p)
+			mount(actionPlacementFor(kind), p)
 			if p.restore.Valid() {
 				p.restore.Focus()
 			}

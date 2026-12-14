@@ -428,16 +428,16 @@ func renderOverviewListRows(state *OverviewState, id, label string, items []list
 	// margins and keeps list.Row's 6-DIP insets aligned with both edges of the section.
 	ui.Column().Style(s.MinWidth(0), s.Margin(0, -theme.SpaceInline)).Children(func() {
 		list.List(lState, items, list.Options{
-			Label:         label,
-			SelectedID:    state.Selected[id],
+			Label:         prop.Str(label),
+			SelectedID:    prop.Str(state.Selected[id]),
 			Timeline:      timeline,
-			Limit:         limit,
-			Expanded:      state.Expanded[id],
+			Limit:         func() int { return limit },
+			Expanded:      prop.Flag(state.Expanded[id]),
 			TrailingWidth: trailing,
 			ActionsWidth:  overviewRowActionWidth,
 			RevealActions: true,
-			MoreLabel:     panelText("threadPanelMoreItems", map[string]any{"count": max(0, len(items)-limit)}),
-			LessLabel:     panelText("threadPanelLessItems", nil),
+			MoreLabel:     panelTextLive("threadPanelMoreItems", map[string]any{"count": max(0, len(items)-limit)}),
+			LessLabel:     panelTextLive("threadPanelLessItems", nil),
 			OnSelect: func(key string) {
 				defer state.Refresh()
 				state.Selected[id] = key

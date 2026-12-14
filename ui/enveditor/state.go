@@ -13,7 +13,8 @@ type Variable struct{ ID, Key, Value string }
 // State owns the temporary import draft and row identities for one mounted
 // editor. Its zero value is ready. Keep it on the UI thread and do not copy it.
 type State struct {
-	store envcore.Store
+	store  envcore.Store
+	active *editor
 }
 
 type rowState struct {

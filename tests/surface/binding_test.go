@@ -5,7 +5,9 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestMissingBindingAndConstantClosures(t *testing.T) {
@@ -20,26 +22,26 @@ func TestMissingBindingAndConstantClosures(t *testing.T) {
 		surface.Popover(ui.Element{}, nil, nil)
 		surface.PopoverWith(ui.Element{}, open, surface.PopoverOptions{
 			AnchorReader: typedNilAnchor,
-			LabelFunc:    func() string { return "Static popover" },
-			WidthFunc:    func() float32 { return 240 },
+			Label:        prop.Str("Static popover"),
+			Width:        240,
 		}, nil)
 
 		// Constant-returning closures must not emit StaticEffects.
 		surface.Banner(surface.BannerOptions{
-			ToneFunc:     func() surface.BannerTone { return surface.BannerInfo },
-			TitleFunc:    func() string { return "Constant title" },
-			MessageFunc:  func() string { return "Constant message" },
-			HideIconFunc: func() bool { return false },
+			Tone:    func() surface.BannerTone { return surface.BannerInfo },
+			Title:   prop.Str("Constant title"),
+			Message: prop.Str("Constant message"),
 		})
 		surface.Dialog(open, surface.DialogOptions{
-			TitleFunc:       func() string { return "Constant dialog" },
-			DescriptionFunc: func() string { return "Constant desc" },
-			WidthFunc:       func() float32 { return 420 },
+			Title:       prop.Str("Constant dialog"),
+			Description: prop.Str("Constant desc"),
+			Width:       420,
 		}, nil, nil, nil)
-		surface.Drawer(open, surface.DrawerOptions{
-			TitleFunc:        func() string { return "Constant drawer" },
-			ReduceMotionFunc: func() bool { return true },
-		}, nil, nil, nil)
+		theme.WithReducedMotion(ui.NewSignal(true), func() {
+			surface.Drawer(open, surface.DrawerOptions{
+				Title: prop.Str("Constant drawer"),
+			}, nil, nil, nil)
+		})
 	}, testkit.WithSize(320, 200))
 
 	if tt.HasText("Constant dialog") || tt.HasText("Constant drawer") || tt.HasText("Static popover") {
@@ -48,4 +50,52 @@ func TestMissingBindingAndConstantClosures(t *testing.T) {
 	if !tt.HasText("Constant title") || !tt.HasText("Constant message") {
 		t.Fatalf("missing constant-closure banner texts: %v", tt.Texts())
 	}
+}
+
+func TestSurfaceDisabledContract(t *testing.T) {
+	t.Run("PanelHeader", func(t *testing.T) {
+		fires := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return surface.PanelHeader(surface.PanelHeaderOptions{
+					Title:    prop.Str("Inspector"),
+					Status:   prop.Str("Ready"),
+					OnExpand: func() { fires++ },
+					OnClose:  func() { fires++ },
+				})
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				h.SetMode(theme.AppearanceDark)
+			},
+			Trigger: func(h *testkit.Harness) {
+				h.MustClickRole(ui.RoleButton, "关闭面板")
+			},
+			Fires: func() int { return fires },
+		})
+	})
+
+	t.Run("Banner", func(t *testing.T) {
+		fires := 0
+		tone := ui.NewSignal(surface.BannerInfo)
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return surface.Banner(surface.BannerOptions{
+					Tone:    tone.Get,
+					Title:   prop.Str("Notice"),
+					Message: prop.Str("Action required"),
+					Actions: func() {
+						ui.Button("Retry").OnClick(func() { fires++ })
+					},
+				})
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				tone.Set(surface.BannerWarning)
+				h.Frame()
+			},
+			Trigger: func(h *testkit.Harness) {
+				h.MustClickRole(ui.RoleButton, "Retry")
+			},
+			Fires: func() int { return fires },
+		})
+	})
 }

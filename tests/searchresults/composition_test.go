@@ -19,13 +19,13 @@ func TestQueryPreeditActions(t *testing.T) {
 			var tt *testkit.Harness
 			mark, calls := false, 0
 			tt = testkit.New(t, func() {
-				searchresults.Panel(&s, searchresults.Options{Width: 840, ReduceMotion: true, OnSearch: func(searchresults.Request) { calls++ }}).ObserveInput(func(ev ui.InputEvent) {
+				searchresults.Panel(&s, searchresults.Options{Width: 840, OnSearch: func(searchresults.Request) { calls++ }}).ObserveInput(func(ev ui.InputEvent) {
 					if mark && ev.Kind == ui.InputKeyDown {
 						mark = false
 						tt.Compose("wen", 3)
 					}
 				})
-			}, testkit.WithSize(860, 520))
+			}, testkit.WithSize(860, 520), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			if err := tt.Click("Search files"); err != nil {
 				t.Fatal(err)
@@ -96,11 +96,10 @@ func TestSearchButtonRetiresDisabledPress(t *testing.T) {
 	var state searchresults.State
 	disabled, calls := ui.NewSignal(false), 0
 	tt := testkit.New(t, func() {
-		o := searchresults.Options{Width: 800, ReduceMotion: true}
-		o.SearchDisabledFunc = disabled.Get
+		o := searchresults.Options{Width: 800, SearchDisabled: disabled.Get}
 		o.OnSearch = func(searchresults.Request) { calls++ }
 		searchresults.Panel(&state, o)
-	}, testkit.WithSize(820, 420))
+	}, testkit.WithSize(820, 420), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	if err := tt.Click("Search files"); err != nil {
 		t.Fatal(err)

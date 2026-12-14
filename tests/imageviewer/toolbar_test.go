@@ -107,8 +107,8 @@ func checkToolbarViewport(t *testing.T, st *imageviewer.State, req imageviewer.R
 func releaseToolbarPress(t *testing.T, state *imageviewer.State, label string, update func(), redraw bool) *testkit.Harness {
 	t.Helper()
 	h := testkit.New(t, func() {
-		imageviewer.Viewer(state, imageviewer.Options{ReduceMotion: true})
-	}, testkit.WithSize(648, 500))
+		imageviewer.Viewer(state, imageviewer.Options{})
+	}, testkit.WithSize(648, 500), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	btn, ok := h.AccessByRole(ui.RoleButton, label)
 	if !ok || btn.Disabled || !btn.Focusable || btn.Bounds.W <= 0 {
@@ -138,8 +138,8 @@ func TestToolbarKeyboardActivationDuringUpdate(t *testing.T) {
 				item := imageviewer.Item{Origin: imageviewer.Origin{Item: "first"}, Image: preview}
 				req := st.Open(item)
 				h := testkit.New(t, func() {
-					imageviewer.Viewer(&st, imageviewer.Options{ReduceMotion: true})
-				}, testkit.WithSize(648, 500))
+					imageviewer.Viewer(&st, imageviewer.Options{})
+				}, testkit.WithSize(648, 500), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 				focusZoomIn(t, h)
 				applyChange := func() {
@@ -199,7 +199,6 @@ func TestToolbarRTLWideWithActionsDoesNotWrap(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Size(s.Fill)).Direction(ui.RightToLeft).Children(func() {
 			imageviewer.Viewer(&state, imageviewer.Options{
-				ReduceMotion: true,
 				Actions: func() {
 					button.Button("Download", button.Options{
 						Style: button.Style{Variant: button.Quiet, Size: button.Small},
@@ -240,7 +239,6 @@ func TestToolbarRTLNarrowOverflowStacksAndRecoversOnWiden(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Size(s.Fill)).Direction(ui.RightToLeft).Children(func() {
 			imageviewer.Viewer(&state, imageviewer.Options{
-				ReduceMotion: true,
 				Actions: func() {
 					button.Button("Export PNG", button.Options{
 						Style: button.Style{Variant: button.Quiet, Size: button.Small},

@@ -14,7 +14,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
@@ -84,41 +83,44 @@ func swatchEntriesEqual(a, b []swatchRenderEntry) bool {
 	return true
 }
 
+func memoizeSwatches(fn func() []s.Color) func() []s.Color {
+	if fn == nil {
+		return func() []s.Color { return nil }
+	}
+	m := ui.NewMemoFunc(func() *[]s.Color {
+		value := slices.Clone(fn())
+		return &value
+	}, func(a, b *[]s.Color) bool { return slices.Equal(*a, *b) })
+	return func() []s.Color { return *m.Get() }
+}
+
 func swatchesStrip(
 	c *ui.Context,
 	st *State,
 	colorSig *ui.Signal[s.Color],
-	bindGen uint64,
 	tokens ui.Reader[*theme.Tokens],
 	dirReader ui.Reader[ui.Direction],
 	readSwatches func() []s.Color,
-	readMaxSwatches func() int,
+	maxSwatches int,
 	readDisabled func() bool,
 	readReadOnly func() bool,
 	reduced ui.Reader[bool],
-	readOnChange func() func(s.Color),
+	onChange func(s.Color),
 	onSwatchesChange func([]s.Color),
-	probe *paintutil.HostProbe,
 	canEdit func() bool,
 ) {
-	maxLimit := func() int {
-		m := readMaxSwatches()
-		if m <= 0 {
-			return 7
-		}
-		return m
+	maxLimit := maxSwatches
+	if maxLimit <= 0 {
+		maxLimit = 7
 	}
 
 	ui.Show(func() bool {
 		return len(readSwatches()) > 0 || onSwatchesChange != nil
 	}, func() {
-		peekSwatches := func() (v []s.Color) {
-			readers.Untrack(func() { v = readSwatches() })
-			return v
+		peekSwatches := func() []s.Color {
+			return ui.Untrack(readSwatches)
 		}
 		alive := true
-		ui.OnCleanup(func() { alive = false })
-
 		winHidden := c.WindowHidden()
 		winActive := c.WindowActive()
 		editableFn := func() bool { return !readDisabled() && !readReadOnly() }
@@ -144,6 +146,13 @@ func swatchesStrip(
 		var addBtnEl ui.Element
 		var pendingFocus *swatchFocus
 		transferringDragFocus := false
+
+		ui.OnCleanup(func() {
+			alive = false
+			clear(tileButtons)
+			addBtnEl = ui.Element{}
+			row = ui.Element{}
+		})
 
 		applyFocusIfAdopted := func(curSwatches []s.Color) {
 			f := pendingFocus
@@ -181,13 +190,21 @@ func swatchesStrip(
 		}
 
 		type swatchSnapshot struct {
+			rev     uint64
 			keys    []string
 			byKey   map[string]swatchRenderEntry
 			entries []swatchRenderEntry
 		}
+		var snapRev uint64
 		entriesMemo := ui.NewMemoFunc(func() *swatchSnapshot {
 			entries := buildSwatchEntries(readSwatches())
-			snap := &swatchSnapshot{entries: entries, keys: make([]string, len(entries)), byKey: make(map[string]swatchRenderEntry, len(entries))}
+			snapRev++
+			snap := &swatchSnapshot{
+				rev:     snapRev,
+				entries: entries,
+				keys:    make([]string, len(entries)),
+				byKey:   make(map[string]swatchRenderEntry, len(entries)),
+			}
 			for i, e := range entries {
 				k := e.key.String()
 				snap.keys[i], snap.byKey[k] = k, e
@@ -196,11 +213,11 @@ func swatchesStrip(
 		}, func(a, b *swatchSnapshot) bool { return swatchEntriesEqual(a.entries, b.entries) })
 
 		runAction := func(act swatchAction) {
-			if !alive || st.bindGen != bindGen || !canEdit() {
+			if !alive || !canEdit() {
 				return
 			}
 			curSwatches := peekSwatches()
-			f := act.apply(st, colorSig, curSwatches, ui.Untrack(maxLimit), nativeTheme(tokens.Peek()), peekChange(readOnChange), onSwatchesChange)
+			f := act.apply(st, colorSig, curSwatches, maxLimit, nativeTheme(tokens.Peek()), onChange, onSwatchesChange)
 			if f != nil {
 				pendingFocus = f
 				ui.Flush()
@@ -215,7 +232,7 @@ func swatchesStrip(
 			}
 		}
 
-		readers.WatchSnapshot(entriesMemo.Get, func(_, _ *swatchSnapshot) {
+		ui.Watch(func() uint64 { return entriesMemo.Get().rev }, func(_, _ uint64) {
 			if !alive {
 				return
 			}
@@ -270,6 +287,7 @@ func swatchesStrip(
 					if drag.active && drag.captured == key {
 						drag.reset()
 					}
+					btn = ui.Element{}
 				})
 
 				btn.Tooltip(func() string {
@@ -283,11 +301,9 @@ func swatchesStrip(
 				inView := btn.InView(ui.InViewOptions{})
 				scaleAnim := ui.NewAnimated(1, swatchHoverAnimSpec)
 
-				canAnimate := func() bool {
-					return !reduced.Get() && !winHidden.Get() && winActive.Get() && inView.Get() && !readDisabled()
-				}
-				readers.WatchSnapshot(func() [4]bool {
-					return [4]bool{hoveredSig.Get(), pressedSig.Get(), editableFn(), canAnimate()}
+				ui.Watch(func() [4]bool {
+					canAnim := !reduced.Get() && !winHidden.Get() && winActive.Get() && inView.Get() && !readDisabled()
+					return [4]bool{hoveredSig.Get(), pressedSig.Get(), editableFn(), canAnim}
 				}, func(next, _ [4]bool) {
 					target := float32(1)
 					if next[2] {
@@ -305,36 +321,45 @@ func swatchesStrip(
 				})
 
 				btn.Style(
+					s.Width(swatchSize),
+					s.Height(swatchSize),
+					s.NoShrink(true),
+					paintutil.ControlRadius(tokens),
 					ui.LivePose(ui.AnimatedPose{Scale: scaleAnim}),
 					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						base := s.Of(
-							s.Width(swatchSize),
-							s.Height(swatchSize),
-							s.NoShrink(true),
-							s.Radius(tok.Radius.Control),
-						)
-						if !reduced.Get() && alive && !readDisabled() {
+						if !reduced.Get() && alive && winActive.Get() && !winHidden.Get() && !readDisabled() {
 							return s.Of(
-								base,
 								ui.Animate(swatchItemTransition),
 								s.Enter(s.Opacity(0), s.Scale(0.72)),
 								s.Exit(s.Opacity(0), s.Scale(0.72)),
 							)
 						}
-						return base
+						return s.Of(ui.Animate(nil))
 					}),
 				)
 
-				var suppressClick bool
-				btnGuard := mount.GuardPress(btn, probe, nil, func() bool {
-					return ui.Untrack(readDisabled) || ui.Untrack(readReadOnly)
+				var (
+					suppressClick  bool
+					releaseEnabled bool
+					blockClick     bool
+				)
+				btn.ObserveInput(func(ev ui.InputEvent) {
+					switch ev.Kind {
+					case ui.InputPointerUp:
+						if ev.Button == 0 && !ev.Canceled {
+							releaseEnabled = true
+						}
+					case ui.InputKeyDown, ui.InputKeyUp, ui.InputPointerDown:
+						blockClick = false
+					}
 				})
 
 				btn.OnPointer(func(ev ui.PointerEvent) {
 					switch ev.Kind {
 					case ui.PointerPress:
 						suppressClick = false
+						blockClick = false
+						releaseEnabled = false
 						if ev.Button != 0 {
 							if drag.active && drag.captured == key {
 								drag.reset()
@@ -342,12 +367,13 @@ func swatchesStrip(
 							pressedSig.Set(false)
 							return
 						}
-						if !ui.Untrack(editableFn) || !canEdit() || st.bindGen != bindGen {
+						if !ui.Untrack(editableFn) || !canEdit() {
 							return
 						}
 						pressedSig.Set(true)
 						if ui.Untrack(canMutateFn) {
-							rowX, _, ok := row.WindowToLocal(ev.Window.X, ev.Window.Y)
+							pt, ok := paintutil.PointerLocal(row, ev)
+							rowX := pt.X
 							if !ok {
 								rowX = ev.X + btn.LayoutBounds().X - row.LayoutBounds().X
 							}
@@ -357,7 +383,7 @@ func swatchesStrip(
 						if !drag.active || drag.captured != key || !ui.Untrack(canMutateFn) {
 							return
 						}
-						if !canEdit() || st.bindGen != bindGen {
+						if !canEdit() {
 							drag.reset()
 							pressedSig.Set(false)
 							return
@@ -368,6 +394,19 @@ func swatchesStrip(
 						}
 					case ui.PointerRelease:
 						pressedSig.Set(false)
+						if ev.Button == 0 {
+							r := btn.LayoutBounds()
+							inBox := ev.X >= 0 && ev.Y >= 0 && ev.X < r.W && ev.Y < r.H
+							if !releaseEnabled && inBox {
+								blockClick = true
+								c.Post(func() {
+									if alive {
+										blockClick = false
+									}
+								})
+							}
+							releaseEnabled = false
+						}
 						if drag.active && drag.captured == key {
 							wasMoved := drag.moved
 							drag.reset()
@@ -386,6 +425,8 @@ func swatchesStrip(
 						}
 					case ui.PointerCancel:
 						suppressClick = false
+						blockClick = false
+						releaseEnabled = false
 						pressedSig.Set(false)
 						if drag.active && drag.captured == key {
 							drag.reset()
@@ -394,6 +435,8 @@ func swatchesStrip(
 				})
 				btn.OnPressOutside(func() {
 					suppressClick = false
+					blockClick = false
+					releaseEnabled = false
 					pressedSig.Set(false)
 					if drag.active && drag.captured == key {
 						drag.reset()
@@ -405,6 +448,8 @@ func swatchesStrip(
 							return
 						}
 						suppressClick = false
+						blockClick = false
+						releaseEnabled = false
 						pressedSig.Set(false)
 						if drag.active && drag.captured == key {
 							drag.reset()
@@ -417,7 +462,11 @@ func swatchesStrip(
 						suppressClick = false
 						return
 					}
-					if !btnGuard.AllowClick() {
+					if blockClick {
+						blockClick = false
+						return
+					}
+					if !ui.Untrack(editableFn) {
 						return
 					}
 					runAction(swatchAction{kind: swatchSelect, source: key})
@@ -429,8 +478,8 @@ func swatchesStrip(
 
 				btn.OnKey(func(ev ui.KeyEvent) bool {
 					suppressClick = false
-					btnGuard.ClearBlocked()
-					if onSwatchesChange == nil || !ui.Untrack(canMutateFn) || st.bindGen != bindGen {
+					blockClick = false
+					if onSwatchesChange == nil || !ui.Untrack(canMutateFn) {
 						return false
 					}
 					rtl := dirReader.Peek() == ui.RightToLeft
@@ -454,28 +503,22 @@ func swatchesStrip(
 				})
 
 				if onSwatchesChange != nil {
-
 					menuOpen := ui.NewSignal(false)
 					cm := ui.ContextMenuBase(btn, menuOpen)
 					cm.Popup(func(panel ui.Element) {
-						panel.MaterialFunc(func() ui.Material {
-							return tokens.Get().FloatingMaterial()
-						})
-						panel.Style(s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							edge := tok.Border.Floating
-							if tok.HighContrast {
-								edge = tok.Border.Control
-							}
-							return s.Of(
-								tok.FloatingCardStyle(),
-								s.BorderColor(edge),
-								s.Direction(s.Vertical),
-								s.MinWidth(164),
-								s.Padding(4),
-								s.Gap(2),
-							)
-						}))
+						paintutil.FloatingSurface(panel, tokens).Style(
+							s.BorderColor(func() s.Color {
+								tok := tokens.Get()
+								if tok.HighContrast {
+									return tok.Border.Control
+								}
+								return tok.Border.Floating
+							}),
+							s.Direction(s.Vertical),
+							s.MinWidth(164),
+							s.Padding(4),
+							s.Gap(2),
+						)
 						rtl := dirReader.Peek() == ui.RightToLeft
 						earlierIcon, laterIcon := icons.ChevronLeft(), icons.ChevronRight()
 						if rtl {
@@ -488,7 +531,7 @@ func swatchesStrip(
 								}
 								return key.index(readSwatches()) <= 0
 							},
-							false, tokens, probe, func() {
+							false, tokens, canEdit, func() {
 								menuOpen.Set(false)
 								earlier()
 							})
@@ -501,36 +544,35 @@ func swatchesStrip(
 								idx := key.index(sw)
 								return idx < 0 || idx >= len(sw)-1
 							},
-							false, tokens, probe, func() {
+							false, tokens, canEdit, func() {
 								menuOpen.Set(false)
 								later()
 							})
 						divider.Divider(divider.Options{Hairline: true, Decorative: true}).Style(s.Margin(2, 4))
 						swatchMenuItem(c, cm.Item(), "colorPickerSwatchRemove", icons.Trash(),
 							func() bool { return !canMutateFn() },
-							true, tokens, probe, func() {
+							true, tokens, canEdit, func() {
 								menuOpen.Set(false)
 								remove()
 							})
 					})
 				}
 
-				type swatchPaintKey struct {
-					tok  *theme.Tokens
-					rgba colorcore.RGBA8
-					sel  bool
-					fv   bool
-					dir  ui.Direction
-				}
-				readers.WatchSnapshot(func() swatchPaintKey {
-					return swatchPaintKey{
-						tok:  tokens.Get(),
-						rgba: *resolvedMemo.Get(),
-						sel:  selectedMemo.Get(),
-						fv:   btn.FocusVisible(),
-						dir:  dirReader.Get(),
+				ui.Watch(func() [3]uint64 {
+					var flags uint64
+					if selectedMemo.Get() {
+						flags |= 1
 					}
-				}, func(_, _ swatchPaintKey) {
+					if btn.FocusVisible() {
+						flags |= 2
+					}
+					flags |= uint64(dirReader.Get()) << 2
+					return [3]uint64{
+						paintutil.TokenStamp(tokens.Get()),
+						packRGBA8(*resolvedMemo.Get()),
+						flags,
+					}
+				}, func(_, _ [3]uint64) {
 					if btn.Valid() {
 						btn.Repaint()
 					}
@@ -558,9 +600,8 @@ func swatchesStrip(
 			})
 
 			if onSwatchesChange != nil {
-
 				ui.Show(func() bool {
-					return len(readSwatches()) < maxLimit()
+					return len(readSwatches()) < maxLimit
 				}, func() {
 					addLabel := func() string {
 						return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerSwatchAdd", nil)
@@ -568,25 +609,20 @@ func swatchesStrip(
 					addBtn := button.IconButton(addLabel, icons.Plus(), button.Style{
 						Size:    button.Compact,
 						Variant: button.Quiet,
-					}).Disabled(func() bool { return !canMutateFn() }).Style(s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(
-							s.Width(swatchSize),
-							s.Height(swatchSize),
-							s.Radius(tok.Radius.Control),
-						)
-					}))
+					}).Disabled(func() bool { return !canMutateFn() }).Style(
+						s.Width(swatchSize),
+						s.Height(swatchSize),
+						paintutil.ControlRadius(tokens),
+					)
 					addBtnEl = addBtn
 					ui.OnCleanup(func() {
 						if addBtnEl == addBtn {
 							addBtnEl = ui.Element{}
 						}
 					})
-					addGuard := mount.GuardPress(addBtn, probe, nil, func() bool { return !ui.Untrack(canMutateFn) })
-					addBtn.OnClick(func() {
-						if !addGuard.AllowClick() {
-							return
-						}
+					mount.BindGuardedClick(addBtn, func() bool {
+						return ui.Untrack(canMutateFn)
+					}, func() {
 						runAction(swatchAction{kind: swatchAdd})
 					})
 				})
@@ -603,52 +639,51 @@ func swatchMenuItem(
 	disabledFn func() bool,
 	danger bool,
 	tokens ui.Reader[*theme.Tokens],
-	probe *paintutil.HostProbe,
+	canEdit func() bool,
 	action func(),
 ) {
 	labelFn := func() string {
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), labelKey, nil)
 	}
 	item.Label(labelFn).Disabled(disabledFn).DimDisabled(false)
-	item.Style(s.Dynamic(func() s.Attr {
-		tok := tokens.Get()
-		fg := tok.Text.Primary
-		hoverBg := tok.Action.GhostHover
-		hoverFg := fg
-		if danger {
-			fg = tok.Action.DangerText
-			hoverBg = tok.Action.DangerFill
-			hoverFg = tok.Action.OnDangerFill
-		}
-		return s.Of(
-			s.Direction(s.Horizontal),
-			s.Width(s.Fill),
-			s.MinHeight(30),
-			s.Padding(0, 8),
-			s.Gap(8),
-			s.Radius(tok.Radius.Control),
-			s.Align(s.Center),
-			s.Background(s.Transparent),
-			s.TextColor(fg),
-			s.Hover(s.Background(hoverBg), s.TextColor(hoverFg)),
-			s.Focused(s.Background(hoverBg), s.TextColor(hoverFg)),
-			s.Disabled(s.Background(s.Transparent), s.TextColor(tok.Disabled.Text)),
-		)
-	}))
+	item.Style(
+		s.Direction(s.Horizontal),
+		s.Width(s.Fill),
+		s.MinHeight(30),
+		s.Padding(0, 8),
+		s.Gap(8),
+		s.Align(s.Center),
+		s.Dynamic(func() s.Attr {
+			return swatchMenuItemAttr(tokens.Get(), danger)
+		}),
+	)
 	item.Children(func() {
 		ui.Icon(icon).Style(s.Width(14), s.Height(14), s.NoShrink(true)).AccessHidden(true)
 		ui.Text(labelFn).Style(
 			s.SingleLine(true),
-			s.Dynamic(func() s.Attr {
-				return s.FontSize(tokens.Get().Typography.Caption + 0.5)
-			}),
+			s.FontSize(func() float32 { return tokens.Get().Typography.Caption + 0.5 }),
 		).AccessHidden(true)
 	})
-	guard := mount.GuardPress(item, probe, nil, func() bool { return ui.Untrack(disabledFn) })
-	item.OnClick(func() {
-		if !guard.AllowClick() {
-			return
-		}
-		action()
-	})
+	mount.BindGuardedClick(item, func() bool {
+		return !ui.Untrack(disabledFn) && canEdit()
+	}, action)
+}
+
+func swatchMenuItemAttr(tok *theme.Tokens, danger bool) s.Attr {
+	fg := tok.Text.Primary
+	hoverBg := tok.Action.GhostHover
+	hoverFg := fg
+	if danger {
+		fg = tok.Action.DangerText
+		hoverBg = tok.Action.DangerFill
+		hoverFg = tok.Action.OnDangerFill
+	}
+	return s.Of(
+		s.Radius(tok.Radius.Control),
+		s.Background(s.Transparent),
+		s.TextColor(fg),
+		s.Hover(s.Background(hoverBg), s.TextColor(hoverFg)),
+		s.Focused(s.Background(hoverBg), s.TextColor(hoverFg)),
+		s.Disabled(s.Background(s.Transparent), s.TextColor(tok.Disabled.Text)),
+	)
 }

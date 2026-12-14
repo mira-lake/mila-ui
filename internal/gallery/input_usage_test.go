@@ -223,7 +223,7 @@ func TestCopiedMilestoneSnippets(t *testing.T) {
 	t.Run("project-session-list", func(t *testing.T) {
 		var model struct {
 			Nodes []sidebar.SidebarNode
-			Observations map[string]status.SessionStatusOptions
+			Observations map[string]sidebar.SessionStatus
 			RowMenus map[string]*menu.ActionMenuState
 			Archives map[string]*button.UndoButtonState
 			Archived map[string]bool

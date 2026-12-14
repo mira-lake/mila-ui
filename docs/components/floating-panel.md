@@ -24,7 +24,7 @@ In a multi-field `Panel`, the host validates the draft before calling `State.Clo
 
 - **Use a distinct anchor for each trigger.** By default, `Trigger` binds `State.Anchor()` when `TriggerOptions.Anchor` is nil, which supports at most one mounted default trigger per `State`. To mount multiple triggers sharing one `State`, pass a distinct caller-retained `*floatingpanel.Anchor` in each `TriggerOptions.Anchor`. For a custom row, call `anchor.Bind(row)` in the branch that mounts it. Unmounting detaches the element.
 - **`Source` and `OnConfirm`**: Pass a host-owned `Source` with a nonempty stable `ID`, monotonic `Revision`, and current `Value`. `OnConfirm` receives a `Change{ID, Revision, Value}` with the text verbatim. Check the ID and revision against the current host data at adoption time. Return nil only after saving the change and advancing the revision. Return an error if the request is stale or invalid. While the panel's source stays unchanged, it keeps the draft open, reports the error with `ui.RoleAlert`, and refocuses the input.
-- **Bind a changing source** through `TextPanelOptions.SourceFunc`, which overrides the static argument. A new revision of the same ID replaces the draft with `Source.Value` and clears the error. A different ID closes the old panel. Reopening with `OpenDraft` or a fresh `Open` starts from the current source without an old draft or error. Calling `SetDraft` immediately after `Open` preserves the preset draft. Set `ConfirmUnchanged` to submit unchanged text. Confirmation of unchanged text closes without calling `OnConfirm` by default.
+- **Bind a changing source** by passing `source func() Source` (such as `m.Source.Get`) directly to `floatingpanel.TextPanel`. A new revision of the same ID replaces the draft with `Source.Value` and clears the error. A different ID closes the old panel. Reopening with `OpenDraft` or a fresh `Open` starts from the current source without an old draft or error. Calling `SetDraft` immediately after `Open` preserves the preset draft. Set `ConfirmUnchanged` to submit unchanged text. Confirmation of unchanged text closes without calling `OnConfirm` by default.
 - **Synchronous vs. asynchronous helpers**: Synchronous in-panel helpers (such as inserting a prefix or resetting to the original value) may call `State.ReplaceDraft(sourceID, value)` as a source-ID check. Asynchronous helpers (such as AI-suggested titles) must capture `tok := state.DraftToken()` before starting background work and apply the result on the UI thread (for example via `Window.Update`) with `state.ReplaceDraftForToken(tok, value)`. A token binds the open session generation, ID, and revision known to the panel. Closing, reopening, switching items, or passing a new revision to `TextPanel` invalidates the previous token.
 - **`PanelOptions.OnClose`** fires at most once per open-to-close transition across every close path (Cancel, header close, Escape, backdrop click, accepted or unchanged `TextPanel` confirmation, host `State.Close()`, loss of the anchor, and `Source.ID` replacement), and never when validation keeps the panel open.
 
@@ -40,6 +40,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type SessionRename struct {
@@ -68,17 +69,16 @@ func (m *SessionRename) View() {
 		})
 	})
 
-	floatingpanel.TextPanel(&m.Panel, m.Source.Peek(), floatingpanel.TextPanelOptions{
-		SourceFunc: m.Source.Get,
+	floatingpanel.TextPanel(&m.Panel, m.Source.Get, floatingpanel.TextPanelOptions{
 		PanelOptions: floatingpanel.PanelOptions{
-			Title:     "Rename session",
-			Subtitle:  "Atlas Workspace",
+			Title:     prop.Str("Rename session"),
+			Subtitle:  prop.Str("Atlas Workspace"),
 			Icon:      icons.Pencil(),
 			Placement: floatingpanel.PlacementEnd,
 			Backdrop:  floatingpanel.BackdropScrim,
 		},
-		Label:       "Session name",
-		Placeholder: "Enter a new session name",
+		Label:       prop.Str("Session name"),
+		Placeholder: prop.Str("Enter a new session name"),
 		Actions: func() {
 			button.Button("+ "+m.Prefix, button.Options{
 				Style: button.Style{Variant: button.Neutral, Size: button.Small},
@@ -122,6 +122,6 @@ func (m *SessionRename) View() {
 - **Backdrop styles**: `BackdropScrim` (default) uses a light ambient veil with zero blur readback overhead so large windows stay smooth; `BackdropNone` leaves the background clear while keeping outside-click dismissal active; `BackdropBlur` opts into a subtle static frosted backdrop blur (`glass.Blur`).
 - **Dismiss the modal panel** with `Escape` or an outside click. Closing releases the modal scope immediately and restores Tab and accessibility access to the underlying controls. Focus returns to the anchor. If it is gone or disabled, the panel tries `PanelOptions.FallbackFocus` and then `State.Anchor()` without queuing focus on an absent element. The exiting panel ignores input. Both transitions use `ui.LivePose` and `ui.LiveOpacity` without rebuilding the surrounding tree.
 - **Text input keys and selection**: Single-line `TextPanel` selects all text on open and confirms on `Enter`. The editor is read-only while `Busy`. Multiline inputs default to 3–6 rows. Multiline `TextPanel` places the caret at the end on open, keeps `Enter` for newlines, and confirms on `Cmd/Ctrl+Enter`. Explicit `State.SelectDraft()` selects the entire draft in both single-line and multiline modes. Active IME composition guards both `Escape` and submit keys (`Enter` and `Cmd/Ctrl+Enter`) so candidate selection or cancellation never submits or closes the panel prematurely.
-- **Reduced motion**: Setting `ReduceMotion: true` or enabling the OS reduced-motion preference jumps open/close transitions immediately with zero animation frames; toggling reduced motion while already open never replays the entrance animation, and enabling it partway through exit settles immediately.
+- **Reduced motion**: Scoping with `theme.WithReducedMotion` or enabling the OS reduced-motion preference jumps open/close transitions immediately with zero animation frames; toggling reduced motion while already open never replays the entrance animation, and enabling it partway through exit settles immediately.
 
 [Implementation](../../ui/floatingpanel)

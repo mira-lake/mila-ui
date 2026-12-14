@@ -40,21 +40,20 @@ func (s *State) browserPalette() {
 	registerGalleryModShortcut(0, ui.KeyK, s.openBrowserPalette)
 	ui.Watch(b.Palette.Open.Get, func(open, _ bool) { b.paletteMounted = open })
 
-	commandpalette.Palette(&b.Palette, nil, commandpalette.Options{
-		TitleFunc:       browserLabel("shellPaletteTitle"),
-		PlaceholderFunc: browserLabel("shellPalettePlaceholder"),
-		ItemsFunc: func() []commandpalette.Item {
-			locale := s.currentLocale()
-			appearance := s.window.appearance.Get()
-			mode := uitheme.ModeOf(appearance.Theme)
-			if b.paletteItems == nil || b.paletteLocale != locale || b.paletteMode != mode || b.paletteHighContrast != s.HighContrast {
-				b.paletteItems = s.buildBrowserPaletteItems(locale, mode)
-				b.paletteLocale, b.paletteMode, b.paletteHighContrast = locale, mode, s.HighContrast
-			}
-			return b.paletteItems
-		},
-		OnChoose: s.runBrowserPaletteCommand,
-		OnSearch: func(query string) { s.searchCatalog(strings.TrimSpace(query)) },
+	commandpalette.Palette(&b.Palette, func() []commandpalette.Item {
+		locale := s.currentLocale()
+		appearance := s.window.appearance.Get()
+		mode := uitheme.ModeOf(appearance.Theme)
+		if b.paletteItems == nil || b.paletteLocale != locale || b.paletteMode != mode || b.paletteHighContrast != s.HighContrast {
+			b.paletteItems = s.buildBrowserPaletteItems(locale, mode)
+			b.paletteLocale, b.paletteMode, b.paletteHighContrast = locale, mode, s.HighContrast
+		}
+		return b.paletteItems
+	}, commandpalette.Options{
+		Title:       browserLabel("shellPaletteTitle"),
+		Placeholder: browserLabel("shellPalettePlaceholder"),
+		OnChoose:    s.runBrowserPaletteCommand,
+		OnSearch:    func(query string) { s.searchCatalog(strings.TrimSpace(query)) },
 	}).Key("browser-command-palette")
 }
 

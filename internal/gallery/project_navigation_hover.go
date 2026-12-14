@@ -112,7 +112,7 @@ type sessionHoverSample struct {
 	program        string
 	icon           *ui.SVG
 	runtime        status.SessionRuntimeKind
-	statusOpts     status.SessionStatusOptions
+	statusOpts     sidebar.SessionStatus
 	worktreeBranch string
 	activeWorkers  int
 	familyWorkers  int
@@ -129,7 +129,7 @@ func (d *sessionHoverCardsDemo) ensureSample(locale string) (sessionHoverSample,
 			program:        "Codex",
 			icon:           brands.OpenAI(),
 			runtime:        status.RuntimeAgent,
-			statusOpts:     status.SessionStatusOptions{Tone: status.SessionRunning, Unread: true, QueuePaused: true, ReservePauseSlot: true},
+			statusOpts:     sidebar.SessionStatus{Tone: status.SessionRunning, Unread: true, QueuePaused: true, ReservePauseSlot: true},
 			worktreeBranch: "feat/session-nav",
 			activeWorkers:  3,
 			familyWorkers:  12,
@@ -255,28 +255,37 @@ func renderSessionHoverTriggers(d *sessionHoverCardsDemo, compact bool) {
 	if compact {
 		size = button.Small
 	}
-	ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
+	galleryWithReduced(d.Reduced, func() {
+		ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
 
-		sessBtn := button.Button(navHoverCopy(locale, "TriggerSession"), button.Options{
-			Style: button.Style{Variant: button.Neutral, Size: size},
-			Icon:  icons.Sparkles,
-		})
-		if !compact {
-			ui.OnCleanup(d.Scope.Close)
-			hovercard.HoverCard(sessBtn, func() hovercard.Options {
-				return hovercard.Options{ID: "session-routing", Scope: &d.Scope, Placement: hovercard.BottomStart, Width: 352, MaxHeight: 420, Interactive: true, Label: navHoverCopy(locale, "SessionRoutingTitle"), OpenDelay: hovercard.SlowOpenDelay, WarmDelay: d.warmDelay(), Disabled: !d.Enabled.Get(), ReduceMotion: d.Reduced.Get()}
-			}, func() { ui.Dynamic(func() { sidebar.SessionHoverCardContent(d.sessionCardOptions(locale)) }) })
-		}
+			sessBtn := button.Button(navHoverCopy(locale, "TriggerSession"), button.Options{
+				Style: button.Style{Variant: button.Neutral, Size: size},
+				Icon:  icons.Sparkles,
+			})
+			if !compact {
+				ui.OnCleanup(d.Scope.Close)
+				ui.DynamicOn(d.warmDelay, func(warm time.Duration) {
+					hovercard.HoverCard(sessBtn, hovercard.Options{
+						ID: "session-routing", Scope: &d.Scope, Placement: hovercard.BottomStart, Width: 352, MaxHeight: 420,
+						Interactive: true, Label: prop.Str(navHoverCopy(locale, "SessionRoutingTitle")),
+						OpenDelay: hovercard.SlowOpenDelay, WarmDelay: warm, Disabled: inverted(d.Enabled),
+					}, func() { ui.Dynamic(func() { sidebar.SessionHoverCardContent(d.sessionCardOptions(locale)) }) })
+				})
+			}
 
-		wtBtn := button.Button(navHoverCopy(locale, "TriggerWorktree"), button.Options{
-			Style: button.Style{Variant: button.Neutral, Size: size},
-			Icon:  icons.GitBranch,
+			wtBtn := button.Button(navHoverCopy(locale, "TriggerWorktree"), button.Options{
+				Style: button.Style{Variant: button.Neutral, Size: size},
+				Icon:  icons.GitBranch,
+			})
+			if !compact {
+				ui.DynamicOn(d.warmDelay, func(warm time.Duration) {
+					hovercard.HoverCard(wtBtn, hovercard.Options{
+						ID: "wt-session-nav", Scope: &d.Scope, Placement: hovercard.BottomStart, Width: 352,
+						OpenDelay: hovercard.SlowOpenDelay, WarmDelay: warm, Disabled: inverted(d.Enabled),
+					}, func() { ui.Dynamic(func() { sidebar.WorktreeHoverCardContent(d.worktreeCardOptions(locale)) }) })
+				})
+			}
 		})
-		if !compact {
-			hovercard.HoverCard(wtBtn, func() hovercard.Options {
-				return hovercard.Options{ID: "wt-session-nav", Scope: &d.Scope, Placement: hovercard.BottomStart, Width: 352, OpenDelay: hovercard.SlowOpenDelay, WarmDelay: d.warmDelay(), Disabled: !d.Enabled.Get(), ReduceMotion: d.Reduced.Get()}
-			}, func() { ui.Dynamic(func() { sidebar.WorktreeHoverCardContent(d.worktreeCardOptions(locale)) }) })
-		}
 	})
 }
 
@@ -303,7 +312,7 @@ sidebar.SessionHoverCard(sessionTrigger, sidebar.SessionHoverCardOptions{
     OpenDelay: hovercard.SlowOpenDelay, WarmDelay: %s,
     Disabled: %t, ReduceMotion: %t,
     Title: title, Runtime: status.RuntimeAgent,
-    Status: status.SessionStatusOptions{Tone: status.SessionRunning, QueuePaused: true},
+    Status: sidebar.SessionStatus{Tone: status.SessionRunning, QueuePaused: true},
     Fields: orderedFields([]string{%s}),
     ActiveWorkers: 3, FamilyWorkers: 12,
     OnOpenFamily: openFamilyPanel,
@@ -447,16 +456,21 @@ func renderNavFieldOrder(order *reorderlist.State, fields *ui.Signal[*navFieldSe
 		}
 		return list
 	}
-	reorderlist.List(order, items, reorderlist.Options{
-		Surface: reorderlist.SurfaceInset, DragHandle: reorderlist.HandleRow, Label: label, HideNumbers: true, Compact: true, DisabledFunc: disabled, ReduceMotionFunc: reduced.Get,
-		OnReorder: func(m reorderlist.Move) {
-			rows := *fields.Peek()
-			if m.From < 0 || m.From >= len(rows) || rows[m.From].id != m.ID {
-				return
-			}
-			fields.Set(new(navFieldSet(reorderlist.MoveSlice(rows[:], m.From, m.To))))
-		},
-	})
+	galleryWithReduced(reduced, func() {
+		el := reorderlist.List(order, items, reorderlist.Options{
+			Surface: reorderlist.SurfaceInset, DragHandle: reorderlist.HandleRow, Label: prop.Str(label), HideNumbers: true, Compact: true,
+			OnReorder: func(m reorderlist.Move) {
+				rows := *fields.Peek()
+				if m.From < 0 || m.From >= len(rows) || rows[m.From].id != m.ID {
+					return
+				}
+				fields.Set(new(navFieldSet(reorderlist.MoveSlice(rows[:], m.From, m.To))))
+			},
+		})
+		if disabled != nil {
+			el.Disabled(disabled)
+		}
+	}, style.Width(style.Fill), style.MinWidth(0))
 }
 
 func projectNavigationHoverCatalogEntry() CatalogEntry {

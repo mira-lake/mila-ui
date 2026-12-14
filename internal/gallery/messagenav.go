@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 )
 
@@ -126,8 +127,11 @@ func (d *messageNavDemo) render(_ float32, variant int) {
 		})
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(12)).Children(func() {
 			messagenav.Navigator(&d.nav, entries, messagenav.NavigatorOptions{
-				Options: messagenav.Options{Label: messageNavText("Label"), Height: 320, ActiveIDFunc: d.active.Get, OnNavigate: navigate},
-				Prefs:   d.prefs, TotalTurns: 8, SavedTurns: 9, OnLatest: func() { navigate("turn-8") },
+				Options:    messagenav.Options{Label: prop.Str(messageNavText("Label")), Height: 320, ActiveID: d.active.Get, OnNavigate: navigate},
+				Prefs:      d.prefs,
+				TotalTurns: func() int { return 8 },
+				SavedTurns: func() int { return 9 },
+				OnLatest:   func() { navigate("turn-8") },
 				OnPrefsChange: func(p messagenav.NavigatorPrefs) {
 					if !p.IncludeReverted {
 						for _, b := range blocks {
@@ -227,7 +231,7 @@ func conversationMessage(b conversationBlock) ui.Element {
 				ui.Box().Style(style.Height(1), style.Grow(1), style.Background(style.Palette.Border.Alpha(.5)))
 			})
 		} else {
-			speechbubble.Bubble(speechbubble.Options{Text: b.entry.Label, Metadata: b.entry.Meta, MaxWidth: 460})
+			speechbubble.Bubble(speechbubble.Options{Text: prop.Str(b.entry.Label), Metadata: prop.Str(b.entry.Meta), MaxWidth: 460})
 		}
 		ui.Text(b.response).Style(style.Width(style.Fill), style.MinWidth(0), style.FontSize(14), style.LineHeight(1.7)).Selectable()
 	})
@@ -237,10 +241,10 @@ func conversationMessage(b conversationBlock) ui.Element {
 const messageNavUsage = `// Retain one NavigatorState per conversation/window.
 messagenav.Navigator(&state, anchors, messagenav.NavigatorOptions{
     Options: messagenav.Options{
-        Label: "Turns & chapters", ActiveIDFunc: readingAnchor.Get,
+        Label: prop.Str("Turns & chapters"), ActiveID: readingAnchor.Get,
         OnNavigate: locateOriginalAnchor,
     },
-    TotalTurns: totalTurns, SavedTurns: savedTurns,
+    TotalTurns: func() int { return totalTurns }, SavedTurns: func() int { return savedTurns },
     OnRefresh: refreshIndex, OnLatest: returnToLatest,
 })
 // Entry.Round supports exact numeric jumps; chapters retain independent IDs.

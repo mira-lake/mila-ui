@@ -5,6 +5,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -36,11 +37,11 @@ func (s *State) composerOriginalSize() {
 					Role(ui.RoleHeading).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Section) }), style.FontWeight(600))
 
 				speechbubble.Bubble(speechbubble.Options{
-					Text: galleryText(locale, "composerOriginalSizeRequest"), PreviewLines: -1,
+					Text: prop.Str(galleryText(locale, "composerOriginalSizeRequest")), PreviewLines: -1,
 				}).Key("request")
 
 				speechbubble.Bubble(speechbubble.Options{
-					Text: galleryText(locale, "composerOriginalSizeResponse"), PreviewLines: -1,
+					Text: prop.Str(galleryText(locale, "composerOriginalSizeResponse")), PreviewLines: -1,
 					Alignment: speechbubble.Start, Unframed: true,
 				}).Key("response")
 				ui.DynamicOn(func() string {
@@ -51,7 +52,7 @@ func (s *State) composerOriginalSize() {
 					return ""
 				}, func(text string) {
 					if strings.TrimSpace(text) != "" {
-						speechbubble.Bubble(speechbubble.Options{Text: text}).Key("sent")
+						speechbubble.Bubble(speechbubble.Options{Text: prop.Str(text)}).Key("sent")
 					}
 				})
 			})

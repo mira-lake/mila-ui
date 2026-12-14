@@ -30,6 +30,7 @@ package example
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -67,7 +68,7 @@ func (p *PrioritySettings) View() {
 	}
 
 	reorderlist.List(&p.List, items, reorderlist.Options{
-		Label: "Model routing priority",
+		Label: prop.Str("Model routing priority"),
 		OnReorder: func(mv reorderlist.Move) {
 			if p.PinTop && (mv.From == 0 || mv.To == 0) {
 				// Decline moves that change the first slot.
@@ -97,8 +98,8 @@ move arrives. Set it to true to decline moves into or out of the first slot.
     signal once. Each accepted move publishes a new slice.
   - Fewer than two items, a nil `OnReorder` or invalid IDs make the grips
     inert. Use `Item.Disabled` to lock a single entry while leaving its
-    actions independently available. `Options.Disabled` or `DisabledFunc`
-    disables the entire list, including its controls.
+    actions independently available. Disabling the returned list element
+    (via `.Disabled(...)`) disables the entire list, including its controls.
 - **Local preview vs. host commit**:
   - During a pointer drag on a grip handle, `reorderlist.List` previews neighbor
     displacement locally without mutating caller data (`State.Dragging()`,
@@ -183,12 +184,12 @@ move arrives. Set it to true to decline moves into or out of the first slot.
   - `HandleGripOnly` (default): restricts pointer drag initiation to the leading grip handle so `Title` and `Detail` stay freely selectable whenever `OnSelect` is `nil`.
   - `HandleRow`: extends pointer drag initiation across the row's non-action surface (grip, icon, and body) while keeping `Trailing` and `Actions` controls independent and clickable. `Title` and `Detail` disable text selection in this mode so pointer drags never fight text highlighting.
 - **Row selection and custom body (`Options.SelectedID`, `Options.OnSelect`, `Item.Body`)**:
-  - Supply `SelectedID` (or `SelectedIDFunc` for live selection) and `OnSelect` when clicking a row's non-action body should select it for side-pane inspection or detail editing without interfering with drag gestures: on reorderable `HandleRow` rows, pointer travel of `>= 4` DIP suppresses tap selection (`OnSelect`), lifting the row requires at least `4` DIP of vertical displacement, and a reorder commits only when dropped on a valid new slot. Supplying `OnSelect` also disables native text selection on `Title` and `Detail` (mutually exclusive with `HandleGripOnly && OnSelect == nil` prose selection) so row clicks select cleanly instead of highlighting text.
+  - Supply `SelectedID` (`prop.Text`, passing a signal getter for live selection) and `OnSelect` when clicking a row's non-action body should select it for side-pane inspection or detail editing without interfering with drag gestures: on reorderable `HandleRow` rows, pointer travel of `>= 4` DIP suppresses tap selection (`OnSelect`), lifting the row requires at least `4` DIP of vertical displacement, and a reorder commits only when dropped on a valid new slot. Supplying `OnSelect` also disables native text selection on `Title` and `Detail` (mutually exclusive with `HandleGripOnly && OnSelect == nil` prose selection) so row clicks select cleanly instead of highlighting text.
   - Supply `Item.Body` to replace the default `Title`/`Detail` center stack with custom synchronous content while `Item.Title` continues to supply accessible handle labels and live move announcements.
 - **Pre-drop policy validation (`Options.CanMove`, `GroupOptions.CanMove`)**:
   - When `CanMove` returns `false` for a candidate slot, pointer drags block landing (`State.TargetDisallowed() == true`, `CursorNotAllowed`, restrained forbidden header tint) and never commit on release; keyboard `Up`/`Down`/`Home`/`End` automatically skip disallowed slots to land on the next legal destination.
 - **Host-driven reorder FLIP motion**:
-  - When the host permutes the same stable `Item.ID` set programmatically while idle (for example, toggling a visibility switch in `ReorderableList-05` or clicking Reverse), rows glide smoothly to their new slots via native `ui.LivePose` (snapping cleanly under `ReduceMotion`).
+  - When the host permutes the same stable `Item.ID` set programmatically while idle (for example, toggling a visibility switch in `ReorderableList-05` or clicking Reverse), rows glide smoothly to their new slots via native `ui.LivePose` (snapping cleanly under `theme.WithReducedMotion` or system reduced motion).
 
 ## Bounded viewports, edge auto-scroll, and scale boundary
 
@@ -214,7 +215,7 @@ move arrives. Set it to true to decline moves into or out of the first slot.
   displacement. It is designed for short, user-curated priority lists (typically
   up to several dozen items) and does not virtualize unbounded multi-thousand-row
   datasets; use `ui/table` or `ui/list` when virtualized browsing is required.
-- When `Options.ReduceMotion` or the system reduced motion preference is active,
+- When `theme.WithReducedMotion` or the system reduced motion preference is active,
   slot swaps and drops snap accurately to exact geometry without spring travel,
   and all idle states settle to zero scheduled animation frames.
 

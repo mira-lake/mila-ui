@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -237,57 +238,72 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced b
 		})
 		panel := ui.Column().Key("workspace").Style(style.Width(style.Fill), style.MinWidth(0)).Hidden(func() bool { return d.Opened.Get() != nil })
 		panel.Children(func() {
-			searchresults.Panel(&d.Search, searchresults.Options{WidthFunc: panelWidth, Height: 480, ReduceMotion: reduced,
-				IconTintFunc: func() theme.Tint { return d.TintEdit.PreviewTint(d.IconTint.Get()) },
-				OnSearch:     func(r searchresults.Request) { d.submit(r, c.Now()) }, OnOpen: d.open,
-				Preview: func(p searchresults.Preview) ui.Element {
-					reader := d.reader(p.Document).State
-					p.OnReveal(func(result searchresults.Result) {
-						m := result.Match()
-						reader.Select(m.Start, m.End)
-						reader.Refresh()
-					})
-					tok := theme.TokensOf()
-					type highlights struct {
-						query   string
-						current searchresults.Range
-						tint    style.Color
+			tintKey := func() uint64 {
+				t := d.TintEdit.PreviewTint(d.IconTint.Get())
+				if !t.IsSet() {
+					return 0
+				}
+				return 1 | uint64(math.Float32bits(t.Amount(0)))<<1
+			}
+			galleryReduced(reduced, func() {
+				ui.DynamicOn(tintKey, func(k uint64) {
+					var iconTint theme.Tint
+					if k&1 != 0 {
+						iconTint = theme.TintAmount(math.Float32frombits(uint32(k >> 1)))
 					}
-					readers.WatchSnapshot(func() highlights {
-						t := tok.Get()
-						alpha := float32(.28)
-						if t.Mode == theme.AppearanceDark {
-							alpha = .24
-						} else if t.Mode == theme.AppearanceBlack {
-							alpha = .32
-						}
-						h := highlights{query: d.Search.RanQuery(), tint: t.Accent.Amber.Mark.Alpha(alpha)}
-						if current, ok := d.Search.Selected(); ok && current.Document() == p.Document {
-							h.current = current.Match()
-						}
-						return h
-					}, func(h, _ highlights) {
-						q := searchmatch.Compile(h.query, searchmatch.ModeSubstring)
-						bgs := reader.TextBackgrounds[:0]
-						if !q.Empty() {
-							for _, sp := range q.Spans(p.Document.Text()) {
-								if sp.Matched && (sp.Start != h.current.Start || sp.End != h.current.End) {
-									bgs = append(bgs, editor.TextBackground{Start: sp.Start, End: sp.End, Color: h.tint})
-								}
+					searchresults.Panel(&d.Search, searchresults.Options{Height: 480,
+						IconTint: iconTint,
+						OnSearch: func(r searchresults.Request) { d.submit(r, c.Now()) }, OnOpen: d.open,
+						Preview: func(p searchresults.Preview) ui.Element {
+							reader := d.reader(p.Document).State
+							p.OnReveal(func(result searchresults.Result) {
+								m := result.Match()
+								reader.Select(m.Start, m.End)
+								reader.Refresh()
+							})
+							tok := theme.TokensOf()
+							type highlights struct {
+								query   string
+								current searchresults.Range
+								tint    style.Color
 							}
-						}
-						reader.TextBackgrounds = bgs
-						reader.Refresh()
+							readers.WatchSnapshot(func() highlights {
+								t := tok.Get()
+								alpha := float32(.28)
+								if t.Mode == theme.AppearanceDark {
+									alpha = .24
+								} else if t.Mode == theme.AppearanceBlack {
+									alpha = .32
+								}
+								h := highlights{query: d.Search.RanQuery(), tint: t.Accent.Amber.Mark.Alpha(alpha)}
+								if current, ok := d.Search.Selected(); ok && current.Document() == p.Document {
+									h.current = current.Match()
+								}
+								return h
+							}, func(h, _ highlights) {
+								q := searchmatch.Compile(h.query, searchmatch.ModeSubstring)
+								bgs := reader.TextBackgrounds[:0]
+								if !q.Empty() {
+									for _, sp := range q.Spans(p.Document.Text()) {
+										if sp.Matched && (sp.Start != h.current.Start || sp.End != h.current.End) {
+											bgs = append(bgs, editor.TextBackground{Start: sp.Start, End: sp.End, Color: h.tint})
+										}
+									}
+								}
+								reader.TextBackgrounds = bgs
+								reader.Refresh()
+							})
+							var selected ui.Element
+							body := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
+							body.Children(func() {
+								selected = codeeditor.CodeEditor(reader, codeeditor.Options{Title: p.Document.Title(), Label: text("Preview"), HeightFunc: func() float32 { return p.Height() - 28 }, Style: codeStyle, HideHeader: true})
+							})
+							searchresults.FadePreview(body, p.Reveal)
+							return selected
+						},
 					})
-					var selected ui.Element
-					body := ui.Column().Style(style.Width(style.Fill), style.MinWidth(0))
-					body.Children(func() {
-						selected = codeeditor.CodeEditor(reader, codeeditor.Options{Title: p.Document.Title(), Label: text("Preview"), HeightFunc: func() float32 { return p.Height() - 28 }, Style: codeStyle, HideHeader: true})
-					})
-					searchresults.FadePreview(body, p.Reveal, reduced)
-					return selected
-				},
-			})
+				})
+			}, style.Width(style.Fill), style.MinWidth(0))
 		})
 		ui.DynamicOn(d.Opened.Get, func(doc *searchresults.Document) {
 			if doc == nil {
@@ -313,7 +329,7 @@ func renderSearchResultsWithStyle(d *searchResultsDemo, width float32, reduced b
 			})
 		})
 	})
-	commandpalette.Palette(&d.Palette, nil, commandpalette.Options{OnSearch: func(query string) {
+	commandpalette.Palette(&d.Palette, []commandpalette.Item(nil), commandpalette.Options{OnSearch: func(query string) {
 		d.Opened.Set(nil)
 		d.submit(d.Search.Begin(query), c.Now())
 		d.Search.FocusQuery()

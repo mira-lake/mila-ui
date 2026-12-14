@@ -154,7 +154,7 @@ func TestDateReelSourceSettings(t *testing.T) {
 			t.Fatal("MinuteStep not reflected in source")
 		}
 		d.Disabled.Set(true)
-		if !strings.Contains(d.source(index, "en"), "Disabled: true") {
+		if !strings.Contains(d.source(index, "en"), ".Disabled(true)") {
 			t.Fatal("Disabled not reflected in source")
 		}
 	}

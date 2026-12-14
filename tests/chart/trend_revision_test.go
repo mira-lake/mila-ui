@@ -9,6 +9,7 @@ import (
 	native "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // Three series share the same 256 sample positions. Only the most recent
@@ -31,7 +32,7 @@ func newTrendStream(tb testing.TB, area bool) *trendStream {
 	tb.Helper()
 	s := &trendStream{data: areaPathData(256)}
 	s.revise(tb)
-	options := chart.LineChartOptions{Height: 120, HideLegend: true, Range: &chart.LineChartRange{Min: 0, Max: 100}}
+	options := chart.LineChartOptions{Height: 120, HideLegend: true, Range: staticRange(&chart.LineChartRange{Min: 0, Max: 100})}
 	s.view = newPlotTester(tb, func() {
 		motion.Adopt(motion.Policy{MaxFPS: 120})
 		if area {
@@ -100,7 +101,7 @@ func TestTrendRevisionMatchesSeriesAndPointIDs(t *testing.T) {
 				t.Fatal(err)
 			}
 			view := newPlotTester(t, func() {
-				o := chart.LineChartOptions{Label: "Trend", Range: &chart.LineChartRange{Min: 0, Max: 100}, ShowPoints: true, HideLegend: true}
+				o := chart.LineChartOptions{Label: prop.Str("Trend"), Range: staticRange(&chart.LineChartRange{Min: 0, Max: 100}), ShowPoints: true, HideLegend: true}
 				if name == "LineChart" {
 					chart.LineChart(&state, o)
 				} else {
@@ -151,7 +152,7 @@ func TestTrendMarkerAtScrollEdge(t *testing.T) {
 			}
 			view := newPlotTester(t, func() {
 				ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).Scrollbars(false).TrackScroll(scroll).Children(func() {
-					o := chart.LineChartOptions{Label: "Trend", Height: 120, HideLegend: true, ShowPoints: true, Range: &chart.LineChartRange{Min: 0, Max: 100}}
+					o := chart.LineChartOptions{Label: prop.Str("Trend"), Height: 120, HideLegend: true, ShowPoints: true, Range: staticRange(&chart.LineChartRange{Min: 0, Max: 100})}
 					if name == "AreaChart" {
 						chart.AreaChart(&state, chart.AreaChartOptions{LineChartOptions: o})
 					} else {
@@ -188,7 +189,7 @@ func TestTrendMarkersRequirePlotWidth(t *testing.T) {
 				ui.Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 					ui.Box().Style(style.Width(44))
 					ui.Column().Style(style.Width(32), style.MinWidth(0)).Children(func() {
-						o := chart.LineChartOptions{Label: "Trend", Height: 115, HideLegend: true, ShowPoints: true, Range: &chart.LineChartRange{Min: 0, Max: 100}}
+						o := chart.LineChartOptions{Label: prop.Str("Trend"), Height: 115, HideLegend: true, ShowPoints: true, Range: staticRange(&chart.LineChartRange{Min: 0, Max: 100})}
 						if name == "AreaChart" {
 							chart.AreaChart(&state, chart.AreaChartOptions{LineChartOptions: o})
 						} else {

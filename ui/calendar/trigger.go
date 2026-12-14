@@ -1,0 +1,282 @@
+package calendar
+
+import (
+	s "github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
+)
+
+type triggerOptions struct {
+	label        prop.Text
+	buttonLabel  prop.Text
+	leadingIcon  func() *ui.SVG
+	triggerStyle s.Attr
+	textAttr     s.Attr
+	clearLabel   prop.Text
+	clearable    bool
+	hasValue     func() bool
+	readOnly     prop.Bool
+}
+
+type triggerMount struct {
+	anchor   ui.Element
+	tokens   ui.Reader[*theme.Tokens]
+	disabled ui.Reader[bool]
+}
+
+// mountDateTrigger renders the shared caption, trigger button, and optional
+// inline clear button inside a caller-created root column without touching the
+// returned trigger's native Disabled binding or ObserveInput slot.
+func mountDateTrigger(
+	root ui.Element,
+	o triggerOptions,
+	display ui.Reader[*fieldDisplay],
+	onToggle func(),
+	onClear func(),
+) triggerMount {
+	tokens := paintutil.ObserveTheme(root)
+	captionSig := ui.NewSignal(ui.Element{}).OwnedWrite()
+	disSig := ui.NewSignal(false).OwnedWrite()
+	var anchor ui.Element
+	var disSentinel ui.Element
+	var anchorDis ui.Reader[bool]
+
+	effDis := readers.Pair[bool]{
+		Read: disSig.Get,
+		Sample: func() bool {
+			if anchor.Valid() && disSentinel.Valid() && paintutil.DisabledNow(anchor, disSentinel) {
+				return true
+			}
+			if anchorDis != nil {
+				return anchorDis.Peek()
+			}
+			return disSig.Peek()
+		},
+	}
+
+	root.Children(func() {
+		if o.label != nil {
+			hasLabel := ui.NewMemo(func() bool { return o.label() != "" })
+			ui.Show(hasLabel, func() {
+				el := ui.Text(o.label).Style(paintutil.BodySize(tokens), s.FontWeight(s.Medium))
+				captionSig.Set(el)
+				ui.OnCleanup(func() {
+					if captionSig.Peek() == el {
+						captionSig.Set(ui.Element{})
+					}
+				})
+			})
+		}
+
+		showClearMemo := ui.NewMemo(func() bool {
+			return o.clearable && o.hasValue != nil && o.hasValue() && !disSig.Get()
+		})
+
+		ui.Row().BaseStyle(dateFieldTriggerRowBase).Children(func() {
+			btnLabel := o.buttonLabel
+			if btnLabel == nil {
+				btnLabel = o.label
+			}
+			opts := button.Options{
+				Content: func() {
+					if o.leadingIcon != nil {
+						ui.Icon(o.leadingIcon).BaseStyle(dateFieldIconBase).AccessHidden(true)
+					} else {
+						ui.Icon(icons.Calendar()).BaseStyle(dateFieldIconBase).AccessHidden(true)
+					}
+					ui.Text(func() string { return display.Get().text }).
+						BaseStyle(dateFieldTextBase).
+						Style(o.textAttr, s.Dynamic(func() s.Attr {
+							dm := display.Get()
+							if dm.placeholder && !disSig.Get() {
+								return s.TextColor(tokens.Get().Text.Muted)
+							}
+							return s.Attr{}
+						}))
+					if o.clearable {
+						ui.Show(showClearMemo, func() {
+							ui.Box().BaseStyle(dateFieldClearSpacerBase).AccessHidden(true)
+						})
+					}
+					ui.Icon(icons.ChevronDown()).BaseStyle(dateFieldIconBase).AccessHidden(true)
+				},
+			}
+			anchor = button.Button(btnLabel, opts).
+				Role(ui.RolePopUpButton).
+				Style(o.triggerStyle)
+
+			anchorDis = paintutil.EffectiveDisabled(anchor)
+			disSentinel = paintutil.DisabledProbe(anchor)
+			alive := mount.Alive()
+			readers.WatchBool(anchorDis.Get, func(d, _ bool) {
+				if *alive {
+					disSig.Set(d)
+				}
+			})
+
+			if o.label != nil {
+				readers.WatchUint64(func() uint64 { return captionSig.Get().ID() }, func(_, _ uint64) {
+					if capEl := captionSig.Peek(); anchor.Valid() && capEl.Valid() {
+						anchor.LabelledBy(capEl)
+					}
+				})
+			}
+
+			mount.BindRootGuardedClick(anchor, func() bool {
+				ui.Flush()
+				return !effDis.Peek()
+			}, func() {
+				if onToggle != nil {
+					onToggle()
+				}
+			})
+
+			if o.clearable {
+				ui.Show(showClearMemo, func() {
+					clearDis := func() bool { return disSig.Get() || prop.ReadBool(o.readOnly) }
+					attachInlineClearButton(tokens, o.clearLabel, clearDis, func() {
+						ui.Flush()
+						if effDis.Peek() || paintutil.DisabledNow(anchor, disSentinel) || readers.PeekBool(o.readOnly) {
+							return
+						}
+						if onClear != nil {
+							onClear()
+						}
+					})
+				})
+			}
+		})
+	})
+
+	ui.OnCleanup(func() {
+		captionSig.Set(ui.Element{})
+		anchor = ui.Element{}
+		disSentinel = ui.Element{}
+	})
+
+	return triggerMount{
+		anchor:   anchor,
+		tokens:   tokens,
+		disabled: effDis,
+	}
+}
+
+func attachInlineClearButton(
+	tokens ui.Reader[*theme.Tokens],
+	label prop.Text,
+	disabled func() bool,
+	onClick func(),
+) {
+	ui.Box().
+		BaseStyle(dateFieldClearWrapBase).
+		PassThrough(true).
+		Style(s.InsetEnd(func() float32 {
+			return paintutil.NativeSpace(tokens.Get(), 3) + theme.IconDefault + 4
+		})).
+		Children(func() {
+			clearBtn := button.IconButton(label, icons.X(), button.Style{
+				Variant: button.Quiet,
+				Size:    button.Small,
+			}).Disabled(disabled).Style(
+				s.Width(22),
+				s.Height(22),
+				s.Radius(func() float32 { return tokens.Get().Radius.Small }),
+			)
+			mount.BindGuardedClick(clearBtn, func() bool { return !ui.Untrack(disabled) }, onClick)
+		})
+}
+
+type popupBinding struct {
+	openSig      *ui.Signal[bool]
+	sessionSig   *ui.Signal[uint64]
+	activeGen    func() uint64
+	act          func() bool
+	anchorLayout *overlay.AnchorLayout
+}
+
+type popupLifecycle struct {
+	openSig     *ui.Signal[bool]
+	openSeq     *ui.Signal[uint64]
+	isPresented func() bool
+	onBegin     func()
+	onClose     func()
+	onDiscard   func()
+}
+
+// bindDatePopup coordinates a picker's state open signal, PopoverBase open
+// signal, session generation, anchor availability watch, and anchor layout.
+func bindDatePopup(anchor ui.Element, disabled ui.Reader[bool], lc popupLifecycle) popupBinding {
+	popupOpenSig := ui.NewSignal(false).OwnedWrite()
+	sessionSig := ui.NewSignal(uint64(0)).OwnedWrite()
+	var activeGen uint64
+	var sessionSeq uint64
+	alive := mount.Alive()
+
+	readers.WatchUint64(func() uint64 {
+		op := lc.openSig.Get()
+		seq := lc.openSeq.Get()
+		v := seq << 1
+		if op {
+			v |= 1
+		}
+		return v
+	}, func(next, _ uint64) {
+		if !*alive {
+			return
+		}
+		if next&1 == 0 {
+			activeGen = 0
+			lc.onClose()
+			popupOpenSig.Set(false)
+			return
+		}
+		if disabled.Peek() {
+			activeGen = 0
+			sessionSig.Set(0)
+			lc.onDiscard()
+			popupOpenSig.Set(false)
+			return
+		}
+		if !lc.isPresented() || activeGen == 0 {
+			sessionSeq++
+			activeGen = sessionSeq
+			lc.onBegin()
+			sessionSig.Set(activeGen)
+		}
+		popupOpenSig.Set(true)
+	})
+
+	// Mirror PopoverBase-initiated dismissal (Escape / outside click) back to state.
+	readers.WatchBool(popupOpenSig.Get, func(open, prev bool) {
+		if *alive && !open && prev {
+			activeGen = 0
+			lc.onClose()
+		}
+	})
+
+	act := overlay.WatchAnchorWith(anchor, overlay.WatchAnchorOptions{
+		Open:     popupOpenSig,
+		Disabled: disabled,
+		Discard: func() {
+			activeGen = 0
+			sessionSig.Set(0)
+			lc.onDiscard()
+		},
+	})
+	anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(anchor), disabled)
+
+	return popupBinding{
+		openSig:      popupOpenSig,
+		sessionSig:   sessionSig,
+		activeGen:    func() uint64 { return activeGen },
+		act:          act,
+		anchorLayout: anchorLayout,
+	}
+}

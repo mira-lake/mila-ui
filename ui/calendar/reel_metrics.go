@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,6 +21,16 @@ func reelAlignToStyle(a calendarcore.ReelAlign) s.Alignment {
 	default:
 		return s.Center
 	}
+}
+
+func reelFontFamily(tok *theme.Tokens) string {
+	if tok == nil {
+		return ""
+	}
+	if tok.Native != nil && tok.Native.Font != "" {
+		return tok.Native.Font
+	}
+	return tok.Typography.UIFont
 }
 
 type reelMetricsCache struct {
@@ -46,14 +57,11 @@ func measureReelTextWidth(c *ui.Context, font string, txt string, fontSize float
 	if txt == "" || c == nil {
 		return 0
 	}
-	var fontAttr, featAttr s.Attr
-	if font != "" {
-		fontAttr = s.Font(font)
-	}
+	features := ""
 	if tabular {
-		featAttr = s.FontFeatures("tnum")
+		features = "tnum"
 	}
-	w := c.ShapeText(txt, s.Of(fontAttr, s.FontSize(fontSize), s.FontWeight(weight), featAttr), 0).Width
+	w := textmeasure.WidthIn(c, nil, txt, font, fontSize, weight, features)
 	return float32(math.Ceil(float64(w)))
 }
 
@@ -110,14 +118,7 @@ type reelLayoutKey struct {
 }
 
 func (m *reelMetricsCache) measureColumns(c *ui.Context, tok *theme.Tokens, p calendarcore.ReelDomain, availableWidth, fontSize float32) ([]calendarcore.ReelColSpec, float32, float32, float32) {
-	font := ""
-	if tok != nil {
-		if tok.Native != nil && tok.Native.Font != "" {
-			font = tok.Native.Font
-		} else {
-			font = tok.Typography.UIFont
-		}
-	}
+	font := reelFontFamily(tok)
 	key := reelLayoutKey{
 		locale: reelLocale(c), family: font, fontSize: fontSize, available: availableWidth,
 		minDay: calendarcore.DateNumber(p.MinDay), maxDay: calendarcore.DateNumber(p.MaxDay), step: p.MinuteStep,

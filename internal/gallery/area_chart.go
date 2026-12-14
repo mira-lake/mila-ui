@@ -93,7 +93,7 @@ func formatAreaValue(v float64) string {
 }
 
 func (d *areaChartDemo) options(index int, language string) uichart.AreaChartOptions {
-	o := uichart.AreaChartOptions{LineChartOptions: uichart.LineChartOptions{Label: areaCopy(language, "ChartLabel"), Description: lineCopy(language, "InspectHelp"), Unit: "kToken", Height: 250, Curve: chart.CurveMonotone, ShowPointsFunc: d.Points.Get, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get, LoadingFunc: d.loading, ErrorFunc: func() string { return d.failure(language) }, FormatValue: formatAreaValue}, Gradient: index == 1}
+	o := uichart.AreaChartOptions{LineChartOptions: uichart.LineChartOptions{Label: prop.Str(areaCopy(language, "ChartLabel")), Description: prop.Str(lineCopy(language, "InspectHelp")), Unit: prop.Str("kToken"), Height: 250, Curve: chart.CurveMonotone, Loading: d.loading, Error: func() string { return d.failure(language) }, FormatValue: formatAreaValue}, Gradient: index == 1}
 	if index == 0 {
 		o.Curve = chart.CurveLinear
 	}
@@ -118,19 +118,35 @@ func renderAreaChart(index int, d *areaChartDemo, compact bool) {
 	})
 	o := d.options(index, language)
 	if compact {
-		o.Label, o.Unit, o.Description = "", "", ""
+		o.Label, o.Unit, o.Description = nil, nil, nil
 		o.Height = 96
 		o.HideLegend = true
-		o.ReduceMotionFunc = nil
-		o.ReduceMotion = true
 	}
-	ui.DynamicOn(d.empty, func(empty bool) {
-		state := &d.Chart
-		if empty {
-			state = &d.Empty
-		}
-		uichart.AreaChart(state, o)
-	})
+	mountChart := func() {
+		ui.DynamicOn(func() uint8 {
+			var bits uint8
+			if d.empty() {
+				bits |= 1
+			}
+			if d.Points.Get() {
+				bits |= 2
+			}
+			return bits
+		}, func(bits uint8) {
+			state := &d.Chart
+			if bits&1 != 0 {
+				state = &d.Empty
+			}
+			opts := o
+			opts.ShowPoints = bits&2 != 0
+			uichart.AreaChart(state, opts).Disabled(d.Disabled.Get)
+		})
+	}
+	if compact {
+		galleryWithReduced(prop.True, mountChart, style.Width(style.Fill), style.MinWidth(0))
+		return
+	}
+	galleryWithReduced(d.Reduced, mountChart, style.Width(style.Fill), style.MinWidth(0))
 }
 
 func (d *areaChartDemo) source(index int, language string) string {
@@ -161,7 +177,7 @@ func (d *areaChartDemo) source(index int, language string) string {
 			}
 			b.WriteString("}},\n")
 		}
-		b.WriteString("    },\n}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View\nchart.AreaChart(&model.Chart, chart.AreaChartOptions{\n    LineChartOptions: chart.LineChartOptions{\n")
+		b.WriteString("    },\n}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View\n")
 		o := d.options(index, language)
 		curve := "mygochart.CurveMonotone"
 		if index == 0 {
@@ -171,7 +187,19 @@ func (d *areaChartDemo) source(index int, language string) string {
 		if index == 4 {
 			formatSrc = "func(v float64) string { return fmt.Sprintf(\"%.1f\", v) }"
 		}
-		fmt.Fprintf(&b, "        Label: %q, Description: %q, Unit: %q, Height: 250,\n        Curve: %s, ShowPoints: %t, Disabled: %t, ReduceMotion: %t,\n        Loading: %t, Error: %q,\n        FormatValue: %s,\n    },\n    Mode: %s, Gradient: %t,\n})", o.Label, o.Description, o.Unit, curve, o.ShowPointsFunc(), o.DisabledFunc(), o.ReduceMotionFunc(), o.LoadingFunc(), o.ErrorFunc(), formatSrc, []string{"chart.AreaOverlay", "chart.AreaStacked", "chart.AreaNormalized"}[o.Mode], o.Gradient)
+		loadStr := "prop.False"
+		if d.loading() {
+			loadStr = "prop.True"
+		}
+		disabledSuffix := ""
+		if d.Disabled.Get() {
+			disabledSuffix = ".Disabled(true)"
+		}
+		call := fmt.Sprintf("chart.AreaChart(&model.Chart, chart.AreaChartOptions{\n    LineChartOptions: chart.LineChartOptions{\n        Label: prop.Str(%q), Description: prop.Str(%q), Unit: prop.Str(%q), Height: 250,\n        Curve: %s, ShowPoints: %t,\n        Loading: %s, Error: prop.Str(%q),\n        FormatValue: %s,\n    },\n    Mode: %s, Gradient: %t,\n})%s", prop.ReadText(o.Label), prop.ReadText(o.Description), prop.ReadText(o.Unit), curve, d.Points.Get(), loadStr, d.failure(language), formatSrc, []string{"chart.AreaOverlay", "chart.AreaStacked", "chart.AreaNormalized"}[o.Mode], o.Gradient, disabledSuffix)
+		if d.Reduced.Get() {
+			call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
+		}
+		b.WriteString(call)
 		return b.String()
 	})
 }

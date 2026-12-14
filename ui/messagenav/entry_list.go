@@ -76,6 +76,10 @@ func snapshotEntries(current *entrySnapshot, n int, at func(int) Entry) *entrySn
 	return rows
 }
 
+func snapshotView(current *entrySnapshot, v *entryView) *entrySnapshot {
+	return snapshotEntries(current, v.EntryCount(), func(i int) Entry { return v.entryAt(i) })
+}
+
 func (r *entrySnapshot) lookup(id string) (int, Entry) {
 	i, ok := r.byID[id]
 	if !ok {
@@ -101,13 +105,14 @@ func (r *entrySelection) list(scroll *ui.ScrollState, label func() string, row f
 		func(k string) string { return k },
 		func(k string, _ ui.ListRow) {
 			// Replacing a pressed entry retires its gesture even if the ID stays.
-			mount.Keyed(func() Entry {
+			mount.KeyedAny(func() any {
 				rows := r.rows.Get()
 				if i, ok := rows.byKey[k]; ok {
 					return rows.items[i]
 				}
 				return Entry{}
-			}, func(e Entry) {
+			}, func(v any) {
+				e := v.(Entry)
 				if _, ok := r.rows.Peek().byKey[k]; ok {
 					row(e.ID, k)
 				}
@@ -191,27 +196,68 @@ func revealEntry(list *entryList, idx int, cmd messagenavcore.ScrollCommand) {
 }
 
 // A row can retire without a release or cancel. Its replacement can have the
-// same entry key but owns a different press.
-func (r *entrySelection) bindPress(b ui.Element) {
+// same entry key but owns a different press. The returned predicate reports
+// whether a non-primary pointer hijack should block the next click.
+func (r *entrySelection) bindPress(b ui.Element) func() bool {
+	c := ui.Current()
 	owner := b.ID()
+	alive := true
+	var (
+		primaryDown bool
+		hijacked    bool
+	)
 	release := func() {
 		if r.pressedBy == owner {
 			r.pressedBy = 0
 		}
+		primaryDown = false
 	}
-	ui.OnCleanup(release)
+	ui.OnCleanup(func() {
+		alive = false
+		release()
+	})
 	b.OnPointer(func(ev ui.PointerEvent) {
 		switch ev.Kind {
 		case ui.PointerPress:
 			if ev.Button == 0 {
 				r.pressedBy = owner
+				primaryDown = true
+				hijacked = false
+			} else {
+				primaryDown = false
 			}
-		case ui.PointerRelease, ui.PointerCancel:
-			if ev.Kind == ui.PointerCancel || ev.Button == 0 {
-				release()
+		case ui.PointerRelease:
+			if ev.Button != 0 {
+				return
 			}
+			wasPrimary := primaryDown
+			release()
+			if !wasPrimary {
+				hijacked = true
+				c.Post(func() {
+					if alive {
+						hijacked = false
+					}
+				})
+			} else {
+				hijacked = false
+			}
+		case ui.PointerCancel:
+			release()
+			hijacked = false
 		}
 	})
+	b.OnKey(func(ui.KeyEvent) bool {
+		hijacked = false
+		return false
+	})
+	return func() bool {
+		if hijacked {
+			hijacked = false
+			return true
+		}
+		return false
+	}
 }
 
 // Only keyboard and typeahead selection should navigate here. Clicks and

@@ -80,6 +80,11 @@ type SessionMenuOptions struct {
 // session context menu so callers can pass options directly to
 // [SessionActionMenu] or inspect and extend the structured items.
 func SessionMenuItems(o SessionMenuOptions) []menu.ActionItem {
+	return sessionMenuItemsIn(ui.Current(), o)
+}
+
+func sessionMenuItemsIn(c *ui.Context, o SessionMenuOptions) []menu.ActionItem {
+	loc := i18n.ResolveLocaleIn(c)
 	invoke := func(action SessionMenuActionID) func(string) {
 		if o.OnAction == nil {
 			return nil
@@ -91,61 +96,61 @@ func SessionMenuItems(o SessionMenuOptions) []menu.ActionItem {
 		holdDur = DefaultSessionDeleteHoldDuration
 	}
 
-	hibLabel := i18n.Text("sessionMenuHibernate", nil)
+	hibLabel := i18n.TextFor(loc, "sessionMenuHibernate", nil)
 	hibIcon := icons.Moon()
 	if o.Tone == status.SessionHibernated {
-		hibLabel = i18n.Text("sessionMenuResume", nil)
+		hibLabel = i18n.TextFor(loc, "sessionMenuResume", nil)
 		hibIcon = icons.Play()
 	}
 
 	items := make([]menu.ActionItem, 0, 6+len(o.ExtraActions))
 	items = append(items,
 		menu.ActionItem{
-			ID:          string(SessionActionOpen),
-			Label:       i18n.Text("sessionMenuOpen", nil),
-			Section:     0,
-			LeadingIcon: icons.AppWindow(),
-			OnInvoke:    invoke(SessionActionOpen),
+			ID:       string(SessionActionOpen),
+			Label:    i18n.TextFor(loc, "sessionMenuOpen", nil),
+			Section:  0,
+			Icon:     icons.AppWindow(),
+			OnInvoke: invoke(SessionActionOpen),
 		},
 		menu.ActionItem{
-			ID:          string(SessionActionFork),
-			Label:       i18n.Text("sessionMenuFork", nil),
-			Command:     "/fork",
-			Section:     0,
-			LeadingIcon: icons.GitFork(),
-			OnInvoke:    invoke(SessionActionFork),
+			ID:       string(SessionActionFork),
+			Label:    i18n.TextFor(loc, "sessionMenuFork", nil),
+			Command:  "/fork",
+			Section:  0,
+			Icon:     icons.GitFork(),
+			OnInvoke: invoke(SessionActionFork),
 		},
 		menu.ActionItem{
-			ID:          string(SessionActionHibernate),
-			Label:       hibLabel,
-			Section:     1,
-			LeadingIcon: hibIcon,
-			OnInvoke:    invoke(SessionActionHibernate),
+			ID:       string(SessionActionHibernate),
+			Label:    hibLabel,
+			Section:  1,
+			Icon:     hibIcon,
+			OnInvoke: invoke(SessionActionHibernate),
 		},
 		menu.ActionItem{
-			ID:          string(SessionActionMarkRead),
-			Label:       i18n.Text("sessionMenuMarkRead", nil),
-			Section:     1,
-			LeadingIcon: icons.Check(),
-			Disabled:    !status.SessionHasUnread(o.Tone, o.Unread),
-			OnInvoke:    invoke(SessionActionMarkRead),
+			ID:       string(SessionActionMarkRead),
+			Label:    i18n.TextFor(loc, "sessionMenuMarkRead", nil),
+			Section:  1,
+			Icon:     icons.Check(),
+			Disabled: !status.SessionHasUnread(o.Tone, o.Unread),
+			OnInvoke: invoke(SessionActionMarkRead),
 		},
 		menu.ActionItem{
-			ID:          string(SessionActionArchive),
-			Label:       i18n.Text("sessionMenuArchive", nil),
-			Command:     "/archive",
-			Section:     2,
-			LeadingIcon: icons.Archive(),
-			OnInvoke:    invoke(SessionActionArchive),
+			ID:       string(SessionActionArchive),
+			Label:    i18n.TextFor(loc, "sessionMenuArchive", nil),
+			Command:  "/archive",
+			Section:  2,
+			Icon:     icons.Archive(),
+			OnInvoke: invoke(SessionActionArchive),
 		},
 		menu.ActionItem{
 			ID:           string(SessionActionDelete),
-			Label:        i18n.Text("sessionMenuHoldDelete", nil),
+			Label:        i18n.TextFor(loc, "sessionMenuHoldDelete", nil),
 			Command:      "/delete",
 			Section:      2,
 			Danger:       true,
 			HoldDuration: holdDur,
-			LeadingIcon:  icons.Trash2(),
+			Icon:         icons.Trash2(),
 			OnInvoke:     invoke(SessionActionDelete),
 		},
 	)
@@ -164,32 +169,38 @@ func SessionActionMenu(state *menu.ActionMenuState, o SessionMenuOptions, contex
 
 // SessionActionMenuFunc updates a mounted menu from the host's reactive source.
 func SessionActionMenuFunc(state *menu.ActionMenuState, source func() SessionMenuOptions, contextTarget ui.Element) ui.Element {
+	c := ui.Current()
 	read := ui.NewMemo(func() *SessionMenuOptions { o := source(); return &o })
 	detail := func() string {
 		o := read.Get()
 		if t := strings.TrimSpace(o.Detail); t != "" {
 			return t
 		}
-		return status.SessionStatusText(o.Tone)
+		return status.SessionStatusTextIn(c, o.Tone)
 	}
 	trigger := func() string {
 		o := read.Get()
 		if t := strings.TrimSpace(o.TriggerLabel); t != "" {
 			return t
 		}
+		loc := i18n.ResolveLocaleIn(c)
 		if strings.TrimSpace(o.Title) != "" {
-			return i18n.Text("sessionMenuTrigger", map[string]any{"title": o.Title})
+			return i18n.TextFor(loc, "sessionMenuTrigger", map[string]any{"title": o.Title})
 		}
-		return i18n.Text("sessionMenuTriggerFallback", nil)
+		return i18n.TextFor(loc, "sessionMenuTriggerFallback", nil)
 	}
+	init := read.Peek()
 	return menu.ActionMenu(state, menu.ActionMenuOptions{
-		ObjectIDFunc:     func() string { return read.Get().ObjectID },
-		TriggerLabelFunc: trigger,
-		OutcomeFunc:      func() string { return read.Get().Outcome },
-		ContextOnlyFunc:  func() bool { return read.Get().ContextOnly },
-		DisabledFunc:     func() bool { return read.Get().Disabled },
-		MaxHeightFunc:    func() float32 { return read.Get().MaxHeight },
-		ActionsFunc:      func() []menu.ActionItem { return SessionMenuItems(*read.Get()) },
-		TitleFunc:        func() string { return read.Get().Title }, DetailFunc: detail, HeaderIconFunc: func() *ui.SVG { return read.Get().HeaderIcon }, TrailingIconModeFunc: func() menu.TrailingIconMode { return read.Get().TrailingIconMode },
+		ObjectID:         func() string { return read.Get().ObjectID },
+		TriggerLabel:     trigger,
+		Outcome:          func() string { return read.Get().Outcome },
+		ContextOnly:      init.ContextOnly,
+		Disabled:         func() bool { return read.Get().Disabled },
+		MaxHeight:        init.MaxHeight,
+		Actions:          func() []menu.ActionItem { return sessionMenuItemsIn(c, *read.Get()) },
+		Title:            func() string { return read.Get().Title },
+		Detail:           detail,
+		HeaderIcon:       func() *ui.SVG { return read.Get().HeaderIcon },
+		TrailingIconMode: init.TrailingIconMode,
 	}, contextTarget)
 }

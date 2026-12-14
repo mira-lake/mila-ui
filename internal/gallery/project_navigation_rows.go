@@ -140,12 +140,12 @@ func renderWorktreeElementRow(branch string, expanded *ui.Signal[bool], counts f
 		ui.Show(func() bool { return reserve() || running() > 0 }, func() {
 			ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(theme.SpaceInline)).Children(func() {
 				ui.Show(func() bool { return shells() > 0 }, func() {
-					status.SessionShellBadge(status.SessionShellBadgeOptions{CountFunc: shells, Max: navRowsBadgeCountMax}).Style(style.Width(navRowsShellSlotWidth))
+					status.SessionShellBadge(shells, status.SessionShellBadgeOptions{Max: navRowsBadgeCountMax}).Style(style.Width(navRowsShellSlotWidth))
 				})
 				ui.Show(reserve, func() { navWorkerSlot(workers) })
 				ui.Row().Style(style.Width(navRowsTailSlotWidth), style.NoShrink(true), style.Justify(style.End), style.Align(style.Center)).Children(func() {
 					ui.Show(func() bool { return running() > 0 }, func() {
-						status.SessionRunningBadge(status.SessionRunningBadgeOptions{CountFunc: running, Max: navRowsBadgeCountMax}).Style(style.Width(navRowsTailSlotWidth))
+						status.SessionRunningBadge(running, status.SessionRunningBadgeOptions{Max: navRowsBadgeCountMax}).Style(style.Width(navRowsTailSlotWidth))
 					})
 				})
 			})
@@ -156,18 +156,19 @@ func renderWorktreeElementRow(branch string, expanded *ui.Signal[bool], counts f
 func navWorkerSlot(workers func() int) {
 	ui.Row().Style(style.Width(navRowsWorkerSlotWidth), style.NoShrink(true), style.Justify(style.End), style.Align(style.Center)).Children(func() {
 		ui.Show(func() bool { return workers() > 0 }, func() {
-			status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{CountFunc: workers, Tone: status.SessionWorkerActive, Max: navRowsBadgeCountMax}).Style(style.Width(navRowsWorkerSlotWidth))
+			status.SessionWorkerBadge(workers, status.SessionWorkerBadgeOptions{Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive }, Max: navRowsBadgeCountMax}).Style(style.Width(navRowsWorkerSlotWidth))
 		})
 	})
 }
 
-func renderSessionElementRow(icon *ui.SVG, worktreeBranch, title string, runtime status.SessionRuntimeKind, workers func() int, dot status.SessionStatusOptions, indented bool) {
+func renderSessionElementRow(icon *ui.SVG, worktreeBranch, title string, runtime status.SessionRuntimeKind, workers func() int, readTone func() status.SessionTone, dot status.SessionStatusOptions, indented bool) {
 	ink := theme.Color(func(t *theme.Tokens) style.Color {
-		tone := dot.Tone
-		if dot.ToneFunc != nil {
-			tone = dot.ToneFunc()
+		var tone status.SessionTone
+		if readTone != nil {
+			tone = readTone()
 		}
-		if status.SessionHasUnread(tone, dot.Unread) {
+		unread := dot.Unread != nil && dot.Unread()
+		if status.SessionHasUnread(tone, unread) {
 			return status.SessionUnreadColorForTokens(*t)
 		}
 		return t.Text.Secondary
@@ -179,15 +180,15 @@ func renderSessionElementRow(icon *ui.SVG, worktreeBranch, title string, runtime
 	ui.Row().Style(style.Width(style.Fill), style.Height(34), style.Padding(0, theme.SpaceTight), style.PaddingStart(leftPad), paintutil.ControlRadius(theme.TokensOf()), style.Align(style.Center), style.Gap(theme.SpaceInline)).Children(func() {
 		ui.Icon(icon).Style(style.Width(theme.IconSmall), style.Height(theme.IconSmall), style.NoShrink(true), style.TextColor(ink)).AccessHidden(true)
 		if worktreeBranch != "" {
-			status.SessionWorktreeBadge(status.SessionWorktreeOptions{Branch: worktreeBranch})
+			status.SessionWorktreeBadge(worktreeBranch, status.SessionWorktreeOptions{})
 		}
 		ui.Text(title).Style(style.Grow(1), style.MinWidth(0), theme.Style(func(t *theme.Tokens) style.Attr {
 			return style.Of(style.FontSize(t.Typography.Label), style.TextColor(t.Text.Primary))
 		}), style.SingleLine(true), style.Ellipsis("…"))
-		status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: runtime})
+		status.SessionRuntimeTag(func() status.SessionRuntimeKind { return runtime }, status.SessionRuntimeOptions{})
 		navWorkerSlot(workers)
 		ui.Box().Style(style.Width(navRowsTailSlotWidth), style.Height(navRowsTailSlotWidth), style.NoShrink(true), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
-			status.SessionStatusDot(dot)
+			status.SessionStatusDot(readTone, dot)
 		})
 	})
 }
@@ -206,24 +207,24 @@ func renderNavRowsPreview(d *navRowsDemo, compact bool) {
 		renderWorktreeElementRow("main", nil, func() navRowCounts { return navRowCounts{} })
 		renderWorktreeElementRow("feat/session-nav", d.Expanded, counts.Get)
 		ui.Show(d.Expanded, func() {
-			renderSessionElementRow(brands.OpenAI(), "", navRowsCopy(locale, "SampleAgentTitle"), status.RuntimeAgent, func() int { return counts.Get().workers }, status.SessionStatusOptions{
-				ToneFunc: func() status.SessionTone {
+			galleryWithReduced(func() bool { return compact || d.Reduced.Get() }, func() {
+				renderSessionElementRow(brands.OpenAI(), "", navRowsCopy(locale, "SampleAgentTitle"), status.RuntimeAgent, func() int { return counts.Get().workers }, func() status.SessionTone {
 					if counts.Get().running > 0 {
 						return status.SessionRunning
 					}
 					return status.SessionIdle
-				},
-				Unread: true, QueuePausedFunc: d.QueuePaused.Get, ReservePauseSlot: true, ReduceMotionFunc: func() bool { return compact || d.Reduced.Get() },
-			}, true)
-			renderSessionElementRow(brands.Claude(), "", navRowsCopy(locale, "SampleCLITitle"), status.RuntimeCLI, func() int { return 0 }, status.SessionStatusOptions{
-				ToneFunc: func() status.SessionTone {
+				}, status.SessionStatusOptions{
+					Unread: prop.True, QueuePaused: d.QueuePaused.Get, ReservePauseSlot: true,
+				}, true)
+				renderSessionElementRow(brands.Claude(), "", navRowsCopy(locale, "SampleCLITitle"), status.RuntimeCLI, func() int { return 0 }, func() status.SessionTone {
 					if counts.Get().running >= 2 {
 						return status.SessionRunning
 					}
 					return status.SessionHibernated
-				},
-				ReservePauseSlot: true, ReduceMotionFunc: func() bool { return compact || d.Reduced.Get() },
-			}, true)
+				}, status.SessionStatusOptions{
+					ReservePauseSlot: true,
+				}, true)
+			}, style.Width(style.Fill), style.MinWidth(0))
 		})
 	})
 }
@@ -242,18 +243,26 @@ func navRowsSource(d *navRowsDemo) string {
 		if running == 0 {
 			tone = "status.SessionIdle"
 		}
+		pausedExpr := "prop.False"
+		if key.queuePause {
+			pausedExpr = "prop.True"
+		}
+		dotCall := fmt.Sprintf("status.SessionStatusDot(func() status.SessionTone { return %s }, status.SessionStatusOptions{Unread: prop.True, QueuePaused: %s, ReservePauseSlot: true})", tone, pausedExpr)
+		if key.reduced {
+			dotCall = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + dotCall + "\n})"
+		}
 		return fmt.Sprintf(`expanded := %t
 // Worktree row trailing badges (left-to-right: rare shells -> purple workers -> right-anchored running).
-status.SessionShellBadge(status.SessionShellBadgeOptions{Count: %d, Max: 9})
+status.SessionShellBadge(%d, status.SessionShellBadgeOptions{Max: 9})
 if !expanded {
-    status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: %d, Max: 9, Tone: status.SessionWorkerActive})
-    status.SessionRunningBadge(status.SessionRunningBadgeOptions{Count: %d, Max: 9})
+    status.SessionWorkerBadge(%d, status.SessionWorkerBadgeOptions{Max: 9, Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive }})
+    status.SessionRunningBadge(%d, status.SessionRunningBadgeOptions{Max: 9})
 }
 // Session row trailing badges align column-for-column (runtime -> purple workers -> 28 DIP status slot).
-status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: status.RuntimeAgent})
-status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: %d, Max: 9, Tone: status.SessionWorkerActive})
-status.SessionStatusDot(status.SessionStatusOptions{Tone: %s, Unread: true, QueuePaused: %t, ReservePauseSlot: true, ReduceMotion: %t})`,
-			key.expanded, shells, workers, running, workers, tone, key.queuePause, key.reduced)
+status.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeAgent }, status.SessionRuntimeOptions{})
+status.SessionWorkerBadge(%d, status.SessionWorkerBadgeOptions{Max: 9, Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive }})
+%s`,
+			key.expanded, shells, workers, running, workers, dotCall)
 	})
 }
 
@@ -344,19 +353,17 @@ func (s *State) projectNavigationRowsDetail() documentDetail {
 						navRowsPanel(340).Children(func() {
 							renderWorktreeElementRow("feat/session-nav", nil, func() navRowCounts { return navRowCounts{1, 3, 1} })
 
-							renderSessionElementRow(brands.OpenAI(), "feat/session-nav", navRowsCopy(locale, "SampleAgentTitle"), status.RuntimeAgent, func() int { return 3 }, status.SessionStatusOptions{
-								Tone:             status.SessionRunning,
-								Unread:           true,
-								QueuePaused:      true,
-								ReservePauseSlot: true,
-								ReduceMotion:     true,
-							}, false)
+							galleryReduced(true, func() {
+								renderSessionElementRow(brands.OpenAI(), "feat/session-nav", navRowsCopy(locale, "SampleAgentTitle"), status.RuntimeAgent, func() int { return 3 }, func() status.SessionTone { return status.SessionRunning }, status.SessionStatusOptions{
+									Unread:           prop.True,
+									QueuePaused:      prop.True,
+									ReservePauseSlot: true,
+								}, false)
 
-							renderSessionElementRow(brands.Claude(), "", navRowsCopy(locale, "SampleCLITitle"), status.RuntimeCLI, func() int { return 0 }, status.SessionStatusOptions{
-								Tone:             status.SessionHibernated,
-								ReservePauseSlot: true,
-								ReduceMotion:     true,
-							}, false)
+								renderSessionElementRow(brands.Claude(), "", navRowsCopy(locale, "SampleCLITitle"), status.RuntimeCLI, func() int { return 0 }, func() status.SessionTone { return status.SessionHibernated }, status.SessionStatusOptions{
+									ReservePauseSlot: true,
+								}, false)
+							}, style.Width(style.Fill), style.MinWidth(0))
 						})
 						ui.Text(navRowsCopy(locale, "AlignmentDesc")).Style(navCaption(), style.TextColor(style.Palette.TextMuted), style.TextAlign(style.Center))
 					})

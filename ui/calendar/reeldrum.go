@@ -1,9 +1,13 @@
 package calendar
 
 import (
+	"math"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 )
 
@@ -30,6 +34,33 @@ var (
 	)
 )
 
+type reelDrumMeta struct {
+	label    string
+	value    string
+	width    float32
+	height   float32
+	lo, hi   float64
+	idx      int
+	disabled bool
+	readOnly bool
+	unavail  bool
+	radius   float32
+	hasCol   bool
+}
+
+func reelStamp(vals ...uint64) uint64 {
+	const (
+		offset64 = 14695981039346656037
+		prime64  = 1099511628211
+	)
+	h := uint64(offset64)
+	for _, v := range vals {
+		h ^= v
+		h *= prime64
+	}
+	return h
+}
+
 func (ctrl *reelCardCtrl) renderStage() {
 	stage := ui.Box().BaseStyle(reelStageBase).Style(s.Dynamic(func() s.Attr {
 		sn := ctrl.snapMemo.Get()
@@ -41,23 +72,13 @@ func (ctrl *reelCardCtrl) renderStage() {
 	attachReelLensDraw(stage, ctrl.tokens, ctrl.snapMemo)
 
 	stageInit := false
-	readers.WatchSnapshot(func() struct {
-		tok  any
-		rowH float32
-	} {
-		sn := ctrl.snapMemo.Get()
+	readers.WatchUint64(func() uint64 {
 		var rh float32
-		if sn != nil {
+		if sn := ctrl.snapMemo.Get(); sn != nil {
 			rh = sn.rowH
 		}
-		return struct {
-			tok  any
-			rowH float32
-		}{tok: ctrl.tokens.Get(), rowH: rh}
-	}, func(_, _ struct {
-		tok  any
-		rowH float32
-	}) {
+		return reelStamp(paintutil.TokenStamp(ctrl.tokens.Get()), uint64(math.Float32bits(rh)))
+	}, func(_, _ uint64) {
 		if stageInit && stage.Valid() {
 			stage.Repaint()
 		}
@@ -78,13 +99,12 @@ func (ctrl *reelCardCtrl) renderStage() {
 
 	stage.Children(func() {
 		ui.Row().BaseStyle(reelReelsRowBase).Children(func() {
-			ui.For(columnKeys, func(k string) string { return k }, ctrl.renderColumnItem)
+			mount.ForStrings(columnKeys, func(k string) { ctrl.renderColumnItem(k) })
 		})
 	})
 }
 
-func (ctrl *reelCardCtrl) renderColumnItem(colKey string) {
-	c := ctrl.c
+func (ctrl *reelCardCtrl) mountColumnMotion(colKey string) *reelColumnMotion {
 	sn0 := ctrl.snapMemo.Peek()
 	var initTarget float32
 	if sn0 != nil && sn0.state != nil {
@@ -92,29 +112,65 @@ func (ctrl *reelCardCtrl) renderColumnItem(colKey string) {
 			initTarget = sn0.state.core.Cols[idx].Target
 		}
 	}
-
-	motion := newReelColumnMotion(initTarget, func(m *reelColumnMotion) {
+	m := newReelColumnMotion(initTarget, func(cm *reelColumnMotion) {
 		sn := ctrl.snapMemo.Peek()
 		if sn != nil && sn.state != nil {
 			if idx, spec, ok := sn.columnByKey(colKey); ok {
 				col := &sn.state.core.Cols[idx]
 				if !col.Dragging {
-					if canon, snapped := calendarcore.CanonicalCyclicTarget(m.anim.Peek(), col.Target, spec.Count, spec.Cyclic, true); snapped {
+					if canon, snapped := calendarcore.CanonicalCyclicTarget(cm.anim.Peek(), col.Target, spec.Count, spec.Cyclic, true); snapped {
 						col.Target = canon
 						col.Shown = canon
-						m.jumpAtRest(canon)
+						cm.jumpAtRest(canon)
 					}
 				}
 			}
 		}
 		ctrl.tryAnnounce()
 	})
-	ctrl.motions[colKey] = motion
+	ctrl.motions[colKey] = m
 	ui.OnCleanup(func() {
-		if ctrl.motions[colKey] == motion {
+		if ctrl.motions[colKey] == m {
 			delete(ctrl.motions, colKey)
 		}
 	})
+	return m
+}
+
+func (ctrl *reelCardCtrl) buildDrumMetaMemo(colKey string) *ui.Memo[*reelDrumMeta] {
+	return ui.NewMemoFunc(func() *reelDrumMeta {
+		sn := ctrl.snapMemo.Get()
+		tok := ctrl.tokens.Get()
+		c := ctrl.ctx.Value()
+		if sn == nil || sn.state == nil || c == nil {
+			return &reelDrumMeta{radius: tok.Radius.Control, disabled: true, unavail: true}
+		}
+		_, spec, ok := sn.columnByKey(colKey)
+		if !ok {
+			return &reelDrumMeta{radius: tok.Radius.Control, disabled: true, unavail: true}
+		}
+		entryIdx := sn.domain.IndexFor(sn.draft, spec.Kind)
+		val, _ := reelEntry(c, sn.domain, spec, &sn.state.metrics, sn.draft, entryIdx)
+		lo, hi := calendarcore.ColumnBoundsRange(spec, sn.draft)
+		return &reelDrumMeta{
+			label:    spec.Label,
+			value:    val,
+			width:    spec.Width,
+			height:   sn.stageH,
+			lo:       float64(lo),
+			hi:       float64(hi),
+			idx:      entryIdx,
+			disabled: sn.disabled,
+			readOnly: sn.readOnly,
+			unavail:  sn.unavailable,
+			radius:   tok.Radius.Control,
+			hasCol:   true,
+		}
+	}, func(a, b *reelDrumMeta) bool { return *a == *b })
+}
+
+func (ctrl *reelCardCtrl) renderColumnItem(colKey string) {
+	colMotion := ctrl.mountColumnMotion(colKey)
 
 	// Optional gap before Hour when preceded by a date column.
 	showDateGap := ui.NewMemo(func() bool {
@@ -135,47 +191,7 @@ func (ctrl *reelCardCtrl) renderColumnItem(colKey string) {
 		}))
 	})
 
-	type drumMeta struct {
-		label    string
-		value    string
-		width    float32
-		height   float32
-		lo, hi   float64
-		idx      int
-		disabled bool
-		readOnly bool
-		unavail  bool
-		radius   float32
-		hasCol   bool
-	}
-	metaMemo := ui.NewMemoFunc(func() *drumMeta {
-		sn := ctrl.snapMemo.Get()
-		tok := ctrl.tokens.Get()
-		if sn == nil || sn.state == nil {
-			return &drumMeta{radius: tok.Radius.Control, disabled: true, unavail: true}
-		}
-		_, spec, ok := sn.columnByKey(colKey)
-		if !ok {
-			return &drumMeta{radius: tok.Radius.Control, disabled: true, unavail: true}
-		}
-		entryIdx := sn.domain.IndexFor(sn.draft, spec.Kind)
-		val, _ := reelEntry(c, sn.domain, spec, &sn.state.metrics, sn.draft, entryIdx)
-		lo, hi := calendarcore.ColumnBoundsRange(spec, sn.draft)
-		return &drumMeta{
-			label:    spec.Label,
-			value:    val,
-			width:    spec.Width,
-			height:   sn.stageH,
-			lo:       float64(lo),
-			hi:       float64(hi),
-			idx:      entryIdx,
-			disabled: sn.disabled,
-			readOnly: sn.readOnly,
-			unavail:  sn.unavailable,
-			radius:   tok.Radius.Control,
-			hasCol:   true,
-		}
-	}, func(a, b *drumMeta) bool { return *a == *b })
+	metaMemo := ctrl.buildDrumMetaMemo(colKey)
 
 	drum := ui.Box().
 		BaseStyle(reelDrumBase).
@@ -207,16 +223,13 @@ func (ctrl *reelCardCtrl) renderColumnItem(colKey string) {
 	ctrl.colSlots.Bind(colKey, drum)
 
 	// Keep accessibility Range(lo, hi, now) updated cleanly when dynamic day counts change (28/29/30/31).
-	type rangeSnap struct {
-		lo, hi float64
-		idx    int
-	}
-	readers.WatchSnapshot(func() rangeSnap {
+	readers.WatchUint64(func() uint64 {
 		m := metaMemo.Get()
-		return rangeSnap{lo: m.lo, hi: m.hi, idx: m.idx}
-	}, func(next, _ rangeSnap) {
+		return reelStamp(math.Float64bits(m.lo), math.Float64bits(m.hi), uint64(m.idx))
+	}, func(_, _ uint64) {
 		if drum.Valid() {
-			drum.Range(next.lo, next.hi, float64(next.idx))
+			m := metaMemo.Peek()
+			drum.Range(m.lo, m.hi, float64(m.idx))
 		}
 	})
 
@@ -229,59 +242,76 @@ func (ctrl *reelCardCtrl) renderColumnItem(colKey string) {
 		if !ok {
 			return
 		}
-		motion.sync(&sn.state.core.Cols[idx], sn.domain, spec, sn.draft, sn.reduced, sn.unavailable)
+		colMotion.sync(&sn.state.core.Cols[idx], sn.domain, spec, sn.draft, sn.reduced, sn.unavailable)
 		if sn.state.core.RequestFocus && sn.state.core.FocusCol == idx && !sn.unavailable {
 			sn.state.core.RequestFocus = false
 			if !ctrl.colSlots.Focus(colKey) {
 				ctrl.colSlots.RequestFocus(colKey)
 			}
 		}
-		if motion.settledSig.Peek() {
+		if colMotion.settledSig.Peek() {
 			ctrl.tryAnnounce()
 		}
 	})
 
-	bindReelDrumInput(c, drum, colKey, ctrl, motion)
-	attachReelDrumDraw(c, drum, colKey, ctrl, motion)
+	bindReelDrumInput(drum, colKey, ctrl, colMotion)
+	attachReelDrumDraw(drum, colKey, ctrl, colMotion)
+	ctrl.watchDrumRepaint(drum, metaMemo, colMotion)
+	ctrl.renderColumnColon(colKey)
+}
 
-	// Pure-paint repaint trigger: steady animation frames only update motion.anim,
+func (ctrl *reelCardCtrl) watchDrumRepaint(drum ui.Element, metaMemo *ui.Memo[*reelDrumMeta], colMotion *reelColumnMotion) {
+	// Pure-paint repaint trigger: steady animation frames only update colMotion.anim,
 	// triggering drum.Repaint() with zero layout or element churn.
-	type drumPaintWatch struct {
-		pos      float32
-		tok      any
-		focusVis bool
-		meta     drumMeta
-		rtl      bool
-		accent   s.Color
-		draft    int64
-	}
 	drumPaintInit := false
-	readers.WatchSnapshot(func() drumPaintWatch {
+	readers.WatchUint64(func() uint64 {
 		sn := ctrl.snapMemo.Get()
-		var rtl bool
-		var acc s.Color
-		var draftUnix int64
+		m := metaMemo.Get()
+		var flags uint64
+		var acc uint64
+		var draftUnix uint64
 		if sn != nil {
-			rtl = sn.rtl
-			acc = sn.accent
-			draftUnix = sn.draft.Unix()
+			if sn.rtl {
+				flags |= 1 << 0
+			}
+			acc = uint64(sn.accent.R)<<24 | uint64(sn.accent.G)<<16 | uint64(sn.accent.B)<<8 | uint64(sn.accent.A)
+			draftUnix = uint64(sn.draft.Unix())
 		}
-		return drumPaintWatch{
-			pos:      motion.anim.Get(),
-			tok:      ctrl.tokens.Get(),
-			focusVis: drum.FocusVisible(),
-			meta:     *metaMemo.Get(),
-			rtl:      rtl,
-			accent:   acc,
-			draft:    draftUnix,
+		if drum.FocusVisible() {
+			flags |= 1 << 1
 		}
-	}, func(_, _ drumPaintWatch) {
+		if m.disabled {
+			flags |= 1 << 2
+		}
+		if m.readOnly {
+			flags |= 1 << 3
+		}
+		if m.unavail {
+			flags |= 1 << 4
+		}
+		if m.hasCol {
+			flags |= 1 << 5
+		}
+		return reelStamp(
+			uint64(math.Float32bits(colMotion.anim.Get())),
+			paintutil.TokenStamp(ctrl.tokens.Get()),
+			flags,
+			acc,
+			draftUnix,
+			uint64(m.idx),
+			uint64(math.Float32bits(m.width)),
+			uint64(math.Float32bits(m.height)),
+			uint64(math.Float32bits(m.radius)),
+		)
+	}, func(_, _ uint64) {
 		if drumPaintInit && drum.Valid() {
 			drum.Repaint()
 		}
 		drumPaintInit = true
 	})
+}
 
+func (ctrl *reelCardCtrl) renderColumnColon(colKey string) {
 	// Optional ":" separator between Hour and Minute.
 	showColon := ui.NewMemo(func() bool {
 		sn := ctrl.snapMemo.Get()
@@ -299,25 +329,24 @@ func (ctrl *reelCardCtrl) renderColumnItem(colKey string) {
 			}
 			return s.Of(s.Width(sn.colonW), s.Height(sn.rowH))
 		})).Children(func() {
-			ui.Text(":").Style(s.Dynamic(func() s.Attr {
-				tok := ctrl.tokens.Get()
-				sn := ctrl.snapMemo.Get()
-				fs := float32(15)
-				clr := tok.Text.Primary
-				if sn != nil {
-					fs = sn.fontSize
-					if sn.disabled {
-						clr = tok.Disabled.Text
+			ui.Text(":").Style(
+				s.FontWeight(s.Medium),
+				s.FontFeatures("tnum"),
+				s.SingleLine(true),
+				s.FontSize(func() float32 {
+					if sn := ctrl.snapMemo.Get(); sn != nil {
+						return sn.fontSize
 					}
-				}
-				return s.Of(
-					s.FontSize(fs),
-					s.FontWeight(s.Medium),
-					s.FontFeatures("tnum"),
-					s.TextColor(clr),
-					s.SingleLine(true),
-				)
-			}))
+					return ctrl.tokens.Get().Typography.Body
+				}),
+				s.TextColor(func() s.Color {
+					tok := ctrl.tokens.Get()
+					if sn := ctrl.snapMemo.Get(); sn != nil && sn.disabled {
+						return tok.Disabled.Text
+					}
+					return tok.Text.Primary
+				}),
+			)
 		})
 	})
 }

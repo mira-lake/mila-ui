@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -35,14 +36,13 @@ func TestPanelAppearanceFollowsWindow(t *testing.T) {
 					for _, reduce := range []bool{false, true} {
 						var state floatingpanel.State
 						var anchor floatingpanel.Anchor
-						prefs := ui.Preferences{ReduceTransparency: reduce}
+						prefs := ui.Preferences{ReduceTransparency: reduce, ReduceMotion: true}
 						tt := testkit.New(t, func() {
 							theme.WithAppearance(tc.supplied, func() {
 								ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(page)).Children(func() {
 									anchor.Bind(ui.Box().Style(s.Position(s.Absolute), s.Left(32), s.Top(24), s.Width(40), s.Height(16)))
 									floatingpanel.Panel(&state, floatingpanel.PanelOptions{
-										Width:        220,
-										ReduceMotion: true,
+										Width: 220,
 									}, func() { ui.Box().Style(s.Height(32)) }, nil)
 								})
 							})
@@ -92,13 +92,13 @@ func TestOpenTextPanelFollowsLiveAppearanceSwitch(t *testing.T) {
 					s.Height(s.Fill),
 					s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 				).Children(func() {
-					floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
-						PanelOptions: floatingpanel.PanelOptions{Title: "Edit", Subtitle: "Details", ReduceMotion: true},
-						Label:        "Name",
+					floatingpanel.TextPanel(&state, constSource(source), floatingpanel.TextPanelOptions{
+						PanelOptions: floatingpanel.PanelOptions{Title: prop.Str("Edit"), Subtitle: prop.Str("Details")},
+						Label:        prop.Str("Name"),
 					})
 				})
 			})
-		}, testkit.WithSize(460, 280))
+		}, testkit.WithSize(460, 280), testkit.WithReduceMotion(true))
 		return &state, tt
 	}
 

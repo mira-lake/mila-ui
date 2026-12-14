@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // ActionItem is a caller-provided capability. Section order is organizing,
@@ -22,10 +23,8 @@ type ActionItem struct {
 	HoldDuration     time.Duration
 	Section          int
 	Danger, Disabled bool
-	// LeadingIcon receives the shared SVG highlight treatment and takes
-	// precedence over the legacy Icon content callback when both are supplied.
-	LeadingIcon  *ui.SVG
-	Icon         func()
+	// Icon receives the shared SVG highlight treatment beside Label.
+	Icon         *ui.SVG
 	Shortcut     *MenuShortcut
 	TrailingIcon *ui.SVG
 	Highlight    *MenuHighlight
@@ -162,41 +161,24 @@ func (st *ActionMenuState) Close() {
 // the library never interprets it as execution or removes the original row.
 // HeaderIcon decorates Title; positive MaxHeight caps the native scrolling panel.
 // Zero retains the existing viewport-constrained height.
-// Optional *Func fields override their static counterparts reactively when non-nil.
 type ActionMenuOptions struct {
-	ObjectID         string
-	ObjectIDFunc     func() string
-	Title            string
-	TitleFunc        func() string
-	Detail           string
-	DetailFunc       func() string
-	TriggerLabel     string
-	TriggerLabelFunc func() string
-	CancelLabel      string
-	CancelLabelFunc  func() string
-	Outcome          string
-	OutcomeFunc      func() string
-	Actions          []ActionItem
-	ActionsFunc      func() []ActionItem
-	HeaderIcon       *ui.SVG
-	HeaderIconFunc   func() *ui.SVG
-	MaxHeight        float32
-	MaxHeightFunc    func() float32
+	ObjectID     prop.Text
+	Title        prop.Text
+	Detail       prop.Text
+	TriggerLabel prop.Text
+	CancelLabel  prop.Text
+	Outcome      prop.Text
+	Actions      func() []ActionItem
+	HeaderIcon   func() *ui.SVG
+	MaxHeight    float32
 	// TrailingIconMode configures how ActionItem.TrailingIcon renders at rest and on highlight.
-	TrailingIconMode     TrailingIconMode
-	TrailingIconModeFunc func() TrailingIconMode
+	TrailingIconMode TrailingIconMode
 	// ContextOnly omits the inline ⋯ trigger button when contextTarget is valid,
 	// keeping right-click / context activation on the row without trailing chrome.
-	ContextOnly      bool
-	ContextOnlyFunc  func() bool
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-	// ContextTargetFunc optionally swaps the context target element reactively while mounted.
-	ContextTargetFunc func() ui.Element
-	// StateFunc optionally swaps the bound *ActionMenuState reactively while mounted.
-	StateFunc func() *ActionMenuState
+	ContextOnly bool
+	// Disabled suppresses menu activation for ContextOnly and row-context bindings
+	// without disabling contextTarget's own interactions.
+	Disabled prop.Bool
 	// OnDismiss runs when user interaction dismisses an open popup (Escape or
 	// outside press). Programmatic Close, unavailability retirement, and action
 	// dispatch do not invoke OnDismiss.
@@ -241,135 +223,48 @@ func resolveLiveAction(actions []ActionItem, path menucore.ActionPath) *ActionIt
 // ActionMenu builds the same row-owned native menu for button and context input.
 // Call inside the row's Children to place the trigger. Menu opening does not
 // select the row. contextTarget is the row element or a zero Element.
-// With static ContextOnly and a valid context target, ActionMenu returns a zero
-// Element. Otherwise it returns the mounted trigger element, which stays stable
-// across StateFunc swaps and nil gaps (hiding its layout slot while unbound).
-// Passing a nil state (with StateFunc unset) returns an empty element.
+// With ContextOnly and a valid context target, ActionMenu returns a zero
+// Element. Otherwise it returns the mounted trigger element.
+// Passing a nil state returns an empty element.
 func ActionMenu(st *ActionMenuState, o ActionMenuOptions, contextTarget ui.Element) ui.Element {
-	if st == nil && o.StateFunc == nil {
+	if st == nil {
 		return ui.Element{}
 	}
-	readState, stateDyn := readers.Option(st, o.StateFunc)
-	return mountActionMenuInstance(readState, stateDyn, o, contextTarget)
-}
-
-// An actionSession belongs to one mounted row, even when its state changes.
-// The button stays mounted. Each context target owns a separate anchor.
-type actionSession struct {
-	readState func() *ActionMenuState
-	objectID  func() string
-	actions   func() []ActionItem
-	disabled  func() bool
-	hidden    ui.Reader[bool]
-
-	alive                         bool
-	button                        *actionButton
-	context                       *actionAnchor
-	buttonWasOpen, contextWasOpen bool
-}
-
-func mountActionMenuInstance(readState func() *ActionMenuState, stateDyn bool, o ActionMenuOptions, contextTarget ui.Element) ui.Element {
-	s := &actionSession{readState: readState, hidden: ui.Current().WindowHidden(), alive: true}
-	s.objectID, _ = readers.Option(o.ObjectID, o.ObjectIDFunc)
-	s.actions, _ = readers.Replace(o.Actions, o.ActionsFunc)
-	s.disabled, _ = readers.Option(o.Disabled, o.DisabledFunc)
+	st.ensureSignals()
+	s := &actionSession{
+		st:       st,
+		objectID: func() string { return prop.ReadText(o.ObjectID) },
+		actions: func() []ActionItem {
+			if o.Actions == nil {
+				return nil
+			}
+			return o.Actions()
+		},
+		disabled: o.Disabled,
+		hidden:   ui.Current().WindowHidden(),
+		alive:    true,
+	}
 	popup := newActionPopup(s, o)
-	contextOnly, contextOnlyDyn := readers.Option(o.ContextOnly, o.ContextOnlyFunc)
-	target, targetDyn := readers.Option(contextTarget, o.ContextTargetFunc)
-	_ = s.peekState()
 
-	reconcile := s.bindOwner(target)
-	staticContextOnly := !contextOnlyDyn && !targetDyn && o.ContextOnly && contextTarget.Valid()
-	var trigger ui.Element
-	if !staticContextOnly {
-		show := ui.NewMemo(func() bool { return !contextOnly() || !target().Valid() })
-		trigger = s.mountButton(popup, show, stateDyn || contextOnlyDyn || targetDyn)
-	}
-	onDismiss := o.OnDismiss
-
-	if targetDyn {
-		ui.Dynamic(func() { s.mountContext(target(), popup, reconcile, onDismiss) })
-	} else {
-		s.mountContext(contextTarget, popup, reconcile, onDismiss)
-	}
-
-	// Reconcile on every source notification, including in-place edits.
-	readers.WatchFunc(func() struct{} {
-		if st := s.state(); st != nil {
-			_ = st.Open.Get()
-			_ = st.ContextOpen.Get()
-		}
-		_ = s.objectID()
-		_ = s.actions()
-		_ = target()
-		if s.button != nil {
-			_ = s.button.show.Get()
-			_ = s.button.unavailable.Get()
-		} else {
-			_ = s.unavailable()
-		}
-		return struct{}{}
-	}, func(_, _ struct{}) { reconcile() }, nil)
-
-	if s.button != nil {
-		// Follow native button input after applying the owner's initial state.
-		s.button.watchNative(s, func() bool { return s.alive }, func(st *ActionMenuState) *ui.Signal[bool] {
-			return st.Open
-		}, onDismiss)
-	}
-	return trigger
-}
-
-// Owner history spans context replacements, including gaps with no bound state.
-func (s *actionSession) bindOwner(target func() ui.Element) func() {
-	var prevState *ActionMenuState
 	ui.OnCleanup(func() {
 		s.alive = false
-		if prevState != nil {
-			prevState.Close()
-		}
-		if cur := s.peekState(); cur != nil && cur != prevState {
-			cur.Close()
-		}
+		st.Close()
 		s.closePopups()
 	})
 
 	var prevObject string
 	var hadObject bool
-	var prevTarget uint64
-	return func() {
+	reconcile := func() {
 		if !s.alive {
 			return
 		}
-		st := s.peekState()
-		if prevState != nil && prevState != st {
-			prevState.Close()
-			s.buttonWasOpen, s.contextWasOpen = false, false
-			s.closePopups()
-		}
-		prevState = st
-		id, targetID := ui.Untrack(s.objectID), readers.UntrackValue(target).ID()
+		id := ui.Untrack(s.objectID)
 		objectChanged := hadObject && prevObject != id
-		targetChanged := prevTarget != 0 && prevTarget != targetID
-		prevObject, hadObject, prevTarget = id, true, targetID
-		if st == nil {
-			s.closePopups()
-			return
-		}
-		if s.hidden.Peek() || ui.Untrack(s.disabled) || objectChanged {
+		prevObject, hadObject = id, true
+		if s.hidden.Peek() || s.disabledNow() || objectChanged {
 			st.Close()
 		}
-		if targetChanged {
-			if st.ContextOpen.Peek() {
-				st.ContextOpen.Set(false)
-			}
-			armed := st.core.ArmedID()
-			st.core.CancelArmed()
-			if armed != "" {
-				st.bump()
-			}
-		}
-		if st.Open.Peek() && (!s.button.shown() || s.button.unavailable.Peek()) {
+		if st.Open.Peek() && (s.button == nil || s.button.unavailable.Peek()) {
 			st.Open.Set(false)
 		}
 		if !s.contextEnabled() && st.ContextOpen.Peek() {
@@ -377,22 +272,61 @@ func (s *actionSession) bindOwner(target func() ui.Element) func() {
 		}
 		s.syncIntent()
 	}
+
+	var trigger ui.Element
+	if !o.ContextOnly || !contextTarget.Valid() {
+		trigger = s.mountButton(popup)
+	}
+	if contextTarget.Valid() {
+		s.mountContext(contextTarget, popup, reconcile, o.OnDismiss)
+	}
+
+	// Reconcile on every source notification, including in-place edits.
+	var seq uint64
+	readers.WatchUint64(func() uint64 {
+		_ = st.Open.Get()
+		_ = st.ContextOpen.Get()
+		_ = s.objectID()
+		_ = s.actions()
+		if s.button != nil {
+			_ = s.button.unavailable.Get()
+		} else {
+			_ = s.unavailable()
+		}
+		seq++
+		return seq
+	}, func(_, _ uint64) { reconcile() })
+
+	if s.button != nil {
+		// Follow native button input after applying the owner's initial state.
+		s.button.watchNative(s, func() bool { return s.alive }, func(st *ActionMenuState) *ui.Signal[bool] {
+			return st.Open
+		}, o.OnDismiss)
+	}
+	return trigger
+}
+
+// An actionSession belongs to one mounted row.
+type actionSession struct {
+	st       *ActionMenuState
+	objectID func() string
+	actions  func() []ActionItem
+	disabled prop.Bool
+	hidden   ui.Reader[bool]
+
+	alive                         bool
+	button                        *actionAnchor
+	buttonFocus                   func()
+	context                       *actionAnchor
+	buttonWasOpen, contextWasOpen bool
 }
 
 func (s *actionSession) unavailable() bool {
-	return s.readState() == nil || s.hidden.Get() || s.disabled()
+	return s.hidden.Get() || prop.ReadBool(s.disabled)
 }
 
-func (s *actionSession) state() *ActionMenuState {
-	st := s.readState()
-	if st != nil {
-		st.ensureSignals()
-	}
-	return st
-}
-
-func (s *actionSession) peekState() *ActionMenuState {
-	return readers.UntrackValue(s.state)
+func (s *actionSession) disabledNow() bool {
+	return readers.PeekBool(s.disabled)
 }
 
 func (s *actionSession) contextEnabled() bool {
@@ -408,42 +342,38 @@ func (s *actionSession) closePopups() {
 	}
 }
 
-func (s *actionSession) publishOpen(st *ActionMenuState, op, cop bool) {
+func (s *actionSession) publishOpen(op, cop bool) {
 	s.buttonWasOpen, s.contextWasOpen = op, cop
-	if st.Open.Peek() != op {
-		st.Open.Set(op)
+	if s.st.Open.Peek() != op {
+		s.st.Open.Set(op)
 	}
-	if st.ContextOpen.Peek() != cop {
-		st.ContextOpen.Set(cop)
+	if s.st.ContextOpen.Peek() != cop {
+		s.st.ContextOpen.Set(cop)
 	}
 }
 
 func (s *actionSession) syncIntent() {
-	st := s.peekState()
-	if st == nil {
-		s.closePopups()
-		return
-	}
+	st := s.st
 	op, cop := st.Open.Peek(), st.ContextOpen.Peek()
 	hasArmed := hasArmedAction(&st.core, readers.UntrackValue(s.actions))
 	plan := menucore.ActionFramePlan{
-		ShowTrigger:    s.button.shown(),
+		ShowTrigger:    s.button != nil,
 		ContextEnabled: s.contextEnabled(),
 		ButtonWasOpen:  s.buttonWasOpen,
 		ContextWasOpen: s.contextWasOpen,
 	}
 	prevArmed, prevDisp := st.core.ArmedID(), st.core.DispatchedID()
 	focusButton := st.core.ReconcileOpen(&op, &cop, plan, hasArmed)
-	s.publishOpen(st, op, cop)
+	s.publishOpen(op, cop)
 	if prevArmed != st.core.ArmedID() || prevDisp != st.core.DispatchedID() {
 		st.bump()
 	}
 	if s.button != nil {
 		// Give the new overlay a surviving opener before switching entry points.
-		if focusButton {
-			s.button.focus()
+		if focusButton && s.buttonFocus != nil {
+			s.buttonFocus()
 		}
-		s.button.set(op && plan.ShowTrigger && !s.button.unavailable.Peek())
+		s.button.set(op && !s.button.unavailable.Peek())
 	}
 	if s.context != nil {
 		s.context.set(cop && plan.ContextEnabled)

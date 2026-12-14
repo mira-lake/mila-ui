@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/list"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -135,13 +136,13 @@ func renderInformationList(index int, d *listDemo, compact bool) {
 			}))
 		}
 		frame.Children(func() {
-			o := list.Options{Label: listCopy(language, fmt.Sprintf("Title%d", index)), SelectedIDFunc: d.Selected.Get, DisabledFunc: d.Disabled.Get, Bordered: index < 3, Timeline: index == 3,
-				EmptyMessage: listCopy(language, "Empty"), OnSelect: func(id string) { d.Selected.Set(id) }, OnActivate: func(id string) { d.Activated.Set(id) },
-				ExpandedFunc: d.Expanded.Get, OnExpandedChange: func(open bool) { d.Expanded.Set(open) }}
+			o := list.Options{Label: prop.Str(listCopy(language, fmt.Sprintf("Title%d", index))), SelectedID: d.Selected.Get, Bordered: index < 3, Timeline: index == 3,
+				EmptyMessage: prop.Str(listCopy(language, "Empty")), OnSelect: func(id string) { d.Selected.Set(id) }, OnActivate: func(id string) { d.Activated.Set(id) },
+				Expanded: d.Expanded.Get, OnExpandedChange: func(open bool) { d.Expanded.Set(open) }}
 			if index == 2 {
-				o.Limit = 5
+				o.Limit = func() int { return 5 }
 			}
-			list.List(&d.State, items, o)
+			list.List(&d.State, items, o).Disabled(d.Disabled.Get)
 		})
 	})
 }
@@ -274,11 +275,14 @@ func listSource(index int, language string, d *listDemo) string {
 			fmt.Fprintf(&b, "    items[%d].Trailing = func() { tok := theme.TokensOf(); ui.Text(%q).Style(style.FontSize(func() float32 { return tok.Get().Typography.Caption }), style.FontFeatures(\"tnum\"), style.TextColor(style.Palette.TextMuted)) }\n", i, listRevisions[(*d.Order.Get())[i]])
 		}
 	}
-	fmt.Fprintf(&b, "    o := list.Options{\n        Label: %q, SelectedIDFunc: m.Selected.Get, Disabled: %t, Bordered: %t, Timeline: %t,\n        EmptyMessage: %q,\n        ExpandedFunc: m.Expanded.Get, OnExpandedChange: func(open bool) { m.Expanded.Set(open) },\n        OnSelect: func(id string) { m.Selected.Set(id) },\n        OnActivate: func(id string) { m.Activated.Set(id) },\n    }\n", listCopy(language, fmt.Sprintf("Title%d", index)), d.Disabled.Get(), index < 3, index == 3, listCopy(language, "Empty"))
+	fmt.Fprintf(&b, "    o := list.Options{\n        Label: prop.Str(%q), SelectedID: m.Selected.Get, Bordered: %t, Timeline: %t,\n        EmptyMessage: prop.Str(%q),\n        Expanded: m.Expanded.Get, OnExpandedChange: func(open bool) { m.Expanded.Set(open) },\n        OnSelect: func(id string) { m.Selected.Set(id) },\n        OnActivate: func(id string) { m.Activated.Set(id) },\n    }\n", listCopy(language, fmt.Sprintf("Title%d", index)), index < 3, index == 3, listCopy(language, "Empty"))
 	if index == 2 {
-		b.WriteString("    o.Limit = 5 // This example's policy, not a library default.\n")
+		b.WriteString("    o.Limit = func() int { return 5 } // This example's policy, not a library default.\n")
 	}
 	b.WriteString("    list.List(&m.List, items, o)")
+	if d.Disabled.Get() {
+		b.WriteString(".Disabled(true)")
+	}
 	if !d.Wide.Get() {
 		b.WriteString(".Style(style.MaxWidth(380))")
 	}

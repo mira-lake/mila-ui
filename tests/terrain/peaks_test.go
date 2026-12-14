@@ -52,8 +52,8 @@ func TestActivityTerrainRankedHours(t *testing.T) {
 			}
 			var s terrain.ActivityTerrainState
 			var delivered []terrain.TerrainHour
-			tt := newPlotTester(t, func() {
-				terrain.ActivityTerrain(&s, terrain.ActivityTerrainOptions{ShowSummary: true, ReduceMotion: true, Height: 150,
+			tt := newReducedPlotTester(t, func() {
+				terrain.ActivityTerrain(&s, terrain.ActivityTerrainOptions{ShowSummary: true, Height: 150,
 					OnSelect: func(h terrain.TerrainHour) { delivered = append(delivered, h) }})
 			}, 1000, 540)
 			if _, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台"); ok {

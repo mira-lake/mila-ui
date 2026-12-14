@@ -2,7 +2,6 @@ package menu
 
 import (
 	"runtime"
-	"slices"
 	"sync"
 	"time"
 	"weak"
@@ -67,7 +66,8 @@ type menuHoldBinding struct {
 	pointerDown bool
 	blocked     bool
 	interrupted bool
-	probe       *paintutil.HostProbe
+	effDis      ui.Reader[bool]
+	syncProbe   ui.Element
 	unmounted   bool
 	seenInView  bool
 	env         menuHoldEnv
@@ -142,11 +142,14 @@ func (h *menuHoldBinding) rearmIfReleased() {
 }
 
 func (h *menuHoldBinding) isDisabledNow() bool {
-	if h.probe.IsDisabledSync() {
-		return true
-	}
 	if h.disabledSrc != nil && h.disabledSrc.Peek() {
 		return true
+	}
+	if h.syncProbe.Valid() && h.item.Valid() {
+		return paintutil.DisabledNow(h.item, h.syncProbe)
+	}
+	if h.effDis != nil {
+		return h.effDis.Peek()
 	}
 	return false
 }
@@ -322,12 +325,12 @@ func registerMenuHoldHub(c *ui.Context, panel ui.Element, h *menuHoldBinding) {
 	menuHoldHubsMu.Unlock()
 
 	if first {
-		panel.OnKey(hub.onKey)
-		panel.OnPressOutside(hub.onPressOutside)
+		panel.OnKey(func(ev ui.KeyEvent) bool { return hub.onKey(ev) })
+		panel.OnPressOutside(func() { hub.onPressOutside() })
 	}
 	// Attach ObserveInput under each mounted binding's owner so the SDK's
 	// observing counter stays balanced when earlier hold bindings unmount.
-	panel.ObserveInput(hub.onObserve)
+	panel.ObserveInput(func(ev ui.InputEvent) { hub.onObserve(ev) })
 }
 
 func unregisterMenuHoldHub(c *ui.Context, panel ui.Element, h *menuHoldBinding) {
@@ -338,7 +341,15 @@ func unregisterMenuHoldHub(c *ui.Context, panel ui.Element, h *menuHoldBinding) 
 	id := panel.ID()
 	menuHoldHubsMu.Lock()
 	if hub := ch.byID[id]; hub != nil {
-		hub.entries = slices.DeleteFunc(hub.entries, func(e *menuHoldBinding) bool { return e == h })
+		n := 0
+		for _, e := range hub.entries {
+			if e != h {
+				hub.entries[n] = e
+				n++
+			}
+		}
+		clear(hub.entries[n:])
+		hub.entries = hub.entries[:n]
 		if len(hub.entries) == 0 {
 			delete(ch.byID, id)
 		}
@@ -422,26 +433,46 @@ func bindHoldMenuItem(
 		binding.unmounted = true
 		binding.cancelHold()
 		unregisterMenuHoldHub(c, panel, binding)
+		binding.c = nil
+		binding.item = ui.Element{}
+		binding.panel = ui.Element{}
+		binding.syncProbe = ui.Element{}
+		binding.onConfirm = nil
+		binding.anchorAvail = nil
 	})
-	binding.probe = paintutil.NewHostProbe(false, nil, func(disabled bool) {
-		if disabled && !binding.startSig.Peek().IsZero() {
-			binding.interrupt()
-		}
-	})
-	binding.probe.AttachLeaf(item)
+	binding.effDis = paintutil.EffectiveDisabled(item)
+	binding.syncProbe = paintutil.DisabledProbe(item)
 
-	readers.WatchSnapshot(func() menuHoldEnv {
+	var prevEnv menuHoldEnv
+	var hasPrevEnv bool
+	var envSeq uint64
+	readers.WatchUint64(func() uint64 {
 		keys := c.KeysDown()
-		return menuHoldEnv{
+		var spaceDown, enterDown bool
+		for _, k := range keys {
+			if k == ui.KeySpace {
+				spaceDown = true
+			} else if k == ui.KeyEnter {
+				enterDown = true
+			}
+		}
+		next := menuHoldEnv{
 			active:    binding.activeFn(),
 			duration:  binding.durationFn(),
-			disabled:  disabledReader.Get(),
+			disabled:  disabledReader.Get() || binding.effDis.Get(),
 			hidden:    winHidden.Get(),
 			inView:    inView.Get(),
-			spaceDown: slices.Contains(keys, ui.KeySpace),
-			enterDown: slices.Contains(keys, ui.KeyEnter),
+			spaceDown: spaceDown,
+			enterDown: enterDown,
 		}
-	}, func(next, _ menuHoldEnv) {
+		if !hasPrevEnv || next != prevEnv {
+			prevEnv = next
+			hasPrevEnv = true
+			envSeq++
+		}
+		return envSeq
+	}, func(_, _ uint64) {
+		next := prevEnv
 		binding.env = next
 		if next.inView {
 			binding.seenInView = true
@@ -453,7 +484,7 @@ func bindHoldMenuItem(
 				binding.rearmIfReleased()
 				return
 			}
-			if next.disabled || binding.probe.IsDisabledSync() || !binding.isAnchorAvailNow() || (binding.seenInView && !next.inView) || !next.active || next.hidden || next.duration <= 0 || next.duration != binding.duration {
+			if next.disabled || binding.isDisabledNow() || !binding.isAnchorAvailNow() || (binding.seenInView && !next.inView) || !next.active || next.hidden || next.duration <= 0 || next.duration != binding.duration {
 				binding.interrupt()
 				return
 			}
@@ -507,8 +538,11 @@ func bindHoldMenuItem(
 		pressed  bool
 	}
 
-	readers.WatchSnapshot(func() holdWatchState {
-		return holdWatchState{
+	var prevHold holdWatchState
+	var hasPrevHold bool
+	var holdSeq uint64
+	readers.WatchUint64(func() uint64 {
+		next := holdWatchState{
 			start:    binding.startSig.Get(),
 			reduced:  reduced.Get(),
 			disabled: disabledReader.Get(),
@@ -517,7 +551,14 @@ func bindHoldMenuItem(
 			active:   winActive.Get(),
 			pressed:  pressed.Get(),
 		}
-	}, func(next, _ holdWatchState) {
+		if !hasPrevHold || next != prevHold {
+			prevHold = next
+			hasPrevHold = true
+			holdSeq++
+		}
+		return holdSeq
+	}, func(_, _ uint64) {
+		next := prevHold
 		if !next.start.IsZero() {
 			firedSinceStart = false
 			retract.TrackActive(next.start, binding.currentDuration())
@@ -532,7 +573,9 @@ func bindHoldMenuItem(
 		}
 	})
 
-	readers.WatchSnapshot(tokens.Get, func(_, _ *theme.Tokens) {
+	readers.WatchUint64(func() uint64 {
+		return paintutil.TokenStamp(tokens.Get())
+	}, func(_, _ uint64) {
 		if paintLayer.Valid() {
 			if !binding.startSig.Peek().IsZero() {
 				paintLayer.Repaint()

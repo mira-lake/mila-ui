@@ -33,14 +33,14 @@ action, such as opening a detail view. Use an explicit popup for forms and menus
 - **Viewport Placement, Scroll & Lifecycle**
   - `PlacementAuto` defaults to `BottomStart`. Other choices include `Bottom`, `BottomEnd`, `TopStart`, `Top`, `TopEnd`, `EndStart`, `End`, `StartStart` and `Start`. The panel defaults to 320 DIP wide with a 6 DIP gap. The 12 DIP edge margin shrinks in tiny viewports. Side placements clamp to available width or fall back to `BottomStart` when side room is below `min(180, preferredWidth)` and vertical space is available.
   - Tall content scrolls inside the card up to `MaxHeight` (340 DIP by default). Scrolling an outer container so the trigger moves more than 12 DIP along either axis or clips out of view closes the card. Resizing the window records a new anchor position.
-  - Hiding the window or unmounting the trigger clears pending hover and releases the active preview. Unmounting an open trigger calls `OnOpenChange(false)`. Both `Options.ReduceMotion` and the system reduced-motion preference disable transitions.
+  - Hiding the window or unmounting the trigger clears pending hover and releases the active preview. Unmounting an open trigger calls `OnOpenChange(false)`. Both `theme.WithReducedMotion` and the system reduced-motion preference disable transitions.
   - `OnOpenChange(true)` runs before the card publishes its panel. If that callback disables the card or transfers ownership, the same callback receives `false` and the content may never be built. On close the reader immediately returns the zero element. The panel can stay mounted during the fade and be reused if the card reopens.
 
 ## Complete Consumer Example
 
-Call `hovercard.HoverCard` immediately after creating the trigger. Pass
-`hovercard.Options` for fixed settings or a function that reads signals and
-returns `hovercard.Options` for live settings. The returned
+Call `hovercard.HoverCard` immediately after creating the trigger. Dynamic
+fields on `hovercard.Options` (`Label`, `Disabled`, `Hovered`) accept `prop.Text`
+and `prop.Bool` getters directly. The returned
 `ui.Reader[ui.Element]` tracks the open panel. For a directly disabled `ui.Text`
 trigger, also supply `Options.Disabled` or disable its enclosing container.
 
@@ -59,6 +59,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -91,16 +92,16 @@ func (w *WorkspaceNotes) View() {
 		}, func() {
 			hovercard.Summary(hovercard.SummaryOptions{
 				Icon:      icons.FileCode(),
-				Title:     "HTTP routing and middleware",
-				Subtitle:  path,
+				Title:     prop.Str("HTTP routing and middleware"),
+				Subtitle:  prop.Str(path),
 				Monospace: true,
-				Body:      "Registers health checks, static bundle handlers, and session dispatch routes.",
+				Body:      prop.Str("Registers health checks, static bundle handlers, and session dispatch routes."),
 				Metrics: []hovercard.Metric{
 					{Value: "324 lines", Label: "Size"},
 					{Value: "+48 / -11", Label: "Delta"},
 				},
 				FooterIcon: icons.Clock(),
-				Footer:     "Updated 18m ago",
+				Footer:     prop.Str("Updated 18m ago"),
 			})
 		})
 		ui.Textf("Active file: %s", w.ActivePath).Role(ui.RoleStatus)

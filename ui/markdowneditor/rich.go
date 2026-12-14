@@ -17,7 +17,7 @@ import (
 func (v *view) richBody() {
 	ui.Show(func() bool { return v.Info().HasLossyBlocks() && !v.lossyNoticeDismissed }, func() {
 		surface.Banner(surface.BannerOptions{
-			Tone: surface.BannerInfo, MessageFunc: v.label("LossyNotice"), Flush: true,
+			Tone: func() surface.BannerTone { return surface.BannerInfo }, Message: v.label("LossyNotice"), Flush: true,
 			Actions: func() {
 				style := button.Style{Variant: button.Neutral, Size: button.Compact}
 				v.action(button.Button(v.label("SwitchToSource"), button.Options{Style: style}), func() { v.changeMode(ModeSource) })

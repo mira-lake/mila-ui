@@ -12,13 +12,18 @@ var releaseObserverStyle = s.Of(
 	s.ZIndex(100),
 )
 
+func observeReleaseWithLeaf(host ui.Element, observe func(ui.InputEvent)) (ui.Element, bool) {
+	return observeReleaseLeaf(ui.Current(), host, func(h ui.Element) (ui.Element, bool) {
+		return paintutil.PassiveLeaf(h, releaseObserverStyle)
+	}, observe)
+}
+
 // ObserveRelease installs a child observer that receives pointer input only
-// when the host and its ancestors are enabled.
+// when the host and its ancestors are enabled. Multiple calls on the same host
+// share one passive child leaf so observers never shadow each other and the
+// host's own ObserveInput slot remains free for callers.
 func ObserveRelease(host ui.Element, observe func(ui.InputEvent)) bool {
-	el, ok := paintutil.PassiveLeaf(host, releaseObserverStyle)
-	if ok {
-		el.ObserveInput(observe)
-	}
+	_, ok := observeReleaseWithLeaf(host, observe)
 	return ok
 }
 

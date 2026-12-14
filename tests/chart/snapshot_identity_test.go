@@ -11,6 +11,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestSparklineSnapshotUpdatesInspectedReading(t *testing.T) {
@@ -23,9 +24,9 @@ func TestSparklineSnapshotUpdatesInspectedReading(t *testing.T) {
 		}
 	}
 	replace()
-	view := newPlotTester(t, func() {
+	view := newReducedPlotTester(t, func() {
 		chart.Sparkline(&state, chart.SparklineOptions{
-			Label: "Trend", Inline: true, ReduceMotion: true,
+			Label: prop.Str("Trend"), Inline: true,
 			FormatValue: func(v float64) string { return fmt.Sprintf("%+.1f", v) },
 		})
 	}, 160, 48)
@@ -64,9 +65,9 @@ func TestLineChartSnapshotUpdatesInspectionAndMarks(t *testing.T) {
 	}
 	replace()
 	state.Inspect("a")
-	view := newPlotTester(t, func() {
+	view := newReducedPlotTester(t, func() {
 		chart.LineChart(&state, chart.LineChartOptions{
-			Label: "Trend", HideLegend: true, ReduceMotion: true,
+			Label: prop.Str("Trend"), HideLegend: true,
 			FormatValue: func(v float64) string { return fmt.Sprintf("%+.1f", v) },
 		})
 	}, 480, 260)

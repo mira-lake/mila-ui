@@ -8,57 +8,63 @@ import (
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions, narrow func() bool, reduced ui.Reader[bool], unavailable func() bool, color func() st.Color, change ui.Reader[int]) {
+func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions, narrow, narrowPeek func() bool, reduced, effDisabled ui.Reader[bool], ownUnavailable, unavailablePeek func() bool, change ui.Reader[int]) {
 	c := ui.Current()
 	tokens := theme.TokensOf()
 	pace := motion.PaceOf(motion.CadenceInteractive)
-	height := readers.Live(o.Height, o.HeightFunc)
+	alive := mount.Alive()
 	stage := ui.ButtonBase().Style(st.Width(st.Fill), st.MinWidth(0), st.Height(func() float32 {
-		if h := height(); h > 0 && finite(h) {
-			return h
+		if o.Height > 0 && finite(o.Height) {
+			return o.Height
 		}
 		if narrow() {
 			return 280
 		}
 		return 420
-	}), st.Padding(0), st.Radius(func() float32 { return tokens.Get().Radius.Control }), st.Overflow(st.Clip)).Role(ui.RoleGroup).Label(i18n.Text("terrainStage", nil)).Description(i18n.Text("terrainKeys", nil)).Disabled(unavailable)
+	}), st.Padding(0), paintutil.ControlRadius(tokens), st.Overflow(st.Clip)).
+		Role(ui.RoleGroup).
+		Label(i18n.Live(c, "terrainStage")).
+		Description(i18n.Live(c, "terrainKeys")).
+		Disabled(ownUnavailable)
 	size := stage.Size()
 	shown := stage.InView(ui.InViewOptions{})
-	inherited := ui.NewSignal(false)
-	var sampled, queued bool
 	ready := func() bool {
-		return stage.Valid() && shown.Peek() && !unavailable() && c.WindowActive().Peek() && !sampled
+		return *alive && stage.Valid() && shown.Peek() && !unavailablePeek() && c.WindowActive().Peek()
 	}
-	m.bindInput(stage, s, o, ready, reduced.Peek)
+	m.bindInput(stage, s, o, ready, reduced)
 	visible := false
 	still := func() bool {
 		if shown.Get() {
 			visible = true
 		}
-		return unavailable() || !c.WindowActive().Get() || inherited.Get() || reduced.Get() || visible && !shown.Get()
+		return effDisabled.Get() || ownUnavailable() || !c.WindowActive().Get() || reduced.Get() || visible && !shown.Get()
 	}
-	wave := ui.NewSignal(struct{}{}).OwnedWrite()
-	var next time.Time
-	loop := ui.OnFrame(func(f ui.Frame) bool {
-		if !ready() || reduced.Peek() {
-			return false
+	wave := ui.NewSignal(uint64(0)).OwnedWrite()
+	var (
+		accelerated bool
+		pacer       *mount.FramePacer
+	)
+	pacer = mount.NewFrameWake(c, func() {
+		if !*alive || !ready() || reduced.Peek() {
+			return
 		}
-		done := f.Now.Sub(m.Started) >= terrainRiseDuration
-		if !done && f.Now.Before(next) {
-			return true
+		wave.Set(wave.Peek() + 1)
+		if !m.Started.IsZero() {
+			if rem := terrainRiseDuration - c.Now().Sub(m.Started); rem > 0 {
+				pacer.Schedule(pace.Peek(), accelerated, rem)
+			}
 		}
-		wave.Notify()
-		return !done
 	})
-	loop.Stop()
 	var springs [6]*ui.Animated
 	parts := func(cam terrainCamera) [6]float32 {
 		return [6]float32{cam.Yaw, cam.Pitch, cam.Zoom, cam.X, cam.Y, cam.Z}
@@ -67,11 +73,14 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 		springs[i] = ui.NewAnimated(v, ui.Animation{Spring: ui.SpringOptions{Duration: 480 * time.Millisecond, Bounce: .08, Precision: .0005}})
 	}
 	ui.Effect(func() {
-		version := s.updates.Get()
+		rev := s.revSig.Get()
+		sel := s.selSig.Get()
+		top := s.topSig.Get()
 		change.Get()
 		w := size.Get().Width
 		isNarrow := narrow()
 		snap := still()
+		p := pace.Get()
 		if !ready() {
 			m.cancelDrag()
 			if !m.keyboard && m.selected == "" {
@@ -79,12 +88,12 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 			}
 		}
 		reset := !m.Sized && w > 0
-		if reset || m.lastTop != version.top {
-			m.setView(version.top, isNarrow)
+		if reset || m.lastTop != top {
+			m.setView(top, isNarrow)
 			m.Sized = w > 0
 		}
 		now := c.Now()
-		changed := m.dataRevision != version.revision
+		changed := m.dataRevision != rev
 		if changed {
 			m.render.valid = false
 			m.from = m.heights(now, snap)
@@ -94,21 +103,24 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 					m.To[i] += float32(s.adopted.hours[i].Value/s.summary.Peak.Value) * 8
 				}
 			}
-			next = time.Time{}
-			m.Started, m.dataRevision = now, version.revision
+			m.Started, m.dataRevision = now, rev
 		}
-		if changed || m.selected != version.selected {
+		if changed || m.selected != sel {
 			m.cancelDrag()
 			m.syncSelection(s)
 			// Project annotations after adopting heights, even if no camera spring moves.
-			wave.Notify()
+			wave.Set(wave.Peek() + 1)
 		}
 		m.fly.Set(m.Fly)
 		if snap {
 			m.from, m.Started = m.To, time.Time{}
-			loop.Stop()
-		} else if shown.Peek() && !m.Started.IsZero() && c.Now().Sub(m.Started) < terrainRiseDuration {
-			loop.Start()
+			pacer.Cancel()
+		} else if shown.Peek() && !m.Started.IsZero() {
+			if rem := terrainRiseDuration - c.Now().Sub(m.Started); rem > 0 {
+				pacer.Schedule(p, accelerated, rem)
+			} else {
+				pacer.Cancel()
+			}
 		}
 		for i, v := range parts(m.Target) {
 			if reset || snap || m.pressing && m.dragTravel > 0 {
@@ -117,95 +129,131 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 				springs[i].Set(v)
 			}
 		}
-		stage.Repaint()
+		if stage.Valid() {
+			stage.Repaint()
+		}
 	})
-	annotations := ui.NewSignal(terrainAnnotations{Cell: -1}).OwnedWrite()
+	m.currentAnn = terrainAnnotations{Cell: -1}
+	hasAnn := ui.NewSignal(false).OwnedWrite()
+	annRev := ui.NewSignal(uint64(0)).OwnedWrite()
+	var sampledUnit string
 	ui.Effect(func() {
 		change.Get()
 		wave.Get()
-		color()
+		readColor(o.Color)
+		unit := prop.ReadText(o.Unit)
+		sampledUnit = unit
 		tok := tokens.Get()
 		z := size.Get()
 		snap := still()
 		m.Camera = terrainCamera{Yaw: springs[0].Get(), Pitch: max(.3, min(math.Pi/2, springs[1].Get())), Zoom: springs[2].Get(), X: springs[3].Get(), Y: springs[4].Get(), Z: springs[5].Get()}
 		if z.Width > 0 && z.Height > 0 {
-			scene := m.scene(z.Width, z.Height, c.Now(), snap)
-			annotations.Set(m.annotations.layout(tok, s, o, scene, m.annotationCell(unavailable() || inherited.Get())))
+			now := c.Now()
+			scene := m.scene(z.Width, z.Height, now, snap)
+			next := m.annotations.layout(tok, s, o, scene, m.annotationCell(effDisabled.Get() || ownUnavailable()), unit)
+			if next != m.currentAnn {
+				m.currentAnn = next
+				hasAnn.Set(next.Cell >= 0)
+				annRev.Set(annRev.Peek() + 1)
+			}
+			if !snap && shown.Peek() && !m.Started.IsZero() {
+				pacer.Cancel()
+				if rem := terrainRiseDuration - now.Sub(m.Started); rem > 0 {
+					pacer.Schedule(pace.Peek(), accelerated, rem)
+				}
+			}
 		}
-		stage.Repaint()
+		if stage.Valid() {
+			stage.Repaint()
+		}
 	})
 	var controls ui.Element
+	ui.OnCleanup(func() { controls = ui.Element{} })
 	stage.Draw(func(p *ui.Painter, r ui.Rect) {
-		sampled = p.Disabled()
-		if sampled != inherited.Peek() && !queued {
-			queued = true
-			c.Post(func() {
-				queued = false
-				if stage.Valid() {
-					inherited.Set(sampled)
-				}
-			})
-		}
+		accelerated = p.Accelerated()
 		if !paintutil.VisibleOverlap(r, p.Visible()) {
 			return
 		}
-		tok := theme.TokensPtrFor(p.Theme())
-		style := terrainStyle(tok, p.Theme().Resolve(sampleColor(color)))
+		tok := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+		style := terrainStyle(tok, paintutil.Color(p.Theme(), sampleColor(o.Color)))
 		if controls.Valid() && stage.Valid() {
 			b, origin := controls.LayoutBounds(), stage.LayoutBounds()
 			b.X -= origin.X
 			b.Y -= origin.Y
 			style.controls = b
 		}
-		off := sampled || ui.Untrack(unavailable)
+		off := p.Disabled() || unavailablePeek()
 		snap := off || !c.WindowActive().Peek() || reduced.Peek()
-		if fps := pace.Peek().EffectiveFPS(p.Accelerated()); fps > 0 {
-			next = p.Now().Add(time.Duration(float32(time.Second) / max(1, fps)))
-		}
-		a := annotations.Peek()
+		a := m.currentAnn
 		if m.render.Width != r.W || m.render.Height != r.H {
-			a = m.annotations.layout(tok, s, o, m.scene(r.W, r.H, p.Now(), snap), m.annotationCell(off))
+			a = m.annotations.layout(tok, s, o, m.scene(r.W, r.H, p.Now(), snap), m.annotationCell(off), sampledUnit)
 		}
 		p.Clip(r, tok.Radius.Control, func() { paintTerrain(p, r, s, m, a, snap, off, style) })
 	})
 	stage.Children(func() {
 		ui.Row().Ref(&controls).Style(st.Position(st.Absolute), st.InsetEnd(4), st.Top(4), st.Gap(2)).Children(func() {
-			style := button.Style{Size: button.Small, Variant: button.Quiet}
-			button.IconButton(i18n.Text("terrainZoomOut", nil), icons.Minus(), style).Disabled(unavailable).OnClick(func() {
+			btnStyle := button.Style{Size: button.Small, Variant: button.Quiet}
+			button.IconButton(i18n.Live(c, "terrainZoomOut"), icons.Minus(), btnStyle).Disabled(ownUnavailable).OnClick(func() {
 				if ready() {
 					m.Target.Zoom = max(.7, m.Target.Zoom/1.2)
 					m.refresh()
 				}
 			})
-			button.IconButton(i18n.Text("terrainZoomIn", nil), icons.Plus(), style).Disabled(unavailable).OnClick(func() {
+			button.IconButton(i18n.Live(c, "terrainZoomIn"), icons.Plus(), btnStyle).Disabled(ownUnavailable).OnClick(func() {
 				if ready() {
 					m.Target.Zoom = min(3, m.Target.Zoom*1.2)
 					m.refresh()
 				}
 			})
-			button.IconButton(i18n.Text("terrainReset", nil), icons.RotateCcw(), style).Disabled(unavailable).OnClick(func() {
+			button.IconButton(i18n.Live(c, "terrainReset"), icons.RotateCcw(), btnStyle).Disabled(ownUnavailable).OnClick(func() {
 				if ready() {
 					s.TopView, m.Highlight = false, -1
 					m.setSelected(s, "")
-					m.setView(false, narrow())
+					m.setView(false, narrowPeek())
 					m.refresh()
 				}
 			})
 		})
-		ui.Show(func() bool { return annotations.Get().Cell >= 0 }, func() {
+		ui.Show(hasAnn, func() {
 			place := func(box func(terrainAnnotations) ui.Rect) st.Attr {
-				return st.Of(st.Position(st.Absolute), st.Left(0), st.Top(0), st.Width(func() float32 { return box(annotations.Get()).W }), st.Height(func() float32 { return box(annotations.Get()).H }), ui.LivePose(func() st.Transform { b := box(annotations.Get()); return st.Transform{X: b.X, Y: b.Y} }))
+				return st.Of(
+					st.Position(st.Absolute),
+					st.Left(0),
+					st.Top(0),
+					st.Width(func() float32 { annRev.Get(); return box(m.currentAnn).W }),
+					st.Height(func() float32 { annRev.Get(); return box(m.currentAnn).H }),
+					ui.LivePose(func() st.Transform { annRev.Get(); b := box(m.currentAnn); return st.Transform{X: b.X, Y: b.Y} }),
+				)
 			}
-			badge := st.Of(st.MaxLines(1), st.TextAlign(st.Center), st.FontWeight(600), st.Padding(2, 7), st.Dynamic(func() st.Attr {
-				t := tokens.Get()
+			badge := st.Of(st.MaxLines(1), st.TextAlign(st.Center), st.FontWeight(600), st.Padding(2, 7), theme.Style(func(t *theme.Tokens) st.Attr {
 				return st.Of(st.FontSize(t.Typography.Caption), st.Radius(t.Radius.Small), paintutil.InverseFloatingStyle(*t))
 			}))
-			ui.Text(func() string { s.updates.Get(); return s.adopted.days[annotations.Get().Cell/24] }).Style(badge, place(func(a terrainAnnotations) ui.Rect { return a.Day })).PassThrough(true)
-			ui.Text(func() string { return fmt.Sprintf("%02d:00", annotations.Get().Cell%24) }).Style(badge, place(func(a terrainAnnotations) ui.Rect { return a.Hour })).PassThrough(true)
-			readout := ui.Text(func() string { return annotations.Get().label }).Role(ui.RoleStatus).Style(place(func(a terrainAnnotations) ui.Rect { return a.Readout }), st.MinWidth(0), st.MaxLines(2), st.FontWeight(500), st.Padding(7, 10), st.BorderWidth(1), st.Dynamic(func() st.Attr {
-				t := tokens.Get()
-				return st.Of(st.FontSize(t.Typography.Caption), st.TextColor(t.Text.Primary), st.Background(t.Surface.Overlay), st.Radius(t.Radius.Control), st.BorderColor(t.Border.Floating))
-			})).PassThrough(true)
+			ui.Text(func() string {
+				s.revSig.Get()
+				annRev.Get()
+				if m.currentAnn.Cell < 0 {
+					return ""
+				}
+				return s.adopted.days[m.currentAnn.Cell/24]
+			}).Style(badge, place(func(a terrainAnnotations) ui.Rect { return a.Day })).PassThrough(true)
+			ui.Text(func() string {
+				annRev.Get()
+				if m.currentAnn.Cell < 0 {
+					return ""
+				}
+				return fmt.Sprintf("%02d:00", m.currentAnn.Cell%24)
+			}).Style(badge, place(func(a terrainAnnotations) ui.Rect { return a.Hour })).PassThrough(true)
+			readout := ui.Text(func() string { annRev.Get(); return m.currentAnn.label }).Role(ui.RoleStatus).Style(
+				place(func(a terrainAnnotations) ui.Rect { return a.Readout }),
+				st.MinWidth(0),
+				st.MaxLines(2),
+				st.FontWeight(500),
+				st.Padding(7, 10),
+				st.BorderWidth(1),
+				theme.Style(func(t *theme.Tokens) st.Attr {
+					return st.Of(st.FontSize(t.Typography.Caption), st.TextColor(t.Text.Primary), st.Background(t.Surface.Overlay), st.Radius(t.Radius.Control), st.BorderColor(t.Border.Floating))
+				}),
+			).PassThrough(true)
 			if !reduced.Peek() {
 				readout.ContentTransition(ui.ContentTransition{Numeric: true, Animation: ui.Animation{Duration: theme.DurationNormal}})
 			}
@@ -213,7 +261,17 @@ func (m *terrainMotion) stage(s *ActivityTerrainState, o ActivityTerrainOptions,
 	})
 }
 
+func readColor(read func() st.Color) st.Color {
+	if read == nil {
+		return st.Color{}
+	}
+	return read()
+}
+
 func sampleColor(read func() st.Color) (color st.Color) {
+	if read == nil {
+		return st.Color{}
+	}
 	readers.Untrack(func() { color = read() })
 	return color
 }

@@ -407,17 +407,18 @@ func View(state *State, o Options) ui.Element {
 			ui.Show(func() bool {
 				return !readHideLegend() && hasMachinesMemo.Get()
 			}, func() {
-				status.BarLegend(status.BarLegendOptions{
-					StatusesFunc: readStatuses,
-					CountsFunc:   func() map[status.BarStatusID]int { return summaryMemo.Get().SegmentCounts },
-					StyleFunc:    readBarStyle,
-					ShowCounts:   true,
-					InspectionFunc: func() *status.BarInspection {
-						return curState().Inspection()
-					},
-					DisabledFunc:     effDisabled.Get,
-					ReduceMotionFunc: localReducedOpt,
-				})
+				theme.WithReducedMotion(readers.Func[bool](localReducedOpt), func() {
+					ui.DynamicOn(readBarStyle, func(barStyle status.BarStyle) {
+						ui.DynamicOn(func() *status.BarInspection { return curState().Inspection() }, func(insp *status.BarInspection) {
+							status.BarLegend(readStatuses, status.BarLegendOptions{
+								Counts:     func() map[status.BarStatusID]int { return summaryMemo.Get().SegmentCounts },
+								Style:      barStyle,
+								ShowCounts: true,
+								Inspection: insp,
+							}).Disabled(effDisabled.Get)
+						})
+					})
+				}).Style(s.Width(s.Fill), s.MinWidth(0))
 			})
 
 			ui.Show(func() bool {
@@ -1049,24 +1050,24 @@ func renderMachineGroup(
 					rollupWrap = ui.Element{}
 				})
 				rollupWrap.Children(func() {
-					status.Bar(status.BarOptions{
-						LabelFunc:    func() string { return entryMemo.Get().machine.Name },
-						SegmentsFunc: func() []status.BarSegment { return rollupMemo.Get().Segments },
-						StatusesFunc: readStatuses,
-						StyleFunc:    readBarStyle,
-						HeightFunc: func() float32 {
-							if readBarStyle() == status.BarStyleBlock {
-								return 12
+					theme.WithReducedMotion(readers.Func[bool](localReducedOpt), func() {
+						ui.DynamicOn(readBarStyle, func(barStyle status.BarStyle) {
+							h := float32(18)
+							if barStyle == status.BarStyleBlock {
+								h = 12
 							}
-							return 18
-						},
-						Compact: true,
-						InspectionFunc: func() *status.BarInspection {
-							return curState().Inspection()
-						},
-						DisabledFunc:     effDisabled.Get,
-						ReduceMotionFunc: localReducedOpt,
-					})
+							ui.DynamicOn(func() *status.BarInspection { return curState().Inspection() }, func(insp *status.BarInspection) {
+								status.Bar(func() []status.BarSegment { return rollupMemo.Get().Segments }, status.BarOptions{
+									Label:      func() string { return entryMemo.Get().machine.Name },
+									Statuses:   readStatuses,
+									Style:      barStyle,
+									Height:     h,
+									Compact:    true,
+									Inspection: insp,
+								}).Disabled(effDisabled.Get)
+							})
+						})
+					}).Style(s.Width(s.Fill), s.MinWidth(0))
 				})
 			})
 		})
@@ -1303,24 +1304,24 @@ func renderServiceRow(
 			s.MinWidth(0),
 			s.Padding(0, theme.SpaceMicro),
 		).Children(func() {
-			status.Bar(status.BarOptions{
-				LabelFunc:    nameMemo.Get,
-				SegmentsFunc: func() []status.BarSegment { return entryMemo.Get().service.Segments },
-				StatusesFunc: readStatuses,
-				StyleFunc:    readBarStyle,
-				HeightFunc: func() float32 {
-					if readBarStyle() == status.BarStyleBlock {
-						return 10
+			theme.WithReducedMotion(readers.Func[bool](localReducedOpt), func() {
+				ui.DynamicOn(readBarStyle, func(barStyle status.BarStyle) {
+					h := float32(16)
+					if barStyle == status.BarStyleBlock {
+						h = 10
 					}
-					return 16
-				},
-				Compact: true,
-				InspectionFunc: func() *status.BarInspection {
-					return curState().Inspection()
-				},
-				DisabledFunc:     disabledMemo.Get,
-				ReduceMotionFunc: localReducedOpt,
-			})
+					ui.DynamicOn(func() *status.BarInspection { return curState().Inspection() }, func(insp *status.BarInspection) {
+						status.Bar(func() []status.BarSegment { return entryMemo.Get().service.Segments }, status.BarOptions{
+							Label:      nameMemo.Get,
+							Statuses:   readStatuses,
+							Style:      barStyle,
+							Height:     h,
+							Compact:    true,
+							Inspection: insp,
+						}).Disabled(disabledMemo.Get)
+					})
+				})
+			}).Style(s.Width(s.Fill), s.MinWidth(0))
 		})
 	})
 }

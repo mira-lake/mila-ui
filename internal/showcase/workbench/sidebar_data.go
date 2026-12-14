@@ -200,12 +200,12 @@ func initialProjects(locale string) []sidebar.WorkspaceProject {
 						{
 							ID: "wb-sess-shell", Title: wbText(locale, "桌面壳层与侧栏装配", "Desktop shell and sidebar wiring"),
 							ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent, ActiveWorkers: 2,
-							Status: status.SessionStatusOptions{Tone: status.SessionRunning},
+							Status: sidebar.SessionStatus{Tone: status.SessionRunning},
 						},
 						{
 							ID: "wb-sess-contrast", Title: wbText(locale, "纯黑主题对比度复核", "OLED contrast verification"),
 							ProviderIcon: brands.Gemini(), Runtime: status.RuntimeAgent,
-							Status: status.SessionStatusOptions{Tone: status.SessionIdle, Unread: true},
+							Status: sidebar.SessionStatus{Tone: status.SessionIdle, Unread: true},
 						},
 					},
 				},
@@ -215,12 +215,12 @@ func initialProjects(locale string) []sidebar.WorkspaceProject {
 						{
 							ID: "wb-sess-review", Title: wbText(locale, "异源审阅与回归检查", "Cross-review and regression check"),
 							ProviderIcon: brands.Claude(), Runtime: status.RuntimeAgent, ActiveWorkers: 1,
-							Status: status.SessionStatusOptions{Tone: status.SessionWaiting, QueuePaused: true},
+							Status: sidebar.SessionStatus{Tone: status.SessionWaiting, QueuePaused: true},
 						},
 						{
 							ID: "wb-sess-cli", Title: wbText(locale, "本地构建与单测终端", "Local build and test CLI"),
 							ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeCLI,
-							Status: status.SessionStatusOptions{Tone: status.SessionHibernated},
+							Status: sidebar.SessionStatus{Tone: status.SessionHibernated},
 						},
 					},
 				},
@@ -230,7 +230,7 @@ func initialProjects(locale string) []sidebar.WorkspaceProject {
 						{
 							ID: "wb-sess-clip", Title: wbText(locale, "滚动裁剪与虚拟化边界", "Scroll clip and virtualization edge"),
 							ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent,
-							Status: status.SessionStatusOptions{Tone: status.SessionRunning},
+							Status: sidebar.SessionStatus{Tone: status.SessionRunning},
 						},
 					},
 				},
@@ -248,12 +248,12 @@ func initialProjects(locale string) []sidebar.WorkspaceProject {
 						{
 							ID: "wb-sess-pty", Title: wbText(locale, "终端会话流重连排查", "Terminal session reconnect check"),
 							ProviderIcon: brands.Claude(), Runtime: status.RuntimeAgent,
-							Status: status.SessionStatusOptions{Tone: status.SessionError},
+							Status: sidebar.SessionStatus{Tone: status.SessionError},
 						},
 						{
 							ID: "wb-sess-docs", Title: wbText(locale, "组件指南与示例同步", "Component guide and example sync"),
 							ProviderIcon: brands.Gemini(), Runtime: status.RuntimeAgent,
-							Status: status.SessionStatusOptions{Tone: status.SessionIdle},
+							Status: sidebar.SessionStatus{Tone: status.SessionIdle},
 						},
 					},
 				},
@@ -265,7 +265,7 @@ func initialProjects(locale string) []sidebar.WorkspaceProject {
 				{
 					ID: "wb-sess-plan", Title: wbText(locale, "发布前核对清单", "Pre-release checklist"),
 					ProviderIcon: brands.Gemini(), Runtime: status.RuntimeAgent,
-					Status: status.SessionStatusOptions{Tone: status.SessionIdle},
+					Status: sidebar.SessionStatus{Tone: status.SessionIdle},
 				},
 			},
 		},
@@ -422,7 +422,7 @@ func initialArchivedRecords(locale string) []archivedSessionRecord {
 				Title:        title,
 				Runtime:      rt,
 				ProviderIcon: icon,
-				Status:       status.SessionStatusOptions{Tone: status.SessionIdle},
+				Status:       sidebar.SessionStatus{Tone: status.SessionIdle},
 			},
 			zhTitle: zhTitle,
 			enTitle: enTitle,
@@ -924,7 +924,7 @@ func (d *navState) createProject(locale string) {
 				Sessions: []sidebar.WorkspaceSession{
 					{
 						ID: sessID, Title: title, ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent,
-						Status: status.SessionStatusOptions{Tone: status.SessionRunning},
+						Status: sidebar.SessionStatus{Tone: status.SessionRunning},
 					},
 				},
 			},
@@ -976,7 +976,7 @@ func (d *navState) createSessionInWorktree(locale, projectID, worktreeID string,
 		}
 		sess := sidebar.WorkspaceSession{
 			ID: id, Title: title, ProviderIcon: icon, Runtime: status.RuntimeAgent,
-			Status: status.SessionStatusOptions{Tone: status.SessionRunning},
+			Status: sidebar.SessionStatus{Tone: status.SessionRunning},
 		}
 		p.Expanded = true
 		if wtIdx >= 0 {

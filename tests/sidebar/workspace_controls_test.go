@@ -25,12 +25,12 @@ func sampleFilterProjects() []sidebar.WorkspaceProject {
 						{
 							ID: "s-run", Title: "Running task", ProviderIcon: icons.Terminal(),
 							Runtime: status.RuntimeAgent,
-							Status:  status.SessionStatusOptions{Tone: status.SessionRunning},
+							Status:  sidebar.SessionStatus{Tone: status.SessionRunning},
 						},
 						{
 							ID: "s-unread", Title: "Unread summary", ProviderIcon: icons.Sparkles(),
 							Runtime: status.RuntimeAgent,
-							Status:  status.SessionStatusOptions{Tone: status.SessionIdle, Unread: true},
+							Status:  sidebar.SessionStatus{Tone: status.SessionIdle, Unread: true},
 						},
 					},
 				},
@@ -40,12 +40,12 @@ func sampleFilterProjects() []sidebar.WorkspaceProject {
 						{
 							ID: "s-wait", Title: "Approval needed", ProviderIcon: icons.Bot(),
 							Runtime: status.RuntimeAgent, ActiveWorkers: 2,
-							Status: status.SessionStatusOptions{Tone: status.SessionWaiting},
+							Status: sidebar.SessionStatus{Tone: status.SessionWaiting},
 						},
 						{
 							ID: "s-err", Title: "Build failure", ProviderIcon: icons.Terminal(),
 							Runtime: status.RuntimeCLI,
-							Status:  status.SessionStatusOptions{Tone: status.SessionError},
+							Status:  sidebar.SessionStatus{Tone: status.SessionError},
 						},
 					},
 				},
@@ -60,7 +60,7 @@ func sampleFilterProjects() []sidebar.WorkspaceProject {
 				{
 					ID: "s-hib", Title: "Archived draft", ProviderIcon: icons.Sparkles(),
 					Runtime: status.RuntimeCLI,
-					Status:  status.SessionStatusOptions{Tone: status.SessionHibernated},
+					Status:  sidebar.SessionStatus{Tone: status.SessionHibernated},
 				},
 			},
 		},
@@ -124,8 +124,8 @@ func TestWorkspaceFilterStateAttentionAndFacets(t *testing.T) {
 		Worktrees: []sidebar.WorkspaceWorktree{{
 			ID: "wt-ext", Branch: "main", Expanded: false, Open: &extWTOpen,
 			Sessions: []sidebar.WorkspaceSession{
-				{ID: "b", Title: "Beta", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
-				{ID: "a", Title: "Alpha", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+				{ID: "b", Title: "Beta", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
+				{ID: "a", Title: "Alpha", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 			},
 		}},
 	}}
@@ -143,17 +143,17 @@ func TestWorkspaceFilterStateAttentionAndFacets(t *testing.T) {
 	allTones := []sidebar.WorkspaceProject{{
 		ID: "p-tones", Label: "tones", Expanded: true,
 		Sessions: []sidebar.WorkspaceSession{
-			{ID: "t-run", Title: "run", Status: status.SessionStatusOptions{Tone: status.SessionRunning}},
-			{ID: "t-agents", Title: "agents", Status: status.SessionStatusOptions{Tone: status.SessionAgents}},
-			{ID: "t-wait", Title: "wait", Status: status.SessionStatusOptions{Tone: status.SessionWaiting}},
-			{ID: "t-int", Title: "int", Status: status.SessionStatusOptions{Tone: status.SessionInterrupting}},
-			{ID: "t-err", Title: "err", Status: status.SessionStatusOptions{Tone: status.SessionError}},
-			{ID: "t-idle", Title: "idle", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
-			{ID: "t-unread", Title: "unread", Status: status.SessionStatusOptions{Tone: status.SessionUnread}},
-			{ID: "t-hib", Title: "hib", Status: status.SessionStatusOptions{Tone: status.SessionHibernated}},
-			{ID: "t-off", Title: "off", Status: status.SessionStatusOptions{Tone: status.SessionOffline}},
-			{ID: "t-unk", Title: "unk", Status: status.SessionStatusOptions{Tone: status.SessionUnknown}},
-			{ID: "t-zero", Title: "zero", Status: status.SessionStatusOptions{}},
+			{ID: "t-run", Title: "run", Status: sidebar.SessionStatus{Tone: status.SessionRunning}},
+			{ID: "t-agents", Title: "agents", Status: sidebar.SessionStatus{Tone: status.SessionAgents}},
+			{ID: "t-wait", Title: "wait", Status: sidebar.SessionStatus{Tone: status.SessionWaiting}},
+			{ID: "t-int", Title: "int", Status: sidebar.SessionStatus{Tone: status.SessionInterrupting}},
+			{ID: "t-err", Title: "err", Status: sidebar.SessionStatus{Tone: status.SessionError}},
+			{ID: "t-idle", Title: "idle", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
+			{ID: "t-unread", Title: "unread", Status: sidebar.SessionStatus{Tone: status.SessionUnread}},
+			{ID: "t-hib", Title: "hib", Status: sidebar.SessionStatus{Tone: status.SessionHibernated}},
+			{ID: "t-off", Title: "off", Status: sidebar.SessionStatus{Tone: status.SessionOffline}},
+			{ID: "t-unk", Title: "unk", Status: sidebar.SessionStatus{Tone: status.SessionUnknown}},
+			{ID: "t-zero", Title: "zero", Status: sidebar.SessionStatus{}},
 		},
 	}}
 	// Unfiltered keeps every tone including Offline, Unknown, and zero value.
@@ -296,7 +296,7 @@ func TestWorkspaceSectionBarAndEmptyFooter(t *testing.T) {
 	projects = []sidebar.WorkspaceProject{{
 		ID: "p-idle", Label: "clean", Expanded: true,
 		Sessions: []sidebar.WorkspaceSession{{
-			ID: "s-idle", Title: "Quiet", Status: status.SessionStatusOptions{Tone: status.SessionIdle},
+			ID: "s-idle", Title: "Quiet", Status: sidebar.SessionStatus{Tone: status.SessionIdle},
 		}},
 	}}
 	layout.publish()

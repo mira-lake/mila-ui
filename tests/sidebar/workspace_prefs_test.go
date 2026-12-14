@@ -434,7 +434,7 @@ func TestWorkspaceSectionBarOnPrefsChangeCoversAllMutations(t *testing.T) {
 	projects = []sidebar.WorkspaceProject{{
 		ID: "p-idle", Label: "clean", Expanded: true,
 		Sessions: []sidebar.WorkspaceSession{{
-			ID: "s-idle", Title: "Quiet", Status: status.SessionStatusOptions{Tone: status.SessionIdle},
+			ID: "s-idle", Title: "Quiet", Status: sidebar.SessionStatus{Tone: status.SessionIdle},
 		}},
 	}}
 	layout.publish()
@@ -483,7 +483,7 @@ func TestWorkspaceTreeOnProjectAndWorktreeTogglePointerAndKeyboard(t *testing.T)
 					{
 						ID: "wt-1", Branch: "main", Primary: true, Expanded: true,
 						Sessions: []sidebar.WorkspaceSession{
-							{ID: "s-1", Title: "Main session", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+							{ID: "s-1", Title: "Main session", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 						},
 					},
 					{
@@ -646,7 +646,7 @@ func TestWorkspaceTreeOnProjectAndWorktreeTogglePointerAndKeyboard(t *testing.T)
 			sessions[i] = sidebar.WorkspaceSession{
 				ID:     fmt.Sprintf("vs-%02d", i),
 				Title:  fmt.Sprintf("Session %02d", i),
-				Status: status.SessionStatusOptions{Tone: status.SessionIdle},
+				Status: sidebar.SessionStatus{Tone: status.SessionIdle},
 			}
 		}
 		projects := []sidebar.WorkspaceProject{

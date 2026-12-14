@@ -10,7 +10,6 @@ import (
 )
 
 func bindReelDrumInput(
-	c *ui.Context,
 	drum ui.Element,
 	colKey string,
 	ctrl *reelCardCtrl,
@@ -18,18 +17,14 @@ func bindReelDrumInput(
 ) {
 	var marked bool
 	var tracker reelDragTracker
-	var dragState *DateReelState
-	var dragSessionGen uint64
 	var dragActive bool
 
 	abortDrag := func() bool {
 		if !dragActive {
 			return false
 		}
-		st := dragState
 		dragActive = false
-		dragState = nil
-		dragSessionGen = 0
+		st := ctrl.state
 		if st == nil {
 			return false
 		}
@@ -89,9 +84,57 @@ func bindReelDrumInput(
 		}
 	})
 
+	bindReelDrumTypeahead(drum, colKey, ctrl, motion, &marked, 750*time.Millisecond)
+	bindReelDrumKeys(drum, colKey, ctrl, motion, &marked, abortDrag)
+	bindReelDrumScroll(drum, colKey, ctrl, motion, 260*time.Millisecond)
+	bindReelDrumPointer(drum, colKey, ctrl, motion, &tracker, &dragActive, abortDrag)
+
+	// Clear preedit, typeahead, and any active drag on unavailable/readOnly transitions.
+	readers.WatchInt(func() int {
+		sn := ctrl.snapMemo.Get()
+		if sn == nil {
+			return 1
+		}
+		bits := 0
+		if sn.unavailable {
+			bits |= 1
+		}
+		if sn.readOnly {
+			bits |= 2
+		}
+		return bits
+	}, func(next, _ int) {
+		unavail := next&1 != 0
+		ro := next&2 != 0
+		if unavail || ro {
+			abortDrag()
+		}
+		if unavail {
+			marked = false
+		}
+		if unavail || ro {
+			if sn := ctrl.snapMemo.Peek(); sn != nil && sn.state != nil {
+				if idx, _, ok := sn.columnByKey(colKey); ok {
+					sn.state.core.Cols[idx].ClearTypeahead()
+					sn.state.core.Cols[idx].WheelAcc = 0
+				}
+			}
+		}
+	})
+}
+
+func bindReelDrumTypeahead(
+	drum ui.Element,
+	colKey string,
+	ctrl *reelCardCtrl,
+	motion *reelColumnMotion,
+	marked *bool,
+	window time.Duration,
+) {
 	drum.ObserveInput(func(ev ui.InputEvent) {
 		sn := ctrl.snapMemo.Peek()
-		if sn == nil || sn.state == nil || sn.unavailable || ctrl.probe.Peek() {
+		c := ctrl.ctx.Value()
+		if c == nil || sn == nil || sn.state == nil || sn.unavailable || ctrl.effDis.Peek() {
 			return
 		}
 		idx, spec, ok := sn.columnByKey(colKey)
@@ -100,14 +143,14 @@ func bindReelDrumInput(
 		}
 		switch ev.Kind {
 		case ui.InputCompose:
-			marked = ev.Text != ""
+			*marked = ev.Text != ""
 		case ui.InputText:
-			marked = false
+			*marked = false
 			if sn.readOnly {
 				return
 			}
 			col := &sn.state.core.Cols[idx]
-			if !col.AppendTypeahead(ev.Text, c.Now(), 750*time.Millisecond) {
+			if !col.AppendTypeahead(ev.Text, c.Now(), window) {
 				return
 			}
 			locale := reelLocale(c)
@@ -133,16 +176,25 @@ func bindReelDrumInput(
 			}
 		}
 	})
+}
 
+func bindReelDrumKeys(
+	drum ui.Element,
+	colKey string,
+	ctrl *reelCardCtrl,
+	motion *reelColumnMotion,
+	marked *bool,
+	abortDrag func() bool,
+) {
 	drum.OnKey(func(ev ui.KeyEvent) bool {
 		sn := ctrl.snapMemo.Peek()
-		if sn == nil || sn.state == nil || sn.unavailable || ctrl.probe.Peek() {
+		if sn == nil || sn.state == nil || sn.unavailable || ctrl.effDis.Peek() {
 			return false
 		}
 		if ev.Mods&(ui.Ctrl|ui.Alt|ui.Super) != 0 {
 			return false
 		}
-		if marked {
+		if *marked {
 			switch ev.Key {
 			case ui.KeyEnter, ui.KeyUp, ui.KeyDown, ui.KeyLeft, ui.KeyRight, ui.KeyPageUp, ui.KeyPageDown, ui.KeyHome, ui.KeyEnd:
 				return true
@@ -185,16 +237,25 @@ func bindReelDrumInput(
 			if sn.readOnly {
 				return false
 			}
-			ctrl.commit(sn.sessionGen, sn.state, sn.valueSig, sn.state.core.Draft)
+			ctrl.commit(sn.state.core.Draft)
 		default:
 			return false
 		}
 		return true
 	})
+}
 
+func bindReelDrumScroll(
+	drum ui.Element,
+	colKey string,
+	ctrl *reelCardCtrl,
+	motion *reelColumnMotion,
+	window time.Duration,
+) {
 	drum.OnScroll(func(ev ui.ScrollEvent) bool {
 		sn := ctrl.snapMemo.Peek()
-		if sn == nil || sn.state == nil || sn.unavailable || ctrl.probe.Peek() {
+		c := ctrl.ctx.Value()
+		if c == nil || sn == nil || sn.state == nil || sn.unavailable || ctrl.effDis.Peek() {
 			return false
 		}
 		idx, _, ok := sn.columnByKey(colKey)
@@ -204,17 +265,28 @@ func bindReelDrumInput(
 		col := &sn.state.core.Cols[idx]
 		col.Shown = motion.anim.Peek()
 		// Keep vertical wheel input within the reel, including in read-only mode.
-		steps, consumed := col.AccumulateWheel(ev.DY, ev.Precise, sn.readOnly, c.Now(), 260*time.Millisecond, sn.rowH)
+		steps, consumed := col.AccumulateWheel(ev.DY, ev.Precise, sn.readOnly, c.Now(), window, sn.rowH)
 		if steps != 0 {
 			sn.state.core.StepColumn(idx, sn.specs, steps, sn.domain)
 			sn.state.bump()
 		}
 		return consumed
 	})
+}
 
+func bindReelDrumPointer(
+	drum ui.Element,
+	colKey string,
+	ctrl *reelCardCtrl,
+	motion *reelColumnMotion,
+	tracker *reelDragTracker,
+	dragActive *bool,
+	abortDrag func() bool,
+) {
 	drum.OnPointer(func(ev ui.PointerEvent) {
 		sn := ctrl.snapMemo.Peek()
-		if sn == nil || sn.state == nil {
+		c := ctrl.ctx.Value()
+		if c == nil || sn == nil || sn.state == nil {
 			return
 		}
 		idx, spec, ok := sn.columnByKey(colKey)
@@ -235,15 +307,13 @@ func bindReelDrumInput(
 				abortDrag()
 				return
 			}
-			if sn.unavailable || ctrl.probe.Peek() {
+			if sn.unavailable || ctrl.effDis.Peek() {
 				return
 			}
 			col.ClearTypeahead()
 			col.Shown = motion.anim.Peek()
 			if !sn.readOnly {
-				dragActive = true
-				dragState = sn.state
-				dragSessionGen = sn.sessionGen
+				*dragActive = true
 				tracker.reset(c.Now(), ly)
 				sn.state.core.BeginDrag(idx, ly, sn.domain)
 			}
@@ -251,7 +321,7 @@ func bindReelDrumInput(
 			drum.Focus()
 
 		case ui.PointerMove:
-			if !dragActive || dragState != sn.state || dragSessionGen != sn.sessionGen || !col.Dragging || sn.unavailable || sn.readOnly || ctrl.probe.Peek() {
+			if !*dragActive || !col.Dragging || sn.unavailable || sn.readOnly || ctrl.effDis.Peek() {
 				return
 			}
 			dy := tracker.push(c.Now(), ly)
@@ -262,7 +332,7 @@ func bindReelDrumInput(
 			sn.state.bump()
 
 		case ui.PointerRelease:
-			if !dragActive || dragState != sn.state || dragSessionGen != sn.sessionGen {
+			if !*dragActive {
 				abortDrag()
 				return
 			}
@@ -271,10 +341,8 @@ func bindReelDrumInput(
 				abortDrag()
 				return
 			}
-			dragActive = false
-			dragState = nil
-			dragSessionGen = 0
-			if !col.Dragging || sn.unavailable || sn.readOnly || ctrl.probe.Peek() {
+			*dragActive = false
+			if !col.Dragging || sn.unavailable || sn.readOnly || ctrl.effDis.Peek() {
 				return
 			}
 			if !col.DragMoved {
@@ -297,32 +365,6 @@ func bindReelDrumInput(
 
 		case ui.PointerCancel:
 			abortDrag()
-		}
-	})
-
-	// Clear preedit, typeahead, and any active drag on unavailable/readOnly transitions.
-	readers.WatchSnapshot(func() struct {
-		unavail, ro bool
-	} {
-		sn := ctrl.snapMemo.Get()
-		if sn == nil {
-			return struct{ unavail, ro bool }{unavail: true}
-		}
-		return struct{ unavail, ro bool }{unavail: sn.unavailable, ro: sn.readOnly}
-	}, func(next, _ struct{ unavail, ro bool }) {
-		if next.unavail || next.ro {
-			abortDrag()
-		}
-		if next.unavail {
-			marked = false
-		}
-		if next.unavail || next.ro {
-			if sn := ctrl.snapMemo.Peek(); sn != nil && sn.state != nil {
-				if idx, _, ok := sn.columnByKey(colKey); ok {
-					sn.state.core.Cols[idx].ClearTypeahead()
-					sn.state.core.Cols[idx].WheelAcc = 0
-				}
-			}
 		}
 	})
 }

@@ -13,7 +13,6 @@ import (
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Item is an action, object or destination supplied by the host. IDs must be
@@ -33,7 +32,7 @@ type Item struct {
 
 // Options configures one standard palette. Width defaults to 640 DIP; MaxHeight
 // defaults to 600 DIP, both constrained to the viewport. Loading or Error replaces
-// results and prevents invocation. HostFiltered accepts Items as prepared results;
+// results and prevents invocation. HostFiltered accepts items as prepared results;
 // otherwise every query word must occur in the item's label, detail, ID, metadata or keywords
 // and the active [Scope] filters by Item.Scope.
 // Scopes optionally renders a bottom category filter strip in the palette footer.
@@ -43,75 +42,70 @@ type Item struct {
 // owns that separate search workflow. Nil OnSearch leaves normal native Tab focus.
 // Copy defaults follow the window locale and may be overridden individually.
 type Options struct {
-	// Optional reactive sources override their corresponding static inputs.
-	// Publish catalog edits, including edits in place, through ItemsFunc.
-	StateFunc                             func() *State
-	ItemsFunc                             func() []Item
-	ScopesFunc                            func() []Scope
-	LoadingFunc, HostFilteredFunc         func() bool
-	ErrorFunc, TitleFunc, PlaceholderFunc func() string
-	EmptyTextFunc, LoadingTextFunc        func() string
-	WidthFunc, MaxHeightFunc              func() float32
 	// Configure runs on the dialog panel at each opening.
-	Configure                                  func(ui.Element)
-	Title, Placeholder, EmptyText, LoadingText string
-	Error                                      string
-	Width, MaxHeight                           float32
-	Loading, HostFiltered                      bool
-	Scopes                                     []Scope
-	OnScopeChange                              func(string)
-	OnChoose                                   func(string)
-	OnSearch                                   func(string)
+	Configure     func(ui.Element)
+	Title         prop.Text
+	Placeholder   prop.Text
+	EmptyText     prop.Text
+	LoadingText   prop.Text
+	Error         prop.Text
+	Width         float32
+	MaxHeight     float32
+	Loading       prop.Bool
+	HostFiltered  prop.Bool
+	Scopes        func() []Scope
+	OnScopeChange func(string)
+	OnChoose      func(string)
+	OnSearch      func(string)
 }
 
 // Palette mounts a modal command search. It returns a passive owner in the
-// calling tree. Use Configure to customize the panel. A nil state with no
-// StateFunc mounts nothing. Up and Down wrap, Enter chooses the highlighted
-// result, and Escape returns focus without choosing.
-func Palette(state *State, items []Item, o Options) ui.Element {
-	if state == nil && o.StateFunc == nil {
+// calling tree. Use Configure to customize the panel. A nil state mounts
+// nothing. Up and Down wrap, Enter chooses the highlighted result, and Escape
+// returns focus without choosing.
+func Palette[V ui.ListValue[Item]](state *State, items V, o Options) ui.Element {
+	return mountPalette(state, readers.SplitList[Item](items).Getter(), o)
+}
+
+func mountPalette(state *State, readItems func() []Item, o Options) ui.Element {
+	if state == nil {
 		return ui.Element{}
 	}
-	owner := ui.Box().Style(s.Position(s.Absolute), s.Top(0), s.Left(0), s.Size(1)).PassThrough(true).AccessHidden(true)
-	probe, _ := paintutil.PassiveCanvas(owner, paintutil.WatchDisabledStyle)
-	mount := func(p *State) {
-		if p == nil {
-			return
-		}
-		p.init()
-		ui.OnCleanup(func() { p.Open.Set(false) })
-		shown := owner.InView(ui.InViewOptions{})
-		hidden := ui.Current().WindowHidden()
-		size := probe.Size()
-		ui.DialogBase(p.Open, func(back, panel ui.Element) {
-			// The disabled probe changes size for committed frames and becomes
-			// singular for input arriving before the next layout.
-			laidOut := panel.Size()
-			ui.Watch(func() bool {
-				return hidden.Get() || size.Get().Width > 0 || (!shown.Get() && laidOut.Get().Width > 0)
-			}, func(retire, _ bool) {
-				if retire {
-					p.Open.Set(false)
-				}
-			})
-			live := func() bool {
-				if !panel.Valid() || !p.Open.Peek() || o.StateFunc != nil && ui.Untrack(o.StateFunc) != p {
-					return false
-				}
-				if paintutil.DisabledNow(owner, probe) || hidden.Peek() || !shown.Peek() {
-					p.Open.Set(false)
-					return false
-				}
-				return true
+	state.init()
+	c := ui.Current()
+	var (
+		owner    ui.Element
+		disProbe ui.Element
+		effDis   ui.Reader[bool]
+	)
+	ui.OnCleanup(func() {
+		owner = ui.Element{}
+		disProbe = ui.Element{}
+	})
+	owner = overlay.MountModalHost(c, state.Open, func(back, panel ui.Element, modalLive func() bool) {
+		live := func() bool {
+			if !modalLive() {
+				return false
 			}
-			back.ObserveInput(func(ui.InputEvent) { live() })
-			buildDialog(p, items, o, back, panel, live)
+			ui.Flush()
+			if disProbe.Valid() && paintutil.DisabledNow(owner, disProbe) {
+				state.Open.Set(false)
+				return false
+			}
+			return true
+		}
+		buildDialog(state, readItems, o, back, panel, live)
+	})
+	if owner.Valid() {
+		disProbe = paintutil.DisabledProbe(owner)
+		effDis = paintutil.EffectiveDisabled(owner)
+		readers.WatchBool(func() bool {
+			return state.Open.Get() && effDis.Get()
+		}, func(blocked, _ bool) {
+			if blocked && (!disProbe.Valid() || paintutil.DisabledNow(owner, disProbe)) {
+				state.Open.Set(false)
+			}
 		})
-	}
-	if o.StateFunc != nil {
-		ui.DynamicOn(o.StateFunc, mount)
-	} else {
-		mount(state)
 	}
 	return owner
 }
@@ -128,11 +122,14 @@ type geometry struct {
 	fixed     bool
 }
 
-func buildDialog(p *State, items []Item, o Options, back, panel ui.Element, live func() bool) {
+func buildDialog(p *State, readItems func() []Item, o Options, back, panel ui.Element, live func() bool) {
 	c := ui.Current()
-	tok := theme.TokensOf()
+	tok := paintutil.ObserveTheme(panel)
 	scopes := ui.NewMemo(func() *scopeSnapshot {
-		return resolveScopes(readers.Resolve(o.Scopes, o.ScopesFunc))
+		if o.Scopes == nil {
+			return resolveScopes(nil)
+		}
+		return resolveScopes(o.Scopes())
 	})
 	scope := ui.NewMemo(func() string {
 		selected, all := p.Scope.Get(), scopes.Get()
@@ -141,24 +138,35 @@ func buildDialog(p *State, items []Item, o Options, back, panel ui.Element, live
 		}
 		return all.firstEnabled
 	})
-	geo := readers.Memo(func() geometry {
+	widthOpt := o.Width
+	if !(widthOpt > 0) {
+		widthOpt = 640
+	}
+	maxHeightOpt := o.MaxHeight
+	if !(maxHeightOpt > 0) {
+		maxHeightOpt = 600
+	}
+	readGeo := func() geometry {
 		size := c.Size().Get()
-		w, h := readers.Resolve(o.Width, o.WidthFunc), readers.Resolve(o.MaxHeight, o.MaxHeightFunc)
-		if !(w > 0) {
-			w = 640
-		}
-		if !(h > 0) {
-			h = 600
-		}
 		top := min(float32(120), max(12, float32(math.Round(float64(size.Height)*.14))))
-		return geometry{top, min(w, max(0, size.Width-24)), min(h, max(0, size.Height-top-12)), len(scopes.Get().ids) > 0}
-	})
-	title := func() string { return message(c, readers.Resolve(o.Title, o.TitleFunc), "paletteTitle") }
-	back.Style(s.Direction(s.Vertical), s.Justify(s.Start), s.Align(s.Center), s.Dynamic(func() s.Attr {
-		return s.Of(s.Padding(geo.Get().top, 12, 12, 12), s.Background(tok.Get().Surface.Scrim))
-	}))
+		return geometry{
+			top:   top,
+			w:     min(widthOpt, max(0, size.Width-24)),
+			h:     min(maxHeightOpt, max(0, size.Height-top-12)),
+			fixed: len(scopes.Get().ids) > 0,
+		}
+	}
+	title := func() string { return message(c, prop.ReadText(o.Title), "paletteTitle") }
+	back.Style(
+		s.Direction(s.Vertical),
+		s.Justify(s.Start),
+		s.Align(s.Center),
+		s.Padding(0, 12, 12, 12),
+		s.PaddingTop(func() float32 { return readGeo().top }),
+		s.Background(func() s.Color { return tok.Get().Surface.Scrim }),
+	)
 	panel.Label(title).MaterialFunc(func() ui.Material { return tok.Get().FloatingMaterial() }).Style(s.Dynamic(func() s.Attr {
-		t, g := tok.Get(), geo.Get()
+		t, g := tok.Get(), readGeo()
 		a := s.Of(t.FloatingStyle(), s.Direction(s.Vertical), s.MinWidth(0), s.Width(g.w), s.MaxHeight(g.h))
 		if g.fixed {
 			a = s.Of(a, s.Height(g.h))
@@ -171,15 +179,20 @@ func buildDialog(p *State, items []Item, o Options, back, panel ui.Element, live
 	if o.Configure != nil {
 		o.Configure(panel)
 	}
-	loading := func() bool { return readers.Resolve(o.Loading, o.LoadingFunc) }
-	failure := func() string { return readers.Resolve(o.Error, o.ErrorFunc) }
+	loading := func() bool { return prop.ReadBool(o.Loading) }
+	failure := func() string { return prop.ReadText(o.Error) }
 	var editor *ui.TextInputElement
-	overlay.SearchRow(52, 12).Style(s.NoShrink(true), s.Padding(0, 16), s.BorderWidth(0, 0, 1, 0), s.BorderColor(func() s.Color { return tok.Get().Border.Base })).Children(func() {
+	overlay.SearchRow(52, 12).Style(
+		s.NoShrink(true),
+		s.Padding(0, 16),
+		s.BorderWidth(0, 0, 1, 0),
+		paintutil.BorderBase(tok),
+	).Children(func() {
 		ui.Icon(icons.Command()).Style(s.Size(18), paintutil.MutedText(tok)).AccessHidden(true)
 		editor = input.Input(p.Query, input.Options{
 			Appearance: input.Borderless, Label: title,
 			Placeholder: func() string {
-				return message(c, readers.Resolve(o.Placeholder, o.PlaceholderFunc), "palettePlaceholder")
+				return message(c, prop.ReadText(o.Placeholder), "palettePlaceholder")
 			},
 		})
 		editor.AutoComplete(ui.AutoCompleteList)
@@ -191,7 +204,7 @@ func buildDialog(p *State, items []Item, o Options, back, panel ui.Element, live
 		if loading() || failure() != "" {
 			return &projection{}
 		}
-		return project(readers.Resolve(items, o.ItemsFunc), p.Query.Get(), scope.Get(), readers.Resolve(o.HostFiltered, o.HostFilteredFunc))
+		return project(readItems(), p.Query.Get(), scope.Get(), prop.ReadBool(o.HostFiltered))
 	})
 	active := ui.NewSignal("").OwnedWrite()
 	reconcile := func(cur, prev *projection) {
@@ -206,7 +219,7 @@ func buildDialog(p *State, items []Item, o Options, back, panel ui.Element, live
 			editor.ActiveDescendant(ui.Element{})
 		}
 	})
-	dialog := paletteDialog{results: results, active: active, editor: editor.Element}
+	dialog := paletteDialog{results: results, active: active, editor: editor.Element, tok: tok}
 	choose := func(id string) {
 		if live() && o.OnChoose != nil && results.Peek().selectable(id) {
 			dialog.generation++
@@ -259,17 +272,17 @@ func buildDialog(p *State, items []Item, o Options, back, panel ui.Element, live
 	editor.OnTextKey(func(k ui.TextKey) bool { return handle(k.Key, k.Mods) })
 	panel.OnKey(func(k ui.KeyEvent) bool { return handle(k.Key, k.Mods) })
 	ui.Show(func() bool { return len(results.Get().rows) > 0 }, func() {
-		dialog.renderResults(geo, title, choose)
+		dialog.renderResults(readGeo, title, choose)
 	}, func() {
 		ui.ScrollView().Style(s.MinHeight(0), s.Padding(16), s.Dynamic(func() s.Attr {
-			g := geo.Get()
+			g := readGeo()
 			if g.fixed {
 				return s.Grow(1)
 			}
 			return s.Height(min(160, max(0, g.h-94)))
 		})).Children(func() {
 			ui.Column().Style(s.MinWidth(0), s.Justify(s.Center), s.MinHeight(func() float32 {
-				g := geo.Get()
+				g := readGeo()
 				if g.fixed {
 					return max(0, g.h-128)
 				}
@@ -280,10 +293,10 @@ func buildDialog(p *State, items []Item, o Options, back, panel ui.Element, live
 						return err
 					}
 					if loading() {
-						return message(c, readers.Resolve(o.LoadingText, o.LoadingTextFunc), "paletteLoading")
+						return message(c, prop.ReadText(o.LoadingText), "paletteLoading")
 					}
-					return message(c, readers.Resolve(o.EmptyText, o.EmptyTextFunc), "paletteEmpty")
-				}).Role(ui.RoleStatus).Style(s.LineHeight(1.5), theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.TextColor(t.Text.Muted), s.FontSize(t.Typography.Body)) }))
+					return message(c, prop.ReadText(o.EmptyText), "paletteEmpty")
+				}).Role(ui.RoleStatus).Style(s.LineHeight(1.5), paintutil.MutedBody(tok))
 			})
 		})
 	})

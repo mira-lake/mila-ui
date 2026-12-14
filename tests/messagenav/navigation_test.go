@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -86,7 +87,7 @@ func TestDirectorySearchKeepsOriginalAnchorAndDoesNotNavigateOnTyping(t *testing
 	}, nil)
 	h := testkit.New(t, func() {
 		messagenav.Directory(&state, entriesSig, messagenav.DirectoryOptions{
-			Options: messagenav.Options{Label: "Contents", Height: 320, OnNavigate: func(id string) { chosen = id; calls++ }},
+			Options: messagenav.Options{Label: prop.Str("Contents"), Height: 320, OnNavigate: func(id string) { chosen = id; calls++ }},
 			Search:  true,
 		})
 	}, testkit.WithSize(340, 400))
@@ -134,7 +135,7 @@ func TestRailKeyboardWindowingAndSettling(t *testing.T) {
 	}
 	chosen := ""
 	h := testkit.New(t, func() {
-		messagenav.Rail(&state, entries, messagenav.Options{Label: "Turns", Height: 220, ActiveID: "0", OnNavigate: func(id string) { chosen = id }})
+		messagenav.Rail(&state, entries, messagenav.Options{Label: prop.Str("Turns"), Height: 220, ActiveID: prop.Str("0"), OnNavigate: func(id string) { chosen = id }})
 	}, testkit.WithSize(400, 250))
 	if _, ok := h.Find("Turn 500"); ok {
 		t.Fatal("offscreen row mounted")
@@ -226,7 +227,7 @@ func TestRailLongPreviewStaysWithinItsSurface(t *testing.T) {
 func TestRailHoveredChapterIsTheUniqueWavePeak(t *testing.T) {
 	var state messagenav.State
 	entries := []messagenav.Entry{{ID: "a", Label: "Turn"}, {ID: "b", Kind: messagenav.Chapter, Label: "First stage"}, {ID: "c", Kind: messagenav.Chapter, Label: "Next stage"}}
-	h := testkit.New(t, func() { messagenav.Rail(&state, entries, messagenav.Options{ActiveID: "a"}) }, testkit.WithSize(400, 240))
+	h := testkit.New(t, func() { messagenav.Rail(&state, entries, messagenav.Options{ActiveID: prop.Str("a")}) }, testkit.WithSize(400, 240))
 	row, _ := h.Find("First stage")
 	h.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 	h.Advance(300 * time.Millisecond)
@@ -255,10 +256,10 @@ func TestDirectorySearchFactsAndClearRecovery(t *testing.T) {
 	entries := []messagenav.Entry{{ID: "a", Label: "Paper"}, {ID: "b", Label: "Paper binding"}}
 	h := testkit.New(t, func() {
 		messagenav.Directory(&state, entries, messagenav.DirectoryOptions{
-			Options: messagenav.Options{ReduceMotion: true, OnNavigate: func(string) { calls++ }},
-			Search:  true, Numbered: true, Summary: "2 indexed · 3 saved",
+			Options: messagenav.Options{OnNavigate: func(string) { calls++ }},
+			Search:  true, Numbered: true, Summary: prop.Str("2 indexed · 3 saved"),
 		})
-	}, testkit.WithSize(340, 360))
+	}, testkit.WithSize(340, 360), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	if !h.HasText("0 matches") || !h.HasText("2 indexed · 3 saved") || !h.HasText("No matching entries") {
 		t.Fatal("search outcome hid its result count or original index facts")
@@ -285,7 +286,7 @@ func TestDirectoryFilteringRemovesTheOldScrollFade(t *testing.T) {
 	newDirectory := func(state *messagenav.State) *testkit.Harness {
 		return testkit.New(t, func() {
 			messagenav.Directory(state, entries, messagenav.DirectoryOptions{
-				Options: messagenav.Options{ActiveID: "0"}, Search: true, Numbered: true,
+				Options: messagenav.Options{ActiveID: prop.Str("0")}, Search: true, Numbered: true,
 			})
 		}, testkit.WithSize(340, 360), testkit.WithMode(theme.AppearanceDark))
 	}
@@ -327,7 +328,9 @@ func TestRailWaveIsFiniteAndReducedMotionIsImmediate(t *testing.T) {
 	}
 	reduced := ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		messagenav.Rail(&state, entries, messagenav.Options{Height: 180, ReduceMotionFunc: reduced.Get})
+		theme.WithReducedMotion(reduced, func() {
+			messagenav.Rail(&state, entries, messagenav.Options{Height: 180})
+		}).Style(s.Size(s.Fill))
 	}, testkit.WithSize(400, 240), testkit.WithMode(theme.AppearanceLight))
 	mark := func() (int, int) {
 		img := h.Image()
@@ -387,9 +390,9 @@ func TestRailKeepsHostSurfaceAndCompactAlignedMarks(t *testing.T) {
 			entries := []messagenav.Entry{{ID: "a", Label: "Opening"}, {ID: "b", Label: "Next"}, {ID: "chapter", Label: "Stage", Kind: messagenav.Chapter}}
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Background(s.Palette.Surface)).Children(func() {
-					messagenav.Rail(&state, entries, messagenav.Options{ActiveID: "a", ReduceMotion: true})
+					messagenav.Rail(&state, entries, messagenav.Options{ActiveID: prop.Str("a")})
 				})
-			}, testkit.WithSize(200, 200), testkit.WithMode(mode))
+			}, testkit.WithSize(200, 200), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 			row, ok := h.Find("Opening")
 			if !ok || row.W > 36 {
 				t.Fatalf("oversized rail: %+v", row)
@@ -483,7 +486,7 @@ func TestRailPreviewGlidesBetweenTicksAndSuppressesWhileDirectoryOpen(t *testing
 	}
 	h := testkit.New(t, func() {
 		messagenav.Navigator(&state, entries, messagenav.NavigatorOptions{
-			Options: messagenav.Options{Label: "Turns & chapters", ActiveID: "t1"},
+			Options: messagenav.Options{Label: prop.Str("Turns & chapters"), ActiveID: prop.Str("t1")},
 		})
 	}, testkit.WithSize(640, 480))
 	first, ok := h.Find("First source")
@@ -532,9 +535,9 @@ func TestRailPreviewUsesWindowAppearanceAndFitsCenteredNarrowRail(t *testing.T) 
 	var state messagenav.State
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Align(s.Center)).Children(func() {
-			messagenav.Rail(&state, []messagenav.Entry{{ID: "t", Label: "Original turn", Detail: "Source preview"}}, messagenav.Options{ReduceMotion: true})
+			messagenav.Rail(&state, []messagenav.Entry{{ID: "t", Label: "Original turn", Detail: "Source preview"}}, messagenav.Options{})
 		})
-	}, testkit.WithSize(420, 250), testkit.WithMode(theme.AppearanceBlack))
+	}, testkit.WithSize(420, 250), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
 	row, ok := h.Find("Original turn")
 	if !ok {
 		t.Fatal("rail row is missing")
@@ -597,8 +600,8 @@ func TestRailColdHoverDwellAndTouchOnlyActivation(t *testing.T) {
 		{ID: "b", Label: "Second source", Detail: "Second preview"},
 	}
 	h := testkit.New(t, func() {
-		messagenav.Rail(&state, entries, messagenav.Options{ReduceMotion: true, OnNavigate: func(id string) { chosen = id }})
-	}, testkit.WithSize(420, 250))
+		messagenav.Rail(&state, entries, messagenav.Options{OnNavigate: func(id string) { chosen = id }})
+	}, testkit.WithSize(420, 250), testkit.WithReduceMotion(true))
 	moveTo := func(label string) {
 		t.Helper()
 		row, ok := h.Find(label)
@@ -651,7 +654,9 @@ func TestRailPreviewGlideHonorsBothReducedMotionSettings(t *testing.T) {
 			}
 			reduced := ui.NewSignal(false)
 			h := testkit.New(t, func() {
-				messagenav.Rail(&state, entries, messagenav.Options{ReduceMotionFunc: reduced.Get})
+				theme.WithReducedMotion(reduced, func() {
+					messagenav.Rail(&state, entries, messagenav.Options{})
+				}).Style(s.Size(s.Fill))
 			}, testkit.WithSize(460, 250))
 			moveTo := func(i int) {
 				t.Helper()
@@ -782,9 +787,9 @@ func TestDirectoryRTLLeadingMark(t *testing.T) {
 	var state messagenav.State
 	h := testkit.New(t, func() {
 		messagenav.Directory(&state, []messagenav.Entry{{ID: "a", Label: "Alpha"}}, messagenav.DirectoryOptions{
-			Options: messagenav.Options{ActiveID: "a", ReduceMotion: true},
+			Options: messagenav.Options{ActiveID: prop.Str("a")},
 		})
-	}, testkit.WithSize(340, 200), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(340, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	marker := theme.TokensFor(theme.Theme(false)).Selection.Mark
 	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		h.SetDirection(dir)
@@ -818,12 +823,11 @@ func TestActiveSourceRevealAfterPaging(t *testing.T) {
 			var state messagenav.State
 			var chosen []string
 			o := messagenav.Options{
-				Height:        140,
-				Label:         "Sources",
-				ReduceMotion:  true,
-				ActiveIDFunc:  activeSig.Get,
-				PendingIDFunc: pendingSig.Get,
-				OnNavigate:    func(id string) { chosen = append(chosen, id) },
+				Height:     140,
+				Label:      prop.Str("Sources"),
+				ActiveID:   activeSig.Get,
+				PendingID:  pendingSig.Get,
+				OnNavigate: func(id string) { chosen = append(chosen, id) },
 			}
 			h := testkit.New(t, func() {
 				if surface == "rail" {
@@ -831,7 +835,7 @@ func TestActiveSourceRevealAfterPaging(t *testing.T) {
 				} else {
 					messagenav.Directory(&state, entriesSig, messagenav.DirectoryOptions{Options: o})
 				}
-			}, testkit.WithSize(360, 200))
+			}, testkit.WithSize(360, 200), testkit.WithReduceMotion(true))
 			if err := h.Click(all[0].Label); err != nil {
 				t.Fatal(err)
 			}
@@ -881,9 +885,9 @@ func TestRailPointerClickDoesNotPaintFocusRing(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Background(tok.Surface.Canvas)).Children(func() {
 			messagenav.Rail(&state, entries, messagenav.Options{
-				Label:      "Turns",
+				Label:      prop.Str("Turns"),
 				Height:     120,
-				ActiveID:   "a",
+				ActiveID:   prop.Str("a"),
 				OnNavigate: func(id string) { chosen = id },
 			})
 		})

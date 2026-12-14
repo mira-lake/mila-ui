@@ -95,3 +95,49 @@ func TestConfirmedSecretRetainsDraftType(t *testing.T) {
 		t.Fatalf("closed field retained %#v", f.Value)
 	}
 }
+
+func TestPreferenceFieldRevisionAndRefresh(t *testing.T) {
+	var nilField *status.PreferenceField[bool]
+	if nilField.Revision() != 0 {
+		t.Fatalf("nil Revision = %d, want 0", nilField.Revision())
+	}
+	nilField.Refresh()
+
+	f := &status.PreferenceField[bool]{ID: "flag", Known: true}
+	var observed []uint64
+	tt := testkit.New(t, func() {
+		ui.Watch(f.Revision, func(rev, _ uint64) {
+			observed = append(observed, rev)
+		})
+	}, testkit.WithSize(120, 40))
+	tt.Frame()
+	if len(observed) != 1 || observed[0] != 0 {
+		t.Fatalf("initial observed = %v", observed)
+	}
+
+	f.Edit(true)
+	tt.Frame()
+	ch := f.Begin("save")
+	tt.Frame()
+	if !f.Receive(ch.PreferenceRequest, status.Confirmed, "ok", "saved") {
+		t.Fatal("expected current receipt")
+	}
+	tt.Frame()
+	f.Detail = "external"
+	f.Refresh()
+	tt.Frame()
+	f.Close()
+	tt.Frame()
+	f.Close()
+	tt.Frame()
+
+	want := []uint64{0, 1, 2, 3, 4, 5}
+	if len(observed) != len(want) {
+		t.Fatalf("observed revisions = %v, want %v", observed, want)
+	}
+	for i := range want {
+		if observed[i] != want[i] {
+			t.Fatalf("observed[%d] = %d, want %d (all=%v)", i, observed[i], want[i], observed)
+		}
+	}
+}

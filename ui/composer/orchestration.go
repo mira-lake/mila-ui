@@ -541,10 +541,10 @@ func renderCheckoutBanner(state *State, o Options, tok theme.Tokens, narrow bool
 	preparing := composerAttachmentsPreparing(o, state.orch.activeFiles)
 
 	banner := surface.Banner(surface.BannerOptions{
-		Tone:       surface.BannerInfo,
-		Icon:       icons.Pencil(),
+		Tone:       func() surface.BannerTone { return surface.BannerInfo },
+		Icon:       func() *ui.SVG { return icons.Pencil() },
 		Borderless: true,
-		Message:    title,
+		Message:    prop.Str(title),
 		Actions: func() {
 			if state.HasStashedDraft() && !narrow {
 				tag.Tag(stashedHint, tag.Options{

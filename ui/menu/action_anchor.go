@@ -1,15 +1,16 @@
 package menu
 
 import (
+	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
-// desired distinguishes session writes from native transitions. Each
-// context target gets a fresh signal and its own dismissal guard.
+// desired distinguishes session writes from native transitions.
 type actionAnchor struct {
 	open           *ui.Signal[bool]
 	desired        bool
@@ -42,7 +43,7 @@ func (a *actionAnchor) showPopup(mount func()) {
 }
 
 func (a *actionAnchor) watchNative(
-	s *actionSession,
+	sess *actionSession,
 	current func() bool,
 	signal func(*ActionMenuState) *ui.Signal[bool],
 	onDismiss func(),
@@ -51,28 +52,25 @@ func (a *actionAnchor) watchNative(
 		if !current() || open == a.desired || open == prev {
 			return
 		}
-		st := s.peekState()
-		if open && (st == nil || !a.available()) {
+		if open && !a.available() {
 			a.set(false)
 			return
 		}
 		wasAction := a.closedByAction
 		a.set(open)
-		if st != nil {
-			if op := signal(st); op.Peek() != open {
-				op.Set(open)
-			}
+		if op := signal(sess.st); op.Peek() != open {
+			op.Set(open)
 		}
-		s.syncIntent()
+		sess.syncIntent()
 		if open {
 			return
 		}
 		if !wasAction && onDismiss != nil && a.available() {
 			onDismiss()
 		}
-		// The callback can rebind the owner and reopen synchronously.
-		if st := s.peekState(); st != nil && signal(st).Peek() && a.available() {
-			s.syncIntent()
+		// The callback can reopen synchronously.
+		if signal(sess.st).Peek() && a.available() {
+			sess.syncIntent()
 		}
 	})
 }
@@ -85,58 +83,60 @@ func (a *actionAnchor) watchTarget(target ui.Element) {
 	})
 }
 
-type actionButton struct {
-	actionAnchor
-	show  ui.Reader[bool]
-	focus func()
-}
-
-func (b *actionButton) shown() bool {
-	return b != nil && b.show.Peek()
-}
-
-func (s *actionSession) mountButton(popup *actionPopup, show ui.Reader[bool], dynamic bool) ui.Element {
-	s.button = &actionButton{show: show}
-	a := &s.button.actionAnchor
-	a.open = ui.NewSignal(false).OwnedWrite()
+func (sess *actionSession) mountButton(popup *actionPopup) ui.Element {
+	a := &actionAnchor{open: ui.NewSignal(false).OwnedWrite()}
+	sess.button = a
 	m := ui.MenuBase(a.open)
 	trigger := m.Trigger
-	if dynamic {
-		trigger.Hidden(func() bool {
-			return s.readState() == nil || !s.button.show.Get()
-		})
-	}
-	s.button.focus = func() {
+	sess.buttonFocus = func() {
 		if trigger.Valid() {
 			trigger.Focus()
 		}
 	}
-	probe := observeMenuHost(trigger, true)
+	host := observeMenuTarget(trigger, true)
 	dir := mount.WatchDirection(ui.Current(), trigger)
 	a.unavailable = ui.NewMemo(func() bool {
-		return s.unavailable() || probe.Get()
+		return sess.unavailable() || host.disabled()
 	})
 	a.available = func() bool {
-		return s.alive && trigger.Valid() && s.button.shown() && !probe.IsDisabledSync() && !a.unavailable.Peek()
+		return sess.alive && trigger.Valid() && !sess.disabledNow() && !sess.hidden.Peek() && !host.disabledSync()
 	}
 	a.retire = func() {
-		if !s.alive {
+		if !sess.alive {
 			return
 		}
-		if st := s.peekState(); st != nil && st.Open.Peek() {
-			st.Open.Set(false)
+		if sess.st.Open.Peek() {
+			sess.st.Open.Set(false)
 		}
 		a.set(false)
-		s.syncIntent()
+		sess.syncIntent()
 	}
+
+	ui.OnCleanup(func() {
+		trigger = ui.Element{}
+		host.host = ui.Element{}
+		host.syncProbe = ui.Element{}
+	})
 
 	button.StyleButton(trigger, button.Style{
 		Size:    button.Small,
 		Variant: button.Quiet,
-	}).Disabled(s.disabled)
-	bindLabelOpt(trigger, popup.label, popup.dynamicLabel)
-	styleBlackMenuTrigger(trigger, probe.Tokens(), func() button.Variant { return button.Quiet }, a.open, a.unavailable)
+	})
+	if sess.disabled != nil {
+		trigger.Style(s.Dynamic(func() s.Attr {
+			if !prop.ReadBool(sess.disabled) {
+				return s.Attr{}
+			}
+			tok := host.tokens.Get()
+			return s.Of(s.TextColor(tok.Disabled.Text), s.Cursor(s.CursorDefault))
+		}))
+	}
+	bindPropLabel(trigger, popup.label)
+	styleBlackMenuTrigger(trigger, host.tokens, func() button.Variant { return button.Quiet }, a.open, a.unavailable, nil)
 	trigger.Children(func() { ui.Text("⋯") })
+	if sess.disabled != nil {
+		mount.BindLockout(trigger, sess.disabled, nil, prop.True, ui.KeyDown, ui.KeyUp)
+	}
 
 	a.showPopup(func() {
 		watchActionPlacement(trigger, ui.Current().Size(), dir, popup.maxHeight, popup.estimate(), func(pl ui.Placement, placement *actionPlacement) {
@@ -147,47 +147,40 @@ func (s *actionSession) mountButton(popup *actionPopup, show ui.Reader[bool], dy
 	return trigger
 }
 
-// A dynamic replacement mounts the new target before disposing the old one.
-// Keep all native input, direction and cleanup tied to this target alone.
-func (s *actionSession) mountContext(target ui.Element, popup *actionPopup, reconcile, onDismiss func()) {
-	if !target.Valid() {
-		s.context = nil
-		return
-	}
+func (sess *actionSession) mountContext(target ui.Element, popup *actionPopup, reconcile, onDismiss func()) {
 	gen := &actionAnchor{open: ui.NewSignal(false).OwnedWrite()}
 	alive := true
-	current := func() bool { return s.alive && alive && s.context == gen }
-	probe := observeMenuHost(target, true)
+	current := func() bool { return sess.alive && alive }
+	host := observeMenuTarget(target, true)
 	dir := mount.WatchDirection(ui.Current(), target)
 	gen.unavailable = ui.NewMemo(func() bool {
-		return !s.alive || !alive || !target.Valid() || s.unavailable() || probe.Get()
+		return !sess.alive || !alive || !target.Valid() || sess.unavailable() || host.disabled()
 	})
 	gen.available = func() bool {
-		return current() && target.Valid() && !probe.IsDisabledSync() && !gen.unavailable.Peek()
+		return current() && target.Valid() && !sess.disabledNow() && !sess.hidden.Peek() && !host.disabledSync()
 	}
-	s.context = gen
+	sess.context = gen
 	ui.OnCleanup(func() {
 		alive = false
 		gen.set(false)
-		if s.context == gen {
-			s.context = nil
-		}
+		sess.context = nil
+		target = ui.Element{}
+		host.host = ui.Element{}
+		host.syncProbe = ui.Element{}
 	})
 	gen.retire = func() {
-		if !s.alive || !alive {
+		if !current() {
 			return
 		}
 		gen.set(false)
-		if s.context == gen {
-			if st := s.peekState(); st != nil && st.ContextOpen.Peek() {
-				st.ContextOpen.Set(false)
-			}
-			s.syncIntent()
+		if sess.st.ContextOpen.Peek() {
+			sess.st.ContextOpen.Set(false)
 		}
+		sess.syncIntent()
 	}
 
 	// Publish ContextOpen before the popup reads lazily supplied actions.
-	gen.watchNative(s, current, func(st *ActionMenuState) *ui.Signal[bool] { return st.ContextOpen }, onDismiss)
+	gen.watchNative(sess, current, func(st *ActionMenuState) *ui.Signal[bool] { return st.ContextOpen }, onDismiss)
 	if catcher, ok := tryMountDisposableCatcher(target, gen.unavailable); ok {
 		m := ui.ContextMenuBase(catcher, gen.open)
 		gen.showPopup(func() {

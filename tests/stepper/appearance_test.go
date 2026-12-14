@@ -81,7 +81,7 @@ func TestStepperAndChecklistsShareTaskMarkers(t *testing.T) {
 			var markerEl ui.Element
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(300), s.Gap(20)).Children(func() {
-					markerEl = status.TaskMarker(status.TaskMarkerOptions{State: phase.state})
+					markerEl = status.TaskMarker(func() status.State { return phase.state }, status.TaskMarkerOptions{})
 					stepper.Stepper([]stepper.StepItem{{ID: "task", Title: "Task", State: phase.state}}, stepper.Options{Style: stepper.StepperIcons})
 					checklist.TaskChecklist(checklist.TaskChecklistOptions{Title: "Checklist", Items: []checklist.TaskChecklistItem{{ID: "task", Title: "Task", State: phase.state}}})
 					checklist.TodoList(checklist.TodoOptions{Items: []checklist.TodoItem{{ID: "task", Title: "Todo", Status: phase.todo}}})

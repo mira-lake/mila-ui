@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -27,13 +28,12 @@ func TestHoverCardCloseDelayOverrideAndUnifiedPanelGrace(t *testing.T) {
 			ui.Column().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100)), s.Padding(24)).Children(func() {
 				b := ui.Button("corridor")
 				hovercard.HoverCard(b, hovercard.Options{
-					ID:           "corridor",
-					ReduceMotion: true,
+					ID: "corridor",
 				}, func() {
-					hovercard.Summary(hovercard.SummaryOptions{Title: "Corridor card"})
+					hovercard.Summary(hovercard.SummaryOptions{Title: prop.Str("Corridor card")})
 				})
 			})
-		}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 		btn := h.MustAccessByRole(ui.RoleButton, "corridor")
 		bx, by := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
@@ -73,14 +73,13 @@ func TestHoverCardCloseDelayOverrideAndUnifiedPanelGrace(t *testing.T) {
 					ui.Column().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100)), s.Padding(24)).Children(func() {
 						b := ui.Button("override")
 						hovercard.HoverCard(b, hovercard.Options{
-							ID:           "override",
-							CloseDelay:   tc.closeDelay,
-							ReduceMotion: true,
+							ID:         "override",
+							CloseDelay: tc.closeDelay,
 						}, func() {
-							hovercard.Summary(hovercard.SummaryOptions{Title: "Override card"})
+							hovercard.Summary(hovercard.SummaryOptions{Title: prop.Str("Override card")})
 						})
 					})
-				}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceLight))
+				}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 				btn := h.MustAccessByRole(ui.RoleButton, "override")
 				h.MoveTo(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
@@ -111,35 +110,37 @@ func TestHoverCardCloseDelayOverrideAndUnifiedPanelGrace(t *testing.T) {
 func TestHoverCardScopeSwapResetsPendingDwell(t *testing.T) {
 	var scopeA, scopeB hovercard.Scope
 	activeScope := ui.NewSignal(&scopeA)
+	hovered := ui.NewSignal(false)
 	events := 0
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100)), s.Padding(24)).Children(func() {
 			b := ui.Button("Swap target").Key("trigger")
-			hovercard.HoverCard(b, func() hovercard.Options {
-				return hovercard.Options{
-					ID:           "swap",
-					Scope:        activeScope.Get(),
-					ReduceMotion: true,
+			ui.DynamicOn(activeScope.Get, func(sc *hovercard.Scope) {
+				hovercard.HoverCard(b, hovercard.Options{
+					ID:      "swap",
+					Scope:   sc,
+					Hovered: hovered.Get,
 					OnOpenChange: func(open bool) {
 						if open {
 							events++
 						}
 					},
-				}
-			}, func() {
-				hovercard.Summary(hovercard.SummaryOptions{Title: "Swapped card"})
+				}, func() {
+					hovercard.Summary(hovercard.SummaryOptions{Title: prop.Str("Swapped card")})
+				})
 			})
 		})
-	}, testkit.WithSize(520, 320), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(520, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	btn := h.MustAccessByRole(ui.RoleButton, "Swap target")
+	hovered.Set(true)
 	h.MoveTo(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 	h.Advance(84 * time.Millisecond)
 	if scopeA.IsOpen() || events != 0 {
 		t.Fatal("card opened before cold dwell")
 	}
 
-	// Swap to fresh Scope B 100ms into dwell: countdown must reset to full 160ms.
+	// Remount with fresh Scope B 100ms into dwell: countdown must reset to full 160ms.
 	activeScope.Set(&scopeB)
 	h.Frame()
 	h.Advance(70 * time.Millisecond)
@@ -147,7 +148,7 @@ func TestHoverCardScopeSwapResetsPendingDwell(t *testing.T) {
 		t.Fatalf("dwell carried across Scope A -> B swap: openA=%v openB=%v events=%d", scopeA.IsOpen(), scopeB.IsOpen(), events)
 	}
 
-	// Swap to nil mid-dwell: countdown must reset again.
+	// Remount with nil mid-dwell: countdown must reset again.
 	activeScope.Set(nil)
 	h.Frame()
 	h.Advance(84 * time.Millisecond)
@@ -155,7 +156,7 @@ func TestHoverCardScopeSwapResetsPendingDwell(t *testing.T) {
 		t.Fatalf("dwell carried across Scope B -> nil swap: events=%d", events)
 	}
 
-	// Swap back to Scope B mid-dwell: countdown resets again, then opens after full 160ms.
+	// Remount with Scope B mid-dwell: countdown resets again, then opens after full 160ms.
 	activeScope.Set(&scopeB)
 	h.Frame()
 	h.Advance(70 * time.Millisecond)
@@ -176,19 +177,18 @@ func TestHoverCardSameBuildRouteHideAtDwellDeadlineNeverOpens(t *testing.T) {
 		ui.Column().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100)), s.Padding(24)).Hidden(hidden).Children(func() {
 			b := ui.Button("Route trigger").Key("trigger")
 			hovercard.HoverCard(b, hovercard.Options{
-				ID:           "route",
-				Scope:        &scope,
-				ReduceMotion: true,
+				ID:    "route",
+				Scope: &scope,
 				OnOpenChange: func(open bool) {
 					if open {
 						opens++
 					}
 				},
 			}, func() {
-				hovercard.Summary(hovercard.SummaryOptions{Title: "Hidden route card"})
+				hovercard.Summary(hovercard.SummaryOptions{Title: prop.Str("Hidden route card")})
 			})
 		})
-	}, testkit.WithSize(520, 320), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(520, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	btn := h.MustAccessByRole(ui.RoleButton, "Route trigger")
 	h.MoveTo(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})

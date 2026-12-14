@@ -221,7 +221,7 @@ func renderDispatchHost(h *dispatchHost) {
 				ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(12)).Children(func() {
 					ui.Text(session.Name).Style(chatCaption())
 					if session.ID == planningSession {
-						speechbubble.Bubble(speechbubble.Options{Text: text("Message"), Metadata: "14:31", MaxWidth: 520})
+						speechbubble.Bubble(speechbubble.Options{Text: prop.Str(text("Message")), Metadata: prop.Str("14:31"), MaxWidth: 520})
 						ui.Text(text("Reply")).Style(paintutil.BodySize(theme.TokensOf()), style.LineHeight(1.6))
 					}
 					streamCall := func(index int, name string, icon *ui.SVG, summary, detail string) {

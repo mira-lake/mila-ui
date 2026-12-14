@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/seamdivider"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -50,10 +51,10 @@ func PanelFeedbackBar(message string, o PanelFeedbackBarOptions) ui.Element {
 		}
 	}
 	return surface.Banner(surface.BannerOptions{
-		Tone:       surface.BannerNeutral,
+		Tone:       func() surface.BannerTone { return surface.BannerNeutral },
 		HideIcon:   true,
 		Borderless: true,
-		Message:    message,
+		Message:    prop.Str(message),
 		Actions:    actions,
 		Role:       ui.RoleStatus,
 	}).Style(s.Width(s.Fill)).Style(s.Height(26)).Style(s.NoShrink(true)).Style(s.Justify(s.SpaceBetween)).Style(s.Padding(0, theme.SpaceTight)).Style(s.Background(theme.Color(func(t *theme.Tokens) s.Color { return t.Surface.Subtle }))).Style(s.BorderWidth(theme.BorderWidthBase, 0, 0, 0)).Style(s.BorderColor(edge))

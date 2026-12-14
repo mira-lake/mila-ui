@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -46,25 +47,31 @@ func testCalendarFieldUnavailable(t *testing.T, form, cause string) {
 			route.Disabled(unavailable)
 		}
 		route.Children(func() {
-			renderField := func() {
-				o := calendar.DatePickerOptions{
-					Label:        "Due",
-					Today:        today,
-					Confirm:      true,
-					StateFunc:    stateSig.Get,
-					DisabledFunc: func() bool { return unavailable.Get() && cause == "disabled" },
-				}
+			renderFor := func(st *calendar.DateFieldState) {
+				var el ui.Element
 				if form == "date" {
-					o.OnChange = func(time.Time) { events++ }
-					calendar.DatePicker(&originalState, day, o)
-				} else {
-					calendar.DateRangePicker(&originalState, period, calendar.DateRangePickerOptions{
-						Label:        o.Label,
-						Today:        o.Today,
-						StateFunc:    stateSig.Get,
-						DisabledFunc: o.DisabledFunc,
-						OnChange:     func(calendar.DateRange) { events++ },
+					el = calendar.DatePicker(st, day, calendar.DatePickerOptions{
+						Label:    prop.Str("Due"),
+						Today:    constTime(today),
+						Confirm:  true,
+						OnChange: func(time.Time) { events++ },
 					})
+				} else {
+					el = calendar.DateRangePicker(st, period, calendar.DateRangePickerOptions{
+						Label:    prop.Str("Due"),
+						Today:    constTime(today),
+						OnChange: func(calendar.DateRange) { events++ },
+					})
+				}
+				if cause == "disabled" {
+					el.Disabled(unavailable)
+				}
+			}
+			renderField := func() {
+				if cause == "replaced" {
+					ui.DynamicOn(stateSig.Get, renderFor)
+				} else {
+					renderFor(&originalState)
 				}
 			}
 			if cause == "unmounted" {
@@ -158,21 +165,28 @@ func TestDateReelPickerDiscardsUnavailableDraft(t *testing.T) {
 					route.Disabled(unavailable)
 				}
 				route.Children(func() {
-					renderField := func() {
-						calendar.DateReelPicker(&originalState, value, calendar.DateReelPickerOptions{
+					renderFor := func(st *calendar.DateReelFieldState) {
+						el := calendar.DateReelPicker(st, value, calendar.DateReelPickerOptions{
 							DateReelOptions: calendar.DateReelOptions{
-								Label:        "Publish",
-								ConfirmLabel: "Save time",
-								Today:        today,
-								ReduceMotion: true,
-								DisabledFunc: func() bool { return unavailable.Get() && cause == "disabled" },
+								Label:        prop.Str("Publish"),
+								ConfirmLabel: prop.Str("Save time"),
+								Today:        constTime(today),
 								OnConfirm:    func(time.Time) { confirmed++ },
 								OnCancel:     func() { canceled++ },
-								Presets:      []calendar.DateReelPreset{{ID: "later", Label: "Later", Time: today.Add(2 * time.Hour)}},
+								Presets:      constReelPresets([]calendar.DateReelPreset{{ID: "later", Label: "Later", Time: today.Add(2 * time.Hour)}}),
 							},
-							FieldStateFunc: stateSig.Get,
-							OnChange:       func(time.Time) { changed++ },
+							OnChange: func(time.Time) { changed++ },
 						})
+						if cause == "disabled" {
+							el.Disabled(unavailable)
+						}
+					}
+					renderField := func() {
+						if cause == "replaced" {
+							ui.DynamicOn(stateSig.Get, renderFor)
+						} else {
+							renderFor(&originalState)
+						}
 					}
 					if cause == "unmounted" {
 						ui.Show(func() bool { return !unavailable.Get() }, renderField)
@@ -183,7 +197,7 @@ func TestDateReelPickerDiscardsUnavailableDraft(t *testing.T) {
 				if cause == "late-ancestor" || cause == "late-release" {
 					route.Disabled(unavailable)
 				}
-			}, testkit.WithSize(640, 680), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(640, 680), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			clickDateField(t, tt.Tester, "Publish")
 			calClick(t, tt.Tester, "Later")
@@ -246,7 +260,9 @@ func TestCalendarFieldApplyClosesBeforeHostCallback(t *testing.T) {
 	events := 0
 	tt := testkit.New(t, func() {
 		calendar.DatePicker(&state, day, calendar.DatePickerOptions{
-			Label: "Due", Today: today, Confirm: true,
+			Label:   prop.Str("Due"),
+			Today:   constTime(today),
+			Confirm: true,
 			OnChange: func(d time.Time) {
 				events++
 				if state.Open() || day.Peek() != d {
@@ -279,9 +295,13 @@ func TestCalendarFieldReplacementRejectsPreviousApplyRelease(t *testing.T) {
 	stateSig := ui.NewSignal(&first)
 	events := 0
 	tt := testkit.New(t, func() {
-		calendar.DatePicker(&first, day, calendar.DatePickerOptions{
-			Label: "Due", Today: today, Confirm: true, StateFunc: stateSig.Get,
-			OnChange: func(time.Time) { events++ },
+		ui.DynamicOn(stateSig.Get, func(st *calendar.DateFieldState) {
+			calendar.DatePicker(st, day, calendar.DatePickerOptions{
+				Label:    prop.Str("Due"),
+				Today:    constTime(today),
+				Confirm:  true,
+				OnChange: func(time.Time) { events++ },
+			})
 		})
 	}, testkit.WithSize(500, 650), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("zh-Hans")
@@ -313,7 +333,10 @@ func TestCalendarFieldStartsOpenWithHostValue(t *testing.T) {
 	events := 0
 	tt := testkit.New(t, func() {
 		calendar.DatePicker(&state, day, calendar.DatePickerOptions{
-			Label: "Due", Today: today, Confirm: true, OnChange: func(time.Time) { events++ },
+			Label:    prop.Str("Due"),
+			Today:    constTime(today),
+			Confirm:  true,
+			OnChange: func(time.Time) { events++ },
 		})
 	}, testkit.WithSize(500, 650), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("zh-Hans")
@@ -323,5 +346,126 @@ func TestCalendarFieldStartsOpenWithHostValue(t *testing.T) {
 	calClick(t, tt.Tester, "确定")
 	if state.Open() || day.Peek() != today || events != 1 {
 		t.Fatalf("initial popup did not adopt the bound seed: open=%t day=%v events=%d", state.Open(), day.Peek(), events)
+	}
+}
+
+func TestDateReelPickerDynamicOnRemountSameStateAllowsSubmit(t *testing.T) {
+	initial := time.Date(2026, 5, 10, 9, 30, 0, 0, time.UTC)
+	val := ui.NewSignal(initial)
+	var state calendar.DateReelFieldState
+	epoch := ui.NewSignal(0)
+	changes := 0
+
+	tt := testkit.New(t, func() {
+		ui.DynamicOn(epoch.Get, func(int) {
+			calendar.DateReelPicker(&state, val, calendar.DateReelPickerOptions{
+				DateReelOptions: calendar.DateReelOptions{
+					Label: prop.Str("Schedule"),
+				},
+				OnChange: func(time.Time) { changes++ },
+			})
+		})
+	}, testkit.WithSize(520, 620), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+
+	// Open once, then remount via DynamicOn reusing the same DateReelFieldState.
+	clickDateField(t, tt.Tester, "Schedule")
+	if !state.Open() {
+		t.Fatal("initial DateReelPicker open failed")
+	}
+	epoch.Set(1)
+	tt.Frame()
+	if state.Open() {
+		t.Fatal("remount did not discard prior open state")
+	}
+
+	// Reopen on the remounted picker and confirm: submit must succeed.
+	clickDateField(t, tt.Tester, "Schedule")
+	if !state.Open() {
+		t.Fatal("remounted DateReelPicker did not open")
+	}
+	calClick(t, tt.Tester, "Confirm")
+	if state.Open() || changes != 1 {
+		t.Fatalf("remounted DateReelPicker submit rejected: open=%v changes=%d", state.Open(), changes)
+	}
+}
+
+func TestDatePickerDirectDisableBlocksClearBeforePaint(t *testing.T) {
+	today := calDay(2026, 11, 12)
+	day := ui.NewSignal(today)
+	dis := ui.NewSignal(false)
+	var state calendar.DateFieldState
+	changes := 0
+
+	tt := testkit.New(t, func() {
+		calendar.DatePicker(&state, day, calendar.DatePickerOptions{
+			Label:     prop.Str("Due"),
+			Today:     constTime(today),
+			Clearable: true,
+			OnChange:  func(time.Time) { changes++ },
+		}).Disabled(dis)
+	}, testkit.WithSize(500, 320), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+
+	clearBtn, ok := tt.AccessByRole(ui.RoleButton, "Clear date")
+	if !ok {
+		t.Fatal("missing inline Clear button")
+	}
+	clearPt := clearBtn.Bounds.Center()
+
+	// Disable the returned anchor directly WITHOUT a paint pass before clicking Clear.
+	dis.Set(true)
+	tt.ClickAt(clearPt)
+	if day.Peek().IsZero() || changes != 0 {
+		t.Fatalf("direct disable on returned anchor did not block sibling Clear before paint: day=%v changes=%d", day.Peek(), changes)
+	}
+}
+
+func TestDatePickerCallerObserveInputDoesNotBreakMouseOpen(t *testing.T) {
+	today := calDay(2026, 11, 12)
+	day := ui.NewSignal(today)
+	var state calendar.DateFieldState
+	callerObserved := 0
+
+	tt := testkit.New(t, func() {
+		calendar.DatePicker(&state, day, calendar.DatePickerOptions{
+			Label: prop.Str("Due"),
+			Today: constTime(today),
+		}).ObserveInput(func(ev ui.InputEvent) {
+			if ev.Kind == ui.InputPointerUp {
+				callerObserved++
+			}
+		})
+	}, testkit.WithSize(500, 560), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+
+	clickDateField(t, tt.Tester, "Due")
+	if !state.Open() || callerObserved != 1 {
+		t.Fatalf("caller ObserveInput broke DatePicker mouse open: open=%v callerObserved=%d", state.Open(), callerObserved)
+	}
+}
+
+func TestCalendarMultipleClearLastDayNilsDays(t *testing.T) {
+	today := calDay(2026, 6, 15)
+	val := ui.NewSignalFunc(calendar.CalendarValue{Days: []time.Time{today}}, nil)
+	var state calendar.State
+
+	tt := testkit.New(t, func() {
+		calendar.Calendar(&state, val, calendar.Options{
+			Mode:  calendar.CalendarMultiple,
+			Today: constTime(today),
+		})
+	}, testkit.WithSize(400, 420), testkit.WithReduceMotion(true))
+	tt.SetLocale("en")
+
+	btn, ok := tt.AccessByRole(ui.RoleButton, "June 15, 2026")
+	if !ok {
+		t.Fatal("missing June 15 button")
+	}
+	tt.ClickAt(btn.Bounds.Center())
+	tt.Frame()
+	got := val.Peek().Days
+	if got != nil || cap(got) != 0 {
+		t.Fatalf("clearing last selected day retained backing array: len=%d cap=%d nil=%v", len(got), cap(got), got == nil)
 	}
 }

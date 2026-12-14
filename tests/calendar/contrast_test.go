@@ -35,7 +35,7 @@ func checkTodayDotAndNumeralInRangeWash(t *testing.T, o theme.AppearanceOptions,
 	t.Helper()
 	today := calDay(2026, 5, 15)
 	start, end := today.AddDate(0, 0, -2), today.AddDate(0, 0, 2)
-	value := ui.NewSignalFunc(calendar.CalendarValue{DateRange: calendar.DateRange{Start: start, End: end}}, nil)
+	value := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: start, End: end}})
 	var state calendar.State
 	tt := testkit.New(t, func() {
 		tok := theme.TokensOf()
@@ -43,7 +43,10 @@ func checkTodayDotAndNumeralInRangeWash(t *testing.T, o theme.AppearanceOptions,
 			ui.Box().Style(s.Dynamic(func() s.Attr {
 				return s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Get().Surface.Overlay))
 			})).Children(func() {
-				calendar.Calendar(&state, calendar.Options{Mode: calendar.CalendarRange, ValueFunc: value.Get, Today: today})
+				calendar.Calendar(&state, value, calendar.Options{
+					Mode:  calendar.CalendarRange,
+					Today: constTime(today),
+				})
 			})
 		})
 	}, testkit.WithSize(340, 410), testkit.WithAppearanceOptions(o), testkit.WithHighContrast(o.HighContrast))

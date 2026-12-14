@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	menuui "github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -281,8 +282,10 @@ func TestSidebarRowActionsAndContextRetainOriginalID(t *testing.T) {
 				Trailing: func(id string, row ui.Element) {
 					if id == "b" {
 						menuui.ActionMenu(menu, menuui.ActionMenuOptions{
-							ObjectID: id, TriggerLabel: "Actions B", Title: "Another",
-							Actions: []menuui.ActionItem{{ID: "pin", Label: "Pin B", OnInvoke: func(original string) { last = original }}},
+							ObjectID: prop.Str(id), TriggerLabel: prop.Str("Actions B"), Title: prop.Str("Another"),
+							Actions: func() []menuui.ActionItem {
+								return []menuui.ActionItem{{ID: "pin", Label: "Pin B", OnInvoke: func(original string) { last = original }}}
+							},
 						}, row)
 					}
 				},

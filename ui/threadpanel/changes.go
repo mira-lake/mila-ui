@@ -325,7 +325,7 @@ func renderChangesTopBar(
 
 	ui.Row().Key("top-bar").Style(style.Width(style.Fill), style.Height(changesTopBarHeight), style.NoShrink(true), style.MinWidth(0), style.Padding(0, theme.SpaceTight), style.Gap(theme.SpaceMicro), style.Align(style.Center), style.BorderColor(seamColor(tok)), style.BorderWidth(0, 0, theme.BorderWidthBase, 0)).Children(func() {
 		menu.DropdownMenu(fieldSignal(&state.scopeMenuOpen), scopeGroups, menu.Options{
-			Label: scopeTriggerLabel,
+			Label: prop.Str(scopeTriggerLabel),
 			Trigger: button.Options{
 				EndIcon: icons.ChevronDown,
 				Style: button.Style{
@@ -377,7 +377,7 @@ func renderChangesTopBar(
 		}
 
 		menu.DropdownMenu(fieldSignal(&state.optionsMenuOpen), optionGroups, menu.Options{
-			Label:     panelText("threadPanelChangesOptions", nil),
+			Label:     panelTextLive("threadPanelChangesOptions", nil),
 			Placement: menu.MenuBelowEnd,
 			MaxHeight: 600,
 			Trigger: button.Options{

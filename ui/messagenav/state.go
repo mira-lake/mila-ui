@@ -1,13 +1,10 @@
 package messagenav
 
 import (
-	"sync/atomic"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
-
-var nextMessageNavKeyToken atomic.Uint64
 
 // Kind distinguishes ordinary turns from independently anchored chapters.
 type Kind uint8
@@ -49,7 +46,6 @@ func makeRowKey(id string) entryRowKey {
 type State struct {
 	querySig *ui.Signal[string]
 	viewport *ui.ScrollState
-	keyToken uint64
 	core     messagenavcore.State
 }
 
@@ -93,13 +89,6 @@ func (s *State) QuerySignal() *ui.Signal[string] {
 	return s.ensureQuery()
 }
 
-func (s *State) previewKeyToken() uint64 {
-	if s.keyToken == 0 {
-		s.keyToken = nextMessageNavKeyToken.Add(1)
-	}
-	return s.keyToken
-}
-
 func (s *State) retireRail() {
 	if s == nil {
 		return
@@ -110,23 +99,13 @@ func (s *State) retireRail() {
 // Options configures a bounded navigator. ActiveID and PendingID describe
 // host-reported reading and locating states, independently of keyboard focus.
 // OnNavigate reports the exact original anchor; it never assumes a scroll or
-// load succeeded. Height defaults to 320 DIPs. ReduceMotion disables waves.
-// Paired *Func fields override their static counterparts reactively when non-nil.
+// load succeeded. Height defaults to 320 DIPs.
 type Options struct {
-	Label            string
-	LabelFunc        func() string
-	ActiveID         string
-	ActiveIDFunc     func() string
-	PendingID        string
-	PendingIDFunc    func() string
-	Height           float32
-	HeightFunc       func() float32
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-	// StateFunc optionally swaps the bound *State reactively while mounted.
-	StateFunc      func() *State
-	OnNavigate     func(string)
-	OnNavigateFunc func() func(string)
+	Label      prop.Text
+	ActiveID   prop.Text
+	PendingID  prop.Text
+	Height     float32
+	OnNavigate func(string)
 }
 
 func toCoreEntry(e Entry) messagenavcore.Entry {

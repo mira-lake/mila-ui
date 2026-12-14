@@ -36,7 +36,7 @@ func TestListPendingItems(t *testing.T) {
 				}
 			})
 			ui.Column().Children(func() {
-				reorderlist.List(&flat, items, reorderlist.Options{EmptyMessage: "Waiting"})
+				reorderlist.List(&flat, items, reorderlist.Options{EmptyMessage: prop.Str("Waiting")})
 				reorderlist.Groups(&grouped, func() []reorderlist.Group {
 					return []reorderlist.Group{{ID: "main", Title: "Main group", Items: items.Get()}}
 				}, reorderlist.GroupOptions{})
@@ -92,10 +92,9 @@ func TestNewPressMeasuresGrabOffsetWhenRowBoundsBecomeAvailable(t *testing.T) {
 	items := ui.NewSignalFunc([]reorderlist.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}}, nil)
 	tt := testkit.New(t, func() {
 		reorderlist.List(&state, items, reorderlist.Options{
-			ReduceMotion: true,
-			OnReorder:    func(reorderlist.Move) {},
+			OnReorder: func(reorderlist.Move) {},
 		})
-	}, testkit.WithSize(560, 420))
+	}, testkit.WithSize(560, 420), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	x, _, grip := gripCenter(t, tt, "Alpha", 1, 2)
@@ -182,7 +181,7 @@ func TestGripOnlyInitiationClickThresholdNeighborDisplacementAndIdleFrames(t *te
 				return items
 			}
 			reorderlist.List(&state, itemsFn, reorderlist.Options{
-				Label: "Profile priority",
+				Label: prop.Str("Profile priority"),
 				OnReorder: func(m reorderlist.Move) {
 					moves = append(moves, m)
 					entries.Set(reorderlist.MoveSlice(entries.Peek(), m.From, m.To))
@@ -332,14 +331,13 @@ func TestCancelHostDeclineExternalMutationDisableAndUnmountSafety(t *testing.T) 
 					return items
 				}
 				reorderlist.List(&state, itemsFn, reorderlist.Options{
-					DisabledFunc: listDisabled.Get,
 					OnReorder: func(m reorderlist.Move) {
 						moves = append(moves, m)
 						if acceptReorder {
 							entries.Set(reorderlist.MoveSlice(entries.Peek(), m.From, m.To))
 						}
 					},
-				})
+				}).Disabled(listDisabled)
 			})
 			ui.Show(func() bool { return !mounted.Get() }, func() {
 				ui.Text("unmounted")
@@ -473,6 +471,7 @@ func TestKeyboardReorderFocusRetentionStatePreservationAndBoundaries(t *testing.
 					id := e.id
 					items[i] = reorderlist.Item{
 						ID:       id,
+						Revision: 1,
 						Title:    e.title,
 						Detail:   e.detail,
 						Disabled: e.disabled,
@@ -585,7 +584,7 @@ func TestEmptySingleItemBoundedEdgeAutoScrollWrapAndReduceMotion(t *testing.T) {
 	ttBoundary := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(12), s.Gap(12)).Children(func() {
 			reorderlist.List(&emptyState, []reorderlist.Item(nil), reorderlist.Options{
-				EmptyMessage: "Custom empty queue",
+				EmptyMessage: prop.Str("Custom empty queue"),
 			})
 			reorderlist.List(&singleState, []reorderlist.Item{
 				{ID: "solo", Title: "Solo Profile", Detail: "Only option"},
@@ -633,16 +632,15 @@ func TestEmptySingleItemBoundedEdgeAutoScrollWrapAndReduceMotion(t *testing.T) {
 				return items
 			}
 			reorderlist.List(&scrollState, itemsFn, reorderlist.Options{
-				MaxHeight:    210,
-				Wrap:         true,
-				ReduceMotion: true,
+				MaxHeight: 210,
+				Wrap:      true,
 				OnReorder: func(m reorderlist.Move) {
 					scrollMoves++
 					order.Set(reorderlist.MoveSlice(order.Peek(), m.From, m.To))
 				},
 			})
 		})
-	}, testkit.WithSize(300, 280))
+	}, testkit.WithSize(300, 280), testkit.WithReduceMotion(true))
 	ttScroll.SetLocale("en")
 
 	// Wheel scrolling over row body scrolls viewport normally without starting drag.
@@ -941,12 +939,11 @@ func TestDirectStateCancelActiveItemDisableNarrowConstrainedContainerAndAutoScro
 	ttRate := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(10)).Children(func() {
 			reorderlist.List(&scrollState, many, reorderlist.Options{
-				Height:       220,
-				ReduceMotion: true,
-				OnReorder:    func(reorderlist.Move) {},
+				Height:    220,
+				OnReorder: func(reorderlist.Move) {},
 			})
 		})
-	}, testkit.WithSize(420, 300))
+	}, testkit.WithSize(420, 300), testkit.WithReduceMotion(true))
 	ttRate.SetLocale("en")
 	sx0, sy0, _ := gripCenter(t, ttRate, "Row 00", 1, 20)
 	_, beforeRow18Y, _ := gripCenter(t, ttRate, "Row 18", 19, 20)
@@ -997,11 +994,10 @@ func TestFocusHandleWaitsForAnEnabledGrip(t *testing.T) {
 					return items
 				}
 				reorderlist.List(&state, itemsFn, reorderlist.Options{
-					ReduceMotion: true,
-					OnReorder:    func(reorderlist.Move) {},
-					CanMove:      func(m reorderlist.Move) bool { return ready.Peek() || start != "blocked" || m.ID != "b" },
+					OnReorder: func(reorderlist.Move) {},
+					CanMove:   func(m reorderlist.Move) bool { return ready.Peek() || start != "blocked" || m.ID != "b" },
 				})
-			}, testkit.WithSize(640, 480))
+			}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			state.FocusHandle("b")
 			tt.Frame()
@@ -1021,9 +1017,9 @@ func TestNativeWindowHideCancelsLiftedReorder(t *testing.T) {
 	var moves []reorderlist.Move
 	tt := testkit.New(t, func() {
 		reorderlist.List(&state, items, reorderlist.Options{
-			ReduceMotion: true, OnReorder: func(m reorderlist.Move) { moves = append(moves, m) },
+			OnReorder: func(m reorderlist.Move) { moves = append(moves, m) },
 		})
-	}, testkit.WithSize(600, 440))
+	}, testkit.WithSize(600, 440), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	x, y, _ := gripCenter(t, tt, "Alpha", 1, 3)
 	_, bottom, _ := gripCenter(t, tt, "Gamma", 3, 3)
@@ -1052,11 +1048,9 @@ func TestDisablingListUntilNextBuildCancelsPress(t *testing.T) {
 	var moves []reorderlist.Move
 	tt := testkit.New(t, func() {
 		reorderlist.List(&state, items, reorderlist.Options{
-			DisabledFunc: disabled.Get,
-			ReduceMotion: true,
-			OnReorder:    func(m reorderlist.Move) { moves = append(moves, m) },
-		})
-	}, testkit.WithSize(600, 440))
+			OnReorder: func(m reorderlist.Move) { moves = append(moves, m) },
+		}).Disabled(disabled)
+	}, testkit.WithSize(600, 440), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	x, y, _ := gripCenter(t, tt, "Alpha", 1, 3)
 	_, middle, _ := gripCenter(t, tt, "Beta", 2, 3)
@@ -1086,9 +1080,9 @@ func TestReleaseOutsideWindowCancelsDrag(t *testing.T) {
 	var moves []reorderlist.Move
 	tt := testkit.New(t, func() {
 		reorderlist.List(&state, items, reorderlist.Options{
-			ReduceMotion: true, OnReorder: func(m reorderlist.Move) { moves = append(moves, m) },
+			OnReorder: func(m reorderlist.Move) { moves = append(moves, m) },
 		})
-	}, testkit.WithSize(600, 440))
+	}, testkit.WithSize(600, 440), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	x, y, _ := gripCenter(t, tt, "Alpha", 1, 3)
 	_, bottom, _ := gripCenter(t, tt, "Gamma", 3, 3)
@@ -1113,7 +1107,7 @@ func TestAncestorDisableCancelsCapturedReorder(t *testing.T) {
 					disabled := ui.NewSignal(false)
 					moves := 0
 					items := []reorderlist.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}, {ID: "c", Title: "Gamma"}}
-					o := reorderlist.Options{ReduceMotion: true, OnReorder: func(reorderlist.Move) { moves++ }}
+					o := reorderlist.Options{OnReorder: func(reorderlist.Move) { moves++ }}
 					if wholeRow {
 						o.DragHandle = reorderlist.HandleRow
 					}
@@ -1121,7 +1115,7 @@ func TestAncestorDisableCancelsCapturedReorder(t *testing.T) {
 						ui.Column().Style(s.Size(s.Fill)).Disabled(disabled).Children(func() {
 							reorderlist.List(&state, items, o)
 						})
-					}, testkit.WithSize(600, 440))
+					}, testkit.WithSize(600, 440), testkit.WithReduceMotion(true))
 					tt.SetLocale("en")
 					x, y, _ := gripCenter(t, tt, "Alpha", 1, 3)
 					_, middle, _ := gripCenter(t, tt, "Beta", 2, 3)
@@ -1177,9 +1171,9 @@ func TestResponsiveAccessoriesUseUnscaledWidth(t *testing.T) {
 				).Children(func() {
 					reorderlist.List(&state, []reorderlist.Item{{ID: "a", Title: "Alpha", Trailing: func() {
 						ui.Text("Accessory")
-					}}}, reorderlist.Options{ReduceMotion: true})
+					}}}, reorderlist.Options{})
 				})
-			}, testkit.WithSize(650, 440))
+			}, testkit.WithSize(650, 440), testkit.WithReduceMotion(true))
 			for _, sc := range []float32{1, tc.scale} {
 				scaleSig.Set(sc)
 				tt.Frame()
@@ -1198,8 +1192,8 @@ func TestGripInsetMirrorsWithDirection(t *testing.T) {
 	var state reorderlist.State
 	items := []reorderlist.Item{{ID: "a", Title: "Alpha"}, {ID: "b", Title: "Beta"}}
 	tt := testkit.New(t, func() {
-		reorderlist.List(&state, items, reorderlist.Options{ReduceMotion: true, OnReorder: func(reorderlist.Move) {}}).Style(s.Width(320))
-	}, testkit.WithSize(320, 240))
+		reorderlist.List(&state, items, reorderlist.Options{OnReorder: func(reorderlist.Move) {}}).Style(s.Width(320))
+	}, testkit.WithSize(320, 240), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	lx, _, _ := gripCenter(t, tt, "Alpha", 1, 2)
 	tt.SetDirection(ui.RightToLeft)
@@ -1394,14 +1388,12 @@ func TestPointerFocusHandleThenArrowShowsKeyboardFocusRing(t *testing.T) {
 				}
 			})
 			reorderlist.List(&state, items, reorderlist.Options{
-				DisabledFunc: disabled.Get,
-				ReduceMotion: true,
 				OnReorder: func(m reorderlist.Move) {
 					items.Set(reorderlist.MoveSlice(items.Peek(), m.From, m.To))
 				},
-			})
+			}).Disabled(disabled)
 		})
-	}, testkit.WithSize(520, 420), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(520, 420), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	hasFocusRing := func(box ui.Rect) bool {
@@ -1524,8 +1516,7 @@ func TestTransformedAncestorWindowToLocalDragAndSecondaryPressCancel(t *testing.
 				s.Scale(0.8),
 			).Children(func() {
 				reorderlist.List(&state, items, reorderlist.Options{
-					Compact:      true,
-					ReduceMotion: true,
+					Compact: true,
 					OnReorder: func(m reorderlist.Move) {
 						moves = append(moves, m)
 						items.Set(reorderlist.MoveSlice(items.Peek(), m.From, m.To))
@@ -1534,7 +1525,7 @@ func TestTransformedAncestorWindowToLocalDragAndSecondaryPressCancel(t *testing.
 			})
 			ui.ButtonBase().Label("Sibling").Style(s.Width(72), s.Height(36))
 		})
-	}, testkit.WithSize(520, 400))
+	}, testkit.WithSize(520, 400), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -1588,8 +1579,8 @@ func TestSameIDClosureRebuildDynamicThemeAndNilConstantInputs(t *testing.T) {
 		{ID: "y", Title: "Y"},
 	}, nil)
 	ttClosure := testkit.New(t, func() {
-		reorderlist.List(&state, items, reorderlist.Options{ReduceMotion: true})
-	}, testkit.WithSize(360, 220))
+		reorderlist.List(&state, items, reorderlist.Options{})
+	}, testkit.WithSize(360, 220), testkit.WithReduceMotion(true))
 	if !ttClosure.HasText("Body v1") {
 		t.Fatalf("initial custom body missing: %v", ttClosure.Texts())
 	}
@@ -1602,22 +1593,18 @@ func TestSameIDClosureRebuildDynamicThemeAndNilConstantInputs(t *testing.T) {
 		t.Fatalf("same-ID custom body closure did not rebuild: %v", ttClosure.Texts())
 	}
 
-	// 2. Nil state, nil typed ListValue pointer/closure, constant-closure *Func overrides (precedence),
+	// 2. Nil state, nil typed ListValue pointer/closure, reactive EmptyMessage,
 	//    and caller-chained .Disabled(true) preservation with zero panics and zero StaticEffects.
 	var nilSig *ui.Signal[[]reorderlist.Item]
 	var nilFn func() []reorderlist.Group
 	ttNil := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 			reorderlist.List(nil, nilSig, reorderlist.Options{
-				EmptyMessage:     "Static empty",
-				EmptyMessageFunc: func() string { return "Func empty" },
-				Disabled:         true,
-				DisabledFunc:     func() bool { return false },
+				EmptyMessage: func() string { return "Func empty" },
 			})
 			reorderlist.Groups(nil, nilFn, reorderlist.GroupOptions{
-				List: reorderlist.Options{EmptyMessage: "Empty groups"},
+				List: reorderlist.Options{EmptyMessage: prop.Str("Empty groups")},
 			})
-			// Caller-chained Disabled(true) when Options.Disabled is false must stay disabled!
 			reorderlist.List(nil, []reorderlist.Item{{ID: "1", Title: "One"}, {ID: "2", Title: "Two"}}, reorderlist.Options{
 				OnReorder: func(reorderlist.Move) { t.Error("caller-disabled list emitted reorder") },
 			}).Disabled(true)
@@ -1625,8 +1612,8 @@ func TestSameIDClosureRebuildDynamicThemeAndNilConstantInputs(t *testing.T) {
 	}, testkit.WithSize(400, 320))
 	ttNil.SetLocale("en")
 	ttNil.Frame()
-	if !ttNil.HasText("Func empty") || ttNil.HasText("Static empty") {
-		t.Fatalf("*Func override did not take precedence over static field: %v", ttNil.Texts())
+	if !ttNil.HasText("Func empty") {
+		t.Fatalf("reactive EmptyMessage did not render: %v", ttNil.Texts())
 	}
 	g, ok := ttNil.AccessByRole(ui.RoleButton, "One, item 1 of 2")
 	if !ok || !g.Disabled {
@@ -1644,10 +1631,10 @@ func TestSameIDClosureRebuildDynamicThemeAndNilConstantInputs(t *testing.T) {
 				reorderlist.List(&stTheme, []reorderlist.Item{
 					{ID: "a", Title: "Alpha"},
 					{ID: "b", Title: "Beta"},
-				}, reorderlist.Options{ReduceMotion: true})
+				}, reorderlist.Options{})
 			})
 		})
-	}, testkit.WithSize(360, 200), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(360, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	ttTheme.SetLocale("en")
 	rowInfo, ok := ttTheme.AccessByRole(ui.RoleListItem, "")
 	if !ok {

@@ -10,67 +10,44 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // BarOptions configures a discrete service status history bar.
-// Segments are rendered in caller-supplied order without implicit aggregation.
 // Statuses optionally overrides [DefaultBarStatuses]. Retain a shared
 // *BarInspection to coordinate legend spotlighting across multiple bars.
-// Reactive *Func overrides take precedence over their static counterparts.
 type BarOptions struct {
 	// Label sets the accessible name of the bar and prefixes each inspected
 	// segment's accessible description. It does not render a visible heading;
 	// when empty, a localized default label is used.
-	Label     string
-	LabelFunc func() string
-	// Segments holds the ordered status intervals to render. An empty slice
-	// renders a localized empty-state placeholder inset row (and still shows the
-	// legend when ShowLegend is true).
-	Segments     []BarSegment
-	SegmentsFunc func() []BarSegment
+	Label prop.Text
 	// Statuses optionally overrides [DefaultBarStatuses]. If a custom dictionary
 	// omits [BarUnknown], unrecognized segment statuses still fall back to a
 	// neutral [BarUnknown] entry without adding it to the legend.
-	Statuses     []BarStatus
-	StatusesFunc func() []BarStatus
+	Statuses func() []BarStatus
 	// StartLabel optionally renders the leading endpoint label below the bar.
-	StartLabel     string
-	StartLabelFunc func() string
+	StartLabel prop.Text
 	// EndLabel optionally renders the trailing endpoint label below the bar.
-	EndLabel     string
-	EndLabelFunc func() string
+	EndLabel prop.Text
 	// Style selects [BarStyleStrip] (default) or [BarStyleBlock].
-	Style     BarStyle
-	StyleFunc func() BarStyle
+	Style BarStyle
 	// Height optionally overrides the visual bar height in DIPs, clamped to
 	// [8, 64] DIP. When <= 0 or non-finite, default height follows Style and
 	// Compact (Strip: 20/16 DIP; Block: 13/10 DIP).
-	Height     float32
-	HeightFunc func() float32
+	Height float32
 	// Compact selects denser default bar height (when Height <= 0), tighter
 	// minimum hit height, and narrower vertical spacing between bar, endpoints,
 	// and legend.
-	Compact     bool
-	CompactFunc func() bool
+	Compact bool
 	// ShowLegend mounts a coordinated [BarLegend] beneath the bar.
-	ShowLegend     bool
-	ShowLegendFunc func() bool
+	ShowLegend bool
 	// ShowCounts passes per-status segment counts to the built-in legend when
-	// ShowLegend is true and Segments is non-empty.
-	ShowCounts     bool
-	ShowCountsFunc func() bool
+	// ShowLegend is true and segments is non-empty.
+	ShowCounts bool
 	// Inspection coordinates bidirectional highlighting with a shared
 	// [BarLegend] and other bars. When nil, Bar uses component-local state.
-	Inspection     *BarInspection
-	InspectionFunc func() *BarInspection
-	// Disabled suppresses hover, focus, tooltips, and animations.
-	Disabled     bool
-	DisabledFunc func() bool
-	// ReduceMotion disables color, filter, and tooltip transitions while keeping
-	// period tooltips inspectable.
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	Inspection *BarInspection
 }
 
 type barPrepared struct {
@@ -81,82 +58,48 @@ type barPrepared struct {
 	keys     []barSegmentKey
 }
 
-type barGeomInput struct {
-	rect    ui.Rect
-	scale   float32
-	count   int
-	visualH float32
-	radius  float32
-	rtl     bool
-}
-
 // Bar renders an ordered strip of discrete status segments with gap-snapping
 // hover and keyboard period inspection, an anchored floating tooltip, optional
 // endpoint labels, and an optional interactive legend. Live updates transition
 // changed segments smoothly in place by stable segment ID.
-func Bar(o BarOptions) ui.Element {
+func Bar[V ui.ListValue[BarSegment]](segments V, o BarOptions) ui.Element {
+	return mountBar(readers.SplitList[BarSegment](segments), o)
+}
+
+func mountBar(segSource readers.List[BarSegment], o BarOptions) ui.Element {
 	c := ui.Current()
-	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
-	readSegments, _, _ := readers.InitialSlice(o.Segments, o.SegmentsFunc)
-	readStatuses, _, _ := readers.InitialSlice(o.Statuses, o.StatusesFunc)
-	readStart, startDyn, initStart := readers.InitialString(o.StartLabel, o.StartLabelFunc)
-	readEnd, endDyn, initEnd := readers.InitialString(o.EndLabel, o.EndLabelFunc)
-	readStyle, _, _ := readers.Initial(o.Style, o.StyleFunc)
-	readHeight, _, _ := readers.Initial(o.Height, o.HeightFunc)
-	readCompact, _, _ := readers.InitialBool(o.Compact, o.CompactFunc)
-	readShowLegend, _, _ := readers.InitialBool(o.ShowLegend, o.ShowLegendFunc)
-	readShowCounts, _, _ := readers.InitialBool(o.ShowCounts, o.ShowCountsFunc)
-	readInsp, inspDyn, initInsp := readers.Initial(o.Inspection, o.InspectionFunc)
-	readDisabled, disabledDyn, initDisabled := readers.InitialBool(o.Disabled, o.DisabledFunc)
-	reducedReader := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
+	readSegments, _, _ := readers.InitialSlice(segSource.Static, segSource.Live)
+	readStatuses, _, _ := readers.InitialSlice(nil, o.Statuses)
+	reducedReader := motion.Reduced(false)
 	paceReader := motion.PaceOf(motion.CadenceInteractive)
 
 	curLabel := func() string {
-		lbl := readLabel()
-		if lbl != "" {
+		if lbl := prop.ReadText(o.Label); lbl != "" {
 			return lbl
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "statusBarLabel", nil)
 	}
 
-	var localInsp BarInspection
-	curInsp := func() *BarInspection {
-		v := readInsp()
-		if v == nil {
-			return &localInsp
-		}
-		return v
-	}
-	usesLocalInsp := func() bool {
-		if inspDyn {
-			return readInsp() == nil
-		}
-		return initInsp == nil
+	insp := o.Inspection
+	usesLocalInsp := insp == nil
+	if usesLocalInsp {
+		insp = &BarInspection{}
 	}
 
-	visualHMemo := ui.NewMemo(func() float32 {
-		return statuscore.BarHeight(readHeight(), readCompact(), readStyle() == BarStyleBlock)
-	})
-	hitHMemo := ui.NewMemo(func() float32 {
-		vh := visualHMemo.Get()
-		if readCompact() {
-			return max(vh+6, 22)
-		}
-		return max(vh+8, 26)
-	})
+	visualH := statuscore.BarHeight(o.Height, o.Compact, o.Style == BarStyleBlock)
+	hitH := max(visualH+8, 26)
+	gap := theme.SpaceInline
+	if o.Compact {
+		hitH = max(visualH+6, 22)
+		gap = theme.SpaceMicro
+	}
 
 	root := ui.Column().Style(
 		s.Width(s.Fill),
 		s.MinWidth(0),
-		s.Dynamic(func() s.Attr {
-			if readCompact() {
-				return s.Gap(theme.SpaceMicro)
-			}
-			return s.Gap(theme.SpaceInline)
-		}),
+		s.Gap(gap),
 	)
-	rootProbe, effDisabled, availableMemo, reducedMemo := observeBar(c, root, readDisabled, disabledDyn, initDisabled, reducedReader)
-	tokens := rootProbe.Tokens()
+	tokens, effDisabled, availableMemo, reducedMemo := observeBar(c, root, reducedReader)
 	rtlReader := mount.WatchRTL(c, root)
 	ownerID := root.ID()
 	winTip := barWindowTooltipFor(c)
@@ -165,8 +108,8 @@ func Bar(o BarOptions) ui.Element {
 	preparedMemo := ui.NewMemoFunc(func() *barPrepared {
 		tok := *tokens.Get()
 		table := statusCache.get(c, tok, readStatuses())
-		if usesLocalInsp() {
-			localInsp.reconcile(table.index)
+		if usesLocalInsp {
+			insp.reconcile(table.index)
 		}
 		segs := readSegments()
 		n := len(segs)
@@ -191,8 +134,8 @@ func Bar(o BarOptions) ui.Element {
 	var (
 		colors     barColorMotion
 		filter     barFilterMotion
-		boundInsp  *BarInspection
 		plotCanvas ui.Element
+		plotDis    ui.Element
 		alive      = true
 
 		// Pointer state on plot.
@@ -209,14 +152,10 @@ func Bar(o BarOptions) ui.Element {
 	)
 
 	// Keyboard navigation state.
-	type plotFocusState struct {
-		focused bool
-		visible bool
-	}
 	keyboardIndexSig := ui.NewSignal(-1).OwnedWrite()
 	keyboardModeSig := ui.NewSignal(false).OwnedWrite()
 	keyboardDismissedSig := ui.NewSignal(false).OwnedWrite()
-	plotFocusSig := ui.NewSignal(plotFocusState{}).OwnedWrite()
+	plotFocusBitsSig := ui.NewSignal(0).OwnedWrite()
 	var (
 		wasFocused      bool
 		wasFocusVisible bool
@@ -231,30 +170,17 @@ func Bar(o BarOptions) ui.Element {
 
 	ui.OnCleanup(func() {
 		alive = false
-		if boundInsp != nil {
-			boundInsp.releaseOwner(ownerID)
-			boundInsp = nil
-		}
+		plotCanvas = ui.Element{}
+		plotDis = ui.Element{}
+		insp.releaseOwner(ownerID)
 		winTip.removeBar(ownerID)
 	})
-
-	// Keep bound inspection owner clean on Inspection swaps.
-	if inspDyn {
-		readers.WatchSnapshot(curInsp, func(next, _ *BarInspection) {
-			if boundInsp != nil && boundInsp != next {
-				boundInsp.releaseOwner(ownerID)
-			}
-			boundInsp = next
-		})
-	} else {
-		boundInsp = curInsp()
-	}
 
 	isEmptyMemo := ui.NewMemo(func() bool {
 		return len(preparedMemo.Get().segments) == 0
 	})
 
-	// Empty state label on root when empty (matches 0.10 root.Role(Group).Label(label)).
+	// Empty state label on root when empty.
 	root.Label(func() string {
 		if isEmptyMemo.Get() {
 			return curLabel()
@@ -269,10 +195,9 @@ func Bar(o BarOptions) ui.Element {
 		if scale <= 0 {
 			scale = 1
 		}
-		vh := visualHMemo.Get()
 		rad := tokens.Get().Radius.Micro
 		rtl := rtlReader.Get()
-		snapshot := barLayout(scale, len(prep.segments), vh, rad, rtl).Geometry(statuscore.Rect(rect))
+		snapshot := barLayout(scale, len(prep.segments), visualH, rad, rtl).Geometry(statuscore.Rect(rect))
 		return &snapshot
 	}, nil)
 
@@ -280,7 +205,6 @@ func Bar(o BarOptions) ui.Element {
 	ui.Watch(func() uint64 {
 		prep := preparedMemo.Get()
 		red := reducedMemo.Get()
-		insp := curInsp()
 		filterID := insp.ActiveStatus()
 		now := c.Now()
 		if len(prep.segments) == 0 {
@@ -302,16 +226,15 @@ func Bar(o BarOptions) ui.Element {
 		n := len(prep.segments)
 		avail := availableMemo.Get()
 		red := reducedMemo.Get()
-		insp := curInsp()
 		geom := geomMemo.Get()
 		ptrOver := pointerOverSig.Get()
 		ptrPos := pointerPosSig.Get()
 		kbIdx := keyboardIndexSig.Get()
 		kbMode := keyboardModeSig.Get()
 		kbDism := keyboardDismissedSig.Get()
-		focState := plotFocusSig.Get()
-		focNow := focState.focused
-		focVis := focState.visible
+		focBits := plotFocusBitsSig.Get()
+		focNow := focBits&1 != 0
+		focVis := focBits&2 != 0
 		prefer := winTip.prefer()
 		_ = tooltip.graceActiveSig.Get()
 		_ = tooltip.dismissRevSig.Get()
@@ -491,26 +414,19 @@ func Bar(o BarOptions) ui.Element {
 		ui.DynamicOn(isEmptyMemo.Get, func(empty bool) {
 			if empty {
 				plotCanvas = ui.Element{}
+				plotDis = ui.Element{}
 				root.Role(ui.RoleGroup)
 				ui.Row().Style(
 					s.Width(s.Fill),
 					s.MinWidth(0),
+					s.MinHeight(hitH),
 					s.Align(s.Center),
 					s.Padding(0, theme.SpaceTight),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(
-							s.MinHeight(hitHMemo.Get()),
-							s.Radius(tok.Radius.Control),
-							s.Background(tok.Surface.Inset),
-							s.BorderWidth(theme.BorderWidthBase),
-							s.BorderColor(tok.Border.Subtle),
-						)
-					}),
+					paintutil.ControlRadius(tokens),
+					paintutil.SurfaceInset(tokens),
+					paintutil.SubtleBorder(tokens),
 				).Children(func() {
-					ui.Text(func() string {
-						return i18n.TextFor(i18n.ResolveLocaleIn(c), "statusBarEmpty", nil)
-					}).Style(paintutil.Caption(tokens))
+					ui.Text(i18n.Live(c, "statusBarEmpty")).Style(paintutil.Caption(tokens))
 				})
 				return
 			}
@@ -519,9 +435,7 @@ func Bar(o BarOptions) ui.Element {
 			plot := ui.Box().Key("plot").Style(
 				s.Width(s.Fill),
 				s.MinWidth(0),
-				s.Dynamic(func() s.Attr {
-					return s.Height(hitHMemo.Get())
-				}),
+				s.Height(hitH),
 			).Role(ui.RoleGroup).
 				TabStop(!effDisabled.Peek()).
 				Label(func() string {
@@ -543,14 +457,11 @@ func Bar(o BarOptions) ui.Element {
 					}
 					return base
 				}).
-				Description(func() string {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "statusBarInspectHint", nil)
-				})
+				Description(i18n.Live(c, "statusBarInspectHint"))
 
-			if disabledDyn {
-				plot.Disabled(readDisabled)
-			} else if initDisabled {
-				plot.Disabled(true)
+			plotDis = paintutil.DisabledProbe(plot)
+			plotAvailableNow := func() bool {
+				return alive && availableMemo.Peek() && !paintutil.DisabledNow(plot, plotDis)
 			}
 
 			// Configure native focus ring and tab-stop reactively.
@@ -559,25 +470,29 @@ func Bar(o BarOptions) ui.Element {
 					plot.TabStop(!dis)
 				}
 			})
-			readers.WatchSnapshot(tokens.Get, func(tok, _ *theme.Tokens) {
-				if plot.Valid() && tok != nil {
-					tok.ConfigureFocusRing(plot, false)
-				}
-			})
+			paintutil.BindFocusRing(plot, tokens, nil)
 
-			readers.WatchSnapshot(func() plotFocusState {
-				return plotFocusState{focused: plot.Focused(), visible: plot.FocusVisible()}
-			}, func(st, _ plotFocusState) {
-				plotFocusSig.Set(st)
+			readers.WatchInt(func() int {
+				bits := 0
+				if plot.Focused() {
+					bits |= 1
+				}
+				if plot.FocusVisible() {
+					bits |= 2
+				}
+				return bits
+			}, func(bits, _ int) {
+				plotFocusBitsSig.Set(bits)
 			})
 
 			// Sync plot size changes into plotRectSig so resize updates geometry immediately.
-			readers.WatchSnapshot(plot.Size().Get, func(sz, _ ui.Size) {
-				if sz.Width <= 0 || sz.Height <= 0 || !plot.Valid() {
+			var plotSz ui.Size
+			mount.WatchSize(plot, &plotSz, func(_, _ bool) {
+				if plotSz.Width <= 0 || plotSz.Height <= 0 || !plot.Valid() {
 					return
 				}
 				pwx, pwy := plot.LocalToWindow(0, 0)
-				r := ui.Rect{X: pwx, Y: pwy, W: sz.Width, H: sz.Height}
+				r := ui.Rect{X: pwx, Y: pwy, W: plotSz.Width, H: plotSz.Height}
 				winTip.setBar(ownerID, r, availableMemo.Peek())
 				if plotRectSig.Peek() != r {
 					plotRectSig.Set(r)
@@ -589,18 +504,18 @@ func Bar(o BarOptions) ui.Element {
 					return
 				}
 				pointerOverSig.Set(in)
-				if in && availableMemo.Peek() {
+				if in && plotAvailableNow() {
 					keyboardModeSig.Set(false)
 					winTip.setPrefer(ownerID)
 				}
 			})
 
 			plot.OnPointerMove(func(x, y float32) {
-				if !alive || !availableMemo.Peek() {
+				if !plotAvailableNow() {
 					return
 				}
 				wx, wy := plot.LocalToWindow(x, y)
-				moved := hasWinPtr && overlay.PointerMoved(wx, wy, lastWinPtr.X, lastWinPtr.Y, 1e-3)
+				moved := !hasWinPtr || overlay.PointerMoved(wx, wy, lastWinPtr.X, lastWinPtr.Y, 1e-3)
 				lastWinPtr = ui.Point{X: wx, Y: wy}
 				hasWinPtr = true
 				pointerOverSig.Set(true)
@@ -614,13 +529,13 @@ func Bar(o BarOptions) ui.Element {
 			})
 
 			plot.OnPointer(func(ev ui.PointerEvent) {
-				if !alive || !availableMemo.Peek() {
+				if !plotAvailableNow() {
 					return
 				}
 				switch ev.Kind {
 				case ui.PointerMove:
 					wx, wy := ev.Window.X, ev.Window.Y
-					moved := hasWinPtr && overlay.PointerMoved(wx, wy, lastWinPtr.X, lastWinPtr.Y, 1e-3)
+					moved := !hasWinPtr || overlay.PointerMoved(wx, wy, lastWinPtr.X, lastWinPtr.Y, 1e-3)
 					lastWinPtr = ui.Point{X: wx, Y: wy}
 					hasWinPtr = true
 					pointerOverSig.Set(true)
@@ -649,7 +564,7 @@ func Bar(o BarOptions) ui.Element {
 			stepMove := func(delta int) bool {
 				prep := preparedMemo.Peek()
 				n := len(prep.segments)
-				if !availableMemo.Peek() || n == 0 {
+				if !plotAvailableNow() || n == 0 {
 					return false
 				}
 				keyboardModeSig.Set(true)
@@ -669,7 +584,7 @@ func Bar(o BarOptions) ui.Element {
 			}
 
 			plot.OnKey(func(ev ui.KeyEvent) bool {
-				if ev.Mods != 0 || !availableMemo.Peek() {
+				if ev.Mods != 0 || !plotAvailableNow() {
 					return false
 				}
 				n := len(preparedMemo.Peek().segments)
@@ -704,7 +619,6 @@ func Bar(o BarOptions) ui.Element {
 						tooltip.resetImmediate()
 						return true
 					}
-					insp := readers.UntrackValue(curInsp)
 					if insp.dismissiblePeek() {
 						return insp.dismiss()
 					}
@@ -735,12 +649,12 @@ func Bar(o BarOptions) ui.Element {
 					}
 				},
 				func() {
-					if !availableMemo.Peek() {
+					if !plotAvailableNow() {
 						return
 					}
 					idx := activeTooltipIdxSig.Peek()
 					prep := preparedMemo.Peek()
-					if plotFocusSig.Peek().focused && focusIdxSig.Peek() >= 0 {
+					if plotFocusBitsSig.Peek()&1 != 0 && focusIdxSig.Peek() >= 0 {
 						keyboardDismissedSig.Set(true)
 						tooltip.resetImmediate()
 						return
@@ -767,7 +681,6 @@ func Bar(o BarOptions) ui.Element {
 				if drawScale <= 0 {
 					drawScale = 1
 				}
-				vh := visualHMemo.Peek()
 				rtl := rtlReader.Peek()
 
 				// Keep reactive geometry synced with exact painted DPR & full window-space
@@ -792,7 +705,7 @@ func Bar(o BarOptions) ui.Element {
 					})
 				}
 
-				drawGeom := barLayout(drawScale, n, vh, tok.Radius.Micro, rtl).Geometry(statuscore.Rect(r))
+				drawGeom := barLayout(drawScale, n, visualH, tok.Radius.Micro, rtl).Geometry(statuscore.Rect(r))
 				if drawGeom.Count() == 0 {
 					return
 				}
@@ -809,7 +722,7 @@ func Bar(o BarOptions) ui.Element {
 				filterAmt := filter.value(paintNow, effReduced)
 				animating := !effReduced && (colorProg < 1 || filter.animating(paintNow, effReduced))
 
-				activeFilterID := readers.UntrackValue(curInsp).activePeek()
+				activeFilterID := insp.activePeek()
 				if activeFilterID == "" {
 					activeFilterID = filter.lastFilterID
 				}
@@ -869,81 +782,68 @@ func Bar(o BarOptions) ui.Element {
 		})
 
 		// Optional endpoint labels (shown only when populated and either endpoint is non-empty).
-		ui.Show(func() bool {
-			return !isEmptyMemo.Get() && (readStart() != "" || readEnd() != "")
-		}, func() {
-			ui.Row().Key("endpoints").Style(
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.Gap(theme.SpaceInline),
-				s.Justify(s.SpaceBetween),
-				s.Align(s.Center),
-			).Children(func() {
-				endpointStyle := s.Of(
-					s.FontFeatures("tnum"),
-					s.SingleLine(true),
-					s.Ellipsis("…"),
-					paintutil.MicroCaption(tokens),
-				)
-				statusText(readStart, startDyn, initStart).Style(endpointStyle)
-				statusText(readEnd, endDyn, initEnd).Style(endpointStyle)
+		if o.StartLabel != nil || o.EndLabel != nil {
+			hasEndpoints := ui.NewMemo(func() bool {
+				return !isEmptyMemo.Get() && (prop.ReadText(o.StartLabel) != "" || prop.ReadText(o.EndLabel) != "")
 			})
-		})
-
-		// Optional built-in coordinated legend.
-		legend := func() {
-			legendOpts := BarLegendOptions{
-				Statuses:         o.Statuses,
-				StatusesFunc:     o.StatusesFunc,
-				Style:            o.Style,
-				StyleFunc:        o.StyleFunc,
-				ShowCounts:       o.ShowCounts,
-				ShowCountsFunc:   o.ShowCountsFunc,
-				InspectionFunc:   curInsp,
-				DisabledFunc:     effDisabled.Get,
-				ReduceMotion:     o.ReduceMotion,
-				ReduceMotionFunc: o.ReduceMotionFunc,
-			}
-			legendOpts.CountsFunc = func() map[BarStatusID]int {
-				prep := preparedMemo.Get()
-				if !readShowCounts() || len(prep.segments) == 0 {
-					return nil
-				}
-				counts := make(map[BarStatusID]int, len(prep.table.list))
-				for _, id := range prep.statuses {
-					counts[id]++
-				}
-				return counts
-			}
-			BarLegend(legendOpts).Key("legend")
+			ui.Show(hasEndpoints, func() {
+				ui.Row().Key("endpoints").Style(
+					s.Width(s.Fill),
+					s.MinWidth(0),
+					s.Gap(theme.SpaceInline),
+					s.Justify(s.SpaceBetween),
+					s.Align(s.Center),
+				).Children(func() {
+					endpointStyle := s.Of(
+						s.FontFeatures("tnum"),
+						s.SingleLine(true),
+						s.Ellipsis("…"),
+						paintutil.MicroCaption(tokens),
+					)
+					mount.Text(o.StartLabel, endpointStyle)
+					mount.Text(o.EndLabel, endpointStyle)
+				})
+			})
 		}
-		if o.ShowLegendFunc != nil {
-			ui.Show(readShowLegend, legend)
-		} else if o.ShowLegend {
-			legend()
+
+		// Optional built-in coordinated legend sharing this bar's status table.
+		if o.ShowLegend {
+			tableMemo := ui.NewMemoFunc(func() *barStatusTable {
+				return &preparedMemo.Get().table
+			}, nil)
+			var countsFn func() map[BarStatusID]int
+			if o.ShowCounts {
+				countsFn = func() map[BarStatusID]int {
+					prep := preparedMemo.Get()
+					if len(prep.segments) == 0 {
+						return nil
+					}
+					counts := make(map[BarStatusID]int, len(prep.table.list))
+					for _, id := range prep.statuses {
+						counts[id]++
+					}
+					return counts
+				}
+			}
+			mountBarLegendWithTable(c, tableMemo, BarLegendOptions{
+				Counts:     countsFn,
+				Style:      o.Style,
+				ShowCounts: o.ShowCounts,
+				Inspection: insp,
+			}).Key("legend")
 		}
 	})
 
 	return root
 }
 
-// Bar and BarLegend share the host's disabled, visibility and motion rules.
-func observeBar(c *ui.Context, root ui.Element, readDisabled func() bool, disabledDyn, initDisabled bool, reducedReader ui.Reader[bool]) (*paintutil.HostProbe, ui.Reader[bool], ui.Reader[bool], ui.Reader[bool]) {
-	if disabledDyn {
-		root.Disabled(readDisabled)
-	} else if initDisabled {
-		root.Disabled(true)
-	}
-
-	probe := paintutil.NewHostProbe(true, readDisabled, nil)
-	probe.Attach(root)
+// observeBar binds shared theme, inherited disabled, visibility, and motion
+// readers for [Bar] and [BarLegend].
+func observeBar(c *ui.Context, root ui.Element, reducedReader ui.Reader[bool]) (ui.Reader[*theme.Tokens], ui.Reader[bool], ui.Reader[bool], ui.Reader[bool]) {
+	tokens := paintutil.ObserveTheme(root)
+	effDisabled := paintutil.EffectiveDisabled(root)
 	inView := root.InView(ui.InViewOptions{})
 
-	effDisabled := ui.NewMemo(func() bool {
-		own := readDisabled()
-		anc := probe.Get()
-		return own || anc
-	})
 	availableMemo := ui.NewMemo(func() bool {
 		dis := effDisabled.Get()
 		wh := c.WindowHidden().Get()
@@ -957,5 +857,5 @@ func observeBar(c *ui.Context, root ui.Element, readDisabled func() bool, disabl
 		return red || !avail
 	})
 
-	return probe, effDisabled, availableMemo, reducedMemo
+	return tokens, effDisabled, availableMemo, reducedMemo
 }

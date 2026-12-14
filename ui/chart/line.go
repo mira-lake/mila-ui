@@ -6,9 +6,10 @@ import (
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -26,27 +27,23 @@ type LineChartThreshold struct {
 }
 
 // LineChartOptions configures chart presentation and caller callbacks.
+// Chain Element.Disabled on the returned element to disable the chart.
 type LineChartOptions struct {
-	HeightFunc     func() float32
-	CurveFunc      func() chart.Curve
-	ShowPointsFunc func() bool
-	RangeFunc      func() *LineChartRange
-	// Reactive fields override the corresponding static options.
-	DisabledFunc, ReduceMotionFunc, LoadingFunc func() bool
-	ErrorFunc                                   func() string
-	Label, Description, Unit                    string
-	Height                                      float32 // plot height; default 240 DIPs
-	Curve                                       chart.Curve
-	Range                                       *LineChartRange
-	Thresholds                                  []LineChartThreshold
-	ThresholdsFunc                              func() []LineChartThreshold
-	ShowPoints, HideLegend                      bool
-	Disabled, ReduceMotion                      bool
-	Loading                                     bool
-	Error                                       string // supplied by the host; existing data stays visible
-	FormatValue                                 func(float64) string
-	OnInspect                                   func(pointID string)
-	OnActivate                                  func(pointID string) // click / Enter, distinct from inspection
+	Label       prop.Text
+	Description prop.Text
+	Unit        prop.Text
+	// Error is supplied by the host; existing data stays visible.
+	Error      prop.Text
+	Loading    prop.Bool
+	Range      func() *LineChartRange
+	Thresholds func() []LineChartThreshold
+
+	Height                 float32 // plot height; default 240 DIPs
+	Curve                  chart.Curve
+	ShowPoints, HideLegend bool
+	FormatValue            func(float64) string
+	OnInspect              func(pointID string)
+	OnActivate             func(pointID string) // click / Enter, distinct from inspection
 }
 
 // LineChart composes MyGo axes, line paths, plot inspection and legend buttons. The
@@ -64,25 +61,29 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 	c := ui.Current()
 	s.core.EnsureReady()
 	s.updates.init()
-	height := func() float32 {
-		h := readers.Live(o.Height, o.HeightFunc)()
-		if !chartcore.FinitePositive(h) {
-			return 240
-		}
-		return h
+	height := o.Height
+	if !chartcore.FinitePositive(height) {
+		height = 240
 	}
 	format := o.FormatValue
 	if format == nil {
 		format = chartcore.FormatValue
 	}
-	disabled := readers.Live(o.Disabled, o.DisabledFunc)
-	reduced := motion.Reduced(readers.Live(o.ReduceMotion, o.ReduceMotionFunc))
+	reduced := motion.Reduced(false)
 	tokens := theme.TokensOf()
-	help := i18n.Text("lineInspectHelp", nil)
-	rules := readers.Live(o.Thresholds, o.ThresholdsFunc)
-	domain := readers.Live(o.Range, o.RangeFunc)
-	return chartRoot(disabled, func() {
-		highlight := (header{state: &s.core, updates: &s.updates, colors: func() []style.Color { return s.seriesColors }, label: o.Label, unit: o.Unit, hide: o.HideLegend, disabled: disabled, reduced: reduced.Get, change: s.SetSeriesVisible}).build()
+
+	return chartRoot(func(effDisabled ui.Reader[bool]) {
+		highlight := (header{
+			state:    &s.core,
+			updates:  &s.updates,
+			colors:   func() []style.Color { return s.seriesColors },
+			label:    o.Label,
+			unit:     o.Unit,
+			hide:     o.HideLegend,
+			disabled: effDisabled,
+			change:   func(id string, v bool) bool { return s.SetSeriesVisible(id, v) },
+		}).build()
+
 		type model struct {
 			status, footer string
 			marks          bool
@@ -95,13 +96,13 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 			s.updates.data.Get()
 			var mode AreaChartMode
 			if areaOptions != nil {
-				mode = readers.Live(areaOptions.Mode, areaOptions.ModeFunc)()
+				mode = areaOptions.Mode
 			}
-			var limits *LineChartRange
+			var r chartcore.Range
+			var has bool
 			if mode != AreaNormalized {
-				limits = domain()
+				r, has = readRange(o.Range)
 			}
-			r, has := coreRange(limits)
 			if !chartcore.ValidRange(r, has) {
 				return &model{status: "lineInvalidRange"}
 			}
@@ -109,21 +110,26 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 				return &model{status: "empty"}
 			}
 			d := new(model)
-			values := scratch.fillValues(rules())
+			var thresholds []LineChartThreshold
+			if o.Thresholds != nil {
+				thresholds = o.Thresholds()
+			}
+			values := scratch.fillValues(thresholds)
 			if areaOptions == nil {
 				d.y, d.ticks = s.core.LineScale(r, has, values, o.FormatValue)
 			} else {
-				mode := chartcore.AreaMode(mode)
-				d.geometry = s.core.AreaGeometry(mode)
+				coreMode := chartcore.AreaMode(mode)
+				d.geometry = s.core.AreaGeometry(coreMode)
 				if !d.geometry.Valid {
 					return &model{status: "areaInvalidData"}
 				}
-				d.y, d.ticks = d.geometry.Scale(mode, r, has, values, o.FormatValue)
+				d.y, d.ticks = d.geometry.Scale(coreMode, r, has, values, o.FormatValue)
 			}
 			d.footer, d.marks = s.core.FooterStatus(mode == AreaNormalized)
 			return d
 		})
-		plotBody(height, readers.Live(o.Loading, o.LoadingFunc), readers.Live(o.Error, o.ErrorFunc), func() string { return data.Get().status }, func() {
+
+		plotBody(height, o.Loading, o.Error, func() string { return data.Get().status }, func() {
 			fit := plotAxisFit{ctx: c, tokens: tokens}
 			var area ui.Element
 			var paint lineChartPaint
@@ -134,7 +140,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 				below  bool
 			}
 			var placement *ui.Memo[*badges]
-			axes := chart.Axes{Gap: 8, Label: axisLabel(nil), Ticks: func(side chart.Side) []chart.Tick {
+			axes := chart.Axes{Gap: 8, Label: axisLabel(false), Ticks: func(side chart.Side) []chart.Tick {
 				d := data.Get()
 				if side == chart.Left {
 					return fit.cachedUITicks(d.ticks)
@@ -151,14 +157,18 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 				return ticks
 			}}
 			chart.Plot(axes, func(el ui.Element) {
-				area = el.Role(ui.RoleGroup).Label(o.Label).Description(func() string {
-					if o.Description == "" && !disabled() {
-						return help
+				area = el.Role(ui.RoleGroup)
+				mount.BindLabel(area, o.Label)
+				area.Description(func() string {
+					desc := prop.ReadText(o.Description)
+					if desc == "" && !effDisabled.Get() {
+						return i18n.TextFor(c.Locale(), "lineInspectHelp", nil)
 					}
-					return o.Description
+					return desc
 				})
-				guard := bindPlotMotion(area, disabled, reduced, paint.core.StopMotion)
-				loc := trendLocale()
+				ui.OnCleanup(func() { area = ui.Element{} })
+				guard := bindPlotMotion(area, effDisabled, reduced, func() { paint.core.StopMotion() })
+				loc := trendLocale(c)
 				reading := func() string {
 					s.updates.cursor.Get()
 					d := data.Get()
@@ -166,12 +176,13 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					if d.status != "" || i < 0 {
 						return ""
 					}
+					unit := prop.ReadText(o.Unit)
 					if d.geometry != nil {
-						return chartcore.FormatCompositionReading(&s.core, d.geometry, i, format, o.Unit, loc)
+						return chartcore.FormatCompositionReading(&s.core, d.geometry, i, format, unit, loc)
 					}
-					return chartcore.FormatLineReading(&s.core, i, format, o.Unit, loc.Missing)
+					return chartcore.FormatLineReading(&s.core, i, format, unit, loc.Missing)
 				}
-				trendInput(area, s, o, disabled, areaOptions == nil, reading)
+				trendInput(area, s, o, effDisabled, areaOptions == nil, reading)
 				ui.Effect(func() {
 					d := data.Get()
 					if d.status != "" {
@@ -192,31 +203,20 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					}
 					area.Repaint()
 				})
-				appearance := o
-				var fill AreaChartOptions
-				if areaOptions != nil {
-					fill = *areaOptions
-				}
 				ui.Effect(func() {
 					s.updates.cursor.Get()
 					highlight()
 					tokens.Get()
-					appearance.Curve = readers.Live(o.Curve, o.CurveFunc)()
-					appearance.ShowPoints = readers.Live(o.ShowPoints, o.ShowPointsFunc)()
-					if areaOptions != nil {
-						fill.Gradient = readers.Live(areaOptions.Gradient, areaOptions.GradientFunc)()
-						fill.Mode = readers.Live(areaOptions.Mode, areaOptions.ModeFunc)()
-					}
 					area.Repaint()
 				})
-				if len(o.Thresholds) > 0 || o.ThresholdsFunc != nil {
+				if o.Thresholds != nil {
 					placement = ui.NewMemo(func() *badges {
 						d := data.Get()
 						if d.status != "" {
 							return &badges{}
 						}
 						t := *tokens.Get()
-						labels := scratch.filter(rules(), d.y, format, t)
+						labels := scratch.filter(o.Thresholds(), d.y, format, t)
 						strip, below := scratch.layout(labels, d.y, t, area.Size().Get())
 						return &badges{labels, strip, below}
 					})
@@ -236,7 +236,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					if d.status != "" || !paintutil.VisibleOverlap(uiRect(chartcore.LineMarkerBounds(coreRect(r))), p.Visible()) {
 						return
 					}
-					t := *theme.TokensPtrFor(p.Theme())
+					t := *paintutil.PainterTokens(p.Theme(), tokens.Peek())
 					selected := s.core.SelectedIndex()
 					highlighted := ui.Untrack(highlight)
 					q := float32(1)
@@ -246,7 +246,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					}
 					for k := range paint.visuals {
 						vis := &paint.visuals[k]
-						vis.color = p.Theme().Resolve(s.lineColor(t, k))
+						vis.color = paintutil.Color(p.Theme(), s.lineColor(t, k))
 						if areaOptions != nil || selected >= 0 {
 							vis.tone = chartDataTone(t, vis.color)
 						}
@@ -273,15 +273,11 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 							p.Line(r.X, zy, r.X+r.W, zy, 1, t.Chart.Baseline)
 						}
 						for _, b := range thresholds {
-							drawDashedHLine(p, r.X, r.X+r.W, chart.Y(r, y.At(b.value)), 1.25, 5, 4, p.Theme().Resolve(b.rule))
+							drawDashedHLine(p, r.X, r.X+r.W, chart.Y(r, y.At(b.value)), 1.25, 5, 4, paintutil.Color(p.Theme(), b.rule))
 						}
-						var opts *AreaChartOptions
-						if areaOptions != nil {
-							opts = &fill
-						}
-						paint.draw(p, q, r, appearance, opts, highlighted, selected, t.Chart.Cursor, t.Surface.Canvas, t.Chart.Baseline, t.Traits.FlatRestingSurfaces, drawZero, zeroAt, avoid)
+						paint.draw(p, q, r, o, areaOptions, highlighted, selected, t.Chart.Cursor, t.Surface.Canvas, t.Chart.Baseline, t.Traits.FlatRestingSurfaces, drawZero, zeroAt, avoid)
 					})
-					paint.drawMarkers(p, q, r, appearance, highlighted, selected, t.Surface.Canvas, t.Traits.FlatRestingSurfaces)
+					paint.drawMarkers(p, q, r, o, highlighted, selected, t.Surface.Canvas, t.Traits.FlatRestingSurfaces)
 					if q < 1 {
 						guard.next(p)
 					}
@@ -297,7 +293,7 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 					xs, _ := s.core.XPositions()
 					t := tokens.Get()
 					reverseStack := areaGeometry != nil && areaGeometry.Mode != chartcore.AreaOverlay
-					readout := newChartReadout(s, areaGeometry, selected, format, reverseStack)
+					readout := newChartReadout(c, tokens, s, areaGeometry, selected, format, reverseStack)
 					size := area.Size().Get()
 					plotBounds := ui.Rect{W: size.Width, H: size.Height}
 
@@ -349,16 +345,15 @@ func trendChart(s *LineChartState, o LineChartOptions, areaOptions *AreaChartOpt
 			}
 			ui.Dynamic(func() {
 				d := data.Get()
-				showKeys := !disabled() && area.FocusVisible()
+				showKeys := !effDisabled.Get() && area.FocusVisible()
 				if d.status != "" || d.marks && !showKeys {
 					return
 				}
-				message := i18n.Text(d.footer, nil)
+				message := i18n.TextFor(c.Locale(), d.footer, nil)
 				if showKeys && d.footer != "lineInspectHelp" {
-					message += " " + i18n.Text("lineInspectHelp", nil)
+					message += " " + i18n.TextFor(c.Locale(), "lineInspectHelp", nil)
 				}
-				t := tokens.Get()
-				ui.Text(message).Style(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Secondary), style.AlignSelf(style.Center))
+				ui.Text(message).Style(paintutil.SecondaryCaption(tokens), style.AlignSelf(style.Center))
 			})
 		})
 	})

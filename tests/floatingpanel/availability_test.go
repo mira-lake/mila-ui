@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func framePending(tt *testkit.Harness) bool {
@@ -25,7 +26,7 @@ func TestPanelRetiresWhenItsAnchorLeavesView(t *testing.T) {
 			tt := testkit.New(t, func() {
 				fallback.Bind(ui.Button("Outside"))
 				floatingpanel.Panel(&state, floatingpanel.PanelOptions{
-					Title:         "Editor",
+					Title:         prop.Str("Editor"),
 					FallbackFocus: &fallback,
 					OnClose:       func() { closes++ },
 				}, func() { ui.Button("Inside").AutoFocus() }, nil).Key("panel")
@@ -120,11 +121,10 @@ func TestPanelTracksAnchorUntilItScrollsFullyOutOfView(t *testing.T) {
 			ui.Box().Style(s.Height(400), s.Shrink(0))
 		})
 		floatingpanel.Panel(&state, floatingpanel.PanelOptions{
-			Title:        "Edit",
-			ReduceMotion: true,
-			OnClose:      func() { closes++ },
+			Title:   prop.Str("Edit"),
+			OnClose: func() { closes++ },
 		}, nil, nil)
-	}, testkit.WithSize(480, 320))
+	}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 
 	for _, resize := range []bool{false, true} {
 		closes = 0
@@ -179,15 +179,15 @@ func TestPanelRetiresUnavailableOwner(t *testing.T) {
 						Disabled(func() bool { return unavailable.Get() && cause == "disabled" }).
 						Hidden(func() bool { return unavailable.Get() && cause == "hidden" })
 					route.Children(func() {
-						floatingpanel.Panel(nil, floatingpanel.PanelOptions{
-							StateFunc:    stateSig.Get,
-							Title:        "Editor",
-							ReduceMotion: true,
-							OnClose:      func() { closes++ },
-						}, nil, nil).Key("editor")
+						ui.DynamicOn(stateSig.Get, func(st *floatingpanel.State) {
+							floatingpanel.Panel(st, floatingpanel.PanelOptions{
+								Title:   prop.Str("Editor"),
+								OnClose: func() { closes++ },
+							}, nil, nil).Key("editor")
+						})
 					})
 				})
-			}, testkit.WithSize(640, 400))
+			}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 
 			if _, ok := tt.AccessByRole(ui.RoleDialog, "Editor"); !ok || !a.IsOpen() {
 				t.Fatal("initial panel did not open")
@@ -221,19 +221,15 @@ func TestPanelRetiresUnavailableOwner(t *testing.T) {
 }
 
 func TestPanelNonFiniteWidthUsesDefault(t *testing.T) {
-	var state floatingpanel.State
-	state.Open(nil)
-	widthSig := ui.NewSignal(float32(0))
-	tt := testkit.New(t, func() {
-		floatingpanel.Panel(&state, floatingpanel.PanelOptions{
-			Title:        "Editor",
-			WidthFunc:    widthSig.Get,
-			ReduceMotion: true,
-		}, nil, nil)
-	}, testkit.WithSize(640, 400))
-	for _, invalid := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
-		widthSig.Set(float32(invalid))
-		tt.Frame()
+	for _, invalid := range []float64{0, math.NaN(), math.Inf(1), math.Inf(-1)} {
+		var state floatingpanel.State
+		state.Open(nil)
+		tt := testkit.New(t, func() {
+			floatingpanel.Panel(&state, floatingpanel.PanelOptions{
+				Title: prop.Str("Editor"),
+				Width: float32(invalid),
+			}, nil, nil)
+		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 		got, ok := tt.AccessByRole(ui.RoleDialog, "Editor")
 		if !ok || got.Bounds.W != 360 || got.Bounds.X < 0 || got.Bounds.X+got.Bounds.W > 640 {
 			t.Fatalf("width %v: panel bounds %+v", invalid, got.Bounds)
@@ -254,14 +250,13 @@ func TestPanelDismissalChecksLateAncestorDisable(t *testing.T) {
 					parent := ui.Column().Style(s.Width(400), s.Height(200)).Disabled(disabled)
 					parent.Children(func() {
 						floatingpanel.Panel(&state, floatingpanel.PanelOptions{
-							Title:           "Editor",
+							Title:           prop.Str("Editor"),
 							ShowCloseButton: true,
-							ReduceMotion:    true,
 							FallbackFocus:   &fallback,
 							OnClose:         func() { closes++ },
 						}, func() { ui.Button("Inside").AutoFocus() }, nil)
 					})
-				}, testkit.WithSize(640, 400))
+				}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 				tt.SetLocale("en")
 				state.Open(nil)
 				tt.Frame()
@@ -308,17 +303,16 @@ func TestHeldTextPanelSaveWhenUnavailable(t *testing.T) {
 					Disabled(func() bool { return unavailable.Get() && cause == "late disable" }).
 					Hidden(func() bool { return unavailable.Get() && cause == "route hidden" })
 				route.Children(func() {
-					floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
+					floatingpanel.TextPanel(&state, constSource(source), floatingpanel.TextPanelOptions{
 						PanelOptions: floatingpanel.PanelOptions{
-							Title:        "Edit",
-							ReduceMotion: true,
-							OnClose:      func() { closes++ },
+							Title:   prop.Str("Edit"),
+							OnClose: func() { closes++ },
 						},
 						ConfirmUnchanged: true,
 						OnConfirm:        func(floatingpanel.Change) error { confirms++; return nil },
 					})
 				})
-			}, testkit.WithSize(640, 400))
+			}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.Type("Pending")
 			release := pressAction(t, tt, "Save")

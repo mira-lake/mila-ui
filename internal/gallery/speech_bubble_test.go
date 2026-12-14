@@ -28,7 +28,7 @@ func TestSpeechBubbleGalleryFormsAndNativeEvidence(t *testing.T) {
 					}, float32(width), 1000)
 					tt.SetLocale(language)
 					if index != 1 {
-						body := speechBubbleOptions(index, language).Text
+						body := speechBubbleText(index, language)
 						if !tt.HasText(body) {
 							t.Fatal("gallery changed the original body")
 						}
@@ -69,13 +69,14 @@ import (
     "testing"
     "github.com/egoist/mygo/ui"
     "github.com/egoist/mygo/style"
+    "github.com/mira-lake/mila-ui/ui/prop"
 )
 func TestCopiedSpeechBubble(t *testing.T) {
 `)
 	for _, language := range []string{"zh-Hans", "en"} {
 		for index, id := range speechBubbleIDs {
 			source := speechBubbleSource(index, language)
-			if index != 1 && !strings.Contains(source, fmt.Sprintf("%q", speechBubbleOptions(index, language).Text)) {
+			if index != 1 && !strings.Contains(source, fmt.Sprintf("%q", speechBubbleText(index, language))) {
 				t.Fatal("snippet body differs from the actual preview")
 			}
 			fmt.Fprintf(&copied, "t.Run(%q, func(t *testing.T) {\n", language+"/"+id)
@@ -87,7 +88,7 @@ func TestCopiedSpeechBubble(t *testing.T) {
     }, 820, 1000)
     defer tt.Close()
 `)
-			texts := []string{speechBubbleOptions(index, language).Text}
+			texts := []string{speechBubbleText(index, language)}
 			if index == 1 {
 				texts = nil
 				for _, placement := range speechBubblePlacements {
@@ -129,7 +130,7 @@ func TestInlineMessageActionsFollowVisibleBody(t *testing.T) {
 	}
 	mustClick(t, tt, galleryText("en", "bubbleInlineSettingQueued"))
 	code := speechBubbleInlineTagsCode("en", &d)
-	if strings.Contains(code, "handleInlineTag(") || !strings.Contains(code, fmt.Sprintf("%q", text)) || !strings.Contains(code, "Queued:        true") {
+	if strings.Contains(code, "handleInlineTag(") || !strings.Contains(code, fmt.Sprintf("%q", text)) || !strings.Contains(code, "Queued:        prop.True") {
 		t.Fatal("source did not follow inline message settings")
 	}
 }
@@ -158,7 +159,7 @@ func TestSpeechBubbleRegionalLocaleCopiesVisibleBody(t *testing.T) {
 	s.RestoreBrowserLocation("#components/SpeechBubble-01")
 	tt := newGalleryTester(t, s.View, 1440, 1000)
 	tt.SetLocale("en-US")
-	body := speechBubbleOptions(0, "en-US").Text
+	body := speechBubbleText(0, "en-US")
 	if body != bubbleCopy("en", "Body") || !tt.HasText(body) {
 		t.Fatal("missing English message for the regional locale")
 	}

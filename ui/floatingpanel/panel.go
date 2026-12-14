@@ -1,7 +1,7 @@
 package floatingpanel
 
 import (
-	"slices"
+	"math"
 	"strconv"
 	"time"
 
@@ -9,14 +9,14 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/floatingpanelcore"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlaychrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -38,28 +38,17 @@ var (
 // State. Pass distinct *Anchor instances when mounting multiple triggers that
 // share one State. OnOpen overrides the default state.Open call when the caller
 // needs to initialize draft state first.
-//
-// Optional *Func fields reactively override their static counterparts when
-// non-nil. When StateFunc returns nil, Trigger renders disabled and does not
-// fall back to the static state parameter.
 type TriggerOptions struct {
-	StateFunc    func() *State
-	Style        button.Style
-	Icon         *ui.SVG
-	IconFunc     func() *ui.SVG
-	Anchor       *Anchor
-	AnchorFunc   func() *Anchor
-	Disabled     bool
-	DisabledFunc func() bool
-	OnOpen       func()
-	OnOpenFunc   func() func()
+	Style  button.Style
+	Icon   *ui.SVG
+	Anchor *Anchor
+	OnOpen func()
 }
 
 // PanelOptions configures an anchored floating panel surface.
 // Width defaults to 360 DIP and clamps to the viewport with 12 DIP edge margins.
-// Backdrop defaults to BackdropScrim. ReduceMotion disables entrance/exit
-// motion in addition to the system preference.
-// Floating surfaces inherit the current appearance.
+// Backdrop defaults to BackdropScrim. Floating surfaces inherit the current
+// appearance and ambient reduced-motion preference.
 //
 // FallbackFocus optionally supplies a mounted *Anchor to receive focus on close
 // if the active anchor is unmounted or disabled (otherwise Panel falls back to
@@ -74,35 +63,17 @@ type TriggerOptions struct {
 // TextPanel confirmation, programmatic State.Close(), unavailable owner/anchor
 // retirement, and Source.ID replacement. It is not invoked when validation
 // fails and keeps the panel open.
-//
-// Optional *Func fields reactively override their static counterparts when
-// non-nil. When StateFunc returns nil, any previously mounted State is retired
-// and no replacement panel is shown.
 type PanelOptions struct {
-	StateFunc           func() *State
-	Title               string
-	TitleFunc           func() string
-	Subtitle            string
-	SubtitleFunc        func() string
-	Icon                *ui.SVG
-	IconFunc            func() *ui.SVG
-	Width               float32
-	WidthFunc           func() float32
-	Placement           Placement
-	PlacementFunc       func() Placement
-	Backdrop            BackdropStyle
-	BackdropFunc        func() BackdropStyle
-	ShowCloseButton     bool
-	ShowCloseButtonFunc func() bool
-	ReduceMotion        bool
-	ReduceMotionFunc    func() bool
-	Disabled            bool
-	DisabledFunc        func() bool
-	FallbackFocus       *Anchor
-	FallbackFocusFunc   func() *Anchor
-	Configure           func(panel ui.Element)
-	OnClose             func()
-	OnCloseFunc         func() func()
+	Title           prop.Text
+	Subtitle        prop.Text
+	Icon            *ui.SVG
+	Width           float32
+	Placement       Placement
+	Backdrop        BackdropStyle
+	ShowCloseButton bool
+	FallbackFocus   *Anchor
+	Configure       func(panel ui.Element)
+	OnClose         func()
 }
 
 func toCorePlacement(p Placement) floatingpanelcore.Placement {
@@ -123,125 +94,53 @@ func toCorePlacement(p Placement) floatingpanelcore.Placement {
 // most one default Trigger (o.Anchor == nil) per State, or pass a distinct
 // caller-retained *Anchor for each trigger sharing state. Clicking it invokes
 // o.OnOpen when supplied, or opens state anchored to this button. Passing a nil
-// state without StateFunc returns an empty element.
+// state returns an empty element.
 func Trigger[S ui.StringValue](state *State, label S, o TriggerOptions) ui.Element {
 	return mountTrigger(state, readers.StringGetter(label), o)
 }
 
 func mountTrigger(state *State, label func() string, o TriggerOptions) ui.Element {
-	if state == nil && o.StateFunc == nil {
+	if state == nil {
 		return ui.Element{}
 	}
-	c := ui.Current()
-	readState := readers.Value(state, o.StateFunc)
-	readAnchor := readers.Value(o.Anchor, o.AnchorFunc)
-	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
-	readOnOpen := readers.Live(o.OnOpen, o.OnOpenFunc)
-
-	// Keep caller-chained .Disabled(true) on outer host independent from Trigger's
-	// internal Disabled/DisabledFunc/nil-State disable layer on the inner button.
-	host := ui.Row().Style(s.Shrink(0))
-
-	internalDis := ui.NewMemo(func() bool {
-		return readState() == nil || readOwnDis()
-	})
 	var iconFn func() *ui.SVG
-	if o.IconFunc != nil {
-		iconFn = o.IconFunc
-	} else if o.Icon != nil {
-		iconFn = func() *ui.SVG { return o.Icon }
+	if o.Icon != nil {
+		icon := o.Icon
+		iconFn = func() *ui.SVG { return icon }
 	}
-
-	var btn ui.Element
-	host.Children(func() {
-		btn = button.Button(label, button.Options{
-			Style: o.Style,
-			Icon:  iconFn,
-		}).Disabled(internalDis.Get).Style(s.Grow(1), s.MinWidth(0))
+	btn := button.Button(label, button.Options{
+		Style: o.Style,
+		Icon:  iconFn,
 	})
 	if !btn.Valid() {
-		return host
+		return btn
 	}
 
-	type triggerTarget struct {
-		st         *State
-		anchor     *Anchor
-		generation uint64
+	anchor := o.Anchor
+	if anchor == nil {
+		anchor = state.Anchor()
 	}
-	resolveAnchor := func(st *State, opt *Anchor) *Anchor {
-		if opt != nil {
-			return opt
-		}
-		if st != nil {
-			return st.Anchor()
-		}
-		return nil
-	}
-	targetMemo := ui.NewMemoFunc(func() *triggerTarget {
-		st := readState()
-		a := resolveAnchor(st, readAnchor())
-		var gen uint64
-		if st != nil {
-			gen = st.snapSignal().Get().gen
-		}
-		return &triggerTarget{st: st, anchor: a, generation: gen}
-	}, func(a, b *triggerTarget) bool { return *a == *b })
+	anchor.Bind(btn)
 
-	// Maintain live anchor attachment on the stable mounted button without
-	// remounting across StateFunc/AnchorFunc swaps.
-	probe := paintutil.ObserveHost(btn)
-	var curBound *Anchor
-	var revision uint64
-	first := true
-	readers.WatchSnapshot(targetMemo.Get, func(next, _ *triggerTarget) {
-		revision++
-		if next.anchor != curBound {
-			if curBound != nil {
-				curBound.detach(btn)
+	attachGuardedClick(
+		btn,
+		func() bool {
+			return anchor.Element() != btn || anchor.disabledNow()
+		},
+		func() (uint64, uint64, bool) {
+			return state.core.OpenGeneration(), 0, false
+		},
+		false,
+		nil,
+		func() {
+			if o.OnOpen != nil {
+				o.OnOpen()
+				return
 			}
-			curBound = next.anchor
-			if curBound != nil {
-				curBound.attach(c, btn, probe, first)
-			}
-		}
-		first = false
-	})
-	ui.OnCleanup(func() {
-		if curBound != nil {
-			curBound.detach(btn)
-		}
-	})
-	ui.Watch(internalDis.Get, func(_, _ bool) { revision++ })
-
-	// Rebinding the same anchor to another element invalidates a held press.
-	var lastBind uint64
-	guard := mount.GuardPress(btn, probe, func() uint64 {
-		if curBound != nil && curBound.bindGen != lastBind {
-			lastBind = curBound.bindGen
-			revision++
-		}
-		return revision
-	}, internalDis.Peek)
-
-	btn.OnClick(func() {
-		if !guard.AllowClick() {
-			return
-		}
-		cur := targetMemo.Peek()
-		if cur == nil || cur.st == nil || !cur.st.core.MatchesGeneration(cur.generation) {
-			return
-		}
-		if cur.anchor != nil && (cur.anchor.Element() != btn || cur.anchor.disabledNow()) {
-			return
-		}
-		if fn := peekAction(readOnOpen); fn != nil {
-			fn()
-			return
-		}
-		cur.st.Open(cur.anchor)
-	})
-
-	return host
+			state.Open(anchor)
+		},
+	)
+	return btn
 }
 
 // Panel renders an anchored, position-aware floating panel while state is open
@@ -256,13 +155,13 @@ func mountTrigger(state *State, label func() string, o TriggerOptions) ui.Elemen
 // viewport. The moment close begins, Panel releases the modal scope and
 // restores focus immediately while the visual copy glides out inertly via
 // paint-only LivePose and LiveOpacity without rebuilding the surrounding tree.
-// Passing a nil state without StateFunc returns an empty element.
+// Passing a nil state returns an empty element.
 func Panel(state *State, o PanelOptions, body, footer func()) ui.Element {
 	return buildPanel(state, o, body, footer, nil)
 }
 
 func buildPanel(state *State, o PanelOptions, body, footer func(), text *textPanelHooks) ui.Element {
-	if state == nil && o.StateFunc == nil {
+	if state == nil {
 		return ui.Element{}
 	}
 	c := ui.Current()
@@ -270,76 +169,39 @@ func buildPanel(state *State, o PanelOptions, body, footer func(), text *textPan
 	// Owner lives in the caller's tree to detect ancestor hide/disable/unmount
 	// and enclosing theme/direction scopes. Never bind internal Disabled here so
 	// caller-chained .Disabled(true) on the returned element is preserved.
-	owner := ui.Box().
-		Style(paintutil.AnchorStyle).
-		PassThrough(true).
-		IgnoreInput(true).
-		AccessHidden(true).
-		DimDisabled(false)
-
-	probe := paintutil.ObserveHost(owner)
-	tokens := probe.Tokens().WithPreferences(c)
+	owner := paintutil.InertOwner()
+	effDis := paintutil.EffectiveDisabled(owner)
+	syncProbe := paintutil.DisabledProbe(owner)
+	tokens := paintutil.ObserveTheme(owner)
+	if sc, ok := tokens.(paintutil.ScopedTokens); ok {
+		tokens = sc.WithPreferences(c)
+	}
 	ownerInView := owner.InView(ui.InViewOptions{})
 	ownerInViewMargin := owner.InView(ui.InViewOptions{
 		Margin: s.Edges{Right: shrinkGraceMargin, Bottom: shrinkGraceMargin},
 	})
-
-	readTitle := readers.Value(o.Title, o.TitleFunc)
-	readSubtitle := readers.Value(o.Subtitle, o.SubtitleFunc)
-	readIcon := readers.Value(o.Icon, o.IconFunc)
-	readWidth := readers.Value(o.Width, o.WidthFunc)
-	readPlacement := readers.Live(o.Placement, o.PlacementFunc)
-	readBackdrop := readers.Live(o.Backdrop, o.BackdropFunc)
-	readShowClose := readers.Value(o.ShowCloseButton, o.ShowCloseButtonFunc)
-	readOwnReduce := readers.Value(o.ReduceMotion, o.ReduceMotionFunc)
-	readOwnDis := readers.Value(o.Disabled, o.DisabledFunc)
-	fallback := ui.NewMemo(readers.Live(o.FallbackFocus, o.FallbackFocusFunc))
-	readOnClose := readers.Live(o.OnClose, o.OnCloseFunc)
-	reducedMemo := motion.Reduced(readOwnReduce)
-	effectiveDis := ui.NewMemo(func() bool {
-		return readOwnDis() || probe.Get()
-	})
+	reducedMemo := motion.Reduced(false)
 	ownerDisabledNow := func() bool {
-		return ui.Untrack(readOwnDis) || probe.Peek() || probe.IsDisabledSync()
+		return paintutil.DisabledNow(owner, syncProbe)
 	}
 
-	mountForState := func(st *State) {
-		if st == nil {
-			return
-		}
+	owner.Children(func() {
 		mountPanelState(panelStateDeps{
 			c:                 c,
 			owner:             owner,
 			ownerInView:       ownerInView,
 			ownerInViewMargin: ownerInViewMargin,
 			ownerDisabledNow:  ownerDisabledNow,
-			effectiveDis:      effectiveDis,
+			effectiveDis:      effDis,
 			tokens:            tokens,
 			reducedMemo:       reducedMemo,
-			st:                st,
-			readTitle:         readTitle,
-			readSubtitle:      readSubtitle,
-			readIcon:          readIcon,
-			readWidth:         readWidth,
-			readPlacement:     readPlacement,
-			readBackdrop:      readBackdrop,
-			readShowClose:     readShowClose,
-			fallback:          fallback,
-			readOnClose:       readOnClose,
-			configure:         o.Configure,
+			st:                state,
+			opts:              o,
 			body:              body,
 			footer:            footer,
 			text:              text,
 		})
-	}
-
-	if o.StateFunc != nil {
-		mount.StateChildren(owner, o.StateFunc, func(st *State, _ uint64) { mountForState(st) })
-	} else {
-		owner.Children(func() {
-			mountForState(state)
-		})
-	}
+	})
 
 	return owner
 }
@@ -350,25 +212,14 @@ type panelStateDeps struct {
 	ownerInView       ui.Reader[bool]
 	ownerInViewMargin ui.Reader[bool]
 	ownerDisabledNow  func() bool
-	effectiveDis      *ui.Memo[bool]
+	effectiveDis      ui.Reader[bool]
 	tokens            ui.Reader[*theme.Tokens]
 	reducedMemo       ui.Reader[bool]
 	st                *State
-
-	readTitle     func() string
-	readSubtitle  func() string
-	readIcon      func() *ui.SVG
-	readWidth     func() float32
-	readPlacement func() Placement
-	readBackdrop  func() BackdropStyle
-	readShowClose func() bool
-	fallback      *ui.Memo[*Anchor]
-	readOnClose   func() func()
-	configure     func(ui.Element)
-
-	body   func()
-	footer func()
-	text   *textPanelHooks
+	opts              PanelOptions
+	body              func()
+	footer            func()
+	text              *textPanelHooks
 }
 
 type overlaySessionKey struct {
@@ -381,19 +232,14 @@ func (k overlaySessionKey) String() string {
 	return "fp-session-" + strconv.FormatUint(k.keyToken, 10) + "-" + strconv.FormatUint(k.openGen, 10)
 }
 
-func peekAction(read func() func()) (fn func()) {
-	readers.Untrack(func() { fn = read() })
-	return fn
-}
-
-func deliverCloses(st *State, readOnClose func() func()) {
+func deliverCloses(st *State, onClose func()) {
 	if st == nil {
 		return
 	}
 	n := st.core.DrainPendingCloses()
 	for range n {
-		if fn := peekAction(readOnClose); fn != nil {
-			fn()
+		if onClose != nil {
+			onClose()
 		}
 	}
 }
@@ -408,7 +254,13 @@ func requestCloseFocus(st *State, fallback *Anchor, first int) {
 		if a == nil {
 			continue
 		}
-		dup := slices.Contains(anchors[:i], a)
+		dup := false
+		for j := range i {
+			if anchors[j] == a {
+				dup = true
+				break
+			}
+		}
 		cand := floatingpanelcore.FocusCandidate{Present: true, Duplicate: dup}
 		if !dup {
 			if el := a.Element(); el.Valid() {
@@ -439,10 +291,6 @@ func mountPanelState(d panelStateDeps) {
 	st := d.st
 	alive := true
 
-	// Seed initial source sync synchronously before reading signals so initial
-	// draft/epoch/open state is ready; if snapSig already existed from an
-	// off-window read, the source Watch below flushes snapSig synchronously in
-	// its unowned apply pass with zero OwnedWrites.
 	if d.text != nil {
 		initSrc := *d.text.source.Peek()
 		st.core.SyncSource(toCoreSource(initSrc))
@@ -452,22 +300,35 @@ func mountPanelState(d panelStateDeps) {
 	if a := st.activeAnchor; a != nil {
 		a.ensureSig()
 	}
-	snapSig := st.snapSignal()
-	openMemo := ui.NewMemo(func() bool { return snapSig.Get().open })
-	epochMemo := ui.NewMemo(func() uint64 { return snapSig.Get().epoch })
-	anchorMemo := ui.NewMemo(func() *Anchor { return snapSig.Get().activeAnchor })
-	closeSeqMemo := ui.NewMemo(func() uint64 { return snapSig.Get().closeSeq })
+	verSig := st.verSignal()
+	openMemo := ui.NewMemo(func() bool {
+		_ = verSig.Get()
+		return st.core.IsOpen()
+	})
+	epochMemo := ui.NewMemo(func() uint64 {
+		_ = verSig.Get()
+		return st.core.Epoch()
+	})
+	anchorMemo := ui.NewMemo(func() *Anchor {
+		_ = verSig.Get()
+		return st.activeAnchor
+	})
+	closeSeqMemo := ui.NewMemo(func() uint64 {
+		_ = verSig.Get()
+		return st.closeSeq
+	})
 	bodyScroll := st.scrollState()
 	winSize := c.Size()
 	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
 	dirReader := mount.WatchDirection(c, d.owner)
 
 	keyToken := st.core.EnsureKeyToken()
 
-	// Retire this state cleanly on unmount or StateFunc swap unless superseded.
+	// Retire this state cleanly on unmount unless superseded.
 	mount.Bind(st, func(old *State) {
 		old.markOwnerUnavailable()
-		deliverCloses(old, d.readOnClose)
+		deliverCloses(old, d.opts.OnClose)
 	})
 
 	var cancelExitTimer func()
@@ -505,30 +366,28 @@ func mountPanelState(d panelStateDeps) {
 		if !alive {
 			return
 		}
-		deliverCloses(st, d.readOnClose)
+		deliverCloses(st, d.opts.OnClose)
 	})
 
 	// Track whether the overlay is currently mounted (either open or gliding out).
-	initSnap := snapSig.Peek()
-	initOpen := initSnap.open && !winHidden.Peek() && !d.ownerDisabledNow()
+	initOpen := st.core.IsOpen() && !winHidden.Peek() && !d.ownerDisabledNow()
 	presentSig := ui.NewSignal(initOpen)
-	if !initOpen && initSnap.open {
+	if !initOpen && st.core.IsOpen() {
 		if winHidden.Peek() {
 			st.core.SuspendHidden()
 			st.cancelFocusSlots()
 		} else if d.ownerDisabledNow() {
 			st.markOwnerUnavailable()
-			deliverCloses(st, d.readOnClose)
+			deliverCloses(st, d.opts.OnClose)
 		}
 	}
 
-	// Track active overlay session key so reopening on a new generation tears
-	// down any exiting visual cleanly and mounts the fresh session.
-	sessionKeySig := ui.NewSignal(overlaySessionKey{keyToken: keyToken, openGen: initSnap.gen})
+	initGen := st.core.OpenGeneration()
+	openGenSig := ui.NewSignal(initGen)
 
 	// Track committed anchor bounds & measured panel height for live layout.
 	var initAnchorRect ui.Rect
-	if a := initSnap.activeAnchor; a != nil && a.Valid() {
+	if a := st.activeAnchor; a != nil && a.Valid() {
 		initAnchorRect = a.Bounds()
 	}
 	anchorRectSig := ui.NewSignal(initAnchorRect)
@@ -538,7 +397,7 @@ func mountPanelState(d panelStateDeps) {
 	ownerSeenInView := d.ownerInView.Peek()
 	var anchorSeenInView bool
 	var anchorSeenValid bool
-	if a := initSnap.activeAnchor; a != nil && a.Valid() {
+	if a := st.activeAnchor; a != nil && a.Valid() {
 		anchorSeenValid = true
 		anchorSeenInView = a.inViewNow()
 	}
@@ -551,8 +410,6 @@ func mountPanelState(d panelStateDeps) {
 		paintedEpoch uint64
 	)
 
-	// Shared exit-finish hook invoked by the mounted overlay when its exit glide
-	// completes or snaps under ReduceMotion.
 	finishExit := func(gen uint64) {
 		stopExitTimer()
 		if !alive {
@@ -566,15 +423,12 @@ func mountPanelState(d panelStateDeps) {
 		}
 	}
 
-	// Coordinate open/close lifecycle, modal/focus release, hidden suspension,
-	// and exit timer. Window size is intentionally read via Peek inside
-	// checkAvailability (not tracked here) so resize updates bounds and InView
-	// before snapshots are compared.
 	type lifeEnv struct {
 		open      bool
 		gen       uint64
 		reduced   bool
 		hidden    bool
+		active    bool
 		ownerDis  bool
 		ownerIV   bool
 		ownerIVM  bool
@@ -587,8 +441,8 @@ func mountPanelState(d panelStateDeps) {
 	}
 
 	lifeMemo := ui.NewMemoFunc(func() *lifeEnv {
-		snap := snapSig.Get()
-		a := snap.activeAnchor
+		_ = verSig.Get()
+		a := st.activeAnchor
 		var aEl ui.Element
 		var aDis, aIV, aIVM bool
 		var aSz ui.Size
@@ -606,10 +460,11 @@ func mountPanelState(d panelStateDeps) {
 			}
 		}
 		return &lifeEnv{
-			open:      snap.open,
-			gen:       snap.gen,
+			open:      st.core.IsOpen(),
+			gen:       st.core.OpenGeneration(),
 			reduced:   d.reducedMemo.Get(),
 			hidden:    winHidden.Get(),
+			active:    winActive.Get(),
 			ownerDis:  d.effectiveDis.Get(),
 			ownerIV:   d.ownerInView.Get(),
 			ownerIVM:  d.ownerInViewMargin.Get(),
@@ -622,25 +477,13 @@ func mountPanelState(d panelStateDeps) {
 		}
 	}, func(a, b *lifeEnv) bool { return *a == *b })
 
-	lastGen := initSnap.gen
-	var (
-		firstCheckCancel func()
-		firstCheckGen    uint64
-	)
-	cancelFirstCheck := func() {
-		if firstCheckCancel != nil {
-			firstCheckCancel()
-			firstCheckCancel = nil
-		}
-	}
-	ui.OnCleanup(cancelFirstCheck)
-
 	checkAvailability := func(env *lifeEnv, enforceInitial bool) bool {
 		if !st.core.IsOpen() {
 			return false
 		}
 		curWinSz := winSize.Peek()
-		if env.ownerDis || d.ownerDisabledNow() {
+		ownerDis := d.ownerDisabledNow()
+		if ownerDis {
 			st.markOwnerUnavailable()
 			return false
 		}
@@ -648,7 +491,7 @@ func mountPanelState(d panelStateDeps) {
 			ownerSeenInView = true
 		}
 		if ownerSeenInView || enforceInitial {
-			oSnap, oOK := evalAnchorElement(curWinSz, d.owner, env.ownerDis || d.ownerDisabledNow(), env.ownerIV, env.ownerIVM, false, st.core.LastOwner())
+			oSnap, oOK := evalAnchorElement(curWinSz, d.owner, ownerDis, env.ownerIV, env.ownerIVM, false, st.core.LastOwner())
 			if !oOK {
 				st.markOwnerUnavailable()
 				return false
@@ -664,17 +507,17 @@ func mountPanelState(d panelStateDeps) {
 				anchorSeenInView = true
 			}
 		}
-		if env.anchorEl.Valid() && (env.anchorDis || env.anchor.disabledNow()) {
+		anchorDis := env.anchorEl.Valid() && env.anchor.disabledNow()
+		if anchorDis {
 			st.markAnchorLost()
 			return false
 		}
 		if anchorSeenValid && !env.anchorEl.Valid() {
-			// Anchor was previously mounted during this session and unmounted.
 			st.markAnchorLost()
 			return false
 		}
 		if env.anchorEl.Valid() && (anchorSeenInView || enforceInitial) {
-			aSnap, aOK := evalAnchorElement(curWinSz, env.anchorEl, env.anchorDis || env.anchor.disabledNow(), env.anchorIV, env.anchorIVM, true, st.core.LastAnchor())
+			aSnap, aOK := evalAnchorElement(curWinSz, env.anchorEl, anchorDis, env.anchorIV, env.anchorIVM, true, st.core.LastAnchor())
 			if !aOK {
 				st.markAnchorLost()
 				return false
@@ -690,10 +533,17 @@ func mountPanelState(d panelStateDeps) {
 	// Keep snapshots monotonic on viewport growth without overwriting pre-shrink
 	// dimensions before layout and InView commit a shrink frame.
 	resizeInit := false
-	readers.WatchSnapshot(winSize.Get, func(next, prev ui.Size) {
+	prevWinSz := winSize.Peek()
+	readers.WatchUint64(func() uint64 {
+		sz := winSize.Get()
+		return uint64(math.Float32bits(sz.Width))<<32 | uint64(math.Float32bits(sz.Height))
+	}, func(_, _ uint64) {
 		if !alive {
 			return
 		}
+		next := winSize.Peek()
+		prev := prevWinSz
+		prevWinSz = next
 		if !resizeInit {
 			resizeInit = true
 			return
@@ -716,32 +566,41 @@ func mountPanelState(d panelStateDeps) {
 		}
 	})
 
-	scheduleFirstAvailabilityCheck := func(gen uint64) {
-		cancelFirstCheck()
-		firstCheckGen++
-		chk := firstCheckGen
-		var step int
-		var loop *ui.FrameLoop
-		loop = ui.OnFrame(func(_ ui.Frame) bool {
-			if !alive || chk != firstCheckGen || !st.core.IsOpen() || st.core.OpenGeneration() != gen {
-				if firstCheckCancel != nil {
-					firstCheckCancel = nil
-				}
-				return false
-			}
-			if step == 0 {
-				step = 1
-				return true
-			}
-			firstCheckCancel = nil
-			checkAvailability(lifeMemo.Peek(), true)
-			return false
-		})
-		firstCheckCancel = loop.Stop
+	// Schedule first-layout availability verification inside a keyed child mount
+	// scope so AfterFirstLayout is never created inside a Watch callback and
+	// schedules zero frames when closed or already visible.
+	firstCheckSeqSig := ui.NewSignal(uint64(0))
+	var firstCheckSeq uint64
+	var firstCheckTargetGen uint64
+	cancelFirstCheck := func() {
+		firstCheckTargetGen = 0
+		if firstCheckSeqSig.Peek() != 0 {
+			firstCheckSeqSig.Set(0)
+		}
 	}
+	scheduleFirstAvailabilityCheck := func(gen uint64) {
+		firstCheckSeq++
+		firstCheckTargetGen = gen
+		firstCheckSeqSig.Set(firstCheckSeq)
+	}
+	showFirstCheck := ui.NewMemo(func() bool { return firstCheckSeqSig.Get() != 0 })
+	ui.Show(showFirstCheck, func() {
+		mount.KeyedUint64(firstCheckSeqSig.Get, func(seq uint64) {
+			targetGen := firstCheckTargetGen
+			mount.AfterFirstLayout(func() {
+				if !alive || firstCheckSeqSig.Peek() != seq || !st.core.IsOpen() || st.core.OpenGeneration() != targetGen {
+					return
+				}
+				firstCheckTargetGen = 0
+				firstCheckSeqSig.Set(0)
+				checkAvailability(lifeMemo.Peek(), true)
+			})
+		})
+	})
 
+	lastGen := initGen
 	lifeWatchInit := false
-	readers.WatchSnapshot(lifeMemo.Get, func(next, prev *lifeEnv) {
+	readers.WatchSnapshot(lifeMemo.Get, func(next, _ *lifeEnv) {
 		if !alive {
 			return
 		}
@@ -791,7 +650,7 @@ func mountPanelState(d panelStateDeps) {
 				anchorRectSig.Set(ui.Rect{})
 			}
 			panelHeightSig.Set(st.core.LastPanelHeight())
-			sessionKeySig.Set(overlaySessionKey{keyToken: keyToken, openGen: next.gen})
+			openGenSig.Set(next.gen)
 		}
 
 		if next.open {
@@ -812,12 +671,13 @@ func mountPanelState(d panelStateDeps) {
 		// restoring focus so an active modal layer never blocks FallbackFocus or
 		// overwrites it on popLayer.
 		cancelFirstCheck()
+		noMotion := next.reduced || !next.active
 		needFocus := st.core.NeedsReturnFocus()
 		firstFocus := 0
 		if needFocus {
-			firstFocus = st.core.BeginClose(next.reduced, c.Now(), exitMotionDuration)
+			firstFocus = st.core.BeginClose(noMotion, c.Now(), exitMotionDuration)
 		}
-		if remaining, closing := st.core.ClosingRemaining(next.reduced, c.Now()); closing && presentSig.Peek() {
+		if remaining, closing := st.core.ClosingRemaining(noMotion, c.Now()); closing && presentSig.Peek() {
 			stopExitTimer()
 			closingGen := next.gen
 			cancelExitTimer = c.After(remaining, func() {
@@ -826,7 +686,7 @@ func mountPanelState(d panelStateDeps) {
 			})
 			if needFocus {
 				ui.Flush()
-				requestCloseFocus(st, d.fallback.Peek(), firstFocus)
+				requestCloseFocus(st, d.opts.FallbackFocus, firstFocus)
 			}
 			return
 		}
@@ -836,12 +696,40 @@ func mountPanelState(d panelStateDeps) {
 			ui.Flush()
 		}
 		if needFocus {
-			requestCloseFocus(st, d.fallback.Peek(), firstFocus)
+			requestCloseFocus(st, d.opts.FallbackFocus, firstFocus)
 		}
 	})
 
-	// Track active anchor movement (including pure vertical Y movement and scroll
-	// containers) via an inert anchored tracker layer while open.
+	mountAnchorTracker(c, st, &alive, openMemo, winHidden, anchorMemo, anchorRectSig)
+
+	// Mount the overlay keyed by (keyToken, openGen) whenever presentSig is true.
+	var curSession overlaySessionKey
+	mount.KeyedString(func() string {
+		if !presentSig.Get() {
+			curSession = overlaySessionKey{}
+			return ""
+		}
+		curSession = overlaySessionKey{keyToken: keyToken, openGen: openGenSig.Get()}
+		return curSession.String()
+	}, func(key string) {
+		if key == "" {
+			return
+		}
+		mountPanelOverlay(d, curSession, openMemo, epochMemo, anchorMemo, anchorRectSig, panelHeightSig, winSize, winActive, dirReader, bodyScroll, &paintedGen, &paintedEpoch, finishExit)
+	})
+}
+
+// mountAnchorTracker follows active anchor movement (including pure vertical Y
+// movement and scroll containers) via an inert anchored tracker layer while open.
+func mountAnchorTracker(
+	c *ui.Context,
+	st *State,
+	alive *bool,
+	openMemo *ui.Memo[bool],
+	winHidden ui.Reader[bool],
+	anchorMemo *ui.Memo[*Anchor],
+	anchorRectSig *ui.Signal[ui.Rect],
+) {
 	type anchorTrack struct {
 		el   ui.Element
 		keys []string
@@ -860,7 +748,7 @@ func mountPanelState(d panelStateDeps) {
 		var postGen uint64
 		var pending bool
 		var pendingRect ui.Rect
-		var trackAlive = true
+		trackAlive := true
 		ui.OnCleanup(func() {
 			trackAlive = false
 			pending = false
@@ -904,7 +792,7 @@ func mountPanelState(d panelStateDeps) {
 					pending = true
 					pendingRect = b
 					c.Post(func() {
-						if !trackAlive || !alive || gen != postGen || !st.core.IsOpen() {
+						if !trackAlive || !*alive || gen != postGen || !st.core.IsOpen() {
 							return
 						}
 						pending = false
@@ -919,16 +807,6 @@ func mountPanelState(d panelStateDeps) {
 			}
 		})
 	})
-
-	// Mount the overlay keyed by (keyToken, openGen) whenever presentSig is true.
-	mount.Session(func() (overlaySessionKey, bool) {
-		if !presentSig.Get() {
-			return overlaySessionKey{}, false
-		}
-		return sessionKeySig.Get(), true
-	}, func(k overlaySessionKey) {
-		mountPanelOverlay(d, k, openMemo, epochMemo, anchorMemo, anchorRectSig, panelHeightSig, winSize, dirReader, bodyScroll, &paintedGen, &paintedEpoch, finishExit)
-	})
 }
 
 func mountPanelOverlay(
@@ -940,6 +818,7 @@ func mountPanelOverlay(
 	anchorRectSig *ui.Signal[ui.Rect],
 	panelHeightSig *ui.Signal[float32],
 	winSize ui.Reader[ui.Size],
+	winActive ui.Reader[bool],
 	dirReader ui.Reader[ui.Direction],
 	bodyScroll *ui.ScrollState,
 	paintedGen *uint64,
@@ -965,10 +844,10 @@ func mountPanelOverlay(
 		return new(floatingpanelcore.ResolveLayout(floatingpanelcore.LayoutInput{
 			WindowW:        sz.Width,
 			WindowH:        sz.Height,
-			RequestedWidth: d.readWidth(),
+			RequestedWidth: d.opts.Width,
 			MeasuredHeight: panelHeightSig.Get(),
 			Anchor:         anchorRect,
-			Placement:      toCorePlacement(d.readPlacement()),
+			Placement:      toCorePlacement(d.opts.Placement),
 			RTL:            rtl,
 		}))
 	}, func(a, b *floatingpanelcore.PanelLayout) bool { return *a == *b })
@@ -976,10 +855,10 @@ func mountPanelOverlay(
 	initLayout := layoutMemo.Peek()
 	firstOpenFrame := st.core.MarkEntered()
 	st.core.RecordMorphOffset(initLayout.MorphDX, initLayout.MorphDY)
-	initReduced := d.reducedMemo.Peek()
+	initNoMotion := d.reducedMemo.Peek() || !winActive.Peek()
 
 	initProgress := float32(1)
-	if firstOpenFrame && !initReduced && openForSession.Peek() {
+	if firstOpenFrame && !initNoMotion && openForSession.Peek() {
 		initProgress = 0
 	}
 	backAnim := ui.NewAnimated(initProgress, backdropEnterAnim)
@@ -1005,18 +884,18 @@ func mountPanelOverlay(
 		}
 	})
 
-	// Drive entrance/exit pure-paint animations and ReduceMotion snaps.
-	type motionEnv struct {
-		open    bool
-		reduced bool
-	}
+	// Drive entrance/exit pure-paint animations and reduced-motion/inactive snaps.
 	motionInit := false
-	readers.WatchSnapshot(func() motionEnv {
-		return motionEnv{
-			open:    openForSession.Get(),
-			reduced: d.reducedMemo.Get(),
+	readers.WatchInt(func() int {
+		bits := 0
+		if openForSession.Get() {
+			bits |= 1
 		}
-	}, func(next, prev motionEnv) {
+		if d.reducedMemo.Get() || !winActive.Get() {
+			bits |= 2
+		}
+		return bits
+	}, func(next, prev int) {
 		if !alive {
 			return
 		}
@@ -1024,28 +903,27 @@ func mountPanelOverlay(
 			motionInit = true
 			return
 		}
-		if next.open {
+		open := next&1 != 0
+		prevOpen := prev&1 != 0
+		noMotion := next&2 != 0
+		if open {
 			exitingSig.Set(false)
-			if next.reduced {
-				backAnim.Stop()
-				backAnim.Jump(1)
-				cardAnim.Stop()
-				cardAnim.Jump(1)
+			if noMotion {
+				paintutil.Snap(backAnim, 1)
+				paintutil.Snap(cardAnim, 1)
 			}
-			// Never replay entrance when ReduceMotion toggles false while already open.
+			// Never replay entrance when reduced motion toggles off while already open.
 			return
 		}
-		// Close started: snap immediately under ReduceMotion, else glide out inertly.
+		// Close started: snap immediately under reduced motion / inactive window, else glide out inertly.
 		exitingSig.Set(true)
-		if next.reduced {
-			backAnim.Stop()
-			backAnim.Jump(0)
-			cardAnim.Stop()
-			cardAnim.Jump(0)
+		if noMotion {
+			paintutil.Snap(backAnim, 0)
+			paintutil.Snap(cardAnim, 0)
 			finishExit(session.openGen)
 			return
 		}
-		if prev.open {
+		if prevOpen {
 			backAnim.Animate(0, panelExitAnim)
 			cardAnim.Animate(0, panelExitAnim)
 		}
@@ -1069,7 +947,7 @@ func mountPanelOverlay(
 	currentSession := func() (uint64, uint64, bool) {
 		busy := false
 		if d.text != nil {
-			busy = ui.Untrack(d.text.readBusy)
+			busy = readers.PeekBool(d.text.opts.Busy)
 		}
 		return st.core.OpenGeneration(), st.core.Epoch(), busy
 	}
@@ -1084,10 +962,7 @@ func mountPanelOverlay(
 	overlayKey := "fp-overlay-" + strconv.FormatUint(session.keyToken, 10) + "-" + strconv.FormatUint(session.openGen, 10)
 	overlay.Owner(overlayKey, func(layer ui.Element) {
 		// Re-verify owner, active anchor zero-frame availability, and session
-		// before any overlay input reaches built-in or host-supplied controls
-		// (body, footer, or TextPanel.Actions). If the session is no longer
-		// valid, immediately retire and flush the overlay subtree so released
-		// clicks or Enter/Space activations cannot run stale host callbacks.
+		// before any overlay input reaches built-in or host-supplied controls.
 		layer.ObserveInput(func(ev ui.InputEvent) {
 			switch ev.Kind {
 			case ui.InputKeyDown:
@@ -1131,36 +1006,32 @@ func mountPanelOverlay(
 					s.Insets(0),
 					s.Justify(s.Start),
 					s.Align(s.Start),
-					s.Dynamic(func() s.Attr {
-						if d.readBackdrop() != BackdropScrim {
-							return s.Background(s.Transparent)
+					s.Background(func() s.Color {
+						if d.opts.Backdrop != BackdropScrim {
+							return s.Transparent
 						}
 						tok := d.tokens.Get()
-						scrim := tok.Surface.Scrim
 						if layoutMemo.Get().HasAnchor {
-							scrim = tok.Surface.ScrimSubtle
+							return tok.Surface.ScrimSubtle
 						}
-						return s.Background(scrim)
+						return tok.Surface.Scrim
 					}),
 					ui.LiveOpacity(backAnim),
 				).
 				IgnoreInput(closedForSession.Get).
 				AccessHidden(closedForSession.Get)
 
-			back.MaterialFunc(func() ui.Material {
-				if d.readBackdrop() != BackdropBlur {
-					return nil
-				}
-				tok := d.tokens.Get()
-				scrim := tok.Surface.Scrim
-				if layoutMemo.Get().HasAnchor {
-					scrim = tok.Surface.ScrimSubtle
-				}
-				return backdropBlurMaterial{radius: backdropBlurRadius, tint: scrim}
-			})
+			if d.opts.Backdrop == BackdropBlur {
+				back.MaterialFunc(func() ui.Material {
+					tok := d.tokens.Get()
+					scrim := tok.Surface.Scrim
+					if layoutMemo.Get().HasAnchor {
+						scrim = tok.Surface.ScrimSubtle
+					}
+					return backdropBlurMaterial{radius: backdropBlurRadius, tint: scrim}
+				})
+			}
 
-			// Guarded backdrop click dismisses without leaking presses across draft
-			// replacements or zero-frame ancestor disable.
 			attachGuardedClick(back, isUnavailableNow, currentSession, false, nil, dismiss)
 
 			// Escape key handler on the overlay layer (fires when focus is on a
@@ -1194,186 +1065,42 @@ func mountPanelOverlay(
 				return true
 			})
 
-			var dlg ui.Element
-			back.Children(func() {
-				slot := ui.Column().
-					Key("fp-position").
-					PassThrough(true).
-					IgnoreInput(closedForSession.Get).
-					AccessHidden(closedForSession.Get).
-					Style(
-						// ResolveLayout already places the panel in window coordinates.
-						s.Attach(s.AnchorTopLeft, s.AnchorTopLeft),
-						s.Dynamic(func() s.Attr {
-							l := layoutMemo.Get()
-							return s.Of(
-								s.Margin(l.EdgeMarginY, 0, 0, l.PanelX),
-								s.Width(l.PanelW),
-								s.Height(l.MaxAvailH),
-							)
-						}),
-					)
-
-				slot.Children(func() {
-					// Top spacer adapts reactively between centered, above, and below.
-					ui.Box().
-						PassThrough(true).
-						Style(
-							s.Shrink(1),
-							s.MinHeight(0),
-							s.Dynamic(func() s.Attr {
-								l := layoutMemo.Get()
-								switch {
-								case !l.HasAnchor:
-									return s.Grow(36)
-								case l.PlaceAbove:
-									return s.Grow(1)
-								default:
-									return s.Of(s.Grow(0), s.Height(l.TopGap))
-								}
-							}),
-						)
-
-					dlg = ui.Column().
-						Role(ui.RoleDialog).
-						Label(d.readTitle).
-						Description(d.readSubtitle).
-						IgnoreInput(closedForSession.Get).
-						AccessHidden(closedForSession.Get).
-						MaterialFunc(func() ui.Material {
-							return d.tokens.Get().FloatingMaterial()
-						}).
-						Style(
-							s.MinWidth(0),
-							s.Shrink(0),
-							s.Overflow(s.Clip),
-							s.Dynamic(func() s.Attr {
-								l := layoutMemo.Get()
-								tok := d.tokens.Get()
-								hc := tok.HighContrast || c.Preferences().HighContrast
-								var borderOverride s.Attr
-								if hc {
-									borderOverride = s.BorderColor(tok.Border.Base)
-								}
-								return s.Of(
-									tok.FloatingStyle(),
-									borderOverride,
-									s.Width(l.PanelW),
-									s.MaxHeight(l.MaxAvailH),
-								)
-							}),
-							ui.LivePose(func() s.Transform {
-								p := cardAnim.Get()
-								t := 1 - p
-								if t <= 0 {
-									return s.Transform{}
-								}
-								if exitingSig.Get() {
-									ex, ey := st.core.ExitMorph()
-									sc := 1 - 0.03*t
-									return s.Transform{X: ex * t, Y: ey * t, ScaleX: sc, ScaleY: sc}
-								}
-								l := layoutMemo.Peek()
-								sc := 1 - 0.04*t
-								return s.Transform{X: l.MorphDX * t, Y: l.MorphDY * t, ScaleX: sc, ScaleY: sc}
-							}),
-							ui.LiveOpacity(cardAnim),
-						)
-					// Absorb clicks on the card surface so they do not bubble to backdrop.
-					dlg.OnClick(func() {})
-					st.panelSlot.Bind(dlg)
-
-					// Observe committed dialog height reactively so body height changes
-					// flip placement without extra user input.
-					dlgSize := dlg.Size()
-					readers.WatchSnapshot(dlgSize.Get, func(sz ui.Size, _ ui.Size) {
-						if !alive || !st.core.IsOpen() || !st.core.MatchesGeneration(session.openGen) {
-							return
-						}
-						if sz.Height > 0 {
-							st.core.RecordPanelHeight(sz.Height)
-							if panelHeightSig.Peek() != sz.Height {
-								panelHeightSig.Set(sz.Height)
-							}
-						}
-					})
-
-					// Passive paint marker recording the visible painted (gen, epoch).
-					var paintMarker ui.Element
-					dlg.Children(func() {
-						paintMarker = ui.Box().
-							Style(paintutil.ProbeStyle).
-							PassThrough(true).
-							IgnoreInput(true).
-							AccessHidden(true).
-							DimDisabled(false)
-					})
-					if paintMarker.Valid() {
-						paintMarker.Draw(func(_ *ui.Painter, _ ui.Rect) {
-							if alive && st.core.IsOpen() && st.core.MatchesGeneration(session.openGen) {
-								*paintedGen = session.openGen
-								*paintedEpoch = st.core.Epoch()
-							}
-						})
-						epochInit := false
-						ui.Watch(epochMemo.Get, func(_, _ uint64) {
-							if !epochInit {
-								epochInit = true
-								return
-							}
-							if alive && paintMarker.Valid() {
-								paintMarker.Repaint()
-							}
-						})
-					}
-
-					if d.configure != nil {
-						d.configure(dlg)
-					}
-
-					// Bottom spacer for centered / above placement.
-					ui.Box().
-						PassThrough(true).
-						Style(
-							s.Shrink(1),
-							s.MinHeight(0),
-							s.Dynamic(func() s.Attr {
-								l := layoutMemo.Get()
-								switch {
-								case !l.HasAnchor:
-									return s.Grow(64)
-								case l.PlaceAbove:
-									return s.Of(s.Grow(0), s.Height(l.BottomGap))
-								default:
-									return s.Of(s.Grow(0), s.Height(0))
-								}
-							}),
-						)
-				})
-			})
-
+			dlg := buildPanelDialog(c, d, session, &alive, closedForSession, layoutMemo, cardAnim, exitingSig, panelHeightSig, epochMemo, paintedGen, paintedEpoch, back)
 			if !dlg.Valid() {
 				return
 			}
 
 			chromeMemo := ui.NewMemoFunc(func() *floatingpanelcore.ChromeLayout {
 				return new(floatingpanelcore.ResolveChromeLayout(floatingpanelcore.ChromeInput{
-					HasTitle:        d.readTitle() != "",
-					HasSubtitle:     d.readSubtitle() != "",
-					HasIcon:         d.readIcon() != nil,
-					ShowCloseButton: d.readShowClose(),
+					HasTitle:        prop.ReadText(d.opts.Title) != "",
+					HasSubtitle:     prop.ReadText(d.opts.Subtitle) != "",
+					HasIcon:         d.opts.Icon != nil,
+					ShowCloseButton: d.opts.ShowCloseButton,
 					HasFooter:       d.footer != nil || d.text != nil,
 					PanelWidth:      layoutMemo.Get().PanelW,
 				}))
 			}, func(a, b *floatingpanelcore.ChromeLayout) bool { return *a == *b })
 			hasHeaderMemo := ui.NewMemo(func() bool { return chromeMemo.Get().HasHeader })
 
+			bodyContent := d.body
+			if d.text != nil {
+				bodyContent = func() {
+					renderTextPanelBody(d, session, openForSession, epochMemo, paintedGen, paintedEpoch, isUnavailableNow)
+				}
+			}
+			footerContent := d.footer
+			if d.text != nil {
+				footerContent = func() {
+					renderTextPanelFooter(d, session, isUnavailableNow, currentSession)
+				}
+			}
+
 			dlg.Children(func() {
 				ui.Show(hasHeaderMemo, func() {
 					renderPanelHeader(d, chromeMemo, bodyScroll, isUnavailableNow, currentSession, dismiss)
 				})
 
-				if d.text != nil {
+				if bodyContent != nil {
 					ui.ScrollView().
 						Key("fp-body").
 						TrackScroll(bodyScroll).
@@ -1388,87 +1115,186 @@ func mountPanelOverlay(
 								return s.Padding(ch.BodyPaddingTop, 16, ch.BodyPaddingBottom, 16)
 							}),
 						).
-						Children(func() {
-							renderTextPanelBody(d, session, openForSession, epochMemo, paintedGen, paintedEpoch, isUnavailableNow, currentSession)
-						})
-				} else if d.body != nil {
-					ui.ScrollView().
-						Key("fp-body").
-						TrackScroll(bodyScroll).
-						Style(
-							s.Width(s.Fill),
-							s.MinWidth(0),
-							s.MinHeight(0),
-							s.Shrink(1),
-							s.Gap(12),
-							s.Dynamic(func() s.Attr {
-								ch := chromeMemo.Get()
-								return s.Padding(ch.BodyPaddingTop, 16, ch.BodyPaddingBottom, 16)
-							}),
-						).
-						Children(d.body)
+						Children(bodyContent)
 				}
 
-				if d.text != nil {
-					ui.Row().
-						Key("fp-footer").
-						Style(
-							s.Width(s.Fill),
-							s.MinWidth(0),
-							s.Shrink(0),
-							s.Wrap(true),
-							s.Gap(8),
-							s.Align(s.Center),
-							s.Justify(s.End),
-							s.BorderWidth(1, 0, 0, 0),
-							s.Dynamic(func() s.Attr {
-								tok := d.tokens.Get()
-								ch := chromeMemo.Get()
-								divider := tok.Border.Hairline
-								if tok.Traits.StrongBorders || tok.HighContrast || c.Preferences().HighContrast {
-									divider = tok.Border.Base
-								}
-								return s.Of(
-									s.Padding(10, ch.FooterPaddingHoriz),
-									s.BorderColor(divider),
-									s.Background(tok.Surface.Subtle),
-								)
-							}),
-						).
-						Children(func() {
-							renderTextPanelFooter(d, session, isUnavailableNow, currentSession)
-						})
-				} else if d.footer != nil {
-					ui.Row().
-						Key("fp-footer").
-						Style(
-							s.Width(s.Fill),
-							s.MinWidth(0),
-							s.Shrink(0),
-							s.Wrap(true),
-							s.Gap(8),
-							s.Align(s.Center),
-							s.Justify(s.End),
-							s.BorderWidth(1, 0, 0, 0),
-							s.Dynamic(func() s.Attr {
-								tok := d.tokens.Get()
-								ch := chromeMemo.Get()
-								divider := tok.Border.Hairline
-								if tok.Traits.StrongBorders || tok.HighContrast || c.Preferences().HighContrast {
-									divider = tok.Border.Base
-								}
-								return s.Of(
-									s.Padding(10, ch.FooterPaddingHoriz),
-									s.BorderColor(divider),
-									s.Background(tok.Surface.Subtle),
-								)
-							}),
-						).
-						Children(d.footer)
+				if footerContent != nil {
+					overlaychrome.ActionFooter(
+						d.tokens,
+						func() float32 { return chromeMemo.Get().FooterPaddingHoriz },
+						footerContent,
+					).Key("fp-footer")
 				}
 			})
 		}).Style(s.Position(s.Absolute), s.Insets(0), s.Background(s.Transparent))
 	})
+}
+
+func buildPanelDialog(
+	c *ui.Context,
+	d panelStateDeps,
+	session overlaySessionKey,
+	alive *bool,
+	closedForSession *ui.Memo[bool],
+	layoutMemo *ui.Memo[*floatingpanelcore.PanelLayout],
+	cardAnim *ui.Animated,
+	exitingSig *ui.Signal[bool],
+	panelHeightSig *ui.Signal[float32],
+	epochMemo *ui.Memo[uint64],
+	paintedGen *uint64,
+	paintedEpoch *uint64,
+	back ui.Element,
+) ui.Element {
+	st := d.st
+	var dlg ui.Element
+	back.Children(func() {
+		slot := ui.Column().
+			Key("fp-position").
+			PassThrough(true).
+			IgnoreInput(closedForSession.Get).
+			AccessHidden(closedForSession.Get).
+			Style(
+				// ResolveLayout already places the panel in window coordinates.
+				s.Attach(s.AnchorTopLeft, s.AnchorTopLeft),
+				s.Dynamic(func() s.Attr {
+					l := layoutMemo.Get()
+					return s.Of(
+						s.Margin(l.EdgeMarginY, 0, 0, l.PanelX),
+						s.Width(l.PanelW),
+						s.Height(l.MaxAvailH),
+					)
+				}),
+			)
+
+		slot.Children(func() {
+			// Top spacer adapts reactively between centered, above, and below.
+			ui.Box().
+				PassThrough(true).
+				Style(
+					s.Shrink(1),
+					s.MinHeight(0),
+					s.Dynamic(func() s.Attr {
+						l := layoutMemo.Get()
+						switch {
+						case !l.HasAnchor:
+							return s.Grow(36)
+						case l.PlaceAbove:
+							return s.Grow(1)
+						default:
+							return s.Of(s.Grow(0), s.Height(l.TopGap))
+						}
+					}),
+				)
+
+			dlg = ui.Column().
+				Role(ui.RoleDialog).
+				IgnoreInput(closedForSession.Get).
+				AccessHidden(closedForSession.Get).
+				MaterialFunc(func() ui.Material {
+					return d.tokens.Get().FloatingMaterial()
+				}).
+				Style(
+					s.MinWidth(0),
+					s.Shrink(0),
+					s.Overflow(s.Clip),
+					s.Dynamic(func() s.Attr {
+						l := layoutMemo.Get()
+						tok := d.tokens.Get()
+						hc := tok.HighContrast || c.Preferences().HighContrast
+						var borderOverride s.Attr
+						if hc {
+							borderOverride = s.BorderColor(tok.Border.Base)
+						}
+						return s.Of(
+							tok.FloatingStyle(),
+							borderOverride,
+							s.Width(l.PanelW),
+							s.MaxHeight(l.MaxAvailH),
+						)
+					}),
+					ui.LivePose(func() s.Transform {
+						p := cardAnim.Get()
+						t := 1 - p
+						if t <= 0 {
+							return s.Transform{}
+						}
+						if exitingSig.Get() {
+							ex, ey := st.core.ExitMorph()
+							sc := 1 - 0.03*t
+							return s.Transform{X: ex * t, Y: ey * t, ScaleX: sc, ScaleY: sc}
+						}
+						l := layoutMemo.Peek()
+						sc := 1 - 0.04*t
+						return s.Transform{X: l.MorphDX * t, Y: l.MorphDY * t, ScaleX: sc, ScaleY: sc}
+					}),
+					ui.LiveOpacity(cardAnim),
+				)
+			mount.BindLabel(dlg, d.opts.Title)
+			mount.BindDescription(dlg, d.opts.Subtitle)
+			// Absorb clicks on the card surface so they do not bubble to backdrop.
+			dlg.OnClick(func() {})
+			st.panelSlot.Bind(dlg)
+
+			// Observe committed dialog height reactively so body height changes
+			// flip placement without extra user input.
+			dlgSize := dlg.Size()
+			readers.WatchFloat32(func() float32 { return dlgSize.Get().Height }, func(h, _ float32) {
+				if !*alive || !st.core.IsOpen() || !st.core.MatchesGeneration(session.openGen) {
+					return
+				}
+				if h > 0 {
+					st.core.RecordPanelHeight(h)
+					if panelHeightSig.Peek() != h {
+						panelHeightSig.Set(h)
+					}
+				}
+			})
+
+			// Passive paint marker recording the visible painted (gen, epoch).
+			if paintMarker, ok := paintutil.PassiveCanvas(dlg, paintutil.ProbeStyle); ok {
+				paintMarker.Draw(func(_ *ui.Painter, _ ui.Rect) {
+					if *alive && st.core.IsOpen() && st.core.MatchesGeneration(session.openGen) {
+						*paintedGen = session.openGen
+						*paintedEpoch = st.core.Epoch()
+					}
+				})
+				epochInit := false
+				ui.Watch(epochMemo.Get, func(_, _ uint64) {
+					if !epochInit {
+						epochInit = true
+						return
+					}
+					if *alive && paintMarker.Valid() {
+						paintMarker.Repaint()
+					}
+				})
+			}
+
+			if d.opts.Configure != nil {
+				d.opts.Configure(dlg)
+			}
+
+			// Bottom spacer for centered / above placement.
+			ui.Box().
+				PassThrough(true).
+				Style(
+					s.Shrink(1),
+					s.MinHeight(0),
+					s.Dynamic(func() s.Attr {
+						l := layoutMemo.Get()
+						switch {
+						case !l.HasAnchor:
+							return s.Grow(64)
+						case l.PlaceAbove:
+							return s.Of(s.Grow(0), s.Height(l.BottomGap))
+						default:
+							return s.Of(s.Grow(0), s.Height(0))
+						}
+					}),
+				)
+		})
+	})
+	return dlg
 }
 
 func renderPanelHeader(
@@ -1494,46 +1320,10 @@ func renderPanelHeader(
 	)
 
 	// Draw subtle scroll divider under header only while body is scrolled.
-	scrolledMemo := ui.NewMemo(func() bool {
-		return bodyScroll.Y() > 0
-	})
-	var dividerCanvas ui.Element
-	row.Children(func() {
-		dividerCanvas = ui.Box().
-			Style(paintutil.ProbeStyle).
-			PassThrough(true).
-			IgnoreInput(true).
-			AccessHidden(true).
-			DimDisabled(false)
-	})
-	if dividerCanvas.Valid() {
-		ui.Watch(scrolledMemo.Get, func(_, _ bool) {
-			if dividerCanvas.Valid() {
-				dividerCanvas.Repaint()
-			}
-		})
-		dividerCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
-			if !scrolledMemo.Peek() {
-				return
-			}
-			tok := d.tokens.Peek()
-			if pt := p.Theme(); pt != nil && (tok == nil || tok.Native == nil || *pt != *tok.Native) {
-				tok = theme.TokensPtrFor(pt)
-			}
-			div := tok.Border.Hairline
-			if tok.Traits.StrongBorders || tok.HighContrast || p.Preferences().HighContrast {
-				div = tok.Border.Base
-			}
-			if pt := p.Theme(); pt != nil && div.Themed() {
-				div = pt.Resolve(div)
-			}
-			p.Line(r.X, r.Y+r.H-0.5, r.X+r.W, r.Y+r.H-0.5, 1, div)
-		})
-	}
+	overlaychrome.ScrolledHairline(row, bodyScroll, d.tokens)
 
 	row.Children(func() {
-		hasIcon := ui.NewMemo(func() bool { return d.readIcon() != nil })
-		ui.Show(hasIcon, func() {
+		if d.opts.Icon != nil {
 			badge := ui.Box().
 				Style(
 					s.Shrink(0),
@@ -1561,64 +1351,56 @@ func renderPanelHeader(
 				).
 				AccessHidden(true)
 			badge.Children(func() {
-				ui.DynamicOn(d.readIcon, func(svg *ui.SVG) {
-					if svg == nil {
-						return
-					}
-					ui.Icon(svg).Style(
-						s.Dynamic(func() s.Attr {
-							ch := chromeMemo.Get()
-							tok := d.tokens.Get()
-							return s.Of(
-								s.Width(ch.IconSize),
-								s.Height(ch.IconSize),
-								s.TextColor(tok.Text.Secondary),
-							)
-						}),
-					)
-				})
-			})
-		})
-
-		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
-			hasTitle := ui.NewMemo(func() bool { return d.readTitle() != "" })
-			ui.Show(hasTitle, func() {
-				ui.Text(d.readTitle).Style(
-					s.FontWeight(600),
-					s.LineHeight(1.3),
-					s.SingleLine(true),
-					s.MinWidth(0),
+				ui.Icon(d.opts.Icon).Style(
 					s.Dynamic(func() s.Attr {
-						return s.FontSize(d.tokens.Get().Typography.Subheading - 1)
+						ch := chromeMemo.Get()
+						tok := d.tokens.Get()
+						return s.Of(
+							s.Width(ch.IconSize),
+							s.Height(ch.IconSize),
+							s.TextColor(tok.Text.Secondary),
+						)
 					}),
 				)
 			})
-			hasSub := ui.NewMemo(func() bool { return d.readSubtitle() != "" })
-			ui.Show(hasSub, func() {
-				ui.Text(d.readSubtitle).Style(
-					s.LineHeight(1.35),
-					s.SingleLine(true),
-					s.MinWidth(0),
-					paintutil.Caption(d.tokens),
-				)
-			})
+		}
+
+		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(2)).Children(func() {
+			if d.opts.Title != nil {
+				hasTitle := ui.NewMemo(func() bool { return d.opts.Title() != "" })
+				ui.Show(hasTitle, func() {
+					ui.Text(d.opts.Title).Style(
+						s.FontWeight(600),
+						s.LineHeight(1.3),
+						s.SingleLine(true),
+						s.MinWidth(0),
+						s.FontSize(func() float32 { return d.tokens.Get().Typography.Subheading - 1 }),
+					)
+				})
+			}
+			if d.opts.Subtitle != nil {
+				hasSub := ui.NewMemo(func() bool { return d.opts.Subtitle() != "" })
+				ui.Show(hasSub, func() {
+					ui.Text(d.opts.Subtitle).Style(
+						s.LineHeight(1.35),
+						s.SingleLine(true),
+						s.MinWidth(0),
+						paintutil.Caption(d.tokens),
+					)
+				})
+			}
 		})
 
-		showClose := ui.NewMemo(d.readShowClose)
-		ui.Show(showClose, func() {
-			closeLabel := func() string {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "floatingPanelClose", nil)
-			}
-			b := button.IconButton(closeLabel, icons.X(), button.Style{
-				Variant: button.Quiet,
-				Size:    button.Small,
-			}).Key("fp-header-close").Style(
-				s.Width(28),
-				s.Height(28),
-				paintutil.ControlRadius(d.tokens),
-			)
+		if d.opts.ShowCloseButton {
+			b := overlaychrome.CloseButton(c, "floatingPanelClose", nil).
+				Key("fp-header-close").
+				Style(
+					s.Width(28),
+					s.Height(28),
+					paintutil.ControlRadius(d.tokens),
+				)
 			attachGuardedClick(b, isUnavailableNow, currentSession, false, nil, dismiss)
-		})
+		}
 	})
 }
 

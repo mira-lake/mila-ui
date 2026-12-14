@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestDirectoryPreeditKeys(t *testing.T) {
@@ -23,7 +24,7 @@ func TestDirectoryPreeditKeys(t *testing.T) {
 			opts := messagenav.DirectoryOptions{
 				Search:    true,
 				OnDismiss: func() { dismissed++ },
-				Options:   messagenav.Options{Label: "Contents", OnNavigate: func(id string) { chosen = append(chosen, id) }},
+				Options:   messagenav.Options{Label: prop.Str("Contents"), OnNavigate: func(id string) { chosen = append(chosen, id) }},
 			}
 			h = testkit.New(t, func() {
 				messagenav.Directory(&state, entries, opts).ObserveInput(func(ev ui.InputEvent) {

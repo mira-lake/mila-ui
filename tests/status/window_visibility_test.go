@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -23,7 +24,7 @@ func TestStatusRevealSkipsMotionWhenWindowHiddenInactiveOrOffscreen(t *testing.T
 					render := func() {
 						switch kind {
 						case "indicator":
-							status.StatusIndicator(status.StatusIndicatorOptions{StateFunc: stateSig.Get, Label: "Job"}).Key("target")
+							status.StatusIndicator(stateSig.Get, status.StatusIndicatorOptions{Label: prop.Str("Job")}).Key("target")
 						case "symbol":
 							marker := ui.Box().Key("target").Style(
 								s.Width(status.IndicatorSize),
@@ -31,14 +32,13 @@ func TestStatusRevealSkipsMotionWhenWindowHiddenInactiveOrOffscreen(t *testing.T
 								s.Align(s.Center),
 								s.Justify(s.Center),
 							)
-							status.SymbolWith(marker, status.SymbolOptions{
-								StateFunc: stateSig.Get,
-								GlyphFunc: func() *ui.SVG { return stateSig.Get().Glyph() },
-								ColorFunc: func() s.Color { return stateSig.Get().ColorForTokens(*tokens.Get()) },
-								Size:      16,
+							status.Symbol(marker, stateSig.Get, status.SymbolOptions{
+								Glyph: func() *ui.SVG { return stateSig.Get().Glyph() },
+								Color: func() s.Color { return stateSig.Get().ColorForTokens(*tokens.Get()) },
+								Size:  16,
 							})
 						case "taskmarker":
-							status.TaskMarker(status.TaskMarkerOptions{StateFunc: stateSig.Get}).Key("target")
+							status.TaskMarker(stateSig.Get, status.TaskMarkerOptions{}).Key("target")
 						}
 					}
 					if mode == "offscreen" {

@@ -1,18 +1,190 @@
 package colorpicker
 
 import (
+	"unicode/utf8"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
+	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func formatAndInputSection(
+	c *ui.Context,
+	st *State,
+	colorSig *ui.Signal[s.Color],
+	tokens ui.Reader[*theme.Tokens],
+	readDisabled func() bool,
+	readReadOnly func() bool,
+	onChange func(s.Color),
+	onFormatChange func(Format),
+	canAct func() bool,
+	canEdit func() bool,
+	onEscapeClose func(),
+) *overlay.PreeditTracker {
+	editableFn := func() bool { return !readDisabled() && !readReadOnly() }
+	var preedit *overlay.PreeditTracker
+
+	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4)).Children(func() {
+		var ed *ui.TextInputElement
+
+		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
+			fmtNameFn := func() string {
+				return st.Format().String()
+			}
+			fmtBtn := button.Button(fmtNameFn, button.Options{
+				Style: button.Style{
+					Size:    button.Compact,
+					Variant: button.Neutral,
+				},
+				EndIcon: icons.Repeat,
+			}).Disabled(readDisabled).Style(s.MinWidth(68), s.Justify(s.SpaceBetween)).
+				Label(func() string {
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerFormatLabel", nil)
+				}).
+				Description(fmtNameFn)
+
+			mount.BindGuardedClick(fmtBtn, func() bool {
+				return !ui.Untrack(readDisabled) && canAct()
+			}, func() {
+				next := st.format.normalized().Next()
+				st.format = next
+				st.lastFormat = next
+				st.normalizeDraftTextResolved(colorSig.Peek(), nativeTheme(tokens.Peek()))
+				st.bump()
+				if onFormatChange != nil {
+					onFormatChange(next)
+				}
+			})
+
+			hub := overlay.NewInputHub()
+			hub.Wrap(func() {
+				ed = input.Input(st.draftSig, input.Options{
+					Size: theme.ControlSmall,
+					Label: func() string {
+						return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerInputLabel", nil)
+					},
+					ReadOnly:  readReadOnly,
+					Invalid:   func() bool { return st.Invalid() },
+					MaxLength: 64,
+				})
+				ed.Disabled(readDisabled)
+				ed.Element.Style(
+					s.FontFeatures("tnum"),
+					s.Padding(0, 7),
+					s.Dynamic(func() s.Attr {
+						tok := tokens.Get()
+						fs := tok.Typography.Caption
+						if st.Format() == FormatOKLCH {
+							fs = 11.5
+						}
+						return s.FontSize(fs)
+					}),
+				)
+			}).Style(s.Grow(1), s.MinWidth(0))
+
+			preedit = bindDraftKeys(ed, hub, st, colorSig, tokens, canAct, onEscapeClose)
+
+			// Normalize valid manual draft on blur without clearing gamutClamped.
+			ui.Watch(ed.Element.Focused, func(focused, prev bool) {
+				if prev && !focused && ui.Untrack(editableFn) && canEdit() && !st.invalid && st.manualDraft {
+					st.normalizeDraftTextResolved(colorSig.Peek(), nativeTheme(tokens.Peek()))
+					st.bump()
+				}
+			})
+
+			ed.OnChange(func() {
+				if !ui.Untrack(editableFn) || !canEdit() {
+					return
+				}
+				raw := st.draftSig.Peek()
+				st.draft = raw
+				st.manualDraft = true
+				parsed, err := colorcore.Parse(raw)
+				if err != nil {
+					st.invalid = true
+					st.gamutClamped = false
+					st.bump()
+					return
+				}
+				st.invalid = false
+				st.gamutClamped = parsed.Clamped
+
+				native := nativeTheme(tokens.Peek())
+				prevRGBA := toCoreRGBAResolved(native, colorSig.Peek())
+				prevAchromatic := prevRGBA.R == prevRGBA.G && prevRGBA.G == prevRGBA.B
+				nextAchromatic := parsed.RGBA.R == parsed.RGBA.G && parsed.RGBA.G == parsed.RGBA.B
+				if parsed.HasHue && !(prevAchromatic && nextAchromatic && parsed.ExplicitHue == 0) {
+					nextHSV := clampWorkingHSV(parsed.HSV)
+					if parsed.RGBA.R == 0 && parsed.RGBA.G == 0 && parsed.RGBA.B == 0 &&
+						prevRGBA.R == 0 && prevRGBA.G == 0 && prevRGBA.B == 0 && nextHSV.S == 0 {
+						nextHSV.S = st.hsv.S
+					}
+					st.hsv = nextHSV
+				} else {
+					st.hsv = colorcore.FromRGBA8WithFallback(parsed.RGBA, st.hsv.H, st.hsv.S)
+				}
+				st.adoptColorResolved(colorSig, fromCoreRGBA(parsed.RGBA), native, onChange)
+			})
+
+			ed.OnSubmit(func() {
+				if !ui.Untrack(editableFn) || !canEdit() {
+					return
+				}
+				if !st.invalid {
+					st.normalizeDraftTextResolved(colorSig.Peek(), nativeTheme(tokens.Peek()))
+					st.bump()
+					n := utf8.RuneCountInString(st.draft)
+					ui.Flush()
+					ed.SetTextSelection(n, n)
+				}
+			})
+		})
+
+		invalidMemo := ui.NewMemo(func() bool { return st.Invalid() })
+
+		ui.Show(invalidMemo, func() {
+			errNode := ui.Text(func() string {
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerInvalid", nil)
+			}).Style(
+				s.LineHeight(1.35),
+				s.FontSize(func() float32 { return tokens.Get().Typography.Caption - 0.5 }),
+				paintutil.DangerText(tokens),
+			)
+			if ed != nil && ed.Valid() {
+				ed.Element.ErrorMessage(errNode)
+			}
+		})
+
+		ui.Show(func() bool {
+			return !st.Invalid() && st.Clamped()
+		}, func() {
+			noteNode := ui.Text(func() string {
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerGamutClamped", nil)
+			}).Style(
+				s.LineHeight(1.35),
+				paintutil.Caption(tokens),
+			)
+			if ed != nil && ed.Valid() {
+				ed.Element.DescribedBy(noteNode)
+			}
+		})
+	})
+	return preedit
+}
 
 func bindDraftKeys(
 	ed *ui.TextInputElement,
 	hub *overlay.InputHub,
 	st *State,
 	colorSig *ui.Signal[s.Color],
-	bindGen uint64,
 	tokens ui.Reader[*theme.Tokens],
 	canAct func() bool,
 	onEscapeClose func(),
@@ -23,7 +195,7 @@ func bindDraftKeys(
 			return true
 		}
 		if k.Key == ui.KeyEscape && k.Mods == 0 {
-			if st.bindGen != bindGen || !canAct() {
+			if !canAct() {
 				return true
 			}
 			cur := s.Color{}

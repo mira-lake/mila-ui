@@ -1,23 +1,16 @@
 package colorpicker
 
 import (
-	"fmt"
-	"math"
 	"time"
-	"unicode/utf8"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -47,31 +40,17 @@ var (
 // Color values, contrast backgrounds, and saved swatches remain owned by the
 // host; ColorPicker never persists preferences or fabricates contrast grades.
 // Floating surfaces inherit the current appearance.
-// Optional *Func fields override their static counterparts reactively when non-nil.
+// Chain Element.Disabled on the returned element to disable the picker.
 type Options struct {
-	Label            string
-	LabelFunc        func() string
-	Background       s.Color
-	BackgroundFunc   func() s.Color
+	Label            prop.Text
+	Background       func() s.Color
 	ShowContrast     bool
-	ShowContrastFunc func() bool
-	Swatches         []s.Color
-	SwatchesFunc     func() []s.Color
+	Swatches         func() []s.Color
 	MaxSwatches      int
-	MaxSwatchesFunc  func() int
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReadOnly         bool
-	ReadOnlyFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-	StateFunc        func() *State
-	ColorFunc        func() *ui.Signal[s.Color]
+	ReadOnly         prop.Bool
 	OnChange         func(s.Color)
-	OnChangeFunc     func() func(s.Color)
 	OnSwatchesChange func([]s.Color)
 	OnOpenChange     func(bool)
-	OnOpenChangeFunc func() func(bool)
 	OnFormatChange   func(Format)
 }
 
@@ -81,96 +60,31 @@ type Options struct {
 // Retain state and color on the window/object model so label, value, working
 // hue, and active draft survive appearance, locale, and viewport width changes.
 // OnChange reports interactive changes to the 8-bit sRGB value after writing
-// them to color. Swapping StateFunc or ColorFunc discards the previous
-// binding's draft and active input capture cleanly.
-// Passing nil state or color normalizes safely without panicking.
+// them to color. Passing nil state or color normalizes safely without panicking.
 func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element {
 	c := ui.Current()
+	hasColor := color != nil
+	if state == nil {
+		state = &State{}
+	}
+	if color == nil {
+		color = ui.NewSignal(spectrumBlack)
+	}
+	st := state
+	colSig := color
+	st.ensureSignals()
 
-	fallbackState := &State{}
-	fallbackColor := ui.NewSignal(spectrumBlack)
-
-	readRawState, _, _ := readers.Initial(state, o.StateFunc)
-	readRawColor, _, _ := readers.Initial(color, o.ColorFunc)
-	readLabel, _, _ := readers.InitialString(o.Label, o.LabelFunc)
-	readBackground := readers.Live(o.Background, o.BackgroundFunc)
-	readShowContrast, _, _ := readers.InitialBool(o.ShowContrast, o.ShowContrastFunc)
-	readSwatches, _ := swatchesOpt(o.Swatches, o.SwatchesFunc)
-	readMaxSwatches, _, _ := readers.Initial(o.MaxSwatches, o.MaxSwatchesFunc)
-	readOptDisabled, optDisabledDyn, optDisabledInit := readers.InitialBool(o.Disabled, o.DisabledFunc)
-	readReadOnly, _, _ := readers.InitialBool(o.ReadOnly, o.ReadOnlyFunc)
-	readReduceLocal, reduceDyn, reduceInit := readers.InitialBool(o.ReduceMotion, o.ReduceMotionFunc)
-	readOnChange := readers.Live(o.OnChange, o.OnChangeFunc)
-	readOnOpenChange := readers.Live(o.OnOpenChange, o.OnOpenChangeFunc)
-
-	activeState := func() *State {
-		st := readRawState()
-		if st == nil {
-			return fallbackState
-		}
-		st.ensureSignals()
-		return st
-	}
-	activeColor := func() *ui.Signal[s.Color] {
-		sig := readRawColor()
-		if sig == nil {
-			return fallbackColor
-		}
-		return sig
-	}
-	peekState := func() (st *State) {
-		readers.Untrack(func() { st = activeState() })
-		return st
-	}
-	peekColor := func() (sig *ui.Signal[s.Color]) {
-		readers.Untrack(func() { sig = activeColor() })
-		return sig
-	}
-	peekOpenChange := func() (fn func(bool)) {
-		readers.Untrack(func() { fn = readOnOpenChange() })
-		return fn
-	}
-	hasColorBinding := func() bool {
-		return readRawColor() != nil
-	}
-
-	var reduced ui.Reader[bool]
-	if reduceDyn {
-		reduced = motion.Reduced(readReduceLocal)
-	} else {
-		reduced = motion.Reduced(reduceInit)
-	}
-
-	ownDisabled := func() bool {
-		return readOptDisabled() || !hasColorBinding()
-	}
-	ownDisabledDyn := optDisabledDyn || o.ColorFunc != nil
-	ownDisabledInit := optDisabledInit || (o.ColorFunc == nil && color == nil)
+	readReadOnly := func() bool { return prop.ReadBool(o.ReadOnly) }
+	readSwatches := memoizeSwatches(o.Swatches)
+	reduced := motion.Reduced(false)
 
 	alive := true
 	retired := false
 	popOpen := ui.NewSignal(false)
-	bodyKeySig := ui.NewSignal[uint64](1).OwnedWrite()
-
-	probe := paintutil.NewHostProbe(true, ownDisabled, nil)
-	tokens := probe.Tokens()
-
-	// Bind initial state synchronously using the mounted theme so Frame 1
-	// reflects the resolved color, working HSV, draft, and open state.
-	var initRawSt *State
-	var initRawCol *ui.Signal[s.Color]
-	readers.Untrack(func() { initRawSt = readRawState(); initRawCol = readRawColor() })
-	initSt := peekState()
-	initCol := peekColor()
-	initSt.bindResolved(initCol, nativeTheme(tokens.Peek()))
-
-	syncDisabled := readers.Pair[bool]{
-		Read:   func() bool { return ownDisabled() || probe.Get() },
-		Sample: func() bool { return ui.Untrack(ownDisabled) || probe.Peek() },
-	}
+	panelGen := ui.NewSignal[uint64](1).OwnedWrite()
 
 	resolvedLabel := func() string {
-		if l := readLabel(); l != "" {
+		if l := prop.ReadText(o.Label); l != "" {
 			return l
 		}
 		return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerLabel", nil)
@@ -180,54 +94,45 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 		BaseStyle(pickerTriggerBase).
 		Role(ui.RoleColorWell).
 		Label(resolvedLabel).
-		Value(func() string {
-			st := activeState()
-			col := activeColor().Get()
-			fmtKind := st.Format()
-			return formatResolvedColor(nativeTheme(tokens.Get()), col, fmtKind)
-		}).
 		HasPopup(ui.PopupDialog).
 		Expanded(popOpen).
 		DimDisabled(false)
 
-	if ownDisabledDyn {
-		trigger.Disabled(ownDisabled)
-	} else if ownDisabledInit {
-		trigger.Disabled(true)
+	overlay.BindAnchorLifecycle(trigger)
+	tokens := paintutil.ObserveTheme(trigger)
+	effDisabled := paintutil.EffectiveDisabled(trigger)
+	disProbe := paintutil.DisabledProbe(trigger)
+	dirReader := mount.WatchDirection(c, trigger)
+
+	trigger.Value(func() string {
+		col := colSig.Get()
+		fmtKind := st.Format()
+		return formatResolvedColor(nativeTheme(tokens.Get()), col, fmtKind)
+	})
+
+	isDisabled := func() bool {
+		return !hasColor || effDisabled.Get()
+	}
+	isDisabledNow := func() bool {
+		return !hasColor || paintutil.DisabledNow(trigger, disProbe)
 	}
 
-	overlay.BindAnchorLifecycle(trigger)
-	probe.Attach(trigger)
-	dirReader := mount.WatchDirection(c, trigger)
+	// Bind initial state synchronously using the mounted theme so Frame 1
+	// reflects the resolved color, working HSV, draft, and open state.
+	st.mountColor(colSig, nativeTheme(tokens.Peek()))
 
 	// Configure focus ring reactively on theme changes.
 	tokens.Peek().ConfigureFocusRing(trigger, false)
-	readers.WatchSnapshot(tokens.Get, func(next, _ *theme.Tokens) {
-		if trigger.Valid() && next != nil {
-			next.ConfigureFocusRing(trigger, false)
+	ui.Watch(func() uint64 { return paintutil.TokenStamp(tokens.Get()) }, func(_, _ uint64) {
+		if trigger.Valid() {
+			if tok := tokens.Peek(); tok != nil {
+				tok.ConfigureFocusRing(trigger, false)
+			}
 		}
 	})
 
 	trigger.Style(s.Dynamic(func() s.Attr {
-		tok := tokens.Get()
-		shadowAttr := s.Shadow(s.BoxShadow{})
-		if tok.Mode == theme.AppearanceLight {
-			shadowAttr = tok.Shadow.Subtle.Attr()
-		}
-		return s.Of(
-			s.Radius(tok.Radius.Panel),
-			s.Background(tok.Action.Secondary),
-			s.BorderWidth(1),
-			s.BorderColor(tok.Border.Control),
-			shadowAttr,
-			s.Hover(s.Background(tok.Action.SecondaryHover)),
-			s.Pressed(s.Background(tok.Action.SecondaryPressed)),
-			s.Disabled(
-				s.Background(tok.Disabled.Surface),
-				s.BorderColor(tok.Disabled.Border),
-				s.Shadow(s.BoxShadow{}),
-			),
-		)
+		return triggerFaceAttr(tokens.Get(), hasColor)
 	}))
 
 	// Leading color well + label/hex metadata inside trigger.
@@ -238,26 +143,22 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 			s.NoShrink(true),
 			paintutil.ControlRadius(tokens),
 		).AccessHidden(true)
-		type wellPaintKey struct {
-			tok  *theme.Tokens
-			rgba colorcore.RGBA8
-		}
-		readers.WatchSnapshot(func() wellPaintKey {
+		ui.Watch(func() [2]uint64 {
 			tok := tokens.Get()
-			return wellPaintKey{
-				tok:  tok,
-				rgba: toCoreRGBAResolved(nativeTheme(tok), activeColor().Get()),
+			return [2]uint64{
+				paintutil.TokenStamp(tok),
+				packRGBA8(toCoreRGBAResolved(nativeTheme(tok), colSig.Get())),
 			}
-		}, func(_, _ wellPaintKey) {
+		}, func(_, _ [2]uint64) {
 			if well.Valid() {
 				well.Repaint()
 			}
 		})
 		well.Draw(func(p *ui.Painter, r ui.Rect) {
 			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-			cur := peekColor().Peek()
-			paintColorWell(p, r, tok.Radius.Control, cur, tok.Mode, tok.Border.Subtle)
+			paintColorWell(p, r, tok.Radius.Control, colSig.Peek(), tok.Mode, tok.Border.Subtle)
 		})
+		ui.OnCleanup(func() { well = ui.Element{} })
 
 		ui.Column().Style(
 			s.Grow(1),
@@ -270,35 +171,40 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 				s.LineHeight(1.2),
 				s.SingleLine(true),
 				s.MinWidth(0),
-				s.Dynamic(func() s.Attr {
+				paintutil.LabelSize(tokens),
+				s.TextColor(func() s.Color {
 					tok := tokens.Get()
-					return s.Of(
-						s.FontSize(tok.Typography.Label),
-						s.TextColor(tok.Text.Primary),
-						s.Disabled(s.TextColor(tok.Disabled.Text)),
-					)
+					if isDisabled() {
+						return tok.Disabled.Text
+					}
+					return tok.Text.Primary
 				}),
 			).DimDisabled(false)
 			ui.Text(func() string {
-				return formatResolvedColor(nativeTheme(tokens.Get()), activeColor().Get(), FormatHex)
+				return formatResolvedColor(nativeTheme(tokens.Get()), colSig.Get(), FormatHex)
 			}).Style(
 				s.FontFeatures("tnum"),
 				s.LineHeight(1.2),
 				s.SingleLine(true),
 				s.MinWidth(0),
-				s.Dynamic(func() s.Attr {
+				s.FontSize(func() float32 { return tokens.Get().Typography.Caption - 0.5 }),
+				s.TextColor(func() s.Color {
 					tok := tokens.Get()
-					return s.Of(
-						s.FontSize(tok.Typography.Caption-0.5),
-						s.TextColor(tok.Text.Muted),
-						s.Disabled(s.TextColor(tok.Disabled.Text)),
-					)
+					if isDisabled() {
+						return tok.Disabled.Text
+					}
+					return tok.Text.Muted
 				}),
 			).DimDisabled(false)
 		})
 	})
 
+	if !hasColor {
+		mount.BindLockout(trigger, prop.True, nil, prop.True)
+	}
+
 	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
 	winSize := c.Size()
 	trigInView := trigger.InView(ui.InViewOptions{})
 	seenInView := false
@@ -312,25 +218,17 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 		}
 	}
 
-	var curRawState = initRawSt
-	var curRawColor = initRawCol
-	var curState = initSt
-	var curColorSig = initCol
-	var triggerSessionGen uint64 = 1
-	var swappedDuringEscape bool
 	var activePreedit *overlay.PreeditTracker
-	reportedOpen := initSt.open
+	reportedOpen := st.open
 	var lastPopSet bool
-
-	// Ensure window-level key tracking is armed so in-flight Escape keydowns
-	// across a synchronous binding swap never apply to the replacement binding.
-	ui.Watch(func() bool {
-		return c.KeyDown(ui.KeyEscape)
-	}, func(down, _ bool) {
-		if !down {
-			swappedDuringEscape = false
-		}
-	})
+	mountedDuringEscape := ui.Untrack(func() bool { return c.KeyDown(ui.KeyEscape) })
+	if mountedDuringEscape {
+		c.Post(func() {
+			if alive {
+				mountedDuringEscape = false
+			}
+		})
+	}
 
 	setPopOpen := func(want bool) {
 		lastPopSet = want
@@ -341,16 +239,13 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 	}
 
 	setPickerOpen := func(next bool, isRetire bool) {
-		st := peekState()
-		colSig := peekColor()
 		if isRetire {
 			retired = true
 			clearPanelExit()
 			if bodyOwnerBox.Valid() {
 				bodyOwnerBox.Disabled(true)
 			}
-			st.clearInteraction()
-			bodyKeySig.Set(bodyKeySig.Peek() + 1)
+			panelGen.Set(panelGen.Peek() + 1)
 		}
 		if st.open != next {
 			st.open = next
@@ -361,10 +256,9 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 				if bodyOwnerBox.Valid() {
 					bodyOwnerBox.Disabled(true)
 				}
-				st.clearInteraction()
-				bodyKeySig.Set(bodyKeySig.Peek() + 1)
+				panelGen.Set(panelGen.Peek() + 1)
 			}
-			if !isRetire && !syncDisabled.Peek() && !ui.Untrack(readReadOnly) && !st.invalid && st.manualDraft {
+			if !isRetire && !isDisabledNow() && !ui.Untrack(readReadOnly) && !st.invalid && st.manualDraft {
 				st.normalizeDraftResolved(colSig.Peek(), nativeTheme(tokens.Peek()))
 				st.bump()
 			}
@@ -373,161 +267,112 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 				st.bump()
 			}
 		}
-		wantPop := st.open && !isRetire && !ui.Untrack(ownDisabled) && !probe.IsDisabledSync() && !winHidden.Peek() && (!seenInView || trigInView.Peek())
+		wantPop := st.open && !isRetire && !isDisabledNow() && !winHidden.Peek() && (!seenInView || trigInView.Peek())
 		setPopOpen(wantPop)
 		if reportedOpen != st.open {
 			reportedOpen = st.open
-			if fn := peekOpenChange(); fn != nil {
-				fn(st.open)
+			if o.OnOpenChange != nil {
+				o.OnOpenChange(st.open)
 				// Reconcile if OnOpenChange synchronously changed st.open.
 				if st.open != reportedOpen {
 					reportedOpen = st.open
-					wantNow := st.open && !isRetire && !ui.Untrack(ownDisabled) && !probe.IsDisabledSync() && !winHidden.Peek() && (!seenInView || trigInView.Peek())
+					wantNow := st.open && !isRetire && !isDisabledNow() && !winHidden.Peek() && (!seenInView || trigInView.Peek())
 					setPopOpen(wantNow)
 				}
 			}
 		}
 	}
 
-	probe.IsOpen = func() bool {
-		return peekState().open
-	}
-	probe.Close = func() {
-		if alive && peekState().open {
-			setPickerOpen(false, true)
-		}
-	}
-
-	trigGuard := mount.GuardPress(trigger, probe, func() uint64 { return triggerSessionGen }, func() bool {
-		return ui.Untrack(ownDisabled) || winHidden.Peek()
-	})
-	trigger.OnClick(func() {
-		if !alive || !trigGuard.AllowClick() || winHidden.Peek() {
-			return
-		}
+	mount.BindRootGuardedClick(trigger, func() bool {
+		return alive && hasColor && !isDisabledNow() && !winHidden.Peek()
+	}, func() {
 		retired = false
-		st := peekState()
 		setPickerOpen(!st.open, false)
 	})
 
-	type syncSnap struct {
-		rawSt     *State
-		rawCol    *ui.Signal[s.Color]
-		st        *State
-		colSig    *ui.Signal[s.Color]
-		col       s.Color
-		resolved  colorcore.RGBA8
-		stOpen    bool
-		stFmt     Format
-		stRev     uint64
-		ownDis    bool
-		probeDis  bool
-		winHidden bool
-		inView    bool
-	}
-	readers.WatchSnapshot(func() syncSnap {
-		rawSt := readRawState()
-		rawCol := readRawColor()
-		st := activeState()
-		colSig := activeColor()
-		col := colSig.Get()
+	prevRawColor := colSig.Peek()
+	prevInView := false
+	ui.Watch(func() [4]uint64 {
 		tok := tokens.Get()
-		st.ensureSignals()
+		col := colSig.Get()
 		rev := st.rev.Get()
-		return syncSnap{
-			rawSt:     rawSt,
-			rawCol:    rawCol,
-			st:        st,
-			colSig:    colSig,
-			col:       col,
-			resolved:  toCoreRGBAResolved(nativeTheme(tok), col),
-			stOpen:    st.open,
-			stFmt:     st.format,
-			stRev:     rev,
-			ownDis:    ownDisabled(),
-			probeDis:  probe.Get(),
-			winHidden: winHidden.Get(),
-			inView:    trigInView.Get(),
+		var flags uint64
+		if st.open {
+			flags |= 1 << 0
 		}
-	}, func(next, prev syncSnap) {
+		if isDisabled() {
+			flags |= 1 << 1
+		}
+		if winHidden.Get() {
+			flags |= 1 << 2
+		}
+		if trigInView.Get() {
+			flags |= 1 << 3
+		}
+		flags |= uint64(st.format) << 4
+		return [4]uint64{
+			paintutil.TokenStamp(tok),
+			packRGBA8(toCoreRGBAResolved(nativeTheme(tok), col)),
+			rev,
+			flags,
+		}
+	}, func(next, _ [4]uint64) {
 		if !alive {
 			return
 		}
-		if next.inView {
+		inView := (next[3] & (1 << 3)) != 0
+		dis := (next[3] & (1 << 1)) != 0
+		hidden := (next[3] & (1 << 2)) != 0
+		if inView {
 			seenInView = true
 		}
-		if next.rawSt != curRawState || next.rawCol != curRawColor {
-			triggerSessionGen++
-			curRawState = next.rawSt
-			curRawColor = next.rawCol
-		}
+		leftView := !inView && prevInView
+		prevInView = inView
+
+		curRaw := colSig.Peek()
+		rawChanged := curRaw != prevRawColor
+		prevRawColor = curRaw
 		native := nativeTheme(tokens.Peek())
-		stateSwapped := next.st != curState
-		colorSwapped := next.colSig != curColorSig
-		if stateSwapped || colorSwapped {
-			if ui.Untrack(func() bool { return c.KeyDown(ui.KeyEscape) }) {
-				swappedDuringEscape = true
-				c.Post(func() {
-					if alive {
-						swappedDuringEscape = false
-					}
-				})
-			}
-			if bodyOwnerBox.Valid() {
-				bodyOwnerBox.Disabled(true)
-			}
-			curState = next.st
-			curColorSig = next.colSig
-			rebound := curState.bindResolved(curColorSig, native)
-			if stateSwapped || rebound {
-				curState.bump()
-				bodyKeySig.Set(bodyKeySig.Peek() + 1)
-			}
-		} else {
-			if curState.syncResolved(next.col, native, next.col != prev.col) {
-				curState.bump()
-			}
+		if st.syncResolved(curRaw, native, rawChanged) {
+			st.bump()
 		}
 
-		leftView := !next.inView && prev.inView
-		if (next.ownDis || probe.IsDisabledSync() || next.winHidden || leftView) && curState.open {
+		disNow := !hasColor || paintutil.DisabledNow(trigger, disProbe)
+		if (disNow || hidden || leftView) && st.open {
 			setPickerOpen(false, true)
 			return
 		}
-
-		if curState.open {
+		if st.open {
 			retired = false
-			if next.probeDis || probe.Peek() {
-				probe.Repaint()
+			if dis && trigger.Valid() {
+				trigger.Repaint()
 			}
 		}
-
-		if !curState.open && reportedOpen {
-			// Direct host close via st.SetOpen(false).
+		if !st.open && reportedOpen {
+			// Direct host close via st.SetOpen(false) or st.Close().
 			if bodyOwnerBox.Valid() {
 				bodyOwnerBox.Disabled(true)
 			}
-			curState.clearInteraction()
-			bodyKeySig.Set(bodyKeySig.Peek() + 1)
-			if !syncDisabled.Peek() && !ui.Untrack(readReadOnly) && !curState.invalid && curState.manualDraft {
-				curState.normalizeDraftResolved(curColorSig.Peek(), native)
-				curState.bump()
+			panelGen.Set(panelGen.Peek() + 1)
+			if !disNow && !ui.Untrack(readReadOnly) && !st.invalid && st.manualDraft {
+				st.normalizeDraftResolved(colSig.Peek(), native)
+				st.bump()
 			}
-			if curState.gamutClamped {
-				curState.gamutClamped = false
-				curState.bump()
+			if st.gamutClamped {
+				st.gamutClamped = false
+				st.bump()
 			}
 		}
 
-		wantPop := curState.open && !next.ownDis && !probe.IsDisabledSync() && !next.winHidden && (!seenInView || next.inView)
+		wantPop := st.open && !disNow && !hidden && (!seenInView || inView)
 		setPopOpen(wantPop)
-		if reportedOpen != curState.open {
-			reportedOpen = curState.open
-			if fn := peekOpenChange(); fn != nil {
-				fn(curState.open)
-				if curState.open != reportedOpen {
-					reportedOpen = curState.open
-					wantNow := curState.open && !next.ownDis && !probe.IsDisabledSync() && !next.winHidden && (!seenInView || next.inView)
+		if reportedOpen != st.open {
+			reportedOpen = st.open
+			if o.OnOpenChange != nil {
+				o.OnOpenChange(st.open)
+				if st.open != reportedOpen {
+					reportedOpen = st.open
+					wantNow := st.open && !disNow && !hidden && (!seenInView || inView)
 					setPopOpen(wantNow)
 				}
 			}
@@ -540,7 +385,6 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 			return
 		}
 		lastPopSet = cur
-		st := peekState()
 		if st.open {
 			setPickerOpen(false, false)
 		}
@@ -548,10 +392,10 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 
 	checkAvailable := func() bool {
 		ui.Flush()
-		if !alive || retired || !trigger.Valid() || syncDisabled.Peek() || winHidden.Peek() || (seenInView && !trigInView.Peek()) {
+		if !alive || retired || !trigger.Valid() || !hasColor || winHidden.Peek() || (seenInView && !trigInView.Peek()) {
 			return false
 		}
-		if probe.IsDisabledSync() {
+		if paintutil.DisabledNow(trigger, disProbe) {
 			setPickerOpen(false, true)
 			return false
 		}
@@ -561,11 +405,8 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 	canAct := func() bool {
 		return checkAvailable()
 	}
-	canEdit := func() bool {
-		return !ui.Untrack(readReadOnly) && checkAvailable()
-	}
 
-	anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(trigger), syncDisabled)
+	anchorLayout := overlay.WatchAnchorLayoutWith(ui.NewSignal(trigger), effDisabled)
 
 	const edgeMargin float32 = 12
 	const anchorGap float32 = 6
@@ -580,16 +421,14 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 		})
 
 		panel.Direction(dirReader.Peek())
-		readers.WatchSnapshot(dirReader.Get, func(next, _ ui.Direction) {
+		ui.Watch(dirReader.Get, func(next, _ ui.Direction) {
 			if panel.Valid() {
 				panel.Direction(next)
 			}
 		})
 
 		panel.Label(resolvedLabel)
-		panel.MaterialFunc(func() ui.Material {
-			return tokens.Get().FloatingMaterial()
-		})
+		paintutil.FloatingSurface(panel, tokens)
 
 		geomMemo := ui.NewMemoFunc(func() *[2]float32 {
 			sz := winSize.Get()
@@ -612,36 +451,35 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 			return &[2]float32{pw, maxH}
 		}, func(a, b *[2]float32) bool { return *a == *b })
 
-		panel.Style(s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			g := geomMemo.Get()
-			edge := tok.Border.Floating
-			if tok.HighContrast {
-				edge = tok.Border.Control
-			}
-			base := s.Of(
-				tok.FloatingStyle(),
-				s.BorderColor(edge),
-				s.Direction(s.Vertical),
-				s.Width(g[0]),
-				s.MaxHeight(g[1]),
-				s.MinWidth(0),
-				s.Overflow(s.Clip),
-			)
-			if !reduced.Get() && alive && !retired {
-				return s.Of(
-					base,
-					ui.Animate(panelTransition),
-					s.Enter(s.Opacity(0), s.Scale(0.94)),
-					s.Exit(s.Opacity(0), s.Scale(0.96)),
-				)
-			}
-			return base
-		}))
+		panel.Style(
+			s.Direction(s.Vertical),
+			s.MinWidth(0),
+			s.Overflow(s.Clip),
+			s.BorderColor(func() s.Color {
+				tok := tokens.Get()
+				if tok.HighContrast {
+					return tok.Border.Control
+				}
+				return tok.Border.Floating
+			}),
+			s.Dynamic(func() s.Attr {
+				g := geomMemo.Get()
+				base := s.Of(s.Width(g[0]), s.MaxHeight(g[1]))
+				if !reduced.Get() && alive && !retired && winActive.Get() && !winHidden.Get() {
+					return s.Of(
+						base,
+						ui.Animate(panelTransition),
+						s.Enter(s.Opacity(0), s.Scale(0.94)),
+						s.Exit(s.Opacity(0), s.Scale(0.96)),
+					)
+				}
+				return s.Of(base, ui.Animate(nil))
+			}),
+		)
 
 		// Intercept Escape at the overlay level for two-step draft reset -> close.
 		panel.OverlayShortcut(0, ui.KeyEscape, func() {
-			if swappedDuringEscape {
+			if mountedDuringEscape {
 				return
 			}
 			if activePreedit != nil && activePreedit.Marked() {
@@ -650,9 +488,7 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 			if !canAct() {
 				return
 			}
-			st := peekState()
-			col := peekColor().Peek()
-			if escapeDraftResolved(st, col, nativeTheme(tokens.Peek())) {
+			if escapeDraftResolved(st, colSig.Peek(), nativeTheme(tokens.Peek())) {
 				setPickerOpen(false, false)
 				if trigger.Valid() {
 					trigger.Focus(ui.FocusOptions{PreventScroll: true})
@@ -668,10 +504,13 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 				return s.MaxHeight(max(float32(44), maxH-2))
 			}),
 		).Children(func() {
-			ui.DynamicOn(bodyKeySig.Get, func(_ uint64) {
-				st := peekState()
-				colSig := peekColor()
-				bGen := st.bindGen
+			ui.DynamicOn(panelGen.Get, func(gen uint64) {
+				bodyAct := func() bool {
+					return panelGen.Peek() == gen && checkAvailable()
+				}
+				bodyEdit := func() bool {
+					return !ui.Untrack(readReadOnly) && bodyAct()
+				}
 
 				ownerBox := ui.Column().Style(
 					s.Width(s.Fill),
@@ -687,18 +526,18 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 				})
 
 				ownerBox.Children(func() {
-					spectrumCanvas(c, st, colSig, bGen, tokens, dirReader, syncDisabled.Get, readReadOnly, reduced, readOnChange, canEdit)
+					spectrumCanvas(c, st, colSig, tokens, dirReader, isDisabled, readReadOnly, reduced, o.OnChange, bodyEdit)
 
 					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
-						channelSlider(c, hueChannel, st, colSig, bGen, tokens, dirReader, syncDisabled.Get, readReadOnly, reduced, readOnChange, canEdit)
-						channelSlider(c, opacityChannel, st, colSig, bGen, tokens, dirReader, syncDisabled.Get, readReadOnly, reduced, readOnChange, canEdit)
+						channelSlider(c, hueChannel, st, colSig, tokens, dirReader, isDisabled, readReadOnly, reduced, o.OnChange, bodyEdit)
+						channelSlider(c, opacityChannel, st, colSig, tokens, dirReader, isDisabled, readReadOnly, reduced, o.OnChange, bodyEdit)
 					})
 
 					preedit := formatAndInputSection(
-						c, st, colSig, bGen, tokens,
-						syncDisabled.Get, readReadOnly, reduced,
-						readOnChange, o.OnFormatChange, probe,
-						canAct, canEdit,
+						c, st, colSig, tokens,
+						isDisabled, readReadOnly,
+						o.OnChange, o.OnFormatChange,
+						bodyAct, bodyEdit,
 						func() {
 							setPickerOpen(false, false)
 							if trigger.Valid() {
@@ -713,14 +552,14 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 						}
 					})
 
-					contrastSection(c, colSig, readBackground, readShowContrast, tokens)
+					contrastSection(c, colSig, o.Background, o.ShowContrast, tokens)
 
 					swatchesStrip(
-						c, st, colSig, bGen, tokens, dirReader,
-						readSwatches, readMaxSwatches,
-						syncDisabled.Get, readReadOnly, reduced,
-						readOnChange, o.OnSwatchesChange,
-						probe, canEdit,
+						c, st, colSig, tokens, dirReader,
+						readSwatches, o.MaxSwatches,
+						isDisabled, readReadOnly, reduced,
+						o.OnChange, o.OnSwatchesChange,
+						bodyEdit,
 					)
 				})
 			})
@@ -736,354 +575,43 @@ func ColorPicker(state *State, color *ui.Signal[s.Color], o Options) ui.Element 
 			alive = false
 			retired = true
 			clearPanelExit()
-			if st := peekState(); st != nil {
-				st.clearInteraction()
-			}
+			activePanel = ui.Element{}
+			bodyOwnerBox = ui.Element{}
+			trigger = ui.Element{}
+			disProbe = ui.Element{}
 		})
 	})
 
 	return trigger
 }
 
-func peekChange(read func() func(s.Color)) (fn func(s.Color)) {
-	readers.Untrack(func() { fn = read() })
-	return fn
-}
-
-func formatAndInputSection(
-	c *ui.Context,
-	st *State,
-	colorSig *ui.Signal[s.Color],
-	bindGen uint64,
-	tokens ui.Reader[*theme.Tokens],
-	readDisabled func() bool,
-	readReadOnly func() bool,
-	reduced ui.Reader[bool],
-	readOnChange func() func(s.Color),
-	onFormatChange func(Format),
-	probe *paintutil.HostProbe,
-	canAct func() bool,
-	canEdit func() bool,
-	onEscapeClose func(),
-) *overlay.PreeditTracker {
-	editableFn := func() bool { return !readDisabled() && !readReadOnly() }
-	var preedit *overlay.PreeditTracker
-
-	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(4)).Children(func() {
-		var ed *ui.TextInputElement
-
-		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
-			fmtNameFn := func() string {
-				return st.Format().String()
-			}
-			fmtBtn := button.Button(fmtNameFn, button.Options{
-				Style: button.Style{
-					Size:    button.Compact,
-					Variant: button.Neutral,
-				},
-				EndIcon: icons.Repeat,
-			}).Disabled(readDisabled).Style(s.MinWidth(68), s.Justify(s.SpaceBetween)).
-				Label(func() string {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerFormatLabel", nil)
-				}).
-				Description(fmtNameFn)
-
-			fmtGuard := mount.GuardPress(fmtBtn, probe, nil, func() bool { return ui.Untrack(readDisabled) })
-			fmtBtn.OnClick(func() {
-				if !fmtGuard.AllowClick() || !canAct() || st.bindGen != bindGen {
-					return
-				}
-				next := st.format.normalized().Next()
-				st.format = next
-				st.lastFormat = next
-				st.normalizeDraftTextResolved(colorSig.Peek(), nativeTheme(tokens.Peek()))
-				st.bump()
-				if onFormatChange != nil {
-					onFormatChange(next)
-				}
-			})
-
-			hub := overlay.NewInputHub()
-			hub.Wrap(func() {
-				ed = input.Input(st.draftSig, input.Options{
-					Size: theme.ControlSmall,
-					Label: func() string {
-						return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerInputLabel", nil)
-					},
-					ReadOnly:  readReadOnly,
-					Invalid:   st.Invalid,
-					MaxLength: 64,
-				})
-				ed.Disabled(readDisabled)
-				ed.Element.Style(
-					s.FontFeatures("tnum"),
-					s.Padding(0, 7),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						fs := tok.Typography.Caption
-						if st.Format() == FormatOKLCH {
-							fs = 11.5
-						}
-						return s.FontSize(fs)
-					}),
-				)
-			}).Style(s.Grow(1), s.MinWidth(0))
-
-			preedit = bindDraftKeys(ed, hub, st, colorSig, bindGen, tokens, canAct, onEscapeClose)
-
-			// Normalize valid manual draft on blur without clearing gamutClamped.
-			ui.Watch(ed.Element.Focused, func(focused, prev bool) {
-				if prev && !focused && ui.Untrack(editableFn) && st.bindGen == bindGen && !st.invalid && st.manualDraft {
-					st.normalizeDraftTextResolved(colorSig.Peek(), nativeTheme(tokens.Peek()))
-					st.bump()
-				}
-			})
-
-			ed.OnChange(func() {
-				if !ui.Untrack(editableFn) || !canEdit() || st.bindGen != bindGen {
-					return
-				}
-				raw := st.draftSig.Peek()
-				st.draft = raw
-				st.manualDraft = true
-				parsed, err := colorcore.Parse(raw)
-				if err != nil {
-					st.invalid = true
-					st.gamutClamped = false
-					st.bump()
-					return
-				}
-				st.invalid = false
-				st.gamutClamped = parsed.Clamped
-
-				native := nativeTheme(tokens.Peek())
-				prevRGBA := toCoreRGBAResolved(native, colorSig.Peek())
-				prevAchromatic := prevRGBA.R == prevRGBA.G && prevRGBA.G == prevRGBA.B
-				nextAchromatic := parsed.RGBA.R == parsed.RGBA.G && parsed.RGBA.G == parsed.RGBA.B
-				if parsed.HasHue && !(prevAchromatic && nextAchromatic && parsed.ExplicitHue == 0) {
-					nextHSV := clampWorkingHSV(parsed.HSV)
-					if parsed.RGBA.R == 0 && parsed.RGBA.G == 0 && parsed.RGBA.B == 0 &&
-						prevRGBA.R == 0 && prevRGBA.G == 0 && prevRGBA.B == 0 && nextHSV.S == 0 {
-						nextHSV.S = st.hsv.S
-					}
-					st.hsv = nextHSV
-				} else {
-					st.hsv = colorcore.FromRGBA8WithFallback(parsed.RGBA, st.hsv.H, st.hsv.S)
-				}
-				st.adoptColorResolved(colorSig, fromCoreRGBA(parsed.RGBA), native, peekChange(readOnChange))
-			})
-
-			ed.OnSubmit(func() {
-				if !ui.Untrack(editableFn) || !canEdit() || st.bindGen != bindGen {
-					return
-				}
-				if !st.invalid {
-					st.normalizeDraftTextResolved(colorSig.Peek(), nativeTheme(tokens.Peek()))
-					st.bump()
-					n := utf8.RuneCountInString(st.draft)
-					ui.Flush()
-					ed.SetTextSelection(n, n)
-				}
-			})
-		})
-
-		invalidMemo := ui.NewMemo(st.Invalid)
-
-		ui.Show(invalidMemo, func() {
-			errNode := ui.Text(func() string {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerInvalid", nil)
-			}).Style(
-				s.LineHeight(1.35),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(
-						s.FontSize(tok.Typography.Caption-0.5),
-						s.TextColor(tok.Status.Danger.Text),
-					)
-				}),
-			)
-			if ed != nil && ed.Valid() {
-				ed.Element.ErrorMessage(errNode)
-			}
-		})
-
-		ui.Show(func() bool {
-			return !st.Invalid() && st.Clamped()
-		}, func() {
-			noteNode := ui.Text(func() string {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerGamutClamped", nil)
-			}).Style(
-				s.LineHeight(1.35),
-				paintutil.Caption(tokens),
-			)
-			if ed != nil && ed.Valid() {
-				ed.Element.DescribedBy(noteNode)
-			}
-		})
-	})
-	return preedit
-}
-
-func contrastSection(
-	c *ui.Context,
-	colorSig *ui.Signal[s.Color],
-	readBackground func() s.Color,
-	readShowContrast func() bool,
-	tokens ui.Reader[*theme.Tokens],
-) {
-
-	ui.Show(func() bool {
-		return readShowContrast() || readBackground().IsSet()
-	}, func() {
-		readingMemo := ui.NewMemoFunc(func() *ContrastReading {
-			bg := readBackground()
-			if !bg.IsSet() {
-				return &ContrastReading{}
-			}
-			tok := tokens.Get()
-			fg := colorSig.Get()
-			if tok != nil && tok.Native != nil {
-				bg = paintutil.Color(tok.Native, bg)
-				fg = paintutil.Color(tok.Native, fg)
-			}
-			value := Contrast(fg, bg)
-			return &value
-		}, func(a, b *ContrastReading) bool { return *a == *b })
-
-		knownMemo := ui.NewMemo(func() bool {
-			return readingMemo.Get().Grade != ContrastUnknown && readBackground().IsSet()
-		})
-
-		ui.Row().
-			Style(
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.MinHeight(24),
-				s.Gap(8),
-				s.Align(s.Center),
-				s.Justify(s.SpaceBetween),
-			).
-			Role(ui.RoleGroup).
-			Label(func() string {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerContrastLabel", nil)
-			}).
-			Children(func() {
-				ui.Row().Style(s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
-					ui.Show(knownMemo, func() {
-						swatch := ui.Box().Style(
-							s.Width(14),
-							s.Height(14),
-							s.NoShrink(true),
-							paintutil.ControlRadius(tokens),
-						).AccessHidden(true)
-						type contrastSwatchKey struct {
-							tok  *theme.Tokens
-							bg   colorcore.RGBA8
-							comp colorcore.RGBA8
-						}
-						readers.WatchSnapshot(func() contrastSwatchKey {
-							tok := tokens.Get()
-							return contrastSwatchKey{
-								tok:  tok,
-								bg:   toCoreRGBAResolved(nativeTheme(tok), readBackground()),
-								comp: toCoreRGBA(readingMemo.Get().Composited),
-							}
-						}, func(_, _ contrastSwatchKey) {
-							if swatch.Valid() {
-								swatch.Repaint()
-							}
-						})
-						swatch.Draw(func(p *ui.Painter, r ui.Rect) {
-							tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-							var bgColor s.Color
-							readers.Untrack(func() { bgColor = readBackground() })
-							bg := paintutil.Color(p.Theme(), bgColor).SRGB()
-							comp := paintutil.Color(p.Theme(), readingMemo.Peek().Composited).SRGB()
-							wellRadius := tok.Radius.Control
-							p.Clip(r, wellRadius, func() {
-								p.Fill(ui.Rect{X: r.X, Y: r.Y, W: r.W / 2, H: r.H}, bg, 0)
-								p.Fill(ui.Rect{X: r.X + r.W/2, Y: r.Y, W: r.W / 2, H: r.H}, comp, 0)
-							})
-							p.Border(r, paintutil.Color(p.Theme(), tok.Border.Subtle), 1, wellRadius)
-						})
-					})
-					ui.Text(func() string {
-						return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerContrastLabel", nil)
-					}).Style(
-						s.SingleLine(true),
-						paintutil.Caption(tokens),
-					)
-				})
-
-				ui.Show(knownMemo, func() {
-					ui.Row().Style(s.NoShrink(true), s.Gap(6), s.Align(s.Center)).Children(func() {
-						ui.Text(func() string {
-							r := readingMemo.Get()
-							displayRatio := math.Floor(r.Ratio*100+1e-9) / 100
-							return fmt.Sprintf("%.2f:1", displayRatio)
-						}).Style(
-							s.FontWeight(s.Semibold),
-							s.FontFeatures("tnum"),
-							s.SingleLine(true),
-							s.Dynamic(func() s.Attr {
-								tok := tokens.Get()
-								return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Primary))
-							}),
-						)
-						ui.Row().Style(
-							s.MinHeight(20),
-							s.Padding(0, 6),
-							s.Align(s.Center),
-							s.BorderWidth(1),
-							s.Dynamic(func() s.Attr {
-								tok := tokens.Get()
-								_, tone := contrastBadge(c, readingMemo.Get().Grade, tok)
-								return s.Of(
-									s.Radius(tok.Radius.Small),
-									s.Background(tone.Surface),
-									s.BorderColor(tone.Border),
-								)
-							}),
-						).Children(func() {
-							ui.Text(func() string {
-								tok := tokens.Get()
-								gradeText, _ := contrastBadge(c, readingMemo.Get().Grade, tok)
-								return gradeText
-							}).Style(
-								s.FontWeight(s.Semibold),
-								s.SingleLine(true),
-								s.Dynamic(func() s.Attr {
-									tok := tokens.Get()
-									_, tone := contrastBadge(c, readingMemo.Get().Grade, tok)
-									return s.Of(s.FontSize(tok.Typography.Micro), s.TextColor(tone.Text))
-								}),
-							)
-						})
-					})
-				})
-
-				ui.Show(func() bool { return !knownMemo.Get() }, func() {
-					ui.Text(func() string {
-						return i18n.TextFor(i18n.ResolveLocaleIn(c), "colorPickerContrastUnknown", nil)
-					}).Style(
-						s.SingleLine(true),
-						paintutil.Caption(tokens),
-					)
-				})
-			})
-	})
-}
-
-func contrastBadge(c *ui.Context, grade ContrastGrade, tok *theme.Tokens) (string, theme.Tone) {
-	loc := i18n.ResolveLocaleIn(c)
-	switch grade {
-	case ContrastAAA:
-		return i18n.TextFor(loc, "colorPickerGradeAAA", nil), tok.Status.Success
-	case ContrastAA:
-		return i18n.TextFor(loc, "colorPickerGradeAA", nil), tok.Status.Success
-	case ContrastAALarge:
-		return i18n.TextFor(loc, "colorPickerGradeAALarge", nil), tok.Status.Warning
-	default:
-		return i18n.TextFor(loc, "colorPickerGradeFail", nil), tok.Status.Danger
+func triggerFaceAttr(tok *theme.Tokens, hasColor bool) s.Attr {
+	if !hasColor {
+		return s.Of(
+			s.Radius(tok.Radius.Panel),
+			s.Background(tok.Disabled.Surface),
+			s.BorderWidth(1),
+			s.BorderColor(tok.Disabled.Border),
+			s.Shadow(s.BoxShadow{}),
+			s.Cursor(s.CursorDefault),
+		)
 	}
+	shadowAttr := s.Shadow(s.BoxShadow{})
+	if tok.Mode == theme.AppearanceLight {
+		shadowAttr = tok.Shadow.Subtle.Attr()
+	}
+	return s.Of(
+		s.Radius(tok.Radius.Panel),
+		s.Background(tok.Action.Secondary),
+		s.BorderWidth(1),
+		s.BorderColor(tok.Border.Control),
+		shadowAttr,
+		s.Hover(s.Background(tok.Action.SecondaryHover)),
+		s.Pressed(s.Background(tok.Action.SecondaryPressed)),
+		s.Disabled(
+			s.Background(tok.Disabled.Surface),
+			s.BorderColor(tok.Disabled.Border),
+			s.Shadow(s.BoxShadow{}),
+		),
+	)
 }

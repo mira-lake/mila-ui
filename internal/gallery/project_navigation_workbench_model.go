@@ -297,7 +297,7 @@ func (d *navWorkbenchDemo) createProject(locale string) {
 				Sessions: []sidebar.WorkspaceSession{
 					{
 						ID: sessID, Title: title, ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent,
-						Status: status.SessionStatusOptions{Tone: status.SessionRunning},
+						Status: sidebar.SessionStatus{Tone: status.SessionRunning},
 					},
 				},
 			},
@@ -320,7 +320,7 @@ func (d *navWorkbenchDemo) createSessionInTarget(locale, projectID, worktreeID s
 	}
 	sess := sidebar.WorkspaceSession{
 		ID: id, Title: title, ProviderIcon: icon, Runtime: status.RuntimeAgent,
-		Status: status.SessionStatusOptions{Tone: status.SessionRunning},
+		Status: sidebar.SessionStatus{Tone: status.SessionRunning},
 	}
 	for pi := range d.Projects {
 		p := &d.Projects[pi]
@@ -407,7 +407,7 @@ func (d *navWorkbenchDemo) createWorktreeWithSession(locale string) {
 		Sessions: []sidebar.WorkspaceSession{
 			{
 				ID: sessID, Title: title, ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent,
-				Status: status.SessionStatusOptions{Tone: status.SessionRunning},
+				Status: sidebar.SessionStatus{Tone: status.SessionRunning},
 			},
 		},
 	}
@@ -434,12 +434,12 @@ func (d *navWorkbenchDemo) createBatchThree(locale string) {
 			{
 				ID: s1ID, Title: fmt.Sprintf("%s A-%d", navWorkbenchCopy(locale, "GenBatchSession"), seq),
 				ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent, ActiveWorkers: 2,
-				Status: status.SessionStatusOptions{Tone: status.SessionRunning},
+				Status: sidebar.SessionStatus{Tone: status.SessionRunning},
 			},
 			{
 				ID: s2ID, Title: fmt.Sprintf("%s B-%d", navWorkbenchCopy(locale, "GenBatchSession"), seq),
 				ProviderIcon: brands.Claude(), Runtime: status.RuntimeCLI,
-				Status: status.SessionStatusOptions{Tone: status.SessionRunning},
+				Status: sidebar.SessionStatus{Tone: status.SessionRunning},
 			},
 		},
 	}
@@ -450,7 +450,7 @@ func (d *navWorkbenchDemo) createBatchThree(locale string) {
 			{
 				ID: s3ID, Title: fmt.Sprintf("%s C-%d", navWorkbenchCopy(locale, "GenBatchSession"), seq),
 				ProviderIcon: brands.Gemini(), Runtime: status.RuntimeAgent,
-				Status: status.SessionStatusOptions{Tone: status.SessionRunning},
+				Status: sidebar.SessionStatus{Tone: status.SessionRunning},
 			},
 		}, p.Worktrees[0].Sessions...)
 	}

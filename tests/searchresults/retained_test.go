@@ -71,7 +71,6 @@ func TestPreviewRetainsVisitedNativeReadersAndEvictsOldSnapshots(t *testing.T) {
 	hide := ui.NewSignal(false)
 	tt := testkit.New(t, func() {
 		searchresults.Panel(&st, searchresults.Options{
-			WidthFunc: width.Get, HeightFunc: height.Get, ReduceMotion: true,
 			Preview: func(p searchresults.Preview) ui.Element {
 				d := p.Document
 				if _, seen := mounted[d]; seen {
@@ -92,8 +91,8 @@ func TestPreviewRetainsVisitedNativeReadersAndEvictsOldSnapshots(t *testing.T) {
 				mounted[d] = el
 				return el
 			},
-		}).Hidden(hide)
-	}, testkit.WithSize(900, 530))
+		}).Style(s.Width(width.Get), s.Height(height.Get)).Hidden(hide)
+	}, testkit.WithSize(900, 530), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	st.Apply(req, searchresults.Batch{Results: rows})
 	tt.Frame()
@@ -155,7 +154,7 @@ func TestReceiptsKeepQueryCursorUndoAndComposition(t *testing.T) {
 	req := st.Begin("hit")
 	rows := hits(t, searchresults.NewDocument("note", "initial", "Notes", "", "hit hit"), "hit")
 	width := ui.NewSignal(float32(800))
-	tt := testkit.New(t, func() { searchresults.Panel(&st, searchresults.Options{WidthFunc: width.Get}) })
+	tt := testkit.New(t, func() { searchresults.Panel(&st, searchresults.Options{}).Style(s.Width(width.Get)) })
 	tt.SetLocale("en")
 	tt.MustClick("Search files")
 	tt.Key(0, ui.KeyHome)
@@ -197,9 +196,9 @@ func TestInactiveAndStolenReleasesCannotActivate(t *testing.T) {
 			calls := 0
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Translate(14, 10)).Disabled(ancestor).Hidden(hidden).Children(func() {
-					searchresults.Panel(&st, searchresults.Options{Width: 800, ReduceMotion: true, OnSearch: func(searchresults.Request) { calls++ }, OnOpen: func(searchresults.Result) { calls++ }}).Disabled(chain)
+					searchresults.Panel(&st, searchresults.Options{Width: 800, OnSearch: func(searchresults.Request) { calls++ }, OnOpen: func(searchresults.Result) { calls++ }}).Disabled(chain)
 				})
-			}, testkit.WithSize(860, 510))
+			}, testkit.WithSize(860, 510), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			source := tt.MustFind("Search files").Center()
 			for _, label := range []string{"Search", "Next match", "Open source ↗", "Notes · file · 2:1"} {
@@ -243,7 +242,7 @@ func TestVirtualViewportAndIdleCost(t *testing.T) {
 			if !st.Apply(st.Begin("hit"), searchresults.Batch{Results: rows, Complete: true}) {
 				t.Fatal("rejected rows")
 			}
-			tt := testkit.New(t, func() { searchresults.Panel(&st, searchresults.Options{Width: 820, ReduceMotion: true}) }, testkit.WithSize(860, 510))
+			tt := testkit.New(t, func() { searchresults.Panel(&st, searchresults.Options{Width: 820}) }, testkit.WithSize(860, 510), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.SetDirection(ui.RightToLeft)
 			tt.MustClick("Search files")
@@ -336,9 +335,9 @@ func TestRTLSelectionFollowsRawTheme(t *testing.T) {
 	raw := ui.NewSignal(light.Theme)
 	tt := testkit.New(t, func() {
 		ui.Themed(raw).Style(s.Size(s.Fill)).Children(func() {
-			searchresults.Panel(&st, searchresults.Options{Width: 800, ReduceMotion: true})
+			searchresults.Panel(&st, searchresults.Options{Width: 800})
 		})
-	}, testkit.WithSize(820, 510))
+	}, testkit.WithSize(820, 510), testkit.WithReduceMotion(true))
 	tt.SetDirection(ui.RightToLeft)
 	for _, app := range []*theme.Appearance{black, dark, light} {
 		raw.Set(app.Theme)
@@ -386,8 +385,10 @@ func TestFadeStopsImmediatelyOnReducedMotion(t *testing.T) {
 	reveal := ui.NewSignal(uint64(0))
 	reduced := ui.NewSignal(false)
 	tt := testkit.New(t, func() {
-		e := ui.Box().Style(s.Size(120, 60), s.Background(s.Palette.Text))
-		searchresults.FadePreview(e, reveal.Get, reduced)
+		theme.WithReducedMotion(reduced, func() {
+			e := ui.Box().Style(s.Size(120, 60), s.Background(s.Palette.Text))
+			searchresults.FadePreview(e, reveal.Get)
+		})
 	})
 	settled := tt.Image().RGBAAt(20, 20)
 	reveal.Set(1)
@@ -426,9 +427,9 @@ func TestSearchPressCannotOutliveItsInput(t *testing.T) {
 			calls := 0
 			tt := testkit.New(t, func() {
 				searchresults.Panel(&st, searchresults.Options{
-					Width: 800, ReduceMotion: true, OnSearch: func(searchresults.Request) { calls++ },
+					Width: 800, OnSearch: func(searchresults.Request) { calls++ },
 				})
-			})
+			}, testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			button := tt.MustFind("Search").Center()
 			tt.Press(button, 0)
@@ -468,7 +469,7 @@ func TestManyPreviewDocumentsReuseReadersUntilBatchReplacement(t *testing.T) {
 	mounts, active := 0, 0
 	tt := testkit.New(t, func() {
 		searchresults.Panel(&st, searchresults.Options{
-			Width: 880, Height: 460, ReduceMotion: true,
+			Width: 880, Height: 460,
 			Preview: func(p searchresults.Preview) ui.Element {
 				mounts++
 				active++
@@ -476,7 +477,7 @@ func TestManyPreviewDocumentsReuseReadersUntilBatchReplacement(t *testing.T) {
 				return ui.Text(p.Document.ID())
 			},
 		})
-	}, testkit.WithSize(900, 530))
+	}, testkit.WithSize(900, 530), testkit.WithReduceMotion(true))
 	for _, row := range rows {
 		st.Select(row.ID())
 		tt.Frame()
@@ -505,11 +506,11 @@ func TestReplacementUnderSameAutomationKeys(t *testing.T) {
 	state.Apply(request, searchresults.Batch{Results: hits(t, first, "hit")})
 	var mounted []*searchresults.Document
 	tt := testkit.New(t, func() {
-		searchresults.Panel(&state, searchresults.Options{Width: 840, ReduceMotion: true, Preview: func(p searchresults.Preview) ui.Element {
+		searchresults.Panel(&state, searchresults.Options{Width: 840, Preview: func(p searchresults.Preview) ui.Element {
 			mounted = append(mounted, p.Document)
 			return ui.Text(p.Document.Text())
 		}})
-	}, testkit.WithSize(860, 500))
+	}, testkit.WithSize(860, 500), testkit.WithReduceMotion(true))
 	if !state.Apply(request, searchresults.Batch{Results: hits(t, second, "hit")}) {
 		t.Fatal("replacement rejected")
 	}

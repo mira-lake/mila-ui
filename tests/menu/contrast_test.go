@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -31,7 +32,7 @@ func TestMenuThumbContrastDuringTravel(t *testing.T) {
 					h := testkit.New(t, func() {
 						ctx = ui.Current()
 						ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas), s.Padding(15)).Children(func() {
-							menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{{ID: "setting", Label: label, Checked: on, Control: menu.MenuControlSwitch}}}}, menu.Options{Label: "Options"})
+							menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{{ID: "setting", Label: label, Checked: on, Control: menu.MenuControlSwitch}}}}, menu.Options{Label: prop.Str("Options")})
 						})
 					}, testkit.WithSize(360, 190), testkit.WithAppearanceOptions(o))
 					tt := h.Tester
@@ -147,7 +148,7 @@ func checkSelectedMenuRowSupportingInk(t *testing.T, o theme.AppearanceOptions, 
 				{ID: "other", Label: "Other"},
 				{ID: "selected", Label: "Selected", Selected: selected, Description: description, Value: value,
 					Shortcut: &menu.MenuShortcut{Hint: shortcut}, KeepOpen: true},
-			}}}, menu.Options{Label: "Options", Width: 300, OnAction: func(string) {}})
+			}}}, menu.Options{Label: prop.Str("Options"), Width: 300, OnAction: func(string) {}})
 		})
 	}, testkit.WithSize(800, 340), testkit.WithAppearanceOptions(o), testkit.WithReduceMotion(true))
 	tt := h.Tester
@@ -211,7 +212,7 @@ func TestDisabledMenuItemReasonContrastOnDarkAndOLED(t *testing.T) {
 					menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{
 						{ID: "enabled", Label: enabledLabel},
 						{ID: "disabled", Label: disabledLabel, Description: disabledReason, Disabled: true},
-					}}}, menu.Options{Label: "Columns", Width: 280, OnAction: func(string) {}})
+					}}}, menu.Options{Label: prop.Str("Columns"), Width: 280, OnAction: func(string) {}})
 				})
 			}, testkit.WithSize(760, 320), testkit.WithAppearanceOptions(o), testkit.WithReduceMotion(true))
 			tt := h.Tester
@@ -263,12 +264,14 @@ func TestStyleMenuItemAndDisabledFooterContrastOnDarkAndOLED(t *testing.T) {
 					menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{
 						{ID: "open", Label: "Open"},
 					}}}, menu.Options{
-						Label:    "Actions",
+						Label:    prop.Str("Actions"),
 						Width:    260,
 						OnAction: func(string) {},
-						Footer: []menu.MenuFooterAction{
-							{ID: "locked-text", Label: footerTextLabel, Disabled: true},
-							{ID: "locked-icon", Label: footerIconLabel, Icon: icons.Lock(), Disabled: true},
+						Footer: func() []menu.MenuFooterAction {
+							return []menu.MenuFooterAction{
+								{ID: "locked-text", Label: footerTextLabel, Disabled: true},
+								{ID: "locked-icon", Label: footerIconLabel, Icon: icons.Lock(), Disabled: true},
+							}
 						},
 					})
 				})

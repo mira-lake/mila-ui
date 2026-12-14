@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -33,7 +34,7 @@ func (h *previewHost) harness(t *testing.T) (*testkit.Harness, *ui.Context) {
 			).Children(func() {
 				trigger := ui.Button("Reference").Key("reference")
 				hovercard.HoverCard(trigger, hovercard.Options{
-					Label: "Preview", Width: 200, OpenDelay: -1,
+					Label: prop.Str("Preview"), Width: 200, OpenDelay: -1,
 				}, func() { ui.Text("Preview text") })
 			})
 		}

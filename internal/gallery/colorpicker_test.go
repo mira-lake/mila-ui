@@ -190,6 +190,7 @@ func TestColorPickerRetainedTokenCard(t *testing.T) {
 	}
 	d.Disabled.Set(true)
 	tt.Frame()
+	tt.Frame()
 	if d.State.Open() {
 		t.Fatal("disabled picker still open")
 	}

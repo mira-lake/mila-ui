@@ -460,20 +460,20 @@ func renderImageViewerPreview(index int, d *imageViewerDemo) {
 	if index == 1 {
 		thumbW, fit = 188, ui.Contain
 	}
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
-		imageviewer.Thumbnail(&d.Viewer, func() imageviewer.Item {
-			item, _, _ := d.specimenItem(index, locale, key)
-			return item
-		}, func() imageviewer.ThumbnailOptions {
-			return imageviewer.ThumbnailOptions{Width: thumbW, Height: 132, Fit: fit, Radius: 10, ReduceMotion: d.Reduced.Get()}
-		}).Key("preview-thumb")
-		d.mountViewer(nil)
-	})
+	galleryWithReduced(d.Reduced, func() {
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(8)).Children(func() {
+			imageviewer.Thumbnail(&d.Viewer, func() imageviewer.Item {
+				item, _, _ := d.specimenItem(index, locale, key)
+				return item
+			}, imageviewer.ThumbnailOptions{Width: thumbW, Height: 132, Fit: fit, Radius: 10}).Key("preview-thumb")
+			d.mountViewer(nil)
+		})
+	}, style.Width(style.Fill), style.MinWidth(0))
 }
 
 func (d *imageViewerDemo) mountViewer(actions func()) {
-	imageviewer.Viewer(&d.Viewer, func() imageviewer.Options {
-		return imageviewer.Options{ReduceMotion: d.Reduced.Get(), HideCaption: !d.ShowCaption.Get(), Actions: actions}
+	ui.DynamicOn(d.ShowCaption.Get, func(showCaption bool) {
+		imageviewer.Viewer(&d.Viewer, imageviewer.Options{HideCaption: !showCaption, Actions: actions})
 	})
 }
 
@@ -503,7 +503,7 @@ func renderImageViewerStage(index int, d *imageViewerDemo, windowKey string, act
 			d.Viewer.Invalidate(imageviewer.Origin{Window: windowKey, Source: old.source, Item: old.id})
 		}
 	})
-	thumb := func() imageviewer.ThumbnailOptions {
+	thumbKey := func() uint64 {
 		spec := imageSpecimen(index, d.Specimen.Get())
 		w, h := float32(spec.width), float32(spec.height)
 		if winW := size.Get().Width; winW > 0 && winW < 560 {
@@ -512,35 +512,45 @@ func renderImageViewerStage(index int, d *imageViewerDemo, windowKey string, act
 				w = maxW
 			}
 		}
-		fit := ui.Cover
+		var fitBit uint64
 		if index == 1 && d.Specimen.Get() == "compact" {
-			fit = ui.Contain
+			fitBit = 1
 		}
-		return imageviewer.ThumbnailOptions{
-			Width: w, Height: h, Fit: fit, Radius: 10, ReduceMotion: d.Reduced.Get(),
-			OnOpen: func(req imageviewer.Request) {
-				d.LastOpened = req.Origin.Item
-				d.OpenCount.Set(d.OpenCount.Peek() + 1)
-			},
-		}
+		return uint64(int(math.Round(float64(w))))<<20 | uint64(int(math.Round(float64(h))))<<1 | fitBit
 	}
-	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center)).Children(func() {
-		surface.Card(surface.CardInfo).Style(style.Width(style.Fill), style.MaxWidth(548), style.MinWidth(0), style.Padding(16), style.Gap(12)).Children(func() {
-			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
-				ui.Icon(icons.Image()).Style(style.Size(15), style.Shrink(0), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Brand.Primary })))
-				ui.Text(func() string { return item.Get().Title }).Style(style.Grow(1), style.MinWidth(0), style.FontSize(13), style.FontWeight(style.Semibold), style.SingleLine(true), style.Ellipsis("…"))
-				tag.Tag(func() string { return item.Get().Metadata }, tag.Options{Tone: func() tag.Tone { return tag.TagNeutral }})
+	galleryWithReduced(d.Reduced, func() {
+		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center)).Children(func() {
+			surface.Card(surface.CardInfo).Style(style.Width(style.Fill), style.MaxWidth(548), style.MinWidth(0), style.Padding(16), style.Gap(12)).Children(func() {
+				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(8), style.Align(style.Center)).Children(func() {
+					ui.Icon(icons.Image()).Style(style.Size(15), style.Shrink(0), style.TextColor(theme.Color(func(t *theme.Tokens) style.Color { return t.Brand.Primary })))
+					ui.Text(func() string { return item.Get().Title }).Style(style.Grow(1), style.MinWidth(0), style.FontSize(13), style.FontWeight(style.Semibold), style.SingleLine(true), style.Ellipsis("…"))
+					tag.Tag(func() string { return item.Get().Metadata }, tag.Options{Tone: func() tag.Tone { return tag.TagNeutral }})
+				})
+				ui.Text(imageViewerCopy(locale, fmt.Sprintf("Lead%d", index))).Style(style.FontSize(13), style.LineHeight(1.55), paintutil.SecondaryText(theme.TokensOf()))
+				ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(12), style.Justify(style.Center), style.Align(style.Center), theme.Style(func(t *theme.Tokens) style.Attr {
+					return style.Of(style.Radius(t.Radius.Card), style.Background(t.Surface.Subtle), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(t.Border.Hairline))
+				})).Children(func() {
+					ui.DynamicOn(thumbKey, func(k uint64) {
+						fit := ui.Cover
+						if k&1 != 0 {
+							fit = ui.Contain
+						}
+						w := float32(k >> 20)
+						h := float32((k >> 1) & ((1 << 19) - 1))
+						imageviewer.Thumbnail(&d.Viewer, item.Get, imageviewer.ThumbnailOptions{
+							Width: w, Height: h, Fit: fit, Radius: 10,
+							OnOpen: func(req imageviewer.Request) {
+								d.LastOpened = req.Origin.Item
+								d.OpenCount.Set(d.OpenCount.Peek() + 1)
+							},
+						}).Key("specimen")
+					})
+				})
+				ui.Text(func() string { return item.Get().Caption }).Style(mediaCaption(), style.LineHeight(1.5))
 			})
-			ui.Text(imageViewerCopy(locale, fmt.Sprintf("Lead%d", index))).Style(style.FontSize(13), style.LineHeight(1.55), paintutil.SecondaryText(theme.TokensOf()))
-			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(12), style.Justify(style.Center), style.Align(style.Center), theme.Style(func(t *theme.Tokens) style.Attr {
-				return style.Of(style.Radius(t.Radius.Card), style.Background(t.Surface.Subtle), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(t.Border.Hairline))
-			})).Children(func() {
-				imageviewer.Thumbnail(&d.Viewer, item.Get, thumb).Key("specimen")
-			})
-			ui.Text(func() string { return item.Get().Caption }).Style(mediaCaption(), style.LineHeight(1.5))
+			d.mountViewer(actions)
 		})
-		d.mountViewer(actions)
-	})
+	}, style.Width(style.Fill), style.MinWidth(0))
 }
 
 func imageViewerSource(index int, language string, key imageViewerCodeKey) string {
@@ -560,6 +570,16 @@ func imageViewerSource(index int, language string, key imageViewerCodeKey) strin
     },
 `, imageViewerCopy(language, "PinAction"))
 	}
+	body := fmt.Sprintf(`imageviewer.Thumbnail(&viewerState, item, imageviewer.ThumbnailOptions{
+    Width:  %d,
+    Height: %d,
+})
+imageviewer.Viewer(&viewerState, imageviewer.Options{
+    HideCaption: %t,
+%s})`, specimen.width, specimen.height, !key.ShowCaption, actions)
+	if key.Reduced {
+		body = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + body + "\n})"
+	}
 	return fmt.Sprintf(`item := imageviewer.Item{
     Origin:   imageviewer.Origin{Window: windowID, Source: %q, Item: %q},
     Image:    %s,
@@ -567,16 +587,8 @@ func imageViewerSource(index int, language string, key imageViewerCodeKey) strin
     Caption:  %q,
     Metadata: %q,
 }
-imageviewer.Thumbnail(&viewerState, item, imageviewer.ThumbnailOptions{
-    Width:        %d,
-    Height:       %d,
-    ReduceMotion: %t,
-})
-imageviewer.Viewer(&viewerState, imageviewer.Options{
-    ReduceMotion: %t,
-    HideCaption:  %t,
-%s})`, specimen.source, specimen.id, bitmap, imageViewerCopy(language, specimen.title), imageViewerCopy(language, specimen.caption),
-		specimen.metadata, specimen.width, specimen.height, key.Reduced, key.Reduced, !key.ShowCaption, actions)
+%s`, specimen.source, specimen.id, bitmap, imageViewerCopy(language, specimen.title), imageViewerCopy(language, specimen.caption),
+		specimen.metadata, body)
 }
 
 func (d *imageViewerDemo) feedback() {

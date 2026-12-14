@@ -66,7 +66,7 @@ func TestCommandPaletteUsageAndIndependentSurfaces(t *testing.T) {
 			if _, err := parser.ParseFile(token.NewFileSet(), "example.go", "package example\n"+source, parser.AllErrors); err != nil {
 				t.Fatal(err)
 			}
-			if !strings.Contains(source, "ID: \"outline\"") || !strings.Contains(source, "Loading: "+map[bool]string{true: "true", false: "false"}[d.Loading.Peek()]) || strings.Contains(source, "options.OnSearch") == d.NoSearch.Peek() {
+			if !strings.Contains(source, "ID: \"outline\"") || !strings.Contains(source, "Loading: "+map[bool]string{true: "prop.True", false: "prop.False"}[d.Loading.Peek()]) || strings.Contains(source, "options.OnSearch") == d.NoSearch.Peek() {
 				t.Fatal("usage mismatches preview configuration")
 			}
 		}
@@ -154,7 +154,7 @@ func TestCommandPaletteUsageCacheInvalidation(t *testing.T) {
 		change func()
 		needle string
 	}{
-		{func() { d.Loading.Set(true) }, "Loading: true"},
+		{func() { d.Loading.Set(true) }, "Loading: prop.True"},
 		{func() { d.Failed.Set(true) }, paletteCopy("en", "Error")},
 		{func() { d.Width.Set(400) }, "Width: 400"},
 		{func() { d.NoSearch.Set(true) }, "options.OnSearch"},

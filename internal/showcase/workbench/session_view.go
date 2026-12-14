@@ -223,23 +223,24 @@ func (state *sessionViewState) renderOutline(locale string, reduced bool) {
 			active.Set(id)
 		}
 	}
-	messagenav.Navigator(&state.msgNav, func() []messagenav.Entry { return *entries.Get() }, messagenav.NavigatorOptions{
-		Options: messagenav.Options{
-			Label:        wbText(locale, "对话目录", "Conversation outline"),
-			ActiveIDFunc: active.Get,
-			Height:       260,
-			ReduceMotion: reduced,
-			OnNavigate:   navigate,
-		},
-		Prefs:          state.msgNavPrefs,
-		TotalTurnsFunc: turnCount,
-		SavedTurnsFunc: turnCount,
-		OnLatest: func() {
-			if list := *entries.Peek(); len(list) > 0 {
-				navigate(list[len(list)-1].ID)
-			}
-		},
-	}).Key("session-msg-nav")
+	wbWithReduced(reduced, func() {
+		messagenav.Navigator(&state.msgNav, func() []messagenav.Entry { return *entries.Get() }, messagenav.NavigatorOptions{
+			Options: messagenav.Options{
+				Label:      wbProp(locale, "对话目录", "Conversation outline"),
+				ActiveID:   active.Get,
+				Height:     260,
+				OnNavigate: navigate,
+			},
+			Prefs:      state.msgNavPrefs,
+			TotalTurns: turnCount,
+			SavedTurns: turnCount,
+			OnLatest: func() {
+				if list := *entries.Peek(); len(list) > 0 {
+					navigate(list[len(list)-1].ID)
+				}
+			},
+		}).Key("session-msg-nav")
+	})
 }
 
 func renderSessionEnvFooter(data *sessionEnvFooterData, locale string, reduced bool) {

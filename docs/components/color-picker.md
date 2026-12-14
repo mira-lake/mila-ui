@@ -22,6 +22,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -33,10 +34,10 @@ func view() {
 
 	ui.Column().Style(s.Padding(24), s.Gap(12)).Children(func() {
 		colorpicker.ColorPicker(&palette, accent, colorpicker.Options{
-			Label:            "Accent",
-			Background:       s.Hex("#ffffff"),
+			Label:            prop.Str("Accent"),
+			Background:       func() s.Color { return s.Hex("#ffffff") },
 			ShowContrast:     true,
-			SwatchesFunc:     swatches.Get,
+			Swatches:         swatches.Get,
 			MaxSwatches:      7,
 			OnSwatchesChange: swatches.Set,
 		})
@@ -72,11 +73,7 @@ func main() {
   Calling `accent.Set(color)` from the host updates the picker without firing
   `OnChange`. To discard a draft when the color is unchanged, call
   `palette.ResetDraft(accent.Peek())` for a concrete color.
-- `StateFunc` and `ColorFunc` override the corresponding arguments. Return
-  stable pointers until switching fields. A new binding retires the old
-  input capture, even when both signals contain the same color. Use
-  `OnChangeFunc` and `OnOpenChangeFunc` when the callbacks also depend on
-  the selected field.
+- Use `ui.DynamicOn` when switching to a different `*colorpicker.State` or color signal owner; remounting retires the old draft and input capture cleanly.
 - `colorpicker.State` retains the working hue (0° through 360°) at zero
   saturation (white or gray) and zero value (black). Cycling the format
   (`FormatHex` → `FormatRGB` → `FormatHSL` → `FormatOKLCH`) updates the clean
@@ -84,8 +81,8 @@ func main() {
   Editing non-hue channels on achromatic
   `hsl(0 0% L%)` or `oklch(L% 0 0)` strings also preserves the retained working
   hue and black saturation.
-- The host owns `Swatches` and persistence. Use `SwatchesFunc` for a live
-  list. Selecting a swatch adopts its color. Adding, reordering or removing
+- The host owns `Swatches` (a `func() []s.Color` getter) and persistence.
+  Selecting a swatch adopts its color. Adding, reordering or removing
   swatches sends a detached `[]s.Color` slice to `OnSwatchesChange`. Publish
   that slice to accept the edit. The add tile respects `MaxSwatches`, which
   defaults to 7 for nonpositive values.
@@ -147,8 +144,7 @@ updates or rebinds, `ResetDraft`, or closing the popover.
 ## Contrast readout honesty
 
 The picker shows WCAG 2.1 contrast when `ShowContrast` is true or the
-effective background is set (`Background.IsSet()`). Use `BackgroundFunc` to
-supply a changing backdrop. The row uses `Contrast(foreground, background)`.
+`Background` getter returns a set color (`bg.IsSet()`). The row uses `Contrast(foreground, background)`.
 
 - With an **opaque background** (`A == 255`), the picker composites a
   translucent foreground (`A < 255`) over the resolved background in sRGB
@@ -170,11 +166,11 @@ supply a changing backdrop. The row uses `Contrast(foreground, background)`.
   `PageUp`/`PageDown`, `Home`/`End`, and automatic horizontal mirroring under
   `ui.RightToLeft`. This also mirrors the 2D saturation axis, swatch drag
   direction, `Alt` reorder shortcuts and swatch menu chevrons.
-- **`Disabled`** blocks opening and applies the disabled trigger style.
-  **`ReadOnly`** permits opening the panel, cycling display formats, and
+- **Disabling** the returned `ui.Element` (via `.Disabled(...)`) blocks opening and applies the disabled trigger style.
+  **`ReadOnly`** (`prop.Bool`) permits opening the panel, cycling display formats, and
   selecting or copying text. The spectrum, rails and swatch actions remain
   visible but inactive.
-- **Reduced motion** follows `ReduceMotion`, the adopted motion policy and
+- **Reduced motion** follows `theme.WithReducedMotion`, the adopted motion policy and
   the system preference. It skips animated indicator travel and popover
   transitions while preserving state and focus behavior.
 - A **screen eyedropper** requires platform-specific capture in the host.

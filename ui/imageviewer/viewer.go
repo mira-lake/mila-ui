@@ -1,9 +1,10 @@
 package imageviewer
 
 import (
-	"cmp"
+	"math"
 	"strconv"
 	"time"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -15,6 +16,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -23,22 +26,19 @@ import (
 // action that targets one opening should capture State.Request when built and
 // compare it with the current request in its activation callback.
 type Options struct {
-	Label        string
-	Actions      func()
-	HideCaption  bool
-	ReduceMotion bool
+	Label       prop.Text
+	Actions     func()
+	HideCaption bool
 }
 
 // ThumbnailOptions configures a clickable single-image Thumbnail trigger.
 type ThumbnailOptions struct {
-	Width        float32
-	Height       float32
-	Radius       float32
-	Fit          ui.Fit
-	Label        string
-	Disabled     bool
-	ReduceMotion bool
-	OnOpen       func(Request)
+	Width  float32
+	Height float32
+	Radius float32
+	Fit    ui.Fit
+	Label  prop.Text
+	OnOpen func(Request)
 }
 
 const (
@@ -48,21 +48,10 @@ const (
 	openFlightDuration = 300 * time.Millisecond
 )
 
-type optionsSnapshot struct {
-	opts Options
-	ver  uint64
-}
-
-type viewerEnvKey struct {
-	rev           uint64
-	winSize       ui.Size
-	winHidden     bool
-	ownerInView   bool
-	ownerDisabled bool
-	reduced       bool
-	exitDone      uint64
-	options       *optionsSnapshot
-}
+var (
+	zeroStageLayout imagecore.StageLayout
+	zeroViewerItem  Item
+)
 
 type flightHandle struct {
 	gen           uint64
@@ -273,30 +262,30 @@ func (f *flightHandle) startExit() time.Duration {
 }
 
 type viewerController struct {
-	c        *ui.Context
+	ctxWeak  weak.Pointer[ui.Context]
 	state    *State
 	stateRev *ui.Signal[uint64]
-	opts     *ui.Memo[*optionsSnapshot]
-	optsDyn  bool
+	opts     Options
 
 	owner        ui.Element
-	ownerProbe   *paintutil.HostProbe
+	ownerDis     ui.Element
 	ownerPainted bool
 	tokens       ui.Reader[*theme.Tokens]
+	effDis       ui.Reader[bool]
 	winSize      ui.Reader[ui.Size]
 	winHidden    ui.Reader[bool]
+	winActive    ui.Reader[bool]
 	inView       ui.Reader[bool]
 	reduced      ui.Reader[bool]
 	dirSig       ui.Reader[ui.Direction]
 
-	paintActionSig      *ui.Signal[imagecore.PaintAction]
+	paintActionSig      *ui.Signal[int]
 	flightGenSig        *ui.Signal[uint64]
 	modalOpenSig        *ui.Signal[bool]
-	layoutSig           *ui.Signal[imagecore.StageLayout]
-	itemSig             *ui.Signal[Item]
+	layoutSig           *ui.Signal[*imagecore.StageLayout]
+	itemSig             *ui.Signal[*Item]
 	effectiveReducedSig *ui.Signal[bool]
 	exitDoneSig         *ui.Signal[uint64]
-	optsVerSig          *ui.Signal[uint64]
 
 	activeFlight  *flightHandle
 	exitCancel    func()
@@ -312,6 +301,38 @@ type viewerController struct {
 	inlineActionsSlot  handlepool.Slot
 	stackedActionsSlot handlepool.Slot
 	cancelStageDrag    func()
+}
+
+func (vc *viewerController) ctx() *ui.Context {
+	return vc.ctxWeak.Value()
+}
+
+func (vc *viewerController) currentLayout() imagecore.StageLayout {
+	if l := vc.layoutSig.Get(); l != nil {
+		return *l
+	}
+	return zeroStageLayout
+}
+
+func (vc *viewerController) peekLayout() imagecore.StageLayout {
+	if l := vc.layoutSig.Peek(); l != nil {
+		return *l
+	}
+	return zeroStageLayout
+}
+
+func (vc *viewerController) currentItem() Item {
+	if it := vc.itemSig.Get(); it != nil {
+		return *it
+	}
+	return zeroViewerItem
+}
+
+func (vc *viewerController) peekItem() Item {
+	if it := vc.itemSig.Peek(); it != nil {
+		return *it
+	}
+	return zeroViewerItem
 }
 
 func (vc *viewerController) cancelExitTimer() {
@@ -334,7 +355,12 @@ func (vc *viewerController) scheduleExitTimer(dur time.Duration) {
 		vc.exitDoneSig.Set(vc.exitDoneSig.Peek() + 1)
 		return
 	}
-	vc.exitCancel = vc.c.After(dur, func() {
+	c := vc.ctx()
+	if c == nil {
+		vc.exitDoneSig.Set(vc.exitDoneSig.Peek() + 1)
+		return
+	}
+	vc.exitCancel = c.After(dur, func() {
 		vc.exitCancel = nil
 		if vc.alive {
 			vc.exitDoneSig.Set(vc.exitDoneSig.Peek() + 1)
@@ -343,9 +369,9 @@ func (vc *viewerController) scheduleExitTimer(dur time.Duration) {
 }
 
 // ownerAvailableNow synchronously verifies that owner is still live, enabled,
-// and in an active visible window without moving focus.
+// and in a visible window without moving focus.
 func (vc *viewerController) ownerAvailableNow() bool {
-	if !vc.alive || !vc.owner.Valid() || vc.ownerProbe.IsDisabledSync() || vc.winHidden.Peek() {
+	if !vc.alive || !vc.owner.Valid() || vc.effDis.Peek() || paintutil.DisabledNow(vc.owner, vc.ownerDis) || vc.winHidden.Peek() {
 		return false
 	}
 	return true
@@ -360,8 +386,8 @@ func (vc *viewerController) setModalOpen(open bool) {
 
 func (vc *viewerController) clearClosedSnapshot() {
 	if !vc.state.IsOpen() {
-		vc.itemSig.Set(Item{})
-		vc.layoutSig.Set(imagecore.StageLayout{})
+		vc.itemSig.Set(&zeroViewerItem)
+		vc.layoutSig.Set(&zeroStageLayout)
 	}
 }
 
@@ -379,7 +405,7 @@ func (vc *viewerController) currentImageRect() imagecore.Rect {
 	if vc.activeFlight != nil && vc.activeFlight.alive {
 		return vc.activeFlight.currentImageRect()
 	}
-	layout := vc.layoutSig.Peek()
+	layout := vc.peekLayout()
 	if !layout.HasImage {
 		return imagecore.Rect{}
 	}
@@ -387,23 +413,20 @@ func (vc *viewerController) currentImageRect() imagecore.Rect {
 	return layout.ImageRect(layout.TargetW, layout.TargetH, px, py)
 }
 
-func (vc *viewerController) currentOpts() Options {
-	return cmp.Or(vc.opts.Peek(), &optionsSnapshot{}).opts
-}
-
-func (vc *viewerController) sync(winSize ui.Size, hidden, inView, ownerDisabled, reduced bool, options *optionsSnapshot) {
+func (vc *viewerController) sync(winSize ui.Size, hidden, winActive, inView, ownerDisabled, reduced bool) {
 	if !vc.alive {
 		return
 	}
-	if vc.optsDyn {
-		vc.optsVerSig.Set(options.ver)
+	c := vc.ctx()
+	if c == nil {
+		return
 	}
 	if inView {
 		vc.seenInView = true
 	}
 	hasLayout := inView || !vc.seenInView && !vc.ownerPainted
 
-	now := vc.c.Now()
+	now := c.Now()
 	exitDur := vc.resolveExitDuration()
 	if vc.state.core.NeedsPaintLayer(now, exitDur) {
 		if !hasLayout || ownerDisabled {
@@ -413,7 +436,7 @@ func (vc *viewerController) sync(winSize ui.Size, hidden, inView, ownerDisabled,
 				vc.activeFlight.jumpAll()
 			}
 			vc.setModalOpen(false)
-			vc.paintActionSig.Set(imagecore.PaintNone)
+			vc.paintActionSig.Set(int(imagecore.PaintNone))
 			vc.clearClosedSnapshot()
 			if vc.state.core.SuspendPaint() {
 				vc.state.bumpLifted()
@@ -422,21 +445,21 @@ func (vc *viewerController) sync(winSize ui.Size, hidden, inView, ownerDisabled,
 		}
 	}
 
-	effReduce := reduced || ownerDisabled || hidden || ((vc.state.core.PaintedOpen() || vc.seenInView) && !inView)
+	effReduce := reduced || ownerDisabled || hidden || !winActive || ((vc.state.core.PaintedOpen() || vc.seenInView) && !inView)
 	step := vc.state.core.AdvancePaint(now, effReduce, hidden, exitDur)
 	switch step.Action {
 	case imagecore.PaintNone:
 		vc.clearExitState()
 		vc.scrimVisible = false
 		vc.setModalOpen(false)
-		vc.paintActionSig.Set(imagecore.PaintNone)
+		vc.paintActionSig.Set(int(imagecore.PaintNone))
 		vc.clearClosedSnapshot()
 		return
 
 	case imagecore.PaintExitFlight:
 		vc.setModalOpen(false)
 		vc.effectiveReducedSig.Set(step.ReduceMotion)
-		vc.paintActionSig.Set(imagecore.PaintExitFlight)
+		vc.paintActionSig.Set(int(imagecore.PaintExitFlight))
 		vc.flightGenSig.Set(step.Generation)
 		if vc.activeFlight != nil && vc.activeFlight.gen == step.Generation {
 			exitDur = vc.activeFlight.startExit()
@@ -467,17 +490,17 @@ func (vc *viewerController) sync(winSize ui.Size, hidden, inView, ownerDisabled,
 		HasMetadata: item.Metadata != "",
 		Loading:     item.Loading,
 		HasError:    item.Error != "",
-		HideCaption: options.opts.HideCaption,
+		HideCaption: vc.opts.HideCaption,
 	})
 	panX, panY := vc.state.core.Pan()
 	immediate := vc.state.core.Immediate()
 	vc.state.core.ClearImmediate()
 
 	vc.effectiveReducedSig.Set(step.ReduceMotion)
-	vc.layoutSig.Set(layout)
-	vc.itemSig.Set(item)
+	vc.layoutSig.Set(new(layout))
+	vc.itemSig.Set(new(item))
 	vc.flightGenSig.Set(step.Generation)
-	vc.paintActionSig.Set(imagecore.PaintOpen)
+	vc.paintActionSig.Set(int(imagecore.PaintOpen))
 	if vc.activeFlight != nil && vc.activeFlight.gen == step.Generation {
 		vc.activeFlight.updateOpen(layout, item, panX, panY, immediate, step.ReduceMotion)
 	}
@@ -491,39 +514,11 @@ func (vc *viewerController) sync(winSize ui.Size, hidden, inView, ownerDisabled,
 // once per window scope (or per owner container with a stable Key). Once
 // closed and settled, Viewer builds no overlays and requests zero frames.
 // Passing a nil state returns an empty element.
-func Viewer[V OptionsValue](state *State, o V) ui.Element {
-	return mountViewer(state, o)
-}
-
-func mountViewer(state *State, o any) ui.Element {
+func Viewer(state *State, o Options) ui.Element {
 	if state == nil {
 		return ui.Element{}
 	}
 	c := ui.Current()
-	// One publication carries both options and the action-slot revision.
-	var read func() Options
-	switch src := o.(type) {
-	case func() Options:
-		read = src
-	case ui.Reader[Options]:
-		if !readers.IsNil(src) {
-			read = src.Get
-		}
-	}
-	optsDyn := read != nil
-	var ver uint64
-	optsSnap := ui.NewMemoFunc(func() *optionsSnapshot {
-		if read == nil {
-			opt, _ := o.(Options)
-			return &optionsSnapshot{opts: opt}
-		}
-		opts := read()
-		ver++
-		return &optionsSnapshot{opts: opts, ver: ver}
-	}, nil)
-	// A suspended source has no snapshot until its first successful read.
-	initial := cmp.Or(optsSnap.Peek(), &optionsSnapshot{})
-
 	owner := ui.Box().
 		Style(paintutil.AnchorStyle).
 		PassThrough(true).
@@ -531,43 +526,51 @@ func mountViewer(state *State, o any) ui.Element {
 		DimDisabled(false)
 
 	var vc *viewerController
-	ownerProbe := paintutil.ObserveHost(owner)
-	ownerProbe.BeforePaint = func() {
-		vc.ownerPainted = true
-		if vc.alive && ownerProbe.IsDisabledSync() {
-			vc.cancelExitTimer()
-		}
+	tokens := paintutil.ObserveTheme(owner)
+	effDis := paintutil.EffectiveDisabled(owner)
+	ownerDis := paintutil.DisabledProbe(owner)
+	if paintObs, ok := paintutil.PassiveCanvas(owner, paintutil.ProbeStyle); ok {
+		paintObs.Draw(func(p *ui.Painter, _ ui.Rect) {
+			if vc == nil {
+				return
+			}
+			vc.ownerPainted = true
+			if vc.alive && p.Disabled() {
+				vc.cancelExitTimer()
+			}
+		})
 	}
 	dirSig := mount.WatchDirection(c, owner)
 
-	reduced := mount.OptionsReduced(optsDyn, initial.opts.ReduceMotion, func() bool { return optsSnap.Get().opts.ReduceMotion })
+	reduced := motion.Reduced(false)
 	winSize := c.Size()
 	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
 	inView := owner.InView(ui.InViewOptions{})
 
 	vc = &viewerController{
-		c:        c,
+		ctxWeak:  weak.Make(c),
 		state:    state,
 		stateRev: state.signal(),
-		opts:     optsSnap,
-		optsDyn:  optsDyn,
+		opts:     o,
 
 		owner:               owner,
-		ownerProbe:          ownerProbe,
-		tokens:              ownerProbe.Tokens(),
+		ownerDis:            ownerDis,
+		tokens:              tokens,
+		effDis:              effDis,
 		winSize:             winSize,
 		winHidden:           winHidden,
+		winActive:           winActive,
 		inView:              inView,
 		reduced:             reduced,
 		dirSig:              dirSig,
-		paintActionSig:      ui.NewSignal(imagecore.PaintNone).OwnedWrite(),
+		paintActionSig:      ui.NewSignal(int(imagecore.PaintNone)).OwnedWrite(),
 		flightGenSig:        ui.NewSignal[uint64](0).OwnedWrite(),
 		modalOpenSig:        ui.NewSignal(false).OwnedWrite(),
-		layoutSig:           ui.NewSignal(imagecore.StageLayout{}).OwnedWrite(),
-		itemSig:             ui.NewSignal(Item{}).OwnedWrite(),
+		layoutSig:           ui.NewSignal(&zeroStageLayout).OwnedWrite(),
+		itemSig:             ui.NewSignal(&zeroViewerItem).OwnedWrite(),
 		effectiveReducedSig: ui.NewSignal(false).OwnedWrite(),
 		exitDoneSig:         ui.NewSignal[uint64](0).OwnedWrite(),
-		optsVerSig:          ui.NewSignal(initial.ver).OwnedWrite(),
 		alive:               true,
 	}
 
@@ -578,39 +581,85 @@ func mountViewer(state *State, o any) ui.Element {
 			vc.activeFlight.jumpAll()
 			vc.activeFlight = nil
 		}
+		vc.inlineActionsSlot.Release()
+		vc.stackedActionsSlot.Release()
+		vc.cancelStageDrag = nil
+		vc.modalPanel = ui.Element{}
+		vc.ownerDis = ui.Element{}
+		vc.owner = ui.Element{}
 		if vc.state.core.SuspendPaint() {
 			vc.state.bump()
 		}
 	})
 
 	// Seed initial state synchronously before mounting overlays so callers that
-	// open state before NewTester observe resolved layout and modal chrome on
+	// open state before mount observe resolved layout and modal chrome on
 	// Frame 1 without an extra pending frame.
 	initWinSize := winSize.Peek()
 	initWinHidden := winHidden.Peek()
+	initWinActive := winActive.Peek()
 	initReduced := reduced.Peek()
-	vc.sync(initWinSize, initWinHidden, false, false, initReduced, initial)
+	vc.sync(initWinSize, initWinHidden, initWinActive, false, false, initReduced)
 
-	// Reactive driver for state, viewport, visibility, disabled, and option updates.
-	readers.WatchSnapshot(func() viewerEnvKey {
-		return viewerEnvKey{
-			rev:           vc.stateRev.Get(),
-			winSize:       winSize.Get(),
-			winHidden:     winHidden.Get(),
-			ownerInView:   inView.Get(),
-			ownerDisabled: ownerProbe.Get(),
-			reduced:       reduced.Get(),
-			exitDone:      vc.exitDoneSig.Get(),
-			options:       optsSnap.Get(),
+	// Reactive driver for state, viewport, visibility, disabled, and motion updates.
+	var (
+		envGen    uint64
+		lastRev   = vc.stateRev.Peek()
+		lastW     = math.Float32bits(initWinSize.Width)
+		lastH     = math.Float32bits(initWinSize.Height)
+		lastFlags uint8
+		lastExit  = vc.exitDoneSig.Peek()
+	)
+	if initWinHidden {
+		lastFlags |= 1 << 0
+	}
+	if initWinActive {
+		lastFlags |= 1 << 1
+	}
+	if initReduced {
+		lastFlags |= 1 << 4
+	}
+	readers.WatchUint64(func() uint64 {
+		rev := vc.stateRev.Get()
+		sz := winSize.Get()
+		wBits, hBits := math.Float32bits(sz.Width), math.Float32bits(sz.Height)
+		var flags uint8
+		if winHidden.Get() {
+			flags |= 1 << 0
 		}
-	}, func(next, _ viewerEnvKey) {
-		vc.sync(next.winSize, next.winHidden, next.ownerInView, next.ownerDisabled, next.reduced, next.options)
+		if winActive.Get() {
+			flags |= 1 << 1
+		}
+		if inView.Get() {
+			flags |= 1 << 2
+		}
+		if effDis.Get() {
+			flags |= 1 << 3
+		}
+		if reduced.Get() {
+			flags |= 1 << 4
+		}
+		exitDone := vc.exitDoneSig.Get()
+		if rev != lastRev || wBits != lastW || hBits != lastH || flags != lastFlags || exitDone != lastExit {
+			lastRev, lastW, lastH, lastFlags, lastExit = rev, wBits, hBits, flags, exitDone
+			envGen++
+		}
+		return envGen
+	}, func(_, _ uint64) {
+		vc.sync(
+			ui.Size{Width: math.Float32frombits(lastW), Height: math.Float32frombits(lastH)},
+			lastFlags&(1<<0) != 0,
+			lastFlags&(1<<1) != 0,
+			lastFlags&(1<<2) != 0,
+			lastFlags&(1<<3) != 0,
+			lastFlags&(1<<4) != 0,
+		)
 	})
 
 	// Layer 1 & 2 (bottom): Scrim + Image Flight inside a single pass-through
 	// overlay.Owner mounted strictly while open or playing an exit flight.
 	showPaint := ui.NewMemo(func() bool {
-		return vc.paintActionSig.Get() != imagecore.PaintNone
+		return vc.paintActionSig.Get() != int(imagecore.PaintNone)
 	})
 	ui.Show(showPaint, func() {
 		overlay.Owner("iv-paint-"+state.core.InstanceKey(), func(_ ui.Element) {
@@ -628,7 +677,7 @@ func mountViewer(state *State, o any) ui.Element {
 
 	// Bridge DialogBase-initiated dismissal (Escape / outside press) back to State,
 	// or refuse dismissal if owner became disabled or window hid.
-	ui.Watch(vc.modalOpenSig.Get, func(openNow, prev bool) {
+	readers.WatchBool(vc.modalOpenSig.Get, func(openNow, prev bool) {
 		if !vc.alive || openNow || !prev || !vc.wantModalOpen || !vc.state.IsOpen() {
 			return
 		}
@@ -647,11 +696,11 @@ func mountViewer(state *State, o any) ui.Element {
 }
 
 func (vc *viewerController) mountFlightLayer(gen uint64) {
-	layout := vc.layoutSig.Peek()
-	item := vc.itemSig.Peek()
+	layout := vc.peekLayout()
+	item := vc.peekItem()
 	panX, panY := vc.state.core.Pan()
 	reduceMotion := vc.effectiveReducedSig.Peek()
-	mountingExit := vc.paintActionSig.Peek() == imagecore.PaintExitFlight
+	mountingExit := imagecore.PaintAction(vc.paintActionSig.Peek()) == imagecore.PaintExitFlight
 	keepScrim := vc.scrimVisible && !mountingExit
 
 	initScrim := float32(1)
@@ -702,6 +751,8 @@ func (vc *viewerController) mountFlightLayer(gen uint64) {
 	vc.activeFlight = fh
 	ui.OnCleanup(func() {
 		fh.alive = false
+		fh.item = Item{}
+		fh.imageSrcSig.Set(nil)
 		if vc.activeFlight == fh {
 			vc.activeFlight = nil
 		}
@@ -733,12 +784,14 @@ func (vc *viewerController) mountFlightLayer(gen uint64) {
 		flightContainer.Draw(func(_ *ui.Painter, _ ui.Rect) {
 			if fh.alive && !fh.openedFlight && !fh.openPosted && !fh.exitStarted {
 				fh.openPosted = true
-				vc.c.Post(func() {
-					if !vc.alive || !fh.alive || vc.activeFlight != fh || fh.openedFlight || fh.exitStarted {
-						return
-					}
-					fh.startOpenFlight(vc.effectiveReducedSig.Peek() || vc.ownerProbe.IsDisabledSync(), keepScrim)
-				})
+				if cx := vc.ctx(); cx != nil {
+					cx.Post(func() {
+						if !vc.alive || !fh.alive || vc.activeFlight != fh || fh.openedFlight || fh.exitStarted {
+							return
+						}
+						fh.startOpenFlight(vc.effectiveReducedSig.Peek() || !vc.ownerAvailableNow(), keepScrim)
+					})
+				}
 			}
 		})
 	}
@@ -754,7 +807,7 @@ func (vc *viewerController) mountFlightLayer(gen uint64) {
 		if imagecore.ValidImageSize(iw, ih) && w > 0 {
 			h = w * (ih / iw)
 		}
-		return vc.layoutSig.Get().ImageOverflows(w, h)
+		return vc.currentLayout().ImageOverflows(w, h)
 	})
 
 	flightContainer.Children(func() {
@@ -845,14 +898,16 @@ func (vc *viewerController) mountFlightLayer(gen uint64) {
 
 	if mountingExit {
 		dur := fh.startExit()
-		now := vc.c.Now()
-		if vc.exitGen != gen || vc.exitDeadline.IsZero() {
-			vc.exitGen = gen
-			vc.exitDur = dur
-			vc.exitDeadline = now.Add(dur)
-		}
-		if vc.exitCancel == nil {
-			vc.scheduleExitTimer(vc.exitDeadline.Sub(now))
+		if cx := vc.ctx(); cx != nil {
+			now := cx.Now()
+			if vc.exitGen != gen || vc.exitDeadline.IsZero() {
+				vc.exitGen = gen
+				vc.exitDur = dur
+				vc.exitDeadline = now.Add(dur)
+			}
+			if vc.exitCancel == nil {
+				vc.scheduleExitTimer(vc.exitDeadline.Sub(now))
+			}
 		}
 	}
 }
@@ -867,9 +922,11 @@ func (vc *viewerController) mountModal(back, panel ui.Element) {
 
 	// Mirror caller subtree direction onto the modal dialog layer.
 	panel.Direction(vc.dirSig.Peek())
-	readers.WatchSnapshot(vc.dirSig.Get, func(next, _ ui.Direction) {
+	readers.WatchInt(func() int {
+		return int(vc.dirSig.Get())
+	}, func(next, _ int) {
 		if panel.Valid() {
-			panel.Direction(next)
+			panel.Direction(ui.Direction(next))
 		}
 	})
 
@@ -877,21 +934,19 @@ func (vc *viewerController) mountModal(back, panel ui.Element) {
 	panel.Style(
 		s.MinWidth(0),
 		s.Dynamic(func() s.Attr {
-			l := vc.layoutSig.Get()
+			l := vc.currentLayout()
 			return s.Of(s.Width(l.WindowW), s.Height(l.WindowH))
 		}),
 	).Label(func() string {
-		item := vc.itemSig.Get()
-		opt := vc.opts.Get().opts
-		if opt.Label != "" {
-			return opt.Label
+		if lbl := prop.ReadText(vc.opts.Label); lbl != "" {
+			return lbl
 		}
-		if item.Title != "" {
+		if item := vc.currentItem(); item.Title != "" {
 			return item.Title
 		}
-		return i18n.TextFor(i18n.ResolveLocaleIn(vc.c), "imageViewerLabel", nil)
+		return i18n.TextFor(i18n.ResolveLocaleIn(vc.ctx()), "imageViewerLabel", nil)
 	}).Description(func() string {
-		return vc.itemSig.Get().Caption
+		return vc.currentItem().Caption
 	})
 
 	// Bind modal keyboard commands (Escape, arrows, zoom keys, numpad) on panel.
@@ -902,7 +957,7 @@ func (vc *viewerController) mountModal(back, panel ui.Element) {
 
 	// Empty / loading / error center card when no valid image is present.
 	hasEmpty := ui.NewMemo(func() bool {
-		return !vc.layoutSig.Get().HasImage
+		return !vc.currentLayout().HasImage
 	})
 	ui.Show(hasEmpty, func() {
 		vc.mountEmptyCard()
@@ -916,7 +971,7 @@ func (vc *viewerController) mountModal(back, panel ui.Element) {
 
 	// Quiet bottom caption / metadata / status pill.
 	hasFooter := ui.NewMemo(func() bool {
-		return vc.layoutSig.Get().HasFooter
+		return vc.currentLayout().HasFooter
 	})
 	ui.Show(hasFooter, func() {
 		vc.mountViewerFooter()
@@ -927,7 +982,7 @@ func (vc *viewerController) mountEmptyCard() {
 	card := ui.Column().Key("viewer-empty").Style(
 		s.Position(s.Absolute),
 		s.Dynamic(func() s.Attr {
-			l := vc.layoutSig.Get()
+			l := vc.currentLayout()
 			return s.Of(
 				s.Left(l.WindowW*0.5),
 				s.Top(l.WindowH*0.5),
@@ -939,21 +994,21 @@ func (vc *viewerController) mountEmptyCard() {
 		s.Align(s.Center),
 		s.Gap(6),
 	)
-	styleViewerFloating(card, vc.tokens)
+	paintutil.FloatingSurface(card, vc.tokens)
 	card.Children(func() {
 		ui.Icon(icons.Image()).Style(
 			s.Size(20),
 			paintutil.MutedText(vc.tokens),
 		)
 		ui.Text(func() string {
-			item := vc.itemSig.Get()
+			item := vc.currentItem()
 			if item.Error != "" {
 				return item.Error
 			}
 			if item.Loading {
-				return i18n.TextFor(i18n.ResolveLocaleIn(vc.c), "imageViewerLoading", nil)
+				return i18n.TextFor(i18n.ResolveLocaleIn(vc.ctx()), "imageViewerLoading", nil)
 			}
-			return i18n.TextFor(i18n.ResolveLocaleIn(vc.c), "imageViewerUnavailable", nil)
+			return i18n.TextFor(i18n.ResolveLocaleIn(vc.ctx()), "imageViewerUnavailable", nil)
 		}).Style(
 			paintutil.BodySize(vc.tokens),
 			paintutil.PrimaryText(vc.tokens),

@@ -288,7 +288,7 @@ func (s *State) commitNewSessionLaunch(locale string, ev composer.SubmitEvent) {
 			Title:        title,
 			ProviderIcon: icon,
 			Runtime:      status.RuntimeAgent,
-			Status:       status.SessionStatusOptions{Tone: status.SessionRunning},
+			Status:       sidebar.SessionStatus{Tone: status.SessionRunning},
 		}
 		if !s.nav.insertLaunchedSession(proj.ID, resolvedWTID, sess, true) {
 			return
@@ -324,7 +324,7 @@ func (s *State) commitNewSessionLaunch(locale string, ev composer.SubmitEvent) {
 		Title:        title,
 		ProviderIcon: toolIcon,
 		Runtime:      status.RuntimeCLI,
-		Status:       status.SessionStatusOptions{Tone: status.SessionRunning},
+		Status:       sidebar.SessionStatus{Tone: status.SessionRunning},
 	}
 	if !s.nav.insertLaunchedSession(proj.ID, resolvedWTID, sess, true) {
 		return

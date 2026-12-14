@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestTextPanelEnterAndEscapeBlockedAfterSessionReopen(t *testing.T) {
@@ -22,21 +23,19 @@ func TestTextPanelEnterAndEscapeBlockedAfterSessionReopen(t *testing.T) {
 			state.OpenDraft(nil, initSrc)
 			confirms, closes := 0, 0
 			tt := testkit.New(t, func() {
-				floatingpanel.TextPanel(&state, initSrc, floatingpanel.TextPanelOptions{
+				floatingpanel.TextPanel(&state, srcSig.Get, floatingpanel.TextPanelOptions{
 					PanelOptions: floatingpanel.PanelOptions{
-						Title:        "Edit",
-						ReduceMotion: true,
-						OnClose:      func() { closes++ },
+						Title:   prop.Str("Edit"),
+						OnClose: func() { closes++ },
 					},
-					SourceFunc:       srcSig.Get,
-					Label:            "Name",
+					Label:            prop.Str("Name"),
 					ConfirmUnchanged: true,
 					OnConfirm: func(floatingpanel.Change) error {
 						confirms++
 						return nil
 					},
 				}).Key("editor")
-			}, testkit.WithSize(640, 400))
+			}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			if !tt.Focused("Name") {
 				t.Fatal("editor did not open focused")
@@ -75,21 +74,19 @@ func TestTextPanelEnterRevalidatesLiveHostStateWithoutFrame(t *testing.T) {
 		state.OpenDraft(nil, initSrc)
 		staleConfirms, closes := 0, 0
 		tt := testkit.New(t, func() {
-			floatingpanel.TextPanel(&state, initSrc, floatingpanel.TextPanelOptions{
+			floatingpanel.TextPanel(&state, srcSig.Get, floatingpanel.TextPanelOptions{
 				PanelOptions: floatingpanel.PanelOptions{
-					Title:        "Edit",
-					ReduceMotion: true,
-					OnClose:      func() { closes++ },
+					Title:   prop.Str("Edit"),
+					OnClose: func() { closes++ },
 				},
-				SourceFunc:       srcSig.Get,
-				Label:            "Name",
+				Label:            prop.Str("Name"),
 				ConfirmUnchanged: true,
 				OnConfirm: func(floatingpanel.Change) error {
 					staleConfirms++
 					return nil
 				},
 			}).Key("editor")
-		}, testkit.WithSize(640, 400))
+		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		if !tt.Focused("Name") {
 			t.Fatal("editor did not open focused")
@@ -111,21 +108,19 @@ func TestTextPanelEnterRevalidatesLiveHostStateWithoutFrame(t *testing.T) {
 		state.OpenDraft(nil, initSrc)
 		confirms, closes := 0, 0
 		tt := testkit.New(t, func() {
-			floatingpanel.TextPanel(&state, initSrc, floatingpanel.TextPanelOptions{
+			floatingpanel.TextPanel(&state, srcSig.Get, floatingpanel.TextPanelOptions{
 				PanelOptions: floatingpanel.PanelOptions{
-					Title:        "Edit",
-					ReduceMotion: true,
-					OnClose:      func() { closes++ },
+					Title:   prop.Str("Edit"),
+					OnClose: func() { closes++ },
 				},
-				SourceFunc:       srcSig.Get,
-				Label:            "Name",
+				Label:            prop.Str("Name"),
 				ConfirmUnchanged: true,
 				OnConfirm: func(floatingpanel.Change) error {
 					confirms++
 					return nil
 				},
 			}).Key("editor")
-		}, testkit.WithSize(640, 400))
+		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 
 		srcSig.Set(floatingpanel.Source{ID: "doc-a", Revision: 2, Value: "External update"})
@@ -143,21 +138,20 @@ func TestTextPanelEnterRevalidatesLiveHostStateWithoutFrame(t *testing.T) {
 		busySig := ui.NewSignal(false)
 		confirms, closes := 0, 0
 		tt := testkit.New(t, func() {
-			floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
+			floatingpanel.TextPanel(&state, constSource(source), floatingpanel.TextPanelOptions{
 				PanelOptions: floatingpanel.PanelOptions{
-					Title:        "Edit",
-					ReduceMotion: true,
-					OnClose:      func() { closes++ },
+					Title:   prop.Str("Edit"),
+					OnClose: func() { closes++ },
 				},
-				Label:            "Name",
-				BusyFunc:         busySig.Get,
+				Label:            prop.Str("Name"),
+				Busy:             busySig.Get,
 				ConfirmUnchanged: true,
 				OnConfirm: func(floatingpanel.Change) error {
 					confirms++
 					return nil
 				},
 			}).Key("editor")
-		}, testkit.WithSize(640, 400))
+		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 
 		busySig.Set(true)
@@ -179,16 +173,17 @@ func TestTextPanelEnterRevalidatesLiveHostStateWithoutFrame(t *testing.T) {
 			return nil
 		}, nil)
 		tt := testkit.New(t, func() {
-			floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
+			floatingpanel.TextPanel(&state, constSource(source), floatingpanel.TextPanelOptions{
 				PanelOptions: floatingpanel.PanelOptions{
-					Title:        "Edit",
-					ReduceMotion: true,
+					Title: prop.Str("Edit"),
 				},
-				Label:            "Name",
+				Label:            prop.Str("Name"),
 				ConfirmUnchanged: true,
-				OnConfirmFunc:    onConfirmSig.Get,
+				OnConfirm: func(ch floatingpanel.Change) error {
+					return onConfirmSig.Peek()(ch)
+				},
 			}).Key("editor")
-		}, testkit.WithSize(640, 400))
+		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Type("Renamed")
 
@@ -207,21 +202,20 @@ func TestTextPanelEnterRevalidatesLiveHostStateWithoutFrame(t *testing.T) {
 		busySig := ui.NewSignal(false)
 		confirms := 0
 		tt := testkit.New(t, func() {
-			floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
+			floatingpanel.TextPanel(&state, constSource(source), floatingpanel.TextPanelOptions{
 				PanelOptions: floatingpanel.PanelOptions{
-					Title:        "Note",
-					ReduceMotion: true,
+					Title: prop.Str("Note"),
 				},
-				Label:            "Note",
+				Label:            prop.Str("Note"),
 				Multiline:        true,
-				BusyFunc:         busySig.Get,
+				Busy:             busySig.Get,
 				ConfirmUnchanged: true,
 				OnConfirm: func(floatingpanel.Change) error {
 					confirms++
 					return nil
 				},
 			}).Key("editor")
-		}, testkit.WithSize(640, 400))
+		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 
 		tt.Key(0, ui.KeyEnter)
@@ -244,22 +238,22 @@ func TestTextPanelLiveOptionsRevalidatedAcrossSave(t *testing.T) {
 	state.OpenDraft(nil, source)
 
 	handler1Calls, handler2Calls := 0, 0
-	confirmUnchanged := ui.NewSignal(true)
 	onConfirmSig := ui.NewSignalFunc[func(floatingpanel.Change) error](func(floatingpanel.Change) error {
 		handler1Calls++
 		return nil
 	}, nil)
 	tt := testkit.New(t, func() {
-		floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
+		floatingpanel.TextPanel(&state, constSource(source), floatingpanel.TextPanelOptions{
 			PanelOptions: floatingpanel.PanelOptions{
-				Title:        "Edit",
-				ReduceMotion: true,
+				Title: prop.Str("Edit"),
 			},
-			Label:                "Name",
-			ConfirmUnchangedFunc: confirmUnchanged.Get,
-			OnConfirmFunc:        onConfirmSig.Get,
+			Label:            prop.Str("Name"),
+			ConfirmUnchanged: true,
+			OnConfirm: func(ch floatingpanel.Change) error {
+				return onConfirmSig.Peek()(ch)
+			},
 		}).Key("editor")
-	}, testkit.WithSize(640, 400))
+	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	release := pressAction(t, tt, "Save")
@@ -268,16 +262,6 @@ func TestTextPanelLiveOptionsRevalidatedAcrossSave(t *testing.T) {
 	if handler1Calls != 0 || handler2Calls != 1 || state.IsOpen() {
 		t.Fatalf("live OnConfirm swap: h1=%d h2=%d open=%v, want h1=0 h2=1 open=false",
 			handler1Calls, handler2Calls, state.IsOpen())
-	}
-
-	state.OpenDraft(nil, source)
-	tt.Frame()
-	release = pressAction(t, tt, "Save")
-	confirmUnchanged.Set(false)
-	release()
-	if handler2Calls != 1 || state.IsOpen() {
-		t.Fatalf("live ConfirmUnchanged=false: h2=%d open=%v, want h2=1 open=false",
-			handler2Calls, state.IsOpen())
 	}
 }
 
@@ -292,10 +276,9 @@ func TestTriggerLateDisabledSuppressesClick(t *testing.T) {
 			OnOpen: func() { opens++; state.Open(&anchor) },
 		}).Key("trigger").Disabled(disabled)
 		floatingpanel.Panel(&state, floatingpanel.PanelOptions{
-			Title:        "Editor",
-			ReduceMotion: true,
+			Title: prop.Str("Editor"),
 		}, nil, nil).Key("panel")
-	}, testkit.WithSize(480, 320))
+	}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 
 	release := pressAction(t, tt, "Open")
 	disabled.Set(true)
@@ -311,12 +294,11 @@ func TestPanelDismissalIgnoresReopenedGeneration(t *testing.T) {
 	closes := 0
 	tt := testkit.New(t, func() {
 		floatingpanel.Panel(&state, floatingpanel.PanelOptions{
-			Title:           "Editor",
+			Title:           prop.Str("Editor"),
 			ShowCloseButton: true,
-			ReduceMotion:    true,
 			OnClose:         func() { closes++ },
 		}, func() { ui.Button("Inside").AutoFocus() }, nil).Key("panel")
-	}, testkit.WithSize(640, 400))
+	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	release := pressAction(t, tt, "Close panel")

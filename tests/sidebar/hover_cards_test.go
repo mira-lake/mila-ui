@@ -65,7 +65,7 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 				Program:        "Agent",
 				Title:          "Routing session",
 				Runtime:        status.RuntimeAgent,
-				Status:         status.SessionStatusOptions{Tone: status.SessionRunning, Unread: true, QueuePaused: true},
+				Status:         sidebar.SessionStatus{Tone: status.SessionRunning, Unread: true, QueuePaused: true},
 				WorktreeBranch: "feat/session-nav",
 				Fields:         fields,
 				Workers:        workers,
@@ -160,7 +160,7 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 						ui.Box().Style(s.Width(340)).Children(func() {
 							sidebar.SessionHoverCardContent(sidebar.SessionHoverCardOptions{
 								Program: "Agent", Title: "Session", Runtime: status.RuntimeAgent,
-								Status: status.SessionStatusOptions{Tone: status.SessionRunning, QueuePaused: true},
+								Status: sidebar.SessionStatus{Tone: status.SessionRunning, QueuePaused: true},
 								Fields: fields, Workers: workers[:2], ActiveWorkers: 2, FamilyWorkers: 8,
 								ReduceMotion: true, OnOpenFamily: func() {},
 							})
@@ -200,7 +200,7 @@ func TestSessionAndWorktreeHoverCardsDwellInteractionAndAppearances(t *testing.T
 			sidebar.SessionHoverCard(row, sidebar.SessionHoverCardOptions{
 				ID: "ro-1", Scope: &roScope, ReduceMotion: true,
 				Program: "Agent", Title: "Read-only session", Runtime: status.RuntimeAgent,
-				Status: status.SessionStatusOptions{Tone: status.SessionIdle},
+				Status: sidebar.SessionStatus{Tone: status.SessionIdle},
 				Fields: fields,
 			})
 		})
@@ -294,7 +294,7 @@ func TestSidebarHoverCardsTooltipDelayScalingAndFloor(t *testing.T) {
 						Program:      "Agent",
 						Title:        "Delayed session",
 						Runtime:      status.RuntimeAgent,
-						Status:       status.SessionStatusOptions{Tone: status.SessionRunning},
+						Status:       sidebar.SessionStatus{Tone: status.SessionRunning},
 					})
 				})
 			}, testkit.WithoutTheme(), testkit.WithSize(720, 420)).Tester
@@ -357,7 +357,7 @@ func TestSidebarHoverCardZeroPlacementDefaultsToEndStart(t *testing.T) {
 					Program:      "Agent",
 					Title:        "Session Row",
 					Runtime:      status.RuntimeAgent,
-					Status:       status.SessionStatusOptions{Tone: status.SessionRunning},
+					Status:       sidebar.SessionStatus{Tone: status.SessionRunning},
 				})
 				cardReader = el
 			})

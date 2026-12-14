@@ -38,7 +38,7 @@ func (f *projectConfig) automationSection(tab string) {
 		}
 		settings.Section(settings.SectionOptions{Title: title, Surface: settings.SurfaceGrouped}, func(sec *settings.Scope) {
 			sec.Block(settings.BlockOptions{}, func() {
-				surface.Banner(surface.BannerOptions{Tone: surface.BannerNeutral, Message: text, Borderless: true})
+				surface.Banner(surface.BannerOptions{Tone: wbBannerTone(surface.BannerNeutral), Message: prop.Str(text), Borderless: true})
 			})
 		})
 		if tab == projectConfigTabCarryOver {

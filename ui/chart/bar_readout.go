@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -16,6 +17,7 @@ func buildBarReadoutModel(
 	orderCache *chartcore.BarReadoutOrderCache,
 	g *chartcore.AreaGeometry,
 	index int,
+	unit string,
 	format func(float64) string,
 	o BarChartOptions,
 	target chartcore.ReadoutRowMetrics,
@@ -36,7 +38,7 @@ func buildBarReadoutModel(
 	for _, k := range orderedIdx {
 		series := seriesList[k]
 		val := series.Values[index]
-		display, accessible := chartcore.FormatBarSeriesValue(val, chartcore.BarMode(o.Mode), g, index, sharesEligible, o.Unit, format, loc)
+		display, accessible := chartcore.FormatBarSeriesValue(val, chartcore.BarMode(o.Mode), g, index, sharesEligible, unit, format, loc)
 		metrics = append(metrics, chartcore.ReadoutRowMetrics{
 			SeriesID:        series.ID,
 			Label:           series.Label,
@@ -49,7 +51,7 @@ func buildBarReadoutModel(
 		totDisplay := chartcore.FormatStackTotal(g, index, format, loc)
 		totAcc := totDisplay
 		if g.Complete[index] {
-			totAcc = chartcore.WithUnit(totDisplay, o.Unit)
+			totAcc = chartcore.WithUnit(totDisplay, unit)
 		}
 		metrics = append(metrics, chartcore.ReadoutRowMetrics{
 			Label:           loc.Total,
@@ -61,7 +63,7 @@ func buildBarReadoutModel(
 	}
 	if hasTarget {
 		if target.AccessibleValue == "" {
-			target.AccessibleValue = chartcore.WithUnit(target.Value, o.Unit)
+			target.AccessibleValue = chartcore.WithUnit(target.Value, unit)
 		}
 		metrics = append(metrics, target)
 		colors = append(colors, targetColor)
@@ -87,13 +89,18 @@ type barReading struct {
 	at    chartcore.BarFloatingPlacement
 }
 
-func (state *BarChartState) bindBarReadout(area ui.Element, model *ui.Memo[*barMarks], data *ui.Memo[*barModel], pointer *ui.Signal[barPointerState], settled *ui.Signal[bool], o BarChartOptions, format func(float64) string) *ui.Memo[*barReading] {
+type barReadoutBase struct {
+	index int
+	panel chartReadout
+}
+
+func (state *BarChartState) bindBarReadout(area ui.Element, model *ui.Memo[*barMarks], data *ui.Memo[*barModel], hitSeries *ui.Signal[string], o BarChartOptions, format func(float64) string) *ui.Memo[*barReading] {
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	loc := trendLocale()
-	targetLabel := i18n.Text("barTarget", nil)
 	var cache chartcore.BarReadoutOrderCache
-	reading := ui.NewMemo(func() *barReading {
+
+	// Stage 1: format readout rows only when category, data, unit, targets, or theme change.
+	baseMemo := ui.NewMemo(func() *barReadoutBase {
 		state.updates.cursor.Get()
 		d := data.Get()
 		s := &state.core.Trend
@@ -104,31 +111,62 @@ func (state *BarChartState) bindBarReadout(area ui.Element, model *ui.Memo[*barM
 		}
 		t := tokens.Get()
 		state.targetLabels.Get()
+		loc := trendLocale(c)
+		targetLabel := i18n.TextFor(c.Locale(), "barTarget", nil)
+		unit := prop.ReadText(o.Unit)
 		var targetRow chartcore.ReadoutRowMetrics
 		target, has := state.core.Target(s.Points()[i].ID)
 		if has {
 			targetRow = chartcore.ReadoutRowMetrics{Label: barTargetLabel(target, targetLabel), Value: format(target.Value)}
 		}
-		panel := buildBarReadoutModel(state, *t, loc, &cache, d.geometry, i, format, o, targetRow, t.Chart.Threshold, has, !d.horizontal && d.geometry.Mode != chartcore.AreaOverlay)
-		marks := model.Get()
-		size := area.Size().Get()
-		if ptr := pointer.Get(); ptr.owned && settled.Get() && size.Width > 0 && size.Height > 0 {
-			cat, val := chartcore.BarPointerCoords(ptr.x, ptr.y, size.Width, size.Height, d.horizontal)
-			for _, key := range marks.keys {
-				v := marks.byKey[key]
-				if v.index == i && !v.zero && !v.target && chartcore.HitTestBarMark(cat, val, v.category, v.numeric, v.hairline) {
-					panel.applyEmphasis(s.Series()[v.series].ID)
-				}
-			}
+		panel := buildBarReadoutModel(state, *t, loc, &cache, d.geometry, i, unit, format, o, targetRow, t.Chart.Threshold, has, !o.Horizontal && d.geometry.Mode != chartcore.AreaOverlay)
+		return &barReadoutBase{index: i, panel: panel}
+	})
+
+	// Stage 2: apply emphasized series and run text measurement only when base rows or emphasized series change.
+	measuredMemo := ui.NewMemo(func() *barReadoutBase {
+		base := baseMemo.Get()
+		if base == nil {
+			return nil
+		}
+		t := tokens.Get()
+		panel := base.panel
+		panel.metrics = append([]chartcore.ReadoutRowMetrics(nil), base.panel.metrics...)
+		if hit := hitSeries.Get(); hit != "" {
+			panel.applyEmphasis(hit)
 		}
 		minW := float32(readoutMinWidth)
 		if panel.compact {
 			minW = readoutCompactMinWidth
 		}
 		panel.measure(minW, *t)
-		at := chartcore.PlaceBarFloatingReadout(chartcore.Rect{W: size.Width, H: size.Height}, c.Size().Get().Width, state.core.Categories.Band.Band(i), d.horizontal, panel.preferredWidth, func(w float32) float32 { return panel.heightForWidth(w, t.Typography) }, marks.tops)
-		return &barReading{panel: panel, at: at}
+		return &barReadoutBase{index: base.index, panel: panel}
 	})
+
+	// Stage 3: compute floating readout placement independently of row formatting/measurement.
+	reading := ui.NewMemo(func() *barReading {
+		measured := measuredMemo.Get()
+		if measured == nil {
+			return nil
+		}
+		marks := model.Get()
+		if marks == nil {
+			return nil
+		}
+		t := tokens.Get()
+		size := area.Size().Get()
+		at := chartcore.PlaceBarFloatingReadout(
+			chartcore.Rect{W: size.Width, H: size.Height},
+			c.Size().Get().Width,
+			state.core.Categories.Band.Band(measured.index),
+			o.Horizontal,
+			measured.panel.preferredWidth,
+			func(w float32) float32 { return measured.panel.heightForWidth(w, t.Typography) },
+			marks.tops,
+		)
+		return &barReading{panel: measured.panel, at: at}
+	})
+
 	ui.Dynamic(func() {
 		r := reading.Get()
 		if r == nil || !r.at.Fits {

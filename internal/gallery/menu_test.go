@@ -41,7 +41,10 @@ func TestMenuCatalogFormsAndUsage(t *testing.T) {
 			if index < 8 && !strings.Contains(code, ".Disabled(true)") {
 				t.Fatal("usage disabled mismatch")
 			}
-			if (index == 9 || index >= 11) && !strings.Contains(code, "Disabled: true") {
+			if index == 9 && !strings.Contains(code, "Disabled: prop.True") {
+				t.Fatal("usage disabled mismatch")
+			}
+			if index >= 11 && !strings.Contains(code, "Disabled: true") {
 				t.Fatal("usage disabled mismatch")
 			}
 			if (index == 8 || index == 10) && strings.Contains(code, "Hint: \"F2\"") {
@@ -190,6 +193,7 @@ func TestMenuLongListFlipsAndRevealsLastAction(t *testing.T) {
 	}
 	d.Tall.Set(true)
 	tt.Frame()
+	mustClick(t, tt, trigger)
 	taller, present := tt.AccessByRole(ui.RoleMenu, trigger)
 	if !present || taller.Bounds.H <= panel.Bounds.H || taller.Bounds.Y+taller.Bounds.H > button.Bounds.Y {
 		t.Fatalf("open menu ignored the new height or lost its anchor: %+v", taller.Bounds)

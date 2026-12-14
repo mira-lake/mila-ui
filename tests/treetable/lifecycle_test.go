@@ -15,6 +15,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
 
@@ -42,8 +43,8 @@ func TestTreeTableMountedSnapshotReleasesRowIDs(t *testing.T) {
 			st.SetChecked("row-63", false)
 			h := testkit.New(t, func() {
 				treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil,
-					treetable.Options{Selectable: true, ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
-			}, testkit.WithSize(480, 200))
+					treetable.Options{Selectable: prop.True}).Style(s.Size(s.Fill, s.Fill))
+			}, testkit.WithSize(480, 200), testkit.WithReduceMotion(true))
 			if !h.HasText("row-00") || h.HasText("row-63") {
 				t.Fatal("expected only the first rows in the viewport")
 			}
@@ -125,8 +126,8 @@ func TestTreeTableSnapshotKeepsScrolledCursorAndChecks(t *testing.T) {
 	}
 	h := testkit.New(t, func() {
 		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil,
-			treetable.Options{Selectable: true, ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
-	}, testkit.WithSize(500, 250))
+			treetable.Options{Selectable: prop.True}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(500, 250), testkit.WithReduceMotion(true))
 	clickTreeRow(t, h.Tester, rows[0].Label)
 	h.Key(0, ui.KeyEnd)
 	h.Key(0, ui.KeySpace)
@@ -164,9 +165,9 @@ func TestTreeTableInputAcrossSnapshotBeforeRedraw(t *testing.T) {
 	var activated string
 	h := testkit.New(t, func() {
 		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
-			Selectable: true, ReduceMotion: true, OnActivate: func(id string) { activated = id },
+			Selectable: prop.True, OnActivate: func(id string) { activated = id },
 		}).Style(s.Size(s.Fill, s.Fill))
-	}, testkit.WithSize(600, 500))
+	}, testkit.WithSize(600, 500), testkit.WithReduceMotion(true))
 	replace := func() {
 		t.Helper()
 		if err := st.ReplaceRows(sampleTreeRows()); err != nil {
@@ -218,8 +219,8 @@ func TestTreeTableDisabledDisclosureDuringSnapshot(t *testing.T) {
 			h := testkit.New(t, func() {
 				treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, func(id string, _ int) {
 					ui.Text(func() string { return st.Label(id) })
-				}, treetable.Options{ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
-			}, testkit.WithSize(500, 300))
+				}, treetable.Options{}).Style(s.Size(s.Fill, s.Fill))
+			}, testkit.WithSize(500, 300), testkit.WithReduceMotion(true))
 			clickTreeRow(t, h.Tester, "Locked branch")
 			if st.CurrentID() != "locked" || !h.HasText("Visible child") {
 				t.Fatal("expected the expanded disabled branch to have the cursor")
@@ -254,8 +255,8 @@ func TestDisabledExpansionFollowsHostUpdates(t *testing.T) {
 	h := testkit.New(t, func() {
 		treetable.TreeTable(st, []ui.TableColumn{{Title: "Name"}}, func(id string, _ int) {
 			ui.Text(id)
-		}, treetable.Options{ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
-	}, testkit.WithSize(320, 180))
+		}, treetable.Options{}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(320, 180), testkit.WithReduceMotion(true))
 	for _, open := range []bool{true, false} {
 		st.SetExpanded("locked", open)
 		h.Frame()
@@ -270,11 +271,10 @@ func TestDisabledTreeKeepsOpenBranchDuringRelease(t *testing.T) {
 	st.SetExpanded("platform", true)
 	disabled := ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		treetable.TreeTable(st, []ui.TableColumn{{Title: "Name"}}, nil, treetable.Options{
-			DisabledFunc: disabled.Get,
-			ReduceMotion: true,
-		}).Style(s.Size(s.Fill, s.Fill))
-	}, testkit.WithSize(420, 240))
+		treetable.TreeTable(st, []ui.TableColumn{{Title: "Name"}}, nil, treetable.Options{}).
+			Style(s.Size(s.Fill, s.Fill)).
+			Disabled(disabled)
+	}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
 	row, ok := h.AccessByRole(ui.RoleRow, "Platform")
 	if !ok {
 		t.Fatal("missing open branch")
@@ -378,8 +378,8 @@ func TestTreeTableResolvedNoticeReturnsCurrentToBranch(t *testing.T) {
 		t.Fatal("could not start a read")
 	}
 	h := testkit.New(t, func() {
-		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
-	}, testkit.WithSize(500, 400))
+		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(500, 400), testkit.WithReduceMotion(true))
 	clickTreeRow(t, h.Tester, "Legacy")
 	h.Key(0, ui.KeyDown)
 	if got := st.CurrentID(); got != "" {
@@ -410,10 +410,9 @@ func TestTreeTableEmbeddedEnterDoesNotSubmitCurrentRow(t *testing.T) {
 				ui.Button("Object action").OnClick(func() {})
 			}
 		}, treetable.Options{
-			ReduceMotion: true,
-			OnActivate:   func(id string) { activated = append(activated, id) },
+			OnActivate: func(id string) { activated = append(activated, id) },
 		}).Style(s.Size(s.Fill, s.Fill))
-	}, testkit.WithSize(500, 400))
+	}, testkit.WithSize(500, 400), testkit.WithReduceMotion(true))
 	clickTreeRow(t, h.Tester, "Production")
 	activated = nil
 	if err := h.Click("Object action"); err != nil {
@@ -438,21 +437,26 @@ func TestTreeTableRetryRequiresLoadHandler(t *testing.T) {
 		t.Fatal(err)
 	}
 	st.SetExpanded("legacy", true)
-	loadSig := ui.NewSignalFunc[func(treetable.TreeTableRequest)](nil, nil)
+	hasLoader := ui.NewSignal(false)
+	var got treetable.TreeTableRequest
 	var tableEl ui.Element
 	h := testkit.New(t, func() {
-		tableEl = treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
-			ReduceMotion: true,
-			OnLoadFunc:   loadSig.Get,
-		}).Style(s.Size(s.Fill, s.Fill))
-	}, testkit.WithSize(500, 400))
+		ui.DynamicOn(hasLoader.Get, func(on bool) {
+			var onLoad func(treetable.TreeTableRequest)
+			if on {
+				onLoad = func(r treetable.TreeTableRequest) { got = r }
+			}
+			tableEl = treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
+				OnLoad: onLoad,
+			}).Style(s.Size(s.Fill, s.Fill))
+		})
+	}, testkit.WithSize(500, 400), testkit.WithReduceMotion(true))
 
 	_ = h.Click("重试读取")
 	if tableEl.FocusWithin() && !tableEl.Focused() {
 		t.Error("retry took focus without a load handler")
 	}
-	var got treetable.TreeTableRequest
-	loadSig.Set(func(req treetable.TreeTableRequest) { got = req })
+	hasLoader.Set(true)
 	h.Frame()
 	if err := h.Click("重试读取"); err != nil || got.ID != "legacy" || got.Token == req.Token {
 		t.Fatalf("enabled retry did not dispatch the original branch: request=%+v error=%v", got, err)
@@ -463,8 +467,8 @@ func TestTreeTableResolvedNoticeSurvivesSameFrameReorder(t *testing.T) {
 	st := treeState(t)
 	req, _ := st.RequestChildren("legacy")
 	h := testkit.New(t, func() {
-		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
-	}, testkit.WithSize(500, 400))
+		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(500, 400), testkit.WithReduceMotion(true))
 	clickTreeRow(t, h.Tester, "Legacy")
 	h.Key(0, ui.KeyDown)
 	rows := append([]treetable.TreeTableRow{{ID: "new", Label: "New"}}, sampleTreeRows()...)
@@ -503,10 +507,9 @@ func TestTreeTableFocusedLoadButtonsAcceptEnter(t *testing.T) {
 			var tableEl ui.Element
 			h := testkit.New(t, func() {
 				tableEl = treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
-					ReduceMotion: true,
-					OnLoad:       func(req treetable.TreeTableRequest) { loads = append(loads, req) },
+					OnLoad: func(req treetable.TreeTableRequest) { loads = append(loads, req) },
 				}).Style(s.Size(s.Fill, s.Fill))
-			}, testkit.WithSize(500, 400))
+			}, testkit.WithSize(500, 400), testkit.WithReduceMotion(true))
 			h.Key(0, ui.KeyTab)
 			h.Key(0, ui.KeyTab)
 			if !tableEl.FocusWithin() || tableEl.Focused() {
@@ -518,4 +521,46 @@ func TestTreeTableFocusedLoadButtonsAcceptEnter(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestTreeTablePressReleaseInvalidatedByExpandOrDisableReenable(t *testing.T) {
+	t.Run("expand_between_press_and_release", func(t *testing.T) {
+		st := treeState(t)
+		h := testkit.New(t, func() {
+			treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{}).Style(s.Size(s.Fill, s.Fill))
+		}, testkit.WithSize(500, 400), testkit.WithReduceMotion(true))
+
+		disc := h.MustAccessByRole(ui.RoleDisclosure, "展开 Platform")
+		pt := disc.Bounds.Center()
+		h.Press(pt, 0)
+		st.SetExpanded("platform", true)
+		h.Release(pt)
+		h.Frame()
+		if !st.IsExpanded("platform") {
+			t.Fatal("release flipped host expansion state set between press and release")
+		}
+	})
+
+	t.Run("disable_and_reenable_between_press_and_release", func(t *testing.T) {
+		st := treeState(t)
+		disabled := ui.NewSignal(false)
+		h := testkit.New(t, func() {
+			treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{}).
+				Disabled(disabled).
+				Style(s.Size(s.Fill, s.Fill))
+		}, testkit.WithSize(500, 400), testkit.WithReduceMotion(true))
+
+		row := h.MustAccessByRole(ui.RoleRow, "Platform")
+		pt := ui.Point{X: row.Bounds.X + 80, Y: row.Bounds.Y + row.Bounds.H/2}
+		h.Press(pt, 0)
+		disabled.Set(true)
+		h.Frame()
+		disabled.Set(false)
+		h.Frame()
+		h.Release(pt)
+		h.Frame()
+		if st.IsExpanded("platform") {
+			t.Fatal("release activated row after table was disabled and re-enabled mid-press")
+		}
+	})
 }

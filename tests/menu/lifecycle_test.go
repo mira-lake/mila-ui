@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestDropdownMenuRecoversFocusAfterSubmenuDisabled(t *testing.T) {
@@ -20,7 +21,7 @@ func TestDropdownMenuRecoversFocusAfterSubmenuDisabled(t *testing.T) {
 				{ID: "projects", Label: "Projects", Children: []menu.MenuGroup{{ID: "destinations", Items: []menu.Entry{{ID: "one", Label: "Project One"}}}}, Disabled: disabled.Get()},
 				{ID: "refresh", Label: "Refresh"},
 			}}}
-		}, menu.Options{Label: "Actions", OnAction: func(id string) { selected = id }})
+		}, menu.Options{Label: prop.Str("Actions"), OnAction: func(id string) { selected = id }})
 	}, testkit.WithSize(660, 400))
 	tt := h.Tester
 	menuClick(t, tt, "Actions")
@@ -48,7 +49,7 @@ func TestHoverMenuTypeaheadRetainsKeyboardSession(t *testing.T) {
 		menu.DropdownMenu(open, []menu.MenuGroup{{ID: "general", Items: []menu.Entry{
 			{ID: "new", Label: "New"},
 			{ID: "export", Label: "Export"},
-		}}}, menu.Options{Label: "Actions", Hover: true, OnAction: func(id string) { selected = id }})
+		}}}, menu.Options{Label: prop.Str("Actions"), Hover: true, OnAction: func(id string) { selected = id }})
 	}, testkit.WithSize(500, 320))
 	tt := h.Tester
 	trigger := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
@@ -78,28 +79,25 @@ func TestActionMenuContextHostChangeResetsConfirmation(t *testing.T) {
 func testContextHostChange(t *testing.T, change string) {
 	state := menu.NewActionMenuState()
 	targetKey := ui.NewSignal("first")
-	targetEl := ui.NewSignal(ui.Element{}).OwnedWrite()
 
 	h := testkit.New(t, func() {
 		options := menu.ActionMenuOptions{
-			ObjectID:          "original",
-			TriggerLabel:      "Actions",
-			CancelLabel:       "Cancel",
-			ContextTargetFunc: targetEl.Get,
-			Actions: []menu.ActionItem{
-				{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm delete", OnInvoke: func(string) {}},
+			ObjectID:     prop.Str("original"),
+			TriggerLabel: prop.Str("Actions"),
+			CancelLabel:  prop.Str("Cancel"),
+			Actions: func() []menu.ActionItem {
+				return []menu.ActionItem{
+					{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm delete", OnInvoke: func(string) {}},
+				}
 			},
 		}
-		ui.Dynamic(func() {
-			k := targetKey.Get()
-			if k == "" {
-				targetEl.Set(ui.Element{})
-				return
+		ui.DynamicOn(targetKey.Get, func(k string) {
+			var el ui.Element
+			if k != "" {
+				el = ui.Button("Original")
 			}
-			el := ui.Button("Original")
-			targetEl.Set(el)
+			menu.ActionMenu(state, options, el)
 		})
-		menu.ActionMenu(state, options, ui.Element{})
 	}, testkit.WithSize(500, 320))
 	tt := h.Tester
 	if err := tt.RightClick("Original"); err != nil {
@@ -139,10 +137,12 @@ func TestActionMenuSubmenuFitsOverlappingWindow(t *testing.T) {
 	selected := ""
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(20, 115)).Children(func() {
-			menu.ActionMenu(state, menu.ActionMenuOptions{ObjectID: "original", TriggerLabel: "Actions", Actions: []menu.ActionItem{
-				{ID: "projects", Label: "Projects", Children: []menu.ActionItem{
-					{ID: "move", Label: "Move to another project", OnInvoke: func(id string) { selected = id }},
-				}},
+			menu.ActionMenu(state, menu.ActionMenuOptions{ObjectID: prop.Str("original"), TriggerLabel: prop.Str("Actions"), Actions: func() []menu.ActionItem {
+				return []menu.ActionItem{
+					{ID: "projects", Label: "Projects", Children: []menu.ActionItem{
+						{ID: "move", Label: "Move to another project", OnInvoke: func(id string) { selected = id }},
+					}},
+				}
 			}}, ui.Element{})
 		})
 	}, testkit.WithSize(390, 400))
@@ -163,7 +163,7 @@ func TestActionMenuSubmenuFitsOverlappingWindow(t *testing.T) {
 func TestDropdownMenuCanStartOpen(t *testing.T) {
 	open := ui.NewSignal(true)
 	h := testkit.New(t, func() {
-		menu.DropdownMenu(open, menuChoices(), menu.Options{Label: "Actions"})
+		menu.DropdownMenu(open, menuChoices(), menu.Options{Label: prop.Str("Actions")})
 	}, testkit.WithSize(500, 320))
 	tt := h.Tester
 	if !open.Peek() || !tt.HasText("Open") {
@@ -183,9 +183,11 @@ func TestDropdownMenuRetiresOpenOnUnavailableAnchor(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Hidden(hidden).Disabled(disabled).Children(func() {
 					ui.Show(mounted, func() {
-						menu.DropdownMenu(nil, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{
-							{ID: "copy", Label: "Copy"},
-						}}}, menu.Options{Label: "Actions", OpenFunc: owner.Get, OnAction: func(string) {}})
+						ui.DynamicOn(owner.Get, func(op *ui.Signal[bool]) {
+							menu.DropdownMenu(op, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{
+								{ID: "copy", Label: "Copy"},
+							}}}, menu.Options{Label: prop.Str("Actions"), OnAction: func(string) {}})
+						})
 					})
 				})
 			}, testkit.WithSize(500, 320))
@@ -236,7 +238,7 @@ func TestDropdownMenuDisableCancelsHoverUntilFreshEntry(t *testing.T) {
 	h := testkit.New(t, func() {
 		menu.DropdownMenu(open, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{
 			{ID: "copy", Label: "Copy"},
-		}}}, menu.Options{Label: "Actions", Hover: true, OnAction: func(string) {}}).Disabled(disabled.Get)
+		}}}, menu.Options{Label: prop.Str("Actions"), Hover: true, OnAction: func(string) {}}).Disabled(disabled.Get)
 	}, testkit.WithSize(500, 320))
 	tt := h.Tester
 	trigger := menuAccess(t, tt, ui.RoleMenuButton, "Actions").Bounds
@@ -267,18 +269,16 @@ func TestContextMenuRetiresOpenWhenBindingEnds(t *testing.T) {
 			disabled := ui.NewSignal(false)
 			mounted := ui.NewSignal(true)
 			key := ui.NewSignal("first")
-			targetSig := ui.NewSignal(ui.Element{}).OwnedWrite()
 
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Hidden(hidden).Disabled(disabled).Children(func() {
-					ui.Dynamic(func() {
-						_ = key.Get()
-						targetSig.Set(ui.Button("Target"))
-					})
-					ui.Show(mounted, func() {
-						menu.ContextMenu(ui.Element{}, open, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{
-							{ID: "copy", Label: "Copy"},
-						}}}, menu.ContextMenuOptions{Label: "Context", TargetFunc: targetSig.Get, OnAction: func(string) {}})
+					ui.DynamicOn(key.Get, func(_ string) {
+						target := ui.Button("Target")
+						ui.Show(mounted, func() {
+							menu.ContextMenu(target, open, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{
+								{ID: "copy", Label: "Copy"},
+							}}}, menu.ContextMenuOptions{Label: prop.Str("Context"), OnAction: func(string) {}})
+						})
 					})
 				})
 			}, testkit.WithSize(500, 320))
@@ -332,7 +332,7 @@ func TestActionMenuDropsConfirmationWhenActionChanges(t *testing.T) {
 			actions := ui.NewSignalFunc([]menu.ActionItem{item}, nil)
 			h := testkit.New(t, func() {
 				menu.ActionMenu(state, menu.ActionMenuOptions{
-					ObjectID: "original", TriggerLabel: "Actions", CancelLabel: "Cancel", ActionsFunc: actions.Get,
+					ObjectID: prop.Str("original"), TriggerLabel: prop.Str("Actions"), CancelLabel: prop.Str("Cancel"), Actions: actions.Get,
 				}, ui.Element{})
 			}, testkit.WithSize(500, 320))
 			tt := h.Tester
@@ -393,10 +393,14 @@ func TestActionMenuRetiresOriginalOpening(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Hidden(hidden).Disabled(disabled).Children(func() {
 					ui.Show(mounted, func() {
-						menu.ActionMenu(nil, menu.ActionMenuOptions{
-							StateFunc: state.Get, ObjectIDFunc: object.Get, TriggerLabel: "Actions", CancelLabel: "Cancel",
-							Actions: []menu.ActionItem{{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm delete", OnInvoke: func(string) {}}},
-						}, ui.Element{})
+						ui.DynamicOn(state.Get, func(st *menu.ActionMenuState) {
+							menu.ActionMenu(st, menu.ActionMenuOptions{
+								ObjectID: object.Get, TriggerLabel: prop.Str("Actions"), CancelLabel: prop.Str("Cancel"),
+								Actions: func() []menu.ActionItem {
+									return []menu.ActionItem{{ID: "delete", Label: "Delete", ConfirmLabel: "Confirm delete", OnInvoke: func(string) {}}}
+								},
+							}, ui.Element{})
+						})
 					})
 				})
 			}, testkit.WithSize(500, 320))
@@ -449,7 +453,7 @@ func TestDropdownMenuSameBuildRouteHideAtDwellDeadlineNeverOpens(t *testing.T) {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Hidden(hidden).Children(func() {
 			menu.DropdownMenu(open, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{
 				{ID: "copy", Label: "Copy"},
-			}}}, menu.Options{Label: "Actions", Hover: true, OnAction: func(string) {}})
+			}}}, menu.Options{Label: prop.Str("Actions"), Hover: true, OnAction: func(string) {}})
 		})
 	}, testkit.WithSize(500, 320))
 	tt := h.Tester
@@ -478,7 +482,7 @@ func TestHoverMenuDwellSuppressedWhenKeyboardFocusMovesOutside(t *testing.T) {
 			ui.Button("Middle")
 			menu.DropdownMenu(open, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{
 				{ID: "copy", Label: "Copy"},
-			}}}, menu.Options{Label: "Actions", Hover: true, OnAction: func(string) {}})
+			}}}, menu.Options{Label: prop.Str("Actions"), Hover: true, OnAction: func(string) {}})
 		})
 	}, testkit.WithSize(520, 320))
 	tt := h.Tester

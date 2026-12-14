@@ -223,11 +223,11 @@ func (st *toolHeaderStatus) mountSettledMark(
 				paintutil.MutedText(tokens),
 			).AccessHidden(true)
 		case cardcore.SettledMarkSessionWaiting:
-			status.SessionStatusDot(status.SessionStatusOptions{Tone: status.SessionWaiting, LabelFunc: st.text}).AccessHidden(true)
+			status.SessionStatusDot(func() status.SessionTone { return status.SessionWaiting }, status.SessionStatusOptions{Label: st.text}).AccessHidden(true)
 		case cardcore.SettledMarkSessionError:
-			status.SessionStatusDot(status.SessionStatusOptions{Tone: status.SessionError, LabelFunc: st.text}).AccessHidden(true)
+			status.SessionStatusDot(func() status.SessionTone { return status.SessionError }, status.SessionStatusOptions{Label: st.text}).AccessHidden(true)
 		default:
-			status.SessionStatusDot(status.SessionStatusOptions{Tone: status.SessionIdle, LabelFunc: st.text}).AccessHidden(true)
+			status.SessionStatusDot(func() status.SessionTone { return status.SessionIdle }, status.SessionStatusOptions{Label: st.text}).AccessHidden(true)
 		}
 	})
 }

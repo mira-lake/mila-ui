@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
@@ -26,9 +27,9 @@ func TestTreeTableLastHeaderColumnOmitsTrailingDividerAndKeepsResize(t *testing.
 				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
 					treetable.TreeTable(st, cols, func(id string, col int) {
 						ui.Text(id)
-					}, treetable.Options{Label: "Tree", ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
+					}, treetable.Options{Label: prop.Str("Tree")}).Style(s.Size(s.Fill, s.Fill))
 				})
-			}, testkit.WithSize(560, 260), testkit.WithMode(mode))
+			}, testkit.WithSize(560, 260), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 			h.Frame()
 			img := h.Image()
 
@@ -88,9 +89,9 @@ func TestTreeTableFixedFirstColumnWithOrderTrailingFixedMasksActualLastColumn(t 
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
 			treetable.TreeTable(st, cols, func(id string, col int) {
 				ui.Text(id)
-			}, treetable.Options{Label: "Tree", ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
+			}, treetable.Options{Label: prop.Str("Tree")}).Style(s.Size(s.Fill, s.Fill))
 		})
-	}, testkit.WithSize(560, 260), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(560, 260), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.Frame()
 
 	// Reorder movable columns via native header drag while slot 0 ("Name") stays Fixed:

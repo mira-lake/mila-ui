@@ -57,15 +57,24 @@ func renderOrchMoreButton(state *State, o Options, tok theme.Tokens, open *ui.Si
 
 	surface.PopoverWith(btn, open, surface.PopoverOptions{
 		Placement: surface.PlacementAboveEnd,
-		WidthFunc: func() float32 {
-			if winW := c.Size().Get().Width; winW > 24 {
-				return min(orchPopoverWidth, max(220, winW-24))
-			}
-			return orchPopoverWidth
-		},
+		Width:     orchPopoverWidth,
 		MaxHeight: 260,
 		Padding:   10,
 		Gap:       6,
+		Configure: func(panel ui.Element) {
+			panel.Style(s.Dynamic(func() s.Attr {
+				sz := c.Size().Get()
+				w := orchPopoverWidth
+				if sz.Width > 24 {
+					w = min(orchPopoverWidth, max(220, sz.Width-24))
+				}
+				if sz.Width > 0 {
+					edge := min(float32(12), max(0, min(sz.Width, sz.Height)/4))
+					w = min(w, max(0, sz.Width-2*edge))
+				}
+				return s.Width(w)
+			}))
+		},
 	}, func() {
 		renderOrchOverview(state, o, tok, available, act)
 	})

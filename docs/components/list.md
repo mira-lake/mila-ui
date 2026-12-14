@@ -20,6 +20,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/list"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type Panel struct {
@@ -43,11 +44,11 @@ func (p *Panel) View() {
 		{ID: "export", Title: "Export assets", Disabled: true},
 	}
 	list.List(&p.List, items, list.Options{
-		Label:          "Documents",
-		SelectedIDFunc: p.Selected.Get,
-		EmptyMessage:   "No documents yet",
-		OnSelect:       p.Selected.Set,
-		OnActivate:     p.Opened.Set,
+		Label:        prop.Str("Documents"),
+		SelectedID:   p.Selected.Get,
+		EmptyMessage: prop.Str("No documents yet"),
+		OnSelect:     p.Selected.Set,
+		OnActivate:   p.Opened.Set,
 	}).Style(s.Height(160))
 }
 ```
@@ -56,8 +57,8 @@ Create a panel with `NewPanel()` and mount its `View` once. Each simultaneous
 mount needs its own non-nil `State`. Passing nil to `list.List` panics.
 Use unique, nonempty item IDs that survive changes to titles, context, order
 and locale. For changing data, pass a signal of `[]list.Item` or a function
-that reads signals and returns the current slice. `SelectedIDFunc` binds the
-selection to the host signal. Use `SelectedID` for a fixed value.
+that reads signals and returns the current slice. `SelectedID` (`prop.Text`)
+binds the selection to the host signal (or pass `prop.Str(...)` for a fixed value).
 `State.Focus()` requests native list focus, even if the list is hidden or empty.
 
 Native row clicks and arrow/Home/End/type-ahead navigation request inspection
@@ -76,7 +77,7 @@ focused row far outside both that range and the viewport can clear its focus.
 
 `Item.Disabled` blocks its title and action controls, and suppresses native
 submission. It remains selectable for inspection through the native list.
-`Options.Disabled` disables the entire list and expansion button. Missing or
+Disabling the returned list element (via `.Disabled(...)`) disables the entire list and expansion button. Missing or
 removed `SelectedID` renders no chosen row without rewriting caller data or
 activating a neighbor. A collapsed window can hide a selection; expanding it
 shows the same original ID again. Use separate mounts and state for
@@ -92,6 +93,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/list"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type ActionPanel struct {
@@ -120,7 +122,7 @@ func (p *ActionPanel) View() {
 		},
 	}
 	list.List(&p.List, items, list.Options{
-		Label:         "Documents",
+		Label:         prop.Str("Documents"),
 		TrailingWidth: 44,
 		ActionsWidth:  28,
 	})
@@ -174,10 +176,10 @@ example.
 
 ```go
 list.List(&p.List, items, list.Options{
-	Label:            "Documents",
-	SelectedIDFunc:   p.Selected.Get,
-	Limit:            5,
-	ExpandedFunc:     p.Expanded.Get,
+	Label:            prop.Str("Documents"),
+	SelectedID:       p.Selected.Get,
+	Limit:            func() int { return 5 },
+	Expanded:         p.Expanded.Get,
 	OnExpandedChange: p.Expanded.Set,
 	OnSelect:         p.Selected.Set,
 })

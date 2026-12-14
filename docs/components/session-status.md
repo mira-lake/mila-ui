@@ -10,6 +10,7 @@ Example imports for this page:
 ```go
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
 ```
@@ -20,10 +21,9 @@ hasUnread := ui.NewSignal(false)
 queuePaused := ui.NewSignal(false)
 
 status.SessionProgramTag("Editor", hasUnread)
-status.SessionStatusDot(status.SessionStatusOptions{
-	ToneFunc:         observedTone.Get,
-	UnreadFunc:       hasUnread.Get,
-	QueuePausedFunc:  queuePaused.Get,
+status.SessionStatusDot(observedTone.Get, status.SessionStatusOptions{
+	Unread:           hasUnread.Get,
+	QueuePaused:      queuePaused.Get,
 	ReservePauseSlot: true,
 })
 ui.Text(func() string { return status.SessionStatusText(observedTone.Get()) })
@@ -82,7 +82,7 @@ selection or elapsed animation is not a receipt.
 Motion for running, interrupt-pending and unknown marks is paint-only,
 with frame requests governed by the motion policy.
 Hidden and offscreen marks schedule no animation. Both
-`SessionStatusOptions.ReduceMotion` and native system preferences disable
+`theme.WithReducedMotion` and native system preferences disable
 movement. Motion never advances execution or confirms an outcome.
 
 ## Runtime kinds and navigation badges
@@ -91,21 +91,21 @@ Find **AI Agents & Sessions → Session Status → SessionStatus-02** for compac
 navigation badges that pair with `SessionStatusDot` and `SessionProgramTag`:
 
 ```go
-status.SessionWorktreeBadge(status.SessionWorktreeOptions{Branch: "feat/session-nav"})
-status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: status.RuntimeAgent})
-status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: status.RuntimeShell, Profile: "zsh"})
-status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: 3, Tone: status.SessionWorkerActive})
-status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: 12, Tone: status.SessionWorkerFamily})
-status.SessionRunningBadge(status.SessionRunningBadgeOptions{Count: 4})
-status.SessionShellBadge(status.SessionShellBadgeOptions{Count: 2})
+status.SessionWorktreeBadge("feat/session-nav", status.SessionWorktreeOptions{})
+status.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeAgent }, status.SessionRuntimeOptions{})
+status.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeShell }, status.SessionRuntimeOptions{Profile: prop.Str("zsh")})
+status.SessionWorkerBadge(3, status.SessionWorkerBadgeOptions{Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive }})
+status.SessionWorkerBadge(12, status.SessionWorkerBadgeOptions{Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerFamily }})
+status.SessionRunningBadge(4, status.SessionRunningBadgeOptions{})
+status.SessionShellBadge(2, status.SessionShellBadgeOptions{})
 ```
 
 - `SessionRuntimeTag` renders uniform 18-DIP chips for `RuntimeAgent` (`Agent`),
   `RuntimeCLI` (`CLI`), `RuntimeExec` (`Exec`) and `RuntimeShell` (the
   host-supplied short profile name such as `zsh`, `pwsh`, `cmd` or `bash`,
   falling back to `Shell`). Display text uses universal English terminology
-  across locales. An empty or unrecognized static kind returns a zero `ui.Element`.
-  With `KindFunc`, the tag hides until the kind is recognized.
+  across locales. A nil `kind` getter returns a zero `ui.Element`; an empty or
+  unrecognized dynamic kind hides the tag with zero layout footprint until recognized.
 - `SessionWorkerBadge` distinguishes `SessionWorkerActive` (purple dot and
   active unsettled worker count) from `SessionWorkerFamily` (neutral network
   icon and cumulative family total).
@@ -115,11 +115,12 @@ status.SessionShellBadge(status.SessionShellBadgeOptions{Count: 2})
   and a count of active short-lived shells.
 - `SessionWorktreeBadge` renders an 18×18 DIP icon-only micro-badge with zero
   visible text and a localized accessible name and tooltip that optionally
-  includes `Branch`.
+  includes `branch`.
 
-All three count badges return a zero `ui.Element` for non-positive static counts.
-Use `CountFunc` to bind a changing count. The badge hides while the count
-is non-positive and reappears when the count becomes positive.
+All three count badges take `prop.IntValue` (`int | func() int`) and return a
+zero `ui.Element` for non-positive static counts. Pass a `func() int` getter
+(such as a signal's `Get`) to bind a changing count: the badge hides while the
+count is non-positive and reappears when the count becomes positive.
 Counts above `Max` display `<Max>+` (by default, `99+`). The accessible name and
 tooltip report the exact count by default. A custom `Label` replaces both.
 

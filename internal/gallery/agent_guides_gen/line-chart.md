@@ -15,8 +15,8 @@ Interactive trend line visualization with multi-series legends, nearest-X pointe
 
 ## Entry Points & Forms
 
-- Import `github.com/mira-lake/mila-ui/ui/chart` (and `github.com/egoist/mygo/ui/chart` for curve enum values passed to `LineChartOptions.Curve` / `CurveFunc`).
-- Primary call: `chart.LineChart(&state, o)` (`nil` `*LineChartState` panics) with `chart.LineChartState` and `chart.LineChartOptions` (including `*Func` overrides for `Height`, `Curve`, `ShowPoints`, `Range`, `Thresholds`, `Disabled`, `ReduceMotion`, `Loading`, and `Error`).
+- Import `github.com/mira-lake/mila-ui/ui/chart` (and `github.com/egoist/mygo/ui/chart` for curve enum values passed to `LineChartOptions.Curve`).
+- Primary call: `chart.LineChart(&state, o)` (`nil` `*LineChartState` panics) with `chart.LineChartState` and `chart.LineChartOptions` (dynamic fields use `prop.Text`, `prop.Bool`, and getter functions directly: `Label`, `Description`, `Unit`, `Error`, `Loading`, `Range`, `Thresholds`; disable via `.Disabled(...)` on the returned `ui.Element` and control reduced motion via `theme.WithReducedMotion`).
 - Data & config types: `chart.LineChartSnapshot`, `chart.LineChartPoint`, `chart.LineChartSeries`, `chart.LineChartRange`, `chart.LineChartThreshold`.
 - Forms: `LineChart-01..LineChart-06` (straight, monotone smooth, multi-series, step-after, threshold reference rule, live sliding observation window).
 
@@ -33,7 +33,7 @@ Interactive trend line visualization with multi-series legends, nearest-X pointe
 - Magnitudes above `math.MaxFloat64 / 8` and infinities are rejected by `LineChartState.Replace` to preserve headroom for padded Y domains and round ticks.
 - Hiding series via legend toggles preserves the axis Y domain of the full supplied dataset so toggling series never rescales the plot unexpectedly.
 - `LineChartOptions.OnInspect` fires when the inspected point ID changes (empty string clears); `LineChartOptions.OnActivate` fires distinctly on primary click or `Enter` on the inspected point.
-- Setting `LineChartOptions.Loading` or `LineChartOptions.Error` (or their `*Func` overrides) keeps existing observations readable; `LineChartOptions.ReduceMotion` snaps geometry transitions immediately.
+- Setting `LineChartOptions.Loading` or `LineChartOptions.Error` keeps existing observations readable; `theme.WithReducedMotion` (alongside system reduced motion) snaps geometry transitions immediately.
 
 ## Related & Next Hop
 

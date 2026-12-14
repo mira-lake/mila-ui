@@ -9,6 +9,7 @@ import (
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestSearchFieldsAndLiveReplacement(t *testing.T) {
@@ -23,7 +24,7 @@ func TestSearchFieldsAndLiveReplacement(t *testing.T) {
 			revision := ui.NewSignal(0)
 			publish := func() { revision.Update(func(i int) int { return i + 1 }) }
 			tt := tester(t, func() {
-				commandpalette.Palette(&s, nil, commandpalette.Options{ItemsFunc: func() []commandpalette.Item { revision.Get(); return items }, Title: "Commands", OnChoose: func(id string) {
+				commandpalette.Palette(&s, func() []commandpalette.Item { revision.Get(); return items }, commandpalette.Options{Title: prop.Str("Commands"), OnChoose: func(id string) {
 					if s.Open.Peek() {
 						t.Error("callback preceded dismissal")
 					}
@@ -74,7 +75,7 @@ func TestSameQueryTracksEditedSearchFields(t *testing.T) {
 			revision := ui.NewSignal(0)
 			publish := func() { revision.Update(func(i int) int { return i + 1 }) }
 			tt := tester(t, func() {
-				commandpalette.Palette(&s, nil, commandpalette.Options{ItemsFunc: func() []commandpalette.Item { revision.Get(); return items }, OnChoose: func(id string) { chosen = append(chosen, id) }})
+				commandpalette.Palette(&s, func() []commandpalette.Item { revision.Get(); return items }, commandpalette.Options{OnChoose: func(id string) { chosen = append(chosen, id) }})
 			}, 600, 500)
 			if first, ok := tt.AccessByRole(ui.RoleListItem, items[0].Label); !ok || !first.Selected {
 				t.Fatal("initial match was not selected")
@@ -103,11 +104,11 @@ func TestHostResultsReadCurrentItemsAndAction(t *testing.T) {
 		{ID: "a", Label: "First", Group: "Actions", Shortcut: []string{"F2"}},
 		{ID: "b", Label: "Second", Group: "Actions"},
 	}
-	o := commandpalette.Options{Title: "Commands", HostFiltered: true, OnChoose: func(id string) {
+	o := commandpalette.Options{Title: prop.Str("Commands"), HostFiltered: prop.True, OnChoose: func(id string) {
 		t.Errorf("retired handler received %q", id)
 	}}
-	opts, publish := bindCatalog(&items, &o)
-	tt := tester(t, func() { commandpalette.Palette(&s, nil, opts) }, 640, 500)
+	itemsFn, opts, publish := bindCatalog(&items, &o)
+	tt := tester(t, func() { commandpalette.Palette(&s, itemsFn, opts) }, 640, 500)
 	if !tt.HasText("F2") || !tt.HasText("Actions") {
 		t.Fatal("initial shortcut or heading missing")
 	}
@@ -164,18 +165,18 @@ func TestFirstDuplicateOwnsSearchAndGroup(t *testing.T) {
 	}
 	var chosen []string
 	o := commandpalette.Options{OnChoose: func(id string) { chosen = append(chosen, id) }}
-	opts, publish := bindCatalog(&items, &o)
-	tt := tester(t, func() { commandpalette.Palette(&s, nil, opts) }, 600, 500)
+	itemsFn, opts, publish := bindCatalog(&items, &o)
+	tt := tester(t, func() { commandpalette.Palette(&s, itemsFn, opts) }, 600, 500)
 	if tt.HasText("Guide") || tt.HasText("Documents") || tt.HasText("Archive") {
 		t.Fatal("a filtered ID contributed a duplicate or a heading")
 	}
-	o.HostFiltered = true
+	o.HostFiltered = prop.True
 	publish()
 	tt.Frame()
 	if !tt.HasText("Archived") || !tt.HasText("Archive") || tt.HasText("Guide") {
 		t.Fatal("host-filtered results lost the first occurrence")
 	}
-	o.HostFiltered = false
+	o.HostFiltered = prop.False
 	items[0], items[1] = items[1], items[0]
 	publish()
 	tt.Frame()
@@ -202,8 +203,8 @@ func TestRemovedCatalogReleasedWhileOpen(t *testing.T) {
 			items[len(items)-1].Shortcut = []string{"F2", "F3"}
 			shortcut := weak.Make(&items[len(items)-1].Shortcut[0])
 			o := commandpalette.Options{}
-			opts, publish := bindCatalog(&items, &o)
-			tt := tester(t, func() { commandpalette.Palette(&s, nil, opts) }, 600, 500)
+			itemsFn, opts, publish := bindCatalog(&items, &o)
+			tt := tester(t, func() { commandpalette.Palette(&s, itemsFn, opts) }, 600, 500)
 			if !tt.HasText("Open project") {
 				t.Fatal("catalog did not open")
 			}
@@ -214,9 +215,9 @@ func TestRemovedCatalogReleasedWhileOpen(t *testing.T) {
 			case "miss":
 				items = []commandpalette.Item{{ID: "new", Label: "Unrelated"}}
 			case "loading":
-				o.Loading = true
+				o.Loading = prop.True
 			case "error":
-				o.Error = "Unavailable"
+				o.Error = prop.Str("Unavailable")
 			}
 			publish()
 			tt.Frame()
@@ -240,12 +241,12 @@ func BenchmarkPaletteFrame(b *testing.B) {
 	for _, mode := range []string{"closed", "miss", "match", "loading", "error", "host"} {
 		b.Run(mode, func(b *testing.B) {
 			s := commandpalette.State{Open: ui.NewSignal(mode != "closed"), Query: ui.NewSignal("PROJECT guide")}
-			o := commandpalette.Options{Title: "Commands", Loading: mode == "loading", HostFiltered: mode == "host"}
+			o := commandpalette.Options{Title: prop.Str("Commands"), Loading: prop.Flag(mode == "loading"), HostFiltered: prop.Flag(mode == "host")}
 			if mode == "miss" {
 				s.Query.Set("not-present")
 			}
 			if mode == "error" {
-				o.Error = "Unavailable"
+				o.Error = prop.Str("Unavailable")
 			}
 			tt := tester(b, func() { commandpalette.Palette(&s, items, o) }, 800, 640)
 			tt.Frame()
@@ -266,16 +267,16 @@ func TestUnavailableResultsDoNotScanItems(t *testing.T) {
 	for _, mode := range []string{"closed", "loading", "error"} {
 		t.Run(mode, func(t *testing.T) {
 			s := commandpalette.State{Open: ui.NewSignal(mode != "closed"), Query: ui.NewSignal("PROJECT")}
-			o := commandpalette.Options{Loading: mode == "loading"}
+			o := commandpalette.Options{Loading: prop.Flag(mode == "loading")}
 			if mode == "error" {
-				o.Error = "Unavailable"
+				o.Error = prop.Str("Unavailable")
 			}
 			var current []commandpalette.Item
 			reads := 0
 			revision := ui.NewSignal(0)
 			publish := func() { revision.Update(func(i int) int { return i + 1 }) }
 			tt := tester(t, func() {
-				commandpalette.Palette(&s, nil, commandpalette.Options{Loading: o.Loading, Error: o.Error, ItemsFunc: func() []commandpalette.Item { reads++; revision.Get(); return current }})
+				commandpalette.Palette(&s, func() []commandpalette.Item { reads++; revision.Get(); return current }, o)
 			}, 800, 640)
 			empty := testing.AllocsPerRun(10, tt.Frame)
 			current = items
@@ -304,7 +305,9 @@ func TestPaletteScopeDismissal(t *testing.T) {
 			tt := tester(t, func() {
 				ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Hidden(hidden).Disabled(disabled).Children(func() {
 					ui.Show(mounted, func() {
-						commandpalette.Palette(nil, items, commandpalette.Options{StateFunc: current.Get, Title: "Commands", OnChoose: func(string) { calls++ }})
+						ui.DynamicOn(current.Get, func(st *commandpalette.State) {
+							commandpalette.Palette(st, items, commandpalette.Options{Title: prop.Str("Commands"), OnChoose: func(string) { calls++ }})
+						})
 					})
 				})
 			}, 600, 450)
@@ -351,7 +354,7 @@ func TestPaletteReentrantReopen(t *testing.T) {
 	var chosen []string
 	tt := tester(t, func() {
 		commandpalette.Palette(&s, []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}},
-			commandpalette.Options{Title: "Commands", OnChoose: func(id string) {
+			commandpalette.Options{Title: prop.Str("Commands"), OnChoose: func(id string) {
 				if s.Open.Peek() {
 					t.Error("palette still open in callback")
 				}
@@ -375,7 +378,7 @@ func TestPaletteIMECommit(t *testing.T) {
 	chosen := ""
 	tt := tester(t, func() {
 		commandpalette.Palette(&s, []commandpalette.Item{{ID: "a", Label: "Alpha"}, {ID: "b", Label: "Beta"}},
-			commandpalette.Options{Title: "Commands", OnChoose: func(id string) { chosen = id }})
+			commandpalette.Options{Title: prop.Str("Commands"), OnChoose: func(id string) { chosen = id }})
 	}, 600, 450)
 	tt.Compose("Beta", 4)
 	tt.Key(0, ui.KeyEnter)
@@ -406,7 +409,7 @@ func TestPaletteInvalidIDs(t *testing.T) {
 			{ID: "a", Label: "Alpha", Disabled: true},
 			{ID: "a", Label: "Conflicting Alpha"},
 			{ID: "b", Label: "Beta"},
-		}, commandpalette.Options{Title: "Commands", OnChoose: func(id string) { chosen = id }})
+		}, commandpalette.Options{Title: prop.Str("Commands"), OnChoose: func(id string) { chosen = id }})
 	}, 600, 450)
 	if tt.HasText("Missing ID") || tt.HasText("Conflicting Alpha") {
 		t.Fatalf("invalid results remained available: %v", tt.Texts())

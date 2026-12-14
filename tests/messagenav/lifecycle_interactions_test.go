@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -26,14 +27,13 @@ func TestSecondaryButtonHijackBlocksRailAndDirectory(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Padding(16)).Children(func() {
 				messagenav.Rail(&st, entries, messagenav.Options{
-					Label:        "Turns",
-					ActiveID:     "t1",
-					Height:       200,
-					ReduceMotion: true,
-					OnNavigate:   func(id string) { calls++; lastID = id },
+					Label:      prop.Str("Turns"),
+					ActiveID:   prop.Str("t1"),
+					Height:     200,
+					OnNavigate: func(id string) { calls++; lastID = id },
 				})
 			})
-		}, testkit.WithSize(400, 300))
+		}, testkit.WithSize(400, 300), testkit.WithReduceMotion(true))
 
 		rowA, ok := h.Find("First turn")
 		if !ok {
@@ -70,15 +70,14 @@ func TestSecondaryButtonHijackBlocksRailAndDirectory(t *testing.T) {
 			ui.Column().Style(s.Width(320), s.Padding(8)).Children(func() {
 				messagenav.Directory(&st, entries, messagenav.DirectoryOptions{
 					Options: messagenav.Options{
-						Label:        "Turns",
-						ActiveID:     "t1",
-						Height:       240,
-						ReduceMotion: true,
-						OnNavigate:   func(id string) { calls++; lastID = id },
+						Label:      prop.Str("Turns"),
+						ActiveID:   prop.Str("t1"),
+						Height:     240,
+						OnNavigate: func(id string) { calls++; lastID = id },
 					},
 				})
 			})
-		}, testkit.WithSize(400, 320))
+		}, testkit.WithSize(400, 320), testkit.WithReduceMotion(true))
 
 		rowA, ok := h.Find("First turn")
 		if !ok {
@@ -120,16 +119,16 @@ func TestStateFuncNilUnmountsWithoutStaticFallback(t *testing.T) {
 		var calls int
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Padding(16)).Children(func() {
-				messagenav.Rail(&staticA, entries, messagenav.Options{
-					Label:        "Turns",
-					ActiveID:     "t1",
-					Height:       200,
-					ReduceMotion: true,
-					StateFunc:    stateSig.Get,
-					OnNavigate:   func(string) { calls++ },
+				ui.DynamicOn(stateSig.Get, func(st *messagenav.State) {
+					messagenav.Rail(st, entries, messagenav.Options{
+						Label:      prop.Str("Turns"),
+						ActiveID:   prop.Str("t1"),
+						Height:     200,
+						OnNavigate: func(string) { calls++ },
+					})
 				})
 			})
-		}, testkit.WithSize(480, 300))
+		}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
 
 		row, ok := h.Find("Second turn")
 		if !ok {
@@ -173,19 +172,19 @@ func TestStateFuncNilUnmountsWithoutStaticFallback(t *testing.T) {
 		var calls int
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(320), s.Padding(8)).Children(func() {
-				messagenav.Directory(&staticA, entries, messagenav.DirectoryOptions{
-					Options: messagenav.Options{
-						Label:        "Turns",
-						ActiveID:     "t1",
-						Height:       240,
-						ReduceMotion: true,
-						StateFunc:    stateSig.Get,
-						OnNavigate:   func(string) { calls++ },
-					},
-					Search: true,
+				ui.DynamicOn(stateSig.Get, func(st *messagenav.State) {
+					messagenav.Directory(st, entries, messagenav.DirectoryOptions{
+						Options: messagenav.Options{
+							Label:      prop.Str("Turns"),
+							ActiveID:   prop.Str("t1"),
+							Height:     240,
+							OnNavigate: func(string) { calls++ },
+						},
+						Search: true,
+					})
 				})
 			})
-		}, testkit.WithSize(400, 320))
+		}, testkit.WithSize(400, 320), testkit.WithReduceMotion(true))
 
 		if _, ok := h.Find("Second turn"); !ok {
 			t.Fatal("initial directory row missing")
@@ -215,18 +214,18 @@ func TestStateFuncNilUnmountsWithoutStaticFallback(t *testing.T) {
 		var calls int
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Padding(16)).Children(func() {
-				messagenav.Navigator(&staticA, entries, messagenav.NavigatorOptions{
-					Options: messagenav.Options{
-						Label:        "Turns",
-						ActiveID:     "t1",
-						Height:       200,
-						ReduceMotion: true,
-						OnNavigate:   func(string) { calls++ },
-					},
-					StateFunc: stateSig.Get,
+				ui.DynamicOn(stateSig.Get, func(st *messagenav.NavigatorState) {
+					messagenav.Navigator(st, entries, messagenav.NavigatorOptions{
+						Options: messagenav.Options{
+							Label:      prop.Str("Turns"),
+							ActiveID:   prop.Str("t1"),
+							Height:     200,
+							OnNavigate: func(string) { calls++ },
+						},
+					})
 				})
 			})
-		}, testkit.WithSize(640, 480))
+		}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		if _, ok := h.AccessByRole(ui.RolePopup, "Turns"); !ok {
@@ -284,8 +283,8 @@ func TestRailWaveAndTimersStopOnUnavailableStates(t *testing.T) {
 					ui.ScrollView().TrackScroll(scrollSt).Style(s.Width(480), s.Height(260)).Children(func() {
 						ui.Column().Style(s.Padding(16)).Children(func() {
 							messagenav.Rail(&st, entries, messagenav.Options{
-								Label:    "Turns",
-								ActiveID: "t1",
+								Label:    prop.Str("Turns"),
+								ActiveID: prop.Str("t1"),
 								Height:   180,
 							})
 							ui.Box().Style(s.Height(900))
@@ -295,8 +294,8 @@ func TestRailWaveAndTimersStopOnUnavailableStates(t *testing.T) {
 				}
 				ui.Column().Disabled(disSig).Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
 					messagenav.Rail(&st, entries, messagenav.Options{
-						Label:    "Turns",
-						ActiveID: "t1",
+						Label:    prop.Str("Turns"),
+						ActiveID: prop.Str("t1"),
 						Height:   180,
 					})
 				})
@@ -400,10 +399,9 @@ func TestNavigatorCallbackReopenPreservesPanelAndFocus(t *testing.T) {
 					ui.Column().Style(s.Padding(16)).Children(func() {
 						messagenav.Navigator(&st, entries, messagenav.NavigatorOptions{
 							Options: messagenav.Options{
-								Label:        "Turns",
-								ActiveID:     "t1",
-								Height:       220,
-								ReduceMotion: true,
+								Label:    prop.Str("Turns"),
+								ActiveID: prop.Str("t1"),
+								Height:   220,
 								OnNavigate: func(string) {
 									st.SetOpen(false)
 									if flushMid {
@@ -414,7 +412,7 @@ func TestNavigatorCallbackReopenPreservesPanelAndFocus(t *testing.T) {
 							},
 						})
 					})
-				}, testkit.WithSize(640, 480))
+				}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 
 				pop, ok := h.AccessByRole(ui.RolePopup, "Turns")
@@ -454,10 +452,9 @@ func TestNavigatorCallbackReopenPreservesPanelAndFocus(t *testing.T) {
 					ui.Column().Style(s.Padding(16)).Children(func() {
 						messagenav.Navigator(&st, entries, messagenav.NavigatorOptions{
 							Options: messagenav.Options{
-								Label:        "Turns",
-								ActiveID:     "t1",
-								Height:       220,
-								ReduceMotion: true,
+								Label:    prop.Str("Turns"),
+								ActiveID: prop.Str("t1"),
+								Height:   220,
 							},
 							OnLatest: func() {
 								st.SetOpen(false)
@@ -468,7 +465,7 @@ func TestNavigatorCallbackReopenPreservesPanelAndFocus(t *testing.T) {
 							},
 						})
 					})
-				}, testkit.WithSize(640, 480))
+				}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 
 				btn, ok := h.AccessByRole(ui.RoleButton, "Return to latest")
@@ -503,19 +500,19 @@ func TestNavigatorCallbackReopenPreservesPanelAndFocus(t *testing.T) {
 				}
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Padding(16)).Children(func() {
-						messagenav.Navigator(nil, entries, messagenav.NavigatorOptions{
-							Options: messagenav.Options{
-								Label:        "Turns",
-								ActiveID:     "t1",
-								Height:       220,
-								ReduceMotion: true,
-								OnNavigate:   func(string) { swapToB() },
-							},
-							StateFunc: stateSig.Get,
-							OnLatest:  swapToB,
+						ui.DynamicOn(stateSig.Get, func(st *messagenav.NavigatorState) {
+							messagenav.Navigator(st, entries, messagenav.NavigatorOptions{
+								Options: messagenav.Options{
+									Label:      prop.Str("Turns"),
+									ActiveID:   prop.Str("t1"),
+									Height:     220,
+									OnNavigate: func(string) { swapToB() },
+								},
+								OnLatest: swapToB,
+							})
 						})
 					})
-				}, testkit.WithSize(640, 480))
+				}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 
 				if trigger == "navigate" {
@@ -560,8 +557,8 @@ func TestRailEmptyEntryIDPreviewLifecycle(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Background(s.Palette.Background)).Children(func() {
 			messagenav.Rail(&st, entries, messagenav.Options{
-				Label:    "Turns",
-				ActiveID: "t2",
+				Label:    prop.Str("Turns"),
+				ActiveID: prop.Str("t2"),
 				Height:   200,
 			})
 		})
@@ -612,4 +609,78 @@ func TestRailEmptyEntryIDPreviewLifecycle(t *testing.T) {
 	if _, ok := h.AccessByRole(ui.RoleTooltip, ""); !ok {
 		t.Fatal("empty-ID preview did not reopen after leaving rail and re-entering")
 	}
+}
+
+func TestMessageNavDisabledContracts(t *testing.T) {
+	entries := []messagenav.Entry{
+		{ID: "t1", Round: 1, Label: "First turn", Detail: "Opening context.", Meta: "Turn 1"},
+		{ID: "t2", Round: 2, Label: "Second turn", Detail: "Middle context.", Meta: "Turn 2"},
+	}
+
+	t.Run("rail", func(t *testing.T) {
+		var st messagenav.State
+		var fires int
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return messagenav.Rail(&st, entries, messagenav.Options{
+					Label:      prop.Str("Turns"),
+					ActiveID:   prop.Str("t1"),
+					Height:     200,
+					OnNavigate: func(string) { fires++ },
+				})
+			},
+			Trigger: func(h *testkit.Harness) {
+				if row, ok := h.Find("Second turn"); ok {
+					h.ClickAt(row.Center())
+				}
+			},
+			Fires: func() int { return fires },
+		})
+	})
+
+	t.Run("directory", func(t *testing.T) {
+		var st messagenav.State
+		var fires int
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return messagenav.Directory(&st, entries, messagenav.DirectoryOptions{
+					Options: messagenav.Options{
+						Label:      prop.Str("Turns"),
+						ActiveID:   prop.Str("t1"),
+						Height:     240,
+						OnNavigate: func(string) { fires++ },
+					},
+				})
+			},
+			Trigger: func(h *testkit.Harness) {
+				if row, ok := h.Find("Second turn"); ok {
+					h.ClickAt(row.Center())
+				}
+			},
+			Fires: func() int { return fires },
+		})
+	})
+
+	t.Run("navigator", func(t *testing.T) {
+		var st messagenav.NavigatorState
+		var fires int
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return messagenav.Navigator(&st, entries, messagenav.NavigatorOptions{
+					Options: messagenav.Options{
+						Label:      prop.Str("Turns"),
+						ActiveID:   prop.Str("t1"),
+						Height:     200,
+						OnNavigate: func(string) { fires++ },
+					},
+				})
+			},
+			Trigger: func(h *testkit.Harness) {
+				if row, ok := h.Find("Second turn"); ok {
+					h.ClickAt(row.Center())
+				}
+			},
+			Fires: func() int { return fires },
+		})
+	})
 }

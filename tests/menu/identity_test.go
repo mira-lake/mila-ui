@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -29,10 +30,12 @@ func TestIdentityMenuSelectionFooterAndFocus(t *testing.T) {
 					{ID: "ada", Label: "Ada Morgan", Avatar: &badge.AvatarItem{Name: "Ada Morgan"}, Selected: adaSel},
 					{ID: "sam", Label: "Sam Rivera", Description: "sam@example.com", Avatar: &badge.AvatarItem{Name: "Sam Rivera"}, Selected: samSel},
 				}}}, menu.Options{
-					Label:               "Switch account",
-					TriggerIdentityFunc: readIdentity,
-					HeaderIdentityFunc:  readIdentity,
-					Footer:              []menu.MenuFooterAction{{ID: "add", Label: "Add account", Disabled: true}, {ID: "manage", Label: "Manage"}},
+					Label:           prop.Str("Switch account"),
+					TriggerIdentity: readIdentity,
+					HeaderIdentity:  readIdentity,
+					Footer: func() []menu.MenuFooterAction {
+						return []menu.MenuFooterAction{{ID: "add", Label: "Add account", Disabled: true}, {ID: "manage", Label: "Manage"}}
+					},
 					OnAction: func(id string) {
 						calls++
 						last = id
@@ -88,7 +91,7 @@ func TestIdentityRadioAndAvatarDescriptionAreHostOwned(t *testing.T) {
 			Label:    "Sam",
 			Selected: selected,
 			Avatar:   &badge.AvatarItem{Name: "Sam", Presence: badge.PresenceOnline, StatusLabel: "Available"},
-		}}}}, menu.Options{Label: "People", OnAction: func(string) { calls++ }})
+		}}}}, menu.Options{Label: prop.Str("People"), OnAction: func(string) { calls++ }})
 	}, testkit.WithSize(500, 400))
 	tt := h.Tester
 	if menuAccess(t, tt, ui.RoleMenuItemRadio, "Sam").Description != "Available" {

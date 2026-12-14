@@ -300,12 +300,13 @@ func renderFilesImageViewer(
 				Caption:  doc.ImageCaption,
 				Metadata: meta,
 			}
-			imageviewer.Thumbnail(&state.ImageViewer, item, imageviewer.ThumbnailOptions{
-				Width:        thumbW,
-				Height:       thumbH,
-				Fit:          ui.Contain,
-				ReduceMotion: reduced,
-			}).Key("file-image-thumb")
+			withPanelReduced(reduced, func() {
+				imageviewer.Thumbnail(&state.ImageViewer, item, imageviewer.ThumbnailOptions{
+					Width:  thumbW,
+					Height: thumbH,
+					Fit:    ui.Contain,
+				}).Key("file-image-thumb")
+			})
 			if doc.ImageCaption != "" {
 				ui.Text(doc.ImageCaption).Style(s.FontSize(tok.Typography.Caption), s.FontWeight(500), s.TextColor(tok.Text.Secondary), s.TextAlign(s.Center))
 			}
@@ -315,9 +316,9 @@ func renderFilesImageViewer(
 		})
 	})
 
-	imageviewer.Viewer(&state.ImageViewer, imageviewer.Options{
-		ReduceMotion: reduced,
-	}).Key("file-image-lightbox")
+	withPanelOverlayReduced(reduced, func() {
+		imageviewer.Viewer(&state.ImageViewer, imageviewer.Options{}).Key("file-image-lightbox")
+	})
 }
 
 func renderFilesHTMLViewer(

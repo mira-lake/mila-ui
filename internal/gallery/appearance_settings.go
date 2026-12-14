@@ -67,12 +67,12 @@ func (s *State) browserAppearanceDrawer(viewportWidth float32) {
 		return max(0, w-40)
 	}
 	surface.Drawer(open, surface.DrawerOptions{
-		TitleFunc:       settingsLabel("shellAppearanceSettings"),
-		DescriptionFunc: func() string { return appearance.ContextSummary(value.Get()) },
-		Side:            surface.DrawerRight,
-		Scrim:           surface.DrawerScrimSubtle,
-		Width:           appearanceDrawerWidth,
-		Configure:       func(panel ui.Element) { panel.Key("browser-appearance-drawer") },
+		Title:       settingsLabel("shellAppearanceSettings"),
+		Description: func() string { return appearance.ContextSummary(value.Get()) },
+		Side:        surface.DrawerRight,
+		Scrim:       surface.DrawerScrimSubtle,
+		Width:       appearanceDrawerWidth,
+		Configure:   func(panel ui.Element) { panel.Key("browser-appearance-drawer") },
 		OnDismiss: func() {
 			b.AppearanceDrawerOpen = false
 			s.drawerChanged()

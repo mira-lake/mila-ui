@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -82,15 +83,14 @@ func TestBarEmptyInvalidHeightAndAppearances(t *testing.T) {
 		for _, h := range heights {
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
-					status.Bar(status.BarOptions{
+					status.Bar([]status.BarSegment(nil), status.BarOptions{
 						Height:     h,
 						ShowLegend: true,
 					}).Key("empty")
-					status.Bar(status.BarOptions{
-						Label:      "Gateway",
-						Segments:   sampleBarSegments(),
-						StartLabel: "50m ago",
-						EndLabel:   "Now",
+					status.Bar(sampleBarSegments(), status.BarOptions{
+						Label:      prop.Str("Gateway"),
+						StartLabel: prop.Str("50m ago"),
+						EndLabel:   prop.Str("Now"),
 						Height:     h,
 						ShowLegend: true,
 						ShowCounts: true,
@@ -113,11 +113,10 @@ func TestBarHoverAndKeyboardInspection(t *testing.T) {
 	segs := sampleBarSegments()
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(24)).Children(func() {
-			status.Bar(status.BarOptions{
-				Label:      "API Gateway",
-				Segments:   segs,
-				StartLabel: "10:00",
-				EndLabel:   "10:40",
+			status.Bar(segs, status.BarOptions{
+				Label:      prop.Str("API Gateway"),
+				StartLabel: prop.Str("10:00"),
+				EndLabel:   prop.Str("10:40"),
 			}).Key("svc")
 		})
 	}, testkit.WithSize(520, 220))
@@ -207,22 +206,24 @@ func TestBarLegendPinningAndSharedInspection(t *testing.T) {
 	showBarSig := ui.NewSignal(true)
 	segs := sampleBarSegments()
 	counts := status.CountBarSegments(segs, nil)
+	reduced := ui.NewSignal(true)
 
 	tt := testkit.New(t, func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(100)).Children(func() {
-			status.BarLegend(status.BarLegendOptions{
-				Counts:       counts,
-				ShowCounts:   true,
-				Inspection:   &insp1,
-				ReduceMotion: true,
-			}).Key("shared-legend")
-			ui.Show(showBarSig, func() {
-				status.Bar(status.BarOptions{
-					Label:          "Worker",
-					Segments:       segs,
-					InspectionFunc: barInspSig.Get,
-					ReduceMotion:   true,
-				}).Key("bar-1")
+		theme.WithReducedMotion(reduced, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(100)).Children(func() {
+				status.BarLegend([]status.BarStatus(nil), status.BarLegendOptions{
+					Counts:     func() map[status.BarStatusID]int { return counts },
+					ShowCounts: true,
+					Inspection: &insp1,
+				}).Key("shared-legend")
+				ui.Show(showBarSig, func() {
+					ui.DynamicOn(barInspSig.Get, func(insp *status.BarInspection) {
+						status.Bar(segs, status.BarOptions{
+							Label:      prop.Str("Worker"),
+							Inspection: insp,
+						}).Key("bar-1")
+					})
+				})
 			})
 		})
 	}, testkit.WithSize(560, 320))
@@ -293,7 +294,7 @@ func TestBarLegendPinningAndSharedInspection(t *testing.T) {
 		t.Fatal("expected hovering Outage bar segment to visibly highlight the Outage legend pill")
 	}
 
-	// Swap the bar's Inspection pointer while hovered: old inspection must release owner.
+	// Swap the bar's Inspection pointer via outer DynamicOn while hovered: old inspection must release owner.
 	barInspSig.Set(&insp2)
 	tt.Frame()
 	tt.Frame()
@@ -304,6 +305,8 @@ func TestBarLegendPinningAndSharedInspection(t *testing.T) {
 
 	// Switch back to insp1, re-hover, then unmount bar: legend highlight must clear.
 	barInspSig.Set(&insp1)
+	tt.Frame()
+	tt.MoveTo(ui.Point{X: b.X + b.W*0.5, Y: b.Y + b.H*0.5})
 	tt.Frame()
 	tt.Frame()
 	if bytes.Equal(idlePillPix, captureRegion(legendPill.Bounds)) {
@@ -326,11 +329,11 @@ func TestBarInPlaceUpdatesIdleZeroFramesHiddenAndDisabledSafety(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Disabled(disabledSig).Hidden(hiddenSig).Children(func() {
-			status.Bar(status.BarOptions{
-				Label:            "Scheduler",
-				SegmentsFunc:     segsSig.Get,
-				ReduceMotionFunc: reduceSig.Get,
-			}).Key("live")
+			theme.WithReducedMotion(reduceSig, func() {
+				status.Bar(segsSig, status.BarOptions{
+					Label: prop.Str("Scheduler"),
+				}).Key("live")
+			})
 		})
 	}, testkit.WithSize(480, 180))
 	tt.SetLocale("en")
@@ -396,19 +399,22 @@ func TestBarInPlaceUpdatesIdleZeroFramesHiddenAndDisabledSafety(t *testing.T) {
 	}
 
 	// Custom status seed color and unrecognized fallback must render cleanly.
+	reduced := ui.NewSignal(true)
 	customTT := testkit.New(t, func() {
-		status.Bar(status.BarOptions{
-			Label: "Canary",
-			Statuses: []status.BarStatus{
-				{ID: "canary", Label: "Canary", Color: s.Hex("#7c3aed"), Severity: 15},
-			},
-			Segments: []status.BarSegment{
+		theme.WithReducedMotion(reduced, func() {
+			status.Bar([]status.BarSegment{
 				{ID: "c1", Label: "Now", Status: "canary"},
 				{ID: "c2", Label: "Prev", Status: "missing-status"},
-			},
-			ShowLegend:   true,
-			ShowCounts:   true,
-			ReduceMotion: true,
+			}, status.BarOptions{
+				Label: prop.Str("Canary"),
+				Statuses: func() []status.BarStatus {
+					return []status.BarStatus{
+						{ID: "canary", Label: "Canary", Color: s.Hex("#7c3aed"), Severity: 15},
+					}
+				},
+				ShowLegend: true,
+				ShowCounts: true,
+			})
 		})
 	}, testkit.WithSize(420, 180))
 	customTT.SetLocale("en")
@@ -441,13 +447,14 @@ func TestBarDenseGeometryLTRAndRTL(t *testing.T) {
 		{"RTL", ui.RightToLeft},
 	} {
 		t.Run(dir.name, func(t *testing.T) {
+			reduced := ui.NewSignal(true)
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Padding(24)).Children(func() {
 					ui.Box().Style(s.Width(100)).Children(func() {
-						status.Bar(status.BarOptions{
-							Label:        "Dense",
-							Segments:     segs,
-							ReduceMotion: true,
+						theme.WithReducedMotion(reduced, func() {
+							status.Bar(segs, status.BarOptions{
+								Label: prop.Str("Dense"),
+							})
 						})
 					})
 				})
@@ -510,6 +517,7 @@ func TestBarLayeredEscapeAndSiblingIsolation(t *testing.T) {
 	segs := sampleBarSegments()
 	counts := status.CountBarSegments(segs, nil)
 	hostEscapes := 0
+	reduced := ui.NewSignal(true)
 
 	tt := testkit.New(t, func() {
 		col := ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(8))
@@ -517,18 +525,17 @@ func TestBarLayeredEscapeAndSiblingIsolation(t *testing.T) {
 			hostEscapes++
 		})
 		col.Children(func() {
-			status.BarLegend(status.BarLegendOptions{
-				Counts:       counts,
-				ShowCounts:   true,
-				Inspection:   &insp,
-				ReduceMotion: true,
-			}).Key("legend")
-			status.Bar(status.BarOptions{
-				Label:        "Layered",
-				Segments:     segs,
-				Inspection:   &insp,
-				ReduceMotion: true,
-			}).Key("bar")
+			theme.WithReducedMotion(reduced, func() {
+				status.BarLegend([]status.BarStatus(nil), status.BarLegendOptions{
+					Counts:     func() map[status.BarStatusID]int { return counts },
+					ShowCounts: true,
+					Inspection: &insp,
+				}).Key("legend")
+				status.Bar(segs, status.BarOptions{
+					Label:      prop.Str("Layered"),
+					Inspection: &insp,
+				}).Key("bar")
+			})
 		})
 	}, testkit.WithSize(520, 220))
 	tt.SetLocale("en")
@@ -579,17 +586,15 @@ func TestBarLayeredEscapeAndSiblingIsolation(t *testing.T) {
 	// Sibling legends must not steal each other's Escape.
 	var inspA, inspB status.BarInspection
 	sibTT := testkit.New(t, func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
-			status.BarLegend(status.BarLegendOptions{
-				Statuses:     []status.BarStatus{{ID: "a-err", Label: "Alpha Err", Tone: status.BarToneDanger}},
-				Inspection:   &inspA,
-				ReduceMotion: true,
-			}).Key("group-a")
-			status.BarLegend(status.BarLegendOptions{
-				Statuses:     []status.BarStatus{{ID: "b-err", Label: "Beta Err", Tone: status.BarToneDanger}},
-				Inspection:   &inspB,
-				ReduceMotion: true,
-			}).Key("group-b")
+		theme.WithReducedMotion(reduced, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+				status.BarLegend([]status.BarStatus{{ID: "a-err", Label: "Alpha Err", Tone: status.BarToneDanger}}, status.BarLegendOptions{
+					Inspection: &inspA,
+				}).Key("group-a")
+				status.BarLegend([]status.BarStatus{{ID: "b-err", Label: "Beta Err", Tone: status.BarToneDanger}}, status.BarLegendOptions{
+					Inspection: &inspB,
+				}).Key("group-b")
+			})
 		})
 	}, testkit.WithSize(420, 160))
 	sibTT.SetLocale("en")
@@ -612,20 +617,20 @@ func TestBarWindowInactiveAndMixedDictionariesAndEmptyRecovery(t *testing.T) {
 	var insp status.BarInspection
 	segs := sampleBarSegments()
 	counts := status.CountBarSegments(segs, nil)
+	reduced := ui.NewSignal(true)
 	tt := testkit.New(t, func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
-			status.BarLegend(status.BarLegendOptions{
-				Counts:       counts,
-				ShowCounts:   true,
-				Inspection:   &insp,
-				ReduceMotion: true,
-			}).Key("legend")
-			status.Bar(status.BarOptions{
-				Label:        "ActiveCheck",
-				Segments:     segs,
-				Inspection:   &insp,
-				ReduceMotion: true,
-			}).Key("bar")
+		theme.WithReducedMotion(reduced, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
+				status.BarLegend([]status.BarStatus(nil), status.BarLegendOptions{
+					Counts:     func() map[status.BarStatusID]int { return counts },
+					ShowCounts: true,
+					Inspection: &insp,
+				}).Key("legend")
+				status.Bar(segs, status.BarOptions{
+					Label:      prop.Str("ActiveCheck"),
+					Inspection: &insp,
+				}).Key("bar")
+			})
 		})
 	}, testkit.WithSize(520, 220))
 	tt.SetLocale("en")
@@ -664,29 +669,27 @@ func TestBarWindowInactiveAndMixedDictionariesAndEmptyRecovery(t *testing.T) {
 	for _, legendFirst := range []bool{true, false} {
 		var shared status.BarInspection
 		mixTT := testkit.New(t, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
-				renderLegend := func() {
-					status.BarLegend(status.BarLegendOptions{
-						Statuses:     customStatuses,
-						Inspection:   &shared,
-						ReduceMotion: true,
-					}).Key("mix-legend")
-				}
-				renderBar := func() {
-					status.Bar(status.BarOptions{
-						Label:        "DefaultDictBar",
-						Segments:     segs,
-						Inspection:   &shared,
-						ReduceMotion: true,
-					}).Key("mix-bar")
-				}
-				if legendFirst {
-					renderLegend()
-					renderBar()
-				} else {
-					renderBar()
-					renderLegend()
-				}
+			theme.WithReducedMotion(reduced, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(16), s.Gap(8)).Children(func() {
+					renderLegend := func() {
+						status.BarLegend(customStatuses, status.BarLegendOptions{
+							Inspection: &shared,
+						}).Key("mix-legend")
+					}
+					renderBar := func() {
+						status.Bar(segs, status.BarOptions{
+							Label:      prop.Str("DefaultDictBar"),
+							Inspection: &shared,
+						}).Key("mix-bar")
+					}
+					if legendFirst {
+						renderLegend()
+						renderBar()
+					} else {
+						renderBar()
+						renderLegend()
+					}
+				})
 			})
 		}, testkit.WithSize(480, 200))
 		mixTT.SetLocale("en")
@@ -706,13 +709,13 @@ func TestBarWindowInactiveAndMixedDictionariesAndEmptyRecovery(t *testing.T) {
 	curSegsSig := ui.NewSignalFunc(segs, nil)
 	recTT := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Disabled(ancDisabledSig).Children(func() {
-			status.Bar(status.BarOptions{
-				Label:        "Recoverable",
-				SegmentsFunc: curSegsSig.Get,
-				ShowLegend:   true,
-				Inspection:   &recoveryInsp,
-				ReduceMotion: true,
-			}).Key("rec-bar")
+			theme.WithReducedMotion(reduced, func() {
+				status.Bar(curSegsSig, status.BarOptions{
+					Label:      prop.Str("Recoverable"),
+					ShowLegend: true,
+					Inspection: &recoveryInsp,
+				}).Key("rec-bar")
+			})
 		})
 	}, testkit.WithSize(520, 200))
 	recTT.SetLocale("en")
@@ -732,10 +735,10 @@ func TestBarWindowInactiveAndMixedDictionariesAndEmptyRecovery(t *testing.T) {
 	// 4. ReduceMotion keeps tooltips inspectable while scheduling zero animation frames.
 	rmTT := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
-			status.Bar(status.BarOptions{
-				Label:        "ReducedBar",
-				Segments:     segs,
-				ReduceMotion: true,
+			theme.WithReducedMotion(reduced, func() {
+				status.Bar(segs, status.BarOptions{
+					Label: prop.Str("ReducedBar"),
+				})
 			})
 		})
 	}, testkit.WithSize(480, 180))
@@ -770,20 +773,19 @@ func TestBarPointerClickNoStickyFocusSingleTooltipAndStyles(t *testing.T) {
 		{ID: "r2-3", Label: "10:30", Status: status.BarOperational, Description: "Row2 EndSlot"},
 	}
 	showRow2Sig := ui.NewSignal(true)
+	reduced := ui.NewSignal(true)
 
 	tt := testkit.New(t, func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(24), s.Gap(20)).Children(func() {
-			status.Bar(status.BarOptions{
-				Label:        "Row One",
-				Segments:     row1Segs,
-				ReduceMotion: true,
-			}).Key("row-1")
-			ui.Show(showRow2Sig, func() {
-				status.Bar(status.BarOptions{
-					Label:        "Row Two",
-					Segments:     row2Segs,
-					ReduceMotion: true,
-				}).Key("row-2")
+		theme.WithReducedMotion(reduced, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(24), s.Gap(20)).Children(func() {
+				status.Bar(row1Segs, status.BarOptions{
+					Label: prop.Str("Row One"),
+				}).Key("row-1")
+				ui.Show(showRow2Sig, func() {
+					status.Bar(row2Segs, status.BarOptions{
+						Label: prop.Str("Row Two"),
+					}).Key("row-2")
+				})
 			})
 		})
 	}, testkit.WithSize(520, 260))
@@ -861,18 +863,16 @@ func TestBarPointerClickNoStickyFocusSingleTooltipAndStyles(t *testing.T) {
 	// 4. Tab focus on Row One -> move pointer onto a different slot on the SAME bar.
 	showTabRow2Sig := ui.NewSignal(true)
 	tabTT := testkit.New(t, func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(24), s.Gap(20)).Children(func() {
-			status.Bar(status.BarOptions{
-				Label:        "Tab Row One",
-				Segments:     row1Segs,
-				ReduceMotion: true,
-			}).Key("tab-row-1")
-			ui.Show(showTabRow2Sig, func() {
-				status.Bar(status.BarOptions{
-					Label:        "Tab Row Two",
-					Segments:     row2Segs,
-					ReduceMotion: true,
-				}).Key("tab-row-2")
+		theme.WithReducedMotion(reduced, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(24), s.Gap(20)).Children(func() {
+				status.Bar(row1Segs, status.BarOptions{
+					Label: prop.Str("Tab Row One"),
+				}).Key("tab-row-1")
+				ui.Show(showTabRow2Sig, func() {
+					status.Bar(row2Segs, status.BarOptions{
+						Label: prop.Str("Tab Row Two"),
+					}).Key("tab-row-2")
+				})
 			})
 		})
 	}, testkit.WithSize(520, 260))
@@ -927,13 +927,13 @@ func TestBarPointerClickNoStickyFocusSingleTooltipAndStyles(t *testing.T) {
 	segs := sampleBarSegments()
 	measurePlot := func(st status.BarStyle) (float32, []byte) {
 		stTT := testkit.New(t, func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
-				status.Bar(status.BarOptions{
-					Label:        "Styled",
-					Segments:     segs,
-					Style:        st,
-					ShowLegend:   false,
-					ReduceMotion: true,
+			theme.WithReducedMotion(reduced, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
+					status.Bar(segs, status.BarOptions{
+						Label:      prop.Str("Styled"),
+						Style:      st,
+						ShowLegend: false,
+					})
 				})
 			})
 		}, testkit.WithSize(480, 120))

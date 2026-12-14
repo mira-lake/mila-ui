@@ -15,7 +15,7 @@ import (
 func TestWorkspaceTreeCaptureAndSourceReplacement(t *testing.T) {
 	for _, secondary := range []int{1, 2} {
 		t.Run(fmt.Sprint(secondary), func(t *testing.T) {
-			projects := []sidebar.WorkspaceProject{{ID: "p", Label: "Project", Expanded: true, Sessions: []sidebar.WorkspaceSession{{ID: "a", Title: "First", Status: status.SessionStatusOptions{Tone: status.SessionIdle}}, {ID: "b", Title: "Last", Status: status.SessionStatusOptions{Tone: status.SessionIdle}}}}}
+			projects := []sidebar.WorkspaceProject{{ID: "p", Label: "Project", Expanded: true, Sessions: []sidebar.WorkspaceSession{{ID: "a", Title: "First", Status: sidebar.SessionStatus{Tone: status.SessionIdle}}, {ID: "b", Title: "Last", Status: sidebar.SessionStatus{Tone: status.SessionIdle}}}}}
 			var data hostChanges
 			var selected, reordered int
 			owner := "one"
@@ -64,7 +64,7 @@ func TestWorkspaceTreeCaptureAndSourceReplacement(t *testing.T) {
 func TestWorkspaceVirtualRowsStayBoundToTheirOriginalSession(t *testing.T) {
 	sessions := make([]sidebar.WorkspaceSession, 2000)
 	for i := range sessions {
-		sessions[i] = sidebar.WorkspaceSession{ID: fmt.Sprintf("item-%04d", i), Title: fmt.Sprintf("Task %04d", i), Status: status.SessionStatusOptions{Tone: status.SessionIdle}}
+		sessions[i] = sidebar.WorkspaceSession{ID: fmt.Sprintf("item-%04d", i), Title: fmt.Sprintf("Task %04d", i), Status: sidebar.SessionStatus{Tone: status.SessionIdle}}
 	}
 	projects := []sidebar.WorkspaceProject{{ID: "p", Label: "Project", Expanded: true, Sessions: sessions}}
 	var data hostChanges

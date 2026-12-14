@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -16,21 +17,19 @@ func (p *railPreview) mountAnchor() ui.Element {
 			s.Position(s.Absolute),
 			s.Left(0),
 			s.Width(s.Fill),
-			s.Dynamic(func() s.Attr {
-				band := p.anchor.Get()
-				return s.Of(s.Top(band.top), s.Height(band.height))
-			}),
+			s.Top(p.anchorTop.Get),
+			s.Height(p.anchorHeight.Get),
 		).
 		PassThrough(true).
 		IgnoreInput(true).
 		AccessHidden(true)
 }
 
-func (p *railPreview) mount(root, anchor ui.Element, tokens ui.Reader[*theme.Tokens], rtlReader ui.Reader[bool], readActiveID func() string, escape func()) {
+func (p *railPreview) mount(root, anchor ui.Element, tokens ui.Reader[*theme.Tokens], rtlReader ui.Reader[bool], activeID prop.Text, escape func()) {
 	winSize := ui.Current().Size()
 	fading := func() bool { return p.phase.Get() == previewFading }
 	ui.Show(func() bool { return p.phase.Get() != previewHidden }, func() {
-		mountPreview := func(isReduced bool) {
+		ui.DynamicOn(p.reduced.Get, func(isReduced bool) {
 			const edge, gap = 12, 8
 			sz := winSize.Peek()
 			rb := root.Bounds()
@@ -60,8 +59,9 @@ func (p *railPreview) mount(root, anchor ui.Element, tokens ui.Reader[*theme.Tok
 					IgnoreInput(true).
 					AccessHidden(fading)
 
-				styleFloatingCard(tip, tokens, true)
+				paintutil.FloatingSurface(tip, tokens)
 				tip.Style(s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
 					sz := winSize.Get()
 					ab := root.Bounds()
 					width, maxHeight, _ := messagenavcore.PreviewGeometry(sz.Width, sz.Height, ab.X, ab.W, edge, gap)
@@ -71,6 +71,9 @@ func (p *railPreview) mount(root, anchor ui.Element, tokens ui.Reader[*theme.Tok
 						s.Padding(10, 13),
 						s.Gap(5),
 						s.Overflow(s.Clip),
+					}
+					if !tok.Traits.SuppressShadows {
+						attrs = append(attrs, tok.Shadow.Card.Attr())
 					}
 					if !isReduced {
 						attrs = append(attrs,
@@ -101,18 +104,13 @@ func (p *railPreview) mount(root, anchor ui.Element, tokens ui.Reader[*theme.Tok
 						AccessHidden(true).
 						OverlayShortcut(0, ui.KeyEscape, escape)
 				})
-				p.content(tokens, readActiveID)
+				p.content(tokens, activeID)
 			})
-		}
-		if p.reducedDyn {
-			ui.DynamicOn(p.reduced.Get, mountPreview)
-		} else {
-			mountPreview(p.reduced.Peek())
-		}
+		})
 	})
 }
 
-func (p *railPreview) content(tokens ui.Reader[*theme.Tokens], readActiveID func() string) {
+func (p *railPreview) content(tokens ui.Reader[*theme.Tokens], activeID prop.Text) {
 	// Preview content updates reactively on warm handoff without remounting tip.
 	ui.Show(func() bool { return p.entry.Get().Meta != "" }, func() {
 		ui.Row().Style(
@@ -125,24 +123,20 @@ func (p *railPreview) content(tokens ui.Reader[*theme.Tokens], readActiveID func
 				ui.Box().Style(
 					s.Size(s.Px(5), s.Px(5)),
 					s.NoShrink(true),
-					s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(s.Radius(tok.Radius.Micro), s.Background(tok.Action.InlineText))
-					}),
+					paintutil.MicroRadius(tokens),
+					s.Background(func() s.Color { return tokens.Get().Action.InlineText }),
 				)
 			})
 			ui.Show(func() bool {
 				e := p.entry.Get()
-				aid := readActiveID()
+				aid := prop.ReadText(activeID)
 				return e.Kind != Chapter && aid != "" && e.ID == aid
 			}, func() {
 				ui.Box().Style(
 					s.Size(s.Px(4), s.Px(4)),
 					s.Radius(theme.RadiusPill),
 					s.NoShrink(true),
-					s.Dynamic(func() s.Attr {
-						return s.Background(tokens.Get().Selection.Mark)
-					}),
+					s.Background(func() s.Color { return tokens.Get().Selection.Mark }),
 				)
 			})
 			ui.Text(func() string { return p.entry.Get().Meta }).Style(

@@ -738,7 +738,7 @@ func (s *State) renderNamedPreview(id string) {
 			}
 		}})
 	case "status-indicator":
-		status.StatusIndicator(status.StatusIndicatorOptions{State: status.StatusDone, LabelFunc: browserLabel("indicatorPreview")})
+		status.StatusIndicator(func() status.State { return status.StatusDone }, status.StatusIndicatorOptions{Label: browserLabel("indicatorPreview")})
 	case "foundation":
 		ui.Column().Style(style.Width(style.Fill), style.Gap(4)).Children(func() {
 			tok := theme.TokensOf()

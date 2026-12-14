@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/heatmap"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -22,8 +23,8 @@ func TestActivityHeatmapCalendarLabelsFollowLocale(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := testkit.New(t, func() {
-		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{ReduceMotion: true})
-	}, testkit.WithSize(450, 250))
+		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{})
+	}, testkit.WithSize(450, 250), testkit.WithReduceMotion(true))
 	if !h.HasText("1月") || !h.HasText("一") {
 		t.Fatalf("missing Chinese calendar labels: %v", h.Texts())
 	}
@@ -41,22 +42,19 @@ func TestActivityHeatmapLargeCellsRetainSelectionAndScroll(t *testing.T) {
 			if err := st.Replace("2025-01-01", "2025-12-31", nil); err != nil {
 				t.Fatal(err)
 			}
-			cellSizeSig := ui.NewSignal(float32(0))
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 					heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
-						CellSizeFunc: cellSizeSig.Get,
-						ReduceMotion: true,
-						ShowLegend:   true,
+						ShowLegend: true,
 					})
 				})
-			}, testkit.WithSize(float32(width), 450))
+			}, testkit.WithSize(float32(width), 450), testkit.WithReduceMotion(true))
 			if err := h.Click("2025-01-01 · 0"); err != nil {
 				t.Fatal(err)
 			}
 			weekday, _ := h.Find("一")
 			for _, size := range []float32{24, 16, 9, 32} {
-				cellSizeSig.Set(size)
+				st.SetCellSize(size)
 				h.Frame()
 				firstInfo, _ := h.AccessByRole(ui.RoleButton, "2025-01-01 · 0")
 				first := firstInfo.Bounds
@@ -70,7 +68,7 @@ func TestActivityHeatmapLargeCellsRetainSelectionAndScroll(t *testing.T) {
 					t.Fatalf("weekday no longer centered: %v, %v", monday, day)
 				}
 			}
-			cellSizeSig.Set(24)
+			st.SetCellSize(24)
 			h.Frame()
 			h.Key(0, ui.KeyEnd)
 			lastInfo, _ := h.AccessByRole(ui.RoleButton, "2025-12-31 · 0")
@@ -101,15 +99,14 @@ func TestActivityHeatmapRetainedSnapshotStatusKeepsControlsStill(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill)).Children(func() {
 				heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
-					Unit:         "tokens · 2025",
-					ShowLegend:   true,
-					ReduceMotion: true,
-					LoadingFunc:  loadingSig.Get,
-					ErrorFunc:    errSig.Get,
+					Unit:       prop.Str("tokens · 2025"),
+					ShowLegend: true,
+					Loading:    loadingSig.Get,
+					Error:      errSig.Get,
 				})
 				ui.Button("Retry")
 			})
-		}, testkit.WithSize(float32(width), 300))
+		}, testkit.WithSize(float32(width), 300), testkit.WithReduceMotion(true))
 		day, _ := h.Find("2025-01-01 · 23456")
 		retry, _ := h.Find("Retry")
 		for _, status := range []string{"loading", "failed", "loaded"} {
@@ -134,9 +131,9 @@ func TestActivityHeatmapNarrowScrollKeepsWeekdaysAndReadoutAboveMonths(t *testin
 	mustReplace(t, &st, "2025-01-01", "2025-12-31", nil)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
-			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Unit: "activities", ReduceMotion: true})
+			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Unit: prop.Str("activities")})
 		})
-	}, testkit.WithSize(300, 260))
+	}, testkit.WithSize(300, 260), testkit.WithReduceMotion(true))
 	weekday, ok := h.Find("一")
 	if !ok || weekday.W == 0 {
 		t.Fatal("weekday missing before scrolling")
@@ -204,13 +201,12 @@ func TestActivityHeatmapNativeDayWeekSelectionAndStatus(t *testing.T) {
 	errSig := ui.NewSignal("")
 	h := testkit.New(t, func() {
 		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
-			Label:        "Activity",
-			ShowLegend:   true,
-			LoadingFunc:  loadingSig.Get,
-			DisabledFunc: disabledSig.Get,
-			ErrorFunc:    errSig.Get,
-			OnSelect:     func(day heatmap.HeatmapDay) { selected = day.Date },
-		})
+			Label:      prop.Str("Activity"),
+			ShowLegend: true,
+			Loading:    loadingSig.Get,
+			Error:      errSig.Get,
+			OnSelect:   func(day heatmap.HeatmapDay) { selected = day.Date },
+		}).Disabled(disabledSig)
 	}, testkit.WithSize(390, 300))
 	h.Key(0, ui.KeyTab)
 	if !h.Focused("2024-02-25 · 0") {
@@ -275,10 +271,11 @@ func TestActivityHeatmapPaintMotionSettlesWithoutRebuilding(t *testing.T) {
 	reducedSig := ui.NewSignal(false)
 	hiddenSig := ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		ui.Column().Hidden(hiddenSig).Children(func() {
-			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
-				Label:            "Activity",
-				ReduceMotionFunc: reducedSig.Get,
+		themeui.WithReducedMotion(reducedSig, func() {
+			ui.Column().Hidden(hiddenSig).Children(func() {
+				heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
+					Label: prop.Str("Activity"),
+				})
 			})
 		})
 	}, testkit.WithSize(850, 300))
@@ -332,7 +329,11 @@ func TestActivityHeatmapLegendToggleMetadataAndSnapshotIsolation(t *testing.T) {
 	var st heatmap.ActivityHeatmapState
 	mustReplace(t, &st, "2025-01-01", "2025-12-31", []heatmap.HeatmapDay{{Date: "2025-01-01", Value: 12}})
 	h := testkit.New(t, func() {
-		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: "Activity", ShowLegend: true, Thresholds: [3]float64{3, 6, 10}})
+		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
+			Label:      prop.Str("Activity"),
+			ShowLegend: true,
+			Thresholds: func() [3]float64 { return [3]float64{3, 6, 10} },
+		})
 	}, testkit.WithSize(850, 300))
 	label := "突出色阶 4: > 10"
 	if err := h.Click(label); err != nil {
@@ -358,8 +359,8 @@ func BenchmarkActivityHeatmapYear(b *testing.B) {
 	var st heatmap.ActivityHeatmapState
 	mustReplace(b, &st, "2024-01-01", "2024-12-31", nil)
 	h := testkit.New(b, func() {
-		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: "Activity", ShowLegend: true, ReduceMotion: true})
-	}, testkit.WithSize(850, 300))
+		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: prop.Str("Activity"), ShowLegend: true})
+	}, testkit.WithSize(850, 300), testkit.WithReduceMotion(true))
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
@@ -377,11 +378,10 @@ func TestActivityHeatmapRangeAdoptionRetainsDateFocusAndLatestCallback(t *testin
 	h := testkit.New(t, func() {
 		ui.Show(visibleSig, func() {
 			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
-				ReduceMotion: true,
-				OnSelect:     func(day heatmap.HeatmapDay) { selected = day },
+				OnSelect: func(day heatmap.HeatmapDay) { selected = day },
 			})
 		})
-	}, testkit.WithSize(850, 300))
+	}, testkit.WithSize(850, 300), testkit.WithReduceMotion(true))
 	if err := h.Click("2024-02-29 · 0"); err != nil {
 		t.Fatal(err)
 	}
@@ -441,7 +441,7 @@ func TestActivityHeatmapNumericAndRangeBoundaries(t *testing.T) {
 func TestActivityHeatmapUnavailableIsDifferentFromKnownZero(t *testing.T) {
 	var st heatmap.ActivityHeatmapState
 	h := testkit.New(t, func() {
-		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: "Activity"})
+		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: prop.Str("Activity")})
 	}, testkit.WithSize(390, 300))
 	if !h.HasText("尚无活动数据") || h.HasText("0") {
 		t.Fatal("unavailable data was presented as a zero total")
@@ -466,7 +466,7 @@ func TestActivityHeatmapReadoutFollowsLatestPointerOrKeyboard(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill)).Children(func() {
 			ui.Button("Outside")
-			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: "Activity"})
+			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: prop.Str("Activity")})
 		})
 	}, testkit.WithSize(640, 300))
 	hover := func(date string) {
@@ -522,9 +522,9 @@ func TestActivityHeatmapWeekShortcutShowsOneFocusRingAfterPointerSelection(t *te
 	mustReplace(t, &st, "2025-01-01", "2025-01-31", nil)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
-			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{ReduceMotion: true, ShowLegend: true})
+			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{ShowLegend: true})
 		})
-	}, testkit.WithSize(390, 300), testkit.WithMode(themeui.AppearanceDark))
+	}, testkit.WithSize(390, 300), testkit.WithMode(themeui.AppearanceDark), testkit.WithReduceMotion(true))
 	focusCol := h.Tokens().Get().Native.Focus
 	if err := h.Click("2025-01-01 · 0"); err != nil {
 		t.Fatal(err)
@@ -568,21 +568,18 @@ func TestActivityHeatmapKeepsFocusedDateVisibleAfterGeometryChanges(t *testing.T
 	if err := st.Replace("2025-03-01", "2025-12-31", nil); err != nil {
 		t.Fatal(err)
 	}
-	cellSizeSig := ui.NewSignal(float32(9))
-	weekStartSig := ui.NewSignal(time.Sunday)
+	st.SetCellSize(9)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
-				CellSizeFunc:     cellSizeSig.Get,
-				WeekStartsOnFunc: weekStartSig.Get,
-				ReduceMotion:     true,
+				WeekStartsOn: time.Sunday,
 			})
 		})
-	}, testkit.WithSize(390, 450))
+	}, testkit.WithSize(390, 450), testkit.WithReduceMotion(true))
 	h.Key(0, ui.KeyTab)
 	h.Key(0, ui.KeyEnd)
 	for _, size := range []float32{32, 9} {
-		cellSizeSig.Set(size)
+		st.SetCellSize(size)
 		h.Frame()
 		cellInfo, found := h.AccessByRole(ui.RoleButton, "2025-12-31 · 0")
 		cell := cellInfo.Bounds
@@ -597,7 +594,6 @@ func TestActivityHeatmapKeepsFocusedDateVisibleAfterGeometryChanges(t *testing.T
 	if err := st.Replace("2025-01-02", "2026-01-01", nil); err != nil {
 		t.Fatal(err)
 	}
-	weekStartSig.Set(time.Monday)
 	h.Frame()
 	cellInfo, found := h.AccessByRole(ui.RoleButton, "2025-12-31 · 0")
 	cell := cellInfo.Bounds
@@ -611,9 +607,10 @@ func TestActivityHeatmapMonthLabelFitsAtYearBoundary(t *testing.T) {
 	if err := st.Replace("2024-12-20", "2025-01-02", nil); err != nil {
 		t.Fatal(err)
 	}
+	st.SetCellSize(24)
 	h := testkit.New(t, func() {
-		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{CellSize: 24, ReduceMotion: true})
-	}, testkit.WithSize(390, 300))
+		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{})
+	}, testkit.WithSize(390, 300), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 	dec, hasDec := h.Find("Dec")
@@ -629,11 +626,12 @@ func TestActivityHeatmapDoesNotShowPartialMonthLabels(t *testing.T) {
 	if err := st.Replace("2025-01-01", "2025-12-31", nil); err != nil {
 		t.Fatal(err)
 	}
+	st.SetCellSize(24)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
-			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{CellSize: 24, ReduceMotion: true})
+			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{})
 		})
-	}, testkit.WithSize(348, 450))
+	}, testkit.WithSize(348, 450), testkit.WithReduceMotion(true))
 	h.Key(0, ui.KeyTab)
 	h.Key(0, ui.KeyEnd)
 	if nov, ok := h.Find("11月"); ok && nov.W > 0 {
@@ -650,8 +648,9 @@ func TestActivityHeatmapRangeShiftStartsFromSameDatesColor(t *testing.T) {
 	if err := st.Replace("2025-03-12", "2025-03-31", days); err != nil {
 		t.Fatal(err)
 	}
+	st.SetCellSize(24)
 	h := testkit.New(t, func() {
-		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Color: s.Hex("#ff5533"), CellSize: 24})
+		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Color: func() s.Color { return s.Hex("#ff5533") }})
 	}, testkit.WithSize(390, 330))
 	fill := func(label string) [4]uint32 {
 		t.Helper()
@@ -689,7 +688,9 @@ func TestActivityHeatmapInstancesAndHiddenActiveWave(t *testing.T) {
 		ui.Column().Hidden(hiddenSig).Children(func() {
 			heatmap.ActivityHeatmap(&first, heatmap.ActivityHeatmapOptions{ShowLegend: true})
 		})
-		heatmap.ActivityHeatmap(&second, heatmap.ActivityHeatmapOptions{ShowLegend: true, ReduceMotion: true})
+		themeui.WithReducedMotion(ui.NewSignal(true), func() {
+			heatmap.ActivityHeatmap(&second, heatmap.ActivityHeatmapOptions{ShowLegend: true})
+		})
 	}, testkit.WithSize(390, 540))
 	if !framePending(h) {
 		t.Fatal("visible chart did not schedule its initial wave")
@@ -731,8 +732,8 @@ func TestActivityHeatmapWindowHideDismissesKeyboardReadout(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := testkit.New(t, func() {
-		heatmap.ActivityHeatmap(&state, heatmap.ActivityHeatmapOptions{ReduceMotion: true})
-	}, testkit.WithSize(390, 250))
+		heatmap.ActivityHeatmap(&state, heatmap.ActivityHeatmapOptions{})
+	}, testkit.WithSize(390, 250), testkit.WithReduceMotion(true))
 	h.Key(0, ui.KeyTab)
 	h.Key(0, ui.KeyEnd)
 	h.Key(0, ui.KeyEnter)
@@ -767,12 +768,11 @@ func TestActivityHeatmapOLEDZeroLevelCellsAndLegendVisible(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
 					heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
-						Unit:         "events",
-						ShowLegend:   true,
-						ReduceMotion: true,
+						Unit:       prop.Str("events"),
+						ShowLegend: true,
 					})
 				})
-			}, testkit.WithSize(480, 260), testkit.WithAppearanceOptions(themeui.AppearanceOptions{
+			}, testkit.WithSize(480, 260), testkit.WithReduceMotion(true), testkit.WithAppearanceOptions(themeui.AppearanceOptions{
 				Mode:         themeui.AppearanceBlack,
 				HighContrast: highContrast,
 			}))
@@ -820,13 +820,12 @@ func TestActivityHeatmapLiveThemeSwitchAndDynamicThemedSubtree(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
 			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
-				Label:        "Activity",
-				Unit:         "events",
-				ShowLegend:   true,
-				ReduceMotion: true,
+				Label:      prop.Str("Activity"),
+				Unit:       prop.Str("events"),
+				ShowLegend: true,
 			})
 		})
-	}, testkit.WithSize(480, 260), testkit.WithAppearanceOptions(themeui.AppearanceOptions{Mode: themeui.AppearanceLight}))
+	}, testkit.WithSize(480, 260), testkit.WithReduceMotion(true), testkit.WithAppearanceOptions(themeui.AppearanceOptions{Mode: themeui.AppearanceLight}))
 
 	lightPix := bytes.Clone(h.Image().Pix)
 	h.SetAppearanceOptions(themeui.AppearanceOptions{Mode: themeui.AppearanceDark})
@@ -856,13 +855,12 @@ func TestActivityHeatmapLiveThemeSwitchAndDynamicThemedSubtree(t *testing.T) {
 			ui.Themed(thSig).Style(s.Size(s.Fill)).Children(func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
 					heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
-						Label:        "Subtree",
-						ShowLegend:   true,
-						ReduceMotion: true,
+						Label:      prop.Str("Subtree"),
+						ShowLegend: true,
 					})
 				})
 			})
-		}, testkit.WithSize(480, 260), testkit.WithMode(themeui.AppearanceLight))
+		}, testkit.WithSize(480, 260), testkit.WithMode(themeui.AppearanceLight), testkit.WithReduceMotion(true))
 		before := bytes.Clone(sub.Image().Pix)
 		thSig.Set(darkNative)
 		sub.Frame()
@@ -879,23 +877,20 @@ func TestActivityHeatmapConstantFuncClosuresZeroStaticEffectsAndOffscreenZeroIdl
 	mustReplace(t, &st, "2025-01-01", "2025-01-21", []heatmap.HeatmapDay{
 		{Date: "2025-01-02", Value: 10},
 	})
-	// Constant-returning *Func closures must never trip StaticEffects.
+	st.SetCellSize(12)
+	// Constant-returning closures must never trip StaticEffects.
 	h := testkit.New(t, func() {
 		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
-			LabelFunc:        func() string { return "Activity" },
-			UnitFunc:         func() string { return "runs" },
-			ColorFunc:        func() s.Color { return s.Palette.Accent },
-			ThresholdsFunc:   func() [3]float64 { return [3]float64{2, 4, 8} },
-			CellSizeFunc:     func() float32 { return 12 },
-			WeekStartsOnFunc: func() time.Weekday { return time.Monday },
-			ShowLegendFunc:   func() bool { return true },
-			ReduceMotionFunc: func() bool { return true },
-			DisabledFunc:     func() bool { return false },
-			LoadingFunc:      func() bool { return false },
-			ErrorFunc:        func() string { return "" },
-			StateFunc:        func() *heatmap.ActivityHeatmapState { return &st },
+			Label:        func() string { return "Activity" },
+			Unit:         func() string { return "runs" },
+			Color:        func() s.Color { return s.Palette.Accent },
+			Thresholds:   func() [3]float64 { return [3]float64{2, 4, 8} },
+			WeekStartsOn: time.Monday,
+			ShowLegend:   true,
+			Loading:      func() bool { return false },
+			Error:        func() string { return "" },
 		})
-	}, testkit.WithSize(520, 260))
+	}, testkit.WithSize(520, 260), testkit.WithReduceMotion(true))
 	h.Frame()
 	if framePending(h) {
 		t.Fatal("reduced-motion constant-closure heatmap requested frames")
@@ -918,7 +913,7 @@ func TestActivityHeatmapConstantFuncClosuresZeroStaticEffectsAndOffscreenZeroIdl
 			ui.ScrollView().Style(s.Size(s.Fill)).Children(func() {
 				ui.Column().Style(s.Width(s.Fill)).Children(func() {
 					ui.Box().Style(s.Width(s.Fill), s.Height(900))
-					heatmap.ActivityHeatmap(&offSt, heatmap.ActivityHeatmapOptions{Label: "Offscreen"})
+					heatmap.ActivityHeatmap(&offSt, heatmap.ActivityHeatmapOptions{Label: prop.Str("Offscreen")})
 				})
 			})
 		}, testkit.WithSize(480, 260))

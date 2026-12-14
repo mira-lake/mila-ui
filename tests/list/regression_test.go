@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/list"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestOnSelectOnlyFiresForUserSelection(t *testing.T) {
@@ -26,8 +27,8 @@ func TestOnSelectOnlyFiresForUserSelection(t *testing.T) {
 
 	h := testkit.New(t, func() {
 		list.List(&st, items, list.Options{
-			Label:          "Records",
-			SelectedIDFunc: selectedSig.Get,
+			Label:      prop.Str("Records"),
+			SelectedID: selectedSig.Get,
 			OnSelect: func(id string) {
 				calls = append(calls, id)
 				if accept {
@@ -234,7 +235,7 @@ func TestEmbeddedUnboundedListInOuterScrollViewVirtualizes100k(t *testing.T) {
 	var st list.State
 	h := testkit.New(t, func() {
 		ui.ScrollView().Style(s.Width(320), s.Height(200)).TrackScroll(scroll).Children(func() {
-			list.List(&st, items, list.Options{Label: "Huge embedded"})
+			list.List(&st, items, list.Options{Label: prop.Str("Huge embedded")})
 		})
 	}, testkit.WithSize(340, 220))
 	h.Frame()
@@ -283,7 +284,7 @@ func TestRevealClearedAfterCommitDoesNotRestealScrollOnDataRevision(t *testing.T
 	items := numberedItems(40)
 	itemsSig := ui.NewSignalFunc(items, nil)
 	h := testkit.New(t, func() {
-		list.List(&st, itemsSig, list.Options{Label: "Long"}).Style(s.Width(300), s.Height(84))
+		list.List(&st, itemsSig, list.Options{Label: prop.Str("Long")}).Style(s.Width(300), s.Height(84))
 	}, testkit.WithSize(320, 100))
 
 	// Reveal far item and wait until it commits visibly.

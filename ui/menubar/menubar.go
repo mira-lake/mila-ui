@@ -1,6 +1,7 @@
 package menubar
 
 import (
+	"math"
 	"slices"
 	"strconv"
 
@@ -602,10 +603,8 @@ func mountMenuBar(c *ui.Context, openIDReader ui.Reader[*ui.Signal[string]], rea
 				}
 
 				var secondarySteal, blockAction bool
-				mountPopup(parts, readMenu, readOnAction, menupkg.Options{
-					LabelFunc:     readMenuLabel,
-					WidthFunc:     readWidth,
-					MaxHeightFunc: readMaxHeight,
+				mountPopup(parts, readMenu, readOnAction, readWidth, readMaxHeight, menupkg.Options{
+					Label: readMenuLabel,
 					OnAction: func(id string) {
 						if blockAction {
 							blockAction = false
@@ -699,6 +698,8 @@ func mountPopup(
 	parts *ui.MenuParts,
 	readMenu *ui.Memo[*MenuBarMenu],
 	readOnAction func() func(string),
+	readWidth func() float32,
+	readMaxHeight func() float32,
 	o menupkg.Options,
 	navigate func(ui.Element, bool),
 ) {
@@ -719,8 +720,15 @@ func mountPopup(
 		}
 		return projectMenuLevel(child, readers.UntrackValue(readOnAction) != nil, anc)
 	}
-	overlay.WithSubmenuSource(parts.Trigger, readChildren, func() {
-		menupkg.BuildPopupNavigation(parts, readGroups, o, true, navigate)
+	ui.DynamicOn(func() uint64 {
+		return (uint64(math.Float32bits(readWidth())) << 32) | uint64(math.Float32bits(readMaxHeight()))
+	}, func(bits uint64) {
+		opts := o
+		opts.Width = math.Float32frombits(uint32(bits >> 32))
+		opts.MaxHeight = math.Float32frombits(uint32(bits))
+		overlay.WithSubmenuSource(parts.Trigger, readChildren, func() {
+			menupkg.BuildPopupNavigation(parts, readGroups, opts, true, navigate)
+		})
 	})
 }
 

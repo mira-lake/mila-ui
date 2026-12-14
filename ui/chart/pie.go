@@ -8,29 +8,30 @@ import (
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // PieChartOptions configures chart presentation and caller callbacks.
+// Chain Element.Disabled on the returned element to disable the chart.
 type PieChartOptions struct {
-	// Reactive fields override the corresponding static options.
-	DisabledFunc, ReduceMotionFunc, LoadingFunc func() bool
-	ErrorFunc                                   func() string
-	SelectedIDFunc                              func() string
-	Label, Description, Unit                    string
-	Height                                      float32
-	Donut, ShowTotal                            bool
-	CenterLabel                                 string
-	HideLegend, Disabled, ReduceMotion          bool
-	HideReadout                                 bool
-	Loading                                     bool
-	Error                                       string
+	Label       prop.Text
+	Description prop.Text
+	Unit        prop.Text
+	CenterLabel prop.Text
+	Error       prop.Text
 	// SelectedID is a host-owned selection, independent of inspection.
-	SelectedID            string
+	SelectedID prop.Text
+	Loading    prop.Bool
+
+	Height                float32
+	Donut, ShowTotal      bool
+	HideLegend            bool
+	HideReadout           bool
 	FormatValue           func(float64) string
 	OnInspect, OnActivate func(categoryID string)
 }
@@ -50,20 +51,29 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 		format = chartcore.FormatValue
 	}
 	s.updates.init()
-	disabled := readers.Live(o.Disabled, o.DisabledFunc)
-	reduced := motion.Reduced(readers.Live(o.ReduceMotion, o.ReduceMotionFunc))
-	selectedID := readers.Live(o.SelectedID, o.SelectedIDFunc)
+	reduced := motion.Reduced(false)
 	tokens := theme.TokensOf()
-	return chartRoot(disabled, func() {
-		legend := (header{state: &s.core.Legend, updates: &s.updates, colors: func() []style.Color { return s.itemColors }, label: o.Label, unit: o.Unit, hide: o.HideLegend, disabled: disabled, reduced: reduced.Get, change: func(id string, on bool) bool {
-			before := s.InspectedID()
-			ok := s.SetItemVisible(id, on)
-			if before != s.InspectedID() && o.OnInspect != nil {
-				o.OnInspect(s.InspectedID())
-			}
-			return ok
-		}}).build()
-		plotBody(func() float32 { return o.Height }, readers.Live(o.Loading, o.LoadingFunc), readers.Live(o.Error, o.ErrorFunc), func() string {
+
+	return chartRoot(func(effDisabled ui.Reader[bool]) {
+		legend := (header{
+			state:    &s.core.Legend,
+			updates:  &s.updates,
+			colors:   func() []style.Color { return s.itemColors },
+			label:    o.Label,
+			unit:     o.Unit,
+			hide:     o.HideLegend,
+			disabled: effDisabled,
+			change: func(id string, on bool) bool {
+				before := s.InspectedID()
+				ok := s.SetItemVisible(id, on)
+				if before != s.InspectedID() && o.OnInspect != nil {
+					o.OnInspect(s.InspectedID())
+				}
+				return ok
+			},
+		}).build()
+
+		plotBody(o.Height, o.Loading, o.Error, func() string {
 			s.updates.data.Get()
 			if len(s.core.Legend.Series()) == 0 {
 				return "empty"
@@ -74,25 +84,27 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 			active := ui.NewMemo(func() string {
 				s.updates.data.Get()
 				s.updates.cursor.Get()
-				return s.core.ActiveItemID(legend(), selectedID())
+				return s.core.ActiveItemID(legend(), prop.ReadText(o.SelectedID))
 			})
 			statusText := func() string {
 				g := geometry.Get()
-				status := ""
 				switch chartcore.PieStatus(g) {
 				case chartcore.PieStatusAllHidden:
-					status = i18n.TextFor(c.Locale(), "lineAllHidden", nil)
+					return i18n.TextFor(c.Locale(), "lineAllHidden", nil)
 				case chartcore.PieStatusUnknown:
-					status = i18n.TextFor(c.Locale(), "pieUnknown", nil)
+					return i18n.TextFor(c.Locale(), "pieUnknown", nil)
 				case chartcore.PieStatusZero:
-					status = i18n.TextFor(c.Locale(), "pieZero", nil)
+					return i18n.TextFor(c.Locale(), "pieZero", nil)
 				}
-				return status
+				return ""
 			}
-			area := ui.Box().Style(style.Width(style.Fill), style.Height(o.Height)).Role(ui.RoleGroup).Label(o.Label).Description(o.Description)
+			area := ui.Box().Style(style.Width(style.Fill), style.Height(o.Height)).Role(ui.RoleGroup)
+			mount.BindLabel(area, o.Label)
+			mount.BindDescription(area, o.Description)
+			ui.OnCleanup(func() { area = ui.Element{} })
 			var animation pieChartPaint
 			var start motionStart
-			guard := bindPlotMotion(area, disabled, reduced, animation.core.StopMotion)
+			guard := bindPlotMotion(area, effDisabled, reduced, func() { animation.core.StopMotion() })
 			ui.Effect(func() {
 				g := geometry.Get()
 				if guard.paused {
@@ -106,17 +118,25 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 				}
 				area.Repaint()
 			})
-			ui.Effect(func() { active.Get(); tokens.Get(); s.updates.data.Get(); area.Repaint() })
-			missingText := i18n.Text("lineMissing", nil)
+			curSelectedID := ""
+			curHasStatus := false
+			ui.Effect(func() {
+				active.Get()
+				curSelectedID = prop.ReadText(o.SelectedID)
+				curHasStatus = statusText() != ""
+				tokens.Get()
+				s.updates.data.Get()
+				area.Repaint()
+			})
 			reading := func() string {
 				g := geometry.Get()
-				if item, _, ok := s.core.Item(active.Get()); ok && !disabled() {
-					return chartcore.FormatPieReading(item.Label, g, item.Values[0], format, o.Unit, missingText)
+				if item, _, ok := s.core.Item(active.Get()); ok && !effDisabled.Get() {
+					return chartcore.FormatPieReading(item.Label, g, item.Values[0], format, prop.ReadText(o.Unit), i18n.TextFor(c.Locale(), "lineMissing", nil))
 				}
 				return ""
 			}
 			var ptr chartcore.PlotPointer
-			in := plotInput{owner: s, pointer: &ptr, updates: &s.updates, disabled: disabled, inspect: o.OnInspect, activate: o.OnActivate, reading: reading,
+			in := plotInput{owner: s, pointer: &ptr, updates: &s.updates, disabled: effDisabled, inspect: o.OnInspect, activate: o.OnActivate, reading: reading,
 				navigation: func(k ui.Key) chartcore.KeyAction {
 					switch k {
 					case ui.KeyDown:
@@ -127,7 +147,7 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 					return horizontalKeys(k)
 				},
 				step: func(e plotEvent) (string, bool) {
-					res := chartcore.StepPieSelection(&ptr, s.InspectedID(), geometry.Peek().Visible, s.ItemVisible, func() string { return animation.paintedSectorAt(e.x, e.y) }, chartcore.PieSelectInput{
+					res := chartcore.StepPieSelection(&ptr, s.InspectedID(), geometry.Peek().Visible, func(id string) bool { return s.ItemVisible(id) }, func() string { return animation.paintedSectorAt(e.x, e.y) }, chartcore.PieSelectInput{
 						Interactive: !e.off, Over: e.over, Moved: e.moved, Held: e.held, Clicked: e.click, Key: e.key, Enter: e.enter,
 					})
 					s.core.SetInspectedID(res.Inspected)
@@ -144,8 +164,8 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 					return
 				}
 				g := geometry.Peek()
-				t := *theme.TokensPtrFor(p.Theme())
-				selected, highlight := ui.Untrack(selectedID), active.Peek()
+				t := *paintutil.PainterTokens(p.Theme(), tokens.Peek())
+				selected, highlight := curSelectedID, active.Peek()
 				q := 1.0
 				if guard.active(p, r) {
 					start.align(&animation.core.Started, p.Now())
@@ -153,16 +173,16 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 				}
 				gridColor, canvasColor, selectionColor := t.Chart.Grid, t.Surface.Canvas, t.Text.Primary
 				paths := animation.sectorPaths(q, r, innerRatio)
-				if ui.Untrack(statusText) != "" {
+				if curHasStatus {
 					animation.empty.reset(r, innerRatio, 0, chartcore.Slice{End: 2 * math.Pi})
 					p.FillPath(animation.empty.path, gridColor)
 					return
 				}
 				for i := range paths {
-					color := p.Theme().Resolve(seriesColorAt(&s.core.Legend, s.itemColors, t, g.Indices[i]))
-					active := highlight != "" && highlight == g.IDs[i]
+					color := paintutil.Color(p.Theme(), seriesColorAt(&s.core.Legend, s.itemColors, t, g.Indices[i]))
+					isActive := highlight != "" && highlight == g.IDs[i]
 					isSelected := selected == g.IDs[i]
-					if highlight != "" && !active {
+					if highlight != "" && !isActive {
 						if isSelected {
 							color = color.Mix(canvasColor, .15)
 						} else {
@@ -172,7 +192,7 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 					if animation.core.Enter && q < 1 {
 						color = color.Alpha(float32(.5 + .5*q))
 					}
-					drawPath := paths[i].paintPath(r, innerRatio, active || isSelected)
+					drawPath := paths[i].paintPath(r, innerRatio, isActive || isSelected)
 					p.FillPath(drawPath, color)
 					if isSelected {
 						p.StrokePath(drawPath, 1.75, selectionColor)
@@ -184,24 +204,26 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 			})
 
 			area.Children(func() {
-				ui.Dynamic(func() {
-					t := tokens.Get()
-					activeID, g := active.Get(), geometry.Get()
-					if o.Donut && o.ShowTotal {
-						label := o.CenterLabel
+				if o.Donut && o.ShowTotal {
+					ui.Dynamic(func() {
+						t := tokens.Get()
+						activeID, g := active.Get(), geometry.Get()
+						missingText := i18n.TextFor(c.Locale(), "lineMissing", nil)
+						unit := prop.ReadText(o.Unit)
+						label := prop.ReadText(o.CenterLabel)
 						if label == "" {
-							label = i18n.Text("pieTotal", nil)
+							label = i18n.TextFor(c.Locale(), "pieTotal", nil)
 						}
 						value := missingText
-						meta := o.Unit
+						meta := unit
 						if activeID != "" {
 							if item, _, ok := s.core.Item(activeID); ok {
 								label = item.Label
 								var share string
 								value, share = chartcore.FormatPieItem(g, item.Values[0], format, "", missingText)
 								meta = share
-								if !math.IsNaN(item.Values[0]) && o.Unit != "" {
-									meta = o.Unit + " · " + share
+								if !math.IsNaN(item.Values[0]) && unit != "" {
+									meta = unit + " · " + share
 								}
 							}
 						} else if g.Complete && len(g.Visible) > 0 {
@@ -216,27 +238,26 @@ func PieChart(s *PieChartState, o PieChartOptions) ui.Element {
 								}
 							})
 						}).IgnoreInput(true)
-					}
-				})
+					})
+				}
 			})
 			ui.Dynamic(func() {
-				t := tokens.Get()
 				activeID, g, status := active.Get(), geometry.Get(), statusText()
+				missingText := i18n.TextFor(c.Locale(), "lineMissing", nil)
+				unit := prop.ReadText(o.Unit)
 				if !o.HideReadout {
-					pieReadoutStrip(s, g, activeID, status, format, o.Unit, missingText)
+					pieReadoutStrip(c, s, g, activeID, status, format, unit, missingText)
 				}
 				if status != "" && activeID != "" {
-					ui.Text(status).Style(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Secondary), style.AlignSelf(style.Center))
-				}
-				if o.Description != "" {
-					ui.Text(o.Description).Style(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Secondary))
+					ui.Text(status).Style(paintutil.SecondaryCaption(tokens), style.AlignSelf(style.Center))
 				}
 			})
+			mount.OptionalText(o.Description, paintutil.SecondaryCaption(tokens))
 		})
 	})
 }
 
-func pieReadoutStrip(s *PieChartState, g *chartcore.PieGeometry, activeID, status string, format func(float64) string, unit, missingText string) {
+func pieReadoutStrip(c *ui.Context, s *PieChartState, g *chartcore.PieGeometry, activeID, status string, format func(float64) string, unit, missingText string) {
 	t := *theme.TokensOf().Get()
 	ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center), style.Align(style.Center), style.Gap(8), style.MinHeight(26)).Children(func() {
 		if activeID != "" {
@@ -260,7 +281,7 @@ func pieReadoutStrip(s *PieChartState, g *chartcore.PieGeometry, activeID, statu
 			return
 		}
 		totalText := chartcore.WithUnit(format(g.Total), unit)
-		ui.Text(i18n.Text("pieTotal", nil)).Style(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Secondary))
+		ui.Text(i18n.TextFor(c.Locale(), "pieTotal", nil)).Style(style.FontSize(t.Typography.Caption), style.TextColor(t.Text.Secondary))
 		ui.Text(totalText).Style(style.FontSize(t.Typography.Caption), style.FontWeight(600), style.TextColor(t.Text.Primary), style.FontFeatures("tnum"))
 	})
 }

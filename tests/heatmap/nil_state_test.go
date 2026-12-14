@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/heatmap"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestActivityHeatmapNilStateSafeNoOp(t *testing.T) {
@@ -17,11 +18,12 @@ func TestActivityHeatmapNilStateSafeNoOp(t *testing.T) {
 		t.Fatalf("nil Summary = %+v, want zero", sum)
 	}
 	st.Select("2026-01-01")
+	st.SetCellSize(16)
 	st.Clear()
 
 	var el ui.Element
 	h := testkit.New(t, func() {
-		el = heatmap.ActivityHeatmap(nil, heatmap.ActivityHeatmapOptions{Label: "Activity"})
+		el = heatmap.ActivityHeatmap(nil, heatmap.ActivityHeatmapOptions{Label: prop.Str("Activity")})
 	}, testkit.WithSize(320, 200))
 	h.Frame()
 	if el.Valid() {
@@ -29,15 +31,19 @@ func TestActivityHeatmapNilStateSafeNoOp(t *testing.T) {
 	}
 }
 
-func TestActivityHeatmapNilStateFuncSafe(t *testing.T) {
+func TestActivityHeatmapDynamicStateSwapFromNilSafe(t *testing.T) {
 	stateSig := ui.NewSignal[*heatmap.ActivityHeatmapState](nil)
 	h := testkit.New(t, func() {
-		heatmap.ActivityHeatmap(nil, heatmap.ActivityHeatmapOptions{
-			Label:        "Activity",
-			StateFunc:    stateSig.Get,
-			ReduceMotion: true,
+		ui.DynamicOn(stateSig.Get, func(st *heatmap.ActivityHeatmapState) {
+			if st == nil {
+				ui.Text("No activity data")
+				return
+			}
+			heatmap.ActivityHeatmap(st, heatmap.ActivityHeatmapOptions{
+				Label: prop.Str("Activity"),
+			})
 		})
-	}, testkit.WithSize(360, 220))
+	}, testkit.WithSize(360, 220), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 	if !h.HasText("No activity data") {

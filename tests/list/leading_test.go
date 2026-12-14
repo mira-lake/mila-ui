@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/list"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -40,7 +41,7 @@ func TestItemLeadingRendersAndTakesPrecedenceOverIcon(t *testing.T) {
 			},
 		}
 		list.List(&state, items, list.Options{
-			Label:      "Files",
+			Label:      prop.Str("Files"),
 			OnActivate: func(string) {},
 		}).Style(s.Width(320))
 	}, testkit.WithSize(360, 160))
@@ -85,7 +86,7 @@ func TestItemLeadingReservesReadingEdgeWithoutAnyIcons(t *testing.T) {
 			},
 		}
 		list.List(&state, items, list.Options{
-			Label:      "Mixed",
+			Label:      prop.Str("Mixed"),
 			OnActivate: func(string) {},
 		}).Style(s.Width(320))
 	}, testkit.WithSize(360, 120))
@@ -105,7 +106,7 @@ func TestItemLeadingPrecedenceVsIconPixelsAndTimeline(t *testing.T) {
 				Title:   "Entry",
 				Icon:    icon,
 				Leading: leading,
-			}, list.RowOptions{Timeline: timeline, First: true, Last: true})
+			}, list.RowOptions{Timeline: timeline, First: prop.True, Last: prop.True})
 		}, testkit.WithSize(240, 48))
 	}
 
@@ -137,7 +138,7 @@ func TestItemLeadingPrecedenceVsIconPixelsAndTimeline(t *testing.T) {
 				called = true
 				ui.Text("X")
 			},
-		}, list.RowOptions{Timeline: true, First: true, Last: true})
+		}, list.RowOptions{Timeline: true, First: prop.True, Last: prop.True})
 	}, testkit.WithSize(240, 48))
 	if called || tlWithLeading.HasText("X") {
 		t.Fatal("Item.Leading must not render when Timeline is true")

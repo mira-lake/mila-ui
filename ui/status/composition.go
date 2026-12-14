@@ -8,6 +8,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/shortcut"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -18,66 +19,60 @@ func Kbd[S ui.StringValue](hint S) ui.Element {
 	return shortcut.Kbd(hint, shortcut.KbdOptions{Size: shortcut.CapSmall})
 }
 
-// ValueOptions contains caller-formatted values and provenance. Known keeps
-// an actual zero distinct from missing data. Detail should include exact value,
-// unit, precision, time zone, sample time and source as appropriate. Quality is
-// caller-localized (for example observed, estimated or stale). MinWidth reserves
-// a value slot; long content still wraps and remains selectable.
-// Reactive *Func overrides take precedence over their static counterparts.
+// ValueOptions contains caller-formatted provenance and layout options for
+// [StableValue]. Known keeps an actual zero distinct from missing data. Detail
+// should include exact value, unit, precision, time zone, sample time and
+// source as appropriate. Quality is caller-localized (for example observed,
+// estimated or stale). MinWidth reserves a value slot; long content still wraps
+// and remains selectable.
 type ValueOptions struct {
-	Label, Value, Missing, Detail, Quality string
-	LabelFunc, ValueFunc, MissingFunc      func() string
-	DetailFunc, QualityFunc                func() string
-	Known                                  bool
-	KnownFunc                              func() bool
-	MinWidth                               float32
-	MinWidthFunc                           func() float32
+	Label    prop.Text
+	Missing  prop.Text
+	Detail   prop.Text
+	Quality  prop.Text
+	Known    prop.Bool
+	MinWidth float32
 }
 
 // StableValue presents a value without clocks, measurement or entrance motion.
 // Use stable keys and the same slot width for ordinary updates.
-func StableValue(o ValueOptions) ui.Element {
-	readLabel, labelDyn, initLabel := readers.InitialString(o.Label, o.LabelFunc)
-	readValue, valueDyn, initValue := readers.InitialString(o.Value, o.ValueFunc)
-	readMissing, missingDyn, initMissing := readers.InitialString(o.Missing, o.MissingFunc)
-	readDetail, detailDyn, initDetail := readers.InitialString(o.Detail, o.DetailFunc)
-	readQuality, qualityDyn, initQuality := readers.InitialString(o.Quality, o.QualityFunc)
-	readKnown, knownDyn, initKnown := readers.InitialBool(o.Known, o.KnownFunc)
-	readMinW, _, _ := readers.Initial(o.MinWidth, o.MinWidthFunc)
+func StableValue[S ui.StringValue](value S, o ValueOptions) ui.Element {
+	readValue, valueDyn, initValue := readers.MemoString(value)
+	return mountStableValue(readValue, valueDyn, initValue, o)
+}
 
+func mountStableValue(readValue func() string, valueDyn bool, initValue string, o ValueOptions) ui.Element {
 	col := ui.Column().Style(s.MinWidth(0), s.Gap(theme.SpaceMicro))
 	tokens := paintutil.ObserveTheme(col)
 
-	displayDyn := knownDyn || valueDyn || missingDyn
 	col.Children(func() {
-		statusText(readLabel, labelDyn, initLabel).Style(paintutil.Caption(tokens))
-		valStyle := s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			minW := readMinW()
-			return s.Of(
-				s.MinWidth(minW),
-				s.FontSize(tok.Typography.Section),
-				s.FontWeight(s.Semibold),
-				s.FontFeatures("tnum"),
-			)
-		})
-		if displayDyn {
+		mount.Text(o.Label, paintutil.Caption(tokens))
+		valStyle := s.Of(
+			s.MinWidth(o.MinWidth),
+			s.FontSize(func() float32 { return tokens.Get().Typography.Section }),
+			s.FontWeight(s.Semibold),
+			s.FontFeatures("tnum"),
+		)
+		if o.Known == nil {
+			mount.Text(o.Missing, valStyle).Selectable()
+		} else if !valueDyn {
 			ui.Text(func() string {
-				if readKnown() {
-					return readValue()
+				if prop.ReadBool(o.Known) {
+					return initValue
 				}
-				return readMissing()
+				return prop.ReadText(o.Missing)
 			}).Style(valStyle).Selectable()
 		} else {
-			val := initMissing
-			if initKnown {
-				val = initValue
-			}
-			ui.Text(val).Style(valStyle).Selectable()
+			ui.Text(func() string {
+				if prop.ReadBool(o.Known) {
+					return readValue()
+				}
+				return prop.ReadText(o.Missing)
+			}).Style(valStyle).Selectable()
 		}
 
-		optionalText(readQuality, qualityDyn, initQuality, paintutil.Caption(tokens), false)
-		optionalText(readDetail, detailDyn, initDetail, detailStyle(tokens, false), true)
+		mount.OptionalText(o.Quality, paintutil.Caption(tokens))
+		optionalSelectableText(o.Detail, s.LineHeight(1.55), paintutil.CaptionSize(tokens))
 	})
 	return col
 }
@@ -90,23 +85,35 @@ type CompositionPart struct {
 	Color  s.Color
 }
 
+// CompositionOptions configures fallback display for [CompositionBar] and
+// [CompositionTrack] when total or parts are invalid or exceed total.
+type CompositionOptions struct {
+	Fallback prop.Text
+}
+
 // CompositionBar draws parts against an explicit positive total, including
 // unused space. Invalid, unknown or over-total input renders only fallback and
 // legends, never a fabricated ratio. It is a composition, not task progress.
-func CompositionBar[F ui.FloatValue, V ui.ListValue[CompositionPart], S ui.StringValue](total F, parts V, fallback S) ui.Element {
-	read, dynamic, initial := readers.MemoString(fallback)
-	return mountComposition(total, readers.SplitList[CompositionPart](parts), read, dynamic, initial, true)
+func CompositionBar[F ui.FloatValue, V ui.ListValue[CompositionPart]](total F, parts V, o CompositionOptions) ui.Element {
+	return mountComposition(total, readers.SplitList[CompositionPart](parts), o.Fallback, true)
 }
 
-func mountComposition(total any, source readers.List[CompositionPart], fallback func() string, fallbackDyn bool, initial string, legend bool) ui.Element {
+// CompositionTrack draws only the capacity track, using the same validation and
+// geometry as [CompositionBar]. Caller supplies adjacent values and text legends.
+// Invalid values render fallback; parts are never normalized to fit the total.
+func CompositionTrack[F ui.FloatValue, V ui.ListValue[CompositionPart]](total F, parts V, o CompositionOptions) ui.Element {
+	return mountComposition(total, readers.SplitList[CompositionPart](parts), o.Fallback, false)
+}
+
+func mountComposition(total any, source readers.List[CompositionPart], fallback prop.Text, legend bool) ui.Element {
 	readTotal, totalDyn := floatSource(total)
 	readParts, partsDyn, initialParts := readers.InitialSlice(source.Static, source.Live)
 	track := func() ui.Element {
-		if !partsDyn && !totalDyn && !fallbackDyn {
-			return compositionTrack(readTotal(), initialParts, fallback, false, initial)
+		if !partsDyn && !totalDyn {
+			return compositionTrack(readTotal(), initialParts, fallback)
 		}
 		return ui.Box().Style(s.Width(s.Fill)).Children(func() {
-			ui.Dynamic(func() { compositionTrack(readTotal(), readParts(), fallback, fallbackDyn, initial) })
+			ui.Dynamic(func() { compositionTrack(readTotal(), readParts(), fallback) })
 		})
 	}
 	if !legend {
@@ -134,27 +141,16 @@ func renderCompositionLegendRow(p CompositionPart) {
 	})
 }
 
-// CompositionTrack draws only the capacity track, using the same validation and
-// geometry as CompositionBar. Caller supplies adjacent values and text legends.
-// Invalid values render fallback; parts are never normalized to fit the total.
-func CompositionTrack[F ui.FloatValue, V ui.ListValue[CompositionPart], S ui.StringValue](total F, parts V, fallback S) ui.Element {
-	read, dynamic, initial := readers.MemoString(fallback)
-	return mountComposition(total, readers.SplitList[CompositionPart](parts), read, dynamic, initial, false)
-}
-
-func compositionTrack(total float64, parts []CompositionPart, fallback func() string, dynamic bool, initial string) ui.Element {
+func compositionTrack(total float64, parts []CompositionPart, fallback prop.Text) ui.Element {
 	if !statuscore.ValidComposition(total, len(parts), func(i int) float64 { return parts[i].Amount }) {
-		return statusText(fallback, dynamic, initial).Role(ui.RoleStatus)
+		return mount.Text(fallback).Role(ui.RoleStatus)
 	}
 	row := ui.Row().Style(s.Width(s.Fill), s.Height(8), s.Overflow(s.Clip))
 	tokens := paintutil.ObserveTheme(row)
-	row.Style(s.Dynamic(func() s.Attr {
-		tok := tokens.Get()
-		return s.Of(
-			s.Radius(min(tok.Radius.Control, 8.0/2)),
-			s.Background(tok.Border.Subtle),
-		)
-	}))
+	row.Style(
+		s.Radius(func() float32 { return min(tokens.Get().Radius.Control, 4) }),
+		s.Background(func() s.Color { return tokens.Get().Border.Subtle }),
+	)
 	row.Children(func() {
 		for _, p := range parts {
 			if p.Amount > 0 {
@@ -169,61 +165,45 @@ func compositionTrack(total float64, parts []CompositionPart, fallback func() st
 	return row
 }
 
-// LocalFeedbackOptions supplies a local message and optional recovery intent.
-// This is not a receipt state: use SaveFeedback or CollectionNotice for those.
-// Only a non-nil OnAction enables a button, and invoking it confirms no result.
-// Reactive *Func overrides take precedence over their static counterparts.
+// LocalFeedbackOptions supplies optional supporting detail and recovery intent
+// for [LocalFeedback]. This is not a receipt state: use [SaveFeedback] for
+// persistence receipts. Only a non-nil OnAction enables the recovery button,
+// and invoking it confirms no result.
 type LocalFeedbackOptions struct {
-	Message, Detail, ActionLabel string
-	MessageFunc, DetailFunc      func() string
-	ActionLabelFunc              func() string
-	OnAction                     func()
-	OnActionFunc                 func() func()
+	Detail      prop.Text
+	ActionLabel prop.Text
+	OnAction    func()
 }
 
 // LocalFeedback adds inline feedback without owning or replacing adjacent UI.
 // Caller owns visibility and terminal state; hiding it cannot change a receipt.
-func LocalFeedback(o LocalFeedbackOptions) ui.Element {
-	readMessage, msgDyn, initMessage := readers.InitialString(o.Message, o.MessageFunc)
-	readDetail, detailDyn, initDetail := readers.InitialString(o.Detail, o.DetailFunc)
-	readActionLabel, labelDyn, initActionLabel := readers.InitialString(o.ActionLabel, o.ActionLabelFunc)
+func LocalFeedback[S ui.StringValue](message S, o LocalFeedbackOptions) ui.Element {
+	readMessage, msgDyn, initMessage := readers.MemoString(message)
+	return mountLocalFeedback(readMessage, msgDyn, initMessage, o)
+}
 
-	readAction, actionDyn := readers.Replace(o.OnAction, o.OnActionFunc)
+func mountLocalFeedback(readMessage func() string, msgDyn bool, initMessage string, o LocalFeedbackOptions) ui.Element {
 	col := ui.Column().Style(s.Gap(theme.SpaceInline)).Role(ui.RoleStatus)
 	tokens := paintutil.ObserveTheme(col)
+	effDis := paintutil.EffectiveDisabled(col)
 
 	col.Children(func() {
-		statusText(readMessage, msgDyn, initMessage)
-		optionalText(readDetail, detailDyn, initDetail, detailStyle(tokens, true), false)
-		renderRecovery := func() {
-			var btn ui.Element
-			if labelDyn {
-				btn = button.Button(readActionLabel, button.Options{})
-			} else {
-				btn = button.Button(initActionLabel, button.Options{})
-			}
-			if actionDyn {
-				btn.Disabled(func() bool { return readAction() == nil })
-			} else if o.OnAction == nil {
-				btn.Disabled(true)
-			}
-			probe := paintutil.NewHostProbe(false, nil, nil)
-			probe.Attach(btn)
-			guard := mount.GuardPress(btn, probe, nil, nil)
-			btn.Key("recovery").OnClick(func() {
-				if !guard.AllowClick() {
+		if msgDyn {
+			ui.Text(readMessage)
+		} else {
+			ui.Text(initMessage)
+		}
+		mount.OptionalText(o.Detail, s.LineHeight(1.55), paintutil.MutedCaption(tokens))
+		if o.ActionLabel != nil {
+			hasAction := ui.NewMemo(func() bool { return o.ActionLabel() != "" })
+			ui.Show(hasAction, func() {
+				btn := button.Button(o.ActionLabel, button.Options{}).Key("recovery")
+				if o.OnAction == nil {
+					btn.Disabled(true)
 					return
 				}
-				if fn := readers.UntrackValue(readAction); fn != nil {
-					fn()
-				}
+				mount.BindGuardedClick(btn, func() bool { return !effDis.Peek() }, o.OnAction)
 			})
-		}
-
-		if labelDyn {
-			ui.Show(func() bool { return readActionLabel() != "" }, renderRecovery)
-		} else if initActionLabel != "" {
-			renderRecovery()
 		}
 	})
 	return col

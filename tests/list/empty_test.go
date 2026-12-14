@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/list"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func numberedItems(n int) []list.Item {
@@ -38,7 +39,7 @@ func TestMountedListReleasesRemovedItems(t *testing.T) {
 			hiddenSig := ui.NewSignal(false)
 			h := testkit.New(t, func() {
 				ui.Column().Hidden(hiddenSig).Children(func() {
-					list.List(&st, itemsSig, list.Options{EmptyMessage: "No records"}).
+					list.List(&st, itemsSig, list.Options{EmptyMessage: prop.Str("No records")}).
 						Style(s.Width(260), s.Height(84))
 				})
 			}, testkit.WithSize(300, 140))
@@ -115,10 +116,10 @@ func testHiddenReload(t *testing.T, hide func(ui.Element, *ui.Signal[bool])) {
 		hide(mount, hiddenSig)
 		mount.Children(func() {
 			list.List(&st, itemsSig, list.Options{
-				Label:          "Records",
-				SelectedIDFunc: selectedSig.Get,
-				OnSelect:       func(id string) { selectedSig.Set(id) },
-				OnActivate:     func(id string) { activated = id },
+				Label:      prop.Str("Records"),
+				SelectedID: selectedSig.Get,
+				OnSelect:   func(id string) { selectedSig.Set(id) },
+				OnActivate: func(id string) { activated = id },
 			}).Style(s.Width(260), s.Height(84))
 		})
 		in := ui.TextInput(noteSig)
@@ -172,10 +173,10 @@ func TestVisibleListFocusBeforeOrAfterBuild(t *testing.T) {
 		ui.Shortcut(0, ui.KeyF6, func() { st.Focus() })
 		ui.Column().Children(func() {
 			owner = list.List(&st, rows, list.Options{
-				Label:          "Records",
-				SelectedIDFunc: selectedSig.Get,
-				OnSelect:       func(id string) { selectedSig.Set(id) },
-				OnActivate:     func(id string) { activated = id },
+				Label:      prop.Str("Records"),
+				SelectedID: selectedSig.Get,
+				OnSelect:   func(id string) { selectedSig.Set(id) },
+				OnActivate: func(id string) { activated = id },
 			}).Style(s.Height(84))
 			in := ui.TextInput(noteSig)
 			in.Element.Label("Note").Style(s.Height(24))
@@ -233,8 +234,8 @@ func TestFocusBeforeFirstRowStaysInItsWindow(t *testing.T) {
 				w.state.Focus()
 			}
 			list.List(&w.state, w.items, list.Options{
-				Label:      "Records",
-				SelectedID: "0",
+				Label:      prop.Str("Records"),
+				SelectedID: prop.Str("0"),
 				OnActivate: func(id string) { w.activated = id },
 			})
 		}, testkit.WithSize(300, 140))
@@ -262,7 +263,7 @@ func TestFocusRevealsReloadedListBelowViewport(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.ScrollView().Style(s.Width(280), s.Height(100)).Children(func() {
 			ui.Box().Style(s.Height(300), s.Shrink(0))
-			list.List(&st, itemsSig, list.Options{Label: "Records"}).Style(s.Height(56), s.Shrink(0))
+			list.List(&st, itemsSig, list.Options{Label: prop.Str("Records")}).Style(s.Height(56), s.Shrink(0))
 		})
 	}, testkit.WithSize(300, 140))
 	st.Focus()

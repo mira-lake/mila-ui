@@ -1,44 +1,69 @@
 package calendar
 
 import (
-	"fmt"
-	"regexp"
 	"testing"
 	"time"
 
 	"github.com/egoist/mygo/ui"
 )
 
-func TestPickerSessionAutomationKeys(t *testing.T) {
-	field, reel := new(DateFieldState), new(DateReelFieldState)
-	value := ui.NewSignal(time.Time{})
-	other := ui.NewSignal(time.Time{})
-	keys := []any{
-		dateFieldSession{},
-		dateFieldSession{field, value, 1},
-		dateFieldSession{new(DateFieldState), value, 1},
-		dateFieldSession{field, other, 1},
-		dateFieldSession{field, value, 2},
-		dateFieldSession{field, ui.NewSignal(DateRange{}), 1},
-		reelPickerSession{},
-		reelPickerSession{reel, value, 1},
-		reelPickerSession{new(DateReelFieldState), value, 1},
-		reelPickerSession{reel, other, 1},
-		reelPickerSession{reel, value, 2},
+func TestPickerSessionGenerationsAreMonotonicAndValueIndependent(t *testing.T) {
+	ui.TakeTurn(t)
+	var field DateFieldState
+	var reel DateReelFieldState
+	day := ui.NewSignal(time.Date(2026, time.November, 12, 0, 0, 0, 0, time.UTC))
+
+	var fieldPop, reelPop popupBinding
+	tt := ui.NewTester(func() {
+		field.ensureSignals()
+		reel.ensureSignals()
+		a1 := ui.Button("Field")
+		fieldPop = bindDatePopup(a1, ui.NewSignal(false), popupLifecycle{
+			openSig:     field.openSig,
+			openSeq:     field.openSeq,
+			isPresented: func() bool { return field.presented },
+			onBegin:     func() { field.presented = true },
+			onClose:     func() { field.dismiss() },
+			onDiscard:   func() { field.dismiss() },
+		})
+		a2 := ui.Button("Reel")
+		reelPop = bindDatePopup(a2, ui.NewSignal(false), popupLifecycle{
+			openSig:     reel.openSig,
+			openSeq:     reel.openSeq,
+			isPresented: func() bool { return reel.wasOpen },
+			onBegin:     func() { reel.wasOpen = true },
+			onClose:     func() { reel.closePopup() },
+			onDiscard:   func() { reel.discardPopup() },
+		})
+	}, 320, 200)
+	defer tt.Close()
+
+	field.SetOpen(true)
+	reel.SetOpen(true)
+	tt.Frame()
+	g1Field := fieldPop.sessionSig.Peek()
+	g1Reel := reelPop.sessionSig.Peek()
+	if g1Field != 1 || g1Reel != 1 {
+		t.Fatalf("expected initial scalar session generations 1/1, got %d/%d", g1Field, g1Reel)
 	}
-	safe := regexp.MustCompile("^date-(field|reel)-[0-9a-f]{16}$")
-	seen := make(map[string]any)
-	for _, key := range keys {
-		got := fmt.Sprint(key)
-		if !safe.MatchString(got) || seen[got] != nil {
-			t.Errorf("invalid or repeated key for %T: %q", key, got)
-		}
-		seen[got] = key
+
+	// Mutating the bound value signal must not churn session generation keys.
+	day.Set(day.Peek().AddDate(0, 0, 1))
+	tt.Frame()
+	if fieldPop.sessionSig.Peek() != g1Field || reelPop.sessionSig.Peek() != g1Reel {
+		t.Fatalf("value mutation changed session generations: %d/%d -> %d/%d",
+			g1Field, g1Reel, fieldPop.sessionSig.Peek(), reelPop.sessionSig.Peek())
 	}
-	value.Set(time.Unix(1, 0))
-	for _, key := range keys {
-		if seen[fmt.Sprint(key)] != key {
-			t.Errorf("editing the bound value changed a %T key", key)
-		}
+
+	// Closing and reopening advances the scalar session generation monotonically.
+	field.SetOpen(false)
+	reel.SetOpen(false)
+	tt.Frame()
+	field.SetOpen(true)
+	reel.SetOpen(true)
+	tt.Frame()
+	if fieldPop.sessionSig.Peek() != 2 || reelPop.sessionSig.Peek() != 2 {
+		t.Fatalf("expected second scalar session generations 2/2, got %d/%d",
+			fieldPop.sessionSig.Peek(), reelPop.sessionSig.Peek())
 	}
 }

@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -113,7 +114,7 @@ func TestControlMenuSwitchCheckboxVisibilityGroupActionAndOneShot(t *testing.T) 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 			menu.DropdownMenu(open, readGroups, menu.Options{
-				Label: "View options", Width: 264, MaxHeight: 480,
+				Label: prop.Str("View options"), Width: 264, MaxHeight: 480,
 				OnAction: func(id string) {
 					actions = append(actions, id)
 					switch id {
@@ -217,7 +218,7 @@ func TestControlMenuActiveAndVisibilityAppearances(t *testing.T) {
 				}}
 				h := testkit.New(t, func() {
 					ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-						menu.DropdownMenu(open, groups, menu.Options{Label: "Options", Width: 264, OnAction: func(string) {}})
+						menu.DropdownMenu(open, groups, menu.Options{Label: prop.Str("Options"), Width: 264, OnAction: func(string) {}})
 					})
 				}, testkit.WithSize(360, 420), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 				tt := h.Tester
@@ -286,7 +287,7 @@ func TestControlMenuKeyboardOnlySearchHeaderActionAndSiblingIsolation(t *testing
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 			menu.DropdownMenu(open, groups, menu.Options{
-				Label: "View options", Width: 264, MaxHeight: 420,
+				Label: prop.Str("View options"), Width: 264, MaxHeight: 420,
 				OnAction: func(string) {},
 			})
 		})
@@ -350,7 +351,7 @@ func TestSubmenuSearchEscapeDuringComposition(t *testing.T) {
 				}}},
 			}}}}
 			h := testkit.New(t, func() {
-				menu.DropdownMenu(open, groups, menu.Options{Label: "Options"})
+				menu.DropdownMenu(open, groups, menu.Options{Label: prop.Str("Options")})
 			}, testkit.WithSize(640, 480))
 			tt := h.Tester
 
@@ -433,7 +434,7 @@ func TestControlMenuSearchAutoFocusDrillDownAndHiddenVisibilityColor(t *testing.
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 			menu.DropdownMenu(open, groups, menu.Options{
-				Label: "View options", Width: 264, MaxHeight: 420,
+				Label: prop.Str("View options"), Width: 264, MaxHeight: 420,
 				OnAction: func(id string) { actions = append(actions, id) },
 			})
 		})
@@ -489,7 +490,7 @@ func TestControlMenuSearchAutoFocusDrillDownAndHiddenVisibilityColor(t *testing.
 			}}
 			vh := testkit.New(t, func() {
 				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-					menu.DropdownMenu(openVis, visGroups, menu.Options{Label: "Vis", Width: 260, OnAction: func(string) {}})
+					menu.DropdownMenu(openVis, visGroups, menu.Options{Label: prop.Str("Vis"), Width: 260, OnAction: func(string) {}})
 				})
 			}, testkit.WithSize(360, 260), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 			vt := vh.Tester
@@ -594,7 +595,7 @@ func TestControlMenuSearchDisabledAncestorsCategoryRetentionAndActiveHiddenVisib
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 			menu.DropdownMenu(open, groups, menu.Options{
-				Label: "Controls", Width: 260,
+				Label: prop.Str("Controls"), Width: 260,
 				OnAction: func(id string) { actions = append(actions, id) },
 			})
 		})
@@ -664,7 +665,7 @@ func TestControlMenuSearchDisabledAncestorsCategoryRetentionAndActiveHiddenVisib
 			}}
 			vh := testkit.New(t, func() {
 				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-					menu.DropdownMenu(openVis, visGroups, menu.Options{Label: "Vis", Width: 260, OnAction: func(string) {}})
+					menu.DropdownMenu(openVis, visGroups, menu.Options{Label: prop.Str("Vis"), Width: 260, OnAction: func(string) {}})
 				})
 			}, testkit.WithSize(360, 260), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 			vt := vh.Tester
@@ -705,7 +706,7 @@ func TestCheckedIconlessRowHasOneIconBadge(t *testing.T) {
 	open := ui.NewSignal(false)
 	checked := ui.NewSignal(true)
 	h := testkit.New(t, func() {
-		menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{{ID: "flag", Label: "Flag", Checked: checked, IconBadge: &badge.Item{Text: "New"}}}}}, menu.Options{Label: "Actions"})
+		menu.DropdownMenu(open, []menu.MenuGroup{{Items: []menu.Entry{{ID: "flag", Label: "Flag", Checked: checked, IconBadge: &badge.Item{Text: "New"}}}}}, menu.Options{Label: prop.Str("Actions")})
 	}, testkit.WithSize(360, 240))
 	tt := h.Tester
 	menuClick(t, tt, "Actions")

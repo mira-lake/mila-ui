@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -50,8 +51,8 @@ func TestMediaMatteAndScrimAcrossAppearances(t *testing.T) {
 				h := testkit.New(t, func() {
 					theme.AdoptAppearance(app)
 					ui.Box().Style(s.Size(s.Fill), s.Background(backdrop))
-					imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
-				}, testkit.WithSize(480, 320), testkit.WithoutTheme())
+					imageviewer.Viewer(&state, imageviewer.Options{})
+				}, testkit.WithSize(480, 320), testkit.WithoutTheme(), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
 				h.Advance(time.Second)
 				img := h.Image()
 				// The transparent center of the fitted image exposes the matte.
@@ -101,8 +102,8 @@ func TestOriginIdentityAndStaleUpdates(t *testing.T) {
 	}
 
 	h := testkit.New(t, func() {
-		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
-	}, testkit.WithSize(1000, 720), testkit.WithMode(theme.AppearanceDark))
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(1000, 720), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.Advance(400 * time.Millisecond)
 
 	// Zoom in manually before the async full-resolution image arrives.
@@ -184,13 +185,12 @@ func TestModalDismissalAndFocusReturn(t *testing.T) {
 			imageviewer.Thumbnail(&state, itemB, imageviewer.ThumbnailOptions{}).Key("second")
 		})
 		imageviewer.Viewer(&state, imageviewer.Options{
-			ReduceMotion: true,
 			Actions: func() {
 				button.StyleButton(ui.Button("Save"), button.Style{Variant: button.Quiet, Size: button.Small}).
 					Key("download").OnClick(func() { downloads++ })
 			},
 		})
-	}, testkit.WithSize(1080, 760), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(1080, 760), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 
 	// Focus second thumbnail via keyboard Tab twice and open it with Enter.
@@ -284,16 +284,14 @@ func TestReplacementDismissalReturnsFocusToLiveTrigger(t *testing.T) {
 			showSecond := ui.NewSignal(true)
 			disableSecond := ui.NewSignal(false)
 			h := testkit.New(t, func() {
-				imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+				imageviewer.Viewer(&state, imageviewer.Options{})
 				ui.Row().Style(s.Gap(16), s.Padding(24)).Children(func() {
 					imageviewer.Thumbnail(&state, first, imageviewer.ThumbnailOptions{}).Key("first")
 					ui.Show(showSecond, func() {
-						imageviewer.Thumbnail(&state, replacement, func() imageviewer.ThumbnailOptions {
-							return imageviewer.ThumbnailOptions{Disabled: disableSecond.Get()}
-						}).Key("second")
+						imageviewer.Thumbnail(&state, replacement, imageviewer.ThumbnailOptions{}).Disabled(disableSecond).Key("second")
 					})
 				})
-			}, testkit.WithSize(800, 600))
+			}, testkit.WithSize(800, 600), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			if err := h.Click("Inspect image: First image"); err != nil {
 				t.Fatal(err)
@@ -318,6 +316,7 @@ func TestReplacementDismissalReturnsFocusToLiveTrigger(t *testing.T) {
 			showSecond.Set(true)
 			disableSecond.Set(false)
 			h.Frame()
+			h.Frame()
 			wantFocus := "Inspect image: Replacement image"
 			if tc.hide || tc.disable {
 				wantFocus = "Inspect image: First image"
@@ -338,9 +337,9 @@ func TestStageDismissalAfterCanceledPressAndRemount(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Show(mounted, func() {
-			imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
+			imageviewer.Viewer(&state, imageviewer.Options{})
 		})
-	}, testkit.WithSize(800, 600))
+	}, testkit.WithSize(800, 600), testkit.WithReduceMotion(true))
 	h.Advance(250 * time.Millisecond)
 
 	h.Press(pt(12, 320), 0)
@@ -375,8 +374,8 @@ func TestActualSizeAtFullFitSurvivesResize(t *testing.T) {
 			var state imageviewer.State
 			state.Open(imageviewer.Item{Image: solidBitmap(600, 320), Title: "Diagram"})
 			h := testkit.New(t, func() {
-				imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
-			}, testkit.WithSize(900, 700))
+				imageviewer.Viewer(&state, imageviewer.Options{})
+			}, testkit.WithSize(900, 700), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			h.Advance(250 * time.Millisecond)
 			if !state.IsFitted() || state.EffectiveScale() != 1 {
@@ -408,8 +407,8 @@ func TestActualSizeRemainsAvailableAtRounded100Percent(t *testing.T) {
 	var state imageviewer.State
 	state.Open(imageviewer.Item{Image: solidBitmap(600, 320)})
 	h := testkit.New(t, func() {
-		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
-	}, testkit.WithSize(900, 700))
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(900, 700), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Advance(250 * time.Millisecond)
 	h.Pinch(pt(450, 350), 0.998)
@@ -452,8 +451,8 @@ func TestZoomPanAndAspectRatioBounds(t *testing.T) {
 					mode = theme.AppearanceDark
 				}
 				h := testkit.New(t, func() {
-					imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
-				}, testkit.WithSize(width, 760), testkit.WithMode(mode))
+					imageviewer.Viewer(&state, imageviewer.Options{})
+				}, testkit.WithSize(width, 760), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 				h.SetScale(0.5)
 				h.SetLocale("en")
 				h.Advance(250 * time.Millisecond)
@@ -538,8 +537,8 @@ func TestReopenQueuesZoomAgainstNewImageBounds(t *testing.T) {
 		Image:  solidBitmap(2400, 1200),
 	})
 	h := testkit.New(t, func() {
-		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
-	}, testkit.WithSize(1000, 720), testkit.WithMode(theme.AppearanceDark))
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(1000, 720), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.Advance(250 * time.Millisecond)
 	if fit := state.EffectiveScale(); fit >= 0.5 {
 		t.Fatalf("large image fit scale=%v, want below 0.5", fit)
@@ -565,8 +564,8 @@ func TestOpenDuringDragDiscardsPreviousGesture(t *testing.T) {
 		Image:  solidBitmap(1800, 1200),
 	})
 	h := testkit.New(t, func() {
-		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
-	}, testkit.WithSize(1000, 720), testkit.WithMode(theme.AppearanceDark))
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(1000, 720), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.Advance(250 * time.Millisecond)
 	state.ActualSize()
 	h.Frame()
@@ -599,8 +598,8 @@ func TestDoubleClickPointZoomToggle(t *testing.T) {
 		Title:  "Double Click Specimen",
 	})
 	h := testkit.New(t, func() {
-		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
-	}, testkit.WithSize(1000, 720), testkit.WithMode(theme.AppearanceDark))
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(1000, 720), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	h.Advance(250 * time.Millisecond)
 
 	fit := state.EffectiveScale()
@@ -789,7 +788,6 @@ func TestNarrowViewportToolbarWithActionsAndFooterBounds(t *testing.T) {
 			copied, removed := 0, 0
 			h := testkit.New(t, func() {
 				imageviewer.Viewer(&state, imageviewer.Options{
-					ReduceMotion: true,
 					Actions: func() {
 						button.StyleButton(ui.Button("Copy"), button.Style{
 							Variant: button.Quiet,
@@ -801,7 +799,7 @@ func TestNarrowViewportToolbarWithActionsAndFooterBounds(t *testing.T) {
 						}).Key("remove").OnClick(func() { removed++ })
 					},
 				})
-			}, testkit.WithSize(width, 640), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(width, 640), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			h.Advance(250 * time.Millisecond)
 
@@ -877,7 +875,6 @@ func TestNarrowViewportWideCallerActionsDoNotOverlapClose(t *testing.T) {
 			actionA, actionB := 0, 0
 			h := testkit.New(t, func() {
 				imageviewer.Viewer(&state, imageviewer.Options{
-					ReduceMotion: true,
 					Actions: func() {
 						button.StyleButton(ui.Button("Download Full"), button.Style{
 							Variant: button.Quiet,
@@ -889,7 +886,7 @@ func TestNarrowViewportWideCallerActionsDoNotOverlapClose(t *testing.T) {
 						}).Key("act-b").Style(s.Width(144), s.NoShrink(true)).OnClick(func() { actionB++ })
 					},
 				})
-			}, testkit.WithSize(width, 640), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(width, 640), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			h.Advance(250 * time.Millisecond)
 
@@ -953,8 +950,8 @@ func TestTransparentImageCanvasMatte(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Current().SetTheme(window)
 				ui.Box().Style(s.Size(s.Fill), s.Background(window.Background))
-				imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
-			}, testkit.WithSize(640, 480), testkit.WithoutTheme())
+				imageviewer.Viewer(&state, imageviewer.Options{})
+			}, testkit.WithSize(640, 480), testkit.WithoutTheme(), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))
 			h.Advance(250 * time.Millisecond)
 
 			pixels := h.Image()
@@ -1016,9 +1013,11 @@ func TestRetainedRouteSuspendsViewerAndRestoresSameRequest(t *testing.T) {
 	visits := 0
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill)).Children(func() {
-			imageviewer.Thumbnail(&state, item, imageviewer.ThumbnailOptions{
-				Label: "Show image", Width: 96, Height: 80, ReduceMotion: true,
-				OnOpen: func(r imageviewer.Request) { req = r },
+			theme.WithReducedMotion(ui.NewSignal(true), func() {
+				imageviewer.Thumbnail(&state, item, imageviewer.ThumbnailOptions{
+					Label: prop.Str("Show image"), Width: 96, Height: 80,
+					OnOpen: func(r imageviewer.Request) { req = r },
+				})
 			})
 			ui.Column().Style(s.Grow(1)).Hidden(hidden).Children(func() {
 				imageviewer.Viewer(&state, imageviewer.Options{})
@@ -1094,11 +1093,18 @@ func TestViewerReducedMotionIsInstant(t *testing.T) {
 		t.Run(cause, func(t *testing.T) {
 			var state imageviewer.State
 			disabled := ui.NewSignal(false)
+			opts := []testkit.Option{
+				testkit.WithSize(640, 480),
+				testkit.WithPreferences(ui.Preferences{ReduceMotion: cause == "system"}),
+			}
+			if cause == "option" {
+				opts = append(opts, testkit.WithReduceMotion(true))
+			}
 			h := testkit.New(t, func() {
 				ui.Box().Style(s.Size(s.Fill)).Disabled(disabled).Children(func() {
-					imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: cause == "option"})
+					imageviewer.Viewer(&state, imageviewer.Options{})
 				})
-			}, testkit.WithSize(640, 480), testkit.WithPreferences(ui.Preferences{ReduceMotion: cause == "system"}))
+			}, opts...)
 			state.Open(imageviewer.Item{Image: solidBitmap(1000, 700)})
 			h.Frame()
 			if cause == "disabled" || cause == "window" {
@@ -1146,11 +1152,10 @@ func TestViewerReducedMotionIsInstant(t *testing.T) {
 func TestThumbnailNonFiniteDimensionsUseDefaults(t *testing.T) {
 	value := ui.NewSignal[float32](0)
 	h := testkit.New(t, func() {
-		imageviewer.Thumbnail(new(imageviewer.State), imageviewer.Item{}, func() imageviewer.ThumbnailOptions {
-			v := value.Get()
-			return imageviewer.ThumbnailOptions{
-				Label: "Inspect", Width: v, Height: v, Radius: v,
-			}
+		ui.DynamicOn(value.Get, func(v float32) {
+			imageviewer.Thumbnail(new(imageviewer.State), imageviewer.Item{}, imageviewer.ThumbnailOptions{
+				Label: prop.Str("Inspect"), Width: v, Height: v, Radius: v,
+			})
 		})
 	}, testkit.WithSize(480, 320))
 	for _, invalid := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {

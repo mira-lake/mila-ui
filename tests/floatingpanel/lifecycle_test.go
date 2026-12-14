@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestPanelEscapeBelongsToTheVisibleSession(t *testing.T) {
@@ -16,13 +17,13 @@ func TestPanelEscapeBelongsToTheVisibleSession(t *testing.T) {
 		first.Open(nil)
 		closes := 0
 		tt := testkit.New(t, func() {
-			floatingpanel.Panel(nil, floatingpanel.PanelOptions{
-				StateFunc:    stateSig.Get,
-				Title:        "Editor",
-				ReduceMotion: true,
-				OnClose:      func() { closes++ },
-			}, func() { ui.Button("Inside").AutoFocus() }, nil).Key("panel")
-		}, testkit.WithSize(480, 320))
+			ui.DynamicOn(stateSig.Get, func(st *floatingpanel.State) {
+				floatingpanel.Panel(st, floatingpanel.PanelOptions{
+					Title:   prop.Str("Editor"),
+					OnClose: func() { closes++ },
+				}, func() { ui.Button("Inside").AutoFocus() }, nil).Key("panel")
+			})
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 		if replace {
 			second.Open(nil)
 			stateSig.Set(&second)
@@ -54,17 +55,20 @@ func TestHeldTriggerDiscardsReboundTarget(t *testing.T) {
 			anchorSig := ui.NewSignal(&a)
 			opens := 0
 			tt := testkit.New(t, func() {
-				floatingpanel.Trigger(nil, "Open", floatingpanel.TriggerOptions{
-					StateFunc:  stateSig.Get,
-					AnchorFunc: anchorSig.Get,
-					OnOpen:     func() { opens++; stateSig.Peek().Open(anchorSig.Peek()) },
-				}).Key("trigger")
-				floatingpanel.Panel(nil, floatingpanel.PanelOptions{
-					StateFunc:    stateSig.Get,
-					Title:        "Editor",
-					ReduceMotion: true,
-				}, nil, nil).Key("panel")
-			}, testkit.WithSize(480, 320))
+				ui.DynamicOn(func() [2]any {
+					return [2]any{stateSig.Get(), anchorSig.Get()}
+				}, func(pair [2]any) {
+					st := pair[0].(*floatingpanel.State)
+					anc := pair[1].(*floatingpanel.Anchor)
+					floatingpanel.Trigger(st, "Open", floatingpanel.TriggerOptions{
+						Anchor: anc,
+						OnOpen: func() { opens++; st.Open(anc) },
+					}).Key("trigger")
+					floatingpanel.Panel(st, floatingpanel.PanelOptions{
+						Title: prop.Str("Editor"),
+					}, nil, nil).Key("panel")
+				})
+			}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 			release := pressAction(t, tt, "Open")
 			if change == "anchor" {
 				anchorSig.Set(&b)
@@ -108,11 +112,11 @@ func TestFreshOpenDraftWaitsForCurrentSource(t *testing.T) {
 			}
 			state.SetDraft("Pre-filled draft")
 			tt := testkit.New(t, func() {
-				floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
-					PanelOptions: floatingpanel.PanelOptions{Title: "Edit", ReduceMotion: true},
-					Label:        "Name",
+				floatingpanel.TextPanel(&state, constSource(source), floatingpanel.TextPanelOptions{
+					PanelOptions: floatingpanel.PanelOptions{Title: prop.Str("Edit")},
+					Label:        prop.Str("Name"),
 				})
-			}, testkit.WithSize(480, 320))
+			}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 			if !state.IsOpen() || state.Draft() != "Pre-filled draft" || state.Source() != source {
 				t.Fatalf("fresh TextPanel should bind the new source and keep SetDraft: open=%v draft=%q source=%+v", state.IsOpen(), state.Draft(), state.Source())
 			}
@@ -133,11 +137,10 @@ func TestPanelCloseNotificationSurvivesReopenBetweenBuilds(t *testing.T) {
 	closed := 0
 	tt := testkit.New(t, func() {
 		floatingpanel.Panel(&state, floatingpanel.PanelOptions{
-			Title:        "Editor",
-			ReduceMotion: true,
-			OnClose:      func() { closed++ },
+			Title:   prop.Str("Editor"),
+			OnClose: func() { closed++ },
 		}, func() { ui.Button("Inside").AutoFocus() }, nil)
-	}, testkit.WithSize(480, 320))
+	}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 	state.Open(nil)
 	tt.Frame()
 	state.Close()
@@ -160,11 +163,10 @@ func TestPanelReturnsFocusWhenAnchorIsDisabled(t *testing.T) {
 		floatingpanel.Trigger(&state, "Open", floatingpanel.TriggerOptions{Anchor: &anchor}).Key("anchor").Disabled(disabled)
 		fallback.Bind(ui.Button("Fallback").Key("fallback"))
 		floatingpanel.Panel(&state, floatingpanel.PanelOptions{
-			Title:         "Editor",
-			ReduceMotion:  true,
+			Title:         prop.Str("Editor"),
 			FallbackFocus: &fallback,
 		}, func() { ui.Button("Inside").AutoFocus() }, nil).Key("editor")
-	}, testkit.WithSize(480, 320))
+	}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 	if err := tt.Click("Open"); err != nil {
 		t.Fatal(err)
 	}
@@ -182,36 +184,44 @@ func TestPanelReturnsFocusWhenAnchorIsDisabled(t *testing.T) {
 }
 
 func TestPanelAnchorsToInlineStartAndEndInRTL(t *testing.T) {
-	var state floatingpanel.State
-	var anchor floatingpanel.Anchor
-	placement := ui.NewSignal(floatingpanel.PlacementBelow)
-	tt := testkit.New(t, func() {
-		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
-			anchor.Bind(ui.Button("Open").Style(s.Position(s.Absolute), s.Left(360), s.Top(28), s.Width(100), s.Height(34)))
-			floatingpanel.Panel(&state, floatingpanel.PanelOptions{
-				Title:         "Editor",
-				Width:         220,
-				PlacementFunc: placement.Get,
-				ReduceMotion:  true,
-			}, func() { ui.Text("Contents") }, nil)
+	for _, tc := range []struct {
+		name      string
+		placement floatingpanel.Placement
+	}{
+		{"below", floatingpanel.PlacementBelow},
+		{"end", floatingpanel.PlacementEnd},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			var state floatingpanel.State
+			var anchor floatingpanel.Anchor
+			tt := testkit.New(t, func() {
+				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).Children(func() {
+					anchor.Bind(ui.Button("Open").Style(s.Position(s.Absolute), s.Left(360), s.Top(28), s.Width(100), s.Height(34)))
+					floatingpanel.Panel(&state, floatingpanel.PanelOptions{
+						Title:     prop.Str("Editor"),
+						Width:     220,
+						Placement: tc.placement,
+					}, func() { ui.Text("Contents") }, nil)
+				})
+			}, testkit.WithSize(860, 400), testkit.WithReduceMotion(true))
+			tt.SetDirection(ui.RightToLeft)
+			a, ok := tt.AccessNamed("Open")
+			if !ok {
+				t.Fatal("missing opener before mounting the modal")
+			}
+			state.Open(&anchor)
+			tt.Frame()
+			p, ok := tt.AccessByRole(ui.RoleDialog, "Editor")
+			if tc.placement == floatingpanel.PlacementBelow {
+				if !ok || p.Bounds.X+p.Bounds.W != a.Bounds.X+a.Bounds.W {
+					t.Errorf("below placement should align inline-start edges in RTL: panel=%+v anchor=%+v", p.Bounds, a.Bounds)
+				}
+			} else {
+				if !ok || p.Bounds.X+p.Bounds.W > a.Bounds.X-7 {
+					t.Errorf("trailing placement should use the left side in RTL: panel=%+v anchor=%+v", p.Bounds, a.Bounds)
+				}
+			}
 		})
-	}, testkit.WithSize(860, 400))
-	tt.SetDirection(ui.RightToLeft)
-	a, ok := tt.AccessNamed("Open")
-	if !ok {
-		t.Fatal("missing opener before mounting the modal")
-	}
-	state.Open(&anchor)
-	tt.Frame()
-	p, ok := tt.AccessByRole(ui.RoleDialog, "Editor")
-	if !ok || p.Bounds.X+p.Bounds.W != a.Bounds.X+a.Bounds.W {
-		t.Errorf("below placement should align inline-start edges in RTL: panel=%+v anchor=%+v", p.Bounds, a.Bounds)
-	}
-	placement.Set(floatingpanel.PlacementEnd)
-	tt.Frame()
-	p, ok = tt.AccessByRole(ui.RoleDialog, "Editor")
-	if !ok || p.Bounds.X+p.Bounds.W > a.Bounds.X-7 {
-		t.Errorf("trailing placement should use the left side in RTL: panel=%+v anchor=%+v", p.Bounds, a.Bounds)
 	}
 }
 
@@ -257,13 +267,13 @@ func TestTextPanelKeepsDraftWhenResizeMovesAnchorOutsideWindow(t *testing.T) {
 			}),
 		).Children(func() {
 			anchor.Bind(ui.Box().Style(s.Width(80), s.Height(24)))
-			floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
-				PanelOptions: floatingpanel.PanelOptions{Title: "Edit", ReduceMotion: true},
-				Label:        "Name",
+			floatingpanel.TextPanel(&state, constSource(source), floatingpanel.TextPanelOptions{
+				PanelOptions: floatingpanel.PanelOptions{Title: prop.Str("Edit")},
+				Label:        prop.Str("Name"),
 				OnConfirm:    func(ch floatingpanel.Change) error { changes = append(changes, ch); return nil },
 			})
 		})
-	}, testkit.WithSize(600, 360))
+	}, testkit.WithSize(600, 360), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	state.OpenDraft(&anchor, source)
 	tt.Frame()
@@ -292,12 +302,11 @@ func TestReopenedPanelDoesNotReuseUnmountedAnchorBounds(t *testing.T) {
 				anchor.Bind(ui.Button("Open").Style(s.Position(s.Absolute), s.Left(28), s.Top(36), s.Width(100), s.Height(34)))
 			})
 			floatingpanel.Panel(&state, floatingpanel.PanelOptions{
-				Title:        "Editor",
-				Width:        220,
-				ReduceMotion: true,
+				Title: prop.Str("Editor"),
+				Width: 220,
 			}, func() { ui.Text("Contents") }, nil).Key("panel")
 		})
-	}, testkit.WithSize(600, 400))
+	}, testkit.WithSize(600, 400), testkit.WithReduceMotion(true))
 	state.Open(&anchor)
 	tt.Frame()
 	first, ok := tt.AccessByRole(ui.RoleDialog, "Editor")
@@ -319,8 +328,8 @@ func TestPanelStaysWithinTinyViewport(t *testing.T) {
 	var state floatingpanel.State
 	state.Open(nil)
 	tt := testkit.New(t, func() {
-		floatingpanel.Panel(&state, floatingpanel.PanelOptions{Title: "Editor", ReduceMotion: true}, nil, nil)
-	}, testkit.WithSize(480, 320))
+		floatingpanel.Panel(&state, floatingpanel.PanelOptions{Title: prop.Str("Editor")}, nil, nil)
+	}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 	tt.Resize(20, 200)
 	panel, ok := tt.AccessByRole(ui.RoleDialog, "Editor")
 	if !ok || panel.Bounds.W <= 0 || panel.Bounds.X < 0 || panel.Bounds.X+panel.Bounds.W > 20 {
@@ -365,14 +374,13 @@ func TestPanelPlacementRechecksHeightAndFollowsAnchorMovement(t *testing.T) {
 				}),
 			))
 			floatingpanel.Panel(&state, floatingpanel.PanelOptions{
-				Title:        "Editor",
-				ReduceMotion: true,
-				Placement:    floatingpanel.PlacementBelow,
+				Title:     prop.Str("Editor"),
+				Placement: floatingpanel.PlacementBelow,
 			}, func() {
 				ui.Box().Style(s.Dynamic(func() s.Attr { return s.Height(bodyHeight.Get()) }))
 			}, nil).Key("panel")
 		})
-	}, testkit.WithSize(640, 450))
+	}, testkit.WithSize(640, 450), testkit.WithReduceMotion(true))
 	state.Open(&anchor)
 	tt.Frame()
 	tt.Frame()
@@ -410,11 +418,12 @@ func TestDroppingPanelBindingRetiresOpenSessionOnce(t *testing.T) {
 	editor.Open(nil)
 	closes := 0
 	tt := testkit.New(t, func() {
-		floatingpanel.Panel(nil, floatingpanel.PanelOptions{
-			StateFunc: stateSig.Get,
-			Title:     "Editor",
-			OnClose:   func() { closes++ },
-		}, func() { ui.Button("Inside").AutoFocus() }, nil).Key("panel")
+		ui.DynamicOn(stateSig.Get, func(st *floatingpanel.State) {
+			floatingpanel.Panel(st, floatingpanel.PanelOptions{
+				Title:   prop.Str("Editor"),
+				OnClose: func() { closes++ },
+			}, func() { ui.Button("Inside").AutoFocus() }, nil).Key("panel")
+		})
 	}, testkit.WithSize(480, 320))
 	if !tt.Focused("Inside") {
 		t.Fatal("editor was not focused")

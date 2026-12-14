@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	uitheme "github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -274,8 +275,8 @@ func renderTryOnMenu(state *foundationTryOnCardState, locale, name string, use f
 	}
 	label := foundationCopy(locale, "TryOnMenuTrigger")
 	menu.DropdownMenu(ui.NewSignal(false), groups, menu.Options{
-		Label: label, Title: name,
-		DetailFunc: func() string {
+		Label: prop.Str(label), Title: prop.Str(name),
+		Detail: func() string {
 			tok := tokens.Get()
 			material := "MaterialSolid"
 			if tok.PanelMaterial == uitheme.PanelTranslucent && tok.Mode != uitheme.AppearanceBlack {

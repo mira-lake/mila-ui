@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 const descriptiveMenuID = "menu-descriptive"
@@ -54,7 +55,7 @@ func renderDescriptiveMenu(d *descriptiveMenuDemo) {
 	c := ui.Current()
 	d.init()
 	menu.DropdownMenu(d.Open, descriptiveMenuGroups(c.Locale()), menu.Options{
-		Label: descriptiveMenuCopy(c.Locale(), "Add"), Width: 360, MaxHeight: 420,
+		Label: prop.Str(descriptiveMenuCopy(c.Locale(), "Add")), Width: 360, MaxHeight: 420,
 		OnAction: func(id string) { d.Last.Set(id) },
 	})
 }
@@ -63,7 +64,7 @@ func descriptiveMenuCode(language string) string {
 	var b strings.Builder
 	b.WriteString("// Initialize model.Open with ui.NewSignal(false).\ngroups := ")
 	menuGroupsCode(&b, descriptiveMenuGroups(language))
-	fmt.Fprintf(&b, "\nmenu.DropdownMenu(model.Open, groups, menu.Options{\n    Label: %q, Width: 360, MaxHeight: 420, OnAction: requestedAction,\n})", descriptiveMenuCopy(language, "Add"))
+	fmt.Fprintf(&b, "\nmenu.DropdownMenu(model.Open, groups, menu.Options{\n    Label: prop.Str(%q), Width: 360, MaxHeight: 420, OnAction: requestedAction,\n})", descriptiveMenuCopy(language, "Add"))
 	return b.String()
 }
 

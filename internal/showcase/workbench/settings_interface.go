@@ -82,12 +82,12 @@ func buildSettingsSidebarDemoProjects(locale string) []sidebar.WorkspaceProject 
 						{
 							ID: "demo-sess-shell", Title: wbText(locale, "桌面壳层与侧栏装配", "Desktop shell and sidebar wiring"),
 							ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent, ActiveWorkers: 2,
-							Status: status.SessionStatusOptions{Tone: status.SessionRunning},
+							Status: sidebar.SessionStatus{Tone: status.SessionRunning},
 						},
 						{
 							ID: "demo-sess-contrast", Title: wbText(locale, "纯黑外观对比度复核", "OLED contrast check"),
 							ProviderIcon: brands.Gemini(), Runtime: status.RuntimeAgent,
-							Status: status.SessionStatusOptions{Tone: status.SessionIdle, Unread: true},
+							Status: sidebar.SessionStatus{Tone: status.SessionIdle, Unread: true},
 						},
 					},
 				},
@@ -97,12 +97,12 @@ func buildSettingsSidebarDemoProjects(locale string) []sidebar.WorkspaceProject 
 						{
 							ID: "demo-sess-review", Title: wbText(locale, "异源审阅与回归检查", "Cross-review and regression"),
 							ProviderIcon: brands.Claude(), Runtime: status.RuntimeAgent, ActiveWorkers: 1,
-							Status: status.SessionStatusOptions{Tone: status.SessionWaiting},
+							Status: sidebar.SessionStatus{Tone: status.SessionWaiting},
 						},
 						{
 							ID: "demo-sess-cli", Title: wbText(locale, "本地构建与单测终端", "Local build and test CLI"),
 							ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeCLI,
-							Status: status.SessionStatusOptions{Tone: status.SessionHibernated},
+							Status: sidebar.SessionStatus{Tone: status.SessionHibernated},
 						},
 					},
 				},

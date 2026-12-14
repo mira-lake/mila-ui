@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/calendar"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -28,7 +29,7 @@ type calendarCodeKey struct {
 type calendarDemo struct {
 	Inline                        calendar.State
 	Field                         calendar.DateFieldState
-	Value                         *ui.Signal[*calendar.CalendarValue]
+	Value                         *ui.Signal[calendar.CalendarValue]
 	Day                           *ui.Signal[time.Time]
 	Range                         *ui.Signal[calendar.DateRange]
 	Disabled, ReadOnly, ShowToday *ui.Signal[bool]
@@ -66,7 +67,7 @@ func (d *calendarDemo) init(index int) {
 		} else if index == 2 {
 			value = calendar.CalendarValue{DateRange: span}
 		}
-		d.Value = ui.NewSignal(new(value))
+		d.Value = ui.NewSignalFunc(value, nil)
 	case index < 11:
 		d.Day = ui.NewSignal(day)
 	default:
@@ -111,30 +112,38 @@ func renderCalendarForm(index int, d *calendarDemo) {
 	first := time.Monday
 	label := calCopy(c.Locale(), fmt.Sprintf("Title%d", index))
 	today := demoToday()
+	todayFn := func() time.Time { return today }
+	constraintsFn := func() calendar.DateConstraints { return calConstraints(index) }
 	switch {
 	case index < 3:
 		ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {
-			calendar.Calendar(&d.Inline, calendar.Options{
-				Label: label, Mode: mode, Today: today, WeekStartsOn: &first,
-				ValueFunc: func() calendar.CalendarValue { return *d.Value.Get() }, OnChange: func(v calendar.CalendarValue) { d.Value.Set(new(v)) },
-				ShowTodayFunc: d.ShowToday.Get, DisabledFunc: d.Disabled.Get, ReadOnlyFunc: d.ReadOnly.Get,
-			}).Style(style.Width(280))
+			ui.DynamicOn(d.ShowToday.Get, func(showToday bool) {
+				calendar.Calendar(&d.Inline, d.Value, calendar.Options{
+					Mode: mode, Today: todayFn, WeekStartsOn: &first,
+					ShowToday: showToday, ReadOnly: d.ReadOnly.Get,
+				}).Label(label).Disabled(d.Disabled.Get).Style(style.Width(280))
+			})
 		})
 	case index < 11:
-		calendar.DatePicker(&d.Field, d.Day, calendar.DatePickerOptions{
-			Label: label, Mode: mode, Today: today, WeekStartsOn: &first,
-			ShowTodayFunc: d.ShowToday.Get, DisabledFunc: d.Disabled.Get, ReadOnlyFunc: d.ReadOnly.Get,
-			Constraints: calConstraints(index), Clearable: index == 4, Confirm: index == 6,
+		ui.DynamicOn(d.ShowToday.Get, func(showToday bool) {
+			calendar.DatePicker(&d.Field, d.Day, calendar.DatePickerOptions{
+				Label: prop.Str(label), Mode: mode, Today: todayFn, WeekStartsOn: &first,
+				ShowToday: showToday, ReadOnly: d.ReadOnly.Get,
+				Constraints: constraintsFn, Clearable: index == 4, Confirm: index == 6,
+			}).Disabled(d.Disabled.Get)
 		})
 	default:
-		o := calendar.DateRangePickerOptions{
-			Label: label, Today: today, WeekStartsOn: &first, Constraints: calConstraints(index),
-			DisabledFunc: d.Disabled.Get, ReadOnlyFunc: d.ReadOnly.Get, ShowTodayFunc: d.ShowToday.Get, Clearable: true, Months: 2,
-		}
-		if index == 12 {
-			o.Presets = calPresets(c.Locale())
-		}
-		calendar.DateRangePicker(&d.Field, d.Range, o)
+		loc := c.Locale()
+		ui.DynamicOn(d.ShowToday.Get, func(showToday bool) {
+			o := calendar.DateRangePickerOptions{
+				Label: prop.Str(label), Today: todayFn, WeekStartsOn: &first, Constraints: constraintsFn,
+				ReadOnly: d.ReadOnly.Get, ShowToday: showToday, Clearable: true, Months: 2,
+			}
+			if index == 12 {
+				o.Presets = func() []calendar.DateRangePreset { return calPresets(loc) }
+			}
+			calendar.DateRangePicker(&d.Field, d.Range, o).Disabled(d.Disabled.Get)
+		})
 	}
 }
 func (d *calendarDemo) source(index int, language string) string {
@@ -145,30 +154,40 @@ func (d *calendarDemo) source(index int, language string) string {
 	}
 	return d.code.build(key, func() string {
 		first := "\n// In the view, use the retained state and signal.\nfirst := time.Monday\n"
-		common := fmt.Sprintf("Label: %q, Today: today, WeekStartsOn: &first,\n    ShowToday: %t, Disabled: %t, ReadOnly: %t,", calCopy(language, fmt.Sprintf("Title%d", index)), key.ShowToday, key.Disabled, key.ReadOnly)
+		roExpr := "prop.False"
+		if key.ReadOnly {
+			roExpr = "prop.True"
+		}
+		disSuffix := ""
+		if key.Disabled {
+			disSuffix = ".Disabled(true)"
+		}
+		title := calCopy(language, fmt.Sprintf("Title%d", index))
+		common := fmt.Sprintf("Label: prop.Str(%q), Today: func() time.Time { return today }, WeekStartsOn: &first,\n    ShowToday: %t, ReadOnly: %s,", title, key.ShowToday, roExpr)
 		modes := map[calendar.CalendarMode]string{calendar.CalendarDay: "CalendarDay", calendar.CalendarMultiple: "CalendarMultiple", calendar.CalendarRange: "CalendarRange", calendar.CalendarWeek: "CalendarWeek", calendar.CalendarMonth: "CalendarMonth", calendar.CalendarQuarter: "CalendarQuarter", calendar.CalendarYear: "CalendarYear"}
 		if index < 3 {
-			return "// Initialize once on the window model, with today in the intended location.\nvar state calendar.State\nvalue := ui.NewSignalFunc(calendar.CalendarValue{}, nil)\n" + first + "ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {\n    calendar.Calendar(&state, calendar.Options{\n        " + common + "\n        ValueFunc: value.Get, Mode: calendar." + modes[calMode(index)] + ",\n        OnChange: value.Set,\n    }).Style(style.Width(280))\n})"
+			calCommon := fmt.Sprintf("Today: func() time.Time { return today }, WeekStartsOn: &first,\n        ShowToday: %t, ReadOnly: %s,", key.ShowToday, roExpr)
+			return "// Initialize once on the window model, with today in the intended location.\nvar state calendar.State\nvalue := ui.NewSignalFunc(calendar.CalendarValue{}, nil)\n" + first + "ui.Row().Style(style.Width(style.Fill), style.Justify(style.Center)).Children(func() {\n    calendar.Calendar(&state, value, calendar.Options{\n        " + calCommon + "\n        Mode: calendar." + modes[calMode(index)] + ",\n    }).Label(" + fmt.Sprintf("%q", title) + ")" + disSuffix + ".Style(style.Width(280))\n})"
 		}
 		constraints := ""
 		if index == 5 {
-			constraints = "\n    Constraints: calendar.DateConstraints{Min: today.AddDate(0, 0, -3), Max: today.AddDate(0, 1, 0),\n        DisabledDate: func(d time.Time) bool { return d.Weekday() == time.Saturday || d.Weekday() == time.Sunday }},"
+			constraints = "\n    Constraints: func() calendar.DateConstraints {\n        return calendar.DateConstraints{Min: today.AddDate(0, 0, -3), Max: today.AddDate(0, 1, 0),\n            DisabledDate: func(d time.Time) bool { return d.Weekday() == time.Saturday || d.Weekday() == time.Sunday }}\n    },"
 		}
 		if index == 13 {
-			constraints = "\n    Constraints: calendar.DateConstraints{Min: today.AddDate(0, 0, -14), Max: today.AddDate(0, 1, 0), MaxDays: 7},"
+			constraints = "\n    Constraints: func() calendar.DateConstraints {\n        return calendar.DateConstraints{Min: today.AddDate(0, 0, -14), Max: today.AddDate(0, 1, 0), MaxDays: 7}\n    },"
 		}
 		if index < 11 {
-			return "// Initialize once on the window model, with today in the intended location. Zero day means empty.\nvar field calendar.DateFieldState\nday := ui.NewSignal(time.Time{})\n" + first + "calendar.DatePicker(&field, day, calendar.DatePickerOptions{\n    " + common + "\n    Mode: calendar." + modes[calMode(index)] + fmt.Sprintf(", Clearable: %t, Confirm: %t,", index == 4, index == 6) + constraints + "\n})"
+			return "// Initialize once on the window model, with today in the intended location. Zero day means empty.\nvar field calendar.DateFieldState\nday := ui.NewSignal(time.Time{})\n" + first + "calendar.DatePicker(&field, day, calendar.DatePickerOptions{\n    " + common + "\n    Mode: calendar." + modes[calMode(index)] + fmt.Sprintf(", Clearable: %t, Confirm: %t,", index == 4, index == 6) + constraints + "\n})" + disSuffix
 		}
 		presets := ""
 		if index == 12 {
-			presets = fmt.Sprintf("\n    Presets: []calendar.DateRangePreset{\n        {ID: \"today\", Label: %q, Range: calendar.DateRange{Start: today, End: today}},\n        {ID: \"last7\", Label: %q, Range: calendar.DateRange{Start: today.AddDate(0, 0, -6), End: today}},\n        {ID: \"month\", Label: %q, Range: calendar.DateRange{Start: month, End: month.AddDate(0, 1, -1)}},\n    },", calCopy(language, "Today"), calCopy(language, "Last7"), calCopy(language, "ThisMonth"))
+			presets = fmt.Sprintf("\n    Presets: func() []calendar.DateRangePreset {\n        return []calendar.DateRangePreset{\n            {ID: \"today\", Label: %q, Range: calendar.DateRange{Start: today, End: today}},\n            {ID: \"last7\", Label: %q, Range: calendar.DateRange{Start: today.AddDate(0, 0, -6), End: today}},\n            {ID: \"month\", Label: %q, Range: calendar.DateRange{Start: month, End: month.AddDate(0, 1, -1)}},\n        }\n    },", calCopy(language, "Today"), calCopy(language, "Last7"), calCopy(language, "ThisMonth"))
 		}
 		prefix := "// Initialize once on the window model, with today in the intended location. Both endpoints are inclusive.\nvar field calendar.DateFieldState\nvalue := ui.NewSignal(calendar.DateRange{})\n" + first
 		if index == 12 {
 			prefix += "month := time.Date(today.Year(), today.Month(), 1, 0, 0, 0, 0, today.Location())\n"
 		}
-		return prefix + "calendar.DateRangePicker(&field, value, calendar.DateRangePickerOptions{\n    " + common + " Clearable: true," + constraints + "\n    Months: 2," + presets + "\n})"
+		return prefix + "calendar.DateRangePicker(&field, value, calendar.DateRangePickerOptions{\n    " + common + " Clearable: true," + constraints + "\n    Months: 2," + presets + "\n})" + disSuffix
 	})
 }
 func (s *State) calendarSections(index int) documentDetail {

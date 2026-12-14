@@ -9,9 +9,18 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func constTone(t surface.BannerTone) func() surface.BannerTone {
+	return func() surface.BannerTone { return t }
+}
+
+func constIcon(ic *ui.SVG) func() *ui.SVG {
+	return func() *ui.SVG { return ic }
+}
 
 func TestBannerTonesBorderlessAndActions(t *testing.T) {
 	clicked := 0
@@ -20,8 +29,8 @@ func TestBannerTonesBorderlessAndActions(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Gap(10)).Children(func() {
 					surface.Banner(surface.BannerOptions{
-						Tone:    surface.BannerWarning,
-						Message: "Branch differs across nodes",
+						Tone:    constTone(surface.BannerWarning),
+						Message: prop.Str("Branch differs across nodes"),
 						Actions: func() {
 							button.Button("Switch node", button.Options{
 								Style: button.Style{Variant: button.Quiet, Size: button.Compact},
@@ -29,14 +38,14 @@ func TestBannerTonesBorderlessAndActions(t *testing.T) {
 						},
 					})
 					surface.Banner(surface.BannerOptions{
-						Tone:    surface.BannerDanger,
-						Title:   "Validation error",
-						Message: "Path cannot be empty",
+						Tone:    constTone(surface.BannerDanger),
+						Title:   prop.Str("Validation error"),
+						Message: prop.Str("Path cannot be empty"),
 					}).Label("Validation error")
 					surface.Banner(surface.BannerOptions{
-						Tone:       surface.BannerNeutral,
-						Icon:       icons.Globe(),
-						Message:    "First launch auto-clones repository",
+						Tone:       constTone(surface.BannerNeutral),
+						Icon:       constIcon(icons.Globe()),
+						Message:    prop.Str("First launch auto-clones repository"),
 						Borderless: true,
 					})
 				})
@@ -73,40 +82,40 @@ func TestBannerHideIconWrapAndFlush(t *testing.T) {
 					s.Gap(10),
 				).Children(func() {
 					surface.Banner(surface.BannerOptions{
-						Tone:    surface.BannerDanger,
-						Icon:    icons.Globe(),
-						Message: "With icon",
+						Tone:    constTone(surface.BannerDanger),
+						Icon:    constIcon(icons.Globe()),
+						Message: prop.Str("With icon"),
 					}).Label("Alert with icon")
 					surface.Banner(surface.BannerOptions{
-						Tone:     surface.BannerDanger,
-						Icon:     icons.Globe(),
+						Tone:     constTone(surface.BannerDanger),
+						Icon:     constIcon(icons.Globe()),
 						HideIcon: true,
-						Message:  "No icon",
+						Message:  prop.Str("No icon"),
 					}).Label("Alert without icon")
 					surface.Banner(surface.BannerOptions{
-						Tone:     surface.BannerInfo,
+						Tone:     constTone(surface.BannerInfo),
 						HideIcon: true,
-						Message:  "Status no icon",
+						Message:  prop.Str("Status no icon"),
 					}).Label("Status without icon")
 					ui.Column().Style(s.Width(180), s.Gap(6)).Children(func() {
 						surface.Banner(surface.BannerOptions{
-							Tone:       surface.BannerNeutral,
+							Tone:       constTone(surface.BannerNeutral),
 							HideIcon:   true,
 							Borderless: true,
-							Message:    longMsg,
+							Message:    prop.Str(longMsg),
 						}).Label("Borderless single")
 						surface.Banner(surface.BannerOptions{
-							Tone:       surface.BannerNeutral,
+							Tone:       constTone(surface.BannerNeutral),
 							HideIcon:   true,
 							Borderless: true,
 							Wrap:       true,
-							Message:    longMsg,
+							Message:    prop.Str(longMsg),
 						}).Label("Borderless wrap")
 					})
 					surface.Banner(surface.BannerOptions{
-						Tone:    surface.BannerInfo,
+						Tone:    constTone(surface.BannerInfo),
 						Flush:   true,
-						Message: "Flush strip",
+						Message: prop.Str("Flush strip"),
 						Actions: func() {
 							button.Button("Retry", button.Options{
 								Style: button.Style{Variant: button.Quiet, Size: button.Compact},
@@ -173,8 +182,8 @@ func TestBannerReactiveToneAndLiveThemeSwitch(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12)).Children(func() {
 			surface.Banner(surface.BannerOptions{
-				ToneFunc:    tone.Get,
-				MessageFunc: msg.Get,
+				Tone:    tone.Get,
+				Message: msg.Get,
 			}).Label("Live banner")
 		})
 	}, testkit.WithSize(420, 140), testkit.WithMode(theme.AppearanceLight))

@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type draftPanel struct {
@@ -33,20 +34,20 @@ func newDraftPanel(t *testing.T) (*draftPanel, *testkit.Harness) {
 	}, nil)
 	p.state.OpenDraft(nil, initSrc)
 	tt := testkit.New(t, func() {
-		floatingpanel.TextPanel(&p.state, initSrc, floatingpanel.TextPanelOptions{
+		floatingpanel.TextPanel(&p.state, p.source.Get, floatingpanel.TextPanelOptions{
 			PanelOptions: floatingpanel.PanelOptions{
-				Title:           "Edit",
+				Title:           prop.Str("Edit"),
 				ShowCloseButton: true,
-				ReduceMotion:    true,
 				OnClose:         func() { p.closes++ },
 			},
-			SourceFunc:       p.source.Get,
-			Label:            "Name",
-			BusyFunc:         p.busy.Get,
+			Label:            prop.Str("Name"),
+			Busy:             p.busy.Get,
 			ConfirmUnchanged: true,
-			OnConfirmFunc:    p.onConfirm.Get,
+			OnConfirm: func(ch floatingpanel.Change) error {
+				return p.onConfirm.Peek()(ch)
+			},
 		}).Key("editor")
-	}, testkit.WithSize(640, 400))
+	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	return p, tt
 }
@@ -174,7 +175,7 @@ func TestTextPanelKeepsDialogThroughReplacementAndExit(t *testing.T) {
 	var dialogEl ui.Element
 	configureCalls := 0
 	tt := testkit.New(t, func() {
-		floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
+		floatingpanel.TextPanel(&state, constSource(source), floatingpanel.TextPanelOptions{
 			PanelOptions: floatingpanel.PanelOptions{
 				Configure: func(panel ui.Element) {
 					configureCalls++
@@ -206,11 +207,10 @@ func TestHelperEscapeAcrossDraftChange(t *testing.T) {
 		source := floatingpanel.Source{ID: "doc", Value: "Original"}
 		state.OpenDraft(nil, source)
 		tt := testkit.New(t, func() {
-			floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
-				PanelOptions: floatingpanel.PanelOptions{ReduceMotion: true},
-				Actions:      func() { ui.Button("Helper").OnClick(func() {}) },
+			floatingpanel.TextPanel(&state, constSource(source), floatingpanel.TextPanelOptions{
+				Actions: func() { ui.Button("Helper").OnClick(func() {}) },
 			})
-		}, testkit.WithSize(640, 400))
+		}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 		focusHelper := func() {
 			t.Helper()
 			if err := tt.Click("Helper"); err != nil {
@@ -287,9 +287,9 @@ func TestTextPanelConfirmRunsOutsidePaint(t *testing.T) {
 			inPaint = true
 			defer func() { inPaint = false }()
 		}).Children(func() {
-			floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
-				PanelOptions:     floatingpanel.PanelOptions{Title: "Edit", ReduceMotion: true},
-				Label:            "Name",
+			floatingpanel.TextPanel(&state, constSource(source), floatingpanel.TextPanelOptions{
+				PanelOptions:     floatingpanel.PanelOptions{Title: prop.Str("Edit")},
+				Label:            prop.Str("Name"),
 				ConfirmUnchanged: true,
 				OnConfirm: func(ch floatingpanel.Change) error {
 					confirmCalls++
@@ -298,7 +298,7 @@ func TestTextPanelConfirmRunsOutsidePaint(t *testing.T) {
 				},
 			}).Key("editor")
 		})
-	}, testkit.WithSize(640, 400))
+	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	if err := tt.Click("Save"); err != nil {
 		t.Fatal(err)
@@ -326,13 +326,12 @@ func TestTextPanelLateDisableSuppressesConfirm(t *testing.T) {
 					Style(s.Width(400), s.Height(200)).
 					Disabled(func() bool { return cause == "late route disable" && block.Get() })
 				route.Children(func() {
-					floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
+					floatingpanel.TextPanel(&state, constSource(source), floatingpanel.TextPanelOptions{
 						PanelOptions: floatingpanel.PanelOptions{
-							Title:        "Edit",
-							ReduceMotion: true,
-							OnClose:      func() { closes++ },
+							Title:   prop.Str("Edit"),
+							OnClose: func() { closes++ },
 						},
-						Label:            "Name",
+						Label:            prop.Str("Name"),
 						ConfirmUnchanged: true,
 						OnConfirm: func(ch floatingpanel.Change) error {
 							confirms++
@@ -341,7 +340,7 @@ func TestTextPanelLateDisableSuppressesConfirm(t *testing.T) {
 					}).Key("editor")
 				})
 				anchor.Bind(ui.Button("Anchor").Key("anchor").Disabled(func() bool { return cause == "late anchor disable" && block.Get() }))
-			}, testkit.WithSize(640, 400))
+			}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			release := pressAction(t, tt, "Save")
 			// Disable with zero intermediate frames before release.
@@ -366,13 +365,12 @@ func TestPanelOwnerSurvivesUnmountAndRemount(t *testing.T) {
 		ui.Show(mounted.Get, func() {
 			ui.Box().Key("host").Style(s.Width(400), s.Height(200)).Children(func() {
 				floatingpanel.Panel(&state, floatingpanel.PanelOptions{
-					Title:        "Editor",
-					ReduceMotion: true,
-					OnClose:      func() { closes++ },
+					Title:   prop.Str("Editor"),
+					OnClose: func() { closes++ },
 				}, func() { ui.Text("Body") }, nil).Key("panel")
 			})
 		})
-	}, testkit.WithSize(640, 400))
+	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	state.Open(&anchor)
 	tt.Frame()

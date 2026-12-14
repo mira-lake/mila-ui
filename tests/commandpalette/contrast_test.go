@@ -7,6 +7,7 @@ import (
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,7 +21,7 @@ func TestPaletteSelectedRowSupportingTextContrast(t *testing.T) {
 			tt := tester(t, func() {
 				theme.AdoptAppearance(app)
 				ui.Box().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Background(tok.Surface.Canvas))
-				commandpalette.Palette(&s, items, commandpalette.Options{Title: "Commands"})
+				commandpalette.Palette(&s, items, commandpalette.Options{Title: prop.Str("Commands")})
 			}, 480, 270)
 			tt.SetScale(3)
 			row, ok := tt.AccessByRole(ui.RoleListItem, "Alpha")

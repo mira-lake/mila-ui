@@ -16,7 +16,7 @@ Interactive 3D-projected seven-by-24-hour activity chart (`terrain.ActivityTerra
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/terrain`.
-- Primary call & state: `terrain.ActivityTerrain(s, o)` (returns an empty `ui.Element{}` when `s` is `nil`) with `*terrain.ActivityTerrainState`, `terrain.ActivityTerrainOptions` (including `*Func` overrides for `Disabled`, `ReduceMotion`, `Loading`, `Error`, `Unit`, `Height`, and `Color`, plus `LeadingControls func()`), `terrain.TerrainHour`, and `terrain.TerrainSummary`.
+- Primary call & state: `terrain.ActivityTerrain(s, o)` (returns an empty `ui.Element{}` when `s` is `nil`) with `*terrain.ActivityTerrainState`, `terrain.ActivityTerrainOptions` (dynamic fields use `prop.Text`, `prop.Bool`, and getter functions directly: `Unit`, `Error`, `Loading`, `Color`, plus `LeadingControls func()`; disable via `.Disabled(...)` on the returned `ui.Element` and control reduced motion via `theme.WithReducedMotion`), `terrain.TerrainHour`, and `terrain.TerrainSummary`.
 - State methods: `ActivityTerrainState.Replace(days, hours)`, `ActivityTerrainState.Hour(day, hour)`, `ActivityTerrainState.Summary()`, `ActivityTerrainState.SetSelected(id)`, `ActivityTerrainState.SetTopView(top)`.
 - Forms: `ActivityTerrain-01..04` (weekly activity with `LeadingControls` metric switcher, token usage scale, `TopView` flat heatmap, missing/loading/error/zero states).
 
@@ -31,7 +31,7 @@ Interactive 3D-projected seven-by-24-hour activity chart (`terrain.ActivityTerra
 
 - Omitted `(Day, Hour)` coordinates render as unknown hatched cells and are excluded from `Summary()` (`KnownHours`, `Total`, `DayTotals`, `Peak`), whereas explicit `Value: 0` is a known low hour.
 - `OnSelect` fires when activating a known column or peak button (repeating the active fly target or pressing `Escape` once returns to the full-week camera; a second `Escape` clears `Selected`); unknown hatched cells can be browsed but never trigger `OnSelect`.
-- `ActivityTerrainOptions.Loading` and `Error` (or their `*Func` overrides) preserve the previously adopted snapshot while disabling chart actions until cleared.
+- `ActivityTerrainOptions.Loading` and `ActivityTerrainOptions.Error` preserve the previously adopted snapshot while disabling chart actions until cleared.
 - `ActivityTerrainOptions.Height` defaults to 420 DIPs (280 DIPs when narrower than 560 DIPs); `ShowSummary` moves below the plot below 880 DIPs.
 
 ## Related & Next Hop

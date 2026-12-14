@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/selectionbar"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,45 +23,40 @@ const (
 // around TreeTable: a centered header with title, optional clearable search
 // box, optional on-demand batch-selection toggle, bounded empty/no-match state,
 // and a floating selectionbar.Bar for bulk actions whenever CheckedLeafCount() > 0.
-// Optional *Func fields override their static counterparts reactively when non-nil.
 type CollectionOptions struct {
 	// Title is the primary page heading at the top-left of the collection.
-	Title     string
-	TitleFunc func() string
+	Title prop.Text
 	// Subtitle optionally renders subdued secondary context beside Title.
-	Subtitle     string
-	SubtitleFunc func() string
+	Subtitle prop.Text
 	// MaxWidth optionally caps the inner content measure in DIPs. Values <= 0
 	// expand cleanly across the available workspace width with balanced side padding.
-	MaxWidth     float32
-	MaxWidthFunc func() float32
+	MaxWidth float32
 	// Boxed retains the outer bordered card frame around TreeTable. By default
 	// CollectionView renders a borderless full-canvas directory table with no
 	// vertical sort-column tint stripe.
-	Boxed     bool
-	BoxedFunc func() bool
+	Boxed bool
 
 	// Query optionally mounts a clearable SearchInput in the header.
-	Query                 *ui.Signal[string]
-	QueryFunc             func() *ui.Signal[string]
-	SearchPlaceholder     string
-	SearchPlaceholderFunc func() string
-	SearchLabel           string
-	SearchLabelFunc       func() string
-	SearchWidth           float32
-	OnSearchClear         func()
+	Query *ui.Signal[string]
+	// SearchPlaceholder sets the placeholder text for the optional SearchInput.
+	SearchPlaceholder prop.Text
+	// SearchLabel sets the accessible label for the optional SearchInput.
+	SearchLabel prop.Text
+	// SearchWidth sets the width in DIPs of the optional SearchInput.
+	SearchWidth float32
+	// OnSearchClear runs when the SearchInput clear action triggers.
+	OnSearchClear func()
 
 	// BatchMode optionally mounts a quiet "Batch manage" / "Done" header toggle
 	// that turns TreeTable.Options.Selectable on demand and clears selections
 	// automatically when leaving batch mode.
-	BatchMode           *ui.Signal[bool]
-	BatchEnterLabel     string
-	BatchEnterLabelFunc func() string
-	BatchExitLabel      string
-	BatchExitLabelFunc  func() string
+	BatchMode *ui.Signal[bool]
+	// BatchEnterLabel overrides the localized label when entering batch mode.
+	BatchEnterLabel prop.Text
+	// BatchExitLabel overrides the localized label when exiting batch mode.
+	BatchExitLabel prop.Text
 	// BatchDisabled disables entering batch mode (for example when empty).
-	BatchDisabled     bool
-	BatchDisabledFunc func() bool
+	BatchDisabled prop.Bool
 
 	// HeaderActions optionally renders extra trailing actions in the header.
 	HeaderActions func()
@@ -69,74 +65,61 @@ type CollectionOptions struct {
 	// BatchMode when BatchMode is non-nil.
 	Tree Options
 
-	// TotalLeaves reserves horizontal count width on the floating
-	// selectionbar.Bar so bulk actions never shift as selection count changes.
-	TotalLeaves     int
-	TotalLeavesFunc func() int
-	// BulkNoun and BulkNounPlural name the counted leaf items in the selection bar.
-	BulkNoun           string
-	BulkNounFunc       func() string
-	BulkNounPlural     string
-	BulkNounPluralFunc func() string
+	// TotalLeaves optionally supplies a live total leaf count to reserve
+	// horizontal count width on the floating selectionbar.Bar.
+	TotalLeaves func() int
+	// BulkNoun names the singular counted leaf item in the selection bar.
+	BulkNoun prop.Text
+	// BulkNounPlural names the plural counted leaf items in the selection bar.
+	BulkNounPlural prop.Text
 	// BulkActions defines the bulk actions rendered in the floating
 	// selectionbar.Bar while CheckedLeafCount() > 0.
-	BulkActions     []selectionbar.Action
-	BulkActionsFunc func() []selectionbar.Action
+	BulkActions func() []selectionbar.Action
 
 	// Empty switches the table body to a centered empty/no-match state.
-	Empty                bool
-	EmptyFunc            func() bool
-	EmptyIcon            *ui.SVG
-	EmptyIconFunc        func() *ui.SVG
-	EmptyTitle           string
-	EmptyTitleFunc       func() string
-	EmptyDetail          string
-	EmptyDetailFunc      func() string
-	EmptyActionLabel     string
-	EmptyActionLabelFunc func() string
-	OnEmptyAction        func()
+	Empty prop.Bool
+	// EmptyIcon supplies an optional icon for the centered empty state.
+	EmptyIcon func() *ui.SVG
+	// EmptyTitle sets the heading text for the centered empty state.
+	EmptyTitle prop.Text
+	// EmptyDetail sets the supporting copy for the centered empty state.
+	EmptyDetail prop.Text
+	// EmptyActionLabel sets the optional CTA button text in the empty state.
+	EmptyActionLabel prop.Text
+	// OnEmptyAction runs when the empty-state CTA button is activated.
+	OnEmptyAction func()
 }
 
 // CollectionView composes a full-height hierarchical management view strictly
 // from mila-ui primitives (input.SearchInput, button.Button, TreeTable, and
 // floating selectionbar.Bar). Passing a nil state keeps the collection chrome
 // and renders the empty state in place of the tree.
-func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, col int), o CollectionOptions) ui.Element {
+func CollectionView[V ui.ListValue[ui.TableColumn]](st *State, columns V, cell func(id string, col int), o CollectionOptions) ui.Element {
+	readCols, liveCols, initCols := readers.InitialList[ui.TableColumn](columns)
+	return mountCollectionView(st, readCols, liveCols, initCols, cell, o)
+}
+
+func mountCollectionView(
+	st *State,
+	readCols func() []ui.TableColumn,
+	liveCols bool,
+	initCols []ui.TableColumn,
+	cell func(id string, col int),
+	o CollectionOptions,
+) ui.Element {
 	c := ui.Current()
 
-	readBoxed, boxedDyn, _ := readers.InitialBool(o.Boxed, o.BoxedFunc)
-	readBatchDisabled, _, _ := readers.InitialBool(o.BatchDisabled, o.BatchDisabledFunc)
-	readEmpty, emptyDyn, initEmpty := readers.InitialBool(o.Empty, o.EmptyFunc)
-	readTreeDisabled, treeDisDyn, initTreeDis := readers.InitialBool(o.Tree.Disabled, o.Tree.DisabledFunc)
-	readTreeSelectable, treeSelDyn, initTreeSel := readers.InitialBool(o.Tree.Selectable, o.Tree.SelectableFunc)
-
-	readTotalLeaves := func() int {
-		if o.TotalLeavesFunc != nil {
-			return o.TotalLeavesFunc()
-		}
-		return o.TotalLeaves
-	}
-	readBulkActions := func() []selectionbar.Action {
-		if o.BulkActionsFunc != nil {
-			return o.BulkActionsFunc()
-		}
-		return o.BulkActions
-	}
 	readBatchActive := func() bool {
-		if o.BatchMode == nil {
-			return false
-		}
-		return o.BatchMode.Get()
+		return o.BatchMode != nil && o.BatchMode.Get()
 	}
-	selectableDyn := treeSelDyn || o.BatchMode != nil
-	readSelectable := func() bool {
-		return readTreeSelectable() || readBatchActive()
-	}
-	readState := func() *State {
-		if o.Tree.StateFunc != nil {
-			return o.Tree.StateFunc()
-		}
-		return st
+	var readSelectable prop.Bool
+	switch {
+	case o.Tree.Selectable != nil && o.BatchMode != nil:
+		readSelectable = func() bool { return o.Tree.Selectable() || o.BatchMode.Get() }
+	case o.BatchMode != nil:
+		readSelectable = o.BatchMode.Get
+	default:
+		readSelectable = o.Tree.Selectable
 	}
 
 	searchW := o.SearchWidth
@@ -151,20 +134,12 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 		s.Align(s.Center),
 	).DimDisabled(false)
 
-	// Keep the publicly returned root free of internal Disabled bindings so a
-	// caller chaining root.Disabled(true) is never cleared when internal
-	// DisabledFunc toggles back to false.
-	probe := paintutil.ObserveHost(root)
-	tokens := probe.Tokens()
-	root.Style(s.Dynamic(func() s.Attr {
-		return s.Background(tokens.Get().Surface.Canvas)
-	}))
-
-	isDisabled := func() bool {
-		return readTreeDisabled() || probe.Get()
-	}
+	effDis := paintutil.EffectiveDisabled(root)
+	disProbe := paintutil.DisabledProbe(root)
+	tokens := paintutil.ObserveTheme(root)
+	root.Style(s.Background(func() s.Color { return tokens.Get().Surface.Canvas }))
 	isDisabledNow := func() bool {
-		return ui.Untrack(readTreeDisabled) || probe.IsDisabledSync()
+		return effDis.Peek() || paintutil.DisabledNow(root, disProbe)
 	}
 
 	var returnFocus ui.Element
@@ -178,23 +153,10 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 			s.Padding(28, 48, 24, 48),
 			s.Gap(theme.SpaceControl),
 		}
-		if o.MaxWidthFunc != nil {
-			colStyle = append(colStyle, s.Dynamic(func() s.Attr {
-				if mw := o.MaxWidthFunc(); mw > 0 {
-					return s.MaxWidth(mw)
-				}
-				return s.Attr{}
-			}))
-		} else if o.MaxWidth > 0 {
+		if o.MaxWidth > 0 {
 			colStyle = append(colStyle, s.MaxWidth(o.MaxWidth))
 		}
-		col := ui.Column().Style(colStyle...).DimDisabled(false)
-		if treeDisDyn {
-			col.Disabled(readTreeDisabled)
-		} else if initTreeDis {
-			col.Disabled(true)
-		}
-		col.Children(func() {
+		ui.Column().Style(colStyle...).DimDisabled(false).Children(func() {
 			// Header: Title + Subtitle on left; Search + Batch toggle + trailing actions on right.
 			ui.Row().Style(
 				s.Width(s.Fill),
@@ -213,12 +175,10 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 						s.FontWeight(s.Semibold),
 						s.SingleLine(true),
 						s.Ellipsis("…"),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							return s.Of(s.FontSize(tok.Typography.Heading), s.TextColor(tok.Text.Primary))
-						}),
+						s.FontSize(func() float32 { return tokens.Get().Typography.Heading }),
+						paintutil.PrimaryText(tokens),
 					)
-					collectionText(o.Title, o.TitleFunc, titleStyle)
+					mount.OptionalText(o.Title, titleStyle)
 
 					subStyle := s.Of(
 						s.FontFeatures("tnum"),
@@ -226,7 +186,7 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 						s.NoShrink(true),
 						paintutil.Caption(tokens),
 					)
-					collectionText(o.Subtitle, o.SubtitleFunc, subStyle)
+					mount.OptionalText(o.Subtitle, subStyle)
 				})
 
 				ui.Row().Style(
@@ -234,122 +194,55 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 					s.Align(s.Center),
 					s.Gap(theme.SpaceInline),
 				).Children(func() {
-					if o.Query != nil || o.QueryFunc != nil {
-						readSearchLabel, _, _ := readers.InitialString(o.SearchLabel, o.SearchLabelFunc)
-						readSearchPlaceholder, _, _ := readers.InitialString(o.SearchPlaceholder, o.SearchPlaceholderFunc)
-						search := func(query *ui.Signal[string], onClear func()) {
-							ui.Box().Style(s.Width(searchW), s.NoShrink(true)).Children(func() {
-								input.SearchInput(query, input.SearchOptions{
-									Label: readSearchLabel, Placeholder: readSearchPlaceholder,
-									Size: theme.ControlSmall, Appearance: input.Filled, OnClear: onClear,
-								}).Disabled(isDisabled)
+					if o.Query != nil {
+						ui.Box().Style(s.Width(searchW), s.NoShrink(true)).Children(func() {
+							input.SearchInput(o.Query, input.SearchOptions{
+								Label:       o.SearchLabel,
+								Placeholder: o.SearchPlaceholder,
+								Size:        theme.ControlSmall,
+								Appearance:  input.Filled,
+								OnClear:     o.OnSearchClear,
 							})
-						}
-						if o.QueryFunc != nil {
-							type queryMount struct {
-								gen uint64
-								sig *ui.Signal[string]
-							}
-							var mountGen uint64
-							var prevSig *ui.Signal[string]
-							var hasPrev bool
-							mount.Keyed(func() queryMount {
-								live := o.QueryFunc()
-								if !hasPrev || live != prevSig {
-									hasPrev = true
-									prevSig = live
-									mountGen++
-								}
-								return queryMount{gen: mountGen, sig: live}
-							}, func(m queryMount) {
-								if m.sig == nil {
-									return
-								}
-								// Mount a dedicated static SearchInput backed by an isolated
-								// local buffer per signal identity (including A -> nil -> A) so
-								// swapping QueryFunc never carries stale caret/selection state
-								// or writes an old buffer into a newly selected document.
-								buf := ui.NewSignal(m.sig.Peek()).OwnedWrite()
-								mountAlive := true
-								ui.OnCleanup(func() { mountAlive = false })
-								isCurrentSource := func() bool {
-									return mountAlive && ui.Untrack(func() bool { return o.QueryFunc() == m.sig })
-								}
-								syncingFromHost := false
-								ui.Watch(m.sig.Get, func(next, _ string) {
-									if !isCurrentSource() {
-										return
-									}
-									if buf.Peek() != next {
-										syncingFromHost = true
-										buf.Set(next)
-										syncingFromHost = false
-									}
-								})
-								ui.Watch(buf.Get, func(next, _ string) {
-									if syncingFromHost || !isCurrentSource() {
-										return
-									}
-									if m.sig.Peek() != next {
-										m.sig.Set(next)
-									}
-								})
-								clearQuery := o.OnSearchClear
-								if clearQuery != nil {
-									clearQuery = func() {
-										if isCurrentSource() {
-											o.OnSearchClear()
-										}
-									}
-								}
-								search(buf, clearQuery)
-							})
-						} else {
-							search(o.Query, o.OnSearchClear)
-						}
+						})
 					}
 
 					if o.BatchMode != nil {
-						readEnter, _, _ := readers.InitialString(o.BatchEnterLabel, o.BatchEnterLabelFunc)
-						readExit, _, _ := readers.InitialString(o.BatchExitLabel, o.BatchExitLabelFunc)
-						batchStyle := button.Style{
-							Variant:  button.Quiet,
-							Size:     button.Small,
-							Selected: readBatchActive,
-						}
 						batchBtn := button.Button(func() string {
 							loc := i18n.ResolveLocaleIn(c)
 							if readBatchActive() {
-								if l := readExit(); l != "" {
+								if l := prop.ReadText(o.BatchExitLabel); l != "" {
 									return l
 								}
 								return i18n.TextFor(loc, "collectionBatchDone", nil)
 							}
-							if l := readEnter(); l != "" {
+							if l := prop.ReadText(o.BatchEnterLabel); l != "" {
 								return l
 							}
 							return i18n.TextFor(loc, "collectionBatchManage", nil)
 						}, button.Options{
-							Icon:  icons.ListChecks,
-							Style: batchStyle,
-						}).Disabled(func() bool { return isDisabled() || (readBatchDisabled() && !readBatchActive()) })
-						batchBlocked := mount.GuardSelfRelease(batchBtn, probe)
+							Icon: icons.ListChecks,
+							Style: button.Style{
+								Variant:  button.Quiet,
+								Size:     button.Small,
+								Selected: readBatchActive,
+							},
+						})
+						if o.BatchDisabled != nil {
+							batchBtn.Disabled(func() bool { return o.BatchDisabled() && !readBatchActive() })
+						}
+						allowBatchClick := bindClickReleaseCheck(batchBtn)
 						batchBtn.OnClick(func() {
-							if batchBlocked() || isDisabledNow() {
+							if !allowBatchClick() || isDisabledNow() {
 								return
 							}
 							active := o.BatchMode.Peek()
-							if !active && ui.Untrack(readBatchDisabled) {
+							if !active && readers.PeekBool(o.BatchDisabled) {
 								return
 							}
 							next := !active
 							o.BatchMode.Set(next)
-							if !next {
-								var cur *State
-								readers.Untrack(func() { cur = readState() })
-								if cur != nil {
-									cur.SetAllChecked(false)
-								}
+							if !next && st != nil {
+								st.SetAllChecked(false)
 							}
 						})
 					}
@@ -369,132 +262,88 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 			).Children(func() {
 				mountTree := func() {
 					treeOpts := o.Tree
-					if selectableDyn {
-						treeOpts.SelectableFunc = readSelectable
-					} else {
-						treeOpts.Selectable = initTreeSel
-						treeOpts.SelectableFunc = nil
-					}
-					treeOpts.DisabledFunc = isDisabled
-					if boxedDyn {
-						treeOpts.BorderlessFunc = func() bool {
-							if !readBoxed() {
-								return true
-							}
-							if o.Tree.BorderlessFunc != nil {
-								return o.Tree.BorderlessFunc()
-							}
-							return o.Tree.Borderless
-						}
-						treeOpts.HideSortColumnSurfaceFunc = func() bool {
-							if !readBoxed() {
-								return true
-							}
-							if o.Tree.HideSortColumnSurfaceFunc != nil {
-								return o.Tree.HideSortColumnSurfaceFunc()
-							}
-							return o.Tree.HideSortColumnSurface
-						}
-					} else if !o.Boxed {
+					treeOpts.Selectable = readSelectable
+					if !o.Boxed {
 						treeOpts.Borderless = true
-						treeOpts.BorderlessFunc = nil
 						treeOpts.HideSortColumnSurface = true
-						treeOpts.HideSortColumnSurfaceFunc = nil
 					}
-					el := TreeTable(st, columns, cell, treeOpts).Style(s.Size(s.Fill, s.Fill), s.MinHeight(0))
+					el := mountTreeTable(st, readCols, liveCols, initCols, cell, treeOpts).
+						Style(s.Size(s.Fill, s.Fill), s.MinHeight(0))
 					returnFocus = el
 				}
 				mountEmpty := func() {
 					returnFocus = ui.Element{}
-					renderCollectionEmpty(tokens, o, isDisabled, isDisabledNow, probe)
+					renderCollectionEmpty(tokens, o, isDisabledNow)
 				}
 
-				if emptyDyn || o.Tree.StateFunc != nil {
-					showEmpty := ui.NewMemo(func() bool {
-						return readEmpty() || readState() == nil
-					})
+				switch {
+				case st == nil:
+					mountEmpty()
+				case o.Empty != nil:
+					showEmpty := ui.NewMemo(func() bool { return o.Empty() })
 					ui.Show(showEmpty, mountEmpty)
 					ui.Show(func() bool { return !showEmpty.Get() }, mountTree)
-				} else if initEmpty || st == nil {
-					mountEmpty()
-				} else {
+				default:
 					mountTree()
 				}
 
-				mountBar := func() {
-					checkedCount := func() int {
-						cur := readState()
-						// Always track probe so disabled state stays reactive even when cur is nil.
-						_ = probe.Get()
-						if cur == nil || !readSelectable() || readEmpty() {
-							return 0
-						}
-						return cur.CheckedLeafCount()
-					}
-					countSig := ui.NewSignal(readers.UntrackValue(checkedCount)).OwnedWrite()
-					ui.Watch(checkedCount, func(next, _ int) {
-						countSig.Set(next)
-					})
-					readNoun, _, _ := readers.InitialString(o.BulkNoun, o.BulkNounFunc)
-					readNounPlural, _, _ := readers.InitialString(o.BulkNounPlural, o.BulkNounPluralFunc)
-					actionsFn := func() []selectionbar.Action {
-						src := readBulkActions()
-						if !isDisabled() {
-							return src
-						}
-						guarded := make([]selectionbar.Action, len(src))
-						for i, act := range src {
-							act.Disabled = true
-							act.OnClick = nil
-							guarded[i] = act
-						}
-						return guarded
-					}
-					barOpts := selectionbar.Options{
-						Total: func() int {
-							return max(checkedCount(), readTotalLeaves())
-						},
-						Noun:        readNoun,
-						NounPlural:  readNounPlural,
-						Floating:    true,
-						ReturnFocus: &returnFocus,
-						OnClear: func() {
-							if isDisabledNow() {
-								return
+				if o.BulkActions != nil && st != nil {
+					mountBar := func() {
+						checkedCount := func() int {
+							// Keep reactive dependency on availability and empty state.
+							_ = effDis.Get()
+							if !prop.ReadBool(readSelectable) || prop.ReadBool(o.Empty) {
+								return 0
 							}
-							var cur *State
-							readers.Untrack(func() { cur = readState() })
-							if cur != nil {
-								cur.SetAllChecked(false)
-							}
-						},
-					}
-					renderBar := func() {
-						selectionbar.Bar(countSig, actionsFn, barOpts)
-					}
-					ui.Box().Style(
-						s.Position(s.Absolute),
-						s.Left(0),
-						s.Right(0),
-						s.Bottom(12),
-						s.Align(s.Center),
-					).PassThrough(true).Children(func() {
-						if o.Tree.ReduceMotion || o.Tree.ReduceMotionFunc != nil {
-							localRed := readers.Func[bool](func() bool {
-								return o.Tree.ReduceMotion || (o.Tree.ReduceMotionFunc != nil && o.Tree.ReduceMotionFunc())
-							})
-							theme.WithReducedMotion(localRed, renderBar)
-						} else {
-							renderBar()
+							return st.CheckedLeafCount()
 						}
-					})
-				}
-
-				if o.BulkActionsFunc != nil {
-
-					ui.Show(func() bool { return len(readBulkActions()) > 0 }, mountBar)
-				} else if len(o.BulkActions) > 0 && (st != nil || o.Tree.StateFunc != nil) {
-					mountBar()
+						countSig := ui.NewSignal(readers.UntrackValue(checkedCount)).OwnedWrite()
+						readers.WatchInt(checkedCount, func(next, _ int) {
+							countSig.Set(next)
+						})
+						actionsFn := func() []selectionbar.Action {
+							src := o.BulkActions()
+							if !effDis.Get() {
+								return src
+							}
+							guarded := make([]selectionbar.Action, len(src))
+							for i, act := range src {
+								act.Disabled = true
+								act.OnClick = nil
+								guarded[i] = act
+							}
+							return guarded
+						}
+						barOpts := selectionbar.Options{
+							Total: func() int {
+								total := 0
+								if o.TotalLeaves != nil {
+									total = o.TotalLeaves()
+								}
+								return max(checkedCount(), total)
+							},
+							Noun:        o.BulkNoun,
+							NounPlural:  o.BulkNounPlural,
+							Floating:    true,
+							ReturnFocus: &returnFocus,
+							OnClear: func() {
+								if isDisabledNow() {
+									return
+								}
+								st.SetAllChecked(false)
+							},
+						}
+						ui.Box().Style(
+							s.Position(s.Absolute),
+							s.Left(0),
+							s.Right(0),
+							s.Bottom(12),
+							s.Align(s.Center),
+						).PassThrough(true).Children(func() {
+							selectionbar.Bar(countSig, actionsFn, barOpts)
+						})
+					}
+					ui.Show(func() bool { return len(o.BulkActions()) > 0 }, mountBar)
 				}
 			})
 		})
@@ -503,25 +352,11 @@ func CollectionView(st *State, columns []ui.TableColumn, cell func(id string, co
 	return root
 }
 
-func collectionText(value string, live func() string, style s.Attr) {
-	if live == nil {
-		if value != "" {
-			ui.Text(value).Style(style)
-		}
-		return
-	}
-	ui.Show(func() bool { return live() != "" }, func() { ui.Text(live).Style(style) })
-}
-
 func renderCollectionEmpty(
 	tokens ui.Reader[*theme.Tokens],
 	o CollectionOptions,
-	isDisabled func() bool,
 	isDisabledNow func() bool,
-	probe *paintutil.HostProbe,
 ) {
-	readActionLabel, actionDyn, initActionLabel := readers.InitialString(o.EmptyActionLabel, o.EmptyActionLabelFunc)
-
 	ui.Column().Style(
 		s.Size(s.Fill, s.Fill),
 		s.Align(s.Center),
@@ -529,56 +364,49 @@ func renderCollectionEmpty(
 		s.Padding(32, 24),
 		s.Gap(theme.SpaceInline),
 	).Children(func() {
-		iconStyle := s.Of(
-			s.Size(s.Px(24), s.Px(24)),
-			paintutil.MutedText(tokens),
-		)
-		if o.EmptyIconFunc != nil {
-			ui.Show(func() bool { return o.EmptyIconFunc() != nil }, func() {
-				ui.Icon(o.EmptyIconFunc).Style(iconStyle).AccessHidden(true)
+		if o.EmptyIcon != nil {
+			iconStyle := s.Of(
+				s.Size(s.Px(24), s.Px(24)),
+				paintutil.MutedText(tokens),
+			)
+			ui.Show(func() bool { return o.EmptyIcon() != nil }, func() {
+				ui.Icon(o.EmptyIcon).Style(iconStyle).AccessHidden(true)
 			})
-		} else if o.EmptyIcon != nil {
-			ui.Icon(o.EmptyIcon).Style(iconStyle).AccessHidden(true)
 		}
 
 		titleStyle := s.Of(
 			s.FontWeight(s.Medium),
 			s.SingleLine(true),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Secondary))
-			}),
+			paintutil.SecondaryBody(tokens),
 		)
-		collectionText(o.EmptyTitle, o.EmptyTitleFunc, titleStyle)
+		mount.OptionalText(o.EmptyTitle, titleStyle)
 
 		detailStyle := s.Of(
 			s.TextAlign(s.Center),
 			s.MaxWidth(360),
 			paintutil.Caption(tokens),
 		)
-		collectionText(o.EmptyDetail, o.EmptyDetailFunc, detailStyle)
+		mount.OptionalText(o.EmptyDetail, detailStyle)
 
-		if o.OnEmptyAction != nil {
-			mountAction := func(btn ui.Element) {
-				blocked := mount.GuardSelfRelease(btn, probe)
-				btn.OnClick(func() {
-					if blocked() || isDisabledNow() {
-						return
-					}
-					o.OnEmptyAction()
-				})
-			}
-			btnStyle := button.Style{
-				Variant: button.Neutral,
-				Size:    button.Small,
-			}
-			if actionDyn || initActionLabel != "" {
-				ui.Show(func() bool { return readActionLabel() != "" }, func() {
-					ui.Box().Style(s.Padding(theme.SpaceMicro, 0, 0, 0)).Children(func() {
-						mountAction(button.Button(readActionLabel, button.Options{Style: btnStyle}).Disabled(isDisabled))
+		if o.OnEmptyAction != nil && o.EmptyActionLabel != nil {
+			hasLabel := ui.NewMemo(func() bool { return o.EmptyActionLabel() != "" })
+			ui.Show(hasLabel, func() {
+				ui.Box().Style(s.Padding(theme.SpaceMicro, 0, 0, 0)).Children(func() {
+					btn := button.Button(o.EmptyActionLabel, button.Options{
+						Style: button.Style{
+							Variant: button.Neutral,
+							Size:    button.Small,
+						},
+					})
+					allowClick := bindClickReleaseCheck(btn)
+					btn.OnClick(func() {
+						if !allowClick() || isDisabledNow() {
+							return
+						}
+						o.OnEmptyAction()
 					})
 				})
-			}
+			})
 		}
 	})
 }

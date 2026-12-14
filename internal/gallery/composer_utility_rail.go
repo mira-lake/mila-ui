@@ -796,21 +796,22 @@ func (d *composerTopTray) renderUtilitySettings(locale string) {
 
 			return items
 		}
-		reorderlist.List(&d.Reorder, items, reorderlist.Options{
-			Surface:          reorderlist.SurfaceInset,
-			DragHandle:       reorderlist.HandleRow,
-			Compact:          true,
-			HideNumbers:      true,
-			ReduceMotionFunc: func() bool { d.changed.Get(); return d.WorkingSettings.data.Reduced },
-			Label:            composerRailCopy(locale, "ConfigHeading"),
-			OnReorder: func(m reorderlist.Move) {
-				defer d.changed.Notify()
-				defer order.Notify()
-				d.RailItems = reorderlist.MoveSlice(d.RailItems, m.From, m.To)
-				d.LastAction = "rail-reorder"
-				d.LastDetail = composerRailCopy(locale, "FeedbackReordered")
-			},
-		}).Key("rail-reorder-list")
+		galleryWithReduced(func() bool { d.changed.Get(); return d.WorkingSettings.data.Reduced }, func() {
+			reorderlist.List(&d.Reorder, items, reorderlist.Options{
+				Surface:     reorderlist.SurfaceInset,
+				DragHandle:  reorderlist.HandleRow,
+				Compact:     true,
+				HideNumbers: true,
+				Label:       prop.Str(composerRailCopy(locale, "ConfigHeading")),
+				OnReorder: func(m reorderlist.Move) {
+					defer d.changed.Notify()
+					defer order.Notify()
+					d.RailItems = reorderlist.MoveSlice(d.RailItems, m.From, m.To)
+					d.LastAction = "rail-reorder"
+					d.LastDetail = composerRailCopy(locale, "FeedbackReordered")
+				},
+			}).Key("rail-reorder-list")
+		}, style.Width(style.Fill), style.MinWidth(0))
 	})
 }
 

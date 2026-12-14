@@ -1,7 +1,6 @@
 package chart
 
 import (
-	"slices"
 	"time"
 
 	"github.com/egoist/mygo/ui"
@@ -99,8 +98,8 @@ func (m *pieChartPaint) paintedSectorAt(x, y float32) string {
 	// PointerPosition is box-local. Test the fills of the last painted frame,
 	// including paint-only angle changes and whichever sectors were lifted.
 	x, y = x+m.pathRect.X, y+m.pathRect.Y
-	for i, paths := range slices.Backward(m.paths) {
-		if paths.painted.contains(x, y) {
+	for i := len(m.paths) - 1; i >= 0; i-- {
+		if m.paths[i].painted.contains(x, y) {
 			return m.pathGeometry.IDs[i]
 		}
 	}

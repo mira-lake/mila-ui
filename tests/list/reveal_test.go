@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/list"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestRevealedActionsKeepRowSelectionAndKeyboardAccess(t *testing.T) {
@@ -24,11 +25,11 @@ func TestRevealedActionsKeepRowSelectionAndKeyboardAccess(t *testing.T) {
 	}}
 	h := testkit.New(t, func() {
 		list.List(&state, items, list.Options{
-			Label:          "Commits",
-			RevealActions:  true,
-			ActionsWidth:   40,
-			SelectedIDFunc: selectedSig.Get,
-			OnSelect:       func(id string) { selectedSig.Set(id) },
+			Label:         prop.Str("Commits"),
+			RevealActions: true,
+			ActionsWidth:  40,
+			SelectedID:    selectedSig.Get,
+			OnSelect:      func(id string) { selectedSig.Set(id) },
 		}).Style(s.Width(300))
 	}, testkit.WithSize(360, 160))
 	action, ok := h.AccessByRole(ui.RoleButton, "Copy")
@@ -70,7 +71,7 @@ func TestRevealActionsDisabledRowDoesNotRevealOnHoverAndSnapsUnderReduceMotion(t
 	}
 	h := testkit.New(t, func() {
 		list.List(&state, itemsFn, list.Options{
-			Label:         "Commits",
+			Label:         prop.Str("Commits"),
 			RevealActions: true,
 			ActionsWidth:  44,
 		}).Style(s.Width(300))

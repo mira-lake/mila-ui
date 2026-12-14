@@ -122,9 +122,9 @@ func renderChangesJumpPopover(
 				selectedID = items[0].ID
 			}
 			listEl := list.List(&state.jumpList, items, list.Options{
-				Label:         panelText("threadPanelChangesJumpToFile", nil),
-				SelectedID:    selectedID,
-				EmptyMessage:  panelText("threadPanelChangesEmpty", nil),
+				Label:         panelTextLive("threadPanelChangesJumpToFile", nil),
+				SelectedID:    prop.Str(selectedID),
+				EmptyMessage:  panelTextLive("threadPanelChangesEmpty", nil),
 				TrailingWidth: changesJumpStatsSlotWidth,
 				OnSelect: func(id string) {
 					state.jumpSelectedID = id
@@ -397,9 +397,9 @@ func renderIndexFlatList(
 	}
 	ui.Column().Key("list-wrap-"+groupID).Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(0, padX)).Children(func() {
 		list.List(listState, items, list.Options{
-			Label:         label,
-			SelectedID:    selectedID,
-			EmptyMessage:  panelText("threadPanelChangesEmpty", nil),
+			Label:         prop.Str(label),
+			SelectedID:    prop.Str(selectedID),
+			EmptyMessage:  panelTextLive("threadPanelChangesEmpty", nil),
 			TrailingWidth: changesIndexStatsSlotWidth,
 			OnSelect: func(id string) {
 				defer state.Refresh()

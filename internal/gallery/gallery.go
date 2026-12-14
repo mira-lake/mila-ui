@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/showcase/workbench"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -333,6 +334,15 @@ func galleryWithReduced[B ui.BoolValue](local B, build func(), attrs ...style.At
 		el.Style(attrs...)
 	}
 	return el
+}
+
+func galleryWithReducedOverlay[B ui.BoolValue](local B, build func()) ui.Element {
+	read, _, _ := readers.Bool(local)
+	return theme.WithReducedMotion(readers.FlagOf(read), build).
+		Style(paintutil.AnchorStyle).
+		PassThrough(true).
+		IgnoreInput(true).
+		AccessHidden(true)
 }
 
 func galleryReduced(reduced bool, build func(), attrs ...style.Attr) {

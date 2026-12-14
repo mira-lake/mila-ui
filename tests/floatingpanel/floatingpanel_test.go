@@ -12,8 +12,13 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func constSource(src floatingpanel.Source) func() floatingpanel.Source {
+	return func() floatingpanel.Source { return src }
+}
 
 type renameFixture struct {
 	state        floatingpanel.State
@@ -59,47 +64,51 @@ func newRenameFixture(t *testing.T, multiline bool) (*renameFixture, *testkit.Ha
 				f.state.OpenDraft(&f.rowAnchor, f.source.Peek())
 			}))
 
-			floatingpanel.TextPanel(&f.state, initSrc, floatingpanel.TextPanelOptions{
-				PanelOptions: floatingpanel.PanelOptions{
-					Title:            "Rename session",
-					Subtitle:         "Atlas Workspace",
-					PlacementFunc:    f.placement.Get,
-					BackdropFunc:     f.backdrop.Get,
-					ReduceMotionFunc: f.reduceMotion.Get,
-					OnClose: func() {
-						f.closedCount++
-					},
-				},
-				SourceFunc:   f.source.Get,
-				Label:        "Session name",
-				Placeholder:  "Enter session name",
-				Multiline:    f.multiline,
-				BusyFunc:     f.busy.Get,
-				BusyTextFunc: f.busyText.Get,
-				Actions: func() {
-					button.Button("Insert prefix", button.Options{
-						Style: button.Style{Variant: button.Neutral, Size: button.Small},
-					}).Disabled(f.busy.Get).Key("insert-prefix").OnClick(func() {
-						draft := f.state.Draft()
-						if !strings.HasPrefix(draft, "atlas-") {
-							f.state.ReplaceDraft(f.source.Peek().ID, "atlas-"+draft)
-						}
-					})
-				},
-				OnConfirm: func(ch floatingpanel.Change) error {
-					if strings.TrimSpace(ch.Value) == "" {
-						return errors.New("Name is required")
-					}
-					f.changes = append(f.changes, ch)
-					if f.adopt {
-						cur := f.source.Peek()
-						cur.Value = ch.Value
-						cur.Revision++
-						f.source.Set(cur)
-					}
-					return nil
-				},
-			}).Key("rename-panel")
+			theme.WithReducedMotion(f.reduceMotion, func() {
+				ui.DynamicOn(func() [2]uint8 {
+					return [2]uint8{uint8(f.placement.Get()), uint8(f.backdrop.Get())}
+				}, func(cfg [2]uint8) {
+					floatingpanel.TextPanel(&f.state, f.source.Get, floatingpanel.TextPanelOptions{
+						PanelOptions: floatingpanel.PanelOptions{
+							Title:     prop.Str("Rename session"),
+							Subtitle:  prop.Str("Atlas Workspace"),
+							Placement: floatingpanel.Placement(cfg[0]),
+							Backdrop:  floatingpanel.BackdropStyle(cfg[1]),
+							OnClose: func() {
+								f.closedCount++
+							},
+						},
+						Label:       prop.Str("Session name"),
+						Placeholder: prop.Str("Enter session name"),
+						Multiline:   f.multiline,
+						Busy:        f.busy.Get,
+						BusyText:    f.busyText.Get,
+						Actions: func() {
+							button.Button("Insert prefix", button.Options{
+								Style: button.Style{Variant: button.Neutral, Size: button.Small},
+							}).Disabled(f.busy.Get).Key("insert-prefix").OnClick(func() {
+								draft := f.state.Draft()
+								if !strings.HasPrefix(draft, "atlas-") {
+									f.state.ReplaceDraft(f.source.Peek().ID, "atlas-"+draft)
+								}
+							})
+						},
+						OnConfirm: func(ch floatingpanel.Change) error {
+							if strings.TrimSpace(ch.Value) == "" {
+								return errors.New("Name is required")
+							}
+							f.changes = append(f.changes, ch)
+							if f.adopt {
+								cur := f.source.Peek()
+								cur.Value = ch.Value
+								cur.Revision++
+								f.source.Set(cur)
+							}
+							return nil
+						},
+					}).Key("rename-panel")
+				})
+			})
 		})
 	}, testkit.WithSize(840, 560), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
@@ -409,12 +418,11 @@ func TestExitReleasesModalScopeFocusTabAndAllowsSecondModalAndReopen(t *testing.
 				})
 			})
 
-			floatingpanel.TextPanel(&state, src, floatingpanel.TextPanelOptions{
+			floatingpanel.TextPanel(&state, constSource(src), floatingpanel.TextPanelOptions{
 				PanelOptions: floatingpanel.PanelOptions{
-					Title:        "Edit item",
-					ReduceMotion: false,
+					Title: prop.Str("Edit item"),
 				},
-				Label: "Item name",
+				Label: prop.Str("Item name"),
 			}).Key("fp")
 		})
 	}, testkit.WithSize(840, 560), testkit.WithMode(theme.AppearanceLight))
@@ -509,37 +517,37 @@ func TestViewportPlacementScrollableBodyAndFooterReachable(t *testing.T) {
 				state.OpenDraft(&anchor, srcSig.Peek())
 			}))
 
-			floatingpanel.TextPanel(&state, initSrc, floatingpanel.TextPanelOptions{
-				PanelOptions: floatingpanel.PanelOptions{
-					Title:         "Rename item",
-					Subtitle:      "Workspace",
-					PlacementFunc: placement.Get,
-					ReduceMotion:  true,
-				},
-				SourceFunc: srcSig.Get,
-				Label:      "Item title",
-				Actions: func() {
-					ui.DynamicOn(extraHelpers.Get, func(n int) {
-						for i := range n {
-							button.Button("Helper Action", button.Options{
-								Style: button.Style{Variant: button.Neutral, Size: button.Small},
-							}).Key(i)
+			ui.DynamicOn(placement.Get, func(pl floatingpanel.Placement) {
+				floatingpanel.TextPanel(&state, srcSig.Get, floatingpanel.TextPanelOptions{
+					PanelOptions: floatingpanel.PanelOptions{
+						Title:     prop.Str("Rename item"),
+						Subtitle:  prop.Str("Workspace"),
+						Placement: pl,
+					},
+					Label: prop.Str("Item title"),
+					Actions: func() {
+						ui.DynamicOn(extraHelpers.Get, func(n int) {
+							for i := range n {
+								button.Button("Helper Action", button.Options{
+									Style: button.Style{Variant: button.Neutral, Size: button.Small},
+								}).Key(i)
+							}
+						})
+					},
+					OnConfirm: func(ch floatingpanel.Change) error {
+						if strings.TrimSpace(ch.Value) == "" {
+							return errors.New("A very detailed validation message explaining why the session name cannot be left empty")
 						}
-					})
-				},
-				OnConfirm: func(ch floatingpanel.Change) error {
-					if strings.TrimSpace(ch.Value) == "" {
-						return errors.New("A very detailed validation message explaining why the session name cannot be left empty")
-					}
-					cur := srcSig.Peek()
-					cur.Value = ch.Value
-					cur.Revision++
-					srcSig.Set(cur)
-					return nil
-				},
-			}).Key("panel")
+						cur := srcSig.Peek()
+						cur.Value = ch.Value
+						cur.Revision++
+						srcSig.Set(cur)
+						return nil
+					},
+				}).Key("panel")
+			})
 		})
-	}, testkit.WithSize(640, 500), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(640, 500), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	rowNode, ok := tt.AccessNamed("Target Row")
@@ -672,15 +680,14 @@ func TestAnchorIdentityFallbackFocusAndMultipleTriggers(t *testing.T) {
 			})
 
 			floatingpanel.Panel(&state, floatingpanel.PanelOptions{
-				Title:         "Multi-trigger panel",
+				Title:         prop.Str("Multi-trigger panel"),
 				Placement:     floatingpanel.PlacementBelow,
-				ReduceMotion:  true,
 				FallbackFocus: &fallback,
 			}, func() {
 				ui.Button("Inside Action").AutoFocus()
 			}, nil).Key("panel")
 		})
-	}, testkit.WithSize(720, 480), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(720, 480), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	if err := tt.Click("Trigger A"); err != nil {
@@ -741,15 +748,13 @@ func TestOnCloseConsistentAcrossAllClosePaths(t *testing.T) {
 			floatingpanel.Trigger(&state, "Open", floatingpanel.TriggerOptions{
 				OnOpen: func() { state.OpenDraft(state.Anchor(), srcSig.Peek()) },
 			}).Key("trig")
-			floatingpanel.TextPanel(&state, initSrc, floatingpanel.TextPanelOptions{
+			floatingpanel.TextPanel(&state, srcSig.Get, floatingpanel.TextPanelOptions{
 				PanelOptions: floatingpanel.PanelOptions{
-					Title:           "Edit doc",
+					Title:           prop.Str("Edit doc"),
 					ShowCloseButton: true,
-					ReduceMotion:    true,
 					OnClose:         func() { closedCount++ },
 				},
-				SourceFunc: srcSig.Get,
-				Label:      "Doc name",
+				Label: prop.Str("Doc name"),
 				OnConfirm: func(ch floatingpanel.Change) error {
 					if strings.TrimSpace(ch.Value) == "" {
 						return errors.New("Required")
@@ -762,7 +767,7 @@ func TestOnCloseConsistentAcrossAllClosePaths(t *testing.T) {
 				},
 			}).Key("panel")
 		})
-	}, testkit.WithSize(720, 480), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(720, 480), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt2.SetLocale("en")
 
 	expectClosed := func(step string, want int) {
@@ -831,12 +836,11 @@ func TestDefaultTriggerResetsCanceledDraftAndMultilineSelectDraft(t *testing.T) 
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(24)).Children(func() {
 			floatingpanel.Trigger(&state, "Edit", floatingpanel.TriggerOptions{}).Key("trig")
-			floatingpanel.TextPanel(&state, src, floatingpanel.TextPanelOptions{
+			floatingpanel.TextPanel(&state, constSource(src), floatingpanel.TextPanelOptions{
 				PanelOptions: floatingpanel.PanelOptions{
-					Title:        "Edit project",
-					ReduceMotion: true,
+					Title: prop.Str("Edit project"),
 				},
-				Label: "Project title",
+				Label: prop.Str("Project title"),
 				OnConfirm: func(ch floatingpanel.Change) error {
 					if strings.TrimSpace(ch.Value) == "" {
 						return errors.New("Cannot be blank")
@@ -845,7 +849,7 @@ func TestDefaultTriggerResetsCanceledDraftAndMultilineSelectDraft(t *testing.T) 
 				},
 			}).Key("panel")
 		})
-	}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	if err := tt.Click("Edit"); err != nil {
@@ -893,12 +897,13 @@ func TestReduceMotionToggleWhileOpenAndDuringExit(t *testing.T) {
 			theme.WithReducedMotion(ui.NewSignal(true), func() {
 				floatingpanel.Trigger(&state, "Open panel", floatingpanel.TriggerOptions{}).Key("trig")
 			})
-			floatingpanel.Panel(&state, floatingpanel.PanelOptions{
-				Title:            "Motion panel",
-				ReduceMotionFunc: reduceMotion.Get,
-			}, func() {
-				ui.Button("Panel Action").AutoFocus()
-			}, nil).Key("panel")
+			theme.WithReducedMotion(reduceMotion, func() {
+				floatingpanel.Panel(&state, floatingpanel.PanelOptions{
+					Title: prop.Str("Motion panel"),
+				}, func() {
+					ui.Button("Panel Action").AutoFocus()
+				}, nil).Key("panel")
+			})
 		})
 	}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
@@ -941,6 +946,22 @@ func TestReduceMotionToggleWhileOpenAndDuringExit(t *testing.T) {
 	if framePending(tt) {
 		t.Fatal("enabling OS ReduceMotion preference partway through exit must immediately settle")
 	}
+
+	// Inactive window must also settle an in-flight exit immediately with 0 pending frames.
+	tt.SetPreferences(ui.Preferences{ReduceMotion: false})
+	if err := tt.Click("Open panel"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Advance(300 * time.Millisecond)
+	state.Close()
+	tt.Frame()
+	tt.Advance(30 * time.Millisecond)
+	tt.SetWindowActive(false)
+	tt.Frame()
+	if framePending(tt) {
+		t.Fatal("deactivating window partway through exit must immediately settle")
+	}
+	tt.SetWindowActive(true)
 }
 
 func TestComposablePanelCustomForm(t *testing.T) {
@@ -953,10 +974,9 @@ func TestComposablePanelCustomForm(t *testing.T) {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 			floatingpanel.Trigger(&state, "Edit project", floatingpanel.TriggerOptions{}).Key("edit-project")
 			floatingpanel.Panel(&state, floatingpanel.PanelOptions{
-				Title:           "Project settings",
-				Subtitle:        "Name and prefix",
+				Title:           prop.Str("Project settings"),
+				Subtitle:        prop.Str("Name and prefix"),
 				ShowCloseButton: true,
-				ReduceMotion:    true,
 			}, func() {
 				ui.TextInputBase(name).Label("Project name")
 				ui.TextInputBase(prefix).Label("Session prefix")
@@ -972,7 +992,7 @@ func TestComposablePanelCustomForm(t *testing.T) {
 				})
 			}).Key("project-panel")
 		})
-	}, testkit.WithSize(720, 480), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(720, 480), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	if err := tt.Click("Edit project"); err != nil {
@@ -1001,12 +1021,12 @@ func TestOLEDTextPanelPreservesBlackCanvasAndEditor(t *testing.T) {
 				s.Height(s.Fill),
 				s.Dynamic(func() s.Attr { return s.Background(tok.Get().Surface.Canvas) }),
 			).Children(func() {
-				floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
-					PanelOptions: floatingpanel.PanelOptions{Title: "Edit", Backdrop: backdrop, ReduceMotion: true},
-					Label:        "Title",
+				floatingpanel.TextPanel(&state, constSource(source), floatingpanel.TextPanelOptions{
+					PanelOptions: floatingpanel.PanelOptions{Title: prop.Str("Edit"), Backdrop: backdrop},
+					Label:        prop.Str("Title"),
 				})
 			})
-		}, testkit.WithSize(640, 480), testkit.WithMode(theme.AppearanceBlack))
+		}, testkit.WithSize(640, 480), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
 		editor, ok := tt.AccessByRole(ui.RoleTextField, "Title")
 		if !ok {
 			t.Fatal("missing open editor")
@@ -1041,12 +1061,11 @@ func TestAnchoredPanelKeepsTriggerLegibleThroughBackdrop(t *testing.T) {
 						ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Surface.Canvas)).Children(func() {
 							anchor.Bind(ui.Box().Style(s.Position(s.Absolute), s.Left(24), s.Top(24), s.Width(80), s.Height(40), s.Background(anchorFill)))
 							floatingpanel.Panel(&state, floatingpanel.PanelOptions{
-								Title:        "Rename",
-								Backdrop:     tc.backdrop,
-								ReduceMotion: true,
+								Title:    prop.Str("Rename"),
+								Backdrop: tc.backdrop,
 							}, func() { ui.Text("Name") }, nil)
 						})
-					}, testkit.WithSize(520, 340), testkit.WithMode(mode))
+					}, testkit.WithSize(520, 340), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 					for _, sub := range []struct {
 						name   string
 						anchor *floatingpanel.Anchor
@@ -1084,13 +1103,12 @@ func TestFloatingPanelHighContrastGlassOpacityAndBackdropBlurTint(t *testing.T) 
 		theme.WithAppearance(hc, func() {
 			ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(hc.Theme.Background)).Children(func() {
 				floatingpanel.Panel(&stateHC, floatingpanel.PanelOptions{
-					Title:        "HC Panel",
-					Backdrop:     floatingpanel.BackdropNone,
-					ReduceMotion: true,
+					Title:    prop.Str("HC Panel"),
+					Backdrop: floatingpanel.BackdropNone,
 				}, func() { ui.Text("Body") }, nil)
 			})
 		}).Style(s.Width(s.Fill), s.Height(s.Fill))
-	}, testkit.WithSize(520, 360), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(520, 360), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	dlg, ok := ttHC.AccessByRole(ui.RoleDialog, "HC Panel")
 	if !ok {
 		t.Fatal("missing high-contrast floating panel")
@@ -1118,13 +1136,12 @@ func TestFloatingPanelHighContrastGlassOpacityAndBackdropBlurTint(t *testing.T) 
 			theme.WithAppearance(app, func() {
 				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGB(210, 120, 40))).Children(func() {
 					floatingpanel.Panel(&st, floatingpanel.PanelOptions{
-						Title:        "Glass Panel",
-						Backdrop:     backdrop,
-						ReduceMotion: true,
+						Title:    prop.Str("Glass Panel"),
+						Backdrop: backdrop,
 					}, func() { ui.Box().Style(s.Width(120), s.Height(60)) }, nil)
 				})
 			}).Style(s.Width(s.Fill), s.Height(s.Fill))
-		}, testkit.WithSize(520, 360), testkit.WithMode(theme.AppearanceDark))
+		}, testkit.WithSize(520, 360), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 		p, ok := tt.AccessByRole(ui.RoleDialog, "Glass Panel")
 		if !ok {
 			t.Fatal("missing translucent floating panel")
@@ -1151,16 +1168,14 @@ func TestIndependentPanelsCanOpenTogetherAtTheirFirstGeneration(t *testing.T) {
 	var ids [2]uint64
 	tt := testkit.New(t, func() {
 		floatingpanel.Panel(&first, floatingpanel.PanelOptions{
-			Title:        "First panel",
-			ReduceMotion: true,
-			Configure:    func(p ui.Element) { ids[0] = p.ID() },
+			Title:     prop.Str("First panel"),
+			Configure: func(p ui.Element) { ids[0] = p.ID() },
 		}, nil, nil)
 		floatingpanel.Panel(&second, floatingpanel.PanelOptions{
-			Title:        "Second panel",
-			ReduceMotion: true,
-			Configure:    func(p ui.Element) { ids[1] = p.ID() },
+			Title:     prop.Str("Second panel"),
+			Configure: func(p ui.Element) { ids[1] = p.ID() },
 		}, nil, nil)
-	}, testkit.WithSize(640, 480))
+	}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
 	if ids[0] == 0 || ids[1] == 0 || ids[0] == ids[1] || !first.IsOpen() || !second.IsOpen() {
 		t.Fatalf("two first-open panels collided: ids %v", ids)
 	}
@@ -1203,13 +1218,12 @@ func TestFloatingPanelSemanticFaceAndElevation(t *testing.T) {
 				theme.WithAppearance(app, func() {
 					ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.RGB(page.R, page.G, page.B))).Children(func() {
 						floatingpanel.Panel(&state, floatingpanel.PanelOptions{
-							Title:        "Edit",
-							Backdrop:     floatingpanel.BackdropNone,
-							ReduceMotion: true,
+							Title:    prop.Str("Edit"),
+							Backdrop: floatingpanel.BackdropNone,
 						}, func() { ui.Box().Style(s.Height(80)) }, nil)
 					})
 				}).Style(s.Width(s.Fill), s.Height(s.Fill))
-			}, testkit.WithSize(520, 360), testkit.WithMode(mode), testkit.WithPreferences(ui.Preferences{ReduceTransparency: true}))
+			}, testkit.WithSize(520, 360), testkit.WithMode(mode), testkit.WithPreferences(ui.Preferences{ReduceTransparency: true, ReduceMotion: true}))
 			p, ok := tt.AccessByRole(ui.RoleDialog, "Edit")
 			if !ok {
 				t.Fatal("missing floating panel")

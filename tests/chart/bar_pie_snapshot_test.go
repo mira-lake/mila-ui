@@ -11,6 +11,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestChartInitialEmptySnapshots(t *testing.T) {
@@ -47,8 +48,8 @@ func TestBarChartTargetUpdatesByCategory(t *testing.T) {
 		}
 	}
 	replace()
-	view := newPlotTester(t, func() {
-		chart.BarChart(&state, chart.BarChartOptions{Label: "Usage", Mode: chart.BarStacked, ReduceMotion: true})
+	view := newReducedPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{Label: prop.Str("Usage"), Mode: chart.BarStacked})
 	}, 480, 360)
 	check := func(id, want string, present bool) {
 		t.Helper()
@@ -115,8 +116,8 @@ func TestBarChartSnapshotUpdatesReadingAndColor(t *testing.T) {
 		t.Fatal(err)
 	}
 	state.Inspect("b")
-	view := newPlotTester(t, func() {
-		chart.BarChart(&state, chart.BarChartOptions{HideLegend: true, ReduceMotion: true})
+	view := newReducedPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{HideLegend: true})
 	}, 480, 360)
 	update := func() {
 		t.Helper()
@@ -160,8 +161,8 @@ func TestPieChartSnapshotUpdatesReadingAndColor(t *testing.T) {
 		t.Fatal(err)
 	}
 	state.Inspect("z")
-	view := newPlotTester(t, func() {
-		chart.PieChart(&state, chart.PieChartOptions{HideLegend: true, ReduceMotion: true})
+	view := newReducedPlotTester(t, func() {
+		chart.PieChart(&state, chart.PieChartOptions{HideLegend: true})
 	}, 360, 320)
 	update := func() {
 		t.Helper()
@@ -199,7 +200,7 @@ func TestPieChartPollAfterLegendHidesInspection(t *testing.T) {
 	if err := state.Replace(data); err != nil || !state.Inspect("a") {
 		t.Fatal("could not inspect the first item", err)
 	}
-	view := newPlotTester(t, func() {
+	view := newReducedPlotTester(t, func() {
 		if err := state.Replace(data); err != nil {
 			t.Fatal(err)
 		}
@@ -207,7 +208,7 @@ func TestPieChartPollAfterLegendHidesInspection(t *testing.T) {
 		if id := state.InspectedID(); id != "" && !state.ItemVisible(id) {
 			t.Fatalf("Replace retained inspection of hidden item %q", id)
 		}
-		chart.PieChart(&state, chart.PieChartOptions{ReduceMotion: true})
+		chart.PieChart(&state, chart.PieChartOptions{})
 	}, 400, 340)
 	if err := view.Click("Alpha"); err != nil || state.ItemVisible("a") {
 		t.Fatal("legend did not hide Alpha", err)
@@ -231,8 +232,8 @@ func TestBarChartTargetOnlyRepaintAllocations(t *testing.T) {
 		}
 	}
 	update()
-	view := newPlotTester(t, func() {
-		chart.BarChart(&state, chart.BarChartOptions{HideLegend: true, Mode: chart.BarStacked, ReduceMotion: true})
+	view := newReducedPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{HideLegend: true, Mode: chart.BarStacked})
 	}, 320, 320)
 	before := slices.Clone(view.Image().Pix)
 	updateAllocs := testing.AllocsPerRun(20, update)
@@ -273,8 +274,8 @@ func TestChartRepeatedSnapshotAllocations(t *testing.T) {
 		if err := state.Replace(data); err != nil {
 			t.Fatal(err)
 		}
-		view := newPlotTester(t, func() {
-			chart.BarChart(&state, chart.BarChartOptions{Mode: chart.BarStacked, HideLegend: true, ReduceMotion: true})
+		view := newReducedPlotTester(t, func() {
+			chart.BarChart(&state, chart.BarChartOptions{Mode: chart.BarStacked, HideLegend: true})
 		}, 320, 320)
 		check(t, func() error { return state.Replace(data) }, view)
 	})
@@ -290,8 +291,8 @@ func TestChartRepeatedSnapshotAllocations(t *testing.T) {
 		}
 		state.SetItemVisible("z", false)
 		state.Inspect("a")
-		view := newPlotTester(t, func() {
-			chart.PieChart(&state, chart.PieChartOptions{Donut: true, HideLegend: true, ReduceMotion: true})
+		view := newReducedPlotTester(t, func() {
+			chart.PieChart(&state, chart.PieChartOptions{Donut: true, HideLegend: true})
 		}, 320, 320)
 		check(t, func() error { return state.Replace(data) }, view)
 	})

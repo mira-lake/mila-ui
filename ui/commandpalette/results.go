@@ -15,23 +15,98 @@ type paletteDialog struct {
 	editor     ui.Element
 	results    ui.Reader[*projection]
 	active     ui.Reader[string]
+	tok        ui.Reader[*theme.Tokens]
 	generation uint64 // A callback can reopen the dialog before a held press ends.
 }
 
-func (d *paletteDialog) bind(el ui.Element, action func()) {
+func (d *paletteDialog) bind(el ui.Element, action func(), onPress func(bool)) {
+	c := ui.Current()
+	alive := mount.Alive()
 	visible := el.InView(ui.InViewOptions{})
-	guard := mount.GuardPress(el, nil, func() uint64 { return d.generation }, nil)
+	var (
+		pointerActive   bool
+		primaryDown     bool
+		awaitingRelease bool
+		pressGen        uint64
+		clearPosted     bool
+	)
+	scheduleClear := func() {
+		if clearPosted {
+			return
+		}
+		clearPosted = true
+		c.Post(func() {
+			clearPosted = false
+			if *alive && !awaitingRelease {
+				pointerActive = false
+				primaryDown = false
+			}
+		})
+	}
+	obsMounted := mount.ObserveRelease(el, func(ev ui.InputEvent) {
+		if ev.Button == 0 {
+			switch ev.Kind {
+			case ui.InputPointerDown:
+				awaitingRelease = true
+			case ui.InputPointerUp:
+				if !ev.Canceled {
+					awaitingRelease = false
+				}
+			}
+		}
+	})
+	el.OnPress(func(down bool) {
+		if onPress != nil {
+			onPress(down)
+		}
+		if !down && awaitingRelease {
+			primaryDown = false
+			awaitingRelease = false
+			scheduleClear()
+		}
+	})
+	el.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			pointerActive = true
+			primaryDown = ev.Button == 0
+			pressGen = d.generation
+		case ui.PointerCancel:
+			pointerActive = false
+			primaryDown = false
+			awaitingRelease = false
+		case ui.PointerRelease:
+			if ev.Button != 0 {
+				primaryDown = false
+			}
+			scheduleClear()
+		}
+	})
+	el.OnKey(func(ui.KeyEvent) bool {
+		pointerActive = false
+		primaryDown = false
+		awaitingRelease = false
+		return false
+	})
 	el.OnClick(func() {
-		if guard.AllowClick() && visible.Peek() {
+		if pointerActive {
+			pointerActive = false
+			ok := primaryDown && pressGen == d.generation && (!obsMounted || !awaitingRelease)
+			primaryDown = false
+			awaitingRelease = false
+			if !ok {
+				return
+			}
+		}
+		if visible.Peek() {
 			action()
 		}
 	})
 }
 
-func (d *paletteDialog) renderResults(geo ui.Reader[geometry], title func() string, choose func(string)) {
-	results, active, editor := d.results, d.active, d.editor
+func (d *paletteDialog) renderResults(readGeo func() geometry, title func() string, choose func(string)) {
+	results, active, editor, tok := d.results, d.active, d.editor, d.tok
 	c := ui.Current()
-	tok := theme.TokensOf()
 	heights := make(map[string]float32)
 	revision := ui.NewSignal(0).OwnedWrite()
 	list := ui.List[string, string](func() []string { return results.Get().rowKeys }, func(k string) string { return k }, func(k string, lr ui.ListRow) {
@@ -43,23 +118,21 @@ func (d *paletteDialog) renderResults(geo ui.Reader[geometry], title func() stri
 		r := p.rows[i]
 		lr.Element().Role(ui.RoleNone)
 		if r.heading != "" {
-			ui.Text(r.heading).Style(s.Height(30), s.Padding(8, 10, 4, 10), s.FontWeight(500),
-				theme.Style(func(t *theme.Tokens) s.Attr {
-					return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted))
-				}))
+			ui.Text(r.heading).Style(s.Height(30), s.Padding(8, 10, 4, 10), s.FontWeight(500), paintutil.MutedCaption(tok))
 			return
 		}
 		d.renderOption(r.id, choose)
-		readers.WatchSnapshot(lr.Element().Size().Get, func(size, _ ui.Size) {
-			if size.Height > 0 && heights[r.id] != size.Height {
-				heights[r.id] = size.Height
+		rowSize := lr.Element().Size()
+		readers.WatchFloat32(func() float32 { return rowSize.Get().Height }, func(h, _ float32) {
+			if h > 0 && heights[r.id] != h {
+				heights[r.id] = h
 				revision.Set(revision.Peek() + 1)
 			}
 		})
 		ui.OnCleanup(func() { delete(heights, r.id) })
 	})
 	list.Role(ui.RoleListBox).Label(title).Style(s.MinHeight(0), s.Padding(6), s.Dynamic(func() s.Attr {
-		g := geo.Get()
+		g := readGeo()
 		if g.fixed {
 			return s.Grow(1)
 		}
@@ -67,20 +140,38 @@ func (d *paletteDialog) renderResults(geo ui.Reader[geometry], title func() stri
 		return s.Of(s.Shrink(1), s.MaxHeight(listHeight(c, tok.Get(), results.Get(), g, heights)))
 	}))
 	editor.Controls(list.Element)
-	type location struct {
-		id    string
-		i     int
-		scope string
-	}
-	readers.WatchSnapshot(func() location {
+
+	var (
+		prevID    string
+		prevScope string
+		curID     string
+		curRow    int
+		curScope  string
+		locGen    uint64
+		locInit   bool
+	)
+	readers.WatchUint64(func() uint64 {
 		p, id := results.Get(), active.Get()
-		return location{id, p.byID[id].row, p.scope}
-	}, func(cur, prev location) {
-		if cur.scope != prev.scope {
+		rowIdx := p.byID[id].row
+		if !locInit || id != curID || rowIdx != curRow || p.scope != curScope {
+			prevID, prevScope = curID, curScope
+			curID, curRow, curScope = id, rowIdx, p.scope
+			locGen++
+		}
+		return locGen
+	}, func(_, _ uint64) {
+		if !locInit {
+			locInit = true
+			if curID != "" && curRow > 1 {
+				list.ScrollTo(curRow, 0)
+			}
+			return
+		}
+		if curScope != prevScope {
 			list.ScrollTo(0, s.Start)
 		}
-		if cur.id != "" && (prev.id != "" || cur.i > 1) {
-			list.ScrollTo(cur.i, 0)
+		if curID != "" && (prevID != "" || curRow > 1) {
+			list.ScrollTo(curRow, 0)
 		}
 	})
 }
@@ -130,73 +221,107 @@ func listHeight(c *ui.Context, t *theme.Tokens, p *projection, g geometry, heigh
 	return avail
 }
 
+func matchedRanges(text string, q searchmatch.Query) []searchmatch.SpanRange {
+	if text == "" || q.Empty() {
+		return nil
+	}
+	segs := q.Spans(text)
+	var ranges []searchmatch.SpanRange
+	for _, seg := range segs {
+		if seg.Matched {
+			ranges = append(ranges, searchmatch.SpanRange{Start: seg.Start, End: seg.End})
+		}
+	}
+	return ranges
+}
+
 func (d *paletteDialog) renderOption(id string, choose func(string)) {
-	results, active, editor := d.results, d.active, d.editor
+	results, active, editor, tok := d.results, d.active, d.editor, d.tok
 	c := ui.Current()
-	tok := theme.TokensOf()
 	item := func() Item { return results.Get().item(id) }
 	selected := ui.NewMemo(func() bool { return active.Get() == id })
-	hover, press := ui.NewSignal(false), ui.NewSignal(false)
+	hover, press := ui.NewSignal(false).OwnedWrite(), ui.NewSignal(false).OwnedWrite()
 	row := ui.ButtonBase().Role(ui.RoleOption).Label(func() string { return item().Label }).Description(func() string { return item().Detail }).
 		AccessSelected(selected).TabStop(false).KeepFocus().Disabled(func() bool { return item().Disabled }).
-		OnHover(hover.Set).OnPress(press.Set)
-	d.bind(row, func() { choose(id) })
+		OnHover(hover.Set)
+	d.bind(row, func() { choose(id) }, press.Set)
 	ui.Watch(selected.Get, func(on, _ bool) {
 		if on {
 			editor.ActiveDescendant(row)
 		}
 	})
-	fill := readers.Memo(func() s.Color {
-		t := tok.Get()
-		if selected.Get() {
-			if press.Get() {
-				return t.Selection.SurfacePressed
-			}
-			if hover.Get() {
-				return t.Selection.SurfaceHover
-			}
-			return t.Selection.Surface
-		}
-		if press.Get() {
-			return t.Surface.Pressed
-		}
-		if hover.Get() {
-			if t.Traits.FlatRestingSurfaces {
-				return t.Surface.Canvas
-			}
-			return t.Surface.Hover
-		}
-		return s.Transparent
-	})
-	muted := readers.Memo(func() s.Color {
+	rowSurface := func() theme.RowSurface {
+		return tok.Get().Recipes.SelectableRow(selected.Get(), hover.Get(), press.Get(), false, false)
+	}
+	fillFn := func() s.Color {
+		return rowSurface().Fill
+	}
+	mutedFn := func() s.Color {
 		t := tok.Get()
 		if !selected.Get() && !hover.Get() && !press.Get() {
 			return t.Text.Muted
 		}
 		host := theme.Composite(t.Surface.Overlay, theme.ContrastPole(t.Surface.Canvas))
-		return paintutil.FitInk(t.Text.Muted, theme.Composite(fill.Get(), host), theme.ContrastNormalText, t.Selection.Text)
-	})
-	row.Style(s.Direction(s.Horizontal), s.Width(s.Fill), s.MinHeight(40), s.Padding(8, 10), s.Gap(12), s.Align(s.Center), s.Background(fill.Get), s.BorderWidth(1), s.Dynamic(func() s.Attr {
-		t := tok.Get()
-		edge := s.Transparent
-		if selected.Get() {
-			edge = t.Selection.Border
-		} else if hover.Get() && t.Traits.StrokeElevation {
-			edge = t.Border.Subtle
-		}
-		return s.Of(s.Radius(t.Radius.Control), s.BorderColor(edge))
-	}))
+		return paintutil.SupportingInk(t, fillFn(), host)
+	}
+	row.Style(
+		s.Direction(s.Horizontal),
+		s.Width(s.Fill),
+		s.MinHeight(40),
+		s.Padding(8, 10),
+		s.Gap(12),
+		s.Align(s.Center),
+		s.Background(fillFn),
+		s.BorderWidth(1),
+		paintutil.ControlRadius(tok),
+		s.BorderColor(func() s.Color {
+			t := tok.Get()
+			if selected.Get() {
+				return t.Selection.Border
+			}
+			if hover.Get() && t.Traits.StrokeElevation {
+				return t.Border.Subtle
+			}
+			return s.Transparent
+		}),
+	)
 	rtl := ui.NewMemo(func() bool { return c.Direction() == ui.RightToLeft })
+	var (
+		pSel, pRTL bool
+		pTokStamp  uint64
+		pRev       uint64
+		pReady     bool
+	)
+	readers.WatchUint64(func() uint64 {
+		sel := selected.Get()
+		r := rtl.Get()
+		ts := paintutil.TokenStamp(tok.Get())
+		if !pReady || sel != pSel || r != pRTL || ts != pTokStamp {
+			pSel, pRTL, pTokStamp = sel, r, ts
+			pRev++
+		}
+		return pRev
+	}, func(_, _ uint64) {
+		if !pReady {
+			pReady = true
+			return
+		}
+		if row.Valid() {
+			row.Repaint()
+		}
+	})
 	row.Draw(func(p *ui.Painter, r ui.Rect) {
 		t := paintutil.PaintTokens(tok.Peek(), p.Theme())
 		if !selected.Peek() || !t.Traits.StrokeElevation {
 			return
 		}
-		x := r.X + 4
-		if rtl.Peek() {
-			x = r.X + r.W - 6
-		}
-		p.Fill(ui.Rect{X: x, Y: r.Y + 7, W: 2, H: max(4, r.H-14)}, p.Theme().Resolve(t.Selection.Mark), 0)
+		paintutil.PaintSelectionMark(p, r, t, rtl.Peek(), paintutil.SelectionMark{
+			InsetX: 4,
+			InsetY: 7,
+			Width:  2,
+			Radius: 1,
+			Color:  t.Selection.Mark,
+		})
 	})
 	row.Children(func() {
 		ui.Show(func() bool { return results.Get().hasIcons }, func() {
@@ -206,39 +331,49 @@ func (d *paletteDialog) renderOption(id string, choose func(string)) {
 						if color := item().IconColor; color != nil {
 							return *color
 						}
-						return muted.Get()
+						return mutedFn()
 					}))
 				})
 			})
 		})
 		text := func(field func(Item) string, label, wrap bool) ui.Element {
-			return searchmatch.TextFunc(func() (string, searchmatch.Query, searchmatch.Options) {
+			attrs := []s.Attr{s.MinWidth(0)}
+			if label {
+				attrs = append(attrs, paintutil.BodySize(tok))
+			} else {
+				attrs = append(attrs, paintutil.CaptionSize(tok))
+			}
+			if wrap {
+				attrs = append(attrs, s.LineHeight(1.4))
+			} else {
+				attrs = append(attrs, s.SingleLine(true), s.Ellipsis("…"))
+			}
+			return ui.Spans(func() []ui.Span {
 				t, it := tok.Get(), item()
-				q := results.Get().match
-				o := searchmatch.Options{Mode: searchmatch.ModeTokens, Size: t.Typography.Caption, Weight: 400, MatchWeight: 600, MatchColor: t.Text.Primary, Wrap: wrap}
-				if wrap {
-					o.LineHeight = 1.4
+				txt := field(it)
+				if txt == "" {
+					return nil
 				}
-				if selected.Get() {
-					o.MatchColor = t.Selection.Text
-				}
-				if selected.Get() || t.Traits.FlatRestingSurfaces {
-					o.Style = searchmatch.HighlightWeightOnly
-				}
-				if it.Disabled {
-					q = searchmatch.Query{}
-				}
+				var baseInk s.Color
 				if label {
-					o.Size = t.Typography.Body
-					o.Color = o.MatchColor
+					baseInk = t.Text.Primary
+					if selected.Get() {
+						baseInk = t.Selection.Text
+					}
 					if it.Disabled {
-						o.Color = t.Disabled.Text
+						baseInk = t.Disabled.Text
 					}
 				} else {
-					o.Color = muted.Get()
+					baseInk = mutedFn()
 				}
-				return field(it), q, o
-			})
+				var ranges []searchmatch.SpanRange
+				if !it.Disabled {
+					ranges = matchedRanges(txt, results.Get().match)
+				}
+				host := theme.Composite(t.Surface.Overlay, theme.ContrastPole(t.Surface.Canvas))
+				rowFill := theme.Composite(fillFn(), host)
+				return searchmatch.SpansForRanges(txt, ranges, *t, baseInk, rowFill)
+			}).Style(attrs...)
 		}
 		ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
 			text(func(it Item) string { return it.Label }, true, false)

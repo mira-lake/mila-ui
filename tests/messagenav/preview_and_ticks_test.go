@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -140,7 +141,7 @@ func TestRailFirstHoverPreviewEntersWithoutDownwardJump(t *testing.T) {
 		bgHex := s.Hex("#f7f6f2")
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Background(bgHex)).Children(func() {
-				messagenav.Rail(&state, entries, messagenav.Options{Height: 320, ActiveID: "turn-1"})
+				messagenav.Rail(&state, entries, messagenav.Options{Height: 320, ActiveID: prop.Str("turn-1")})
 			})
 		}, testkit.WithSize(winW, winH), testkit.WithMode(theme.AppearanceLight))
 		bg := h.Image().RGBAAt(winW-2, winH-2)
@@ -184,7 +185,7 @@ func TestRailFirstHoverPreviewEntersWithoutDownwardJump(t *testing.T) {
 				bgHex := s.Hex("#f7f6f2")
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Size(s.Fill, s.Fill), s.Background(bgHex)).Children(func() {
-						messagenav.Rail(&state, entries, messagenav.Options{Height: 320, ActiveID: "turn-1"})
+						messagenav.Rail(&state, entries, messagenav.Options{Height: 320, ActiveID: prop.Str("turn-1")})
 					})
 				}, testkit.WithSize(winW, 300), testkit.WithMode(theme.AppearanceLight))
 				bg := h.Image().RGBAAt(winW-2, 298)
@@ -205,7 +206,7 @@ func TestRailFirstHoverPreviewEntersWithoutDownwardJump(t *testing.T) {
 		var state messagenav.State
 		entries := makeEntries()
 		h := testkit.New(t, func() {
-			messagenav.Rail(&state, entries, messagenav.Options{Height: 320, ActiveID: "turn-1"})
+			messagenav.Rail(&state, entries, messagenav.Options{Height: 320, ActiveID: prop.Str("turn-1")})
 		}, testkit.WithSize(winW, 300), testkit.WithMode(theme.AppearanceLight))
 		shortRow, _ := h.Find(entries[3].Label)
 		longRow, _ := h.Find(entries[4].Label)
@@ -245,12 +246,11 @@ func TestRailFirstHoverPreviewEntersWithoutDownwardJump(t *testing.T) {
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Size(s.Fill, s.Fill), s.Background(bgHex)).Children(func() {
 						messagenav.Rail(&state, entries, messagenav.Options{
-							Height:       320,
-							ActiveID:     "turn-10",
-							ReduceMotion: reducedMode == "option-reduced",
+							Height:   320,
+							ActiveID: prop.Str("turn-10"),
 						})
 					})
-				}, testkit.WithSize(winW, winH), testkit.WithMode(theme.AppearanceLight))
+				}, testkit.WithSize(winW, winH), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(reducedMode == "option-reduced"))
 				if reducedMode == "system-reduced" {
 					h.SetPreferences(ui.Preferences{ReduceMotion: true})
 					h.Frame()
@@ -301,7 +301,7 @@ func TestRailRestingStaircaseStartAlignedChaptersAndRTL(t *testing.T) {
 					ui.Column().Style(s.Size(s.Fill, s.Fill), s.Background(s.Palette.Background)).Children(func() {
 						messagenav.Rail(&state, entries, messagenav.Options{
 							Height:   200,
-							ActiveID: entries[activeIdx].ID,
+							ActiveID: prop.Str(entries[activeIdx].ID),
 						})
 					})
 				}, testkit.WithSize(240, 220), testkit.WithMode(theme.AppearanceLight))
@@ -369,8 +369,8 @@ func TestRailRestingStaircaseStartAlignedChaptersAndRTL(t *testing.T) {
 			{ID: "c", Label: "Three"},
 		}
 		h := testkit.New(t, func() {
-			messagenav.Rail(&state, entries, messagenav.Options{ActiveID: "missing", ReduceMotion: true})
-		}, testkit.WithSize(200, 120), testkit.WithMode(theme.AppearanceLight))
+			messagenav.Rail(&state, entries, messagenav.Options{ActiveID: prop.Str("missing")})
+		}, testkit.WithSize(200, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		for _, e := range entries {
 			_, _, w := tickSpan(t, h.Tester, e.Label, 190)
 			if w < 3 || w > 5 {
@@ -390,8 +390,8 @@ func TestRailRestingStaircaseStartAlignedChaptersAndRTL(t *testing.T) {
 			{ID: "c2", Kind: messagenav.Chapter, Label: "Chapter 2"},
 		}
 		h := testkit.New(t, func() {
-			messagenav.Rail(&state, entries, messagenav.Options{ActiveID: "t1", ReduceMotion: true})
-		}, testkit.WithSize(200, 200), testkit.WithMode(theme.AppearanceLight))
+			messagenav.Rail(&state, entries, messagenav.Options{ActiveID: prop.Str("t1")})
+		}, testkit.WithSize(200, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		_, _, activeW := tickSpan(t, h.Tester, "Turn 1", 190)
 		_, _, nearChapterW := tickSpan(t, h.Tester, "Chapter 1", 190)
 		_, _, farTurnW := tickSpan(t, h.Tester, "Turn 4", 190)
@@ -423,7 +423,7 @@ func TestRailRestingStaircaseStartAlignedChaptersAndRTL(t *testing.T) {
 				h := testkit.New(t, func() {
 					ui.Column().Direction(dir).Style(s.Size(s.Fill, s.Fill), s.Background(s.Palette.Background)).Children(func() {
 						messagenav.Navigator(&state, entries, messagenav.NavigatorOptions{
-							Options: messagenav.Options{Label: "Turns", ActiveID: "a"},
+							Options: messagenav.Options{Label: prop.Str("Turns"), ActiveID: prop.Str("a")},
 						})
 					})
 				}, testkit.WithSize(240, 200), testkit.WithMode(theme.AppearanceLight))
@@ -562,9 +562,10 @@ func TestRailPreviewClearedOnStateSwapHideAndDisable(t *testing.T) {
 		activeNav := ui.NewSignal(&navA)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Background(s.Palette.Background)).Children(func() {
-				messagenav.Navigator(activeNav.Peek(), entries, messagenav.NavigatorOptions{
-					Options:   messagenav.Options{Label: "Turns", ActiveID: "t1", Height: 200},
-					StateFunc: activeNav.Get,
+				ui.DynamicOn(activeNav.Get, func(st *messagenav.NavigatorState) {
+					messagenav.Navigator(st, entries, messagenav.NavigatorOptions{
+						Options: messagenav.Options{Label: prop.Str("Turns"), ActiveID: prop.Str("t1"), Height: 200},
+					})
 				})
 			})
 		}, testkit.WithSize(480, 300), testkit.WithMode(theme.AppearanceLight))
@@ -593,7 +594,7 @@ func TestRailPreviewClearedOnStateSwapHideAndDisable(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Background(s.Palette.Background)).Children(func() {
 				ui.Column().Hidden(hide).Children(func() {
-					messagenav.Rail(&state, entries, messagenav.Options{Label: "Turns", ActiveID: "t1", Height: 200})
+					messagenav.Rail(&state, entries, messagenav.Options{Label: prop.Str("Turns"), ActiveID: prop.Str("t1"), Height: 200})
 				})
 			})
 		}, testkit.WithSize(480, 300), testkit.WithMode(theme.AppearanceLight))
@@ -619,7 +620,7 @@ func TestRailPreviewClearedOnStateSwapHideAndDisable(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Background(s.Palette.Background)).Children(func() {
 				ui.Column().Disabled(disabled).Children(func() {
-					messagenav.Rail(&state, entries, messagenav.Options{Label: "Turns", ActiveID: "t1", Height: 200})
+					messagenav.Rail(&state, entries, messagenav.Options{Label: prop.Str("Turns"), ActiveID: prop.Str("t1"), Height: 200})
 				})
 			})
 		}, testkit.WithSize(480, 300), testkit.WithMode(theme.AppearanceLight))
@@ -675,8 +676,8 @@ func TestRailBottomEdgeShortToLongHandoffStaysInsideWindow(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(12), s.Background(s.Palette.Background)).Children(func() {
 					messagenav.Rail(&state, entries, messagenav.Options{
-						Label:    "Turns",
-						ActiveID: "turn-1",
+						Label:    prop.Str("Turns"),
+						ActiveID: prop.Str("turn-1"),
 						Height:   276,
 					})
 				})
@@ -758,9 +759,9 @@ func TestRailDistantTickContrastAndFractionalDPI(t *testing.T) {
 		var state messagenav.State
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Background(s.Palette.Background)).Children(func() {
-				messagenav.Rail(&state, entries, messagenav.Options{Label: "Turns", ActiveID: "t1", ReduceMotion: true})
+				messagenav.Rail(&state, entries, messagenav.Options{Label: prop.Str("Turns"), ActiveID: prop.Str("t1")})
 			})
-		}, testkit.WithSize(200, 140), testkit.WithMode(mode))
+		}, testkit.WithSize(200, 140), testkit.WithMode(mode), testkit.WithReduceMotion(true))
 		img := h.Image()
 		bg := img.RGBAAt(180, 100)
 		farRow, _ := h.Find("Five")
@@ -789,9 +790,9 @@ func TestRailDistantTickContrastAndFractionalDPI(t *testing.T) {
 		var state messagenav.State
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(padTop, 16, 16, 16), s.Background(s.Palette.Background)).Children(func() {
-				messagenav.Rail(&state, entries, messagenav.Options{Label: "Turns", ActiveID: "t1", ReduceMotion: true})
+				messagenav.Rail(&state, entries, messagenav.Options{Label: prop.Str("Turns"), ActiveID: prop.Str("t1")})
 			})
-		}, testkit.WithSize(200, 140), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(200, 140), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		h.SetScale(1.5)
 		h.Frame()
 		img := h.Image()
@@ -835,8 +836,8 @@ func TestRailWavePurePaintAndDynamicThemedSignal(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Themed(scoped).Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Background(s.Palette.Background)).Children(func() {
 			messagenav.Rail(&railState, entriesMemo, messagenav.Options{
-				Label:    "Turns",
-				ActiveID: "t1",
+				Label:    prop.Str("Turns"),
+				ActiveID: prop.Str("t1"),
 				Height:   120,
 			})
 		})

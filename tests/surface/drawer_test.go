@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -20,7 +21,7 @@ func TestDrawerPresentationAndRetainedDraft(t *testing.T) {
 	scroll := ui.NewScrollState()
 	tt := testkit.New(t, func() {
 		ui.Button("Open").OnClick(func() { open.Set(true) })
-		surface.Drawer(open, surface.DrawerOptions{Title: "Preferences"}, func() {
+		surface.Drawer(open, surface.DrawerOptions{Title: prop.Str("Preferences")}, func() {
 			ui.TextInput(draft).Label("Name").AutoFocus()
 		}, func() {
 			ui.Button("Done").OnClick(func() { open.Set(false) })
@@ -68,7 +69,7 @@ func TestDrawerEdgesAndFixedRegions(t *testing.T) {
 				open := ui.NewSignal(false)
 				scroll := ui.NewScrollState()
 				tt := testkit.New(t, func() {
-					surface.Drawer(open, surface.DrawerOptions{Title: "Reading", Side: side}, func() {
+					surface.Drawer(open, surface.DrawerOptions{Title: prop.Str("Reading"), Side: side}, func() {
 						for i := range 30 {
 							ui.Button(fmt.Sprintf("Row %d", i))
 						}
@@ -111,7 +112,7 @@ func TestDrawerLifecycleIsolationAndReducedMotion(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Show(mounted, func() {
 			for i := range 2 {
-				surface.Drawer(open[i], surface.DrawerOptions{Title: fmt.Sprint("Panel", i)}, func() {
+				surface.Drawer(open[i], surface.DrawerOptions{Title: prop.Str(fmt.Sprint("Panel", i))}, func() {
 					ui.TextInput(values[i]).Label(fmt.Sprint("Value", i))
 				}, nil, nil)
 			}
@@ -176,7 +177,7 @@ func TestDrawerContinuousRetargetBackdropAndPurePaintBudget(t *testing.T) {
 	clicks := 0
 	tt := testkit.New(t, func() {
 		ui.Button("Underlying").OnClick(func() { clicks++ })
-		surface.Drawer(open, surface.DrawerOptions{Title: "Panel"}, nil, nil, nil)
+		surface.Drawer(open, surface.DrawerOptions{Title: prop.Str("Panel")}, nil, nil, nil)
 	}, testkit.WithSize(1000, 700))
 
 	open.Set(true)
@@ -251,10 +252,10 @@ func TestDrawerRetainsTopModalWhenEarlierOneCloses(t *testing.T) {
 	open := [2]*ui.Signal[bool]{ui.NewSignal(false), ui.NewSignal(false)}
 	tt := testkit.New(t, func() {
 		ui.Button("Open first").OnClick(func() { open[0].Set(true) })
-		surface.Drawer(open[0], surface.DrawerOptions{Title: "First"}, func() {
+		surface.Drawer(open[0], surface.DrawerOptions{Title: prop.Str("First")}, func() {
 			ui.Button("Open second").OnClick(func() { open[1].Set(true) })
 		}, nil, nil)
-		surface.Drawer(open[1], surface.DrawerOptions{Title: "Second"}, func() {
+		surface.Drawer(open[1], surface.DrawerOptions{Title: prop.Str("Second")}, func() {
 			ui.Button("Inspect").AutoFocus()
 			ui.Button("Continue")
 		}, nil, nil)
@@ -302,7 +303,7 @@ func TestDrawerClosedDoesNotAffectHostLayout(t *testing.T) {
 func TestDrawerCloseFitsNarrowViewport(t *testing.T) {
 	open := ui.NewSignal(true)
 	tt := testkit.New(t, func() {
-		surface.Drawer(open, surface.DrawerOptions{Title: "Reading preferences"}, nil, nil, nil)
+		surface.Drawer(open, surface.DrawerOptions{Title: prop.Str("Reading preferences")}, nil, nil, nil)
 	}, testkit.WithSize(40, 420))
 
 	tt.SetLocale("en")
@@ -330,7 +331,7 @@ func TestDrawerEntersFromLogicalEdgeInRTL(t *testing.T) {
 			open := ui.NewSignal(true)
 			tt := testkit.New(t, func() {
 				ui.Column().Direction(ui.RightToLeft).Children(func() {
-					surface.Drawer(open, surface.DrawerOptions{Title: "Panel", Side: tc.side}, nil, nil, nil)
+					surface.Drawer(open, surface.DrawerOptions{Title: prop.Str("Panel"), Side: tc.side}, nil, nil, nil)
 				})
 			}, testkit.WithSize(1000, 700))
 
@@ -378,9 +379,9 @@ func TestOLEDDrawerBorderFacesExposedCanvas(t *testing.T) {
 				}
 				host.Children(func() {
 					if tc.legacy {
-						surface.Surface(open, surface.Options{Label: "Panel", Drawer: true, Expanded: tc.expanded}, nil, nil, nil, nil)
+						surface.Surface(open, surface.Options{Label: prop.Str("Panel"), Drawer: true, Expanded: prop.Flag(tc.expanded)}, nil, nil, nil, nil)
 					} else {
-						surface.Drawer(open, surface.DrawerOptions{Title: "Panel", Side: tc.side, Width: tc.panelWidth}, nil, nil, nil)
+						surface.Drawer(open, surface.DrawerOptions{Title: prop.Str("Panel"), Side: tc.side, Width: tc.panelWidth}, nil, nil, nil)
 					}
 				})
 			}, testkit.WithSize(tc.width, 620), testkit.WithMode(theme.AppearanceBlack))
@@ -420,7 +421,7 @@ func TestDrawerScrimModesAndOutsideDismiss(t *testing.T) {
 				ui.Button("Behind").
 					Style(s.Position(s.Absolute), s.Left(140), s.Top(270), s.Size(120, 60)).
 					OnClick(func() { clicks++ })
-				surface.Drawer(open, surface.DrawerOptions{Title: "Appearance", Scrim: scrim}, nil, nil, nil)
+				surface.Drawer(open, surface.DrawerOptions{Title: prop.Str("Appearance"), Scrim: scrim}, nil, nil, nil)
 			})
 		}, testkit.WithSize(1000, 620), testkit.WithReduceMotion(true))
 
@@ -480,7 +481,7 @@ func TestDarkDrawerInnerEdgeSeam(t *testing.T) {
 				}
 				host.Children(func() {
 					surface.Drawer(open, surface.DrawerOptions{
-						Title: "Panel", Side: tc.side, Scrim: surface.DrawerScrimTransparent,
+						Title: prop.Str("Panel"), Side: tc.side, Scrim: surface.DrawerScrimTransparent,
 					}, nil, nil, nil)
 				})
 			}, testkit.WithSize(1000, 620), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
@@ -503,10 +504,11 @@ func TestDrawerOptionReduceMotionAndMidFlightToggle(t *testing.T) {
 	open := ui.NewSignal(false)
 	reduce := ui.NewSignal(true)
 	tt := testkit.New(t, func() {
-		surface.Drawer(open, surface.DrawerOptions{
-			Title:            "Settings",
-			ReduceMotionFunc: reduce.Get,
-		}, nil, nil, nil)
+		theme.WithReducedMotion(reduce, func() {
+			surface.Drawer(open, surface.DrawerOptions{
+				Title: prop.Str("Settings"),
+			}, nil, nil, nil)
+		})
 	}, testkit.WithSize(1000, 700))
 
 	// Explicit ReduceMotion: true opens and closes immediately without system preference.

@@ -13,6 +13,7 @@ Example imports for this page:
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
 ```
@@ -48,7 +49,7 @@ columns := []ui.TableColumn{{ID: "name", Title: "Resource", Sortable: true}}
 treetable.TreeTable(model, columns, func(id string, col int) {
 	renderResourceCell(records[id], col)
 }, treetable.Options{
-	Label: "Resources", Selectable: true,
+	Label: prop.Str("Resources"), Selectable: prop.True,
 	Compare: compareValues, // (columnID, leftID, rightID) ascending comparison
 	OnLoad:  loadOriginalChildren,
 }).Style(s.Height(480))
@@ -154,8 +155,9 @@ virtual window can still unmount.
 The model traverses the visible hierarchy to flatten rows. Selection
 aggregation can visit the entire known tree even with a bounded viewport.
 
-Give each independently mounted tree its own state. `StateFunc` and
-`ColumnsFunc` let a host change the source and column definitions. Cancel
+Give each independently mounted tree its own state. Pass a reactive
+`ui.ListValue[ui.TableColumn]` source for `columns` when columns change, and
+use `ui.DynamicOn` to swap `*treetable.State` owners cleanly. Cancel
 outstanding work and close each retired model when its owner is done.
 
 [Implementation](../../ui/treetable)

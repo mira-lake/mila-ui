@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -59,14 +60,13 @@ func TestSparklineSnapshotsAreDetachedAndAtomic(t *testing.T) {
 		}
 	}
 
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
 		chart.Sparkline(&s, chart.SparklineOptions{
-			Label:        "Throughput",
-			Unit:         "tok/s",
-			ShowValue:    true,
-			ReduceMotion: true,
+			Label:     prop.Str("Throughput"),
+			Unit:      prop.Str("tok/s"),
+			ShowValue: true,
 		})
 	}, 320, 120)
 	if !tt.HasText("36 tok/s") || tt.HasText("9999 tok/s") {
@@ -88,14 +88,13 @@ func TestSparklineSnapshotsAreDetachedAndAtomic(t *testing.T) {
 	if err := s.Replace(chart.SparklineSnapshot{}); err != nil || s.SelectedID() != "" {
 		t.Fatal("empty snapshot did not clear state")
 	}
-	emptyTT := newPlotTester(t, func() {
+	emptyTT := newReducedPlotTester(t, func() {
 		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
 		chart.Sparkline(&s, chart.SparklineOptions{
-			Label:        "Throughput",
-			Change:       "+18.4%",
-			Unit:         "tok/s",
-			ReduceMotion: true,
+			Label:  prop.Str("Throughput"),
+			Change: prop.Str("+18.4%"),
+			Unit:   prop.Str("tok/s"),
 		})
 	}, 280, 120)
 	if !emptyTT.HasText("—") || emptyTT.HasText("+18.4%") || (!emptyTT.HasText("暂无样本") && !emptyTT.HasText("No samples")) {
@@ -110,16 +109,16 @@ func TestSparklineDataBoundariesAndSinglePointNoFakeTrend(t *testing.T) {
 		opts   chart.SparklineOptions
 		w, h   int
 	}{
-		{name: "empty-line", points: nil, opts: chart.SparklineOptions{Label: "Empty", ShowValue: true}, w: 240, h: 90},
+		{name: "empty-line", points: nil, opts: chart.SparklineOptions{Label: prop.Str("Empty"), ShowValue: true}, w: 240, h: 90},
 		{name: "empty-bar", points: nil, opts: chart.SparklineOptions{Kind: chart.SparklineBar, Inline: true}, w: 120, h: 32},
-		{name: "all-missing", points: []chart.SparklinePoint{{ID: "a", Value: math.NaN()}, {ID: "b", Value: math.NaN()}}, opts: chart.SparklineOptions{Label: "Missing", ShowValue: true}, w: 240, h: 90},
+		{name: "all-missing", points: []chart.SparklinePoint{{ID: "a", Value: math.NaN()}, {ID: "b", Value: math.NaN()}}, opts: chart.SparklineOptions{Label: prop.Str("Missing"), ShowValue: true}, w: 240, h: 90},
 		{name: "constant-zero", points: []chart.SparklinePoint{{ID: "a", Value: 0}, {ID: "b", Value: 0}, {ID: "c", Value: 0}}, opts: chart.SparklineOptions{Area: true, IncludeZero: true}, w: 200, h: 60},
 		{name: "constant-nonzero", points: []chart.SparklinePoint{{ID: "a", Value: 42}, {ID: "b", Value: 42}}, opts: chart.SparklineOptions{Area: true}, w: 200, h: 60},
 		{name: "negative-diverging-line", points: []chart.SparklinePoint{{ID: "a", Value: -18}, {ID: "b", Value: 0}, {ID: "c", Value: 24}}, opts: chart.SparklineOptions{Area: true}, w: 200, h: 60},
 		{name: "negative-diverging-bar", points: []chart.SparklinePoint{{ID: "a", Value: -12}, {ID: "b", Value: 0}, {ID: "c", Value: math.NaN()}, {ID: "d", Value: 19}}, opts: chart.SparklineOptions{Kind: chart.SparklineBar}, w: 200, h: 60},
 		{name: "tiny-4x4", points: sparklineSample().Points, opts: chart.SparklineOptions{Inline: true, Width: 4, Height: 4, Area: true}, w: 16, h: 16},
 		{name: "tiny-1x1", points: sparklineSample().Points, opts: chart.SparklineOptions{Kind: chart.SparklineBar, Inline: true, Width: 1, Height: 1}, w: 8, h: 8},
-		{name: "invalid-range", points: sparklineSample().Points, opts: chart.SparklineOptions{Range: &chart.LineChartRange{Min: 50, Max: 10}}, w: 240, h: 80},
+		{name: "invalid-range", points: sparklineSample().Points, opts: chart.SparklineOptions{Range: staticRange(&chart.LineChartRange{Min: 50, Max: 10})}, w: 240, h: 80},
 	}
 
 	for _, tc := range cases {
@@ -129,8 +128,7 @@ func TestSparklineDataBoundariesAndSinglePointNoFakeTrend(t *testing.T) {
 				t.Fatal(err)
 			}
 			opts := tc.opts
-			opts.ReduceMotion = true
-			tt := newPlotTester(t, func() {
+			tt := newReducedPlotTester(t, func() {
 				c := ui.Current()
 				c.SetTheme(theme.Theme(true))
 				chart.Sparkline(&s, opts)
@@ -151,18 +149,17 @@ func TestSparklineDataBoundariesAndSinglePointNoFakeTrend(t *testing.T) {
 	}
 	accent := style.Hex("#3b82f6")
 	bg := style.Hex("#111318")
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		th := theme.Theme(true)
 		th.Background = bg
 		ui.Current().SetTheme(th)
 		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(bg)).Children(func() {
 			chart.Sparkline(&single, chart.SparklineOptions{
-				Inline:       true,
-				Static:       true,
-				ReduceMotion: true,
-				Width:        200,
-				Height:       40,
-				Color:        accent,
+				Inline: true,
+				Static: true,
+				Width:  200,
+				Height: 40,
+				Color:  staticColor(accent),
 			})
 		})
 	}, 200, 40)
@@ -201,20 +198,19 @@ func TestSparklinePointerTouchKeyboardBlurAndActivation(t *testing.T) {
 		t.Fatal(err)
 	}
 	var inspected, activated []string
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16), style.Gap(12)).Children(func() {
 			chart.Sparkline(&s, chart.SparklineOptions{
-				Label:        "Generation speed",
-				Change:       "+12%",
-				Unit:         "tok/s",
-				Area:         true,
-				Tone:         chart.SparklineSuccess,
-				ReduceMotion: true,
-				FormatValue:  func(v float64) string { return fmt.Sprintf("%.0f", v) },
-				OnInspect:    func(id string) { inspected = append(inspected, id) },
-				OnActivate:   func(id string) { activated = append(activated, id) },
+				Label:       prop.Str("Generation speed"),
+				Change:      prop.Str("+12%"),
+				Unit:        prop.Str("tok/s"),
+				Area:        true,
+				Tone:        staticTone(chart.SparklineSuccess),
+				FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+				OnInspect:   func(id string) { inspected = append(inspected, id) },
+				OnActivate:  func(id string) { activated = append(activated, id) },
 			})
 			ui.Button("Next control")
 		})
@@ -319,11 +315,11 @@ func TestSparklineVerticalScrollAndDenseStaticTableCost(t *testing.T) {
 			for i := range 12 {
 
 				chart.Sparkline(&states[i], chart.SparklineOptions{
-					Label:     fmt.Sprintf("Static %02d", i),
+					Label:     prop.Str(fmt.Sprintf("Static %02d", i)),
 					Inline:    true,
 					Static:    true,
 					ShowValue: true,
-					Unit:      "ms",
+					Unit:      prop.Str("ms"),
 				})
 			}
 		})
@@ -342,19 +338,18 @@ func TestSparklineVerticalScrollAndDenseStaticTableCost(t *testing.T) {
 	}
 
 	// 1b. Tab skips all Static sparklines and lands directly on the next real control.
-	tabTester := newPlotTester(t, func() {
+	tabTester := newReducedPlotTester(t, func() {
 		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(4), style.Padding(8)).Children(func() {
 			for i := range 8 {
 
 				chart.Sparkline(&states[i], chart.SparklineOptions{
-					Label:        fmt.Sprintf("Static %02d", i),
-					Inline:       true,
-					Static:       true,
-					ShowValue:    true,
-					Unit:         "ms",
-					ReduceMotion: true,
+					Label:     prop.Str(fmt.Sprintf("Static %02d", i)),
+					Inline:    true,
+					Static:    true,
+					ShowValue: true,
+					Unit:      prop.Str("ms"),
 				})
 			}
 			ui.Button("Footer action")
@@ -367,7 +362,7 @@ func TestSparklineVerticalScrollAndDenseStaticTableCost(t *testing.T) {
 
 	// 2. Inside a scrollable container, both interactive and static sparklines pass vertical wheel scroll through cleanly.
 	scroll := ui.NewScrollState()
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
 		ui.ScrollView().TrackScroll(scroll).Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(6), style.Padding(8)).Children(func() {
@@ -376,12 +371,11 @@ func TestSparklineVerticalScrollAndDenseStaticTableCost(t *testing.T) {
 				ui.Row().Style(style.Width(style.Fill), style.Height(32), style.Justify(style.SpaceBetween), style.Align(style.Center)).Children(func() {
 					ui.Textf("Metric %02d", i)
 					chart.Sparkline(&states[i], chart.SparklineOptions{
-						Label:        fmt.Sprintf("Row %02d", i),
-						Inline:       true,
-						Static:       i%2 == 0,
-						ShowValue:    true,
-						Unit:         "ms",
-						ReduceMotion: true,
+						Label:     prop.Str(fmt.Sprintf("Row %02d", i)),
+						Inline:    true,
+						Static:    i%2 == 0,
+						ShowValue: true,
+						Unit:      prop.Str("ms"),
 					})
 				})
 			}
@@ -426,15 +420,16 @@ func TestSparklineRapidUpdatesMotionContinuityAndIdle(t *testing.T) {
 		th := theme.Theme(true)
 		th.Background = bg
 		ui.Current().SetTheme(th)
-		ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(bg)).Children(func() {
-			chart.Sparkline(&s, chart.SparklineOptions{
-				Inline:           true,
-				Static:           true,
-				Width:            200,
-				Height:           80,
-				Color:            ink,
-				Range:            &chart.LineChartRange{Min: 0, Max: 100},
-				ReduceMotionFunc: reduced.Get,
+		theme.WithReducedMotion(reduced, func() {
+			ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(bg)).Children(func() {
+				chart.Sparkline(&s, chart.SparklineOptions{
+					Inline: true,
+					Static: true,
+					Width:  200,
+					Height: 80,
+					Color:  staticColor(ink),
+					Range:  staticRange(&chart.LineChartRange{Min: 0, Max: 100}),
+				})
 			})
 		})
 	}, 200, 80)
@@ -533,7 +528,7 @@ func TestSparklineBareSiblingIdentityAndNilStateIsolation(t *testing.T) {
 		}
 	}
 
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		c := ui.Current()
 		c.SetTheme(theme.Theme(true))
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Gap(6)).Children(func() {
@@ -541,27 +536,23 @@ func TestSparklineBareSiblingIdentityAndNilStateIsolation(t *testing.T) {
 			for i := range states {
 
 				chart.Sparkline(&states[i], chart.SparklineOptions{
-					Inline:       true,
-					Static:       true,
-					ReduceMotion: true,
+					Inline: true,
+					Static: true,
 				})
 			}
 			// Two bare interactive block sparklines (no header) under the same parent.
 			for i := range states {
 
 				chart.Sparkline(&states[i], chart.SparklineOptions{
-					Label:        "",
-					Width:        160,
-					Height:       32,
-					ReduceMotion: true,
+					Width:  160,
+					Height: 32,
 				})
 			}
 			// Two nil-state sparklines under the same parent.
 			for range 2 {
 
 				chart.Sparkline(nil, chart.SparklineOptions{
-					Inline:       true,
-					ReduceMotion: true,
+					Inline: true,
 				})
 			}
 		})
@@ -588,17 +579,16 @@ func TestSparklineModeSwitchClearsInspectionAndMatchesAccessibility(t *testing.T
 	staticMode := ui.NewSignal(false)
 	disabledMode := ui.NewSignal(false)
 	var events []string
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
 		ui.DynamicOn(staticMode.Get, func(static bool) {
 			chart.Sparkline(&s, chart.SparklineOptions{
-				Label: "metric", Static: static,
-				DisabledFunc: disabledMode.Get,
-				ShowValue:    true,
-				ReduceMotion: true,
-				OnInspect:    func(id string) { events = append(events, id) },
-			})
+				Label:     prop.Str("metric"),
+				Static:    static,
+				ShowValue: true,
+				OnInspect: func(id string) { events = append(events, id) },
+			}).Disabled(disabledMode.Get)
 		})
 	}, 300, 100)
 
@@ -630,6 +620,7 @@ func TestSparklineModeSwitchClearsInspectionAndMatchesAccessibility(t *testing.T
 
 	disabledMode.Set(true)
 	tt.Frame()
+	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleImage, "metric: 20"); !ok || s.SelectedID() != "" || tt.HasText("old") {
 		t.Fatalf("Disabled switch left stale inspection: selected=%q texts=%v", s.SelectedID(), tt.Texts())
 	}
@@ -643,14 +634,13 @@ func TestSparklineHeaderAccessibilityOrderMatchesVisualOrder(t *testing.T) {
 	if err := s.Replace(sparklineSample()); err != nil {
 		t.Fatal(err)
 	}
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		c := ui.Current()
 		c.SetTheme(theme.Theme(false))
 		chart.Sparkline(&s, chart.SparklineOptions{
-			Label:        "Throughput",
-			Unit:         "tok/s",
-			ShowValue:    true,
-			ReduceMotion: true,
+			Label:     prop.Str("Throughput"),
+			Unit:      prop.Str("tok/s"),
+			ShowValue: true,
 		})
 	}, 300, 110)
 
@@ -696,8 +686,8 @@ func TestSparklineDivergingBarCrossZeroAndBaselineMotion(t *testing.T) {
 				Kind:          chart.SparklineBar,
 				Width:         100,
 				Height:        100,
-				Range:         &chart.LineChartRange{Min: -100, Max: 100},
-				Color:         posInk,
+				Range:         staticRange(&chart.LineChartRange{Min: -100, Max: 100}),
+				Color:         staticColor(posInk),
 				NegativeColor: negInk,
 			})
 		})
@@ -770,8 +760,8 @@ func TestSparklineDisjointWindowMorphPreservesSilhouetteAndGaps(t *testing.T) {
 					Static: true,
 					Width:  200,
 					Height: 80,
-					Range:  &chart.LineChartRange{Min: 0, Max: 100},
-					Color:  ink,
+					Range:  staticRange(&chart.LineChartRange{Min: 0, Max: 100}),
+					Color:  staticColor(ink),
 				})
 			})
 		}, 200, 80)
@@ -855,8 +845,8 @@ func TestSparklineDisjointWindowMorphPreservesSilhouetteAndGaps(t *testing.T) {
 					Curve:  curveMode,
 					Width:  200,
 					Height: 80,
-					Range:  &chart.LineChartRange{Min: 0, Max: 100},
-					Color:  ink,
+					Range:  staticRange(&chart.LineChartRange{Min: 0, Max: 100}),
+					Color:  staticColor(ink),
 				})
 			})
 		}, 200, 80)
@@ -946,15 +936,14 @@ func BenchmarkSparklineTable24(b *testing.B) {
 			b.Fatal(err)
 		}
 	}
-	tt := newPlotTester(b, func() {
+	tt := newReducedPlotTester(b, func() {
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
 			for i := range n {
 
 				chart.Sparkline(&states[i], chart.SparklineOptions{
-					Inline:       true,
-					Static:       true,
-					ShowValue:    true,
-					ReduceMotion: true,
+					Inline:    true,
+					Static:    true,
+					ShowValue: true,
 				})
 			}
 		})
@@ -984,12 +973,11 @@ func BenchmarkSparklineScrubRedraw(b *testing.B) {
 	if err := s.Replace(sparklineSample()); err != nil {
 		b.Fatal(err)
 	}
-	tt := newPlotTester(b, func() {
+	tt := newReducedPlotTester(b, func() {
 		chart.Sparkline(&s, chart.SparklineOptions{
-			Label:        "Throughput",
-			Area:         true,
-			ShowValue:    true,
-			ReduceMotion: true,
+			Label:     prop.Str("Throughput"),
+			Area:      true,
+			ShowValue: true,
 		})
 	}, 320, 120)
 	tt.Advance(time.Second)

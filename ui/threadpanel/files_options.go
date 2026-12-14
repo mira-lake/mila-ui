@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type filesEditorMenuBools struct {
@@ -110,7 +111,7 @@ func renderFilesOptionsMenu(
 	rootPath := data.RootPath
 	optionsLabel := panelText("threadPanelFilesOptions", nil)
 	menu.DropdownMenu(fieldSignal(&state.optionsMenuOpen), groups, menu.Options{
-		Label:     optionsLabel,
+		Label:     prop.Str(optionsLabel),
 		Placement: menu.MenuBelowEnd,
 		MaxHeight: 600,
 		Trigger: button.Options{

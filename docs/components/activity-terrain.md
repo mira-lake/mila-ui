@@ -7,7 +7,10 @@ top-view heatmap. The public component renders through MyGo, with no WebView.
 The examples use the `terrain` package and keep the week in `week`.
 
 ```go
-import "github.com/mira-lake/mila-ui/ui/terrain"
+import (
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/terrain"
+)
 ```
 
 ## Adopt a snapshot
@@ -49,9 +52,9 @@ A successful `Replace` publishes the week to the mounted chart. Editing the
 
 ```go
 terrain.ActivityTerrain(&week, terrain.ActivityTerrainOptions{
-	Label: "Weekly activity", Unit: "sessions", ShowSummary: true,
+	Unit: prop.Str("sessions"), ShowSummary: true,
 	OnSelect: func(hour terrain.TerrainHour) { openHour(hour.ID) },
-})
+}).Label("Weekly activity")
 ```
 
 `Color` defaults to a theme-derived monochrome scale. Use `LeadingControls`
@@ -66,9 +69,9 @@ Set `TopView` before mounting to start flat. In actions, use
 `week.SetTopView(top)` to change the camera preset and `week.SetSelected(id)`
 to inspect an hour. An empty ID clears the selection.
 
-For options that change after mounting, bind signal readers to `HeightFunc`,
-`ColorFunc`, `UnitFunc`, `LoadingFunc`, `ErrorFunc`, `DisabledFunc` or
-`ReduceMotionFunc`. Each supplied function overrides its matching static field.
+Dynamic option fields (`Unit`, `Color`, `Loading`, `Error`) accept getter
+functions directly. Disable via `.Disabled(...)` on the returned `ui.Element`
+and control reduced motion via `theme.WithReducedMotion`.
 
 `Selected` is a viewing intent, separate from the activity facts. Clicking a
 known column or peak button flies to it and invokes `OnSelect` with the adopted
@@ -142,6 +145,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/terrain"
 )
 
@@ -166,9 +170,9 @@ func main() {
 					publish()
 				})
 				terrain.ActivityTerrain(&state, terrain.ActivityTerrainOptions{
-					Label: "Weekly activity", Unit: "sessions", Height: 320,
+					Unit: prop.Str("sessions"), Height: 320,
 					OnSelect: func(hour terrain.TerrainHour) { log.Print(hour.ID) },
-				})
+				}).Label("Weekly activity")
 			})
 		}
 		mygo.NewWindow(mygo.WindowOptions{

@@ -10,6 +10,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/chart"
 	chartui "github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestAreaChartNativeSharesAndLegend(t *testing.T) {
@@ -18,8 +20,8 @@ func TestAreaChartNativeSharesAndLegend(t *testing.T) {
 	if err := s.Replace(data); err != nil {
 		t.Fatal(err)
 	}
-	tt := newPlotTester(t, func() {
-		chartui.AreaChart(&s, chartui.AreaChartOptions{LineChartOptions: chartui.LineChartOptions{Label: "Composition", ReduceMotion: true}, Mode: chartui.AreaNormalized})
+	tt := newReducedPlotTester(t, func() {
+		chartui.AreaChart(&s, chartui.AreaChartOptions{LineChartOptions: chartui.LineChartOptions{Label: prop.Str("Composition")}, Mode: chartui.AreaNormalized})
 	}, 640, 450)
 	for range 3 {
 		tt.Key(0, ui.KeyTab)
@@ -80,7 +82,9 @@ func TestAreaChartMotionSettlesAndPreservesActivation(t *testing.T) {
 	activated := ""
 	tt := newPlotTester(t, func() {
 		builds++
-		chartui.AreaChart(&s, chartui.AreaChartOptions{LineChartOptions: chartui.LineChartOptions{Curve: chart.CurveMonotone, ReduceMotionFunc: reduced.Get, OnActivate: func(id string) { activated = id }}, Gradient: true})
+		theme.WithReducedMotion(reduced, func() {
+			chartui.AreaChart(&s, chartui.AreaChartOptions{LineChartOptions: chartui.LineChartOptions{Curve: chart.CurveMonotone, OnActivate: func(id string) { activated = id }}, Gradient: true})
+		})
 	}, 640, 450)
 	tt.Advance(time.Second)
 	before := builds
@@ -121,13 +125,12 @@ func TestAreaChartIntegerTicksTrimDecimalZeroAndStackedReadoutOrder(t *testing.T
 		if err := s.Replace(data); err != nil {
 			t.Fatal(err)
 		}
-		tt := newPlotTester(t, func() {
+		tt := newReducedPlotTester(t, func() {
 			chartui.AreaChart(&s, chartui.AreaChartOptions{
 				LineChartOptions: chartui.LineChartOptions{
-					Label:        "Default ticks",
-					HideLegend:   true,
-					ReduceMotion: true,
-					Range:        &chartui.LineChartRange{Min: 0, Max: 2},
+					Label:      prop.Str("Default ticks"),
+					HideLegend: true,
+					Range:      staticRange(&chartui.LineChartRange{Min: 0, Max: 2}),
 				},
 			})
 		}, 640, 360)
@@ -162,14 +165,13 @@ func TestAreaChartIntegerTicksTrimDecimalZeroAndStackedReadoutOrder(t *testing.T
 				}); err != nil {
 					t.Fatal(err)
 				}
-				tt := newPlotTester(t, func() {
+				tt := newReducedPlotTester(t, func() {
 					chartui.AreaChart(&s, chartui.AreaChartOptions{
 						LineChartOptions: chartui.LineChartOptions{
-							Label:        "Custom format",
-							HideLegend:   true,
-							ReduceMotion: true,
-							Range:        &chartui.LineChartRange{Min: tc.minY, Max: tc.maxY},
-							FormatValue:  tc.format,
+							Label:       prop.Str("Custom format"),
+							HideLegend:  true,
+							Range:       staticRange(&chartui.LineChartRange{Min: tc.minY, Max: tc.maxY}),
+							FormatValue: tc.format,
 						},
 					})
 				}, 640, 360)
@@ -204,12 +206,11 @@ func TestAreaChartIntegerTicksTrimDecimalZeroAndStackedReadoutOrder(t *testing.T
 				t.Fatal(err)
 			}
 			s.Inspect("0")
-			tt := newPlotTester(t, func() {
+			tt := newReducedPlotTester(t, func() {
 				chartui.AreaChart(&s, chartui.AreaChartOptions{
 					LineChartOptions: chartui.LineChartOptions{
-						Label:        "Stacked",
-						HideLegend:   true,
-						ReduceMotion: true,
+						Label:      prop.Str("Stacked"),
+						HideLegend: true,
 					},
 					Mode: tc.mode,
 				})
@@ -268,9 +269,9 @@ func TestAreaChartIntegerTicksTrimDecimalZeroAndStackedReadoutOrder(t *testing.T
 					s.SetSeriesVisible(tc.hide, false)
 				}
 				s.Inspect("0")
-				tt := newPlotTester(t, func() {
+				tt := newReducedPlotTester(t, func() {
 					chartui.AreaChart(&s, chartui.AreaChartOptions{
-						LineChartOptions: chartui.LineChartOptions{Label: "Signed", HideLegend: true, ReduceMotion: true},
+						LineChartOptions: chartui.LineChartOptions{Label: prop.Str("Signed"), HideLegend: true},
 						Mode:             chartui.AreaStacked,
 					})
 				}, 640, 360)
@@ -305,9 +306,9 @@ func TestAreaChartIntegerTicksTrimDecimalZeroAndStackedReadoutOrder(t *testing.T
 			t.Fatal(err)
 		}
 		s.Inspect("c0")
-		tt := newPlotTester(t, func() {
+		tt := newReducedPlotTester(t, func() {
 			chartui.BarChart(&s, chartui.BarChartOptions{
-				Label: "Horiz", Mode: chartui.BarStacked, Horizontal: true, HideLegend: true, ReduceMotion: true,
+				Label: prop.Str("Horiz"), Mode: chartui.BarStacked, Horizontal: true, HideLegend: true,
 			})
 		}, 640, 360)
 		luna, okL := tt.Find("Luna")
@@ -334,8 +335,8 @@ func BenchmarkAreaChart36(b *testing.B) {
 	if err := s.Replace(data); err != nil {
 		b.Fatal(err)
 	}
-	tt := newPlotTester(b, func() {
-		chartui.AreaChart(&s, chartui.AreaChartOptions{LineChartOptions: chartui.LineChartOptions{ReduceMotion: true, Curve: chart.CurveMonotone}, Mode: chartui.AreaStacked})
+	tt := newReducedPlotTester(b, func() {
+		chartui.AreaChart(&s, chartui.AreaChartOptions{LineChartOptions: chartui.LineChartOptions{Curve: chart.CurveMonotone}, Mode: chartui.AreaStacked})
 	}, 800, 400)
 	b.ReportAllocs()
 	b.ResetTimer()

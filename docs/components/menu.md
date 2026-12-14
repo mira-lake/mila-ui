@@ -24,6 +24,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 )
 ```
@@ -40,7 +41,7 @@ func sessionMenu(open *ui.Signal[bool], requestOriginalAction func(string)) {
 		ID:    "lifecycle",
 		Items: []menu.Entry{{ID: "delete", Label: "Delete…", Danger: true}},
 	}}, menu.Options{
-		Label: "Session actions", OnAction: requestOriginalAction,
+		Label: prop.Str("Session actions"), OnAction: requestOriginalAction,
 	})
 }
 ```
@@ -54,7 +55,7 @@ Each group ID is unique among its sibling groups; give distinct actions unique
 entry IDs throughout the menu. Create a separate
 `ui.NewSignal(false)` for each object's open state. For changing commands,
 pass a signal of groups or a function returning `[]menu.MenuGroup` that reads
-signals. Use `Options.OpenFunc` to switch open signals on a mounted trigger.
+signals. Use `ui.DynamicOn` to switch open signals on a mounted trigger.
 
 ## Content and groups
 
@@ -100,7 +101,7 @@ menu or any submenu retains it. A menu key takes over from hover auto-close;
 Escape, click dismissal and disabled changes do not immediately reopen it under
 a stationary pointer. Devices reporting no hover retain click/keyboard operation.
 Scheduling uses bounded native frames, without a goroutine or persistent timer.
-`Options.ReduceMotion` disables trigger, inline-control, and clear-button motion
+`theme.WithReducedMotion` disables trigger, inline-control, and clear-button motion
 alongside the system reduced-motion preference.
 
 `Placement` supports `MenuBelowStart`, `MenuBelowEnd`, `MenuAboveStart`,
@@ -214,16 +215,15 @@ native `ContextMenuBase`. There is no menu-button wrapper or pointer coordinate
 state to retain. A secondary click opens near its point; the context-menu key
 or Shift+F10 opens from the focused target (or one of its descendants). Native
 attachment handles window-edge flipping/shifting, scrolling, dismissal and
-focus return. Mount the target and its context menu in the same window.
-Use `ContextMenuOptions.TargetFunc` to follow a changing target and
-`OpenFunc` to switch open signals.
+focus return. Mount the target and its context menu in the same window; use `ui.DynamicOn` to
+follow a changing target or switch open signals.
 
 ```go
 func sessionArea(title string, open *ui.Signal[bool], groups []menu.MenuGroup, requestOriginalAction func(string)) {
 	target := surface.InfoCard().Focusable().Label("Session area")
 	target.Children(func() { ui.Text(title) })
 	menu.ContextMenu(target, open, groups, menu.ContextMenuOptions{
-		Label: "Session actions", MaxHeight: 280,
+		Label: prop.Str("Session actions"), MaxHeight: 280,
 		OnAction: requestOriginalAction,
 	})
 }
@@ -238,17 +238,17 @@ For a row with both a more button and right click, pass the mounted row
 as the final `contextTarget` argument of `ActionMenu`. Keep one ActionMenuState
 per original object/window. Both entry points use its same capabilities and
 original ObjectID; opening context input does not select or navigate the row.
-When `ActionMenuOptions.ContextTargetFunc` replaces or removes an existing
-context target, the menu clears `ContextOpen` and cancels any pending
-confirmation, even if the button menu stays open. Changing targets does not
-call `OnDismiss`. Request a new opening for the new target.
+When the `contextTarget` element is replaced or unmounted, the menu clears
+`ContextOpen` and cancels any pending confirmation, even if the button menu
+stays open. Changing targets does not call `OnDismiss`. Request a new opening
+for the new target.
 
 `ActionItem.Section` accepts 0 through 3. The menu omits other sections.
 
 Switching entries replaces the previous panel and clears old confirmation and
 dispatch state. `ActionMenuOptions.Disabled` closes any open panel and disables
 both the inline trigger and row context opening, while
-`ActionMenuOptions.ReduceMotion` snaps trigger and hold-to-confirm motion
+`theme.WithReducedMotion` snaps trigger and hold-to-confirm motion
 alongside system reduced motion. The read-only `ArmedID()` and `DispatchedID()` report the action awaiting confirmation or guarded against repeat dispatch for this opening. Each returns an empty string when inactive. A new opening requires fresh confirmation.
 
 Routes `menu-context` (154) and `menu-session-context` (155) separately show a
@@ -269,13 +269,15 @@ continuous hold on the whole native menu row:
 func deleteMenu(objectID string, requestDeleteOriginal func(string)) {
 	state := menu.NewActionMenuState()
 	menu.ActionMenu(state, menu.ActionMenuOptions{
-		ObjectID:     objectID,
-		TriggerLabel: "Session actions",
-		Actions: []menu.ActionItem{{
-			ID: "delete", Label: "Hold to delete", Danger: true, Section: 2,
-			HoldDuration: 600 * time.Millisecond,
-			OnInvoke:     requestDeleteOriginal,
-		}},
+		ObjectID:     prop.Str(objectID),
+		TriggerLabel: prop.Str("Session actions"),
+		Actions: func() []menu.ActionItem {
+			return []menu.ActionItem{{
+				ID: "delete", Label: "Hold to delete", Danger: true, Section: 2,
+				HoldDuration: 600 * time.Millisecond,
+				OnInvoke:     requestDeleteOriginal,
+			}}
+		},
 	}, ui.Element{})
 }
 ```
@@ -359,8 +361,8 @@ func workspaceMenu(open *ui.Signal[bool], requestOriginalAction func(string)) {
 	menu.DropdownMenu(open, []menu.MenuGroup{{
 		ID: "workspace", Items: []menu.Entry{{ID: "settings", Label: "Settings"}},
 	}}, menu.Options{
-		Label: "Workspace menu", TriggerIdentity: identity, HeaderIdentity: identity,
-		Footer:   []menu.MenuFooterAction{{ID: "manage", Label: "Manage"}},
+		Label: prop.Str("Workspace menu"), TriggerIdentity: func() *menu.MenuIdentity { return identity }, HeaderIdentity: func() *menu.MenuIdentity { return identity },
+		Footer:   func() []menu.MenuFooterAction { return []menu.MenuFooterAction{{ID: "manage", Label: "Manage"}} },
 		OnAction: requestOriginalAction,
 	})
 }

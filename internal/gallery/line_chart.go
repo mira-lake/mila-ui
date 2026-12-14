@@ -122,9 +122,11 @@ func lineCurve(index int) chart.Curve {
 	return chart.CurveLinear
 }
 func (d *lineChartDemo) options(index int, language string) uichart.LineChartOptions {
-	o := uichart.LineChartOptions{Label: lineCopy(language, "ChartLabel"), Description: lineCopy(language, "InspectHelp"), Unit: "Token/s", Height: 250, Curve: lineCurve(index), ShowPointsFunc: d.Points.Get, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get, LoadingFunc: d.loading, ErrorFunc: func() string { return d.failure(language) }, FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) }}
+	o := uichart.LineChartOptions{Label: prop.Str(lineCopy(language, "ChartLabel")), Description: prop.Str(lineCopy(language, "InspectHelp")), Unit: prop.Str("Token/s"), Height: 250, Curve: lineCurve(index), Loading: d.loading, Error: func() string { return d.failure(language) }, FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) }}
 	if index == 4 {
-		o.Thresholds = []uichart.LineChartThreshold{{Label: lineCopy(language, "Target"), Value: 55}}
+		o.Thresholds = func() []uichart.LineChartThreshold {
+			return []uichart.LineChartThreshold{{Label: lineCopy(language, "Target"), Value: 55}}
+		}
 	}
 
 	return o
@@ -140,20 +142,36 @@ func renderLineChart(index int, d *lineChartDemo, compact bool) {
 	})
 	o := d.options(index, language)
 	if compact {
-		o.Label, o.Description, o.Unit = "", "", ""
+		o.Label, o.Description, o.Unit = nil, nil, nil
 		o.Height = 96
 		o.HideLegend = true
-		o.ReduceMotionFunc = nil
-		o.ReduceMotion = true
 		o.Thresholds = nil
 	}
-	ui.DynamicOn(d.empty, func(empty bool) {
-		state := &d.Chart
-		if empty {
-			state = &d.Empty
-		}
-		uichart.LineChart(state, o)
-	})
+	mountChart := func() {
+		ui.DynamicOn(func() uint8 {
+			var bits uint8
+			if d.empty() {
+				bits |= 1
+			}
+			if d.Points.Get() {
+				bits |= 2
+			}
+			return bits
+		}, func(bits uint8) {
+			state := &d.Chart
+			if bits&1 != 0 {
+				state = &d.Empty
+			}
+			opts := o
+			opts.ShowPoints = bits&2 != 0
+			uichart.LineChart(state, opts).Disabled(d.Disabled.Get)
+		})
+	}
+	if compact {
+		galleryWithReduced(prop.True, mountChart, style.Width(style.Fill), style.MinWidth(0))
+		return
+	}
+	galleryWithReduced(d.Reduced, mountChart, style.Width(style.Fill), style.MinWidth(0))
 }
 
 func (d *lineChartDemo) source(index int, language string) string {
@@ -184,18 +202,30 @@ func (d *lineChartDemo) source(index int, language string) string {
 			}
 			b.WriteString("}},\n")
 		}
-		b.WriteString("    },\n}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View\n// Import mygochart \"github.com/egoist/mygo/ui/chart\" for the curve.\nchart.LineChart(&model.Chart, chart.LineChartOptions{\n")
+		b.WriteString("    },\n}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View\n// Import mygochart \"github.com/egoist/mygo/ui/chart\" for the curve.\n")
 		curve := map[chart.Curve]string{
 			chart.CurveLinear:    "mygochart.CurveLinear",
 			chart.CurveMonotone:  "mygochart.CurveMonotone",
 			chart.CurveStepAfter: "mygochart.CurveStepAfter",
 		}[lineCurve(index)]
 		o := d.options(index, language)
-		fmt.Fprintf(&b, "    Label: %q, Description: %q, Unit: %q, Height: 250,\n    Curve: %s, ShowPoints: %t, Disabled: %t, ReduceMotion: %t,\n    Loading: %t, Error: %q,\n    FormatValue: func(v float64) string { return fmt.Sprintf(\"%%.0f\", v) },\n", o.Label, o.Description, o.Unit, curve, o.ShowPointsFunc(), d.Disabled.Get(), d.Reduced.Get(), o.LoadingFunc(), o.ErrorFunc())
-		if index == 4 {
-			fmt.Fprintf(&b, "    Thresholds: []chart.LineChartThreshold{{Label: %q, Value: 55}},\n", lineCopy(language, "Target"))
+		loadStr := "prop.False"
+		if d.loading() {
+			loadStr = "prop.True"
 		}
-		b.WriteString("})")
+		threshLine := ""
+		if index == 4 {
+			threshLine = fmt.Sprintf("    Thresholds: func() []chart.LineChartThreshold { return []chart.LineChartThreshold{{Label: %q, Value: 55}} },\n", lineCopy(language, "Target"))
+		}
+		disabledSuffix := ""
+		if d.Disabled.Get() {
+			disabledSuffix = ".Disabled(true)"
+		}
+		call := fmt.Sprintf("chart.LineChart(&model.Chart, chart.LineChartOptions{\n    Label: prop.Str(%q), Description: prop.Str(%q), Unit: prop.Str(%q), Height: 250,\n    Curve: %s, ShowPoints: %t,\n    Loading: %s, Error: prop.Str(%q),\n    FormatValue: func(v float64) string { return fmt.Sprintf(\"%%.0f\", v) },\n%s})%s", prop.ReadText(o.Label), prop.ReadText(o.Description), prop.ReadText(o.Unit), curve, d.Points.Get(), loadStr, d.failure(language), threshLine, disabledSuffix)
+		if d.Reduced.Get() {
+			call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
+		}
+		b.WriteString(call)
 		if index == 5 {
 			b.WriteString("\n// Your host supplies later observations with Chart.Replace inside Window.Update.\n// Preserve point IDs; cap retained samples at the host's intended window.\n// Stop the host's sampling job on disposal. The chart creates no timer.")
 		}

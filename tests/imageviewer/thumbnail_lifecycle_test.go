@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestViewerAndThumbnailWaitForFirstOptions(t *testing.T) {
@@ -20,22 +21,22 @@ func TestViewerAndThumbnailWaitForFirstOptions(t *testing.T) {
 		request := ui.NewSignal(1)
 		ready := make(chan struct{})
 		h := testkit.New(t, func() {
-			options := ui.NewAsync(request.Get, func(ctx context.Context, _ int) (imageviewer.Options, error) {
+			options := ui.NewAsync(request.Get, func(ctx context.Context, _ int) (string, error) {
 				select {
 				case <-ready:
-					return imageviewer.Options{Label: "Photo", ReduceMotion: true}, nil
+					return "Photo", nil
 				case <-ctx.Done():
-					return imageviewer.Options{}, ctx.Err()
+					return "", ctx.Err()
 				}
 			})
-			imageviewer.Viewer(&state, options)
+			imageviewer.Viewer(&state, imageviewer.Options{Label: options.Get})
 			imageviewer.Thumbnail(&state, func() imageviewer.Item {
 				options.Get()
 				return item
-			}, func() imageviewer.ThumbnailOptions {
-				return imageviewer.ThumbnailOptions{Label: "Open " + options.Get().Label}
+			}, imageviewer.ThumbnailOptions{
+				Label: func() string { return "Open " + options.Get() },
 			})
-		})
+		}, testkit.WithReduceMotion(true))
 		synctest.Wait()
 		h.Frame()
 		if _, ok := h.AccessByRole(ui.RoleButton, "Open Photo"); ok {
@@ -81,10 +82,10 @@ func TestThumbnailMountedDuringRetryHandsOffTrigger(t *testing.T) {
 				}
 			})
 			ui.Show(mounted, func() {
-				imageviewer.Thumbnail(&state, item, imageviewer.ThumbnailOptions{Label: "Preview", ReduceMotion: true})
+				imageviewer.Thumbnail(&state, item.Get, imageviewer.ThumbnailOptions{Label: prop.Str("Preview")})
 			})
-			imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
-		})
+			imageviewer.Viewer(&state, imageviewer.Options{})
+		}, testkit.WithReduceMotion(true))
 		synctest.Wait()
 		h.Frame()
 		if got := item.Peek(); got != start {
@@ -128,11 +129,11 @@ func TestThumbnailSameTriggerPageChangeKeepsLaterBinding(t *testing.T) {
 	})
 	h := testkit.New(t, func() {
 		ui.Column().Children(func() {
-			imageviewer.Thumbnail(&state, page, imageviewer.ThumbnailOptions{Label: "Preview"})
+			imageviewer.Thumbnail(&state, page.Get, imageviewer.ThumbnailOptions{Label: prop.Str("Preview")})
 			trigger.Bind(ui.Button("Return here"))
 		})
-		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
-	})
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithReduceMotion(true))
 	target, ok := h.Find("Return here")
 	if !ok || trigger.Bounds() != target {
 		t.Fatal("later button did not acquire the trigger")
@@ -159,7 +160,8 @@ func TestThumbnailSameTriggerPageChangeKeepsLaterBinding(t *testing.T) {
 func TestThumbnailReleasesReplacedSourcesWhileMounted(t *testing.T) {
 	var state imageviewer.State
 	item := ui.NewSignal(imageviewer.Item{})
-	opts := ui.NewSignalFunc(imageviewer.ThumbnailOptions{}, nil)
+	label := ui.NewSignal("First")
+	var onOpen func(imageviewer.Request)
 	// Keep the three allocations independent. The trigger is a field of a
 	// page, so keeping even the detached slot would retain the page's image.
 	oldImage, oldPage, oldCallback := func() (weak.Pointer[ui.Bitmap], weak.Pointer[ui.Bitmap], weak.Pointer[ui.Bitmap]) {
@@ -170,16 +172,20 @@ func TestThumbnailReleasesReplacedSourcesWhileMounted(t *testing.T) {
 		preview := solidBitmap(80, 60)
 		payload := solidBitmap(160, 120)
 		item.Set(imageviewer.Item{Image: preview, Trigger: &page.trigger})
-		opts.Set(imageviewer.ThumbnailOptions{
-			Label: "First",
-			OnOpen: func(req imageviewer.Request) {
-				state.Apply(req, imageviewer.Item{Image: payload})
-			},
-		})
+		onOpen = func(req imageviewer.Request) {
+			state.Apply(req, imageviewer.Item{Image: payload})
+		}
 		return weak.Make(preview), weak.Make(page.image), weak.Make(payload)
 	}()
 	h := testkit.New(t, func() {
-		imageviewer.Thumbnail(&state, item, opts)
+		imageviewer.Thumbnail(&state, item.Get, imageviewer.ThumbnailOptions{
+			Label: label.Get,
+			OnOpen: func(req imageviewer.Request) {
+				if onOpen != nil {
+					onOpen(req)
+				}
+			},
+		})
 	})
 	if !item.Peek().Trigger.Valid() {
 		t.Fatal("initial trigger was not bound")
@@ -189,7 +195,8 @@ func TestThumbnailReleasesReplacedSourcesWhileMounted(t *testing.T) {
 	next := imageviewer.Item{Image: solidBitmap(100, 80), Trigger: &trigger}
 	var opened imageviewer.Request
 	item.Set(next)
-	opts.Set(imageviewer.ThumbnailOptions{Label: "Next", OnOpen: func(req imageviewer.Request) { opened = req }})
+	label.Set("Next")
+	onOpen = func(req imageviewer.Request) { opened = req }
 	h.Frame()
 	// Check that this collection clears weak references to an unowned
 	// bitmap of the same kind before attributing retention to the button.

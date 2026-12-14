@@ -476,8 +476,8 @@ func breadcrumbMenuSlot(
 
 	overlay.WithSubmenuSource(parts.Trigger, rootSubmenu, func() {
 		menupkg.BuildPopupNavigation(parts, rootGroups, menupkg.Options{
-			LabelFunc: readItemLabel,
-			Width:     240,
+			Label: readItemLabel,
+			Width: 240,
 			OnAction: func(encodedPath string) {
 				if blockAction {
 					blockAction = false

@@ -15,6 +15,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -136,20 +137,26 @@ func menuDemoGroups(language string, index int, d *menuDemo) []menu.MenuGroup {
 	}
 }
 
+func menuDemoPlacement(d *menuDemo) menu.Placement {
+	return menu.Placement(max(0, slices.Index(menuPlacements, d.Placement.Get())))
+}
+
+func menuDemoMaxHeight(d *menuDemo) float32 {
+	if d.Tall.Get() {
+		return 320
+	}
+	return 224
+}
+
 func menuDemoOptions(language string, index int, d *menuDemo) menu.Options {
-	o := menu.Options{Label: menuCopy(language, "Trigger"), Hover: index == 2}
+	o := menu.Options{Label: prop.Str(menuCopy(language, "Trigger")), Hover: index == 2}
 	switch index {
 	case 3:
-		o.PlacementFunc = func() menu.Placement { return menu.Placement(max(0, slices.Index(menuPlacements, d.Placement.Get()))) }
+		o.Placement = menuDemoPlacement(d)
 	case 5:
-		o.MaxHeightFunc = func() float32 {
-			if d.Tall.Get() {
-				return 320
-			}
-			return 224
-		}
+		o.MaxHeight = menuDemoMaxHeight(d)
 	case 6:
-		o.TrailingIconModeFunc = func() menu.TrailingIconMode { return menuTrailingIconModeValue(d.TrailingMode.Get()) }
+		o.TrailingIconMode = menuTrailingIconModeValue(d.TrailingMode.Get())
 	case 7:
 		o.Width = 224
 	}
@@ -172,9 +179,34 @@ func menuBindHints(owner ui.Element, entries []menu.MenuGroup, d *menuDemo, invo
 
 func menuDropdown(index int, d *menuDemo, groups []menu.MenuGroup, o menu.Options) {
 	o.OnAction = func(id string) { d.Last.Set(menuIntentLabel(groups, id)) }
-	if index == 4 {
+	switch index {
+	case 3:
+		ui.DynamicOn(func() menu.Placement { return menuDemoPlacement(d) }, func(pl menu.Placement) {
+			opts := o
+			opts.Placement = pl
+			owner := menu.DropdownMenu(d.Open, groups, opts).Disabled(d.Disabled.Get)
+			menuBindHints(owner, groups, d, o.OnAction)
+		})
+		return
+	case 4:
 		language := ui.Current().Locale()
 		menu.DropdownMenu(d.Open, func() []menu.MenuGroup { return menuDemoGroups(language, index, d) }, o).Disabled(d.Disabled.Get)
+		return
+	case 5:
+		ui.DynamicOn(func() float32 { return menuDemoMaxHeight(d) }, func(mh float32) {
+			opts := o
+			opts.MaxHeight = mh
+			owner := menu.DropdownMenu(d.Open, groups, opts).Disabled(d.Disabled.Get)
+			menuBindHints(owner, groups, d, o.OnAction)
+		})
+		return
+	case 6:
+		ui.DynamicOn(func() menu.TrailingIconMode { return menuTrailingIconModeValue(d.TrailingMode.Get()) }, func(tm menu.TrailingIconMode) {
+			opts := o
+			opts.TrailingIconMode = tm
+			owner := menu.DropdownMenu(d.Open, groups, opts).Disabled(d.Disabled.Get)
+			menuBindHints(owner, groups, d, o.OnAction)
+		})
 		return
 	}
 	owner := menu.DropdownMenu(d.Open, groups, o).Disabled(d.Disabled.Get)
@@ -199,7 +231,7 @@ func renderMenu(index int, d *menuDemo) {
 		return
 	}
 	language := ui.Current().Locale()
-	o := menuDemoOptions(language, index, d)
+	o := readers.UntrackValue(func() menu.Options { return menuDemoOptions(language, index, d) })
 	groups := readers.UntrackValue(func() []menu.MenuGroup { return menuDemoGroups(language, index, d) })
 	if index == 3 {
 		ui.Box().Style(style.Width(style.Fill), style.Height(160), style.Align(style.Center), style.Justify(style.Center)).Children(func() {
@@ -283,7 +315,7 @@ func buildMenuCode(language string, index int, d *menuDemo) string {
 	if index == 8 {
 		return sessionMenuCode(language, d)
 	}
-	o := menuDemoOptions(language, index, d)
+	o := readers.UntrackValue(func() menu.Options { return menuDemoOptions(language, index, d) })
 	groups := menuDemoGroups(language, index, d)
 	var b strings.Builder
 	b.WriteString("// Initialize model.Open and model.Checked with ui.NewSignal(false).\n// requestedAction receives the stable action ID.\ngroups := ")
@@ -292,18 +324,12 @@ func buildMenuCode(language string, index int, d *menuDemo) string {
 	if index == 6 {
 		b.WriteString("trigger := ")
 	}
-	if o.PlacementFunc != nil {
-		o.Placement = o.PlacementFunc()
-	}
-	if o.MaxHeightFunc != nil {
-		o.MaxHeight = o.MaxHeightFunc()
-	}
 	placement := []string{"menu.MenuBelowStart", "menu.MenuBelowEnd", "menu.MenuAboveStart", "menu.MenuAboveEnd", "menu.MenuAfter", "menu.MenuBefore"}[int(o.Placement)]
 	trailingOpt := ""
 	if index == 6 && menuTrailingIconModeValue(d.TrailingMode.Get()) != menu.TrailingIconWatermark {
 		trailingOpt = fmt.Sprintf(", TrailingIconMode: %s", menuTrailingIconModeGoName(d.TrailingMode.Get()))
 	}
-	fmt.Fprintf(&b, "menu.DropdownMenu(model.Open, groups, menu.Options{\n    Label: %q, Hover: %t, Placement: %s, Width: %g, MaxHeight: %g%s,\n    OnAction: requestedAction,\n}).Disabled(%t)", o.Label, o.Hover, placement, o.Width, o.MaxHeight, trailingOpt, d.Disabled.Get())
+	fmt.Fprintf(&b, "menu.DropdownMenu(model.Open, groups, menu.Options{\n    Label: prop.Str(%q), Hover: %t, Placement: %s, Width: %g, MaxHeight: %g%s,\n    OnAction: requestedAction,\n}).Disabled(%t)", prop.ReadText(o.Label), o.Hover, placement, o.Width, o.MaxHeight, trailingOpt, d.Disabled.Get())
 	if index == 6 {
 		fmt.Fprintf(&b, "\nif !%t {\n    trigger.OnShortcut(0, ui.KeyF2, func() { requestedAction(\"rename\") })\n    trigger.OnShortcut(ui.Alt, ui.KeyE, func() { requestedAction(\"export\") })\n}", d.Disabled.Get())
 	}

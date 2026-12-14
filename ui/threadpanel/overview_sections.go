@@ -253,7 +253,7 @@ func renderOverviewCollaboration(state *OverviewState, data OverviewData, o Over
 								return ""
 							})
 							if wt := strings.TrimSpace(item.Worktree); wt != "" {
-								status.SessionWorktreeBadge(status.SessionWorktreeOptions{Branch: wt}).Key("worktree")
+								status.SessionWorktreeBadge(wt, status.SessionWorktreeOptions{}).Key("worktree")
 							}
 							if count > 0 && open != nil && !*open {
 								direct := len(idx.Children[id])
@@ -276,12 +276,13 @@ func renderOverviewCollaboration(state *OverviewState, data OverviewData, o Over
 										})
 										return
 									}
-									status.SessionStatusDot(status.SessionStatusOptions{
-										Tone:         effectiveTone,
-										Unread:       false,
-										QueuePaused:  item.QueuePaused,
-										ReduceMotion: reduced,
-									}).Key("status")
+									et := effectiveTone
+									qp := item.QueuePaused
+									withPanelReduced(reduced, func() {
+										status.SessionStatusDot(func() status.SessionTone { return et }, status.SessionStatusOptions{
+											QueuePaused: prop.Flag(qp),
+										}).Key("status")
+									})
 								})
 							})
 						}
@@ -290,16 +291,17 @@ func renderOverviewCollaboration(state *OverviewState, data OverviewData, o Over
 						})
 					})
 					if overviewCollaboratorHasHoverMeta(item, runtimeKind) {
-						hovercard.HoverCard(row, hovercard.Options{
-							ID:           id,
-							Scope:        hoverScope,
-							Placement:    hovercard.StartStart,
-							Width:        268,
-							OpenDelay:    hovercard.SlowOpenDelay,
-							WarmDelay:    hovercard.SlowWarmDelay,
-							ReduceMotion: reduced,
-						}, func() {
-							renderOverviewCollaboratorHoverCard(item, leadIcon, effectiveTone, runtimeKind, completedCheck, statusText, reduced)
+						withPanelOverlayReduced(reduced, func() {
+							hovercard.HoverCard(row, hovercard.Options{
+								ID:        id,
+								Scope:     hoverScope,
+								Placement: hovercard.StartStart,
+								Width:     268,
+								OpenDelay: hovercard.SlowOpenDelay,
+								WarmDelay: hovercard.SlowWarmDelay,
+							}, func() {
+								renderOverviewCollaboratorHoverCard(item, leadIcon, effectiveTone, runtimeKind, completedCheck, statusText, reduced)
+							})
 						})
 					}
 					if state.collabReveal == id && !filtered {

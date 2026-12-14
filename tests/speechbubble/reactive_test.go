@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -21,12 +22,14 @@ func TestMessageReplacementRetiresPreview(t *testing.T) {
 	var card ui.Element
 	var released, calls int
 	h := testkit.New(t, func() {
-		speechbubble.Bubble(speechbubble.Options{
-			TextFunc: body.Get, ExpandedFunc: owner.Get, PreviewLines: 2,
-			Attachments: func() {
-				ui.OnCleanup(func() { released++ })
-				card = speechbubble.Attachment(speechbubble.AttachmentOptions{Name: "Preview", OnOpen: func() { calls++ }})
-			},
+		ui.DynamicOn(owner.Get, func(exp *ui.Signal[bool]) {
+			speechbubble.Bubble(speechbubble.Options{
+				Text: body.Get, Expanded: exp, PreviewLines: 2,
+				Attachments: func() {
+					ui.OnCleanup(func() { released++ })
+					card = speechbubble.Attachment(speechbubble.AttachmentOptions{Name: prop.Str("Preview"), OnOpen: func() { calls++ }})
+				},
+			})
 		})
 	}, testkit.WithSize(640, 500))
 	h.SetLocale("en")
@@ -73,13 +76,13 @@ func TestAttachmentLiveThumbnailAndIndependentDisable(t *testing.T) {
 	}
 	red, blue := color.RGBA{R: 255, A: 255}, color.RGBA{B: 255, A: 255}
 	preview := ui.NewSignalFunc(bitmap(red), nil)
-	internal, external, parent := ui.NewSignal(false), ui.NewSignal(false), ui.NewSignal(false)
+	external, parent := ui.NewSignal(false), ui.NewSignal(false)
 	calls := 0
 	var card ui.Element
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill)).Disabled(parent).Children(func() {
 			card = speechbubble.Attachment(speechbubble.AttachmentOptions{
-				Name: "file.png", ImageFunc: preview.Get, DisabledFunc: internal.Get, OnOpen: func() { calls++ },
+				Name: prop.Str("file.png"), Image: preview.Get, OnOpen: func() { calls++ },
 			}).Disabled(external)
 		})
 	}, testkit.WithSize(400, 160))
@@ -104,16 +107,15 @@ func TestAttachmentLiveThumbnailAndIndependentDisable(t *testing.T) {
 		t.Fatal("fallback glyph lost focus")
 	}
 	pt := card.Bounds().Center()
-	for _, gate := range []*ui.Signal[bool]{external, parent, internal} {
+	for _, gate := range []*ui.Signal[bool]{external, parent} {
+		other := parent
+		if gate == parent {
+			other = external
+		}
 		h.Press(pt, 0)
 		gate.Set(true)
-		if gate != internal {
-			internal.Set(true)
-			internal.Set(false)
-		} else {
-			external.Set(true)
-			external.Set(false)
-		}
+		other.Set(true)
+		other.Set(false)
 		h.Release(pt)
 		if calls != 0 || !h.MustAccessByRole(ui.RoleButton, "file.png").Disabled {
 			t.Fatal("independent disabled state was lost")
@@ -132,10 +134,10 @@ func TestMessageActionsRejectSecondaryCapture(t *testing.T) {
 	calls := 0
 	h := testkit.New(t, func() {
 		speechbubble.Bubble(speechbubble.Options{
-			Text: text, PreviewLines: -1, InlineTags: []speechbubble.InlineTag{{End: len(text)}},
+			Text: prop.Str(text), PreviewLines: -1, InlineTags: []speechbubble.InlineTag{{End: len(text)}},
 			OnInlineTagClick: func(speechbubble.InlineTag) { calls++ },
 			Attachments: func() {
-				speechbubble.Attachment(speechbubble.AttachmentOptions{Name: "File", OnOpen: func() { calls++ }})
+				speechbubble.Attachment(speechbubble.AttachmentOptions{Name: prop.Str("File"), OnOpen: func() { calls++ }})
 			},
 		})
 	}, testkit.WithSize(400, 250))
@@ -165,7 +167,9 @@ func TestLongBubbleScrollsWithHost(t *testing.T) {
 	scroll := ui.NewScrollState()
 	h := testkit.New(t, func() {
 		ui.ScrollView().Style(s.Size(s.Fill)).TrackScroll(scroll).Children(func() {
-			speechbubble.Bubble(speechbubble.Options{Expanded: open, Text: strings.Repeat("Long message line.\n", 45), Metadata: "End of message", ReduceMotion: true})
+			theme.WithReducedMotion(ui.NewSignal(true), func() {
+				speechbubble.Bubble(speechbubble.Options{Expanded: open, Text: prop.Str(strings.Repeat("Long message line.\n", 45)), Metadata: prop.Str("End of message")})
+			})
 		})
 	}, testkit.WithSize(400, 300))
 	h.SetLocale("en")
@@ -184,42 +188,44 @@ func TestLongBubbleScrollsWithHost(t *testing.T) {
 func TestAttachmentCurrentOpenerAndFocusLoss(t *testing.T) {
 	var card ui.Element
 	var old, newer int
-	open := ui.NewSignalFunc(func() { old++ }, nil)
+	mode := ui.NewSignal(1)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill)).Children(func() {
-			card = speechbubble.Attachment(speechbubble.AttachmentOptions{Name: "Report", OnOpenFunc: open.Get})
+			ui.DynamicOn(mode.Get, func(m int) {
+				var onOpen func()
+				switch m {
+				case 1:
+					onOpen = func() { old++ }
+				case 2:
+					onOpen = func() { newer++ }
+				}
+				card = speechbubble.Attachment(speechbubble.AttachmentOptions{Name: prop.Str("Report"), OnOpen: onOpen})
+			})
 			ui.Button("After")
 		})
 	}, testkit.WithSize(400, 240))
-	id := card.ID()
 	pt := card.Bounds().Center()
-	h.Press(pt, 0)
-	open.Set(func() { newer++ })
-	h.Release(pt)
-	if old != 0 || newer != 1 || card.ID() != id {
-		t.Fatalf("opening after update old=%d new=%d", old, newer)
-	}
 	h.Press(pt, 0)
 	h.MustFocus("After")
 	h.Release(pt)
-	if newer != 1 {
+	if old != 0 {
 		t.Fatal("opened after focus moved away")
 	}
 	h.Press(pt, 0)
-	open.Set(nil)
+	mode.Set(0)
 	h.Release(pt)
-	if newer != 1 {
+	if old != 0 {
 		t.Fatal("revoked opener ran")
 	}
 	if _, ok := h.AccessByRole(ui.RoleButton, "Report"); ok {
 		t.Fatal("read-only card kept its button role")
 	}
-	open.Set(func() { newer++ })
+	mode.Set(2)
 	h.Frame()
 	h.MustFocus("Report")
 	h.Key(0, ui.KeyEnter)
-	if newer != 2 || card.ID() != id {
-		t.Fatal("replacement lost keyboard activation or card identity")
+	if newer != 1 {
+		t.Fatal("replacement lost keyboard activation")
 	}
 }
 
@@ -228,21 +234,27 @@ func TestContentBuilderIsolatesSlotLifetimes(t *testing.T) {
 	filename := ui.NewSignal("First file")
 	var body, card ui.Element
 	var bodyCleanups, cardCleanups int
-	builder := ui.NewSignalFunc(func() {
-		body = ui.Text(snapshot.Get())
-		ui.Text(func() string { return "Live " + snapshot.Get() })
-		ui.OnCleanup(func() { bodyCleanups++ })
-	}, nil)
+	phase := ui.NewSignal(0)
 	h := testkit.New(t, func() {
-		speechbubble.Bubble(speechbubble.Options{
-			ContentFunc: builder.Get, PreviewLines: -1, FullWidth: true,
-			Attachments: func() {
-				card = speechbubble.Attachment(speechbubble.AttachmentOptions{
-					Name: filename.Get(), OnOpen: func() {},
-					MetadataFunc: func() string { return "Live " + filename.Get() },
-				})
-				ui.OnCleanup(func() { cardCleanups++ })
-			},
+		ui.DynamicOn(phase.Get, func(p int) {
+			content := func() {
+				body = ui.Text(snapshot.Get())
+				ui.Text(func() string { return "Live " + snapshot.Get() })
+				ui.OnCleanup(func() { bodyCleanups++ })
+			}
+			if p == 1 {
+				content = func() { body = ui.Text("Replacement") }
+			}
+			speechbubble.Bubble(speechbubble.Options{
+				Content: content, PreviewLines: -1, FullWidth: true,
+				Attachments: func() {
+					card = speechbubble.Attachment(speechbubble.AttachmentOptions{
+						Name: prop.Str(filename.Get()), OnOpen: func() {},
+						Metadata: func() string { return "Live " + filename.Get() },
+					})
+					ui.OnCleanup(func() { cardCleanups++ })
+				},
+			})
 		})
 	}, testkit.WithSize(420, 300))
 	h.MustFocus("First file")
@@ -261,7 +273,7 @@ func TestContentBuilderIsolatesSlotLifetimes(t *testing.T) {
 	if !h.HasText("Initial body") || !h.HasText("Live Next body") || !h.HasText("Live Next file") || !h.Focused("First file") {
 		t.Fatal("mount snapshots or nested bindings changed lifetime")
 	}
-	builder.Set(func() { body = ui.Text("Replacement") })
+	phase.Set(1)
 	h.Frame()
 	if bodyCleanups != 1 || cardCleanups != 1 || oldBody.Valid() || oldCard.Valid() || !h.HasText("Replacement") || !h.HasText("Next file") || h.HasText("Live Next body") {
 		t.Fatalf("builder replacement left stale content or cleanup counts %d/%d", bodyCleanups, cardCleanups)
@@ -272,10 +284,12 @@ func TestInlineTagLiveFocusRing(t *testing.T) {
 	const text = "Before\nRun /plan next\nAfter"
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
-			speechbubble.Bubble(speechbubble.Options{
-				Text: text, FullWidth: true, PreviewLines: -1, ReduceMotion: true,
-				InlineTags:       []speechbubble.InlineTag{makeTag(text, "/plan", "plan", speechbubble.TagCommand, "")},
-				OnInlineTagClick: func(speechbubble.InlineTag) {},
+			theme.WithReducedMotion(ui.NewSignal(true), func() {
+				speechbubble.Bubble(speechbubble.Options{
+					Text: prop.Str(text), FullWidth: true, PreviewLines: -1,
+					InlineTags:       []speechbubble.InlineTag{makeTag(text, "/plan", "plan", speechbubble.TagCommand, "")},
+					OnInlineTagClick: func(speechbubble.InlineTag) {},
+				})
 			})
 		})
 	}, testkit.WithSize(440, 240), testkit.WithAppearanceOptions(theme.AppearanceOptions{}))

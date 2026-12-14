@@ -101,7 +101,8 @@ func (ctrl *listController) projectWindowPoint(pt ui.Point) (lx, ly float32, inW
 }
 
 func (ctrl *listController) handleSourcePointer(itemID string, fromSurface bool, sourceEl ui.Element, ev ui.PointerEvent) {
-	if !ctrl.alive {
+	c := ctrl.ctx()
+	if !ctrl.alive || c == nil {
 		return
 	}
 	st := ctrl.curState
@@ -127,7 +128,7 @@ func (ctrl *listController) handleSourcePointer(itemID string, fromSurface bool,
 		if idx < 0 || ctrl.snap.items[idx].Disabled || !ctrl.snap.config.movableAt(idx) {
 			return
 		}
-		if fromSurface && ctrl.current.dragHandle != HandleRow {
+		if fromSurface && ctrl.opts.DragHandle != HandleRow {
 			return
 		}
 		if st.drag.Commit != nil {
@@ -143,7 +144,7 @@ func (ctrl *listController) handleSourcePointer(itemID string, fromSurface bool,
 			lastWinPt:      ev.Window,
 			lastLocalX:     lx,
 			lastLocalY:     ly,
-			lastMoveTime:   ctrl.c.Now(),
+			lastMoveTime:   c.Now(),
 			rootHasPointer: inWin,
 		}
 		sample := reordercore.SourceSample{Pressed: true}
@@ -163,7 +164,7 @@ func (ctrl *listController) handleSourcePointer(itemID string, fromSurface bool,
 		lx, ly, inWin := ctrl.projectWindowPoint(ev.Window)
 		dx := lx - ctrl.ptr.lastLocalX
 		dy := ly - ctrl.ptr.lastLocalY
-		now := ctrl.c.Now()
+		now := c.Now()
 		dt := now.Sub(ctrl.ptr.lastMoveTime)
 		if dt > 0 && dt <= motion.DragVelocityWindow {
 			inst := float32(float64(dy) / dt.Seconds())
@@ -208,7 +209,7 @@ func (ctrl *listController) handleSourcePointer(itemID string, fromSurface bool,
 		ctrl.ptr.rootHasPointer = inWin
 
 		endVelY := float32(0)
-		if ctrl.c.Now().Sub(ctrl.ptr.lastMoveTime) <= motion.DragVelocityWindow {
+		if c.Now().Sub(ctrl.ptr.lastMoveTime) <= motion.DragVelocityWindow {
 			endVelY = ctrl.ptr.velY
 		}
 		insideSource := false
@@ -307,15 +308,15 @@ func (ctrl *listController) runPointerStep(activeRowIdx int, fromSurface bool, s
 	snap := ctrl.snap
 	items := snap.items
 	cfg := snap.config
-	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.current.surface))
+	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.opts.Surface))
 	scrollTarget := ctrl.activeScrollTarget()
 	scrollChanged := st.drag.PressID != "" && st.pressScroll != scrollTarget
 
 	var onSelect func(string)
-	if ctrl.onSelect != nil {
+	if ctrl.opts.OnSelect != nil {
 		onSelect = func(id string) {
 			if ctrl.checkAvailableSync() {
-				ctrl.onSelect(id)
+				ctrl.opts.OnSelect(id)
 			}
 		}
 	}
@@ -324,14 +325,14 @@ func (ctrl *listController) runPointerStep(activeRowIdx int, fromSurface bool, s
 		CanReorder:    ctrl.canReorder,
 		RootDisabled:  ctrl.curDisabled,
 		Reduced:       ctrl.curReduced,
-		AllowSurface:  ctrl.current.dragHandle == HandleRow,
+		AllowSurface:  ctrl.opts.DragHandle == HandleRow,
 		ScrollChanged: scrollChanged,
 		HasScroll:     scrollTarget != nil,
 		TopPad:        topPad,
 		Gap:           gap,
 		ListBounds:    ctrl.listLocalBounds(),
 		GestureIDs:    cfg.gestureIDs(st),
-		MovableAt:     cfg.movableAt,
+		MovableAt:     func(i int) bool { return cfg.movableAt(i) },
 		PollRow: func(i int, _, _ bool) reordercore.RowSample {
 			if i != activeRowIdx {
 				return reordercore.RowSample{}
@@ -347,7 +348,7 @@ func (ctrl *listController) runPointerStep(activeRowIdx int, fromSurface bool, s
 			}
 			return reordercore.SourceSample{}
 		},
-		RowBounds: ctrl.rowLocalBounds,
+		RowBounds: func(i int) reordercore.Rect { return ctrl.rowLocalBounds(i) },
 		EscapePressed: func() bool {
 			return escapePressed
 		},
@@ -404,12 +405,13 @@ func (ctrl *listController) runPointerStep(activeRowIdx int, fromSurface bool, s
 }
 
 func (ctrl *listController) stepAutoScroll(scroll *ui.ScrollState) {
+	c := ctrl.ctx()
 	st := ctrl.curState
-	if st == nil || scroll == nil || !ctrl.listEl.Valid() || !st.drag.Dragging() {
+	if c == nil || st == nil || scroll == nil || !ctrl.listEl.Valid() || !st.drag.Dragging() {
 		ctrl.stopAutoScroll()
 		return
 	}
-	if !ctrl.checkAvailableBase() || st.pressScroll != scroll {
+	if !ctrl.checkAvailableBase() || !ctrl.winActive.Peek() || st.pressScroll != scroll {
 		ctrl.stopAutoScroll()
 		return
 	}
@@ -424,7 +426,7 @@ func (ctrl *listController) stepAutoScroll(scroll *ui.ScrollState) {
 		MaxScrollY:    maxY,
 		PointerLocalX: ctrl.ptr.lastLocalX,
 		PointerLocalY: ctrl.ptr.lastLocalY,
-		Now:           ctrl.c.Now(),
+		Now:           c.Now(),
 	}, autoScrollConfig)
 
 	if res.Scrolled {
@@ -432,19 +434,18 @@ func (ctrl *listController) stepAutoScroll(scroll *ui.ScrollState) {
 	}
 	ctrl.stopAutoScroll()
 	if res.Schedule {
-		gen := ctrl.stateGen
 		wait := res.Wait
 		if wait <= 0 {
 			wait = autoScrollInitDT
 		}
-		ctrl.autoScrollCancel = ctrl.c.After(wait, func() {
+		ctrl.autoScrollCancel = c.After(wait, func() {
 			ctrl.autoScrollCancel = nil
-			if !ctrl.alive || ctrl.stateGen != gen || ctrl.curState != st || !ctrl.ptr.active || ctrl.ptr.canceled {
+			if !ctrl.alive || !ctrl.ptr.active || ctrl.ptr.canceled {
 				return
 			}
 			ui.Flush()
 			ctrl.refreshSnapshot(false)
-			if !ctrl.checkAvailableBase() || !st.drag.Dragging() || ctrl.activeScrollTarget() != scroll {
+			if !ctrl.checkAvailableBase() || !ctrl.winActive.Peek() || !st.drag.Dragging() || ctrl.activeScrollTarget() != scroll {
 				ctrl.stopAutoScroll()
 				return
 			}
@@ -460,7 +461,7 @@ func (ctrl *listController) stepAutoScroll(scroll *ui.ScrollState) {
 			}
 			ctrl.stepAutoScroll(scroll)
 			st.drag.UpdateLanding(idx, ctrl.ptr.lastLocalY, ctrl.snap.config.normalizeTarget, ctrl.snap.config.allowMove)
-			_, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.current.surface))
+			_, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.opts.Surface))
 			ctrl.applyRowPoses(true, st.drag.FromIndex, st.drag.ToIndex, st.drag.Slots, gap)
 			ctrl.syncVisualState()
 			st.bump()
@@ -507,23 +508,24 @@ func (ctrl *listController) detectHostPermutationFLIP() {
 		return
 	}
 	snap := ctrl.snap
-	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.current.surface))
+	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.opts.Surface))
 	var isHeader func(int) bool
-	if snap.config.grouped {
-		isHeader = snap.config.layout.IsHeader
+	if snap.config.grouped && snap.config.layout != nil {
+		layout := snap.config.layout
+		isHeader = func(i int) bool { return layout.IsHeader(i) }
 	}
 	seeded := reordercore.DetectHostPermutationFLIP(
 		&st.drag,
 		&st.identity,
 		itemSlice(snap.items),
 		ctrl.listLocalBounds(),
-		ctrl.rowLocalBounds,
+		func(i int) reordercore.Rect { return ctrl.rowLocalBounds(i) },
 		ctrl.idsValid,
 		ctrl.curReduced || !ctrl.canAnimateNow(),
 		ctrl.curDisabled,
 		topPad,
 		gap,
-		ctrl.current.compact,
+		ctrl.opts.Compact,
 		isHeader,
 	)
 	if seeded {
@@ -554,10 +556,11 @@ func (ctrl *listController) handleKeyboardMove(itemID string, dir reordercore.Ke
 		ctrl.syncVisualState()
 		ctrl.repaintAllRows()
 	}
-	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.current.surface))
+	topPad, gap := reordercore.SurfaceMetrics(surfaceKind(ctrl.opts.Surface))
 	var isHeader func(int) bool
-	if snap.config.grouped {
-		isHeader = snap.config.layout.IsHeader
+	if snap.config.grouped && snap.config.layout != nil {
+		layout := snap.config.layout
+		isHeader = func(i int) bool { return layout.IsHeader(i) }
 	}
 	created := reordercore.BeginKeyboardMove(
 		&st.drag,
@@ -567,11 +570,11 @@ func (ctrl *listController) handleKeyboardMove(itemID string, dir reordercore.Ke
 		snap.config.allowMove,
 		snap.config.gestureIDs(st),
 		ctrl.listLocalBounds(),
-		ctrl.rowLocalBounds,
+		func(i int) reordercore.Rect { return ctrl.rowLocalBounds(i) },
 		topPad,
 		gap,
 		ctrl.curReduced || !ctrl.canAnimateNow(),
-		ctrl.current.hideNumbers,
+		ctrl.opts.HideNumbers,
 		isHeader,
 		snap.config.ordinal,
 	)

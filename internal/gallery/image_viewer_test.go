@@ -98,7 +98,7 @@ func TestImageViewerGalleryFormsBilingualAndIdleLifecycle(t *testing.T) {
 			if index == 1 {
 				codeTall := imageViewerSource(1, locale, imageViewerCodeKey{Specimen: "tall", ShowCaption: true})
 				codeWide := imageViewerSource(1, locale, imageViewerCodeKey{Specimen: "wide", ShowCaption: false, Reduced: true})
-				if !strings.Contains(codeTall, "920 × 2640") || !strings.Contains(codeWide, "2400 × 860") || !strings.Contains(codeWide, "ReduceMotion: true") {
+				if !strings.Contains(codeTall, "920 × 2640") || !strings.Contains(codeWide, "2400 × 860") || !strings.Contains(codeWide, "theme.WithReducedMotion(ui.NewSignal(true), func() {") {
 					t.Fatalf("locale=%s bounds snippet did not track settings:\n%s\n---\n%s", locale, codeTall, codeWide)
 				}
 			}

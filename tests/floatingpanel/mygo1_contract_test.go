@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestFloatingPanelStateNilZeroAndOffWindowSafeAndFirstReadTracks(t *testing.T) {
@@ -62,10 +63,10 @@ func TestFloatingPanelStateNilZeroAndOffWindowSafeAndFirstReadTracks(t *testing.
 			observedDraft = reactiveState.Draft()
 			observedErr = reactiveState.Error()
 		})
-		floatingpanel.TextPanel(&reactiveState, src, floatingpanel.TextPanelOptions{
-			PanelOptions: floatingpanel.PanelOptions{Title: "Reactive", ReduceMotion: true},
+		floatingpanel.TextPanel(&reactiveState, constSource(src), floatingpanel.TextPanelOptions{
+			PanelOptions: floatingpanel.PanelOptions{Title: prop.Str("Reactive")},
 		})
-	}, testkit.WithSize(480, 320))
+	}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 
 	reactiveState.OpenDraft(nil, src)
 	tt.Frame()
@@ -89,62 +90,80 @@ func TestFloatingPanelConstantFuncClosuresZeroStaticEffects(t *testing.T) {
 	src := floatingpanel.Source{ID: "const", Revision: 1, Value: "Hello"}
 	st.OpenDraft(nil, src)
 	tt := testkit.New(t, func() {
-		floatingpanel.Trigger(&st, "Open", floatingpanel.TriggerOptions{
-			DisabledFunc: func() bool { return false },
-			AnchorFunc:   func() *floatingpanel.Anchor { return nil },
-			OnOpenFunc:   func() func() { return nil },
-		})
-		floatingpanel.TextPanel(&st, src, floatingpanel.TextPanelOptions{
+		floatingpanel.Trigger(&st, "Open", floatingpanel.TriggerOptions{})
+		floatingpanel.TextPanel(&st, constSource(src), floatingpanel.TextPanelOptions{
 			PanelOptions: floatingpanel.PanelOptions{
-				TitleFunc:           func() string { return "Static Title" },
-				SubtitleFunc:        func() string { return "Sub" },
-				WidthFunc:           func() float32 { return 300 },
-				PlacementFunc:       func() floatingpanel.Placement { return floatingpanel.PlacementBelow },
-				BackdropFunc:        func() floatingpanel.BackdropStyle { return floatingpanel.BackdropScrim },
-				ShowCloseButtonFunc: func() bool { return true },
-				ReduceMotionFunc:    func() bool { return true },
-				DisabledFunc:        func() bool { return false },
+				Title:           prop.Str("Static Title"),
+				Subtitle:        prop.Str("Sub"),
+				Width:           300,
+				Placement:       floatingpanel.PlacementBelow,
+				Backdrop:        floatingpanel.BackdropScrim,
+				ShowCloseButton: true,
 			},
-			SourceFunc:           func() floatingpanel.Source { return src },
-			LabelFunc:            func() string { return "Label" },
-			PlaceholderFunc:      func() string { return "Hint" },
-			MultilineFunc:        func() bool { return false },
-			MinLinesFunc:         func() int { return 3 },
-			MaxLinesFunc:         func() int { return 6 },
-			SubmitLabelFunc:      func() string { return "OK" },
-			CancelLabelFunc:      func() string { return "No" },
-			ConfirmUnchangedFunc: func() bool { return true },
-			BusyFunc:             func() bool { return false },
-			BusyTextFunc:         func() string { return "" },
+			Label:            prop.Str("Label"),
+			Placeholder:      prop.Str("Hint"),
+			Multiline:        false,
+			MinLines:         3,
+			MaxLines:         6,
+			SubmitLabel:      prop.Str("OK"),
+			CancelLabel:      prop.Str("No"),
+			ConfirmUnchanged: true,
+			Busy:             prop.False,
+			BusyText:         prop.Str(""),
 		})
-	}, testkit.WithSize(500, 360))
+	}, testkit.WithSize(500, 360), testkit.WithReduceMotion(true))
 	if !st.IsOpen() {
-		t.Fatal("panel failed to open with constant *Func options")
+		t.Fatal("panel failed to open with constant prop closures")
 	}
 	tt.Frame()
 }
 
-func TestFloatingPanelTriggerOuterDisabledLayerPreserved(t *testing.T) {
-	var st floatingpanel.State
-	ownDis := ui.NewSignal(true)
-	opens := 0
-	tt := testkit.New(t, func() {
-		floatingpanel.Trigger(&st, "Locked Open", floatingpanel.TriggerOptions{
-			DisabledFunc: ownDis.Get,
-			OnOpen:       func() { opens++; st.Open(nil) },
-		}).Disabled(true)
-		floatingpanel.Panel(&st, floatingpanel.PanelOptions{Title: "Panel", ReduceMotion: true}, nil, nil)
-	}, testkit.WithSize(400, 260))
+func TestFloatingPanelDisabledContract(t *testing.T) {
+	t.Run("Trigger", func(t *testing.T) {
+		opens := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				var st floatingpanel.State
+				return floatingpanel.Trigger(&st, "Open editor", floatingpanel.TriggerOptions{
+					OnOpen: func() { opens++ },
+				})
+			},
+			Trigger: func(h *testkit.Harness) {
+				h.MustClickRole(ui.RoleButton, "Open editor")
+			},
+			Fires: func() int { return opens },
+		})
+	})
 
-	// Flipping internal DisabledFunc true -> false must NOT clear caller .Disabled(true).
-	ownDis.Set(false)
-	tt.Frame()
-	if r, ok := tt.Find("Locked Open"); ok {
-		tt.ClickAt(ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2})
-	}
-	if opens != 0 || st.IsOpen() {
-		t.Fatalf("internal DisabledFunc(false) clobbered caller .Disabled(true): opens=%d open=%t", opens, st.IsOpen())
-	}
+	t.Run("PanelOwner", func(t *testing.T) {
+		var st floatingpanel.State
+		dis := ui.NewSignal(false)
+		closes := 0
+		tt := testkit.New(t, func() {
+			floatingpanel.Panel(&st, floatingpanel.PanelOptions{
+				Title:   prop.Str("Owned Panel"),
+				OnClose: func() { closes++ },
+			}, func() { ui.Button("Inside").AutoFocus() }, nil).Disabled(dis)
+		}, testkit.WithSize(420, 260), testkit.WithReduceMotion(true))
+		st.Open(nil)
+		tt.Frame()
+		if !st.IsOpen() {
+			t.Fatal("panel did not open when enabled")
+		}
+		dis.Set(true)
+		tt.Frame()
+		tt.Frame()
+		if st.IsOpen() || closes != 1 {
+			t.Fatalf("disabling Panel owner did not retire open panel: open=%t closes=%d", st.IsOpen(), closes)
+		}
+		dis.Set(false)
+		tt.Frame()
+		st.Open(nil)
+		tt.Frame()
+		if !st.IsOpen() {
+			t.Fatal("panel did not reopen after re-enabling owner")
+		}
+	})
 }
 
 func TestFloatingPanelSiblingSecondaryPressDoesNotTriggerAction(t *testing.T) {
@@ -175,10 +194,9 @@ func TestFloatingPanelSiblingSecondaryPressDoesNotTriggerAction(t *testing.T) {
 						floatingpanel.Trigger(&st, "Open panel", floatingpanel.TriggerOptions{})
 					})
 					floatingpanel.Panel(&st, floatingpanel.PanelOptions{
-						Title:        "Panel",
-						ReduceMotion: true,
+						Title: prop.Str("Panel"),
 					}, func() { ui.Text("Body") }, nil)
-				}, testkit.WithSize(520, 320))
+				}, testkit.WithSize(520, 320), testkit.WithReduceMotion(true))
 				tt.SetLocale("en")
 
 				stealPress(tt, center(t, tt, "Other"), center(t, tt, "Open panel"), nonPrimary)
@@ -209,20 +227,19 @@ func TestFloatingPanelSiblingSecondaryPressDoesNotTriggerAction(t *testing.T) {
 					st.OpenDraft(nil, src)
 					confirms := 0
 					tt := testkit.New(t, func() {
-						floatingpanel.TextPanel(&st, src, floatingpanel.TextPanelOptions{
+						floatingpanel.TextPanel(&st, constSource(src), floatingpanel.TextPanelOptions{
 							PanelOptions: floatingpanel.PanelOptions{
-								Title:           "Edit",
+								Title:           prop.Str("Edit"),
 								ShowCloseButton: true,
-								ReduceMotion:    true,
 							},
-							Label:            "Name",
+							Label:            prop.Str("Name"),
 							ConfirmUnchanged: true,
 							OnConfirm: func(floatingpanel.Change) error {
 								confirms++
 								return nil
 							},
 						})
-					}, testkit.WithSize(640, 400))
+					}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 					tt.SetLocale("en")
 
 					stealPress(tt, center(t, tt, target.buttonA), center(t, tt, target.buttonB), nonPrimary)
@@ -264,13 +281,12 @@ func TestFloatingPanelZeroFrameAnchorDisableBlocksHostSlotButtons(t *testing.T) 
 							hostBtn = button.Button("Host action", button.Options{}).OnClick(func() { clicks++ })
 						}
 						if slot == "actions" {
-							floatingpanel.TextPanel(&st, src, floatingpanel.TextPanelOptions{
+							floatingpanel.TextPanel(&st, constSource(src), floatingpanel.TextPanelOptions{
 								PanelOptions: floatingpanel.PanelOptions{
-									Title:        "Edit",
-									ReduceMotion: false,
-									OnClose:      func() { closes++ },
+									Title:   prop.Str("Edit"),
+									OnClose: func() { closes++ },
 								},
-								Label:   "Name",
+								Label:   prop.Str("Name"),
 								Actions: makeHostBtn,
 							})
 						} else {
@@ -282,9 +298,8 @@ func TestFloatingPanelZeroFrameAnchorDisableBlocksHostSlotButtons(t *testing.T) 
 								footer = makeHostBtn
 							}
 							floatingpanel.Panel(&st, floatingpanel.PanelOptions{
-								Title:        "Panel",
-								ReduceMotion: false,
-								OnClose:      func() { closes++ },
+								Title:   prop.Str("Panel"),
+								OnClose: func() { closes++ },
 							}, body, footer)
 						}
 					})
@@ -362,10 +377,9 @@ func TestFloatingPanelTriggerSupersededAnchorDoesNotOpen(t *testing.T) {
 					})
 				})
 				floatingpanel.Panel(&st, floatingpanel.PanelOptions{
-					Title:        "Shared Panel",
-					ReduceMotion: true,
+					Title: prop.Str("Shared Panel"),
 				}, func() { ui.Text("Body") }, nil)
-			}, testkit.WithSize(560, 320))
+			}, testkit.WithSize(560, 320), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 
 			oldBtn, ok := tt.AccessByRole(ui.RoleButton, "Old trigger")
@@ -418,10 +432,9 @@ func TestFloatingPanelOnCloseSyncReopenAndSourceSwapFocusAndCounts(t *testing.T)
 			anchorA.Bind(ui.Button("Anchor A"))
 			anchorB.Bind(ui.Button("Anchor B"))
 		})
-		floatingpanel.TextPanel(&st, srcA, floatingpanel.TextPanelOptions{
+		floatingpanel.TextPanel(&st, srcSig.Get, floatingpanel.TextPanelOptions{
 			PanelOptions: floatingpanel.PanelOptions{
-				Title:        "Rename",
-				ReduceMotion: true,
+				Title: prop.Str("Rename"),
 				OnClose: func() {
 					closeCount++
 					if closeCount == 1 {
@@ -431,15 +444,14 @@ func TestFloatingPanelOnCloseSyncReopenAndSourceSwapFocusAndCounts(t *testing.T)
 					}
 				},
 			},
-			SourceFunc:       srcSig.Get,
-			Label:            "Item name",
+			Label:            prop.Str("Item name"),
 			ConfirmUnchanged: true,
 			OnConfirm: func(ch floatingpanel.Change) error {
 				confirmed = append(confirmed, ch)
 				return nil
 			},
 		})
-	}, testkit.WithSize(640, 400))
+	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	st.OpenDraft(&anchorA, srcA)
@@ -491,26 +503,25 @@ func TestFloatingPanelCallbackSyncSessionSwapDoesNotCloseNewSession(t *testing.T
 	stA.OpenDraft(nil, srcA)
 
 	tt := testkit.New(t, func() {
-		floatingpanel.TextPanel(nil, srcA, floatingpanel.TextPanelOptions{
-			PanelOptions: floatingpanel.PanelOptions{
-				StateFunc:    stateSig.Get,
-				Title:        "Swap Panel",
-				ReduceMotion: true,
-			},
-			SourceFunc:       srcSig.Get,
-			Label:            "Field",
-			ConfirmUnchanged: true,
-			OnConfirm: func(ch floatingpanel.Change) error {
-				// Synchronously switch to state B and open session B + ui.Flush()
-				// inside OnConfirm. Returning nil must NOT close session B.
-				srcSig.Set(srcB)
-				stB.OpenDraft(nil, srcB)
-				stateSig.Set(&stB)
-				ui.Flush()
-				return nil
-			},
+		ui.DynamicOn(stateSig.Get, func(st *floatingpanel.State) {
+			floatingpanel.TextPanel(st, srcSig.Get, floatingpanel.TextPanelOptions{
+				PanelOptions: floatingpanel.PanelOptions{
+					Title: prop.Str("Swap Panel"),
+				},
+				Label:            prop.Str("Field"),
+				ConfirmUnchanged: true,
+				OnConfirm: func(ch floatingpanel.Change) error {
+					// Synchronously switch to state B and open session B + ui.Flush()
+					// inside OnConfirm. Returning nil must NOT close session B.
+					srcSig.Set(srcB)
+					stB.OpenDraft(nil, srcB)
+					stateSig.Set(&stB)
+					ui.Flush()
+					return nil
+				},
+			})
 		})
-	}, testkit.WithSize(640, 400))
+	}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	if err := tt.Click("Save"); err != nil {
@@ -532,14 +543,13 @@ func TestFloatingPanelDynamicNativeThemedSubtreeUpdatesSurface(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Themed(subTheme).Children(func() {
 			floatingpanel.Panel(&st, floatingpanel.PanelOptions{
-				Title:        "Themed Panel",
-				Backdrop:     floatingpanel.BackdropNone,
-				ReduceMotion: true,
+				Title:    prop.Str("Themed Panel"),
+				Backdrop: floatingpanel.BackdropNone,
 			}, func() {
 				ui.Box().Style(s.Height(60))
 			}, nil)
 		})
-	}, testkit.WithSize(520, 360), testkit.WithPreferences(ui.Preferences{ReduceTransparency: true}))
+	}, testkit.WithSize(520, 360), testkit.WithPreferences(ui.Preferences{ReduceTransparency: true, ReduceMotion: true}))
 
 	dlg, ok := tt.AccessByRole(ui.RoleDialog, "Themed Panel")
 	if !ok {
@@ -563,8 +573,7 @@ func TestFloatingPanelSteadyStateZeroIdleTimersOverLongWindow(t *testing.T) {
 	st.Open(nil)
 	tt := testkit.New(t, func() {
 		floatingpanel.Panel(&st, floatingpanel.PanelOptions{
-			Title:        "Steady",
-			ReduceMotion: false,
+			Title: prop.Str("Steady"),
 		}, func() { ui.Text("Hello") }, nil)
 	}, testkit.WithSize(520, 360))
 

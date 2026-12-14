@@ -189,29 +189,32 @@ func (v *view) frontmatterButton() {
 			v.changeMode(ModeSource)
 		}
 	})
-	hovercard.HoverCard(b, func() hovercard.Options {
-		return hovercard.Options{Scope: &v.preview, Placement: hovercard.BottomStart, Width: 280, MaxHeight: 240, ReduceMotion: v.reduced(), Disabled: v.disabled()}
-	}, func() {
-		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
-			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
-				ui.Icon(icons.Braces()).Style(s.Size(theme.IconSmall), s.TextColor(s.Palette.TextMuted), s.NoShrink(true)).AccessHidden(true)
-				ui.Text(label).Style(paintutil.CaptionSize(v.tokens),
-					s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+	theme.WithReducedMotion(readers.Func[bool](func() bool { return v.reduced() }), func() {
+		hovercard.HoverCard(b, hovercard.Options{
+			Scope: &v.preview, Placement: hovercard.BottomStart, Width: 280, MaxHeight: 240,
+			Disabled: func() bool { return v.disabled() },
+		}, func() {
+			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight)).Children(func() {
+				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceMicro)).Children(func() {
+					ui.Icon(icons.Braces()).Style(s.Size(theme.IconSmall), s.TextColor(s.Palette.TextMuted), s.NoShrink(true)).AccessHidden(true)
+					ui.Text(label).Style(paintutil.CaptionSize(v.tokens),
+						s.FontWeight(s.Semibold), s.TextColor(s.Palette.Text), s.SingleLine(true), s.Ellipsis("…"), s.MinWidth(0))
+				})
+				ui.Box().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceTight), s.BorderWidth(theme.BorderWidthBase),
+					s.Dynamic(func() s.Attr {
+						tok := v.tokens.Get()
+						return s.Of(s.Background(tok.RestingSurface(tok.Surface.Inset)), s.BorderColor(tok.Border.Hairline), s.Radius(tok.Radius.Control))
+					})).Children(func() {
+					ui.Text(func() string { return strings.TrimSpace(v.Frontmatter()) }).Style(s.Dynamic(func() s.Attr {
+						tok := v.tokens.Get()
+						return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Secondary))
+					}))
+				})
+				ui.Text(v.label("FrontmatterClickHint")).Style(s.SingleLine(true), s.TextColor(s.Palette.TextMuted),
+					paintutil.MicroSize(v.tokens))
 			})
-			ui.Box().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceTight), s.BorderWidth(theme.BorderWidthBase),
-				s.Dynamic(func() s.Attr {
-					tok := v.tokens.Get()
-					return s.Of(s.Background(tok.RestingSurface(tok.Surface.Inset)), s.BorderColor(tok.Border.Hairline), s.Radius(tok.Radius.Control))
-				})).Children(func() {
-				ui.Text(func() string { return strings.TrimSpace(v.Frontmatter()) }).Style(s.Dynamic(func() s.Attr {
-					tok := v.tokens.Get()
-					return s.Of(s.Font(tok.Typography.MonoFont), s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Secondary))
-				}))
-			})
-			ui.Text(v.label("FrontmatterClickHint")).Style(s.SingleLine(true), s.TextColor(s.Palette.TextMuted),
-				paintutil.MicroSize(v.tokens))
 		})
-	})
+	}).Style(paintutil.AnchorStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 }
 
 func (v *view) modeSwitch(compact bool) {

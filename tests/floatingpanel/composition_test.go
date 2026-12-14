@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestCompositionChangesBetweenEventsAndTextKey(t *testing.T) {
@@ -27,13 +28,13 @@ func TestCompositionChangesBetweenEventsAndTextKey(t *testing.T) {
 				state.OpenDraft(nil, source)
 				confirms := 0
 				tt := testkit.New(t, func() {
-					floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
-						PanelOptions:     floatingpanel.PanelOptions{Title: "Edit", ReduceMotion: true},
+					floatingpanel.TextPanel(&state, constSource(source), floatingpanel.TextPanelOptions{
+						PanelOptions:     floatingpanel.PanelOptions{Title: prop.Str("Edit")},
 						Multiline:        tc.multiline,
 						ConfirmUnchanged: true,
 						OnConfirm:        func(floatingpanel.Change) error { confirms++; return nil },
 					})
-				}, testkit.WithSize(640, 400))
+				}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 
 				if !start {
 					tt.Compose("候", 1)
@@ -66,11 +67,10 @@ func TestMultilineTextPanelContentLayerCandidateKeysAndPostCompositionEnter(t *t
 	arrived := 0
 
 	tt := testkit.New(t, func() {
-		floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
+		floatingpanel.TextPanel(&state, constSource(source), floatingpanel.TextPanelOptions{
 			PanelOptions: floatingpanel.PanelOptions{
-				Title:        "Multiline Edit",
-				ReduceMotion: true,
-				OnClose:      func() { closes++ },
+				Title:   prop.Str("Multiline Edit"),
+				OnClose: func() { closes++ },
 				Configure: func(panel ui.Element) {
 					panel.ObserveInput(func(ev ui.InputEvent) {
 						if ev.Kind == ui.InputKeyDown && (ev.Key == ui.KeyEnter || ev.Key == ui.KeyEscape) {
@@ -79,12 +79,12 @@ func TestMultilineTextPanelContentLayerCandidateKeysAndPostCompositionEnter(t *t
 					})
 				},
 			},
-			Label:            "Body",
+			Label:            prop.Str("Body"),
 			Multiline:        true,
 			ConfirmUnchanged: true,
 			OnConfirm:        func(floatingpanel.Change) error { confirms++; return nil },
 		})
-	}, testkit.WithSize(640, 420))
+	}, testkit.WithSize(640, 420), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	if !tt.Focused("Body") {
@@ -137,10 +137,9 @@ func TestTextPanelSingleHandlerNoFrameCompositionSequencing(t *testing.T) {
 			order := make([]string, 0, 2)
 			var tt *testkit.Harness
 			tt = testkit.New(t, func() {
-				floatingpanel.TextPanel(&state, source, floatingpanel.TextPanelOptions{
+				floatingpanel.TextPanel(&state, constSource(source), floatingpanel.TextPanelOptions{
 					PanelOptions: floatingpanel.PanelOptions{
-						Title:        "Seq",
-						ReduceMotion: true,
+						Title: prop.Str("Seq"),
 						Configure: func(panel ui.Element) {
 							panel.ObserveInput(func(ev ui.InputEvent) {
 								if ev.Kind == ui.InputCompose {
@@ -153,7 +152,7 @@ func TestTextPanelSingleHandlerNoFrameCompositionSequencing(t *testing.T) {
 							})
 						},
 					},
-					Label:            "Field",
+					Label:            prop.Str("Field"),
 					Multiline:        false,
 					ConfirmUnchanged: true,
 					Actions: func() {
@@ -170,7 +169,7 @@ func TestTextPanelSingleHandlerNoFrameCompositionSequencing(t *testing.T) {
 					},
 					OnConfirm: func(floatingpanel.Change) error { confirms++; return nil },
 				})
-			}, testkit.WithSize(640, 400))
+			}, testkit.WithSize(640, 400), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 
 			if !tc.startBeforeKey {

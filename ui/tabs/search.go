@@ -436,328 +436,329 @@ func mountTabSearchPopover(st *tabsState) {
 		return resolveSearchPlaceholder(st.c, st.readSearch())
 	}
 
-	surface.PopoverWith(ui.Element{}, st.search.openSig, surface.PopoverOptions{
-		Placement:    surface.PlacementAuto,
-		Width:        tabSearchPopoverWidth,
-		MaxHeight:    tabSearchPopoverMaxHeight,
-		Padding:      theme.SpaceTight,
-		Gap:          theme.SpaceTight,
-		Role:         ui.RoleDialog,
-		LabelFunc:    labelFn,
-		AnchorReader: st.search.triggerSig,
-		DisabledFunc: func() bool {
-			return st.isDisabled() || st.readSearch() == nil || st.c.WindowHidden().Get()
-		},
-		OnDismiss: func() {
-			// Outside click / window dismiss closes the popover and clears
-			// transient search state without stealing focus from an outside target.
-			st.search.close(st, false)
-		},
-	}, func() {
-		filteredMemo := ui.NewMemoFunc(func() *searchFilteredSnap {
-			so := st.readSearch()
-			snap := st.snapMemo.Get()
-			q := st.search.querySig.Get()
-			dis := st.isDisabled()
-			var recent []TabSearchEntry
-			var hasRestore bool
-			if so != nil {
-				recent = resolveSearchRecent(so)
-				hasRestore = resolveSearchRestore(so) != nil
-			}
-			st.search.core.Open = true
-			st.search.core.Query = q
-			st.search.openView = snap.list
-			st.search.recentView = recent
-			openIdx, openHasIcon := tabscore.FilterOpenTabs(&st.search.core, &st.search.openView)
-			recentIdx, recentHasIcon := tabscore.FilterRecentEntries(&st.search.core, &st.search.recentView)
-
-			var openRows []Item
-			if len(openIdx) > 0 {
-				openRows = make([]Item, len(openIdx))
-				for i, idx := range openIdx {
-					openRows[i] = snap.list[idx]
-					openRows[i].Content = nil
+	paintutil.InertOwner().Disabled(func() bool {
+		return st.isDisabled() || st.readSearch() == nil || st.c.WindowHidden().Get()
+	}).Children(func() {
+		surface.PopoverWith(ui.Element{}, st.search.openSig, surface.PopoverOptions{
+			Placement:    surface.PlacementAuto,
+			Width:        tabSearchPopoverWidth,
+			MaxHeight:    tabSearchPopoverMaxHeight,
+			Padding:      theme.SpaceTight,
+			Gap:          theme.SpaceTight,
+			Role:         ui.RoleDialog,
+			Label:        labelFn,
+			AnchorReader: st.search.triggerSig,
+			OnDismiss: func() {
+				// Outside click / window dismiss closes the popover and clears
+				// transient search state without stealing focus from an outside target.
+				st.search.close(st, false)
+			},
+		}, func() {
+			filteredMemo := ui.NewMemoFunc(func() *searchFilteredSnap {
+				so := st.readSearch()
+				snap := st.snapMemo.Get()
+				q := st.search.querySig.Get()
+				dis := st.isDisabled()
+				var recent []TabSearchEntry
+				var hasRestore bool
+				if so != nil {
+					recent = resolveSearchRecent(so)
+					hasRestore = resolveSearchRestore(so) != nil
 				}
-			}
-			var recentRows []searchRecentRow
-			if len(recentIdx) > 0 {
-				st.search.core.PrepareRecentKeys(len(recentIdx))
-				recentRows = make([]searchRecentRow, len(recentIdx))
-				for pos, idx := range recentIdx {
-					recentRows[pos] = searchRecentRow{
-						key:   tabscore.RecentRowKey(&st.search.core, &st.search.recentView, recentIdx, pos),
-						entry: recent[idx],
+				st.search.core.Open = true
+				st.search.core.Query = q
+				st.search.openView = snap.list
+				st.search.recentView = recent
+				openIdx, openHasIcon := tabscore.FilterOpenTabs(&st.search.core, &st.search.openView)
+				recentIdx, recentHasIcon := tabscore.FilterRecentEntries(&st.search.core, &st.search.recentView)
+
+				var openRows []Item
+				if len(openIdx) > 0 {
+					openRows = make([]Item, len(openIdx))
+					for i, idx := range openIdx {
+						openRows[i] = snap.list[idx]
+						openRows[i].Content = nil
 					}
 				}
-				st.search.core.FinishRecentKeys()
-			}
-			st.search.openView = nil
-			st.search.recentView = nil
-			return &searchFilteredSnap{
-				openRows:       openRows,
-				openHasIcon:    openHasIcon,
-				recentRows:     recentRows,
-				recentHasIcon:  recentHasIcon,
-				recentDisabled: dis || !hasRestore,
-				query:          q,
-			}
-		}, searchFilteredEqual)
-
-		if st.itemsDyn {
-			readers.WatchSnapshot(st.snapMemo.Get, func(_, _ *tabSnapshot) {
-				st.search.reconcileCloseFocus(st)
-			})
-		}
-
-		var preedit *overlay.PreeditTracker
-
-		body := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight))
-		body.OnKey(func(k ui.KeyEvent) bool {
-			if k.Key == ui.KeyEscape && k.Mods == 0 {
-				if (preedit != nil && preedit.Marked()) || (st.search.inputEl != nil && st.search.inputEl.Valid() && ui.Untrack(st.search.inputEl.Composing)) {
-					return true
-				}
-				st.search.syncCoreOpenQuery()
-				if st.search.core.HandleEscape() {
-					st.search.querySig.Set("")
-					if st.search.inputEl != nil && st.search.inputEl.Valid() {
-						st.search.inputEl.Focus(ui.FocusOptions{PreventScroll: true})
+				var recentRows []searchRecentRow
+				if len(recentIdx) > 0 {
+					st.search.core.PrepareRecentKeys(len(recentIdx))
+					recentRows = make([]searchRecentRow, len(recentIdx))
+					for pos, idx := range recentIdx {
+						recentRows[pos] = searchRecentRow{
+							key:   tabscore.RecentRowKey(&st.search.core, &st.search.recentView, recentIdx, pos),
+							entry: recent[idx],
+						}
 					}
-					return true
+					st.search.core.FinishRecentKeys()
 				}
-				st.search.close(st, true)
-				return true
+				st.search.openView = nil
+				st.search.recentView = nil
+				return &searchFilteredSnap{
+					openRows:       openRows,
+					openHasIcon:    openHasIcon,
+					recentRows:     recentRows,
+					recentHasIcon:  recentHasIcon,
+					recentDisabled: dis || !hasRestore,
+					query:          q,
+				}
+			}, searchFilteredEqual)
+
+			if st.itemsDyn {
+				readers.WatchSnapshot(st.snapMemo.Get, func(_, _ *tabSnapshot) {
+					st.search.reconcileCloseFocus(st)
+				})
 			}
-			if k.Key == ui.KeyA && (k.Mods == ui.Ctrl|ui.Shift || k.Mods == ui.Super|ui.Shift) {
-				if st.c.FocusTakesText() {
-					return false
-				}
-				so := readers.UntrackValue(st.readSearch)
-				if so != nil && ui.Untrack(func() bool { return resolveSearchEnableShortcut(so) }) {
+
+			var preedit *overlay.PreeditTracker
+
+			body := ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight))
+			body.OnKey(func(k ui.KeyEvent) bool {
+				if k.Key == ui.KeyEscape && k.Mods == 0 {
+					if (preedit != nil && preedit.Marked()) || (st.search.inputEl != nil && st.search.inputEl.Valid() && ui.Untrack(st.search.inputEl.Composing)) {
+						return true
+					}
+					st.search.syncCoreOpenQuery()
+					if st.search.core.HandleEscape() {
+						st.search.querySig.Set("")
+						if st.search.inputEl != nil && st.search.inputEl.Valid() {
+							st.search.inputEl.Focus(ui.FocusOptions{PreventScroll: true})
+						}
+						return true
+					}
 					st.search.close(st, true)
 					return true
 				}
-			}
-			return false
-		})
+				if k.Key == ui.KeyA && (k.Mods == ui.Ctrl|ui.Shift || k.Mods == ui.Super|ui.Shift) {
+					if st.c.FocusTakesText() {
+						return false
+					}
+					so := readers.UntrackValue(st.readSearch)
+					if so != nil && ui.Untrack(func() bool { return resolveSearchEnableShortcut(so) }) {
+						st.search.close(st, true)
+						return true
+					}
+				}
+				return false
+			})
 
-		body.Children(func() {
-			// Header row: search input + optional shortcut hint badge.
-			ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceInline)).Children(func() {
-				ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-					hub := overlay.NewInputHub()
-					hub.Wrap(func() {
-						ed := input.SearchInput(st.search.querySig, input.SearchOptions{
-							Label:              labelFn,
-							Placeholder:        placeholderFn,
-							Size:               button.Small,
-							DisableEscapeClear: true,
-						})
-						ed.Disabled(st.isDisabled)
-						st.search.inputEl = ed
-						ui.OnCleanup(func() {
-							if st.search.inputEl == ed {
-								st.search.inputEl = nil
+			body.Children(func() {
+				// Header row: search input + optional shortcut hint badge.
+				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(theme.SpaceInline)).Children(func() {
+					ui.Box().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
+						hub := overlay.NewInputHub()
+						hub.Wrap(func() {
+							ed := input.SearchInput(st.search.querySig, input.SearchOptions{
+								Label:              labelFn,
+								Placeholder:        placeholderFn,
+								Size:               button.Small,
+								DisableEscapeClear: true,
+							})
+							ed.Disabled(st.isDisabled)
+							st.search.inputEl = ed
+							ui.OnCleanup(func() {
+								if st.search.inputEl == ed {
+									st.search.inputEl = nil
+								}
+							})
+							preedit = overlay.TrackPreedit(ed, hub)
+							ed.OnTextKey(func(k ui.TextKey) bool {
+								if preedit.Composing(k) {
+									return k.Key == ui.KeyEnter || k.Key == ui.KeyEscape || k.Key == ui.KeyDown || k.Key == ui.KeyUp
+								}
+								return false
+							})
+							ed.AutoFocus(ui.FocusOptions{PreventScroll: true})
+							ed.OnSubmit(func() {
+								if (preedit != nil && preedit.Marked()) || (ed.Valid() && ui.Untrack(ed.Composing)) {
+									return
+								}
+								st.search.submit(st)
+							})
+							if st.search.core.ConsumeJustOpened() {
+								ed.Focus(ui.FocusOptions{PreventScroll: true})
 							}
 						})
-						preedit = overlay.TrackPreedit(ed, hub)
-						ed.OnTextKey(func(k ui.TextKey) bool {
-							if preedit.Composing(k) {
-								return k.Key == ui.KeyEnter || k.Key == ui.KeyEscape || k.Key == ui.KeyDown || k.Key == ui.KeyUp
-							}
-							return false
-						})
-						ed.AutoFocus(ui.FocusOptions{PreventScroll: true})
-						ed.OnSubmit(func() {
-							if (preedit != nil && preedit.Marked()) || (ed.Valid() && ui.Untrack(ed.Composing)) {
-								return
-							}
-							st.search.submit(st)
-						})
-						if st.search.core.ConsumeJustOpened() {
-							ed.Focus(ui.FocusOptions{PreventScroll: true})
-						}
 					})
-				})
 
-				hintMemo := ui.NewMemo(func() string {
-					return resolveSearchShortcutHint(st.readSearch())
-				})
-				ui.Show(func() bool { return hintMemo.Get() != "" }, func() {
-					ui.Box().Style(
-						s.NoShrink(true),
-						s.Padding(theme.SpaceHairline, theme.SpaceInline),
-						s.BorderWidth(theme.BorderWidthBase),
-						s.Dynamic(func() s.Attr {
-							tok := st.tokens.Get()
-							return s.Of(
-								s.Radius(tok.Radius.Small),
-								s.Background(tok.Surface.Inset),
-								s.BorderColor(tok.Border.Subtle),
+					hintMemo := ui.NewMemo(func() string {
+						return resolveSearchShortcutHint(st.readSearch())
+					})
+					ui.Show(func() bool { return hintMemo.Get() != "" }, func() {
+						ui.Box().Style(
+							s.NoShrink(true),
+							s.Padding(theme.SpaceHairline, theme.SpaceInline),
+							s.BorderWidth(theme.BorderWidthBase),
+							s.Dynamic(func() s.Attr {
+								tok := st.tokens.Get()
+								return s.Of(
+									s.Radius(tok.Radius.Small),
+									s.Background(tok.Surface.Inset),
+									s.BorderColor(tok.Border.Subtle),
+								)
+							}),
+						).AccessHidden(true).Children(func() {
+							ui.Text(hintMemo).Style(
+								s.SingleLine(true),
+								paintutil.MicroCaption(st.tokens),
 							)
-						}),
-					).AccessHidden(true).Children(func() {
-						ui.Text(hintMemo).Style(
-							s.SingleLine(true),
-							paintutil.MicroCaption(st.tokens),
-						)
+						})
 					})
 				})
-			})
 
-			// Empty state when neither open tabs nor recently closed entries match.
-			ui.Show(func() bool {
-				fs := filteredMemo.Get()
-				return len(fs.openRows) == 0 && len(fs.recentRows) == 0
-			}, func() {
-				ui.Box().Style(
-					s.Width(s.Fill),
-					s.Padding(theme.SpaceGroup, theme.SpaceTight),
-					s.Align(s.Center),
-					s.Justify(s.Center),
-				).Children(func() {
-					ui.Text(func() string {
-						return i18n.TextFor(i18n.ResolveLocaleIn(st.c), "tabsSearchNoMatches", nil)
-					}).Role(ui.RoleStatus).Style(paintutil.Caption(st.tokens))
-				})
-			})
-
-			// Open tabs section.
-			openIDs := readers.MemoFunc(func() []string {
-				rows := filteredMemo.Get().openRows
-				if len(rows) == 0 {
-					return nil
-				}
-				ids := make([]string, len(rows))
-				for i, it := range rows {
-					ids[i] = it.ID
-				}
-				return ids
-			}, slices.Equal)
-
-			ui.Show(func() bool {
-				return len(filteredMemo.Get().openRows) > 0
-			}, func() {
-				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
-					ui.Row().Style(
+				// Empty state when neither open tabs nor recently closed entries match.
+				ui.Show(func() bool {
+					fs := filteredMemo.Get()
+					return len(fs.openRows) == 0 && len(fs.recentRows) == 0
+				}, func() {
+					ui.Box().Style(
 						s.Width(s.Fill),
-						s.MinWidth(0),
+						s.Padding(theme.SpaceGroup, theme.SpaceTight),
 						s.Align(s.Center),
-						s.Padding(theme.SpaceHairline, theme.SpaceInline),
-						s.Gap(theme.SpaceInline),
+						s.Justify(s.Center),
 					).Children(func() {
 						ui.Text(func() string {
-							return i18n.TextFor(i18n.ResolveLocaleIn(st.c), "tabsSearchOpen", nil)
-						}).Style(
-							s.Grow(1),
-							s.MinWidth(0),
-							s.SingleLine(true),
-							s.Ellipsis("…"),
-							s.FontWeight(s.Semibold),
-							paintutil.Caption(st.tokens),
-						)
-						ui.Text(func() string {
-							return strconv.Itoa(len(filteredMemo.Get().openRows))
-						}).Style(
-							s.NoShrink(true),
-							s.SingleLine(true),
-							s.FontFeatures("tnum"),
-							paintutil.MicroCaption(st.tokens),
-						).AccessHidden(true)
-					})
-
-					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceHairline)).Children(func() {
-						ui.For(openIDs.Get, func(id string) string { return id }, func(id string) {
-							renderTabSearchOpenRow(st, filteredMemo, id)
-						})
+							return i18n.TextFor(i18n.ResolveLocaleIn(st.c), "tabsSearchNoMatches", nil)
+						}).Role(ui.RoleStatus).Style(paintutil.Caption(st.tokens))
 					})
 				})
-			})
 
-			// Section divider between open tabs and recently closed.
-			ui.Show(func() bool {
-				fs := filteredMemo.Get()
-				return len(fs.openRows) > 0 && len(fs.recentRows) > 0
-			}, func() {
-				divider.Divider(divider.Options{Hairline: true, Decorative: true})
-			})
-
-			// Recently closed section.
-			recentKeys := readers.MemoFunc(func() []string {
-				rows := filteredMemo.Get().recentRows
-				if len(rows) == 0 {
-					return nil
-				}
-				keys := make([]string, len(rows))
-				for i, r := range rows {
-					keys[i] = r.key
-				}
-				return keys
-			}, slices.Equal)
-
-			ui.Show(func() bool {
-				return len(filteredMemo.Get().recentRows) > 0
-			}, func() {
-				ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
-					recentTitleFn := func() string {
-						return i18n.TextFor(i18n.ResolveLocaleIn(st.c), "tabsSearchRecentlyClosed", nil)
+				// Open tabs section.
+				openIDs := readers.MemoFunc(func() []string {
+					rows := filteredMemo.Get().openRows
+					if len(rows) == 0 {
+						return nil
 					}
-					toggleBtn := button.Button(recentTitleFn, button.Options{
-						Style: button.Style{
-							Variant: button.Quiet,
-							Size:    button.Compact,
-						},
-						Content: func() {
-							ui.DynamicOn(func() [2]bool {
-								return [2]bool{st.search.recentExpSig.Get(), st.dirReader.Get() == ui.RightToLeft}
-							}, func(k [2]bool) {
-								chevron := icons.ChevronRight()
-								if k[1] {
-									chevron = icons.ChevronLeft()
-								}
-								if k[0] {
-									chevron = icons.ChevronDown()
-								}
-								ui.Icon(chevron).Style(
-									s.Width(theme.IconMicro),
-									s.Height(theme.IconMicro),
-									s.NoShrink(true),
-									paintutil.MutedText(st.tokens),
-								).AccessHidden(true)
-							})
-							ui.Text(recentTitleFn).Style(
+					ids := make([]string, len(rows))
+					for i, it := range rows {
+						ids[i] = it.ID
+					}
+					return ids
+				}, slices.Equal)
+
+				ui.Show(func() bool {
+					return len(filteredMemo.Get().openRows) > 0
+				}, func() {
+					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
+						ui.Row().Style(
+							s.Width(s.Fill),
+							s.MinWidth(0),
+							s.Align(s.Center),
+							s.Padding(theme.SpaceHairline, theme.SpaceInline),
+							s.Gap(theme.SpaceInline),
+						).Children(func() {
+							ui.Text(func() string {
+								return i18n.TextFor(i18n.ResolveLocaleIn(st.c), "tabsSearchOpen", nil)
+							}).Style(
 								s.Grow(1),
 								s.MinWidth(0),
 								s.SingleLine(true),
 								s.Ellipsis("…"),
 								s.FontWeight(s.Semibold),
 								paintutil.Caption(st.tokens),
-							).AccessHidden(true)
+							)
 							ui.Text(func() string {
-								return strconv.Itoa(len(filteredMemo.Get().recentRows))
+								return strconv.Itoa(len(filteredMemo.Get().openRows))
 							}).Style(
 								s.NoShrink(true),
+								s.SingleLine(true),
 								s.FontFeatures("tnum"),
 								paintutil.MicroCaption(st.tokens),
 							).AccessHidden(true)
-						},
-					}).Style(
-						s.Width(s.Fill),
-						s.MinWidth(0),
-						s.Justify(s.Start),
-						s.Padding(0, theme.SpaceInline),
-					).Expanded(st.search.recentExpSig)
+						})
 
-					toggleBtn.OnClick(func() {
-						st.search.core.ToggleRecentExpanded()
-						st.search.recentExpSig.Set(st.search.core.RecentExpanded())
-					})
-
-					ui.Show(st.search.recentExpSig, func() {
 						ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceHairline)).Children(func() {
-							ui.For(recentKeys.Get, func(k string) string { return k }, func(rowKey string) {
-								renderTabSearchRecentRow(st, filteredMemo, rowKey)
+							ui.For(openIDs.Get, func(id string) string { return id }, func(id string) {
+								renderTabSearchOpenRow(st, filteredMemo, id)
+							})
+						})
+					})
+				})
+
+				// Section divider between open tabs and recently closed.
+				ui.Show(func() bool {
+					fs := filteredMemo.Get()
+					return len(fs.openRows) > 0 && len(fs.recentRows) > 0
+				}, func() {
+					divider.Divider(divider.Options{Hairline: true, Decorative: true})
+				})
+
+				// Recently closed section.
+				recentKeys := readers.MemoFunc(func() []string {
+					rows := filteredMemo.Get().recentRows
+					if len(rows) == 0 {
+						return nil
+					}
+					keys := make([]string, len(rows))
+					for i, r := range rows {
+						keys[i] = r.key
+					}
+					return keys
+				}, slices.Equal)
+
+				ui.Show(func() bool {
+					return len(filteredMemo.Get().recentRows) > 0
+				}, func() {
+					ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceMicro)).Children(func() {
+						recentTitleFn := func() string {
+							return i18n.TextFor(i18n.ResolveLocaleIn(st.c), "tabsSearchRecentlyClosed", nil)
+						}
+						toggleBtn := button.Button(recentTitleFn, button.Options{
+							Style: button.Style{
+								Variant: button.Quiet,
+								Size:    button.Compact,
+							},
+							Content: func() {
+								ui.DynamicOn(func() [2]bool {
+									return [2]bool{st.search.recentExpSig.Get(), st.dirReader.Get() == ui.RightToLeft}
+								}, func(k [2]bool) {
+									chevron := icons.ChevronRight()
+									if k[1] {
+										chevron = icons.ChevronLeft()
+									}
+									if k[0] {
+										chevron = icons.ChevronDown()
+									}
+									ui.Icon(chevron).Style(
+										s.Width(theme.IconMicro),
+										s.Height(theme.IconMicro),
+										s.NoShrink(true),
+										paintutil.MutedText(st.tokens),
+									).AccessHidden(true)
+								})
+								ui.Text(recentTitleFn).Style(
+									s.Grow(1),
+									s.MinWidth(0),
+									s.SingleLine(true),
+									s.Ellipsis("…"),
+									s.FontWeight(s.Semibold),
+									paintutil.Caption(st.tokens),
+								).AccessHidden(true)
+								ui.Text(func() string {
+									return strconv.Itoa(len(filteredMemo.Get().recentRows))
+								}).Style(
+									s.NoShrink(true),
+									s.FontFeatures("tnum"),
+									paintutil.MicroCaption(st.tokens),
+								).AccessHidden(true)
+							},
+						}).Style(
+							s.Width(s.Fill),
+							s.MinWidth(0),
+							s.Justify(s.Start),
+							s.Padding(0, theme.SpaceInline),
+						).Expanded(st.search.recentExpSig)
+
+						toggleBtn.OnClick(func() {
+							st.search.core.ToggleRecentExpanded()
+							st.search.recentExpSig.Set(st.search.core.RecentExpanded())
+						})
+
+						ui.Show(st.search.recentExpSig, func() {
+							ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceHairline)).Children(func() {
+								ui.For(recentKeys.Get, func(k string) string { return k }, func(rowKey string) {
+									renderTabSearchRecentRow(st, filteredMemo, rowKey)
+								})
 							})
 						})
 					})

@@ -14,6 +14,7 @@ package statusbarexample
 
 import (
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -33,47 +34,45 @@ func NewModel(segments []status.BarSegment, appearance *theme.Appearance) *Model
 
 func (m *Model) View() {
 	theme.AdoptAppearance(m.Appearance)
-	status.Bar(status.BarOptions{
-		Label:        "API Gateway",
-		SegmentsFunc: m.Segments.Get,
-		StartLabel:   "24h ago",
-		EndLabel:     "Now",
-		ShowLegend:   true,
-		ShowCounts:   true,
-		Inspection:   &m.Inspection,
+	status.Bar(m.Segments, status.BarOptions{
+		Label:      prop.Str("API Gateway"),
+		StartLabel: prop.Str("24h ago"),
+		EndLabel:   prop.Str("Now"),
+		ShowLegend: true,
+		ShowCounts: true,
+		Inspection: &m.Inspection,
 	})
 }
 ```
 
 Mount `m.View` once per window. On the UI thread, call `m.Segments.Set(next)`
-with each new snapshot. `SegmentsFunc` overrides the static `Segments` slice
-and drives both the strip and its built-in counts. The same pattern applies
-to `StatusesFunc` for a changing dictionary. To change the theme, call
-`m.Appearance.Set(nextAppearance)`.
+with each new snapshot. `status.Bar` accepts any `ui.ListValue[status.BarSegment]`
+(static slice, getter, signal, memo, or async) to drive both the strip and its
+built-in counts. Pass a `func() []status.BarStatus` getter to `Statuses` for a
+changing dictionary. To change the theme, call `m.Appearance.Set(nextAppearance)`.
 
 ## Standalone legend and counts
 
 Share one `*status.BarInspection` across a standalone `status.BarLegend` and
 one or more `status.Bar` strips. This helper takes `&m.Inspection` and
 `m.Segments` from the model above. Import `s "github.com/egoist/mygo/style"`
-alongside the example imports. `CountsFunc` derives the legend counts from
+alongside the example imports. `Counts` derives the legend counts from
 the same signal that feeds the strip.
 
 ```go
-func sharedLegendView(insp *status.BarInspection, segments ui.Reader[[]status.BarSegment]) {
+func sharedLegendView(insp *status.BarInspection, segments *ui.Signal[[]status.BarSegment]) {
 	ui.Column().Style(s.Width(s.Fill), s.Gap(theme.SpaceTight)).Children(func() {
-		status.BarLegend(status.BarLegendOptions{
-			CountsFunc: func() map[status.BarStatusID]int {
+		status.BarLegend(status.DefaultBarStatuses(), status.BarLegendOptions{
+			Counts: func() map[status.BarStatusID]int {
 				return status.CountBarSegments(segments.Get(), nil)
 			},
 			ShowCounts: true,
 			HideZero:   true,
 			Inspection: insp,
 		})
-		status.Bar(status.BarOptions{
-			Label:        "Worker Pool",
-			SegmentsFunc: segments.Get,
-			Inspection:   insp,
+		status.Bar(segments, status.BarOptions{
+			Label:      prop.Str("Worker Pool"),
+			Inspection: insp,
 		})
 	})
 }
@@ -117,10 +116,10 @@ neutral `BarUnknown` entry (and `CountBarSegments` counts them under
   inherits the active appearance. Passing an empty `Segments` slice renders a localized empty-state
   placeholder inset row (and still renders the legend if `ShowLegend: true`,
   with no counts).
-- **Optional counts and inspection.** `CountsFunc` and `InspectionFunc`
-  override `Counts` and `Inspection` respectively. A nil count map leaves
+- **Optional counts and inspection.** `BarLegendOptions.Counts` is a
+  `func() map[BarStatusID]int` getter; a nil getter or nil map leaves
   all statuses visible without count badges, regardless of `ShowCounts` or
-  `HideZero`. A nil inspection gives `BarLegend` or `Bar` local hover, focus
+  `HideZero`. A nil `Inspection` gives `BarLegend` or `Bar` local hover, focus
   and pin state. Share the same inspection pointer to link controls.
 - **`BarInspection` methods**: All four methods are nil-safe. `Pinned()` and
   `ActiveStatus()` track changes in a binding. `ActiveStatus()`
@@ -155,7 +154,7 @@ neutral `BarUnknown` entry (and `CountBarSegments` counts them under
   and optional `Description` (appended in full to the accessible label, while
   the visual floating tooltip clamps display to 3 lines). Idle settled bars
   schedule zero animation frames. Hidden, inactive, or disabled views suppress
-  motion and floating tooltips immediately, while `ReduceMotion` disables
-  transition animations and keeps period tooltips inspectable.
+  motion and floating tooltips immediately, while `theme.WithReducedMotion` (or
+  system reduced motion) disables transition animations and keeps period tooltips inspectable.
 
 [Implementation](../../ui/status)

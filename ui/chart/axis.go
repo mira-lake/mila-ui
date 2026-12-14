@@ -9,7 +9,10 @@ import (
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -29,7 +32,15 @@ func coreRange(r *LineChartRange) (chartcore.Range, bool) {
 	if r == nil {
 		return chartcore.Range{}, false
 	}
-	return chartcore.Range{Min: r.Min, Max: r.Max}, true
+	v := *r
+	return chartcore.Range{Min: v.Min, Max: v.Max}, true
+}
+
+func readRange(fn func() *LineChartRange) (chartcore.Range, bool) {
+	if fn == nil {
+		return chartcore.Range{}, false
+	}
+	return coreRange(fn())
 }
 
 func coreCurve(k chart.Curve) chartcore.Curve {
@@ -69,11 +80,12 @@ func toUITicks(src []chartcore.Tick) []chart.Tick {
 	return out
 }
 
-func trendLocale() chartcore.TrendLocale {
+func trendLocale(c *ui.Context) chartcore.TrendLocale {
+	locale := c.Locale()
 	return chartcore.TrendLocale{
-		Missing:      i18n.Text("lineMissing", nil),
-		ShareUnknown: i18n.Text("areaShareUnknown", nil),
-		Total:        i18n.Text("areaTotal", nil),
+		Missing:      i18n.TextFor(locale, "lineMissing", nil),
+		ShareUnknown: i18n.TextFor(locale, "areaShareUnknown", nil),
+		Total:        i18n.TextFor(locale, "areaTotal", nil),
 	}
 }
 
@@ -129,7 +141,6 @@ func axisMeasureFunc(font chartcore.FontKey, needed bool) func(string) float32 {
 	}
 	return func(label string) float32 {
 		return ui.ShapeText(label, style.Of(style.Font(font.Family), style.FontSize(font.Size), style.FontFeatures(font.Features)), 0).Width
-
 	}
 }
 
@@ -183,37 +194,35 @@ func chartDataTone(t theme.Tokens, color style.Color) theme.Tone {
 }
 
 type header struct {
-	state             *chartcore.TrendState
-	updates           *changes
-	colors            func() []style.Color
-	label, unit       string
-	hide              bool
-	disabled, reduced func() bool
-	target            func() string
-	change            func(string, bool) bool
-	onChange          func(string, bool)
+	state       *chartcore.TrendState
+	updates     *changes
+	colors      func() []style.Color
+	label, unit prop.Text
+	hide        bool
+	disabled    ui.Reader[bool]
+	target      func() string
+	change      func(string, bool) bool
+	onChange    func(string, bool)
 }
 
 func (h header) build() func() string {
+	c := ui.Current()
 	tokens := theme.TokensOf()
 	hover, focus := ui.NewSignal(""), ui.NewSignal("")
 	hasLegend := func() bool { h.updates.data.Get(); return !h.hide && len(h.state.Series()) > 0 }
-	ui.Show(func() bool { return hasLegend() || h.label != "" || h.unit != "" }, func() {
+	hasTitle := func() bool { return prop.ReadText(h.label) != "" || prop.ReadText(h.unit) != "" }
+	ui.Show(func() bool { return hasLegend() || hasTitle() }, func() {
 		ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Justify(style.SpaceBetween), style.Align(style.Center), style.GapX(12), style.GapY(6)).Children(func() {
-			if h.label != "" || h.unit != "" {
-				ui.Row().Style(style.Align(style.Baseline), style.Gap(6)).Children(func() {
-					if h.label != "" {
-						ui.Text(h.label).Style(style.FontWeight(600), style.Dynamic(func() style.Attr {
-							t := tokens.Get()
+			if h.label != nil || h.unit != nil {
+				ui.Show(hasTitle, func() {
+					ui.Row().Style(style.Align(style.Baseline), style.Gap(6)).Children(func() {
+						mount.OptionalText(h.label, style.FontWeight(600), theme.Style(func(t *theme.Tokens) style.Attr {
 							return style.Of(style.FontSize(t.Typography.Body), style.TextColor(t.Text.Primary))
 						}))
-					}
-					if h.unit != "" {
-						ui.Text(h.unit).Style(style.FontWeight(500), style.Dynamic(func() style.Attr {
-							t := tokens.Get()
+						mount.OptionalText(h.unit, style.FontWeight(500), theme.Style(func(t *theme.Tokens) style.Attr {
 							return style.Of(style.FontSize(t.Typography.Caption-.5), style.TextColor(t.Text.Tertiary))
 						}))
-					}
+					})
 				})
 			}
 			ui.Show(hasLegend, func() {
@@ -232,7 +241,7 @@ func (h header) build() func() string {
 						}
 						return next
 					}, nil)
-					ui.For[string, string](func() []string { return items.Get().ids }, func(id string) string { return id }, func(id string) {
+					mount.ForStrings(func() []string { return items.Get().ids }, func(id string) {
 						label := func() string { return items.Get().labels[id] }
 						on := ui.NewSignal(h.state.SeriesVisible(id)).OwnedWrite()
 						ui.Watch(func() bool { h.updates.data.Get(); return h.state.SeriesVisible(id) }, func(v, _ bool) { on.Set(v) })
@@ -256,7 +265,7 @@ func (h header) build() func() string {
 									return style.Of(style.FontSize(t.Typography.Caption), style.TextColor(color), style.Strikethrough(!on.Get()))
 								}))
 							},
-						}).Disabled(h.disabled).Tooltip(i18n.Text("lineLegendHelp", nil)).Style(style.Padding(3, 8), style.Gap(6), style.Dynamic(func() style.Attr {
+						}).Tooltip(i18n.Live(c, "lineLegendHelp")).Style(style.Padding(3, 8), style.Gap(6), style.Dynamic(func() style.Attr {
 							t := tokens.Get()
 							if !on.Get() {
 								return style.Radius(t.Radius.Control)
@@ -283,7 +292,7 @@ func (h header) build() func() string {
 						ui.OnCleanup(func() { set(hover, false); set(focus, false) })
 						toggle.OnChange(func() {
 							v := on.Peek()
-							if !toggle.Valid() || h.disabled() || h.state.SeriesVisible(id) == v {
+							if !toggle.Valid() || h.disabled.Peek() || h.state.SeriesVisible(id) == v {
 								return
 							}
 							if h.change(id, v) && h.onChange != nil {
@@ -301,7 +310,7 @@ func (h header) build() func() string {
 							t := tokens.Get()
 							ui.Row().Style(style.Padding(3, 8), style.Gap(6), style.Align(style.Center)).Children(func() {
 								ui.Box().Style(style.Width(12), style.Height(2), style.Radius(theme.RadiusPill), style.Background(t.Chart.Threshold))
-								ui.Text(label).Style(style.FontSize(t.Typography.Caption), style.FontWeight(500), style.TextColor(t.Text.Secondary), style.NoWrap(true))
+								ui.Text(label).Style(paintutil.SecondaryCaption(tokens), style.FontWeight(500), style.NoWrap(true))
 							})
 						})
 					}
@@ -310,7 +319,7 @@ func (h header) build() func() string {
 		})
 	})
 	return func() string {
-		if h.disabled() {
+		if h.disabled.Get() {
 			return ""
 		}
 		if v := hover.Get(); v != "" {
@@ -320,17 +329,18 @@ func (h header) build() func() string {
 	}
 }
 
-func axisLabel(horizontal func() bool) func(chart.Side, chart.Tick) {
-	tokens := theme.TokensOf()
+func axisLabel(horizontal bool) func(chart.Side, chart.Tick) {
 	return func(side chart.Side, tick chart.Tick) {
-		ui.Text(tick.Label).Style(style.NoWrap(true), style.FontFeatures("tnum"), style.Dynamic(func() style.Attr {
-			t := tokens.Get()
-			base := style.Of(style.FontSize(t.Typography.Micro), style.TextColor(t.Chart.Axis))
-			if side == chart.Left && horizontal != nil && horizontal() {
-				return style.Of(base, style.MaxWidth(88), style.SingleLine(true))
-			}
-			return base
-		}))
+		el := ui.Text(tick.Label).Style(
+			style.NoWrap(true),
+			style.FontFeatures("tnum"),
+			theme.Style(func(t *theme.Tokens) style.Attr {
+				return style.Of(style.FontSize(t.Typography.Micro), style.TextColor(t.Chart.Axis))
+			}),
+		)
+		if side == chart.Left && horizontal {
+			el.Style(style.MaxWidth(88), style.SingleLine(true))
+		}
 	}
 }
 

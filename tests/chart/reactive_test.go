@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func pending(t *ui.Tester) bool { return t.FrameRequested() || t.Animating() || t.Timers() != 0 }
@@ -23,6 +24,30 @@ func newPlotTester(t testing.TB, view func(), w, h float32) *ui.Tester {
 	tt.Frame()
 	tt.Frame()
 	return tt
+}
+
+func newReducedPlotTester(t testing.TB, view func(), w, h float32) *ui.Tester {
+	t.Helper()
+	tt := testkit.New(t, view, testkit.WithSize(w, h), testkit.WithoutTheme(), testkit.WithReduceMotion(true)).Tester
+	tt.Frame()
+	tt.Frame()
+	return tt
+}
+
+func staticRange(r *chart.LineChartRange) func() *chart.LineChartRange {
+	return func() *chart.LineChartRange { return r }
+}
+
+func staticThresholds(th ...chart.LineChartThreshold) func() []chart.LineChartThreshold {
+	return func() []chart.LineChartThreshold { return th }
+}
+
+func staticTone(tone chart.SparklineTone) func() chart.SparklineTone {
+	return func() chart.SparklineTone { return tone }
+}
+
+func staticColor(c style.Color) func() style.Color {
+	return func() style.Color { return c }
 }
 
 func TestBarChartStationaryPointerWaitsForNewMarks(t *testing.T) {
@@ -45,7 +70,7 @@ func TestBarChartStationaryPointerWaitsForNewMarks(t *testing.T) {
 				t.Fatal(err)
 			}
 			view := newPlotTester(t, func() {
-				chart.BarChart(&state, chart.BarChartOptions{Mode: tc.mode, HideLegend: true, HideValueAxis: true, HideHelp: true, Range: &chart.LineChartRange{Min: 0, Max: 100}})
+				chart.BarChart(&state, chart.BarChartOptions{Mode: tc.mode, HideLegend: true, HideValueAxis: true, HideHelp: true, Range: staticRange(&chart.LineChartRange{Min: 0, Max: 100})})
 			}, 560, 400)
 			mark, ok := view.AccessNamed("First, Low: 40")
 			if !ok {
@@ -108,7 +133,7 @@ func TestBarChartEmptyTransition(t *testing.T) {
 					t.Fatal(err)
 				}
 				view := newPlotTester(t, func() {
-					chart.BarChart(&state, chart.BarChartOptions{Mode: tc.mode, Segmented: tc.segmented, HideLegend: true, HideValueAxis: true, Range: &chart.LineChartRange{Min: 0, Max: 100}})
+					chart.BarChart(&state, chart.BarChartOptions{Mode: tc.mode, Segmented: tc.segmented, HideLegend: true, HideValueAxis: true, Range: staticRange(&chart.LineChartRange{Min: 0, Max: 100})})
 				}, 540, 360)
 				data.Series[0].Values[0] = 50
 				if err := state.Replace(data); err != nil {
@@ -167,21 +192,21 @@ func TestPlotCaptureReplacement(t *testing.T) {
 			}
 			calls := 0
 			hit := func(string) { calls++ }
-			tester := newPlotTester(t, func() {
+			tester := newReducedPlotTester(t, func() {
 				switch kind {
 				case "line", "area":
-					opt := chart.LineChartOptions{Label: "Chart", ReduceMotion: true, HideLegend: true, OnActivate: hit}
+					opt := chart.LineChartOptions{Label: prop.Str("Chart"), HideLegend: true, OnActivate: hit}
 					if kind == "area" {
 						chart.AreaChart(&trend, chart.AreaChartOptions{LineChartOptions: opt})
 					} else {
 						chart.LineChart(&trend, opt)
 					}
 				case "pie":
-					chart.PieChart(&pie, chart.PieChartOptions{Label: "Chart", HideLegend: true, ReduceMotion: true, OnActivate: hit})
+					chart.PieChart(&pie, chart.PieChartOptions{Label: prop.Str("Chart"), HideLegend: true, OnActivate: hit})
 				case "bar":
-					chart.BarChart(&bars, chart.BarChartOptions{Label: "Chart", HideLegend: true, ReduceMotion: true, OnActivate: hit})
+					chart.BarChart(&bars, chart.BarChartOptions{Label: prop.Str("Chart"), HideLegend: true, OnActivate: hit})
 				case "sparkline":
-					chart.Sparkline(&samples, chart.SparklineOptions{Label: "Chart", ReduceMotion: true, OnActivate: hit})
+					chart.Sparkline(&samples, chart.SparklineOptions{Label: prop.Str("Chart"), OnActivate: hit})
 				}
 				ui.ButtonBase().Label("Next").Style(style.Height(40), style.Width(120))
 			}, 480, 540)
@@ -228,7 +253,7 @@ func TestChartStopsScheduledPaint(t *testing.T) {
 			visible := ui.NewSignal(true)
 			disabled := ui.NewSignal(false)
 			tester := newPlotTester(t, func() {
-				ui.Show(visible.Get, func() { f.build(disabled.Get) })
+				ui.Show(visible.Get, func() { f.build().Disabled(disabled) })
 			}, 420, 360)
 			tester.Advance(time.Second)
 			for seq, stop := range []string{"inactive", "disabled", "detach"} {
@@ -244,6 +269,7 @@ func TestChartStopsScheduledPaint(t *testing.T) {
 					tester.SetWindowActive(false)
 				case "disabled":
 					disabled.Set(true)
+					tester.Frame()
 				case "detach":
 					visible.Set(false)
 				}
@@ -268,9 +294,9 @@ func TestWideSparklineBaseline(t *testing.T) {
 	if err := state.Replace(chart.SparklineSnapshot{Points: []chart.SparklinePoint{{ID: "missing", Value: math.NaN()}}}); err != nil {
 		t.Fatal(err)
 	}
-	view := newPlotTester(t, func() {
+	view := newReducedPlotTester(t, func() {
 		ui.ScrollView().Style(style.Overflow(style.ScrollX), style.Width(300)).Children(func() {
-			chart.Sparkline(&state, chart.SparklineOptions{Width: 1 << 29, Height: 50, Static: true, ReduceMotion: true})
+			chart.Sparkline(&state, chart.SparklineOptions{Width: 1 << 29, Height: 50, Static: true})
 		})
 	}, 340, 100)
 	view.Frame()
@@ -290,7 +316,7 @@ func BenchmarkChartStream(b *testing.B) {
 					b.Fatal(err)
 				}
 				view := newPlotTester(b, func() {
-					chart.LineChart(&state, chart.LineChartOptions{Height: 180, HideLegend: true, Range: &chart.LineChartRange{Min: 0, Max: 100}})
+					chart.LineChart(&state, chart.LineChartOptions{Height: 180, HideLegend: true, Range: staticRange(&chart.LineChartRange{Min: 0, Max: 100})})
 				}, 640, 260)
 				view.Advance(time.Second)
 				values := data.Series[0].Values
@@ -323,9 +349,9 @@ func TestChartScopedPalette(t *testing.T) {
 		if err := state.Replace(data); err != nil {
 			t.Fatal(err)
 		}
-		return newPlotTester(t, func() {
+		return newReducedPlotTester(t, func() {
 			ui.Themed(palette).Children(func() {
-				chart.AreaChart(&state, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{HideLegend: true, ReduceMotion: true, Thresholds: []chart.LineChartThreshold{{Label: "Limit", Value: 10, Color: color}}}})
+				chart.AreaChart(&state, chart.AreaChartOptions{LineChartOptions: chart.LineChartOptions{HideLegend: true, Thresholds: staticThresholds(chart.LineChartThreshold{Label: "Limit", Value: 10, Color: color})}})
 			})
 		}, 420, 340)
 	}
@@ -344,22 +370,22 @@ func TestPlotDisabledLayersAndTransform(t *testing.T) {
 	if err := state.Replace(lineData()); err != nil {
 		t.Fatal(err)
 	}
-	local, parent, chain := ui.NewSignal(true), ui.NewSignal(false), ui.NewSignal(false)
+	parent, chain := ui.NewSignal(false), ui.NewSignal(true)
 	calls := 0
-	tester := newPlotTester(t, func() {
+	tester := newReducedPlotTester(t, func() {
 		ui.Column().Style(style.Width(style.Fill), style.Disabled(style.Pose(style.Transform{SkewX: 45, SkewY: 45}))).Disabled(parent).Children(func() {
-			chart.LineChart(&state, chart.LineChartOptions{Label: "Trend", HideLegend: true, DisabledFunc: local.Get, ReduceMotion: true, OnActivate: func(string) { calls++ }}).Disabled(chain)
+			chart.LineChart(&state, chart.LineChartOptions{Label: prop.Str("Trend"), HideLegend: true, OnActivate: func(string) { calls++ }}).Disabled(chain)
 		})
 	}, 480, 400)
 	plot, ok := tester.AccessByRole(ui.RoleGroup, "Trend")
 	if !ok || !plot.Disabled {
-		t.Fatal("outer enabled layer bypassed internal disable")
+		t.Fatal("chained disable did not disable plot")
 	}
 	at := plot.Bounds.Center()
 	tester.ClickAt(at)
-	local.Set(false)
+	chain.Set(false)
 	tester.Frame()
-	for _, gate := range []*ui.Signal[bool]{parent, chain, local} {
+	for _, gate := range []*ui.Signal[bool]{parent, chain} {
 		tester.PressButton(at, 0, 1)
 		gate.Set(true)
 		tester.Frame()
@@ -383,8 +409,8 @@ func TestSparklineTouchReentrantReplacement(t *testing.T) {
 		t.Fatal(err)
 	}
 	calls := 0
-	tester := newPlotTester(t, func() {
-		chart.Sparkline(&state, chart.SparklineOptions{Label: "Metric", ReduceMotion: true, OnInspect: func(id string) {
+	tester := newReducedPlotTester(t, func() {
+		chart.Sparkline(&state, chart.SparklineOptions{Label: prop.Str("Metric"), OnInspect: func(id string) {
 			if id == "" {
 				if err := state.Replace(chart.SparklineSnapshot{}); err != nil {
 					t.Fatal(err)

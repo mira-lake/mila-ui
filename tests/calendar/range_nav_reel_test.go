@@ -12,17 +12,18 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestCalendarDisabledDayInActiveRangePreservesFill(t *testing.T) {
 	today := time.Date(2026, time.May, 15, 0, 0, 0, 0, time.UTC)
-	val := calendar.CalendarValue{
+	val := newCalValue(calendar.CalendarValue{
 		DateRange: calendar.DateRange{
 			Start: time.Date(2026, time.May, 10, 0, 0, 0, 0, time.UTC),
 			End:   time.Date(2026, time.May, 14, 0, 0, 0, 0, time.UTC),
 		},
-	}
+	})
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
 			var st calendar.State
@@ -31,15 +32,13 @@ func TestCalendarDisabledDayInActiveRangePreservesFill(t *testing.T) {
 				ui.Column().Style(s.Dynamic(func() s.Attr {
 					return s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Get().Surface.Canvas), s.Padding(16))
 				})).Children(func() {
-					calendar.Calendar(&st, calendar.Options{
-						Label: "Schedule",
+					calendar.Calendar(&st, val, calendar.Options{
 						Mode:  calendar.CalendarRange,
-						Today: today,
-						Value: val,
-						Constraints: calendar.DateConstraints{
+						Today: constTime(today),
+						Constraints: constConstraints(calendar.DateConstraints{
 							DisabledDate: func(d time.Time) bool { return d.Day() == 12 },
-						},
-					})
+						}),
+					}).Label("Schedule")
 				})
 			}, testkit.WithSize(360, 360), testkit.WithMode(mode))
 			tt.SetLocale("en")
@@ -66,15 +65,15 @@ func TestCalendarNavigationArrowsRespectMinMax(t *testing.T) {
 
 	t.Run("day-single-month", func(t *testing.T) {
 		var st calendar.State
+		val := newCalValue(calendar.CalendarValue{})
 		tt := testkit.New(t, func() {
-			calendar.Calendar(&st, calendar.Options{
-				Label: "Bounded",
-				Today: today,
-				Constraints: calendar.DateConstraints{
+			calendar.Calendar(&st, val, calendar.Options{
+				Today: constTime(today),
+				Constraints: constConstraints(calendar.DateConstraints{
 					Min: minDay,
 					Max: maxDay,
-				},
-			})
+				}),
+			}).Label("Bounded")
 		}, testkit.WithSize(360, 360), testkit.WithMode(theme.AppearanceLight))
 		tt.SetLocale("en")
 
@@ -102,17 +101,17 @@ func TestCalendarNavigationArrowsRespectMinMax(t *testing.T) {
 
 	t.Run("two-month-grid-clamps-both-ends", func(t *testing.T) {
 		var st calendar.State
+		val := newCalValue(calendar.CalendarValue{})
 		tt := testkit.New(t, func() {
-			calendar.Calendar(&st, calendar.Options{
-				Label:  "Range",
+			calendar.Calendar(&st, val, calendar.Options{
 				Mode:   calendar.CalendarRange,
 				Months: 2,
-				Today:  today,
-				Constraints: calendar.DateConstraints{
+				Today:  constTime(today),
+				Constraints: constConstraints(calendar.DateConstraints{
 					Min: minDay,
 					Max: maxDay,
-				},
-			})
+				}),
+			}).Label("Range")
 		}, testkit.WithSize(760, 380), testkit.WithMode(theme.AppearanceLight))
 		tt.SetLocale("en")
 		prev, _ := tt.AccessByRole(ui.RoleButton, "Previous page")
@@ -134,14 +133,14 @@ func TestDatePickerPlaceholderColorAndDisabledHidesClear(t *testing.T) {
 			return s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Background(tok.Get().Surface.Canvas), s.Padding(20))
 		})).Children(func() {
 			calendar.DatePicker(&st, val, calendar.DatePickerOptions{
-				Label:        "Due",
-				Placeholder:  "Choose date",
-				Clearable:    true,
-				DisabledFunc: disabled.Get,
-			})
+				Label:       prop.Str("Due"),
+				Placeholder: prop.Str("Choose date"),
+				Clearable:   true,
+			}).Disabled(disabled)
 		})
 	}, testkit.WithSize(360, 140), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
+	tt.Frame()
 	tt.Frame()
 	tok := tt.Tokens().Peek()
 
@@ -151,6 +150,7 @@ func TestDatePickerPlaceholderColorAndDisabledHidesClear(t *testing.T) {
 
 	disabled.Set(false)
 	val.Set(time.Time{})
+	tt.Frame()
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, "Clear date"); ok {
 		t.Fatal("cleared DatePicker should not show clear button")
@@ -186,13 +186,12 @@ func TestDateReelColonSeparatorAndDateTimeGap(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 			calendar.DateReel(&st, val, calendar.DateReelOptions{
-				Label:        "Reminder",
-				Today:        moment,
-				Clock:        calendar.DateReelClock24,
-				ReduceMotion: true,
+				Label: prop.Str("Reminder"),
+				Today: constTime(moment),
+				Clock: calendar.DateReelClock24,
 			})
 		})
-	}, testkit.WithSize(520, 420), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(520, 420), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -229,13 +228,13 @@ func TestCalendarUnitGridKeyboardPagingRespectsMinMax(t *testing.T) {
 
 	t.Run("month-grid-clamped", func(t *testing.T) {
 		var st calendar.State
+		val := newCalValue(calendar.CalendarValue{})
 		tt := testkit.New(t, func() {
-			calendar.Calendar(&st, calendar.Options{
-				Label:       "Month",
+			calendar.Calendar(&st, val, calendar.Options{
 				Mode:        calendar.CalendarMonth,
-				Today:       today,
-				Constraints: calendar.DateConstraints{Min: minDay, Max: maxDay},
-			})
+				Today:       constTime(today),
+				Constraints: constConstraints(calendar.DateConstraints{Min: minDay, Max: maxDay}),
+			}).Label("Month")
 		}, testkit.WithSize(360, 360), testkit.WithMode(theme.AppearanceLight))
 		tt.SetLocale("en")
 		tt.MustClick("May")
@@ -251,13 +250,13 @@ func TestCalendarUnitGridKeyboardPagingRespectsMinMax(t *testing.T) {
 
 	t.Run("year-grid-clamped", func(t *testing.T) {
 		var st calendar.State
+		val := newCalValue(calendar.CalendarValue{})
 		tt := testkit.New(t, func() {
-			calendar.Calendar(&st, calendar.Options{
-				Label:       "Year",
+			calendar.Calendar(&st, val, calendar.Options{
 				Mode:        calendar.CalendarYear,
-				Today:       today,
-				Constraints: calendar.DateConstraints{Min: minDay, Max: maxDay},
-			})
+				Today:       constTime(today),
+				Constraints: constConstraints(calendar.DateConstraints{Min: minDay, Max: maxDay}),
+			}).Label("Year")
 		}, testkit.WithSize(360, 360), testkit.WithMode(theme.AppearanceLight))
 		tt.SetLocale("en")
 		tt.MustClick("2026")
@@ -273,13 +272,13 @@ func TestCalendarUnitGridKeyboardPagingRespectsMinMax(t *testing.T) {
 
 	t.Run("zoomed-day-grid-clamped", func(t *testing.T) {
 		var st calendar.State
+		val := newCalValue(calendar.CalendarValue{})
 		tt := testkit.New(t, func() {
-			calendar.Calendar(&st, calendar.Options{
-				Label:       "Day",
+			calendar.Calendar(&st, val, calendar.Options{
 				Mode:        calendar.CalendarDay,
-				Today:       today,
-				Constraints: calendar.DateConstraints{Min: minDay, Max: maxDay},
-			})
+				Today:       constTime(today),
+				Constraints: constConstraints(calendar.DateConstraints{Min: minDay, Max: maxDay}),
+			}).Label("Day")
 		}, testkit.WithSize(360, 360), testkit.WithMode(theme.AppearanceLight))
 		tt.SetLocale("en")
 		tt.MustClick("May 2026")
@@ -316,9 +315,9 @@ func TestDateRangePresetKeysAvoidAnonymousRepeatedAndHashCollisions(t *testing.T
 	val := ui.NewSignal(calendar.DateRange{})
 	tt := testkit.New(t, func() {
 		calendar.DateRangePicker(&st, val, calendar.DateRangePickerOptions{
-			Label:   "Period",
-			Today:   today,
-			Presets: presets,
+			Label:   prop.Str("Period"),
+			Today:   constTime(today),
+			Presets: constRangePresets(presets),
 		})
 	}, testkit.WithSize(520, 560), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")

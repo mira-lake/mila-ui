@@ -14,6 +14,7 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
@@ -21,7 +22,7 @@ import (
 var field calendar.DateFieldState
 day := ui.NewSignal(time.Time{})
 calendar.DatePicker(&field, day, calendar.DatePickerOptions{
-	Label: "Due date", Clearable: true, ShowToday: true,
+	Label: prop.Str("Due date"), Clearable: true, ShowToday: true,
 })
 ```
 
@@ -36,9 +37,7 @@ calendar arithmetic and its own DST/zone policy.
 
 ## Inline calendar
 
-Use `calendar.Options.Value` for a fixed selection. To display edits, create a
-selection with `ui.NewSignalFunc(calendar.CalendarValue{}, nil)` and pass
-its `Get` and `Set` methods as `ValueFunc` and `OnChange` respectively. Modes are `CalendarDay`,
+Pass a retained `*calendar.State` and `*ui.Signal[calendar.CalendarValue]` (constructed with `ui.NewSignalFunc(calendar.CalendarValue{}, nil)` because `CalendarValue` contains a `Days` slice) to `calendar.Calendar(state, value, o)`. Optional `Options.OnChange` observes edits after the signal updates. Modes are `CalendarDay`,
 `CalendarMultiple`, `CalendarRange`, `CalendarWeek`, `CalendarMonth`,
 `CalendarQuarter` and `CalendarYear`. `CalendarValue.Start/End` are inclusive;
 `Days` is the multiple-date selection, cloned before changes. Range mode emits
@@ -100,7 +99,7 @@ solid selected fills); pointer selection does not force a keyboard ring. While
 navigating by keyboard, pointer hover fills on cells are suppressed until actual
 pointer movement, pointer press, or focus leaves the calendar (disabling the
 calendar or hiding the window also clears this transient navigation state).
-`ReadOnly` allows navigation but blocks selection. `Disabled` blocks all actions.
+`ReadOnly` allows navigation but blocks selection. Disabling the returned `ui.Element` (via `.Disabled(...)`) or an ancestor blocks all actions.
 Opening a month's title in a two-month view focuses that month in its year grid.
 Choosing a month there navigates the view, including in read-only fields.
 The grid's roving Tab stop skips blocked days or whole units; changing constraints
@@ -129,12 +128,14 @@ up to `120 DIP`—while the confirmation bar remains fixed below both.
 var rangeField calendar.DateFieldState
 period := ui.NewSignal(calendar.DateRange{})
 calendar.DateRangePicker(&rangeField, period, calendar.DateRangePickerOptions{
-	Label: "Period", Clearable: true,
+	Label: prop.Str("Period"), Clearable: true,
 	Months: 2,
-	Presets: []calendar.DateRangePreset{
-		{ID: "last7", Label: "Last 7 days", Range: calendar.DateRange{
-			Start: today.AddDate(0, 0, -6), End: today,
-		}},
+	Presets: func() []calendar.DateRangePreset {
+		return []calendar.DateRangePreset{
+			{ID: "last7", Label: "Last 7 days", Range: calendar.DateRange{
+				Start: today.AddDate(0, 0, -6), End: today,
+			}},
+		}
 	},
 })
 ```
@@ -154,9 +155,8 @@ the confirmation footer remains fixed below both; popovers at least 420 DIP wide
 place the range draft summary and right-aligned Cancel/Apply actions on a single
 row, while narrower popovers stack the summary above the actions.
 
-Both fields return a zero `ui.Element{}` if the state or value signal is nil
-and the corresponding `StateFunc` or `ValueFunc` is absent. A function returning
-nil disables the field. The clear action appears for a populated, enabled
+Both fields return a zero `ui.Element{}` if the state or value signal is nil.
+Use `ui.DynamicOn` to swap state or value signal owners cleanly. The clear action appears for a populated, enabled
 field and is disabled in read-only mode. Both fields close and discard their
 candidate when the field or an ancestor is disabled, the route or window
 is hidden, the field is removed, or a different state or signal takes its place. The next opening starts from the current bound

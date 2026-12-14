@@ -259,7 +259,7 @@ func renderOverviewArtifacts(state *OverviewState, data OverviewData, o Overview
 						}
 						open := fieldSignal(&pop.open)
 						surface.PopoverWith(anchor, open, surface.PopoverOptions{
-							Label: detailsLabel, Configure: func(p ui.Element) {
+							Label: prop.Str(detailsLabel), Configure: func(p ui.Element) {
 								p.Style(s.Radius(itemTok.Radius.Card)).TabStop(true).FocusRing(false)
 								if pop.focus {
 									p.AutoFocus()
@@ -288,14 +288,14 @@ func renderOverviewArtifacts(state *OverviewState, data OverviewData, o Overview
 			}
 			ui.Column().Key("artifact-list").Style(s.MinWidth(0), s.Margin(0, -theme.SpaceInline)).Children(func() {
 				list.List(&state.artifactList, items, list.Options{
-					Label:         title,
+					Label:         prop.Str(title),
 					TrailingWidth: 36,
-					SelectedID:    state.ArtifactSelected,
-					EmptyMessage:  panelText("threadPanelOverviewNoArtifacts", nil),
-					Limit:         artLimit,
-					Expanded:      state.Expanded["artifacts"],
-					MoreLabel:     panelText("threadPanelMoreItems", map[string]any{"count": max(0, len(items)-artLimit)}),
-					LessLabel:     panelText("threadPanelLessItems", nil),
+					SelectedID:    prop.Str(state.ArtifactSelected),
+					EmptyMessage:  panelTextLive("threadPanelOverviewNoArtifacts", nil),
+					Limit:         func() int { return artLimit },
+					Expanded:      prop.Flag(state.Expanded["artifacts"]),
+					MoreLabel:     panelTextLive("threadPanelMoreItems", map[string]any{"count": max(0, len(items)-artLimit)}),
+					LessLabel:     panelTextLive("threadPanelLessItems", nil),
 					OnSelect: func(id string) {
 						defer state.Refresh()
 						if _, isAnon := anonRows[id]; isAnon {

@@ -122,7 +122,7 @@ func formatBarValue(v float64) string {
 }
 
 func (d *barChartDemo) options(index int, language string) chart.BarChartOptions {
-	o := chart.BarChartOptions{Label: barCopy(language, "ChartLabel"), Description: barCopy(language, "Keys"), Unit: "kToken", Height: 250, Horizontal: index == 1, DisabledFunc: d.Disabled.Get, ReduceMotionFunc: d.Reduced.Get, LoadingFunc: d.loading, ErrorFunc: func() string { return d.failure(language) }, FormatValue: formatBarValue}
+	o := chart.BarChartOptions{Label: prop.Str(barCopy(language, "ChartLabel")), Description: prop.Str(barCopy(language, "Keys")), Unit: prop.Str("kToken"), Height: 250, Horizontal: index == 1, Loading: d.loading, Error: func() string { return d.failure(language) }, FormatValue: formatBarValue}
 	if index == 3 {
 		o.Mode = chart.BarStacked
 	}
@@ -130,7 +130,7 @@ func (d *barChartDemo) options(index int, language string) chart.BarChartOptions
 		o.Mode = chart.BarNormalized
 	}
 	if index == 5 {
-		o.Label = barCopy(language, "DeltaLabel")
+		o.Label = prop.Str(barCopy(language, "DeltaLabel"))
 		o.NegativeColor = style.Palette.Danger
 	}
 
@@ -147,19 +147,24 @@ func renderBarChart(index int, d *barChartDemo, compact bool) {
 	})
 	o := d.options(index, language)
 	if compact {
-		o.Label, o.Description, o.Unit = "", "", ""
+		o.Label, o.Description, o.Unit = nil, nil, nil
 		o.Height = 96
 		o.HideLegend = true
-		o.ReduceMotionFunc = nil
-		o.ReduceMotion = true
 	}
-	ui.DynamicOn(d.empty, func(empty bool) {
-		state := &d.Chart
-		if empty {
-			state = &d.Empty
-		}
-		chart.BarChart(state, o)
-	})
+	mountChart := func() {
+		ui.DynamicOn(d.empty, func(empty bool) {
+			state := &d.Chart
+			if empty {
+				state = &d.Empty
+			}
+			chart.BarChart(state, o).Disabled(d.Disabled.Get)
+		})
+	}
+	if compact {
+		galleryWithReduced(prop.True, mountChart, style.Width(style.Fill), style.MinWidth(0))
+		return
+	}
+	galleryWithReduced(d.Reduced, mountChart, style.Width(style.Fill), style.MinWidth(0))
 }
 
 func (d *barChartDemo) source(index int, language string) string {
@@ -198,7 +203,7 @@ func (d *barChartDemo) source(index int, language string) string {
 			}
 			b.WriteString("    },\n")
 		}
-		b.WriteString("}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View\nchart.BarChart(&model.Chart, chart.BarChartOptions{\n")
+		b.WriteString("}\nif err := model.Chart.Replace(snapshot); err != nil { return err }\n\n// View\n")
 		mode := "chart.BarGrouped"
 		if index == 3 {
 			mode = "chart.BarStacked"
@@ -210,11 +215,23 @@ func (d *barChartDemo) source(index int, language string) string {
 		if index == 5 {
 			label = barCopy(language, "DeltaLabel")
 		}
-		fmt.Fprintf(&b, "    Label: %q, Description: %q, Unit: %q, Height: 250,\n    Mode: %s, Horizontal: %t, Disabled: %t, ReduceMotion: %t,\n    Loading: %t, Error: %q,\n    FormatValue: func(v float64) string {\n        v = math.Round(v*10) / 10\n        if v == 0 { v = 0 }\n        return fmt.Sprintf(\"%%g\", v)\n    },\n", label, barCopy(language, "Keys"), "kToken", mode, index == 1, d.Disabled.Get(), d.Reduced.Get(), d.Mode.Get() == 1, map[bool]string{true: lineCopy(language, "Failure")}[d.Mode.Get() == 2])
-		if index == 5 {
-			b.WriteString("    NegativeColor: style.Palette.Danger,\n")
+		loadStr := "prop.False"
+		if d.Mode.Get() == 1 {
+			loadStr = "prop.True"
 		}
-		b.WriteString("})")
+		negLine := ""
+		if index == 5 {
+			negLine = "    NegativeColor: style.Palette.Danger,\n"
+		}
+		disabledSuffix := ""
+		if d.Disabled.Get() {
+			disabledSuffix = ".Disabled(true)"
+		}
+		call := fmt.Sprintf("chart.BarChart(&model.Chart, chart.BarChartOptions{\n    Label: prop.Str(%q), Description: prop.Str(%q), Unit: prop.Str(%q), Height: 250,\n    Mode: %s, Horizontal: %t,\n    Loading: %s, Error: prop.Str(%q),\n    FormatValue: func(v float64) string {\n        v = math.Round(v*10) / 10\n        if v == 0 { v = 0 }\n        return fmt.Sprintf(\"%%g\", v)\n    },\n%s})%s", label, barCopy(language, "Keys"), "kToken", mode, index == 1, loadStr, map[bool]string{true: lineCopy(language, "Failure")}[d.Mode.Get() == 2], negLine, disabledSuffix)
+		if d.Reduced.Get() {
+			call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
+		}
+		b.WriteString(call)
 		return b.String()
 	})
 }

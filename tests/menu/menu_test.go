@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -50,7 +51,7 @@ func TestDropdownMenuNativeKeysDisabledAndCheckbox(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 			menu.DropdownMenu(open, groups, menu.Options{
-				Label:    "Actions",
+				Label:    prop.Str("Actions"),
 				OnAction: func(id string) { calls = append(calls, id) },
 			}).Disabled(disabled.Get)
 			ui.Box().Style(s.Height(240))
@@ -112,7 +113,7 @@ func TestDropdownMenuHoverGapEscapeAndIdle(t *testing.T) {
 	calls := 0
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(30)).Children(func() {
-			menu.DropdownMenu(open, menuChoices(), menu.Options{Label: "Actions", Hover: true, OnAction: func(string) { calls++ }})
+			menu.DropdownMenu(open, menuChoices(), menu.Options{Label: prop.Str("Actions"), Hover: true, OnAction: func(string) { calls++ }})
 		})
 	}, testkit.WithSize(600, 420), testkit.WithMode(theme.AppearanceLight))
 	tt := h.Tester
@@ -175,7 +176,7 @@ func TestDropdownMenuNoHoverUsesClick(t *testing.T) {
 	open := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(24)).Children(func() {
-			menu.DropdownMenu(open, menuChoices(), menu.Options{Label: "Actions", Hover: true, OnAction: func(string) {}})
+			menu.DropdownMenu(open, menuChoices(), menu.Options{Label: prop.Str("Actions"), Hover: true, OnAction: func(string) {}})
 		})
 	}, testkit.WithSize(400, 300), testkit.WithPreferences(ui.Preferences{NoHover: true, NoAnyHover: true}))
 	tt := h.Tester
@@ -198,7 +199,7 @@ func TestDropdownMenuPlacementAndWindowEdges(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 				ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
-					menu.DropdownMenu(open, menuChoices(), menu.Options{Label: "Actions", Placement: placement, Width: 220, OnAction: func(string) {}})
+					menu.DropdownMenu(open, menuChoices(), menu.Options{Label: prop.Str("Actions"), Placement: placement, Width: 220, OnAction: func(string) {}})
 				})
 			})
 		}, testkit.WithSize(1000, 700))
@@ -229,7 +230,7 @@ func TestDropdownMenuPlacementAndWindowEdges(t *testing.T) {
 		open := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.End), s.Justify(s.End), s.Padding(8)).Children(func() {
-				menu.DropdownMenu(open, menuChoices(), menu.Options{Label: "Actions", Placement: menu.MenuAfter, OnAction: func(string) {}})
+				menu.DropdownMenu(open, menuChoices(), menu.Options{Label: prop.Str("Actions"), Placement: menu.MenuAfter, OnAction: func(string) {}})
 			})
 		}, testkit.WithSize(320, 220))
 		tt := h.Tester
@@ -253,7 +254,7 @@ func TestDropdownMenuHeightKeyboardRevealAndSubmenu(t *testing.T) {
 	}
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
-			menu.DropdownMenu(open, groups, menu.Options{Label: "Actions", MaxHeight: 140, OnAction: func(id string) { selected = id }})
+			menu.DropdownMenu(open, groups, menu.Options{Label: prop.Str("Actions"), MaxHeight: 140, OnAction: func(id string) { selected = id }})
 		})
 	}, testkit.WithSize(390, 320))
 	tt := h.Tester
@@ -280,7 +281,7 @@ func TestDropdownMenuHeightKeyboardRevealAndSubmenu(t *testing.T) {
 	openSub := ui.NewSignal(false)
 	h2 := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
-			menu.DropdownMenu(openSub, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{{ID: "move", Label: "Move", Children: []menu.MenuGroup{{ID: "projects", Items: []menu.Entry{{ID: "ui", Label: "Mila UI"}}}}}}}}, menu.Options{Label: "Actions", OnAction: func(id string) { selected = id }})
+			menu.DropdownMenu(openSub, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{{ID: "move", Label: "Move", Children: []menu.MenuGroup{{ID: "projects", Items: []menu.Entry{{ID: "ui", Label: "Mila UI"}}}}}}}}, menu.Options{Label: prop.Str("Actions"), OnAction: func(id string) { selected = id }})
 		})
 	}, testkit.WithSize(390, 320))
 	tt2 := h2.Tester
@@ -311,7 +312,7 @@ func TestDropdownMenuDangerHighlightPixels(t *testing.T) {
 		open := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Padding(20)).Children(func() {
-				menu.DropdownMenu(open, []menu.MenuGroup{{ID: "actions", Items: []menu.Entry{{ID: "delete", Label: "Delete", Danger: true, Icon: icons.Trash2()}}}}, menu.Options{Label: "Actions", OnAction: func(string) {}})
+				menu.DropdownMenu(open, []menu.MenuGroup{{ID: "actions", Items: []menu.Entry{{ID: "delete", Label: "Delete", Danger: true, Icon: icons.Trash2()}}}}, menu.Options{Label: prop.Str("Actions"), OnAction: func(string) {}})
 			})
 		}, testkit.WithSize(390, 240), testkit.WithAppearanceOptions(options))
 		tt := h.Tester
@@ -351,7 +352,7 @@ func TestDropdownMenuHoverSubmenuStaysInsideNarrowWindow(t *testing.T) {
 	tree := []menu.MenuGroup{{ID: "root", Items: []menu.Entry{{ID: "move", Label: "Move", Children: []menu.MenuGroup{{ID: "projects", Items: []menu.Entry{{ID: "more", Label: "More", Children: leaf}}}}}}}}
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
-			menu.DropdownMenu(open, tree, menu.Options{Label: "Actions", Hover: true, OnAction: func(string) {}})
+			menu.DropdownMenu(open, tree, menu.Options{Label: prop.Str("Actions"), Hover: true, OnAction: func(string) {}})
 		})
 	}, testkit.WithSize(390, 400))
 	tt := h.Tester
@@ -383,7 +384,7 @@ func TestDropdownMenuResizeKeepsHighlightAndFitsWindow(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
 			ui.Row().Style(s.Width(s.Fill), s.Justify(s.Center)).Children(func() {
-				menu.DropdownMenu(open, menuChoices(), menu.Options{Label: "Actions", Placement: menu.MenuAfter, OnAction: func(id string) { selected = id }})
+				menu.DropdownMenu(open, menuChoices(), menu.Options{Label: prop.Str("Actions"), Placement: menu.MenuAfter, OnAction: func(id string) { selected = id }})
 			})
 		})
 	}, testkit.WithSize(800, 500))
@@ -407,9 +408,11 @@ func TestActionMenuCancelConfirmationActionIDDoesNotCollide(t *testing.T) {
 	invoked := ""
 	h := testkit.New(t, func() {
 		menu.ActionMenu(&state, menu.ActionMenuOptions{
-			ObjectID: "run-1", Title: "Run 1", TriggerLabel: "Run actions", CancelLabel: "Keep running",
-			Actions: []menu.ActionItem{
-				{ID: "cancel-confirmation", Label: "Cancel run", Danger: true, ConfirmLabel: "Confirm cancel run", OnInvoke: func(id string) { invoked = id }},
+			ObjectID: prop.Str("run-1"), Title: prop.Str("Run 1"), TriggerLabel: prop.Str("Run actions"), CancelLabel: prop.Str("Keep running"),
+			Actions: func() []menu.ActionItem {
+				return []menu.ActionItem{
+					{ID: "cancel-confirmation", Label: "Cancel run", Danger: true, ConfirmLabel: "Confirm cancel run", OnInvoke: func(id string) { invoked = id }},
+				}
 			},
 		}, ui.Element{})
 	}, testkit.WithSize(360, 280))
@@ -432,7 +435,7 @@ func TestMenuCommandsStayLeadingAndPreserveHints(t *testing.T) {
 			{ID: "cwd", Label: "切换工作目录", Prefix: "/cd", TrailingIcon: brands.OpenAI()},
 			{ID: "export", Label: "导出会话", Prefix: "/export", TrailingIcon: brands.OpenAI(), Shortcut: &menu.MenuShortcut{Hint: "Alt+E", Modifiers: ui.Alt, Key: ui.KeyE}},
 			{ID: "queue", Label: "原生队列", Prefix: "codex queue"},
-		}}}, menu.Options{Label: "Actions", OnAction: func(string) {}})
+		}}}, menu.Options{Label: prop.Str("Actions"), OnAction: func(string) {}})
 	}, testkit.WithSize(600, 500))
 	tt := h.Tester
 	var start float32
@@ -464,7 +467,7 @@ func TestDropdownEntryRequiresMatchingPrimaryPress(t *testing.T) {
 					{ID: "other", Label: "Other"},
 					{ID: "Run", Label: "Run"},
 					{ID: "Pinned", Label: "Pinned", Checked: checked, KeepOpen: true},
-				}}}, menu.Options{Label: "Actions", OnAction: func(id string) { actions = append(actions, id) }})
+				}}}, menu.Options{Label: prop.Str("Actions"), OnAction: func(id string) { actions = append(actions, id) }})
 			}, testkit.WithSize(480, 360))
 			h.MustClick("Actions")
 			a, b := h.MustFind("Other").Center(), h.MustFind(target).Center()
@@ -492,7 +495,7 @@ func TestDropdownTriggerDragSelectsEntry(t *testing.T) {
 	var actions []string
 	h := testkit.New(t, func() {
 		menu.DropdownMenu(open, menuChoices(), menu.Options{
-			Label: "Actions", OnAction: func(id string) { actions = append(actions, id) },
+			Label: prop.Str("Actions"), OnAction: func(id string) { actions = append(actions, id) },
 		})
 	}, testkit.WithSize(480, 360))
 	h.Press(h.MustFind("Actions").Center(), 0)
@@ -532,7 +535,7 @@ func TestDropdownImmediateInputAfterCaptureTransfer(t *testing.T) {
 				h := testkit.New(t, func() {
 					post = ui.Current().Post
 					menu.DropdownMenu(open, groups, menu.Options{
-						Label: "Actions", OnAction: func(id string) { actions = append(actions, id) },
+						Label: prop.Str("Actions"), OnAction: func(id string) { actions = append(actions, id) },
 					})
 				}, testkit.WithSize(760, 360), testkit.WithReduceMotion(true))
 				if kind == "submenu" {
@@ -571,7 +574,7 @@ func TestDropdownRemountAroundPostedRestore(t *testing.T) {
 			trigger = menu.DropdownMenu(ui.NewSignal(true), []menu.MenuGroup{{Items: []menu.Entry{
 				{ID: "other", Label: "Other"},
 				{ID: "run", Label: "Run", KeepOpen: true},
-			}}}, menu.Options{Label: "Actions", OnAction: func(id string) {
+			}}}, menu.Options{Label: prop.Str("Actions"), OnAction: func(id string) {
 				if id != "run" {
 					t.Errorf("unexpected action %q", id)
 				}
@@ -606,8 +609,7 @@ func TestDropdownMenuReduceMotionPreservesCustomIconOnly(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Row().Style(s.Padding(12)).Children(func() {
 				menu.DropdownMenu(open, menuChoices(), menu.Options{
-					Label:        "More",
-					ReduceMotion: reduceMotion,
+					Label: prop.Str("More"),
 					Trigger: button.Options{
 						Icon: icons.Ellipsis,
 						Style: button.Style{
@@ -619,7 +621,7 @@ func TestDropdownMenuReduceMotionPreservesCustomIconOnly(t *testing.T) {
 					OnAction: func(string) {},
 				})
 			})
-		}, testkit.WithSize(240, 200), testkit.WithReduceMotion(true))
+		}, testkit.WithSize(240, 200), testkit.WithReduceMotion(reduceMotion))
 		r := menuAccess(t, h.Tester, ui.RoleMenuButton, "More").Bounds
 		img := h.Image()
 		x0, y0 := int(r.X), int(r.Y)

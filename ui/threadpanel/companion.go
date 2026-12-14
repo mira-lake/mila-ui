@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -711,7 +712,7 @@ func renderCompanionAnchorAndPopovers(
 			Width:     overlayW,
 			MaxHeight: maxPopH,
 			NoPadding: true,
-			NoScroll:  true, Label: labels.Panel, Configure: func(p ui.Element) { p.TabStop(true).FocusRing(false).AutoFocus() }, OnDismiss: func() { state.anchorHandle.Focus() },
+			NoScroll:  true, Label: prop.Str(labels.Panel), Configure: func(p ui.Element) { p.TabStop(true).FocusRing(false).AutoFocus() }, OnDismiss: func() { state.anchorHandle.Focus() },
 		}, func() {
 			ui.ScrollView().Key("companion-overlay-scroll").
 				TrackScroll(scrollState(&state.overlayScroll)).

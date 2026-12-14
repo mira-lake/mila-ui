@@ -3,111 +3,46 @@ package heatmap
 import (
 	"fmt"
 	"math"
-	"slices"
-	"strconv"
 	"time"
 
 	mygoi18n "github.com/egoist/mygo/i18n"
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
-	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// ActivityHeatmapOptions controls a calendar chart. The host owns Label, Unit,
-// snapshots and all selection effects. Color tints the four nonzero levels;
-// zero uses the theme surface. Thresholds are three increasing positive upper
-// bounds; an all-zero array selects quarters of the peak. Invalid arrays fall
-// back to that automatic scale. Legend emphasis changes no underlying values.
-// Optional *Func fields override their static counterparts reactively when non-nil.
+// ActivityHeatmapOptions controls a calendar chart. The host owns snapshots and
+// all selection effects. Label, Unit, and Error are reactive text props.
+// Color tints the four nonzero levels; nil or zero uses the theme surface.
+// Thresholds returns three increasing positive upper bounds; nil or an all-zero
+// or invalid array selects quarters of the peak. Legend emphasis changes no
+// underlying values. Chain Element.Disabled on the returned element to disable
+// the chart, and call ActivityHeatmapState.SetCellSize to zoom cells live.
 type ActivityHeatmapOptions struct {
-	Label     string
-	LabelFunc func() string
-
-	Unit     string
-	UnitFunc func() string
-
-	Color     s.Color
-	ColorFunc func() s.Color
-
-	Thresholds     [3]float64
-	ThresholdsFunc func() [3]float64
-
-	// CellSize is the square side in DIPs, clamped to 9–32. Nonpositive or nonfinite uses 9.
-	CellSize     float32
-	CellSizeFunc func() float32
+	Label      prop.Text
+	Unit       prop.Text
+	Color      func() s.Color
+	Thresholds func() [3]float64
+	Loading    prop.Bool
+	// Error retains the previous visible snapshot while reporting a failed read.
+	Error prop.Text
 
 	// WeekStartsOn selects Sunday (default) or Monday.
-	WeekStartsOn     time.Weekday
-	WeekStartsOnFunc func() time.Weekday
-
-	ShowLegend     bool
-	ShowLegendFunc func() bool
-
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-
-	Disabled     bool
-	DisabledFunc func() bool
-
-	Loading     bool
-	LoadingFunc func() bool
-
-	// Error retains the previous visible snapshot while reporting a failed read.
-	Error     string
-	ErrorFunc func() string
-
-	// StateFunc optionally overrides the state parameter reactively.
-	StateFunc func() *ActivityHeatmapState
-
-	OnSelect func(HeatmapDay)
+	WeekStartsOn time.Weekday
+	ShowLegend   bool
+	OnSelect     func(HeatmapDay)
 	// FormatValue formats the exact total before native digit transitions. Nil uses %g.
 	FormatValue func(float64) string
 }
 
 const heatmapSweep = 600 * time.Millisecond
-
-type cellKey struct {
-	epoch uint64
-	date  string
-}
-
-// String returns the compact key shown in the automation tree.
-func (k cellKey) String() string {
-	return keyutil.HashKey("heatmap-cell-", strconv.FormatUint(k.epoch, 10), k.date)
-}
-
-type monthLabel struct {
-	text  string
-	left  float32
-	width float32
-}
-
-// String returns the compact key shown in the automation tree.
-func (m monthLabel) String() string {
-	// Adding zero gives both signs of zero the same spelling, as in Go equality.
-	return keyutil.HashKey("heatmap-month-", m.text, fmt.Sprintf("%g", m.left+0), fmt.Sprintf("%g", m.width+0))
-}
-
-type heatmapGeometry struct {
-	cellSize     float32
-	gap          float32
-	pitch        float32
-	offset       int
-	columns      int
-	firstDate    time.Time
-	hasFirstDate bool
-	rangeStart   string
-	rangeEnd     string
-}
 
 func normalizeCellSize(v float32) float32 {
 	if v <= 0 || math.IsNaN(float64(v)) || math.IsInf(float64(v), 0) {
@@ -143,7 +78,7 @@ func heatmapLevel(value float64, thresholds [3]float64) int {
 	return 4
 }
 
-func heatmapPalette(tok theme.Tokens, native *ui.Theme, accent s.Color) [5]s.Color {
+func heatmapPalette(tok *theme.Tokens, native *ui.Theme, accent s.Color) [5]s.Color {
 	if native == nil {
 		native = tok.Native
 	}
@@ -185,14 +120,17 @@ func heatmapDateLabel(c *ui.Context, tok *theme.Tokens, date time.Time, locale, 
 
 type heatmapController struct {
 	c               *ui.Context
+	st              *ActivityHeatmapState
 	o               ActivityHeatmapOptions
-	probe           *paintutil.HostProbe
-	disabledSize    ui.Reader[ui.Size]
+	weekStartsOn    time.Weekday
+	snapSig         *ui.Signal[uint64]
+	selSig          *ui.Signal[uint64]
+	cellSizeSig     *ui.Signal[float32]
+	effDisabled     ui.Reader[bool]
 	tokens          ui.Reader[*theme.Tokens]
 	reduced         ui.Reader[bool]
 	interactivePace ui.Reader[motion.FramePace]
 	rootEl          ui.Element
-	bodyEl          ui.Element
 	viewportEl      ui.Element
 	areaEl          ui.Element
 	rootInView      ui.Reader[bool]
@@ -200,23 +138,10 @@ type heatmapController struct {
 	winActive       ui.Reader[bool]
 	scroll          *ui.ScrollState
 	leaveGrace      *overlay.LeaveGrace
+	wavePacer       *mount.FramePacer
 
-	readState func() *ActivityHeatmapState
+	ownDisabledMemo *ui.Memo[bool]
 
-	labelMemo *ui.Memo[string]
-
-	unitMemo         *ui.Memo[string]
-	readColor        func() s.Color
-	readThresholds   func() [3]float64
-	readCellSize     func() float32
-	readWeekStartsOn func() time.Weekday
-	readShowLegend   func() bool
-	readOptDisabled  func() bool
-	readLoading      func() bool
-	readError        func() string
-	ownDisabledMemo  *ui.Memo[bool]
-
-	ownerEpochSig      *ui.Signal[uint64]
 	highlightSig       *ui.Signal[int]
 	levelOnSigs        [5]*ui.Signal[bool]
 	hoveredDateSig     *ui.Signal[string]
@@ -229,8 +154,6 @@ type heatmapController struct {
 	readoutLastDateSig *ui.Signal[string]
 	exitOpacity        *ui.Animated
 
-	owner        *ActivityHeatmapState
-	ownerEpoch   uint64
 	snapshot     *calendarSnapshot
 	offset       int
 	columns      int
@@ -245,49 +168,46 @@ type heatmapController struct {
 	pointerKnown bool
 	pointerX     float32
 	pointerY     float32
-	waveCancel   func()
-	waveAt       time.Time
 	alive        bool
 }
 
-func (ctrl *heatmapController) currentState() *ActivityHeatmapState {
-	return ctrl.readState()
-}
-
 func (ctrl *heatmapController) currentSnapshot() *calendarSnapshot {
-	_ = ctrl.ownerEpochSig.Get()
-	st := ctrl.currentState()
-	if st == nil {
-		return &emptySnapshot
-	}
-	snapSig, _ := st.ensureSignals()
-	_ = snapSig.Get()
-	return st.current()
+	_ = ctrl.snapSig.Get()
+	return ctrl.st.current()
 }
 
-func (ctrl *heatmapController) peekState() (st *ActivityHeatmapState) {
-	readers.Untrack(func() { st = ctrl.readState() })
-	return st
+func (ctrl *heatmapController) readColor() s.Color {
+	if ctrl.o.Color == nil {
+		return s.Color{}
+	}
+	return ctrl.o.Color()
+}
+
+func (ctrl *heatmapController) readThresholds() [3]float64 {
+	if ctrl.o.Thresholds == nil {
+		return [3]float64{}
+	}
+	return ctrl.o.Thresholds()
 }
 
 func (ctrl *heatmapController) isOwnDisabled() bool {
-	return ctrl.readOptDisabled() || ctrl.readLoading() || ctrl.readError() != ""
+	return prop.ReadBool(ctrl.o.Loading) || prop.ReadText(ctrl.o.Error) != ""
+}
+
+func (ctrl *heatmapController) peekOwnDisabled() bool {
+	return readers.PeekBool(ctrl.o.Loading) || readers.PeekText(ctrl.o.Error) != ""
 }
 
 func (ctrl *heatmapController) isDisabled() bool {
-	return ctrl.disabledSize.Get().Width > 0 || ctrl.isOwnDisabled()
+	return ctrl.effDisabled.Get() || ctrl.isOwnDisabled()
 }
 
 func (ctrl *heatmapController) peekDisabled() bool {
-	return ctrl.probe.IsDisabledSync() || ui.Untrack(ctrl.isOwnDisabled)
+	return ctrl.effDisabled.Peek() || ctrl.peekOwnDisabled()
 }
 
 func (ctrl *heatmapController) isReduced() bool {
 	return ctrl.reduced.Get() || ctrl.isDisabled()
-}
-
-func (ctrl *heatmapController) isNumericReduced() bool {
-	return ctrl.isReduced() || ctrl.winHidden.Get() || !ctrl.winActive.Get() || !ctrl.rootInView.Get()
 }
 
 func (ctrl *heatmapController) peekReduced() bool {
@@ -308,41 +228,6 @@ func (ctrl *heatmapController) repaintCells() {
 			el.Repaint()
 		}
 	}
-}
-
-func (ctrl *heatmapController) cancelWaveTimer() {
-	if ctrl.waveCancel != nil {
-		ctrl.waveCancel()
-		ctrl.waveCancel = nil
-		ctrl.waveAt = time.Time{}
-	}
-}
-
-func (ctrl *heatmapController) scheduleWaveFrame(p *ui.Painter) {
-	if !ctrl.alive || ctrl.peekDisabled() || ctrl.peekReduced() || ctrl.winHidden.Peek() || !ctrl.winActive.Peek() || !ctrl.rootInView.Peek() {
-		ctrl.cancelWaveTimer()
-		return
-	}
-	fps := ctrl.interactivePace.Peek().EffectiveFPS(p.Accelerated())
-	if fps <= 0 {
-		ctrl.cancelWaveTimer()
-		p.AnimationFrame()
-		return
-	}
-	delay := motion.FrameTimerDelay(float64(fps))
-	at := p.Now().Add(delay)
-	if ctrl.waveCancel != nil && !at.Before(ctrl.waveAt) {
-		return
-	}
-	ctrl.cancelWaveTimer()
-	ctrl.waveAt = at
-	ctrl.waveCancel = ctrl.c.After(delay, func() {
-		ctrl.waveCancel = nil
-		ctrl.waveAt = time.Time{}
-		if ctrl.alive && !ctrl.peekDisabled() && !ctrl.peekReduced() && !ctrl.winHidden.Peek() && ctrl.winActive.Peek() && ctrl.rootInView.Peek() {
-			ctrl.repaintCells()
-		}
-	})
 }
 
 func (ctrl *heatmapController) resetReadoutImmediate() {
@@ -366,7 +251,7 @@ func (ctrl *heatmapController) adoptWave(snapshot *calendarSnapshot, offset, col
 	if ctrl.snapshot == snapshot && ctrl.offset == offset && ctrl.colors == colors && ctrl.thresholds == thresholds {
 		if reduced {
 			ctrl.started = now.Add(-heatmapSweep)
-			ctrl.cancelWaveTimer()
+			ctrl.wavePacer.Cancel()
 		}
 		return
 	}
@@ -394,22 +279,18 @@ func (ctrl *heatmapController) adoptWave(snapshot *calendarSnapshot, offset, col
 	ctrl.colors, ctrl.thresholds = colors, thresholds
 	if reduced {
 		ctrl.started = now.Add(-heatmapSweep)
-		ctrl.cancelWaveTimer()
+		ctrl.wavePacer.Cancel()
 	} else {
 		ctrl.started = now
 	}
 	ctrl.repaintCells()
 }
 
-func (ctrl *heatmapController) moveWeek(epoch uint64, date string, delta int) {
-	if !ctrl.alive || ctrl.ownerEpoch != epoch || ctrl.peekDisabled() {
+func (ctrl *heatmapController) moveWeek(date string, delta int) {
+	if !ctrl.alive || ctrl.peekDisabled() {
 		return
 	}
-	st := ctrl.peekState()
-	if st == nil || st != ctrl.owner {
-		return
-	}
-	snap := st.current()
+	snap := ctrl.st.current()
 	i, ok := snap.dayIndex(date)
 	if !ok {
 		return
@@ -425,8 +306,8 @@ func (ctrl *heatmapController) moveWeek(epoch uint64, date string, delta int) {
 	}
 }
 
-func (ctrl *heatmapController) setCellHover(epoch uint64, date string, in bool) {
-	if !ctrl.alive || ctrl.ownerEpoch != epoch {
+func (ctrl *heatmapController) setCellHover(date string, in bool) {
+	if !ctrl.alive {
 		return
 	}
 	if in {
@@ -445,9 +326,8 @@ func (ctrl *heatmapController) setCellHover(epoch uint64, date string, in bool) 
 	}
 	if !ctrl.keyboardReadoutSig.Peek() && ctrl.peekReadoutAvailable() && !ctrl.readoutBlockedSig.Peek() {
 		ctrl.graceDateSig.Set(date)
-		myEpoch := epoch
 		ctrl.leaveGrace.Start(overlay.HoverPreviewCloseDelay, func() {
-			if ctrl.alive && ctrl.ownerEpoch == myEpoch && ctrl.hoveredDateSig.Peek() == "" {
+			if ctrl.alive && ctrl.hoveredDateSig.Peek() == "" {
 				ctrl.graceDateSig.Set("")
 			}
 		})
@@ -490,83 +370,47 @@ func (ctrl *heatmapController) activeReadoutDate(snap *calendarSnapshot) string 
 // single moving readout. Up/Down use the native roving focus group; Left/Right
 // move a week, Home/End reach the range endpoints, Enter/Space select a date.
 // Finite paint-only waves settle without rebuilding the view every frame.
-// Passing a nil state with nil StateFunc returns a zero Element.
+// Passing a nil state returns a zero Element.
 func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Element {
-	if st == nil && o.StateFunc == nil {
+	if st == nil {
 		return ui.Element{}
 	}
 
 	c := ui.Current()
+	snapSig, selSig, cellSizeSig := st.ensureSignals()
 	interactivePace := motion.PaceOf(motion.CadenceInteractive)
-	reduced := mount.LiveReduced(o.ReduceMotion, o.ReduceMotionFunc)
-	readState := readers.Live(st, o.StateFunc)
-	readLabel := readers.Live(o.Label, o.LabelFunc)
-	readUnit := readers.Live(o.Unit, o.UnitFunc)
-	readColor := readers.Live(o.Color, o.ColorFunc)
-	readThresholds := readers.Live(o.Thresholds, o.ThresholdsFunc)
-	readCellSize := func() float32 { return normalizeCellSize(readers.Resolve(o.CellSize, o.CellSizeFunc)) }
-	readWeekStartsOn := func() time.Weekday { return normalizeWeekStart(readers.Resolve(o.WeekStartsOn, o.WeekStartsOnFunc)) }
-	readShowLegend := readers.Live(o.ShowLegend, o.ShowLegendFunc)
-	readOptDisabled := readers.Live(o.Disabled, o.DisabledFunc)
-	readLoading := readers.Live(o.Loading, o.LoadingFunc)
-	readError := readers.Live(o.Error, o.ErrorFunc)
+	reduced := motion.Reduced(false)
 
 	root := ui.Column().
 		Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl)).
 		Role(ui.RoleGroup)
-	var labelMemo *ui.Memo[string]
-	if o.LabelFunc != nil {
-		labelMemo = ui.NewMemo(readLabel)
-		root.Label(labelMemo)
-	} else if o.Label != "" {
-		root.Label(o.Label)
-	}
-	var unitMemo *ui.Memo[string]
-	if o.UnitFunc != nil {
-		unitMemo = ui.NewMemo(readUnit)
-	}
-	if o.LoadingFunc != nil {
-		root.Busy(ui.NewMemo(readLoading))
-	} else if o.Loading {
-		root.Busy(true)
+	mount.BindLabel(root, o.Label)
+	if o.Loading != nil {
+		root.Busy(o.Loading)
 	}
 
 	rootInView := root.InView(ui.InViewOptions{})
-	probe := paintutil.NewHostProbe(false, nil, nil)
-	probe.Attach(root)
-	// Layout must stop a running wave before the next frame is scheduled.
-	indicator, _ := paintutil.PassiveCanvas(root, paintutil.WatchDisabledStyle)
-	hasDynDisabled := o.DisabledFunc != nil || o.LoadingFunc != nil || o.ErrorFunc != nil
+	effDisabled := paintutil.EffectiveDisabled(root)
+	tokens := paintutil.ObserveTheme(root)
 
 	ctrl := &heatmapController{
-		c:               c,
-		o:               o,
-		probe:           probe,
-		disabledSize:    indicator.Size(),
-		tokens:          probe.Tokens(),
-		reduced:         reduced,
-		interactivePace: interactivePace,
-		rootEl:          root,
-		rootInView:      rootInView,
-		winHidden:       c.WindowHidden(),
-		winActive:       c.WindowActive(),
-		scroll:          ui.NewScrollState(),
-		leaveGrace:      overlay.NewLeaveGrace(),
-		readState:       readState,
-
-		labelMemo: labelMemo,
-
-		unitMemo:         unitMemo,
-		readColor:        readColor,
-		readThresholds:   readThresholds,
-		readCellSize:     readCellSize,
-		readWeekStartsOn: readWeekStartsOn,
-		readShowLegend:   readShowLegend,
-		readOptDisabled:  readOptDisabled,
-		readLoading:      readLoading,
-		readError:        readError,
-
-		ownerEpochSig:      ui.NewSignal(uint64(1)).OwnedWrite(),
+		c:                  c,
+		st:                 st,
+		o:                  o,
+		weekStartsOn:       normalizeWeekStart(o.WeekStartsOn),
+		snapSig:            snapSig,
+		selSig:             selSig,
+		cellSizeSig:        cellSizeSig,
+		effDisabled:        effDisabled,
+		tokens:             tokens,
+		reduced:            reduced,
+		interactivePace:    interactivePace,
+		rootEl:             root,
+		rootInView:         rootInView,
+		winHidden:          c.WindowHidden(),
+		winActive:          c.WindowActive(),
+		scroll:             ui.NewScrollState(),
+		leaveGrace:         overlay.NewLeaveGrace(),
 		highlightSig:       ui.NewSignal(0).OwnedWrite(),
 		hoveredDateSig:     ui.NewSignal("").OwnedWrite(),
 		focusedDateSig:     ui.NewSignal("").OwnedWrite(),
@@ -577,12 +421,16 @@ func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Elem
 		overlayAliveSig:    ui.NewSignal(false).OwnedWrite(),
 		readoutLastDateSig: ui.NewSignal("").OwnedWrite(),
 		exitOpacity:        ui.NewAnimated(0, ui.Animation{Duration: overlay.ExitDuration, Ease: ui.EaseIn}),
-		ownerEpoch:         1,
 		cellEls:            make(map[string]ui.Element, 64),
 		alive:              true,
 	}
-	if hasDynDisabled {
-		ctrl.ownDisabledMemo = ui.NewMemo(ctrl.isOwnDisabled)
+	ctrl.wavePacer = mount.NewFrameWake(c, func() {
+		if ctrl.alive && !ctrl.peekDisabled() && !ctrl.peekReduced() && !ctrl.winHidden.Peek() && ctrl.winActive.Peek() && ctrl.rootInView.Peek() {
+			ctrl.repaintCells()
+		}
+	})
+	if o.Loading != nil || o.Error != nil {
+		ctrl.ownDisabledMemo = ui.NewMemo(func() bool { return ctrl.isOwnDisabled() })
 	}
 	for i := range ctrl.levelOnSigs {
 		ctrl.levelOnSigs[i] = ui.NewSignal(false).OwnedWrite()
@@ -590,10 +438,13 @@ func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Elem
 
 	ui.OnCleanup(func() {
 		ctrl.alive = false
-		ctrl.cancelWaveTimer()
+		ctrl.wavePacer.Cancel()
 		ctrl.leaveGrace.Reset()
 		ctrl.exitOpacity.Stop()
 		clear(ctrl.cellEls)
+		ctrl.rootEl = ui.Element{}
+		ctrl.viewportEl = ui.Element{}
+		ctrl.areaEl = ui.Element{}
 	})
 	// Prime the window's held-key watcher so passive Escape observation in the
 	// floating readout works on the first Escape press without consuming window
@@ -602,10 +453,9 @@ func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Elem
 
 	ctrl.geometry = ui.NewMemoFunc(func() *heatmapGeometry {
 		snap := ctrl.currentSnapshot()
-		cs := ctrl.readCellSize()
+		cs := ctrl.cellSizeSig.Get()
 		gap := max(float32(3), cs/6)
 		pitch := cs + gap
-		week := ctrl.readWeekStartsOn()
 		g := &heatmapGeometry{
 			cellSize: cs,
 			gap:      gap,
@@ -617,207 +467,13 @@ func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Elem
 			g.hasFirstDate = true
 			g.rangeStart = snap.days[0].Date
 			g.rangeEnd = snap.days[len(snap.days)-1].Date
-			g.offset = (int(g.firstDate.Weekday()) - int(week) + 7) % 7
+			g.offset = (int(g.firstDate.Weekday()) - int(ctrl.weekStartsOn) + 7) % 7
 			g.columns = (g.offset + len(snap.days) + 6) / 7
 		}
 		return g
 	}, func(a, b *heatmapGeometry) bool { return *a == *b })
 
-	type waveDeps struct {
-		owner *ActivityHeatmapState
-		snap  *calendarSnapshot
-		*heatmapGeometry
-		colors     [5]s.Color
-		thresholds [3]float64
-		reduced    bool
-		disabled   bool // inherited from the host
-		winHidden  bool
-		winActive  bool
-		inView     bool
-	}
-	readers.WatchSnapshot(func() waveDeps {
-		snap := ctrl.currentSnapshot()
-		tok := ctrl.tokens.Get()
-		return waveDeps{
-			owner:           ctrl.currentState(),
-			snap:            snap,
-			heatmapGeometry: ctrl.geometry.Get(),
-			colors:          heatmapPalette(*tok, tok.Native, ctrl.readColor()),
-			thresholds:      heatmapScale(snap.summary.Peak.Value, ctrl.readThresholds()),
-			reduced:         ctrl.reduced.Get() || ctrl.isOwnDisabled(),
-			disabled:        ctrl.disabledSize.Get().Width > 0,
-			winHidden:       ctrl.winHidden.Get(),
-			winActive:       ctrl.winActive.Get(),
-			inView:          ctrl.rootInView.Get(),
-		}
-	}, func(next, prev waveDeps) {
-		if !ctrl.alive {
-			return
-		}
-		waveInitialized := prev.heatmapGeometry != nil
-		if !waveInitialized {
-			ctrl.owner = next.owner
-		}
-		ownerChanged := next.owner != ctrl.owner
-		becameEmpty := len(next.snap.days) == 0 && ctrl.snapshot != next.snap && ctrl.snapshot != &emptySnapshot
-		if ownerChanged || becameEmpty {
-			ctrl.resetReadoutImmediate()
-			ctrl.hoveredDateSig.Set("")
-			ctrl.focusedDateSig.Set("")
-			ctrl.dismissedSig.Set("")
-			ctrl.keyboardReadoutSig.Set(false)
-			ctrl.readoutBlockedSig.Set(false)
-			ctrl.resetLegend()
-			if ownerChanged {
-				ctrl.owner = next.owner
-				ctrl.ownerEpoch++
-				ctrl.ownerEpochSig.Set(ctrl.ownerEpoch)
-				ctrl.scroll.ScrollTo(0, 0)
-			}
-			ctrl.snapshot = &emptySnapshot
-			ctrl.offset = 0
-			ctrl.columns = 1
-		}
-
-		// Preserve scroll anchor proportionally when CellSize changes while scrolled.
-		if waveInitialized && !ownerChanged && prev.pitch > 0 && prev.pitch != next.pitch && ctrl.scroll.MaxX() > 0 && ctrl.viewportEl.Valid() {
-			viewW := ctrl.viewportEl.Size().Peek().Width
-			contentW := float32(next.columns) * next.pitch
-			curX := ctrl.scroll.X()
-			curMaxX := ctrl.scroll.MaxX()
-			if curMaxX-curX <= prev.gap+0.01 {
-				ctrl.scroll.ScrollTo(max(0, contentW-viewW), 0)
-			} else {
-				ctrl.scroll.ScrollTo(curX*next.pitch/prev.pitch, 0)
-			}
-		}
-
-		layoutChanged := waveInitialized && !ownerChanged &&
-			(prev.pitch != next.pitch || prev.offset != next.offset || prev.rangeStart != next.rangeStart || prev.rangeEnd != next.rangeEnd)
-
-		snapNow := c.Now()
-		snapWave := next.reduced || next.disabled || next.winHidden || !next.winActive || (waveInitialized && !next.inView)
-		if snapWave || len(next.snap.days) == 0 {
-			ctrl.cancelWaveTimer()
-		}
-		ctrl.adoptWave(next.snap, next.offset, next.columns, next.colors, next.thresholds, snapNow, snapWave)
-		// An inherited change has already painted every cell with the new
-		// native state by the time Size reports it.
-		if waveInitialized && next.disabled == prev.disabled && (next.reduced != prev.reduced ||
-			next.winHidden != prev.winHidden || next.winActive != prev.winActive || next.inView != prev.inView) {
-			ctrl.repaintCells()
-		}
-
-		if layoutChanged {
-			if foc := ctrl.focusedDateSig.Peek(); foc != "" {
-				if el, ok := ctrl.cellEls[foc]; ok && el.Valid() {
-					el.ScrollIntoView(ui.ScrollIntoViewOptions{})
-				}
-			}
-		}
-	})
-
-	// Repaint cells when legend highlight or selection changes.
-	readers.WatchSnapshot(func() [2]uint64 {
-		h := uint64(ctrl.highlightSig.Get())
-		var selV uint64
-		if st := ctrl.currentState(); st != nil {
-			_, selSig := st.ensureSignals()
-			selV = selSig.Get()
-		}
-		return [2]uint64{h, selV}
-	}, func(_, _ [2]uint64) {
-		if ctrl.alive {
-			ctrl.repaintCells()
-		}
-	})
-
-	// Manage readout availability, leave-grace clearing, and exit-fade lifecycle.
-	type readoutWatchSnap struct {
-		avail     bool
-		active    string
-		dismissed string
-		reduced   bool
-		settled   bool
-		opacity   float32
-		epoch     uint64
-	}
-	readoutWasShowing := false
-	readers.WatchSnapshot(func() readoutWatchSnap {
-		snap := ctrl.currentSnapshot()
-		avail := ctrl.readoutAvailable()
-		active := ctrl.activeReadoutDate(snap)
-		dismissed := ctrl.dismissedSig.Get()
-		red := ctrl.isReduced()
-		settled := ctrl.exitOpacity.Settled()
-		op := ctrl.exitOpacity.Peek()
-		epoch := ctrl.ownerEpochSig.Get()
-		return readoutWatchSnap{
-			avail:     avail,
-			active:    active,
-			dismissed: dismissed,
-			reduced:   red,
-			settled:   settled,
-			opacity:   op,
-			epoch:     epoch,
-		}
-	}, func(next, prev readoutWatchSnap) {
-		if !ctrl.alive {
-			return
-		}
-		if next.epoch != prev.epoch {
-			readoutWasShowing = false
-			ctrl.lastReadout = ""
-			ctrl.resetReadoutImmediate()
-			return
-		}
-		if !next.avail {
-			readoutWasShowing = false
-			ctrl.lastReadout = ""
-			ctrl.resetReadoutImmediate()
-			ctrl.readoutBlockedSig.Set(true)
-			ctrl.keyboardReadoutSig.Set(false)
-			return
-		}
-		if next.active != ctrl.lastReadout {
-			if next.active != "" && ctrl.dismissedSig.Peek() != "" && ctrl.dismissedSig.Peek() != next.active {
-				ctrl.dismissedSig.Set("")
-			}
-			ctrl.lastReadout = next.active
-		}
-
-		if next.active != "" {
-			readoutWasShowing = true
-			ctrl.readoutLastDateSig.Set(next.active)
-			ctrl.overlayAliveSig.Set(true)
-			if ctrl.exitOpacity.Peek() != 1 || !ui.Untrack(ctrl.exitOpacity.Settled) {
-				ctrl.exitOpacity.Jump(1)
-				ctrl.exitOpacity.Stop()
-			}
-			return
-		}
-
-		if readoutWasShowing {
-			readoutWasShowing = false
-			if !next.reduced && next.dismissed == "" && !ctrl.readoutBlockedSig.Peek() {
-				ctrl.exitOpacity.Animate(0, ui.Animation{
-					Duration: overlay.ExitDuration,
-					Ease:     ui.EaseIn,
-				})
-			} else {
-				ctrl.resetReadoutImmediate()
-			}
-			return
-		}
-
-		if ctrl.overlayAliveSig.Peek() {
-			if next.reduced || next.dismissed != "" || ctrl.readoutBlockedSig.Peek() {
-				ctrl.resetReadoutImmediate()
-			} else if next.settled && next.opacity <= 0.001 {
-				ctrl.overlayAliveSig.Set(false)
-			}
-		}
-	})
+	bindHeatmapLifecycle(ctrl)
 
 	inputHub := overlay.NewInputHub()
 	unsubInput := inputHub.Observe(func(ev ui.InputEvent) {
@@ -849,25 +505,21 @@ func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Elem
 			})
 
 			ui.Show(func() bool { return !hasDays.Get() }, func() {
-				ui.Text(func() string {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "heatmapEmpty", nil)
-				}).Style(s.Dynamic(func() s.Attr {
-					tok := ctrl.tokens.Get()
-					return s.Of(
-						s.FontSize(tok.Typography.Body),
-						s.TextColor(tok.Text.Muted),
-						s.Padding(theme.SpaceSection, 0),
-					)
-				}))
+				ui.Text(i18n.Live(c, "heatmapEmpty")).Style(
+					paintutil.MutedBody(ctrl.tokens),
+					s.Padding(theme.SpaceSection, 0),
+				)
 			})
 
 			ui.Show(hasDays, func() {
 				renderHeatmapGrid(ctrl)
 			})
 
-			ui.Show(func() bool { return hasDays.Get() && ctrl.readShowLegend() }, func() {
-				renderHeatmapLegend(ctrl)
-			})
+			if ctrl.o.ShowLegend {
+				ui.Show(hasDays, func() {
+					renderHeatmapLegend(ctrl)
+				})
+			}
 		})
 		body.Style(s.Direction(s.Vertical), s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceControl))
 		body.OnPointerMove(func(x, y float32) {
@@ -883,13 +535,231 @@ func ActivityHeatmap(st *ActivityHeatmapState, o ActivityHeatmapOptions) ui.Elem
 			}
 			ctrl.pointerX, ctrl.pointerY, ctrl.pointerKnown = wx, wy, true
 		})
-		ctrl.bodyEl = body
 
 		// Floating readout overlay mounted strictly while active or fading out.
 		renderHeatmapReadout(ctrl)
 	})
 
 	return root
+}
+
+func bindHeatmapLifecycle(ctrl *heatmapController) {
+	c := ctrl.c
+	var (
+		waveInitialized bool
+		waveRev         uint64
+		prevGeom        *heatmapGeometry
+		prevFlags       uint8
+		curSnap         *calendarSnapshot
+		curGeom         *heatmapGeometry
+		curColors       [5]s.Color
+		curThresholds   [3]float64
+		curFlags        uint8
+	)
+	const (
+		flagReduced uint8 = 1 << iota
+		flagDisabled
+		flagWinHidden
+		flagWinActive
+		flagInView
+	)
+	readers.WatchUint64(func() uint64 {
+		snap := ctrl.currentSnapshot()
+		tok := ctrl.tokens.Get()
+		geom := ctrl.geometry.Get()
+		colors := heatmapPalette(tok, tok.Native, ctrl.readColor())
+		thresholds := heatmapScale(snap.summary.Peak.Value, ctrl.readThresholds())
+		var flags uint8
+		if ctrl.reduced.Get() || ctrl.isOwnDisabled() {
+			flags |= flagReduced
+		}
+		if ctrl.effDisabled.Get() {
+			flags |= flagDisabled
+		}
+		if ctrl.winHidden.Get() {
+			flags |= flagWinHidden
+		}
+		if ctrl.winActive.Get() {
+			flags |= flagWinActive
+		}
+		if ctrl.rootInView.Get() {
+			flags |= flagInView
+		}
+		if !waveInitialized || snap != curSnap || geom != curGeom || colors != curColors || thresholds != curThresholds || flags != curFlags {
+			prevGeom, prevFlags = curGeom, curFlags
+			curSnap, curGeom, curColors, curThresholds, curFlags = snap, geom, colors, thresholds, flags
+			waveRev++
+		}
+		return waveRev
+	}, func(_, _ uint64) {
+		if !ctrl.alive {
+			return
+		}
+		wasInit := waveInitialized
+		waveInitialized = true
+
+		becameEmpty := len(curSnap.days) == 0 && ctrl.snapshot != curSnap && ctrl.snapshot != &emptySnapshot
+		if becameEmpty {
+			ctrl.resetReadoutImmediate()
+			ctrl.hoveredDateSig.Set("")
+			ctrl.focusedDateSig.Set("")
+			ctrl.dismissedSig.Set("")
+			ctrl.keyboardReadoutSig.Set(false)
+			ctrl.readoutBlockedSig.Set(false)
+			ctrl.resetLegend()
+			ctrl.snapshot = &emptySnapshot
+			ctrl.offset = 0
+			ctrl.columns = 1
+		}
+
+		// Preserve scroll anchor proportionally when CellSize changes while scrolled.
+		if wasInit && prevGeom != nil && prevGeom.pitch > 0 && prevGeom.pitch != curGeom.pitch && ctrl.scroll.MaxX() > 0 && ctrl.viewportEl.Valid() {
+			viewW := ctrl.viewportEl.Size().Peek().Width
+			contentW := float32(curGeom.columns) * curGeom.pitch
+			curX := ctrl.scroll.X()
+			curMaxX := ctrl.scroll.MaxX()
+			if curMaxX-curX <= prevGeom.gap+0.01 {
+				ctrl.scroll.ScrollTo(max(0, contentW-viewW), 0)
+			} else {
+				ctrl.scroll.ScrollTo(curX*curGeom.pitch/prevGeom.pitch, 0)
+			}
+		}
+
+		layoutChanged := wasInit && prevGeom != nil &&
+			(prevGeom.pitch != curGeom.pitch || prevGeom.offset != curGeom.offset || prevGeom.rangeStart != curGeom.rangeStart || prevGeom.rangeEnd != curGeom.rangeEnd)
+
+		nextReduced := curFlags&flagReduced != 0
+		nextDisabled := curFlags&flagDisabled != 0
+		nextWinHidden := curFlags&flagWinHidden != 0
+		nextWinActive := curFlags&flagWinActive != 0
+		nextInView := curFlags&flagInView != 0
+
+		snapWave := nextReduced || nextDisabled || nextWinHidden || !nextWinActive || (wasInit && !nextInView)
+		if snapWave || len(curSnap.days) == 0 {
+			ctrl.wavePacer.Cancel()
+		}
+		ctrl.adoptWave(curSnap, curGeom.offset, curGeom.columns, curColors, curThresholds, c.Now(), snapWave)
+		// An inherited disabled change has already painted every cell with the
+		// new native state by the time the passive probe posts it.
+		if wasInit && (curFlags&flagDisabled == prevFlags&flagDisabled) &&
+			(curFlags&flagReduced != prevFlags&flagReduced ||
+				curFlags&flagWinHidden != prevFlags&flagWinHidden ||
+				curFlags&flagWinActive != prevFlags&flagWinActive ||
+				curFlags&flagInView != prevFlags&flagInView) {
+			ctrl.repaintCells()
+		}
+
+		if layoutChanged {
+			if foc := ctrl.focusedDateSig.Peek(); foc != "" {
+				if el, ok := ctrl.cellEls[foc]; ok && el.Valid() {
+					el.ScrollIntoView(ui.ScrollIntoViewOptions{})
+				}
+			}
+		}
+	})
+
+	// Repaint cells when legend highlight or selection changes.
+	var (
+		paintRev  uint64
+		lastH     int
+		lastSelV  uint64
+		paintInit bool
+	)
+	readers.WatchUint64(func() uint64 {
+		h := ctrl.highlightSig.Get()
+		selV := ctrl.selSig.Get()
+		if !paintInit || h != lastH || selV != lastSelV {
+			lastH, lastSelV = h, selV
+			paintRev++
+		}
+		return paintRev
+	}, func(_, _ uint64) {
+		if !paintInit {
+			paintInit = true
+			return
+		}
+		if ctrl.alive {
+			ctrl.repaintCells()
+		}
+	})
+
+	// Manage readout availability, leave-grace clearing, and exit-fade lifecycle.
+	var (
+		readoutWasShowing bool
+		roInit            bool
+		roRev             uint64
+		roAvail           bool
+		roActive          string
+		roDismissed       string
+		roReduced         bool
+		roSettled         bool
+		roOpacity         float32
+	)
+	readers.WatchUint64(func() uint64 {
+		snap := ctrl.currentSnapshot()
+		avail := ctrl.readoutAvailable()
+		active := ctrl.activeReadoutDate(snap)
+		dismissed := ctrl.dismissedSig.Get()
+		red := ctrl.isReduced()
+		settled := ctrl.exitOpacity.Settled()
+		op := ctrl.exitOpacity.Peek()
+		if !roInit || avail != roAvail || active != roActive || dismissed != roDismissed || red != roReduced || settled != roSettled || op != roOpacity {
+			roAvail, roActive, roDismissed, roReduced, roSettled, roOpacity = avail, active, dismissed, red, settled, op
+			roRev++
+		}
+		return roRev
+	}, func(_, _ uint64) {
+		roInit = true
+		if !ctrl.alive {
+			return
+		}
+		if !roAvail {
+			readoutWasShowing = false
+			ctrl.lastReadout = ""
+			ctrl.resetReadoutImmediate()
+			ctrl.readoutBlockedSig.Set(true)
+			ctrl.keyboardReadoutSig.Set(false)
+			return
+		}
+		if roActive != ctrl.lastReadout {
+			if roActive != "" && ctrl.dismissedSig.Peek() != "" && ctrl.dismissedSig.Peek() != roActive {
+				ctrl.dismissedSig.Set("")
+			}
+			ctrl.lastReadout = roActive
+		}
+
+		if roActive != "" {
+			readoutWasShowing = true
+			ctrl.readoutLastDateSig.Set(roActive)
+			ctrl.overlayAliveSig.Set(true)
+			if ctrl.exitOpacity.Peek() != 1 || !ui.Untrack(ctrl.exitOpacity.Settled) {
+				ctrl.exitOpacity.Jump(1)
+				ctrl.exitOpacity.Stop()
+			}
+			return
+		}
+
+		if readoutWasShowing {
+			readoutWasShowing = false
+			if !roReduced && roDismissed == "" && !ctrl.readoutBlockedSig.Peek() {
+				ctrl.exitOpacity.Animate(0, ui.Animation{
+					Duration: overlay.ExitDuration,
+					Ease:     ui.EaseIn,
+				})
+			} else {
+				ctrl.resetReadoutImmediate()
+			}
+			return
+		}
+
+		if ctrl.overlayAliveSig.Peek() {
+			if roReduced || roDismissed != "" || ctrl.readoutBlockedSig.Peek() {
+				ctrl.resetReadoutImmediate()
+			} else if roSettled && roOpacity <= 0.001 {
+				ctrl.overlayAliveSig.Set(false)
+			}
+		}
+	})
 }
 
 func renderHeatmapHeader(ctrl *heatmapController) {
@@ -905,798 +775,57 @@ func renderHeatmapHeader(ctrl *heatmapController) {
 			s.Gap(theme.SpaceInline),
 			s.Align(s.Center),
 		).Children(func() {
-			// Key by ownerEpoch so switching chart owners starts a fresh numeric baseline.
-			ui.For(func() []string {
-				return []string{strconv.FormatUint(ctrl.ownerEpochSig.Get(), 10)}
-			}, func(k string) string { return k }, func(string) {
-				format := ctrl.o.FormatValue
-				if format == nil {
-					format = func(value float64) string { return fmt.Sprintf("%g", value) }
-				}
-				mountTotal := func() {
-					motion.NumericText(
-						func() string { return format(ctrl.currentSnapshot().summary.Total) },
-						func() float64 { return ctrl.currentSnapshot().summary.Total },
-						motion.NumericOptions{
-							Animation:            &ui.Animation{Duration: 350 * time.Millisecond},
-							InheritFontFeatures:  true,
-							AnimateFormatChanges: true,
-						},
-					).Style(s.Dynamic(func() s.Attr {
-						tok := ctrl.tokens.Get()
-						return s.Of(
-							s.NoWrap(true),
-							s.FontSize(tok.Typography.Section),
-							s.FontWeight(s.Semibold),
-							s.TextColor(tok.Text.Primary),
-						)
-					}))
-				}
-				if ctrl.o.ReduceMotion || ctrl.o.ReduceMotionFunc != nil {
-					theme.WithReducedMotion(ctrl.reduced, mountTotal)
-				} else {
-					mountTotal()
-				}
-			})
-
-			var unitText ui.Element
-			if ctrl.unitMemo != nil {
-				unitText = ui.Text(ctrl.unitMemo)
-			} else {
-				unitText = ui.Text(ctrl.o.Unit)
+			format := ctrl.o.FormatValue
+			if format == nil {
+				format = func(value float64) string { return fmt.Sprintf("%g", value) }
 			}
-			unitText.Style(s.Dynamic(func() s.Attr {
-				tok := ctrl.tokens.Get()
-				return s.Of(
-					s.FontSize(tok.Typography.Body),
-					s.TextColor(tok.Text.Muted),
-				)
-			}))
+			motion.NumericText(
+				func() string { return format(ctrl.currentSnapshot().summary.Total) },
+				func() float64 { return ctrl.currentSnapshot().summary.Total },
+				motion.NumericOptions{
+					Animation:            &ui.Animation{Duration: 350 * time.Millisecond},
+					InheritFontFeatures:  true,
+					AnimateFormatChanges: true,
+				},
+			).Style(
+				s.NoWrap(true),
+				s.FontWeight(s.Semibold),
+				theme.Style(func(tok *theme.Tokens) s.Attr {
+					return s.Of(
+						s.FontSize(tok.Typography.Section),
+						s.TextColor(tok.Text.Primary),
+					)
+				}),
+			)
+
+			mount.Text(ctrl.o.Unit, paintutil.MutedBody(ctrl.tokens))
 		})
 	})
 
 	// Reserve one line for status or the floating readout, keeping the calendar still.
 	statusText := ui.NewMemo(func() string {
-		if errText := ctrl.readError(); errText != "" {
+		if errText := prop.ReadText(ctrl.o.Error); errText != "" {
 			return errText
 		}
-		if ctrl.readLoading() {
+		if prop.ReadBool(ctrl.o.Loading) {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "heatmapLoading", nil)
 		}
 		return ""
 	})
 	ui.Text(statusText).
 		Tooltip(statusText).
-		Style(s.Dynamic(func() s.Attr {
-			tok := ctrl.tokens.Get()
-			col := tok.Text.Muted
-			if ctrl.readError() != "" {
-				col = tok.Status.Danger.Text
-			}
-			return s.Of(
-				s.Width(s.Fill),
-				s.MinWidth(0),
-				s.Height(18),
-				s.MaxLines(1),
-				s.FontSize(tok.Typography.Caption),
-				s.TextColor(col),
-			)
-		}))
-}
-
-func renderHeatmapGrid(ctrl *heatmapController) {
-	c := ctrl.c
-
-	geomMemo := ctrl.geometry
-	type weekdayLayout struct {
-		labels [7]string
-		width  float32
-	}
-	weekdaysMemo := ui.NewMemoFunc(func() *weekdayLayout {
-		g := geomMemo.Get()
-		tok := ctrl.tokens.Get()
-		locale := i18n.ResolveLocaleIn(c)
-		week := ctrl.readWeekStartsOn()
-		skeleton := "EEE"
-		if i18n.IsChineseLocale(locale) {
-			skeleton = "EEEEE"
-		}
-		out := &weekdayLayout{width: 22}
-		if !g.hasFirstDate {
-			return out
-		}
-		for _, day := range [...]time.Weekday{time.Monday, time.Wednesday, time.Friday} {
-			row := (int(day) - int(week) + 7) % 7
-			label, width := heatmapDateLabel(c, tok, g.firstDate.AddDate(0, 0, row-g.offset), locale, skeleton)
-			out.labels[row] = label
-			out.width = max(out.width, width)
-		}
-		return out
-	}, func(a, b *weekdayLayout) bool { return *a == *b })
-
-	ui.Row().Style(
-		s.Width(s.Fill),
-		s.MinWidth(0),
-		s.Align(s.Start),
-		s.Gap(theme.SpaceControl),
-	).Children(func() {
-		// Fixed weekday column beside the horizontal scroll viewport.
-		ui.Box().Style(s.Dynamic(func() s.Attr {
-			g := geomMemo.Get()
-			wl := weekdaysMemo.Get()
-			return s.Of(
-				s.Width(wl.width),
-				s.NoShrink(true),
-				s.Height(7*g.pitch),
-				s.Margin(18+theme.SpaceInline, 0, 0, 0),
-			)
-		})).Children(func() {
-			for row := 0; row < 7; row++ {
-				r := row
-				ui.Row().
-					Hidden(func() bool { return weekdaysMemo.Get().labels[r] == "" }).
-					Style(s.Dynamic(func() s.Attr {
-						g := geomMemo.Get()
-						return s.Of(
-							s.Position(s.Absolute),
-							s.InsetStart(0),
-							s.Top(float32(r)*g.pitch),
-							s.Height(g.cellSize),
-							s.Align(s.Center),
-						)
-					})).
-					Children(func() {
-						ui.Text(func() string { return weekdaysMemo.Get().labels[r] }).Style(s.Dynamic(func() s.Attr {
-							tok := ctrl.tokens.Get()
-							return s.Of(
-								s.FontSize(tok.Typography.Caption),
-								s.TextColor(tok.Text.Muted),
-								s.NoWrap(true),
-							)
-						}))
-					})
-			}
-		})
-
-		viewport := ui.ScrollView().
-			Style(s.Overflow(s.ScrollX), s.Grow(1), s.MinWidth(0)).
-			TrackScroll(ctrl.scroll)
-		ctrl.viewportEl = viewport
-		vpSize := viewport.Size()
-
-		contentWidthMemo := ui.NewMemo(func() float32 {
-			g := geomMemo.Get()
-			tok := ctrl.tokens.Get()
-			locale := i18n.ResolveLocaleIn(c)
-			width := float32(g.columns) * g.pitch
-			if !g.hasFirstDate {
-				return width
-			}
-			_, firstWidth := heatmapDateLabel(c, tok, g.firstDate, locale, "MMM")
-			return max(width, firstWidth)
-		})
-
-		type monthRows struct {
-			keys   []string
-			labels map[string]monthLabel
-		}
-		monthsMemo := ui.NewMemoFunc(func() *monthRows {
-			snap := ctrl.currentSnapshot()
-			if len(snap.days) == 0 {
-				return &monthRows{}
-			}
-			g := geomMemo.Get()
-			tok := ctrl.tokens.Get()
-			locale := i18n.ResolveLocaleIn(c)
-			contentW := contentWidthMemo.Get()
-
-			var out []monthLabel
-			firstLabel, firstWidth := heatmapDateLabel(c, tok, snap.days[0].date, locale, "MMM")
-			out = append(out, monthLabel{text: firstLabel, left: 0, width: firstWidth})
-			labelEnd := firstWidth
-			for i, day := range snap.days[1:] {
-				left := float32((g.offset+i+1)/7) * g.pitch
-				if day.date.Day() != 1 || left < labelEnd+theme.SpaceInline {
-					continue
-				}
-				label, labelW := heatmapDateLabel(c, tok, day.date, locale, "MMM")
-				if left+labelW <= contentW {
-					out = append(out, monthLabel{text: label, left: left, width: labelW})
-					labelEnd = left + labelW
-				}
-			}
-			rows := &monthRows{keys: make([]string, len(out)), labels: make(map[string]monthLabel, len(out))}
-			for i, m := range out {
-				key := m.String()
-				rows.keys[i], rows.labels[key] = key, m
-			}
-			return rows
-		}, func(a, b *monthRows) bool { return slices.Equal(a.keys, b.keys) })
-
-		viewport.Children(func() {
-			ui.Column().Style(s.Dynamic(func() s.Attr {
+		Style(
+			s.Width(s.Fill),
+			s.MinWidth(0),
+			s.Height(18),
+			s.MaxLines(1),
+			paintutil.CaptionSize(ctrl.tokens),
+			s.TextColor(func() s.Color {
 				tok := ctrl.tokens.Get()
-				sbW := float32(8)
-				if tok.Native != nil && tok.Native.ScrollbarWidth > 0 {
-					sbW = tok.Native.ScrollbarWidth
-				} else {
-					readers.Untrack(func() {
-						if nt := c.Theme(); nt != nil && nt.ScrollbarWidth > 0 {
-							sbW = nt.ScrollbarWidth
-						}
-					})
+				if prop.ReadText(ctrl.o.Error) != "" {
+					return tok.Status.Danger.Text
 				}
-				return s.Of(
-					s.Width(contentWidthMemo.Get()),
-					s.NoShrink(true),
-					s.Gap(theme.SpaceInline),
-					s.Padding(0, 0, sbW+theme.SpaceInline, 0),
-				)
-			})).Children(func() {
-				// Month headers strip. All snapshot month labels stay mounted so scrolling
-				// never incurs node creation or 1-frame layout lag; partially-cropped labels
-				// across viewport edges are hidden so a truncated month number cannot be misread.
-				ui.Box().Style(s.Dynamic(func() s.Attr {
-					return s.Of(s.Width(contentWidthMemo.Get()), s.Height(18))
-				})).Children(func() {
-					ui.For(func() []string { return monthsMemo.Get().keys }, func(k string) string { return k }, func(key string) {
-						label := monthsMemo.Peek().labels[key]
-						ui.Text(label.text).
-							Hidden(func() bool {
-								viewW := vpSize.Get().Width
-								if viewW <= 0 {
-									return false
-								}
-								scrollX := ctrl.scroll.X()
-								leftCropped := label.left < scrollX && label.left+label.width > scrollX
-								rightCropped := label.left < scrollX+viewW && label.left+label.width > scrollX+viewW
-								return leftCropped || rightCropped
-							}).
-							Style(
-								s.Position(s.Absolute),
-								s.Left(label.left),
-								s.Top(0),
-								s.NoWrap(true),
-								paintutil.Caption(ctrl.tokens),
-							)
-					})
-				})
-
-				// Calendar cell plot area.
-				type dayRows struct {
-					keys  []string
-					cells map[string]cellKey
-				}
-				days := ui.NewMemoFunc(func() *dayRows {
-					snap := ctrl.currentSnapshot()
-					epoch := ctrl.ownerEpochSig.Get()
-					rows := &dayRows{keys: make([]string, len(snap.days)), cells: make(map[string]cellKey, len(snap.days))}
-					for i, d := range snap.days {
-						cell := cellKey{epoch: epoch, date: d.Date}
-						key := cell.String()
-						rows.keys[i], rows.cells[key] = key, cell
-					}
-					return rows
-				}, func(a, b *dayRows) bool { return slices.Equal(a.keys, b.keys) })
-
-				plot := chart.Plot(chart.Axes{}, func(area ui.Element) {
-					ctrl.areaEl = area
-					area.FocusGroup(ui.Vertical)
-					if ctrl.labelMemo != nil {
-						area.Label(ctrl.labelMemo)
-					} else if ctrl.o.Label != "" {
-						area.Label(ctrl.o.Label)
-					}
-
-					ui.For(func() []string { return days.Get().keys }, func(k string) string { return k }, func(key string) {
-						k := days.Peek().cells[key]
-						renderHeatmapCell(ctrl, geomMemo, k)
-					})
-				})
-				plot.Style(s.Dynamic(func() s.Attr {
-					g := geomMemo.Get()
-					return s.Of(
-						s.Width(float32(g.columns)*g.pitch),
-						s.Height(7*g.pitch),
-					)
-				}))
-			})
-		})
-	})
-}
-
-func renderHeatmapCell(ctrl *heatmapController, geomMemo *ui.Memo[*heatmapGeometry], k cellKey) {
-	c := ctrl.c
-	date := k.date
-	myEpoch := k.epoch
-
-	mark := ui.Box().Style(s.Dynamic(func() s.Attr {
-		snap := ctrl.currentSnapshot()
-		idx, ok := snap.dayIndex(date)
-		if !ok {
-			return s.Attr{}
-		}
-		g := geomMemo.Get()
-		col, row := (g.offset+idx)/7, (g.offset+idx)%7
-		return s.Of(
-			// Weeks share the month labels' physical axis and arrow-key order.
-			s.Attach(s.AnchorTopLeft, s.AnchorTopLeft),
-			s.Margin(float32(row)*g.pitch, 0, 0, float32(col)*g.pitch),
-			s.Width(g.cellSize),
-			s.Height(g.cellSize),
+				return tok.Text.Muted
+			}),
 		)
-	}))
-
-	mark.Children(func() {
-		var hovered, pressed bool
-
-		cell := ui.ButtonBase().
-			Label(func() string {
-				snap := ctrl.currentSnapshot()
-				if idx, ok := snap.dayIndex(date); ok {
-					return snap.days[idx].Label
-				}
-				return date
-			}).
-			Description(func() string {
-				_ = ctrl.ownerEpochSig.Get()
-				st := ctrl.currentState()
-				if st == nil {
-					return ""
-				}
-				_, selSig := st.ensureSignals()
-				_ = selSig.Get()
-				if st.Selected == date {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "heatmapSelected", nil)
-				}
-				return ""
-			}).
-			Style(s.Dynamic(func() s.Attr {
-				tok := ctrl.tokens.Get()
-				g := geomMemo.Get()
-				radius := min(tok.Radius.Control, g.cellSize*2/9)
-				return s.Of(
-					s.Size(s.Fill),
-					s.Padding(0),
-					s.Radius(radius),
-				)
-			}))
-		if ctrl.ownDisabledMemo != nil {
-			cell.Disabled(ctrl.ownDisabledMemo)
-		} else if ctrl.isOwnDisabled() {
-			cell.Disabled(true)
-		}
-
-		ctrl.cellEls[date] = cell
-		ui.OnCleanup(func() {
-			if cur, ok := ctrl.cellEls[date]; ok && cur == cell {
-				delete(ctrl.cellEls, date)
-			}
-			if ctrl.hoveredDateSig.Peek() == date && ctrl.ownerEpoch == myEpoch {
-				ctrl.hoveredDateSig.Set("")
-			}
-			if ctrl.focusedDateSig.Peek() == date && ctrl.ownerEpoch == myEpoch {
-				ctrl.focusedDateSig.Set("")
-			}
-		})
-
-		guard := mount.GuardPress(cell, ctrl.probe, nil, ctrl.isOwnDisabled)
-		cell.OnClick(func() {
-			if !guard.AllowClick() || !ctrl.alive || ctrl.ownerEpoch != myEpoch {
-				return
-			}
-			st := ctrl.peekState()
-			if st == nil || st != ctrl.owner {
-				return
-			}
-			latest := st.current()
-			idx, ok := latest.dayIndex(date)
-			if !ok {
-				return
-			}
-			current := latest.days[idx].HeatmapDay
-			st.Selected = current.Date
-			st.notifySelected()
-			ctrl.dismissedSig.Set("")
-			if ctrl.o.OnSelect != nil {
-				ctrl.o.OnSelect(current)
-			}
-		})
-
-		cell.OnShortcut(0, ui.KeyLeft, func() { ctrl.moveWeek(myEpoch, date, -7) })
-		cell.OnShortcut(0, ui.KeyRight, func() { ctrl.moveWeek(myEpoch, date, 7) })
-		cell.OnKey(func(k ui.KeyEvent) bool {
-			if k.Key != ui.KeyEscape || k.Mods != 0 {
-				return false
-			}
-			if !ctrl.alive || ctrl.ownerEpoch != myEpoch || !ctrl.overlayAliveSig.Peek() {
-				return false
-			}
-			ctrl.dismissedSig.Set(date)
-			ctrl.resetReadoutImmediate()
-			return true
-		})
-
-		cell.OnHover(func(in bool) {
-			hovered = in
-			cell.Repaint()
-			ctrl.setCellHover(myEpoch, date, in)
-		})
-		cell.OnPress(func(down bool) {
-			pressed = down
-			cell.Repaint()
-		})
-
-		readers.WatchSnapshot(func() [2]bool {
-			return [2]bool{cell.Focused(), cell.FocusVisible()}
-		}, func(next, prev [2]bool) {
-			if !ctrl.alive || ctrl.ownerEpoch != myEpoch {
-				return
-			}
-			if next[0] {
-				ctrl.focusedDateSig.Set(date)
-				if next[1] && ctrl.peekReadoutAvailable() {
-					ctrl.keyboardReadoutSig.Set(true)
-					ctrl.readoutBlockedSig.Set(false)
-				}
-			} else if ctrl.focusedDateSig.Peek() == date {
-				ctrl.focusedDateSig.Set("")
-			}
-		})
-
-		cell.Draw(func(p *ui.Painter, r ui.Rect) {
-			if !paintutil.VisibleOverlap(r, p.Visible()) {
-				return
-			}
-			st := ctrl.peekState()
-			if st == nil {
-				return
-			}
-			snap := st.current()
-			idx, ok := snap.dayIndex(date)
-			if !ok {
-				return
-			}
-			tok := ctrl.tokens.Peek()
-			pt := p.Theme()
-			if pt != nil && ctrl.winActive.Peek() && tok != nil && tok.Native != nil && *pt != *tok.Native {
-				tok = theme.TokensPtrFor(pt)
-			}
-			day := snap.days[idx]
-			col := (ctrl.offset + idx) / 7
-			effDisabled := p.Disabled() || ui.Untrack(ctrl.isOwnDisabled)
-			effReduced := ctrl.reduced.Peek() || effDisabled || !ctrl.rootInView.Peek() || ctrl.winHidden.Peek() || !ctrl.winActive.Peek()
-			progress := heatmapProgress(p.Now(), ctrl.started, col, ctrl.columns, effReduced)
-
-			var color s.Color
-			var limits [3]float64
-			readers.Untrack(func() { color, limits = ctrl.readColor(), ctrl.readThresholds() })
-			colors := heatmapPalette(*tok, pt, color)
-			thresholds := heatmapScale(snap.summary.Peak.Value, limits)
-			level := heatmapLevel(day.Value, thresholds)
-
-			var fromCol, toCol s.Color
-			if idx < len(ctrl.from) && ctrl.snapshot == snap {
-				fromCol = paintutil.Color(pt, ctrl.from[idx])
-				toCol = paintutil.Color(pt, ctrl.to[idx])
-			} else {
-				fromCol = paintutil.Color(pt, colors[level])
-				toCol = fromCol
-			}
-			fill := fromCol.Mix(toCol, progress)
-
-			base0 := paintutil.Color(pt, colors[0])
-			highlight := ctrl.highlightSig.Peek()
-			dimmed := highlight != 0 && highlight != level+1
-			if dimmed {
-				fill = base0.Mix(fill, 0.2)
-			}
-			if effDisabled {
-				fill = base0.Mix(fill, 0.4)
-			}
-			focusColor := paintutil.Color(pt, tok.Focus.Ring)
-			if pressed && !effDisabled {
-				fill = fill.Mix(focusColor, 0.4)
-			} else if hovered && !effDisabled {
-				fill = fill.Mix(focusColor, 0.2)
-			}
-			if ctrl.initial && !effReduced {
-				r.Y += (1 - progress) * 3
-			}
-
-			cs := geomMemo.Peek().cellSize
-			radius := min(tok.Radius.Control, cs*2/9)
-			p.Fill(r, fill, radius)
-
-			selected := st.Selected == date
-			oledZero := tok.Traits.StrokeElevation && level == 0
-			if oledZero && !selected {
-				outline := paintutil.Color(pt, tok.Border.Hairline)
-				if dimmed {
-					outline = base0.Mix(outline, 0.35)
-				}
-				if effDisabled {
-					outline = base0.Mix(outline, 0.4)
-				}
-				p.Border(r, outline, theme.BorderWidthBase, radius)
-			}
-			if selected {
-				// Selection stays inside the cell; native keyboard focus owns the outer ring.
-				p.Border(r, paintutil.Color(pt, tok.Text.Primary), 1, radius)
-			}
-			if progress < 1 && !effDisabled && !effReduced && paintutil.PaintActive(c, r, p.Visible()) {
-				ctrl.scheduleWaveFrame(p)
-			}
-		})
-	})
-}
-
-func renderHeatmapReadout(ctrl *heatmapController) {
-	c := ctrl.c
-	winSize := c.Size()
-
-	ui.Show(ctrl.overlayAliveSig, func() {
-		ownerKey := "hm-readout-" + strconv.FormatUint(ctrl.rootEl.ID(), 10) + "-" + strconv.FormatUint(ctrl.ownerEpochSig.Peek(), 10)
-		overlay.Owner(ownerKey, func(_ ui.Element) {
-			// Passively observe unmodified Escape while a hover or leave-grace
-			// readout is alive so Escape dismisses the readout without preempting
-			// a focused editor, modal layer, or earlier host window Escape shortcut.
-			escInitialized := false
-			ui.Watch(func() bool {
-				return c.KeyDown(ui.KeyEscape)
-			}, func(down, prev bool) {
-				if !escInitialized {
-					escInitialized = true
-					return
-				}
-				if !down || prev || !ctrl.alive {
-					return
-				}
-				date := ctrl.readoutLastDateSig.Peek()
-				if date == "" {
-					date = ctrl.hoveredDateSig.Peek()
-				}
-				if date == "" {
-					date = ctrl.graceDateSig.Peek()
-				}
-				c.Post(func() {
-					if !ctrl.alive || ui.Untrack(func() bool { return c.Modifiers() != 0 }) {
-						return
-					}
-					if date != "" {
-						ctrl.dismissedSig.Set(date)
-					}
-					ctrl.resetReadoutImmediate()
-				})
-			})
-
-			readLabel := func() string {
-				snap := ctrl.currentSnapshot()
-				date := ctrl.activeReadoutDate(snap)
-				if date == "" {
-					date = ctrl.readoutLastDateSig.Get()
-				}
-				if date == "" {
-					return ""
-				}
-				if idx, ok := snap.dayIndex(date); ok {
-					return snap.days[idx].Label
-				}
-				return ""
-			}
-
-			readHidden := func() bool {
-				snap := ctrl.currentSnapshot()
-				return ctrl.activeReadoutDate(snap) == ""
-			}
-
-			readout := ui.Text(readLabel).
-				Role(ui.RoleTooltip).
-				AccessHidden(readHidden).
-				PassThrough(true).
-				IgnoreInput(true)
-
-			readout.MaterialFunc(func() ui.Material {
-				return ctrl.tokens.Get().FloatingMaterial()
-			})
-
-			readout.Style(
-				ui.LiveOpacity(ctrl.exitOpacity),
-				s.Dynamic(func() s.Attr {
-					snap := ctrl.currentSnapshot()
-					tok := ctrl.tokens.Get()
-					_ = winSize.Get()
-					scrollX := ctrl.scroll.X()
-					red := ctrl.isReduced()
-					g := ctrl.geometry.Get()
-
-					date := ctrl.activeReadoutDate(snap)
-					if date == "" {
-						date = ctrl.readoutLastDateSig.Get()
-					}
-					label := ""
-					idx := -1
-					if date != "" {
-						if i, ok := snap.dayIndex(date); ok {
-							idx = i
-							label = snap.days[i].Label
-						}
-					}
-
-					pitch, offset := g.pitch, g.offset
-
-					var vpRect, areaRect ui.Rect
-					if ctrl.viewportEl.Valid() {
-						_ = ctrl.viewportEl.Size().Get()
-						vpRect = ctrl.viewportEl.Bounds()
-					}
-					if ctrl.areaEl.Valid() {
-						areaRect = ctrl.areaEl.Bounds()
-					}
-					viewW := vpRect.W
-					maxTooltipW := float32(260)
-					if viewW > 0 {
-						maxTooltipW = min(maxTooltipW, max(60, viewW-2*theme.SpaceControl))
-					}
-
-					textW := c.ShapeText(label, s.FontSize(tok.Typography.Caption), 0).Width
-					tooltipW := min(maxTooltipW, float32(math.Ceil(float64(textW)))+2*theme.SpaceControl+4)
-					textH := c.ShapeText(label, s.FontSize(tok.Typography.Caption), max(1, tooltipW-2*theme.SpaceControl-2)).Height
-					tooltipH := float32(math.Ceil(float64(textH))) + 2*theme.SpaceInline + 2
-
-					col, row := 0, 0
-					if idx >= 0 {
-						col = (offset + idx) / 7
-						row = (offset + idx) % 7
-					}
-
-					// Compute horizontal position inside the scroll viewport.
-					minX := vpRect.X
-					maxX := vpRect.X + max(0, viewW-tooltipW)
-					centerX := areaRect.X + (float32(col)+0.5)*pitch
-					if areaRect.W == 0 {
-						centerX = vpRect.X - scrollX + (float32(col)+0.5)*pitch
-					}
-					tipLeft := max(minX, min(maxX, centerX-tooltipW/2))
-
-					// Float above the months when there is vertical headroom, outside
-					// the scroller's clip and all seven rows. Near the top viewport
-					// edge, flip below the hovered cell so the readout never overlaps
-					// month headers.
-					monthsReserve := float32(18) + 2*theme.SpaceInline
-					plotWinY := areaRect.Y
-					flipBelow := plotWinY > 0 && plotWinY-monthsReserve < tooltipH
-					var tipTop float32
-					if flipBelow {
-						tipTop = plotWinY + float32(row+1)*pitch + theme.SpaceInline
-					} else {
-						tipTop = plotWinY - monthsReserve - tooltipH
-					}
-
-					var animAttr s.Attr
-					if !red {
-						animAttr = ui.Animate(&ui.Transition{
-							Position:  true,
-							Animation: ui.Animation{Duration: theme.DurationNormal},
-						})
-					}
-
-					return s.Of(
-						s.Position(s.Absolute),
-						s.Left(tipLeft),
-						s.Top(tipTop),
-						s.MaxWidth(maxTooltipW),
-						s.MinWidth(0),
-						s.MaxLines(2),
-						s.FontSize(tok.Typography.Caption),
-						s.TextColor(tok.Text.Primary),
-						s.Background(tok.Surface.Overlay),
-						s.Padding(theme.SpaceInline, theme.SpaceControl),
-						s.Radius(tok.Radius.Control),
-						s.BorderWidth(1),
-						s.BorderColor(tok.Border.Floating),
-						animAttr,
-					)
-				}),
-			)
-		})
-	})
-}
-
-func renderHeatmapLegend(ctrl *heatmapController) {
-	c := ctrl.c
-	ui.Row().Style(
-		s.Wrap(true),
-		s.Gap(theme.SpaceMicro),
-		s.Align(s.Center),
-	).Children(func() {
-		ui.Text(func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "heatmapLess", nil)
-		}).Style(s.Dynamic(func() s.Attr {
-			tok := ctrl.tokens.Get()
-			return s.Of(
-				s.FontSize(tok.Typography.Caption),
-				s.TextColor(tok.Text.Muted),
-				s.Margin(0, theme.SpaceMicro, 0, 0),
-			)
-		}))
-
-		for lvl := 0; lvl < 5; lvl++ {
-			level := lvl
-			levelLabel := func() string {
-				snap := ctrl.currentSnapshot()
-				thresholds := heatmapScale(snap.summary.Peak.Value, ctrl.readThresholds())
-				label := i18n.TextFor(i18n.ResolveLocaleIn(c), "heatmapLevel", map[string]any{"level": level})
-				if level == 0 {
-					return label + ": 0"
-				}
-				if level == 4 {
-					return fmt.Sprintf("%s: > %g", label, thresholds[2])
-				}
-				return fmt.Sprintf("%s: ≤ %g", label, thresholds[level-1])
-			}
-
-			onSig := ctrl.levelOnSigs[level]
-			btnStyle := button.Style{
-				Variant:  button.Quiet,
-				Size:     button.Compact,
-				IconOnly: true,
-			}
-			b := button.ToggleButton(onSig, levelLabel, button.Options{
-				Style: btnStyle,
-				Content: func() {
-					ui.Box().Style(s.Dynamic(func() s.Attr {
-						tok := ctrl.tokens.Get()
-						cs := ctrl.readCellSize()
-						radius := min(tok.Radius.Control, cs*2/9)
-						legendSize := min(float32(14), cs)
-						colors := heatmapPalette(*tok, tok.Native, ctrl.readColor())
-						var borderAttr s.Attr
-						if tok.Traits.StrokeElevation && level == 0 {
-							borderAttr = s.Of(
-								s.BorderWidth(theme.BorderWidthBase),
-								s.BorderColor(tok.Border.Hairline),
-							)
-						}
-						return s.Of(
-							s.Width(legendSize),
-							s.Height(legendSize),
-							s.Radius(min(tok.Radius.Small, radius)),
-							s.Background(colors[level]),
-							borderAttr,
-						)
-					}))
-				},
-			})
-			if ctrl.ownDisabledMemo != nil {
-				b.Disabled(ctrl.ownDisabledMemo.Get)
-			} else if ctrl.isOwnDisabled() {
-				b.Disabled(true)
-			}
-			b.Style(s.Width(22))
-			b.OnChange(func() {
-				if onSig.Peek() {
-					ctrl.highlightSig.Set(level + 1)
-					for j := range ctrl.levelOnSigs {
-						if j != level && ctrl.levelOnSigs[j].Peek() {
-							ctrl.levelOnSigs[j].Set(false)
-						}
-					}
-				} else if ctrl.highlightSig.Peek() == level+1 {
-					ctrl.highlightSig.Set(0)
-				}
-			})
-		}
-
-		ui.Text(func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "heatmapMore", nil)
-		}).Style(s.Dynamic(func() s.Attr {
-			tok := ctrl.tokens.Get()
-			return s.Of(
-				s.FontSize(tok.Typography.Caption),
-				s.TextColor(tok.Text.Muted),
-				s.Margin(0, 0, 0, theme.SpaceMicro),
-			)
-		}))
-	})
 }

@@ -495,9 +495,9 @@ func (m *threadInfoChangesModel) discardDialog() func(threadpanel.ChangeScope, t
 	})
 	description := threadInfoLabel("ChangesDiscardDesc")
 	surface.AlertDialog(open, surface.DialogOptions{
-		TitleFunc:       threadInfoLabel("ChangesDiscardTitle"),
-		DescriptionFunc: func() string { return fmt.Sprintf(description(), pending.Get().Path) },
-		Icon:            icons.TriangleAlert(), Width: 420,
+		Title:       threadInfoLabel("ChangesDiscardTitle"),
+		Description: func() string { return fmt.Sprintf(description(), pending.Get().Path) },
+		Icon:        icons.TriangleAlert(), Width: 420,
 	}, nil, func() {
 		button.ActionGroup().Children(func() {
 			button.Button(threadInfoLabel("ChangesDiscardCancel"), button.Options{

@@ -27,7 +27,7 @@ func TestActivityHeatmapExpandedAnnualPreview(t *testing.T) {
 			})
 		}, 1660, 520)
 		tt.Advance(time.Second)
-		if d.Chart.Summary().ActiveDays != 365 || !strings.Contains(d.source(1, "zh-Hans"), "CellSize: 9") {
+		if d.Chart.Summary().ActiveDays != 365 || !strings.Contains(d.source(1, "zh-Hans"), "chart.SetCellSize(9)") {
 			t.Fatal("annual view omitted activity or compact geometry")
 		}
 		if dir := os.Getenv("MILA_HEATMAP_EVIDENCE"); dir != "" {
@@ -80,7 +80,7 @@ func TestActivityHeatmapSizeSettingsAndSource(t *testing.T) {
 		if err := tt.Click(heatmapCopy("zh-Hans", []string{"Compact", "Comfortable", "Large"}[i])); err != nil {
 			t.Fatal(err)
 		}
-		if d.CellSize.Peek() != size || !strings.Contains(d.source(1, "zh-Hans"), fmt.Sprintf("CellSize: %g", size)) || d.Chart.Summary().ActiveDays != 365 {
+		if d.CellSize.Peek() != size || !strings.Contains(d.source(1, "zh-Hans"), fmt.Sprintf("chart.SetCellSize(%g)", size)) || d.Chart.Summary().ActiveDays != 365 {
 			t.Fatalf("size %g failed to preserve data or matching source", size)
 		}
 	}

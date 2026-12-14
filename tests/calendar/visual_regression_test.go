@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -27,8 +28,8 @@ func TestDatePickersEmbedClearButtonInsideTrigger(t *testing.T) {
 			val := ui.NewSignal(today)
 			tt := testkit.New(t, func() {
 				calendar.DatePicker(&st, val, calendar.DatePickerOptions{
-					Label:     "Due date",
-					Today:     today,
+					Label:     prop.Str("Due date"),
+					Today:     constTime(today),
 					Clearable: true,
 				})
 			}, testkit.WithSize(480, 200), testkit.WithMode(theme.AppearanceLight))
@@ -71,8 +72,8 @@ func TestDatePickersEmbedClearButtonInsideTrigger(t *testing.T) {
 			val := ui.NewSignal(calendar.DateRange{Start: today, End: today.AddDate(0, 0, 5)})
 			tt := testkit.New(t, func() {
 				calendar.DateRangePicker(&st, val, calendar.DateRangePickerOptions{
-					Label:     "Period",
-					Today:     today,
+					Label:     prop.Str("Period"),
+					Today:     constTime(today),
 					Clearable: true,
 				})
 			}, testkit.WithSize(480, 200), testkit.WithMode(theme.AppearanceLight))
@@ -105,13 +106,12 @@ func TestDatePickersEmbedClearButtonInsideTrigger(t *testing.T) {
 			tt := testkit.New(t, func() {
 				calendar.DateReelPicker(&st, val, calendar.DateReelPickerOptions{
 					DateReelOptions: calendar.DateReelOptions{
-						Label:        "Schedule",
-						Today:        today,
-						ReduceMotion: true,
+						Label: prop.Str("Schedule"),
+						Today: constTime(today),
 					},
 					Clearable: true,
 				})
-			}, testkit.WithSize(480, 200), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(480, 200), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tt.SetDirection(dir.val)
 			tt.Frame()
@@ -145,8 +145,8 @@ func TestDatePickersEmbedClearButtonInsideTrigger(t *testing.T) {
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Width(220)).Children(func() {
 				calendar.DateRangePicker(&st, val, calendar.DateRangePickerOptions{
-					Label:     "Long period",
-					Today:     today,
+					Label:     prop.Str("Long period"),
+					Today:     constTime(today),
 					Clearable: true,
 				})
 			})
@@ -180,13 +180,12 @@ func TestDateReelCJKColumnOrderFocusPreservationAndLeapDay(t *testing.T) {
 		var state calendar.DateReelState
 		tt := testkit.New(t, func() {
 			calendar.DateReel(&state, val, calendar.DateReelOptions{
-				Label:        "日期时间",
-				Layout:       calendar.DateReelCalendar,
-				Clock:        calendar.DateReelClock24,
-				Today:        today,
-				ReduceMotion: true,
+				Label:  prop.Str("日期时间"),
+				Layout: calendar.DateReelCalendar,
+				Clock:  calendar.DateReelClock24,
+				Today:  constTime(today),
 			})
-		}, testkit.WithSize(620, 460), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(620, 460), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		// Start in English (M-D-Y) and focus the Month column.
 		tt.SetLocale("en")
 		tt.Frame()
@@ -256,13 +255,12 @@ func TestDateReelCJKColumnOrderFocusPreservationAndLeapDay(t *testing.T) {
 				var state calendar.DateReelState
 				tt := testkit.New(t, func() {
 					calendar.DateReel(&state, val, calendar.DateReelOptions{
-						Label:        "Leap",
-						Layout:       calendar.DateReelCalendar,
-						Clock:        calendar.DateReelClock24,
-						Today:        leap,
-						ReduceMotion: true,
+						Label:  prop.Str("Leap"),
+						Layout: calendar.DateReelCalendar,
+						Clock:  calendar.DateReelClock24,
+						Today:  constTime(leap),
 					})
-				}, testkit.WithSize(620, 460), testkit.WithMode(theme.AppearanceLight))
+				}, testkit.WithSize(620, 460), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 				tt.SetLocale(tc.locale)
 				tt.Frame()
 				yr, ok := tt.AccessByRole(ui.RoleStepper, tc.yearLabel)
@@ -296,13 +294,12 @@ func TestDateReelCJKColumnOrderFocusPreservationAndLeapDay(t *testing.T) {
 		ring := color.RGBA{R: resolvedRing.R, G: resolvedRing.G, B: resolvedRing.B, A: 255}
 		tt := testkit.New(t, func() {
 			calendar.DateReel(&state, val, calendar.DateReelOptions{
-				Label:        "Reel",
-				Layout:       calendar.DateReelCalendar,
-				Clock:        calendar.DateReelClock24,
-				Today:        today,
-				ReduceMotion: true,
+				Label:  prop.Str("Reel"),
+				Layout: calendar.DateReelCalendar,
+				Clock:  calendar.DateReelClock24,
+				Today:  constTime(today),
 			})
-		}, testkit.WithSize(620, 460), testkit.WithMode(theme.AppearanceDark))
+		}, testkit.WithSize(620, 460), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 		tt.SetLocale("en")
 		tt.Frame()
 		tt.Key(0, ui.KeyTab)
@@ -362,7 +359,7 @@ func TestInlineClearButtonLogicalEndCoordinatesUnderChainedRTL(t *testing.T) {
 					if tc.chainedRTL {
 						container.Direction(ui.RightToLeft)
 					}
-				}, testkit.WithSize(460, 140), testkit.WithMode(theme.AppearanceLight))
+				}, testkit.WithSize(460, 140), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 				tt.SetLocale("en")
 				tt.SetDirection(tc.windowDir)
 				tt.Frame()
@@ -402,9 +399,9 @@ func TestInlineClearButtonLogicalEndCoordinatesUnderChainedRTL(t *testing.T) {
 		var st calendar.DateFieldState
 		val := ui.NewSignal(chosen)
 		return calendar.DatePicker(&st, val, calendar.DatePickerOptions{
-			Label:     "Date",
+			Label:     prop.Str("Date"),
 			Clearable: true,
-			Today:     chosen,
+			Today:     constTime(chosen),
 		})
 	}, "Clear date")
 
@@ -413,9 +410,8 @@ func TestInlineClearButtonLogicalEndCoordinatesUnderChainedRTL(t *testing.T) {
 		val := ui.NewSignal(chosen)
 		return calendar.DateReelPicker(&st, val, calendar.DateReelPickerOptions{
 			DateReelOptions: calendar.DateReelOptions{
-				Label:        "Schedule",
-				Today:        chosen,
-				ReduceMotion: true,
+				Label: prop.Str("Schedule"),
+				Today: constTime(chosen),
 			},
 			Clearable: true,
 		})

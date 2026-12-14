@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -60,7 +61,7 @@ func TestSurfaceVariantsAndCompactIconInAllAppearances(t *testing.T) {
 					reorderlist.List(&state, itemsFn, reorderlist.Options{
 						Surface:    surf.sf,
 						Compact:    true,
-						SelectedID: "a",
+						SelectedID: prop.Str("a"),
 						OnReorder: func(m reorderlist.Move) {
 							entries.Set(reorderlist.MoveSlice(entries.Peek(), m.From, m.To))
 						},
@@ -142,10 +143,10 @@ func TestHandleRowDragSelectionAndActionIsolation(t *testing.T) {
 			return items
 		}
 		reorderlist.List(&state, itemsFn, reorderlist.Options{
-			Surface:        reorderlist.SurfaceInset,
-			DragHandle:     reorderlist.HandleRow,
-			SelectedIDFunc: selected.Get,
-			OnSelect:       func(id string) { selected.Set(id) },
+			Surface:    reorderlist.SurfaceInset,
+			DragHandle: reorderlist.HandleRow,
+			SelectedID: selected.Get,
+			OnSelect:   func(id string) { selected.Set(id) },
 			OnReorder: func(m reorderlist.Move) {
 				moves = append(moves, m)
 				entries.Set(reorderlist.MoveSlice(entries.Peek(), m.From, m.To))
@@ -448,12 +449,11 @@ func TestAutoScrollVerticalOvershootAndExternalScrollState(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(10)).Children(func() {
 			reorderlist.List(&state, many, reorderlist.Options{
-				Height:       200,
-				ReduceMotion: true,
-				OnReorder:    func(reorderlist.Move) {},
+				Height:    200,
+				OnReorder: func(reorderlist.Move) {},
 			})
 		})
-	}, testkit.WithSize(420, 400))
+	}, testkit.WithSize(420, 400), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -485,12 +485,11 @@ func TestAutoScrollVerticalOvershootAndExternalScrollState(t *testing.T) {
 	ttExt := testkit.New(t, func() {
 		ui.ScrollView().Style(s.Width(s.Fill), s.Height(200)).TrackScroll(outerScroll).Children(func() {
 			reorderlist.List(&extState, many, reorderlist.Options{
-				Scroll:       outerScroll,
-				ReduceMotion: true,
-				OnReorder:    func(reorderlist.Move) {},
+				Scroll:    outerScroll,
+				OnReorder: func(reorderlist.Move) {},
 			})
 		})
-	}, testkit.WithSize(420, 260))
+	}, testkit.WithSize(420, 260), testkit.WithReduceMotion(true))
 	ttExt.SetLocale("en")
 	ttExt.Frame()
 
@@ -909,13 +908,12 @@ func TestFlatSurfaceDragKeepsSelectionMark(t *testing.T) {
 				tt := testkit.New(t, func() {
 					ui.Column().Style(s.Padding(16)).Children(func() {
 						reorderlist.List(&state, items, reorderlist.Options{
-							Surface:        surface,
-							SelectedIDFunc: selected.Get,
-							ReduceMotion:   true,
-							OnReorder:      func(reorderlist.Move) {},
+							Surface:    surface,
+							SelectedID: selected.Get,
+							OnReorder:  func(reorderlist.Move) {},
 						})
 					})
-				}, testkit.WithSize(420, 260), testkit.WithMode(theme.AppearanceBlack))
+				}, testkit.WithSize(420, 260), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
 				tt.SetDirection(direction)
 				x, y, _ := gripCenter(t, tt, "Alpha", 1, 2)
 				tt.Press(ui.Point{X: x, Y: y}, 0)
@@ -956,10 +954,9 @@ func TestGroupDisclosureGlyphFollowsReadingDirection(t *testing.T) {
 	groupSig := ui.NewSignalFunc([]reorderlist.Group{{ID: "work", Title: "Work", Collapsed: true}}, nil)
 	tt := testkit.New(t, func() {
 		reorderlist.Groups(&state, groupSig, reorderlist.GroupOptions{
-			List:             reorderlist.Options{ReduceMotion: true},
 			OnToggleCollapse: func(string, bool) {},
 		})
-	}, testkit.WithSize(460, 160), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(460, 160), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	glyph := func(label string) [12][12]int {
 		t.Helper()
@@ -1019,7 +1016,7 @@ func TestInactiveListSkipsHostMovePolicy(t *testing.T) {
 				calls := 0
 				tt := testkit.New(t, func() {
 					ui.Column().Disabled(mode == "ancestor").Children(func() {
-						o := reorderlist.Options{Disabled: mode == "disabled", ReduceMotion: true}
+						o := reorderlist.Options{}
 						if grouped {
 							options := reorderlist.GroupOptions{
 								List: o,
@@ -1031,9 +1028,12 @@ func TestInactiveListSkipsHostMovePolicy(t *testing.T) {
 							if mode != "readonly" {
 								options.OnMove = func(reorderlist.GroupMove) {}
 							}
-							reorderlist.Groups(&state, func() []reorderlist.Group {
+							el := reorderlist.Groups(&state, func() []reorderlist.Group {
 								return []reorderlist.Group{{ID: "queue", Items: itemsSig.Get()}}
 							}, options)
+							if mode == "disabled" {
+								el.Disabled(true)
+							}
 						} else {
 							o.CanMove = func(reorderlist.Move) bool {
 								calls++
@@ -1042,10 +1042,13 @@ func TestInactiveListSkipsHostMovePolicy(t *testing.T) {
 							if mode != "readonly" {
 								o.OnReorder = func(reorderlist.Move) {}
 							}
-							reorderlist.List(&state, itemsSig, o)
+							el := reorderlist.List(&state, itemsSig, o)
+							if mode == "disabled" {
+								el.Disabled(true)
+							}
 						}
 					})
-				}, testkit.WithSize(360, 600))
+				}, testkit.WithSize(360, 600), testkit.WithReduceMotion(true))
 				if mode == "hidden" {
 					tt.SetWindowHidden(true)
 				}

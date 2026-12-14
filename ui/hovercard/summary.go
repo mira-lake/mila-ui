@@ -5,6 +5,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/divider"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // Metric represents a single read-only figure and label pair inside Summary.
@@ -23,15 +24,15 @@ type SummaryOptions struct {
 	// Leading renders a custom leading visual when Icon is nil.
 	Leading func()
 	// Title is the primary bold heading of the preview card.
-	Title string
+	Title prop.Text
 	// Subtitle is the secondary metadata line (such as a file path, branch, or URL host).
-	Subtitle string
+	Subtitle prop.Text
 	// Monospace renders Subtitle in the system monospace family for paths, hashes, or URLs.
 	Monospace bool
 	// Status renders an optional trailing read-only badge or status indicator in the header.
 	Status func()
 	// Body is the read-only summary paragraph describing the referenced item.
-	Body string
+	Body prop.Text
 	// Extra renders optional supplementary read-only lines (such as diff statistics or tags).
 	Extra func()
 	// Metrics renders hairline-separated compact value/caption columns with tabular numerals.
@@ -39,7 +40,7 @@ type SummaryOptions struct {
 	// FooterIcon renders an optional 13 DIP muted glyph beside Footer.
 	FooterIcon *ui.SVG
 	// Footer is a quiet single-line caption at the bottom of the card (such as relative time).
-	Footer string
+	Footer prop.Text
 }
 
 // Summary builds a structured read-only preview layout inside a HoverCard.
@@ -52,123 +53,140 @@ func Summary(o SummaryOptions) ui.Element {
 		s.Gap(12),
 	)
 	tokens := paintutil.ObserveTheme(root)
-	root.Children(func() {
-		if o.Icon != nil || o.Leading != nil || o.Title != "" || o.Subtitle != "" || o.Status != nil {
-			ui.Row().Style(
-				s.Width(s.Percent(100)),
-				s.MinWidth(0),
-				s.Gap(10),
-				s.Align(s.Start),
-			).Children(func() {
-				if o.Icon != nil {
-					well := ui.Row().Style(
-						s.Width(36),
-						s.Height(36),
-						s.NoShrink(true),
-						s.Align(s.Center),
-						s.Justify(s.Center),
-						s.Dynamic(func() s.Attr {
+
+	var hasTitle, hasSubtitle *ui.Memo[bool]
+	if o.Title != nil {
+		hasTitle = ui.NewMemo(func() bool { return o.Title() != "" })
+	}
+	if o.Subtitle != nil {
+		hasSubtitle = ui.NewMemo(func() bool { return o.Subtitle() != "" })
+	}
+	readTitle := func() bool { return hasTitle != nil && hasTitle.Get() }
+	readSubtitle := func() bool { return hasSubtitle != nil && hasSubtitle.Get() }
+
+	renderHeader := func() {
+		ui.Row().Style(
+			s.Width(s.Percent(100)),
+			s.MinWidth(0),
+			s.Gap(10),
+			s.Align(s.Start),
+		).Children(func() {
+			if o.Icon != nil {
+				well := ui.Row().Style(
+					s.Width(36),
+					s.Height(36),
+					s.NoShrink(true),
+					s.Align(s.Center),
+					s.Justify(s.Center),
+					paintutil.CardRadius(tokens),
+					paintutil.IconWell(tokens, o.IconColor),
+				)
+				well.Children(func() {
+					ui.Icon(o.Icon).Style(
+						s.Width(18),
+						s.Height(18),
+						s.TextColor(func() s.Color {
 							tok := tokens.Get()
-							col := paintutil.TokenColor(tok, o.IconColor)
-							return s.Of(
-								s.Radius(tok.Radius.Card),
-								tok.IconWellStyle(col),
-							)
+							return tok.IconWellGlyph(paintutil.TokenColor(tok, o.IconColor))
 						}),
 					)
-					well.Children(func() {
-						ui.Icon(o.Icon).Style(
-							s.Width(18),
-							s.Height(18),
-							s.Dynamic(func() s.Attr {
-								tok := tokens.Get()
-								col := paintutil.TokenColor(tok, o.IconColor)
-								return s.TextColor(tok.IconWellGlyph(col))
-							}),
-						)
-					})
-				} else if o.Leading != nil {
-					o.Leading()
-				}
-				if o.Title != "" || o.Subtitle != "" || o.Status != nil {
+				})
+			} else if o.Leading != nil {
+				o.Leading()
+			}
+
+			if o.Title != nil || o.Subtitle != nil || o.Status != nil {
+				showMeta := ui.NewMemo(func() bool {
+					return o.Status != nil || readTitle() || readSubtitle()
+				})
+				ui.Show(showMeta, func() {
 					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(3)).Children(func() {
-						if o.Title != "" {
-							ui.Row().Style(
-								s.Width(s.Percent(100)),
-								s.MinWidth(0),
-								s.Gap(8),
-								s.Align(s.Start),
-							).Children(func() {
-								ui.Text(o.Title).Style(
-									s.Grow(1),
+						if hasTitle != nil {
+							ui.Show(hasTitle, func() {
+								ui.Row().Style(
+									s.Width(s.Percent(100)),
 									s.MinWidth(0),
-									s.FontWeight(s.Semibold),
-									s.LineHeight(1.32),
-									s.Balance(true),
-									s.MaxLines(2),
-									s.Dynamic(func() s.Attr {
-										tok := tokens.Get()
-										return s.Of(
-											s.FontSize(tok.Typography.Body),
-											s.TextColor(tok.Text.Primary),
-										)
-									}),
-								).Selectable()
-								if o.Subtitle == "" && o.Status != nil {
-									ui.Row().Style(s.NoShrink(true), s.Align(s.Center)).Children(o.Status)
-								}
+									s.Gap(8),
+									s.Align(s.Start),
+								).Children(func() {
+									ui.Text(o.Title).Style(
+										s.Grow(1),
+										s.MinWidth(0),
+										s.FontWeight(s.Semibold),
+										s.LineHeight(1.32),
+										s.Balance(true),
+										s.MaxLines(2),
+										paintutil.PrimaryBody(tokens),
+									).Selectable()
+									if o.Status != nil {
+										if hasSubtitle == nil {
+											ui.Row().Style(s.NoShrink(true), s.Align(s.Center)).Children(o.Status)
+										} else {
+											showTitleStatus := ui.NewMemo(func() bool { return !hasSubtitle.Get() })
+											ui.Show(showTitleStatus, func() {
+												ui.Row().Style(s.NoShrink(true), s.Align(s.Center)).Children(o.Status)
+											})
+										}
+									}
+								})
 							})
 						}
-						if o.Subtitle != "" {
-							ui.Row().Style(
-								s.Width(s.Percent(100)),
-								s.MinWidth(0),
-								s.Gap(8),
-								s.Align(s.Center),
-							).Children(func() {
-								ui.Text(o.Subtitle).Style(
-									s.Grow(1),
+						if hasSubtitle != nil {
+							ui.Show(hasSubtitle, func() {
+								ui.Row().Style(
+									s.Width(s.Percent(100)),
 									s.MinWidth(0),
-									s.SingleLine(true),
-									s.Ellipsis("…"),
-									s.Dynamic(func() s.Attr {
-										tok := tokens.Get()
-										if o.Monospace {
-											return s.Of(
-												s.FontSize(tok.Typography.Caption),
-												s.TextColor(tok.Text.Secondary),
-												s.Font(tok.Typography.MonoFont),
-											)
-										}
-										return s.Of(
-											s.FontSize(tok.Typography.Caption),
-											s.TextColor(tok.Text.Secondary),
-										)
-									}),
-								).Selectable()
-								if o.Status != nil {
-									ui.Row().Style(s.NoShrink(true), s.Align(s.Center)).Children(o.Status)
-								}
+									s.Gap(8),
+									s.Align(s.Center),
+								).Children(func() {
+									sub := ui.Text(o.Subtitle).Style(
+										s.Grow(1),
+										s.MinWidth(0),
+										s.SingleLine(true),
+										s.Ellipsis("…"),
+										paintutil.SecondaryCaption(tokens),
+									).Selectable()
+									if o.Monospace {
+										sub.Style(s.Font(func() string { return tokens.Get().Typography.MonoFont }))
+									}
+									if o.Status != nil {
+										ui.Row().Style(s.NoShrink(true), s.Align(s.Center)).Children(o.Status)
+									}
+								})
 							})
-						} else if o.Title == "" && o.Status != nil {
-							ui.Row().Style(s.Align(s.Center)).Children(o.Status)
+						}
+						if o.Status != nil {
+							if hasTitle == nil && hasSubtitle == nil {
+								ui.Row().Style(s.Align(s.Center)).Children(o.Status)
+							} else {
+								showSoloStatus := ui.NewMemo(func() bool { return !readTitle() && !readSubtitle() })
+								ui.Show(showSoloStatus, func() {
+									ui.Row().Style(s.Align(s.Center)).Children(o.Status)
+								})
+							}
 						}
 					})
-				}
-			})
+				})
+			}
+		})
+	}
+
+	root.Children(func() {
+		if o.Icon != nil || o.Leading != nil || o.Status != nil {
+			renderHeader()
+		} else if hasTitle != nil || hasSubtitle != nil {
+			showHeader := ui.NewMemo(func() bool { return readTitle() || readSubtitle() })
+			ui.Show(showHeader, renderHeader)
 		}
 
-		if o.Body != "" {
-			ui.Text(o.Body).Style(
-				s.LineHeight(1.52),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(
-						s.FontSize(tok.Typography.Label),
-						s.TextColor(tok.Text.Secondary),
-					)
-				}),
-			).Selectable()
+		if o.Body != nil {
+			hasBody := ui.NewMemo(func() bool { return o.Body() != "" })
+			ui.Show(hasBody, func() {
+				ui.Text(o.Body).Style(
+					s.LineHeight(1.52),
+					paintutil.SecondaryLabel(tokens),
+				).Selectable()
+			})
 		}
 
 		if o.Extra != nil {
@@ -193,13 +211,7 @@ func Summary(o SummaryOptions) ui.Element {
 						ui.Text(m.Value).Style(
 							s.FontWeight(s.Semibold),
 							s.FontFeatures("tnum"),
-							s.Dynamic(func() s.Attr {
-								tok := tokens.Get()
-								return s.Of(
-									s.FontSize(tok.Typography.Body),
-									s.TextColor(tok.Text.Primary),
-								)
-							}),
+							paintutil.PrimaryBody(tokens),
 						).Selectable()
 						ui.Text(m.Label).Style(
 							paintutil.Caption(tokens),
@@ -209,33 +221,36 @@ func Summary(o SummaryOptions) ui.Element {
 			})
 		}
 
-		if o.Footer != "" {
-			foot := ui.Row().Style(
-				s.Width(s.Percent(100)),
-				s.MinWidth(0),
-				s.Gap(6),
-				s.Align(s.Center),
-			)
-			if len(o.Metrics) == 0 {
-				foot.Style(s.MarginTop(2))
-			}
-			foot.Children(func() {
-				if o.FooterIcon != nil {
-					ui.Icon(o.FooterIcon).Style(
-						s.Width(13),
-						s.Height(13),
-						s.NoShrink(true),
-						paintutil.MutedText(tokens),
-					)
-				}
-				ui.Text(o.Footer).Style(
-					s.Grow(1),
+		if o.Footer != nil {
+			hasFooter := ui.NewMemo(func() bool { return o.Footer() != "" })
+			ui.Show(hasFooter, func() {
+				foot := ui.Row().Style(
+					s.Width(s.Percent(100)),
 					s.MinWidth(0),
-					s.FontFeatures("tnum"),
-					s.SingleLine(true),
-					s.Ellipsis("…"),
-					paintutil.Caption(tokens),
+					s.Gap(6),
+					s.Align(s.Center),
 				)
+				if len(o.Metrics) == 0 {
+					foot.Style(s.MarginTop(2))
+				}
+				foot.Children(func() {
+					if o.FooterIcon != nil {
+						ui.Icon(o.FooterIcon).Style(
+							s.Width(13),
+							s.Height(13),
+							s.NoShrink(true),
+							paintutil.MutedText(tokens),
+						)
+					}
+					ui.Text(o.Footer).Style(
+						s.Grow(1),
+						s.MinWidth(0),
+						s.FontFeatures("tnum"),
+						s.SingleLine(true),
+						s.Ellipsis("…"),
+						paintutil.Caption(tokens),
+					)
+				})
 			})
 		}
 	})

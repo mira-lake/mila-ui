@@ -128,10 +128,7 @@ func (s *BarChartState) sameSnapshot(data BarChartSnapshot) bool {
 			return false
 		}
 	}
-	return s.core.Trend.SameSeriesValues(len(data.Series), func(i int) (string, string, []float64) {
-		ser := data.Series[i]
-		return ser.ID, ser.Label, ser.Values
-	})
+	return sameTrendSeries(&s.core.Trend, data.Series)
 }
 
 // Replace validates the whole update before adopting it. Reordering preserves
@@ -149,10 +146,6 @@ func (s *BarChartState) Replace(data BarChartSnapshot) error {
 	for i, c := range data.Categories {
 		cats[i] = chartcore.BarCategory{ID: c.ID, Label: c.Label}
 	}
-	series := make([]chartcore.TrendSeries, len(data.Series))
-	for i, ser := range data.Series {
-		series[i] = chartcore.TrendSeries{ID: ser.ID, Label: ser.Label, Values: ser.Values}
-	}
 	targets := make([]chartcore.BarTarget, len(data.Targets))
 	for i, t := range data.Targets {
 		targets[i] = chartcore.BarTarget{CategoryID: t.CategoryID, Label: t.Label, Value: t.Value}
@@ -166,16 +159,12 @@ func (s *BarChartState) Replace(data BarChartSnapshot) error {
 		}
 	}
 	prevTrendRev := s.core.Trend.Revision()
-	changed, err := s.core.Replace(cats, series, targets, !sameColors)
+	changed, err := s.core.Replace(cats, trendSeries(data.Series), targets, !sameColors)
 	if err != nil {
 		return err
 	}
 	if changed && s.core.Trend.Revision() != prevTrendRev {
-		colors := make([]style.Color, len(data.Series))
-		for i, ser := range data.Series {
-			colors[i] = ser.Color
-		}
-		s.seriesColors = colors
+		s.seriesColors = cloneSeriesColors(data.Series)
 		s.syncBarCacheRevision()
 	}
 	if changed && labelsOnly && s.core.Trend.Revision() == prevTrendRev {

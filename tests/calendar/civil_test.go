@@ -29,13 +29,9 @@ func TestCalendarHostDateAndLocation(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			var state calendar.State
 			var picks []time.Time
-			host := ui.NewSignal(start)
+			val := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: start, End: start}})
 			tt := testkit.New(t, func() {
-				calendar.Calendar(&state, calendar.Options{
-					ValueFunc: func() calendar.CalendarValue {
-						h := host.Get()
-						return calendar.CalendarValue{DateRange: calendar.DateRange{Start: h, End: h}}
-					},
+				calendar.Calendar(&state, val, calendar.Options{
 					OnChange: func(v calendar.CalendarValue) { picks = append(picks, v.Start) },
 				})
 			}, testkit.WithSize(400, 400), testkit.WithMode(theme.AppearanceLight))
@@ -43,9 +39,9 @@ func TestCalendarHostDateAndLocation(t *testing.T) {
 			if tc.browse {
 				calClick(t, tt.Tester, "Next page")
 			}
-			host.Set(tc.host)
+			val.Set(calendar.CalendarValue{DateRange: calendar.DateRange{Start: tc.host, End: tc.host}})
 			tt.Frame()
-			want := time.Date(2026, tc.month, 14, 0, 0, 0, 0, host.Peek().Location())
+			want := time.Date(2026, tc.month, 14, 0, 0, 0, 0, tc.host.Location())
 			calClick(t, tt.Tester, want.Format("January 2, 2006"))
 			if len(picks) != 1 || picks[0] != want {
 				t.Fatalf("day picks = %v, want [%v]", picks, want)
@@ -59,16 +55,14 @@ func TestCalendarLocationChangeKeepsKeyboardCursor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	host := ui.NewSignal(time.Date(2018, time.October, 3, 0, 0, 0, 0, time.UTC))
+	initDay := time.Date(2018, time.October, 3, 0, 0, 0, 0, time.UTC)
+	host := ui.NewSignal(initDay)
+	val := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: initDay, End: initDay}})
 	var state calendar.State
 	var picks []time.Time
 	tt := testkit.New(t, func() {
-		calendar.Calendar(&state, calendar.Options{
-			ValueFunc: func() calendar.CalendarValue {
-				h := host.Get()
-				return calendar.CalendarValue{DateRange: calendar.DateRange{Start: h, End: h}}
-			},
-			ConstraintsFunc: func() calendar.DateConstraints {
+		calendar.Calendar(&state, val, calendar.Options{
+			Constraints: func() calendar.DateConstraints {
 				h := host.Get()
 				return calendar.DateConstraints{DisabledDate: func(d time.Time) bool {
 					return d.Location() != h.Location()
@@ -82,7 +76,9 @@ func TestCalendarLocationChangeKeepsKeyboardCursor(t *testing.T) {
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyRight)
 	tt.Key(ui.Shift, ui.KeyTab)
-	host.Set(time.Date(2018, time.October, 3, 0, 0, 0, 0, loc))
+	nextHost := time.Date(2018, time.October, 3, 0, 0, 0, 0, loc)
+	host.Set(nextHost)
+	val.Set(calendar.CalendarValue{DateRange: calendar.DateRange{Start: nextHost, End: nextHost}})
 	tt.Frame()
 	tt.Key(0, ui.KeyTab)
 	if !tt.Focused("November 4, 2018") {
@@ -100,22 +96,24 @@ func TestCalendarLocationChangeRefreshesDayLabels(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	host := ui.NewSignal(time.Date(2011, time.November, 1, 0, 0, 0, 0, time.UTC))
+	host := time.Date(2011, time.November, 1, 0, 0, 0, 0, time.UTC)
+	val := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: host}})
 	var state calendar.State
 	var picked time.Time
 	tt := testkit.New(t, func() {
-		calendar.Calendar(&state, calendar.Options{
+		calendar.Calendar(&state, val, calendar.Options{
 			Months: 2,
-			ValueFunc: func() calendar.CalendarValue {
-				return calendar.CalendarValue{DateRange: calendar.DateRange{Start: host.Get()}}
+			OnChange: func(v calendar.CalendarValue) {
+				picked = v.Start
+				val.Set(calendar.CalendarValue{DateRange: calendar.DateRange{Start: host}})
 			},
-			OnChange: func(v calendar.CalendarValue) { picked = v.Start },
 		})
 	}, testkit.WithSize(900, 400), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
 	const label = "December 30, 2011"
 	calClick(t, tt.Tester, label)
-	host.Set(time.Date(2011, time.November, 1, 0, 0, 0, 0, loc))
+	host = time.Date(2011, time.November, 1, 0, 0, 0, 0, loc)
+	val.Set(calendar.CalendarValue{DateRange: calendar.DateRange{Start: host}})
 	tt.Frame()
 	if _, ok := tt.AccessByRole(ui.RoleButton, label); ok {
 		t.Fatalf("%s is absent in %v but still has a day button", label, loc)
@@ -129,12 +127,13 @@ func TestCalendarLocationChangeRefreshesDayLabels(t *testing.T) {
 func TestCalendarMultipleUsesSeedLocationWhileBrowsing(t *testing.T) {
 	start := time.Date(2026, time.November, 12, 0, 0, 0, 0, time.UTC)
 	today := ui.NewSignal(start)
-	value := calendar.CalendarValue{Days: []time.Time{start}}
+	value := newCalValue(calendar.CalendarValue{Days: []time.Time{start}})
 	var state calendar.State
 	var picks []calendar.CalendarValue
 	tt := testkit.New(t, func() {
-		calendar.Calendar(&state, calendar.Options{
-			Mode: calendar.CalendarMultiple, TodayFunc: today.Get, Value: value,
+		calendar.Calendar(&state, value, calendar.Options{
+			Mode:     calendar.CalendarMultiple,
+			Today:    today.Get,
 			OnChange: func(v calendar.CalendarValue) { picks = append(picks, v) },
 		})
 	}, testkit.WithSize(400, 400), testkit.WithMode(theme.AppearanceLight))
@@ -152,21 +151,23 @@ func TestCalendarMultipleUsesSeedLocationWhileBrowsing(t *testing.T) {
 
 func TestCalendarLocationChangeWithZeroMonthStart(t *testing.T) {
 	east := time.FixedZone("UTC+09", 9*60*60)
-	host := ui.NewSignal(time.Date(1, time.February, 12, 0, 0, 0, 0, east))
+	host := time.Date(1, time.February, 12, 0, 0, 0, 0, east)
+	val := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: host}})
 	var state calendar.State
 	var picked time.Time
 	tt := testkit.New(t, func() {
-		calendar.Calendar(&state, calendar.Options{
-			ValueFunc: func() calendar.CalendarValue {
-				return calendar.CalendarValue{DateRange: calendar.DateRange{Start: host.Get()}}
+		calendar.Calendar(&state, val, calendar.Options{
+			OnChange: func(v calendar.CalendarValue) {
+				picked = v.Start
+				val.Set(calendar.CalendarValue{DateRange: calendar.DateRange{Start: host}})
 			},
-			OnChange: func(v calendar.CalendarValue) { picked = v.Start },
 		})
 	}, testkit.WithSize(400, 400), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
 	calClick(t, tt.Tester, "Previous page")
 	for _, loc := range []*time.Location{time.UTC, east} {
-		host.Set(time.Date(1, time.February, 12, 0, 0, 0, 0, loc))
+		host = time.Date(1, time.February, 12, 0, 0, 0, 0, loc)
+		val.Set(calendar.CalendarValue{DateRange: calendar.DateRange{Start: host}})
 		tt.Frame()
 		tt.Frame()
 		calClick(t, tt.Tester, "January 14, 1")
@@ -201,10 +202,11 @@ func TestCivilCalendarAcrossMissingMidnight(t *testing.T) {
 	})
 	t.Run("day navigation advances across the gap", func(t *testing.T) {
 		var state calendar.State
+		val := newCalValue(calendar.CalendarValue{})
 		var picked time.Time
 		tt := testkit.New(t, func() {
-			calendar.Calendar(&state, calendar.Options{
-				Today:    date(3),
+			calendar.Calendar(&state, val, calendar.Options{
+				Today:    constTime(date(3)),
 				OnChange: func(v calendar.CalendarValue) { picked = v.Start },
 			})
 		}, testkit.WithSize(400, 400), testkit.WithMode(theme.AppearanceLight))
@@ -222,10 +224,11 @@ func TestCivilCalendarAcrossMissingMidnight(t *testing.T) {
 
 func TestYearGridIncludesSelectedNegativeYear(t *testing.T) {
 	date := time.Date(-1, time.January, 1, 0, 0, 0, 0, time.UTC)
+	val := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: date}})
 	var state calendar.State
 	tt := testkit.New(t, func() {
-		calendar.Calendar(&state, calendar.Options{
-			Mode: calendar.CalendarYear, Value: calendar.CalendarValue{DateRange: calendar.DateRange{Start: date}},
+		calendar.Calendar(&state, val, calendar.Options{
+			Mode: calendar.CalendarYear,
 		})
 	}, testkit.WithSize(400, 400), testkit.WithMode(theme.AppearanceLight))
 	if year, ok := tt.AccessByRole(ui.RoleButton, "-1"); !ok || !year.Selected {

@@ -3,6 +3,7 @@ package gallery
 import (
 	"fmt"
 	"slices"
+	"strings"
 	"time"
 
 	"github.com/egoist/mygo/i18n"
@@ -12,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/calendar"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -90,54 +92,62 @@ func renderDateReelForm(index int, d *dateReelDemo, compact bool) {
 	lang := c.Locale()
 	today := demoReelToday()
 	o := calendar.DateReelOptions{
-		Label:  reelCopy(lang, fmt.Sprintf("Title%d", index)),
-		Title:  reelCopy(lang, "Eyebrow0"),
-		Today:  today,
-		Layout: calendar.DateReelRelative,
-		ClockFunc: func() calendar.DateReelClock {
-			if d.TwentyFour.Get() {
-				return calendar.DateReelClock24
-			}
-			return calendar.DateReelClock12
-		},
-		MinuteStepFunc:   d.MinuteStep.Get,
-		ConfirmLabel:     reelCopy(lang, "Confirm0"),
-		ShowCancel:       index < 2,
-		DisabledFunc:     d.Disabled.Get,
-		ReadOnlyFunc:     d.ReadOnly.Get,
-		ReduceMotionFunc: d.ReduceMotion.Get,
+		Label:        prop.Str(reelCopy(lang, fmt.Sprintf("Title%d", index))),
+		Title:        prop.Str(reelCopy(lang, "Eyebrow0")),
+		Today:        func() time.Time { return today },
+		Layout:       calendar.DateReelRelative,
+		ConfirmLabel: prop.Str(reelCopy(lang, "Confirm0")),
+		ShowCancel:   index < 2,
+		ReadOnly:     d.ReadOnly.Get,
 	}
 	placeholder := "Placeholder"
 	switch index {
 	case 1:
 		o.Layout = calendar.DateReelCalendar
-		o.Title = reelCopy(lang, "Eyebrow1")
-		o.ConfirmLabel = reelCopy(lang, "Confirm1")
-		o.Constraints = calendar.DateConstraints{
-			Min: time.Date(2024, time.January, 1, 0, 0, 0, 0, today.Location()),
-			Max: time.Date(2030, time.December, 31, 0, 0, 0, 0, today.Location()),
+		o.Title = prop.Str(reelCopy(lang, "Eyebrow1"))
+		o.ConfirmLabel = prop.Str(reelCopy(lang, "Confirm1"))
+		o.Constraints = func() calendar.DateConstraints {
+			return calendar.DateConstraints{
+				Min: time.Date(2024, time.January, 1, 0, 0, 0, 0, today.Location()),
+				Max: time.Date(2030, time.December, 31, 0, 0, 0, 0, today.Location()),
+			}
 		}
 	case 3:
 		o.Layout = calendar.DateReelTime
-		o.Title = reelCopy(lang, "Eyebrow3")
-		o.ConfirmLabel = reelCopy(lang, "Confirm3")
+		o.Title = prop.Str(reelCopy(lang, "Eyebrow3"))
+		o.ConfirmLabel = prop.Str(reelCopy(lang, "Confirm3"))
 		placeholder = "TimePlaceholder"
-		o.Presets = []calendar.DateReelPreset{
-			{ID: "morning", Label: reelCopy(lang, "Morning"), Time: today},
-			{ID: "noon", Label: reelCopy(lang, "Noon"), Time: today.Add(3 * time.Hour)},
-			{ID: "evening", Label: reelCopy(lang, "Evening"), Time: today.Add(9 * time.Hour)},
+		o.Presets = func() []calendar.DateReelPreset {
+			return []calendar.DateReelPreset{
+				{ID: "morning", Label: reelCopy(lang, "Morning"), Time: today},
+				{ID: "noon", Label: reelCopy(lang, "Noon"), Time: today.Add(3 * time.Hour)},
+				{ID: "evening", Label: reelCopy(lang, "Evening"), Time: today.Add(9 * time.Hour)},
+			}
 		}
 	default:
-		o.Presets = reelPresets(lang)
+		o.Presets = func() []calendar.DateReelPreset { return reelPresets(lang) }
 	}
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(12)).Children(func() {
-		if index < 2 {
-			calendar.DateReel(&d.Inline, d.Moment, o)
-		} else {
-			calendar.DateReelPicker(&d.Field, d.Moment, calendar.DateReelPickerOptions{
-				DateReelOptions: o, Placeholder: reelCopy(lang, placeholder), Clearable: true,
+		galleryWithReduced(d.ReduceMotion, func() {
+			ui.DynamicOn(func() uint32 {
+				clk := uint32(calendar.DateReelClock12)
+				if d.TwentyFour.Get() {
+					clk = uint32(calendar.DateReelClock24)
+				}
+				return (clk << 16) | uint32(d.MinuteStep.Get()&0xffff)
+			}, func(packed uint32) {
+				opts := o
+				opts.Clock = calendar.DateReelClock(packed >> 16)
+				opts.MinuteStep = int(packed & 0xffff)
+				if index < 2 {
+					calendar.DateReel(&d.Inline, d.Moment, opts).Disabled(d.Disabled.Get)
+				} else {
+					calendar.DateReelPicker(&d.Field, d.Moment, calendar.DateReelPickerOptions{
+						DateReelOptions: opts, Placeholder: prop.Str(reelCopy(lang, placeholder)), Clearable: true,
+					}).Disabled(d.Disabled.Get)
+				}
 			})
-		}
+		}, style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center))
 		if !compact {
 			tok := theme.TokensOf()
 			ui.Text(func() string {
@@ -189,12 +199,55 @@ func (key dateReelCodeKey) buildSource() string {
 		step = 5
 	}
 
+	roExpr := "prop.False"
+	if key.ReadOnly {
+		roExpr = "prop.True"
+	}
+	disSuffix := ""
+	if key.Disabled {
+		disSuffix = ".Disabled(true)"
+	}
+	wrapReduced := func(call string) string {
+		if !key.ReduceMotion {
+			return call
+		}
+		return "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + strings.ReplaceAll(call, "\n", "\n    ") + "\n})"
+	}
+	themeImport := ""
+	if key.ReduceMotion {
+		themeImport = "\n    \"github.com/mira-lake/mila-ui/ui/theme\""
+	}
+
 	if index == 3 {
+		call := fmt.Sprintf(`calendar.DateReelPicker(&m.Field, m.Reminder, calendar.DateReelPickerOptions{
+    DateReelOptions: calendar.DateReelOptions{
+        Label: prop.Str(%q),
+        Title: prop.Str(%q),
+        Today: func() time.Time { return m.Today },
+        Layout: calendar.DateReelTime,
+        Clock: %s,
+        MinuteStep: %d,
+        Presets: func() []calendar.DateReelPreset {
+            return []calendar.DateReelPreset{
+                {ID: "morning", Label: %q, Time: m.Today},
+                {ID: "noon", Label: %q, Time: m.Today.Add(3*time.Hour)},
+                {ID: "evening", Label: %q, Time: m.Today.Add(9*time.Hour)},
+            }
+        },
+        ConfirmLabel: prop.Str(%q),
+        ReadOnly: %s,
+    },
+    Placeholder: prop.Str(%q),
+    Clearable: true,
+})%s`, reelCopy(language, "Title3"), reelCopy(language, "Eyebrow3"), clockExpr, step,
+			reelCopy(language, "Morning"), reelCopy(language, "Noon"), reelCopy(language, "Evening"),
+			reelCopy(language, "Confirm3"), roExpr, reelCopy(language, "TimePlaceholder"), disSuffix)
 		return fmt.Sprintf(`import (
     "time"
 
     "github.com/egoist/mygo/ui"
     "github.com/mira-lake/mila-ui/ui/calendar"
+    "github.com/mira-lake/mila-ui/ui/prop"%s
 )
 
 type TimeReelExample struct {
@@ -211,40 +264,39 @@ func (m *TimeReelExample) View() {
         m.Reminder = ui.NewSignal(m.Today.AddDate(0, 0, 1))
     }
 
-    calendar.DateReelPicker(&m.Field, m.Reminder, calendar.DateReelPickerOptions{
-        DateReelOptions: calendar.DateReelOptions{
-            Label: %q,
-            Title: %q,
-            Today: m.Today,
-            Layout: calendar.DateReelTime,
-            Clock: %s,
-            MinuteStep: %d,
-            Presets: []calendar.DateReelPreset{
-                {ID: "morning", Label: %q, Time: m.Today},
-                {ID: "noon", Label: %q, Time: m.Today.Add(3*time.Hour)},
-                {ID: "evening", Label: %q, Time: m.Today.Add(9*time.Hour)},
-            },
-            ConfirmLabel: %q,
-            Disabled: %t,
-            ReadOnly: %t,
-            ReduceMotion: %t,
-        },
-        Placeholder: %q,
-        Clearable: true,
-    })
+    %s
 }
-`, reelCopy(language, "Title3"), reelCopy(language, "Eyebrow3"), clockExpr, step,
-			reelCopy(language, "Morning"), reelCopy(language, "Noon"), reelCopy(language, "Evening"),
-			reelCopy(language, "Confirm3"), key.Disabled, key.ReadOnly, key.ReduceMotion, reelCopy(language, "TimePlaceholder"))
+`, themeImport, strings.ReplaceAll(wrapReduced(call), "\n", "\n    "))
 	}
 
 	switch index {
 	case 0:
+		call := fmt.Sprintf(`calendar.DateReel(&m.Reel, m.Scheduled, calendar.DateReelOptions{
+    Label: prop.Str(%q),
+    Title: prop.Str(%q),
+    Today: func() time.Time { return m.Today },
+    Layout: calendar.DateReelRelative,
+    Clock: %s,
+    MinuteStep: %d,
+    Presets: func() []calendar.DateReelPreset {
+        return []calendar.DateReelPreset{
+            {ID: "evening", Label: %q, Time: time.Date(2026, time.November, 12, 18, 0, 0, 0, loc)},
+            {ID: "tomorrow", Label: %q, Time: time.Date(2026, time.November, 13, 9, 0, 0, 0, loc)},
+            {ID: "monday", Label: %q, Time: time.Date(2026, time.November, 16, 9, 30, 0, 0, loc)},
+        }
+    },
+    ConfirmLabel: prop.Str(%q),
+    ShowCancel: true,
+    ReadOnly: %s,
+})%s`, reelCopy(language, "Title0"), reelCopy(language, "Eyebrow0"), clockExpr, step,
+			reelCopy(language, "PresetEvening"), reelCopy(language, "PresetTomorrow"), reelCopy(language, "PresetMonday"),
+			reelCopy(language, "Confirm0"), roExpr, disSuffix)
 		return fmt.Sprintf(`import (
     "time"
 
     "github.com/egoist/mygo/ui"
     "github.com/mira-lake/mila-ui/ui/calendar"
+    "github.com/mira-lake/mila-ui/ui/prop"%s
 )
 
 type DateReelExample struct {
@@ -267,35 +319,35 @@ func (m *DateReelExample) View() {
     m.ensureInit()
     loc := m.Today.Location()
 
-    calendar.DateReel(&m.Reel, m.Scheduled, calendar.DateReelOptions{
-        Label: %q,
-        Title: %q,
-        Today: m.Today,
-        Layout: calendar.DateReelRelative,
-        Clock: %s,
-        MinuteStep: %d,
-        Presets: []calendar.DateReelPreset{
-            {ID: "evening", Label: %q, Time: time.Date(2026, time.November, 12, 18, 0, 0, 0, loc)},
-            {ID: "tomorrow", Label: %q, Time: time.Date(2026, time.November, 13, 9, 0, 0, 0, loc)},
-            {ID: "monday", Label: %q, Time: time.Date(2026, time.November, 16, 9, 30, 0, 0, loc)},
-        },
-        ConfirmLabel: %q,
-        ShowCancel: true,
-        Disabled: %t,
-        ReadOnly: %t,
-        ReduceMotion: %t,
-    })
+    %s
 }
-`, reelCopy(language, "Title0"), reelCopy(language, "Eyebrow0"), clockExpr, step,
-			reelCopy(language, "PresetEvening"), reelCopy(language, "PresetTomorrow"), reelCopy(language, "PresetMonday"),
-			reelCopy(language, "Confirm0"), key.Disabled, key.ReadOnly, key.ReduceMotion)
+`, themeImport, strings.ReplaceAll(wrapReduced(call), "\n", "\n    "))
 
 	case 1:
+		call := fmt.Sprintf(`calendar.DateReel(&m.Reel, m.Deadline, calendar.DateReelOptions{
+    Label: prop.Str(%q),
+    Title: prop.Str(%q),
+    Today: func() time.Time { return m.Today },
+    Layout: calendar.DateReelCalendar,
+    Clock: %s,
+    MinuteStep: %d,
+    Constraints: func() calendar.DateConstraints {
+        return calendar.DateConstraints{
+            Min: time.Date(2024, time.January, 1, 0, 0, 0, 0, loc),
+            Max: time.Date(2030, time.December, 31, 0, 0, 0, 0, loc),
+        }
+    },
+    ConfirmLabel: prop.Str(%q),
+    ShowCancel: true,
+    ReadOnly: %s,
+})%s`, reelCopy(language, "Title1"), reelCopy(language, "Eyebrow1"), clockExpr, step,
+			reelCopy(language, "Confirm1"), roExpr, disSuffix)
 		return fmt.Sprintf(`import (
     "time"
 
     "github.com/egoist/mygo/ui"
     "github.com/mira-lake/mila-ui/ui/calendar"
+    "github.com/mira-lake/mila-ui/ui/prop"%s
 )
 
 type DateReelExample struct {
@@ -318,33 +370,40 @@ func (m *DateReelExample) View() {
     m.ensureInit()
     loc := m.Today.Location()
 
-    calendar.DateReel(&m.Reel, m.Deadline, calendar.DateReelOptions{
-        Label: %q,
-        Title: %q,
-        Today: m.Today,
-        Layout: calendar.DateReelCalendar,
-        Clock: %s,
-        MinuteStep: %d,
-        Constraints: calendar.DateConstraints{
-            Min: time.Date(2024, time.January, 1, 0, 0, 0, 0, loc),
-            Max: time.Date(2030, time.December, 31, 0, 0, 0, 0, loc),
-        },
-        ConfirmLabel: %q,
-        ShowCancel: true,
-        Disabled: %t,
-        ReadOnly: %t,
-        ReduceMotion: %t,
-    })
+    %s
 }
-`, reelCopy(language, "Title1"), reelCopy(language, "Eyebrow1"), clockExpr, step,
-			reelCopy(language, "Confirm1"), key.Disabled, key.ReadOnly, key.ReduceMotion)
+`, themeImport, strings.ReplaceAll(wrapReduced(call), "\n", "\n    "))
 
 	default:
+		call := fmt.Sprintf(`calendar.DateReelPicker(&m.Field, m.PublishAt, calendar.DateReelPickerOptions{
+    DateReelOptions: calendar.DateReelOptions{
+        Label: prop.Str(%q),
+        Title: prop.Str(%q),
+        Today: func() time.Time { return m.Today },
+        Layout: calendar.DateReelRelative,
+        Clock: %s,
+        MinuteStep: %d,
+        Presets: func() []calendar.DateReelPreset {
+            return []calendar.DateReelPreset{
+                {ID: "evening", Label: %q, Time: time.Date(2026, time.November, 12, 18, 0, 0, 0, loc)},
+                {ID: "tomorrow", Label: %q, Time: time.Date(2026, time.November, 13, 9, 0, 0, 0, loc)},
+                {ID: "monday", Label: %q, Time: time.Date(2026, time.November, 16, 9, 30, 0, 0, loc)},
+            }
+        },
+        ConfirmLabel: prop.Str(%q),
+        ReadOnly: %s,
+    },
+    Placeholder: prop.Str(%q),
+    Clearable: true,
+})%s`, reelCopy(language, "Title2"), reelCopy(language, "Eyebrow0"), clockExpr, step,
+			reelCopy(language, "PresetEvening"), reelCopy(language, "PresetTomorrow"), reelCopy(language, "PresetMonday"),
+			reelCopy(language, "Confirm0"), roExpr, reelCopy(language, "Placeholder"), disSuffix)
 		return fmt.Sprintf(`import (
     "time"
 
     "github.com/egoist/mygo/ui"
     "github.com/mira-lake/mila-ui/ui/calendar"
+    "github.com/mira-lake/mila-ui/ui/prop"%s
 )
 
 type DateReelExample struct {
@@ -367,31 +426,9 @@ func (m *DateReelExample) View() {
     m.ensureInit()
     loc := m.Today.Location()
 
-    calendar.DateReelPicker(&m.Field, m.PublishAt, calendar.DateReelPickerOptions{
-        DateReelOptions: calendar.DateReelOptions{
-            Label: %q,
-            Title: %q,
-            Today: m.Today,
-            Layout: calendar.DateReelRelative,
-            Clock: %s,
-            MinuteStep: %d,
-            Presets: []calendar.DateReelPreset{
-                {ID: "evening", Label: %q, Time: time.Date(2026, time.November, 12, 18, 0, 0, 0, loc)},
-                {ID: "tomorrow", Label: %q, Time: time.Date(2026, time.November, 13, 9, 0, 0, 0, loc)},
-                {ID: "monday", Label: %q, Time: time.Date(2026, time.November, 16, 9, 30, 0, 0, loc)},
-            },
-            ConfirmLabel: %q,
-            Disabled: %t,
-            ReadOnly: %t,
-            ReduceMotion: %t,
-        },
-        Placeholder: %q,
-        Clearable: true,
-    })
+    %s
 }
-`, reelCopy(language, "Title2"), reelCopy(language, "Eyebrow0"), clockExpr, step,
-			reelCopy(language, "PresetEvening"), reelCopy(language, "PresetTomorrow"), reelCopy(language, "PresetMonday"),
-			reelCopy(language, "Confirm0"), key.Disabled, key.ReadOnly, key.ReduceMotion, reelCopy(language, "Placeholder"))
+`, themeImport, strings.ReplaceAll(wrapReduced(call), "\n", "\n    "))
 	}
 }
 

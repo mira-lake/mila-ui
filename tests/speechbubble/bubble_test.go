@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -21,7 +22,7 @@ func TestBubblePlacementAndContentWidth(t *testing.T) {
 		t.Run(fmt.Sprint(align), func(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
-					speechbubble.Bubble(speechbubble.Options{Text: "A short message", Metadata: "Turn 73", Alignment: align})
+					speechbubble.Bubble(speechbubble.Options{Text: prop.Str("A short message"), Metadata: prop.Str("Turn 73"), Alignment: align})
 				})
 			}, testkit.WithSize(800, 400))
 			tt.Frame()
@@ -56,7 +57,7 @@ func TestBubbleLongTextFooterAndNarrowWidths(t *testing.T) {
 				tt := testkit.New(t, func() {
 					ui.Current().SetTheme(theme.Theme(dark))
 					ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
-						speechbubble.Bubble(speechbubble.Options{Text: body, Metadata: "Turn 73", Actions: func() {
+						speechbubble.Bubble(speechbubble.Options{Text: prop.Str(body), Metadata: prop.Str("Turn 73"), Actions: func() {
 							button.CopyButton("Copy message", body, button.CopyButtonOptions{Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true}})
 						}})
 					})
@@ -100,16 +101,20 @@ func TestBubbleNativeSelectionAndCustomContent(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
-			o := speechbubble.Options{TextFunc: source.Get, Metadata: "Turn 73", Actions: func() {
-				ui.Button("Inspect message").Ref(&action).OnClick(func() { clicks++ })
-			}}
-			o.ContentFunc = func() func() {
-				if !custom.Get() {
-					return nil
-				}
-				return func() { ui.Text("Custom body"); ui.Button("Body action").OnClick(func() { clicks++ }) }
-			}
-			speechbubble.Bubble(o)
+			speechbubble.Bubble(speechbubble.Options{
+				Metadata: prop.Str("Turn 73"),
+				Content: func() {
+					ui.Show(custom, func() {
+						ui.Text("Custom body")
+						ui.Button("Body action").OnClick(func() { clicks++ })
+					}, func() {
+						ui.Text(source.Get).PreserveSpaces().Style(s.MinWidth(0)).Selectable()
+					})
+				},
+				Actions: func() {
+					ui.Button("Inspect message").Ref(&action).OnClick(func() { clicks++ })
+				},
+			})
 		})
 	}, testkit.WithSize(500, 400))
 	r, _ := tt.Find(text)
@@ -155,7 +160,7 @@ func TestBubbleWidthDefaultsAndFooterWrap(t *testing.T) {
 	for _, cap := range []float32{0, -1, float32(math.NaN()), float32(math.Inf(1)), 180} {
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
-				speechbubble.Bubble(speechbubble.Options{Text: "Hi", MaxWidth: cap, Metadata: strings.Repeat("Supporting metadata ", 8), Actions: func() {
+				speechbubble.Bubble(speechbubble.Options{Text: prop.Str("Hi"), MaxWidth: cap, Metadata: prop.Str(strings.Repeat("Supporting metadata ", 8)), Actions: func() {
 					ui.Button("Inspect")
 					ui.Button("Details")
 				}})
@@ -176,8 +181,8 @@ func TestBubbleUnframedRetainsReadingAndFooter(t *testing.T) {
 		ui.Current().SetTheme(theme.Theme(false))
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
 			speechbubble.Bubble(speechbubble.Options{
-				Text: body, Unframed: true, Alignment: speechbubble.Start,
-				Metadata: "Assistant · 10:43",
+				Text: prop.Str(body), Unframed: true, Alignment: speechbubble.Start,
+				Metadata: prop.Str("Assistant · 10:43"),
 				Actions: func() {
 					button.CopyButton("Copy response", body, button.CopyButtonOptions{})
 				},
@@ -206,7 +211,7 @@ func TestSenderCornerFollowsReadingDirection(t *testing.T) {
 		tt := testkit.New(t, func() {
 			ui.Current().SetTheme(palette.Theme)
 			ui.Column().Style(s.Size(s.Fill), s.Padding(12), s.Background(s.RGB(255, 0, 255))).Children(func() {
-				speechbubble.Bubble(speechbubble.Options{Text: "Message", Alignment: align, PreviewLines: -1})
+				speechbubble.Bubble(speechbubble.Options{Text: prop.Str("Message"), Alignment: align, PreviewLines: -1})
 			})
 		}, testkit.WithSize(360, 140))
 		for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
@@ -251,9 +256,9 @@ func TestBubbleQueuedPresentation(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Current().SetTheme(palette.Theme)
 				ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
-					speechbubble.Bubble(speechbubble.Options{Text: body, Queued: true})
+					speechbubble.Bubble(speechbubble.Options{Text: prop.Str(body), Queued: prop.True})
 
-					speechbubble.Bubble(speechbubble.Options{Text: "Second queued", Queued: true, Metadata: "Waiting #2"})
+					speechbubble.Bubble(speechbubble.Options{Text: prop.Str("Second queued"), Queued: prop.True, Metadata: prop.Str("Waiting #2")})
 				})
 			}, testkit.WithSize(520, 320))
 			tt.SetLocale("en")

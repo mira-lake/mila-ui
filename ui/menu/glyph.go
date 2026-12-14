@@ -18,10 +18,10 @@ func menuGlyph(
 	highlighted ui.Reader[bool],
 	tokens ui.Reader[*theme.Tokens],
 ) {
-
+	svgMemo := ui.NewMemo(func() *ui.SVG { return icon.Get() })
 	ui.Box().Style(s.Width(size), s.Height(size), s.NoShrink(true)).AccessHidden(true).Children(func() {
 		ui.Show(func() bool {
-			if icon.Get() == nil {
+			if svgMemo.Get() == nil {
 				return false
 			}
 			tok := tokens.Get()
@@ -33,7 +33,7 @@ func menuGlyph(
 			return draw
 		}, func() {
 			ui.Dynamic(func() {
-				svg := icon.Get()
+				svg := svgMemo.Get()
 				if svg == nil {
 					return
 				}
@@ -57,16 +57,14 @@ func menuGlyph(
 			})
 		})
 		ui.Dynamic(func() {
-			svg := icon.Get()
+			svg := svgMemo.Get()
 			if svg == nil {
 				return
 			}
 			ui.Icon(svg).Style(
 				s.Width(size),
 				s.Height(size),
-				s.Dynamic(func() s.Attr {
-					return s.TextColor(ink.Get())
-				}),
+				s.TextColor(func() s.Color { return ink.Get() }),
 			).AccessHidden(true)
 		})
 	})

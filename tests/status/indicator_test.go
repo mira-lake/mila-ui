@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	statusui "github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -68,14 +69,15 @@ func TestStatusIndicatorNamesShapesAndNoninteractiveSemantics(t *testing.T) {
 	for _, locale := range []string{"zh-Hans", "en"} {
 		for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 			stateSig := ui.NewSignal(statusui.StatusUnknown)
+			reduced := ui.NewSignal(true)
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Width(220)).Children(func() {
 					ui.Button("Before")
-					statusui.StatusIndicator(statusui.StatusIndicatorOptions{
-						StateFunc:    stateSig.Get,
-						Label:        "Rename",
-						ReduceMotion: true,
-					}).Key("rename")
+					theme.WithReducedMotion(reduced, func() {
+						statusui.StatusIndicator(stateSig.Get, statusui.StatusIndicatorOptions{
+							Label: prop.Str("Rename"),
+						}).Key("rename")
+					})
 					ui.Button("After")
 				})
 			}, testkit.WithSize(390, 400), testkit.WithMode(mode))
@@ -122,7 +124,7 @@ func TestStatusIndicatorCompletionWhileHiddenSettlesBeforeShowing(t *testing.T) 
 	hiddenSig := ui.NewSignal(false)
 	tt := testkit.New(t, func() {
 		ui.Column().Hidden(hiddenSig).Children(func() {
-			statusui.StatusIndicator(statusui.StatusIndicatorOptions{StateFunc: stateSig.Get}).Key("operation")
+			statusui.StatusIndicator(stateSig.Get, statusui.StatusIndicatorOptions{}).Key("operation")
 		})
 	}, testkit.WithSize(300, 100))
 
@@ -158,7 +160,7 @@ func TestStatusIndicatorMotionNeverCompletesTheHostTask(t *testing.T) {
 	mountedSig := ui.NewSignal(true)
 	tt := testkit.New(t, func() {
 		ui.Show(mountedSig, func() {
-			statusui.StatusIndicator(statusui.StatusIndicatorOptions{StateFunc: stateSig.Get}).Key("operation")
+			statusui.StatusIndicator(stateSig.Get, statusui.StatusIndicatorOptions{}).Key("operation")
 		})
 	}, testkit.WithSize(300, 100))
 	if _, ok := tt.AccessByRole(ui.RoleProgress, ""); ok {
@@ -214,12 +216,13 @@ func TestStatusIndicatorMotionNeverCompletesTheHostTask(t *testing.T) {
 
 func TestStatusIndicatorReducedMotionAndWrapping(t *testing.T) {
 	for _, system := range []bool{false, true} {
+		scoped := ui.NewSignal(!system)
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Width(140)).Children(func() {
-				statusui.StatusIndicator(statusui.StatusIndicatorOptions{
-					State:        statusui.StatusRunning,
-					Label:        strings.Repeat("较长的任务名称", 5),
-					ReduceMotion: !system,
+				theme.WithReducedMotion(scoped, func() {
+					statusui.StatusIndicator(func() statusui.State { return statusui.StatusRunning }, statusui.StatusIndicatorOptions{
+						Label: prop.Str(strings.Repeat("较长的任务名称", 5)),
+					})
 				})
 			})
 		}, testkit.WithSize(160, 400), testkit.WithReduceMotion(system))
@@ -242,14 +245,21 @@ func TestStatusSymbolHonorsReducedMotion(t *testing.T) {
 		local, system bool
 	}{
 		{name: "normal"},
-		{name: "instance", local: true},
+		{name: "scoped", local: true},
 		{name: "system", system: true},
 	} {
 		t.Run(mode.name, func(t *testing.T) {
+			scoped := ui.NewSignal(mode.local)
 			tt := testkit.New(t, func() {
-				marker := ui.Box().Style(s.Size(24, 24), s.Align(s.Center), s.Justify(s.Center))
-				glyph, col := statusui.StatusRunning.Glyph(), statusui.StatusRunning.Color()
-				statusui.Symbol(marker, statusui.StatusRunning, glyph, "", col, 16, mode.local)
+				theme.WithReducedMotion(scoped, func() {
+					marker := ui.Box().Style(s.Size(24, 24), s.Align(s.Center), s.Justify(s.Center))
+					glyph, col := statusui.StatusRunning.Glyph(), statusui.StatusRunning.Color()
+					statusui.Symbol(marker, func() statusui.State { return statusui.StatusRunning }, statusui.SymbolOptions{
+						Glyph: func() *ui.SVG { return glyph },
+						Color: func() s.Color { return col },
+						Size:  16,
+					})
+				})
 			}, testkit.WithSize(100, 60), testkit.WithReduceMotion(mode.system))
 			first := bytes.Clone(tt.Image().Pix)
 			tt.Advance(250 * time.Millisecond)
@@ -264,7 +274,7 @@ func BenchmarkStatusIndicatorHiddenCompletion(b *testing.B) {
 	stateSig := ui.NewSignal(statusui.StatusRunning)
 	tt := testkit.New(b, func() {
 		ui.Column().Hidden(true).Children(func() {
-			statusui.StatusIndicator(statusui.StatusIndicatorOptions{StateFunc: stateSig.Get})
+			statusui.StatusIndicator(stateSig.Get, statusui.StatusIndicatorOptions{})
 		})
 	}, testkit.WithSize(300, 100))
 	b.ReportAllocs()
@@ -288,13 +298,13 @@ func TestStatusIndicatorSemanticMarkerAcrossAppearances(t *testing.T) {
 				if mode == theme.AppearanceBlack {
 					backdrop = tok.Surface.Pressed
 				}
+				reduced := ui.NewSignal(true)
 				tt := testkit.New(t, func() {
 					mark = statusui.StatusFailed.Color()
 					ui.Row().Style(s.Size(s.Fill), s.Padding(8), s.Gap(4), s.Background(backdrop)).Children(func() {
-						statusui.StatusIndicator(statusui.StatusIndicatorOptions{
-							State:        statusui.StatusFailed,
-							ReduceMotion: true,
-						}).Label("Failure")
+						theme.WithReducedMotion(reduced, func() {
+							statusui.StatusIndicator(func() statusui.State { return statusui.StatusFailed }, statusui.StatusIndicatorOptions{}).Label("Failure")
+						})
 					})
 				}, testkit.WithSize(160, 54), testkit.WithAppearanceOptions(opts))
 				node, ok := tt.AccessByRole(ui.RoleStatus, "Failure")

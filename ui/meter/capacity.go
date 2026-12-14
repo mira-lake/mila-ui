@@ -410,61 +410,64 @@ func ContextCapacityWith(state *ContextCapacityState, o ContextCapacityOptions) 
 			})
 
 			ui.Show(popoverMountedSig, func() {
-				surface.PopoverWith(triggerBtn, popoverOpenSig, surface.PopoverOptions{
-					PlacementFunc: readPlacement,
-					Width:         contextCapacityPopoverWidth,
-					Padding:       14,
-					Gap:           10,
-					DisabledFunc:  availability.disabled.Get,
-					Configure: func(panel ui.Element) {
-						// Capture-phase cross-tree verification: reject floating popover input
-						// synchronously if the anchor/host became disabled or swapped owners
-						// with zero intermediate frames.
-						panel.ObserveInput(func(ev ui.InputEvent) {
-							if !alive {
-								return
-							}
-							switch ev.Kind {
-							case ui.InputPointerDown, ui.InputPointerUp, ui.InputKeyDown:
-								cur := stateReader.Peek()
-								if availability.unavailable() || cur == nil || cur != openOwner {
-									popoverInputBlocked = true
-									if popoverOpenSig.Peek() {
-										popoverOpenSig.Set(false)
+				paintutil.InertOwner().Disabled(availability.disabled.Get).Children(func() {
+					ui.DynamicOn(readPlacement, func(pl surface.Placement) {
+						surface.PopoverWith(triggerBtn, popoverOpenSig, surface.PopoverOptions{
+							Placement: pl,
+							Width:     contextCapacityPopoverWidth,
+							Padding:   14,
+							Gap:       10,
+							Configure: func(panel ui.Element) {
+								// Capture-phase cross-tree verification: reject floating popover input
+								// synchronously if the anchor/host became disabled or swapped owners
+								// with zero intermediate frames.
+								panel.ObserveInput(func(ev ui.InputEvent) {
+									if !alive {
+										return
 									}
-									if openOwner != nil {
-										openOwner.SetOpen(false)
+									switch ev.Kind {
+									case ui.InputPointerDown, ui.InputPointerUp, ui.InputKeyDown:
+										cur := stateReader.Peek()
+										if availability.unavailable() || cur == nil || cur != openOwner {
+											popoverInputBlocked = true
+											if popoverOpenSig.Peek() {
+												popoverOpenSig.Set(false)
+											}
+											if openOwner != nil {
+												openOwner.SetOpen(false)
+											}
+										}
 									}
+								})
+							},
+						}, func() {
+							ui.DynamicOn(stateReader.Get, func(owner *ContextCapacityState) {
+								if owner == nil {
+									return
 								}
-							}
+								mountContextCapacityPopover(
+									c, &alive, probe, stateVersioned, stateReader, owner,
+									readSnapshot, ratioMemo,
+									readCb, readComp, readOnCompact, readCompactDisabled,
+									readBuffer, readReserveLabel,
+									ic, compCtrl, tokens,
+									availability.disabled, availability.paused, availability.instant, localReduced,
+									popoverUnavailable, ambientPace,
+									func(in bool) {
+										if stateReader.Peek() == owner {
+											readBtnFocused = in
+										}
+									},
+									func() {
+										if alive && stateReader.Peek() == owner && triggerBtn.Valid() && !availability.unavailable() {
+											triggerBtn.Focus(ui.FocusOptions{PreventScroll: true})
+										}
+									},
+									popoverOpenSig,
+									capBtnVisibleSig,
+								)
+							})
 						})
-					},
-				}, func() {
-					ui.DynamicOn(stateReader.Get, func(owner *ContextCapacityState) {
-						if owner == nil {
-							return
-						}
-						mountContextCapacityPopover(
-							c, &alive, probe, stateVersioned, stateReader, owner,
-							readSnapshot, ratioMemo,
-							readCb, readComp, readOnCompact, readCompactDisabled,
-							readBuffer, readReserveLabel,
-							ic, compCtrl, tokens,
-							availability.disabled, availability.paused, availability.instant, localReduced,
-							popoverUnavailable, ambientPace,
-							func(in bool) {
-								if stateReader.Peek() == owner {
-									readBtnFocused = in
-								}
-							},
-							func() {
-								if alive && stateReader.Peek() == owner && triggerBtn.Valid() && !availability.unavailable() {
-									triggerBtn.Focus(ui.FocusOptions{PreventScroll: true})
-								}
-							},
-							popoverOpenSig,
-							capBtnVisibleSig,
-						)
 					})
 				})
 			})
@@ -1114,7 +1117,7 @@ func mountContextCapacityTrack(readSnap func() ContextSnapshot) ui.Element {
 				).Role(ui.RoleGroup).Label(i18n.TextFor(loc, "capacityUnknown", nil))
 			case metercore.CapacityTrackOver:
 				// This is observed overage, not an invalid category decomposition.
-				status.CompositionTrack(plan.Total, []status.CompositionPart{{Amount: plan.Total, Color: tone}}, "")
+				status.CompositionTrack(plan.Total, []status.CompositionPart{{Amount: plan.Total, Color: tone}}, status.CompositionOptions{})
 			case metercore.CapacityTrackCategories:
 				parts := make([]status.CompositionPart, 0, len(snap.Categories))
 				for i, cat := range snap.Categories {
@@ -1124,9 +1127,9 @@ func mountContextCapacityTrack(readSnap func() ContextSnapshot) ui.Element {
 					}
 					parts = append(parts, status.CompositionPart{Amount: amount, Color: contextCapacityCategoryColor(*tok, i, cat)})
 				}
-				status.CompositionTrack(plan.Total, parts, i18n.TextFor(loc, "capacityCompositionUnknown", nil))
+				status.CompositionTrack(plan.Total, parts, status.CompositionOptions{Fallback: func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "capacityCompositionUnknown", nil) }})
 			default:
-				status.CompositionTrack(plan.Total, []status.CompositionPart{{Amount: snap.Used.Amount, Color: tone}}, i18n.TextFor(loc, "capacityCompositionUnknown", nil))
+				status.CompositionTrack(plan.Total, []status.CompositionPart{{Amount: snap.Used.Amount, Color: tone}}, status.CompositionOptions{Fallback: func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "capacityCompositionUnknown", nil) }})
 			}
 		})
 

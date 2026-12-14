@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/terrain"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -116,20 +117,20 @@ func terrainQuantity(value float64) string {
 func (d *terrainDemo) options(index int) terrain.ActivityTerrainOptions {
 	lang := ui.Current().Locale()
 	o := terrain.ActivityTerrainOptions{
-		Label: terrainCopy(lang, "ChartLabel"), ShowSummary: index != 2,
-		Unit:             terrainCopy(lang, "Sessions"),
-		ReduceMotionFunc: d.Reduced.Get, FormatValue: terrainQuantity,
-		OnSelect: func(hour terrain.TerrainHour) { d.selected.Set(hour.ID) },
+		ShowSummary: index != 2,
+		Unit:        prop.Str(terrainCopy(lang, "Sessions")),
+		FormatValue: terrainQuantity,
+		OnSelect:    func(hour terrain.TerrainHour) { d.selected.Set(hour.ID) },
 	}
 	switch index {
 	case 0:
-		o.UnitFunc = func() string { return terrainCopy(lang, d.Metric.Get()) }
+		o.Unit = func() string { return terrainCopy(lang, d.Metric.Get()) }
 		o.LeadingControls = d.metricChoices
 	case 1:
-		o.Unit = "tokens"
+		o.Unit = prop.Str("tokens")
 	case 3:
-		o.LoadingFunc = func() bool { return d.Status.Get() == 1 }
-		o.ErrorFunc = func() string {
+		o.Loading = func() bool { return d.Status.Get() == 1 }
+		o.Error = func() string {
 			if d.Status.Get() == 2 {
 				return terrainCopy(lang, "Failed")
 			}
@@ -150,7 +151,10 @@ func renderTerrain(index int, d *terrainDemo) {
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
 		ui.Text(terrainCopy(lang, "Heading")).Style(theme.TextRoleStyle(theme.TextSection), style.TextColor(style.Palette.Text))
 		ui.Text(terrainCopy(lang, "Period")).Style(theme.TextRoleStyle(theme.TextCaption), style.TextColor(style.Palette.TextMuted))
-		root := terrain.ActivityTerrain(&d.Chart, d.options(index))
+		var root ui.Element
+		galleryWithReduced(d.Reduced, func() {
+			root = terrain.ActivityTerrain(&d.Chart, d.options(index)).Label(terrainCopy(lang, "ChartLabel"))
+		}, style.Width(style.Fill), style.MinWidth(0))
 		// Reset and Escape can clear the selection without selecting another hour.
 		pending := false
 		root.ObserveInput(func(event ui.InputEvent) {
@@ -206,14 +210,26 @@ for day := range days {
 			extra = "chart.SetTopView(true)\n"
 		}
 		status := ""
-		unitOption := fmt.Sprintf("Unit: %q", unit)
+		unitOption := fmt.Sprintf("Unit: prop.Str(%q)", unit)
 		if index == 0 {
 			extra = fmt.Sprintf("unit := ui.NewSignal(%q)\n", unit)
-			unitOption = "UnitFunc: unit.Get"
+			unitOption = "Unit: unit.Get"
 			status = "    LeadingControls: drawMetricChoices, // Update unit when the host adopts another metric.\n"
 		}
 		if index == 3 {
-			status = fmt.Sprintf("    Loading: %t, Error: %q,\n", d.Status.Get() == 1, map[bool]string{true: terrainCopy(language, "Failed")}[d.Status.Get() == 2])
+			loadStr := "prop.False"
+			if d.Status.Get() == 1 {
+				loadStr = "prop.True"
+			}
+			status = fmt.Sprintf("    Loading: %s, Error: prop.Str(%q),\n", loadStr, map[bool]string{true: terrainCopy(language, "Failed")}[d.Status.Get() == 2])
+		}
+		call := fmt.Sprintf(`terrain.ActivityTerrain(&chart, terrain.ActivityTerrainOptions{
+    %s,
+    ShowSummary: %t, FormatValue: formatQuantity,
+%s    OnSelect: func(hour terrain.TerrainHour) { openHour(hour.ID) },
+}).Label(%q)`, unitOption, index != 2, status, terrainCopy(language, "ChartLabel"))
+		if d.Reduced.Get() {
+			call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
 		}
 		return fmt.Sprintf(`// Retain chart on the window model. Adopt host snapshots outside rendering.
 var chart terrain.ActivityTerrainState
@@ -225,11 +241,7 @@ days := [7]string{%s}
 }
 %s
 // In the view; the host owns timezone aggregation and real data reads.
-terrain.ActivityTerrain(&chart, terrain.ActivityTerrainOptions{
-    Label: %q, %s,
-    ShowSummary: %t, ReduceMotion: %t, FormatValue: formatQuantity,
-%s    OnSelect: func(hour terrain.TerrainHour) { openHour(hour.ID) },
-})`, strings.Join(days, ", "), fixture, extra, terrainCopy(language, "ChartLabel"), unitOption, index != 2, d.Reduced.Get(), status)
+%s`, strings.Join(days, ", "), fixture, extra, call)
 	})
 }
 

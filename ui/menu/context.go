@@ -2,41 +2,26 @@ package menu
 
 import (
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // ContextMenuOptions describes the shared menu beside an existing target. Native
 // context placement follows the pointer, or the target for keyboard entry;
 // there is no hover trigger or requested side. Disabled suppresses the menu
-// without disabling the target's other interactions. Optional *Func fields
-// override their static counterparts reactively when non-nil.
+// without disabling the target's other interactions.
 type ContextMenuOptions struct {
-	Label            string
-	LabelFunc        func() string
-	Title            string
-	TitleFunc        func() string
-	Detail           string
-	DetailFunc       func() string
-	HeaderIcon       *ui.SVG
-	HeaderIconFunc   func() *ui.SVG
-	Width            float32
-	WidthFunc        func() float32
-	MaxHeight        float32
-	MaxHeightFunc    func() float32
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	Label      prop.Text
+	Title      prop.Text
+	Detail     prop.Text
+	HeaderIcon func() *ui.SVG
+	Width      float32
+	MaxHeight  float32
+	Disabled   prop.Bool
 	// TrailingIconMode configures how Entry.TrailingIcon renders at rest and on highlight.
-	TrailingIconMode     TrailingIconMode
-	TrailingIconModeFunc func() TrailingIconMode
-	// TargetFunc optionally swaps the context target element reactively while mounted.
-	TargetFunc func() ui.Element
-	// OpenFunc optionally swaps the bound *ui.Signal[bool] reactively while mounted.
-	OpenFunc func() *ui.Signal[bool]
+	TrailingIconMode TrailingIconMode
 	// OnDismiss runs when user interaction dismisses an open context menu
 	// (Escape or outside press). Programmatic open.Set(false), unavailability
 	// retirement, and leaf item activation do not invoke OnDismiss.
@@ -54,81 +39,25 @@ func ContextMenu[V ui.ListValue[MenuGroup]](target ui.Element, open *ui.Signal[b
 }
 
 func mountContextMenu(target ui.Element, open *ui.Signal[bool], source readers.List[MenuGroup], o ContextMenuOptions) {
-	if open == nil && o.OpenFunc == nil {
-		return
-	}
-	readOpen, openDyn := readers.Option(open, o.OpenFunc)
-	readTarget, targetDyn := readers.Option(target, o.TargetFunc)
-	readGroups := readers.Replacement(source.Static, source.Live)
-
-	if !openDyn && !targetDyn {
-		mountContextMenuInstance(target, open, readGroups, o)
-		return
-	}
-
-	var prevOpen *ui.Signal[bool]
-	var tracker menucore.TargetTracker
-	readers.WatchSnapshot(func() struct {
-		op *ui.Signal[bool]
-		tg ui.Element
-	} {
-		return struct {
-			op *ui.Signal[bool]
-			tg ui.Element
-		}{op: readOpen(), tg: readTarget()}
-	}, func(cur, prev struct {
-		op *ui.Signal[bool]
-		tg ui.Element
-	}) {
-		if prev.op != nil && prev.op != cur.op && prev.op.Peek() {
-			prev.op.Set(false)
-		}
-		if tracker.Sync(cur.tg.ID()) && cur.op != nil && cur.op.Peek() {
-			cur.op.Set(false)
-		}
-		prevOpen = cur.op
-	})
-	ui.OnCleanup(func() {
-		if prevOpen != nil && prevOpen.Peek() {
-			prevOpen.Set(false)
-		}
-	})
-
-	ui.Dynamic(func() {
-		curOpen := readOpen()
-		curTarget := readTarget()
-		if curOpen == nil || !curTarget.Valid() {
-			return
-		}
-		mountContextMenuInstance(curTarget, curOpen, readGroups, o)
-	})
-}
-
-func mountContextMenuInstance(
-	target ui.Element,
-	open *ui.Signal[bool],
-	readGroups func() []MenuGroup,
-	o ContextMenuOptions,
-) {
 	if open == nil {
 		return
 	}
-	c := ui.Current()
-	winHidden := c.WindowHidden()
-	readDis, _ := readers.Option(o.Disabled, o.DisabledFunc)
-
 	if !target.Valid() {
-		if open.Peek() {
-			open.Set(false)
-		}
+		ui.Watch(open.Get, func(cur, _ bool) {
+			if cur {
+				open.Set(false)
+			}
+		})
 		return
 	}
 
-	targetProbe := observeMenuHost(target, true)
+	c := ui.Current()
+	winHidden := c.WindowHidden()
+	host := observeMenuTarget(target, true)
 	dirReader := mount.WatchDirection(c, target)
 
 	unavailMemo := ui.NewMemo(func() bool {
-		return !target.Valid() || readDis() || winHidden.Get() || targetProbe.Get()
+		return !target.Valid() || prop.ReadBool(o.Disabled) || winHidden.Get() || host.disabled()
 	})
 
 	popupOpen := ui.NewSignal(false).OwnedWrite()
@@ -147,10 +76,10 @@ func mountContextMenuInstance(
 		if !alive || !target.Valid() {
 			return false
 		}
-		if winHidden.Peek() || ui.Untrack(readDis) {
+		if winHidden.Peek() || readers.PeekBool(o.Disabled) {
 			return false
 		}
-		if targetProbe.IsDisabledSync() || unavailMemo.Peek() {
+		if host.disabledSync() {
 			return false
 		}
 		return true
@@ -175,35 +104,31 @@ func mountContextMenuInstance(
 		if popupOpen.Peek() {
 			popupOpen.Set(false)
 		}
+		target = ui.Element{}
+		host.host = ui.Element{}
+		host.syncProbe = ui.Element{}
 	})
 
 	catcher, ok := tryMountDisposableCatcher(target, unavailMemo)
 	if !ok {
-		if open.Peek() {
-			open.Set(false)
-		}
+		ui.Watch(open.Get, func(cur, _ bool) {
+			if cur {
+				open.Set(false)
+			}
+		})
 		return
 	}
 
 	m := ui.ContextMenuBase(catcher, popupOpen)
-	buildPopupInternal(c, m, readGroups, Options{
-		Label:                o.Label,
-		LabelFunc:            o.LabelFunc,
-		Title:                o.Title,
-		TitleFunc:            o.TitleFunc,
-		Detail:               o.Detail,
-		DetailFunc:           o.DetailFunc,
-		HeaderIcon:           o.HeaderIcon,
-		HeaderIconFunc:       o.HeaderIconFunc,
-		Width:                o.Width,
-		WidthFunc:            o.WidthFunc,
-		MaxHeight:            o.MaxHeight,
-		MaxHeightFunc:        o.MaxHeightFunc,
-		ReduceMotion:         o.ReduceMotion,
-		ReduceMotionFunc:     o.ReduceMotionFunc,
-		TrailingIconMode:     o.TrailingIconMode,
-		TrailingIconModeFunc: o.TrailingIconModeFunc,
-		OnAction:             o.OnAction,
+	buildPopupInternal(c, m, source, Options{
+		Label:            o.Label,
+		Title:            o.Title,
+		Detail:           o.Detail,
+		HeaderIcon:       o.HeaderIcon,
+		Width:            o.Width,
+		MaxHeight:        o.MaxHeight,
+		TrailingIconMode: o.TrailingIconMode,
+		OnAction:         o.OnAction,
 	}, false, nil, nil, dirReader, func() {
 		closedByAction = true
 	}, anchorAvail, retireAnchor)
@@ -239,20 +164,27 @@ func mountContextMenuInstance(
 		})
 	})
 
-	readers.WatchSnapshot(func() [2]bool {
-		return [2]bool{open.Get(), unavailMemo.Get()}
-	}, func(next, _ [2]bool) {
+	readers.WatchInt(func() int {
+		bits := 0
+		if open.Get() {
+			bits |= 1
+		}
+		if unavailMemo.Get() {
+			bits |= 2
+		}
+		return bits
+	}, func(next, _ int) {
 		if !alive {
 			return
 		}
-		if next[1] {
+		if next&2 != 0 {
 			if open.Peek() {
 				open.Set(false)
 			}
 			setPopupOpen(false)
 			return
 		}
-		setPopupOpen(next[0])
+		setPopupOpen(next&1 != 0)
 	})
 
 	ui.Watch(popupOpen.Get, func(cur, prev bool) {

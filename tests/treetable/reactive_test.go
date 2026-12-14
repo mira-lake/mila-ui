@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
@@ -20,11 +21,9 @@ func TestTreeTableNoFrameAncestorDisableBlocksRelease(t *testing.T) {
 	ancestorDisabled := ui.NewSignal(false)
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Size(s.Fill, s.Fill)).Disabled(ancestorDisabled).Children(func() {
-			treetable.TreeTable(st, []ui.TableColumn{{Title: "Name"}}, nil, treetable.Options{
-				ReduceMotion: true,
-			}).Style(s.Size(s.Fill, s.Fill))
+			treetable.TreeTable(st, []ui.TableColumn{{Title: "Name"}}, nil, treetable.Options{}).Style(s.Size(s.Fill, s.Fill))
 		})
-	}, testkit.WithSize(420, 240))
+	}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
 
 	row, ok := h.AccessByRole(ui.RoleRow, "Platform")
 	if !ok {
@@ -50,11 +49,10 @@ func TestTreeTableDynamicThemedSignalAndRTL(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Themed(scopedTheme).Style(s.Size(s.Fill, s.Fill)).Direction(ui.RightToLeft).Children(func() {
 			treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Width: 260}}, nil, treetable.Options{
-				Label:        "Tree",
-				ReduceMotion: true,
+				Label: prop.Str("Tree"),
 			}).Style(s.Size(s.Fill, s.Fill))
 		})
-	}, testkit.WithSize(400, 280), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(400, 280), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	// In RTL, Left expands and Right collapses. Click inside column 0 on the right half.
 	nameHeader, ok := h.AccessByRole(ui.RoleColumnHeader, "Name")
@@ -118,7 +116,7 @@ func TestTreeTableReduceMotionAndZeroIdleFrames(t *testing.T) {
 	}
 }
 
-func TestTreeTableStateFuncSwap(t *testing.T) {
+func TestTreeTableDynamicStateSwapViaDynamicOn(t *testing.T) {
 	stA, err := treetable.NewTreeTableState([]treetable.TreeTableRow{{ID: "a", Label: "Alpha"}})
 	if err != nil {
 		t.Fatal(err)
@@ -129,138 +127,18 @@ func TestTreeTableStateFuncSwap(t *testing.T) {
 	}
 	active := ui.NewSignal(stA)
 	h := testkit.New(t, func() {
-		treetable.TreeTable(nil, []ui.TableColumn{{Title: "Name"}}, nil, treetable.Options{
-			StateFunc:    active.Get,
-			ReduceMotion: true,
-		}).Style(s.Size(s.Fill, s.Fill))
-	}, testkit.WithSize(400, 240))
+		ui.DynamicOn(active.Get, func(cur *treetable.State) {
+			treetable.TreeTable(cur, []ui.TableColumn{{Title: "Name"}}, nil, treetable.Options{}).Style(s.Size(s.Fill, s.Fill))
+		})
+	}, testkit.WithSize(400, 240), testkit.WithReduceMotion(true))
 
 	if !h.HasText("Alpha") || h.HasText("Bravo") {
-		t.Fatalf("initial StateFunc rows wrong: %v", h.Texts())
+		t.Fatalf("initial rows wrong: %v", h.Texts())
 	}
 	active.Set(stB)
 	h.Frame()
 	if h.HasText("Alpha") || !h.HasText("Bravo") {
-		t.Fatalf("swapped StateFunc rows wrong: %v", h.Texts())
-	}
-}
-
-func TestCollectionViewQueryFuncSameBatchSwapAndSelectionIsolation(t *testing.T) {
-	st, err := treetable.NewTreeTableState([]treetable.TreeTableRow{
-		{ID: "a", Label: "Alpha"},
-	})
-	if err != nil {
-		t.Fatal(err)
-	}
-	defer st.Close()
-
-	sigA := ui.NewSignal("hello world")
-	sigB := ui.NewSignal("bravo")
-	sigSameLen := ui.NewSignal("12345")
-	querySrc := ui.NewSignal(sigA)
-
-	swapBeforeText := false
-	h := testkit.New(t, func() {
-		ui.Box().Style(s.Size(s.Fill, s.Fill)).ObserveInput(func(ev ui.InputEvent) {
-			if ev.Kind == ui.InputText && swapBeforeText {
-				swapBeforeText = false
-				querySrc.Set(sigB)
-			}
-		}).Children(func() {
-			treetable.CollectionView(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.CollectionOptions{
-				Title:       "Docs",
-				QueryFunc:   querySrc.Get,
-				SearchLabel: "Search docs",
-				Tree:        treetable.Options{Label: "Docs", ReduceMotion: true},
-			})
-		})
-	}, testkit.WithSize(720, 400))
-
-	if err := h.Focus("Search docs"); err != nil {
-		t.Fatalf("focus search: %v", err)
-	}
-	// Select the middle of A ("lo wo"): move from end (11) left 3, then Shift+Left 5.
-	h.Key(0, ui.KeyEnd)
-	for range 3 {
-		h.Key(0, ui.KeyLeft)
-	}
-	for range 5 {
-		h.Key(ui.Shift, ui.KeyLeft)
-	}
-	stSel := h.TextInputState()
-	if stSel.Start == stSel.End {
-		t.Fatalf("expected non-empty selection in A before swap, got %+v", stSel)
-	}
-
-	// Same-event-batch swap A -> B immediately before typing replacement text:
-	// neither B nor A may be overwritten, and the fresh editor for B must not
-	// retain A's middle selection.
-	swapBeforeText = true
-	h.Type("Z")
-	h.Frame()
-
-	if sigA.Peek() != "hello world" {
-		t.Fatalf("same-batch swap corrupted A: got %q, want %q", sigA.Peek(), "hello world")
-	}
-	if sigB.Peek() != "bravo" {
-		t.Fatalf("same-batch swap overwrote B: got %q, want %q", sigB.Peek(), "bravo")
-	}
-	fieldB := h.MustAccessByRole(ui.RoleTextField, "Search docs")
-	if fieldB.Value != "bravo" {
-		t.Fatalf("editor value after swap = %q, want %q", fieldB.Value, "bravo")
-	}
-	if err := h.Focus("Search docs"); err != nil {
-		t.Fatalf("focus B editor: %v", err)
-	}
-	bState := h.TextInputState()
-	if bState.Start != bState.End {
-		t.Fatalf("fresh editor for B inherited stale selection range: %+v", bState)
-	}
-
-	// Equal-length swap ("bravo" -> "12345"): select middle of B, swap to equal-length C.
-	h.Key(0, ui.KeyEnd)
-	h.Key(0, ui.KeyLeft)
-	h.Key(ui.Shift, ui.KeyLeft)
-	h.Key(ui.Shift, ui.KeyLeft)
-	querySrc.Set(sigSameLen)
-	h.Frame()
-	if got := h.MustAccessByRole(ui.RoleTextField, "Search docs").Value; got != "12345" {
-		t.Fatalf("equal-length swap value = %q, want 12345", got)
-	}
-	if err := h.Focus("Search docs"); err != nil {
-		t.Fatalf("focus equal-length editor: %v", err)
-	}
-	if eqState := h.TextInputState(); eqState.Start != eqState.End {
-		t.Fatalf("equal-length swap leaked stale selection: %+v", eqState)
-	}
-
-	// A -> nil -> A isolation: nil unmounts the search box; returning to A mounts
-	// a clean editor without old selection residue.
-	querySrc.Set(sigA)
-	h.Frame()
-	if err := h.Focus("Search docs"); err != nil {
-		t.Fatalf("focus A editor: %v", err)
-	}
-	h.Key(0, ui.KeyEnd)
-	h.Key(ui.Shift, ui.KeyLeft)
-	h.Key(ui.Shift, ui.KeyLeft)
-
-	querySrc.Set(nil)
-	h.Frame()
-	if _, ok := h.AccessByRole(ui.RoleTextField, "Search docs"); ok {
-		t.Fatal("nil QueryFunc must unmount search field")
-	}
-
-	querySrc.Set(sigA)
-	h.Frame()
-	if got := h.MustAccessByRole(ui.RoleTextField, "Search docs").Value; got != "hello world" {
-		t.Fatalf("A -> nil -> A restored value = %q, want %q", got, "hello world")
-	}
-	if err := h.Focus("Search docs"); err != nil {
-		t.Fatalf("focus remounted A: %v", err)
-	}
-	if aState := h.TextInputState(); aState.Start != aState.End {
-		t.Fatalf("A -> nil -> A retained stale selection: %+v", aState)
+		t.Fatalf("swapped rows wrong: %v", h.Texts())
 	}
 }
 
@@ -276,12 +154,11 @@ func TestTreeTableSecondaryButtonHijackBlocksCheckboxAndRetry(t *testing.T) {
 		changes := 0
 		h := testkit.New(t, func() {
 			treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
-				Label:             "Tree",
-				Selectable:        true,
-				ReduceMotion:      true,
+				Label:             prop.Str("Tree"),
+				Selectable:        prop.True,
 				OnSelectionChange: func() { changes++ },
 			}).Style(s.Size(s.Fill, s.Fill))
-		}, testkit.WithSize(420, 240))
+		}, testkit.WithSize(420, 240), testkit.WithReduceMotion(true))
 
 		cbA := h.MustAccessByRole(ui.RoleCheckBox, "选择 Alpha")
 		cbB := h.MustAccessByRole(ui.RoleCheckBox, "选择 Bravo")
@@ -314,14 +191,13 @@ func TestTreeTableSecondaryButtonHijackBlocksCheckboxAndRetry(t *testing.T) {
 		var lastReq treetable.TreeTableRequest
 		h := testkit.New(t, func() {
 			treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
-				Label:        "Tree",
-				ReduceMotion: true,
+				Label: prop.Str("Tree"),
 				OnLoad: func(req treetable.TreeTableRequest) {
 					loads++
 					lastReq = req
 				},
 			}).Style(s.Size(s.Fill, s.Fill))
-		}, testkit.WithSize(480, 280))
+		}, testkit.WithSize(480, 280), testkit.WithReduceMotion(true))
 
 		// Expand lazy branch and fail its initial load so the Retry button appears.
 		disc := h.MustAccessByRole(ui.RoleDisclosure, "展开 Legacy")
@@ -363,79 +239,60 @@ func TestTreeTableSecondaryButtonHijackBlocksCheckboxAndRetry(t *testing.T) {
 	})
 }
 
-func TestTreeTableAndCollectionChainedDisabledSurvivesInternalToggle(t *testing.T) {
+func TestTreeTableAndCollectionDisabledContract(t *testing.T) {
 	t.Run("TreeTable", func(t *testing.T) {
-		st := treeState(t)
-		innerDis := ui.NewSignal(false)
-		selChanges := 0
-		h := testkit.New(t, func() {
-			treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
-				Label:             "LockedTree",
-				Selectable:        true,
-				DisabledFunc:      innerDis.Get,
-				ReduceMotion:      true,
-				OnSelectionChange: func() { selChanges++ },
-			}).Style(s.Size(s.Fill, s.Fill)).Disabled(true)
-		}, testkit.WithSize(420, 260))
-
-		// Toggle internal DisabledFunc true -> false repeatedly; chained Disabled(true) must hold.
-		innerDis.Set(true)
-		h.Frame()
-		innerDis.Set(false)
-		h.Frame()
-		innerDis.Set(true)
-		h.Frame()
-		innerDis.Set(false)
-		h.Frame()
-
-		grid := h.MustAccessByRole(ui.RoleTreeGrid, "LockedTree")
-		if !grid.Disabled {
-			t.Fatal("chained Disabled(true) on TreeTable was cleared by internal DisabledFunc toggle")
-		}
-		row := h.MustAccessByRole(ui.RoleRow, "Platform")
-		if !row.Disabled {
-			t.Fatal("row lost Disabled state after internal DisabledFunc toggled false")
-		}
-		h.ClickAt(row.Bounds.Center())
-		h.Key(0, ui.KeyEnter)
-		h.Key(0, ui.KeySpace)
-		h.Key(0, ui.KeyRight)
-		if st.IsExpanded("platform") || selChanges != 0 || st.CheckedLeafCount() != 0 {
-			t.Fatalf("chained Disabled(true) TreeTable accepted input: expanded=%v changes=%d checked=%d",
-				st.IsExpanded("platform"), selChanges, st.CheckedLeafCount())
-		}
+		var st *treetable.State
+		var selChanges int
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				st = treeState(t)
+				return treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
+					Label:             prop.Str("LockedTree"),
+					Selectable:        prop.True,
+					OnSelectionChange: func() { selChanges++ },
+				}).Style(s.Size(s.Fill, s.Fill))
+			},
+			ChurnInternal: func(h *testkit.Harness) {
+				st.SetExpanded("platform", true)
+				h.Frame()
+				st.SetExpanded("platform", false)
+				h.Frame()
+			},
+			Trigger: func(h *testkit.Harness) {
+				cb := h.MustAccessByRole(ui.RoleCheckBox, "选择 Platform")
+				h.ClickAt(cb.Bounds.Center())
+			},
+			Fires: func() int { return selChanges },
+		})
 	})
 
 	t.Run("CollectionView", func(t *testing.T) {
-		st := treeState(t)
-		innerDis := ui.NewSignal(false)
-		batchMode := ui.NewSignal(false)
-		h := testkit.New(t, func() {
-			treetable.CollectionView(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.CollectionOptions{
-				Title:     "LockedCollection",
-				BatchMode: batchMode,
-				Tree: treetable.Options{
-					Label:        "LockedCollectionTree",
-					DisabledFunc: innerDis.Get,
-					ReduceMotion: true,
-				},
-			}).Disabled(true)
-		}, testkit.WithSize(720, 400))
-
-		innerDis.Set(true)
-		h.Frame()
-		innerDis.Set(false)
-		h.Frame()
-
-		batchBtn := h.MustAccessByRole(ui.RoleButton, "批量管理")
-		if !batchBtn.Disabled {
-			t.Fatal("chained Disabled(true) on CollectionView was cleared by internal DisabledFunc toggle")
-		}
-		h.ClickAt(batchBtn.Bounds.Center())
-		h.Key(0, ui.KeyEnter)
-		if batchMode.Peek() {
-			t.Fatal("chained Disabled(true) CollectionView allowed batch toggle")
-		}
+		var batchMode *ui.Signal[bool]
+		var toggled int
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				st := treeState(t)
+				batchMode = ui.NewSignal(false)
+				toggled = 0
+				ui.Watch(batchMode.Get, func(next, prev bool) {
+					if next != prev {
+						toggled++
+					}
+				})
+				return treetable.CollectionView(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.CollectionOptions{
+					Title:     prop.Str("LockedCollection"),
+					BatchMode: batchMode,
+					Tree: treetable.Options{
+						Label: prop.Str("LockedCollectionTree"),
+					},
+				})
+			},
+			Trigger: func(h *testkit.Harness) {
+				btn := h.MustAccessByRole(ui.RoleButton, "批量管理")
+				h.ClickAt(btn.Bounds.Center())
+			},
+			Fires: func() int { return toggled },
+		})
 	})
 }
 
@@ -459,9 +316,8 @@ func TestTreeTableCompareReentrancyFlushesIndependentSubscribers(t *testing.T) {
 					return fmt.Sprintf("checked=%d expandedA=%v", st.CheckedLeafCount(), st.IsExpanded("a"))
 				})
 				treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Sortable: true}}, nil, treetable.Options{
-					Label:        "Tree",
-					Selectable:   true,
-					ReduceMotion: true,
+					Label:      prop.Str("Tree"),
+					Selectable: prop.True,
 					Compare: func(_, a, b string) int {
 						compareCalls++
 						if !mutated {
@@ -475,7 +331,7 @@ func TestTreeTableCompareReentrancyFlushesIndependentSubscribers(t *testing.T) {
 					},
 				}).Style(s.Size(s.Fill, s.Fill))
 			})
-		}, testkit.WithSize(460, 300))
+		}, testkit.WithSize(460, 300), testkit.WithReduceMotion(true))
 
 		if !h.HasText("checked=1 expandedA=true") {
 			t.Fatalf("unexpected initial subscriber text: %v", h.Texts())
@@ -508,9 +364,8 @@ func TestTreeTableCompareReentrancyFlushesIndependentSubscribers(t *testing.T) {
 					return fmt.Sprintf("selectable=%v", st.HasSelectableRows())
 				})
 				treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Sortable: true}}, nil, treetable.Options{
-					Label:        "Tree",
-					Selectable:   true,
-					ReduceMotion: true,
+					Label:      prop.Str("Tree"),
+					Selectable: prop.True,
 					Compare: func(_, a, b string) int {
 						if !closedOnce {
 							closedOnce = true
@@ -520,7 +375,7 @@ func TestTreeTableCompareReentrancyFlushesIndependentSubscribers(t *testing.T) {
 					},
 				}).Style(s.Size(s.Fill, s.Fill))
 			})
-		}, testkit.WithSize(460, 300))
+		}, testkit.WithSize(460, 300), testkit.WithReduceMotion(true))
 
 		if !h.HasText("selectable=true") {
 			t.Fatalf("unexpected initial selectable text: %v", h.Texts())
@@ -543,14 +398,13 @@ func TestTreeTableAccessHierarchyAndDisclosureLoad(t *testing.T) {
 	var gotReq treetable.TreeTableRequest
 	h := testkit.New(t, func() {
 		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
-			Label:        "Services",
-			ReduceMotion: true,
+			Label: prop.Str("Services"),
 			OnLoad: func(r treetable.TreeTableRequest) {
 				loads++
 				gotReq = r
 			},
 		}).Style(s.Size(s.Fill, s.Fill))
-	}, testkit.WithSize(460, 300))
+	}, testkit.WithSize(460, 300), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 
@@ -670,13 +524,12 @@ func TestTreeTableExpandOnRowClickCoversIndentPaddingAndWhitespace(t *testing.T)
 					ui.Text("info")
 				}
 			}, treetable.Options{
-				Label:             "Tree",
-				Selectable:        true,
+				Label:             prop.Str("Tree"),
+				Selectable:        prop.True,
 				ExpandMode:        treetable.ExpandOnRowClick,
-				ReduceMotion:      true,
 				OnSelectionChange: func() { selChanges++ },
 			}).Style(s.Size(s.Fill, s.Fill))
-		}, testkit.WithSize(460, 300))
+		}, testkit.WithSize(460, 300), testkit.WithReduceMotion(true))
 
 		row := h.MustAccessByRole(ui.RoleRow, "Nested")
 		points := []struct {
@@ -723,11 +576,10 @@ func TestTreeTableExpandOnRowClickCoversIndentPaddingAndWhitespace(t *testing.T)
 			treetable.TreeTable(st, []ui.TableColumn{
 				{ID: "name", Title: "Name", Width: 260},
 			}, nil, treetable.Options{
-				Label:        "Tree",
-				ExpandMode:   treetable.ExpandOnChevronOrDoubleClick,
-				ReduceMotion: true,
+				Label:      prop.Str("Tree"),
+				ExpandMode: treetable.ExpandOnChevronOrDoubleClick,
 			}).Style(s.Size(s.Fill, s.Fill))
-		}, testkit.WithSize(460, 300))
+		}, testkit.WithSize(460, 300), testkit.WithReduceMotion(true))
 
 		row := h.MustAccessByRole(ui.RoleRow, "Nested")
 		// Single clicks on indent, top/bottom margin, and text only select, never toggle.
@@ -829,9 +681,9 @@ func TestTreeTableChevronStopsWhenDisabledOrOutOfView(t *testing.T) {
 						ui.Box().Style(s.Height(900))
 					})
 				} else {
-					treetable.TreeTable(st, []ui.TableColumn{{Title: "Name"}}, nil, treetable.Options{
-						DisabledFunc: disabled.Get,
-					}).Style(s.Size(s.Fill, s.Fill))
+					treetable.TreeTable(st, []ui.TableColumn{{Title: "Name"}}, nil, treetable.Options{}).
+						Style(s.Size(s.Fill, s.Fill)).
+						Disabled(disabled)
 				}
 			}, testkit.WithSize(400, 220))
 
@@ -877,11 +729,10 @@ func TestTreeTableThemeProbeCoalescesBounceBeforePostDrain(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Themed(scopedTheme).Style(s.Size(s.Fill, s.Fill)).Children(func() {
 			treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
-				Label:        "Tree",
-				ReduceMotion: true,
+				Label: prop.Str("Tree"),
 			}).Style(s.Size(s.Fill, s.Fill))
 		})
-	}, testkit.WithSize(400, 240), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(400, 240), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	// Bounce A -> B -> A across back-to-back updates and verify final painted
 	// canvas matches A (Light) rather than a stale B (Dark) pending post.

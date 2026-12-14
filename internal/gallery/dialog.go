@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -78,7 +79,7 @@ type dialogCodeKey struct {
 }
 
 func dialogOptions(index int, language string, width float32) surface.DialogOptions {
-	o := surface.DialogOptions{Title: dialogCopy(language, fmt.Sprintf("Heading%d", index)), Description: dialogCopy(language, fmt.Sprintf("Description%d", index)), Width: width}
+	o := surface.DialogOptions{Title: prop.Str(dialogCopy(language, fmt.Sprintf("Heading%d", index))), Description: prop.Str(dialogCopy(language, fmt.Sprintf("Description%d", index))), Width: width}
 	switch index {
 	case 1:
 		o.Icon = icons.Info()
@@ -111,7 +112,6 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 		}
 	})
 	o := dialogOptions(index, language, 0)
-	o.WidthFunc = d.width
 	dialogFocusReturn(&o, openBtn)
 	show := surface.Dialog
 	if index == 4 {
@@ -173,7 +173,7 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 		case 5:
 			ui.Text(dialogCopy(language, "NestedBody")).Style(style.LineHeight(1.6))
 			childBtn := button.StyleButton(ui.Button(dialogCopy(language, "OpenChild")), button.Style{}).Key("child-trigger").AutoFocus().OnClick(setFlag(d.Child, true))
-			childOptions := surface.DialogOptions{Title: dialogCopy(language, "ChildTitle"), Description: dialogCopy(language, "ChildDescription"), Width: 360}
+			childOptions := surface.DialogOptions{Title: prop.Str(dialogCopy(language, "ChildTitle")), Description: prop.Str(dialogCopy(language, "ChildDescription")), Width: 360}
 			dialogFocusReturn(&childOptions, childBtn)
 			ui.OnCleanup(setFlag(d.Child, false))
 			surface.Dialog(d.Child, childOptions, func() {
@@ -205,17 +205,21 @@ func renderDialog(index int, d *dialogDemo, compact bool) {
 			button.StyleButton(ui.Button(label), button.Style{Variant: variant, Busy: d.Busy.Get}).OnClick(func() { d.submit(index) })
 		}
 	}
-	if index == 0 {
-		ui.DynamicOn(d.Footerless.Get, func(footerless bool) {
-			if footerless {
-				show(d.Open, o, body, nil, d.Scroll)
-			} else {
-				show(d.Open, o, body, actions, d.Scroll)
-			}
-		})
-	} else {
-		show(d.Open, o, body, actions, d.Scroll)
-	}
+	ui.DynamicOn(d.width, func(w float32) {
+		opts := o
+		opts.Width = w
+		if index == 0 {
+			ui.DynamicOn(d.Footerless.Get, func(footerless bool) {
+				if footerless {
+					show(d.Open, opts, body, nil, d.Scroll)
+				} else {
+					show(d.Open, opts, body, actions, d.Scroll)
+				}
+			})
+		} else {
+			show(d.Open, opts, body, actions, d.Scroll)
+		}
+	})
 }
 
 func (d *dialogDemo) submit(index int) {

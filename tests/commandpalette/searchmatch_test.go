@@ -6,6 +6,7 @@ import (
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -21,7 +22,7 @@ func TestCommandPaletteMultiTokenFilteringAndNoIconAlignment(t *testing.T) {
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}))
 		ui.Box().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Background((*theme.TokensOf().Peek()).Surface.Canvas)).Children(func() {
 			commandpalette.Palette(&state, items, commandpalette.Options{
-				Title: "Commands",
+				Title: prop.Str("Commands"),
 			})
 		})
 	}, 720, 480, true)
@@ -60,7 +61,7 @@ func TestCommandPaletteNarrowWrappedDetailsNoHalfClippedBottomRow(t *testing.T) 
 		theme.AdoptAppearance(theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}))
 		ui.Box().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Background((*theme.TokensOf().Peek()).Surface.Canvas)).Children(func() {
 			commandpalette.Palette(&state, items, commandpalette.Options{
-				Title:     "Commands",
+				Title:     prop.Str("Commands"),
 				Width:     360,
 				MaxHeight: 340,
 			})

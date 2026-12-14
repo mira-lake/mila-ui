@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func BenchmarkDropdownMenuClosedVsOpen(b *testing.B) {
@@ -37,12 +38,11 @@ func BenchmarkDropdownMenuClosedVsOpen(b *testing.B) {
 				h := testkit.New(b, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 						menu.DropdownMenu(open, groups, menu.Options{
-							Label:        "Actions",
-							ReduceMotion: true,
-							OnAction:     func(string) {},
+							Label:    prop.Str("Actions"),
+							OnAction: func(string) {},
 						})
 					})
-				}, testkit.WithSize(560, 520))
+				}, testkit.WithSize(560, 520), testkit.WithReduceMotion(true))
 				tt := h.Tester
 				tt.Frame()
 				b.ReportAllocs()

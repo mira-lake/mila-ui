@@ -457,16 +457,16 @@ func TestNavStateAutoSortSessionReorderMaterializesDisplayedOrder(t *testing.T) 
 					{
 						ID: "wt-1", Branch: "main", Primary: true, Open: &wtOpen,
 						Sessions: []sidebar.WorkspaceSession{
-							{ID: "s-c", Title: "Charlie", Status: status.SessionStatusOptions{Tone: status.SessionError}},
-							{ID: "s-b", Title: "Bravo", Status: status.SessionStatusOptions{Tone: status.SessionRunning}},
-							{ID: "s-a", Title: "Alpha", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+							{ID: "s-c", Title: "Charlie", Status: sidebar.SessionStatus{Tone: status.SessionError}},
+							{ID: "s-b", Title: "Bravo", Status: sidebar.SessionStatus{Tone: status.SessionRunning}},
+							{ID: "s-a", Title: "Alpha", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 						},
 					},
 					{
 						ID: "wt-2", Branch: "feat/other", Expanded: true,
 						Sessions: []sidebar.WorkspaceSession{
-							{ID: "s-z", Title: "Zulu", Status: status.SessionStatusOptions{Tone: status.SessionWaiting}},
-							{ID: "s-y", Title: "Yankee", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+							{ID: "s-z", Title: "Zulu", Status: sidebar.SessionStatus{Tone: status.SessionWaiting}},
+							{ID: "s-y", Title: "Yankee", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 						},
 					},
 				},
@@ -474,8 +474,8 @@ func TestNavStateAutoSortSessionReorderMaterializesDisplayedOrder(t *testing.T) 
 			{
 				ID: "p-notes", Label: "notes", Expanded: true,
 				Sessions: []sidebar.WorkspaceSession{
-					{ID: "s-n2", Title: "Note Two", Status: status.SessionStatusOptions{Tone: status.SessionRunning}},
-					{ID: "s-n1", Title: "Note One", Status: status.SessionStatusOptions{Tone: status.SessionHibernated}},
+					{ID: "s-n2", Title: "Note Two", Status: sidebar.SessionStatus{Tone: status.SessionRunning}},
+					{ID: "s-n1", Title: "Note One", Status: sidebar.SessionStatus{Tone: status.SessionHibernated}},
 				},
 			},
 		}, &projOpen, &wtOpen

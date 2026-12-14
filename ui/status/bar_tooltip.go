@@ -1,12 +1,14 @@
 package status
 
 import (
+	"weak"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -34,7 +36,7 @@ func barSegmentLabel(c *ui.Context, seg BarSegment, index int) string {
 }
 
 type barTooltipController struct {
-	c             *ui.Context
+	ctxWeak       weak.Pointer[ui.Context]
 	leaveGrace    *overlay.LeaveGrace
 	hasGrace      bool
 	graceIndex    int
@@ -70,9 +72,13 @@ type barTooltipSnap struct {
 	periodLabel string
 }
 
+func (ctrl *barTooltipController) ctx() *ui.Context {
+	return ctrl.ctxWeak.Value()
+}
+
 func newBarTooltipController(c *ui.Context) *barTooltipController {
 	ctrl := &barTooltipController{
-		c:              c,
+		ctxWeak:        weak.Make(c),
 		leaveGrace:     overlay.NewLeaveGrace(),
 		graceIndex:     -1,
 		graceActiveSig: ui.NewSignal(false).OwnedWrite(),
@@ -98,6 +104,7 @@ func newBarTooltipController(c *ui.Context) *barTooltipController {
 	})
 	ui.OnCleanup(func() {
 		ctrl.alive = false
+		ctrl.ctxWeak = weak.Pointer[ui.Context]{}
 		ctrl.leaveGrace.Close()
 	})
 	return ctrl
@@ -223,7 +230,7 @@ func (ctrl *barTooltipController) resolve(
 			statusLabel: resolved.status.Label,
 			markColor:   resolved.tone.Mark,
 			textColor:   resolved.tone.Text,
-			periodLabel: barSegmentLabel(ctrl.c, seg, active),
+			periodLabel: barSegmentLabel(ctrl.ctx(), seg, active),
 		}
 		if ctrl.lastSnapSig.Peek() != snap {
 			ctrl.lastSnapSig.Set(snap)
@@ -269,7 +276,7 @@ func (ctrl *barTooltipController) mountOverlay(
 	onWidth func(float32),
 	onEscape func(),
 ) {
-	c := ctrl.c
+	c := ctrl.ctx()
 	panelSizeSig := ui.NewSignal(ui.Size{}).OwnedWrite()
 
 	ui.Show(ctrl.mountedSig, func() {
@@ -290,8 +297,8 @@ func (ctrl *barTooltipController) mountOverlay(
 						out += " " + snap.seg.Description
 					}
 					return out
-				}).
-				MaterialFunc(func() ui.Material { return tokens.Get().FloatingMaterial() })
+				})
+			paintutil.FloatingSurface(panel, tokens)
 
 			panel.Style(
 				// The segment anchor already includes the bar's layout direction.
@@ -300,7 +307,6 @@ func (ctrl *barTooltipController) mountOverlay(
 				s.Gap(theme.SpaceMicro),
 				ui.LiveOpacity(ctrl.opAnim),
 				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
 					plotR := plotRectReader.Get()
 					winSz := c.Size().Get()
 					pSz := panelSizeSig.Get()
@@ -358,7 +364,6 @@ func (ctrl *barTooltipController) mountOverlay(
 						})
 					}
 					return s.Of(
-						tok.FloatingStyle(),
 						s.Margin(top, 0, 0, left),
 						s.MinWidth(min(float32(136), maxPanelW)),
 						s.MaxWidth(maxPanelW),
@@ -367,13 +372,14 @@ func (ctrl *barTooltipController) mountOverlay(
 				}),
 			)
 
-			readers.WatchSnapshot(panel.Size().Get, func(sz, _ ui.Size) {
-				if sz.Width > 0 && sz.Height > 0 {
-					if panelSizeSig.Peek() != sz {
-						panelSizeSig.Set(sz)
+			var panelSz ui.Size
+			mount.WatchSize(panel, &panelSz, func(_, _ bool) {
+				if panelSz.Width > 0 && panelSz.Height > 0 {
+					if panelSizeSig.Peek() != panelSz {
+						panelSizeSig.Set(panelSz)
 					}
 					if onWidth != nil {
-						onWidth(sz.Width)
+						onWidth(panelSz.Width)
 					}
 				}
 			})
@@ -394,21 +400,15 @@ func (ctrl *barTooltipController) mountOverlay(
 					ui.Box().Style(
 						s.Size(7, 7),
 						s.NoShrink(true),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							snap := ctrl.lastSnapSig.Get()
-							return s.Of(s.Radius(tok.Radius.Micro), s.Background(snap.markColor))
-						}),
+						paintutil.MicroRadius(tokens),
+						s.Background(func() s.Color { return ctrl.lastSnapSig.Get().markColor }),
 					).AccessHidden(true)
 
 					ui.Text(func() string { return ctrl.lastSnapSig.Get().statusLabel }).Style(
 						s.FontWeight(s.Semibold),
 						s.NoWrap(true),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							snap := ctrl.lastSnapSig.Get()
-							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(snap.textColor))
-						}),
+						paintutil.CaptionSize(tokens),
+						s.TextColor(func() s.Color { return ctrl.lastSnapSig.Get().textColor }),
 					)
 
 					ui.Text(func() string { return ctrl.lastSnapSig.Get().periodLabel }).Style(
@@ -428,10 +428,7 @@ func (ctrl *barTooltipController) mountOverlay(
 						s.MinWidth(0),
 						s.LineHeight(1.45),
 						s.MaxLines(3),
-						s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Secondary))
-						}),
+						paintutil.SecondaryCaption(tokens),
 					).IgnoreInput(true)
 				})
 			})

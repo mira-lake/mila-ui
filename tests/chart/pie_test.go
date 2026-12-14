@@ -11,6 +11,8 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func pieData() chart.PieChartSnapshot {
@@ -25,7 +27,7 @@ func TestPieChartAtomicDetachedSnapshotAndIdentity(t *testing.T) {
 	s.Inspect("a")
 	data.Items[0].Value = 999
 	data.Items[0].ID = "changed"
-	tt := newPlotTester(t, func() { chart.PieChart(&s, chart.PieChartOptions{ReduceMotion: true}) }, 500, 480)
+	tt := newReducedPlotTester(t, func() { chart.PieChart(&s, chart.PieChartOptions{}) }, 500, 480)
 	if !hasReadoutPair(tt, "Alpha", "10") || !tt.HasText("25.0%") {
 		t.Fatal("snapshot aliases host data", tt.Texts())
 	}
@@ -61,8 +63,8 @@ func TestPieChartMissingZeroAndVisibilityAreDistinct(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.Inspect("a")
-	tt := newPlotTester(t, func() {
-		chart.PieChart(&s, chart.PieChartOptions{Donut: true, ShowTotal: true, ReduceMotion: true})
+	tt := newReducedPlotTester(t, func() {
+		chart.PieChart(&s, chart.PieChartOptions{Donut: true, ShowTotal: true})
 	}, 500, 480)
 	if !tt.HasText("比例未知") || tt.HasText("100.0%") {
 		t.Fatal("unknown category became zero", tt.Texts())
@@ -102,7 +104,7 @@ func TestPieChartSubnormalValuesKeepDrawableShares(t *testing.T) {
 	if err := s.Replace(chart.PieChartSnapshot{Items: []chart.PieChartItem{{ID: "a", Label: "A", Value: math.SmallestNonzeroFloat64}, {ID: "b", Label: "B", Value: math.SmallestNonzeroFloat64}}}); err != nil {
 		t.Fatal(err)
 	}
-	tt := newPlotTester(t, func() { chart.PieChart(&s, chart.PieChartOptions{Label: "Tiny", ReduceMotion: true}) }, 500, 480)
+	tt := newReducedPlotTester(t, func() { chart.PieChart(&s, chart.PieChartOptions{Label: prop.Str("Tiny")}) }, 500, 480)
 	plot, _ := tt.AccessByRole(ui.RoleGroup, "Tiny")
 	r := plot.Bounds
 	outer := min(r.W, r.H)/2 - 8
@@ -121,8 +123,8 @@ func TestPieChartNativeReadingActivationAndHoleHit(t *testing.T) {
 	disabled := ui.NewSignal(false)
 	failure := ui.NewSignal("")
 	selected := ui.NewSignal("")
-	tt := newPlotTester(t, func() {
-		chart.PieChart(&s, chart.PieChartOptions{Label: "Composition", Donut: true, ReduceMotion: true, DisabledFunc: disabled.Get, LoadingFunc: loading.Get, ErrorFunc: failure.Get, SelectedIDFunc: selected.Get, OnActivate: func(id string) { selected.Set(id) }})
+	tt := newReducedPlotTester(t, func() {
+		chart.PieChart(&s, chart.PieChartOptions{Label: prop.Str("Composition"), Donut: true, Loading: loading.Get, Error: failure.Get, SelectedID: selected.Get, OnActivate: func(id string) { selected.Set(id) }}).Disabled(disabled)
 	}, 500, 480)
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Composition")
 	if !ok {
@@ -186,10 +188,10 @@ func TestPieChartPointerUsesPaintedSectorRadius(t *testing.T) {
 			}
 			var activations []string
 			selected := ui.NewSignal("")
-			tt := newPlotTester(t, func() {
+			tt := newReducedPlotTester(t, func() {
 				chart.PieChart(&s, chart.PieChartOptions{
-					Label: "Composition", HideLegend: true, Donut: tc.donut, ReduceMotion: true,
-					SelectedIDFunc: selected.Get, OnActivate: func(id string) { activations = append(activations, id) },
+					Label: prop.Str("Composition"), HideLegend: true, Donut: tc.donut,
+					SelectedID: selected.Get, OnActivate: func(id string) { activations = append(activations, id) },
 				})
 			}, 500, 480)
 			plot, ok := tt.AccessByRole(ui.RoleGroup, "Composition")
@@ -256,9 +258,9 @@ func TestPieChartDescriptionRemainsVisible(t *testing.T) {
 		t.Fatal(err)
 	}
 	const description = "Use the arrows to read a category."
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		chart.PieChart(&s, chart.PieChartOptions{
-			Label: "Composition", Description: description, HideReadout: true, ReduceMotion: true,
+			Label: prop.Str("Composition"), Description: prop.Str(description), HideReadout: true,
 		})
 	}, 500, 480)
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Composition")
@@ -279,12 +281,14 @@ func TestPieChartMotionSettlesAndActivationMayReplaceSnapshot(t *testing.T) {
 	reduced := ui.NewSignal(false)
 	tt := newPlotTester(t, func() {
 		builds++
-		chart.PieChart(&s, chart.PieChartOptions{Label: "Composition", HideLegend: true, ReduceMotionFunc: reduced.Get, OnActivate: func(id string) {
-			activated = id
-			if err := s.Replace(chart.PieChartSnapshot{}); err != nil {
-				t.Fatal(err)
-			}
-		}})
+		theme.WithReducedMotion(reduced, func() {
+			chart.PieChart(&s, chart.PieChartOptions{Label: prop.Str("Composition"), HideLegend: true, OnActivate: func(id string) {
+				activated = id
+				if err := s.Replace(chart.PieChartSnapshot{}); err != nil {
+					t.Fatal(err)
+				}
+			}})
+		})
 	}, 500, 480)
 	tt.Advance(time.Second)
 	before := builds
@@ -326,7 +330,7 @@ func TestPieChartClickDuringMotionUsesLastPaintedAngles(t *testing.T) {
 	var activated string
 	tt := newPlotTester(t, func() {
 		chart.PieChart(&s, chart.PieChartOptions{
-			Label: "Composition", HideLegend: true, Donut: true,
+			Label: prop.Str("Composition"), HideLegend: true, Donut: true,
 			OnActivate: func(id string) { activated = id },
 		})
 	}, 500, 480)
@@ -369,9 +373,9 @@ func TestPieChartKeyboardAndPointerActivateTheirOwnCategory(t *testing.T) {
 		t.Fatal(err)
 	}
 	var activations []string
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		chart.PieChart(&s, chart.PieChartOptions{
-			Label: "Composition", HideLegend: true, Donut: true, ReduceMotion: true,
+			Label: prop.Str("Composition"), HideLegend: true, Donut: true,
 			OnActivate: func(id string) { activations = append(activations, id) },
 		})
 	}, 500, 480)
@@ -425,9 +429,9 @@ func TestPieChartReplacingStateAtTheSameKey(t *testing.T) {
 	}
 	state := &first
 	owner := ui.NewSignal(state)
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		ui.DynamicOn(owner.Get, func(s *chart.PieChartState) {
-			chart.PieChart(s, chart.PieChartOptions{Label: "Composition", HideLegend: true, ReduceMotion: true})
+			chart.PieChart(s, chart.PieChartOptions{Label: prop.Str("Composition"), HideLegend: true})
 		})
 	}, 500, 480)
 	state = &second
@@ -530,9 +534,9 @@ func TestPieChartPathsFollowPlotBoundsAndDonutHole(t *testing.T) {
 	}
 	loading := ui.NewSignal(false)
 	donut := ui.NewSignal(false)
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		ui.DynamicOn(donut.Get, func(round bool) {
-			chart.PieChart(&s, chart.PieChartOptions{Label: "Composition", HideLegend: true, ReduceMotion: true, LoadingFunc: loading.Get, Donut: round})
+			chart.PieChart(&s, chart.PieChartOptions{Label: prop.Str("Composition"), HideLegend: true, Loading: loading.Get, Donut: round})
 		})
 	}, 400, 480)
 	for _, step := range []struct {
@@ -572,15 +576,14 @@ func TestPieChartDonutCenterFollowsSelectionAndInspection(t *testing.T) {
 		t.Fatal(err)
 	}
 	selected := ui.NewSignal("")
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		chart.PieChart(&s, chart.PieChartOptions{
-			Label:          "Model share",
-			Unit:           "kToken",
-			Donut:          true,
-			ShowTotal:      true,
-			CenterLabel:    "Visible total",
-			SelectedIDFunc: selected.Get,
-			ReduceMotion:   true,
+			Label:       prop.Str("Model share"),
+			Unit:        prop.Str("kToken"),
+			Donut:       true,
+			ShowTotal:   true,
+			CenterLabel: prop.Str("Visible total"),
+			SelectedID:  selected.Get,
 			OnActivate: func(id string) {
 				if selected.Peek() == id {
 					selected.Set("")
@@ -675,8 +678,8 @@ func pieBenchmarkState(b *testing.B) *chart.PieChartState {
 
 func BenchmarkPieChartEightCategories(b *testing.B) {
 	s := pieBenchmarkState(b)
-	tt := newPlotTester(b, func() {
-		chart.PieChart(s, chart.PieChartOptions{Donut: true, ShowTotal: true, ReduceMotion: true})
+	tt := newReducedPlotTester(b, func() {
+		chart.PieChart(s, chart.PieChartOptions{Donut: true, ShowTotal: true})
 	}, 640, 480)
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -687,8 +690,8 @@ func BenchmarkPieChartEightCategories(b *testing.B) {
 
 func BenchmarkPieChartEightCategoriesPointer(b *testing.B) {
 	s := pieBenchmarkState(b)
-	tt := newPlotTester(b, func() {
-		chart.PieChart(s, chart.PieChartOptions{Label: "Composition", Donut: true, ShowTotal: true, ReduceMotion: true})
+	tt := newReducedPlotTester(b, func() {
+		chart.PieChart(s, chart.PieChartOptions{Label: prop.Str("Composition"), Donut: true, ShowTotal: true})
 	}, 640, 480)
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Composition")
 	if !ok {

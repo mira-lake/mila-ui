@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -21,8 +22,8 @@ func TestRailPreviewLeaveGraceHoldsAcrossEdgeJitterAndFades(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Background(s.Palette.Background)).Children(func() {
 			messagenav.Rail(&state, entries, messagenav.Options{
-				Label:    "Turns",
-				ActiveID: "t1",
+				Label:    prop.Str("Turns"),
+				ActiveID: prop.Str("t1"),
 				Height:   200,
 			})
 		})
@@ -88,8 +89,8 @@ func TestRailPreviewLeaveGraceEscapeWindowHiddenAndReducedMotion(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Background(s.Palette.Background)).Children(func() {
 				messagenav.Rail(&state, entries, messagenav.Options{
-					Label:    "Turns",
-					ActiveID: "t1",
+					Label:    prop.Str("Turns"),
+					ActiveID: prop.Str("t1"),
 					Height:   200,
 				})
 			})
@@ -118,8 +119,8 @@ func TestRailPreviewLeaveGraceEscapeWindowHiddenAndReducedMotion(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Background(s.Palette.Background)).Children(func() {
 				messagenav.Rail(&state, entries, messagenav.Options{
-					Label:    "Turns",
-					ActiveID: "t1",
+					Label:    prop.Str("Turns"),
+					ActiveID: prop.Str("t1"),
 					Height:   200,
 				})
 			})
@@ -144,13 +145,12 @@ func TestRailPreviewLeaveGraceEscapeWindowHiddenAndReducedMotion(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16), s.Background(s.Palette.Background)).Children(func() {
 				messagenav.Rail(&state, entries, messagenav.Options{
-					Label:        "Turns",
-					ActiveID:     "t1",
-					Height:       200,
-					ReduceMotion: true,
+					Label:    prop.Str("Turns"),
+					ActiveID: prop.Str("t1"),
+					Height:   200,
 				})
 			})
-		}, testkit.WithSize(480, 300), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(480, 300), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		bg := h.Image().RGBAAt(460, 280)
 		row, _ := h.Find("Second turn")
 		h.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})

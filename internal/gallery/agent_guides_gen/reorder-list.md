@@ -18,20 +18,20 @@ Interactive drag-and-drop and keyboard-reorderable list (`List`) and finite grou
 - Import `github.com/mira-lake/mila-ui/ui/reorderlist`.
 - Primary calls: `reorderlist.List(&state, items, o)` and `reorderlist.Groups(&state, groups, groupOpts)` (accepting slices, `func() []...`, `*ui.Signal`, `*ui.Memo`, or `*ui.Async`).
 - Helpers & state: `reorderlist.MoveSlice`, `reorderlist.ApplyGroupMove`, `reorderlist.MoveToGroup`, `reorderlist.State` (`State.Dragging`, `State.ActiveID`, `State.TargetIndex`, `State.TargetDisallowed`, `State.Cancel`, `State.FocusHandle`, `State.Reveal`).
-- Types & enums: `reorderlist.Item`, `reorderlist.Group`, `reorderlist.Move`, `reorderlist.GroupMove`, `reorderlist.Options` (plus `*Func` overrides for `Surface`, `DragHandle`, `Compact`, `Label`, `EmptyMessage`, `Accent`, `Disabled`, `HideNumbers`, `Wrap`, `Height`, `MaxHeight`, `Scroll`, `SelectedID`, `ReduceMotion`, and `StateFunc`), `reorderlist.GroupOptions` (`ShowNumbersFunc`), `reorderlist.Surface` (`reorderlist.SurfaceCards`, `SurfaceInset`, `SurfaceFlush`), `reorderlist.DragHandle` (`reorderlist.HandleGripOnly`, `HandleRow`).
+- Types & enums: `reorderlist.Item`, `reorderlist.Group`, `reorderlist.Move`, `reorderlist.GroupMove`, `reorderlist.Options` (dynamic fields use `prop.Text`: `Label`, `EmptyMessage`, `SelectedID`; disable via `.Disabled(...)` on the returned `ui.Element` and control reduced motion via `theme.WithReducedMotion`), `reorderlist.GroupOptions`, `reorderlist.Surface` (`reorderlist.SurfaceCards`, `SurfaceInset`, `SurfaceFlush`), `reorderlist.DragHandle` (`reorderlist.HandleGripOnly`, `HandleRow`).
 - Forms: `ReorderableList-01..ReorderableList-05` (priority stack with validation spring-back, scroll-bounded list with auto-scroll and switches, compact 40 DIP single-line rows, grouped commands, visibility transfer groups).
 
 ## State, Identity & Host Ownership
 
-- Retain one `reorderlist.State` per mounted list and window (a `nil` `*State` normalizes safely to internal state; use `Options.StateFunc` to swap `State` owners on a mounted list); assign every `Item` and `Group` a unique, non-empty, stable `ID` with no NUL bytes.
+- Retain one `reorderlist.State` per mounted list and window (a `nil` `*State` normalizes safely to internal state; use `ui.DynamicOn` to swap `State` owners on a mounted list); assign every `Item` and `Group` a unique, non-empty, stable `ID` with no NUL bytes, and set non-zero `Item.Revision` / `Group.Revision` when custom slot subtrees (`Leading`, `Body`, `Trailing`, `Actions`, `HeaderActions`) should preserve mounted focus/local state across reorders and sibling updates until bumped.
 - No public `Close()` method exists on `ui/reorderlist`; active drags cancel cleanly on `Escape`, `State.Cancel()`, disabling, external slice ID changes mid-drag, or unmount.
-- Host owns authoritative slice order, collapse flags (`Group.Collapsed`, `GroupOptions.OnToggleCollapse`), `SelectedID`/`SelectedIDFunc`, and row-local `Actions` state.
+- Host owns authoritative slice order, collapse flags (`Group.Collapsed`, `GroupOptions.OnToggleCollapse`), `Options.SelectedID`, and row-local `Actions` state.
 
 ## Key Contracts & Pitfalls
 
 - Default `DragHandle` is `reorderlist.HandleGripOnly` so `Item.Title` and `Item.Detail` stay selectable without fighting drags when `OnSelect == nil`; `reorderlist.HandleRow` or supplying `OnSelect` disables text selection on `Title` and `Detail` so row clicks and drags do not conflict.
 - `Options.CanMove` and `GroupOptions.CanMove` gate landing slots during drag preview and keyboard navigation; declining a move inside `OnReorder` or `OnMove` springs the card back cleanly.
-- If `items` has `< 2` items, `Options.Disabled: true`, `Options.OnReorder == nil`, or duplicate/empty `Item.ID`s, grip handles become non-interactive while body text and `Item.Actions` remain usable (`Groups` ignores `Options.OnReorder` and `Options.CanMove` in favor of `GroupOptions.OnMove` and `GroupOptions.CanMove`).
+- If `items` has `< 2` items, the list element is disabled, `Options.OnReorder == nil`, or duplicate/empty `Item.ID`s exist, grip handles become non-interactive while body text and `Item.Actions` remain usable (`Groups` ignores `Options.OnReorder` and `Options.CanMove` in favor of `GroupOptions.OnMove` and `GroupOptions.CanMove`).
 - Use `SurfaceFlush` inside settings sections or cards to avoid card-in-card nesting; set `Options.Height`, `Options.MaxHeight`, or `Options.Scroll` (`*ui.ScrollState`) for drag-edge auto-scrolling and `State.Reveal(id)`.
 
 ## Related & Next Hop

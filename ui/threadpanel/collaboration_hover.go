@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/timer"
@@ -203,23 +204,22 @@ func renderCollabHoverCardBody(d collabHoverCardData) {
 				ui.Icon(d.icon).Style(s.Width(15), s.Height(15), s.TextColor(tok.IconWellGlyph(s.Color{}))).AccessHidden(true)
 			})
 		},
-		Title:    d.title,
-		Subtitle: subtitle,
+		Title:    prop.Str(d.title),
+		Subtitle: prop.Str(subtitle),
 		Status: func() {
 			if d.completed {
 				ui.Icon(icons.CircleCheck()).Style(s.Width(13), s.Height(13), s.TextColor(tok.Text.Muted), s.NoShrink(true)).AccessHidden(true)
 				return
 			}
-			status.SessionStatusDot(status.SessionStatusOptions{
-				Tone:         d.tone,
-				Unread:       false,
-				QueuePaused:  d.queuePaused,
-				ReduceMotion: d.reduced,
+			withPanelReduced(d.reduced, func() {
+				status.SessionStatusDot(func() status.SessionTone { return d.tone }, status.SessionStatusOptions{
+					QueuePaused: prop.Flag(d.queuePaused),
+				})
 			})
 		},
-		Body:       d.summary,
+		Body:       prop.Str(d.summary),
 		Extra:      extra,
 		FooterIcon: footerIcon,
-		Footer:     d.footer,
+		Footer:     prop.Str(d.footer),
 	})
 }

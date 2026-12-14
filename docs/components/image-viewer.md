@@ -27,7 +27,7 @@ to the opener when it is available.
 - **Continuous Shared-Bounds Motion and Zero Idle Work**
   - `Thumbnail` binds an `imageviewer.Trigger` automatically. For a custom opener, call `trigger.Bind(element)` and pass `&trigger` in `Item.Trigger`. The viewer reads `trigger.Bounds()` for the opening spring and the return to the trigger's current position as the backdrop fades.
   - The binding clears on unmount. If the trigger is missing or has no usable bounds, the viewer scales and fades in place.
-  - `Options.ReduceMotion` and the system reduced-motion preference each make opening and closing immediate. At rest the viewer requests no animation frames.
+  - `theme.WithReducedMotion` and the system reduced-motion preference each make opening and closing immediate. At rest the viewer requests no animation frames.
 - **Keyboard, Pointer, and Dismissal**
   - Use `=` or `+` to zoom in, `-` to zoom out, and the arrow keys to pan an overflowing image. Zoom and pan shortcuts yield to text entry and focused caller actions. At widths up to 420 DIPs, caller-provided `Actions` move to a second row. The zoom controls, `Fit`, `1:1` and Close remain reachable by pointer and keyboard.
   - The rounded image has a neutral theme background so transparent PNGs stay legible against the dark backdrop. The optional footer fits the title, metadata and caption to the available width.
@@ -40,9 +40,10 @@ The example creates a four-stage diagram in memory. Open it, choose **Pin figure
 `State.Request()` when built and checks it again on click so it applies only to
 that opening.
 
-`Thumbnail` accepts static items and options or functions, signals, memos or
-async values that supply them. `Viewer` accepts the same forms for its options.
-Use `State.Apply` to update the image already on stage.
+`Thumbnail` accepts `imageviewer.ItemValue` (a static `imageviewer.Item` or a
+`func() imageviewer.Item` getter such as a signal or memo getter) along with
+`imageviewer.ThumbnailOptions`; `Viewer` accepts `imageviewer.Options` (with
+`prop.Text` for `Label`). Use `State.Apply` to update the image already on stage.
 
 ```go
 package main

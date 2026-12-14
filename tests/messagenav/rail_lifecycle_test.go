@@ -65,12 +65,13 @@ func TestRailUnmountReleasesCallbackAndPreviewOwner(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Show(mounted, func() {
-			messagenav.Rail(stateSig.Peek(), []messagenav.Entry{
-				{ID: "first", Label: "First turn"},
-				{ID: "second", Label: "Second turn", Detail: "Preview text"},
-			}, messagenav.Options{
-				StateFunc:      stateSig.Get,
-				OnNavigateFunc: cbSig.Get,
+			ui.DynamicOn(stateSig.Get, func(cur *messagenav.State) {
+				messagenav.Rail(cur, []messagenav.Entry{
+					{ID: "first", Label: "First turn"},
+					{ID: "second", Label: "Second turn", Detail: "Preview text"},
+				}, messagenav.Options{
+					OnNavigate: cbSig.Peek(),
+				})
 			})
 		})
 	}, testkit.WithSize(400, 360))

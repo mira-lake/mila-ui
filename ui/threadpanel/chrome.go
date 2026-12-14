@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -49,6 +50,18 @@ func seamColor(tok theme.Tokens) s.Color {
 
 func panelText(key string, args map[string]any) string {
 	return i18n.Text(key, args)
+}
+
+func panelTextLive(key string, args map[string]any) prop.Text {
+	return func() string { return i18n.Text(key, args) }
+}
+
+func withPanelOverlayReduced(reduced bool, build func()) {
+	if reduced {
+		theme.WithReducedMotion(readers.FlagOf(prop.True), build).Style(paintutil.AnchorStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+		return
+	}
+	build()
 }
 
 func renderDrillBackBar(title string, onBack func(), trailing func(), reduced bool) {

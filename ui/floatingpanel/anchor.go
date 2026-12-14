@@ -18,9 +18,9 @@ const shrinkGraceMargin float32 = 1e6
 // first use.
 type Anchor struct {
 	cur          ui.Element
-	bindGen      uint64
 	sig          *ui.Signal[ui.Element]
-	probe        *paintutil.HostProbe
+	effDis       ui.Reader[bool]
+	syncProbe    ui.Element
 	focus        handlepool.Slot
 	inView       ui.Reader[bool]
 	inViewMargin ui.Reader[bool]
@@ -50,7 +50,7 @@ func (a *Anchor) disabledGet() bool {
 	if a == nil {
 		return false
 	}
-	return a.probe.Get() || a.disabledNow()
+	return (a.effDis != nil && a.effDis.Get()) || a.disabledNow()
 }
 
 func (a *Anchor) setEl(c *ui.Context, el ui.Element, deferWrite bool) {
@@ -78,22 +78,22 @@ func (a *Anchor) Bind(el ui.Element) ui.Element {
 	}
 	overlay.BindAnchorLifecycle(el)
 	c := ui.Current()
-	a.attach(c, el, paintutil.ObserveHost(el), true)
+	a.attach(c, el, true)
 	ui.OnCleanup(func() {
 		a.detach(el)
 	})
 	return el
 }
 
-func (a *Anchor) attach(c *ui.Context, el ui.Element, probe *paintutil.HostProbe, deferWrite bool) {
+func (a *Anchor) attach(c *ui.Context, el ui.Element, deferWrite bool) {
 	if a == nil || !el.Valid() {
 		return
 	}
 	a.ensureSig()
 	a.focus.Bind(el)
 	if a.cur != el {
-		a.bindGen++
-		a.probe = probe
+		a.effDis = paintutil.EffectiveDisabled(el)
+		a.syncProbe = paintutil.DisabledProbe(el)
 		a.inView = el.InView(ui.InViewOptions{})
 		a.inViewMargin = el.InView(ui.InViewOptions{
 			Margin: s.Edges{Right: shrinkGraceMargin, Bottom: shrinkGraceMargin},
@@ -106,11 +106,11 @@ func (a *Anchor) detach(el ui.Element) {
 	if a == nil || a.cur != el {
 		return
 	}
-	a.bindGen++
 	a.cur = ui.Element{}
+	a.effDis = nil
+	a.syncProbe = ui.Element{}
 	a.inView = nil
 	a.inViewMargin = nil
-	a.probe = nil
 	a.focus.Release()
 	if a.sig != nil && a.sig.Peek() != (ui.Element{}) {
 		a.sig.Set(ui.Element{})
@@ -163,7 +163,10 @@ func (a *Anchor) disabledNow() bool {
 	if !el.Valid() {
 		return false
 	}
-	return a.probe.IsDisabledSync()
+	if a.syncProbe.Valid() {
+		return paintutil.DisabledNow(el, a.syncProbe)
+	}
+	return a.effDis != nil && a.effDis.Peek()
 }
 
 func (a *Anchor) inViewNow() bool {

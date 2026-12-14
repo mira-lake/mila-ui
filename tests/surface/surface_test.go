@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -46,8 +47,8 @@ func TestHeaderImmediateEscape(t *testing.T) {
 	scroll := ui.NewScrollState()
 	tt := testkit.New(t, func() {
 		ui.Button("打开").OnClick(func() { open.Set(true) })
-		surface.Surface(open, surface.Options{Label: "标题"}, func() {
-			surface.PanelHeader(surface.PanelHeaderOptions{Title: "完整的较长中文标题", OnClose: func() { open.Set(false) }})
+		surface.Surface(open, surface.Options{Label: prop.Str("标题")}, func() {
+			surface.PanelHeader(surface.PanelHeaderOptions{Title: prop.Str("完整的较长中文标题"), OnClose: func() { open.Set(false) }})
 		}, func() { ui.Text("正文") }, nil, scroll)
 	}, testkit.WithSize(390, 844), testkit.WithMode(theme.AppearanceDark))
 
@@ -187,7 +188,7 @@ func TestPopoverReturnsFocusAndPassesOutsidePress(t *testing.T) {
 
 func TestPanelHeaderAnnouncesTitlePopup(t *testing.T) {
 	tt := testkit.New(t, func() {
-		surface.PanelHeader(surface.PanelHeaderOptions{Title: "Release notes", OnClose: func() {}})
+		surface.PanelHeader(surface.PanelHeaderOptions{Title: prop.Str("Release notes"), OnClose: func() {}})
 	}, testkit.WithSize(260, 180))
 
 	tt.SetLocale("en")
@@ -222,7 +223,7 @@ func TestSurfaceReturnsFocusFromInitialBodyFocus(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill)).Children(func() {
 			ui.Button("Open notes").OnClick(func() { open.Set(true) })
-			surface.Surface(open, surface.Options{Label: "Notes"}, nil, func() {
+			surface.Surface(open, surface.Options{Label: prop.Str("Notes")}, nil, func() {
 				ui.TextInput(draft).Label("Draft").AutoFocus()
 			}, nil, nil)
 			sibling = ui.Button("Another action")
@@ -316,14 +317,16 @@ func TestPopoverWithMatchAnchorWidthAndClamping(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
 			anchor := ui.Button("Composer").Style(s.Size(260, 32)).OnClick(func() { open.Set(true) })
-			surface.PopoverWith(anchor, open, surface.PopoverOptions{
-				Placement:        surface.PlacementBelowStart,
-				MatchAnchorWidth: true,
-				MaxWidthFunc:     maxW.Get,
-				NoPadding:        true,
-				Gap:              4,
-			}, func() {
-				ui.Button("Option").Style(s.Width(s.Fill))
+			ui.DynamicOn(maxW.Get, func(mw float32) {
+				surface.PopoverWith(anchor, open, surface.PopoverOptions{
+					Placement:        surface.PlacementBelowStart,
+					MatchAnchorWidth: true,
+					MaxWidth:         mw,
+					NoPadding:        true,
+					Gap:              4,
+				}, func() {
+					ui.Button("Option").Style(s.Width(s.Fill))
+				})
 			})
 		})
 	}, testkit.WithSize(420, 260), testkit.WithMode(theme.AppearanceLight))
@@ -562,13 +565,13 @@ func TestModalSurfacesUseSemanticScrimAndOLEDMaterial(t *testing.T) {
 		build func(*ui.Signal[bool])
 	}{
 		{"Surface", func(open *ui.Signal[bool]) {
-			surface.Surface(open, surface.Options{Label: "Panel"}, nil, nil, nil, nil)
+			surface.Surface(open, surface.Options{Label: prop.Str("Panel")}, nil, nil, nil, nil)
 		}},
 		{"Dialog", func(open *ui.Signal[bool]) {
-			surface.Dialog(open, surface.DialogOptions{Title: "Panel"}, func() { ui.Box().Style(s.Height(160)) }, nil, nil)
+			surface.Dialog(open, surface.DialogOptions{Title: prop.Str("Panel")}, func() { ui.Box().Style(s.Height(160)) }, nil, nil)
 		}},
 		{"Drawer", func(open *ui.Signal[bool]) {
-			surface.Drawer(open, surface.DrawerOptions{Title: "Panel"}, nil, nil, nil)
+			surface.Drawer(open, surface.DrawerOptions{Title: prop.Str("Panel")}, nil, nil, nil)
 		}},
 	}
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
@@ -616,7 +619,7 @@ func TestPopoverReopenWithChangingAnchors(t *testing.T) {
 					Style(s.Dynamic(func() s.Attr { return s.Width(anchorWidths[idx].Get()) }))
 				surface.PopoverWith(anchor, open[idx], surface.PopoverOptions{
 					MatchAnchorWidth: true,
-					Label:            fmt.Sprintf("Details %d", idx),
+					Label:            prop.Str(fmt.Sprintf("Details %d", idx)),
 				}, func() { ui.Text("Details") })
 			}
 		})
@@ -689,7 +692,7 @@ func TestPopoverWithPaddingAndFlipThreshold(t *testing.T) {
 					Placement: surface.PlacementBelowStart,
 					Padding:   padding,
 					MaxHeight: 240,
-					Label:     "Bounded",
+					Label:     prop.Str("Bounded"),
 				}, func() {
 					ui.Box().Style(s.Size(120, 200))
 				})
@@ -721,7 +724,7 @@ func TestPopoverWithNoScrollAndAutoWidth(t *testing.T) {
 					NoPadding: true,
 					NoScroll:  true,
 					MaxHeight: 160,
-					Label:     "Structured",
+					Label:     prop.Str("Structured"),
 				}, func() {
 					ui.Text("Fixed Header").Style(s.Height(28), s.NoShrink(true))
 					ui.ScrollView().TrackScroll(innerScroll).Style(s.Grow(1), s.MinHeight(0)).Children(func() {
@@ -758,23 +761,27 @@ func TestPopoverWithNoScrollAndAutoWidth(t *testing.T) {
 
 	t.Run("AutoWidth shrinks to content clamps narrow viewport and obeys precedence", func(t *testing.T) {
 		contentW := ui.NewSignal(float32(140))
-		maxW := ui.NewSignal(float32(0))
-		width := ui.NewSignal(float32(0))
-		matchAnchor := ui.NewSignal(false)
+		type widthCfg struct {
+			maxW, width float32
+			matchAnchor bool
+		}
+		cfg := ui.NewSignal(widthCfg{})
 		open := ui.NewSignal(true)
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
 				anchor := ui.Button("Anchor").Style(s.Size(220, 32))
-				surface.PopoverWith(anchor, open, surface.PopoverOptions{
-					Placement:            surface.PlacementBelowStart,
-					AutoWidth:            true,
-					NoPadding:            true,
-					Label:                "AutoPop",
-					MaxWidthFunc:         maxW.Get,
-					WidthFunc:            width.Get,
-					MatchAnchorWidthFunc: matchAnchor.Get,
-				}, func() {
-					ui.Box().Style(s.Dynamic(func() s.Attr { return s.Size(contentW.Get(), 40) }))
+				ui.DynamicOn(cfg.Get, func(c widthCfg) {
+					surface.PopoverWith(anchor, open, surface.PopoverOptions{
+						Placement:        surface.PlacementBelowStart,
+						AutoWidth:        true,
+						NoPadding:        true,
+						Label:            prop.Str("AutoPop"),
+						MaxWidth:         c.maxW,
+						Width:            c.width,
+						MatchAnchorWidth: c.matchAnchor,
+					}, func() {
+						ui.Box().Style(s.Dynamic(func() s.Attr { return s.Size(contentW.Get(), 40) }))
+					})
 				})
 			})
 		}, testkit.WithSize(480, 260), testkit.WithMode(theme.AppearanceLight))
@@ -785,14 +792,14 @@ func TestPopoverWithNoScrollAndAutoWidth(t *testing.T) {
 		}
 
 		contentW.Set(360)
-		maxW.Set(240)
+		cfg.Set(widthCfg{maxW: 240})
 		tt.Frame()
 		pop = tt.MustAccessByRole(ui.RolePopup, "AutoPop")
 		if pop.Bounds.W > 240.5 {
 			t.Fatalf("AutoWidth exceeded MaxWidth=240: got %.1f", pop.Bounds.W)
 		}
 
-		maxW.Set(0)
+		cfg.Set(widthCfg{})
 		tt.Resize(200, 260)
 		pop = tt.MustAccessByRole(ui.RolePopup, "AutoPop")
 		if pop.Bounds.W > 176.5 {
@@ -801,13 +808,13 @@ func TestPopoverWithNoScrollAndAutoWidth(t *testing.T) {
 
 		tt.Resize(480, 260)
 		contentW.Set(100)
-		width.Set(180)
+		cfg.Set(widthCfg{width: 180})
 		tt.Frame()
 		pop = tt.MustAccessByRole(ui.RolePopup, "AutoPop")
 		if math.Abs(float64(pop.Bounds.W-180)) > 1 {
 			t.Fatalf("Width did not override AutoWidth: got %.1f, want 180", pop.Bounds.W)
 		}
-		matchAnchor.Set(true)
+		cfg.Set(widthCfg{width: 180, matchAnchor: true})
 		tt.Frame()
 		pop = tt.MustAccessByRole(ui.RolePopup, "AutoPop")
 		if math.Abs(float64(pop.Bounds.W-220)) > 1 {

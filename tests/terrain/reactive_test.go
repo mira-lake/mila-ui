@@ -13,12 +13,18 @@ import (
 func pending(t *ui.Tester) bool { return t.FrameRequested() || t.Animating() || t.Timers() != 0 }
 
 // Allow both the stage and its anchored readout to receive their sizes.
-func newPlotTester(t testing.TB, view func(), w, h float32) *ui.Tester {
+func newPlotTester(t testing.TB, view func(), w, h float32, opts ...testkit.Option) *ui.Tester {
 	t.Helper()
-	tt := testkit.New(t, view, testkit.WithSize(w, h), testkit.WithoutTheme()).Tester
+	all := append([]testkit.Option{testkit.WithSize(w, h), testkit.WithoutTheme()}, opts...)
+	tt := testkit.New(t, view, all...).Tester
 	tt.Frame()
 	tt.Frame()
 	return tt
+}
+
+func newReducedPlotTester(t testing.TB, view func(), w, h float32) *ui.Tester {
+	t.Helper()
+	return newPlotTester(t, view, w, h, testkit.WithReduceMotion(true))
 }
 
 func TestTerrainCaptureReplacementAndPause(t *testing.T) {
@@ -83,8 +89,8 @@ func BenchmarkTerrainStream(b *testing.B) {
 	for _, work := range []string{"idle", "repeat", "change"} {
 		b.Run(work, func(b *testing.B) {
 			state := terrainFixture(b)
-			view := newPlotTester(b, func() {
-				terrain.ActivityTerrain(state, terrain.ActivityTerrainOptions{Height: 280, ReduceMotion: true})
+			view := newReducedPlotTester(b, func() {
+				terrain.ActivityTerrain(state, terrain.ActivityTerrainOptions{Height: 280})
 			}, 640, 460)
 			hours := state.Hours
 			b.ReportAllocs()
@@ -110,9 +116,9 @@ func TestTerrainScopedPalette(t *testing.T) {
 	palette := ui.NewSignal(first)
 	build := func(color style.Color) *ui.Tester {
 		s := terrainFixture(t)
-		return newPlotTester(t, func() {
+		return newReducedPlotTester(t, func() {
 			ui.Themed(palette).Children(func() {
-				terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Color: color, ReduceMotion: true})
+				terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Color: func() style.Color { return color }})
 			})
 		}, 650, 590)
 	}

@@ -4,45 +4,51 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/menucore"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // The presentation readers are shared by both entry points for the row's lifetime.
 type actionPopup struct {
 	session                             *actionSession
-	label                               func() string
-	dynamicLabel                        bool
+	label                               prop.Text
 	title, detail, cancelLabel, outcome func() string
 	headerIcon                          func() *ui.SVG
-	maxHeight                           func() float32
-	trailing                            func() TrailingIconMode
+	maxHeight                           float32
+	trailing                            TrailingIconMode
 	reduced                             ui.Reader[bool]
 }
 
 func newActionPopup(session *actionSession, o ActionMenuOptions) *actionPopup {
-	p := &actionPopup{session: session}
-	p.title, _ = readers.Option(o.Title, o.TitleFunc)
-	p.detail, _ = readers.Option(o.Detail, o.DetailFunc)
-	p.label, p.dynamicLabel = readers.Option(o.TriggerLabel, o.TriggerLabelFunc)
-	p.cancelLabel, _ = readers.Option(o.CancelLabel, o.CancelLabelFunc)
-	p.outcome, _ = readers.Option(o.Outcome, o.OutcomeFunc)
-	p.headerIcon, _ = readers.Option(o.HeaderIcon, o.HeaderIconFunc)
-	p.maxHeight, _ = readers.Option(o.MaxHeight, o.MaxHeightFunc)
-	p.trailing, _ = readers.Option(o.TrailingIconMode, o.TrailingIconModeFunc)
-	p.reduced = mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
-	return p
+	return &actionPopup{
+		session:     session,
+		label:       o.TriggerLabel,
+		title:       func() string { return prop.ReadText(o.Title) },
+		detail:      func() string { return prop.ReadText(o.Detail) },
+		cancelLabel: func() string { return prop.ReadText(o.CancelLabel) },
+		outcome:     func() string { return prop.ReadText(o.Outcome) },
+		headerIcon: func() *ui.SVG {
+			if o.HeaderIcon == nil {
+				return nil
+			}
+			return o.HeaderIcon()
+		},
+		maxHeight: o.MaxHeight,
+		trailing:  o.TrailingIconMode,
+		reduced:   motion.Reduced(false),
+	}
 }
 
 func (p *actionPopup) estimate() ui.Reader[float32] {
 	return ui.NewMemo(func() float32 {
 		sum := summarizeActionList(p.session.actions())
-		st := p.session.state()
 		return menucore.ActionMenuEstimatedHeight(
 			p.title() != "", p.detail() != "",
-			st != nil && st.ArmedID() != "", p.outcome() != "",
+			p.session.st.ArmedID() != "", p.outcome() != "",
 			sum.SectionMask, sum.ItemCount, sum.ReasonCount,
 		)
 	})
@@ -53,7 +59,7 @@ func (p *actionPopup) mountContext(m *ui.MenuParts, anchor *actionAnchor, dir ui
 	// the target leaves too little vertical space.
 	pl := ui.Placement{EdgeMargin: 12}
 	height := ui.Current().Size().Peek().Height
-	if menucore.ShouldAttachActionMenuAfter(height, toCoreRect(m.Trigger.Bounds()), ui.Untrack(p.maxHeight), p.estimate().Peek()) {
+	if menucore.ShouldAttachActionMenuAfter(height, toCoreRect(m.Trigger.Bounds()), p.maxHeight, p.estimate().Peek()) {
 		pl = toUIPlacement(MenuAfter, dir.Peek() == ui.RightToLeft, 0, 12)
 	}
 	p.mount(m, anchor, dir, pl, nil)
@@ -83,12 +89,12 @@ type actionLevelLayout struct {
 
 func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() []ActionItem, prefix []menucore.ActionStep, side ui.Side) {
 	panel.Direction(o.dir.Peek())
-	readers.WatchSnapshot(o.dir.Get, func(next, _ ui.Direction) {
+	readers.WatchInt(func() int { return int(o.dir.Get()) }, func(raw, _ int) {
 		if panel.Valid() {
-			panel.Direction(next)
+			panel.Direction(ui.Direction(raw))
 		}
 	})
-	tokens := observeMenuHost(panel, false).Tokens()
+	tokens := paintutil.ObserveTheme(panel)
 	panel.MaterialFunc(func() ui.Material { return tokens.Get().FloatingMaterial() })
 
 	p := o.popup
@@ -96,11 +102,13 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 	c := ui.Current()
 	viewport := c.Size()
 	clampDX := attachSideClamp(c, panel, 12)
-	layout := readers.Memo(func() actionLevelLayout {
+	layout := ui.NewMemoFunc(func() *actionLevelLayout {
 		list := actions()
 		sum := summarizeActionList(list)
-		pw, cw := objectMenuCommandLayout(c, tokens.Get(), list, sum.LeadingSlot, p.trailing())
-		return actionLevelLayout{summary: sum, prefixWidth: pw, commandWidth: cw}
+		pw, cw := objectMenuCommandLayout(c, tokens.Get(), list, sum.LeadingSlot, p.trailing)
+		return &actionLevelLayout{summary: sum, prefixWidth: pw, commandWidth: cw}
+	}, func(a, b *actionLevelLayout) bool {
+		return *a == *b
 	})
 	panel.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
@@ -108,7 +116,7 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 		size := layout.Get()
 		floor := menucore.CommandMinPanelWidth(size.prefixWidth, size.summary.LeadingSlot)
 		w := menucore.PanelWidthWithFloor(sz.Width, max(float32(280), size.commandWidth), floor, !root || size.summary.HasNested)
-		h := menucore.ActionMenuMaxHeight(sz.Height, p.maxHeight())
+		h := menucore.ActionMenuMaxHeight(sz.Height, p.maxHeight)
 		clampedW, minW, maxH := menucore.ClampPopupBounds(sz.Width, sz.Height, w, h)
 		pad := s.Padding(6)
 		if root && (p.title() != "" || p.detail() != "") {
@@ -138,7 +146,7 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 	}))
 
 	if root {
-		bindLabelOpt(panel, p.label, p.dynamicLabel)
+		bindPropLabel(panel, p.label)
 		menuHeader(tokens, p.title, p.detail, p.headerIcon)
 	}
 	o.rows(m, panel, tokens, actions, layout, prefix)
@@ -147,11 +155,10 @@ func (o *actionOpening) panel(m *ui.MenuParts, panel ui.Element, actions func() 
 	}
 }
 
-func (o *actionOpening) footer(m *ui.MenuParts, tokens ui.Reader[*theme.Tokens], layout ui.Reader[actionLevelLayout]) {
+func (o *actionOpening) footer(m *ui.MenuParts, tokens ui.Reader[*theme.Tokens], layout ui.Reader[*actionLevelLayout]) {
 	p := o.popup
 	ui.Show(func() bool {
-		st := p.session.state()
-		return st != nil && st.ArmedID() != ""
+		return p.session.st.ArmedID() != ""
 	}, func() {
 		item := m.Item().KeepOpen()
 		if o.placement != nil {
@@ -162,7 +169,7 @@ func (o *actionOpening) footer(m *ui.MenuParts, tokens ui.Reader[*theme.Tokens],
 			return &entryRenderSnap{
 				entry:        Entry{Label: p.cancelLabel()},
 				leadingSlot:  layout.Get().summary.LeadingSlot,
-				trailingMode: p.trailing(),
+				trailingMode: p.trailing,
 			}
 		}, nil)
 		menuEntryContent(ui.Current(), item, snap, tokens, o.dir, pressed, p.reduced, nil)
@@ -182,7 +189,7 @@ func (o *actionOpening) footer(m *ui.MenuParts, tokens ui.Reader[*theme.Tokens],
 func summarizeActionList(actions []ActionItem) menucore.ActionSummary {
 	return menucore.SummarizeActions(len(actions), func(i int) (int, bool, bool, bool) {
 		a := &actions[i]
-		return a.Section, len(a.Children) > 0, a.LeadingIcon != nil || a.Icon != nil, a.Reason != ""
+		return a.Section, len(a.Children) > 0, a.Icon != nil, a.Reason != ""
 	})
 }
 

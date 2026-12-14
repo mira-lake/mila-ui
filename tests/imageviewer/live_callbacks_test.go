@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/imageviewer"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestThumbnailOpensSelectedPageWithLiveTrigger(t *testing.T) {
@@ -23,27 +24,24 @@ func TestThumbnailOpensSelectedPageWithLiveTrigger(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Show(mounted, func() {
 			item := ui.NewMemo(func() imageviewer.Item { return pages[selected.Get()] })
-			imageviewer.Thumbnail(&state, item, func() imageviewer.ThumbnailOptions {
-				index := selected.Get()
-				return imageviewer.ThumbnailOptions{
-					Label: "Preview", ReduceMotion: true,
-					OnOpen: func(req imageviewer.Request) {
-						page := pages[index]
-						opened = append(opened, req)
-						if got := state.Current(); got != page {
-							t.Errorf("OnOpen saw %+v, want %+v", got, page)
-						}
-						page.Caption += " updated"
-						page.Trigger = nil
-						if !state.Apply(req, page) {
-							t.Errorf("OnOpen could not update page %q for %+v", page.Origin.Item, req)
-						}
-					},
-				}
+			imageviewer.Thumbnail(&state, item.Get, imageviewer.ThumbnailOptions{
+				Label: prop.Str("Preview"),
+				OnOpen: func(req imageviewer.Request) {
+					page := pages[selected.Peek()]
+					opened = append(opened, req)
+					if got := state.Current(); got != page {
+						t.Errorf("OnOpen saw %+v, want %+v", got, page)
+					}
+					page.Caption += " updated"
+					page.Trigger = nil
+					if !state.Apply(req, page) {
+						t.Errorf("OnOpen could not update page %q for %+v", page.Origin.Item, req)
+					}
+				},
 			})
 		})
-		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
-	})
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithReduceMotion(true))
 
 	btn, ok := h.AccessByRole(ui.RoleButton, "Preview")
 	if !ok || !first.Valid() || first.Bounds() != btn.Bounds || second.Valid() {
@@ -85,10 +83,9 @@ func TestLateDisabledThumbnailAndViewerBlockDeferredActions(t *testing.T) {
 		}
 		h := testkit.New(t, func() {
 			imageviewer.Thumbnail(&state, item, imageviewer.ThumbnailOptions{
-				ReduceMotion: true,
-				OnOpen:       func(imageviewer.Request) { opens++ },
+				OnOpen: func(imageviewer.Request) { opens++ },
 			}).Disabled(lateDisable)
-		}, testkit.WithSize(480, 320))
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		btn, ok := h.AccessByRole(ui.RoleButton, "Inspect image: Preview")
@@ -114,8 +111,8 @@ func TestLateDisabledThumbnailAndViewerBlockDeferredActions(t *testing.T) {
 		})
 		lateDisable := ui.NewSignal(false)
 		h := testkit.New(t, func() {
-			imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true}).Disabled(lateDisable)
-		}, testkit.WithSize(800, 600))
+			imageviewer.Viewer(&state, imageviewer.Options{}).Disabled(lateDisable)
+		}, testkit.WithSize(800, 600), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 
 		initialScale := state.EffectiveScale()
@@ -178,8 +175,8 @@ func TestLiveApplyClearingImageBlocksDeferredZoomWithoutGhostQueue(t *testing.T)
 				req := state.Open(imageviewer.Item{Origin: origin, Image: img, Title: "Specimen"})
 
 				h := testkit.New(t, func() {
-					imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
-				}, testkit.WithSize(800, 600))
+					imageviewer.Viewer(&state, imageviewer.Options{})
+				}, testkit.WithSize(800, 600), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 
 				applyInvalid := func() {

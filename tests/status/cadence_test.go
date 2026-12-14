@@ -10,15 +10,17 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-func completionMarker(kind string, state func() status.State, reduced func() bool) ui.Element {
+func completionMarker(kind string, state func() status.State) ui.Element {
 	if kind == "task" {
-		return status.TaskMarker(status.TaskMarkerOptions{StateFunc: state, ReduceMotionFunc: reduced})
+		return status.TaskMarker(state, status.TaskMarkerOptions{})
 	}
 	marker := ui.Box().Style(s.Size(status.IndicatorSize), s.Align(s.Center), s.Justify(s.Center))
-	status.SymbolWith(marker, status.SymbolOptions{
-		StateFunc: state, ReduceMotionFunc: reduced, Size: status.TaskMarkerSize, Color: s.Palette.Text,
+	status.Symbol(marker, state, status.SymbolOptions{
+		Size:  status.TaskMarkerSize,
+		Color: func() s.Color { return s.Palette.Text },
 	})
 	return marker
 }
@@ -39,7 +41,7 @@ func TestCompletionCadence(t *testing.T) {
 			policy := ui.NewSignal(motion.Policy{MaxFPS: 10})
 			h := testkit.New(t, func() {
 				motion.Adopt(policy)
-				completionMarker(kind, state.Get, nil)
+				completionMarker(kind, state.Get)
 			}, testkit.WithSize(48, 48))
 			checkCompletionTimer(t, h, 0)
 
@@ -85,20 +87,23 @@ func TestCompletionCancellation(t *testing.T) {
 				state := ui.NewSignal(status.StatusPending)
 				policy := ui.NewSignal(motion.Policy{MaxFPS: 5})
 				stop := ui.NewSignal("")
+				reducedScope := ui.NewMemo(func() bool { return stop.Get() == "reduced" })
 				h := testkit.New(t, func() {
 					motion.Adopt(policy)
 					parent := ui.Box().Style(s.Size(32), s.Overflow(s.Clip)).
 						Hidden(func() bool { return stop.Get() == "parent hidden" })
 					parent.Children(func() {
-						ui.Show(func() bool { return stop.Get() != "unmount" }, func() {
-							marker := completionMarker(kind, state.Get, func() bool { return stop.Get() == "reduced" })
-							marker.Disabled(func() bool { return stop.Get() == "disabled" })
-							marker.Style(s.Position(s.Absolute), s.Dynamic(func() s.Attr {
-								if stop.Get() == "clipped" {
-									return s.Left(40)
-								}
-								return s.Left(0)
-							}))
+						theme.WithReducedMotion(reducedScope, func() {
+							ui.Show(func() bool { return stop.Get() != "unmount" }, func() {
+								marker := completionMarker(kind, state.Get)
+								marker.Disabled(func() bool { return stop.Get() == "disabled" })
+								marker.Style(s.Position(s.Absolute), s.Dynamic(func() s.Attr {
+									if stop.Get() == "clipped" {
+										return s.Left(40)
+									}
+									return s.Left(0)
+								}))
+							})
 						})
 					})
 					parent.Disabled(func() bool { return stop.Get() == "ancestor" })
@@ -152,7 +157,7 @@ func TestCompletionFromRunningOffscreen(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.ScrollView().Style(s.Size(100, 60)).TrackScroll(scroll).Children(func() {
 					ui.Box().Style(s.Height(200), s.NoShrink(true))
-					completionMarker(kind, state.Get, nil)
+					completionMarker(kind, state.Get)
 				})
 			}, testkit.WithSize(120, 80))
 			h.SettleFrames(2)

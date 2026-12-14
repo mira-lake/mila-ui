@@ -29,9 +29,8 @@ func newSparklinePaint() sparklinePaint {
 	return sparklinePaint{core: chartcore.NewSparklineMotionState()}
 }
 
-func (m *sparklinePaint) geometry(s *SparklineState, o SparklineOptions) ([]float32, chartcore.Linear, float32, bool) {
-	rng, hasRange := coreRange(o.Range)
-	return m.core.Geom.Compute(&s.core, chartcore.SparklineKind(o.Kind), o.IncludeZero, rng, hasRange)
+func (m *sparklinePaint) geometry(s *SparklineState, kind SparklineKind, includeZero bool, rng chartcore.Range, hasRange bool) ([]float32, chartcore.Linear, float32, bool) {
+	return m.core.Geom.Compute(&s.core, chartcore.SparklineKind(kind), includeZero, rng, hasRange)
 }
 
 func (m *sparklinePaint) prepare(now time.Time, s *SparklineState, xs []float32, y chartcore.Linear, base float32, kind SparklineKind, curve chartcore.Curve, reduced bool) {

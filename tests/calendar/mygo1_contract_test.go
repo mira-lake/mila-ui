@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -18,6 +19,7 @@ func TestCalendarMyGo1NilAndConstantClosures(t *testing.T) {
 	today := calDay(2026, time.November, 12)
 	var typedNilTime *ui.Signal[time.Time]
 	var typedNilRange *ui.Signal[calendar.DateRange]
+	var typedNilCalVal *ui.Signal[calendar.CalendarValue]
 	var typedNilCalState *calendar.State
 	var typedNilFieldState *calendar.DateFieldState
 	var typedNilReelState *calendar.DateReelState
@@ -26,95 +28,75 @@ func TestCalendarMyGo1NilAndConstantClosures(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(12), s.Gap(8)).Children(func() {
 			// Nil & typed-nil states/signals must never panic.
-			calendar.Calendar(nil, calendar.Options{})
-			calendar.Calendar(typedNilCalState, calendar.Options{
-				LabelFunc:        func() string { return "Static cal" },
-				ModeFunc:         func() calendar.CalendarMode { return calendar.CalendarDay },
-				MonthsFunc:       func() int { return 1 },
-				TodayFunc:        func() time.Time { return today },
-				DisabledFunc:     func() bool { return false },
-				ReadOnlyFunc:     func() bool { return false },
-				ShowTodayFunc:    func() bool { return true },
-				StateFunc:        func() *calendar.State { return nil },
-				ValueFunc:        func() calendar.CalendarValue { return calendar.CalendarValue{} },
-				ConstraintsFunc:  func() calendar.DateConstraints { return calendar.DateConstraints{} },
-				WeekStartsOnFunc: func() *time.Weekday { return nil },
+			calendar.Calendar(nil, nil, calendar.Options{})
+			calendar.Calendar(typedNilCalState, typedNilCalVal, calendar.Options{
+				Mode:        calendar.CalendarDay,
+				Months:      1,
+				Today:       constTime(today),
+				ReadOnly:    prop.Flag(false),
+				ShowToday:   true,
+				Constraints: constConstraints(calendar.DateConstraints{}),
 			})
 			calendar.DatePicker(nil, nil, calendar.DatePickerOptions{})
 			calendar.DatePicker(typedNilFieldState, typedNilTime, calendar.DatePickerOptions{
-				LabelFunc:       func() string { return "Nil picker" },
-				PlaceholderFunc: func() string { return "Pick" },
-				TodayFunc:       func() time.Time { return today },
-				ClearableFunc:   func() bool { return true },
-				ConfirmFunc:     func() bool { return true },
-				DisabledFunc:    func() bool { return false },
-				ReadOnlyFunc:    func() bool { return false },
-				StateFunc:       func() *calendar.DateFieldState { return nil },
-				ValueFunc:       func() *ui.Signal[time.Time] { return nil },
+				Label:       prop.Str("Nil picker"),
+				Placeholder: prop.Str("Pick"),
+				Today:       constTime(today),
+				Clearable:   true,
+				Confirm:     true,
+				ReadOnly:    prop.Flag(false),
 			})
 			calendar.DateRangePicker(nil, nil, calendar.DateRangePickerOptions{})
 			calendar.DateRangePicker(typedNilFieldState, typedNilRange, calendar.DateRangePickerOptions{
-				LabelFunc:       func() string { return "Nil range" },
-				PlaceholderFunc: func() string { return "Range" },
-				TodayFunc:       func() time.Time { return today },
-				MonthsFunc:      func() int { return 2 },
-				ClearableFunc:   func() bool { return true },
-				DisabledFunc:    func() bool { return false },
-				ReadOnlyFunc:    func() bool { return false },
-				PresetsFunc:     func() []calendar.DateRangePreset { return nil },
-				StateFunc:       func() *calendar.DateFieldState { return nil },
-				ValueFunc:       func() *ui.Signal[calendar.DateRange] { return nil },
+				Label:       prop.Str("Nil range"),
+				Placeholder: prop.Str("Range"),
+				Today:       constTime(today),
+				Months:      2,
+				Clearable:   true,
+				ReadOnly:    prop.Flag(false),
+				Presets:     func() []calendar.DateRangePreset { return nil },
 			})
 			calendar.DateReel(typedNilReelState, typedNilTime, calendar.DateReelOptions{
-				TitleFunc:        func() string { return "Constant reel" },
-				LabelFunc:        func() string { return "Reel" },
-				ConfirmLabelFunc: func() string { return "OK" },
-				CancelLabelFunc:  func() string { return "Reset" },
-				LayoutFunc:       func() calendar.DateReelLayout { return calendar.DateReelTime },
-				ClockFunc:        func() calendar.DateReelClock { return calendar.DateReelClock24 },
-				MinuteStepFunc:   func() int { return 5 },
-				TodayFunc:        func() time.Time { return today },
-				DisabledFunc:     func() bool { return false },
-				ReadOnlyFunc:     func() bool { return false },
-				ReduceMotionFunc: func() bool { return true },
-				ShowCancelFunc:   func() bool { return true },
-				PresetsFunc:      func() []calendar.DateReelPreset { return nil },
-				StateFunc:        func() *calendar.DateReelState { return nil },
-				ValueFunc:        func() *ui.Signal[time.Time] { return nil },
+				Title:        prop.Str("Constant reel"),
+				Label:        prop.Str("Reel"),
+				ConfirmLabel: prop.Str("OK"),
+				CancelLabel:  prop.Str("Reset"),
+				Layout:       calendar.DateReelTime,
+				Clock:        calendar.DateReelClock24,
+				MinuteStep:   5,
+				Today:        constTime(today),
+				ReadOnly:     prop.Flag(false),
+				ShowCancel:   true,
+				Presets:      func() []calendar.DateReelPreset { return nil },
 			})
 			calendar.DateReelPicker(typedNilReelField, typedNilTime, calendar.DateReelPickerOptions{
 				DateReelOptions: calendar.DateReelOptions{
-					LabelFunc:        func() string { return "Constant reel picker" },
-					TodayFunc:        func() time.Time { return today },
-					ReduceMotionFunc: func() bool { return true },
+					Label: prop.Str("Constant reel picker"),
+					Today: constTime(today),
 				},
-				PlaceholderFunc: func() string { return "When" },
-				ClearableFunc:   func() bool { return true },
-				FieldStateFunc:  func() *calendar.DateReelFieldState { return nil },
+				Placeholder: prop.Str("When"),
+				Clearable:   true,
 			})
 
 			// Mounted with real state + constant closures must also emit zero StaticEffects.
 			var st calendar.State
-			calendar.Calendar(&st, calendar.Options{
-				LabelFunc:     func() string { return "Mounted const" },
-				TodayFunc:     func() time.Time { return today },
-				DisabledFunc:  func() bool { return false },
-				ReadOnlyFunc:  func() bool { return false },
-				ShowTodayFunc: func() bool { return true },
-				ValueFunc:     func() calendar.CalendarValue { return calendar.CalendarValue{} },
-			})
+			calVal := newCalValue(calendar.CalendarValue{})
+			calendar.Calendar(&st, calVal, calendar.Options{
+				Today:     constTime(today),
+				ReadOnly:  prop.Flag(false),
+				ShowToday: true,
+			}).Label("Mounted const")
 			var df calendar.DateFieldState
 			sig := ui.NewSignal(today)
 			calendar.DatePicker(&df, sig, calendar.DatePickerOptions{
-				LabelFunc:     func() string { return "Mounted picker" },
-				TodayFunc:     func() time.Time { return today },
-				ConfirmFunc:   func() bool { return false },
-				ClearableFunc: func() bool { return true },
-				DisabledFunc:  func() bool { return false },
-				ReadOnlyFunc:  func() bool { return false },
+				Label:     prop.Str("Mounted picker"),
+				Today:     constTime(today),
+				Confirm:   false,
+				Clearable: true,
+				ReadOnly:  prop.Flag(false),
 			})
 		})
-	}, testkit.WithSize(640, 760), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(640, 760), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.Frame()
 	tt.AssertClean()
 }
@@ -122,27 +104,26 @@ func TestCalendarMyGo1NilAndConstantClosures(t *testing.T) {
 func TestCalendarMyGo1ThemeModesLiveSwitchAndDynamicThemed(t *testing.T) {
 	today := calDay(2026, time.November, 12)
 	val := ui.NewSignal(today)
+	calVal := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: today, End: today.AddDate(0, 0, 2)}})
 	var calState calendar.State
 	var reelState calendar.DateReelState
 
 	subTheme := ui.NewSignal(theme.Theme(false))
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(12), s.Gap(16)).Children(func() {
-			calendar.Calendar(&calState, calendar.Options{
-				Today: today,
-				Value: calendar.CalendarValue{DateRange: calendar.DateRange{Start: today, End: today.AddDate(0, 0, 2)}},
+			calendar.Calendar(&calState, calVal, calendar.Options{
+				Today: constTime(today),
 				Mode:  calendar.CalendarRange,
 			})
 			ui.Themed(subTheme).Children(func() {
 				calendar.DateReel(&reelState, val, calendar.DateReelOptions{
-					Label:        "Scoped reel",
-					Layout:       calendar.DateReelTime,
-					Today:        today,
-					ReduceMotion: true,
+					Label:  prop.Str("Scoped reel"),
+					Layout: calendar.DateReelTime,
+					Today:  constTime(today),
 				})
 			})
 		})
-	}, testkit.WithSize(800, 500), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(800, 500), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -187,10 +168,10 @@ func TestDateReelMyGo1PurePaintBudgetAndMidFlightReduceMotion(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
 			calendar.DateReel(&state, value, calendar.DateReelOptions{
-				Label:  "Budget reel",
+				Label:  prop.Str("Budget reel"),
 				Layout: calendar.DateReelTime,
 				Clock:  calendar.DateReelClock24,
-				Today:  today,
+				Today:  constTime(today),
 			})
 		})
 	}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight))
@@ -226,47 +207,57 @@ func TestDateReelMyGo1PurePaintBudgetAndMidFlightReduceMotion(t *testing.T) {
 	}
 }
 
-func TestDateReelMyGo1OffscreenAndHiddenZeroIdleFrames(t *testing.T) {
-	for _, tc := range []string{"initially-offscreen", "hidden-ancestor"} {
+func TestDateReelMyGo1OffscreenHiddenAndInactiveZeroIdleFrames(t *testing.T) {
+	for _, tc := range []string{"initially-offscreen", "hidden-ancestor", "inactive-window"} {
 		t.Run(tc, func(t *testing.T) {
 			today := calDay(2026, time.November, 12).Add(10 * time.Hour)
 			value := ui.NewSignal(today)
 			var state calendar.DateReelState
 
 			tt := testkit.New(t, func() {
-				if tc == "initially-offscreen" {
+				switch tc {
+				case "initially-offscreen":
 					ui.ScrollView().Style(s.Size(400, 300)).Children(func() {
 						ui.Column().Style(s.Gap(16)).Children(func() {
 							ui.Box().Style(s.Size(360, 1400), s.NoShrink(true))
 							calendar.DateReel(&state, value, calendar.DateReelOptions{
-								Label:  "Offscreen reel",
+								Label:  prop.Str("Offscreen reel"),
 								Layout: calendar.DateReelTime,
-								Today:  today,
+								Today:  constTime(today),
 							})
 						})
 					})
-					return
-				}
-				ui.Column().Hidden(true).Children(func() {
-					calendar.DateReel(&state, value, calendar.DateReelOptions{
-						Label:  "Hidden reel",
-						Layout: calendar.DateReelTime,
-						Today:  today,
+				case "hidden-ancestor":
+					ui.Column().Hidden(true).Children(func() {
+						calendar.DateReel(&state, value, calendar.DateReelOptions{
+							Label:  prop.Str("Hidden reel"),
+							Layout: calendar.DateReelTime,
+							Today:  constTime(today),
+						})
 					})
-				})
+				default:
+					calendar.DateReel(&state, value, calendar.DateReelOptions{
+						Label:  prop.Str("Inactive reel"),
+						Layout: calendar.DateReelTime,
+						Today:  constTime(today),
+					})
+				}
 			}, testkit.WithSize(400, 300), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
+			if tc == "inactive-window" {
+				tt.SetWindowActive(false)
+			}
 			tt.Frame()
 
 			if tt.Animating() || tt.FrameRequested() || tt.Timers() != 0 {
 				t.Fatalf("%s idle startup work: anim=%t req=%t timers=%d", tc, tt.Animating(), tt.FrameRequested(), tt.Timers())
 			}
 
-			// Mutating value while offscreen/hidden must snap without starting frames or timers.
+			// Mutating value while offscreen/hidden/inactive must snap without starting frames or timers.
 			value.Set(today.Add(5 * time.Hour))
 			tt.Frame()
 			if tt.Animating() || tt.FrameRequested() || tt.Timers() != 0 {
-				t.Fatalf("%s started motion while invisible: anim=%t req=%t timers=%d", tc, tt.Animating(), tt.FrameRequested(), tt.Timers())
+				t.Fatalf("%s started motion while unavailable: anim=%t req=%t timers=%d", tc, tt.Animating(), tt.FrameRequested(), tt.Timers())
 			}
 		})
 	}
@@ -276,46 +267,43 @@ func TestCalendarMyGo1NonClobberingSlotsAndCallerDisabledOwnership(t *testing.T)
 	today := calDay(2026, time.November, 12)
 	dayVal := ui.NewSignal(today)
 	reelVal := ui.NewSignal(today.Add(9 * time.Hour))
+	calVal := newCalValue(calendar.CalendarValue{})
 	var calState calendar.State
 	var fieldState calendar.DateFieldState
 	var reelState calendar.DateReelState
 
 	calDis := ui.NewSignal(false)
 	reelDis := ui.NewSignal(false)
-	optDis := ui.NewSignal(true)
+	scopedRed := ui.NewSignal(false)
 	drawCalls, drawOverCalls, hoverCalls := 0, 0, 0
 
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(12), s.Gap(12)).Children(func() {
-			cal := calendar.Calendar(&calState, calendar.Options{
-				Label:        "Slot cal",
-				Today:        today,
-				Disabled:     true, // Static true must be overridden by DisabledFunc below.
-				DisabledFunc: optDis.Get,
+			cal := calendar.Calendar(&calState, calVal, calendar.Options{
+				Today: constTime(today),
 			})
-			cal.Disabled(calDis).
+			cal.Label("Slot cal").
+				Disabled(calDis).
 				Draw(func(_ *ui.Painter, _ ui.Rect) { drawCalls++ }).
 				DrawOver(func(_ *ui.Painter, _ ui.Rect) { drawOverCalls++ }).
 				OnHover(func(_ bool) { hoverCalls++ })
 
 			dp := calendar.DatePicker(&fieldState, dayVal, calendar.DatePickerOptions{
-				Label:        "Slot picker",
-				Today:        today,
-				Disabled:     true,
-				DisabledFunc: func() bool { return false }, // *Func overrides static Disabled: true.
+				Label: prop.Str("Slot picker"),
+				Today: constTime(today),
 			})
 			dp.Draw(func(_ *ui.Painter, _ ui.Rect) { drawCalls++ })
 
-			reel := calendar.DateReel(&reelState, reelVal, calendar.DateReelOptions{
-				Label:            "Slot reel",
-				Layout:           calendar.DateReelTime,
-				Today:            today,
-				ReduceMotion:     true, // Static true overridden by ReduceMotionFunc.
-				ReduceMotionFunc: func() bool { return false },
+			theme.WithReducedMotion(scopedRed, func() {
+				reel := calendar.DateReel(&reelState, reelVal, calendar.DateReelOptions{
+					Label:  prop.Str("Slot reel"),
+					Layout: calendar.DateReelTime,
+					Today:  constTime(today),
+				})
+				reel.Disabled(reelDis).
+					Draw(func(_ *ui.Painter, _ ui.Rect) { drawCalls++ }).
+					DrawOver(func(_ *ui.Painter, _ ui.Rect) { drawOverCalls++ })
 			})
-			reel.Disabled(reelDis).
-				Draw(func(_ *ui.Painter, _ ui.Rect) { drawCalls++ }).
-				DrawOver(func(_ *ui.Painter, _ ui.Rect) { drawOverCalls++ })
 		})
 	}, testkit.WithSize(640, 760), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
@@ -325,25 +313,36 @@ func TestCalendarMyGo1NonClobberingSlotsAndCallerDisabledOwnership(t *testing.T)
 		t.Fatalf("caller Draw/DrawOver slots were clobbered: draw=%d drawOver=%d", drawCalls, drawOverCalls)
 	}
 
-	// *Func override enabled DatePicker even though static Disabled: true was set.
 	clickDateField(t, tt.Tester, "Slot picker")
 	if !fieldState.Open() {
-		t.Fatal("DisabledFunc: false did not override static Disabled: true on DatePicker")
+		t.Fatal("DatePicker did not open")
 	}
 	tt.Key(0, ui.KeyEscape)
 	tt.Frame()
 
-	// *Func override enabled animations on DateReel even though static ReduceMotion: true was set.
+	// DateReel animates when scoped reduced motion is false, and snaps immediately when scoped reduced motion turns true.
 	reelVal.Set(today.Add(14 * time.Hour))
 	tt.Frame()
 	if !tt.Animating() {
-		t.Fatal("ReduceMotionFunc: false did not override static ReduceMotion: true")
+		t.Fatal("DateReel did not animate with scoped reduced motion false")
 	}
-	// System ReduceMotion preference still overrides ReduceMotionFunc: false.
+	scopedRed.Set(true)
+	tt.Frame()
+	if tt.Animating() {
+		t.Fatal("theme.WithReducedMotion(true) did not snap DateReel immediately")
+	}
+	scopedRed.Set(false)
+	tt.Frame()
+	reelVal.Set(today.Add(18 * time.Hour))
+	tt.Frame()
+	if !tt.Animating() {
+		t.Fatal("clearing theme.WithReducedMotion did not restore DateReel animations")
+	}
+	// System ReduceMotion preference overrides scoped false.
 	tt.SetReduceMotion(true)
 	tt.Frame()
 	if tt.Animating() {
-		t.Fatal("system ReduceMotion preference did not override ReduceMotionFunc: false")
+		t.Fatal("system ReduceMotion preference did not snap DateReel")
 	}
 
 	// Hovering calendar fires caller OnHover slot.
@@ -356,15 +355,14 @@ func TestCalendarMyGo1NonClobberingSlotsAndCallerDisabledOwnership(t *testing.T)
 		t.Fatal("caller OnHover on Calendar root was clobbered")
 	}
 
-	// Caller-owned Disabled on Calendar/DateReel roots stays intact when component options toggle.
+	// Caller-owned Disabled on Calendar/DateReel roots propagates cleanly to interactive descendants.
 	calDis.Set(true)
-	optDis.Set(false)
 	reelDis.Set(true)
 	tt.Frame()
 	tt.Frame()
 	dayCell, ok := tt.AccessByRole(ui.RoleButton, "November 12, 2026")
 	if !ok || !dayCell.Disabled {
-		t.Fatalf("caller-owned Disabled on Calendar root was cleared by option toggle: %+v", dayCell)
+		t.Fatalf("caller-owned Disabled on Calendar root was not honored: %+v", dayCell)
 	}
 	hourDrum, ok := tt.AccessByRole(ui.RoleStepper, "Hour")
 	if !ok || !hourDrum.Disabled {
@@ -375,21 +373,21 @@ func TestCalendarMyGo1NonClobberingSlotsAndCallerDisabledOwnership(t *testing.T)
 func TestCalendarMyGo1SubtreeRTLAndWindowRTL(t *testing.T) {
 	today := calDay(2026, time.November, 12).Add(14 * time.Hour)
 	val := ui.NewSignal(today)
+	calVal := newCalValue(calendar.CalendarValue{})
 	var calState calendar.State
 	var reelState calendar.DateReelState
 
 	tt := testkit.New(t, func() {
 		ui.Column().Direction(ui.RightToLeft).Style(s.Padding(16), s.Gap(12)).Children(func() {
-			calendar.Calendar(&calState, calendar.Options{Label: "RTL cal", Today: today})
+			calendar.Calendar(&calState, calVal, calendar.Options{Today: constTime(today)}).Label("RTL cal")
 			calendar.DateReel(&reelState, val, calendar.DateReelOptions{
-				Label:        "RTL reel",
-				Layout:       calendar.DateReelCalendar,
-				Clock:        calendar.DateReelClock24,
-				Today:        today,
-				ReduceMotion: true,
+				Label:  prop.Str("RTL reel"),
+				Layout: calendar.DateReelCalendar,
+				Clock:  calendar.DateReelClock24,
+				Today:  constTime(today),
 			})
 		})
-	}, testkit.WithSize(640, 760), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(640, 760), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -435,12 +433,13 @@ func TestCalendarValueSwapSessionIsolation(t *testing.T) {
 			var field calendar.DateFieldState
 			changes := 0
 			tt := testkit.New(t, func() {
-				calendar.DatePicker(&field, sigA, calendar.DatePickerOptions{
-					Label:     "Due",
-					Today:     dayA,
-					Confirm:   true,
-					ValueFunc: activeVal.Get,
-					OnChange:  func(time.Time) { changes++ },
+				ui.DynamicOn(activeVal.Get, func(sig *ui.Signal[time.Time]) {
+					calendar.DatePicker(&field, sig, calendar.DatePickerOptions{
+						Label:    prop.Str("Due"),
+						Today:    constTime(dayA),
+						Confirm:  true,
+						OnChange: func(time.Time) { changes++ },
+					})
 				})
 			}, testkit.WithSize(500, 620), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
@@ -484,11 +483,12 @@ func TestCalendarValueSwapSessionIsolation(t *testing.T) {
 			var field calendar.DateFieldState
 			changes := 0
 			tt := testkit.New(t, func() {
-				calendar.DateRangePicker(&field, sigA, calendar.DateRangePickerOptions{
-					Label:     "Window",
-					Today:     dayA,
-					ValueFunc: activeVal.Get,
-					OnChange:  func(calendar.DateRange) { changes++ },
+				ui.DynamicOn(activeVal.Get, func(sig *ui.Signal[calendar.DateRange]) {
+					calendar.DateRangePicker(&field, sig, calendar.DateRangePickerOptions{
+						Label:    prop.Str("Window"),
+						Today:    constTime(dayA),
+						OnChange: func(calendar.DateRange) { changes++ },
+					})
 				})
 			}, testkit.WithSize(500, 620), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
@@ -532,20 +532,20 @@ func TestCalendarValueSwapSessionIsolation(t *testing.T) {
 			var field calendar.DateReelFieldState
 			confirms, changes := 0, 0
 			tt := testkit.New(t, func() {
-				calendar.DateReelPicker(&field, sigA, calendar.DateReelPickerOptions{
-					DateReelOptions: calendar.DateReelOptions{
-						Label:        "Publish",
-						ConfirmLabel: "Save time",
-						Layout:       calendar.DateReelTime,
-						Clock:        calendar.DateReelClock24,
-						Today:        today,
-						ReduceMotion: true,
-						ValueFunc:    activeVal.Get,
-						OnConfirm:    func(time.Time) { confirms++ },
-					},
-					OnChange: func(time.Time) { changes++ },
+				ui.DynamicOn(activeVal.Get, func(sig *ui.Signal[time.Time]) {
+					calendar.DateReelPicker(&field, sig, calendar.DateReelPickerOptions{
+						DateReelOptions: calendar.DateReelOptions{
+							Label:        prop.Str("Publish"),
+							ConfirmLabel: prop.Str("Save time"),
+							Layout:       calendar.DateReelTime,
+							Clock:        calendar.DateReelClock24,
+							Today:        constTime(today),
+							OnConfirm:    func(time.Time) { confirms++ },
+						},
+						OnChange: func(time.Time) { changes++ },
+					})
 				})
-			}, testkit.WithSize(640, 680), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(640, 680), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			clickDateField(t, tt.Tester, "Publish")
 			calClick(t, tt.Tester, "Hour")
@@ -590,17 +590,17 @@ func TestCalendarValueSwapSessionIsolation(t *testing.T) {
 			var reelState calendar.DateReelState
 			confirms := 0
 			tt := testkit.New(t, func() {
-				calendar.DateReel(&reelState, sigA, calendar.DateReelOptions{
-					Label:        "Inline reel",
-					ConfirmLabel: "Confirm time",
-					Layout:       calendar.DateReelTime,
-					Clock:        calendar.DateReelClock24,
-					Today:        today,
-					ReduceMotion: true,
-					ValueFunc:    activeVal.Get,
-					OnConfirm:    func(time.Time) { confirms++ },
+				ui.DynamicOn(activeVal.Get, func(sig *ui.Signal[time.Time]) {
+					calendar.DateReel(&reelState, sig, calendar.DateReelOptions{
+						Label:        prop.Str("Inline reel"),
+						ConfirmLabel: prop.Str("Confirm time"),
+						Layout:       calendar.DateReelTime,
+						Clock:        calendar.DateReelClock24,
+						Today:        constTime(today),
+						OnConfirm:    func(time.Time) { confirms++ },
+					})
 				})
-			}, testkit.WithSize(540, 560), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(540, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			calClick(t, tt.Tester, "Hour")
 			tt.Key(0, ui.KeyDown)
@@ -644,39 +644,33 @@ func TestCalendarValueSwapSessionIsolation(t *testing.T) {
 	}
 }
 
-func TestDateReelPickerSingleStateOwnerIgnoresNestedStateFunc(t *testing.T) {
+func TestDateReelPickerSingleStateOwnerDraftIsolation(t *testing.T) {
 	today := calDay(2026, time.November, 12).Add(10 * time.Hour)
 	val := ui.NewSignal(today)
 	var fieldA, fieldB calendar.DateReelFieldState
-	var extReel calendar.DateReelState
 	fieldSig := ui.NewSignal(&fieldA)
 	disabled := ui.NewSignal(false)
 
 	tt := testkit.New(t, func() {
-		calendar.DateReelPicker(&fieldA, val, calendar.DateReelPickerOptions{
-			DateReelOptions: calendar.DateReelOptions{
-				Label:        "Schedule",
-				Layout:       calendar.DateReelTime,
-				Clock:        calendar.DateReelClock24,
-				Today:        today,
-				ReduceMotion: true,
-				StateFunc:    func() *calendar.DateReelState { return &extReel },
-				DisabledFunc: disabled.Get,
-			},
-			FieldStateFunc: fieldSig.Get,
+		ui.DynamicOn(fieldSig.Get, func(st *calendar.DateReelFieldState) {
+			calendar.DateReelPicker(st, val, calendar.DateReelPickerOptions{
+				DateReelOptions: calendar.DateReelOptions{
+					Label:  prop.Str("Schedule"),
+					Layout: calendar.DateReelTime,
+					Clock:  calendar.DateReelClock24,
+					Today:  constTime(today),
+				},
+			}).Disabled(disabled)
 		})
-	}, testkit.WithSize(640, 680), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(640, 680), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
-	// Open and edit: fieldA.Draft() owns the edit, external reel state is untouched.
+	// Open and edit: fieldA.Draft() owns the edit.
 	clickDateField(t, tt.Tester, "Schedule")
 	calClick(t, tt.Tester, "Hour")
 	tt.Key(0, ui.KeyDown)
 	if fieldA.Draft().Hour() != 11 {
 		t.Fatalf("fieldA.Draft() did not reflect popover edit: got %v", fieldA.Draft())
-	}
-	if !extReel.Draft().IsZero() {
-		t.Fatalf("nested StateFunc bypassed DateReelFieldState ownership: extReel.Draft()=%v", extReel.Draft())
 	}
 
 	// Cancel closes without mutating committed value; reopening re-seeds from value.
@@ -694,11 +688,12 @@ func TestDateReelPickerSingleStateOwnerIgnoresNestedStateFunc(t *testing.T) {
 	tt.Key(0, ui.KeyDown)
 	disabled.Set(true)
 	tt.Frame()
+	tt.Frame()
 	if fieldA.Open() || !fieldA.Draft().IsZero() {
 		t.Fatalf("disable did not discard fieldA draft: open=%v draft=%v", fieldA.Open(), fieldA.Draft())
 	}
 
-	// Re-enable, open, edit, then swap FieldStateFunc A -> B: fieldA discards cleanly.
+	// Re-enable, open, edit, then swap field state A -> B: fieldA discards cleanly.
 	disabled.Set(false)
 	tt.Frame()
 	tt.Frame()
@@ -724,14 +719,13 @@ func TestDateReelDragAbortCaptureStealFocusAndEscape(t *testing.T) {
 				ui.Column().Style(s.Padding(12), s.Gap(12)).Children(func() {
 					ui.Button("Sibling action").OnClick(func() { siblingClicks++ })
 					calendar.DateReel(&st, val, calendar.DateReelOptions{
-						Label:        "Meeting time",
-						Layout:       calendar.DateReelTime,
-						Clock:        calendar.DateReelClock24,
-						Today:        initial,
-						ReduceMotion: true,
+						Label:  prop.Str("Meeting time"),
+						Layout: calendar.DateReelTime,
+						Clock:  calendar.DateReelClock24,
+						Today:  constTime(initial),
 					})
 				})
-			}, testkit.WithSize(600, 620), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(600, 620), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 
 			pt := drumCenter(t, tt.Tester, "Hour")
@@ -796,15 +790,15 @@ func TestCalendarZeroFrameAncestorDisableDuringPress(t *testing.T) {
 
 	t.Run("calendar-day-cell", func(t *testing.T) {
 		var st calendar.State
+		calVal := newCalValue(calendar.CalendarValue{})
 		parentDis := ui.NewSignal(false)
 		picks := 0
 		tt := testkit.New(t, func() {
 			ui.Column().Disabled(parentDis).Style(s.Padding(12)).Children(func() {
-				calendar.Calendar(&st, calendar.Options{
-					Label:    "Schedule",
-					Today:    today,
+				calendar.Calendar(&st, calVal, calendar.Options{
+					Today:    constTime(today),
 					OnChange: func(calendar.CalendarValue) { picks++ },
-				})
+				}).Label("Schedule")
 			})
 		}, testkit.WithSize(420, 440), testkit.WithMode(theme.AppearanceLight))
 		tt.SetLocale("en")
@@ -849,8 +843,8 @@ func TestCalendarZeroFrameAncestorDisableDuringPress(t *testing.T) {
 		tt := testkit.New(t, func() {
 			ui.Column().Disabled(parentDis).Style(s.Padding(12)).Children(func() {
 				calendar.DatePicker(&field, val, calendar.DatePickerOptions{
-					Label:     "Due",
-					Today:     today,
+					Label:     prop.Str("Due"),
+					Today:     constTime(today),
 					Clearable: true,
 					OnChange:  func(time.Time) { changes++ },
 				})
@@ -918,8 +912,8 @@ func TestCalendarProbeNeverMutatesDuringMeasureOrDraw(t *testing.T) {
 					inDraw = true
 				})
 			picker := calendar.DatePicker(&field, val, calendar.DatePickerOptions{
-				Label:     "Due",
-				Today:     today,
+				Label:     prop.Str("Due"),
+				Today:     constTime(today),
 				Clearable: true,
 				Confirm:   true,
 			})
@@ -978,19 +972,14 @@ func TestCalendarMultiSelectInPlaceDaysMutation(t *testing.T) {
 	dayC := calDay(2026, time.November, 20)
 
 	days := []time.Time{dayA, dayC}
-	rev := ui.NewSignal(0)
+	val := newCalValue(calendar.CalendarValue{Days: days})
 	var st calendar.State
 
 	tt := testkit.New(t, func() {
-		calendar.Calendar(&st, calendar.Options{
-			Label: "Multi",
+		calendar.Calendar(&st, val, calendar.Options{
 			Mode:  calendar.CalendarMultiple,
-			Today: today,
-			ValueFunc: func() calendar.CalendarValue {
-				_ = rev.Get()
-				return calendar.CalendarValue{Days: days}
-			},
-		})
+			Today: constTime(today),
+		}).Label("Multi")
 	}, testkit.WithSize(420, 440), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
 
@@ -1003,9 +992,9 @@ func TestCalendarMultiSelectInPlaceDaysMutation(t *testing.T) {
 		t.Fatalf("initial dayB unexpectedly selected: %+v", infoB)
 	}
 
-	// Mutate days[0] IN PLACE keeping equal length & same backing array, then bump revision.
+	// Mutate days[0] IN PLACE keeping equal length & same backing array, then publish.
 	days[0] = dayB
-	rev.Set(rev.Peek() + 1)
+	val.Set(calendar.CalendarValue{Days: days})
 	tt.Frame()
 
 	infoA, _ = tt.AccessByRole(ui.RoleButton, "November 14, 2026")
@@ -1026,16 +1015,14 @@ func TestDateReelPickerCloseDiscardReopenDraftContract(t *testing.T) {
 			ui.Button("Outside")
 			calendar.DateReelPicker(&field, val, calendar.DateReelPickerOptions{
 				DateReelOptions: calendar.DateReelOptions{
-					Label:        "Reminder",
-					Layout:       calendar.DateReelTime,
-					Clock:        calendar.DateReelClock24,
-					Today:        today,
-					ReduceMotion: true,
-					DisabledFunc: dis.Get,
+					Label:  prop.Str("Reminder"),
+					Layout: calendar.DateReelTime,
+					Clock:  calendar.DateReelClock24,
+					Today:  constTime(today),
 				},
-			})
+			}).Disabled(dis)
 		})
-	}, testkit.WithSize(640, 680), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(640, 680), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	// Before first open, Draft is zero.
@@ -1093,6 +1080,7 @@ func TestDateReelPickerCloseDiscardReopenDraftContract(t *testing.T) {
 	tt.Key(0, ui.KeyDown)
 	dis.Set(true)
 	tt.Frame()
+	tt.Frame()
 	if field.Open() || !field.Draft().IsZero() || val.Peek() != today {
 		t.Fatalf("unavailable discard: open=%v draft=%v val=%v", field.Open(), field.Draft(), val.Peek())
 	}
@@ -1103,4 +1091,156 @@ func TestDateReelPickerCloseDiscardReopenDraftContract(t *testing.T) {
 	if field.Draft() != today {
 		t.Fatalf("reopen after unavailable discard: draft=%v want %v", field.Draft(), today)
 	}
+}
+
+func TestCalendarDisabledContract(t *testing.T) {
+	today := calDay(2026, time.November, 12).Add(10 * time.Hour)
+
+	t.Run("Calendar", func(t *testing.T) {
+		var val *ui.Signal[calendar.CalendarValue]
+		fires := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				var st calendar.State
+				val = newCalValue(calendar.CalendarValue{})
+				return calendar.Calendar(&st, val, calendar.Options{
+					Mode:     calendar.CalendarYear,
+					Today:    constTime(today),
+					OnChange: func(calendar.CalendarValue) { fires++ },
+				}).Label("Year calendar")
+			},
+			ChurnInternal: func(_ *testkit.Harness) {
+				val.Set(calendar.CalendarValue{DateRange: calendar.DateRange{Start: today, End: today}})
+			},
+			Trigger: func(h *testkit.Harness) {
+				if info, ok := h.AccessByRole(ui.RoleButton, "2026"); ok {
+					h.ClickAt(testkit.AccessCenter(info))
+				}
+			},
+			Fires: func() int { return fires },
+		})
+	})
+
+	t.Run("DatePicker", func(t *testing.T) {
+		var st *calendar.DateFieldState
+		var val *ui.Signal[time.Time]
+		fires := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				st = &calendar.DateFieldState{}
+				val = ui.NewSignal(today)
+				return calendar.DatePicker(st, val, calendar.DatePickerOptions{
+					Label: prop.Str("Due"),
+					Today: constTime(today),
+				})
+			},
+			ChurnInternal: func(_ *testkit.Harness) {
+				val.Set(today.AddDate(0, 0, 1))
+			},
+			Trigger: func(h *testkit.Harness) {
+				if info, ok := h.AccessByRole(ui.RolePopUpButton, "Due"); ok {
+					h.ClickAt(testkit.AccessCenter(info))
+					if st.Open() {
+						fires++
+						st.SetOpen(false)
+						h.Frame()
+					}
+				}
+			},
+			Fires: func() int { return fires },
+		})
+	})
+
+	t.Run("DateRangePicker", func(t *testing.T) {
+		var st *calendar.DateFieldState
+		var val *ui.Signal[calendar.DateRange]
+		fires := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				st = &calendar.DateFieldState{}
+				val = ui.NewSignal(calendar.DateRange{Start: today, End: today})
+				return calendar.DateRangePicker(st, val, calendar.DateRangePickerOptions{
+					Label: prop.Str("Period"),
+					Today: constTime(today),
+				})
+			},
+			ChurnInternal: func(_ *testkit.Harness) {
+				val.Set(calendar.DateRange{Start: today, End: today.AddDate(0, 0, 2)})
+			},
+			Trigger: func(h *testkit.Harness) {
+				if info, ok := h.AccessByRole(ui.RolePopUpButton, "Period"); ok {
+					h.ClickAt(testkit.AccessCenter(info))
+					if st.Open() {
+						fires++
+						st.SetOpen(false)
+						h.Frame()
+					}
+				}
+			},
+			Fires: func() int { return fires },
+		})
+	})
+
+	t.Run("DateReel", func(t *testing.T) {
+		var val *ui.Signal[time.Time]
+		fires := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				var st calendar.DateReelState
+				val = ui.NewSignal(today)
+				return calendar.DateReel(&st, val, calendar.DateReelOptions{
+					Label:     prop.Str("Time reel"),
+					Layout:    calendar.DateReelTime,
+					Clock:     calendar.DateReelClock24,
+					Today:     constTime(today),
+					OnConfirm: func(time.Time) { fires++ },
+				})
+			},
+			ChurnInternal: func(_ *testkit.Harness) {
+				val.Set(today.Add(time.Hour))
+			},
+			Trigger: func(h *testkit.Harness) {
+				if info, ok := h.AccessByRole(ui.RoleStepper, "小时"); ok {
+					pt := ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: min(info.Bounds.Y+info.Bounds.H/2, 160)}
+					h.ClickAt(pt)
+					h.Key(0, ui.KeyDown)
+					h.Key(0, ui.KeyEnter)
+				}
+			},
+			Fires: func() int { return fires },
+		})
+	})
+
+	t.Run("DateReelPicker", func(t *testing.T) {
+		var st *calendar.DateReelFieldState
+		var val *ui.Signal[time.Time]
+		fires := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				st = &calendar.DateReelFieldState{}
+				val = ui.NewSignal(today)
+				return calendar.DateReelPicker(st, val, calendar.DateReelPickerOptions{
+					DateReelOptions: calendar.DateReelOptions{
+						Label:  prop.Str("Schedule"),
+						Layout: calendar.DateReelTime,
+						Today:  constTime(today),
+					},
+				})
+			},
+			ChurnInternal: func(_ *testkit.Harness) {
+				val.Set(today.Add(time.Hour))
+			},
+			Trigger: func(h *testkit.Harness) {
+				if info, ok := h.AccessByRole(ui.RolePopUpButton, "Schedule"); ok {
+					h.ClickAt(testkit.AccessCenter(info))
+					if st.Open() {
+						fires++
+						st.SetOpen(false)
+						h.Frame()
+					}
+				}
+			},
+			Fires: func() int { return fires },
+		})
+	})
 }

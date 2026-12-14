@@ -8,7 +8,6 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	uichart "github.com/mira-lake/mila-ui/ui/chart"
@@ -381,30 +380,39 @@ func (d *sparklineDemo) record(dest *ui.Signal[*sparklineReceipt], metricKey, un
 	}
 }
 
+func sparklineTone(t uichart.SparklineTone) func() uichart.SparklineTone {
+	return func() uichart.SparklineTone { return t }
+}
+
 // Sparkline's header, plot kind and input topology are construction options.
 // Only their changes replace the plot. New observations update it in place.
 func (d *sparklineDemo) plot(series int, state *uichart.SparklineState, o uichart.SparklineOptions) {
-	type layout struct {
-		change             string
-		area, zero, static bool
-	}
-	mount.Keyed(func() layout {
-		var cfg layout
-		if !o.Inline {
-			cfg.change = (*d.changes.Get())[series]
-		}
-		if o.Kind != uichart.SparklineBar {
-			cfg.area = d.Area.Get()
-			cfg.zero = o.IncludeZero || o.Range == nil && d.IncludeZero.Get()
-		}
-		cfg.static = o.Inline && d.StaticRows.Get()
-		return cfg
-	}, func(cfg layout) {
-		opts := o
-		opts.Change, opts.Area, opts.IncludeZero, opts.Static = cfg.change, cfg.area, cfg.zero, cfg.static
-		opts.DisabledFunc, opts.ReduceMotionFunc = d.Disabled.Get, d.Reduced.Get
-		uichart.Sparkline(state, opts)
-	})
+	galleryWithReduced(d.Reduced, func() {
+		ui.DynamicOn(func() uint8 {
+			var bits uint8
+			if o.Kind != uichart.SparklineBar {
+				if d.Area.Get() {
+					bits |= 1
+				}
+				if o.IncludeZero || o.Range == nil && d.IncludeZero.Get() {
+					bits |= 2
+				}
+			}
+			if o.Inline && d.StaticRows.Get() {
+				bits |= 4
+			}
+			return bits
+		}, func(bits uint8) {
+			opts := o
+			if !o.Inline {
+				opts.Change = func() string { return (*d.changes.Get())[series] }
+			}
+			opts.Area = bits&1 != 0
+			opts.IncludeZero = bits&2 != 0
+			opts.Static = bits&4 != 0
+			uichart.Sparkline(state, opts).Disabled(d.Disabled.Get)
+		})
+	}, style.Width(style.Fill), style.MinWidth(0))
 }
 
 func renderSparklinePreview(index int, d *sparklineDemo) {
@@ -415,17 +423,18 @@ func renderSparklinePreview(index int, d *sparklineDemo) {
 	switch index {
 	case 0:
 		ui.Column().Style(style.Width(style.Fill), style.MaxWidth(256), style.Padding(4, 2)).Children(func() {
-			uichart.Sparkline(&d.Primary, uichart.SparklineOptions{
-				Label:        sparklineCopy(lang, "MetricSpeed"),
-				Change:       (*d.changes.Peek())[0],
-				Unit:         "tok/s",
-				Height:       42,
-				Area:         true,
-				Tone:         uichart.SparklineSuccess,
-				Static:       true,
-				ReduceMotion: true,
-				FormatValue:  func(v float64) string { return fmt.Sprintf("%.0f", v) },
-			})
+			galleryWithReduced(prop.True, func() {
+				uichart.Sparkline(&d.Primary, uichart.SparklineOptions{
+					Label:       prop.Str(sparklineCopy(lang, "MetricSpeed")),
+					Change:      prop.Str((*d.changes.Peek())[0]),
+					Unit:        prop.Str("tok/s"),
+					Height:      42,
+					Area:        true,
+					Tone:        sparklineTone(uichart.SparklineSuccess),
+					Static:      true,
+					FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+				})
+			}, style.Width(style.Fill), style.MinWidth(0))
 		})
 
 	case 1:
@@ -439,18 +448,19 @@ func renderSparklinePreview(index int, d *sparklineDemo) {
 				}
 				row.Children(func() {
 					ui.Text(sparklineCopy(lang, fmt.Sprintf("Row%d", i))).Style(style.FontSize(12), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0), style.Grow(1))
-					uichart.Sparkline(&d.Rows[i], uichart.SparklineOptions{
-						Inline:       true,
-						Static:       true,
-						ShowValue:    true,
-						Area:         true,
-						Width:        68,
-						Height:       20,
-						ReadoutWidth: 54,
-						Tone:         tones[i],
-						Unit:         units[i],
-						ReduceMotion: true,
-						FormatValue:  func(v float64) string { return fmt.Sprintf("%.0f", v) },
+					galleryWithReduced(prop.True, func() {
+						uichart.Sparkline(&d.Rows[i], uichart.SparklineOptions{
+							Inline:       true,
+							Static:       true,
+							ShowValue:    true,
+							Area:         true,
+							Width:        68,
+							Height:       20,
+							ReadoutWidth: 54,
+							Tone:         sparklineTone(tones[i]),
+							Unit:         prop.Str(units[i]),
+							FormatValue:  func(v float64) string { return fmt.Sprintf("%.0f", v) },
+						})
 					})
 				})
 			}
@@ -458,17 +468,18 @@ func renderSparklinePreview(index int, d *sparklineDemo) {
 
 	case 2:
 		ui.Column().Style(style.Width(style.Fill), style.MaxWidth(256), style.Padding(4, 2)).Children(func() {
-			uichart.Sparkline(&d.Primary, uichart.SparklineOptions{
-				Label:        sparklineCopy(lang, "BarDaily"),
-				Change:       (*d.changes.Peek())[0],
-				Unit:         "k",
-				Height:       42,
-				Kind:         uichart.SparklineBar,
-				Tone:         uichart.SparklineAccent,
-				Static:       true,
-				ReduceMotion: true,
-				FormatValue:  func(v float64) string { return fmt.Sprintf("%.0f", v) },
-			})
+			galleryWithReduced(prop.True, func() {
+				uichart.Sparkline(&d.Primary, uichart.SparklineOptions{
+					Label:       prop.Str(sparklineCopy(lang, "BarDaily")),
+					Change:      prop.Str((*d.changes.Peek())[0]),
+					Unit:        prop.Str("k"),
+					Height:      42,
+					Kind:        uichart.SparklineBar,
+					Tone:        sparklineTone(uichart.SparklineAccent),
+					Static:      true,
+					FormatValue: func(v float64) string { return fmt.Sprintf("%.0f", v) },
+				})
+			}, style.Width(style.Fill), style.MinWidth(0))
 		})
 	}
 }
@@ -500,11 +511,11 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 			cacheLabel := sparklineCopy(lang, "MetricCache")
 			buildSpeed := func() {
 				d.plot(0, &d.Primary, uichart.SparklineOptions{
-					Label:       speedLabel,
-					Description: help,
-					Unit:        "tok/s",
+					Label:       prop.Str(speedLabel),
+					Description: prop.Str(help),
+					Unit:        prop.Str("tok/s"),
 					Height:      54,
-					Tone:        uichart.SparklineSuccess,
+					Tone:        sparklineTone(uichart.SparklineSuccess),
 					FormatValue: intFmt,
 					OnInspect:   d.record(d.Inspected, "MetricSpeed", "tok/s", false, 0),
 					OnActivate:  d.record(d.Activated, "MetricSpeed", "tok/s", false, 0),
@@ -512,11 +523,11 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 			}
 			buildLatency := func() {
 				d.plot(1, &d.Secondary, uichart.SparklineOptions{
-					Label:       latLabel,
-					Description: help,
-					Unit:        "ms",
+					Label:       prop.Str(latLabel),
+					Description: prop.Str(help),
+					Unit:        prop.Str("ms"),
 					Height:      54,
-					Tone:        uichart.SparklineWarning,
+					Tone:        sparklineTone(uichart.SparklineWarning),
 					FormatValue: intFmt,
 					OnInspect:   d.record(d.Inspected, "MetricLatency", "ms", false, 1),
 					OnActivate:  d.record(d.Activated, "MetricLatency", "ms", false, 1),
@@ -524,13 +535,13 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 			}
 			buildCache := func() {
 				d.plot(2, &d.Tertiary, uichart.SparklineOptions{
-					Label:       cacheLabel,
-					Description: help,
-					Unit:        "%",
+					Label:       prop.Str(cacheLabel),
+					Description: prop.Str(help),
+					Unit:        prop.Str("%"),
 					Height:      54,
 					Curve:       uichart.SparklineStep,
-					Range:       &uichart.LineChartRange{Min: 0, Max: 100},
-					Tone:        uichart.SparklineAccent,
+					Range:       func() *uichart.LineChartRange { return &uichart.LineChartRange{Min: 0, Max: 100} },
+					Tone:        sparklineTone(uichart.SparklineAccent),
 					FormatValue: intFmt,
 					OnInspect:   d.record(d.Inspected, "MetricCache", "%", false, 2),
 					OnActivate:  d.record(d.Activated, "MetricCache", "%", false, 2),
@@ -579,16 +590,16 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 						col.Children(func() {
 							ui.Text(sparklineCopy(lang, fmt.Sprintf("Row%d", i))).Style(theme.TextRoleStyle(theme.TextBody), style.FontWeight(500), style.SingleLine(true))
 							d.plot(0, &d.Rows[i], uichart.SparklineOptions{
-								Label:        sparklineCopy(lang, fmt.Sprintf("Row%d", i)),
-								Description:  help,
+								Label:        prop.Str(sparklineCopy(lang, fmt.Sprintf("Row%d", i))),
+								Description:  prop.Str(help),
 								Inline:       true,
 								ShowValue:    true,
 								IncludeZero:  i == 4,
 								Width:        sparkW,
 								Height:       22,
 								ReadoutWidth: 100,
-								Tone:         tones[i],
-								Unit:         units[i],
+								Tone:         sparklineTone(tones[i]),
+								Unit:         prop.Str(units[i]),
 								FormatValue:  intFmt,
 							})
 						})
@@ -603,16 +614,16 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 								ui.Text(sparklineCopy(lang, fmt.Sprintf("Row%dSub", i))).Style(style.FontSize(11.5), style.TextColor(style.Palette.TextMuted), style.SingleLine(true))
 							})
 							d.plot(0, &d.Rows[i], uichart.SparklineOptions{
-								Label:        sparklineCopy(lang, fmt.Sprintf("Row%d", i)),
-								Description:  help,
+								Label:        prop.Str(sparklineCopy(lang, fmt.Sprintf("Row%d", i))),
+								Description:  prop.Str(help),
 								Inline:       true,
 								ShowValue:    true,
 								IncludeZero:  i == 4,
 								Width:        104,
 								Height:       24,
 								ReadoutWidth: 104,
-								Tone:         tones[i],
-								Unit:         units[i],
+								Tone:         sparklineTone(tones[i]),
+								Unit:         prop.Str(units[i]),
 								FormatValue:  intFmt,
 							})
 						})
@@ -633,12 +644,12 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 
 		buildDaily := func() {
 			d.plot(0, &d.Primary, uichart.SparklineOptions{
-				Label:       dailyLabel,
-				Description: help,
-				Unit:        "k tok",
+				Label:       prop.Str(dailyLabel),
+				Description: prop.Str(help),
+				Unit:        prop.Str("k tok"),
 				Height:      56,
 				Kind:        uichart.SparklineBar,
-				Tone:        uichart.SparklineAccent,
+				Tone:        sparklineTone(uichart.SparklineAccent),
 				FormatValue: intFmt,
 				OnInspect:   d.record(d.Inspected, "BarDaily", "k tok", false, 0),
 				OnActivate:  d.record(d.Activated, "BarDaily", "k tok", false, 0),
@@ -646,12 +657,12 @@ func renderSparkline(index int, d *sparklineDemo, contentWidth float32) {
 		}
 		buildDelta := func() {
 			d.plot(1, &d.Secondary, uichart.SparklineOptions{
-				Label:         deltaLabel,
-				Description:   help,
-				Unit:          "ms",
+				Label:         prop.Str(deltaLabel),
+				Description:   prop.Str(help),
+				Unit:          prop.Str("ms"),
 				Height:        56,
 				Kind:          uichart.SparklineBar,
-				Tone:          uichart.SparklineWarning,
+				Tone:          sparklineTone(uichart.SparklineWarning),
 				NegativeColor: style.Palette.Success,
 				FormatValue:   signedFmt,
 				OnInspect:     d.record(d.Inspected, "BarDelta", "ms", true, 1),
@@ -719,26 +730,33 @@ func (d *sparklineDemo) source(index int, language string) string {
 		b.WriteString("    },\n}\n")
 		b.WriteString("if err := model.Sparkline.Replace(snapshot); err != nil { return err }\n\n")
 		b.WriteString("// View\n")
-		b.WriteString("chart.Sparkline(&model.Sparkline, chart.SparklineOptions{\n")
+		var callBuf strings.Builder
+		callBuf.WriteString("chart.Sparkline(&model.Sparkline, chart.SparklineOptions{\n")
 
 		switch index {
 		case 0:
-			fmt.Fprintf(&b, "    Label: %q, Change: %q, Unit: \"tok/s\", Height: 54,\n", sparklineCopy(language, "MetricSpeed"), change)
-			fmt.Fprintf(&b, "    Tone: chart.SparklineSuccess, Area: %t, IncludeZero: %t,\n", d.Area.Get(), d.IncludeZero.Get())
-			fmt.Fprintf(&b, "    Disabled: %t, ReduceMotion: %t,\n", d.Disabled.Get(), d.Reduced.Get())
-			b.WriteString("    FormatValue: func(v float64) string { return fmt.Sprintf(\"%.0f\", v) },\n")
+			fmt.Fprintf(&callBuf, "    Label: prop.Str(%q), Change: prop.Str(%q), Unit: prop.Str(\"tok/s\"), Height: 54,\n", sparklineCopy(language, "MetricSpeed"), change)
+			fmt.Fprintf(&callBuf, "    Tone: func() chart.SparklineTone { return chart.SparklineSuccess }, Area: %t, IncludeZero: %t,\n", d.Area.Get(), d.IncludeZero.Get())
+			callBuf.WriteString("    FormatValue: func(v float64) string { return fmt.Sprintf(\"%.0f\", v) },\n")
 		case 1:
-			fmt.Fprintf(&b, "    Label: %q, Unit: \"tok/s\",\n", sparklineCopy(language, "Row0"))
-			fmt.Fprintf(&b, "    Inline: true, ShowValue: true, Width: 104, Height: 24, ReadoutWidth: 104,\n")
-			fmt.Fprintf(&b, "    Static: %t, Area: %t, IncludeZero: %t, Disabled: %t, ReduceMotion: %t,\n", d.StaticRows.Get(), d.Area.Get(), d.IncludeZero.Get(), d.Disabled.Get(), d.Reduced.Get())
-			b.WriteString("    FormatValue: func(v float64) string { return fmt.Sprintf(\"%.0f\", v) },\n")
+			fmt.Fprintf(&callBuf, "    Label: prop.Str(%q), Unit: prop.Str(\"tok/s\"),\n", sparklineCopy(language, "Row0"))
+			callBuf.WriteString("    Inline: true, ShowValue: true, Width: 104, Height: 24, ReadoutWidth: 104,\n")
+			fmt.Fprintf(&callBuf, "    Static: %t, Area: %t, IncludeZero: %t,\n", d.StaticRows.Get(), d.Area.Get(), d.IncludeZero.Get())
+			callBuf.WriteString("    FormatValue: func(v float64) string { return fmt.Sprintf(\"%.0f\", v) },\n")
 		case 2:
-			fmt.Fprintf(&b, "    Label: %q, Change: %q, Unit: \"k tok\", Height: 56,\n", sparklineCopy(language, "BarDaily"), change)
-			fmt.Fprintf(&b, "    Kind: chart.SparklineBar, Tone: chart.SparklineAccent,\n")
-			fmt.Fprintf(&b, "    Disabled: %t, ReduceMotion: %t,\n", d.Disabled.Get(), d.Reduced.Get())
-			b.WriteString("    FormatValue: func(v float64) string { return fmt.Sprintf(\"%.0f\", v) },\n")
+			fmt.Fprintf(&callBuf, "    Label: prop.Str(%q), Change: prop.Str(%q), Unit: prop.Str(\"k tok\"), Height: 56,\n", sparklineCopy(language, "BarDaily"), change)
+			callBuf.WriteString("    Kind: chart.SparklineBar, Tone: func() chart.SparklineTone { return chart.SparklineAccent },\n")
+			callBuf.WriteString("    FormatValue: func(v float64) string { return fmt.Sprintf(\"%.0f\", v) },\n")
 		}
-		b.WriteString("})")
+		callBuf.WriteString("})")
+		if d.Disabled.Get() {
+			callBuf.WriteString(".Disabled(true)")
+		}
+		call := callBuf.String()
+		if d.Reduced.Get() {
+			call = fmt.Sprintf("theme.WithReducedMotion(ui.NewSignal(true), func() {\n    %s\n})", strings.ReplaceAll(call, "\n", "\n    "))
+		}
+		b.WriteString(call)
 		return b.String()
 	})
 }

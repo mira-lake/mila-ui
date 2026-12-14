@@ -39,33 +39,40 @@ func renderNavDotLiveSampleStrip(d *navWorkbenchDemo) {
 		{status.SessionUnknown, false, false},
 	}
 
-	strip := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Padding(10, 12), style.Gap(12), theme.Style(func(tok *theme.Tokens) style.Attr {
-		return style.Of(style.Radius(tok.Radius.Control), style.Background(tok.Surface.Inset), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Hairline))
-	}))
-	strip.Children(func() {
-		for _, item := range samples {
-
-			ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
-				status.SessionStatusDot(status.SessionStatusOptions{
-					Tone:             item.tone,
-					Unread:           item.unread,
-					QueuePaused:      item.paused,
-					SemanticsFunc:    d.dotSemantics,
-					SaturationFunc:   d.dotSaturation,
-					ReduceMotionFunc: d.Reduced.Get,
-				})
-				captionTone := item.tone
-				if item.tone == status.SessionIdle && item.unread {
-					captionTone = status.SessionUnread
+	dotKey := func() uint64 {
+		return uint64(d.dotSemantics())<<2 | uint64(d.dotSaturation())
+	}
+	galleryWithReduced(d.Reduced, func() {
+		strip := ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Wrap(true), style.Padding(10, 12), style.Gap(12), theme.Style(func(tok *theme.Tokens) style.Attr {
+			return style.Of(style.Radius(tok.Radius.Control), style.Background(tok.Surface.Inset), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Hairline))
+		}))
+		strip.Children(func() {
+			ui.DynamicOn(dotKey, func(k uint64) {
+				sem := status.SessionDotSemantics(k >> 2)
+				sat := status.SessionDotSaturation(k & 3)
+				for _, item := range samples {
+					item := item
+					ui.Row().Style(style.NoShrink(true), style.Align(style.Center), style.Gap(6)).Children(func() {
+						status.SessionStatusDot(func() status.SessionTone { return item.tone }, status.SessionStatusOptions{
+							Unread:      prop.Flag(item.unread),
+							QueuePaused: prop.Flag(item.paused),
+							Semantics:   sem,
+							Saturation:  sat,
+						})
+						captionTone := item.tone
+						if item.tone == status.SessionIdle && item.unread {
+							captionTone = status.SessionUnread
+						}
+						label := status.SessionStatusText(captionTone)
+						if item.paused {
+							label = navSettingsCopy(locale, "DotSamplePaused")
+						}
+						ui.Text(label).Style(paintutil.MicroSize(theme.TokensOf()), paintutil.SecondaryText(theme.TokensOf()), style.SingleLine(true))
+					})
 				}
-				label := status.SessionStatusText(captionTone)
-				if item.paused {
-					label = navSettingsCopy(locale, "DotSamplePaused")
-				}
-				ui.Text(label).Style(paintutil.MicroSize(theme.TokensOf()), paintutil.SecondaryText(theme.TokensOf()), style.SingleLine(true))
 			})
-		}
-	})
+		})
+	}, style.Width(style.Fill), style.MinWidth(0))
 }
 
 func renderNavSettingsOverview(d *navWorkbenchDemo, openWorkbench func(), compactPreview bool) {

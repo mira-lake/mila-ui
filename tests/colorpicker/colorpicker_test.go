@@ -11,8 +11,17 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func staticSwatches(colors ...s.Color) func() []s.Color {
+	return func() []s.Color { return colors }
+}
+
+func staticBg(c s.Color) func() s.Color {
+	return func() s.Color { return c }
+}
 
 func TestOpenCloseFocusReturnAndFlushHeaderGeometry(t *testing.T) {
 	var state colorpicker.State
@@ -22,7 +31,7 @@ func TestOpenCloseFocusReturnAndFlushHeaderGeometry(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
 			colorpicker.ColorPicker(&state, col, colorpicker.Options{
-				Label:        "Accent",
+				Label:        prop.Str("Accent"),
 				OnOpenChange: func(open bool) { openEvents = append(openEvents, open) },
 			})
 		})
@@ -80,11 +89,10 @@ func TestOLEDColorPickerUsesShadowFreeFloatingSurface(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Background(backdrop)).Children(func() {
 			colorpicker.ColorPicker(&state, col, colorpicker.Options{
-				Label:        "Accent",
-				ReduceMotion: true,
+				Label: prop.Str("Accent"),
 			})
 		})
-	}, testkit.WithSize(420, 560), testkit.WithMode(theme.AppearanceBlack))
+	}, testkit.WithSize(420, 560), testkit.WithMode(theme.AppearanceBlack), testkit.WithReduceMotion(true))
 	closed := tt.Image()
 	state.SetOpen(true)
 	tt.Frame()
@@ -115,11 +123,10 @@ func TestColorPickerPanelAcrossAppearances(t *testing.T) {
 				tt := testkit.New(t, func() {
 					ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Background(s.Hex("#c0c0c0"))).Children(func() {
 						colorpicker.ColorPicker(state, value, colorpicker.Options{
-							Label:        "Accent",
-							ReduceMotion: true,
+							Label: prop.Str("Accent"),
 						})
 					})
-				}, testkit.WithSize(420, 560), testkit.WithAppearanceOptions(options))
+				}, testkit.WithSize(420, 560), testkit.WithAppearanceOptions(options), testkit.WithReduceMotion(true))
 				tok := tt.Tokens().Peek()
 				popup, ok := tt.AccessByRole(ui.RolePopup, "Accent")
 				if !ok {
@@ -152,11 +159,10 @@ func TestContinuous2DSVSlidersGrayscaleHueRetentionAndFormatCycle(t *testing.T) 
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
 			colorpicker.ColorPicker(state, col, colorpicker.Options{
-				Label:        "Accent",
-				ReduceMotion: true,
+				Label: prop.Str("Accent"),
 			})
 		})
-	}, testkit.WithSize(420, 560), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(420, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	initialHue := state.Hue()
@@ -251,11 +257,10 @@ func TestTextInputParsingTwoStepEscapeAndPersistenceAcrossEnvironmentChanges(t *
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
 			colorpicker.ColorPicker(state, col, colorpicker.Options{
-				Label:        "Brand token",
-				ReduceMotion: true,
+				Label: prop.Str("Brand token"),
 			})
 		})
-	}, testkit.WithSize(440, 560), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(440, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	// Type wide-gamut OKLCH color -> live adopts gamut-mapped sRGB and exposes Clamped feedback.
@@ -340,16 +345,15 @@ func TestContrastTruthfulnessAndSavedSwatchesLifecycle(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
 			colorpicker.ColorPicker(state, col, colorpicker.Options{
-				Label:            "Accent",
-				BackgroundFunc:   bg.Get,
+				Label:            prop.Str("Accent"),
+				Background:       bg.Get,
 				ShowContrast:     true,
-				SwatchesFunc:     swatches.Get,
+				Swatches:         swatches.Get,
 				MaxSwatches:      4,
-				ReduceMotion:     true,
 				OnSwatchesChange: func(next []s.Color) { swatches.Set(next) },
 			})
 		})
-	}, testkit.WithSize(420, 600), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(420, 600), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	// Missing background must report Unknown background without fabricating any WCAG grade.
@@ -423,15 +427,13 @@ func TestRTLMirroringAndDisabledReadOnlyProtection(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
 			colorpicker.ColorPicker(state, col, colorpicker.Options{
-				Label:            "Tint",
-				SwatchesFunc:     swatches.Get,
-				ReadOnlyFunc:     readOnly.Get,
-				DisabledFunc:     disabled.Get,
-				ReduceMotion:     true,
+				Label:            prop.Str("Tint"),
+				Swatches:         swatches.Get,
+				ReadOnly:         readOnly.Get,
 				OnSwatchesChange: func(next []s.Color) { swatches.Set(next) },
-			})
+			}).Disabled(disabled)
 		})
-	}, testkit.WithSize(420, 560), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(420, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.SetDirection(ui.RightToLeft)
 
@@ -496,6 +498,7 @@ func TestRTLMirroringAndDisabledReadOnlyProtection(t *testing.T) {
 	// Disabled closes an open panel and prevents reopening.
 	disabled.Set(true)
 	tt.Frame()
+	tt.Frame()
 	if state.Open() {
 		t.Fatal("Disabled picker remained open")
 	}
@@ -522,7 +525,7 @@ func TestNarrowUpwardShortViewportFlushGeometryAndSystemReduceMotion(t *testing.
 				ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
 					ui.Box().Style(s.Width(10), s.Height(tc.topSpacerH))
 					colorpicker.ColorPicker(&state, col, colorpicker.Options{
-						Label: "Accent",
+						Label: prop.Str("Accent"),
 					})
 				})
 			}, testkit.WithSize(tc.w, tc.h), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
@@ -564,11 +567,10 @@ func TestSVAccessRangeStepAndFullKeyboardContract(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
 			colorpicker.ColorPicker(state, col, colorpicker.Options{
-				Label:        "Accent",
-				ReduceMotion: true,
+				Label: prop.Str("Accent"),
 			})
 		})
-	}, testkit.WithSize(420, 560), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(420, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	sv, ok := tt.AccessByRole(ui.RoleSlider, "Saturation and brightness")
@@ -665,12 +667,11 @@ func TestBlurNormalizationSameColorResetAchromaticHueAndPublicHelpers(t *testing
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
 			colorpicker.ColorPicker(state, col, colorpicker.Options{
-				Label:        "Accent",
-				ReduceMotion: true,
-				OnChange:     func(s.Color) { changeCount++ },
+				Label:    prop.Str("Accent"),
+				OnChange: func(s.Color) { changeCount++ },
 			})
 		})
-	}, testkit.WithSize(440, 560), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(440, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	// Type shorthand #f80 -> keeps "#f80" while focused, normalizes to "#FF8800" on Tab blur without extra OnChange.
@@ -744,13 +745,12 @@ func TestPointerDragReorderWithDuplicateSwatches(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
 			colorpicker.ColorPicker(state, col, colorpicker.Options{
-				Label:            "Accent",
-				SwatchesFunc:     swatches.Get,
-				ReduceMotion:     true,
+				Label:            prop.Str("Accent"),
+				Swatches:         swatches.Get,
 				OnSwatchesChange: func(next []s.Color) { swatches.Set(next) },
 			})
 		})
-	}, testkit.WithSize(420, 560), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(420, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	first, ok := tt.AccessByRole(ui.RoleButton, "Select swatch #2F6BFF")
@@ -777,7 +777,7 @@ func TestColorPickerUnmountImmediatelyRemovesPaintedPopup(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Background(s.Hex("#ccddee"))).Children(func() {
 			ui.Show(mounted, func() {
-				colorpicker.ColorPicker(&state, col, colorpicker.Options{Label: "Accent"})
+				colorpicker.ColorPicker(&state, col, colorpicker.Options{Label: prop.Str("Accent")})
 			})
 		})
 	}, testkit.WithSize(440, 560))
@@ -828,8 +828,8 @@ func TestColorPickerPopupRetiresOnUnavailableOwnerAndBlocksAdoption(t *testing.T
 				}
 				route.Children(func() {
 					colorpicker.ColorPicker(&state, picked, colorpicker.Options{
-						Label:    "Accent",
-						Swatches: []s.Color{initial, alt},
+						Label:    prop.Str("Accent"),
+						Swatches: staticSwatches(initial, alt),
 						OnChange: func(s.Color) { changes++ },
 					})
 				})
@@ -922,15 +922,14 @@ func TestColorPickerWellSwatchAndBadgeRadiiAcrossAppearances(t *testing.T) {
 					return s.Background(tok.Get().Surface.Canvas)
 				})).Children(func() {
 					colorpicker.ColorPicker(&state, picked, colorpicker.Options{
-						Label:            "Accent",
-						Background:       bg,
+						Label:            prop.Str("Accent"),
+						Background:       staticBg(bg),
 						ShowContrast:     true,
-						SwatchesFunc:     swatches.Get,
-						ReduceMotion:     true,
+						Swatches:         swatches.Get,
 						OnSwatchesChange: func(next []s.Color) { swatches.Set(next) },
 					})
 				})
-			}, testkit.WithSize(440, 580), testkit.WithAppearanceOptions(ao))
+			}, testkit.WithSize(440, 580), testkit.WithAppearanceOptions(ao), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			tok := tt.Tokens().Peek()
 
@@ -1059,14 +1058,14 @@ func TestGamutClampedHintSurvivesSubmitBlurAndFormatCycleAndClearsOnNewEdit(t *t
 
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(16)).Children(func() {
-			colorpicker.ColorPicker(state, nil, colorpicker.Options{
-				ColorFunc:    active.Get,
-				Label:        "Accent",
-				Swatches:     swatches,
-				ReduceMotion: true,
+			ui.DynamicOn(active.Get, func(col *ui.Signal[s.Color]) {
+				colorpicker.ColorPicker(state, col, colorpicker.Options{
+					Label:    prop.Str("Accent"),
+					Swatches: staticSwatches(swatches...),
+				})
 			})
 		})
-	}, testkit.WithSize(440, 560), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(440, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	typeOutOfGamut := func() {
@@ -1164,27 +1163,27 @@ func TestGamutClampedHintSurvivesSubmitBlurAndFormatCycleAndClearsOnNewEdit(t *t
 }
 
 func TestColorPickerNilInputsConstantClosuresAndPurePaintThumbBudget(t *testing.T) {
-	// 1. Nil state and nil color normalize cleanly with zero panics and zero StaticEffects.
+	// 1. Nil state and nil color normalize cleanly with zero panics and block popup open without root Disabled.
 	ttNil := testkit.New(t, func() {
 		colorpicker.ColorPicker(nil, nil, colorpicker.Options{
-			Label:        "Static",
-			LabelFunc:    func() string { return "Nil Safe" },
-			Disabled:     true,
-			DisabledFunc: func() bool { return false },
-			ReadOnly:     true,
-			ReadOnlyFunc: func() bool { return false },
+			Label:    prop.Str("Nil Safe"),
+			ReadOnly: prop.False,
 		})
 	}, testkit.WithSize(360, 200))
 	well, ok := ttNil.AccessByRole(ui.RoleColorWell, "Nil Safe")
-	if !ok || !well.Disabled {
-		t.Fatalf("nil color binding should render safely disabled: ok=%v well=%+v", ok, well)
+	if !ok {
+		t.Fatalf("nil color binding trigger missing: ok=%v well=%+v", ok, well)
+	}
+	ttNil.ClickAt(well.Bounds.Center())
+	if _, opened := ttNil.AccessByRole(ui.RolePopup, "Nil Safe"); opened {
+		t.Fatal("nil color binding opened a popup on click")
 	}
 
 	// 2. Pure-paint SV thumb scale animation incurs Made == 0, Measured == 0 on steady animation frames.
 	st := colorpicker.NewState(true, colorpicker.FormatHex)
 	col := ui.NewSignal(s.Hex("#3B82F6"))
 	tt := testkit.New(t, func() {
-		colorpicker.ColorPicker(st, col, colorpicker.Options{Label: "Animated"})
+		colorpicker.ColorPicker(st, col, colorpicker.Options{Label: prop.Str("Animated")})
 	}, testkit.WithSize(420, 560))
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
@@ -1213,12 +1212,11 @@ func TestColorPickerSecondaryPressCancelAndDynamicTheme(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(12), s.Padding(12)).Children(func() {
 			colorpicker.ColorPicker(st, col, colorpicker.Options{
-				Label:        "Accent",
-				ReduceMotion: true,
-				OnChange:     func(s.Color) { changes++ },
+				Label:    prop.Str("Accent"),
+				OnChange: func(s.Color) { changes++ },
 			})
 		})
-	}, testkit.WithSize(460, 560), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(460, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 
 	sv := pickerPart(t, tt, ui.RoleSlider, "Saturation and brightness")
@@ -1294,12 +1292,11 @@ func TestColorPickerSecondaryPressCancelAndDynamicTheme(t *testing.T) {
 		ui.Themed(subTheme).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
 				colorpicker.ColorPicker(st2, col2, colorpicker.Options{
-					Label:        "Scoped",
-					ReduceMotion: true,
+					Label: prop.Str("Scoped"),
 				})
 			})
 		})
-	}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(360, 120), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	ttTheme.SetLocale("en")
 	trig, ok := ttTheme.AccessByRole(ui.RoleColorWell, "Scoped")
 	if !ok {
@@ -1331,12 +1328,11 @@ func TestSliderReleaseBlockedOnZeroFrameAnchorDisable(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Box().Disabled(wrapDisabled).Children(func() {
 					colorpicker.ColorPicker(st, col, colorpicker.Options{
-						Label:        "Accent",
-						ReduceMotion: true,
-						OnChange:     func(s.Color) { changes++ },
+						Label:    prop.Str("Accent"),
+						OnChange: func(s.Color) { changes++ },
 					})
 				})
-			}, testkit.WithSize(420, 560))
+			}, testkit.WithSize(420, 560), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 
 			part := pickerPart(t, tt, ui.RoleSlider, sliderName)
@@ -1384,31 +1380,33 @@ func TestSliderReleaseBlockedOnZeroFrameAnchorDisable(t *testing.T) {
 func TestTriggerPressSourceSwapRejectsStaleRelease(t *testing.T) {
 	for _, tc := range []struct {
 		name string
-		swap func(stA, stB *colorpicker.State, stSig *ui.Signal[*colorpicker.State], colA, colB *ui.Signal[s.Color], colSig *ui.Signal[*ui.Signal[s.Color]])
+		swap func(tt *testkit.Harness, stA, stB *colorpicker.State, stSig *ui.Signal[*colorpicker.State], colA, colB *ui.Signal[s.Color], colSig *ui.Signal[*ui.Signal[s.Color]])
 	}{
 		{
-			name: "StateFunc A-to-B",
-			swap: func(_, stB *colorpicker.State, stSig *ui.Signal[*colorpicker.State], _, _ *ui.Signal[s.Color], _ *ui.Signal[*ui.Signal[s.Color]]) {
+			name: "State A-to-B",
+			swap: func(_ *testkit.Harness, _, stB *colorpicker.State, stSig *ui.Signal[*colorpicker.State], _, _ *ui.Signal[s.Color], _ *ui.Signal[*ui.Signal[s.Color]]) {
 				stSig.Set(stB)
 			},
 		},
 		{
-			name: "StateFunc A-to-nil-to-A",
-			swap: func(stA, _ *colorpicker.State, stSig *ui.Signal[*colorpicker.State], _, _ *ui.Signal[s.Color], _ *ui.Signal[*ui.Signal[s.Color]]) {
+			name: "State A-to-nil-to-A",
+			swap: func(tt *testkit.Harness, stA, _ *colorpicker.State, stSig *ui.Signal[*colorpicker.State], _, _ *ui.Signal[s.Color], _ *ui.Signal[*ui.Signal[s.Color]]) {
 				stSig.Set(nil)
+				tt.Frame()
 				stSig.Set(stA)
 			},
 		},
 		{
-			name: "ColorFunc A-to-B",
-			swap: func(_, _ *colorpicker.State, _ *ui.Signal[*colorpicker.State], _, colB *ui.Signal[s.Color], colSig *ui.Signal[*ui.Signal[s.Color]]) {
+			name: "Color A-to-B",
+			swap: func(_ *testkit.Harness, _, _ *colorpicker.State, _ *ui.Signal[*colorpicker.State], _, colB *ui.Signal[s.Color], colSig *ui.Signal[*ui.Signal[s.Color]]) {
 				colSig.Set(colB)
 			},
 		},
 		{
-			name: "ColorFunc A-to-nil-to-A",
-			swap: func(_, _ *colorpicker.State, _ *ui.Signal[*colorpicker.State], colA, _ *ui.Signal[s.Color], colSig *ui.Signal[*ui.Signal[s.Color]]) {
+			name: "Color A-to-nil-to-A",
+			swap: func(tt *testkit.Harness, _, _ *colorpicker.State, _ *ui.Signal[*colorpicker.State], colA, _ *ui.Signal[s.Color], colSig *ui.Signal[*ui.Signal[s.Color]]) {
 				colSig.Set(nil)
+				tt.Frame()
 				colSig.Set(colA)
 			},
 		},
@@ -1423,14 +1421,15 @@ func TestTriggerPressSourceSwapRejectsStaleRelease(t *testing.T) {
 			openEvents := 0
 
 			tt := testkit.New(t, func() {
-				colorpicker.ColorPicker(nil, nil, colorpicker.Options{
-					Label:        "Accent",
-					StateFunc:    stSig.Get,
-					ColorFunc:    colSig.Get,
-					ReduceMotion: true,
-					OnOpenChange: func(bool) { openEvents++ },
+				ui.DynamicOn(stSig.Get, func(st *colorpicker.State) {
+					ui.DynamicOn(colSig.Get, func(col *ui.Signal[s.Color]) {
+						colorpicker.ColorPicker(st, col, colorpicker.Options{
+							Label:        prop.Str("Accent"),
+							OnOpenChange: func(bool) { openEvents++ },
+						})
+					})
 				})
-			}, testkit.WithSize(420, 560))
+			}, testkit.WithSize(420, 560), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 
 			trig := pickerPart(t, tt, ui.RoleColorWell, "Accent")
@@ -1438,7 +1437,7 @@ func TestTriggerPressSourceSwapRejectsStaleRelease(t *testing.T) {
 
 			// Press on A, swap source while pressed, release at same point -> must NOT open.
 			tt.Press(pt, 0)
-			tc.swap(stA, stB, stSig, colA, colB, colSig)
+			tc.swap(tt, stA, stB, stSig, colA, colB, colSig)
 			tt.Release(pt)
 			if stA.Open() || stB.Open() || openEvents != 0 {
 				t.Fatalf("stale release opened swapped binding: openA=%v openB=%v openEvents=%d", stA.Open(), stB.Open(), openEvents)
@@ -1485,13 +1484,12 @@ func TestSymbolicPaletteColorsAndWideGamutNoOp(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Themed(subTheme).Children(func() {
 			colorpicker.ColorPicker(st, col, colorpicker.Options{
-				Label:        "ThemeColor",
-				Swatches:     swatches,
-				ReduceMotion: true,
-				OnChange:     func(s.Color) { changes++ },
+				Label:    prop.Str("ThemeColor"),
+				Swatches: staticSwatches(swatches...),
+				OnChange: func(s.Color) { changes++ },
 			})
 		})
-	}, testkit.WithSize(420, 620), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(420, 620), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -1573,13 +1571,12 @@ func TestSymbolicPaletteColorsAndWideGamutNoOp(t *testing.T) {
 	ttWide := testkit.New(t, func() {
 		ui.Themed(wideTheme).Children(func() {
 			colorpicker.ColorPicker(wideSt, wideSig, colorpicker.Options{
-				Label:        "Wide",
-				Swatches:     []s.Color{wideProj, s.Hex("#112233")},
-				ReduceMotion: true,
-				OnChange:     func(s.Color) { wideChanges++ },
+				Label:    prop.Str("Wide"),
+				Swatches: staticSwatches(wideProj, s.Hex("#112233")),
+				OnChange: func(s.Color) { wideChanges++ },
 			})
 		})
-	}, testkit.WithSize(420, 620), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(420, 620), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	ttWide.SetLocale("en")
 
 	projHex := colorpicker.FormatColor(wideProj, colorpicker.FormatHex)
@@ -1592,4 +1589,33 @@ func TestSymbolicPaletteColorsAndWideGamutNoOp(t *testing.T) {
 	if wideSig.Peek() != wideCol || wideChanges != 0 {
 		t.Fatalf("no-op wide-gamut selection/theme switch mutated host: got %+v want %+v changes=%d", wideSig.Peek(), wideCol, wideChanges)
 	}
+}
+
+func TestColorPickerDisabledContract(t *testing.T) {
+	var state colorpicker.State
+	col := ui.NewSignal(s.Hex("#2f6bff"))
+	fires := 0
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			state = colorpicker.State{}
+			return colorpicker.ColorPicker(&state, col, colorpicker.Options{
+				Label: prop.Str("Accent"),
+				OnOpenChange: func(open bool) {
+					if open {
+						fires++
+					}
+				},
+			})
+		},
+		Trigger: func(h *testkit.Harness) {
+			state.SetOpen(false)
+			h.Frame()
+			h.Frame()
+			if trig, ok := h.AccessByRole(ui.RoleColorWell, "Accent"); ok && trig.Bounds.W > 0 && trig.Bounds.H > 0 {
+				h.ClickAt(testkit.AccessCenter(trig))
+				h.Frame()
+			}
+		},
+		Fires: func() int { return fires },
+	})
 }

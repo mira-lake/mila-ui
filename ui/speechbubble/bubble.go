@@ -2,13 +2,15 @@ package speechbubble
 
 import (
 	"math"
+	"strconv"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/expandabletext"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -27,15 +29,17 @@ const (
 // Options configures a message presentation. Text is literal plain text;
 // Content, when supplied, builds the body instead. Metadata is caller-localized
 // supporting text such as a turn number or timestamp. Actions builds independent
-// native controls below the body. Slots build when mounted. Non-nil Func
-// fields override their static values.
-// MaxWidth limits the bubble within the row. When FullWidth is false,
-// an unset or invalid MaxWidth defaults to 640 DIPs.
+// native controls below the body. Slots build synchronously when mounted.
+// MaxWidth limits the bubble within the row. When FullWidth is false, an unset
+// or invalid MaxWidth defaults to 640 DIPs. Disable the bubble by chaining
+// Element.Disabled on the returned element or an ancestor, and configure
+// reduced motion via theme.WithReducedMotion or motion.Adopt.
 // Message storage, clipboard policy and action effects belong to the caller.
 type Options struct {
-	Text, Metadata string
-	Alignment      Alignment
-	MaxWidth       float32
+	Text      prop.Text
+	Metadata  prop.Text
+	Alignment Alignment
+	MaxWidth  float32
 	// FullWidth fills the available row up to a positive, finite MaxWidth.
 	FullWidth bool
 	// FontSize overrides the reading size when positive and finite.
@@ -50,7 +54,7 @@ type Options struct {
 	// turn finishes: a restrained dashed neutral frame without elevation shadow,
 	// subdued secondary body ink, and a default localized queued caption when
 	// Metadata is empty. Unframed retains the ink and caption without a border.
-	Queued bool
+	Queued prop.Bool
 	// PreviewLines sets the complete message preview budget; zero uses six.
 	// Plain text uses measured lines. Content and attachments share the same
 	// typography-derived reading height. A negative value keeps everything open.
@@ -79,35 +83,15 @@ type Options struct {
 	// or keyboard. When nil, inline tags render as quiet read-only chips while
 	// still showing Detail tooltips on hover.
 	OnInlineTagClick func(InlineTag)
-	// ReduceMotion disables disclosure height animations in addition to system settings.
-	ReduceMotion bool
-
-	TextFunc             func() string
-	MetadataFunc         func() string
-	AlignmentFunc        func() Alignment
-	MaxWidthFunc         func() float32
-	FontSizeFunc         func() float32
-	QueuedFunc           func() bool
-	PreviewLinesFunc     func() int
-	AttachmentCountFunc  func() int
-	InlineTagsFunc       func() []InlineTag
-	InlineTagTintFunc    func() theme.Tint
-	OnInlineTagClickFunc func() func(InlineTag)
-	ReduceMotionFunc     func() bool
-	// ContentFunc supplies a replacement body builder or nil for Text.
-	// Content and Attachments read snapshots when mounted. Bind changing
-	// values to individual controls inside those slots.
-	ContentFunc func() func()
-	// ExpandedFunc switches the bound message, retiring the previous slots.
-	// Use a keyed ui.For or ui.DynamicOn for messages without a distinct signal.
-	ExpandedFunc func() *ui.Signal[bool]
 }
 
 type message struct {
 	Options
 	text     ui.Reader[string]
 	queued   ui.Reader[bool]
-	lines    ui.Reader[int]
+	lines    int
+	maxWidth float32
+	align    s.Alignment
 	runs     ui.Reader[*paragraph]
 	expanded *ui.Signal[bool]
 	tokens   ui.Reader[*theme.Tokens]
@@ -116,95 +100,99 @@ type message struct {
 	rowSize  ui.Reader[ui.Size]
 }
 
-func (m *message) count() int { return readers.Resolve(m.AttachmentCount, m.AttachmentCountFunc) }
-func (m *message) readingSize() float32 {
-	n := readers.Resolve(m.FontSize, m.FontSizeFunc)
-	if n > 0 && !math.IsInf(float64(n), 0) {
-		return n
-	}
-	return m.tokens.Get().Typography.ReadingSize
-}
-
-func (m Options) align() s.Alignment {
-	switch readers.Resolve(m.Alignment, m.AlignmentFunc) {
+func resolveAlignment(a Alignment) s.Alignment {
+	switch a {
 	case Center:
 		return s.Center
 	case Start:
 		return s.Start
+	default:
+		return s.End
 	}
-	return s.End
 }
 
-func (m *message) width() float32 {
-	n := readers.Resolve(m.MaxWidth, m.MaxWidthFunc)
-	if n > 0 && !math.IsInf(float64(n), 0) {
+func resolveMaxWidth(n float32, fullWidth bool) float32 {
+	if n > 0 && !math.IsNaN(float64(n)) && !math.IsInf(float64(n), 0) {
 		return n
 	}
-	if m.FullWidth {
+	if fullWidth {
 		return 0
 	}
 	return theme.UserBubbleRegularMaxWidth
 }
 
+func (m *message) readingSize(t *theme.Tokens) float32 {
+	if m.FontSize > 0 && !math.IsNaN(float64(m.FontSize)) && !math.IsInf(float64(m.FontSize), 0) {
+		return m.FontSize
+	}
+	return t.Typography.ReadingSize
+}
+
+func (m *message) hasInlineTags() bool {
+	return m.runs != nil && len(m.runs.Get().keys) > 0
+}
+
 // Bubble renders the complete message and its separate footer. Key each
 // message in a ui.For to retain local disclosure across reordering.
 func Bubble(o Options) ui.Element {
-	root := ui.Row().Style(s.Justify(o.align), s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true)).Role(ui.RoleGroup)
+	align := resolveAlignment(o.Alignment)
+	maxW := resolveMaxWidth(o.MaxWidth, o.FullWidth)
+	lines := o.PreviewLines
+	if lines == 0 {
+		lines = 6
+	}
+
+	root := ui.Row().Style(s.Justify(align), s.Width(s.Fill), s.MinWidth(0), s.NoShrink(true)).Role(ui.RoleGroup)
 	c := ui.Current()
 	rtl := mount.WatchRTL(c, root)
-	build := func(expanded *ui.Signal[bool]) {
-		if expanded == nil {
-			expanded = ui.NewSignal(false)
+	tokens := paintutil.ObserveTheme(root)
+
+	expanded := o.Expanded
+	if expanded == nil {
+		expanded = ui.NewSignal(false)
+	}
+	m := &message{
+		Options:  o,
+		lines:    lines,
+		maxWidth: maxW,
+		align:    align,
+		expanded: expanded,
+		tokens:   tokens,
+		rowSize:  root.Size(),
+		rtl:      rtl,
+		locale:   func() string { return i18n.ResolveLocaleIn(c) },
+	}
+	m.queued = ui.NewMemo(func() bool { return prop.ReadBool(o.Queued) })
+	m.text = ui.NewMemo(func() string { return prop.ReadText(o.Text) })
+	if len(o.InlineTags) > 0 {
+		m.runs = ui.NewMemoFunc(func() *paragraph { return m.paragraph() }, nil)
+	}
+
+	root.Children(func() {
+		column := ui.Column().Style(s.MinWidth(0), s.Shrink(1), s.Gap(8))
+		if m.maxWidth > 0 {
+			column.Style(s.MaxWidth(m.maxWidth))
 		}
-		m := &message{Options: o, expanded: expanded, tokens: theme.TokensOf(), rowSize: root.Size(), rtl: rtl, locale: func() string { return i18n.ResolveLocaleIn(c) }}
-		m.queued = ui.NewMemo(func() bool { return readers.Resolve(o.Queued, o.QueuedFunc) })
-		m.text = ui.NewMemo(func() string { return readers.Resolve(o.Text, o.TextFunc) })
-		m.lines = ui.NewMemo(func() int {
-			n := readers.Resolve(o.PreviewLines, o.PreviewLinesFunc)
-			if n == 0 {
-				return 6
-			}
-			return n
-		})
-		m.runs = ui.NewMemoFunc(m.paragraph, nil)
-		column := ui.Column().Style(s.MinWidth(0), s.Shrink(1), s.Gap(8), s.Dynamic(func() s.Attr {
-			if w := m.width(); w > 0 {
-				return s.MaxWidth(w)
-			}
-			return s.Attr{}
-		}))
 		if o.FullWidth {
 			column.Style(s.Width(s.Fill))
 		}
 		column.Children(func() {
-			body := ui.Column().Style(s.MinWidth(0), s.Gap(theme.SpaceControl), theme.Style(m.bodyStyle))
+			body := ui.Column().Style(s.MinWidth(0), s.Gap(theme.SpaceControl), theme.Style(func(t *theme.Tokens) s.Attr {
+				return m.bodyStyle(t)
+			}))
 			body.Children(func() {
-				render := func(content func()) {
-					if content != nil || o.Attachments != nil {
-						m.composite(content)
-						return
-					}
-					ui.Show(func() bool { return len(m.runs.Get().keys) > 0 }, func() { m.composite(nil) }, m.plain)
-				}
-				if o.ContentFunc == nil {
-					render(o.Content)
+				if o.Content != nil || o.Attachments != nil {
+					m.composite(o.Content)
 					return
 				}
-				ui.Dynamic(func() {
-					content := o.ContentFunc()
-					readers.Untrack(func() { render(content) })
-				})
+				if m.runs != nil {
+					ui.Show(func() bool { return m.hasInlineTags() }, func() { m.composite(nil) }, func() { m.plain() })
+					return
+				}
+				m.plain()
 			})
 			m.footer()
 		})
-	}
-
-	root.Children(func() {
-		if o.ExpandedFunc == nil {
-			build(o.Expanded)
-		} else {
-			ui.DynamicOn(o.ExpandedFunc, build)
-		}
 	})
 	return root
 }
@@ -227,7 +215,7 @@ func (m *message) bodyStyle(t *theme.Tokens) s.Attr {
 	if m.queued.Get() {
 		ink = t.Text.Secondary
 	}
-	text := s.Of(s.TextColor(ink), s.Font(t.Typography.ReadingFont), s.FontSize(m.readingSize()), s.LineHeight(theme.LineHeightBody))
+	text := s.Of(s.TextColor(ink), s.Font(t.Typography.ReadingFont), s.FontSize(m.readingSize(t)), s.LineHeight(theme.LineHeightBody))
 	if m.Unframed {
 		return text
 	}
@@ -243,19 +231,27 @@ func (m *message) bodyStyle(t *theme.Tokens) s.Attr {
 		edge = t.OLEDFrameBorder(theme.OLEDFrameRest)
 	}
 	left, right := t.Radius.Panel, t.Radius.Panel
-	if align := m.align(); align != s.Center {
-		if (align == s.Start) != m.rtl.Get() {
+	if m.align != s.Center {
+		if (m.align == s.Start) != m.rtl.Get() {
 			left = t.Radius.Micro
 		} else {
 			right = t.Radius.Micro
 		}
 	}
-	return s.Of(text, s.Padding(theme.SpaceControl, 16), s.Radius(t.Radius.Panel, t.Radius.Panel, right, left), s.Background(m.background(t)), s.BorderWidth(1), s.BorderColor(edge), elevation)
+	return s.Of(
+		text,
+		s.Padding(theme.SpaceControl, 16),
+		s.Radius(t.Radius.Panel, t.Radius.Panel, right, left),
+		s.Background(m.background(t)),
+		s.BorderWidth(1),
+		s.BorderColor(edge),
+		elevation,
+	)
 }
 
 func (m *message) more() string {
 	key := "speechBubbleMore"
-	if m.Attachments != nil || m.count() > 0 {
+	if m.Attachments != nil || m.AttachmentCount > 0 {
 		key = "speechBubbleMoreContent"
 	}
 	return i18n.TextFor(m.locale(), key, nil)
@@ -265,49 +261,31 @@ func (m *message) less() string { return i18n.TextFor(m.locale(), "speechBubbleL
 
 func (m *message) plain() {
 	ui.Show(func() bool { return m.text.Get() != "" }, func() {
-		ui.Show(func() bool { return m.lines.Get() < 0 }, func() {
+		if m.lines < 0 {
 			ui.Text(m.text.Get).PreserveSpaces().Style(s.MinWidth(0)).Selectable()
-		}, func() {
-			type textGeomKey struct {
-				lines int
-				font  string
-				size  float32
-			}
-			renderText := func() {
-				mount.KeyedAny(func() any {
-					return textGeomKey{
-						lines: m.lines.Get(),
-						font:  m.tokens.Get().Typography.ReadingFont,
-						size:  m.readingSize(),
-					}
-				}, func(v any) {
-					k := v.(textGeomKey)
-					expandabletext.Text(m.expanded, m.text.Get, expandabletext.Options{
-						Lines:          k.lines,
-						Font:           k.font,
-						FontSize:       k.size,
-						LineHeight:     theme.LineHeightBody,
-						FadeBackground: func() s.Color { return m.background(m.tokens.Get()) },
-						MoreLabel:      m.more,
-						LessLabel:      m.less,
-					})
-				})
-			}
-			if m.ReduceMotion || m.ReduceMotionFunc != nil {
-				localRed := readers.Func[bool](func() bool {
-					return m.ReduceMotion || (m.ReduceMotionFunc != nil && m.ReduceMotionFunc())
-				})
-				theme.WithReducedMotion(localRed, renderText)
-			} else {
-				renderText()
-			}
+			return
+		}
+		ui.DynamicOn(func() string {
+			t := m.tokens.Get()
+			return t.Typography.ReadingFont + "|" + strconv.FormatUint(uint64(math.Float32bits(m.readingSize(t))), 16)
+		}, func(_ string) {
+			t := m.tokens.Peek()
+			expandabletext.Text(m.expanded, m.text.Get, expandabletext.Options{
+				Lines:          m.lines,
+				Font:           t.Typography.ReadingFont,
+				FontSize:       m.readingSize(t),
+				LineHeight:     theme.LineHeightBody,
+				FadeBackground: func() s.Color { return m.background(m.tokens.Get()) },
+				MoreLabel:      func() string { return m.more() },
+				LessLabel:      func() string { return m.less() },
+			})
 		})
 	})
 }
 
 func (m *message) footer() {
 	meta := ui.NewMemo(func() string {
-		v := readers.Resolve(m.Metadata, m.MetadataFunc)
+		v := prop.ReadText(m.Metadata)
 		if v == "" && m.queued.Get() {
 			return i18n.TextFor(m.locale(), "speechBubbleQueued", nil)
 		}

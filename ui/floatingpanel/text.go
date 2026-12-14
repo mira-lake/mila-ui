@@ -14,48 +14,35 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/textarea"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // TextPanelOptions configures a focused text-editing floating panel suitable
 // for renaming sessions or projects, adding quick notes, and hosting auxiliary
 // helper actions such as prefix insertion or async title generation.
-//
-// Optional *Func fields reactively override their static counterparts when
-// non-nil.
 type TextPanelOptions struct {
 	PanelOptions
-	SourceFunc           func() Source
-	Label                string
-	LabelFunc            func() string
-	Placeholder          string
-	PlaceholderFunc      func() string
-	Multiline            bool
-	MultilineFunc        func() bool
-	MinLines             int
-	MinLinesFunc         func() int
-	MaxLines             int
-	MaxLinesFunc         func() int
-	SubmitLabel          string
-	SubmitLabelFunc      func() string
-	CancelLabel          string
-	CancelLabelFunc      func() string
-	ConfirmUnchanged     bool
-	ConfirmUnchangedFunc func() bool
-	Busy                 bool
-	BusyFunc             func() bool
-	BusyText             string
-	BusyTextFunc         func() string
-	Actions              func()
-	OnConfirm            func(Change) error
-	OnConfirmFunc        func() func(Change) error
+	Label            prop.Text
+	Placeholder      prop.Text
+	Multiline        bool
+	MinLines         int
+	MaxLines         int
+	SubmitLabel      prop.Text
+	CancelLabel      prop.Text
+	ConfirmUnchanged bool
+	Busy             prop.Bool
+	BusyText         prop.Text
+	Actions          func()
+	OnConfirm        func(Change) error
 }
 
 // TextPanel builds a floating text editor panel anchored to state's active
 // anchor. Mount once in the view with a caller-retained State.
 //
+// source supplies the live host-owned text source; advancing Source.Revision
+// re-seeds the draft and changing Source.ID closes the active editing session.
 // Opening a TextPanel (via OpenDraft or a fresh Open) initializes the draft
 // from source and clears stale validation errors. Single-line mode selects all
 // text on open and confirms on Enter; multiline mode places the caret at the
@@ -74,29 +61,20 @@ type TextPanelOptions struct {
 // Synchronous in-panel helpers may call state.ReplaceDraft(source.ID, next);
 // asynchronous helpers should capture state.DraftToken() before starting work
 // and apply the result on the UI thread with state.ReplaceDraftForToken(token,
-// next). Passing a nil state without StateFunc returns an empty element.
-func TextPanel(state *State, source Source, o TextPanelOptions) ui.Element {
-	if state == nil && o.StateFunc == nil {
+// next). Passing a nil state returns an empty element.
+func TextPanel(state *State, source func() Source, o TextPanelOptions) ui.Element {
+	if state == nil {
 		return ui.Element{}
 	}
 	snapshot := ui.NewMemoFunc(func() *Source {
-		return new(readers.Resolve(source, o.SourceFunc))
+		if source == nil {
+			return new(Source)
+		}
+		return new(source())
 	}, func(a, b *Source) bool { return *a == *b })
-	readOnConfirm := readers.Live(o.OnConfirm, o.OnConfirmFunc)
 	hooks := &textPanelHooks{
-		source:               snapshot,
-		readLabel:            readers.Value(o.Label, o.LabelFunc),
-		readPlaceholder:      readers.Value(o.Placeholder, o.PlaceholderFunc),
-		readMultiline:        readers.Value(o.Multiline, o.MultilineFunc),
-		readMinLines:         readers.Value(o.MinLines, o.MinLinesFunc),
-		readMaxLines:         readers.Value(o.MaxLines, o.MaxLinesFunc),
-		readSubmitLabel:      readers.Value(o.SubmitLabel, o.SubmitLabelFunc),
-		readCancelLabel:      readers.Value(o.CancelLabel, o.CancelLabelFunc),
-		readConfirmUnchanged: readers.Value(o.ConfirmUnchanged, o.ConfirmUnchangedFunc),
-		readBusy:             readers.Value(o.Busy, o.BusyFunc),
-		readBusyText:         readers.Value(o.BusyText, o.BusyTextFunc),
-		actions:              o.Actions,
-		readOnConfirm:        readOnConfirm,
+		source: snapshot,
+		opts:   o,
 	}
 	return buildPanel(state, o.PanelOptions, nil, nil, hooks)
 }
@@ -122,15 +100,24 @@ func renderTextPanelBody(
 	paintedGen *uint64,
 	paintedEpoch *uint64,
 	isUnavailableNow func() bool,
-	currentSession func() (uint64, uint64, bool),
 ) {
-	c := d.c
 	st := d.st
 	t := d.text
-	snapSig := st.snapSignal()
-	errMemo := ui.NewMemo(func() string { return snapSig.Get().errText })
-	focusReqMemo := ui.NewMemo(func() uint64 { return snapSig.Get().focusReqSeq })
-	selReqMemo := ui.NewMemo(func() uint64 { return snapSig.Get().selReqSeq })
+	verSig := st.verSignal()
+	errMemo := ui.NewMemo(func() string {
+		_ = verSig.Get()
+		return st.core.Error()
+	})
+	focusReqMemo := ui.NewMemo(func() uint64 {
+		_ = verSig.Get()
+		return st.focusReqSeq
+	})
+	selReqMemo := ui.NewMemo(func() uint64 {
+		_ = verSig.Get()
+		return st.selReqSeq
+	})
+	busyMemo := ui.NewMemo(func() bool { return prop.ReadBool(t.opts.Busy) })
+	readPlaceholder := func() string { return prop.ReadText(t.opts.Placeholder) }
 
 	specMemo := textSpec(d)
 
@@ -138,9 +125,10 @@ func renderTextPanelBody(
 	// keying the editor by (gen, epoch, multiline) so each replacement starts
 	// with isolated buffer ownership, clean undo history, and fresh IME state.
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6)).Children(func() {
-		mount.Session(func() (textEditorKey, bool) {
+		var curKey textEditorKey
+		mount.KeyedString(func() string {
 			spec := specMemo.Get()
-			multi := spec.MinLines > 0 && t.readMultiline()
+			multi := spec.MinLines > 0 && t.opts.Multiline
 			k := textEditorKey{
 				gen:       session.openGen,
 				epoch:     epochMemo.Get(),
@@ -150,8 +138,10 @@ func renderTextPanelBody(
 				k.minLines = spec.MinLines
 				k.maxLines = spec.MaxLines
 			}
-			return k, true
-		}, func(k textEditorKey) {
+			curKey = k
+			return k.String()
+		}, func(_ string) {
+			k := curKey
 			initDraft := st.core.Draft
 			editSig := ui.NewSignal(initDraft)
 			hub := overlay.NewInputHub()
@@ -170,10 +160,10 @@ func renderTextPanelBody(
 				if k.multiline {
 					ta := textarea.TextArea(editSig, textarea.Options{
 						Label:       labelFn,
-						Placeholder: t.readPlaceholder,
+						Placeholder: readPlaceholder,
 						MinLines:    k.minLines,
 						MaxLines:    k.maxLines,
-						ReadOnly:    t.readBusy,
+						ReadOnly:    busyMemo.Get,
 						Invalid:     invalidFn,
 					})
 					editorEl = ta.Element
@@ -185,8 +175,8 @@ func renderTextPanelBody(
 				} else {
 					in := input.Input(editSig, input.Options{
 						Label:       labelFn,
-						Placeholder: t.readPlaceholder,
-						ReadOnly:    t.readBusy,
+						Placeholder: readPlaceholder,
+						ReadOnly:    busyMemo.Get,
 						Invalid:     invalidFn,
 					})
 					editorEl = in.Element
@@ -231,18 +221,18 @@ func renderTextPanelBody(
 				// placeholder color cleanly on blur, busy, typing, or IME composition.
 				showShifted := ui.NewMemo(func() bool {
 					return floatingpanelcore.ShowShiftedPlaceholder(
-						t.readPlaceholder(),
+						readPlaceholder(),
 						editSig.Get(),
 						preedit.MarkedReader().Get(),
 						openForSession.Get() && editorEl.Focused(),
-						t.readBusy(),
+						busyMemo.Get(),
 					)
 				})
-				editorEl.Style(s.Dynamic(func() s.Attr {
+				editorEl.Style(s.PlaceholderColor(func() s.Color {
 					if showShifted.Get() {
-						return s.PlaceholderColor(s.Transparent)
+						return s.Transparent
 					}
-					return s.PlaceholderColor(d.tokens.Get().Text.Muted)
+					return d.tokens.Get().Text.Muted
 				}))
 
 				ui.Show(showShifted, func() {
@@ -266,17 +256,11 @@ func renderTextPanelBody(
 						)
 					}
 					phBox.PassThrough(true).IgnoreInput(true).AccessHidden(true).Children(func() {
-						ph := ui.Text(t.readPlaceholder).Style(
+						ph := ui.Text(readPlaceholder).Style(
 							s.LineHeight(1.5),
 							s.Width(s.Fill),
 							s.MinWidth(0),
-							s.Dynamic(func() s.Attr {
-								tok := d.tokens.Get()
-								return s.Of(
-									s.FontSize(tok.Typography.Body),
-									s.TextColor(tok.Text.Muted),
-								)
-							}),
+							paintutil.MutedBody(d.tokens),
 						)
 						if !k.multiline {
 							ph.Style(s.SingleLine(true))
@@ -295,10 +279,20 @@ func renderTextPanelBody(
 
 				// React to subsequent focus / SelectDraft / SetError requests while
 				// staying on the same epoch.
-				reqInit := false
-				readers.WatchSnapshot(func() [2]uint64 {
-					return [2]uint64{focusReqMemo.Get(), selReqMemo.Get()}
-				}, func(_, _ [2]uint64) {
+				var (
+					reqInit bool
+					lastFoc uint64
+					lastSel uint64
+					reqRev  uint64
+				)
+				readers.WatchUint64(func() uint64 {
+					f, sel := focusReqMemo.Get(), selReqMemo.Get()
+					if !reqInit || f != lastFoc || sel != lastSel {
+						lastFoc, lastSel = f, sel
+						reqRev++
+					}
+					return reqRev
+				}, func(_, _ uint64) {
 					if !reqInit {
 						reqInit = true
 						return
@@ -350,31 +344,31 @@ func renderTextPanelBody(
 	})
 
 	// Optional busy indicator row.
-	showBusyRow := ui.NewMemo(func() bool {
-		return t.readBusy() && t.readBusyText() != ""
-	})
-	ui.Show(showBusyRow, func() {
-		ui.Row().Style(
-			s.Width(s.Fill),
-			s.Align(s.Center),
-			s.Gap(6),
-		).Children(func() {
-			theme.WithReducedMotion(d.reducedMemo, func() {
+	if t.opts.Busy != nil && t.opts.BusyText != nil {
+		showBusyRow := ui.NewMemo(func() bool {
+			return busyMemo.Get() && prop.ReadText(t.opts.BusyText) != ""
+		})
+		ui.Show(showBusyRow, func() {
+			ui.Row().Style(
+				s.Width(s.Fill),
+				s.Align(s.Center),
+				s.Gap(6),
+			).Children(func() {
 				spinner.Spinner(spinner.Options{
 					Size:  spinner.XSmall,
 					Color: func() s.Color { return d.tokens.Get().Action.Primary },
-				}).AccessHidden(true)
-			}).Style(s.NoShrink(true))
-			ui.Text(t.readBusyText).Style(
-				s.SingleLine(true),
-				s.MinWidth(0),
-				paintutil.Caption(d.tokens),
-			)
+				}).AccessHidden(true).Style(s.NoShrink(true))
+				ui.Text(t.opts.BusyText).Style(
+					s.SingleLine(true),
+					s.MinWidth(0),
+					paintutil.Caption(d.tokens),
+				)
+			})
 		})
-	})
+	}
 
 	// Optional host helper actions row.
-	if t.actions != nil {
+	if t.opts.Actions != nil {
 		ui.Row().
 			Key("fp-actions").
 			Style(
@@ -383,10 +377,8 @@ func renderTextPanelBody(
 				s.Align(s.Center),
 				s.Gap(8),
 			).
-			Children(t.actions)
+			Children(t.opts.Actions)
 	}
-	_ = c
-	_ = currentSession
 }
 
 func handleTextPanelKey(
@@ -402,7 +394,7 @@ func handleTextPanelKey(
 	t := d.text
 	curr := st.core.MatchesSession(k.gen, k.epoch)
 	composing := preedit != nil && preedit.Composing(tk)
-	busy := ui.Untrack(t.readBusy)
+	busy := readers.PeekBool(t.opts.Busy)
 	dec := evaluateEditorKey(tk, k.multiline, busy, curr, composing)
 	if dec.Action == floatingpanelcore.TextKeyNone {
 		return dec.Consumed
@@ -433,7 +425,7 @@ func renderTextPanelFooter(
 	t := d.text
 
 	specMemo := textSpec(d)
-	busyMemo := ui.NewMemo(t.readBusy)
+	busyMemo := ui.NewMemo(func() bool { return prop.ReadBool(t.opts.Busy) })
 
 	cancelLabel := func() string {
 		sp := specMemo.Get()
@@ -478,16 +470,15 @@ func renderTextPanelFooter(
 
 func textSpec(d panelStateDeps) *ui.Memo[*floatingpanelcore.TextSpec] {
 	t := d.text
-	specMemo := ui.NewMemoFunc(func() *floatingpanelcore.TextSpec {
+	return ui.NewMemoFunc(func() *floatingpanelcore.TextSpec {
 		return new(floatingpanelcore.ResolveTextSpec(floatingpanelcore.TextSpecInput{
-			Title:       d.readTitle(),
-			Label:       t.readLabel(),
-			SubmitLabel: t.readSubmitLabel(),
-			CancelLabel: t.readCancelLabel(),
-			Multiline:   t.readMultiline(),
-			MinLines:    t.readMinLines(),
-			MaxLines:    t.readMaxLines(),
+			Title:       prop.ReadText(d.opts.Title),
+			Label:       prop.ReadText(t.opts.Label),
+			SubmitLabel: prop.ReadText(t.opts.SubmitLabel),
+			CancelLabel: prop.ReadText(t.opts.CancelLabel),
+			Multiline:   t.opts.Multiline,
+			MinLines:    t.opts.MinLines,
+			MaxLines:    t.opts.MaxLines,
 		}))
 	}, func(a, b *floatingpanelcore.TextSpec) bool { return *a == *b })
-	return specMemo
 }

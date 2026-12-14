@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func placementActions(n int) []menu.ActionItem {
@@ -47,8 +48,8 @@ func TestActionMenuPlacementFirstOpenAndReopen(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.PaddingLeft(560), s.PaddingTop(top), s.Align(s.Start)).Children(func() {
 			menu.ActionMenu(state, menu.ActionMenuOptions{
-				TriggerLabel: "Actions", Title: "Workspace", Detail: "Available commands",
-				Actions: placementActions(14),
+				TriggerLabel: prop.Str("Actions"), Title: prop.Str("Workspace"), Detail: prop.Str("Available commands"),
+				Actions: func() []menu.ActionItem { return placementActions(14) },
 			}, ui.Element{})
 		})
 	}, testkit.WithSize(1440, 900), testkit.WithReduceMotion(true)).Tester
@@ -83,7 +84,7 @@ func TestActionMenuPlacementFollowsScrollAndResize(t *testing.T) {
 		ui.ScrollView().Style(s.Width(s.Fill), s.Height(s.Fill)).TrackScroll(scroll).Children(func() {
 			ui.Column().Style(s.Height(1600), s.Width(s.Fill), s.Padding(760, 0, 0, 480), s.Align(s.Start)).Children(func() {
 				menu.ActionMenu(state, menu.ActionMenuOptions{
-					TriggerLabel: "Actions", Actions: placementActions(15),
+					TriggerLabel: prop.Str("Actions"), Actions: func() []menu.ActionItem { return placementActions(15) },
 					OnDismiss: func() { dismissed++ },
 				}, ui.Element{})
 			})
@@ -129,9 +130,11 @@ func TestActionMenuPlacementTracksContentAndHeight(t *testing.T) {
 	height := ui.NewSignal[float32](0)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(370, 0, 0, 480), s.Align(s.Start)).Children(func() {
-			menu.ActionMenu(state, menu.ActionMenuOptions{
-				TriggerLabel: "Actions", TitleFunc: title.Get, ActionsFunc: actions.Get, MaxHeightFunc: height.Get,
-			}, ui.Element{})
+			ui.DynamicOn(height.Get, func(maxH float32) {
+				menu.ActionMenu(state, menu.ActionMenuOptions{
+					TriggerLabel: prop.Str("Actions"), Title: title.Get, Actions: actions.Get, MaxHeight: maxH,
+				}, ui.Element{})
+			})
 		})
 	}, testkit.WithSize(1200, 780), testkit.WithReduceMotion(true))
 	tt := h.Tester
@@ -142,8 +145,12 @@ func TestActionMenuPlacementTracksContentAndHeight(t *testing.T) {
 	checkActionPlacement(t, tt, ui.SideRight)
 	height.Set(220)
 	tt.Frame()
+	state.Open.Set(true)
+	tt.Frame()
 	checkActionPlacement(t, tt, ui.SideBottom)
 	height.Set(0)
+	tt.Frame()
+	state.Open.Set(true)
 	tt.Frame()
 	checkActionPlacement(t, tt, ui.SideRight)
 	actions.Set(placementActions(3))
@@ -167,7 +174,7 @@ func TestActionMenuPlacementFollowsPoseAndKeepsSubmenu(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20, 0, 0, 480), s.Align(s.Start)).Children(func() {
 			menu.ActionMenu(state, menu.ActionMenuOptions{
-				TriggerLabel: "Actions", Actions: list,
+				TriggerLabel: prop.Str("Actions"), Actions: func() []menu.ActionItem { return list },
 			}, ui.Element{}).Style(ui.LivePose(pose))
 		})
 	}, testkit.WithSize(1200, 900), testkit.WithReduceMotion(true))
@@ -204,7 +211,7 @@ func TestActionMenuPlacementNarrowWindow(t *testing.T) {
 	x := ui.NewSignal[float32](156)
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.PaddingTop(320), s.PaddingLeft(x), s.Align(s.Start)).Children(func() {
-			menu.ActionMenu(state, menu.ActionMenuOptions{TriggerLabel: "Actions", Actions: placementActions(14)}, ui.Element{})
+			menu.ActionMenu(state, menu.ActionMenuOptions{TriggerLabel: prop.Str("Actions"), Actions: func() []menu.ActionItem { return placementActions(14) }}, ui.Element{})
 		})
 	}, testkit.WithSize(360, 700), testkit.WithReduceMotion(true))
 	tt := h.Tester
@@ -241,8 +248,8 @@ func TestTallContextMenuKeepsLastActionVisible(t *testing.T) {
 					}
 					target.Children(func() {
 						menu.ActionMenu(state, menu.ActionMenuOptions{
-							ContextOnly: true, ObjectID: "project", Title: "Workspace", Detail: "Available commands",
-							ActionsFunc: func() []menu.ActionItem {
+							ContextOnly: true, ObjectID: prop.Str("project"), Title: prop.Str("Workspace"), Detail: prop.Str("Available commands"),
+							Actions: func() []menu.ActionItem {
 								if !state.IsContextOpen() {
 									return nil
 								}
@@ -280,8 +287,8 @@ func TestTallContextMenuUsesPointOnWideTarget(t *testing.T) {
 					}
 					target.Children(func() {
 						menu.ActionMenu(state, menu.ActionMenuOptions{
-							ContextOnly: true, ObjectID: "project", Title: "Workspace",
-							Actions: placementActions(14),
+							ContextOnly: true, ObjectID: prop.Str("project"), Title: prop.Str("Workspace"),
+							Actions: func() []menu.ActionItem { return placementActions(14) },
 						}, target)
 					})
 				})

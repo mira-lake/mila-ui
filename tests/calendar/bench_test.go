@@ -13,21 +13,19 @@ import (
 func newCalendarMonthRangeBenchTester(tb testing.TB) *testkit.Harness {
 	tb.Helper()
 	today := time.Date(2026, time.November, 12, 0, 0, 0, 0, time.UTC)
-	val := calendar.CalendarValue{
+	val := newCalValue(calendar.CalendarValue{
 		DateRange: calendar.DateRange{
 			Start: today.AddDate(0, 0, -4),
 			End:   today.AddDate(0, 0, 10),
 		},
-	}
+	})
 	var state calendar.State
 	tt := testkit.New(tb, func() {
-		calendar.Calendar(&state, calendar.Options{
-			Label:  "Reporting period",
+		calendar.Calendar(&state, val, calendar.Options{
 			Mode:   calendar.CalendarRange,
-			Value:  val,
-			Today:  today,
+			Today:  constTime(today),
 			Months: 2,
-		})
+		}).Label("Reporting period")
 	}, testkit.WithSize(680, 420), testkit.WithMode(theme.AppearanceLight))
 	tt.Frame()
 	return tt

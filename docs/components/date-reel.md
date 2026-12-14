@@ -19,6 +19,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -46,27 +47,29 @@ func (m *Model) View() {
 
 	ui.Column().Style(s.Gap(16), s.Padding(20)).Children(func() {
 		calendar.DateReel(&m.Inline, m.SendAt, calendar.DateReelOptions{
-			Label:      "Send later",
-			Title:      "Send later",
-			Today:      m.Today,
+			Label:      prop.Str("Send later"),
+			Title:      prop.Str("Send later"),
+			Today:      func() time.Time { return m.Today },
 			Clock:      calendar.DateReelClock12,
 			MinuteStep: 5,
-			Presets: []calendar.DateReelPreset{
-				{ID: "tonight", Label: "Tonight 6:00 PM", Time: time.Date(2026, time.November, 12, 18, 0, 0, 0, loc)},
-				{ID: "tomorrow", Label: "Tomorrow 9:00 AM", Time: time.Date(2026, time.November, 13, 9, 0, 0, 0, loc)},
+			Presets: func() []calendar.DateReelPreset {
+				return []calendar.DateReelPreset{
+					{ID: "tonight", Label: "Tonight 6:00 PM", Time: time.Date(2026, time.November, 12, 18, 0, 0, 0, loc)},
+					{ID: "tomorrow", Label: "Tomorrow 9:00 AM", Time: time.Date(2026, time.November, 13, 9, 0, 0, 0, loc)},
+				}
 			},
-			ConfirmLabel: "Schedule",
+			ConfirmLabel: prop.Str("Schedule"),
 			ShowCancel:   true,
 		})
 
 		calendar.DateReelPicker(&m.Field, m.PublishAt, calendar.DateReelPickerOptions{
 			DateReelOptions: calendar.DateReelOptions{
-				Label:      "Publish at",
-				Today:      m.Today,
+				Label:      prop.Str("Publish at"),
+				Today:      func() time.Time { return m.Today },
 				Clock:      calendar.DateReelClock24,
 				MinuteStep: 5,
 			},
-			Placeholder: "Select date and time",
+			Placeholder: prop.Str("Select date and time"),
 			Clearable:   true,
 		})
 	})
@@ -95,11 +98,9 @@ func (m *Model) View() {
 ## Draft separation and confirmation
 
 - Keep one `DateReelState` (inline) or `DateReelFieldState` (popover field) per
-  logical field and window. Bind changing settings through `ClockFunc`,
-  `TodayFunc`, `ConstraintsFunc` or the corresponding option function.
-  `ValueFunc` selects a different signal. Use `StateFunc` for the inline state
-  and `FieldStateFunc` for the picker, which owns its popover state and ignores
-  the embedded `StateFunc`.
+  logical field and window. Dynamic option fields (`Today`, `Constraints`,
+  `Presets`, `Accent`, `ReadOnly`, and labels) accept getter functions directly;
+  use `ui.DynamicOn` to swap state, signal, or static mode settings (`Layout`, `Clock`, `MinuteStep`).
 - **Draft edits** — Spinning drums, clicking visible curved slots,
   typing digits/letters or choosing `Presets` modifies only the draft. Read
   `Draft()` in a binding for a live preview. Constraint changes leave the
@@ -159,7 +160,7 @@ other locales retain their CLDR ordering and punctuation.
   3/6 hours, ~15 minutes), `Home`/`End` jump to column bounds, `Left`/`Right`
   move across columns (mirrored in RTL), digits/letters match slots by typeahead,
   and `Enter` confirms. Polite live announcements fire once motion settles.
-- **Reduced motion & idle budget**: `ReduceMotion` (or system reduced-motion
+- **Reduced motion & idle budget**: `theme.WithReducedMotion` (or system reduced-motion
   preference) jumps directly to target slots with zero pending frames. At rest, or
   upon closing/disabling, no timers or frame requests remain active, and rendering
   evaluates only the 11 visible cylinder slots around the current angle.

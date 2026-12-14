@@ -1,7 +1,6 @@
 package menu
 
 import (
-	"slices"
 	"strconv"
 
 	"github.com/egoist/mygo/ui"
@@ -73,10 +72,22 @@ func mountRows(order func() []rowSlot, build func(rowSlot)) {
 		}
 		previous = next
 		return next
-	}, func(a, b *rowOrder) bool { return slices.Equal(a.keys, b.keys) })
+	}, func(a, b *rowOrder) bool { return sameStrings(a.keys, b.keys) })
 	ui.For(func() []string { return rows.Get().keys }, func(key string) string { return key }, func(key string) {
 		build(rows.Peek().slots[key])
 	})
+}
+
+func sameStrings(a, b []string) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i] != b[i] {
+			return false
+		}
+	}
+	return true
 }
 
 func (r *rowOrder) matches(key string, slot rowSlot) bool {

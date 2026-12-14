@@ -2,7 +2,9 @@ package calendar
 
 import (
 	"fmt"
+	"strconv"
 	"time"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -14,41 +16,31 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// Options configures an inline shared calendar. Value and OnChange are
-// caller-owned. Today is an optional deterministic local-day seed, otherwise
-// the window clock is used. WeekStartsOn nil follows Context.Region.
-// Optional *Func fields override their static counterparts reactively when non-nil.
+// Options configures an inline shared calendar. Today is an optional
+// deterministic local-day seed; when nil or zero, the window clock is used.
+// WeekStartsOn nil follows Context.Region. Set accessible labels and disabled
+// state directly on the returned Element via .Label(...) and .Disabled(...).
 type Options struct {
-	Label            string
-	LabelFunc        func() string
-	Value            CalendarValue
-	ValueFunc        func() CalendarValue
-	Mode             CalendarMode
-	ModeFunc         func() CalendarMode
-	Constraints      DateConstraints
-	ConstraintsFunc  func() DateConstraints
-	Today            time.Time
-	TodayFunc        func() time.Time
-	WeekStartsOn     *time.Weekday
-	WeekStartsOnFunc func() *time.Weekday
-	Months           int
-	MonthsFunc       func() int
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReadOnly         bool
-	ReadOnlyFunc     func() bool
-
+	// Mode chooses single-day, multiple-day, range, week, month, quarter, or year selection.
+	Mode CalendarMode
+	// Constraints dynamically blocks days outside inclusive bounds or matching DisabledDate.
+	Constraints func() DateConstraints
+	// Today optionally supplies a deterministic local-day reference.
+	Today func() time.Time
+	// WeekStartsOn overrides the first weekday when non-nil; nil follows Context.Region.
+	WeekStartsOn *time.Weekday
+	// Months chooses 1 or 2 visible months for day grids (2 collapses to 1 below 700 DIP).
+	Months int
+	// ReadOnly allows navigation and focus without changing the selection.
+	ReadOnly prop.Bool
 	// ShowToday adds a current-day/unit pick for single selection, or a
 	// navigation-only Back to today action for multiple/range selection.
-	ShowToday     bool
-	ShowTodayFunc func() bool
-
-	// StateFunc optionally supplies a reactive *State overriding the state argument.
-	StateFunc func() *State
-
+	ShowToday bool
+	// OnChange runs after a valid pick writes a detached copy to value.
 	OnChange func(CalendarValue)
 }
 
@@ -97,7 +89,7 @@ func calendarTextFor(c *ui.Context, key string) string {
 }
 
 func calendarToday(c *ui.Context, today time.Time) time.Time {
-	if today.IsZero() {
+	if today.IsZero() && c != nil {
 		today = c.Now()
 	}
 	return calendarcore.Civil(today)
@@ -136,13 +128,21 @@ func calendarLayoutMetrics() calendarcore.CalendarMetrics {
 // Calendar draws one or two months, or a month/quarter/year unit grid. Native
 // ButtonBase owns activation, focus, disabled state and accessibility. The
 // shared date navigation adds arrows, week Home/End, PageUp/Down and Shift+Page
-// for years without changing the selection. Enter/Space selects. No host I/O.
-// Passing a nil state (with nil StateFunc) returns an empty element.
-func Calendar(state *State, o Options) ui.Element {
-	if state == nil && o.StateFunc == nil {
+// for years without changing the selection. Enter/Space selects and writes a
+// detached CalendarValue copy to value before invoking OnChange. Construct
+// value with ui.NewSignalFunc(CalendarValue{}, nil) because CalendarValue
+// contains a Days slice. Passing a nil state or nil value returns an empty
+// element.
+func Calendar(state *State, value *ui.Signal[CalendarValue], o Options) ui.Element {
+	if state == nil || value == nil {
 		return ui.Element{}
 	}
-	return calendarView(state, o, nil)
+	return calendarView(state, value.Get, o, false, func(next CalendarValue) {
+		value.Set(cloneCalendarValue(next))
+		if o.OnChange != nil {
+			o.OnChange(cloneCalendarValue(next))
+		}
+	})
 }
 
 func isCalendarNavKey(k ui.Key) bool {
@@ -184,43 +184,27 @@ type calendarViewSnap struct {
 	keyCandidate time.Time
 }
 
-func calendarView(state *State, o Options, stickyHeaderBg func(*theme.Tokens) s.Color) ui.Element {
+func calendarView(
+	state *State,
+	readValue func() CalendarValue,
+	o Options,
+	stickyHeader bool,
+	onPick func(CalendarValue),
+) ui.Element {
 	c := ui.Current()
-
-	stateSource := ui.NewMemo(readers.Live(state, o.StateFunc))
-	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
-	readValue := readers.Fixed(cloneCalendarValue(o.Value))
-	if value := o.ValueFunc; value != nil {
-		m := calendarValueMemo(func() CalendarValue { return cloneCalendarValue(value()) })
-		readValue = func() CalendarValue { return *m.Get() }
-	}
-	readMode := readers.Value(o.Mode, o.ModeFunc)
-	constraints := constraintsMemo(o.Constraints, o.ConstraintsFunc)
-	todaySource := todayMemo(o.Today, o.TodayFunc)
-	readWeekStartsOn := readers.Value(o.WeekStartsOn, o.WeekStartsOnFunc)
-	readMonths := readers.Value(o.Months, o.MonthsFunc)
-	readOwnDis, ownDisDyn := readers.Option(o.Disabled, o.DisabledFunc)
-	readReadOnly := readers.Value(o.ReadOnly, o.ReadOnlyFunc)
-	readShowToday := readers.Value(o.ShowToday, o.ShowTodayFunc)
+	ctx := weak.Make(c)
+	fixedFirst := copyWeekdayPtr(o.WeekStartsOn)
+	valueMemo := calendarValueMemo(readValue)
 
 	root := ui.Column().Role(ui.RoleTable).BaseStyle(calendarRootBase)
-	if labelDyn || o.Label != "" {
-		root.Label(readLabel)
-	}
-
-	probe := paintutil.ObserveHost(root)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(root)
+	effDis := paintutil.EffectiveDisabled(root)
 	rtlReader := mount.WatchRTL(c, root)
 	winHidden := c.WindowHidden()
 
-	effDisabled := func() bool {
-		own := readOwnDis()
-		inherited := probe.Get()
-		return own || inherited
-	}
-
 	var daySlots [calendarcore.MaxDaySlots]handlepool.Slot
 	var unitSlots [calendarcore.MaxUnitCells]handlepool.Slot
+	var body ui.Element
 	ui.OnCleanup(func() {
 		for i := range daySlots {
 			daySlots[i].Release()
@@ -228,11 +212,13 @@ func calendarView(state *State, o Options, stickyHeaderBg func(*theme.Tokens) s.
 		for i := range unitSlots {
 			unitSlots[i].Release()
 		}
+		body = ui.Element{}
 	})
 
 	hasFocusedDay := func() bool {
 		for i := range daySlots {
-			if ui.Untrack(daySlots[i].Focused) {
+			slot := &daySlots[i]
+			if ui.Untrack(func() bool { return slot.Focused() }) {
 				return true
 			}
 		}
@@ -240,7 +226,8 @@ func calendarView(state *State, o Options, stickyHeaderBg func(*theme.Tokens) s.
 	}
 	hasFocusedUnit := func() bool {
 		for i := range unitSlots {
-			if ui.Untrack(unitSlots[i].Focused) {
+			slot := &unitSlots[i]
+			if ui.Untrack(func() bool { return slot.Focused() }) {
 				return true
 			}
 		}
@@ -251,16 +238,12 @@ func calendarView(state *State, o Options, stickyHeaderBg func(*theme.Tokens) s.
 	var lastWX, lastWY float32
 	var lastOver bool
 
-	var body ui.Element
 	root.Children(func() {
 		body = ui.Column().BaseStyle(calendarBodyBase)
-		if ownDisDyn || o.Disabled {
-			body.Disabled(readOwnDis)
-		}
 	})
 
 	anchorPointer := func(st *State) {
-		if st != nil && st.nav.KeyNav {
+		if st != nil && st.nav.KeyNav && body.Valid() {
 			st.nav.TrackPointer(lastWX, lastWY, lastOver, toCoreRect(body.Bounds()))
 		}
 	}
@@ -272,127 +255,178 @@ func calendarView(state *State, o Options, stickyHeaderBg func(*theme.Tokens) s.
 		}
 	})
 	body.OnPointerMove(func(x, y float32) {
-		wx, wy := body.LocalToWindow(x, y)
-		lastWX, lastWY, lastOver = wx, wy, true
-		st := stateSource.Peek()
-		if st == nil || !st.nav.KeyNav {
+		if !body.Valid() {
 			return
 		}
-		st.nav.TrackPointer(wx, wy, true, toCoreRect(body.Bounds()))
-		if !st.nav.KeyNav {
-			st.bump()
+		wx, wy := body.LocalToWindow(x, y)
+		lastWX, lastWY, lastOver = wx, wy, true
+		if !state.nav.KeyNav {
+			return
+		}
+		state.nav.TrackPointer(wx, wy, true, toCoreRect(body.Bounds()))
+		if !state.nav.KeyNav {
+			state.bump()
 		}
 	})
 	body.ObserveInput(func(ev ui.InputEvent) {
-		st := stateSource.Peek()
-		if st == nil {
-			return
-		}
 		switch ev.Kind {
 		case ui.InputPointerDown:
-			if st.nav.KeyNav || st.nav.PointerAnchorOK {
-				st.nav.ClearTransient()
-				st.bump()
+			if state.nav.KeyNav || state.nav.PointerAnchorOK {
+				state.nav.ClearTransient()
+				state.bump()
 			}
 		case ui.InputKeyDown:
 			if isCalendarNavKey(ev.Key) {
-				st.nav.EnterKeyNav()
-				st.nav.TrackPointer(lastWX, lastWY, lastOver, toCoreRect(body.Bounds()))
-				st.bump()
+				state.nav.EnterKeyNav()
+				if body.Valid() {
+					state.nav.TrackPointer(lastWX, lastWY, lastOver, toCoreRect(body.Bounds()))
+				}
+				state.bump()
 			}
 		}
 	})
 
-	calMemo := ui.NewMemoFunc(func() *calendarViewSnap {
-		st := stateSource.Get()
-		_ = st.version()
+	calMemo := buildCalendarSnapMemo(ctx, state, valueMemo, o, fixedFirst, effDis, winHidden, rtlReader, body, hasFocusedDay, hasFocusedUnit)
+	previewMemo := buildCalendarPreviewMemo(calMemo, hoverSlotSig)
+
+	pick := func(d time.Time) {
+		sn := calMemo.Peek()
+		if sn == nil || sn.state == nil || sn.disabled || sn.readOnly || effDis.Peek() || readers.PeekBool(o.ReadOnly) {
+			return
+		}
+		next, ok := calendarcore.TryPick(sn.val, d, calendarcore.Mode(sn.mode), sn.cons, sn.first)
+		if !ok {
+			return
+		}
+		sn.state.nav.SetCursor(calendarcore.Civil(d))
+		sn.state.bump()
+		if onPick != nil {
+			onPick(cloneCalendarValue(fromCoreValue(next)))
+		}
+	}
+
+	mountCalendarMonths(ctx, body, tokens, calMemo, previewMemo, hoverSlotSig, &daySlots, &unitSlots, stickyHeader, pick, anchorPointer)
+
+	// Clear hover slot when calendar becomes disabled or window hides.
+	readers.WatchBool(func() bool {
+		dis := effDis.Get()
+		hid := winHidden.Get()
+		return dis || hid
+	}, func(off, _ bool) {
+		if off {
+			hoverSlotSig.Set(-1)
+		}
+	})
+
+	bindCalendarFocus(calMemo, &daySlots, &unitSlots)
+	return root
+}
+
+func buildCalendarSnapMemo(
+	ctx weak.Pointer[ui.Context],
+	state *State,
+	valueMemo *ui.Memo[*CalendarValue],
+	o Options,
+	fixedFirst *time.Weekday,
+	effDis ui.Reader[bool],
+	winHidden ui.Reader[bool],
+	rtlReader ui.Reader[bool],
+	body ui.Element,
+	hasFocusedDay func() bool,
+	hasFocusedUnit func() bool,
+) *ui.Memo[*calendarViewSnap] {
+	return ui.NewMemoFunc(func() *calendarViewSnap {
+		c := ctx.Value()
+		if c == nil {
+			return &calendarViewSnap{}
+		}
+		_ = state.version()
 		locale := c.Locale()
-		today := calendarToday(c, *todaySource.Get())
-		mode := readMode()
-		coreMode := calendarcore.Mode(mode)
-		val := toCoreValue(readValue())
-		cons := toCoreConstraints(*constraints.Get())
-		first := calendarFirst(c, readWeekStartsOn())
-		monthsReq := readMonths()
-		disabled := effDisabled()
-		readOnly := readReadOnly()
-		showToday := readShowToday()
+		today := calendarToday(c, readToday(o.Today))
+		coreMode := calendarcore.Mode(o.Mode)
+		val := toCoreValue(*valueMemo.Get())
+		cons := toCoreConstraints(readConstraints(o.Constraints))
+		first := calendarFirst(c, fixedFirst)
+		disabled := effDis.Get()
+		readOnly := prop.ReadBool(o.ReadOnly)
 		hidden := winHidden.Get()
 		rtl := rtlReader.Get()
-		focusWithin := body.FocusWithin()
+		focusWithin := body.Valid() && body.FocusWithin()
 		winSize := c.Size().Get()
 
 		snap := &calendarViewSnap{
-			state:     st,
+			state:     state,
 			locale:    locale,
 			today:     today,
-			mode:      mode,
+			mode:      o.Mode,
 			val:       val,
 			cons:      cons,
 			first:     first,
 			disabled:  disabled,
 			readOnly:  readOnly,
-			showToday: showToday,
+			showToday: o.ShowToday,
 			rtl:       rtl,
 		}
-		if st == nil {
-			return snap
-		}
 
-		st.nav.Sync(val, today, coreMode)
-		st.nav.RecoverFocusCursor(coreMode, val, cons, first)
-		st.labels.setLocale(locale)
+		state.nav.Sync(val, today, coreMode)
+		state.nav.RecoverFocusCursor(coreMode, val, cons, first)
+		state.labels.setLocale(locale)
 
-		months := calendarcore.VisibleMonths(monthsReq, winSize.Width, coreMode, st.nav.Zoom)
-		dayGrid := calendarcore.IsDayGrid(coreMode, st.nav.Zoom)
+		months := calendarcore.VisibleMonths(o.Months, winSize.Width, coreMode, state.nav.Zoom)
+		dayGrid := calendarcore.IsDayGrid(coreMode, state.nav.Zoom)
 		snap.months = months
 		snap.dayGrid = dayGrid
-		snap.zoom = st.nav.Zoom
+		snap.zoom = state.nav.Zoom
 
 		if disabled || hidden {
-			st.nav.ClearTransient()
-		} else if st.nav.KeyNav && !st.nav.Focus && !st.nav.UnitFocus && !focusWithin {
-			st.nav.ClearTransient()
+			state.nav.ClearTransient()
+		} else if state.nav.KeyNav && !state.nav.Focus && !state.nav.UnitFocus && !focusWithin {
+			state.nav.ClearTransient()
 		}
 
 		if dayGrid {
-			calendarcore.BuildDayGrid(st.nav.Month, months, coreMode, val, cons, first, &snap.grid)
+			calendarcore.BuildDayGrid(state.nav.Month, months, coreMode, val, cons, first, &snap.grid)
 			if !disabled {
-				next, moved := snap.grid.EnsureVisibleCursor(st.nav.Cursor, st.nav.Month, coreMode, val, cons, first)
-				st.nav.ApplyVisibleCursor(next, moved, hasFocusedDay)
+				next, moved := snap.grid.EnsureVisibleCursor(state.nav.Cursor, state.nav.Month, coreMode, val, cons, first)
+				state.nav.ApplyVisibleCursor(next, moved, hasFocusedDay)
 			}
 			for m := range months {
-				month := ShiftMonth(st.nav.Month, m)
-				snap.monthTitles[m] = st.labels.monthTitle(m, month)
+				month := ShiftMonth(state.nav.Month, m)
+				snap.monthTitles[m] = state.labels.monthTitle(m, month)
 				base := m * calendarcore.SlotsPerMonth
 				for i := range calendarcore.SlotsPerMonth {
 					slot := base + i
 					if !snap.grid.Hidden[slot] {
-						snap.dayNumbers[slot], snap.dayLabels[slot] = st.labels.dayText(slot, snap.grid.Days[slot])
+						snap.dayNumbers[slot], snap.dayLabels[slot] = state.labels.dayText(slot, snap.grid.Days[slot])
 					}
 				}
 			}
-			if calendarcore.IsPickingRangeEnd(true, coreMode, disabled, readOnly, val) && st.nav.KeyNav {
-				if st.nav.Focus || hasFocusedDay() {
-					snap.keyCandidate = snap.grid.KeyPreviewCandidate(st.nav.Cursor, coreMode, val, cons, first)
+			if calendarcore.IsPickingRangeEnd(true, coreMode, disabled, readOnly, val) && state.nav.KeyNav {
+				if state.nav.Focus || hasFocusedDay() {
+					snap.keyCandidate = snap.grid.KeyPreviewCandidate(state.nav.Cursor, coreMode, val, cons, first)
 				}
 			}
 		} else {
-			st.nav.EnterUnitView()
-			calendarcore.BuildUnitGrid(st.nav.Month, today, coreMode, st.nav.Zoom, val, cons, first, &snap.unitGrid)
-			st.nav.ApplyClampedUnitCursor(snap.unitGrid.Count, &snap.unitGrid.Enabled, hasFocusedUnit)
+			state.nav.EnterUnitView()
+			calendarcore.BuildUnitGrid(state.nav.Month, today, coreMode, state.nav.Zoom, val, cons, first, &snap.unitGrid)
+			state.nav.ApplyClampedUnitCursor(snap.unitGrid.Count, &snap.unitGrid.Enabled, hasFocusedUnit)
 		}
 
-		snap.navMonth = st.nav.Month
-		snap.cursor = st.nav.Cursor
-		snap.unitCursor = st.nav.UnitCursor
-		snap.keyNav = st.nav.KeyNav
-		snap.weekNames = st.labels.week
-		snap.monthNames = st.labels.months
+		snap.navMonth = state.nav.Month
+		snap.cursor = state.nav.Cursor
+		snap.unitCursor = state.nav.UnitCursor
+		snap.keyNav = state.nav.KeyNav
+		snap.weekNames = state.labels.week
+		snap.monthNames = state.labels.months
 		return snap
 	}, nil)
+}
 
-	previewMemo := ui.NewMemoFunc(func() *calendarcore.PreviewState {
+func buildCalendarPreviewMemo(
+	calMemo ui.Reader[*calendarViewSnap],
+	hoverSlotSig *ui.Signal[int],
+) *ui.Memo[*calendarcore.PreviewState] {
+	return ui.NewMemoFunc(func() *calendarcore.PreviewState {
 		sn := calMemo.Get()
 		if sn == nil || sn.state == nil {
 			return &calendarcore.PreviewState{}
@@ -410,23 +444,21 @@ func calendarView(state *State, o Options, stickyHeaderBg func(*theme.Tokens) s.
 		}
 		return new(calendarcore.ResolvePreview(sn.val, candidate))
 	}, func(a, b *calendarcore.PreviewState) bool { return *a == *b })
+}
 
-	pick := func(d time.Time) {
-		sn := calMemo.Peek()
-		if sn == nil || sn.state == nil || sn.disabled || sn.readOnly || ui.Untrack(readOwnDis) || probe.Peek() {
-			return
-		}
-		next, ok := calendarcore.TryPick(sn.val, d, calendarcore.Mode(sn.mode), sn.cons, sn.first)
-		if !ok {
-			return
-		}
-		sn.state.nav.SetCursor(calendarcore.Civil(d))
-		sn.state.bump()
-		if o.OnChange != nil {
-			o.OnChange(fromCoreValue(next))
-		}
-	}
-
+func mountCalendarMonths(
+	ctx weak.Pointer[ui.Context],
+	body ui.Element,
+	tokens ui.Reader[*theme.Tokens],
+	calMemo ui.Reader[*calendarViewSnap],
+	previewMemo ui.Reader[*calendarcore.PreviewState],
+	hoverSlotSig *ui.Signal[int],
+	daySlots *[calendarcore.MaxDaySlots]handlepool.Slot,
+	unitSlots *[calendarcore.MaxUnitCells]handlepool.Slot,
+	stickyHeader bool,
+	pick func(time.Time),
+	anchorPointer func(*State),
+) {
 	monthIndices := func() []int {
 		sn := calMemo.Get()
 		if sn == nil || sn.months <= 0 {
@@ -448,15 +480,12 @@ func calendarView(state *State, o Options, stickyHeaderBg func(*theme.Tokens) s.
 				monthIdx := m
 				ui.Column().BaseStyle(calendarMonthColBase).Children(func() {
 					head := ui.Column().BaseStyle(calendarHeaderColBase)
-					if stickyHeaderBg != nil {
-						head.Style(s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							bg := stickyHeaderBg(tok)
-							if bg.A == 0 {
-								return s.Attr{}
-							}
-							return s.Of(s.Position(s.Sticky), s.Top(0), s.Background(bg))
-						}))
+					if stickyHeader {
+						head.Style(
+							s.Position(s.Sticky),
+							s.Top(0),
+							s.Background(func() s.Color { return theme.WithAlpha8(tokens.Get().Surface.Overlay, 255) }),
+						)
 					}
 					head.OnHover(func(over bool) {
 						if over {
@@ -464,7 +493,7 @@ func calendarView(state *State, o Options, stickyHeaderBg func(*theme.Tokens) s.
 						}
 					})
 					head.Children(func() {
-						buildCalendarHeader(c, tokens, calMemo, monthIdx, pick)
+						buildCalendarHeader(ctx, tokens, calMemo, monthIdx, pick)
 						ui.Show(isDayGrid, func() {
 							ui.Row().Children(func() {
 								for j := range 7 {
@@ -478,102 +507,103 @@ func calendarView(state *State, o Options, stickyHeaderBg func(*theme.Tokens) s.
 									}).
 										BaseStyle(calendarWeekdayBase).
 										Role(ui.RoleColumnHeader).
-										Style(s.Dynamic(func() s.Attr {
-											tok := tokens.Get()
-											return s.Of(
-												s.FontSize(tok.Typography.Caption),
-												s.TextColor(tok.Text.Secondary),
-											)
-										}))
+										Style(paintutil.SecondaryCaption(tokens))
 								}
 							})
 						})
 					})
 
 					ui.Show(isDayGrid, func() {
-						ui.Column().BaseStyle(calendarWeeksColBase).Children(func() {
-							for row := range calendarcore.DayRows {
-								ui.Row().Role(ui.RoleRow).Children(func() {
-									for col := range 7 {
-										slot := monthIdx*calendarcore.SlotsPerMonth + row*7 + col
-										colIdx := col
-										cellSnapMemo := ui.NewMemoFunc(func() *calendarCellSnap {
-											sn := calMemo.Get()
-											if sn == nil || !sn.dayGrid || monthIdx >= sn.months || sn.grid.Hidden[slot] {
-												return &calendarCellSnap{hidden: true, col: colIdx}
-											}
-											day := sn.grid.Days[slot]
-											month := ShiftMonth(sn.navMonth, monthIdx)
-											disabled := !sn.grid.Allowed[slot] || sn.disabled
-											selected := calendarcore.ChosenDate(sn.val, day, calendarcore.Mode(sn.mode))
-											preview := *previewMemo.Get()
-											role, previewStart := calendarcore.ResolveCellRole(sn.val, day, selected, preview)
-											stop := calendarcore.SameDate(day, sn.cursor) && day.Month() == month.Month()
-											return &calendarCellSnap{
-												text:         sn.dayNumbers[slot],
-												label:        sn.dayLabels[slot],
-												role:         role,
-												previewStart: previewStart,
-												today:        calendarcore.SameDate(day, sn.today),
-												outside:      day.Month() != month.Month(),
-												disabled:     disabled,
-												readOnly:     sn.readOnly,
-												keyNav:       sn.keyNav,
-												stop:         stop,
-												col:          colIdx,
-												rtl:          sn.rtl,
-											}
-										}, func(a, b *calendarCellSnap) bool { return *a == *b })
-
-										cell := buildCalendarCell(
-											tokens,
-											cellSnapMemo,
-											func(over bool) {
-												if over {
-													hoverSlotSig.Set(slot)
-												} else if hoverSlotSig.Peek() == slot {
-													hoverSlotSig.Set(-1)
-												}
-											},
-											func() {
-												sn := calMemo.Peek()
-												if sn == nil || sn.state == nil || !sn.dayGrid || sn.grid.Hidden[slot] || sn.disabled {
-													return
-												}
-												d := sn.grid.Days[slot]
-												sn.state.nav.SetCursor(d)
-												sn.state.bump()
-												pick(d)
-											},
-										)
-										daySlots[slot].Bind(cell)
-										bindCalendarDayKeys(cell, calMemo, slot, anchorPointer)
-									}
-								})
-							}
-						})
+						mountCalendarDayGrid(tokens, calMemo, previewMemo, hoverSlotSig, daySlots, monthIdx, pick, anchorPointer)
 					}, func() {
 						if monthIdx == 0 {
-							buildCalendarUnits(tokens, calMemo, &unitSlots, pick, anchorPointer)
+							buildCalendarUnits(tokens, calMemo, unitSlots, pick, anchorPointer)
 						}
 					})
 				})
 			})
 		})
 	})
+}
 
-	// Clear hover slot when calendar becomes disabled or window hides.
-	ui.Watch(func() bool {
-		dis := effDisabled()
-		hid := winHidden.Get()
-		return dis || hid
-	}, func(off, _ bool) {
-		if off {
-			hoverSlotSig.Set(-1)
+func mountCalendarDayGrid(
+	tokens ui.Reader[*theme.Tokens],
+	calMemo ui.Reader[*calendarViewSnap],
+	previewMemo ui.Reader[*calendarcore.PreviewState],
+	hoverSlotSig *ui.Signal[int],
+	daySlots *[calendarcore.MaxDaySlots]handlepool.Slot,
+	monthIdx int,
+	pick func(time.Time),
+	anchorPointer func(*State),
+) {
+	ui.Column().BaseStyle(calendarWeeksColBase).Children(func() {
+		for row := range calendarcore.DayRows {
+			ui.Row().Role(ui.RoleRow).Children(func() {
+				for col := range 7 {
+					slot := monthIdx*calendarcore.SlotsPerMonth + row*7 + col
+					colIdx := col
+					cellSnapMemo := ui.NewMemoFunc(func() *calendarCellSnap {
+						sn := calMemo.Get()
+						if sn == nil || !sn.dayGrid || monthIdx >= sn.months || sn.grid.Hidden[slot] {
+							return &calendarCellSnap{hidden: true, col: colIdx}
+						}
+						day := sn.grid.Days[slot]
+						month := ShiftMonth(sn.navMonth, monthIdx)
+						disabled := !sn.grid.Allowed[slot] || sn.disabled
+						selected := calendarcore.ChosenDate(sn.val, day, calendarcore.Mode(sn.mode))
+						preview := *previewMemo.Get()
+						role, previewStart := calendarcore.ResolveCellRole(sn.val, day, selected, preview)
+						stop := calendarcore.SameDate(day, sn.cursor) && day.Month() == month.Month()
+						return &calendarCellSnap{
+							text:         sn.dayNumbers[slot],
+							label:        sn.dayLabels[slot],
+							role:         role,
+							previewStart: previewStart,
+							today:        calendarcore.SameDate(day, sn.today),
+							outside:      day.Month() != month.Month(),
+							disabled:     disabled,
+							readOnly:     sn.readOnly,
+							keyNav:       sn.keyNav,
+							stop:         stop,
+							col:          colIdx,
+							rtl:          sn.rtl,
+						}
+					}, func(a, b *calendarCellSnap) bool { return *a == *b })
+
+					cell := buildCalendarCell(
+						tokens,
+						cellSnapMemo,
+						func(over bool) {
+							if over {
+								hoverSlotSig.Set(slot)
+							} else if hoverSlotSig.Peek() == slot {
+								hoverSlotSig.Set(-1)
+							}
+						},
+						func() {
+							sn := calMemo.Peek()
+							if sn == nil || sn.state == nil || !sn.dayGrid || sn.grid.Hidden[slot] || sn.disabled {
+								return
+							}
+							d := sn.grid.Days[slot]
+							sn.state.nav.SetCursor(d)
+							sn.state.bump()
+							pick(d)
+						},
+					)
+					daySlots[slot].Bind(cell)
+					bindCalendarDayKeys(cell, calMemo, slot, anchorPointer)
+				}
+			})
 		}
 	})
+}
 
-	// Deliver requested day or unit focus after mounted slots bind.
+func bindCalendarFocus(
+	calMemo ui.Reader[*calendarViewSnap],
+	daySlots *[calendarcore.MaxDaySlots]handlepool.Slot,
+	unitSlots *[calendarcore.MaxUnitCells]handlepool.Slot,
+) {
 	readers.WatchSnapshot(calMemo.Get, func(sn, _ *calendarViewSnap) {
 		if sn == nil || sn.state == nil || sn.disabled {
 			return
@@ -608,12 +638,10 @@ func calendarView(state *State, o Options, stickyHeaderBg func(*theme.Tokens) s.
 			}
 		}
 	})
-
-	return root
 }
 
 func buildCalendarHeader(
-	c *ui.Context,
+	ctx weak.Pointer[ui.Context],
 	tokens ui.Reader[*theme.Tokens],
 	calMemo ui.Reader[*calendarViewSnap],
 	index int,
@@ -643,7 +671,7 @@ func buildCalendarHeader(
 			base := calendarcore.YearGridStart(month.Year())
 			return fmt.Sprintf("%d – %d", base, base+11)
 		case sn.mode >= CalendarMonth || sn.zoom:
-			return fmt.Sprint(month.Year())
+			return strconv.Itoa(month.Year())
 		default:
 			if index >= 0 && index < len(sn.monthTitles) {
 				return sn.monthTitles[index]
@@ -654,14 +682,11 @@ func buildCalendarHeader(
 
 	ui.Row().BaseStyle(calendarHeaderRowBase).Children(func() {
 		ui.Show(isUnitMode, func() {
-			ui.Text(titleText).Style(s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				return s.Of(
-					s.Grow(1),
-					s.FontSize(tok.Typography.Body),
-					s.FontWeight(s.Semibold),
-				)
-			}))
+			ui.Text(titleText).Style(
+				s.Grow(1),
+				paintutil.BodySize(tokens),
+				s.FontWeight(s.Semibold),
+			)
 		}, func() {
 			heading := button.Button(titleText, button.Options{
 				Style: button.Style{
@@ -669,9 +694,12 @@ func buildCalendarHeader(
 					Size:    button.Small,
 				},
 			}).Disabled(func() bool { sn := calMemo.Get(); return sn == nil || sn.disabled })
-			styleCalendarHeaderText(heading, tokens, func() s.Attr {
-				return s.Of(s.Shrink(1), s.MinWidth(0), s.Justify(s.Start), s.Padding(0))
-			})
+			styleCalendarHeaderText(heading,
+				s.Shrink(1),
+				s.MinWidth(0),
+				s.Justify(s.Start),
+				s.Padding(0),
+			)
 			mount.BindGuardedClick(heading, nil, func() {
 				sn := calMemo.Peek()
 				if sn == nil || sn.state == nil || sn.disabled {
@@ -686,15 +714,15 @@ func buildCalendarHeader(
 
 		ui.Show(isLastMonth, func() {
 			ui.Show(showTodayMemo, func() {
-				buildCalendarCurrentAction(c, tokens, calMemo, pick)
+				buildCalendarCurrentAction(ctx, tokens, calMemo, pick)
 			})
-			buildCalendarArrow(c, calMemo, true)
-			buildCalendarArrow(c, calMemo, false)
+			buildCalendarArrow(ctx, calMemo, true)
+			buildCalendarArrow(ctx, calMemo, false)
 		})
 	})
 }
 
-func buildCalendarArrow(c *ui.Context, calMemo ui.Reader[*calendarViewSnap], back bool) {
+func buildCalendarArrow(ctx weak.Pointer[ui.Context], calMemo ui.Reader[*calendarViewSnap], back bool) {
 	delta := 1
 	labelKey := "Next"
 	if back {
@@ -717,7 +745,7 @@ func buildCalendarArrow(c *ui.Context, calMemo ui.Reader[*calendarViewSnap], bac
 		return icons.ChevronRight()
 	}
 	arrowBtn := button.Button(
-		func() string { return calendarTextFor(c, labelKey) },
+		func() string { return calendarTextFor(ctx.Value(), labelKey) },
 		button.Options{
 			Icon: arrowIcon,
 			Style: button.Style{
@@ -739,41 +767,40 @@ func buildCalendarArrow(c *ui.Context, calMemo ui.Reader[*calendarViewSnap], bac
 	})
 }
 
-func styleCalendarHeaderText(b ui.Element, tokens ui.Reader[*theme.Tokens], extra func() s.Attr) ui.Element {
+func styleCalendarHeaderText(b ui.Element, attrs ...s.Attr) ui.Element {
 	// Text actions stay on the header surface; native focus rings remain intact.
 	// The title's adjacent spacer owns flexible room, not its hit/hover region.
-	b.Style(s.Dynamic(func() s.Attr {
-		tok := tokens.Get()
-		var ex s.Attr
-		if extra != nil {
-			ex = extra()
-		}
-		return s.Of(
-			ex,
-			s.Background(s.Transparent),
-			s.BorderColor(s.Transparent),
-			s.Hover(
-				s.Background(s.Transparent),
-				s.BorderColor(s.Transparent),
-				s.TextColor(tok.Action.InlineText),
-			),
-			s.Pressed(
-				s.Background(s.Transparent),
-				s.BorderColor(s.Transparent),
-				s.TextColor(tok.Action.InlineHover),
-			),
-			s.Disabled(
-				s.Background(s.Transparent),
-				s.BorderColor(s.Transparent),
-				s.TextColor(tok.Disabled.Text),
-			),
-		)
-	}))
+	if len(attrs) > 0 {
+		b.Style(attrs...)
+	}
+	b.Style(
+		s.Background(s.Transparent),
+		s.BorderColor(s.Transparent),
+		theme.Style(func(tok *theme.Tokens) s.Attr {
+			return s.Of(
+				s.Hover(
+					s.Background(s.Transparent),
+					s.BorderColor(s.Transparent),
+					s.TextColor(tok.Action.InlineText),
+				),
+				s.Pressed(
+					s.Background(s.Transparent),
+					s.BorderColor(s.Transparent),
+					s.TextColor(tok.Action.InlineHover),
+				),
+				s.Disabled(
+					s.Background(s.Transparent),
+					s.BorderColor(s.Transparent),
+					s.TextColor(tok.Disabled.Text),
+				),
+			)
+		}),
+	)
 	return b
 }
 
 func buildCalendarCurrentAction(
-	c *ui.Context,
+	ctx weak.Pointer[ui.Context],
 	tokens ui.Reader[*theme.Tokens],
 	calMemo ui.Reader[*calendarViewSnap],
 	pick func(time.Time),
@@ -803,7 +830,7 @@ func buildCalendarCurrentAction(
 	}, func(a, b *currentSpec) bool { return *a == *b })
 
 	action := button.Button(
-		func() string { return calendarTextFor(c, specMemo.Get().key) },
+		func() string { return calendarTextFor(ctx.Value(), specMemo.Get().key) },
 		button.Options{
 			Style: button.Style{
 				Variant: button.Quiet,
@@ -811,14 +838,10 @@ func buildCalendarCurrentAction(
 			},
 		},
 	).Disabled(func() bool { return specMemo.Get().disabled })
-	styleCalendarHeaderText(action, tokens, func() s.Attr {
-		tok := tokens.Get()
-		return s.Of(
-			s.FontSize(tok.Typography.Caption),
-			s.Padding(0, theme.SpaceMicro),
-			s.TextColor(tok.Text.Muted),
-		)
-	})
+	styleCalendarHeaderText(action,
+		paintutil.MutedCaption(tokens),
+		s.Padding(0, theme.SpaceMicro),
+	)
 	mount.BindGuardedClick(action, nil, func() {
 		sn := calMemo.Peek()
 		sp := specMemo.Peek()

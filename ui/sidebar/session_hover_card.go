@@ -7,11 +7,13 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -69,7 +71,7 @@ type SessionHoverCardOptions struct {
 	ProgramIcon     *ui.SVG
 	Title           string
 	Runtime         status.SessionRuntimeKind
-	Status          status.SessionStatusOptions
+	Status          SessionStatus
 	StatusSummary   string
 	WorktreeBranch  string
 	Fields          []SessionHoverField
@@ -86,16 +88,16 @@ const (
 	sessionHoverMaxWorkers               = 4
 )
 
-func resolveSlowOpenDelay(c *ui.Context, d time.Duration) time.Duration {
+func resolveSlowOpenDelayFor(nativeDelay, d time.Duration) time.Duration {
 	if d == 0 {
-		return overlay.HoverDelayIn(c, hovercard.SlowOpenDelay, overlay.HoverSlowOpenFloor)
+		return overlay.HoverDelayFor(nativeDelay, hovercard.SlowOpenDelay, overlay.HoverSlowOpenFloor)
 	}
 	return d
 }
 
-func resolveSlowWarmDelay(c *ui.Context, d time.Duration) time.Duration {
+func resolveSlowWarmDelayFor(nativeDelay, d time.Duration) time.Duration {
 	if d == 0 {
-		return overlay.HoverDelayIn(c, hovercard.SlowWarmDelay, overlay.HoverPreviewFloor)
+		return overlay.HoverDelayFor(nativeDelay, hovercard.SlowWarmDelay, overlay.HoverPreviewFloor)
 	}
 	return d
 }
@@ -119,23 +121,46 @@ func SessionHoverCard(anchor ui.Element, o SessionHoverCardOptions) ui.Reader[ui
 		label = o.Title
 	}
 	c := ui.Current()
-	return hovercard.HoverCard(anchor, func() hovercard.Options {
-		return hovercard.Options{
-			ID:           o.ID,
-			Scope:        o.Scope,
-			Placement:    resolveSidebarHoverPlacement(o.Placement),
-			Width:        width,
-			MaxHeight:    maxHeight,
-			OpenDelay:    resolveSlowOpenDelay(c, o.OpenDelay),
-			WarmDelay:    resolveSlowWarmDelay(c, o.WarmDelay),
-			Label:        label,
-			Interactive:  interactive,
-			Disabled:     readers.Resolve(o.Disabled, o.DisabledFunc),
-			ReduceMotion: o.ReduceMotion,
+	mountCard := func(nativeDelay time.Duration) ui.Reader[ui.Element] {
+		return hovercard.HoverCard(anchor, hovercard.Options{
+			ID:          o.ID,
+			Scope:       o.Scope,
+			Placement:   resolveSidebarHoverPlacement(o.Placement),
+			Width:       width,
+			MaxHeight:   maxHeight,
+			OpenDelay:   resolveSlowOpenDelayFor(nativeDelay, o.OpenDelay),
+			WarmDelay:   resolveSlowWarmDelayFor(nativeDelay, o.WarmDelay),
+			Label:       prop.Str(label),
+			Interactive: interactive,
+			Disabled:    func() bool { return readers.Resolve(o.Disabled, o.DisabledFunc) },
+		}, func() {
+			SessionHoverCardContent(o)
+		})
+	}
+	mountResolved := func() ui.Reader[ui.Element] {
+		if o.OpenDelay != 0 && o.WarmDelay != 0 {
+			return mountCard(0)
 		}
-	}, func() {
-		SessionHoverCardContent(o)
-	})
+		panelSig := ui.NewSignal(ui.Element{}).OwnedWrite()
+		ui.DynamicOn(func() time.Duration {
+			return c.Theme().TooltipDelay
+		}, func(nativeDelay time.Duration) {
+			r := mountCard(nativeDelay)
+			panelSig.Set(r.Peek())
+			ui.Watch(func() ui.Element { return r.Get() }, func(el, _ ui.Element) {
+				panelSig.Set(el)
+			})
+		})
+		return panelSig
+	}
+	if o.ReduceMotion {
+		var out ui.Reader[ui.Element]
+		theme.WithReducedMotion(readers.FlagOf(prop.True), func() {
+			out = mountResolved()
+		}).Style(paintutil.AnchorStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+		return out
+	}
+	return mountResolved()
 }
 
 // SessionHoverCardContent renders the three-section body of a session
@@ -163,16 +188,15 @@ func SessionHoverCardContent(o SessionHoverCardOptions) ui.Element {
 						status.SessionProgramTag(o.Program, unread)
 					}
 					if o.WorktreeBranch != "" {
-						status.SessionWorktreeBadge(status.SessionWorktreeOptions{Branch: o.WorktreeBranch})
+						status.SessionWorktreeBadge(o.WorktreeBranch, status.SessionWorktreeOptions{})
 					}
 					ui.Text(o.Title).Style(s.Grow(1), s.MinWidth(0), s.FontSize(tok.Typography.Body), s.FontWeight(600), s.LineHeight(1.32), s.TextColor(tok.Text.Primary), s.MaxLines(2)).Selectable()
 					if o.Runtime != "" {
-						status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: o.Runtime})
+						status.SessionRuntimeTag(func() status.SessionRuntimeKind { return o.Runtime }, status.SessionRuntimeOptions{})
 					}
 				})
 
 				statusOpts := o.Status
-				statusOpts.ReduceMotion = statusOpts.ReduceMotion || o.ReduceMotion
 				if statusOpts.QueuePaused {
 					statusOpts.ReservePauseSlot = true
 				}
@@ -191,7 +215,21 @@ func SessionHoverCardContent(o SessionHoverCardOptions) ui.Element {
 					}
 				}
 				ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceTight), s.Align(s.Center)).Children(func() {
-					status.SessionStatusDot(statusOpts)
+					mountDot := func() {
+						status.SessionStatusDot(func() status.SessionTone { return statusOpts.Tone }, status.SessionStatusOptions{
+							Unread:           prop.Flag(statusOpts.Unread),
+							QueuePaused:      prop.Flag(statusOpts.QueuePaused),
+							ReservePauseSlot: statusOpts.ReservePauseSlot,
+							Semantics:        statusOpts.Semantics,
+							Saturation:       statusOpts.Saturation,
+							Label:            prop.Str(statusOpts.Label),
+						})
+					}
+					if o.ReduceMotion {
+						theme.WithReducedMotion(readers.FlagOf(prop.True), mountDot).Style(s.NoShrink(true))
+					} else {
+						mountDot()
+					}
 					ui.Text(summary).Style(s.Grow(1), s.MinWidth(0), s.FontSize(tok.Typography.Caption), s.LineHeight(1.4), s.TextColor(tok.Text.Secondary)).Selectable()
 				})
 			})
@@ -241,15 +279,13 @@ func SessionHoverCardContent(o SessionHoverCardOptions) ui.Element {
 							ui.Text(i18n.Text("sessionHoverWorkersHeading", nil)).
 								Style(s.Grow(1), s.MinWidth(0), s.FontSize(tok.Typography.Caption), s.FontWeight(600), s.TextColor(tok.Text.Secondary), s.SingleLine(true))
 							if o.ActiveWorkers > 0 {
-								status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{
-									Count: o.ActiveWorkers,
-									Tone:  status.SessionWorkerActive,
+								status.SessionWorkerBadge(o.ActiveWorkers, status.SessionWorkerBadgeOptions{
+									Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive },
 								})
 							}
 							if o.FamilyWorkers > 0 {
-								status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{
-									Count: o.FamilyWorkers,
-									Tone:  status.SessionWorkerFamily,
+								status.SessionWorkerBadge(o.FamilyWorkers, status.SessionWorkerBadgeOptions{
+									Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerFamily },
 								})
 							}
 						})
@@ -259,16 +295,20 @@ func SessionHoverCardContent(o SessionHoverCardOptions) ui.Element {
 								for i := range shown {
 									w := o.Workers[i]
 									ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(theme.SpaceInline), s.Align(s.Center)).Children(func() {
-										status.SessionStatusDot(status.SessionStatusOptions{
-											Tone:         w.Tone,
-											ReduceMotion: o.ReduceMotion,
-										})
+										mountWorkerDot := func() {
+											status.SessionStatusDot(func() status.SessionTone { return w.Tone }, status.SessionStatusOptions{})
+										}
+										if o.ReduceMotion {
+											theme.WithReducedMotion(readers.FlagOf(prop.True), mountWorkerDot).Style(s.NoShrink(true))
+										} else {
+											mountWorkerDot()
+										}
 										ui.Text(w.Title).Style(s.Grow(1), s.MinWidth(0), s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Primary), s.SingleLine(true), s.Ellipsis("…")).Selectable()
 										if w.Detail != "" {
 											ui.Text(w.Detail).Style(s.NoShrink(true), s.FontSize(tok.Typography.Micro), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.SingleLine(true))
 										}
 										if w.Runtime != "" {
-											status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: w.Runtime})
+											status.SessionRuntimeTag(func() status.SessionRuntimeKind { return w.Runtime }, status.SessionRuntimeOptions{})
 										}
 									})
 								}

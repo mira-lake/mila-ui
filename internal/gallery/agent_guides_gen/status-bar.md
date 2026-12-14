@@ -16,15 +16,15 @@ Discrete service status history bar (`status.Bar`) with gap-snapping interval in
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/status`.
-- Primary calls: `status.Bar(o)` and `status.BarLegend(o)` with `status.BarOptions`, `status.BarLegendOptions`, `status.BarInspection`, `status.BarSegment`, `status.BarStatus`.
+- Primary calls: `status.Bar(segments, o)` (generic over `ui.ListValue[BarSegment]`, with `status.BarOptions`) and `status.BarLegend(statuses, o)` (generic over `ui.ListValue[BarStatus]`, with `status.BarLegendOptions`), alongside `status.BarInspection`, `status.BarSegment`, and `status.BarStatus`.
 - Helpers & defaults: `status.DefaultBarStatuses()`, `status.DefaultBarStatusesIn(c)`, `status.CountBarSegments(segments, statuses)`, `status.ResolveBarTone(tok, st)`.
 - Built-in status IDs & styling: `status.BarOperational`, `status.BarUnknown`, `status.BarMaintenance`, `status.BarDegraded`, `status.BarOutage`; `status.BarStyleStrip` (default), `status.BarStyleBlock`; `status.BarToneNeutral`, `status.BarToneSuccess`, `status.BarToneWarning`, `status.BarToneDanger`, `status.BarToneInfo`.
 - Forms: `StatusBar-01` (Service Status Bar: service status history bar with period tooltips, start/end labels, counts, and bidirectional legend).
 
 ## State, Identity & Host Ownership
 
-- Chain `.Key(...)` on `status.Bar(o)` and `status.BarLegend(o)` when needed among siblings, and give each `BarSegment` a stable nonempty `ID` so live `SegmentsFunc` updates transition colors in place without replaying entrance animations.
-- Both `BarOptions` and `BarLegendOptions` provide reactive `*Func` overrides (`SegmentsFunc`, `StatusesFunc`, `CountsFunc`, `InspectionFunc`, `DisabledFunc`, `ReduceMotionFunc`, etc.) that take precedence over static fields and update in place without rebuilding.
+- Chain `.Key(...)` on `status.Bar` and `status.BarLegend` when needed among siblings, and give each `BarSegment` a stable nonempty `ID` so live `segments` updates transition colors in place without replaying entrance animations.
+- Dynamic option fields on `BarOptions` (`Label`, `Statuses`, `StartLabel`, `EndLabel`) and `BarLegendOptions` (`Counts`) use `prop.Text` and getter functions directly, updating in place without rebuilding; disable via `.Disabled(...)` on the returned `ui.Element` and control reduced motion via `theme.WithReducedMotion`.
 - Retain `*status.BarInspection` on the window or group model to share spotlight state across bars and legends (`ActiveStatus()`, `Pinned()`, `SetPinned(id)`, `Clear()` are nil-safe, and `ActiveStatus()`/`Pinned()` track changes inside reactive bindings); passing `nil` falls back to component-local hover/focus state.
 - No public `Close()` method exists on `status.BarInspection`; active tooltips and transitions clean up automatically on unmount.
 - The host owns telemetry polling, segment aggregation, custom status dictionaries, and localized `BarSegment.Label` / `Description` strings.

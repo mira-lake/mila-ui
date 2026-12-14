@@ -802,16 +802,17 @@ func renderCollabRow(state *CollaborationState, spec collabRowSpec, o Collaborat
 		renderCollabRowTrailing(row, state, spec, id, title, statusText, completedCheck, runtimeKind, elapsed, hasID, hovered, tok, o)
 	})
 
-	hovercard.HoverCard(row, hovercard.Options{
-		ID:           spec.entry.Key.ElementKey(),
-		Scope:        &state.hoverScope,
-		Placement:    hovercard.StartStart,
-		Width:        276,
-		OpenDelay:    hovercard.SlowOpenDelay,
-		WarmDelay:    hovercard.SlowWarmDelay,
-		ReduceMotion: spec.reduced,
-	}, func() {
-		renderCollabMemberHoverCard(spec, title, statusText, completedCheck, runtimeKind, subSummary, originText)
+	withPanelOverlayReduced(spec.reduced, func() {
+		hovercard.HoverCard(row, hovercard.Options{
+			ID:        spec.entry.Key.ElementKey(),
+			Scope:     &state.hoverScope,
+			Placement: hovercard.StartStart,
+			Width:     276,
+			OpenDelay: hovercard.SlowOpenDelay,
+			WarmDelay: hovercard.SlowWarmDelay,
+		}, func() {
+			renderCollabMemberHoverCard(spec, title, statusText, completedCheck, runtimeKind, subSummary, originText)
+		})
 	})
 	return row
 }
@@ -842,7 +843,7 @@ func renderCollabRowTitleAndTags(
 			renderCollabMicroPill("parent-role", panelText("threadPanelCollabRelationParent", nil), "", false, tok.Status.Neutral, tok)
 		}
 		if m.Worktree != "" {
-			status.SessionWorktreeBadge(status.SessionWorktreeOptions{Branch: m.Worktree}).Key("worktree")
+			status.SessionWorktreeBadge(m.Worktree, status.SessionWorktreeOptions{}).Key("worktree")
 		}
 		if moreText != "" {
 			renderCollabMicroPill("more", moreText, moreTip, true, tok.Status.Neutral, tok)
@@ -880,9 +881,7 @@ func renderCollabRowTrailing(
 	meta.Children(func() {
 		if spec.cols.ShowRuntimeTags && spec.cols.HasRuntime {
 			if runtimeKind != "" {
-				status.SessionRuntimeTag(status.SessionRuntimeOptions{
-					Kind: runtimeKind,
-				}).Key("runtime").Style(s.MinWidth(collabRuntimeColWidth))
+				status.SessionRuntimeTag(func() status.SessionRuntimeKind { return runtimeKind }, status.SessionRuntimeOptions{}).Key("runtime").Style(s.MinWidth(collabRuntimeColWidth))
 			} else {
 				ui.Box().Key("runtime-spacer").Style(s.Width(collabRuntimeColWidth), s.NoShrink(true)).AccessHidden(true)
 			}
@@ -903,13 +902,12 @@ func renderCollabRowTrailing(
 				})
 				return
 			}
-			status.SessionStatusDot(status.SessionStatusOptions{
-				Tone:             status.SessionTone(spec.status.Tone),
-				Unread:           false,
-				QueuePaused:      spec.status.QueuePaused,
-				ReservePauseSlot: true,
-				ReduceMotion:     spec.reduced,
-			}).Key("status")
+			withPanelReduced(spec.reduced, func() {
+				status.SessionStatusDot(func() status.SessionTone { return status.SessionTone(spec.status.Tone) }, status.SessionStatusOptions{
+					QueuePaused:      prop.Flag(spec.status.QueuePaused),
+					ReservePauseSlot: true,
+				}).Key("status")
+			})
 		})
 	})
 

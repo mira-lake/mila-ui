@@ -24,15 +24,13 @@ func TestDateReelInheritedDisabledAppearance(t *testing.T) {
 			late := ui.Column()
 			late.Children(func() {
 				card := calendar.DateReel(&state, value, calendar.DateReelOptions{
-					DisabledFunc: func() bool { return mode.Get() == "option" },
-					Today:        today,
-					ReduceMotion: true,
+					Today: constTime(today),
 				})
 				card.Disabled(func() bool { return mode.Get() == "chained" })
 			})
 			late.Disabled(func() bool { return mode.Get() == "late ancestor" })
 		})
-	}, testkit.WithSize(520, 540), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(520, 540), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	hour, ok := tt.Find("Hour")
 	if !ok {
@@ -51,7 +49,8 @@ func TestDateReelInheritedDisabledAppearance(t *testing.T) {
 		t.Fatal("enabled drum did not advertise interaction")
 	}
 	enabled := columnPixels()
-	mode.Set("option")
+	mode.Set("chained")
+	tt.Frame()
 	tt.Frame()
 	disabled := columnPixels()
 	if bytes.Equal(enabled, disabled) {
@@ -78,7 +77,7 @@ func TestDateReelInheritedDisabledAppearance(t *testing.T) {
 }
 
 func TestDateReelAnimatesValueChangeOnEnable(t *testing.T) {
-	for _, cause := range []string{"option", "ancestor", "ancestor with chained disable"} {
+	for _, cause := range []string{"chained", "ancestor", "ancestor with chained disable"} {
 		t.Run(cause, func(t *testing.T) {
 			today := calDay(2026, 1, 31)
 			value := ui.NewSignal(today)
@@ -86,12 +85,13 @@ func TestDateReelAnimatesValueChangeOnEnable(t *testing.T) {
 			chained := cause == "ancestor with chained disable"
 			var state calendar.DateReelState
 			tt := testkit.New(t, func() {
-				ui.Column().Disabled(func() bool { return disabled.Get() && cause != "option" }).Children(func() {
+				ui.Column().Disabled(func() bool { return disabled.Get() && cause != "chained" }).Children(func() {
 					card := calendar.DateReel(&state, value, calendar.DateReelOptions{
-						Today:        today,
-						DisabledFunc: func() bool { return disabled.Get() && cause == "option" },
+						Today: constTime(today),
 					})
-					if chained {
+					if cause == "chained" {
+						card.Disabled(disabled)
+					} else if chained {
 						card.Disabled(true)
 					}
 				})
@@ -121,23 +121,25 @@ func TestDateReelPreciseWheelStartsFreshAfterReadOnlyOrDisabled(t *testing.T) {
 					parentScrolls++
 					return true
 				}).Children(func() {
-					calendar.DateReel(&state, value, calendar.DateReelOptions{
-						Layout:       calendar.DateReelTime,
-						Clock:        calendar.DateReelClock24,
-						MinuteStep:   1,
-						Today:        initial,
-						ReadOnlyFunc: func() bool { return block.Get() && mode != "disabled" },
-						DisabledFunc: func() bool { return block.Get() && mode == "disabled" },
-						ReduceMotion: true,
+					card := calendar.DateReel(&state, value, calendar.DateReelOptions{
+						Layout:     calendar.DateReelTime,
+						Clock:      calendar.DateReelClock24,
+						MinuteStep: 1,
+						Today:      constTime(initial),
+						ReadOnly:   func() bool { return block.Get() && mode != "disabled" },
 					})
+					if mode == "disabled" {
+						card.Disabled(block)
+					}
 				})
-			}, testkit.WithSize(520, 540), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(520, 540), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			hpt := drumCenter(t, tt.Tester, "Hour")
 			mpt := drumCenter(t, tt.Tester, "Minute")
 			tt.Scroll(hpt, 0, 16)
 			tt.Scroll(mpt, 0, 16)
 			block.Set(true)
+			tt.Frame()
 			tt.Frame()
 			if mode != "read only without input" {
 				tt.Scroll(hpt, 0, 4)
@@ -150,6 +152,7 @@ func TestDateReelPreciseWheelStartsFreshAfterReadOnlyOrDisabled(t *testing.T) {
 				t.Fatalf("outer scrolls=%d, want %d", parentScrolls, wantParent)
 			}
 			block.Set(false)
+			tt.Frame()
 			tt.Frame()
 			tt.Scroll(hpt, 0, 12)
 			tt.Scroll(mpt, 0, 12)
@@ -174,7 +177,9 @@ func TestDateReelStepStaysOnDisplayedTurnAfterLongDrag(t *testing.T) {
 		var state calendar.DateReelState
 		tt := testkit.New(t, func() {
 			calendar.DateReel(&state, value, calendar.DateReelOptions{
-				Layout: calendar.DateReelTime, Clock: calendar.DateReelClock24, Today: initial,
+				Layout: calendar.DateReelTime,
+				Clock:  calendar.DateReelClock24,
+				Today:  constTime(initial),
 			})
 		}, testkit.WithSize(520, 540), testkit.WithMode(theme.AppearanceLight))
 		tt.SetLocale("en")
@@ -212,15 +217,23 @@ func TestDateReelStepStaysOnDisplayedTurnAfterLongDrag(t *testing.T) {
 }
 
 func TestDateReelReducedMotionShowsDraggedMonth(t *testing.T) {
-	for _, source := range []string{"option", "preference"} {
+	for _, source := range []string{"scoped", "preference"} {
 		t.Run(source, func(t *testing.T) {
 			initial := calDay(2026, 1, 31)
 			value := ui.NewSignal(initial)
 			var state calendar.DateReelState
 			tt := testkit.New(t, func() {
-				calendar.DateReel(&state, value, calendar.DateReelOptions{
-					Layout: calendar.DateReelCalendar, ReduceMotion: source == "option", Today: initial,
-				})
+				build := func() {
+					calendar.DateReel(&state, value, calendar.DateReelOptions{
+						Layout: calendar.DateReelCalendar,
+						Today:  constTime(initial),
+					})
+				}
+				if source == "scoped" {
+					theme.WithReducedMotion(ui.NewSignal(true), build)
+				} else {
+					build()
+				}
 			}, testkit.WithSize(600, 540), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("en")
 			if source == "preference" {

@@ -106,7 +106,7 @@ func TestHoverCardGalleryFormsBilingualAndIdleLifecycle(t *testing.T) {
 			if index == 2 {
 				code0 := hoverCardSource(2, locale, hoverCardCodeKey{Placement: "bottom"})
 				code1 := hoverCardSource(2, locale, hoverCardCodeKey{Placement: "top", Reduced: true})
-				if !strings.Contains(code0, "hovercard.BottomStart") || !strings.Contains(code1, "hovercard.Top") || !strings.Contains(code1, "ReduceMotion: true") {
+				if !strings.Contains(code0, "hovercard.BottomStart") || !strings.Contains(code1, "hovercard.Top") || !strings.Contains(code1, "theme.WithReducedMotion(ui.NewSignal(true), func() {") {
 					t.Fatalf("locale=%s placement snippet did not track settings:\n%s\n---\n%s", locale, code0, code1)
 				}
 			}
@@ -142,6 +142,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
+	"github.com/mira-lake/mila-ui/ui/prop"
 %s	"github.com/mira-lake/mila-ui/ui/theme"
 )
 

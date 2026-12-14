@@ -11,6 +11,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -36,7 +37,7 @@ func TestMenuInlineSwitchThumbCenteredAndOLEDContrast(t *testing.T) {
 								{ID: "on", Label: "Live sync", Checked: onVal, Control: menu.MenuControlSwitch},
 							},
 						}}, menu.Options{
-							Label: "Settings",
+							Label: prop.Str("Settings"),
 						})
 					})
 				}, testkit.WithSize(420, 320), testkit.WithMode(mode), testkit.WithReduceMotion(reduceMotion))
@@ -155,7 +156,7 @@ func TestActionMenuCollapsesEmptyLeadingIconGutter(t *testing.T) {
 			{ID: "rename", Label: "Rename item"},
 		}
 		if withIcon {
-			actions[0].Icon = func() { ui.Icon(icons.Pin()).Style(s.Size(16, 16)) }
+			actions[0].Icon = icons.Pin()
 		}
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
@@ -163,10 +164,10 @@ func TestActionMenuCollapsesEmptyLeadingIconGutter(t *testing.T) {
 				row.Children(func() {
 					ui.Text("Target")
 					menu.ActionMenu(&st, menu.ActionMenuOptions{
-						ObjectID:     "item-1",
-						Title:        "Target",
-						TriggerLabel: "Actions",
-						Actions:      actions,
+						ObjectID:     prop.Str("item-1"),
+						Title:        prop.Str("Target"),
+						TriggerLabel: prop.Str("Actions"),
+						Actions:      func() []menu.ActionItem { return actions },
 					}, row)
 				})
 			})

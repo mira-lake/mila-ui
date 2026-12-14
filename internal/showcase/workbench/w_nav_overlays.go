@@ -7,6 +7,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
@@ -32,14 +33,16 @@ func mountNavMenu(menus map[string]*menu.ActionMenuState, id string) *menu.Actio
 // Keep the anchor and warm handoff alive. The detail subtree only exists
 // while the card is shown, and reads the current row instead of its first copy.
 func (d *navState) rowHover(row ui.Element, id string, state *menu.ActionMenuState, reduced bool, maxHeight float32, disabled func() bool, content func()) {
-	hovercard.HoverCard(row, func() hovercard.Options {
-		return hovercard.Options{
+	wbWithReducedOverlay(reduced, func() {
+		hovercard.HoverCard(row, hovercard.Options{
 			ID: id, Scope: &d.hoverScope, Placement: hovercard.EndStart,
 			OpenDelay: hovercard.SlowOpenDelay, WarmDelay: hovercard.SlowWarmDelay,
-			Width: 352, MaxHeight: maxHeight, ReduceMotion: reduced,
-			Disabled: disabled() || !d.prefs.HoverEnabled() || state.IsContextOpen() || state.IsOpen(),
-		}
-	}, content)
+			Width: 352, MaxHeight: maxHeight,
+			Disabled: func() bool {
+				return disabled() || !d.prefs.HoverEnabled() || state.IsContextOpen() || state.IsOpen()
+			},
+		}, content)
+	})
 }
 
 func (d *navState) worktreeRow(row ui.Element, list ui.Reader[*navListing], pid, id string, reduced bool, invoke func(sidebar.WorktreeMenuActionID)) {
@@ -86,29 +89,31 @@ func (d *navState) worktreeRow(row ui.Element, list ui.Reader[*navListing], pid,
 			},
 		}
 	})
-	menu.ActionMenu(state, menu.ActionMenuOptions{
-		ObjectID: id, HeaderIcon: icons.GitBranch(), ContextOnly: true,
-		DisabledFunc: disabled, ReduceMotion: reduced,
-		TitleFunc:  func() string { return opts.Get().Branch },
-		DetailFunc: func() string { return sidebar.WorktreeMenuHeaderDetail(*opts.Get()) },
-		ActionsFunc: func() []menu.ActionItem {
-			if !state.IsContextOpen() {
-				return nil
-			}
-			items := sidebar.WorktreeMenuItems(*opts.Get())
-			for i := range items {
-				switch sidebar.WorktreeMenuActionID(items[i].ID) {
-				case sidebar.WorktreeActionViewDiff, sidebar.WorktreeActionOpenTerminal,
-					sidebar.WorktreeActionPullRequest, sidebar.WorktreeActionAskAI, sidebar.WorktreeActionRenameBranch:
-					if !items[i].Disabled {
-						items[i].Disabled = true
-						items[i].Reason = wbText(d.locale, "暂未开放", "Unavailable in this view")
+	wbWithReducedOverlay(reduced, func() {
+		menu.ActionMenu(state, menu.ActionMenuOptions{
+			ObjectID: prop.Str(id), HeaderIcon: icons.GitBranch, ContextOnly: true,
+			Disabled: disabled,
+			Title:    func() string { return opts.Get().Branch },
+			Detail:   func() string { return sidebar.WorktreeMenuHeaderDetail(*opts.Get()) },
+			Actions: func() []menu.ActionItem {
+				if !state.IsContextOpen() {
+					return nil
+				}
+				items := sidebar.WorktreeMenuItems(*opts.Get())
+				for i := range items {
+					switch sidebar.WorktreeMenuActionID(items[i].ID) {
+					case sidebar.WorktreeActionViewDiff, sidebar.WorktreeActionOpenTerminal,
+						sidebar.WorktreeActionPullRequest, sidebar.WorktreeActionAskAI, sidebar.WorktreeActionRenameBranch:
+						if !items[i].Disabled {
+							items[i].Disabled = true
+							items[i].Reason = wbText(d.locale, "暂未开放", "Unavailable in this view")
+						}
 					}
 				}
-			}
-			return items
-		},
-	}, row)
+				return items
+			},
+		}, row)
+	})
 }
 
 func (d *navState) sessionRow(row ui.Element, list ui.Reader[*navListing], pid, wtID, id string, reduced bool, invoke func(sidebar.WorkspaceSession, sidebar.SessionMenuActionID)) {

@@ -9,6 +9,7 @@ import (
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -39,7 +40,7 @@ func (w *paletteWindow) open(t *testing.T) *ui.Tester {
 			})
 		}
 		ui.Box().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Background(st.RGB(24, 72, 160)))
-		commandpalette.Palette(&s, items, commandpalette.Options{Title: "Commands"})
+		commandpalette.Palette(&s, items, commandpalette.Options{Title: prop.Str("Commands")})
 	}, 480, 320)
 }
 
@@ -198,7 +199,7 @@ func TestPaletteSemanticMaterialAndKeyboardSelection(t *testing.T) {
 				tt := tester(t, func() {
 					theme.AdoptAppearance(app)
 					ui.Box().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Background(st.RGB(210, 120, 40)))
-					commandpalette.Palette(&s, items, commandpalette.Options{Title: "Commands"})
+					commandpalette.Palette(&s, items, commandpalette.Options{Title: prop.Str("Commands")})
 				}, 700, 380)
 				tt.SetPreferences(ui.Preferences{ReduceTransparency: true})
 				opts.PanelMaterial = theme.PanelSolid

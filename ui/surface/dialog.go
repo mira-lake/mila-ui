@@ -3,31 +3,24 @@ package surface
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlaychrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // DialogOptions describes a short, focused task. Width defaults to 440 DIP and
 // is clamped to the viewport. Title names the native dialog; Description is
 // optional supporting text. Icon is decorative.
-// Optional *Func fields override their static counterparts reactively when non-nil.
 type DialogOptions struct {
-	Title           string
-	TitleFunc       func() string
-	Description     string
-	DescriptionFunc func() string
-	Icon            *ui.SVG
-	IconFunc        func() *ui.SVG
-	Width           float32
-	WidthFunc       func() float32
-	Disabled        bool
-	DisabledFunc    func() bool
-	Configure       func(panel ui.Element)
-	OnDismiss       func()
+	Title       prop.Text
+	Description prop.Text
+	Icon        *ui.SVG
+	Width       float32
+	Configure   func(panel ui.Element)
+	OnDismiss   func()
 }
 
 // Dialog presents a content-sized modal with a scrolling body and a stationary,
@@ -116,20 +109,14 @@ func computeDialogGeom(w, h, optWidth float32, hasIcon, hasBody, hasActions, ale
 }
 
 func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), scroll *ui.ScrollState, alert bool) {
-	owner := modalOwner()
+	owner := paintutil.InertOwner()
 	if open == nil {
 		return
 	}
 	c := ui.Current()
 	winSize := c.Size()
 
-	title := textSource(o.Title, o.TitleFunc)
-	desc := textSource(o.Description, o.DescriptionFunc)
-	readIcon, iconDyn, initIcon := readers.Initial(o.Icon, o.IconFunc)
-	readWidth, _, _ := readers.Initial(o.Width, o.WidthFunc)
-	readDisabled, _, _ := readers.InitialBool(o.Disabled, o.DisabledFunc)
-
-	ownedDialog(owner, open, readDisabled, o.OnDismiss, func(back, panel ui.Element, tokens ui.Reader[*theme.Tokens], _ ui.Reader[ui.Direction], requestDismiss func()) {
+	ownedDialog(owner, open, o.OnDismiss, func(back, panel ui.Element, tokens ui.Reader[*theme.Tokens], _ ui.Reader[ui.Direction], requestDismiss func()) {
 		if alert {
 			// Catch backdrop presses before DialogBase sees them while keeping
 			// native Escape dismissal and focus return.
@@ -141,16 +128,17 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 			panel.Role(ui.RoleAlertDialog).FocusRing(false)
 		}
 
-		back.Style(s.Dynamic(func() s.Attr {
-			return s.Of(s.Background(tokens.Get().Surface.Scrim), s.Align(s.Center), s.Justify(s.Center))
-		}))
+		back.Style(s.Align(s.Center), s.Justify(s.Center), s.Background(func() s.Color { return tokens.Get().Surface.Scrim }))
 
-		geom := readers.Memo(func() dialogGeom {
+		geom := ui.NewMemoFunc(func() *dialogGeom {
 			sz := winSize.Get()
-			return computeDialogGeom(sz.Width, sz.Height, readWidth(), readIcon() != nil, body != nil, actions != nil, alert)
+			g := computeDialogGeom(sz.Width, sz.Height, o.Width, o.Icon != nil, body != nil, actions != nil, alert)
+			return &g
+		}, func(a, b *dialogGeom) bool {
+			return a != nil && b != nil && *a == *b
 		})
 
-		namePanel(panel, title, desc)
+		namePanel(panel, o.Title, o.Description)
 
 		panel.MaterialFunc(func() ui.Material {
 			tok := tokens.Get()
@@ -189,24 +177,25 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 
 		// Paint the subtle dark-mode top highlight on a passive overlay child so
 		// Configure callbacks remain free to set panel.DrawOver.
-		highlightCanvas := ui.Box().
-			Style(passiveOverlayStyle).
-			PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
-		highlightCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
-			tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-			if tok.Traits.SuppressShadows || tok.Mode != theme.AppearanceDark {
-				return
-			}
-			radius := tok.Radius.Panel
-			if r.W > radius*2 {
-				p.Line(r.X+radius, r.Y+1.5, r.X+r.W-radius, r.Y+1.5, 1, tok.Border.Hairline)
-			}
-		})
-		readers.WatchSnapshot(tokens.Get, func(_, _ *theme.Tokens) {
-			if highlightCanvas.Valid() {
-				highlightCanvas.Repaint()
-			}
-		})
+		if highlightCanvas, ok := paintutil.PassiveCanvas(panel, passiveOverlayStyle); ok {
+			highlightCanvas.Draw(func(p *ui.Painter, r ui.Rect) {
+				tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
+				if tok.Traits.SuppressShadows || tok.Mode != theme.AppearanceDark {
+					return
+				}
+				radius := tok.Radius.Panel
+				if r.W > radius*2 {
+					p.Line(r.X+radius, r.Y+1.5, r.X+r.W-radius, r.Y+1.5, 1, tok.Border.Hairline)
+				}
+			})
+			readers.WatchUint64(func() uint64 {
+				return paintutil.TokenStamp(tokens.Get())
+			}, func(_, _ uint64) {
+				if highlightCanvas.Valid() {
+					highlightCanvas.Repaint()
+				}
+			})
+		}
 
 		if o.Configure != nil {
 			o.Configure(panel)
@@ -219,17 +208,16 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 
 		// Oversized chrome scrolls independently, leaving space for the body
 		// in short windows. Ordinary headers and footers keep their natural size.
-		header := ui.ScrollView().Style(s.Dynamic(func() s.Attr {
-			return s.Of(s.NoShrink(true), s.MaxHeight(geom.Get().headerHeight))
-		}))
-		// Paint-only bottom hairline when body is scrolled past Y=0 (zero layout shift).
-		var headerSep ui.Element
+		header := ui.ScrollView().Style(
+			s.NoShrink(true),
+			s.MaxHeight(func() float32 { return geom.Get().headerHeight }),
+		)
 		header.Children(func() {
 			const closeSize = float32(28)
 			ui.Row().Style(s.Dynamic(func() s.Attr {
 				g := geom.Get()
 				align := s.Start
-				if desc.read() == "" {
+				if prop.ReadText(o.Description) == "" {
 					align = s.Center
 				}
 				return s.Of(
@@ -238,139 +226,35 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 					s.Align(align),
 				)
 			})).Children(func() {
-				renderIconTile := func() {
-					tile := ui.Box().
-						Style(s.Size(36, 36), s.NoShrink(true), s.Align(s.Center), s.Justify(s.Center)).
-						AccessHidden(true)
-					tile.Style(s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						highContrast := tok.HighContrast || c.Preferences().HighContrast
-						var marginAttr s.Attr
-						if desc.read() != "" {
-							marginAttr = s.Margin(1, 0, 0, 0)
-						}
-						if alert {
-							danger := tok.Status.Danger
-							edge := danger.Border
-							if highContrast {
-								edge = danger.Text
-							}
-							return s.Of(
-								s.Radius(tok.Radius.Card),
-								marginAttr,
-								s.Background(danger.Surface),
-								s.BorderWidth(theme.BorderWidthBase),
-								s.BorderColor(edge),
-							)
-						}
-						edge := tok.Border.Subtle
-						if tok.Traits.StrongBorders || highContrast {
-							edge = tok.Border.Base
-						}
-						return s.Of(
-							s.Radius(tok.Radius.Card),
-							marginAttr,
-							s.Background(tok.Surface.Base),
-							s.BorderWidth(theme.BorderWidthBase),
-							s.BorderColor(edge),
-						)
-					}))
-					tile.Children(func() {
-						glyphStyle := s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							iconColor := tok.Text.Secondary
-							if alert {
-								iconColor = tok.Status.Danger.Mark
-							}
-							return s.Of(s.Size(18, 18), s.TextColor(iconColor))
-						})
-						if iconDyn {
-							ui.Icon(readIcon).Style(glyphStyle)
-						} else {
-							ui.Icon(initIcon).Style(glyphStyle)
+				if o.Icon != nil {
+					ui.Show(func() bool { return geom.Get().showIcon }, func() {
+						tile := overlaychrome.IconTile(tokens, o.Icon, alert, 36)
+						if o.Description != nil {
+							tile.Style(s.Dynamic(func() s.Attr {
+								if o.Description() != "" {
+									return s.Margin(1, 0, 0, 0)
+								}
+								return s.Attr{}
+							}))
 						}
 					})
-				}
-				if iconDyn || initIcon != nil {
-					ui.Show(func() bool { return geom.Get().showIcon }, renderIconTile)
 				}
 
 				ui.Show(func() bool { return geom.Get().free > 0 }, func() {
-					ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(5)).Children(func() {
-						titleStyle := s.Dynamic(func() s.Attr {
-							return s.Of(
-								s.FontSize(tokens.Get().Typography.Section-1),
-								s.FontWeight(s.Semibold),
-								s.LineHeight(1.35),
-							)
-						})
-						title.text().Style(titleStyle)
-
-						descStyle := s.Dynamic(func() s.Attr {
-							tok := tokens.Get()
-							return s.Of(
-								s.FontSize(tok.Typography.Label),
-								s.TextColor(tok.Text.Muted),
-								s.LineHeight(1.5),
-							)
-						})
-						desc.optional(descStyle)
-					})
+					overlaychrome.TitleStack(o.Title, o.Description, tokens)
 				})
 
 				if !alert {
-					closeLabel := func() string {
-						return i18n.TextFor(i18n.ResolveLocaleIn(c), "dialogClose", nil)
-					}
-					closeBtn := button.IconButton(closeLabel, icons.X(), button.Style{Variant: button.Quiet, Size: button.Small}).
-						Style(s.Dynamic(func() s.Attr {
-							g := geom.Get()
-							return s.Of(
-								s.Width(g.closeWidth),
-								s.Height(closeSize),
-								s.AlignSelf(s.Start),
-								s.Radius(tokens.Get().Radius.Control),
-							)
-						}))
-					bindAction(closeBtn, requestDismiss)
+					overlaychrome.CloseButton(c, "dialogClose", requestDismiss).Style(
+						s.AlignSelf(s.Start),
+						s.Height(closeSize),
+						s.Width(func() float32 { return geom.Get().closeWidth }),
+						paintutil.ControlRadius(tokens),
+					)
 				}
 			})
-			// Paint the scrolled header hairline as a passive overlay child.
-			headerSep = ui.Box().
-				Style(passiveOverlayStyle).
-				PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
-			headerSep.Draw(func(p *ui.Painter, r ui.Rect) {
-				if ui.Untrack(activeScroll.Y) <= 0 {
-					return
-				}
-				tok := paintutil.PaintTokens(tokens.Peek(), p.Theme())
-				highContrast := tok.HighContrast || p.Preferences().HighContrast
-				sepColor := tok.Border.Hairline
-				if tok.Traits.StrongBorders || highContrast {
-					sepColor = tok.Border.Base
-				}
-				p.Line(r.X, r.Y+r.H-0.5, r.X+r.W, r.Y+r.H-0.5, 1, sepColor)
-			})
 		})
-		readers.WatchSnapshot(func() struct {
-			scrolled bool
-			tok      *theme.Tokens
-		} {
-			return struct {
-				scrolled bool
-				tok      *theme.Tokens
-			}{
-				scrolled: activeScroll.Y() > 0,
-				tok:      tokens.Get(),
-			}
-		}, func(_, _ struct {
-			scrolled bool
-			tok      *theme.Tokens
-		}) {
-			if headerSep.Valid() {
-				headerSep.Repaint()
-			}
-		})
+		overlaychrome.ScrolledHairline(header, activeScroll, tokens)
 
 		if body != nil {
 			ui.ScrollView().TrackScroll(activeScroll).
@@ -384,22 +268,16 @@ func renderDialog(open *ui.Signal[bool], o DialogOptions, body, actions func(), 
 		}
 
 		if actions != nil {
-			footer := ui.ScrollView().Style(s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				g := geom.Get()
-				highContrast := tok.HighContrast || c.Preferences().HighContrast
-				sepColor := tok.Border.Hairline
-				if tok.Traits.StrongBorders || highContrast {
-					sepColor = tok.Border.Base
-				}
-				return s.Of(
-					s.NoShrink(true),
-					s.MaxHeight(g.footerHeight),
-					s.BorderWidth(1, 0, 0, 0),
-					s.BorderColor(sepColor),
-					s.Background(tok.Surface.Subtle),
-				)
-			}))
+			footer := ui.ScrollView().Style(
+				s.NoShrink(true),
+				s.BorderWidth(1, 0, 0, 0),
+				s.MaxHeight(func() float32 { return geom.Get().footerHeight }),
+				paintutil.SurfaceSubtle(tokens),
+				s.BorderColor(func() s.Color {
+					tok := tokens.Get()
+					return tok.SeparatorInk(tok.HighContrast || c.Preferences().HighContrast)
+				}),
+			)
 			footer.Children(func() {
 				ui.Row().Style(s.Dynamic(func() s.Attr {
 					g := geom.Get()

@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -21,9 +22,9 @@ func TestBubbleDefaultDisclosureFoldsAttachmentsAndKeepsOriginalCopy(t *testing.
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
 			speechbubble.Bubble(speechbubble.Options{
-				TextFunc: body.Get, Expanded: expanded, Metadata: "Turn 8",
+				Text: body.Get, Expanded: expanded, Metadata: prop.Str("Turn 8"),
 				Attachments: func() {
-					speechbubble.Attachment(speechbubble.AttachmentOptions{Name: "notes.pdf", Metadata: "24 KB"})
+					speechbubble.Attachment(speechbubble.AttachmentOptions{Name: prop.Str("notes.pdf"), Metadata: prop.Str("24 KB")})
 				},
 				Actions: func() { button.CopyButton("Copy original", body, button.CopyButtonOptions{}) },
 			})
@@ -70,15 +71,16 @@ func TestBubbleDisclosureUsesMeasuredLinesAndRetainsKeyedLocalState(t *testing.T
 	source := ui.NewSignal(text)
 	lines := ui.NewSignal(2)
 	tt := testkit.New(t, func() {
-		ui.Column().Style(s.Size(s.Fill)).Children(func() {
-			ui.For(order, func(id string) string { return id }, func(id string) {
-
-				speechbubble.Bubble(speechbubble.Options{TextFunc: func() string {
-					if id == "long" {
-						return source.Get()
-					}
-					return "Hi"
-				}, MaxWidthFunc: width.Get, PreviewLinesFunc: lines.Get})
+		ui.Column().Style(s.Width(width.Get)).Children(func() {
+			ui.DynamicOn(lines.Get, func(n int) {
+				ui.For(order, func(id string) string { return id }, func(id string) {
+					speechbubble.Bubble(speechbubble.Options{Text: func() string {
+						if id == "long" {
+							return source.Get()
+						}
+						return "Hi"
+					}, MaxWidth: 800, PreviewLines: n})
+				})
 			})
 		})
 	}, testkit.WithSize(900, 1400))
@@ -123,15 +125,15 @@ func TestBubbleShortTextAndFilesShareOneInertPreview(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill)).Children(func() {
 			speechbubble.Bubble(speechbubble.Options{
-				Text: "Here are the files.", Expanded: expanded,
-				AttachmentCountFunc: count.Get,
+				Text: prop.Str("Here are the files."), Expanded: expanded,
+				AttachmentCount: 3,
 				Attachments: func() {
 					ui.DynamicOn(count.Get, func(n int) {
 						for i := range n {
 
 							name := []string{"first.pdf", "second.pdf", "third.pdf"}[i]
 							speechbubble.Attachment(speechbubble.AttachmentOptions{
-								Name: name, OnOpen: func() { calls++ }})
+								Name: prop.Str(name), OnOpen: func() { calls++ }})
 						}
 					})
 				},
@@ -189,11 +191,11 @@ func TestBubbleCompleteContentCanOptOutFromInitialLayout(t *testing.T) {
 	calls := 0
 	tt := testkit.New(t, func() {
 		speechbubble.Bubble(speechbubble.Options{
-			Text: "All files", PreviewLines: -1,
+			Text: prop.Str("All files"), PreviewLines: -1,
 			Attachments: func() {
 				for _, name := range []string{"first.pdf", "second.pdf", "third.pdf"} {
 
-					speechbubble.Attachment(speechbubble.AttachmentOptions{Name: name, OnOpen: func() { calls++ }})
+					speechbubble.Attachment(speechbubble.AttachmentOptions{Name: prop.Str(name), OnOpen: func() { calls++ }})
 				}
 			},
 		})
@@ -227,9 +229,9 @@ func TestBubbleDisclosureOLEDStrokeWithoutLayoutShift(t *testing.T) {
 				ui.Current().SetTheme(app.Theme)
 				ui.Column().Style(s.Size(s.Fill), s.Padding(16), s.Background(app.Tokens().Surface.Canvas)).Children(func() {
 					speechbubble.Bubble(speechbubble.Options{
-						Text: body, Expanded: expanded,
+						Text: prop.Str(body), Expanded: expanded,
 						Attachments: func() {
-							speechbubble.Attachment(speechbubble.AttachmentOptions{Name: "notes.pdf", Metadata: "24 KB"})
+							speechbubble.Attachment(speechbubble.AttachmentOptions{Name: prop.Str("notes.pdf"), Metadata: prop.Str("24 KB")})
 						},
 					})
 				})
@@ -286,11 +288,13 @@ func TestDisclosureShapingCacheUpdatesAcrossLocaleAndAttachments(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		ui.Current().SetTheme(app.Theme)
-		speechbubble.Bubble(speechbubble.Options{
-			Expanded:            expanded,
-			PreviewLines:        4,
-			AttachmentCountFunc: attachmentCount.Get,
-			Content:             func() { ui.Text(longText).Style(s.MinWidth(0)) },
+		ui.DynamicOn(attachmentCount.Get, func(n int) {
+			speechbubble.Bubble(speechbubble.Options{
+				Expanded:        expanded,
+				PreviewLines:    4,
+				AttachmentCount: n,
+				Content:         func() { ui.Text(longText).Style(s.MinWidth(0)) },
+			})
 		})
 	}, testkit.WithSize(360, 420), testkit.WithReduceMotion(true))
 

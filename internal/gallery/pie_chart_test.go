@@ -116,7 +116,7 @@ func TestPieChartSourceMatchesConfiguration(t *testing.T) {
 		d.Reduced.Set(true)
 		d.Reversed.Set(true)
 		next := d.source(i, "zh-Hans")
-		if next == source || !strings.Contains(next, "math.NaN()") || !strings.Contains(next, "ReduceMotion: true") {
+		if next == source || !strings.Contains(next, "math.NaN()") || !strings.Contains(next, "theme.WithReducedMotion(") {
 			t.Fatal("usage cache did not follow settings")
 		}
 		d.Mode.Set(3)

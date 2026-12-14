@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/badge"
 	buttonpkg "github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -115,41 +116,24 @@ type MenuGroup struct {
 // start at 280 DIP. MaxHeight defaults to 360; both respect the current window.
 // Hover adds delayed pointer entry/leave while retaining native click/keys.
 // Title/Detail optionally identify the original target, without selecting it.
-// Optional *Func fields override their static counterparts reactively when non-nil.
 type Options struct {
-	Label      string
-	LabelFunc  func() string
-	Title      string
-	TitleFunc  func() string
-	Detail     string
-	DetailFunc func() string
-	HeaderIcon *ui.SVG
-	// HeaderIconFunc optionally overrides HeaderIcon reactively.
-	HeaderIconFunc func() *ui.SVG
+	Label  prop.Text
+	Title  prop.Text
+	Detail prop.Text
+	// HeaderIcon optionally supplies a reactive header SVG icon.
+	HeaderIcon func() *ui.SVG
 	// TriggerIdentity replaces the ordinary button face without changing Label.
-	TriggerIdentity     *MenuIdentity
-	TriggerIdentityFunc func() *MenuIdentity
+	TriggerIdentity func() *MenuIdentity
 	// HeaderIdentity replaces Title/Detail/HeaderIcon in the popup.
-	HeaderIdentity     *MenuIdentity
-	HeaderIdentityFunc func() *MenuIdentity
-	Footer             []MenuFooterAction
-	FooterFunc         func() []MenuFooterAction
-	Trigger            buttonpkg.Options
-	Placement          Placement
-	PlacementFunc      func() Placement
-	Width              float32
-	WidthFunc          func() float32
-	MaxHeight          float32
-	MaxHeightFunc      func() float32
-	Hover              bool
-	HoverFunc          func() bool
-	ReduceMotion       bool
-	ReduceMotionFunc   func() bool
+	HeaderIdentity func() *MenuIdentity
+	Footer         func() []MenuFooterAction
+	Trigger        buttonpkg.Options
+	Placement      Placement
+	Width          float32
+	MaxHeight      float32
+	Hover          bool
 	// TrailingIconMode configures how Entry.TrailingIcon renders at rest and on highlight.
-	TrailingIconMode     TrailingIconMode
-	TrailingIconModeFunc func() TrailingIconMode
-	// OpenFunc optionally swaps the bound *ui.Signal[bool] reactively while mounted.
-	OpenFunc func() *ui.Signal[bool]
+	TrailingIconMode TrailingIconMode
 	// OnDismiss runs when user interaction dismisses an open popup (Escape,
 	// outside press, or hover leave-grace). Programmatic open.Set(false),
 	// unavailability retirement, and leaf item activation do not invoke OnDismiss.
@@ -158,9 +142,7 @@ type Options struct {
 }
 
 // DropdownMenu composes native MenuBase parts and returns the mounted menu
-// trigger element (or a zero Element when open is nil and OpenFunc is unset).
-// When OpenFunc is supplied, the returned trigger element remains stable across
-// open-signal swaps and nil gaps (hiding its layout slot while unbound).
+// trigger element (or a zero Element when open is nil).
 // Opening, highlighting, and hovering never invoke an action. Disabled actions
 // remain readable and are skipped by native keyboard/typeahead navigation.
 func DropdownMenu[V ui.ListValue[MenuGroup]](open *ui.Signal[bool], groups V, o Options) ui.Element {
@@ -168,19 +150,10 @@ func DropdownMenu[V ui.ListValue[MenuGroup]](open *ui.Signal[bool], groups V, o 
 }
 
 func mountDropdown(open *ui.Signal[bool], source readers.List[MenuGroup], o Options) ui.Element {
-	if open == nil && o.OpenFunc == nil {
+	if open == nil {
 		return ui.Element{}
 	}
-	readOpen, openDyn := readers.Option(open, o.OpenFunc)
-	readGroups := readers.Replacement(source.Static, source.Live)
-	return mountDropdownInstance(readOpen, openDyn, readGroups, o)
-}
-
-func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readGroups func() []MenuGroup, o Options) ui.Element {
 	c := ui.Current()
-	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
-	readHover, _ := readers.Option(o.Hover, o.HoverFunc)
-	readTrigID, _ := readers.Replace(o.TriggerIdentity, o.TriggerIdentityFunc)
 	winHidden := c.WindowHidden()
 
 	trigBusyFn := func() bool {
@@ -190,26 +163,8 @@ func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readG
 		return o.Trigger.Style.Variant
 	}
 
-	root := ui.Row().Style(s.MinWidth(0), s.Align(s.Center))
-	if openDyn {
-		root.Hidden(func() bool { return readOpen() == nil })
-	}
-	probe := observeMenuHost(root, true)
-	tokens := probe.Tokens()
-	dirReader := mount.WatchDirection(c, root)
-	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
-
-	var trigger ui.Element
-	var anchor ui.Element
-	var trigProbe *paintutil.HostProbe
-	var trigDisSize ui.Reader[ui.Size]
-
-	unavailMemo := ui.NewMemo(func() bool {
-		trigDis := trigDisSize != nil && trigDisSize.Get().Width > 0
-		return readOpen() == nil || trigBusyFn() || winHidden.Get() || probe.Get() || trigDis
-	})
-
 	popupOpen := ui.NewSignal(false).OwnedWrite()
+	hoveredSig := ui.NewSignal(false).OwnedWrite()
 	alive := true
 	desiredPopupOpen := false
 	closedByAction := false
@@ -221,30 +176,63 @@ func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readG
 		}
 	}
 
-	peekOpen := func() *ui.Signal[bool] {
-		return readers.UntrackValue(readOpen)
+	var hover *menuHoverState
+	if o.Hover {
+		hover = newMenuHoverState(c)
 	}
 
-	ui.OnCleanup(func() {
-		alive = false
-		if op := peekOpen(); op != nil && op.Peek() {
-			op.Set(false)
+	root := ui.Row().Style(s.MinWidth(0), s.Align(s.Center))
+	var m *ui.MenuParts
+	root.Children(func() {
+		if o.TriggerIdentity == nil {
+			if o.Label != nil {
+				m = buttonpkg.MenuButton(popupOpen, func() string { return o.Label() }, o.Trigger)
+			} else {
+				m = buttonpkg.MenuButton(popupOpen, "", o.Trigger)
+			}
+		} else {
+			m = ui.MenuBase(popupOpen)
 		}
-		if popupOpen.Peek() {
-			popupOpen.Set(false)
+	})
+	trigger := m.Trigger
+	host := observeMenuTarget(trigger, true)
+	dirReader := mount.WatchDirection(c, trigger)
+
+	unavailMemo := ui.NewMemo(func() bool {
+		return trigBusyFn() || winHidden.Get() || host.disabled()
+	})
+
+	trigger.OnHover(func(in bool) {
+		if !alive {
+			return
+		}
+		if hoveredSig.Peek() != in {
+			hoveredSig.Set(in)
+		}
+		if hover != nil {
+			hover.setAnchorOver(in)
 		}
 	})
 
-	hover := newMenuHoverState(c)
+	if o.TriggerIdentity == nil {
+		styleBlackMenuTrigger(trigger, host.tokens, variantFn, popupOpen, unavailMemo, hoveredSig)
+	} else {
+		styleIdentityTrigger(trigger, host.tokens, func() MenuIdentity {
+			if id := o.TriggerIdentity(); id != nil {
+				return *id
+			}
+			return MenuIdentity{}
+		}, o.Label, o.Trigger.Style, popupOpen, unavailMemo, hoveredSig)
+	}
 
 	anchorAvail := func() bool {
-		if !alive || !trigger.Valid() || !anchor.Valid() || peekOpen() == nil {
+		if !alive || !trigger.Valid() {
 			return false
 		}
 		if winHidden.Peek() || ui.Untrack(trigBusyFn) {
 			return false
 		}
-		if probe.IsDisabledSync() || trigProbe.IsDisabledSync() || unavailMemo.Peek() {
+		if host.disabledSync() {
 			return false
 		}
 		return true
@@ -256,65 +244,33 @@ func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readG
 		}
 		desiredPopupOpen = false
 		hover.reset()
-		if op := peekOpen(); op != nil && op.Peek() {
-			op.Set(false)
+		if open.Peek() {
+			open.Set(false)
 		}
 		setPopupOpen(false)
 	}
 
-	root.Children(func() {
-		anchor = ui.Box().Style(s.MinWidth(0))
-		anchor.OnHover(func(in bool) {
-			if alive {
-				hover.setAnchorOver(in)
-			}
-		})
-		anchor.Children(func() {
-			trigOpts := o.Trigger
-			var m *ui.MenuParts
-			if o.TriggerIdentity == nil && o.TriggerIdentityFunc == nil {
-				buildTrigger := func() {
-					if labelDyn {
-						m = buttonpkg.MenuButton(popupOpen, readLabel, trigOpts)
-					} else {
-						m = buttonpkg.MenuButton(popupOpen, o.Label, trigOpts)
-					}
-				}
-				if o.ReduceMotion || o.ReduceMotionFunc != nil {
-					theme.WithReducedMotion(reduced, buildTrigger).Style(s.MinWidth(0))
-				} else {
-					buildTrigger()
-				}
-				trigger = m.Trigger
-				trigProbe = observeMenuHost(trigger, false)
-				if leaf, ok := paintutil.PassiveLeaf(trigger, s.Of(s.Position(s.Absolute), s.Size(0), s.Disabled(s.Width(1)))); ok {
-					trigDisSize = leaf.Size()
-				}
-				styleBlackMenuTrigger(m.Trigger, tokens, variantFn, popupOpen, unavailMemo)
-			} else {
-				m = ui.MenuBase(popupOpen)
-				trigger = m.Trigger
-				trigProbe = observeMenuHost(trigger, false)
-				if leaf, ok := paintutil.PassiveLeaf(trigger, s.Of(s.Position(s.Absolute), s.Size(0), s.Disabled(s.Width(1)))); ok {
-					trigDisSize = leaf.Size()
-				}
-				styleIdentityTrigger(m.Trigger, tokens, func() MenuIdentity {
-					if id := readTrigID(); id != nil {
-						return *id
-					}
-					return MenuIdentity{}
-				}, readLabel, labelDyn, trigOpts.Style, popupOpen, unavailMemo)
-			}
-			buildPopupInternal(c, m, readGroups, o, true, nil, hover, dirReader, func() {
-				closedByAction = true
-			}, anchorAvail, retireAnchor)
-		})
+	ui.OnCleanup(func() {
+		alive = false
+		if open.Peek() {
+			open.Set(false)
+		}
+		if popupOpen.Peek() {
+			popupOpen.Set(false)
+		}
+		trigger = ui.Element{}
+		host.host = ui.Element{}
+		host.syncProbe = ui.Element{}
 	})
+
+	buildPopupInternal(c, m, source, o, true, nil, hover, dirReader, func() {
+		closedByAction = true
+	}, anchorAvail, retireAnchor)
 
 	// Retire open when the anchor disappears, scrolls out of view, disables, or
 	// the window hides.
 	ui.Show(popupOpen, func() {
-		overlay.WatchAnchorWith(anchor, overlay.WatchAnchorOptions{
+		overlay.WatchAnchorWith(trigger, overlay.WatchAnchorOptions{
 			Open:     popupOpen,
 			Disabled: unavailMemo,
 			Discard: func() {
@@ -323,47 +279,36 @@ func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readG
 				}
 				desiredPopupOpen = false
 				hover.reset()
-				if op := peekOpen(); op != nil && op.Peek() {
-					op.Set(false)
+				if open.Peek() {
+					open.Set(false)
 				}
 			},
 		})
 	})
 
-	// Sync external open signal (including OpenFunc swaps) & unavailability -> popupOpen.
-	type dropdownSyncSnap struct {
-		open    *ui.Signal[bool]
-		isOpen  bool
-		unavail bool
-	}
-	readers.WatchSnapshot(func() dropdownSyncSnap {
-		op := readOpen()
-		unavail := unavailMemo.Get()
-		isOpen := false
-		if op != nil {
-			isOpen = op.Get()
+	// Sync external open signal & unavailability -> popupOpen.
+	readers.WatchInt(func() int {
+		bits := 0
+		if open.Get() {
+			bits |= 1
 		}
-		return dropdownSyncSnap{open: op, isOpen: isOpen, unavail: unavail}
-	}, func(next, prev dropdownSyncSnap) {
+		if unavailMemo.Get() {
+			bits |= 2
+		}
+		return bits
+	}, func(next, _ int) {
 		if !alive {
 			return
 		}
-		if prev.open != nil && prev.open != next.open {
+		if next&2 != 0 {
 			hover.reset()
-			if prev.open.Peek() {
-				prev.open.Set(false)
-			}
-			setPopupOpen(false)
-		}
-		if next.open == nil || next.unavail {
-			hover.reset()
-			if next.open != nil && next.open.Peek() {
-				next.open.Set(false)
+			if open.Peek() {
+				open.Set(false)
 			}
 			setPopupOpen(false)
 			return
 		}
-		setPopupOpen(next.isOpen)
+		setPopupOpen(next&1 != 0)
 	})
 
 	// Sync popupOpen transitions (user open/dismiss/action) -> external open + OnDismiss.
@@ -371,15 +316,14 @@ func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readG
 		if !alive || cur == desiredPopupOpen {
 			return
 		}
-		op := peekOpen()
 		if cur && !prev {
-			if op == nil || !anchorAvail() {
+			if !anchorAvail() {
 				setPopupOpen(false)
 				return
 			}
 			desiredPopupOpen = true
-			if !op.Peek() {
-				op.Set(true)
+			if !open.Peek() {
+				open.Set(true)
 			}
 			return
 		}
@@ -388,55 +332,56 @@ func mountDropdownInstance(readOpen func() *ui.Signal[bool], openDyn bool, readG
 			wasAction := closedByAction
 			closedByAction = false
 			hover.clearSession()
-			if op != nil && op.Peek() {
-				op.Set(false)
+			if open.Peek() {
+				open.Set(false)
 			}
 			if !wasAction && o.OnDismiss != nil && anchorAvail() {
 				o.OnDismiss()
 			}
 			// Reconcile if OnDismiss or OnAction synchronously reopened the menu.
-			if op := peekOpen(); op != nil && op.Peek() && anchorAvail() {
+			if open.Peek() && anchorAvail() {
 				setPopupOpen(true)
 			}
 		}
 	})
 
 	// Reactive hover-open dwell & leave-grace controller.
-	hover.bind(anchor, trigger, readHover, unavailMemo, popupOpen, func() {
-		op := peekOpen()
-		if !alive || op == nil || !anchorAvail() {
-			return
-		}
-		if trigger.Valid() {
-			trigger.Focus()
-		}
-		hover.core.MarkOpened()
-		desiredPopupOpen = true
-		if !op.Peek() {
-			op.Set(true)
-		}
-		if !popupOpen.Peek() {
-			popupOpen.Set(true)
-		}
-	}, func() {
-		if !alive {
-			return
-		}
-		hover.core.ClearSession()
-		desiredPopupOpen = false
-		if op := peekOpen(); op != nil && op.Peek() {
-			op.Set(false)
-		}
-		if popupOpen.Peek() {
-			popupOpen.Set(false)
-		}
-		if o.OnDismiss != nil && anchorAvail() {
-			o.OnDismiss()
-		}
-		if op := peekOpen(); op != nil && op.Peek() && anchorAvail() {
-			setPopupOpen(true)
-		}
-	})
+	if hover != nil {
+		hover.bind(trigger, unavailMemo, popupOpen, func() {
+			if !alive || !anchorAvail() {
+				return
+			}
+			if trigger.Valid() {
+				trigger.Focus()
+			}
+			hover.core.MarkOpened()
+			desiredPopupOpen = true
+			if !open.Peek() {
+				open.Set(true)
+			}
+			if !popupOpen.Peek() {
+				popupOpen.Set(true)
+			}
+		}, func() {
+			if !alive {
+				return
+			}
+			hover.core.ClearSession()
+			desiredPopupOpen = false
+			if open.Peek() {
+				open.Set(false)
+			}
+			if popupOpen.Peek() {
+				popupOpen.Set(false)
+			}
+			if o.OnDismiss != nil && anchorAvail() {
+				o.OnDismiss()
+			}
+			if open.Peek() && anchorAvail() {
+				setPopupOpen(true)
+			}
+		})
+	}
 
 	return trigger
 }
@@ -460,24 +405,24 @@ func mountPopup(m *ui.MenuParts, source readers.List[MenuGroup], o Options, isBu
 		return
 	}
 	c := ui.Current()
-	readGroups := readers.Replacement(source.Static, source.Live)
 	dirReader := mount.WatchDirection(c, m.Trigger)
-	trigProbe := observeMenuHost(m.Trigger, false)
+	trigSync := paintutil.DisabledProbe(m.Trigger)
 	winHidden := c.WindowHidden()
 	anchorAvail := func() bool {
 		if winHidden.Peek() {
 			return false
 		}
-		if m.Trigger.Valid() && trigProbe.IsDisabledSync() {
+		if m.Trigger.Valid() && trigSync.Valid() && paintutil.DisabledNow(m.Trigger, trigSync) {
 			return false
 		}
 		return true
 	}
-	buildPopupInternal(c, m, readGroups, o, isButton, navigate, nil, dirReader, nil, anchorAvail, m.Close)
+	buildPopupInternal(c, m, source, o, isButton, navigate, nil, dirReader, nil, anchorAvail, func() { m.Close() })
 }
 
 type popupLevelEnv struct {
 	rootReadGroups  func() []MenuGroup
+	rootLiveGroups  func() []MenuGroup
 	rootSource      overlay.SubmenuSource[MenuGroup]
 	prefixSteps     []menucore.PathStep
 	onAction        func(string)
@@ -557,7 +502,7 @@ func (e *popupLevelEnv) resolveLiveLevel(tracked bool) ([]MenuGroup, overlay.Sub
 	if tracked {
 		curGroups = e.rootReadGroups()
 	} else {
-		curGroups = readers.UntrackValue(e.rootReadGroups)
+		curGroups = readers.UntrackValue(e.rootLiveGroups)
 	}
 	curSrc := e.rootSource
 	for _, step := range e.prefixSteps {
@@ -629,7 +574,7 @@ func (e *popupLevelEnv) dispatchEntry(path menucore.EntryPath) {
 		return
 	}
 	fullPath := menucore.PrependEntryPath(e.prefixSteps, path)
-	cur, ancestorDisabled := resolveMenuPathLive(readers.UntrackValue(e.rootReadGroups), e.rootSource, fullPath)
+	cur, ancestorDisabled := resolveMenuPathLive(readers.UntrackValue(e.rootLiveGroups), e.rootSource, fullPath)
 	if cur == nil {
 		return
 	}
@@ -666,7 +611,7 @@ func (e *popupLevelEnv) dispatchGroupAction(groupKey menucore.IdentityKey) {
 func buildPopupInternal(
 	c *ui.Context,
 	m *ui.MenuParts,
-	readGroups func() []MenuGroup,
+	source readers.List[MenuGroup],
 	o Options,
 	isButton bool,
 	navigate func(ui.Element, bool),
@@ -676,17 +621,29 @@ func buildPopupInternal(
 	anchorAvail func() bool,
 	onAnchorRetired func(),
 ) {
-	readLabel, labelDyn := readers.Option(o.Label, o.LabelFunc)
-	readTitle, _ := readers.Option(o.Title, o.TitleFunc)
-	readDetail, _ := readers.Option(o.Detail, o.DetailFunc)
-	readHeaderIcon, _ := readers.Option(o.HeaderIcon, o.HeaderIconFunc)
-	readHeaderID, _ := readers.Replace(o.HeaderIdentity, o.HeaderIdentityFunc)
-	readFooter, _ := readers.Replace(o.Footer, o.FooterFunc)
-	readPlacement, placementDyn := readers.Option(o.Placement, o.PlacementFunc)
-	readWidth, _ := readers.Option(o.Width, o.WidthFunc)
-	readMaxHeight, _ := readers.Option(o.MaxHeight, o.MaxHeightFunc)
-	readTrailing, _ := readers.Option(o.TrailingIconMode, o.TrailingIconModeFunc)
-	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
+	readGroups := readers.Replacement(source.Static, source.Live)
+	liveGroups := readers.Live(source.Static, source.Live)
+	readTitle := func() string { return prop.ReadText(o.Title) }
+	readDetail := func() string { return prop.ReadText(o.Detail) }
+	readHeaderIcon := func() *ui.SVG {
+		if o.HeaderIcon == nil {
+			return nil
+		}
+		return o.HeaderIcon()
+	}
+	readHeaderID := func() *MenuIdentity {
+		if o.HeaderIdentity == nil {
+			return nil
+		}
+		return o.HeaderIdentity()
+	}
+	readFooter := func() []MenuFooterAction {
+		if o.Footer == nil {
+			return nil
+		}
+		return o.Footer()
+	}
+	reduced := motion.Reduced(false)
 
 	var capturedSource overlay.SubmenuSource[MenuGroup]
 	if m.Trigger.Valid() {
@@ -702,14 +659,13 @@ func buildPopupInternal(
 		m.Popup(func(panel ui.Element) {
 			panel.FocusRing(false)
 			panel.Direction(dirReader.Peek())
-			readers.WatchSnapshot(dirReader.Get, func(next, _ ui.Direction) {
+			readers.WatchInt(func() int { return int(dirReader.Get()) }, func(raw, _ int) {
 				if panel.Valid() {
-					panel.Direction(next)
+					panel.Direction(ui.Direction(raw))
 				}
 			})
 
-			panelProbe := observeMenuHost(panel, false)
-			panelTokens := panelProbe.Tokens()
+			panelTokens := paintutil.ObserveTheme(panel)
 			sizeReader := c.Size()
 			sideClampDX := attachSideClamp(c, panel, 12)
 			var anchorLayout *overlay.AnchorLayout
@@ -725,14 +681,14 @@ func buildPopupInternal(
 				tok := panelTokens.Get()
 				sz := sizeReader.Get()
 				groups := readGroups()
-				trailMode := readTrailing()
-				pl := readPlacement()
-				reqH := readMaxHeight()
+				trailMode := o.TrailingIconMode
+				pl := o.Placement
+				reqH := o.MaxHeight
 				if !(reqH > 0) {
 					reqH = 360
 				}
 				rootPrefixW, commandPanelW := menuCommandLayout(c, tok, groups, trailMode)
-				reqW := readWidth()
+				reqW := o.Width
 				if !(reqW > 0) && !simpleMenu(groups, readTitle() != "", readDetail() != "", readHeaderIcon() != nil, readHeaderID() != nil, len(readFooter()) > 0, pl) {
 					reqW = max(float32(280), commandPanelW)
 				}
@@ -783,7 +739,7 @@ func buildPopupInternal(
 				return s.Of(attrs...)
 			}))
 
-			bindLabelOpt(panel, readLabel, labelDyn)
+			bindPropLabel(panel, o.Label)
 			hover.observePanel(panel)
 			var press entryPress
 
@@ -796,11 +752,7 @@ func buildPopupInternal(
 					s.Position(s.Sticky),
 					s.Top(0),
 					s.Padding(6, 0, 0, 0),
-					s.Dynamic(func() s.Attr {
-						tok := panelTokens.Get()
-						r := theme.NestedRadius(tok.Radius.Panel, theme.BorderWidthBase)
-						return s.Of(s.Background(menuStickySurface(tok)), s.Radius(r, r, 0, 0))
-					}),
+					menuStickyHeaderStyle(panelTokens),
 				).Children(func() {
 					ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(10), s.Gap(10), s.Align(s.Center)).Children(func() {
 						menuIdentityContent(panelTokens, func() MenuIdentity {
@@ -842,7 +794,7 @@ func buildPopupInternal(
 					qSig := ui.NewSignal("").OwnedWrite()
 					queryReader = qSig
 					ui.Show(hasSearch, func() {
-						innerQ := renderSubmenuSearchBar(c, levelPanel, levelAnchor, levelTokens, readSearchPlaceholder, reduced)
+						innerQ := renderSubmenuSearchBar(c, levelPanel, levelAnchor, levelTokens, readSearchPlaceholder)
 						ui.Watch(innerQ.Get, func(next, _ string) {
 							if qSig.Peek() != next {
 								qSig.Set(next)
@@ -859,6 +811,7 @@ func buildPopupInternal(
 				kbGuard := attachKBRevealGuard(levelPanel)
 				env := &popupLevelEnv{
 					rootReadGroups:  readGroups,
+					rootLiveGroups:  liveGroups,
 					rootSource:      rootSource,
 					prefixSteps:     prefixSteps,
 					onAction:        o.OnAction,
@@ -868,7 +821,7 @@ func buildPopupInternal(
 				}
 
 				scratch := &menucore.SearchScratch{}
-				ui.OnCleanup(scratch.Reset)
+				ui.OnCleanup(func() { scratch.Reset() })
 
 				level := ui.NewMemo(func() *menuLevelSnapshot {
 					gs, source, _ := env.resolveLiveLevel(true)
@@ -941,7 +894,7 @@ func buildPopupInternal(
 									leadingSlot:    snapshot.leadingSlot,
 									prefixWidth:    snapshot.prefixWidth,
 									searchCategory: d.searchCategory,
-									trailingMode:   readTrailing(),
+									trailingMode:   o.TrailingIconMode,
 									disabled:       isDisabled.Get(),
 								}
 							}, nil)
@@ -960,14 +913,13 @@ func buildPopupInternal(
 								placement := ui.Placement{Side: ui.SideRight, Align: s.Start, Offset: 2, EdgeMargin: 12}
 								mountSubmenu(subParts, levelPanel, isDisabled, placement, func(subPanel ui.Element) {
 									subPanel.Direction(dirReader.Peek())
-									readers.WatchSnapshot(dirReader.Get, func(next, _ ui.Direction) {
+									readers.WatchInt(func() int { return int(dirReader.Get()) }, func(raw, _ int) {
 										if subPanel.Valid() {
-											subPanel.Direction(next)
+											subPanel.Direction(ui.Direction(raw))
 										}
 									})
 
-									subProbe := observeMenuHost(subPanel, false)
-									subTokens := subProbe.Tokens()
+									subTokens := paintutil.ObserveTheme(subPanel)
 									subClampDX := attachSideClamp(c, subPanel, 12)
 									subPlaceholderFn := func() string { return data().entry.SearchPlaceholder }
 
@@ -977,6 +929,7 @@ func buildPopupInternal(
 									nextPrefix := append(prefixSteps[:len(prefixSteps):len(prefixSteps)], initD.path.Root)
 									subStyleEnv := &popupLevelEnv{
 										rootReadGroups: readGroups,
+										rootLiveGroups: liveGroups,
 										rootSource:     rootSource,
 										prefixSteps:    nextPrefix,
 									}
@@ -996,11 +949,11 @@ func buildPopupInternal(
 										sz := sizeReader.Get()
 										sgs := subGroupsFn()
 										sp := subPlaceholderFn()
-										reqH := readMaxHeight()
+										reqH := o.MaxHeight
 										if !(reqH > 0) {
 											reqH = 360
 										}
-										trailMode := readTrailing()
+										trailMode := o.TrailingIconMode
 										var requested, minFloor float32
 										if isControlSubmenu(sgs, sp) {
 											pw := menuPrefixWidth(c, tok, sgs)
@@ -1008,7 +961,7 @@ func buildPopupInternal(
 											requested = menuControlSubmenuWidth(c, tok, sgs, pw, sp, capW, trailMode)
 										} else {
 											pw, cmdW := menuCommandLayout(c, tok, sgs, trailMode)
-											requested = readWidth()
+											requested = o.Width
 											if !(requested > 0) {
 												requested = max(float32(280), cmdW)
 											}
@@ -1093,16 +1046,14 @@ func buildPopupInternal(
 		}, place)
 	}
 
-	initPl := readers.UntrackValue(readPlacement)
-	if !placementDyn && initPl != MenuAfter && initPl != MenuBefore {
-		mountPopup(toUIPlacement(initPl, dirReader.Peek() == ui.RightToLeft, offset, 12))
+	if o.Placement != MenuAfter && o.Placement != MenuBefore {
+		mountPopup(toUIPlacement(o.Placement, dirReader.Peek() == ui.RightToLeft, offset, 12))
 		return
 	}
-	placeMemo := readers.Memo(func() ui.Placement {
-		return toUIPlacement(readPlacement(), dirReader.Get() == ui.RightToLeft, offset, 12)
-	})
-	readers.WatchSnapshot(placeMemo.Get, func(pl, _ ui.Placement) {
-		mountPopup(pl)
+	readers.WatchBool(func() bool {
+		return dirReader.Get() == ui.RightToLeft
+	}, func(rtl, _ bool) {
+		mountPopup(toUIPlacement(o.Placement, rtl, offset, 12))
 	})
 }
 
@@ -1173,6 +1124,7 @@ func menuHeader(
 	readDetail func() string,
 	readIcon func() *ui.SVG,
 ) {
+	iconMemo := ui.NewMemo(readIcon)
 	ui.Show(func() bool {
 		return readTitle() != "" || readDetail() != ""
 	}, func() {
@@ -1183,11 +1135,7 @@ func menuHeader(
 			s.Position(s.Sticky),
 			s.Top(0),
 			s.Padding(6, 0, 0, 0),
-			s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				r := theme.NestedRadius(tok.Radius.Panel, theme.BorderWidthBase)
-				return s.Of(s.Background(menuStickySurface(tok)), s.Radius(r, r, 0, 0))
-			}),
+			menuStickyHeaderStyle(tokens),
 		).Children(func() {
 			ui.Row().Style(
 				s.Width(s.Fill),
@@ -1196,9 +1144,9 @@ func menuHeader(
 				s.Align(s.Center),
 				s.Gap(menucore.ItemGap),
 			).Children(func() {
-				ui.Show(func() bool { return readIcon() != nil }, func() {
+				ui.Show(func() bool { return iconMemo.Get() != nil }, func() {
 					ui.Dynamic(func() {
-						svg := readIcon()
+						svg := iconMemo.Get()
 						if svg == nil {
 							return
 						}
@@ -1258,6 +1206,7 @@ func newMenuHoverState(c *ui.Context) *menuHoverState {
 	ui.OnCleanup(func() {
 		st.alive = false
 		st.reset()
+		st.c = nil
 	})
 	return st
 }
@@ -1320,8 +1269,7 @@ func (s *menuHoverState) observePanel(panel ui.Element) {
 }
 
 func (s *menuHoverState) bind(
-	anchor, trigger ui.Element,
-	readHover func() bool,
+	trigger ui.Element,
 	unavail ui.Reader[bool],
 	popupOpen *ui.Signal[bool],
 	onOpen func(),
@@ -1338,15 +1286,18 @@ func (s *menuHoverState) bind(
 	}
 
 	root := s.c.Root()
-	readers.WatchSnapshot(func() hoverWatchSnap {
-		enabled := readHover() && !unavail.Get() && s.c.Preferences().Hover()
+	var prevSnap hoverWatchSnap
+	var hasPrev bool
+	var seq uint64
+	readers.WatchUint64(func() uint64 {
+		enabled := !unavail.Get() && s.c != nil && s.c.Preferences().Hover()
 		aOver := s.anchorOver.Get()
 		pCnt := s.panelHovers.Get()
 		isOpen := popupOpen.Get()
-		outFoc := enabled && root.FocusWithin() && !anchor.FocusWithin()
-		anyKey := enabled && len(s.c.KeysDown()) > 0
+		outFoc := enabled && root.FocusWithin() && !trigger.FocusWithin()
+		anyKey := enabled && s.c != nil && len(s.c.KeysDown()) > 0
 		tk := s.keyTakeover.Get()
-		return hoverWatchSnap{
+		next := hoverWatchSnap{
 			enabled:        enabled,
 			anchorOver:     aOver,
 			panelHoverCnt:  pCnt,
@@ -1355,17 +1306,24 @@ func (s *menuHoverState) bind(
 			anyKeyDown:     anyKey,
 			takeover:       tk,
 		}
-	}, func(next, _ hoverWatchSnap) {
+		if !hasPrev || next != prevSnap {
+			prevSnap = next
+			hasPrev = true
+			seq++
+		}
+		return seq
+	}, func(_, _ uint64) {
 		if !s.alive {
 			return
 		}
+		next := prevSnap
 		over := s.core.ApplySuppression(next.enabled, next.anchorOver, next.anchorOver)
 		switch s.core.Before(next.enabled, over, next.isOpen, next.outsideFocused, next.anyKeyDown, s.dwell.Active()) {
 		case menucore.HoverResetDwell:
 			s.dwell.Reset()
 		case menucore.HoverCheckDwell:
 			delay := overlay.HoverDelay(overlay.HoverOpenDelay, overlay.HoverOpenFloor)
-			s.dwell.StartOnWith(anchor, delay, overlay.HoverDwellOptions{Disabled: unavail}, func() {
+			s.dwell.StartOnWith(trigger, delay, overlay.HoverDwellOptions{Disabled: unavail}, func() {
 				if !s.alive || popupOpen.Peek() || unavail.Peek() || !s.anchorOver.Peek() {
 					return
 				}

@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func moveToHoverTrigger(t *testing.T, h *testkit.Harness, label string) {
@@ -34,17 +35,19 @@ func TestPendingHoverRestartsAfterUnavailable(t *testing.T) {
 							content = func() { ui.Text("Preview") }
 						}
 						hovercard.HoverCard(b, hovercard.Options{
-							Scope: &scope, ReduceMotion: true,
+							Scope: &scope,
 						}, content)
 					})
 					return
 				}
-				hovercard.HoverCard(b, func() hovercard.Options {
-					return hovercard.Options{
-						Scope: &scope, Disabled: mode == "disabled" && unavailable.Get(), ReduceMotion: true,
-					}
+				var dis prop.Bool
+				if mode == "disabled" {
+					dis = unavailable.Get
+				}
+				hovercard.HoverCard(b, hovercard.Options{
+					Scope: &scope, Disabled: dis,
 				}, func() { ui.Text("Preview") })
-			}, testkit.WithSize(440, 260))
+			}, testkit.WithSize(440, 260), testkit.WithReduceMotion(true))
 
 			moveToHoverTrigger(t, h, "reference")
 			h.Advance(hovercard.DefaultOpenDelay / 2)
@@ -87,27 +90,23 @@ func TestKeyboardPreviewSurvivesCancelledWarmHandoff(t *testing.T) {
 					for _, name := range names {
 						b := ui.Button(name).Key(name)
 						if name == "successor" {
-							hovercard.HoverCard(b, func() hovercard.Options {
-								return hovercard.Options{
-									ID:           name,
-									Scope:        &scope,
-									WarmDelay:    60 * time.Millisecond,
-									Disabled:     cancel.Get(),
-									ReduceMotion: true,
-								}
+							hovercard.HoverCard(b, hovercard.Options{
+								ID:        name,
+								Scope:     &scope,
+								WarmDelay: 60 * time.Millisecond,
+								Disabled:  cancel.Get,
 							}, func() { ui.Text(name + " preview") })
 						} else {
 							hovercard.HoverCard(b, hovercard.Options{
 								ID:           name,
 								Scope:        &scope,
 								WarmDelay:    60 * time.Millisecond,
-								ReduceMotion: true,
 								OnOpenChange: func(open bool) { events = append(events, open) },
 							}, func() { ui.Text(name + " preview") })
 						}
 					}
 				})
-			}, testkit.WithSize(550, 320))
+			}, testkit.WithSize(550, 320), testkit.WithReduceMotion(true))
 			h.Key(0, ui.KeyTab)
 			if names[0] == "successor" {
 				h.Key(0, ui.KeyTab)
@@ -132,11 +131,11 @@ func TestWarmWindowCanDisableWarmHandoff(t *testing.T) {
 			for _, name := range []string{"first", "second"} {
 				b := ui.Button(name).Key(name)
 				hovercard.HoverCard(b, hovercard.Options{
-					ID: name, Scope: &scope, WarmWindow: -1, ReduceMotion: true,
+					ID: name, Scope: &scope, WarmWindow: -1,
 				}, func() { ui.Text(name + " preview") })
 			}
 		})
-	}, testkit.WithSize(550, 320))
+	}, testkit.WithSize(550, 320), testkit.WithReduceMotion(true))
 	h.Key(0, ui.KeyTab)
 	moveToHoverTrigger(t, h, "second")
 	h.Advance(hovercard.DefaultWarmDelay + 5*time.Millisecond)
@@ -156,11 +155,11 @@ func TestIndependentScopesCanReusePreviewID(t *testing.T) {
 			for i, name := range []string{"first", "second"} {
 				b := ui.Button(name).Key(name)
 				hovercard.HoverCard(b, hovercard.Options{
-					ID: "reference", Scope: &scopes[i], Width: 130, ReduceMotion: true,
+					ID: "reference", Scope: &scopes[i], Width: 130,
 				}, func() { ui.Text(name + " preview") })
 			}
 		})
-	}, testkit.WithSize(550, 320))
+	}, testkit.WithSize(550, 320), testkit.WithReduceMotion(true))
 	h.Key(0, ui.KeyTab)
 	moveToHoverTrigger(t, h, "second")
 	h.Advance(hovercard.DefaultOpenDelay + 20*time.Millisecond)
@@ -187,11 +186,11 @@ func TestClippedKeyboardTriggerDoesNotReopen(t *testing.T) {
 		).TrackScroll(scroll).Children(func() {
 			b := ui.Button("reference").Key("trigger")
 			hovercard.HoverCard(b, hovercard.Options{
-				Scope: &scope, ReduceMotion: true, OnOpenChange: func(open bool) { events = append(events, open) },
+				Scope: &scope, OnOpenChange: func(open bool) { events = append(events, open) },
 			}, func() { ui.Text("Preview") })
 			ui.Box().Style(s.Width(100), s.Height(800))
 		})
-	}, testkit.WithSize(480, 320))
+	}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 	h.Key(0, ui.KeyTab)
 	if !scope.IsOpen() {
 		t.Fatal("setup: keyboard focus did not open preview")
@@ -213,7 +212,7 @@ func TestOpenCallbackCanUnmountTrigger(t *testing.T) {
 		ui.Show(mounted, func() {
 			anchor := ui.Button("reference").Key("ref")
 			hovercard.HoverCard(anchor, hovercard.Options{
-				Scope: &scope, ReduceMotion: true, OnOpenChange: func(open bool) {
+				Scope: &scope, OnOpenChange: func(open bool) {
 					events = append(events, open)
 					if open {
 						mounted.Set(false)
@@ -224,7 +223,7 @@ func TestOpenCallbackCanUnmountTrigger(t *testing.T) {
 		ui.Show(func() bool { return !mounted.Get() }, func() {
 			ui.Text("Closed reference")
 		})
-	}, testkit.WithSize(440, 260))
+	}, testkit.WithSize(440, 260), testkit.WithReduceMotion(true))
 	moveToHoverTrigger(t, h, "reference")
 	h.Advance(time.Second)
 	if scope.IsOpen() || !h.HasText("Closed reference") || !slices.Equal(events, []bool{true, false}) {
@@ -249,8 +248,8 @@ func TestAnimatedPreviewReleasesHiddenAndUnmountedOwners(t *testing.T) {
 								s.Exit(s.Opacity(0)),
 							)
 						}
-						hovercard.HoverCard(anchor, func() hovercard.Options {
-							return hovercard.Options{ID: "ref", Scope: &scope, OpenDelay: -1, Disabled: disabled.Get()}
+						hovercard.HoverCard(anchor, hovercard.Options{
+							ID: "ref", Scope: &scope, OpenDelay: -1, Disabled: disabled.Get,
 						}, func() { ui.Text("Preview") })
 					})
 				})
@@ -289,14 +288,14 @@ func TestPointerCanReadChildPreviewOutsideParent(t *testing.T) {
 	h := testkit.New(t, func() {
 		anchor := ui.Button("reference").Key("ref")
 		hovercard.HoverCard(anchor, hovercard.Options{
-			ID: "outer", Label: "Outer preview", Scope: &outer, OpenDelay: -1, ReduceMotion: true,
+			ID: "outer", Label: prop.Str("Outer preview"), Scope: &outer, OpenDelay: -1,
 		}, func() {
 			file := ui.Text("schema.json").Key("file").Selectable()
 			hovercard.HoverCard(file, hovercard.Options{
-				ID: "inner", Label: "File metadata", Scope: &inner, OpenDelay: -1, ReduceMotion: true,
+				ID: "inner", Label: prop.Str("File metadata"), Scope: &inner, OpenDelay: -1,
 			}, func() { ui.Text("UTF-8") })
 		})
-	}, testkit.WithSize(700, 460))
+	}, testkit.WithSize(700, 460), testkit.WithReduceMotion(true))
 	moveToHoverTrigger(t, h, "reference")
 	file, ok := h.Find("schema.json")
 	if !ok {
@@ -336,16 +335,16 @@ func TestScopeCloseCancelsPendingHoverUntilPointerLeaves(t *testing.T) {
 				ui.Row().Style(s.Padding(20), s.Gap(24)).Children(func() {
 					if withActiveCard {
 						anchor := ui.Button("Active").Key("active")
-						hovercard.HoverCard(anchor, hovercard.Options{ID: "active", Scope: &scope, ReduceMotion: true},
+						hovercard.HoverCard(anchor, hovercard.Options{ID: "active", Scope: &scope},
 							func() { ui.Text("Active preview") })
 					}
 					anchor := ui.Button("Pending").Key("pending")
 					hovercard.HoverCard(anchor, hovercard.Options{
-						ID: "pending", Scope: &scope, WarmDelay: warmDelay, ReduceMotion: true,
+						ID: "pending", Scope: &scope, WarmDelay: warmDelay,
 						OnOpenChange: func(open bool) { events = append(events, open) },
 					}, func() { ui.Text("Pending preview") })
 				})
-			}, testkit.WithSize(480, 300))
+			}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
 			if withActiveCard {
 				h.Key(0, ui.KeyTab)
 				if scope.ActiveID() != "active" {
@@ -384,15 +383,15 @@ func testWindowHideClearsScopeWarmth(t *testing.T, unmount bool) {
 			ui.Show(mountFirst, func() {
 				anchor := ui.Button("First").Key("First")
 				hovercard.HoverCard(anchor, hovercard.Options{
-					ID: "First", Scope: &scope, ReduceMotion: true, CloseDelay: -1,
+					ID: "First", Scope: &scope, CloseDelay: -1,
 				}, func() { ui.Text("First preview") })
 			})
 			anchor := ui.Button("Second").Key("Second")
 			hovercard.HoverCard(anchor, hovercard.Options{
-				ID: "Second", Scope: &scope, ReduceMotion: true, CloseDelay: -1,
+				ID: "Second", Scope: &scope, CloseDelay: -1,
 			}, func() { ui.Text("Second preview") })
 		})
-	}, testkit.WithSize(480, 300))
+	}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
 	moveToHoverTrigger(t, h, "First")
 	h.Advance(hovercard.DefaultOpenDelay + 20*time.Millisecond)
 	if scope.ActiveID() != "First" {
@@ -428,9 +427,9 @@ func TestScopeCloseRedrawsAnIdlePreview(t *testing.T) {
 	h := testkit.New(t, func() {
 		anchor := ui.Button("Reference")
 		hovercard.HoverCard(anchor, hovercard.Options{
-			Scope: &scope, ReduceMotion: true, OnOpenChange: func(open bool) { events = append(events, open) },
+			Scope: &scope, OnOpenChange: func(open bool) { events = append(events, open) },
 		}, func() { ui.Text("Preview") })
-	}, testkit.WithSize(480, 300))
+	}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
 	h.Key(0, ui.KeyTab)
 	h.Advance(time.Second)
 	if !h.HasText("Preview") || h.FrameRequested() {
@@ -448,9 +447,9 @@ func TestHoverCardReturnsZeroOnEscape(t *testing.T) {
 	var panel ui.Reader[ui.Element]
 	h := testkit.New(t, func() {
 		anchor := ui.Button("Reference")
-		panel = hovercard.HoverCard(anchor, hovercard.Options{Scope: &scope, ReduceMotion: true},
+		panel = hovercard.HoverCard(anchor, hovercard.Options{Scope: &scope},
 			func() { ui.Text("Preview") })
-	}, testkit.WithSize(480, 300))
+	}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
 	h.Key(0, ui.KeyTab)
 	if !panel.Peek().Valid() {
 		t.Fatal("expected valid panel while open")
@@ -468,10 +467,10 @@ func TestDisabledTriggerClosesPreviewImmediately(t *testing.T) {
 	h := testkit.New(t, func() {
 		anchor := ui.Button("Reference").Disabled(disabled)
 		hovercard.HoverCard(anchor, hovercard.Options{
-			Scope: &scope, OpenDelay: -1, ReduceMotion: true,
+			Scope: &scope, OpenDelay: -1,
 			OnOpenChange: func(open bool) { events = append(events, open) },
 		}, func() { ui.Text("Preview") })
-	}, testkit.WithSize(480, 300))
+	}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
 	moveToHoverTrigger(t, h, "Reference")
 	if !scope.IsOpen() {
 		t.Fatal("setup: pointer did not open preview")
@@ -491,11 +490,11 @@ func TestOutsideKeepFocusClickDismissesKeyboardPreview(t *testing.T) {
 		ui.Box().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100))).Children(func() {
 			anchor := ui.Button("Reference").Style(s.Position(s.Absolute), s.Left(24), s.Top(24))
 			hovercard.HoverCard(anchor, hovercard.Options{
-				Scope: &scope, ReduceMotion: true, OnOpenChange: func(open bool) { events = append(events, open) },
+				Scope: &scope, OnOpenChange: func(open bool) { events = append(events, open) },
 			}, func() { ui.Text("Preview") })
 			ui.Button("Auxiliary").Style(s.Position(s.Absolute), s.Left(350), s.Top(225)).KeepFocus()
 		})
-	}, testkit.WithSize(480, 300))
+	}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
 	h.Key(0, ui.KeyTab)
 	if !scope.IsOpen() || !h.Focused("Reference") {
 		t.Fatal("setup: keyboard focus did not open the preview")
@@ -515,7 +514,7 @@ func TestScopeCloseInsideOnOpenChange(t *testing.T) {
 	h := testkit.New(t, func() {
 		anchor := ui.Button("Reference")
 		hovercard.HoverCard(anchor, hovercard.Options{
-			Scope: &scope, ReduceMotion: true,
+			Scope: &scope,
 			OnOpenChange: func(open bool) {
 				events = append(events, open)
 				if open {
@@ -526,7 +525,7 @@ func TestScopeCloseInsideOnOpenChange(t *testing.T) {
 			contentBuilds++
 			ui.Text("Preview")
 		})
-	}, testkit.WithSize(480, 300))
+	}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
 	h.Key(0, ui.KeyTab)
 	h.Advance(time.Second)
 	if contentBuilds != 0 || scope.IsOpen() || !slices.Equal(events, []bool{true, false}) {
@@ -541,14 +540,14 @@ func TestUnmountReleasesScopeAndDoesNotLeaveWarmOrPending(t *testing.T) {
 		ui.Row().Style(s.Padding(20), s.Gap(24)).Children(func() {
 			ui.Show(mounted, func() {
 				anchor := ui.Button("First").Key("first")
-				hovercard.HoverCard(anchor, hovercard.Options{ID: "first", Scope: &scope, ReduceMotion: true},
+				hovercard.HoverCard(anchor, hovercard.Options{ID: "first", Scope: &scope},
 					func() { ui.Text("First preview") })
 			})
 			anchor := ui.Button("Second").Key("second")
-			hovercard.HoverCard(anchor, hovercard.Options{ID: "second", Scope: &scope, ReduceMotion: true},
+			hovercard.HoverCard(anchor, hovercard.Options{ID: "second", Scope: &scope},
 				func() { ui.Text("Second preview") })
 		})
-	}, testkit.WithSize(480, 300))
+	}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
 	h.Key(0, ui.KeyTab)
 	h.Advance(time.Second)
 	if scope.ActiveID() != "first" {

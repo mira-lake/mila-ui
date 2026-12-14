@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -43,12 +44,14 @@ func TestActionMenuHoldEdgeContrast(t *testing.T) {
 						var state menu.ActionMenuState
 						h := testkit.New(t, func() {
 							menu.ActionMenu(&state, menu.ActionMenuOptions{
-								ObjectID: "original", TriggerLabel: "Actions",
-								Actions: []menu.ActionItem{{
-									ID: "confirm", Label: "Hold to confirm", Danger: row.danger,
-									Highlight: row.highlight, HoldDuration: time.Second,
-									OnInvoke: func(string) { t.Fatal("hold confirmed early") },
-								}},
+								ObjectID: prop.Str("original"), TriggerLabel: prop.Str("Actions"),
+								Actions: func() []menu.ActionItem {
+									return []menu.ActionItem{{
+										ID: "confirm", Label: "Hold to confirm", Danger: row.danger,
+										Highlight: row.highlight, HoldDuration: time.Second,
+										OnInvoke: func(string) { t.Fatal("hold confirmed early") },
+									}}
+								},
 							}, ui.Element{})
 						}, testkit.WithSize(400, 200), testkit.WithAppearanceOptions(o))
 						tt := h.Tester
@@ -302,12 +305,14 @@ func TestActionMenuHoldCustomHighlightEdgeCases(t *testing.T) {
 					var state menu.ActionMenuState
 					h := testkit.New(t, func() {
 						menu.ActionMenu(&state, menu.ActionMenuOptions{
-							ObjectID: "original", TriggerLabel: "Actions",
-							Actions: []menu.ActionItem{{
-								ID: "confirm", Label: "Hold to confirm",
-								Highlight: &hl, HoldDuration: time.Second,
-								OnInvoke: func(string) { t.Fatal("hold confirmed early") },
-							}},
+							ObjectID: prop.Str("original"), TriggerLabel: prop.Str("Actions"),
+							Actions: func() []menu.ActionItem {
+								return []menu.ActionItem{{
+									ID: "confirm", Label: "Hold to confirm",
+									Highlight: &hl, HoldDuration: time.Second,
+									OnInvoke: func(string) { t.Fatal("hold confirmed early") },
+								}}
+							},
 						}, ui.Element{})
 					}, testkit.WithSize(400, 200), testkit.WithAppearanceOptions(o))
 					tt := h.Tester
@@ -421,12 +426,14 @@ func TestActionMenuHoldTranslucentPanelBackdrop(t *testing.T) {
 					h := testkit.New(t, func() {
 						ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(s.Hex("#000000")), s.Padding(16)).Children(func() {
 							menu.ActionMenu(&state, menu.ActionMenuOptions{
-								ObjectID: "original", TriggerLabel: "Actions",
-								Actions: []menu.ActionItem{{
-									ID: "confirm", Label: "Hold to confirm",
-									Highlight: &highlight, HoldDuration: time.Second,
-									OnInvoke: func(string) { t.Fatal("hold confirmed early") },
-								}},
+								ObjectID: prop.Str("original"), TriggerLabel: prop.Str("Actions"),
+								Actions: func() []menu.ActionItem {
+									return []menu.ActionItem{{
+										ID: "confirm", Label: "Hold to confirm",
+										Highlight: &highlight, HoldDuration: time.Second,
+										OnInvoke: func(string) { t.Fatal("hold confirmed early") },
+									}}
+								},
 							}, ui.Element{})
 						})
 					}, testkit.WithSize(400, 220), testkit.WithAppearanceOptions(o))
@@ -502,12 +509,14 @@ func TestActionMenuHoldTranslucentPanelBackdrop(t *testing.T) {
 						h := testkit.New(t, func() {
 							ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(backdrop.color), s.Padding(16)).Children(func() {
 								menu.ActionMenu(&state, menu.ActionMenuOptions{
-									ObjectID: "original", TriggerLabel: "Actions",
-									Actions: []menu.ActionItem{{
-										ID: "confirm", Label: "Hold to confirm",
-										Highlight: &highlight, HoldDuration: time.Second,
-										OnInvoke: func(string) { t.Fatal("hold confirmed early") },
-									}},
+									ObjectID: prop.Str("original"), TriggerLabel: prop.Str("Actions"),
+									Actions: func() []menu.ActionItem {
+										return []menu.ActionItem{{
+											ID: "confirm", Label: "Hold to confirm",
+											Highlight: &highlight, HoldDuration: time.Second,
+											OnInvoke: func(string) { t.Fatal("hold confirmed early") },
+										}}
+									},
 								}, ui.Element{})
 							})
 						}, testkit.WithSize(400, 220), testkit.WithAppearanceOptions(o))
@@ -602,12 +611,14 @@ func TestActionMenuHoldTranslucentPanelBackdrop(t *testing.T) {
 						h := testkit.New(t, func() {
 							ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(backdrop.color), s.Padding(16)).Children(func() {
 								menu.ActionMenu(&state, menu.ActionMenuOptions{
-									ObjectID: "original", TriggerLabel: "Actions",
-									Actions: []menu.ActionItem{{
-										ID: "confirm", Label: "Hold to confirm",
-										Highlight: &highlight, HoldDuration: time.Second,
-										OnInvoke: func(string) { t.Fatal("hold confirmed early") },
-									}},
+									ObjectID: prop.Str("original"), TriggerLabel: prop.Str("Actions"),
+									Actions: func() []menu.ActionItem {
+										return []menu.ActionItem{{
+											ID: "confirm", Label: "Hold to confirm",
+											Highlight: &highlight, HoldDuration: time.Second,
+											OnInvoke: func(string) { t.Fatal("hold confirmed early") },
+										}}
+									},
 								}, ui.Element{})
 							})
 						}, testkit.WithSize(400, 220), testkit.WithAppearanceOptions(o))
@@ -689,12 +700,14 @@ func TestActionMenuHoldEdgeOverTranslucentLabel(t *testing.T) {
 				h := testkit.New(t, func() {
 					ctx = ui.Current()
 					menu.ActionMenu(&state, menu.ActionMenuOptions{
-						ObjectID: "original", TriggerLabel: "Actions",
-						Actions: []menu.ActionItem{{
-							ID: "confirm", Label: "Hold to confirm",
-							Highlight: &highlight, HoldDuration: time.Second,
-							OnInvoke: func(string) { t.Fatal("hold confirmed early") },
-						}},
+						ObjectID: prop.Str("original"), TriggerLabel: prop.Str("Actions"),
+						Actions: func() []menu.ActionItem {
+							return []menu.ActionItem{{
+								ID: "confirm", Label: "Hold to confirm",
+								Highlight: &highlight, HoldDuration: time.Second,
+								OnInvoke: func(string) { t.Fatal("hold confirmed early") },
+							}}
+						},
 					}, ui.Element{})
 				}, testkit.WithSize(400, 200), testkit.WithAppearanceOptions(o))
 				tt := h.Tester
@@ -767,12 +780,14 @@ func TestActionMenuHoldProgressEachRefresh(t *testing.T) {
 	calls := 0
 	h := testkit.New(t, func() {
 		menu.ActionMenu(&state, menu.ActionMenuOptions{
-			ObjectID: "original", TriggerLabel: "Actions",
-			Actions: []menu.ActionItem{{
-				ID: "delete", Label: "Hold delete", Danger: true,
-				HoldDuration: 600 * time.Millisecond,
-				OnInvoke:     func(string) { calls++ },
-			}},
+			ObjectID: prop.Str("original"), TriggerLabel: prop.Str("Actions"),
+			Actions: func() []menu.ActionItem {
+				return []menu.ActionItem{{
+					ID: "delete", Label: "Hold delete", Danger: true,
+					HoldDuration: 600 * time.Millisecond,
+					OnInvoke:     func(string) { calls++ },
+				}}
+			},
 		}, ui.Element{})
 	}, testkit.WithSize(400, 200))
 	tt := h.Tester
@@ -813,10 +828,15 @@ func TestActionMenuHoldPointerAndKeys(t *testing.T) {
 					target := ui.ButtonBase().Style(s.Size(300, 48)).Label("Session")
 					target.Children(func() {
 						ui.Text("Session").Style(s.Grow(1))
-						menu.ActionMenu(state, menu.ActionMenuOptions{ObjectID: "original", Title: "Session", TriggerLabel: "Actions", Actions: []menu.ActionItem{
-							{ID: "rename", Label: "Rename", OnInvoke: func(id string) { calls = append(calls, "rename "+id) }},
-							{ID: "delete", Label: "Hold delete", Danger: true, Section: 2, HoldDuration: 600 * time.Millisecond, ConfirmLabel: "Must not arm", OnInvoke: func(id string) { calls = append(calls, id) }},
-						}}, target)
+						menu.ActionMenu(state, menu.ActionMenuOptions{
+							ObjectID: prop.Str("original"), Title: prop.Str("Session"), TriggerLabel: prop.Str("Actions"),
+							Actions: func() []menu.ActionItem {
+								return []menu.ActionItem{
+									{ID: "rename", Label: "Rename", OnInvoke: func(id string) { calls = append(calls, "rename "+id) }},
+									{ID: "delete", Label: "Hold delete", Danger: true, Section: 2, HoldDuration: 600 * time.Millisecond, ConfirmLabel: "Must not arm", OnInvoke: func(id string) { calls = append(calls, id) }},
+								}
+							},
+						}, target)
 					})
 				})
 			}, testkit.WithSize(600, 400))
@@ -886,9 +906,9 @@ func TestActionMenuHoldCancellationAndOwnership(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 					menu.ActionMenu(state, menu.ActionMenuOptions{
-						ObjectIDFunc: objectID.Get,
-						TriggerLabel: "Actions",
-						ActionsFunc: func() []menu.ActionItem {
+						ObjectID:     objectID.Get,
+						TriggerLabel: prop.Str("Actions"),
+						Actions: func() []menu.ActionItem {
 							return []menu.ActionItem{
 								{ID: "rename", Label: "Rename", OnInvoke: func(string) {}},
 								{ID: "delete", Label: "Hold delete", Danger: true, Disabled: disabled.Get(), HoldDuration: 600 * time.Millisecond, OnInvoke: func(id string) { calls = append(calls, id) }},
@@ -958,12 +978,14 @@ func TestActionMenuHoldSmoothRetractOnEarlyRelease(t *testing.T) {
 			calls := 0
 			h := testkit.New(t, func() {
 				menu.ActionMenu(&state, menu.ActionMenuOptions{
-					ObjectID: "original", TriggerLabel: "Actions",
-					Actions: []menu.ActionItem{{
-						ID: "delete", Label: "Hold delete", Danger: true,
-						HoldDuration: 600 * time.Millisecond,
-						OnInvoke:     func(string) { calls++ },
-					}},
+					ObjectID: prop.Str("original"), TriggerLabel: prop.Str("Actions"),
+					Actions: func() []menu.ActionItem {
+						return []menu.ActionItem{{
+							ID: "delete", Label: "Hold delete", Danger: true,
+							HoldDuration: 600 * time.Millisecond,
+							OnInvoke:     func(string) { calls++ },
+						}}
+					},
 				}, ui.Element{})
 			}, testkit.WithSize(400, 200), testkit.WithReduceMotion(reduced))
 			tt := h.Tester
@@ -1026,12 +1048,14 @@ func TestActionMenuDefaultDangerOverTranslucentOverlay(t *testing.T) {
 						h := testkit.New(t, func() {
 							ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Background(backdrop.color), s.Padding(16)).Children(func() {
 								menu.ActionMenu(&state, menu.ActionMenuOptions{
-									ObjectID: "original", TriggerLabel: "Actions",
-									Actions: []menu.ActionItem{{
-										ID: "delete", Label: "Hold to delete", Danger: true,
-										HoldDuration: time.Second,
-										OnInvoke:     func(string) { t.Fatal("hold confirmed early") },
-									}},
+									ObjectID: prop.Str("original"), TriggerLabel: prop.Str("Actions"),
+									Actions: func() []menu.ActionItem {
+										return []menu.ActionItem{{
+											ID: "delete", Label: "Hold to delete", Danger: true,
+											HoldDuration: time.Second,
+											OnInvoke:     func(string) { t.Fatal("hold confirmed early") },
+										}}
+									},
 								}, ui.Element{})
 							})
 						}, testkit.WithSize(400, 220), testkit.WithAppearanceOptions(o))

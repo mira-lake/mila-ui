@@ -220,8 +220,8 @@ func (rt *treeRuntime) mountHeader() {
 					return rt.fileMenuGroups(rt.actionsTarget())
 				},
 				menu.Options{
-					LabelFunc: func() string { return rt.text("Actions") },
-					TitleFunc: func() string {
+					Label: func() string { return rt.text("Actions") },
+					Title: func() string {
 						_ = rt.viewTick.Get()
 						return rt.st.fileName(rt.actionsTarget())
 					},
@@ -233,7 +233,6 @@ func (rt *treeRuntime) mountHeader() {
 						},
 						Icon: icons.Ellipsis,
 					},
-					ReduceMotionFunc: rt.reduced.Get,
 					OnAction: func(action string) {
 						rt.applyMenuAction(rt.actionsOpenModel, rt.actionsTarget(), action)
 					},

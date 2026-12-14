@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -61,11 +62,11 @@ func newPresetForm(t *testing.T, form string, choices ...presetChoice) *presetFo
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 			if form == "range" {
 				calendar.DateRangePicker(&field, f.period, calendar.DateRangePickerOptions{
-					Today:           presetDay(4),
-					Label:           "Period",
-					ReadOnlyFunc:    f.readOnly.Get,
-					ConstraintsFunc: f.constraints.Get,
-					PresetsFunc: func() []calendar.DateRangePreset {
+					Today:       constTime(presetDay(4)),
+					Label:       prop.Str("Period"),
+					ReadOnly:    f.readOnly.Get,
+					Constraints: f.constraints.Get,
+					Presets: func() []calendar.DateRangePreset {
 						cs := f.choices.Get()
 						presets := make([]calendar.DateRangePreset, len(cs))
 						for i, p := range cs {
@@ -83,13 +84,12 @@ func newPresetForm(t *testing.T, form string, choices ...presetChoice) *presetFo
 				return
 			}
 			o := calendar.DateReelOptions{
-				Today:           presetDay(4),
-				Label:           "Schedule",
-				ConfirmLabel:    "Apply",
-				ReduceMotion:    true,
-				ReadOnlyFunc:    f.readOnly.Get,
-				ConstraintsFunc: f.constraints.Get,
-				PresetsFunc: func() []calendar.DateReelPreset {
+				Today:        constTime(presetDay(4)),
+				Label:        prop.Str("Schedule"),
+				ConfirmLabel: prop.Str("Apply"),
+				ReadOnly:     f.readOnly.Get,
+				Constraints:  f.constraints.Get,
+				Presets: func() []calendar.DateReelPreset {
 					cs := f.choices.Get()
 					presets := make([]calendar.DateReelPreset, len(cs))
 					for i, p := range cs {

@@ -3,9 +3,11 @@ package surface
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -35,23 +37,17 @@ const (
 // reserving an empty gap, preserving alert/status semantics.
 // Actions optionally renders trailing inline buttons or pickers that wrap
 // cleanly on narrow widths.
-// Optional *Func fields override their static counterparts reactively when non-nil.
 type BannerOptions struct {
-	Tone         BannerTone
-	ToneFunc     func() BannerTone
-	Icon         *ui.SVG
-	IconFunc     func() *ui.SVG
-	HideIcon     bool
-	HideIconFunc func() bool
-	Title        string
-	TitleFunc    func() string
-	Message      string
-	MessageFunc  func() string
-	Borderless   bool
-	Wrap         bool
-	Flush        bool
-	Actions      func()
-	Role         ui.AccessRole
+	Tone       func() BannerTone
+	Icon       func() *ui.SVG
+	HideIcon   bool
+	Title      prop.Text
+	Message    prop.Text
+	Borderless bool
+	Wrap       bool
+	Flush      bool
+	Actions    func()
+	Role       ui.AccessRole
 }
 
 func resolveBannerPalette(tok theme.Tokens, tone BannerTone) (bg, border, iconInk, textInk s.Color, defaultIcon *ui.SVG) {
@@ -86,31 +82,37 @@ func resolveBannerRole(explicit ui.AccessRole, tone BannerTone) ui.AccessRole {
 // Banner renders an inline semantic notice, warning, or error banner with an
 // icon, wrapping message text, optional title, and optional trailing actions.
 func Banner(o BannerOptions) ui.Element {
-	readTone, toneDyn, initTone := readers.Initial(o.Tone, o.ToneFunc)
-	readIcon, iconDyn, _ := readers.Initial(o.Icon, o.IconFunc)
-	readHide, hideDyn, _ := readers.InitialBool(o.HideIcon, o.HideIconFunc)
-	title := textSource(o.Title, o.TitleFunc)
-	msg := textSource(o.Message, o.MessageFunc)
+	var toneMemo *ui.Memo[BannerTone]
+	initTone := BannerNeutral
+	readTone := func() BannerTone { return BannerNeutral }
+	if o.Tone != nil {
+		toneMemo = ui.NewMemo(o.Tone)
+		initTone = toneMemo.Peek()
+		readTone = toneMemo.Get
+	}
 
 	initRole := resolveBannerRole(o.Role, initTone)
 
-	glyphDyn := toneDyn || iconDyn || hideDyn
 	resolveGlyph := func() *ui.SVG {
-		if readHide() {
+		if o.HideIcon {
 			return nil
 		}
-		if g := readIcon(); g != nil {
-			return g
+		if o.Icon != nil {
+			if g := o.Icon(); g != nil {
+				return g
+			}
 		}
 		_, _, _, _, def := resolveBannerPalette(theme.Tokens{}, readTone())
 		return def
 	}
 
 	row := ui.Row().Style(s.MinWidth(0), s.Align(s.Center)).Role(initRole)
-	if toneDyn && o.Role == 0 {
-		readers.WatchSnapshot(readTone, func(next, _ BannerTone) {
+	if toneMemo != nil && o.Role == 0 {
+		readers.WatchInt(func() int {
+			return int(toneMemo.Get())
+		}, func(next, _ int) {
 			if row.Valid() {
-				row.Role(resolveBannerRole(0, next))
+				row.Role(resolveBannerRole(0, BannerTone(next)))
 			}
 		})
 	}
@@ -120,18 +122,23 @@ func Banner(o BannerOptions) ui.Element {
 		iconSize = theme.IconMicro
 	}
 	renderIcon := func() {
-		ink := s.Dynamic(func() s.Attr {
+		if o.HideIcon {
+			return
+		}
+		ink := s.TextColor(func() s.Color {
 			tok := tokens.Get()
 			tone := readTone()
 			_, _, color, _, _ := resolveBannerPalette(*tok, tone)
 			if o.Borderless && tone == BannerNeutral {
-				color = tok.Text.Muted
+				return tok.Text.Muted
 			}
-			return s.TextColor(color)
+			return color
 		})
 		style := s.Of(s.Size(s.Px(iconSize)), s.NoShrink(true), ink)
-		if glyphDyn {
-			ui.Show(func() bool { return resolveGlyph() != nil }, func() { ui.Icon(resolveGlyph).Style(style).AccessHidden(true) })
+		if o.Tone != nil || o.Icon != nil {
+			ui.Show(func() bool { return resolveGlyph() != nil }, func() {
+				ui.Icon(resolveGlyph).Style(style).AccessHidden(true)
+			})
 		} else if glyph := resolveGlyph(); glyph != nil {
 			ui.Icon(glyph).Style(style).AccessHidden(true)
 		}
@@ -141,7 +148,6 @@ func Banner(o BannerOptions) ui.Element {
 		row.Style(s.Gap(theme.SpaceMicro))
 		row.Children(func() {
 			renderIcon()
-			textDyn := title.dynamic || msg.dynamic
 			combineText := func(title, msg string) string {
 				if title != "" && msg != "" {
 					return title + " · " + msg
@@ -151,33 +157,32 @@ func Banner(o BannerOptions) ui.Element {
 				}
 				return msg
 			}
-			captionStyle := s.Dynamic(func() s.Attr {
-				tok := tokens.Get()
-				tone := readTone()
-				_, _, _, textInk, _ := resolveBannerPalette(*tok, tone)
-				if tone == BannerNeutral {
-					textInk = tok.Text.Muted
-				}
-				return s.Of(
-					tok.Typography.Attr(theme.TextCaption),
-					s.TextColor(textInk),
-					s.MinWidth(0),
-					s.Shrink(1),
-				)
-			})
-			if textDyn {
-				combined := ui.NewMemo(func() string { return combineText(title.read(), msg.read()) })
+			captionStyle := s.Of(
+				paintutil.CaptionSize(tokens),
+				s.LineHeight(theme.LineHeightCaption),
+				s.FontWeight(s.Regular),
+				s.TextColor(func() s.Color {
+					tok := tokens.Get()
+					tone := readTone()
+					if tone == BannerNeutral {
+						return tok.Text.Muted
+					}
+					_, _, _, textInk, _ := resolveBannerPalette(*tok, tone)
+					return textInk
+				}),
+				s.MinWidth(0),
+				s.Shrink(1),
+			)
+			if o.Title != nil || o.Message != nil {
+				combined := ui.NewMemo(func() string {
+					return combineText(prop.ReadText(o.Title), prop.ReadText(o.Message))
+				})
 				ui.Show(func() bool { return combined.Get() != "" }, func() {
 					txt := ui.Text(combined).Style(captionStyle)
 					if !o.Wrap {
 						txt.Style(s.SingleLine(true), s.Ellipsis("…")).Tooltip(combined)
 					}
 				})
-			} else if text := combineText(title.initial, msg.initial); text != "" {
-				txt := ui.Text(text).Style(captionStyle)
-				if !o.Wrap {
-					txt.Style(s.SingleLine(true), s.Ellipsis("…")).Tooltip(text)
-				}
 			}
 			if o.Actions != nil {
 				o.Actions()
@@ -187,36 +192,45 @@ func Banner(o BannerOptions) ui.Element {
 	}
 
 	row.Style(s.Width(s.Fill), s.Gap(theme.SpaceTight), s.Wrap(true), s.Padding(theme.SpaceTight, theme.SpaceControl))
-	row.Style(s.Dynamic(func() s.Attr {
-		tok := tokens.Get()
-		tone := readTone()
-		bg, border, _, _, _ := resolveBannerPalette(*tok, tone)
-		if o.Flush {
-			if tok.Traits.FlatRestingSurfaces && tone == BannerNeutral {
-				bg = tok.Surface.Canvas
-			}
-			return s.Of(
-				s.Background(bg),
-				s.Radius(0),
-				s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
-				s.BorderColor(tok.Border.Subtle),
-			)
-		}
-		if tone == BannerNeutral {
-			if tok.Traits.FlatRestingSurfaces {
-				bg = tok.Surface.Canvas
-			}
-			if tok.Traits.StrokeElevation {
-				border = tok.Border.Control
-			}
-		}
-		return s.Of(
-			s.Background(bg),
-			s.Radius(tok.Radius.Control),
-			s.BorderWidth(theme.BorderWidthBase),
-			s.BorderColor(border),
+	if o.Flush {
+		row.Style(
+			s.Radius(0),
+			s.BorderWidth(0, 0, theme.BorderWidthBase, 0),
+			paintutil.BorderSubtle(tokens),
+			s.Background(func() s.Color {
+				tok := tokens.Get()
+				tone := readTone()
+				bg, _, _, _, _ := resolveBannerPalette(*tok, tone)
+				if tok.Traits.FlatRestingSurfaces && tone == BannerNeutral {
+					return tok.Surface.Canvas
+				}
+				return bg
+			}),
 		)
-	}))
+	} else {
+		row.Style(
+			paintutil.ControlRadius(tokens),
+			s.BorderWidth(theme.BorderWidthBase),
+			s.Background(func() s.Color {
+				tok := tokens.Get()
+				tone := readTone()
+				bg, _, _, _, _ := resolveBannerPalette(*tok, tone)
+				if tone == BannerNeutral && tok.Traits.FlatRestingSurfaces {
+					return tok.Surface.Canvas
+				}
+				return bg
+			}),
+			s.BorderColor(func() s.Color {
+				tok := tokens.Get()
+				tone := readTone()
+				_, border, _, _, _ := resolveBannerPalette(*tok, tone)
+				if tone == BannerNeutral && tok.Traits.StrokeElevation {
+					return tok.Border.Control
+				}
+				return border
+			}),
+		)
+	}
 
 	row.Children(func() {
 		renderIcon()
@@ -224,27 +238,23 @@ func Banner(o BannerOptions) ui.Element {
 		if o.Actions != nil {
 			minW = 180
 		}
-		titleStyle := s.Dynamic(func() s.Attr {
+		textInk := s.TextColor(func() s.Color {
 			tok := tokens.Get()
-			_, _, _, textInk, _ := resolveBannerPalette(*tok, readTone())
-			return s.Of(tok.Typography.Attr(theme.TextCaption), s.FontWeight(s.Semibold), s.TextColor(textInk))
+			_, _, _, ink, _ := resolveBannerPalette(*tok, readTone())
+			return ink
 		})
-		msgStyle := s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			_, _, _, textInk, _ := resolveBannerPalette(*tok, readTone())
-			return s.Of(tok.Typography.Attr(theme.TextCaption), s.TextColor(textInk))
-		})
+		titleStyle := s.Of(paintutil.CaptionSize(tokens), s.LineHeight(theme.LineHeightCaption), s.FontWeight(s.Semibold), textInk)
+		msgStyle := s.Of(paintutil.CaptionSize(tokens), s.LineHeight(theme.LineHeightCaption), s.FontWeight(s.Regular), textInk)
 
-		renderCopy := func() {
-			ui.Column().Style(s.Grow(1), s.MinWidth(minW), s.Gap(2)).Children(func() {
-				title.optional(titleStyle)
-				msg.optional(msgStyle)
+		if o.Title != nil || o.Message != nil {
+			ui.Show(func() bool {
+				return prop.ReadText(o.Title) != "" || prop.ReadText(o.Message) != ""
+			}, func() {
+				ui.Column().Style(s.Grow(1), s.MinWidth(minW), s.Gap(2)).Children(func() {
+					mount.OptionalText(o.Title, titleStyle)
+					mount.OptionalText(o.Message, msgStyle)
+				})
 			})
-		}
-		if title.dynamic || msg.dynamic {
-			ui.Show(func() bool { return title.read() != "" || msg.read() != "" }, renderCopy)
-		} else if title.initial != "" || msg.initial != "" {
-			renderCopy()
 		}
 
 		if o.Actions != nil {

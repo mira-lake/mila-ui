@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/terraincore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -36,7 +37,7 @@ func (m *terrainMotion) annotationCell(unavailable bool) int {
 // The camera moves every frame. Text measurements change only with
 // the labels, available width, current cell or typography.
 type terrainAnnotationCache struct {
-	tokens   *theme.Tokens
+	tokStamp uint64
 	revision uint64
 	unit     string
 	width    float32
@@ -44,13 +45,13 @@ type terrainAnnotationCache struct {
 	text     terrainAnnotations
 }
 
-func (cache *terrainAnnotationCache) layout(tok *theme.Tokens, s *ActivityTerrainState, o ActivityTerrainOptions, scene *terrainSceneCache, cell int) terrainAnnotations {
-	var unit string
-	if cell >= 0 {
-		unit = o.UnitFunc()
+func (cache *terrainAnnotationCache) layout(tok *theme.Tokens, s *ActivityTerrainState, o ActivityTerrainOptions, scene *terrainSceneCache, cell int, unit string) terrainAnnotations {
+	if cell < 0 {
+		unit = ""
 	}
-	if cache.tokens != tok || cache.revision != s.dataRevision || cache.width != scene.Width || cache.text.Cell != cell || cache.unit != unit {
-		cache.tokens, cache.revision, cache.width = tok, s.dataRevision, scene.Width
+	stamp := paintutil.TokenStamp(tok)
+	if cache.tokStamp != stamp || cache.revision != s.dataRevision || cache.width != scene.Width || cache.text.Cell != cell || cache.unit != unit {
+		cache.tokStamp, cache.revision, cache.width = stamp, s.dataRevision, scene.Width
 		cache.unit = unit
 		cache.text, cache.metrics = measureTerrainAnnotations(tok, s, o, scene.Width, cell, unit)
 	}

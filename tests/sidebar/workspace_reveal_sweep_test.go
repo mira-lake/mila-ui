@@ -51,8 +51,8 @@ func TestWorkspaceTreeRevealSweepExpandsPaintsAndSettles(t *testing.T) {
 		Worktrees: []sidebar.WorkspaceWorktree{{
 			ID: "wt1", Branch: "main", Primary: true, Expanded: false,
 			Sessions: []sidebar.WorkspaceSession{
-				{ID: "s1", Title: "Target session", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
-				{ID: "s2", Title: "Sibling session", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+				{ID: "s1", Title: "Target session", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
+				{ID: "s2", Title: "Sibling session", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 			},
 		}},
 	}}
@@ -155,8 +155,8 @@ func TestWorkspaceTreeRevealSweepRespectsGuardsAndCancelsImmediately(t *testing.
 	projects := []sidebar.WorkspaceProject{{
 		ID: "p1", Label: "alpha", Expanded: false,
 		Sessions: []sidebar.WorkspaceSession{
-			{ID: "s1", Title: "One", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
-			{ID: "s2", Title: "Two", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+			{ID: "s1", Title: "One", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
+			{ID: "s2", Title: "Two", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 		},
 	}}
 	var revealID string
@@ -297,7 +297,7 @@ func TestWorkspaceTreeVirtualRevealSweepExpandsScrollsAndSettles(t *testing.T) {
 		sessions[i] = sidebar.WorkspaceSession{
 			ID:     fmt.Sprintf("sess-%03d", i),
 			Title:  fmt.Sprintf("Session %03d", i),
-			Status: status.SessionStatusOptions{Tone: status.SessionIdle},
+			Status: sidebar.SessionStatus{Tone: status.SessionIdle},
 		}
 	}
 	projects := []sidebar.WorkspaceProject{
@@ -313,7 +313,7 @@ func TestWorkspaceTreeVirtualRevealSweepExpandsScrollsAndSettles(t *testing.T) {
 			Worktrees: []sidebar.WorkspaceWorktree{{
 				ID: "wt-deep", Branch: "feat/deep", Expanded: false,
 				Sessions: []sidebar.WorkspaceSession{
-					{ID: "sess-deep", Title: "Deep target", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+					{ID: "sess-deep", Title: "Deep target", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 				},
 			}},
 		},

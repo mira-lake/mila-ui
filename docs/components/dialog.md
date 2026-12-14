@@ -31,6 +31,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 )
 ```
@@ -47,15 +48,15 @@ func detailsDialog(submit func(string, *ui.Signal[bool])) {
 	button.StyleButton(ui.Button("Open dialog"), button.Style{}).
 		OnClick(func() { open.Set(true) })
 	surface.Dialog(open, surface.DialogOptions{
-		Title:       "Enter information",
-		Description: "Provide a value to continue.",
+		Title:       prop.Str("Enter information"),
+		Description: prop.Str("Provide a value to continue."),
 	}, func() {
 		input.SettingRow(input.FieldOptions{
-			Label: "Content", Stacked: true,
-			Help: "Closing does not clear the current input.",
+			Label: prop.Str("Content"), Stacked: true,
+			Help: prop.Str("Closing does not clear the current input."),
 		}, func() ui.Element {
 			return input.Input(value, input.Options{
-				Label: "Content", Placeholder: "Enter some content…",
+				Label: prop.Str("Content"), Placeholder: prop.Str("Enter some content…"),
 			}).AutoFocus()
 		})
 	}, func() {

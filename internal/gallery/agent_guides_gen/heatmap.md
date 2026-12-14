@@ -16,13 +16,13 @@ Calendar-grid activity heatmap (`ActivityHeatmap`) with host-supplied civil UTC 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/heatmap`.
-- Primary call: `heatmap.ActivityHeatmap(st, o)` (passing `nil` `st` with `nil` `ActivityHeatmapOptions.StateFunc` returns an empty `ui.Element{}`) with `*heatmap.ActivityHeatmapState`, `heatmap.ActivityHeatmapOptions` (plus `*Func` overrides for `Label`, `Unit`, `Color`, `Thresholds`, `CellSize`, `WeekStartsOn`, `ShowLegend`, `ReduceMotion`, `Disabled`, `Loading`, `Error`, and `StateFunc`), `heatmap.HeatmapDay`, and `heatmap.HeatmapSummary`.
-- State methods: `ActivityHeatmapState.Replace(start, end, days)`, `ActivityHeatmapState.Summary()`, `ActivityHeatmapState.Select(date)`, `ActivityHeatmapState.Clear()`.
+- Primary call: `heatmap.ActivityHeatmap(st, o)` (passing `nil` `st` returns an empty `ui.Element{}`) with `*heatmap.ActivityHeatmapState`, `heatmap.ActivityHeatmapOptions` (dynamic fields use `prop.Text`, `prop.Bool`, and getter functions directly: `Label`, `Unit`, `Color`, `Thresholds`, `Loading`, `Error`; disable via `.Disabled(...)` on the returned `ui.Element` and control reduced motion via `theme.WithReducedMotion`), `heatmap.HeatmapDay`, and `heatmap.HeatmapSummary`.
+- State methods: `ActivityHeatmapState.Replace(start, end, days)`, `ActivityHeatmapState.SetCellSize(dip)`, `ActivityHeatmapState.Summary()`, `ActivityHeatmapState.Select(date)`, `ActivityHeatmapState.Clear()`.
 - Forms: `ActivityHeatmap-01..06` (annual activity, annual token heatmap, legend level highlight, custom color scale, quarter range, loading/error/empty data states).
 
 ## State, Identity & Host Ownership
 
-- Retain one `*heatmap.ActivityHeatmapState` per chart and window (swap states via `ActivityHeatmapOptions.StateFunc` or `ui.DynamicOn`); call `ActivityHeatmapState.Replace`, `Select`, or `Clear` on the owning UI thread outside rendering.
+- Retain one `*heatmap.ActivityHeatmapState` per chart and window (swap states via `ui.DynamicOn`); call `ActivityHeatmapState.Replace`, `SetCellSize`, `Select`, or `Clear` on the owning UI thread outside rendering.
 - No public `Close()` method exists on `ui/heatmap`; hidden charts may retain `*heatmap.ActivityHeatmapState` and release it on disposal.
 - The host owns timezone aggregation, `ActivityHeatmapOptions.Loading` / `Error`, formatting (`FormatValue`), and selection actions (`OnSelect`).
 
@@ -31,7 +31,7 @@ Calendar-grid activity heatmap (`ActivityHeatmap`) with host-supplied civil UTC 
 - `ActivityHeatmapState.Replace(start, end, days)` validates an inclusive `1..366` day range; duplicate dates, out-of-range dates, malformed `YYYY-MM-DD` strings, negative/non-finite values, or overflowing totals reject the entire update and keep the prior snapshot and `ActivityHeatmapState.Selected`.
 - Missing dates within `[start, end]` are zero-filled and included in `ActivityHeatmapState.Summary`; repeating equivalent days in any order preserves ongoing paint waves without restarting animation.
 - `ActivityHeatmapOptions.Thresholds` expects three strictly increasing positive upper bounds; an all-zero or invalid array falls back to quartiles of the peak value.
-- `ActivityHeatmapOptions.CellSize` clamps to `9..32` DIP (non-positive or non-finite defaults to `9`); `WeekStartsOn` supports `time.Sunday` (default) or `time.Monday`.
+- `ActivityHeatmapState.SetCellSize` clamps cell size to `9..32` DIP (non-positive or non-finite defaults to `9`); `ActivityHeatmapOptions.WeekStartsOn` supports `time.Sunday` (default) or `time.Monday`.
 - Keyboard navigation: `Up`/`Down` move within a week column, `Left`/`Right` step by week, `Home`/`End` jump to range endpoints, and `Enter`/`Space` activate `OnSelect`.
 
 ## Related & Next Hop

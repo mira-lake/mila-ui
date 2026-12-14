@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestMissingBindingRendersNoControl(t *testing.T) {
@@ -27,9 +28,10 @@ func TestRemovingBindingRemovesLayoutSlot(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Gap(10)).Children(func() {
 			ui.Text("Before")
-			menu.DropdownMenu(nil, []menu.MenuGroup(nil), menu.Options{
-				Label:    "Commands",
-				OpenFunc: binding.Get,
+			ui.DynamicOn(binding.Get, func(op *ui.Signal[bool]) {
+				menu.DropdownMenu(op, []menu.MenuGroup(nil), menu.Options{
+					Label: prop.Str("Commands"),
+				})
 			})
 			ui.Text("After")
 		})

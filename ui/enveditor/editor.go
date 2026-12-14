@@ -1,8 +1,9 @@
 package enveditor
 
 import (
-	"fmt"
 	"slices"
+	"strconv"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -23,180 +24,283 @@ import (
 // list. Publish it synchronously to adopt the edit. Only exact adoption closes an
 // import. A nil callback leaves the fields read-only. Environment enables .env
 // validation and interchange. Other pairs are unrestricted plaintext.
-// Non-nil Func fields override their static counterparts reactively.
+// Disable the editor using native Element.Disabled on the returned element or an
+// ancestor container.
 type Options struct {
-	Title, Description                          string
-	Environment, ReadOnly, Disabled             bool
-	OnChange                                    func([]Variable)
-	StateFunc                                   func() *State
-	TitleFunc, DescriptionFunc                  func() string
-	EnvironmentFunc, ReadOnlyFunc, DisabledFunc func() bool
-	OnChangeFunc                                func() func([]Variable)
-}
-
-func flag(value bool, read func() bool) bool {
-	if read != nil {
-		return read()
-	}
-	return value
-}
-
-func (o Options) change() func([]Variable) {
-	if o.OnChangeFunc != nil {
-		return o.OnChangeFunc()
-	}
-	return o.OnChange
+	// Title is an optional heading displayed in the editor header.
+	Title prop.Text
+	// Description is optional supporting text displayed below Title.
+	Description prop.Text
+	// Environment enables .env validation, export copying, and batch import.
+	Environment bool
+	// ReadOnly makes fields non-editable while preserving copy and selection.
+	ReadOnly prop.Bool
+	// OnChange receives proposed row lists after edits, additions, removals, or imports.
+	OnChange func([]Variable)
 }
 
 type editor struct {
-	locale func() string
+	ctx weak.Pointer[ui.Context]
 	Options
-	owner                       func() *State
 	state                       *State
-	values                      ui.Reader[[]Variable]
+	values                      func() []Variable
+	valuesLive                  bool
+	tokens                      ui.Reader[*theme.Tokens]
+	effDis                      ui.Reader[bool]
 	rows                        map[string]*rowState
 	order                       *ui.Signal[[]string]
 	valid, importing            *ui.Signal[bool]
 	pasteText, problem, content *ui.Signal[string]
 	issues                      *ui.Signal[int]
 	export                      envcore.ExportCache
+	emitSyncedRev               *envcore.Revision
 	add, paste, pasteInput      ui.Element
-	probe                       *paintutil.HostProbe
 	hidden                      ui.Reader[bool]
 	alive                       bool
 }
 
-func (e *editor) text(key string) string           { return i18n.TextFor(e.locale(), "env"+key, nil) }
-func (e *editor) message(key string) func() string { return func() string { return e.text(key) } }
-func (e *editor) environment() bool                { return flag(e.Environment, e.EnvironmentFunc) }
-func (e *editor) disabled() bool                   { return flag(e.Disabled, e.DisabledFunc) }
-func (e *editor) readOnly() bool                   { return flag(e.ReadOnly, e.ReadOnlyFunc) || e.change() == nil }
-func (e *editor) blocked() bool                    { return e.readOnly() || !e.valid.Get() || e.hidden.Get() }
-
-func (e *editor) available() bool {
-	if !e.alive || e.owner() != e.state || e.disabled() || e.hidden.Peek() {
-		return false
-	}
-	return !e.probe.IsDisabledSync()
+func (e *editor) locale() string {
+	return i18n.ResolveLocaleIn(e.ctx.Value())
 }
 
-func (e *editor) writable() bool { return e.available() && !e.readOnly() && e.valid.Peek() }
+func (e *editor) text(key string) string {
+	return i18n.TextFor(e.locale(), "env"+key, nil)
+}
+
+func (e *editor) message(key string) prop.Text {
+	return func() string { return e.text(key) }
+}
+
+func (e *editor) readOnly() bool {
+	return prop.ReadBool(e.ReadOnly) || e.OnChange == nil
+}
+
+func (e *editor) readOnlyPeek() bool {
+	return readers.PeekBool(e.ReadOnly) || e.OnChange == nil
+}
+
+func (e *editor) blocked() bool {
+	return e.readOnly() || !e.valid.Get() || e.hidden.Get()
+}
+
+func (e *editor) available() bool {
+	if !e.alive || e.hidden.Peek() {
+		return false
+	}
+	return readers.IsNil(e.effDis) || !e.effDis.Peek()
+}
+
+func (e *editor) writable() bool {
+	return e.available() && !e.readOnlyPeek() && e.valid.Peek()
+}
+
+func (e *editor) peekValues() []Variable {
+	if e.values == nil {
+		return nil
+	}
+	return ui.Untrack(e.values)
+}
 
 var full = s.Of(s.Width(s.Fill), s.MinWidth(0))
 
-func divider() s.Attr {
-	return s.Of(full, s.BorderWidth(1, 0, 0, 0), s.BorderColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Border.Base })))
+func (e *editor) dividerAttr() s.Attr {
+	return s.Of(full, s.BorderWidth(theme.BorderWidthBase, 0, 0, 0), paintutil.BorderBase(e.tokens))
 }
 
-func caption() s.Attr {
-	return theme.Style(func(t *theme.Tokens) s.Attr { return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted)) })
-}
-
-func danger() s.Attr {
-	return theme.Style(func(t *theme.Tokens) s.Attr {
-		return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Status.Danger.Text))
-	})
-}
-
-// Editor mounts keyed native fields for values. Publish changes with Set or
-// Notify, using unique, nonempty Variable IDs. Surviving fields keep selection,
-// composition and undo. Use a separate State per mount. A nil reader supplies no rows.
-// StateFunc takes precedence over state. A nil effective state panics.
-func Editor(state *State, values ui.Reader[[]Variable], o Options) ui.Element {
-	if state == nil && o.StateFunc == nil {
+// Editor mounts keyed native fields for values. Pass a live list source (such as
+// a signal, memo, or getter) for interactive edits; a static slice keeps only
+// its initial snapshot. Publish changes with Set or Notify using unique,
+// nonempty Variable IDs. Surviving fields keep selection, composition, and undo.
+// Use a separate State per mount; a nil state panics.
+func Editor[V ui.ListValue[Variable]](state *State, values V, o Options) ui.Element {
+	if state == nil {
 		panic("enveditor: Editor requires a non-nil *State")
 	}
-	if values == nil {
-		values = ui.NewSignalFunc([]Variable(nil), nil)
+	list := readers.ListOf[Variable](values)
+	return mountEditor(state, list.Getter(), list.Live != nil, o)
+}
+
+func mountEditor(state *State, values func() []Variable, valuesLive bool, o Options) ui.Element {
+	c := ui.Current()
+	root := ui.Column().Style(full)
+	tokens := paintutil.ObserveTheme(root)
+	root.Style(
+		paintutil.CardRadius(tokens),
+		paintutil.HairlineBorder(tokens),
+		s.Background(func() s.Color { return tokens.Get().Surface.Canvas }),
+	)
+	e := &editor{
+		ctx:        weak.Make(c),
+		Options:    o,
+		state:      state,
+		values:     values,
+		valuesLive: valuesLive,
+		tokens:     tokens,
+		effDis:     paintutil.EffectiveDisabled(root),
+		rows:       make(map[string]*rowState),
+		order:      ui.NewSignalFunc([]string(nil), slices.Equal).OwnedWrite(),
+		valid:      ui.NewSignal(false).OwnedWrite(),
+		importing:  ui.NewSignal(false).OwnedWrite(),
+		pasteText:  ui.NewSignal("").OwnedWrite(),
+		problem:    ui.NewSignal("").OwnedWrite(),
+		content:    ui.NewSignal("").OwnedWrite(),
+		issues:     ui.NewSignal(0).OwnedWrite(),
+		hidden:     c.WindowHidden(),
+		alive:      true,
 	}
-	owner := o.StateFunc
-	if owner == nil {
-		owner = func() *State { return state }
+	if state.active != nil {
+		state.active.alive = false
+		state.store.Retire()
 	}
-	root := ui.Column().Style(full, theme.Style(func(t *theme.Tokens) s.Attr {
-		return s.Of(s.Radius(t.Radius.Card), s.Background(t.Surface.Canvas), s.BorderWidth(1), s.BorderColor(t.Border.Base))
-	}))
-	root.Children(func() {
-		ui.DynamicOn(owner, func(st *State) {
-			if st == nil {
-				panic("enveditor: Editor requires a non-nil *State")
-			}
-			e := &editor{
-				Options: o, owner: owner, state: st, values: values,
-				locale: ui.Current().Locale, alive: true,
-				rows:  make(map[string]*rowState),
-				order: ui.NewSignalFunc([]string(nil), slices.Equal),
-				valid: ui.NewSignal(false), importing: ui.NewSignal(false),
-				pasteText: ui.NewSignal(""), problem: ui.NewSignal(""), content: ui.NewSignal(""), issues: ui.NewSignal(0),
-				hidden: ui.Current().WindowHidden(),
-			}
-			ui.OnCleanup(func() { e.alive = false; st.store.Retire() })
-			host := ui.Column().Style(full).Disabled(e.disabled)
-			e.probe = paintutil.ObserveHost(host)
-			host.Children(e.mount)
-		})
+	state.active = e
+	ui.OnCleanup(func() {
+		e.alive = false
+		e.add = ui.Element{}
+		e.paste = ui.Element{}
+		e.pasteInput = ui.Element{}
+		for _, r := range e.rows {
+			r.field = ui.Element{}
+		}
+		clear(e.rows)
+		if state.active == e {
+			state.active = nil
+			state.store.Retire()
+		}
 	})
+	root.Children(func() { e.mount() })
 	return root
 }
 
 func (e *editor) mount() {
-	readers.WatchFunc(func() []Variable { e.environment(); return e.values.Get() }, func(v, _ []Variable) { e.sync(v) }, nil)
+	if e.valuesLive {
+		readers.WatchFunc(e.values, func(v, _ []Variable) { e.syncFromWatch(v) }, nil)
+	} else {
+		e.sync(e.peekValues())
+	}
 	e.header()
 	ui.Show(e.valid, func() {
-		ui.For[string, string](e.order.Get, func(id string) string { return id }, func(id string) { e.row(e.rows[id]) })
+		mount.ForStrings(e.order.Get, func(id string) { e.row(e.rows[id]) })
 	}, func() {
-		ui.Text(e.message("IDs")).Role(ui.RoleAlert).Style(s.Padding(12, 16), s.TextColor(theme.Color(func(t *theme.Tokens) s.Color { return t.Status.Danger.Text })))
+		ui.Text(e.message("IDs")).Role(ui.RoleAlert).Style(s.Padding(12, 16), paintutil.DangerText(e.tokens))
 	})
-	show := ui.NewMemo(func() bool {
-		return e.importing.Get() && e.environment() && !e.blocked() && !e.probe.Get() && !e.disabled()
-	})
-	ui.Show(show, e.importPanel)
-	ui.Row().Style(divider(), s.Wrap(true), s.Gap(8), s.Padding(10, 16)).Children(func() {
-		e.add = button.Button(e.message("Add"), button.Options{Icon: icons.Plus, Style: button.Style{Variant: button.Neutral, Size: button.Small}}).Disabled(e.blocked)
-		e.action(e.add, func() {
-			n, at := coreVariablesAt(e.values.Peek())
+	var showImport *ui.Memo[bool]
+	if e.Environment {
+		showImport = ui.NewMemo(func() bool {
+			return e.importing.Get() && !e.blocked() && !e.effDis.Get()
+		})
+		ui.Show(showImport, func() { e.importPanel() })
+	}
+	ui.Row().Style(e.dividerAttr(), s.Wrap(true), s.Gap(8), s.Padding(10, 16)).Children(func() {
+		e.add = button.Button(e.message("Add"), button.Options{
+			Icon:  icons.Plus,
+			Style: button.Style{Variant: button.Neutral, Size: button.Small},
+		}).Disabled(func() bool { return e.blocked() })
+		e.bindAction(e.add, func() {
+			n, at := coreVariablesAt(e.peekValues())
 			if next, _, ok := e.state.store.ProposeAdd(n, at); ok {
 				e.emit(fromCoreVariables(next))
 			}
 		})
-		ui.Show(e.environment, func() {
-			e.paste = button.Button(e.message("Paste"), button.Options{Icon: icons.ClipboardPaste, Style: button.Style{Variant: button.Quiet, Size: button.Small}}).Disabled(e.blocked).Expanded(show)
-			e.action(e.paste, func() {
-				if !e.environment() {
-					return
-				}
+		if e.Environment {
+			e.paste = button.Button(e.message("Paste"), button.Options{
+				Icon:  icons.ClipboardPaste,
+				Style: button.Style{Variant: button.Quiet, Size: button.Small},
+			}).Disabled(func() bool { return e.blocked() }).Expanded(showImport)
+			e.bindAction(e.paste, func() {
 				if e.importing.Peek() {
 					e.closeImport()
 					return
 				}
 				e.importing.Set(e.state.store.ToggleImport())
 				ui.Flush()
-				if e.writable() {
+				if e.writable() && e.pasteInput.Valid() {
 					e.pasteInput.Focus()
 				}
 			})
-		})
-	})
-}
-
-// A release can arrive at a different button after a secondary press.
-func (e *editor) action(b ui.Element, fn func()) {
-	guard := mount.GuardPress(b, e.probe, nil, func() bool { return !e.writable() })
-	b.OnClick(func() {
-		if guard.AllowClick() {
-			fn()
 		}
 	})
 }
 
-func (e *editor) sync(values []Variable) {
-	store := &e.state.store
-	n, at := coreVariablesAt(values)
-	source := store.Sync(n, at, func(id string) { delete(e.rows, id) }, nil, func(id string, d *envcore.RowDraft) {
-		e.rows[id] = &rowState{id: id, draft: d, key: ui.NewSignal(""), value: ui.NewSignal(""), issue: ui.NewSignal(""), index: ui.NewSignal(0)}
+// bindAction guards an internal button against mid-press disable transitions
+// and secondary-button releases arriving from another press target.
+func (e *editor) bindAction(b ui.Element, fn func()) {
+	if !b.Valid() || fn == nil {
+		return
+	}
+	var primaryDown, mixedReject bool
+	mount.ObserveRelease(b, func(ev ui.InputEvent) {
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			primaryDown = ev.Button == 0
+			mixedReject = false
+		case ui.InputPointerUp:
+			if ev.Button == 0 {
+				mixedReject = !primaryDown
+				primaryDown = false
+				if mixedReject {
+					if c := e.ctx.Value(); c != nil {
+						c.Post(func() {
+							if e.alive {
+								mixedReject = false
+							}
+						})
+					}
+				}
+			}
+		case ui.InputKeyDown, ui.InputKeyUp:
+			primaryDown = false
+			mixedReject = false
+		}
 	})
+	mount.BindGuardedClick(b, func() bool {
+		if mixedReject {
+			mixedReject = false
+			return false
+		}
+		return e.writable()
+	}, fn)
+}
+
+func newRowState(id string, d *envcore.RowDraft) *rowState {
+	return &rowState{
+		id:    id,
+		draft: d,
+		key:   ui.NewSignal("").OwnedWrite(),
+		value: ui.NewSignal("").OwnedWrite(),
+		issue: ui.NewSignal("").OwnedWrite(),
+		index: ui.NewSignal(0).OwnedWrite(),
+	}
+}
+
+func (e *editor) syncFromWatch(values []Variable) {
+	if rev := e.emitSyncedRev; rev != nil {
+		e.emitSyncedRev = nil
+		n, at := coreVariablesAt(values)
+		source := e.state.store.Sync(n, at, func(id string) { delete(e.rows, id) }, nil, func(id string, d *envcore.RowDraft) {
+			e.rows[id] = newRowState(id, d)
+		})
+		if source == rev {
+			return
+		}
+		e.applySynced(values, n, at, source)
+		return
+	}
+	e.sync(values)
+}
+
+func (e *editor) sync(values []Variable) *envcore.Revision {
+	e.emitSyncedRev = nil
+	n, at := coreVariablesAt(values)
+	source := e.state.store.Sync(n, at, func(id string) { delete(e.rows, id) }, nil, func(id string, d *envcore.RowDraft) {
+		e.rows[id] = newRowState(id, d)
+	})
+	e.applySynced(values, n, at, source)
+	return source
+}
+
+func (e *editor) applySynced(values []Variable, n int, at func(int) envcore.Variable, source *envcore.Revision) {
 	e.valid.Set(source.ValidIDs)
-	if e.environment() && source.ValidIDs {
+	if e.Environment && source.ValidIDs {
 		e.export.Prepare(source, n, at)
 	} else {
 		e.export.Reset()
@@ -240,16 +344,17 @@ func (e *editor) sync(values []Variable) {
 func (e *editor) emit(next []Variable) {
 	store := &e.state.store
 	store.MarkResync()
-	change := e.change()
+	change := e.OnChange
 	if change == nil {
 		return
 	}
 	change(next)
-	if !e.alive || e.owner() != e.state {
+	if !e.alive {
 		return
 	}
-	values := e.values.Peek()
-	e.sync(values)
+	values := e.peekValues()
+	rev := e.sync(values)
+	e.emitSyncedRev = rev
 	n, at := coreVariablesAt(values)
 	outcome := store.ReconcilePendingImport(n, at)
 	if outcome == envcore.ImportAdopted {
@@ -260,12 +365,12 @@ func (e *editor) emit(next []Variable) {
 	focus := store.TakeFocus(e.writable(), e.valid.Peek())
 	if focus.TargetID != "" || focus.RemovedID != "" {
 		ui.Flush()
-		if !e.writable() {
+		if !e.alive || !e.writable() {
 			return
 		}
-		if r := e.rows[focus.TargetID]; r != nil {
+		if r := e.rows[focus.TargetID]; r != nil && r.field.Valid() {
 			r.field.Focus()
-		} else if focus.TargetID == "" {
+		} else if focus.TargetID == "" && e.add.Valid() {
 			e.add.Focus()
 		}
 	}
@@ -275,16 +380,16 @@ func (e *editor) row(r *rowState) {
 	edit := func() {
 		// Commit the native buffer before a synchronous rejection restores its prior value.
 		ui.Flush()
-		if !e.alive || e.owner() != e.state {
+		if !e.alive {
 			return
 		}
 		if !e.writable() || e.rows[r.id] != r {
-			e.sync(e.values.Peek())
+			e.sync(e.peekValues())
 			return
 		}
 		d := r.draft
 		d.Key, d.Value, d.Deferred = r.key.Peek(), r.value.Peek(), false
-		cur := e.values.Peek()
+		cur := e.peekValues()
 		n, at := coreVariablesAt(cur)
 		next := make([]Variable, len(cur))
 		copy(next, cur)
@@ -302,16 +407,28 @@ func (e *editor) row(r *rowState) {
 			e.sync(cur)
 		}
 	}
-	label := func() string { return fmt.Sprintf("%s %d", e.text("Key"), r.index.Get()) }
+	label := func() string { return e.text("Key") + " " + strconv.Itoa(r.index.Get()) }
+	readOnly := func() bool { return e.readOnly() }
 	keyInvalid := func() bool { code := r.issue.Get(); return code != "" && code != "text" }
 	valueInvalid := func() bool { return r.issue.Get() == "text" }
 	problem := func() string { return e.text(envcore.ProblemLabelKey(r.issue.Get())) }
-	ui.Column().Style(divider(), s.Gap(5), s.Padding(8, 16)).Children(func() {
+	ui.Column().Style(e.dividerAttr(), s.Gap(5), s.Padding(8, 16)).Children(func() {
 		ui.Row().Style(full, s.Gap(8), s.Align(s.Start)).Children(func() {
 			ui.Column().Style(s.Basis(0), s.Grow(1), s.MinWidth(0)).Children(func() {
-				key := input.Input(r.key, input.Options{Label: label, Placeholder: prop.Str("KEY"), Size: button.Small, ReadOnly: e.readOnly, Invalid: keyInvalid})
+				key := input.Input(r.key, input.Options{
+					Label:       label,
+					Placeholder: prop.Str("KEY"),
+					Size:        button.Small,
+					ReadOnly:    readOnly,
+					Invalid:     keyInvalid,
+				})
 				// Retiring a focused native editor otherwise leaves one pending blink.
-				ui.OnCleanup(func() { key.ReadOnly(true) })
+				ui.OnCleanup(func() {
+					key.ReadOnly(true)
+					if r.field == key.Element {
+						r.field = ui.Element{}
+					}
+				})
 				var inOnChange bool
 				r.field = key.OnChange(func() {
 					inOnChange = true
@@ -324,21 +441,28 @@ func (e *editor) row(r *rowState) {
 					return ""
 				})
 				// Forward signal updates from undo/redo that bypass OnChange.
-				ui.Watch(r.key.Get, func(next, _ string) {
+				readers.WatchString(r.key.Get, func(next, _ string) {
 					if !inOnChange && next != r.syncedKey {
 						edit()
 					}
 				})
-				ui.Watch(r.field.Focused, func(focused, was bool) {
+				readers.WatchBool(r.field.Focused, func(focused, was bool) {
 					if was && !focused && r.draft.Deferred {
 						r.draft.Deferred = false
-						e.sync(e.values.Peek())
+						e.sync(e.peekValues())
 					}
 				})
 			})
 			ui.Column().Style(s.Basis(0), s.Grow(1.8), s.MinWidth(0)).Children(func() {
-				value := textarea.TextArea(r.value, textarea.Options{Size: theme.ControlSmall, MinLines: 1, MaxLines: 3,
-					Label: func() string { return fmt.Sprintf("%s %d", e.text("Value"), r.index.Get()) }, Placeholder: prop.Str("value"), ReadOnly: e.readOnly, Invalid: valueInvalid})
+				value := textarea.TextArea(r.value, textarea.Options{
+					Size:        theme.ControlSmall,
+					MinLines:    1,
+					MaxLines:    3,
+					Label:       func() string { return e.text("Value") + " " + strconv.Itoa(r.index.Get()) },
+					Placeholder: prop.Str("value"),
+					ReadOnly:    readOnly,
+					Invalid:     valueInvalid,
+				})
 				ui.OnCleanup(func() { value.ReadOnly(true) })
 				var inValueOnChange bool
 				value.OnChange(func() {
@@ -352,20 +476,26 @@ func (e *editor) row(r *rowState) {
 					return ""
 				})
 				// Forward signal updates from undo/redo that bypass OnChange.
-				ui.Watch(r.value.Get, func(next, _ string) {
+				readers.WatchString(r.value.Get, func(next, _ string) {
 					if !inValueOnChange && next != r.syncedValue {
 						edit()
 					}
 				})
 			})
-			remove := button.IconButton(func() string { return e.text("Remove") + ": " + label() }, icons.Trash2(), button.Style{Variant: button.Quiet, Size: button.Small}).Disabled(e.blocked)
-			e.action(remove, func() {
-				n, at := coreVariablesAt(e.values.Peek())
+			remove := button.IconButton(
+				func() string { return e.text("Remove") + ": " + label() },
+				icons.Trash2(),
+				button.Style{Variant: button.Quiet, Size: button.Small},
+			).Disabled(func() bool { return e.blocked() })
+			e.bindAction(remove, func() {
+				n, at := coreVariablesAt(e.peekValues())
 				if next, ok := e.state.store.ProposeRemove(n, at, r.id); ok {
 					e.emit(fromCoreVariables(next))
 				}
 			})
 		})
-		ui.Show(func() bool { return r.issue.Get() != "" }, func() { ui.Text(problem).Style(danger()).Role(ui.RoleAlert) })
+		ui.Show(func() bool { return r.issue.Get() != "" }, func() {
+			ui.Text(problem).Style(paintutil.DangerCaption(e.tokens)).Role(ui.RoleAlert)
+		})
 	})
 }

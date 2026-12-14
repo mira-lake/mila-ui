@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,11 +23,11 @@ func TestSelectedCustomAccentRowTextAndEdgeContrast(t *testing.T) {
 					return s.Background(tok.Get().Surface.Canvas)
 				})).Children(func() {
 					reorderlist.List(&state, items, reorderlist.Options{
-						SelectedID: "a", Accent: s.Hex("#B88CFF"), ReduceMotion: true,
+						SelectedID: prop.Str("a"), Accent: s.Hex("#B88CFF"),
 						OnReorder: func(reorderlist.Move) {},
 					})
 				})
-			}, testkit.WithSize(360, 190), testkit.WithAppearanceOptions(opts))
+			}, testkit.WithSize(360, 190), testkit.WithAppearanceOptions(opts), testkit.WithReduceMotion(true))
 			tt.SetScale(3)
 			r, ok := tt.AccessByRole(ui.RoleListItem, "")
 			if !ok {
@@ -64,11 +65,11 @@ func TestDropTargetHeaderSupportingTextContrast(t *testing.T) {
 					return s.Background(tok.Get().Surface.Canvas)
 				})).Children(func() {
 					reorderlist.Groups(&state, groups, reorderlist.GroupOptions{
-						List:   reorderlist.Options{ReduceMotion: true, Accent: s.Hex("#B88CFF")},
+						List:   reorderlist.Options{Accent: s.Hex("#B88CFF")},
 						OnMove: func(reorderlist.GroupMove) { t.Fatal("preview committed a move") },
 					})
 				})
-			}, testkit.WithSize(360, 230), testkit.WithAppearanceOptions(opts))
+			}, testkit.WithSize(360, 230), testkit.WithAppearanceOptions(opts), testkit.WithReduceMotion(true))
 			tt.SetScale(3)
 			tt.SetLocale("en")
 			x, y, _ := gripCenter(t, tt, "Alpha", 1, 1)

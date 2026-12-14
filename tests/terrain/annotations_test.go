@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/terrain"
 )
 
@@ -17,11 +18,10 @@ func rectOverlap(a, b ui.Rect) bool {
 func TestTerrainAnnotationsStayInsideAndAvoidTheirActiveCap(t *testing.T) {
 	var s *terrain.ActivityTerrainState
 	cameraID := ui.NewSignal(0)
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		ui.DynamicOn(cameraID.Get, func(int) {
 			if s != nil {
-
-				terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", Height: 280, ReduceMotion: true})
+				terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Unit: prop.Str("sessions"), Height: 280}).Label("Activity")
 			}
 		})
 	}, 300, 440)

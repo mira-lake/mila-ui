@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/status"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestTaskMarkerCompletionAndDecorationFollowFacts(t *testing.T) {
@@ -19,12 +20,12 @@ func TestTaskMarkerCompletionAndDecorationFollowFacts(t *testing.T) {
 	var marker ui.Element
 
 	tt := testkit.New(t, func() {
-		marker = status.TaskMarker(status.TaskMarkerOptions{
-			StateFunc:        stateSig.Get,
-			TextFunc:         textSig.Get,
-			IconFunc:         iconSig.Get,
-			ReduceMotionFunc: redSig.Get,
-		}).Key("task")
+		theme.WithReducedMotion(redSig, func() {
+			marker = status.TaskMarker(stateSig.Get, status.TaskMarkerOptions{
+				Text: textSig.Get,
+				Icon: iconSig.Get,
+			}).Key("task")
+		})
 	}, testkit.WithSize(40, 40))
 	tt.Frame()
 	bounds := marker.Bounds()
@@ -80,7 +81,7 @@ func TestTaskMarkerCompletionUnderLateDisabledAncestor(t *testing.T) {
 	tt := testkit.New(t, func() {
 		row := ui.Row()
 		row.Children(func() {
-			status.TaskMarker(status.TaskMarkerOptions{StateFunc: stateSig.Get})
+			status.TaskMarker(stateSig.Get, status.TaskMarkerOptions{})
 		})
 		row.Disabled(func() bool { return stateSig.Get() == status.StatusDone })
 	}, testkit.WithSize(60, 40))

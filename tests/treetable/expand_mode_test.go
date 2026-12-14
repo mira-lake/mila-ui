@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
 
@@ -14,8 +15,8 @@ func TestTreeTableExpandModeOption(t *testing.T) {
 		st := treeState(t)
 		h := testkit.New(t, func() {
 			treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Width: 260}}, nil,
-				treetable.Options{Label: "Tree", ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
-		}, testkit.WithSize(400, 300))
+				treetable.Options{Label: prop.Str("Tree")}).Style(s.Size(s.Fill, s.Fill))
+		}, testkit.WithSize(400, 300), testkit.WithReduceMotion(true))
 		clickTreeRow(t, h.Tester, "Platform")
 		if !st.IsExpanded("platform") {
 			t.Fatal("default ExpandOnRowClick did not expand branch on single row click")
@@ -31,11 +32,10 @@ func TestTreeTableExpandModeOption(t *testing.T) {
 		h := testkit.New(t, func() {
 			treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Width: 260}}, nil,
 				treetable.Options{
-					Label:        "Tree",
-					ExpandMode:   treetable.ExpandOnChevronOrDoubleClick,
-					ReduceMotion: true,
+					Label:      prop.Str("Tree"),
+					ExpandMode: treetable.ExpandOnChevronOrDoubleClick,
 				}).Style(s.Size(s.Fill, s.Fill))
-		}, testkit.WithSize(400, 300))
+		}, testkit.WithSize(400, 300), testkit.WithReduceMotion(true))
 		// Single-clicking row text selects the row without toggling expansion.
 		clickTreeRow(t, h.Tester, "Platform")
 		if st.IsExpanded("platform") {

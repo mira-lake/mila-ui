@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/tabs"
 )
@@ -795,7 +796,7 @@ func TestTabSearchShortcutScopingAndEscapeRestore(t *testing.T) {
 					ShortcutHint:   "Ctrl+Shift+A",
 				},
 			})
-			surface.Surface(showModal, surface.Options{Label: "Blocking modal"}, nil, func() {
+			surface.Surface(showModal, surface.Options{Label: prop.Str("Blocking modal")}, nil, func() {
 				button.Button("Modal button", button.Options{})
 			}, nil, nil)
 		})

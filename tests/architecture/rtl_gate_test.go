@@ -21,8 +21,8 @@ var physicalPositionBudgets = map[string]int{
 	"ui/chart/line.go:trendChart":                                   1, // Threshold label.
 	"ui/composer/inline_pills.go:renderInlineRefHoverTooltip":       1, // Inline reference bounds.
 	"ui/diffviewer/hunk_actions.go:(*viewer).hunkBar":               1, // Native gutter coordinates.
-	"ui/heatmap/heatmap.go:renderHeatmapReadout":                    1, // Active canvas cell.
-	"ui/heatmap/heatmap.go:renderHeatmapGrid":                       1, // Month labels on physical columns.
+	"ui/heatmap/readout.go:renderHeatmapReadout":                    1, // Active canvas cell.
+	"ui/heatmap/grid.go:renderHeatmapGrid":                          1, // Month labels on physical columns.
 	"ui/imageviewer/viewer.go:(*viewerController).mountFlightLayer": 1, // Flying image bounds.
 	"ui/markdowneditor/overlays.go:(*view).overlays":                1, // Native caret in window coordinates.
 	"ui/motion/panel.go:appendOverlayAnchorAttrs":                   2, // Physical overlay reveal edge.

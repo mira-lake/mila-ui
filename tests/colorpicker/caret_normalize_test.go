@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -17,7 +18,7 @@ func TestColorPickerEnterFormatConversionNormalizesCaretToEnd(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(20)).Children(func() {
 			colorpicker.ColorPicker(&state, col, colorpicker.Options{
-				Label: "Accent",
+				Label: prop.Str("Accent"),
 			})
 		})
 	}, testkit.WithSize(420, 560), testkit.WithMode(theme.AppearanceLight))

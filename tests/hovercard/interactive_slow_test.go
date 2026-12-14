@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestSlowInteractiveHoverCardDwellClickWarmHandoffAndEscape(t *testing.T) {
@@ -27,14 +28,13 @@ func TestSlowInteractiveHoverCardDwellClickWarmHandoffAndEscape(t *testing.T) {
 			for _, id := range []string{"row-1", "row-2"} {
 				row := ui.Button(id).Key(id)
 				hovercard.HoverCard(row, hovercard.Options{
-					ID:           id,
-					Scope:        &scope,
-					Placement:    hovercard.EndStart,
-					OpenDelay:    hovercard.SlowOpenDelay,
-					WarmDelay:    hovercard.SlowWarmDelay,
-					Interactive:  true,
-					Label:        "Card " + id,
-					ReduceMotion: true,
+					ID:          id,
+					Scope:       &scope,
+					Placement:   hovercard.EndStart,
+					OpenDelay:   hovercard.SlowOpenDelay,
+					WarmDelay:   hovercard.SlowWarmDelay,
+					Interactive: true,
+					Label:       prop.Str("Card " + id),
 				}, func() {
 					ui.Column().Style(s.Gap(8)).Children(func() {
 						ui.Text("Details for " + id)
@@ -46,7 +46,7 @@ func TestSlowInteractiveHoverCardDwellClickWarmHandoffAndEscape(t *testing.T) {
 				})
 			}
 		})
-	}, testkit.WithSize(720, 320))
+	}, testkit.WithSize(720, 320), testkit.WithReduceMotion(true))
 
 	// 1. Slow cold dwell (380ms): rapid sweep at 300ms must not open.
 	moveToHoverTrigger(t, h, "row-1")
@@ -107,18 +107,17 @@ func TestInteractiveHoverCardKeepsFocusAndRestoresOnEscape(t *testing.T) {
 		).Children(func() {
 			anchor := ui.Button("Session row").Key("anchor")
 			hovercard.HoverCard(anchor, hovercard.Options{
-				ID:           "session-row",
-				Scope:        &scope,
-				Placement:    hovercard.EndStart,
-				OpenDelay:    hovercard.SlowOpenDelay,
-				Interactive:  true,
-				Label:        "Session details",
-				ReduceMotion: true,
+				ID:          "session-row",
+				Scope:       &scope,
+				Placement:   hovercard.EndStart,
+				OpenDelay:   hovercard.SlowOpenDelay,
+				Interactive: true,
+				Label:       prop.Str("Session details"),
 			}, func() {
 				ui.Button("Inspect family").Key("panel-btn")
 			})
 		})
-	}, testkit.WithSize(720, 260))
+	}, testkit.WithSize(720, 260), testkit.WithReduceMotion(true))
 
 	moveToHoverTrigger(t, h, "Session row")
 	h.Advance(hovercard.SlowOpenDelay + 20*time.Millisecond)

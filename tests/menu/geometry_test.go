@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestShortMenuFitsContentAndKeepsGapAfterFlip(t *testing.T) {
@@ -49,7 +50,7 @@ func TestDropdownMenuKeepsExplicitAndRichWidths(t *testing.T) {
 		open := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			groups := []menu.MenuGroup{{ID: "actions", Items: []menu.Entry{{ID: "open", Label: "Open"}}}}
-			o := menu.Options{Label: "Actions", OnAction: func(string) {}}
+			o := menu.Options{Label: prop.Str("Actions"), OnAction: func(string) {}}
 			if variant == "rich" {
 				groups[0].Items[0].Description = "A longer explanation of this action"
 			} else if variant == "explicit" {
@@ -71,7 +72,7 @@ func TestDropdownMenuNaNDimensionsUseDefaults(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 			menu.DropdownMenu(open, []menu.MenuGroup{{ID: "root", Items: []menu.Entry{{ID: "copy", Label: "Copy"}}}},
-				menu.Options{Label: "Actions", Placement: menu.MenuAfter, Width: float32(math.NaN()), MaxHeight: float32(math.NaN()), OnAction: func(string) {}})
+				menu.Options{Label: prop.Str("Actions"), Placement: menu.MenuAfter, Width: float32(math.NaN()), MaxHeight: float32(math.NaN()), OnAction: func(string) {}})
 		})
 	}, testkit.WithSize(640, 340))
 	tt := h.Tester

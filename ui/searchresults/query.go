@@ -3,20 +3,37 @@ package searchresults
 import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
+func (v *panelView) isDisabledSync() bool {
+	if !v.root.Valid() {
+		return true
+	}
+	if v.disProbe.Valid() {
+		ui.Flush()
+		if paintutil.DisabledNow(v.root, v.disProbe) {
+			return true
+		}
+		if _, _, ok := v.root.WindowToLocal(0, 0); !ok {
+			return v.effDis.Peek()
+		}
+		return false
+	}
+	return v.effDis.Peek()
+}
+
 func (v *panelView) available() bool {
-	return v.root.Valid() && !v.hidden.Peek() && !v.probe.IsDisabledSync()
+	return v.root.Valid() && !v.hidden.Peek() && !v.isDisabledSync()
 }
 
 func (v *panelView) searchDisabled() bool {
-	return v.options.OnSearch == nil || readers.Resolve(false, v.options.SearchDisabledFunc)
+	return v.options.OnSearch == nil || prop.ReadBool(v.options.SearchDisabled)
 }
 
 func (v *panelView) submit() {
@@ -28,11 +45,18 @@ func (v *panelView) submit() {
 func (v *panelView) searchBar() {
 	st := v.state
 	hub := overlay.NewInputHub()
-	ui.Row().Style(v.barStyle(searchBarHeight, 6, 8)).ObserveInput(hub.Dispatch).Children(func() {
-		ui.Icon(icons.Search()).Style(s.Size(16), s.TextColor(v.muted), s.NoShrink(true)).AccessHidden(true)
+	ui.Row().Style(v.barStyle(searchBarHeight, 6, 8)).ObserveInput(func(ev ui.InputEvent) {
+		hub.Dispatch(ev)
+	}).Children(func() {
+		ui.Icon(icons.Search()).Style(s.Size(16), paintutil.MutedText(v.tokens), s.NoShrink(true)).AccessHidden(true)
 		var field *ui.TextInputElement
 		ui.Column().Style(s.Grow(1), s.MinWidth(0)).Children(func() {
-			field = input.Input(st.query, input.Options{Appearance: input.Borderless, Size: button.Medium, Label: v.label("Query"), Placeholder: v.label("Placeholder")})
+			field = input.Input(st.query, input.Options{
+				Appearance:  input.Borderless,
+				Size:        button.Medium,
+				Label:       v.label("Query"),
+				Placeholder: v.label("Placeholder"),
+			})
 		})
 		st.input = field.Element
 		ui.OnCleanup(func() {
@@ -47,7 +71,7 @@ func (v *panelView) searchBar() {
 		keys := overlay.TrackPreedit(field, hub)
 		// Undo and redo can publish text without a native change notice.
 		ui.Watch(st.query.Get, func(_, _ string) { st.edited() })
-		field.OnChange(st.edited).OnTextKey(func(k ui.TextKey) bool {
+		field.OnChange(func() { st.edited() }).OnTextKey(func(k ui.TextKey) bool {
 			if k.Key != ui.KeyDown && k.Key != ui.KeyEnter {
 				return false
 			}
@@ -59,14 +83,16 @@ func (v *panelView) searchBar() {
 				return true
 			}
 			return false
-		}).OnSubmit(v.submit)
+		}).OnSubmit(func() { v.submit() })
 		ui.DynamicOn(func() button.Variant {
 			if st.Query() != st.RanQuery() && !v.searchDisabled() {
 				return button.Primary
 			}
 			return button.Quiet
 		}, func(variant button.Variant) {
-			search := button.Button(v.label("Search"), button.Options{Style: v.buttonStyle(variant)}).Disabled(v.searchDisabled).KeepFocus()
+			search := button.Button(v.label("Search"), button.Options{
+				Style: v.buttonStyle(variant),
+			}).Disabled(func() bool { return v.searchDisabled() }).KeepFocus()
 			// Keep the IME target through the entire gesture, including a commit
 			// between press and release.
 			v.action(search, func() activation {
@@ -94,18 +120,116 @@ type activation struct {
 // secondary press. Require both a matching press and a live hit on release.
 // Space likewise belongs to the target visible when the key went down.
 func (v *panelView) action(el ui.Element, target func() activation, run func(int)) {
+	if !el.Valid() {
+		return
+	}
 	c := ui.Current()
-	guard := mount.GuardPress(el, v.probe, func() uint64 { return target().serial }, func() bool { return target().blocked })
-	var clicks int
+	alive := true
+	ui.OnCleanup(func() { alive = false })
+
+	unavailable := func() bool {
+		return v.isDisabledSync() || (target != nil && target().blocked)
+	}
+	currentSerial := func() uint64 {
+		if target == nil {
+			return 0
+		}
+		ui.Flush()
+		return target().serial
+	}
+
+	var (
+		blocked bool
+		clicks  int
+
+		ptrActive, ptrReleased, ptrFocused bool
+		ptrSerial, ptrFlips                uint64
+
+		spaceActive, spaceFocused bool
+		spaceSerial, spaceFlips   uint64
+	)
+
+	el.ObserveInput(func(ev ui.InputEvent) {
+		if !alive {
+			return
+		}
+		switch ev.Kind {
+		case ui.InputPointerUp:
+			if ev.Button == 0 && !ev.Canceled {
+				ptrReleased = true
+			}
+		case ui.InputKeyDown:
+			blocked = false
+			if ev.Key == ui.KeySpace && !ev.Repeat && ui.Untrack(el.Focused) {
+				spaceActive = !unavailable()
+				spaceFocused = true
+				spaceFlips = v.disFlips
+				spaceSerial = currentSerial()
+			}
+		case ui.InputKeyUp:
+			if ev.Key == ui.KeySpace {
+				blocked = false
+				if spaceActive {
+					ok := spaceSerial == currentSerial() &&
+						spaceFlips == v.disFlips &&
+						(!spaceFocused || ui.Untrack(el.Focused)) &&
+						!unavailable()
+					if !ok {
+						blocked = true
+						c.Post(func() { blocked = false })
+					}
+				}
+				spaceActive = false
+			}
+		}
+	})
+
 	el.OnPointer(func(ev ui.PointerEvent) {
-		if ev.Kind == ui.PointerRelease && ev.Button == 0 {
-			clicks = ev.Clicks
-			c.Post(func() { clicks = 0 })
+		if !alive {
+			return
+		}
+		switch ev.Kind {
+		case ui.PointerPress:
+			blocked = false
+			ptrActive = false
+			ptrReleased = false
+			if ev.Button == 0 {
+				ptrActive = !unavailable()
+				ptrFocused = ui.Untrack(el.Focused)
+				ptrFlips = v.disFlips
+				ptrSerial = currentSerial()
+			}
+		case ui.PointerRelease:
+			if ev.Button == 0 {
+				clicks = ev.Clicks
+				ok := ptrActive && ptrReleased &&
+					ptrSerial == currentSerial() &&
+					ptrFlips == v.disFlips &&
+					(!ptrFocused || ui.Untrack(el.Focused)) &&
+					!unavailable()
+				if !ok {
+					blocked = true
+					c.Post(func() { blocked = false })
+				}
+				c.Post(func() { clicks = 0 })
+			}
+			ptrActive = false
+			ptrReleased = false
+		case ui.PointerCancel:
+			ptrActive = false
+			ptrReleased = false
+			blocked = false
 		}
 	}).OnClick(func() {
 		count := clicks
 		clicks = 0
-		if guard.AllowClick() && v.available() {
+		wasBlocked := blocked
+		blocked = false
+		if !alive || wasBlocked {
+			return
+		}
+		ui.Flush()
+		if !unavailable() && v.available() {
 			run(count)
 		}
 	})

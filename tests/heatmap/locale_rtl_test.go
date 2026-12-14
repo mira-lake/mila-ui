@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/heatmap"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestActivityHeatmapChineseLocaleCaseInsensitive(t *testing.T) {
@@ -15,8 +16,8 @@ func TestActivityHeatmapChineseLocaleCaseInsensitive(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := testkit.New(t, func() {
-		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: "Activity", ReduceMotion: true})
-	}, testkit.WithSize(600, 260))
+		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: prop.Str("Activity")})
+	}, testkit.WithSize(600, 260), testkit.WithReduceMotion(true))
 	h.SetLocale("ZH-Hans")
 	h.Frame()
 	for _, want := range []string{"一", "三", "五"} {
@@ -40,9 +41,9 @@ func TestActivityHeatmapWeekdaysAlignStartInRTL(t *testing.T) {
 		t.Helper()
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Direction(dir).Children(func() {
-				heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: "Activity", ReduceMotion: true})
+				heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: prop.Str("Activity")})
 			})
-		}, testkit.WithSize(600, 260))
+		}, testkit.WithSize(600, 260), testkit.WithReduceMotion(true))
 		h.SetLocale("en")
 		h.Frame()
 		mon, ok := h.Find("Mon")

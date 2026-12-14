@@ -9,14 +9,14 @@ Interactive time-series and continuous-domain area chart supporting overlaid, st
 ## Use / Do Not Use
 
 - Use `chart.AreaChart` for continuous X-axis series where filled volume, cumulative totals (`chart.AreaStacked`), or composition shares (`chart.AreaNormalized`) matter.
-- Use `chart.AreaChartOptions.Gradient` (or `GradientFunc`) for single-series or overlaid emphasis; leave it off or prefer `chart.LineChart` when many series overlap densely without stacking.
+- Use `chart.AreaChartOptions.Gradient` for single-series or overlaid emphasis; leave it off or prefer `chart.LineChart` when many series overlap densely without stacking.
 - Do not use for categorical comparisons or discrete ranked bars; use `chart.BarChart` ([bar-chart.md](bar-chart.md)).
 - Do not use for compact inline KPI sparks; use `chart.Sparkline` ([sparkline.md](sparkline.md)).
 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/chart` (and `github.com/egoist/mygo/ui/chart` for curve enum values on `LineChartOptions.Curve`).
-- Primary call: `chart.AreaChart(s, o)` (`nil` `*AreaChartState` panics) with `*chart.AreaChartState` (alias of `chart.LineChartState`), `chart.AreaChartOptions` (embeds `chart.LineChartOptions` plus `Mode`, `ModeFunc`, `Gradient`, `GradientFunc`), `chart.AreaChartSnapshot`, `chart.AreaChartSeries`, `chart.AreaChartPoint`, `chart.LineChartThreshold`, and `AreaGeometry` (`LineChartState.Geometry(mode)`, `LineChartState.HasCachedGeometry()`).
+- Primary call: `chart.AreaChart(s, o)` (`nil` `*AreaChartState` panics) with `*chart.AreaChartState` (alias of `chart.LineChartState`), `chart.AreaChartOptions` (embeds `chart.LineChartOptions` plus `Mode` and `Gradient`), `chart.AreaChartSnapshot`, `chart.AreaChartSeries`, `chart.AreaChartPoint`, `chart.LineChartThreshold`, and `AreaGeometry` (`LineChartState.Geometry(mode)`, `LineChartState.HasCachedGeometry()`). Disable via `.Disabled(...)` on the returned `ui.Element` and control reduced motion via `theme.WithReducedMotion`.
 - Mode constants: `chart.AreaOverlay` (default, fills to zero), `chart.AreaStacked` (separate positive/negative stacks), and `chart.AreaNormalized` (0..100% share of visible nonnegative total).
 - Forms: `AreaChart-01..05` (basic area, gradient area, overlaid areas, stacked area, 100% normalized stacked area).
 
@@ -24,7 +24,7 @@ Interactive time-series and continuous-domain area chart supporting overlaid, st
 
 - Retain one `*chart.AreaChartState` per chart instance and window (use `ui.DynamicOn` if swapping chart states); update via `LineChartState.Replace` on the UI thread when host data changes.
 - No public `Close()` method exists on `ui/chart`; inspection and mount state clean up automatically on retirement.
-- The host owns data sampling, polling, error messages (`LineChartOptions.Error`/`ErrorFunc`), and activation side effects (`LineChartOptions.OnInspect`, `LineChartOptions.OnActivate`).
+- The host owns data sampling, polling, error messages (`LineChartOptions.Error`), and activation side effects (`LineChartOptions.OnInspect`, `LineChartOptions.OnActivate`).
 
 ## Key Contracts & Pitfalls
 

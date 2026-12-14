@@ -16,7 +16,7 @@ Cylindrical scroll-wheel date-and-time or time-only drum picker (`DateReel`) and
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/calendar`.
-- Primary calls: `calendar.DateReel(s, value, o)` (`*DateReelState`, `*ui.Signal[time.Time]`, `DateReelOptions`) and `calendar.DateReelPicker(s, value, o)` (`*DateReelFieldState`, `*ui.Signal[time.Time]`, `DateReelPickerOptions`). Non-nil `*Func` option fields (`ValueFunc`, `StateFunc`, `FieldStateFunc`, `LayoutFunc`, `ClockFunc`, `MinuteStepFunc`, `ConstraintsFunc`, `TodayFunc`, `PresetsFunc`, `AccentFunc`, `DisabledFunc`, `ReadOnlyFunc`, `ReduceMotionFunc`, `ShowCancelFunc`, `PlaceholderFunc`, `ClearableFunc`, and label `*Func` fields) override their static counterparts reactively (`DateReelPicker` ignores the embedded `DateReelOptions.StateFunc` and uses `FieldStateFunc`).
+- Primary calls: `calendar.DateReel(state, value, o)` (`*DateReelState`, `*ui.Signal[time.Time]`, `DateReelOptions`) and `calendar.DateReelPicker(state, value, o)` (`*DateReelFieldState`, `*ui.Signal[time.Time]`, `DateReelPickerOptions`). Dynamic option fields use `prop.Text`, `prop.Bool`, and getter functions directly (`Title`, `Label`, `ConfirmLabel`, `CancelLabel`, `Placeholder`, `Constraints`, `Today`, `Presets`, `Accent`, `ReadOnly`); disable via `.Disabled(...)` on the returned `ui.Element` and control reduced motion via `theme.WithReducedMotion`.
 - Configuration types & enums: `calendar.DateReelState` (`Draft`), `calendar.DateReelFieldState` (`Open`, `OpenSignal`, `SetOpen`, `Draft`), `calendar.DateReelOptions`, `calendar.DateReelPickerOptions`, `calendar.DateReelPreset`, `calendar.DateConstraints`, `calendar.DateReelLayout` (`calendar.DateReelRelative`, `calendar.DateReelCalendar`, `calendar.DateReelTime`), and `calendar.DateReelClock` (`calendar.DateReelClockAuto`, `calendar.DateReelClock12`, `calendar.DateReelClock24`).
 - Forms: `DateReel-01..04` (relative schedule reel, calendar date-time reel, date-time wheel picker popover, time-only reel picker).
 
@@ -31,7 +31,7 @@ Cylindrical scroll-wheel date-and-time or time-only drum picker (`DateReel`) and
 - Zero bound `time.Time` indicates an absent selection and seeds the initial draft from `DateReelOptions.Today` (or `ui.Current().Now()`) in that seed's `time.Location` without mutating the bound signal during mount or render.
 - In `DateReelPicker`, opening initializes the draft from the bound signal; `Cancel`, `Escape`, and outside clicks close the popover without modifying the bound signal and return focus to the trigger.
 - `DateReelOptions.MinuteStep` accepts `1`, `5`, `10`, `15`, `20`, or `30` (zero defaults to `5`); `calendar.DateReelTime` keeps the draft's date and `time.Location` while ignoring `DateConstraints` and only reading hour and minute wall-clock components from `DateReelPreset.Time`.
-- `DateReelOptions.ReadOnly` allows wheel inspection without mutating the draft or confirming; `DateReelOptions.Disabled` blocks interaction and halts active reel motion.
+- `DateReelOptions.ReadOnly` allows wheel inspection without mutating the draft or confirming; disabling the returned `ui.Element` blocks interaction and halts active reel motion.
 
 ## Related & Next Hop
 

@@ -70,13 +70,13 @@ func renderSessionRuntimeBadges(d *sessionRuntimeBadgesDemo) {
 	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceInline)).Children(func() {
 		status.SessionProgramTag("Codex", false).Style(style.Width(54), style.NoShrink(true))
 		ui.Show(d.Worktree, func() {
-			status.SessionWorktreeBadge(status.SessionWorktreeOptions{Branch: "feat/session-nav"})
+			status.SessionWorktreeBadge("feat/session-nav", status.SessionWorktreeOptions{})
 		})
 		ui.Text(sessionRuntimeCopy(c.Locale(), "Sample")).Style(sessionBodySize(), style.FontWeight(500), style.SingleLine(true), style.Ellipsis("…"), style.MinWidth(0), style.Grow(1))
-		status.SessionRuntimeTag(status.SessionRuntimeOptions{KindFunc: kind, ProfileFunc: d.Profile.Get})
-		status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{CountFunc: d.workerCountInt, ToneFunc: workerTone})
-		status.SessionStatusDot(status.SessionStatusOptions{
-			ToneFunc: func() status.SessionTone {
+		status.SessionRuntimeTag(kind, status.SessionRuntimeOptions{Profile: d.Profile.Get})
+		status.SessionWorkerBadge(d.workerCountInt, status.SessionWorkerBadgeOptions{Tone: workerTone})
+		galleryReduced(true, func() {
+			status.SessionStatusDot(func() status.SessionTone {
 				if kind() == status.RuntimeShell {
 					return status.SessionIdle
 				}
@@ -84,9 +84,9 @@ func renderSessionRuntimeBadges(d *sessionRuntimeBadgesDemo) {
 					return status.SessionAgents
 				}
 				return status.SessionRunning
-			},
-			ReservePauseSlot: true,
-			ReduceMotion:     true,
+			}, status.SessionStatusOptions{
+				ReservePauseSlot: true,
+			})
 		})
 	})
 }
@@ -100,7 +100,7 @@ func sessionRuntimeSource(d *sessionRuntimeBadgesDemo) string {
 	return d.code.build(key, func() string {
 		var lines []string
 		if key.Worktree {
-			lines = append(lines, `status.SessionWorktreeBadge(status.SessionWorktreeOptions{Branch: "feat/session-nav"})`)
+			lines = append(lines, `status.SessionWorktreeBadge("feat/session-nav", status.SessionWorktreeOptions{})`)
 		}
 		kindConst := "status.RuntimeAgent"
 		switch status.SessionRuntimeKind(key.Kind) {
@@ -112,15 +112,15 @@ func sessionRuntimeSource(d *sessionRuntimeBadgesDemo) string {
 			kindConst = "status.RuntimeShell"
 		}
 		if status.SessionRuntimeKind(key.Kind) == status.RuntimeShell {
-			lines = append(lines, fmt.Sprintf("status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: %s, Profile: %q})", kindConst, key.Profile))
+			lines = append(lines, fmt.Sprintf("status.SessionRuntimeTag(func() status.SessionRuntimeKind { return %s }, status.SessionRuntimeOptions{Profile: prop.Str(%q)})", kindConst, key.Profile))
 		} else {
-			lines = append(lines, fmt.Sprintf("status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: %s})", kindConst))
+			lines = append(lines, fmt.Sprintf("status.SessionRuntimeTag(func() status.SessionRuntimeKind { return %s }, status.SessionRuntimeOptions{})", kindConst))
 		}
 		toneConst := "status.SessionWorkerActive"
 		if status.SessionWorkerBadgeTone(key.WorkerTone) == status.SessionWorkerFamily {
 			toneConst = "status.SessionWorkerFamily"
 		}
-		lines = append(lines, fmt.Sprintf("status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: %d, Tone: %s})", d.workerCountInt(), toneConst))
+		lines = append(lines, fmt.Sprintf("status.SessionWorkerBadge(%d, status.SessionWorkerBadgeOptions{Tone: func() status.SessionWorkerBadgeTone { return %s }})", d.workerCountInt(), toneConst))
 		return strings.Join(lines, "\n")
 	})
 }
@@ -136,8 +136,8 @@ func (s *State) sessionRuntimeBadgesDetail() documentDetail {
 		code = func() string {
 			return strings.Join([]string{
 				"// Combined session row badges\n" + sessionRuntimeSource(d),
-				"// Runtime kinds\nstatus.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: status.RuntimeAgent})\nstatus.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: status.RuntimeCLI})\nstatus.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: status.RuntimeExec})\nstatus.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: status.RuntimeShell, Profile: \"zsh\"})",
-				"// Worker and worktree badges\nstatus.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: activeWorkers, Tone: status.SessionWorkerActive})\nstatus.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: familyTotal, Tone: status.SessionWorkerFamily})\nstatus.SessionWorktreeBadge(status.SessionWorktreeOptions{Branch: \"feat/session-nav\"})",
+				"// Runtime kinds\nstatus.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeAgent }, status.SessionRuntimeOptions{})\nstatus.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeCLI }, status.SessionRuntimeOptions{})\nstatus.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeExec }, status.SessionRuntimeOptions{})\nstatus.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeShell }, status.SessionRuntimeOptions{Profile: prop.Str(\"zsh\")})",
+				"// Worker and worktree badges\nstatus.SessionWorkerBadge(activeWorkers, status.SessionWorkerBadgeOptions{Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive }})\nstatus.SessionWorkerBadge(familyTotal, status.SessionWorkerBadgeOptions{Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerFamily }})\nstatus.SessionWorktreeBadge(\"feat/session-nav\", status.SessionWorktreeOptions{})",
 			}, "\n\n")
 		}
 	}
@@ -211,22 +211,24 @@ func (s *State) sessionRuntimeBadgesDetail() documentDetail {
 							{status.RuntimeCLI, "KindCLI"},
 							{status.RuntimeExec, "KindExec"},
 						} {
+							item := item
 							ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(theme.SpaceControl)).Children(func() {
 								ui.Row().Style(style.Width(64), style.NoShrink(true), style.Padding(2, 0, 0, 0), style.Align(style.Center)).Children(func() {
-									status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: item.kind})
+									status.SessionRuntimeTag(func() status.SessionRuntimeKind { return item.kind }, status.SessionRuntimeOptions{})
 								})
 								ui.Text(sessionRuntimeCopy(c.Locale(), item.key)).Style(sessionBodySize(), style.LineHeight(1.5), style.MinWidth(0), style.Grow(1))
 							})
 						}
 						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(theme.SpaceControl)).Children(func() {
 							ui.Row().Style(style.Width(64), style.NoShrink(true), style.Padding(2, 0, 0, 0), style.Align(style.Center)).Children(func() {
-								status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: status.RuntimeShell, Profile: "zsh"})
+								status.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeShell }, status.SessionRuntimeOptions{Profile: prop.Str("zsh")})
 							})
 							ui.Column().Style(style.MinWidth(0), style.Grow(1), style.Gap(theme.SpaceInline)).Children(func() {
 								ui.Text(sessionRuntimeCopy(c.Locale(), "KindShell")).Style(sessionBodySize(), style.LineHeight(1.5), style.MinWidth(0))
 								ui.Row().Style(style.Wrap(true), style.Gap(theme.SpaceMicro), style.Align(style.Center)).Children(func() {
 									for _, profile := range sessionShellProfiles {
-										status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: status.RuntimeShell, Profile: profile})
+										profile := profile
+										status.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeShell }, status.SessionRuntimeOptions{Profile: prop.Str(profile)})
 									}
 								})
 							})
@@ -242,19 +244,19 @@ func (s *State) sessionRuntimeBadgesDetail() documentDetail {
 					ui.Column().Style(style.Gap(theme.SpaceControl)).Children(func() {
 						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(theme.SpaceControl)).Children(func() {
 							ui.Row().Style(style.Width(64), style.NoShrink(true), style.Padding(2, 0, 0, 0), style.Align(style.Center)).Children(func() {
-								status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: 3, Tone: status.SessionWorkerActive})
+								status.SessionWorkerBadge(3, status.SessionWorkerBadgeOptions{Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive }})
 							})
 							ui.Text(sessionRuntimeCopy(c.Locale(), "BadgeActiveDesc")).Style(sessionBodySize(), style.LineHeight(1.5), style.MinWidth(0), style.Grow(1))
 						})
 						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(theme.SpaceControl)).Children(func() {
 							ui.Row().Style(style.Width(64), style.NoShrink(true), style.Padding(2, 0, 0, 0), style.Align(style.Center)).Children(func() {
-								status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: 12, Tone: status.SessionWorkerFamily})
+								status.SessionWorkerBadge(12, status.SessionWorkerBadgeOptions{Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerFamily }})
 							})
 							ui.Text(sessionRuntimeCopy(c.Locale(), "BadgeFamilyDesc")).Style(sessionBodySize(), style.LineHeight(1.5), style.MinWidth(0), style.Grow(1))
 						})
 						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(theme.SpaceControl)).Children(func() {
 							ui.Row().Style(style.Width(64), style.NoShrink(true), style.Padding(2, 0, 0, 0), style.Align(style.Center)).Children(func() {
-								status.SessionWorktreeBadge(status.SessionWorktreeOptions{Branch: "feat/session-nav"})
+								status.SessionWorktreeBadge("feat/session-nav", status.SessionWorktreeOptions{})
 							})
 							ui.Text(sessionRuntimeCopy(c.Locale(), "BadgeWorktreeDesc")).Style(sessionBodySize(), style.LineHeight(1.5), style.MinWidth(0), style.Grow(1))
 						})

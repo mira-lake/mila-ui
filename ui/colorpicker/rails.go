@@ -9,7 +9,6 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/colorcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -33,17 +32,14 @@ func channelSlider(
 	ch sliderChannel,
 	st *State,
 	colorSig *ui.Signal[s.Color],
-	bindGen uint64,
 	tokens ui.Reader[*theme.Tokens],
 	dirReader ui.Reader[ui.Direction],
 	readDisabled func() bool,
 	readReadOnly func() bool,
 	reduced ui.Reader[bool],
-	readOnChange func() func(s.Color),
+	onChange func(s.Color),
 	canEdit func() bool,
 ) ui.Element {
-	winHidden := c.WindowHidden()
-	winActive := c.WindowActive()
 	editableFn := func() bool { return !readDisabled() && !readReadOnly() }
 
 	limit := 360.0
@@ -68,53 +64,24 @@ func channelSlider(
 			return fmt.Sprintf("%d%s", int(math.Round(ch.value(st.hsv))), unit)
 		}).
 		Disabled(func() bool { return readDisabled() || readReadOnly() }).
-		DimDisabled(ui.Untrack(readDisabled)).
 		Focusable().
 		FocusRing(false)
 
-	ui.Watch(readDisabled, func(d, _ bool) {
-		if el.Valid() {
-			el.DimDisabled(d)
-		}
-	})
-
-	el.Style(s.Dynamic(func() s.Attr {
-		cur := s.CursorDefault
-		if editableFn() {
-			cur = s.CursorPointer
-		}
-		return s.Of(
-			s.Width(s.Fill),
-			s.MinWidth(0),
-			s.Height(24),
-			s.Padding(0, railThumbRadius),
-			s.Cursor(cur),
-		)
-	}))
-
-	inView := el.InView(ui.InViewOptions{})
-	draggingSig := ui.NewSignal(false).OwnedWrite()
-	scaleAnim := ui.NewAnimated(1, thumbScaleAnimSpec)
-
-	canAnimate := func() bool {
-		return !reduced.Get() && !winHidden.Get() && winActive.Get() && inView.Get() && !readDisabled()
-	}
-	readers.WatchSnapshot(func() [2]bool {
-		return [2]bool{draggingSig.Get(), canAnimate()}
-	}, func(next, _ [2]bool) {
-		target := float32(1)
-		if next[0] {
-			target = 1.12
-		}
-		if !next[1] {
-			paintutil.Snap(scaleAnim, target)
-			return
-		}
-		scaleAnim.Set(target)
-	})
+	el.Style(
+		s.Width(s.Fill),
+		s.MinWidth(0),
+		s.Height(24),
+		s.Padding(0, railThumbRadius),
+		s.Dynamic(func() s.Attr {
+			if editableFn() {
+				return s.Cursor(s.CursorPointer)
+			}
+			return s.Cursor(s.CursorDefault)
+		}),
+	)
 
 	commit := func(val float64) {
-		if !canEdit() || st.bindGen != bindGen {
+		if !canEdit() {
 			return
 		}
 		val = max(0, min(limit, val))
@@ -124,94 +91,35 @@ func channelSlider(
 		} else {
 			next.H = val
 		}
-		st.applyHSVResolved(next, colorSig, nativeTheme(tokens.Peek()), peekChange(readOnChange))
+		st.applyHSVResolved(next, colorSig, nativeTheme(tokens.Peek()), onChange)
 	}
 
-	dragActive := false
 	hasLastVal := false
 	lastVal := 0.0
-	cancelDrag := func() {
-		if !dragActive {
-			return
-		}
-		dragActive = false
-		hasLastVal = false
-		draggingSig.Set(false)
-	}
-
-	applyPoint := func(wx, wy, localX float32) {
-		if !canEdit() || st.bindGen != bindGen {
-			cancelDrag()
-			return
-		}
-		lx, _, ok := el.WindowToLocal(wx, wy)
-		if !ok {
-			lx = localX
-		}
-		w := el.LayoutBounds().W
-		if w <= 2*railThumbRadius {
-			return
-		}
-		fraction := colorcore.Clamp01(float64(lx-railThumbRadius) / float64(w-2*railThumbRadius))
-		if dirReader.Peek() == ui.RightToLeft {
-			fraction = 1 - fraction
-		}
-		val := math.Round(limit * fraction)
-		if hasLastVal && val == lastVal {
-			return
-		}
-		hasLastVal = true
-		lastVal = val
-		if math.Abs(val-ch.value(st.hsv)) > 1e-6 {
-			commit(val)
-		}
-	}
-
-	el.OnPointer(func(ev ui.PointerEvent) {
-		switch ev.Kind {
-		case ui.PointerPress:
-			if ev.Button != 0 {
-				cancelDrag()
+	pad := bindDragPad(c, el, readDisabled, editableFn, reduced, canEdit,
+		func() { hasLastVal = false },
+		func(pt ui.Point, b ui.Rect) {
+			if b.W <= 2*railThumbRadius {
 				return
 			}
-			if !ui.Untrack(editableFn) || !canEdit() || st.bindGen != bindGen {
-				cancelDrag()
+			fraction := colorcore.Clamp01(float64(pt.X-railThumbRadius) / float64(b.W-2*railThumbRadius))
+			if dirReader.Peek() == ui.RightToLeft {
+				fraction = 1 - fraction
+			}
+			val := math.Round(limit * fraction)
+			if hasLastVal && val == lastVal {
 				return
 			}
-			dragActive = true
-			hasLastVal = false
-			draggingSig.Set(true)
-			if !ui.Untrack(el.Focused) {
-				el.Focus(ui.FocusOptions{PreventScroll: true})
+			hasLastVal = true
+			lastVal = val
+			if math.Abs(val-ch.value(st.hsv)) > 1e-6 {
+				commit(val)
 			}
-			applyPoint(ev.Window.X, ev.Window.Y, ev.X)
-		case ui.PointerMove:
-			if !dragActive {
-				return
-			}
-			applyPoint(ev.Window.X, ev.Window.Y, ev.X)
-		case ui.PointerRelease:
-			if ev.Button != 0 {
-				cancelDrag()
-				return
-			}
-			if dragActive {
-				applyPoint(ev.Window.X, ev.Window.Y, ev.X)
-			}
-			cancelDrag()
-		case ui.PointerCancel:
-			cancelDrag()
-		}
-	})
-	el.OnPressOutside(cancelDrag)
-	el.OnFocus(func(focused bool) {
-		if !focused {
-			cancelDrag()
-		}
-	})
+		},
+	)
 
 	el.OnKey(func(ev ui.KeyEvent) bool {
-		if !ui.Untrack(editableFn) || !canEdit() || st.bindGen != bindGen {
+		if !ui.Untrack(editableFn) || !canEdit() {
 			return false
 		}
 		if ev.Mods != 0 && ev.Mods != ui.Shift {
@@ -228,46 +136,46 @@ func channelSlider(
 		}
 		switch ev.Key {
 		case incKey, ui.KeyUp:
-			cancelDrag()
+			pad.cancel()
 			commit(min(limit, ch.value(st.hsv)+step))
 			return true
 		case decKey, ui.KeyDown:
-			cancelDrag()
+			pad.cancel()
 			commit(max(0, ch.value(st.hsv)-step))
 			return true
 		case ui.KeyPageUp:
 			if ev.Mods != 0 {
 				return false
 			}
-			cancelDrag()
+			pad.cancel()
 			commit(min(limit, ch.value(st.hsv)+10))
 			return true
 		case ui.KeyPageDown:
 			if ev.Mods != 0 {
 				return false
 			}
-			cancelDrag()
+			pad.cancel()
 			commit(max(0, ch.value(st.hsv)-10))
 			return true
 		case ui.KeyHome:
 			if ev.Mods != 0 {
 				return false
 			}
-			cancelDrag()
+			pad.cancel()
 			commit(0)
 			return true
 		case ui.KeyEnd:
 			if ev.Mods != 0 {
 				return false
 			}
-			cancelDrag()
+			pad.cancel()
 			commit(limit)
 			return true
 		}
 		return false
 	})
 
-	readers.WatchSnapshot(func() [6]uint64 {
+	ui.Watch(func() [7]uint64 {
 		st.track()
 		tok := tokens.Get()
 		var fv uint64
@@ -276,18 +184,18 @@ func channelSlider(
 		}
 		var colBits uint64
 		if colorSig != nil {
-			rgba := toCoreRGBAResolved(nativeTheme(tok), colorSig.Get())
-			colBits = uint64(rgba.R)<<24 | uint64(rgba.G)<<16 | uint64(rgba.B)<<8 | uint64(rgba.A)
+			colBits = packRGBA8(toCoreRGBAResolved(nativeTheme(tok), colorSig.Get()))
 		}
-		return [6]uint64{
+		return [7]uint64{
+			paintutil.TokenStamp(tok),
 			math.Float64bits(st.hsv.H),
 			math.Float64bits(st.hsv.A),
 			colBits,
-			uint64(math.Float32bits(scaleAnim.Get())),
+			uint64(math.Float32bits(pad.scaleAnim.Get())),
 			fv,
 			uint64(dirReader.Get()),
 		}
-	}, func(_, _ [6]uint64) {
+	}, func(_, _ [7]uint64) {
 		if el.Valid() {
 			el.Repaint()
 		}
@@ -331,7 +239,7 @@ func channelSlider(
 		p.Border(track, paintutil.Color(p.Theme(), tok.Border.Control), 1, trackH/2)
 
 		cx := r.X + railThumbRadius + (r.W-2*railThumbRadius)*frac
-		scale := scaleAnim.Peek()
+		scale := pad.scaleAnim.Peek()
 		focusVis := ui.Untrack(el.FocusVisible)
 		paintSliderThumb(p, cx, r.Y+r.H/2, railThumbRadius*scale, sample, checker, focusVis, resolveSliderThumbStyle(tok))
 	})

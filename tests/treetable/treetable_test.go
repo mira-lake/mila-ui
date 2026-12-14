@@ -175,13 +175,12 @@ func TestTreeTableOfficialKeyboardAndLoadButton(t *testing.T) {
 			{ID: "name", Title: "Name", Sortable: true},
 			{ID: "score", Title: "Score", Width: 90, Sortable: true},
 		}, nil, treetable.Options{
-			Label:        "Tree",
-			Selectable:   true,
-			ReduceMotion: true,
-			OnLoad:       func(r treetable.TreeTableRequest) { requests = append(requests, r) },
-			OnActivate:   func(id string) { activated = id },
+			Label:      prop.Str("Tree"),
+			Selectable: prop.True,
+			OnLoad:     func(r treetable.TreeTableRequest) { requests = append(requests, r) },
+			OnActivate: func(id string) { activated = id },
 		}).Style(s.Size(s.Fill, s.Fill))
-	}, testkit.WithSize(600, 400))
+	}, testkit.WithSize(600, 400), testkit.WithReduceMotion(true))
 	clickTreeRow(t, h.Tester, "Platform")
 	if !st.IsExpanded("platform") {
 		t.Fatal("single click did not expand parent")
@@ -292,11 +291,10 @@ func TestTreeTableSortKeepsCurrentAcrossLargeReorder(t *testing.T) {
 	var activated []string
 	h := testkit.New(t, func() {
 		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Sortable: true}}, nil, treetable.Options{
-			ReduceMotion: true,
-			Compare:      func(_, a, b string) int { return strings.Compare(a, b) },
-			OnActivate:   func(id string) { activated = append(activated, id) },
+			Compare:    func(_, a, b string) int { return strings.Compare(a, b) },
+			OnActivate: func(id string) { activated = append(activated, id) },
 		}).Style(s.Size(s.Fill, s.Fill))
-	}, testkit.WithSize(600, 400))
+	}, testkit.WithSize(600, 400), testkit.WithReduceMotion(true))
 	clickTreeRow(t, h.Tester, rows[0].Label)
 	activated = nil
 	st.SetSort(ui.SortOrder{Column: "name", Descending: true})
@@ -317,8 +315,8 @@ func TestTreeTableExpansionAboveCurrentKeepsRowIdentity(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := testkit.New(t, func() {
-		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
-	}, testkit.WithSize(600, 400))
+		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(600, 400), testkit.WithReduceMotion(true))
 	clickTreeRow(t, h.Tester, "Current")
 	st.SetExpanded("root", true)
 	h.Frame()
@@ -332,10 +330,9 @@ func TestTreeTableEmptySnapshotClearsCurrentRow(t *testing.T) {
 	var activated []string
 	h := testkit.New(t, func() {
 		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil, treetable.Options{
-			ReduceMotion: true,
-			OnActivate:   func(id string) { activated = append(activated, id) },
+			OnActivate: func(id string) { activated = append(activated, id) },
 		}).Style(s.Size(s.Fill, s.Fill))
-	}, testkit.WithSize(600, 400))
+	}, testkit.WithSize(600, 400), testkit.WithReduceMotion(true))
 	clickTreeRow(t, h.Tester, "Platform")
 	if got := st.CurrentID(); got != "platform" {
 		t.Fatalf("current row = %q, want platform", got)
@@ -370,12 +367,11 @@ func TestTreeTablePointerActionsKeepChecksAndControlsIndependent(t *testing.T) {
 				}
 			}
 		}, treetable.Options{
-			Label:        "Resources",
-			Selectable:   true,
-			ReduceMotion: true,
-			OnLoad:       func(req treetable.TreeTableRequest) { requests = append(requests, req) },
+			Label:      prop.Str("Resources"),
+			Selectable: prop.True,
+			OnLoad:     func(req treetable.TreeTableRequest) { requests = append(requests, req) },
 		}).Style(s.Size(s.Fill, s.Fill))
-	}, testkit.WithSize(700, 420))
+	}, testkit.WithSize(700, 420), testkit.WithReduceMotion(true))
 	clickTreeRow(t, h.Tester, "Platform")
 	if !st.IsExpanded("platform") || st.CurrentID() != "platform" || st.CheckState("platform") != ui.CheckOff {
 		t.Fatal("row click failed to expand without checking")
@@ -420,7 +416,7 @@ func TestTreeTableAndTableEmptyStatesKeepHeaders(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill)).Children(func() {
 			table.Table([]string(nil), func(v string) string { return v }, []ui.TableColumn{{ID: "name", Title: "Projects"}}, nil, table.Options{Label: prop.Str("Empty projects")}).Style(s.Height(180))
-			treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Resources"}}, nil, treetable.Options{Label: "Empty resources", EmptyMessage: "No matching resources"}).Style(s.Height(180))
+			treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Resources"}}, nil, treetable.Options{Label: prop.Str("Empty resources"), EmptyMessage: prop.Str("No matching resources")}).Style(s.Height(180))
 		})
 	}, testkit.WithSize(500, 400))
 	for _, label := range []string{"Projects", "Resources", "暂无数据", "No matching resources"} {
@@ -463,13 +459,12 @@ func TestTreeTableInteractiveExpandRevealsOffscreenChildAndFeedback(t *testing.T
 		treetable.TreeTable(st, []ui.TableColumn{
 			{ID: "name", Title: "Name", MinWidth: 260},
 		}, nil, treetable.Options{
-			Label:        "Resources",
-			ReduceMotion: true,
+			Label: prop.Str("Resources"),
 			OnLoad: func(req treetable.TreeTableRequest) {
 				requests = append(requests, req)
 			},
 		}).Style(s.Height(viewportH))
-	}, testkit.WithSize(520, viewportH))
+	}, testkit.WithSize(520, viewportH), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 
@@ -584,10 +579,9 @@ func TestTreeTableRecursiveExpandRevealsOutermostTrigger(t *testing.T) {
 		treetable.TreeTable(st, []ui.TableColumn{
 			{ID: "name", Title: "Name", MinWidth: 260},
 		}, nil, treetable.Options{
-			Label:        "Resources",
-			ReduceMotion: true,
+			Label: prop.Str("Resources"),
 		}).Style(s.Height(viewportH))
-	}, testkit.WithSize(520, viewportH))
+	}, testkit.WithSize(520, viewportH), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 

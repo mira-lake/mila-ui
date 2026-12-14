@@ -10,6 +10,7 @@ Example imports for this page:
 ```go
 import (
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
@@ -29,8 +30,8 @@ if err := state.Replace(chart.PieChartSnapshot{Items: []chart.PieChartItem{
 
 view := func() {
 	chart.PieChart(&state, chart.PieChartOptions{
-		Label: "Usage composition", Unit: "kToken", Height: 260,
-		Donut: true, ShowTotal: true, CenterLabel: "Visible total",
+		Label: prop.Str("Usage composition"), Unit: prop.Str("kToken"), Height: 260,
+		Donut: true, ShowTotal: true, CenterLabel: prop.Str("Visible total"),
 	})
 }
 ```
@@ -85,10 +86,10 @@ A stationary pointer does not override keyboard reading when a loading/error
 message moves the plot.
 
 `OnInspect` reports local reading. Only a sector click or Enter emits
-`OnActivate`, carrying the original item ID. `SelectedID` is a separate,
+`OnActivate`, carrying the original item ID. `SelectedID` (`prop.Text`) is a separate,
 host-owned choice, shown with a sector outline. For a live selection, set
-`SelectedIDFunc` to a string signal's `Get` method and update that signal in
-`OnActivate`. The function takes precedence over `SelectedID`.
+`SelectedID` to a string signal's `Get` method and update that signal in
+`OnActivate`.
 The donut center and readout strip show the inspected visible category first, then the visible `SelectedID`.
 At rest the center shows the visible total when known, and the strip shows the
 status when present or the total otherwise. The native plot sets its accessible
@@ -103,7 +104,7 @@ host's behalf. Disabled charts do not accept pointer, keyboard or legend input.
 Value updates use a finite paint-only angle transition and rapid replacements
 resume from current angles. Changes in category order or visibility snap the
 new topology, preserving identity and avoiding crossing wedges. First mount
-fades the complete geometry in; resizing does not replay it. `ReduceMotion` or
+fades the complete geometry in; resizing does not replay it. `theme.WithReducedMotion` or
 the system preference places current geometry immediately. Animation timers
 stop at rest. The host supplies all data.
 

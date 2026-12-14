@@ -93,7 +93,7 @@ window := ui.NewMemo(func() *projection {
 // Pointer actions and context menus dispatch the original row ID independently.
 func projectNavigationStateCode(labels map[string]string) string {
 	var b strings.Builder
-	b.WriteString("    model.Observations = map[string]status.SessionStatusOptions{\n")
+	b.WriteString("    model.Observations = map[string]sidebar.SessionStatus{\n")
 	for _, item := range []struct {
 		id, tone string
 		unread   bool
@@ -168,7 +168,7 @@ buildTrailing := func(id string, row ui.Element) {
     archived := func() bool { changed.Get(); return model.Archived[id] }
     conversation := !slices.ContainsFunc(model.Nodes, func(n sidebar.SidebarNode) bool { return n.ID == id })
     primary := NEW_LABEL
-    observation := func() status.SessionStatusOptions { changed.Get(); return model.Observations[id] }
+    observation := func() sidebar.SessionStatus { changed.Get(); return model.Observations[id] }
     if conversation {
         primary = ARCHIVE_LABEL
         // Reopening the current destination still requests a read receipt.
@@ -209,10 +209,12 @@ buildTrailing := func(id string, row ui.Element) {
         active := func() bool { return state.Phase() != button.UndoIdle || hover.Get() }
         var action ui.Element
         ui.Show(func() bool { return observation().Tone != status.SessionOffline }, func() {
-            status.SessionStatusDot(status.SessionStatusOptions{
-                ToneFunc: func() status.SessionTone { return observation().Tone },
-                UnreadFunc: func() bool { return observation().Unread },
-            }).IgnoreInput(true).Style(style.Opacity(func() float32 {
+            status.SessionStatusDot(
+                func() status.SessionTone { return observation().Tone },
+                status.SessionStatusOptions{
+                    Unread: func() bool { return observation().Unread },
+                },
+            ).IgnoreInput(true).Style(style.Opacity(func() float32 {
                 if active() || row.FocusVisible() || action.Valid() && action.Focused() { return 0 }
                 return 1
             }), style.GroupHover(style.Opacity(0)))
@@ -225,13 +227,13 @@ buildTrailing := func(id string, row ui.Element) {
         action = sidebar.StyleRowAction(row, archive, active).Style(style.Position(style.Absolute), style.Insets(0))
     })
     if model.RowMenus[id] == nil { model.RowMenus[id] = menu.NewActionMenuState() }
-    actions := []menu.ActionItem{{ID: "rename", Label: RENAME_LABEL, LeadingIcon: icons.Pencil(), OnInvoke: func(original string) { requestOriginalObject(original, "rename") }}}
+    actions := []menu.ActionItem{{ID: "rename", Label: RENAME_LABEL, Icon: icons.Pencil(), OnInvoke: func(original string) { requestOriginalObject(original, "rename") }}}
     if !conversation {
-        actions = append(actions, menu.ActionItem{ID: "new", Label: primary, LeadingIcon: icons.MessageSquarePlus(), OnInvoke: func(original string) { requestOriginalObject(original, "new") }})
+        actions = append(actions, menu.ActionItem{ID: "new", Label: primary, Icon: icons.MessageSquarePlus(), OnInvoke: func(original string) { requestOriginalObject(original, "new") }})
     }
     menu.ActionMenu(model.RowMenus[id], menu.ActionMenuOptions{
-        ObjectID: id, Title: label, ContextOnly: true, TriggerLabel: ACTIONS_LABEL + " · " + label,
-        DisabledFunc: func() bool { return options().Disabled || archived() }, Actions: actions,
+        ObjectID: prop.Str(id), Title: prop.Str(label), ContextOnly: true, TriggerLabel: prop.Str(ACTIONS_LABEL + " · " + label),
+        Disabled: func() bool { return options().Disabled || archived() }, Actions: func() []menu.ActionItem { return actions },
     }, row)
 }
 

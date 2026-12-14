@@ -20,9 +20,9 @@ func TestUnitChangeRetainsInspectorAndUpdatesMeasurements(t *testing.T) {
 	}
 	unit := ui.NewSignal("ms")
 	mounts := 0
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		terrain.ActivityTerrain(&state, terrain.ActivityTerrainOptions{
-			Unit: "unused", UnitFunc: unit.Get, ShowSummary: true, ReduceMotion: true,
+			Unit: unit.Get, ShowSummary: true,
 			LeadingControls: func() { mounts++ },
 		})
 	}, 1200, 680)

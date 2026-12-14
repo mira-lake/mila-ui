@@ -94,9 +94,9 @@ func (d *toolCallFileDrawer) render() {
 		return text("callOpenSource")
 	}
 	surface.Drawer(d.open, surface.DrawerOptions{
-		TitleFunc:       func() string { return d.target.Get().Path },
-		DescriptionFunc: modeLabel,
-		Side:            surface.DrawerRight, Width: 600,
+		Title:       func() string { return d.target.Get().Path },
+		Description: modeLabel,
+		Side:        surface.DrawerRight, Width: 600,
 	}, func() {
 		mount.Keyed(func() toolCallFileTarget { return *d.target.Get() }, func(target toolCallFileTarget) {
 			hasSource := target.Source != ""

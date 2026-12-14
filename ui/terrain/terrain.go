@@ -9,37 +9,37 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/terraincore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // ActivityTerrainOptions configures the native seven-by-24-hour terrain.
-// Label and Unit belong to the host. Heights and camera affect presentation.
+// Unit and Error are reactive text props. Heights and camera affect presentation.
 // OnSelect receives the exact adopted hour. Loading and errors retain the last data.
+// Chain Element.Label and Element.Disabled on the returned element for root
+// accessibility labeling and interactive disabling.
 type ActivityTerrainOptions struct {
-	// Reactive fields override the corresponding static options.
-	DisabledFunc, ReduceMotionFunc, LoadingFunc func() bool
-	ErrorFunc                                   func() string
-	// UnitFunc overrides Unit for readings and accessible labels.
-	UnitFunc                                     func() string
-	HeightFunc                                   func() float32
-	ColorFunc                                    func() mygostyle.Color
-	Label, Unit                                  string
-	Color                                        mygostyle.Color
-	Height                                       float32 // Zero selects a responsive 280/420-DIP stage.
-	ShowSummary, ReduceMotion, Disabled, Loading bool
-	Error                                        string
-	FormatValue                                  func(float64) string
-	OnSelect                                     func(TerrainHour)
+	Unit        prop.Text
+	Error       prop.Text
+	Loading     prop.Bool
+	Color       func() mygostyle.Color
+	Height      float32 // Zero selects a responsive 280/420-DIP stage.
+	ShowSummary bool
+	FormatValue func(float64) string
+	OnSelect    func(TerrainHour)
 	// LeadingControls composes host metric choices before the view switch.
 	LeadingControls func()
 }
 
 type terrainMotion struct {
 	annotations        terrainAnnotationCache
+	currentAnn         terrainAnnotations
 	refresh            func()
 	fly                *ui.Signal[int]
 	dataRevision       uint64
@@ -255,33 +255,34 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 	if s == nil {
 		return ui.Element{}
 	}
-	if s.updates == nil || s.owner != s {
-		s.owner = s
-		s.updates = ui.NewSignal(s.version())
-	}
+	s.ensureSignals()
 	c := ui.Current()
 	tokens := theme.TokensOf()
-	loading := readers.Live(o.Loading, o.LoadingFunc)
-	message := readers.Live(o.Error, o.ErrorFunc)
-	disabled := readers.Live(o.Disabled, o.DisabledFunc)
-	reduced := motion.Reduced(readers.Live(o.ReduceMotion, o.ReduceMotionFunc))
-	color := readers.Live(o.Color, o.ColorFunc)
-	o.UnitFunc = readers.Live(o.Unit, o.UnitFunc)
-	root := ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0)).Role(ui.RoleGroup).Label(o.Label).Busy(loading)
+	reduced := motion.Reduced(false)
+	root := ui.Column().
+		Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(theme.SpaceControl)).
+		Role(ui.RoleGroup)
+	if o.Loading != nil {
+		root.Busy(o.Loading)
+	}
+	effDisabled := paintutil.EffectiveDisabled(root)
 	width := root.Size()
 	narrow := func() bool { w := width.Get().Width; return w > 0 && w < 560 }
+	narrowPeek := func() bool { w := width.Peek().Width; return w > 0 && w < 560 }
 	wide := func() bool { return o.ShowSummary && width.Get().Width >= 880 }
-	revision := ui.NewMemo(func() uint64 { return s.updates.Get().revision })
-	hasData := ui.NewMemo(func() bool { return revision.Get() != 0 })
-	coverage := ui.NewMemo(func() int { revision.Get(); return s.summary.KnownHours })
-	unavailable := func() bool {
-		return disabled() || loading() || message() != "" || !hasData.Get() || c.WindowHidden().Get()
+	hasData := ui.NewMemo(func() bool { return s.revSig.Get() != 0 })
+	coverage := ui.NewMemo(func() int { s.revSig.Get(); return s.summary.KnownHours })
+	ownUnavailable := func() bool {
+		return prop.ReadBool(o.Loading) || prop.ReadText(o.Error) != "" || !hasData.Get() || c.WindowHidden().Get()
+	}
+	unavailablePeek := func() bool {
+		return effDisabled.Peek() || readers.PeekBool(o.Loading) || readers.PeekText(o.Error) != "" || !hasData.Peek() || c.WindowHidden().Peek()
 	}
 	m := &terrainMotion{Highlight: -1, Fly: -1, anchor: -1, fly: ui.NewSignal(-1).OwnedWrite(), render: terrainSceneCache{Faces: make([]terrainFace, 0, 504)}}
 	m.setView(s.TopView, false)
 	m.Camera = m.Target
 	mode := ui.NewSignal(m.viewMode).OwnedWrite()
-	ui.Watch(func() bool { return s.updates.Get().top }, func(top, _ bool) {
+	readers.WatchBool(s.topSig.Get, func(top, _ bool) {
 		if top {
 			mode.Set("top")
 		} else {
@@ -299,7 +300,7 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 		change.Set(change.Peek() + 1)
 	}
 	root.OnKey(func(key ui.KeyEvent) bool {
-		if key.Key != ui.KeyEscape || key.Mods != 0 || unavailable() {
+		if key.Key != ui.KeyEscape || key.Mods != 0 || unavailablePeek() {
 			return false
 		}
 		m.keyboard = true
@@ -313,88 +314,101 @@ func ActivityTerrain(s *ActivityTerrainState, o ActivityTerrainOptions) ui.Eleme
 		return true
 	})
 	root.Children(func() {
-		ui.Column().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(theme.SpaceControl)).Disabled(disabled).Children(func() {
-			ui.Row().Style(mygostyle.Wrap(true), mygostyle.Gap(theme.SpaceInline), mygostyle.Align(mygostyle.Center)).Children(func() {
-				if o.LeadingControls != nil {
-					o.LeadingControls()
+		ui.Row().Style(mygostyle.Wrap(true), mygostyle.Gap(theme.SpaceInline), mygostyle.Align(mygostyle.Center)).Children(func() {
+			if o.LeadingControls != nil {
+				o.LeadingControls()
+			}
+			ui.Box().Style(mygostyle.Grow(1))
+			segmented.Segmented(mode, func() []segmented.SegmentOption {
+				loc := i18n.ResolveLocaleIn(c)
+				return []segmented.SegmentOption{
+					{ID: "perspective", Label: i18n.TextFor(loc, "terrainPerspective", nil)},
+					{ID: "top", Label: i18n.TextFor(loc, "terrainTop", nil)},
 				}
-				ui.Box().Style(mygostyle.Grow(1))
-				viewCtx := ui.Current()
-				theme.WithReducedMotion(reduced, func() {
-					segmented.Segmented(mode, func() []segmented.SegmentOption {
-						loc := i18n.ResolveLocaleIn(viewCtx)
-						return []segmented.SegmentOption{
-							{ID: "perspective", Label: i18n.TextFor(loc, "terrainPerspective", nil)},
-							{ID: "top", Label: i18n.TextFor(loc, "terrainTop", nil)},
-						}
-					}, segmented.Options{Label: i18n.Live(viewCtx, "terrainView"), Size: button.Small, OnChange: func(id string) {
-						if unavailable() {
-							return
-						}
-						s.TopView = id == "top"
-						m.setView(s.TopView, narrow())
-						m.refresh()
-					}}).Disabled(unavailable)
-				})
+			}, segmented.Options{Label: i18n.Live(c, "terrainView"), Size: button.Small, OnChange: func(id string) {
+				if unavailablePeek() {
+					return
+				}
+				s.TopView = id == "top"
+				m.setView(s.TopView, narrowPeek())
+				m.refresh()
+			}}).Disabled(ownUnavailable)
+		})
+		if o.Loading != nil {
+			ui.Show(o.Loading, func() {
+				ui.Text(i18n.Live(c, "terrainLoading")).Style(paintutil.Caption(tokens))
 			})
-			ui.Dynamic(func() {
-				tok := tokens.Get()
-				if loading() {
-					ui.Text(i18n.Text("terrainLoading", nil)).Style(mygostyle.FontSize(tok.Typography.Caption), mygostyle.TextColor(tok.Text.Tertiary))
+		}
+		mount.OptionalText(o.Error, paintutil.DangerCaption(tokens))
+		ui.Show(func() bool { return !hasData.Get() }, func() {
+			ui.Text(i18n.Live(c, "terrainEmpty")).Style(paintutil.BodySize(tokens), paintutil.TertiaryText(tokens), mygostyle.Padding(theme.SpaceSection, 0))
+		})
+		ui.Show(hasData, func() {
+			ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(24), mygostyle.Align(mygostyle.Stretch), mygostyle.Dynamic(func() mygostyle.Attr {
+				if wide() {
+					return mygostyle.Direction(mygostyle.Horizontal)
 				}
-				if msg := message(); msg != "" {
-					ui.Text(msg).Style(mygostyle.FontSize(tok.Typography.Caption), mygostyle.TextColor(tok.Status.Danger.Text))
-				}
-				if !hasData.Get() {
-					ui.Text(i18n.Text("terrainEmpty", nil)).Style(mygostyle.FontSize(tok.Typography.Body), mygostyle.TextColor(tok.Text.Tertiary), mygostyle.Padding(theme.SpaceSection, 0))
-				}
-			})
-			ui.Show(hasData, func() {
-				ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.MinWidth(0), mygostyle.Gap(24), mygostyle.Align(mygostyle.Stretch), mygostyle.Dynamic(func() mygostyle.Attr {
+				return mygostyle.Direction(mygostyle.Vertical)
+			})).Children(func() {
+				ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Gap(theme.SpaceInline), mygostyle.Dynamic(func() mygostyle.Attr {
 					if wide() {
-						return mygostyle.Direction(mygostyle.Horizontal)
+						return mygostyle.Width(mygostyle.Auto)
 					}
-					return mygostyle.Direction(mygostyle.Vertical)
+					return mygostyle.Width(mygostyle.Fill)
 				})).Children(func() {
-					ui.Column().Style(mygostyle.Grow(1), mygostyle.MinWidth(0), mygostyle.Gap(theme.SpaceInline), mygostyle.Dynamic(func() mygostyle.Attr {
-						if wide() {
-							return mygostyle.Width(mygostyle.Auto)
-						}
-						return mygostyle.Width(mygostyle.Fill)
-					})).Children(func() {
-						m.stage(s, o, narrow, reduced, unavailable, color, change)
-						ui.Dynamic(func() {
-							known := coverage.Get()
-							tok := tokens.Get()
-							ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Wrap(true), mygostyle.Gap(theme.SpaceInline), mygostyle.Align(mygostyle.Center)).Children(func() {
-								ui.Text(i18n.Text("terrainLess", nil)).Style(mygostyle.FontSize(tok.Typography.Caption), mygostyle.TextColor(tok.Text.Tertiary))
-								for level := 0; level < 5; level++ {
-									swatch := ui.Box().Style(mygostyle.Width(9), mygostyle.Height(9))
-									ui.Effect(func() { color(); tokens.Get(); swatch.Repaint() })
-									swatch.Draw(func(p *ui.Painter, r ui.Rect) {
-										t := theme.TokensPtrFor(p.Theme())
-										accent := terrainStyle(t, p.Theme().Resolve(sampleColor(color))).accent
-										p.Fill(r, t.Surface.Subtle.Mix(accent, float32(level)/4), t.Radius.Micro)
-										if level == 0 && t.Mode != theme.AppearanceLight {
-											p.Border(r, t.Border.Subtle, theme.BorderWidthBase, t.Radius.Micro)
-										}
-									})
-								}
-								ui.Text(i18n.Text("terrainMore", nil)).Style(mygostyle.FontSize(tok.Typography.Caption), mygostyle.TextColor(tok.Text.Tertiary))
-								ui.Box().Style(mygostyle.Grow(1))
-								if known < 168 {
-									ui.Text(i18n.Text("terrainCoverage", map[string]any{"count": known})).Style(mygostyle.FontSize(tok.Typography.Caption), mygostyle.TextColor(tok.Text.Tertiary))
-								}
-							})
-							ui.Text(i18n.Text("terrainHint", nil)).Style(mygostyle.FontSize(tok.Typography.Caption), mygostyle.TextColor(tok.Text.Tertiary), mygostyle.LineHeight(1.5))
-						})
-					})
-					if o.ShowSummary {
-						ui.Dynamic(func() { terrainSummary(s, o, m, wide(), narrow(), reduced.Get, unavailable, revision) })
-					}
+					m.stage(s, o, narrow, narrowPeek, reduced, effDisabled, ownUnavailable, unavailablePeek, change)
+					mountTerrainLegend(c, tokens, o.Color, coverage)
 				})
+				if o.ShowSummary {
+					ui.Dynamic(func() { terrainSummary(s, o, m, wide(), narrow(), ownUnavailable, unavailablePeek, s.revSig) })
+				}
 			})
 		})
 	})
 	return root
+}
+
+func mountTerrainLegend(c *ui.Context, tokens ui.Reader[*theme.Tokens], colorFn func() mygostyle.Color, coverage ui.Reader[int]) {
+	var swatches [5]ui.Element
+	ui.Row().Style(mygostyle.Width(mygostyle.Fill), mygostyle.Wrap(true), mygostyle.Gap(theme.SpaceInline), mygostyle.Align(mygostyle.Center)).Children(func() {
+		ui.Text(i18n.Live(c, "terrainLess")).Style(paintutil.Caption(tokens))
+		for level := range swatches {
+			sw := ui.Box().Style(mygostyle.Width(9), mygostyle.Height(9))
+			swatches[level] = sw
+			lvl := level
+			sw.Draw(func(p *ui.Painter, r ui.Rect) {
+				t := paintutil.PainterTokens(p.Theme(), tokens.Peek())
+				accent := terrainStyle(t, paintutil.Color(p.Theme(), sampleColor(colorFn))).accent
+				p.Fill(r, t.Surface.Subtle.Mix(accent, float32(lvl)/4), t.Radius.Micro)
+				if lvl == 0 && t.Mode != theme.AppearanceLight {
+					p.Border(r, t.Border.Subtle, theme.BorderWidthBase, t.Radius.Micro)
+				}
+			})
+		}
+		ui.Text(i18n.Live(c, "terrainMore")).Style(paintutil.Caption(tokens))
+		ui.Box().Style(mygostyle.Grow(1))
+		ui.Show(func() bool { return coverage.Get() < 168 }, func() {
+			ui.Text(func() string {
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), "terrainCoverage", map[string]any{"count": coverage.Get()})
+			}).Style(paintutil.Caption(tokens))
+		})
+	})
+	var initWatch bool
+	readers.WatchUint64(func() uint64 {
+		h := paintutil.TokenStamp(tokens.Get())
+		col := readColor(colorFn)
+		h ^= uint64(col.R) | uint64(col.G)<<8 | uint64(col.B)<<16 | uint64(col.A)<<24
+		return h
+	}, func(_, _ uint64) {
+		if !initWatch {
+			initWatch = true
+			return
+		}
+		for i := range swatches {
+			if swatches[i].Valid() {
+				swatches[i].Repaint()
+			}
+		}
+	})
+	ui.Text(i18n.Live(c, "terrainHint")).Style(paintutil.Caption(tokens), mygostyle.LineHeight(1.5))
 }

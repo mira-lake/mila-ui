@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/list"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestReplacementAtSelectedIndexHonorsCaller(t *testing.T) {
@@ -18,8 +19,8 @@ func TestReplacementAtSelectedIndexHonorsCaller(t *testing.T) {
 	activated := ""
 	h := testkit.New(t, func() {
 		list.List(&state, itemsSig, list.Options{
-			SelectedIDFunc: selectedSig.Get,
-			OnActivate:     func(id string) { activated = id },
+			SelectedID: selectedSig.Get,
+			OnActivate: func(id string) { activated = id },
 		}).Style(s.Width(300))
 	}, testkit.WithSize(320, 100))
 	// Replace the selected object with another ID at the same numeric index.
@@ -61,10 +62,10 @@ func TestSameFrameHostSelectionAndNativeInput(t *testing.T) {
 			activated := ""
 			h := testkit.New(t, func() {
 				list.List(&state, itemsSig, list.Options{
-					Label:          "Records",
-					SelectedIDFunc: selectedSig.Get,
-					OnSelect:       func(id string) { selectedSig.Set(id) },
-					OnActivate:     func(id string) { activated = id },
+					Label:      prop.Str("Records"),
+					SelectedID: selectedSig.Get,
+					OnSelect:   func(id string) { selectedSig.Set(id) },
+					OnActivate: func(id string) { activated = id },
 				}).Style(s.Width(300))
 			}, testkit.WithSize(320, 120))
 			h.Key(0, ui.KeyTab) // Focus the list itself.
@@ -91,7 +92,7 @@ func TestRevealHiddenTargetTracksIDUntilExpansion(t *testing.T) {
 	itemsSig := ui.NewSignalFunc(items, nil)
 	expanded := ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		list.List(&state, itemsSig, list.Options{Limit: 2, ExpandedFunc: expanded.Get}).
+		list.List(&state, itemsSig, list.Options{Limit: func() int { return 2 }, Expanded: expanded.Get}).
 			Style(s.Width(300), s.Height(84))
 	}, testkit.WithSize(320, 100))
 	state.Reveal(items[25].ID)
@@ -139,7 +140,7 @@ func TestRevealMissingIDCancelsBeforeRestoration(t *testing.T) {
 	itemsSig := ui.NewSignalFunc(items, nil)
 	expanded := ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		list.List(&state, itemsSig, list.Options{Limit: 2, ExpandedFunc: expanded.Get}).
+		list.List(&state, itemsSig, list.Options{Limit: func() int { return 2 }, Expanded: expanded.Get}).
 			Style(s.Width(300), s.Height(84))
 	}, testkit.WithSize(320, 100))
 	state.Reveal("25")
@@ -220,7 +221,7 @@ func TestCollapsedRevealReplacesHiddenIndexRequest(t *testing.T) {
 	expanded := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Column().Hidden(func() bool { return !show.Get() }).Children(func() {
-			list.List(&state, items, list.Options{Limit: 10, ExpandedFunc: expanded.Get}).
+			list.List(&state, items, list.Options{Limit: func() int { return 10 }, Expanded: expanded.Get}).
 				Style(s.Width(300), s.Height(112))
 		})
 	}, testkit.WithSize(320, 120))
@@ -264,10 +265,10 @@ func TestReplacementCallbacksAndDisabledSlots(t *testing.T) {
 	itemsSig := ui.NewSignalFunc([]list.Item{makeItem("a", alphaTitle), makeItem("b", betaTitle)}, nil)
 	h := testkit.New(t, func() {
 		list.List(&state, itemsSig, list.Options{
-			SelectedIDFunc: selectedSig.Get,
-			ActionsWidth:   100,
-			OnSelect:       func(id string) { selectedSig.Set(id) },
-			OnActivate:     func(id string) { activated = id },
+			SelectedID:   selectedSig.Get,
+			ActionsWidth: 100,
+			OnSelect:     func(id string) { selectedSig.Set(id) },
+			OnActivate:   func(id string) { activated = id },
 		}).Style(s.Width(400))
 	}, testkit.WithSize(420, 100))
 	h.MustClick("Action Alpha")

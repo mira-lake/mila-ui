@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -46,13 +47,13 @@ func TestCalendarRangeSelectionColors(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			today := calDay(2026, time.November, 20)
 			start := calDay(2026, time.November, 10)
-			value := ui.NewSignalFunc(calendar.CalendarValue{DateRange: calendar.DateRange{Start: start, End: start.AddDate(0, 0, 2)}}, nil)
+			value := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: start, End: start.AddDate(0, 0, 2)}})
 			var state calendar.State
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
-					calendar.Calendar(&state, calendar.Options{
-						Today: today, ValueFunc: value.Get, Mode: calendar.CalendarRange,
-						OnChange: func(next calendar.CalendarValue) { value.Set(next) },
+					calendar.Calendar(&state, value, calendar.Options{
+						Today: constTime(today),
+						Mode:  calendar.CalendarRange,
 					})
 				})
 			}, testkit.WithSize(340, 420), testkit.WithAppearanceOptions(o), testkit.WithHighContrast(o.HighContrast))
@@ -119,14 +120,14 @@ func TestCalendarRangePreviewBand(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
 			today := calDay(2026, time.November, 12)
-			value := ui.NewSignalFunc(calendar.CalendarValue{}, nil)
+			value := newCalValue(calendar.CalendarValue{})
 			var state calendar.State
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
-					calendar.Calendar(&state, calendar.Options{
-						Today: today, ValueFunc: value.Get, Mode: calendar.CalendarRange,
-						Constraints: calendar.DateConstraints{MaxDays: 5},
-						OnChange:    func(next calendar.CalendarValue) { value.Set(next) },
+					calendar.Calendar(&state, value, calendar.Options{
+						Today:       constTime(today),
+						Mode:        calendar.CalendarRange,
+						Constraints: constConstraints(calendar.DateConstraints{MaxDays: 5}),
 					})
 				})
 			}, testkit.WithSize(340, 420), testkit.WithMode(mode))
@@ -216,7 +217,9 @@ func TestCalendarRangePreviewBand(t *testing.T) {
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 				calendar.DateRangePicker(&field, value, calendar.DateRangePickerOptions{
-					Label: "Period", Today: today, Months: 2,
+					Label:  prop.Str("Period"),
+					Today:  constTime(today),
+					Months: 2,
 				})
 			})
 		}, testkit.WithSize(900, 700), testkit.WithMode(theme.AppearanceDark))
@@ -269,20 +272,20 @@ func TestCalendarRangePreviewBand(t *testing.T) {
 
 	t.Run("single-pass-preview-avoids-extra-build", func(t *testing.T) {
 		today := calDay(2026, time.November, 12)
-		value := ui.NewSignalFunc(calendar.CalendarValue{DateRange: calendar.DateRange{Start: calDay(2026, time.November, 10)}}, nil)
+		value := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: calDay(2026, time.November, 10)}})
 		var state calendar.State
 		predicateCalls := 0
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
-				calendar.Calendar(&state, calendar.Options{
-					Today: today, ValueFunc: value.Get, Mode: calendar.CalendarRange,
-					Constraints: calendar.DateConstraints{
+				calendar.Calendar(&state, value, calendar.Options{
+					Today: constTime(today),
+					Mode:  calendar.CalendarRange,
+					Constraints: constConstraints(calendar.DateConstraints{
 						DisabledDate: func(d time.Time) bool {
 							predicateCalls++
 							return d.Day() == 25
 						},
-					},
-					OnChange: func(next calendar.CalendarValue) { value.Set(next) },
+					}),
 				})
 			})
 		}, testkit.WithSize(340, 420), testkit.WithMode(theme.AppearanceDark))
@@ -331,13 +334,13 @@ func TestCalendarCurrentUnitIndicators(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			today := calDay(2026, time.November, 12)
-			value := ui.NewSignalFunc(calendar.CalendarValue{DateRange: calendar.DateRange{Start: tc.valueDate, End: tc.valueDate}}, nil)
+			value := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: tc.valueDate, End: tc.valueDate}})
 			var state calendar.State
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
-					calendar.Calendar(&state, calendar.Options{
-						Today: today, ValueFunc: value.Get, Mode: tc.mode,
-						OnChange: func(next calendar.CalendarValue) { value.Set(next) },
+					calendar.Calendar(&state, value, calendar.Options{
+						Today: constTime(today),
+						Mode:  tc.mode,
 					})
 				})
 			}, testkit.WithSize(340, 340), testkit.WithMode(theme.AppearanceDark))
@@ -381,16 +384,16 @@ func TestCalendarKeyboardFocusSuppressesStationaryHover(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark, theme.AppearanceBlack} {
 		t.Run(string(mode), func(t *testing.T) {
 			today := calDay(2026, time.November, 12)
-			value := ui.NewSignalFunc(calendar.CalendarValue{DateRange: calendar.DateRange{Start: today, End: today}}, nil)
+			value := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: today, End: today}})
 			var state calendar.State
 			pad := ui.NewSignal(float32(20))
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Dynamic(func() s.Attr {
 					return s.Of(s.Width(s.Fill), s.Height(s.Fill), s.Padding(pad.Get()))
 				})).Children(func() {
-					calendar.Calendar(&state, calendar.Options{
-						Today: today, ValueFunc: value.Get, Mode: calendar.CalendarDay,
-						OnChange: func(next calendar.CalendarValue) { value.Set(next) },
+					calendar.Calendar(&state, value, calendar.Options{
+						Today: constTime(today),
+						Mode:  calendar.CalendarDay,
 					})
 				})
 			}, testkit.WithSize(340, 420), testkit.WithMode(mode))

@@ -1,13 +1,12 @@
 package messagenav
 
 import (
-	"math"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -71,7 +70,7 @@ func (p *railPointer) bindRow(b ui.Element, key entryRowKey, hover func(entryRow
 	return pressed
 }
 
-func mountRailButton(entryID string, view *railViewport, readActiveID func() string, activeDyn bool, readPendingID func() string) ui.Element {
+func mountRailButton(entryID string, view *railViewport, activeID, pendingID prop.Text) ui.Element {
 	b := ui.ButtonBase().
 		TabStop(false).
 		KeepFocus().
@@ -84,21 +83,18 @@ func mountRailButton(entryID string, view *railViewport, readActiveID func() str
 			return e.Meta + " · " + e.Detail
 		}).
 		Busy(func() bool {
-			pid := readPendingID()
+			pid := prop.ReadText(pendingID)
 			return pid != "" && entryID == pid
 		}).
 		Style(
 			s.Width(s.Fill),
-			s.Dynamic(func() s.Attr {
-				return s.Height(view.dims.Get().pitch)
-			}),
+			s.Height(func() float32 { return view.dims.Get().pitch }),
 		)
 
-	// Bind CurrentLocation reactively when ActiveIDFunc is supplied;
-	// otherwise apply statically to avoid static-effect watches.
-	if activeDyn {
+	if activeID != nil {
 		ui.Watch(func() bool {
-			aid := readActiveID()
+			_ = view.rows.Get()
+			aid := activeID()
 			return aid != "" && entryID == aid
 		}, func(cur, _ bool) {
 			if !b.Valid() {
@@ -110,8 +106,6 @@ func mountRailButton(entryID string, view *railViewport, readActiveID func() str
 				b.Current(ui.CurrentNone)
 			}
 		})
-	} else if aid := ui.Untrack(readActiveID); aid != "" && entryID == aid {
-		b.Current(ui.CurrentLocation)
 	}
 	return b
 }
@@ -134,7 +128,12 @@ type tickDrive struct {
 	paused  bool
 }
 
-func (w railWave) drive(idx int, kind Kind, id string, pressed bool) tickDrive {
+var zeroRailWave railWave
+
+func (w *railWave) drive(idx int, kind Kind, id string, pressed bool) tickDrive {
+	if w == nil {
+		w = &zeroRailWave
+	}
 	var ptrY float32
 	if w.over && idx >= 0 {
 		ptrY = w.y - (float32(idx)*w.pitch - w.scrollY)
@@ -148,7 +147,7 @@ func (w railWave) drive(idx int, kind Kind, id string, pressed bool) tickDrive {
 }
 
 // Keep the animation tracks and repaint subscriptions local to the virtual row.
-func mountRailTick(b ui.Element, tokens ui.Reader[*theme.Tokens], rtlReader ui.Reader[bool], dims ui.Reader[railDimensions], read func() tickDrive) {
+func mountRailTick(b ui.Element, tokens ui.Reader[*theme.Tokens], rtlReader ui.Reader[bool], dims ui.Reader[*railDimensions], read func() tickDrive) {
 	initial := readers.UntrackValue(read)
 	initM, initRest := initial.m, initial.restInk
 	waveW := ui.NewAnimated(initM.BaseW, waveRest)
@@ -157,24 +156,32 @@ func mountRailTick(b ui.Element, tokens ui.Reader[*theme.Tokens], rtlReader ui.R
 	waveHue := ui.NewAnimatedColor(initRest, inkAnim)
 
 	lastMetrics := initM
+	lastDrive := initial
 	rowAlive := true
 	ui.OnCleanup(func() { rowAlive = false })
 
-	firstDrive := true
-	readers.WatchSnapshot(read, func(next, _ tickDrive) {
+	var driveGen uint64
+	readers.WatchUint64(func() uint64 {
+		next := read()
+		if next != lastDrive {
+			lastDrive = next
+			driveGen++
+		}
+		return driveGen
+	}, func(_, _ uint64) {
 		if !rowAlive {
 			return
 		}
+		next := lastDrive
 		lastMetrics = next.m
-		if firstDrive || next.reduced || next.paused {
+		if next.reduced || next.paused {
 			waveW.Jump(next.m.BaseW)
 			waveH.Jump(next.m.BaseH)
 			waveA.Jump(next.m.Glow)
 			waveHue.Jump(next.restInk)
-			if !firstDrive {
+			if b.Valid() {
 				b.Repaint()
 			}
-			firstDrive = false
 			return
 		}
 		wAnim, hAnim, aAnim := waveRest, thickRest, alphaRest
@@ -193,23 +200,13 @@ func mountRailTick(b ui.Element, tokens ui.Reader[*theme.Tokens], rtlReader ui.R
 	})
 
 	// Repaint the tick row whenever its pure-paint animation tracks or direction change.
-	type tickPaintKey struct {
-		w   uint32
-		h   uint32
-		a   uint32
-		col s.Color
-		rtl bool
-	}
 	firstPaint := true
-	readers.WatchSnapshot(func() tickPaintKey {
-		return tickPaintKey{
-			w:   math.Float32bits(waveW.Get()),
-			h:   math.Float32bits(waveH.Get()),
-			a:   math.Float32bits(waveA.Get()),
-			col: waveHue.Get(),
-			rtl: rtlReader.Get(),
-		}
-	}, func(_, _ tickPaintKey) {
+	ui.Effect(func() {
+		_ = waveW.Get()
+		_ = waveH.Get()
+		_ = waveA.Get()
+		_ = waveHue.Get()
+		_ = rtlReader.Get()
 		if !rowAlive {
 			return
 		}

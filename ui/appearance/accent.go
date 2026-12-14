@@ -136,15 +136,18 @@ func (p *panel) customColor(accents func() []AccentChoice) {
 		_ = p.state.reset.Get()
 		return new(colorpicker.State)
 	})
-	colorpicker.ColorPicker(nil, custom, colorpicker.Options{
-		StateFunc:      state.Get,
-		LabelFunc:      p.label("appearanceAccentCustom"),
-		BackgroundFunc: theme.Color(func(t *theme.Tokens) s.Color { return t.Surface.Canvas }),
-		ShowContrast:   true, DisabledFunc: p.disabled, ReduceMotionFunc: p.reduced,
-		OnChange: func(col s.Color) {
-			if col.A != 0 {
-				p.setAccent(col)
-			}
-		},
+	theme.WithReducedMotion(readers.Func[bool](p.reduced), func() {
+		ui.DynamicOn(state.Get, func(st *colorpicker.State) {
+			colorpicker.ColorPicker(st, custom, colorpicker.Options{
+				Label:        p.label("appearanceAccentCustom"),
+				Background:   theme.Color(func(t *theme.Tokens) s.Color { return t.Surface.Canvas }),
+				ShowContrast: true,
+				OnChange: func(col s.Color) {
+					if col.A != 0 {
+						p.setAccent(col)
+					}
+				},
+			}).Disabled(p.disabled)
+		})
 	})
 }

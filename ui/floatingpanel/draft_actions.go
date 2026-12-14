@@ -8,19 +8,8 @@ import (
 )
 
 type textPanelHooks struct {
-	source               *ui.Memo[*Source]
-	readLabel            func() string
-	readPlaceholder      func() string
-	readMultiline        func() bool
-	readMinLines         func() int
-	readMaxLines         func() int
-	readSubmitLabel      func() string
-	readCancelLabel      func() string
-	readConfirmUnchanged func() bool
-	readBusy             func() bool
-	readBusyText         func() string
-	actions              func()
-	readOnConfirm        func() func(Change) error
+	source *ui.Memo[*Source]
+	opts   TextPanelOptions
 }
 
 // attachGuardedClick protects a floating-panel button or backdrop against
@@ -38,49 +27,85 @@ func attachGuardedClick(
 	if !el.Valid() || action == nil {
 		return
 	}
-	var revision, generation, epoch uint64
+	var (
+		primaryDown   bool
+		stolenRelease bool
+		pressArmed    bool
+		busyRevoked   bool
+		pressGen      uint64
+		pressEpoch    uint64
+	)
 	if blockBusy && busyReader != nil {
 		// The editor may regain focus while Save is held.
 		el.KeepFocus()
 		ui.Watch(busyReader.Get, func(busy, _ bool) {
-			if busy {
-				revision++
+			if busy && pressArmed {
+				busyRevoked = true
 			}
 		})
 	}
-	guard := mount.GuardPress(el, nil, func() uint64 {
-		gen, next, _ := currentSession()
-		if gen != generation || next != epoch {
-			generation, epoch = gen, next
-			revision++
+	el.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button == 0 {
+				primaryDown = true
+				stolenRelease = false
+				pressArmed = true
+				busyRevoked = false
+				pressGen, pressEpoch, _ = currentSession()
+			}
+		case ui.PointerCancel:
+			primaryDown = false
+			stolenRelease = false
+			pressArmed = false
+			busyRevoked = false
+		case ui.PointerRelease:
+			if ev.Button == 0 {
+				stolenRelease = !primaryDown
+				primaryDown = false
+			}
 		}
-		return revision
-	}, func() bool {
-		if isUnavailable() {
-			return true
-		}
-		_, _, busy := currentSession()
-		return blockBusy && busy
 	})
-	el.OnClick(func() {
-		if guard.AllowClick() {
-			action()
+	el.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Kind == ui.InputKeyDown && (ev.Key == ui.KeySpace || ev.Key == ui.KeyEnter) {
+			stolenRelease = false
+			pressArmed = true
+			busyRevoked = false
+			pressGen, pressEpoch, _ = currentSession()
 		}
 	})
+	mount.BindGuardedClick(el, func() bool {
+		stolen := stolenRelease
+		armed := pressArmed
+		revoked := busyRevoked
+		gen0, epoch0 := pressGen, pressEpoch
+		stolenRelease = false
+		pressArmed = false
+		busyRevoked = false
+		if stolen || isUnavailable() {
+			return false
+		}
+		gen, epoch, busy := currentSession()
+		if blockBusy && (busy || revoked) {
+			return false
+		}
+		if armed && (gen != gen0 || epoch != epoch0) {
+			return false
+		}
+		return true
+	}, action)
 }
 
 func (t *textPanelHooks) confirm(st *State, generation, epoch uint64, text func() string) {
 	source := *t.source.Peek()
 	st.syncSource(source)
-	if !st.core.MatchesSession(generation, epoch) || ui.Untrack(t.readBusy) {
+	if !st.core.MatchesSession(generation, epoch) || readers.PeekBool(t.opts.Busy) {
 		return
 	}
 	value := text()
-	confirmUnchanged := ui.Untrack(t.readConfirmUnchanged)
-	var onConfirm func(Change) error
-	readers.Untrack(func() { onConfirm = t.readOnConfirm() })
+	onConfirm := t.opts.OnConfirm
 	wasOpen := st.core.IsOpen()
-	change, invoke := st.core.PrepareConfirm(toCoreSource(source), value, onConfirm != nil, confirmUnchanged)
+	change, invoke := st.core.PrepareConfirm(toCoreSource(source), value, onConfirm != nil, t.opts.ConfirmUnchanged)
 	if !invoke {
 		if wasOpen && !st.core.IsOpen() {
 			st.closeSeq++

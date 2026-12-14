@@ -7,6 +7,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 )
 
@@ -15,14 +16,14 @@ func TestBubbleEmptyAttachmentSlotTakesNoPreviewHeight(t *testing.T) {
 	render := func(attachments func()) {
 		speechbubble.Bubble(speechbubble.Options{
 			Attachments: attachments,
-			Metadata:    "Turn 1",
+			Metadata:    prop.Str("Turn 1"),
 		})
 	}
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill)).Hidden(hidden).Children(func() {
 			render(func() {
 				ui.Show(withAttachment, func() {
-					speechbubble.Attachment(speechbubble.AttachmentOptions{Name: "notes.pdf"})
+					speechbubble.Attachment(speechbubble.AttachmentOptions{Name: prop.Str("notes.pdf")})
 				})
 			})
 		})
@@ -56,19 +57,21 @@ func TestBubbleLargerBudgetRevealsActionsBeforeTheyBecomeReachable(t *testing.T)
 	lines := ui.NewSignal(2)
 	opened := ""
 	tt := testkit.New(t, func() {
-		speechbubble.Bubble(speechbubble.Options{
-			PreviewLinesFunc: lines.Get,
-			Metadata:         "Turn 2",
-			Attachments: func() {
-				ui.Column().Style(s.Width(280), s.Gap(12)).Children(func() {
-					for _, name := range []string{"first.pdf", "last.pdf"} {
+		ui.DynamicOn(lines.Get, func(n int) {
+			speechbubble.Bubble(speechbubble.Options{
+				PreviewLines: n,
+				Metadata:     prop.Str("Turn 2"),
+				Attachments: func() {
+					ui.Column().Style(s.Width(280), s.Gap(12)).Children(func() {
+						for _, name := range []string{"first.pdf", "last.pdf"} {
 
-						speechbubble.Attachment(speechbubble.AttachmentOptions{
-							Name: name, OnOpen: func() { opened = name },
-						})
-					}
-				})
-			},
+							speechbubble.Attachment(speechbubble.AttachmentOptions{
+								Name: prop.Str(name), OnOpen: func() { opened = name },
+							})
+						}
+					})
+				},
+			})
 		})
 	}, testkit.WithSize(360, 500))
 	tt.SetLocale("en")

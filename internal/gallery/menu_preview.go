@@ -21,7 +21,7 @@ func renderMenuPreview(index int, d *menuDemo) {
 	}
 	tok := theme.TokensOf()
 	language := c.Locale()
-	o := menuDemoOptions(language, index, d)
+	o := readers.UntrackValue(func() menu.Options { return menuDemoOptions(language, index, d) })
 	o.Trigger.Style.Size = button.Small
 	groups := readers.UntrackValue(func() []menu.MenuGroup { return menuDemoGroups(language, index, d) })
 	ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(6), s.Align(s.Start)).Children(func() {
@@ -215,7 +215,7 @@ func renderMenuScrollPreview(tok ui.Reader[*theme.Tokens], groups []menu.MenuGro
 	items := groups[0].Items
 	ui.Row().Style(s.Width(s.Fill), s.Gap(8), s.Align(s.Center)).Children(func() {
 		menuDropdown(5, d, groups, o)
-		menuPreviewBadge(func() string { return fmt.Sprintf("%d · max %g", len(items), o.MaxHeightFunc()) }, func() bool { return false })
+		menuPreviewBadge(func() string { return fmt.Sprintf("%d · max %g", len(items), menuDemoMaxHeight(d)) }, func() bool { return false })
 	})
 	menuPreviewPanel().Style(s.MaxWidth(220)).Children(func() {
 		ui.Row().Style(s.Width(s.Fill), s.Gap(6), s.Align(s.Stretch)).Children(func() {

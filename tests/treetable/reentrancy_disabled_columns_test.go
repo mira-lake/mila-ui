@@ -31,7 +31,6 @@ func TestTreeTableReentrantCompareReplaceRowsDoesNotPanicOrPublishStaleOrder(t *
 			treetable.TreeTable(st, cols, func(id string, _ int) {
 				ui.Text(func() string { return st.Label(id) })
 			}, treetable.Options{
-				ReduceMotion: true,
 				Compare: func(_, a, b string) int {
 					if !replaced {
 						replaced = true
@@ -50,7 +49,7 @@ func TestTreeTableReentrantCompareReplaceRowsDoesNotPanicOrPublishStaleOrder(t *
 					}
 				},
 			}).Style(s.Size(s.Fill, s.Fill))
-		}, testkit.WithSize(480, 320))
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 
 		st.SetSort(ui.SortOrder{Column: "name"})
 		h.Frame()
@@ -84,7 +83,6 @@ func TestTreeTableReentrantCompareReplaceRowsDoesNotPanicOrPublishStaleOrder(t *
 			treetable.TreeTable(st, cols, func(id string, _ int) {
 				ui.Text(func() string { return st.Label(id) })
 			}, treetable.Options{
-				ReduceMotion: true,
 				Compare: func(_, _, _ string) int {
 					gen++
 					_ = st.ReplaceRows([]treetable.TreeTableRow{
@@ -94,7 +92,7 @@ func TestTreeTableReentrantCompareReplaceRowsDoesNotPanicOrPublishStaleOrder(t *
 					return 0
 				},
 			}).Style(s.Size(s.Fill, s.Fill))
-		}, testkit.WithSize(480, 320))
+		}, testkit.WithSize(480, 320), testkit.WithReduceMotion(true))
 
 		st.SetSort(ui.SortOrder{Column: "name"})
 		h.Frame()
@@ -130,11 +128,10 @@ func TestTreeTableDisabledRowsBlockExpandLoadAndActivate(t *testing.T) {
 		treetable.TreeTable(st, cols, func(id string, _ int) {
 			ui.Text(func() string { return st.Label(id) })
 		}, treetable.Options{
-			ReduceMotion: true,
-			OnActivate:   func(id string) { activated = append(activated, id) },
-			OnLoad:       func(req treetable.TreeTableRequest) { loads = append(loads, req.ID) },
+			OnActivate: func(id string) { activated = append(activated, id) },
+			OnLoad:     func(req treetable.TreeTableRequest) { loads = append(loads, req.ID) },
 		}).Style(s.Size(s.Fill, s.Fill))
-	}, testkit.WithSize(500, 360))
+	}, testkit.WithSize(500, 360), testkit.WithReduceMotion(true))
 
 	// Control check: enabled leaf still activates via click and Enter.
 	clickTreeRow(t, h.Tester, "Enabled Leaf")
@@ -198,17 +195,14 @@ func TestTreeTableNonFiniteColumnWidthsSanitized(t *testing.T) {
 	}, nil)
 	var rootEl ui.Element
 	h := testkit.New(t, func() {
-		rootEl = treetable.TreeTable(st, nil, func(id string, col int) {
+		rootEl = treetable.TreeTable(st, colsSig, func(id string, col int) {
 			if col == 0 {
 				ui.Text(func() string { return st.Label(id) })
 			} else {
 				ui.Text(id)
 			}
-		}, treetable.Options{
-			ColumnsFunc:  colsSig.Get,
-			ReduceMotion: true,
-		}).Style(s.Size(s.Fill, s.Fill))
-	}, testkit.WithSize(520, 320))
+		}, treetable.Options{}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(520, 320), testkit.WithReduceMotion(true))
 
 	// Mutate column definitions to non-finite widths across subsequent frames.
 	for _, bad := range [][]ui.TableColumn{

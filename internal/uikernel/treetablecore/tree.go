@@ -51,12 +51,40 @@ type Row struct {
 	HasChildren, Disabled bool
 }
 
-// RowInput describes one caller-supplied row during snapshot indexing without
+// RowMeta describes one caller-supplied row during snapshot indexing without
 // requiring an intermediate copy of the row tree.
-type RowInput[R any] struct {
+type RowMeta struct {
 	ID, Label             string
-	Children              []R
 	HasChildren, Disabled bool
+}
+
+// RowSource provides zero-copy indexed access to a caller's row slice.
+// A nil child RowSource indicates unknown children (or a leaf); a non-nil
+// RowSource with Len() == 0 indicates a known empty child list.
+type RowSource interface {
+	Len() int
+	At(i int) (RowMeta, RowSource)
+}
+
+// RowSlice adapts a []Row slice to RowSource.
+type RowSlice []Row
+
+// Len returns the number of rows in s.
+func (s RowSlice) Len() int { return len(s) }
+
+// At returns row i's metadata and child source, or nil when Children is nil.
+func (s RowSlice) At(i int) (RowMeta, RowSource) {
+	r := s[i]
+	meta := RowMeta{
+		ID:          r.ID,
+		Label:       r.Label,
+		HasChildren: r.HasChildren,
+		Disabled:    r.Disabled,
+	}
+	if r.Children == nil {
+		return meta, nil
+	}
+	return meta, RowSlice(r.Children)
 }
 
 // Request identifies an in-flight child load on a specific Tree instance.
@@ -73,8 +101,8 @@ var ErrStaleRequest = errors.New("tree table: stale child request")
 var ErrClosed = errors.New("tree table: state is closed")
 
 // Node retains one indexed row's hierarchy, load status, and checkbox state.
-// Surviving nodes preserve pointer identity across snapshot updates so callers
-// can embed *Node inside lightweight row keys while removed nodes are zeroed.
+// Surviving nodes preserve pointer identity across snapshot updates while
+// removed nodes are zeroed so superseded backing storage can be reclaimed.
 type Node struct {
 	ID, Label string
 	Parent    string
@@ -111,22 +139,46 @@ func (n *Node) DisplayLabel() string {
 	return n.Label
 }
 
-// Key identifies either a data row or a branch's trailing load-status notice.
-type Key struct {
-	Row    *Node
-	Notice bool
-}
+const (
+	rowKeyPrefix    = "row:"
+	noticeKeyPrefix = "notice:"
+)
 
-// String formats the row ID and notice role as a short, deterministic key
-// without struct punctuation.
-func (k Key) String() string {
-	if k.Row == nil || k.Row.ID == "" {
+// Key identifies either a data row ("row:" + id) or a branch's trailing
+// load-status notice ("notice:" + id). Empty string represents no key.
+type Key = string
+
+// RowKey encodes the concrete string key for a data row. An empty id returns "".
+func RowKey(id string) Key {
+	if id == "" {
 		return ""
 	}
-	if k.Notice {
-		return "notice:" + k.Row.ID
+	return rowKeyPrefix + id
+}
+
+// NoticeKey encodes the concrete string key for a branch's trailing load-status
+// notice. An empty id returns "".
+func NoticeKey(id string) Key {
+	if id == "" {
+		return ""
 	}
-	return "row:" + k.Row.ID
+	return noticeKeyPrefix + id
+}
+
+// IsNoticeKey reports whether k identifies a branch load-status notice.
+func IsNoticeKey(k Key) bool {
+	return strings.HasPrefix(k, noticeKeyPrefix)
+}
+
+// KeyRowID extracts the row ID encoded by k, or "" if k is empty or malformed.
+func KeyRowID(k Key) string {
+	if id, ok := strings.CutPrefix(k, rowKeyPrefix); ok {
+		return id
+	}
+	if id, ok := strings.CutPrefix(k, noticeKeyPrefix); ok {
+		return id
+	}
+	return ""
 }
 
 // Set represents a disclosure key set maintained by a host outline or headless state.
@@ -224,36 +276,24 @@ type Tree struct {
 // New constructs a Tree indexed from rows.
 func New(rows []Row) (*Tree, error) {
 	t := &Tree{generation: 1}
-	if err := t.ReplaceRows(rows); err != nil {
+	if err := t.ReplaceRows(RowSlice(rows)); err != nil {
 		return nil, err
 	}
 	return t, nil
 }
 
-func readRow(r Row) RowInput[Row] {
-	return RowInput[Row]{
-		ID:          r.ID,
-		Label:       r.Label,
-		Children:    r.Children,
-		HasChildren: r.HasChildren,
-		Disabled:    r.Disabled,
-	}
-}
-
-// ReplaceRows adopts a full snapshot atomically. Surviving check states are
-// preserved; omitted IDs and in-flight loads are discarded.
-func (t *Tree) ReplaceRows(rows []Row) error {
-	return ReplaceRowsFunc(t, rows, readRow)
-}
-
-// ReplaceRowsFunc adopts a full caller-typed snapshot atomically without an
-// intermediate slice conversion.
-func ReplaceRowsFunc[R any](t *Tree, rows []R, read func(R) RowInput[R]) error {
+// ReplaceRows adopts a full snapshot atomically from src. Surviving check
+// states are preserved; omitted IDs and in-flight loads are discarded.
+func (t *Tree) ReplaceRows(src RowSource) error {
 	if t == nil || t.closed {
 		return ErrClosed
 	}
-	nodes := make(map[string]*Node, len(rows))
-	roots, err := indexRows(t, rows, nil, false, nodes, nil, read)
+	n := 0
+	if src != nil {
+		n = src.Len()
+	}
+	nodes := make(map[string]*Node, n)
+	roots, err := indexRows(t, src, nil, false, nodes, nil)
 	if err != nil {
 		return err
 	}
@@ -263,10 +303,17 @@ func ReplaceRowsFunc[R any](t *Tree, rows []R, read func(R) RowInput[R]) error {
 	return nil
 }
 
-func indexRows[R any](t *Tree, rows []R, parent *Node, inheritCheck bool, nodes map[string]*Node, reserved func(string) bool, read func(R) RowInput[R]) ([]string, error) {
-	ids := make([]string, 0, len(rows))
-	for _, raw := range rows {
-		row := read(raw)
+func indexRows(t *Tree, src RowSource, parent *Node, inheritCheck bool, nodes map[string]*Node, reserved func(string) bool) ([]string, error) {
+	if src == nil {
+		return nil, nil
+	}
+	count := src.Len()
+	if count == 0 {
+		return nil, nil
+	}
+	ids := make([]string, 0, count)
+	for i := range count {
+		row, childSrc := src.At(i)
 		if row.ID == "" {
 			return nil, errors.New("tree table: empty row ID")
 		}
@@ -282,16 +329,16 @@ func indexRows[R any](t *Tree, rows []R, parent *Node, inheritCheck bool, nodes 
 		if n.Label == "" {
 			n.Label = row.ID
 		}
-		if row.HasChildren && row.Children == nil {
+		if row.HasChildren && childSrc == nil {
 			n.UnknownChildren = true
 			n.Status = LoadUnloaded
-		} else if row.Children != nil && len(row.Children) == 0 {
+		} else if childSrc != nil && childSrc.Len() == 0 {
 			n.KnownEmptyChildren = true
 			n.ExplicitBranch = row.HasChildren
 		}
 		nodes[row.ID] = n
-		if len(row.Children) > 0 {
-			children, err := indexRows(t, row.Children, n, inheritCheck, nodes, reserved, read)
+		if childSrc != nil && childSrc.Len() > 0 {
+			children, err := indexRows(t, childSrc, n, inheritCheck, nodes, reserved)
 			if err != nil {
 				return nil, err
 			}
@@ -431,10 +478,10 @@ func (t *Tree) BindRequest(id string, token uint64) Request {
 	return Request{ID: id, Token: token, owner: t}
 }
 
-// ReceiveChildrenFunc adopts a caller-typed child-load reply and reports whether
-// the live hierarchy snapshot was updated (true on successful adoption, false on
+// ReceiveChildren adopts a child-load reply from src and reports whether the
+// live hierarchy snapshot was updated (true on successful adoption, false on
 // stale request, load error, or validation failure).
-func ReceiveChildrenFunc[R any](t *Tree, req Request, rows []R, loadErr error, read func(R) RowInput[R]) (bool, error) {
+func (t *Tree) ReceiveChildren(req Request, src RowSource, loadErr error) (bool, error) {
 	if t == nil {
 		return false, ErrStaleRequest
 	}
@@ -449,7 +496,7 @@ func ReceiveChildrenFunc[R any](t *Tree, req Request, rows []R, loadErr error, r
 		return false, nil
 	}
 	inherited := n.Check == CheckOn
-	ids, err := replaceChildIndex(t, n, rows, inherited, read)
+	ids, err := replaceChildIndex(t, n, src, inherited)
 	if err != nil {
 		n.Status = LoadFailed
 		n.Message = err.Error()
@@ -468,27 +515,31 @@ func ReceiveChildrenFunc[R any](t *Tree, req Request, rows []R, loadErr error, r
 	return true, nil
 }
 
-// Stage a reply before mutating any live key or node. For large branches index
+// Stage a reply before mutating any live node. For large branches index
 // the surviving rows directly into a fresh map.
-func replaceChildIndex[R any](t *Tree, parent *Node, rows []R, inheritCheck bool, read func(R) RowInput[R]) ([]string, error) {
+func replaceChildIndex(t *Tree, parent *Node, src RowSource, inheritCheck bool) ([]string, error) {
+	incoming := 0
+	if src != nil {
+		incoming = src.Len()
+	}
 	oldCount := t.countRows(parent.Children)
 	retained := len(t.nodes) - oldCount
 	half := len(t.nodes) / 2
-	rebuild := max(oldCount, len(rows)) > half
+	rebuild := max(oldCount, incoming) > half
 	var oldSubtree, next map[string]*Node
 	var reserved func(string) bool
 	if rebuild {
-		next = make(map[string]*Node, retained+len(rows))
+		next = make(map[string]*Node, retained+incoming)
 		t.copyRows(next, t.roots, parent)
 	} else {
-		next = make(map[string]*Node, len(rows))
+		next = make(map[string]*Node, incoming)
 		if oldCount != 0 {
 			oldSubtree = make(map[string]*Node, oldCount)
 			t.copyRows(oldSubtree, parent.Children, nil)
 		}
 		reserved = func(id string) bool { return t.nodes[id] != nil && oldSubtree[id] == nil }
 	}
-	ids, err := indexRows(t, rows, parent, inheritCheck, next, reserved, read)
+	ids, err := indexRows(t, src, parent, inheritCheck, next, reserved)
 	if err != nil {
 		return nil, err
 	}
@@ -533,8 +584,8 @@ func (t *Tree) countRows(ids []string) int {
 	return count
 }
 
-// Native keys and deferred input may hold pointers to nodes. Preserve surviving
-// node addresses after validation and zero removed nodes so no stale strings survive.
+// Preserve surviving node addresses after validation and zero removed nodes so
+// no stale strings survive across snapshots.
 func reuseNodes(previous, next map[string]*Node) {
 	for id, old := range previous {
 		switch n := next[id]; {

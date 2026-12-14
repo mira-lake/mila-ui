@@ -648,27 +648,36 @@ func renderFileViewStandard(
 				}
 				ui.ScrollView().Key("img-scroll").TrackScroll(scrollState(&state.Scroll)).Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0), style.MinHeight(0)).Children(func() {
 					ui.Column().Key("img-stage").Style(style.Width(style.Fill), style.MinHeight(func() float32 { return size.Get().Height }), style.Align(style.Center), style.Justify(style.Center), style.Padding(theme.SpaceSection), style.Gap(theme.SpaceTight)).Children(func() {
-						imageviewer.Thumbnail(&state.ImageViewer, imageviewer.Item{
-							Origin:   imageviewer.Origin{Source: src, Item: itemID},
-							Image:    doc.Image,
-							Title:    name,
-							Caption:  doc.ImageCaption,
-							Metadata: doc.ImageMetadata,
-						}, func() imageviewer.ThumbnailOptions {
+						ui.DynamicOn(func() uint64 {
 							v := size.Get()
-							return imageviewer.ThumbnailOptions{
-								Width:        min(640, max(200, v.Width-2*theme.SpaceSection)),
-								Height:       min(460, max(160, v.Height-112)),
-								Fit:          ui.Contain,
-								ReduceMotion: reduced,
-							}
-						}).Key("img-thumb")
+							w := min(640, max(200, v.Width-2*theme.SpaceSection))
+							h := min(460, max(160, v.Height-112))
+							return (uint64(math.Float32bits(w)) << 32) | uint64(math.Float32bits(h))
+						}, func(bits uint64) {
+							w := math.Float32frombits(uint32(bits >> 32))
+							h := math.Float32frombits(uint32(bits))
+							withPanelReduced(reduced, func() {
+								imageviewer.Thumbnail(&state.ImageViewer, imageviewer.Item{
+									Origin:   imageviewer.Origin{Source: src, Item: itemID},
+									Image:    doc.Image,
+									Title:    name,
+									Caption:  doc.ImageCaption,
+									Metadata: doc.ImageMetadata,
+								}, imageviewer.ThumbnailOptions{
+									Width:  w,
+									Height: h,
+									Fit:    ui.Contain,
+								}).Key("img-thumb")
+							})
+						})
 						if doc.ImageCaption != "" {
 							ui.Text(doc.ImageCaption).Style(style.FontSize(tok.Typography.Caption), style.TextColor(tok.Text.Secondary))
 						}
 					})
 				})
-				imageviewer.Viewer(&state.ImageViewer, imageviewer.Options{ReduceMotion: reduced}).Key("img-viewer")
+				withPanelOverlayReduced(reduced, func() {
+					imageviewer.Viewer(&state.ImageViewer, imageviewer.Options{}).Key("img-viewer")
+				})
 			case showsPreview && kind == FileKindHTML:
 				o.RenderHTML(*doc)
 			case showCode:
@@ -732,7 +741,7 @@ func renderFileViewOptionsMenu(state *FileViewState, prefs *FilesPrefs, onPrefsC
 	groups := buildFilesEditorOptionGroups(&prefs.AutoSave, &prefs.Editor, &state.editorMenu, showAutoSave)
 	lbl := panelText("threadPanelFilesOptions", nil)
 	menu.DropdownMenu(fieldSignal(&state.optionsMenuOpen), groups, menu.Options{
-		Label:     lbl,
+		Label:     prop.Str(lbl),
 		Placement: menu.MenuBelowEnd,
 		MaxHeight: 480,
 		Trigger: button.Options{
@@ -762,8 +771,8 @@ func attachFileViewPathContextMenu(target ui.Element, state *FileViewState, root
 		{ID: "copy", Items: []menu.Entry{copyPathMenuEntry(docPath, false)}},
 	}
 	menu.ContextMenu(target, fieldSignal(&state.pathMenuOpen), groups, menu.ContextMenuOptions{
-		Title: pathcore.LiteralBase(docPath),
-		Label: panelText("threadPanelCopy", nil),
+		Title: prop.Str(pathcore.LiteralBase(docPath)),
+		Label: panelTextLive("threadPanelCopy", nil),
 		OnAction: func(id string) {
 			handleCopyPathAction(id, rootPath, docPath, onCopy)
 		},

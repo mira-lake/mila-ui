@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -16,11 +17,10 @@ func TestColorPickerPopupAnchorsBelowTriggerWithoutOverlap(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
 			colorpicker.ColorPicker(&st, col, colorpicker.Options{
-				Label:        "Brand accent",
-				ReduceMotion: true,
+				Label: prop.Str("Brand accent"),
 			})
 		})
-	}, testkit.WithSize(420, 560), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(420, 560), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.Frame()
 
 	trigger, ok := tt.AccessByRole(ui.RoleColorWell, "Brand accent")

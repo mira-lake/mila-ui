@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/appearance"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -336,7 +337,7 @@ func TestDrawerUsesOnlyHostScroll(t *testing.T) {
 	state := appearance.NewSettingsState()
 	v := ui.NewSignal(appearance.SettingsValue{})
 	tt := testkit.New(t, func() {
-		surface.Drawer(open, surface.DrawerOptions{Title: "Preferences", Width: 660}, func() {
+		surface.Drawer(open, surface.DrawerOptions{Title: prop.Str("Preferences"), Width: 660}, func() {
 			appearance.SettingsPanel(&state, v, appearance.SettingsOptions{HideHeader: true, HidePreview: true, OnThemeChange: acceptTheme(v)})
 		}, nil, scroll)
 	}, testkit.WithSize(440, 720), testkit.WithReduceMotion(true))

@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -22,15 +23,14 @@ func TestPieChartDonutDarkHasNoBlackOutline(t *testing.T) {
 	}
 	darkTheme := theme.Theme(true)
 	tok := theme.TokensFor(darkTheme)
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		c := ui.Current()
 		c.SetTheme(darkTheme)
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(tok.Surface.Base), style.Padding(16)).Children(func() {
 			chart.PieChart(&s, chart.PieChartOptions{
-				Label:        "Composition",
-				Donut:        true,
-				Height:       260,
-				ReduceMotion: true,
+				Label:  prop.Str("Composition"),
+				Donut:  true,
+				Height: 260,
 			})
 		})
 	}, 520, 420)
@@ -76,13 +76,12 @@ func TestBarChartTargetLinePixelSnappedAndLegendPresent(t *testing.T) {
 	darkTheme := theme.Theme(true)
 	tok := theme.TokensFor(darkTheme)
 	threshRGBA := color.RGBA{R: tok.Chart.Threshold.R, G: tok.Chart.Threshold.G, B: tok.Chart.Threshold.B, A: 255}
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		c := ui.Current()
 		c.SetTheme(darkTheme)
 		chart.BarChart(&s, chart.BarChartOptions{
-			Label:        "Quarterly Output",
-			Height:       243,
-			ReduceMotion: true,
+			Label:  prop.Str("Quarterly Output"),
+			Height: 243,
 		})
 	}, 560, 360)
 	tt.SetLocale("zh-Hans")
@@ -135,14 +134,13 @@ func TestAreaChartOverlayOLEDGraduallyFadesToTransparent(t *testing.T) {
 		t.Fatal(err)
 	}
 	blackApp := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceBlack})
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		c := ui.Current()
 		c.SetTheme(blackApp.Theme)
 		chart.AreaChart(&s, chart.AreaChartOptions{
 			LineChartOptions: chart.LineChartOptions{
-				Label:        "OLED Overlay",
-				Height:       240,
-				ReduceMotion: true,
+				Label:  prop.Str("OLED Overlay"),
+				Height: 240,
 			},
 			Mode: chart.AreaOverlay,
 		})

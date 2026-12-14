@@ -43,6 +43,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -58,12 +59,12 @@ func preferences() {
 		ui.Show(saved, func() { ui.Text("Preferences saved").Role(ui.RoleStatus) })
 	})
 	surface.Drawer(open, surface.DrawerOptions{
-		Title:       "Reading preferences",
-		Description: "Prepare a comfortable workspace for your next reading session.",
+		Title:       prop.Str("Reading preferences"),
+		Description: prop.Str("Prepare a comfortable workspace for your next reading session."),
 		Side:        surface.DrawerRight,
 	}, func() {
-		input.SettingRow(input.FieldOptions{Label: "Workspace name", Stacked: true}, func() ui.Element {
-			return input.Input(draft, input.Options{Label: "Workspace name"}).AutoFocus()
+		input.SettingRow(input.FieldOptions{Label: prop.Str("Workspace name"), Stacked: true}, func() ui.Element {
+			return input.Input(draft, input.Options{Label: prop.Str("Workspace name")}).AutoFocus()
 		})
 		for i := range 14 {
 			ui.Column().Style(s.Gap(theme.SpaceInline)).Children(func() {
@@ -104,10 +105,9 @@ before calling `OnDismiss`. They leave the draft, scroll state and pending work
 with the host. Calling `open.Set(false)` directly skips `OnDismiss`.
 
 Give independent drawers separate signals and scroll states. Use bindings
-inside the body or options such as `TitleFunc` and `WidthFunc` to update a
-mounted drawer. If `OpenFunc` supplies a different signal, the drawer resets
-its motion without changing either signal. A nil open signal shows no panel.
-Disabling the drawer hides it and preserves the host's open signal.
+inside the body or `prop.Text` getters (`Title`, `Description`) to update a
+mounted drawer, and `ui.DynamicOn` to switch `open` signals or static geometry (`Side`, `Width`). A nil open signal shows no panel.
+Disabling the enclosing container hides the drawer and preserves the host's open signal.
 
 ## Motion and dismissal
 
@@ -116,8 +116,8 @@ together. Reversing open during exit continues from the current position and
 velocity. The same native `ui.DialogBase` remains present and modal until the exit
 reaches zero. It blocks backdrop click-through and keeps focus inside while the
 panel is still visible. Focus then returns to the opener. A backdrop press that
-initiates dismissal is consumed, including during exit. Instance-level
-`DrawerOptions.ReduceMotion` and the system reduced-motion preference make
+initiates dismissal is consumed, including during exit. Scoped
+`theme.WithReducedMotion` and the system reduced-motion preference make
 changes immediate. At rest no animation frames are requested. Resizing uses the
 current viewport and progress. Unmounting the drawer removes it immediately.
 To animate closing, change the open signal and leave the drawer mounted.

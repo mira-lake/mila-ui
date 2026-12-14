@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -25,7 +26,7 @@ func TestAttachmentBoundsAndAccessibleFilename(t *testing.T) {
 						speechbubble.Bubble(speechbubble.Options{Content: func() {
 							ui.Column().Style(s.Width(300), s.MaxWidth(s.Percent(100)), s.MinWidth(0)).Children(func() {
 								speechbubble.Attachment(speechbubble.AttachmentOptions{
-									Name: name, Metadata: "1.8 MB", OnOpen: func() { calls++ },
+									Name: prop.Str(name), Metadata: prop.Str("1.8 MB"), OnOpen: func() { calls++ },
 								})
 							})
 						}})
@@ -60,10 +61,10 @@ func TestAttachmentKeyboardDisabledAndAvailability(t *testing.T) {
 			}
 
 			speechbubble.Attachment(speechbubble.AttachmentOptions{
-				Name: "trace.json", MetadataFunc: meta, DisabledFunc: disabled.Get,
+				Name: prop.Str("trace.json"), Metadata: meta,
 				OnOpen: func() { calls++ },
-			}).Ref(&handle)
-			speechbubble.Attachment(speechbubble.AttachmentOptions{Name: "archive.unknown", Metadata: "340 KB"})
+			}).Disabled(disabled).Ref(&handle)
+			speechbubble.Attachment(speechbubble.AttachmentOptions{Name: prop.Str("archive.unknown"), Metadata: prop.Str("340 KB")})
 		})
 	}, testkit.WithSize(320, 240))
 	tt.Key(0, ui.KeyTab)
@@ -101,7 +102,7 @@ func TestBlackBubbleAndAttachmentFaces(t *testing.T) {
 		ui.Column().Style(s.Size(s.Fill), s.Padding(12)).Children(func() {
 			speechbubble.Bubble(speechbubble.Options{Content: func() {
 				ui.Column().Style(s.Width(220)).Children(func() {
-					speechbubble.Attachment(speechbubble.AttachmentOptions{Name: "trace.json", OnOpen: func() {}})
+					speechbubble.Attachment(speechbubble.AttachmentOptions{Name: prop.Str("trace.json"), OnOpen: func() {}})
 				})
 			}})
 		})

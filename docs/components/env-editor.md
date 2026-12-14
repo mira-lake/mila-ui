@@ -12,6 +12,7 @@ package environmentexample
 import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/enveditor"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 type Model struct {
@@ -24,7 +25,7 @@ func (m *Model) View() {
 		m.Values = ui.NewSignalFunc([]enveditor.Variable(nil), nil)
 	}
 	enveditor.Editor(&m.Editor, m.Values, enveditor.Options{
-		Title:       "Environment variables",
+		Title:       prop.Str("Environment variables"),
 		Environment: true,
 		OnChange:    m.Values.Set,
 	})
@@ -33,7 +34,7 @@ func (m *Model) View() {
 
 Keep one zero-ready `State` at a stable address per editor/window. Supply unique,
 nonempty `Variable.ID` values; names are editable data, never identity. New rows
-receive collision-checked IDs. `Editor` reads a `ui.Reader[[]enveditor.Variable]`.
+receive collision-checked IDs. `Editor` accepts any `ui.ListValue[enveditor.Variable]`.
 The example uses `ui.NewSignalFunc` with a nil equality function so each
 `Set` publishes the list. Use the same signal for external replacements.
 
@@ -43,8 +44,8 @@ list again and restores any rejected edits. Import closes only if the list
 matches the proposal exactly, including IDs and order. A rejected or transformed
 proposal leaves the paste text available and shows an error.
 
-A nil callback or `ReadOnly` leaves text selectable while preventing edits.
-`Disabled` disables the whole control. No file writes,
+A nil callback or `ReadOnly` (`prop.Bool`) leaves text selectable while preventing edits.
+Disabling the returned `ui.Element` (via `.Disabled(...)`) disables the whole control. No file writes,
 provider calls or storage are performed.
 
 Rows retain their native fields and signals across insertion, deletion,

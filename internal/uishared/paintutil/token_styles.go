@@ -359,3 +359,15 @@ func SubtleCardSurface(tokens ui.Reader[*theme.Tokens]) s.Attr {
 func LabelTipStyle(tokens ui.Reader[*theme.Tokens]) s.Attr {
 	return roleStyle(tokens, roleLabelTip)
 }
+
+// IconWell returns a reactive tinted icon plinth styled from the active theme's
+// IconWellStyle recipe.
+func IconWell(tokens ui.Reader[*theme.Tokens], tint s.Color) s.Attr {
+	return s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		if tok == nil {
+			return s.Attr{}
+		}
+		return tok.IconWellStyle(TokenColor(tok, tint))
+	})
+}

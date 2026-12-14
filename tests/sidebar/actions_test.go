@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 )
@@ -40,21 +41,23 @@ func TestSidebarHiddenDisclosureComposesIndependentRowActions(t *testing.T) {
 								}
 								ui.Row().Style(s.Width(48), s.Height(28), s.NoShrink(true), s.Gap(8), s.Align(s.Center), s.Justify(s.End)).Children(func() {
 									if id != "project" {
-										status.SessionStatusDot(status.SessionStatusOptions{Tone: status.SessionRunning, ReduceMotion: true, Label: "Status " + id})
+										status.SessionStatusDot(func() status.SessionTone { return status.SessionRunning }, status.SessionStatusOptions{Label: prop.Str("Status " + id)})
 									}
 
 									sidebar.RowAction(row, label, icon).OnClick(func() { calls = append(calls, id) })
 								})
 
-								menu.ActionMenu(menus[id], menu.ActionMenuOptions{ObjectID: id, ContextOnly: true,
-									Actions: []menu.ActionItem{{ID: "rename", Label: "Rename " + id, OnInvoke: func(original string) { calls = append(calls, "rename:"+original) }}},
+								menu.ActionMenu(menus[id], menu.ActionMenuOptions{ObjectID: prop.Str(id), ContextOnly: true,
+									Actions: func() []menu.ActionItem {
+										return []menu.ActionItem{{ID: "rename", Label: "Rename " + id, OnInvoke: func(original string) { calls = append(calls, "rename:"+original) }}}
+									},
 								}, row)
 							},
 						}
 					}).Style(s.Width(320)).Style(s.Height(310))
 					ui.Button("After")
 				})
-			}, testkit.WithoutTheme(), testkit.WithSize(340, 410)).Tester
+			}, testkit.WithoutTheme(), testkit.WithSize(340, 410), testkit.WithReduceMotion(true)).Tester
 			if rtl {
 				tt.SetDirection(ui.RightToLeft)
 			}

@@ -487,8 +487,8 @@ func (s *State) browserShell() {
 		s.browserToolbar()
 		ui.Row().Style(style.Width(style.Fill), style.Grow(1), style.MinHeight(0), style.Align(style.Stretch)).Children(func() {
 			ui.Show(narrow, func() {
-				surface.Surface(b.navigation, surface.Options{LabelFunc: browserLabel("shellDirectory"), Drawer: true}, func() {
-					surface.PanelHeader(surface.PanelHeaderOptions{TitleFunc: browserLabel("shellDirectory"), Narrow: true, OnClose: setFlag(b.navigation, false)})
+				surface.Surface(b.navigation, surface.Options{Label: browserLabel("shellDirectory"), Drawer: true}, func() {
+					surface.PanelHeader(surface.PanelHeaderOptions{Title: browserLabel("shellDirectory"), Narrow: true, OnClose: setFlag(b.navigation, false)})
 				}, func() {
 					s.browserSearch()
 					s.browserSidebar(0).Style(style.Width(style.Fill), style.Height(func() float32 { return max(0, size.Get().Height-44-40-button.Medium.Height()-uitheme.SpaceControl-2) }))
@@ -601,8 +601,10 @@ func (s *State) documentSurface(outline []documentOutlineItem, module bool, body
 				contents()
 			})
 		}, func() {
-			surface.Surface(b.info, surface.Options{LabelFunc: browserLabel("shellContents"), Drawer: true}, func() {
-				surface.PanelHeader(surface.PanelHeaderOptions{TitleFunc: browserLabel("shellContents"), NarrowFunc: func() bool { return size.Get().Width < browserNarrowWidth }, OnClose: setFlag(b.info, false)})
+			surface.Surface(b.info, surface.Options{Label: browserLabel("shellContents"), Drawer: true}, func() {
+				ui.DynamicOn(func() bool { return size.Get().Width < browserNarrowWidth }, func(narrow bool) {
+					surface.PanelHeader(surface.PanelHeaderOptions{Title: browserLabel("shellContents"), Narrow: narrow, OnClose: setFlag(b.info, false)})
+				})
 			}, contents, nil, b.InfoScroll)
 		})
 	})

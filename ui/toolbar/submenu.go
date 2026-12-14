@@ -1,9 +1,12 @@
 package toolbar
 
 import (
+	"math"
+
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/toolbarcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
 	"github.com/mira-lake/mila-ui/ui/menu"
@@ -282,79 +285,91 @@ func buildInlinePopup(
 		return projected
 	}
 
-	overlay.WithSubmenuSource[menu.MenuGroup](parts.Trigger, rootSourceProxy, func() {
-		menu.BuildPopupNavigation(parts, readProjectedGroups, menu.Options{
-			LabelFunc: func() string { return readItem().Label },
-			WidthFunc: func() float32 {
-				if w := toolbarcore.SanitizePositiveWidth(readMenuWidth()); w > 0 {
-					return w
-				}
-				tok := tokens.Get()
-				cw, _ := childMenuDimensions(c, mt, tok, readItem().Children, 0, tok.Typography.Body)
-				return cw
-			},
-			MaxHeightFunc:    readMenuMaxHeight,
-			ReduceMotionFunc: reduced.Get,
-			OnAction: func(dispatchedID string) {
-				if blockAction {
-					blockAction = false
-					return
-				}
-				if !available() {
-					return
-				}
-				liveRoot := readers.UntrackValue(readItem).Children
-				dispatch := readers.UntrackValue(readOnAction)
-				var liveSig *ui.Signal[bool]
-				resolveLvl := &menuGroupLevel{
-					groups: liveRoot,
-					readChecked: func(e *menu.Entry) *bool {
-						sig, ok := e.Checked.(*ui.Signal[bool])
-						if !ok || sig == nil {
-							liveSig = nil
-							return nil
+	projectedGroupsMemo := ui.NewMemoFunc(readProjectedGroups, nil)
+	projectedGroups := func() []menu.MenuGroup { return projectedGroupsMemo.Get() }
+
+	readWidth := func() float32 {
+		if w := toolbarcore.SanitizePositiveWidth(readMenuWidth()); w > 0 {
+			return w
+		}
+		tok := tokens.Get()
+		cw, _ := childMenuDimensions(c, mt, tok, readItem().Children, 0, tok.Typography.Body)
+		return cw
+	}
+
+	theme.WithReducedMotion(reduced, func() {
+		ui.DynamicOn(func() uint64 {
+			return (uint64(math.Float32bits(readWidth())) << 32) | uint64(math.Float32bits(readMenuMaxHeight()))
+		}, func(bits uint64) {
+			w := math.Float32frombits(uint32(bits >> 32))
+			mh := math.Float32frombits(uint32(bits))
+			overlay.WithSubmenuSource[menu.MenuGroup](parts.Trigger, rootSourceProxy, func() {
+				menu.BuildPopupNavigation(parts, projectedGroups, menu.Options{
+					Label:     func() string { return readItem().Label },
+					Width:     w,
+					MaxHeight: mh,
+					OnAction: func(dispatchedID string) {
+						if blockAction {
+							blockAction = false
+							return
 						}
-						liveSig = sig
-						v := sig.Peek()
-						return &v
+						if !available() {
+							return
+						}
+						liveRoot := readers.UntrackValue(readItem).Children
+						dispatch := readers.UntrackValue(readOnAction)
+						var liveSig *ui.Signal[bool]
+						resolveLvl := &menuGroupLevel{
+							groups: liveRoot,
+							readChecked: func(e *menu.Entry) *bool {
+								sig, ok := e.Checked.(*ui.Signal[bool])
+								if !ok || sig == nil {
+									liveSig = nil
+									return nil
+								}
+								liveSig = sig
+								v := sig.Peek()
+								return &v
+							},
+						}
+						liveID, toggle, _, invoke := toolbarcore.ResolveProjectedAction(&proj, resolveLvl, dispatchedID, dispatch != nil)
+						if toggle && liveSig != nil {
+							liveSig.Set(!liveSig.Peek())
+						}
+						if invoke && dispatch != nil {
+							dispatch(liveID)
+						}
 					},
-				}
-				liveID, toggle, _, invoke := toolbarcore.ResolveProjectedAction(&proj, resolveLvl, dispatchedID, dispatch != nil)
-				if toggle && liveSig != nil {
-					liveSig.Set(!liveSig.Peek())
-				}
-				if invoke && dispatch != nil {
-					dispatch(liveID)
-				}
-			},
-		}, true, func(panel ui.Element, _ bool) {
-			panel.ObserveInput(func(ev ui.InputEvent) {
-				if !alive {
-					return
-				}
-				switch ev.Kind {
-				case ui.InputPointerDown:
-					blockAction = false
-					secondarySteal = ev.Button != 0
-				case ui.InputPointerUp:
-					if ev.Button == 0 && secondarySteal {
-						secondarySteal = false
-						blockAction = true
-						c.Post(func() {
-							if alive {
-								blockAction = false
+				}, true, func(panel ui.Element, _ bool) {
+					panel.ObserveInput(func(ev ui.InputEvent) {
+						if !alive {
+							return
+						}
+						switch ev.Kind {
+						case ui.InputPointerDown:
+							blockAction = false
+							secondarySteal = ev.Button != 0
+						case ui.InputPointerUp:
+							if ev.Button == 0 && secondarySteal {
+								secondarySteal = false
+								blockAction = true
+								c.Post(func() {
+									if alive {
+										blockAction = false
+									}
+								})
 							}
-						})
-					}
-				case ui.InputKeyDown:
-					secondarySteal = false
-					blockAction = false
-				}
-			})
-			ui.OnCleanup(func() {
-				secondarySteal = false
-				blockAction = false
+						case ui.InputKeyDown:
+							secondarySteal = false
+							blockAction = false
+						}
+					})
+					ui.OnCleanup(func() {
+						secondarySteal = false
+						blockAction = false
+					})
+				})
 			})
 		})
-	})
+	}).Style(paintutil.AnchorStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 }

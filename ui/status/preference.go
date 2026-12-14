@@ -40,6 +40,8 @@ type PreferenceField[T comparable] struct {
 	Detail, Applied string
 	saves           statuscore.Saves
 	earlierReceipt  *preferenceReceipt
+	rev             *ui.Signal[uint64]
+	revNum          uint64
 }
 
 func toCoreRequest(r PreferenceRequest) statuscore.Request {
@@ -66,12 +68,47 @@ type preferenceReceipt struct {
 	original, detail string
 }
 
+func (f *PreferenceField[T]) ensureRev() *ui.Signal[uint64] {
+	if f.rev == nil {
+		f.rev = ui.NewSignal(f.revNum).OwnedWrite()
+	}
+	return f.rev
+}
+
+func (f *PreferenceField[T]) bump() {
+	f.revNum++
+	if f.rev != nil {
+		f.rev.Set(f.revNum)
+	}
+}
+
+// Revision returns a monotonically increasing mutation counter and registers a
+// reactive dependency when called inside a MyGo reactive scope. Calling
+// Revision on a nil receiver returns 0.
+func (f *PreferenceField[T]) Revision() uint64 {
+	if f == nil {
+		return 0
+	}
+	return f.ensureRev().Get()
+}
+
+// Refresh notifies reactive observers after direct mutations to exported fields
+// such as Known, Value, ReadOnly, or Detail. Calling Refresh on a nil receiver
+// is a no-op.
+func (f *PreferenceField[T]) Refresh() {
+	if f == nil {
+		return
+	}
+	f.bump()
+}
+
 // Edit invalidates older receipts, including when the user returns to an old value.
 func (f *PreferenceField[T]) Edit(v T) {
 	if state, ok := f.saves.Edit(statuscore.SaveState(f.State)); ok {
 		f.Value = v
 		f.Version++
 		f.State = SaveState(state)
+		f.bump()
 	}
 }
 
@@ -83,6 +120,7 @@ func (f *PreferenceField[T]) Begin(op string) PreferenceChange {
 		return PreferenceChange{}
 	}
 	f.State = Saving
+	f.bump()
 	return PreferenceChange{fromCoreRequest(r), f.Value}
 }
 
@@ -116,6 +154,7 @@ func (f *PreferenceField[T]) Receive(r PreferenceRequest, state SaveState, detai
 		f.earlierReceipt = &preferenceReceipt{original: f.Detail, detail: detail}
 		f.Applied = ""
 	}
+	f.bump()
 	return receipt.Current
 }
 
@@ -142,10 +181,14 @@ func (f *PreferenceField[T]) ReceiptDetailIn(c *ui.Context) string {
 // Close permanently disposes a field and rejects late receipts. Temporary
 // hiding keeps the field open. The host separately owns its original operation.
 func (f *PreferenceField[T]) Close() {
+	wasClosed := f.saves.Closed()
 	f.saves.Close()
 	if _, secret := any(f.Value).(input.SecretEdit); secret {
 		var zero T
 		f.Value = zero
+	}
+	if !wasClosed {
+		f.bump()
 	}
 }
 

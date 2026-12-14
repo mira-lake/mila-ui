@@ -134,7 +134,7 @@ func renderMenuInlineCheckbox(
 	disabled ui.Reader[bool],
 	reduced ui.Reader[bool],
 ) {
-	stateReader := readers.Memo(func() ui.CheckState {
+	stateReader := ui.NewMemo(func() ui.CheckState {
 		if readers.Flag(checked) {
 			return ui.CheckOn
 		}
@@ -247,6 +247,12 @@ func renderMenuVisibilityIcon(
 	highlighted ui.Reader[bool],
 	disabled ui.Reader[bool],
 ) {
+	glyphMemo := ui.NewMemo(func() *ui.SVG {
+		if !readers.Flag(visible) {
+			return icons.EyeOff()
+		}
+		return icons.Eye()
+	})
 	ui.Box().Style(
 		s.Width(menucore.VisibilitySlotSize),
 		s.Height(menucore.VisibilitySlotSize),
@@ -254,14 +260,10 @@ func renderMenuVisibilityIcon(
 		s.Align(s.Center), s.Justify(s.Center),
 	).AccessHidden(true).Children(func() {
 		ui.Dynamic(func() {
-			glyph := icons.Eye()
-			if !readers.Flag(visible) {
-				glyph = icons.EyeOff()
-			}
-			ui.Icon(glyph).Style(
+			ui.Icon(glyphMemo.Get()).Style(
 				s.Width(theme.IconSmall),
 				s.Height(theme.IconSmall),
-				s.Dynamic(func() s.Attr {
+				s.TextColor(func() s.Color {
 					tok := tokens.Get()
 					ink := menucore.ResolveVisibilityInk(
 						toRGBA8(tok.Text.Primary),
@@ -277,7 +279,7 @@ func renderMenuVisibilityIcon(
 						readers.Flag(disabled),
 						readers.Flag(fitSupporting),
 					)
-					return s.TextColor(fromRGBA8(ink))
+					return fromRGBA8(ink)
 				}),
 			)
 		})
@@ -294,7 +296,6 @@ func renderSubmenuSearchBar(
 	panel, anchor ui.Element,
 	tokens ui.Reader[*theme.Tokens],
 	readPlaceholder func() string,
-	reduced ui.Reader[bool],
 ) ui.Reader[string] {
 	querySig := ui.NewSignal("").OwnedWrite()
 	st := &menucore.SubmenuSearchState{}
@@ -315,14 +316,7 @@ func renderSubmenuSearchBar(
 		s.Padding(8, 4, 6, 4),
 		s.Gap(4),
 		s.Align(s.Center),
-		s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			r := theme.NestedRadius(tok.Radius.Panel, theme.BorderWidthBase)
-			return s.Of(
-				s.Background(menuStickySurface(tok)),
-				s.Radius(r, r, 0, 0),
-			)
-		}),
+		menuStickyHeaderStyle(tokens),
 	)
 	row.Children(func() {
 		hub.Wrap(func() {
@@ -331,7 +325,7 @@ func renderSubmenuSearchBar(
 				Placeholder: readPlaceholder,
 				ClearLabel:  func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "menuClearSearch", nil) },
 				Size:        buttonpkg.Small,
-				OnClear:     st.OnClear,
+				OnClear:     func() { st.OnClear() },
 			})
 			searchIn = in
 			in.Style(s.Width(s.Fill))
@@ -402,9 +396,16 @@ func renderSubmenuSearchBar(
 				otherTakesText.Set(v)
 			}
 		}
-		readers.WatchSnapshot(func() [2]bool {
-			return [2]bool{panel.FocusWithin(), searchIn.Focused()}
-		}, func(_, _ [2]bool) {
+		readers.WatchInt(func() int {
+			bits := 0
+			if panel.FocusWithin() {
+				bits |= 1
+			}
+			if searchIn.Focused() {
+				bits |= 2
+			}
+			return bits
+		}, func(_, _ int) {
 			syncTakesText()
 		})
 		panel.ObserveInput(func(ev ui.InputEvent) {

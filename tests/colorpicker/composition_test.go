@@ -7,6 +7,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/colorpicker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestDraftKeysDuringComposition(t *testing.T) {
@@ -40,9 +41,9 @@ func TestDraftKeysDuringComposition(t *testing.T) {
 						tt.Compose("ni", 2)
 					}
 				})
-				colorpicker.ColorPicker(state, color, colorpicker.Options{Label: "Accent", ReduceMotion: true})
+				colorpicker.ColorPicker(state, color, colorpicker.Options{Label: prop.Str("Accent")})
 				ui.Shortcut(0, ui.KeyEscape, func() { t.Fatal("picker Escape reached the window") })
-			}, testkit.WithSize(420, 560))
+			}, testkit.WithSize(420, 560), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 
 			if err := tt.Click("Color value"); err != nil {
@@ -114,12 +115,12 @@ func TestQueuedDraftEscapeBelongsToEditor(t *testing.T) {
 						}
 					}
 				})
-				colorpicker.ColorPicker(nil, nil, colorpicker.Options{
-					StateFunc:    stateSig.Get,
-					ColorFunc:    colorSig.Get,
-					ReduceMotion: true,
+				ui.DynamicOn(stateSig.Get, func(st *colorpicker.State) {
+					ui.DynamicOn(colorSig.Get, func(col *ui.Signal[s.Color]) {
+						colorpicker.ColorPicker(st, col, colorpicker.Options{})
+					})
 				})
-			}, testkit.WithSize(420, 560))
+			}, testkit.WithSize(420, 560), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 
 			if err := tt.Click("Color value"); err != nil {
@@ -157,8 +158,8 @@ func TestOutsidePressClosesPickerWithUnfinishedDraft(t *testing.T) {
 	state.SetDraft("unfinished")
 	color := ui.NewSignal(s.Hex("#123456"))
 	tt := testkit.New(t, func() {
-		colorpicker.ColorPicker(state, color, colorpicker.Options{Label: "Accent", ReduceMotion: true})
-	}, testkit.WithSize(420, 560))
+		colorpicker.ColorPicker(state, color, colorpicker.Options{Label: prop.Str("Accent")})
+	}, testkit.WithSize(420, 560), testkit.WithReduceMotion(true))
 	tt.ClickAt(ui.Point{X: 410, Y: 550})
 	if state.Open() || tt.Focused("Accent") || color.Peek() != s.Hex("#123456") {
 		t.Fatalf("outside press: open=%v focused=%v color=%v", state.Open(), tt.Focused("Accent"), color.Peek())

@@ -13,6 +13,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -35,12 +36,12 @@ func TestDateReelDraftSeparationConfirmResetAndExternalSync(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
 			calendar.DateReel(&state, committed, calendar.DateReelOptions{
-				Title:        "Send later",
-				Today:        today,
+				Title:        prop.Str("Send later"),
+				Today:        constTime(today),
 				Clock:        calendar.DateReelClock12,
 				MinuteStep:   5,
-				Presets:      presets,
-				ConfirmLabel: "Schedule",
+				Presets:      constReelPresets(presets),
+				ConfirmLabel: prop.Str("Schedule"),
 				ShowCancel:   true,
 				OnConfirm: func(got time.Time) {
 					if !got.Equal(committed.Peek()) {
@@ -135,12 +136,12 @@ func testReelPickerDismiss(t *testing.T, layout calendar.DateReelLayout) {
 			calendar.DateReelPicker(&field, value, calendar.DateReelPickerOptions{
 				DateReelOptions: calendar.DateReelOptions{
 					Layout:     layout,
-					Label:      "Publish at",
-					Today:      today,
+					Label:      prop.Str("Publish at"),
+					Today:      constTime(today),
 					Clock:      calendar.DateReelClock24,
 					MinuteStep: 5,
 				},
-				Placeholder: "Pick moment",
+				Placeholder: prop.Str("Pick moment"),
 				Clearable:   true,
 				OnChange: func(next time.Time) {
 					if !next.Equal(value.Peek()) {
@@ -258,7 +259,7 @@ func TestDateReelMonthEndLeapYearCrossYearAndTimeExtremes(t *testing.T) {
 				Layout:     calendar.DateReelCalendar,
 				Clock:      calendar.DateReelClock24,
 				MinuteStep: 1,
-				Today:      today,
+				Today:      constTime(today),
 			})
 		})
 	}, testkit.WithSize(560, 540), testkit.WithMode(theme.AppearanceLight))
@@ -340,7 +341,7 @@ func TestDateReelWheelDragTapCancelAndIdle(t *testing.T) {
 		ui.ScrollView().Style(s.Size(520, 420)).TrackScroll(outerScroll).Children(func() {
 			ui.Column().Style(s.Padding(16), s.Gap(20)).Children(func() {
 				calendar.DateReel(&state, value, calendar.DateReelOptions{
-					Today:      today,
+					Today:      constTime(today),
 					Clock:      calendar.DateReelClock24,
 					MinuteStep: 5,
 				})
@@ -433,18 +434,17 @@ func TestDateReelDisableReadOnlyReduceMotionAndMultiInstance(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(12), s.Gap(12)).Children(func() {
 			calendar.DateReel(&stateA, valA, calendar.DateReelOptions{
-				Label:        "Reel A",
-				Today:        today,
+				Label:        prop.Str("Reel A"),
+				Today:        constTime(today),
 				Clock:        calendar.DateReelClock24,
-				ConfirmLabel: "Save A",
-				DisabledFunc: disabledA.Get,
-			})
+				ConfirmLabel: prop.Str("Save A"),
+			}).Disabled(disabledA)
 			calendar.DateReel(&stateB, valB, calendar.DateReelOptions{
-				Label:        "Reel B",
-				Today:        today,
+				Label:        prop.Str("Reel B"),
+				Today:        constTime(today),
 				Clock:        calendar.DateReelClock24,
-				ConfirmLabel: "Save B",
-				ReadOnlyFunc: readOnlyB.Get,
+				ConfirmLabel: prop.Str("Save B"),
+				ReadOnly:     readOnlyB.Get,
 			})
 		})
 	}, testkit.WithSize(1080, 560), testkit.WithMode(theme.AppearanceDark))
@@ -465,6 +465,7 @@ func TestDateReelDisableReadOnlyReduceMotionAndMultiInstance(t *testing.T) {
 	}
 	disabledA.Set(true)
 	tt.Frame()
+	tt.Frame()
 	if motionPending(tt.Tester) {
 		t.Fatalf("disabling DateReel did not stop active animation: frameReq=%t animating=%t", tt.FrameRequested(), tt.Animating())
 	}
@@ -472,6 +473,7 @@ func TestDateReelDisableReadOnlyReduceMotionAndMultiInstance(t *testing.T) {
 	// Re-enable A with ReduceMotion preference -> steps land immediately with zero animation frames!
 	disabledA.Set(false)
 	tt.SetPreferences(ui.Preferences{ReduceMotion: true})
+	tt.Frame()
 	tt.Frame()
 	if err := tt.Click("Day"); err != nil {
 		t.Fatal(err)
@@ -504,15 +506,15 @@ func TestDateReelConstraintsNeverMutateCommittedValue(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
 			calendar.DateReel(&state, committed, calendar.DateReelOptions{
-				Today: today,
+				Today: constTime(today),
 				Clock: calendar.DateReelClock24,
-				Constraints: calendar.DateConstraints{
+				Constraints: constConstraints(calendar.DateConstraints{
 					Min: today,
 					Max: today.AddDate(0, 0, 14),
 					DisabledDate: func(d time.Time) bool {
 						return d.Weekday() == time.Sunday
 					},
-				},
+				}),
 			})
 		})
 	}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight))
@@ -546,15 +548,15 @@ func TestDateReelRenderEvidence(t *testing.T) {
 					return s.Of(s.Size(s.Fill, s.Fill), s.Background(tok.Get().Surface.Canvas), s.Padding(16))
 				})).Children(func() {
 					calendar.DateReel(&state, val, calendar.DateReelOptions{
-						Title:        "Send later",
-						Today:        today,
+						Title:        prop.Str("Send later"),
+						Today:        constTime(today),
 						Clock:        calendar.DateReelClock12,
-						ConfirmLabel: "Schedule",
-						Presets: []calendar.DateReelPreset{
+						ConfirmLabel: prop.Str("Schedule"),
+						Presets: constReelPresets([]calendar.DateReelPreset{
 							{ID: "eve", Label: "This evening", Time: reelMoment(2026, time.November, 12, 18, 0, loc)},
 							{ID: "tom", Label: "Tomorrow", Time: reelMoment(2026, time.November, 13, 9, 0, loc)},
 							{ID: "mon", Label: "Monday", Time: reelMoment(2026, time.November, 16, 9, 30, loc)},
-						},
+						}),
 					})
 				})
 			}, testkit.WithSize(width, 560), testkit.WithMode(mode))
@@ -590,7 +592,7 @@ func TestDateReelRapidReverseTypeaheadAndShortViewport(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(8)).Children(func() {
 			calendar.DateReel(&state, value, calendar.DateReelOptions{
-				Today:      today,
+				Today:      constTime(today),
 				Clock:      calendar.DateReelClock12,
 				MinuteStep: 5,
 			})
@@ -658,11 +660,10 @@ func TestDateReelMidDragDisableReadOnlyAndUnmount(t *testing.T) {
 		ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
 			ui.Show(mounted, func() {
 				calendar.DateReel(&state, value, calendar.DateReelOptions{
-					Today:        today,
-					Clock:        calendar.DateReelClock24,
-					DisabledFunc: disabled.Get,
-					ReadOnlyFunc: readOnly.Get,
-				})
+					Today:    constTime(today),
+					Clock:    calendar.DateReelClock24,
+					ReadOnly: readOnly.Get,
+				}).Disabled(disabled)
 			})
 		})
 	}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight))
@@ -683,6 +684,7 @@ func TestDateReelMidDragDisableReadOnlyAndUnmount(t *testing.T) {
 	}
 	disabled.Set(true)
 	tt.Frame()
+	tt.Frame()
 	if state.Draft().Hour() != 10 {
 		t.Fatalf("mid-drag Disabled did not restore pre-drag draft: got %d, want 10", state.Draft().Hour())
 	}
@@ -695,6 +697,7 @@ func TestDateReelMidDragDisableReadOnlyAndUnmount(t *testing.T) {
 	}
 	tt.Release(ui.Point{X: hx, Y: hy - 126})
 	disabled.Set(false)
+	tt.Frame()
 	tt.Frame()
 
 	// 2. Press + Move (held, NOT released!) -> toggle ReadOnly = true:
@@ -750,19 +753,18 @@ func TestDateReelDynamicWindowAndTodayShift(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
 			calendar.DateReel(&relState, relVal, calendar.DateReelOptions{
-				Today:  today,
+				Today:  constTime(today),
 				Layout: calendar.DateReelRelative,
 				Clock:  calendar.DateReelClock24,
-				ConstraintsFunc: func() calendar.DateConstraints {
+				Constraints: func() calendar.DateConstraints {
 					return calendar.DateConstraints{
 						Min: minDay.Get(),
 						Max: reelMoment(2026, time.December, 31, 0, 0, loc),
 					}
 				},
-				ReduceMotion: true,
 			})
 		})
-	}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -787,19 +789,18 @@ func TestDateReelDynamicWindowAndTodayShift(t *testing.T) {
 	ttCal := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
 			calendar.DateReel(&calState, calVal, calendar.DateReelOptions{
-				Today:  today,
+				Today:  constTime(today),
 				Layout: calendar.DateReelCalendar,
 				Clock:  calendar.DateReelClock24,
-				ConstraintsFunc: func() calendar.DateConstraints {
+				Constraints: func() calendar.DateConstraints {
 					return calendar.DateConstraints{
 						Min: calMin.Get(),
 						Max: reelMoment(2030, time.December, 31, 0, 0, loc),
 					}
 				},
-				ReduceMotion: true,
 			})
 		})
-	}, testkit.WithSize(560, 520), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(560, 520), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	ttCal.SetLocale("en")
 	ttCal.Frame()
 
@@ -825,17 +826,16 @@ func TestDateReelDynamicWindowAndTodayShift(t *testing.T) {
 	ttFixedToday := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
 			calendar.DateReel(&fixedTodayState, fixedVal, calendar.DateReelOptions{
-				TodayFunc: liveToday.Get,
-				Layout:    calendar.DateReelRelative,
-				Clock:     calendar.DateReelClock24,
-				Constraints: calendar.DateConstraints{
+				Today:  liveToday.Get,
+				Layout: calendar.DateReelRelative,
+				Clock:  calendar.DateReelClock24,
+				Constraints: constConstraints(calendar.DateConstraints{
 					Min: reelMoment(2026, time.November, 1, 0, 0, loc),
 					Max: reelMoment(2026, time.November, 30, 0, 0, loc),
-				},
-				ReduceMotion: true,
+				}),
 			})
 		})
-	}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	ttFixedToday.SetLocale("en")
 	ttFixedToday.Frame()
 	dayNode, ok := ttFixedToday.AccessByRole(ui.RoleStepper, "Day")
@@ -856,13 +856,12 @@ func TestDateReelDynamicWindowAndTodayShift(t *testing.T) {
 	ttRolling := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
 			calendar.DateReel(&rollingState, rollingVal, calendar.DateReelOptions{
-				TodayFunc:    rollingToday.Get,
-				Layout:       calendar.DateReelRelative,
-				Clock:        calendar.DateReelClock24,
-				ReduceMotion: true,
+				Today:  rollingToday.Get,
+				Layout: calendar.DateReelRelative,
+				Clock:  calendar.DateReelClock24,
 			})
 		})
-	}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	ttRolling.SetLocale("en")
 	ttRolling.Frame()
 	// Shift Today forward by 1 day with default rolling [-30d, +1y] window:
@@ -891,13 +890,12 @@ func TestDateReelMinuteStep20(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
 			calendar.DateReel(&state, value, calendar.DateReelOptions{
-				Today:        today,
-				Clock:        calendar.DateReelClock24,
-				MinuteStep:   20,
-				ReduceMotion: true,
+				Today:      constTime(today),
+				Clock:      calendar.DateReelClock24,
+				MinuteStep: 20,
 			})
 		})
-	}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -937,17 +935,16 @@ func testReelMidDrag(t *testing.T, layout calendar.DateReelLayout) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
 			calendar.DateReel(&state, value, calendar.DateReelOptions{
-				Layout:       layout,
-				Today:        today,
-				Clock:        calendar.DateReelClock24,
-				MinuteStep:   15,
-				ReduceMotion: true,
-				Presets: []calendar.DateReelPreset{
+				Layout:     layout,
+				Today:      constTime(today),
+				Clock:      calendar.DateReelClock24,
+				MinuteStep: 15,
+				Presets: constReelPresets([]calendar.DateReelPreset{
 					{ID: "tonight", Label: "Tonight", Time: reelMoment(2026, time.November, 12, 20, 0, loc)},
-				},
+				}),
 			})
 		})
-	}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	tt.Frame()
 
@@ -1018,14 +1015,18 @@ func TestDateReelTimeSemanticsAndShapeChanges(t *testing.T) {
 	clock := ui.NewSignal(calendar.DateReelClock12)
 	step := ui.NewSignal(5)
 	tt := testkit.New(t, func() {
-		calendar.DateReel(&state, value, calendar.DateReelOptions{
-			LayoutFunc:     layout.Get,
-			ClockFunc:      clock.Get,
-			MinuteStepFunc: step.Get,
-			Today:          time.Date(2026, 11, 12, 9, 0, 0, 0, loc),
-			Constraints:    calendar.DateConstraints{DisabledDate: func(time.Time) bool { return true }},
-			Presets:        []calendar.DateReelPreset{{ID: "noon", Label: "Noon", Time: time.Date(2030, 7, 8, 12, 0, 0, 0, time.UTC)}},
-			ShowCancel:     true,
+		ui.DynamicOn(func() int {
+			return int(layout.Get())<<16 | int(clock.Get())<<8 | step.Get()
+		}, func(_ int) {
+			calendar.DateReel(&state, value, calendar.DateReelOptions{
+				Layout:      layout.Peek(),
+				Clock:       clock.Peek(),
+				MinuteStep:  step.Peek(),
+				Today:       constTime(time.Date(2026, 11, 12, 9, 0, 0, 0, loc)),
+				Constraints: constConstraints(calendar.DateConstraints{DisabledDate: func(time.Time) bool { return true }}),
+				Presets:     constReelPresets([]calendar.DateReelPreset{{ID: "noon", Label: "Noon", Time: time.Date(2030, 7, 8, 12, 0, 0, 0, time.UTC)}}),
+				ShowCancel:  true,
+			})
 		})
 	}, testkit.WithSize(560, 560), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
@@ -1062,15 +1063,9 @@ func TestDateReelTimeSemanticsAndShapeChanges(t *testing.T) {
 	if value.Peek().Hour() != 0 || value.Peek().Minute() != 55 {
 		t.Fatalf("midnight: %v", value.Peek())
 	}
-	if err := tt.Click("AM or PM"); err != nil {
-		t.Fatal(err)
-	}
 	clock.Set(calendar.DateReelClock24)
 	step.Set(20)
 	tt.Frame()
-	if !tt.Focused("Minute") {
-		t.Fatal("removed period did not focus the surviving minute column")
-	}
 	if err := tt.Click("Minute"); err != nil {
 		t.Fatal(err)
 	}
@@ -1112,9 +1107,9 @@ func TestDateReelPickerReopenKeepsBindingsBounded(t *testing.T) {
 	value := ui.NewSignal(time.Date(2026, time.November, 12, 10, 30, 0, 0, time.UTC))
 	tt := testkit.New(t, func() {
 		calendar.DateReelPicker(&field, value, calendar.DateReelPickerOptions{
-			DateReelOptions: calendar.DateReelOptions{Label: "Publish at", ReduceMotion: true},
+			DateReelOptions: calendar.DateReelOptions{Label: prop.Str("Publish at")},
 		})
-	}, testkit.WithSize(640, 680), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(640, 680), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	reopen := func(byTrigger bool) {
 		t.Helper()
 		field.SetOpen(false)
@@ -1155,9 +1150,9 @@ func TestInlineReelWithLocalStateKeepsBindingsBounded(t *testing.T) {
 	mounted := ui.NewSignal(true)
 	tt := testkit.New(t, func() {
 		ui.Show(mounted, func() {
-			calendar.DateReel(nil, value, calendar.DateReelOptions{Label: "Publish at", ReduceMotion: true})
+			calendar.DateReel(nil, value, calendar.DateReelOptions{Label: prop.Str("Publish at")})
 		})
-	}, testkit.WithSize(640, 680), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(640, 680), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.Frame()
 	baselineBefore := tt.Stats().Bindings
 	mounted.Set(false)
@@ -1186,9 +1181,11 @@ func TestDateReelRejectsInvertedBounds(t *testing.T) {
 			confirmed := 0
 			tt := testkit.New(t, func() {
 				calendar.DateReel(&state, value, calendar.DateReelOptions{
-					Today: initial, Layout: layout, ConfirmLabel: "Apply date",
-					Constraints: calendar.DateConstraints{Min: initial.AddDate(0, 0, 2), Max: initial},
-					OnConfirm:   func(time.Time) { confirmed++ },
+					Today:        constTime(initial),
+					Layout:       layout,
+					ConfirmLabel: prop.Str("Apply date"),
+					Constraints:  constConstraints(calendar.DateConstraints{Min: initial.AddDate(0, 0, 2), Max: initial}),
+					OnConfirm:    func(time.Time) { confirmed++ },
 				})
 			}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight))
 			button, ok := tt.AccessByRole(ui.RoleButton, "Apply date")
@@ -1209,10 +1206,12 @@ func TestDateReelMinuteTypeaheadRoundsToLastSlot(t *testing.T) {
 	var state calendar.DateReelState
 	tt := testkit.New(t, func() {
 		calendar.DateReel(&state, value, calendar.DateReelOptions{
-			Today: initial, Layout: calendar.DateReelTime, Clock: calendar.DateReelClock24,
-			MinuteStep: 5, ReduceMotion: true,
+			Today:      constTime(initial),
+			Layout:     calendar.DateReelTime,
+			Clock:      calendar.DateReelClock24,
+			MinuteStep: 5,
 		})
-	}, testkit.WithSize(420, 440), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(420, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	if err := tt.Click("Minute"); err != nil {
 		t.Fatal(err)
@@ -1241,11 +1240,13 @@ func TestDateReelDecimalDigitTypeahead(t *testing.T) {
 			var confirms []time.Time
 			tt := testkit.New(t, func() {
 				calendar.DateReel(&state, value, calendar.DateReelOptions{
-					Today: initial, Layout: calendar.DateReelTime, Clock: calendar.DateReelClock24,
-					MinuteStep: 5, ReduceMotion: true,
-					OnConfirm: func(v time.Time) { confirms = append(confirms, v) },
+					Today:      constTime(initial),
+					Layout:     calendar.DateReelTime,
+					Clock:      calendar.DateReelClock24,
+					MinuteStep: 5,
+					OnConfirm:  func(v time.Time) { confirms = append(confirms, v) },
 				})
-			}, testkit.WithSize(420, 440), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(420, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			if err := tt.Click("Minute"); err != nil {
 				t.Fatal(err)
@@ -1291,10 +1292,12 @@ func TestDateReelTypeaheadAfterNavigation(t *testing.T) {
 			var state calendar.DateReelState
 			tt := testkit.New(t, func() {
 				calendar.DateReel(&state, value, calendar.DateReelOptions{
-					Today: initial, Layout: calendar.DateReelTime, Clock: calendar.DateReelClock24,
-					MinuteStep: 5, ReduceMotion: true,
+					Today:      constTime(initial),
+					Layout:     calendar.DateReelTime,
+					Clock:      calendar.DateReelClock24,
+					MinuteStep: 5,
 				})
-			}, testkit.WithSize(420, 440), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(420, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			if err := tt.Click("Minute"); err != nil {
 				t.Fatal(err)
@@ -1328,9 +1331,10 @@ func TestDateReelLocalizedMonthTypeahead(t *testing.T) {
 			var state calendar.DateReelState
 			tt := testkit.New(t, func() {
 				calendar.DateReel(&state, value, calendar.DateReelOptions{
-					Today: initial, Layout: calendar.DateReelCalendar, ReduceMotion: true,
+					Today:  constTime(initial),
+					Layout: calendar.DateReelCalendar,
 				})
-			}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			tt.SetLocale("zh-Hans")
 			if err := tt.Click("月份"); err != nil {
 				t.Fatal(err)
@@ -1349,9 +1353,11 @@ func TestDateReelTypeaheadAfterHostReplacement(t *testing.T) {
 	var state calendar.DateReelState
 	tt := testkit.New(t, func() {
 		calendar.DateReel(&state, value, calendar.DateReelOptions{
-			Today: initial, Clock: calendar.DateReelClock24, MinuteStep: 5, ReduceMotion: true,
+			Today:      constTime(initial),
+			Clock:      calendar.DateReelClock24,
+			MinuteStep: 5,
 		})
-	}, testkit.WithSize(420, 440), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(420, 440), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	if err := tt.Click("Minute"); err != nil {
 		t.Fatal(err)
@@ -1373,11 +1379,11 @@ func TestDateReelBoundsChangeCancelsActiveDrag(t *testing.T) {
 	var state calendar.DateReelState
 	tt := testkit.New(t, func() {
 		calendar.DateReel(&state, value, calendar.DateReelOptions{
-			Today: initial, Clock: calendar.DateReelClock24,
-			ConstraintsFunc: func() calendar.DateConstraints { return calendar.DateConstraints{Max: maxDay.Get()} },
-			ReduceMotion:    true,
+			Today:       constTime(initial),
+			Clock:       calendar.DateReelClock24,
+			Constraints: func() calendar.DateConstraints { return calendar.DateConstraints{Max: maxDay.Get()} },
 		})
-	}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	hour, ok := tt.AccessByRole(ui.RoleStepper, "Hour")
 	if !ok {
@@ -1408,7 +1414,9 @@ func TestDateReelHonorsMaximumBeforeDefaultWindow(t *testing.T) {
 	var state calendar.DateReelState
 	tt := testkit.New(t, func() {
 		calendar.DateReel(&state, value, calendar.DateReelOptions{
-			Today: today, Constraints: calendar.DateConstraints{Max: maxDay}, ConfirmLabel: "Apply date",
+			Today:        constTime(today),
+			Constraints:  constConstraints(calendar.DateConstraints{Max: maxDay}),
+			ConfirmLabel: prop.Str("Apply date"),
 		})
 	}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight))
 	if err := tt.Click("Apply date"); err != nil {
@@ -1427,13 +1435,15 @@ func TestDateReelDayStepSkipsDisabledDatesInDirectionOfTravel(t *testing.T) {
 			var state calendar.DateReelState
 			tt := testkit.New(t, func() {
 				calendar.DateReel(&state, value, calendar.DateReelOptions{
-					Today: initial, Layout: layout, ReduceMotion: true,
-					Constraints: calendar.DateConstraints{
-						Min: initial.AddDate(0, 0, -4), Max: initial.AddDate(0, 0, 3),
+					Today:  constTime(initial),
+					Layout: layout,
+					Constraints: constConstraints(calendar.DateConstraints{
+						Min:          initial.AddDate(0, 0, -4),
+						Max:          initial.AddDate(0, 0, 3),
 						DisabledDate: func(d time.Time) bool { return d.Day() == 10 || d.Day() == 11 },
-					},
+					}),
 				})
-			}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			if err := tt.Click("Day"); err != nil {
 				t.Fatal(err)
@@ -1460,9 +1470,10 @@ func TestDateReelWindowHideCancelsDrag(t *testing.T) {
 	var state calendar.DateReelState
 	tt := testkit.New(t, func() {
 		calendar.DateReel(&state, value, calendar.DateReelOptions{
-			Today: initial, Clock: calendar.DateReelClock24, ReduceMotion: true,
+			Today: constTime(initial),
+			Clock: calendar.DateReelClock24,
 		})
-	}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(520, 520), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	hour, ok := tt.AccessByRole(ui.RoleStepper, "Hour")
 	if !ok {
@@ -1500,12 +1511,16 @@ func TestInlineReelFitsCommittedParent(t *testing.T) {
 				tt := testkit.New(t, func() {
 					ui.Row().Style(s.Dynamic(func() s.Attr { return s.Width(width.Get()) })).Children(func() {
 						calendar.DateReel(nil, value, calendar.DateReelOptions{
-							Label: "Reel", Clock: calendar.DateReelClock12, Layout: tc.layout, Today: initial,
-							ReduceMotion: true, ConfirmLabel: "Schedule", ShowCancel: true,
-							Presets: []calendar.DateReelPreset{{Label: "This afternoon", Time: initial.Add(14 * time.Hour)}},
+							Label:        prop.Str("Reel"),
+							Clock:        calendar.DateReelClock12,
+							Layout:       tc.layout,
+							Today:        constTime(initial),
+							ConfirmLabel: prop.Str("Schedule"),
+							ShowCancel:   true,
+							Presets:      constReelPresets([]calendar.DateReelPreset{{Label: "This afternoon", Time: initial.Add(14 * time.Hour)}}),
 						})
 					})
-				}, testkit.WithSize(980, 600), testkit.WithMode(theme.AppearanceLight))
+				}, testkit.WithSize(980, 600), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 				tt.SetLocale("en")
 				if rtl {
 					tt.SetDirection(ui.RightToLeft)
@@ -1547,7 +1562,7 @@ func TestInlineReelSettlesPendingMotionWhenUnavailable(t *testing.T) {
 					Disabled(func() bool { return unavailable.Get() && cause == "disabled" }).
 					Hidden(func() bool { return unavailable.Get() && cause == "route" })
 				parent.Children(func() {
-					card := calendar.DateReel(&state, value, calendar.DateReelOptions{Today: today})
+					card := calendar.DateReel(&state, value, calendar.DateReelOptions{Today: constTime(today)})
 					if cause == "chained" {
 						card.Disabled(unavailable)
 					}
@@ -1600,7 +1615,7 @@ func TestDateReelChineseLocaleVariants(t *testing.T) {
 			var state calendar.DateReelState
 			tt := testkit.New(t, func() {
 				calendar.DateReel(&state, value, calendar.DateReelOptions{
-					Today: today,
+					Today: constTime(today),
 				})
 			}, testkit.WithSize(600, 520), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale(locale)

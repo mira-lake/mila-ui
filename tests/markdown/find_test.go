@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo/ui/markdown/parser"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	markdownui "github.com/mira-lake/mila-ui/ui/markdown"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -266,7 +267,7 @@ func TestFindEscapeAndHiddenLifecycle(t *testing.T) {
 	pausedSig := ui.NewSignal(false)
 
 	h := testkit.New(t, func() {
-		surface.Dialog(openSig, surface.DialogOptions{Title: "阅读资料"}, func() {
+		surface.Dialog(openSig, surface.DialogOptions{Title: prop.Str("阅读资料")}, func() {
 			markdownui.MarkdownReader(&state, "阅读压缩指南。", markdownui.MarkdownReaderOptions{
 				Find:       true,
 				Height:     120,

@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -26,7 +27,7 @@ func TestOLEDMenuKeepsSelectionMarkSeparateFromPointing(t *testing.T) {
 			menu.DropdownMenu(open, []menu.MenuGroup{{ID: "actions", Items: []menu.Entry{
 				{ID: "current", Label: "Current", Selected: selected},
 				{ID: "remove", Label: "Remove", Danger: true, Highlight: &menu.MenuHighlight{Background: s.RGB(255, 0, 0), Text: s.RGB(0, 255, 0)}},
-			}}}, menu.Options{Label: "Actions", OnAction: func(string) { actions++ }})
+			}}}, menu.Options{Label: prop.Str("Actions"), OnAction: func(string) { actions++ }})
 		})
 	}, testkit.WithSize(500, 360), testkit.WithAppearanceOptions(theme.AppearanceOptions{Mode: theme.AppearanceBlack, PanelMaterial: theme.PanelTranslucent}))
 	tt := h.Tester
@@ -81,7 +82,7 @@ func TestMenuGlyphPointerAndKeyboardShareHighlightAndSettle(t *testing.T) {
 				menu.DropdownMenu(open, []menu.MenuGroup{{ID: "actions", Items: []menu.Entry{
 					{ID: "new", Label: "New", Icon: icons.Plus()},
 					{ID: "locked", Label: "Locked", Icon: icons.Plus(), Disabled: true},
-				}}}, menu.Options{Label: "Actions", OnAction: func(string) { calls++ }})
+				}}}, menu.Options{Label: prop.Str("Actions"), OnAction: func(string) { calls++ }})
 			})
 		}, testkit.WithSize(500, 360), testkit.WithMode(mode))
 		tt := h.Tester
@@ -124,24 +125,25 @@ func TestMenuGlyphPointerAndKeyboardShareHighlightAndSettle(t *testing.T) {
 	}
 }
 
-func TestActionMenuLeadingIconHighlightAndLegacyPrecedence(t *testing.T) {
+func TestActionMenuIconHighlight(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		state := menu.ActionMenuState{}
-		legacyCalls, actions := 0, 0
+		actions := 0
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Padding(20)).Children(func() {
 				menu.ActionMenu(&state, menu.ActionMenuOptions{
-					ObjectID: "original", TriggerLabel: "Actions",
-					Actions: []menu.ActionItem{{
-						ID: "new", Label: "New", LeadingIcon: icons.Plus(),
-						Icon: func() { legacyCalls++; ui.Icon(icons.Square()) },
-						OnInvoke: func(id string) {
-							if id != "original" {
-								t.Fatal("icon changed action ownership")
-							}
-							actions++
-						},
-					}},
+					ObjectID: prop.Str("original"), TriggerLabel: prop.Str("Actions"),
+					Actions: func() []menu.ActionItem {
+						return []menu.ActionItem{{
+							ID: "new", Label: "New", Icon: icons.Plus(),
+							OnInvoke: func(id string) {
+								if id != "original" {
+									t.Fatal("icon changed action ownership")
+								}
+								actions++
+							},
+						}}
+					},
 				}, ui.Element{})
 			})
 		}, testkit.WithSize(500, 360), testkit.WithMode(mode))
@@ -152,8 +154,8 @@ func TestActionMenuLeadingIconHighlightAndLegacyPrecedence(t *testing.T) {
 		idle := glyphPixels(tt.Image(), region)
 		tt.MoveTo(ui.Point{X: row.X + row.W/2, Y: row.Y + row.H/2})
 		pointer := glyphPixels(tt.Image(), region)
-		if bytes.Equal(idle, pointer) || legacyCalls != 0 {
-			t.Fatal("typed icon did not highlight or also invoked legacy content")
+		if bytes.Equal(idle, pointer) {
+			t.Fatal("typed icon did not highlight")
 		}
 		tt.MoveTo(ui.Point{X: 450, Y: 300})
 		tt.Key(0, ui.KeyHome)
@@ -213,7 +215,7 @@ func TestDropdownMenuUsesLeadingSlotOnlyForDecoratedPanels(t *testing.T) {
 					{ID: "view", Items: []menu.Entry{first}},
 					{ID: "edit", Items: []menu.Entry{{ID: "rename", Label: "Rename"}}},
 				}
-			}, menu.Options{Label: "Actions", OnAction: func(string) {}})
+			}, menu.Options{Label: prop.Str("Actions"), OnAction: func(string) {}})
 		})
 	}, testkit.WithSize(390, 260), testkit.WithMode(theme.AppearanceDark))
 	tt := h.Tester

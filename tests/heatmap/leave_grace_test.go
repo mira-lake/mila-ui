@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/heatmap"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -39,7 +40,7 @@ func TestActivityHeatmapReadoutLeaveGraceAndExitFade(t *testing.T) {
 		ui.Column().Style(s.Dynamic(func() s.Attr {
 			return s.Of(s.Size(s.Fill), s.Padding(24), s.Background(tok.Get().Surface.Canvas))
 		})).Children(func() {
-			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: "Activity"})
+			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: prop.Str("Activity")})
 		})
 	}, testkit.WithSize(640, 300), testkit.WithMode(themeui.AppearanceLight))
 	// Let the initial sweep wave finish so FrameRequested reflects only the readout.
@@ -108,7 +109,7 @@ func TestActivityHeatmapReadoutLeaveGraceEscapeWindowHiddenAndReducedMotion(t *t
 			t.Fatal(err)
 		}
 		h := testkit.New(t, func() {
-			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: "Activity"})
+			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: prop.Str("Activity")})
 		}, testkit.WithSize(640, 300), testkit.WithMode(themeui.AppearanceLight))
 		h.Advance(time.Second)
 
@@ -144,8 +145,8 @@ func TestActivityHeatmapReadoutLeaveGraceEscapeWindowHiddenAndReducedMotion(t *t
 			t.Fatal(err)
 		}
 		h := testkit.New(t, func() {
-			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: "Activity", ReduceMotion: true})
-		}, testkit.WithSize(640, 300), testkit.WithMode(themeui.AppearanceLight))
+			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: prop.Str("Activity")})
+		}, testkit.WithSize(640, 300), testkit.WithMode(themeui.AppearanceLight), testkit.WithReduceMotion(true))
 
 		cell, _ := h.AccessByRole(ui.RoleButton, "2025-01-02 · 0")
 		h.MoveTo(ui.Point{X: cell.Bounds.X + cell.Bounds.W/2, Y: cell.Bounds.Y + cell.Bounds.H/2})
@@ -186,9 +187,10 @@ func TestActivityHeatmapStateSwapClearsReadoutGraceAndExitGhost(t *testing.T) {
 				ui.Column().Style(s.Dynamic(func() s.Attr {
 					return s.Of(s.Size(s.Fill), s.Padding(24), s.Background(tok.Get().Surface.Canvas))
 				})).Children(func() {
-					heatmap.ActivityHeatmap(&stateA, heatmap.ActivityHeatmapOptions{
-						Label:     "Activity",
-						StateFunc: activeSig.Get,
+					ui.DynamicOn(activeSig.Get, func(st *heatmap.ActivityHeatmapState) {
+						heatmap.ActivityHeatmap(st, heatmap.ActivityHeatmapOptions{
+							Label: prop.Str("Activity"),
+						})
 					})
 				})
 			}, testkit.WithSize(640, 300), testkit.WithMode(themeui.AppearanceLight))

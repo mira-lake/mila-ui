@@ -8,86 +8,70 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/motion"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // BarLegendOptions configures a standalone or shared status legend.
 // Pass the same *BarInspection to [BarLegend] and one or more [Bar] controls
 // to coordinate hover, keyboard focus, and click-to-pin status spotlighting.
-// Reactive *Func overrides take precedence over their static counterparts.
 type BarLegendOptions struct {
-	// Statuses optionally supplies the status vocabulary in display order. When
-	// empty, [DefaultBarStatuses] is used.
-	Statuses     []BarStatus
-	StatusesFunc func() []BarStatus
 	// Counts optionally supplies per-status segment totals (for example from
-	// [CountBarSegments]). When Counts is nil, both ShowCounts and HideZero have
-	// no effect.
-	Counts     map[BarStatusID]int
-	CountsFunc func() map[BarStatusID]int
+	// [CountBarSegments]). When nil or returning nil, both ShowCounts and
+	// HideZero have no effect.
+	Counts func() map[BarStatusID]int
 	// Style selects slim strip swatches ([BarStyleStrip], default) or square
 	// block swatches ([BarStyleBlock]).
-	Style     BarStyle
-	StyleFunc func() BarStyle
+	Style BarStyle
 	// ShowCounts displays numeric count badges beside each legend item when
-	// Counts is non-nil.
-	ShowCounts     bool
-	ShowCountsFunc func() bool
-	// HideZero omits legend items whose count is zero when Counts is non-nil.
-	HideZero     bool
-	HideZeroFunc func() bool
+	// Counts returns a non-nil map.
+	ShowCounts bool
+	// HideZero omits legend items whose count is zero when Counts returns a
+	// non-nil map.
+	HideZero bool
 	// Inspection coordinates spotlighting with connected [Bar] controls. When
 	// nil, BarLegend falls back to component-local inspection state so hover,
 	// focus, and pin highlights still work locally without linking to external
 	// bars.
-	Inspection     *BarInspection
-	InspectionFunc func() *BarInspection
-	// Disabled makes legend items non-interactive.
-	Disabled     bool
-	DisabledFunc func() bool
-	// ReduceMotion snaps item opacity transitions immediately.
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-}
-
-func optBarCounts(static map[BarStatusID]int, fn func() map[BarStatusID]int) func() map[BarStatusID]int {
-	if fn == nil {
-		return readers.Fixed(maps.Clone(static))
-	}
-	return readers.Replacement(nil, func() map[BarStatusID]int { return maps.Clone(fn()) })
+	Inspection *BarInspection
 }
 
 // BarLegend renders a compact horizontal status legend with optional per-status
 // counts and bidirectional spotlight highlighting. Hovering or focusing an item
 // highlights matching segments across connected [Bar] instances; clicking pins
 // that status until clicked again, cleared with Escape within the legend's
-// scope, or reconciled away if the pinned status is removed from Statuses.
+// scope, or reconciled away if the pinned status is removed from statuses.
 // While legend hover, active legend focus, or pinning is active, reverse
 // bar-segment highlighting yields to the legend spotlight. Passing a nil
 // Inspection uses component-local state so the legend remains locally
 // interactive without affecting external bars.
-func BarLegend(o BarLegendOptions) ui.Element {
-	c := ui.Current()
-	readStatuses, _, _ := readers.InitialSlice(o.Statuses, o.StatusesFunc)
-	readCounts := optBarCounts(o.Counts, o.CountsFunc)
-	readStyle, _, _ := readers.Initial(o.Style, o.StyleFunc)
-	readShowCounts, _, _ := readers.InitialBool(o.ShowCounts, o.ShowCountsFunc)
-	readHideZero, _, _ := readers.InitialBool(o.HideZero, o.HideZeroFunc)
-	readInsp, _, _ := readers.Initial(o.Inspection, o.InspectionFunc)
-	readDisabled, disabledDyn, initDisabled := readers.InitialBool(o.Disabled, o.DisabledFunc)
-	reducedReader := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
+func BarLegend[V ui.ListValue[BarStatus]](statuses V, o BarLegendOptions) ui.Element {
+	return mountBarLegend(readers.SplitList[BarStatus](statuses), o)
+}
 
-	var localInsp BarInspection
-	curInsp := func() *BarInspection {
-		v := readInsp()
-		if v == nil {
-			return &localInsp
-		}
-		return v
+func mountBarLegend(source readers.List[BarStatus], o BarLegendOptions) ui.Element {
+	c := ui.Current()
+	readStatuses, _, _ := readers.InitialSlice(source.Static, source.Live)
+	return mountBarLegendWithTable(c, nil, o, readStatuses)
+}
+
+func mountBarLegendWithTable(c *ui.Context, sharedTable ui.Reader[*barStatusTable], o BarLegendOptions, readStatuses ...func() []BarStatus) ui.Element {
+	insp := o.Inspection
+	if insp == nil {
+		insp = &BarInspection{}
+	}
+
+	var readCounts func() map[BarStatusID]int
+	if o.Counts == nil {
+		readCounts = func() map[BarStatusID]int { return nil }
+	} else {
+		countsMemo := ui.NewMemoFunc(func() map[BarStatusID]int {
+			return maps.Clone(o.Counts())
+		}, nil)
+		readCounts = countsMemo.Get
 	}
 
 	root := ui.Row().Style(
@@ -97,54 +81,39 @@ func BarLegend(o BarLegendOptions) ui.Element {
 		s.Gap(theme.SpaceMicro),
 		s.Align(s.Center),
 	).Role(ui.RoleGroup).
-		Label(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "statusBarLegendLabel", nil) }).
+		Label(i18n.Live(c, "statusBarLegendLabel")).
 		FocusGroup(ui.Horizontal | ui.Vertical)
 
-	probe, effDisabled, availableMemo, reducedMemo := observeBar(c, root, readDisabled, disabledDyn, initDisabled, reducedReader)
-	tokens := probe.Tokens()
+	tokens, effDisabled, availableMemo, reducedMemo := observeBar(c, root, motion.Reduced(false))
+	rootDis := paintutil.DisabledProbe(root)
 	ownerID := root.ID()
 
-	var cache barStatusCache
-	tableMemo := ui.NewMemoFunc(func() *barStatusTable {
-		tok := *tokens.Get()
-		snapshot := cache.get(c, tok, readStatuses())
-		return &snapshot
-	}, nil)
+	tableMemo := sharedTable
+	if tableMemo == nil {
+		var statusReader func() []BarStatus
+		if len(readStatuses) > 0 && readStatuses[0] != nil {
+			statusReader = readStatuses[0]
+		} else {
+			statusReader = func() []BarStatus { return nil }
+		}
+		var cache barStatusCache
+		tableMemo = ui.NewMemoFunc(func() *barStatusTable {
+			tok := *tokens.Get()
+			snapshot := cache.get(c, tok, statusReader())
+			return &snapshot
+		}, nil)
+	}
 
-	// Track which item is currently hovered/focused inside this legend and the
-	// monotonic inspection binding generation so in-flight presses started under
-	// a previous Inspection never leak into a newly bound Inspection.
 	var (
 		hoveredID BarStatusID
 		focusedID BarStatusID
-		boundInsp *BarInspection
-		inspGen   uint64
 	)
 
-	// Keep active inspection reconciled against this legend's vocabulary and
-	// release old inspection owners cleanly on Inspection swap or unmount.
-	readers.WatchSnapshot(func() *BarInspection {
-		insp := curInsp()
-		tbl := tableMemo.Get()
-		insp.reconcile(tbl.index)
-		return insp
-	}, func(next, _ *BarInspection) {
-		if boundInsp != nil && boundInsp != next {
-			boundInsp.releaseOwner(ownerID)
-			inspGen++
-		}
-		boundInsp = next
-		if availableMemo.Peek() {
-			next.setLegendHover(ownerID, hoveredID)
-			next.setLegendFocus(ownerID, focusedID)
-		} else {
-			next.setLegendHover(ownerID, "")
-			next.setLegendFocus(ownerID, "")
-		}
+	ui.Effect(func() {
+		insp.reconcile(tableMemo.Get().index)
 	})
 
 	ui.Watch(availableMemo.Get, func(avail, _ bool) {
-		insp := readers.UntrackValue(curInsp)
 		if !avail {
 			insp.setLegendHover(ownerID, "")
 			insp.setLegendFocus(ownerID, "")
@@ -155,10 +124,8 @@ func BarLegend(o BarLegendOptions) ui.Element {
 	})
 
 	ui.OnCleanup(func() {
-		if boundInsp != nil {
-			boundInsp.releaseOwner(ownerID)
-			boundInsp = nil
-		}
+		rootDis = ui.Element{}
+		insp.releaseOwner(ownerID)
 	})
 
 	// Scope Escape strictly to this legend root and only while a legend
@@ -167,29 +134,32 @@ func BarLegend(o BarLegendOptions) ui.Element {
 		if ev.Key != ui.KeyEscape || ev.Mods != 0 {
 			return false
 		}
-		if !availableMemo.Peek() {
+		if !availableMemo.Peek() || paintutil.DisabledNow(root, rootDis) {
 			return false
 		}
-		insp := readers.UntrackValue(curInsp)
 		if !insp.dismissiblePeek() {
 			return false
 		}
 		return insp.dismiss()
 	})
 
-	visibleIDsMemo := readers.MemoFunc(func() []string {
+	visibleIDsMemo := ui.NewMemoFunc(func() []string {
 		tbl := tableMemo.Get()
 		counts := readCounts()
-		hideZero := readHideZero()
 		out := make([]string, 0, len(tbl.list))
 		for _, entry := range tbl.list {
-			if hideZero && counts != nil && counts[entry.status.ID] == 0 {
+			if o.HideZero && counts != nil && counts[entry.status.ID] == 0 {
 				continue
 			}
 			out = append(out, string(entry.status.ID))
 		}
 		return out
 	}, slices.Equal)
+
+	swatchW, swatchH := float32(3), float32(10)
+	if o.Style == BarStyleBlock {
+		swatchW, swatchH = 7, 7
+	}
 
 	root.Children(func() {
 		ui.For(visibleIDsMemo.Get, func(k string) string { return k }, func(k string) {
@@ -199,15 +169,15 @@ func BarLegend(o BarLegendOptions) ui.Element {
 			accessibleMemo := ui.NewMemo(func() string {
 				entry := entryForID()
 				counts := readCounts()
-				if readShowCounts() && counts != nil {
+				if o.ShowCounts && counts != nil {
 					return fmt.Sprintf("%s %d", entry.status.Label, counts[id])
 				}
 				return entry.status.Label
 			})
 
-			pinnedSig := ui.NewSignal(readers.UntrackValue(curInsp).pinnedPeek() == id).OwnedWrite()
+			pinnedSig := ui.NewSignal(insp.pinnedPeek() == id).OwnedWrite()
 			ui.Watch(func() bool {
-				return curInsp().Pinned() == id
+				return insp.Pinned() == id
 			}, func(on, _ bool) {
 				if pinnedSig.Peek() != on {
 					pinnedSig.Set(on)
@@ -222,18 +192,16 @@ func BarLegend(o BarLegendOptions) ui.Element {
 				Content: func() {
 					// Swatch
 					ui.Box().Style(
+						s.Width(swatchW),
+						s.Height(swatchH),
 						s.NoShrink(true),
-						s.Dynamic(func() s.Attr {
+						paintutil.MicroRadius(tokens),
+						s.Background(func() s.Color {
 							tok := *tokens.Get()
-							entry := entryForID()
-							swatchColor := entry.tone.Mark
 							if effDisabled.Get() {
-								swatchColor = tok.Disabled.Icon
+								return tok.Disabled.Icon
 							}
-							if readStyle() == BarStyleBlock {
-								return s.Of(s.Size(7, 7), s.Radius(tok.Radius.Micro), s.Background(swatchColor))
-							}
-							return s.Of(s.Size(3, 10), s.Radius(tok.Radius.Micro), s.Background(swatchColor))
+							return entryForID().tone.Mark
 						}),
 					).AccessHidden(true)
 
@@ -241,60 +209,57 @@ func BarLegend(o BarLegendOptions) ui.Element {
 					ui.Text(func() string { return entryForID().status.Label }).Style(
 						s.FontWeight(s.Medium),
 						s.NoWrap(true),
-						s.Dynamic(func() s.Attr {
+						paintutil.CaptionSize(tokens),
+						s.TextColor(func() s.Color {
 							tok := *tokens.Get()
-							insp := curInsp()
+							if effDisabled.Get() {
+								return tok.Disabled.Text
+							}
 							pinned := insp.Pinned() == id
 							activeID, _ := insp.highlight()
-							highlighted := activeID == id
-							ink := tok.Text.Secondary
-							if pinned || highlighted {
-								ink = tok.Text.Primary
+							if pinned || activeID == id {
+								return tok.Text.Primary
 							}
-							if effDisabled.Get() {
-								ink = tok.Disabled.Text
-							}
-							return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(ink))
+							return tok.Text.Secondary
 						}),
 					).AccessHidden(true)
 
 					// Optional count badge
-					hasCountMemo := ui.NewMemo(func() bool {
-						return readShowCounts() && readCounts() != nil
-					})
-					ui.Show(hasCountMemo, func() {
-						ui.Text(func() string {
-							counts := readCounts()
-							if counts == nil {
-								return "0"
-							}
-							return fmt.Sprintf("%d", counts[id])
-						}).Style(
-							s.FontFeatures("tnum"),
-							s.NoWrap(true),
-							s.Dynamic(func() s.Attr {
-								tok := *tokens.Get()
-								insp := curInsp()
-								pinned := insp.Pinned() == id
-								activeID, _ := insp.highlight()
-								highlighted := activeID == id
-								ink := tok.Text.Tertiary
-								if pinned || highlighted {
-									ink = tok.Text.Secondary
+					if o.ShowCounts {
+						hasCountMemo := ui.NewMemo(func() bool {
+							return readCounts() != nil
+						})
+						ui.Show(hasCountMemo, func() {
+							ui.Text(func() string {
+								counts := readCounts()
+								if counts == nil {
+									return "0"
 								}
-								if effDisabled.Get() {
-									ink = tok.Disabled.Text
-								}
-								return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(ink))
-							}),
-						).AccessHidden(true)
-					})
+								return fmt.Sprintf("%d", counts[id])
+							}).Style(
+								s.FontFeatures("tnum"),
+								s.NoWrap(true),
+								paintutil.CaptionSize(tokens),
+								s.TextColor(func() s.Color {
+									tok := *tokens.Get()
+									if effDisabled.Get() {
+										return tok.Disabled.Text
+									}
+									pinned := insp.Pinned() == id
+									activeID, _ := insp.highlight()
+									if pinned || activeID == id {
+										return tok.Text.Secondary
+									}
+									return tok.Text.Tertiary
+								}),
+							).AccessHidden(true)
+						})
+					}
 				},
-			}).Disabled(effDisabled.Get)
+			})
 
 			// Fade dimmed unfocused choices cleanly via pure-paint LiveOpacity.
 			targetOpacity := func() float32 {
-				insp := curInsp()
 				activeID, filterActive := insp.highlight()
 				if filterActive && activeID != "" && activeID != id {
 					return 1 - .32
@@ -307,19 +272,19 @@ func BarLegend(o BarLegendOptions) ui.Element {
 				Ease:      ui.EaseOut,
 				NonMotion: true,
 			})
-			type opSnap struct {
-				target  float32
-				reduced bool
-			}
-			readers.WatchSnapshot(func() opSnap {
+			lastTarget := initOp
+			lastReduced := reducedMemo.Peek()
+			ui.Effect(func() {
 				t := targetOpacity()
 				r := reducedMemo.Get()
-				return opSnap{target: t, reduced: r}
-			}, func(next, _ opSnap) {
-				if next.reduced {
-					paintutil.Snap(opAnim, next.target)
+				if t == lastTarget && r == lastReduced {
+					return
+				}
+				lastTarget, lastReduced = t, r
+				if r {
+					paintutil.Snap(opAnim, t)
 				} else {
-					opAnim.Set(next.target)
+					opAnim.Set(t)
 				}
 			})
 
@@ -329,7 +294,6 @@ func BarLegend(o BarLegendOptions) ui.Element {
 				ui.LiveOpacity(opAnim),
 				s.Dynamic(func() s.Attr {
 					tok := *tokens.Get()
-					insp := curInsp()
 					pinned := insp.Pinned() == id
 					activeID, _ := insp.highlight()
 					highlighted := activeID == id
@@ -361,10 +325,8 @@ func BarLegend(o BarLegendOptions) ui.Element {
 				}),
 			)
 
-			guard := mount.GuardPress(pill, probe, func() uint64 { return inspGen }, effDisabled.Peek)
 			pill.OnChange(func() {
-				insp := readers.UntrackValue(curInsp)
-				if guard.AllowClick() {
+				if !effDisabled.Peek() && !paintutil.DisabledNow(root, rootDis) {
 					insp.togglePin(id)
 				}
 				if want := insp.pinnedPeek() == id; pinnedSig.Peek() != want {
@@ -375,35 +337,35 @@ func BarLegend(o BarLegendOptions) ui.Element {
 			pill.OnHover(func(in bool) {
 				if in {
 					hoveredID = id
-					if availableMemo.Peek() {
-						readers.UntrackValue(curInsp).setLegendHover(ownerID, id)
+					if availableMemo.Peek() && !paintutil.DisabledNow(root, rootDis) {
+						insp.setLegendHover(ownerID, id)
 					}
 				} else if hoveredID == id {
 					hoveredID = ""
-					readers.UntrackValue(curInsp).setLegendHover(ownerID, "")
+					insp.setLegendHover(ownerID, "")
 				}
 			})
 
 			ui.Watch(pill.Focused, func(foc, _ bool) {
 				if foc {
 					focusedID = id
-					if availableMemo.Peek() {
-						readers.UntrackValue(curInsp).setLegendFocus(ownerID, id)
+					if availableMemo.Peek() && !paintutil.DisabledNow(root, rootDis) {
+						insp.setLegendFocus(ownerID, id)
 					}
 				} else if focusedID == id {
 					focusedID = ""
-					readers.UntrackValue(curInsp).setLegendFocus(ownerID, "")
+					insp.setLegendFocus(ownerID, "")
 				}
 			})
 
 			ui.OnCleanup(func() {
 				if hoveredID == id {
 					hoveredID = ""
-					readers.UntrackValue(curInsp).setLegendHover(ownerID, "")
+					insp.setLegendHover(ownerID, "")
 				}
 				if focusedID == id {
 					focusedID = ""
-					readers.UntrackValue(curInsp).setLegendFocus(ownerID, "")
+					insp.setLegendFocus(ownerID, "")
 				}
 			})
 		})

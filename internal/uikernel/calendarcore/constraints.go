@@ -108,6 +108,9 @@ func NextValue(v Value, d time.Time, mode Mode, first time.Weekday) Value {
 			copy(days[found:], days[found+1:])
 			days[len(days)-1] = time.Time{}
 			days = days[:len(days)-1]
+			if len(days) == 0 {
+				days = nil
+			}
 		} else {
 			days = append(days, d)
 		}

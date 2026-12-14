@@ -40,17 +40,18 @@ func TestActivityHeatmapActivationUsesCurrentDay(t *testing.T) {
 					t.Fatal(err)
 				}
 				st.Selected = prior
+				st.SetCellSize(20)
 				var calls []heatmap.HeatmapDay
 				h := testkit.New(t, func() {
 					heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
-						CellSize: 20, ReduceMotion: true, OnSelect: func(day heatmap.HeatmapDay) {
+						OnSelect: func(day heatmap.HeatmapDay) {
 							if st.Selected != day.Date {
 								t.Errorf("OnSelect(%+v) saw Selected = %q", day, st.Selected)
 							}
 							calls = append(calls, day)
 						},
 					})
-				}, testkit.WithSize(520, 320))
+				}, testkit.WithSize(520, 320), testkit.WithReduceMotion(true))
 				h.SetLocale("en")
 				h.Frame()
 				cell, ok := h.AccessByRole(ui.RoleButton, original.Label)
@@ -148,9 +149,9 @@ func TestActivityHeatmapWeekFocusAcrossReplace(t *testing.T) {
 			calls := 0
 			h := testkit.New(t, func() {
 				heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
-					ReduceMotion: true, OnSelect: func(heatmap.HeatmapDay) { calls++ },
+					OnSelect: func(heatmap.HeatmapDay) { calls++ },
 				})
-			}, testkit.WithSize(520, 320))
+			}, testkit.WithSize(520, 320), testkit.WithReduceMotion(true))
 			if err := h.Click(source + " · 0"); err != nil {
 				t.Fatal(err)
 			}
@@ -192,10 +193,10 @@ func TestActivityHeatmapWeekFocusDiscardedWhenDisabled(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill)).Disabled(disabledSig).Children(func() {
 			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
-				ReduceMotion: true, OnSelect: func(heatmap.HeatmapDay) { calls++ },
+				OnSelect: func(heatmap.HeatmapDay) { calls++ },
 			})
 		})
-	}, testkit.WithSize(520, 320))
+	}, testkit.WithSize(520, 320), testkit.WithReduceMotion(true))
 	if err := h.Click(source + " · 0"); err != nil {
 		t.Fatal(err)
 	}

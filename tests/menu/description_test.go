@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -23,7 +24,7 @@ func TestInlineDescriptionKeepsCompactGeometryAndAccessibleCopy(t *testing.T) {
 						{ID: "files", Label: "Files"},
 						{ID: "goal", Label: "Goal", Description: "Set a goal", InlineDescription: true, Disabled: true},
 						{ID: "plan", Label: "Plan mode", Description: description, InlineDescription: true},
-					}}}, menu.Options{Label: "Add", Width: 360, OnAction: func(id string) { last = id }})
+					}}}, menu.Options{Label: prop.Str("Add"), Width: 360, OnAction: func(id string) { last = id }})
 				})
 			}, testkit.WithSize(width, 400), testkit.WithMode(mode))
 			tt := h.Tester

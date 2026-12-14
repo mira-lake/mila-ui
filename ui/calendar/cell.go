@@ -189,7 +189,7 @@ func buildCalendarCell(
 		}).
 		ReadOnly(func() bool { return snapMemo.Get().readOnly })
 
-	ui.Watch(func() bool {
+	readers.WatchBool(func() bool {
 		sn := snapMemo.Get()
 		return !sn.hidden && sn.stop
 	}, func(stop, _ bool) {
@@ -279,20 +279,29 @@ func buildCalendarCell(
 		paintCalendarFocusRing(p, resolveCalendarFocusRingStyle(*tok), r, ringRadius, solid)
 	})
 
-	type cellPaintWatch struct {
-		tok      *theme.Tokens
-		sn       *calendarCellSnap
-		focused  bool
-		focusVis bool
-	}
-	readers.WatchSnapshot(func() cellPaintWatch {
-		return cellPaintWatch{
-			tok:      tokens.Get(),
-			sn:       snapMemo.Get(),
-			focused:  b.Focused(),
-			focusVis: b.FocusVisible(),
+	var (
+		paintInit bool
+		lastStamp uint64
+		lastSnap  *calendarCellSnap
+		lastFoc   bool
+		lastVis   bool
+		paintRev  uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		stamp := paintutil.TokenStamp(tokens.Get())
+		sn := snapMemo.Get()
+		foc := b.Focused()
+		vis := b.FocusVisible()
+		if !paintInit || stamp != lastStamp || sn != lastSnap || foc != lastFoc || vis != lastVis {
+			lastStamp, lastSnap, lastFoc, lastVis = stamp, sn, foc, vis
+			paintRev++
 		}
-	}, func(_, _ cellPaintWatch) {
+		return paintRev
+	}, func(_, _ uint64) {
+		if !paintInit {
+			paintInit = true
+			return
+		}
 		if b.Valid() {
 			b.Repaint()
 		}

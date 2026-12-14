@@ -8,6 +8,8 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/terrain"
 )
 
@@ -36,9 +38,9 @@ func TestActivityTerrainRepeatRetainsFlight(t *testing.T) {
 			s := terrainFixture(t)
 			hours := slices.Clone(s.Hours[:])
 			var calls, current []terrain.TerrainHour
-			o := terrain.ActivityTerrainOptions{Unit: "sessions", Height: 160, ShowSummary: true, ReduceMotion: true,
+			o := terrain.ActivityTerrainOptions{Unit: prop.Str("sessions"), Height: 160, ShowSummary: true,
 				OnSelect: func(h terrain.TerrainHour) { calls = append(calls, h) }}
-			tt := newPlotTester(t, func() {
+			tt := newReducedPlotTester(t, func() {
 				opts := o
 				opts.OnSelect = func(h terrain.TerrainHour) {
 					if o.OnSelect != nil {
@@ -103,9 +105,9 @@ func TestActivityTerrainRepeatRetainsFlight(t *testing.T) {
 func TestActivityTerrainHostChoicesDuringPolling(t *testing.T) {
 	s := terrainFixture(t)
 	hours := slices.Clone(s.Hours[:])
-	o := terrain.ActivityTerrainOptions{ShowSummary: true, ReduceMotion: true, Unit: "sessions"}
+	o := terrain.ActivityTerrainOptions{ShowSummary: true, Unit: prop.Str("sessions")}
 	config := ui.NewSignal(false)
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		ui.DynamicOn(config.Get, func(bool) {
 			opts := o
 			opts.OnSelect = func(h terrain.TerrainHour) {
@@ -136,7 +138,7 @@ func TestActivityTerrainHostChoicesDuringPolling(t *testing.T) {
 		t.Fatal("activation lost the current hour or the host's callback selection")
 	}
 	s.TopView = true
-	o.ShowSummary, o.Height, o.Unit = false, 180, "units"
+	o.ShowSummary, o.Height, o.Unit = false, 180, prop.Str("units")
 	o.FormatValue = func(x float64) string { return fmt.Sprintf("%.1f", x) }
 	replaceWeek(t, s, hours)
 	config.Set(true)
@@ -173,7 +175,8 @@ func TestActivityTerrainPollDuringHeightTransition(t *testing.T) {
 		hours := slices.Clone(s.Hours[:])
 		reduced := ui.NewSignal(true)
 		tt := newPlotTester(t, func() {
-			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Height: 200, ReduceMotionFunc: reduced.Get})
+			motion.Adopt(func() motion.Policy { return motion.Policy{ReduceMotion: reduced.Get()} })
+			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Height: 200})
 		}, 420, 330)
 		tt.Advance(time.Second)
 		reduced.Set(false)
@@ -209,8 +212,8 @@ func TestActivityTerrainPollDuringPointerGesture(t *testing.T) {
 				s.TopView = true
 				hours := slices.Clone(s.Hours[:])
 				var calls []terrain.TerrainHour
-				tt := newPlotTester(t, func() {
-					terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Height: 240, ReduceMotion: true,
+				tt := newReducedPlotTester(t, func() {
+					terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Height: 240,
 						OnSelect: func(h terrain.TerrainHour) { calls = append(calls, h) }})
 				}, 560, 400)
 				tt.Frame()

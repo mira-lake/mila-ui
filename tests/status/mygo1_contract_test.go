@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,39 +23,36 @@ func TestStatusDynamicThemedAndSymbolicColors(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Themed(scopedTheme).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(12), s.Gap(8)).Children(func() {
-				status.StatusIndicator(status.StatusIndicatorOptions{
-					State: status.StatusRunning,
-					Label: "Building",
+				status.StatusIndicator(func() status.State { return status.StatusRunning }, status.StatusIndicatorOptions{
+					Label: prop.Str("Building"),
 				})
-				status.TaskMarker(status.TaskMarkerOptions{
-					State: status.StatusDone,
-					Text:  "1",
+				status.TaskMarker(func() status.State { return status.StatusDone }, status.TaskMarkerOptions{
+					Text: prop.Str("1"),
 				})
 				symHost := ui.Box().Style(s.Size(20, 20))
-				status.SymbolWith(symHost, status.SymbolOptions{
-					State: status.StatusDone,
-					Color: s.Palette.Accent,
+				status.Symbol(symHost, func() status.State { return status.StatusDone }, status.SymbolOptions{
+					Color: func() s.Color { return s.Palette.Accent },
 				})
-				status.SessionStatusDot(status.SessionStatusOptions{
-					Tone:   status.SessionRunning,
-					Unread: true,
+				status.SessionStatusDot(func() status.SessionTone { return status.SessionRunning }, status.SessionStatusOptions{
+					Unread: prop.True,
 				})
-				status.Bar(status.BarOptions{
-					Label: "Services",
-					Statuses: []status.BarStatus{
-						{ID: "ok", Label: "Healthy", Color: s.Palette.Accent},
-						{ID: "err", Label: "Down", Color: s.Palette.Danger},
-					},
-					Segments: []status.BarSegment{
-						{ID: "s1", Status: "ok", Label: "API"},
-						{ID: "s2", Status: "err", Label: "DB"},
+				status.Bar([]status.BarSegment{
+					{ID: "s1", Status: "ok", Label: "API"},
+					{ID: "s2", Status: "err", Label: "DB"},
+				}, status.BarOptions{
+					Label: prop.Str("Services"),
+					Statuses: func() []status.BarStatus {
+						return []status.BarStatus{
+							{ID: "ok", Label: "Healthy", Color: s.Palette.Accent},
+							{ID: "err", Label: "Down", Color: s.Palette.Danger},
+						}
 					},
 					ShowLegend: true,
 				})
 				status.CompositionBar(100.0, []status.CompositionPart{
 					{Amount: 40, Color: s.Palette.Accent, Text: "Used 40%"},
 					{Amount: 20, Color: s.Palette.Danger, Text: "Error 20%"},
-				}, "Invalid")
+				}, status.CompositionOptions{Fallback: prop.Str("Invalid")})
 			})
 		})
 	}, testkit.WithSize(460, 360))
@@ -86,100 +84,90 @@ func TestStatusDynamicThemedAndSymbolicColors(t *testing.T) {
 
 func TestStatusStaticNilTypedNilAndConstantClosures(t *testing.T) {
 	var (
-		nilStateSig *ui.Signal[status.State]
-		nilSaveSig  *ui.Signal[status.SaveState]
+		nilSaveFn   func() status.SaveState
 		nilStrSig   *ui.Signal[string]
 		nilBoolSig  *ui.Signal[bool]
 		nilFloatSig *ui.Signal[float64]
-		nilColorSig *ui.Signal[s.Color]
 		nilPartsSig *ui.Signal[[]status.CompositionPart]
 		nilStateFn  func() status.State
 		nilPartsFn  func() []status.CompositionPart
+		nilIntFn    func() int
 	)
 	insp := &status.BarInspection{}
 	staticParts := []status.CompositionPart{{Amount: 50, Color: s.Palette.Accent, Text: "Half"}}
 	staticSegs := []status.BarSegment{{ID: "a", Status: status.BarOperational, Label: "Core"}}
 	staticCounts := map[status.BarStatusID]int{status.BarOperational: 1}
+	reduced := ui.NewSignal(true)
 
 	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Gap(4)).Children(func() {
-			// Typed-nil generic sources must never panic or report StaticEffects.
-			status.SaveFeedback(nilSaveSig, nilStrSig)
-			status.SessionProgramTag(nilStrSig, nilBoolSig)
-			status.CompositionBar(nilFloatSig, nilPartsSig, nilStrSig)
-			status.CompositionTrack(100.0, nilPartsFn, "Fallback")
-			status.Kbd(nilStrSig)
+		theme.WithReducedMotion(reduced, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Gap(4)).Children(func() {
+				// Typed-nil and nil generic sources must never panic or report StaticEffects.
+				status.SaveFeedback(nilSaveFn, nilStrSig)
+				status.SessionProgramTag(nilStrSig, nilBoolSig)
+				status.CompositionBar(nilFloatSig, nilPartsSig, status.CompositionOptions{})
+				status.CompositionTrack(100.0, nilPartsFn, status.CompositionOptions{Fallback: prop.Str("Fallback")})
+				status.Kbd(nilStrSig)
+				status.SessionWorkerBadge(nilIntFn, status.SessionWorkerBadgeOptions{})
+				status.SessionRunningBadge(nilIntFn, status.SessionRunningBadgeOptions{})
+				status.SessionShellBadge(nilIntFn, status.SessionShellBadgeOptions{})
+				status.SessionRuntimeTag(nil, status.SessionRuntimeOptions{})
 
-			markerHost := ui.Box().Style(s.Size(20, 20))
-			status.Symbol(markerHost, nilStateSig, nil, nilStrSig, nilColorSig, 16, nilBoolSig)
-			markerHost2 := ui.Box().Style(s.Size(20, 20))
-			status.Symbol(markerHost2, nilStateFn, nil, "ok", s.Palette.Accent, 16, false)
+				markerHost := ui.Box().Style(s.Size(20, 20))
+				status.Symbol(markerHost, nilStateFn, status.SymbolOptions{Size: 16})
+				markerHost2 := ui.Box().Style(s.Size(20, 20))
+				status.Symbol(markerHost2, nilStateFn, status.SymbolOptions{
+					Text:  prop.Str("ok"),
+					Color: func() s.Color { return s.Palette.Accent },
+					Size:  16,
+				})
 
-			// Constant-closure *Func overrides must never report StaticEffects.
-			status.StatusIndicator(status.StatusIndicatorOptions{
-				StateFunc:        func() status.State { return status.StatusRunning },
-				LabelFunc:        func() string { return "Constant indicator" },
-				ReduceMotionFunc: func() bool { return true },
-			})
-			status.TaskMarker(status.TaskMarkerOptions{
-				StateFunc:        func() status.State { return status.StatusDone },
-				TextFunc:         func() string { return "2" },
-				ReduceMotionFunc: func() bool { return true },
-			})
-			status.SessionStatusDot(status.SessionStatusOptions{
-				ToneFunc:         func() status.SessionTone { return status.SessionRunning },
-				UnreadFunc:       func() bool { return true },
-				ReduceMotionFunc: func() bool { return true },
-			})
-			status.SessionRuntimeTag(status.SessionRuntimeOptions{
-				KindFunc:    func() status.SessionRuntimeKind { return status.RuntimeAgent },
-				ProfileFunc: func() string { return "local" },
-			})
-			status.SessionWorktreeBadge(status.SessionWorktreeOptions{
-				BranchFunc: func() string { return "feat" },
-				LabelFunc:  func() string { return "Worktree" },
-			})
-			status.SessionRunningBadge(status.SessionRunningBadgeOptions{
-				CountFunc: func() int { return 1 },
-			})
-			status.SessionShellBadge(status.SessionShellBadgeOptions{
-				CountFunc: func() int { return 3 },
-			})
-			status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{
-				CountFunc: func() int { return 4 },
-				ToneFunc:  func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive },
-			})
-			status.CompositionBar(
-				func() float64 { return 100 },
-				func() []status.CompositionPart { return staticParts },
-				func() string { return "None" },
-			)
-			status.StableValue(status.ValueOptions{
-				LabelFunc:   func() string { return "Metric" },
-				ValueFunc:   func() string { return "42" },
-				KnownFunc:   func() bool { return true },
-				DetailFunc:  func() string { return "Exact" },
-				QualityFunc: func() string { return "Observed" },
-			})
-			status.LocalFeedback(status.LocalFeedbackOptions{
-				MessageFunc:     func() string { return "Failed" },
-				DetailFunc:      func() string { return "Timeout" },
-				ActionLabelFunc: func() string { return "Retry" },
-				OnActionFunc:    func() func() { return func() {} },
-			})
-			status.Bar(status.BarOptions{
-				LabelFunc:        func() string { return "Const bar" },
-				SegmentsFunc:     func() []status.BarSegment { return staticSegs },
-				InspectionFunc:   func() *status.BarInspection { return insp },
-				DisabledFunc:     func() bool { return false },
-				ReduceMotionFunc: func() bool { return true },
-			})
-			status.BarLegend(status.BarLegendOptions{
-				CountsFunc:       func() map[status.BarStatusID]int { return staticCounts },
-				ShowCountsFunc:   func() bool { return true },
-				InspectionFunc:   func() *status.BarInspection { return insp },
-				DisabledFunc:     func() bool { return false },
-				ReduceMotionFunc: func() bool { return true },
+				// Constant-closure options must never report StaticEffects.
+				status.StatusIndicator(func() status.State { return status.StatusRunning }, status.StatusIndicatorOptions{
+					Label: prop.Str("Constant indicator"),
+				})
+				status.TaskMarker(func() status.State { return status.StatusDone }, status.TaskMarkerOptions{
+					Text: prop.Str("2"),
+				})
+				status.SessionStatusDot(func() status.SessionTone { return status.SessionRunning }, status.SessionStatusOptions{
+					Unread: prop.True,
+				})
+				status.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeAgent }, status.SessionRuntimeOptions{
+					Profile: prop.Str("local"),
+				})
+				status.SessionWorktreeBadge(func() string { return "feat" }, status.SessionWorktreeOptions{
+					Label: prop.Str("Worktree"),
+				})
+				status.SessionRunningBadge(func() int { return 1 }, status.SessionRunningBadgeOptions{})
+				status.SessionShellBadge(func() int { return 3 }, status.SessionShellBadgeOptions{})
+				status.SessionWorkerBadge(func() int { return 4 }, status.SessionWorkerBadgeOptions{
+					Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive },
+				})
+				status.CompositionBar(
+					func() float64 { return 100 },
+					func() []status.CompositionPart { return staticParts },
+					status.CompositionOptions{Fallback: prop.Str("None")},
+				)
+				status.StableValue(func() string { return "42" }, status.ValueOptions{
+					Label:   prop.Str("Metric"),
+					Known:   prop.True,
+					Detail:  prop.Str("Exact"),
+					Quality: prop.Str("Observed"),
+				})
+				status.LocalFeedback(func() string { return "Failed" }, status.LocalFeedbackOptions{
+					Detail:      prop.Str("Timeout"),
+					ActionLabel: prop.Str("Retry"),
+					OnAction:    func() {},
+				})
+				status.Bar(func() []status.BarSegment { return staticSegs }, status.BarOptions{
+					Label:      prop.Str("Const bar"),
+					Inspection: insp,
+				})
+				status.BarLegend([]status.BarStatus(nil), status.BarLegendOptions{
+					Counts:     func() map[status.BarStatusID]int { return staticCounts },
+					ShowCounts: true,
+					Inspection: insp,
+				})
 			})
 		})
 	}, testkit.WithSize(460, 640))
@@ -191,7 +179,7 @@ func TestStatusStaticNilTypedNilAndConstantClosures(t *testing.T) {
 	}
 }
 
-func TestStatusFuncPrecedenceAndInPlaceSliceMutation(t *testing.T) {
+func TestStatusInPlaceSliceMutation(t *testing.T) {
 	partsBacking := []status.CompositionPart{
 		{Amount: 30, Color: s.Palette.Accent, Text: "Initial 30%"},
 	}
@@ -202,43 +190,24 @@ func TestStatusFuncPrecedenceAndInPlaceSliceMutation(t *testing.T) {
 	}
 	segsSig := ui.NewSignalFunc(segsBacking, nil)
 
-	retryLog := ""
-	retryFn := ui.NewSignalFunc(func() { retryLog = "first" }, nil)
-
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Padding(8), s.Gap(8)).Children(func() {
-			status.StableValue(status.ValueOptions{
-				Label:     "StaticLabel",
-				LabelFunc: func() string { return "DynamicLabel" },
-				Value:     "StaticVal",
-				ValueFunc: func() string { return "DynamicVal" },
-				Known:     false,
-				KnownFunc: func() bool { return true },
+			status.StableValue("DynamicVal", status.ValueOptions{
+				Label: prop.Str("DynamicLabel"),
+				Known: prop.True,
 			})
-			status.CompositionBar(100.0, partsSig, "Invalid")
-			status.Bar(status.BarOptions{
-				Label:        "StaticBar",
-				LabelFunc:    func() string { return "DynamicBar" },
-				SegmentsFunc: segsSig.Get,
-				ShowLegend:   true,
-				ShowCounts:   true,
-			})
-			status.LocalFeedback(status.LocalFeedbackOptions{
-				Message:     "Err",
-				ActionLabel: "Retry Now",
-				OnActionFunc: func() func() {
-					return retryFn.Get()
-				},
+			status.CompositionBar(100.0, partsSig, status.CompositionOptions{Fallback: prop.Str("Invalid")})
+			status.Bar(segsSig, status.BarOptions{
+				Label:      prop.Str("DynamicBar"),
+				ShowLegend: true,
+				ShowCounts: true,
 			})
 		})
 	}, testkit.WithSize(420, 340))
 	tt := h.Tester
 
-	if !tt.HasText("DynamicLabel") || tt.HasText("StaticLabel") {
-		t.Fatalf("*Func must override static ValueOptions: texts=%v", tt.Texts())
-	}
-	if !tt.HasText("DynamicVal") || tt.HasText("StaticVal") {
-		t.Fatalf("ValueFunc must override Value: texts=%v", tt.Texts())
+	if !tt.HasText("DynamicLabel") || !tt.HasText("DynamicVal") {
+		t.Fatalf("ValueOptions content missing: texts=%v", tt.Texts())
 	}
 	if !tt.HasText("Initial 30%") {
 		t.Fatalf("initial composition part missing: %v", tt.Texts())
@@ -257,14 +226,6 @@ func TestStatusFuncPrecedenceAndInPlaceSliceMutation(t *testing.T) {
 	if !tt.HasText("Mutated 75%") || tt.HasText("Initial 30%") {
 		t.Fatalf("in-place composition slice mutation did not propagate: %v", tt.Texts())
 	}
-
-	retryFn.Set(func() { retryLog = "second" })
-	if err := tt.Click("Retry Now"); err != nil {
-		t.Fatal(err)
-	}
-	if retryLog != "second" {
-		t.Fatalf("retry callback invoked %q, want %q", retryLog, "second")
-	}
 }
 
 func TestStatusSubtreeRTLPurePaintAndZeroIdleFrames(t *testing.T) {
@@ -278,24 +239,17 @@ func TestStatusSubtreeRTLPurePaintAndZeroIdleFrames(t *testing.T) {
 			Disabled(disSig).
 			Style(s.Width(s.Fill), s.Padding(12), s.Gap(8)).
 			Children(func() {
-				status.StatusIndicator(status.StatusIndicatorOptions{
-					StateFunc:        stateSig.Get,
-					Label:            "Syncing",
-					ReduceMotionFunc: reduceSig.Get,
-				})
-				status.TaskMarker(status.TaskMarkerOptions{
-					StateFunc:        stateSig.Get,
-					ReduceMotionFunc: reduceSig.Get,
-				})
-				status.SessionStatusDot(status.SessionStatusOptions{
-					Tone:             status.SessionRunning,
-					Unread:           true,
-					ReduceMotionFunc: reduceSig.Get,
-				})
-				status.Bar(status.BarOptions{
-					Label:            "History",
-					Segments:         []status.BarSegment{{ID: "1", Status: status.BarOperational}, {ID: "2", Status: status.BarDegraded}},
-					ReduceMotionFunc: reduceSig.Get,
+				theme.WithReducedMotion(reduceSig, func() {
+					status.StatusIndicator(stateSig.Get, status.StatusIndicatorOptions{
+						Label: prop.Str("Syncing"),
+					})
+					status.TaskMarker(stateSig.Get, status.TaskMarkerOptions{})
+					status.SessionStatusDot(func() status.SessionTone { return status.SessionRunning }, status.SessionStatusOptions{
+						Unread: prop.True,
+					})
+					status.Bar([]status.BarSegment{{ID: "1", Status: status.BarOperational}, {ID: "2", Status: status.BarDegraded}}, status.BarOptions{
+						Label: prop.Str("History"),
+					})
 				})
 			})
 	}, testkit.WithSize(420, 260))
@@ -345,17 +299,25 @@ func TestStatusSubtreeRTLPurePaintAndZeroIdleFrames(t *testing.T) {
 	}
 }
 
-func TestLocalFeedbackZeroFrameAncestorDisableAndClosureSwap(t *testing.T) {
+func TestLocalFeedbackZeroFrameAncestorDisableAndRemountSwap(t *testing.T) {
 	ancDis := ui.NewSignal(false)
 	calls := []string{}
-	actionSig := ui.NewSignalFunc(func() { calls = append(calls, "first") }, nil)
+	stage := ui.NewSignal(1)
 
 	h := testkit.New(t, func() {
 		ui.Column().Disabled(ancDis).Style(s.Padding(12), s.Gap(8)).Children(func() {
-			status.LocalFeedback(status.LocalFeedbackOptions{
-				Message:      "Disconnected",
-				ActionLabel:  "Reconnect",
-				OnActionFunc: actionSig.Get,
+			ui.DynamicOn(stage.Get, func(n int) {
+				tag := "first"
+				switch n {
+				case 2:
+					tag = "second"
+				case 3:
+					tag = "third"
+				}
+				status.LocalFeedback("Disconnected", status.LocalFeedbackOptions{
+					ActionLabel: prop.Str("Reconnect"),
+					OnAction:    func() { calls = append(calls, tag) },
+				})
 			})
 		})
 	}, testkit.WithSize(360, 180))
@@ -386,16 +348,17 @@ func TestLocalFeedbackZeroFrameAncestorDisableAndClosureSwap(t *testing.T) {
 		t.Fatalf("off-element release fired recovery action: %v", calls)
 	}
 
-	// Swap OnActionFunc while enabled and verify keyboard activation calls new closure once.
-	actionSig.Set(func() { calls = append(calls, "second") })
+	// Remount with new callback and verify keyboard activation calls new closure once.
+	stage.Set(2)
 	tt.Frame()
+	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeySpace)
 	if len(calls) != 1 || calls[0] != "second" {
 		t.Fatalf("keyboard activation after swap/abort = %v, want [second]", calls)
 	}
 
-	// Swap OnActionFunc again and click: invokes newest closure exactly once.
-	actionSig.Set(func() { calls = append(calls, "third") })
+	// Remount again and click: invokes newest closure exactly once.
+	stage.Set(3)
 	tt.Frame()
 	if err := tt.Click("Reconnect"); err != nil {
 		t.Fatal(err)
@@ -405,15 +368,17 @@ func TestLocalFeedbackZeroFrameAncestorDisableAndClosureSwap(t *testing.T) {
 	}
 }
 
-func TestBarLegendInspectionSwapCancelsInFlightPress(t *testing.T) {
+func TestBarLegendDynamicOnInspectionSwapCancelsInFlightPress(t *testing.T) {
 	inspA := &status.BarInspection{}
 	inspB := &status.BarInspection{}
 	inspSig := ui.NewSignal(inspA)
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(12)).Children(func() {
-			status.BarLegend(status.BarLegendOptions{
-				InspectionFunc: inspSig.Get,
+			ui.DynamicOn(inspSig.Get, func(insp *status.BarInspection) {
+				status.BarLegend([]status.BarStatus(nil), status.BarLegendOptions{
+					Inspection: insp,
+				})
 			})
 		})
 	}, testkit.WithSize(460, 140))
@@ -426,64 +391,128 @@ func TestBarLegendInspectionSwapCancelsInFlightPress(t *testing.T) {
 	}
 	pt := ui.Point{X: r.X + r.W/2, Y: r.Y + r.H/2}
 
-	// 1. Pointer press under A -> swap to B -> release: must not pin B or A.
+	// Pointer press under A -> remount to B via DynamicOn -> release: must not pin B or A.
 	tt.MoveTo(pt)
 	tt.Press(pt, 0)
 	inspSig.Set(inspB)
-	tt.Release(pt)
-	if inspA.Pinned() != "" || inspB.Pinned() != "" {
-		t.Fatalf("A->B swap leaked press: A=%q B=%q", inspA.Pinned(), inspB.Pinned())
-	}
-
-	// 2. Pointer press under B -> swap B -> nil (observable) -> B -> release: must not pin B.
-	tt.Press(pt, 0)
-	inspSig.Set(nil)
 	tt.Frame()
-	inspSig.Set(inspB)
 	tt.Release(pt)
-	if inspB.Pinned() != "" {
-		t.Fatalf("B->nil->B swap leaked press: B=%q", inspB.Pinned())
-	}
-
-	// 3. Space press under B -> swap to A -> Space release: must not pin A.
-	tt.KeyPress(0, ui.KeySpace)
-	inspSig.Set(inspA)
-	tt.KeyRelease(0, ui.KeySpace)
 	if inspA.Pinned() != "" || inspB.Pinned() != "" {
-		t.Fatalf("Space press swap leaked: A=%q B=%q", inspA.Pinned(), inspB.Pinned())
+		t.Fatalf("A->B remount leaked press: A=%q B=%q", inspA.Pinned(), inspB.Pinned())
 	}
 
-	// 4. Fresh independent click under A pins A cleanly.
+	// Fresh independent click under B pins B cleanly.
 	if err := tt.Click(lbl); err != nil {
 		t.Fatal(err)
 	}
-	if inspA.Pinned() != status.BarOperational || inspB.Pinned() != "" {
-		t.Fatalf("fresh click after swap failed: A=%q B=%q", inspA.Pinned(), inspB.Pinned())
+	if inspA.Pinned() != "" || inspB.Pinned() != status.BarOperational {
+		t.Fatalf("fresh click after remount failed: A=%q B=%q", inspA.Pinned(), inspB.Pinned())
 	}
+}
+
+func TestStatusDisabledContracts(t *testing.T) {
+	t.Run("LocalFeedback", func(t *testing.T) {
+		calls := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return status.LocalFeedback("Sync paused", status.LocalFeedbackOptions{
+					ActionLabel: prop.Str("Retry"),
+					OnAction:    func() { calls++ },
+				})
+			},
+			Trigger: func(h *testkit.Harness) {
+				if r, ok := h.Find("Retry"); ok {
+					h.ClickRect(r)
+				}
+			},
+			Fires: func() int { return calls },
+		})
+	})
+
+	t.Run("BarLegend", func(t *testing.T) {
+		insp := &status.BarInspection{}
+		lbl := status.DefaultBarStatuses()[0].Label
+		fires := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return status.BarLegend([]status.BarStatus(nil), status.BarLegendOptions{
+					Inspection: insp,
+				})
+			},
+			Trigger: func(h *testkit.Harness) {
+				prev := insp.Pinned()
+				if r, ok := h.Find(lbl); ok {
+					h.ClickRect(r)
+				}
+				if insp.Pinned() != prev {
+					fires++
+				}
+			},
+			Fires: func() int { return fires },
+		})
+	})
+
+	t.Run("Bar", func(t *testing.T) {
+		segs := []status.BarSegment{
+			{ID: "p1", Status: status.BarOperational, Label: "Period One"},
+			{ID: "p2", Status: status.BarDegraded, Label: "Period Two"},
+		}
+		opened := 0
+		testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+			Build: func() ui.Element {
+				return status.Bar(segs, status.BarOptions{Label: prop.Str("ContractBar")})
+			},
+			Trigger: func(h *testkit.Harness) {
+				for _, n := range h.AccessAll() {
+					if n.Role == ui.RoleGroup && len(n.Name) >= len("ContractBar") && n.Name[:len("ContractBar")] == "ContractBar" {
+						h.MoveTo(ui.Point{X: n.Bounds.X + n.Bounds.W*0.75, Y: n.Bounds.Y + n.Bounds.H/2})
+						h.Frame()
+						if _, ok := h.AccessByRole(ui.RoleTooltip, ""); ok {
+							opened++
+						}
+						h.MoveTo(ui.Point{X: 2, Y: 2})
+						h.Advance(250 * time.Millisecond)
+						h.Frame()
+						return
+					}
+				}
+			},
+			Fires: func() int { return opened },
+		})
+	})
 }
 
 func TestSymbolLeafNodesAndInvalidElementSafe(t *testing.T) {
 	clicks := 0
 	var deadEl ui.Element
 	showDead := ui.NewSignal(true)
+	reduced := ui.NewSignal(true)
 
 	h := testkit.New(t, func() {
-		ui.Column().Style(s.Padding(12), s.Gap(8)).Children(func() {
-			row := ui.Row().Style(s.Padding(4), s.Gap(6)).OnClick(func() { clicks++ }).Label("HostRow")
-			row.Children(func() {
-				box := ui.Box().Style(s.Size(18, 18))
-				status.Symbol(box, status.StatusDone, nil, "", s.Palette.Accent, 16, true)
+		theme.WithReducedMotion(reduced, func() {
+			ui.Column().Style(s.Padding(12), s.Gap(8)).Children(func() {
+				row := ui.Row().Style(s.Padding(4), s.Gap(6)).OnClick(func() { clicks++ }).Label("HostRow")
+				row.Children(func() {
+					box := ui.Box().Style(s.Size(18, 18))
+					status.Symbol(box, func() status.State { return status.StatusDone }, status.SymbolOptions{
+						Color: func() s.Color { return s.Palette.Accent },
+						Size:  16,
+					})
 
-				txt := ui.Text("PlainText")
-				status.SymbolWith(txt, status.SymbolOptions{State: status.StatusRunning, ReduceMotion: true})
+					txt := ui.Text("PlainText")
+					status.Symbol(txt, func() status.State { return status.StatusRunning }, status.SymbolOptions{})
+				})
+				lnk := ui.Link("StandaloneLink", "https://example.invalid")
+				status.Symbol(lnk, func() status.State { return status.StatusFailed }, status.SymbolOptions{
+					Color: func() s.Color { return s.Palette.Danger },
+					Size:  16,
+				})
+				ui.Show(showDead, func() {
+					deadEl = ui.Box().Style(s.Size(16, 16))
+				})
+				// Zero element must no-op without panic.
+				status.Symbol(ui.Element{}, func() status.State { return status.StatusDone }, status.SymbolOptions{})
 			})
-			lnk := ui.Link("StandaloneLink", "https://example.invalid")
-			status.Symbol(lnk, status.StatusFailed, nil, "", s.Palette.Danger, 16, true)
-			ui.Show(showDead, func() {
-				deadEl = ui.Box().Style(s.Size(16, 16))
-			})
-			// Zero element must no-op without panic.
-			status.SymbolWith(ui.Element{}, status.SymbolOptions{State: status.StatusDone})
 		})
 	}, testkit.WithSize(400, 180))
 	tt := h.Tester
@@ -495,10 +524,10 @@ func TestSymbolLeafNodesAndInvalidElementSafe(t *testing.T) {
 		t.Fatalf("parent clicks = %d, want 1", clicks)
 	}
 
-	// Dispose deadEl then invoke SymbolWith on stale element: must no-op cleanly.
+	// Dispose deadEl then invoke Symbol on stale element: must no-op cleanly.
 	showDead.Set(false)
 	tt.Frame()
-	status.SymbolWith(deadEl, status.SymbolOptions{State: status.StatusDone})
+	status.Symbol(deadEl, func() status.State { return status.StatusDone }, status.SymbolOptions{})
 }
 
 func TestStatusQueriesOutsideWindowAndLocalizedInsideWindow(t *testing.T) {
@@ -563,21 +592,20 @@ func TestRunningTaskMarkerReduceMotionZeroTimers(t *testing.T) {
 	h := testkit.New(t, func() {
 		motion.Adopt(policySig)
 		ui.Row().Style(s.Padding(12)).Children(func() {
-			status.TaskMarker(status.TaskMarkerOptions{
-				State:            status.StatusRunning,
-				ReduceMotionFunc: localReduce.Get,
+			theme.WithReducedMotion(localReduce, func() {
+				status.TaskMarker(func() status.State { return status.StatusRunning }, status.TaskMarkerOptions{})
 			})
 		})
 	}, testkit.WithSize(160, 80))
 	tt := h.Tester
 
-	// Local ReduceMotion toggled on while keeping State == StatusRunning.
+	// Scoped ReduceMotion toggled on while keeping State == StatusRunning.
 	localReduce.Set(true)
 	tt.Frame()
 	for range 3 {
 		tt.Advance(200 * time.Millisecond)
 		if tt.Timers() != 0 || tt.FrameRequested() {
-			t.Fatalf("Running TaskMarker with local ReduceMotion left idle work: timers=%d frameReq=%v", tt.Timers(), tt.FrameRequested())
+			t.Fatalf("Running TaskMarker with scoped ReduceMotion left idle work: timers=%d frameReq=%v", tt.Timers(), tt.FrameRequested())
 		}
 	}
 
@@ -601,20 +629,23 @@ func TestBarCustomAccentTextThemeUpdateRefreshesBarAndLegendPixels(t *testing.T)
 	t2 := base
 	t2.AccentText = s.RGB(210, 40, 180)
 	scoped := ui.NewSignal(&t1)
+	reduced := ui.NewSignal(true)
 
 	h := testkit.New(t, func() {
 		ui.Themed(scoped).Children(func() {
-			ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
-				status.Bar(status.BarOptions{
-					Label: "CustomPaletteBar",
-					Statuses: []status.BarStatus{
-						{ID: "custom", Label: "CustomTone", Color: s.Palette.AccentText},
-					},
-					Segments: []status.BarSegment{
+			theme.WithReducedMotion(reduced, func() {
+				ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
+					status.Bar([]status.BarSegment{
 						{ID: "s1", Status: "custom", Label: "Slot 1"},
-					},
-					ShowLegend:   true,
-					ReduceMotion: true,
+					}, status.BarOptions{
+						Label: prop.Str("CustomPaletteBar"),
+						Statuses: func() []status.BarStatus {
+							return []status.BarStatus{
+								{ID: "custom", Label: "CustomTone", Color: s.Palette.AccentText},
+							}
+						},
+						ShowLegend: true,
+					})
 				})
 			})
 		})
@@ -668,19 +699,20 @@ func TestBarCustomAccentTextThemeUpdateRefreshesBarAndLegendPixels(t *testing.T)
 	}
 }
 
-func TestStatusHostProbeCoalescesInFlightABBAAndCancelsOnUnmount(t *testing.T) {
+func TestStatusThemeObserverCoalescesInFlightABBAAndCancelsOnUnmount(t *testing.T) {
 	themeA := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceLight}).Theme
 	themeB := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark}).Theme
 	scoped := ui.NewSignal(themeA)
 	mounted := ui.NewSignal(true)
+	reduced := ui.NewSignal(true)
 
 	h := testkit.New(t, func() {
 		ui.Themed(scoped).Children(func() {
-			ui.Show(mounted, func() {
-				status.StatusIndicator(status.StatusIndicatorOptions{
-					State:        status.StatusDone,
-					Label:        "CoalesceCheck",
-					ReduceMotion: true,
+			theme.WithReducedMotion(reduced, func() {
+				ui.Show(mounted, func() {
+					status.StatusIndicator(func() status.State { return status.StatusDone }, status.StatusIndicatorOptions{
+						Label: prop.Str("CoalesceCheck"),
+					})
 				})
 			})
 		})
@@ -714,19 +746,20 @@ func TestStatusHostProbeCoalescesInFlightABBAAndCancelsOnUnmount(t *testing.T) {
 
 func TestBarTooltipFollowsPureVerticalMovement(t *testing.T) {
 	spacerH := ui.NewSignal[float32](20)
+	reduced := ui.NewSignal(true)
 
 	h := testkit.New(t, func() {
-		ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
-			ui.Box().Style(s.Width(s.Fill), s.Dynamic(func() s.Attr {
-				return s.Height(spacerH.Get())
-			}))
-			status.Bar(status.BarOptions{
-				Label: "VerticalTrackBar",
-				Segments: []status.BarSegment{
+		theme.WithReducedMotion(reduced, func() {
+			ui.Column().Style(s.Width(s.Fill), s.Padding(12)).Children(func() {
+				ui.Box().Style(s.Width(s.Fill), s.Dynamic(func() s.Attr {
+					return s.Height(spacerH.Get())
+				}))
+				status.Bar([]status.BarSegment{
 					{ID: "p1", Status: status.BarOperational, Label: "Period Alpha"},
 					{ID: "p2", Status: status.BarDegraded, Label: "Period Beta"},
-				},
-				ReduceMotion: true,
+				}, status.BarOptions{
+					Label: prop.Str("VerticalTrackBar"),
+				})
 			})
 		})
 	}, testkit.WithSize(420, 340))

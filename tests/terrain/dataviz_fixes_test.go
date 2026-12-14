@@ -7,18 +7,17 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/terrain"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestActivityTerrainUsesSharedSegmentedControl(t *testing.T) {
 	s := terrainFixture(t)
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{
-			Label:        "Activity",
-			Unit:         "sessions",
-			ReduceMotion: true,
-		})
+			Unit: prop.Str("sessions"),
+		}).Label("Activity")
 	}, 800, 600)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
@@ -65,13 +64,11 @@ func TestActivityTerrainWeekdayBadgeDoesNotTruncateAndFocusStaysClear(t *testing
 	if err := s.Replace(days, hours); err != nil {
 		t.Fatal(err)
 	}
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		terrain.ActivityTerrain(&s, terrain.ActivityTerrainOptions{
-			Label:        "Activity",
-			Unit:         "次",
-			Height:       320,
-			ReduceMotion: true,
-		})
+			Unit:   prop.Str("次"),
+			Height: 320,
+		}).Label("Activity")
 	}, 800, 520)
 	tt.SetLocale("zh-Hans")
 	tt.Frame()
@@ -136,14 +133,12 @@ func TestActivityTerrainDarkAndOLEDLevel0LegendSwatchHasBorder(t *testing.T) {
 			app := theme.NewAppearance(theme.AppearanceOptions{Mode: tc.mode})
 			tok := app.Tokens()
 			s := terrainFixture(t)
-			tt := newPlotTester(t, func() {
+			tt := newReducedPlotTester(t, func() {
 				theme.AdoptAppearance(app)
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(tok.Surface.Canvas), style.Padding(16)).Children(func() {
 					terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{
-						Label:        "Activity",
-						Height:       260,
-						ReduceMotion: true,
-					})
+						Height: 260,
+					}).Label("Activity")
 				})
 			}, 720, 460)
 			tt.SetLocale("en")

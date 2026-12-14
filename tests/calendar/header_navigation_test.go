@@ -8,13 +8,15 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestCalendarPairSharesTrailingNavigation(t *testing.T) {
 	var state calendar.State
+	val := newCalValue(calendar.CalendarValue{})
 	tt := testkit.New(t, func() {
-		calendar.Calendar(&state, calendar.Options{Months: 2, Today: calDay(2026, 11, 12)})
+		calendar.Calendar(&state, val, calendar.Options{Months: 2, Today: constTime(calDay(2026, 11, 12))})
 	}, testkit.WithSize(900, 500), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("zh-Hans")
 	if !tt.HasText("2026年11月") || !tt.HasText("2026年12月") {
@@ -42,8 +44,9 @@ func TestCalendarSingleVisibleMonthKeepsForwardNavigation(t *testing.T) {
 	for _, months := range []int{1, 2} {
 		t.Run(strconv.Itoa(months), func(t *testing.T) {
 			var state calendar.State
+			val := newCalValue(calendar.CalendarValue{})
 			tt := testkit.New(t, func() {
-				calendar.Calendar(&state, calendar.Options{Months: months, Today: calDay(2026, 11, 12)})
+				calendar.Calendar(&state, val, calendar.Options{Months: months, Today: constTime(calDay(2026, 11, 12))})
 			}, testkit.WithSize(390, 500), testkit.WithMode(theme.AppearanceLight))
 			tt.SetLocale("zh-Hans")
 			calClick(t, tt.Tester, "下一页")
@@ -56,8 +59,9 @@ func TestCalendarSingleVisibleMonthKeepsForwardNavigation(t *testing.T) {
 
 func TestCalendarHeadingLeavesHeaderWhitespaceInactive(t *testing.T) {
 	var state calendar.State
+	val := newCalValue(calendar.CalendarValue{})
 	tt := testkit.New(t, func() {
-		calendar.Calendar(&state, calendar.Options{Today: calDay(2026, 11, 12)})
+		calendar.Calendar(&state, val, calendar.Options{Today: constTime(calDay(2026, 11, 12))})
 	}, testkit.WithSize(390, 500), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
 	heading, ok := tt.AccessByRole(ui.RoleButton, "November 2026")
@@ -81,12 +85,14 @@ func TestCalendarHeadingLeavesHeaderWhitespaceInactive(t *testing.T) {
 
 func TestCalendarReadOnlySecondHeadingOpensItsYear(t *testing.T) {
 	today := calDay(2026, 12, 12)
-	value := calendar.CalendarValue{DateRange: calendar.DateRange{Start: today, End: today}}
+	value := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: today, End: today}})
 	var state calendar.State
 	var picks int
 	tt := testkit.New(t, func() {
-		calendar.Calendar(&state, calendar.Options{
-			Today: today, Value: value, Months: 2, ReadOnly: true,
+		calendar.Calendar(&state, value, calendar.Options{
+			Today:    constTime(today),
+			Months:   2,
+			ReadOnly: prop.Flag(true),
 			OnChange: func(calendar.CalendarValue) { picks++ },
 		})
 	}, testkit.WithSize(900, 500), testkit.WithMode(theme.AppearanceLight))
@@ -103,9 +109,10 @@ func TestCalendarReadOnlySecondHeadingOpensItsYear(t *testing.T) {
 
 func TestCalendarHeaderChevronsPointInReadingDirection(t *testing.T) {
 	var state calendar.State
+	val := newCalValue(calendar.CalendarValue{})
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(20)).Children(func() {
-			calendar.Calendar(&state, calendar.Options{Today: calDay(2026, 11, 12)})
+			calendar.Calendar(&state, val, calendar.Options{Today: constTime(calDay(2026, 11, 12))})
 		})
 	}, testkit.WithSize(600, 450), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")

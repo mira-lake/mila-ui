@@ -10,6 +10,7 @@ Example imports for this page:
 ```go
 import (
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 ```
 
@@ -37,7 +38,7 @@ if err := state.Replace(chart.BarChartSnapshot{
 
 view := func() {
 	chart.BarChart(&state, chart.BarChartOptions{
-		Label: "Project usage", Unit: "kToken", Height: 250,
+		Label: prop.Str("Project usage"), Unit: prop.Str("kToken"), Height: 250,
 		Mode: chart.BarGrouped,
 	})
 }
@@ -110,13 +111,14 @@ it. Standard/grouped charts support signed values around zero. `NegativeColor`
 can deliberately distinguish negative bars from the series' ordinary color.
 
 The chart animates changes in bar values and positions by original ID.
-`ReduceMotion` or the system preference snaps geometry to its current target.
-Bind `LoadingFunc` and `ErrorFunc` to signal getters for refresh status.
+`theme.WithReducedMotion` or the system preference snaps geometry to its current target.
+Bind `Loading` and `Error` to signal getters for refresh status, and disable via
+`.Disabled(...)` on the returned `ui.Element`.
 Status changes preserve the mounted plot and its keyboard focus.
 A resting pointer does not override a keyboard choice merely because the plot
 moved or its host changed scale. A fresh primary press takes inspection back
-before click activation. Use `HorizontalFunc` and
-`RangeFunc` to change orientation and domain in place. A newly mounted chart
+before click activation. Bind `Range` to a getter to change the domain in place,
+and wrap static layout switches (`Horizontal`, `Mode`) in `ui.DynamicOn`. A newly mounted chart
 uses its own state's inspection. No animation timer runs at rest, and the
 host owns data collection.
 
@@ -151,8 +153,8 @@ affecting the default forms above:
   model. Moving the pointer directly over a bar mark emphasizes that series
   row inside the floating readout.
 - `Height` defaults to `250` DIP when left `<= 0` or non-finite.
-- `HighlightSeriesID` accepts an external series highlight from a host-owned
-  series list or legend. Bind `HighlightSeriesIDFunc` to a signal getter for live changes.
+- `HighlightSeriesID` (`prop.Text`) accepts an external series highlight from a host-owned
+  series list or legend; pass a signal getter for live changes.
   The external highlight yields to an active built-in legend hover or visible
   keyboard focus (`FocusVisible`) and ignores hidden series. `OnVisibilityChange`
   reports built-in legend visibility toggles after state commits, and

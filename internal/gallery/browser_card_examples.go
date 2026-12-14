@@ -83,7 +83,7 @@ func renderMessageRailCard(selection *string, chapters bool) {
 	}
 	ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Center), style.Gap(theme.SpaceControl)).Children(func() {
 		messagenav.Rail(&messagenav.State{}, entries.Get, messagenav.Options{
-			LabelFunc: func() string { return messageNavText("Label") }, Height: 132, ActiveIDFunc: func() string { return active().ID }, OnNavigate: func(id string) { *selection = id; chosen.Set(id) },
+			Label: func() string { return messageNavText("Label") }, Height: 132, ActiveID: func() string { return active().ID }, OnNavigate: func(id string) { *selection = id; chosen.Set(id) },
 		}).Key("turns")
 		ui.Column().Style(style.Grow(1), style.MinWidth(0), style.Gap(theme.SpaceMicro)).Children(func() {
 			ui.Text(func() string { return active().Meta }).Style(paintutil.CaptionSize(theme.TokensOf()), style.TextColor(style.Palette.TextMuted))
@@ -95,14 +95,14 @@ func renderMessageRailCard(selection *string, chapters bool) {
 func renderAttachmentCard(_ *State) {
 	c := ui.Current()
 	speechbubble.Bubble(speechbubble.Options{
-		TextFunc:        func() string { return messageCopy(c.Locale(), "PreviewCaption") },
+		Text:            func() string { return messageCopy(c.Locale(), "PreviewCaption") },
 		MaxWidth:        240,
-		MetadataFunc:    func() string { return messageCopy(c.Locale(), "Meta0") },
+		Metadata:        func() string { return messageCopy(c.Locale(), "Meta0") },
 		AttachmentCount: 1,
 		PreviewLines:    -1,
 		Attachments: func() {
 			ui.Column().Style(style.Width(192), style.MaxWidth(style.Percent(100)), style.MinWidth(0)).Children(func() {
-				speechbubble.Attachment(speechbubble.AttachmentOptions{Name: "design-spec.pdf", Metadata: "1.8 MB"})
+				speechbubble.Attachment(speechbubble.AttachmentOptions{Name: prop.Str("design-spec.pdf"), Metadata: prop.Str("1.8 MB")})
 			})
 		},
 	})

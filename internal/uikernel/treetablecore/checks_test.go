@@ -117,7 +117,7 @@ func TestDisabledAncestorRetainsDescendantCheckAcrossReplacement(t *testing.T) {
 	tr.SetChecked("platform", true)
 	rows := sampleRows()
 	rows[0].Disabled = true
-	if err := tr.ReplaceRows(rows); err != nil {
+	if err := tr.ReplaceRows(treetablecore.RowSlice(rows)); err != nil {
 		t.Fatal(err)
 	}
 	if tr.CanSelect("prod") || tr.CheckState("platform") != treetablecore.CheckOff ||
@@ -125,7 +125,7 @@ func TestDisabledAncestorRetainsDescendantCheckAcrossReplacement(t *testing.T) {
 		t.Fatal("disabled ancestor did not suppress eligibility while retaining leaf check")
 	}
 	tr.SetAllChecked(false)
-	if err := tr.ReplaceRows(sampleRows()); err != nil {
+	if err := tr.ReplaceRows(treetablecore.RowSlice(sampleRows())); err != nil {
 		t.Fatal(err)
 	}
 	if got := tr.CheckedLeafIDs(); !slices.Equal(got, []string{"prod", "stage"}) {

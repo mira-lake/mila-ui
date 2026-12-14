@@ -5,12 +5,14 @@ import (
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlay"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlaychrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
-	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -41,27 +43,15 @@ const (
 // DrawerOptions configures a window-edge modal. Width defaults to 460 DIP and
 // clamps to the viewport. Below 720 DIP the panel fills the window. Title and
 // Description name the native dialog. Zero Scrim preserves the default modal
-// scrim. ReduceMotion makes enter and exit transitions immediate in addition
-// to system reduced-motion preferences.
-// Optional *Func fields override their static counterparts reactively when non-nil.
+// scrim.
 type DrawerOptions struct {
-	Title            string
-	TitleFunc        func() string
-	Description      string
-	DescriptionFunc  func() string
-	Side             DrawerSide
-	SideFunc         func() DrawerSide
-	Scrim            DrawerScrim
-	ScrimFunc        func() DrawerScrim
-	Width            float32
-	WidthFunc        func() float32
-	Disabled         bool
-	DisabledFunc     func() bool
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
-	OpenFunc         func() *ui.Signal[bool]
-	Configure        func(panel ui.Element)
-	OnDismiss        func()
+	Title       prop.Text
+	Description prop.Text
+	Side        DrawerSide
+	Scrim       DrawerScrim
+	Width       float32
+	Configure   func(panel ui.Element)
+	OnDismiss   func()
 }
 
 var drawerSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 300 * time.Millisecond}}
@@ -72,140 +62,146 @@ var drawerSpring = ui.Animation{Spring: ui.SpringOptions{Duration: 300 * time.Mi
 //
 // Native DialogBase owns modal focus and focus return. The panel remains modal
 // and hit-testable until its exit finishes, then returns focus. Reopening during
-// exit retargets the native spring from its current position. ReduceMotion makes
-// changes immediate with zero pending frames. Passing a nil open signal renders
-// nothing safely.
+// exit retargets the native spring from its current position. Scoped or window
+// reduced motion makes changes immediate with zero pending frames. Passing a
+// nil open signal renders nothing safely.
 func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll *ui.ScrollState) {
-	owner := modalOwner()
-	if open == nil && o.OpenFunc == nil {
+	owner := paintutil.InertOwner()
+	if open == nil {
 		return
 	}
 
 	c := ui.Current()
 	winSize := c.Size()
 	winHidden := c.WindowHidden()
-	probe := paintutil.ObserveHost(owner)
-	tokens := probe.Tokens()
+	winActive := c.WindowActive()
+	tokens, ownerDis := observeOwner(owner)
 	dirReader := mount.WatchDirection(c, owner)
-	reduced := mount.Reduced(o.ReduceMotion, o.ReduceMotionFunc)
+	reduced := motion.Reduced(false)
 
-	title := textSource(o.Title, o.TitleFunc)
-	desc := textSource(o.Description, o.DescriptionFunc)
-	readWidth, _, _ := readers.Initial(o.Width, o.WidthFunc)
-	readDisabled, _, _ := readers.InitialBool(o.Disabled, o.DisabledFunc)
-	disReader := combinedDisabledReader{readSync: readDisabled, probe: probe}
+	alive := mount.Alive()
+	var disabledAtInput bool
+	available := func() bool {
+		dis := ownerDis.Get()
+		return !dis && !disabledAtInput
+	}
+	availablePeek := func() bool {
+		return !disabledAtInput && !ownerDis.Peek()
+	}
+	immediatePeek := func() bool {
+		return reduced.Peek() || winHidden.Peek() || !winActive.Peek() || !availablePeek()
+	}
 
-	readSide := readers.Value(o.Side, o.SideFunc)
-	readScrim := readers.Value(o.Scrim, o.ScrimFunc)
-	readOpenSig, _, initSig := readers.Initial(open, o.OpenFunc)
-	initOpen := initSig != nil && initSig.Peek() && !disReader.Peek()
-	initImmediate := reduced.Peek() || winHidden.Peek() || disReader.Peek()
+	initOpen := open.Peek() && availablePeek()
+	initImmediate := immediatePeek()
 	initProgress := float32(0)
 	if initOpen && initImmediate {
 		initProgress = 1
 	}
 
 	anim := ui.NewAnimated(initProgress, drawerSpring)
-	present := ui.NewSignal(initOpen)
+	ui.OnCleanup(func() { anim.Stop() })
+
+	var presence *overlay.Presence
+	onDismiss := func() {
+		if o.OnDismiss != nil {
+			o.OnDismiss()
+		}
+		if !*alive || !availablePeek() {
+			paintutil.Snap(anim, 0)
+			presence.Hold(false)
+			return
+		}
+		if open.Peek() {
+			if immediatePeek() {
+				paintutil.Snap(anim, 1)
+				presence.Hold(false)
+			} else {
+				presence.Hold(true)
+				if anim.Target() != 1 || (ui.Untrack(anim.Settled) && anim.Peek() != 1) {
+					anim.Animate(1, drawerSpring)
+				}
+			}
+			return
+		}
+		if immediatePeek() {
+			paintutil.Snap(anim, 0)
+			presence.Hold(false)
+			return
+		}
+		if anim.Peek() > 0 || !ui.Untrack(anim.Settled) {
+			if anim.Target() != 0 {
+				anim.Animate(0, drawerSpring)
+			}
+			presence.Hold(true)
+		} else {
+			presence.Hold(false)
+		}
+	}
+
+	presence = overlay.NewPresence(open, available, onDismiss)
 	if initOpen && !initImmediate {
+		presence.Hold(true)
 		anim.Animate(1, drawerSpring)
 	}
 
-	alive := true
-	ui.OnCleanup(func() {
-		alive = false
-		anim.Stop()
-	})
-
-	desiredPresent := initOpen
-	setPresent := func(on bool) {
-		desiredPresent = on
-		if present.Peek() == on {
-			return
-		}
-		present.Set(on)
-	}
-
-	lastSig := initSig
-
-	type drawerEnv struct {
-		sig       *ui.Signal[bool]
-		open      bool
-		reduced   bool
-		hidden    bool
-		ownerDis  bool
-		immediate bool
-	}
-
 	initialized := false
-	readers.WatchSnapshot(func() drawerEnv {
-		sig := readOpenSig()
-		op := sig != nil && sig.Get()
-		red := reduced.Get()
-		hid := winHidden.Get()
-		dis := disReader.Get()
-		return drawerEnv{
-			sig:       sig,
-			open:      op,
-			reduced:   red,
-			hidden:    hid,
-			ownerDis:  dis,
-			immediate: red || hid || dis,
+	readers.WatchInt(func() int {
+		bits := 0
+		if open.Get() {
+			bits |= 1
 		}
-	}, func(next, _ drawerEnv) {
-		if !alive {
+		if reduced.Get() {
+			bits |= 2
+		}
+		if winHidden.Get() {
+			bits |= 4
+		}
+		if !winActive.Get() {
+			bits |= 8
+		}
+		if ownerDis.Get() {
+			bits |= 16
+		}
+		return bits
+	}, func(next, _ int) {
+		if !*alive {
 			return
 		}
 		if !initialized {
 			initialized = true
 			return
 		}
-		// Swapping the open signal model resets presentation immediately without
-		// animating the old model's exit or mutating either host signal.
-		if next.sig != lastSig {
-			lastSig = next.sig
-			if next.sig == nil || !next.open || next.ownerDis {
-				paintutil.Snap(anim, 0)
-				setPresent(false)
-				return
-			}
-			setPresent(true)
-			if next.immediate {
-				paintutil.Snap(anim, 1)
-			} else {
-				paintutil.Snap(anim, 0)
-				anim.Animate(1, drawerSpring)
-			}
-			return
-		}
+		wantOpen := next&1 != 0
+		ownerDisabled := next&16 != 0
+		immediate := next&(2|4|8|16) != 0
 
-		if next.sig == nil {
+		if ownerDisabled {
 			paintutil.Snap(anim, 0)
-			setPresent(false)
+			presence.Hold(false)
 			return
 		}
-		if next.ownerDis {
-			paintutil.Snap(anim, 0)
-			setPresent(false)
-			return
-		}
-		if next.open {
-			setPresent(true)
-			if next.immediate {
+		if wantOpen {
+			if immediate {
 				paintutil.Snap(anim, 1)
-			} else if anim.Target() != 1 || (ui.Untrack(anim.Settled) && anim.Peek() != 1) {
-				anim.Animate(1, drawerSpring)
+				presence.Hold(false)
+			} else {
+				presence.Hold(true)
+				if anim.Target() != 1 || (ui.Untrack(anim.Settled) && anim.Peek() != 1) {
+					anim.Animate(1, drawerSpring)
+				}
 			}
 			return
 		}
 		// Closing.
-		if !present.Peek() {
+		if !presence.Signal().Peek() {
 			paintutil.Snap(anim, 0)
+			presence.Hold(false)
 			return
 		}
-		if next.immediate || (anim.Peek() == 0 && anim.Velocity() == 0) {
+		if immediate || (anim.Peek() == 0 && anim.Velocity() == 0) {
 			paintutil.Snap(anim, 0)
-			setPresent(false)
+			presence.Hold(false)
 			return
 		}
 		if anim.Target() != 0 || (ui.Untrack(anim.Settled) && anim.Peek() != 0) {
@@ -215,115 +211,54 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 
 	// Unmount the modal layer once the closing spring settles at 0.
 	ui.Watch(anim.Settled, func(settled, _ bool) {
-		if !alive || !settled {
+		if !*alive || !settled {
 			return
 		}
-		sig := readers.UntrackValue(readOpenSig)
-		wantOpen := sig != nil && sig.Peek() && !disReader.Peek()
-		if !wantOpen && anim.Peek() == 0 && present.Peek() {
-			setPresent(false)
+		wantOpen := open.Peek() && availablePeek()
+		if !wantOpen && anim.Peek() == 0 && presence.Signal().Peek() {
+			presence.Hold(false)
 		}
 	})
 
 	requestDismiss := func() {
-		if !alive {
-			return
-		}
-		ownerDis := disReader.Peek()
-		if ownerDis {
-			// Temporary hide when host is disabled: preserve host open and fire 0 OnDismiss.
-			paintutil.Snap(anim, 0)
-			setPresent(false)
-			return
-		}
-		sig := readers.UntrackValue(readOpenSig)
-		wasOpen := sig != nil && sig.Peek()
-		if wasOpen {
-			desiredPresent = false
-			sig.Set(false)
-			if o.OnDismiss != nil {
-				o.OnDismiss()
-			}
-		}
-		// Re-read current open signal (which OnDismiss may have reopened or
-		// swapped via OpenFunc), availability, and motion state before deciding
-		// whether to stay open or animate out.
-		curSig := readers.UntrackValue(readOpenSig)
-		curDis := disReader.Peek()
-		curImm := reduced.Peek() || winHidden.Peek() || curDis
-		wantOpen := curSig != nil && curSig.Peek() && !curDis
-
-		if curSig != lastSig {
-			lastSig = curSig
-		}
-		if curDis {
-			paintutil.Snap(anim, 0)
-			setPresent(false)
-			return
-		}
-		if wantOpen {
-			setPresent(true)
-			if curImm {
-				paintutil.Snap(anim, 1)
-			} else if anim.Target() != 1 || (ui.Untrack(anim.Settled) && anim.Peek() != 1) {
-				anim.Animate(1, drawerSpring)
-			}
-			return
-		}
-		if curImm {
-			paintutil.Snap(anim, 0)
-			setPresent(false)
-			return
-		}
-		if wasOpen || anim.Peek() > 0 || !ui.Untrack(anim.Settled) {
-			if anim.Target() != 0 {
-				anim.Animate(0, drawerSpring)
-			}
-			// Refuse immediate disposal while exit animates; keep backdrop modal.
-			setPresent(true)
-		} else {
-			setPresent(false)
-		}
+		presence.RequestDismiss()
 	}
 
-	// Intercept native DialogBase dismissal (Escape or backdrop press). While
-	// an animated exit runs, refuse immediate layer disposal so the drawer stays
-	// modal and hit-testable until its slide-out completes (or retargets).
-	ui.Watch(present.Get, func(cur, prev bool) {
-		if !alive || cur == desiredPresent {
-			return
-		}
-		if prev && !cur && desiredPresent {
-			requestDismiss()
-		}
-	})
+	backAlign := s.End
+	if o.Side == DrawerLeft {
+		backAlign = s.Start
+	}
 
-	ui.DialogBase(present, func(back, panel ui.Element) {
-		back.Direction(dirReader.Peek())
-		readers.WatchSnapshot(dirReader.Get, func(next, _ ui.Direction) {
-			if back.Valid() {
-				back.Direction(next)
+	ui.DialogBase(presence.Signal(), func(back, panel ui.Element) {
+		disabledAtInput = false
+		back.ObserveInput(func(ev ui.InputEvent) {
+			switch ev.Kind {
+			case ui.InputKeyDown, ui.InputKeyUp, ui.InputPointerDown, ui.InputPointerUp:
+				if ownerDis.Peek() {
+					disabledAtInput = true
+					c.Post(func() {
+						if !*alive {
+							return
+						}
+						disabledAtInput = false
+						if open.Peek() && !ownerDis.Peek() {
+							presence.Set(true)
+						}
+					})
+				}
 			}
 		})
-
-		back.Style(s.Dynamic(func() s.Attr {
-			align := s.End
-			if readSide() == DrawerLeft {
-				align = s.Start
-			}
-			return s.Of(s.Justify(s.Start), s.Align(align))
-		}))
+		mount.MirrorDirection(back, dirReader)
+		back.Style(s.Justify(s.Start), s.Align(backAlign))
 
 		// Paint the backdrop scrim on a passive underlay child driven by
 		// LiveOpacity so fade frames keep Made == 0, Measured == 0.
 		back.Children(func() {
 			ui.Box().
 				Style(
-					s.Position(s.Absolute),
-					s.Insets(0),
-					s.ZIndex(-1),
-					s.Dynamic(func() s.Attr {
-						return s.Background(drawerScrimBaseColor(*tokens.Get(), readScrim()))
+					paintutil.UnderlayStyle,
+					s.Background(func() s.Color {
+						return drawerScrimBaseColor(*tokens.Get(), o.Scrim)
 					}),
 					ui.LiveOpacity(anim),
 				).
@@ -332,17 +267,17 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 				AccessHidden(true)
 		})
 
-		namePanel(panel, title, desc)
+		namePanel(panel, o.Title, o.Description)
 
 		panel.MaterialFunc(func() ui.Material {
 			tok := tokens.Get()
 			return tok.FloatingMaterialFor(tok.Surface.Overlay)
 		})
 
-		geom := readers.Memo(func() drawerGeom {
+		geom := ui.NewMemoFunc(func() *drawerGeom {
 			sz := winSize.Get()
 			w, h := sz.Width, sz.Height
-			width := readWidth()
+			width := o.Width
 			if !(width > 0) {
 				width = 460
 			}
@@ -355,7 +290,7 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 			room := (width - closeWidth) / 4
 			gutter := min(20, room)
 			headerHeight, footerHeight, bodyRoom := modalHeightBudget(h, closeHeight+1, body != nil, actions != nil)
-			return drawerGeom{
+			return &drawerGeom{
 				windowW:      w,
 				windowH:      h,
 				width:        width,
@@ -367,13 +302,14 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 				footerHeight: footerHeight,
 				bodyRoom:     bodyRoom,
 			}
+		}, func(a, b *drawerGeom) bool {
+			return a != nil && b != nil && *a == *b
 		})
 
 		panel.Style(
 			s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
 				g := geom.Get()
-				side := readSide()
 				rtl := dirReader.Get() == ui.RightToLeft
 				return s.Of(
 					s.Background(tok.FloatingFillFor(tok.Surface.Overlay)),
@@ -381,12 +317,12 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 					s.Width(g.width),
 					s.Height(g.windowH),
 					s.MinWidth(0),
-					drawerEdgeStyle(*tok, side, g.width < g.windowW, rtl),
+					drawerEdgeStyle(*tok, o.Side, g.width < g.windowW, rtl),
 				)
 			}),
 			ui.LivePose(func() s.Transform {
 				sign := float32(1)
-				if readSide() == DrawerLeft {
+				if o.Side == DrawerLeft {
 					sign = -1
 				}
 				if dirReader.Get() == ui.RightToLeft {
@@ -400,15 +336,12 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 			o.Configure(panel)
 		}
 
-		ui.ScrollView().Style(s.Dynamic(func() s.Attr {
-			g := geom.Get()
-			return s.Of(
-				s.NoShrink(true),
-				s.MaxHeight(g.headerHeight),
-				s.BorderWidth(0, 0, 1, 0),
-				s.BorderColor(tokens.Get().Border.Base),
-			)
-		})).Children(func() {
+		ui.ScrollView().Style(
+			s.NoShrink(true),
+			s.BorderWidth(0, 0, 1, 0),
+			paintutil.BorderBase(tokens),
+			s.MaxHeight(func() float32 { return geom.Get().headerHeight }),
+		).Children(func() {
 			ui.Row().Style(s.Dynamic(func() s.Attr {
 				g := geom.Get()
 				headerPad := max(0, (g.headerHeight-g.closeHeight-1)/2)
@@ -419,25 +352,16 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 				)
 			})).Children(func() {
 				ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Gap(6)).Children(func() {
-					titleStyle := s.Dynamic(func() s.Attr {
-						return s.Of(s.FontSize(tokens.Get().Typography.Section), s.FontWeight(s.Semibold))
-					})
-					title.text().Style(titleStyle)
-					descStyle := s.Dynamic(func() s.Attr {
-						tok := tokens.Get()
-						return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Muted))
-					})
-					desc.optional(descStyle)
+					mount.Text(o.Title,
+						s.FontSize(func() float32 { return tokens.Get().Typography.Section }),
+						s.FontWeight(s.Semibold),
+					)
+					mount.OptionalText(o.Description, paintutil.MutedBody(tokens))
 				})
 
-				closeLabel := func() string {
-					return i18n.TextFor(i18n.ResolveLocaleIn(c), "drawerClose", nil)
-				}
-				closeBtn := button.IconButton(closeLabel, icons.X(), button.Style{Variant: button.Quiet, Size: button.Small}).
-					Style(s.Dynamic(func() s.Attr {
-						return s.Width(geom.Get().closeWidth)
-					}))
-				bindAction(closeBtn, requestDismiss)
+				overlaychrome.CloseButton(c, "drawerClose", requestDismiss).Style(
+					s.Width(func() float32 { return geom.Get().closeWidth }),
+				)
 			})
 		})
 
@@ -458,15 +382,12 @@ func Drawer(open *ui.Signal[bool], o DrawerOptions, body, actions func(), scroll
 		}
 
 		if actions != nil {
-			ui.ScrollView().Style(s.Dynamic(func() s.Attr {
-				g := geom.Get()
-				return s.Of(
-					s.NoShrink(true),
-					s.MaxHeight(g.footerHeight),
-					s.BorderWidth(1, 0, 0, 0),
-					s.BorderColor(tokens.Get().Border.Base),
-				)
-			})).Children(func() {
+			ui.ScrollView().Style(
+				s.NoShrink(true),
+				s.BorderWidth(1, 0, 0, 0),
+				paintutil.BorderBase(tokens),
+				s.MaxHeight(func() float32 { return geom.Get().footerHeight }),
+			).Children(func() {
 				ui.Row().Style(s.Dynamic(func() s.Attr {
 					g := geom.Get()
 					footerPad := max(0, (g.footerHeight-33)/2)

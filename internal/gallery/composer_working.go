@@ -235,23 +235,25 @@ func (d *composerWorkingReadingList) render(label string, metrics []working.Metr
 			title = metrics[j].Label
 		}
 		items[index] = reorderlist.Item{
-			ID: row.id, Title: title,
+			ID: row.id, Revision: 1, Title: title,
 			Actions: func() {
 				toggle.Switch(on, toggle.SwitchOptions{Label: label + " · " + title, ReduceMotionFunc: reduced}).Key("visible")
 			},
 		}
 	}
 	order := ui.NewSignal(struct{}{})
-	reorderlist.List(&d.order, func() []reorderlist.Item { order.Get(); return items }, reorderlist.Options{
-		Surface: reorderlist.SurfaceInset, DragHandle: reorderlist.HandleRow,
-		Label: label, HideNumbers: true, Compact: true, ReduceMotionFunc: reduced,
-		OnReorder: func(m reorderlist.Move) {
-			d.rows = reorderlist.MoveSlice(d.rows, m.From, m.To)
-			items = reorderlist.MoveSlice(items, m.From, m.To)
-			order.Notify()
-			tray.changed.Notify()
-		},
-	})
+	galleryWithReduced(reduced, func() {
+		reorderlist.List(&d.order, func() []reorderlist.Item { order.Get(); return items }, reorderlist.Options{
+			Surface: reorderlist.SurfaceInset, DragHandle: reorderlist.HandleRow,
+			Label: prop.Str(label), HideNumbers: true, Compact: true,
+			OnReorder: func(m reorderlist.Move) {
+				d.rows = reorderlist.MoveSlice(d.rows, m.From, m.To)
+				items = reorderlist.MoveSlice(items, m.From, m.To)
+				order.Notify()
+				tray.changed.Notify()
+			},
+		})
+	}, s.Width(s.Fill), s.MinWidth(0))
 }
 
 func (d *composerWorkingSettings) render(tray *composerTopTray) {
@@ -324,15 +326,17 @@ func (d *composerWorkingSettings) render(tray *composerTopTray) {
 					}
 					return items
 				}
-				reorderlist.List(&d.detailOrder, items, reorderlist.Options{
-					Surface: reorderlist.SurfaceInset, DragHandle: reorderlist.HandleRow,
-					Label: composerRailCopy(locale, "DetailGroupOrder"), HideNumbers: true, Compact: true, ReduceMotionFunc: reduced.Get,
-					OnReorder: func(m reorderlist.Move) {
-						d.details = reorderlist.MoveSlice(d.details, m.From, m.To)
-						order.Notify()
-						tray.changed.Notify()
-					},
-				})
+				galleryWithReduced(reduced, func() {
+					reorderlist.List(&d.detailOrder, items, reorderlist.Options{
+						Surface: reorderlist.SurfaceInset, DragHandle: reorderlist.HandleRow,
+						Label: prop.Str(composerRailCopy(locale, "DetailGroupOrder")), HideNumbers: true, Compact: true,
+						OnReorder: func(m reorderlist.Move) {
+							d.details = reorderlist.MoveSlice(d.details, m.From, m.To)
+							order.Notify()
+							tray.changed.Notify()
+						},
+					})
+				}, s.Width(s.Fill), s.MinWidth(0))
 				ui.For(func() []string {
 					order.Get()
 					keys := make([]string, len(d.details))

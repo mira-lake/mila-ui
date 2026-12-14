@@ -38,6 +38,7 @@ type State struct {
 	ran                     string
 	results                 []Result
 	keyStrs                 []string
+	hitGens                 []uint64
 	byKey                   map[string]int
 	byID                    map[string]int
 	byDocument              map[string]int
@@ -45,6 +46,7 @@ type State struct {
 	loading, complete       bool
 	failure                 string
 	serial, batch, revealed uint64
+	searchGen, hitGen       uint64
 	inputEpoch              uint64 // Invalidates held submit and retry gestures, even before the first search.
 	input                   ui.Element
 	focusQuery              bool
@@ -99,7 +101,8 @@ func (s *State) Begin(query string) Request {
 	s.inputEpoch++
 	request := Request{query: query, identity: new(byte)}
 	s.request, s.searchID, s.ran = request, request.identity, query
-	s.results, s.keyStrs, s.byID, s.byKey = nil, nil, nil, nil
+	s.searchGen++
+	s.results, s.keyStrs, s.hitGens, s.byID, s.byKey = nil, nil, nil, nil, nil
 	s.byDocument = nil
 	s.selected = -1
 	s.failure = ""
@@ -126,6 +129,7 @@ func (s *State) Apply(request Request, batch Batch) bool {
 	}
 	var rows []Result
 	var keys []string
+	var gens []uint64
 	var byKey map[string]int
 	var ids map[string]int
 	firstHit := map[string]int{}
@@ -135,6 +139,7 @@ func (s *State) Apply(request Request, batch Batch) bool {
 		}
 		rows = make([]Result, 0, len(batch.Results))
 		keys = make([]string, 0, len(batch.Results))
+		gens = make([]uint64, 0, len(batch.Results))
 		byKey = make(map[string]int, len(batch.Results))
 		ids = make(map[string]int, len(batch.Results))
 		for _, r := range batch.Results {
@@ -155,19 +160,30 @@ func (s *State) Apply(request Request, batch Batch) bool {
 				r.pathRanges = Find(r.document.path, request.query)
 			}
 			rows = append(rows, r)
-			var key string
+			var (
+				key string
+				gen uint64
+			)
 			if old, ok := s.byID[r.id]; ok {
 				key = s.keyStrs[old]
+				if s.results[old].hitKey(s.searchID) == r.hitKey(s.searchID) {
+					gen = s.hitGens[old]
+				}
 			} else {
 				key = r.hitKey(s.searchID).String()
 			}
+			if gen == 0 {
+				s.hitGen++
+				gen = s.hitGen
+			}
 			byKey[key] = len(keys)
 			keys = append(keys, key)
+			gens = append(gens, gen)
 		}
 	}
 	old := s.selection()
 	index := s.selected
-	s.results, s.keyStrs, s.byID, s.byKey = rows, keys, ids, byKey
+	s.results, s.keyStrs, s.hitGens, s.byID, s.byKey = rows, keys, gens, ids, byKey
 	s.byDocument = firstHit
 	s.selected = -1
 	if i, ok := ids[old.hit.id]; ok {
@@ -260,7 +276,7 @@ func (s *State) Close() {
 	s.inputEpoch++
 	s.request = Request{}
 	s.searchID = nil
-	s.results, s.keyStrs, s.byID, s.byKey = nil, nil, nil, nil
+	s.results, s.keyStrs, s.hitGens, s.byID, s.byKey = nil, nil, nil, nil, nil
 	s.byDocument = nil
 	s.selected = -1
 	s.loading, s.complete, s.focusQuery = false, false, false

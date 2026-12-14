@@ -16,23 +16,23 @@ Controlled plaintext key/value pair editor (`Editor`) with stable row identity, 
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/enveditor`.
-- Primary call: `enveditor.Editor(state, values, o) ui.Element` with `*enveditor.State`, `ui.Reader[[]enveditor.Variable]` (typically `*ui.Signal[[]enveditor.Variable]` via `ui.NewSignalFunc(..., nil)`), and `enveditor.Options`.
-- Static vs reactive options: `Options` pairs `Title`, `Description`, `Environment`, `ReadOnly`, `Disabled`, and `OnChange` with reactive `*Func` overrides (`StateFunc`, `TitleFunc`, `DescriptionFunc`, `EnvironmentFunc`, `ReadOnlyFunc`, `DisabledFunc`, `OnChangeFunc`).
+- Primary call: `enveditor.Editor(state, values, o) ui.Element` (`func Editor[V ui.ListValue[Variable]](state *State, values V, o Options) ui.Element`) with `*enveditor.State`, a `ui.ListValue[enveditor.Variable]` source (static slice, slice getter, or `*ui.Signal[[]enveditor.Variable]` via `ui.NewSignalFunc(..., nil)`), and `enveditor.Options`.
+- Options: `Title` (`prop.Text`), `Description` (`prop.Text`), `Environment` (`bool`), `ReadOnly` (`prop.Bool`), and `OnChange` (`func([]Variable)`). Disable via `.Disabled(...)` on the returned `ui.Element`.
 - Literal `.env` helpers: `enveditor.Parse`, `enveditor.Format`, `enveditor.Validate`, `enveditor.ValidName`, `enveditor.Pair`, and `enveditor.Problem`.
 - Forms: `EnvEditor-01` (Environment Editor: key/value and `.env` import/export editor).
 
 ## State, Identity & Host Ownership
 
-- Retain one `*enveditor.State` per editor and window at a stable address (zero value is ready; never copy after use; mutate on UI thread only). Passing `nil` as the effective `*State` (both `state` and `Options.StateFunc` nil, or `StateFunc` returning `nil`) panics; passing `nil` for `values` renders empty rows.
+- Retain one `*enveditor.State` per editor and window at a stable address (zero value is ready; never copy after use; mutate on UI thread only). Passing `nil` for `state` panics; swap `*enveditor.State` owners cleanly via `ui.DynamicOn`. Passing an empty or nil `values` source renders empty rows.
 - No public `Close()` method exists on `ui/enveditor`.
-- The host owns `values` (`ui.Reader[[]enveditor.Variable]`) and adoption: `Options.OnChange` delivers a detached full replacement slice after edits, additions, removals, or imports; leaving `OnChange` (and `OnChangeFunc`) nil makes the editor read-only.
+- The host owns `values` and adoption: `Options.OnChange` delivers a detached full replacement slice after edits, additions, removals, or imports; leaving `OnChange` nil makes the editor read-only.
 
 ## Key Contracts & Pitfalls
 
 - If the host does not adopt the slice passed to `Options.OnChange` synchronously, the next read restores host values; an `.env` import dialog closes only when the next read receives the exact proposed list (otherwise the paste draft remains open).
 - External `values` updates reuse surviving row editors (keyed by `Variable.ID`) and synchronize only changed text so unrelated selection, IME composition, and undo history stay intact.
 - `enveditor.Parse` never performs shell variable expansion or command execution (`$` stays literal) and rejects malformed text atomically with a `*enveditor.Problem` location (`Problem.Error()` omits assignment values).
-- `enveditor.ValidName` (`[A-Za-z_][A-Za-z0-9_]*`) and duplicate-key checks apply only when `Options.Environment` (or `EnvironmentFunc`) is true; ordinary key/value mode imposes no `.env` naming rules.
+- `enveditor.ValidName` (`[A-Za-z_][A-Za-z0-9_]*`) and duplicate-key checks apply only when `Options.Environment` is true; ordinary key/value mode imposes no `.env` naming rules.
 
 ## Related & Next Hop
 

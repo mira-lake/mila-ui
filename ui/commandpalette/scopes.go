@@ -6,7 +6,8 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -47,7 +48,7 @@ func resolveScopes(raw []Scope) *scopeSnapshot {
 func (d *paletteDialog) renderFooter(p *State, scopes ui.Reader[*scopeSnapshot], scope ui.Reader[string], o Options, live func() bool) {
 	c := ui.Current()
 	ui.Row().Style(s.NoShrink(true), s.Align(s.Center), s.Wrap(true), s.BorderWidth(1, 0, 0, 0),
-		theme.Style(func(t *theme.Tokens) s.Attr { return s.BorderColor(t.Border.Base) }),
+		paintutil.BorderBase(d.tok),
 		s.Dynamic(func() s.Attr {
 			if len(scopes.Get().ids) > 0 {
 				return s.Of(s.MinHeight(44), s.Padding(8, 12), s.Gap(8), s.Justify(s.SpaceBetween))
@@ -58,17 +59,23 @@ func (d *paletteDialog) renderFooter(p *State, scopes ui.Reader[*scopeSnapshot],
 			ui.Row().Style(s.Shrink(1), s.MinWidth(0), s.Gap(theme.SpaceMicro), s.Wrap(true), s.Align(s.Center)).
 				Role(ui.RoleTabList).Label(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "paletteScopesLabel", nil) }).FocusGroup(ui.Horizontal).Children(func() {
 				ui.For(func() []string { return scopes.Get().ids }, func(id string) string { return id }, func(id string) {
-					current := readers.Memo(func() Scope {
+					readScope := func() Scope {
 						if sc, ok := scopes.Get().byID[id]; ok {
 							return sc
 						}
 						return Scope{Disabled: true}
-					})
-					selected := func() bool { return !current.Get().Disabled && id == scope.Get() }
-					pill := button.Button(func() string { return current.Get().Label }, button.Options{Style: button.Style{
-						Size: button.Compact, Variant: button.Quiet, Pill: true, Selected: selected}}).Disabled(func() bool { return current.Get().Disabled }).Role(ui.RoleTab).Checked(selected).KeepFocus()
+					}
+					peekScope := func() Scope {
+						if sc, ok := scopes.Peek().byID[id]; ok {
+							return sc
+						}
+						return Scope{Disabled: true}
+					}
+					selected := func() bool { return !readScope().Disabled && id == scope.Get() }
+					pill := button.Button(func() string { return readScope().Label }, button.Options{Style: button.Style{
+						Size: button.Compact, Variant: button.Quiet, Pill: true, Selected: selected}}).Disabled(func() bool { return readScope().Disabled }).Role(ui.RoleTab).Checked(selected).KeepFocus()
 					activate := func() {
-						if !live() || current.Peek().Disabled {
+						if !live() || peekScope().Disabled {
 							return
 						}
 						changed := scope.Peek() != id
@@ -82,32 +89,17 @@ func (d *paletteDialog) renderFooter(p *State, scopes ui.Reader[*scopeSnapshot],
 							activate()
 						}
 					})
-					d.bind(pill, activate)
+					d.bind(pill, activate, nil)
 				})
 			})
 		})
-		hintStyle := s.Of(s.NoShrink(true), s.Gap(6), s.Align(s.Center))
-		ui.Row().Style(hintStyle, s.Wrap(true)).Children(func() {
-			hint := func(label string, keys ...string) {
-				h := ui.Row().Style(hintStyle)
-				if label != "paletteSearch" {
-					h.Style(s.PaddingEnd(8))
-				}
-				h.Children(func() {
-					for _, k := range keys {
-						keycap(k)
-					}
-					ui.Text(func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), label, nil) }).
-						Style(theme.Style(func(t *theme.Tokens) s.Attr {
-							return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Muted))
-						}))
-				})
-			}
-			hint("paletteNavigate", "↑", "↓")
-			hint("paletteSelect", "↵")
-			if o.OnSearch != nil {
-				hint("paletteSearch", "Tab")
-			}
-		})
+		hints := []mount.KeyHint{
+			{Keys: []string{"↑", "↓"}, CaptionText: i18n.Live(c, "paletteNavigate")},
+			{Keys: []string{"↵"}, CaptionText: i18n.Live(c, "paletteSelect")},
+		}
+		if o.OnSearch != nil {
+			hints = append(hints, mount.KeyHint{Keys: []string{"Tab"}, CaptionText: i18n.Live(c, "paletteSearch")})
+		}
+		mount.MountKeyHints(c, hints)
 	})
 }

@@ -26,7 +26,7 @@ func initialWorkbenchProjects(locale string) []sidebar.WorkspaceProject {
 						{
 							ID: "wb-sess-audit", Title: navWorkbenchCopy(locale, "SessAudit"),
 							ProviderIcon: brands.Gemini(), Runtime: status.RuntimeAgent, ActiveWorkers: 1,
-							Status: status.SessionStatusOptions{Tone: status.SessionIdle, Unread: true},
+							Status: sidebar.SessionStatus{Tone: status.SessionIdle, Unread: true},
 						},
 					},
 				},
@@ -36,12 +36,12 @@ func initialWorkbenchProjects(locale string) []sidebar.WorkspaceProject {
 						{
 							ID: "wb-sess-routing", Title: navWorkbenchCopy(locale, "SessRouting"),
 							ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent, ActiveWorkers: 3,
-							Status: status.SessionStatusOptions{Tone: status.SessionRunning, Unread: true, QueuePaused: true},
+							Status: sidebar.SessionStatus{Tone: status.SessionRunning, Unread: true, QueuePaused: true},
 						},
 						{
 							ID: "wb-sess-cli", Title: navWorkbenchCopy(locale, "SessCLI"),
 							ProviderIcon: brands.Claude(), Runtime: status.RuntimeCLI,
-							Status: status.SessionStatusOptions{Tone: status.SessionHibernated},
+							Status: sidebar.SessionStatus{Tone: status.SessionHibernated},
 						},
 					},
 				},
@@ -51,7 +51,7 @@ func initialWorkbenchProjects(locale string) []sidebar.WorkspaceProject {
 						{
 							ID: "wb-sess-clip", Title: navWorkbenchCopy(locale, "SessClip"),
 							ProviderIcon: brands.OpenAI(), Runtime: status.RuntimeAgent,
-							Status: status.SessionStatusOptions{Tone: status.SessionRunning},
+							Status: sidebar.SessionStatus{Tone: status.SessionRunning},
 						},
 					},
 				},
@@ -69,7 +69,7 @@ func initialWorkbenchProjects(locale string) []sidebar.WorkspaceProject {
 						{
 							ID: "wb-sess-guide", Title: navWorkbenchCopy(locale, "SessGuide"),
 							ProviderIcon: brands.Claude(), Runtime: status.RuntimeAgent,
-							Status: status.SessionStatusOptions{Tone: status.SessionIdle},
+							Status: sidebar.SessionStatus{Tone: status.SessionIdle},
 						},
 					},
 				},
@@ -81,7 +81,7 @@ func initialWorkbenchProjects(locale string) []sidebar.WorkspaceProject {
 				{
 					ID: "wb-sess-checklist", Title: navWorkbenchCopy(locale, "SessChecklist"),
 					ProviderIcon: brands.Gemini(), Runtime: status.RuntimeAgent,
-					Status: status.SessionStatusOptions{Tone: status.SessionWaiting},
+					Status: sidebar.SessionStatus{Tone: status.SessionWaiting},
 				},
 			},
 		},

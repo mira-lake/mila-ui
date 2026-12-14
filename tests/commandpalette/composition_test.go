@@ -6,6 +6,7 @@ import (
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestCompositionBetweenBuildsChoosesOnce(t *testing.T) {
@@ -17,7 +18,7 @@ func TestCompositionBetweenBuildsChoosesOnce(t *testing.T) {
 	tt := tester(t, func() {
 		builds++
 		commandpalette.Palette(&state, items, commandpalette.Options{
-			Title: "Commands", OnChoose: func(id string) { chosen = append(chosen, id) },
+			Title: prop.Str("Commands"), OnChoose: func(id string) { chosen = append(chosen, id) },
 		})
 	}, 600, 450)
 	events = []func(){
@@ -73,7 +74,7 @@ func TestPalettePreeditKeys(t *testing.T) {
 				ui.DialogBase(outer, func(_, panel ui.Element) {
 					panel.Style(st.Size(400, 300))
 					commandpalette.Palette(&state, items, commandpalette.Options{
-						Title: "Commands", HostFiltered: true, OnChoose: func(id string) { chosen = append(chosen, id) }, OnSearch: func(query string) { searches = append(searches, query) },
+						Title: prop.Str("Commands"), HostFiltered: prop.True, OnChoose: func(id string) { chosen = append(chosen, id) }, OnSearch: func(query string) { searches = append(searches, query) },
 						Configure: func(p ui.Element) {
 							p.ObserveInput(func(ev ui.InputEvent) {
 								if mark && ev.Kind == ui.InputKeyDown {

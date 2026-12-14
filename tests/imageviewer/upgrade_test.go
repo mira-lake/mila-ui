@@ -66,8 +66,8 @@ func TestResolutionUpgradePreservesLaidOutWidth(t *testing.T) {
 					origin := imageviewer.Origin{Window: "window", Source: "figure", Item: "one"}
 					req := st.Open(imageviewer.Item{Origin: origin, Image: upgradeBitmap(tc.width)})
 					h := testkit.New(t, func() {
-						imageviewer.Viewer(&st, imageviewer.Options{ReduceMotion: reduce})
-					}, testkit.WithSize(1000, 720))
+						imageviewer.Viewer(&st, imageviewer.Options{})
+					}, testkit.WithSize(1000, 720), testkit.WithReduceMotion(reduce))
 					h.SetLocale("en")
 					advance := func(d time.Duration) {
 						if !reduce {
@@ -246,8 +246,8 @@ func TestZoomBeforeResolutionUpgradeLayout(t *testing.T) {
 			var st imageviewer.State
 			req := st.Open(imageviewer.Item{Image: solidBitmap(40, 25)})
 			h := testkit.New(t, func() {
-				imageviewer.Viewer(&st, imageviewer.Options{ReduceMotion: true})
-			}, testkit.WithSize(800, 600))
+				imageviewer.Viewer(&st, imageviewer.Options{})
+			}, testkit.WithSize(800, 600), testkit.WithReduceMotion(true))
 			if tc.actual {
 				st.ActualSize()
 				h.Frame()
@@ -267,8 +267,8 @@ func TestDoubleClickUsesUpdatedFitBeforeLayout(t *testing.T) {
 	var st imageviewer.State
 	req := st.Open(imageviewer.Item{Image: solidBitmap(40, 25)})
 	h := testkit.New(t, func() {
-		imageviewer.Viewer(&st, imageviewer.Options{ReduceMotion: true})
-	}, testkit.WithSize(800, 600))
+		imageviewer.Viewer(&st, imageviewer.Options{})
+	}, testkit.WithSize(800, 600), testkit.WithReduceMotion(true))
 	h.ClickAt(pt(400, 320))
 	h.Advance(40 * time.Millisecond)
 	if !st.Apply(req, imageviewer.Item{Image: solidBitmap(1600, 1000)}) {
@@ -285,8 +285,8 @@ func TestPanShortcutUsesUpdatedBounds(t *testing.T) {
 	req := st.Open(imageviewer.Item{Image: solidBitmap(1000, 250)})
 	st.ActualSize() // The displayed image can pan horizontally.
 	h := testkit.New(t, func() {
-		imageviewer.Viewer(&st, imageviewer.Options{ReduceMotion: true})
-	}, testkit.WithSize(800, 600))
+		imageviewer.Viewer(&st, imageviewer.Options{})
+	}, testkit.WithSize(800, 600), testkit.WithReduceMotion(true))
 	if !st.Apply(req, imageviewer.Item{Image: solidBitmap(1500, 1200)}) {
 		t.Fatal("image upgrade rejected")
 	}
@@ -303,8 +303,8 @@ func TestPanClampingUsesLiveImageSizeAfterApply(t *testing.T) {
 			var st imageviewer.State
 			req := st.Open(imageviewer.Item{Image: solidBitmap(400, 250)})
 			h := testkit.New(t, func() {
-				imageviewer.Viewer(&st, imageviewer.Options{ReduceMotion: true})
-			}, testkit.WithSize(800, 600))
+				imageviewer.Viewer(&st, imageviewer.Options{})
+			}, testkit.WithSize(800, 600), testkit.WithReduceMotion(true))
 			// ActualSize (400x250) + ZoomIn (600x375) leaves targetH=375 <= stageH=512
 			// so vertical pan is disallowed before Apply.
 			st.ActualSize()
@@ -334,8 +334,8 @@ func TestPanClampingUsesLiveImageSizeAfterApply(t *testing.T) {
 			var st imageviewer.State
 			req := st.Open(imageviewer.Item{Image: solidBitmap(1600, 1000)})
 			h := testkit.New(t, func() {
-				imageviewer.Viewer(&st, imageviewer.Options{ReduceMotion: true})
-			}, testkit.WithSize(800, 600))
+				imageviewer.Viewer(&st, imageviewer.Options{})
+			}, testkit.WithSize(800, 600), testkit.WithReduceMotion(true))
 			st.ActualSize()
 			h.Frame()
 

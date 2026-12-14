@@ -259,14 +259,23 @@ func renderExecutionPopover(trigger ui.Element, state *ExecutionState, o Executi
 
 	surface.PopoverWith(trigger, state.open, surface.PopoverOptions{
 		Placement: placement,
-		WidthFunc: func() float32 {
-			if narrow.Get() {
-				return min(360, max(288, c.Size().Get().Width-24))
-			}
-			return defaultW
-		},
+		Width:     defaultW,
 		MaxHeight: 480,
 		NoPadding: true,
+		Configure: func(panel ui.Element) {
+			panel.Style(s.Dynamic(func() s.Attr {
+				sz := c.Size().Get()
+				w := defaultW
+				if narrow.Get() {
+					w = min(360, max(288, sz.Width-24))
+				}
+				if sz.Width > 0 {
+					edge := min(float32(12), max(0, min(sz.Width, sz.Height)/4))
+					w = min(w, max(0, sz.Width-2*edge))
+				}
+				return s.Width(w)
+			}))
+		},
 	}, func() {
 		panel := o
 		panel.OptionsFunc = func() ExecutionOptions { return guardExecution(o.OptionsFunc(), guard) }

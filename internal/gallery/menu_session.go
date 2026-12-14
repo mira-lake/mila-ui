@@ -2,6 +2,7 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 	"strings"
 	"time"
 
@@ -12,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -93,7 +95,7 @@ func renderSessionMenu(d *menuDemo) {
 		result := make([]menu.ActionItem, 0, len(specs))
 		for _, x := range specs {
 			e := x.entry
-			result = append(result, menu.ActionItem{ID: e.ID, Label: e.Label, Command: e.Prefix, Section: x.section, Danger: e.Danger, HoldDuration: x.holdDuration, Shortcut: e.Shortcut, TrailingIcon: e.TrailingIcon, LeadingIcon: e.Icon, OnInvoke: func(originalID string) {
+			result = append(result, menu.ActionItem{ID: e.ID, Label: e.Label, Command: e.Prefix, Section: x.section, Danger: e.Danger, HoldDuration: x.holdDuration, Shortcut: e.Shortcut, TrailingIcon: e.TrailingIcon, Icon: e.Icon, OnInvoke: func(originalID string) {
 				if originalID != objectID {
 					return
 				}
@@ -117,18 +119,27 @@ func renderSessionMenu(d *menuDemo) {
 			ui.Text(menuCopy(language, "SessionTitle")).Style(paintutil.BodySize(theme.TokensOf()), s.FontWeight(600), s.SingleLine(true), s.MinWidth(0))
 			ui.Text(menuCopy(language, "SessionDetail")).Style(paintutil.CaptionSize(theme.TokensOf()), s.TextColor(s.Palette.TextMuted), s.SingleLine(true), s.MinWidth(0))
 		})
-		menu.ActionMenu(&d.Object, menu.ActionMenuOptions{
-			ObjectID: objectID, Title: menuCopy(language, "SessionTitle"), Detail: menuCopy(language, "SessionDetail"),
-			HeaderIcon: brands.OpenAI(), TriggerLabel: menuCopy(language, "SessionTrigger"),
-			MaxHeightFunc: func() float32 {
-				if winH := size.Get().Height; winH > 0 && winH <= 960 {
-					return max(240, winH-380)
-				}
-				return 0
-			},
-			TrailingIconModeFunc: func() menu.TrailingIconMode { return menuTrailingIconModeValue(d.TrailingMode.Get()) },
-			ActionsFunc:          actions.Get,
-		}, ui.Element{})
+		ui.DynamicOn(func() uint64 {
+			var maxH float32
+			if winH := size.Get().Height; winH > 0 && winH <= 960 {
+				maxH = max(240, winH-380)
+			}
+			mode := menuTrailingIconModeValue(d.TrailingMode.Get())
+			return (uint64(math.Float32bits(maxH)) << 8) | uint64(mode)
+		}, func(packed uint64) {
+			maxH := math.Float32frombits(uint32(packed >> 8))
+			mode := menu.TrailingIconMode(packed & 0xff)
+			menu.ActionMenu(&d.Object, menu.ActionMenuOptions{
+				ObjectID:         prop.Str(objectID),
+				Title:            prop.Str(menuCopy(language, "SessionTitle")),
+				Detail:           prop.Str(menuCopy(language, "SessionDetail")),
+				HeaderIcon:       brands.OpenAI,
+				TriggerLabel:     prop.Str(menuCopy(language, "SessionTrigger")),
+				MaxHeight:        maxH,
+				TrailingIconMode: mode,
+				Actions:          actions.Get,
+			}, ui.Element{})
+		})
 	})
 }
 
@@ -137,7 +148,7 @@ func sessionMenuCode(language string, d *menuDemo) string {
 	b.WriteString("// Retain model.Menu (menu.ActionMenuState) per original object/window.\n// requestOriginal receives the original object ID and action ID.\nactions := []menu.ActionItem{\n")
 	for _, x := range sessionCommandSpecs(d, language) {
 		e := x.entry
-		fmt.Fprintf(&b, "{ID: %q, Label: %q, Command: %q, Section: %d, Danger: %t,\n LeadingIcon: %s, Shortcut: %s, TrailingIcon: %s,\n", e.ID, e.Label, e.Prefix, x.section, e.Danger, iconSource(e.Icon), menuShortcutCode(e.Shortcut), iconSource(e.TrailingIcon))
+		fmt.Fprintf(&b, "{ID: %q, Label: %q, Command: %q, Section: %d, Danger: %t,\n Icon: %s, Shortcut: %s, TrailingIcon: %s,\n", e.ID, e.Label, e.Prefix, x.section, e.Danger, iconSource(e.Icon), menuShortcutCode(e.Shortcut), iconSource(e.TrailingIcon))
 		if x.holdDuration > 0 {
 			fmt.Fprintf(&b, " HoldDuration: %d * time.Millisecond,\n", x.holdDuration/time.Millisecond)
 		}
@@ -161,14 +172,9 @@ func sessionMenuCode(language string, d *menuDemo) string {
         ui.Text(%q).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Body) }), style.FontWeight(600), style.SingleLine(true), style.MinWidth(0))
         ui.Text(%q).Style(theme.Style(func(tok *theme.Tokens) style.Attr { return style.FontSize(tok.Typography.Caption) }), style.TextColor(style.Palette.TextMuted), style.SingleLine(true), style.MinWidth(0))
     })
-    size := ui.Current().Size()
     menu.ActionMenu(&model.Menu, menu.ActionMenuOptions{
-        ObjectID: originalObjectID, Title: %q, Detail: %q, HeaderIcon: brands.OpenAI(),
-        MaxHeightFunc: func() float32 {
-            if h := size.Get().Height; h > 0 && h <= 960 { return max(240, h-380) }
-            return 0
-        },
-        TriggerLabel: %q,%s Actions: actions,
+        ObjectID: prop.Str(originalObjectID), Title: prop.Str(%q), Detail: prop.Str(%q), HeaderIcon: brands.OpenAI,
+        TriggerLabel: prop.Str(%q),%s Actions: func() []menu.ActionItem { return actions },
     }, ui.Element{})
 })`, menuCopy(language, "SessionTitle"), menuCopy(language, "SessionDetail"), menuCopy(language, "SessionTitle"), menuCopy(language, "SessionDetail"), menuCopy(language, "SessionTrigger"), trailingLine)
 	return b.String()

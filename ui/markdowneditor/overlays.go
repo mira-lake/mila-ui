@@ -360,7 +360,7 @@ func (v *view) linkPanel(anchor ui.Element) {
 	apply := func() { setLink(strings.TrimSpace(v.linkURL.Peek())) }
 	surface.PopoverWith(anchor, v.link, surface.PopoverOptions{
 		Width: 320, Padding: theme.SpaceControl, Gap: theme.SpaceTight, Placement: surface.PlacementBelowStart,
-		Role: ui.RoleDialog, LabelFunc: title,
+		Role: ui.RoleDialog, Label: title,
 		Configure: func(panel ui.Element) {
 			v.panelGuard(panel)
 			panel.OnShortcut(0, ui.KeyEscape, cancel)
@@ -403,7 +403,7 @@ type slashList struct {
 func (v *view) slashPanel(anchor ui.Element) {
 	surface.PopoverWith(anchor, v.slash, surface.PopoverOptions{
 		Width: 248, MaxHeight: 280, Padding: theme.SpaceMicro, Gap: theme.SpaceHairline, Placement: surface.PlacementBelowStart,
-		Role: ui.RoleMenu, LabelFunc: v.label("SlashLabel"), Configure: v.panelGuard,
+		Role: ui.RoleMenu, Label: v.label("SlashLabel"), Configure: v.panelGuard,
 	}, func() {
 		items := ui.NewMemoFunc(func() *slashList {
 			rows := v.slashItems()

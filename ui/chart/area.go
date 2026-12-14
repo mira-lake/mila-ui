@@ -47,10 +47,8 @@ const (
 // visible values. Hiding a series removes it from the stack and denominator.
 type AreaChartOptions struct {
 	LineChartOptions
-	ModeFunc     func() AreaChartMode
-	GradientFunc func() bool
-	Mode         AreaChartMode
-	Gradient     bool
+	Mode     AreaChartMode
+	Gradient bool
 }
 
 // AreaChart fills between a zero baseline or stacked boundaries. Missing data

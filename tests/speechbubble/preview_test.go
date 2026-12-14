@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -22,15 +23,17 @@ func TestBubbleAttachmentPreviewOmitsEmptyTailAndKeepsOriginal(t *testing.T) {
 
 	tt := testkit.New(t, func() {
 		ui.Current().SetTheme(theme.Theme(false))
-		speechbubble.Bubble(speechbubble.Options{
-			TextFunc: source.Get, Expanded: expanded, PreviewLinesFunc: lines.Get, AttachmentCount: 1,
-			Attachments: func() {
-				ui.Column().Style(s.Width(300), s.MaxWidth(s.Percent(100))).Children(func() {
-					speechbubble.Attachment(speechbubble.AttachmentOptions{Name: "notes.pdf"})
-				})
-			},
-			Actions: func() { button.CopyButton("Copy original", source, button.CopyButtonOptions{}) },
-		}).Ref(&bubble)
+		ui.DynamicOn(lines.Get, func(n int) {
+			speechbubble.Bubble(speechbubble.Options{
+				Text: source.Get, Expanded: expanded, PreviewLines: n, AttachmentCount: 1,
+				Attachments: func() {
+					ui.Column().Style(s.Width(300), s.MaxWidth(s.Percent(100))).Children(func() {
+						speechbubble.Attachment(speechbubble.AttachmentOptions{Name: prop.Str("notes.pdf")})
+					})
+				},
+				Actions: func() { button.CopyButton("Copy original", source, button.CopyButtonOptions{}) },
+			}).Ref(&bubble)
+		})
 	}, testkit.WithSize(390, 800))
 	tt.SetLocale("en")
 	tt.Advance(time.Second)

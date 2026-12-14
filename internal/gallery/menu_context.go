@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/icons/brands"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -33,7 +34,7 @@ func renderContextMenu(d *menuDemo) {
 		ui.Text(menuCopy(c.Locale(), "ContextTarget")).Style(paintutil.BodySize(theme.TokensOf()), s.FontWeight(500))
 		ui.Text(menuCopy(c.Locale(), "ContextHint")).Style(paintutil.CaptionSize(theme.TokensOf()), s.TextColor(s.Palette.TextMuted), s.LineHeight(1.6))
 	})
-	menu.ContextMenu(target, d.Open, groups, menu.ContextMenuOptions{Label: menuCopy(c.Locale(), "ContextLabel"), DisabledFunc: d.Disabled.Get, OnAction: func(id string) { d.Last.Set(menuIntentLabel(groups, id)) }})
+	menu.ContextMenu(target, d.Open, groups, menu.ContextMenuOptions{Label: prop.Str(menuCopy(c.Locale(), "ContextLabel")), Disabled: d.Disabled.Get, OnAction: func(id string) { d.Last.Set(menuIntentLabel(groups, id)) }})
 }
 
 func sessionMenuRow(id, name string, current *ui.Signal[string], height float32) ui.Element {
@@ -89,16 +90,14 @@ func renderSessionContextMenu(d *menuDemo) {
 								continue
 							}
 							e := spec.entry
-							actions = append(actions, menu.ActionItem{ID: e.ID, Label: e.Label, Command: e.Prefix, Section: spec.section, Danger: e.Danger, ConfirmLabel: spec.confirm, Shortcut: e.Shortcut, TrailingIcon: e.TrailingIcon, Icon: func() {
-								ui.Icon(e.Icon).Style(s.Width(theme.IconDefault), s.Height(theme.IconDefault))
-							}, OnInvoke: func(originalID string) {
+							actions = append(actions, menu.ActionItem{ID: e.ID, Label: e.Label, Command: e.Prefix, Section: spec.section, Danger: e.Danger, ConfirmLabel: spec.confirm, Shortcut: e.Shortcut, TrailingIcon: e.TrailingIcon, Icon: e.Icon, OnInvoke: func(originalID string) {
 								d.Last.Set(galleryText(language, "menuContextObjectIntent", map[string]any{"action": e.Label, "name": contextSessionName(language, originalID)}))
 							}})
 						}
 						return actions
 					}, nil)
 					bindSessionHints(row, actions, id)
-					menu.ActionMenu(&d.Rows[index], menu.ActionMenuOptions{ObjectID: id, Title: name, HeaderIcon: brands.OpenAI(), TriggerLabel: galleryText(language, "menuContextSessionActions", map[string]any{"name": name}), CancelLabel: menuCopy(language, "CancelConfirm"), ActionsFunc: actions.Get}, row)
+					menu.ActionMenu(&d.Rows[index], menu.ActionMenuOptions{ObjectID: prop.Str(id), Title: prop.Str(name), HeaderIcon: brands.OpenAI, TriggerLabel: prop.Str(galleryText(language, "menuContextSessionActions", map[string]any{"name": name})), CancelLabel: prop.Str(menuCopy(language, "CancelConfirm")), Actions: actions.Get}, row)
 				})
 			}
 		})
@@ -110,7 +109,11 @@ func contextMenuCode(language string, d *menuDemo) string {
 	b.WriteString("// Initialize model.Open and model.Checked with ui.NewSignal(false).\n// The target is focusable for the context-menu key / Shift+F10.\n")
 	fmt.Fprintf(&b, "target := surface.InfoCard().Style(style.Width(style.Fill), style.MinHeight(120)).Focusable().\n    Role(ui.RoleGroup).Label(%q)\ntarget.Children(func() { ui.Text(%q) })\ngroups := ", menuCopy(language, "ContextTarget"), menuCopy(language, "ContextHint"))
 	menuGroupsCode(&b, menuDemoGroups(language, 1, d))
-	fmt.Fprintf(&b, "\nmenu.ContextMenu(target, model.Open, groups, menu.ContextMenuOptions{\n    Label: %q, Disabled: %t, OnAction: requestedAction,\n})", menuCopy(language, "ContextLabel"), d.Disabled.Get())
+	disExpr := "prop.False"
+	if d.Disabled.Get() {
+		disExpr = "prop.True"
+	}
+	fmt.Fprintf(&b, "\nmenu.ContextMenu(target, model.Open, groups, menu.ContextMenuOptions{\n    Label: prop.Str(%q), Disabled: %s, OnAction: requestedAction,\n})", menuCopy(language, "ContextLabel"), disExpr)
 	return b.String()
 }
 
@@ -122,9 +125,9 @@ func sessionContextMenuCode(language string, d *menuDemo) string {
 		if !strings.Contains(" rename export delete details ", " "+e.ID+" ") {
 			continue
 		}
-		fmt.Fprintf(&b, "{ID: %q, Label: %q, Command: %q, Section: %d, Danger: %t, ConfirmLabel: %q,\n Shortcut: %s, TrailingIcon: %s,\n Icon: func() { ui.Icon(%s).Style(style.Size(theme.IconDefault)) },\n OnInvoke: func(originalID string) { requestOriginal(originalID, %q) }},\n", e.ID, e.Label, e.Prefix, spec.section, e.Danger, spec.confirm, menuShortcutCode(e.Shortcut), iconSource(e.TrailingIcon), iconSource(e.Icon), e.ID)
+		fmt.Fprintf(&b, "{ID: %q, Label: %q, Command: %q, Section: %d, Danger: %t, ConfirmLabel: %q,\n Shortcut: %s, TrailingIcon: %s, Icon: %s,\n OnInvoke: func(originalID string) { requestOriginal(originalID, %q) }},\n", e.ID, e.Label, e.Prefix, spec.section, e.Danger, spec.confirm, menuShortcutCode(e.Shortcut), iconSource(e.TrailingIcon), iconSource(e.Icon), e.ID)
 	}
-	b.WriteString("}\n        for _, action := range actions {\n            if action.Shortcut != nil && !action.Disabled && action.OnInvoke != nil {\n                row.OnShortcut(action.Shortcut.Modifiers, action.Shortcut.Key, func() { action.OnInvoke(object.ID) })\n            }\n        }\n        menu.ActionMenu(model.Menus[object.ID], menu.ActionMenuOptions{\n            ObjectID: object.ID, Title: object.Title,\n            HeaderIcon: brands.OpenAI(), TriggerLabel: object.ActionLabel,\n")
-	fmt.Fprintf(&b, "            CancelLabel: %q, Actions: actions,\n        }, row) // same target and actions for the button and right click\n    })\n}", menuCopy(language, "CancelConfirm"))
+	b.WriteString("}\n        for _, action := range actions {\n            if action.Shortcut != nil && !action.Disabled && action.OnInvoke != nil {\n                row.OnShortcut(action.Shortcut.Modifiers, action.Shortcut.Key, func() { action.OnInvoke(object.ID) })\n            }\n        }\n        menu.ActionMenu(model.Menus[object.ID], menu.ActionMenuOptions{\n            ObjectID: prop.Str(object.ID), Title: prop.Str(object.Title),\n            HeaderIcon: brands.OpenAI, TriggerLabel: prop.Str(object.ActionLabel),\n")
+	fmt.Fprintf(&b, "            CancelLabel: prop.Str(%q), Actions: func() []menu.ActionItem { return actions },\n        }, row) // same target and actions for the button and right click\n    })\n}", menuCopy(language, "CancelConfirm"))
 	return b.String()
 }

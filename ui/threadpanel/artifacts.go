@@ -286,9 +286,9 @@ func renderArtifactsListPane(state *ArtifactsState, ordered []Artifact, now time
 		ui.ScrollView().Key("list-scroll").TrackScroll(scrollState(&state.ListScroll)).Style(s.Width(s.Fill), s.MinWidth(0), s.MinHeight(0), s.Grow(1)).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(theme.SpaceMicro)).Children(func() {
 				list.List(&state.List, listItems, list.Options{
-					Label:         listLabel,
-					SelectedID:    state.SelectedID,
-					EmptyMessage:  panelText("threadPanelArtifactsEmpty", nil),
+					Label:         prop.Str(listLabel),
+					SelectedID:    prop.Str(state.SelectedID),
+					EmptyMessage:  panelTextLive("threadPanelArtifactsEmpty", nil),
 					RevealActions: true,
 					TrailingWidth: trailingWidth,
 					ActionsWidth:  artifactsRowActionsWidth,
@@ -457,10 +457,10 @@ func renderArtifactsOlderBanner(state *ArtifactsState, item Artifact, activeRev 
 	latestLabel := panelText("threadPanelArtifactsLatest", nil)
 
 	surface.Banner(surface.BannerOptions{
-		Tone:    surface.BannerWarning,
-		Icon:    icons.History(),
+		Tone:    func() surface.BannerTone { return surface.BannerWarning },
+		Icon:    func() *ui.SVG { return icons.History() },
 		Flush:   true,
-		Message: bannerText,
+		Message: prop.Str(bannerText),
 		Actions: func() {
 			onPanelClick(button.Button(latestLabel, button.Options{
 				Style: button.Style{

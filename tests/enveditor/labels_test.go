@@ -16,14 +16,14 @@ func TestTranslatedHeaderKeepsRowFocusAndUndo(t *testing.T) {
 		mounts++
 		c := ui.Current()
 		enveditor.Editor(&state, rows, enveditor.Options{
-			Environment: true, Title: "static title", Description: "static description",
-			TitleFunc: func() string {
+			Environment: true,
+			Title: func() string {
 				if c.Locale() == "en" {
 					return "Environment"
 				}
 				return "环境"
 			},
-			DescriptionFunc: func() string {
+			Description: func() string {
 				if c.Locale() == "en" {
 					return "Local variables"
 				}

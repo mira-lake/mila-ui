@@ -88,8 +88,8 @@ func (st *State) ensureDiff(next *Document) []diffParagraph {
 
 func sourceChangedNotice(c *ui.Context) ui.Element {
 	return surface.Banner(surface.BannerOptions{
-		Tone: surface.BannerNeutral,
-		MessageFunc: func() string {
+		Tone: func() surface.BannerTone { return surface.BannerNeutral },
+		Message: func() string {
 			return i18n.TextFor(i18n.ResolveLocaleIn(c), "annotationChanged", nil)
 		},
 		Borderless: true,

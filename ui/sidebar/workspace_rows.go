@@ -72,15 +72,6 @@ func (r *workspaceRow) read() *workspaceData {
 		}
 		sess := &d.session
 		dot := &sess.Status
-		if dot.ToneFunc != nil {
-			dot.Tone = dot.ToneFunc()
-		}
-		if dot.UnreadFunc != nil {
-			dot.Unread = dot.UnreadFunc()
-		}
-		if dot.QueuePausedFunc != nil {
-			dot.QueuePaused = dot.QueuePausedFunc()
-		}
 		d.disabled = d.disabled || sess.Disabled || sess.Exiting
 		d.selected = d.o.SelectedID == sess.ID && !sess.Exiting
 		dot.ReservePauseSlot = true
@@ -381,7 +372,7 @@ func (r *workspaceRow) session(init *workspaceData) {
 		return b
 	}, func(b badges) {
 		if b.runtime != "" {
-			tag := status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: b.runtime, Tint: b.tint})
+			tag := status.SessionRuntimeTag(func() status.SessionRuntimeKind { return b.runtime }, status.SessionRuntimeOptions{Tint: func() theme.Tint { return b.tint }})
 			if b.jump {
 				tag.Style(s.Opacity(workspaceJumpDimOpacity))
 			} else {
@@ -391,7 +382,7 @@ func (r *workspaceRow) session(init *workspaceData) {
 		if b.reserve {
 			ui.Row().Style(s.MinWidth(workspaceWorkerSlotWidth), s.NoShrink(true), s.Justify(s.End), s.Align(s.Center)).Children(func() {
 				if b.workers > 0 {
-					wb := status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: b.workers, Tone: status.SessionWorkerActive, Max: workspaceBadgeCountMax, Tint: b.tint})
+					wb := status.SessionWorkerBadge(b.workers, status.SessionWorkerBadgeOptions{Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive }, Max: workspaceBadgeCountMax, Tint: func() theme.Tint { return b.tint }})
 					wb.Style(s.MinWidth(workspaceWorkerSlotWidth))
 					if b.jump {
 						wb.Style(s.Opacity(workspaceJumpDimOpacity))
@@ -405,35 +396,22 @@ func (r *workspaceRow) session(init *workspaceData) {
 		jump := func() bool { return r.data.Get().mode == workspaceSpotlightJump && r.slot.Get().ref.JumpSlot > 0 }
 		dot := ui.Box().Style(layer)
 		dot.Children(func() {
-			opts := func() status.SessionStatusOptions { return r.data.Get().session.Status }
-			status.SessionStatusDot(status.SessionStatusOptions{
-				ToneFunc: func() status.SessionTone { return opts().Tone }, UnreadFunc: func() bool { return opts().Unread }, QueuePausedFunc: func() bool { return opts().QueuePaused },
-				ReservePauseSlot: true, LabelFunc: func() string {
+			opts := func() SessionStatus { return r.data.Get().session.Status }
+			theme.WithReducedMotion(v.reduced, func() {
+				ui.DynamicOn(func() uint16 {
 					o := opts()
-					if o.LabelFunc != nil {
-						return o.LabelFunc()
-					}
-					return o.Label
-				},
-				SemanticsFunc: func() status.SessionDotSemantics {
-					o := opts()
-					if o.SemanticsFunc != nil {
-						return o.SemanticsFunc()
-					}
-					return o.Semantics
-				},
-				SaturationFunc: func() status.SessionDotSaturation {
-					o := opts()
-					if o.SaturationFunc != nil {
-						return o.SaturationFunc()
-					}
-					return o.Saturation
-				},
-				ReduceMotionFunc: func() bool {
-					o := opts()
-					return v.reduced.Get() || readers.Resolve(o.ReduceMotion, o.ReduceMotionFunc)
-				},
-			})
+					return (uint16(o.Semantics) << 8) | uint16(o.Saturation)
+				}, func(bits uint16) {
+					status.SessionStatusDot(func() status.SessionTone { return opts().Tone }, status.SessionStatusOptions{
+						Unread:           func() bool { return opts().Unread },
+						QueuePaused:      func() bool { return opts().QueuePaused },
+						ReservePauseSlot: true,
+						Label:            func() string { return opts().Label },
+						Semantics:        status.SessionDotSemantics(bits >> 8),
+						Saturation:       status.SessionDotSaturation(bits & 0xFF),
+					})
+				})
+			}).Style(s.NoShrink(true))
 		})
 		active := false
 		tailActive := func() bool {
@@ -593,7 +571,7 @@ func (r *workspaceRow) sessionLeading() {
 		return d.wt.Branch
 	}
 	ui.Show(func() bool { return branch() != "" }, func() {
-		status.SessionWorktreeBadge(status.SessionWorktreeOptions{BranchFunc: branch}).Style(s.Opacity(func() float32 {
+		status.SessionWorktreeBadge(branch, status.SessionWorktreeOptions{}).Style(s.Opacity(func() float32 {
 			if r.data.Get().mode == workspaceSpotlightJump {
 				return workspaceJumpDimOpacity
 			}

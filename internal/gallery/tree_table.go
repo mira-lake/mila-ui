@@ -202,53 +202,54 @@ func renderTreeTable(index int, d *treeTableDemo, compact bool) {
 		if compact {
 			height = 220
 		}
-		options := treetable.Options{Label: treeTableCopy(locale, "Caption"), Selectable: index > 0, ReduceMotionFunc: d.Reduced.Get, Compare: d.compare, RetainCells: true,
-			ExpandModeFunc: func() treetable.RowExpandMode {
-				if d.ChevronOnly.Get() {
-					return treetable.ExpandOnChevronOrDoubleClick
+		galleryWithReduced(d.Reduced, func() {
+			ui.DynamicOn(d.ChevronOnly.Get, func(chevronOnly bool) {
+				expandMode := treetable.ExpandOnRowClick
+				if chevronOnly {
+					expandMode = treetable.ExpandOnChevronOrDoubleClick
 				}
-				return treetable.ExpandOnRowClick
-			},
-		}
-		if index == 2 {
-			options.OnLoad = func(req treetable.TreeTableRequest) {
-				d.Pending = req
-				d.Due.Set(ui.Current().Now().Add(650 * time.Millisecond))
-			}
-		}
-		root := treetable.TreeTable(d.Model, columns, func(id string, col int) {
-			row := d.Records[id]
-			switch col {
-			case 0:
-				ui.DynamicOn(func() bool { return d.Model.HasChildren(id) }, func(branch bool) {
-					icon, weight := icons.File(), style.Weight(400)
-					if branch {
-						icon, weight = icons.Folder(), 500
+				options := treetable.Options{Label: prop.Str(treeTableCopy(locale, "Caption")), Selectable: prop.Flag(index > 0), Compare: d.compare, RetainCells: true, ExpandMode: expandMode}
+				if index == 2 {
+					options.OnLoad = func(req treetable.TreeTableRequest) {
+						d.Pending = req
+						d.Due.Set(ui.Current().Now().Add(650 * time.Millisecond))
 					}
-					ui.Icon(icon).Style(style.Width(16), style.Height(16), style.NoShrink(true), style.Dynamic(func() style.Attr {
-						if d.Model.CurrentID() == id {
-							return style.Of()
-						}
-						return style.TextColor(style.Palette.TextMuted)
-					})).AccessHidden(true)
-					ui.Text(row.Name).Style(style.FontWeight(weight), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
-				})
-			case 1:
-				ui.Text(row.Owner).Style(style.SingleLine(true), style.Ellipsis("…"), style.Dynamic(func() style.Attr {
-					if d.Model.CurrentID() == id {
-						return style.Of()
+				}
+				root := treetable.TreeTable(d.Model, columns, func(id string, col int) {
+					row := d.Records[id]
+					switch col {
+					case 0:
+						ui.DynamicOn(func() bool { return d.Model.HasChildren(id) }, func(branch bool) {
+							icon, weight := icons.File(), style.Weight(400)
+							if branch {
+								icon, weight = icons.Folder(), 500
+							}
+							ui.Icon(icon).Style(style.Width(16), style.Height(16), style.NoShrink(true), style.Dynamic(func() style.Attr {
+								if d.Model.CurrentID() == id {
+									return style.Of()
+								}
+								return style.TextColor(style.Palette.TextMuted)
+							})).AccessHidden(true)
+							ui.Text(row.Name).Style(style.FontWeight(weight), style.MinWidth(0), style.SingleLine(true), style.Ellipsis("…"))
+						})
+					case 1:
+						ui.Text(row.Owner).Style(style.SingleLine(true), style.Ellipsis("…"), style.Dynamic(func() style.Attr {
+							if d.Model.CurrentID() == id {
+								return style.Of()
+							}
+							return style.TextColor(tok.Get().Text.Secondary)
+						}))
+					case 2:
+						ui.Text(fmt.Sprint(row.Resources)).Style(style.FontFeatures("tnum"), style.SingleLine(true))
+					case 3:
+						ui.Textf("$%s", formatTreeMoney(row.Monthly)).Style(style.FontFeatures("tnum"), style.FontWeight(500), style.SingleLine(true))
 					}
-					return style.TextColor(tok.Get().Text.Secondary)
-				}))
-			case 2:
-				ui.Text(fmt.Sprint(row.Resources)).Style(style.FontFeatures("tnum"), style.SingleLine(true))
-			case 3:
-				ui.Textf("$%s", formatTreeMoney(row.Monthly)).Style(style.FontFeatures("tnum"), style.FontWeight(500), style.SingleLine(true))
-			}
-		}, options).Style(style.Height(height))
-		if index == 2 {
-			treeDemoDeadline(root, d.Due, d.advance)
-		}
+				}, options).Style(style.Height(height))
+				if index == 2 {
+					treeDemoDeadline(root, d.Due, d.advance)
+				}
+			})
+		}, style.Width(style.Fill), style.MinWidth(0))
 		if index > 0 {
 			all := readers.Memo(d.Model.AllCheckState)
 			allSig := ui.NewSignal(ui.Untrack(all.Get)).OwnedWrite()
@@ -286,7 +287,7 @@ func treeTableCode(index int, d *treeTableDemo) string {
 	return d.code.build(cacheKey, func() string {
 		selection := ""
 		if index > 0 {
-			selection = "\n    Selectable: true, // CheckState / SetChecked / SetAllChecked use original IDs"
+			selection = "\n    Selectable: prop.True, // CheckState / SetChecked / SetAllChecked use original IDs"
 		}
 		expand := ""
 		if d.ChevronOnly.Get() {
@@ -300,6 +301,13 @@ func treeTableCode(index int, d *treeTableDemo) string {
 		if d.Empty.Get() {
 			empty = "\nrows := []treetable.TreeTableRow{} // Empty authoritative snapshot."
 		}
+		tableCall := fmt.Sprintf(`treetable.TreeTable(model, columns, renderResourceCell, treetable.Options{
+    Label: prop.Str("Resources"),%s%s%s
+    Compare: compareResourceValues, // column ID, left row ID, right row ID; ascending
+}).Style(style.Height(480))`, selection, expand, lazy)
+		if d.Reduced.Get() {
+			tableCall = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n    " + tableCall + "\n})"
+		}
 		return fmt.Sprintf(`// Initialize once per original window; rows describe hierarchy and accessible labels.%s
 model, err := treetable.NewTreeTableState(rows)
 if err != nil { return err }
@@ -312,15 +320,12 @@ columns := []ui.TableColumn{
     {ID: "resources", Title: "Resources", Width: 110, Align: style.End, Sortable: true},
     {ID: "monthly", Title: "Monthly", Width: 130, Align: style.End, Sortable: true},
 }
-treetable.TreeTable(model, columns, renderResourceCell, treetable.Options{
-    Label: "Resources", ReduceMotion: %t,%s%s%s
-    Compare: compareResourceValues, // column ID, left row ID, right row ID; ascending
-}).Style(style.Height(480))
+%s
 // When data used by Compare changes: model.ReplaceRows(currentKnownHierarchy).
 // Child reply on the original window: model.ReceiveChildren(request, childRows, loadError).
 // Use CheckedLeafIDs for totals; PendingBranchIDs disclose unknown descendants.
 // Restore supplied sibling order: model.SetSort(ui.SortOrder{}).
-// Close the original model on permanent disposal: model.Close().`, empty, d.Reduced.Get(), selection, expand, lazy)
+// Close the original model on permanent disposal: model.Close().`, empty, tableCall)
 	})
 }
 

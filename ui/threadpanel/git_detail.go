@@ -284,7 +284,7 @@ func renderGitCommitFiles(state *GitState, commit GitCommit, o GitOptions, reduc
 							TrailingWidth:   fileTrailingWidth,
 							ActionsWidth:    fileActionsWidth,
 							RevealActions:   true,
-							ActionsRevealed: previewOpen,
+							ActionsRevealed: prop.Flag(previewOpen),
 							OnActivate:      activate,
 						}).Key("row")
 

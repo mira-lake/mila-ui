@@ -16,9 +16,9 @@ Persistent text and code search workspace pairing a query input, grouped literal
 ## Entry Points & Forms
 
 - Import `github.com/mira-lake/mila-ui/ui/searchresults`.
-- Primary calls: `searchresults.Panel(&state, o)` returning `ui.Element` (panics if `state` is nil), and `searchresults.FadePreview(el, reveal, reduceMotion)` (`[V ui.BoolValue]`, taking `func() uint64` for `reveal`).
+- Primary calls: `searchresults.Panel(&state, o)` returning `ui.Element` (panics if `state` is nil), and `searchresults.FadePreview(el, reveal)` (taking `func() uint64` for `reveal` and respecting `theme.WithReducedMotion` and system reduced motion).
 - Model constructors & search helpers: `searchresults.NewDocument(id, version, title, path, text)`, `searchresults.NewResult(id, doc, match)`, `searchresults.Find(text, query)`, `searchresults.Range`.
-- State & types: `searchresults.State` (`State.Query`, `State.SetQuery`, `State.Begin`, `State.Apply`, `State.Select`, `State.Selected`, `State.Results`, `State.RanQuery`, `State.Loading`, `State.FocusQuery`, `State.Close`), `searchresults.Batch`, `searchresults.Request`, `searchresults.Options` (with reactive `WidthFunc`, `HeightFunc`, `ReduceMotionFunc`, `IconTintFunc`, and `SearchDisabledFunc`), `searchresults.Preview` (`Document`, `Height`, `Active`, `Reveal`, and `Preview.OnReveal`).
+- State & types: `searchresults.State` (`State.Query`, `State.SetQuery`, `State.Begin`, `State.Apply`, `State.Select`, `State.Selected`, `State.Results`, `State.RanQuery`, `State.Loading`, `State.FocusQuery`, `State.Close`), `searchresults.Batch`, `searchresults.Request`, `searchresults.Options` (with `Width`, `Height`, `IconTint`, `OnSearch`, `SearchDisabled` as `prop.Bool`, `OnOpen`, `Preview`), `searchresults.Preview` (`Document`, `Height`, `Active`, `Reveal`, and `Preview.OnReveal`).
 - Forms: `SearchResults-01` (persistent split/single-column text and code search workspace with literal snippet highlights and read-only preview).
 
 ## State, Identity & Host Ownership
@@ -32,7 +32,7 @@ Persistent text and code search workspace pairing a query input, grouped literal
 - `NewDocument` normalizes CRLF and lone CR to LF; `Range` uses half-open UTF-8 byte offsets in `Document.Text()`, and `Result.Match()` must be used for document navigation (`Result.Snippet()` coordinates are local).
 - Every `Result.ID` must be unique across the `Batch` (multiple hits in one file require distinct IDs); `State.Apply` rejects mismatched documents, duplicate IDs, and stale `Request` tokens.
 - Editing `State.Query` without re-submitting keeps `State.RanQuery()` results visible while disabling selection and `Options.OnOpen` until the query matches the displayed batch.
-- Supply parent content width via `Options.Width` or `Options.WidthFunc`: widths `< 700` DIP switch from a two-column split to a single-pane results/preview switcher (`Options.Height` defaults to 460 DIP).
+- Supply parent content width via `Options.Width`: widths `< 700` DIP switch from a two-column split to a single-pane results/preview switcher (`Options.Height` defaults to 460 DIP); control reduced motion via `theme.WithReducedMotion`.
 
 ## Related & Next Hop
 

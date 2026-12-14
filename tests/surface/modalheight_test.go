@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 )
 
@@ -36,9 +37,9 @@ func TestShortModalScrollsLocalizedChromeAndBodyIndependently(t *testing.T) {
 				}
 				switch name {
 				case "Dialog":
-					surface.Dialog(open, surface.DialogOptions{Title: title, Description: description}, body, actions, scroll)
+					surface.Dialog(open, surface.DialogOptions{Title: prop.Str(title), Description: prop.Str(description)}, body, actions, scroll)
 				case "Drawer":
-					surface.Drawer(open, surface.DrawerOptions{Title: title, Description: description}, body, actions, scroll)
+					surface.Drawer(open, surface.DrawerOptions{Title: prop.Str(title), Description: prop.Str(description)}, body, actions, scroll)
 				}
 			}, testkit.WithSize(195, 156), testkit.WithReduceMotion(true))
 

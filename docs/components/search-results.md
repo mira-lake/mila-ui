@@ -95,8 +95,8 @@ from its editor. Real OS IME composition remains platform verification work.
 
 ## Layout, motion and cost
 
-Supply the actual parent content `Width`, excluding padding. For resizable
-layouts, use `WidthFunc` and `HeightFunc` to read live dimensions. A wide
+Supply the actual parent content `Width`, excluding padding (wrap in
+`ui.DynamicOn` when switching across layout widths). A wide
 parent uses two columns. Below 700 DIPs the same mounted subtrees switch
 between results and preview with an explicit return.
 This uses parent width even in a large window. Height defaults to 460 DIPs.
@@ -116,9 +116,9 @@ The public list constructs only native viewport rows. `Apply` validates and
 prepares the current batch once; views do not repeat retrieval or source parsing.
 `Results()` returns a copy for inspection. The host owns any document cache and
 must bound it. `FadePreview` provides a finite 100ms paint-only transition for
-host content. Call `searchresults.FadePreview(element, p.Reveal, reduced)`
-once at mount. A zero reveal stops the fade and reduced motion consumes each
-new reveal immediately.
+host content. Call `searchresults.FadePreview(element, p.Reveal)`
+once at mount. A zero reveal stops the fade, and `theme.WithReducedMotion` or
+system reduced motion consumes each new reveal immediately.
 There is no resident ticker or per-frame source reveal. The gallery retains a
 finite four-document set and one pending local response per owner. Software
 Tester/benchmark results establish algorithmic and idle behavior, not device FPS.
@@ -133,7 +133,7 @@ Preview and open are separate actions.
 
 ## Complete retained workspace
 
-Construct the model once. Pass a width reader such as `width.Get` to `View`.
+Construct the model once. Pass the parent width to `View`.
 Assign `Open` to the host's version-checked navigation action before mounting.
 Leaving it nil disables opening. The single document below uses one read-only
 editor and reserves 36 DIPs for its header and 26 for its status bar. Call
@@ -166,10 +166,10 @@ func NewSearchWorkspace() *SearchWorkspace {
 	}
 }
 
-func (m *SearchWorkspace) View(parentWidth func() float32) {
+func (m *SearchWorkspace) View(parentWidth float32) {
 	searchresults.Panel(&m.Results, searchresults.Options{
-		WidthFunc: parentWidth,
-		OnOpen:    m.Open,
+		Width:  parentWidth,
+		OnOpen: m.Open,
 		OnSearch: func(request searchresults.Request) {
 			var hits []searchresults.Result
 			for i, at := range searchresults.Find(m.Document.Text(), request.Query()) {

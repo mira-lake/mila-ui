@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	nativechart "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -38,9 +39,9 @@ func TestBarChartNormalizedExtremeReadingsAndMarks(t *testing.T) {
 			}
 			state.Inspect("a")
 			format := func(v float64) string { return fmt.Sprintf("%.3g", v) }
-			tt := newPlotTester(t, func() {
+			tt := newReducedPlotTester(t, func() {
 				chart.BarChart(&state, chart.BarChartOptions{
-					Label: "Shares", Mode: chart.BarNormalized, ReduceMotion: true, FormatValue: format,
+					Label: prop.Str("Shares"), Mode: chart.BarNormalized, FormatValue: format,
 				})
 			}, 640, 450)
 			plot, ok := tt.AccessByRole(ui.RoleGroup, "Shares")
@@ -76,8 +77,8 @@ func TestBarChartSubnormalAutomaticDomain(t *testing.T) {
 				t.Fatal(err)
 			}
 			format := func(v float64) string { return fmt.Sprintf("%.3g", v) }
-			tt := newPlotTester(t, func() {
-				chart.BarChart(&state, chart.BarChartOptions{Label: "Tiny", ReduceMotion: true, FormatValue: format})
+			tt := newReducedPlotTester(t, func() {
+				chart.BarChart(&state, chart.BarChartOptions{Label: prop.Str("Tiny"), FormatValue: format})
 			}, 640, 450)
 			mark, ok := tt.AccessNamed("First, Value: " + format(value))
 			if !ok || !(mark.Bounds.H > 10 && mark.Bounds.H <= 250) {
@@ -106,9 +107,9 @@ func TestBarChartRejectsUnsupportedSignedStackBounds(t *testing.T) {
 	if err := state.Replace(data); err != nil {
 		t.Fatal(err)
 	}
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		chart.BarChart(&state, chart.BarChartOptions{
-			Label: "Signed", Mode: chart.BarStacked, HideLegend: true, ReduceMotion: true,
+			Label: prop.Str("Signed"), Mode: chart.BarStacked, HideLegend: true,
 			FormatValue: func(v float64) string { return fmt.Sprintf("%.3g", v) },
 		})
 	}, 640, 450)
@@ -133,9 +134,9 @@ func TestBarChartIncompleteStackKeepsCompleteCategories(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		chart.BarChart(&state, chart.BarChartOptions{
-			Mode: chart.BarStacked, ReduceMotion: true, FormatValue: func(v float64) string { return fmt.Sprintf("%.3g", v) },
+			Mode: chart.BarStacked, FormatValue: func(v float64) string { return fmt.Sprintf("%.3g", v) },
 		})
 	}, 640, 450)
 	for _, name := range []string{"Complete, Input: 1", "Complete, Output: 2", "Complete, Other: 3"} {
@@ -160,11 +161,11 @@ func TestBarChartPointerAndKeyboardOwnership(t *testing.T) {
 				}
 				var left, top float32
 				var activations []string
-				tt := newPlotTester(t, func() {
+				tt := newReducedPlotTester(t, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Padding(top, 0, 0, left)).Children(func() {
 
 						chart.BarChart(&state, chart.BarChartOptions{
-							Label: "Ownership", Horizontal: horizontal, HideLegend: true, ReduceMotion: true,
+							Label: prop.Str("Ownership"), Horizontal: horizontal, HideLegend: true,
 							OnActivate: func(id string) { activations = append(activations, id) },
 						})
 					})
@@ -221,8 +222,8 @@ func TestBarChartAllHiddenDoesNotInventStackTotal(t *testing.T) {
 			}
 			state.Inspect("a")
 			state.SetSeriesVisible("s", false)
-			tt := newPlotTester(t, func() {
-				chart.BarChart(&state, chart.BarChartOptions{Label: "Hidden", Mode: mode, ReduceMotion: true})
+			tt := newReducedPlotTester(t, func() {
+				chart.BarChart(&state, chart.BarChartOptions{Label: prop.Str("Hidden"), Mode: mode})
 			}, 640, 450)
 			if hasReadoutPair(tt, "合计", "0") {
 				t.Fatal("no visible observations were reported as a measured zero total")
@@ -265,8 +266,8 @@ func TestBarChartInvalidRefreshRetainsObservationsTargetsAndVisibility(t *testin
 			}
 			state.Inspect("a")
 			state.SetSeriesVisible("hidden", false)
-			tt := newPlotTester(t, func() {
-				chart.BarChart(&state, chart.BarChartOptions{Label: "Refresh", ReduceMotion: true})
+			tt := newReducedPlotTester(t, func() {
+				chart.BarChart(&state, chart.BarChartOptions{Label: prop.Str("Refresh")})
 			}, 640, 450)
 			data.Categories[0].Label = "Replacement"
 			data.Series[0].Values[0] = 99
@@ -294,8 +295,8 @@ func TestBarChartMissingGroupedSlotAndVisibility(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	tt := newPlotTester(t, func() {
-		chart.BarChart(&state, chart.BarChartOptions{Label: "Slots", ReduceMotion: true})
+	tt := newReducedPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{Label: prop.Str("Slots")})
 	}, 640, 450)
 	plot, _ := tt.AccessByRole(ui.RoleGroup, "Slots")
 	band := nativechart.NewBand("First", "Second").Padding(.3, .18).Band(0)
@@ -327,10 +328,10 @@ func TestBarChartNormalizedVisibilityRangeAndTargetExclusion(t *testing.T) {
 		t.Fatal(err)
 	}
 	state.Inspect("a")
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		chart.BarChart(&state, chart.BarChartOptions{
-			Label: "Normalized", Mode: chart.BarNormalized, ReduceMotion: true,
-			Range: &chart.LineChartRange{Min: 100, Max: 200},
+			Label: prop.Str("Normalized"), Mode: chart.BarNormalized,
+			Range: staticRange(&chart.LineChartRange{Min: 100, Max: 200}),
 		})
 	}, 640, 450)
 	if _, ok := tt.AccessByRole(ui.RoleGroup, "Normalized"); ok {
@@ -368,9 +369,9 @@ func TestBarChartInspectCallbackCanRemoveSnapshot(t *testing.T) {
 				t.Fatal(err)
 			}
 			var inspected []string
-			tt := newPlotTester(t, func() {
+			tt := newReducedPlotTester(t, func() {
 				chart.BarChart(&state, chart.BarChartOptions{
-					Label: "Lifetime", Horizontal: horizontal, HideLegend: true, ReduceMotion: true,
+					Label: prop.Str("Lifetime"), Horizontal: horizontal, HideLegend: true,
 					OnInspect: func(id string) {
 						inspected = append(inspected, id)
 						if err := state.Replace(chart.BarChartSnapshot{}); err != nil {
@@ -408,9 +409,9 @@ func TestBarChartOriginalIDsThroughReorderAndRemoval(t *testing.T) {
 	state.Inspect("a")
 	state.SetSeriesVisible("hidden", false)
 	var activated []string
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		chart.BarChart(&state, chart.BarChartOptions{
-			Label: "Identity", HideLegend: true, ReduceMotion: true,
+			Label: prop.Str("Identity"), HideLegend: true,
 			OnActivate: func(id string) { activated = append(activated, id) },
 		})
 	}, 640, 450)
@@ -467,9 +468,9 @@ func TestBarChartSignedStacksAndVisibleTargetDomain(t *testing.T) {
 	}
 	state.Inspect("a")
 	domain := ui.NewSignal[*chart.LineChartRange](nil)
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		chart.BarChart(&state, chart.BarChartOptions{
-			Label: "Signed", Mode: chart.BarStacked, ReduceMotion: true, RangeFunc: domain.Get,
+			Label: prop.Str("Signed"), Mode: chart.BarStacked, Range: domain.Get,
 		})
 	}, 640, 450)
 	p, pok := tt.AccessNamed("First, Positive: 10")
@@ -504,9 +505,9 @@ func TestBarChartActivationUsesEnterNotSpace(t *testing.T) {
 		t.Fatal(err)
 	}
 	var activated []string
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		chart.BarChart(&state, chart.BarChartOptions{
-			HideLegend: true, ReduceMotion: true,
+			HideLegend: true,
 			OnActivate: func(id string) { activated = append(activated, id) },
 		})
 	}, 640, 450)
@@ -532,10 +533,10 @@ func TestBarChartScaledPlotUsesLocalCategoryAxis(t *testing.T) {
 			}
 			var activated string
 			scale := float32(.5)
-			tt := newPlotTester(t, func() {
+			tt := newReducedPlotTester(t, func() {
 				ui.Column().Style(s.Width(s.Fill)).Style(s.Scale(scale)).Children(func() {
 					chart.BarChart(&state, chart.BarChartOptions{
-						Label: "Scaled usage", Horizontal: horizontal, HideLegend: true, ReduceMotion: true,
+						Label: prop.Str("Scaled usage"), Horizontal: horizontal, HideLegend: true,
 						OnActivate: func(id string) { activated = id },
 					})
 				})
@@ -568,9 +569,9 @@ func TestBarChartHeldPointerYieldsToKeyboard(t *testing.T) {
 		t.Fatal(err)
 	}
 	var activated string
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		chart.BarChart(&state, chart.BarChartOptions{
-			Label: "Usage", HideLegend: true, ReduceMotion: true,
+			Label: prop.Str("Usage"), HideLegend: true,
 			OnActivate: func(id string) { activated = id },
 		})
 	}, 640, 450)
@@ -606,9 +607,9 @@ func TestBarChartEscapeYieldsAfterClearingInspection(t *testing.T) {
 		t.Fatal(err)
 	}
 	escapes := 0
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		ui.Shortcut(0, ui.KeyEscape, func() { escapes++ })
-		chart.BarChart(&state, chart.BarChartOptions{HideLegend: true, ReduceMotion: true})
+		chart.BarChart(&state, chart.BarChartOptions{HideLegend: true})
 	}, 640, 450)
 	tt.Key(0, ui.KeyTab)
 	tt.Key(0, ui.KeyHome)
@@ -639,13 +640,13 @@ func TestBarChartRebindKeepsIncomingStateUnderSameKey(t *testing.T) {
 	second.Inspect("b")
 	state := ui.NewSignal(&first)
 	var top float32
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		ui.DynamicOn(state.Get, func(state *chart.BarChartState) {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(top, 0, 0, 0)).Children(func() {
 
 				chart.BarChart(state, chart.BarChartOptions{
-					Label: "Usage", HideLegend: true, ReduceMotion: true,
-					Range: &chart.LineChartRange{Min: 0, Max: 15},
+					Label: prop.Str("Usage"), HideLegend: true,
+					Range: staticRange(&chart.LineChartRange{Min: 0, Max: 15}),
 				})
 			})
 		})
@@ -680,10 +681,10 @@ func TestBarChartNormalizedIgnoresOriginalUnitRange(t *testing.T) {
 		t.Fatal(err)
 	}
 	state.Inspect("a")
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		chart.BarChart(&state, chart.BarChartOptions{
-			Mode: chart.BarNormalized, ReduceMotion: true,
-			Range: &chart.LineChartRange{Min: 40, Max: 30},
+			Mode:  chart.BarNormalized,
+			Range: staticRange(&chart.LineChartRange{Min: 40, Max: 30}),
 		})
 	}, 640, 450)
 	if !tt.HasText("100%") || !hasReadoutPair(tt, "Usage", "10 · 100.0%") {
@@ -701,8 +702,8 @@ func TestBarChartExtremeDefaultTicksKeepPlotUsable(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
-			tt := newPlotTester(t, func() {
-				chart.BarChart(&state, chart.BarChartOptions{Label: "Usage", HideLegend: true, ReduceMotion: true})
+			tt := newReducedPlotTester(t, func() {
+				chart.BarChart(&state, chart.BarChartOptions{Label: prop.Str("Usage"), HideLegend: true})
 			}, 640, 450)
 			plot, plotOK := tt.AccessByRole(ui.RoleGroup, "Usage")
 			mark, markOK := tt.AccessNamed(fmt.Sprintf("First, Usage: %g", value))
@@ -722,10 +723,10 @@ func TestBarChartOLEDSeriesColor(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		c := ui.Current()
 		c.SetTheme(a.Theme)
-		chart.BarChart(&state, chart.BarChartOptions{ReduceMotion: true, FormatValue: func(v float64) string { return fmt.Sprint(v) }})
+		chart.BarChart(&state, chart.BarChartOptions{FormatValue: func(v float64) string { return fmt.Sprint(v) }})
 	}, 640, 420)
 	for _, label := range []string{"Day, Default: 20", "Day, Custom: 18"} {
 		mark, ok := tt.AccessNamed(label)
@@ -756,10 +757,10 @@ func TestBarChartReadoutClearsSelectedBand(t *testing.T) {
 			if err := state.Replace(data); err != nil {
 				t.Fatal(err)
 			}
-			tt := newPlotTester(t, func() {
+			tt := newReducedPlotTester(t, func() {
 				chart.BarChart(&state, chart.BarChartOptions{
-					Label: "Plot", Horizontal: viewport.horizontal, HideLegend: true, ReduceMotion: true,
-					Range: &chart.LineChartRange{Min: 0, Max: 100},
+					Label: prop.Str("Plot"), Horizontal: viewport.horizontal, HideLegend: true,
+					Range: staticRange(&chart.LineChartRange{Min: 0, Max: 100}),
 				})
 			}, float32(viewport.width), 500)
 			tt.SetLocale("en")
@@ -823,8 +824,8 @@ func TestBarChartStackCapsFollowVisibleSeriesOrder(t *testing.T) {
 				if err := state.Replace(data); err != nil {
 					t.Fatal(err)
 				}
-				tt := newPlotTester(t, func() {
-					chart.BarChart(&state, chart.BarChartOptions{Mode: mode, Horizontal: horizontal, ReduceMotion: true})
+				tt := newReducedPlotTester(t, func() {
+					chart.BarChart(&state, chart.BarChartOptions{Mode: mode, Horizontal: horizontal})
 				}, 640, 450)
 				check := func(label string, rounded [4]bool) {
 					t.Helper()
@@ -898,5 +899,196 @@ func TestBarChartShowsKeyboardHelp(t *testing.T) {
 		if bounds, ok := tt.Find(help); !ok || bounds.W <= 0 || bounds.H <= 0 {
 			t.Errorf("horizontal=%t: missing visible keyboard help %q", horizontal, help)
 		}
+	}
+}
+
+func TestBarChartCategoryIndexHitTestAndReadoutCache(t *testing.T) {
+	for _, horiz := range []bool{false, true} {
+		t.Run(fmt.Sprintf("horizontal=%t", horiz), func(t *testing.T) {
+			var state chart.BarChartState
+			// Deliberately duplicate category labels ("Shared") with distinct IDs and swapped
+			// values to prove hit-testing indexes strictly by category index rather than label/value.
+			if err := state.Replace(chart.BarChartSnapshot{
+				Categories: []chart.BarChartCategory{
+					{ID: "first", Label: "Shared"},
+					{ID: "second", Label: "Shared"},
+				},
+				Series: []chart.BarChartSeries{
+					{ID: "low", Label: "Low", Values: []float64{30, 70}},
+					{ID: "high", Label: "High", Values: []float64{70, 30}},
+				},
+			}); err != nil {
+				t.Fatal(err)
+			}
+			formatCalls := 0
+			format := func(v float64) string {
+				formatCalls++
+				return fmt.Sprintf("%.0f", v)
+			}
+			tt := newReducedPlotTester(t, func() {
+				chart.BarChart(&state, chart.BarChartOptions{
+					Label:              prop.Str("IndexHit"),
+					Height:             240,
+					Mode:               chart.BarStacked,
+					Horizontal:         horiz,
+					Segmented:          true,
+					ShowShares:         true,
+					SortReadoutByValue: true,
+					HideLegend:         true,
+					HideValueAxis:      true,
+					FormatValue:        format,
+				})
+			}, 560, 420)
+			tt.SetLocale("en")
+			tt.Frame()
+			tt.Frame()
+
+			firstLow, okFL := tt.AccessNamed("Shared, Low: 30")
+			firstHigh, okFH := tt.AccessNamed("Shared, High: 70")
+			secondLow, okSL := tt.AccessNamed("Shared, Low: 70")
+			secondHigh, okSH := tt.AccessNamed("Shared, High: 30")
+			if !okFL || !okFH || !okSL || !okSH {
+				t.Fatalf("missing marks: fl=%v fh=%v sl=%v sh=%v", okFL, okFH, okSL, okSH)
+			}
+
+			rowBg := func(label string) (colorRGBA [4]uint8) {
+				t.Helper()
+				lbl, ok := tt.Find(label)
+				if !ok {
+					t.Fatalf("missing readout row %q", label)
+				}
+				px := tt.Image().RGBAAt(int(lbl.X)-2, int(lbl.Y+lbl.H/2))
+				return [4]uint8{px.R, px.G, px.B, px.A}
+			}
+
+			// Hover first category's High segment (index 0).
+			tt.MoveTo(ui.Point{X: firstHigh.Bounds.X + firstHigh.Bounds.W/2, Y: firstHigh.Bounds.Y + firstHigh.Bounds.H/2})
+			tt.Frame()
+			if state.SelectedID() != "first" {
+				t.Fatalf("hovering first/High selected %q, want first", state.SelectedID())
+			}
+			highEmph := rowBg("High")
+			lowNorm := rowBg("Low")
+			if highEmph == lowNorm {
+				t.Fatalf("first/High hover did not emphasize High row: high=%v low=%v", highEmph, lowNorm)
+			}
+
+			// Intra-bar hover jitter inside first/High must perform 0 readout reformats.
+			callsAfterEnter := formatCalls
+			for _, f := range []float32{0.35, 0.45, 0.55, 0.65} {
+				tt.MoveTo(ui.Point{
+					X: firstHigh.Bounds.X + firstHigh.Bounds.W*f,
+					Y: firstHigh.Bounds.Y + firstHigh.Bounds.H*f,
+				})
+				tt.Frame()
+			}
+			if formatCalls != callsAfterEnter {
+				t.Fatalf("intra-bar pointer movement reformatted readout %d times, want 0", formatCalls-callsAfterEnter)
+			}
+
+			// Moving onto first category's Low segment updates emphasis without reformatting readout rows.
+			tt.MoveTo(ui.Point{X: firstLow.Bounds.X + firstLow.Bounds.W/2, Y: firstLow.Bounds.Y + firstLow.Bounds.H/2})
+			tt.Frame()
+			if state.SelectedID() != "first" {
+				t.Fatalf("hovering first/Low changed category to %q", state.SelectedID())
+			}
+			if formatCalls != callsAfterEnter {
+				t.Fatalf("intra-category segment switch reformatted readout %d times, want 0", formatCalls-callsAfterEnter)
+			}
+			if rowBg("Low") != highEmph || rowBg("High") != lowNorm {
+				t.Fatalf("intra-category switch to first/Low did not move emphasis: high=%v low=%v", rowBg("High"), rowBg("Low"))
+			}
+
+			// Hover second category's High segment (index 1, same label "Shared").
+			tt.MoveTo(ui.Point{X: secondHigh.Bounds.X + secondHigh.Bounds.W/2, Y: secondHigh.Bounds.Y + secondHigh.Bounds.H/2})
+			tt.Frame()
+			if state.SelectedID() != "second" {
+				t.Fatalf("hovering second/High selected %q, want second", state.SelectedID())
+			}
+			if !hasReadoutPair(tt, "High", "30 · 30%") || !hasReadoutPair(tt, "Low", "70 · 70%") {
+				t.Fatalf("second category readout wrong: %v", tt.Texts())
+			}
+			if rowBg("High") != highEmph || rowBg("Low") != lowNorm {
+				t.Fatalf("second/High hover did not emphasize High row: high=%v low=%v", rowBg("High"), rowBg("Low"))
+			}
+
+			// Hover second category's Low segment (index 1).
+			tt.MoveTo(ui.Point{X: secondLow.Bounds.X + secondLow.Bounds.W/2, Y: secondLow.Bounds.Y + secondLow.Bounds.H/2})
+			tt.Frame()
+			if state.SelectedID() != "second" || rowBg("Low") != highEmph || rowBg("High") != lowNorm {
+				t.Fatalf("second/Low hover did not emphasize Low row: selected=%q high=%v low=%v", state.SelectedID(), rowBg("High"), rowBg("Low"))
+			}
+
+			// Moving pointer outside clears hit emphasis cleanly.
+			tt.MoveTo(ui.Point{X: 2, Y: 2})
+			tt.Frame()
+			if state.SelectedID() != "" {
+				t.Fatalf("leaving plot did not clear selection: %q", state.SelectedID())
+			}
+		})
+	}
+}
+
+func TestBarChartHighlightRefreshesOnDataAndVisibilityUpdates(t *testing.T) {
+	var state chart.BarChartState
+	if err := state.Replace(chart.BarChartSnapshot{
+		Categories: []chart.BarChartCategory{{ID: "q1", Label: "Q1"}},
+		Series: []chart.BarChartSeries{
+			{ID: "a", Label: "Alpha", Values: []float64{80}},
+			{ID: "b", Label: "Beta", Values: []float64{80}},
+		},
+	}); err != nil {
+		t.Fatal(err)
+	}
+	tt := newReducedPlotTester(t, func() {
+		chart.BarChart(&state, chart.BarChartOptions{
+			Label:             prop.Str("HighlightRefresh"),
+			Height:            240,
+			Mode:              chart.BarGrouped,
+			HighlightSeriesID: prop.Str("a"),
+		})
+	}, 520, 360)
+	tt.SetLocale("en")
+	tt.Frame()
+	tt.Frame()
+
+	betaBar, ok := tt.AccessNamed("Q1, Beta: 80")
+	if !ok {
+		t.Fatalf("missing Beta bar mark")
+	}
+	sample := func(b ui.Rect) [4]uint8 {
+		px := tt.Image().RGBAAt(int(b.X+b.W/2), int(b.Y+b.H/2))
+		return [4]uint8{px.R, px.G, px.B, px.A}
+	}
+	dimmedBeta := sample(betaBar.Bounds)
+
+	// Hiding highlighted series "a" via SetSeriesVisible updates state.updates.data:
+	// Beta must refresh immediately from dimmed to full series color.
+	if !state.SetSeriesVisible("a", false) {
+		t.Fatal("SetSeriesVisible(a, false) returned false")
+	}
+	tt.Frame()
+	tt.Frame()
+	betaAfterHide, ok := tt.AccessNamed("Q1, Beta: 80")
+	if !ok {
+		t.Fatal("missing Beta bar mark after hiding Alpha")
+	}
+	fullBeta := sample(betaAfterHide.Bounds)
+	if fullBeta == dimmedBeta {
+		t.Fatalf("hiding HighlightSeriesID did not refresh dimmed Beta bar color: %v", fullBeta)
+	}
+
+	// Re-showing series "a" re-applies highlight dimming on Beta.
+	if !state.SetSeriesVisible("a", true) {
+		t.Fatal("SetSeriesVisible(a, true) returned false")
+	}
+	tt.Frame()
+	tt.Frame()
+	betaAfterShow, ok := tt.AccessNamed("Q1, Beta: 80")
+	if !ok {
+		t.Fatal("missing Beta bar mark after showing Alpha")
+	}
+	if got := sample(betaAfterShow.Bounds); got != dimmedBeta {
+		t.Fatalf("showing HighlightSeriesID did not re-dim Beta bar: got=%v want=%v", got, dimmedBeta)
 	}
 }

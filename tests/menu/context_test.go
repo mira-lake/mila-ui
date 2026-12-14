@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -21,9 +22,9 @@ func TestContextMenuPointerKeyboardAndDismissal(t *testing.T) {
 			target := ui.ButtonBase().Style(s.Width(280), s.Height(140)).Label("Target").OnClick(func() { left++ })
 			target.Children(func() { ui.Text("Target") })
 			menu.ContextMenu(target, open, menuChoices(), menu.ContextMenuOptions{
-				Label:        "Target actions",
-				DisabledFunc: disabled.Get,
-				OnAction:     func(id string) { selected = id },
+				Label:    prop.Str("Target actions"),
+				Disabled: disabled.Get,
+				OnAction: func(id string) { selected = id },
 			})
 			ui.Button("Outside")
 		})
@@ -86,7 +87,7 @@ func TestContextMenuWindowEdgesAndCheck(t *testing.T) {
 		checked := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			target := ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill)).TabStop(true).Label("Canvas")
-			menu.ContextMenu(target, open, []menu.MenuGroup{{ID: "view", Items: []menu.Entry{{ID: "show", Label: "Show", Checked: checked, KeepOpen: true}}}}, menu.ContextMenuOptions{Label: "Canvas actions", MaxHeight: 140})
+			menu.ContextMenu(target, open, []menu.MenuGroup{{ID: "view", Items: []menu.Entry{{ID: "show", Label: "Show", Checked: checked, KeepOpen: true}}}}, menu.ContextMenuOptions{Label: prop.Str("Canvas actions"), MaxHeight: 140})
 		}, testkit.WithSize(390, 260))
 		tt := h.Tester
 		tt.RightClickAt(point)
@@ -114,17 +115,19 @@ func TestActionMenuContextSwitchAndOriginalTarget(t *testing.T) {
 				row.Children(func() {
 					ui.Text("Same title").Style(s.Grow(1))
 					menu.ActionMenu(st, menu.ActionMenuOptions{
-						ObjectID:     id,
-						Title:        "Same title",
-						TriggerLabel: "menu " + id,
-						CancelLabel:  "Cancel",
-						Actions: []menu.ActionItem{{
-							ID:           "delete",
-							Label:        "Delete",
-							Danger:       true,
-							ConfirmLabel: "Confirm delete",
-							OnInvoke:     func(original string) { calls = append(calls, original) },
-						}},
+						ObjectID:     prop.Str(id),
+						Title:        prop.Str("Same title"),
+						TriggerLabel: prop.Str("menu " + id),
+						CancelLabel:  prop.Str("Cancel"),
+						Actions: func() []menu.ActionItem {
+							return []menu.ActionItem{{
+								ID:           "delete",
+								Label:        "Delete",
+								Danger:       true,
+								ConfirmLabel: "Confirm delete",
+								OnInvoke:     func(original string) { calls = append(calls, original) },
+							}}
+						},
 					}, row)
 				})
 			}

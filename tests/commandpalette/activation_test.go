@@ -6,7 +6,9 @@ import (
 
 	st "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func optionPoint(t *testing.T, tt *ui.Tester, label string) ui.Point {
@@ -29,7 +31,11 @@ func TestChooseChecksCurrentProjectionAtDelivery(t *testing.T) {
 			items := []commandpalette.Item{{ID: "a", Label: "Alpha", Scope: "one"}, {ID: "b", Label: "Beta", Scope: "two"}}
 			var chosen []string
 			var update func()
-			o := commandpalette.Options{Title: "Commands", StateFunc: owner.Get, Scopes: []commandpalette.Scope{{Label: "All"}, {ID: "two", Label: "Second"}},
+			o := commandpalette.Options{
+				Title: prop.Str("Commands"),
+				Scopes: func() []commandpalette.Scope {
+					return []commandpalette.Scope{{Label: "All"}, {ID: "two", Label: "Second"}}
+				},
 				OnChoose: func(id string) { chosen = append(chosen, id) },
 				Configure: func(p ui.Element) {
 					p.ObserveInput(func(ev ui.InputEvent) {
@@ -40,8 +46,12 @@ func TestChooseChecksCurrentProjectionAtDelivery(t *testing.T) {
 					})
 				},
 			}
-			opts, publish := bindCatalog(&items, &o)
-			tt := tester(t, func() { commandpalette.Palette(nil, nil, opts) }, 680, 540)
+			itemsFn, opts, publish := bindCatalog(&items, &o)
+			tt := tester(t, func() {
+				ui.DynamicOn(owner.Get, func(st *commandpalette.State) {
+					commandpalette.Palette(st, itemsFn, opts)
+				})
+			}, 680, 540)
 			pt := optionPoint(t, tt, "Alpha")
 			tt.Press(pt, 0)
 			if change == "reorder" {
@@ -60,7 +70,7 @@ func TestChooseChecksCurrentProjectionAtDelivery(t *testing.T) {
 					case "disabled":
 						items[0].Disabled = true
 					case "loading":
-						o.Loading = true
+						o.Loading = prop.True
 					case "owner":
 						owner.Set(next)
 					}
@@ -72,7 +82,7 @@ func TestChooseChecksCurrentProjectionAtDelivery(t *testing.T) {
 				t.Fatalf("release after %s chose %v or lost the current panel", change, chosen)
 			}
 			if change == "loading" {
-				o.Loading = false
+				o.Loading = prop.False
 				publish()
 				tt.Frame()
 			}
@@ -198,5 +208,66 @@ func TestReopeningAfterEnterRetiresHeldPrimaryPress(t *testing.T) {
 	tt.ClickAt(optionPoint(t, tt, "Beta"))
 	if len(chosen) != 2 || chosen[1] != "b" {
 		t.Fatalf("fresh press was suppressed, got %v", chosen)
+	}
+}
+
+func TestPaletteDisabledContract(t *testing.T) {
+	items := []commandpalette.Item{
+		{ID: "a", Label: "Alpha"},
+		{ID: "b", Label: "Beta"},
+	}
+	var (
+		state *commandpalette.State
+		fires int
+	)
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			state = commandpalette.NewState()
+			return ui.Column().Children(func() {
+				ui.Button("Open Palette").OnClick(func() { state.Open.Set(true) })
+				commandpalette.Palette(state, items, commandpalette.Options{
+					Title:    prop.Str("Commands"),
+					OnChoose: func(string) { fires++ },
+				})
+			})
+		},
+		ChurnInternal: func(h *testkit.Harness) {
+			state.Open.Set(true)
+			h.SettleFrames(2)
+			if state.Open.Peek() {
+				t.Fatal("disabled palette stayed open after programmatic Open.Set(true)")
+			}
+		},
+		Trigger: func(h *testkit.Harness) {
+			if btn, ok := h.AccessByRole(ui.RoleButton, "Open Palette"); ok {
+				h.ClickAt(testkit.AccessCenter(btn))
+				h.SettleFrames(1)
+			}
+			if state.Open.Peek() {
+				h.Key(0, ui.KeyEnter)
+				h.SettleFrames(1)
+			}
+		},
+		Fires: func() int { return fires },
+	})
+}
+
+func TestPaletteFrame1StaysOpenWhenSizeRegisteredBeforeInView(t *testing.T) {
+	s := commandpalette.NewState()
+	s.Open.Set(true)
+	tt := tester(t, func() {
+		early := ui.Box().Style(st.Size(16, 16))
+		_ = early.Size()
+		commandpalette.Palette(s, []commandpalette.Item{
+			{ID: "a", Label: "Alpha"},
+			{ID: "b", Label: "Beta"},
+		}, commandpalette.Options{
+			Title: prop.Str("Commands"),
+		})
+	}, 640, 480)
+	tt.Frame()
+	tt.Frame()
+	if !s.Open.Peek() || !tt.HasText("Alpha") {
+		t.Fatalf("Palette closed prematurely on Frame 1 when Size registered before InView: open=%v texts=%v", s.Open.Peek(), tt.Texts())
 	}
 }

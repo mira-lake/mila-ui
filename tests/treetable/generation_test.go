@@ -30,10 +30,10 @@ func TestTreeTableEqualCountNativeDisclosureSwap(t *testing.T) {
 		height := ui.NewSignal[float32](300)
 		h := testkit.New(t, func() {
 			treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil,
-				treetable.Options{ReduceMotion: true}).Style(s.Dynamic(func() s.Attr {
+				treetable.Options{}).Style(s.Dynamic(func() s.Attr {
 				return s.Height(height.Get())
 			}))
-		}, testkit.WithSize(460, 360))
+		}, testkit.WithSize(460, 360), testkit.WithReduceMotion(true))
 		oldRow, oldOK := h.AccessByRole(ui.RoleRow, "open")
 		newRow, newOK := h.AccessByRole(ui.RoleRow, "closed")
 		if !oldOK || !newOK {
@@ -73,7 +73,7 @@ func TestTreeTableEqualCountNativeDisclosureSwap(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill)).Children(func() {
 				treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil,
-					treetable.Options{ReduceMotion: true}).Style(s.Dynamic(func() s.Attr {
+					treetable.Options{}).Style(s.Dynamic(func() s.Attr {
 					return s.Height(height.Get())
 				}))
 				ui.Button("SwapBatch").OnClick(func() {
@@ -82,7 +82,7 @@ func TestTreeTableEqualCountNativeDisclosureSwap(t *testing.T) {
 					}
 				})
 			})
-		}, testkit.WithSize(460, 420))
+		}, testkit.WithSize(460, 420), testkit.WithReduceMotion(true))
 		_, oldOK := h.AccessByRole(ui.RoleRow, "open")
 		newRow, newOK := h.AccessByRole(ui.RoleRow, "closed")
 		if !oldOK || !newOK {
@@ -126,8 +126,8 @@ func TestTreeTableSteadyOpenSetAddsNoFrameAllocations(t *testing.T) {
 	}
 	columns := []ui.TableColumn{{ID: "name", Title: "Name"}}
 	h := testkit.New(t, func() {
-		treetable.TreeTable(st, columns, nil, treetable.Options{ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
-	}, testkit.WithSize(400, 200))
+		treetable.TreeTable(st, columns, nil, treetable.Options{}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(400, 200), testkit.WithReduceMotion(true))
 	collapsed := testing.AllocsPerRun(20, h.Frame)
 	st.SetExpanded("root", true)
 	h.Frame()
@@ -153,8 +153,8 @@ func TestTreeTableSortAndReplyOrdering(t *testing.T) {
 	}
 	h := testkit.New(t, func() {
 		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name"}}, nil,
-			treetable.Options{Compare: comparator, ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
-	}, testkit.WithSize(400, 300))
+			treetable.Options{Compare: comparator}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(400, 300), testkit.WithReduceMotion(true))
 
 	st.SetExpanded("z", true)
 	h.Frame()

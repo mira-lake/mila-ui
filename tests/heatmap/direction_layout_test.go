@@ -14,8 +14,8 @@ func TestCalendarWeekAxisFollowsArrowKeys(t *testing.T) {
 		t.Fatal(err)
 	}
 	h := testkit.New(t, func() {
-		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{ReduceMotion: true})
-	}, testkit.WithSize(600, 260))
+		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{})
+	}, testkit.WithSize(600, 260), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	for _, dir := range []ui.Direction{ui.LeftToRight, ui.RightToLeft, ui.LeftToRight} {
 		h.SetDirection(dir)

@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/floatingpanel"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -38,18 +39,17 @@ func TestTextPanelPlaceholderSurvivesFocusBlurAndCompositionCancel(t *testing.T)
 			anchor.Bind(ui.Button("Open note").OnClick(func() {
 				state.OpenDraft(&anchor, src)
 			}))
-			floatingpanel.TextPanel(&state, src, floatingpanel.TextPanelOptions{
+			floatingpanel.TextPanel(&state, constSource(src), floatingpanel.TextPanelOptions{
 				PanelOptions: floatingpanel.PanelOptions{
-					Title:        "Add note",
-					Width:        360,
-					ReduceMotion: true,
+					Title: prop.Str("Add note"),
+					Width: 360,
 				},
-				Label:       "Note",
-				Placeholder: "Write a quick note for later",
+				Label:       prop.Str("Note"),
+				Placeholder: prop.Str("Write a quick note for later"),
 				Multiline:   true,
 				MinLines:    3,
 				MaxLines:    5,
-				CancelLabel: "Cancel",
+				CancelLabel: prop.Str("Cancel"),
 			}).Key("note-panel")
 		})
 	}, testkit.WithSize(720, 480), testkit.WithMode(theme.AppearanceDark), testkit.WithPreferences(ui.Preferences{ReduceMotion: true}))

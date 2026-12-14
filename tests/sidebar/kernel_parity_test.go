@@ -91,7 +91,7 @@ func TestWorkspacePrefsJSONAndCloneParity(t *testing.T) {
 	if sidebar.SessionNeedsAttention(sidebar.WorkspaceSession{
 		ID:      "exiting",
 		Exiting: true,
-		Status:  status.SessionStatusOptions{Tone: status.SessionError, Unread: true},
+		Status:  sidebar.SessionStatus{Tone: status.SessionError, Unread: true},
 	}) {
 		t.Fatal("exiting session should not need attention")
 	}
@@ -102,13 +102,13 @@ func TestFilterProjectsWorktreeOverrideIsolationAndInsertionSafety(t *testing.T)
 		{
 			ID: "proj-a", Label: "Alpha",
 			Worktrees: []sidebar.WorkspaceWorktree{
-				{ID: "main", Branch: "main", Sessions: []sidebar.WorkspaceSession{{ID: "sa", Title: "deploy fix", Status: status.SessionStatusOptions{Tone: status.SessionRunning}}}},
+				{ID: "main", Branch: "main", Sessions: []sidebar.WorkspaceSession{{ID: "sa", Title: "deploy fix", Status: sidebar.SessionStatus{Tone: status.SessionRunning}}}},
 			},
 		},
 		{
 			ID: "proj-b", Label: "Beta",
 			Worktrees: []sidebar.WorkspaceWorktree{
-				{ID: "main", Branch: "main", Sessions: []sidebar.WorkspaceSession{{ID: "sb", Title: "deploy fix", Status: status.SessionStatusOptions{Tone: status.SessionRunning}}}},
+				{ID: "main", Branch: "main", Sessions: []sidebar.WorkspaceSession{{ID: "sb", Title: "deploy fix", Status: sidebar.SessionStatus{Tone: status.SessionRunning}}}},
 			},
 		},
 	}
@@ -134,14 +134,14 @@ func TestFilterProjectsWorktreeOverrideIsolationAndInsertionSafety(t *testing.T)
 
 	// Inserting a row before an empty-ID project must not transfer its collapse state.
 	anon := []sidebar.WorkspaceProject{
-		{ID: "", Label: "Anon1", Sessions: []sidebar.WorkspaceSession{{ID: "s1", Title: "deploy", Status: status.SessionStatusOptions{Tone: status.SessionRunning}}}},
+		{ID: "", Label: "Anon1", Sessions: []sidebar.WorkspaceSession{{ID: "s1", Title: "deploy", Status: sidebar.SessionStatus{Tone: status.SessionRunning}}}},
 	}
 	var anonSt sidebar.WorkspaceFilterState
 	anonSt.SearchQuery = "deploy"
 	a1, _ := anonSt.FilterProjects(anon, sidebar.WorkspacePrefs{})
 	*a1[0].Open = false
 	anonPrepended := []sidebar.WorkspaceProject{
-		{ID: "", Label: "Inserted", Sessions: []sidebar.WorkspaceSession{{ID: "s0", Title: "deploy", Status: status.SessionStatusOptions{Tone: status.SessionRunning}}}},
+		{ID: "", Label: "Inserted", Sessions: []sidebar.WorkspaceSession{{ID: "s0", Title: "deploy", Status: sidebar.SessionStatus{Tone: status.SessionRunning}}}},
 		anon[0],
 	}
 	a2, _ := anonSt.FilterProjects(anonPrepended, sidebar.WorkspacePrefs{})

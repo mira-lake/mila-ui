@@ -40,7 +40,7 @@ func buildActionLevel(list []ActionItem, objectID string, sum menucore.ActionSum
 	return &rows
 }
 
-func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, tokens ui.Reader[*theme.Tokens], actions func() []ActionItem, layout ui.Reader[actionLevelLayout], prefix []menucore.ActionStep) {
+func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, tokens ui.Reader[*theme.Tokens], actions func() []ActionItem, layout ui.Reader[*actionLevelLayout], prefix []menucore.ActionStep) {
 	c := ui.Current()
 	p := o.popup
 	level := ui.NewMemo(func() *menuRows[ActionItem] {
@@ -55,8 +55,7 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, tokens ui.Reader
 		action := func() ActionItem { return level.Get().data[sl] }
 		disabled := ui.NewMemo(func() bool {
 			a := action()
-			st := p.session.state()
-			return st == nil || menucore.ActionItemDisabled(actionItemMeta(&a), st.DispatchedID())
+			return menucore.ActionItemDisabled(actionItemMeta(&a), p.session.st.DispatchedID())
 		})
 
 		item, sub := sl.item(m, disabled)
@@ -103,16 +102,16 @@ func (o *actionOpening) rows(m *ui.MenuParts, panel ui.Element, tokens ui.Reader
 	})
 }
 
-func (p *actionPopup) entry(a ActionItem, sl rowSlot, layout actionLevelLayout, disabled bool) *entryRenderSnap {
+func (p *actionPopup) entry(a ActionItem, sl rowSlot, layout *actionLevelLayout, disabled bool) *entryRenderSnap {
 	label := a.Label
-	if st := p.session.state(); st != nil && a.HoldDuration <= 0 && st.ArmedID() == a.ID {
+	if a.HoldDuration <= 0 && p.session.st.ArmedID() == a.ID {
 		label = a.ConfirmLabel
 	}
 	return &entryRenderSnap{
 		entry: Entry{
 			ID:           a.ID,
 			Label:        label,
-			Icon:         a.LeadingIcon,
+			Icon:         a.Icon,
 			Prefix:       a.Command,
 			Description:  a.Reason,
 			Danger:       a.Danger,
@@ -120,11 +119,10 @@ func (p *actionPopup) entry(a ActionItem, sl rowSlot, layout actionLevelLayout, 
 			TrailingIcon: a.TrailingIcon,
 			Highlight:    a.Highlight,
 		},
-		legacyIcon:   a.Icon,
 		submenu:      sl.kind == menucore.KindSubmenu,
 		leadingSlot:  layout.summary.LeadingSlot,
 		prefixWidth:  layout.prefixWidth,
-		trailingMode: p.trailing(),
+		trailingMode: p.trailing,
 		disabled:     disabled,
 		customDesc:   sl.hold,
 	}
@@ -135,7 +133,7 @@ func (o *actionOpening) actionState() *ActionMenuState {
 		o.anchor.retire()
 		return nil
 	}
-	return o.popup.session.peekState()
+	return o.popup.session.st
 }
 
 func (o *actionOpening) completeHold(path menucore.ActionPath) {
@@ -153,7 +151,7 @@ func (o *actionOpening) completeHold(path menucore.ActionPath) {
 	// is no native click dismissal for watchNative to suppress.
 	op, cop := st.Open.Peek(), st.ContextOpen.Peek()
 	st.core.CompleteHold(&op, &cop, live.ID)
-	session.publishOpen(st, op, cop)
+	session.publishOpen(op, cop)
 	session.closePopups()
 	st.bump()
 	live.OnInvoke(ui.Untrack(session.objectID))
@@ -169,9 +167,8 @@ func (o *actionOpening) bindClick(item, panel ui.Element, path menucore.ActionPa
 		id := sl.key.ID
 		item.OnPointer(func(ev ui.PointerEvent) {
 			if ev.Kind == ui.PointerRelease || ev.Kind == ui.PointerCancel {
-				st := session.peekState()
-				if st != nil && !disabled.Peek() {
-					repeat.OnPointerUp(ev.Button == 0, ev.Kind == ui.PointerCancel, st.core.ArmedID() == id, ev.Clicks)
+				if !disabled.Peek() {
+					repeat.OnPointerUp(ev.Button == 0, ev.Kind == ui.PointerCancel, session.st.core.ArmedID() == id, ev.Clicks)
 				}
 			}
 		})

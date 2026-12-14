@@ -5,9 +5,10 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -64,31 +65,30 @@ const (
 
 // SparklineOptions configures a compact sparkline's layout, readout, scale,
 // and optional inspection or activation callbacks.
+// Chain Element.Disabled on the returned element to disable the sparkline.
 type SparklineOptions struct {
-	RangeFunc func() *LineChartRange
-	// Reactive fields override the corresponding static options.
-	DisabledFunc, ReduceMotionFunc func() bool
-	Label, Description             string
-	Value, Change                  string
-	Unit                           string
-	Width, Height                  float32
-	ReadoutWidth                   float32
-	Kind                           SparklineKind
-	Curve                          SparklineCurve
-	Tone                           SparklineTone
-	Color                          style.Color
-	NegativeColor                  style.Color
-	Area                           bool
-	Inline                         bool
-	ShowValue                      bool
-	IncludeZero                    bool
-	Static                         bool
-	Disabled                       bool
-	ReduceMotion                   bool
-	Range                          *LineChartRange
-	FormatValue                    func(float64) string
-	OnInspect                      func(pointID string)
-	OnActivate                     func(pointID string)
+	Label       prop.Text
+	Description prop.Text
+	Value       prop.Text
+	Change      prop.Text
+	Unit        prop.Text
+	Range       func() *LineChartRange
+	Tone        func() SparklineTone
+	Color       func() style.Color
+
+	Width, Height float32
+	ReadoutWidth  float32
+	Kind          SparklineKind
+	Curve         SparklineCurve
+	NegativeColor style.Color
+	Area          bool
+	Inline        bool
+	ShowValue     bool
+	IncludeZero   bool
+	Static        bool
+	FormatValue   func(float64) string
+	OnInspect     func(pointID string)
+	OnActivate    func(pointID string)
 }
 
 // Sparkline renders a compact trend graphic with optional rolling numeric
@@ -104,67 +104,68 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 	s.core.EnsureReady()
 	s.updates.init()
 	tokens := theme.TokensOf()
-	disabled := readers.Live(o.Disabled, o.DisabledFunc)
-	reduced := motion.Reduced(func() bool { return disabled() || readers.Live(o.ReduceMotion, o.ReduceMotionFunc)() })
+	reduced := motion.Reduced(false)
 	format := o.FormatValue
 	if format == nil {
 		format = chartcore.FormatValue
 	}
-	showReadout := o.ShowValue || o.Value != "" || o.Change != ""
-	showHeader := !o.Inline && (o.Label != "" || showReadout)
-	plotW, plotH, readoutW := chartcore.SparklineDefaultDimensions(o.Width, o.Height, o.ReadoutWidth, o.Inline, showHeader)
 
-	domain := readers.Live(o.Range, o.RangeFunc)
-	invalid := func() bool { return !chartcore.ValidRange(coreRange(domain())) }
+	invalid := func() bool {
+		rng, has := readRange(o.Range)
+		return !chartcore.ValidRange(rng, has)
+	}
 	curve := chartcore.SparklineCurveToCore(chartcore.SparklineCurve(o.Curve))
-	cfg := func() chartcore.SparklineReadoutConfig {
+	readoutCfg := func() chartcore.SparklineReadoutConfig {
 		return chartcore.SparklineReadoutConfig{
-			Label:       o.Label,
-			Value:       o.Value,
-			Change:      o.Change,
-			Unit:        o.Unit,
+			Label:       prop.ReadText(o.Label),
+			Value:       prop.ReadText(o.Value),
+			Change:      prop.ReadText(o.Change),
+			Unit:        prop.ReadText(o.Unit),
 			ShowValue:   o.ShowValue,
-			MissingText: i18n.Text("lineMissing", nil),
-			EmptyText:   i18n.Text("sparklineEmpty", nil),
+			MissingText: i18n.TextFor(c.Locale(), "lineMissing", nil),
+			EmptyText:   i18n.TextFor(c.Locale(), "sparklineEmpty", nil),
 		}
 	}
 
-	readoutCfg := cfg()
-	buildPlot := func(area ui.Element) {
-		area.Disabled(disabled)
+	buildPlot := func(area ui.Element, effDisabled ui.Reader[bool], showEmptyText func() bool) {
+		ui.OnCleanup(func() { area = ui.Element{} })
 		area.Children(func() {
-			ui.Show(invalid, func() {
-				ui.Text(i18n.Text("lineInvalidRange", nil)).Style(style.SingleLine(true), paintutil.DangerCaption(tokens))
-			})
+			if o.Range != nil {
+				ui.Show(invalid, func() {
+					ui.Text(i18n.Live(c, "lineInvalidRange")).Style(style.SingleLine(true), paintutil.DangerCaption(tokens))
+				})
+			}
 		})
-		label := o.Label
-		if label == "" {
-			label = "Sparkline"
-		}
 		paint := newSparklinePaint()
 		var start motionStart
 		paint.core.Owner = s
 		off := func() bool {
 			s.updates.data.Get()
-			return disabled() || invalid() || o.Static || len(s.core.Points()) == 0
+			return effDisabled.Get() || invalid() || o.Static || len(s.core.Points()) == 0
 		}
-		guard := bindPlotMotion(area, disabled, reduced, paint.core.StopMotion)
-		var xs []float32
-		var diverging bool
+		guard := bindPlotMotion(area, effDisabled, reduced, func() { paint.core.StopMotion() })
+		var (
+			xs        []float32
+			diverging bool
+			isInvalid bool
+			curColor  style.Color
+			curTone   SparklineTone
+		)
 		ui.Effect(func() {
 			s.updates.data.Get()
 			s.updates.cursor.Get()
+			rng, has := readRange(o.Range)
 			if guard.paused {
 				guard.settle()
 			}
-			if invalid() {
+			if !chartcore.ValidRange(rng, has) {
+				isInvalid = true
 				guard.settle()
 				area.Repaint()
 				return
 			}
-			opts := o
-			opts.Range = domain()
-			x, y, base, div := paint.geometry(s, opts)
+			isInvalid = false
+			x, y, base, div := paint.geometry(s, o.Kind, o.IncludeZero, rng, has)
 			xs, diverging = x, div
 			still := guard.still()
 			before := paint.core.Started
@@ -176,19 +177,41 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			}
 			area.Repaint()
 		})
+		ui.Effect(func() {
+			tokens.Get()
+			if o.Color != nil {
+				curColor = o.Color()
+			} else {
+				curColor = style.Color{}
+			}
+			if o.Tone != nil {
+				curTone = o.Tone()
+			} else {
+				curTone = SparklineAccent
+			}
+			area.Repaint()
+		})
 		summary := func() string {
 			s.updates.data.Get()
-			return chartcore.SparklineSummaryReading(s.core.Points(), readoutCfg, format)
+			return chartcore.SparklineSummaryReading(s.core.Points(), readoutCfg(), format)
 		}
 		area.Label(func() string {
+			label := prop.ReadText(o.Label)
+			if label == "" {
+				label = "Sparkline"
+			}
 			if off() {
 				if v := summary(); v != "" {
 					return label + ": " + v
 				}
 			}
 			return label
-		}).Description(o.Description)
+		})
+		mount.BindDescription(area, o.Description)
 		ui.Watch(off, func(v, _ bool) {
+			if !area.Valid() {
+				return
+			}
 			if v {
 				area.Role(ui.RoleImage)
 			} else {
@@ -201,7 +224,7 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 				return ""
 			}
 			if i := s.core.SelectedIndex(); i >= 0 {
-				return chartcore.SparklinePointReading(s.core.Points()[i], format, o.Unit, readoutCfg.MissingText)
+				return chartcore.SparklinePointReading(s.core.Points()[i], format, prop.ReadText(o.Unit), i18n.TextFor(c.Locale(), "lineMissing", nil))
 			}
 			return summary()
 		}
@@ -217,7 +240,7 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 		}
 		if !o.Static {
 			st := chartcore.NewSparklineSelectState()
-			in := plotInput{owner: s, pointer: &st.PlotPointer, updates: &s.updates, disabled: off, spark: true, inspect: o.OnInspect, activate: o.OnActivate, reading: reading,
+			in := plotInput{owner: s, pointer: &st.PlotPointer, updates: &s.updates, disabled: effDisabled, spark: true, inspect: o.OnInspect, activate: o.OnActivate, reading: reading,
 				navigation: func(k ui.Key) chartcore.KeyAction {
 					switch k {
 					case ui.KeyUp:
@@ -233,7 +256,7 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 				},
 				step: func(e plotEvent) (string, bool) {
 					res := chartcore.StepSparklineSelection(&st, s.core.SelectedIndex(), xs, func(i int) string { return s.core.Points()[i].ID }, chartcore.SparklineSelectInput{
-						Interactive: !e.off, Disabled: off(), FocusLeft: e.blur, Over: e.over, Moved: e.moved, Pressed: e.held, IsTouch: e.touch, PressCanceled: e.cancel, Clicked: e.click, LocalX: e.x, BoundsW: e.w, BoundsH: e.h, Kind: chartcore.SparklineKind(o.Kind), Inline: o.Inline, Key: e.key, KeyActivation: e.enter, Activatable: o.OnActivate != nil,
+						Interactive: !e.off, Disabled: effDisabled.Peek(), FocusLeft: e.blur, Over: e.over, Moved: e.moved, Pressed: e.held, IsTouch: e.touch, PressCanceled: e.cancel, Clicked: e.click, LocalX: e.x, BoundsW: e.w, BoundsH: e.h, Kind: chartcore.SparklineKind(o.Kind), Inline: o.Inline, Key: e.key, KeyActivation: e.enter, Activatable: o.OnActivate != nil,
 					})
 					s.core.SetSelectedIndex(res.Selected)
 					return res.Activated, res.Announce
@@ -241,24 +264,28 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			}
 			in.bind(area)
 		}
-		if !o.Inline && plotH >= 32 {
+		if !o.Inline {
 			area.Style(style.Justify(style.Center), style.Align(style.Center)).Children(func() {
-				ui.Dynamic(func() {
+				ui.Show(func() bool {
 					s.updates.data.Get()
-					if len(s.core.Points()) == 0 && !invalid() {
-						t := tokens.Get()
-						ui.Text(i18n.Text("sparklineEmpty", nil)).Style(style.FontSize(t.Typography.Caption-.5), style.TextColor(t.Text.Muted), style.SingleLine(true))
-					}
+					return showEmptyText() && len(s.core.Points()) == 0 && !invalid()
+				}, func() {
+					ui.Text(i18n.Live(c, "sparklineEmpty")).Style(
+						theme.Style(func(t *theme.Tokens) style.Attr {
+							return style.Of(style.FontSize(t.Typography.Caption-.5), style.TextColor(t.Text.Muted))
+						}),
+						style.SingleLine(true),
+					)
 				})
 			})
 		}
 		area.Draw(func(p *ui.Painter, r ui.Rect) {
-			if ui.Untrack(invalid) {
+			if isInvalid {
 				return
 			}
-			t := *theme.TokensPtrFor(p.Theme())
-			primaryColor := p.Theme().Resolve(sparklineColor(t, o))
-			negColor := p.Theme().Resolve(o.NegativeColor)
+			t := *paintutil.PainterTokens(p.Theme(), tokens.Peek())
+			primaryColor := paintutil.Color(p.Theme(), sparklineColor(t, curColor, curTone))
+			negColor := paintutil.Color(p.Theme(), o.NegativeColor)
 			var lineWash style.Color
 			if o.Kind != SparklineBar {
 				lineWash = chartDataTone(t, primaryColor).SurfacePressed
@@ -278,84 +305,123 @@ func Sparkline(s *SparklineState, o SparklineOptions) ui.Element {
 			paint.draw(p, guard, r, o, curve, primaryColor, negColor, lineWash, s.core.SelectedIndex(), diverging, !guard.active(p, r), colors)
 		})
 	}
+
 	var root ui.Element
 	switch {
-	case o.Inline && showReadout:
+	case o.Inline && (o.ShowValue || o.Value != nil || o.Change != nil):
+		plotW, plotH, readoutW := chartcore.SparklineDefaultDimensions(o.Width, o.Height, o.ReadoutWidth, true, false)
+		showReadout := ui.NewMemo(func() bool {
+			return o.ShowValue || prop.ReadText(o.Value) != "" || prop.ReadText(o.Change) != ""
+		})
 		readoutTrack := style.FitContent()
 		if readoutW > 0 {
 			readoutTrack = style.Fixed(readoutW)
 		}
-		root = ui.Box().Style(style.Columns(style.Tracks(style.Fixed(plotW), readoutTrack)), style.Rows(style.Tracks(style.FitContent())), style.GapX(8), style.Align(style.Center))
-
-		if o.Label != "" {
-			root.Label(o.Label)
-		}
-
+		root = ui.Box().Style(
+			style.Rows(style.Tracks(style.FitContent())),
+			style.Align(style.Center),
+			style.Dynamic(func() style.Attr {
+				if showReadout.Get() {
+					return style.Of(style.Columns(style.Tracks(style.Fixed(plotW), readoutTrack)), style.GapX(8))
+				}
+				return style.Of(style.Columns(style.Tracks(style.Fixed(plotW))), style.GapX(0))
+			}),
+		)
+		mount.BindLabel(root, o.Label)
+		effDisabled := paintutil.EffectiveDisabled(root)
 		root.Children(func() {
 			area := ui.Box().Style(style.ColumnStart(1), style.RowStart(1), style.Width(plotW), style.Height(plotH))
-			buildPlot(area)
+			buildPlot(area, effDisabled, func() bool { return false })
 
-			readoutRow := ui.Row().Style(style.ColumnStart(2), style.RowStart(1), style.Align(style.Baseline), style.Justify(style.End), style.Gap(5))
-			if readoutW > 0 {
-				readoutRow.Style(style.Width(style.Fill), style.MinWidth(0))
-			} else {
-				minW := float32(64)
-				if (!o.Static && !o.Disabled) || o.Change != "" {
-					minW = 96
+			ui.Show(showReadout, func() {
+				readoutRow := ui.Row().Style(style.ColumnStart(2), style.RowStart(1), style.Align(style.Baseline), style.Justify(style.End), style.Gap(5))
+				if readoutW > 0 {
+					readoutRow.Style(style.Width(style.Fill), style.MinWidth(0))
+				} else {
+					readoutRow.Style(style.Dynamic(func() style.Attr {
+						minW := float32(64)
+						if (!o.Static && !effDisabled.Get()) || prop.ReadText(o.Change) != "" {
+							minW = 96
+						}
+						return style.MinWidth(minW)
+					}))
 				}
-				readoutRow.Style(style.MinWidth(minW))
-			}
-			readoutRow.Children(func() {
-				sparklineRenderReadout(s, readoutCfg, format, reduced, true)
+				readoutRow.Children(func() {
+					sparklineRenderReadout(s, readoutCfg, format, true)
+				})
 			})
 		})
 
-	case showHeader:
-		grid := ui.Box().Style(style.Rows(style.Tracks(style.FitContent(), style.Fixed(plotH))), style.GapY(8))
-
+	case !o.Inline && (o.ShowValue || o.Label != nil || o.Value != nil || o.Change != nil):
+		plotW, _, _ := chartcore.SparklineDefaultDimensions(o.Width, o.Height, o.ReadoutWidth, false, true)
+		showReadout := ui.NewMemo(func() bool {
+			return o.ShowValue || prop.ReadText(o.Value) != "" || prop.ReadText(o.Change) != ""
+		})
+		showHeader := ui.NewMemo(func() bool {
+			return prop.ReadText(o.Label) != "" || showReadout.Get()
+		})
+		plotHFor := func(hdr bool) float32 {
+			_, h, _ := chartcore.SparklineDefaultDimensions(o.Width, o.Height, o.ReadoutWidth, false, hdr)
+			return h
+		}
+		grid := ui.Box().Style(style.Dynamic(func() style.Attr {
+			hdr := showHeader.Get()
+			h := plotHFor(hdr)
+			if hdr {
+				return style.Of(style.Rows(style.Tracks(style.FitContent(), style.Fixed(h))), style.GapY(8))
+			}
+			return style.Of(style.Rows(style.Tracks(style.Fixed(0), style.Fixed(h))), style.GapY(0))
+		}))
 		if plotW > 0 {
 			grid.Style(style.Width(plotW), style.Columns(style.Tracks(style.Fr(1))))
 		} else {
 			grid.Style(style.Width(style.Fill), style.MinWidth(0), style.Columns(style.Tracks(style.Fr(1))))
 		}
+		effDisabled := paintutil.EffectiveDisabled(grid)
 		grid.Children(func() {
-			header := ui.Column().Style(style.ColumnStart(1), style.RowStart(1), style.Width(style.Fill), style.MinWidth(0), style.Gap(3))
-
-			area := ui.Box().Style(style.ColumnStart(1), style.RowStart(2), style.Height(plotH), style.Width(style.Fill), style.MinWidth(0))
-			buildPlot(area)
-
-			header.Children(func() {
-				if o.Label != "" {
-					ui.Text(o.Label).Style(style.Dynamic(func() style.Attr {
-						t := tokens.Get()
-						return style.Of(style.FontSize(t.Typography.Caption), style.FontWeight(500), style.TextColor(t.Text.Secondary))
-					}), style.SingleLine(true))
-				}
-				if showReadout || o.Label != "" || len(s.core.Points()) > 0 {
-					ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Baseline), style.Gap(6)).Children(func() {
-						sparklineRenderReadout(s, readoutCfg, format, reduced, false)
+			ui.Show(showHeader, func() {
+				header := ui.Column().Style(style.ColumnStart(1), style.RowStart(1), style.Width(style.Fill), style.MinWidth(0), style.Gap(3))
+				header.Children(func() {
+					mount.OptionalText(o.Label, paintutil.SecondaryCaption(tokens), style.FontWeight(500), style.SingleLine(true))
+					ui.Show(func() bool {
+						s.updates.data.Get()
+						return showReadout.Get() || prop.ReadText(o.Label) != "" || len(s.core.Points()) > 0
+					}, func() {
+						ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Baseline), style.Gap(6)).Children(func() {
+							sparklineRenderReadout(s, readoutCfg, format, false)
+						})
 					})
-				}
+				})
 			})
+			area := ui.Box().Style(
+				style.ColumnStart(1),
+				style.RowStart(2),
+				style.Width(style.Fill),
+				style.MinWidth(0),
+				style.Height(func() float32 { return plotHFor(showHeader.Get()) }),
+			)
+			buildPlot(area, effDisabled, func() bool { return plotHFor(showHeader.Get()) >= 32 })
 		})
 		root = grid
 
 	default:
+		plotW, plotH, _ := chartcore.SparklineDefaultDimensions(o.Width, o.Height, o.ReadoutWidth, o.Inline, false)
 		root = ui.Box().Style(style.Height(plotH))
 		if plotW > 0 {
 			root.Style(style.Width(plotW))
 		} else {
 			root.Style(style.Width(style.Fill), style.MinWidth(0))
 		}
+		effDisabled := paintutil.EffectiveDisabled(root)
 		root.Children(func() {
-			buildPlot(ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0)))
+			buildPlot(ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill), style.MinWidth(0)), effDisabled, func() bool { return plotH >= 32 })
 		})
 	}
 
 	return root
 }
 
-func sparklineRenderReadout(s *SparklineState, cfg chartcore.SparklineReadoutConfig, format func(float64) string, reduced ui.Reader[bool], inline bool) {
+func sparklineRenderReadout(s *SparklineState, cfg func() chartcore.SparklineReadoutConfig, format func(float64) string, inline bool) {
 	tokens := theme.TokensOf()
 	type reading struct {
 		primary, secondary  string
@@ -365,31 +431,24 @@ func sparklineRenderReadout(s *SparklineState, cfg chartcore.SparklineReadoutCon
 	data := ui.NewMemoFunc(func() *reading {
 		s.updates.data.Get()
 		s.updates.cursor.Get()
-		a, b, n, m, i := chartcore.SparklineReadoutStrings(&s.core, cfg, format)
+		a, b, n, m, i := chartcore.SparklineReadoutStrings(&s.core, cfg(), format)
 		return &reading{a, b, n, m, i}
 	}, func(a, b *reading) bool { return *a == *b })
 	ui.Show(func() bool { return data.Get().primary != "" }, func() {
-		active := ui.Current().WindowActive()
-		value := ui.Row().Style(style.Align(style.Baseline))
-		shown := value.InView(ui.InViewOptions{})
-		value.Children(func() {
-			theme.WithReducedMotion(readers.Func[bool](func() bool { return reduced.Get() || !shown.Get() || !active.Get() }), func() {
-				motion.NumericText(func() string { return data.Get().primary }, func() float64 { return data.Get().number }, motion.NumericOptions{
-					Tempo: motion.NumericMetric,
-				}).Style(style.FontWeight(600), style.FontFeatures("tnum"), style.NoWrap(true), style.Dynamic(func() style.Attr {
-					t := tokens.Get()
-					size := float32(21)
-					if inline {
-						size = t.Typography.Label
-					}
-					color := t.Text.Primary
-					if data.Get().missing {
-						color = t.Text.Secondary
-					}
-					return style.Of(style.FontSize(size), style.TextColor(color))
-				}))
-			})
-		})
+		motion.NumericText(func() string { return data.Get().primary }, func() float64 { return data.Get().number }, motion.NumericOptions{
+			Tempo: motion.NumericMetric,
+		}).Style(style.FontWeight(600), style.FontFeatures("tnum"), style.NoWrap(true), style.Dynamic(func() style.Attr {
+			t := tokens.Get()
+			size := float32(21)
+			if inline {
+				size = t.Typography.Label
+			}
+			color := t.Text.Primary
+			if data.Get().missing {
+				color = t.Text.Secondary
+			}
+			return style.Of(style.FontSize(size), style.TextColor(color))
+		}))
 	})
 	ui.Show(func() bool { return data.Get().secondary != "" }, func() {
 		ui.Text(func() string { return data.Get().secondary }).Style(style.FontWeight(500), style.FontFeatures("tnum"), style.NoWrap(true), style.Dynamic(func() style.Attr {
@@ -412,11 +471,11 @@ func sparklineRenderReadout(s *SparklineState, cfg chartcore.SparklineReadoutCon
 	})
 }
 
-func sparklineColor(t theme.Tokens, o SparklineOptions) style.Color {
-	if o.Color != (style.Color{}) {
-		return o.Color
+func sparklineColor(t theme.Tokens, col style.Color, tone SparklineTone) style.Color {
+	if col != (style.Color{}) {
+		return col
 	}
-	switch o.Tone {
+	switch tone {
 	case SparklineSuccess:
 		return t.Chart.Live
 	case SparklineWarning:

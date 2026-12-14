@@ -57,17 +57,34 @@ func MountModalHost(
 	hidden := c.WindowHidden()
 
 	ui.DialogBase(open, func(back, panel ui.Element) {
+		dialogAlive := true
+		ui.OnCleanup(func() { dialogAlive = false })
 		laidOut := panel.Size()
 		readers.WatchBool(func() bool {
 			dis := paintDis.Get()
 			if probe != nil && probe.painted {
 				dis = probe.disabled
 			}
-			return hidden.Get() || dis || (!shown.Get() && laidOut.Get().Width > 0)
+			return hidden.Get() || dis
 		}, func(retire, _ bool) {
-			if alive && retire && open.Peek() {
+			if alive && dialogAlive && retire && open.Peek() {
 				open.Set(false)
 			}
+		})
+		offscreenCheckQueued := false
+		readers.WatchBool(func() bool {
+			return !shown.Get() && laidOut.Get().Width > 0
+		}, func(offscreen, _ bool) {
+			if !alive || !dialogAlive || !offscreen || !open.Peek() || offscreenCheckQueued {
+				return
+			}
+			offscreenCheckQueued = true
+			c.Post(func() {
+				offscreenCheckQueued = false
+				if alive && dialogAlive && open.Peek() && !shown.Peek() && laidOut.Peek().Width > 0 {
+					open.Set(false)
+				}
+			})
 		})
 		live := func() bool {
 			if !alive || !owner.Valid() || !panel.Valid() || !open.Peek() {

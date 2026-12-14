@@ -2,6 +2,7 @@ package menu
 
 import (
 	"strings"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -9,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/internal/uishared/textmeasure"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -91,12 +93,69 @@ func tryMountDisposableCatcher(target ui.Element, passThrough ui.Reader[bool]) (
 	return catcher, true
 }
 
-// Changing pointer flags while replacing menu siblings can immediately
-// retarget hover. Attach an inert leaf without modifying those flags.
-func observeMenuHost(el ui.Element, track bool) *paintutil.HostProbe {
-	probe := paintutil.NewHostProbe(track, nil, nil)
-	probe.AttachLeaf(el)
-	return probe
+type sizeDisabledReader struct{ size ui.Reader[ui.Size] }
+
+// Get reports whether the observed probe has non-zero width, indicating disabled state.
+func (r sizeDisabledReader) Get() bool { return r.size != nil && r.size.Get().Width > 0 }
+
+// Peek reports whether the observed probe has non-zero width without subscribing.
+func (r sizeDisabledReader) Peek() bool { return r.size != nil && r.size.Peek().Width > 0 }
+
+type menuHost struct {
+	host      ui.Element
+	tokens    ui.Reader[*theme.Tokens]
+	effDis    ui.Reader[bool]
+	syncProbe ui.Element
+}
+
+func observeMenuTarget(el ui.Element, trackDisabled bool) menuHost {
+	tokens := paintutil.ObserveTheme(el)
+	if !trackDisabled {
+		return menuHost{host: el, tokens: tokens}
+	}
+	probe, ok := paintutil.PassiveLeaf(el, paintutil.WatchDisabledStyle)
+	if !ok {
+		return menuHost{host: el, tokens: tokens}
+	}
+	return menuHost{
+		host:      el,
+		tokens:    tokens,
+		effDis:    sizeDisabledReader{size: probe.Size()},
+		syncProbe: probe,
+	}
+}
+
+func (h menuHost) disabled() bool {
+	if h.effDis == nil {
+		return false
+	}
+	return h.effDis.Get()
+}
+
+func (h menuHost) disabledSync() bool {
+	if h.syncProbe.Valid() && h.host.Valid() {
+		return paintutil.DisabledNow(h.host, h.syncProbe)
+	}
+	if h.effDis != nil {
+		return h.effDis.Peek()
+	}
+	return false
+}
+
+type staticSVGReader struct{ svg *ui.SVG }
+
+// Get returns the static SVG asset.
+func (r staticSVGReader) Get() *ui.SVG { return r.svg }
+
+// Peek returns the static SVG asset without subscribing.
+func (r staticSVGReader) Peek() *ui.SVG { return r.svg }
+
+func menuStickyHeaderStyle(tokens ui.Reader[*theme.Tokens]) s.Attr {
+	return s.Dynamic(func() s.Attr {
+		tok := tokens.Get()
+		r := theme.NestedRadius(tok.Radius.Panel, theme.BorderWidthBase)
+		return s.Of(s.Background(menuStickySurface(tok)), s.Radius(r, r, 0, 0))
+	})
 }
 
 func measureTextIn(c *ui.Context, text, font string, size float32, weight s.Weight, features string) float32 {
@@ -113,11 +172,9 @@ func measureTextIn(c *ui.Context, text, font string, size float32, weight s.Weig
 	})
 }
 
-func bindLabelOpt(el ui.Element, read func() string, dyn bool) {
-	if dyn {
-		el.Label(read)
-	} else if v := ui.Untrack(read); v != "" {
-		el.Label(v)
+func bindPropLabel(el ui.Element, label prop.Text) {
+	if label != nil {
+		el.Label(func() string { return label() })
 	}
 }
 
@@ -126,17 +183,22 @@ func attachSideClamp(c *ui.Context, panel ui.Element, edgeMargin float32) ui.Rea
 	if !panel.Valid() {
 		return dxSig
 	}
+	wc := weak.Make(c)
 	alive := true
 	pending := false
 	var pendingDX float32
-	ui.OnCleanup(func() { alive = false })
+	ui.OnCleanup(func() {
+		alive = false
+		panel = ui.Element{}
+	})
 
 	canvas, _ := paintutil.PassiveCanvas(panel, paintutil.ProbeStyle)
 	canvas.Draw(func(_ *ui.Painter, _ ui.Rect) {
-		if !alive || !panel.Valid() {
+		ctx := wc.Value()
+		if !alive || ctx == nil || !panel.Valid() {
 			return
 		}
-		vw := c.Size().Peek().Width
+		vw := ctx.Size().Peek().Width
 		if vw <= 0 {
 			return
 		}
@@ -163,7 +225,7 @@ func attachSideClamp(c *ui.Context, panel ui.Element, edgeMargin float32) ui.Rea
 			return
 		}
 		pending = true
-		c.Post(func() {
+		ctx.Post(func() {
 			pending = false
 			if alive && dxSig.Peek() != pendingDX {
 				dxSig.Set(pendingDX)
@@ -234,13 +296,20 @@ func (g *kbRevealGuard) watchItem(item ui.Element) {
 			g.kbTarget = ui.Element{}
 		}
 	})
-	readers.WatchSnapshot(func() [2]bool {
-		return [2]bool{item.Focused(), item.FocusVisible()}
-	}, func(cur, prev [2]bool) {
+	readers.WatchInt(func() int {
+		bits := 0
+		if item.Focused() {
+			bits |= 1
+		}
+		if item.FocusVisible() {
+			bits |= 2
+		}
+		return bits
+	}, func(cur, prev int) {
 		if !alive {
 			return
 		}
-		if cur[0] && cur[1] && g.armed {
+		if cur == 3 && g.armed {
 			g.kbTarget = item
 			g.armed = false
 			if g.probe.Valid() {
@@ -248,7 +317,7 @@ func (g *kbRevealGuard) watchItem(item ui.Element) {
 			}
 			return
 		}
-		if prev[0] && prev[1] && !cur[0] && !cur[1] && g.kbTarget == item {
+		if prev == 3 && cur == 0 && g.kbTarget == item {
 			g.kbTarget = ui.Element{}
 			if item.Valid() && g.panel.Valid() && ui.Untrack(g.panel.FocusWithin) {
 				item.Focus(ui.FocusOptions{PreventScroll: true})

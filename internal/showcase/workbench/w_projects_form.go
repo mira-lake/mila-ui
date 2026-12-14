@@ -237,7 +237,7 @@ func renderProjectRelinkDialog(
 		message := ui.NewSignal(state.relinkError)
 		ink := projectColors()
 		surface.Dialog(ui.NewSignal(true), surface.DialogOptions{
-			Title: title, Icon: icons.FolderOpen(), Width: projectsRelinkDialogWidth, OnDismiss: cancel,
+			Title: prop.Str(title), Icon: icons.FolderOpen(), Width: projectsRelinkDialogWidth, OnDismiss: cancel,
 		}, func() {
 			node := ui.NewSignal(state.relinkNodeID)
 			fs := state.ensureFS()

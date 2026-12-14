@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -28,10 +29,10 @@ func TestHoverOpenDelayAndEarlyLeaveCancel(t *testing.T) {
 			}, func() {
 				hovercard.Summary(hovercard.SummaryOptions{
 					Icon:      icons.Must("file-code"),
-					Title:     "router.go",
-					Subtitle:  "internal/http/router.go",
+					Title:     prop.Str("router.go"),
+					Subtitle:  prop.Str("internal/http/router.go"),
 					Monospace: true,
-					Body:      "Mounts health, static asset, and session dispatch routes.",
+					Body:      prop.Str("Mounts health, static asset, and session dispatch routes."),
 				})
 			})
 		})
@@ -77,21 +78,20 @@ func TestPointerCorridorTriggerToCardAndBackWithoutFlicker(t *testing.T) {
 			b := ui.Button("session-42").Key("trigger")
 			hovercard.HoverCard(b, hovercard.Options{
 				ID:           "session-42",
-				ReduceMotion: true,
 				OnOpenChange: func(open bool) { events = append(events, open) },
 			}, func() {
 				hovercard.Summary(hovercard.SummaryOptions{
 					Icon:       icons.Must("terminal"),
-					Title:      "Refactor overlay lifecycle",
-					Subtitle:   "branch · workspace/hover-card",
-					Body:       "Verified Escape, focus leave, and scroll dismissal contracts.",
+					Title:      prop.Str("Refactor overlay lifecycle"),
+					Subtitle:   prop.Str("branch · workspace/hover-card"),
+					Body:       prop.Str("Verified Escape, focus leave, and scroll dismissal contracts."),
 					Metrics:    []hovercard.Metric{{Value: "+184 / -12", Label: "Changes"}, {Value: "6 files", Label: "Touched"}},
 					FooterIcon: icons.Must("clock"),
-					Footer:     "Updated 14m ago",
+					Footer:     prop.Str("Updated 14m ago"),
 				})
 			})
 		})
-	}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	btn := h.MustAccessByRole(ui.RoleButton, "session-42")
 	bx, by := btn.Bounds.X+btn.Bounds.W/2, btn.Bounds.Y+btn.Bounds.H/2
@@ -160,18 +160,17 @@ func TestScopedWarmHandoffAndSingleOpenExclusivity(t *testing.T) {
 			for _, name := range items {
 				b := ui.Button(name).Key(name)
 				hovercard.HoverCard(b, hovercard.Options{
-					ID:           name,
-					Scope:        &scope,
-					ReduceMotion: true,
+					ID:    name,
+					Scope: &scope,
 				}, func() {
 					hovercard.Summary(hovercard.SummaryOptions{
-						Title: "Preview " + name,
-						Body:  "Read-only summary for " + name,
+						Title: prop.Str("Preview " + name),
+						Body:  prop.Str("Read-only summary for " + name),
 					})
 				})
 			}
 		})
-	}, testkit.WithSize(720, 420), testkit.WithMode(theme.AppearanceDark))
+	}, testkit.WithSize(720, 420), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
 
 	centerOf := func(label string) ui.Point {
 		info := h.MustAccessByRole(ui.RoleButton, label)
@@ -243,30 +242,28 @@ func TestKeyboardFocusEscapeAndDescribedByWithoutFocusTheft(t *testing.T) {
 		).Children(func() {
 			b1 := ui.Button("spec.md").Key("first")
 			hovercard.HoverCard(b1, hovercard.Options{
-				ID:           "spec",
-				Scope:        &scope,
-				ReduceMotion: true,
+				ID:    "spec",
+				Scope: &scope,
 			}, func() {
 				hovercard.Summary(hovercard.SummaryOptions{
-					Title:    "Overlay specification",
-					Subtitle: "ui/hovercard/summary.go",
-					Body:     "Read-only preview anchored to inline references.",
+					Title:    prop.Str("Overlay specification"),
+					Subtitle: prop.Str("ui/hovercard/summary.go"),
+					Body:     prop.Str("Read-only preview anchored to inline references."),
 				})
 			})
 
 			b2 := ui.Button("notes.md").Key("second")
 			hovercard.HoverCard(b2, hovercard.Options{
-				ID:           "notes",
-				Scope:        &scope,
-				ReduceMotion: true,
+				ID:    "notes",
+				Scope: &scope,
 			}, func() {
 				hovercard.Summary(hovercard.SummaryOptions{
-					Title: "Architecture notes",
-					Body:  "Layer 2 composition over floating surface tokens.",
+					Title: prop.Str("Architecture notes"),
+					Body:  prop.Str("Layer 2 composition over floating surface tokens."),
 				})
 			})
 		})
-	}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	// Tab focuses first trigger and opens immediately without waiting for hover delay.
 	h.Key(0, ui.KeyTab)
@@ -337,23 +334,22 @@ func TestTriggerPrimaryClickTouchContractAndPlacementEdgeFlip(t *testing.T) {
 			s.Justify(s.End),
 		).Children(func() {
 			b := ui.Button("Open commit").Key("nav-trigger").OnClick(func() { clicks++ })
-			hovercard.HoverCard(b, func() hovercard.Options {
-				return hovercard.Options{
-					ID:           "commit",
-					Scope:        &scope,
-					Placement:    activePlacement.Get(),
-					Width:        340,
-					ReduceMotion: true,
-				}
-			}, func() {
-				hovercard.Summary(hovercard.SummaryOptions{
-					Title:    "713dd05 · Reconcile catalog identities",
-					Subtitle: "ui/hovercard/hovercard.go",
-					Body:     "Preserves primary navigation and clamps card geometry inside narrow viewports.",
+			ui.DynamicOn(activePlacement.Get, func(pl hovercard.Placement) {
+				hovercard.HoverCard(b, hovercard.Options{
+					ID:        "commit",
+					Scope:     &scope,
+					Placement: pl,
+					Width:     340,
+				}, func() {
+					hovercard.Summary(hovercard.SummaryOptions{
+						Title:    prop.Str("713dd05 · Reconcile catalog identities"),
+						Subtitle: prop.Str("ui/hovercard/hovercard.go"),
+						Body:     prop.Str("Preserves primary navigation and clamps card geometry inside narrow viewports."),
+					})
 				})
 			})
 		})
-	}, testkit.WithSize(320, 280), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(320, 280), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	btn := h.MustAccessByRole(ui.RoleButton, "Open commit")
 	bPt := ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2}
@@ -500,13 +496,12 @@ func TestMultiWindowAndMultiScopeIsolation(t *testing.T) {
 		return testkit.New(t, func() {
 			b := ui.Button(id).Key(id)
 			hovercard.HoverCard(b, hovercard.Options{
-				ID:           id,
-				Scope:        scope,
-				ReduceMotion: true,
+				ID:    id,
+				Scope: scope,
 			}, func() {
-				hovercard.Summary(hovercard.SummaryOptions{Title: "Card " + id})
+				hovercard.Summary(hovercard.SummaryOptions{Title: prop.Str("Card " + id)})
 			})
-		}, testkit.WithSize(360, 240), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(360, 240), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	}
 
 	winA := buildWindow(&scopeA, "win-a")
@@ -532,22 +527,21 @@ func TestMotionMidCloseReversalAndWarmCrossfade(t *testing.T) {
 	reduce := ui.NewSignal(false)
 
 	h := testkit.New(t, func() {
-		ui.Row().Style(s.Gap(16), s.Padding(16)).Children(func() {
-			for _, id := range []string{"alpha", "beta"} {
-				b := ui.Button(id).Key(id)
-				hovercard.HoverCard(b, func() hovercard.Options {
-					return hovercard.Options{
-						ID:           id,
-						Scope:        &scope,
-						ReduceMotion: reduce.Get(),
-					}
-				}, func() {
-					hovercard.Summary(hovercard.SummaryOptions{
-						Title: "Preview " + id,
-						Body:  "Motion transition and mid-close reversal verification.",
+		theme.WithReducedMotion(reduce, func() {
+			ui.Row().Style(s.Gap(16), s.Padding(16)).Children(func() {
+				for _, id := range []string{"alpha", "beta"} {
+					b := ui.Button(id).Key(id)
+					hovercard.HoverCard(b, hovercard.Options{
+						ID:    id,
+						Scope: &scope,
+					}, func() {
+						hovercard.Summary(hovercard.SummaryOptions{
+							Title: prop.Str("Preview " + id),
+							Body:  prop.Str("Motion transition and mid-close reversal verification."),
+						})
 					})
-				})
-			}
+				}
+			})
 		})
 	}, testkit.WithSize(520, 320), testkit.WithMode(theme.AppearanceLight))
 
@@ -638,10 +632,9 @@ func TestPendingUnmountScopeSwitchAndOpenUnmountCallbacks(t *testing.T) {
 						hovercard.HoverCard(bA, hovercard.Options{
 							ID:           "a",
 							Scope:        &scope,
-							ReduceMotion: true,
 							OnOpenChange: func(open bool) { eventsA = append(eventsA, open) },
 						}, func() {
-							hovercard.Summary(hovercard.SummaryOptions{Title: "Card A"})
+							hovercard.Summary(hovercard.SummaryOptions{Title: prop.Str("Card A")})
 						})
 					})
 				})
@@ -650,14 +643,13 @@ func TestPendingUnmountScopeSwitchAndOpenUnmountCallbacks(t *testing.T) {
 					hovercard.HoverCard(bB, hovercard.Options{
 						ID:           "b",
 						Scope:        &scope,
-						ReduceMotion: true,
 						OnOpenChange: func(open bool) { eventsB = append(eventsB, open) },
 					}, func() {
-						hovercard.Summary(hovercard.SummaryOptions{Title: "Card B"})
+						hovercard.Summary(hovercard.SummaryOptions{Title: prop.Str("Card B")})
 					})
 				})
 			})
-		}, testkit.WithSize(520, 300), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(520, 300), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 		btnA := h.MustAccessByRole(ui.RoleButton, "trigger-a")
 		h.MoveTo(ui.Point{X: btnA.Bounds.X + btnA.Bounds.W/2, Y: btnA.Bounds.Y + btnA.Bounds.H/2})
@@ -702,28 +694,26 @@ func TestPendingUnmountScopeSwitchAndOpenUnmountCallbacks(t *testing.T) {
 		h := testkit.New(t, func() {
 			ui.Row().Style(s.Padding(24), s.Gap(16)).Children(func() {
 				bA := ui.Button("switch-a").Key("a")
-				hovercard.HoverCard(bA, func() hovercard.Options {
-					return hovercard.Options{
+				ui.DynamicOn(aScope.Get, func(sc *hovercard.Scope) {
+					hovercard.HoverCard(bA, hovercard.Options{
 						ID:           "a",
-						Scope:        aScope.Get(),
-						ReduceMotion: true,
+						Scope:        sc,
 						OnOpenChange: func(open bool) { eventsA = append(eventsA, open) },
-					}
-				}, func() {
-					hovercard.Summary(hovercard.SummaryOptions{Title: "Card A"})
+					}, func() {
+						hovercard.Summary(hovercard.SummaryOptions{Title: prop.Str("Card A")})
+					})
 				})
 
 				bB := ui.Button("stay-b").Key("b")
 				hovercard.HoverCard(bB, hovercard.Options{
 					ID:           "b",
 					Scope:        &scope1,
-					ReduceMotion: true,
 					OnOpenChange: func(open bool) { eventsB = append(eventsB, open) },
 				}, func() {
-					hovercard.Summary(hovercard.SummaryOptions{Title: "Card B"})
+					hovercard.Summary(hovercard.SummaryOptions{Title: prop.Str("Card B")})
 				})
 			})
-		}, testkit.WithSize(520, 300), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(520, 300), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 		btnA := h.MustAccessByRole(ui.RoleButton, "switch-a")
 		h.MoveTo(ui.Point{X: btnA.Bounds.X + btnA.Bounds.W/2, Y: btnA.Bounds.Y + btnA.Bounds.H/2})
@@ -762,10 +752,9 @@ func TestKeyboardFocusAndPointerHoverHandoffWithoutScopeContention(t *testing.T)
 					hovercard.HoverCard(bA, hovercard.Options{
 						ID:           "a",
 						Scope:        &scope,
-						ReduceMotion: true,
 						OnOpenChange: func(open bool) { eventsA = append(eventsA, open) },
 					}, func() {
-						hovercard.Summary(hovercard.SummaryOptions{Title: "Preview A"})
+						hovercard.Summary(hovercard.SummaryOptions{Title: prop.Str("Preview A")})
 					})
 				}
 				buildB := func() {
@@ -773,10 +762,9 @@ func TestKeyboardFocusAndPointerHoverHandoffWithoutScopeContention(t *testing.T)
 					hovercard.HoverCard(bB, hovercard.Options{
 						ID:           "b",
 						Scope:        &scope,
-						ReduceMotion: true,
 						OnOpenChange: func(open bool) { eventsB = append(eventsB, open) },
 					}, func() {
-						hovercard.Summary(hovercard.SummaryOptions{Title: "Preview B"})
+						hovercard.Summary(hovercard.SummaryOptions{Title: prop.Str("Preview B")})
 					})
 				}
 				ui.Row().Style(s.Padding(24), s.Gap(20)).Children(func() {
@@ -788,7 +776,7 @@ func TestKeyboardFocusAndPointerHoverHandoffWithoutScopeContention(t *testing.T)
 						buildB()
 					}
 				})
-			}, testkit.WithSize(560, 320), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(560, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 			// Focus A via Tab so A opens immediately.
 			h.Key(0, ui.KeyTab)
@@ -858,10 +846,9 @@ func TestPendingSuccessorCancelledAtMaturityKeepsScopeConsistent(t *testing.T) {
 						hovercard.HoverCard(bA, hovercard.Options{
 							ID:           "a",
 							Scope:        &scope,
-							ReduceMotion: true,
 							OnOpenChange: func(open bool) { eventsA = append(eventsA, open) },
 						}, func() {
-							hovercard.Summary(hovercard.SummaryOptions{Title: "Summary A"})
+							hovercard.Summary(hovercard.SummaryOptions{Title: prop.Str("Summary A")})
 						})
 					}
 					buildB := func() {
@@ -874,10 +861,9 @@ func TestPendingSuccessorCancelledAtMaturityKeepsScopeConsistent(t *testing.T) {
 										ID:           "b",
 										Scope:        &scope,
 										WarmDelay:    60 * time.Millisecond,
-										ReduceMotion: true,
 										OnOpenChange: func(open bool) { eventsB = append(eventsB, open) },
 									}, func() {
-										hovercard.Summary(hovercard.SummaryOptions{Title: "Summary B"})
+										hovercard.Summary(hovercard.SummaryOptions{Title: prop.Str("Summary B")})
 									})
 								})
 							case "nil-content":
@@ -886,30 +872,26 @@ func TestPendingSuccessorCancelledAtMaturityKeepsScopeConsistent(t *testing.T) {
 									var content func()
 									if !cancelled {
 										content = func() {
-											hovercard.Summary(hovercard.SummaryOptions{Title: "Summary B"})
+											hovercard.Summary(hovercard.SummaryOptions{Title: prop.Str("Summary B")})
 										}
 									}
 									hovercard.HoverCard(bB, hovercard.Options{
 										ID:           "b",
 										Scope:        &scope,
 										WarmDelay:    60 * time.Millisecond,
-										ReduceMotion: true,
 										OnOpenChange: func(open bool) { eventsB = append(eventsB, open) },
 									}, content)
 								})
 							default:
 								bB := ui.Button("item-b")
-								hovercard.HoverCard(bB, func() hovercard.Options {
-									return hovercard.Options{
-										ID:           "b",
-										Scope:        &scope,
-										WarmDelay:    60 * time.Millisecond,
-										Disabled:     cancelB.Get(),
-										ReduceMotion: true,
-										OnOpenChange: func(open bool) { eventsB = append(eventsB, open) },
-									}
+								hovercard.HoverCard(bB, hovercard.Options{
+									ID:           "b",
+									Scope:        &scope,
+									WarmDelay:    60 * time.Millisecond,
+									Disabled:     cancelB.Get,
+									OnOpenChange: func(open bool) { eventsB = append(eventsB, open) },
 								}, func() {
-									hovercard.Summary(hovercard.SummaryOptions{Title: "Summary B"})
+									hovercard.Summary(hovercard.SummaryOptions{Title: prop.Str("Summary B")})
 								})
 							}
 						})
@@ -923,7 +905,7 @@ func TestPendingSuccessorCancelledAtMaturityKeepsScopeConsistent(t *testing.T) {
 							buildB()
 						}
 					})
-				}, testkit.WithSize(560, 320), testkit.WithMode(theme.AppearanceLight))
+				}, testkit.WithSize(560, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 				btnA := h.MustAccessByRole(ui.RoleButton, "item-a")
 				btnB := h.MustAccessByRole(ui.RoleButton, "item-b")
@@ -999,19 +981,18 @@ func TestTinyViewportsObeyTwelveDIPEdgeMargins(t *testing.T) {
 					).Children(func() {
 						b := ui.Button("ref").Key("tiny-trigger")
 						hovercard.HoverCard(b, hovercard.Options{
-							ID:           "tiny",
-							Scope:        &scope,
-							Placement:    pl,
-							ReduceMotion: true,
+							ID:        "tiny",
+							Scope:     &scope,
+							Placement: pl,
 						}, func() {
 							hovercard.Summary(hovercard.SummaryOptions{
-								Title:    "Compact viewport check",
-								Subtitle: "ui/hovercard/hovercard.go",
-								Body:     "Verifies 12 DIP edge margins on both width-constrained and height-constrained windows.",
+								Title:    prop.Str("Compact viewport check"),
+								Subtitle: prop.Str("ui/hovercard/hovercard.go"),
+								Body:     prop.Str("Verifies 12 DIP edge margins on both width-constrained and height-constrained windows."),
 							})
 						})
 					})
-				}, testkit.WithSize(float32(vp.w), float32(vp.h)), testkit.WithMode(theme.AppearanceLight))
+				}, testkit.WithSize(float32(vp.w), float32(vp.h)), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 				h.Key(0, ui.KeyTab)
 				tip, ok := h.AccessByRole(ui.RoleTooltip, "")
@@ -1034,10 +1015,10 @@ func TestTinyViewportsObeyTwelveDIPEdgeMargins(t *testing.T) {
 	// Degenerate < 24 DIP viewport must never panic or pass negative dimensions.
 	h := testkit.New(t, func() {
 		b := ui.Button("x").Key("deg")
-		hovercard.HoverCard(b, hovercard.Options{ID: "deg", ReduceMotion: true}, func() {
-			hovercard.Summary(hovercard.SummaryOptions{Title: "Degenerate"})
+		hovercard.HoverCard(b, hovercard.Options{ID: "deg"}, func() {
+			hovercard.Summary(hovercard.SummaryOptions{Title: prop.Str("Degenerate")})
 		})
-	}, testkit.WithSize(18, 18), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(18, 18), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	h.Key(0, ui.KeyTab)
 	if tip, ok := h.AccessByRole(ui.RoleTooltip, ""); !ok || tip.Bounds.W <= 0 || tip.Bounds.H <= 0 {
 		t.Fatalf("expected non-negative tooltip in degenerate 18x18 window, got ok=%v bounds=%+v", ok, tip.Bounds)
@@ -1071,12 +1052,12 @@ func TestNarrowHoverCardKeepsNativeGapAndLogicalPlacement(t *testing.T) {
 					s.Height(24),
 				)
 				hovercard.HoverCard(anchor, hovercard.Options{
-					Label: "Preview", Placement: hovercard.EndStart, Width: tc.width, ReduceMotion: true,
+					Label: prop.Str("Preview"), Placement: hovercard.EndStart, Width: tc.width,
 				}, func() {
 					ui.Text("First preview line")
 					ui.Box().Style(s.Height(300))
 				})
-			}, testkit.WithSize(w, h))
+			}, testkit.WithSize(w, h), testkit.WithReduceMotion(true))
 			th.SetDirection(tc.direction)
 			th.Frame()
 			th.Key(0, ui.KeyTab)
@@ -1126,14 +1107,13 @@ func TestHybridTouchWithFinePointerSupportsHoverWhilePureTouchSkips(t *testing.T
 		ui.Column().Style(s.Padding(24)).Children(func() {
 			b := ui.Button("session.go").Key("hybrid-trigger").OnClick(func() { clicks++ })
 			hovercard.HoverCard(b, hovercard.Options{
-				ID:           "hybrid",
-				Scope:        &scope,
-				ReduceMotion: true,
+				ID:    "hybrid",
+				Scope: &scope,
 			}, func() {
-				hovercard.Summary(hovercard.SummaryOptions{Title: "Hybrid input preview"})
+				hovercard.Summary(hovercard.SummaryOptions{Title: prop.Str("Hybrid input preview")})
 			})
 		})
-	}, testkit.WithSize(420, 260), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(420, 260), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 
 	btn := h.MustAccessByRole(ui.RoleButton, "session.go")
 	bPt := ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2}
@@ -1206,7 +1186,7 @@ func TestMountedPreviewKeepsOpaqueFaceAndNormalFade(t *testing.T) {
 					s.Padding(24),
 				).Children(func() {
 					anchor := ui.Button("reference").Key("ref")
-					hovercard.HoverCard(anchor, hovercard.Options{OpenDelay: -1, Label: "Preview"},
+					hovercard.HoverCard(anchor, hovercard.Options{OpenDelay: -1, Label: prop.Str("Preview")},
 						func() { ui.Box().Style(s.Width(80), s.Height(40)) })
 				})
 			}, testkit.WithSize(500, 320))
@@ -1267,21 +1247,20 @@ func TestHoverCardFloatingPerimeterAndIconWellAppearance(t *testing.T) {
 				).Children(func() {
 					anchor := ui.Button("router.go").Key("ref")
 					hovercard.HoverCard(anchor, hovercard.Options{
-						OpenDelay:    -1,
-						ReduceMotion: true,
-						Label:        "Router preview",
+						OpenDelay: -1,
+						Label:     prop.Str("Router preview"),
 					}, func() {
 						hovercard.Summary(hovercard.SummaryOptions{
 							Icon:      icons.Must("file-code"),
 							IconColor: tok.Brand.Primary,
-							Title:     "HTTP Router",
-							Subtitle:  "internal/http/router.go",
+							Title:     prop.Str("HTTP Router"),
+							Subtitle:  prop.Str("internal/http/router.go"),
 							Monospace: true,
-							Body:      "Routes requests across middleware groups.",
+							Body:      prop.Str("Routes requests across middleware groups."),
 						})
 					})
 				})
-			}, testkit.WithSize(520, 360))
+			}, testkit.WithSize(520, 360), testkit.WithReduceMotion(true))
 			moveToHoverTrigger(t, h, "router.go")
 			h.Advance(time.Second)
 
@@ -1359,7 +1338,7 @@ func TestHoverTimingAlignedWithQuotaPoolAndImmediateWarmSwitch(t *testing.T) {
 					ID:    name,
 					Scope: &scope,
 				}, func() {
-					hovercard.Summary(hovercard.SummaryOptions{Title: "Card " + name})
+					hovercard.Summary(hovercard.SummaryOptions{Title: prop.Str("Card " + name)})
 				})
 			}
 		})
@@ -1407,7 +1386,7 @@ func TestWarmSwitchDuringPriorExitFadeNeverGhosts(t *testing.T) {
 							Scope: &scope,
 							Width: 180,
 						}, func() {
-							hovercard.Summary(hovercard.SummaryOptions{Title: "Preview A", Body: "First card body"})
+							hovercard.Summary(hovercard.SummaryOptions{Title: prop.Str("Preview A"), Body: prop.Str("First card body")})
 						})
 					}
 					buildB := func() {
@@ -1417,7 +1396,7 @@ func TestWarmSwitchDuringPriorExitFadeNeverGhosts(t *testing.T) {
 							Scope: &scope,
 							Width: 180,
 						}, func() {
-							hovercard.Summary(hovercard.SummaryOptions{Title: "Preview B", Body: "Second card body"})
+							hovercard.Summary(hovercard.SummaryOptions{Title: prop.Str("Preview B"), Body: prop.Str("Second card body")})
 						})
 					}
 					ui.Row().Style(
@@ -1500,7 +1479,7 @@ func TestWarmHandoffNormalExitUsesFull110msFade(t *testing.T) {
 					Scope: &scope,
 					Width: 180,
 				}, func() {
-					hovercard.Summary(hovercard.SummaryOptions{Title: "Card " + name, Body: "Exit timing probe"})
+					hovercard.Summary(hovercard.SummaryOptions{Title: prop.Str("Card " + name), Body: prop.Str("Exit timing probe")})
 				})
 			}
 		})
@@ -1541,33 +1520,35 @@ func TestWarmHandoffNormalExitUsesFull110msFade(t *testing.T) {
 }
 
 func TestHoverCardNonFiniteOptionsUseDefaults(t *testing.T) {
-	value := ui.NewSignal(float32(0))
-	h := testkit.New(t, func() {
-		anchor := ui.Button("Reference").Style(
-			s.Position(s.Absolute),
-			s.Top(40),
-			s.Left(60),
-			s.Width(90),
-			s.Height(28),
-		)
-		hovercard.HoverCard(anchor, func() hovercard.Options {
-			v := value.Get()
-			return hovercard.Options{
-				Label: "Preview", Width: v, MaxHeight: v, Offset: v, ReduceMotion: true,
-			}
-		}, func() { ui.Box().Style(s.Height(640)) })
-	}, testkit.WithSize(700, 650))
-	h.Key(0, ui.KeyTab)
-	want, ok := h.AccessByRole(ui.RoleTooltip, "Preview")
-	if !ok || want.Bounds.W != 320 {
+	openBounds := func(v float32) ui.Rect {
+		t.Helper()
+		h := testkit.New(t, func() {
+			anchor := ui.Button("Reference").Style(
+				s.Position(s.Absolute),
+				s.Top(40),
+				s.Left(60),
+				s.Width(90),
+				s.Height(28),
+			)
+			hovercard.HoverCard(anchor, hovercard.Options{
+				Label: prop.Str("Preview"), Width: v, MaxHeight: v, Offset: v,
+			}, func() { ui.Box().Style(s.Height(640)) })
+		}, testkit.WithSize(700, 650), testkit.WithReduceMotion(true))
+		h.Key(0, ui.KeyTab)
+		got, ok := h.AccessByRole(ui.RoleTooltip, "Preview")
+		if !ok {
+			t.Fatalf("options %v: preview did not open", v)
+		}
+		return got.Bounds
+	}
+	want := openBounds(0)
+	if want.W != 320 {
 		t.Fatalf("default preview did not open at 320 DIP: %+v", want)
 	}
 	for _, invalid := range []float64{math.NaN(), math.Inf(1), math.Inf(-1)} {
-		value.Set(float32(invalid))
-		h.Frame()
-		got, ok := h.AccessByRole(ui.RoleTooltip, "Preview")
-		if !ok || got.Bounds != want.Bounds {
-			t.Fatalf("options %v: got %+v, want %+v", value.Peek(), got.Bounds, want.Bounds)
+		got := openBounds(float32(invalid))
+		if got != want {
+			t.Fatalf("options %v: got %+v, want %+v", invalid, got, want)
 		}
 	}
 }
@@ -1595,17 +1576,16 @@ func TestHoverCardTooltipDelayScalingAndAntiFlickerFloor(t *testing.T) {
 				ui.Column().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100)), s.Padding(24)).Children(func() {
 					b := ui.Button("delay-target").Key("trigger")
 					hovercard.HoverCard(b, hovercard.Options{
-						ID:           "delay-card",
-						OpenDelay:    tc.openDelay,
-						ReduceMotion: true,
+						ID:        "delay-card",
+						OpenDelay: tc.openDelay,
 					}, func() {
 						hovercard.Summary(hovercard.SummaryOptions{
-							Title: "Scaled preview",
-							Body:  "Checks tooltip delay scaling and floor behavior.",
+							Title: prop.Str("Scaled preview"),
+							Body:  prop.Str("Checks tooltip delay scaling and floor behavior."),
 						})
 					})
 				})
-			}, testkit.WithSize(640, 360))
+			}, testkit.WithSize(640, 360), testkit.WithReduceMotion(true))
 
 			info := h.MustAccessByRole(ui.RoleButton, "delay-target")
 			h.MoveTo(ui.Point{X: info.Bounds.X + info.Bounds.W/2, Y: info.Bounds.Y + info.Bounds.H/2})
@@ -1625,16 +1605,16 @@ func TestHoverCardTooltipDelayScalingAndAntiFlickerFloor(t *testing.T) {
 
 func BenchmarkClosedRows(b *testing.B) {
 	var scope hovercard.Scope
-	tt := ui.NewTester(func() {
+	h := testkit.New(b, func() {
 		ui.Column().Children(func() {
 			for i := range 100 {
 				anchor := ui.Box().Key(i).Style(s.Width(20), s.Height(20))
 				hovercard.HoverCard(anchor, hovercard.Options{Scope: &scope}, func() {})
 			}
 		})
-	}, 400, 300)
+	}, testkit.WithSize(400, 300))
 	for b.Loop() {
-		tt.Frame()
+		h.Frame()
 	}
 }
 
@@ -1647,15 +1627,14 @@ func TestHoverCardZeroPlacementDefaultsToBottomStart(t *testing.T) {
 			ui.Column().Style(s.Width(s.Percent(100)), s.Height(s.Percent(100)), s.Padding(24)).Children(func() {
 				b := ui.Button("Inspect").Key("trigger")
 				panelReader = hovercard.HoverCard(b, hovercard.Options{
-					ID:           "default-placement",
-					Scope:        &scope,
-					Placement:    placement,
-					ReduceMotion: true,
+					ID:        "default-placement",
+					Scope:     &scope,
+					Placement: placement,
 				}, func() {
 					ui.Text("Preview body")
 				})
 			})
-		}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(640, 420), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		btn := h.MustAccessByRole(ui.RoleButton, "Inspect")
 		h.MoveTo(ui.Point{X: btn.Bounds.X + btn.Bounds.W/2, Y: btn.Bounds.Y + btn.Bounds.H/2})
 		h.Advance(hovercard.DefaultOpenDelay + 20*time.Millisecond)

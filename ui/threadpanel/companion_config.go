@@ -3,7 +3,9 @@ package threadpanel
 import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/reorderlist"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -59,7 +61,7 @@ func renderCompanionConfigPopover(
 	surface.PopoverWith(anchor, state.config, surface.PopoverOptions{
 		Placement: surface.PlacementBelowEnd,
 		Width:     overlayW,
-		NoPadding: true, Label: labels.SettingsTitle, Configure: func(p ui.Element) { p.TabStop(true).FocusRing(false).AutoFocus() }, OnDismiss: func() {
+		NoPadding: true, Label: prop.Str(labels.SettingsTitle), Configure: func(p ui.Element) { p.TabStop(true).FocusRing(false).AutoFocus() }, OnDismiss: func() {
 			if state.configOpenedBySettings {
 				state.settingsHandle.Focus()
 			} else {
@@ -131,24 +133,30 @@ func renderCompanionConfigPopover(
 			}
 
 			ui.Box().Key("companion-cfg-list-wrap").Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(0, theme.SpaceMicro)).Children(func() {
-				reorderlist.List(&state.reorder, items, reorderlist.Options{
-					Surface:      reorderlist.SurfaceFlush,
-					DragHandle:   reorderlist.HandleRow,
-					Compact:      true,
-					HideNumbers:  true,
-					Label:        labels.OrderListLabel,
-					ReduceMotion: reduced,
-					OnReorder: func(move reorderlist.Move) {
-						defer state.Refresh()
-						if !available() {
-							return
-						}
-						prefs.applySubsetMove(ordered, move.From, move.To)
-						if onPrefsChange != nil {
-							onPrefsChange(prefs.Clone())
-						}
-					},
-				}).Key("companion-cfg-reorder")
+				mountList := func() {
+					reorderlist.List(&state.reorder, items, reorderlist.Options{
+						Surface:     reorderlist.SurfaceFlush,
+						DragHandle:  reorderlist.HandleRow,
+						Compact:     true,
+						HideNumbers: true,
+						Label:       prop.Str(labels.OrderListLabel),
+						OnReorder: func(move reorderlist.Move) {
+							defer state.Refresh()
+							if !available() {
+								return
+							}
+							prefs.applySubsetMove(ordered, move.From, move.To)
+							if onPrefsChange != nil {
+								onPrefsChange(prefs.Clone())
+							}
+						},
+					}).Key("companion-cfg-reorder")
+				}
+				if reduced {
+					theme.WithReducedMotion(readers.FlagOf(prop.True), mountList).Style(style.Width(style.Fill), style.MinWidth(0))
+				} else {
+					mountList()
+				}
 			})
 
 			state.globalSwitch.syncHost(prefs.GlobalDisabled)

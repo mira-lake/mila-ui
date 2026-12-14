@@ -8,6 +8,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 )
 
@@ -32,13 +33,13 @@ func TestModalFollowsHiddenAndDisabledOwner(t *testing.T) {
 						body := func() { ui.TextInput(draft).Label("Inside").AutoFocus() }
 						switch kind {
 						case "surface":
-							surface.Surface(open, surface.Options{Label: "Settings"}, nil, body, nil, nil)
+							surface.Surface(open, surface.Options{Label: prop.Str("Settings")}, nil, body, nil, nil)
 						case "dialog":
-							surface.Dialog(open, surface.DialogOptions{Title: "Settings"}, body, nil, nil)
+							surface.Dialog(open, surface.DialogOptions{Title: prop.Str("Settings")}, body, nil, nil)
 						case "alert":
-							surface.AlertDialog(open, surface.DialogOptions{Title: "Settings"}, body, nil, nil)
+							surface.AlertDialog(open, surface.DialogOptions{Title: prop.Str("Settings")}, body, nil, nil)
 						case "drawer":
-							surface.Drawer(open, surface.DrawerOptions{Title: "Settings"}, body, nil, nil)
+							surface.Drawer(open, surface.DrawerOptions{Title: prop.Str("Settings")}, body, nil, nil)
 						}
 					})
 					if name == "late-disabled" {
@@ -159,7 +160,7 @@ func TestPopoverWithUnavailableAnchor(t *testing.T) {
 func TestDrawerSettlesExitWhenWindowHides(t *testing.T) {
 	open := ui.NewSignal(true)
 	tt := testkit.New(t, func() {
-		surface.Drawer(open, surface.DrawerOptions{Title: "Settings"}, nil, nil, nil)
+		surface.Drawer(open, surface.DrawerOptions{Title: prop.Str("Settings")}, nil, nil, nil)
 	}, testkit.WithSize(900, 500))
 
 	tt.SettleMotion(2 * time.Second)
@@ -195,9 +196,9 @@ func TestModalRejectsNaNWidth(t *testing.T) {
 			width := float32(math.NaN())
 			tt := testkit.New(t, func() {
 				if kind == "drawer" {
-					surface.Drawer(open, surface.DrawerOptions{Title: "Settings", Width: width}, nil, nil, nil)
+					surface.Drawer(open, surface.DrawerOptions{Title: prop.Str("Settings"), Width: width}, nil, nil, nil)
 				} else {
-					surface.Dialog(open, surface.DialogOptions{Title: "Settings", Width: width}, nil, nil, nil)
+					surface.Dialog(open, surface.DialogOptions{Title: prop.Str("Settings"), Width: width}, nil, nil, nil)
 				}
 			}, testkit.WithSize(900, 500), testkit.WithReduceMotion(true))
 
@@ -269,7 +270,7 @@ func TestDialogCloseFitsNarrowViewport(t *testing.T) {
 	for _, direction := range []ui.Direction{ui.LeftToRight, ui.RightToLeft} {
 		open := ui.NewSignal(true)
 		tt := testkit.New(t, func() {
-			surface.Dialog(open, surface.DialogOptions{Title: "Settings"}, nil, nil, nil)
+			surface.Dialog(open, surface.DialogOptions{Title: prop.Str("Settings")}, nil, nil, nil)
 		}, testkit.WithSize(40, 160))
 
 		tt.SetLocale("en")
@@ -290,7 +291,7 @@ func TestDrawerFooterFitsShortViewport(t *testing.T) {
 	applied := false
 	tt := testkit.New(t, func() {
 		surface.Drawer(open, surface.DrawerOptions{
-			Title: "Workspace preferences", Description: "Configure navigation, shortcuts and workspace preferences.",
+			Title: prop.Str("Workspace preferences"), Description: prop.Str("Configure navigation, shortcuts and workspace preferences."),
 		}, func() { ui.Text("Workspace") }, func() {
 			ui.Button("Apply").Style(s.Height(28)).OnClick(func() { applied = true })
 		}, nil)
@@ -312,10 +313,11 @@ func TestDrawerExitDoesNotFollowReplacementOpenState(t *testing.T) {
 	second := ui.NewSignal(false)
 	active := ui.NewSignal(first)
 	tt := testkit.New(t, func() {
-		surface.Drawer(nil, surface.DrawerOptions{
-			Title:    "Settings",
-			OpenFunc: active.Get,
-		}, nil, nil, nil)
+		ui.DynamicOn(active.Get, func(sig *ui.Signal[bool]) {
+			surface.Drawer(sig, surface.DrawerOptions{
+				Title: prop.Str("Settings"),
+			}, nil, nil, nil)
+		})
 	}, testkit.WithSize(900, 500))
 
 	tt.SettleMotion(2 * time.Second)

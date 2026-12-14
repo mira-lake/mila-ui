@@ -13,7 +13,7 @@ func (vc *viewerController) mountViewerFooter() {
 	pill := ui.Column().Key("viewer-footer").Style(
 		s.Position(s.Absolute),
 		s.Dynamic(func() s.Attr {
-			l := vc.layoutSig.Get()
+			l := vc.currentLayout()
 			return s.Of(
 				s.Bottom(l.FooterPadY),
 				s.Left(l.WindowW*0.5),
@@ -26,18 +26,17 @@ func (vc *viewerController) mountViewerFooter() {
 		s.Gap(2),
 		s.Align(s.Center),
 	).IgnoreInput(true)
-	styleViewerFloating(pill, vc.tokens)
+	paintutil.FloatingSurface(pill, vc.tokens)
 
 	type footerInfo struct {
 		title, metadata, sub string
 		isError              bool
 	}
 	footerSnap := ui.NewMemoFunc(func() *footerInfo {
-		item := vc.itemSig.Get()
-		layout := vc.layoutSig.Get()
-		opt := vc.opts.Get().opts
+		item := vc.currentItem()
+		layout := vc.currentLayout()
 		title, caption, metadata := item.Title, item.Caption, item.Metadata
-		if opt.HideCaption {
+		if vc.opts.HideCaption {
 			title, caption, metadata = "", "", ""
 		}
 		sub := caption
@@ -46,7 +45,7 @@ func (vc *viewerController) mountViewerFooter() {
 			sub = item.Error
 			isError = true
 		} else if item.Loading && layout.HasImage {
-			loading := i18n.TextFor(i18n.ResolveLocaleIn(vc.c), "imageViewerLoading", nil)
+			loading := i18n.TextFor(i18n.ResolveLocaleIn(vc.ctx()), "imageViewerLoading", nil)
 			if sub != "" {
 				sub += " · " + loading
 			} else {
@@ -117,7 +116,7 @@ func (vc *viewerController) mountStageGestures() {
 		paintutil.CanvasStyle,
 		s.Cursor(func() s.CursorShape {
 			_ = vc.stateRev.Get()
-			l := vc.layoutSig.Get()
+			l := vc.currentLayout()
 			if !l.CanPan {
 				return 0
 			}
@@ -143,24 +142,45 @@ func (vc *viewerController) mountStageGestures() {
 	ui.OnCleanup(func() {
 		cancelDrag()
 		vc.cancelStageDrag = nil
+		stage = ui.Element{}
 	})
 
-	// Cancel any active drag gesture cleanly if the window hides, owner disables,
-	// or the active opening generation changes.
-	type dragGuardKey struct {
-		hidden, disabled bool
-		gen              uint64
-	}
-	readers.WatchSnapshot(func() dragGuardKey {
-		return dragGuardKey{
-			hidden:   vc.winHidden.Get(),
-			disabled: vc.ownerProbe.Get(),
-			gen:      vc.flightGenSig.Get(),
+	// Cancel any active drag gesture cleanly if the window hides/blurs, owner
+	// disables, or the active opening generation changes.
+	var (
+		lastGen uint64
+		guardID uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		hidden := vc.winHidden.Get()
+		inactive := !vc.winActive.Get()
+		disabled := vc.effDis.Get()
+		gen := vc.flightGenSig.Get()
+		var bits uint64
+		if hidden {
+			bits |= 1 << 0
 		}
-	}, func(next, prev dragGuardKey) {
-		if next.hidden || next.disabled || (prev.gen != 0 && next.gen != prev.gen) {
+		if disabled {
+			bits |= 1 << 1
+		}
+		if inactive {
+			bits |= 1 << 2
+		}
+		next := bits | (gen << 3)
+		if next != guardID {
+			guardID = next
+		}
+		return next
+	}, func(next, prev uint64) {
+		gen := next >> 3
+		prevGen := prev >> 3
+		if lastGen == 0 {
+			lastGen = prevGen
+		}
+		if next&0x7 != 0 || (prevGen != 0 && gen != prevGen) {
 			cancelDrag()
 		}
+		lastGen = gen
 	})
 
 	stagePoint := func(ev ui.PointerEvent) (float32, float32) {
@@ -194,7 +214,7 @@ func (vc *viewerController) mountStageGestures() {
 			case imagecore.PointerDownToggleZoom:
 				dragOwned = false
 				dragGen = 0
-				if vc.state.core.TogglePointZoom(lx, ly, iw, ih, vc.layoutSig.Peek()) {
+				if vc.state.core.TogglePointZoom(lx, ly, iw, ih, vc.peekLayout()) {
 					vc.state.bump()
 				}
 			case imagecore.PointerDownDrag:
@@ -216,7 +236,7 @@ func (vc *viewerController) mountStageGestures() {
 				return
 			}
 			iw, ih := ui.ImageSize(vc.state.item.Image)
-			if vc.state.core.PointerMove(lx, ly, iw, ih, vc.layoutSig.Peek()) {
+			if vc.state.core.PointerMove(lx, ly, iw, ih, vc.peekLayout()) {
 				vc.state.bump()
 			}
 
@@ -258,7 +278,7 @@ func (vc *viewerController) mountStageGestures() {
 		if vc.state.core.HandleScroll(
 			ev.X, ev.Y, ev.DX, ev.DY,
 			ev.Mods&(ui.Ctrl|ui.Super) != 0, ev.Precise,
-			iw, ih, vc.layoutSig.Peek(),
+			iw, ih, vc.peekLayout(),
 		) {
 			vc.state.bump()
 			return true
@@ -278,7 +298,7 @@ func (vc *viewerController) mountStageGestures() {
 		if !imagecore.ValidImageSize(iw, ih) {
 			return
 		}
-		if vc.state.core.ZoomAround(p.X, p.Y, p.Scale, true, iw, ih, vc.layoutSig.Peek()) {
+		if vc.state.core.ZoomAround(p.X, p.Y, p.Scale, true, iw, ih, vc.peekLayout()) {
 			vc.state.bump()
 		}
 	})

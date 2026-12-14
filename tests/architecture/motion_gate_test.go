@@ -128,8 +128,8 @@ var motionOwners = map[string]int{
 	"ui/skeleton/appearance.go (*placeholderPaint).frame Painter.ReduceMotion": 1,
 	"ui/spinner/spinner.go Spinner Painter.ReduceMotion":                       1,
 	"ui/spoiler/text.go mountText Painter.ReduceMotion":                        3,
-	"ui/status/bar.go Bar Painter.ReduceMotion":                                1,
-	"ui/status/indicator.go SymbolWith Painter.ReduceMotion":                   1,
+	"ui/status/bar.go mountBar Painter.ReduceMotion":                           1,
+	"ui/status/indicator.go Symbol Painter.ReduceMotion":                       1,
 	"ui/status/marker.go TaskMarker Painter.ReduceMotion":                      1,
 	"ui/status/session.go SessionStatusDot Painter.ReduceMotion":               1,
 	"ui/tabs/indicator.go (*tabsState).attachIndicator Painter.ReduceMotion":   1,
@@ -141,9 +141,7 @@ var motionOwners = map[string]int{
 	// display-paced draws may directly request the next paint.
 	"internal/uishared/paintutil/repaint.go (*RepaintTimer).Request AnimationFrame at zero delay": 1,
 	"internal/uishared/mount/frame.go (*FramePacer).Request AnimationFrame":                       1,
-	"ui/chart/motion.go (*plotMotion).next RepaintNext":                                           1,
 	"ui/checklist/todo.go TodoRail AnimationFrame":                                                1,
-	"ui/heatmap/heatmap.go (*heatmapController).scheduleWaveFrame AnimationFrame":                 1,
 	"ui/progressring/ring.go mountRing AnimationFrame":                                            1,
 	"ui/quotapool/motion.go (*paintClock).request AnimationFrame":                                 1,
 	"ui/spinner/spinner.go Spinner AnimationFrame":                                                1,
@@ -155,12 +153,10 @@ var motionOwners = map[string]int{
 	"internal/uishared/overlay/watch.go WatchAnchorWith OnFrame":                  1,
 	"ui/dropzone/interaction.go (*dropzoneView).queuePendingFeedback OnFrame":     1,
 	"ui/editabletext/editor.go mountText OnFrame":                                 1,
-	"ui/floatingpanel/panel.go mountPanelState OnFrame":                           1,
 	"ui/inlineedit/view.go (*documentView).mount OnFrame":                         1,
 	"ui/markdowneditor/overlays.go (*view).overlays OnFrame":                      1,
 	"ui/menubar/menubar.go mountMenuBar OnFrame":                                  1,
 	"ui/quotapool/rail_popover.go (*railItem).popover OnFrame":                    1,
-	"ui/surface/surface.go PopoverWith OnFrame":                                   1,
 
 	// Pre-layout updates while disabled-state probes, scroll or motion run.
 	"ui/card/reactive.go (*syncDisableWatcher).Start OnFrame":             1,
@@ -177,7 +173,6 @@ var motionOwners = map[string]int{
 	"ui/slider/bubble.go newSliderBubbleController OnFrame":               1,
 	"ui/table/valuebar_entrance.go mountValueBarEntranceProgress OnFrame": 1,
 	"ui/tableofcontents/navigation.go mountNavigation OnFrame":            1,
-	"ui/terrain/stage.go (*terrainMotion).stage OnFrame":                  1,
 	"ui/threadpanel/launch_canvas.go LaunchCanvas OnFrame":                1,
 	"ui/working/motion.go bindPaint OnFrame":                              1,
 
@@ -193,7 +188,6 @@ var motionOwners = map[string]int{
 	"ui/sidebar/workspace_virtual.go (*workspaceView).bindModel FrameLoop.Start":              1,
 	"ui/slider/bubble.go (*sliderBubbleController).startVelLoop FrameLoop.Start":              1,
 	"ui/tableofcontents/navigation.go mountNavigation FrameLoop.Start":                        5,
-	"ui/terrain/stage.go (*terrainMotion).stage FrameLoop.Start":                              1,
 	"ui/threadpanel/launch_canvas.go LaunchCanvas FrameLoop.Start":                            1,
 	"ui/working/motion.go bindPaint FrameLoop.Start":                                          1,
 }

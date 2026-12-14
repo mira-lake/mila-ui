@@ -10,6 +10,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func segmentedTokenSnapshot() chart.BarChartSnapshot {
@@ -39,9 +40,9 @@ func TestBarChartSegmentedStackGeometryGapsAndMinBlockFloor(t *testing.T) {
 			if err := state.Replace(segmentedTokenSnapshot()); err != nil {
 				t.Fatal(err)
 			}
-			tt := newPlotTester(t, func() {
+			tt := newReducedPlotTester(t, func() {
 				chart.BarChart(&state, chart.BarChartOptions{
-					Label:         "Daily",
+					Label:         prop.Str("Daily"),
 					Height:        220,
 					Mode:          chart.BarStacked,
 					Horizontal:    horiz,
@@ -49,7 +50,6 @@ func TestBarChartSegmentedStackGeometryGapsAndMinBlockFloor(t *testing.T) {
 					HideValueAxis: true,
 					HideLegend:    true,
 					HideHelp:      true,
-					ReduceMotion:  true,
 				})
 			}, 480, 360)
 			tt.Frame()
@@ -130,14 +130,13 @@ func TestBarChartSegmentedExtremeNormalizedPrecisionAndRangeClipping(t *testing.
 			}); err != nil {
 				t.Fatal(err)
 			}
-			tt := newPlotTester(t, func() {
+			tt := newReducedPlotTester(t, func() {
 				chart.BarChart(&state, chart.BarChartOptions{
-					Label:        "Norm",
-					Height:       200,
-					Mode:         chart.BarNormalized,
-					Segmented:    true,
-					HideLegend:   true,
-					ReduceMotion: true,
+					Label:      prop.Str("Norm"),
+					Height:     200,
+					Mode:       chart.BarNormalized,
+					Segmented:  true,
+					HideLegend: true,
 				})
 			}, 400, 320)
 			tt.Frame()
@@ -171,14 +170,13 @@ func TestBarChartSegmentedExtremeNormalizedPrecisionAndRangeClipping(t *testing.
 				}); err != nil {
 					t.Fatal(err)
 				}
-				tt := newPlotTester(t, func() {
+				tt := newReducedPlotTester(t, func() {
 					chart.BarChart(&state, chart.BarChartOptions{
-						Label:        "HugeTiny",
-						Height:       200,
-						Mode:         mode,
-						Segmented:    true,
-						HideLegend:   true,
-						ReduceMotion: true,
+						Label:      prop.Str("HugeTiny"),
+						Height:     200,
+						Mode:       mode,
+						Segmented:  true,
+						HideLegend: true,
 					})
 				}, 400, 320)
 				tt.Frame()
@@ -205,15 +203,14 @@ func TestBarChartSegmentedExtremeNormalizedPrecisionAndRangeClipping(t *testing.
 			t.Fatal(err)
 		}
 		rng := chart.LineChartRange{Min: 0, Max: 10}
-		tt := newPlotTester(t, func() {
+		tt := newReducedPlotTester(t, func() {
 			chart.BarChart(&state, chart.BarChartOptions{
-				Label:        "Clipped",
-				Height:       200,
-				Mode:         chart.BarStacked,
-				Segmented:    true,
-				Range:        &rng,
-				HideLegend:   true,
-				ReduceMotion: true,
+				Label:      prop.Str("Clipped"),
+				Height:     200,
+				Mode:       chart.BarStacked,
+				Segmented:  true,
+				Range:      staticRange(&rng),
+				HideLegend: true,
 			})
 		}, 400, 320)
 		tt.Frame()
@@ -247,15 +244,14 @@ func TestBarChartSegmentedExtremeNormalizedPrecisionAndRangeClipping(t *testing.
 				t.Fatal(err)
 			}
 			rng := tc.rng
-			tt := newPlotTester(t, func() {
+			tt := newReducedPlotTester(t, func() {
 				chart.BarChart(&state, chart.BarChartOptions{
-					Label:        "OutOfRange",
-					Height:       200,
-					Mode:         chart.BarStacked,
-					Segmented:    true,
-					Range:        &rng,
-					HideLegend:   true,
-					ReduceMotion: true,
+					Label:      prop.Str("OutOfRange"),
+					Height:     200,
+					Mode:       chart.BarStacked,
+					Segmented:  true,
+					Range:      staticRange(&rng),
+					HideLegend: true,
 				})
 			}, 400, 320)
 			tt.Frame()
@@ -278,14 +274,13 @@ func TestBarChartSegmentedExtremeNormalizedPrecisionAndRangeClipping(t *testing.
 		}); err != nil {
 			t.Fatal(err)
 		}
-		tt := newPlotTester(t, func() {
+		tt := newReducedPlotTester(t, func() {
 			chart.BarChart(&state, chart.BarChartOptions{
-				Label:        "Signed",
-				Height:       200,
-				Mode:         chart.BarStacked,
-				Segmented:    true,
-				HideLegend:   true,
-				ReduceMotion: true,
+				Label:      prop.Str("Signed"),
+				Height:     200,
+				Mode:       chart.BarStacked,
+				Segmented:  true,
+				HideLegend: true,
 			})
 		}, 400, 320)
 		tt.Frame()
@@ -313,14 +308,13 @@ func TestBarChartSegmentedExtremeNormalizedPrecisionAndRangeClipping(t *testing.
 		}); err != nil {
 			t.Fatal(err)
 		}
-		tt := newPlotTester(t, func() {
+		tt := newReducedPlotTester(t, func() {
 			chart.BarChart(&state, chart.BarChartOptions{
-				Label:        "Grouped",
-				Height:       200,
-				Mode:         chart.BarGrouped,
-				Segmented:    true,
-				HideLegend:   true,
-				ReduceMotion: true,
+				Label:      prop.Str("Grouped"),
+				Height:     200,
+				Mode:       chart.BarGrouped,
+				Segmented:  true,
+				HideLegend: true,
 			})
 		}, 400, 320)
 		tt.Frame()
@@ -338,17 +332,16 @@ func TestBarChartUnifiedReadoutSortingSharesAndAccessibleSync(t *testing.T) {
 	if err := state.Replace(segmentedTokenSnapshot()); err != nil {
 		t.Fatal(err)
 	}
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		chart.BarChart(&state, chart.BarChartOptions{
-			Label:              "Spend",
-			Unit:               "tok",
+			Label:              prop.Str("Spend"),
+			Unit:               prop.Str("tok"),
 			Height:             240,
 			Mode:               chart.BarStacked,
 			Segmented:          true,
 			ShowShares:         true,
 			SortReadoutByValue: true,
 			HideLegend:         true,
-			ReduceMotion:       true,
 		})
 	}, 600, 460)
 	tt.SetLocale("en")
@@ -449,10 +442,10 @@ func TestBarChartShortPlotReadoutDocksWithoutSpill(t *testing.T) {
 		t.Fatal(err)
 	}
 	state.Inspect("a")
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Gap(8)).Children(func() {
 			chart.BarChart(&state, chart.BarChartOptions{
-				Label:              "ShortPlot",
+				Label:              prop.Str("ShortPlot"),
 				Height:             80,
 				Mode:               chart.BarStacked,
 				Segmented:          true,
@@ -460,7 +453,6 @@ func TestBarChartShortPlotReadoutDocksWithoutSpill(t *testing.T) {
 				SortReadoutByValue: true,
 				HideLegend:         true,
 				HideHelp:           true,
-				ReduceMotion:       true,
 			})
 			ui.Text("Below sibling")
 		})
@@ -502,7 +494,7 @@ func TestBarChartHorizontalAndVerticalPointerSegmentHitTestAndSettleRecovery(t *
 			}
 			tt := newPlotTester(t, func() {
 				chart.BarChart(&state, chart.BarChartOptions{
-					Label:              "Hit",
+					Label:              prop.Str("Hit"),
 					Height:             240,
 					Mode:               chart.BarStacked,
 					Horizontal:         horiz,
@@ -603,7 +595,7 @@ func TestBarChartSeriesColorAndVisibilityCallback(t *testing.T) {
 		t.Fatal(err)
 	}
 	var events []string
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		c := ui.Current()
 		if got := state.SeriesColor(ui.Untrack(c.Theme), "custom"); got != custom {
 			t.Errorf("SeriesColor(custom) = %v, want %v", got, custom)
@@ -615,10 +607,9 @@ func TestBarChartSeriesColorAndVisibilityCallback(t *testing.T) {
 			t.Errorf("SeriesColor(unknown) = %v, want zero", got)
 		}
 		chart.BarChart(&state, chart.BarChartOptions{
-			Label:              "Vis",
+			Label:              prop.Str("Vis"),
 			Height:             180,
 			Mode:               chart.BarStacked,
-			ReduceMotion:       true,
 			OnVisibilityChange: func(id string, vis bool) { events = append(events, fmt.Sprintf("%s=%t", id, vis)) },
 		})
 	}, 520, 340)
@@ -656,11 +647,11 @@ func TestBarChartHideLabelAndCardSizedCenterColumnFloats(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		ui.Column().Style(s.Width(468), s.Padding(20), s.Gap(12)).Children(func() {
 			chart.BarChart(&state, chart.BarChartOptions{
-				Label:              "Hidden Plot Title",
-				Unit:               "tok",
+				Label:              prop.Str("Hidden Plot Title"),
+				Unit:               prop.Str("tok"),
 				Height:             224,
 				Mode:               chart.BarStacked,
 				Segmented:          true,
@@ -670,7 +661,6 @@ func TestBarChartHideLabelAndCardSizedCenterColumnFloats(t *testing.T) {
 				HideHelp:           true,
 				ShowShares:         true,
 				SortReadoutByValue: true,
-				ReduceMotion:       true,
 			})
 			ui.Text("BelowPlotAnchor")
 		})
@@ -740,9 +730,9 @@ func TestBarChartSegmentedTinyMultiSegmentFloorBothOrientations(t *testing.T) {
 				t.Fatal(err)
 			}
 			rng := chart.LineChartRange{Min: 0, Max: 1000}
-			tt := newPlotTester(t, func() {
+			tt := newReducedPlotTester(t, func() {
 				chart.BarChart(&state, chart.BarChartOptions{
-					Label:         "TinyStack",
+					Label:         prop.Str("TinyStack"),
 					Height:        220,
 					Mode:          chart.BarStacked,
 					Horizontal:    horiz,
@@ -750,8 +740,7 @@ func TestBarChartSegmentedTinyMultiSegmentFloorBothOrientations(t *testing.T) {
 					HideValueAxis: true,
 					HideLegend:    true,
 					HideHelp:      true,
-					Range:         &rng,
-					ReduceMotion:  true,
+					Range:         staticRange(&rng),
 				})
 			}, 360, 280)
 			tt.Frame()
@@ -789,10 +778,10 @@ func TestBarChartReadoutReflowsOnParentWidthChangeWithFixedWindow(t *testing.T) 
 	state.Inspect("b")
 
 	parentW := ui.NewSignal(float32(600))
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		ui.Column().Style(s.Width(parentW)).Children(func() {
 			chart.BarChart(&state, chart.BarChartOptions{
-				Label:              "ReflowPlot",
+				Label:              prop.Str("ReflowPlot"),
 				Height:             220,
 				Mode:               chart.BarStacked,
 				Segmented:          true,
@@ -802,7 +791,6 @@ func TestBarChartReadoutReflowsOnParentWidthChangeWithFixedWindow(t *testing.T) 
 				HideHelp:           true,
 				ShowShares:         true,
 				SortReadoutByValue: true,
-				ReduceMotion:       true,
 			})
 			ui.Text("BelowReflow")
 		})
@@ -854,18 +842,20 @@ func TestBarChartRangeAndOrientationChangeWaitForSettleBeforeSegmentEmphasis(t *
 	rng := ui.NewSignal(&chart.LineChartRange{Min: 0, Max: 100})
 	horiz := ui.NewSignal(false)
 	tt := newPlotTester(t, func() {
-		chart.BarChart(&state, chart.BarChartOptions{
-			Label:              "RangeMotion",
-			Height:             240,
-			Mode:               chart.BarStacked,
-			HorizontalFunc:     horiz.Get,
-			Segmented:          true,
-			HideValueAxis:      true,
-			HideLegend:         true,
-			HideHelp:           true,
-			RangeFunc:          rng.Get,
-			ShowShares:         true,
-			SortReadoutByValue: true,
+		ui.DynamicOn(horiz.Get, func(h bool) {
+			chart.BarChart(&state, chart.BarChartOptions{
+				Label:              prop.Str("RangeMotion"),
+				Height:             240,
+				Mode:               chart.BarStacked,
+				Horizontal:         h,
+				Segmented:          true,
+				HideValueAxis:      true,
+				HideLegend:         true,
+				HideHelp:           true,
+				Range:              rng.Get,
+				ShowShares:         true,
+				SortReadoutByValue: true,
+			})
 		})
 	}, 520, 340)
 	tt.Advance(400 * time.Millisecond)
@@ -939,15 +929,16 @@ func TestBarChartPressCaptureCanceledOnCategoryOrOrientationChange(t *testing.T)
 	}
 	var activated []string
 	horiz := ui.NewSignal(false)
-	tt := newPlotTester(t, func() {
-		chart.BarChart(&state, chart.BarChartOptions{
-			Label:          "PressCancel",
-			Height:         200,
-			Mode:           chart.BarStacked,
-			HorizontalFunc: horiz.Get,
-			Segmented:      true,
-			ReduceMotion:   true,
-			OnActivate:     func(id string) { activated = append(activated, id) },
+	tt := newReducedPlotTester(t, func() {
+		ui.DynamicOn(horiz.Get, func(h bool) {
+			chart.BarChart(&state, chart.BarChartOptions{
+				Label:      prop.Str("PressCancel"),
+				Height:     200,
+				Mode:       chart.BarStacked,
+				Horizontal: h,
+				Segmented:  true,
+				OnActivate: func(id string) { activated = append(activated, id) },
+			})
 		})
 	}, 480, 300)
 	tt.Frame()

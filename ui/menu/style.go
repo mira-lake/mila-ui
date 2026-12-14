@@ -156,8 +156,7 @@ func StyleMenuPanel(panel ui.Element) ui.Element {
 		return panel
 	}
 	c := ui.Current()
-	probe := observeMenuHost(panel, false)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(panel)
 	return stylePanel(c, panel, tokens)
 }
 
@@ -188,10 +187,9 @@ func StyleMenuItem(item ui.Element) ui.Element {
 	if !item.Valid() {
 		return item
 	}
-	probe := observeMenuHost(item, true)
-	tokens := probe.Tokens()
+	host := observeMenuTarget(item, true)
 	pressedSig := trackItemPressed(item)
-	styleMenuItemReactive(item, tokens, probe, pressedSig, nil, nil)
+	styleMenuItemReactive(item, host.tokens, host.effDis, pressedSig, nil, nil)
 	return item
 }
 
@@ -285,19 +283,22 @@ func styleMenuItemReactive(
 	}))
 }
 
-func styleBlackMenuTrigger(trigger ui.Element, tokens ui.Reader[*theme.Tokens], readVariant func() button.Variant, open ui.Reader[bool], disabled ui.Reader[bool]) {
+func styleBlackMenuTrigger(trigger ui.Element, tokens ui.Reader[*theme.Tokens], readVariant func() button.Variant, open, disabled, hovered ui.Reader[bool]) {
 	if !trigger.Valid() {
 		return
 	}
 	pressedSig := trackItemPressed(trigger)
-	hoveredSig := ui.NewSignal(false).OwnedWrite()
-	alive := true
-	ui.OnCleanup(func() { alive = false })
-	trigger.OnHover(func(in bool) {
-		if alive {
-			hoveredSig.Set(in)
-		}
-	})
+	if hovered == nil {
+		hoveredSig := ui.NewSignal(false).OwnedWrite()
+		alive := true
+		ui.OnCleanup(func() { alive = false })
+		trigger.OnHover(func(in bool) {
+			if alive {
+				hoveredSig.Set(in)
+			}
+		})
+		hovered = hoveredSig
+	}
 
 	ui.Watch(func() bool {
 		tok := tokens.Get()
@@ -322,7 +323,7 @@ func styleBlackMenuTrigger(trigger ui.Element, tokens ui.Reader[*theme.Tokens], 
 			isNeutralOrQuiet,
 			dis,
 			activeOrFocus,
-			hoveredSig.Get(),
+			hovered.Get(),
 			toRGBA8(tok.Focus.Ring),
 			toRGBA8(tok.Border.Strong),
 		)

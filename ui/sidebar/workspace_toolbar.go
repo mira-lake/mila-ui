@@ -10,11 +10,13 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -283,14 +285,24 @@ func WorkspaceSectionBar(state *WorkspaceFilterState, projects []WorkspaceProjec
 						return open.Get() || isWorkspaceViewModified(*prefs, active.Get(), o.DisplayControls)
 					}
 					label := localized("workspaceNavViewMenu")
-					menuBtn := menu.DropdownMenu(open, func() []menu.MenuGroup {
-						state.Track()
-						return workspaceViewMenuGroups(state, prefs, projects, active.Get(), o, notify)
-					}, menu.Options{
-						LabelFunc: label, Placement: menu.MenuBelowStart, Width: 264, MaxHeight: 520, ReduceMotion: o.ReduceMotion,
-						Trigger:  button.Options{Icon: icons.ListFilter, Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, Selected: viewActive}},
-						OnAction: func(id string) { handleWorkspaceViewMenuAction(prefs, id, o, notify) },
-					})
+					buildMenu := func() ui.Element {
+						return menu.DropdownMenu(open, func() []menu.MenuGroup {
+							state.Track()
+							return workspaceViewMenuGroups(state, prefs, projects, active.Get(), o, notify)
+						}, menu.Options{
+							Label: label, Placement: menu.MenuBelowStart, Width: 264, MaxHeight: 520,
+							Trigger:  button.Options{Icon: icons.ListFilter, Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true, Selected: viewActive}},
+							OnAction: func(id string) { handleWorkspaceViewMenuAction(prefs, id, o, notify) },
+						})
+					}
+					var menuBtn ui.Element
+					if o.ReduceMotion {
+						theme.WithReducedMotion(readers.FlagOf(prop.True), func() {
+							menuBtn = buildMenu()
+						}).Style(s.NoShrink(true))
+					} else {
+						menuBtn = buildMenu()
+					}
 					menuBtn.Tooltip(func() string {
 						if n := active.Get(); n > 0 {
 							return i18n.Text("workspaceNavViewMenuCount", map[string]any{"count": n})
@@ -340,7 +352,7 @@ func WorkspaceSectionBar(state *WorkspaceFilterState, projects []WorkspaceProjec
 			})
 		})
 		ui.Show(func() bool { return active.Get() > 0 }, func() {
-			surface.Banner(surface.BannerOptions{Tone: surface.BannerNeutral, Icon: icons.ListFilter(), Borderless: true, MessageFunc: func() string { return i18n.Text("workspaceNavActiveFilter", map[string]any{"count": active.Get()}) }, Actions: func() {
+			surface.Banner(surface.BannerOptions{Tone: func() surface.BannerTone { return surface.BannerNeutral }, Icon: func() *ui.SVG { return icons.ListFilter() }, Borderless: true, Message: func() string { return i18n.Text("workspaceNavActiveFilter", map[string]any{"count": active.Get()}) }, Actions: func() {
 				ui.Spacer().Style(s.MinWidth(0))
 				button.Button(localized("workspaceNavClearFilter"), button.Options{Style: button.Style{Variant: button.Quiet, Size: button.Mini}}).Style(s.Padding(0, theme.SpaceMicro), paintutil.MicroSize(tok)).OnClick(func() {
 					state.ClearSearch()

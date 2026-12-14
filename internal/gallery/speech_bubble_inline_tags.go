@@ -2,11 +2,11 @@ package gallery
 
 import (
 	"fmt"
+	"math"
 	"strings"
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/prop"
@@ -154,12 +154,16 @@ func speechBubbleInlineTagsCode(locale string, d *speechBubbleInlineDemo) string
 	if d.ReadOnly.Get() {
 		onClickSnippet = "    // OnInlineTagClick omitted: tags stay quiet and read-only."
 	}
+	queuedExpr := "prop.False"
+	if queued {
+		queuedExpr = "prop.True"
+	}
 	return fmt.Sprintf(`text := %q
 speechbubble.Bubble(speechbubble.Options{
-    Text:          text,
-    Metadata:      %q,
+    Text:          prop.Str(text),
+    Metadata:      prop.Str(%q),
     MaxWidth:      %d,
-    Queued:        %t,
+    Queued:        %s,
     PreviewLines:  %d,
     InlineTagTint: %s,
     InlineTags: []speechbubble.InlineTag{
@@ -169,7 +173,7 @@ speechbubble.Bubble(speechbubble.Options{
 		text,
 		speechBubbleInlineMetadata(locale, queued),
 		640,
-		queued,
+		queuedExpr,
 		d.previewLines(),
 		formatTintCodeExpr(d.tint()),
 		tagLines.String(),
@@ -179,38 +183,55 @@ speechbubble.Bubble(speechbubble.Options{
 
 func (d *speechBubbleInlineDemo) preview(_ float32) {
 	locale := ui.Current().Locale()
-	type sample struct {
-		text string
-		tags []speechbubble.InlineTag
+	bubbleKey := func() uint64 {
+		t := d.tint()
+		var k uint64
+		if d.Long.Get() {
+			k |= 1 << 0
+		}
+		if d.ReadOnly.Get() {
+			k |= 1 << 1
+		}
+		if t.IsSet() {
+			k |= 1 << 2
+			k |= uint64(math.Float32bits(t.Amount(0))) << 3
+		}
+		return k
 	}
-	body := readers.MemoFunc(func() sample {
-		text, tags := speechBubbleInlineSample(locale, d.Long.Get())
-		return sample{text, tags}
-	}, nil)
-	text := func() string { return body.Get().text }
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl), style.Align(style.Center)).Children(func() {
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(theme.SpaceControl)).Children(func() {
-			speechbubble.Bubble(speechbubble.Options{
-				TextFunc: text, MetadataFunc: func() string { return speechBubbleInlineMetadata(locale, d.Queued.Get()) },
-				MaxWidth: 640, QueuedFunc: d.Queued.Get, PreviewLinesFunc: d.previewLines, Expanded: d.Expanded,
-				InlineTagsFunc: func() []speechbubble.InlineTag { return body.Get().tags }, InlineTagTintFunc: d.tint,
-				OnInlineTagClickFunc: func() func(speechbubble.InlineTag) {
-					if d.ReadOnly.Get() {
-						return nil
-					}
-					return func(tag speechbubble.InlineTag) {
-						src := text()
+			ui.DynamicOn(bubbleKey, func(k uint64) {
+				long := k&(1<<0) != 0
+				readOnly := k&(1<<1) != 0
+				var tint theme.Tint
+				if k&(1<<2) != 0 {
+					tint = theme.TintAmount(math.Float32frombits(uint32(k >> 3)))
+				}
+				src, tags := speechBubbleInlineSample(locale, long)
+				previewLines := 6
+				if long {
+					previewLines = 4
+				}
+				var onClick func(speechbubble.InlineTag)
+				if !readOnly {
+					onClick = func(tag speechbubble.InlineTag) {
 						if tag.Label == "" && tag.Start >= 0 && tag.End <= len(src) && tag.Start < tag.End {
 							tag.Label = src[tag.Start:tag.End]
 						}
 						d.LastTag.Set(new(tag))
 					}
-				},
-				Actions: func() {
-					button.CopyButton(bubbleCopy(locale, "Copy"), text, button.CopyButtonOptions{
-						Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
-					})
-				},
+				}
+				speechbubble.Bubble(speechbubble.Options{
+					Text: prop.Str(src), Metadata: func() string { return speechBubbleInlineMetadata(locale, d.Queued.Get()) },
+					MaxWidth: 640, Queued: d.Queued.Get, PreviewLines: previewLines, Expanded: d.Expanded,
+					InlineTags: tags, InlineTagTint: tint,
+					OnInlineTagClick: onClick,
+					Actions: func() {
+						button.CopyButton(bubbleCopy(locale, "Copy"), src, button.CopyButtonOptions{
+							Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
+						})
+					},
+				})
 			})
 			ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Padding(8, 12), theme.Style(func(tok *theme.Tokens) style.Attr {
 				return style.Of(style.Radius(tok.Radius.Control), style.Background(tok.Surface.Subtle), style.BorderWidth(1), style.BorderColor(tok.Border.Subtle))
@@ -276,8 +297,8 @@ func renderSpeechBubbleInlinePreview() {
 	text, tags := speechBubbleInlineSample(locale, false)
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0)).Children(func() {
 		speechbubble.Bubble(speechbubble.Options{
-			Text:         text,
-			Metadata:     bubbleCopy(locale, "Turn"),
+			Text:         prop.Str(text),
+			Metadata:     prop.Str(bubbleCopy(locale, "Turn")),
 			MaxWidth:     260,
 			PreviewLines: 3,
 			InlineTags:   tags,

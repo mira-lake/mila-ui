@@ -125,8 +125,8 @@ func TestSnapshotLabelAndSignedZero(t *testing.T) {
 	var st heatmap.ActivityHeatmapState
 	negativeZero := math.Copysign(0, -1)
 	h := testkit.New(t, func() {
-		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{ReduceMotion: true})
-	}, testkit.WithSize(400, 240))
+		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{})
+	}, testkit.WithSize(400, 240), testkit.WithReduceMotion(true))
 	for _, tc := range []struct {
 		value     float64
 		label     string

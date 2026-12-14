@@ -256,9 +256,11 @@ func TestCalendarDemoSettingsWhileOpen(t *testing.T) {
 			selectDraft(false)
 			d.ShowToday.Set(false)
 			tt.Frame()
-			if !d.Field.Open() || !strings.Contains(d.source(index, "en"), "ShowToday: false") {
-				t.Fatal("changing the shortcut dismissed the draft or left stale source")
+			if d.Field.Open() || !strings.Contains(d.source(index, "en"), "ShowToday: false") {
+				t.Fatal("changing ShowToday failed to retire the old mount or left stale source")
 			}
+			open()
+			selectDraft(false)
 			mustClick(t, tt, "Apply")
 			checkCommit := func() {
 				t.Helper()
@@ -278,6 +280,7 @@ func TestCalendarDemoSettingsWhileOpen(t *testing.T) {
 			open()
 			selectDraft(true)
 			d.Disabled.Set(true)
+			tt.Frame()
 			tt.Frame()
 			checkCommit()
 			trigger, ok := tt.AccessByRole(ui.RolePopUpButton, label)

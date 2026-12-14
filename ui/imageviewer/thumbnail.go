@@ -1,7 +1,6 @@
 package imageviewer
 
 import (
-	"cmp"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -12,6 +11,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -24,33 +25,36 @@ var thumbColorTransition = &ui.Transition{
 // *Trigger for continuous open/close flight and opens state on activation.
 // Key before calling when rendering multiple independent triggers. A nil state
 // renders the trigger card without opening a viewer on activation.
-func Thumbnail[I ItemValue, V ThumbnailOptionsValue](state *State, item I, o V) ui.Element {
+func Thumbnail[I ItemValue](state *State, item I, o ThumbnailOptions) ui.Element {
 	return mountThumbnail(state, item, o)
 }
 
-// Cache function inputs once per publication. Signal and async readers
-// already provide their own initial sample without suspending the mount.
 func thumbnailItem(item any) (func() Item, bool, Item) {
-	if read, ok := item.(func() Item); ok && read != nil {
-		m := ui.NewMemoFunc(func() *Item { return new(read()) }, func(a, b *Item) bool { return *a == *b })
-		return func() Item { return *cmp.Or(m.Get(), &Item{}) }, true, *cmp.Or(m.Peek(), &Item{})
+	switch src := item.(type) {
+	case Item:
+		return func() Item { return src }, false, src
+	case func() Item:
+		if src == nil {
+			return func() Item { return Item{} }, false, Item{}
+		}
+		initItem := readers.UntrackValue(src)
+		m := ui.NewMemoFunc(func() *Item { return new(src()) }, func(a, b *Item) bool { return *a == *b })
+		return func() Item {
+			if ptr := m.Get(); ptr != nil {
+				return *ptr
+			}
+			return Item{}
+		}, true, initItem
+	default:
+		return func() Item { return Item{} }, false, Item{}
 	}
-	return readers.LiveSource[Item](item)
 }
 
-func thumbnailOptions(o any) (func() ThumbnailOptions, bool, ThumbnailOptions) {
-	if read, ok := o.(func() ThumbnailOptions); ok && read != nil {
-		m := ui.NewMemoFunc(func() *ThumbnailOptions { return new(read()) }, nil)
-		return func() ThumbnailOptions { return *cmp.Or(m.Get(), &ThumbnailOptions{}) }, true, *cmp.Or(m.Peek(), &ThumbnailOptions{})
-	}
-	return readers.LiveSource[ThumbnailOptions](o)
-}
-
-func mountThumbnail(state *State, item, o any) ui.Element {
+func mountThumbnail(state *State, item any, o ThumbnailOptions) ui.Element {
 	c := ui.Current()
 	readItem, itemDyn, initItem := thumbnailItem(item)
-	readOpts, optsDyn, initOpts := thumbnailOptions(o)
 	winHidden := c.WindowHidden()
+	reduced := motion.Reduced(false)
 
 	var localTrigger Trigger
 	resolveTrigger := func(trigger *Trigger) *Trigger {
@@ -60,68 +64,70 @@ func mountThumbnail(state *State, item, o any) ui.Element {
 		return &localTrigger
 	}
 
-	// The readers also cover static inputs. Keep the initial image and callback
-	// out of live bindings so a source change can release them.
-	ownDisabled := func() bool {
-		it := readItem()
-		opt := readOpts()
-		return opt.Disabled || state == nil || it.Image == nil
+	unavailable := func() bool {
+		return state == nil || readItem().Image == nil
 	}
-
-	reduced := mount.OptionsReduced(optsDyn, initOpts.ReduceMotion, func() bool { return readOpts().ReduceMotion })
 
 	btn := ui.ButtonBase()
-
-	// Preserve caller-chained Disabled on btn when options do not disable it;
-	// only set Disabled when Thumbnail itself owns an unavailable condition.
-	if itemDyn || optsDyn || ownDisabled() {
-		btn.Disabled(ownDisabled)
-	}
-
-	// Passive child probe observes inherited/caller-chained Disabled and dynamic
-	// ui.Themed(signal) overrides without clobbering caller slots on btn.
-	probe := paintutil.NewHostProbe(true, ownDisabled, nil)
-	probe.Attach(btn)
-	tokens := probe.Tokens()
+	tokens := paintutil.ObserveTheme(btn)
+	effDis := paintutil.EffectiveDisabled(btn)
+	btnDis := paintutil.DisabledProbe(btn)
 
 	effectiveDisabled := ui.NewMemo(func() bool {
-		dis := probe.Get()
-		return dis || ownDisabled()
+		return effDis.Get() || unavailable()
 	})
 
+	alive := true
 	var readBoundTrigger func() *Trigger
 	if !itemDyn {
 		trigger := resolveTrigger(initItem.Trigger)
 		trigger.Bind(btn)
 		readBoundTrigger = func() *Trigger { return trigger }
 	} else {
-		// During an async retry Peek still has the previous item, but Get
-		// suspends. Give that first binding the same lifetime as each later
-		// one so changing triggers also drops the old slot's cleanup.
-		current := ui.NewSignal(resolveTrigger(initItem.Trigger))
-		readers.WatchSnapshot(current.Get, func(trigger, _ *Trigger) {
-			trigger.Bind(btn)
-			// Cancel pending focus only while this button still owns the slot.
-			ui.OnCleanup(func() { trigger.releaseIf(btn) })
+		// Isolate each trigger binding in its own reactive owner so replacing
+		// the trigger drops the prior slot cleanup and releases its page.
+		activeTrigger := resolveTrigger(initItem.Trigger)
+		// Bind synchronously on mount so sibling trigger bindings observe the
+		// exact mount order, even if readItem() is suspended during a retry.
+		triggerSig := ui.NewSignal(activeTrigger).OwnedWrite()
+		ui.DynamicOn(triggerSig.Get, func(trig *Trigger) {
+			if trig == nil {
+				return
+			}
+			activeTrigger = trig
+			trig.Bind(btn)
+			ui.OnCleanup(func() { trig.releaseIf(btn) })
 		})
-		readers.WatchSnapshot(func() *Trigger {
-			// Subscribe to a live signal first so constant-returning Item
-			// closures never register a static Watch.
+		var watchGen uint64
+		readers.WatchUint64(func() uint64 {
 			_ = winHidden.Get()
-			return resolveTrigger(readItem().Trigger)
-		}, func(next, _ *Trigger) {
-			current.Set(next)
+			next := resolveTrigger(readItem().Trigger)
+			if next != activeTrigger {
+				activeTrigger = next
+				watchGen++
+			}
+			return watchGen
+		}, func(_, _ uint64) {
+			if alive && activeTrigger != triggerSig.Peek() {
+				triggerSig.Set(activeTrigger)
+			}
 		})
-		readBoundTrigger = current.Peek
+		readBoundTrigger = triggerSig.Peek
+		ui.OnCleanup(func() {
+			activeTrigger = nil
+			triggerSig.Set(nil)
+		})
 	}
+	// Clear initItem references after initial binding when item is dynamic so
+	// replaced bitmaps and trigger pages can be collected while mounted.
+	initHasImage := initItem.Image != nil
+	initItem = Item{}
 
-	// Label & description (locale-aware).
 	btn.Label(func() string {
-		opt := readOpts()
-		it := readItem()
-		if opt.Label != "" {
-			return opt.Label
+		if lbl := prop.ReadText(o.Label); lbl != "" {
+			return lbl
 		}
+		it := readItem()
 		locale := i18n.ResolveLocaleIn(c)
 		if it.Title != "" {
 			return i18n.TextFor(locale, "imageViewerOpenNamed", map[string]any{"title": it.Title})
@@ -144,8 +150,7 @@ func mountThumbnail(state *State, item, o any) ui.Element {
 		s.BorderWidth(theme.BorderWidthBase),
 		s.Dynamic(func() s.Attr {
 			tok := tokens.Get()
-			opt := readOpts()
-			w, h, radius := imagecore.ThumbnailMetrics(opt.Width, opt.Height, opt.Radius, tok.Radius.Panel)
+			w, h, radius := imagecore.ThumbnailMetrics(o.Width, o.Height, o.Radius, tok.Radius.Panel)
 			dis := effectiveDisabled.Get()
 			red := reduced.Get()
 
@@ -181,13 +186,7 @@ func mountThumbnail(state *State, item, o any) ui.Element {
 		}),
 	)
 
-	// Focus ring configuration synced reactively with theme tokens.
-	tokens.Peek().ConfigureFocusRing(btn, false)
-	readers.WatchSnapshot(tokens.Get, func(tok, _ *theme.Tokens) {
-		if btn.Valid() {
-			tok.ConfigureFocusRing(btn, false)
-		}
-	})
+	paintutil.BindFocusRing(btn, tokens, nil)
 
 	var isLifted ui.Reader[bool]
 	if state != nil {
@@ -210,18 +209,8 @@ func mountThumbnail(state *State, item, o any) ui.Element {
 		return !dis && !lifted
 	})
 
-	initialFit := initOpts.Fit
 	mountImage := func() {
-		imgEl := ui.Image(func() ui.ImageSource { return readItem().Image })
-		imgEl.Fit(initialFit)
-		if optsDyn {
-			readers.WatchSnapshot(func() ui.Fit {
-				_ = winHidden.Get()
-				return readOpts().Fit
-			}, func(next, _ ui.Fit) {
-				imgEl.Fit(next)
-			})
-		}
+		imgEl := ui.Image(func() ui.ImageSource { return readItem().Image }).Fit(o.Fit)
 		if isLifted != nil {
 			imgEl.Style(
 				s.Size(s.Fill),
@@ -238,9 +227,7 @@ func mountThumbnail(state *State, item, o any) ui.Element {
 	}
 
 	mountUnavailable := func() {
-		ui.Text(func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "imageViewerUnavailable", nil)
-		}).Style(
+		ui.Text(i18n.Live(c, "imageViewerUnavailable")).Style(
 			paintutil.Caption(tokens),
 		)
 	}
@@ -251,7 +238,7 @@ func mountThumbnail(state *State, item, o any) ui.Element {
 				return readItem().Image != nil
 			})
 			ui.Show(hasImage, mountImage, mountUnavailable)
-		} else if initItem.Image != nil {
+		} else if initHasImage {
 			mountImage()
 		} else {
 			mountUnavailable()
@@ -266,15 +253,9 @@ func mountThumbnail(state *State, item, o any) ui.Element {
 				s.Align(s.Center),
 				s.Justify(s.Center),
 				s.BorderWidth(theme.BorderWidthBase),
-				s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					media := mediaTokens(tok)
-					return s.Of(
-						s.Radius(tok.Radius.Control),
-						s.Background(media.Surface.Raised),
-						s.BorderColor(media.Border.Control),
-					)
-				}),
+				s.Radius(func() float32 { return tokens.Get().Radius.Control }),
+				s.Background(func() s.Color { return mediaTokens(tokens.Get()).Surface.Raised }),
+				s.BorderColor(func() s.Color { return mediaTokens(tokens.Get()).Border.Control }),
 			).IgnoreInput(true).AccessHidden(true).Children(func() {
 				ui.Icon(icons.ZoomIn()).Style(
 					s.Size(14),
@@ -284,18 +265,96 @@ func mountThumbnail(state *State, item, o any) ui.Element {
 		})
 	})
 
-	guard := mount.GuardPress(btn, probe, nil, ownDisabled)
-	btn.OnClick(func() {
-		if winHidden.Peek() || !guard.AllowClick() {
+	// Never call btn.Disabled on the returned root element; wire internal
+	// unavailability via passive lockout so caller .Disabled(...) composes cleanly.
+	if itemDyn {
+		mount.BindLockout(btn, unavailable, nil, prop.True)
+	} else if state == nil || !initHasImage {
+		mount.BindLockout(btn, prop.True, nil, prop.True)
+	}
+
+	// Guard against mid-press caller/ancestor disable or secondary-button hijack
+	// via a passive child observer so caller slots on btn remain unclobbered.
+	var (
+		primaryDown    bool
+		releaseEnabled bool
+		blockClick     bool
+	)
+	obsMounted := mount.ObserveRelease(btn, func(ev ui.InputEvent) {
+		if !alive || ev.Button != 0 {
 			return
 		}
-		openItem := readItem()
-		opt := readOpts()
+		switch ev.Kind {
+		case ui.InputPointerDown:
+			releaseEnabled = false
+			blockClick = false
+		case ui.InputPointerUp:
+			releaseEnabled = !ev.Canceled
+		}
+	})
+	btn.OnPointer(func(ev ui.PointerEvent) {
+		switch ev.Kind {
+		case ui.PointerPress:
+			if ev.Button == 0 {
+				primaryDown = true
+				releaseEnabled = false
+				blockClick = false
+			} else {
+				primaryDown = false
+			}
+		case ui.PointerCancel:
+			primaryDown = false
+			releaseEnabled = false
+			blockClick = false
+		case ui.PointerRelease:
+			if ev.Button != 0 {
+				return
+			}
+			wasPrimary := primaryDown
+			primaryDown = false
+			r := btn.LayoutBounds()
+			inBox := ev.X >= 0 && ev.Y >= 0 && ev.X <= r.W && ev.Y <= r.H
+			if !wasPrimary || (inBox && ((obsMounted && !releaseEnabled) || paintutil.DisabledNow(btn, btnDis))) {
+				blockClick = true
+				c.Post(func() {
+					if alive {
+						blockClick = false
+					}
+				})
+			} else {
+				blockClick = false
+			}
+			releaseEnabled = false
+		}
+	})
+	btn.OnKey(func(ui.KeyEvent) bool {
+		blockClick = false
+		return false
+	})
+
+	btn.OnClick(func() {
+		if blockClick {
+			blockClick = false
+			return
+		}
+		if !alive || winHidden.Peek() || effDis.Peek() || paintutil.DisabledNow(btn, btnDis) {
+			return
+		}
+		openItem := readers.UntrackValue(readItem)
+		if state == nil || openItem.Image == nil {
+			return
+		}
 		openItem.Trigger = readBoundTrigger()
 		req := state.Open(openItem)
-		if opt.OnOpen != nil {
-			opt.OnOpen(req)
+		if o.OnOpen != nil {
+			o.OnOpen(req)
 		}
+	})
+
+	ui.OnCleanup(func() {
+		alive = false
+		btnDis = ui.Element{}
+		btn = ui.Element{}
 	})
 
 	return btn

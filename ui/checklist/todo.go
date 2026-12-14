@@ -789,142 +789,145 @@ func TodoPopover(st *TodoState, o TodoOptions) ui.Element {
 			Disabled: syncDisabled,
 		})
 
-		surface.PopoverWith(trigger, openSig, surface.PopoverOptions{
-			PlacementFunc: func() surface.Placement { return layoutMemo.Get().placement },
-			Width:         388,
-			MaxHeight:     todoMaxPanelHeight,
-			NoPadding:     true,
-			NoScroll:      true,
-			LabelFunc:     titleMemo.Get,
-			DisabledFunc:  effectiveDisabled.Get,
-			Configure: func(panel ui.Element) {
-				panel.Style(s.Gap(0))
-				panel.OverlayShortcut(0, ui.KeyEscape, func() {
-					if !alive || !openSig.Peek() {
-						return
-					}
-					openSig.Set(false)
-					if trigger.Valid() && !syncDisabled.Peek() {
-						trigger.Focus(ui.FocusOptions{PreventScroll: true})
-					}
-				})
-			},
-		}, func() {
-			panelTokens := triggerProbe.Tokens()
-			ui.Column().Style(
-				s.Width(s.Fill),
-				s.NoShrink(true),
-				s.PaddingTop(14),
-				s.PaddingRight(18),
-				s.PaddingBottom(12),
-				s.PaddingLeft(18),
-				s.BorderWidth(0, 0, 1, 0),
-				s.Dynamic(func() s.Attr {
-					return s.BorderColor(panelTokens.Get().Border.Hairline)
-				}),
-			).Children(func() {
-				ui.Row().Style(
-					s.Width(s.Fill),
-					s.MinWidth(0),
-					s.Align(s.Center),
-					s.Gap(10),
-				).Children(func() {
-					ui.Show(hasItems, func() {
-						panelRingStatic := ui.NewMemo(func() bool {
-							return readReduceOpt() || effectiveDisabled.Get() || winHidden.Get() || !winActive.Get() || !openSig.Get()
-						})
-						theme.WithReducedMotion(panelRingStatic, func() {
-							progressring.Ring(
-								func() int { return snapMemo.Get().total },
-								func() int { return snapMemo.Get().done },
-								progressring.Options{
-									InProgress: func() int { return snapMemo.Get().active },
-									Size:       progressring.Medium,
-									Center:     func() string { return fmt.Sprint(snapMemo.Get().done) },
-								},
-							).AccessHidden(true)
-						}).Style(s.NoShrink(true))
-					})
-					ui.Text(titleMemo.Get).Style(
-						s.Grow(1),
-						s.MinWidth(0),
-						s.FontWeight(600),
-						s.Dynamic(func() s.Attr {
-							tok := panelTokens.Get()
-							return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Primary))
-						}),
-					)
-					theme.WithReducedMotion(readers.Func[bool](readReduceOpt), func() {
-						motion.NumericText(countText.Get, countVal.Get, motion.NumericOptions{
-							Tempo: motion.NumericDefault,
-						}).Style(paintutil.Caption(panelTokens)).Description(summaryText.Get)
-					})
-
-					closeBtn := button.IconButton(
-						func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "todoClose", nil) },
-						icons.X(),
-						button.Style{
-							Variant: button.Quiet,
-							Size:    button.Compact,
-						},
-					)
-					var closePrim, closeBlocked bool
-					closeBtn.OnKey(func(ui.KeyEvent) bool {
-						closeBlocked = false
-						return false
-					})
-					closeBtn.OnPointer(func(ev ui.PointerEvent) {
-						switch ev.Kind {
-						case ui.PointerPress:
-							if ev.Button == 0 {
-								closePrim = true
-								closeBlocked = false
-							} else {
-								closePrim = false
+		paintutil.InertOwner().Disabled(effectiveDisabled.Get).Children(func() {
+			ui.DynamicOn(func() surface.Placement { return layoutMemo.Get().placement }, func(pl surface.Placement) {
+				surface.PopoverWith(trigger, openSig, surface.PopoverOptions{
+					Placement: pl,
+					Width:     388,
+					MaxHeight: todoMaxPanelHeight,
+					NoPadding: true,
+					NoScroll:  true,
+					Label:     titleMemo.Get,
+					Configure: func(panel ui.Element) {
+						panel.Style(s.Gap(0))
+						panel.OverlayShortcut(0, ui.KeyEscape, func() {
+							if !alive || !openSig.Peek() {
+								return
 							}
-						case ui.PointerRelease:
-							if ev.Button == 0 {
-								if !closePrim {
-									closeBlocked = true
-									c.Post(func() {
-										if alive {
-											closeBlocked = false
-										}
-									})
-								}
-								closePrim = false
-							}
-						case ui.PointerCancel:
-							closePrim = false
-							closeBlocked = false
-						}
-					})
-					closeBtn.OnClick(func() {
-						if closeBlocked {
-							closeBlocked = false
-							return
-						}
-						if available != nil && available() {
 							openSig.Set(false)
 							if trigger.Valid() && !syncDisabled.Peek() {
 								trigger.Focus(ui.FocusOptions{PreventScroll: true})
 							}
-						}
+						})
+					},
+				}, func() {
+					panelTokens := triggerProbe.Tokens()
+					ui.Column().Style(
+						s.Width(s.Fill),
+						s.NoShrink(true),
+						s.PaddingTop(14),
+						s.PaddingRight(18),
+						s.PaddingBottom(12),
+						s.PaddingLeft(18),
+						s.BorderWidth(0, 0, 1, 0),
+						s.Dynamic(func() s.Attr {
+							return s.BorderColor(panelTokens.Get().Border.Hairline)
+						}),
+					).Children(func() {
+						ui.Row().Style(
+							s.Width(s.Fill),
+							s.MinWidth(0),
+							s.Align(s.Center),
+							s.Gap(10),
+						).Children(func() {
+							ui.Show(hasItems, func() {
+								panelRingStatic := ui.NewMemo(func() bool {
+									return readReduceOpt() || effectiveDisabled.Get() || winHidden.Get() || !winActive.Get() || !openSig.Get()
+								})
+								theme.WithReducedMotion(panelRingStatic, func() {
+									progressring.Ring(
+										func() int { return snapMemo.Get().total },
+										func() int { return snapMemo.Get().done },
+										progressring.Options{
+											InProgress: func() int { return snapMemo.Get().active },
+											Size:       progressring.Medium,
+											Center:     func() string { return fmt.Sprint(snapMemo.Get().done) },
+										},
+									).AccessHidden(true)
+								}).Style(s.NoShrink(true))
+							})
+							ui.Text(titleMemo.Get).Style(
+								s.Grow(1),
+								s.MinWidth(0),
+								s.FontWeight(600),
+								s.Dynamic(func() s.Attr {
+									tok := panelTokens.Get()
+									return s.Of(s.FontSize(tok.Typography.Body), s.TextColor(tok.Text.Primary))
+								}),
+							)
+							theme.WithReducedMotion(readers.Func[bool](readReduceOpt), func() {
+								motion.NumericText(countText.Get, countVal.Get, motion.NumericOptions{
+									Tempo: motion.NumericDefault,
+								}).Style(paintutil.Caption(panelTokens)).Description(summaryText.Get)
+							})
+
+							closeBtn := button.IconButton(
+								func() string { return i18n.TextFor(i18n.ResolveLocaleIn(c), "todoClose", nil) },
+								icons.X(),
+								button.Style{
+									Variant: button.Quiet,
+									Size:    button.Compact,
+								},
+							)
+							var closePrim, closeBlocked bool
+							closeBtn.OnKey(func(ui.KeyEvent) bool {
+								closeBlocked = false
+								return false
+							})
+							closeBtn.OnPointer(func(ev ui.PointerEvent) {
+								switch ev.Kind {
+								case ui.PointerPress:
+									if ev.Button == 0 {
+										closePrim = true
+										closeBlocked = false
+									} else {
+										closePrim = false
+									}
+								case ui.PointerRelease:
+									if ev.Button == 0 {
+										if !closePrim {
+											closeBlocked = true
+											c.Post(func() {
+												if alive {
+													closeBlocked = false
+												}
+											})
+										}
+										closePrim = false
+									}
+								case ui.PointerCancel:
+									closePrim = false
+									closeBlocked = false
+								}
+							})
+							closeBtn.OnClick(func() {
+								if closeBlocked {
+									closeBlocked = false
+									return
+								}
+								if available != nil && available() {
+									openSig.Set(false)
+									if trigger.Valid() && !syncDisabled.Peek() {
+										trigger.Focus(ui.FocusOptions{PreventScroll: true})
+									}
+								}
+							})
+						})
+					})
+
+					ui.ScrollView().Style(
+						s.Width(s.Fill),
+						s.MinHeight(0),
+						s.Dynamic(func() s.Attr { return s.MaxHeight(layoutMemo.Get().scrollMaxH) }),
+					).TrackScroll(scrollState).Scrollbars(true).Children(func() {
+						buildTodoListWithTokens(c, snapMemo, titleMemo.Get, readLoading, readReduceOpt, panelTokens, 9).Style(
+							s.PaddingTop(8),
+							s.PaddingRight(18),
+							s.PaddingBottom(18),
+							s.PaddingLeft(18),
+						)
 					})
 				})
-			})
-
-			ui.ScrollView().Style(
-				s.Width(s.Fill),
-				s.MinHeight(0),
-				s.Dynamic(func() s.Attr { return s.MaxHeight(layoutMemo.Get().scrollMaxH) }),
-			).TrackScroll(scrollState).Scrollbars(true).Children(func() {
-				buildTodoListWithTokens(c, snapMemo, titleMemo.Get, readLoading, readReduceOpt, panelTokens, 9).Style(
-					s.PaddingTop(8),
-					s.PaddingRight(18),
-					s.PaddingBottom(18),
-					s.PaddingLeft(18),
-				)
 			})
 		})
 	}
@@ -1056,8 +1059,8 @@ func todoRow(
 		s.Gap(12),
 		s.Align(s.Start),
 	).Role(ui.RoleListItem).Label(readName).Description(readDetail.Get).Children(func() {
-		status.TaskMarker(status.TaskMarkerOptions{
-			StateFunc: func() status.State {
+		theme.WithReducedMotion(readers.Func[bool](readReduceOpt), func() {
+			status.TaskMarker(func() status.State {
 				switch readItem.Get().Status {
 				case TodoPending:
 					return status.StatusPending
@@ -1068,9 +1071,8 @@ func todoRow(
 				default:
 					return status.StatusUnknown
 				}
-			},
-			ReduceMotionFunc: readReduceOpt,
-		}).Style(s.MarginTop(3))
+			}, status.TaskMarkerOptions{})
+		}).Style(s.MarginTop(3), s.NoShrink(true))
 
 		ui.Column().Style(
 			s.Grow(1),

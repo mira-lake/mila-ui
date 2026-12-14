@@ -74,6 +74,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func workspaceMenu%d(model *struct{ Open *ui.Signal[bool] }, requestedAction func(string)) {

@@ -17,7 +17,7 @@ Centered modal dialogs (`Dialog`), confirmation alert dialogs (`AlertDialog`), a
 
 - Import `github.com/mira-lake/mila-ui/ui/surface`.
 - Primary calls: `surface.Dialog(open, o, body, actions, scroll)` and `surface.AlertDialog(open, o, body, actions, scroll)` with `surface.DialogOptions`, plus `surface.Surface(open, o, header, body, footer, scroll)` with `surface.Options`.
-- Reactive options: `DialogOptions` supports optional `*Func` overrides (`TitleFunc`, `DescriptionFunc`, `IconFunc`, `WidthFunc`, `DisabledFunc`) and `Options` supports `LabelFunc`, `DrawerFunc`, `ExpandedFunc`, `DisabledFunc` that reactively override their static fields when non-nil.
+- Reactive options: `DialogOptions` uses `prop.Text` for `Title` and `Description`; `Options` uses `prop.Text` for `Label` and `prop.Bool` for `Expanded`. Swap `open` or static options via `ui.DynamicOn`, and disable via the enclosing container.
 - Forms: `Dialog-01..06` (basic dialog, icon dialog, form dialog, scrollable dialog, confirmation alert dialog, nested stacked dialog).
 
 ## State, Identity & Host Ownership

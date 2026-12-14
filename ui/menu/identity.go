@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -36,7 +37,7 @@ func menuAvatar(
 	disabled ui.Reader[bool],
 	cutout ui.Reader[s.Color],
 ) {
-	mount.Keyed(func() uint8 { return uint8(readAvatar().Shape) }, func(raw uint8) {
+	mount.KeyedInt(func() int { return int(readAvatar().Shape) }, func(raw int) {
 		el := badge.PresenceAvatar(func() string { return readAvatar().Name }, badge.PresenceAvatarOptions{
 			Monogram:   func() string { return readAvatar().Monogram },
 			Icon:       func() *ui.SVG { return readAvatar().Icon },
@@ -100,15 +101,13 @@ func styleIdentityTrigger(
 	trigger ui.Element,
 	tokens ui.Reader[*theme.Tokens],
 	readIdentity func() MenuIdentity,
-	readLabel func() string,
-	labelDyn bool,
+	label prop.Text,
 	face button.Style,
-	open ui.Reader[bool],
-	disabled ui.Reader[bool],
+	open, disabled, hovered ui.Reader[bool],
 ) {
 	face.Variant, face.IconOnly = button.Neutral, false
 	button.StyleButton(trigger, face)
-	bindLabelOpt(trigger, readLabel, labelDyn)
+	bindPropLabel(trigger, label)
 	trigger.Description(func() string {
 		id := readIdentity()
 		if id.Detail == "" {
@@ -131,7 +130,7 @@ func styleIdentityTrigger(
 			return s.Of(attrs...)
 		}),
 	)
-	styleBlackMenuTrigger(trigger, tokens, func() button.Variant { return button.Neutral }, open, disabled)
+	styleBlackMenuTrigger(trigger, tokens, func() button.Variant { return button.Neutral }, open, disabled, hovered)
 	trigger.Children(func() {
 		menuIdentityContent(tokens, readIdentity, 32, disabled)
 		ui.Icon(icons.ChevronsUpDown()).Style(
@@ -188,11 +187,11 @@ func menuFooter(
 
 					item.Children(func() {
 						ui.Show(func() bool { return action().Icon != nil }, func() {
-							iconReader := readers.Func[*ui.SVG](func() *ui.SVG { return action().Icon })
+							iconReader := ui.NewMemo(func() *ui.SVG { return action().Icon })
 							hiReader := ui.NewMemo(func() bool {
 								return item.Focused() && !disMemo.Get()
 							})
-							inkReader := readers.Memo(func() s.Color {
+							inkReader := ui.NewMemo(func() s.Color {
 								tok := tokens.Get()
 								pal := itemStylePalette(tok)
 								dis := disMemo.Get()

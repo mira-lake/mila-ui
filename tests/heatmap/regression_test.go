@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/heatmap"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -22,14 +23,13 @@ func TestActivityHeatmapAncestorDisabledBetweenPressAndReleaseBlocksNoFrame(t *t
 	h := testkit.New(t, func() {
 		ui.Column().Disabled(parentDisabled.Get).Style(s.Padding(12)).Children(func() {
 			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
-				Label:        "Activity",
-				ReduceMotion: true,
+				Label: prop.Str("Activity"),
 				OnSelect: func(day heatmap.HeatmapDay) {
 					selects = append(selects, day.Date)
 				},
 			})
 		})
-	}, testkit.WithSize(640, 300), testkit.WithMode(themeui.AppearanceLight))
+	}, testkit.WithSize(640, 300), testkit.WithMode(themeui.AppearanceLight), testkit.WithReduceMotion(true))
 	h.Frame()
 
 	cell, ok := h.AccessByRole(ui.RoleButton, "2025-01-05 · 4")
@@ -76,8 +76,8 @@ func TestActivityHeatmapTitleTotalStopsRollingWhenOffscreenOrWindowInactive(t *t
 					return s.Height(spacerH.Get())
 				}))
 				heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
-					Label: "Activity",
-					Unit:  "runs",
+					Label: prop.Str("Activity"),
+					Unit:  prop.Str("runs"),
 				})
 			})
 		}, testkit.WithSize(640, 260), testkit.WithMode(themeui.AppearanceLight))
@@ -133,8 +133,8 @@ func TestActivityHeatmapTitleTotalStopsRollingWhenOffscreenOrWindowInactive(t *t
 		}
 		h := testkit.New(t, func() {
 			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
-				Label: "Activity",
-				Unit:  "runs",
+				Label: prop.Str("Activity"),
+				Unit:  prop.Str("runs"),
 			})
 		}, testkit.WithSize(640, 260), testkit.WithMode(themeui.AppearanceLight))
 		h.Advance(time.Second)
@@ -186,7 +186,7 @@ func TestActivityHeatmapHoverReadoutEscapeDoesNotPreemptHostFocusOrModal(t *test
 			})
 			ui.Column().Style(s.Gap(8), s.Padding(8)).Children(func() {
 				ui.TextInput(filterVal).Label("Filter")
-				heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: "Activity"})
+				heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: prop.Str("Activity")})
 			})
 		}, testkit.WithSize(640, 340), testkit.WithMode(themeui.AppearanceLight))
 		h.Advance(time.Second)
@@ -251,7 +251,7 @@ func TestActivityHeatmapHoverReadoutEscapeDoesNotPreemptHostFocusOrModal(t *test
 					}
 					return false
 				})
-				heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: "Activity"})
+				heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: prop.Str("Activity")})
 			})
 		}, testkit.WithSize(640, 340), testkit.WithMode(themeui.AppearanceLight))
 		h.Advance(time.Second)
@@ -284,7 +284,7 @@ func TestActivityHeatmapHoverReadoutEscapeDoesNotPreemptHostFocusOrModal(t *test
 		modalOpen := ui.NewSignal(false)
 		h := testkit.New(t, func() {
 			ui.Column().Style(s.Padding(8)).Children(func() {
-				heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: "Activity"})
+				heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: prop.Str("Activity")})
 				ui.Dialog(modalOpen, func(_ ui.Element) {
 					ui.Text("Modal body")
 				})
@@ -317,7 +317,7 @@ func TestActivityHeatmapHoverReadoutEscapeDoesNotPreemptHostFocusOrModal(t *test
 			t.Fatal(err)
 		}
 		h := testkit.New(t, func() {
-			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: "Activity"})
+			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{Label: prop.Str("Activity")})
 		}, testkit.WithSize(640, 300), testkit.WithMode(themeui.AppearanceLight))
 		h.Advance(time.Second)
 

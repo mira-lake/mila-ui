@@ -171,9 +171,8 @@ func renderWorkspaceRollupBadges(
 	}
 	badges.Children(func() {
 		if shells > 0 {
-			if sb := status.SessionShellBadge(status.SessionShellBadgeOptions{
-				Count: shells,
-				Max:   workspaceBadgeCountMax,
+			if sb := status.SessionShellBadge(shells, status.SessionShellBadgeOptions{
+				Max: workspaceBadgeCountMax,
 			}); sb.Valid() {
 				sb.Style(width(shells, 35))
 			}
@@ -181,11 +180,10 @@ func renderWorkspaceRollupBadges(
 		if reserveWorkerSlot {
 			ui.Row().Style(width(workers, workspaceWorkerSlotWidth), s.NoShrink(true), s.Justify(s.End), s.Align(s.Center)).Children(func() {
 				if showWorkers {
-					if wb := status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{
-						Count: workers,
-						Tone:  status.SessionWorkerActive,
-						Max:   workspaceBadgeCountMax,
-						Tint:  tint,
+					if wb := status.SessionWorkerBadge(workers, status.SessionWorkerBadgeOptions{
+						Tone: func() status.SessionWorkerBadgeTone { return status.SessionWorkerActive },
+						Max:  workspaceBadgeCountMax,
+						Tint: func() theme.Tint { return tint },
 					}); wb.Valid() {
 						wb.Style(width(workers, workspaceWorkerSlotWidth))
 					}
@@ -194,10 +192,9 @@ func renderWorkspaceRollupBadges(
 		}
 		ui.Row().Style(width(running, workspaceTailSlotWidth), s.NoShrink(true), s.Justify(s.End), s.Align(s.Center)).Children(func() {
 			if showRunning {
-				if rb := status.SessionRunningBadge(status.SessionRunningBadgeOptions{
-					Count: running,
-					Max:   workspaceBadgeCountMax,
-					Tint:  tint,
+				if rb := status.SessionRunningBadge(running, status.SessionRunningBadgeOptions{
+					Max:  workspaceBadgeCountMax,
+					Tint: func() theme.Tint { return tint },
 				}); rb.Valid() {
 					rb.Style(width(running, workspaceTailSlotWidth))
 				}

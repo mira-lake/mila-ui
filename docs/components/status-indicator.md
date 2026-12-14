@@ -19,9 +19,8 @@ import (
 ```go
 currentState := ui.NewSignal(status.StatusPending)
 taskLabel := ui.NewSignal("Build package")
-status.StatusIndicator(status.StatusIndicatorOptions{
-	StateFunc: currentState.Get,
-	LabelFunc: taskLabel.Get,
+status.StatusIndicator(currentState.Get, status.StatusIndicatorOptions{
+	Label: taskLabel.Get,
 })
 ```
 
@@ -54,7 +53,7 @@ The animation never advances a task, computes a percentage, submits work or
 fabricates a completion receipt. Retry, cancellation, details, deletion and
 renaming belong to the host or an explicitly named composition.
 
-`ReduceMotion: true` disables motion for this instance. The system's native
+`theme.WithReducedMotion` disables motion for a scoped subtree. The system's native
 reduced-motion preference also applies; running then keeps a static loader
 glyph with its state name intact. Reduced motion does not mean completion.
 
@@ -84,7 +83,7 @@ See [Activity Indicator](particle-orb.md) for activity visuals, [Session Status]
 
 ## Shared monochrome task marker
 
-`status.TaskMarker(status.TaskMarkerOptions{StateFunc: currentState.Get})` returns a decorative
+`status.TaskMarker(currentState.Get, status.TaskMarkerOptions{})` returns a decorative
 16-DIP mark for task rows. Stepper, TaskChecklist and the AI Todo list consume
 this owner: pending ring, native arc-glow running spinner, filled completion
 check, danger cross and neutral unknown minus. `Text` optionally numbers

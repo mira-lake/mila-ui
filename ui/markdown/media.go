@@ -533,7 +533,7 @@ func mountImagePreviewDialog(
 	ui.OnCleanup(func() { probe.BeforePaint = nil })
 
 	surfacepkg.Surface(localOpen, surfacepkg.Options{
-		LabelFunc: localized(c, "mediaImagePreview"),
+		Label: localized(c, "mediaImagePreview"),
 		Configure: func(panel ui.Element) {
 			if !panel.Valid() {
 				return
@@ -650,7 +650,7 @@ func mountImagePreviewDialog(
 		})
 		headerBox.Children(func() {
 			surfacepkg.PanelHeader(surfacepkg.PanelHeaderOptions{
-				TitleFunc: func() string {
+				Title: func() string {
 					_ = revSig.Get()
 					if p.request != request {
 						return ""

@@ -13,12 +13,19 @@ import (
 type CalendarMode uint8
 
 const (
+	// CalendarDay selects a single civil day.
 	CalendarDay CalendarMode = iota
+	// CalendarMultiple selects a sorted set of civil days.
 	CalendarMultiple
+	// CalendarRange selects an inclusive start and end civil day pair.
 	CalendarRange
+	// CalendarWeek selects a full locale-aligned week.
 	CalendarWeek
+	// CalendarMonth selects a calendar month unit.
 	CalendarMonth
+	// CalendarQuarter selects a calendar quarter unit.
 	CalendarQuarter
+	// CalendarYear selects a calendar year unit.
 	CalendarYear
 )
 
@@ -40,6 +47,8 @@ func calendarValueEqual(a, b CalendarValue) bool {
 func cloneCalendarValue(v CalendarValue) CalendarValue {
 	if len(v.Days) > 0 {
 		v.Days = slices.Clone(v.Days)
+	} else {
+		v.Days = nil
 	}
 	return v
 }
@@ -91,18 +100,18 @@ func (st *State) version() uint64 {
 // discards the candidate. Reopening starts from the current caller value. Do
 // not share across objects or windows.
 type DateFieldState struct {
-	open      bool
 	presented bool
 	draft     CalendarValue
 	calendar  State
 	openSig   *ui.Signal[bool]
 	openSeq   *ui.Signal[uint64]
 	draftSig  *ui.Signal[CalendarValue]
+	owner     any
 }
 
 func (st *DateFieldState) ensureSignals() {
 	if st.openSig == nil {
-		st.openSig = ui.NewSignal(st.open).OwnedWrite()
+		st.openSig = ui.NewSignal(false).OwnedWrite()
 		st.openSeq = ui.NewSignal(uint64(0)).OwnedWrite()
 		st.draftSig = ui.NewSignalFunc(st.draft, calendarValueEqual).OwnedWrite()
 	}
@@ -118,13 +127,7 @@ func (st *DateFieldState) Open() bool {
 }
 
 func (st *DateFieldState) openPeek() bool {
-	if st == nil {
-		return false
-	}
-	if st.openSig != nil {
-		return st.openSig.Peek()
-	}
-	return st.open
+	return st != nil && st.openSig != nil && st.openSig.Peek()
 }
 
 // OpenSignal returns the reactive signal backing the popover's open state.
@@ -146,7 +149,6 @@ func (st *DateFieldState) SetOpen(open bool) {
 		st.dismiss()
 		return
 	}
-	st.open = true
 	st.ensureSignals()
 	st.openSig.Set(true)
 	st.openSeq.Set(st.openSeq.Peek() + 1)
@@ -181,7 +183,6 @@ func (st *DateFieldState) dismiss() {
 	if st == nil {
 		return
 	}
-	st.open = false
 	if st.openSig != nil {
 		st.openSig.Set(false)
 	}

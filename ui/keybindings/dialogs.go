@@ -39,10 +39,6 @@ func renderProtectedDialog(
 		}
 	})
 
-	syncHostDisabled := func() bool {
-		return env.hostDisabled.Get() || env.probe.IsDisabledSync()
-	}
-
 	var (
 		lastPressButton = -1
 		pressedOwner    uint64
@@ -51,7 +47,6 @@ func renderProtectedDialog(
 		blockGen        uint64
 	)
 
-	o.DisabledFunc = syncHostDisabled
 	o.Configure = func(panel ui.Element) {
 		panel.ObserveInput(func(ev ui.InputEvent) {
 			switch ev.Kind {
@@ -115,7 +110,9 @@ func renderProtectedDialog(
 		openSig.Set(false)
 	}
 
-	surface.Dialog(openProxy, o, body, actions, scroll)
+	paintutil.InertOwner().Disabled(env.ownDisabled.Get).Children(func() {
+		surface.Dialog(openProxy, o, body, actions, scroll)
+	})
 }
 
 func renderAddDialog(env *panelEnv, st *State) {
@@ -129,10 +126,10 @@ func renderAddDialog(env *panelEnv, st *State) {
 	}
 
 	renderProtectedDialog(env, st, st.AddOpenSignal(), surface.DialogOptions{
-		TitleFunc:       func() string { return kbTextIn(c, "AddDialogTitle") },
-		DescriptionFunc: func() string { return kbTextIn(c, "AddDialogDesc") },
-		Icon:            icons.Keyboard(),
-		Width:           460,
+		Title:       func() string { return kbTextIn(c, "AddDialogTitle") },
+		Description: func() string { return kbTextIn(c, "AddDialogDesc") },
+		Icon:        icons.Keyboard(),
+		Width:       460,
 	}, func() {
 		st.AddRecorder.Cancel()
 	}, func() {
@@ -404,10 +401,10 @@ func renderJSONDialog(env *panelEnv, st *State) {
 	})
 
 	renderProtectedDialog(env, st, st.JSONOpenSignal(), surface.DialogOptions{
-		TitleFunc:       func() string { return kbTextIn(c, "JSONDialogTitle") },
-		DescriptionFunc: func() string { return kbTextIn(c, "JSONDialogDesc") },
-		Icon:            icons.Braces(),
-		Width:           520,
+		Title:       func() string { return kbTextIn(c, "JSONDialogTitle") },
+		Description: func() string { return kbTextIn(c, "JSONDialogDesc") },
+		Icon:        icons.Braces(),
+		Width:       520,
 	}, nil, func() {
 		ui.Column().Style(s.Width(s.Fill), s.MinWidth(0), s.Gap(10)).Children(func() {
 			ui.Show(func() bool {

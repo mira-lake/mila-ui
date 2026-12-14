@@ -14,6 +14,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -30,8 +31,8 @@ func TestBarChartDetachedAtomicSnapshotsAndRankIdentity(t *testing.T) {
 	data.Categories[0].ID = "changed"
 	data.Series[0].Values[0] = 999
 	data.Targets[0].Value = 999
-	tt := newPlotTester(t, func() {
-		chart.BarChart(&s, chart.BarChartOptions{Label: "Usage plot", ReduceMotion: true})
+	tt := newReducedPlotTester(t, func() {
+		chart.BarChart(&s, chart.BarChartOptions{Label: prop.Str("Usage plot")})
 	}, 640, 450)
 	if s.SelectedID() != "a" || !hasReadoutPair(tt, "Usage", "10") || !hasReadoutPair(tt, "Goal", "12") {
 		t.Fatal("snapshot aliases host data", tt.Texts())
@@ -66,8 +67,8 @@ func TestBarChartNativeHorizontalKeysAndStatusFocus(t *testing.T) {
 	failure := ui.NewSignal("")
 	disabled := ui.NewSignal(false)
 	activated := ""
-	tt := newPlotTester(t, func() {
-		chart.BarChart(&s, chart.BarChartOptions{Label: "Ranking", Horizontal: true, ReduceMotion: true, LoadingFunc: loading.Get, ErrorFunc: failure.Get, DisabledFunc: disabled.Get, OnActivate: func(id string) { activated = id }})
+	tt := newReducedPlotTester(t, func() {
+		chart.BarChart(&s, chart.BarChartOptions{Label: prop.Str("Ranking"), Horizontal: true, Loading: loading.Get, Error: failure.Get, OnActivate: func(id string) { activated = id }}).Disabled(disabled)
 	}, 640, 450)
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Ranking")
 	if !ok {
@@ -114,8 +115,10 @@ func TestBarChartCategoryTicksFollowOrientationAndSnapshot(t *testing.T) {
 		t.Fatal(err)
 	}
 	horizontal := ui.NewSignal(false)
-	tt := newPlotTester(t, func() {
-		chart.BarChart(&s, chart.BarChartOptions{HorizontalFunc: horizontal.Get, ReduceMotion: true})
+	tt := newReducedPlotTester(t, func() {
+		ui.DynamicOn(horizontal.Get, func(h bool) {
+			chart.BarChart(&s, chart.BarChartOptions{Horizontal: h})
+		})
 	}, 800, 400)
 	check := func(label string, visible bool) {
 		t.Helper()
@@ -167,12 +170,11 @@ func TestBarChartWideWeekdaysAndCompactDecimalTicks(t *testing.T) {
 	if err := s.Replace(data); err != nil {
 		t.Fatal(err)
 	}
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		chart.BarChart(&s, chart.BarChartOptions{
-			Label:        "Weekly usage",
-			Range:        &chart.LineChartRange{Min: 0, Max: 2},
-			HideLegend:   true,
-			ReduceMotion: true,
+			Label:      prop.Str("Weekly usage"),
+			Range:      staticRange(&chart.LineChartRange{Min: 0, Max: 2}),
+			HideLegend: true,
 		})
 	}, 760, 400)
 
@@ -237,13 +239,13 @@ func TestBarChartDisabledAndHorizontalWidthAdaptation(t *testing.T) {
 	colW := ui.NewSignal(float32(220))
 	disabled := ui.NewSignal(true)
 	horizontal := ui.NewSignal(false)
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		ui.Column().Style(style.Width(colW)).Children(func() {
-			chart.BarChart(&s, chart.BarChartOptions{
-				HorizontalFunc: horizontal.Get,
-				DisabledFunc:   disabled.Get,
-				HideLegend:     true,
-				ReduceMotion:   true,
+			ui.DynamicOn(horizontal.Get, func(h bool) {
+				chart.BarChart(&s, chart.BarChartOptions{
+					Horizontal: h,
+					HideLegend: true,
+				}).Disabled(disabled)
 			})
 		})
 	}, 800, 420)
@@ -296,8 +298,8 @@ func TestBarChartNormalizedMissingAndLegend(t *testing.T) {
 	if err := s.Replace(data); err != nil {
 		t.Fatal(err)
 	}
-	tt := newPlotTester(t, func() {
-		chart.BarChart(&s, chart.BarChartOptions{Label: "Shares", Mode: chart.BarNormalized, ReduceMotion: true})
+	tt := newReducedPlotTester(t, func() {
+		chart.BarChart(&s, chart.BarChartOptions{Label: prop.Str("Shares"), Mode: chart.BarNormalized})
 	}, 640, 450)
 	for range 3 {
 		tt.Key(0, ui.KeyTab)
@@ -330,12 +332,14 @@ func TestBarChartTransitionsSettleAndActivationCanReplaceData(t *testing.T) {
 	activated := ""
 	tt := newPlotTester(t, func() {
 		builds++
-		chart.BarChart(&s, chart.BarChartOptions{ReduceMotionFunc: reduced.Get, OnActivate: func(id string) {
-			activated = id
-			if err := s.Replace(chart.BarChartSnapshot{}); err != nil {
-				t.Fatal(err)
-			}
-		}})
+		theme.WithReducedMotion(reduced, func() {
+			chart.BarChart(&s, chart.BarChartOptions{OnActivate: func(id string) {
+				activated = id
+				if err := s.Replace(chart.BarChartSnapshot{}); err != nil {
+					t.Fatal(err)
+				}
+			}})
+		})
 	}, 640, 450)
 	tt.Advance(time.Second)
 	before := builds
@@ -369,10 +373,10 @@ func TestBarChartTransitionsSettleAndActivationCanReplaceData(t *testing.T) {
 func TestBarChartReducedMotionSnapsBarsAndTargets(t *testing.T) {
 	for _, mode := range []struct {
 		name               string
-		option, preference bool
+		scoped, preference bool
 	}{
 		{name: "motion enabled"},
-		{name: "option", option: true},
+		{name: "scoped reduced motion", scoped: true},
 		{name: "system preference", preference: true},
 	} {
 		for _, mark := range []struct {
@@ -398,11 +402,18 @@ func TestBarChartReducedMotionSnapsBarsAndTargets(t *testing.T) {
 				tt := testkit.New(t, func() {
 					c := ui.Current()
 					c.SetTheme(palette)
-					chart.BarChart(&state, chart.BarChartOptions{
-						HideLegend: true, ReduceMotion: mode.option,
-						Range:         &chart.LineChartRange{Min: -50, Max: 50},
-						NegativeColor: style.RGB(255, 0, 255),
-					})
+					build := func() {
+						chart.BarChart(&state, chart.BarChartOptions{
+							HideLegend:    true,
+							Range:         staticRange(&chart.LineChartRange{Min: -50, Max: 50}),
+							NegativeColor: style.RGB(255, 0, 255),
+						})
+					}
+					if mode.scoped {
+						theme.WithReducedMotion(ui.NewSignal(true), build)
+					} else {
+						build()
+					}
 				}, testkit.WithSize(640, 450), testkit.WithoutTheme(), testkit.WithReduceMotion(mode.preference)).Tester
 				tt.Frame()
 				tt.Frame()
@@ -415,7 +426,7 @@ func TestBarChartReducedMotionSnapsBarsAndTargets(t *testing.T) {
 					t.Fatal(err)
 				}
 				tt.Frame()
-				snap := mode.option || mode.preference
+				snap := mode.scoped || mode.preference
 				if pending, want := pending(tt), !snap; pending != want {
 					t.Errorf("pending animation frame = %v, want %v", pending, want)
 				}
@@ -454,13 +465,12 @@ func TestBarChartNegativeReadoutSwatchMatchesNegativeColor(t *testing.T) {
 	app := theme.NewAppearance(theme.AppearanceOptions{Mode: theme.AppearanceDark})
 	tok := app.Tokens()
 	posColor := tok.Chart.Series[0]
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		theme.AdoptAppearance(app)
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(16)).Children(func() {
 			chart.BarChart(&state, chart.BarChartOptions{
-				Label:         "Daily Delta",
+				Label:         prop.Str("Daily Delta"),
 				NegativeColor: negColor,
-				ReduceMotion:  true,
 			})
 		})
 	}, 640, 360)
@@ -548,7 +558,7 @@ func benchmarkBarChart(b *testing.B, mode chart.BarChartMode) {
 	if err := s.Replace(data); err != nil {
 		b.Fatal(err)
 	}
-	tt := newPlotTester(b, func() { chart.BarChart(&s, chart.BarChartOptions{Mode: mode, ReduceMotion: true}) }, 800, 400)
+	tt := newReducedPlotTester(b, func() { chart.BarChart(&s, chart.BarChartOptions{Mode: mode}) }, 800, 400)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for range b.N {
@@ -601,14 +611,13 @@ func TestBarChartLazyCacheSparseHiddenCustomFormatAndClear(t *testing.T) {
 		}
 		customCalls := 0
 		opts := chart.BarChartOptions{
-			Mode:         chart.BarStacked,
-			ReduceMotion: true,
+			Mode: chart.BarStacked,
 			FormatValue: func(v float64) string {
 				customCalls++
 				return fmt.Sprintf("custom=%.0f", v)
 			},
 		}
-		tt := newPlotTester(t, func() {
+		tt := newReducedPlotTester(t, func() {
 			chart.BarChart(&s, opts)
 		}, 720, 360)
 		tt.Frame()
@@ -654,8 +663,8 @@ func TestBarChartLazyCacheSparseHiddenCustomFormatAndClear(t *testing.T) {
 			t.Fatal(err)
 		}
 
-		tt := newPlotTester(t, func() {
-			chart.BarChart(&s, chart.BarChartOptions{Mode: chart.BarStacked, ReduceMotion: true})
+		tt := newReducedPlotTester(t, func() {
+			chart.BarChart(&s, chart.BarChartOptions{Mode: chart.BarStacked})
 		}, 600, 320)
 		tt.Frame()
 

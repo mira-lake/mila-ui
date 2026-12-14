@@ -9,6 +9,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 	"github.com/mira-lake/mila-ui/ui/treetable"
 )
@@ -28,8 +29,8 @@ func TestTreeTableCurrentRowAppearance(t *testing.T) {
 			st := treeState(t)
 			h := testkit.New(t, func() {
 				treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Width: 260}}, nil,
-					treetable.Options{Label: "Tree", ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
-			}, testkit.WithSize(400, 300), testkit.WithAppearanceOptions(options))
+					treetable.Options{Label: prop.Str("Tree")}).Style(s.Size(s.Fill, s.Fill))
+			}, testkit.WithSize(400, 300), testkit.WithAppearanceOptions(options), testkit.WithReduceMotion(true))
 			clickTreeRow(t, h.Tester, "Platform")
 			h.Key(0, ui.KeyDown)
 			h.MoveTo(ui.Point{X: 390, Y: 285})
@@ -85,8 +86,8 @@ func TestHeaderTracksNativeDisclosureSpacing(t *testing.T) {
 			ui.Current().SetTheme(&th)
 			treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Width: 300}}, func(id string, col int) {
 				ui.Text("Cell " + id)
-			}, treetable.Options{ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
-		}, testkit.WithSize(430, 260), testkit.WithoutTheme())
+			}, treetable.Options{}).Style(s.Size(s.Fill, s.Fill))
+		}, testkit.WithSize(430, 260), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 		header, ok := h.AccessByRole(ui.RoleColumnHeader, "Name")
 		label, found := h.Find("Cell platform")
 		if !ok || !found {
@@ -128,8 +129,8 @@ func TestTreeTableWithoutAdoptPreservesOverlayFallback(t *testing.T) {
 					cellOverlay = theme.TokensOf().Peek().Surface.Overlay
 					seen = true
 					ui.Text("Cell " + id)
-				}, treetable.Options{Label: "Tree", ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
-			}, testkit.WithSize(360, 240), testkit.WithoutTheme())
+				}, treetable.Options{Label: prop.Str("Tree")}).Style(s.Size(s.Fill, s.Fill))
+			}, testkit.WithSize(360, 240), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 			h.Frame()
 			if !seen {
 				t.Fatal("treetable cell builder did not run")

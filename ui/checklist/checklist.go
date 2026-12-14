@@ -193,10 +193,9 @@ func TaskChecklist(o TaskChecklistOptions) ui.Element {
 								"state": it.State.TextIn(c),
 							})
 						}).Children(func() {
-							statuspkg.TaskMarker(statuspkg.TaskMarkerOptions{
-								StateFunc:        func() statuspkg.State { return readItem.Get().State },
-								ReduceMotionFunc: readReduceOpt,
-							}).Style(s.MarginTop(3))
+							theme.WithReducedMotion(readers.Func[bool](readReduceOpt), func() {
+								statuspkg.TaskMarker(func() statuspkg.State { return readItem.Get().State }, statuspkg.TaskMarkerOptions{})
+							}).Style(s.MarginTop(3), s.NoShrink(true))
 							ui.Text(func() string { return readItem.Get().Title }).Style(
 								s.LineHeight(1.55),
 								s.MinWidth(0),

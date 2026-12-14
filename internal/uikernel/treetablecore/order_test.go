@@ -46,16 +46,16 @@ func TestSortOrderGenerationAndReentrantCompare(t *testing.T) {
 		t.Fatalf("ascending sort should bump generation to 2, got %d", tr.Generation())
 	}
 	roots := tr.RootOrder()
-	if len(roots) != 2 || roots[0].Row.ID != "a" || roots[1].Row.ID != "b" {
+	if len(roots) != 2 || treetablecore.KeyRowID(roots[0]) != "a" || treetablecore.KeyRowID(roots[1]) != "b" {
 		t.Fatalf("ascending root order = %+v", roots)
 	}
 	bKids := tr.ChildrenOrder(roots[1])
-	if len(bKids) != 2 || bKids[0].Row.ID != "b1" || bKids[1].Row.ID != "b2" {
+	if len(bKids) != 2 || treetablecore.KeyRowID(bKids[0]) != "b1" || treetablecore.KeyRowID(bKids[1]) != "b2" {
 		t.Fatalf("ascending child order = %+v", bKids)
 	}
 	// Unloaded branch gets trailing notice key; notice itself has no children.
 	aKids := tr.ChildrenOrder(roots[0])
-	if len(aKids) != 1 || !aKids[0].Notice || aKids[0].Row.ID != "a" || tr.ChildrenOrder(aKids[0]) != nil {
+	if len(aKids) != 1 || !treetablecore.IsNoticeKey(aKids[0]) || treetablecore.KeyRowID(aKids[0]) != "a" || tr.ChildrenOrder(aKids[0]) != nil {
 		t.Fatalf("unloaded branch children = %+v", aKids)
 	}
 
@@ -64,7 +64,7 @@ func TestSortOrderGenerationAndReentrantCompare(t *testing.T) {
 	if !tr.PrepareOrder(desc, nil, cmp) || tr.Generation() != 3 {
 		t.Fatalf("descending sort generation = %d, want 3", tr.Generation())
 	}
-	if tr.RootOrder()[0].Row.ID != "b" || tr.ChildrenOrder(tr.RootOrder()[0])[0].Row.ID != "b2" {
+	if treetablecore.KeyRowID(tr.RootOrder()[0]) != "b" || treetablecore.KeyRowID(tr.ChildrenOrder(tr.RootOrder()[0])[0]) != "b2" {
 		t.Fatal("descending sort did not reverse siblings")
 	}
 
@@ -74,14 +74,14 @@ func TestSortOrderGenerationAndReentrantCompare(t *testing.T) {
 	tr.PrepareOrder(asc, func() treetablecore.SortOrder { return currentSort }, func(_, a, b string) int {
 		if !replaced {
 			replaced = true
-			_ = tr.ReplaceRows([]treetablecore.Row{
+			_ = tr.ReplaceRows(treetablecore.RowSlice{
 				{ID: "y", Label: "Yankee"},
 				{ID: "x", Label: "Xray"},
 			})
 		}
 		return strings.Compare(tr.Label(a), tr.Label(b))
 	})
-	if len(tr.RootOrder()) != 2 || tr.RootOrder()[0].Row.ID != "x" || tr.RootOrder()[1].Row.ID != "y" {
+	if len(tr.RootOrder()) != 2 || treetablecore.KeyRowID(tr.RootOrder()[0]) != "x" || treetablecore.KeyRowID(tr.RootOrder()[1]) != "y" {
 		t.Fatalf("reentrant single replacement order = %+v", tr.RootOrder())
 	}
 
@@ -89,7 +89,7 @@ func TestSortOrderGenerationAndReentrantCompare(t *testing.T) {
 	calls := 0
 	tr.PrepareOrder(desc, func() treetablecore.SortOrder { return desc }, func(_, _, _ string) int {
 		calls++
-		_ = tr.ReplaceRows([]treetablecore.Row{
+		_ = tr.ReplaceRows(treetablecore.RowSlice{
 			{ID: "last-b", Label: "B"},
 			{ID: "last-a", Label: "A"},
 		})
@@ -98,7 +98,7 @@ func TestSortOrderGenerationAndReentrantCompare(t *testing.T) {
 	if calls == 0 || calls > 16 {
 		t.Fatalf("expected bounded compare calls, got %d", calls)
 	}
-	if len(tr.RootOrder()) != 2 || tr.RootOrder()[0].Row.ID != "last-b" {
+	if len(tr.RootOrder()) != 2 || treetablecore.KeyRowID(tr.RootOrder()[0]) != "last-b" {
 		t.Fatalf("fallback order did not preserve latest unsorted snapshot: %+v", tr.RootOrder())
 	}
 }
@@ -111,11 +111,11 @@ func TestExpansionSetVisibilityAndPruning(t *testing.T) {
 	tr.PrepareOrder(treetablecore.SortOrder{}, nil, nil)
 
 	var open treetablecore.KeySet
-	platformKey := treetablecore.Key{Row: tr.Node("platform")}
-	apiKey := treetablecore.Key{Row: tr.Node("api")}
-	prodKey := treetablecore.Key{Row: tr.Node("prod")}
-	legacyKey := treetablecore.Key{Row: tr.Node("legacy")}
-	lockedKey := treetablecore.Key{Row: tr.Node("locked")}
+	platformKey := treetablecore.RowKey("platform")
+	apiKey := treetablecore.RowKey("api")
+	prodKey := treetablecore.RowKey("prod")
+	legacyKey := treetablecore.RowKey("legacy")
+	lockedKey := treetablecore.RowKey("locked")
 
 	// Initially collapsed: only roots visible.
 	if got := tr.VisibleKeys(&open); len(got) != 2 || got[0] != platformKey || got[1] != legacyKey {

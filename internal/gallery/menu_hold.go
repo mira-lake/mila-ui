@@ -9,6 +9,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/checkbox"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -46,7 +47,7 @@ func renderHoldMenu(d *holdMenuDemo) {
 						d.Last.Set(galleryText(language, "menuContextObjectIntent", map[string]any{"action": action, "name": contextSessionName(language, originalID)}))
 					}
 				}
-				menu.ActionMenu(&d.Rows[i], menu.ActionMenuOptions{ObjectID: id, Title: name, TriggerLabel: galleryText(language, "menuContextSessionActions", map[string]any{"name": name}), ActionsFunc: func() []menu.ActionItem {
+				menu.ActionMenu(&d.Rows[i], menu.ActionMenuOptions{ObjectID: prop.Str(id), Title: prop.Str(name), TriggerLabel: prop.Str(galleryText(language, "menuContextSessionActions", map[string]any{"name": name})), Actions: func() []menu.ActionItem {
 					return []menu.ActionItem{
 						{ID: "rename", Label: menuCopy(language, "Rename"), OnInvoke: invoke(menuCopy(language, "Rename"))},
 						{ID: "pin", Label: menuCopy(language, "Pin"), OnInvoke: invoke(menuCopy(language, "Pin"))},
@@ -113,13 +114,15 @@ func (d *holdMenuDemo) source(language string) string {
 // row is the mounted session row; right-click does not select it.
 
 menu.ActionMenu(model.Menus[object.ID], menu.ActionMenuOptions{
-    ObjectID: object.ID, Title: object.Title, TriggerLabel: object.ActionsLabel,
-    Actions: []menu.ActionItem{
-        {ID: "rename", Label: %q, OnInvoke: requestRename},
-        {ID: "pin", Label: %q, OnInvoke: requestPin},
-        {ID: "delete", Label: %q, Danger: true, Section: 2,
-            Disabled: %t, HoldDuration: 600 * time.Millisecond,
-            OnInvoke: requestDelete}, // Original object ID, confirmation intent only.
+    ObjectID: prop.Str(object.ID), Title: prop.Str(object.Title), TriggerLabel: prop.Str(object.ActionsLabel),
+    Actions: func() []menu.ActionItem {
+        return []menu.ActionItem{
+            {ID: "rename", Label: %q, OnInvoke: requestRename},
+            {ID: "pin", Label: %q, OnInvoke: requestPin},
+            {ID: "delete", Label: %q, Danger: true, Section: 2,
+                Disabled: %t, HoldDuration: 600 * time.Millisecond,
+                OnInvoke: requestDelete}, // Original object ID, confirmation intent only.
+        }
     },
 }, row)`, menuCopy(language, "Rename"), menuCopy(language, "Pin"), menuCopy(language, "HoldDelete"), d.Disabled.Get()))
 }

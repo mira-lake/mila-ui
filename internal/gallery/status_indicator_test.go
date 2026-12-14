@@ -122,7 +122,7 @@ func TestStatusIndicatorDemoLiveCodeAndVisibility(t *testing.T) {
 	initial := code.Peek()
 	mustClick(t, tt, "处理中")
 	running := code.Peek()
-	if running == initial || !strings.Contains(running, "State: status.StatusRunning,") {
+	if running == initial || !strings.Contains(running, "status.StatusRunning") {
 		t.Fatal("current status did not reach the example")
 	}
 	visible.Set(false)
@@ -138,7 +138,7 @@ func TestStatusIndicatorDemoLiveCodeAndVisibility(t *testing.T) {
 	mustClick(t, tt, "减少动效")
 	tt.SetLocale("en")
 	tt.Advance(time.Second)
-	if !strings.Contains(code.Peek(), "ReduceMotion: true") || !strings.Contains(code.Peek(), "Update task") {
+	if !strings.Contains(code.Peek(), "theme.WithReducedMotion(ui.NewSignal(true), func() {") || !strings.Contains(code.Peek(), "Update task") {
 		t.Fatal("motion and language changes did not reach the example")
 	}
 	if tt.Timers() != 0 || tt.FrameRequested() {

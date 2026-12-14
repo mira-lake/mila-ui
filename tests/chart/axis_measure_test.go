@@ -26,9 +26,9 @@ func TestBarChartRefitsAxisWhenFontSizeChanges(t *testing.T) {
 		if err := state.Replace(data); err != nil {
 			t.Fatal(err)
 		}
-		return newPlotTester(t, func() {
+		return newReducedPlotTester(t, func() {
 			theme.AdoptAppearance(app)
-			chart.BarChart(&state, chart.BarChartOptions{HideLegend: true, ReduceMotion: true})
+			chart.BarChart(&state, chart.BarChartOptions{HideLegend: true})
 		}, 350, 240)
 	}
 	visible := func(tester *ui.Tester) []string {

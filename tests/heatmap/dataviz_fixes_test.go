@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/heatmap"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	themeui "github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -24,11 +25,10 @@ func TestActivityHeatmapClickThenLeaveGridDismissesTooltip(t *testing.T) {
 			return s.Of(s.Size(s.Fill), s.Padding(24), s.Background(tok.Get().Surface.Canvas))
 		})).Children(func() {
 			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
-				Label:        "Activity",
-				ReduceMotion: true,
+				Label: prop.Str("Activity"),
 			})
 		})
-	}, testkit.WithSize(640, 300), testkit.WithMode(themeui.AppearanceLight))
+	}, testkit.WithSize(640, 300), testkit.WithMode(themeui.AppearanceLight), testkit.WithReduceMotion(true))
 
 	cell, ok := h.AccessByRole(ui.RoleButton, "2025-01-05 · 7")
 	if !ok {
@@ -59,19 +59,18 @@ func TestActivityHeatmapTopRowNearTopEdgeFlipsTooltipBelowMonths(t *testing.T) {
 	}); err != nil {
 		t.Fatal(err)
 	}
+	st.SetCellSize(14)
 	// Place the heatmap inside a scrolled container so its month header sits right near the top edge (y ≈ 0).
 	scroll := ui.NewScrollState()
 	h := testkit.New(t, func() {
 		ui.ScrollView().Style(s.Size(s.Fill)).TrackScroll(scroll).Children(func() {
 			ui.Column().Style(s.Width(s.Fill), s.Padding(0, 16, 200, 16)).Children(func() {
 				heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
-					Label:        "Activity",
-					CellSize:     14,
-					ReduceMotion: true,
+					Label: prop.Str("Activity"),
 				})
 			})
 		})
-	}, testkit.WithSize(640, 260), testkit.WithMode(themeui.AppearanceLight))
+	}, testkit.WithSize(640, 260), testkit.WithMode(themeui.AppearanceLight), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	scroll.ScrollTo(0, 58)
 	h.Frame()
@@ -118,14 +117,12 @@ func TestActivityHeatmapDarkAndOLEDLevel1DistinctFromLevel0(t *testing.T) {
 			}); err != nil {
 				t.Fatal(err)
 			}
+			st.SetCellSize(16)
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill), s.Padding(16)).Children(func() {
-					heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
-						CellSize:     16,
-						ReduceMotion: true,
-					})
+					heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{})
 				})
-			}, testkit.WithSize(480, 260), testkit.WithMode(tc.mode))
+			}, testkit.WithSize(480, 260), testkit.WithMode(tc.mode), testkit.WithReduceMotion(true))
 			h.MoveTo(ui.Point{X: 2, Y: 2})
 			h.Frame()
 

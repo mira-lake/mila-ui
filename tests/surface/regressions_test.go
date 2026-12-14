@@ -7,7 +7,9 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
+	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestOnDismissSynchronousReopenKeepsOverlaysOpenAndInteractive(t *testing.T) {
@@ -19,7 +21,7 @@ func TestOnDismissSynchronousReopenKeepsOverlaysOpenAndInteractive(t *testing.T)
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
 				ui.Button("Trigger")
 				surface.Dialog(open, surface.DialogOptions{
-					Title: "Confirm",
+					Title: prop.Str("Confirm"),
 					OnDismiss: func() {
 						dismisses++
 						if reopen {
@@ -76,7 +78,7 @@ func TestOnDismissSynchronousReopenKeepsOverlaysOpenAndInteractive(t *testing.T)
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
 				ui.Button("Host")
 				surface.AlertDialog(openAlert, surface.DialogOptions{
-					Title: "Delete item",
+					Title: prop.Str("Delete item"),
 					OnDismiss: func() {
 						alertDismisses++
 						if reopenAlert {
@@ -109,7 +111,7 @@ func TestOnDismissSynchronousReopenKeepsOverlaysOpenAndInteractive(t *testing.T)
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
 				ui.Button("Host")
 				surface.Surface(openSurf, surface.Options{
-					Label: "Inspector",
+					Label: prop.Str("Inspector"),
 					OnDismiss: func() {
 						surfDismisses++
 						if reopenSurf {
@@ -149,7 +151,7 @@ func TestOnDismissSynchronousReopenKeepsOverlaysOpenAndInteractive(t *testing.T)
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
 				trigger := ui.Button("OpenPop").OnClick(func() { open.Set(true) })
 				surface.PopoverWith(trigger, open, surface.PopoverOptions{
-					Label: "Pop",
+					Label: prop.Str("Pop"),
 					OnDismiss: func() {
 						dismisses++
 						if reopen {
@@ -201,47 +203,41 @@ func TestOnDismissSynchronousReopenKeepsOverlaysOpenAndInteractive(t *testing.T)
 			name = "drawer-reduced"
 		}
 		t.Run(name, func(t *testing.T) {
-			sig1 := ui.NewSignal(false)
-			sig2 := ui.NewSignal(true)
-			activeSig := ui.NewSignal(sig1)
-			mode := "reopen" // "reopen", "swap", "close"
+			open := ui.NewSignal(false)
+			reopen := true
 			dismisses := 0
 			insideClicks := 0
 
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
-					ui.Button("OpenDrawer").OnClick(func() { activeSig.Peek().Set(true) })
-					surface.Drawer(nil, surface.DrawerOptions{
-						Title:        "Details",
-						ReduceMotion: reduced,
-						OpenFunc:     activeSig.Get,
-						OnDismiss: func() {
-							dismisses++
-							switch mode {
-							case "reopen":
-								activeSig.Peek().Set(true)
-							case "swap":
-								sig2.Set(true)
-								activeSig.Set(sig2)
-							}
-						},
-					}, func() {
-						ui.Button("DrawerAction").AutoFocus().OnClick(func() { insideClicks++ })
-					}, nil, nil)
+					ui.Button("OpenDrawer").OnClick(func() { open.Set(true) })
+					theme.WithReducedMotion(ui.NewSignal(reduced), func() {
+						surface.Drawer(open, surface.DrawerOptions{
+							Title: prop.Str("Details"),
+							OnDismiss: func() {
+								dismisses++
+								if reopen {
+									open.Set(true)
+								}
+							},
+						}, func() {
+							ui.Button("DrawerAction").AutoFocus().OnClick(func() { insideClicks++ })
+						}, nil, nil)
+					})
 				})
 			}, testkit.WithSize(900, 600))
 
 			tt.MustClick("OpenDrawer")
 			tt.Advance(400 * time.Millisecond)
 			if !tt.HasText("DrawerAction") {
-				t.Fatal("Drawer(nil, OpenFunc) did not open")
+				t.Fatal("Drawer did not open")
 			}
 
 			// 1. Escape with OnDismiss synchronously re-opening must NOT slide panel out or leave invisible modal.
 			tt.Key(0, ui.KeyEscape)
 			tt.Advance(400 * time.Millisecond)
-			if !sig1.Peek() || dismisses != 1 || !tt.HasText("DrawerAction") {
-				t.Fatalf("Drawer Escape reopen failed: open=%v dismisses=%d visible=%v", sig1.Peek(), dismisses, tt.HasText("DrawerAction"))
+			if !open.Peek() || dismisses != 1 || !tt.HasText("DrawerAction") {
+				t.Fatalf("Drawer Escape reopen failed: open=%v dismisses=%d visible=%v", open.Peek(), dismisses, tt.HasText("DrawerAction"))
 			}
 			// Panel must still be on screen and clickable (not slid off-screen at x=900!).
 			btnBox := tt.MustFind("DrawerAction")
@@ -253,24 +249,23 @@ func TestOnDismissSynchronousReopenKeepsOverlaysOpenAndInteractive(t *testing.T)
 				t.Fatalf("Drawer content not interactive after OnDismiss reopen: clicks=%d", insideClicks)
 			}
 
-			// 2. Backdrop click with OnDismiss swapping OpenFunc to sig2 (already true) keeps panel open & interactive.
-			mode = "swap"
+			// 2. Backdrop click with OnDismiss synchronously re-opening keeps panel open & interactive.
 			tt.ClickAt(ui.Point{X: 10, Y: 10})
 			tt.Advance(400 * time.Millisecond)
-			if sig1.Peek() || !sig2.Peek() || activeSig.Peek() != sig2 || dismisses != 2 || !tt.HasText("DrawerAction") {
-				t.Fatalf("Drawer OpenFunc swap in OnDismiss failed: sig1=%v sig2=%v dismisses=%d visible=%v", sig1.Peek(), sig2.Peek(), dismisses, tt.HasText("DrawerAction"))
+			if !open.Peek() || dismisses != 2 || !tt.HasText("DrawerAction") {
+				t.Fatalf("Drawer backdrop reopen failed: open=%v dismisses=%d visible=%v", open.Peek(), dismisses, tt.HasText("DrawerAction"))
 			}
 			btnBox = tt.MustFind("DrawerAction")
 			if btnBox.X >= 900 {
-				t.Fatalf("Drawer slid offscreen after OpenFunc swap: bounds=%+v", btnBox)
+				t.Fatalf("Drawer slid offscreen after backdrop reopen: bounds=%+v", btnBox)
 			}
 
 			// 3. Normal close settles cleanly and returns focus to trigger.
-			mode = "close"
+			reopen = false
 			tt.Key(0, ui.KeyEscape)
 			tt.Advance(600 * time.Millisecond)
-			if sig2.Peek() || dismisses != 3 || tt.HasText("DrawerAction") || !tt.Focused("OpenDrawer") {
-				t.Fatalf("Drawer subsequent close failed: sig2=%v dismisses=%d visible=%v focused=%v", sig2.Peek(), dismisses, tt.HasText("DrawerAction"), tt.Focused("OpenDrawer"))
+			if open.Peek() || dismisses != 3 || tt.HasText("DrawerAction") || !tt.Focused("OpenDrawer") {
+				t.Fatalf("Drawer subsequent close failed: open=%v dismisses=%d visible=%v focused=%v", open.Peek(), dismisses, tt.HasText("DrawerAction"), tt.Focused("OpenDrawer"))
 			}
 		})
 	}
@@ -283,7 +278,7 @@ func TestDialogAndDrawerCloseButtonFiresOnDismissAndExternalSetDoesNot(t *testin
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
 				surface.Dialog(open, surface.DialogOptions{
-					Title:     "Edit",
+					Title:     prop.Str("Edit"),
 					OnDismiss: func() { dismisses++ },
 				}, func() {
 					ui.Text("Body")
@@ -334,13 +329,14 @@ func TestDialogAndDrawerCloseButtonFiresOnDismissAndExternalSetDoesNot(t *testin
 		dismisses := 0
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Children(func() {
-				surface.Drawer(open, surface.DrawerOptions{
-					Title:        "Inspector",
-					ReduceMotion: true,
-					OnDismiss:    func() { dismisses++ },
-				}, func() {
-					ui.Text("DrawerBody")
-				}, nil, nil)
+				theme.WithReducedMotion(ui.NewSignal(true), func() {
+					surface.Drawer(open, surface.DrawerOptions{
+						Title:     prop.Str("Inspector"),
+						OnDismiss: func() { dismisses++ },
+					}, func() {
+						ui.Text("DrawerBody")
+					}, nil, nil)
+				})
 			})
 		}, testkit.WithSize(900, 600))
 		tt.SetLocale("en")
@@ -396,7 +392,7 @@ func TestPopoverLeafTextAndLinkAnchorsPersistAndRespectAncestorDisable(t *testin
 					ui.Button("TextPopAction").AutoFocus()
 				})
 				linkAnchor := ui.Link("DocLink", "").OnClick(func() { openLink.Set(true) })
-				surface.PopoverWith(linkAnchor, openLink, surface.PopoverOptions{Label: "DocPop"}, func() {
+				surface.PopoverWith(linkAnchor, openLink, surface.PopoverOptions{Label: prop.Str("DocPop")}, func() {
 					ui.Button("LinkPopAction").AutoFocus()
 				})
 			})
@@ -461,7 +457,7 @@ func TestPopoverLeafTextAndLinkAnchorsPersistAndRespectAncestorDisable(t *testin
 				anchorSig.Set(btnEl)
 				surface.PopoverWith(ui.Element{}, open, surface.PopoverOptions{
 					AnchorReader: anchorSig,
-					Label:        "SwitchingPop",
+					Label:        prop.Str("SwitchingPop"),
 				}, func() {
 					ui.Text("SwitchedContent")
 				})
@@ -488,9 +484,8 @@ func TestEscapeAfterHostDisabledBeforePaintPreservesOpen(t *testing.T) {
 		tt := testkit.New(t, func() {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Disabled(hostDis).Children(func() {
 				surface.Dialog(open, surface.DialogOptions{
-					Title:        "Locked",
-					DisabledFunc: hostDis.Get,
-					OnDismiss:    func() { dismisses++ },
+					Title:     prop.Str("Locked"),
+					OnDismiss: func() { dismisses++ },
 				}, func() {
 					ui.Button("InsideBtn").AutoFocus()
 				}, nil, nil)
@@ -526,14 +521,14 @@ func TestEscapeAfterHostDisabledBeforePaintPreservesOpen(t *testing.T) {
 			dismisses := 0
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Disabled(hostDis).Children(func() {
-					surface.Drawer(open, surface.DrawerOptions{
-						Title:        "LockedDrawer",
-						DisabledFunc: hostDis.Get,
-						ReduceMotion: reduced,
-						OnDismiss:    func() { dismisses++ },
-					}, func() {
-						ui.Button("DrawerBtn").AutoFocus()
-					}, nil, nil)
+					theme.WithReducedMotion(ui.NewSignal(reduced), func() {
+						surface.Drawer(open, surface.DrawerOptions{
+							Title:     prop.Str("LockedDrawer"),
+							OnDismiss: func() { dismisses++ },
+						}, func() {
+							ui.Button("DrawerBtn").AutoFocus()
+						}, nil, nil)
+					})
 				})
 			}, testkit.WithSize(900, 600))
 			if !reduced {
@@ -566,9 +561,8 @@ func TestEscapeAfterHostDisabledBeforePaintPreservesOpen(t *testing.T) {
 			ui.Column().Style(s.Size(s.Fill, s.Fill), s.Padding(16)).Disabled(hostDis).Children(func() {
 				anchor := ui.Button("Anchor")
 				surface.PopoverWith(anchor, open, surface.PopoverOptions{
-					Label:        "LockedPop",
-					DisabledFunc: hostDis.Get,
-					OnDismiss:    func() { dismisses++ },
+					Label:     prop.Str("LockedPop"),
+					OnDismiss: func() { dismisses++ },
 				}, func() {
 					ui.Button("PopBtn").AutoFocus()
 				})
@@ -613,7 +607,7 @@ func TestPanelHeaderButtonsBlockPreFrameAncestorDisableRelease(t *testing.T) {
 					}
 					wrap.Children(func() {
 						surface.PanelHeader(surface.PanelHeaderOptions{
-							Title:    "Long panel title",
+							Title:    prop.Str("Long panel title"),
 							OnExpand: func() { expands++ },
 							OnClose:  func() { closes++ },
 						})
@@ -672,7 +666,7 @@ func TestPanelHeaderRequiresMatchingPrimaryPress(t *testing.T) {
 	actions := 0
 	h := testkit.New(t, func() {
 		surface.PanelHeader(surface.PanelHeaderOptions{
-			Title: "Details", OnExpand: func() { actions++ }, OnClose: func() { actions++ },
+			Title: prop.Str("Details"), OnExpand: func() { actions++ }, OnClose: func() { actions++ },
 		})
 	}, testkit.WithSize(420, 180))
 	h.SetLocale("en")
@@ -702,7 +696,7 @@ func TestDialogAncestorDisabledAtDismissal(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Size(s.Fill, s.Fill)).Disabled(disabled).Children(func() {
 					surface.Dialog(open, surface.DialogOptions{
-						Title: "Details", OnDismiss: func() { dismisses++ },
+						Title: prop.Str("Details"), OnDismiss: func() { dismisses++ },
 					}, func() { ui.Button("Inside").AutoFocus() }, nil, nil)
 				})
 			}, testkit.WithSize(640, 480), testkit.WithReduceMotion(true))
@@ -745,7 +739,7 @@ func TestDialogChecksOwnerBeforeChildHandlesEscape(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Size(s.Fill, s.Fill)).Disabled(disabled).Children(func() {
 			surface.Dialog(open, surface.DialogOptions{
-				Title: "Details", OnDismiss: func() { dismisses++ },
+				Title: prop.Str("Details"), OnDismiss: func() { dismisses++ },
 			}, func() {
 				ui.Button("Inside").AutoFocus().OnKey(func(k ui.KeyEvent) bool {
 					if k.Key == ui.KeyEscape {

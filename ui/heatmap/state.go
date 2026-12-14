@@ -33,23 +33,46 @@ type ActivityHeatmapState struct {
 	Selected string
 	snapshot *calendarSnapshot
 
-	sigOwner   *ActivityHeatmapState
-	snapVer    uint64
-	selVer     uint64
-	snapVerSig *ui.Signal[uint64]
-	selVerSig  *ui.Signal[uint64]
+	cellSize    float32
+	hasCellSize bool
+
+	sigOwner    *ActivityHeatmapState
+	snapVer     uint64
+	selVer      uint64
+	snapVerSig  *ui.Signal[uint64]
+	selVerSig   *ui.Signal[uint64]
+	cellSizeSig *ui.Signal[float32]
 }
 
-func (s *ActivityHeatmapState) ensureSignals() (*ui.Signal[uint64], *ui.Signal[uint64]) {
+func (s *ActivityHeatmapState) ensureSignals() (*ui.Signal[uint64], *ui.Signal[uint64], *ui.Signal[float32]) {
 	if s == nil {
-		return nil, nil
+		return nil, nil, nil
 	}
-	if s.sigOwner != s || s.snapVerSig == nil || s.selVerSig == nil {
+	if s.sigOwner != s || s.snapVerSig == nil || s.selVerSig == nil || s.cellSizeSig == nil {
 		s.sigOwner = s
-		s.snapVerSig = ui.NewSignal(s.snapVer).OwnedWrite()
-		s.selVerSig = ui.NewSignal(s.selVer).OwnedWrite()
+		s.snapVerSig = ui.NewSignal(s.snapVer)
+		s.selVerSig = ui.NewSignal(s.selVer)
+		s.cellSizeSig = ui.NewSignal(normalizeCellSize(s.cellSize))
 	}
-	return s.snapVerSig, s.selVerSig
+	return s.snapVerSig, s.selVerSig, s.cellSizeSig
+}
+
+// SetCellSize sets the square cell side in DIPs (clamped to 9–32; nonpositive
+// or nonfinite values select 9) while preserving the scroll anchor on any
+// mounted chart observing this state. Clear does not reset cell size.
+func (s *ActivityHeatmapState) SetCellSize(dip float32) {
+	if s == nil {
+		return
+	}
+	norm := normalizeCellSize(dip)
+	if s.hasCellSize && s.cellSize == norm {
+		return
+	}
+	s.cellSize = norm
+	s.hasCellSize = true
+	if s.sigOwner == s && s.cellSizeSig != nil {
+		s.cellSizeSig.Set(norm)
+	}
 }
 
 func (s *ActivityHeatmapState) notifySnapshot() {

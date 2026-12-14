@@ -304,42 +304,43 @@ func renderCachePolicyControl(state *CachePolicyState, o CachePolicyOptions) ui.
 
 		compactSel := preferred == CachePolicyAutoCompact
 		keepWarmSel := preferred == CachePolicyKeepWarm
-		menu.BuildPopup(parts, []menu.MenuGroup{
-			{
-				ID: "cache-policy",
-				Items: []menu.Entry{
-					{
-						ID:       string(CachePolicyAutoCompact),
-						Label:    labels.AutoCompact,
-						Icon:     icons.FoldVertical(),
-						Selected: ui.NewSignal(compactSel),
-					},
-					{
-						ID:       string(CachePolicyKeepWarm),
-						Label:    labels.KeepWarm,
-						Icon:     icons.Flame(),
-						Selected: ui.NewSignal(keepWarmSel),
+		withPanelOverlayReduced(reduced, func() {
+			menu.BuildPopup(parts, []menu.MenuGroup{
+				{
+					ID: "cache-policy",
+					Items: []menu.Entry{
+						{
+							ID:       string(CachePolicyAutoCompact),
+							Label:    labels.AutoCompact,
+							Icon:     icons.FoldVertical(),
+							Selected: ui.NewSignal(compactSel),
+						},
+						{
+							ID:       string(CachePolicyKeepWarm),
+							Label:    labels.KeepWarm,
+							Icon:     icons.Flame(),
+							Selected: ui.NewSignal(keepWarmSel),
+						},
 					},
 				},
-			},
-		}, menu.Options{
-			Label:        labels.MenuTooltip,
-			Placement:    menu.MenuBelowEnd,
-			ReduceMotion: reduced,
-			OnAction: func(id string) {
-				if !guard.AllowClick() {
-					return
-				}
-				defer state.Refresh()
-				next := CachePolicyMode(id)
-				state.MenuOpen = false
-				if next == CachePolicyAutoCompact || next == CachePolicyKeepWarm {
-					state.preferred = next
-				}
-				if o.OnChange != nil {
-					o.OnChange(next)
-				}
-			},
-		}, true)
+			}, menu.Options{
+				Label:     prop.Str(labels.MenuTooltip),
+				Placement: menu.MenuBelowEnd,
+				OnAction: func(id string) {
+					if !guard.AllowClick() {
+						return
+					}
+					defer state.Refresh()
+					next := CachePolicyMode(id)
+					state.MenuOpen = false
+					if next == CachePolicyAutoCompact || next == CachePolicyKeepWarm {
+						state.preferred = next
+					}
+					if o.OnChange != nil {
+						o.OnChange(next)
+					}
+				},
+			}, true)
+		})
 	})
 }

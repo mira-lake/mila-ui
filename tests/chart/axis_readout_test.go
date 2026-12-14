@@ -11,6 +11,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -21,9 +22,9 @@ func TestHorizontalBarTicksFollowDomainAtFixedWidth(t *testing.T) {
 	}
 	domain := chart.LineChartRange{Min: 0, Max: 100}
 	limits := ui.NewSignal(&domain)
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		chart.BarChart(&s, chart.BarChartOptions{
-			Label: "Values", Horizontal: true, RangeFunc: limits.Get, HideLegend: true, ReduceMotion: true,
+			Label: prop.Str("Values"), Horizontal: true, Range: limits.Get, HideLegend: true,
 		})
 	}, 640, 360)
 	for _, d := range []chart.LineChartRange{domain, {Min: -10, Max: 110}, {Min: -20, Max: 120}} {
@@ -43,10 +44,10 @@ func TestDisabledBarExposesProgrammaticInspection(t *testing.T) {
 	if err := s.Replace(barData()); err != nil {
 		t.Fatal(err)
 	}
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		chart.BarChart(&s, chart.BarChartOptions{
-			Label: "Values", HideLegend: true, Disabled: true, ReduceMotion: true,
-		})
+			Label: prop.Str("Values"), HideLegend: true,
+		}).Disabled(true)
 	}, 480, 360)
 	if !s.Inspect("a") {
 		t.Fatal("failed to inspect existing category")
@@ -73,10 +74,10 @@ func TestLineChartReadoutSurface(t *testing.T) {
 			if err := s.Replace(lineData()); err != nil {
 				t.Fatal(err)
 			}
-			tt := newPlotTester(t, func() {
+			tt := newReducedPlotTester(t, func() {
 				c := ui.Current()
 				c.SetTheme(a.Theme)
-				chart.LineChart(&s, chart.LineChartOptions{Label: "Trend", HideLegend: true, ReduceMotion: true})
+				chart.LineChart(&s, chart.LineChartOptions{Label: prop.Str("Trend"), HideLegend: true})
 			}, 480, 320)
 			tt.Key(0, ui.KeyTab)
 			tt.Key(0, ui.KeyHome)
@@ -129,11 +130,11 @@ func TestLineChartReadoutFitsLocalizedSeries(t *testing.T) {
 				t.Fatal(err)
 			}
 			var textWidth float32
-			tt := newPlotTester(t, func() {
+			tt := newReducedPlotTester(t, func() {
 				c := ui.Current()
 				textWidth = c.ShapeText(tc.label, style.FontSize(theme.TokensOf().Peek().Typography.Caption), 0).Width
 				chart.LineChart(&s, chart.LineChartOptions{
-					Label: "Trend", HideLegend: true, ReduceMotion: true,
+					Label: prop.Str("Trend"), HideLegend: true,
 					FormatValue: func(float64) string { return reading },
 				})
 			}, 620, 320)
@@ -177,11 +178,11 @@ func TestAreaChartConstrainedReadoutAndFocus(t *testing.T) {
 	if err := s.Replace(data); err != nil {
 		t.Fatal(err)
 	}
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Hex("#683565"))).Children(func() {
 			chart.AreaChart(&s, chart.AreaChartOptions{Mode: chart.AreaNormalized, LineChartOptions: chart.LineChartOptions{
-				Label: "Usage", Description: "Daily usage", Height: 148,
-				HideLegend: true, ReduceMotion: true,
+				Label: prop.Str("Usage"), Description: prop.Str("Daily usage"), Height: 148,
+				HideLegend: true,
 				OnActivate: func(id string) { activated = id },
 				FormatValue: func(v float64) string {
 					if v == 37.25 {
@@ -250,8 +251,8 @@ func TestLineChartPointerReadsThroughFloatingPanel(t *testing.T) {
 		t.Fatal(err)
 	}
 	var activated string
-	tt := newPlotTester(t, func() {
-		chart.LineChart(&s, chart.LineChartOptions{Label: "Trend", HideLegend: true, ReduceMotion: true, OnActivate: func(id string) { activated = id }})
+	tt := newReducedPlotTester(t, func() {
+		chart.LineChart(&s, chart.LineChartOptions{Label: prop.Str("Trend"), HideLegend: true, OnActivate: func(id string) { activated = id }})
 	}, 400, 320)
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Trend")
 	if !ok || !strings.Contains(plot.Description, "Home") {

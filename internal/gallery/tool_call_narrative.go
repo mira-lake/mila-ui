@@ -283,8 +283,8 @@ func renderToolCallStory(story *toolCallStoryDemo, prefs *toolCallIconSettings, 
 					switch node.kind {
 					case narrativeNodeUser:
 						speechbubble.Bubble(speechbubble.Options{
-							Text:         script.userText(node.event, locale),
-							Metadata:     galleryText(locale, "callStoryTurn", map[string]any{"turn": script.turnOf[node.event]}),
+							Text:         prop.Str(script.userText(node.event, locale)),
+							Metadata:     prop.Str(galleryText(locale, "callStoryTurn", map[string]any{"turn": script.turnOf[node.event]})),
 							Alignment:    speechbubble.End,
 							MaxWidth:     640,
 							PreviewLines: -1,

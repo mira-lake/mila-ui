@@ -71,3 +71,34 @@ func TestGuardPressChainedObserversAllowBothGuards(t *testing.T) {
 		t.Fatalf("chained GuardPress clicks = %d, want 1", clicks)
 	}
 }
+
+func TestBindGuardedClickPreservesCallerObserveInputAndSharesReleaseLeaf(t *testing.T) {
+	ui.TakeTurn(t)
+	var btn ui.Element
+	callerSeen := 0
+	extraObsSeen := 0
+	clicks := 0
+	tt := ui.NewTester(func() {
+		ui.Column().Style(s.Size(s.Fill), s.Padding(24)).Children(func() {
+			btn = ui.ButtonBase().Style(s.Width(100), s.Height(32)).Label("Open")
+			ObserveRelease(btn, func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputPointerUp {
+					extraObsSeen++
+				}
+			})
+			BindRootGuardedClick(btn, nil, func() { clicks++ })
+			btn.ObserveInput(func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputPointerUp {
+					callerSeen++
+				}
+			})
+		})
+	}, 240, 120)
+	defer tt.Close()
+
+	center := btn.Bounds().Center()
+	tt.ClickAt(center)
+	if clicks != 1 || callerSeen != 1 || extraObsSeen != 1 {
+		t.Fatalf("clicks=%d callerSeen=%d extraObsSeen=%d, want 1, 1, 1", clicks, callerSeen, extraObsSeen)
+	}
+}

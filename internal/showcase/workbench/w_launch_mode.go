@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/composer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 )
 
@@ -39,7 +40,7 @@ func (m launchModeControl) render(locale string, reduced bool, changed func(mode
 				{ID: launchCLIKindShell, Label: "Shell", Icon: icons.Terminal(), Selected: shell},
 			},
 		}}, menu.Options{
-			Label: menuLabel, Placement: menu.MenuBelowEnd, Width: 132, ReduceMotion: reduced,
+			Label: prop.Str(menuLabel), Placement: menu.MenuBelowEnd, Width: 132,
 			OnAction: func(id string) {
 				m.menuOpen.Set(false)
 				m.selected.Set(launchModeCLI)

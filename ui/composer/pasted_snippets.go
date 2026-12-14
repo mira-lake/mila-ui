@@ -192,7 +192,7 @@ func renderPastedSnippetChip(
 	}
 
 	surface.PopoverWith(chip, open, surface.PopoverOptions{
-		Role: ui.RoleDialog, Label: i18n.Text("composerPastedPopoverLabel", nil),
+		Role: ui.RoleDialog, Label: func() string { return i18n.Text("composerPastedPopoverLabel", nil) },
 		OnDismiss: func() {
 			if state.att.expandedSnippetID == sn.ID {
 				state.att.expandedSnippetID = ""

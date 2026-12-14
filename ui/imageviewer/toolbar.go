@@ -8,6 +8,8 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/imagecore"
 	"github.com/mira-lake/mila-ui/internal/uishared/handlepool"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/overlaychrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/divider"
@@ -45,7 +47,8 @@ func (vc *viewerController) dismissOpening(gen uint64) {
 }
 
 func (vc *viewerController) allowViewerShortcuts() bool {
-	if vc.c.FocusTakesText() {
+	c := vc.ctx()
+	if c == nil || c.FocusTakesText() {
 		return false
 	}
 	if vc.inlineActionsSlot.Valid() && ui.Untrack(vc.inlineActionsSlot.Element().FocusWithin) {
@@ -112,7 +115,7 @@ func (vc *viewerController) bindModalKeys(panel ui.Element) {
 				isArrow = false
 			}
 			if isArrow && vc.state.item.Image != nil {
-				layout := vc.layoutSig.Peek()
+				layout := vc.peekLayout()
 				iw, ih := ui.ImageSize(vc.state.item.Image)
 				dx, dy := imagecore.PanStepDelta(dir, k.Mods == ui.Shift)
 				if vc.state.core.PanBy(dx, dy, iw, ih, layout, false) {
@@ -157,36 +160,29 @@ func (vc *viewerController) bindModalKeys(panel ui.Element) {
 }
 
 func (vc *viewerController) mountToolbar(gen uint64) {
+	c := vc.ctx()
 	var overflow imagecore.ToolbarOverflow
 	var closeSlot handlepool.Slot
 	overflowTick := ui.NewSignal[uint64](0).OwnedWrite()
 	overflowPostPending := false
 	tbAlive := true
-	ui.OnCleanup(func() { tbAlive = false })
+	ui.OnCleanup(func() {
+		tbAlive = false
+		closeSlot.Release()
+	})
 
 	metrics := ui.NewMemoFunc(func() *imagecore.ToolbarMetrics {
 		return new(imagecore.ComputeToolbarMetrics(vc.winSize.Get().Width))
 	}, func(a, b *imagecore.ToolbarMetrics) bool { return *a == *b })
 
-	hasActions := ui.NewMemo(func() bool {
-		return vc.opts.Get().opts.Actions != nil
-	})
-
-	if vc.optsDyn {
-		ui.Watch(vc.optsVerSig.Get, func(_, _ uint64) {
-			if !tbAlive {
-				return
-			}
-			overflow = imagecore.ToolbarOverflow{}
-			overflowTick.Set(overflowTick.Peek() + 1)
-		})
-	}
-
+	hasActions := vc.opts.Actions != nil
 	stacked := ui.NewMemo(func() bool {
+		if !hasActions {
+			return false
+		}
 		w := vc.winSize.Get().Width
-		ha := hasActions.Get()
 		_ = overflowTick.Get()
-		return overflow.ResolveStacked(w, ha)
+		return overflow.ResolveStacked(w, true)
 	})
 
 	bar := ui.Column().Key("iv-tb-"+vc.state.core.InstanceKey()+"-"+strconv.FormatUint(gen, 16)).Style(
@@ -204,11 +200,11 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 		s.Gap(4),
 		s.Align(s.End),
 	)
-	styleViewerFloating(bar, vc.tokens)
+	paintutil.FloatingSurface(bar, vc.tokens)
 
 	avail := ui.NewMemoFunc(func() *imagecore.ToolbarAvailability {
 		_ = vc.stateRev.Get()
-		l := vc.layoutSig.Get()
+		l := vc.currentLayout()
 		return new(vc.state.core.ToolbarAvailability(l.HasImage, l.Scale))
 	}, func(a, b *imagecore.ToolbarAvailability) bool { return *a == *b })
 
@@ -218,21 +214,7 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 	actualSize := func() { vc.zoomForOpening(gen, imagecore.CommandActualSize) }
 	dismiss := func() { vc.dismissOpening(gen) }
 
-	inlineActions := ui.NewMemo(func() bool { return hasActions.Get() && !stacked.Get() })
-
-	mountActions := func() {
-		if vc.optsDyn {
-			ui.DynamicOn(vc.optsVerSig.Get, func(_ uint64) {
-				if fn := vc.currentOpts().Actions; fn != nil {
-					fn()
-				}
-			})
-			return
-		}
-		if fn := vc.currentOpts().Actions; fn != nil {
-			fn()
-		}
-	}
+	inlineActions := ui.NewMemo(func() bool { return hasActions && !stacked.Get() })
 
 	bar.Children(func() {
 		row := ui.Row().Key("toolbar-primary").Style(
@@ -241,7 +223,7 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 			s.Align(s.Center),
 			s.Dynamic(func() s.Attr {
 				m := metrics.Get()
-				if !hasActions.Get() || stacked.Get() {
+				if !hasActions || stacked.Get() {
 					return s.Of(s.Gap(m.BarGap), s.Wrap(true), s.Justify(s.End))
 				}
 				return s.Of(s.Gap(m.BarGap), s.Wrap(false), s.Justify(s.Start))
@@ -249,9 +231,10 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 		)
 		row.Children(func() {
 			vc.toolbarIconButton(
-				icons.ZoomOut(), "imageViewerZoomOut",
+				c, icons.ZoomOut(), "imageViewerZoomOut",
 				func() bool { return !avail.Get().CanZoomOut },
-			).Key("zoom-out").OnClick(zoomOut)
+				zoomOut,
+			).Key("zoom-out")
 
 			ui.Box().Style(
 				s.MinWidth(func() float32 { return metrics.Get().PercentMinW }),
@@ -263,7 +246,7 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 			).Children(func() {
 				ui.Text(func() string {
 					_ = vc.stateRev.Get()
-					l := vc.layoutSig.Get()
+					l := vc.currentLayout()
 					return vc.state.core.ScalePercent(l.HasImage, l.Scale)
 				}).Style(
 					paintutil.CaptionSize(vc.tokens),
@@ -275,138 +258,150 @@ func (vc *viewerController) mountToolbar(gen uint64) {
 			})
 
 			vc.toolbarIconButton(
-				icons.ZoomIn(), "imageViewerZoomIn",
+				c, icons.ZoomIn(), "imageViewerZoomIn",
 				func() bool { return !avail.Get().CanZoomIn },
-			).Key("zoom-in").OnClick(zoomIn)
+				zoomIn,
+			).Key("zoom-in")
 
 			vc.toolbarDivider(metrics)
 
 			vc.toolbarModeButton(
-				"zoom-fit", "imageViewerFit", "imageViewerFitHint",
+				c, "zoom-fit", "imageViewerFit", "imageViewerFitHint",
 				func() bool { return avail.Get().FitSelected },
-				func() bool { return !vc.layoutSig.Get().HasImage || avail.Get().FitSelected },
+				func() bool { return !vc.currentLayout().HasImage || avail.Get().FitSelected },
 				fit,
 			)
 
 			vc.toolbarModeButton(
-				"zoom-actual", "imageViewerActual", "imageViewerActualHint",
+				c, "zoom-actual", "imageViewerActual", "imageViewerActualHint",
 				func() bool { return avail.Get().ActualSelected },
-				func() bool { return !vc.layoutSig.Get().HasImage || avail.Get().ActualSelected },
+				func() bool { return !vc.currentLayout().HasImage || avail.Get().ActualSelected },
 				actualSize,
 			)
 
-			ui.Show(inlineActions, func() {
-				vc.toolbarDivider(metrics)
-				actionsRow := ui.Row().Key("caller-actions").Style(
-					s.MinWidth(0),
-					s.NoShrink(true),
-					s.Gap(func() float32 { return metrics.Get().BarGap }),
-					s.Align(s.Center),
-				)
-				vc.inlineActionsSlot.Bind(actionsRow)
-				actionsRow.Children(mountActions)
-			})
+			if hasActions {
+				ui.Show(inlineActions, func() {
+					vc.toolbarDivider(metrics)
+					actionsRow := ui.Row().Key("caller-actions").Style(
+						s.MinWidth(0),
+						s.NoShrink(true),
+						s.Gap(func() float32 { return metrics.Get().BarGap }),
+						s.Align(s.Center),
+					)
+					vc.inlineActionsSlot.Bind(actionsRow)
+					actionsRow.Children(vc.opts.Actions)
+				})
+			}
 
 			vc.toolbarDivider(metrics)
 
 			suppressCloseTip := ui.NewSignal(true).OwnedWrite()
-			closeBtn := vc.toolbarIconButton(
-				icons.X(), "imageViewerClose",
-				nil,
-			).Key("viewer-close").AutoFocus(ui.FocusOptions{PreventScroll: true}).Tooltip(func() string {
-				if suppressCloseTip.Get() {
-					return ""
-				}
-				return i18n.TextFor(i18n.ResolveLocaleIn(vc.c), "imageViewerClose", nil)
-			}).OnHover(func(in bool) {
-				if in && suppressCloseTip.Peek() {
-					suppressCloseTip.Set(false)
-				}
-			}).OnFocus(func(focused bool) {
-				if !focused && suppressCloseTip.Peek() {
-					suppressCloseTip.Set(false)
-				}
-			}).OnClick(dismiss)
+			closeLabel := i18n.Live(c, "imageViewerClose")
+			closeBtn := overlaychrome.CloseButton(c, "imageViewerClose", dismiss).
+				Key("viewer-close").
+				Style(s.NoShrink(true)).
+				AutoFocus(ui.FocusOptions{PreventScroll: true}).
+				Tooltip(func() string {
+					if suppressCloseTip.Get() {
+						return ""
+					}
+					return closeLabel()
+				}).
+				OnHover(func(in bool) {
+					if in && suppressCloseTip.Peek() {
+						suppressCloseTip.Set(false)
+					}
+				}).
+				OnFocus(func(focused bool) {
+					if !focused && suppressCloseTip.Peek() {
+						suppressCloseTip.Set(false)
+					}
+				})
 			closeSlot.Bind(closeBtn)
 			if vc.modalPanel.Valid() && !ui.Untrack(vc.modalPanel.FocusWithin) {
 				closeBtn.Focus(ui.FocusOptions{PreventScroll: true})
 			}
 		})
 
-		ui.Show(stacked, func() {
-			divider.Divider(divider.Options{Hairline: true, Decorative: true})
-			stackedRow := ui.Row().Key("caller-actions-stacked").Style(
-				s.MaxWidth(s.Percent(100)),
-				s.MinWidth(0),
-				s.Gap(func() float32 { return metrics.Get().BarGap }),
-				s.Align(s.Center),
-				s.Wrap(true),
-				s.Justify(s.End),
-			)
-			vc.stackedActionsSlot.Bind(stackedRow)
-			stackedRow.Children(mountActions)
-		})
+		if hasActions {
+			ui.Show(stacked, func() {
+				divider.Divider(divider.Options{Hairline: true, Decorative: true})
+				stackedRow := ui.Row().Key("caller-actions-stacked").Style(
+					s.MaxWidth(s.Percent(100)),
+					s.MinWidth(0),
+					s.Gap(func() float32 { return metrics.Get().BarGap }),
+					s.Align(s.Center),
+					s.Wrap(true),
+					s.Justify(s.End),
+				)
+				vc.stackedActionsSlot.Bind(stackedRow)
+				stackedRow.Children(vc.opts.Actions)
+			})
+		}
 	})
 
 	// Passive overflow probe on bar checks committed LTR/RTL single-row bounds
 	// and stacks caller actions onto a second row when they would collide.
-	bar.DrawOver(func(_ *ui.Painter, br ui.Rect) {
-		if !tbAlive || !inlineActions.Peek() {
-			return
-		}
-		cr := closeSlot.Bounds()
-		ar := vc.inlineActionsSlot.Bounds()
-		if br.W <= 0 || cr.W <= 0 || ar.W <= 0 {
-			return
-		}
-		w := vc.winSize.Peek().Width
-		m := imagecore.ComputeToolbarMetrics(w)
-		rtl := vc.dirSig.Peek() == ui.RightToLeft
-		if overflow.RecordOverflow(w, toCoreRect(br), toCoreRect(cr), toCoreRect(ar), m.MaxBarW, rtl) && !overflowPostPending {
-			overflowPostPending = true
-			vc.c.Post(func() {
-				overflowPostPending = false
-				if tbAlive {
-					overflowTick.Set(overflowTick.Peek() + 1)
+	if hasActions {
+		bar.DrawOver(func(_ *ui.Painter, br ui.Rect) {
+			if !tbAlive || !inlineActions.Peek() {
+				return
+			}
+			cr := closeSlot.Bounds()
+			ar := vc.inlineActionsSlot.Bounds()
+			if br.W <= 0 || cr.W <= 0 || ar.W <= 0 {
+				return
+			}
+			w := vc.winSize.Peek().Width
+			m := imagecore.ComputeToolbarMetrics(w)
+			rtl := vc.dirSig.Peek() == ui.RightToLeft
+			if overflow.RecordOverflow(w, toCoreRect(br), toCoreRect(cr), toCoreRect(ar), m.MaxBarW, rtl) && !overflowPostPending {
+				overflowPostPending = true
+				if cx := vc.ctx(); cx != nil {
+					cx.Post(func() {
+						overflowPostPending = false
+						if tbAlive {
+							overflowTick.Set(overflowTick.Peek() + 1)
+						}
+					})
 				}
-			})
-		}
-	})
+			}
+		})
+	}
 }
 
-func (vc *viewerController) toolbarIconButton(icon *ui.SVG, labelKey string, disabledFn func() bool) ui.Element {
-	st := button.Style{
+func (vc *viewerController) toolbarIconButton(c *ui.Context, icon *ui.SVG, labelKey string, disabledFn func() bool, onClick func()) ui.Element {
+	btn := button.IconButton(i18n.Live(c, labelKey), icon, button.Style{
 		Variant: button.Quiet,
 		Size:    button.Small,
-	}
-	btn := button.IconButton(func() string {
-		return i18n.TextFor(i18n.ResolveLocaleIn(vc.c), labelKey, nil)
-	}, icon, st).Style(s.NoShrink(true))
+	}).Style(s.NoShrink(true))
 	if disabledFn != nil {
 		btn.Disabled(disabledFn)
+	}
+	if onClick != nil {
+		mount.BindGuardedClick(btn, nil, onClick)
 	}
 	return btn
 }
 
-func (vc *viewerController) toolbarModeButton(key, textKey, labelKey string, selectedFn, disabledFn func() bool, onClick func()) {
+func (vc *viewerController) toolbarModeButton(c *ui.Context, key, textKey, labelKey string, selectedFn, disabledFn func() bool, onClick func()) {
 	ui.DynamicOn(func() button.Variant {
 		if selectedFn() {
 			return button.Neutral
 		}
 		return button.Quiet
 	}, func(v button.Variant) {
-		btn := button.Button(func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(vc.c), textKey, nil)
-		}, button.Options{
+		btn := button.Button(i18n.Live(c, textKey), button.Options{
 			Style: button.Style{
 				Variant: v,
 				Size:    button.Small,
 			},
-		}).Key(key).Style(s.NoShrink(true)).Label(func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(vc.c), labelKey, nil)
-		}).OnClick(onClick)
+		}).Key(key).Style(s.NoShrink(true)).Label(i18n.Live(c, labelKey))
 		if disabledFn != nil {
 			btn.Disabled(disabledFn)
+		}
+		if onClick != nil {
+			mount.BindGuardedClick(btn, nil, onClick)
 		}
 	})
 }

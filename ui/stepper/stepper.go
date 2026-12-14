@@ -475,28 +475,28 @@ func stepMarker(env *stepperEnv, entryMemo *ui.Memo[*stepEntry]) {
 				return
 			}
 
-			status.TaskMarker(status.TaskMarkerOptions{
-				StateFunc: func() status.State {
+			theme.WithReducedMotion(env.markerReduced, func() {
+				status.TaskMarker(func() status.State {
 					return entryMemo.Get().item.State
-				},
-				IconFunc: func() *ui.SVG {
-					if env.readStyle() == StepperIcons {
-						return entryMemo.Get().item.Icon
-					}
-					return nil
-				},
-				TextFunc: func() string {
-					if env.readStyle() == StepperIcons {
+				}, status.TaskMarkerOptions{
+					Icon: func() *ui.SVG {
+						if env.readStyle() == StepperIcons {
+							return entryMemo.Get().item.Icon
+						}
+						return nil
+					},
+					Text: func() string {
+						if env.readStyle() == StepperIcons {
+							return ""
+						}
+						e := entryMemo.Get()
+						if e.item.State == status.StatusPending || e.item.State == status.StatusUnknown {
+							return strconv.Itoa(e.index + 1)
+						}
 						return ""
-					}
-					e := entryMemo.Get()
-					if e.item.State == status.StatusPending || e.item.State == status.StatusUnknown {
-						return strconv.Itoa(e.index + 1)
-					}
-					return ""
-				},
-				ReduceMotionFunc: env.markerReduced.Get,
-			})
+					},
+				})
+			}).Style(s.NoShrink(true))
 		})
 	})
 }

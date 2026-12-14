@@ -31,8 +31,9 @@ func (ctrl *listController) applyRowPoses(
 	slots []reordercore.RowSlot,
 	gap float32,
 ) {
+	c := ctrl.ctx()
 	st := ctrl.curState
-	if st == nil {
+	if c == nil || st == nil {
 		return
 	}
 	items := ctrl.snap.items
@@ -50,7 +51,7 @@ func (ctrl *listController) applyRowPoses(
 		slots,
 		gap,
 		effectiveReduced,
-		ctrl.c.Now(),
+		c.Now(),
 	)
 	ctrl.itemsView = nil
 	st.poseScratch = frame.Poses
@@ -209,16 +210,14 @@ func (ctrl *listController) launchSettleAnimationsDeferred(deferJump bool) {
 	ctrl.pendingSettles = pending
 	ctrl.settleNeedOrdHold = needOrdHold
 	ctrl.settleStarted = false
-	ctrl.settleGen = ctrl.stateGen
-	ctrl.settleState = st
 	if ctrl.settleLoop != nil {
 		ctrl.settleLoop.Start()
 	}
 }
 
 func (ctrl *listController) stepSettleLoop(_ ui.Frame) bool {
-	st := ctrl.settleState
-	if !ctrl.alive || ctrl.stateGen != ctrl.settleGen || ctrl.curState != st || st == nil {
+	st := ctrl.curState
+	if !ctrl.alive || st == nil {
 		ctrl.clearSettlePending()
 		return false
 	}
@@ -258,7 +257,6 @@ func (ctrl *listController) clearSettlePending() {
 	ctrl.pendingSettles = nil
 	ctrl.settleNeedOrdHold = false
 	ctrl.settleStarted = false
-	ctrl.settleState = nil
 }
 
 func (ctrl *listController) stopSettleLoop() {
@@ -337,15 +335,12 @@ func paintLandingWell(p *ui.Painter, r ui.Rect, wellSpec reordercore.LandingWell
 	p.Fill(well, fill, radius)
 	p.Border(well, rim, 1, radius)
 	if flatSurface && !wellSpec.Disallowed {
-		rail := ui.Rect{
-			X: well.X + 4,
-			Y: well.Y + 6,
-			W: 2.5,
-			H: max(6, well.H-12),
-		}
-		if rtl {
-			rail.X = well.X + well.W - 4 - rail.W
-		}
-		p.Fill(rail, paintutil.Color(p.Theme(), selection.Mark), 1.25)
+		paintutil.PaintSelectionMark(p, well, tok, rtl, paintutil.SelectionMark{
+			InsetX: 4,
+			InsetY: 6,
+			Width:  2.5,
+			Radius: 1.25,
+			Color:  selection.Mark,
+		})
 	}
 }

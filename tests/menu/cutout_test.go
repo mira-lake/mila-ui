@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/badge"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -23,7 +24,7 @@ func TestHoveredBadgeCutoutMatchesCompositedSurface(t *testing.T) {
 		menu.DropdownMenu(open, func() []menu.MenuGroup {
 			opt := bo.Get()
 			return []menu.MenuGroup{{Items: []menu.Entry{{ID: "action", Label: "Action", Icon: icons.Pin(), IconBadge: &opt}}}}
-		}, menu.Options{Label: "Menu", OnAction: func(string) {}})
+		}, menu.Options{Label: prop.Str("Menu"), OnAction: func(string) {}})
 	}, testkit.WithSize(360, 240), testkit.WithoutTheme(), testkit.WithReduceMotion(true))
 	tt := h.Tester
 	menuClick(t, tt, "Menu")

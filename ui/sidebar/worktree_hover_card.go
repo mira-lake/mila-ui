@@ -7,10 +7,12 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/divider"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/tag"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -53,20 +55,43 @@ func WorktreeHoverCard(anchor ui.Element, o WorktreeHoverCardOptions) ui.Reader[
 		width = worktreeHoverDefaultWidth
 	}
 	c := ui.Current()
-	return hovercard.HoverCard(anchor, func() hovercard.Options {
-		return hovercard.Options{
-			ID:           o.ID,
-			Scope:        o.Scope,
-			Placement:    resolveSidebarHoverPlacement(o.Placement),
-			Width:        width,
-			OpenDelay:    resolveSlowOpenDelay(c, o.OpenDelay),
-			WarmDelay:    resolveSlowWarmDelay(c, o.WarmDelay),
-			Disabled:     readers.Resolve(o.Disabled, o.DisabledFunc),
-			ReduceMotion: o.ReduceMotion,
+	mountCard := func(nativeDelay time.Duration) ui.Reader[ui.Element] {
+		return hovercard.HoverCard(anchor, hovercard.Options{
+			ID:        o.ID,
+			Scope:     o.Scope,
+			Placement: resolveSidebarHoverPlacement(o.Placement),
+			Width:     width,
+			OpenDelay: resolveSlowOpenDelayFor(nativeDelay, o.OpenDelay),
+			WarmDelay: resolveSlowWarmDelayFor(nativeDelay, o.WarmDelay),
+			Disabled:  func() bool { return readers.Resolve(o.Disabled, o.DisabledFunc) },
+		}, func() {
+			WorktreeHoverCardContent(o)
+		})
+	}
+	mountResolved := func() ui.Reader[ui.Element] {
+		if o.OpenDelay != 0 && o.WarmDelay != 0 {
+			return mountCard(0)
 		}
-	}, func() {
-		WorktreeHoverCardContent(o)
-	})
+		panelSig := ui.NewSignal(ui.Element{}).OwnedWrite()
+		ui.DynamicOn(func() time.Duration {
+			return c.Theme().TooltipDelay
+		}, func(nativeDelay time.Duration) {
+			r := mountCard(nativeDelay)
+			panelSig.Set(r.Peek())
+			ui.Watch(func() ui.Element { return r.Get() }, func(el, _ ui.Element) {
+				panelSig.Set(el)
+			})
+		})
+		return panelSig
+	}
+	if o.ReduceMotion {
+		var out ui.Reader[ui.Element]
+		theme.WithReducedMotion(readers.FlagOf(prop.True), func() {
+			out = mountResolved()
+		}).Style(paintutil.AnchorStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
+		return out
+	}
+	return mountResolved()
 }
 
 // WorktreeHoverCardContent renders the four-line worktree intelligence card
@@ -145,9 +170,8 @@ func WorktreeHoverCardContent(o WorktreeHoverCardOptions) ui.Element {
 								continue
 							}
 
-							status.SessionRuntimeTag(status.SessionRuntimeOptions{
-								Kind:    status.RuntimeShell,
-								Profile: profile,
+							status.SessionRuntimeTag(func() status.SessionRuntimeKind { return status.RuntimeShell }, status.SessionRuntimeOptions{
+								Profile: prop.Str(profile),
 							})
 						}
 					})

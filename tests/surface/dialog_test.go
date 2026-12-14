@@ -10,6 +10,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -20,7 +21,7 @@ func TestDialogInputDismissalAndFocus(t *testing.T) {
 	scroll := ui.NewScrollState()
 	tt := testkit.New(t, func() {
 		ui.Button("Open").OnClick(func() { open.Set(true) })
-		surface.Dialog(open, surface.DialogOptions{Title: "Title", Description: "Description"}, func() {
+		surface.Dialog(open, surface.DialogOptions{Title: prop.Str("Title"), Description: prop.Str("Description")}, func() {
 			ui.TextInput(value).Label("Value").AutoFocus()
 		}, func() {
 			ui.Button("Cancel").OnClick(func() { open.Set(false) })
@@ -59,7 +60,7 @@ func TestDialogContentSizingAndScrollBounds(t *testing.T) {
 			long := ui.NewSignal(false)
 			scroll := ui.NewScrollState()
 			tt := testkit.New(t, func() {
-				surface.Dialog(open, surface.DialogOptions{Title: "Content", Width: 640}, func() {
+				surface.Dialog(open, surface.DialogOptions{Title: prop.Str("Content"), Width: 640}, func() {
 					ui.Dynamic(func() {
 						count := 1
 						if long.Get() {
@@ -107,7 +108,7 @@ func TestAlertDialogRequiresExplicitAction(t *testing.T) {
 			Style(s.Position(s.Absolute), s.Left(0), s.Top(100), s.Size(100, 40)).
 			OnClick(func() { backgroundClicks++ })
 		surface.AlertDialog(open, surface.DialogOptions{
-			Title:     "Confirm",
+			Title:     prop.Str("Confirm"),
 			OnDismiss: func() { dismissals++ },
 		}, func() {
 			ui.Text("Review the impact")
@@ -152,9 +153,9 @@ func TestDialogShortViewportKeepsActionsReachable(t *testing.T) {
 	submitted := false
 	tt := testkit.New(t, func() {
 		surface.Dialog(open, surface.DialogOptions{
-			Title: "Review changes",
-			Description: "Review the changes to these settings. They update the way new projects are created and who has access to them. " +
-				"Check the details before continuing, or cancel to keep your current settings.",
+			Title: prop.Str("Review changes"),
+			Description: prop.Str("Review the changes to these settings. They update the way new projects are created and who has access to them. " +
+				"Check the details before continuing, or cancel to keep your current settings."),
 		}, func() {
 			ui.Text("Project settings")
 		}, func() {
@@ -198,7 +199,7 @@ func TestAlertDialogWithoutEnabledActionsBlocksBackgroundTyping(t *testing.T) {
 	value := ui.NewSignal("")
 	tt := testkit.New(t, func() {
 		ui.TextInput(value).Label("Background input").AutoFocus()
-		surface.AlertDialog(open, surface.DialogOptions{Title: "Waiting"}, nil, func() {
+		surface.AlertDialog(open, surface.DialogOptions{Title: prop.Str("Waiting")}, nil, func() {
 			ui.Button("Pending").Disabled(true)
 		}, nil)
 	}, testkit.WithSize(390, 420))
@@ -223,7 +224,7 @@ func TestDialogHighContrastGlassOpacityAndPaintOnlyScrollDivider(t *testing.T) {
 	ttHC := testkit.New(t, func() {
 		theme.AdoptAppearance(ui.NewSignal(hc))
 		ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(hc.Theme.Background))
-		surface.Dialog(open, surface.DialogOptions{Title: "HC Dialog"}, func() {
+		surface.Dialog(open, surface.DialogOptions{Title: prop.Str("HC Dialog")}, func() {
 			ui.Text("Body")
 		}, nil, nil)
 	}, testkit.WithSize(520, 360), testkit.WithoutTheme())
@@ -249,7 +250,7 @@ func TestDialogHighContrastGlassOpacityAndPaintOnlyScrollDivider(t *testing.T) {
 		shown := ui.NewSignal(true)
 		tt := testkit.New(t, func() {
 			ui.Box().Style(s.Size(s.Fill, s.Fill), s.Background(s.RGB(20, 80, 180)))
-			surface.Dialog(shown, surface.DialogOptions{Title: "Glass"}, func() {
+			surface.Dialog(shown, surface.DialogOptions{Title: prop.Str("Glass")}, func() {
 				ui.Box().Style(s.Size(120, 80))
 			}, nil, nil)
 		}, testkit.WithSize(520, 360), testkit.WithAppearanceOptions(theme.AppearanceOptions{
@@ -266,7 +267,7 @@ func TestDialogHighContrastGlassOpacityAndPaintOnlyScrollDivider(t *testing.T) {
 	// Scrolling with nil scroll state keeps body geometry unchanged (paint-only divider).
 	scrollOpen := ui.NewSignal(true)
 	ttScroll := testkit.New(t, func() {
-		surface.Dialog(scrollOpen, surface.DialogOptions{Title: "Scroll Nil", Width: 360}, func() {
+		surface.Dialog(scrollOpen, surface.DialogOptions{Title: prop.Str("Scroll Nil"), Width: 360}, func() {
 			for i := range 20 {
 				ui.Text(fmt.Sprintf("Line %02d", i))
 			}
@@ -301,13 +302,13 @@ func TestDialogKeyboardEscapePreservesFocusVisible(t *testing.T) {
 			Style(s.FocusVisible(s.Background(fvColor))).
 			OnClick(func() { open.Set(true) })
 
-		surface.Dialog(open, surface.DialogOptions{Title: "Parent"}, func() {
+		surface.Dialog(open, surface.DialogOptions{Title: prop.Str("Parent")}, func() {
 			button.StyleButton(ui.Button("Open child"), button.Style{}).
 				Style(s.FocusVisible(s.Background(fvColor))).
 				AutoFocus().
 				OnClick(func() { child.Set(true) })
 
-			surface.Dialog(child, surface.DialogOptions{Title: "Child"}, func() {
+			surface.Dialog(child, surface.DialogOptions{Title: prop.Str("Child")}, func() {
 				ui.Text("Nested body")
 			}, func() {
 				button.StyleButton(ui.Button("Back"), button.Style{Variant: button.Primary}).
@@ -361,7 +362,7 @@ func TestDialogKeyboardEscapePreservesFocusVisible(t *testing.T) {
 		button.StyleButton(ui.Button("Open simple"), button.Style{Variant: button.Neutral}).
 			Style(s.FocusVisible(s.Background(fvColor))).
 			OnClick(func() { simpleOpen.Set(true) })
-		surface.Dialog(simpleOpen, surface.DialogOptions{Title: "Simple"}, func() {
+		surface.Dialog(simpleOpen, surface.DialogOptions{Title: prop.Str("Simple")}, func() {
 			ui.Text("Body")
 		}, nil, nil)
 	}, testkit.WithSize(720, 520), testkit.WithMode(theme.AppearanceLight))

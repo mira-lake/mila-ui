@@ -15,9 +15,7 @@ func TestWithParentCardClearsPoppedStackSlotsOnReturnAndPanic(t *testing.T) {
 		c := ui.Current()
 		withParentCard(c, st1, func() {
 			withParentCard(c, st2, func() {
-				parentCardMu.Lock()
 				backing = parentCardStack[:cap(parentCardStack)]
-				parentCardMu.Unlock()
 				if len(backing) < 2 || backing[0].c == nil || backing[1].c == nil || backing[0].st != st1 || backing[1].st != st2 {
 					t.Fatalf("expected two live stack entries, got %+v", backing)
 				}
@@ -25,9 +23,7 @@ func TestWithParentCardClearsPoppedStackSlotsOnReturnAndPanic(t *testing.T) {
 		})
 	}, 100, 60)
 
-	parentCardMu.Lock()
 	afterNormal := parentCardStack
-	parentCardMu.Unlock()
 	if afterNormal != nil {
 		t.Fatalf("expected nil parentCardStack after normal return, got len=%d cap=%d", len(afterNormal), cap(afterNormal))
 	}
@@ -48,9 +44,7 @@ func TestWithParentCardClearsPoppedStackSlotsOnReturnAndPanic(t *testing.T) {
 		}()
 		withParentCard(c, st1, func() {
 			withParentCard(c, st2, func() {
-				parentCardMu.Lock()
 				panicBacking = parentCardStack[:cap(parentCardStack)]
-				parentCardMu.Unlock()
 				panic("boom")
 			})
 		})
@@ -59,9 +53,7 @@ func TestWithParentCardClearsPoppedStackSlotsOnReturnAndPanic(t *testing.T) {
 	if !panicked {
 		t.Fatal("expected inner panic to unwind withParentCard")
 	}
-	parentCardMu.Lock()
 	afterPanic := parentCardStack
-	parentCardMu.Unlock()
 	if afterPanic != nil {
 		t.Fatalf("expected nil parentCardStack after panic unwind, got len=%d cap=%d", len(afterPanic), cap(afterPanic))
 	}

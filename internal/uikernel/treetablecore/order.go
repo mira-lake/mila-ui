@@ -4,13 +4,13 @@ import "sort"
 
 const maxPrepareOrderAttempts = 4
 
-type nodeOrder map[*Node][]Key
+type nodeOrder map[Key][]Key
 
 func (order nodeOrder) children(key Key) []Key {
-	if key.Notice {
+	if IsNoticeKey(key) {
 		return nil
 	}
-	return order[key.Row]
+	return order[key]
 }
 
 // OrderDirty reports whether PrepareOrder needs to recompute sibling ordering
@@ -67,14 +67,14 @@ func (t *Tree) PrepareOrder(sortOrder SortOrder, currentSort func() SortOrder, c
 		order := func(ids []string) ([]Key, bool) {
 			keys := make([]Key, len(ids))
 			for i, id := range ids {
-				keys[i] = Key{Row: nodes[id]}
+				keys[i] = RowKey(id)
 			}
 			if useCompare && len(keys) > 1 {
 				sort.SliceStable(keys, func(i, j int) bool {
 					if stale() {
 						return false
 					}
-					n := compare(activeSort.Column, keys[i].Row.ID, keys[j].Row.ID)
+					n := compare(activeSort.Column, KeyRowID(keys[i]), KeyRowID(keys[j]))
 					if stale() {
 						return false
 					}
@@ -103,9 +103,9 @@ func (t *Tree) PrepareOrder(sortOrder SortOrder, currentSort func() SortOrder, c
 				return false, nil, nil, SortOrder{}, 0
 			}
 			if n.Status != LoadReady {
-				keys = append(keys, Key{Row: n, Notice: true})
+				keys = append(keys, NoticeKey(n.ID))
 			}
-			childOrder[n] = keys
+			childOrder[RowKey(n.ID)] = keys
 		}
 		if allowCompare && stale() {
 			return false, nil, nil, SortOrder{}, 0
@@ -191,10 +191,16 @@ func (t *Tree) VisibleIndex(target Key, open Set) int {
 // VisibleKeys flattens the currently ordered tree using open into visible
 // preorder keys.
 func (t *Tree) VisibleKeys(open Set) []Key {
+	return t.AppendVisibleKeys(nil, open)
+}
+
+// AppendVisibleKeys appends the flattened visible preorder keys into dst so
+// callers can reuse backing storage across expand/collapse toggles.
+func (t *Tree) AppendVisibleKeys(dst []Key, open Set) []Key {
 	if t == nil || len(t.rootOrder) == 0 {
-		return nil
+		return dst[:0]
 	}
-	var out []Key
+	out := dst
 	var walk func([]Key)
 	walk = func(keys []Key) {
 		for _, key := range keys {
@@ -216,9 +222,13 @@ func (t *Tree) PruneOpen(oldOpen, nextOpen, lockedOpen Set, lockAll bool) {
 		return
 	}
 	for key := range oldOpen.All() {
-		if key.Row != nil && t.Branch(key.Row.ID) {
+		if IsNoticeKey(key) {
+			continue
+		}
+		id := KeyRowID(key)
+		if n := t.nodes[id]; n != nil && t.Branch(id) {
 			nextOpen.Add(key)
-			if lockedOpen != nil && (lockAll || key.Row.Disabled) {
+			if lockedOpen != nil && (lockAll || n.Disabled) {
 				lockedOpen.Add(key)
 			}
 		}

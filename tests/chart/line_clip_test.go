@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	native "github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func lineClipData(values []float64) chart.LineChartSnapshot {
@@ -30,8 +31,8 @@ func lineClipPlot(t *testing.T, values []float64, curve native.Curve, domain cha
 	if err := state.Replace(lineClipData(values)); err != nil {
 		t.Fatal(err)
 	}
-	tt := newPlotTester(t, func() {
-		chart.LineChart(&state, chart.LineChartOptions{Label: "Range", Range: &domain, Curve: curve, HideLegend: true, ReduceMotion: true})
+	tt := newReducedPlotTester(t, func() {
+		chart.LineChart(&state, chart.LineChartOptions{Label: prop.Str("Range"), Range: staticRange(&domain), Curve: curve, HideLegend: true})
 	}, 640, 400)
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Range")
 	if !ok {
@@ -109,11 +110,16 @@ func TestLineChartRangeClipGapsMarkersAndInput(t *testing.T) {
 		t.Fatal(err)
 	}
 	var inspected, activated string
-	opts := chart.LineChartOptions{Label: "Range", Range: &chart.LineChartRange{Min: -1, Max: 1}, HideLegend: true, ReduceMotion: true,
+	opts := chart.LineChartOptions{Label: prop.Str("Range"), Range: staticRange(&chart.LineChartRange{Min: -1, Max: 1}), HideLegend: true,
 		OnInspect: func(id string) { inspected = id }, OnActivate: func(id string) { activated = id }}
 	markers := ui.NewSignal(false)
-	opts.ShowPointsFunc = markers.Get
-	tt := newPlotTester(t, func() { chart.LineChart(&state, opts) }, 640, 400)
+	tt := newReducedPlotTester(t, func() {
+		ui.DynamicOn(markers.Get, func(show bool) {
+			o := opts
+			o.ShowPoints = show
+			chart.LineChart(&state, o)
+		})
+	}, 640, 400)
 	plot, ok := tt.AccessByRole(ui.RoleGroup, "Range")
 	if !ok {
 		t.Fatal("plot missing")
@@ -170,7 +176,7 @@ func TestLineChartRangeClipInterruptedMotion(t *testing.T) {
 		}
 	}
 	replace(-a, 3*a)
-	opts := chart.LineChartOptions{Label: "Range", Range: &chart.LineChartRange{Min: -1, Max: 1}, HideLegend: true}
+	opts := chart.LineChartOptions{Label: prop.Str("Range"), Range: staticRange(&chart.LineChartRange{Min: -1, Max: 1}), HideLegend: true}
 	view := func() { chart.LineChart(&state, opts) }
 	tt := newPlotTester(t, view, 640, 400)
 	tt.Advance(time.Second)

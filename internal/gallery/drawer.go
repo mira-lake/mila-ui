@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 )
 
@@ -38,7 +39,7 @@ func renderDrawer(index int, d *drawerDemo) {
 		ui.Text(text("Saved")).Role(ui.RoleStatus).Style(style.TextColor(style.Palette.TextMuted))
 	})
 
-	surface.Drawer(d.Open, surface.DrawerOptions{Title: text("Title"), Description: text("Description"), Side: surface.DrawerSide(index)}, func() {
+	surface.Drawer(d.Open, surface.DrawerOptions{Title: prop.Str(text("Title")), Description: prop.Str(text("Description")), Side: surface.DrawerSide(index)}, func() {
 		input.SettingRow(input.FieldOptions{Label: func() string { return text("Field") }, Stacked: true}, func() ui.Element {
 			field := input.Input(d.Draft, input.Options{Label: func() string { return text("Field") }})
 			if ui.Untrack(d.Scroll.Y) == 0 {
@@ -118,7 +119,7 @@ func (m *model) View() {
  ui.Show(m.Saved.Get, func() { ui.Text("Preferences saved").Role(ui.RoleStatus) })
 
  surface.Drawer(m.Open, surface.DrawerOptions{
-  Title: "Reading preferences", Description: "Prepare a comfortable workspace for your next reading session.", Side: surface.%s,
+  Title: prop.Str("Reading preferences"), Description: prop.Str("Prepare a comfortable workspace for your next reading session."), Side: surface.%s,
  }, func() {
   input.SettingRow(input.FieldOptions{Label: prop.Str("Workspace name"), Stacked: true}, func() ui.Element {
    field := input.Input(m.Draft, input.Options{Label: prop.Str("Workspace name")})

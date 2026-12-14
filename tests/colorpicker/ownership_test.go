@@ -18,11 +18,10 @@ func TestRejectedSwatchReorderKeepsFocus(t *testing.T) {
 	proposals := 0
 	tt := testkit.New(t, func() {
 		colorpicker.ColorPicker(state, col, colorpicker.Options{
-			SwatchesFunc:     swatches.Get,
-			ReduceMotion:     true,
+			Swatches:         swatches.Get,
 			OnSwatchesChange: func(next []s.Color) { proposals++ },
 		})
-	}, testkit.WithSize(440, 580))
+	}, testkit.WithSize(440, 580), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	if err := tt.Click("Select swatch #112233"); err != nil {
 		t.Fatal(err)
@@ -43,11 +42,10 @@ func TestNoOpColorEditPreservesHostColor(t *testing.T) {
 	changes := 0
 	tt := testkit.New(t, func() {
 		colorpicker.ColorPicker(state, col, colorpicker.Options{
-			ReduceMotion: true,
-			OnChange:     func(s.Color) { changes++ },
-			Swatches:     []s.Color{original.SRGB()},
+			OnChange: func(s.Color) { changes++ },
+			Swatches: staticSwatches(original.SRGB()),
 		})
-	}, testkit.WithSize(440, 580))
+	}, testkit.WithSize(440, 580), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	if err := tt.Click("Select swatch " + colorpicker.FormatColor(original, colorpicker.FormatHex)); err != nil {
 		t.Fatal(err)
@@ -71,10 +69,9 @@ func TestResetBeforeMountDoesNotFocusSwatch(t *testing.T) {
 	state.ResetDraft(col.Peek())
 	tt := testkit.New(t, func() {
 		colorpicker.ColorPicker(state, col, colorpicker.Options{
-			Swatches:     []s.Color{col.Peek()},
-			ReduceMotion: true,
+			Swatches: staticSwatches(col.Peek()),
 		})
-	}, testkit.WithSize(440, 580))
+	}, testkit.WithSize(440, 580), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	if tt.Focused("Select swatch #112233") {
 		t.Fatal("resetting a draft before first mount focused a swatch")
@@ -88,8 +85,7 @@ func TestRejectedSwatchDragCanChooseAnotherDestination(t *testing.T) {
 	var destinations []int
 	tt := testkit.New(t, func() {
 		colorpicker.ColorPicker(state, col, colorpicker.Options{
-			SwatchesFunc: swatches.Get,
-			ReduceMotion: true,
+			Swatches: swatches.Get,
 			OnSwatchesChange: func(next []s.Color) {
 				for i, swatch := range next {
 					if swatch == col.Peek() {
@@ -98,7 +94,7 @@ func TestRejectedSwatchDragCanChooseAnotherDestination(t *testing.T) {
 				}
 			},
 		})
-	}, testkit.WithSize(440, 580))
+	}, testkit.WithSize(440, 580), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	swatch, ok := tt.AccessByRole(ui.RoleButton, "Select swatch #112233")
 	if !ok {
@@ -124,7 +120,6 @@ func TestHostCanReplaceInteractiveColor(t *testing.T) {
 	proposals := 0
 	tt := testkit.New(t, func() {
 		colorpicker.ColorPicker(state, col, colorpicker.Options{
-			ReduceMotion: true,
 			OnChange: func(next s.Color) {
 				if col.Peek() != next {
 					t.Fatalf("callback ran before color adoption: color=%+v, next=%+v", col.Peek(), next)
@@ -133,7 +128,7 @@ func TestHostCanReplaceInteractiveColor(t *testing.T) {
 				col.Set(replacement)
 			},
 		})
-	}, testkit.WithSize(440, 580))
+	}, testkit.WithSize(440, 580), testkit.WithReduceMotion(true))
 	tt.SetLocale("en")
 	if err := tt.Click("Color value"); err != nil {
 		t.Fatal(err)
@@ -173,10 +168,9 @@ func BenchmarkColorPickerWarmFrames(b *testing.B) {
 			}
 			tt := testkit.New(b, func() {
 				colorpicker.ColorPicker(state, col, colorpicker.Options{
-					Swatches:     swatches,
-					ReduceMotion: true,
+					Swatches: staticSwatches(swatches...),
 				})
-			}, testkit.WithSize(440, 580))
+			}, testkit.WithSize(440, 580), testkit.WithReduceMotion(true))
 			tt.SetLocale("en")
 			b.ReportAllocs()
 			for b.Loop() {

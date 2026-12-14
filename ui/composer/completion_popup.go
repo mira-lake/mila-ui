@@ -132,7 +132,7 @@ func (b *composerBinding) renderPopup(card ui.Element) {
 	}
 
 	surface.PopoverWith(card, open, surface.PopoverOptions{
-		Role: ui.RolePopup, LabelFunc: func() string { return i18n.Text("composerCompletionPopupLabel", nil) },
+		Role: ui.RolePopup, Label: func() string { return i18n.Text("composerCompletionPopupLabel", nil) },
 		Configure: func(panel ui.Element) {
 			if clampedRoom && maxH <= 0 {
 				panel.Style(s.MaxHeight(0))

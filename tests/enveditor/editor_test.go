@@ -41,17 +41,19 @@ func setup(t *testing.T) (*fixture, *ui.Tester) {
 	f.rows = ui.NewSignalFunc(f.values, nil)
 	f.mode = ui.NewSignal(f.env)
 	tt := testkit.New(t, func() {
-		enveditor.Editor(&f.state, f.rows, enveditor.Options{Title: "Environment variables", EnvironmentFunc: f.mode.Get, OnChange: func(next []enveditor.Variable) {
-			f.onChange(next)
-			f.publish()
-		}}).ObserveInput(func(ev ui.InputEvent) {
-			if ev.Kind == ui.InputPointerUp {
-				f.update()
-			} else if ev.Kind == ui.InputText && f.afterEditor != nil {
-				fn := f.afterEditor
-				f.afterEditor = nil
-				fn()
-			}
+		ui.DynamicOn(f.mode.Get, func(env bool) {
+			enveditor.Editor(&f.state, f.rows, enveditor.Options{Title: prop.Str("Environment variables"), Environment: env, OnChange: func(next []enveditor.Variable) {
+				f.onChange(next)
+				f.publish()
+			}}).ObserveInput(func(ev ui.InputEvent) {
+				if ev.Kind == ui.InputPointerUp {
+					f.update()
+				} else if ev.Kind == ui.InputText && f.afterEditor != nil {
+					fn := f.afterEditor
+					f.afterEditor = nil
+					fn()
+				}
+			})
 		})
 	}, testkit.WithSize(680, 700)).Tester
 	tt.SetLocale("en")
@@ -605,7 +607,7 @@ func TestEnvEditorValidationUsesSemanticDangerTokens(t *testing.T) {
 				ui.Column().Style(st.Width(st.Fill), st.Height(st.Fill)).Style(st.Padding(16)).Style(st.Gap(12)).Style(st.Background(tok.Surface.Canvas)).Children(func() {
 					input.Input(ui.NewSignal(refVal), input.Options{Label: prop.Str("Reference invalid"), Invalid: prop.True})
 					enveditor.Editor(&state, source, enveditor.Options{
-						Title:       "Environment variables",
+						Title:       prop.Str("Environment variables"),
 						Environment: true,
 						OnChange:    func(next []enveditor.Variable) { values = next },
 					})

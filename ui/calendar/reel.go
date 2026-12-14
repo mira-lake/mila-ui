@@ -6,6 +6,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/calendarcore"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 // DateReelLayout selects date-and-time or time-only drums.
@@ -51,58 +52,36 @@ type DateReelPreset struct {
 // presets edits only the local draft until Confirm is activated. A zero value
 // means absent and seeds the initial draft from Today (or Context.Now) in that
 // seed's time.Location without mutating value during rendering.
-// Optional *Func fields override their static counterparts reactively when non-nil.
+// Apply disabled state via the returned element's .Disabled(...) method and
+// reduced motion via window preferences, motion.Adopt, or theme.WithReducedMotion.
 type DateReelOptions struct {
 	// Title is an optional eyebrow heading above the live summary.
-	Title     string
-	TitleFunc func() string
+	Title prop.Text
 	// Label names the picker group for assistive technology.
-	Label     string
-	LabelFunc func() string
+	Label prop.Text
 	// ConfirmLabel overrides the primary confirm action text.
-	ConfirmLabel     string
-	ConfirmLabelFunc func() string
+	ConfirmLabel prop.Text
 	// CancelLabel overrides the optional reset/cancel action text.
-	CancelLabel     string
-	CancelLabelFunc func() string
+	CancelLabel prop.Text
 	// Layout chooses relative days, month/day/year, or time-only drums.
-	Layout     DateReelLayout
-	LayoutFunc func() DateReelLayout
+	Layout DateReelLayout
 	// Clock chooses locale-automatic, 12-hour, or 24-hour time drums.
-	Clock     DateReelClock
-	ClockFunc func() DateReelClock
+	Clock DateReelClock
 	// MinuteStep is the finite minute interval (1, 5, 10, 15, 20, or 30; 0 defaults to 5).
-	MinuteStep     int
-	MinuteStepFunc func() int
+	MinuteStep int
 	// Constraints limits selectable civil dates via inclusive Min/Max and DisabledDate.
 	// DateReelTime ignores these constraints because it does not edit dates.
-	Constraints     DateConstraints
-	ConstraintsFunc func() DateConstraints
+	Constraints func() DateConstraints
 	// Today provides a deterministic local reference moment and fallback Location.
-	Today     time.Time
-	TodayFunc func() time.Time
+	Today func() time.Time
 	// Presets supplies optional quick-pick moments in the footer.
-	Presets     []DateReelPreset
-	PresetsFunc func() []DateReelPreset
+	Presets func() []DateReelPreset
 	// Accent overrides the focused lens text and active preset highlight color.
-	Accent     s.Color
-	AccentFunc func() s.Color
-	// Disabled blocks all interaction and halts active reel motion.
-	Disabled     bool
-	DisabledFunc func() bool
+	Accent func() s.Color
 	// ReadOnly allows focus inspection without modifying the draft or confirming.
-	ReadOnly     bool
-	ReadOnlyFunc func() bool
-	// ReduceMotion disables inertia, stagger, and spring travel, snapping at once.
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	ReadOnly prop.Bool
 	// ShowCancel renders an explicit reset/cancel button beside Confirm.
-	ShowCancel     bool
-	ShowCancelFunc func() bool
-	// StateFunc optionally supplies a reactive *DateReelState overriding state.
-	StateFunc func() *DateReelState
-	// ValueFunc optionally supplies a reactive *ui.Signal[time.Time] overriding value.
-	ValueFunc func() *ui.Signal[time.Time]
+	ShowCancel bool
 	// OnConfirm runs after value is updated when the user activates Confirm.
 	OnConfirm func(time.Time)
 	// OnCancel runs when the optional cancel/reset button is activated.
@@ -116,6 +95,7 @@ type DateReelState struct {
 	metrics  reelMetricsCache
 	rev      *ui.Signal[uint64]
 	draftSig *ui.Signal[time.Time]
+	owner    *reelCardCtrl
 }
 
 // Draft returns the current uncommitted date-time candidate reactively, or zero

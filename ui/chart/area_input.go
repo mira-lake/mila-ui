@@ -4,6 +4,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 )
 
 type plotInspection interface {
@@ -29,7 +30,7 @@ type plotInput struct {
 	owner             plotInspection
 	pointer           *chartcore.PlotPointer
 	updates           *changes
-	disabled          func() bool
+	disabled          ui.Reader[bool]
 	inspect, activate func(string)
 	reading           func() string
 	navigation        func(ui.Key) chartcore.KeyAction
@@ -57,10 +58,21 @@ func (in plotInput) bind(area ui.Element) {
 			old.Inspect("")
 		}
 	})
-	var held bool
-	var last plotEvent
+	var (
+		held           bool
+		releaseEnabled bool
+		last           plotEvent
+	)
+	area.ObserveInput(func(ev ui.InputEvent) {
+		if ev.Button == 0 && ev.Kind == ui.InputPointerUp {
+			releaseEnabled = !ev.Canceled
+		}
+	})
+	ui.OnCleanup(func() {
+		area = ui.Element{}
+	})
 	available := func() bool {
-		return area.Valid() && binding.Owner() == in.owner && shown.Peek() && !c.WindowHidden().Peek() && c.WindowActive().Peek() && !ui.Untrack(in.disabled)
+		return area.Valid() && binding.Owner() == in.owner && shown.Peek() && !c.WindowHidden().Peek() && c.WindowActive().Peek() && !in.disabled.Peek()
 	}
 	dispatch := func(ev plotEvent) {
 		if binding.Owner() != in.owner {
@@ -85,14 +97,15 @@ func (in plotInput) bind(area ui.Element) {
 	}
 	cancel := func(off, blur bool) {
 		held = false
+		releaseEnabled = false
 		last = plotEvent{}
 		dispatch(plotEvent{off: off, blur: blur, cancel: true})
 		ptr.Held, ptr.Canceled = false, false
 	}
 	ui.Watch(func() bool {
-		return c.WindowHidden().Get() || !c.WindowActive().Get() || in.disabled() || !shown.Get()
+		return c.WindowHidden().Get() || !c.WindowActive().Get() || in.disabled.Get() || !shown.Get()
 	}, func(off, prev bool) {
-		if off && (prev != off && area.LayoutBounds().W > 0 || ui.Untrack(in.disabled)) {
+		if off && (prev != off && area.Valid() && area.LayoutBounds().W > 0 || in.disabled.Peek()) {
 			cancel(true, false)
 		}
 	})
@@ -115,20 +128,23 @@ func (in plotInput) bind(area ui.Element) {
 		}
 	})
 	move := func(wx, wy float32, press, release, touch bool) {
-		x, y, ok := area.WindowToLocal(wx, wy)
+		x, y, w, h, ok := paintutil.LocalPoint(area, wx, wy)
 		if !ok || !available() {
 			if held {
 				cancel(true, false)
 			}
 			return
 		}
-		b := area.LayoutBounds()
-		over := x >= 0 && y >= 0 && x < b.W && y < b.H
-		moved := ptr.UpdatePosition(wx, wy, b.W, b.H)
+		over := paintutil.Inside(x, y, w, h)
+		if release && over && !releaseEnabled {
+			cancel(true, false)
+			return
+		}
+		moved := ptr.UpdatePosition(wx, wy, w, h)
 		if !press && !release && !moved {
 			return
 		}
-		last = plotEvent{x: x, y: y, w: b.W, h: b.H, over: over}
+		last = plotEvent{x: x, y: y, w: w, h: h, over: over}
 		ev := last
 		ev.held, ev.press, ev.touch, ev.click, ev.moved = held, press, touch, release && over, moved
 		dispatch(ev)
@@ -152,6 +168,7 @@ func (in plotInput) bind(area ui.Element) {
 				return
 			}
 			held = true
+			releaseEnabled = false
 		case ui.PointerMove:
 			if !held {
 				return
@@ -199,7 +216,7 @@ func (in plotInput) bind(area ui.Element) {
 	})
 }
 
-func trendInput(area ui.Element, s *LineChartState, o LineChartOptions, disabled func() bool, line bool, reading func() string) {
+func trendInput(area ui.Element, s *LineChartState, o LineChartOptions, disabled ui.Reader[bool], line bool, reading func() string) {
 	var ptr chartcore.PlotPointer
 	in := plotInput{owner: s, updates: &s.updates, pointer: &ptr, disabled: disabled, inspect: o.OnInspect, activate: o.OnActivate, reading: reading, navigation: horizontalKeys}
 	in.step = func(e plotEvent) (string, bool) {

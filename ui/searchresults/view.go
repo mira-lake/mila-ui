@@ -18,28 +18,24 @@ import (
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
-// Options composes a persistent search workspace. Width is the available
-// parent content width in DIPs. Below 700 DIPs, selection enters the reader
-// and Back returns to the list. Height defaults to 460. Each non-nil Func
-// overrides the corresponding fixed value while mounted.
+// Options composes a persistent search workspace. Width is an optional fixed
+// content width in DIPs; zero fills the available parent width and observes
+// layout size. Below 700 DIPs, selection enters the reader and Back returns to
+// the list. Height defaults to 460 when zero.
 //
 // OnSearch runs on submission after Begin. OnOpen is an explicit intent
 // for the original versioned hit. A nil callback disables its action.
 // Preview mounts once per visited document in the batch. Return the native
 // reader for focus, bind its height and use Preview.OnReveal for selection.
 type Options struct {
-	Width, Height         float32
-	WidthFunc, HeightFunc func() float32
-	ReduceMotion          bool
-	ReduceMotionFunc      func() bool
+	Width, Height float32
 	// IconTint scales file icon color from neutral to vivid. The zero
 	// value uses theme.DefaultTintPercent.
-	IconTint           theme.Tint
-	IconTintFunc       func() theme.Tint
-	OnSearch           func(Request)
-	SearchDisabledFunc func() bool
-	OnOpen             func(Result)
-	Preview            func(Preview) ui.Element
+	IconTint       theme.Tint
+	OnSearch       func(Request)
+	SearchDisabled prop.Bool
+	OnOpen         func(Result)
+	Preview        func(Preview) ui.Element
 }
 
 const (
@@ -55,38 +51,21 @@ type geometry struct {
 	narrow                         bool
 }
 
-func (o Options) geometry() geometry {
-	width, height := readers.Resolve(o.Width, o.WidthFunc), readers.Resolve(o.Height, o.HeightFunc)
-	if !(width > 0 && width <= math.MaxFloat32) {
-		width = 0
-	}
-	if !(height > 0 && height <= math.MaxFloat32) {
-		height = 460
-	}
-	g := geometry{width: width, height: height, footer: 32, narrow: width < 700}
-	if width < 400 {
-		g.footer = 52
-	}
-	g.content = height - 2*panelBorder - searchBarHeight - readerToolsHeight - 2*readerPadding - g.footer
-	if g.narrow {
-		g.content -= statusBarHeight
-	}
-	g.content = max(40, g.content)
-	return g
-}
-
 type panelView struct {
 	state                         *State
 	options                       Options
-	geo                           ui.Reader[geometry]
+	readGeo                       func() geometry
 	tokens                        ui.Reader[*theme.Tokens]
 	batch                         ui.Reader[uint64]
-	selected                      ui.Reader[selectionKey]
+	selSerial                     ui.Reader[uint64]
+	selDoc                        ui.Reader[*Document]
 	preview                       *ui.Signal[bool]
 	hidden, visible               ui.Reader[bool]
+	effDis                        ui.Reader[bool]
+	disProbe                      ui.Element
+	disFlips                      uint64
 	text                          func(string) string
 	list, right, backButton, root ui.Element
-	probe                         *paintutil.HostProbe
 	readers                       map[*Document]ui.Element
 	displayed                     uint64
 }
@@ -95,12 +74,9 @@ func (v *panelView) label(key string) func() string {
 	return func() string { return v.text(key) }
 }
 
-func (v *panelView) narrow() bool  { return v.geo.Get().narrow }
+func (v *panelView) narrow() bool  { return v.readGeo().narrow }
 func (v *panelView) reading() bool { return v.narrow() && v.preview.Get() }
-func (v *panelView) hasHit() bool  { return v.selected.Get().hit.document != nil }
-func (v *panelView) reduce() bool {
-	return readers.Resolve(v.options.ReduceMotion, v.options.ReduceMotionFunc)
-}
+func (v *panelView) hasHit() bool  { return v.selDoc.Get() != nil }
 
 func (v *panelView) listBackground() s.Color {
 	t := v.tokens.Get()
@@ -118,12 +94,6 @@ func (v *panelView) divider() s.Color {
 	return t.Border.Hairline
 }
 
-func (v *panelView) muted() s.Color { return v.tokens.Get().Text.Muted }
-
-func (v *panelView) style(fn func(*theme.Tokens) s.Attr) s.Attr {
-	return s.Dynamic(func() s.Attr { return fn(v.tokens.Get()) })
-}
-
 // Panel mounts a query editor, native virtual list and retained preview.
 // List arrows and Home/End select without opening. Enter enters preview,
 // Alt+Enter opens the source. Escape backs out one focused region at a time.
@@ -134,59 +104,131 @@ func Panel(st *State, o Options) ui.Element {
 	st.init()
 	c := ui.Current()
 	locale := ui.NewMemo(c.Locale)
-	v := &panelView{state: st, options: o, geo: readers.Memo(o.geometry),
-		preview: ui.NewSignal(false), hidden: c.WindowHidden(), readers: make(map[*Document]ui.Element),
-		text: func(key string) string { return i18n.TextFor(locale.Get(), "searchResults"+key, nil) },
+	staticW := o.Width
+	if !(staticW > 0 && staticW <= math.MaxFloat32) {
+		staticW = 0
 	}
+	staticH := o.Height
+	if !(staticH > 0 && staticH <= math.MaxFloat32) {
+		staticH = 460
+	}
+
 	root := ui.Column()
-	v.root = root
-	v.probe = paintutil.NewHostProbe(false, nil, nil)
-	v.probe.Attach(root)
-	v.tokens = v.probe.Tokens()
-	v.batch = ui.NewMemo(func() uint64 { st.track(); return st.batch })
-	v.selected = readers.Memo(func() selectionKey { st.track(); st.query.Get(); return st.selection() })
-	root.Style(s.MaxWidth(s.Fill), s.MinWidth(0), s.BorderWidth(panelBorder), s.Overflow(s.Clip), s.Dynamic(func() s.Attr {
-		g, t := v.geo.Get(), v.tokens.Get()
-		border := t.Border.Subtle
-		if t.Traits.StrongBorders {
-			border = t.Border.Base
+	rootSize := root.Size()
+	readGeo := func() geometry {
+		sz := rootSize.Get()
+		w := sz.Width
+		if !(w > 0 && w <= math.MaxFloat32) {
+			if staticW > 0 {
+				w = staticW
+			} else if cw := c.Size().Get().Width; cw > 0 {
+				w = cw
+			}
 		}
-		return s.Of(s.Width(g.width), s.Height(g.height), s.Background(t.Surface.Overlay), s.BorderColor(border), s.Radius(t.Radius.Panel))
-	}))
+		h := sz.Height
+		if !(h > 0 && h <= math.MaxFloat32) {
+			h = staticH
+		}
+		g := geometry{width: w, height: h, footer: 32, narrow: w < 700}
+		if w < 400 {
+			g.footer = 52
+		}
+		g.content = h - 2*panelBorder - searchBarHeight - readerToolsHeight - 2*readerPadding - g.footer
+		if g.narrow {
+			g.content -= statusBarHeight
+		}
+		g.content = max(40, g.content)
+		return g
+	}
+
+	v := &panelView{
+		state:    st,
+		options:  o,
+		readGeo:  readGeo,
+		preview:  ui.NewSignal(false),
+		hidden:   c.WindowHidden(),
+		readers:  make(map[*Document]ui.Element),
+		text:     func(key string) string { return i18n.TextFor(locale.Get(), "searchResults"+key, nil) },
+		root:     root,
+		tokens:   paintutil.ObserveTheme(root),
+		effDis:   paintutil.EffectiveDisabled(root),
+		disProbe: paintutil.DisabledProbe(root),
+	}
+	readers.WatchBool(v.effDis.Get, func(_, _ bool) { v.disFlips++ })
+	v.batch = ui.NewMemo(func() uint64 { st.track(); return st.batch })
+	v.selSerial = ui.NewMemo(func() uint64 { st.track(); st.query.Get(); return st.selection().serial })
+	v.selDoc = ui.NewMemo(func() *Document { st.track(); st.query.Get(); return st.selection().hit.document })
+
+	ui.OnCleanup(func() {
+		v.list = ui.Element{}
+		v.right = ui.Element{}
+		v.backButton = ui.Element{}
+		v.root = ui.Element{}
+		v.disProbe = ui.Element{}
+		clear(v.readers)
+	})
+
+	widthAttr := s.Width(s.Fill)
+	if staticW > 0 {
+		widthAttr = s.Width(staticW)
+	}
+	root.Style(
+		widthAttr,
+		s.Height(staticH),
+		s.MaxWidth(s.Fill),
+		s.MinWidth(0),
+		s.BorderWidth(panelBorder),
+		s.Overflow(s.Clip),
+		s.Background(func() s.Color { return v.tokens.Get().Surface.Overlay }),
+		s.BorderColor(func() s.Color {
+			t := v.tokens.Get()
+			if t.Traits.StrongBorders {
+				return t.Border.Base
+			}
+			return t.Border.Subtle
+		}),
+		paintutil.PanelRadius(v.tokens),
+	)
 	v.visible = root.InView(ui.InViewOptions{})
 	root.Children(func() {
 		v.searchBar()
 		v.watchNavigation()
-		ui.Show(v.narrow, v.statusBar)
+		ui.Show(func() bool { return v.narrow() }, func() { v.statusBar() })
 		body := ui.Row().Style(s.Width(s.Fill), s.Grow(1), s.MinHeight(0))
 		// A receipt can land in the capture phase of a key aimed at
 		// the previous frame. Bind actions to what was actually painted.
-		readers.WatchSnapshot(v.selected.Get, func(_, _ selectionKey) { body.Repaint() })
+		readers.WatchUint64(v.selSerial.Get, func(_, _ uint64) { body.Repaint() })
 		body.Draw(func(*ui.Painter, ui.Rect) {
-			v.displayed = v.selected.Peek().serial
+			v.displayed = v.selSerial.Peek()
 		})
 		body.Children(func() {
-			left := ui.Column().Style(s.MinWidth(0), s.Height(s.Fill), s.Background(v.listBackground), s.Overflow(s.Clip), s.Dynamic(func() s.Attr {
-				g := v.geo.Get()
-				if g.narrow {
-					return s.Grow(1)
-				}
-				edge := s.BorderWidth(0, 1, 0, 0)
-				if c.Direction() == ui.RightToLeft {
-					edge = s.BorderWidth(0, 0, 0, 1)
-				}
-				return s.Of(s.Width(g.width*.40), s.NoShrink(true), edge, s.BorderColor(v.divider()))
-			})).Hidden(v.reading)
+			left := ui.Column().Style(
+				s.MinWidth(0),
+				s.Height(s.Fill),
+				s.Background(func() s.Color { return v.listBackground() }),
+				s.Overflow(s.Clip),
+				s.Dynamic(func() s.Attr {
+					g := v.readGeo()
+					if g.narrow {
+						return s.Grow(1)
+					}
+					edge := s.BorderWidth(0, 1, 0, 0)
+					if c.Direction() == ui.RightToLeft {
+						edge = s.BorderWidth(0, 0, 0, 1)
+					}
+					return s.Of(s.Width(g.width*.40), s.NoShrink(true), edge, s.BorderColor(v.divider()))
+				}),
+			).Hidden(func() bool { return v.reading() })
 			FadePreview(left, func() uint64 {
 				batch := v.batch.Get()
 				if v.reading() || st.searchID == nil || !v.visible.Get() || v.hidden.Get() {
 					return 0
 				}
 				return batch
-			}, v.reduce)
+			})
 			left.Children(func() {
-				ui.Show(func() bool { return !v.narrow() }, v.statusBar)
-				ui.Show(v.empty, v.emptyState)
+				ui.Show(func() bool { return !v.narrow() }, func() { v.statusBar() })
+				ui.Show(func() bool { return v.empty() }, func() { v.emptyState() })
 				v.matches()
 			})
 			v.reader()
@@ -221,33 +263,31 @@ func (v *panelView) barStyle(height, padY, gap float32) s.Attr {
 	return s.Of(
 		s.Width(s.Fill), s.Height(height), s.NoShrink(true),
 		s.Padding(padY, 12), s.Gap(gap), s.Align(s.Center),
-		s.BorderWidth(0, 0, 1, 0), s.BorderColor(v.divider),
+		s.BorderWidth(0, 0, 1, 0), s.BorderColor(func() s.Color { return v.divider() }),
 	)
 }
 
 func (v *panelView) statusBar() {
-	status := ui.NewMemo(v.status)
-	ui.Row().Style(v.barStyle(statusBarHeight, 0, 6), s.Background(v.listBackground)).Children(func() {
-		ui.Show(v.state.Loading, func() {
-			theme.WithReducedMotion(readers.Func[bool](v.reduce), func() {
-				spinner.Spinner(spinner.Options{Size: spinner.XSmall}).AccessHidden(true)
-			}).Style(s.NoShrink(true))
+	status := ui.NewMemo(func() string { return v.status() })
+	ui.Row().Style(v.barStyle(statusBarHeight, 0, 6), s.Background(func() s.Color { return v.listBackground() })).Children(func() {
+		ui.Show(func() bool { return v.state.Loading() }, func() {
+			spinner.Spinner(spinner.Options{Size: spinner.XSmall}).Style(s.NoShrink(true)).AccessHidden(true)
 		})
 		ui.Text(status).Style(
 			s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"),
-			paintutil.CaptionSize(v.tokens), s.TextColor(v.muted),
+			paintutil.CaptionSize(v.tokens), paintutil.MutedText(v.tokens),
 		).Tooltip(status).Role(ui.RoleStatus)
 	})
 }
 
 func (v *panelView) hints() {
 	ui.Row().Style(
-		s.Height(func() float32 { return v.geo.Get().footer }), s.NoShrink(true), s.Width(s.Fill),
+		s.Height(func() float32 { return v.readGeo().footer }), s.NoShrink(true), s.Width(s.Fill),
 		s.Padding(0, 12), s.GapX(14), s.GapY(4), s.Align(s.Center), s.AlignContent(s.Center), s.Wrap(true),
-		s.Background(v.listBackground), s.BorderWidth(1, 0, 0, 0), s.BorderColor(v.divider), s.Overflow(s.Clip),
+		s.Background(func() s.Color { return v.listBackground() }), s.BorderWidth(1, 0, 0, 0), s.BorderColor(func() s.Color { return v.divider() }), s.Overflow(s.Clip),
 	).Children(func() {
 		ui.Show(func() bool { return !v.hasHit() && !v.searchDisabled() }, func() { v.hint("Search", "Enter") })
-		ui.Show(v.hasHit, func() {
+		ui.Show(func() bool { return v.hasHit() }, func() {
 			reader := func() bool { return v.reading() || v.right.FocusWithin() }
 			ui.Show(reader, func() { v.hint("HintBack", "Esc") })
 			ui.Show(func() bool { return !reader() }, func() {
@@ -268,32 +308,50 @@ func (v *panelView) hint(key string, keys ...string) {
 		for _, k := range keys {
 			shortcut.Kbd(k, shortcut.KbdOptions{Size: shortcut.CapSmall, Muted: prop.True}).AccessHidden(true)
 		}
-		ui.Text(v.label(key)).Style(s.MinWidth(0), paintutil.MicroSize(v.tokens), s.TextColor(v.muted), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
+		ui.Text(v.label(key)).Style(s.MinWidth(0), paintutil.MicroSize(v.tokens), paintutil.MutedText(v.tokens), s.SingleLine(true), s.Ellipsis("…")).AccessHidden(true)
 	})
 }
 
 // FadePreview binds a finite paint-only fade to changes of a reveal serial.
-// Zero stops a running fade. Reduced motion consumes new reveals immediately.
-func FadePreview[V ui.BoolValue](e ui.Element, reveal func() uint64, reduceMotion V) {
+// Zero stops a running fade. Reduced motion, hidden/inactive windows, and
+// offscreen elements consume new reveals immediately without scheduling frames.
+func FadePreview(e ui.Element, reveal func() uint64) {
 	opacity := ui.NewAnimated(1, ui.Animation{Duration: 100 * time.Millisecond})
-	mountFadePreview(e, opacity, reveal, motion.Reduced(reduceMotion))
+	mountFadePreview(e, opacity, reveal)
 }
 
-func mountFadePreview(e ui.Element, opacity *ui.Animated, reveal func() uint64, reduced ui.Reader[bool]) {
+func mountFadePreview(e ui.Element, opacity *ui.Animated, reveal func() uint64) {
+	c := ui.Current()
+	reduced := motion.Reduced(false)
+	winHidden := c.WindowHidden()
+	winActive := c.WindowActive()
+	inView := e.InView(ui.InViewOptions{})
 	e.Style(ui.LiveOpacity(opacity))
-	type target struct {
-		serial  uint64
-		reduced bool
-	}
-	var consumed uint64
-	readers.WatchSnapshot(func() target { return target{reveal(), reduced.Get()} }, func(now, _ target) {
-		if now.serial == 0 {
+	var (
+		curSerial uint64
+		curStop   bool
+		fadeRev   uint64
+		consumed  uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		var serial uint64
+		if reveal != nil {
+			serial = reveal()
+		}
+		stop := reduced.Get() || winHidden.Get() || !winActive.Get() || !inView.Get()
+		if serial != curSerial || stop != curStop {
+			curSerial, curStop = serial, stop
+			fadeRev++
+		}
+		return fadeRev
+	}, func(_, _ uint64) {
+		if curSerial == 0 {
 			opacity.Jump(1)
 			return
 		}
-		fresh := consumed != now.serial
-		consumed = now.serial
-		if now.reduced {
+		fresh := consumed != curSerial
+		consumed = curSerial
+		if curStop {
 			opacity.Jump(1)
 		} else if fresh {
 			opacity.Jump(.82)

@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui/chart"
 	"github.com/mira-lake/mila-ui/internal/uikernel/chartcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -20,9 +21,20 @@ type barMark struct {
 	horizontal, hairline, zero, target bool
 	corners                            chartcore.BarCornerMask
 }
+
+// barHitMark stores the per-category hit-testable subset of a non-target,
+// non-zero bar mark so hover hit-testing resolves by category index in O(series).
+type barHitMark struct {
+	series   int
+	category chartcore.Span
+	numeric  chartcore.Span
+	hairline bool
+}
+
 type barMarks struct {
 	keys    []string
 	byKey   map[string]barMark
+	byCat   [][]barHitMark
 	tops    []chartcore.BarFootprint
 	started time.Time
 }
@@ -32,11 +44,41 @@ func (m *barMarks) add(key string, v barMark) {
 	v.fromX, v.fromY = v.x, v.y
 	m.keys = append(m.keys, key)
 	m.byKey[key] = v
+	if !v.zero && !v.target && v.index >= 0 && v.index < len(m.byCat) {
+		m.byCat[v.index] = append(m.byCat[v.index], barHitMark{
+			series:   v.series,
+			category: v.category,
+			numeric:  v.numeric,
+			hairline: v.hairline,
+		})
+	}
+}
+
+// hitSeries resolves the emphasized series ID for category index catIdx at
+// local pointer coordinates (x, y), scanning only marks belonging to catIdx
+// in reverse draw order so overlapping marks keep exact top-most precedence.
+func (m *barMarks) hitSeries(catIdx int, x, y, w, h float32, horizontal bool, series []chartcore.TrendSeries) string {
+	if m == nil || catIdx < 0 || catIdx >= len(m.byCat) || w <= 0 || h <= 0 {
+		return ""
+	}
+	hits := m.byCat[catIdx]
+	if len(hits) == 0 {
+		return ""
+	}
+	cat, val := chartcore.BarPointerCoords(x, y, w, h, horizontal)
+	for j := len(hits) - 1; j >= 0; j-- {
+		hm := hits[j]
+		if chartcore.HitTestBarMark(cat, val, hm.category, hm.numeric, hm.hairline) {
+			if hm.series >= 0 && hm.series < len(series) {
+				return series[hm.series].ID
+			}
+		}
+	}
+	return ""
 }
 
 func (state *BarChartState) makeMarks(d *barModel, o BarChartOptions, format func(float64) string, segLayout *chartcore.BarSegmentedLayout) *barMarks {
 	s := &state.core.Trend
-	o.Horizontal = d.horizontal
 	g, value, band := d.geometry, d.value, state.core.Categories.Band
 	points, seriesList, visible := s.Points(), s.Series(), s.VisibleCount()
 	mode := chartcore.BarMode(o.Mode)
@@ -48,7 +90,10 @@ func (state *BarChartState) makeMarks(d *barModel, o BarChartOptions, format fun
 	state.syncBarCacheRevision()
 	useCachedLabels := o.FormatValue == nil
 	zeroOutside := value.At(0) < 0 || value.At(0) > 1
-	result := &barMarks{byKey: make(map[string]barMark)}
+	result := &barMarks{
+		byKey: make(map[string]barMark),
+		byCat: make([][]barHitMark, len(points)),
+	}
 	trackFootprints := !o.Horizontal
 	if trackFootprints {
 		result.tops = state.core.ResetBarTops()
@@ -202,7 +247,7 @@ func (m *barMarks) draw(p *ui.Painter, r ui.Rect, q float32, state *BarChartStat
 		color := t.Chart.Grid
 		if !v.zero {
 			ser := s.Series()[v.series]
-			color = p.Theme().Resolve(barSeriesColor(s, state.seriesColors, *t, v.series, ser.Values[v.index], o.NegativeColor))
+			color = paintutil.Color(p.Theme(), barSeriesColor(s, state.seriesColors, *t, v.series, ser.Values[v.index], o.NegativeColor))
 			if highlight != "" && highlight != ser.ID {
 				color = color.Mix(t.Surface.Canvas, .78)
 			}

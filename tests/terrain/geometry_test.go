@@ -8,6 +8,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/terrain"
 )
 
@@ -17,8 +19,8 @@ func TestTerrainTopViewPicksEveryOriginalHour(t *testing.T) {
 	s := terrainFixture(t)
 	s.TopView = true
 	selected := ""
-	tt := newPlotTester(t, func() {
-		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", ReduceMotion: true, OnSelect: func(h terrain.TerrainHour) { selected = h.ID }})
+	tt := newReducedPlotTester(t, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Unit: prop.Str("sessions"), OnSelect: func(h terrain.TerrainHour) { selected = h.ID }}).Label("Activity")
 	}, 800, 600)
 	tt.Frame()
 	stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
@@ -51,8 +53,8 @@ func TestTerrainClickDuringZoomKeepsTheVisibleHour(t *testing.T) {
 	var selected terrain.TerrainHour
 	tt := newPlotTester(t, func() {
 		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{
-			Label: "Activity", Unit: "sessions", OnSelect: func(h terrain.TerrainHour) { selected = h },
-		})
+			Unit: prop.Str("sessions"), OnSelect: func(h terrain.TerrainHour) { selected = h },
+		}).Label("Activity")
 	}, 800, 600)
 	tt.Advance(time.Second)
 	for i := 0; i < 12 && !tt.Focused("活动地形舞台"); i++ {
@@ -84,8 +86,8 @@ func TestTerrainClickDuringZoomKeepsTheVisibleHour(t *testing.T) {
 
 func TestTerrainDragFollowsGrabOncePerInput(t *testing.T) {
 	s := terrainFixture(t)
-	tt := newPlotTester(t, func() {
-		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+	tt := newReducedPlotTester(t, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{}).Label("Activity")
 	}, 800, 600)
 	tt.Frame()
 	stage, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
@@ -126,8 +128,8 @@ func TestTerrainWindowHideCancelsOrbitAndActivation(t *testing.T) {
 	s := terrainFixture(t)
 	s.TopView = true
 	calls := 0
-	tt := newPlotTester(t, func() {
-		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{ReduceMotion: true, OnSelect: func(terrain.TerrainHour) { calls++ }})
+	tt := newReducedPlotTester(t, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{OnSelect: func(terrain.TerrainHour) { calls++ }})
 	}, 800, 600)
 	tt.Frame()
 	stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
@@ -156,9 +158,9 @@ func TestTerrainScaledPointerPicksPaintedHour(t *testing.T) {
 	s := terrainFixture(t)
 	s.TopView = true
 	var selected terrain.TerrainHour
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		ui.Column().Style(style.Width(style.Fill)).Style(style.Scale(.5)).Children(func() {
-			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{ReduceMotion: true, OnSelect: func(h terrain.TerrainHour) { selected = h }})
+			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{OnSelect: func(h terrain.TerrainHour) { selected = h }})
 		})
 	}, 800, 600)
 	tt.Frame()
@@ -181,8 +183,9 @@ func TestTerrainSceneCacheInvalidatesPresentationInputs(t *testing.T) {
 	reduced := ui.NewSignal(false)
 	width := ui.NewSignal(float32(800))
 	tt := newPlotTester(t, func() {
+		motion.Adopt(func() motion.Policy { return motion.Policy{ReduceMotion: reduced.Get()} })
 		ui.Box().Style(style.Width(width)).Children(func() {
-			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotionFunc: reduced.Get})
+			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{}).Label("Activity")
 		})
 	}, 800, 600)
 	wave := bytes.Clone(tt.Image().Pix)

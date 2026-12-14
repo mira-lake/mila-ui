@@ -41,7 +41,9 @@ type ActivityTerrainState struct {
 	// can also be used to prepare the next Replace input.
 	adopted      terrainWeek
 	dataRevision uint64
-	updates      *ui.Signal[terrainVersion]
+	revSig       *ui.Signal[uint64]
+	selSig       *ui.Signal[string]
+	topSig       *ui.Signal[bool]
 	owner        *ActivityTerrainState
 }
 
@@ -160,19 +162,20 @@ func (s *ActivityTerrainState) Hour(day, hour int) (TerrainHour, bool) {
 	return h, h.ID != ""
 }
 
-type terrainVersion struct {
-	revision uint64
-	selected string
-	top      bool
-}
-
-func (s *ActivityTerrainState) version() terrainVersion {
-	return terrainVersion{s.dataRevision, s.Selected, s.TopView}
+func (s *ActivityTerrainState) ensureSignals() {
+	if s.owner != s || s.revSig == nil {
+		s.owner = s
+		s.revSig = ui.NewSignal(s.dataRevision)
+		s.selSig = ui.NewSignal(s.Selected)
+		s.topSig = ui.NewSignal(s.TopView)
+	}
 }
 
 func (s *ActivityTerrainState) publish() {
-	if s.owner == s && s.updates != nil {
-		s.updates.Set(s.version())
+	if s.owner == s && s.revSig != nil {
+		s.revSig.Set(s.dataRevision)
+		s.selSig.Set(s.Selected)
+		s.topSig.Set(s.TopView)
 	}
 }
 

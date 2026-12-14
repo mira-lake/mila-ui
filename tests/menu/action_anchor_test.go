@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestActionMenuDismissAfterDispatch(t *testing.T) {
@@ -20,15 +21,18 @@ func TestActionMenuDismissAfterDispatch(t *testing.T) {
 			dismissals := 0
 			tt := testkit.New(t, func() {
 				target := ui.Button("Target")
-				menu.ActionMenu(nil, menu.ActionMenuOptions{
-					StateFunc:    owner.Get,
-					TriggerLabel: "Actions",
-					Actions: []menu.ActionItem{
-						{ID: "copy", Label: "Copy", OnInvoke: func(string) { calls = append(calls, "copy") }},
-						{ID: "hold", Label: "Hold", HoldDuration: 500 * time.Millisecond, OnInvoke: func(string) { calls = append(calls, "hold") }},
-					},
-					OnDismiss: func() { dismissals++ },
-				}, target)
+				ui.DynamicOn(owner.Get, func(st *menu.ActionMenuState) {
+					menu.ActionMenu(st, menu.ActionMenuOptions{
+						TriggerLabel: prop.Str("Actions"),
+						Actions: func() []menu.ActionItem {
+							return []menu.ActionItem{
+								{ID: "copy", Label: "Copy", OnInvoke: func(string) { calls = append(calls, "copy") }},
+								{ID: "hold", Label: "Hold", HoldDuration: 500 * time.Millisecond, OnInvoke: func(string) { calls = append(calls, "hold") }},
+							}
+						},
+						OnDismiss: func() { dismissals++ },
+					}, target)
+				})
 			}, testkit.WithSize(600, 400)).Tester
 
 			open := func() {
@@ -93,33 +97,33 @@ func TestActionMenuContextReopenThenReplaceTarget(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(20), s.Gap(16)).Children(func() {
 			a, b := ui.Button("First"), ui.Button("Second")
-			menu.ActionMenu(state, menu.ActionMenuOptions{
-				ObjectID:    "row",
-				ContextOnly: true,
-				ContextTargetFunc: func() ui.Element {
-					if second.Get() {
-						return b
-					}
-					return a
-				},
-				ActionsFunc: func() []menu.ActionItem {
-					if !state.IsContextOpen() {
-						return nil
-					}
-					return []menu.ActionItem{
-						{ID: "copy", Label: "Copy", OnInvoke: func(id string) { calls = append(calls, id) }},
-						{ID: "remove", Label: "Remove", ConfirmLabel: "Confirm", OnInvoke: func(string) { t.Error("unexpected removal") }},
-					}
-				},
-				CancelLabel: "Cancel",
-				OnDismiss: func() {
-					dismissals++
-					if state.IsContextOpen() || state.ArmedID() != "" {
-						t.Error("dismissal ran before clearing the old opening")
-					}
-					state.ContextOpen.Set(true)
-				},
-			}, ui.Element{})
+			ui.DynamicOn(second.Get, func(useB bool) {
+				target := a
+				if useB {
+					target = b
+				}
+				menu.ActionMenu(state, menu.ActionMenuOptions{
+					ObjectID:    prop.Str("row"),
+					ContextOnly: true,
+					Actions: func() []menu.ActionItem {
+						if !state.IsContextOpen() {
+							return nil
+						}
+						return []menu.ActionItem{
+							{ID: "copy", Label: "Copy", OnInvoke: func(id string) { calls = append(calls, id) }},
+							{ID: "remove", Label: "Remove", ConfirmLabel: "Confirm", OnInvoke: func(string) { t.Error("unexpected removal") }},
+						}
+					},
+					CancelLabel: prop.Str("Cancel"),
+					OnDismiss: func() {
+						dismissals++
+						if state.IsContextOpen() || state.ArmedID() != "" {
+							t.Error("dismissal ran before clearing the old opening")
+						}
+						state.ContextOpen.Set(true)
+					},
+				}, target)
+			})
 		})
 	}, testkit.WithSize(600, 400), testkit.WithReduceMotion(true)).Tester
 
@@ -169,25 +173,25 @@ func TestActionMenuNewOpeningCancelsPress(t *testing.T) {
 			dismissals := 0
 			tt := testkit.New(t, func() {
 				target := ui.Button("Target")
-				menu.ActionMenu(nil, menu.ActionMenuOptions{
-					StateFunc:    owner.Get,
-					ObjectID:     "row",
-					TriggerLabel: "Actions",
-					ContextOnly:  tc.reopen,
-					ActionsFunc: func() []menu.ActionItem {
-						st := owner.Get()
-						return []menu.ActionItem{{
-							ID: "copy", Label: "Copy", HoldDuration: tc.duration,
-							OnInvoke: func(string) { calls = append(calls, st) },
-						}}
-					},
-					OnDismiss: func() {
-						dismissals++
-						if tc.reopen {
-							first.ContextOpen.Set(true)
-						}
-					},
-				}, target)
+				ui.DynamicOn(owner.Get, func(st *menu.ActionMenuState) {
+					menu.ActionMenu(st, menu.ActionMenuOptions{
+						ObjectID:     prop.Str("row"),
+						TriggerLabel: prop.Str("Actions"),
+						ContextOnly:  tc.reopen,
+						Actions: func() []menu.ActionItem {
+							return []menu.ActionItem{{
+								ID: "copy", Label: "Copy", HoldDuration: tc.duration,
+								OnInvoke: func(string) { calls = append(calls, st) },
+							}}
+						},
+						OnDismiss: func() {
+							dismissals++
+							if tc.reopen {
+								first.ContextOpen.Set(true)
+							}
+						},
+					}, target)
+				})
 			}, testkit.WithSize(600, 400), testkit.WithReduceMotion(true)).Tester
 			if tc.reopen {
 				if err := tt.RightClick("Target"); err != nil {
@@ -257,17 +261,18 @@ func TestActionMenuDynamicContextCloseInInvoke(t *testing.T) {
 	tt := testkit.New(t, func() {
 		target := ui.Button("Target")
 		menu.ActionMenu(state, menu.ActionMenuOptions{
-			ContextOnly:       true,
-			ContextTargetFunc: func() ui.Element { return target },
-			Actions: []menu.ActionItem{{
-				ID: "copy", Label: "Copy",
-				OnInvoke: func(string) {
-					calls++
-					state.Close()
-				},
-			}},
+			ContextOnly: true,
+			Actions: func() []menu.ActionItem {
+				return []menu.ActionItem{{
+					ID: "copy", Label: "Copy",
+					OnInvoke: func(string) {
+						calls++
+						state.Close()
+					},
+				}}
+			},
 			OnDismiss: func() { dismissals++ },
-		}, ui.Element{})
+		}, target)
 	}, testkit.WithSize(600, 400), testkit.WithReduceMotion(true)).Tester
 	open := func() {
 		t.Helper()
@@ -299,7 +304,7 @@ func TestActionMenuCommandRefreshDuringHold(t *testing.T) {
 	actions := ui.NewSignalFunc(items, nil)
 	tt := testkit.New(t, func() {
 		menu.ActionMenu(menu.NewActionMenuState(), menu.ActionMenuOptions{
-			TriggerLabel: "Actions", ActionsFunc: actions.Get,
+			TriggerLabel: prop.Str("Actions"), Actions: actions.Get,
 		}, ui.Element{})
 	}, testkit.WithSize(600, 400), testkit.WithReduceMotion(true)).Tester
 
@@ -340,7 +345,7 @@ func TestActionMenuNestedDuplicatePathAtRelease(t *testing.T) {
 			dismissals := 0
 			tt := testkit.New(t, func() {
 				menu.ActionMenu(state, menu.ActionMenuOptions{
-					ObjectID: "row", TriggerLabel: "Actions", Actions: actions,
+					ObjectID: prop.Str("row"), TriggerLabel: prop.Str("Actions"), Actions: func() []menu.ActionItem { return actions },
 					OnDismiss: func() { dismissals++ },
 				}, ui.Element{})
 			}, testkit.WithSize(800, 400), testkit.WithReduceMotion(true)).Tester
@@ -385,7 +390,7 @@ func TestActionMenuHoldCannotCrossDismissAndReopen(t *testing.T) {
 	source := ui.NewSignalFunc(items, nil)
 	tt := testkit.New(t, func() {
 		menu.ActionMenu(state, menu.ActionMenuOptions{
-			TriggerLabel: "Actions", ActionsFunc: source.Get,
+			TriggerLabel: prop.Str("Actions"), Actions: source.Get,
 			OnDismiss: func() {
 				dismissals++
 				items[0].Label = "Run again"
@@ -427,7 +432,7 @@ func TestActionMenuSectionIdentity(t *testing.T) {
 	source := ui.NewSignalFunc(items, nil)
 	tt := testkit.New(t, func() {
 		menu.ActionMenu(menu.NewActionMenuState(), menu.ActionMenuOptions{
-			TriggerLabel: "Actions", ActionsFunc: source.Get,
+			TriggerLabel: prop.Str("Actions"), Actions: source.Get,
 		}, ui.Element{})
 	}, testkit.WithSize(600, 400), testkit.WithReduceMotion(true)).Tester
 
@@ -448,5 +453,92 @@ func TestActionMenuSectionIdentity(t *testing.T) {
 	tt.Key(0, ui.KeyEnter)
 	if called != "Updated" {
 		t.Fatalf("invoked %q, want updated second occurrence", called)
+	}
+}
+
+func TestActionMenuDisabledAnchorTabOrderAccessibilityAndCallerChaining(t *testing.T) {
+	optDis := ui.NewSignal(true)
+	callerDis := ui.NewSignal(false)
+	st := menu.NewActionMenuState()
+	invoked := 0
+
+	h := testkit.New(t, func() {
+		ui.Row().Style(s.Gap(8)).Children(func() {
+			ui.Button("Before")
+			menu.ActionMenu(st, menu.ActionMenuOptions{
+				TriggerLabel: prop.Str("Row actions"),
+				Disabled:     optDis.Get,
+				Actions: func() []menu.ActionItem {
+					return []menu.ActionItem{{
+						ID:       "run",
+						Section:  0,
+						Label:    "Run",
+						OnInvoke: func(string) { invoked++ },
+					}}
+				},
+			}, ui.Element{}).Disabled(callerDis)
+			ui.Button("After")
+		})
+	}, testkit.WithSize(420, 200), testkit.WithReduceMotion(true))
+	tt := h.Tester
+
+	// 1. Options.Disabled == true: announced disabled, skipped by Tab, ignores clicks/keys.
+	trig := menuAccess(t, tt, ui.RoleMenuButton, "Row actions")
+	if !trig.Disabled {
+		t.Fatalf("ActionMenuOptions.Disabled=true trigger not announced disabled: %+v", trig)
+	}
+	if err := tt.Focus("Before"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("After") {
+		t.Fatalf("Tab did not skip disabled ActionMenu trigger: focusedBefore=%v focusedTrig=%v focusedAfter=%v",
+			tt.Focused("Before"), tt.Focused("Row actions"), tt.Focused("After"))
+	}
+	tt.ClickAt(trig.Bounds.Center())
+	tt.Frame()
+	if st.IsOpen() || invoked != 0 {
+		t.Fatalf("clicking disabled ActionMenu opened menu: open=%v invoked=%d", st.IsOpen(), invoked)
+	}
+
+	// 2. Options.Disabled == false, caller .Disabled(true): caller chaining stays intact.
+	optDis.Set(false)
+	callerDis.Set(true)
+	tt.Frame()
+	trig = menuAccess(t, tt, ui.RoleMenuButton, "Row actions")
+	if !trig.Disabled {
+		t.Fatalf("caller .Disabled(true) on ActionMenu trigger not honored: %+v", trig)
+	}
+	if err := tt.Focus("Before"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("After") {
+		t.Fatalf("Tab did not skip caller-disabled ActionMenu trigger")
+	}
+	tt.ClickAt(trig.Bounds.Center())
+	tt.Frame()
+	if st.IsOpen() {
+		t.Fatal("caller-disabled ActionMenu opened on click")
+	}
+
+	// 3. Both false: enabled, tabbable, and opens cleanly.
+	callerDis.Set(false)
+	tt.Frame()
+	trig = menuAccess(t, tt, ui.RoleMenuButton, "Row actions")
+	if trig.Disabled {
+		t.Fatalf("enabled ActionMenu trigger still announced disabled: %+v", trig)
+	}
+	if err := tt.Focus("Before"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, ui.KeyTab)
+	if !tt.Focused("Row actions") {
+		t.Fatalf("Tab did not reach re-enabled ActionMenu trigger")
+	}
+	tt.ClickAt(trig.Bounds.Center())
+	tt.Frame()
+	if !st.IsOpen() {
+		t.Fatal("re-enabled ActionMenu failed to open on click")
 	}
 }

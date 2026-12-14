@@ -7,10 +7,10 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/keyutil"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/icons"
-	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 // Preview belongs to one immutable source snapshot. Height and Active are
@@ -82,25 +82,36 @@ func (v *panelView) back() {
 }
 
 func (v *panelView) watchNavigation() {
-	type navigation struct {
-		narrow bool
-		search *byte
-		valid  bool
-	}
-	readers.WatchSnapshot(func() navigation {
+	readers.WatchUint64(func() uint64 {
 		v.state.track()
-		return navigation{v.narrow(), v.state.searchID, v.hasHit()}
-	}, func(next, prev navigation) {
+		var searchGen uint64
+		if v.state.searchID != nil {
+			searchGen = v.state.searchGen
+		}
+		var bits uint64
+		if v.narrow() {
+			bits |= 2
+		}
+		if v.hasHit() {
+			bits |= 1
+		}
+		return (searchGen << 2) | bits
+	}, func(next, prev uint64) {
 		focused := v.right.Valid() && v.right.FocusWithin()
+		nextValid := next&1 != 0
+		nextNarrow := next&2 != 0
+		prevNarrow := prev&2 != 0
+		nextSearch := next >> 2
+		prevSearch := prev >> 2
 		switch {
-		case !next.valid:
+		case !nextValid:
 			v.preview.Set(false)
 			if focused || v.list.Valid() && v.list.FocusWithin() {
 				v.state.input.Focus()
 			}
-		case next.search != prev.search:
+		case nextSearch != prevSearch:
 			v.preview.Set(false)
-		case next.narrow && !prev.narrow:
+		case nextNarrow && !prevNarrow:
 			v.preview.Set(focused)
 		}
 	})
@@ -112,24 +123,26 @@ func (v *panelView) selectionAction() activation {
 
 func (v *panelView) reader() {
 	v.right = ui.Column().Style(s.Grow(1), s.MinWidth(0), s.Height(s.Fill), s.Overflow(s.Clip)).Hidden(func() bool { return v.narrow() && !v.preview.Get() })
-	v.right.OnShortcut(0, ui.KeyEscape, v.back).OnShortcut(ui.Alt, ui.KeyEnter, v.open)
+	v.right.OnShortcut(0, ui.KeyEscape, func() { v.back() }).OnShortcut(ui.Alt, ui.KeyEnter, func() { v.open() })
 	v.right.Children(func() {
-		ui.Row().Hidden(func() bool { return !v.hasHit() }).Style(v.barStyle(readerToolsHeight, 0, 6)).Children(v.tools)
+		ui.Row().Hidden(func() bool { return !v.hasHit() }).Style(v.barStyle(readerToolsHeight, 0, 6)).Children(func() { v.tools() })
 		if v.options.Preview != nil {
-			ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(readerPadding)).Children(v.previews)
+			ui.Column().Style(s.Width(s.Fill), s.Grow(1), s.MinWidth(0), s.MinHeight(0), s.Padding(readerPadding)).Children(func() { v.previews() })
 		}
 	})
 }
 
 func (v *panelView) tools() {
 	st := v.state
-	separator := func() { ui.Box().Style(s.Size(1, 14), s.NoShrink(true), s.Background(v.divider)) }
+	separator := func() {
+		ui.Box().Style(s.Size(1, 14), s.NoShrink(true), s.Background(func() s.Color { return v.divider() }))
+	}
 	hideBack := func() bool { return !v.narrow() && v.options.Preview != nil }
 	v.backButton = button.Button(v.label("Back"), button.Options{Style: v.buttonStyle(button.Quiet)}).Hidden(hideBack)
-	v.action(v.backButton, v.selectionAction, func(int) { v.back() })
+	v.action(v.backButton, func() activation { return v.selectionAction() }, func(int) { v.back() })
 	ui.Show(func() bool { return !hideBack() }, separator)
 	ui.Row().Style(s.Grow(1), s.MinWidth(0), s.Gap(6), s.Align(s.Center)).Children(func() {
-		ui.DynamicOn(func() *Document { return v.selected.Get().hit.document }, func(d *Document) {
+		ui.DynamicOn(func() *Document { return v.selDoc.Get() }, func(d *Document) {
 			if d == nil {
 				return
 			}
@@ -138,9 +151,15 @@ func (v *panelView) tools() {
 				path = d.title
 			}
 			v.fileIcon(d.iconName)
-			ui.Text(path).Style(s.Grow(1), s.MinWidth(0), s.FontWeight(500), s.SingleLine(true), s.Ellipsis("…"), v.style(func(t *theme.Tokens) s.Attr {
-				return s.Of(s.FontSize(t.Typography.Caption), s.TextColor(t.Text.Primary))
-			})).Tooltip(path)
+			ui.Text(path).Style(
+				s.Grow(1),
+				s.MinWidth(0),
+				s.FontWeight(500),
+				s.SingleLine(true),
+				s.Ellipsis("…"),
+				paintutil.CaptionSize(v.tokens),
+				paintutil.PrimaryText(v.tokens),
+			).Tooltip(path)
 		})
 	})
 	ui.Text(func() string {
@@ -157,7 +176,7 @@ func (v *panelView) tools() {
 			return !v.hasHit() || st.selected+step < 0 || st.selected+step >= len(st.results)
 		}
 		b := button.IconButton(v.label(name), glyph, v.buttonStyle(button.Quiet)).Style(s.Size(24)).KeepFocus().Disabled(disabled)
-		v.action(b, v.selectionAction, func(int) {
+		v.action(b, func() activation { return v.selectionAction() }, func(int) {
 			if !disabled() {
 				st.selectIndex(st.selected + step)
 				v.enter()
@@ -167,7 +186,7 @@ func (v *panelView) tools() {
 	if v.options.OnOpen != nil {
 		separator()
 		b := button.Button(v.label("Open"), button.Options{Style: v.buttonStyle(button.Neutral)})
-		v.action(b, v.selectionAction, func(int) { v.open() })
+		v.action(b, func() activation { return v.selectionAction() }, func(int) { v.open() })
 	}
 }
 
@@ -191,18 +210,28 @@ func (v *panelView) previews() {
 	var order []string
 	// Publish even when the order stays the same but a snapshot is replaced.
 	docs := ui.NewSignalFunc([]string(nil), nil)
-	type location struct {
-		batch uint64
-		doc   *Document
-	}
-	readers.WatchSnapshot(func() location { return location{v.batch.Get(), v.selected.Get().hit.document} }, func(now, prev location) {
+	var (
+		curBatch, prevBatch uint64
+		curDoc, prevDoc     *Document
+		locRev              uint64
+	)
+	readers.WatchUint64(func() uint64 {
+		b, d := v.batch.Get(), v.selDoc.Get()
+		if b != curBatch || d != curDoc {
+			prevBatch, prevDoc = curBatch, curDoc
+			curBatch, curDoc = b, d
+			locRev++
+		}
+		return locRev
+	}, func(_, _ uint64) {
+		nowBatch, nowDoc := curBatch, curDoc
 		// Transfer only direct reader focus, after the replacement is
 		// mounted and its Hidden binding has been applied.
 		transfer = nil
-		if now.doc != prev.doc && v.readers[prev.doc].Focused() {
-			transfer = now.doc
+		if nowDoc != prevDoc && v.readers[prevDoc].Focused() {
+			transfer = nowDoc
 		}
-		if now.batch != prev.batch {
+		if nowBatch != prevBatch {
 			// Only a new result batch can invalidate existing readers.
 			old := order
 			order = nil
@@ -214,14 +243,14 @@ func (v *panelView) previews() {
 					delete(visited, key)
 				}
 			}
-		} else if _, mounted := v.readers[now.doc]; now.doc == nil || mounted {
+		} else if _, mounted := v.readers[nowDoc]; nowDoc == nil || mounted {
 			return
 		}
-		if now.doc != nil {
-			key := previewKey{now.doc}.String()
+		if nowDoc != nil {
+			key := previewKey{nowDoc}.String()
 			if visited[key] == nil {
 				order = append(order, key)
-				visited[key] = now.doc
+				visited[key] = nowDoc
 			}
 		}
 		// Within a batch only append past the end of the published prefix.
@@ -236,7 +265,7 @@ func (v *panelView) previews() {
 			if d == nil {
 				return
 			}
-			selected := func() bool { return v.selected.Get().hit.document == d }
+			selected := func() bool { return v.selDoc.Get() == d }
 			active := func() bool {
 				return selected() && (!v.narrow() || v.preview.Get()) && !v.hidden.Get() && v.visible.Get()
 			}
@@ -244,10 +273,16 @@ func (v *panelView) previews() {
 				if !active() {
 					return 0
 				}
-				return v.selected.Get().serial
+				return v.selSerial.Get()
 			}
 			ui.Column().Style(s.Width(s.Fill), s.MinWidth(0)).Hidden(func() bool { return !selected() }).Children(func() {
-				reader := v.options.Preview(Preview{Document: d, Height: func() float32 { return v.geo.Get().content }, Active: active, Reveal: reveal, state: v.state})
+				reader := v.options.Preview(Preview{
+					Document: d,
+					Height:   func() float32 { return v.readGeo().content },
+					Active:   active,
+					Reveal:   reveal,
+					state:    v.state,
+				})
 				v.readers[d] = reader
 				if reader.Valid() {
 					ui.Watch(selected, func(on, _ bool) {

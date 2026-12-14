@@ -26,8 +26,8 @@ func TestImageViewerBottomCaptionClearsFittedImage(t *testing.T) {
 		Caption:  "Detailed caption describing the lower axis ticks.",
 	})
 	h := testkit.New(t, func() {
-		imageviewer.Viewer(&state, imageviewer.Options{ReduceMotion: true})
-	}, testkit.WithSize(900, 640))
+		imageviewer.Viewer(&state, imageviewer.Options{})
+	}, testkit.WithSize(900, 640), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	h.Frame()
 

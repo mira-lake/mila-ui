@@ -8,6 +8,8 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/terrain"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -30,8 +32,8 @@ func terrainFixture(t testing.TB) *terrain.ActivityTerrainState {
 // renders the resulting polygons. This includes the interactive paint path.
 func BenchmarkActivityTerrainOrbitRender(b *testing.B) {
 	s := terrainFixture(b)
-	tt := newPlotTester(b, func() {
-		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+	tt := newReducedPlotTester(b, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{}).Label("Activity")
 	}, 800, 600)
 	tt.Frame()
 	area, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
@@ -92,12 +94,22 @@ func TestActivityTerrainSnapshotIdentityUnknownAndAtomicRejection(t *testing.T) 
 func TestActivityTerrainNativeKeyboardViewAndOriginalHour(t *testing.T) {
 	s := terrainFixture(t)
 	var selected terrain.TerrainHour
-	o := terrain.ActivityTerrainOptions{Label: "Weekly activity", Unit: "sessions", ShowSummary: true, ReduceMotion: true, OnSelect: func(h terrain.TerrainHour) { selected = h }}
-	statusKey := ui.NewSignal("")
-	o.DisabledFunc = func() bool { statusKey.Get(); return o.Disabled }
-	o.ErrorFunc = func() string { statusKey.Get(); return o.Error }
-	o.LoadingFunc = func() bool { statusKey.Get(); return o.Loading }
-	tt := newPlotTester(t, func() { terrain.ActivityTerrain(s, o) }, 800, 900)
+	status := ui.NewSignal("")
+	o := terrain.ActivityTerrainOptions{
+		Unit:        prop.Str("sessions"),
+		ShowSummary: true,
+		Loading:     func() bool { return status.Get() == "loading" },
+		Error: func() string {
+			if status.Get() == "error" {
+				return "Could not refresh"
+			}
+			return ""
+		},
+		OnSelect: func(h terrain.TerrainHour) { selected = h },
+	}
+	tt := newReducedPlotTester(t, func() {
+		terrain.ActivityTerrain(s, o).Label("Weekly activity").Disabled(func() bool { return status.Get() == "disabled" })
+	}, 800, 900)
 	for i := 0; i < 12 && !tt.Focused("活动地形舞台"); i++ {
 		tt.Key(0, ui.KeyTab)
 	}
@@ -131,12 +143,9 @@ func TestActivityTerrainNativeKeyboardViewAndOriginalHour(t *testing.T) {
 	if s.TopView {
 		t.Fatal("native segment did not restore perspective")
 	}
-	for _, status := range []string{"loading", "error", "disabled"} {
-		o.Loading, o.Disabled, o.Error = status == "loading", status == "disabled", ""
-		if status == "error" {
-			o.Error = "Could not refresh"
-		}
-		statusKey.Set(status)
+	for _, st := range []string{"loading", "error", "disabled"} {
+		status.Set(st)
+		tt.Frame()
 		tt.Frame()
 		selected = terrain.TerrainHour{}
 		_ = tt.Click("活动地形舞台")
@@ -153,8 +162,9 @@ func TestActivityTerrainPaintRiseAndCameraSettle(t *testing.T) {
 	reduced, hidden := ui.NewSignal(false), ui.NewSignal(false)
 	tt := newPlotTester(t, func() {
 		builds++
+		motion.Adopt(func() motion.Policy { return motion.Policy{ReduceMotion: reduced.Get()} })
 		ui.Column().Hidden(hidden).Children(func() {
-			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotionFunc: reduced.Get})
+			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{}).Label("Activity")
 		})
 	}, 800, 500)
 	tt.Frame()
@@ -200,8 +210,8 @@ func TestActivityTerrainPaintRiseAndCameraSettle(t *testing.T) {
 func TestActivityTerrainStationaryHoverDoesNotStealKeyboard(t *testing.T) {
 	s := terrainFixture(t)
 	s.TopView = true
-	tt := newPlotTester(t, func() {
-		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", ReduceMotion: true})
+	tt := newReducedPlotTester(t, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Unit: prop.Str("sessions")}).Label("Activity")
 	}, 800, 600)
 	tt.Frame()
 	area, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
@@ -242,8 +252,8 @@ func TestActivityTerrainHoverEmphasizesCrossWithoutSelecting(t *testing.T) {
 	}
 	s.TopView = true
 	beforeData := s.Summary()
-	tt := newPlotTester(t, func() {
-		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+	tt := newReducedPlotTester(t, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{}).Label("Activity")
 	}, 800, 600)
 	tt.Frame()
 	area, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
@@ -301,8 +311,8 @@ func TestActivityTerrainCanceledDragAndUnknownActivation(t *testing.T) {
 	}
 	s.TopView = true
 	selected := 0
-	tt := newPlotTester(t, func() {
-		terrain.ActivityTerrain(&s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true, OnSelect: func(h terrain.TerrainHour) { selected++ }})
+	tt := newReducedPlotTester(t, func() {
+		terrain.ActivityTerrain(&s, terrain.ActivityTerrainOptions{OnSelect: func(h terrain.TerrainHour) { selected++ }}).Label("Activity")
 	}, 800, 600)
 	for i := 0; i < 12 && !tt.Focused("活动地形舞台"); i++ {
 		tt.Key(0, ui.KeyTab)
@@ -336,9 +346,9 @@ func TestActivityTerrainCanceledDragAndUnknownActivation(t *testing.T) {
 func TestActivityTerrainPreciseVerticalScrollBelongsToPage(t *testing.T) {
 	s := terrainFixture(t)
 	page := ui.NewScrollState()
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		ui.ScrollView().Style(style.Width(style.Fill), style.Height(style.Fill)).TrackScroll(page).Children(func() {
-			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{}).Label("Activity")
 			ui.Box().Style(style.Height(800), style.NoShrink(true))
 		})
 	}, 800, 400)
@@ -352,8 +362,8 @@ func TestActivityTerrainPreciseVerticalScrollBelongsToPage(t *testing.T) {
 
 func TestActivityTerrainEscapeFromPeakButtonReturnsThenClears(t *testing.T) {
 	s := terrainFixture(t)
-	tt := newPlotTester(t, func() {
-		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", ShowSummary: true, ReduceMotion: true})
+	tt := newReducedPlotTester(t, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Unit: prop.Str("sessions"), ShowSummary: true}).Label("Activity")
 	}, 960, 900)
 	tt.Frame()
 	if err := tt.Click("Mon 16:00 · 16 sessions"); err != nil {
@@ -375,8 +385,8 @@ func TestActivityTerrainEscapeFromPeakButtonReturnsThenClears(t *testing.T) {
 func TestActivityTerrainFlyReadoutStaysWithOriginalHourAfterPointerLeaves(t *testing.T) {
 	s := terrainFixture(t)
 	s.TopView = true
-	tt := newPlotTester(t, func() {
-		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", ReduceMotion: true})
+	tt := newReducedPlotTester(t, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Unit: prop.Str("sessions")}).Label("Activity")
 	}, 800, 600)
 	tt.Frame()
 	area, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
@@ -415,11 +425,11 @@ func TestActivityTerrainEnterReturnsFromPinnedHourAfterPointerLeaves(t *testing.
 	s := terrainFixture(t)
 	s.TopView = true
 	calls := 0
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{
-			Label: "Activity", Unit: "sessions", ReduceMotion: true,
+			Unit:     prop.Str("sessions"),
 			OnSelect: func(terrain.TerrainHour) { calls++ },
-		})
+		}).Label("Activity")
 	}, 800, 600)
 	tt.Frame()
 	stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
@@ -442,9 +452,9 @@ func TestActivityTerrainEnterReturnsFromPinnedHourAfterPointerLeaves(t *testing.
 
 func TestActivityTerrainStageUsesNativeKeyboardFocusRing(t *testing.T) {
 	s := terrainFixture(t)
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(12), style.Background(style.Palette.Background)).Children(func() {
-			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{}).Label("Activity")
 		})
 	}, 800, 600)
 	tt.Frame()
@@ -478,9 +488,9 @@ func TestActivityTerrainStageUsesNativeKeyboardFocusRing(t *testing.T) {
 
 func TestActivityTerrainFlyPaintStaysInsideStage(t *testing.T) {
 	s := terrainFixture(t)
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(style.Palette.Background)).Children(func() {
-			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+			terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{}).Label("Activity")
 		})
 	}, 800, 650)
 	tt.Frame()
@@ -506,7 +516,7 @@ func TestActivityTerrainReadoutFollowsFiniteHeightRise(t *testing.T) {
 	builds := 0
 	tt := newPlotTester(t, func() {
 		builds++
-		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions"})
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Unit: prop.Str("sessions")}).Label("Activity")
 	}, 800, 600)
 	tt.Frame()
 	for i := 0; i < 12 && !tt.Focused("活动地形舞台"); i++ {
@@ -539,7 +549,7 @@ func TestActivityTerrainHiddenHoveredRiseStopsRequestingBuilds(t *testing.T) {
 	hidden, builds := ui.NewSignal(false), 0
 	tt := newPlotTester(t, func() {
 		builds++
-		ui.Column().Hidden(hidden).Children(func() { terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity"}) })
+		ui.Column().Hidden(hidden).Children(func() { terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{}).Label("Activity") })
 	}, 800, 600)
 	tt.Frame()
 	area, _ := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
@@ -564,10 +574,10 @@ func TestActivityTerrainPaletteAcrossAppearances(t *testing.T) {
 			a := theme.NewAppearance(opts)
 			tok := a.Tokens()
 			s := terrainFixture(t)
-			tt := newPlotTester(t, func() {
+			tt := newReducedPlotTester(t, func() {
 				c := ui.Current()
 				c.SetTheme(a.Theme)
-				terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+				terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{}).Label("Activity")
 			}, 800, 600)
 			stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
 			if !ok {

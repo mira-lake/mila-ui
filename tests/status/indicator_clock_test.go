@@ -15,7 +15,11 @@ func TestPaintBeforeUnixEpoch(t *testing.T) {
 	view := func() {
 		marker := ui.Box().Style(s.Size(24, 24), s.Align(s.Center), s.Justify(s.Center))
 		glyph, ink := status.StatusRunning.Glyph(), status.StatusRunning.Color()
-		status.Symbol(marker, status.StatusRunning, glyph, "", ink, 17, false)
+		status.Symbol(marker, func() status.State { return status.StatusRunning }, status.SymbolOptions{
+			Glyph: func() *ui.SVG { return glyph },
+			Color: func() s.Color { return ink },
+			Size:  17,
+		})
 	}
 	start := func(ms int64) *testkit.Harness {
 		tt := testkit.New(t, view, testkit.WithSize(120, 70), testkit.WithNow(time.UnixMilli(ms)))

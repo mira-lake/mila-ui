@@ -141,9 +141,9 @@ func (r chartReadout) heightForWidth(width float32, typography theme.TypographyT
 	return chartcore.ReadoutHeightForWidth(r.titleHeight, r.metrics, width, st, r.hasEmphasis)
 }
 
-func newChartReadout(s *LineChartState, geometry *chartcore.AreaGeometry, index int, format func(float64) string, reverseStack bool) chartReadout {
-	t := *theme.TokensOf().Get()
-	loc := trendLocale()
+func newChartReadout(c *ui.Context, tokens ui.Reader[*theme.Tokens], s *LineChartState, geometry *chartcore.AreaGeometry, index int, format func(float64) string, reverseStack bool) chartReadout {
+	t := *tokens.Get()
+	loc := trendLocale(c)
 	points := s.core.Points()
 	seriesList := s.core.Series()
 	title := points[index].Label

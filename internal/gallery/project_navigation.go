@@ -36,6 +36,12 @@ type projectNavigationExamples struct {
 	detail, module, preview *projectNavigationForm
 }
 
+type projectNavObservation struct {
+	Tone         status.SessionTone
+	Unread       bool
+	ReduceMotion bool
+}
+
 type projectNavigationForm struct {
 	sidebarForm
 	changed            *ui.Signal[struct{}]
@@ -43,7 +49,7 @@ type projectNavigationForm struct {
 	Archives           map[string]*button.UndoButtonState
 	Archived           map[string]bool
 	ShowAll            map[string]bool
-	Observations       map[string]status.SessionStatusOptions
+	Observations       map[string]projectNavObservation
 	RowMenus           map[string]*menu.ActionMenuState
 	ItemLabels         map[string]string
 	ArchiveReflowUntil time.Time
@@ -254,8 +260,8 @@ func projectNavigationNodes() []sidebar.SidebarNode {
 	}
 }
 
-func projectNavigationObservations() map[string]status.SessionStatusOptions {
-	return map[string]status.SessionStatusOptions{
+func projectNavigationObservations() map[string]projectNavObservation {
+	return map[string]projectNavObservation{
 		"conversation-spacing":     {Tone: status.SessionRunning, Unread: true},
 		"conversation-review":      {Tone: status.SessionWaiting},
 		"conversation-notes":       {Tone: status.SessionIdle, Unread: true},
@@ -372,12 +378,15 @@ func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Elem
 		slot.OnHover(hover.Set)
 		active := func() bool { return st.Phase() != button.UndoIdle || hover.Get() }
 		var action ui.Element
-		observation := func() status.SessionStatusOptions { d.changed.Get(); return d.Observations[id] }
+		observation := func() projectNavObservation { d.changed.Get(); return d.Observations[id] }
 		ui.Show(func() bool { return observation().Tone != status.SessionOffline }, func() {
-			status.SessionStatusDot(status.SessionStatusOptions{
-				ToneFunc:         func() status.SessionTone { return observation().Tone },
-				UnreadFunc:       func() bool { return observation().Unread },
-				ReduceMotionFunc: func() bool { return observation().ReduceMotion },
+			galleryWithReduced(func() bool { return observation().ReduceMotion }, func() {
+				status.SessionStatusDot(
+					func() status.SessionTone { return observation().Tone },
+					status.SessionStatusOptions{
+						Unread: func() bool { return observation().Unread },
+					},
+				)
 			}).IgnoreInput(true).Style(style.Opacity(func() float32 {
 				if active() || row.FocusVisible() || action.Valid() && action.Focused() {
 					return 0
@@ -407,13 +416,13 @@ func (d *projectNavigationForm) projectNavigationTrailing(id string, row ui.Elem
 	if d.RowMenus[id] == nil {
 		d.RowMenus[id] = new(menu.ActionMenuState)
 	}
-	actions := []menu.ActionItem{{ID: "rename", Label: projectNavigationText(locale, "rename"), LeadingIcon: icons.Pencil(), OnInvoke: func(string) { report("rename") }}}
+	actions := []menu.ActionItem{{ID: "rename", Label: projectNavigationText(locale, "rename"), Icon: icons.Pencil(), OnInvoke: func(string) { report("rename") }}}
 	if !conversation {
-		actions = append(actions, menu.ActionItem{ID: "new", Label: primary, LeadingIcon: icons.MessageSquarePlus(), OnInvoke: func(string) { report("new") }})
+		actions = append(actions, menu.ActionItem{ID: "new", Label: primary, Icon: icons.MessageSquarePlus(), OnInvoke: func(string) { report("new") }})
 	}
 	menu.ActionMenu(d.RowMenus[id], menu.ActionMenuOptions{
-		ObjectID: id, Title: label, ContextOnly: true, TriggerLabel: projectNavigationText(locale, "actions") + " · " + label,
-		DisabledFunc: func() bool { return archived() || d.Disabled }, Actions: actions,
+		ObjectID: prop.Str(id), Title: prop.Str(label), ContextOnly: true, TriggerLabel: prop.Str(projectNavigationText(locale, "actions") + " · " + label),
+		Disabled: func() bool { return archived() || d.Disabled }, Actions: func() []menu.ActionItem { return actions },
 	}, row)
 }
 

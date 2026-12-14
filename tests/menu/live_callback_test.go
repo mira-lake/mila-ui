@@ -9,8 +9,8 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
-	"github.com/mira-lake/mila-ui/ui/toolbar"
 )
 
 func TestDropdownMenuDeferredActivationValidatesLiveEntries(t *testing.T) {
@@ -42,12 +42,11 @@ func TestDropdownMenuDeferredActivationValidatesLiveEntries(t *testing.T) {
 				h := testkit.New(t, func() {
 					ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 						menu.DropdownMenu(open, groups, menu.Options{
-							Label:        "Actions",
-							ReduceMotion: true,
-							OnAction:     func(id string) { actions = append(actions, id) },
+							Label:    prop.Str("Actions"),
+							OnAction: func(id string) { actions = append(actions, id) },
 						})
 					})
-				}, testkit.WithSize(420, 320), testkit.WithMode(theme.AppearanceLight))
+				}, testkit.WithSize(420, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 				tt := h.Tester
 
 				menuClick(t, tt, "Actions")
@@ -95,12 +94,11 @@ func TestDropdownMenuDuplicateAndEmptyIDsStayDistinct(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(20)).Children(func() {
 			menu.DropdownMenu(open, groups, menu.Options{
-				Label:        "Items",
-				ReduceMotion: true,
-				OnAction:     func(id string) { calls = append(calls, id) },
+				Label:    prop.Str("Items"),
+				OnAction: func(id string) { calls = append(calls, id) },
 			})
 		})
-	}, testkit.WithSize(420, 320), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(420, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
 	menuClick(t, tt, "Items")
@@ -145,10 +143,9 @@ func TestDropdownMenuPromotedSearchLeafValidatesLiveAncestors(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 					menu.DropdownMenu(open, groups, menu.Options{
-						Label:        "Options",
-						Width:        260,
-						ReduceMotion: true,
-						OnAction:     func(id string) { actions = append(actions, id) },
+						Label:    prop.Str("Options"),
+						Width:    260,
+						OnAction: func(id string) { actions = append(actions, id) },
 					})
 				})
 			}, testkit.WithSize(720, 480), testkit.WithMode(theme.AppearanceDark), testkit.WithReduceMotion(true))
@@ -206,14 +203,13 @@ func TestDropdownMenuGroupHeaderAndFooterValidateLiveState(t *testing.T) {
 	h := testkit.New(t, func() {
 		ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 			menu.DropdownMenu(open, groups, menu.Options{
-				Label:        "Options",
-				Width:        260,
-				ReduceMotion: true,
-				Footer:       footer,
-				OnAction:     func(id string) { footerCalls = append(footerCalls, id) },
+				Label:    prop.Str("Options"),
+				Width:    260,
+				Footer:   func() []menu.MenuFooterAction { return footer },
+				OnAction: func(id string) { footerCalls = append(footerCalls, id) },
 			})
 		})
-	}, testkit.WithSize(420, 320), testkit.WithMode(theme.AppearanceLight))
+	}, testkit.WithSize(420, 320), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 	tt := h.Tester
 
 	menuClick(t, tt, "Options")
@@ -273,10 +269,9 @@ func TestDropdownMenuSubmenuLeafAndHeaderValidateLiveAncestors(t *testing.T) {
 			h := testkit.New(t, func() {
 				ui.Box().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
 					menu.DropdownMenu(open, groups, menu.Options{
-						Label:        "Options",
-						Width:        240,
-						ReduceMotion: true,
-						OnAction:     func(id string) { actions = append(actions, id) },
+						Label:    prop.Str("Options"),
+						Width:    240,
+						OnAction: func(id string) { actions = append(actions, id) },
 					})
 				})
 			}, testkit.WithSize(720, 420), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
@@ -312,7 +307,7 @@ func TestDropdownMenuSubmenuLeafAndHeaderValidateLiveAncestors(t *testing.T) {
 	}
 }
 
-func TestProjectedSubmenuSearchGrandchildValidatesIntermediateAncestors(t *testing.T) {
+func TestSubmenuSearchGrandchildValidatesIntermediateAncestors(t *testing.T) {
 	for _, mutation := range []string{
 		"none",
 		"disable-root-filter",
@@ -322,6 +317,7 @@ func TestProjectedSubmenuSearchGrandchildValidatesIntermediateAncestors(t *testi
 		"replace-region-children",
 	} {
 		t.Run(mutation, func(t *testing.T) {
+			open := ui.NewSignal(false)
 			regionChecked := ui.NewSignal(false)
 			var actions []string
 			children := []menu.MenuGroup{{
@@ -355,12 +351,10 @@ func TestProjectedSubmenuSearchGrandchildValidatesIntermediateAncestors(t *testi
 
 			h := testkit.New(t, func() {
 				ui.Column().Style(s.Width(s.Fill), s.Height(s.Fill), s.Padding(16)).Children(func() {
-					toolbar.Toolbar(nil, []toolbar.Group{{
-						Items: []toolbar.Item{{ID: "view", Label: "View", Children: children}},
-					}}, toolbar.Options{
-						MenuWidth:    260,
-						ReduceMotion: true,
-						OnAction:     func(id string) { actions = append(actions, id) },
+					menu.DropdownMenu(open, children, menu.Options{
+						Label:    prop.Str("View"),
+						Width:    260,
+						OnAction: func(id string) { actions = append(actions, id) },
 					})
 				})
 			}, testkit.WithSize(720, 480), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
@@ -419,12 +413,11 @@ func TestActionMenuDeferredClickAndHoldValidateLiveActions(t *testing.T) {
 			}
 			h := testkit.New(t, func() {
 				menu.ActionMenu(&state, menu.ActionMenuOptions{
-					ObjectID:     "row-7",
-					TriggerLabel: "Actions",
-					ReduceMotion: true,
-					Actions:      actions,
+					ObjectID:     prop.Str("row-7"),
+					TriggerLabel: prop.Str("Actions"),
+					Actions:      func() []menu.ActionItem { return actions },
 				}, ui.Element{})
-			}, testkit.WithSize(420, 300), testkit.WithMode(theme.AppearanceLight))
+			}, testkit.WithSize(420, 300), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 			tt := h.Tester
 
 			menuClick(t, tt, "Actions")
@@ -466,12 +459,11 @@ func TestActionMenuDeferredClickAndHoldValidateLiveActions(t *testing.T) {
 		}, nil)
 		h := testkit.New(t, func() {
 			menu.ActionMenu(&state, menu.ActionMenuOptions{
-				ObjectID:     "row-9",
-				TriggerLabel: "Actions",
-				ReduceMotion: true,
-				ActionsFunc:  actions.Get,
+				ObjectID:     prop.Str("row-9"),
+				TriggerLabel: prop.Str("Actions"),
+				Actions:      actions.Get,
 			}, ui.Element{})
-		}, testkit.WithSize(420, 300), testkit.WithMode(theme.AppearanceLight))
+		}, testkit.WithSize(420, 300), testkit.WithMode(theme.AppearanceLight), testkit.WithReduceMotion(true))
 		tt := h.Tester
 
 		menuClick(t, tt, "Actions")
@@ -515,7 +507,7 @@ func TestDropdownMenuGroupMoveKeepsFocusedEntry(t *testing.T) {
 	var called string
 	tt := testkit.New(t, func() {
 		menu.DropdownMenu(open, source, menu.Options{
-			Label: "Actions", OnAction: func(id string) { called = id },
+			Label: prop.Str("Actions"), OnAction: func(id string) { called = id },
 		})
 	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true)).Tester
 
@@ -547,7 +539,7 @@ func TestDropdownMenuRoleChangesAndReadOnlyBinding(t *testing.T) {
 	groups := []menu.MenuGroup{{Items: []menu.Entry{entry}}}
 	source := ui.NewSignalFunc(groups, nil)
 	tt := testkit.New(t, func() {
-		menu.DropdownMenu(open, source, menu.Options{Label: "Actions"})
+		menu.DropdownMenu(open, source, menu.Options{Label: prop.Str("Actions")})
 	}, testkit.WithSize(480, 360), testkit.WithReduceMotion(true)).Tester
 	tt.Frame()
 	if r := menuAccess(t, tt, ui.RoleMenuItemRadio, "Choice"); !r.Checked || !r.Disabled {
@@ -582,7 +574,7 @@ func TestDropdownMenuFooterOccurrenceUpdates(t *testing.T) {
 	var calls []string
 	tt := testkit.New(t, func() {
 		menu.DropdownMenu(ui.NewSignal(true), []menu.MenuGroup{{Items: []menu.Entry{{ID: "body", Label: "Body"}}}}, menu.Options{
-			Label: "Actions", FooterFunc: source.Get,
+			Label: prop.Str("Actions"), Footer: source.Get,
 			OnAction: func(id string) { calls = append(calls, id) },
 		})
 	}, testkit.WithSize(500, 400), testkit.WithReduceMotion(true)).Tester

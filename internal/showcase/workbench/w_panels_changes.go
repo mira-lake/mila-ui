@@ -94,8 +94,8 @@ func (p *c1PanelsState) discardFileDialog(locale string, active func() bool, cha
 		target.Set("")
 	}
 	surface.AlertDialog(open, surface.DialogOptions{
-		Title: wbText(locale, "放弃文件改动？", "Discard file changes?"),
-		DescriptionFunc: func() string {
+		Title: wbProp(locale, "放弃文件改动？", "Discard file changes?"),
+		Description: func() string {
 			return fmt.Sprintf(wbText(locale, "将还原 %s 中的未提交修改，此操作无法撤销。",
 				"Uncommitted changes in %s will be discarded. This cannot be undone."), target.Get())
 		},

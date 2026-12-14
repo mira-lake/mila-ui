@@ -29,25 +29,30 @@ func TestTreeTableRetainedAction(t *testing.T) {
 			var called string
 			var at time.Time
 			h := testkit.New(t, func() {
-				treetable.TreeTable(nil, []ui.TableColumn{{ID: "name"}, {ID: "action", Width: 200}}, func(id string, col int) {
-					if col == 0 {
-						ui.Text(func() string { return active.Get().Label(id) })
-					} else if id == group.ID {
-						ui.DynamicOn(target.Get, func(value string) {
-							button.UndoButton(&undo, "Restore", button.UndoButtonOptions{
-								Duration: delay, UndoLabel: prop.Str("Undo"),
-								Style: button.Style{Size: button.Small},
-								OnCommit: func(ticket uint64) {
-									called = value
-									at = ui.Current().Now()
-									undo.Complete(ticket, nil)
-								},
-							})
-						})
+				ui.DynamicOn(active.Get, func(cur *treetable.State) {
+					if cur == nil {
+						return
 					}
-				}, treetable.Options{
-					StateFunc: active.Get, DisabledFunc: disabled.Get, RetainCells: true, ReduceMotion: true,
-				}).Style(s.Size(s.Fill, s.Fill))
+					treetable.TreeTable(cur, []ui.TableColumn{{ID: "name"}, {ID: "action", Width: 200}}, func(id string, col int) {
+						if col == 0 {
+							ui.Text(func() string { return cur.Label(id) })
+						} else if id == group.ID {
+							ui.DynamicOn(target.Get, func(value string) {
+								button.UndoButton(&undo, "Restore", button.UndoButtonOptions{
+									Duration: delay, UndoLabel: prop.Str("Undo"),
+									Style: button.Style{Size: button.Small},
+									OnCommit: func(ticket uint64) {
+										called = value
+										at = ui.Current().Now()
+										undo.Complete(ticket, nil)
+									},
+								})
+							})
+						}
+					}, treetable.Options{
+						RetainCells: true,
+					}).Style(s.Size(s.Fill, s.Fill)).Disabled(disabled)
+				})
 			}, testkit.WithSize(500, 280), testkit.WithReduceMotion(true))
 
 			deadline := h.Now().Add(delay)
@@ -177,10 +182,10 @@ func TestTreeTableRetainedHierarchy(t *testing.T) {
 	st.SetExpanded("parent", true)
 	h := testkit.New(t, func() {
 		treetable.TreeTable(st, []ui.TableColumn{{ID: "name", Title: "Name", Sortable: true}}, nil, treetable.Options{
-			RetainCells: true, Selectable: true, ReduceMotion: true,
+			RetainCells: true, Selectable: prop.True,
 			Compare: func(_, a, b string) int { return strings.Compare(a, b) },
 		}).Style(s.Size(s.Fill, s.Fill))
-	}, testkit.WithSize(500, 360))
+	}, testkit.WithSize(500, 360), testkit.WithReduceMotion(true))
 	h.SetLocale("en")
 	clickTreeRow(t, h.Tester, "Original")
 	start := h.MustAccessByRole(ui.RoleText, "Original").Bounds
@@ -251,8 +256,8 @@ func TestTreeTableRetainedVirtualWindow(t *testing.T) {
 			mounted++
 			ui.OnCleanup(func() { retired++ })
 			ui.Text(func() string { return st.Label(id) })
-		}, treetable.Options{RetainCells: true, Selectable: true, ReduceMotion: true}).Style(s.Size(s.Fill, s.Fill))
-	}, testkit.WithSize(450, 220))
+		}, treetable.Options{RetainCells: true, Selectable: prop.True}).Style(s.Size(s.Fill, s.Fill))
+	}, testkit.WithSize(450, 220), testkit.WithReduceMotion(true))
 	clickTreeRow(t, h.Tester, rows[0].Label)
 	h.Key(0, ui.KeySpace)
 	initial := mounted

@@ -8,6 +8,7 @@ import (
 	"testing"
 
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func areaTestData() chart.AreaChartSnapshot {
@@ -125,9 +126,9 @@ func TestAreaGeometrySnapshotsCannotMutateChart(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			tt := newPlotTester(t, func() {
+			tt := newReducedPlotTester(t, func() {
 				chart.AreaChart(&state, chart.AreaChartOptions{
-					LineChartOptions: chart.LineChartOptions{Label: "Usage", ReduceMotion: true}, Mode: mode,
+					LineChartOptions: chart.LineChartOptions{Label: prop.Str("Usage")}, Mode: mode,
 				})
 			}, 640, 450)
 			before := tt.Image()

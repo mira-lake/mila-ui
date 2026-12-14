@@ -72,8 +72,7 @@ permissions and errors from execution.
   Use `Options.Scopes` to offer category filters in the footer. A nonempty
   active scope matches `Item.Scope`. With `HostFiltered`, the host handles
   both filters, retrieval, cancellation and rejection of stale responses.
-  Bind changing results through `ItemsFunc` and status through `LoadingFunc`
-  and `ErrorFunc`.
+  Pass changing results through a reactive `items` source (`func() []Item`, `*ui.Signal`, `*ui.Memo`, or `*ui.Async` via `ui.ListValue`) and bind status through `Options.Loading` and `Options.Error`.
 - `Loading` or a nonempty `Error` replaces all results and prevents confirmation. Long status text scrolls inside
   the body, preserving the search header and keyboard footer.
   `EmptyText`, `LoadingText`, `Placeholder` and `Title` override localized defaults.

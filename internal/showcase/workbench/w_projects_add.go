@@ -12,6 +12,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/input"
 	"github.com/mira-lake/mila-ui/ui/pathpicker"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/segmented"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/tag"
@@ -71,7 +72,7 @@ func renderProjectAddDialog(
 			return &projectDedupResult{}
 		}, func(a, b *projectDedupResult) bool { return *a == *b })
 		surface.Dialog(ui.NewSignal(true), surface.DialogOptions{
-			Title: wbText(locale, "新增项目", "New project"), Icon: icons.FolderGit2(), Width: projectsDialogWidth, OnDismiss: f.cancel,
+			Title: wbProp(locale, "新增项目", "New project"), Icon: icons.FolderGit2(), Width: projectsDialogWidth, OnDismiss: f.cancel,
 		}, f.body, func() {
 			f.actions(func() string {
 				if f.dedup.Get().Kind == projectDedupBindGlobal {
@@ -346,29 +347,29 @@ func renderProjectAddInspectionStatus(
 		})
 	case dirInspectGitSubdir:
 		surface.Banner(surface.BannerOptions{
-			Tone: surface.BannerInfo,
-			Message: wbText(locale,
+			Tone: wbBannerTone(surface.BannerInfo),
+			Message: wbProp(locale,
 				"检测到仓库子目录，将按仓根注册："+insp.RepoRoot,
 				"Subdirectory inside Git repo; will register repo root: "+insp.RepoRoot),
 		})
 	case dirInspectLinkedWorktree:
 		surface.Banner(surface.BannerOptions{
-			Tone: surface.BannerInfo,
-			Message: wbText(locale,
+			Tone: wbBannerTone(surface.BannerInfo),
+			Message: wbProp(locale,
 				"检测到已有 Worktree，将归并至主仓库："+insp.MainRepoRoot,
 				"Linked Worktree detected; will consolidate to main repo: "+insp.MainRepoRoot),
 		})
 	case dirInspectUnsafe, dirInspectBareRepo:
 		surface.Banner(surface.BannerOptions{
-			Tone:    surface.BannerDanger,
-			Icon:    icons.TriangleAlert(),
-			Message: insp.errorMessage(locale),
+			Tone:    wbBannerTone(surface.BannerDanger),
+			Icon:    icons.TriangleAlert,
+			Message: prop.Str(insp.errorMessage(locale)),
 		})
 	case dirInspectNotFound:
 		surface.Banner(surface.BannerOptions{
-			Tone:    surface.BannerWarning,
-			Icon:    icons.TriangleAlert(),
-			Message: insp.errorMessage(locale),
+			Tone:    wbBannerTone(surface.BannerWarning),
+			Icon:    icons.TriangleAlert,
+			Message: prop.Str(insp.errorMessage(locale)),
 		})
 	}
 }
@@ -381,22 +382,22 @@ func renderProjectAddDedupNotice(
 	switch dedup.Kind {
 	case projectDedupBindGlobal:
 		surface.Banner(surface.BannerOptions{
-			Tone: surface.BannerInfo,
-			Message: wbText(locale,
+			Tone: wbBannerTone(surface.BannerInfo),
+			Message: wbProp(locale,
 				fmt.Sprintf("已存在全局项目「%s」，确认后将直接把 %s 绑定到该项目（不重复创建）", dedup.ProjectName, nodeID),
 				fmt.Sprintf("Global project \"%s\" already exists; confirming will bind %s to it without creating a duplicate", dedup.ProjectName, nodeID)),
 		})
 	case projectDedupExactBinding:
 		surface.Banner(surface.BannerOptions{
-			Tone:    surface.BannerDanger,
-			Icon:    icons.TriangleAlert(),
-			Message: formatDuplicateBindingError(dedup.ProjectName, locale),
+			Tone:    wbBannerTone(surface.BannerDanger),
+			Icon:    icons.TriangleAlert,
+			Message: prop.Str(formatDuplicateBindingError(dedup.ProjectName, locale)),
 		})
 	case projectDedupNodeAlreadyBound:
 		surface.Banner(surface.BannerOptions{
-			Tone:    surface.BannerWarning,
-			Icon:    icons.TriangleAlert(),
-			Message: formatNodeAlreadyBoundError(dedup.ProjectName, dedup.ExistingPath, nodeID, locale),
+			Tone:    wbBannerTone(surface.BannerWarning),
+			Icon:    icons.TriangleAlert,
+			Message: prop.Str(formatNodeAlreadyBoundError(dedup.ProjectName, dedup.ExistingPath, nodeID, locale)),
 		})
 	}
 }

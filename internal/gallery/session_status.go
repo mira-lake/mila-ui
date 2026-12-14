@@ -98,11 +98,16 @@ func renderSessionStatus(d *sessionStatusDemo) {
 				return caption
 			}).Style(sessionCaptionSize(), style.TextColor(style.Palette.TextMuted))
 		})
-		status.SessionStatusDot(status.SessionStatusOptions{
-			ToneFunc: tone, UnreadFunc: d.Unread.Get,
-			QueuePausedFunc: d.QueuePaused.Get, ReservePauseSlot: true,
-			SemanticsFunc: d.semantics, SaturationFunc: d.saturation,
-			ReduceMotionFunc: d.Reduced.Get,
+		dotKey := func() uint64 {
+			return uint64(d.semantics())<<2 | uint64(d.saturation())
+		}
+		galleryWithReduced(d.Reduced, func() {
+			ui.DynamicOn(dotKey, func(k uint64) {
+				status.SessionStatusDot(tone, status.SessionStatusOptions{
+					Unread: d.Unread.Get, QueuePaused: d.QueuePaused.Get, ReservePauseSlot: true,
+					Semantics: status.SessionDotSemantics(k >> 2), Saturation: status.SessionDotSaturation(k & 3),
+				})
+			})
 		})
 	})
 }
@@ -124,7 +129,19 @@ func sessionStatusSource(d *sessionStatusDemo) string {
 		case status.SessionDotMonochrome:
 			extra += " Saturation: status.SessionDotMonochrome,"
 		}
-		return fmt.Sprintf("status.SessionProgramTag(\"Codex\", %t)\nstatus.SessionStatusDot(status.SessionStatusOptions{\n    Tone: status.SessionTone(%q), Unread: %t, QueuePaused: %t, ReservePauseSlot: true,%s ReduceMotion: %t,\n})", key.Unread || key.Tone == string(status.SessionUnread), key.Tone, key.Unread, key.QueuePaused, extra, key.Reduced)
+		unreadExpr := "prop.False"
+		if key.Unread {
+			unreadExpr = "prop.True"
+		}
+		pausedExpr := "prop.False"
+		if key.QueuePaused {
+			pausedExpr = "prop.True"
+		}
+		dotCall := fmt.Sprintf("status.SessionStatusDot(func() status.SessionTone { return status.SessionTone(%q) }, status.SessionStatusOptions{\n    Unread: %s, QueuePaused: %s, ReservePauseSlot: true,%s\n})", key.Tone, unreadExpr, pausedExpr, extra)
+		if key.Reduced {
+			dotCall = "theme.WithReducedMotion(ui.NewSignal(true), func() {\n" + dotCall + "\n})"
+		}
+		return fmt.Sprintf("status.SessionProgramTag(\"Codex\", %t)\n%s", key.Unread || key.Tone == string(status.SessionUnread), dotCall)
 	})
 }
 
@@ -137,7 +154,7 @@ func (s *State) sessionStatusDetail() documentDetail {
 	var code func() string
 	if !s.Browser.ModuleStageOnly {
 		code = func() string {
-			return "// Session row status\n" + sessionStatusSource(d) + "\n\n// Supply the observed tone and optional queue pause flag\nstatus.SessionStatusDot(status.SessionStatusOptions{\n    Tone: observedTone, QueuePaused: queuePaused, ReservePauseSlot: true,\n})\nui.Text(func() string { return status.SessionStatusText(observedTone) })"
+			return "// Session row status\n" + sessionStatusSource(d) + "\n\n// Supply the observed tone and optional queue pause flag\nstatus.SessionStatusDot(func() status.SessionTone { return observedTone }, status.SessionStatusOptions{\n    QueuePaused: prop.Flag(queuePaused), ReservePauseSlot: true,\n})\nui.Text(func() string { return status.SessionStatusText(observedTone) })"
 		}
 	}
 	return documentDetail{
@@ -192,19 +209,27 @@ func (s *State) sessionStatusDetail() documentDetail {
 							return style.Of(style.Radius(tok.Radius.Panel), style.Background(cardBG), style.BorderWidth(theme.BorderWidthBase), style.BorderColor(tok.Border.Subtle))
 						}),
 					).Children(func() {
-						for _, tone := range sessionStatusTones {
-							ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(theme.SpaceControl)).Children(func() {
-								status.SessionStatusDot(status.SessionStatusOptions{
-									Tone:             tone,
-									QueuePausedFunc:  d.QueuePaused.Get,
-									ReservePauseSlot: true,
-									SemanticsFunc:    d.semantics,
-									SaturationFunc:   d.saturation,
-									ReduceMotionFunc: d.Reduced.Get,
-								}).Style(style.Margin(3, 0, 0, 0))
-								ui.Text(sessionStatusCopy(c.Locale(), string(tone))).Style(sessionBodySize(), style.LineHeight(1.5), style.MinWidth(0), style.Grow(1))
-							})
+						dotKey := func() uint64 {
+							return uint64(d.semantics())<<2 | uint64(d.saturation())
 						}
+						galleryWithReduced(d.Reduced, func() {
+							ui.DynamicOn(dotKey, func(k uint64) {
+								sem := status.SessionDotSemantics(k >> 2)
+								sat := status.SessionDotSaturation(k & 3)
+								for _, tone := range sessionStatusTones {
+									tone := tone
+									ui.Row().Style(style.Width(style.Fill), style.MinWidth(0), style.Align(style.Start), style.Gap(theme.SpaceControl)).Children(func() {
+										status.SessionStatusDot(func() status.SessionTone { return tone }, status.SessionStatusOptions{
+											QueuePaused:      d.QueuePaused.Get,
+											ReservePauseSlot: true,
+											Semantics:        sem,
+											Saturation:       sat,
+										}).Style(style.Margin(3, 0, 0, 0))
+										ui.Text(sessionStatusCopy(c.Locale(), string(tone))).Style(sessionBodySize(), style.LineHeight(1.5), style.MinWidth(0), style.Grow(1))
+									})
+								}
+							})
+						}, style.Width(style.Fill), style.MinWidth(0))
 					})
 				},
 			},

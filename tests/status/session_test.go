@@ -11,27 +11,41 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
+
+func constTone(t status.SessionTone) func() status.SessionTone {
+	return func() status.SessionTone { return t }
+}
+
+func constRuntime(k status.SessionRuntimeKind) func() status.SessionRuntimeKind {
+	return func() status.SessionRuntimeKind { return k }
+}
+
+func constWorkerTone(t status.SessionWorkerBadgeTone) func() status.SessionWorkerBadgeTone {
+	return func() status.SessionWorkerBadgeTone { return t }
+}
 
 func TestSessionStatusNamesGeometryAndIndependentUnread(t *testing.T) {
 	for _, mode := range []theme.AppearanceMode{theme.AppearanceLight, theme.AppearanceDark} {
 		for _, locale := range []string{"zh-Hans", "en"} {
 			toneSig := ui.NewSignal(status.SessionRunning)
 			unreadSig := ui.NewSignal(false)
+			reduced := ui.NewSignal(true)
 			var label string
 			tt := testkit.New(t, func() {
 				c := ui.Current()
 				ui.Effect(func() {
 					label = status.SessionStatusTextIn(c, toneSig.Get())
 				})
-				ui.Row().Style(s.Padding(12), s.Gap(12), s.Align(s.Center)).Children(func() {
-					status.SessionProgramTag("Codex", unreadSig)
-					status.SessionStatusDot(status.SessionStatusOptions{
-						ToneFunc:     toneSig.Get,
-						UnreadFunc:   unreadSig.Get,
-						ReduceMotion: true,
+				theme.WithReducedMotion(reduced, func() {
+					ui.Row().Style(s.Padding(12), s.Gap(12), s.Align(s.Center)).Children(func() {
+						status.SessionProgramTag("Codex", unreadSig)
+						status.SessionStatusDot(toneSig.Get, status.SessionStatusOptions{
+							Unread: unreadSig.Get,
+						})
 					})
 				})
 			}, testkit.WithSize(240, 80), testkit.WithMode(mode))
@@ -114,26 +128,29 @@ func TestSessionStatusCustomLabelPreservesUnreadAndQueuePaused(t *testing.T) {
 			{status.SessionIdle, false, true},
 			{status.SessionIdle, false, false},
 		} {
-			o := status.SessionStatusOptions{
-				Tone: observation.tone, Unread: observation.unread,
-				QueuePaused: observation.paused, Label: "Review", ReduceMotion: true,
-			}
+			reduced := ui.NewSignal(true)
 			tt := testkit.New(t, func() {
-				status.SessionStatusDot(o)
+				theme.WithReducedMotion(reduced, func() {
+					status.SessionStatusDot(constTone(observation.tone), status.SessionStatusOptions{
+						Unread:      prop.Flag(observation.unread),
+						QueuePaused: prop.Flag(observation.paused),
+						Label:       prop.Str("Review"),
+					})
+				})
 			}, testkit.WithSize(60, 40))
 			tt.SetLocale(locale.tag)
 			tt.Frame()
-			want := o.Label
-			if o.Unread || o.Tone == status.SessionUnread {
+			want := "Review"
+			if observation.unread || observation.tone == status.SessionUnread {
 				want += " · " + locale.unread
 			}
-			if o.QueuePaused {
+			if observation.paused {
 				want += " · " + locale.paused
 			}
 			info, ok := tt.AccessByRole(ui.RoleStatus, "")
 			if !ok || info.Name != want || info.Focusable {
 				t.Errorf("%s, tone %q, unread %v, paused %v: found=%v, name=%q, focusable=%v; want noninteractive %q",
-					locale.tag, o.Tone, o.Unread, o.QueuePaused, ok, info.Name, info.Focusable, want)
+					locale.tag, observation.tone, observation.unread, observation.paused, ok, info.Name, info.Focusable, want)
 			}
 		}
 	}
@@ -147,13 +164,14 @@ func TestSessionStatusQueuePausedZeroShiftAndRTL(t *testing.T) {
 		} {
 			t.Run(fmt.Sprintf("dir=%v/%s", dir, tone), func(t *testing.T) {
 				pausedSig := ui.NewSignal(false)
+				reduced := ui.NewSignal(true)
 				tt := testkit.New(t, func() {
 					ui.Box().Style(s.Size(s.Fill), s.Padding(8)).Children(func() {
-						status.SessionStatusDot(status.SessionStatusOptions{
-							Tone:             tone,
-							QueuePausedFunc:  pausedSig.Get,
-							ReservePauseSlot: true,
-							ReduceMotion:     true,
+						theme.WithReducedMotion(reduced, func() {
+							status.SessionStatusDot(constTone(tone), status.SessionStatusOptions{
+								QueuePaused:      pausedSig.Get,
+								ReservePauseSlot: true,
+							})
 						})
 					})
 				}, testkit.WithSize(60, 40))
@@ -206,9 +224,8 @@ func TestSessionStatusPaintOnlyMotionAndSettling(t *testing.T) {
 			unreadSig := ui.NewSignal(true)
 			tt := testkit.New(t, func() {
 				ui.Show(visibleSig, func() {
-					status.SessionStatusDot(status.SessionStatusOptions{
-						Tone:       tone,
-						UnreadFunc: unreadSig.Get,
+					status.SessionStatusDot(constTone(tone), status.SessionStatusOptions{
+						Unread: unreadSig.Get,
 					})
 				})
 			}, testkit.WithSize(60, 40))
@@ -236,7 +253,7 @@ func TestSessionStatusPaintOnlyMotionAndSettling(t *testing.T) {
 	}
 	for _, tone := range []status.SessionTone{status.SessionHibernated, status.SessionOffline, status.SessionIdle} {
 		tt := testkit.New(t, func() {
-			status.SessionStatusDot(status.SessionStatusOptions{Tone: tone})
+			status.SessionStatusDot(constTone(tone), status.SessionStatusOptions{})
 		}, testkit.WithSize(60, 40))
 		tt.Advance(time.Second)
 		if tt.FrameRequested() || tt.Timers() != 0 {
@@ -245,8 +262,11 @@ func TestSessionStatusPaintOnlyMotionAndSettling(t *testing.T) {
 	}
 	for _, tone := range []status.SessionTone{status.SessionInterrupting, status.SessionUnknown} {
 		for _, system := range []bool{false, true} {
+			scoped := ui.NewSignal(!system)
 			tt := testkit.New(t, func() {
-				status.SessionStatusDot(status.SessionStatusOptions{Tone: tone, ReduceMotion: !system})
+				theme.WithReducedMotion(scoped, func() {
+					status.SessionStatusDot(constTone(tone), status.SessionStatusOptions{})
+				})
 			}, testkit.WithSize(60, 40), testkit.WithReduceMotion(system))
 			before := append([]byte(nil), tt.Image().Pix...)
 			tt.Advance(time.Second)
@@ -259,7 +279,7 @@ func TestSessionStatusPaintOnlyMotionAndSettling(t *testing.T) {
 		offscreen := testkit.New(t, func() {
 			ui.ScrollView().Style(s.Size(60, 40)).Children(func() {
 				ui.Box().Style(s.Height(200), s.NoShrink(true))
-				status.SessionStatusDot(status.SessionStatusOptions{Tone: tone})
+				status.SessionStatusDot(constTone(tone), status.SessionStatusOptions{})
 			})
 		}, testkit.WithSize(60, 40))
 		offscreen.Advance(time.Second)
@@ -276,7 +296,7 @@ func TestSessionStatusClippedMotionSettlesAndResumes(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.ScrollView().Style(s.Size(60, 40)).Children(func() {
 					ui.Box().Style(s.NoShrink(true), s.Dynamic(func() s.Attr { return s.Height(spacerSig.Get()) }))
-					status.SessionStatusDot(status.SessionStatusOptions{Tone: tone})
+					status.SessionStatusDot(constTone(tone), status.SessionStatusOptions{})
 				})
 			}, testkit.WithSize(60, 40))
 			for _, y := range []float32{41, 39, 35, 39} {
@@ -312,14 +332,17 @@ func TestSessionStatusSemanticPaintAcrossAppearances(t *testing.T) {
 					{status.SessionUnread, tok.Accent.Green.Mark},
 					{status.SessionError, tok.Status.Danger.Mark},
 				}
+				reduced := ui.NewSignal(true)
 				tt := testkit.New(t, func() {
-					ui.Row().Style(s.Size(s.Fill), s.Padding(8), s.Gap(6), s.Background(tok.Surface.Canvas)).Children(func() {
-						for _, tc := range cases {
-							status.SessionStatusDot(status.SessionStatusOptions{Tone: tc.session, Label: string(tc.session), ReduceMotion: true})
-						}
-						status.SessionProgramTag("Program", true).Label("Program tag")
-						ui.Box().Style(s.Size(10, 18), s.Background(tok.TintTone(tok.Accent.Green, theme.Tint{}).Surface)).Label("Unread swatch")
-					})
+					theme.WithReducedMotion(reduced, func() {
+						ui.Row().Style(s.Size(s.Fill), s.Padding(8), s.Gap(6), s.Background(tok.Surface.Canvas)).Children(func() {
+							for _, tc := range cases {
+								status.SessionStatusDot(constTone(tc.session), status.SessionStatusOptions{Label: prop.Str(string(tc.session))})
+							}
+							status.SessionProgramTag("Program", true).Label("Program tag")
+							ui.Box().Style(s.Size(10, 18), s.Background(tok.TintTone(tok.Accent.Green, theme.Tint{}).Surface)).Label("Unread swatch")
+						})
+					}).Style(s.Size(s.Fill))
 				}, testkit.WithSize(200, 48), testkit.WithAppearanceOptions(opts))
 				tt.SetLocale("en")
 				tt.Frame()
@@ -393,12 +416,12 @@ func TestSessionRuntimeWorkerAndWorktreeBadges(t *testing.T) {
 	hiddenTT := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(8), s.Gap(6), s.Align(s.Center)).Children(func() {
 			ui.Box().Style(s.Size(10, 10)).Role(ui.RoleRegion).Label("before")
-			status.SessionRuntimeTag(status.SessionRuntimeOptions{})
-			status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: "future", Profile: "zsh"})
-			status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: 0, Tone: status.SessionWorkerActive})
-			status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: -3, Tone: status.SessionWorkerFamily})
-			status.SessionRunningBadge(status.SessionRunningBadgeOptions{Count: 0})
-			status.SessionShellBadge(status.SessionShellBadgeOptions{Count: -1})
+			status.SessionRuntimeTag(nil, status.SessionRuntimeOptions{})
+			status.SessionRuntimeTag(constRuntime("future"), status.SessionRuntimeOptions{Profile: prop.Str("zsh")})
+			status.SessionWorkerBadge(0, status.SessionWorkerBadgeOptions{Tone: constWorkerTone(status.SessionWorkerActive)})
+			status.SessionWorkerBadge(-3, status.SessionWorkerBadgeOptions{Tone: constWorkerTone(status.SessionWorkerFamily)})
+			status.SessionRunningBadge(0, status.SessionRunningBadgeOptions{})
+			status.SessionShellBadge(-1, status.SessionShellBadgeOptions{})
 			ui.Box().Style(s.Size(10, 10)).Role(ui.RoleRegion).Label("after")
 		})
 	}, testkit.WithSize(200, 40))
@@ -429,19 +452,19 @@ func TestSessionRuntimeWorkerAndWorktreeBadges(t *testing.T) {
 		t.Run(locale.tag, func(t *testing.T) {
 			tt := testkit.New(t, func() {
 				ui.Row().Style(s.Padding(8), s.Gap(6), s.Align(s.Center)).Children(func() {
-					status.SessionRuntimeTag(status.SessionRuntimeOptions{})
-					status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: status.RuntimeAgent})
-					status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: status.RuntimeCLI})
-					status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: status.RuntimeExec})
-					status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: status.RuntimeShell, Profile: "zsh"})
-					status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: 0, Tone: status.SessionWorkerActive})
-					status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: -3, Tone: status.SessionWorkerFamily})
-					status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: 120, Tone: status.SessionWorkerActive})
-					status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: 12, Tone: status.SessionWorkerFamily})
-					status.SessionRunningBadge(status.SessionRunningBadgeOptions{Count: 2})
-					status.SessionShellBadge(status.SessionShellBadgeOptions{Count: 1})
-					status.SessionWorktreeBadge(status.SessionWorktreeOptions{Branch: "feat/nav"})
-					status.SessionWorktreeBadge(status.SessionWorktreeOptions{})
+					status.SessionRuntimeTag(nil, status.SessionRuntimeOptions{})
+					status.SessionRuntimeTag(constRuntime(status.RuntimeAgent), status.SessionRuntimeOptions{})
+					status.SessionRuntimeTag(constRuntime(status.RuntimeCLI), status.SessionRuntimeOptions{})
+					status.SessionRuntimeTag(constRuntime(status.RuntimeExec), status.SessionRuntimeOptions{})
+					status.SessionRuntimeTag(constRuntime(status.RuntimeShell), status.SessionRuntimeOptions{Profile: prop.Str("zsh")})
+					status.SessionWorkerBadge(0, status.SessionWorkerBadgeOptions{Tone: constWorkerTone(status.SessionWorkerActive)})
+					status.SessionWorkerBadge(-3, status.SessionWorkerBadgeOptions{Tone: constWorkerTone(status.SessionWorkerFamily)})
+					status.SessionWorkerBadge(120, status.SessionWorkerBadgeOptions{Tone: constWorkerTone(status.SessionWorkerActive)})
+					status.SessionWorkerBadge(12, status.SessionWorkerBadgeOptions{Tone: constWorkerTone(status.SessionWorkerFamily)})
+					status.SessionRunningBadge(2, status.SessionRunningBadgeOptions{})
+					status.SessionShellBadge(1, status.SessionShellBadgeOptions{})
+					status.SessionWorktreeBadge("feat/nav", status.SessionWorktreeOptions{})
+					status.SessionWorktreeBadge("", status.SessionWorktreeOptions{})
 				})
 			}, testkit.WithSize(520, 48))
 			tt.SetLocale(locale.tag)
@@ -483,15 +506,15 @@ func TestSessionRuntimeWorkerAndWorktreeBadges(t *testing.T) {
 				tok := theme.ResolveOptions(opts, false)
 				tt := testkit.New(t, func() {
 					ui.Row().Style(s.Size(s.Fill), s.Padding(8), s.Gap(6), s.Background(tok.Surface.Canvas), s.Align(s.Center)).Children(func() {
-						status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: status.RuntimeAgent})
-						status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: status.RuntimeCLI})
-						status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: status.RuntimeExec})
-						status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: status.RuntimeShell, Profile: "pwsh"})
-						status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: 4, Tone: status.SessionWorkerActive})
-						status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: 4, Tone: status.SessionWorkerFamily})
-						status.SessionRunningBadge(status.SessionRunningBadgeOptions{Count: 2})
-						status.SessionShellBadge(status.SessionShellBadgeOptions{Count: 1})
-						status.SessionWorktreeBadge(status.SessionWorktreeOptions{Branch: "feat/nav"})
+						status.SessionRuntimeTag(constRuntime(status.RuntimeAgent), status.SessionRuntimeOptions{})
+						status.SessionRuntimeTag(constRuntime(status.RuntimeCLI), status.SessionRuntimeOptions{})
+						status.SessionRuntimeTag(constRuntime(status.RuntimeExec), status.SessionRuntimeOptions{})
+						status.SessionRuntimeTag(constRuntime(status.RuntimeShell), status.SessionRuntimeOptions{Profile: prop.Str("pwsh")})
+						status.SessionWorkerBadge(4, status.SessionWorkerBadgeOptions{Tone: constWorkerTone(status.SessionWorkerActive)})
+						status.SessionWorkerBadge(4, status.SessionWorkerBadgeOptions{Tone: constWorkerTone(status.SessionWorkerFamily)})
+						status.SessionRunningBadge(2, status.SessionRunningBadgeOptions{})
+						status.SessionShellBadge(1, status.SessionShellBadgeOptions{})
+						status.SessionWorktreeBadge("feat/nav", status.SessionWorktreeOptions{})
 					})
 				}, testkit.WithSize(460, 44), testkit.WithAppearanceOptions(opts))
 				tt.SetLocale("en")
@@ -544,15 +567,16 @@ func TestSessionBadgeTintInheritance(t *testing.T) {
 			for _, local := range []theme.Tint{{}, theme.TintPercent(0), theme.TintPercent(100)} {
 				for _, kind := range []string{"runtime", "worker", "running", "program"} {
 					render := func(global, local theme.Tint) []byte {
+						tintFn := func() theme.Tint { return local }
 						tt := testkit.New(t, func() {
 							ui.Row().Style(s.Size(s.Fill), s.Padding(4)).Children(func() {
 								switch kind {
 								case "runtime":
-									status.SessionRuntimeTag(status.SessionRuntimeOptions{Kind: status.RuntimeAgent, Tint: local})
+									status.SessionRuntimeTag(constRuntime(status.RuntimeAgent), status.SessionRuntimeOptions{Tint: tintFn})
 								case "worker":
-									status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{Count: 3, Tone: status.SessionWorkerActive, Tint: local})
+									status.SessionWorkerBadge(3, status.SessionWorkerBadgeOptions{Tone: constWorkerTone(status.SessionWorkerActive), Tint: tintFn})
 								case "running":
-									status.SessionRunningBadge(status.SessionRunningBadgeOptions{Count: 2, Tint: local})
+									status.SessionRunningBadge(2, status.SessionRunningBadgeOptions{Tint: tintFn})
 								case "program":
 									status.SessionProgramTag("CLI", true)
 								}
@@ -583,48 +607,50 @@ func TestSessionStatusDotSemanticsAndSaturation(t *testing.T) {
 			opts := theme.AppearanceOptions{Mode: mode}
 			tok := theme.ResolveOptions(opts, false)
 
-			renderDot := func(o status.SessionStatusOptions) ([]byte, string) {
-				o.ReduceMotion = true
+			renderDot := func(tone status.SessionTone, o status.SessionStatusOptions) ([]byte, string) {
+				reduced := ui.NewSignal(true)
 				tt := testkit.New(t, func() {
 					ui.Box().Style(s.Size(s.Fill), s.Padding(6), s.Background(tok.Surface.Canvas), s.Align(s.Center), s.Justify(s.Center)).Children(func() {
-						status.SessionStatusDot(o)
+						theme.WithReducedMotion(reduced, func() {
+							status.SessionStatusDot(constTone(tone), o)
+						})
 					})
 				}, testkit.WithSize(48, 32), testkit.WithAppearanceOptions(opts))
 				tt.SetLocale("en")
 				tt.Frame()
 				info, ok := tt.AccessByRole(ui.RoleStatus, "")
 				if !ok {
-					t.Fatalf("missing status dot for %+v", o)
+					t.Fatalf("missing status dot for %s %+v", tone, o)
 				}
 				return bytes.Clone(tt.Image().Pix), info.Name
 			}
 
-			idleFull, idleFullName := renderDot(status.SessionStatusOptions{Tone: status.SessionIdle, Semantics: status.SessionDotFull})
-			hibFull, hibFullName := renderDot(status.SessionStatusOptions{Tone: status.SessionHibernated, Semantics: status.SessionDotFull})
+			idleFull, idleFullName := renderDot(status.SessionIdle, status.SessionStatusOptions{Semantics: status.SessionDotFull})
+			hibFull, hibFullName := renderDot(status.SessionHibernated, status.SessionStatusOptions{Semantics: status.SessionDotFull})
 			if bytes.Equal(idleFull, hibFull) {
 				t.Fatalf("%s: full semantics collapsed idle and hibernated", mode)
 			}
-			idleFocused, idleFocusedName := renderDot(status.SessionStatusOptions{Tone: status.SessionIdle, Semantics: status.SessionDotFocused})
-			hibFocused, hibFocusedName := renderDot(status.SessionStatusOptions{Tone: status.SessionHibernated, Semantics: status.SessionDotFocused})
+			idleFocused, idleFocusedName := renderDot(status.SessionIdle, status.SessionStatusOptions{Semantics: status.SessionDotFocused})
+			hibFocused, hibFocusedName := renderDot(status.SessionHibernated, status.SessionStatusOptions{Semantics: status.SessionDotFocused})
 			if !bytes.Equal(idleFocused, hibFocused) {
 				t.Fatalf("%s: focused semantics did not unify idle and hibernated resting dots", mode)
 			}
 			if idleFocusedName != idleFullName || hibFocusedName != hibFullName || idleFocusedName == hibFocusedName {
 				t.Fatalf("%s: focused semantics lost honest accessible labels: idle=%q hib=%q", mode, idleFocusedName, hibFocusedName)
 			}
-			runFull, _ := renderDot(status.SessionStatusOptions{Tone: status.SessionRunning, Semantics: status.SessionDotFull})
-			runFocused, _ := renderDot(status.SessionStatusOptions{Tone: status.SessionRunning, Semantics: status.SessionDotFocused})
+			runFull, _ := renderDot(status.SessionRunning, status.SessionStatusOptions{Semantics: status.SessionDotFull})
+			runFocused, _ := renderDot(status.SessionRunning, status.SessionStatusOptions{Semantics: status.SessionDotFocused})
 			if !bytes.Equal(runFull, runFocused) {
 				t.Fatalf("%s: focused semantics altered active running dot", mode)
 			}
-			errFocused, _ := renderDot(status.SessionStatusOptions{Tone: status.SessionError, Semantics: status.SessionDotFocused})
+			errFocused, _ := renderDot(status.SessionError, status.SessionStatusOptions{Semantics: status.SessionDotFocused})
 			if bytes.Equal(errFocused, idleFocused) {
 				t.Fatalf("%s: focused semantics quieted urgent error dot", mode)
 			}
 
-			runStd, _ := renderDot(status.SessionStatusOptions{Tone: status.SessionRunning, QueuePaused: true, Saturation: status.SessionDotStandard})
-			runSoft, _ := renderDot(status.SessionStatusOptions{Tone: status.SessionRunning, QueuePaused: true, Saturation: status.SessionDotSoft})
-			runMono, _ := renderDot(status.SessionStatusOptions{Tone: status.SessionRunning, QueuePaused: true, Saturation: status.SessionDotMonochrome})
+			runStd, _ := renderDot(status.SessionRunning, status.SessionStatusOptions{QueuePaused: prop.True, Saturation: status.SessionDotStandard})
+			runSoft, _ := renderDot(status.SessionRunning, status.SessionStatusOptions{QueuePaused: prop.True, Saturation: status.SessionDotSoft})
+			runMono, _ := renderDot(status.SessionRunning, status.SessionStatusOptions{QueuePaused: prop.True, Saturation: status.SessionDotMonochrome})
 			if bytes.Equal(runStd, runSoft) || bytes.Equal(runSoft, runMono) || bytes.Equal(runStd, runMono) {
 				t.Fatalf("%s: dot saturation modes did not produce distinct visual outputs", mode)
 			}
@@ -635,8 +661,8 @@ func TestSessionStatusDotSemanticsAndSaturation(t *testing.T) {
 				t.Fatalf("%s: SessionUnreadInk did not differentiate saturation modes", mode)
 			}
 
-			legacy, _ := renderDot(status.SessionStatusOptions{Tone: status.SessionInterrupting, Saturation: status.SessionDotMonochrome})
-			active, _ := renderDot(status.SessionStatusOptions{Tone: status.SessionRunning, Saturation: status.SessionDotMonochrome})
+			legacy, _ := renderDot(status.SessionInterrupting, status.SessionStatusOptions{Saturation: status.SessionDotMonochrome})
+			active, _ := renderDot(status.SessionRunning, status.SessionStatusOptions{Saturation: status.SessionDotMonochrome})
 			if !bytes.Equal(legacy, active) {
 				t.Fatal("interrupting must use the active visual phase")
 			}
@@ -649,8 +675,7 @@ func TestSessionStatusDotSemanticsAndSaturation(t *testing.T) {
 			}
 			renders := make([][]byte, len(allTones))
 			for i, tone := range allTones {
-				renders[i], _ = renderDot(status.SessionStatusOptions{
-					Tone:       tone,
+				renders[i], _ = renderDot(tone, status.SessionStatusOptions{
 					Saturation: status.SessionDotMonochrome,
 				})
 			}
@@ -674,14 +699,14 @@ func TestSessionDotPaintAvailability(t *testing.T) {
 				topSig := ui.NewSignal[float32](0)
 				tt := testkit.New(t, func() {
 					ui.ScrollView().Style(s.Size(60, 40)).Disabled(func() bool { return pauseSig.Get() == "ancestor" }).Children(func() {
-						status.SessionStatusDot(status.SessionStatusOptions{
-							Tone:             tone,
-							Saturation:       saturation,
-							ReduceMotionFunc: reduceSig.Get,
-						}).Style(
-							s.Position(s.Absolute),
-							s.Dynamic(func() s.Attr { return s.Top(topSig.Get()) }),
-						).Disabled(func() bool { return pauseSig.Get() == "dot" })
+						theme.WithReducedMotion(reduceSig, func() {
+							status.SessionStatusDot(constTone(tone), status.SessionStatusOptions{
+								Saturation: saturation,
+							}).Style(
+								s.Position(s.Absolute),
+								s.Dynamic(func() s.Attr { return s.Top(topSig.Get()) }),
+							).Disabled(func() bool { return pauseSig.Get() == "dot" })
+						})
 					})
 				}, testkit.WithSize(60, 40))
 
@@ -743,22 +768,22 @@ func TestSessionUnreadTokenNativeParity(t *testing.T) {
 	}
 }
 
-func TestSessionWorkerFamilyBadgeMaxFuncReactive(t *testing.T) {
+func TestSessionWorkerFamilyBadgeMaxRemountAndCountReactive(t *testing.T) {
 	countSig := ui.NewSignal(15)
 	maxSig := ui.NewSignal(99)
 	toneSig := ui.NewSignal(status.SessionWorkerFamily)
 
 	tt := testkit.New(t, func() {
 		ui.Row().Style(s.Padding(12), s.Gap(12)).Children(func() {
-			status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{
-				CountFunc: countSig.Get,
-				Tone:      status.SessionWorkerFamily,
-				MaxFunc:   maxSig.Get,
-			})
-			status.SessionWorkerBadge(status.SessionWorkerBadgeOptions{
-				CountFunc: countSig.Get,
-				ToneFunc:  toneSig.Get,
-				MaxFunc:   maxSig.Get,
+			ui.DynamicOn(maxSig.Get, func(limit int) {
+				status.SessionWorkerBadge(countSig.Get, status.SessionWorkerBadgeOptions{
+					Tone: constWorkerTone(status.SessionWorkerFamily),
+					Max:  limit,
+				})
+				status.SessionWorkerBadge(countSig.Get, status.SessionWorkerBadgeOptions{
+					Tone: toneSig.Get,
+					Max:  limit,
+				})
 			})
 		})
 	}, testkit.WithSize(240, 80), testkit.WithMode(theme.AppearanceDark))
@@ -768,30 +793,30 @@ func TestSessionWorkerFamilyBadgeMaxFuncReactive(t *testing.T) {
 		t.Fatalf("initial Family badge texts = %v, want 15", tt.Texts())
 	}
 
-	// Lower MaxFunc below current count: Family badges must switch to "9+" live.
+	// Lower Max below current count: Family badges must switch to "9+".
 	maxSig.Set(9)
 	tt.Frame()
 	if !slices.Contains(tt.Texts(), "9+") || slices.Contains(tt.Texts(), "15") {
-		t.Fatalf("after MaxFunc -> 9: texts = %v, want 9+ without 15", tt.Texts())
+		t.Fatalf("after Max -> 9: texts = %v, want 9+ without 15", tt.Texts())
 	}
 	// Accessible summary still reports exact count.
 	if _, ok := tt.AccessByRole(ui.RoleGroup, "15 total related workers"); !ok {
-		t.Fatal("Family badge lost exact accessible count after MaxFunc change")
+		t.Fatal("Family badge lost exact accessible count after Max change")
 	}
 
-	// Raise MaxFunc above current count: must return to "15".
+	// Raise Max above current count: must return to "15".
 	maxSig.Set(20)
 	tt.Frame()
 	if !slices.Contains(tt.Texts(), "15") || slices.Contains(tt.Texts(), "9+") {
-		t.Fatalf("after MaxFunc -> 20: texts = %v, want 15", tt.Texts())
+		t.Fatalf("after Max -> 20: texts = %v, want 15", tt.Texts())
 	}
 
-	// Non-positive MaxFunc falls back to default 99.
+	// Non-positive Max falls back to default 99.
 	maxSig.Set(0)
 	countSig.Set(120)
 	tt.Frame()
 	if !slices.Contains(tt.Texts(), "99+") {
-		t.Fatalf("after MaxFunc -> 0 with count 120: texts = %v, want 99+", tt.Texts())
+		t.Fatalf("after Max -> 0 with count 120: texts = %v, want 99+", tt.Texts())
 	}
 	tt.AssertClean()
 }

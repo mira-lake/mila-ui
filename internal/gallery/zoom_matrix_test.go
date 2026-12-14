@@ -10,6 +10,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/button"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/picker"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/split"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -236,8 +237,8 @@ func TestZoomedShortViewportPopoversDialogsAndHoverCardsStayInBounds(t *testing.
 				ui.Text("Backdrop")
 			})
 			surface.Dialog(open, surface.DialogOptions{
-				Title:       "Zoomed dialog check",
-				Description: "Confirms tall dialogs stay bounded at 150% zoom.",
+				Title:       prop.Str("Zoomed dialog check"),
+				Description: prop.Str("Confirms tall dialogs stay bounded at 150% zoom."),
 			}, func() {
 				for i := range 20 {
 					ui.Textf("Detail row %d", i+1)
@@ -326,13 +327,12 @@ func TestZoomedShortViewportPopoversDialogsAndHoverCardsStayInBounds(t *testing.
 			ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Padding(24), style.Justify(style.End), style.Align(style.End)).Children(func() {
 				b := button.Button("Inspect node", button.Options{}).Key("hc-anchor")
 				hovercard.HoverCard(b, hovercard.Options{
-					ID:           "zoom-hc",
-					OpenDelay:    -1,
-					ReduceMotion: true,
+					ID:        "zoom-hc",
+					OpenDelay: -1,
 				}, func() {
 					hovercard.Summary(hovercard.SummaryOptions{
-						Title: "Node metadata",
-						Body:  "Remains inside the zoomed viewport when zoom changes dynamically.",
+						Title: prop.Str("Node metadata"),
+						Body:  prop.Str("Remains inside the zoomed viewport when zoom changes dynamically."),
 					})
 				})
 			})

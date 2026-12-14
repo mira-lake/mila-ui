@@ -486,15 +486,15 @@ func renderGitOverflowActionMenu(state *GitState, data GitData, menuActions []Gi
 			Section:      sec,
 			Danger:       itemAction.Danger,
 			Disabled:     itemAction.Disabled,
-			LeadingIcon:  itemAction.Icon,
+			Icon:         itemAction.Icon,
 			OnInvoke:     invoke,
 		})
 	}
 	menu.ActionMenu(&state.actionMenu, menu.ActionMenuOptions{
-		ObjectID:     objID,
-		TriggerLabel: panelText("threadPanelGitMoreActions", nil),
-		CancelLabel:  panelText("threadPanelCancel", nil),
-		Actions:      items,
+		ObjectID:     prop.Str(objID),
+		TriggerLabel: panelTextLive("threadPanelGitMoreActions", nil),
+		CancelLabel:  panelTextLive("threadPanelCancel", nil),
+		Actions:      func() []menu.ActionItem { return items },
 	}, ui.Element{}).Key("more-actions")
 }
 
@@ -642,18 +642,18 @@ func renderGitCommits(state *GitState, data GitData, o GitOptions, content ui.El
 				}
 
 				list.List(&state.List, items, list.Options{
-					Label:      commitsTitle,
-					SelectedID: selectedItemID,
+					Label:      prop.Str(commitsTitle),
+					SelectedID: prop.Str(selectedItemID),
 					Timeline:   true,
-					LimitFunc:  limit.Get,
-					Expanded:   state.CommitsExpanded,
-					MoreLabelFunc: func() string {
+					Limit:      limit.Get,
+					Expanded:   prop.Flag(state.CommitsExpanded),
+					MoreLabel: func() string {
 						if n := limit.Get(); n > 0 {
 							return panelText("threadPanelMoreItems", map[string]any{"count": total - n})
 						}
 						return ""
 					},
-					LessLabel:     panelText("threadPanelLessItems", nil),
+					LessLabel:     panelTextLive("threadPanelLessItems", nil),
 					TrailingWidth: timeWidth,
 					ActionsWidth:  actionsWidth,
 					RevealActions: true,

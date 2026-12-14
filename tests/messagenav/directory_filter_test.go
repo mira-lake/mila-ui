@@ -47,51 +47,61 @@ func TestDirectorySwitchesBetweenRoundChapterAndLiteralFilters(t *testing.T) {
 	entriesSig := ui.NewSignalFunc(entries, nil)
 	var state messagenav.State
 	state.SetQuery("note")
-	searchSig := ui.NewSignal(true)
-	numberedSig := ui.NewSignal(true)
-	chaptersSig := ui.NewSignal(false)
+	type modeCfg struct {
+		search, numbered, chapters bool
+	}
+	modeSig := ui.NewSignal(modeCfg{search: true, numbered: true, chapters: false})
 	h := testkit.New(t, func() {
-		messagenav.Directory(&state, entriesSig, messagenav.DirectoryOptions{
-			SearchFunc:       searchSig.Get,
-			NumberedFunc:     numberedSig.Get,
-			ChaptersOnlyFunc: chaptersSig.Get,
+		ui.DynamicOn(modeSig.Get, func(m modeCfg) {
+			messagenav.Directory(&state, entriesSig, messagenav.DirectoryOptions{
+				Search:       m.search,
+				Numbered:     m.numbered,
+				ChaptersOnly: m.chapters,
+			})
 		})
 	}, testkit.WithSize(400, 420))
 	h.SetLocale("en")
 	checkRows := func(labels ...string) {
 		t.Helper()
 		h.Frame()
+		m := modeSig.Peek()
 		for _, e := range entries {
 			if _, ok := h.AccessByRole(ui.RoleButton, e.Label); ok != slices.Contains(labels, e.Label) {
 				t.Fatalf("query %q numbered=%t chapters=%t search=%t: %q present = %t, want rows %v",
-					state.Query(), numberedSig.Peek(), chaptersSig.Peek(), searchSig.Peek(), e.Label, ok, labels)
+					state.Query(), m.numbered, m.chapters, m.search, e.Label, ok, labels)
 			}
 		}
 	}
 	checkRows("Opening", "Closing")
 	state.SetQuery("#004")
 	checkRows("Opening", "Closing")
-	chaptersSig.Set(true)
+	m := modeSig.Peek()
+	m.chapters = true
+	modeSig.Set(m)
 	checkRows("Closing")
 	entries[2].Round = 83
 	entries[0].Detail, entries[1].Detail, entries[2].Meta = "", "Note", ""
 	entriesSig.Notify()
 	checkRows()
-	numberedSig.Set(false)
+	m.numbered = false
+	modeSig.Set(m)
 	checkRows("Index")
 	state.SetQuery("NOTE")
 	checkRows("Index")
 	entries[1].Kind, entries[0].Kind = messagenav.Turn, messagenav.Chapter
 	entriesSig.Notify()
 	checkRows()
-	searchSig.Set(false)
+	m.search = false
+	modeSig.Set(m)
 	checkRows("Opening", "Closing")
 	if _, ok := h.AccessByRole(ui.RoleTextField, "Search conversation"); ok {
 		t.Fatal("search field is visible with search disabled")
 	}
-	chaptersSig.Set(false)
+	m.chapters = false
+	modeSig.Set(m)
 	checkRows("Opening", "Index", "Closing")
-	searchSig.Set(true)
+	m.search = true
+	modeSig.Set(m)
 	checkRows("Index")
 }
 
@@ -158,8 +168,10 @@ func TestDirectoryReleasesBorrowedRowsOnUnmount(t *testing.T) {
 	searchSig := ui.NewSignal(true)
 	h := testkit.New(t, func() {
 		ui.Show(mounted, func() {
-			messagenav.Directory(&state, entriesSig, messagenav.DirectoryOptions{
-				SearchFunc: searchSig.Get,
+			ui.DynamicOn(searchSig.Get, func(search bool) {
+				messagenav.Directory(&state, entriesSig, messagenav.DirectoryOptions{
+					Search: search,
+				})
 			})
 		})
 	}, testkit.WithSize(400, 360))
@@ -196,10 +208,11 @@ func TestNavigatorFilteredRowsAfterOwnerChange(t *testing.T) {
 			}, nil)
 			var jumps []string
 			h := testkit.New(t, func() {
-				messagenav.Navigator(ownerSig.Peek(), entriesSig, messagenav.NavigatorOptions{
-					Options:   messagenav.Options{OnNavigate: func(id string) { jumps = append(jumps, id) }},
-					Prefs:     prefsSig,
-					StateFunc: ownerSig.Get,
+				ui.DynamicOn(ownerSig.Get, func(cur *messagenav.NavigatorState) {
+					messagenav.Navigator(cur, entriesSig, messagenav.NavigatorOptions{
+						Options: messagenav.Options{OnNavigate: func(id string) { jumps = append(jumps, id) }},
+						Prefs:   prefsSig,
+					})
 				})
 			}, testkit.WithSize(640, 600))
 			h.SetLocale("en")
@@ -253,10 +266,11 @@ func BenchmarkDirectoryChangingQuery(b *testing.B) {
 				state.SetQuery(tc.first)
 				tt := ui.NewTester(func() {
 					messagenav.Directory(&state, entries, messagenav.DirectoryOptions{
-						Options: messagenav.Options{ReduceMotion: true}, Search: true, Numbered: true,
+						Search: true, Numbered: true,
 					})
 				}, 400, 360)
 				defer tt.Close()
+				tt.SetReduceMotion(true)
 				tt.Frame()
 				b.ReportAllocs()
 				for b.Loop() {
@@ -298,10 +312,10 @@ func TestDirectoryKeepsDisplayedCursorAcrossLiveReorder(t *testing.T) {
 			var jumps []string
 			h := testkit.New(t, func() {
 				messagenav.Directory(&state, source, messagenav.DirectoryOptions{
-					Options: messagenav.Options{ReduceMotion: true, OnNavigate: func(id string) { jumps = append(jumps, id) }},
+					Options: messagenav.Options{OnNavigate: func(id string) { jumps = append(jumps, id) }},
 					Search:  true, ChaptersOnly: true, Numbered: numbered,
 				})
-			}, testkit.WithSize(400, 360))
+			}, testkit.WithSize(400, 360), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 			h.MustClick("Search conversation")
 			next := slices.Clone(entries)
@@ -335,9 +349,9 @@ func TestDirectoryKeyboardAfterPressedRowRetires(t *testing.T) {
 	var jumps []string
 	h := testkit.New(t, func() {
 		messagenav.Directory(&state, source, messagenav.DirectoryOptions{
-			Options: messagenav.Options{ReduceMotion: true, OnNavigate: func(id string) { jumps = append(jumps, id) }},
+			Options: messagenav.Options{OnNavigate: func(id string) { jumps = append(jumps, id) }},
 		})
-	}, testkit.WithSize(400, 360))
+	}, testkit.WithSize(400, 360), testkit.WithReduceMotion(true))
 	h.MustClick("Turn 0")
 	pt := h.MustAccessByRole(ui.RoleButton, "Turn 2").Bounds.Center()
 	h.Press(pt, 0)
@@ -371,11 +385,11 @@ func TestDirectoryControlledLocationUsesPublishedRows(t *testing.T) {
 				source.Set(next)
 			})
 			messagenav.Directory(&state, source, messagenav.DirectoryOptions{Options: messagenav.Options{
-				Height: 240, ActiveIDFunc: active.Get, ReduceMotion: true,
+				Height: 240, ActiveID: active.Get,
 				OnNavigate: func(id string) { t.Fatalf("controlled update navigated to %q", id) },
 			}})
 		})
-	}, testkit.WithSize(420, 320))
+	}, testkit.WithSize(420, 320), testkit.WithReduceMotion(true))
 	entries[1].Label = "Updated turn"
 	active.Set("1")
 	h.Frame()

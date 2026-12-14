@@ -18,6 +18,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/diffviewer"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -342,8 +343,8 @@ func renderStickyFileHeader(
 	})
 
 	menu.ContextMenu(headerRow, contextOpen, fileMenuGroups, menu.ContextMenuOptions{
-		Title:    name,
-		Label:    panelText("threadPanelChangesFileMenu", nil) + ": " + capturedFile.Path,
+		Title:    prop.Str(name),
+		Label:    func() string { return panelText("threadPanelChangesFileMenu", nil) + ": " + capturedFile.Path },
 		OnAction: fileMenuAction,
 	})
 }
@@ -536,7 +537,7 @@ func renderFileActionsMenu(
 	openFlag := state.fileMenuFlag(fileKey)
 
 	menu.DropdownMenu(fieldSignal(openFlag), groups, menu.Options{
-		Label:     menuTip + ": " + file.Path,
+		Label:     prop.Str(menuTip + ": " + file.Path),
 		Placement: menu.MenuBelowEnd,
 		MaxHeight: 480,
 		Trigger: button.Options{
@@ -576,10 +577,10 @@ func renderFileNoticeRow(message, filePath string, onOpen func(string), reduced 
 		}
 	}
 	surface.Banner(surface.BannerOptions{
-		Tone:       surface.BannerNeutral,
+		Tone:       func() surface.BannerTone { return surface.BannerNeutral },
 		HideIcon:   true,
 		Borderless: true,
-		Message:    message,
+		Message:    prop.Str(message),
 		Actions:    actions,
 	}).Key("notice").Style(s.Width(s.Fill)).Style(s.Height(changesNoticeRowHeight)).Style(s.Justify(s.SpaceBetween)).Style(s.Padding(0, theme.SpaceGroup)).Style(s.Gap(theme.SpaceInline)).Style(s.Background(tok.Surface.Canvas))
 }

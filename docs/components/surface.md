@@ -29,6 +29,7 @@ import (
 	"github.com/egoist/mygo/ui"
 
 	"github.com/mira-lake/mila-ui/ui/input"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/surface"
 )
 ```
@@ -36,14 +37,16 @@ import (
 ```go
 size := ui.Current().Size()
 surface.Surface(state.Open, surface.Options{
-	Label: "Notes", Drawer: true, ExpandedFunc: state.Expanded.Get,
+	Label: prop.Str("Notes"), Drawer: true, Expanded: state.Expanded.Get,
 }, func() {
-	surface.PanelHeader(surface.PanelHeaderOptions{
-		Title:        "Notes",
-		NarrowFunc:   func() bool { return size.Get().Width < 720 },
-		ExpandedFunc: state.Expanded.Get,
-		OnExpand:     func() { state.Expanded.Update(func(v bool) bool { return !v }) },
-		OnClose:      func() { state.Open.Set(false) },
+	ui.DynamicOn(func() bool { return size.Get().Width < 720 }, func(narrow bool) {
+		surface.PanelHeader(surface.PanelHeaderOptions{
+			Title:    prop.Str("Notes"),
+			Narrow:   narrow,
+			Expanded: state.Expanded.Get,
+			OnExpand: func() { state.Expanded.Update(func(v bool) bool { return !v }) },
+			OnClose:  func() { state.Open.Set(false) },
+		})
 	})
 }, func() {
 	input.StyleInput(ui.TextInput(state.Draft)).Label("Note")

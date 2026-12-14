@@ -496,21 +496,21 @@ func mountPhaseMark(
 				s.Align(s.Center),
 				s.Justify(s.Center),
 			).Children(func() {
-				status.SessionStatusDot(status.SessionStatusOptions{
-					ToneFunc: func() status.SessionTone {
+				theme.WithReducedMotion(readers.Func[bool](func() bool {
+					r := reduced.Get()
+					pd := probeDis.Get()
+					od := readOwnDis()
+					return r || pd || od
+				}), func() {
+					status.SessionStatusDot(func() status.SessionTone {
 						if readObs().Phase == Running {
 							return status.SessionRunning
 						}
 						return status.SessionUnknown
-					},
-					LabelFunc: readDesc,
-					ReduceMotionFunc: func() bool {
-						r := reduced.Get()
-						pd := probeDis.Get()
-						od := readOwnDis()
-						return r || pd || od
-					},
-				})
+					}, status.SessionStatusOptions{
+						Label: readDesc,
+					})
+				}).Style(s.NoShrink(true))
 			})
 			return
 		}

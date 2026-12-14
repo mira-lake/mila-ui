@@ -374,9 +374,8 @@ func CompanionCollabCard(expanded *bool, o CompanionCollabCardOptions) ui.Elemen
 
 							if o.ShowRuntimeTags {
 								if runtimeKind != "" {
-									status.SessionRuntimeTag(status.SessionRuntimeOptions{
-										Kind: runtimeKind,
-									}).Key("runtime")
+									rk := runtimeKind
+									status.SessionRuntimeTag(func() status.SessionRuntimeKind { return rk }, status.SessionRuntimeOptions{}).Key("runtime")
 								} else if kindText != "" {
 									renderCompanionKindTag(kindText)
 								}
@@ -393,12 +392,13 @@ func CompanionCollabCard(expanded *bool, o CompanionCollabCardOptions) ui.Elemen
 									ui.Icon(icons.CircleCheck()).Style(style.Width(13), style.Height(13), style.TextColor(mutedInk)).AccessHidden(true)
 								})
 							} else {
-								status.SessionStatusDot(status.SessionStatusOptions{
-									Tone:         effectiveTone,
-									Unread:       false,
-									QueuePaused:  worker.QueuePaused,
-									ReduceMotion: reduced,
-								}).Key("status")
+								et := effectiveTone
+								qp := worker.QueuePaused
+								withPanelReduced(reduced, func() {
+									status.SessionStatusDot(func() status.SessionTone { return et }, status.SessionStatusOptions{
+										QueuePaused: prop.Flag(qp),
+									}).Key("status")
+								})
 							}
 						})
 					},
@@ -415,18 +415,19 @@ func CompanionCollabCard(expanded *bool, o CompanionCollabCardOptions) ui.Elemen
 				}
 
 				if companionWorkerHasHoverMeta(worker, runtimeKind, kindText) {
-					hovercard.HoverCard(rowBtn, hovercard.Options{
-						ID:           rowKey,
-						Scope:        hoverScope,
-						Placement:    hovercard.StartStart,
-						Width:        268,
-						OpenDelay:    hovercard.SlowOpenDelay,
-						WarmDelay:    hovercard.SlowWarmDelay,
-						ReduceMotion: reduced,
-					}, func() {
-						// The shared preview resolves its metadata styles when mounted.
-						ui.DynamicOn(tokens.Get, func(*theme.Tokens) {
-							renderCompanionWorkerHoverCard(worker, leadIcon, effectiveTone, runtimeKind, kindText, completedCheck, reduced)
+					withPanelOverlayReduced(reduced, func() {
+						hovercard.HoverCard(rowBtn, hovercard.Options{
+							ID:        rowKey,
+							Scope:     hoverScope,
+							Placement: hovercard.StartStart,
+							Width:     268,
+							OpenDelay: hovercard.SlowOpenDelay,
+							WarmDelay: hovercard.SlowWarmDelay,
+						}, func() {
+							// The shared preview resolves its metadata styles when mounted.
+							ui.DynamicOn(tokens.Get, func(*theme.Tokens) {
+								renderCompanionWorkerHoverCard(worker, leadIcon, effectiveTone, runtimeKind, kindText, completedCheck, reduced)
+							})
 						})
 					})
 				}

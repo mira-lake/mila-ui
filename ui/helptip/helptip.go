@@ -1,6 +1,9 @@
 package helptip
 
 import (
+	"math"
+	"time"
+
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
@@ -379,56 +382,79 @@ func HelpTip(o Options) ui.Element {
 			return popoverContentMaxHeight(sz.Width, sz.Height, r, readPlacement(), wantWMemo.Get(), maxHMemo.Get())
 		})
 
-		popOpts := surface.PopoverOptions{
-			Placement:     initPlacement,
-			WidthFunc:     wantWMemo.Get,
-			MaxHeightFunc: maxHMemo.Get,
-			NoPadding:     true,
-			Role:          ui.RoleDialog,
-			DisabledFunc:  readDisabled,
-			LabelFunc: func() string {
-				if t := readTitle(); t != "" {
-					return t
+		paintutil.InertOwner().Disabled(readDisabled).Children(func() {
+			ui.DynamicOn(func() uint64 {
+				return (uint64(math.Float32bits(wantWMemo.Get())) << 32) | uint64(math.Float32bits(maxHMemo.Get()))
+			}, func(bits uint64) {
+				w := math.Float32frombits(uint32(bits >> 32))
+				mh := math.Float32frombits(uint32(bits))
+				mountPl := func(pl surface.Placement) {
+					popOpts := surface.PopoverOptions{
+						Placement: pl,
+						Width:     w,
+						MaxHeight: mh,
+						NoPadding: true,
+						Role:      ui.RoleDialog,
+						Label: func() string {
+							if t := readTitle(); t != "" {
+								return t
+							}
+							return i18n.TextFor(i18n.ResolveLocaleIn(c), "helpTipDialogLabel", nil)
+						},
+						OnDismiss: func() {
+							emitOpen(false)
+						},
+						Configure: func(panel ui.Element) {
+							if keepFocus {
+								panel.KeepFocus()
+							}
+						},
+					}
+					surface.PopoverWith(anchor, popOpen, popOpts, func() {
+						renderCardBody(bodyOpts, beginClose, checkAvailable, contentMaxHMemo, tokens)
+					})
 				}
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), "helpTipDialogLabel", nil)
-			},
-			OnDismiss: func() {
-				emitOpen(false)
-			},
-			Configure: func(panel ui.Element) {
-				if keepFocus {
-					panel.KeepFocus()
+				if placementDyn {
+					ui.DynamicOn(readPlacement, mountPl)
+				} else {
+					mountPl(initPlacement)
 				}
-			},
-		}
-		if placementDyn {
-			popOpts.PlacementFunc = readPlacement
-		}
-
-		surface.PopoverWith(anchor, popOpen, popOpts, func() {
-			renderCardBody(bodyOpts, beginClose, checkAvailable, contentMaxHMemo, tokens)
+			})
 		})
 	}
 
 	mountHoverOverlay := func(anchor ui.Element) {
-		hovercard.HoverCard(anchor, func() hovercard.Options {
-			return hovercard.Options{
-				Placement:    toHoverCard(readPlacement()),
-				Width:        uimath.FinitePositiveOr(readWidth(), defaultWidth),
-				MaxHeight:    uimath.FinitePositiveOr(readMaxHeight(), defaultMaxHeight),
-				Scope:        o.Scope,
-				OpenDelay:    readOpenDelay(),
-				Disabled:     syncDisabled.Get(),
-				ReduceMotion: reduced.Get(),
-				OnOpenChange: func(next bool) {
-					if fn := readOnOpenChange.Peek().fn; fn != nil {
-						fn(next)
-					}
-				},
-			}
-		}, func() {
-			renderCardBody(bodyOpts, nil, nil, nil, tokens)
-		})
+		theme.WithReducedMotion(reduced, func() {
+			ui.DynamicOn(func() uint64 {
+				w := uimath.FinitePositiveOr(readWidth(), defaultWidth)
+				mh := uimath.FinitePositiveOr(readMaxHeight(), defaultMaxHeight)
+				return (uint64(math.Float32bits(w)) << 32) | uint64(math.Float32bits(mh))
+			}, func(sizeBits uint64) {
+				w := math.Float32frombits(uint32(sizeBits >> 32))
+				mh := math.Float32frombits(uint32(sizeBits))
+				ui.DynamicOn(func() hovercard.Placement {
+					return toHoverCard(readPlacement())
+				}, func(pl hovercard.Placement) {
+					ui.DynamicOn(readOpenDelay, func(delay time.Duration) {
+						hovercard.HoverCard(anchor, hovercard.Options{
+							Placement: pl,
+							Width:     w,
+							MaxHeight: mh,
+							Scope:     o.Scope,
+							OpenDelay: delay,
+							Disabled:  func() bool { return syncDisabled.Get() },
+							OnOpenChange: func(next bool) {
+								if fn := readOnOpenChange.Peek().fn; fn != nil {
+									fn(next)
+								}
+							},
+						}, func() {
+							renderCardBody(bodyOpts, nil, nil, nil, tokens)
+						})
+					})
+				})
+			})
+		}).Style(paintutil.AnchorStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 	}
 
 	type triggerVariantKey struct {

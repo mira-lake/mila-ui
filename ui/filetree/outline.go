@@ -61,12 +61,12 @@ func (rt *treeRuntime) mountOutlineHost() {
 					return rt.fileMenuGroups(rt.actionsTarget())
 				},
 				menu.ContextMenuOptions{
-					LabelFunc: func() string { return rt.text("Actions") },
-					TitleFunc: func() string {
+					Label: func() string { return rt.text("Actions") },
+					Title: func() string {
 						_ = rt.viewTick.Get()
 						return rt.st.fileName(rt.actionsTarget())
 					},
-					DisabledFunc: func() bool {
+					Disabled: func() bool {
 						_ = rt.viewTick.Get()
 						if rt.visualDisabled() {
 							return true
@@ -75,7 +75,6 @@ func (rt *treeRuntime) mountOutlineHost() {
 						target := rt.actionsTarget()
 						return m == nil || target == "" || m.node(target) == nil
 					},
-					ReduceMotionFunc: rt.reduced.Get,
 					OnAction: func(action string) {
 						rt.applyMenuAction(rt.actionsOpenModel, rt.actionsTarget(), action)
 					},

@@ -8,7 +8,9 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/terrain"
 )
 
@@ -16,13 +18,12 @@ func TestTerrainLeadingControlEscapeRouting(t *testing.T) {
 	s := new(terrain.ActivityTerrainState)
 	status := ui.NewSignal("")
 	escapes, shiftEscapes := 0, 0
-	view := newPlotTester(t, func() {
+	view := newReducedPlotTester(t, func() {
 		ui.Shortcut(0, ui.KeyEscape, func() { escapes++ })
 		ui.Shortcut(ui.Shift, ui.KeyEscape, func() { shiftEscapes++ })
 		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{
-			ReduceMotion: true,
-			LoadingFunc:  func() bool { return status.Get() == "loading" },
-			ErrorFunc: func() string {
+			Loading: func() bool { return status.Get() == "loading" },
+			Error: func() string {
 				if status.Get() == "error" {
 					return "Unavailable"
 				}
@@ -68,8 +69,8 @@ func TestTerrainLeadingControlEscapeRouting(t *testing.T) {
 
 func TestActivityTerrainNonFiniteScrollDYIgnored(t *testing.T) {
 	s := terrainFixture(t)
-	tt := newPlotTester(t, func() {
-		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", ReduceMotion: true})
+	tt := newReducedPlotTester(t, func() {
+		terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{}).Label("Activity")
 	}, 720, 520)
 	tt.Frame()
 	stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
@@ -105,7 +106,7 @@ func TestActivityTerrainUnavailableMidRiseSettlesImmediately(t *testing.T) {
 		loading  bool
 		errText  string
 	}{
-		{"option disabled", false, true, false, ""},
+		{"root disabled", false, true, false, ""},
 		{"ancestor disabled", true, false, false, ""},
 		{"loading", false, false, true, ""},
 		{"error", false, false, false, "Refresh failed"},
@@ -114,17 +115,17 @@ func TestActivityTerrainUnavailableMidRiseSettlesImmediately(t *testing.T) {
 			s := terrainFixture(t)
 			active := ui.NewSignal(false)
 			tt := newPlotTester(t, func() {
-				o := terrain.ActivityTerrainOptions{Label: "Activity"}
-				o.DisabledFunc = func() bool { return active.Get() && tc.disabled }
-				o.LoadingFunc = func() bool { return active.Get() && tc.loading }
-				o.ErrorFunc = func() string {
-					if active.Get() {
-						return tc.errText
-					}
-					return ""
+				o := terrain.ActivityTerrainOptions{
+					Loading: func() bool { return active.Get() && tc.loading },
+					Error: func() string {
+						if active.Get() {
+							return tc.errText
+						}
+						return ""
+					},
 				}
 				ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Disabled(func() bool { return active.Get() && tc.ancestor }).Children(func() {
-					terrain.ActivityTerrain(s, o)
+					terrain.ActivityTerrain(s, o).Label("Activity").Disabled(func() bool { return active.Get() && tc.disabled })
 				})
 			}, 720, 520)
 			tt.Frame()
@@ -144,4 +145,30 @@ func TestActivityTerrainUnavailableMidRiseSettlesImmediately(t *testing.T) {
 			}
 		})
 	}
+}
+
+func TestActivityTerrainDisabledContract(t *testing.T) {
+	fires := 0
+	var s *terrain.ActivityTerrainState
+	testkit.AssertDisabledContractWith(t, testkit.DisabledContractConfig{
+		Build: func() ui.Element {
+			s = terrainFixture(t)
+			s.TopView = true
+			return terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{
+				Height: 120,
+				Unit:   prop.Str("sessions"),
+				OnSelect: func(terrain.TerrainHour) {
+					fires++
+				},
+			}).Label("Activity")
+		},
+		Trigger: func(h *testkit.Harness) {
+			if stage, ok := h.AccessByRole(ui.RoleGroup, "活动地形舞台"); ok && stage.Bounds.W > 0 && stage.Bounds.H > 0 {
+				pt := testkit.AccessCenter(stage)
+				pt.X += (stage.Bounds.W - 72) / 48
+				h.ClickAt(pt)
+			}
+		},
+		Fires: func() int { return fires },
+	})
 }

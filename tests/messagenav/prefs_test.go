@@ -8,6 +8,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/messagenav"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestNavigatorPrefsJSONRoundTrip(t *testing.T) {
@@ -65,11 +66,11 @@ func TestNavigatorPrefsCallbacksForPinnedAndIncludeReverted(t *testing.T) {
 			}
 			h := testkit.New(t, func() {
 				messagenav.Navigator(&state, entries, messagenav.NavigatorOptions{
-					Options:       messagenav.Options{Label: "Turns", ReduceMotion: true},
+					Options:       messagenav.Options{Label: prop.Str("Turns")},
 					Prefs:         prefsSig,
 					OnPrefsChange: func(p messagenav.NavigatorPrefs) { got = append(got, p) },
 				})
-			}, testkit.WithSize(640, 520))
+			}, testkit.WithSize(640, 520), testkit.WithReduceMotion(true))
 			h.SetLocale("en")
 
 			if len(got) != 0 {

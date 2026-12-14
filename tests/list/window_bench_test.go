@@ -20,7 +20,7 @@ func TestLargeInputBuildsOnlyViewportRows(t *testing.T) {
 	var state list.State
 	expanded := ui.NewSignal(false)
 	h := testkit.New(t, func() {
-		list.List(&state, items, list.Options{Limit: 5, ExpandedFunc: expanded.Get}).
+		list.List(&state, items, list.Options{Limit: func() int { return 5 }, Expanded: expanded.Get}).
 			Style(s.Width(300), s.Height(112))
 	}, testkit.WithSize(320, 120))
 	if rowBuilds < 1 || rowBuilds > 5 {
@@ -51,8 +51,8 @@ func BenchmarkCollapsedWindowFrame(b *testing.B) {
 			tt := ui.NewTester(func() {
 				theme.Adopt(ui.NewSignal(theme.AppearanceLight))
 				list.List(&state, items, list.Options{
-					Limit:            5,
-					SelectedIDFunc:   selected.Get,
+					Limit:            func() int { return 5 },
+					SelectedID:       selected.Get,
 					OnExpandedChange: func(bool) {},
 				}).Style(s.Width(300))
 			}, 320, 180)

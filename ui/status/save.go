@@ -4,6 +4,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
+	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -13,18 +14,19 @@ import (
 type SaveState int
 
 const (
+	// Unchanged reports no pending draft edits.
 	Unchanged SaveState = iota
+	// Unsaved reports local draft edits not yet confirmed.
 	Unsaved
+	// Saving reports an in-flight host save operation.
 	Saving
+	// Confirmed reports an authoritative host confirmation for the current draft.
 	Confirmed
+	// SaveFailed reports a rejected or failed host save attempt.
 	SaveFailed
+	// SaveUnknown reports an indeterminate save outcome requiring host reconciliation.
 	SaveUnknown
 )
-
-// SaveStateSource is any static or reactive source of a [SaveState].
-type SaveStateSource interface {
-	SaveState | func() SaveState | *ui.Signal[SaveState] | *ui.Memo[SaveState] | *ui.Async[SaveState]
-}
 
 func saveStateLabel(loc string, state SaveState) string {
 	switch state {
@@ -61,35 +63,39 @@ func saveStateColor(tok *theme.Tokens, state SaveState) s.Color {
 // Confirmed after its authoritative reply; starting an action proves nothing.
 // It does not disable other controls or clear drafts. Use Saving with
 // button.Style.Busy on the corresponding action to block duplicate activation.
-func SaveFeedback[V SaveStateSource, S ui.StringValue](state V, detail S) ui.Element {
+// A nil state getter defaults to [Unchanged].
+func SaveFeedback[S ui.StringValue](state func() SaveState, detail S) ui.Element {
 	readDetail, detailDyn, initDetail := readers.MemoString(detail)
 	return mountSaveFeedback(state, readDetail, detailDyn, initDetail)
 }
 
-func mountSaveFeedback(state any, readDetail func() string, detailDyn bool, initDetail string) ui.Element {
+func mountSaveFeedback(state func() SaveState, readDetail func() string, detailDyn bool, initDetail string) ui.Element {
 	c := ui.Current()
-	readState, stateDyn, initState := readers.ComparableSource[SaveState](state)
+	readState := state
+	if readState == nil {
+		readState = func() SaveState { return Unchanged }
+	}
 
 	labelFn := func() string {
-		st := readState()
-		return saveStateLabel(i18n.ResolveLocaleIn(c), st)
+		return saveStateLabel(i18n.ResolveLocaleIn(c), readState())
 	}
 
 	col := ui.Column().Style(s.Gap(theme.SpaceMicro)).Role(ui.RoleStatus).Label(labelFn)
-	if stateDyn {
+	if state != nil {
 		col.Busy(func() bool { return readState() == Saving })
-	} else {
-		col.Busy(initState == Saving)
 	}
 	tokens := paintutil.ObserveTheme(col)
 
 	col.Children(func() {
-		ui.Text(labelFn).Style(s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			st := readState()
-			return s.Of(s.FontSize(tok.Typography.Caption), s.TextColor(saveStateColor(tok, st)))
-		}))
-		optionalText(readDetail, detailDyn, initDetail, detailStyle(tokens, true), false)
+		ui.Text(labelFn).Style(
+			paintutil.CaptionSize(tokens),
+			s.TextColor(func() s.Color { return saveStateColor(tokens.Get(), readState()) }),
+		)
+		if detailDyn {
+			mount.OptionalText(readDetail, s.LineHeight(1.55), paintutil.MutedCaption(tokens))
+		} else if initDetail != "" {
+			ui.Text(initDetail).Style(s.LineHeight(1.55), paintutil.MutedCaption(tokens))
+		}
 	})
 	return col
 }

@@ -20,10 +20,10 @@ func TestHeatmapAvailabilityAndCapture(t *testing.T) {
 		ui.Column().Children(func() {
 			ui.Button("Other")
 			heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{
-				ReduceMotion: true, OnSelect: func(heatmap.HeatmapDay) { calls++ },
+				OnSelect: func(heatmap.HeatmapDay) { calls++ },
 			}).Disabled(disabled)
 		})
-	})
+	}, testkit.WithReduceMotion(true))
 	a, b := h.MustFind("Other").Center(), h.MustAccessByRole(ui.RoleButton, date+" · 4").Bounds.Center()
 	h.ClickAt(b)
 	if calls != 0 {

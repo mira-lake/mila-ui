@@ -62,10 +62,11 @@ func TestWaveOwnerAndEmptyState(t *testing.T) {
 	b := a
 	activeSig := ui.NewSignal(&a)
 	h := testkit.New(t, func() {
-		heatmap.ActivityHeatmap(&a, heatmap.ActivityHeatmapOptions{
-			StateFunc:  activeSig.Get,
-			ShowLegend: true,
-			Thresholds: [3]float64{1, 2, 3},
+		ui.DynamicOn(activeSig.Get, func(st *heatmap.ActivityHeatmapState) {
+			heatmap.ActivityHeatmap(st, heatmap.ActivityHeatmapOptions{
+				ShowLegend: true,
+				Thresholds: func() [3]float64 { return [3]float64{1, 2, 3} },
+			})
 		})
 	}, testkit.WithSize(520, 280))
 	h.SetLocale("en")
@@ -112,11 +113,14 @@ func TestPendingDayPressEndsWithItsOwner(t *testing.T) {
 	b := a
 	activeSig := ui.NewSignal(&a)
 	h := testkit.New(t, func() {
-		heatmap.ActivityHeatmap(&a, heatmap.ActivityHeatmapOptions{
-			StateFunc:    activeSig.Get,
-			ReduceMotion: true,
-		})
-	}, testkit.WithSize(420, 250))
+		ui.For(
+			func() []*heatmap.ActivityHeatmapState { return []*heatmap.ActivityHeatmapState{activeSig.Get()} },
+			func(st *heatmap.ActivityHeatmapState) *heatmap.ActivityHeatmapState { return st },
+			func(st *heatmap.ActivityHeatmapState) {
+				heatmap.ActivityHeatmap(st, heatmap.ActivityHeatmapOptions{})
+			},
+		)
+	}, testkit.WithSize(420, 250), testkit.WithReduceMotion(true))
 	label := date + " · 0"
 	cell, ok := h.Find(label)
 	if !ok {
@@ -140,9 +144,10 @@ func TestRangeEndChangeRevealsFocusedDay(t *testing.T) {
 	const width = 320
 	var st heatmap.ActivityHeatmapState
 	mustReplace(t, &st, start, end, nil)
+	st.SetCellSize(24)
 	h := testkit.New(t, func() {
-		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{CellSize: 24, ReduceMotion: true})
-	}, testkit.WithSize(width, 330))
+		heatmap.ActivityHeatmap(&st, heatmap.ActivityHeatmapOptions{})
+	}, testkit.WithSize(width, 330), testkit.WithReduceMotion(true))
 	h.Key(0, ui.KeyTab)
 	h.Key(0, ui.KeyEnd)
 	label := end + " · 0"

@@ -12,6 +12,7 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/commandpalette"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -76,7 +77,7 @@ func TestTypingSelectionDismissalAndFocus(t *testing.T) {
 	}
 	tt := tester(t, func() {
 		ui.Button("Open").OnClick(func() { s.Open.Set(true) })
-		commandpalette.Palette(&s, items, commandpalette.Options{Title: "Commands", OnChoose: func(id string) { chosen = append(chosen, id) }})
+		commandpalette.Palette(&s, items, commandpalette.Options{Title: prop.Str("Commands"), OnChoose: func(id string) { chosen = append(chosen, id) }})
 	}, 800, 640)
 	if err := tt.Click("Open"); err != nil {
 		t.Fatal(err)
@@ -122,7 +123,7 @@ func TestTypingSelectionDismissalAndFocus(t *testing.T) {
 func TestResultsChangesAndHostStates(t *testing.T) {
 	s := commandpalette.State{Open: ui.NewSignal(true)}
 	items := []commandpalette.Item{{ID: "a", Label: "Alpha", Keywords: "first"}, {ID: "b", Label: "Beta"}}
-	o := commandpalette.Options{Title: "Commands"}
+	o := commandpalette.Options{Title: prop.Str("Commands")}
 	chosen, searches := 0, 0
 	o.OnChoose = func(string) { chosen++ }
 	o.OnSearch = func(q string) {
@@ -131,8 +132,8 @@ func TestResultsChangesAndHostStates(t *testing.T) {
 			t.Errorf("search query: %q", q)
 		}
 	}
-	opts, publish := bindCatalog(&items, &o)
-	tt := tester(t, func() { commandpalette.Palette(&s, nil, opts) }, 600, 500)
+	itemsFn, opts, publish := bindCatalog(&items, &o)
+	tt := tester(t, func() { commandpalette.Palette(&s, itemsFn, opts) }, 600, 500)
 	tt.SetLocale("en")
 	tt.Type("zzzzz")
 	tt.Key(0, ui.KeyEnter)
@@ -140,22 +141,22 @@ func TestResultsChangesAndHostStates(t *testing.T) {
 		t.Fatal("empty results invoked or missing empty copy")
 	}
 	s.Query.Set("")
-	o.Loading = true
+	o.Loading = prop.True
 	publish()
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	if chosen != 0 || !tt.HasText("Loading commands…") {
 		t.Fatal("loading confirmed")
 	}
-	o.Loading = false
-	o.Error = "Failed to load"
+	o.Loading = prop.False
+	o.Error = prop.Str("Failed to load")
 	publish()
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
-	if chosen != 0 || !tt.HasText(o.Error) {
+	if chosen != 0 || !tt.HasText("Failed to load") {
 		t.Fatal("error confirmed")
 	}
-	o.Error = ""
+	o.Error = nil
 	items = []commandpalette.Item{{ID: "b", Label: "Beta", Disabled: true}}
 	publish()
 	tt.Frame()
@@ -165,7 +166,7 @@ func TestResultsChangesAndHostStates(t *testing.T) {
 	}
 	items = []commandpalette.Item{{ID: "b", Label: "Beta"}}
 	s.Query.Set("alpha")
-	o.HostFiltered = true
+	o.HostFiltered = prop.True
 	publish()
 	tt.Frame()
 	// Host results must remain selectable even if the local query does not match.
@@ -197,7 +198,7 @@ func TestLongListWrapScrollAndGeometry(t *testing.T) {
 				chosen := ""
 				tt := tester(t, func() {
 					ui.Current().SetTheme(theme.Theme(dark))
-					commandpalette.Palette(&s, items, commandpalette.Options{Title: "Commands", OnChoose: func(id string) { chosen = id }})
+					commandpalette.Palette(&s, items, commandpalette.Options{Title: prop.Str("Commands"), OnChoose: func(id string) { chosen = id }})
 				}, float32(size[0]), float32(size[1]))
 				tt.SetLocale("en")
 				panel, ok := tt.AccessByRole(ui.RoleDialog, "Commands")
@@ -240,8 +241,8 @@ func TestPointerAndInstanceIsolation(t *testing.T) {
 	tt := tester(t, func() {
 		ui.Button("First").OnClick(func() { a.Open.Set(true) })
 		ui.Button("Second").OnClick(func() { b.Open.Set(true) })
-		commandpalette.Palette(&a, items, commandpalette.Options{Title: "First palette", OnChoose: func(string) { chosen++ }})
-		commandpalette.Palette(&b, items, commandpalette.Options{Title: "Second palette", OnChoose: func(string) { chosen++ }})
+		commandpalette.Palette(&a, items, commandpalette.Options{Title: prop.Str("First palette"), OnChoose: func(string) { chosen++ }})
+		commandpalette.Palette(&b, items, commandpalette.Options{Title: prop.Str("Second palette"), OnChoose: func(string) { chosen++ }})
 	}, 800, 640)
 	tt.Click("First")
 	tt.Type("beta")
@@ -274,7 +275,7 @@ func TestPreparedResultsKeepSelectionVisibleAfterReorder(t *testing.T) {
 	revision := ui.NewSignal(0)
 	publish := func() { revision.Update(func(i int) int { return i + 1 }) }
 	tt := tester(t, func() {
-		commandpalette.Palette(&s, nil, commandpalette.Options{ItemsFunc: func() []commandpalette.Item { revision.Get(); return items }, Title: "Commands", HostFiltered: true})
+		commandpalette.Palette(&s, func() []commandpalette.Item { revision.Get(); return items }, commandpalette.Options{Title: prop.Str("Commands"), HostFiltered: prop.True})
 	}, 600, 400)
 	first := items[0]
 	items = append(items[1:], first)
@@ -292,7 +293,7 @@ func TestLongErrorStaysWithinBody(t *testing.T) {
 	revision := ui.NewSignal(0)
 	publish := func() { revision.Update(func(i int) int { return i + 1 }) }
 	tt := tester(t, func() {
-		commandpalette.Palette(&s, nil, commandpalette.Options{Title: "Commands", ErrorFunc: func() string { revision.Get(); return message }})
+		commandpalette.Palette(&s, []commandpalette.Item(nil), commandpalette.Options{Title: prop.Str("Commands"), Error: func() string { revision.Get(); return message }})
 	}, 320, 360)
 	panel, _ := tt.AccessByRole(ui.RoleDialog, "Commands")
 	baseline := tt.Image()
@@ -325,18 +326,16 @@ func TestLongErrorStaysWithinBody(t *testing.T) {
 func TestQueryAndFocusSurvivePresentationChanges(t *testing.T) {
 	s := commandpalette.State{Open: ui.NewSignal(true)}
 	dark := false
-	o := commandpalette.Options{Title: "Commands"}
+	o := commandpalette.Options{Title: prop.Str("Commands"), Width: 360}
 	revision := ui.NewSignal(0)
 	publish := func() { revision.Update(func(i int) int { return i + 1 }) }
 	tt := tester(t, func() {
 		c := ui.Current()
 		ui.Watch(revision.Get, func(int, int) { c.SetTheme(theme.Theme(dark)) })
-		o.WidthFunc = func() float32 { revision.Get(); return o.Width }
 		commandpalette.Palette(&s, []commandpalette.Item{{ID: "a", Label: "中文 Alpha"}}, o)
 	}, 390, 680)
 	tt.Type("中文")
 	dark = true
-	o.Width = 360
 	tt.SetLocale("en")
 	publish()
 	tt.Frame()
@@ -361,10 +360,10 @@ func TestTopAnchoredPositionStableWhileFiltering(t *testing.T) {
 	for _, size := range [][2]int{{1280, 900}, {600, 500}, {320, 360}} {
 		t.Run(fmt.Sprintf("%dx%d", size[0], size[1]), func(t *testing.T) {
 			s := commandpalette.State{Open: ui.NewSignal(true)}
-			o := commandpalette.Options{Title: "Commands"}
-			opts, publish := bindCatalog(&items, &o)
+			o := commandpalette.Options{Title: prop.Str("Commands")}
+			itemsFn, opts, publish := bindCatalog(&items, &o)
 			tt := tester(t, func() {
-				commandpalette.Palette(&s, nil, opts)
+				commandpalette.Palette(&s, itemsFn, opts)
 			}, float32(size[0]), float32(size[1]))
 			tt.SetLocale("en")
 			panel0, ok := tt.AccessByRole(ui.RoleDialog, "Commands")
@@ -389,7 +388,7 @@ func TestTopAnchoredPositionStableWhileFiltering(t *testing.T) {
 				{"all-again", "", false, ""},
 			} {
 				s.Query.Set(step.query)
-				o.Loading, o.Error = step.loading, step.errText
+				o.Loading, o.Error = prop.Flag(step.loading), prop.Str(step.errText)
 				publish()
 				tt.Frame()
 				panel, ok := tt.AccessByRole(ui.RoleDialog, "Commands")

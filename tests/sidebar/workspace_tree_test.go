@@ -81,14 +81,14 @@ func sampleWorkspaceProjects() []sidebar.WorkspaceProject {
 				{
 					ID: "wt-main", Branch: "main", Primary: true, Expanded: true,
 					Sessions: []sidebar.WorkspaceSession{
-						{ID: "s-main", Title: "Main audit", ProviderIcon: icons.Sparkles(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle, Unread: true}},
+						{ID: "s-main", Title: "Main audit", ProviderIcon: icons.Sparkles(), Runtime: status.RuntimeAgent, Status: sidebar.SessionStatus{Tone: status.SessionIdle, Unread: true}},
 					},
 				},
 				{
 					ID: "wt-feat", Branch: "feat/nav", Primary: false, Expanded: false, ActiveShells: 1,
 					Sessions: []sidebar.WorkspaceSession{
-						{ID: "s-agent", Title: "Routing pass", ProviderIcon: icons.Terminal(), Runtime: status.RuntimeAgent, ActiveWorkers: 3, Status: status.SessionStatusOptions{Tone: status.SessionRunning, QueuePaused: true}},
-						{ID: "s-cli", Title: "CLI diag", ProviderIcon: icons.Bot(), Runtime: status.RuntimeCLI, Status: status.SessionStatusOptions{Tone: status.SessionHibernated}},
+						{ID: "s-agent", Title: "Routing pass", ProviderIcon: icons.Terminal(), Runtime: status.RuntimeAgent, ActiveWorkers: 3, Status: sidebar.SessionStatus{Tone: status.SessionRunning, QueuePaused: true}},
+						{ID: "s-cli", Title: "CLI diag", ProviderIcon: icons.Bot(), Runtime: status.RuntimeCLI, Status: sidebar.SessionStatus{Tone: status.SessionHibernated}},
 					},
 				},
 			},
@@ -96,7 +96,7 @@ func sampleWorkspaceProjects() []sidebar.WorkspaceProject {
 		{
 			ID: "proj-chat", Label: "General Notes", Expanded: true,
 			Sessions: []sidebar.WorkspaceSession{
-				{ID: "s-note", Title: "Quick memo", ProviderIcon: icons.Bot(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+				{ID: "s-note", Title: "Quick memo", ProviderIcon: icons.Bot(), Runtime: status.RuntimeAgent, Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 			},
 		},
 	}
@@ -282,7 +282,7 @@ func TestWorkspaceTreeDynamicCreateBatchRemoveAndAppearances(t *testing.T) {
 	projects[0].Worktrees = append(projects[0].Worktrees, sidebar.WorkspaceWorktree{
 		ID: "wt-new", Branch: "feat/atomic", Expanded: true,
 		Sessions: []sidebar.WorkspaceSession{
-			{ID: "s-atomic", Title: "Atomic session", ProviderIcon: icons.Terminal(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+			{ID: "s-atomic", Title: "Atomic session", ProviderIcon: icons.Terminal(), Runtime: status.RuntimeAgent, Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 		},
 	})
 	revealID, revealSeq = "s-atomic", 1
@@ -297,12 +297,12 @@ func TestWorkspaceTreeDynamicCreateBatchRemoveAndAppearances(t *testing.T) {
 	projects[0].Worktrees = append(projects[0].Worktrees, sidebar.WorkspaceWorktree{
 		ID: "wt-batch", Branch: "feat/batch", Expanded: true,
 		Sessions: []sidebar.WorkspaceSession{
-			{ID: "s-b1", Title: "Batch worker 1", ProviderIcon: icons.Terminal(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
-			{ID: "s-b2", Title: "Batch worker 2", ProviderIcon: icons.Bot(), Runtime: status.RuntimeCLI, Status: status.SessionStatusOptions{Tone: status.SessionHibernated}},
+			{ID: "s-b1", Title: "Batch worker 1", ProviderIcon: icons.Terminal(), Runtime: status.RuntimeAgent, Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
+			{ID: "s-b2", Title: "Batch worker 2", ProviderIcon: icons.Bot(), Runtime: status.RuntimeCLI, Status: sidebar.SessionStatus{Tone: status.SessionHibernated}},
 		},
 	})
 	projects[0].Worktrees[0].Sessions = append(projects[0].Worktrees[0].Sessions, sidebar.WorkspaceSession{
-		ID: "s-b3", Title: "Main batch", ProviderIcon: icons.Sparkles(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle},
+		ID: "s-b3", Title: "Main batch", ProviderIcon: icons.Sparkles(), Runtime: status.RuntimeAgent, Status: sidebar.SessionStatus{Tone: status.SessionIdle},
 	})
 	data.publish()
 	tt.Frame()
@@ -499,11 +499,11 @@ func TestWorkspaceTreeIndependentStatusDotSettings(t *testing.T) {
 					Sessions: []sidebar.WorkspaceSession{
 						{
 							ID: "s-run", Title: "Active run", Runtime: status.RuntimeAgent, ActiveWorkers: 2,
-							Status: status.SessionStatusOptions{Tone: status.SessionRunning, Unread: true},
+							Status: sidebar.SessionStatus{Tone: status.SessionRunning, Unread: true},
 						},
 						{
 							ID: "s-hib", Title: "Hibernated", Runtime: status.RuntimeCLI,
-							Status: status.SessionStatusOptions{Tone: status.SessionHibernated},
+							Status: sidebar.SessionStatus{Tone: status.SessionHibernated},
 						},
 					},
 				},
@@ -568,11 +568,11 @@ func TestWorkspaceTreeOfflineDotBareHoverAndDoubleClickGuard(t *testing.T) {
 					Sessions: []sidebar.WorkspaceSession{
 						{
 							ID: "s-off", Title: "Released paused", Runtime: status.RuntimeAgent,
-							Status: status.SessionStatusOptions{Tone: status.SessionOffline, QueuePaused: true},
+							Status: sidebar.SessionStatus{Tone: status.SessionOffline, QueuePaused: true},
 						},
 						{
 							ID: "s-err", Title: "Failed build", Runtime: status.RuntimeAgent,
-							Status: status.SessionStatusOptions{Tone: status.SessionError},
+							Status: sidebar.SessionStatus{Tone: status.SessionError},
 						},
 					},
 				},
@@ -645,7 +645,7 @@ func TestWorkspaceTreeIdleZeroRebuildAndOffscreenRunningSilent(t *testing.T) {
 			ID:      fmt.Sprintf("s-%02d", i),
 			Title:   fmt.Sprintf("Session %02d", i),
 			Runtime: status.RuntimeAgent,
-			Status:  status.SessionStatusOptions{Tone: tone},
+			Status:  sidebar.SessionStatus{Tone: tone},
 		})
 	}
 	projects := []sidebar.WorkspaceProject{
@@ -795,7 +795,7 @@ func TestWorkspaceTreeCollapsedSelectedSessionKeepsBadgesAndWeakSelection(t *tes
 								{
 									ID: "s-selected", Title: "Active routing", ProviderIcon: icons.Terminal(),
 									Runtime: status.RuntimeAgent, ActiveWorkers: 3,
-									Status: status.SessionStatusOptions{Tone: status.SessionRunning},
+									Status: sidebar.SessionStatus{Tone: status.SessionRunning},
 								},
 							},
 						},
@@ -805,7 +805,7 @@ func TestWorkspaceTreeCollapsedSelectedSessionKeepsBadgesAndWeakSelection(t *tes
 								{
 									ID: "s-other", Title: "Other run", ProviderIcon: icons.Bot(),
 									Runtime: status.RuntimeAgent,
-									Status:  status.SessionStatusOptions{Tone: status.SessionRunning},
+									Status:  sidebar.SessionStatus{Tone: status.SessionRunning},
 								},
 							},
 						},
@@ -949,7 +949,7 @@ func TestWorkspaceTreeWorktreeDoubleClickReleaseSuppression(t *testing.T) {
 					{
 						ID: "w1", Branch: "feat/dbl", Expanded: true,
 						Sessions: []sidebar.WorkspaceSession{
-							{ID: "s1", Title: "Session 1", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+							{ID: "s1", Title: "Session 1", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 						},
 					},
 				},
@@ -1097,7 +1097,7 @@ func TestWorkspaceTreeAccessibleLabelCacheInvalidation(t *testing.T) {
 					Sessions: []sidebar.WorkspaceSession{
 						{
 							ID: "s1", Title: "Build", ActiveWorkers: 2,
-							Status: status.SessionStatusOptions{Tone: status.SessionRunning},
+							Status: sidebar.SessionStatus{Tone: status.SessionRunning},
 						},
 					},
 				},
@@ -1155,7 +1155,7 @@ func TestWorkspaceTreeAccessibleLabelCacheInvalidation(t *testing.T) {
 	// Flattened mode + QueuePaused + Unread uses localized sessionWithUnread and sessionWithQueuePaused templates in both EN and ZH.
 	tt.SetLocale("en")
 	opts.ShowWorktrees = false
-	projects[0].Worktrees[0].Sessions[0].Status = status.SessionStatusOptions{
+	projects[0].Worktrees[0].Sessions[0].Status = sidebar.SessionStatus{
 		Tone:        status.SessionIdle,
 		Unread:      true,
 		QueuePaused: true,
@@ -1221,12 +1221,12 @@ func TestWorkspaceTreeOLEDSelectionAndWorktreeHierarchy(t *testing.T) {
 						{
 							ID: "s-sel", Title: "Selected WWWMMM", ProviderIcon: icons.Terminal(),
 							Runtime: status.RuntimeAgent,
-							Status:  status.SessionStatusOptions{Tone: status.SessionIdle},
+							Status:  sidebar.SessionStatus{Tone: status.SessionIdle},
 						},
 						{
 							ID: "s-rest", Title: "Resting WWWMMM", ProviderIcon: icons.Bot(),
 							Runtime: status.RuntimeAgent,
-							Status:  status.SessionStatusOptions{Tone: status.SessionIdle},
+							Status:  sidebar.SessionStatus{Tone: status.SessionIdle},
 						},
 					},
 				},
@@ -1236,7 +1236,7 @@ func TestWorkspaceTreeOLEDSelectionAndWorktreeHierarchy(t *testing.T) {
 						{
 							ID: "s-feat", Title: "Feature session", ProviderIcon: icons.Sparkles(),
 							Runtime: status.RuntimeAgent,
-							Status:  status.SessionStatusOptions{Tone: status.SessionIdle},
+							Status:  sidebar.SessionStatus{Tone: status.SessionIdle},
 						},
 					},
 				},
@@ -1403,7 +1403,7 @@ func TestWorkspaceTreeViewportWindowingLargeList(t *testing.T) {
 			Title:        fmt.Sprintf("Session %03d", i),
 			ProviderIcon: icons.Terminal(),
 			Runtime:      status.RuntimeAgent,
-			Status:       status.SessionStatusOptions{Tone: tone},
+			Status:       sidebar.SessionStatus{Tone: tone},
 		})
 	}
 	projects := []sidebar.WorkspaceProject{
@@ -1534,7 +1534,7 @@ func makeScaleWorkspace(count int) []sidebar.WorkspaceProject {
 		sessions[i] = sidebar.WorkspaceSession{
 			ID:     fmt.Sprintf("s%d", i),
 			Title:  fmt.Sprintf("Session %d", i),
-			Status: status.SessionStatusOptions{Tone: status.SessionIdle},
+			Status: sidebar.SessionStatus{Tone: status.SessionIdle},
 		}
 	}
 	return []sidebar.WorkspaceProject{
@@ -1876,14 +1876,14 @@ func TestWorkspaceTreeFlattenedDisabledWorktree(t *testing.T) {
 		for _, showWT := range []bool{false, true} {
 			t.Run(fmt.Sprintf("n=%d/showWT=%v", total, showWT), func(t *testing.T) {
 				disabledSess := []sidebar.WorkspaceSession{
-					{ID: "s-dis", Title: "DisabledWT Session", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+					{ID: "s-dis", Title: "DisabledWT Session", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 				}
 				enabledSess := make([]sidebar.WorkspaceSession, total)
 				for i := range total {
 					enabledSess[i] = sidebar.WorkspaceSession{
 						ID:     fmt.Sprintf("s-ok-%d", i),
 						Title:  fmt.Sprintf("Enabled Session %d", i),
-						Status: status.SessionStatusOptions{Tone: status.SessionIdle},
+						Status: sidebar.SessionStatus{Tone: status.SessionIdle},
 					}
 				}
 				projects := []sidebar.WorkspaceProject{
@@ -1986,7 +1986,7 @@ func BenchmarkWorkspaceTreeWarmFrame(b *testing.B) {
 			Title:         fmt.Sprintf("Session %02d", i),
 			Runtime:       status.RuntimeAgent,
 			ActiveWorkers: i % 3,
-			Status:        status.SessionStatusOptions{Tone: status.SessionIdle, Unread: i%4 == 0, QueuePaused: i%5 == 0},
+			Status:        sidebar.SessionStatus{Tone: status.SessionIdle, Unread: i%4 == 0, QueuePaused: i%5 == 0},
 		})
 	}
 	projects := []sidebar.WorkspaceProject{
@@ -2025,7 +2025,7 @@ func TestWorkspaceTreePeekPreservesNonGitPendingAndSafeKeys(t *testing.T) {
 					Sessions: []sidebar.WorkspaceSession{
 						{
 							ID: "editor", Title: "Git running child", Runtime: status.RuntimeAgent, ActiveWorkers: 2,
-							Status: status.SessionStatusOptions{Tone: status.SessionRunning},
+							Status: sidebar.SessionStatus{Tone: status.SessionRunning},
 						},
 					},
 				},
@@ -2036,11 +2036,11 @@ func TestWorkspaceTreePeekPreservesNonGitPendingAndSafeKeys(t *testing.T) {
 			Sessions: []sidebar.WorkspaceSession{
 				{
 					ID: dirtyID, Title: "Pending non-Git review", Runtime: status.RuntimeAgent,
-					Status: status.SessionStatusOptions{Tone: status.SessionWaiting},
+					Status: sidebar.SessionStatus{Tone: status.SessionWaiting},
 				},
 				{
 					ID: "non-git-idle", Title: "Idle non-Git memo", Runtime: status.RuntimeAgent,
-					Status: status.SessionStatusOptions{Tone: status.SessionIdle},
+					Status: sidebar.SessionStatus{Tone: status.SessionIdle},
 				},
 			},
 		},

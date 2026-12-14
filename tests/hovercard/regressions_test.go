@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/hovercard"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -28,10 +29,9 @@ func TestHoverCardInertAnchorsPreserveParentRowOnClick(t *testing.T) {
 			}).Children(func() {
 				lbl := ui.Text("Inert Text Anchor")
 				hovercard.HoverCard(lbl, hovercard.Options{
-					ID:           "text-anchor",
-					Scope:        &scope,
-					OpenDelay:    -1,
-					ReduceMotion: true,
+					ID:        "text-anchor",
+					Scope:     &scope,
+					OpenDelay: -1,
 				}, func() { ui.Text("Text Preview") })
 			})
 
@@ -42,14 +42,13 @@ func TestHoverCardInertAnchorsPreserveParentRowOnClick(t *testing.T) {
 					ui.Text("Box Label")
 				})
 				hovercard.HoverCard(box, hovercard.Options{
-					ID:           "box-anchor",
-					Scope:        &scope,
-					OpenDelay:    -1,
-					ReduceMotion: true,
+					ID:        "box-anchor",
+					Scope:     &scope,
+					OpenDelay: -1,
 				}, func() { ui.Text("Box Preview") })
 			})
 		})
-	}, testkit.WithSize(480, 300))
+	}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
 
 	// Click inert Text anchor: hover opens preview, click dismisses preview and fires parent row OnClick once.
 	textRect := h.MustFind("Inert Text Anchor")
@@ -109,17 +108,16 @@ func TestHoverCardAnchorKindsPreserveOnHoverInBothOrdersAndTextAncestorDisable(t
 							anchor.OnHover(func(in bool) { callerEvents = append(callerEvents, in) })
 						}
 						hovercard.HoverCard(anchor, hovercard.Options{
-							ID:           kind,
-							Scope:        &scope,
-							OpenDelay:    -1,
-							CloseDelay:   -1,
-							ReduceMotion: true,
+							ID:         kind,
+							Scope:      &scope,
+							OpenDelay:  -1,
+							CloseDelay: -1,
 						}, func() { ui.Text("Kind Preview") })
 						if order == "caller-after" {
 							anchor.OnHover(func(in bool) { callerEvents = append(callerEvents, in) })
 						}
 					})
-				}, testkit.WithSize(480, 300))
+				}, testkit.WithSize(480, 300), testkit.WithReduceMotion(true))
 
 				var name string
 				switch kind {
@@ -168,14 +166,13 @@ func TestHoverCardAnchorKindsPreserveOnHoverInBothOrdersAndTextAncestorDisable(t
 					callerHover = append(callerHover, in)
 				})
 				hovercard.HoverCard(lbl, hovercard.Options{
-					ID:           "text-ext",
-					Scope:        &scope,
-					Hovered:      extHover,
-					OpenDelay:    -1,
-					ReduceMotion: true,
+					ID:        "text-ext",
+					Scope:     &scope,
+					Hovered:   extHover.Get,
+					OpenDelay: -1,
 				}, func() { ui.Text("Text Ext Preview") })
 			})
-		}, testkit.WithSize(420, 220))
+		}, testkit.WithSize(420, 220), testkit.WithReduceMotion(true))
 
 		// External Hovered=true opens preview on first confirmed InView.
 		h.Frame()
@@ -213,11 +210,10 @@ func TestScopeCloseCancelsOverwrittenPendingDwellTimers(t *testing.T) {
 		ui.Row().Style(s.Padding(24), s.Gap(24)).Children(func() {
 			a := ui.Button("Anchor A")
 			hovercard.HoverCard(a, hovercard.Options{
-				ID:           "a",
-				Scope:        &scope,
-				Hovered:      hovA,
-				OpenDelay:    200 * time.Millisecond,
-				ReduceMotion: true,
+				ID:        "a",
+				Scope:     &scope,
+				Hovered:   hovA.Get,
+				OpenDelay: 200 * time.Millisecond,
 				OnOpenChange: func(open bool) {
 					if open {
 						opened = append(opened, "a")
@@ -227,11 +223,10 @@ func TestScopeCloseCancelsOverwrittenPendingDwellTimers(t *testing.T) {
 
 			b := ui.Button("Anchor B")
 			hovercard.HoverCard(b, hovercard.Options{
-				ID:           "b",
-				Scope:        &scope,
-				Hovered:      hovB,
-				OpenDelay:    200 * time.Millisecond,
-				ReduceMotion: true,
+				ID:        "b",
+				Scope:     &scope,
+				Hovered:   hovB.Get,
+				OpenDelay: 200 * time.Millisecond,
 				OnOpenChange: func(open bool) {
 					if open {
 						opened = append(opened, "b")
@@ -239,7 +234,7 @@ func TestScopeCloseCancelsOverwrittenPendingDwellTimers(t *testing.T) {
 				},
 			}, func() { ui.Text("Preview B") })
 		})
-	}, testkit.WithSize(480, 240))
+	}, testkit.WithSize(480, 240), testkit.WithReduceMotion(true))
 
 	// Anchor A enters cold-start dwell.
 	hovA.Set(true)
@@ -277,7 +272,7 @@ func TestSummaryResolvesSymbolicIconColorAcrossThemesAndDynamicThemed(t *testing
 				hovercard.Summary(hovercard.SummaryOptions{
 					Icon:      icons.Info(),
 					IconColor: iconColor,
-					Title:     "Summary",
+					Title:     prop.Str("Summary"),
 				})
 			})
 		}, testkit.WithSize(200, 90), testkit.WithMode(theme.AppearanceLight))
@@ -315,7 +310,7 @@ func TestSummaryResolvesSymbolicIconColorAcrossThemesAndDynamicThemed(t *testing
 			hovercard.Summary(hovercard.SummaryOptions{
 				Icon:      icons.Info(),
 				IconColor: s.Palette.Accent,
-				Title:     "Live Summary",
+				Title:     prop.Str("Live Summary"),
 			})
 		})
 	}, testkit.WithSize(200, 90), testkit.WithMode(theme.AppearanceLight))
@@ -357,28 +352,30 @@ func TestSummaryResolvesSymbolicIconColorAcrossThemesAndDynamicThemed(t *testing
 func TestHoverCardLiveInteractiveToggleRebuildsRoleFocusAndDescribedBy(t *testing.T) {
 	var scope hovercard.Scope
 	interactive := ui.NewSignal(false)
+	hovered := ui.NewSignal(false)
 	actionClicks := 0
 
 	h := testkit.New(t, func() {
 		ui.Column().Style(s.Width(480), s.Height(300), s.Padding(24)).Children(func() {
 			anchor := ui.Button("Target")
-			hovercard.HoverCard(anchor, func() hovercard.Options {
-				return hovercard.Options{
-					ID:           "live-int",
-					Scope:        &scope,
-					Interactive:  interactive.Get(),
-					OpenDelay:    -1,
-					ReduceMotion: true,
-				}
-			}, func() {
-				ui.Column().Style(s.Gap(6)).Children(func() {
-					ui.Text("Preview detail")
-					ui.Button("Open details").OnClick(func() { actionClicks++ })
+			ui.DynamicOn(interactive.Get, func(inter bool) {
+				hovercard.HoverCard(anchor, hovercard.Options{
+					ID:          "live-int",
+					Scope:       &scope,
+					Interactive: inter,
+					Hovered:     hovered.Get,
+					OpenDelay:   -1,
+				}, func() {
+					ui.Column().Style(s.Gap(6)).Children(func() {
+						ui.Text("Preview detail")
+						ui.Button("Open details").OnClick(func() { actionClicks++ })
+					})
 				})
 			})
 		})
-	}, testkit.WithSize(520, 320))
+	}, testkit.WithSize(520, 320), testkit.WithReduceMotion(true))
 
+	hovered.Set(true)
 	moveToHoverTrigger(t, h, "Target")
 	if !scope.IsOpen() {
 		t.Fatal("setup: HoverCard did not open")
@@ -390,17 +387,19 @@ func TestHoverCardLiveInteractiveToggleRebuildsRoleFocusAndDescribedBy(t *testin
 		t.Fatal("expected anchor DescribedBy while Interactive=false")
 	}
 
-	// Toggle Interactive -> true while open: panel rebuilds as RoleDialog without DescribedBy.
+	// Remount with Interactive=true: panel switches to RoleDialog without DescribedBy.
 	interactive.Set(true)
 	h.Frame()
+	h.Frame()
 	if _, ok := h.AccessByRole(ui.RoleDialog, ""); !ok {
-		t.Fatal("toggling Interactive=true while open did not switch panel to RoleDialog")
+		t.Fatal("toggling Interactive=true did not switch panel to RoleDialog")
 	}
 	if desc := h.MustAccessByRole(ui.RoleButton, "Target").Description; desc != "" {
 		t.Fatalf("toggling Interactive=true kept stale anchor Description %q", desc)
 	}
 
 	// Focus inside dialog keeps it open after pointer leaves, and Escape returns focus to anchor.
+	hovered.Set(false)
 	btn := h.MustFind("Open details")
 	h.ClickAt(ui.Point{X: btn.X + btn.W/2, Y: btn.Y + btn.H/2})
 	if actionClicks != 1 {
@@ -409,89 +408,89 @@ func TestHoverCardLiveInteractiveToggleRebuildsRoleFocusAndDescribedBy(t *testin
 	h.MoveTo(ui.Point{X: 480, Y: 290})
 	h.Advance(hovercard.DefaultCloseDelay + 100*time.Millisecond)
 	if !scope.IsOpen() {
-		t.Fatal("interactive panel did not stay open while focused after live toggle")
+		t.Fatal("interactive panel did not stay open while focused after remount")
 	}
 	h.Key(0, ui.KeyEscape)
 	h.Frame()
 	if scope.IsOpen() || !h.Focused("Target") {
-		t.Fatalf("Escape after live toggle to Interactive=true failed: open=%v focused=%v", scope.IsOpen(), h.Focused("Target"))
+		t.Fatalf("Escape after remount to Interactive=true failed: open=%v focused=%v", scope.IsOpen(), h.Focused("Target"))
 	}
 
-	// Reopen with Interactive=true, then toggle back to Interactive=false while open.
+	// Reopen with Interactive=true, then remount back to Interactive=false.
 	h.MoveTo(ui.Point{X: 480, Y: 290})
 	h.Frame()
+	hovered.Set(true)
 	moveToHoverTrigger(t, h, "Target")
 	if !scope.IsOpen() {
 		t.Fatal("setup: failed to reopen with Interactive=true")
 	}
 	interactive.Set(false)
 	h.Frame()
+	h.Frame()
 	if _, ok := h.AccessByRole(ui.RoleTooltip, ""); !ok {
-		t.Fatal("toggling Interactive=false while open did not restore RoleTooltip")
+		t.Fatal("toggling Interactive=false did not restore RoleTooltip")
 	}
 	if desc := h.MustAccessByRole(ui.RoleButton, "Target").Description; desc == "" {
-		t.Fatal("toggling Interactive=false while open did not restore anchor DescribedBy")
+		t.Fatal("toggling Interactive=false did not restore anchor DescribedBy")
 	}
 }
 
 func TestHoverCardMidAnimationReduceMotionSnapsImmediately(t *testing.T) {
-	for _, source := range []string{"option", "system"} {
+	for _, source := range []string{"scope", "system", "window-inactive"} {
 		t.Run(source, func(t *testing.T) {
 			var scope hovercard.Scope
 			reduceOpt := ui.NewSignal(false)
 
 			h := testkit.New(t, func() {
-				ui.Column().Style(s.Width(420), s.Height(240), s.Padding(24)).Children(func() {
-					anchor := ui.Button("Animated")
-					hovercard.HoverCard(anchor, func() hovercard.Options {
-						return hovercard.Options{
-							ID:           "anim",
-							Scope:        &scope,
-							OpenDelay:    -1,
-							CloseDelay:   -1,
-							ReduceMotion: reduceOpt.Get(),
-						}
-					}, func() { ui.Text("Animated Preview") })
+				theme.WithReducedMotion(reduceOpt, func() {
+					ui.Column().Style(s.Width(420), s.Height(240), s.Padding(24)).Children(func() {
+						anchor := ui.Button("Animated")
+						hovercard.HoverCard(anchor, hovercard.Options{
+							ID:         "anim",
+							Scope:      &scope,
+							OpenDelay:  -1,
+							CloseDelay: -1,
+						}, func() { ui.Text("Animated Preview") })
+					})
 				})
 			}, testkit.WithSize(460, 260))
 
-			// Enter animation halfway through -> enable ReduceMotion -> snaps to settled immediately.
+			setNoMotion := func(on bool) {
+				switch source {
+				case "scope":
+					reduceOpt.Set(on)
+				case "system":
+					h.SetReduceMotion(on)
+				case "window-inactive":
+					h.SetWindowActive(!on)
+				}
+			}
+
+			// Enter animation halfway through -> enable reduced/inactive -> snaps to settled immediately.
 			moveToHoverTrigger(t, h, "Animated")
 			h.Advance(40 * time.Millisecond)
 			if !h.FrameRequested() {
 				t.Fatal("setup: enter animation not running at 40ms")
 			}
-			if source == "option" {
-				reduceOpt.Set(true)
-			} else {
-				h.SetReduceMotion(true)
-			}
+			setNoMotion(true)
 			h.Frame()
 			if h.FrameRequested() || !scope.IsOpen() || !h.HasText("Animated Preview") {
-				t.Fatalf("mid-enter ReduceMotion (%s) did not snap immediately: pending=%v open=%v hasText=%v",
+				t.Fatalf("mid-enter %s did not snap immediately: pending=%v open=%v hasText=%v",
 					source, h.FrameRequested(), scope.IsOpen(), h.HasText("Animated Preview"))
 			}
 
-			// Disable ReduceMotion again so exit animates, then re-enable mid-exit.
-			if source == "option" {
-				reduceOpt.Set(false)
-			} else {
-				h.SetReduceMotion(false)
-			}
+			// Restore motion so exit animates, then re-trigger mid-exit.
+			setNoMotion(false)
 			h.Frame()
 			h.MoveTo(ui.Point{X: 430, Y: 230})
 			h.Advance(30 * time.Millisecond)
 			if !h.FrameRequested() || !h.HasText("Animated Preview") {
 				t.Fatal("setup: exit animation not running at 30ms")
 			}
-			if source == "option" {
-				reduceOpt.Set(true)
-			} else {
-				h.SetReduceMotion(true)
-			}
+			setNoMotion(true)
 			h.Frame()
 			if h.FrameRequested() || h.HasText("Animated Preview") {
-				t.Fatalf("mid-exit ReduceMotion (%s) did not snap and unmount immediately: pending=%v hasText=%v",
+				t.Fatalf("mid-exit %s did not snap and unmount immediately: pending=%v hasText=%v",
 					source, h.FrameRequested(), h.HasText("Animated Preview"))
 			}
 		})
@@ -508,11 +507,10 @@ func TestHoverCardInitialExternalHoveredStartsColdDwellOnFirstInView(t *testing.
 			ui.Text("Sibling Cell")
 			anchor := ui.Button("Preview Trigger")
 			hovercard.HoverCard(anchor, hovercard.Options{
-				ID:           "init-ext",
-				Scope:        &scope,
-				Hovered:      extHover,
-				OpenDelay:    160 * time.Millisecond,
-				ReduceMotion: true,
+				ID:        "init-ext",
+				Scope:     &scope,
+				Hovered:   extHover.Get,
+				OpenDelay: 160 * time.Millisecond,
 				OnOpenChange: func(open bool) {
 					if open {
 						opens++
@@ -520,7 +518,7 @@ func TestHoverCardInitialExternalHoveredStartsColdDwellOnFirstInView(t *testing.
 				},
 			}, func() { ui.Text("Initial Hovered Preview") })
 		})
-	}, testkit.WithSize(480, 240))
+	}, testkit.WithSize(480, 240), testkit.WithReduceMotion(true))
 
 	// Place pointer over sibling (never over anchor), and never toggle extHover.
 	sib := h.MustFind("Sibling Cell")

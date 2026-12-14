@@ -8,20 +8,22 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/calendar"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
 func TestCalendarBlockedSeedKeepsGridTabStop(t *testing.T) {
 	today := calDay(2026, 11, 12)
+	val := newCalValue(calendar.CalendarValue{})
 	var state calendar.State
 	tt := testkit.New(t, func() {
 		ui.Column().Children(func() {
 			ui.ButtonBase().Label("Before").Style(s.Width(80), s.Height(28))
-			calendar.Calendar(&state, calendar.Options{
-				Today: today,
-				Constraints: calendar.DateConstraints{DisabledDate: func(d time.Time) bool {
+			calendar.Calendar(&state, val, calendar.Options{
+				Today: constTime(today),
+				Constraints: constConstraints(calendar.DateConstraints{DisabledDate: func(d time.Time) bool {
 					return d.Day() == 12
-				}},
+				}}),
 			})
 			ui.ButtonBase().Label("After").Style(s.Width(80), s.Height(28))
 		})
@@ -47,8 +49,10 @@ func TestCalendarUnitFocusSkipsBlockedCurrentUnit(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
 			calendar.DatePicker(&state, day, calendar.DatePickerOptions{
-				Label: "Unit", Today: today, Mode: calendar.CalendarMonth,
-				Constraints: calendar.DateConstraints{Min: today.AddDate(0, 0, 3), Max: calDay(2026, 12, 31)},
+				Label:       prop.Str("Unit"),
+				Today:       constTime(today),
+				Mode:        calendar.CalendarMonth,
+				Constraints: constConstraints(calendar.DateConstraints{Min: today.AddDate(0, 0, 3), Max: calDay(2026, 12, 31)}),
 			})
 		})
 	}, testkit.WithSize(390, 650), testkit.WithMode(theme.AppearanceLight))
@@ -65,13 +69,14 @@ func TestCalendarUnitFocusSkipsBlockedCurrentUnit(t *testing.T) {
 
 func TestCalendarHeaderNavigationRetainsFocusWithBlockedCursor(t *testing.T) {
 	today := calDay(2026, 11, 12)
+	val := newCalValue(calendar.CalendarValue{})
 	var state calendar.State
 	tt := testkit.New(t, func() {
-		calendar.Calendar(&state, calendar.Options{
-			Today: today,
-			Constraints: calendar.DateConstraints{DisabledDate: func(d time.Time) bool {
+		calendar.Calendar(&state, val, calendar.Options{
+			Today: constTime(today),
+			Constraints: constConstraints(calendar.DateConstraints{DisabledDate: func(d time.Time) bool {
 				return d.Month() == time.December && d.Day() == 12
-			}},
+			}}),
 		})
 	}, testkit.WithSize(390, 650), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
@@ -95,8 +100,9 @@ func TestCalendarRangePresetAdoptsMidnightInOriginalLocation(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
 			calendar.DateRangePicker(&state, value, calendar.DateRangePickerOptions{
-				Label: "Period", Today: today,
-				Presets: []calendar.DateRangePreset{{ID: "period", Label: "Next period", Range: preset}},
+				Label:   prop.Str("Period"),
+				Today:   constTime(today),
+				Presets: constRangePresets([]calendar.DateRangePreset{{ID: "period", Label: "Next period", Range: preset}}),
 				OnChange: func(r calendar.DateRange) {
 					events++
 					if r != value.Peek() {
@@ -132,8 +138,10 @@ func TestCalendarApplyRevalidatesCurrentConstraints(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
 			calendar.DatePicker(&state, day, calendar.DatePickerOptions{
-				Label: "Due", Today: today, Confirm: true,
-				Constraints: calendar.DateConstraints{DisabledDate: func(time.Time) bool { return block }},
+				Label:       prop.Str("Due"),
+				Today:       constTime(today),
+				Confirm:     true,
+				Constraints: constConstraints(calendar.DateConstraints{DisabledDate: func(time.Time) bool { return block }}),
 				OnChange:    func(time.Time) { events++ },
 			})
 		})
@@ -159,9 +167,11 @@ func TestCalendarReadOnlyNavigationAndDisabledKeys(t *testing.T) {
 	tt := testkit.New(t, func() {
 		ui.Column().Style(s.Padding(16)).Children(func() {
 			calendar.DatePicker(&state, day, calendar.DatePickerOptions{
-				Label: "Due", Today: today, ReadOnlyFunc: readOnly.Get, DisabledFunc: disabled.Get,
+				Label:    prop.Str("Due"),
+				Today:    constTime(today),
+				ReadOnly: readOnly.Get,
 				OnChange: func(time.Time) { events++ },
-			})
+			}).Disabled(disabled)
 		})
 	}, testkit.WithSize(390, 650), testkit.WithMode(theme.AppearanceLight))
 	tt.SetLocale("en")
@@ -179,6 +189,7 @@ func TestCalendarReadOnlyNavigationAndDisabledKeys(t *testing.T) {
 		t.Fatal("read-only keyboard selection adopted a value")
 	}
 	disabled.Set(true)
+	tt.Frame()
 	tt.Frame()
 	tt.Key(0, ui.KeyEnter)
 	if state.Open() || day.Peek() != today || events != 0 {
@@ -202,13 +213,16 @@ func TestCalendarWholeUnitBoundariesAndBlockedInteriors(t *testing.T) {
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			var state calendar.State
+			valSig := newCalValue(calendar.CalendarValue{})
 			var value calendar.CalendarValue
 			blocked := ui.NewSignal(false)
 			events := 0
 			tt := testkit.New(t, func() {
-				calendar.Calendar(&state, calendar.Options{
-					Today: today, Mode: tc.mode, WeekStartsOn: &first,
-					ConstraintsFunc: func() calendar.DateConstraints {
+				calendar.Calendar(&state, valSig, calendar.Options{
+					Today:        constTime(today),
+					Mode:         tc.mode,
+					WeekStartsOn: &first,
+					Constraints: func() calendar.DateConstraints {
 						b := blocked.Get()
 						return calendar.DateConstraints{DisabledDate: func(d time.Time) bool {
 							return b && d.Month() == time.February && d.Day() == tc.block
@@ -233,7 +247,6 @@ func TestCalendarWholeUnitBoundariesAndBlockedInteriors(t *testing.T) {
 }
 
 func TestCalendarPickerStatesAndCallbacksStayWithTheirWindow(t *testing.T) {
-	ui.TakeTurn(t)
 	today := calDay(2026, 11, 12)
 	type window struct {
 		state  calendar.DateFieldState
@@ -241,14 +254,15 @@ func TestCalendarPickerStatesAndCallbacksStayWithTheirWindow(t *testing.T) {
 		events int
 	}
 	windows := [2]window{{day: ui.NewSignal(today)}, {day: ui.NewSignal(today.AddDate(0, 0, 1))}}
-	testers := [2]*ui.Tester{}
+	harnesses := [2]*testkit.Harness{}
 	for i := range windows {
 		w := &windows[i]
-		testers[i] = ui.NewTester(func() {
-			theme.Adopt(ui.NewSignal(theme.AppearanceLight))
+		harnesses[i] = testkit.New(t, func() {
 			ui.Column().Style(s.Padding(16)).Children(func() {
 				calendar.DatePicker(&w.state, w.day, calendar.DatePickerOptions{
-					Label: "Due", Today: today, Confirm: true,
+					Label:   prop.Str("Due"),
+					Today:   constTime(today),
+					Confirm: true,
 					OnChange: func(d time.Time) {
 						w.events++
 						if d != w.day.Peek() {
@@ -257,36 +271,23 @@ func TestCalendarPickerStatesAndCallbacksStayWithTheirWindow(t *testing.T) {
 					},
 				})
 			})
-		}, 390, 480)
-		tt := testers[i]
-		t.Cleanup(func() {
-			if got := tt.Untracked(); len(got) > 0 {
-				t.Errorf("untracked reads: %v", got)
-			}
-			if got := tt.OwnedWrites(); len(got) > 0 {
-				t.Errorf("owned writes: %v", got)
-			}
-			if got := tt.StaticEffects(); len(got) > 0 {
-				t.Errorf("static effects: %v", got)
-			}
-			tt.Close()
-		})
-		tt.SetLocale("en")
+		}, testkit.WithSize(390, 480), testkit.WithMode(theme.AppearanceLight))
+		harnesses[i].SetLocale("en")
 	}
-	calClick(t, testers[0], "Due")
-	calClick(t, testers[1], "Due")
-	calClick(t, testers[0], "November 16, 2026")
-	calClick(t, testers[1], "November 17, 2026")
-	testers[0].Key(0, ui.KeyEscape)
-	calClick(t, testers[1], "Apply")
-	for _, tt := range testers {
-		tt.Frame()
-		tt.Frame()
+	calClick(t, harnesses[0].Tester, "Due")
+	calClick(t, harnesses[1].Tester, "Due")
+	calClick(t, harnesses[0].Tester, "November 16, 2026")
+	calClick(t, harnesses[1].Tester, "November 17, 2026")
+	harnesses[0].Key(0, ui.KeyEscape)
+	calClick(t, harnesses[1].Tester, "Apply")
+	for _, h := range harnesses {
+		h.Frame()
+		h.Frame()
 	}
 	if windows[0].day.Peek() != today || windows[0].events != 0 || windows[1].day.Peek().Day() != 17 || windows[1].events != 1 {
 		t.Fatal("windows shared draft/adoption state", windows)
 	}
-	if !testers[0].Focused("Due") || !testers[1].Focused("Due") {
+	if !harnesses[0].Focused("Due") || !harnesses[1].Focused("Due") {
 		t.Fatal("popup dismissal did not return focus to each window's trigger")
 	}
 }
@@ -307,13 +308,13 @@ func TestCalendarHorizontalKeysFollowRTLGrid(t *testing.T) {
 		{"year across row", calendar.CalendarYear, calDay(2024, 1, 1), "2024", ui.KeyLeft, calDay(2025, 1, 1)},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			value := ui.NewSignalFunc(calendar.CalendarValue{DateRange: calendar.DateRange{Start: tc.start, End: tc.start}}, nil)
+			value := newCalValue(calendar.CalendarValue{DateRange: calendar.DateRange{Start: tc.start, End: tc.start}})
 			var state calendar.State
 			tt := testkit.New(t, func() {
 				ui.Column().Style(s.Padding(16)).Children(func() {
-					calendar.Calendar(&state, calendar.Options{
-						ValueFunc: value.Get, Mode: tc.mode, Today: tc.start,
-						OnChange: func(v calendar.CalendarValue) { value.Set(v) },
+					calendar.Calendar(&state, value, calendar.Options{
+						Mode:  tc.mode,
+						Today: constTime(tc.start),
 					})
 				})
 			}, testkit.WithSize(650, 600), testkit.WithMode(theme.AppearanceLight))

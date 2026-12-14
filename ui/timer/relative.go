@@ -256,12 +256,11 @@ func RelativeTime(o RelativeTimeOptions) ui.Element {
 	copyDisabledMemo := ui.NewMemo(func() bool { return snapMemo.Get().timeZero })
 
 	popOpts := surface.PopoverOptions{
-		AutoWidth:    true,
-		MaxWidth:     340,
-		Padding:      10,
-		Gap:          6,
-		NoScroll:     true,
-		DisabledFunc: syncDisabled.Get,
+		AutoWidth: true,
+		MaxWidth:  340,
+		Padding:   10,
+		Gap:       6,
+		NoScroll:  true,
 		Configure: func(panel ui.Element) {
 			panel.Style(s.Padding(10, 12), s.Margin(4, 0, 0, 0))
 			// Focused details take Escape before another open overlay can claim it.
@@ -278,61 +277,63 @@ func RelativeTime(o RelativeTimeOptions) ui.Element {
 		},
 	}
 
-	surface.PopoverWith(root, open, popOpts, func() {
-		ui.Text(func() string { return snapMemo.Get().label }).Style(paintutil.Caption(tokens))
-		ui.Text(func() string { return snapMemo.Get().detail }).Style(s.Dynamic(func() s.Attr {
-			tok := tokens.Get()
-			return s.Of(s.MinWidth(0), s.FontSize(tok.Typography.Body), s.FontFeatures("tnum"))
-		})).Selectable()
-		ui.Show(hasNoteMemo, func() {
-			ui.Text(noteMemo.Get).Style(s.Dynamic(func() s.Attr {
+	paintutil.InertOwner().Disabled(syncDisabled.Get).Children(func() {
+		surface.PopoverWith(root, open, popOpts, func() {
+			ui.Text(func() string { return snapMemo.Get().label }).Style(paintutil.Caption(tokens))
+			ui.Text(func() string { return snapMemo.Get().detail }).Style(s.Dynamic(func() s.Attr {
 				tok := tokens.Get()
-				return s.Of(s.MinWidth(0), s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
-			}))
-		})
+				return s.Of(s.MinWidth(0), s.FontSize(tok.Typography.Body), s.FontFeatures("tnum"))
+			})).Selectable()
+			ui.Show(hasNoteMemo, func() {
+				ui.Text(noteMemo.Get).Style(s.Dynamic(func() s.Attr {
+					tok := tokens.Get()
+					return s.Of(s.MinWidth(0), s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Muted))
+				}))
+			})
 
-		copyBtn := button.Button(func() string {
-			return i18n.TextFor(i18n.ResolveLocaleIn(c), "inlineTimeCopy", nil)
-		}, button.Options{
-			Icon:  icons.Copy,
-			Style: button.Style{Variant: button.Neutral, Size: button.Small},
-		}).Style(s.Margin(2, 0, 0, 0), s.AlignSelf(s.Start))
+			copyBtn := button.Button(func() string {
+				return i18n.TextFor(i18n.ResolveLocaleIn(c), "inlineTimeCopy", nil)
+			}, button.Options{
+				Icon:  icons.Copy,
+				Style: button.Style{Variant: button.Neutral, Size: button.Small},
+			}).Style(s.Margin(2, 0, 0, 0), s.AlignSelf(s.Start))
 
-		copyGuard := mount.GuardPress(copyBtn, probe, nil, func() bool {
-			if probe.Peek() {
+			copyGuard := mount.GuardPress(copyBtn, probe, nil, func() bool {
+				if probe.Peek() {
+					return true
+				}
+				return copyDisabledMemo.Peek() || syncDisabled.Peek()
+			})
+
+			allowCopy := func() bool {
+				if !alive || !copyGuard.AllowClick() {
+					return false
+				}
+				ui.Flush()
+				if probe.IsDisabledSync() {
+					open.Set(false)
+					return false
+				}
+				if copyDisabledMemo.Peek() || syncDisabled.Peek() || !act() {
+					return false
+				}
 				return true
 			}
-			return copyDisabledMemo.Peek() || syncDisabled.Peek()
-		})
 
-		allowCopy := func() bool {
-			if !alive || !copyGuard.AllowClick() {
-				return false
-			}
-			ui.Flush()
-			if probe.IsDisabledSync() {
-				open.Set(false)
-				return false
-			}
-			if copyDisabledMemo.Peek() || syncDisabled.Peek() || !act() {
-				return false
-			}
-			return true
-		}
-
-		status := clipboard.Bind[string](copyBtn, func() string {
-			return dateMemo.Peek()
-		}, clipboard.Options[string]{
-			Source:   dateMemo,
-			Duration: 2 * time.Second,
-			Disabled: copyDisabledMemo,
-			Allow:    allowCopy,
-		})
-		copyBtn.Description(func() string {
-			if key := status.Get().FeedbackKey(); key != "" {
-				return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
-			}
-			return ""
+			status := clipboard.Bind[string](copyBtn, func() string {
+				return dateMemo.Peek()
+			}, clipboard.Options[string]{
+				Source:   dateMemo,
+				Duration: 2 * time.Second,
+				Disabled: copyDisabledMemo,
+				Allow:    allowCopy,
+			})
+			copyBtn.Description(func() string {
+				if key := status.Get().FeedbackKey(); key != "" {
+					return i18n.TextFor(i18n.ResolveLocaleIn(c), key, nil)
+				}
+				return ""
+			})
 		})
 	})
 

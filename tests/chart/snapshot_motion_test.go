@@ -115,7 +115,7 @@ func TestSparklineRepeatedSnapshotMotion(t *testing.T) {
 					update(initial)
 					view := newPlotTester(t, func() {
 						chart.Sparkline(&state, chart.SparklineOptions{
-							Inline: true, Static: true, Kind: kind, Range: &chart.LineChartRange{Min: 0, Max: 100},
+							Inline: true, Static: true, Kind: kind, Range: staticRange(&chart.LineChartRange{Min: 0, Max: 100}),
 						})
 					}, 88, 24)
 					return view, update
@@ -142,7 +142,7 @@ func TestTrendRepeatedSnapshotMotion(t *testing.T) {
 					}
 					update(initial)
 					view := newPlotTester(t, func() {
-						opts := chart.LineChartOptions{Height: 140, HideLegend: true, Range: &chart.LineChartRange{Min: 0, Max: 100}}
+						opts := chart.LineChartOptions{Height: 140, HideLegend: true, Range: staticRange(&chart.LineChartRange{Min: 0, Max: 100})}
 						if kind == "line" {
 							chart.LineChart(&state, opts)
 						} else {
@@ -178,7 +178,7 @@ func TestBarChartRepeatedSnapshotMotion(t *testing.T) {
 					t.Fatal("could not configure the inspected category and hidden series")
 				}
 				view := newPlotTester(t, func() {
-					chart.BarChart(&state, chart.BarChartOptions{Height: 180, HideLegend: true, Range: &chart.LineChartRange{Min: 0, Max: 100}})
+					chart.BarChart(&state, chart.BarChartOptions{Height: 180, HideLegend: true, Range: staticRange(&chart.LineChartRange{Min: 0, Max: 100})})
 					if state.SelectedID() != "a" || state.SeriesVisible("other") {
 						t.Fatal("refresh lost inspection or legend visibility")
 					}

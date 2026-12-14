@@ -6,6 +6,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/chart"
+	"github.com/mira-lake/mila-ui/ui/prop"
 )
 
 func TestBarChartNilStateSafeNoOp(t *testing.T) {
@@ -22,7 +23,7 @@ func TestBarChartNilStateSafeNoOp(t *testing.T) {
 
 	var el ui.Element
 	tt := newPlotTester(t, func() {
-		el = chart.BarChart(nil, chart.BarChartOptions{Label: "Bars"})
+		el = chart.BarChart(nil, chart.BarChartOptions{Label: prop.Str("Bars")})
 	}, 320, 200)
 	tt.Frame()
 	if el.Valid() {

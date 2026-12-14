@@ -50,14 +50,31 @@ func sameSeriesColors(series []LineChartSeries, cached []style.Color) bool {
 	return true
 }
 
-func (s *LineChartState) sameSnapshot(data LineChartSnapshot) bool {
-	if !sameSeriesColors(data.Series, s.seriesColors) {
-		return false
-	}
-	if !s.core.SameSeriesValues(len(data.Series), func(i int) (string, string, []float64) {
-		ser := data.Series[i]
+func sameTrendSeries(s *chartcore.TrendState, src []LineChartSeries) bool {
+	return s.SameSeriesValues(len(src), func(i int) (string, string, []float64) {
+		ser := src[i]
 		return ser.ID, ser.Label, ser.Values
-	}) {
+	})
+}
+
+func trendSeries(src []LineChartSeries) []chartcore.TrendSeries {
+	out := make([]chartcore.TrendSeries, len(src))
+	for i, ser := range src {
+		out[i] = chartcore.TrendSeries{ID: ser.ID, Label: ser.Label, Values: ser.Values}
+	}
+	return out
+}
+
+func cloneSeriesColors(src []LineChartSeries) []style.Color {
+	colors := make([]style.Color, len(src))
+	for i, ser := range src {
+		colors[i] = ser.Color
+	}
+	return colors
+}
+
+func (s *LineChartState) sameSnapshot(data LineChartSnapshot) bool {
+	if !sameSeriesColors(data.Series, s.seriesColors) || !sameTrendSeries(&s.core, data.Series) {
 		return false
 	}
 	return s.core.SamePoints(len(data.Points), func(i int) (string, string, float64) {
@@ -78,20 +95,12 @@ func (s *LineChartState) Replace(data LineChartSnapshot) error {
 	for i, p := range data.Points {
 		points[i] = chartcore.TrendPoint{ID: p.ID, Label: p.Label, X: p.X}
 	}
-	series := make([]chartcore.TrendSeries, len(data.Series))
-	for i, ser := range data.Series {
-		series[i] = chartcore.TrendSeries{ID: ser.ID, Label: ser.Label, Values: ser.Values}
-	}
-	changed, err := s.core.Replace(chartcore.TrendSnapshot{Points: points, Series: series}, !sameColors)
+	changed, err := s.core.Replace(chartcore.TrendSnapshot{Points: points, Series: trendSeries(data.Series)}, !sameColors)
 	if err != nil {
 		return err
 	}
 	if changed {
-		colors := make([]style.Color, len(data.Series))
-		for i, ser := range data.Series {
-			colors[i] = ser.Color
-		}
-		s.seriesColors = colors
+		s.seriesColors = cloneSeriesColors(data.Series)
 		notify(s.updates.data)
 	}
 	return nil

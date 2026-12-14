@@ -1,6 +1,7 @@
 package sidebar
 
 import (
+	"math"
 	"slices"
 	"strings"
 	"time"
@@ -458,78 +459,88 @@ func (v *archiveView) mount() {
 		}
 	}
 	reduce := func() bool { return v.src.Get().o.ReduceMotion }
-	treetable.CollectionView(s.tree, readers.UntrackValue(columns), v.cell, treetable.CollectionOptions{
-		TitleFunc: title, SubtitleFunc: func() string {
-			if n := live(); n > 0 {
-				return i18n.Text("archivedSessionsCount", map[string]any{"count": n})
-			}
-			return ""
-		},
-		MaxWidthFunc: func() float32 {
+	disFn := func() bool { return v.disabled() }
+	theme.WithReducedMotion(readers.Func[bool](reduce), func() {
+		ui.DynamicOn(func() uint32 {
 			m := v.src.Get().o.MaxWidth
 			if m == 0 {
-				return defaultArchivedMaxWidth
+				return math.Float32bits(defaultArchivedMaxWidth)
 			}
-			return max(0, m)
-		},
-		Query: v.query, SearchPlaceholderFunc: localized("archivedSessionsSearchPlaceholder"), SearchLabelFunc: localized("archivedSessionsSearchPlaceholder"),
-		BatchMode: v.batch, BatchDisabledFunc: func() bool { return live() == 0 },
-		HeaderActions: func() {
-			ui.Show(func() bool { return v.src.Get().o.OnClose != nil }, func() {
-				label := localized("archivedSessionsClose")
-				button.IconButton(label, icons.X(), button.Style{Variant: button.Quiet, Size: button.Small}).Disabled(v.disabled).Tooltip(label).OnClick(func() {
-					if fn := v.src.Peek().o.OnClose; fn != nil && !v.unavailable() {
-						fn()
+			return math.Float32bits(max(0, m))
+		}, func(bits uint32) {
+			treetable.CollectionView(s.tree, columns, v.cell, treetable.CollectionOptions{
+				Title: title, Subtitle: func() string {
+					if n := live(); n > 0 {
+						return i18n.Text("archivedSessionsCount", map[string]any{"count": n})
 					}
-				})
-			})
-		},
-		Tree: treetable.Options{
-			RetainCells: true,
-			LabelFunc:   title, ColumnsFunc: columns, DisabledFunc: v.disabled, ReduceMotionFunc: reduce,
-			Compare: func(col, a, b string) int { return sidebarcore.CompareArchivedRows(s.rows, col, a, b) },
-		},
-		TotalLeavesFunc: live, BulkNounFunc: localized("archivedSessionsNoun"), BulkNounPluralFunc: localized("archivedSessionsNounPlural"), BulkActionsFunc: v.bulkActions,
-		EmptyFunc: func() bool { v.changed.Get(); return s.visibleLeaves == 0 }, EmptyIcon: icons.Archive(),
-		EmptyTitleFunc: func() string {
-			if noMatch() {
-				return i18n.Text("archivedSessionsNoMatchTitle", nil)
-			}
-			return i18n.Text("archivedSessionsEmptyTitle", nil)
-		},
-		EmptyDetailFunc: func() string {
-			if noMatch() {
-				return i18n.Text("archivedSessionsNoMatchDetail", nil)
-			}
-			return i18n.Text("archivedSessionsEmptyDetail", nil)
-		},
-		EmptyActionLabelFunc: func() string {
-			if noMatch() {
-				return i18n.Text("inputSearchClear", nil)
-			}
-			return ""
-		}, OnEmptyAction: func() { v.query.Set("") },
-	})
+					return ""
+				},
+				MaxWidth:          math.Float32frombits(bits),
+				Query:             v.query,
+				SearchPlaceholder: localized("archivedSessionsSearchPlaceholder"),
+				SearchLabel:       localized("archivedSessionsSearchPlaceholder"),
+				BatchMode:         v.batch,
+				BatchDisabled:     func() bool { return live() == 0 },
+				HeaderActions: func() {
+					ui.Show(func() bool { return v.src.Get().o.OnClose != nil }, func() {
+						label := localized("archivedSessionsClose")
+						button.IconButton(label, icons.X(), button.Style{Variant: button.Quiet, Size: button.Small}).Disabled(disFn).Tooltip(label).OnClick(func() {
+							if fn := v.src.Peek().o.OnClose; fn != nil && !v.unavailable() {
+								fn()
+							}
+						})
+					})
+				},
+				Tree: treetable.Options{
+					RetainCells: true,
+					Label:       title,
+					Compare:     func(col, a, b string) int { return sidebarcore.CompareArchivedRows(s.rows, col, a, b) },
+				},
+				TotalLeaves: live, BulkNoun: localized("archivedSessionsNoun"), BulkNounPlural: localized("archivedSessionsNounPlural"), BulkActions: func() []selectionbar.Action { return v.bulkActions() },
+				Empty: func() bool { v.changed.Get(); return s.visibleLeaves == 0 }, EmptyIcon: func() *ui.SVG { return icons.Archive() },
+				EmptyTitle: func() string {
+					if noMatch() {
+						return i18n.Text("archivedSessionsNoMatchTitle", nil)
+					}
+					return i18n.Text("archivedSessionsEmptyTitle", nil)
+				},
+				EmptyDetail: func() string {
+					if noMatch() {
+						return i18n.Text("archivedSessionsNoMatchDetail", nil)
+					}
+					return i18n.Text("archivedSessionsEmptyDetail", nil)
+				},
+				EmptyActionLabel: func() string {
+					if noMatch() {
+						return i18n.Text("inputSearchClear", nil)
+					}
+					return ""
+				}, OnEmptyAction: func() { v.query.Set("") },
+			}).Disabled(disFn)
+		})
+	}).Style(style.Width(style.Fill), style.Grow(1), style.MinWidth(0), style.MinHeight(0))
 	count := func(key string) func() string {
 		return func() string {
 			v.open.Get()
 			return i18n.Text(key, map[string]any{"count": len(s.pendingDeleteTargets)})
 		}
 	}
-	surface.AlertDialog(v.open, surface.DialogOptions{TitleFunc: count("archivedSessionsBulkDeleteTitle"), DescriptionFunc: localized("archivedSessionsBulkDeleteDesc"), Icon: icons.Trash2(), DisabledFunc: v.disabled}, nil, func() {
-		button.Button(localized("archivedSessionsCancel"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).AutoFocus().OnClick(func() { v.open.Set(false) })
-		button.Button(count("archivedSessionsDeleteConfirm"), button.Options{Icon: icons.Trash2, Style: button.Style{Variant: button.Danger, Size: button.Small}}).Disabled(v.disabled).OnClick(func() {
-			fn := v.src.Peek().o.OnDelete
-			if !v.open.Peek() || !v.batch.Peek() || v.unavailable() || fn == nil || !s.pendingDeleteValid() {
+	paintutil.InertOwner().Disabled(disFn).Children(func() {
+		surface.AlertDialog(v.open, surface.DialogOptions{Title: count("archivedSessionsBulkDeleteTitle"), Description: localized("archivedSessionsBulkDeleteDesc"), Icon: icons.Trash2()}, nil, func() {
+			button.Button(localized("archivedSessionsCancel"), button.Options{Style: button.Style{Variant: button.Neutral, Size: button.Small}}).AutoFocus().OnClick(func() { v.open.Set(false) })
+			button.Button(count("archivedSessionsDeleteConfirm"), button.Options{Icon: icons.Trash2, Style: button.Style{Variant: button.Danger, Size: button.Small}}).Disabled(disFn).OnClick(func() {
+				fn := v.src.Peek().o.OnDelete
+				if !v.open.Peek() || !v.batch.Peek() || v.unavailable() || fn == nil || !s.pendingDeleteValid() {
+					v.open.Set(false)
+					return
+				}
+				ids := archivedIDs(s.pendingDeleteTargets)
 				v.open.Set(false)
-				return
-			}
-			ids := archivedIDs(s.pendingDeleteTargets)
-			v.open.Set(false)
-			s.tree.SetAllChecked(false)
-			fn(ids)
-		})
-	}, nil)
+				s.tree.SetAllChecked(false)
+				fn(ids)
+			})
+		}, nil)
+	})
 }
 
 func archivedIDs(targets []ArchivedSession) []string {

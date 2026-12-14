@@ -8,6 +8,7 @@ import (
 
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/terrain"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -23,10 +24,10 @@ func TestTerrainInteractionUsesSelectionWashAndInverseEdges(t *testing.T) {
 					tok := a.Tokens()
 					s := terrainFixture(t)
 					s.TopView = true
-					tt := newPlotTester(t, func() {
+					tt := newReducedPlotTester(t, func() {
 						theme.AdoptAppearance(a)
 						ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(tok.Surface.Canvas)).Children(func() {
-							terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Label: "Activity", Unit: "sessions", Height: 280, ReduceMotion: true})
+							terrain.ActivityTerrain(s, terrain.ActivityTerrainOptions{Unit: prop.Str("sessions"), Height: 280}).Label("Activity")
 						})
 					}, 640, 370)
 					stage, ok := tt.AccessByRole(ui.RoleGroup, "活动地形舞台")
@@ -112,15 +113,13 @@ func TestTerrainLightLowValueAndMissingSlashContrast(t *testing.T) {
 		t.Fatal(err)
 	}
 	s.TopView = true
-	tt := newPlotTester(t, func() {
+	tt := newReducedPlotTester(t, func() {
 		theme.AdoptAppearance(app)
 		ui.Column().Style(style.Width(style.Fill), style.Height(style.Fill), style.Background(tok.Surface.Canvas)).Children(func() {
 			terrain.ActivityTerrain(&s, terrain.ActivityTerrainOptions{
-				Label:        "Activity",
-				Unit:         "events",
-				Height:       320,
-				ReduceMotion: true,
-			})
+				Unit:   prop.Str("events"),
+				Height: 320,
+			}).Label("Activity")
 		})
 	}, 680, 420)
 	tt.MoveTo(ui.Point{X: 2, Y: 2})

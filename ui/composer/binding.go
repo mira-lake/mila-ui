@@ -402,7 +402,9 @@ func composerContent(shell ui.Element, active *ui.Signal[*composerBinding], opts
 			return nil
 		}, func(v *imageviewer.State) {
 			if v != nil {
-				imageviewer.Viewer(v, imageviewer.Options{ReduceMotion: b.frame.Peek().reduced})
+				theme.WithReducedMotion(readers.Func[bool](func() bool { return b.frame.Get().reduced }), func() {
+					imageviewer.Viewer(v, imageviewer.Options{})
+				}).Style(paintutil.AnchorStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
 			}
 		})
 	})

@@ -6,12 +6,13 @@ import (
 
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/terraincore"
+	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/ui/motion"
 )
 
 func finite(v float32) bool { return v >= -math.MaxFloat32 && v <= math.MaxFloat32 }
 
-func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o ActivityTerrainOptions, ready, reduced func() bool) {
+func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o ActivityTerrainOptions, ready func() bool, reduced ui.Reader[bool]) {
 	c := ui.Current()
 	var last time.Time
 	var vx, vy float32
@@ -32,8 +33,8 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 			cancel()
 			return
 		}
-		x, y, ok := stage.WindowToLocal(e.Window.X, e.Window.Y)
-		if !ok || !finite(x) || !finite(y) {
+		x, y, w, h, ok := paintutil.LocalPoint(stage, e.Window.X, e.Window.Y)
+		if !ok {
 			cancel()
 			return
 		}
@@ -62,11 +63,10 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 				return
 			}
 			m.pressing = false
-			b := stage.LayoutBounds()
-			if m.dragTravel <= 4 && x >= 0 && x < b.W && y >= 0 && y < b.H {
+			if m.dragTravel <= 4 && paintutil.Inside(x, y, w, h) {
 				m.keyboard = false
 				m.activate(s, terraincore.Pick(m.render.Faces, x, y), o)
-			} else if !reduced() && c.Now().Sub(last) < motion.DragVelocityWindow {
+			} else if !reduced.Peek() && c.Now().Sub(last) < motion.DragVelocityWindow {
 				m.Target.Yaw -= max(-.3, min(.3, vx*.0003))
 				m.Target.Pitch = max(.3, min(math.Pi/2, m.Target.Pitch+max(-.16, min(.16, vy*.0002))))
 			}
@@ -82,7 +82,7 @@ func (m *terrainMotion) bindInput(stage ui.Element, s *ActivityTerrainState, o A
 			return
 		}
 		m.pointerX, m.pointerY, m.pointerKnown = wx, wy, true
-		lx, ly, ok := stage.WindowToLocal(wx, wy)
+		lx, ly, _, _, ok := paintutil.LocalPoint(stage, wx, wy)
 		if !ok {
 			return
 		}

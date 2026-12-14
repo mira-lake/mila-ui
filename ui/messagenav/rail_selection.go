@@ -6,6 +6,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uikernel/messagenavcore"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -27,40 +28,45 @@ func newRailSelection(core *messagenavcore.State, source entrySource, rows *ui.S
 		cursor:         ui.NewSignal(-1).OwnedWrite(),
 		keyboard:       ui.NewSignal(false).OwnedWrite(),
 		focusVer:       ui.NewSignal[uint64](0).OwnedWrite(),
-		navigate: func(id string) {
-			fn := o.OnNavigate
-			if o.OnNavigateFunc != nil {
-				fn = readers.UntrackValue(o.OnNavigateFunc)
-			}
-			if fn != nil {
-				fn(id)
-			}
-		},
+		navigate:       o.OnNavigate,
+	}
+}
+
+func (r *railSelection) fireNavigate(id string) {
+	if r.navigate != nil {
+		r.navigate(id)
 	}
 }
 
 // Only source notifications can publish edits. Read the projection and active
 // ID together so a batch that changes both reveals the new position once.
-func (r *railSelection) bindSource(readActiveID func() string, activeDyn bool, reveal func(int, messagenavcore.ScrollCommand)) {
-	if !r.source.dynamic && !activeDyn {
-		r.inspect(ui.Untrack(readActiveID))
+func (r *railSelection) bindSource(activeID prop.Text, winHidden ui.Reader[bool], reveal func(int, messagenavcore.ScrollCommand)) {
+	if !r.source.dynamic && activeID == nil {
+		r.inspect("")
 		return
 	}
 	projection := ui.NewMemo(func() *entrySnapshot {
 		v := r.source.readView()
-		return snapshotEntries(r.rows.Peek(), v.EntryCount(), v.entryAt)
+		return snapshotView(r.rows.Peek(), &v)
 	})
-	type inspection struct {
-		rows   *entrySnapshot
-		active string
-	}
-	// The first apply can be deferred until an Async source arrives.
-	readers.WatchSnapshot(func() inspection {
-		return inspection{projection.Get(), readActiveID()}
-	}, func(next, _ inspection) {
-		r.rows.Set(next.rows)
-		cmd := r.inspect(next.active)
-		reveal(r.active.Peek(), cmd)
+	var (
+		initialized bool
+		lastRows    *entrySnapshot
+		lastActive  string
+	)
+	ui.Effect(func() {
+		_ = winHidden.Get()
+		nextRows := projection.Get()
+		nextActive := prop.ReadText(activeID)
+		if initialized && nextRows == lastRows && nextActive == lastActive {
+			return
+		}
+		readers.Untrack(func() {
+			r.rows.Set(nextRows)
+			cmd := r.inspect(nextActive)
+			reveal(r.active.Peek(), cmd)
+		})
+		lastRows, lastActive, initialized = nextRows, nextActive, true
 	})
 }
 
@@ -81,7 +87,7 @@ func (r *railSelection) chooseCursor() {
 	if id, ok := r.core.ChooseCursor(&r.rows.Peek().items, &full, "", false, false, live.excludeReverted); ok {
 		r.syncDisplayedCursor(id)
 		r.cursor.Set(r.core.Cursor)
-		r.navigate(id)
+		r.fireNavigate(id)
 	}
 }
 
@@ -104,36 +110,40 @@ func (r *railSelection) click(list *entryList, id string, stepPreview func()) {
 	}
 	stepPreview()
 	if ok {
-		r.navigate(navID)
+		r.fireNavigate(navID)
 	}
 }
 
 func (r *railSelection) bindFocus(list *entryList, tokens ui.Reader[*theme.Tokens]) {
 	// Keep native focus ring configuration and pointer-vs-keyboard suppression synced.
-	type focusRingSnap struct {
-		ver     uint64
-		focused bool
-		visible bool
-		ringCol s.Color
-		ringOff float32
-	}
-	readers.WatchSnapshot(func() focusRingSnap {
+	var (
+		initialized bool
+		lastVer     uint64
+		lastFocused bool
+		lastVisible bool
+		lastCol     s.Color
+		lastOff     float32
+	)
+	ui.Effect(func() {
 		tok := tokens.Get()
-		return focusRingSnap{
-			ver:     r.focusVer.Get(),
-			focused: list.Focused(),
-			visible: list.FocusVisible(),
-			ringCol: tok.Focus.Ring,
-			ringOff: tok.Focus.Offset,
-		}
-	}, func(next, _ focusRingSnap) {
-		if !list.Valid() {
+		ver := r.focusVer.Get()
+		focused := list.Focused()
+		visible := list.FocusVisible()
+		ringCol := tok.Focus.Ring
+		ringOff := tok.Focus.Offset
+		if initialized && ver == lastVer && focused == lastFocused && visible == lastVisible && ringCol == lastCol && ringOff == lastOff {
 			return
 		}
-		list.FocusRing(r.core.ShouldShowNativeFocusRing(next.visible)).
-			FocusRingColor(next.ringCol).
-			FocusRingOffset(next.ringOff)
-		list.Repaint()
+		lastVer, lastFocused, lastVisible, lastCol, lastOff, initialized = ver, focused, visible, ringCol, ringOff, true
+		readers.Untrack(func() {
+			if !list.Valid() {
+				return
+			}
+			list.FocusRing(r.core.ShouldShowNativeFocusRing(visible)).
+				FocusRingColor(ringCol).
+				FocusRingOffset(ringOff)
+			list.Repaint()
+		})
 	})
 
 	// Fallback focus ring when keyboard navigation occurs on an already
@@ -148,7 +158,7 @@ func (r *railSelection) bindFocus(list *entryList, tokens ui.Reader[*theme.Token
 	})
 }
 
-func (r *railSelection) bindKeys(list *entryList, probe *paintutil.HostProbe, pointer *railPointer, stepPreview, dismiss func()) {
+func (r *railSelection) bindKeys(list *entryList, isDisabledNow func() bool, pointer *railPointer, stepPreview, dismiss func()) {
 	restoreKeyboardFocus := func() {
 		if r.core.RestoreKeyboardFocus() {
 			r.focusVer.Set(r.focusVer.Peek() + 1)
@@ -157,7 +167,7 @@ func (r *railSelection) bindKeys(list *entryList, probe *paintutil.HostProbe, po
 	}
 
 	list.ObserveInput(func(ev ui.InputEvent) {
-		if !list.Valid() || probe.IsDisabledSync() {
+		if !list.Valid() || isDisabledNow() {
 			return
 		}
 		if ev.Kind == ui.InputKeyDown {
@@ -169,7 +179,7 @@ func (r *railSelection) bindKeys(list *entryList, probe *paintutil.HostProbe, po
 	})
 
 	list.OnKey(func(ev ui.KeyEvent) bool {
-		if !list.Valid() || probe.IsDisabledSync() {
+		if !list.Valid() || isDisabledNow() {
 			return false
 		}
 		if ev.Mods == 0 && ev.Key == ui.KeyEscape {
@@ -189,7 +199,7 @@ func (r *railSelection) bindKeys(list *entryList, probe *paintutil.HostProbe, po
 	})
 
 	list.OnActivate(func(_ string) {
-		if !list.Valid() || probe.IsDisabledSync() || !ui.Untrack(list.Focused) {
+		if !list.Valid() || isDisabledNow() || !ui.Untrack(list.Focused) {
 			return
 		}
 		restoreKeyboardFocus()
@@ -201,7 +211,7 @@ func (r *railSelection) bindKeys(list *entryList, probe *paintutil.HostProbe, po
 		restoreKeyboardFocus()
 		r.core.Preview = true
 		r.keyboard.Set(true)
-		if !probe.IsDisabledSync() {
+		if !isDisabledNow() {
 			r.chooseCursor()
 		}
 		stepPreview()

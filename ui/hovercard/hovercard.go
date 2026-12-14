@@ -3,8 +3,8 @@ package hovercard
 import (
 	"fmt"
 	"math"
-	"sync"
 	"time"
+	"weak"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
@@ -13,6 +13,7 @@ import (
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
 	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
 
@@ -46,11 +47,6 @@ const (
 	Start
 )
 
-// OptionsValue is a static or reactive [Options] source accepted by [HoverCard].
-type OptionsValue interface {
-	Options | func() Options | *ui.Signal[Options] | *ui.Memo[Options] | *ui.Async[Options]
-}
-
 // Options configures a HoverCard trigger and its anchored preview panel.
 type Options struct {
 	// ID optionally names this card for Scope.ActiveID.
@@ -76,19 +72,17 @@ type Options struct {
 	// values add a warm dwell delay; set WarmWindow < 0 to disable warm handoff.
 	WarmDelay time.Duration
 	// Label overrides the card's accessible text. Leave empty to expose all read-only card copy via DescribedBy.
-	Label string
+	Label prop.Text
 	// Interactive allows pointer-clickable and keyboard-focusable controls inside
 	// the hover panel (such as a navigation button to a detail panel). When true,
 	// the overlay uses RoleDialog without KeepFocus or DescribedBy, stays open
 	// while focus remains inside the panel, and returns focus to anchor on Escape.
 	Interactive bool
 	// Disabled prevents opening and closes the card if currently shown.
-	Disabled bool
-	// ReduceMotion disables open/close transitions in addition to system ReduceMotion preferences.
-	ReduceMotion bool
+	Disabled prop.Bool
 	// Hovered optionally supplies an external reactive hover state for composite
 	// trigger rows that coordinate hover with interactive children.
-	Hovered ui.Reader[bool]
+	Hovered prop.Bool
 	// OnOpenChange runs when the card transitions between closed and open states,
 	// including when an open trigger unmounts.
 	OnOpenChange func(open bool)
@@ -99,14 +93,9 @@ type parentCardEntry struct {
 	st *cardController
 }
 
-var (
-	parentCardMu    sync.Mutex
-	parentCardStack []parentCardEntry
-)
+var parentCardStack []parentCardEntry
 
 func captureParentCard(c *ui.Context) *cardController {
-	parentCardMu.Lock()
-	defer parentCardMu.Unlock()
 	for i := len(parentCardStack) - 1; i >= 0; i-- {
 		if parentCardStack[i].c == c {
 			return parentCardStack[i].st
@@ -116,12 +105,9 @@ func captureParentCard(c *ui.Context) *cardController {
 }
 
 func withParentCard(c *ui.Context, st *cardController, fn func()) {
-	parentCardMu.Lock()
 	parentCardStack = append(parentCardStack, parentCardEntry{c: c, st: st})
 	idx := len(parentCardStack) - 1
-	parentCardMu.Unlock()
 	defer func() {
-		parentCardMu.Lock()
 		popIdx := -1
 		if idx < len(parentCardStack) && parentCardStack[idx].c == c && parentCardStack[idx].st == st {
 			popIdx = idx
@@ -141,7 +127,6 @@ func withParentCard(c *ui.Context, st *cardController, fn func()) {
 				parentCardStack = nil
 			}
 		}
-		parentCardMu.Unlock()
 	}()
 	fn()
 }
@@ -181,12 +166,11 @@ const (
 )
 
 type attachKey struct {
-	side        ui.Side
-	align       s.Alignment
-	gap         float32
-	edge        float32
-	overlap     bool
-	interactive bool
+	side    ui.Side
+	align   s.Alignment
+	gap     float32
+	edge    float32
+	overlap bool
 }
 
 type hoverCardPlacementLayout struct {
@@ -294,8 +278,20 @@ func resolveHoverCardPlacement(o Options, bounds ui.Rect, winW, winH float32, rt
 	}
 }
 
+type ownerDisabledReader struct {
+	host   ui.Element
+	probe  ui.Element
+	reader ui.Reader[bool]
+}
+
+// Get reports whether the hovercard host is currently disabled.
+func (r ownerDisabledReader) Get() bool { return r.reader.Get() }
+
+// Peek reports whether the hovercard host is currently disabled without subscribing.
+func (r ownerDisabledReader) Peek() bool { return paintutil.DisabledNow(r.host, r.probe) }
+
 type cardController struct {
-	c         *ui.Context
+	cWeak     weak.Pointer[ui.Context]
 	anchor    ui.Element
 	enclosing *cardController
 
@@ -304,9 +300,8 @@ type cardController struct {
 	scope     *Scope
 	scopeCB   scopeCallbacks
 
-	readOpts func() Options
-	optsDyn  bool
-	content  func()
+	opts    Options
+	content func()
 
 	scroll *ui.ScrollState
 
@@ -329,7 +324,6 @@ type cardController struct {
 	leaveGrace *overlay.LeaveGrace
 
 	alive           bool
-	optionsReady    bool
 	openedByFocus   bool
 	focusSuppressed bool
 	hoverSuppressed bool
@@ -339,23 +333,34 @@ type cardController struct {
 	childHoldingRef bool
 	pendingGen      uint64
 
+	suppressNextFocusPreview bool
+	dismissByEscape          func()
+
 	openAnchor ui.Rect
 	openWinW   float32
 	openWinH   float32
 
 	anchorHoveredSig *ui.Signal[bool]
-	host             *paintutil.HostProbe
+	anchorBoundsSig  *ui.Signal[ui.Rect]
+	scopeEl          ui.Element
+	syncProbe        ui.Element
+	effDis           ui.Reader[bool]
+	tokens           ui.Reader[*theme.Tokens]
+	dirSig           ui.Reader[ui.Direction]
 	anchorLayout     *overlay.AnchorLayout
 	disReader        ui.Reader[bool]
 	reducedReader    ui.Reader[bool]
 	inViewReader     ui.Reader[bool]
 	winHiddenReader  ui.Reader[bool]
+	winActiveReader  ui.Reader[bool]
 	winSizeReader    ui.Reader[ui.Size]
 }
 
-func (st *cardController) scopeID(o Options) string {
-	if o.ID != "" || o.Scope == nil {
-		return o.ID
+func (st *cardController) ctx() *ui.Context { return st.cWeak.Value() }
+
+func (st *cardController) scopeID() string {
+	if st.opts.ID != "" || st.scope == nil {
+		return st.opts.ID
 	}
 	if st.defaultID == "" {
 		st.defaultID = fmt.Sprintf("hovercard-%d", st.token)
@@ -363,49 +368,45 @@ func (st *cardController) scopeID(o Options) string {
 	return st.defaultID
 }
 
-func (st *cardController) curOptions() Options {
-	var o Options
-	readers.Untrack(func() { o = st.readOpts() })
-	return o
-}
-
-func (st *cardController) openDelay(o Options) time.Duration {
-	if o.OpenDelay < 0 {
+func (st *cardController) openDelay() time.Duration {
+	if st.opts.OpenDelay < 0 {
 		return 0
 	}
-	if o.OpenDelay > 0 {
-		return o.OpenDelay
+	if st.opts.OpenDelay > 0 {
+		return st.opts.OpenDelay
 	}
-	return overlay.HoverDelayIn(st.c, DefaultOpenDelay, overlay.HoverOpenFloor)
+	c := st.ctx()
+	if c == nil {
+		return DefaultOpenDelay
+	}
+	return overlay.HoverDelayIn(c, DefaultOpenDelay, overlay.HoverOpenFloor)
 }
 
-func (st *cardController) closeDelay(o Options) time.Duration {
-	return resolveDuration(o.CloseDelay, DefaultCloseDelay)
+func (st *cardController) closeDelay() time.Duration {
+	return resolveDuration(st.opts.CloseDelay, DefaultCloseDelay)
 }
 
-func (st *cardController) warmWindow(o Options) time.Duration {
-	return resolveDuration(o.WarmWindow, DefaultWarmWindow)
+func (st *cardController) warmWindow() time.Duration {
+	return resolveDuration(st.opts.WarmWindow, DefaultWarmWindow)
 }
 
-func (st *cardController) warmDelay(o Options) time.Duration {
-	return resolveDuration(o.WarmDelay, DefaultWarmDelay)
+func (st *cardController) warmDelay() time.Duration {
+	return resolveDuration(st.opts.WarmDelay, DefaultWarmDelay)
 }
 
-func (st *cardController) rawAnchorHovered(o Options) bool {
-	if !ui.Untrack(func() bool { return canHoverFor(st.c.Preferences()) }) {
+func (st *cardController) rawAnchorHovered() bool {
+	c := st.ctx()
+	if c == nil || !ui.Untrack(func() bool { return canHoverFor(c.Preferences()) }) {
 		return false
 	}
 	if st.anchorHoveredSig.Peek() {
 		return true
 	}
-	if !readers.IsNil(o.Hovered) && o.Hovered.Peek() {
-		return true
-	}
-	return false
+	return readers.PeekBool(st.opts.Hovered)
 }
 
-func (st *cardController) effectiveDisabled(o Options) bool {
-	if o.Disabled || st.host.IsDisabledSync() || st.content == nil || !st.anchor.Valid() {
+func (st *cardController) effectiveDisabled() bool {
+	if readers.PeekBool(st.opts.Disabled) || paintutil.DisabledNow(st.scopeEl, st.syncProbe) || st.content == nil || !st.anchor.Valid() {
 		return true
 	}
 	if st.anchorLayout != nil && !st.anchorLayout.Ready().Peek() {
@@ -414,8 +415,8 @@ func (st *cardController) effectiveDisabled(o Options) bool {
 	return false
 }
 
-func (st *cardController) isReduced(o Options) bool {
-	return o.ReduceMotion || st.reducedReader.Peek()
+func (st *cardController) noMotion() bool {
+	return st.reducedReader.Peek() || !st.winActiveReader.Peek()
 }
 
 func (st *cardController) notifyEnclosingHover(holding bool) {
@@ -432,8 +433,8 @@ func (st *cardController) notifyEnclosingHover(holding bool) {
 	st.enclosing.syncLeaveGrace()
 }
 
-func (st *cardController) isHeld(o Options) bool {
-	if st.rawAnchorHovered(o) && !st.hoverSuppressed {
+func (st *cardController) isHeld() bool {
+	if st.rawAnchorHovered() && !st.hoverSuppressed {
 		return true
 	}
 	if st.panelHoverSig.Peek() || st.childHoverSig.Peek() > 0 {
@@ -445,7 +446,7 @@ func (st *cardController) isHeld(o Options) bool {
 	if effectiveFocusVis || (st.openedByFocus && focused && !st.focusSuppressed) {
 		return true
 	}
-	if o.Interactive && st.panelFocusSig.Peek() {
+	if st.opts.Interactive && st.panelFocusSig.Peek() {
 		return true
 	}
 	return false
@@ -455,29 +456,22 @@ func (st *cardController) killExit() {
 	if !st.exitingSig.Peek() {
 		return
 	}
-	st.snapAnim(0)
+	paintutil.Snap(st.anim, 0)
 	st.exitingSig.Set(false)
 	st.scope.clearExiting(st.token)
 	st.notifyEnclosingHover(false)
 }
 
-func (st *cardController) snapAnim(v float32) {
-	if st.anim.Peek() != v || !ui.Untrack(st.anim.Settled) || st.anim.Velocity() != 0 {
-		st.anim.Jump(v)
-		st.anim.Stop()
-	}
-}
-
 // A fading panel stays mounted but is no longer public. Reopening it can
 // leave both Show and DynamicOn unchanged, so either opening or mounting
 // can be the last step before the panel is available.
-func (st *cardController) publishPanel(interactive bool) {
+func (st *cardController) publishPanel() {
 	panel := st.mountedPanel
 	if !st.openSig.Peek() || !panel.Valid() || st.panelSig.Peek() == panel {
 		return
 	}
 	st.panelSig.Set(panel)
-	if !interactive {
+	if !st.opts.Interactive {
 		st.anchor.DescribedBy(panel)
 	}
 }
@@ -491,11 +485,12 @@ func (st *cardController) clearPanelInput() {
 func (st *cardController) close(clearWarm, instantExit bool) {
 	st.hoverDwell.Reset()
 	st.leaveGrace.Reset()
-	o := st.curOptions()
-	now := st.c.Now()
-	warmWin := st.warmWindow(o)
+	var now time.Time
+	if c := st.ctx(); c != nil {
+		now = c.Now()
+	}
 	if st.scope != nil {
-		st.scope.release(st.token, now, warmWin, clearWarm)
+		st.scope.release(st.token, now, st.warmWindow(), clearWarm)
 	}
 	if !st.openSig.Peek() {
 		if instantExit {
@@ -509,14 +504,13 @@ func (st *cardController) close(clearWarm, instantExit bool) {
 	st.openedByFocus = false
 	st.clearPanelInput()
 
-	reduced := st.isReduced(o)
 	winHidden := st.winHiddenReader.Peek()
-	noFade := instantExit || reduced || winHidden || !st.alive || st.effectiveDisabled(o)
+	noFade := instantExit || st.noMotion() || winHidden || !st.alive || st.effectiveDisabled()
 	if !noFade && st.scope != nil && st.scope.hasPendingOther(st.token) {
 		noFade = true
 	}
 	if noFade {
-		st.snapAnim(0)
+		paintutil.Snap(st.anim, 0)
 		st.exitingSig.Set(false)
 		st.scope.clearExiting(st.token)
 	} else {
@@ -531,30 +525,29 @@ func (st *cardController) close(clearWarm, instantExit bool) {
 		}
 	}
 
-	if o.OnOpenChange != nil {
-		o.OnOpenChange(false)
+	if st.opts.OnOpenChange != nil {
+		st.opts.OnOpenChange(false)
 	}
 }
 
 func (st *cardController) dismiss(instantExit bool) {
-	o := st.curOptions()
 	focusVis := st.anchor.Valid() && ui.Untrack(st.anchor.FocusVisible)
 	focused := st.anchor.Valid() && ui.Untrack(st.anchor.Focused)
 	st.dismissed = true
 	st.dismissedFocus = focusVis || (st.openedByFocus && focused)
 	st.close(true, instantExit)
 	dismissHeldByFocus := focusVis || (st.dismissedFocus && focused)
-	if !st.rawAnchorHovered(o) && !dismissHeldByFocus && !st.anchorPressed {
+	if !st.rawAnchorHovered() && !dismissHeldByFocus && !st.anchorPressed {
 		st.dismissed = false
 	}
 }
 
 func (st *cardController) tryOpen(byFocus bool) {
-	if !st.alive || st.openSig.Peek() {
+	c := st.ctx()
+	if c == nil || !st.alive || st.openSig.Peek() {
 		return
 	}
-	o := st.curOptions()
-	if st.winHiddenReader.Peek() || st.effectiveDisabled(o) || st.dismissed {
+	if st.winHiddenReader.Peek() || st.effectiveDisabled() || st.dismissed {
 		return
 	}
 	bounds := st.anchor.Bounds()
@@ -565,12 +558,12 @@ func (st *cardController) tryOpen(byFocus bool) {
 	st.leaveGrace.Reset()
 	st.killExit()
 
-	now := st.c.Now()
-	warmWin := st.warmWindow(o)
+	now := c.Now()
+	warmWin := st.warmWindow()
 	swapped, warm, prevY := false, false, float32(0)
 	owner := st.scope
 	if owner != nil {
-		swapped, warm, prevY = owner.claim(&st.scopeCB, st.scopeID(o), bounds.Y, now, warmWin)
+		swapped, warm, prevY = owner.claim(&st.scopeCB, st.scopeID(), bounds.Y, now, warmWin)
 	}
 
 	switch {
@@ -592,11 +585,11 @@ func (st *cardController) tryOpen(byFocus bool) {
 
 	// Notify OnOpenChange(true) before mounting content so calling Scope.Close
 	// inside OnOpenChange aborts synchronously without building content.
-	if o.OnOpenChange != nil {
-		o.OnOpenChange(true)
+	if st.opts.OnOpenChange != nil {
+		st.opts.OnOpenChange(true)
 	}
-	lost := owner != st.scope || (owner != nil && !owner.owns(st.token))
-	if lost || !st.alive || st.winHiddenReader.Peek() || st.effectiveDisabled(st.curOptions()) {
+	lost := owner != nil && !owner.owns(st.token)
+	if lost || !st.alive || st.winHiddenReader.Peek() || st.effectiveDisabled() {
 		st.openedByFocus = false
 		if lost {
 			st.dismissed = true
@@ -604,20 +597,19 @@ func (st *cardController) tryOpen(byFocus bool) {
 		} else {
 			st.close(true, true)
 		}
-		st.snapAnim(0)
+		paintutil.Snap(st.anim, 0)
 		st.exitingSig.Set(false)
 		// The opening was announced, but never committed to openSig.
-		// Pair it with the same callback even if the options have changed.
-		if o.OnOpenChange != nil {
-			o.OnOpenChange(false)
+		if st.opts.OnOpenChange != nil {
+			st.opts.OnOpenChange(false)
 		}
 		return
 	}
 
 	st.exitFade = false
 	st.exitingSig.Set(false)
-	if st.isReduced(o) {
-		st.snapAnim(1)
+	if st.noMotion() {
+		paintutil.Snap(st.anim, 1)
 	} else {
 		var enterSpec ui.Animation
 		switch st.animMode {
@@ -632,15 +624,15 @@ func (st *cardController) tryOpen(byFocus bool) {
 		st.anim.Animate(1, enterSpec)
 	}
 	st.openSig.Set(true)
-	st.publishPanel(o.Interactive)
+	st.publishPanel()
 }
 
 func (st *cardController) startHoverOpen() {
-	if !st.alive || !st.optionsReady || st.openSig.Peek() || st.dismissed || st.hoverSuppressed {
+	c := st.ctx()
+	if c == nil || !st.alive || st.openSig.Peek() || st.dismissed || st.hoverSuppressed {
 		return
 	}
-	o := st.curOptions()
-	if st.winHiddenReader.Peek() || st.effectiveDisabled(o) || !st.rawAnchorHovered(o) {
+	if st.winHiddenReader.Peek() || st.effectiveDisabled() || !st.rawAnchorHovered() {
 		st.hoverDwell.Reset()
 		st.scope.clearPending(st.token)
 		return
@@ -651,11 +643,11 @@ func (st *cardController) startHoverOpen() {
 		st.scope.clearPending(st.token)
 		return
 	}
-	now := st.c.Now()
-	warmWin := st.warmWindow(o)
-	delay := st.openDelay(o)
+	now := c.Now()
+	warmWin := st.warmWindow()
+	delay := st.openDelay()
 	if warmWin > 0 && st.scope.isWarm(st.token, now) {
-		delay = st.warmDelay(o)
+		delay = st.warmDelay()
 	}
 	if delay <= 0 {
 		st.tryOpen(false)
@@ -676,8 +668,7 @@ func (st *cardController) startHoverOpen() {
 		if st.scope != nil && !st.scope.isPending(st.token, armedEpoch) {
 			return
 		}
-		cur := st.curOptions()
-		if st.winHiddenReader.Peek() || st.effectiveDisabled(cur) || !st.rawAnchorHovered(cur) {
+		if st.winHiddenReader.Peek() || st.effectiveDisabled() || !st.rawAnchorHovered() {
 			st.scope.clearPending(st.token)
 			return
 		}
@@ -690,12 +681,11 @@ func (st *cardController) syncLeaveGrace() {
 		st.leaveGrace.Reset()
 		return
 	}
-	o := st.curOptions()
-	if st.isHeld(o) {
+	if st.isHeld() {
 		st.leaveGrace.Reset()
 		return
 	}
-	delay := st.closeDelay(o)
+	delay := st.closeDelay()
 	if delay <= 0 {
 		st.close(false, false)
 		return
@@ -704,8 +694,7 @@ func (st *cardController) syncLeaveGrace() {
 		if !st.alive || !st.openSig.Peek() {
 			return
 		}
-		cur := st.curOptions()
-		if !st.isHeld(cur) {
+		if !st.isHeld() {
 			st.close(false, false)
 		}
 	})
@@ -732,34 +721,50 @@ func (st *cardController) syncLeaveGrace() {
 // container; container anchors also observe their own Disabled state directly,
 // while leaf ui.Text anchors with direct Disabled(true) should pass
 // Options.Disabled or wrap the text in a container.
-func HoverCard[V OptionsValue](anchor ui.Element, o V, content func()) ui.Reader[ui.Element] {
-	return mountHoverCard(anchor, o, content)
-}
-
-func mountHoverCard(anchor ui.Element, o any, content func()) ui.Reader[ui.Element] {
+func HoverCard(anchor ui.Element, o Options, content func()) ui.Reader[ui.Element] {
 	panelSig := ui.NewSignal(ui.Element{}).OwnedWrite()
 	if !anchor.Valid() {
 		return panelSig
 	}
 	st := &cardController{
-		c:        ui.Current(),
+		cWeak:    weak.Make(ui.Current()),
 		anchor:   anchor,
+		opts:     o,
+		scope:    o.Scope,
 		content:  content,
 		panelSig: panelSig,
 	}
-	var initial Options
-	st.readOpts, st.optsDyn, initial = readers.LiveSource[Options](o)
-	st.scope = initial.Scope
 	st.mount()
 	return panelSig
 }
 
 func (st *cardController) mount() {
-	c, anchor := st.c, st.anchor
+	c, anchor := st.ctx(), st.anchor
 	// Observe the enclosing scope without mounting children on a leaf anchor.
-	scope := ui.Box().Style(paintutil.AnchorStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true).DimDisabled(false)
-	st.host = paintutil.ObserveHost(scope)
-	st.anchorLayout = overlay.WatchAnchorLayoutWith(ui.NewSignal(anchor), st.host)
+	scope := paintutil.InertOwner()
+	st.scopeEl = scope
+	st.effDis = paintutil.EffectiveDisabled(scope)
+	st.syncProbe = paintutil.DisabledProbe(scope)
+	ownerDis := ownerDisabledReader{host: scope, probe: st.syncProbe, reader: st.effDis}
+	st.anchorLayout = overlay.WatchAnchorLayoutWith(ui.NewSignal(anchor), ownerDis)
+
+	st.anchorBoundsSig = ui.NewSignal(anchor.Bounds()).OwnedWrite()
+	st.tokens = paintutil.ObserveThemeOn(scope, func(_ *ui.Painter, _ ui.Rect, _ *theme.Tokens) {
+		if !st.alive || !anchor.Valid() {
+			return
+		}
+		if b := anchor.Bounds(); b != st.anchorBoundsSig.Peek() {
+			if ctx := st.ctx(); ctx != nil {
+				ctx.Post(func() {
+					if st.alive {
+						st.anchorBoundsSig.Set(b)
+					}
+				})
+			}
+		}
+	})
+	st.dirSig = mount.WatchDirection(c, scope)
+
 	st.enclosing = captureParentCard(c)
 	st.token = nextCardToken.Add(1)
 	st.scroll = ui.NewScrollState()
@@ -773,13 +778,14 @@ func (st *cardController) mount() {
 	st.leaveGrace = overlay.NewLeaveGrace()
 	st.alive = true
 	st.anchorHoveredSig = ui.NewSignal(false).OwnedWrite()
-	st.reducedReader = motion.Reduced(func() bool { return st.readOpts().ReduceMotion })
+	st.reducedReader = motion.Reduced(false)
 	st.inViewReader = anchor.InView(ui.InViewOptions{})
 	st.winHiddenReader = c.WindowHidden()
+	st.winActiveReader = c.WindowActive()
 	st.winSizeReader = c.Size()
 
 	st.disReader = ui.NewMemo(func() bool {
-		return st.readOpts().Disabled || st.host.Get() || !st.anchorLayout.Ready().Get()
+		return prop.ReadBool(st.opts.Disabled) || st.effDis.Get() || !st.anchorLayout.Ready().Get()
 	})
 
 	st.scopeCB = scopeCallbacks{
@@ -788,8 +794,7 @@ func (st *cardController) mount() {
 			if !st.alive {
 				return
 			}
-			cur := st.curOptions()
-			if st.rawAnchorHovered(cur) {
+			if st.rawAnchorHovered() {
 				st.hoverSuppressed = true
 			}
 			if st.anchor.Valid() && (ui.Untrack(st.anchor.Focused) || ui.Untrack(st.anchor.FocusVisible)) {
@@ -820,10 +825,12 @@ func (st *cardController) mount() {
 		},
 	}
 
-	dirSig := mount.WatchDirection(c, scope)
-	tokens := st.host.Tokens()
-	anchorBoundsSig := ui.NewSignal(anchor.Bounds()).OwnedWrite()
+	st.wireInput(c, anchor)
+	st.watchLifecycle(c, anchor)
+	st.mountOverlay(anchor)
+}
 
+func (st *cardController) wireInput(c *ui.Context, anchor ui.Element) {
 	onAnchorHover := func(in bool) {
 		if !st.alive {
 			return
@@ -852,30 +859,15 @@ func (st *cardController) mount() {
 		}
 	}
 
-	st.host.BeforePaint = func() {
-		if !st.alive || !anchor.Valid() {
-			return
-		}
-		if b := anchor.Bounds(); b != anchorBoundsSig.Peek() {
-			c.Post(func() {
-				if st.alive {
-					anchorBoundsSig.Set(b)
-				}
-			})
-		}
-	}
-
 	// Native PreviewCardBase observes pointer hover on any anchor kind
 	// (Text, Image, Icon, Box, Button) without overwriting anchor.OnHover
 	// in either registration order and without setting flagClickable.
-	var dismissByEscape func()
-	suppressNextFocusPreview := false
 	previewHoverSig := ui.NewSignal(false).OwnedWrite()
 	ui.PreviewCardBase(anchor, func(p ui.Element) {
 		p.IgnoreInput(true).AccessHidden(true).Style(s.Width(0), s.Height(0), s.Opacity(0))
 		p.OverlayShortcut(0, ui.KeyEscape, func() {
-			if st.alive && st.openSig.Peek() && dismissByEscape != nil {
-				dismissByEscape()
+			if st.alive && st.openSig.Peek() && st.dismissByEscape != nil {
+				st.dismissByEscape()
 				return
 			}
 			previewHoverSig.Set(false)
@@ -890,8 +882,8 @@ func (st *cardController) mount() {
 			return
 		}
 		if on {
-			if suppressNextFocusPreview {
-				suppressNextFocusPreview = false
+			if st.suppressNextFocusPreview {
+				st.suppressNextFocusPreview = false
 				previewHoverSig.Set(false)
 				return
 			}
@@ -911,58 +903,71 @@ func (st *cardController) mount() {
 	// without setting flagClickable, so inert anchors inside clickable rows
 	// let clicks reach the parent row cleanly.
 	anchor.ObserveInput(func(ev ui.InputEvent) {
-		st := inputOwner
-		if st == nil || ev.Button != 0 {
+		owner := inputOwner
+		if owner == nil || ev.Button != 0 {
 			return
 		}
 		switch ev.Kind {
 		case ui.InputPointerDown:
-			st.anchorPressed = true
-			st.dismiss(true)
+			owner.anchorPressed = true
+			owner.dismiss(true)
 		case ui.InputPointerUp:
-			st.anchorPressed = false
-			cur := st.curOptions()
-			focusVis := st.anchor.Valid() && ui.Untrack(st.anchor.FocusVisible)
-			focused := st.anchor.Valid() && ui.Untrack(st.anchor.Focused)
-			if !st.rawAnchorHovered(cur) && !focusVis && !(st.dismissedFocus && focused) {
-				st.dismissed = false
+			owner.anchorPressed = false
+			focusVis := owner.anchor.Valid() && ui.Untrack(owner.anchor.FocusVisible)
+			focused := owner.anchor.Valid() && ui.Untrack(owner.anchor.Focused)
+			if !owner.rawAnchorHovered() && !focusVis && !(owner.dismissedFocus && focused) {
+				owner.dismissed = false
 			}
 		}
 	})
 	anchor.OnKey(func(k ui.KeyEvent) bool {
-		st := inputOwner
-		if st == nil || k.Mods != 0 {
+		owner := inputOwner
+		if owner == nil || k.Mods != 0 {
 			return false
 		}
 		if k.Key == ui.KeyEnter || k.Key == ui.KeySpace {
-			st.dismiss(true)
+			owner.dismiss(true)
 		}
 		return false
 	})
 
-	// Cleanup releases scope ownership, pending dwell, and fires OnOpenChange(false)
-	// when the trigger unmounts while open.
+	// Cleanup releases scope ownership, pending dwell, element/context handles,
+	// and fires OnOpenChange(false) when the trigger unmounts while open.
 	ui.OnCleanup(func() {
 		wasOpen := st.openSig.Peek()
-		cur := st.curOptions()
+		onOpenChange := st.opts.OnOpenChange
+		warmWin := st.warmWindow()
+		scope := st.scope
 		inputOwner = nil
 		st.alive = false
 		st.hoverDwell.Reset()
 		st.leaveGrace.Reset()
 		st.notifyEnclosingHover(false)
-		if st.scope != nil {
-			now := st.scope.lastNow
+		if scope != nil {
+			now := scope.lastNow
 			if now.IsZero() {
-				now = c.Now()
+				if ctx := st.ctx(); ctx != nil {
+					now = ctx.Now()
+				}
 			}
-			st.scope.release(st.token, now, st.warmWindow(cur), false)
-			st.scope.clearExiting(st.token)
+			scope.release(st.token, now, warmWin, false)
+			scope.clearExiting(st.token)
 		}
 		st.openSig.Set(false)
 		st.exitingSig.Set(false)
 		st.panelSig.Set(ui.Element{})
-		if wasOpen && cur.OnOpenChange != nil {
-			cur.OnOpenChange(false)
+		st.mountedPanel = ui.Element{}
+		st.anchor = ui.Element{}
+		st.scopeEl = ui.Element{}
+		st.syncProbe = ui.Element{}
+		st.enclosing = nil
+		st.scope = nil
+		st.content = nil
+		st.anchorLayout = nil
+		st.dismissByEscape = nil
+		st.cWeak = weak.Pointer[ui.Context]{}
+		if wasOpen && onOpenChange != nil {
+			onOpenChange(false)
 		}
 	})
 
@@ -976,14 +981,15 @@ func (st *cardController) mount() {
 			st.scope.clearExiting(st.token)
 		}
 	})
+}
 
-	// Reactive lifecycle watch: coordinates options/scope/disabled/hidden/focus/
-	// hover/inView/scroll-movement/reduced-motion transitions.
+func (st *cardController) watchLifecycle(c *ui.Context, anchor ui.Element) {
 	type lifecycleSnap struct {
-		opts        Options
+		disabled    bool
 		siblingDis  bool
 		anchorReady bool
 		winHidden   bool
+		winActive   bool
 		inView      bool
 		canHover    bool
 		extHovered  bool
@@ -997,23 +1003,19 @@ func (st *cardController) mount() {
 	initialHoverEvaluated := false
 	var prev lifecycleSnap
 	ui.Effect(func() {
-		opts := st.readOpts()
-		extHover := false
-		if !readers.IsNil(opts.Hovered) {
-			extHover = opts.Hovered.Get()
-		}
 		next := lifecycleSnap{
-			opts:        opts,
-			siblingDis:  st.host.Get(),
+			disabled:    prop.ReadBool(st.opts.Disabled),
+			siblingDis:  st.effDis.Get(),
 			anchorReady: st.anchorLayout.Ready().Get(),
 			winHidden:   st.winHiddenReader.Get(),
+			winActive:   st.winActiveReader.Get(),
 			inView:      st.inViewReader.Get(),
 			canHover:    canHoverFor(c.Preferences()),
-			extHovered:  extHover,
+			extHovered:  prop.ReadBool(st.opts.Hovered),
 			focusVis:    anchor.FocusVisible(),
 			focused:     anchor.Focused(),
 			panelFocus:  st.panelFocusSig.Get(),
-			bounds:      anchorBoundsSig.Get(),
+			bounds:      st.anchorBoundsSig.Get(),
 			winSize:     st.winSizeReader.Get(),
 			reduced:     st.reducedReader.Get(),
 		}
@@ -1023,45 +1025,16 @@ func (st *cardController) mount() {
 			}
 			oldPrev := prev
 			prev = next
-			if !st.optionsReady {
-				// An async source can deliver its first value after layout,
-				// while a pointer or keyboard focus is already on the anchor.
-				st.optionsReady = true
-				st.scope = next.opts.Scope
-				if !next.anchorReady {
-					return
-				}
-			}
 
 			if !oldPrev.focusVis && next.focusVis {
-				suppressNextFocusPreview = true
-				c.Post(func() { suppressNextFocusPreview = false })
+				st.suppressNextFocusPreview = true
+				c.Post(func() { st.suppressNextFocusPreview = false })
 			}
 
-			// Handle Scope pointer swap: release old scope and reset any pending dwell.
-			scopeSwitched := st.scope != next.opts.Scope
-			if scopeSwitched {
-				oldScope := st.scope
-				now := c.Now()
-				st.pendingGen++
-				st.hoverDwell.Reset()
-				if oldScope != nil {
-					oldScope.clearPending(st.token)
-					oldScope.clearExiting(st.token)
-					if st.openSig.Peek() {
-						oldScope.release(st.token, now, st.warmWindow(oldPrev.opts), false)
-					}
-				}
-				st.scope = next.opts.Scope
+			// Mid-animation reduced motion or inactive window: settle immediately with 0 frames.
+			if next.reduced || !next.winActive {
 				if st.openSig.Peek() {
-					st.close(false, true)
-				}
-			}
-
-			// Mid-animation ReduceMotion snap: jump immediately to open/closed endpoint.
-			if next.opts.ReduceMotion || next.reduced {
-				if st.openSig.Peek() {
-					st.snapAnim(1)
+					paintutil.Snap(st.anim, 1)
 				} else if st.exitingSig.Peek() {
 					st.killExit()
 				}
@@ -1070,14 +1043,14 @@ func (st *cardController) mount() {
 			if next.winHidden {
 				st.scope.clearWarmth()
 			}
-			if next.winHidden || next.opts.Disabled || next.siblingDis || !next.anchorReady || st.content == nil {
+			if next.winHidden || next.disabled || next.siblingDis || !next.anchorReady || st.content == nil {
 				st.close(true, true)
 				return
 			}
 
-			// Update Scope active ID/warmth while open.
+			// Refresh Scope warmth/position while open.
 			if st.openSig.Peek() && st.scope != nil && st.scope.owns(st.token) {
-				st.scope.touch(st.token, st.scopeID(next.opts), next.bounds.Y, c.Now(), st.warmWindow(next.opts))
+				st.scope.touch(st.token, st.scopeID(), next.bounds.Y, c.Now(), st.warmWindow())
 			}
 
 			// Clear focus suppression/dismissal when focus leaves anchor.
@@ -1085,7 +1058,7 @@ func (st *cardController) mount() {
 			if !rawFocus {
 				st.focusSuppressed = false
 				st.dismissedFocus = false
-				if !st.rawAnchorHovered(next.opts) && !st.anchorPressed {
+				if !st.rawAnchorHovered() && !st.anchorPressed {
 					st.dismissed = false
 				}
 			}
@@ -1131,10 +1104,10 @@ func (st *cardController) mount() {
 				firstVisible = true
 			}
 
-			// Restart hover dwell on scope swap, restored availability, first visibility, or external Hovered/canHover transitions.
-			rawHover := st.rawAnchorHovered(next.opts)
+			// Restart hover dwell on restored availability, first visibility, or external Hovered/canHover transitions.
+			rawHover := st.rawAnchorHovered()
 			restored := (oldPrev.winHidden && !next.winHidden) ||
-				(oldPrev.opts.Disabled && !next.opts.Disabled) ||
+				(oldPrev.disabled && !next.disabled) ||
 				(oldPrev.siblingDis && !next.siblingDis) ||
 				(!oldPrev.anchorReady && next.anchorReady)
 			if !rawHover {
@@ -1142,24 +1115,24 @@ func (st *cardController) mount() {
 				st.pendingGen++
 				st.hoverDwell.Reset()
 				st.scope.clearPending(st.token)
-			} else if !st.openSig.Peek() && (firstVisible || scopeSwitched || restored || next.extHovered != oldPrev.extHovered || next.canHover != oldPrev.canHover) {
+			} else if !st.openSig.Peek() && (firstVisible || restored || next.extHovered != oldPrev.extHovered || next.canHover != oldPrev.canHover) {
 				if restored {
 					st.pendingGen++
 					st.hoverDwell.Reset()
 				}
 				// Defer through c.Post so HoverDwell.StartOnWith runs inside an active
-				// window turn even when Options/Scope changed from outside a frame.
+				// window turn even when signals changed from outside a frame.
 				scope, gen := st.scope, st.pendingGen
 				epoch := scope.epoch()
 				c.Post(func() {
-					if scope == st.scope && epoch == scope.epoch() && gen == st.pendingGen {
+					if st.alive && scope == st.scope && epoch == scope.epoch() && gen == st.pendingGen {
 						st.startHoverOpen()
 					}
 				})
 			}
 
 			if st.openSig.Peek() {
-				if st.isHeld(next.opts) {
+				if st.isHeld() {
 					st.leaveGrace.Reset()
 				} else {
 					// Defer LeaveGrace.Start onto a window turn when Watch flushed from external Set.
@@ -1172,30 +1145,19 @@ func (st *cardController) mount() {
 			}
 		})
 	})
+}
 
+func (st *cardController) mountOverlay(anchor ui.Element) {
 	mounted := ui.NewMemo(func() bool {
 		return st.openSig.Get() || st.exitingSig.Get()
 	})
 
 	layoutMemo := ui.NewMemoFunc(func() *hoverCardPlacementLayout {
-		opts := st.readOpts()
 		sz := st.winSizeReader.Get()
-		rtl := dirSig.Get() == ui.RightToLeft
-		value := resolveHoverCardPlacement(opts, anchorBoundsSig.Get(), sz.Width, sz.Height, rtl)
+		rtl := st.dirSig.Get() == ui.RightToLeft
+		value := resolveHoverCardPlacement(st.opts, st.anchorBoundsSig.Get(), sz.Width, sz.Height, rtl)
 		return &value
 	}, func(a, b *hoverCardPlacementLayout) bool { return *a == *b })
-
-	readAttachKey := func() attachKey {
-		l := layoutMemo.Get()
-		return attachKey{
-			side:        l.side,
-			align:       l.align,
-			gap:         l.gap,
-			edge:        l.edge,
-			overlap:     l.overlap,
-			interactive: st.readOpts().Interactive,
-		}
-	}
 
 	buildPanel := func(panel ui.Element) {
 		// DynamicOn builds a replacement before cleaning up its predecessor.
@@ -1213,7 +1175,7 @@ func (st *cardController) mount() {
 			s.Gap(12),
 			s.Dynamic(func() s.Attr {
 				l := layoutMemo.Get()
-				tok := *tokens.Get()
+				tok := *st.tokens.Get()
 				// Keep the reading surface opaque over the page behind it.
 				tok.Surface.Overlay = theme.WithAlpha8(tok.Surface.Overlay, 255)
 				maxH := l.maxH
@@ -1272,20 +1234,16 @@ func (st *cardController) mount() {
 		panel.IgnoreInput(func() bool { return !st.openSig.Get() })
 		panel.AccessHidden(func() bool { return !st.openSig.Get() })
 
-		initO := st.curOptions()
-		if initO.Interactive {
+		if st.opts.Interactive {
 			panel.Role(ui.RoleDialog)
 		} else {
 			panel.Role(ui.RoleTooltip).KeepFocus()
 		}
-		if st.optsDyn {
-			panel.Label(func() string { return st.readOpts().Label })
-		} else if initO.Label != "" {
-			panel.Label(initO.Label)
-		}
+		mount.BindLabel(panel, st.opts.Label)
 
 		panel.OnHover(func(in bool) {
-			if !st.alive || !st.openSig.Peek() {
+			c := st.ctx()
+			if c == nil || !st.alive || !st.openSig.Peek() {
 				return
 			}
 			hovered := in && ui.Untrack(func() bool { return canHoverFor(c.Preferences()) })
@@ -1302,17 +1260,18 @@ func (st *cardController) mount() {
 			if !st.alive || !st.openSig.Peek() {
 				return
 			}
-			cur := st.curOptions()
-			hadFocus := cur.Interactive && ui.Untrack(panel.FocusWithin)
+			hadFocus := st.opts.Interactive && ui.Untrack(panel.FocusWithin)
 			st.dismiss(false)
-			if hadFocus && anchor.Valid() && !st.effectiveDisabled(cur) {
+			if hadFocus && anchor.Valid() && !st.effectiveDisabled() {
 				st.focusSuppressed = true
-				suppressNextFocusPreview = true
-				c.Post(func() { suppressNextFocusPreview = false })
+				st.suppressNextFocusPreview = true
+				if c := st.ctx(); c != nil {
+					c.Post(func() { st.suppressNextFocusPreview = false })
+				}
 				anchor.Focus()
 			}
 		}
-		dismissByEscape = panelEscape
+		st.dismissByEscape = panelEscape
 		panel.OverlayShortcut(0, ui.KeyEscape, panelEscape)
 
 		panel.OnPressOutside(func() {
@@ -1322,7 +1281,7 @@ func (st *cardController) mount() {
 			st.dismiss(false)
 		})
 
-		if initO.Interactive {
+		if st.opts.Interactive {
 			ui.Watch(panel.FocusWithin, func(in, _ bool) {
 				if !st.alive {
 					return
@@ -1337,26 +1296,51 @@ func (st *cardController) mount() {
 		}
 
 		st.mountedPanel = panel
-		st.publishPanel(initO.Interactive)
+		st.publishPanel()
 		ui.OnCleanup(func() {
 			if st.mountedPanel != panel {
 				return
 			}
 			st.mountedPanel = ui.Element{}
 			st.panelSig.Set(ui.Element{})
-			dismissByEscape = nil
+			st.dismissByEscape = nil
 			st.clearPanelInput()
 		})
 
 		panel.Children(func() {
 			if st.content != nil {
-				withParentCard(c, st, st.content)
+				if c := st.ctx(); c != nil {
+					withParentCard(c, st, st.content)
+				}
 			}
 		})
 	}
 
+	var (
+		lastAttach attachKey
+		hasAttach  bool
+		attachRev  uint64
+	)
+	readAttachRev := func() uint64 {
+		l := layoutMemo.Get()
+		next := attachKey{
+			side:    l.side,
+			align:   l.align,
+			gap:     l.gap,
+			edge:    l.edge,
+			overlap: l.overlap,
+		}
+		if !hasAttach || next != lastAttach {
+			hasAttach = true
+			lastAttach = next
+			attachRev++
+		}
+		return attachRev
+	}
+
 	ui.Show(mounted, func() {
-		mount.Keyed(readAttachKey, func(k attachKey) {
+		mount.KeyedUint64(readAttachRev, func(_ uint64) {
+			k := lastAttach
 			if k.overlap {
 				overlay.Owner(st.token, func(_ ui.Element) {
 					panel := ui.Box().Style(

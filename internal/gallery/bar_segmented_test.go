@@ -94,7 +94,7 @@ func TestBarSegmentedGalleryFormsAndInteractions(t *testing.T) {
 							"Segmented: true",
 							"HideLabel: true",
 							"HideLegend: true",
-							"HighlightSeriesIDFunc: highlighted",
+							"HighlightSeriesID: highlighted",
 							"strings.TrimRight",
 							"formatTokens(subtotal)",
 							`FontFeatures("tnum")`,

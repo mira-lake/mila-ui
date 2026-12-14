@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
 	"github.com/mira-lake/mila-ui/ui/meter"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/recorder"
 	"github.com/mira-lake/mila-ui/ui/surface"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -270,7 +271,7 @@ func renderSendModeMenu(state *State, o Options, tok theme.Tokens, mode SendMode
 	activeLabel := sendModeLabel(mode)
 
 	trigger := menu.DropdownMenu(popupFlag(&state.tray.sendMenuOpen), groups, menu.Options{
-		Label:     activeLabel,
+		Label:     prop.Str(activeLabel),
 		Placement: menu.MenuAboveEnd,
 		Width:     256,
 

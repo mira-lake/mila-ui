@@ -2,7 +2,6 @@ package gallery
 
 import (
 	"fmt"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"slices"
 
 	"github.com/egoist/mygo/style"
@@ -49,14 +48,13 @@ func renderEnvEditor(d *envEditorDemo) {
 		// A replacement mount can start before its predecessor retires.
 		// Only the host's values survive it. Each editor owns its own row drafts.
 		var state enveditor.State
-		enveditor.Editor(&state, readers.Func[[]enveditor.Variable](d.values), enveditor.Options{
-			TitleFunc:       func() string { return envCopy(c.Locale(), "Heading") },
-			DescriptionFunc: func() string { return envCopy(c.Locale(), "Description") },
-			Environment:     true,
-			ReadOnlyFunc:    d.ReadOnly.Get,
-			DisabledFunc:    d.Disabled.Get,
-			OnChange:        func(v []enveditor.Variable) { d.Values.Set(new(v)) },
-		})
+		enveditor.Editor(&state, d.values, enveditor.Options{
+			Title:       func() string { return envCopy(c.Locale(), "Heading") },
+			Description: func() string { return envCopy(c.Locale(), "Description") },
+			Environment: true,
+			ReadOnly:    d.ReadOnly.Get,
+			OnChange:    func(v []enveditor.Variable) { d.Values.Set(new(v)) },
+		}).Disabled(d.Disabled.Get)
 	})
 }
 
@@ -106,6 +104,14 @@ func envEditorSource(d *envEditorDemo, language string) string {
 	if d.Narrow.Get() {
 		width = 340
 	}
+	roExpr := "prop.False"
+	if d.ReadOnly.Get() {
+		roExpr = "prop.True"
+	}
+	disSuffix := ""
+	if d.Disabled.Get() {
+		disSuffix = ".Disabled(true)"
+	}
 	return fmt.Sprintf(`// Retain values on the window model so IDs survive renames.
 type Example struct {
     Values *ui.Signal[[]enveditor.Variable]
@@ -122,11 +128,11 @@ func (m *Example) View() {
     ui.Column().Style(style.Width(style.Fill), style.MaxWidth(%d)).Children(func() {
         var state enveditor.State
         enveditor.Editor(&state, m.Values, enveditor.Options{
-            Title: %q, Description: %q, Environment: true,
-            ReadOnly: %t, Disabled: %t, OnChange: m.Values.Set,
-        })
+            Title: prop.Str(%q), Description: prop.Str(%q), Environment: true,
+            ReadOnly: %s, OnChange: m.Values.Set,
+        })%s
     })
-}`, width, envCopy(language, "Heading"), envCopy(language, "Description"), d.ReadOnly.Get(), d.Disabled.Get())
+}`, width, envCopy(language, "Heading"), envCopy(language, "Description"), roExpr, disSuffix)
 }
 
 func envEditorCatalogEntry() CatalogEntry {

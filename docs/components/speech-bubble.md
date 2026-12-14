@@ -48,7 +48,7 @@ tool results; ordinary Markdown does not instantiate arbitrary native widgets.
 chrome and padding while retaining the component's disclosure and attachment
 semantics. It does not assign a sender role or define assistant rendering.
 
-`Queued: true` renders a pending user message waiting to dispatch after the
+`Queued` (`prop.Bool`) renders a pending user message waiting to dispatch after the
 active turn completes: a neutral dashed border without elevation shadow,
 subdued secondary body ink, and a localized default `"Queued"` caption in the
 footer metadata slot when `Metadata` is empty.
@@ -65,6 +65,7 @@ import (
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 )
 
@@ -72,11 +73,11 @@ func View() {
 	body := "Keep the original text.\n\nPut message actions underneath."
 	ui.Column().Style(s.Width(s.Fill)).Children(func() {
 		speechbubble.Bubble(speechbubble.Options{
-			Text: body, Metadata: "Turn 73", MaxWidth: 640, PreviewLines: 6,
+			Text: prop.Str(body), Metadata: prop.Str("Turn 73"), MaxWidth: 640, PreviewLines: 6,
 			AttachmentCount: 1,
 			Attachments: func() {
 				speechbubble.Attachment(speechbubble.AttachmentOptions{
-					Name: "brief.pdf", Metadata: "24 KB",
+					Name: prop.Str("brief.pdf"), Metadata: prop.Str("24 KB"),
 				})
 			},
 			Actions: func() {
@@ -92,7 +93,7 @@ func View() {
 ```
 
 For editable or streaming text, put the original body in a string signal.
-Use `TextFunc: body.Get` and pass `body` to `button.CopyButton`. This keeps
+Pass `Text: body.Get` and pass `body` to `button.CopyButton`. This keeps
 the displayed text and the copy source in sync, including while folded.
 
 ## Message disclosure
@@ -113,7 +114,7 @@ messages use “展开全部” / “Show all”; text-only messages retain “�
 “Read more”. Both use “收起” / “Show less” when open. Text and attachments share
 one preview with a fade at its lower edge. Plain text uses a 240 ms
 height transition. Composite content uses `theme.DurationSlow` (260 ms).
-Both honor `Options.ReduceMotion` and system reduced motion. The long-message
+Both honor `theme.WithReducedMotion` and system reduced motion. The long-message
 example exposes a 2–12 line budget below its preview. Copied usage follows
 that setting.
 
@@ -132,7 +133,7 @@ are retained only for the current text, font, width and line budget.
 
 `AttachmentCount` adds a quiet localized total at the right of the disclosure
 row, such as “附件 4 个” or “4 attachments”. Include images and other files in
-the count. Use `AttachmentCountFunc` for a changing collection. The total
+the count (remount via `ui.DynamicOn` if the attachment collection count changes). The total
 remains visible when expanded. Zero or negative values omit it. Short
 complete messages have no disclosure row or count.
 The host supplies the count for its rendered collection because native content
@@ -140,8 +141,8 @@ slots are opaque to the bubble.
 
 `Expanded` accepts a host-owned `*ui.Signal[bool]` per message and window.
 The disclosure sets it directly. A nil signal gives the mounted bubble its
-own expansion state. `ExpandedFunc` can switch to another message's signal,
-retiring the previous slots. Text and width bindings preserve expansion
+own expansion state; use `ui.DynamicOn` if switching to another message's signal.
+Text and width bindings preserve expansion
 intent while the same bubble stays mounted.
 
 While a combined preview is cropped or still opening, its complete content subtree is inert and
@@ -170,15 +171,15 @@ own selection semantics when fully visible. Its native content shares the
 complete-message preview and is inert while cropped. `Actions func()` builds native
 controls in the footer. Callbacks can report the original message identity
 to the host. Slots run when mounted. Bind changing values inside their
-controls and keep external effects in event handlers. `ContentFunc` can
-supply a replacement builder or return nil to use the text again.
+controls and keep external effects in event handlers; use `ui.DynamicOn` to
+swap content builders.
 
 The component retains only optional local message-disclosure intent. Message data,
 conversation state, drafts, send status and retry logic remain host-owned.
 Metadata, localization and action effects belong to the application.
 For a reorderable conversation, use `ui.For` over stable message IDs and
-look up each message's signals in its row. Pass getters such as `TextFunc`,
-`MetadataFunc` and `QueuedFunc` for live updates. Changing the item value
+look up each message's signals in its row. Pass getters to `Text`,
+`Metadata` and `Queued` for live updates. Changing the item value
 under a `ui.For` key can remount the row. Keep mutable fields in signals to
 preserve local disclosure. The returned `ui.Element` lasts until unmount.
 
@@ -200,12 +201,13 @@ opening effects and interpretation of tool results remain host-owned.
 
 `Attachment` takes a filename, localized metadata (such as file size), an optional
 decoded thumbnail and an optional `OnOpen` callback. Without a callback it is a noninteractive group;
-with a callback it is a native keyboard-accessible button. `Disabled` disables
-that action; `Unavailable` gives the metadata an error tone; `AttachmentOptions.ReduceMotion`
-snaps attachment button transitions alongside system reduced motion.
-Use a stable occurrence ID in `ui.For` and bind `ImageFunc`, `UnavailableFunc`
-and `OnOpenFunc` to refresh a thumbnail, mark a failure or change the
-opener in place. Cards have no remove control.
+with a callback it is a native keyboard-accessible button. Disable it via
+`.Disabled(...)` on the returned `ui.Element`; `Unavailable` (`prop.Bool`)
+gives the metadata an error tone; `theme.WithReducedMotion` snaps attachment
+button transitions alongside system reduced motion.
+Use a stable occurrence ID in `ui.For` and pass getters for `Image`, `Name`,
+`Metadata`, and `Unavailable` to refresh a thumbnail or mark a failure in place.
+Cards have no remove control.
 
 Each card is 66 DIPs tall with 12-DIP padding and gap, a 40-DIP preview
 and two lines of filename and metadata at the body and caption sizes.
@@ -261,9 +263,8 @@ The composition does not implement another zoom engine.
 ## Inline tags
 
 `Options.InlineTags` accepts explicit host-supplied `InlineTag` ranges over
-`Options.Text` when there is no custom body. For live text, bind `TextFunc`
-and `InlineTagsFunc` to the same message snapshot so offsets always match.
-Use `OnInlineTagClickFunc` to replace or revoke a handler. Each tag anchors to a
+`Options.Text` when there is no custom body. When text and tags change together,
+remount with `ui.DynamicOn` so offsets always match. Each tag anchors to a
 UTF-8 byte range `[Start, End)` with a stable `ID`, semantic `Kind`
 (`TagCommand`, `TagSkill`, `TagReference` or `TagAttachment`), optional
 display `Label` (defaulting to `Text[Start:End]`), optional hover `Detail`

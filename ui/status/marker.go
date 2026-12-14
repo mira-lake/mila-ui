@@ -7,8 +7,9 @@ import (
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
-	"github.com/mira-lake/mila-ui/internal/uishared/readers"
 	"github.com/mira-lake/mila-ui/ui/icons"
+	"github.com/mira-lake/mila-ui/ui/motion"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/spinner"
 	"github.com/mira-lake/mila-ui/ui/theme"
 )
@@ -16,32 +17,36 @@ import (
 // TaskMarkerSize is the shared task mark diameter in device-independent pixels.
 const TaskMarkerSize float32 = 16
 
-// TaskMarkerOptions supplies a decorative task phase. Text optionally numbers
-// waiting/unknown steps; Icon optionally decorates waiting/completed steps.
-// Running and failure always retain their distinct symbols. The host owns State.
-// Reactive *Func overrides take precedence over their static counterparts.
+// TaskMarkerOptions supplies optional decorations for [TaskMarker]. Text
+// optionally numbers waiting/unknown steps; Icon optionally decorates
+// waiting/completed steps. Running and failure always retain their distinct
+// symbols. The host owns state.
 type TaskMarkerOptions struct {
-	State            State
-	StateFunc        func() State
-	Text             string
-	TextFunc         func() string
-	Icon             *ui.SVG
-	IconFunc         func() *ui.SVG
-	ReduceMotion     bool
-	ReduceMotionFunc func() bool
+	Text prop.Text
+	Icon func() *ui.SVG
 }
 
 // TaskMarker builds the shared 16-DIP monochrome task marker: a waiting ring,
 // arc-glow spinner or filled completion check. Failure uses the theme's danger
-// cross; unknown uses a neutral minus. It is decorative; its owning row supplies
-// accessible task/state text. Reduced motion slows the shared spinner and skips
-// the completion transition.
-func TaskMarker(o TaskMarkerOptions) ui.Element {
+// cross; unknown uses a neutral minus. A nil state getter defaults to
+// [StatusUnknown]. It is decorative; its owning row supplies accessible
+// task/state text. Reduced motion slows the shared spinner and skips the
+// completion transition.
+func TaskMarker(state func() State, o TaskMarkerOptions) ui.Element {
 	c := ui.Current()
-	readState, stateDyn, initState := readers.Initial(o.State, o.StateFunc)
-	readText, textDyn, initText := readers.InitialString(o.Text, o.TextFunc)
-	readIcon, iconDyn, initIcon := readers.Initial(o.Icon, o.IconFunc)
-	reduced := markerMotion(initState, stateDyn, o.ReduceMotion, o.ReduceMotionFunc)
+	stateDyn := state != nil
+	readState := state
+	if readState == nil {
+		readState = func() State { return StatusUnknown }
+	}
+	readIcon := o.Icon
+	if readIcon == nil {
+		readIcon = func() *ui.SVG { return nil }
+	}
+	var reduced ui.Reader[bool]
+	if stateDyn {
+		reduced = motion.Reduced(false)
+	}
 
 	marker := ui.Box().Style(
 		s.Width(TaskMarkerSize),
@@ -52,10 +57,8 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 		s.Justify(s.Center),
 	).AccessHidden(true)
 
-	probe := paintutil.NewHostProbe(false, nil, nil)
-	probe.Attach(marker)
-	tokens := probe.Tokens()
-	completion := watchCompletion(marker, probe, readState, stateDyn, reduced)
+	tokens := paintutil.ObserveTheme(marker)
+	completion := watchCompletion(marker, readState, stateDyn, reduced)
 
 	marker.Style(s.Dynamic(func() s.Attr {
 		tok := tokens.Get()
@@ -71,9 +74,8 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 		}
 	}))
 
-	type markerKind uint8
 	const (
-		markerDoneCheck markerKind = iota
+		markerDoneCheck = iota
 		markerDoneIcon
 		markerRunning
 		markerRunningStatic
@@ -84,7 +86,8 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 		markerIdleEmpty
 	)
 
-	readKind := func() markerKind {
+	readKind := func() int {
+		_ = tokens.Get()
 		st := readState()
 		switch st {
 		case StatusDone:
@@ -103,7 +106,7 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 			if readIcon() != nil && st == StatusPending {
 				return markerIdleIcon
 			}
-			if readText() != "" {
+			if prop.ReadText(o.Text) != "" {
 				return markerIdleText
 			}
 			if st != StatusPending {
@@ -114,22 +117,22 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 	}
 
 	marker.Children(func() {
-		mount.Keyed(readKind, func(kind markerKind) {
+		mount.KeyedInt(readKind, func(kind int) {
 			switch kind {
 			case markerDoneIcon, markerIdleIcon:
 				ink := paintutil.MutedText(tokens)
 				if kind == markerDoneIcon {
-					ink = s.Dynamic(func() s.Attr { return s.TextColor(tokens.Get().Surface.Overlay) })
+					ink = s.TextColor(func() s.Color { return tokens.Get().Surface.Overlay })
 				}
-				render := func(svg *ui.SVG) {
-					if svg != nil {
-						ui.Icon(svg).Style(s.Size(12, 12), ink)
-					}
-				}
-				if iconDyn {
-					ui.DynamicOn(readIcon, render)
-				} else {
-					render(initIcon)
+				if o.Icon != nil {
+					ui.DynamicOn(func() *ui.SVG {
+						_ = tokens.Get()
+						return o.Icon()
+					}, func(svg *ui.SVG) {
+						if svg != nil {
+							ui.Icon(svg).Style(s.Size(12, 12), ink)
+						}
+					})
 				}
 			case markerDoneCheck:
 				checkCanvas := ui.Box().Style(paintutil.CanvasStyle).PassThrough(true).IgnoreInput(true).AccessHidden(true)
@@ -180,20 +183,9 @@ func TaskMarker(o TaskMarkerOptions) ui.Element {
 			case markerRunningStatic:
 				ui.Icon(StatusRunning.Glyph()).Style(s.Size(12, 12), paintutil.PrimaryText(tokens)).AccessHidden(true)
 			case markerFailed:
-				ui.Icon(icons.X()).Style(s.Size(12, 12), s.Dynamic(func() s.Attr {
-					return s.TextColor(tokens.Get().Status.Danger.Mark)
-				}))
+				ui.Icon(icons.X()).Style(s.Size(12, 12), s.TextColor(func() s.Color { return tokens.Get().Status.Danger.Mark }))
 			case markerIdleText:
-				txtStyle := s.Dynamic(func() s.Attr {
-					tok := tokens.Get()
-					return s.Of(
-						s.FontSize(tok.Typography.Caption),
-						s.FontWeight(s.Medium),
-						s.FontFeatures("tnum"),
-						s.TextColor(tok.Text.Muted),
-					)
-				})
-				statusText(readText, textDyn, initText).Style(txtStyle)
+				mount.Text(o.Text, paintutil.MutedCaption(tokens), s.FontWeight(s.Medium), s.FontFeatures("tnum"))
 			case markerIdleMinus:
 				ui.Icon(icons.Minus()).Style(s.Size(10, 10), paintutil.MutedText(tokens))
 			case markerIdleEmpty:

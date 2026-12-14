@@ -14,6 +14,7 @@ import (
 	"github.com/mira-lake/mila-ui/tests/internal/testkit"
 	"github.com/mira-lake/mila-ui/ui/icons"
 	"github.com/mira-lake/mila-ui/ui/menu"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/sidebar"
 	"github.com/mira-lake/mila-ui/ui/status"
 	"github.com/mira-lake/mila-ui/ui/theme"
@@ -72,16 +73,16 @@ func reorderSampleProjects() []sidebar.WorkspaceProject {
 				{
 					ID: "wt-main", Branch: "main", Primary: true, Expanded: true,
 					Sessions: []sidebar.WorkspaceSession{
-						{ID: "s-a1", Title: "Alpha One", ProviderIcon: icons.Sparkles(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
-						{ID: "s-a2", Title: "Alpha Two", ProviderIcon: icons.Terminal(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionRunning}},
-						{ID: "s-a3", Title: "Alpha Three", ProviderIcon: icons.Bot(), Runtime: status.RuntimeCLI, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+						{ID: "s-a1", Title: "Alpha One", ProviderIcon: icons.Sparkles(), Runtime: status.RuntimeAgent, Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
+						{ID: "s-a2", Title: "Alpha Two", ProviderIcon: icons.Terminal(), Runtime: status.RuntimeAgent, Status: sidebar.SessionStatus{Tone: status.SessionRunning}},
+						{ID: "s-a3", Title: "Alpha Three", ProviderIcon: icons.Bot(), Runtime: status.RuntimeCLI, Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 					},
 				},
 				{
 					ID: "wt-feat", Branch: "feat/drag", Primary: false, Expanded: true,
 					Sessions: []sidebar.WorkspaceSession{
-						{ID: "s-f1", Title: "Feat One", ProviderIcon: icons.Terminal(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
-						{ID: "s-f2", Title: "Feat Two", ProviderIcon: icons.Bot(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+						{ID: "s-f1", Title: "Feat One", ProviderIcon: icons.Terminal(), Runtime: status.RuntimeAgent, Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
+						{ID: "s-f2", Title: "Feat Two", ProviderIcon: icons.Bot(), Runtime: status.RuntimeAgent, Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 					},
 				},
 			},
@@ -92,7 +93,7 @@ func reorderSampleProjects() []sidebar.WorkspaceProject {
 				{
 					ID: "wt-b-main", Branch: "beta-main", Primary: true, Expanded: true,
 					Sessions: []sidebar.WorkspaceSession{
-						{ID: "s-b1", Title: "Beta One", ProviderIcon: icons.Sparkles(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+						{ID: "s-b1", Title: "Beta One", ProviderIcon: icons.Sparkles(), Runtime: status.RuntimeAgent, Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 					},
 				},
 			},
@@ -100,9 +101,9 @@ func reorderSampleProjects() []sidebar.WorkspaceProject {
 		{
 			ID: "p-notes", Label: "Notes", Expanded: true,
 			Sessions: []sidebar.WorkspaceSession{
-				{ID: "s-n1", Title: "Note One", ProviderIcon: icons.Bot(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
-				{ID: "s-n2", Title: "Note Two", ProviderIcon: icons.Sparkles(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
-				{ID: "s-n3", Title: "Note Three", ProviderIcon: icons.Terminal(), Runtime: status.RuntimeAgent, Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+				{ID: "s-n1", Title: "Note One", ProviderIcon: icons.Bot(), Runtime: status.RuntimeAgent, Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
+				{ID: "s-n2", Title: "Note Two", ProviderIcon: icons.Sparkles(), Runtime: status.RuntimeAgent, Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
+				{ID: "s-n3", Title: "Note Three", ProviderIcon: icons.Terminal(), Runtime: status.RuntimeAgent, Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 			},
 		},
 	}
@@ -337,10 +338,12 @@ func TestWorkspaceTreeDragGuardsCancelAndInteractions(t *testing.T) {
 					}
 
 					menu.ActionMenu(&ctxMenu, menu.ActionMenuOptions{
-						ObjectID:    sess.ID,
+						ObjectID:    prop.Str(sess.ID),
 						ContextOnly: true,
-						Actions: []menu.ActionItem{
-							{ID: "rename", Label: "Rename"},
+						Actions: func() []menu.ActionItem {
+							return []menu.ActionItem{
+								{ID: "rename", Label: "Rename"},
+							}
 						},
 					}, row)
 				},
@@ -1035,7 +1038,7 @@ func TestWorkspaceTreeVirtualizedDragSafety(t *testing.T) {
 		sessions[i] = sidebar.WorkspaceSession{
 			ID:     fmt.Sprintf("vs-%02d", i),
 			Title:  fmt.Sprintf("Virtual Session %02d", i),
-			Status: status.SessionStatusOptions{Tone: status.SessionIdle},
+			Status: sidebar.SessionStatus{Tone: status.SessionIdle},
 		}
 	}
 	projects := []sidebar.WorkspaceProject{
@@ -1195,8 +1198,8 @@ func TestWorkspaceFilterManualSortHelper(t *testing.T) {
 	projects := []sidebar.WorkspaceProject{{
 		ID: "p-1", Label: "Repo", Expanded: true,
 		Sessions: []sidebar.WorkspaceSession{
-			{ID: "s-z", Title: "Zeta", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
-			{ID: "s-a", Title: "Alpha", Status: status.SessionStatusOptions{Tone: status.SessionError}},
+			{ID: "s-z", Title: "Zeta", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
+			{ID: "s-a", Title: "Alpha", Status: sidebar.SessionStatus{Tone: status.SessionError}},
 		},
 	}}
 
@@ -1240,7 +1243,7 @@ func TestWorkspaceTreeVirtualizedWholeGroupLongDistanceAutoScroll(t *testing.T) 
 			out[i] = sidebar.WorkspaceSession{
 				ID:     fmt.Sprintf("%s-%03d", prefix, i),
 				Title:  fmt.Sprintf("%s %03d", titlePrefix, i),
-				Status: status.SessionStatusOptions{Tone: status.SessionIdle},
+				Status: sidebar.SessionStatus{Tone: status.SessionIdle},
 			}
 		}
 		return out
@@ -1504,18 +1507,18 @@ func TestWorkspaceTreeReleaseCommitRevalidationGuards(t *testing.T) {
 			{
 				name: "moved-index-with-replaced-sibling",
 				replacement: []sidebar.WorkspaceSession{
-					{ID: "s-new-1", Title: "New One", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
-					{ID: "s-a3", Title: "Alpha Three", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
-					{ID: "s-a1", Title: "Alpha One", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+					{ID: "s-new-1", Title: "New One", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
+					{ID: "s-a3", Title: "Alpha Three", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
+					{ID: "s-a1", Title: "Alpha One", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 				},
 				wantAtIdx: 2,
 			},
 			{
 				name: "original-index-with-replaced-sibling",
 				replacement: []sidebar.WorkspaceSession{
-					{ID: "s-a1", Title: "Alpha One", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
-					{ID: "s-new-1", Title: "New One", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
-					{ID: "s-new-2", Title: "New Two", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+					{ID: "s-a1", Title: "Alpha One", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
+					{ID: "s-new-1", Title: "New One", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
+					{ID: "s-new-2", Title: "New Two", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 				},
 				wantAtIdx: 0,
 			},
@@ -1591,7 +1594,7 @@ func TestWorkspaceTreeDragIdentityScopedByParentContainer(t *testing.T) {
 				extra[i] = sidebar.WorkspaceSession{
 					ID:     fmt.Sprintf("pad-%02d", i),
 					Title:  fmt.Sprintf("Pad Session %02d", i),
-					Status: status.SessionStatusOptions{Tone: status.SessionIdle},
+					Status: sidebar.SessionStatus{Tone: status.SessionIdle},
 				}
 			}
 			projects := []sidebar.WorkspaceProject{
@@ -1601,22 +1604,22 @@ func TestWorkspaceTreeDragIdentityScopedByParentContainer(t *testing.T) {
 						{
 							ID: "wt-one", Branch: "branch-one", Primary: true, Expanded: true,
 							Sessions: []sidebar.WorkspaceSession{
-								{ID: "s-shared", Title: "One Shared", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
-								{ID: "s-one-2", Title: "One Second", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+								{ID: "s-shared", Title: "One Shared", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
+								{ID: "s-one-2", Title: "One Second", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 							},
 						},
 						{
 							ID: "wt-two", Branch: "branch-two", Expanded: true,
 							Sessions: []sidebar.WorkspaceSession{
-								{ID: "s-shared", Title: "Two Shared", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
-								{ID: "s-two-2", Title: "Two Second", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+								{ID: "s-shared", Title: "Two Shared", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
+								{ID: "s-two-2", Title: "Two Second", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 							},
 						},
 						{
 							ID: "", Branch: "empty-id-branch", Expanded: true,
 							Sessions: []sidebar.WorkspaceSession{
-								{ID: "s-ambig-1", Title: "Ambig One", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
-								{ID: "s-ambig-2", Title: "Ambig Two", Status: status.SessionStatusOptions{Tone: status.SessionIdle}},
+								{ID: "s-ambig-1", Title: "Ambig One", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
+								{ID: "s-ambig-2", Title: "Ambig Two", Status: sidebar.SessionStatus{Tone: status.SessionIdle}},
 							},
 						},
 					},
@@ -1714,7 +1717,7 @@ func TestWorkspaceTreeLargeSiblingDragBoundedAllocations(t *testing.T) {
 			sessions[i] = sidebar.WorkspaceSession{
 				ID:     fmt.Sprintf("peer-%04d", i),
 				Title:  fmt.Sprintf("Peer Session %04d", i),
-				Status: status.SessionStatusOptions{Tone: status.SessionIdle},
+				Status: sidebar.SessionStatus{Tone: status.SessionIdle},
 			}
 		}
 		projects := []sidebar.WorkspaceProject{

@@ -9,6 +9,7 @@ import (
 	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/ui/button"
+	"github.com/mira-lake/mila-ui/ui/prop"
 	"github.com/mira-lake/mila-ui/ui/slider"
 	"github.com/mira-lake/mila-ui/ui/speechbubble"
 )
@@ -30,12 +31,19 @@ func speechBubbleIndex(id string) int { return slices.Index(speechBubbleIDs, id)
 
 func bubbleCopy(language, key string) string { return galleryText(language, "bubble"+key) }
 
-func speechBubbleOptions(index int, language string) speechbubble.Options {
-	o := speechbubble.Options{Text: bubbleCopy(language, "Body"), Metadata: bubbleCopy(language, "Turn"), MaxWidth: 640}
+func speechBubbleText(index int, language string) string {
 	if index == 2 {
-		o.Text = bubbleCopy(language, "LongBody")
+		return bubbleCopy(language, "LongBody")
 	}
-	return o
+	return bubbleCopy(language, "Body")
+}
+
+func speechBubbleOptions(index int, language string) speechbubble.Options {
+	return speechbubble.Options{
+		Text:     prop.Str(speechBubbleText(index, language)),
+		Metadata: prop.Str(bubbleCopy(language, "Turn")),
+		MaxWidth: 640,
+	}
 }
 
 func renderSpeechBubble(index int, preview bool) {
@@ -51,19 +59,25 @@ func renderSpeechBubbleLines(index int, preview bool, lines *ui.Signal[float64])
 	ui.Column().Style(style.Width(style.Fill), style.MinWidth(0), style.Gap(20)).Children(func() {
 		if index == 1 {
 			for _, placement := range speechBubblePlacements {
-				speechbubble.Bubble(speechbubble.Options{Text: bubbleCopy(c.Locale(), placement.textKey), Alignment: placement.alignment, MaxWidth: speechBubblePlacementWidth})
+				speechbubble.Bubble(speechbubble.Options{Text: prop.Str(bubbleCopy(c.Locale(), placement.textKey)), Alignment: placement.alignment, MaxWidth: speechBubblePlacementWidth})
 			}
 			return
 		}
+		text := speechBubbleText(index, c.Locale())
 		o := speechBubbleOptions(index, c.Locale())
 		o.PreviewLines = 6
-		if lines != nil {
-			o.PreviewLinesFunc = func() int { return int(lines.Get()) }
-		}
 		o.Actions = func() {
-			button.CopyButton(bubbleCopy(c.Locale(), "Copy"), o.Text, button.CopyButtonOptions{
+			button.CopyButton(bubbleCopy(c.Locale(), "Copy"), text, button.CopyButtonOptions{
 				Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
 			})
+		}
+		if lines != nil {
+			ui.DynamicOn(func() int { return int(lines.Get()) }, func(previewLines int) {
+				o := o
+				o.PreviewLines = previewLines
+				speechbubble.Bubble(o)
+			})
+			return
 		}
 		speechbubble.Bubble(o)
 	})
@@ -85,7 +99,7 @@ func renderSpeechBubblePreview(index int) {
 			} {
 
 				speechbubble.Bubble(speechbubble.Options{
-					Text:      bubbleCopy(locale, item.key),
+					Text:      prop.Str(bubbleCopy(locale, item.key)),
 					Alignment: item.alignment,
 					MaxWidth:  220,
 				})
@@ -94,8 +108,8 @@ func renderSpeechBubblePreview(index int) {
 	case 2:
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0)).Children(func() {
 			speechbubble.Bubble(speechbubble.Options{
-				Text:         bubbleCopy(locale, "LongBody"),
-				Metadata:     bubbleCopy(locale, "Turn"),
+				Text:         prop.Str(bubbleCopy(locale, "LongBody")),
+				Metadata:     prop.Str(bubbleCopy(locale, "Turn")),
 				MaxWidth:     260,
 				PreviewLines: 2,
 			})
@@ -104,8 +118,8 @@ func renderSpeechBubblePreview(index int) {
 		text := bubbleCopy(locale, "ShortBody")
 		ui.Column().Style(style.Width(style.Fill), style.MinWidth(0)).Children(func() {
 			speechbubble.Bubble(speechbubble.Options{
-				Text:     text,
-				Metadata: bubbleCopy(locale, "Turn"),
+				Text:     prop.Str(text),
+				Metadata: prop.Str(bubbleCopy(locale, "Turn")),
 				MaxWidth: 260,
 				Actions: func() {
 					button.CopyButton(bubbleCopy(locale, "Copy"), text, button.CopyButtonOptions{
@@ -126,21 +140,22 @@ var speechBubbleUsage = sync.OnceValue(func() map[string][3]string {
 				var b strings.Builder
 				b.WriteString("ui.Column().Style(style.Width(style.Fill), style.Gap(20)).Children(func() {\n")
 				for _, placement := range speechBubblePlacements {
-					fmt.Fprintf(&b, "    speechbubble.Bubble(speechbubble.Options{\n        Text: %q, Alignment: speechbubble.%s, MaxWidth: %g,\n    })\n", bubbleCopy(language, placement.textKey), placement.symbol, speechBubblePlacementWidth)
+					fmt.Fprintf(&b, "    speechbubble.Bubble(speechbubble.Options{\n        Text: prop.Str(%q), Alignment: speechbubble.%s, MaxWidth: %g,\n    })\n", bubbleCopy(language, placement.textKey), placement.symbol, speechBubblePlacementWidth)
 				}
 				b.WriteString("})")
 				forms[index] = b.String()
 				continue
 			}
-			o := speechBubbleOptions(index, language)
+			text := speechBubbleText(index, language)
+			meta := bubbleCopy(language, "Turn")
 			forms[index] = fmt.Sprintf(`speechbubble.Bubble(speechbubble.Options{
-    Text: %q, Metadata: %q, MaxWidth: 640, PreviewLines: 6,
+    Text: prop.Str(%q), Metadata: prop.Str(%q), MaxWidth: 640, PreviewLines: 6,
     Actions: func() {
         button.CopyButton(%q, %q, button.CopyButtonOptions{
             Style: button.Style{Variant: button.Quiet, Size: button.Small, IconOnly: true},
         })
     },
-})`, o.Text, o.Metadata, bubbleCopy(language, "Copy"), o.Text)
+})`, text, meta, bubbleCopy(language, "Copy"), text)
 		}
 		result[language] = forms
 	}
