@@ -678,20 +678,7 @@ func renderDockScope(state *State, o resolvedOptions, tok theme.Tokens, palette 
 				attID := att.ID
 				inc := state.IsDraftAttachmentIncluded(attID)
 
-				row := ui.CheckboxBase(ui.NewSignal(inc)).
-					Style(s.Width(s.Fill), s.MinWidth(0), s.Padding(5, 7), s.Radius(tok.Radius.Control), s.Gap(7), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(s.Transparent)).
-					Label(att.Name)
-				if inc {
-					row.Style(s.Background(tok.Selection.SurfaceHover)).Style(s.BorderWidth(1), s.BorderColor(tok.Selection.Border))
-				} else {
-					row.Style(s.Hover(s.Background(neutralFace(tok, tok.Surface.Hover))))
-				}
-				if row.Focused() {
-					row.Style(s.BorderWidth(1), s.BorderColor(tok.Focus.Ring))
-				}
-				oledControl(tok, row, false, false)
-				row.Children(func() {
-					renderComposerScopeCheckBox(row, tok, inc, o.disabled, o.reduced)
+				row := buildComposerScopeCheckRow(tok, inc, true, o.disabled, o.reduced, att.Name, s.Width(s.Fill), func() {
 					ui.Text(att.Name).Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Primary), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
 					if att.Subtitle != "" {
 						ui.Text(att.Subtitle).Style(s.FontSize(tok.Typography.Micro), s.TextColor(tok.Text.Muted), s.NoShrink(true))

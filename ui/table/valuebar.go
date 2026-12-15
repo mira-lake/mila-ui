@@ -2,7 +2,6 @@ package table
 
 import (
 	"math"
-	"reflect"
 	"time"
 
 	s "github.com/egoist/mygo/style"
@@ -112,40 +111,8 @@ var (
 	valueBarUpdateAnim = ui.Animation{Duration: valueBarUpdateDuration, Ease: tablecore.ValueBarEase}
 )
 
-func zeroFloat64() float64 { return 0 }
-
 func floatSource(value any) (func() float64, bool, float64) {
-	switch v := value.(type) {
-	case float64:
-		return func() float64 { return v }, false, v
-	case float32:
-		f := float64(v)
-		return func() float64 { return f }, false, f
-	case int:
-		f := float64(v)
-		return func() float64 { return f }, false, f
-	case func() float64:
-		if v == nil {
-			return zeroFloat64, false, 0
-		}
-		return v, true, readers.UntrackValue(v)
-	case ui.Reader[float64]:
-		if readers.IsNil(v) {
-			return zeroFloat64, false, 0
-		}
-		return func() float64 { return v.Get() }, true, v.Peek()
-	default:
-		rv := reflect.ValueOf(value)
-		if rv.CanFloat() {
-			f := rv.Float()
-			return func() float64 { return f }, false, f
-		}
-		if rv.CanInt() {
-			f := float64(rv.Int())
-			return func() float64 { return f }, false, f
-		}
-		return zeroFloat64, false, 0
-	}
+	return readers.Float64(value)
 }
 
 func canonicalFloat64Bits(v float64) uint64 {

@@ -3,7 +3,6 @@ package gauge
 import (
 	"fmt"
 	"math"
-	"reflect"
 	"slices"
 	"time"
 
@@ -124,38 +123,7 @@ func gaugeTextAttr(tok *themepkg.Tokens, size float32, weight s.Weight, tabular 
 }
 
 func resolveFloatValue(value any) (func() float64, bool, float64) {
-	switch v := value.(type) {
-	case float64:
-		return readers.Fixed(v), false, v
-	case float32:
-		f := float64(v)
-		return readers.Fixed(f), false, f
-	case int:
-		f := float64(v)
-		return readers.Fixed(f), false, f
-	case func() float64:
-		if v != nil {
-			return v, true, readers.UntrackValue(v)
-		}
-		return readers.Fixed(0.0), false, 0
-	case ui.Reader[float64]:
-		if !readers.IsNil(v) {
-			return v.Get, true, v.Peek()
-		}
-		return readers.Fixed(0.0), false, 0
-	default:
-		rv := reflect.ValueOf(value)
-		switch rv.Kind() {
-		case reflect.Float32, reflect.Float64:
-			f := rv.Float()
-			return readers.Fixed(f), false, f
-		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-			f := float64(rv.Int())
-			return readers.Fixed(f), false, f
-		default:
-			return readers.Fixed(0.0), false, 0
-		}
-	}
+	return readers.Float64(value)
 }
 
 func readFloatOrZero(fn func() float64) float64 {

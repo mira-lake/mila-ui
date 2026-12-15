@@ -53,7 +53,7 @@ var baseControlReuseBudgets = map[string]baseControlReuseBudget{
 	"codeblock":          {rawChoice: 1},                   // KeepFocus compact reader checkbox helper
 	"colorpicker":        {buttonBase: 2},                  // swatch trigger and palette color tiles
 	"commandpalette":     {buttonBase: 1},                  // option list row container
-	"composer":           {buttonBase: 5, rawChoice: 5},    // structural rows/cards; permission radio tile, speed/fast pill switches, and choiceface-backed scope checkbox rows
+	"composer":           {buttonBase: 5, rawChoice: 3},    // structural rows/cards; permission radio tile, shared speed pill switch, and shared scope checkbox row
 	"dropzone":           {buttonBase: 1},                  // full-surface drag-and-drop prompt container
 	"editabletext":       {rawTextInput: 2},                // inline click-to-edit single/multiline host
 	"filter":             {buttonBase: 1},                  // click-menu option row container

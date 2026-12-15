@@ -1,8 +1,6 @@
 package motion
 
 import (
-	"reflect"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uishared/paintutil"
@@ -40,34 +38,10 @@ func intersectRect(a, b ui.Rect) ui.Rect {
 	return ui.Rect{X: x0, Y: y0, W: x1 - x0, H: y1 - y0}
 }
 
-func constZeroFloat() float64 { return 0 }
 func constZeroColor() s.Color { return s.Color{} }
 
 func floatSource(v any) (read func() float64, dynamic bool, initial float64) {
-	switch x := v.(type) {
-	case func() float64:
-		if x == nil {
-			return constZeroFloat, false, 0
-		}
-		return x, true, ui.Untrack(x)
-	case ui.Reader[float64]:
-		if !readers.IsNil(x) {
-			return x.Get, true, x.Peek()
-		}
-		return constZeroFloat, false, 0
-	}
-	rv := reflect.ValueOf(v)
-	var val float64
-	switch rv.Kind() {
-	case reflect.Float32, reflect.Float64:
-		val = rv.Float()
-	case reflect.Int:
-		val = float64(rv.Int())
-	}
-	if val == 0 {
-		return constZeroFloat, false, 0
-	}
-	return readers.Fixed(val), false, val
+	return readers.Float64(v)
 }
 
 func colorSource(v any) (read func() s.Color, dynamic bool, initial s.Color) {

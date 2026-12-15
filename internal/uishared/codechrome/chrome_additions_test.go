@@ -234,3 +234,25 @@ func TestEditorFontAttrAndStyle(t *testing.T) {
 		t.Fatalf("expected text rendered with EditorFontStyle")
 	}
 }
+
+func TestSameFuncDistinguishesClosureInstances(t *testing.T) {
+	makeClosure := func(tag int) func() int {
+		return func() int { return tag }
+	}
+	a := makeClosure(1)
+	b := makeClosure(2)
+	var nilFn func() int
+
+	if !SameFunc(a, a) {
+		t.Fatal("expected identical closure to match")
+	}
+	if SameFunc(a, b) {
+		t.Fatal("expected distinct closures from same literal to differ")
+	}
+	if !SameFunc(nilFn, nilFn) {
+		t.Fatal("expected two typed nil functions to match")
+	}
+	if SameFunc(a, nilFn) {
+		t.Fatal("expected non-nil closure and nil function to differ")
+	}
+}

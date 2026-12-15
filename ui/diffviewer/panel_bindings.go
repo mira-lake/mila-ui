@@ -1,7 +1,6 @@
 package diffviewer
 
 import (
-	"reflect"
 	"slices"
 
 	"github.com/egoist/mygo/ui"
@@ -22,13 +21,13 @@ func hostRenderers(d *editor.DiffState) panelRenderers {
 	r := panelRenderers{d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator}
 	if v := mounted[d]; v != nil {
 		p := &v.panels
-		if reflect.ValueOf(r.find) == reflect.ValueOf(p.installed.find) {
+		if codechrome.SameFunc(r.find, p.installed.find) {
 			r.find = p.host.find
 		}
-		if reflect.ValueOf(r.line) == reflect.ValueOf(p.installed.line) {
+		if codechrome.SameFunc(r.line, p.installed.line) {
 			r.line = p.host.line
 		}
-		if reflect.ValueOf(r.separator) == reflect.ValueOf(p.installed.separator) {
+		if codechrome.SameFunc(r.separator, p.installed.separator) {
 			r.separator = p.host.separator
 		}
 	}
@@ -117,7 +116,7 @@ func (v *viewer) install() {
 		v.observeHunk(el, a)
 	}
 	v.panels.installed = panelRenderers{d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator}
-	installedHunk := reflect.ValueOf(d.RenderHunkActions)
+	installedHunk := d.RenderHunkActions
 	var installedFont string
 	v.release = func() {
 		if mounted[d] != v {
@@ -126,7 +125,7 @@ func (v *viewer) install() {
 		r := hostRenderers(d)
 		d.RenderFindBar, d.RenderGoToLine, d.RenderSeparator = r.find, r.line, r.separator
 		delete(mounted, d)
-		if reflect.ValueOf(d.RenderHunkActions) == installedHunk {
+		if codechrome.SameFunc(d.RenderHunkActions, installedHunk) {
 			d.RenderHunkActions = hunk
 		}
 		if d.Font.Family == installedFont {

@@ -127,6 +127,26 @@ func expandBadgeColors(tok theme.Tokens, palette composerPalette, hovered, press
 	}
 }
 
+func buildComposerScopeCheckRow(tok theme.Tokens, checked, hoverable, disabled, reduceMotion bool, label string, widthAttr s.Attr, body func()) ui.Element {
+	row := ui.CheckboxBase(ui.NewSignal(checked)).
+		Style(widthAttr, s.MinWidth(0), s.Padding(5, 7), s.Radius(tok.Radius.Control), s.Gap(7), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(s.Transparent)).
+		Label(label)
+	if checked {
+		row.Style(s.Background(tok.Selection.SurfaceHover)).Style(s.BorderWidth(1), s.BorderColor(tok.Selection.Border))
+	} else if hoverable {
+		row.Style(s.Hover(s.Background(neutralFace(tok, tok.Surface.Hover))))
+	}
+	if row.Focused() {
+		row.Style(s.BorderWidth(1), s.BorderColor(tok.Focus.Ring))
+	}
+	oledControl(tok, row, false, false)
+	row.Children(func() {
+		renderComposerScopeCheckBox(row, tok, checked, disabled, reduceMotion)
+		body()
+	})
+	return row
+}
+
 func renderComposerScopeCheckBox(owner ui.Element, tok theme.Tokens, checked, disabled, reduceMotion bool) {
 	state := ui.CheckOff
 	if checked {

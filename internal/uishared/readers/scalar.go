@@ -1,6 +1,7 @@
 package readers
 
 import (
+	"math"
 	"reflect"
 
 	"github.com/egoist/mygo/ui"
@@ -82,10 +83,90 @@ func stringSource(value any, mode stringSampling) (func() string, bool, string) 
 	}
 }
 
-// True, False and Empty provide shared constant getters.
-func True() bool    { return true }
-func False() bool   { return false }
-func Empty() string { return "" }
+// True, False, Empty and ZeroFloat64 provide shared constant getters.
+func True() bool         { return true }
+func False() bool        { return false }
+func Empty() string      { return "" }
+func ZeroFloat64() float64 { return 0 }
+
+func fixedFloat64(v float64) func() float64 {
+	if v == 0 && !math.Signbit(v) {
+		return ZeroFloat64
+	}
+	return Fixed(v)
+}
+
+func reflectFloat64(value any) float64 {
+	if value == nil {
+		return 0
+	}
+	rv := reflect.ValueOf(value)
+	switch rv.Kind() {
+	case reflect.Float32, reflect.Float64:
+		return rv.Float()
+	case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
+		return float64(rv.Int())
+	case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
+		return float64(rv.Uint())
+	default:
+		return 0
+	}
+}
+
+// Float64 adapts a numeric scalar, defined numeric type, func() float64, or
+// ui.Reader[float64] (such as a ui.FloatValue) into a live getter, dynamic
+// flag, and untracked initial sample.
+func Float64(value any) (func() float64, bool, float64) {
+	switch v := value.(type) {
+	case float64:
+		return fixedFloat64(v), false, v
+	case float32:
+		f := float64(v)
+		return fixedFloat64(f), false, f
+	case int:
+		f := float64(v)
+		return fixedFloat64(f), false, f
+	case func() float64:
+		if v != nil {
+			return v, true, UntrackValue(v)
+		}
+		return ZeroFloat64, false, 0
+	case ui.Reader[float64]:
+		if !IsNil(v) {
+			return v.Get, true, v.Peek()
+		}
+		return ZeroFloat64, false, 0
+	default:
+		f := reflectFloat64(value)
+		return fixedFloat64(f), false, f
+	}
+}
+
+// MemoFloat64 adapts a numeric value into a live getter and dynamic flag,
+// sharing one memoized evaluation across reactive consumers for func() float64.
+func MemoFloat64(value any) (func() float64, bool) {
+	switch v := value.(type) {
+	case float64:
+		return fixedFloat64(v), false
+	case float32:
+		return fixedFloat64(float64(v)), false
+	case int:
+		return fixedFloat64(float64(v)), false
+	case func() float64:
+		if v != nil {
+			m := ui.NewMemo(v)
+			return m.Get, true
+		}
+		return ZeroFloat64, false
+	case ui.Reader[float64]:
+		if !IsNil(v) {
+			return v.Get, true
+		}
+		return ZeroFloat64, false
+	default:
+		return fixedFloat64(reflectFloat64(value)), false
+	}
+}
 
 // InitialBool avoids a capturing closure for either constant.
 func InitialBool(value bool, override func() bool) (func() bool, bool, bool) {

@@ -508,20 +508,9 @@ func renderExecutionSpeedToggles(
 			ic := executionSpeedIcon(mode)
 
 			toggleVal := ui.NewSignal(active)
-
-			btn := ui.SwitchBase(toggleVal).
-				Style(s.Direction(s.Horizontal), s.Height(24), s.Padding(0, 8), s.Gap(4), s.Radius(theme.RadiusPill), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.BorderWidth(1)).Disabled(disabled).
-				Label(lbl).
-				Tooltip(lbl)
-
-			if disabled {
-				btn.Style(ui.LiveOpacity(0.5))
-			} else {
-				if canToggle {
-					btn.Style(s.Cursor(s.CursorPointer))
-				}
-
-				onChange := func() {
+			var onChange func()
+			if !disabled {
+				onChange = func() {
 					defer toggleVal.Set(active)
 					nextID := mode.ID
 					nextFast := true
@@ -551,25 +540,50 @@ func renderExecutionSpeedToggles(
 					}
 					eb.fireFast(nextFast)
 				}
-				bindSpeedKeys(btn, toggleVal, onChange)
 			}
-
-			bindSpeedStyle(tokens, btn, active, disabled, isUltra, mode.Speed)
-			btn.Children(func() {
-				if ic != nil {
-					icSize := float32(12)
-					if mode.Speed == slider.ReasoningSpeedUltrafast {
-						icSize = 13.5
-					}
-					ui.Icon(ic).Style(s.Width(icSize), s.Height(icSize), s.NoShrink(true)).AccessHidden(true)
-				}
-				weight := 500
-				if active {
-					weight = 600
-				}
-				ui.Text(lbl).Style(s.FontWeight(s.Weight(weight)), s.SingleLine(true)).AccessHidden(true)
-			})
+			icSize := float32(12)
+			if mode.Speed == slider.ReasoningSpeedUltrafast {
+				icSize = 13.5
+			}
+			buildSpeedSwitchPill(tokens, toggleVal, lbl, lbl, active, disabled, canToggle, isUltra, mode.Speed, ic, icSize, onChange)
 		}
+	})
+}
+
+func buildSpeedSwitchPill(
+	tokens ui.Reader[*theme.Tokens],
+	value *ui.Signal[bool],
+	label, tip string,
+	active, disabled, clickable, isUltra bool,
+	speed slider.ReasoningSpeed,
+	icon *ui.SVG,
+	iconSize float32,
+	onChange func(),
+) {
+	btn := ui.SwitchBase(value).
+		Style(s.Direction(s.Horizontal), s.Height(24), s.Padding(0, 8), s.Gap(4), s.Radius(theme.RadiusPill), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.BorderWidth(1)).Disabled(disabled).
+		Label(label).
+		Tooltip(tip)
+	if disabled {
+		btn.Style(ui.LiveOpacity(0.5))
+	} else {
+		if clickable {
+			btn.Style(s.Cursor(s.CursorPointer))
+		}
+		if onChange != nil {
+			bindSpeedKeys(btn, value, onChange)
+		}
+	}
+	bindSpeedStyle(tokens, btn, active, disabled, isUltra, speed)
+	btn.Children(func() {
+		if icon != nil {
+			ui.Icon(icon).Style(s.Width(iconSize), s.Height(iconSize), s.NoShrink(true)).AccessHidden(true)
+		}
+		weight := 500
+		if active {
+			weight = 600
+		}
+		ui.Text(label).Style(s.FontWeight(s.Weight(weight)), s.SingleLine(true)).AccessHidden(true)
 	})
 }
 
@@ -623,34 +637,18 @@ func renderExecutionFastToggle(
 	}
 
 	fast := ui.NewSignal(fastVal)
-	btn := ui.SwitchBase(fast).
-		Style(s.Direction(s.Horizontal), s.Height(24), s.Padding(0, 8), s.Gap(4), s.Radius(theme.RadiusPill), s.Align(s.Center), s.Justify(s.Center), s.NoShrink(true), s.BorderWidth(1)).Disabled(disabled).
-		Label(fastLabel).
-		Tooltip(tip)
-
-	if disabled {
-		btn.Style(ui.LiveOpacity(0.5))
-	} else {
-		btn.Style(s.Cursor(s.CursorPointer))
-
-		bindSpeedKeys(btn, fast, func() {
+	var onChange func()
+	if !disabled {
+		onChange = func() {
 			defer fast.Set(fastVal)
 			m, ok := verifyModel(modelGen, modelID)
 			if !ok || len(m.SupportedSpeeds) > 0 || !m.SupportsFast {
 				return
 			}
 			eb.fireFast(fast.Peek())
-		})
-	}
-	bindSpeedStyle(tokens, btn, fastVal, disabled, isUltra, slider.ReasoningSpeedFast)
-	btn.Children(func() {
-		ui.Icon(icons.Zap()).Style(s.Width(12), s.Height(12), s.NoShrink(true)).AccessHidden(true)
-		weight := 500
-		if fastVal {
-			weight = 600
 		}
-		ui.Text(fastLabel).Style(s.FontWeight(s.Weight(weight)), s.SingleLine(true)).AccessHidden(true)
-	})
+	}
+	buildSpeedSwitchPill(tokens, fast, fastLabel, tip, fastVal, disabled, true, isUltra, slider.ReasoningSpeedFast, icons.Zap(), 12, onChange)
 }
 
 func findExecutionEffort(levels []slider.ReasoningLevel, id string) (slider.ReasoningLevel, bool) {

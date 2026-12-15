@@ -1,8 +1,6 @@
 package codeeditor
 
 import (
-	"reflect"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
@@ -96,7 +94,7 @@ func (v *view) installRenderers(frame ui.Element) {
 		}
 		editor.DefaultCompletions(panel, m)
 	}
-	installedFind, installedLine, installedCompletions := reflect.ValueOf(st.RenderFindBar), reflect.ValueOf(st.RenderGoToLine), reflect.ValueOf(st.RenderCompletions)
+	installedFind, installedLine, installedCompletions := st.RenderFindBar, st.RenderGoToLine, st.RenderCompletions
 	v.release = func() {
 		if mounted[st] != v {
 			return
@@ -106,13 +104,13 @@ func (v *view) installRenderers(frame ui.Element) {
 		v.input = ui.Element{}
 		v.disSentinel = ui.Element{}
 		// A host can install its own callback or font during this mount.
-		if reflect.ValueOf(st.RenderFindBar) == installedFind {
+		if codechrome.SameFunc(st.RenderFindBar, installedFind) {
 			st.RenderFindBar = find
 		}
-		if reflect.ValueOf(st.RenderGoToLine) == installedLine {
+		if codechrome.SameFunc(st.RenderGoToLine, installedLine) {
 			st.RenderGoToLine = line
 		}
-		if reflect.ValueOf(st.RenderCompletions) == installedCompletions {
+		if codechrome.SameFunc(st.RenderCompletions, installedCompletions) {
 			st.RenderCompletions = completions
 		}
 		if v.installedFont != "" && st.Font.Family == v.installedFont {

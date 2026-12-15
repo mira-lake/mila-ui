@@ -2,12 +2,12 @@ package diffviewer
 
 import (
 	"math"
-	"reflect"
 
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
 	"github.com/mira-lake/mila-ui/internal/uikernel/diffviewercore"
+	"github.com/mira-lake/mila-ui/internal/uishared/codechrome"
 	"github.com/mira-lake/mila-ui/internal/uishared/i18n"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
 	"github.com/mira-lake/mila-ui/ui/button"
@@ -111,13 +111,13 @@ func previewField[T comparable](p *readOnlyPreview, dst *T, value T) {
 func (p *readOnlyPreview) sync(src *editor.DiffState) {
 	dst := &p.diff
 	next := hostRenderers(src)
-	if reflect.ValueOf(next.find) != reflect.ValueOf(p.renderers.find) {
+	if !codechrome.SameFunc(next.find, p.renderers.find) {
 		p.findGen++
 	}
-	if reflect.ValueOf(next.line) != reflect.ValueOf(p.renderers.line) {
+	if !codechrome.SameFunc(next.line, p.renderers.line) {
 		p.lineGen++
 	}
-	if reflect.ValueOf(next.separator) != reflect.ValueOf(p.renderers.separator) {
+	if !codechrome.SameFunc(next.separator, p.renderers.separator) {
 		p.sepGen++
 	}
 	p.renderers = next

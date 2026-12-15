@@ -1,8 +1,6 @@
 package diffviewer
 
 import (
-	"reflect"
-
 	s "github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 	"github.com/egoist/mygo/ui/editor"
@@ -32,7 +30,7 @@ func (v *viewer) fileNotes(input ui.Element) {
 			}
 		}
 		return &out
-	}, func(a, b *[]editor.DiffAnnotation) bool { return reflect.DeepEqual(*a, *b) })
+	}, func(a, b *[]editor.DiffAnnotation) bool { return sameDiffAnnotations(*a, *b) })
 	ui.Dynamic(func() {
 		items := *notes.Get()
 		if len(items) == 0 {
@@ -72,6 +70,18 @@ func (v *viewer) fileNotes(input ui.Element) {
 			return watchGen
 		}, func(_, _ uint64) { host.Relayout() })
 	})
+}
+
+func sameDiffAnnotations(a, b []editor.DiffAnnotation) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	for i := range a {
+		if a[i].Side != b[i].Side || a[i].Line != b[i].Line || a[i].Height != b[i].Height || !readers.Same(a[i].Key, b[i].Key) {
+			return false
+		}
+	}
+	return true
 }
 
 // Native panes have physical positions even inside an RTL container.

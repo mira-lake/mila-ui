@@ -101,6 +101,14 @@ func funcPtr(fn any) uintptr {
 	return v.Pointer()
 }
 
+// SameFunc reports whether two callback values refer to the same function or
+// closure instance (including both being nil). It distinguishes separate
+// closures created from the same literal so wrapper mounts detect host hook
+// replacements accurately.
+func SameFunc(a, b any) bool {
+	return reflect.ValueOf(a) == reflect.ValueOf(b)
+}
+
 // ViewWithPanels mounts editor.View while observing the editor's native find
 // and go-to-line panels reactively for the lifetime of the view. Repeated mounts
 // of the same State share a single bounded dispatcher so renderer closures do

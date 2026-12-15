@@ -182,23 +182,7 @@ func renderOrchOverview(state *State, o resolvedOptions, tok theme.Tokens, avail
 		rowLabel := fmt.Sprintf("#%d %s", curTurnIdx, shortText)
 		rowDisabled := o.disabled || o.readOnly || isCheckedOut
 		ui.Row().Style(s.Width(s.Fill), s.MinWidth(0), s.Align(s.Center), s.Gap(4)).Children(func() {
-			row := ui.CheckboxBase(ui.NewSignal(checked)).
-				Style(s.Grow(1), s.MinWidth(0), s.Padding(5, 7), s.Radius(tok.Radius.Control), s.Gap(7), s.Align(s.Center), s.BorderWidth(1), s.BorderColor(s.Transparent)).
-				Label(rowLabel).Disabled(rowDisabled).
-				KeepFocus()
-			if checked {
-				row.Style(s.Background(tok.Selection.SurfaceHover)).Style(s.BorderWidth(1), s.BorderColor(tok.Selection.Border))
-			} else if !isCheckedOut {
-				row.Style(s.Hover(s.Background(neutralFace(tok, tok.Surface.Hover))))
-			}
-			if row.Focused() {
-				row.Style(s.BorderWidth(1), s.BorderColor(tok.Focus.Ring))
-			}
-
-			oledControl(tok, row, false, false)
-			row.Children(func() {
-				renderComposerScopeCheckBox(row, tok, checked, rowDisabled, o.reduced)
-
+			row := buildComposerScopeCheckRow(tok, checked, !isCheckedOut, rowDisabled, o.reduced, rowLabel, s.Grow(1), func() {
 				ui.Textf("#%d", curTurnIdx).Style(s.FontSize(tok.Typography.Micro), s.FontWeight(700), s.FontFeatures("tnum"), s.TextColor(tok.Text.Muted), s.NoShrink(true))
 				ui.Text(shortText).
 					Style(s.FontSize(tok.Typography.Caption), s.TextColor(tok.Text.Primary), s.Grow(1), s.MinWidth(0), s.SingleLine(true), s.Ellipsis("…"))
@@ -215,7 +199,7 @@ func renderOrchOverview(state *State, o resolvedOptions, tok theme.Tokens, avail
 						})
 					}
 				})
-			})
+			}).Disabled(rowDisabled).KeepFocus()
 			rowBlocked := mount.GuardTargetRelease(row, func() func() bool {
 				return func() bool {
 					return state.canInteract != nil && state.canInteract() && available() && act() &&

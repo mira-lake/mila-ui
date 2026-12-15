@@ -149,3 +149,60 @@ func TestMemoUntrackAndWatchFunc(t *testing.T) {
 		t.Fatalf("unexpected memo runs=%d", runs)
 	}
 }
+
+func TestFloat64AndMemoFloat64(t *testing.T) {
+	type customFloat float64
+	type customInt int32
+	type customUint uint16
+
+	for _, tc := range []struct {
+		name string
+		in   any
+		want float64
+	}{
+		{"float64", 1.5, 1.5},
+		{"float32", float32(2.25), 2.25},
+		{"int", 7, 7},
+		{"zero", 0.0, 0},
+		{"customFloat", customFloat(3.5), 3.5},
+		{"customInt", customInt(-4), -4},
+		{"customUint", customUint(9), 9},
+		{"nilFunc", (func() float64)(nil), 0},
+		{"nilReader", (*ui.Signal[float64])(nil), 0},
+		{"nilAny", nil, 0},
+	} {
+		read, dyn, init := Float64(tc.in)
+		if dyn || init != tc.want || read() != tc.want {
+			t.Fatalf("Float64(%s) = (read=%v, dyn=%v, init=%v), want %v", tc.name, read(), dyn, init, tc.want)
+		}
+		mread, mdyn := MemoFloat64(tc.in)
+		if mdyn || mread() != tc.want {
+			t.Fatalf("MemoFloat64(%s) = (read=%v, dyn=%v), want %v", tc.name, mread(), mdyn, tc.want)
+		}
+	}
+
+	sig := ui.NewSignal(10.0)
+	var gotRead, gotMemo float64
+	tt := ui.NewTester(func() {
+		r, dyn, init := Float64(sig)
+		if !dyn || init != 10 {
+			t.Fatalf("Float64(signal): dyn=%v init=%v", dyn, init)
+		}
+		mr, mdyn := MemoFloat64(func() float64 { return sig.Get() * 2 })
+		if !mdyn {
+			t.Fatal("MemoFloat64(func): expected dynamic")
+		}
+		ui.Watch(func() float64 { return r() }, func(v, _ float64) { gotRead = v })
+		ui.Watch(func() float64 { return mr() }, func(v, _ float64) { gotMemo = v })
+	}, 40, 40)
+	t.Cleanup(tt.Close)
+	tt.Frame()
+	if gotRead != 10 || gotMemo != 20 {
+		t.Fatalf("initial reactive values: gotRead=%v gotMemo=%v", gotRead, gotMemo)
+	}
+	sig.Set(15)
+	tt.Frame()
+	if gotRead != 15 || gotMemo != 30 {
+		t.Fatalf("updated reactive values: gotRead=%v gotMemo=%v", gotRead, gotMemo)
+	}
+}

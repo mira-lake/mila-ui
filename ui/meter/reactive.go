@@ -1,8 +1,6 @@
 package meter
 
 import (
-	"reflect"
-
 	"github.com/egoist/mygo/ui"
 	"github.com/mira-lake/mila-ui/internal/uikernel/metercore"
 	"github.com/mira-lake/mila-ui/internal/uishared/mount"
@@ -15,37 +13,7 @@ import (
 var zeroContextSnapshot ContextSnapshot
 
 func floatSource(value any) (func() float64, bool) {
-	switch v := value.(type) {
-	case float64:
-		return readers.Fixed(v), false
-	case float32:
-		return readers.Fixed(float64(v)), false
-	case int:
-		return readers.Fixed(float64(v)), false
-	case func() float64:
-		if v != nil {
-			m := ui.NewMemo(v)
-			return m.Get, true
-		}
-		return readers.Fixed(0.0), false
-	case ui.Reader[float64]:
-		if !readers.IsNil(v) {
-			return v.Get, true
-		}
-		return readers.Fixed(0.0), false
-	default:
-		rv := reflect.ValueOf(value)
-		switch rv.Kind() {
-		case reflect.Float32, reflect.Float64:
-			return readers.Fixed(rv.Float()), false
-		case reflect.Int, reflect.Int8, reflect.Int16, reflect.Int32, reflect.Int64:
-			return readers.Fixed(float64(rv.Int())), false
-		case reflect.Uint, reflect.Uint8, reflect.Uint16, reflect.Uint32, reflect.Uint64, reflect.Uintptr:
-			return readers.Fixed(float64(rv.Uint())), false
-		default:
-			return readers.Fixed(0.0), false
-		}
-	}
+	return readers.MemoFloat64(value)
 }
 
 func snapshotReader(read func() ContextSnapshot) func() *ContextSnapshot {
